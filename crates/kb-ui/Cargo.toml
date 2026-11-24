@@ -1,0 +1,17 @@
+[package]
+name = "kb-ui"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+# 自绘控件：不碰窗口和 GPU，输入是自己定义的小事件，输出是 DrawList 加"发生了什么"。
+[dependencies]
+kb-theme.workspace = true
+kb-motion.workspace = true
+kb-scene.workspace = true
+taffy.workspace = true
+
+# 离屏示例 gallery 要真的画出来。
+[dev-dependencies]
+kb-render.workspace = true
+wgpu.workspace = true

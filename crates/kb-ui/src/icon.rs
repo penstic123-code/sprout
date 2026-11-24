@@ -1,0 +1,40 @@
+//! 图标：单位方块里的几条折线（圆头圆角），颜色跟着文字走；大小和线宽取主题 [ui.icon]。
+//! 加图标只在这里加一项。
+
+use std::f32::consts::{PI, TAU};
+
+use kb_scene::draw::Point;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Icon {
+    Check,
+    Close,
+    Plus,
+    ChevronRight,
+    ChevronDown,
+    Reset,
+    Send,
+    Search,
+}
+
+/// 圆弧上的点，角度从 a0 走到 a1。
+fn arc(c: Point, r: f32, a0: f32, a1: f32) -> Vec<Point> {
+    (0..=16).map(|i| a0 + (a1 - a0) * i as f32 / 16.0).map(|a| [c[0] + r * a.cos(), c[1] + r * a.sin()]).collect()
+}
+
+impl Icon {
+    /// 单位方块（0–1）里的折线。
+    pub fn strokes(self) -> Vec<Vec<Point>> {
+        match self {
+            Icon::Check => vec![vec![[0.2, 0.52], [0.42, 0.74], [0.8, 0.28]]],
+            Icon::Close => vec![vec![[0.25, 0.25], [0.75, 0.75]], vec![[0.75, 0.25], [0.25, 0.75]]],
+            Icon::Plus => vec![vec![[0.5, 0.2], [0.5, 0.8]], vec![[0.2, 0.5], [0.8, 0.5]]],
+            Icon::ChevronRight => vec![vec![[0.38, 0.22], [0.66, 0.5], [0.38, 0.78]]],
+            Icon::ChevronDown => vec![vec![[0.22, 0.38], [0.5, 0.66], [0.78, 0.38]]],
+            // 缺一口的圆圈，缺口处带箭头。
+            Icon::Reset => vec![arc([0.5, 0.5], 0.32, -0.2 * PI, 1.55 * PI), vec![[0.82, 0.12], [0.82, 0.34], [0.6, 0.34]]],
+            Icon::Send => vec![vec![[0.18, 0.5], [0.82, 0.5]], vec![[0.55, 0.22], [0.82, 0.5], [0.55, 0.78]]],
+            Icon::Search => vec![arc([0.44, 0.44], 0.24, 0.0, TAU), vec![[0.62, 0.62], [0.82, 0.82]]],
+        }
+    }
+}

@@ -6,6 +6,11 @@ paper  = "#F4EFE6"
 ink    = "#3E3A35"
 ink2   = "#6B645B"
 clear  = "#3E3A3500"
+# 自绘控件（kb-ui）用的颜色
+ui_line   = "#CFC5B3"
+ui_accent = "#5F7A92"
+ui_soft   = "#E8E1D2"
+ui_fill   = "#FAF7F1"
 r_card = 10
 
 [global]
@@ -174,3 +179,177 @@ width = 1.1
 [edge.spatial_parent]
 color = "#6B645B33"
 width = 1
+
+# 自绘控件（kb-ui）。部件 = 一份节点同款样式字段：size 是默认大小，title 是文字，stroke.width 是线宽。
+# 状态写在 [ui.state.*]，只列要变的字段，盖在部件上。
+[ui.state.hover]
+fill   = "$ui_soft"
+stroke = { color = "$ui_accent" }
+[ui.state.press]
+fill   = "$ui_soft"
+scale  = 0.97
+[ui.state.selected]
+fill   = "$ui_accent"
+stroke = { color = "$ui_accent" }
+title  = { color = "$ui_fill" }
+[ui.state.focus]
+stroke = { color = "$ui_accent", width = 2 }
+[ui.state.disabled]
+opacity = 0.4
+
+[ui.button]
+size    = [96, 32]
+radius  = 8
+padding = 10
+fill    = "$clear"
+stroke  = { color = "$ui_line", width = 1.2 }
+title   = { size = 13, weight = 500, color = "$ink", opacity = 1, line_height = 1.3, max_lines = 1 }
+scale   = 1
+opacity = 1
+
+[ui.icon_button]
+size    = [34, 34]
+radius  = 8
+padding = 8
+fill    = "$clear"
+stroke  = { color = "$ui_line", width = 1.2 }
+title   = { size = 13, weight = 500, color = "$ink", opacity = 1, line_height = 1.3, max_lines = 1 }
+scale   = 1
+opacity = 1
+
+# 图标的线：线宽取 stroke.width，大小取 size。
+[ui.icon]
+size   = [18, 18]
+stroke = { color = "$ink", width = 1.6 }
+
+[ui.switch]
+size    = [38, 22]
+radius  = 11
+padding = 3
+fill    = "$ui_soft"
+stroke  = { color = "$ui_line", width = 1.2 }
+opacity = 1
+scale   = 1
+[ui.knob]
+size    = [18, 18]
+radius  = 9
+fill    = "$ui_fill"
+stroke  = { color = "$ui_line", width = 1.2 }
+opacity = 1
+scale   = 1
+
+[ui.slider]
+size    = [160, 22]
+radius  = 3
+padding = 0
+fill    = "$ui_soft"
+stroke  = { color = "$ui_line", width = 0 }
+opacity = 1
+scale   = 1
+# 滑块已走过的那一段：高度取 slider 的 padding 之外的轨道粗细 = rail。
+[ui.slider_rail]
+size    = [0, 6]
+radius  = 3
+fill    = "$ui_accent"
+opacity = 1
+scale   = 1
+
+[ui.panel]
+size    = [320, 240]
+radius  = 12
+padding = 14
+fill    = "$ui_fill"
+stroke  = { color = "$ui_line", width = 1.2 }
+shadow  = { blur = 24, dy = 8, color = "#3E3A3520" }
+title   = { size = 13, weight = 600, color = "$ink", opacity = 1, line_height = 1.3, max_lines = 1 }
+opacity = 1
+scale   = 1
+# 面板标题行：size[1] 是行高；收起后面板只剩这一行。
+[ui.panel_head]
+size    = [0, 40]
+radius  = 8
+padding = 14
+fill    = "$clear"
+stroke  = { color = "$ui_line", width = 0 }
+title   = { size = 13, weight = 600, color = "$ink", opacity = 1, line_height = 1.3, max_lines = 1 }
+opacity = 1
+scale   = 1
+
+[ui.menu]
+size    = [180, 0]
+radius  = 10
+padding = 4
+fill    = "$ui_fill"
+stroke  = { color = "$ui_line", width = 1.2 }
+shadow  = { blur = 24, dy = 8, color = "#3E3A3524" }
+opacity = 1
+scale   = 1
+[ui.menu_item]
+size    = [0, 30]
+radius  = 6
+padding = 10
+fill    = "$clear"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = 13, weight = 400, color = "$ink", opacity = 1, line_height = 1.3, max_lines = 1 }
+opacity = 1
+scale   = 1
+
+[ui.menu_item_selected]
+fill  = "$ui_soft"
+title = { color = "$ink" }
+stroke = { color = "$clear" }
+
+[ui.list]
+size    = [240, 200]
+radius  = 10
+padding = 4
+fill    = "$clear"
+stroke  = { color = "$ui_line", width = 1.2 }
+opacity = 1
+scale   = 1
+[ui.list_item]
+size    = [0, 30]
+radius  = 6
+padding = 10
+fill    = "$clear"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = 13, weight = 400, color = "$ink", opacity = 1, line_height = 1.3, max_lines = 1 }
+opacity = 1
+scale   = 1
+[ui.list_item_selected]
+fill  = "$ui_soft"
+title = { color = "$ink" }
+stroke = { color = "$clear" }
+# 滚动条：size[0] 是粗细。
+[ui.scroll]
+size    = [4, 0]
+radius  = 2
+fill    = "$ui_line"
+opacity = 1
+scale   = 1
+
+[ui.divider]
+size    = [0, 0]
+stroke  = { color = "$ui_line", width = 1 }
+opacity = 1
+
+[ui.tab]
+size    = [0, 32]
+radius  = 6
+padding = 10
+fill    = "$clear"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = 13, weight = 500, color = "$ink2", opacity = 1, line_height = 1.3, max_lines = 1 }
+opacity = 1
+scale   = 1
+[ui.tab_selected]
+title = { color = "$ink" }
+fill  = "$clear"
+stroke = { color = "$clear" }
+# 选中标签下面的那条线：size[1] 是粗细。
+[ui.tab_mark]
+size    = [0, 2]
+radius  = 1
+fill    = "$ui_accent"
+opacity = 1
+scale   = 1

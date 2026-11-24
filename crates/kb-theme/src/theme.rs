@@ -27,6 +27,7 @@ pub struct Theme {
     pub skin: HashMap<String, Skin>,
     pub palette: HashMap<String, Palette>,
     pub edge: HashMap<String, EdgeStyle>,
+    pub ui: UiTheme,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -171,6 +172,17 @@ pub enum Part {
     Tag,
 }
 
+/// 自绘控件的外观（plan.md 5.1 [ui.*]）。每个部件（button、switch、knob……）是一份和节点同样的样式字段，
+/// 状态（hover、press、selected、focus、disabled）写在 [ui.state.*]，盖在部件上面；
+/// 某个部件对某个状态有不同的样子，就写 [ui.<部件>_<状态>]（例如 tab_selected）。
+/// 不直接用 [state.*]：那组是给画布节点的（悬停上浮、投影），按钮不该跟着浮起来。
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct UiTheme {
+    pub state: HashMap<String, NodePatch>,
+    #[serde(flatten)]
+    pub parts: HashMap<String, NodePatch>,
+}
+
 /// 一个节点此刻该长什么样：合并好的样式 + 它穿的皮肤。
 pub struct Look<'a> {
     pub style: NodeStyle,
@@ -236,6 +248,20 @@ impl Theme {
             style.apply(layer, &cx);
         }
         style
+    }
+
+    /// 某个控件部件在若干状态下的样子。层的顺序：部件 → 通用状态 [ui.state.<s>] → 这个部件自己的状态 [ui.<部件>_<s>]；
+    /// states 里靠后的状态盖前面的。
+    pub fn ui_style(&self, part: &str, states: &[&str]) -> NodeStyle {
+        let own: Vec<String> = states.iter().map(|s| format!("{part}_{s}")).collect();
+        let layers = self
+            .ui
+            .parts
+            .get(part)
+            .into_iter()
+            .chain(states.iter().filter_map(|s| self.ui.state.get(*s)))
+            .chain(own.iter().filter_map(|k| self.ui.parts.get(k)));
+        self.resolve(layers)
     }
 
     pub fn transition(&self, name: &str) -> Transition {

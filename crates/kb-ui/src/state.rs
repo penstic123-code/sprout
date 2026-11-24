@@ -1,0 +1,31 @@
+//! 跨帧要记住的东西：谁按着、谁有焦点、弹出的菜单、滚动位置、面板收起、过渡状态表。
+//! 控件的"值"不在这里（开关开没开、选中哪一行都由调用方持有，见 event.rs）。
+
+use std::collections::HashMap;
+
+use kb_motion::Motion;
+use kb_theme::NodeStyle;
+
+use crate::Id;
+
+#[derive(Default)]
+pub struct UiState {
+    pub(crate) active: Option<Id>,
+    pub(crate) focus: Option<Id>,
+    /// 此刻弹开着的菜单。
+    pub(crate) open: Option<Id>,
+    pub(crate) scroll: HashMap<Id, f32>,
+    pub(crate) folded: HashMap<Id, bool>,
+    /// 每个控件部件的样式过渡（悬停、按下、选中……）。
+    pub(crate) styles: Motion<NodeStyle>,
+    /// 旋钮位置、面板高度这类单个数的过渡。
+    pub(crate) floats: Motion<f32>,
+}
+
+impl UiState {
+    /// 系统"减少动态效果"打开时传 true，所有时长按 0 处理。
+    pub fn set_reduced(&mut self, reduced: bool) {
+        self.styles.reduced = reduced;
+        self.floats.reduced = reduced;
+    }
+}

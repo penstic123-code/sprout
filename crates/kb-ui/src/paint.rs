@@ -1,0 +1,73 @@
+//! 画法：一块样式 → 阴影、底色、边框；文字和图标。主题里的尺寸是逻辑像素，这里统一乘 dpr。
+
+use kb_scene::draw::{Align, Color, Point, Prim, Rect, Text};
+use kb_theme::{NodeStyle, TextStyle};
+
+use crate::{Icon, Id, border, geom, ui::Ui};
+
+pub(crate) fn fade(c: Color, opacity: f32) -> Color {
+    [c[0], c[1], c[2], c[3] * opacity]
+}
+
+impl Ui<'_> {
+    /// 画底：缩放围着中心、上浮往上。返回实际画出的矩形。
+    pub(crate) fn draw_box(&mut self, id: Id, rect: Rect, s: &NodeStyle) -> Rect {
+        let d = self.dpr;
+        let [cx, cy] = geom::center(rect);
+        let (w, h) = (geom::width(rect) * s.scale, geom::height(rect) * s.scale);
+        let cy = cy - s.lift * d;
+        let r = [cx - w / 2.0, cy - h / 2.0, cx + w / 2.0, cy + h / 2.0];
+        let radius = s.radius * d;
+        let pencil = self.theme.pencil;
+        let out = self.sink();
+        if s.shadow.color.0[3] > 0.0 {
+            let dy = s.shadow.dy * d;
+            out.push(Prim::Shadow { rect: [r[0], r[1] + dy, r[2], r[3] + dy], radius, blur: s.shadow.blur * d, color: fade(s.shadow.color.0, s.opacity) });
+        }
+        if s.fill.0[3] > 0.0 {
+            out.push(Prim::Fill { rect: r, radius, color: fade(s.fill.0, s.opacity) });
+        }
+        let (width, color) = (s.stroke.width * d, fade(s.stroke.color.0, s.opacity));
+        if width > 0.0 && color[3] > 0.0 {
+            border::draw(out, &pencil, r, radius, width, color, d, id.0);
+        }
+        r
+    }
+
+    /// 一行文字，垂直居中在 rect 里；左右各留 pad（物理像素）。
+    pub(crate) fn draw_text(&mut self, rect: Rect, pad: f32, text: &str, t: &TextStyle, opacity: f32, align: Align) {
+        let color = fade(t.color.0, t.opacity * opacity);
+        if text.is_empty() || color[3] <= 0.0 {
+            return;
+        }
+        let d = self.dpr;
+        let y = geom::center(rect)[1] - t.size * t.line_height * d / 2.0;
+        let font = self.theme.global.font.clone();
+        self.sink().push(Prim::Text(Text {
+            text: text.to_string(),
+            font,
+            origin: [rect[0] + pad, y],
+            size: t.size,
+            weight: t.weight,
+            line_height: t.line_height,
+            max_width: ((geom::width(rect) - 2.0 * pad) / d).max(0.0),
+            max_lines: 1,
+            align,
+            color,
+            scale: d,
+        }));
+    }
+
+    /// 图标画在 rect 正中；大小和线宽取主题 [ui.icon]，颜色由所属控件给（跟着文字色走）。
+    pub(crate) fn draw_icon(&mut self, icon: Icon, rect: Rect, color: Color) {
+        let spec = self.theme.ui_style("icon", &[]);
+        let d = self.dpr;
+        let [cx, cy] = geom::center(rect);
+        let [w, h] = spec.size.map(|v| v * d);
+        let at = |p: Point| [cx - w / 2.0 + p[0] * w, cy - h / 2.0 + p[1] * h];
+        let width = spec.stroke.width * d;
+        for line in icon.strokes() {
+            self.sink().push(Prim::Line { points: line.into_iter().map(at).collect(), color, width });
+        }
+    }
+}
