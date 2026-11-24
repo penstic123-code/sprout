@@ -65,6 +65,41 @@ impl TextCache {
     }
 }
 
+/// 量字宽：和画字同一个排版函数，所以量出来的宽度和画出来的一致。界面控件自己断行（kb-ui 的 flow）时用。
+/// 结果按（文字、字体、字号、字重）缓存，不清（界面里出现的词和字有限）。
+#[derive(Default)]
+pub struct Measurer {
+    fonts: FontContext,
+    layouts: LayoutContext<()>,
+    widths: HashMap<(String, String, [u32; 2]), f32>,
+}
+
+impl Measurer {
+    /// 一行不断行时的宽度（排版单位，含末尾空格）。
+    pub fn width(&mut self, text: &str, font: &str, size: f32, weight: f32) -> f32 {
+        let key = (text.to_string(), font.to_string(), [size.to_bits(), weight.to_bits()]);
+        if let Some(w) = self.widths.get(&key) {
+            return *w;
+        }
+        let t = Text {
+            text: text.to_string(),
+            font: font.to_string(),
+            origin: [0.0, 0.0],
+            size,
+            weight,
+            line_height: 1.0,
+            max_width: f32::INFINITY,
+            max_lines: 1,
+            align: Align::Start,
+            color: [0.0; 4],
+            scale: 1.0,
+        };
+        let w = layout(&mut self.fonts, &mut self.layouts, &t).full_width();
+        self.widths.insert(key, w);
+        w
+    }
+}
+
 fn layout(fonts: &mut FontContext, layouts: &mut LayoutContext<()>, t: &Text) -> Layout<()> {
     let mut b = layouts.ranged_builder(fonts, &t.text, 1.0, true);
     b.push_default(StyleProperty::FontFamily(FontFamily::from(t.font.as_str())));

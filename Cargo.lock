@@ -1978,12 +1978,14 @@ dependencies = [
  "egui",
  "egui-wgpu",
  "egui-winit",
+ "kb-ai",
  "kb-command",
  "kb-domain",
  "kb-render",
  "kb-scene",
  "kb-store",
  "kb-theme",
+ "kb-ui",
  "pollster",
  "serde_json",
  "vello",
@@ -2071,6 +2073,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "ulid",
 ]
 
 [[package]]

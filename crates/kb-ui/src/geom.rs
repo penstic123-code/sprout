@@ -1,6 +1,6 @@
 //! 矩形的几个小运算。矩形是 [x0, y0, x1, y1]，屏幕物理像素。
 
-use kb_scene::draw::Point;
+use kb_scene::draw::{Point, Prim};
 
 pub use kb_scene::draw::Rect;
 
@@ -26,4 +26,24 @@ pub fn intersect(a: Rect, b: Rect) -> Rect {
 
 pub fn inset(r: Rect, d: f32) -> Rect {
     [r[0] + d, r[1] + d, r[2] - d, r[3] - d]
+}
+
+/// 一份按原点 (0, 0) 画好的图元整体挪到 d（嵌进界面的白板预览用）。
+pub fn offset(p: &Prim, d: Point) -> Prim {
+    let r = |r: &Rect| [r[0] + d[0], r[1] + d[1], r[2] + d[0], r[3] + d[1]];
+    let pts = |v: &[Point]| v.iter().map(|p| [p[0] + d[0], p[1] + d[1]]).collect();
+    match p {
+        Prim::Fill { rect, radius, color } => Prim::Fill { rect: r(rect), radius: *radius, color: *color },
+        Prim::Stroke { rect, radius, color, width } => Prim::Stroke { rect: r(rect), radius: *radius, color: *color, width: *width },
+        Prim::Line { points, color, width } => Prim::Line { points: pts(points), color: *color, width: *width },
+        Prim::Poly { rings, color } => Prim::Poly { rings: rings.iter().map(|g| pts(g)).collect(), color: *color },
+        Prim::Shadow { rect, radius, blur, color } => Prim::Shadow { rect: r(rect), radius: *radius, blur: *blur, color: *color },
+        Prim::Text(t) => {
+            let mut t = t.clone();
+            t.origin = [t.origin[0] + d[0], t.origin[1] + d[1]];
+            Prim::Text(t)
+        }
+        Prim::Clip { rect, radius } => Prim::Clip { rect: r(rect), radius: *radius },
+        Prim::Unclip => Prim::Unclip,
+    }
 }

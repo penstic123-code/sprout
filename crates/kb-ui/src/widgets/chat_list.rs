@@ -1,0 +1,253 @@
+//! 聊天消息列表：用户的话是靠右的气泡，AI 的文字直接排（Markdown：段落、列表、粗体、行内代码），
+//! 工具调用和状态是一行淡字，嵌入的白板是一张可点的小预览卡（画面由调用方按尺寸给）。
+//! 虚拟化：每条消息排好的行按（内容、宽度、主题版本）缓存，只为看得见的消息出图元；
+//! 流式时只有最后一条在变，只重排它。滚动位置记"离底部多远"，停在底部时新内容进来自动跟到底。
+//!
+//! 外观（全在主题里）：chat_text（body 正文、title 的字重给粗体、tag 给行内代码、size[0] 列表缩进、
+//! size[1] 消息间距、padding 段落间距）、chat_bubble（size[0] 最大宽度）、chat_tool、chat_canvas（size[1] 高度、tag 角标）。
+
+use std::{
+    collections::hash_map::DefaultHasher,
+    hash::{Hash, Hasher},
+    sync::Arc,
+};
+
+use kb_scene::draw::{Align, Point, Prim, Rect, Text};
+use kb_theme::{NodeStyle, TextStyle};
+
+use crate::{
+    Event, Flags, Id,
+    flow::{self, Seg},
+    geom,
+    markdown::{self, Mark},
+    measure::Measure,
+    paint::fade,
+    ui::Ui,
+};
+
+#[derive(Clone, Copy, Debug)]
+pub enum ChatItem<'a> {
+    User(&'a str),
+    Ai(&'a str),
+    /// 工具调用、结束状态这类一行淡字。
+    Faint(&'a str),
+    /// 嵌入的白板；字是角上的标记（例如版本号）。
+    Canvas(&'a str),
+}
+
+/// 一条消息排好的样子，排版单位，相对消息左上角。
+#[derive(Debug, Default)]
+pub struct Laid {
+    h: f32,
+    /// 气泡的宽度（只有用户消息用）。
+    w: f32,
+    /// （行的 y，行首 x，这一行的几段）
+    lines: Vec<(f32, f32, Vec<Seg>)>,
+}
+
+/// 每帧读一次的几份样式。
+struct Looks {
+    text: NodeStyle,
+    bubble: NodeStyle,
+    tool: NodeStyle,
+    canvas: NodeStyle,
+}
+
+impl Looks {
+    fn face(&self, mark: Mark) -> (f32, f32) {
+        let b = &self.text.body;
+        match mark {
+            Mark::Plain => (b.size, b.weight),
+            Mark::Bold => (b.size, self.text.title.weight),
+            Mark::Code => (self.text.tag.size, self.text.tag.weight),
+        }
+    }
+
+    /// 某种记号画出来的文字样式。行高统一成正文的，代码字小一号也和正文落在同一行上。
+    fn ink(&self, mark: Mark, body: &TextStyle) -> TextStyle {
+        let line = body.size * body.line_height;
+        match mark {
+            Mark::Plain => *body,
+            Mark::Bold => TextStyle { weight: self.text.title.weight, ..*body },
+            Mark::Code => {
+                let t = self.text.tag;
+                TextStyle { line_height: line / t.size.max(f32::EPSILON), ..t }
+            }
+        }
+    }
+}
+
+impl Ui<'_> {
+    /// art(i, 尺寸)：第 i 条（白板）在这个物理像素尺寸下的画面，按原点 (0, 0) 画好；只对看得见的白板调用。
+    /// 点白板发 Picked(id, i)。
+    pub fn chat_list(&mut self, id: Id, rect: Rect, items: &[ChatItem], m: &mut dyn Measure, art: &mut dyn FnMut(usize, [f32; 2]) -> Arc<Vec<Prim>>) {
+        let looks = Looks {
+            text: self.theme.ui_style("chat_text", &[]),
+            bubble: self.theme.ui_style("chat_bubble", &[]),
+            tool: self.theme.ui_style("chat_tool", &[]),
+            canvas: self.theme.ui_style("chat_canvas", &[]),
+        };
+        let d = self.dpr;
+        let width = geom::width(rect) / d;
+        let laid: Vec<Arc<Laid>> = items.iter().map(|it| self.laid(it, width, &looks, m)).collect();
+        let gap = looks.text.size[1];
+        let total = laid.iter().map(|l| l.h).sum::<f32>() + gap * items.len().saturating_sub(1) as f32;
+        let view = geom::height(rect) / d;
+        let max = (total - view).max(0.0);
+        let hover = self.st.open.is_none() && self.input.pointer.is_some_and(|p| geom::contains(rect, p));
+        let wheel = if hover { self.input.wheel / d } else { 0.0 };
+        let from_bottom = (self.st.scroll.get(&id).copied().unwrap_or(0.0) - wheel).clamp(0.0, max);
+        self.st.scroll.insert(id, from_bottom);
+        let top = max - from_bottom;
+
+        self.clipped(rect, 0.0, |ui| {
+            let mut y = -top;
+            for (i, (item, l)) in items.iter().zip(&laid).enumerate() {
+                let (y0, y1) = (y, y + l.h);
+                y = y1 + gap;
+                if y1 < 0.0 || y0 > view {
+                    continue;
+                }
+                let at = |x: f32, yy: f32| [rect[0] + x * d, rect[1] + yy * d];
+                match *item {
+                    ChatItem::User(_) => {
+                        let x0 = width - l.w;
+                        let [bx, by] = at(x0, y0);
+                        ui.draw_box(id.child(i), [bx, by, rect[2], by + l.h * d], &looks.bubble);
+                        ui.lines(l, at(x0, y0), &looks, &looks.bubble.body);
+                    }
+                    ChatItem::Ai(_) => ui.lines(l, at(0.0, y0), &looks, &looks.text.body),
+                    ChatItem::Faint(_) => ui.lines(l, at(0.0, y0), &looks, &looks.tool.body),
+                    ChatItem::Canvas(mark) => {
+                        let [x, yy] = at(0.0, y0);
+                        let card = [x, yy, rect[2], yy + l.h * d];
+                        let (r, drawn, s) = ui.pressable(id.child(i), card, "chat_canvas", Flags::default());
+                        let pic = art(i, [geom::width(drawn), geom::height(drawn)]);
+                        let origin = [drawn[0], drawn[1]];
+                        ui.clipped(drawn, s.radius * d, |ui| {
+                            for p in pic.iter() {
+                                let moved = geom::offset(p, origin);
+                                ui.sink().push(moved);
+                            }
+                        });
+                        let line = s.tag.size * s.tag.line_height * d;
+                        let pad = s.padding * d;
+                        ui.draw_text([drawn[0], drawn[3] - pad - line, drawn[2], drawn[3] - pad], pad, mark, &s.tag, s.opacity, Align::Start);
+                        if r.clicked {
+                            ui.emit(Event::Picked(id, i));
+                        }
+                    }
+                }
+            }
+        });
+        if max > 0.0 {
+            let thumb = self.theme.ui_style("scroll", &[]);
+            let (w, h) = (thumb.size[0] * d, geom::height(rect) * view / total);
+            let y = rect[1] + (geom::height(rect) - h) * top / max;
+            self.draw_box(id.part("scroll"), [rect[2] - w, y, rect[2], y + h], &thumb);
+        }
+    }
+
+    /// 一条消息排好的行；内容、宽度、主题都没变就用上一帧的。
+    fn laid(&mut self, item: &ChatItem, width: f32, looks: &Looks, m: &mut dyn Measure) -> Arc<Laid> {
+        let mut h = DefaultHasher::new();
+        std::mem::discriminant(item).hash(&mut h);
+        match item {
+            ChatItem::User(t) | ChatItem::Ai(t) | ChatItem::Faint(t) | ChatItem::Canvas(t) => t.hash(&mut h),
+        }
+        (width.to_bits(), self.theme.version).hash(&mut h);
+        let key = h.finish();
+        if let Some((l, used)) = self.st.laid.get_mut(&key) {
+            *used = true;
+            return l.clone();
+        }
+        let l = Arc::new(lay(item, width, looks, &self.theme.global.font, m));
+        self.st.laid.insert(key, (l.clone(), true));
+        l
+    }
+
+    /// 画排好的行；origin 是消息左上角（物理像素）。
+    fn lines(&mut self, l: &Laid, origin: Point, looks: &Looks, body: &TextStyle) {
+        let d = self.dpr;
+        let font = self.theme.global.font.clone();
+        for (y, x0, segs) in &l.lines {
+            for seg in segs {
+                let t = looks.ink(seg.mark, body);
+                let color = fade(t.color.0, t.opacity);
+                self.sink().push(Prim::Text(Text {
+                    text: seg.text.clone(),
+                    font: font.clone(),
+                    origin: [origin[0] + (x0 + seg.x) * d, origin[1] + y * d],
+                    size: t.size,
+                    weight: t.weight,
+                    line_height: t.line_height,
+                    max_width: f32::INFINITY,
+                    max_lines: 1,
+                    align: Align::Start,
+                    color,
+                    scale: d,
+                }));
+            }
+        }
+    }
+}
+
+/// 排一条消息（排版单位）。
+fn lay(item: &ChatItem, width: f32, looks: &Looks, font: &str, m: &mut dyn Measure) -> Laid {
+    let line_of = |t: &TextStyle| t.size * t.line_height;
+    match *item {
+        ChatItem::User(text) => {
+            let b = &looks.bubble;
+            let pad = b.padding;
+            let avail = (width.min(b.size[0]) - 2.0 * pad).max(1.0);
+            let lh = line_of(&b.body);
+            let bface = |_: Mark| (b.body.size, b.body.weight);
+            let mut out = Laid::default();
+            let mut y = pad;
+            let mut widest: f32 = 0.0;
+            for para in text.lines() {
+                let f = flow::flow(&[(Mark::Plain, para.to_string())], avail, font, &bface, m);
+                widest = widest.max(f.width);
+                for segs in f.lines {
+                    out.lines.push((y, pad, segs));
+                    y += lh;
+                }
+            }
+            out.h = y + pad;
+            out.w = widest + 2.0 * pad;
+            out
+        }
+        ChatItem::Ai(text) => {
+            let t = &looks.text;
+            let lh = line_of(&t.body);
+            let face = |mark: Mark| looks.face(mark);
+            let mut out = Laid::default();
+            let mut y = 0.0;
+            for (k, para) in markdown::parse(text).into_iter().enumerate() {
+                if k > 0 {
+                    y += t.padding;
+                }
+                let indent = if para.bullet.is_some() { t.size[0] } else { 0.0 };
+                let f = flow::flow(&para.runs, (width - indent).max(1.0), font, &face, m);
+                if let Some(b) = para.bullet {
+                    out.lines.push((y, 0.0, vec![Seg { x: 0.0, text: b, mark: Mark::Plain }]));
+                }
+                for segs in f.lines {
+                    out.lines.push((y, indent, segs));
+                    y += lh;
+                }
+            }
+            out.h = y;
+            out
+        }
+        ChatItem::Faint(text) => {
+            let b = &looks.tool.body;
+            let tface = |_: Mark| (b.size, b.weight);
+            let f = flow::flow(&[(Mark::Plain, text.to_string())], width, font, &tface, m);
+            let lh = line_of(b);
+            let lines: Vec<_> = f.lines.into_iter().enumerate().map(|(k, s)| (k as f32 * lh, 0.0, s)).collect();
+            Laid { h: lines.len() as f32 * lh, w: f.width, lines }
+        }
+        ChatItem::Canvas(_) => Laid { h: looks.canvas.size[1], ..Laid::default() },
+    }
+}

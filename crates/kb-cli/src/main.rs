@@ -1,10 +1,12 @@
 //! 命令行：`kb <知识库文件夹> [命令 [名=值 ...]]`，走和界面、AI 同一套命令层（plan.md 4）。
 //! 值能当 JSON 读就当 JSON（数字、数组），否则当文字；整个参数也可以是一个 JSON 对象。
 //! 不写命令就列出所有命令和参数格式。`chat "一句话" [--model claude]` 跑一轮 AI 对话（默认假模型）。
+//! `kb key set` / `kb key clear`：存 / 清 API 密钥（Windows 凭据管理器，不属于某个知识库，所以不写文件夹）。
 
 use std::{path::Path, process::ExitCode, sync::Arc};
 
 mod chat;
+mod key;
 
 use kb_command::{Ctx, Engine};
 use kb_domain::Actor;
@@ -27,6 +29,9 @@ fn parse_args(raw: &[String]) -> Result<Value, String> {
 
 fn run() -> Result<(), String> {
     let argv: Vec<String> = std::env::args().skip(1).collect();
+    if argv.first().map(String::as_str) == Some("key") {
+        return key::run(&argv[1..]);
+    }
     let vault = argv.first().ok_or("用法：kb <知识库文件夹> [命令 [名=值 ...]]")?;
     let engine = Arc::new(Engine::new(Arc::new(Vault::open(Path::new(vault)).map_err(|e| e.to_string())?)));
     if argv.get(1).map(String::as_str) == Some("chat") {

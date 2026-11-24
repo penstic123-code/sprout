@@ -8,17 +8,22 @@
 //!   kb-app --fake --bench     不开窗口，量拖动 500 张卡时每帧的时间
 //!   kb-app --theme <文件>     用户主题文件（默认是程序旁边的 theme.toml）
 
+mod ai;
 mod bench;
+mod chat_shots;
+mod chat;
 mod demo;
 mod edit;
 mod egui_layer;
 mod fake;
 mod focus;
 mod interact;
+mod measure;
 mod ops;
 mod shots;
 mod surface;
 mod themes;
+mod ui_input;
 mod vault;
 mod window;
 
@@ -39,14 +44,15 @@ fn main() {
     let (feed, vault) = if args.iter().any(|a| a == "--fake") {
         (Arc::new(Feed::new(fake::snapshot())), None)
     } else {
-        let v = vault::open(folder);
-        (v.feed(), Some(v))
+        let folder: std::path::PathBuf = folder.unwrap_or_else(vault::default_folder);
+        let v = vault::open(&folder);
+        (v.feed(), Some((Arc::new(kb_command::Engine::new(v)), folder)))
     };
     if args.iter().any(|a| a == "--bench") {
         return bench::run(&feed.load_full(), &files);
     }
     match arg("--shots") {
-        Some(dir) => shots::run(&feed.load_full(), &files, dir.as_ref()),
-        None => window::run(feed, vault.map(|v| kb_command::Engine::new(v)), files, arg("--close").and_then(|s| s.parse().ok())),
+        Some(dir) => shots::run(&feed, vault, &files, dir.as_ref()),
+        None => window::run(feed, vault, files, arg("--close").and_then(|s| s.parse().ok())),
     }
 }

@@ -79,6 +79,7 @@ impl<'a> Ui<'a> {
             self.st.active = None;
         }
         let animating = self.st.styles.sweep() | self.st.floats.sweep();
+        self.st.laid.retain(|_, (_, used)| std::mem::take(used));
         self.items.append(&mut self.overlay);
         Output { list: DrawList { background: self.theme.global.background.0, items: self.items }, events: self.events, animating }
     }

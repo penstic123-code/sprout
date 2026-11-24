@@ -61,7 +61,8 @@ foreach ($c in 'kb-scene', 'kb-ui') {
 $app = Get-ChildItem "$root\crates\kb-app\src" -Recurse -Filter *.rs -ErrorAction SilentlyContinue | Where-Object { 'ops.rs', 'demo.rs' -notcontains $_.Name }
 foreach ($m in $app | Select-String -Pattern '\.exec\(') { $bad += "kb-app 只有 ops.rs 能执行命令：$($m.Filename):$($m.LineNumber)" }
 # 规则八（查：标准描边图元 Prim::Stroke 的出处；防：卡片、控件、框选各写一套边框，铅笔笔触对不齐。边框唯一入口是 Pen::border）。
-$scene = Get-ChildItem "$root\crates" -Recurse -Filter *.rs -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne 'pencil.rs' -and $_.Name -ne 'encode.rs' -and $_.Name -ne 'draw.rs' }
+# kb-ui 的 geom.rs 只把已经画好的图元整体平移（嵌入的白板预览），不产生新边框，所以不算。
+$scene = Get-ChildItem "$root\crates" -Recurse -Filter *.rs -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne 'pencil.rs' -and $_.Name -ne 'encode.rs' -and $_.Name -ne 'draw.rs' -and $_.FullName -notlike '*\kb-ui\src\geom.rs' }
 foreach ($m in $scene | Select-String -Pattern 'Prim::Stroke') { $bad += "边框要经 Pen::border：$($m.Filename):$($m.LineNumber)" }
 
 if ($bad.Count) { $bad | ForEach-Object { Write-Output "X $_" }; exit 1 }

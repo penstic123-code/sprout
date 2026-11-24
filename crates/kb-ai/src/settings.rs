@@ -19,6 +19,8 @@ pub struct AiSettings {
 #[derive(Clone, Debug, Deserialize)]
 pub struct ClaudeSettings {
     pub model: String,
+    /// 设置面板里可选的模型。
+    pub choices: Vec<String>,
     pub base_url: String,
     pub api_version: String,
     pub max_output_tokens: u32,
@@ -63,5 +65,18 @@ impl Settings {
         }
         let f: File = toml::Value::Table(all).try_into().map_err(|e| format!("settings.toml 的 AI 设置不对：{e}"))?;
         Ok(Settings { ai: f.ai, claude: f.model.claude })
+    }
+
+    /// 把选中的 Claude 模型写进知识库的 `settings.toml`（只改 `[model.claude] model` 这一项，其余原样保留；注释会丢）。
+    pub fn save_model(vault: &Path, model: &str) -> Result<(), String> {
+        let path = vault.join("settings.toml");
+        let mut all: toml::Table = match fs::read_to_string(&path) {
+            Ok(text) => text.parse().map_err(|e| format!("settings.toml 读不懂：{e}"))?,
+            Err(_) => toml::Table::new(),
+        };
+        let mut over = toml::Table::new();
+        over.insert("model".into(), toml::Value::Table(toml::Table::from_iter([("claude".to_string(), toml::Value::Table(toml::Table::from_iter([("model".to_string(), toml::Value::String(model.into()))])))])));
+        merge(&mut all, over);
+        fs::write(&path, toml::to_string(&all).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
     }
 }

@@ -12,9 +12,8 @@ pub fn default_folder() -> PathBuf {
     base.join("knowledge-engine").join("demo-vault")
 }
 
-pub fn open(folder: Option<PathBuf>) -> Arc<Vault> {
-    let folder = folder.unwrap_or_else(default_folder);
-    let vault = Arc::new(Vault::open(&folder).unwrap_or_else(|e| panic!("打不开知识库 {}：{e}", folder.display())));
+pub fn open(folder: &std::path::Path) -> Arc<Vault> {
+    let vault = Arc::new(Vault::open(folder).unwrap_or_else(|e| panic!("打不开知识库 {}：{e}", folder.display())));
     if vault.snapshot().nodes.is_empty() {
         crate::demo::seed(&Engine::new(vault.clone()));
     }
