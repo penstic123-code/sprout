@@ -1,0 +1,14 @@
+[package]
+name = "kb-render"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+# 只认识 kb_scene::draw 里的 DrawList（plan.md 2.2）；整个程序只有这里碰 vello 和 parley。
+[dependencies]
+kb-scene.workspace = true
+wgpu.workspace = true
+vello.workspace = true
+parley.workspace = true
+pollster.workspace = true
+png.workspace = true

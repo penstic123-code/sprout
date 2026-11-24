@@ -1,0 +1,49 @@
+# Knowledge Engine 主 workspace。版本只在这里写一次（plan.md 第 1 节），全部精确锁定。
+# crate 划分和依赖方向见 plan.md 第 2 节；scripts/check-deps.ps1 检查依赖方向。
+[workspace]
+resolver = "3"
+members = [
+    "crates/kb-domain",
+    "crates/kb-theme",
+    "crates/kb-motion",
+    "crates/kb-scene",
+    "crates/kb-render",
+    "crates/kb-app",
+    "crates/kb-store",
+    "crates/kb-command",
+    "crates/kb-cli",
+]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[workspace.dependencies]
+# 内部 crate
+kb-domain = { path = "crates/kb-domain" }
+kb-theme = { path = "crates/kb-theme" }
+kb-motion = { path = "crates/kb-motion" }
+kb-scene = { path = "crates/kb-scene" }
+kb-render = { path = "crates/kb-render" }
+kb-store = { path = "crates/kb-store" }
+kb-command = { path = "crates/kb-command" }
+# 外部（P0 实验 8.1 实测锁定）
+winit = "=0.30.13"
+wgpu = "=30.0.2"
+vello = "=0.12.0"
+parley = "=0.13.0"
+# egui 三件套（只做输入框）P4 接聊天时再加回来，版本见 plan.md 第 1 节：=0.37.0
+serde = { version = "=1.0.229", features = ["derive"] }
+toml = "=1.2.2"
+pollster = "=0.4.0"
+png = "=0.18.1"
+serde_json = "=1.0.154"
+rusqlite = { version = "=0.43.0", features = ["bundled"] }
+arc-swap = "=1.9.5"
+ulid = "=3.0.0"
+
+[profile.dev]
+opt-level = 1
+[profile.dev.package."*"]
+opt-level = 3

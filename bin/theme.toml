@@ -1,0 +1,25 @@
+# 你的外观覆盖：只写想改的部分，盖在 ../assets/theme/default.toml 上面。
+# 程序开着时保存这个文件，一秒内生效；写错了继续用上一次的样子。
+# 下面是几个例子，去掉行首的 # 就生效。
+
+# [tokens]
+# paper  = "#FBF8F2"      # 纸底颜色
+# r_card = 16             # 卡片圆角
+
+# [lod]
+# dot_to_label  = 0.42    # 缩放到多大时点变标签
+# label_to_card = 0.68    # 缩放到多大时标签变卡片
+
+# [motion]
+# lod   = { ms = 400, ease = "out_cubic" }   # 点、标签、卡片之间的过渡时长
+# hover = { ms = 200, ease = "out_quad" }
+
+# [state.hover]
+# lift = 6
+# shadow = { blur = 28, dy = 10, color = "#3E3A3533" }
+
+# [pencil]                # 铅笔笔触；passes = 1 且其余为 0 就是干净的标准线
+# passes    = 3
+# jitter    = 0.5
+# width_var = 0.15
+# overshoot = 4

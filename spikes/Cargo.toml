@@ -1,0 +1,23 @@
+# P0 实验共用一个 workspace：共享一份 Cargo.lock 和编译缓存，版本只在这里写一次。
+# 每个实验仍是独立 crate，不进主代码。
+[workspace]
+resolver = "3"
+members = ["combo", "ime", "text"]
+
+[workspace.dependencies]
+winit = "=0.30.13"
+wgpu = "=30.0.2"
+vello = "=0.12.0"
+parley = "=0.13.0"
+egui = "=0.37.0"
+egui-wgpu = "=0.37.0"
+egui-winit = "=0.37.0"
+glyphon = "=0.12.0"
+pollster = "0.4"
+png = "0.18"
+log = "0.4"
+
+[profile.dev]
+opt-level = 1
+[profile.dev.package."*"]
+opt-level = 3

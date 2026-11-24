@@ -1,0 +1,17 @@
+[package]
+name = "combo"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+winit.workspace = true
+wgpu.workspace = true
+vello.workspace = true
+parley.workspace = true
+egui.workspace = true
+egui-wgpu.workspace = true
+egui-winit.workspace = true
+pollster.workspace = true
+log.workspace = true
+png.workspace = true

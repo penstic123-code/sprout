@@ -1,0 +1,176 @@
+# 默认主题："线条·中等"（plan.md 8.4）。编进程序；用户的 theme.toml 只写想改的部分，盖在上面。
+# 尺寸单位：fixed = 1 的级别是屏幕像素，fixed = 0 的级别是世界单位（跟着白板缩放）。
+
+[tokens]
+paper  = "#F4EFE6"
+ink    = "#3E3A35"
+ink2   = "#6B645B"
+clear  = "#3E3A3500"
+r_card = 10
+
+[global]
+background = "$paper"
+font       = "Microsoft YaHei UI, Segoe UI, sans-serif"
+
+[view]
+zoom_min   = 0.04
+zoom_max   = 4
+wheel      = 0.15
+zoom_start = 0.5
+
+[lod]
+dot_to_label  = 0.42
+label_to_card = 0.68
+hysteresis    = 0.03
+
+# 铅笔笔触：几遍细线叠出来，形状本身不变形。全部写 0（passes = 1）就是干净的标准线。
+[pencil]
+passes            = 2
+offset            = 0.5
+fade              = 0.45
+jitter            = 0.35
+jitter_wavelength = 7
+width_var         = 0.15
+width_wavelength  = 60
+overshoot         = 3
+step              = 2.5
+
+[motion]
+default = { ms = 160, ease = "out_cubic" }
+lod     = { ms = 220, ease = "out_cubic" }
+hover   = { ms = 110, ease = "out_quad" }
+
+[state.hover]
+lift   = 3
+shadow = { blur = 18, dy = 6, color = "#3E3A3524" }
+stroke = { width = 1.8 }
+
+[node.dot]
+fixed   = 1
+size    = [8, 8]
+radius  = 4
+padding = 0
+fill    = "@line"
+stroke  = { color = "@line", width = 0 }
+shadow  = { blur = 0, dy = 0, color = "$clear" }
+title   = { size = 12, weight = 500, color = "$ink", opacity = 0, line_height = 1.3, max_lines = 1 }
+body    = { size = 12, weight = 400, color = "$ink2", opacity = 0, line_height = 1.5, max_lines = 0 }
+tag     = { size = 10, weight = 500, color = "@line", opacity = 0, line_height = 1.2, max_lines = 1 }
+lift    = 0
+scale   = 1
+opacity = 1
+
+[node.label]
+fixed   = 1
+size    = [116, 26]
+radius  = 13
+padding = 10
+fill    = "@bg"
+stroke  = { color = "@line", width = 1.2 }
+shadow  = { blur = 0, dy = 0, color = "$clear" }
+title   = { size = 12, weight = 500, color = "$ink", opacity = 1, line_height = 1.3, max_lines = 1 }
+body    = { size = 12, weight = 400, color = "$ink2", opacity = 0, line_height = 1.5, max_lines = 0 }
+tag     = { size = 10, weight = 500, color = "@line", opacity = 0, line_height = 1.2, max_lines = 1 }
+lift    = 0
+scale   = 1
+opacity = 1
+
+[node.card]
+fixed   = 0
+size    = [220, 150]
+radius  = "$r_card"
+padding = 14
+fill    = "@bg"
+stroke  = { color = "@line", width = 1.3 }
+shadow  = { blur = 0, dy = 0, color = "$clear" }
+title   = { size = 15, weight = 600, color = "$ink", opacity = 1, line_height = 1.35, max_lines = 1 }
+body    = { size = 12.5, weight = 400, color = "$ink2", opacity = 1, line_height = 1.55, max_lines = 3 }
+tag     = { size = 11, weight = 500, color = "@line", opacity = 1, line_height = 1.2, max_lines = 1 }
+lift    = 0
+scale   = 1
+opacity = 1
+
+# 功能：显示名（卡片底部的类型标签）和默认皮肤。外观全在皮肤里（plan.md 5.2a）。
+[kind.note]
+name = "笔记"
+skin = "note"
+[kind.idea]
+name = "想法"
+skin = "card"
+[kind.task]
+name = "任务"
+skin = "card"
+[kind.quote]
+name = "摘录"
+skin = "card"
+[kind.source]
+name = "来源"
+skin = "card"
+[kind.concept]
+name = "概念"
+skin = "pill"
+[kind.topic]
+name = "主题"
+skin = "circle"
+
+# 皮肤：形状、装饰、放哪些内容槽、三级缩放下在 [node.<级>] 之上改什么。
+[skin.card]
+shape = "card"
+slots = ["title", "body", "tag"]
+
+[skin.note]
+shape = "note"
+deco  = ["tape"]
+slots = ["title", "body", "tag"]
+card  = { tape = { size = [48, 14], color = "#D9CFBCB0" } }
+
+[skin.pill]
+shape = "pill"
+slots = ["title"]
+card  = { size = [176, 40], padding = 16 }
+
+[skin.circle]
+shape = "circle"
+slots = ["title", "tag"]
+dot   = { size = [14, 14] }
+label = { title = { weight = 700 } }
+card  = { size = [150, 150], fill = "@mid", title = { size = 18, weight = 700 } }
+
+# 六色：浅底 / 线色 / 中间色。区域或实例的覆盖里写 tint = "<名>" 选用。
+[palette.fog]
+bg = "#DCE4EA"
+line = "#8FA6B8"
+mid = "#CAD6DF"
+[palette.sage]
+bg = "#E1E8DB"
+line = "#9BAE92"
+mid = "#D3DDCB"
+[palette.clay]
+bg = "#F0E0D5"
+line = "#C99A7E"
+mid = "#E9CFBF"
+[palette.lilac]
+bg = "#E6E0EC"
+line = "#A99BB8"
+mid = "#D9D0E3"
+[palette.oat]
+bg = "#F1E8D0"
+line = "#CDB57E"
+mid = "#EADBB5"
+[palette.rose]
+bg = "#F0DFE0"
+line = "#C9A0A4"
+mid = "#E8CDCF"
+
+[edge.reference]
+color = "#6B645B40"
+width = 1
+[edge.semantic]
+color = "#6B645B66"
+width = 1.1
+[edge.contains]
+color = "#6B645B66"
+width = 1.1
+[edge.spatial_parent]
+color = "#6B645B33"
+width = 1

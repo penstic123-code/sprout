@@ -1,0 +1,79 @@
+//! 文字：parley 排版，排好的字形交给 vello。排版结果按（文字、字体、字号……）缓存，
+//! 白板缩放时只换 transform，不重排；一帧没用到的排版结果丢掉。
+
+use std::collections::HashMap;
+
+use kb_scene::draw::{Align, Text};
+use parley::{
+    Alignment, AlignmentOptions, FontContext, FontFamily, FontWeight, Layout, LayoutContext, LineHeight,
+    PositionedLayoutItem, StyleProperty,
+};
+use vello::{
+    Glyph, Scene,
+    kurbo::Affine,
+    peniko::{Color, Fill},
+};
+
+#[derive(PartialEq, Eq, Hash)]
+struct Key {
+    text: String,
+    font: String,
+    nums: [u32; 4],
+    center: bool,
+}
+
+#[derive(Default)]
+pub struct TextCache {
+    fonts: FontContext,
+    layouts: LayoutContext<()>,
+    cache: HashMap<Key, (Layout<()>, bool)>,
+}
+
+impl TextCache {
+    pub fn draw(&mut self, scene: &mut Scene, t: &Text) {
+        let key = Key {
+            text: t.text.clone(),
+            font: t.font.clone(),
+            nums: [t.size, t.weight, t.line_height, t.max_width].map(f32::to_bits),
+            center: t.align == Align::Center,
+        };
+        let (fonts, layouts) = (&mut self.fonts, &mut self.layouts);
+        let entry = self.cache.entry(key).or_insert_with(|| (layout(fonts, layouts, t), true));
+        entry.1 = true;
+        let transform = Affine::translate((t.origin[0] as f64, t.origin[1] as f64)) * Affine::scale(t.scale as f64);
+        let color = Color::new(t.color);
+        for line in entry.0.lines().take(t.max_lines as usize) {
+            for item in line.items() {
+                let PositionedLayoutItem::GlyphRun(run) = item else { continue };
+                let r = run.run();
+                // parley 的 NormalizedCoord 是 i16 的包装，vello 要裸 i16（plan.md 第 1 节）。可变字体才有，平时为空。
+                let coords: Vec<i16> = r.normalized_coords().iter().map(|c| c.to_bits()).collect();
+                scene
+                    .draw_glyphs(r.font())
+                    .font_size(r.font_size())
+                    .transform(transform)
+                    .normalized_coords(&coords)
+                    .brush(color)
+                    .draw(Fill::NonZero, run.positioned_glyphs().map(|g| Glyph { id: g.id, x: g.x, y: g.y }));
+            }
+        }
+    }
+
+    /// 一帧结束：丢掉这帧没用到的排版。
+    pub fn sweep(&mut self) {
+        self.cache.retain(|_, (_, used)| std::mem::take(used));
+    }
+}
+
+fn layout(fonts: &mut FontContext, layouts: &mut LayoutContext<()>, t: &Text) -> Layout<()> {
+    let mut b = layouts.ranged_builder(fonts, &t.text, 1.0, true);
+    b.push_default(StyleProperty::FontFamily(FontFamily::from(t.font.as_str())));
+    b.push_default(StyleProperty::FontSize(t.size));
+    b.push_default(StyleProperty::FontWeight(FontWeight::new(t.weight)));
+    b.push_default(StyleProperty::LineHeight(LineHeight::FontSizeRelative(t.line_height)));
+    let mut l = b.build(&t.text);
+    let align = if t.align == Align::Center { Alignment::Center } else { Alignment::Start };
+    l.set_alignment(align, AlignmentOptions::default());
+    l.break_all_lines(Some(t.max_width));
+    l
+}

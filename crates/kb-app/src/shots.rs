@@ -1,0 +1,85 @@
+//! 离屏截图：不开窗口，把白板在几个缩放级别、两种窗口尺寸下画成 PNG，
+//! 外加级别过渡的中间帧、悬停、干净线条对照。检查外观用，不进正式流程。
+
+use std::path::Path;
+
+use kb_domain::Snapshot;
+use kb_render::{Renderer, device, readback};
+use kb_scene::{Board, Viewport};
+use kb_theme::Theme;
+
+use crate::themes::Files;
+
+/// （宽, 高, 系统缩放）
+const SIZES: [(u32, u32, f64); 2] = [(1280, 800, 1.0), (1920, 1080, 1.5)];
+const ZOOMS: [f64; 6] = [0.06, 0.25, 0.5, 0.8, 1.6, 3.0];
+/// 低于这个缩放的截图对准整块白板。
+const OVERVIEW: f64 = 0.1;
+
+struct Shooter<'a> {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    renderer: Renderer,
+    snap: &'a Snapshot,
+    dir: &'a Path,
+}
+
+impl Shooter<'_> {
+    fn view(&self, (w, h, dpr): (u32, u32, f64), zoom: f64) -> Viewport {
+        let mut v = Viewport { pan: [0.0, 0.0], zoom, dpr, size: [w as f64, h as f64] };
+        // 缩得很小时看整块白板，否则看第一个区域的中心主题。
+        let overview = zoom < OVERVIEW;
+        v.center_on(if overview { crate::fake::middle(self.snap) } else { crate::fake::center(self.snap) });
+        v
+    }
+
+    /// 画一帧存盘。steps：依次用（视口、鼠标、时间）喂给同一块白板，只存最后一帧。
+    fn shoot(&mut self, name: &str, theme: &Theme, steps: &[(Viewport, Option<[f32; 2]>, f64)]) {
+        let mut board = Board::new(theme, steps[0].0.zoom);
+        let mut list = None;
+        for (view, cursor, now) in steps {
+            list = Some(board.frame(self.snap, view, theme, *cursor, *now).list);
+        }
+        let view = steps[steps.len() - 1].0;
+        let [w, h] = [view.size[0] as u32, view.size[1] as u32];
+        let tex = readback::target(&self.device, w, h, wgpu::TextureFormat::Rgba8Unorm);
+        let target = tex.create_view(&Default::default());
+        self.renderer.render(&self.device, &self.queue, &list.expect("至少一步"), &target, [w, h]);
+        let px = readback::read(&self.device, &self.queue, &tex);
+        readback::save_png(&self.dir.join(format!("{name}.png")), w, h, &px);
+        println!("{name}");
+    }
+}
+
+pub fn run(snap: &Snapshot, files: &Files, dir: &Path) {
+    let theme = files.load().expect("主题有错");
+    let (device, queue) = device::headless();
+    let renderer = Renderer::new(&device);
+    let mut s = Shooter { device, queue, renderer, snap, dir };
+
+    for size in SIZES {
+        for zoom in ZOOMS {
+            let v = s.view(size, zoom);
+            s.shoot(&format!("{}x{}-z{zoom}", size.0, size.1), &theme, &[(v, None, 0.0)]);
+        }
+    }
+
+    let size = SIZES[0];
+    // 标签 → 卡片的过渡走到一半：先停在标签级，再放大越过阈值，取过渡时长一半处的一帧。
+    let half = theme.transition("lod").ms as f64 / 2000.0;
+    let (a, b) = (s.view(size, theme.lod.label_to_card * 0.9), s.view(size, theme.lod.label_to_card * 1.2));
+    s.shoot("transition-label-card-half", &theme, &[(a, None, 0.0), (b, None, 1.0), (b, None, 1.0 + half)]);
+    let (a, b) = (s.view(size, theme.lod.dot_to_label * 0.9), s.view(size, theme.lod.dot_to_label * 1.2));
+    s.shoot("transition-dot-label-half", &theme, &[(a, None, 0.0), (b, None, 1.0), (b, None, 1.0 + half)]);
+
+    // 悬停：鼠标放在屏幕中心（中心主题）右边一格的卡片上。
+    let v = s.view(size, 1.0);
+    let cursor = Some([v.size[0] as f32 / 2.0 + 300.0, v.size[1] as f32 / 2.0]);
+    s.shoot("hover", &theme, &[(v, None, 0.0), (v, cursor, 0.1), (v, cursor, 2.0)]);
+
+    // 对照：铅笔参数全关，就是干净的标准线。
+    let mut clean = theme.clone();
+    clean.pencil = kb_theme::Pencil { passes: 1.0, jitter: 0.0, width_var: 0.0, overshoot: 0.0, ..theme.pencil };
+    s.shoot("clean-lines-z1.6", &clean, &[(s.view(size, 1.6), None, 0.0)]);
+    s.shoot("pencil-z1.6", &theme, &[(s.view(size, 1.6), None, 0.0)]);
+}

@@ -1,0 +1,24 @@
+//! 类型和纯规则。不依赖任何内部 crate，不碰 GPU、数据库、异步（plan.md 2.1、2.2）。
+
+pub mod block;
+pub mod change;
+pub mod id;
+pub mod instance;
+pub mod link;
+pub mod node;
+pub mod note;
+pub mod region;
+pub mod relation;
+pub mod snapshot;
+pub mod store;
+
+pub use id::Id;
+pub use instance::Instance;
+pub use node::{Node, Status};
+pub use region::Region;
+pub use relation::{Relation, RelationKind};
+pub use snapshot::Snapshot;
+pub use block::Block;
+pub use change::{invert_all, Change, Key};
+pub use note::Note;
+pub use store::{Actor, OpRecord, OpStatus, Operation, Store, StoreError};

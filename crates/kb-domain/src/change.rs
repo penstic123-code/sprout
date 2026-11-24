@@ -1,0 +1,40 @@
+//! Change：原子改动，封闭、很少（plan.md 4.1）。撤销、审计、崩溃恢复只在这一层。
+//! 每个 Change 同时带着改前和改后，逆操作就是两者对调，所以不会和正向版本不一致。
+//! 一次操作（`Operation`）里不要对同一个对象放两条 Change：后一条的"改前"会过期。
+
+use serde::{Deserialize, Serialize};
+
+use crate::{Id, Instance, Note, Region};
+
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+pub enum Change {
+    Note { before: Option<Note>, after: Option<Note> },
+    Instance { before: Option<Instance>, after: Option<Instance> },
+    Region { before: Option<Region>, after: Option<Region> },
+}
+
+/// 被改对象的身份：撤销时用它判断后来有没有人动过。
+pub type Key = (&'static str, Id);
+
+impl Change {
+    pub fn inverse(&self) -> Change {
+        match self.clone() {
+            Change::Note { before, after } => Change::Note { before: after, after: before },
+            Change::Instance { before, after } => Change::Instance { before: after, after: before },
+            Change::Region { before, after } => Change::Region { before: after, after: before },
+        }
+    }
+
+    pub fn key(&self) -> Key {
+        match self {
+            Change::Note { before, after } => ("note", before.as_ref().or(after.as_ref()).map(|n| n.node.id).expect("改前改后至少有一个")),
+            Change::Instance { before, after } => ("instance", before.as_ref().or(after.as_ref()).map(|i| i.id).expect("改前改后至少有一个")),
+            Change::Region { before, after } => ("region", before.as_ref().or(after.as_ref()).map(|r| r.id).expect("改前改后至少有一个")),
+        }
+    }
+}
+
+/// 一组改动的整体逆操作：逆序，每条取逆。
+pub fn invert_all(changes: &[Change]) -> Vec<Change> {
+    changes.iter().rev().map(Change::inverse).collect()
+}

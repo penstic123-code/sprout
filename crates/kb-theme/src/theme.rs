@@ -1,0 +1,248 @@
+//! 主题的结构（plan.md 5.1）和"算出最终样式"（plan.md 5.2）。
+
+use std::collections::HashMap;
+
+use serde::Deserialize;
+
+use crate::{Cx, Field, NodePatch, NodeStyle, Rgba};
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Theme {
+    /// 每次重新加载加一；下游按它丢缓存。不写在文件里。
+    #[serde(skip)]
+    pub version: u64,
+    /// [tokens] 表，留着给区域、实例的覆盖换 "$名字"。
+    #[serde(skip)]
+    pub tokens: toml::Table,
+    pub global: Global,
+    pub view: View,
+    pub lod: LodRule,
+    pub pencil: Pencil,
+    pub motion: HashMap<String, Transition>,
+    pub state: HashMap<String, NodePatch>,
+    pub node: Levels<NodePatch>,
+    #[serde(default)]
+    pub kind: HashMap<String, Kind>,
+    pub skin: HashMap<String, Skin>,
+    pub palette: HashMap<String, Palette>,
+    pub edge: HashMap<String, EdgeStyle>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Global {
+    pub background: Rgba,
+    pub font: String,
+}
+
+/// 视口手感。
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct View {
+    pub zoom_min: f64,
+    pub zoom_max: f64,
+    /// 滚轮一格缩放的指数（每格乘以 e^wheel）。
+    pub wheel: f64,
+    pub zoom_start: f64,
+}
+
+/// 语义缩放的阈值，按屏幕上的缩放比例（plan.md 5.3）。
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LodRule {
+    pub dot_to_label: f64,
+    pub label_to_card: f64,
+    /// 防止在阈值附近来回跳：往上要过 阈值+h，往下要低于 阈值-h。
+    pub hysteresis: f64,
+}
+
+/// 铅笔笔触（作用于边框和连线）。形状本身严格标准，手绘感只来自线条怎么画。
+/// 偏移、抖动、出头都是屏幕像素；全部为 0（passes ≤ 1）就是干净的标准线。
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Pencil {
+    /// 画几遍细线（1–3）。
+    pub passes: f32,
+    /// 每遍的固定错位，最大值。
+    pub offset: f32,
+    /// 后一遍的透明度是前一遍乘以 fade。
+    pub fade: f32,
+    /// 沿法线的细小抖动幅度。
+    pub jitter: f32,
+    /// 抖动的波长，单位跟形状自己的尺寸走（卡片是世界单位，点和标签是屏幕像素），缩放时纹路不变。
+    pub jitter_wavelength: f32,
+    /// 线宽沿路径平滑变化的比例（0.15 = ±15%）。
+    pub width_var: f32,
+    pub width_wavelength: f32,
+    /// 直线在尖角处出头多少。
+    pub overshoot: f32,
+    /// 沿线取样的间距。
+    pub step: f32,
+}
+
+impl Pencil {
+    pub fn is_clean(&self) -> bool {
+        self.passes <= 1.0 && self.jitter == 0.0 && self.width_var == 0.0 && self.overshoot == 0.0
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Transition {
+    pub ms: f32,
+    pub ease: Ease,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Ease {
+    Linear,
+    OutQuad,
+    OutCubic,
+    InOutCubic,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Lod {
+    Dot,
+    Label,
+    Card,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Levels<T> {
+    pub dot: T,
+    pub label: T,
+    pub card: T,
+}
+
+impl<T> Levels<T> {
+    pub fn get(&self, lod: Lod) -> &T {
+        match lod {
+            Lod::Dot => &self.dot,
+            Lod::Label => &self.label,
+            Lod::Card => &self.card,
+        }
+    }
+}
+
+/// 一种功能（plan.md 5.2a）：只管显示名（卡片底部的类型标签）和默认穿哪套皮肤。
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Kind {
+    pub name: Option<String>,
+    pub skin: String,
+}
+
+/// 一套皮肤：形状、装饰、内容槽排法、三级缩放的样子。全部是主题数据。
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Skin {
+    pub shape: Shape,
+    #[serde(default)]
+    pub deco: Vec<Deco>,
+    /// 放哪些内容槽；功能的内容多出来的就不画。
+    pub slots: Vec<Part>,
+    #[serde(default)]
+    pub dot: Option<NodePatch>,
+    #[serde(default)]
+    pub label: Option<NodePatch>,
+    #[serde(default)]
+    pub card: Option<NodePatch>,
+}
+
+/// 装饰图元，每种在 kb-scene/src/skins/ 下一个文件。
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Deco {
+    /// 顶部胶带，尺寸和颜色是样式字段 tape。
+    Tape,
+}
+
+/// 内容槽。
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Part {
+    Title,
+    Body,
+    /// 卡片底部的类型标签。
+    Tag,
+}
+
+/// 一个节点此刻该长什么样：合并好的样式 + 它穿的皮肤。
+pub struct Look<'a> {
+    pub style: NodeStyle,
+    pub skin: &'a Skin,
+}
+
+/// 卡片形状。都是圆角矩形的特例，几何严格标准；差别只在圆角怎么定、尖角处要不要出头。
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Shape {
+    /// 圆角矩形，圆角取样式里的 radius。
+    Card,
+    /// 方角便签（顶部胶带由样式 tape 决定）。
+    Note,
+    /// 胶囊：导图节点。
+    Pill,
+    /// 圆：中心主题。
+    Circle,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Palette {
+    pub bg: Rgba,
+    pub line: Rgba,
+    pub mid: Rgba,
+}
+
+/// 一种关系的连线。宽度是屏幕像素。
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EdgeStyle {
+    pub color: Rgba,
+    pub width: f32,
+}
+
+impl Theme {
+    /// 某一级上节点的样子。皮肤：功能的默认 → 区域 → 实例，后者盖前者（plan.md 5.2a）。
+    /// 样式层的顺序（plan.md 5.2）：全局 [node.<lod>] → 皮肤 [skin.<名>.<lod>] → 区域覆盖 → 实例覆盖 → 各个状态（hover……）。
+    pub fn look(&self, lod: Lod, kind: &str, region: Option<&NodePatch>, instance: Option<&NodePatch>, states: &[&str]) -> Look<'_> {
+        let chosen = [region, instance].into_iter().flatten().filter_map(|p| p.skin.as_deref()).last();
+        let default = self.kind.get(kind).map(|k| k.skin.as_str());
+        // 写错的皮肤名不报错，退回功能的默认皮肤，再退回 card（load 时已保证 card 存在）。
+        let skin = [chosen, default, Some("card")].into_iter().flatten().find_map(|n| self.skin.get(n)).expect("主题里有 card 皮肤");
+        let skin_layer = match lod {
+            Lod::Dot => skin.dot.as_ref(),
+            Lod::Label => skin.label.as_ref(),
+            Lod::Card => skin.card.as_ref(),
+        };
+        let layers = [Some(self.node.get(lod)), skin_layer, region, instance]
+            .into_iter()
+            .flatten()
+            .chain(states.iter().filter_map(|s| self.state.get(*s)));
+        Look { style: self.resolve(layers), skin }
+    }
+
+    /// 同一个合并函数，后者盖前者。先找出最终的色板（任何一层都可能写 tint），再逐层盖。
+    pub fn resolve<'a>(&self, layers: impl Iterator<Item = &'a NodePatch> + Clone) -> NodeStyle {
+        let tint = layers.clone().filter_map(|l| l.tint.as_deref()).last();
+        let cx = Cx { palette: tint.and_then(|t| self.palette.get(t)) };
+        let mut style = NodeStyle::default();
+        for layer in layers {
+            style.apply(layer, &cx);
+        }
+        style
+    }
+
+    pub fn transition(&self, name: &str) -> Transition {
+        self.motion.get(name).or_else(|| self.motion.get("default")).copied().unwrap_or(Transition { ms: 0.0, ease: Ease::Linear })
+    }
+
+    pub fn kind_name<'a>(&'a self, kind: &'a str) -> &'a str {
+        self.kind.get(kind).and_then(|k| k.name.as_deref()).unwrap_or(kind)
+    }
+}

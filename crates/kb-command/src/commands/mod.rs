@@ -1,0 +1,29 @@
+//! 命令注册表：加一个命令 = 新建一个文件 + 在这张表里加一行（plan.md 6）。
+
+use crate::command::Command;
+
+mod batch;
+mod connect;
+mod create;
+mod move_;
+mod patch;
+mod place;
+mod read;
+mod search;
+mod undo;
+
+pub const ALL: &[&dyn Command] = &[
+    &create::Create,
+    &patch::Patch,
+    &place::Place,
+    &move_::Move,
+    &connect::Connect,
+    &read::Read,
+    &search::Search,
+    &batch::Batch,
+    &undo::Undo,
+];
+
+pub fn find(name: &str) -> Option<&'static dyn Command> {
+    ALL.iter().copied().find(|c| c.name() == name)
+}

@@ -1,0 +1,11 @@
+[package]
+name = "kb-scene"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+# 不碰 GPU：画什么在这里定，怎么画交给 kb-render（只认 draw 模块里的 DrawList）。
+[dependencies]
+kb-domain.workspace = true
+kb-theme.workspace = true
+kb-motion.workspace = true

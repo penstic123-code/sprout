@@ -1,0 +1,19 @@
+[package]
+name = "kb-app"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "kb-app"
+path = "src/main.rs"
+
+[dependencies]
+kb-domain.workspace = true
+kb-theme.workspace = true
+kb-scene.workspace = true
+kb-render.workspace = true
+winit.workspace = true
+wgpu.workspace = true
+vello.workspace = true
+pollster.workspace = true

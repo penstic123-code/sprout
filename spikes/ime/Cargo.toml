@@ -1,0 +1,9 @@
+[package]
+name = "ime"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+combo = { path = "../combo" }
+egui.workspace = true

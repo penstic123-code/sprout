@@ -1,0 +1,74 @@
+//! 存储接口（plan.md 2.2）：命令层只认这个 trait，由 kb-app / kb-cli 在启动时接上 kb-store。
+
+use std::{fmt, sync::Arc};
+
+use serde::{Deserialize, Serialize};
+
+use crate::{Change, Id, Snapshot};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Actor {
+    User,
+    Ai,
+    Cli,
+    Mcp,
+}
+
+/// 一次写入（plan.md 4.2 第 1 步）。
+#[derive(Clone, Debug)]
+pub struct Operation {
+    pub id: String,
+    pub actor: Actor,
+    pub session: Option<String>,
+    /// 调用方看到的全局序号；和当前不一致就拒绝。
+    pub expected_rev: Option<u64>,
+    /// 这是对哪个操作的撤销。
+    pub undoes: Option<String>,
+    pub changes: Vec<Change>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OpStatus {
+    Pending,
+    Done,
+    Undone,
+}
+
+#[derive(Clone, Debug)]
+pub struct OpRecord {
+    pub rev: u64,
+    pub op: Operation,
+    pub status: OpStatus,
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum StoreError {
+    /// 版本过期；带当前版本，调用方重新读再改。
+    Conflict { current: u64 },
+    Failed(String),
+}
+
+impl fmt::Display for StoreError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Conflict { current } => write!(f, "版本过期，当前版本 {current}"),
+            Self::Failed(m) => f.write_str(m),
+        }
+    }
+}
+
+impl std::error::Error for StoreError {}
+
+pub trait Store: Send + Sync {
+    /// 最新快照；不读盘、不等锁。
+    fn snapshot(&self) -> Arc<Snapshot>;
+    /// 写入一次操作，返回它的版本号。重复的 operation id 直接返回上次的版本号。
+    fn apply(&self, op: Operation) -> Result<u64, StoreError>;
+    /// 全文搜索，按相关度排序。
+    fn search(&self, query: &str, limit: usize) -> Result<Vec<Id>, StoreError>;
+    fn op(&self, id: &str) -> Result<Option<OpRecord>, StoreError>;
+    /// 版本号大于 `rev` 的操作，从旧到新。
+    fn ops_after(&self, rev: u64) -> Result<Vec<OpRecord>, StoreError>;
+}

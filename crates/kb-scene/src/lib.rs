@@ -1,0 +1,19 @@
+//! 快照 + 视口 + 主题 → 绘制清单（plan.md 5.4）。这里不出现颜色、尺寸、时长的字面量，
+//! 全部来自 kb-theme；过渡交给 kb-motion。
+
+pub mod board;
+pub mod draw;
+pub mod edge;
+pub mod hit;
+pub mod lod;
+pub mod noise;
+pub mod node;
+pub mod outline;
+pub mod pencil;
+pub mod shape;
+pub mod skins;
+pub mod viewport;
+
+pub use board::Board;
+pub use draw::DrawList;
+pub use viewport::Viewport;

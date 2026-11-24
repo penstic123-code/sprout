@@ -1,0 +1,15 @@
+//! Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（plan.md 2.1）。
+//! 对外只露 `Vault`（实现 `kb_domain::Store`）；`Core` 和 `Step` 给测试和崩溃恢复演练用。
+
+mod core;
+mod err;
+mod filename;
+mod index;
+pub mod md;
+mod op_log;
+mod schema;
+mod sql_state;
+mod vault;
+
+pub use core::{Core, Step};
+pub use vault::Vault;

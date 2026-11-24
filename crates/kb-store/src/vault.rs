@@ -1,0 +1,71 @@
+//! 对外的存储：一个写入线程 + 一条只读连接 + 快照（plan.md 4.3）。
+//! 所有写入排队进同一个线程，所以"核对版本 → 写入"之间不会插进别人的写入。
+
+use std::{
+    path::Path,
+    sync::{mpsc, Arc, Mutex},
+    thread,
+};
+
+use arc_swap::ArcSwap;
+use kb_domain::{Id, OpRecord, Operation, Snapshot, Store, StoreError};
+use rusqlite::{Connection, OpenFlags};
+
+use crate::{
+    core::{db_path, Core},
+    err::{fail, Res},
+    index, op_log,
+};
+
+type Job = (Operation, mpsc::Sender<Res<u64>>);
+
+pub struct Vault {
+    jobs: mpsc::Sender<Job>,
+    snap: Arc<ArcSwap<Snapshot>>,
+    /// 只读连接：WAL 下读不挡写。
+    read: Mutex<Connection>,
+}
+
+impl Vault {
+    pub fn open(dir: &Path) -> Res<Vault> {
+        let mut core = Core::open(dir)?;
+        let snap = core.published();
+        let read = Connection::open_with_flags(db_path(dir), OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(fail)?;
+        let (jobs, rx) = mpsc::channel::<Job>();
+        thread::spawn(move || {
+            for (op, reply) in rx {
+                let _ = reply.send(core.apply(&op));
+            }
+        });
+        Ok(Vault { jobs, snap, read: Mutex::new(read) })
+    }
+
+    fn read<T>(&self, f: impl FnOnce(&Connection) -> Res<T>) -> Res<T> {
+        f(&*self.read.lock().map_err(fail)?)
+    }
+}
+
+impl Store for Vault {
+    fn snapshot(&self) -> Arc<Snapshot> {
+        self.snap.load_full()
+    }
+
+    fn apply(&self, op: Operation) -> Res<u64> {
+        let (tx, rx) = mpsc::channel();
+        let gone = || StoreError::Failed("写入线程已退出".into());
+        self.jobs.send((op, tx)).map_err(|_| gone())?;
+        rx.recv().map_err(|_| gone())?
+    }
+
+    fn search(&self, query: &str, limit: usize) -> Res<Vec<Id>> {
+        self.read(|c| index::search(c, query, limit).map_err(fail))
+    }
+
+    fn op(&self, id: &str) -> Res<Option<OpRecord>> {
+        self.read(|c| op_log::get(c, id))
+    }
+
+    fn ops_after(&self, rev: u64) -> Res<Vec<OpRecord>> {
+        self.read(|c| op_log::after(c, rev))
+    }
+}
