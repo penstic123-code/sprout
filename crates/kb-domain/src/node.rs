@@ -4,18 +4,39 @@ use serde::{Deserialize, Serialize};
 
 use crate::Id;
 
+/// 卡片状态（design/data.md 3.2）。merged / superseded 由自动整理写（design/organize.md 去重、过时），
+/// 带着指向：被并进哪张、被哪张取代。文件保留，撤销即恢复。
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Status {
     #[default]
     Draft,
     Confirmed,
+    Merged { into: Id },
+    Superseded { by: Id },
+}
+
+impl Status {
+    /// frontmatter 的 `status:`、主题 `[status.<名>]`、概要和工具结果里用的词。
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Draft => "draft",
+            Self::Confirmed => "confirmed",
+            Self::Merged { .. } => "merged",
+            Self::Superseded { .. } => "superseded",
+        }
+    }
+
+    /// 被合并或被取代：不再参与整理（候选、聚类），白板上淡化。
+    pub fn retired(self) -> bool {
+        matches!(self, Self::Merged { .. } | Self::Superseded { .. })
+    }
 }
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub struct Node {
     pub id: Id,
-    /// 节点类型（note、task……）。主题按它找 `[kind.<kind>]` 的外观。
+    /// 节点类型（note、task、topic……）。主题按它找 `[kind.<kind>]` 的外观。
     pub kind: String,
     pub status: Status,
     pub title: String,

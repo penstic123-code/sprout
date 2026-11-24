@@ -1,0 +1,9 @@
+[package]
+name = "kb-graph"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+# 图算法（design/organize.md 涌现主题）：纯函数，只依赖 kb-domain 的 Id。
+[dependencies]
+kb-domain.workspace = true

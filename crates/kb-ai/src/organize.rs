@@ -1,16 +1,20 @@
-//! 每日整理（chat-ai.md、organize.md 的最基础一层）：没有界面的会话，同一个 provider、同一套工具，换一份系统提示。
-//! 只做三件事：草稿转正、提议关系（`suggest`）、放进区域；合并、过时标记、主题涌现是 P7b，不在这里。
-//! 整轮的改动操作 id 放在报告里，界面按顺序倒着撤销就是"一键撤销"（和聊天一轮的 `SessionEvent::Action` 同一个办法）。
-//! 摘要就是模型最后说的那条消息，留在固定的"整理"会话里，界面以后读它。
+//! 每日整理（chat-ai.md、design/organize.md）：没有界面的会话，同一个 provider、同一套工具，换一份系统提示。
+//! 两步，顺序照 organize.md：
+//! 1. 连接：草稿转正、提议关系（`suggest`）、放进区域（这轮开始时有草稿才做）；
+//! 2. 去重、过时、主题：代码挑出候选（organize_agenda.rs），AI 判断后调 merge / supersede / propose_topic。
+//! 低风险的（草稿转正、建议、放置）立即执行；`[organize] confirm` 里的大改动只记成"待确认"，
+//! 整轮最后作为一条消息（`Block::Proposal`）写进"整理"会话，用户点确认才由 `accept` 执行。
+//! 整轮立即执行的操作 id 放在报告里，界面按顺序倒着撤销就是"一键撤销"。摘要是这轮 AI 说的话。
 
 use std::sync::{atomic::AtomicBool, Arc};
 
-use kb_command::{Ctx, Engine};
+use kb_command::{Ctx, Engine, TOPIC_KIND};
 use kb_domain::{Actor, Block, Change, Id, RelationStatus, Role, Status as NodeStatus};
 use serde_json::json;
 
 use crate::{
     event::{SessionEvent, Status},
+    organize_agenda::{self, Pending},
     provider::ModelProvider,
     session::Chat,
     settings::Settings,
@@ -20,15 +24,17 @@ const PROMPT: &str = include_str!("../../../assets/prompts/organize.md");
 /// 固定的会话标题：每次整理都写进同一个会话。
 pub const SESSION_TITLE: &str = "整理";
 const KICKOFF: &str = "开始今天的整理。";
-const NOTHING: &str = "没有要整理的草稿。";
+const NOTHING: &str = "没有要整理的。";
 
 #[derive(Debug)]
 pub struct OrganizeReport {
     pub status: Status,
-    /// 整轮改动的操作 id，从旧到新；撤销时倒着撤。
+    /// 整轮立即执行的操作 id，从旧到新；撤销时倒着撤。
     pub ops: Vec<String>,
     pub confirmed: usize,
     pub suggested: usize,
+    /// 记成"待确认"的条数。
+    pub held: usize,
     pub summary: String,
 }
 
@@ -56,30 +62,48 @@ fn count(engine: &Engine, ops: &[String]) -> (usize, usize) {
     (confirmed, suggested)
 }
 
-/// 跑一次整理，阻塞到模型说完。没有草稿就不请模型（省一次调用），只在会话里记一句。
+/// 跑一次整理，阻塞到模型说完。两步都没有材料就不请模型，只在会话里记一句。
 pub fn organize(engine: Arc<Engine>, provider: Arc<dyn ModelProvider>, settings: &Settings) -> Result<OrganizeReport, String> {
+    let s = &settings.organize;
     let mut ai = settings.ai.clone();
-    ai.max_tool_calls = settings.organize.max_tool_calls;
-    ai.tools_exclude = settings.organize.tools_exclude.clone();
+    ai.max_tool_calls = s.max_tool_calls;
+    ai.tools_exclude = s.tools_exclude.clone();
+    ai.hold = s.confirm.clone();
     let chat = Chat::with(engine.clone(), provider, ai, PROMPT)?;
     let session = session(&engine)?;
-
-    if !engine.store().snapshot().nodes.values().any(|n| n.status == NodeStatus::Draft) {
-        chat.append(session, Role::Assistant, &[Block::Text { text: NOTHING.into() }], Actor::Ai)?;
-        return Ok(OrganizeReport { status: Status::Finished, ops: vec![], confirmed: 0, suggested: 0, summary: NOTHING.into() });
-    }
+    let history = engine.store().messages(session).map_err(|e| e.to_string())?;
+    let start = history.last().map_or(0, |m| m.seq);
+    let pending = Pending::from_blocks(history.iter().flat_map(|m| &m.blocks));
+    let fresh: Vec<Id> = engine.store().snapshot().nodes.values().filter(|n| n.status == NodeStatus::Draft && n.kind != TOPIC_KIND).map(|n| n.id).collect();
 
     let mut ops = Vec::new();
-    let status = chat.run(session, None, KICKOFF, &AtomicBool::new(false), &mut |e| {
-        if let SessionEvent::Action(done) = e {
-            ops = done;
-        }
-    });
-    let messages = engine.store().messages(session).map_err(|e| e.to_string())?;
-    let summary = match messages.last() {
-        Some(m) if m.role == Role::Assistant => m.blocks.iter().filter_map(|b| if let Block::Text { text } = b { Some(text.as_str()) } else { None }).collect(),
-        _ => String::new(),
+    let step = |text: &str, ops: &mut Vec<String>| {
+        chat.run(session, None, text, &AtomicBool::new(false), &mut |e| {
+            if let SessionEvent::Action(done) = e {
+                ops.extend(done);
+            }
+        })
     };
+    let (mut status, mut asked) = (Status::Finished, false);
+    if !fresh.is_empty() {
+        (status, asked) = (step(KICKOFF, &mut ops), true);
+    }
+    if status == Status::Finished
+        && let Some(text) = organize_agenda::build(&engine, &fresh, &pending, s)
+    {
+        (status, asked) = (step(&text, &mut ops), true);
+    }
+    if !asked {
+        chat.append(session, Role::Assistant, &[Block::Text { text: NOTHING.into() }], Actor::Ai)?;
+        return Ok(OrganizeReport { status, ops, confirmed: 0, suggested: 0, held: 0, summary: NOTHING.into() });
+    }
+    let held = chat.take_held();
+    if !held.is_empty() {
+        chat.append(session, Role::Assistant, &held, Actor::Ai)?;
+    }
+    let messages = engine.store().messages(session).map_err(|e| e.to_string())?;
+    let said = messages.iter().filter(|m| m.seq > start && m.role == Role::Assistant).flat_map(|m| &m.blocks);
+    let summary = said.filter_map(|b| if let Block::Text { text } = b { Some(text.as_str()) } else { None }).collect::<Vec<_>>().join("\n");
     let (confirmed, suggested) = count(&engine, &ops);
-    Ok(OrganizeReport { status, ops, confirmed, suggested, summary })
+    Ok(OrganizeReport { status, ops, confirmed, suggested, held: held.len(), summary })
 }

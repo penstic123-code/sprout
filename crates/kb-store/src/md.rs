@@ -6,20 +6,22 @@ use crate::md_relation;
 
 pub use crate::md_relation::legacy;
 
-fn status_word(s: Status) -> &'static str {
+/// merged / superseded 的指向单独一行，紧跟 status（design/data.md 3.2）。
+fn status_lines(s: Status) -> String {
     match s {
-        Status::Draft => "draft",
-        Status::Confirmed => "confirmed",
+        Status::Merged { into } => format!("status: merged\nmerged_into: {into}\n"),
+        Status::Superseded { by } => format!("status: superseded\nsuperseded_by: {by}\n"),
+        _ => format!("status: {}\n", s.word()),
     }
 }
 
 pub fn render(note: &Note) -> String {
     let n = &note.node;
     let mut s = format!(
-        "---\nid: {}\nkind: {}\nstatus: {}\ntitle: {}\n",
+        "---\nid: {}\nkind: {}\n{}title: {}\n",
         n.id,
         n.kind,
-        status_word(n.status),
+        status_lines(n.status),
         serde_json::to_string(&n.title).expect("字符串必能转 JSON")
     );
     let mut head = String::new();
@@ -52,7 +54,7 @@ fn split(text: &str) -> Result<(&str, &str), String> {
 pub fn parse(text: &str, stem: &str) -> Result<Note, String> {
     let (head, body) = split(text)?;
     let (mut id, mut kind, mut status, mut title) = (None, "note".to_string(), Status::Draft, stem.to_string());
-    let (mut semantic, mut children) = (Vec::new(), Vec::new());
+    let (mut semantic, mut children, mut target) = (Vec::new(), Vec::new(), None);
     let id_of = |s: &str| s.trim().parse::<Id>().map_err(|_| format!("坏 id：{s}"));
     for line in head.lines() {
         if let Some(v) = line.strip_prefix("id: ") {
@@ -60,7 +62,14 @@ pub fn parse(text: &str, stem: &str) -> Result<Note, String> {
         } else if let Some(v) = line.strip_prefix("kind: ") {
             kind = v.trim().to_string();
         } else if let Some(v) = line.strip_prefix("status: ") {
-            status = if v.trim() == "confirmed" { Status::Confirmed } else { Status::Draft };
+            status = match v.trim() {
+                "confirmed" => Status::Confirmed,
+                "merged" => Status::Merged { into: Id(0) },
+                "superseded" => Status::Superseded { by: Id(0) },
+                _ => Status::Draft,
+            };
+        } else if let Some(v) = line.strip_prefix("merged_into: ").or_else(|| line.strip_prefix("superseded_by: ")) {
+            target = Some(id_of(v)?);
         } else if let Some(v) = line.strip_prefix("title: ") {
             title = serde_json::from_str(v).unwrap_or_else(|_| v.trim().to_string());
         } else if let Some(v) = line.trim().strip_prefix("- { ").filter(|v| v.starts_with("type: ")) {
@@ -72,6 +81,13 @@ pub fn parse(text: &str, stem: &str) -> Result<Note, String> {
         }
     }
     let id = id.ok_or(NO_ID)?;
+    // 指向缺了的 merged / superseded 读不出目标，当作已确认，免得指向一个不存在的 id。
+    status = match (status, target) {
+        (Status::Merged { .. }, Some(into)) => Status::Merged { into },
+        (Status::Superseded { .. }, Some(by)) => Status::Superseded { by },
+        (Status::Merged { .. } | Status::Superseded { .. }, None) => Status::Confirmed,
+        (s, _) => s,
+    };
     let mut relations = semantic.iter().map(|v| md_relation::parse(id, v)).collect::<Result<Vec<_>, _>>()?;
     relations.extend(children.into_iter().map(|to| Relation::new(id, to, RelationKind::Contains)));
     Ok(Note { node: Node { id, kind, status, title, body: body.to_string() }, relations })

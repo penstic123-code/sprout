@@ -1,7 +1,7 @@
 //! 活跃白板概要：区域内卡片的 id、标题、状态，以及它们之间的关系。每轮重新生成，跟着当时的快照走。
 //! 条数上限是 settings 里的一个数；超出的只说还有多少。组件的 `summary`（relation_board、progress）等组件做出来再并进来。
 
-use kb_domain::{Id, RelationKind, RelationStatus, Snapshot, Status};
+use kb_domain::{Id, RelationKind, RelationStatus, Snapshot};
 
 pub fn canvas_summary(snap: &Snapshot, canvas: Option<Id>, max_items: usize) -> String {
     let Some(region) = canvas.and_then(|id| snap.regions.get(&id)) else {
@@ -16,7 +16,7 @@ pub fn canvas_summary(snap: &Snapshot, canvas: Option<Id>, max_items: usize) -> 
     let mut out = format!("当前白板：{}（id {}），共 {} 张卡。\n", region.name, region.id, nodes.len());
     for id in nodes.iter().take(max_items) {
         if let Some(n) = snap.nodes.get(id) {
-            let status = if n.status == Status::Draft { "draft" } else { "confirmed" };
+            let status = n.status.word();
             out.push_str(&format!("- {id} 「{}」 {status}\n", n.title));
         }
     }

@@ -2,6 +2,7 @@
 
 use crate::command::Command;
 
+mod accept;
 mod batch;
 mod chat_append;
 mod chat_session;
@@ -9,9 +10,11 @@ mod confirm_relation;
 mod connect;
 mod create;
 mod list;
+mod merge;
 mod move_;
 mod patch;
 mod place;
+mod propose_topic;
 mod read;
 mod read_canvas;
 mod redo;
@@ -19,6 +22,7 @@ mod reject_relation;
 mod search;
 mod style;
 mod suggest;
+mod supersede;
 mod undo;
 
 pub const ALL: &[&dyn Command] = &[
@@ -35,12 +39,20 @@ pub const ALL: &[&dyn Command] = &[
     &suggest::Suggest,
     &confirm_relation::ConfirmRelation,
     &reject_relation::RejectRelation,
+    &merge::Merge,
+    &supersede::Supersede,
+    &propose_topic::ProposeTopic,
+    &accept::Accept,
     &batch::Batch,
     &undo::Undo,
     &redo::Redo,
     &chat_session::ChatSession,
     &chat_append::ChatAppend,
 ];
+
+pub use connect::reaches;
+
+pub use propose_topic::KIND as TOPIC_KIND;
 
 pub fn find(name: &str) -> Option<&'static dyn Command> {
     ALL.iter().copied().find(|c| c.name() == name)

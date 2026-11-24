@@ -37,7 +37,7 @@ impl Command for List {
             .take(a.limit)
             .map(|n| {
                 let boards: Vec<_> = s.instances.iter().filter(|i| i.node == n.id).filter_map(|i| s.regions.get(&i.region)).map(|r| r.name.clone()).collect();
-                json!({ "id": n.id, "title": n.title, "status": n.status, "boards": boards })
+                json!({ "id": n.id, "title": n.title, "status": n.status.word(), "boards": boards })
             })
             .collect();
         Ok(Plan::read(json!({ "nodes": nodes, "total": all.len() })))

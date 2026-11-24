@@ -18,6 +18,7 @@ members = [
     "crates/kb-retrieval",
     "crates/kb-settings",
     "crates/kb-layout",
+    "crates/kb-graph",
 ]
 
 [workspace.package]
@@ -30,6 +31,7 @@ publish = false
 kb-domain = { path = "crates/kb-domain" }
 kb-theme = { path = "crates/kb-theme" }
 kb-layout = { path = "crates/kb-layout" }
+kb-graph = { path = "crates/kb-graph" }
 kb-motion = { path = "crates/kb-motion" }
 kb-scene = { path = "crates/kb-scene" }
 kb-ui = { path = "crates/kb-ui" }

@@ -119,6 +119,10 @@ impl Store for Vault {
         }
     }
 
+    fn similar(&self, id: Id, k: usize) -> Res<Vec<(Id, f32)>> {
+        self.retriever.get().map_or(Ok(Vec::new()), |r| r.similar(id, k))
+    }
+
     fn op(&self, id: &str) -> Res<Option<OpRecord>> {
         self.read(|c| op_log::get(c, id))
     }

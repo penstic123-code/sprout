@@ -32,6 +32,8 @@ pub struct Chat {
     ai: AiSettings,
     tools: Vec<ToolDef>,
     system: String,
+    /// 这一轮记下的"待确认"（`ai.hold` 里的工具不执行，只记在这里，由调用方写进摘要）。
+    held: std::sync::Mutex<Vec<Block>>,
 }
 
 /// 一轮对话在后台线程里跑；界面读 `events`，要停就调 `cancel`。
@@ -77,7 +79,7 @@ impl Chat {
     /// 换系统提示、换工具排除表和上限的会话（每日整理用）；其余循环完全一样。
     pub fn with(engine: Arc<Engine>, provider: Arc<dyn ModelProvider>, ai: AiSettings, system: &str) -> Result<Chat, String> {
         let tools = tools::defs(&engine, &ai)?;
-        Ok(Chat { engine, provider, ai, tools, system: system.into() })
+        Ok(Chat { engine, provider, ai, tools, system: system.into(), held: Default::default() })
     }
 
     pub fn new_session(&self, title: &str) -> Result<Id, String> {
@@ -223,6 +225,23 @@ impl Chat {
         }
     }
 
+    /// 大改动先只 plan 一遍（参数和当前状态都对才记），记成"待确认"；同样的一条只记一次。
+    fn hold(&self, name: &str, args: Value, ctx: &Ctx) -> Result<String, String> {
+        let out = self.engine.preview(name, args.clone(), ctx).map_err(|e| e.to_string())?;
+        let label = out["summary"].as_str().unwrap_or(name).to_string();
+        let block = Block::Proposal { tool: name.into(), input: args.to_string(), label: label.clone(), accepted: false };
+        let mut held = self.held.lock().expect("待确认表锁坏了");
+        if !held.contains(&block) {
+            held.push(block);
+        }
+        Ok(json!({ "held": true, "summary": label }).to_string())
+    }
+
+    /// 取走记下的"待确认"。
+    pub fn take_held(&self) -> Vec<Block> {
+        std::mem::take(&mut *self.held.lock().expect("待确认表锁坏了"))
+    }
+
     /// 执行一个工具调用。成功返回（给模型的结果文字，embed 时的白板引用，写入时的操作 id）；失败返回给模型看的错误文字。
     /// 版本冲突和其他命令错误一样原样返回，模型重新读再改。
     fn call(&self, session: Id, name: &str, input: &str) -> Result<(String, Option<(Id, u64)>, Option<String>), String> {
@@ -239,6 +258,9 @@ impl Chat {
             return Ok((out, Some((region.id, snap.rev)), None));
         }
         let ctx = Ctx { session: Some(session.to_string()), model: Some(self.provider.model().to_string()), ..Ctx::new(Actor::Ai) };
+        if self.ai.hold.iter().any(|h| h == name) {
+            return self.hold(name, args, &ctx).map(|out| (out, None, None));
+        }
         let v = self.engine.exec(name, args, &ctx).map_err(|e| e.to_string())?;
         let op = v["op"].as_str().map(String::from);
         Ok((v.to_string(), None, op))
