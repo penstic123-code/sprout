@@ -1,13 +1,17 @@
 //! 界面发出的写入：一个命令线程执行（UI 线程不写盘、不等写入，architecture.md 第 3 节）。
 //! 用户在画布上的每个动作都翻译成命令层的命令（和 CLI、AI 走同一条路），由 kb-store 的写入线程落盘；
 //! 结果经快照回来：每个请求做完都回一个 `Reply`，此时快照已经发布，界面据此丢掉乐观的临时状态。
-//! 撤销 / 重做的历史也在这个线程里，按"一次动作"为单位（AI 的一整轮以后也作为一组记进来）。
+//! 撤销 / 重做的历史也在这个线程里，按"一次动作"为单位；AI 的一整轮（`Record`）也作为一组记进来。
+//! 聊天的读写（读历史、建会话、存密钥、换模型）也在这里做，界面线程不碰磁盘；AI 怎么接在 ai.rs。
 
-use std::{sync::mpsc, thread};
+use std::{path::PathBuf, sync::{Arc, mpsc}, thread};
 
+use kb_ai::TurnHandle;
 use kb_command::{Ctx, Engine};
-use kb_domain::{Actor, Id, Snapshot};
+use kb_domain::{Actor, Id, Message, Session, Snapshot};
 use serde_json::{json, Value};
+
+use crate::ai::{Ai, AiInfo};
 
 /// 新建卡片的标题；用户马上会改，留空的话命令层不接受。
 const NEW_TITLE: &str = "新卡片";
@@ -21,12 +25,26 @@ pub enum Request {
     Patch { node: Id, title: Option<String>, body: Option<String> },
     Undo,
     Redo,
+    /// AI 一轮改白板的操作 id：记成一次动作，Ctrl+Z 一下撤掉整轮。
+    Record(Vec<String>),
+    /// 打开时：读最近的会话和它的消息，准备好 AI。
+    Open,
+    /// 发一句话；session 为 None（新对话）时先建会话，标题取这句话的开头。
+    Say { session: Option<Id>, canvas: Option<Id>, text: String },
+    /// 存 / 清 API 密钥（Windows 凭据管理器），换模型（写进知识库的 settings.toml）；之后 AI 按新设置重建。
+    SetKey(String),
+    ClearKey,
+    SetModel(String),
 }
 
 pub enum Reply {
     /// 新卡片的实例 id（失败为 None）。
     Created(Option<Id>),
     Done,
+    Opened { session: Option<Session>, messages: Vec<Message>, ai: AiInfo },
+    /// 一轮开始了：界面每帧从 turn.events 取事件（不阻塞）。
+    Turn { session: Session, turn: TurnHandle, canvas: Option<Id> },
+    Ai(AiInfo),
 }
 
 /// 界面这一侧：只管发请求。
@@ -36,10 +54,11 @@ pub struct Ops {
 
 impl Ops {
     /// reply 在命令线程上调用（发个事件就返回）。
-    pub fn spawn(engine: Engine, reply: impl Fn(Reply) + Send + 'static) -> Self {
+    pub fn spawn(engine: Arc<Engine>, vault: PathBuf, reply: impl Fn(Reply) + Send + 'static) -> Self {
         let (tx, rx) = mpsc::channel();
         thread::spawn(move || {
-            let mut w = Worker { engine, undo: Vec::new(), redo: Vec::new() };
+            let ai = Ai::new(engine.clone(), vault);
+            let mut w = Worker { engine, ai, undo: Vec::new(), redo: Vec::new() };
             for req in rx {
                 reply(w.handle(req));
             }
@@ -53,7 +72,8 @@ impl Ops {
 }
 
 struct Worker {
-    engine: Engine,
+    engine: Arc<Engine>,
+    ai: Ai,
     /// 每一项是一次动作的操作 id（按发生顺序）。
     undo: Vec<Vec<String>>,
     redo: Vec<Vec<String>>,
@@ -69,6 +89,22 @@ impl Worker {
             Request::Patch { node, title, body } => self.patch(node, title, body),
             Request::Undo => self.undo(),
             Request::Redo => self.redo(),
+            Request::Record(ops) if !ops.is_empty() => {
+                self.undo.push(ops);
+                self.redo.clear();
+            }
+            Request::Record(_) => {}
+            Request::Open => {
+                let (session, messages) = self.ai.latest();
+                return Reply::Opened { session, messages, ai: self.ai.info() };
+            }
+            Request::Say { session, canvas, text } => match self.ai.say(session, canvas, text) {
+                Ok((session, turn)) => return Reply::Turn { session, turn, canvas },
+                Err(e) => eprintln!("发不出去：{e}"),
+            },
+            Request::SetKey(key) => return Reply::Ai(self.ai.set_key(Some(&key))),
+            Request::ClearKey => return Reply::Ai(self.ai.set_key(None)),
+            Request::SetModel(m) => return Reply::Ai(self.ai.set_model(&m)),
         }
         Reply::Done
     }

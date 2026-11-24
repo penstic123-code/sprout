@@ -8,3 +8,4 @@ pub mod text;
 pub mod tiles;
 
 pub use renderer::Renderer;
+pub use text::Measurer;

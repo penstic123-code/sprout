@@ -2,9 +2,11 @@
 //! 键盘撤销重做、卡片编辑；鼠标位置给白板做悬停；主题文件变了就重新加载。
 //! 静止时不刷新：只有输入、主题变化、数据更新、白板还有过渡在跑、或输入框要闪光标时才画下一帧。
 //! 写入一律发给命令线程（ops.rs），这里不等结果：拖动松手后卡片按预览位置画着，直到那次写入的快照回来。
+//! 左边的聊天栏（chat/）用 kb-ui 画，叠在白板上；落在聊天栏上的鼠标不给白板。AI 一轮进行中时每帧取一次事件。
 
 use std::{
     collections::HashSet,
+    path::PathBuf,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -24,12 +26,14 @@ use winit::{
 };
 
 use crate::{
+    chat::{ChatPane, Intent},
     edit::{self, Edit},
     egui_layer::Egui,
     interact::{Action, Interact},
     ops::{Ops, Reply, Request},
     surface::Surface,
     themes::Files,
+    ui_input::UiInput,
 };
 
 /// 后台线程发来的事件。
@@ -42,7 +46,7 @@ enum Changed {
 }
 
 /// engine 是 None（假数据）时只能看、能选、能拖着玩，不写库。
-pub fn run(feed: Arc<Feed>, engine: Option<Engine>, files: Files, close_after: Option<f64>) {
+pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files, close_after: Option<f64>) {
     let el = EventLoop::<Changed>::with_user_event().build().expect("事件循环");
     let proxy = el.create_proxy();
     let data = proxy.clone();
@@ -54,14 +58,16 @@ pub fn run(feed: Arc<Feed>, engine: Option<Engine>, files: Files, close_after: O
         eprintln!("主题有错，用内置主题: {e}");
         kb_theme::load(&[]).expect("内置主题")
     });
-    let ops = engine.map(|e| {
+    let ops = engine.map(|(e, folder)| {
         let p = proxy.clone();
-        Ops::spawn(e, move |r| {
+        Ops::spawn(e, folder, move |r| {
             let _ = p.send_event(Changed::Applied(r));
         })
     });
     let close_at = close_after.map(|s| Instant::now() + Duration::from_secs_f64(s));
-    let mut app = App { feed, snap, files, theme, proxy, close_at, ops, pending: 0, settle: None, live: None };
+    let mut app = App { feed, snap, files, theme, proxy, close_at, ops, pending: 0, settle: None, live: None, pane: ChatPane::default() };
+    // 打开时读最近的会话、准备 AI（命令线程上做）。
+    app.send(Request::Open);
     el.run_app(&mut app).expect("运行失败");
 }
 
@@ -78,6 +84,7 @@ struct App {
     /// 拖动松手后、move 的快照回来前，这些卡按这个偏移画（乐观的临时状态）。
     settle: Option<(HashSet<Id>, [f64; 2])>,
     live: Option<Live>,
+    pane: ChatPane,
 }
 
 struct Live {
@@ -96,6 +103,7 @@ struct Live {
     /// egui 要求的下一次重绘时间（光标闪烁）。
     next_repaint: Option<Instant>,
     start: Instant,
+    uin: UiInput,
 }
 
 impl ApplicationHandler<Changed> for App {
@@ -128,6 +136,7 @@ impl ApplicationHandler<Changed> for App {
             editing: None,
             next_repaint: None,
             start: Instant::now(),
+            uin: UiInput::default(),
         });
     }
 
@@ -142,12 +151,18 @@ impl ApplicationHandler<Changed> for App {
                 if self.pending == 0 {
                     self.settle = None;
                 }
-                if let Reply::Created(Some(inst)) = reply {
-                    self.start_edit(inst);
-                    // 新卡片的标题留空让用户直接写（命令层不接受空标题，所以先放了占位名；保存时空标题 = 不改名）。
-                    if let Some(e) = self.live.as_mut().and_then(|l| l.editing.as_mut()) {
-                        e.title.clear();
+                match reply {
+                    Reply::Created(Some(inst)) => {
+                        self.start_edit(inst);
+                        // 新卡片的标题留空让用户直接写（命令层不接受空标题，所以先放了占位名；保存时空标题 = 不改名）。
+                        if let Some(e) = self.live.as_mut().and_then(|l| l.editing.as_mut()) {
+                            e.title.clear();
+                        }
                     }
+                    Reply::Opened { session, messages, ai } => self.pane.opened(session, &messages, ai),
+                    Reply::Turn { session, turn, canvas } => self.pane.started(session, turn, canvas),
+                    Reply::Ai(info) => self.pane.ai = info,
+                    Reply::Created(None) | Reply::Done => {}
                 }
             }
         }
@@ -159,6 +174,10 @@ impl ApplicationHandler<Changed> for App {
     fn window_event(&mut self, el: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         let Some(l) = self.live.as_mut() else { return };
         let consumed = l.egui.on_event(&l.window, &event);
+        let typing = l.egui.ctx().egui_wants_keyboard_input();
+        l.uin.on_event(&event, l.view.dpr as f32, typing, l.shift);
+        // 鼠标在聊天栏上：按下、滚轮、悬停都不给白板。
+        let on_chat = l.cursor.is_some_and(|p| self.pane.over(p));
         match event {
             WindowEvent::CloseRequested => el.exit(),
             WindowEvent::Resized(s) => {
@@ -194,7 +213,7 @@ impl ApplicationHandler<Changed> for App {
             WindowEvent::MouseInput { state, button, .. } => {
                 let over_input = l.egui.ctx().is_pointer_over_egui();
                 match (button, state) {
-                    (MouseButton::Left, ElementState::Pressed) if !consumed && !over_input => {
+                    (MouseButton::Left, ElementState::Pressed) if !consumed && !over_input && !on_chat => {
                         // 点到输入框外面：先保存当前编辑，再照常处理这一下点击。
                         self.finish_edit();
                         self.press();
@@ -204,7 +223,7 @@ impl ApplicationHandler<Changed> for App {
                     _ => return,
                 }
             }
-            WindowEvent::MouseWheel { delta, .. } if !consumed => {
+            WindowEvent::MouseWheel { delta, .. } if !consumed && !on_chat => {
                 let notches = match delta {
                     MouseScrollDelta::LineDelta(_, y) => y as f64,
                     MouseScrollDelta::PixelDelta(p) => p.y / 120.0,
@@ -213,6 +232,7 @@ impl ApplicationHandler<Changed> for App {
                 let at = l.cursor.unwrap_or([l.view.size[0] / 2.0, l.view.size[1] / 2.0]);
                 l.view.zoom_at(at, (notches * v.wheel).exp(), [v.zoom_min, v.zoom_max]);
             }
+            WindowEvent::MouseWheel { .. } => {}
             WindowEvent::RedrawRequested => {
                 self.redraw();
                 return;
@@ -296,39 +316,96 @@ impl App {
         }
     }
 
-    fn redraw(&mut self) {
+    /// 聊天栏此刻盖住的宽度（物理像素）；收起时为 0。
+    fn side_width(&self) -> f64 {
+        let dpr = self.live.as_ref().map_or(1.0, |l| l.view.dpr);
+        if self.pane.folded { 0.0 } else { self.theme.ui_style("chat", &[]).size[0] as f64 * dpr }
+    }
+
+    /// 当前视口所在的区域：露出来的白板中心最近的那张卡所在的区域（新会话的活跃区域）。
+    fn region_here(&self) -> Option<Id> {
+        let l = self.live.as_ref()?;
+        let x = (self.side_width() + l.view.size[0]) / 2.0;
+        let c = l.view.to_world([x, l.view.size[1] / 2.0]);
+        let d2 = |p: [f64; 2]| (p[0] - c[0]).powi(2) + (p[1] - c[1]).powi(2);
+        self.snap.instances.iter().min_by(|a, b| d2(a.pos).total_cmp(&d2(b.pos))).map(|i| i.region)
+    }
+
+    /// 白板聚焦到一块区域：整块放进聊天栏右边露出来的地方。
+    fn focus_region(&mut self, region: Id) {
+        let side = self.side_width();
+        let margin = self.theme.ui_style("chat", &[]).padding as f64;
         let Some(l) = self.live.as_mut() else { return };
-        let now = l.start.elapsed().as_secs_f64();
-        // 拖动、框选时不算悬停，免得一路掠过的卡片都闪一下。
-        let cursor = l.cursor.filter(|_| !l.gesture.busy()).map(|p| p.map(|v| v as f32));
-        let ui = Ui {
-            cursor,
-            selected: &l.gesture.selected,
-            drag: match l.gesture.drag_offset(&l.view) {
-                Some(d) => Some((&l.gesture.selected, d)),
-                None => self.settle.as_ref().map(|(ids, d)| (ids, *d)),
-            },
-            marquee: l.gesture.marquee(),
-            editing: l.editing.as_ref().map(|e| e.inst),
-        };
-        let frame = l.board.frame(&self.snap, &l.view, &self.theme, &ui, now);
-        let dpr = l.view.dpr as f32;
-        let mut done = false;
-        let (egui, again) = l.egui.run(&l.window, |ctx| {
-            if let Some(e) = l.editing.as_mut() {
-                done = matches!(edit::show(ctx, e, frame.edit.as_ref(), dpr), edit::Outcome::Done);
-            }
-        });
-        l.surface.present(&frame.list, egui);
-        l.next_repaint = again.map(|d| Instant::now() + d);
-        if frame.animating || again.is_some_and(|d| d.is_zero()) {
-            l.window.request_redraw();
+        let size = [l.view.size[0] - side, l.view.size[1]];
+        let v = crate::chat::preview::fit(&self.snap, &self.theme, region, size, margin * l.view.dpr * 2.0, 0.0, l.view.dpr, f64::INFINITY);
+        l.view.zoom = v.zoom;
+        l.view.pan = [v.pan[0] + side, v.pan[1]];
+    }
+
+    fn redraw(&mut self) {
+        // AI 一轮进行中：取走已经到的事件；这一轮改白板的操作记成一次动作。
+        for ops in self.pane.poll() {
+            self.send(Request::Record(ops));
         }
-        if done {
-            self.finish_edit();
-            if let Some(l) = &self.live {
+        let canvas_here = self.region_here();
+        let (out, send_key) = {
+            let Some(l) = self.live.as_mut() else { return };
+            let now = l.start.elapsed().as_secs_f64();
+            let pane = &mut self.pane;
+            // 拖动、框选时不算悬停，免得一路掠过的卡片都闪一下；鼠标在聊天栏上时也不算。
+            let cursor = l.cursor.filter(|p| !l.gesture.busy() && !pane.over(*p)).map(|p| p.map(|v| v as f32));
+            let ui = Ui {
+                cursor,
+                selected: &l.gesture.selected,
+                drag: match l.gesture.drag_offset(&l.view) {
+                    Some(d) => Some((&l.gesture.selected, d)),
+                    None => self.settle.as_ref().map(|(ids, d)| (ids, *d)),
+                },
+                marquee: l.gesture.marquee(),
+                editing: l.editing.as_ref().map(|e| e.inst),
+            };
+            let frame = l.board.frame(&self.snap, &l.view, &self.theme, &ui, now);
+            let dpr = l.view.dpr as f32;
+
+            // 聊天栏：kb-ui 画在白板上面。
+            let input = l.uin.take();
+            let mut st = std::mem::take(&mut pane.ui);
+            let mut chat_ui = kb_ui::Ui::new(&self.theme, &mut st, &input, dpr, now);
+            let fields = pane.frame(&mut chat_ui, &self.snap, &self.theme, [l.view.size[0] as f32, l.view.size[1] as f32], dpr);
+            let out = chat_ui.finish();
+            pane.ui = st;
+
+            let mut done = false;
+            let mut send_key = false;
+            let theme = &self.theme;
+            let (egui, again) = l.egui.run(&l.window, |ctx| {
+                if let Some(e) = l.editing.as_mut() {
+                    done = matches!(edit::show(ctx, e, frame.edit.as_ref(), dpr), edit::Outcome::Done);
+                }
+                send_key = pane.fields(ctx, &fields, theme, dpr);
+            });
+            let mut list = frame.list;
+            list.items.extend(out.list.items.iter().cloned());
+            l.surface.present(&list, egui);
+            l.next_repaint = again.map(|d| Instant::now() + d);
+            if frame.animating || out.animating || pane.turn.is_some() || again.is_some_and(|d| d.is_zero()) {
                 l.window.request_redraw();
             }
+            if done {
+                self.finish_edit();
+            }
+            (out, send_key)
+        };
+        let intents = self.pane.handle(&out, send_key, canvas_here);
+        let any = !intents.is_empty() || !out.events.is_empty();
+        for it in intents {
+            match it {
+                Intent::Send(req) => _ = self.send(req),
+                Intent::Focus(region) => self.focus_region(region),
+            }
+        }
+        if let (true, Some(l)) = (any, &self.live) {
+            l.window.request_redraw();
         }
     }
 }

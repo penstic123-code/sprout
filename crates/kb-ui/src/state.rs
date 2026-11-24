@@ -1,12 +1,12 @@
 //! 跨帧要记住的东西：谁按着、谁有焦点、弹出的菜单、滚动位置、面板收起、过渡状态表。
 //! 控件的"值"不在这里（开关开没开、选中哪一行都由调用方持有，见 event.rs）。
 
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 
 use kb_motion::Motion;
 use kb_theme::NodeStyle;
 
-use crate::Id;
+use crate::{Id, widgets::chat_list::Laid};
 
 #[derive(Default)]
 pub struct UiState {
@@ -20,6 +20,8 @@ pub struct UiState {
     pub(crate) styles: Motion<NodeStyle>,
     /// 旋钮位置、面板高度这类单个数的过渡。
     pub(crate) floats: Motion<f32>,
+    /// 聊天消息排好的行，按（内容、宽度、主题版本）缓存；一帧没用到的丢掉（widgets/chat_list.rs）。
+    pub(crate) laid: HashMap<u64, (Arc<Laid>, bool)>,
 }
 
 impl UiState {

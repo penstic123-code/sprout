@@ -1,9 +1,16 @@
 //! 离屏截图：不开窗口，把白板在几个缩放级别、两种窗口尺寸下画成 PNG，
 //! 外加级别过渡的中间帧、悬停、干净线条对照。检查外观用，不进正式流程。
 
-use std::{collections::HashSet, path::Path};
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
+use kb_command::Engine;
 use kb_domain::{Id, Snapshot};
+use kb_scene::DrawList;
+use kb_store::Feed;
 use kb_render::{Renderer, device, readback};
 use kb_scene::{Board, Ui, Viewport};
 use kb_theme::Theme;
@@ -11,21 +18,21 @@ use kb_theme::Theme;
 use crate::themes::Files;
 
 /// （宽, 高, 系统缩放）
-const SIZES: [(u32, u32, f64); 2] = [(1280, 800, 1.0), (1920, 1080, 1.5)];
+pub const SIZES: [(u32, u32, f64); 2] = [(1280, 800, 1.0), (1920, 1080, 1.5)];
 const ZOOMS: [f64; 6] = [0.06, 0.25, 0.5, 0.8, 1.6, 3.0];
 /// 低于这个缩放的截图对准整块白板。
 const OVERVIEW: f64 = 0.1;
 
-struct Shooter<'a> {
+pub struct Shooter<'a> {
     device: wgpu::Device,
     queue: wgpu::Queue,
     renderer: Renderer,
-    snap: &'a Snapshot,
+    pub snap: &'a Snapshot,
     dir: &'a Path,
 }
 
 impl Shooter<'_> {
-    fn view(&self, (w, h, dpr): (u32, u32, f64), zoom: f64) -> Viewport {
+    pub fn view(&self, (w, h, dpr): (u32, u32, f64), zoom: f64) -> Viewport {
         let mut v = Viewport { pan: [0.0, 0.0], zoom, dpr, size: [w as f64, h as f64] };
         // 缩得很小时看整块白板，否则看一个中心主题。
         let overview = zoom < OVERVIEW;
@@ -41,10 +48,14 @@ impl Shooter<'_> {
             list = Some(board.frame(self.snap, view, theme, ui, *now).list);
         }
         let view = steps[steps.len() - 1].0;
-        let [w, h] = [view.size[0] as u32, view.size[1] as u32];
+        self.save(name, &list.expect("至少一步"), [view.size[0] as u32, view.size[1] as u32]);
+    }
+
+    /// 把一份绘制清单画成 PNG。
+    pub fn save(&mut self, name: &str, list: &DrawList, [w, h]: [u32; 2]) {
         let tex = readback::target(&self.device, w, h, wgpu::TextureFormat::Rgba8Unorm);
         let target = tex.create_view(&Default::default());
-        self.renderer.render(&self.device, &self.queue, &list.expect("至少一步"), &target, [w, h]);
+        self.renderer.render(&self.device, &self.queue, list, &target, [w, h]);
         let px = readback::read(&self.device, &self.queue, &tex);
         readback::save_png(&self.dir.join(format!("{name}.png")), w, h, &px);
         println!("{name}");
@@ -52,13 +63,16 @@ impl Shooter<'_> {
 }
 
 /// 没有选中、没有悬停的界面状态。
-fn plain(cursor: Option<[f32; 2]>) -> Ui<'static> {
+pub fn plain(cursor: Option<[f32; 2]>) -> Ui<'static> {
     static NONE: std::sync::LazyLock<HashSet<Id>> = std::sync::LazyLock::new(HashSet::new);
     Ui { cursor, selected: &NONE, drag: None, marquee: None, editing: None }
 }
 
-pub fn run(snap: &Snapshot, files: &Files, dir: &Path) {
+/// engine：开着知识库时有（聊天栏的截图要真的跑一轮假模型，会写进这个知识库，所以截图用临时知识库）。
+pub fn run(feed: &Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: &Files, dir: &Path) {
     let theme = files.load().expect("主题有错");
+    let first = feed.load_full();
+    let snap: &Snapshot = &first;
     let (device, queue) = device::headless();
     let renderer = Renderer::new(&device);
     let mut s = Shooter { device, queue, renderer, snap, dir };
@@ -97,6 +111,10 @@ pub fn run(snap: &Snapshot, files: &Files, dir: &Path) {
     clean.pencil = kb_theme::Pencil { passes: 1.0, jitter: 0.0, width_var: 0.0, overshoot: 0.0, ..theme.pencil };
     s.shoot("clean-lines-z1.6", &clean, &[(s.view(size, 1.6), plain(None), 0.0)]);
     s.shoot("pencil-z1.6", &theme, &[(s.view(size, 1.6), plain(None), 0.0)]);
+
+    if let Some((engine, _)) = engine {
+        crate::chat_shots::run(&mut s, feed, engine, &theme);
+    }
 }
 
 /// 每种风格一张白板、一张"功能 × 皮肤"矩阵（`kb-app --style-shots <目录>`），和实验室 lab/out/ 的同名截图对照。

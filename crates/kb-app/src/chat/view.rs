@@ -1,0 +1,149 @@
+//! 聊天栏怎么摆（用 kb-ui 画）：顶上一行（会话标题、状态标记、新对话 / 设置 / 收起），中间消息列表，
+//! 底下输入框（框由 kb-ui 画，字由 egui 打在框里）和发送 / 停止按钮；设置开着时消息列表上面盖一块小面板。
+//! 收起后只剩左上角一个展开按钮。尺寸全取主题 [ui.chat*]、[ui.input]；这里只做摆放，点了什么由 mod.rs 处理。
+
+use kb_scene::draw::Rect;
+use kb_theme::Theme;
+use kb_ui::{
+    ChatItem, Flags, Icon, Id, Measure, Ui,
+    layout::{self, Axis, Item, Stack},
+};
+
+use super::{ChatPane, model::Entry};
+
+/// 各控件的 id（mod.rs 按它们认事件）。
+pub fn id(name: &str) -> Id {
+    Id::new(name).part("chat")
+}
+
+/// egui 输入框该放在哪（物理像素）：消息草稿、密钥。
+#[derive(Default)]
+pub struct Fields {
+    pub draft: Option<Rect>,
+    pub key: Option<Rect>,
+}
+
+/// 画整个聊天栏。返回 egui 输入框的位置；pane.hits 记下这一帧聊天栏占的地方（这些地方的鼠标不给白板）。
+pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f32, art: &mut dyn FnMut(usize, [f32; 2]) -> std::sync::Arc<Vec<kb_scene::draw::Prim>>) -> Fields {
+    let part = |n: &str| theme.ui_style(n, &[]);
+    let chat = part("chat");
+    let side = [0.0, 0.0, chat.size[0] * d, win[1]];
+    let mut fields = Fields::default();
+    pane.hits.clear();
+
+    let ChatPane { entries, session, turn, draft, folded, settings, ai, status, measure, .. } = pane;
+    let busy = turn.is_some();
+    let shell = ui.sidebar(id("side"), side, *folded, |ui, r| {
+        let pad = chat.padding * d;
+        let head_h = part("chat_head").size[1] * d;
+        let btn = ui.size("chat_tool_button");
+        let head = [r[0], r[1], r[2], r[1] + head_h];
+
+        // 顶上一行：右边三个图标按钮，左边标题，标题和按钮之间是状态标记。
+        let y = (head[1] + head[3] - btn[1]) / 2.0;
+        let mut x = head[2] - pad / 2.0;
+        for (name, icon) in [("fold", Icon::ChevronLeft), ("settings", Icon::Settings), ("new", Icon::Plus)] {
+            x -= btn[0];
+            let flags = Flags { selected: name == "settings" && *settings, disabled: false };
+            ui.icon_button_as(id(name), [x, y, x + btn[0], y + btn[1]], icon, "chat_tool_button", flags);
+        }
+        let mark = status_mark(ai, status.as_ref());
+        let st = part("chat_status");
+        let mark_w = mark.as_deref().map_or(0.0, |m| measure.width(m, &theme.global.font, st.title.size, st.title.weight) * d);
+        let title_end = x - mark_w - pad / 2.0;
+        ui.label([head[0] + pad, head[1], title_end, head[3]], session.as_ref().map_or("", |s| s.title.as_str()), "chat_head");
+        if let Some(m) = &mark {
+            ui.label([title_end, head[1], x, head[3]], m, "chat_status");
+        }
+
+        // 底下：输入框和发送 / 停止。
+        let input = part("input");
+        let send = ui.size("chat_send");
+        let ih = input.size[1] * d;
+        let frame = [r[0] + pad, r[3] - pad - ih, r[2] - pad, r[3] - pad];
+        ui.surface(id("input"), frame, "input");
+        let inset = (ih - send[1]) / 2.0;
+        let sx = frame[2] - inset - send[0];
+        let sbtn = [sx, frame[1] + inset, frame[2] - inset, frame[3] - inset];
+        let (icon, disabled) = if busy { (Icon::Stop, false) } else { (Icon::ArrowUp, draft.trim().is_empty()) };
+        ui.icon_button_as(id("send"), sbtn, icon, "chat_send", Flags { selected: false, disabled });
+        let text = [frame[0] + input.padding * d, frame[1], sx - inset, frame[3]];
+        if draft.is_empty() {
+            ui.label(text, if busy { "" } else { "继续问…" }, "input_hint");
+        }
+        fields.draft = Some(text);
+
+        // 中间：消息列表。
+        let list = [r[0] + pad, head[3], r[2] - pad, frame[1] - pad];
+        let labels: Vec<String> = entries.iter().map(|e| if let Entry::Canvas { rev, .. } = e { format!("第 {rev} 版") } else { String::new() }).collect();
+        let items: Vec<ChatItem> = entries
+            .iter()
+            .zip(&labels)
+            .map(|(e, l)| match e {
+                Entry::User(t) => ChatItem::User(t),
+                Entry::Ai(t) => ChatItem::Ai(t),
+                Entry::Faint(t) => ChatItem::Faint(t),
+                Entry::Canvas { .. } => ChatItem::Canvas(l),
+            })
+            .collect();
+        ui.chat_list(id("list"), list, &items, &mut *measure as &mut dyn Measure, art);
+
+        if *settings {
+            fields.key = Some(settings_panel(ui, theme, [list[0], list[1], list[2], list[3]], d, ai));
+        }
+    });
+    if shell[2] > shell[0] {
+        pane.hits.push(shell);
+    }
+    if *folded {
+        // 收起后：左上角一个展开按钮。
+        let btn = ui.size("chat_tool_button");
+        let m = chat.padding * d / 2.0;
+        let r = [m, m, m + btn[0], m + btn[1]];
+        ui.icon_button_as(id("unfold"), r, Icon::ChevronRight, "chat_tool_button", Flags::default());
+        pane.hits.push(r);
+    }
+    fields
+}
+
+/// 角上的状态标记：假模型、设置出错、上一轮的问题（没有密钥、密钥无效、离线、超时）。正常时没有。
+fn status_mark(ai: &super::AiInfo, status: Option<&kb_ai::Status>) -> Option<String> {
+    use kb_ai::Status::*;
+    if ai.error.is_some() {
+        return Some("AI 不可用".into());
+    }
+    match status {
+        Some(s @ (NoKey | BadKey | Offline | Timeout)) => return Some(s.to_string()),
+        _ => {}
+    }
+    ai.fake.then(|| "假模型".into())
+}
+
+/// 设置面板：一行密钥（框里是 egui 的密码输入，旁边存 / 清），一行模型（菜单）。返回密钥输入框的位置。
+fn settings_panel(ui: &mut Ui, theme: &Theme, area: Rect, d: f32, ai: &super::AiInfo) -> Rect {
+    let menu = theme.ui_style("menu", &[]);
+    let input = theme.ui_style("input", &[]);
+    let m = menu.padding * d * 2.0;
+    let row = input.size[1] * d;
+    let rect = [area[0], area[1], area[2], area[1] + 2.0 * row + 3.0 * m];
+    ui.surface(id("settings-panel"), rect, "menu");
+    let btn = ui.size("chat_tool_button");
+    let rows = layout::stack(rect, Stack { axis: Axis::Column, gap: m, padding: m }, &[Item::Fixed(row), Item::Fixed(row)]);
+
+    let cells = layout::stack(rows[0], Stack { axis: Axis::Row, gap: m / 2.0, padding: 0.0 }, &[Item::Grow(1.0), Item::Fixed(btn[0]), Item::Fixed(btn[0])]);
+    ui.surface(id("key-frame"), cells[0], "input");
+    let key = [cells[0][0] + input.padding * d, cells[0][1], cells[0][2] - input.padding * d, cells[0][3]];
+    let centered = |c: Rect| {
+        let y = (c[1] + c[3] - btn[1]) / 2.0;
+        [c[0], y, c[2], y + btn[1]]
+    };
+    ui.icon_button_as(id("key-save"), centered(cells[1]), Icon::Check, "chat_tool_button", Flags::default());
+    ui.icon_button_as(id("key-clear"), centered(cells[2]), Icon::Close, "chat_tool_button", Flags { selected: false, disabled: ai.key_tail.is_none() });
+
+    let names: Vec<&str> = ai.choices.iter().map(String::as_str).collect();
+    let current = ai.choices.iter().position(|c| *c == ai.model);
+    let h = ui.size("button")[1];
+    let y = (rows[1][1] + rows[1][3] - h) / 2.0;
+    ui.menu(id("model"), [rows[1][0], y, rows[1][2], y + h], &names, current, false);
+    key
+}

@@ -22,6 +22,11 @@ ui_line   = "#CFC5B3"
 ui_accent = "#5F7A92"
 ui_soft   = "#E8E1D2"
 ui_fill   = "#FAF7F1"
+# 聊天栏（实验室静态稿 Main.dc.html）
+ui_side   = "#F8F4EC"
+ui_bubble = "#DCE4EA"
+ui_card   = "#FBF8F2"
+ui_send   = "#8FA6B8"
 
 [global]
 background = "$paper"
@@ -545,3 +550,110 @@ radius  = 1
 fill    = "$ui_accent"
 opacity = 1
 scale   = 1
+
+# ---- 聊天栏（P4 包 ①）----
+# 侧栏：size[0] 是展开时的宽度；padding 是内容离左右边的距离。
+[ui.chat]
+size    = [380, 0]
+radius  = 0
+padding = 24
+fill    = "$ui_side"
+stroke  = { color = "$clear", width = 0 }
+opacity = 1
+scale   = 1
+# 顶上一行：size[1] 是行高；title 是会话标题。
+[ui.chat_head]
+size    = [0, 60]
+padding = 0
+title   = { size = 17, weight = 500, color = "$ink", opacity = 1, line_height = 1.3, max_lines = 1 }
+opacity = 1
+# 角上的状态标记（假模型、离线、密钥无效）：安静的小字。
+[ui.chat_status]
+padding = 0
+title   = { size = 12, weight = 400, color = "$ink2", opacity = 0.8, line_height = 1.3, max_lines = 1 }
+opacity = 1
+# AI 的文字：body 正文；title 只取字重给 **粗体**；tag 给 `行内代码`；
+# size[0] 是列表缩进，size[1] 是两条消息之间的距离；padding 是段落之间的距离。
+[ui.chat_text]
+size    = [18, 16]
+padding = 8
+body    = { size = 14, weight = 400, color = "$ink", opacity = 1, line_height = 1.65, max_lines = 1 }
+title   = { size = 14, weight = 650, color = "$ink", opacity = 1, line_height = 1.65, max_lines = 1 }
+tag     = { size = 13, weight = 400, color = "$ui_accent", opacity = 1, line_height = 1.65, max_lines = 1 }
+opacity = 1
+# 用户的气泡：size[0] 是最大宽度。
+[ui.chat_bubble]
+size    = [260, 0]
+radius  = 14
+padding = 12
+fill    = "$ui_bubble"
+stroke  = { color = "$clear", width = 0 }
+body    = { size = 14, weight = 400, color = "$ink", opacity = 1, line_height = 1.65, max_lines = 1 }
+opacity = 1
+scale   = 1
+# 工具调用：一行很淡的小字。
+[ui.chat_tool]
+body    = { size = 12, weight = 400, color = "$ink2", opacity = 0.55, line_height = 1.5, max_lines = 1 }
+opacity = 1
+# 消息里嵌的白板预览：size[0] 是白板内容四周留的空（地名、标签不被切掉），size[1] 是高度；
+# tag 是角上的版本号，padding 是它离边的距离。预览最多放大到标签级（太小的卡片字看不清）。
+[ui.chat_canvas]
+size    = [56, 168]
+radius  = 12
+padding = 12
+fill    = "$ui_card"
+stroke  = { color = "$ui_line", width = 1.2 }
+tag     = { size = 12, weight = 400, color = "$ink2", opacity = 1, line_height = 1.3, max_lines = 1 }
+opacity = 1
+scale   = 1
+# 悬停时不换底色（预览本身就是内容），只让边框变深。
+[ui.chat_canvas_hover]
+fill    = "$ui_card"
+# 发送 / 停止按钮：实心圆。
+[ui.chat_send]
+size    = [40, 40]
+radius  = 20
+padding = 0
+fill    = "$ui_send"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = 13, weight = 500, color = "$ui_card", opacity = 1, line_height = 1.3, max_lines = 1 }
+opacity = 1
+scale   = 1
+[ui.chat_send_hover]
+fill    = "$ui_accent"
+stroke  = { color = "$clear" }
+[ui.chat_send_disabled]
+opacity = 0.35
+# 侧栏顶上的小图标按钮（新对话、设置、收起）：无框。
+[ui.chat_tool_button]
+size    = [36, 36]
+radius  = 8
+padding = 8
+fill    = "$clear"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = 13, weight = 500, color = "$ink2", opacity = 1, line_height = 1.3, max_lines = 1 }
+opacity = 1
+scale   = 1
+[ui.chat_tool_button_hover]
+stroke  = { color = "$clear" }
+[ui.chat_tool_button_selected]
+fill    = "$ui_soft"
+stroke  = { color = "$clear" }
+title   = { color = "$ink" }
+
+# 文字输入框（egui）。框由 kb-ui 按这里画，egui 只把字打在框里（透明、无边框），所以看不出是 egui。
+# size[1] 是框高（一行时）；padding 是字离框边；title 是字号和颜色。
+[ui.input]
+size    = [0, 48]
+radius  = 24
+padding = 16
+fill    = "$ui_card"
+stroke  = { color = "$ui_line", width = 1.2 }
+title   = { size = 14, weight = 400, color = "$ink", opacity = 1, line_height = 1.4, max_lines = 1 }
+opacity = 1
+scale   = 1
+# 输入框里没打字时的提示字。
+[ui.input_hint]
+padding = 0
+title   = { size = 14, weight = 400, color = "$ink2", opacity = 0.7, line_height = 1.4, max_lines = 1 }
+opacity = 1

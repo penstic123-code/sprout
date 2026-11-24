@@ -3,11 +3,14 @@
 //! 外观全来自 kb-theme 的 [ui.*]，过渡全交给 kb-motion；这里不出现颜色、尺寸、时长的字面量。
 
 pub mod event;
+pub mod flow;
 mod geom;
 pub mod icon;
 pub mod id;
 pub mod input;
 pub mod layout;
+pub mod markdown;
+pub mod measure;
 mod paint;
 pub mod state;
 pub mod ui;
@@ -18,5 +21,7 @@ pub use geom::Rect;
 pub use icon::Icon;
 pub use id::Id;
 pub use input::{Input, Key};
+pub use measure::Measure;
+pub use widgets::chat_list::ChatItem;
 pub use state::UiState;
 pub use ui::{Flags, Output, Response, Ui};
