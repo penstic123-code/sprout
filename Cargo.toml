@@ -13,6 +13,7 @@ members = [
     "crates/kb-store",
     "crates/kb-command",
     "crates/kb-cli",
+    "crates/kb-ai",
 ]
 
 [workspace.package]
@@ -30,6 +31,7 @@ kb-ui = { path = "crates/kb-ui" }
 kb-render = { path = "crates/kb-render" }
 kb-store = { path = "crates/kb-store" }
 kb-command = { path = "crates/kb-command" }
+kb-ai = { path = "crates/kb-ai" }
 # 外部（P0 实验 8.1 实测锁定）
 winit = "=0.30.13"
 wgpu = "=30.0.2"
@@ -51,6 +53,10 @@ serde_json = "=1.0.154"
 rusqlite = { version = "=0.43.0", features = ["bundled"] }
 arc-swap = "=1.9.5"
 ulid = "=3.0.0"
+# AI：Messages API 直接用 reqwest（阻塞版 + SSE 手解，不引 tokio / 第三方 SDK）；TLS 用系统的 Schannel，免得编 aws-lc。2026-11-24 查 crates.io
+reqwest = { version = "=0.13.5", default-features = false, features = ["blocking", "json", "native-tls"] }
+# 密钥存 Windows 凭据管理器（keyring 4 的 v1 接口 = 旧的 Entry API）
+keyring = "=4.2.0"
 
 [profile.dev]
 opt-level = 1
