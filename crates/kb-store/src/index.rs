@@ -34,7 +34,8 @@ pub fn put(c: &Connection, note: &Note, path: &str, stamp: &str, links: &[(Strin
             None => edge.execute(params![id, "pending", target, ""])?,
         };
     }
-    for r in &note.relations {
+    // 被拒绝的关系只留在文件里当记忆，不进索引。
+    for r in note.relations.iter().filter(|r| r.live()) {
         let (kind, ty) = match &r.kind {
             RelationKind::Semantic(t) => ("semantic", t.as_str()),
             _ => ("contains", ""),
