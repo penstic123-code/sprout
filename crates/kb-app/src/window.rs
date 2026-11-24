@@ -1,5 +1,5 @@
 //! 窗口和事件：滚轮以鼠标为中心缩放，拖动平移，鼠标位置给白板做悬停；主题文件变了就重新加载。
-//! 静止时不刷新：只有输入、主题变化、或白板说还有过渡在跑时才画下一帧。
+//! 静止时不刷新：只有输入、主题变化、数据更新、或白板说还有过渡在跑时才画下一帧。
 
 use std::{
     sync::Arc,
@@ -8,6 +8,7 @@ use std::{
 
 use kb_domain::Snapshot;
 use kb_scene::{Board, Viewport};
+use kb_store::Feed;
 use kb_theme::Theme;
 use winit::{
     application::ApplicationHandler,
@@ -19,25 +20,35 @@ use winit::{
 
 use crate::{surface::Surface, themes::Files};
 
-/// 后台线程发来的事件：主题文件变了。
-struct ThemeChanged;
+/// 后台线程发来的事件。
+enum Changed {
+    Theme,
+    /// 知识库发布了新快照。
+    Data,
+}
 
-pub fn run(snap: Snapshot, files: Files, close_after: Option<f64>) {
-    let el = EventLoop::<ThemeChanged>::with_user_event().build().expect("事件循环");
+pub fn run(feed: Arc<Feed>, files: Files, close_after: Option<f64>) {
+    let el = EventLoop::<Changed>::with_user_event().build().expect("事件循环");
     let proxy = el.create_proxy();
+    let data = proxy.clone();
+    feed.subscribe(move || {
+        let _ = data.send_event(Changed::Data);
+    });
+    let snap = feed.load_full();
     let theme = files.load().unwrap_or_else(|e| {
         eprintln!("主题有错，用内置主题: {e}");
         kb_theme::load(&[]).expect("内置主题")
     });
-    let mut app = App { snap, files, theme, proxy, close_at: close_after.map(|s| Instant::now() + Duration::from_secs_f64(s)), live: None };
+    let mut app = App { feed, snap, files, theme, proxy, close_at: close_after.map(|s| Instant::now() + Duration::from_secs_f64(s)), live: None };
     el.run_app(&mut app).expect("运行失败");
 }
 
 struct App {
-    snap: Snapshot,
+    feed: Arc<Feed>,
+    snap: Arc<Snapshot>,
     files: Files,
     theme: Theme,
-    proxy: EventLoopProxy<ThemeChanged>,
+    proxy: EventLoopProxy<Changed>,
     close_at: Option<Instant>,
     live: Option<Live>,
 }
@@ -52,7 +63,7 @@ struct Live {
     start: Instant,
 }
 
-impl ApplicationHandler<ThemeChanged> for App {
+impl ApplicationHandler<Changed> for App {
     fn resumed(&mut self, el: &ActiveEventLoop) {
         if self.live.is_some() {
             return;
@@ -62,17 +73,20 @@ impl ApplicationHandler<ThemeChanged> for App {
         let surface = Surface::new(window.clone());
         let [w, h] = surface.size();
         let mut view = Viewport { pan: [0.0, 0.0], zoom: self.theme.view.zoom_start, dpr: window.scale_factor(), size: [w as f64, h as f64] };
-        view.center_on(crate::fake::center(&self.snap));
+        view.center_on(crate::focus::home(&self.snap));
         let proxy = self.proxy.clone();
         kb_theme::watch(self.files.layers.clone(), move || {
-            let _ = proxy.send_event(ThemeChanged);
+            let _ = proxy.send_event(Changed::Theme);
         });
         let board = Board::new(&self.theme, view.zoom);
         self.live = Some(Live { window, surface, board, view, cursor: None, drag: None, start: Instant::now() });
     }
 
-    fn user_event(&mut self, _: &ActiveEventLoop, _: ThemeChanged) {
-        self.files.reload(&mut self.theme);
+    fn user_event(&mut self, _: &ActiveEventLoop, event: Changed) {
+        match event {
+            Changed::Theme => self.files.reload(&mut self.theme),
+            Changed::Data => self.snap = self.feed.load_full(),
+        }
         if let Some(l) = &self.live {
             l.window.request_redraw();
         }

@@ -20,7 +20,7 @@
 | 用途 | 选定 | 版本 | 说明 |
 |---|---|---|---|
 | 窗口、输入 | winit | 0.30.13 | 0.31 还是 beta，不用 |
-| GPU | wgpu | 30.0.2 | Windows 上默认 DX12 |
+| GPU | wgpu | 30.0.2 | Windows 上 Vulkan 优先，DX12 兜底 |
 | 白板绘制（形状、连线、笔迹、文字） | vello + kurbo | 0.12.0 / 0.13.1 | 矢量绘制，任意缩放都清晰；kurbo 用 vello 转出的 `vello::kurbo`，不单独引 |
 | 白板文字排版 | parley | 0.13.0 | 排好的字形交给 vello 画 |
 | 界面控件（聊天栏、按钮、菜单、列表、面板） | 自绘：`kb-ui` + taffy 排版，经同一个 vello 画出 | taffy 0.9（P1 包②时核实） | 与白板同一套主题、同一套动效 |
@@ -44,7 +44,7 @@
 
 - parley 0.13 和 vello 0.12 用同一个 skrifa 0.49、同一个 peniko 0.6.1、同一个 `FontData`（linebender_resource_handle），parley 排好的字形直接交给 vello，不用换 parley 版本，也不用退到 glyphon。唯一的接缝：parley 的 `NormalizedCoord` 是 i16 的包装，vello 要裸 i16，`kb-render` 里转一下（可变字体才有，平时为空）。
 - wgpu、winit、peniko、kurbo 各只有一个版本。skrifa 还有第二个版本 0.44，来自 egui 0.37 的 epaint（它自带文字栈，不是可选依赖）。它只在 egui 内部用，不和我们的类型交互，代价是多一点体积，接受。
-- wgpu 只开 DX12（默认）和 Vulkan 两个后端，不用 wgpu 的"全部后端"默认值：它会顺带初始化 OpenGL，在 AMD 780M 核显上直接崩溃。`kb-render` 建 Instance 时写死 `Backends::DX12`，环境变量可换 Vulkan。
+- wgpu 只开 Vulkan 和 DX12 两个后端，不用 wgpu 的"全部后端"默认值：它会顺带初始化 OpenGL，在 AMD 780M 核显上直接崩溃。Vulkan 优先：DX12 下 vello 的着色器用 FXC 编译，每次启动约 8 秒；Vulkan 交给驱动编译，驱动有磁盘缓存。静态 DXC（`static-dxc`）编译时要从 GitHub 下载预编译库，不走 crates.io，不用。环境变量 `WGPU_BACKEND=dx12` 可换回。
 - parley 不开 `complex-scripts` 特性：中文按字断行，本来就是中文排版的规矩，不需要词典。
 - egui 输入框要设 `ime_composition.legacy_visuals = false`，否则 Windows 上拼音显示成选区而不是下划线；egui 自带字体没有汉字，要加载系统微软雅黑。
 
@@ -447,7 +447,7 @@ trait ModelProvider {        // 模型接入
 - 包：① workspace + `kb-domain` 类型；② `kb-theme` 读取、合并、热重载 + `kb-motion`；③ `kb-scene` 的 LOD 和节点绘制清单；④ `kb-render` + `kb-app` 窗口、平移缩放。
 - 交付：打开窗口，看到 2000 个假节点；滚轮缩放、拖动平移；点 ↔ 标签 ↔ 卡片原地过渡；悬停卡片有状态变化。
 - 退出：改 `theme.toml` 的颜色、渐变、圆角、阈值、动画时长、状态样子，一秒内生效；依赖方向检查通过；「负责人确认」三级缩放的样子和手感。
-- 结果（2026-11-24）：做完，待负责人确认。双击 `bin\kb-app.exe`；改旁边的 `bin\theme.toml`（或 `assets\theme\default.toml`）保存后约 0.2 秒生效，写错继续用旧的。截图 `shots\p1\`（`kb-app --shots <目录>` 重新生成：两种窗口 × 六个缩放、两段级别过渡的中间帧、悬停、铅笔/干净线条对照）。依赖检查 `scripts\check-deps.ps1` 通过。渐变填充没做（P4 和毛玻璃一起）；系统"减少动态效果"的读取没接（`Motion::reduced` 已留好）。已知问题：DX12 下首次启动要几秒（vello 着色器用 FXC 编译），P8 打包前要解决（候选：DXC 或 Vulkan + 管线缓存）。
+- 结果（2026-11-24）：做完，待负责人确认。双击 `bin\kb-app.exe`；改旁边的 `bin\theme.toml`（或 `assets\theme\default.toml`）保存后约 0.2 秒生效，写错继续用旧的。截图 `shots\p1\`（`kb-app --shots <目录>` 重新生成：两种窗口 × 六个缩放、两段级别过渡的中间帧、悬停、铅笔/干净线条对照）。依赖检查 `scripts\check-deps.ps1` 通过。渐变填充没做（P4 和毛玻璃一起）；系统"减少动态效果"的读取没接（`Motion::reduced` 已留好）。启动慢的问题已在 P2 集成时解决（Vulkan 优先，见第 1 节）。
 
 ### P2 存储和命令
 
@@ -455,6 +455,7 @@ trait ModelProvider {        // 模型接入
 - 交付：命令行能建卡、改卡、放到白板、连关系、撤销；画布显示真实数据。
 - 退出：第 10 节的四个测试通过；删掉索引表后能从 Markdown 重建出一样的结果。
 - 结果（2026-11-24）：四个测试通过（数据往返、崩溃恢复在 `kb-store/tests`；撤销、并发写在 `kb-cli/tests`，因为 kb-command 不能依赖 kb-store，只有 kb-cli 同时接着两边）。与方案的出入：① `expected_revision` 是全局序号（不是单个对象的版本），命令不指定时用 plan 时看到的版本；② 双链按标题解析，标题重名的不解析（不自动猜），同名笔记晚于链接建立时要等重建才连上；③ 双链扫描在 `kb-domain/src/link.rs`（手写，不引 pulldown-cmark），改名要用它；④ `notify` 文件监听没做（不在 P2 的包里），启动时总是整库重扫重建索引；⑤ `place` 在区域不存在时顺带建区域；⑥ 同一次操作（`batch`）里不要两次改同一个对象。
+- 集成（2026-11-24，审查见 `docs/review/2026-11-24-p1p2.md`）：画布显示真实数据。`kb-app [知识库文件夹]`，不写就用 `%APPDATA%\knowledge-engine\demo-vault`；空库第一次打开时经命令层写入 198 张中文学习笔记（`assets/demo/notes.txt`，六个区域、包含关系、双链、语义关系）。快照经 `kb_store::Feed` 发布，界面订阅后重画；写入线程空闲时每秒核对 meta 表的全局序号，kb-cli 等别的进程写入后画布约一秒内跟上。假数据只留给性能测试（`kb-app --fake`）。新增 `style` 命令（给实例或区域写样式覆盖）。存储：外键（推迟到提交时检查）、`busy_timeout`、`BEGIN IMMEDIATE`、`instance` 按区域索引、预编译语句、fts 按 rowid 删除；同一次操作里互相链接的笔记不论先后都能连上。截图 `shots\integration\`。
 
 ### P3 画布上动手
 

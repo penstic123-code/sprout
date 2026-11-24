@@ -27,9 +27,9 @@ struct Shooter<'a> {
 impl Shooter<'_> {
     fn view(&self, (w, h, dpr): (u32, u32, f64), zoom: f64) -> Viewport {
         let mut v = Viewport { pan: [0.0, 0.0], zoom, dpr, size: [w as f64, h as f64] };
-        // 缩得很小时看整块白板，否则看第一个区域的中心主题。
+        // 缩得很小时看整块白板，否则看一个中心主题。
         let overview = zoom < OVERVIEW;
-        v.center_on(if overview { crate::fake::middle(self.snap) } else { crate::fake::center(self.snap) });
+        v.center_on(if overview { crate::focus::overview(self.snap) } else { crate::focus::home(self.snap) });
         v
     }
 

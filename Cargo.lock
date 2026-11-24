@@ -962,11 +962,14 @@ dependencies = [
 name = "kb-app"
 version = "0.1.0"
 dependencies = [
+ "kb-command",
  "kb-domain",
  "kb-render",
  "kb-scene",
+ "kb-store",
  "kb-theme",
  "pollster",
+ "serde_json",
  "vello",
  "wgpu",
  "winit",

@@ -1,5 +1,6 @@
 //! 假数据：2000 个节点分在六个区域（六种色板），每个区域一个中心主题（圆）、一圈导图节点（胶囊），
-//! 其余是卡片和便签（有些想法穿便签皮肤、有些任务穿胶囊皮肤）；再连一些线。P2 有了存储就换成真快照，这个文件删掉。
+//! 其余是卡片和便签（有些想法穿便签皮肤、有些任务穿胶囊皮肤）；再连一些线。
+//! 只给性能测试用（`kb-app --fake`）：平时画的是知识库里的真实数据。
 
 use std::collections::HashMap;
 
@@ -77,20 +78,6 @@ fn pick_kind(rng: &mut Rng) -> &'static str {
         w -= weight;
     }
     KINDS[0].0
-}
-
-/// 整块白板的中心（总览时对准这里）。
-pub fn middle(snap: &Snapshot) -> [f64; 2] {
-    let b = snap.regions.values().map(|r| r.bounds).fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |a, b| {
-        [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]
-    });
-    [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0]
-}
-
-/// 第一个区域的中心主题（开窗时对准这里）。
-pub fn center(snap: &Snapshot) -> [f64; 2] {
-    let topic = snap.instances.iter().find(|i| snap.nodes[&i.node].kind == "topic");
-    topic.map_or([0.0, 0.0], |i| i.pos)
 }
 
 pub fn snapshot() -> Snapshot {

@@ -80,14 +80,15 @@ impl NodeView<'_> {
             if color[3] <= 0.0 || max_lines == 0 || text.is_empty() {
                 continue;
             }
+            let max_width = (s.size[0] - 2.0 * s.padding).max(0.0);
             out.push(Prim::Text(Text {
-                text: text.to_string(),
+                text: visible(text, style, max_width, max_lines).to_string(),
                 font: self.font.to_string(),
                 origin: [r[0] + s.padding * k, r[1] + y * k],
                 size: style.size,
                 weight: style.weight,
                 line_height: style.line_height,
-                max_width: (s.size[0] - 2.0 * s.padding).max(0.0),
+                max_width,
                 max_lines,
                 align,
                 color,
@@ -118,4 +119,13 @@ impl NodeView<'_> {
             pen.stroke(out, &line, Some(len));
         }
     }
+}
+
+/// 最多能显示出来的那一段开头。没有哪个字形窄于四分之一字号，所以一行最多 max_width ÷ (字号/4) 个字；
+/// 超出的部分一定看不见，不交给排版。级别过渡时字号每帧在变、排版缓存不命中，
+/// 不截的话每帧要给每张卡片排整篇正文。
+fn visible<'t>(text: &'t str, style: &TextStyle, max_width: f32, max_lines: u32) -> &'t str {
+    let per_line = (max_width / (style.size / 4.0).max(f32::EPSILON)).ceil() as usize;
+    let limit = per_line.saturating_mul(max_lines as usize);
+    text.char_indices().nth(limit).map_or(text, |(i, _)| &text[..i])
 }

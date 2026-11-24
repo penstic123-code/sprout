@@ -17,3 +17,6 @@ winit.workspace = true
 wgpu.workspace = true
 vello.workspace = true
 pollster.workspace = true
+kb-store.workspace = true
+kb-command.workspace = true
+serde_json.workspace = true

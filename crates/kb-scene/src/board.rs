@@ -22,9 +22,9 @@ pub struct Board {
     motion: Motion<NodeStyle>,
     /// 上一帧每个实例画在哪（命中检测用），按绘制顺序。
     rects: Vec<(u64, Rect)>,
-    /// 区域、实例的样式覆盖解析结果，主题一换就重建。
+    /// 区域、实例的样式覆盖解析结果，按（主题版本、快照版本）缓存：哪个变了都要重建。
     patches: HashMap<Id, Option<NodePatch>>,
-    patches_version: u64,
+    patches_key: Option<(u64, u64)>,
 }
 
 pub struct Frame {
@@ -41,7 +41,7 @@ impl Board {
             motion: Motion::default(),
             rects: Vec::new(),
             patches: HashMap::new(),
-            patches_version: u64::MAX,
+            patches_key: None,
         }
     }
 
@@ -61,9 +61,10 @@ impl Board {
         let hovered = cursor.and_then(|p| hit::top(&self.rects, p));
         let hover_changed = [self.hovered, hovered];
         self.hovered = hovered;
-        if self.patches_version != theme.version {
+        let key = Some((theme.version, snap.rev));
+        if self.patches_key != key {
             self.patches = parse_patches(snap, theme);
-            self.patches_version = theme.version;
+            self.patches_key = key;
         }
 
         let (zoom, dpr) = (view.zoom as f32, view.dpr as f32);

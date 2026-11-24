@@ -1,26 +1,43 @@
-//! Knowledge Engine 程序入口。P1：一块装着 2000 个假节点的白板。
+//! Knowledge Engine 程序入口。
 //!
-//!   kb-app                    打开窗口（滚轮缩放、拖动平移、悬停）
+//!   kb-app [知识库文件夹]     打开知识库画出来（不写就用 %APPDATA%\knowledge-engine\demo-vault，
+//!                             空的知识库第一次打开时写进演示笔记）
+//!   kb-app --fake             不开知识库，画 2000 个假节点（性能测试用）
 //!   kb-app --close 5          5 秒后自动关
 //!   kb-app --shots <目录>     不开窗口，把几个缩放级别、两种窗口尺寸画成 PNG
 //!   kb-app --theme <文件>     用户主题文件（默认是程序旁边的 theme.toml）
 
+mod demo;
 mod fake;
+mod focus;
 mod shots;
 mod surface;
 mod themes;
+mod vault;
 mod window;
 
-fn arg(name: &str) -> Option<String> {
-    let args: Vec<String> = std::env::args().collect();
-    args.iter().position(|a| a == name).and_then(|i| args.get(i + 1).cloned())
-}
+use std::sync::Arc;
+
+use kb_store::Feed;
+
+/// 带值的开关，它们的值不算知识库文件夹。
+const VALUED: [&str; 3] = ["--close", "--shots", "--theme"];
 
 fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let arg = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1).cloned());
+    let folder = args.iter().enumerate().find(|(i, a)| !a.starts_with("--") && (*i == 0 || !VALUED.contains(&args[i - 1].as_str()))).map(|(_, a)| a.into());
+
     let files = themes::Files::new(arg("--theme").map(Into::into));
-    let snap = fake::snapshot();
+    // 假数据和知识库都通过 Feed 给画面：画面只管"拿最新快照、有更新就重画"。
+    let (feed, _vault) = if args.iter().any(|a| a == "--fake") {
+        (Arc::new(Feed::new(fake::snapshot())), None)
+    } else {
+        let v = vault::open(folder);
+        (v.feed(), Some(v))
+    };
     match arg("--shots") {
-        Some(dir) => shots::run(&snap, &files, dir.as_ref()),
-        None => window::run(snap, files, arg("--close").and_then(|s| s.parse().ok())),
+        Some(dir) => shots::run(&feed.load_full(), &files, dir.as_ref()),
+        None => window::run(feed, files, arg("--close").and_then(|s| s.parse().ok())),
     }
 }
