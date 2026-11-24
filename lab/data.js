@@ -69,7 +69,9 @@ export function makeBoard() {
   }
   for (let i = 0; i < 60; i++) {
     const [a, b] = [Math.floor(rnd(i * 31) * CLUSTERS) * PER, Math.floor(rnd(i * 37) * CLUSTERS) * PER];
-    if (a !== b) edges.push({ from: a, to: b, rel: 'reference' });
+    // 引用和几种语义关系轮着来，连线样式（[edge.<名>]）都能看到。
+    const rels = ['reference', 'supports', 'contradicts', 'depends_on', 'example', 'causes'];
+    if (a !== b) edges.push({ from: a, to: b, rel: rels[i % rels.length] });
   }
   // 每簇一个区域，和中心主题同名（地图层级里它就是区域本身，map.js）。
   const regions = Array.from({ length: CLUSTERS }, (_, c) => ({ id: c, name: TOPICS[c % TOPICS.length], tint: c % 6 }));

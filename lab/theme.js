@@ -68,6 +68,7 @@ export class Theme {
     return this.t.motion[name] ?? this.t.motion.default;
   }
 
+  // rel 是四种关系名或语义关系的类型（supports……）；没有单独一段的语义类型用 [edge.semantic]。
   edge(rel) {
     return this.edgeCache?.[rel] ?? ((this.edgeCache ??= {})[rel] = colors(this.t.edge[rel] ?? this.t.edge.semantic, {}));
   }
@@ -90,13 +91,14 @@ export class Theme {
 
   // 层的顺序：全局 [node.<lod>] → [skin.<皮肤>.<lod>] → [kind.<功能>.<lod>] → 各个状态。
   // 同样的参数返回同一个对象，过渡系统靠"目标对象换了没有"判断要不要开始过渡。
-  nodeStyle(lod, kind, skin, tint, states) {
-    const key = `${lod}|${kind}|${skin}|${tint}|${states}`;
+  // status：节点状态（draft……），[status.<名>] 盖在功能之后、交互状态之前（同 Rust 的 Theme::look）。
+  nodeStyle(lod, kind, skin, tint, states, status) {
+    const key = `${lod}|${kind}|${skin}|${tint}|${states}|${status}`;
     let s = this.cache.get(key);
     if (!s) {
       const t = this.t;
       let patch = t.node[lod];
-      for (const layer of [t.skin[skin]?.[lod], t.kind[kind]?.[lod], ...states.map((x) => t.state[x])]) {
+      for (const layer of [t.skin[skin]?.[lod], t.kind[kind]?.[lod], t.status?.[status], ...states.map((x) => t.state[x])]) {
         patch = merge(patch, layer);
       }
       s = colors(patch, t.palette[tint] ?? Object.values(t.palette)[0]);

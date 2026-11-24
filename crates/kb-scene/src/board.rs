@@ -2,13 +2,14 @@
 //! 每个节点每帧算出"目标样式"（级别、类型、区域、悬停……合并出来的），交给 kb-motion 过渡；
 //! 级别切换、悬停、换主题都只是目标变了，没有各自的动画代码（design/visual.md）。
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use kb_domain::{Id, RelationKind, Snapshot};
+use kb_domain::{Id, RelationKind, Snapshot, Status};
 use kb_motion::Motion;
 use kb_theme::{Lod, NodePatch, NodeStyle, Theme};
 
 use crate::{
+    budget::{self, Candidate},
     content::Content,
     draw::{DrawList, Point, Rect},
     edge::{self, End},
@@ -31,6 +32,8 @@ pub struct Board {
     tree: Tree,
     hovered: Option<Id>,
     motion: Motion<NodeStyle>,
+    /// 聚焦时每个实例相对快照位置的偏移（世界单位），走 kb-motion，进出聚焦都是平滑移动。
+    shift: Motion<[f32; 2]>,
     /// 上一帧每个实例画在哪（命中检测用）。
     index: hit::Index,
     /// 区域、实例的样式覆盖解析结果，按（主题版本、快照版本）缓存：哪个变了都要重建。
@@ -38,6 +41,8 @@ pub struct Board {
     /// 每个节点的内容槽（从标题、正文、包含关系认出来），和覆盖一起按同一个键缓存。
     contents: HashMap<Id, Content>,
     patches_key: Option<(u64, u64)>,
+    /// 上一帧聚焦的是哪一圈（成员的指纹）：变了的这一帧样式按 [motion] focus 过渡。
+    focus_key: Option<u64>,
 }
 
 pub struct Frame {
@@ -57,10 +62,12 @@ impl Board {
             tree: Tree::default(),
             hovered: None,
             motion: Motion::default(),
+            shift: Motion::default(),
             index: hit::Index::default(),
             patches: HashMap::new(),
             contents: HashMap::new(),
             patches_key: None,
+            focus_key: None,
         }
     }
 
@@ -80,6 +87,7 @@ impl Board {
 
     pub fn set_reduced_motion(&mut self, on: bool) {
         self.motion.reduced = on;
+        self.shift.reduced = on;
     }
 
     /// ui：界面的临时状态（悬停、选中、拖动预览、框选、编辑）。now：秒。
@@ -94,6 +102,9 @@ impl Board {
         let hovered = ui.cursor.and_then(|p| self.index.top(p));
         let hover_changed = [self.hovered, hovered];
         self.hovered = hovered;
+        let focus_key = ui.focus.map(|f| f.at.keys().fold(f.at.len() as u64, |h, k| h ^ k.seed()));
+        let focus_changed = focus_key != self.focus_key;
+        self.focus_key = focus_key;
         let key = Some((theme.version, snap.rev));
         if self.patches_key != key {
             self.patches = parse_patches(snap, theme);
@@ -104,13 +115,18 @@ impl Board {
 
         let (zoom, dpr) = (view.zoom as f32, view.dpr as f32);
         let screen = [0.0, 0.0, view.size[0] as f32, view.size[1] as f32];
-        // 被拖动的实例按预览位置画，连线跟着走。
-        let pos_of = |inst: &kb_domain::Instance| {
+        // 被拖动的实例按预览位置画，连线跟着走。聚焦时一圈实例移到临时位置（偏移走 kb-motion），其余淡出。
+        let focus = ui.focus.map(|f| &f.at);
+        let shift_spec = theme.transition("focus");
+        let shift = &mut self.shift;
+        let mut pos_of = |inst: &kb_domain::Instance| {
             let d = match ui.drag {
                 Some((ids, d)) if ids.contains(&inst.id) => d,
                 _ => [0.0, 0.0],
             };
-            view.to_screen([inst.pos[0] + d[0], inst.pos[1] + d[1]]).map(|v| v as f32)
+            let target = focus.and_then(|f| f.get(&inst.id)).map_or([0.0, 0.0], |p| [(p[0] - inst.pos[0]) as f32, (p[1] - inst.pos[1]) as f32]);
+            let s = shift.drive(inst.id.seed(), target, shift_spec, now);
+            view.to_screen([inst.pos[0] + d[0] + s[0] as f64, inst.pos[1] + d[1] + s[1] as f64]).map(|v| v as f32)
         };
         let mut items = Vec::new();
         let origin = view.to_screen([0.0, 0.0]).map(|v| v as f32);
@@ -131,14 +147,19 @@ impl Board {
             let selected = ui.selected.contains(&inst.id);
             let region = self.patches.get(&inst.region).and_then(Option::as_ref);
             let own = self.patches.get(&inst.id).and_then(Option::as_ref);
-            let deep = self.tree.level.get(&node.id).is_some_and(|l| map::deep(*l, upper, levels));
-            let states: Vec<&str> = [(hover, "hover"), (selected, "selected"), (deep, "deep")].into_iter().filter(|(on, _)| *on).map(|(_, s)| s).collect();
-            let look = theme.look(level, &node.kind, region, own, &states);
+            let faded = focus.is_some_and(|f| !f.contains_key(&inst.id));
+            // 聚焦时这一圈都带文字，不按地图层级缩成淡点。
+            let deep = focus.is_none() && self.tree.level.get(&node.id).is_some_and(|l| map::deep(*l, upper, levels));
+            let states: Vec<&str> =
+                [(hover, "hover"), (selected, "selected"), (deep, "deep"), (faded, "faded")].into_iter().filter(|(on, _)| *on).map(|(_, s)| s).collect();
+            let look = theme.look(level, &node.kind, region, own, Some(status_name(node.status)), &states);
             let target = look.style;
             let cause = if lod_changed {
                 "lod"
             } else if upper_changed {
                 "map"
+            } else if focus_changed {
+                "focus"
             } else if hover_changed.contains(&Some(inst.id)) {
                 "hover"
             } else {
@@ -161,33 +182,69 @@ impl Board {
                 editing: ui.editing == Some(inst.id),
             };
             let rect = view.rect();
-            ends.entry(inst.node).or_insert(End { at: view.center, rect, opacity: style.opacity });
+            // 淡出的卡不连线、不能点；聚焦中这一圈的实例盖过同一节点的别的实例。
+            let end = End { at: view.center, rect, opacity: style.opacity };
+            if focus.is_some() {
+                if !faded {
+                    ends.insert(inst.node, end);
+                }
+            } else {
+                ends.entry(inst.node).or_insert(end);
+            }
             if overlaps(rect, screen) {
                 if view.editing {
                     edit = Some(view.edit_box());
                 }
                 view.paint(if hover { &mut top } else { &mut items });
-                rects.push((inst.id, rect));
-                if !deep {
+                if !faded {
+                    rects.push((inst.id, rect));
+                }
+                if !deep && !faded {
                     solid.push(rect);
                 }
             }
         }
         // 连线压在节点下面：节点画完才知道每个节点占多大，所以连线后算、插在节点前面。
-        let mut lines = Vec::new();
+        // 连线预算：先收集看得见的，排好序只画前 budget 条，其余聚合（budget.rs）。
+        let near: HashSet<Id> = snap.instances.iter().filter(|i| ui.selected.contains(&i.id) || hovered == Some(i.id)).map(|i| i.node).collect();
+        let confirmed = |id: &Id| snap.nodes.get(id).is_some_and(|n| n.status == Status::Confirmed);
+        let mut shown = Vec::new();
+        let mut candidates = Vec::new();
         for rel in &snap.relations {
-            let (Some(a), Some(b), Some(style)) = (ends.get(&rel.from), ends.get(&rel.to), theme.edge.get(rel.kind.theme_key())) else {
+            let sub = match &rel.kind {
+                RelationKind::Semantic(t) => Some(t.as_str()),
+                _ => None,
+            };
+            let (Some(a), Some(b), Some(style)) = (ends.get(&rel.from), ends.get(&rel.to), theme.edge.style(rel.kind.theme_key(), sub)) else {
                 continue;
             };
             let bbox = [a.at[0].min(b.at[0]), a.at[1].min(b.at[1]), a.at[0].max(b.at[0]), a.at[1].max(b.at[1])];
             if overlaps(bbox, screen) {
-                let seed = rel.from.seed() ^ rel.to.seed().rotate_left(17);
-                edge::paint(&mut lines, a, b, style, &theme.pencil, zoom, dpr, seed, level == Lod::Dot);
+                candidates.push(Candidate {
+                    a: a.at,
+                    b: b.at,
+                    near: near.contains(&rel.from) || near.contains(&rel.to),
+                    confirmed: confirmed(&rel.from) && confirmed(&rel.to),
+                    weight: style.weight,
+                });
+                shown.push((rel, a, b, style));
             }
+        }
+        let picked = budget::pick(&candidates, theme.edge.budget as usize, theme.edge.bundle.cell * dpr);
+        let mut lines = Vec::new();
+        for (a, b, n) in &picked.bundles {
+            edge::bundle(&mut lines, *a, *b, *n, &theme.edge.bundle, &theme.global.font, dpr);
+        }
+        for i in picked.keep {
+            let (rel, a, b, style) = shown[i];
+            let seed = rel.from.seed() ^ rel.to.seed().rotate_left(17);
+            edge::paint(&mut lines, a, b, style, &theme.pencil, zoom, dpr, seed, level == Lod::Dot);
         }
         // 地名：背景字压在连线和节点下面，其余压在节点上面、悬停的节点下面。
         let tint = |r: Id| self.patches.get(&r).and_then(Option::as_ref).and_then(|p| p.tint.as_deref());
-        let input = map::Input { tree: &self.tree, upper, ends: &ends, solid: &solid, screen, dpr, tint: &tint };
+        // 聚焦时地名都淡出（没有可标的团），画面只剩这一圈。
+        let none = HashMap::new();
+        let input = map::Input { tree: &self.tree, upper, ends: if focus.is_some() { &none } else { &ends }, solid: &solid, screen, dpr, tint: &tint };
         let mut back = Vec::new();
         let labels_animating = self.labels.frame(&input, theme, now, &mut back, &mut items);
         back.append(&mut lines);
@@ -201,10 +258,18 @@ impl Board {
         self.index = hit::Index::new(&rects);
         if let Some(m) = ui.marquee {
             // 框选的框用"选中"状态的描边。
-            let sel = theme.look(level, "note", None, None, &["selected"]).style.stroke;
+            let sel = theme.look(level, "note", None, None, None, &["selected"]).style.stroke;
             Pen { pencil: &theme.pencil, color: sel.color.0, width: sel.width * dpr, dpr, seed: 0 }.border(&mut items, m, 0.0, dpr, true);
         }
-        Frame { list: DrawList { background: theme.global.background.0, items }, edit, animating: self.motion.sweep() | labels_animating }
+        Frame { list: DrawList { background: theme.global.background.0, items }, edit, animating: self.motion.sweep() | self.shift.sweep() | labels_animating }
+    }
+}
+
+/// 主题 [status.<名>] 用的名字。
+fn status_name(s: Status) -> &'static str {
+    match s {
+        Status::Draft => "draft",
+        Status::Confirmed => "confirmed",
     }
 }
 

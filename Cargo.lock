@@ -2423,6 +2423,7 @@ dependencies = [
  "kb-ai",
  "kb-command",
  "kb-domain",
+ "kb-layout",
  "kb-render",
  "kb-retrieval",
  "kb-scene",
@@ -2465,6 +2466,13 @@ name = "kb-domain"
 version = "0.1.0"
 dependencies = [
  "serde",
+]
+
+[[package]]
+name = "kb-layout"
+version = "0.1.0"
+dependencies = [
+ "kb-domain",
 ]
 
 [[package]]

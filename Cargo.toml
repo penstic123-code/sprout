@@ -17,6 +17,7 @@ members = [
     "crates/kb-mcp",
     "crates/kb-retrieval",
     "crates/kb-settings",
+    "crates/kb-layout",
 ]
 
 [workspace.package]
@@ -28,6 +29,7 @@ publish = false
 # 内部 crate
 kb-domain = { path = "crates/kb-domain" }
 kb-theme = { path = "crates/kb-theme" }
+kb-layout = { path = "crates/kb-layout" }
 kb-motion = { path = "crates/kb-motion" }
 kb-scene = { path = "crates/kb-scene" }
 kb-ui = { path = "crates/kb-ui" }

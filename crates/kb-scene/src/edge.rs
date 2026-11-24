@@ -1,10 +1,10 @@
 //! 连线：压在节点下面，两头收到节点边上，终点一个箭头（同实验室 lab/scene.js）。
 //! 点级别、干净线条时画标准细线。
 
-use kb_theme::{EdgeStyle, Pencil};
+use kb_theme::{Bundle, EdgeStyle, Pencil};
 
 use crate::{
-    draw::{Point, Prim, Rect},
+    draw::{Align, Point, Prim, Rect, Text},
     path::polyline,
     pencil::Pen,
 };
@@ -46,17 +46,40 @@ pub fn paint(out: &mut Vec<Prim>, a: &End, b: &End, style: &EdgeStyle, pencil: &
     }
     let (base, wing) = ([p1[0] - d[0] * arrow, p1[1] - d[1] * arrow], [-d[1] * arrow * 0.55, d[0] * arrow * 0.55]);
     let head = [[base[0] + wing[0], base[1] + wing[1]], p1, [base[0] - wing[0], base[1] - wing[1]]];
-    if plain || pencil.is_clean() {
+    // 虚线按屏幕像素写；沿线长度按世界单位记（缩放时抖动纹路跟着线走），所以除以缩放。
+    let dash = [style.dash[0] / zoom, style.dash[1] / zoom];
+    let solid = dash[0] + dash[1] <= 0.0;
+    if plain || (pencil.is_clean() && solid) {
         out.push(Prim::Line { points: vec![p0, p1], color, width });
         if !plain && arrow > 0.0 {
             out.push(Prim::Line { points: head.to_vec(), color, width });
         }
         return;
     }
-    // 沿线长度按世界单位记，缩放时抖动纹路跟着线走。
     let pen = Pen { pencil, color, width, dpr, seed };
-    pen.line(out, &polyline(&[p0, p1], false), zoom * dpr, [0.0, 0.0], 0, [0.0, 0.0]);
+    pen.line(out, &polyline(&[p0, p1], false), zoom * dpr, dash, 0, [0.0, 0.0]);
     if arrow > 0.0 {
         pen.line(out, &polyline(&head, false), zoom * dpr, [0.0, 0.0], 1, [0.0, 0.0]);
     }
+}
+
+/// 一条聚合线：count 条超出预算的连线合成一条，粗细随条数变（每翻一倍加 grow），中间写条数。
+pub fn bundle(out: &mut Vec<Prim>, a: Point, b: Point, count: usize, style: &Bundle, font: &str, dpr: f32) {
+    let width = (style.width + style.grow * (count as f32).log2()) * dpr;
+    out.push(Prim::Line { points: vec![a, b], color: style.color.0, width });
+    let size = style.label_size * dpr;
+    let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0 - size * 0.6];
+    out.push(Prim::Text(Text {
+        text: count.to_string(),
+        font: font.to_string(),
+        origin: [mid[0] - size * 2.0, mid[1]],
+        size,
+        weight: style.label_weight,
+        line_height: 1.0,
+        max_width: size * 4.0,
+        max_lines: 1,
+        align: Align::Center,
+        color: style.label_color.0,
+        scale: 1.0,
+    }));
 }

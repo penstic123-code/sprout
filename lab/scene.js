@@ -67,7 +67,8 @@ export class Scene {
       const skin = theme.skinOf(n.kind, n.skin);
       const deep = levels && isDeep(levels.get(n.id), upper, theme.map.levels);
       const states = [n.id === ui.hover && 'hover', n.id === ui.selected && 'selected', deep && 'deep'].filter(Boolean);
-      const target = theme.nodeStyle(lod, n.kind, skin, pal[n.tint % pal.length], states);
+      // 假数据没有状态：按 id 一半草稿一半已确认，草稿的样子（[status.draft]）有对照。
+      const target = theme.nodeStyle(lod, n.kind, skin, pal[n.tint % pal.length], states, n.id % 2 ? 'draft' : 'confirmed');
       const why = n.lastLod !== lod ? 'lod' : upperChanged ? 'map' : n.lastSkin !== skin ? 'default' : 'hover';
       n.lastLod = lod;
       n.lastSkin = skin;
@@ -109,7 +110,9 @@ export class Scene {
         continue;
       }
       const p = new Painter(ctx, theme, cam.zoom, hash((e.from * 7919) ^ e.to));
-      p.line(polyline([p0, p1]), style.color, style.width);
+      // 虚线按屏幕像素写，painter 的长度按世界单位记，所以除以缩放（同 Rust edge.rs）。
+      const dash = (style.dash ?? [0, 0]).map((v) => v / cam.zoom);
+      p.line(polyline([p0, p1]), style.color, style.width, { dash });
       const [l, tip, , r] = arrow(p1, d, style.arrow);
       p.line(polyline([l, tip, r]), style.color, style.width, { sub: 1 });
       replay(ctx, p.ops, 0, 0, alpha);
@@ -124,7 +127,9 @@ export class Scene {
       }
       ctx.strokeStyle = css(style.color, Number(alpha));
       ctx.lineWidth = style.width;
+      ctx.setLineDash(lod === 'dot' ? [] : style.dash ?? []);
       ctx.stroke();
+      ctx.setLineDash([]);
     }
   }
 

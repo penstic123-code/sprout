@@ -1,7 +1,7 @@
 //! 界面传给白板的临时状态（选中、拖动中的偏移、框选框、正在编辑谁），以及白板回给界面的编辑框位置。
 //! 这些都不是数据：不进快照、不写库，松手 / 保存时才由 kb-app 发命令。
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use kb_domain::Id;
 
@@ -16,6 +16,14 @@ pub struct Ui<'a> {
     /// 框选的框，屏幕像素。
     pub marquee: Option<Rect>,
     pub editing: Option<Id>,
+    /// 聚焦（roadmap P6 包 ⑤）：这一圈实例临时摆到给定的世界坐标，其余淡出，连线只画这一圈。
+    pub focus: Option<&'a Focus>,
+}
+
+/// 聚焦时的临时位置：实例 id → 世界坐标。只在内存里，不写库；退出聚焦就回到快照里的位置。
+#[derive(Clone, Debug, Default)]
+pub struct Focus {
+    pub at: HashMap<Id, [f64; 2]>,
 }
 
 /// 一段文字该出现的位置和样子（屏幕像素）。

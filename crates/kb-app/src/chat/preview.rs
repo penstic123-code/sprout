@@ -62,7 +62,7 @@ fn draw(snap: &Snapshot, theme: &Theme, region: Id, size: [f32; 2], margin: f32,
     let cap = theme.lod.label_to_card - theme.lod.hysteresis;
     let view = fit(snap, theme, region, size.map(f64::from), margin as f64, bottom as f64, dpr, cap);
     let none = HashSet::new();
-    let ui = Ui { cursor: None, selected: &none, drag: None, marquee: None, editing: None };
+    let ui = Ui { cursor: None, selected: &none, drag: None, marquee: None, editing: None, focus: None };
     let mut board = Board::new(theme, view.zoom);
     board.frame(snap, &view, theme, &ui, 0.0).list.items
 }

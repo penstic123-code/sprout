@@ -12,5 +12,5 @@ pub use color::{ColorRef, Rgba, Slot};
 pub use field::{Blend, Cx, Field};
 pub use load::{EMBEDDED, STYLES, load, load_styled};
 pub use style::{Dash, FillMode, Font, LabelPatch, LabelStyle, NodePatch, NodeStyle, ShadowStyle, StrokeStyle, Name, TapeStyle, TextStyle};
-pub use theme::{Align, Decor, Ease, EdgeStyle, Global, Kind, Levels, Look, Lod, MapRule, Palette, Part, Pencil, Skin, Texture, TextureKind, Theme, Transition};
+pub use theme::{Align, Bundle, Decor, Ease, EdgeStyle, Edges, Global, Kind, LayoutRule, Levels, Look, Lod, MapRule, Palette, Part, Pencil, Skin, Texture, TextureKind, Theme, Transition};
 pub use watch::watch;

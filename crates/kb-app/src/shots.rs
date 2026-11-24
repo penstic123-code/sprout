@@ -19,8 +19,6 @@ use crate::themes::Files;
 /// （宽, 高, 系统缩放）
 pub const SIZES: [(u32, u32, f64); 2] = [(1280, 800, 1.0), (1920, 1080, 1.5)];
 const ZOOMS: [f64; 6] = [0.06, 0.25, 0.5, 0.8, 1.6, 3.0];
-/// 低于这个缩放的截图对准整块白板。
-const OVERVIEW: f64 = 0.1;
 
 pub struct Shooter<'a> {
     device: wgpu::Device,
@@ -30,24 +28,36 @@ pub struct Shooter<'a> {
     dir: &'a Path,
 }
 
-impl Shooter<'_> {
+impl<'a> Shooter<'a> {
+    /// 无窗口的 GPU 设备 + 渲染器；截图存进 dir。
+    pub fn new(snap: &'a Snapshot, dir: &'a Path) -> Self {
+        let (device, queue) = device::headless();
+        let renderer = Renderer::new(&device);
+        Shooter { device, queue, renderer, snap, dir }
+    }
+
     pub fn view(&self, (w, h, dpr): (u32, u32, f64), zoom: f64) -> Viewport {
         let mut v = Viewport { pan: [0.0, 0.0], zoom, dpr, size: [w as f64, h as f64] };
-        // 缩得很小时看整块白板，否则看一个中心主题。
-        let overview = zoom < OVERVIEW;
-        v.center_on(if overview { crate::focus::overview(self.snap) } else { crate::focus::home(self.snap) });
+        // 整块白板放得进窗口就看整块，否则看一个中心主题（focus::frame）。
+        v.center_on(crate::focus::frame(self.snap, zoom, dpr, v.size));
         v
+    }
+
+    /// 画一帧存盘，用给定的快照（不是 self.snap）：P6 截图要在演示库上改出草稿、确认的混合。
+    pub fn shoot_with(&mut self, name: &str, snap: &Snapshot, theme: &Theme, steps: &[(Viewport, Ui, f64)]) {
+        let mut board = Board::new(theme, steps[0].0.zoom);
+        let mut list = None;
+        for (view, ui, now) in steps {
+            list = Some(board.frame(snap, view, theme, ui, *now).list);
+        }
+        let view = steps[steps.len() - 1].0;
+        self.save(name, &list.expect("至少一步"), [view.size[0] as u32, view.size[1] as u32]);
     }
 
     /// 画一帧存盘。steps：依次用（视口、界面状态、时间）喂给同一块白板，只存最后一帧。
     fn shoot(&mut self, name: &str, theme: &Theme, steps: &[(Viewport, Ui, f64)]) {
-        let mut board = Board::new(theme, steps[0].0.zoom);
-        let mut list = None;
-        for (view, ui, now) in steps {
-            list = Some(board.frame(self.snap, view, theme, ui, *now).list);
-        }
-        let view = steps[steps.len() - 1].0;
-        self.save(name, &list.expect("至少一步"), [view.size[0] as u32, view.size[1] as u32]);
+        let snap = self.snap;
+        self.shoot_with(name, snap, theme, steps);
     }
 
     /// 把一份绘制清单画成 PNG。
@@ -64,7 +74,7 @@ impl Shooter<'_> {
 /// 没有选中、没有悬停的界面状态。
 pub fn plain(cursor: Option<[f32; 2]>) -> Ui<'static> {
     static NONE: std::sync::LazyLock<HashSet<Id>> = std::sync::LazyLock::new(HashSet::new);
-    Ui { cursor, selected: &NONE, drag: None, marquee: None, editing: None }
+    Ui { cursor, selected: &NONE, drag: None, marquee: None, editing: None, focus: None }
 }
 
 /// engine：开着知识库时有（聊天栏的截图要真的跑一轮假模型，会写进这个知识库，所以截图用临时知识库）。
@@ -102,7 +112,7 @@ pub fn run(feed: &Arc<Feed>, files: &Files, dir: &Path) {
     let mut near: Vec<_> = s.snap.instances.iter().collect();
     near.sort_by(|x, y| (x.pos[0] - c[0]).hypot(x.pos[1] - c[1]).total_cmp(&(y.pos[0] - c[0]).hypot(y.pos[1] - c[1])));
     let picked: HashSet<Id> = near.iter().skip(2).take(3).map(|i| i.id).collect();
-    let ui = Ui { cursor: None, selected: &picked, drag: Some((&picked, [40.0, 30.0])), marquee: Some([300.0, 200.0, 700.0, 500.0]), editing: None };
+    let ui = Ui { cursor: None, selected: &picked, drag: Some((&picked, [40.0, 30.0])), marquee: Some([300.0, 200.0, 700.0, 500.0]), editing: None, focus: None };
     s.shoot("selected-drag-marquee", &theme, &[(v, ui, 0.0)]);
 
     // 对照：铅笔参数全关，就是干净的标准线。

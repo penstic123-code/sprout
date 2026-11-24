@@ -27,7 +27,11 @@ pub struct Theme {
     pub kind: HashMap<String, Kind>,
     pub skin: HashMap<String, Skin>,
     pub palette: HashMap<String, Palette>,
-    pub edge: HashMap<String, EdgeStyle>,
+    pub layout: LayoutRule,
+    pub edge: Edges,
+    /// 按节点状态（draft、merged、superseded……）盖的外观，盖在实例覆盖之后、交互状态之前（design/visual.md 5.2）。
+    #[serde(default)]
+    pub status: HashMap<String, NodePatch>,
     pub ui: UiTheme,
 }
 
@@ -279,7 +283,7 @@ pub struct Palette {
     pub mid: Rgba,
 }
 
-/// 一种关系的连线。宽度是屏幕像素。
+/// 一种关系的连线。宽度、箭头、虚线都是屏幕像素。
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EdgeStyle {
@@ -287,20 +291,74 @@ pub struct EdgeStyle {
     pub width: f32,
     /// 终点箭头两翼的长度（屏幕像素），0 不画。
     pub arrow: f32,
+    /// 虚线 [实, 空]；不写是实线。
+    #[serde(default)]
+    pub dash: [f32; 2],
+    /// 连线预算里的排序权重：越大越先画（同为"和选中无关、没确认"时比它）。
+    #[serde(default = "one")]
+    pub weight: f32,
+}
+
+fn one() -> f32 {
+    1.0
+}
+
+/// [layout]：布局算法用的尺度（世界单位）。
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LayoutRule {
+    /// 两张相邻的卡之间想要的距离：力导向的理想边长、聚焦一圈的间距。
+    pub spacing: f64,
+}
+
+/// [edge]：预算、聚合线，和每种关系一段 [edge.<名>]。
+/// 语义关系先找 [edge.<关系类型>]（supports、contradicts……），没有再用 [edge.semantic]。
+#[derive(Clone, Debug, Deserialize)]
+pub struct Edges {
+    /// 屏幕上同时画的连线上限；超出的聚合成带计数的粗线。
+    pub budget: f32,
+    pub bundle: Bundle,
+    #[serde(flatten)]
+    pub kinds: HashMap<String, EdgeStyle>,
+}
+
+impl Edges {
+    /// kind 是四种关系的名字，sub 是语义关系的类型。
+    pub fn style(&self, kind: &str, sub: Option<&str>) -> Option<&EdgeStyle> {
+        sub.and_then(|s| self.kinds.get(s)).or_else(|| self.kinds.get(kind))
+    }
+}
+
+/// 超出预算的连线：两头落在同一对格子里的合成一条，粗细随条数变，中间写条数。
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Bundle {
+    pub color: Rgba,
+    /// 一条时的宽度；条数每翻一倍加 grow（屏幕像素）。
+    pub width: f32,
+    pub grow: f32,
+    /// 聚合的格子边长（屏幕像素）。
+    pub cell: f32,
+    /// 条数的字号、颜色、字重。
+    pub label_size: f32,
+    pub label_color: Rgba,
+    pub label_weight: f32,
 }
 
 impl Theme {
     /// 某一级上节点的样子。皮肤：功能的默认 → 区域 → 实例，后者盖前者（design/visual.md）。
     /// 样式层的顺序（design/visual.md）：全局 [node.<lod>] → 皮肤 [skin.<名>.<lod>] → 功能 [kind.<名>.<lod>]
-    /// → 区域覆盖 → 实例覆盖 → 各个状态（hover……）。
-    pub fn look(&self, lod: Lod, kind: &str, region: Option<&NodePatch>, instance: Option<&NodePatch>, states: &[&str]) -> Look<'_> {
+    /// → 区域覆盖 → 实例覆盖 → 节点状态 [status.<名>] → 各个交互状态（hover……）。
+    /// status 是节点状态名（draft……），按 [status.<名>] 盖在实例覆盖之后。
+    pub fn look(&self, lod: Lod, kind: &str, region: Option<&NodePatch>, instance: Option<&NodePatch>, status: Option<&str>, states: &[&str]) -> Look<'_> {
         let chosen = [region, instance].into_iter().flatten().filter_map(|p| p.skin.as_deref()).last();
         let default = self.kind.get(kind).map(|k| k.skin.as_str());
         // 写错的皮肤名不报错，退回功能的默认皮肤，再退回 card（load 时已保证 card 存在）。
         let skin = [chosen, default, Some("card")].into_iter().flatten().find_map(|n| self.skin.get(n)).expect("主题里有 card 皮肤");
         let skin_layer = levels(lod, &skin.dot, &skin.label, &skin.card);
         let kind_layer = self.kind.get(kind).and_then(|k| levels(lod, &k.dot, &k.label, &k.card));
-        let layers = [Some(self.node.get(lod)), skin_layer, kind_layer, region, instance]
+        let status = status.and_then(|s| self.status.get(s));
+        let layers = [Some(self.node.get(lod)), skin_layer, kind_layer, region, instance, status]
             .into_iter()
             .flatten()
             .chain(states.iter().filter_map(|s| self.state.get(*s)));

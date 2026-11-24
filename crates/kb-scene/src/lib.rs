@@ -2,6 +2,7 @@
 //! 全部来自 kb-theme；过渡交给 kb-motion。
 
 pub mod board;
+pub mod budget;
 pub mod content;
 pub mod draw;
 pub mod edge;

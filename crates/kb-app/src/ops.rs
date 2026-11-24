@@ -35,6 +35,11 @@ pub enum Request {
     SetKey(String),
     ClearKey,
     SetModel(String),
+    /// 搜索（混合检索，只读）：结果回 Found。
+    Search(String),
+    /// 整理布局（力导向）：这块区域的卡按关系重新排，pinned 的不动。按此刻的快照算，带着它的版本号提交，
+    /// 期间库被改过就整次作废（命令层的版本检查），不覆盖别人的改动。
+    Arrange { region: Id, pinned: Vec<Id>, spacing: f64 },
 }
 
 pub enum Reply {
@@ -45,6 +50,8 @@ pub enum Reply {
     /// 一轮开始了：界面每帧从 turn.events 取事件（不阻塞）。
     Turn { session: Session, turn: TurnHandle, canvas: Option<Id> },
     Ai(AiInfo),
+    /// 搜索结果：查询和（节点 id、标题）。
+    Found(String, Vec<(Id, String)>),
 }
 
 /// 界面这一侧：只管发请求。
@@ -106,6 +113,8 @@ impl Worker {
             Request::SetKey(key) => return Reply::Ai(self.ai.set_key(Some(&key))),
             Request::ClearKey => return Reply::Ai(self.ai.set_key(None)),
             Request::SetModel(m) => return Reply::Ai(self.ai.set_model(&m)),
+            Request::Search(q) => return Reply::Found(q.clone(), self.search(&q)),
+            Request::Arrange { region, pinned, spacing } => self.arrange(&snap, region, &pinned, spacing),
         }
         Reply::Done
     }
@@ -154,6 +163,43 @@ impl Worker {
             ] }),
         )?;
         out["results"][1]["instance"].as_str()?.parse().ok()
+    }
+
+    fn search(&self, query: &str) -> Vec<(Id, String)> {
+        let out = self.run("search", json!({ "query": query })).unwrap_or_default();
+        let hits = out["hits"].as_array().cloned().unwrap_or_default();
+        hits.iter().filter_map(|h| Some((h["id"].as_str()?.parse().ok()?, h["title"].as_str()?.to_string()))).collect()
+    }
+
+    /// 力导向排一块区域。边：两头都在这块区域里的关系，权重 1（主题的权重只管画哪条线，不管排法）。
+    fn arrange(&mut self, snap: &Snapshot, region: Id, pinned: &[Id], spacing: f64) {
+        let here: Vec<_> = snap.instances.iter().filter(|i| i.region == region).collect();
+        let inst_of: std::collections::HashMap<Id, Id> = here.iter().map(|i| (i.node, i.id)).collect();
+        let edges = snap
+            .relations
+            .iter()
+            .filter_map(|r| Some(kb_layout::Edge { a: *inst_of.get(&r.from)?, b: *inst_of.get(&r.to)?, weight: 1.0, lane: 0 }))
+            .collect();
+        let nodes = here.iter().map(|i| kb_layout::Node { id: i.id, pos: i.pos, pinned: pinned.contains(&i.id) }).collect();
+        let force = kb_layout::get("force").expect("force 布局已注册");
+        let moves: Vec<Value> = force
+            .run(&kb_layout::Input { nodes, edges, spacing })
+            .into_iter()
+            .map(|(inst, pos)| json!({ "name": "move", "args": { "instance": inst, "pos": pos } }))
+            .collect();
+        if moves.is_empty() {
+            return;
+        }
+        let ctx = Ctx { expected_rev: Some(snap.rev), ..Ctx::new(Actor::User) };
+        match self.engine.exec("batch", json!({ "commands": moves }), &ctx) {
+            Ok(out) => {
+                if let Some(op) = out["op"].as_str() {
+                    self.undo.push(vec![op.to_string()]);
+                    self.redo.clear();
+                }
+            }
+            Err(e) => eprintln!("整理布局作废（库在算的时候被改过，或者别的原因）：{e}"),
+        }
     }
 
     fn patch(&mut self, node: Id, title: Option<String>, body: Option<String>) {

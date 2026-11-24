@@ -97,6 +97,7 @@ default = { ms = 160, ease = "out_cubic" }
 lod     = { ms = 220, ease = "out_cubic" }
 hover   = { ms = 110, ease = "out_quad" }
 map     = { ms = 320, ease = "out_cubic" }
+focus   = { ms = 420, ease = "out_cubic" }
 
 [state.hover]
 lift   = 3
@@ -106,6 +107,10 @@ stroke = { width = 1.8 }
 # 选中：描边加粗换成墨色；框选的框也用这里的描边。
 [state.selected]
 stroke = { color = "$ink", width = 2.4 }
+
+# 聚焦时圈外的卡：淡出，不能点。
+[state.faded]
+opacity = 0.08
 
 # 比"下一层"更深的节点：缩成淡点，不画文字。
 [state.deep]
@@ -360,22 +365,91 @@ bg = "#F0DFE0"
 line = "#C9A0A4"
 mid = "#E8CDCF"
 
+# 布局（kb-layout）：两张相邻的卡之间想要的距离，世界单位。整理布局、聚焦一圈都用它。
+[layout]
+spacing = 260
+
+# 连线（design/visual.md「连线和关系」）。四种关系各一段；语义关系先找 [edge.<关系类型>]，没有再用 [edge.semantic]。
+# weight 是连线预算里的排序权重；dash = [实, 空]，屏幕像素。
+[edge]
+budget = 150
+[edge.bundle]
+color       = "#6B645B40"
+width       = 2.5
+grow        = 1.6
+cell        = 90
+label_size  = 11
+label_color = "#6B645B"
+label_weight = 600
 [edge.reference]
-color = "#6B645B55"
-width = 1
-arrow = 7
+color  = "#6B645B66"
+width  = 1
+arrow  = 0
+dash   = [3, 4]
+weight = 1
 [edge.semantic]
-color = "#6B645B80"
-width = 1.1
-arrow = 7
+color  = "#6B645B88"
+width  = 1.2
+arrow  = 7
+weight = 2
+[edge.supports]
+color  = "#7F9A75DD"
+width  = 1.5
+arrow  = 7
+weight = 3
+[edge.contradicts]
+color  = "#B9807FEE"
+width  = 1.5
+arrow  = 7
+dash   = [6, 4]
+weight = 3
+[edge.depends_on]
+color  = "#7891A4DD"
+width  = 1.4
+arrow  = 8
+weight = 2.5
+[edge.causes]
+color  = "#B98668DD"
+width  = 1.4
+arrow  = 8
+weight = 2.5
+[edge.example]
+color  = "#9686A8CC"
+width  = 1.2
+arrow  = 6
+dash   = [1.5, 3]
+weight = 1.5
+[edge.extends]
+color  = "#8FA6B8CC"
+width  = 1.2
+arrow  = 7
+weight = 2
+[edge.uses]
+color  = "#BBA26ADD"
+width  = 1.2
+arrow  = 7
+weight = 2
 [edge.contains]
-color = "#6B645B80"
-width = 1.1
-arrow = 7
+color  = "#6B645B70"
+width  = 1.6
+arrow  = 0
+weight = 1.2
 [edge.spatial_parent]
-color = "#6B645B40"
-width = 1
-arrow = 0
+color  = "#6B645B38"
+width  = 1
+arrow  = 0
+dash   = [2, 5]
+weight = 0.5
+
+# 节点状态的外观（盖在实例覆盖之后、悬停选中之前）。草稿：虚线框、淡一点；
+# merged、superseded 留给自动整理（被合并、被取代的卡淡下去）。
+[status.draft]
+opacity = 0.9
+stroke  = { dash = [8, 6] }
+[status.merged]
+opacity = 0.45
+[status.superseded]
+opacity = 0.35
 
 # 自绘控件（kb-ui）。部件 = 一份节点同款样式字段：size 是默认大小，title 是文字，stroke.width 是线宽。
 # 状态写在 [ui.state.*]，只列要变的字段，盖在部件上。
@@ -643,6 +717,20 @@ title   = { color = "$ink" }
 
 # 文字输入框（egui）。框由 kb-ui 按这里画，egui 只把字打在框里（透明、无边框），所以看不出是 egui。
 # size[1] 是框高（一行时）；padding 是字离框边；title 是字号和颜色。
+# 白板右上角的工具条：size 是搜索框的宽、高（框的样子取 [ui.input]），padding 是离窗口边和控件之间的空隙。
+[ui.board_bar]
+size    = [300, 40]
+padding = 12
+# 搜索结果：一块底（样子同菜单），size 的高是最多占多高。
+[ui.search_results]
+size    = [300, 260]
+radius  = 10
+padding = 4
+fill    = "$ui_fill"
+stroke  = { color = "$ui_line", width = 1.2 }
+shadow  = { blur = 24, dy = 8, color = "#3E3A3524" }
+opacity = 1
+scale   = 1
 [ui.input]
 size    = [0, 48]
 radius  = 24

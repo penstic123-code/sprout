@@ -1,0 +1,8 @@
+[package]
+name = "kb-layout"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+kb-domain.workspace = true

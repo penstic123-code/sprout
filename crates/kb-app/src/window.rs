@@ -3,6 +3,7 @@
 //! 静止时不刷新：只有输入、主题变化、数据更新、白板还有过渡在跑、或输入框要闪光标时才画下一帧。
 //! 写入一律发给命令线程（ops.rs），这里不等结果：拖动松手后卡片按预览位置画着，直到那次写入的快照回来。
 //! 左边的聊天栏（chat/）用 kb-ui 画，叠在白板上；落在聊天栏上的鼠标不给白板。AI 每来一个事件就叫醒一次（`Changed::Ai`），重画时取走。
+//! 右上角的工具条（board_bar.rs）：搜索、聚焦。快捷键：F 聚焦选中的卡，Esc 返回上一层聚焦，Ctrl+F 搜索，Ctrl+L 整理布局。
 
 use std::{
     collections::HashSet,
@@ -21,11 +22,12 @@ use winit::{
     dpi::LogicalSize,
     event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
-    keyboard::Key,
+    keyboard::{Key, NamedKey},
     window::{Window, WindowId},
 };
 
 use crate::{
+    board_bar::{self, Bar},
     chat::{ChatPane, Intent},
     edit::{self, Edit},
     egui_layer::Egui,
@@ -74,7 +76,7 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
         )
     });
     let close_at = close_after.map(|s| Instant::now() + Duration::from_secs_f64(s));
-    let mut app = App { feed, snap, files, theme, proxy, close_at, ops, pending: 0, settle: None, live: None, pane: ChatPane::default() };
+    let mut app = App { feed, snap, files, theme, proxy, close_at, ops, pending: 0, settle: None, live: None, pane: ChatPane::default(), bar: Bar::default() };
     // 打开时读最近的会话、准备 AI（命令线程上做）。
     app.send(Request::Open);
     el.run_app(&mut app).expect("运行失败");
@@ -94,6 +96,7 @@ struct App {
     settle: Option<(HashSet<Id>, [f64; 2])>,
     live: Option<Live>,
     pane: ChatPane,
+    bar: Bar,
 }
 
 struct Live {
@@ -151,12 +154,19 @@ impl ApplicationHandler<Changed> for App {
 
     fn user_event(&mut self, _: &ActiveEventLoop, event: Changed) {
         match event {
-            Changed::Theme => self.files.reload(&mut self.theme),
-            Changed::Data if self.pending == 0 => self.snap = self.feed.load_full(),
+            Changed::Theme => {
+                self.files.reload(&mut self.theme);
+                self.bar.spot.refresh(&self.snap, &self.theme);
+            }
+            Changed::Data if self.pending == 0 => {
+                self.snap = self.feed.load_full();
+                self.bar.spot.refresh(&self.snap, &self.theme);
+            }
             Changed::Data | Changed::Ai => {}
             Changed::Applied(reply) => {
                 self.pending -= 1;
                 self.snap = self.feed.load_full();
+                self.bar.spot.refresh(&self.snap, &self.theme);
                 if self.pending == 0 {
                     self.settle = None;
                 }
@@ -171,6 +181,7 @@ impl ApplicationHandler<Changed> for App {
                     Reply::Opened { session, messages, ai } => self.pane.opened(session, &messages, ai),
                     Reply::Turn { session, turn, canvas } => self.pane.started(session, turn, canvas),
                     Reply::Ai(info) => self.pane.ai = info,
+                    Reply::Found(q, hits) => self.bar.search.found(q, hits),
                     Reply::Created(None) | Reply::Done => {}
                 }
             }
@@ -185,8 +196,8 @@ impl ApplicationHandler<Changed> for App {
         let consumed = l.egui.on_event(&l.window, &event);
         let typing = l.egui.ctx().egui_wants_keyboard_input();
         l.uin.on_event(&event, l.view.dpr as f32, typing, l.shift);
-        // 鼠标在聊天栏上：按下、滚轮、悬停都不给白板。
-        let on_chat = l.cursor.is_some_and(|p| self.pane.over(p));
+        // 鼠标在聊天栏或工具条上：按下、滚轮、悬停都不给白板。
+        let on_chat = l.cursor.is_some_and(|p| self.pane.over(p) || self.bar.over(p));
         match event {
             WindowEvent::CloseRequested => el.exit(),
             WindowEvent::Resized(s) => {
@@ -199,13 +210,18 @@ impl ApplicationHandler<Changed> for App {
                 l.ctrl = m.state().control_key();
             }
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && !l.egui.ctx().egui_wants_keyboard_input() => {
-                let Key::Character(c) = &event.logical_key else { return };
-                if !l.ctrl {
+                if event.logical_key == Key::Named(NamedKey::Escape) {
+                    self.bar.spot.back(&self.snap, &self.theme);
+                    l.window.request_redraw();
                     return;
                 }
-                match (c.to_ascii_lowercase().as_str(), l.shift) {
-                    ("z", false) => _ = self.send(Request::Undo),
-                    ("z", true) | ("y", _) => _ = self.send(Request::Redo),
+                let Key::Character(c) = &event.logical_key else { return };
+                match (c.to_ascii_lowercase().as_str(), l.ctrl, l.shift) {
+                    ("z", true, false) => _ = self.send(Request::Undo),
+                    ("z", true, true) | ("y", true, _) => _ = self.send(Request::Redo),
+                    ("f", true, _) => self.bar.search.grab = true,
+                    ("l", true, _) => self.arrange(),
+                    ("f", false, _) => self.toggle_focus(),
                     _ => return,
                 }
             }
@@ -280,9 +296,17 @@ impl App {
     }
 
     /// 左键按下：交给手势；双击在卡片级别才有效（点和标签太小，没法在上面写字）。
+    /// 聚焦中只能点这一圈里的卡接着聚焦（不拖、不框选、不建卡：聚焦从不改动保存的位置）。
     fn press(&mut self) {
         let Some(l) = self.live.as_mut() else { return };
         let Some(p) = l.cursor else { return };
+        if self.bar.spot.active() {
+            if let Some(inst) = l.board.top(p.map(|v| v as f32)) {
+                l.gesture.selected = [inst].into();
+                self.bar.spot.enter(inst, &self.snap, &self.theme);
+            }
+            return;
+        }
         let action = l.gesture.press(p, l.shift, &l.board, &l.view, Instant::now());
         let card = l.board.lod() == kb_theme::Lod::Card;
         match action {
@@ -299,6 +323,37 @@ impl App {
         {
             self.settle = Some((ids, delta));
         }
+    }
+
+    /// 聚焦按钮 / F 键：没在聚焦就聚焦选中的那一张，在聚焦就退出。
+    fn toggle_focus(&mut self) {
+        let Some(l) = self.live.as_ref() else { return };
+        if self.bar.spot.active() {
+            self.bar.spot.exit();
+        } else if let [inst] = l.gesture.selected.iter().copied().collect::<Vec<_>>()[..] {
+            self.bar.spot.enter(inst, &self.snap, &self.theme);
+        }
+    }
+
+    /// Ctrl+L：整理选中的卡所在的区域（没选就整理视野中心的区域），选中的卡钉住不动。
+    fn arrange(&mut self) {
+        let Some(l) = self.live.as_ref() else { return };
+        let pinned: Vec<Id> = l.gesture.selected.iter().copied().collect();
+        let region = self.snap.instances.iter().find(|i| pinned.contains(&i.id)).map(|i| i.region).or_else(|| self.region_here());
+        if let Some(region) = region {
+            self.send(Request::Arrange { region, pinned, spacing: self.theme.layout.spacing });
+        }
+    }
+
+    /// 搜索结果选了一条：选中它的卡，相机移过去，放大到能看清卡片。
+    fn jump(&mut self, node: Id) {
+        let Some(inst) = self.snap.instances.iter().find(|i| i.node == node) else { return };
+        let card = self.theme.lod.label_to_card;
+        let Some(l) = self.live.as_mut() else { return };
+        l.gesture.selected = [inst.id].into();
+        l.view.zoom = l.view.zoom.max(card * 1.5);
+        l.view.center_on(inst.pos);
+        self.bar.search.close();
     }
 
     /// 建好后（Applied 回来时）进入编辑。
@@ -357,12 +412,13 @@ impl App {
             self.send(Request::Record(ops));
         }
         let canvas_here = self.region_here();
-        let (out, send_key) = {
+        let (out, send_key, bar_out) = {
             let Some(l) = self.live.as_mut() else { return };
             let now = l.start.elapsed().as_secs_f64();
             let pane = &mut self.pane;
             // 拖动、框选时不算悬停，免得一路掠过的卡片都闪一下；鼠标在聊天栏上时也不算。
-            let cursor = l.cursor.filter(|p| !l.gesture.busy() && !pane.over(*p)).map(|p| p.map(|v| v as f32));
+            let bar = &mut self.bar;
+            let cursor = l.cursor.filter(|p| !l.gesture.busy() && !pane.over(*p) && !bar.over(*p)).map(|p| p.map(|v| v as f32));
             let ui = Ui {
                 cursor,
                 selected: &l.gesture.selected,
@@ -372,6 +428,7 @@ impl App {
                 },
                 marquee: l.gesture.marquee(),
                 editing: l.editing.as_ref().map(|e| e.inst),
+                focus: bar.spot.view(),
             };
             let frame = l.board.frame(&self.snap, &l.view, &self.theme, &ui, now);
             let dpr = l.view.dpr as f32;
@@ -384,6 +441,15 @@ impl App {
             let out = chat_ui.finish();
             pane.ui = st;
 
+            // 右上角的工具条：另一份 kb-ui 状态，和聊天栏互不干扰。
+            let mut bst = std::mem::take(&mut bar.ui);
+            let mut bar_ui = kb_ui::Ui::new(&self.theme, &mut bst, &input, dpr, now);
+            let can_focus = l.gesture.selected.len() == 1;
+            let query_rect = bar.frame(&mut bar_ui, &self.theme, [l.view.size[0] as f32, l.view.size[1] as f32], dpr, can_focus);
+            let bar_out = bar_ui.finish();
+            bar.ui = bst;
+            let grab = std::mem::take(&mut bar.search.grab);
+
             let mut done = false;
             let mut send_key = false;
             let theme = &self.theme;
@@ -392,19 +458,39 @@ impl App {
                     done = matches!(edit::show(ctx, e, frame.edit.as_ref(), dpr), edit::Outcome::Done);
                 }
                 send_key = pane.fields(ctx, &fields, theme, dpr);
+                crate::chat::input::search(ctx, &mut bar.search.query, query_rect, theme, dpr, grab);
             });
             let mut list = frame.list;
             list.items.extend(out.list.items.iter().cloned());
+            list.items.extend(bar_out.list.items.iter().cloned());
             l.surface.present(&list, egui);
             l.next_repaint = again.map(|d| Instant::now() + d);
-            if frame.animating || out.animating || again.is_some_and(|d| d.is_zero()) {
+            if frame.animating || out.animating || bar_out.animating || again.is_some_and(|d| d.is_zero()) {
                 l.window.request_redraw();
             }
             if done {
                 self.finish_edit();
             }
-            (out, send_key)
+            (out, send_key, bar_out)
         };
+        for it in self.bar.handle(&bar_out.events) {
+            match it {
+                board_bar::Intent::Pick(node) => self.jump(node),
+                board_bar::Intent::Focus => self.toggle_focus(),
+                board_bar::Intent::Back => self.bar.spot.back(&self.snap, &self.theme),
+                board_bar::Intent::Depth(n) => {
+                    self.bar.spot.depth = n;
+                    self.bar.spot.refresh(&self.snap, &self.theme);
+                }
+                board_bar::Intent::Filter(n) => {
+                    self.bar.spot.filter = n;
+                    self.bar.spot.refresh(&self.snap, &self.theme);
+                }
+            }
+        }
+        if let Some(q) = self.bar.search.due() {
+            self.send(Request::Search(q));
+        }
         let intents = self.pane.handle(&out, send_key, canvas_here);
         let any = !intents.is_empty() || !out.events.is_empty();
         for it in intents {

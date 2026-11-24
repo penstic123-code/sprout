@@ -1,4 +1,4 @@
-//! 聊天栏里的 egui 输入框：消息草稿、API 密钥。框由 kb-ui 按主题 [ui.input] 画好了，
+//! egui 输入框：聊天栏的消息草稿、API 密钥，白板工具条的搜索框。框由 kb-ui 按主题 [ui.input] 画好了，
 //! 这里只把字打在框里（透明、无边框，字号和颜色取同一个部件），所以看不出是 egui。和卡片编辑框共用 egui_layer::field。
 
 use egui::{Id, Key, KeyboardShortcut, Modifiers, TextEdit};
@@ -29,6 +29,17 @@ pub fn draft(ctx: &egui::Context, text: &mut String, rect: Rect, theme: &Theme, 
         resp.request_focus();
     }
     resp.has_focus() && ctx.input(|i| i.key_pressed(Key::Enter) && !i.modifiers.shift)
+}
+
+/// 白板工具条的搜索框：一行。grab：这一帧把键盘焦点给它（Ctrl+F）。按 Esc 清空。
+pub fn search(ctx: &egui::Context, text: &mut String, rect: Rect, theme: &Theme, dpr: f32, grab: bool) {
+    let resp = area(ctx, "board-search-area", rect, theme, dpr, |ui, size| ui.add_sized(size, bare(TextEdit::singleline(text)).id(Id::unique("board-search"))));
+    if grab {
+        resp.request_focus();
+    }
+    if resp.has_focus() && ctx.input(|i| i.key_pressed(Key::Escape)) {
+        text.clear();
+    }
 }
 
 /// API 密钥：密码样式（不回显）；没打字时提示已存密钥的末四位。

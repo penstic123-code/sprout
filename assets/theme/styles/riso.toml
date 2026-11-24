@@ -84,14 +84,33 @@ bg = "#F4DEE2"
 line = "#CF7A88"
 mid = "#EDBFC8"
 
+[edge.bundle]
+color       = "#2E4A7840"
+label_color = "#2E4A78"
 [edge.reference]
 color = "#2E4A7866"
 [edge.semantic]
 color = "#2E4A7899"
+[edge.supports]
+color = "#2E4A78CC"
+[edge.contradicts]
+color = "#CF7A88CC"
+[edge.depends_on]
+color = "#506492CC"
+[edge.causes]
+color = "#CF7A88CC"
+[edge.example]
+color = "#506492CC"
+[edge.extends]
+color = "#506492CC"
+[edge.uses]
+color = "#CF7A88CC"
 [edge.contains]
-color = "#2E4A7899"
+color = "#2E4A7877"
 [edge.spatial_parent]
-color = "#2E4A7844"
+color = "#2E4A7840"
+[status.draft]
+stroke = { dash = [6, 5] }
 
 # 地名（[map.label.*]，见 default.toml）：退到背景的上一层、上层、下一层。
 [map.label.0]

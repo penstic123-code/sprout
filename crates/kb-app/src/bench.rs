@@ -34,7 +34,7 @@ pub fn run(snap: &Snapshot, files: &Files) {
             let (mut scene, mut render, mut total) = (Vec::new(), Vec::new(), Vec::new());
             // 前 10 帧热身（排版缓存、着色器），不计。
             for f in 0..FRAMES + 10 {
-                let ui = Ui { cursor: None, selected: &picked, drag: Some((&picked, [f as f64 * 3.0, f as f64 * 2.0])), marquee: None, editing: None };
+                let ui = Ui { cursor: None, selected: &picked, drag: Some((&picked, [f as f64 * 3.0, f as f64 * 2.0])), marquee: None, editing: None, focus: None };
                 let t0 = Instant::now();
                 let list = board.frame(snap, &view, &theme, &ui, f as f64 / 60.0).list;
                 let t1 = Instant::now();

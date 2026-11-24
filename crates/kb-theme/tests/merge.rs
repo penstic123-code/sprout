@@ -11,7 +11,7 @@ fn user_layer_overrides_only_what_it_writes() {
         title = { size = 18 }
     "##;
     let t = from_layers(&[EMBEDDED, user]).unwrap();
-    let s = t.look(Lod::Card, "idea", None, None, &[]).style;
+    let s = t.look(Lod::Card, "idea", None, None, None, &[]).style;
     assert_eq!(s.radius, 20.0, "token 换了，引用它的字段跟着变");
     assert_eq!(s.title.size, 18.0);
     assert_eq!(s.title.weight, 600.0, "同一张表里没写的字段保留内置值");
@@ -22,9 +22,9 @@ fn layers_apply_in_order_and_slots_follow_tint() {
     let t = from_layers(&[EMBEDDED]).unwrap();
     let region = t.parse_patch(r#"tint = "sage""#).unwrap();
     let inst = t.parse_patch(r#"radius = 2"#).unwrap();
-    let s = t.look(Lod::Card, "idea", Some(&region), None, &[]).style;
+    let s = t.look(Lod::Card, "idea", Some(&region), None, None, &[]).style;
     assert_eq!(s.fill, Rgba::parse("#E1E8DB").unwrap(), "@bg 取区域选的色板");
-    let s = t.look(Lod::Card, "idea", Some(&region), Some(&inst), &["hover"]).style;
+    let s = t.look(Lod::Card, "idea", Some(&region), Some(&inst), None, &["hover"]).style;
     assert_eq!(s.radius, 2.0, "实例盖区域");
     assert_eq!(s.lift, 3.0, "状态在最上面");
 }
@@ -35,11 +35,11 @@ fn skin_comes_from_kind_then_region_then_instance() {
     let pill = t.parse_patch(r#"skin = "pill""#).unwrap();
     let note = t.parse_patch(r#"skin = "sticky""#).unwrap();
     let typo = t.parse_patch(r#"skin = "nope""#).unwrap();
-    let skin = |region, inst| t.look(Lod::Card, "idea", region, inst, &[]).skin as *const _;
+    let skin = |region, inst| t.look(Lod::Card, "idea", region, inst, None, &[]).skin as *const _;
     assert_eq!(skin(None, None), &t.skin["card"] as *const _, "功能的默认皮肤");
     assert_eq!(skin(Some(&pill), None), &t.skin["pill"] as *const _, "区域换皮肤");
     assert_eq!(skin(Some(&pill), Some(&note)), &t.skin["sticky"] as *const _, "实例盖区域");
-    let s = t.look(Lod::Card, "idea", Some(&pill), None, &[]).style;
+    let s = t.look(Lod::Card, "idea", Some(&pill), None, None, &[]).style;
     assert_eq!(s.size, [170.0, 46.0], "皮肤带来自己的尺寸");
     assert_eq!(skin(None, Some(&typo)), &t.skin["card"] as *const _, "写错的皮肤名退回默认");
 }

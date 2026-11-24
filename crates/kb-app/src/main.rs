@@ -10,9 +10,11 @@
 //!   kb-app --style <名>       内置风格（chalk、blueprint、kraft、ink、bauhaus、riso），盖在默认主题上
 //!   kb-app --style-shots <目录>  不开窗口，每种风格画一张白板、一张"功能 × 皮肤"矩阵
 //!   kb-app --map-shots <目录>    不开窗口，地图层级和地名：几种缩放、两次换层的中间帧、每种风格一张
+//!   kb-app --p6-shots <目录>     不开窗口，连线样式、连线预算、聚焦、搜索框、草稿卡
 
 mod ai;
 mod bench;
+mod board_bar;
 mod chat_shots;
 mod chat;
 mod demo;
@@ -23,7 +25,10 @@ mod focus;
 mod interact;
 mod measure;
 mod ops;
+mod p6_shots;
+mod search;
 mod shots;
+mod spotlight;
 mod surface;
 mod themes;
 mod ui_input;
@@ -36,7 +41,7 @@ use std::sync::Arc;
 use kb_store::Feed;
 
 /// 带值的开关，它们的值不算知识库文件夹。
-const VALUED: [&str; 6] = ["--close", "--shots", "--theme", "--style", "--style-shots", "--map-shots"];
+const VALUED: [&str; 7] = ["--close", "--shots", "--theme", "--style", "--style-shots", "--map-shots", "--p6-shots"];
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -50,7 +55,7 @@ fn main() {
     } else {
         let folder: std::path::PathBuf = folder.unwrap_or_else(vault::default_folder);
         let (v, engine) = vault::open(&folder);
-        if !args.iter().any(|a| a == "--shots" || a == "--bench") {
+        if !args.iter().any(|a| a == "--shots" || a == "--bench" || a == "--p6-shots") {
             vault::attach_retrieval(&v, &folder);
         }
         (v.feed(), Some((engine, folder)))
@@ -60,6 +65,9 @@ fn main() {
     }
     if let Some(dir) = arg("--style-shots") {
         return shots::styles(&feed.load_full(), &files, dir.as_ref());
+    }
+    if let Some(dir) = arg("--p6-shots") {
+        return p6_shots::run(&feed.load_full(), &files, dir.as_ref());
     }
     if let Some(dir) = arg("--map-shots") {
         return shots::map(&feed.load_full(), &files, dir.as_ref());

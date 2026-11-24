@@ -1,7 +1,7 @@
 //! 聊天栏的状态和一帧的流程：取流式事件（不阻塞）→ kb-ui 画（view.rs）→ egui 输入框（input.rs）→ 点了什么变成请求。
 //! 写入和读盘都发给命令线程（ops.rs），这里只持有界面要的东西。
 
-mod input;
+pub mod input;
 mod model;
 pub mod preview;
 mod view;
