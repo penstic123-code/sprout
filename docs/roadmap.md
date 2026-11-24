@@ -79,7 +79,7 @@
 - 设计见 [design/retrieval.md](design/retrieval.md)。
 - 包：① `kb-retrieval` crate、`Embedder`、`embedding` 表；② 近邻检索；③ 混合检索；④ `search` 命令改用混合检索，候选只当建议显示。
 - 退出：中文同义提问能找到没有共同字词的卡片；改一张卡只重算它的块；换模型后结果仍然对应当前正文。
-- 状态：后端已合（e7a652f，提前做）：`kb-retrieval`（candle 跑 bge-small-zh-v1.5，512 维；首次下载加加载约 16 秒，每块约 9 毫秒）、`embedding` 表、混合检索、`search` 命令的 `mode` 参数。kb-mcp、kb-app、kb-cli（只在 chat、search 时）都经 `kb_retrieval::attach` 接线（859ea73，第三批审查合成一个入口）。没有界面。已知局限：下载失败本次进程不重试；段落中间插入会让后面的块重算；token 预算按字数估。设置合并已和 AI、主题、命令层合成一个 `kb-settings`（第三批审查）。
+- 状态：后端已合（e7a652f，提前做）：`kb-retrieval`（candle 跑 bge-small-zh-v1.5，512 维；首次下载加加载约 16 秒，每块约 9 毫秒）、`embedding` 表、混合检索、`search` 命令的 `mode` 参数。kb-mcp、kb-app、kb-cli（只在 chat、search 时）都经 `kb_retrieval::attach` 接线（859ea73，第三批审查合成一个入口）。没有界面。稳健性（c9b3ad4）：下载失败按退避重试并断点续传；块键是内容哈希，插一段只多算一块；token 按字和词粗估（系数在设置）。设置合并已和 AI、主题、命令层合成一个 `kb-settings`（第三批审查）。
 
 ## P7 草稿、每日整理、MCP
 
