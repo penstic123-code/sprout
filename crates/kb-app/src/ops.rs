@@ -27,14 +27,18 @@ pub enum Request {
     Redo,
     /// AI 一轮改白板的操作 id：记成一次动作，Ctrl+Z 一下撤掉整轮。
     Record(Vec<String>),
-    /// 打开时：读最近的会话和它的消息，准备好 AI。
-    Open,
+    /// 读会话和它的消息（None = 最近一个；打开程序时发这个，同时准备好 AI）。
+    Open(Option<Id>),
     /// 发一句话；session 为 None（新对话）时先建会话，标题取这句话的开头。
     Say { session: Option<Id>, canvas: Option<Id>, text: String },
     /// 存 / 清 API 密钥（Windows 凭据管理器），换模型（写进知识库的 settings.toml）；之后 AI 按新设置重建。
     SetKey(String),
     ClearKey,
     SetModel(String),
+    /// 每日整理的时刻（"HH:MM"，空 = 关），写进知识库的 settings.toml。
+    SetOrganize(String),
+    /// 定时器跑完一次整理（organize_timer.rs）：整轮改动记成一次动作，聊天栏刷新会话列表。
+    Organized(Vec<String>),
     /// 搜索（混合检索，只读）：结果回 Found。
     Search(String),
     /// 整理布局（力导向）：这块区域的卡按关系重新排，pinned 的不动。按此刻的快照算，带着它的版本号提交，
@@ -46,7 +50,9 @@ pub enum Reply {
     /// 新卡片的实例 id（失败为 None）。
     Created(Option<Id>),
     Done,
-    Opened { session: Option<Session>, messages: Vec<Message>, ai: AiInfo },
+    Opened { session: Option<Session>, messages: Vec<Message>, sessions: Vec<Session>, ai: AiInfo },
+    /// 会话列表变了（后台整理跑完时主动推来的，不是哪个请求的回复，所以不占 pending）。
+    Sessions(Vec<Session>),
     /// 一轮开始了：界面每帧从 turn.events 取事件（不阻塞）。
     Turn { session: Session, turn: TurnHandle, canvas: Option<Id> },
     Ai(AiInfo),
@@ -64,6 +70,7 @@ impl Ops {
     /// wake：AI 一轮里每来一个事件调用一次（界面醒来取事件）。
     pub fn spawn(engine: Arc<Engine>, vault: PathBuf, reply: impl Fn(Reply) + Send + 'static, wake: Arc<dyn Fn() + Send + Sync>) -> Self {
         let (tx, rx) = mpsc::channel();
+        crate::organize_timer::spawn(engine.clone(), vault.clone(), tx.clone());
         thread::spawn(move || {
             let ai = Ai::new(engine.clone(), vault, wake);
             let mut w = Worker { engine, ai, undo: Vec::new(), redo: Vec::new() };
@@ -97,14 +104,10 @@ impl Worker {
             Request::Patch { node, title, body } => self.patch(node, title, body),
             Request::Undo => self.undo(),
             Request::Redo => self.redo(),
-            Request::Record(ops) if !ops.is_empty() => {
-                self.undo.push(ops);
-                self.redo.clear();
-            }
-            Request::Record(_) => {}
-            Request::Open => {
-                let (session, messages) = self.ai.latest();
-                return Reply::Opened { session, messages, ai: self.ai.info() };
+            Request::Record(ops) => self.record(ops),
+            Request::Open(id) => {
+                let (session, messages) = self.ai.open(id);
+                return Reply::Opened { session, messages, sessions: self.ai.sessions(), ai: self.ai.info() };
             }
             Request::Say { session, canvas, text } => match self.ai.say(session, canvas, text) {
                 Ok((session, turn)) => return Reply::Turn { session, turn, canvas },
@@ -113,10 +116,23 @@ impl Worker {
             Request::SetKey(key) => return Reply::Ai(self.ai.set_key(Some(&key))),
             Request::ClearKey => return Reply::Ai(self.ai.set_key(None)),
             Request::SetModel(m) => return Reply::Ai(self.ai.set_model(&m)),
+            Request::SetOrganize(t) => return Reply::Ai(self.ai.set_organize(&t)),
+            Request::Organized(ops) => {
+                self.record(ops);
+                return Reply::Sessions(self.ai.sessions());
+            }
             Request::Search(q) => return Reply::Found(q.clone(), self.search(&q)),
             Request::Arrange { region, pinned, spacing } => self.arrange(&snap, region, &pinned, spacing),
         }
         Reply::Done
+    }
+
+    /// 一组操作记成一次动作（新动作让"重做"作废）；空组不记。
+    fn record(&mut self, ops: Vec<String>) {
+        if !ops.is_empty() {
+            self.undo.push(ops);
+            self.redo.clear();
+        }
     }
 
     /// 执行一个命令，返回它的结果；失败打印原因（界面还没有错误位置）。

@@ -78,7 +78,7 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
     let close_at = close_after.map(|s| Instant::now() + Duration::from_secs_f64(s));
     let mut app = App { feed, snap, files, theme, proxy, close_at, ops, pending: 0, settle: None, live: None, pane: ChatPane::default(), bar: Bar::default() };
     // 打开时读最近的会话、准备 AI（命令线程上做）。
-    app.send(Request::Open);
+    app.send(Request::Open(None));
     el.run_app(&mut app).expect("运行失败");
 }
 
@@ -163,6 +163,8 @@ impl ApplicationHandler<Changed> for App {
                 self.bar.spot.refresh(&self.snap, &self.theme);
             }
             Changed::Data | Changed::Ai => {}
+            // 后台整理主动推来的会话列表：不是哪个请求的回复，不占 pending，也不换快照（数据变了 Changed::Data 会来）。
+            Changed::Applied(Reply::Sessions(list)) => self.pane.sessions = list,
             Changed::Applied(reply) => {
                 self.pending -= 1;
                 self.snap = self.feed.load_full();
@@ -178,11 +180,11 @@ impl ApplicationHandler<Changed> for App {
                             e.title.clear();
                         }
                     }
-                    Reply::Opened { session, messages, ai } => self.pane.opened(session, &messages, ai),
+                    Reply::Opened { session, messages, sessions, ai } => self.pane.opened(session, &messages, sessions, ai),
                     Reply::Turn { session, turn, canvas } => self.pane.started(session, turn, canvas),
                     Reply::Ai(info) => self.pane.ai = info,
                     Reply::Found(q, hits) => self.bar.search.found(q, hits),
-                    Reply::Created(None) | Reply::Done => {}
+                    Reply::Created(None) | Reply::Done | Reply::Sessions(_) => {}
                 }
             }
         }

@@ -40,6 +40,14 @@ pub fn run(s: &mut Shooter, theme: &Theme) {
     let pane_events = events;
     let snap = feed.load_full();
 
+    // 每日整理：放几张草稿，跑一次整理（没有密钥时用的假整理模型），"整理"会话进会话列表，打开能看到摘要。
+    crate::demo::drafts(&engine, &["随手记一", "随手记二", "随手记三"]);
+    kb_ai::organize(engine.clone(), Arc::from(providers::make("fake-organize", &settings).expect("整理假模型")), &settings).expect("整理");
+    let sessions = engine.store().sessions().expect("会话");
+    let organized = sessions.iter().find(|s| s.title == kb_ai::SESSION_TITLE).cloned().expect("整理会话");
+    let messages = engine.store().messages(organized.id).expect("消息");
+    let after_organize = feed.load_full();
+
     // 流式中途用的假模型：一轮只吐半句话。
     let half = Arc::new(fake(Box::new(providers::Fake::new(vec![vec![providers::text("先看损失函数：它衡量预测和正确答案差多少，")]; SIZES.len()]))));
 
@@ -64,6 +72,16 @@ pub fn run(s: &mut Shooter, theme: &Theme) {
 
         let mut folded = ChatPane { ai: ai.clone(), entries: pane.entries.clone(), ..ChatPane::default() };
         shoot(s, &snap, theme, size, &format!("chat-folded-{tag}"), &mut folded, &[|p: &mut ChatPane| p.folded = true]);
+
+        let ai_on = AiInfo { organize: "07:00".into(), ..ai.clone() };
+        let mut list = ChatPane::default();
+        list.opened(Some(organized.clone()), &messages, sessions.clone(), ai_on.clone());
+        list.history = true;
+        shoot(s, &after_organize, theme, size, &format!("chat-organize-sessions-{tag}"), &mut list, &[]);
+        list.history = false;
+        shoot(s, &after_organize, theme, size, &format!("chat-organize-summary-{tag}"), &mut list, &[]);
+        list.settings = true;
+        shoot(s, &after_organize, theme, size, &format!("chat-settings-organize-{tag}"), &mut list, &[]);
     }
 }
 

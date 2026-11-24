@@ -25,6 +25,7 @@ mod focus;
 mod interact;
 mod measure;
 mod ops;
+mod organize_timer;
 mod p6_shots;
 mod search;
 mod shots;

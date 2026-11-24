@@ -13,6 +13,10 @@ pub fn default_folder() -> PathBuf {
 }
 
 pub fn open(folder: &std::path::Path) -> (Arc<Vault>, Arc<Engine>) {
+    // 默认演示库是旧版本生成的就重新生成；用户自己指定的库不碰。
+    if folder == default_folder() {
+        crate::demo::reset_if_stale(folder);
+    }
     let vault = Arc::new(Vault::open(folder).unwrap_or_else(|e| panic!("打不开知识库 {}：{e}", folder.display())));
     let settings = kb_command::Settings::load(Some(folder)).unwrap_or_else(|e| {
         eprintln!("命令层设置有错，用默认值：{e}");
@@ -21,6 +25,7 @@ pub fn open(folder: &std::path::Path) -> (Arc<Vault>, Arc<Engine>) {
     let engine = Arc::new(Engine::new(vault.clone(), settings));
     if vault.snapshot().nodes.is_empty() {
         crate::demo::seed(&engine);
+        crate::demo::mark(folder);
     }
     (vault, engine)
 }

@@ -4,7 +4,7 @@
 
 use std::{path::PathBuf, sync::Arc};
 
-use kb_ai::{Chat, Settings, TurnHandle, providers, secret};
+use kb_ai::{Chat, ModelProvider, Settings, TurnHandle, providers, secret};
 use kb_command::Engine;
 use kb_domain::{Id, Message, Session};
 
@@ -19,6 +19,30 @@ pub struct AiInfo {
     pub key_tail: Option<String>,
     /// 设置读不了、模型造不出来时的原因。
     pub error: Option<String>,
+    /// 每日整理的时刻 "HH:MM"，空 = 关。
+    pub organize: String,
+}
+
+/// 设置面板里整理时间的选项（空 = 关闭）；设置文件里手写了别的时刻就把它也放进去。
+pub fn organize_choices(current: &str) -> Vec<String> {
+    let mut v: Vec<String> = ["", "07:00", "09:00", "12:00", "18:00", "22:00"].map(String::from).into();
+    if !v.iter().any(|t| t == current) {
+        v.push(current.to_string());
+    }
+    v
+}
+
+/// 按设置和密钥造模型。没有密钥时 claude 换成假模型（不联网）；整理会话用会真的转正草稿的假模型。
+/// 返回（模型, 设置, 是不是假的）。
+pub fn make_provider(settings: &Settings, has_key: bool, for_organize: bool) -> Result<(Arc<dyn ModelProvider>, bool), String> {
+    let fake = settings.ai.provider == "claude" && !has_key;
+    let name = match (fake, for_organize) {
+        (true, true) => "fake-organize",
+        (true, false) => "fake",
+        _ => settings.ai.provider.as_str(),
+    };
+    let provider = providers::make(name, settings).ok_or_else(|| format!("没有这个模型接入：{name}"))?;
+    Ok((Arc::from(provider), fake || name.starts_with("fake")))
 }
 
 pub struct Ai {
@@ -52,16 +76,14 @@ impl Ai {
         });
         let key_tail = key.as_deref().map(|k| k.chars().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect());
         let built = Settings::load(Some(&self.vault)).and_then(|s| {
-            // 设置要 claude 但没有密钥：用假模型，界面上标出来。
-            let name = if s.ai.provider == "claude" && key.is_none() { "fake" } else { s.ai.provider.as_str() };
-            let provider = providers::make(name, &s).ok_or_else(|| format!("没有这个模型接入：{name}"))?;
-            let chat = Chat::new(self.engine.clone(), Arc::from(provider), &s)?;
-            Ok((chat, name == "fake", s.claude.model.clone(), s.claude.choices.clone()))
+            let (provider, fake) = make_provider(&s, key.is_some(), false)?;
+            let chat = Chat::new(self.engine.clone(), provider, &s)?;
+            Ok((chat, fake, s.claude.model.clone(), s.claude.choices.clone(), s.organize.time.clone()))
         });
         self.info = match built {
-            Ok((chat, fake, model, choices)) => {
+            Ok((chat, fake, model, choices, organize)) => {
                 self.chat = Some(Arc::new(chat));
-                AiInfo { model, choices, fake, key_tail, error: None }
+                AiInfo { model, choices, fake, key_tail, error: None, organize }
             }
             Err(e) => {
                 self.chat = None;
@@ -70,12 +92,25 @@ impl Ai {
         };
     }
 
-    /// 最近一个会话和它的消息；还没有会话时都是空的。
-    pub fn latest(&self) -> (Option<Session>, Vec<Message>) {
-        let store = self.engine.store();
-        let session = store.sessions().inspect_err(|e| eprintln!("读不了会话：{e}")).ok().and_then(|s| s.into_iter().last());
-        let messages = session.as_ref().and_then(|s| store.messages(s.id).inspect_err(|e| eprintln!("读不了消息：{e}")).ok()).unwrap_or_default();
+    /// 所有会话，从旧到新。
+    pub fn sessions(&self) -> Vec<Session> {
+        self.engine.store().sessions().inspect_err(|e| eprintln!("读不了会话：{e}")).unwrap_or_default()
+    }
+
+    /// 指定的会话（None = 最近一个）和它的消息；找不到时都是空的。
+    pub fn open(&self, id: Option<Id>) -> (Option<Session>, Vec<Message>) {
+        let session = self.sessions().into_iter().rev().find(|s| id.is_none_or(|i| s.id == i));
+        let messages = session.as_ref().and_then(|s| self.engine.store().messages(s.id).inspect_err(|e| eprintln!("读不了消息：{e}")).ok()).unwrap_or_default();
         (session, messages)
+    }
+
+    /// 整理时间写进知识库的 settings.toml；定时器每次检查都重读设置，不用重建。
+    pub fn set_organize(&mut self, time: &str) -> AiInfo {
+        if let Err(e) = kb_settings::set(&self.vault, &["organize", "time"], toml::Value::String(time.into())) {
+            eprintln!("存不了整理时间：{e}");
+        }
+        self.info.organize = Settings::load(Some(&self.vault)).map(|s| s.organize.time).unwrap_or_else(|_| time.to_string());
+        self.info()
     }
 
     pub fn say(&mut self, session: Option<Id>, canvas: Option<Id>, text: String) -> Result<(Session, TurnHandle), String> {

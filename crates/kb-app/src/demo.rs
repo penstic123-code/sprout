@@ -86,7 +86,7 @@ fn exec(engine: &Engine, commands: Vec<Value>) -> Vec<Value> {
 pub fn seed(engine: &Engine) {
     let regions = parse();
     let all: Vec<&Card> = regions.iter().flat_map(|r| &r.cards).collect();
-    let made = exec(engine, all.iter().map(|c| json!({ "name": "create", "args": { "title": c.title, "kind": c.kind, "body": c.body } })).collect());
+    let made = exec(engine, all.iter().map(|c| json!({ "name": "create", "args": { "title": c.title, "kind": c.kind, "body": c.body, "status": "confirmed" } })).collect());
     let ids: Vec<String> = made.iter().map(|o| o["id"].as_str().expect("create 返回 id").to_string()).collect();
 
     // 每张卡在 ids 里的序号；同一批里两次 place 到一个新区域会建两个区域，所以先放中心主题（建出区域），再放其余。
@@ -125,5 +125,37 @@ pub fn seed(engine: &Engine) {
     }
     for b in batches {
         exec(engine, b);
+    }
+}
+
+/// 演示库的版本：改了演示内容（比如笔记状态）就加一。
+const VERSION: u32 = 2;
+const MARK: &str = ".kb/demo-version";
+
+/// 默认演示库如果是旧版本生成的（没有版本标记，或版本不对），连笔记带派生数据全清掉重新生成。
+/// 只清库里的东西，留下 settings.toml（模型、整理时间是用户设的）。只对默认演示库调用，用户自己的库不碰。
+pub fn reset_if_stale(folder: &std::path::Path) {
+    let current = std::fs::read_to_string(folder.join(MARK)).ok().and_then(|s| s.trim().parse::<u32>().ok());
+    let Ok(entries) = std::fs::read_dir(folder) else { return };
+    if current == Some(VERSION) {
+        return;
+    }
+    for e in entries.flatten().filter(|e| e.file_name() != "settings.toml") {
+        let p = e.path();
+        let _ = if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
+    }
+}
+
+/// 写进演示笔记之后记下版本。
+pub fn mark(folder: &std::path::Path) {
+    let p = folder.join(MARK);
+    let _ = std::fs::create_dir_all(p.parent().expect("有上级目录"));
+    let _ = std::fs::write(p, VERSION.to_string());
+}
+
+/// 截图用：往白板上放几张草稿（整理会话的素材）。和演示笔记一样在开窗口之前写，所以也放在这里。
+pub fn drafts(engine: &Engine, titles: &[&str]) {
+    for t in titles {
+        exec(engine, vec![json!({ "name": "create", "args": { "title": t } }), json!({ "name": "place", "args": { "node": "$0", "region": "main", "pos": [0, 0] } })]);
     }
 }

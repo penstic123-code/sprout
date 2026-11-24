@@ -15,7 +15,7 @@ use kb_theme::Theme;
 use kb_ui::{Event, Output, Ui, UiState};
 
 pub use crate::ai::AiInfo;
-use crate::{measure::Measure, ops::Request};
+use crate::{ai, measure::Measure, ops::Request};
 pub use model::Entry;
 pub use view::Fields;
 
@@ -31,6 +31,9 @@ pub struct ChatPane {
     pub key_draft: String,
     pub folded: bool,
     pub settings: bool,
+    /// 会话列表（从旧到新）和它的面板开没开。
+    pub sessions: Vec<Session>,
+    pub history: bool,
     pub ai: AiInfo,
     /// 上一轮的结束状态（没有密钥、离线……显示在角上）。
     pub status: Option<Status>,
@@ -51,7 +54,8 @@ pub enum Intent {
 }
 
 impl ChatPane {
-    pub fn opened(&mut self, session: Option<Session>, messages: &[Message], ai: AiInfo) {
+    pub fn opened(&mut self, session: Option<Session>, messages: &[Message], sessions: Vec<Session>, ai: AiInfo) {
+        self.sessions = sessions;
         self.entries = model::from_messages(messages);
         self.session = session;
         self.ai = ai;
@@ -66,6 +70,9 @@ impl ChatPane {
     pub fn started(&mut self, session: Session, turn: TurnHandle, canvas: Option<Id>) {
         if let Some(c) = canvas {
             self.canvas.entry(session.id).or_insert(c);
+        }
+        if !self.sessions.iter().any(|s| s.id == session.id) {
+            self.sessions.push(session.clone());
         }
         if self.session.as_ref().is_none_or(|s| s.id != session.id) {
             self.session = Some(session);
@@ -145,6 +152,10 @@ impl ChatPane {
                 self.folded = !self.folded;
             } else if is(e, "settings") {
                 self.settings = !self.settings;
+                self.history &= !self.settings;
+            } else if is(e, "history") {
+                self.history = !self.history;
+                self.settings &= !self.history;
             } else if is(e, "key-save") && !self.key_draft.trim().is_empty() {
                 todo.push(Intent::Send(Request::SetKey(std::mem::take(&mut self.key_draft))));
             } else if is(e, "key-clear") {
@@ -153,6 +164,20 @@ impl ChatPane {
                 if id == view::id("model") {
                     if let Some(m) = self.ai.choices.get(i) {
                         todo.push(Intent::Send(Request::SetModel(m.clone())));
+                    }
+                } else if id == view::id("organize") {
+                    if let Some(t) = ai::organize_choices(&self.ai.organize).get(i) {
+                        todo.push(Intent::Send(Request::SetOrganize(t.clone())));
+                    }
+                } else if id == view::id("sessions") {
+                    // 列表是新的在上；点一个就打开它，面板收起。
+                    if let Some(s) = self.sessions.iter().rev().nth(i) {
+                        if let Some(t) = self.turn.take() {
+                            t.cancel();
+                        }
+                        self.history = false;
+                        self.status = None;
+                        todo.push(Intent::Send(Request::Open(Some(s.id))));
                     }
                 } else if let (true, Some(Entry::Canvas { region, .. })) = (id == view::id("list"), self.entries.get(i)) {
                     todo.push(Intent::Focus(*region));

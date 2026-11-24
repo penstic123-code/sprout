@@ -31,7 +31,7 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
     let mut fields = Fields::default();
     pane.hits.clear();
 
-    let ChatPane { entries, session, turn, draft, folded, settings, ai, status, measure, .. } = pane;
+    let ChatPane { entries, session, sessions, turn, draft, folded, settings, history, ai, status, measure, .. } = pane;
     let busy = turn.is_some();
     let shell = ui.sidebar(id("side"), side, *folded, |ui, r| {
         let pad = chat.padding * d;
@@ -42,9 +42,9 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
         // 顶上一行：右边三个图标按钮，左边标题，标题和按钮之间是状态标记。
         let y = (head[1] + head[3] - btn[1]) / 2.0;
         let mut x = head[2] - pad / 2.0;
-        for (name, icon) in [("fold", Icon::ChevronLeft), ("settings", Icon::Settings), ("new", Icon::Plus)] {
+        for (name, icon) in [("fold", Icon::ChevronLeft), ("settings", Icon::Settings), ("history", Icon::History), ("new", Icon::Plus)] {
             x -= btn[0];
-            let flags = Flags { selected: name == "settings" && *settings, disabled: false };
+            let flags = Flags { selected: (name == "settings" && *settings) || (name == "history" && *history), disabled: false };
             ui.icon_button_as(id(name), [x, y, x + btn[0], y + btn[1]], icon, "chat_tool_button", flags);
         }
         let mark = status_mark(ai, status.as_ref());
@@ -78,6 +78,10 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
         if *settings {
             let (key, bottom) = settings_panel(ui, theme, list, d, ai);
             fields.key = Some(key);
+            list[1] = bottom + pad;
+        }
+        if *history {
+            let bottom = history_panel(ui, theme, list, d, sessions, session.as_ref());
             list[1] = bottom + pad;
         }
         let labels: Vec<String> = entries.iter().map(|e| if let Entry::Canvas { rev, .. } = e { format!("第 {rev} 版") } else { String::new() }).collect();
@@ -120,16 +124,16 @@ fn status_mark(ai: &super::AiInfo, status: Option<&kb_ai::Status>) -> Option<Str
     ai.fake.then(|| "假模型".into())
 }
 
-/// 设置面板：一行密钥（框里是 egui 的密码输入，旁边存 / 清），一行模型（菜单）。返回密钥输入框的位置和面板下边。
+/// 设置面板：一行密钥（框里是 egui 的密码输入，旁边存 / 清），一行模型（菜单），一行每日整理的时间（菜单）。返回密钥输入框的位置和面板下边。
 fn settings_panel(ui: &mut Ui, theme: &Theme, area: Rect, d: f32, ai: &super::AiInfo) -> (Rect, f32) {
     let menu = theme.ui_style("menu", &[]);
     let input = theme.ui_style("input", &[]);
     let m = menu.padding * d * 2.0;
     let row = input.size[1] * d;
-    let rect = [area[0], area[1], area[2], area[1] + 2.0 * row + 3.0 * m];
+    let rect = [area[0], area[1], area[2], area[1] + 3.0 * row + 4.0 * m];
     ui.surface(id("settings-panel"), rect, "menu");
     let btn = ui.size("chat_tool_button");
-    let rows = layout::stack(rect, Stack { axis: Axis::Column, gap: m, padding: m }, &[Item::Fixed(row), Item::Fixed(row)]);
+    let rows = layout::stack(rect, Stack { axis: Axis::Column, gap: m, padding: m }, &[Item::Fixed(row), Item::Fixed(row), Item::Fixed(row)]);
 
     let cells = layout::stack(rows[0], Stack { axis: Axis::Row, gap: m / 2.0, padding: 0.0 }, &[Item::Grow(1.0), Item::Fixed(btn[0]), Item::Fixed(btn[0])]);
     ui.surface(id("key-frame"), cells[0], "input");
@@ -146,5 +150,24 @@ fn settings_panel(ui: &mut Ui, theme: &Theme, area: Rect, d: f32, ai: &super::Ai
     let h = ui.size("button")[1];
     let y = (rows[1][1] + rows[1][3] - h) / 2.0;
     ui.menu(id("model"), [rows[1][0], y, rows[1][2], y + h], &names, current, false);
+
+    let times = crate::ai::organize_choices(&ai.organize);
+    let shown: Vec<String> = times.iter().map(|t| if t.is_empty() { "整理 关闭".to_string() } else { format!("整理 {t}") }).collect();
+    let names: Vec<&str> = shown.iter().map(String::as_str).collect();
+    let current = times.iter().position(|t| *t == ai.organize);
+    let y = (rows[2][1] + rows[2][3] - h) / 2.0;
+    ui.menu(id("organize"), [rows[2][0], y, rows[2][2], y + h], &names, current, false);
     (key, rect[3])
+}
+
+/// 会话列表面板：新的在上，当前打开的高亮。返回面板下边。行数多时面板只到一半高（列表自己滚）。
+fn history_panel(ui: &mut Ui, theme: &Theme, area: Rect, d: f32, sessions: &[kb_domain::Session], current: Option<&kb_domain::Session>) -> f32 {
+    let row = ui.size("list_item")[1];
+    let max = (area[3] - area[1]) / 2.0;
+    let h = (sessions.len().max(1) as f32 * row + 2.0 * theme.ui_style("list", &[]).padding * d).min(max);
+    let rect = [area[0], area[1], area[2], area[1] + h];
+    let titles: Vec<String> = sessions.iter().rev().map(|s| if s.title.is_empty() { "新对话".to_string() } else { s.title.clone() }).collect();
+    let selected = current.and_then(|c| sessions.iter().rev().position(|s| s.id == c.id));
+    ui.list(id("sessions"), rect, titles.len(), selected, &|i| titles[i].clone());
+    rect[3]
 }

@@ -139,6 +139,7 @@ impl Board {
         let mut rects = Vec::with_capacity(snap.instances.len());
         let mut solid = Vec::new();
         let mut top = Vec::new();
+        let mut faint = HashSet::new();
         let mut edit = None;
         for inst in &snap.instances {
             let Some(node) = snap.nodes.get(&inst.node) else { continue };
@@ -149,7 +150,7 @@ impl Board {
             let own = self.patches.get(&inst.id).and_then(Option::as_ref);
             let faded = focus.is_some_and(|f| !f.contains_key(&inst.id));
             // 聚焦时这一圈都带文字，不按地图层级缩成淡点。
-            let deep = focus.is_none() && self.tree.level.get(&node.id).is_some_and(|l| map::deep(*l, upper, levels));
+            let deep = !map::visible(&self.tree, node.id, upper, levels, focus.is_some());
             let states: Vec<&str> =
                 [(hover, "hover"), (selected, "selected"), (deep, "deep"), (faded, "faded")].into_iter().filter(|(on, _)| *on).map(|(_, s)| s).collect();
             let look = theme.look(level, &node.kind, region, own, Some(status_name(node.status)), &states);
@@ -191,6 +192,9 @@ impl Board {
             } else {
                 ends.entry(inst.node).or_insert(end);
             }
+            if deep {
+                faint.insert(node.id);
+            }
             if overlaps(rect, screen) {
                 if view.editing {
                     edit = Some(view.edit_box());
@@ -215,6 +219,10 @@ impl Board {
                 RelationKind::Semantic(t) => Some(t.as_str()),
                 _ => None,
             };
+            // 压成淡点的节点不连线：地图缩小时只剩上面几层的线，不出聚合粗线。
+            if faint.contains(&rel.from) || faint.contains(&rel.to) {
+                continue;
+            }
             let (Some(a), Some(b), Some(style)) = (ends.get(&rel.from), ends.get(&rel.to), theme.edge.style(rel.kind.theme_key(), sub)) else {
                 continue;
             };

@@ -26,6 +26,12 @@ pub fn deep(level: usize, upper: usize, levels: usize) -> bool {
     level >= upper + levels
 }
 
+/// 这个节点现在可见吗（没被压成淡点）。画节点和连线预算（budget.rs 的候选）都问这一个，不各写一份。
+/// 聚焦时一圈都带文字，不按层级缩。
+pub fn visible(tree: &Tree, node: Id, upper: usize, levels: usize, focusing: bool) -> bool {
+    focusing || !tree.level.get(&node).is_some_and(|l| deep(*l, upper, levels))
+}
+
 #[derive(Default)]
 pub struct Labels {
     motion: Motion<LabelStyle>,
