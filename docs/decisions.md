@@ -34,3 +34,9 @@ wgpu 只开 Vulkan 和 DX12。理由：OpenGL 在 AMD 780M 核显上崩溃；DX1
 
 ## 2026-11-24 文档每种信息只放一处
 方案拆成 architecture / design / roadmap / decisions，代码地图由脚本生成，`scripts/check-docs.ps1` 查链接。理由：一份巨大方案里状态和设计混在一起，改一处漏一处。
+
+## 2026-11-24 本地向量用 candle，不用 ONNX Runtime
+candle 是纯 Rust，从 crates.io 就能编过，不用另外打包运行库；ort 当时还是 rc 版，运行库要从第三方地址下载并随程序带上。tokenizers 关掉默认特性，只开 fancy-regex，不编译 C 库。
+
+## 2026-11-24 主题只有一份
+`assets/theme/default.toml` 是唯一的主题文件，风格叠在上面（`assets/theme/styles/`），网页实验室直接读这一份。理由：两份同步总会走样。

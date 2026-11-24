@@ -75,7 +75,7 @@
 - 设计见 [design/retrieval.md](design/retrieval.md)。
 - 包：① `kb-retrieval` crate、`Embedder`、`embedding` 表；② 近邻检索；③ 混合检索；④ `search` 命令改用混合检索，候选只当建议显示。
 - 退出：中文同义提问能找到没有共同字词的卡片；改一张卡只重算它的块；换模型后结果仍然对应当前正文。
-- 状态：后端已合（提前做）：`kb-retrieval`（candle 跑 bge-small-zh）、`embedding` 表、混合检索、`search` 命令的 `mode` 参数。还没接线（kb-app / kb-cli 启动时要 `start` + `set_retriever`），没有界面。
+- 状态：后端已合（e7a652f，提前做）：`kb-retrieval`（candle 跑 bge-small-zh-v1.5，512 维；首次下载加加载约 16 秒，每块约 9 毫秒）、`embedding` 表、混合检索、`search` 命令的 `mode` 参数。kb-mcp 已接线；kb-app、kb-cli 由聊天侧栏代理接。没有界面。已知局限：下载失败本次进程不重试；段落中间插入会让后面的块重算；token 预算按字数估；合并设置的函数和 kb-ai 重复一份（要合成一个）。
 
 ## P7 草稿、每日整理、MCP
 

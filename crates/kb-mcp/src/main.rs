@@ -9,8 +9,11 @@ use kb_store::Vault;
 use rmcp::{transport::stdio, ServiceExt};
 
 async fn run() -> Result<(), String> {
-    let vault = std::env::args().nth(1).ok_or("用法：kb-mcp <知识库文件夹>")?;
-    let engine = Arc::new(Engine::new(Arc::new(Vault::open(Path::new(&vault)).map_err(|e| e.to_string())?)));
+    let dir = std::env::args().nth(1).ok_or("用法：kb-mcp <知识库文件夹>")?;
+    let dir = Path::new(&dir);
+    let vault = Arc::new(Vault::open(dir).map_err(|e| e.to_string())?);
+    vault.set_retriever(kb_retrieval::start(vault.clone(), kb_retrieval::Settings::load(dir)?));
+    let engine = Arc::new(Engine::new(vault));
     let running = Server::new(engine)?.serve(stdio()).await.map_err(|e| e.to_string())?;
     running.waiting().await.map_err(|e| e.to_string())?;
     Ok(())

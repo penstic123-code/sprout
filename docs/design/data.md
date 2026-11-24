@@ -56,6 +56,7 @@ children: [01JE..., 01JF...]   # 包含（多父 DAG，写入时查环）
 | `session` / `message` / `block` | 会话、消息、有序内容块 | 否 |
 | `op_log` | 操作日志：operation_id、谁、哪个会话、正向改动、逆向改动、状态 | 否 |
 | `node_index` / `edge_index` / `fts` | 从 Markdown 解析出的索引 | 是 |
+| `embedding` | 每块的向量（node_id、块、内容哈希、模型、维度、向量），模型一换整表重建 | 是 |
 
 `component` 用通用表，新加组件不改表结构。
 

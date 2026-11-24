@@ -55,7 +55,8 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 | `kb-ai` | 模型接入注册表、会话循环、`embed`。工具定义和白板概要的唯一入口在 kb-command（`tool_schema.rs` 的 `tool_specs`、`summary.rs` 的 `board_summary`），AI 和 MCP 共用 | domain、command |
 | `kb-app`（bin） | 窗口、事件循环、egui 输入框、把以上各部分接起来 | 全部 |
 | `kb-cli`（bin） | 命令行 → 命令层 | command、store |
-| `kb-mcp`（bin） | MCP 工具 → 命令层 | command、store |
+| `kb-mcp`（bin） | MCP 工具 → 命令层 | command、store、retrieval（只在启动时接线） |
+| `kb-retrieval` | 本地向量（candle）+ 全文，RRF 混合检索；后台线程按块哈希增量算向量；模型首次使用时下载到 `%APPDATA%\knowledge-engine\models\` | domain（存储经 `VectorStore` trait） |
 
 ### 2.2 依赖方向
 
