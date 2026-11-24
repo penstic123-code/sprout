@@ -1,0 +1,64 @@
+//! 检索的接口（design/retrieval.md）：命令层只认 `Hit` 和 `SearchMode`，
+//! 向量检索由 kb-retrieval 实现 `Retriever`，向量表由 kb-store 实现 `VectorStore`，两边互不依赖。
+
+use std::collections::HashMap;
+
+use serde::Deserialize;
+
+use crate::{Id, Store, StoreError};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SearchMode {
+    /// 全文 + 向量，向量没准备好时自动只用全文。
+    #[default]
+    Hybrid,
+    Text,
+}
+
+/// 一条命中：来源 id 和命中的片段。`related` = 不是搜到的，是沿关系扩展来的邻居。
+#[derive(Clone, PartialEq, Debug)]
+pub struct Hit {
+    pub id: Id,
+    pub snippet: String,
+    pub related: bool,
+}
+
+pub trait Retriever: Send + Sync {
+    fn retrieve(&self, query: &str, limit: usize, mode: SearchMode) -> Result<Vec<Hit>, StoreError>;
+}
+
+/// 只用全文的检索：没有装向量检索时 `Store::retrieve` 的默认做法。
+/// 片段取正文开头，长度的取舍在 `SNIPPET_CHARS`。
+pub fn text_hits<S: Store + ?Sized>(store: &S, query: &str, limit: usize) -> Result<Vec<Hit>, StoreError> {
+    let snap = store.snapshot();
+    let ids = store.search(query, limit)?;
+    Ok(ids
+        .into_iter()
+        .filter_map(|id| snap.nodes.get(&id))
+        .map(|n| Hit { id: n.id, snippet: n.body.chars().take(SNIPPET_CHARS).collect(), related: false })
+        .collect())
+}
+
+const SNIPPET_CHARS: usize = 120;
+
+/// 一个块的向量：(节点, 块序号) 一行。`hash` 是块文本的内容哈希。
+#[derive(Clone, Debug)]
+pub struct BlockVec {
+    pub id: Id,
+    pub block: u32,
+    pub hash: String,
+    pub vec: Vec<f32>,
+}
+
+/// 向量表 `embedding`（派生表，随时可以清空重建）。
+pub trait VectorStore: Store {
+    /// 某个模型已算好的块：(节点, 块序号) -> 内容哈希。
+    fn embedded(&self, model: &str) -> Result<HashMap<(Id, u32), String>, StoreError>;
+    /// 某个模型的全部向量，启动时读进内存。
+    fn all_vectors(&self, model: &str) -> Result<Vec<BlockVec>, StoreError>;
+    /// 一次写入：先删掉别的模型的旧行（换模型 = 整表重建），再删 `remove`，再写 `put`。
+    fn put_vectors(&self, model: &str, put: Vec<BlockVec>, remove: Vec<(Id, u32)>) -> Result<(), StoreError>;
+    /// 每次快照更新后调用 `f`（在写入线程上，要快）。块变没变由订阅者按哈希自己比。
+    fn on_change(&self, f: Box<dyn Fn() + Send>);
+}
