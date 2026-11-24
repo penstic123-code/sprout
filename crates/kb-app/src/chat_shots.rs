@@ -40,6 +40,14 @@ pub fn run(s: &mut Shooter, theme: &Theme) {
     let pane_events = events;
     let snap = feed.load_full();
 
+    // 同一个会话里前后两次嵌入：第一次之后再改白板，第二次嵌入的是新版。第一次那张预览要画旧版。
+    let region = pane_events.iter().find_map(|e| if let kb_ai::SessionEvent::Canvas { canvas_id, .. } = e { Some(*canvas_id) } else { None }).expect("嵌入事件");
+    let first = snap.rev;
+    let moved = feed.load_full();
+    let (inst, pos) = moved.instances.iter().find(|i| i.region == region).map(|i| (i.id, i.pos)).expect("区域里有卡");
+    crate::demo::shift(&engine, inst, [pos[0] + 260.0, pos[1] + 140.0]);
+    let snap = feed.load_full();
+
     // 每日整理：放几张草稿，跑一次整理（没有密钥时用的假整理模型），"整理"会话进会话列表，打开能看到摘要。
     crate::demo::drafts(&engine, &["随手记一", "随手记二", "随手记三"]);
     kb_ai::organize(engine.clone(), Arc::from(providers::make("fake-organize", &settings).expect("整理假模型")), &settings).expect("整理");
@@ -58,6 +66,13 @@ pub fn run(s: &mut Shooter, theme: &Theme) {
             pane.apply(e);
         }
         shoot(s, &snap, theme, size, &format!("chat-after-turn-{tag}"), &mut pane, &[]);
+
+        // 嵌入历史：旧版（取回来的）和最新版并排；取回这一步和窗口里命令线程做的是同一件事（preview::past）。
+        let mut hist = ChatPane { ai: ai.clone(), session: done.session.clone(), entries: vec![Entry::Ai("第一次整理后：".into()), Entry::Canvas { region, rev: first }, Entry::Ai("又改过之后：".into()), Entry::Canvas { region, rev: snap.rev }], ..ChatPane::default() };
+        hist.previews.loaded(region, first, crate::ops::canvas_at(&engine, region, first));
+        shoot(s, &snap, theme, size, &format!("embed-history-{tag}"), &mut hist, &[]);
+        hist.latest.insert(1);
+        shoot(s, &snap, theme, size, &format!("embed-history-now-{tag}"), &mut hist, &[]);
 
         let mut mid = ChatPane { ai: ai.clone(), session: pane.session.clone(), entries: pane.entries.clone(), ..ChatPane::default() };
         mid.entries.push(Entry::User("再讲讲损失函数".into()));

@@ -75,6 +75,11 @@ fn layout(r: usize, cards: &[Card]) -> Vec<([f64; 2], Option<usize>)> {
     out
 }
 
+/// 把一张卡挪到 pos（截图里造"又改过一次"用）。
+pub fn shift(engine: &Engine, instance: kb_domain::Id, pos: [f64; 2]) {
+    exec(engine, vec![json!({ "name": "move", "args": { "instance": instance, "pos": pos } })]);
+}
+
 fn exec(engine: &Engine, commands: Vec<Value>) -> Vec<Value> {
     if commands.is_empty() {
         return Vec::new();

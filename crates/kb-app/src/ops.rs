@@ -44,6 +44,10 @@ pub enum Request {
     /// 整理布局（力导向）：这块区域的卡按关系重新排，pinned 的不动。按此刻的快照算，带着它的版本号提交，
     /// 期间库被改过就整次作废（命令层的版本检查），不覆盖别人的改动。
     Arrange { region: Id, pinned: Vec<Id>, spacing: f64 },
+    /// 取嵌入白板在那个版本时的样子（预览卡用，只读，走命令层的回放缓存）：结果回 Canvas。
+    Canvas { region: Id, rev: u64 },
+    /// 确认（true）或拒绝一条建议关系：from、to、关系类型。一次动作，可撤销。
+    Restate { from: Id, to: Id, ty: String, confirm: bool },
     /// 关窗口时 Ops 的 drop 发的：命令线程退出（不回复）。
     Quit,
 }
@@ -60,6 +64,8 @@ pub enum Reply {
     Ai(AiInfo),
     /// 搜索结果：查询和（节点 id、标题）。
     Found(String, Vec<(Id, String)>),
+    /// 历史版本的白板（只含这一块）。
+    Canvas { region: Id, rev: u64, snap: Snapshot },
 }
 
 /// 界面这一侧：只管发请求。
@@ -141,6 +147,10 @@ impl Worker {
             }
             Request::Search(q) => return Reply::Found(q.clone(), self.search(&q)),
             Request::Arrange { region, pinned, spacing } => self.arrange(&snap, region, &pinned, spacing),
+            Request::Canvas { region, rev } => return Reply::Canvas { region, rev, snap: canvas_at(&self.engine, region, rev) },
+            Request::Restate { from, to, ty, confirm } => {
+                self.act(if confirm { "confirm_relation" } else { "reject_relation" }, json!({ "from": from, "to": to, "type": ty }));
+            }
             Request::Quit => {}
         }
         Reply::Done
@@ -212,6 +222,7 @@ impl Worker {
         let edges = snap
             .relations
             .iter()
+            .filter(|r| r.live())
             .filter_map(|r| Some(kb_layout::Edge { a: *inst_of.get(&r.from)?, b: *inst_of.get(&r.to)?, weight: 1.0, lane: 0 }))
             .collect();
         let nodes = here.iter().map(|i| kb_layout::Node { id: i.id, pos: i.pos, pinned: pinned.contains(&i.id) }).collect();
@@ -257,6 +268,13 @@ impl Worker {
             self.undo.push(done);
         }
     }
+}
+
+/// 区域在版本 rev 时的样子（命令层的 read_canvas，走回放缓存）。取不到（那时没有这块白板）就是空白板：
+/// 预览画一块空的，不反复重取。截图也用它，和窗口里取预览是同一条路。
+pub fn canvas_at(engine: &Engine, region: Id, rev: u64) -> Snapshot {
+    let view = engine.exec("read_canvas", json!({ "canvas_id": region, "rev": rev }), &Ctx::new(Actor::User)).inspect_err(|e| eprintln!("read_canvas 失败：{e}")).ok();
+    view.and_then(|v| crate::chat::preview::from_view(&v, rev)).unwrap_or(Snapshot { rev, ..Snapshot::default() })
 }
 
 fn d2(a: [f64; 2], b: [f64; 2]) -> f64 {

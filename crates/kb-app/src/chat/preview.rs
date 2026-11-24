@@ -1,39 +1,78 @@
 //! 消息里嵌的白板预览：同一个 kb-scene 换一个视口，把那块区域画进预览卡的大小里。
-//! 画好的图元按（区域、快照版本、主题版本、尺寸）缓存，一帧没用到的丢掉；所以静止时不重画，
-//! 白板一变（版本号变了）预览跟着变。历史版本暂时画当前状态（倒放历史是 P5）。
+//! 预览画 CanvasRef 里那个版本当时的样子：不是最新版就让命令线程取 `read_canvas`（带 LRU，在后台），
+//! 取回来之前 art 给 None（界面先显示安静的底），取到后按（区域、版本、主题版本、尺寸）缓存图元，
+//! 一帧没用到的丢掉；所以静止时不重画。显示最新版时用界面手里的快照，白板一变预览跟着变。
 //!
 //! 没有画成纹理再贴：DrawList 还没有图片图元；预览本来就小，矢量图元直接叠进聊天栏、裁在卡片里，
 //! 和白板走同一个渲染器，结果一样，少一次拷贝。
 
 use std::{collections::{HashMap, HashSet}, sync::Arc};
 
-use kb_domain::{Id, Snapshot};
+use kb_domain::{Id, Instance, Node, Region, Relation, Snapshot};
 use kb_scene::{Board, Ui, Viewport, draw::Prim};
 use kb_theme::Theme;
+use serde_json::Value;
 
 type Key = (Id, u64, u64, [u32; 2]);
 
 #[derive(Default)]
 pub struct Previews {
     cache: HashMap<Key, (Arc<Vec<Prim>>, bool)>,
+    /// 取回来的历史版本（区域、版本）。同一个（区域、版本）的内容永远不变，所以不会过期。
+    past: HashMap<(Id, u64), Arc<Snapshot>>,
+    /// 已经发出请求的，和这一帧新想要的（窗口发给命令线程）。
+    asked: HashSet<(Id, u64)>,
+    wanted: Vec<(Id, u64)>,
 }
 
 impl Previews {
+    /// rev 是嵌入时的版本；latest = 改画最新版。历史版本还没取回来时返回 None。
     /// size 是物理像素；margin 是四周留空（物理像素），bottom 是下边额外留给角标的高度。
-    pub fn art(&mut self, snap: &Snapshot, theme: &Theme, region: Id, size: [f32; 2], margin: f32, bottom: f32, dpr: f64) -> Arc<Vec<Prim>> {
+    pub fn art(&mut self, live: &Snapshot, theme: &Theme, region: Id, rev: u64, latest: bool, size: [f32; 2], margin: f32, bottom: f32, dpr: f64) -> Option<Arc<Vec<Prim>>> {
+        let past = if latest || rev >= live.rev {
+            None
+        } else if let Some(p) = self.past.get(&(region, rev)) {
+            Some(p.clone())
+        } else {
+            if self.asked.insert((region, rev)) {
+                self.wanted.push((region, rev));
+            }
+            return None;
+        };
+        let snap: &Snapshot = past.as_deref().unwrap_or(live);
         let key = (region, snap.rev, theme.version, size.map(|v| v as u32));
         if let Some((art, used)) = self.cache.get_mut(&key) {
             *used = true;
-            return art.clone();
+            return Some(art.clone());
         }
         let art = Arc::new(draw(snap, theme, region, size, margin, bottom, dpr));
         self.cache.insert(key, (art.clone(), true));
-        art
+        Some(art)
+    }
+
+    /// 这一帧新想要的历史版本（取走；窗口把它们发给命令线程）。
+    pub fn take_wanted(&mut self) -> Vec<(Id, u64)> {
+        std::mem::take(&mut self.wanted)
+    }
+
+    /// 命令线程取回了一个历史版本。
+    pub fn loaded(&mut self, region: Id, rev: u64, snap: Snapshot) {
+        self.past.insert((region, rev), Arc::new(snap));
     }
 
     pub fn sweep(&mut self) {
         self.cache.retain(|_, (_, used)| std::mem::take(used));
     }
+}
+
+/// read_canvas 的结果 → 只含这一块白板的快照（够 kb-scene 画）。
+pub fn from_view(v: &Value, rev: u64) -> Option<Snapshot> {
+    let part = |k: &str| v.get(k).cloned();
+    let region: Region = serde_json::from_value(part("region")?).ok()?;
+    let instances: Vec<Instance> = serde_json::from_value(part("instances")?).ok()?;
+    let nodes: Vec<Node> = serde_json::from_value(part("nodes")?).ok()?;
+    let relations: Vec<Relation> = serde_json::from_value(part("relations")?).ok()?;
+    Some(Snapshot { rev, nodes: nodes.into_iter().map(|n| (n.id, n)).collect(), instances, regions: HashMap::from([(region.id, region)]), relations })
 }
 
 /// 视口对准区域里所有实例的外接框，放得下为止（不超过主题的缩放范围，也不超过 max_zoom）。

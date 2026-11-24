@@ -28,6 +28,7 @@ use winit::{
 
 use crate::{
     board_bar::{self, Bar},
+    edge_bar::{self, EdgeBar},
     chat::{ChatPane, Intent},
     edit::{self, Edit},
     egui_layer::Egui,
@@ -76,7 +77,7 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
         )
     });
     let close_at = close_after.map(|s| Instant::now() + Duration::from_secs_f64(s));
-    let mut app = App { feed, snap, files, theme, proxy, close_at, ops, pending: 0, settle: None, live: None, pane: ChatPane::default(), bar: Bar::default() };
+    let mut app = App { feed, snap, files, theme, proxy, close_at, ops, pending: 0, settle: None, live: None, pane: ChatPane::default(), bar: Bar::default(), edges: EdgeBar::default() };
     // 打开时读最近的会话、准备 AI（命令线程上做）。
     app.send(Request::Open(None));
     el.run_app(&mut app).expect("运行失败");
@@ -100,6 +101,8 @@ struct App {
     live: Option<Live>,
     pane: ChatPane,
     bar: Bar,
+    /// 建议关系线上的悬停按钮。
+    edges: EdgeBar,
 }
 
 struct Live {
@@ -187,6 +190,7 @@ impl ApplicationHandler<Changed> for App {
                     Reply::Turn { session, turn, canvas } => self.pane.started(session, turn, canvas),
                     Reply::Ai(info) => self.pane.ai = info,
                     Reply::Found(q, hits) => self.bar.search.found(q, hits),
+                    Reply::Canvas { region, rev, snap } => self.pane.previews.loaded(region, rev, snap),
                     Reply::Created(None) | Reply::Done | Reply::Sessions(_) => {}
                 }
             }
@@ -202,7 +206,7 @@ impl ApplicationHandler<Changed> for App {
         let typing = l.egui.ctx().egui_wants_keyboard_input();
         l.uin.on_event(&event, l.view.dpr as f32, typing, l.shift);
         // 鼠标在聊天栏或工具条上：按下、滚轮、悬停都不给白板。
-        let on_chat = l.cursor.is_some_and(|p| self.pane.over(p) || self.bar.over(p));
+        let on_chat = l.cursor.is_some_and(|p| self.pane.over(p) || self.bar.over(p) || self.edges.over(p));
         match event {
             WindowEvent::CloseRequested => el.exit(),
             WindowEvent::Resized(s) => {
@@ -427,7 +431,9 @@ impl App {
             let pane = &mut self.pane;
             // 拖动、框选时不算悬停，免得一路掠过的卡片都闪一下；鼠标在聊天栏上时也不算。
             let bar = &mut self.bar;
-            let cursor = l.cursor.filter(|p| !l.gesture.busy() && !pane.over(*p) && !bar.over(*p)).map(|p| p.map(|v| v as f32));
+            let free = l.cursor.filter(|p| !l.gesture.busy() && !pane.over(*p) && !bar.over(*p)).map(|p| p.map(|v| v as f32));
+            // 鼠标在建议线的按钮上：白板不算悬停（按钮下面可能压着别的卡）。
+            let cursor = free.filter(|p| !self.edges.over([p[0] as f64, p[1] as f64]));
             let ui = Ui {
                 cursor,
                 selected: &l.gesture.selected,
@@ -457,6 +463,13 @@ impl App {
             let query_rect = bar.frame(&mut bar_ui, &self.theme, [l.view.size[0] as f32, l.view.size[1] as f32], dpr, can_focus);
             let bar_out = bar_ui.finish();
             bar.ui = bst;
+
+            // 建议线上的确认 / 拒绝：又一份 kb-ui 状态，按这一帧画出来的线放。
+            let mut est = std::mem::take(&mut self.edges.ui);
+            let mut edge_ui = kb_ui::Ui::new(&self.theme, &mut est, &input, dpr, now);
+            self.edges.frame(&mut edge_ui, &self.theme, &l.board, free, dpr);
+            let edge_out = edge_ui.finish();
+            self.edges.ui = est;
             let grab = std::mem::take(&mut bar.search.grab);
 
             let mut done = false;
@@ -472,13 +485,24 @@ impl App {
             let mut list = frame.list;
             list.items.extend(out.list.items.iter().cloned());
             list.items.extend(bar_out.list.items.iter().cloned());
+            list.items.extend(edge_out.list.items.iter().cloned());
             l.surface.present(&list, egui);
             l.next_repaint = again.map(|d| Instant::now() + d);
-            if frame.animating || out.animating || bar_out.animating || again.is_some_and(|d| d.is_zero()) {
+            if frame.animating || out.animating || bar_out.animating || edge_out.animating || again.is_some_and(|d| d.is_zero()) {
                 l.window.request_redraw();
             }
             if done {
                 self.finish_edit();
+            }
+            if let Some(it) = self.edges.handle(&edge_out.events) {
+                let (s, confirm) = match it {
+                    edge_bar::Intent::Confirm(s) => (s, true),
+                    edge_bar::Intent::Reject(s) => (s, false),
+                };
+                if let Some(ops) = &self.ops {
+                    ops.send(Request::Restate { from: s.from, to: s.to, ty: s.ty, confirm });
+                    self.pending += 1;
+                }
             }
             (out, send_key, bar_out)
         };
@@ -499,6 +523,9 @@ impl App {
         }
         if let Some(q) = self.bar.search.due() {
             self.send(Request::Search(q));
+        }
+        for (region, rev) in self.pane.previews.take_wanted() {
+            self.send(Request::Canvas { region, rev });
         }
         let intents = self.pane.handle(&out, send_key, canvas_here);
         let any = !intents.is_empty() || !out.events.is_empty();

@@ -16,7 +16,7 @@ use kb_scene::draw::{Align, Point, Prim, Rect, Text};
 use kb_theme::{NodeStyle, TextStyle};
 
 use crate::{
-    Event, Flags, Id,
+    Event, Flags, Icon, Id,
     flow::{self, Seg},
     geom,
     markdown::{self, Mark},
@@ -31,8 +31,9 @@ pub enum ChatItem<'a> {
     Ai(&'a str),
     /// 工具调用、结束状态这类一行淡字。
     Faint(&'a str),
-    /// 嵌入的白板；字是角上的标记（例如版本号）。
-    Canvas(&'a str),
+    /// 嵌入的白板；mark 是角上的标记（例如版本号）；stale = 嵌入的不是最新版（角上多一个"当前"按钮）；
+    /// latest = 现在画的是最新版（按钮亮着）。
+    Canvas { mark: &'a str, stale: bool, latest: bool },
 }
 
 /// 一条消息排好的样子，排版单位，相对消息左上角。
@@ -79,8 +80,9 @@ impl Looks {
 
 impl Ui<'_> {
     /// art(i, 尺寸)：第 i 条（白板）在这个物理像素尺寸下的画面，按原点 (0, 0) 画好；只对看得见的白板调用。
-    /// 点白板发 Picked(id, i)。
-    pub fn chat_list(&mut self, id: Id, rect: Rect, items: &[ChatItem], m: &mut dyn Measure, art: &mut dyn FnMut(usize, [f32; 2]) -> Arc<Vec<Prim>>) {
+    /// 还没有画面（在取）返回 None：先显示卡片的底，画面到了再淡入。
+    /// 点白板发 Picked(id, i)；点角上的"当前"发 Picked(id.part("now"), i)。
+    pub fn chat_list(&mut self, id: Id, rect: Rect, items: &[ChatItem], m: &mut dyn Measure, art: &mut dyn FnMut(usize, [f32; 2]) -> Option<Arc<Vec<Prim>>>) {
         let looks = Looks {
             text: self.theme.ui_style("chat_text", &[]),
             bubble: self.theme.ui_style("chat_bubble", &[]),
@@ -121,21 +123,42 @@ impl Ui<'_> {
                     }
                     ChatItem::Ai(_) => ui.lines(l, at(0.0, y0), &looks, &looks.text.body),
                     ChatItem::Faint(_) => ui.lines(l, at(0.0, y0), &looks, &looks.tool.body),
-                    ChatItem::Canvas(mark) => {
+                    ChatItem::Canvas { mark, stale, latest } => {
                         let [x, yy] = at(0.0, y0);
                         let card = [x, yy, right, yy + l.h * d];
+                        // 角上的按钮先登记命中：它压在卡片上，按下时该归它，不归卡片。
+                        let now = id.child(i).part("now");
+                        let btn = stale.then(|| {
+                            let (sz, pad) = (ui.size("chat_canvas_now"), looks.canvas.padding * d);
+                            let r = [card[2] - pad - sz[0], card[1] + pad, card[2] - pad, card[1] + pad + sz[1]];
+                            (r, ui.interact(now, r, true))
+                        });
                         let (r, drawn, s) = ui.pressable(id.child(i), card, "chat_canvas", Flags::default());
                         let pic = art(i, [geom::width(drawn), geom::height(drawn)]);
+                        // 淡入：画面到了才从 0 推到 1；一开始就有（缓存里）就直接是 1。
+                        let seen = ui.st.floats.drive(id.child(i).part("reveal").0, if pic.is_some() { 1.0 } else { 0.0 }, ui.theme.transition("reveal"), ui.now);
                         let origin = [drawn[0], drawn[1]];
                         ui.clipped(drawn, s.radius * d, |ui| {
-                            for p in pic.iter() {
+                            for p in pic.iter().flat_map(|p| p.iter()) {
                                 let moved = geom::offset(p, origin);
                                 ui.sink().push(moved);
+                            }
+                            // 画面上盖一层卡片底色，随淡入变透明（没有整层透明度的图元，盖一层最省）。
+                            if pic.is_some() && seen < 1.0 {
+                                ui.sink().push(Prim::Fill { rect: drawn, radius: s.radius * d, color: fade(s.fill.0, (1.0 - seen) * s.opacity) });
                             }
                         });
                         let line = s.tag.size * s.tag.line_height * d;
                         let pad = s.padding * d;
                         ui.draw_text([drawn[0], drawn[3] - pad - line, drawn[2], drawn[3] - pad], pad, mark, &s.tag, s.opacity, Align::Start);
+                        if let Some((r, resp)) = btn {
+                            let st = ui.style(now, "chat_canvas_now", &resp, Flags { selected: latest, disabled: false });
+                            let b = ui.draw_box(now, r, &st);
+                            ui.draw_icon(Icon::Reset, b, fade(st.title.color.0, st.title.opacity * st.opacity));
+                            if resp.clicked {
+                                ui.emit(Event::Picked(id.part("now"), i));
+                            }
+                        }
                         if r.clicked {
                             ui.emit(Event::Picked(id, i));
                         }
@@ -155,7 +178,7 @@ impl Ui<'_> {
         let mut h = DefaultHasher::new();
         std::mem::discriminant(item).hash(&mut h);
         match item {
-            ChatItem::User(t) | ChatItem::Ai(t) | ChatItem::Faint(t) | ChatItem::Canvas(t) => t.hash(&mut h),
+            ChatItem::User(t) | ChatItem::Ai(t) | ChatItem::Faint(t) | ChatItem::Canvas { mark: t, .. } => t.hash(&mut h),
         }
         (width.to_bits(), self.theme.version).hash(&mut h);
         let key = h.finish();
@@ -250,6 +273,6 @@ fn lay(item: &ChatItem, width: f32, looks: &Looks, font: &str, m: &mut dyn Measu
             let lines: Vec<_> = f.lines.into_iter().enumerate().map(|(k, s)| (k as f32 * lh, 0.0, s)).collect();
             Laid { h: lines.len() as f32 * lh, w: f.width, lines }
         }
-        ChatItem::Canvas(_) => Laid { h: looks.canvas.size[1], ..Laid::default() },
+        ChatItem::Canvas { .. } => Laid { h: looks.canvas.size[1], ..Laid::default() },
     }
 }

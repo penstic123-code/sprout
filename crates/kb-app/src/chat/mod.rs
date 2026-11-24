@@ -6,7 +6,7 @@ mod model;
 pub mod preview;
 mod view;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use kb_ai::{SessionEvent, Status, TurnHandle};
 use kb_domain::{Id, Message, Session, Snapshot};
@@ -40,6 +40,8 @@ pub struct ChatPane {
     pub ui: UiState,
     pub measure: Measure,
     pub previews: preview::Previews,
+    /// 改画最新版的嵌入白板（按条目序号）；换会话就清空。
+    pub latest: HashSet<usize>,
     /// 这一帧聊天栏占的地方（物理像素）：落在这里的鼠标不给白板。
     pub hits: Vec<Rect>,
     /// 下一帧把键盘焦点放进消息输入框。
@@ -57,6 +59,7 @@ impl ChatPane {
     pub fn opened(&mut self, session: Option<Session>, messages: &[Message], sessions: Vec<Session>, ai: AiInfo) {
         self.sessions = sessions;
         self.entries = model::from_messages(messages);
+        self.latest.clear();
         self.session = session;
         self.ai = ai;
     }
@@ -103,17 +106,18 @@ impl ChatPane {
 
     /// 一帧：画聊天栏，跑 egui 输入框之前先把 kb-ui 的部分画完。art 给嵌入白板的画面。
     pub fn frame(&mut self, ui: &mut Ui, snap: &Snapshot, theme: &Theme, win: [f32; 2], dpr: f32) -> Fields {
-        // 只取嵌入白板的区域（不复制整段消息文字）：art 闭包要在 view::draw 借走 self 时还能用。
-        let regions: Vec<Option<Id>> = self.entries.iter().map(|e| if let Entry::Canvas { region, .. } = e { Some(*region) } else { None }).collect();
+        // 只取嵌入白板的（区域、版本）（不复制整段消息文字）：art 闭包要在 view::draw 借走 self 时还能用。
+        let refs: Vec<Option<(Id, u64)>> = self.entries.iter().map(|e| if let Entry::Canvas { region, rev } = e { Some((*region, *rev)) } else { None }).collect();
+        let latest = self.latest.clone();
         let chat_canvas = theme.ui_style("chat_canvas", &[]);
         let margin = chat_canvas.size[0] * dpr;
         let bottom = (chat_canvas.tag.size * chat_canvas.tag.line_height + chat_canvas.padding) * dpr;
         let mut previews = std::mem::take(&mut self.previews);
-        let mut art = |i: usize, size: [f32; 2]| match regions.get(i) {
-            Some(Some(region)) => previews.art(snap, theme, *region, size, margin, bottom, dpr as f64),
-            _ => Default::default(),
+        let mut art = |i: usize, size: [f32; 2]| match refs.get(i) {
+            Some(Some((region, rev))) => previews.art(snap, theme, *region, *rev, latest.contains(&i), size, margin, bottom, dpr as f64),
+            _ => None,
         };
-        let fields = view::draw(ui, self, theme, win, dpr, &mut art);
+        let fields = view::draw(ui, self, theme, win, dpr, snap.rev, &mut art);
         previews.sweep();
         self.previews = previews;
         fields
@@ -144,6 +148,7 @@ impl ChatPane {
                 self.turn = None; // 丢掉句柄就停掉这一轮（TurnHandle 的 drop）
                 self.session = None;
                 self.entries.clear();
+                self.latest.clear();
                 self.status = None;
                 self.focus_draft = true;
             } else if is(e, "fold") || is(e, "unfold") {
@@ -174,6 +179,11 @@ impl ChatPane {
                         self.history = false;
                         self.status = None;
                         todo.push(Intent::Send(Request::Open(Some(s.id))));
+                    }
+                } else if id == view::id("list").part("now") {
+                    // 预览卡角上的"当前"：切到最新版，再点切回。
+                    if !self.latest.remove(&i) {
+                        self.latest.insert(i);
                     }
                 } else if let (true, Some(Entry::Canvas { region, .. })) = (id == view::id("list"), self.entries.get(i)) {
                     todo.push(Intent::Focus(*region));
