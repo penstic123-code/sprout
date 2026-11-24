@@ -1,11 +1,14 @@
 //! 从笔记解析出的索引：node_index、edge_index、fts。可清空重建。
 //! 语句都用 prepare_cached：同一条 SQL 只编译一次。
 
-use kb_domain::{link, Id, Note, RelationKind};
+use std::collections::HashMap;
+
+use kb_domain::{Id, Note, RelationKind};
 use rusqlite::{params, Connection, Result};
 
-pub fn clear(c: &Connection) -> Result<()> {
-    c.execute_batch("DELETE FROM node_index; DELETE FROM edge_index; DELETE FROM fts;")
+/// 每篇已索引笔记的戳（id -> 戳）：戳没变就不用重写它的索引。
+pub fn stamps(c: &Connection) -> Result<HashMap<String, String>> {
+    c.prepare_cached("SELECT id, stamp FROM node_index")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
 }
 
 pub fn del(c: &Connection, id: Id) -> Result<()> {
@@ -17,15 +20,19 @@ pub fn del(c: &Connection, id: Id) -> Result<()> {
     Ok(())
 }
 
-pub fn put(c: &Connection, note: &Note, path: &str) -> Result<()> {
+/// `links`：双链目标和解析出的笔记。`edge_index.dst` 都存 id；没解析出的记成 `pending`，目标标题放 `ty`。
+pub fn put(c: &Connection, note: &Note, path: &str, stamp: &str, links: &[(String, Option<Id>)]) -> Result<()> {
     let n = &note.node;
     del(c, n.id)?;
     let id = n.id.to_string();
     let status = serde_json::to_value(n.status).expect("枚举必能转 JSON");
-    let row = c.prepare_cached("INSERT INTO node_index VALUES(?1,?2,?3,?4,?5)")?.insert(params![id, n.title, n.kind, status.as_str(), path])?;
+    let row = c.prepare_cached("INSERT INTO node_index VALUES(?1,?2,?3,?4,?5,?6)")?.insert(params![id, n.title, n.kind, status.as_str(), path, stamp])?;
     let mut edge = c.prepare_cached("INSERT INTO edge_index VALUES(?1,?2,?3,?4)")?;
-    for t in link::titles(&n.body) {
-        edge.execute(params![id, "reference", "", t])?;
+    for (target, to) in links {
+        match to {
+            Some(to) => edge.execute(params![id, "reference", "", to.to_string()])?,
+            None => edge.execute(params![id, "pending", target, ""])?,
+        };
     }
     for r in &note.relations {
         let (kind, ty) = match &r.kind {

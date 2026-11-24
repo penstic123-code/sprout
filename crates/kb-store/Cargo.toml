@@ -8,5 +8,6 @@ publish.workspace = true
 kb-domain.workspace = true
 rusqlite.workspace = true
 arc-swap.workspace = true
+notify.workspace = true
 serde.workspace = true
 serde_json.workspace = true

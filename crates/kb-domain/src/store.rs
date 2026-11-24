@@ -13,6 +13,8 @@ pub enum Actor {
     Ai,
     Cli,
     Mcp,
+    /// 用户在别的编辑器里改了 notes/ 下的文件，由文件监听记下。
+    External,
 }
 
 /// 一次写入（plan.md 4.2 第 1 步）。

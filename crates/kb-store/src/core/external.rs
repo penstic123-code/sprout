@@ -1,0 +1,103 @@
+//! 外部修改（commands.md 4.2 末段）：用户在别的编辑器里改、建、删、改名了 notes/ 下的文件。
+//! 对照名字簿里记的"最近看到的内容哈希"算出 Change，作为 actor = external 的操作走同一条写入路径，
+//! 所以进操作日志、能撤销。自己写的文件哈希和记的一样，自然被忽略。
+
+use std::{
+    collections::{BTreeMap, HashSet},
+    fs,
+};
+
+use kb_domain::{link, Actor, Change, Id, Note, Operation, RelationKind};
+
+use super::Core;
+use crate::{err::Res, filename, md, names};
+
+impl Core {
+    /// 扫一遍 notes/，有外部改动就记成一次操作。返回有没有记。
+    pub fn scan(&mut self) -> Res<bool> {
+        self.sync()?;
+        let mut seen: HashSet<Id> = HashSet::new();
+        let mut edits: BTreeMap<Id, Note> = BTreeMap::new();
+        for path in self.note_files()? {
+            // 读不懂的（编辑器写到一半、frontmatter 暂时坏了）跳过，下次事件再看。
+            let Ok(text) = fs::read_to_string(&path) else { continue };
+            let Ok(mut note) = md::parse(&text) else { continue };
+            let id = note.node.id;
+            let known = self.names.file(id);
+            // 原文件还在、这是另一个同 id 的文件：复制品，认原来那份。
+            if known.is_some_and(|f| f.path != path && f.path.exists()) || !seen.insert(id) {
+                continue;
+            }
+            let hash = names::hash(&text);
+            if known.is_some_and(|f| f.path == path && f.hash == hash) {
+                continue;
+            }
+            // 原文件没了、同 id 出现在新路径：改名。文件名就是新标题（data.md）。
+            let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            if known.is_some() && known.is_some_and(|f| f.path != path) && filename::sanitize(&note.node.title) != stem {
+                note.node.title = stem;
+            }
+            if self.note(id).as_ref() == Some(&note) {
+                self.names.set_file(id, path, hash); // 只是排版变了，内容没变
+            } else {
+                edits.insert(id, note);
+            }
+        }
+        // 文件没了（路径不存在，也没在别处出现）：删除。读不懂但还在的不算。
+        let gone: Vec<Id> = self.names.files().filter(|(id, f)| !seen.contains(id) && !f.path.exists()).map(|(id, _)| id).collect();
+        self.rewrite_links(&mut edits);
+
+        let mut changes: Vec<Change> = edits.into_iter().map(|(id, n)| Change::Note { before: self.note(id), after: Some(n) }).collect();
+        for id in gone {
+            changes.push(Change::Note { before: self.note(id), after: None });
+            // 这篇在白板上的实例一起去掉，它们的子实例改成没有父级。
+            let (dead, alive): (Vec<_>, Vec<_>) = self.snap.instances.iter().cloned().partition(|i| i.node == id);
+            for i in alive.into_iter().filter(|i| i.parent.is_some_and(|p| dead.iter().any(|d| d.id == p))) {
+                changes.push(Change::Instance { before: Some(i.clone()), after: Some(kb_domain::Instance { parent: None, ..i }) });
+            }
+            changes.extend(dead.into_iter().map(|i| Change::Instance { before: Some(i), after: None }));
+        }
+        if changes.is_empty() {
+            return Ok(false);
+        }
+        let id = format!("external-{}", self.rev + 1);
+        self.apply(&Operation { id, actor: Actor::External, session: None, expected_rev: None, undoes: None, changes })?;
+        Ok(true)
+    }
+
+    /// 标题变了的笔记：指向旧标题的双链改成新标题（和软件里改标题一样，data.md），
+    /// 被改的笔记并进同一次操作。只改"原来确实指向它"的链接。
+    fn rewrite_links(&self, edits: &mut BTreeMap<Id, Note>) {
+        let renames: Vec<(String, String)> = edits
+            .iter()
+            .filter_map(|(id, n)| {
+                let old = self.snap.nodes.get(id)?;
+                (old.title != n.node.title && self.names.resolve(&old.title) == Some(*id)).then(|| (old.title.clone(), n.node.title.clone()))
+            })
+            .collect();
+        if renames.is_empty() {
+            return;
+        }
+        let ids: Vec<Id> = self.snap.nodes.keys().chain(edits.keys()).copied().collect::<HashSet<_>>().into_iter().collect();
+        for id in ids {
+            let Some(mut note) = edits.get(&id).cloned().or_else(|| self.note(id)) else { continue };
+            let mut changed = false;
+            for (old, new) in &renames {
+                if let Some(body) = link::rename(&note.node.body, old, new) {
+                    note.node.body = body;
+                    changed = true;
+                }
+            }
+            if changed {
+                edits.insert(id, note);
+            }
+        }
+    }
+
+    /// 快照里的整篇笔记（节点加它发出的语义、包含关系，顺序和文件里一致）。
+    fn note(&self, id: Id) -> Option<Note> {
+        let node = self.snap.nodes.get(&id)?.clone();
+        let relations = self.snap.relations.iter().filter(|r| r.from == id && matches!(r.kind, RelationKind::Semantic(_) | RelationKind::Contains)).cloned().collect();
+        Some(Note { node, relations })
+    }
+}

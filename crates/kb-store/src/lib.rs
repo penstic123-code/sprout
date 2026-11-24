@@ -8,10 +8,12 @@ mod feed;
 mod filename;
 mod index;
 pub mod md;
+mod names;
 mod op_log;
 mod schema;
 mod sql_state;
 mod vault;
+mod watch;
 
 pub use core::{Core, Step};
 pub use feed::Feed;

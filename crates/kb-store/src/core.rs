@@ -1,21 +1,25 @@
-//! 写入核心（plan.md 4.2）：独占 SQLite 写连接和 Markdown 写入，单线程使用。
+//! 写入核心（design/commands.md）：独占 SQLite 写连接和 Markdown 写入，单线程使用。
 //! 线程和通道在 vault.rs；这里是同步的，所以测试可以让它在任意一步"崩溃"。
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs,
+    hash::{DefaultHasher, Hash, Hasher},
     path::{Path, PathBuf},
     sync::Arc,
 };
 
-use kb_domain::{link, Change, Id, Node, Note, OpStatus, Operation, Relation, RelationKind, Snapshot, StoreError};
+use kb_domain::{link, Change, Id, Note, OpStatus, Operation, Relation, RelationKind, Snapshot, StoreError};
 use rusqlite::Connection;
 
 use crate::{
     err::{fail, Res},
     feed::Feed,
+    names::{self, Names},
     chat_state, filename, index, md, op_log, schema, sql_state,
 };
+
+mod external;
 
 /// 写入流程做到哪一步就停（测试用来模拟崩溃；正常写入用 `Done`）。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -32,9 +36,8 @@ pub struct Core {
     notes: PathBuf,
     rev: u64,
     snap: Snapshot,
-    paths: HashMap<Id, PathBuf>,
-    /// 标题 -> 用了这个标题的笔记。只有恰好一篇时双链才解析得出来：重名不自动猜（plan.md 3.2）。
-    titles: HashMap<String, Vec<Id>>,
+    /// 笔记的文件、标题，和双链解析（重名不自动猜，见 names.rs）。
+    names: Names,
     published: Arc<Feed>,
 }
 
@@ -57,12 +60,11 @@ impl Core {
             notes,
             rev,
             snap: Snapshot::default(),
-            paths: HashMap::new(),
-            titles: HashMap::new(),
+            names: Names::default(),
             published: Arc::new(Feed::new(Snapshot::default())),
         };
         core.rebuild()?;
-        // 启动时发现 pending 操作：重做第 4、5 步（plan.md 4.2）。
+        // 启动时发现 pending 操作：重做第 4、5 步（design/commands.md）。
         for rec in op_log::pending(&core.conn)? {
             core.finish(rec.rev, &rec.op.changes, Step::Done)?;
         }
@@ -97,36 +99,48 @@ impl Core {
         }
     }
 
-    /// 清空索引，从 Markdown 和 SQLite 重新读出全部状态。
+    /// 从 Markdown 和 SQLite 读出全部状态。内存里的快照总是整篇重读；
+    /// 索引表（node_index、edge_index、fts）只重写"戳"变了的笔记：戳 = 路径、内容哈希、双链解析结果。
+    /// 解析结果在里面，所以同名笔记晚于链接出现时，下次打开会补上那条链接。
     pub fn rebuild(&mut self) -> Res<()> {
+        self.snap = Snapshot { rev: self.rev, ..Snapshot::default() };
+        self.names.clear();
+        // 读不懂的文件（用户随手放的）跳过，不挡住启动。
+        // 同一个 id 出现在两个文件里（用户复制了文件）：只认排在前面的那个。
+        // 先登记全部标题再写索引，这样排在后面的笔记也能被前面的双链找到。
+        let mut notes = Vec::new();
+        for path in self.note_files()? {
+            let Ok(text) = fs::read_to_string(&path) else { continue };
+            let Ok(note) = md::parse(&text) else { continue };
+            if self.names.file(note.node.id).is_none() {
+                self.names.register(note.node.id, &note.node.title);
+                self.names.set_file(note.node.id, path, names::hash(&text));
+                notes.push(note);
+            }
+        }
+        self.txn(|s| {
+            let stored = index::stamps(&s.conn).map_err(fail)?;
+            let live: HashSet<String> = notes.iter().map(|n| n.node.id.to_string()).collect();
+            for gone in stored.keys().filter(|k| !live.contains(*k)) {
+                index::del(&s.conn, gone.parse().expect("索引里的 id 是自己写的")).map_err(fail)?;
+            }
+            notes.into_iter().try_for_each(|n| s.put_note(n, &stored))
+        })?;
+        self.snap.instances = sql_state::instances(&self.conn)?;
+        self.snap.regions = sql_state::regions(&self.conn)?.into_iter().map(|r| (r.id, r)).collect();
+        self.publish();
+        Ok(())
+    }
+
+    /// notes 文件夹里的全部 .md，按文件名排序。
+    fn note_files(&self) -> Res<Vec<PathBuf>> {
         let mut files: Vec<PathBuf> = fs::read_dir(&self.notes)
             .map_err(fail)?
             .filter_map(|e| Some(e.ok()?.path()))
             .filter(|p| p.extension().is_some_and(|e| e == "md"))
             .collect();
         files.sort();
-        self.snap = Snapshot { rev: self.rev, ..Snapshot::default() };
-        self.paths.clear();
-        self.titles.clear();
-        // 读不懂的文件（用户随手放的）跳过，不挡住启动。
-        // 同一个 id 出现在两个文件里（用户复制了文件）：只认排在前面的那个。
-        // 先登记全部标题再写索引，这样排在后面的笔记也能被前面的双链找到。
-        let mut notes = Vec::new();
-        for path in files {
-            let Some(note) = fs::read_to_string(&path).ok().and_then(|t| md::parse(&t).ok()) else { continue };
-            if self.paths.insert(note.node.id, path).is_none() {
-                self.titles.entry(note.node.title.clone()).or_default().push(note.node.id);
-                notes.push(note);
-            }
-        }
-        self.txn(|s| {
-            index::clear(&s.conn).map_err(fail)?;
-            notes.into_iter().try_for_each(|n| s.put_note(n))
-        })?;
-        self.snap.instances = sql_state::instances(&self.conn)?;
-        self.snap.regions = sql_state::regions(&self.conn)?.into_iter().map(|r| (r.id, r)).collect();
-        self.publish();
-        Ok(())
+        Ok(files)
     }
 
     pub fn apply(&mut self, op: &Operation) -> Res<u64> {
@@ -199,16 +213,26 @@ impl Core {
                 Some(note) => {
                     let id = note.node.id;
                     let target = filename::pick(&self.notes, id, &note.node.title);
-                    let tmp = target.with_extension("md.tmp");
-                    fs::write(&tmp, md::render(note)).and_then(|_| fs::rename(&tmp, &target)).map_err(fail)?;
-                    if let Some(old) = self.paths.insert(id, target.clone()).filter(|o| *o != target) {
-                        let _ = fs::remove_file(old);
+                    // 磁盘上已经是这篇（外部修改：文件本来就是用户写的）就不动，免得改掉用户的排版。
+                    let on_disk = fs::read_to_string(&target).ok().filter(|t| md::parse(t).is_ok_and(|n| n == *note));
+                    let text = match on_disk {
+                        Some(t) => t,
+                        None => {
+                            let t = md::render(note);
+                            let tmp = target.with_extension("md.tmp");
+                            fs::write(&tmp, &t).and_then(|_| fs::rename(&tmp, &target)).map_err(fail)?;
+                            t
+                        }
+                    };
+                    if let Some(old) = self.names.drop_file(id).filter(|o| o.path != target) {
+                        let _ = fs::remove_file(old.path);
                     }
+                    self.names.set_file(id, target, names::hash(&text));
                 }
                 None => {
                     let id = before.as_ref().expect("删除必有改前").node.id;
-                    if let Some(old) = self.paths.remove(&id) {
-                        let _ = fs::remove_file(old);
+                    if let Some(old) = self.names.drop_file(id) {
+                        let _ = fs::remove_file(old.path);
                     }
                 }
             }
@@ -221,7 +245,7 @@ impl Core {
         // 先登记这次操作里所有笔记的标题：同一次操作里互相链接的笔记，不论先后都能连上。
         for ch in changes {
             if let Change::Note { after: Some(n), .. } = ch {
-                self.register(n.node.id, &n.node.title);
+                self.names.register(n.node.id, &n.node.title);
             }
         }
         for ch in changes {
@@ -231,25 +255,11 @@ impl Core {
                         self.drop_note(id)?;
                     }
                     if let Some(n) = after {
-                        self.put_note(n.clone())?;
+                        self.put_note(n.clone(), &HashMap::new())?;
                     }
                 }
-                Change::Instance { before, after } => {
-                    let id = before.as_ref().or(after.as_ref()).expect("改前改后至少有一个").id;
-                    self.snap.instances.retain(|i| i.id != id);
-                    if let Some(i) = after {
-                        let at = self.snap.instances.partition_point(|x| x.id < i.id);
-                        self.snap.instances.insert(at, i.clone());
-                    }
-                }
-                Change::Region { before, after } => {
-                    if let Some(b) = before {
-                        self.snap.regions.remove(&b.id);
-                    }
-                    if let Some(r) = after {
-                        self.snap.regions.insert(r.id, r.clone());
-                    }
-                }
+                // 实例和区域只在快照里，规则在 kb-domain（和命令层的 batch 共用一份）。
+                Change::Instance { .. } | Change::Region { .. } => self.snap.apply(ch),
                 // 会话和消息不进快照：写库在 log() 里已经做完。
                 Change::Session { .. } | Change::Message { .. } => {}
             }
@@ -259,42 +269,43 @@ impl Core {
 
     fn drop_note(&mut self, id: Id) -> Res<()> {
         if let Some(old) = self.snap.nodes.remove(&id) {
-            if let Some(v) = self.titles.get_mut(&old.title) {
-                v.retain(|x| *x != id);
-            }
+            self.names.unregister(id, &old.title);
         }
         self.snap.relations.retain(|r| r.from != id);
         index::del(&self.conn, id).map_err(fail)
     }
 
-    /// 双链按标题解析：写入这一刻能找到的就连上。之后才建的同名笔记要等下次重建才连上。
-    fn put_note(&mut self, note: Note) -> Res<()> {
-        let Node { id, title, body, .. } = &note.node;
-        // rebuild 时标题已全部登记；正常写入时在这里登记自己（drop_note 刚把旧的去掉）。
-        self.register(*id, title);
-        let mut rels: Vec<Relation> = Vec::new();
-        for t in link::titles(body) {
-            let to = match self.titles.get(t).map(Vec::as_slice) {
-                Some([only]) => Some(*only),
-                _ => None,
-            };
-            if let Some(to) = to.filter(|to| !rels.iter().any(|r| r.to == *to)) {
-                rels.push(Relation { from: *id, to, kind: RelationKind::Reference });
+    /// 双链的目标：每个不重复的 `[[目标]]` 配上解析出的笔记（None = 待选）。
+    fn links(&self, note: &Note) -> Vec<(String, Option<Id>)> {
+        let mut out: Vec<(String, Option<Id>)> = Vec::new();
+        for t in link::titles(&note.node.body) {
+            let to = self.names.resolve(t);
+            if !out.iter().any(|(x, y)| x == t || (to.is_some() && *y == to)) {
+                out.push((t.to_string(), to));
             }
         }
-        rels.extend(note.relations.iter().cloned());
-        let path = self.paths.get(id).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
-        index::put(&self.conn, &note, &path).map_err(fail)?;
-        self.snap.relations.extend(rels);
-        self.snap.nodes.insert(*id, note.node);
-        Ok(())
+        out
     }
 
-    fn register(&mut self, id: Id, title: &str) {
-        let same = self.titles.entry(title.to_string()).or_default();
-        if !same.contains(&id) {
-            same.push(id);
+    /// 写入索引（戳和 `stored` 里的一样就跳过）并并进内存快照。
+    fn put_note(&mut self, note: Note, stored: &HashMap<String, String>) -> Res<()> {
+        let id = note.node.id;
+        // 正常写入时在这里登记自己（drop_note 刚把旧的去掉）；rebuild 时早登记过了。
+        self.names.register(id, &note.node.title);
+        let links = self.links(&note);
+        let file = self.names.file(id);
+        let path = file.map(|f| f.path.to_string_lossy().into_owned()).unwrap_or_default();
+        let mut h = DefaultHasher::new();
+        (&path, file.map(|f| f.hash), links.iter().map(|l| l.1).collect::<Vec<_>>()).hash(&mut h);
+        let stamp = format!("{:016x}", h.finish());
+        if stored.get(&id.to_string()) != Some(&stamp) {
+            index::put(&self.conn, &note, &path, &stamp, &links).map_err(fail)?;
         }
+        let mut rels: Vec<Relation> = links.iter().filter_map(|l| l.1).map(|to| Relation { from: id, to, kind: RelationKind::Reference }).collect();
+        rels.extend(note.relations.iter().cloned());
+        self.snap.relations.extend(rels);
+        self.snap.nodes.insert(id, note.node);
+        Ok(())
     }
 
     fn publish(&self) {

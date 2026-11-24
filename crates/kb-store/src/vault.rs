@@ -14,18 +14,27 @@ use rusqlite::{Connection, OpenFlags};
 
 use crate::{
     core::{configure, db_path, Core},
+    watch,
     feed::Feed,
     err::{fail, Res},
     chat_state, index, op_log,
 };
 
-type Job = (Operation, mpsc::Sender<Res<u64>>);
+enum Job {
+    Op(Operation, mpsc::Sender<Res<u64>>),
+    /// notes/ 里有动静（文件监听发来）。
+    Scan,
+}
+
+/// 最后一个动静之后安静这么久才扫：一次保存常常连着好几个事件。
+const QUIET: Duration = Duration::from_millis(200);
 
 pub struct Vault {
     jobs: mpsc::Sender<Job>,
     feed: Arc<Feed>,
     /// 只读连接：WAL 下读不挡写。
     read: Mutex<Connection>,
+    _watch: notify::RecommendedWatcher,
 }
 
 impl Vault {
@@ -35,20 +44,30 @@ impl Vault {
         let read = Connection::open_with_flags(db_path(dir), OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(fail)?;
         configure(&read)?;
         let (jobs, rx) = mpsc::channel::<Job>();
-        thread::spawn(move || loop {
-            match rx.recv_timeout(Duration::from_secs(1)) {
-                Ok((op, reply)) => {
-                    let _ = reply.send(core.apply(&op));
-                }
-                Err(mpsc::RecvTimeoutError::Timeout) => {
-                    if let Err(e) = core.sync() {
-                        eprintln!("读取别处的写入失败：{e}");
+        let on_change = jobs.clone();
+        let watcher = watch::start(&dir.join("notes"), move || {
+            let _ = on_change.send(Job::Scan);
+        })?;
+        thread::spawn(move || {
+            let mut dirty = false;
+            loop {
+                match rx.recv_timeout(if dirty { QUIET } else { Duration::from_secs(1) }) {
+                    Ok(Job::Op(op, reply)) => {
+                        let _ = reply.send(core.apply(&op));
                     }
+                    Ok(Job::Scan) => dirty = true,
+                    Err(mpsc::RecvTimeoutError::Timeout) => {
+                        let done = if dirty { core.scan().map(drop) } else { core.sync() };
+                        dirty = false;
+                        if let Err(e) = done {
+                            eprintln!("读取别处的写入失败：{e}");
+                        }
+                    }
+                    Err(mpsc::RecvTimeoutError::Disconnected) => break,
                 }
-                Err(mpsc::RecvTimeoutError::Disconnected) => break,
             }
         });
-        Ok(Vault { jobs, feed, read: Mutex::new(read) })
+        Ok(Vault { jobs, feed, read: Mutex::new(read), _watch: watcher })
     }
 
     /// 快照的发布处：订阅它就能在每次更新后收到通知。
@@ -69,7 +88,7 @@ impl Store for Vault {
     fn apply(&self, op: Operation) -> Res<u64> {
         let (tx, rx) = mpsc::channel();
         let gone = || StoreError::Failed("写入线程已退出".into());
-        self.jobs.send((op, tx)).map_err(|_| gone())?;
+        self.jobs.send(Job::Op(op, tx)).map_err(|_| gone())?;
         rx.recv().map_err(|_| gone())?
     }
 

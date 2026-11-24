@@ -28,7 +28,7 @@ CREATE INDEX IF NOT EXISTS message_session ON message(session, seq);
 CREATE TABLE IF NOT EXISTS block(
     message TEXT NOT NULL REFERENCES message(id) DEFERRABLE INITIALLY DEFERRED,
     idx INTEGER NOT NULL, json TEXT NOT NULL, PRIMARY KEY(message, idx));
-CREATE TABLE IF NOT EXISTS node_index(id TEXT PRIMARY KEY, title TEXT NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL, path TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS node_index(id TEXT PRIMARY KEY, title TEXT NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL, path TEXT NOT NULL, stamp TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS edge_index(src TEXT NOT NULL, kind TEXT NOT NULL, ty TEXT NOT NULL, dst TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS edge_index_src ON edge_index(src);
 -- fts 的 rowid 和 node_index 的 rowid 相同：按 rowid 删，不用扫全表（id 列不建索引）。
