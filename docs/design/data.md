@@ -64,5 +64,5 @@ children: [01JE..., 01JF...]   # 包含（多父 DAG，写入时查环）
 
 - 白板 = 全局空间里的一个区域，`canvas_id` 就是区域 id。每个会话记一个活跃白板。
 - 每次操作让全局序号加一，同时记下被改对象的新版本号。
-- 聊天里的 `CanvasRef` 只存 `{ canvas_id, rev }`。要看历史时，从当前状态沿操作日志倒着应用逆向改动，直到 `rev`，结果放内存缓存。不存整张快照。
+- 聊天里的 `CanvasRef` 只存 `{ canvas_id, rev }`。要看历史时，从当前状态沿操作日志倒着应用逆向改动，直到 `rev`，结果放内存缓存。不存整张快照。回放规则在 kb-domain `replay.rs`（`rewind` 倒放整张快照，因为双链要看全部节点才倒得对；`region_view` 再取区域内容），LRU 缓存和 `canvas_at` 在 kb-command `replay_cache.rs`，只读命令 `read_canvas { canvas_id, rev }`。删掉的节点，其他笔记指向它的双链关系回放后不会恢复。
 - 侧边栏始终画最新版。
