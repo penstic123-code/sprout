@@ -9,8 +9,8 @@ use rusqlite::Connection;
 
 use crate::err::{fail, Res};
 
-/// 派生表的结构版本。2：node_index 加 stamp 列（按戳增量索引）。3：加 embedding 表。
-const DERIVED_VERSION: i64 = 3;
+/// 派生表的结构版本。2：node_index 加 stamp 列（按戳增量索引）。3：加 embedding 表。4：fts 改成单字加相邻双字一起索引。
+const DERIVED_VERSION: i64 = 4;
 
 const DROP_DERIVED: &str = "DROP TABLE IF EXISTS node_index; DROP TABLE IF EXISTS edge_index; DROP TABLE IF EXISTS fts; DROP TABLE IF EXISTS embedding;";
 
@@ -41,6 +41,9 @@ CREATE TABLE IF NOT EXISTS op_log(
     rev INTEGER PRIMARY KEY, id TEXT UNIQUE NOT NULL, actor TEXT NOT NULL, session TEXT, undoes TEXT,
     status TEXT NOT NULL, forward TEXT NOT NULL, inverse TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS op_log_status ON op_log(status);
+-- 归档过的操作只留 id 和版本号：撤销、重做时认得出这条存在过但已归档，而不是找不到。
+-- 完整记录删掉了；检查点的版本号在 meta 的 op_floor。
+CREATE TABLE IF NOT EXISTS op_archive(id TEXT PRIMARY KEY, rev INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS session(id TEXT PRIMARY KEY, title TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS message(
     id TEXT PRIMARY KEY, session TEXT NOT NULL REFERENCES session(id) DEFERRABLE INITIALLY DEFERRED,

@@ -63,8 +63,9 @@ impl Vault {
         })?;
         let writer = thread::spawn(move || {
             let mut dirty = false;
+            let mut more = false;
             loop {
-                match rx.recv_timeout(if dirty { QUIET } else { Duration::from_secs(1) }) {
+                match rx.recv_timeout(if more { Duration::ZERO } else if dirty { QUIET } else { Duration::from_secs(1) }) {
                     Ok(Job::Op(op, reply)) => {
                         let _ = reply.send(core.apply(&op));
                     }
@@ -72,13 +73,23 @@ impl Vault {
                         let _ = reply.send(core.put_vectors(&model, &put, &remove));
                     }
                     Ok(Job::Scan) => dirty = true,
-                    Ok(Job::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                    Ok(Job::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => {
+                        if let Err(e) = core.before_close() {
+                            eprintln!("关库前整理失败：{e}");
+                        }
+                        break;
+                    }
                     Err(mpsc::RecvTimeoutError::Timeout) => {
                         let done = if dirty { core.scan().map(drop) } else { core.sync() };
                         dirty = false;
                         if let Err(e) = done {
                             eprintln!("读取别处的写入失败：{e}");
                         }
+                        // 一次一小批；还有活就把超时缩到 0 立刻再来，队列里有写入时 recv 会先取到写入。
+                        more = core.maintain().unwrap_or_else(|e| {
+                            eprintln!("维护失败：{e}");
+                            false
+                        });
                     }
                 }
             }

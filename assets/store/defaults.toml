@@ -1,0 +1,8 @@
+# 存储层默认设置；知识库文件夹里的 settings.toml 的 [store] 表逐项覆盖。
+[store]
+# 操作日志留多少条完整记录（可撤销、可回放）；更早的归档成检查点。
+keep_ops = 10000
+# WAL 文件超过这么多字节就做一次 checkpoint。
+wal_limit = 16777216
+# 关库前空闲页占全库页数超过这个百分比才 VACUUM。
+vacuum_free_percent = 25

@@ -41,34 +41,53 @@ pub fn put(c: &Connection, note: &Note, path: &str, stamp: &str, links: &[(Strin
         };
         edge.execute(params![id, kind, ty, r.to.to_string()])?;
     }
-    c.prepare_cached("INSERT INTO fts(rowid,id,title,body) VALUES(?1,?2,?3,?4)")?.execute(params![row, id, spaced(&n.title), spaced(&n.body)])?;
+    c.prepare_cached("INSERT INTO fts(rowid,id,title,body) VALUES(?1,?2,?3,?4)")?.execute(params![row, id, tokens(&n.title, false), tokens(&n.body, false)])?;
     Ok(())
 }
 
-/// FTS5 自带分词不切中文，所以汉字之间插空格，每个字当一个词；查询按短语匹配，任意长度都能搜。
-fn spaced(s: &str) -> String {
-    let mut out = String::with_capacity(s.len() * 2);
-    for c in s.chars() {
-        let cjk = matches!(c as u32, 0x3400..=0x9FFF | 0xF900..=0xFAFF | 0x20000..=0x2FFFF);
-        if cjk {
-            out.push(' ');
+fn is_cjk(c: char) -> bool {
+    matches!(c as u32, 0x3400..=0x9FFF | 0xF900..=0xFAFF | 0x20000..=0x2FFFF)
+}
+
+/// FTS5 自带分词不切中文：连续的汉字切成单字加相邻双字，各自当一个词，其余字符原样（交给 FTS5 切）。
+/// 双字让"检索"不再匹配"检查索引"里隔开的两个字；单字让一个字的查询也能命中。
+/// `query`：查询里的长串只留双字（单字已隐含在双字里，不留的话每个字都得命中、反而更宽）。
+fn tokens(s: &str, query: bool) -> String {
+    let mut out = String::with_capacity(s.len() * 3);
+    let mut run: Vec<char> = Vec::new();
+    let flush = |run: &mut Vec<char>, out: &mut String| {
+        if !(query && run.len() > 1) {
+            run.iter().for_each(|c| {
+                out.push(*c);
+                out.push(' ');
+            });
         }
-        out.push(c);
-        if cjk {
+        run.windows(2).for_each(|w| {
+            out.extend(w);
             out.push(' ');
+        });
+        run.clear();
+    };
+    for c in s.chars() {
+        if is_cjk(c) {
+            run.push(c);
+        } else {
+            flush(&mut run, &mut out);
+            out.push(c);
         }
     }
+    flush(&mut run, &mut out);
     out
 }
 
 pub fn search(c: &Connection, query: &str, limit: usize) -> Result<Vec<Id>> {
-    let words = spaced(query);
-    let words = words.trim();
+    // 每个词各自加引号（里面的标点不会被当成 FTS5 语法），词之间是"且"。
+    let words: Vec<String> = tokens(query, true).split_whitespace().map(|w| format!("\"{}\"", w.replace('"', "\"\""))).collect();
     if words.is_empty() {
         return Ok(Vec::new());
     }
-    let phrase = format!("\"{}\"", words.replace('"', "\"\""));
+    let expr = words.join(" ");
     let mut st = c.prepare_cached("SELECT id FROM fts WHERE fts MATCH ?1 ORDER BY rank LIMIT ?2")?;
-    let ids = st.query_map(params![phrase, limit as i64], |r| r.get::<_, String>(0))?;
+    let ids = st.query_map(params![expr, limit as i64], |r| r.get::<_, String>(0))?;
     Ok(ids.filter_map(|s| s.ok()?.parse().ok()).collect())
 }

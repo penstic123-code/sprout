@@ -16,7 +16,7 @@ use crate::{
     err::{fail, Res},
     feed::Feed,
     names::{self, Names},
-    chat_state, embedding, filename, index, md, op_log, schema, sql_state,
+    chat_state, embedding, filename, index, maintain, md, op_log, schema, settings::Settings, sql_state,
 };
 
 mod external;
@@ -41,6 +41,7 @@ pub struct Core {
     /// 撤销收编时还原出来的原文的哈希：scan 看到它们不再收编一遍（只在本次运行里有效）。
     declined: HashSet<u64>,
     published: Arc<Feed>,
+    settings: Settings,
 }
 
 pub fn db_path(vault: &Path) -> PathBuf {
@@ -55,7 +56,7 @@ impl Core {
         configure(&conn)?;
         conn.query_row("PRAGMA journal_mode=WAL", [], |_| Ok(())).map_err(fail)?;
         schema::prepare(&conn)?;
-        conn.execute("INSERT OR IGNORE INTO meta VALUES('rev',0)", []).map_err(fail)?;
+        conn.execute_batch("INSERT OR IGNORE INTO meta VALUES('rev',0); INSERT OR IGNORE INTO meta VALUES('op_floor',0);").map_err(fail)?;
         let rev = meta_rev(&conn)?;
         let mut core = Core {
             conn,
@@ -65,6 +66,7 @@ impl Core {
             names: Names::default(),
             declined: HashSet::new(),
             published: Arc::new(Feed::new(Snapshot::default())),
+            settings: Settings::load(vault)?,
         };
         core.rebuild()?;
         // 启动时发现 pending 操作：重做第 4、5 步（design/commands.md）。
@@ -79,6 +81,16 @@ impl Core {
     /// 写向量表（vault.rs 的写入线程调用）。
     pub fn put_vectors(&mut self, model: &str, put: &[kb_domain::BlockVec], remove: &[(Id, u32)]) -> Res<()> {
         self.txn(|s| embedding::put(&s.conn, model, put, remove).map_err(fail))
+    }
+
+    /// 写入线程空闲时调用：归档旧操作、必要时 checkpoint。返回 true = 还有活。
+    pub fn maintain(&mut self) -> Res<bool> {
+        maintain::idle_step(&self.conn, &db_path(self.notes.parent().expect("notes 在知识库文件夹里")), &self.settings)
+    }
+
+    /// 关库前（写入线程退出时）调用：空闲页多就 VACUUM。
+    pub fn before_close(&mut self) -> Res<()> {
+        maintain::before_close(&self.conn, &self.settings)
     }
 
     pub fn published(&self) -> Arc<Feed> {
