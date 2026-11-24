@@ -26,7 +26,7 @@ AI 后端（chat-ai.md、extending.md）：模型接入注册表、会话循环�
 
 Knowledge Engine 程序入口。
 
-内部依赖：kb-domain、kb-theme、kb-scene、kb-render、kb-ui、kb-ai、kb-store、kb-command
+内部依赖：kb-domain、kb-theme、kb-scene、kb-render、kb-ui、kb-ai、kb-store、kb-retrieval、kb-command
 
 | 文件 | 行数 | 说明 |
 |---|---|---|
@@ -44,27 +44,28 @@ Knowledge Engine 程序入口。
 | `src/fake.rs` | 150 | 假数据：2000 个节点分在六个区域（六种色板），每个区域一个中心主题（圆）、一圈导图节点（胶囊）， |
 | `src/focus.rs` | 23 | 视口一开始对准哪里：规则，不画东西。 |
 | `src/interact.rs` | 135 | 画布上的鼠标手势：单击选中、Shift 多选、拖动卡片、空白处框选、双击。 |
-| `src/main.rs` | 58 | Knowledge Engine 程序入口。 |
+| `src/main.rs` | 67 | Knowledge Engine 程序入口。 |
 | `src/measure.rs` | 12 | kb-ui 量字宽的接口接到 kb-render 的 Measurer 上：量的和画的是同一套排版。 |
 | `src/ops.rs` | 184 | 界面发出的写入：一个命令线程执行（UI 线程不写盘、不等写入，architecture.md 第 3 节）。 |
-| `src/shots.rs` | 118 | 离屏截图：不开窗口，把白板在几个缩放级别、两种窗口尺寸下画成 PNG， |
+| `src/shots.rs` | 148 | 离屏截图：不开窗口，把白板在几个缩放级别、两种窗口尺寸下画成 PNG， |
 | `src/surface.rs` | 95 | 窗口的画布：一个 wgpu 设备、一个 surface。vello 画到中间纹理，再拷到 surface 上屏 |
-| `src/themes.rs` | 33 | 主题文件在哪、怎么重新加载。层：内置默认 → 磁盘上的 default.toml（开发时改它也立即生效）→ 用户 theme.toml。 |
+| `src/themes.rs` | 37 | 主题文件在哪、怎么重新加载。层：内置默认 → 磁盘上的 default.toml（开发时改它也立即生效）→ 风格（--style）→ 用户 theme.toml。 |
 | `src/ui_input.rs` | 57 | winit 的窗口事件 → kb-ui 的一帧输入。按下 / 松开 / 滚轮 / 按键在两帧之间累积，画一帧时取走。 |
-| `src/vault.rs` | 21 | 打开知识库：命令行给的文件夹，或默认的演示知识库；空的就写进演示笔记。 |
+| `src/vault.rs` | 31 | 打开知识库：命令行给的文件夹，或默认的演示知识库；空的就写进演示笔记。 |
+| `src/wall.rs` | 82 | "功能 × 皮肤"矩阵的假数据：行 = 功能，列 = 皮肤，每格一张卡，实例覆盖换成这一列的皮肤。 |
 | `src/window.rs` | 411 | 窗口和事件：滚轮以鼠标为中心缩放，右键 / 中键拖动平移，左键手势交给 interact（选中、拖动、框选、双击）， |
 
 ## kb-cli
 
 命令行：`kb <知识库文件夹> [命令 [名=值 ...]]`，走和界面、AI 同一套命令层（plan.md 4）。
 
-内部依赖：kb-domain、kb-store、kb-command、kb-ai
+内部依赖：kb-domain、kb-store、kb-retrieval、kb-command、kb-ai
 
 | 文件 | 行数 | 说明 |
 |---|---|---|
 | `src/chat.rs` | 46 | `kb <知识库> chat "一句话" [--model claude]`：不开界面跑一轮 AI 对话，在终端打印文字、工具调用和结束状态。 |
 | `src/key.rs` | 32 | `kb key set [密钥]`：存 API 密钥（不写在命令后面时从标准输入读一行，免得进命令历史）；`kb key clear`：删掉。 |
-| `src/main.rs` | 56 | 命令行：`kb <知识库文件夹> [命令 [名=值 ...]]`，走和界面、AI 同一套命令层（plan.md 4）。 |
+| `src/main.rs` | 59 | 命令行：`kb <知识库文件夹> [命令 [名=值 ...]]`，走和界面、AI 同一套命令层（plan.md 4）。 |
 | `tests/chat.rs` | 66 | AI 后端集成测试：假模型跑一轮“建两张卡、放到白板、连一条线、embed”。 |
 | `tests/concurrent.rs` | 79 | 并发写（plan.md 第 10 节）：8 个线程同时发带 expected_revision 的命令， |
 | `tests/undo.rs` | 170 | 撤销（plan.md 第 10 节）：随机命令序列逐条执行再逐条撤销，最终状态等于初始状态； |
@@ -89,7 +90,7 @@ Knowledge Engine 程序入口。
 | `src/commands/place.rs` | 48 | （缺说明） |
 | `src/commands/read.rs` | 31 | （缺说明） |
 | `src/commands/redo.rs` | 40 | （缺说明） |
-| `src/commands/search.rs` | 34 | （缺说明） |
+| `src/commands/search.rs` | 40 | （缺说明） |
 | `src/commands/style.rs` | 38 | （缺说明） |
 | `src/commands/undo.rs` | 39 | （缺说明） |
 | `src/ids.rs` | 9 | （缺说明） |
@@ -111,14 +112,15 @@ Knowledge Engine 程序入口。
 | `src/chat.rs` | 28 | 会话和消息（chat-ai.md）。消息是有序内容块；会话、消息和命令改的卡片一样走 Change 和操作日志。 |
 | `src/id.rs` | 59 | 身份：ULID（128 位）。节点、实例、区域都用它；文本形式是 26 位 Crockford base32， |
 | `src/instance.rs` | 21 | 视觉实例：一个节点在白板上的一次出现（plan.md 3.3 `instance` 表）。 |
-| `src/lib.rs` | 26 | 类型和纯规则。不依赖任何内部 crate，不碰 GPU、数据库、异步（plan.md 2.1、2.2）。 |
+| `src/lib.rs` | 28 | 类型和纯规则。不依赖任何内部 crate，不碰 GPU、数据库、异步（plan.md 2.1、2.2）。 |
 | `src/link.rs` | 62 | 正文里的双链 `[[标题]]`（plan.md 3.2）：找出来、改名时改写。纯文本规则。 |
 | `src/node.rs` | 23 | 节点：一篇 Markdown 笔记在内存里的样子（plan.md 3.2）。 |
 | `src/note.rs` | 15 | 笔记：一个 Markdown 文件的完整内容（plan.md 3.2）。 |
 | `src/region.rs` | 15 | 区域：全局空间里的一块，一块白板就是一个区域（plan.md 3.4）。 |
 | `src/relation.rs` | 37 | 四种关系（plan.md 3.2）。各存一处：引用在正文，语义和包含在 frontmatter，空间父级在 SQLite。 |
+| `src/retrieval.rs` | 64 | 检索的接口（design/retrieval.md）：命令层只认 `Hit` 和 `SearchMode`， |
 | `src/snapshot.rs` | 63 | 快照：某个版本的完整只读状态，画面只读它（architecture.md 第 4 节）。 |
-| `src/store.rs` | 80 | 存储接口（plan.md 2.2）：命令层只认这个 trait，由 kb-app / kb-cli 在启动时接上 kb-store。 |
+| `src/store.rs` | 84 | 存储接口（plan.md 2.2）：命令层只认这个 trait，由 kb-app / kb-cli 在启动时接上 kb-store。 |
 
 ## kb-mcp
 
@@ -154,11 +156,36 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | 文件 | 行数 | 说明 |
 |---|---|---|
 | `src/device.rs` | 22 | wgpu 实例和无窗口设备。只开 Vulkan 和 DX12（plan.md 第 1 节、实验 8.1）： |
-| `src/encode.rs` | 51 | 图元 → vello 场景，一种图元一段。 |
-| `src/lib.rs` | 10 | DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系、主题。 |
+| `src/encode.rs` | 66 | 图元 → vello 场景，一种图元一段。 |
+| `src/lib.rs` | 11 | DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系、主题。 |
 | `src/readback.rs` | 72 | 离屏截图：建一张可读回的纹理，画完后拷回内存存成 PNG。 |
-| `src/renderer.rs` | 36 | 一个 vello 渲染器：把一帧的 DrawList 画到一张存储纹理上（Rgba8Unorm）。 |
+| `src/renderer.rs` | 38 | 一个 vello 渲染器：把一帧的 DrawList 画到一张存储纹理上（Rgba8Unorm）。 |
 | `src/text.rs` | 114 | 文字：parley 排版，排好的字形交给 vello。排版结果按（文字、字体、字号……）缓存， |
+| `src/tiles.rs` | 216 | 平铺图案：排线、网点、铅笔颗粒、纸面底纹。算法和实验室一样（lab/fills.js、lab/pencil.js、lab/paper.js）， |
+
+## kb-retrieval
+
+检索（P6b，design/retrieval.md）：本地向量 + 全文，RRF 合并。
+
+内部依赖：kb-domain
+
+| 文件 | 行数 | 说明 |
+|---|---|---|
+| `src/blocks.rs` | 26 | 把一张卡切成块：第 0 块是标题，之后每个空行隔开的段落一块。向量按块算，按块的内容哈希判断变没变。 |
+| `src/download.rs` | 31 | 把模型文件从官方地址下到本机：`%APPDATA%\knowledge-engine\models\<model>\`。已有的不再下。 |
+| `src/embedder.rs` | 21 | 向量模型的接口。一个实现一个文件，在 embedders/ 里；登记在 registry.rs。 |
+| `src/embedders/bge.rs` | 67 | 本地 bge-small-zh：candle 跑 BERT，取 CLS 向量再归一。数据不出电脑。 |
+| `src/embedders/fake.rs` | 27 | 测试用：按字符哈希进 64 维再归一，不用下载模型。共用字越多越近，没有语义。 |
+| `src/embedders/mod.rs` | 2 | （缺说明） |
+| `src/flat.rs` | 30 | 暴力余弦：逐块算点积，rayon 并行，取前 k。 |
+| `src/fusion.rs` | 23 | RRF（倒数排名融合）：每个榜单里排第 r 的得 1/(k + r)，各榜相加。不用比较不同榜单的分数。 |
+| `src/hybrid.rs` | 88 | 混合检索：全文和向量各取 top-k，RRF 合并，沿关系扩展一层，按 token 预算截断。 |
+| `src/lib.rs` | 21 | 检索（P6b，design/retrieval.md）：本地向量 + 全文，RRF 合并。 |
+| `src/nearest.rs` | 11 | 近邻检索的接口。现在是暴力余弦（flat.rs，一万节点以内够用）；以后换 HNSW 只加一个实现。 |
+| `src/registry.rs` | 17 | 向量模型的登记处：设置里的名字 -> 实现。加一个实现 = 加一个文件和这里一行。 |
+| `src/settings.rs` | 61 | 检索设置：默认值在 `assets/retrieval/defaults.toml`，知识库文件夹里的 `settings.toml` 的 `[retrieval]` 逐项覆盖。 |
+| `src/sync.rs` | 86 | 增量：快照里的块和表里的块比哈希，只给变了的块算向量。 |
+| `src/worker.rs` | 60 | 后台线程：收"快照变了"的通知，合并成一次，只给变了的块算向量。 |
 
 ## kb-scene
 
@@ -168,19 +195,34 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 
 | 文件 | 行数 | 说明 |
 |---|---|---|
-| `src/board.rs` | 187 | 白板这一帧：快照 + 视口 + 主题 → 绘制清单。 |
-| `src/draw.rs` | 55 | 绘制清单：渲染器唯一认识的东西。坐标全是屏幕物理像素，颜色是算好的 sRGB 0–1。 |
-| `src/edge.rs` | 20 | 连线：两个节点中心之间的一条线，压在节点下面（节点有底色，盖住线头）。 |
+| `src/board.rs` | 206 | 白板这一帧：快照 + 视口 + 主题 → 绘制清单。 |
+| `src/content.rs` | 55 | 一个节点能拿出来的内容槽（design/visual.md 5.2a）：标题、副标题、正文、清单、图片、来源、公式、数量、角标。 |
+| `src/draw.rs` | 85 | 绘制清单：渲染器唯一认识的东西。坐标全是屏幕物理像素，颜色是算好的 sRGB 0–1。 |
+| `src/edge.rs` | 58 | 连线：压在节点下面，两头收到节点边上，终点一个箭头（同实验室 lab/scene.js）。 |
 | `src/hit.rs` | 45 | 命中检测：屏幕点、屏幕框落在哪些节点上。按上一帧画出来的矩形建 R 树， |
-| `src/lib.rs` | 21 | 快照 + 视口 + 主题 → 绘制清单（architecture.md 第 4 节）。这里不出现颜色、尺寸、时长的字面量， |
+| `src/lib.rs` | 25 | 快照 + 视口 + 主题 → 绘制清单（architecture.md 第 4 节）。这里不出现颜色、尺寸、时长的字面量， |
 | `src/lod.rs` | 43 | 语义缩放的级别规则（plan.md 5.3）：纯函数，（缩放、阈值、上一级）→ 这一级。 |
-| `src/node.rs` | 131 | 一个节点：当前样式（已经过渡好的）→ 图元。点、标签、卡片都走这同一段代码， |
-| `src/noise.rs` | 32 | 一维平滑噪声：整数格点上取随机值，中间用平滑曲线连接。同一个种子永远给出同一条曲线， |
-| `src/outline.rs` | 80 | 把标准形状的轮廓沿线取样：每个点带位置、朝外的法线、走过的长度。 |
-| `src/pencil.rs` | 77 | 铅笔笔触：把一条取好样的标准轮廓画成 1–3 遍细线。每遍有固定的小错位和更淡的颜色， |
-| `src/shape.rs` | 23 | 四种卡片形状的规则（形状本身写在主题 [kind.<名>] shape 里）。 |
-| `src/skins/mod.rs` | 15 | 皮肤的装饰图元（plan.md 5.2a）：一种装饰一个文件。皮肤本身是主题数据， |
-| `src/skins/tape.rs` | 14 | 胶带：一条半透明的小矩形，横跨上边中间（便签皮肤用）。 |
+| `src/measure.rs` | 84 | 折行：按字号估宽度、折行、超出最大行数时末尾加省略号。规则同实验室 lab/text.js |
+| `src/node.rs` | 127 | 一个节点：当前样式（已经过渡好的）+ 皮肤 + 内容 → 图元。点、标签、卡片都走这同一段代码， |
+| `src/noise.rs` | 47 | 一维平滑噪声：整数格点上取随机值，中间用平滑曲线连接。同一个种子永远给出同一条曲线， |
+| `src/painter.rs` | 109 | 画笔：皮肤、装饰、内容槽通过它画东西，它把结果记成图元。和实验室 lab/painter.js 一一对应： |
+| `src/paper.rs` | 33 | 纸面：底色 + 底纹（[global] texture），同实验室 lab/paper.js。 |
+| `src/path.rs` | 262 | 标准几何：轮廓 = 一串首尾相接的直线段和圆弧。填充和铅笔描边都从同一份轮廓来， |
+| `src/pencil.rs` | 97 | 铅笔笔触：把一条标准轮廓画成 1–3 遍细线。每遍有固定的小错位和更淡的颜色， |
+| `src/skins/backs.rs` | 29 | 叠放卡组：后面露出两张往右上错开的卡（填 fill2），代表一组。错开的距离是 band。 |
+| `src/skins/band.rs` | 41 | 色块页眉：顶部一条 band 高的色带（fill2，跟着上边圆角），标题写在色带里。 |
+| `src/skins/frame.rs` | 38 | 拍立得：四周白边，下边特别宽（band），照片窗口里放图片或正文，标题写在宽下边里当图注。 |
+| `src/skins/gutter.rs` | 49 | 代码卡：左边一条 band 宽的行号栏（fill2），分隔线 + 行号，行距和正文一样。 |
+| `src/skins/mod.rs` | 77 | 皮肤的装饰图元（design/visual.md 5.2a）：一种装饰一个文件，和实验室 lab/skins/ 一一对应。 |
+| `src/skins/perforation.rs` | 58 | 票根：右边一段 band 宽的存根，上下各一个半圆缺口，中间一条打孔虚线。存根里写功能名和数量。 |
+| `src/skins/quote_mark.rs` | 35 | 引文框：左上角一个大引号（字号 = band），左边一条竖线，内容往右下让开。 |
+| `src/skins/ribbon.rs` | 33 | 书签丝带：从上边靠右垂下一条带燕尾缺口的丝带（填 accent），长度是 band。 |
+| `src/skins/ring.rs` | 27 | 圆形徽章：外圈里再套一圈（内圈填 fill2、描 accent），间距 band，内容排在内圈里。 |
+| `src/skins/rules.rs` | 29 | 索引卡：标题下一条醒目的页眉线（accent），下面是浅色横线，行距和正文行高一样，字正好压在线上。 |
+| `src/skins/tab.rs` | 54 | 文件夹：主体往下让出 band，左上方凸起一个圆角标签页（填 fill2），标题写在标签页里。 |
+| `src/skins/tail.rs` | 24 | 对话气泡：主体往上让出 band，下边靠左伸出一个三角小尾巴。 |
+| `src/skins/tape.rs` | 19 | 胶带：一条半透明的小矩形横跨上边中间。每种皮肤都带着它，颜色透明就是没有（样式字段 tape）。 |
+| `src/slots.rs` | 177 | 内容槽怎么画（design/visual.md 5.2a），和实验室 lab/slots.js 一一对应： |
 | `src/ui.rs` | 33 | 界面传给白板的临时状态（选中、拖动中的偏移、框选框、正在编辑谁），以及白板回给界面的编辑框位置。 |
 | `src/viewport.rs` | 42 | 视口：平移 + 缩放。世界单位 = 100% 缩放下的逻辑像素；屏幕是物理像素。 |
 
@@ -193,19 +235,20 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | 文件 | 行数 | 说明 |
 |---|---|---|
 | `src/chat_state.rs` | 79 | 会话、消息、内容块在 SQLite 里的读写（chat-ai.md）。和笔记不同，它们只存在库里，没有 Markdown。 |
-| `src/core.rs` | 379 | 写入核心（design/commands.md）：独占 SQLite 写连接和 Markdown 写入，单线程使用。 |
+| `src/core.rs` | 384 | 写入核心（design/commands.md）：独占 SQLite 写连接和 Markdown 写入，单线程使用。 |
 | `src/core/external.rs` | 116 | 外部修改（commands.md 4.2 末段）：用户在别的编辑器里改、建、删、改名了 notes/ 下的文件。 |
+| `src/embedding.rs` | 43 | 向量表 embedding：每个块一行，向量存成小端 f32 的 blob。派生表：丢了从笔记重算。 |
 | `src/err.rs` | 9 | （缺说明） |
 | `src/feed.rs` | 36 | 快照的发布处（plan.md 4.3）：最新快照放在 ArcSwap 里，读的人不等锁； |
 | `src/filename.rs` | 28 | 笔记文件名 = 标题（plan.md 3.2）：换掉不能用的字符，重名加后缀。 |
 | `src/index.rs` | 74 | 从笔记解析出的索引：node_index、edge_index、fts。可清空重建。 |
-| `src/lib.rs` | 20 | Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（plan.md 2.1）。 |
+| `src/lib.rs` | 21 | Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（plan.md 2.1）。 |
 | `src/md.rs` | 107 | Markdown 文件和 `Note` 互转（plan.md 3.2）。格式固定，写出再读入、再写出，字节不变。 |
 | `src/names.rs` | 86 | 笔记的名字簿：id、文件路径、标题互相查，以及双链 `[[x]]` 指向谁。 |
 | `src/op_log.rs` | 72 | `op_log` 表的读写：操作日志（plan.md 3.3、4.2）。 |
-| `src/schema.rs` | 58 | SQLite 表（design/data.md）。component / stroke 等表等用到它们的阶段再加：新表只是一句 CREATE。 |
+| `src/schema.rs` | 60 | SQLite 表（design/data.md）。component / stroke 等表等用到它们的阶段再加：新表只是一句 CREATE。 |
 | `src/sql_state.rs` | 54 | 实例和区域在 SQLite 里的读写（plan.md 3.3）。笔记不在这里：它们的唯一存放处是 Markdown 文件。 |
-| `src/vault.rs` | 114 | 对外的存储：一个写入线程 + 一条只读连接 + 快照（plan.md 4.3）。 |
+| `src/vault.rs` | 154 | 对外的存储：一个写入线程 + 一条只读连接 + 快照（plan.md 4.3）。 |
 | `src/watch.rs` | 15 | 监听 notes/：文件夹里有任何动静就调用 `on_change`。只管"有动静"， |
 | `tests/common/mod.rs` | 58 | （缺说明） |
 | `tests/crash.rs` | 66 | 崩溃恢复（plan.md 第 10 节）：在写入流程的每一步之间中断，重启后 pending 操作被重做， |
@@ -223,11 +266,11 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/color.rs` | 56 | 颜色：主题里写 "#rrggbb" 或 "#rrggbbaa"；"@bg" / "@line" / "@mid" 指当前节点色板里的一格。 |
 | `src/field.rs` | 70 | 样式字段的两个通用操作，所有样式结构都靠它们，字段只在 style.rs 里列一次： |
 | `src/lib.rs` | 16 | 主题：读主题文件，分层合并，算出最终样式（plan.md 5.1、5.2）。 |
-| `src/load.rs` | 79 | 加载：内置默认主题在最下面，用户文件一层层盖上去，合并成一棵 TOML 树后再换 token、转类型。 |
-| `src/style.rs` | 91 | 节点样式的字段表。加一个外观字段只改这里（plan.md 5.6）： |
-| `src/theme.rs` | 274 | 主题的结构和"算出最终样式"（design/visual.md）。 |
+| `src/load.rs` | 103 | 加载：内置默认主题在最下面，用户文件一层层盖上去，合并成一棵 TOML 树后再换 token、转类型。 |
+| `src/style.rs` | 203 | 节点样式的字段表。加一个外观字段只改这里（plan.md 5.6）： |
+| `src/theme.rs` | 336 | 主题的结构和"算出最终样式"（design/visual.md）。 |
 | `src/watch.rs` | 24 | 热重载的"看文件"：后台线程定时比较修改时间，变了就回调（plan.md 5.5）。 |
-| `tests/merge.rs` | 52 | 主题合并：用户层盖内置层、token 替换、色板引用、层顺序（区域 → 类型 → 实例 → 状态）。 |
+| `tests/merge.rs` | 60 | 主题合并：用户层盖内置层、token 替换、色板引用、层顺序（区域 → 类型 → 实例 → 状态）。 |
 
 ## kb-ui
 
@@ -240,7 +283,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `examples/gallery.rs` | 170 | 离屏示例：把所有控件的所有状态画成一张 PNG（shots/ui/），不开窗口。检查控件的样子用。 |
 | `src/event.rs` | 18 | 控件告诉调用方"发生了什么"。控件的值（开关开没开、滑块在哪、选中哪一行）由调用方持有， |
 | `src/flow.rs` | 103 | 自己断行：一串带记号的文字（普通 / 粗体 / 代码）按宽度排成几行，每行几段同记号的文字。 |
-| `src/geom.rs` | 49 | 矩形的几个小运算。矩形是 [x0, y0, x1, y1]，屏幕物理像素。 |
+| `src/geom.rs` | 58 | 矩形的几个小运算。矩形是 [x0, y0, x1, y1]，屏幕物理像素。 |
 | `src/icon.rs` | 58 | 图标：单位方块里的几条折线（圆头圆角），颜色跟着文字走；大小和线宽取主题 [ui.icon]。 |
 | `src/id.rs` | 22 | 控件的稳定标识：同时是命中、焦点、过渡状态表的 key（design/visual.md）。 |
 | `src/input.rs` | 34 | kb-ui 自己的输入事件。kb-ui 不碰 winit，由 kb-app 每帧转换后传进来。坐标是屏幕物理像素。 |

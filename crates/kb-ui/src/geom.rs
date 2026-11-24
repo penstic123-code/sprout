@@ -1,6 +1,6 @@
 //! 矩形的几个小运算。矩形是 [x0, y0, x1, y1]，屏幕物理像素。
 
-use kb_scene::draw::{Point, Prim};
+use kb_scene::draw::{Paint, Point, Prim};
 
 pub use kb_scene::draw::Rect;
 
@@ -37,6 +37,15 @@ pub fn offset(p: &Prim, d: Point) -> Prim {
         Prim::Stroke { rect, radius, color, width } => Prim::Stroke { rect: r(rect), radius: *radius, color: *color, width: *width },
         Prim::Line { points, color, width } => Prim::Line { points: pts(points), color: *color, width: *width },
         Prim::Poly { rings, color } => Prim::Poly { rings: rings.iter().map(|g| pts(g)).collect(), color: *color },
+        Prim::Area { rings, paint } => {
+            // 填充里带位置的（径向渐变的中心、底纹的锚点）跟着一起挪，纹路不错开。
+            let paint = match paint {
+                Paint::Radial { center, radius, stops } => Paint::Radial { center: [center[0] + d[0], center[1] + d[1]], radius: *radius, stops: *stops },
+                Paint::Tile { tile, color, anchor, scale } => Paint::Tile { tile: *tile, color: *color, anchor: [anchor[0] + d[0], anchor[1] + d[1]], scale: *scale },
+                other => other.clone(),
+            };
+            Prim::Area { rings: rings.iter().map(|g| pts(g)).collect(), paint }
+        }
         Prim::Shadow { rect, radius, blur, color } => Prim::Shadow { rect: r(rect), radius: *radius, blur: *blur, color: *color },
         Prim::Text(t) => {
             let mut t = t.clone();

@@ -141,10 +141,12 @@ export class Panel {
   refresh(theme) {
     this.select.value = this.app.themeName;
     for (const u of this.updaters) u(theme.tree, theme);
-    const p = theme.ui.panel;
+    // 面板的颜色取 Rust 自绘控件同一组部件（[ui.*]），两边一个来源。
+    const { panel: p, tab, state } = theme.ui;
     const c = (v) => theme.color(v);
     const css = (v) => `rgba(${c(v).slice(0, 3).join(',')},${c(v)[3]})`;
-    Object.entries({ fill: css(p.fill), ink: css(p.ink), ink2: css(p.ink2), line: css(p.line), accent: css(p.accent), radius: `${p.radius}px`, font: p.font })
+    const vars = { fill: css(p.fill), ink: css(p.title.color), ink2: css(tab.title.color), line: css(p.stroke.color), accent: css(state.selected.fill), radius: `${p.radius}px`, font: theme.global.font };
+    Object.entries(vars)
       .forEach(([k, v]) => document.documentElement.style.setProperty(`--${k}`, v));
   }
 

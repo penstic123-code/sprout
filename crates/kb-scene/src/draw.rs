@@ -40,12 +40,42 @@ pub enum Prim {
     Line { points: Vec<Point>, color: Color, width: f32 },
     /// 实心多边形，可以有多个环（非零环绕规则，反向的环是洞）。铅笔笔触用它画。
     Poly { rings: Vec<Vec<Point>>, color: Color },
+    /// 实心多边形，用 Paint 铺（渐变、平铺纹理……）。环的规则同 Poly。
+    Area { rings: Vec<Vec<Point>>, paint: Paint },
     /// 模糊阴影（发光就是彩色阴影）。
     Shadow { rect: Rect, radius: f32, blur: f32, color: Color },
     Text(Text),
     /// 裁剪开始：之后的图元只画在这个圆角矩形里，直到配对的 `Unclip`。可以嵌套，必须配对。
     Clip { rect: Rect, radius: f32 },
     Unclip,
+}
+
+/// 填充的铺法。平铺纹理的图案由渲染器按种类生成（算法同实验室），这里只说铺哪种、什么颜色、钉在哪。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Paint {
+    Solid(Color),
+    /// 径向渐变：圆心、半径、三个色标（位置 0–1，颜色）。
+    Radial { center: Point, radius: f32, stops: [(f32, Color); 3] },
+    /// 平铺图案：anchor 是图案原点（屏幕像素），scale 是图案的放大倍数。
+    Tile { tile: Tile, color: Color, anchor: Point, scale: f32 },
+}
+
+/// 平铺图案的种类。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Tile {
+    /// 斜线排线（填充）。
+    Hatch,
+    /// 网点（填充）。
+    Dots,
+    /// 颗粒，带浓度 0–1（铅笔线、颗粒填充）。
+    Grain(f32),
+    /// 纸面底纹：方格、点阵、横线（带间距，屏幕像素）、纤维、粉笔灰、噪点。
+    Grid(f32),
+    DotGrid(f32),
+    Lines(f32),
+    Fiber,
+    Chalk,
+    Noise,
 }
 
 #[derive(Clone, Debug, Default)]

@@ -3,6 +3,7 @@
 
 mod chat_state;
 mod core;
+mod embedding;
 mod err;
 mod feed;
 mod filename;

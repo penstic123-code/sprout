@@ -15,6 +15,7 @@ $allowed = @{
     'kb-render'  = @('kb-scene')
     'kb-layout'  = @('kb-domain')
     'kb-store'   = @('kb-domain')
+    'kb-retrieval' = @('kb-domain')
     'kb-command' = @('kb-domain')
     'kb-ai'      = @('kb-domain', 'kb-command')
     'kb-mcp'     = @('kb-domain', 'kb-command', 'kb-store')

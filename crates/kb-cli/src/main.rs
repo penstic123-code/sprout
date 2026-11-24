@@ -33,7 +33,10 @@ fn run() -> Result<(), String> {
         return key::run(&argv[1..]);
     }
     let vault = argv.first().ok_or("用法：kb <知识库文件夹> [命令 [名=值 ...]]")?;
-    let engine = Arc::new(Engine::new(Arc::new(Vault::open(Path::new(vault)).map_err(|e| e.to_string())?)));
+    let store = Arc::new(Vault::open(Path::new(vault)).map_err(|e| e.to_string())?);
+    // 混合检索：search 和 AI 读到的检索结果走它；模型在后台加载，没好之前只用全文。
+    store.set_retriever(kb_retrieval::start(store.clone(), kb_retrieval::Settings::load(Path::new(vault))?));
+    let engine = Arc::new(Engine::new(store));
     if argv.get(1).map(String::as_str) == Some("chat") {
         return chat::run(Path::new(vault), engine, &argv[2..]);
     }

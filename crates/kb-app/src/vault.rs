@@ -19,3 +19,13 @@ pub fn open(folder: &std::path::Path) -> Arc<Vault> {
     }
     vault
 }
+
+/// 接上混合检索（design/retrieval.md）：后台线程加载或第一次下载模型，不挡启动；没好之前 search 只用全文。
+/// 设置读不了就用默认值。离屏截图和测速不接，免得为一次性的进程去下载模型。
+pub fn attach_retrieval(vault: &Arc<Vault>, folder: &std::path::Path) {
+    let settings = kb_retrieval::Settings::load(folder).unwrap_or_else(|e| {
+        eprintln!("检索设置有错，用默认值：{e}");
+        kb_retrieval::Settings::defaults()
+    });
+    vault.set_retriever(kb_retrieval::start(vault.clone(), settings));
+}

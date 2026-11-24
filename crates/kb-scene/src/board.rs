@@ -4,16 +4,18 @@
 
 use std::collections::HashMap;
 
-use kb_domain::{Id, Snapshot};
+use kb_domain::{Id, RelationKind, Snapshot};
 use kb_motion::Motion;
 use kb_theme::{Lod, NodePatch, NodeStyle, Theme};
 
 use crate::{
+    content::Content,
     draw::{DrawList, Point, Rect},
-    edge, hit, lod,
+    edge::{self, End},
+    hit, lod,
     node::NodeView,
+    paper,
     pencil::Pen,
-    shape,
     ui::{EditBox, Ui},
     viewport::Viewport,
 };
@@ -26,6 +28,8 @@ pub struct Board {
     index: hit::Index,
     /// 区域、实例的样式覆盖解析结果，按（主题版本、快照版本）缓存：哪个变了都要重建。
     patches: HashMap<Id, Option<NodePatch>>,
+    /// 每个节点的内容槽（从标题、正文、包含关系认出来），和覆盖一起按同一个键缓存。
+    contents: HashMap<Id, Content>,
     patches_key: Option<(u64, u64)>,
 }
 
@@ -45,6 +49,7 @@ impl Board {
             motion: Motion::default(),
             index: hit::Index::default(),
             patches: HashMap::new(),
+            contents: HashMap::new(),
             patches_key: None,
         }
     }
@@ -78,6 +83,7 @@ impl Board {
         let key = Some((theme.version, snap.rev));
         if self.patches_key != key {
             self.patches = parse_patches(snap, theme);
+            self.contents = contents(snap);
             self.patches_key = key;
         }
 
@@ -92,21 +98,11 @@ impl Board {
             view.to_screen([inst.pos[0] + d[0], inst.pos[1] + d[1]]).map(|v| v as f32)
         };
         let mut items = Vec::new();
-
-        // 连线在最下面。节点 id → 第一个实例的中心。
-        let mut at: HashMap<Id, [f32; 2]> = HashMap::with_capacity(snap.instances.len());
-        for inst in &snap.instances {
-            at.entry(inst.node).or_insert_with(|| pos_of(inst));
-        }
-        for rel in &snap.relations {
-            let (Some(&a), Some(&b), Some(style)) = (at.get(&rel.from), at.get(&rel.to), theme.edge.get(rel.kind.theme_key())) else {
-                continue;
-            };
-            let bbox = [a[0].min(b[0]), a[1].min(b[1]), a[0].max(b[0]), a[1].max(b[1])];
-            if overlaps(bbox, screen) {
-                edge::paint(&mut items, a, b, style, &theme.pencil, zoom, dpr, rel.from.seed() ^ rel.to.seed().rotate_left(17));
-            }
-        }
+        let origin = view.to_screen([0.0, 0.0]).map(|v| v as f32);
+        paper::paint(&mut items, &theme.global.texture, screen, origin, zoom, dpr);
+        let paper_len = items.len();
+        // 每个节点第一个实例的中心和矩形，连线两头收到它边上。
+        let mut ends: HashMap<Id, End> = HashMap::with_capacity(snap.instances.len());
 
         // 节点。悬停的那个最后画，压在别人上面。
         let mut rects = Vec::with_capacity(snap.instances.len());
@@ -126,8 +122,7 @@ impl Board {
                 (false, false) => &[],
             };
             let look = theme.look(level, &node.kind, region, own, states);
-            let mut target = look.style;
-            target.radius = shape::radius(look.skin.shape, target.radius, target.size);
+            let target = look.style;
             let cause = if lod_changed {
                 "lod"
             } else if hover_changed.contains(&Some(inst.id)) {
@@ -142,15 +137,17 @@ impl Board {
                 center: pos_of(inst),
                 zoom,
                 dpr,
-                title: &node.title,
-                body: &node.body,
-                tag: theme.kind_name(&node.kind),
+                content: &self.contents[&node.id],
+                kind_name: theme.kind_name(&node.kind),
                 font: &theme.global.font,
+                font_mono: &theme.global.font_mono,
                 pencil: &theme.pencil,
+                misregister: theme.global.misregister,
                 seed: key,
                 editing: ui.editing == Some(inst.id),
             };
             let rect = view.rect();
+            ends.entry(inst.node).or_insert(End { at: view.center, rect });
             if overlaps(rect, screen) {
                 if view.editing {
                     edit = Some(view.edit_box());
@@ -159,6 +156,19 @@ impl Board {
                 rects.push((inst.id, rect));
             }
         }
+        // 连线压在节点下面：节点画完才知道每个节点占多大，所以连线后算、插在节点前面。
+        let mut lines = Vec::new();
+        for rel in &snap.relations {
+            let (Some(a), Some(b), Some(style)) = (ends.get(&rel.from), ends.get(&rel.to), theme.edge.get(rel.kind.theme_key())) else {
+                continue;
+            };
+            let bbox = [a.at[0].min(b.at[0]), a.at[1].min(b.at[1]), a.at[0].max(b.at[0]), a.at[1].max(b.at[1])];
+            if overlaps(bbox, screen) {
+                let seed = rel.from.seed() ^ rel.to.seed().rotate_left(17);
+                edge::paint(&mut lines, a, b, style, &theme.pencil, zoom, dpr, seed, level == Lod::Dot);
+            }
+        }
+        items.splice(paper_len..paper_len, lines);
         items.append(&mut top);
         // 悬停的节点在命中顺序里也排最后。
         if let Some(i) = rects.iter().position(|(k, _)| Some(*k) == hovered) {
@@ -184,4 +194,13 @@ fn parse_patches(snap: &Snapshot, theme: &Theme) -> HashMap<Id, Option<NodePatch
     let regions = snap.regions.values().map(|r| (r.id, r.style.as_deref()));
     let instances = snap.instances.iter().map(|i| (i.id, i.style.as_deref()));
     regions.chain(instances).filter_map(|(id, text)| Some((id, theme.parse_patch(text?).ok()))).collect()
+}
+
+/// 每个节点的内容槽。数量 = 它包含的子节点数。
+fn contents(snap: &Snapshot) -> HashMap<Id, Content> {
+    let mut children: HashMap<Id, usize> = HashMap::new();
+    for r in snap.relations.iter().filter(|r| r.kind == RelationKind::Contains) {
+        *children.entry(r.from).or_default() += 1;
+    }
+    snap.nodes.values().map(|n| (n.id, Content::parse(&n.title, &n.body, children.get(&n.id).copied().unwrap_or(0)))).collect()
 }

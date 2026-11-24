@@ -1,6 +1,6 @@
 //! 主题合并：用户层盖内置层、token 替换、色板引用、层顺序（区域 → 类型 → 实例 → 状态）。
 
-use kb_theme::{EMBEDDED, Lod, Rgba, Shape, load::from_layers};
+use kb_theme::{EMBEDDED, Lod, Rgba, STYLES, load::from_layers};
 
 #[test]
 fn user_layer_overrides_only_what_it_writes() {
@@ -33,14 +33,22 @@ fn layers_apply_in_order_and_slots_follow_tint() {
 fn skin_comes_from_kind_then_region_then_instance() {
     let t = from_layers(&[EMBEDDED]).unwrap();
     let pill = t.parse_patch(r#"skin = "pill""#).unwrap();
-    let note = t.parse_patch(r#"skin = "note""#).unwrap();
+    let note = t.parse_patch(r#"skin = "sticky""#).unwrap();
     let typo = t.parse_patch(r#"skin = "nope""#).unwrap();
-    assert_eq!(t.look(Lod::Card, "idea", None, None, &[]).skin.shape, Shape::Card, "功能的默认皮肤");
-    assert_eq!(t.look(Lod::Card, "idea", Some(&pill), None, &[]).skin.shape, Shape::Pill, "区域换皮肤");
-    assert_eq!(t.look(Lod::Card, "idea", Some(&pill), Some(&note), &[]).skin.shape, Shape::Note, "实例盖区域");
+    let skin = |region, inst| t.look(Lod::Card, "idea", region, inst, &[]).skin as *const _;
+    assert_eq!(skin(None, None), &t.skin["card"] as *const _, "功能的默认皮肤");
+    assert_eq!(skin(Some(&pill), None), &t.skin["pill"] as *const _, "区域换皮肤");
+    assert_eq!(skin(Some(&pill), Some(&note)), &t.skin["sticky"] as *const _, "实例盖区域");
     let s = t.look(Lod::Card, "idea", Some(&pill), None, &[]).style;
-    assert_eq!(s.size, [176.0, 40.0], "皮肤带来自己的尺寸");
-    assert_eq!(t.look(Lod::Card, "idea", None, Some(&typo), &[]).skin.shape, Shape::Card, "写错的皮肤名退回默认");
+    assert_eq!(s.size, [170.0, 46.0], "皮肤带来自己的尺寸");
+    assert_eq!(skin(None, Some(&typo)), &t.skin["card"] as *const _, "写错的皮肤名退回默认");
+}
+
+#[test]
+fn every_style_loads() {
+    for (name, text) in STYLES {
+        assert!(from_layers(&[EMBEDDED, text]).is_ok(), "{name}");
+    }
 }
 
 #[test]

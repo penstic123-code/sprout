@@ -3,6 +3,10 @@
 paper      = "#C9B491"
 ink        = "#3A3027"
 ink2       = "#5F5344"
+ui_fill    = "#F6F0E2F0"
+ui_line    = "#C9B491"
+ui_accent  = "#B8695A"
+ui_soft    = "#C9B49166"
 clear      = "#3A302700"
 card       = "#F6F0E2"
 red        = "#B8695A"
@@ -72,11 +76,3 @@ color = "#3A302788"
 color = "#3A302788"
 [edge.spatial_parent]
 color = "#3A302740"
-
-[ui.panel]
-fill   = "#F6F0E2F0"
-ink    = "#3A3027"
-ink2   = "#5F5344"
-line   = "#C9B491"
-accent = "#B8695A"
-font   = "'Noto Sans SC', 'Microsoft YaHei UI', sans-serif"

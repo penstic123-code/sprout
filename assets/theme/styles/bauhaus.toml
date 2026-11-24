@@ -3,6 +3,10 @@
 paper      = "#EEE7D9"
 ink        = "#2A2723"
 ink2       = "#55504A"
+ui_fill    = "#F7F2E8F2"
+ui_line    = "#2A272355"
+ui_accent  = "#B5573F"
+ui_soft    = "#2A272355"
 clear      = "#2A272300"
 card       = "#F7F2E8"
 red        = "#B5573F"
@@ -92,11 +96,3 @@ width = 1.6
 arrow = 9
 [edge.spatial_parent]
 color = "#2A272344"
-
-[ui.panel]
-fill   = "#F7F2E8F2"
-ink    = "#2A2723"
-ink2   = "#55504A"
-line   = "#2A272355"
-accent = "#B5573F"
-radius = 0

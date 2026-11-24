@@ -114,11 +114,10 @@ export class Scene {
 
   // 样式墙的行列标题，钉在世界坐标上。
   labels(ctx, theme, cam, labels) {
-    const ui = theme.ui.panel;
     ctx.save();
-    ctx.fillStyle = css(theme.color(ui.ink), 0.75);
+    ctx.fillStyle = css(theme.color(theme.ui.panel.title.color), 0.75);
     ctx.textBaseline = 'middle';
-    ctx.font = `500 ${Math.max(9, 19 * cam.zoom)}px ${ui.font}`;
+    ctx.font = `500 ${Math.max(9, 19 * cam.zoom)}px ${theme.global.font}`;
     for (const l of labels) {
       const [x, y] = cam.toScreen(l.x, l.y);
       ctx.textAlign = l.align;

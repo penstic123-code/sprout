@@ -16,7 +16,7 @@ use crate::{
     err::{fail, Res},
     feed::Feed,
     names::{self, Names},
-    chat_state, filename, index, md, op_log, schema, sql_state,
+    chat_state, embedding, filename, index, md, op_log, schema, sql_state,
 };
 
 mod external;
@@ -74,6 +74,11 @@ impl Core {
         // 软件关着时在别处新建的没有 id 的笔记：收编。其余文件哈希没变，scan 什么都不做。
         core.scan()?;
         Ok(core)
+    }
+
+    /// 写向量表（vault.rs 的写入线程调用）。
+    pub fn put_vectors(&mut self, model: &str, put: &[kb_domain::BlockVec], remove: &[(Id, u32)]) -> Res<()> {
+        self.txn(|s| embedding::put(&s.conn, model, put, remove).map_err(fail))
     }
 
     pub fn published(&self) -> Arc<Feed> {

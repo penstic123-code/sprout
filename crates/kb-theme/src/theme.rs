@@ -35,6 +35,34 @@ pub struct Theme {
 pub struct Global {
     pub background: Rgba,
     pub font: String,
+    /// 等宽字体（公式、代码槽）。
+    pub font_mono: String,
+    /// 纸面底纹。
+    pub texture: Texture,
+    /// 双色印刷的套色错位：底色整体偏移多少屏幕像素，线条不动。
+    pub misregister: [f32; 2],
+}
+
+/// 纸面底纹：钉在世界坐标上。方格、点阵、横线随缩放在一倍到两倍间循环；纤维、粉笔灰、颗粒只平移。
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Texture {
+    pub kind: TextureKind,
+    pub color: Rgba,
+    /// 方格、点阵、横线的间距（屏幕像素）；其余几种不用。
+    pub spacing: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TextureKind {
+    None,
+    Grid,
+    Dots,
+    Lines,
+    Fiber,
+    Chalk,
+    Noise,
 }
 
 /// 视口手感。
@@ -80,6 +108,8 @@ pub struct Pencil {
     pub overshoot: f32,
     /// 沿线取样的间距。
     pub step: f32,
+    /// 颗粒：线条透明度乘一张平铺的噪声，0 没有，1 最淡处透明。
+    pub grain: f32,
 }
 
 impl Pencil {
@@ -129,22 +159,33 @@ impl<T> Levels<T> {
     }
 }
 
-/// 一种功能（design/visual.md）：只管显示名（卡片底部的类型标签）和默认穿哪套皮肤。
+/// 一种功能（design/visual.md）：显示名（卡片底部的类型标签）、默认穿哪套皮肤，
+/// 也可以带三级覆盖（例如问题卡的虚线），盖在皮肤上面。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Kind {
     pub name: Option<String>,
     pub skin: String,
+    #[serde(default)]
+    pub dot: Option<NodePatch>,
+    #[serde(default)]
+    pub label: Option<NodePatch>,
+    #[serde(default)]
+    pub card: Option<NodePatch>,
 }
 
-/// 一套皮肤：形状、装饰、内容槽排法、三级缩放的样子。全部是主题数据。
+/// 一套皮肤：装饰、内容槽排法、对齐、三级缩放的样子。全部是主题数据。
+/// 主体永远是标准圆角矩形，圆角超过短边一半就是胶囊或圆，所以没有单独的"形状"字段。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Skin {
-    pub shape: Shape,
+    /// 面板、样式墙里显示的名字。
+    pub name: Option<String>,
     #[serde(default)]
-    pub deco: Vec<Deco>,
-    /// 放哪些内容槽；功能的内容多出来的就不画。
+    pub decor: Vec<Decor>,
+    #[serde(default)]
+    pub align: Align,
+    /// 内容槽从上往下的顺序；放不下从后往前丢。
     pub slots: Vec<Part>,
     #[serde(default)]
     pub dot: Option<NodePatch>,
@@ -154,20 +195,46 @@ pub struct Skin {
     pub card: Option<NodePatch>,
 }
 
-/// 装饰图元，每种在 kb-scene/src/skins/ 下一个文件。
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Deco {
-    /// 顶部胶带，尺寸和颜色是样式字段 tape。
+/// 装饰图元，每种在 kb-scene/src/skins/ 下一个文件。尺寸取样式字段 band。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Decor {
+    Backs,
+    Band,
+    Frame,
+    Gutter,
+    Perforation,
+    QuoteMark,
+    Ribbon,
+    Ring,
+    Rules,
+    Tab,
+    Tail,
+    /// 每种皮肤都带（样式 tape 颜色透明就看不见），写不写都行。
     Tape,
 }
 
-/// 内容槽。
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+/// 内容槽怎么对齐：从左上排起，还是整体居中（胶囊、圆、徽章）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Align {
+    #[default]
+    Start,
+    Center,
+}
+
+/// 内容槽。功能提供内容，皮肤决定排哪些、按什么顺序。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Part {
     Title,
+    Sub,
+    Image,
+    Items,
+    Formula,
     Body,
+    Source,
+    Count,
     /// 卡片底部的类型标签。
     Tag,
 }
@@ -189,20 +256,6 @@ pub struct Look<'a> {
     pub skin: &'a Skin,
 }
 
-/// 卡片形状。都是圆角矩形的特例，几何严格标准；差别只在圆角怎么定、尖角处要不要出头。
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Shape {
-    /// 圆角矩形，圆角取样式里的 radius。
-    Card,
-    /// 方角便签（顶部胶带由样式 tape 决定）。
-    Note,
-    /// 胶囊：导图节点。
-    Pill,
-    /// 圆：中心主题。
-    Circle,
-}
-
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Palette {
@@ -217,22 +270,22 @@ pub struct Palette {
 pub struct EdgeStyle {
     pub color: Rgba,
     pub width: f32,
+    /// 终点箭头两翼的长度（屏幕像素），0 不画。
+    pub arrow: f32,
 }
 
 impl Theme {
     /// 某一级上节点的样子。皮肤：功能的默认 → 区域 → 实例，后者盖前者（design/visual.md）。
-    /// 样式层的顺序（design/visual.md）：全局 [node.<lod>] → 皮肤 [skin.<名>.<lod>] → 区域覆盖 → 实例覆盖 → 各个状态（hover……）。
+    /// 样式层的顺序（design/visual.md）：全局 [node.<lod>] → 皮肤 [skin.<名>.<lod>] → 功能 [kind.<名>.<lod>]
+    /// → 区域覆盖 → 实例覆盖 → 各个状态（hover……）。
     pub fn look(&self, lod: Lod, kind: &str, region: Option<&NodePatch>, instance: Option<&NodePatch>, states: &[&str]) -> Look<'_> {
         let chosen = [region, instance].into_iter().flatten().filter_map(|p| p.skin.as_deref()).last();
         let default = self.kind.get(kind).map(|k| k.skin.as_str());
         // 写错的皮肤名不报错，退回功能的默认皮肤，再退回 card（load 时已保证 card 存在）。
         let skin = [chosen, default, Some("card")].into_iter().flatten().find_map(|n| self.skin.get(n)).expect("主题里有 card 皮肤");
-        let skin_layer = match lod {
-            Lod::Dot => skin.dot.as_ref(),
-            Lod::Label => skin.label.as_ref(),
-            Lod::Card => skin.card.as_ref(),
-        };
-        let layers = [Some(self.node.get(lod)), skin_layer, region, instance]
+        let skin_layer = levels(lod, &skin.dot, &skin.label, &skin.card);
+        let kind_layer = self.kind.get(kind).and_then(|k| levels(lod, &k.dot, &k.label, &k.card));
+        let layers = [Some(self.node.get(lod)), skin_layer, kind_layer, region, instance]
             .into_iter()
             .flatten()
             .chain(states.iter().filter_map(|s| self.state.get(*s)));
@@ -270,5 +323,14 @@ impl Theme {
 
     pub fn kind_name<'a>(&'a self, kind: &'a str) -> &'a str {
         self.kind.get(kind).and_then(|k| k.name.as_deref()).unwrap_or(kind)
+    }
+}
+
+/// 皮肤、功能里按级别写的覆盖，取这一级的那份。
+fn levels<'a>(lod: Lod, dot: &'a Option<NodePatch>, label: &'a Option<NodePatch>, card: &'a Option<NodePatch>) -> Option<&'a NodePatch> {
+    match lod {
+        Lod::Dot => dot.as_ref(),
+        Lod::Label => label.as_ref(),
+        Lod::Card => card.as_ref(),
     }
 }

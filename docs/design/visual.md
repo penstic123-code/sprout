@@ -4,7 +4,9 @@
 
 ## 5.1 主题文件
 
-内置 `assets/theme/default.toml`（编进程序），用户的 `<vault>/.kb/theme.toml` 盖在上面。两个文件都被监听。下面是最初的示意；P1 实际的字段以 `assets/theme/default.toml` 为准（多了 `[view]`、`[pencil]`、`[palette.*]`、`[skin.*]`，`[kind.*]` 只有 `name` 和 `skin`，色板格子用 `"@bg"` / `"@line"` / `"@mid"` 引用）。
+主题格式只有一份：`assets/theme/default.toml`。Rust 把它编进程序，实验室（`lab/`）直接读同一个文件。风格（`assets/theme/styles/<名>.toml`：chalk、blueprint、kraft、ink、bauhaus、riso）只写和默认不同的部分，盖在默认上面；Rust 里风格也编进程序，`kb-app --style <名>` 选用，实验室在面板里切换。层的顺序：内置默认 → 磁盘上的 default.toml → 风格 → 用户的 `<vault>/.kb/theme.toml`，同一个深合并规则。实际字段以 `assets/theme/default.toml` 为准，下面是最初的示意。
+
+和示意相比多了：`[tokens]` 里的字体 token；`[global]` 的 `font_mono`、`texture`（纸面底纹：grid / dots / lines / fiber / chalk / noise）、`misregister`（双色印刷的套色错位，只挪底色）；`[pencil]` 的 `grain`（线条颗粒）；节点样式的 `band`（皮肤特征尺寸）、`fill2`、`accent`、`fill_mode`（solid / wash / hatch / dots / grain / none）、`stroke.dash`、文字的 `font`；`[edge.<名>] arrow`；`[kind.<名>]` 可以带三级覆盖（盖在皮肤上）。平铺图案（底纹、颗粒、排线、网点）和铅笔哈希两边是同一个算法、同一个 hash32。
 
 ```toml
 [tokens]                      # 颜色和数字只在这里出现一次
@@ -114,9 +116,10 @@ selection = "#3b6cf633"
 画布上的每个对象 = **一个功能** + **一套皮肤**，两者独立：
 
 - **功能（kind）**：内容是什么、能做什么。决定数据格式、内容槽（标题、正文、清单项、图片、来源、公式……）、交互（勾选、展开）、给 AI 的概要。例如 note、concept、question、todo、quote、definition、image、formula、topic、group、progress。功能写在 `kb-domain` 和组件注册表里。
-- **皮肤（skin）**：长什么样。决定形状（标准几何）、装饰（胶带、打孔线、丝带、页眉色带、叠放的背卡）、内容槽在卡片里的排法，以及在三级缩放下的样子。皮肤**全部是主题数据**：`[skin.<名>]`。只有出现一种新装饰图元时，才在 `kb-scene/src/skins/` 加一个文件。
+- **皮肤（skin）**：长什么样。决定装饰（`decor`：胶带、打孔线、丝带、页眉色带、叠放的背卡……）、内容槽的顺序（`slots`）和对齐（`align`），以及在三级缩放下的样子。主体永远是标准圆角矩形，圆角超过短边一半就是胶囊或圆，所以没有单独的形状字段。皮肤**全部是主题数据**：`[skin.<名>]`。只有出现一种新装饰图元时，才在 `kb-scene/src/skins/`（和 `lab/skins/`）各加一个文件。
+- 内容槽：标题、副标题、正文、清单、图片、来源、公式、数量、类型标签。笔记只有标题和正文，其余的槽从正文 Markdown 里认（`- [ ]` 清单、`$$…$$` 公式、Markdown 图片语法 → 图片、`— ` 来源、`*一行斜体*` 副标题；标题以问号结尾带问号章；数量 = 包含的子节点数），规则在 `kb-scene/src/content.rs`。折行在场景里按字号估宽度做（`measure.rs`），排版高度两边一致。
 - 任何功能都能穿任何皮肤。皮肤声明自己能放哪些内容槽；功能的内容槽放不下时，按皮肤规定的顺序截断，不报错。
-- 选皮肤也走 5.2 的分层：主题里每个功能有默认皮肤 `[kind.<名>] skin = "..."` → 区域 → 实例（`style` 命令写 `skin`）。同一个功能在不同区域、不同风格里可以穿不同皮肤。
+- 选皮肤也走 5.2 的分层：主题里每个功能有默认皮肤 `[kind.<名>] skin = "..."` → 区域 → 实例（`style` 命令写 `skin`）。样式层：`[node.<级>]` → 皮肤 → 功能 → 区域 → 实例 → 状态。同一个功能在不同区域、不同风格里可以穿不同皮肤。
 - 风格（一整份主题）= 一组皮肤加调色、字体、笔触。换风格不改任何功能。
 
 ## 5.3 语义缩放：一个形状，三组参数
@@ -151,4 +154,4 @@ selection = "#3b6cf633"
 
 ## 8.4 视觉方向（负责人已定大方向）
 
-手绘、多色、柔和、低饱和。共用调色：纸底 #F4EFE6，文字 #3E3A35，次要文字 #6B645B；六色（浅底 / 线色 / 中间色）雾蓝 #DCE4EA #8FA6B8 #CAD6DF、鼠尾草 #E1E8DB #9BAE92 #D3DDCB、陶土 #F0E0D5 #C99A7E #E9CFBF、淡紫 #E6E0EC #A99BB8 #D9D0E3、燕麦 #F1E8D0 #CDB57E #EADBB5、灰粉 #F0DFE0 #C9A0A4 #E8CDCF。卡片类型标签在卡片底部。**形状必须标准**（几何准确），手绘感只来自铅笔笔触：主题 `[pencil]` 的 `passes`（1–3 遍细线叠加）、`jitter`（≤0.5 屏幕像素的细小抖动）、`width_var`（线宽 ±15%）、`overshoot`（拐角出头），种子取元素 id，全为 0 即干净直线。卡片形状是皮肤数据 `[skin.<名>] shape = card | note | pill | circle`（见 5.2a），以后再加种类只改数据或加一个形状。具体变体（线条 / 水彩 / 方格本 / 便签）待负责人选，都只是主题数据，P1 先按"线条·中等"做默认主题。
+手绘、多色、柔和、低饱和。共用调色：纸底 #F4EFE6，文字 #3E3A35，次要文字 #6B645B；六色（浅底 / 线色 / 中间色）雾蓝 #DCE4EA #8FA6B8 #CAD6DF、鼠尾草 #E1E8DB #9BAE92 #D3DDCB、陶土 #F0E0D5 #C99A7E #E9CFBF、淡紫 #E6E0EC #A99BB8 #D9D0E3、燕麦 #F1E8D0 #CDB57E #EADBB5、灰粉 #F0DFE0 #C9A0A4 #E8CDCF。卡片类型标签在卡片底部。**形状必须标准**（几何准确），手绘感只来自铅笔笔触：主题 `[pencil]` 的 `passes`（1–3 遍细线叠加）、`jitter`（≤0.5 屏幕像素的细小抖动）、`width_var`（线宽 ±15%）、`overshoot`（拐角出头），种子取元素 id，全为 0 即干净直线。卡片样子是皮肤数据 `[skin.<名>]`（见 5.2a），尖角处自动出头，圆角处不出头。具体变体（线条 / 水彩 / 方格本 / 便签）待负责人选，都只是主题数据，P1 先按"线条·中等"做默认主题。

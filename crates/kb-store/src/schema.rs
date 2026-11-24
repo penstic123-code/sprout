@@ -9,10 +9,10 @@ use rusqlite::Connection;
 
 use crate::err::{fail, Res};
 
-/// 派生表的结构版本。2：node_index 加 stamp 列（按戳增量索引）。
-const DERIVED_VERSION: i64 = 2;
+/// 派生表的结构版本。2：node_index 加 stamp 列（按戳增量索引）。3：加 embedding 表。
+const DERIVED_VERSION: i64 = 3;
 
-const DROP_DERIVED: &str = "DROP TABLE IF EXISTS node_index; DROP TABLE IF EXISTS edge_index; DROP TABLE IF EXISTS fts;";
+const DROP_DERIVED: &str = "DROP TABLE IF EXISTS node_index; DROP TABLE IF EXISTS edge_index; DROP TABLE IF EXISTS fts; DROP TABLE IF EXISTS embedding;";
 
 /// 建表；派生表版本不符时先丢掉派生表。之后的重建（Core::rebuild）会把内容填回来。
 pub fn prepare(c: &Connection) -> Res<()> {
@@ -55,4 +55,6 @@ CREATE TABLE IF NOT EXISTS edge_index(src TEXT NOT NULL, kind TEXT NOT NULL, ty 
 CREATE INDEX IF NOT EXISTS edge_index_src ON edge_index(src);
 -- fts 的 rowid 和 node_index 的 rowid 相同：按 rowid 删，不用扫全表（id 列不建索引）。
 CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(id UNINDEXED, title, body);
+-- 向量：一个块一行（design/retrieval.md）。
+CREATE TABLE IF NOT EXISTS embedding(node_id TEXT NOT NULL, block INTEGER NOT NULL, hash TEXT NOT NULL, model TEXT NOT NULL, dim INTEGER NOT NULL, vec BLOB NOT NULL, PRIMARY KEY(node_id, block));
 ";

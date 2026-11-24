@@ -15,6 +15,7 @@ members = [
     "crates/kb-cli",
     "crates/kb-ai",
     "crates/kb-mcp",
+    "crates/kb-retrieval",
 ]
 
 [workspace.package]
@@ -33,6 +34,7 @@ kb-render = { path = "crates/kb-render" }
 kb-store = { path = "crates/kb-store" }
 kb-command = { path = "crates/kb-command" }
 kb-ai = { path = "crates/kb-ai" }
+kb-retrieval = { path = "crates/kb-retrieval" }
 # 外部（P0 实验 8.1 实测锁定）
 winit = "=0.30.13"
 wgpu = "=30.0.2"
@@ -64,6 +66,13 @@ keyring = "=4.2.0"
 # MCP 服务器（P7 包 ③）：stdio；tokio 只在 kb-mcp 里用，命令层照旧同步。2026-11-24 查 crates.io 最新稳定版
 rmcp = { version = "=3.11.0", default-features = false }
 tokio = { version = "=1.54.1", default-features = false }
+
+# 检索（P6b）：本地向量模型用 candle（纯 Rust，不带 DLL）；tokenizers 不用默认特性，免得编 onig（C）。2026-11-24 查 crates.io
+candle-core = "=0.11.1"
+candle-nn = "=0.11.1"
+candle-transformers = "=0.11.1"
+tokenizers = { version = "=0.23.2", default-features = false, features = ["fancy-regex"] }
+rayon = "=1.12.0"
 
 [profile.dev]
 opt-level = 1

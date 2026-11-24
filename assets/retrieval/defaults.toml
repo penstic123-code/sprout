@@ -1,0 +1,26 @@
+# 检索默认设置。知识库文件夹里的 settings.toml 的 [retrieval] 表逐项覆盖。
+[retrieval]
+# 用哪个向量模型（registry.rs 里登记的名字）：bge-small-zh 或 fake（测试用）。
+embedder = "bge-small-zh"
+# 全文和向量各取多少条再合并。
+top_k = 20
+# RRF 的平滑常数（论文值 60）。
+rrf_k = 60
+# 沿关系扩展最多带进多少个邻居。
+related = 3
+# 返回内容的 token 预算；token 数按字数估（一个字算一个，对中文准、对英文偏大）。
+budget_tokens = 2000
+# 命中片段最长多少字。
+snippet_chars = 120
+# 一次算多少个块的向量，每批写一次库。
+batch = 16
+
+[retrieval.bge]
+model = "bge-small-zh-v1.5"
+# 模型文件的官方下载地址（Hugging Face），第一次使用时下载到 %APPDATA%\knowledge-engine\models\<model>\。
+base_url = "https://huggingface.co/BAAI/bge-small-zh-v1.5/resolve/main"
+files = ["config.json", "tokenizer.json", "model.safetensors"]
+max_tokens = 512
+# 搜索问句前加的指令（bge 官方建议，正文块不加）。
+query_prefix = "为这个句子生成表示以用于检索相关文章："
+download_timeout_secs = 600

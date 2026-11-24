@@ -7,6 +7,8 @@
 //!   kb-app --shots <目录>     不开窗口，把几个缩放级别、两种窗口尺寸画成 PNG
 //!   kb-app --fake --bench     不开窗口，量拖动 500 张卡时每帧的时间
 //!   kb-app --theme <文件>     用户主题文件（默认是程序旁边的 theme.toml）
+//!   kb-app --style <名>       内置风格（chalk、blueprint、kraft、ink、bauhaus、riso），盖在默认主题上
+//!   kb-app --style-shots <目录>  不开窗口，每种风格画一张白板、一张"功能 × 皮肤"矩阵
 
 mod ai;
 mod bench;
@@ -25,6 +27,7 @@ mod surface;
 mod themes;
 mod ui_input;
 mod vault;
+mod wall;
 mod window;
 
 use std::sync::Arc;
@@ -32,24 +35,30 @@ use std::sync::Arc;
 use kb_store::Feed;
 
 /// 带值的开关，它们的值不算知识库文件夹。
-const VALUED: [&str; 3] = ["--close", "--shots", "--theme"];
+const VALUED: [&str; 5] = ["--close", "--shots", "--theme", "--style", "--style-shots"];
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let arg = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1).cloned());
     let folder = args.iter().enumerate().find(|(i, a)| !a.starts_with("--") && (*i == 0 || !VALUED.contains(&args[i - 1].as_str()))).map(|(_, a)| a.into());
 
-    let files = themes::Files::new(arg("--theme").map(Into::into));
+    let files = themes::Files::new(arg("--theme").map(Into::into), arg("--style"));
     // 假数据和知识库都通过 Feed 给画面：画面只管"拿最新快照、有更新就重画"。
     let (feed, vault) = if args.iter().any(|a| a == "--fake") {
         (Arc::new(Feed::new(fake::snapshot())), None)
     } else {
         let folder: std::path::PathBuf = folder.unwrap_or_else(vault::default_folder);
         let v = vault::open(&folder);
+        if !args.iter().any(|a| a == "--shots" || a == "--bench") {
+            vault::attach_retrieval(&v, &folder);
+        }
         (v.feed(), Some((Arc::new(kb_command::Engine::new(v)), folder)))
     };
     if args.iter().any(|a| a == "--bench") {
         return bench::run(&feed.load_full(), &files);
+    }
+    if let Some(dir) = arg("--style-shots") {
+        return shots::styles(&feed.load_full(), &files, dir.as_ref());
     }
     match arg("--shots") {
         Some(dir) => shots::run(&feed, vault, &files, dir.as_ref()),

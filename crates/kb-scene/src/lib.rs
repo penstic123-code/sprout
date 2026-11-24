@@ -2,17 +2,21 @@
 //! 全部来自 kb-theme；过渡交给 kb-motion。
 
 pub mod board;
+pub mod content;
 pub mod draw;
 pub mod edge;
 pub mod hit;
 pub mod lod;
+pub mod measure;
 pub mod noise;
 pub mod node;
-pub mod outline;
+pub mod painter;
+pub mod paper;
+pub mod path;
 pub mod pencil;
-pub mod shape;
-pub mod ui;
 pub mod skins;
+pub mod slots;
+pub mod ui;
 pub mod viewport;
 
 pub use board::Board;

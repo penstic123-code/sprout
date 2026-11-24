@@ -1,0 +1,84 @@
+//! 折行：按字号估宽度、折行、超出最大行数时末尾加省略号。规则同实验室 lab/text.js
+//! （中文逐字可断、西文按词断、句号逗号不放行首）。
+//! 场景层不碰字体文件，所以宽度按字符类别估（中日韩全角 1 个字号宽，西文按常见字体的平均宽度），
+//! 估得略宽，渲染器拿到折好的行不会再折。排出的行数决定内容槽的高度，所以槽的排版在这里就定了。
+
+/// 一个字符大约多宽，单位是字号。
+fn em(c: char) -> f32 {
+    match c {
+        '\u{2E80}'..='\u{9FFF}' | '\u{F900}'..='\u{FAFF}' | '\u{FF00}'..='\u{FFEF}' => 1.0,
+        ' ' => 0.3,
+        'i' | 'l' | 'j' | 't' | 'f' | 'r' | '.' | ',' | ';' | ':' | '!' | '\'' | '|' => 0.34,
+        'm' | 'w' | 'M' | 'W' => 0.86,
+        'A'..='Z' | '0'..='9' => 0.64,
+        'a'..='z' => 0.55,
+        _ => 0.62,
+    }
+}
+
+pub fn width(s: &str, size: f32) -> f32 {
+    s.chars().map(em).sum::<f32>() * size
+}
+
+fn cjk(c: char) -> bool {
+    em(c) >= 1.0
+}
+
+/// 不能放在行首的标点。
+fn closing(c: char) -> bool {
+    "，。、；：！？）》」』”’,.;:!?)".contains(c)
+}
+
+/// 切成可断开的小段：中文一字一段，西文一个词连同后面的空格一段。
+fn tokens(para: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut start = None;
+    for (i, c) in para.char_indices() {
+        if cjk(c) {
+            if let Some(s) = start.take() {
+                out.push(&para[s..i]);
+            }
+            out.push(&para[i..i + c.len_utf8()]);
+        } else if start.is_none() {
+            start = Some(i);
+        } else if c != ' ' && para[..i].ends_with(' ') {
+            out.push(&para[start.unwrap_or(i)..i]);
+            start = Some(i);
+        }
+    }
+    if let Some(s) = start {
+        out.push(&para[s..]);
+    }
+    out
+}
+
+/// 折成最多 max_lines 行，max_w 和 size 同一单位。
+pub fn wrap(text: &str, size: f32, max_w: f32, max_lines: usize) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for para in text.split('\n') {
+        let mut line = String::new();
+        for t in tokens(para) {
+            let starts_closing = t.chars().next().is_some_and(closing);
+            if !line.is_empty() && width(&format!("{line}{t}"), size) > max_w && !starts_closing {
+                lines.push(line.trim_end().to_string());
+                line = t.trim_start().to_string();
+            } else {
+                line.push_str(t);
+            }
+        }
+        lines.push(line);
+        if lines.len() > max_lines {
+            break;
+        }
+    }
+    if lines.len() > max_lines {
+        lines.truncate(max_lines);
+        if let Some(last) = lines.last_mut() {
+            while !last.is_empty() && width(&format!("{last}…"), size) > max_w {
+                last.pop();
+            }
+            last.push('…');
+        }
+    }
+    lines
+}

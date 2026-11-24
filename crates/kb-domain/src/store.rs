@@ -4,7 +4,7 @@ use std::{fmt, sync::Arc};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Change, Id, Message, Session, Snapshot};
+use crate::{retrieval::text_hits, Change, Hit, Id, Message, SearchMode, Session, Snapshot};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -70,6 +70,10 @@ pub trait Store: Send + Sync {
     fn apply(&self, op: Operation) -> Result<u64, StoreError>;
     /// 全文搜索，按相关度排序。
     fn search(&self, query: &str, limit: usize) -> Result<Vec<Id>, StoreError>;
+    /// 检索（命令层 `search` 的入口）：装了向量检索就混合，否则只用全文。
+    fn retrieve(&self, query: &str, limit: usize, _mode: SearchMode) -> Result<Vec<Hit>, StoreError> {
+        text_hits(self, query, limit)
+    }
     fn op(&self, id: &str) -> Result<Option<OpRecord>, StoreError>;
     /// 版本号大于 `rev` 的操作，从旧到新。
     fn ops_after(&self, rev: u64) -> Result<Vec<OpRecord>, StoreError>;

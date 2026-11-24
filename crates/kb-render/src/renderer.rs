@@ -4,27 +4,29 @@
 use kb_scene::DrawList;
 use vello::{AaConfig, AaSupport, RenderParams, RendererOptions, Scene, peniko::Color};
 
-use crate::{encode, text::TextCache};
+use crate::{encode, text::TextCache, tiles::Tiles};
 
 pub struct Renderer {
     vello: vello::Renderer,
     scene: Scene,
     text: TextCache,
+    tiles: Tiles,
 }
 
 impl Renderer {
     pub fn new(device: &wgpu::Device) -> Self {
         let opts = RendererOptions { antialiasing_support: AaSupport::area_only(), ..Default::default() };
         let vello = vello::Renderer::new(device, opts).expect("vello 初始化失败");
-        Self { vello, scene: Scene::new(), text: TextCache::default() }
+        Self { vello, scene: Scene::new(), text: TextCache::default(), tiles: Tiles::default() }
     }
 
     pub fn render(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, list: &DrawList, target: &wgpu::TextureView, size: [u32; 2]) {
         self.scene.reset();
         for p in &list.items {
-            encode::prim(&mut self.scene, &mut self.text, p);
+            encode::prim(&mut self.scene, &mut self.text, &mut self.tiles, p);
         }
         self.text.sweep();
+        self.tiles.sweep();
         let params = RenderParams {
             base_color: Color::new(list.background),
             width: size[0],
