@@ -185,6 +185,12 @@ impl ChatPane {
                     if !self.latest.remove(&i) {
                         self.latest.insert(i);
                     }
+                } else if id == view::id("list").part("accept") {
+                    // 待确认的确认按钮：发出去执行；按钮先亮起来（撤销后重开会话会再出现）。
+                    if let Some(Entry::Proposal { message, index, accepted: accepted @ false, .. }) = self.entries.get_mut(i) {
+                        *accepted = true;
+                        todo.push(Intent::Send(Request::Accept { message: *message, index: *index }));
+                    }
                 } else if let (true, Some(Entry::Canvas { region, .. })) = (id == view::id("list"), self.entries.get(i)) {
                     todo.push(Intent::Focus(*region));
                 }

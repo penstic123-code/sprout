@@ -167,7 +167,7 @@ impl Board {
             let deep = !map::visible(&self.tree, node.id, upper, levels, focus.is_some());
             let states: Vec<&str> =
                 [(hover, "hover"), (selected, "selected"), (deep, "deep"), (faded, "faded")].into_iter().filter(|(on, _)| *on).map(|(_, s)| s).collect();
-            let look = theme.look(level, &node.kind, region, own, Some(status_name(node.status)), &states);
+            let look = theme.look(level, &node.kind, region, own, Some(node.status.word()), &states);
             let target = look.style;
             let cause = if lod_changed {
                 "lod"
@@ -291,14 +291,6 @@ impl Board {
             Pen { pencil: &theme.pencil, color: sel.color.0, width: sel.width * dpr, dpr, seed: 0 }.border(&mut items, m, 0.0, dpr, true);
         }
         Frame { list: DrawList { background: theme.global.background.0, items }, edit, animating: self.motion.sweep() | self.shift.sweep() | labels_animating }
-    }
-}
-
-/// 主题 [status.<名>] 用的名字。
-fn status_name(s: Status) -> &'static str {
-    match s {
-        Status::Draft => "draft",
-        Status::Confirmed => "confirmed",
     }
 }
 

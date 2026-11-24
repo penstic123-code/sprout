@@ -80,6 +80,11 @@ pub fn shift(engine: &Engine, instance: kb_domain::Id, pos: [f64; 2]) {
     exec(engine, vec![json!({ "name": "move", "args": { "instance": instance, "pos": pos } })]);
 }
 
+/// 以用户身份执行一条命令（截图里造"整理之后、用户确认过"用）。
+pub fn act(engine: &Engine, name: &str, args: Value) {
+    exec(engine, vec![json!({ "name": name, "args": args })]);
+}
+
 fn exec(engine: &Engine, commands: Vec<Value>) -> Vec<Value> {
     if commands.is_empty() {
         return Vec::new();

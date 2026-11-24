@@ -25,8 +25,7 @@ pub fn put(c: &Connection, note: &Note, path: &str, stamp: &str, links: &[(Strin
     let n = &note.node;
     del(c, n.id)?;
     let id = n.id.to_string();
-    let status = serde_json::to_value(n.status).expect("枚举必能转 JSON");
-    let row = c.prepare_cached("INSERT INTO node_index VALUES(?1,?2,?3,?4,?5,?6)")?.insert(params![id, n.title, n.kind, status.as_str(), path, stamp])?;
+    let row = c.prepare_cached("INSERT INTO node_index VALUES(?1,?2,?3,?4,?5,?6)")?.insert(params![id, n.title, n.kind, n.status.word(), path, stamp])?;
     let mut edge = c.prepare_cached("INSERT INTO edge_index VALUES(?1,?2,?3,?4)")?;
     for (target, to) in links {
         match to {

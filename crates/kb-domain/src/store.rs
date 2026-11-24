@@ -74,6 +74,10 @@ pub trait Store: Send + Sync {
     fn retrieve(&self, query: &str, limit: usize, _mode: SearchMode) -> Result<Vec<Hit>, StoreError> {
         text_hits(self, query, limit)
     }
+    /// 向量近邻（见 `Retriever::similar`）；没装向量检索就是空的。
+    fn similar(&self, _id: Id, _k: usize) -> Result<Vec<(Id, f32)>, StoreError> {
+        Ok(Vec::new())
+    }
     fn op(&self, id: &str) -> Result<Option<OpRecord>, StoreError>;
     /// 版本号大于 `rev` 的操作，从旧到新。
     fn ops_after(&self, rev: u64) -> Result<Vec<OpRecord>, StoreError>;

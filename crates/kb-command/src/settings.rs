@@ -10,6 +10,13 @@ const DEFAULTS: &str = include_str!("../../../assets/commands/defaults.toml");
 pub struct Settings {
     pub replay: ReplaySettings,
     pub relations: RelationSettings,
+    pub topic: TopicSettings,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct TopicSettings {
+    /// 新主题卡放在成员上方多远（世界坐标）。
+    pub gap: f64,
 }
 
 #[derive(Clone, Debug, Deserialize)]

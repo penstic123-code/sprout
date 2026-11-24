@@ -18,7 +18,7 @@
 ---
 id: 01JD...
 kind: note
-status: draft          # draft | confirmed，"发布"只改这一行
+status: draft          # draft | confirmed | merged | superseded，"发布"只改这一行
 title: 语义缩放
 relations:             # 语义关系；没写 status 的是 confirmed
   - { type: supports, to: 01JC... }
@@ -27,6 +27,8 @@ children: [01JE..., 01JF...]   # 包含（多父 DAG，写入时查环）
 ---
 正文。引用写成普通双链 [[另一篇的标题]]。
 ```
+
+`status: merged` 下一行是 `merged_into: <id>`（被并进哪张），`status: superseded` 下一行是 `superseded_by: <id>`（被哪张取代），都由自动整理写（[organize.md](organize.md) 去重、过时），撤销或把 status 改回去即恢复；缺了这一行的读作 confirmed。`kind: topic` 是整理提出的主题卡，`children` 是它的成员；主题卡 `status: confirmed` 就是用户锁定，整理不再改它的名字和成员。
 
 文件名和 id 两个都要：
 

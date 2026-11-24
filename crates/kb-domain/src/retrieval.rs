@@ -26,6 +26,9 @@ pub struct Hit {
 
 pub trait Retriever: Send + Sync {
     fn retrieve(&self, query: &str, limit: usize, mode: SearchMode) -> Result<Vec<Hit>, StoreError>;
+    /// 和某张卡向量最近的卡（不含它自己）与余弦相似度，从近到远（design/organize.md 去重的候选）。
+    /// 向量没准备好时为空。
+    fn similar(&self, id: Id, k: usize) -> Result<Vec<(Id, f32)>, StoreError>;
 }
 
 /// 只用全文的检索：没有装向量检索时 `Store::retrieve` 的默认做法。

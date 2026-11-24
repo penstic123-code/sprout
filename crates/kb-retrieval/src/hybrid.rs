@@ -46,6 +46,18 @@ impl Retriever for Retrieval {
         hits.extend(self.neighbors(&snap, &hits));
         Ok(self.within_budget(hits))
     }
+
+    /// 拿这张卡的标题加第一段当正文算一个向量（不是问句，所以不加问句前缀），在索引里找最近的块，每张卡留最近的一块。
+    fn similar(&self, id: Id, k: usize) -> Result<Vec<(Id, f32)>, StoreError> {
+        let (Some(store), Some(e)) = (self.store.upgrade(), self.embedder.get()) else { return Ok(Vec::new()) };
+        let snap = store.snapshot();
+        let Some(n) = snap.nodes.get(&id) else { return Ok(Vec::new()) };
+        let text = blocks::split(n).iter().take(2).map(|b| b.text.as_str()).collect::<Vec<_>>().join("\n");
+        let q = e.embed(&[text]).map_err(StoreError::Failed)?.remove(0);
+        let mut seen = HashSet::from([id]);
+        let near = self.index.read().expect("索引锁坏了").top(&q, k * 3);
+        Ok(near.into_iter().filter(|(n, _, _)| seen.insert(*n)).map(|(n, _, s)| (n, s)).take(k).collect())
+    }
 }
 
 /// 扩展只走已确认的关系和够有把握的提议；被拒绝的不走（它们留在文件里只当记忆）。

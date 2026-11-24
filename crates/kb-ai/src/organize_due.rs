@@ -26,7 +26,7 @@ mod tests {
     use super::*;
 
     fn at(time: &str) -> OrganizeSettings {
-        OrganizeSettings { time: time.into(), max_tool_calls: 1, tools_exclude: vec![] }
+        OrganizeSettings { time: time.into(), ..crate::Settings::load(None).expect("默认设置").organize }
     }
 
     #[test]

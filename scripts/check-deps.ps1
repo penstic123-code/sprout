@@ -15,17 +15,18 @@ $allowed = @{
     'kb-ui'      = @('kb-theme', 'kb-motion', 'kb-scene')
     'kb-render'  = @('kb-scene')
     'kb-layout'  = @('kb-domain')
+    'kb-graph'   = @('kb-domain')
     'kb-store'   = @('kb-domain', 'kb-settings')
     'kb-retrieval' = @('kb-domain', 'kb-settings')
     'kb-command' = @('kb-domain', 'kb-settings')
-    'kb-ai'      = @('kb-domain', 'kb-command', 'kb-settings')
+    'kb-ai'      = @('kb-domain', 'kb-command', 'kb-settings', 'kb-graph')
     'kb-mcp'     = @('kb-domain', 'kb-command', 'kb-store', 'kb-retrieval')
 }
 # 规则二（查：kb-command 的依赖里有没有 kb-store；防：命令层绕过 kb_domain::Store 接口直接写库，
 # 那样 CLI、AI、界面就会各有一条写入路径）。规则一的表已经不允许，这里单独写出来，挡住"顺手加进白名单"。
 $forbidden = @(@('kb-command', 'kb-store'))
 # 规则三（查：纯逻辑 crate 的外部依赖；防：类型、规则、绘制清单这些层里混进 GPU、窗口、数据库、异步）。
-$pure = @('kb-domain', 'kb-settings', 'kb-theme', 'kb-motion', 'kb-scene', 'kb-ui', 'kb-layout', 'kb-command')
+$pure = @('kb-domain', 'kb-settings', 'kb-theme', 'kb-motion', 'kb-scene', 'kb-ui', 'kb-layout', 'kb-graph', 'kb-command')
 $heavy = @('wgpu', 'vello', 'parley', 'egui', 'egui-wgpu', 'egui-winit', 'winit', 'rusqlite', 'tokio')
 
 $meta = cargo metadata --format-version 1 --no-deps --manifest-path "$root\Cargo.toml" | ConvertFrom-Json
