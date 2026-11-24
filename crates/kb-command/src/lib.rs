@@ -16,6 +16,7 @@ use kb_domain::{Actor, Operation, Store, StoreError};
 use serde_json::{json, Value};
 
 pub use command::{Command, Cx, Plan};
+pub use commands::TOPIC_KIND;
 pub use settings::Settings;
 pub use summary::{board_summary, canvas_summary};
 pub use tool_schema::{describe, tool_specs, ToolSpec};
@@ -82,10 +83,8 @@ impl Engine {
 
     /// 执行一个命令。写入类的结果里带 `op`（操作 id，撤销用）和 `rev`。
     pub fn exec(&self, name: &str, args: Value, ctx: &Ctx) -> Result<Value, Error> {
-        let cmd = commands::find(name).ok_or_else(|| Error::Unknown(name.into()))?;
-        crate::schema::validate(&cmd.schema(), &args).map_err(Error::Plan)?;
         let snap = self.store.snapshot();
-        let plan = cmd.plan(&Cx { snap: &snap, store: &*self.store, replay: &self.replay, settings: &self.settings, ctx }, args).map_err(Error::Plan)?;
+        let plan = self.plan(&snap, name, args, ctx)?;
         let mut out = plan.output;
         let (op, rev) = if plan.changes.is_empty() {
             (None, snap.rev)
@@ -108,6 +107,17 @@ impl Engine {
             }
         }
         Ok(out)
+    }
+
+    /// 只算 plan、不写入（commands.md 4.1 `preview`）：整理把大改动记成"待确认"之前用它校验参数和当前状态。
+    pub fn preview(&self, name: &str, args: Value, ctx: &Ctx) -> Result<Value, Error> {
+        Ok(self.plan(&self.store.snapshot(), name, args, ctx)?.output)
+    }
+
+    fn plan(&self, snap: &kb_domain::Snapshot, name: &str, args: Value, ctx: &Ctx) -> Result<Plan, Error> {
+        let cmd = commands::find(name).ok_or_else(|| Error::Unknown(name.into()))?;
+        crate::schema::validate(&cmd.schema(), &args).map_err(Error::Plan)?;
+        cmd.plan(&Cx { snap, store: &*self.store, replay: &self.replay, settings: &self.settings, ctx }, args).map_err(Error::Plan)
     }
 }
 

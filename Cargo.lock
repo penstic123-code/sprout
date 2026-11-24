@@ -2405,6 +2405,7 @@ version = "0.1.0"
 dependencies = [
  "kb-command",
  "kb-domain",
+ "kb-graph",
  "kb-settings",
  "keyring",
  "reqwest",
@@ -2468,6 +2469,13 @@ name = "kb-domain"
 version = "0.1.0"
 dependencies = [
  "serde",
+]
+
+[[package]]
+name = "kb-graph"
+version = "0.1.0"
+dependencies = [
+ "kb-domain",
 ]
 
 [[package]]
@@ -2551,10 +2559,12 @@ dependencies = [
  "arc-swap",
  "kb-command",
  "kb-domain",
+ "kb-settings",
  "notify",
  "rusqlite",
  "serde",
  "serde_json",
+ "toml",
  "ulid",
 ]
 

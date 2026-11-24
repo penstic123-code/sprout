@@ -15,7 +15,7 @@ struct Args {
 }
 
 /// 包含必须是 DAG：从 `start` 沿包含边能走到 `goal` 就是环。
-fn reaches(snap: &Snapshot, start: Id, goal: Id) -> bool {
+pub fn reaches(snap: &Snapshot, start: Id, goal: Id) -> bool {
     let mut seen = vec![start];
     let mut i = 0;
     while let Some(&at) = seen.get(i) {

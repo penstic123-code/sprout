@@ -5,7 +5,7 @@ use std::{
     sync::{Arc, OnceLock, RwLock, Weak},
 };
 
-use kb_domain::{Hit, Id, Node, Retriever, SearchMode, Snapshot, StoreError, VectorStore};
+use kb_domain::{Hit, Id, Node, Relation, RelationStatus, Retriever, SearchMode, Snapshot, StoreError, VectorStore};
 
 use crate::{blocks, embedder::Embedder, fusion::rrf, nearest::Nearest, settings::Settings, tokens};
 
@@ -46,6 +46,42 @@ impl Retriever for Retrieval {
         hits.extend(self.neighbors(&snap, &hits));
         Ok(self.within_budget(hits))
     }
+
+    /// 拿这张卡的标题加第一段当正文算一个向量（不是问句，所以不加问句前缀），在索引里找最近的块，每张卡留最近的一块。
+    fn similar(&self, id: Id, k: usize) -> Result<Vec<(Id, f32)>, StoreError> {
+        let (Some(store), Some(e)) = (self.store.upgrade(), self.embedder.get()) else { return Ok(Vec::new()) };
+        let snap = store.snapshot();
+        let Some(n) = snap.nodes.get(&id) else { return Ok(Vec::new()) };
+        let text = blocks::split(n).iter().take(2).map(|b| b.text.as_str()).collect::<Vec<_>>().join("\n");
+        let q = e.embed(&[text]).map_err(StoreError::Failed)?.remove(0);
+        let mut seen = HashSet::from([id]);
+        let near = self.index.read().expect("索引锁坏了").top(&q, k * 3);
+        Ok(near.into_iter().filter(|(n, _, _)| seen.insert(*n)).map(|(n, _, s)| (n, s)).take(k).collect())
+    }
+}
+
+/// 扩展只走已确认的关系和够有把握的提议；被拒绝的不走（它们留在文件里只当记忆）。
+fn walkable(r: &Relation, min_confidence: f32) -> bool {
+    match r.status {
+        RelationStatus::Confirmed => true,
+        RelationStatus::Suggested => r.confidence() >= min_confidence,
+        RelationStatus::Rejected => false,
+    }
+}
+
+/// 种子节点沿可走的关系各扩一层，返回新邻居的 id（不含种子），最多 `limit` 个。
+fn expand(snap: &Snapshot, seeds: &[Id], limit: usize, min_confidence: f32) -> Vec<Id> {
+    let mut seen: HashSet<Id> = seeds.iter().copied().collect();
+    let mut out = Vec::new();
+    for &id in seeds {
+        for r in snap.relations.iter().filter(|r| (r.from == id || r.to == id) && walkable(r, min_confidence)) {
+            let other = if r.from == id { r.to } else { r.from };
+            if out.len() < limit && snap.nodes.contains_key(&other) && seen.insert(other) {
+                out.push(other);
+            }
+        }
+    }
+    out
 }
 
 impl Retrieval {
@@ -56,22 +92,15 @@ impl Retrieval {
         pick.map(|b| b.text.chars().take(self.settings.snippet_chars).collect()).unwrap_or_default()
     }
 
-    /// 命中节点的直接邻居（任何关系、两个方向），最多 `related` 个，片段取开头。
+    /// 命中节点的直接邻居（两个方向），最多 `related` 个，片段取开头。
     fn neighbors(&self, snap: &Snapshot, hits: &[Hit]) -> Vec<Hit> {
-        let have: HashSet<Id> = hits.iter().map(|h| h.id).collect();
-        let mut seen = have.clone();
-        let mut out = Vec::new();
-        for h in hits {
-            for r in snap.relations.iter().filter(|r| r.from == h.id || r.to == h.id) {
-                let other = if r.from == h.id { r.to } else { r.from };
-                if out.len() < self.settings.related && seen.insert(other) {
-                    if let Some(n) = snap.nodes.get(&other) {
-                        out.push(Hit { id: n.id, snippet: self.snippet(n, "", None), related: true });
-                    }
-                }
-            }
-        }
-        out
+        let s = &self.settings;
+        let seeds: Vec<Id> = hits.iter().map(|h| h.id).collect();
+        expand(snap, &seeds, s.related, s.suggested_min_confidence)
+            .into_iter()
+            .filter_map(|id| snap.nodes.get(&id))
+            .map(|n| Hit { id: n.id, snippet: self.snippet(n, "", None), related: true })
+            .collect()
     }
 
     /// 从前往后累加，超出预算就停；第一条总是留着。
@@ -86,5 +115,30 @@ impl Retrieval {
             out.push(h);
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use kb_domain::{Actor, RelationKind, Source, Status};
+
+    use super::*;
+
+    fn node(n: u128) -> Node {
+        Node { id: Id(n), kind: "note".into(), status: Status::default(), title: format!("n{n}"), body: String::new() }
+    }
+
+    fn rel(to: u128, status: RelationStatus, confidence: f32) -> Relation {
+        let source = Some(Source { by: Actor::Ai, model: None, confidence, evidence: String::new(), version: String::new() });
+        Relation { from: Id(1), to: Id(to), kind: RelationKind::Semantic("支持".into()), status, source }
+    }
+
+    /// 被拒绝的关系和低把握的提议不进扩展；已确认和高把握的提议进。
+    #[test]
+    fn expansion_skips_rejected_and_weak_suggestions() {
+        let mut snap = Snapshot::default();
+        snap.nodes = (1..=5).map(|n| (Id(n), node(n))).collect();
+        snap.relations = vec![rel(2, RelationStatus::Rejected, 0.99), rel(3, RelationStatus::Suggested, 0.2), rel(4, RelationStatus::Suggested, 0.9), rel(5, RelationStatus::Confirmed, 0.0)];
+        assert_eq!(expand(&snap, &[Id(1)], 10, 0.7), vec![Id(4), Id(5)]);
     }
 }

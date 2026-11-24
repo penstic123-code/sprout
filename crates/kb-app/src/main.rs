@@ -12,6 +12,7 @@
 //!   kb-app --map-shots <目录>    不开窗口，地图层级和地名：几种缩放、两次换层的中间帧、每种风格一张
 //!   kb-app --p6-shots <目录>     不开窗口，连线样式、连线预算、聚焦、搜索框、草稿卡
 //!   kb-app --p5b-shots <目录>    不开窗口，进度组件（七种风格）、聊天里的进度卡、几种笔迹、圈住的卡移动后圈跟着变
+//!   kb-app --p7b2-shots <目录>   不开窗口，整理摘要的待确认按钮、主题 / 被合并 / 被取代的卡
 //!   kb-app --p7b-shots <目录>    不开窗口，建议关系的淡虚线（七种风格）、悬停的确认 / 拒绝按钮、确认之后
 
 mod ai;
@@ -33,6 +34,7 @@ mod organize_timer;
 mod p6_shots;
 mod p5b_shots;
 mod p7b_shots;
+mod p7b2_shots;
 mod search;
 mod shots;
 mod sketch;
@@ -49,7 +51,7 @@ use std::sync::Arc;
 use kb_store::Feed;
 
 /// 带值的开关，它们的值不算知识库文件夹。
-const VALUED: [&str; 9] = ["--close", "--shots", "--theme", "--style", "--style-shots", "--map-shots", "--p6-shots", "--p7b-shots", "--p5b-shots"];
+const VALUED: [&str; 10] = ["--close", "--shots", "--theme", "--style", "--style-shots", "--map-shots", "--p6-shots", "--p7b-shots", "--p5b-shots", "--p7b2-shots"];
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -63,7 +65,7 @@ fn main() {
     } else {
         let folder: std::path::PathBuf = folder.unwrap_or_else(vault::default_folder);
         let (v, engine) = vault::open(&folder);
-        if !args.iter().any(|a| a == "--shots" || a == "--bench" || a == "--p6-shots" || a == "--p7b-shots" || a == "--p5b-shots") {
+        if !args.iter().any(|a| a == "--shots" || a == "--bench" || a == "--p6-shots" || a == "--p7b-shots" || a == "--p5b-shots" || a == "--p7b2-shots") {
             vault::attach_retrieval(&v, &folder);
         }
         (v.feed(), Some((engine, folder)))
@@ -79,6 +81,9 @@ fn main() {
     }
     if let Some(dir) = arg("--p5b-shots") {
         return p5b_shots::run(&feed.load_full(), &files, dir.as_ref());
+    }
+    if let Some(dir) = arg("--p7b2-shots") {
+        return p7b2_shots::run(&files, dir.as_ref());
     }
     if let Some(dir) = arg("--p7b-shots") {
         return p7b_shots::run(&feed.load_full(), &files, dir.as_ref());

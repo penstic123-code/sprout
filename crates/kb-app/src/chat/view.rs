@@ -97,6 +97,7 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
                 Entry::Faint(t) => ChatItem::Faint(t),
                 Entry::Canvas { rev, .. } => ChatItem::Canvas { mark: l, stale: *rev < live_rev, latest: latest.contains(&i) },
                 Entry::Progress { .. } => ChatItem::Progress,
+                Entry::Proposal { label, accepted, .. } => ChatItem::Proposal { text: label, done: *accepted },
             })
             .collect();
         ui.chat_list(id("list"), list, &items, &mut *measure as &mut dyn Measure, art);

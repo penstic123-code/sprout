@@ -60,8 +60,8 @@ fn block(b: &Block) -> Option<Value> {
         }
         Block::ToolResult { id, output, is_error } => json!({ "type": "tool_result", "tool_use_id": id, "content": output, "is_error": is_error }),
         Block::Thinking { raw } => serde_json::from_str(raw).ok()?,
-        // 白板嵌入是给人看的，模型已经从 embed 的工具结果知道了。
-        Block::CanvasRef { .. } | Block::ProgressRef { .. } => return None,
+        // 白板嵌入、待确认是给人看的，模型已经从工具结果知道了。
+        Block::CanvasRef { .. } | Block::ProgressRef { .. } | Block::Proposal { .. } => return None,
     })
 }
 

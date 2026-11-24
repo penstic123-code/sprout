@@ -1,5 +1,6 @@
 //! 聊天消息列表：用户的话是靠右的气泡，AI 的文字直接排（Markdown：段落、列表、粗体、行内代码），
-//! 工具调用和状态是一行淡字，嵌入的白板是一张可点的小预览卡（画面由调用方按尺寸给）。
+//! 工具调用和状态是一行淡字，嵌入的白板是一张可点的小预览卡（画面由调用方按尺寸给），
+//! 整理留下的"待确认"是一句话加右边一个确认按钮（chat_tool_button）。
 //! 虚拟化：每条消息排好的行按（内容、宽度、主题版本）缓存，只为看得见的消息出图元；
 //! 流式时只有最后一条在变，只重排它。滚动位置记"离底部多远"，停在底部时新内容进来自动跟到底。
 //!
@@ -36,6 +37,8 @@ pub enum ChatItem<'a> {
     Canvas { mark: &'a str, stale: bool, latest: bool },
     /// 嵌入的进度卡（ProgressRef）：画面由 art 给，样子在主题 [component.progress]，高度取它的 size。
     Progress,
+    /// 待确认的改动：一句话 + 确认按钮；done = 已确认（按钮亮着、不能再点）。
+    Proposal { text: &'a str, done: bool },
 }
 
 /// 一条消息排好的样子，排版单位，相对消息左上角。
@@ -56,6 +59,7 @@ struct Looks {
     canvas: NodeStyle,
     /// 进度卡的高（排版单位）。
     progress: f32,
+    button: NodeStyle,
 }
 
 impl Looks {
@@ -85,7 +89,7 @@ impl Looks {
 impl Ui<'_> {
     /// art(i, 尺寸)：第 i 条（白板）在这个物理像素尺寸下的画面，按原点 (0, 0) 画好；只对看得见的白板调用。
     /// 还没有画面（在取）返回 None：先显示卡片的底，画面到了再淡入。
-    /// 点白板发 Picked(id, i)；点角上的"当前"发 Picked(id.part("now"), i)。
+    /// 点白板发 Picked(id, i)；点角上的"当前"发 Picked(id.part("now"), i)；点待确认的确认按钮发 Picked(id.part("accept"), i)。
     pub fn chat_list(&mut self, id: Id, rect: Rect, items: &[ChatItem], m: &mut dyn Measure, art: &mut dyn FnMut(usize, [f32; 2]) -> Option<Arc<Vec<Prim>>>) {
         let looks = Looks {
             text: self.theme.ui_style("chat_text", &[]),
@@ -93,6 +97,7 @@ impl Ui<'_> {
             tool: self.theme.ui_style("chat_tool", &[]),
             canvas: self.theme.ui_style("chat_canvas", &[]),
             progress: self.theme.component_style("progress", "").size[1],
+            button: self.theme.ui_style("chat_tool_button", &[]),
         };
         let d = self.dpr;
         // 右边始终让出滑块宽再加同样宽的空：气泡、预览卡不和滑块叠在一起，出现滚动条时也不用重排。
@@ -177,6 +182,18 @@ impl Ui<'_> {
                             }
                         }
                     }
+                    ChatItem::Proposal { done, .. } => {
+                        ui.lines(l, at(0.0, y0), &looks, &looks.text.body);
+                        let [bw, bh] = looks.button.size;
+                        let [_, yy] = at(0.0, y0);
+                        let r = [right - bw * d, yy, right, yy + bh * d];
+                        let bid = id.child(i).part("accept");
+                        let (resp, drawn, s) = ui.pressable(bid, r, "chat_tool_button", Flags { selected: done, disabled: done });
+                        ui.draw_icon(Icon::Check, drawn, fade(s.title.color.0, s.title.opacity * s.opacity));
+                        if resp.clicked {
+                            ui.emit(Event::Picked(id.part("accept"), i));
+                        }
+                    }
                 }
             }
         });
@@ -194,6 +211,7 @@ impl Ui<'_> {
         match item {
             ChatItem::User(t) | ChatItem::Ai(t) | ChatItem::Faint(t) | ChatItem::Canvas { mark: t, .. } => t.hash(&mut h),
             ChatItem::Progress => {}
+            ChatItem::Proposal { text, done } => (text, done).hash(&mut h),
         }
         (width.to_bits(), self.theme.version).hash(&mut h);
         let key = h.finish();
@@ -290,5 +308,15 @@ fn lay(item: &ChatItem, width: f32, looks: &Looks, font: &str, m: &mut dyn Measu
         }
         ChatItem::Canvas { .. } => Laid { h: looks.canvas.size[1], ..Laid::default() },
         ChatItem::Progress => Laid { h: looks.progress, ..Laid::default() },
+        // 字排在按钮左边，留一个段落间距；至少和按钮一样高。
+        ChatItem::Proposal { text, .. } => {
+            let b = &looks.text.body;
+            let tface = |_: Mark| (b.size, b.weight);
+            let avail = (width - looks.button.size[0] - looks.text.padding).max(1.0);
+            let f = flow::flow(&[(Mark::Plain, text.to_string())], avail, font, &tface, m);
+            let lh = line_of(b);
+            let lines: Vec<_> = f.lines.into_iter().enumerate().map(|(k, s)| (k as f32 * lh, 0.0, s)).collect();
+            Laid { h: (lines.len() as f32 * lh).max(looks.button.size[1]), w: f.width, lines }
+        }
     }
 }

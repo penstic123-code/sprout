@@ -26,6 +26,26 @@ pub fn note_of(snap: &Snapshot, id: Id) -> Note {
     Note { node: snap.nodes[&id].clone(), relations: semantic.chain(contains).cloned().collect() }
 }
 
+/// 关系改指之后收拾一下：去掉自环和重复的边（同一条边留先出现的），包含排在最后（规范顺序）。
+pub fn tidy(mut note: Note) -> Note {
+    let mut kept: Vec<Relation> = Vec::new();
+    for r in note.relations.drain(..) {
+        if r.from != r.to && !kept.iter().any(|k| k.same_edge(r.from, r.to, &r.kind)) {
+            kept.push(r);
+        }
+    }
+    kept.sort_by_key(|r| r.kind == RelationKind::Contains);
+    note.relations = kept;
+    note
+}
+
+/// 改过包含关系的卡：它的任何一个孩子能走回它就是成环（包含是 DAG，data.md 3.2）。
+pub fn makes_cycle(snap: &Snapshot, changes: &[Change], id: Id) -> bool {
+    let mut work = snap.clone();
+    changes.iter().for_each(|c| work.apply(c));
+    work.relations.iter().filter(|r| r.from == id && r.kind == RelationKind::Contains).any(|r| crate::commands::reaches(&work, r.to, id))
+}
+
 pub fn with_relation(mut note: Note, r: Relation) -> Note {
     note.relations.push(r);
     note.relations.sort_by_key(|r| r.kind == RelationKind::Contains);

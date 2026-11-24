@@ -8,6 +8,7 @@ publish.workspace = true
 [dependencies]
 kb-domain.workspace = true
 kb-command.workspace = true
+kb-graph.workspace = true
 kb-settings.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -5,6 +5,14 @@ use rusqlite::{params, Connection, Row};
 
 use crate::err::{fail, Res};
 
+/// 撤销、重做、历史回放碰到检查点之前的版本时的错误（命令层原样转给调用方）。
+const ARCHIVED: &str = "太久以前的操作，已归档";
+
+/// 检查点：版本号不大于它的完整记录已归档。
+fn floor(c: &Connection) -> Res<u64> {
+    c.query_row("SELECT v FROM meta WHERE k='op_floor'", [], |r| r.get::<_, i64>(0)).map(|v| v as u64).map_err(fail)
+}
+
 fn word<T: serde::Serialize>(v: &T) -> String {
     serde_json::to_value(v).expect("枚举必能转 JSON").as_str().expect("枚举序列化成字符串").to_string()
 }
@@ -60,11 +68,41 @@ fn query(c: &Connection, filter: &str, arg: &dyn rusqlite::ToSql) -> Res<Vec<OpR
 }
 
 pub fn get(c: &Connection, id: &str) -> Res<Option<OpRecord>> {
-    Ok(query(c, "id=?1", &id)?.into_iter().next())
+    if let Some(r) = query(c, "id=?1", &id)?.into_iter().next() {
+        return Ok(Some(r));
+    }
+    let archived = c.prepare_cached("SELECT 1 FROM op_archive WHERE id=?1").and_then(|mut s| s.exists([id])).map_err(fail)?;
+    if archived {
+        return Err(fail(ARCHIVED));
+    }
+    Ok(None)
 }
 
+/// 版本号大于 `rev` 的操作。`rev` 在检查点之前时，中间的记录已经没了，给出的结果会缺东西，所以报错。
 pub fn after(c: &Connection, rev: u64) -> Res<Vec<OpRecord>> {
+    if rev < floor(c)? {
+        return Err(fail(ARCHIVED));
+    }
     query(c, "rev>?1", &(rev as i64))
+}
+
+/// 归档一批（最多 `batch` 条）：只留最近 `keep` 条，也绝不动 pending 的（重启时还要重做）。
+/// 完整记录删掉、id 和版本号进 `op_archive`，检查点前移。返回是否做了事（调用方可以接着再来一批）。
+/// 分批是为了每次事务很短，不挡住写入线程上排队的写入。
+pub fn archive(c: &Connection, keep: u64, batch: u64) -> Res<bool> {
+    let newest: i64 = c.query_row("SELECT COALESCE(MAX(rev),0) FROM op_log", [], |r| r.get(0)).map_err(fail)?;
+    let first_pending: i64 = c.query_row("SELECT COALESCE(MIN(rev),?1+1) FROM op_log WHERE status='pending'", [newest], |r| r.get(0)).map_err(fail)?;
+    let cut = (newest - keep as i64).min(first_pending - 1);
+    let Some(top): Option<i64> = c
+        .query_row("SELECT MAX(rev) FROM (SELECT rev FROM op_log WHERE rev<=?1 ORDER BY rev LIMIT ?2)", params![cut, batch as i64], |r| r.get(0))
+        .map_err(fail)?
+    else {
+        return Ok(false);
+    };
+    c.execute("INSERT INTO op_archive SELECT id, rev FROM op_log WHERE rev<=?1", [top]).map_err(fail)?;
+    c.execute("DELETE FROM op_log WHERE rev<=?1", [top]).map_err(fail)?;
+    c.execute("UPDATE meta SET v=?1 WHERE k='op_floor'", [top]).map_err(fail)?;
+    Ok(true)
 }
 
 pub fn pending(c: &Connection) -> Res<Vec<OpRecord>> {

@@ -14,6 +14,9 @@ pub struct AiSettings {
     pub history_messages: usize,
     pub summary_max_items: usize,
     pub tools_exclude: Vec<String>,
+    /// 不执行、只记成"待确认"的工具（整理会话用 `[organize] confirm`；聊天为空）。
+    #[serde(default)]
+    pub hold: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -37,6 +40,28 @@ pub struct OrganizeSettings {
     pub time: String,
     pub max_tool_calls: usize,
     pub tools_exclude: Vec<String>,
+    /// 只记成"待确认"的命令。
+    pub confirm: Vec<String>,
+    pub pairs: PairSettings,
+    pub topics: TopicSettings,
+}
+
+/// 去重、过时的候选：见 ai-defaults.toml `[organize.pairs]`。
+#[derive(Clone, Debug, Deserialize)]
+pub struct PairSettings {
+    pub per_card: usize,
+    pub dup_title: f64,
+    pub dup_vector: f32,
+}
+
+/// 主题涌现：见 ai-defaults.toml `[organize.topics]`。
+#[derive(Clone, Debug, Deserialize)]
+pub struct TopicSettings {
+    pub suggested_min: f32,
+    pub resolution: f64,
+    pub min_size: usize,
+    pub keep: f64,
+    pub rewrite: f64,
 }
 
 impl OrganizeSettings {

@@ -15,6 +15,7 @@
 | P6 关系白板 | 包 ①③④⑤⑥ 已合 cacd81a，包 ② 未开始 |
 | P6b 检索 | 后端已合 e7a652f、cf6a65f、859ea73，稳健性 c9b3ad4 |
 | P7 草稿、每日整理、MCP | 包 ① 已合 cacd81a，包 ② 已合 d0daaed、33a5689，包 ③ 已合 c7700a5 |
+| P7b 自动整理 | 包 ① 已合 e24806d，包 ②③④ 已合 062db16（合并 6afd6d8） |
 | 其余 | 未开始 |
 
 ## P0 实验
@@ -95,13 +96,13 @@
 - 设计见 [design/organize.md](design/organize.md)（原则、四类整理、结构变化）。
 - 包：① 候选生成 + `suggested` 关系与确认交互；② 社区发现 + 主题命名 + 稳定匹配；③ 去重合并和过时标记（新 status 值和重定向）；④ 每日整理把以上串起来，出预览和摘要。
 - 退出：整理一轮可以一次撤销；同一批数据连续整理两次，第二次几乎没有改动（结构稳定）；被拒绝的建议不再出现。
-- 状态：① 完成（关系 status 和来源、建议上限、确认 / 拒绝命令、淡虚线和悬停按钮）；②–④ 未开始。
+- 状态：① 完成（关系 status 和来源、建议上限、确认 / 拒绝命令、淡虚线和悬停按钮）；②③④ 完成（分支 p7b2）：`kb-graph` 社区发现 + 主题匹配（迟滞），`merge` / `supersede` / `propose_topic` / `accept` 命令，status 加 merged、superseded，整理分两步、大改动记成待确认（聊天栏里一句话一个确认按钮），退出条件测试 `kb-cli/tests/organize_stable.rs`。截图 `shots/p7b2/`。真模型没试过。
 
 ## P8 打磨和打包
 
 - 包：① 一万节点下的视口裁剪和性能；② 崩溃恢复演练、数据库损坏时从 Markdown 重建；③ Windows 安装包；④ 数据库：op_log 归档（旧操作压缩成快照点，撤销历史保留可配置的条数），中文全文检索从逐字改成单字 + 双字组合以提高相关性，定期 checkpoint 和 `VACUUM`，用十万节点假数据量一次写入、查询、启动时间。
 - 退出：一万节点 60 帧；强杀进程 50 次后数据无损。
-- 状态：包 ① ② ③ 未开始；包 ④ 已做：op_log 超过 `[store] keep_ops`（默认 10000）的旧记录由写入线程空闲时分批归档成检查点，撤销、重做、回放碰到检查点之前报「太久以前的操作，已归档」；fts 单字加双字，派生表版本 4；WAL 超 `wal_limit` 时 checkpoint，关库前空闲页超 `vacuum_free_percent` 才 VACUUM；十万节点基准见 [review/2026-11-24-p8-db-bench.md](review/2026-11-24-p8-db-bench.md)。
+- 状态：包 ①② 未开始；包 ③ 第一步已做（fb2de6c）：`scripts/package.ps1` 产出便携 zip（三个 exe + assets + 使用说明.txt，约 20 MB），默认设置和主题编进可执行文件，exe 旁边的 `assets/` 只是改了立即生效的覆盖层；安装程序未做。包 ④ 已做：op_log 超过 `[store] keep_ops`（默认 10000）的旧记录由写入线程空闲时分批归档成检查点，撤销、重做、回放碰到检查点之前报「太久以前的操作，已归档」；fts 单字加双字，派生表版本 4；WAL 超 `wal_limit` 时 checkpoint，关库前空闲页超 `vacuum_free_percent` 才 VACUUM；十万节点基准见 [review/2026-11-24-p8-db-bench.md](review/2026-11-24-p8-db-bench.md)。
 
 ## 待办和欠账
 

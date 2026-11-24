@@ -18,7 +18,7 @@
 ---
 id: 01JD...
 kind: note
-status: draft          # draft | confirmed，"发布"只改这一行
+status: draft          # draft | confirmed | merged | superseded，"发布"只改这一行
 title: 语义缩放
 relations:             # 语义关系；没写 status 的是 confirmed
   - { type: supports, to: 01JC... }
@@ -27,6 +27,8 @@ children: [01JE..., 01JF...]   # 包含（多父 DAG，写入时查环）
 ---
 正文。引用写成普通双链 [[另一篇的标题]]。
 ```
+
+`status: merged` 下一行是 `merged_into: <id>`（被并进哪张），`status: superseded` 下一行是 `superseded_by: <id>`（被哪张取代），都由自动整理写（[organize.md](organize.md) 去重、过时），撤销或把 status 改回去即恢复；缺了这一行的读作 confirmed。`kind: topic` 是整理提出的主题卡，`children` 是它的成员；主题卡 `status: confirmed` 就是用户锁定，整理不再改它的名字和成员。
 
 文件名和 id 两个都要：
 
@@ -57,8 +59,8 @@ children: [01JE..., 01JF...]   # 包含（多父 DAG，写入时查环）
 | `stroke` | 手绘笔迹 | 否 |
 | `component` | 组件数据：`kind` + JSON（进度、关系白板都在这） | 否 |
 | `session` / `message` / `block` | 会话、消息、有序内容块 | 否 |
-| `op_log` | 操作日志：operation_id、谁、哪个会话、正向改动、逆向改动、状态 | 否 |
-| `node_index` / `edge_index` / `fts` | 从 Markdown 解析出的索引 | 是 |
+| `op_log` | 操作日志：operation_id、谁、哪个会话、正向改动、逆向改动、状态。只保留最近 `[store] keep_ops` 条（默认 10000）完整记录，更早的归档成检查点（`meta.op_floor`），`op_archive` 只留 id 和版本号；撤销、重做、回放碰到检查点之前报"太久以前的操作，已归档" | 否 |
+| `node_index` / `edge_index` / `fts` | 从 Markdown 解析出的索引。fts 把连续汉字切成单字加相邻双字一起索引，长查询只用双字（派生表版本 5：edge_index 不收被拒绝的关系） | 是 |
 | `embedding` | 每块的向量（node_id、块、内容哈希、模型、维度、向量），模型一换整表重建 | 是 |
 
 `component` 用通用表，新加组件不改表结构。

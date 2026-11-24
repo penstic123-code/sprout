@@ -8,6 +8,8 @@ top_k = 20
 rrf_k = 60
 # 沿关系扩展最多带进多少个邻居。
 related = 3
+# 扩展时 AI 提议的关系至少多有把握（0-1）才走；已确认的都走，被拒绝的不走。
+suggested_min_confidence = 0.7
 # 返回内容的 token 预算；token 数怎么估见下面 [retrieval.tokens]。
 budget_tokens = 2000
 # 命中片段最长多少字。

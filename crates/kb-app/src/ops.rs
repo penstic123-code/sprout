@@ -53,6 +53,8 @@ pub enum Request {
     Erase(Vec<Id>),
     /// 确认（true）或拒绝一条建议关系：from、to、关系类型。一次动作，可撤销。
     Restate { from: Id, to: Id, ty: String, confirm: bool },
+    /// 确认整理留下的一条待确认（消息 id、第几块），记成一次撤销动作。
+    Accept { message: Id, index: usize },
     /// 关窗口时 Ops 的 drop 发的：命令线程退出（不回复）。
     Quit,
 }
@@ -163,6 +165,9 @@ impl Worker {
             Request::Erase(ids) => _ = self.act("erase", json!({ "strokes": ids })),
             Request::Restate { from, to, ty, confirm } => {
                 self.act(if confirm { "confirm_relation" } else { "reject_relation" }, json!({ "from": from, "to": to, "type": ty }));
+            }
+            Request::Accept { message, index } => {
+                self.act("accept", json!({ "message": message, "index": index }));
             }
             Request::Quit => {}
         }
