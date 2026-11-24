@@ -53,6 +53,8 @@ png = "=0.18.1"
 serde_json = "=1.0.154"
 rusqlite = { version = "=0.43.0", features = ["bundled"] }
 arc-swap = "=1.9.5"
+# 监听 notes/ 下的外部修改（2026-11-24 查 crates.io）
+notify = "=9.0.0"
 ulid = "=3.0.0"
 # AI：Messages API 直接用 reqwest（阻塞版 + SSE 手解，不引 tokio / 第三方 SDK）；TLS 用系统的 Schannel，免得编 aws-lc。2026-11-24 查 crates.io
 reqwest = { version = "=0.13.5", default-features = false, features = ["blocking", "json", "native-tls"] }
