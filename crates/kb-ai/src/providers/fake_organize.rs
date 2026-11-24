@@ -29,7 +29,7 @@ impl ModelProvider for FakeOrganize {
                 let ids: Vec<String> = v["nodes"].as_array().into_iter().flatten().filter_map(|n| n["id"].as_str().map(String::from)).collect();
                 let mut ev: Vec<ModelEvent> = ids.iter().enumerate().map(|(i, id)| call(&format!("o{}", i + 1), "patch", json!({ "node": id, "status": "confirmed" }))).collect();
                 if let [a, b, ..] = ids.as_slice() {
-                    ev.push(call("os", "suggest", json!({ "from": a, "to": b, "type": "related" })));
+                    ev.push(call("os", "suggest", json!({ "from": a, "to": b, "type": "related", "confidence": 0.6, "evidence": "两张卡写的是同一件事" })));
                 }
                 ev
             }

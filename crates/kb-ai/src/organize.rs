@@ -5,8 +5,8 @@
 
 use std::sync::{atomic::AtomicBool, Arc};
 
-use kb_command::{Ctx, Engine, SUGGESTED_PREFIX};
-use kb_domain::{Actor, Block, Change, Id, RelationKind, Role, Status as NodeStatus};
+use kb_command::{Ctx, Engine};
+use kb_domain::{Actor, Block, Change, Id, RelationStatus, Role, Status as NodeStatus};
 use serde_json::json;
 
 use crate::{
@@ -49,7 +49,8 @@ fn count(engine: &Engine, ops: &[String]) -> (usize, usize) {
         for ch in &rec.op.changes {
             let Change::Note { before: Some(b), after: Some(a) } = ch else { continue };
             confirmed += (b.node.status == NodeStatus::Draft && a.node.status == NodeStatus::Confirmed) as usize;
-            suggested += a.relations.iter().filter(|r| matches!(&r.kind, RelationKind::Semantic(k) if k.starts_with(SUGGESTED_PREFIX)) && !b.relations.contains(r)).count();
+            let was = |r: &kb_domain::Relation| b.relations.iter().any(|o| o.same_edge(r.from, r.to, &r.kind) && o.status == RelationStatus::Suggested);
+            suggested += a.relations.iter().filter(|r| r.status == RelationStatus::Suggested && !was(r)).count();
         }
     }
     (confirmed, suggested)

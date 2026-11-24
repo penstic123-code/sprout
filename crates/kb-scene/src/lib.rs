@@ -6,6 +6,7 @@ pub mod budget;
 pub mod content;
 pub mod draw;
 pub mod edge;
+pub mod edge_hit;
 pub mod hit;
 pub mod lod;
 pub mod map;

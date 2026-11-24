@@ -17,7 +17,6 @@ use serde_json::{json, Value};
 
 pub use command::{Command, Cx, Plan};
 pub use settings::Settings;
-pub use commands::suggest::PREFIX as SUGGESTED_PREFIX;
 pub use summary::{board_summary, canvas_summary};
 pub use tool_schema::{describe, tool_specs, ToolSpec};
 
@@ -50,23 +49,26 @@ pub struct Ctx {
     pub expected_rev: Option<u64>,
     /// 不填就自动生成；重复的 id 直接返回上次结果。
     pub op_id: Option<String>,
+    /// 是 AI 在做时，用的哪个模型（提议关系时记进来源）。
+    pub model: Option<String>,
 }
 
 impl Ctx {
     pub fn new(actor: Actor) -> Ctx {
-        Ctx { actor, session: None, expected_rev: None, op_id: None }
+        Ctx { actor, session: None, expected_rev: None, op_id: None, model: None }
     }
 }
 
 pub struct Engine {
     store: Arc<dyn Store>,
     replay: replay_cache::Replay,
+    settings: Settings,
 }
 
 impl Engine {
     /// settings：`Settings::load(Some(知识库文件夹))`；测试用 `Settings::load(None)`。
     pub fn new(store: Arc<dyn Store>, settings: Settings) -> Engine {
-        Engine { store, replay: replay_cache::Replay::new(settings.replay.cache_size) }
+        Engine { store, replay: replay_cache::Replay::new(settings.replay.cache_size), settings }
     }
 
     pub fn store(&self) -> &dyn Store {
@@ -83,7 +85,7 @@ impl Engine {
         let cmd = commands::find(name).ok_or_else(|| Error::Unknown(name.into()))?;
         crate::schema::validate(&cmd.schema(), &args).map_err(Error::Plan)?;
         let snap = self.store.snapshot();
-        let plan = cmd.plan(&Cx { snap: &snap, store: &*self.store, replay: &self.replay }, args).map_err(Error::Plan)?;
+        let plan = cmd.plan(&Cx { snap: &snap, store: &*self.store, replay: &self.replay, settings: &self.settings, ctx }, args).map_err(Error::Plan)?;
         let mut out = plan.output;
         let (op, rev) = if plan.changes.is_empty() {
             (None, snap.rev)

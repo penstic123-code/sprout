@@ -317,15 +317,41 @@ pub struct LayoutRule {
 pub struct Edges {
     /// 屏幕上同时画的连线上限；超出的聚合成带计数的粗线。
     pub budget: f32,
+    /// 鼠标离建议线多近（屏幕像素）算悬停在线上，出确认 / 拒绝按钮。
+    pub hover: f32,
     pub bundle: Bundle,
+    /// [edge.status.<名>]：关系状态（suggested……）盖在类型样式上的差异；confirmed 不用写。
+    #[serde(default)]
+    pub status: HashMap<String, EdgeStatus>,
     #[serde(flatten)]
     pub kinds: HashMap<String, EdgeStyle>,
+}
+
+/// 状态差异：颜色透明度乘上 alpha，虚线换成 dash（[0, 0] = 沿用类型的）。
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EdgeStatus {
+    pub alpha: f32,
+    #[serde(default)]
+    pub dash: [f32; 2],
 }
 
 impl Edges {
     /// kind 是四种关系的名字，sub 是语义关系的类型。
     pub fn style(&self, kind: &str, sub: Option<&str>) -> Option<&EdgeStyle> {
         sub.and_then(|s| self.kinds.get(s)).or_else(|| self.kinds.get(kind))
+    }
+
+    /// 类型样式再盖上状态（status 是 `RelationStatus::word`）。
+    pub fn styled(&self, kind: &str, sub: Option<&str>, status: &str) -> Option<EdgeStyle> {
+        let mut s = *self.style(kind, sub)?;
+        if let Some(st) = self.status.get(status) {
+            s.color.0[3] *= st.alpha;
+            if st.dash[0] + st.dash[1] > 0.0 {
+                s.dash = st.dash;
+            }
+        }
+        Some(s)
     }
 }
 

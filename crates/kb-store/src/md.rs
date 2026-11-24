@@ -1,6 +1,10 @@
-//! Markdown 文件和 `Note` 互转（plan.md 3.2）。格式固定，写出再读入、再写出，字节不变。
+//! Markdown 文件和 `Note` 互转（design/data.md 3.2）。格式固定，写出再读入、再写出，字节不变。
 
 use kb_domain::{Id, Node, Note, Relation, RelationKind, Status};
+
+use crate::md_relation;
+
+pub use crate::md_relation::legacy;
 
 fn status_word(s: Status) -> &'static str {
     match s {
@@ -18,13 +22,11 @@ pub fn render(note: &Note) -> String {
         status_word(n.status),
         serde_json::to_string(&n.title).expect("字符串必能转 JSON")
     );
-    let semantic = note.relations.iter().filter_map(|r| match &r.kind {
-        RelationKind::Semantic(t) => Some((t, r.to)),
-        _ => None,
-    });
     let mut head = String::new();
-    for (t, to) in semantic {
-        head += &format!("  - {{ type: {t}, to: {to} }}\n");
+    for r in &note.relations {
+        if let RelationKind::Semantic(t) = &r.kind {
+            head += &md_relation::render(r, t);
+        }
     }
     if !head.is_empty() {
         s += "relations:\n";
@@ -61,9 +63,8 @@ pub fn parse(text: &str, stem: &str) -> Result<Note, String> {
             status = if v.trim() == "confirmed" { Status::Confirmed } else { Status::Draft };
         } else if let Some(v) = line.strip_prefix("title: ") {
             title = serde_json::from_str(v).unwrap_or_else(|_| v.trim().to_string());
-        } else if let Some(v) = line.trim().strip_prefix("- { type: ") {
-            let (t, to) = v.trim_end_matches('}').split_once(", to: ").ok_or("坏关系行")?;
-            semantic.push((t.to_string(), id_of(to)?));
+        } else if let Some(v) = line.trim().strip_prefix("- { ").filter(|v| v.starts_with("type: ")) {
+            semantic.push(v.to_string());
         } else if let Some(v) = line.strip_prefix("children: [") {
             for c in v.trim_end_matches(']').split(',').filter(|c| !c.trim().is_empty()) {
                 children.push(id_of(c)?);
@@ -71,11 +72,8 @@ pub fn parse(text: &str, stem: &str) -> Result<Note, String> {
         }
     }
     let id = id.ok_or(NO_ID)?;
-    let relations = semantic
-        .into_iter()
-        .map(|(t, to)| Relation { from: id, to, kind: RelationKind::Semantic(t) })
-        .chain(children.into_iter().map(|to| Relation { from: id, to, kind: RelationKind::Contains }))
-        .collect();
+    let mut relations = semantic.iter().map(|v| md_relation::parse(id, v)).collect::<Result<Vec<_>, _>>()?;
+    relations.extend(children.into_iter().map(|to| Relation::new(id, to, RelationKind::Contains)));
     Ok(Note { node: Node { id, kind, status, title, body: body.to_string() }, relations })
 }
 

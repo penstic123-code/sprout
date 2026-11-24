@@ -70,7 +70,7 @@ pub fn snapshot(skins: &[&str]) -> (Snapshot, [f64; 4]) {
                 let child = Id(extra);
                 extra += 1;
                 snap.nodes.insert(child, Node { id: child, kind: "note".into(), status: Status::Draft, title: String::new(), body: String::new() });
-                snap.relations.push(Relation { from: id, to: child, kind: RelationKind::Contains });
+                snap.relations.push(Relation::new(id, child, RelationKind::Contains));
             }
             let style = format!("skin = \"{skin}\"\ntint = \"{}\"", TINTS[(r + col) % 6]);
             let pos = [col as f64 * CELL[0], r as f64 * CELL[1]];

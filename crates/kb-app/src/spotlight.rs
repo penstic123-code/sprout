@@ -66,7 +66,7 @@ impl Spotlight {
 
 /// 从中心节点沿关系走 depth 层，每个节点取一个实例（优先和中心同一个区域的），交给 radial 布局排开。
 fn arrange(center: &Instance, snap: &Snapshot, theme: &Theme, depth: usize, filter: Option<&str>) -> Focus {
-    let rels: Vec<_> = snap.relations.iter().filter(|r| filter.is_none_or(|f| r.kind.theme_key() == f)).collect();
+    let rels: Vec<_> = snap.relations.iter().filter(|r| r.live() && filter.is_none_or(|f| r.kind.theme_key() == f)).collect();
     let mut reached: HashSet<Id> = [center.node].into();
     let mut ring = vec![center.node];
     for _ in 0..depth {

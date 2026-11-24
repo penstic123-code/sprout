@@ -1,5 +1,5 @@
 //! 连线预算（roadmap P6 包 ⑥）：屏幕上同时画的连线有上限（主题 [edge] budget）。
-//! 排序：和选中、悬停的卡有关 → 两头都已确认 → 权重高；同分时保持快照里的顺序（每帧结果稳定，不闪）。
+//! 排序：和选中、悬停的卡有关 → 已确认的关系先于建议关系 → 两头都已确认 → 权重高；同分时保持快照里的顺序（每帧结果稳定，不闪）。
 //! 超出的按两头落在哪对格子里分组，一组两条以上合成一条聚合线，单独一条的不画。
 //! 只是规则，不画东西（画在 edge.rs）。
 
@@ -12,6 +12,8 @@ pub struct Candidate {
     pub b: Point,
     /// 和选中或悬停的卡相连。
     pub near: bool,
+    /// AI 提议、还没确认的关系：排在已确认的后面。
+    pub suggested: bool,
     /// 两头的卡都已确认。
     pub confirmed: bool,
     pub weight: f32,
@@ -28,7 +30,7 @@ pub fn pick(all: &[Candidate], budget: usize, cell: f32) -> Picked {
     let mut order: Vec<usize> = (0..all.len()).collect();
     order.sort_by(|&i, &j| {
         let (x, y) = (&all[i], &all[j]);
-        (y.near, y.confirmed).cmp(&(x.near, x.confirmed)).then(y.weight.total_cmp(&x.weight))
+        (y.near, !y.suggested, y.confirmed).cmp(&(x.near, !x.suggested, x.confirmed)).then(y.weight.total_cmp(&x.weight))
     });
     let rest = order.split_off(budget.min(order.len()));
     let cell_of = |p: Point| ((p[0] / cell).floor() as i64, (p[1] / cell).floor() as i64);

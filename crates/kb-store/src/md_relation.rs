@@ -1,0 +1,85 @@
+//! frontmatter `relations` 里的一行（design/data.md 3.2）和 `Relation` 互转。
+//! 已确认、没有来源的关系保持最短写法 `{ type: x, to: id }`，旧文件一个字不变；
+//! 有状态或来源的按固定顺序接在后面，字符串用 JSON 引号（证据里可能有逗号、花括号）。
+
+use kb_domain::{Actor, Id, Relation, RelationKind, RelationStatus, Source};
+
+/// P7b 之前 `suggest` 的临时写法：类型名加这个前缀表示"提议"。读到就当 status: suggested。
+const LEGACY_PREFIX: &str = "suggested_";
+
+pub fn render(r: &Relation, t: &str) -> String {
+    let mut s = format!("  - {{ type: {t}, to: {}", r.to);
+    if r.status != RelationStatus::Confirmed || r.source.is_some() {
+        s += &format!(", status: {}", r.status.word());
+    }
+    if let Some(src) = &r.source {
+        let by = serde_json::to_value(src.by).expect("Actor 能转 JSON");
+        s += &format!(", by: {}", by.as_str().expect("Actor 是字符串"));
+        if let Some(m) = &src.model {
+            s += &format!(", model: {}", quote(m));
+        }
+        s += &format!(", confidence: {}, version: {}", src.confidence, src.version);
+        if !src.evidence.is_empty() {
+            s += &format!(", evidence: {}", quote(&src.evidence));
+        }
+    }
+    s + " }\n"
+}
+
+fn quote(s: &str) -> String {
+    serde_json::to_string(s).expect("字符串必能转 JSON")
+}
+
+/// 旧文件里还有前缀写法：打开时按新格式重写一次。
+pub fn legacy(text: &str) -> bool {
+    text.contains(&format!("- {{ type: {LEGACY_PREFIX}"))
+}
+
+/// `inner` 是 `- { ` 之后、到行尾的部分。
+pub fn parse(from: Id, inner: &str) -> Result<Relation, String> {
+    let fields = fields(inner.trim_end().strip_suffix('}').ok_or("坏关系行")?.trim_end())?;
+    let get = |k: &str| fields.iter().find(|(n, _)| *n == k).map(|(_, v)| v.as_str());
+    let mut ty = get("type").ok_or("关系行缺 type")?.to_string();
+    let to = get("to").ok_or("关系行缺 to")?.trim().parse::<Id>().map_err(|_| "关系行坏 id")?;
+    let mut status = match get("status") {
+        Some(w) => RelationStatus::from_word(w).ok_or_else(|| format!("坏关系状态：{w}"))?,
+        None => RelationStatus::Confirmed,
+    };
+    if let (None, Some(rest)) = (get("status"), ty.strip_prefix(LEGACY_PREFIX)) {
+        ty = rest.to_string();
+        status = RelationStatus::Suggested;
+    }
+    let source = match get("by") {
+        None => None,
+        Some(by) => Some(Source {
+            by: serde_json::from_value::<Actor>(serde_json::Value::String(by.into())).map_err(|_| format!("坏 by：{by}"))?,
+            model: get("model").map(String::from),
+            confidence: get("confidence").and_then(|c| c.parse().ok()).unwrap_or(0.0),
+            evidence: get("evidence").unwrap_or_default().to_string(),
+            version: get("version").unwrap_or_default().to_string(),
+        }),
+    };
+    Ok(Relation { from, to, kind: RelationKind::Semantic(ty), status, source })
+}
+
+/// `k: v, k: "v", ...` 拆成键值；带引号的值按 JSON 字符串读（里面的逗号不算分隔）。
+fn fields(mut s: &str) -> Result<Vec<(&str, String)>, String> {
+    let mut out = Vec::new();
+    while !s.is_empty() {
+        let (key, rest) = s.split_once(": ").ok_or("坏关系行")?;
+        let (value, rest) = if rest.starts_with('"') {
+            let mut it = serde_json::Deserializer::from_str(rest).into_iter::<String>();
+            let v = it.next().ok_or("坏关系行")?.map_err(|_| "关系行引号没配对")?;
+            (v, &rest[it.byte_offset()..])
+        } else {
+            let end = rest.find(", ").unwrap_or(rest.len());
+            (rest[..end].to_string(), &rest[end..])
+        };
+        out.push((key.trim(), value));
+        s = rest.strip_prefix(", ").unwrap_or(rest);
+        if !rest.is_empty() && !rest.starts_with(", ") {
+            return Err("坏关系行".into());
+        }
+    }
+    Ok(out)
+}

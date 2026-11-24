@@ -1,4 +1,4 @@
-use kb_domain::{Change, Id, Relation, RelationKind, Snapshot};
+use kb_domain::{Change, Id, Relation, RelationKind, RelationStatus, Snapshot};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -55,11 +55,13 @@ impl Command for Connect {
             return Err("关系类型只能是字母数字下划线".into());
         };
         let before = note_of(cx.snap, from);
-        let r = Relation { from, to, kind };
-        if before.relations.contains(&r) {
-            return Err("这条关系已经有了".into());
+        let mut after = before.clone();
+        // 用户明确要这条边：已有的建议或拒绝记录直接转成已确认（来源留着），不另加一条。
+        match after.relations.iter_mut().find(|r| r.same_edge(from, to, &kind)) {
+            Some(r) if r.status == RelationStatus::Confirmed => return Err("这条关系已经有了".into()),
+            Some(r) => r.status = RelationStatus::Confirmed,
+            None => after = with_relation(after, Relation::new(from, to, kind)),
         }
-        let after = with_relation(before.clone(), r);
         Ok(Plan::write(vec![Change::Note { before: Some(before), after: Some(after) }], json!({ "from": from, "to": to })))
     }
 }

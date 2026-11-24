@@ -1,8 +1,9 @@
-//! 四种关系（plan.md 3.2）。各存一处：引用在正文，语义和包含在 frontmatter，空间父级在 SQLite。
+//! 四种关系（design/data.md 3.2）。各存一处：引用在正文，语义和包含在 frontmatter，空间父级在 SQLite。
+//! 语义关系另有状态（design/organize.md 自动连接）：AI 提议的是 suggested，用户确认或拒绝后变 confirmed / rejected。
 
 use serde::{Deserialize, Serialize};
 
-use crate::Id;
+use crate::{Actor, Id};
 
 #[derive(Clone, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -29,9 +30,81 @@ impl RelationKind {
     }
 }
 
+/// 关系的状态。没写的（旧文件、用户手建的）都是 confirmed。
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RelationStatus {
+    Suggested,
+    #[default]
+    Confirmed,
+    /// 被用户拒绝：留在 frontmatter 里当记忆，不画、不再提议，除非来源笔记的正文变了。
+    Rejected,
+}
+
+impl RelationStatus {
+    /// frontmatter、主题 `[edge.status.<名>]`、工具结果里用的词。
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Suggested => "suggested",
+            Self::Confirmed => "confirmed",
+            Self::Rejected => "rejected",
+        }
+    }
+
+    pub fn from_word(w: &str) -> Option<Self> {
+        [Self::Suggested, Self::Confirmed, Self::Rejected].into_iter().find(|s| s.word() == w)
+    }
+}
+
+/// 提议的来源：谁提的、哪个模型、多有把握、凭哪句话、当时来源笔记正文的版本。
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+pub struct Source {
+    pub by: Actor,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// 0–1，越大越有把握；每张卡建议满了时靠它决定留谁。
+    pub confidence: f32,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub evidence: String,
+    /// 来源笔记正文的版本（`body_version`）：拒绝后正文没变就不再提议。
+    pub version: String,
+}
+
+/// 正文的内容版本：FNV-1a 64 位，十六进制。不用标准库的哈希，因为它不保证跨版本稳定，而这个值写在文件里。
+pub fn body_version(body: &str) -> String {
+    let h = body.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3));
+    format!("{h:016x}")
+}
+
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub struct Relation {
     pub from: Id,
     pub to: Id,
     pub kind: RelationKind,
+    /// 旧的操作日志里没有这一项，读出来是 confirmed。
+    #[serde(default)]
+    pub status: RelationStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<Source>,
+}
+
+impl Relation {
+    /// 已确认、没有来源记录的关系（用户手建、双链、包含）。
+    pub fn new(from: Id, to: Id, kind: RelationKind) -> Relation {
+        Relation { from, to, kind, status: RelationStatus::Confirmed, source: None }
+    }
+
+    /// 同一条边（两头和类型都一样），不管状态。
+    pub fn same_edge(&self, from: Id, to: Id, kind: &RelationKind) -> bool {
+        self.from == from && self.to == to && self.kind == *kind
+    }
+
+    /// 画、检索、概要里该出现：被拒绝的不算。
+    pub fn live(&self) -> bool {
+        self.status != RelationStatus::Rejected
+    }
+
+    pub fn confidence(&self) -> f32 {
+        self.source.as_ref().map_or(0.0, |s| s.confidence)
+    }
 }

@@ -109,7 +109,7 @@ impl Chat {
     }
 
     pub(crate) fn append(&self, session: Id, role: Role, blocks: &[Block], actor: Actor) -> Result<(), String> {
-        let ctx = Ctx { actor, session: Some(session.to_string()), expected_rev: None, op_id: None };
+        let ctx = Ctx { session: Some(session.to_string()), ..Ctx::new(actor) };
         let args = json!({ "session": session, "role": role, "blocks": blocks });
         self.engine.exec("chat_append", args, &ctx).map(|_| ()).map_err(|e| e.to_string())
     }
@@ -238,7 +238,7 @@ impl Chat {
             let out = json!({ "canvas_id": region.id, "rev": snap.rev }).to_string();
             return Ok((out, Some((region.id, snap.rev)), None));
         }
-        let ctx = Ctx { actor: Actor::Ai, session: Some(session.to_string()), expected_rev: None, op_id: None };
+        let ctx = Ctx { session: Some(session.to_string()), model: Some(self.provider.model().to_string()), ..Ctx::new(Actor::Ai) };
         let v = self.engine.exec(name, args, &ctx).map_err(|e| e.to_string())?;
         let op = v["op"].as_str().map(String::from);
         Ok((v.to_string(), None, op))

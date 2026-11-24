@@ -122,6 +122,14 @@ impl Core {
         for path in self.note_files()? {
             let Ok(text) = fs::read_to_string(&path) else { continue };
             let Ok(note) = md::parse(&text, &stem(&path)) else { continue };
+            // P7b 之前提议关系写成类型名加 `suggested_` 前缀（我们自己的临时数据）：读时已转成 status，这里把文件也改写一次。
+            let text = if md::legacy(&text) {
+                let t = md::render(&note);
+                fs::write(&path, &t).map_err(fail)?;
+                t
+            } else {
+                text
+            };
             if self.names.file(note.node.id).is_none() {
                 self.names.register(note.node.id, &note.node.title);
                 self.names.set_file(note.node.id, path, names::hash(&text));
@@ -351,7 +359,7 @@ impl Core {
         if stored.get(&id.to_string()) != Some(&stamp) {
             index::put(&self.conn, &note, &path, &stamp, &links).map_err(fail)?;
         }
-        let mut rels: Vec<Relation> = links.iter().filter_map(|l| l.1).map(|to| Relation { from: id, to, kind: RelationKind::Reference }).collect();
+        let mut rels: Vec<Relation> = links.iter().filter_map(|l| l.1).map(|to| Relation::new(id, to, RelationKind::Reference)).collect();
         rels.extend(note.relations.iter().cloned());
         self.snap.relations.extend(rels);
         self.snap.nodes.insert(id, note.node);

@@ -1,7 +1,7 @@
 //! 活跃白板概要：区域内卡片的 id、标题、状态，以及它们之间的关系。每轮重新生成，跟着当时的快照走。
 //! 条数上限是 settings 里的一个数；超出的只说还有多少。组件的 `summary`（relation_board、progress）等组件做出来再并进来。
 
-use kb_domain::{Id, RelationKind, Snapshot, Status};
+use kb_domain::{Id, RelationKind, RelationStatus, Snapshot, Status};
 
 pub fn canvas_summary(snap: &Snapshot, canvas: Option<Id>, max_items: usize) -> String {
     let Some(region) = canvas.and_then(|id| snap.regions.get(&id)) else {
@@ -25,13 +25,15 @@ pub fn canvas_summary(snap: &Snapshot, canvas: Option<Id>, max_items: usize) -> 
     }
     let title = |id: &Id| snap.nodes.get(id).map_or_else(|| id.to_string(), |n| n.title.clone());
     let shown = &nodes[..nodes.len().min(max_items)];
-    let rels: Vec<_> = snap.relations.iter().filter(|r| shown.contains(&r.from) && shown.contains(&r.to)).collect();
+    let rels: Vec<_> = snap.relations.iter().filter(|r| r.live() && shown.contains(&r.from) && shown.contains(&r.to)).collect();
     for r in rels.iter().take(max_items) {
         let kind = match &r.kind {
             RelationKind::Semantic(s) => s.as_str(),
             k => k.theme_key(),
         };
-        out.push_str(&format!("- 「{}」 --{kind}--> 「{}」\n", title(&r.from), title(&r.to)));
+        // 建议关系标出状态，AI 才分得清哪些是用户认过的。
+        let tag = if r.status == RelationStatus::Suggested { " suggested" } else { "" };
+        out.push_str(&format!("- 「{}」 --{kind}--> 「{}」{tag}\n", title(&r.from), title(&r.to)));
     }
     if rels.len() > max_items {
         out.push_str(&format!("（另有 {} 条关系没列出）\n", rels.len() - max_items));

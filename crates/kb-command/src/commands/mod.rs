@@ -1,10 +1,11 @@
-//! 命令注册表：加一个命令 = 新建一个文件 + 在这张表里加一行（plan.md 6）。
+//! 命令注册表：加一个命令 = 新建一个文件 + 在这张表里加一行（design/extending.md）。
 
 use crate::command::Command;
 
 mod batch;
 mod chat_append;
 mod chat_session;
+mod confirm_relation;
 mod connect;
 mod create;
 mod list;
@@ -14,9 +15,10 @@ mod place;
 mod read;
 mod read_canvas;
 mod redo;
+mod reject_relation;
 mod search;
 mod style;
-pub mod suggest;
+mod suggest;
 mod undo;
 
 pub const ALL: &[&dyn Command] = &[
@@ -31,6 +33,8 @@ pub const ALL: &[&dyn Command] = &[
     &style::Style,
     &list::List,
     &suggest::Suggest,
+    &confirm_relation::ConfirmRelation,
+    &reject_relation::RejectRelation,
     &batch::Batch,
     &undo::Undo,
     &redo::Redo,

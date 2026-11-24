@@ -9,6 +9,13 @@ const DEFAULTS: &str = include_str!("../../../assets/commands/defaults.toml");
 #[derive(Clone, Debug, Deserialize)]
 pub struct Settings {
     pub replay: ReplaySettings,
+    pub relations: RelationSettings,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct RelationSettings {
+    /// 每张卡同时挂着的建议关系上限（design/organize.md 自动连接）。
+    pub suggest_cap: usize,
 }
 
 #[derive(Clone, Debug, Deserialize)]

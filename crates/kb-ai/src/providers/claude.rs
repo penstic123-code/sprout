@@ -239,6 +239,10 @@ impl ModelProvider for Claude {
         "claude"
     }
 
+    fn model(&self) -> &str {
+        &self.cfg.model
+    }
+
     fn stream(&self, req: &TurnRequest, cancel: &AtomicBool, emit: &mut dyn FnMut(ModelEvent)) -> Result<Stop, ModelError> {
         let key = secret::get().map_err(ModelError::Api)?.ok_or(ModelError::NoKey)?;
         self.stream_with_key(&key, req, cancel, emit)

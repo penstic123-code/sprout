@@ -60,6 +60,10 @@ impl fmt::Display for ModelError {
 
 pub trait ModelProvider: Send + Sync {
     fn name(&self) -> &str;
+    /// 具体的模型名（记进 AI 提议的关系来源）；假模型就用名字。
+    fn model(&self) -> &str {
+        self.name()
+    }
     /// 跑一轮：事件经 `emit` 推出，返回结束原因。`cancel` 被置位就尽快返回 `Cancelled`。
     fn stream(&self, req: &TurnRequest, cancel: &AtomicBool, emit: &mut dyn FnMut(ModelEvent)) -> Result<Stop, ModelError>;
 }

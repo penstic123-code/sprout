@@ -4,7 +4,7 @@ use kb_domain::{Change, Snapshot, Store};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-pub use crate::schema::{array, integer, obj, one_of, pair, string};
+pub use crate::schema::{array, integer, number, obj, one_of, pair, string};
 
 /// plan 能看到的世界：最新快照，和（撤销要查操作日志用的）存储接口。
 pub struct Cx<'a> {
@@ -12,6 +12,9 @@ pub struct Cx<'a> {
     pub store: &'a dyn Store,
     /// 历史回放的缓存（read_canvas 用）。
     pub replay: &'a crate::replay_cache::Replay,
+    pub settings: &'a crate::Settings,
+    /// 谁在做（提议关系时记进来源）。
+    pub ctx: &'a crate::Ctx,
 }
 
 pub struct Plan {

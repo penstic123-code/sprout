@@ -39,5 +39,5 @@ fallbacks = true
 time = ""
 # 一次整理最多调用多少次工具（草稿多时比聊天要的多）。
 max_tool_calls = 80
-# 整理不用的工具：连线只许用 suggest（先提议，等用户确认）。
-tools_exclude = ["undo", "redo", "chat_session", "chat_append", "connect"]
+# 整理不用的工具：连线只许用 suggest（先提议，等用户确认）；确认、拒绝只归用户。
+tools_exclude = ["undo", "redo", "chat_session", "chat_append", "connect", "confirm_relation", "reject_relation"]

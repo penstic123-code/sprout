@@ -144,7 +144,8 @@ selection = "#3b6cf633"
 ## 连线和关系（包 P6）
 
 - 四种关系各一段 `[edge.<名>]`：`reference`、`semantic`、`contains`、`spatial_parent`。语义关系先找按关系类型写的一段（`[edge.supports]`、`contradicts`、`depends_on`、`causes`、`example`、`extends`、`uses`……），没有就用 `[edge.semantic]`；新关系类型只加一段主题，不改代码。字段：`color`、`width`、`arrow`（屏幕像素，0 不画）、`dash`（[实, 空]，屏幕像素）、`weight`。七种风格都写了自己的颜色。
-- **连线预算**：屏幕上同时画的连线不超过 `[edge] budget`（默认 150）。排序：和选中、悬停的卡相连 → 两头都已确认 → `weight` 大；同分保持快照顺序，每帧稳定。超出的按两头落在哪对格子里（`[edge.bundle] cell`，屏幕像素）分组，两条以上合成一条聚合线，粗细随条数（每翻一倍加 `grow`），中间写条数；单独一条的不画。规则在 `kb-scene/src/budget.rs`。压成淡点的节点（`map::visible` 为假）的边不进预算，也不画。演示库的笔记全是已确认；默认演示库按 `.kb/demo-version` 判断版本，旧版会重建（用户自己的库不碰）。
+- **关系状态**：`[edge.status.<名>]` 盖在类型样式上，字段 `alpha`（颜色透明度乘上它）、`dash`（换成这个虚线）。AI 提议的 `suggested` 画成同类型的淡虚线，七种风格各配一段；被拒绝的 `rejected` 不画；confirmed 不用写。鼠标离建议线 `[edge] hover` 像素以内（不在卡上）时，线的中点出一块小底 `[ui.edge_actions]`，里面确认、拒绝两个图标按钮 `[ui.edge_button]`，点了发 `confirm_relation` / `reject_relation`，Ctrl+Z 可撤销。命中在 `kb-scene/src/edge_hit.rs`，按钮在 `kb-app/src/edge_bar.rs`。
+- **连线预算**：屏幕上同时画的连线不超过 `[edge] budget`（默认 150）。排序：和选中、悬停的卡相连 → 已确认的关系先于建议关系 → 两头都已确认 → `weight` 大；同分保持快照顺序，每帧稳定。超出的按两头落在哪对格子里（`[edge.bundle] cell`，屏幕像素）分组，两条以上合成一条聚合线，粗细随条数（每翻一倍加 `grow`），中间写条数；单独一条的不画。规则在 `kb-scene/src/budget.rs`。压成淡点的节点（`map::visible` 为假）的边不进预算，也不画。演示库的笔记全是已确认；默认演示库按 `.kb/demo-version` 判断版本，旧版会重建（用户自己的库不碰）。
 - **聚焦**：选中一张卡按 F 或右上角的聚焦按钮。相关的卡（默认一层，可切两层，可按关系筛选）由 `kb-layout` 的 `radial` 布局临时排到它周围：每种关系一个方向，`weight` 大的离中心近；圈外的卡盖状态 `[state.faded]`（淡出、不能点），连线只画这一圈。移动和淡入淡出按 `[motion] focus` 过渡。临时位置只在内存里，不写库；聚焦中点另一张卡接着聚焦，Esc 或返回按钮回上一层，再按聚焦按钮退出，卡片回到原位。聚焦中不能拖动、框选、建卡。
 - **搜索框**：右上角，框的样子取 `[ui.input]`，大小 `[ui.board_bar]`，结果底 `[ui.search_results]`。打字走 egui；结果来自 `search` 命令（混合检索），选一条就选中那张卡、相机移过去（放大到卡片级）。Ctrl+F 把焦点给搜索框。
 - **整理布局**：Ctrl+L 用 `force` 布局整理选中的卡所在的区域（没选就是视野中心的区域），选中的卡钉住不动。旧位置是初值，位移有成本；结果作为一次 `batch(move…)` 提交，带着算的时候的版本号，库在这期间被改过就整次作废。间距 `[layout] spacing`。

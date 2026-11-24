@@ -136,13 +136,13 @@ pub fn snapshot() -> Snapshot {
         // 连线：中心主题连每个导图节点；其余节点各连一个相邻的。
         let topic = grid[&cells[0]];
         for &c in cells.iter().skip(1).take(BRANCHES) {
-            snap.relations.push(Relation { from: topic, to: grid[&c], kind: RelationKind::Contains });
+            snap.relations.push(Relation::new(topic, grid[&c], RelationKind::Contains));
         }
         for &(x, y) in cells.iter().skip(BRANCHES + 1).take(count) {
             let Some(&from) = grid.get(&(x, y)) else { continue };
             let (dx, dy) = [(1, 0), (0, 1), (1, 1), (-1, 1)][rng.below(4)];
             if let Some(&to) = grid.get(&(x + dx, y + dy)).filter(|_| rng.below(10) < 6) {
-                snap.relations.push(Relation { from, to, kind: RelationKind::Semantic("related".into()) });
+                snap.relations.push(Relation::new(from, to, RelationKind::Semantic("related".into())));
             }
         }
     }

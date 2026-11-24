@@ -23,6 +23,10 @@ pub fn integer(desc: &str) -> Value {
     typed("integer", desc)
 }
 
+pub fn number(desc: &str) -> Value {
+    typed("number", desc)
+}
+
 pub fn one_of(desc: &str, options: &[&str]) -> Value {
     json!({ "type": "string", "enum": options, "description": desc })
 }

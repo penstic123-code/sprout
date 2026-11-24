@@ -75,6 +75,9 @@ bg = "#4B3D40"
 line = "#E3AEB3"
 mid = "#574649"
 
+[edge.status.suggested]
+alpha = 0.6
+dash  = [3, 5]
 [edge.bundle]
 color       = "#ECE8DF40"
 label_color = "#ECE8DF"

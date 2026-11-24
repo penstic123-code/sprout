@@ -3,3 +3,7 @@
 # 历史回放（read_canvas）：内存里最多记住多少个（白板, 版本）的结果。
 [replay]
 cache_size = 32
+
+# 建议关系：每张卡同时挂着的"建议"最多几条；满了只留最有把握的，新的更强才替换旧的。
+[relations]
+suggest_cap = 5

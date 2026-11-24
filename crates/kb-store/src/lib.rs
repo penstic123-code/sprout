@@ -9,6 +9,7 @@ mod feed;
 mod filename;
 mod index;
 pub mod md;
+mod md_relation;
 mod names;
 mod op_log;
 mod schema;

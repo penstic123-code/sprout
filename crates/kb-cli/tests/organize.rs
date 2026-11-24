@@ -6,7 +6,7 @@ mod common;
 
 use kb_ai::{providers::FakeOrganize, organize, Settings, Status, SESSION_TITLE};
 use kb_command::{Ctx, Engine};
-use kb_domain::{Actor, Block, RelationKind, Status as NodeStatus};
+use kb_domain::{Actor, Block, RelationKind, RelationStatus, Status as NodeStatus};
 use kb_store::Vault;
 use serde_json::json;
 
@@ -27,7 +27,7 @@ fn organize_confirms_suggests_and_undoes_as_one() {
 
     let snap = engine.store().snapshot();
     assert!(snap.nodes.values().all(|n| n.status == NodeStatus::Confirmed));
-    assert!(snap.relations.iter().any(|x| x.kind == RelationKind::Semantic("suggested_related".into())));
+    assert!(snap.relations.iter().any(|x| x.kind == RelationKind::Semantic("related".into()) && x.status == RelationStatus::Suggested));
 
     // 摘要是"整理"会话的最后一条消息。
     let s = engine.store().sessions().unwrap().into_iter().find(|s| s.title == SESSION_TITLE).unwrap();

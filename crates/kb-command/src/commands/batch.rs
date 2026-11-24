@@ -83,7 +83,7 @@ impl Command for Batch {
             let cmd = find(&s.name).filter(|c| !matches!(c.name(), "undo" | "redo" | "batch")).ok_or_else(|| format!("批量里不能用命令：{}", s.name))?;
             let args = resolve(s.args, &outputs)?;
             crate::schema::validate(&cmd.schema(), &args).map_err(|e| format!("第 {} 步（{}）：{e}", outputs.len(), s.name))?;
-            let p = cmd.plan(&Cx { snap: &work, store: cx.store, replay: cx.replay }, args)?;
+            let p = cmd.plan(&Cx { snap: &work, ..*cx }, args)?;
             p.changes.iter().for_each(|c| work.apply(c));
             changes.extend(p.changes);
             outputs.push(p.output);

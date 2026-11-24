@@ -4,7 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use kb_domain::{Id, RelationKind, Snapshot, Status};
+use kb_domain::{Id, RelationKind, RelationStatus, Snapshot, Status};
 use kb_motion::Motion;
 use kb_theme::{Lod, NodePatch, NodeStyle, Theme};
 
@@ -13,6 +13,7 @@ use crate::{
     content::Content,
     draw::{DrawList, Point, Rect},
     edge::{self, End},
+    edge_hit::{self, Suggestion},
     hit, lod,
     map::{self, Labels},
     node::NodeView,
@@ -36,6 +37,8 @@ pub struct Board {
     shift: Motion<[f32; 2]>,
     /// 上一帧每个实例画在哪（命中检测用）。
     index: hit::Index,
+    /// 上一帧画出来的建议线（悬停出确认 / 拒绝按钮用）。
+    suggestions: edge_hit::Lines,
     /// 区域、实例的样式覆盖解析结果，按（主题版本、快照版本）缓存：哪个变了都要重建。
     patches: HashMap<Id, Option<NodePatch>>,
     /// 每个节点的内容槽（从标题、正文、包含关系认出来），和覆盖一起按同一个键缓存。
@@ -64,6 +67,7 @@ impl Board {
             motion: Motion::default(),
             shift: Motion::default(),
             index: hit::Index::default(),
+            suggestions: edge_hit::Lines::default(),
             patches: HashMap::new(),
             contents: HashMap::new(),
             patches_key: None,
@@ -78,6 +82,16 @@ impl Board {
     /// 屏幕点下最上面的实例（按上一帧画的位置）。
     pub fn top(&self, p: Point) -> Option<Id> {
         self.index.top(p)
+    }
+
+    /// 屏幕点附近的建议线（按上一帧画的位置）。
+    pub fn suggestion_at(&self, p: Point) -> Option<&Suggestion> {
+        self.suggestions.near(p)
+    }
+
+    /// 上一帧画出来的全部建议线（截图找悬停位置用）。
+    pub fn suggestion_lines(&self) -> &[Suggestion] {
+        &self.suggestions.lines
     }
 
     /// 和屏幕框重叠的实例。
@@ -214,7 +228,8 @@ impl Board {
         let confirmed = |id: &Id| snap.nodes.get(id).is_some_and(|n| n.status == Status::Confirmed);
         let mut shown = Vec::new();
         let mut candidates = Vec::new();
-        for rel in &snap.relations {
+        // 被拒绝的关系只是记忆，不画。
+        for rel in snap.relations.iter().filter(|r| r.live()) {
             let sub = match &rel.kind {
                 RelationKind::Semantic(t) => Some(t.as_str()),
                 _ => None,
@@ -223,7 +238,7 @@ impl Board {
             if faint.contains(&rel.from) || faint.contains(&rel.to) {
                 continue;
             }
-            let (Some(a), Some(b), Some(style)) = (ends.get(&rel.from), ends.get(&rel.to), theme.edge.style(rel.kind.theme_key(), sub)) else {
+            let (Some(a), Some(b), Some(style)) = (ends.get(&rel.from), ends.get(&rel.to), theme.edge.styled(rel.kind.theme_key(), sub, rel.status.word())) else {
                 continue;
             };
             let bbox = [a.at[0].min(b.at[0]), a.at[1].min(b.at[1]), a.at[0].max(b.at[0]), a.at[1].max(b.at[1])];
@@ -232,6 +247,7 @@ impl Board {
                     a: a.at,
                     b: b.at,
                     near: near.contains(&rel.from) || near.contains(&rel.to),
+                    suggested: rel.status == RelationStatus::Suggested,
                     confirmed: confirmed(&rel.from) && confirmed(&rel.to),
                     weight: style.weight,
                 });
@@ -243,11 +259,16 @@ impl Board {
         for (a, b, n) in &picked.bundles {
             edge::bundle(&mut lines, *a, *b, *n, &theme.edge.bundle, &theme.global.font, dpr);
         }
+        let mut suggestions = Vec::new();
         for i in picked.keep {
-            let (rel, a, b, style) = shown[i];
+            let (rel, a, b, style) = &shown[i];
             let seed = rel.from.seed() ^ rel.to.seed().rotate_left(17);
             edge::paint(&mut lines, a, b, style, &theme.pencil, zoom, dpr, seed, level == Lod::Dot);
+            if let (RelationStatus::Suggested, RelationKind::Semantic(ty)) = (rel.status, &rel.kind) {
+                suggestions.push(Suggestion { from: rel.from, to: rel.to, ty: ty.clone(), a: a.at, b: b.at });
+            }
         }
+        self.suggestions = edge_hit::Lines { lines: suggestions, tolerance: theme.edge.hover * dpr };
         // 地名：背景字压在连线和节点下面，其余压在节点上面、悬停的节点下面。
         let tint = |r: Id| self.patches.get(&r).and_then(Option::as_ref).and_then(|p| p.tint.as_deref());
         // 聚焦时地名都淡出（没有可标的团），画面只剩这一圈。

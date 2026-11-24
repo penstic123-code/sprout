@@ -33,7 +33,7 @@ impl Snapshot {
                         if let (Some(to), None) = (same.next(), same.next())
                             && !self.relations.iter().any(|r| r.from == id && r.to == to && r.kind == RelationKind::Reference)
                         {
-                            self.relations.push(Relation { from: id, to, kind: RelationKind::Reference });
+                            self.relations.push(Relation::new(id, to, RelationKind::Reference));
                         }
                     }
                     self.relations.extend(n.relations.iter().cloned());
