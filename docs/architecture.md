@@ -1,0 +1,124 @@
+# 架构
+
+crate 划分、依赖方向、数据流、线程模型、技术选型。读者：AI 编码代理、以后的贡献者。
+
+## 1. 技术选型
+
+版本取自 crates.io，查询日期 2026-11-24（`https://crates.io/api/v1/crates/<名字>`）。窗口、GPU、绘制、排版、输入框这几行已由实验 8.1 实测锁定，见表后说明。
+
+| 用途 | 选定 | 版本 | 说明 |
+|---|---|---|---|
+| 窗口、输入 | winit | 0.30.13 | 0.31 还是 beta，不用 |
+| GPU | wgpu | 30.0.2 | Windows 上 Vulkan 优先，DX12 兜底 |
+| 白板绘制（形状、连线、笔迹、文字） | vello + kurbo | 0.12.0 / 0.13.1 | 矢量绘制，任意缩放都清晰；kurbo 用 vello 转出的 `vello::kurbo`，不单独引 |
+| 白板文字排版 | parley | 0.13.0 | 排好的字形交给 vello 画 |
+| 界面控件（聊天栏、按钮、菜单、列表、面板） | 自绘：`kb-ui` + taffy 排版，经同一个 vello 画出 | taffy 0.9（P1 包②时核实） | 与白板同一套主题、同一套动效 |
+| 文字输入框（只有它） | egui + egui-wgpu + egui-winit | 0.37.0 | 需要 Rust 1.95 以上；外观由主题 `[input]` 设成看不出是 egui；P4 接聊天时才加进 workspace |
+| Markdown 解析 | pulldown-cmark | 0.13.6 | |
+| 数据库、全文搜索 | rusqlite（bundled，FTS5） | 0.43.0 | |
+| 图、空间索引 | petgraph / rstar | 0.8.3 / 0.14.0 | |
+| 异步、并行 | tokio / rayon | 1.54 / 1.12 | tokio 只管网络 |
+| 文件监听 | notify | 9.0.0 | |
+| 快照发布 | arc-swap | 1.9.5 | |
+| MCP | rmcp | 3.11.0 | P7 才接 |
+| 模型 HTTP | reqwest | 0.13.5 | 直接调 Claude Messages API（流式 + 工具），不引入第三方 SDK |
+
+三个决定：
+
+1. **白板只用 vello，不用 glyphon / cosmic-text。** 少一套文字栈。glyphon 0.12 同样基于 wgpu 30，留作文字清晰度不过关时的退路（见 8.3）。
+2. **除了打字的框，界面全部自绘。** egui 的长处是输入法和文本编辑，短处是外观像开发工具、动效少，所以只用它的输入框：聊天输入框，以及编辑卡片时盖在卡片上的输入框。全程序只有一条输入法路径。按钮、菜单、气泡、面板都由 `kb-ui` 画，和白板一样读主题、走同一套动效，整个软件只有一种风格、一个调法。
+3. **版本锁死在 workspace 根 `Cargo.toml`。** 已核实 vello 0.12、glyphon 0.12、egui-wgpu 0.37 都要求 wgpu ^30，egui-winit 0.37 要求 winit ^0.30.13，可以共用一个设备。vello 约每 6–8 周发一个不兼容版本，升级时整组一起升，且只有 `kb-render` 一个 crate 碰 vello。
+
+实验 8.1 已实测（2026-11-24，`spikes/`，Cargo.lock 锁定上表全部版本，均为精确版本 `=x.y.z`）：
+
+- parley 0.13 和 vello 0.12 用同一个 skrifa 0.49、同一个 peniko 0.6.1、同一个 `FontData`（linebender_resource_handle），parley 排好的字形直接交给 vello，不用换 parley 版本，也不用退到 glyphon。唯一的接缝：parley 的 `NormalizedCoord` 是 i16 的包装，vello 要裸 i16，`kb-render` 里转一下（可变字体才有，平时为空）。
+- wgpu、winit、peniko、kurbo 各只有一个版本。skrifa 还有第二个版本 0.44，来自 egui 0.37 的 epaint（它自带文字栈，不是可选依赖）。它只在 egui 内部用，不和我们的类型交互，代价是多一点体积，接受。
+- wgpu 只开 Vulkan 和 DX12 两个后端，不用 wgpu 的"全部后端"默认值：它会顺带初始化 OpenGL，在 AMD 780M 核显上直接崩溃。Vulkan 优先：DX12 下 vello 的着色器用 FXC 编译，每次启动约 8 秒；Vulkan 交给驱动编译，驱动有磁盘缓存。静态 DXC（`static-dxc`）编译时要从 GitHub 下载预编译库，不走 crates.io，不用。环境变量 `WGPU_BACKEND=dx12` 可换回。
+- parley 不开 `complex-scripts` 特性：中文按字断行，本来就是中文排版的规矩，不需要词典。
+- egui 输入框要设 `ime_composition.legacy_visuals = false`，否则 Windows 上拼音显示成选区而不是下划线；egui 自带字体没有汉字，要加载系统微软雅黑。
+
+## 2. 模块边界
+
+### 2.1 crate 划分
+
+| crate | 只做一件事 | 依赖 |
+|---|---|---|
+| `kb-domain` | 类型和纯规则：节点、四种关系、视觉实例、区域、笔迹、组件数据、消息内容块、`Change`（原子改动）及其逆操作、快照类型、存储接口（trait） | 只有 serde |
+| `kb-theme` | 读主题文件，分层合并，算出最终样式 | 无内部依赖 |
+| `kb-store` | Markdown 读写、SQLite、单一写入线程、操作日志、重建索引、文件监听 | domain |
+| `kb-command` | 命令注册表；命令 → 一组 `Change`；版本检查、撤销、发布快照 | domain |
+| `kb-layout` | 布局算法注册表（纯函数：节点和边进，坐标出） | domain |
+| `kb-scene` | 快照 + 视口 + 主题 → 绘制清单（`DrawList`）；LOD 规则；皮肤装饰；铅笔笔触；组件注册表；命中检测 | domain、theme、motion |
+| `kb-ui` | 自绘控件（按钮、菜单、列表、面板、聊天气泡）：taffy 排版、命中检测、状态（悬停 / 按下 / 选中 / 聚焦 / 禁用）→ `DrawList` | theme、scene 的 `DrawList` 类型 |
+| `kb-motion` | 动效：任何样式数值变化时按主题里的时长、缓动或弹簧过渡；纯函数 + 小状态表 | theme |
+| `kb-render` | `DrawList` → vello → wgpu 纹理 | 只依赖 scene 的 `DrawList` 类型 |
+| `kb-ai` | 模型接入注册表、会话循环、把命令注册表转成工具定义、`embed` | domain、command |
+| `kb-app`（bin） | 窗口、事件循环、egui 输入框、把以上各部分接起来 | 全部 |
+| `kb-cli`（bin） | 命令行 → 命令层 | command、store |
+| `kb-mcp`（bin） | MCP 工具 → 命令层 | command、store |
+
+### 2.2 依赖方向
+
+```
+                    kb-domain            kb-theme ── kb-motion
+                   /   |    \    \        /     \
+            kb-store   |  kb-layout  kb-scene   kb-ui   (都产出 DrawList)
+                   kb-command             \     /
+                    /      \             kb-render (只认 DrawList)
+                kb-ai       \               |
+                    \        \              |
+                     +------- kb-app -------+
+                              |
+                    kb-cli / kb-mcp (command + store)
+```
+
+硬规则（用 `cargo deny` 或一个检查脚本在 CI 里卡住）：
+
+- `kb-domain` 不依赖任何内部 crate，不出现 wgpu、vello、egui、rusqlite、tokio。
+- `kb-render` 不认识节点、关系、主题，只认识 `DrawList`。
+- `kb-scene`、`kb-ui` 不出现任何颜色、尺寸、时长的字面量，全部来自 `kb-theme`。
+- `kb-scene` 和 `kb-ui` 不自己做插值，过渡一律交给 `kb-motion`。
+- `kb-command` 通过 `kb-domain` 里的存储接口写数据，不直接依赖 `kb-store`；由 `kb-app` 在启动时接线。
+
+## 3. 并发和线程
+
+| 线程 | 做什么 | 不许做什么 |
+|---|---|---|
+| UI / 渲染线程 | 事件、egui、组装 `DrawList`、提交 GPU | 读写磁盘、等锁、等网络 |
+| 写入线程（一个） | 独占 SQLite 写连接和 Markdown 写入，从通道收命令 | — |
+| Tokio | 模型流式请求、MCP | 直接写库 |
+| Rayon | 布局、索引重建、历史回放；输入是不可变快照 | 直接写库 |
+
+- 快照是 `ArcSwap<Arc<WorldSnapshot>>`，按区域分块，写入时只复制被改的区域。
+- 拖动卡片时位置只存在 UI 的临时状态里，松手才发一条 `move`。
+- 搜索用只读连接（WAL 下不挡写入）。
+- 布局算完的坐标通过 `batch(move…)` 提交，带算的时候的版本号；期间被改过就丢弃重算。
+
+## 4. 渲染数据流
+
+```
+快照 ─┐
+视口 ─┼→ kb-scene ──→ DrawList ──→ kb-render ──→ 纹理 ──→ egui 外壳叠在上面
+主题 ─┘
+```
+
+`DrawList` 只有八种图元：圆角矩形、路径、文字段、阴影（发光是彩色阴影）、图片、裁剪、透明度层、背景模糊。填充可以是纯色或渐变。每个图元带着算好的颜色和几何。白板和界面控件都产出 `DrawList`，同一个渲染器画。
+
+- 换皮肤 = 图元参数变了，图元种类不变。vello 只有一套管线，不为皮肤建管线。
+- P1 实际只用到五种：实心圆角矩形、圆角矩形描边、折线、多环多边形（铅笔笔触）、阴影，加文字段；其余按需再加。
+- 背景模糊 vello 不直接提供，`kb-render` 用一次缩小 + 模糊的 wgpu 后处理实现；P1 先只做前七种，模糊放 P4 包①。
+- 以后要更特别的效果（纸张纹理、噪点、手绘抖动），在 `kb-render/src/effects/` 加一个 WGSL 效果文件，主题里用 `effect = "<名>"` 引用；不改 `DrawList` 的其他图元。
+- 聊天里嵌入的白板预览用同一个 `kb-scene` + `kb-render`，只是换了视口和快照版本，画到一张小纹理上，按（区域、版本、主题版本、尺寸）缓存。
+
+## 5. 测试
+
+只留四类，都在 `kb-store` / `kb-command` 的集成测试里。P2 结束时写好，之后每个阶段收尾跑一次。
+
+| 测试 | 内容 |
+|---|---|
+| 数据往返 | 随机生成节点、四种关系、实例 → 写入 → 清空索引 → 重建 → 与原数据逐项相等；Markdown 写出再读入，文件字节不变 |
+| 撤销 | 随机命令序列逐条执行再逐条撤销，最终状态等于初始状态；对象被后续操作改过时撤销返回冲突 |
+| 并发写 | 8 个线程同时发带 `expected_revision` 的命令，结果等同于某个串行顺序，过期版本全部被拒，没有丢失的更新 |
+| 崩溃恢复 | 在写入流程的每一步之间强制中断，重启后 pending 操作被重做，Markdown 与 SQLite 一致 |
+
+外观不写自动化测试，靠 P1、P4 的负责人确认。

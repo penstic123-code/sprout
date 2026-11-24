@@ -1,0 +1,154 @@
+# 视觉
+
+主题文件、分层覆盖、功能和皮肤、语义缩放、热重载、动效、视觉方向。渲染数据流见 [architecture.md](../architecture.md)。
+
+## 5.1 主题文件
+
+内置 `assets/theme/default.toml`（编进程序），用户的 `<vault>/.kb/theme.toml` 盖在上面。两个文件都被监听。下面是最初的示意；P1 实际的字段以 `assets/theme/default.toml` 为准（多了 `[view]`、`[pencil]`、`[palette.*]`、`[skin.*]`，`[kind.*]` 只有 `name` 和 `skin`，色板格子用 `"@bg"` / `"@line"` / `"@mid"` 引用）。
+
+```toml
+[tokens]                      # 颜色和数字只在这里出现一次
+paper  = "#f7f6f3"
+ink    = "#1b1b1f"
+accent = "#3b6cf6"
+r_card = 10
+gap    = 12
+
+[global]
+background = "$paper"
+font       = "Microsoft YaHei UI"
+
+[lod]                         # 屏幕上的缩放比例
+dot_to_label  = 0.25
+label_to_card = 0.60
+hysteresis    = 0.05          # 防止在阈值附近来回跳
+
+[motion]                      # 任何数值变化都可以带过渡；没写的用 default
+default = { ms = 160, ease = "out_cubic" }
+lod     = { ms = 160, ease = "out_cubic" }
+move    = { spring = { stiffness = 300, damping = 30 } }
+appear  = { ms = 120, ease = "out_quad", from = { opacity = 0, scale = 0.96 } }
+hover   = { ms = 90,  ease = "out_quad" }
+press   = { ms = 60,  ease = "linear" }
+
+[state.hover]                 # 五种状态的样子，任何元素通用，可按元素再覆盖
+lift = 2
+shadow = { blur = 20, dy = 6, color = "#0000002a" }
+[state.press]
+scale = 0.98
+[state.selected]
+stroke = { color = "$accent", width = 2 }
+glow   = { radius = 8, color = "#3b6cf633" }
+[state.focus]
+stroke = { color = "$accent", width = 1.5 }
+[state.disabled]
+opacity = 0.4
+
+[node.dot]                    # 所有节点类型的默认样子，分三级
+size = [8, 8]
+radius = 4
+fill = "$ink"
+title = { opacity = 0 }
+body  = { opacity = 0 }
+
+[node.label]
+radius = 12
+padding = [10, 4]
+fill = "$paper"
+stroke = { color = "$ink", width = 1 }
+title = { size = 13, weight = 500, color = "$ink", opacity = 1 }
+
+[node.card]
+radius = "$r_card"
+padding = "$gap"
+shadow = { blur = 16, dy = 4, color = "#00000022" }
+title = { size = 15, weight = 600 }
+body  = { size = 13, line_height = 1.5, opacity = 1, max_lines = 12 }
+
+[kind.task.card]              # 某一种节点类型的覆盖
+stroke = { color = "$accent", width = 1.5 }
+
+[edge.semantic]               # 四种关系各一段
+color = "$ink"
+width = 1.2
+dash  = []
+
+[component.progress]          # 组件自己的外观也在这里
+track = "#00000014"
+bar   = "$accent"
+height = 6
+
+[ui.panel]                    # 自绘控件，字段和节点一样（fill 可以是渐变，可以加 blur 毛玻璃）
+fill = { linear = ["#ffffffee", "#f7f6f3ee"], angle = 90 }
+blur = 12
+[ui.button]
+radius = 8
+padding = [10, 6]
+[ui.chat]
+width = 380
+bubble_radius = 12
+
+[input]                       # 唯一用 egui 的地方，转成 egui 样式，做到看不出是 egui
+fill = "transparent"
+caret = "$accent"
+selection = "#3b6cf633"
+```
+
+样式字段（节点、控件、组件通用）：尺寸、圆角、内边距、填充（纯色 / 线性渐变 / 径向渐变 / 图片）、描边（含虚线）、阴影（可多层）、发光、背景模糊、透明度、缩放、位移、字体字号字重行高颜色。
+
+## 5.2 分层覆盖
+
+所有层用同一个结构 `StylePatch`（每个字段都可以不填），同一个合并函数，后者盖前者：
+
+```
+全局默认 [node.<lod>]
+  → 区域      region.style     （SQLite，由 style 命令写入）
+  → 节点类型  [kind.<kind>.<lod>]
+  → 实例      instance.style   （SQLite，由 style 命令写入）
+```
+
+区域和实例的覆盖只能填 `StylePatch` 里已有的字段，值可以写 `$token`。合并结果按（主题版本、区域、类型、实例覆盖哈希、LOD 级别）缓存。
+
+## 5.2a 功能和皮肤分开
+
+画布上的每个对象 = **一个功能** + **一套皮肤**，两者独立：
+
+- **功能（kind）**：内容是什么、能做什么。决定数据格式、内容槽（标题、正文、清单项、图片、来源、公式……）、交互（勾选、展开）、给 AI 的概要。例如 note、concept、question、todo、quote、definition、image、formula、topic、group、progress。功能写在 `kb-domain` 和组件注册表里。
+- **皮肤（skin）**：长什么样。决定形状（标准几何）、装饰（胶带、打孔线、丝带、页眉色带、叠放的背卡）、内容槽在卡片里的排法，以及在三级缩放下的样子。皮肤**全部是主题数据**：`[skin.<名>]`。只有出现一种新装饰图元时，才在 `kb-scene/src/skins/` 加一个文件。
+- 任何功能都能穿任何皮肤。皮肤声明自己能放哪些内容槽；功能的内容槽放不下时，按皮肤规定的顺序截断，不报错。
+- 选皮肤也走 5.2 的分层：主题里每个功能有默认皮肤 `[kind.<名>] skin = "..."` → 区域 → 实例（`style` 命令写 `skin`）。同一个功能在不同区域、不同风格里可以穿不同皮肤。
+- 风格（一整份主题）= 一组皮肤加调色、字体、笔触。换风格不改任何功能。
+
+## 5.3 语义缩放：一个形状，三组参数
+
+点、标签、卡片不是三种东西，是同一个圆角矩形在三组参数之间插值。`Style` 里的每个字段（尺寸、圆角、颜色、文字透明度）都能插值，所以点变卡片就是一次数值过渡，在原地发生。
+
+- 规则在 `kb-scene/src/lod.rs`，是纯函数：（屏幕缩放、阈值、上一级）→ 级别（带回差）。级别一变，目标样式就变，过渡由 `kb-motion` 按 `[motion] lod` 的时长做，没有单独的混合比例。
+- 尺寸字段 `fixed`（0–1）决定尺寸单位：1 = 屏幕像素（点、标签不随缩放变），0 = 世界单位（卡片）；它本身也插值，所以标签长成卡片是连续的。
+- 阈值、过渡时长、缓动全部来自主题。
+
+## 按层级显示和地图文字（新增，包 P3b）
+
+- 层级来自包含关系（DAG）和区域。不管缩放到什么程度，屏幕上最多同时显示**两层**带文字的层级：当前缩放下的"上层"和"下一层"。更深的层级只显示成淡点或者聚合的点群，不画文字；更上层的退成背景上很淡的大字。
+- 缩放就是在层级之间平滑换层：放大进入某个主题，它变成"上层"，它的子主题和卡片变成"下一层"。换层用 kb-motion 做淡入淡出，用迟滞防止在阈值附近闪烁。
+- **地名**：主题和区域的名字像地图上的地名一样，标在所属那一团的中心。字号按屏幕像素固定（不随缩放变大变小），层级越高字越大、字距越宽。地名之间按优先级避让（层级高、卡片多的先放），放不下的就不画。字体、字号、颜色、透明度都来自主题 `[map.label.<层级>]`。
+- 显示几层、每层的字号都是主题里的数据，"两层"写成一个数 `[map] levels = 2`。
+
+## 5.5 热重载
+
+文件变了 → 解析并校验 → 通过就把新主题（版本号加一）用 ArcSwap 发布，下一帧生效。P1 实现：`kb-theme/src/watch.rs` 每 200 ms 比较一次修改时间（编辑器"写临时文件再改名"也可靠），变了就唤醒主线程重新加载；只有主线程读主题，暂不需要 ArcSwap。校验失败就继续用旧主题，状态栏角落亮一个小标记，细节写日志。界面上不弹说明文字。
+
+## 5.6 调外观的工作方式
+
+负责人说想要的感觉，代理只改 `theme.toml`，程序开着就能看到变化。只有要新增一种**字段**时才动代码：`kb-theme` 加字段，`kb-scene` / `kb-ui` 用它。
+
+## 5.7 动效
+
+- 每个可见元素有一个稳定 key（节点实例 id、控件路径）。每帧算出目标样式，`kb-motion` 把当前值按主题里的过渡推向目标；没有变化的元素不占时间。
+- 状态切换（悬停、选中……）、LOD 切换、位置变化、出现消失都是"目标样式变了"，没有单独的动画代码。
+- 有动画在跑才持续重绘，静止时不刷新。
+- 系统设置了"减少动态效果"时，所有时长按 0 处理。
+
+## 8.4 视觉方向（负责人已定大方向）
+
+手绘、多色、柔和、低饱和。共用调色：纸底 #F4EFE6，文字 #3E3A35，次要文字 #6B645B；六色（浅底 / 线色 / 中间色）雾蓝 #DCE4EA #8FA6B8 #CAD6DF、鼠尾草 #E1E8DB #9BAE92 #D3DDCB、陶土 #F0E0D5 #C99A7E #E9CFBF、淡紫 #E6E0EC #A99BB8 #D9D0E3、燕麦 #F1E8D0 #CDB57E #EADBB5、灰粉 #F0DFE0 #C9A0A4 #E8CDCF。卡片类型标签在卡片底部。**形状必须标准**（几何准确），手绘感只来自铅笔笔触：主题 `[pencil]` 的 `passes`（1–3 遍细线叠加）、`jitter`（≤0.5 屏幕像素的细小抖动）、`width_var`（线宽 ±15%）、`overshoot`（拐角出头），种子取元素 id，全为 0 即干净直线。卡片形状是皮肤数据 `[skin.<名>] shape = card | note | pill | circle`（见 5.2a），以后再加种类只改数据或加一个形状。具体变体（线条 / 水彩 / 方格本 / 便签）待负责人选，都只是主题数据，P1 先按"线条·中等"做默认主题。

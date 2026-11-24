@@ -1,0 +1,54 @@
+# 文档总目录
+
+Knowledge Engine：左边 AI 聊天，右边空间白板知识库。读者：AI 编码代理、以后的贡献者。每种信息只在下表一个文件里，别处用链接，不复制。
+
+| 要找什么 | 在哪 |
+|---|---|
+| crate 划分、依赖方向、线程、渲染数据流、技术选型和锁定版本、测试 | [architecture.md](architecture.md) |
+| 每个 crate 和文件做什么 | [code-map.md](code-map.md)（脚本生成，勿手改） |
+| 阶段、包、状态、结果、待办和欠账（唯一施工入口） | [roadmap.md](roadmap.md) |
+| 为什么这么定 | [decisions.md](decisions.md) |
+| 知识库文件夹、Markdown、四种关系、SQLite、白板历史 | [design/data.md](design/data.md) |
+| Change、写入流程、撤销、并发冲突 | [design/commands.md](design/commands.md) |
+| 主题、分层覆盖、功能和皮肤、语义缩放、地图层级、动效、铅笔笔触、调色 | [design/visual.md](design/visual.md) |
+| 加组件、命令、布局、模型要改哪些文件；四个 trait | [design/extending.md](design/extending.md) |
+| 聊天和 AI | [design/chat-ai.md](design/chat-ai.md) |
+| 检索（RAG） | [design/retrieval.md](design/retrieval.md) |
+| 自动整理 | [design/organize.md](design/organize.md) |
+| P0 实验和结果 | [design/spikes.md](design/spikes.md) |
+| 批量审查 | [review/](review/) |
+
+检查：`powershell -File scripts\check-docs.ps1`（链接 + 代码地图是否过期）。重新生成代码地图：`powershell -File scripts\gen-code-map.ps1`。
+
+## 一页结论
+
+- 左边聊天，右边白板。一个全局知识空间，缩小是点，放大原地变成卡片。
+- 正文是 Markdown 文件，只存一份；位置、笔迹、会话、操作日志在一个 SQLite 文件里。两者都在你电脑上的知识库文件夹里。
+- 外观全部写在一个主题文件里，改了立刻生效，不用重新编译。
+- 用户、AI、命令行、MCP 走同一套命令，每一步都能撤销、能查是谁改的。
+- 隐私：只有发给模型的对话和 AI 读取的卡片会离开电脑，去往 Anthropic 官方 API。没有遥测。API 密钥存在 Windows 凭据管理器，不写进文件。
+- 先做三个小实验（版本组合、中文输入法、高分屏文字），通过了再开工。
+- 最小可用闭环分 4 个阶段（P1–P4），之后 4 个阶段扩展。
+
+负责人只需要看上面这页，以及 [roadmap.md](roadmap.md) 里标了「负责人确认」的退出条件。
+
+## 旧方案章节号对照
+
+原 `plan.md` 已拆分。代码注释和旧文字里的「plan.md N」按下表找：
+
+| 原章节 | 现在 |
+|---|---|
+| 0 | 本页「一页结论」 |
+| 1 技术选型、2 模块边界 | architecture.md 第 1、2 节 |
+| 3 数据 | design/data.md |
+| 4.1、4.2 命令层 | design/commands.md |
+| 4.3 并发 | architecture.md 第 3 节 |
+| 5.1–5.3、5.5–5.7 | design/visual.md |
+| 5.4 渲染数据流 | architecture.md 第 4 节 |
+| 6 扩展点 | design/extending.md |
+| 7 聊天和 AI | design/chat-ai.md |
+| 8.1–8.3 实验 | design/spikes.md |
+| 8.4 视觉方向 | design/visual.md |
+| 9 路线（P1–P8） | roadmap.md；P6b、P7b 的设计在 design/retrieval.md、design/organize.md |
+| 10 测试 | architecture.md 第 5 节 |
+| 11 第一版不做 | roadmap.md 末尾 |

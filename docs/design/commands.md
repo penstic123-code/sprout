@@ -1,0 +1,32 @@
+# 命令层
+
+Change 两层、写入流程、撤销、并发冲突。线程模型见 [architecture.md](../architecture.md)。
+
+## 4.1 两层结构
+
+```
+命令（可扩展）  create / patch / connect / place / move / style / draw / focus /
+               update_progress / search / read / preview / batch / verify / undo
+      ↓ plan(快照, 参数) → Vec<Change>
+Change（封闭、很少）  Note / Instance / Region（P2 已做）；Stroke / Component / Block 用到时再加。
+                     每个 Change 同时带"改前"和"改后"（新建、删除就是一边为空），逆操作 = 两边对调
+```
+
+- 撤销、审计、崩溃恢复只在 `Change` 这一层实现。每个 `Change` 自带逆操作。
+- 命令只负责把意图翻译成一组 `Change`。所以新命令自动拥有撤销、日志、CLI、MCP、AI 工具。
+- `batch` 把多个命令的 `Change` 合成一次操作，要么全成要么全不成。
+- `preview` 和 `verify` 只执行 `plan`，不写入。
+
+## 4.2 一次写入的流程
+
+1. 调用方带 `operation_id`、`expected_revision`、`actor`（user / ai / cli / mcp）、`session_id`。
+2. 写入线程核对版本。不一致就返回冲突和对象当前概要，不写。
+3. 在一个 SQLite 事务里写 `op_log`（状态 pending，含完整的正向和逆向改动）和 SQLite 侧的改动。
+4. 写 Markdown：临时文件 + 重命名。
+5. 标记操作完成，更新索引，发布新快照。
+
+启动时发现 pending 操作就重做第 4、5 步（重做是幂等的）。重复的 `operation_id` 直接返回上次结果。
+
+撤销是一次新的操作：应用目标操作的逆向改动。如果之后有别的操作改过同一对象，返回冲突，不强撤。
+
+用户在别的编辑器里改了 Markdown：`notify` 发现后作为 `external_edit` 走同一条写入路径。自己写的文件靠内容哈希忽略。

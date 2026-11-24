@@ -1,0 +1,6 @@
+# 检索（RAG，P6b 设计）
+
+施工状态和退出条件见 [roadmap.md](../roadmap.md) 的 P6b。
+
+P4 的 AI 先用已有的检索：FTS5 全文 + 双链 / 关系邻居 + 活跃白板概要，够用。P6b 再加语义检索：
+- 包：① 新 crate `kb-retrieval`：`Embedder` trait + 本地模型（ONNX Runtime 跑 bge-small-zh 一类小模型，数据不出电脑），按块哈希增量算向量，存 SQLite 表 `embedding`（node_id、block、hash、model、向量），模型一换就整表重建；② 近邻检索（一万节点内直接暴力余弦，超过再换 HNSW）；③ 混合检索：全文 + 向量用 RRF 合并 → 沿关系扩展一层 → 按 token 预算截断，带来源 id；④ `search` 命令改用混合检索，AI 和搜索框自动受益；"可能相关"的候选只当建议显示（inferred），不写成关系。
