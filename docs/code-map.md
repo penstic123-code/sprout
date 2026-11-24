@@ -15,42 +15,44 @@ AI 后端（chat-ai.md、extending.md）：模型接入注册表、会话循环�
 | `src/organize.rs` | 84 | 每日整理（chat-ai.md、organize.md 的最基础一层）：没有界面的会话，同一个 provider、同一套工具，换一份系统提示。 |
 | `src/organize_due.rs` | 41 | 今天该不该整理：纯函数 + 上次整理的日期记在库里（`.kb/organize-last`，一个整数：从 1970-01-01 起的第几天）。 |
 | `src/provider.rs` | 65 | 模型接入的形状（extending.md `ModelProvider`）：一轮请求进，事件流出。 |
-| `src/providers/claude.rs` | 202 | Claude Messages API：reqwest 阻塞版直接调，SSE 流式 + 工具调用，不用第三方 SDK。 |
+| `src/providers/claude.rs` | 246 | Claude Messages API：reqwest 直接调，SSE 流式 + 工具调用，不用第三方 SDK。 |
+| `src/providers/claude_tests.rs` | 125 | 流式时限的测试：本地起一个慢吞吞的假服务器（std TcpListener），经设置里的 base_url 注入，不碰真接口。 |
 | `src/providers/fake.rs` | 63 | 脚本化的假模型：按预先写好的步骤吐出文字和工具调用。测试和没有密钥时用，不联网。 |
 | `src/providers/fake_organize.rs` | 42 | 整理用的假模型：没有密钥、测试时跑整理会话。不靠固定脚本，而是看历史走到哪一步： |
-| `src/providers/mod.rs` | 21 | 模型接入注册表：加一个模型 = 在 `providers/` 新建一个文件 + 在 `make` 里加一行（extending.md）。 |
-| `src/providers/sse.rs` | 39 | Server-Sent Events 的最小解析：只取 `data:` 行，空行结束一个事件。Messages API 的事件类型写在 data 的 JSON 里，不需要 `event:` 行。 |
+| `src/providers/mod.rs` | 23 | 模型接入注册表：加一个模型 = 在 `providers/` 新建一个文件 + 在 `make` 里加一行（extending.md）。 |
+| `src/providers/sse.rs` | 47 | Server-Sent Events 的最小解析：只取 `data:` 行，空行结束一个事件。Messages API 的事件类型写在 data 的 JSON 里，不需要 `event:` 行。 |
 | `src/secret.rs` | 30 | API 密钥：存在 Windows 凭据管理器里，不写进任何文件和日志。 |
 | `src/session.rs` | 238 | 会话循环：每一轮 = 系统提示 + 活跃白板概要 + 工具定义 + 最近消息（chat-ai.md）。 |
-| `src/settings.rs` | 86 | AI 设置：默认值在 `assets/prompts/ai-defaults.toml`，知识库文件夹里的 `settings.toml` 逐项覆盖。 |
+| `src/settings.rs` | 87 | AI 设置：默认值在 `assets/prompts/ai-defaults.toml`，知识库文件夹里的 `settings.toml` 逐项覆盖。 |
 | `src/tools.rs` | 19 | AI 的工具定义：命令注册表生成的那一套（kb_command::tool_specs，和 MCP 共用）加一个不是命令的 `embed`。 |
 
 ## kb-app
 
 Knowledge Engine 程序入口。
 
-内部依赖：kb-domain、kb-theme、kb-scene、kb-render、kb-ui、kb-layout、kb-ai、kb-store、kb-retrieval、kb-command
+内部依赖：kb-domain、kb-theme、kb-scene、kb-render、kb-ui、kb-layout、kb-ai、kb-store、kb-retrieval、kb-command、kb-settings
 
 | 文件 | 行数 | 说明 |
 |---|---|---|
-| `src/ai.rs` | 113 | AI 接在命令线程上（ops.rs 调用）：读设置、取密钥、造模型接入和会话循环；读最近的会话； |
+| `src/ai.rs` | 148 | AI 接在命令线程上（ops.rs 调用）：读设置、取密钥、造模型接入和会话循环；读最近的会话； |
 | `src/bench.rs` | 59 | 离屏基准（`kb-app --fake --bench`）：不开窗口，选中 500 张卡一路拖动，量每帧的时间。 |
 | `src/board_bar.rs` | 103 | 白板右上角的工具条（kb-ui 画）：搜索框和聚焦按钮；聚焦时下面多一行：返回、层数、关系筛选。 |
 | `src/chat/input.rs` | 55 | egui 输入框：聊天栏的消息草稿、API 密钥，白板工具条的搜索框。框由 kb-ui 按主题 [ui.input] 画好了， |
-| `src/chat/mod.rs` | 172 | 聊天栏的状态和一帧的流程：取流式事件（不阻塞）→ kb-ui 画（view.rs）→ egui 输入框（input.rs）→ 点了什么变成请求。 |
+| `src/chat/mod.rs` | 197 | 聊天栏的状态和一帧的流程：取流式事件（不阻塞）→ kb-ui 画（view.rs）→ egui 输入框（input.rs）→ 点了什么变成请求。 |
 | `src/chat/model.rs` | 63 | 聊天栏显示什么：存着的消息和流式事件都变成同一种条目（用户的话、AI 的文字、工具调用一行、嵌入的白板、状态一行）。 |
 | `src/chat/preview.rs` | 68 | 消息里嵌的白板预览：同一个 kb-scene 换一个视口，把那块区域画进预览卡的大小里。 |
-| `src/chat/view.rs` | 150 | 聊天栏怎么摆（用 kb-ui 画）：顶上一行（会话标题、状态标记、新对话 / 设置 / 收起），中间消息列表， |
-| `src/chat_shots.rs` | 93 | 聊天栏的离屏截图（shots.rs 调用）：真的跑一轮假模型（走 kb-ai 的会话循环、命令层、写库）， |
-| `src/demo.rs` | 129 | 第一次打开空知识库时写进一套演示笔记（assets/demo/notes.txt，格式见文件开头）。 |
+| `src/chat/view.rs` | 173 | 聊天栏怎么摆（用 kb-ui 画）：顶上一行（会话标题、状态标记、新对话 / 设置 / 收起），中间消息列表， |
+| `src/chat_shots.rs` | 111 | 聊天栏的离屏截图（shots.rs 调用）：真的跑一轮假模型（走 kb-ai 的会话循环、命令层、写库）， |
+| `src/demo.rs` | 161 | 第一次打开空知识库时写进一套演示笔记（assets/demo/notes.txt，格式见文件开头）。 |
 | `src/edit.rs` | 52 | 卡片上的编辑：egui 输入框盖在标题和正文的位置上，跟着平移缩放走。 |
 | `src/egui_layer.rs` | 107 | egui 只做文字输入（architecture.md 第 1 节第 2 条决定）：这里管 egui-winit 的状态（键盘、输入法）、 |
 | `src/fake.rs` | 150 | 假数据：2000 个节点分在六个区域（六种色板），每个区域一个中心主题（圆）、一圈导图节点（胶囊）， |
 | `src/focus.rs` | 33 | 视口一开始对准哪里：规则，不画东西。 |
 | `src/interact.rs` | 135 | 画布上的鼠标手势：单击选中、Shift 多选、拖动卡片、空白处框选、双击。 |
-| `src/main.rs` | 79 | Knowledge Engine 程序入口。 |
+| `src/main.rs` | 80 | Knowledge Engine 程序入口。 |
 | `src/measure.rs` | 12 | kb-ui 量字宽的接口接到 kb-render 的 Measurer 上：量的和画的是同一套排版。 |
-| `src/ops.rs` | 231 | 界面发出的写入：一个命令线程执行（UI 线程不写盘、不等写入，architecture.md 第 3 节）。 |
+| `src/ops.rs` | 247 | 界面发出的写入：一个命令线程执行（UI 线程不写盘、不等写入，architecture.md 第 3 节）。 |
+| `src/organize_timer.rs` | 46 | 每日整理的定时器（chat-ai.md「每日整理」）：一个后台线程，每隔一会儿看一眼 settings 的 `[organize] time`， |
 | `src/p6_shots.rs` | 107 | P6 的离屏截图（`kb-app --p6-shots <目录>`）：连线样式（七种风格）、预算超出时的聚合线、 |
 | `src/search.rs` | 46 | 搜索框的状态（roadmap P6 包 ④）：打的字、发出去的那次、回来的结果。 |
 | `src/shots.rs` | 184 | 离屏截图：不开窗口，把白板在几个缩放级别、两种窗口尺寸下画成 PNG， |
@@ -58,9 +60,9 @@ Knowledge Engine 程序入口。
 | `src/surface.rs` | 95 | 窗口的画布：一个 wgpu 设备、一个 surface。vello 画到中间纹理，再拷到 surface 上屏 |
 | `src/themes.rs` | 37 | 主题文件在哪、怎么重新加载。层：内置默认 → 磁盘上的 default.toml（开发时改它也立即生效）→ 风格（--style）→ 用户 theme.toml。 |
 | `src/ui_input.rs` | 57 | winit 的窗口事件 → kb-ui 的一帧输入。按下 / 松开 / 滚轮 / 按键在两帧之间累积，画一帧时取走。 |
-| `src/vault.rs` | 32 | 打开知识库：命令行给的文件夹，或默认的演示知识库；空的就写进演示笔记。 |
+| `src/vault.rs` | 37 | 打开知识库：命令行给的文件夹，或默认的演示知识库；空的就写进演示笔记。 |
 | `src/wall.rs` | 82 | "功能 × 皮肤"矩阵的假数据：行 = 功能，列 = 皮肤，每格一张卡，实例覆盖换成这一列的皮肤。 |
-| `src/window.rs` | 506 | 窗口和事件：滚轮以鼠标为中心缩放，右键 / 中键拖动平移，左键手势交给 interact（选中、拖动、框选、双击）， |
+| `src/window.rs` | 508 | 窗口和事件：滚轮以鼠标为中心缩放，右键 / 中键拖动平移，左键手势交给 interact（选中、拖动、框选、双击）， |
 
 ## kb-cli
 
@@ -78,7 +80,7 @@ Knowledge Engine 程序入口。
 | `tests/chat.rs` | 66 | AI 后端集成测试：假模型跑一轮“建两张卡、放到白板、连一条线、embed”。 |
 | `tests/concurrent.rs` | 79 | 并发写（plan.md 第 10 节）：8 个线程同时发带 expected_revision 的命令， |
 | `tests/organize.rs` | 43 | 每日整理：假模型跑一轮，草稿转正、建议关系写进库、整轮倒着撤销回到原样、摘要写进固定的"整理"会话。 |
-| `tests/undo.rs` | 170 | 撤销（plan.md 第 10 节）：随机命令序列逐条执行再逐条撤销，最终状态等于初始状态； |
+| `tests/undo.rs` | 179 | 撤销（architecture.md 第 5 节）：随机命令序列逐条执行再逐条撤销，最终状态等于初始状态； |
 
 ## kb-command
 
@@ -225,7 +227,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 
 | 文件 | 行数 | 说明 |
 |---|---|---|
-| `src/board.rs` | 294 | 白板这一帧：快照 + 视口 + 主题 → 绘制清单。 |
+| `src/board.rs` | 302 | 白板这一帧：快照 + 视口 + 主题 → 绘制清单。 |
 | `src/budget.rs` | 58 | 连线预算（roadmap P6 包 ⑥）：屏幕上同时画的连线有上限（主题 [edge] budget）。 |
 | `src/content.rs` | 55 | 一个节点能拿出来的内容槽（design/visual.md 5.2a）：标题、副标题、正文、清单、图片、来源、公式、数量、角标。 |
 | `src/draw.rs` | 85 | 绘制清单：渲染器唯一认识的东西。坐标全是屏幕物理像素，颜色是算好的 sRGB 0–1。 |
@@ -233,7 +235,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/hit.rs` | 45 | 命中检测：屏幕点、屏幕框落在哪些节点上。按上一帧画出来的矩形建 R 树， |
 | `src/lib.rs` | 28 | 快照 + 视口 + 主题 → 绘制清单（architecture.md 第 4 节）。这里不出现颜色、尺寸、时长的字面量， |
 | `src/lod.rs` | 42 | 语义缩放的级别规则（design/visual.md 5.3）：纯函数，（缩放、阈值、上一级）→ 这一级。 |
-| `src/map.rs` | 183 | 地名（design/visual.md「按层级显示和地图文字」）：每一团的名字标在它的中心， |
+| `src/map.rs` | 189 | 地名（design/visual.md「按层级显示和地图文字」）：每一团的名字标在它的中心， |
 | `src/measure.rs` | 91 | 折行：按字号估宽度、折行、超出最大行数时末尾加省略号。规则同实验室 lab/text.js |
 | `src/node.rs` | 127 | 一个节点：当前样式（已经过渡好的）+ 皮肤 + 内容 → 图元。点、标签、卡片都走这同一段代码， |
 | `src/noise.rs` | 47 | 一维平滑噪声：整数格点上取随机值，中间用平滑曲线连接。同一个种子永远给出同一条曲线， |
@@ -291,7 +293,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/op_log.rs` | 72 | `op_log` 表的读写：操作日志（plan.md 3.3、4.2）。 |
 | `src/schema.rs` | 60 | SQLite 表（design/data.md）。component / stroke 等表等用到它们的阶段再加：新表只是一句 CREATE。 |
 | `src/sql_state.rs` | 54 | 实例和区域在 SQLite 里的读写（plan.md 3.3）。笔记不在这里：它们的唯一存放处是 Markdown 文件。 |
-| `src/vault.rs` | 153 | 对外的存储：一个写入线程 + 一条只读连接 + 快照（plan.md 4.3）。 |
+| `src/vault.rs` | 174 | 对外的存储：一个写入线程 + 一条只读连接 + 快照（architecture.md 第 3 节）。 |
 | `src/watch.rs` | 15 | 监听 notes/：文件夹里有任何动静就调用 `on_change`。只管"有动静"， |
 | `tests/common/mod.rs` | 58 | （缺说明） |
 | `tests/crash.rs` | 66 | 崩溃恢复（plan.md 第 10 节）：在写入流程的每一步之间中断，重启后 pending 操作被重做， |
@@ -328,7 +330,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/event.rs` | 18 | 控件告诉调用方"发生了什么"。控件的值（开关开没开、滑块在哪、选中哪一行）由调用方持有， |
 | `src/flow.rs` | 74 | 自己断行：一串带记号的文字（普通 / 粗体 / 代码）按宽度排成几行，每行几段同记号的文字。 |
 | `src/geom.rs` | 58 | 矩形的几个小运算。矩形是 [x0, y0, x1, y1]，屏幕物理像素。 |
-| `src/icon.rs` | 61 | 图标：单位方块里的几条折线（圆头圆角），颜色跟着文字走；大小和线宽取主题 [ui.icon]。 |
+| `src/icon.rs` | 64 | 图标：单位方块里的几条折线（圆头圆角），颜色跟着文字走；大小和线宽取主题 [ui.icon]。 |
 | `src/id.rs` | 22 | 控件的稳定标识：同时是命中、焦点、过渡状态表的 key（design/visual.md）。 |
 | `src/input.rs` | 34 | kb-ui 自己的输入事件。kb-ui 不碰 winit，由 kb-app 每帧转换后传进来。坐标是屏幕物理像素。 |
 | `src/layout.rs` | 66 | 排版：一行或一列，每项固定长度或按比例分剩余空间。用 taffy 的 flexbox 算， |

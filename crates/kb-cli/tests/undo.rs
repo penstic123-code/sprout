@@ -1,4 +1,4 @@
-//! 撤销（plan.md 第 10 节）：随机命令序列逐条执行再逐条撤销，最终状态等于初始状态；
+//! 撤销（architecture.md 第 5 节）：随机命令序列逐条执行再逐条撤销，最终状态等于初始状态；
 //! 对象被后续操作改过时撤销返回冲突。放在 kb-cli 里是因为只有这里同时接着命令层和存储。
 
 use std::{collections::BTreeMap, fs, path::Path, sync::Arc};
@@ -14,7 +14,10 @@ fn engine(dir: &Path) -> Engine {
 
 fn temp(name: &str) -> std::path::PathBuf {
     let d = std::env::temp_dir().join(format!("kb-cli-test-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&d);
+    // 进程号会被重用：上次留下的同名文件夹必须真的删掉，否则测试是在旧库上跑的。
+    if d.exists() {
+        fs::remove_dir_all(&d).unwrap();
+    }
     d
 }
 
@@ -82,11 +85,15 @@ fn undo_restores_initial_state() {
                 { "name": "patch", "args": { "node": t1, "status": "confirmed" } },
             ] })).inspect(|_| titles.push(format!("b{k}"))),
         };
-        // 做不了的（自己连自己、成环、重复关系、没改动）不算操作。
-        if let Ok(out) = r {
-            if let Some(op) = out.get("op") {
-                ops.push(op.as_str().unwrap().to_string());
+        // 做不了的（自己连自己、成环、重复关系、没改动）不算操作；存储出错不是"做不了"，直接失败。
+        match r {
+            Ok(out) => {
+                if let Some(op) = out.get("op") {
+                    ops.push(op.as_str().unwrap().to_string());
+                }
             }
+            Err(Error::Plan(_)) => {}
+            Err(other) => panic!("第 {k} 步存储出错：{other}"),
         }
     }
     assert!(ops.len() > 40, "随机序列里成功的操作太少：{}", ops.len());
@@ -98,7 +105,7 @@ fn undo_restores_initial_state() {
     assert_eq!(canon(&e.store().snapshot()), want);
     assert_eq!(files(&dir), want_files);
     drop(e);
-    let _ = fs::remove_dir_all(&dir);
+    fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
@@ -118,7 +125,7 @@ fn undo_conflicts_when_changed_later() {
     run("undo", json!({ "op": op1 })).unwrap();
     assert_eq!(e.store().snapshot().nodes.values().next().unwrap().body, "0");
     drop(e);
-    let _ = fs::remove_dir_all(&dir);
+    fs::remove_dir_all(&dir).unwrap();
 }
 
 /// 撤销再重做回到做完的状态；重做是一次新操作，自己也能撤销；同一次撤销不能重做两遍。
@@ -139,7 +146,7 @@ fn redo_reapplies_and_can_be_undone() {
     run("undo", json!({ "op": redo })).unwrap();
     assert_eq!(body(), "0");
     drop(e);
-    let _ = fs::remove_dir_all(&dir);
+    fs::remove_dir_all(&dir).unwrap();
 }
 
 /// batch 按顺序规划：同一批里先建、再放、再连线（"$N" 引用前面的结果），是一个操作，一次撤销全回去。
@@ -167,4 +174,6 @@ fn batch_builds_on_earlier_steps_and_undoes_as_one() {
     assert_eq!(snap.relations.len(), 2, "两条关系都落在同一篇笔记上（折成一条改动）");
     e.exec("undo", json!({ "op": out["op"] }), &ctx).unwrap();
     assert_eq!(canon(&e.store().snapshot()), before);
+    drop(e);
+    fs::remove_dir_all(&dir).unwrap();
 }

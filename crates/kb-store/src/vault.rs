@@ -1,14 +1,17 @@
-//! 对外的存储：一个写入线程 + 一条只读连接 + 快照（plan.md 4.3）。
+//! 对外的存储：一个写入线程 + 一条只读连接 + 快照（architecture.md 第 3 节）。
 //! 所有写入排队进同一个线程，所以"核对版本 → 写入"之间不会插进别人的写入。
 //! 写入线程空闲时每秒看一眼别的进程有没有写过（`Core::sync`），有就重读并发布，界面跟着更新。
+//! 关掉（drop）时先停监听、再等写入线程退出：drop 返回后这个库的文件没人再拿着、也没人再写。
 
 use std::{
-    path::Path,
+    path::{Path, PathBuf},
     collections::HashMap,
     sync::{mpsc, Arc, Mutex, OnceLock},
-    thread,
+    thread::{self, JoinHandle},
     time::Duration,
 };
+
+use notify::Watcher;
 
 use kb_domain::{BlockVec, Hit, Id, Message, OpRecord, Operation, Retriever, SearchMode, Session, Snapshot, Store, StoreError, VectorStore};
 use rusqlite::{Connection, OpenFlags};
@@ -26,6 +29,8 @@ enum Job {
     Vectors(String, Vec<BlockVec>, Vec<(Id, u32)>, mpsc::Sender<Res<()>>),
     /// notes/ 里有动静（文件监听发来）。
     Scan,
+    /// 库关掉了：不再扫，写入线程退出（还没扫的动静留给下次打开时的启动扫描）。
+    Stop,
 }
 
 /// 最后一个动静之后安静这么久才扫：一次保存常常连着好几个事件。
@@ -38,7 +43,10 @@ pub struct Vault {
     read: Mutex<Connection>,
     /// 装上向量检索之后，`retrieve` 走它；没装就只用全文。
     retriever: OnceLock<Arc<dyn Retriever>>,
-    _watch: notify::RecommendedWatcher,
+    watch: notify::RecommendedWatcher,
+    notes: PathBuf,
+    /// drop 时等它退出：它拿着写连接和 Core，不等的话库关了它还可能在扫、在写。
+    writer: Option<JoinHandle<()>>,
 }
 
 impl Vault {
@@ -49,10 +57,11 @@ impl Vault {
         configure(&read)?;
         let (jobs, rx) = mpsc::channel::<Job>();
         let on_change = jobs.clone();
-        let watcher = watch::start(&dir.join("notes"), move || {
+        let notes = dir.join("notes");
+        let watcher = watch::start(&notes, move || {
             let _ = on_change.send(Job::Scan);
         })?;
-        thread::spawn(move || {
+        let writer = thread::spawn(move || {
             let mut dirty = false;
             loop {
                 match rx.recv_timeout(if dirty { QUIET } else { Duration::from_secs(1) }) {
@@ -63,6 +72,7 @@ impl Vault {
                         let _ = reply.send(core.put_vectors(&model, &put, &remove));
                     }
                     Ok(Job::Scan) => dirty = true,
+                    Ok(Job::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => break,
                     Err(mpsc::RecvTimeoutError::Timeout) => {
                         let done = if dirty { core.scan().map(drop) } else { core.sync() };
                         dirty = false;
@@ -70,11 +80,10 @@ impl Vault {
                             eprintln!("读取别处的写入失败：{e}");
                         }
                     }
-                    Err(mpsc::RecvTimeoutError::Disconnected) => break,
                 }
             }
         });
-        Ok(Vault { jobs, feed, read: Mutex::new(read), retriever: OnceLock::new(), _watch: watcher })
+        Ok(Vault { jobs, feed, read: Mutex::new(read), retriever: OnceLock::new(), watch: watcher, notes, writer: Some(writer) })
     }
 
     /// 快照的发布处：订阅它就能在每次更新后收到通知。
@@ -149,5 +158,17 @@ impl VectorStore for Vault {
 
     fn set_retriever(&self, r: Arc<dyn Retriever>) {
         assert!(self.retriever.set(r).is_ok(), "向量检索已经装过了");
+    }
+}
+
+impl Drop for Vault {
+    /// 先停监听（unwatch 等到目录句柄真的关了才返回），再让写入线程退出并等它：
+    /// 之后既没有扫描会再写这个库，SQLite 和笔记文件也都没人拿着，调用方马上删文件夹、重新打开都安全。
+    fn drop(&mut self) {
+        let _ = self.watch.unwatch(&self.notes);
+        let _ = self.jobs.send(Job::Stop);
+        if let Some(w) = self.writer.take() {
+            let _ = w.join();
+        }
     }
 }
