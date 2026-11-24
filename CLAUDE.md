@@ -13,7 +13,7 @@ Start at `docs/README.md`. Each kind of fact has exactly one home; link to it in
 - decisions and why → `docs/decisions.md`
 - batch reviews → `docs/review/`
 
-Until those files exist, `docs/plan.md` holds everything. When a change alters behaviour, update the one doc that owns that fact in the same commit.
+When a change alters behaviour, update the one doc that owns that fact in the same commit.
 
 ## Environment
 
@@ -35,7 +35,7 @@ Until those files exist, `docs/plan.md` holds everything. When a change alters b
 
 ## Before a commit
 
-`cargo build --workspace`, `scripts/check-deps.ps1`, regenerate `docs/code-map.md`. Run the four tests only at the end of a batch.
+`cargo build --workspace`, `scripts/check-deps.ps1`, regenerate `docs/code-map.md` (`scripts/gen-code-map.ps1`), `scripts/check-docs.ps1`. A code comment that points to an old `plan.md` section gets repointed to the new doc when you touch that file (mapping table at the end of `docs/README.md`). Run the four tests only at the end of a batch.
 
 ## Talking to the user
 
