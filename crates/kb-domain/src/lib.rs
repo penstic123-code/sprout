@@ -10,6 +10,7 @@ pub mod node;
 pub mod note;
 pub mod region;
 pub mod relation;
+pub mod retrieval;
 pub mod snapshot;
 pub mod store;
 
@@ -18,6 +19,7 @@ pub use instance::Instance;
 pub use node::{Node, Status};
 pub use region::Region;
 pub use relation::{Relation, RelationKind};
+pub use retrieval::{text_hits, BlockVec, Hit, Retriever, SearchMode, VectorStore};
 pub use snapshot::Snapshot;
 pub use block::Block;
 pub use change::{invert_all, Change, Key};

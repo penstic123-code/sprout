@@ -4,12 +4,13 @@
 
 use std::{
     path::Path,
-    sync::{mpsc, Arc, Mutex},
+    collections::HashMap,
+    sync::{mpsc, Arc, Mutex, OnceLock},
     thread,
     time::Duration,
 };
 
-use kb_domain::{Id, Message, OpRecord, Operation, Session, Snapshot, Store, StoreError};
+use kb_domain::{BlockVec, Hit, Id, Message, OpRecord, Operation, Retriever, SearchMode, Session, Snapshot, Store, StoreError, VectorStore};
 use rusqlite::{Connection, OpenFlags};
 
 use crate::{
@@ -17,11 +18,12 @@ use crate::{
     watch,
     feed::Feed,
     err::{fail, Res},
-    chat_state, index, op_log,
+    chat_state, embedding, index, op_log,
 };
 
 enum Job {
     Op(Operation, mpsc::Sender<Res<u64>>),
+    Vectors(String, Vec<BlockVec>, Vec<(Id, u32)>, mpsc::Sender<Res<()>>),
     /// notes/ 里有动静（文件监听发来）。
     Scan,
 }
@@ -34,6 +36,8 @@ pub struct Vault {
     feed: Arc<Feed>,
     /// 只读连接：WAL 下读不挡写。
     read: Mutex<Connection>,
+    /// 装上向量检索之后，`retrieve` 走它；没装就只用全文。
+    retriever: OnceLock<Arc<dyn Retriever>>,
     _watch: notify::RecommendedWatcher,
 }
 
@@ -55,6 +59,9 @@ impl Vault {
                     Ok(Job::Op(op, reply)) => {
                         let _ = reply.send(core.apply(&op));
                     }
+                    Ok(Job::Vectors(model, put, remove, reply)) => {
+                        let _ = reply.send(core.put_vectors(&model, &put, &remove));
+                    }
                     Ok(Job::Scan) => dirty = true,
                     Err(mpsc::RecvTimeoutError::Timeout) => {
                         let done = if dirty { core.scan().map(drop) } else { core.sync() };
@@ -67,12 +74,17 @@ impl Vault {
                 }
             }
         });
-        Ok(Vault { jobs, feed, read: Mutex::new(read), _watch: watcher })
+        Ok(Vault { jobs, feed, read: Mutex::new(read), retriever: OnceLock::new(), _watch: watcher })
     }
 
     /// 快照的发布处：订阅它就能在每次更新后收到通知。
     pub fn feed(&self) -> Arc<Feed> {
         self.feed.clone()
+    }
+
+    /// 装上向量检索（kb-retrieval）。只能装一次。
+    pub fn set_retriever(&self, r: Arc<dyn Retriever>) {
+        assert!(self.retriever.set(r).is_ok(), "向量检索已经装过了");
     }
 
     fn read<T>(&self, f: impl FnOnce(&Connection) -> Res<T>) -> Res<T> {
@@ -96,6 +108,13 @@ impl Store for Vault {
         self.read(|c| index::search(c, query, limit).map_err(fail))
     }
 
+    fn retrieve(&self, query: &str, limit: usize, mode: SearchMode) -> Res<Vec<Hit>> {
+        match self.retriever.get() {
+            Some(r) => r.retrieve(query, limit, mode),
+            None => kb_domain::text_hits(self, query, limit),
+        }
+    }
+
     fn op(&self, id: &str) -> Res<Option<OpRecord>> {
         self.read(|c| op_log::get(c, id))
     }
@@ -110,5 +129,26 @@ impl Store for Vault {
 
     fn messages(&self, session: Id) -> Res<Vec<Message>> {
         self.read(|c| chat_state::messages(c, session))
+    }
+}
+
+impl VectorStore for Vault {
+    fn embedded(&self, model: &str) -> Res<HashMap<(Id, u32), String>> {
+        self.read(|c| embedding::hashes(c, model).map_err(fail))
+    }
+
+    fn all_vectors(&self, model: &str) -> Res<Vec<BlockVec>> {
+        self.read(|c| embedding::all(c, model).map_err(fail))
+    }
+
+    fn put_vectors(&self, model: &str, put: Vec<BlockVec>, remove: Vec<(Id, u32)>) -> Res<()> {
+        let (tx, rx) = mpsc::channel();
+        let gone = || StoreError::Failed("写入线程已退出".into());
+        self.jobs.send(Job::Vectors(model.into(), put, remove, tx)).map_err(|_| gone())?;
+        rx.recv().map_err(|_| gone())?
+    }
+
+    fn on_change(&self, f: Box<dyn Fn() + Send>) {
+        self.feed.subscribe(f);
     }
 }
