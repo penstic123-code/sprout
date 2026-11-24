@@ -44,6 +44,8 @@ pub enum Request {
     /// 整理布局（力导向）：这块区域的卡按关系重新排，pinned 的不动。按此刻的快照算，带着它的版本号提交，
     /// 期间库被改过就整次作废（命令层的版本检查），不覆盖别人的改动。
     Arrange { region: Id, pinned: Vec<Id>, spacing: f64 },
+    /// 关窗口时 Ops 的 drop 发的：命令线程退出（不回复）。
+    Quit,
 }
 
 pub enum Reply {
@@ -63,6 +65,18 @@ pub enum Reply {
 /// 界面这一侧：只管发请求。
 pub struct Ops {
     tx: mpsc::Sender<Request>,
+    worker: Option<thread::JoinHandle<()>>,
+}
+
+impl Drop for Ops {
+    /// 关窗口：让命令线程做完手上的请求后退出，并等它（定时器也拿着通道，所以靠 Quit 而不是关通道）。
+    /// 已发出的拖动、编辑都会写完，知识库随之正常关掉，不靠进程退出时被硬杀。
+    fn drop(&mut self) {
+        let _ = self.tx.send(Request::Quit);
+        if let Some(w) = self.worker.take() {
+            let _ = w.join();
+        }
+    }
 }
 
 impl Ops {
@@ -70,15 +84,19 @@ impl Ops {
     /// wake：AI 一轮里每来一个事件调用一次（界面醒来取事件）。
     pub fn spawn(engine: Arc<Engine>, vault: PathBuf, reply: impl Fn(Reply) + Send + 'static, wake: Arc<dyn Fn() + Send + Sync>) -> Self {
         let (tx, rx) = mpsc::channel();
-        crate::organize_timer::spawn(engine.clone(), vault.clone(), tx.clone());
-        thread::spawn(move || {
+        crate::organize_timer::spawn(Arc::downgrade(&engine), vault.clone(), tx.clone());
+        let worker = thread::spawn(move || {
             let ai = Ai::new(engine.clone(), vault, wake);
             let mut w = Worker { engine, ai, undo: Vec::new(), redo: Vec::new() };
             for req in rx {
+                if matches!(req, Request::Quit) {
+                    break;
+                }
                 reply(w.handle(req));
             }
+            // w 在这里释放：手里是命令层的最后一个强引用时，知识库就在这个线程上关掉（停监听、等写入线程）。
         });
-        Self { tx }
+        Self { tx, worker: Some(worker) }
     }
 
     pub fn send(&self, req: Request) {
@@ -123,6 +141,7 @@ impl Worker {
             }
             Request::Search(q) => return Reply::Found(q.clone(), self.search(&q)),
             Request::Arrange { region, pinned, spacing } => self.arrange(&snap, region, &pinned, spacing),
+            Request::Quit => {}
         }
         Reply::Done
     }
@@ -144,8 +163,7 @@ impl Worker {
     fn act(&mut self, name: &str, args: Value) -> Option<Value> {
         let out = self.run(name, args)?;
         if let Some(op) = out["op"].as_str() {
-            self.undo.push(vec![op.to_string()]);
-            self.redo.clear();
+            self.record(vec![op.to_string()]);
         }
         Some(out)
     }
@@ -210,8 +228,7 @@ impl Worker {
         match self.engine.exec("batch", json!({ "commands": moves }), &ctx) {
             Ok(out) => {
                 if let Some(op) = out["op"].as_str() {
-                    self.undo.push(vec![op.to_string()]);
-                    self.redo.clear();
+                    self.record(vec![op.to_string()]);
                 }
             }
             Err(e) => eprintln!("整理布局作废（库在算的时候被改过，或者别的原因）：{e}"),

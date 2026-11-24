@@ -1,6 +1,6 @@
 //! 白板右上角的工具条（kb-ui 画）：搜索框和聚焦按钮；聚焦时下面多一行：返回、层数、关系筛选。
 //! 搜索有结果时框下面列出来。只摆控件、把点了什么变成意图，状态在 search.rs、spotlight.rs。
-//! 搜索框里打字走 egui 输入框（照聊天输入框的做法，框由 kb-ui 画，egui 只打字）。
+//! 搜索框里打字走 egui 输入框（search_field：框由 kb-ui 画，egui 只打字）。
 
 use kb_domain::Id;
 use kb_scene::draw::Rect;
@@ -8,6 +8,7 @@ use kb_theme::Theme;
 use kb_ui::{Event, Flags, Icon, Ui, UiState, id::Id as UiId};
 
 use crate::{
+    egui_layer::{bare, line_field},
     search::Search,
     spotlight::{FILTERS, Spotlight},
 };
@@ -99,5 +100,16 @@ impl Bar {
                 _ => None,
             })
             .collect()
+    }
+}
+
+/// 搜索框里打字的那一行（egui）：rect 是 frame 返回的位置。grab：这一帧把键盘焦点给它（Ctrl+F）。按 Esc 清空。
+pub fn search_field(ctx: &egui::Context, text: &mut String, rect: Rect, theme: &Theme, dpr: f32, grab: bool) {
+    let resp = line_field(ctx, "board-search-area", rect, theme, dpr, |ui, size| ui.add_sized(size, bare(egui::TextEdit::singleline(text)).id(egui::Id::unique("board-search"))));
+    if grab {
+        resp.request_focus();
+    }
+    if resp.has_focus() && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        text.clear();
     }
 }

@@ -1,6 +1,8 @@
 //! 每日整理：假模型跑一轮，草稿转正、建议关系写进库、整轮倒着撤销回到原样、摘要写进固定的"整理"会话。
 
-use std::{fs, sync::Arc};
+use std::sync::Arc;
+
+mod common;
 
 use kb_ai::{providers::FakeOrganize, organize, Settings, Status, SESSION_TITLE};
 use kb_command::{Ctx, Engine};
@@ -10,8 +12,7 @@ use serde_json::json;
 
 #[test]
 fn organize_confirms_suggests_and_undoes_as_one() {
-    let dir = std::env::temp_dir().join(format!("kb-cli-test-organize-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
+    let dir = common::temp("organize");
     let engine = Arc::new(Engine::new(Arc::new(Vault::open(&dir).unwrap()), kb_command::Settings::load(None).unwrap()));
     let user = Ctx::new(Actor::User);
     for t in ["甲", "乙"] {
@@ -40,4 +41,6 @@ fn organize_confirms_suggests_and_undoes_as_one() {
     let after = engine.store().snapshot();
     assert_eq!(after.nodes, before.nodes);
     assert_eq!(after.relations, before.relations);
+    drop(engine);
+    common::remove(dir);
 }

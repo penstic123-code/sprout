@@ -80,6 +80,9 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
     // 打开时读最近的会话、准备 AI（命令线程上做）。
     app.send(Request::Open(None));
     el.run_app(&mut app).expect("运行失败");
+    // 收尾顺序：先停正在跑的 AI 一轮，再让命令线程做完手上的写入、退出（Ops 的 drop 等它，知识库随之关掉）。
+    app.pane.turn = None;
+    app.ops = None;
 }
 
 struct App {
@@ -338,8 +341,12 @@ impl App {
     }
 
     /// Ctrl+L：整理选中的卡所在的区域（没选就整理视野中心的区域），选中的卡钉住不动。
+    /// 聚焦中不整理：聚焦从不改动保存的位置，淡出的卡在看不见时被挪走也说不清。
     fn arrange(&mut self) {
         let Some(l) = self.live.as_ref() else { return };
+        if self.bar.spot.active() {
+            return;
+        }
         let pinned: Vec<Id> = l.gesture.selected.iter().copied().collect();
         let region = self.snap.instances.iter().find(|i| pinned.contains(&i.id)).map(|i| i.region).or_else(|| self.region_here());
         if let Some(region) = region {
@@ -460,7 +467,7 @@ impl App {
                     done = matches!(edit::show(ctx, e, frame.edit.as_ref(), dpr), edit::Outcome::Done);
                 }
                 send_key = pane.fields(ctx, &fields, theme, dpr);
-                crate::chat::input::search(ctx, &mut bar.search.query, query_rect, theme, dpr, grab);
+                board_bar::search_field(ctx, &mut bar.search.query, query_rect, theme, dpr, grab);
             });
             let mut list = frame.list;
             list.items.extend(out.list.items.iter().cloned());

@@ -78,7 +78,7 @@ fn load_cjk_font(ctx: &egui::Context) {
 }
 
 /// 在 pos（egui 的点）放一个只打字的区域：字的颜色、光标、选区都用 ink，字号 size（点）。
-/// 卡片编辑框（edit.rs）和聊天输入框（chat/input.rs）共用：框都由别处画好，egui 只把字打在上面。
+/// 卡片编辑框（edit.rs）和一行高的输入框（line_field）共用：框都由别处画好，egui 只把字打在上面。
 pub fn field(ctx: &egui::Context, name: &str, pos: [f32; 2], ink: [f32; 4], size: f32, add: impl FnOnce(&mut egui::Ui) -> egui::Response) -> egui::Response {
     let ink = color32(ink);
     egui::Area::new(egui::Id::unique(name))
@@ -94,6 +94,16 @@ pub fn field(ctx: &egui::Context, name: &str, pos: [f32; 2], ink: [f32; 4], size
             add(ui)
         })
         .inner
+}
+
+/// 在 kb-ui 画好的框 rect（物理像素）里垂直居中放一行高的输入区域；字号和颜色取主题 [ui.input] 的 title。
+/// 聊天栏（chat/input.rs）和白板工具条的搜索框（board_bar.rs）共用。
+pub fn line_field(ctx: &egui::Context, name: &str, rect: kb_scene::draw::Rect, theme: &kb_theme::Theme, dpr: f32, add: impl FnOnce(&mut egui::Ui, [f32; 2]) -> egui::Response) -> egui::Response {
+    let t = theme.ui_style("input", &[]).title;
+    let line = t.size * t.line_height;
+    let r = rect.map(|v| v / dpr);
+    let y = (r[1] + r[3] - line) / 2.0;
+    field(ctx, name, [r[0], y], t.color.0, t.size, |ui| add(ui, [(r[2] - r[0]).max(1.0), line]))
 }
 
 /// 无框、无内边距的输入框：文字正好落在别处画好的位置上。

@@ -12,8 +12,9 @@
 | P3b 地图层级和地名 | 已合 c203c42，待负责人确认 |
 | P4 聊天和模型 | 已合 1735ec5、1cc747b、2d6d401（合并 71d70df），待负责人确认 |
 | P5 历史回放、进度、手绘 | 进行中（包 ① 后端已合 b73223d） |
-| P6 关系白板 | 包 ①③④⑤⑥ 已合（见 P6 节），包 ② 未开始 |
-| P6b 检索 | 后端已合 e7a652f、cf6a65f、859ea73 |
+| P6 关系白板 | 包 ①③④⑤⑥ 已合 cacd81a，包 ② 未开始 |
+| P6b 检索 | 后端已合 e7a652f、cf6a65f、859ea73，稳健性 c9b3ad4 |
+| P7 草稿、每日整理、MCP | 包 ① 已合 cacd81a，包 ② 已合 d0daaed、33a5689，包 ③ 已合 c7700a5 |
 | 其余 | 未开始 |
 
 ## P0 实验
@@ -72,7 +73,7 @@
 - 包 ⑤ **聚焦**：选中一张卡按聚焦，相关的卡（默认一层，可以展开到两层，可以按关系类型筛选）平滑移到它周围临时排开（按关系类型分方向，强的靠近），其他卡片淡出隐藏，连线只画这一圈的。临时位置只在内存里，不写库；退出聚焦时原样回到原位。聚焦中可以接着点另一张卡继续聚焦，有返回。
 - 包 ⑥ **连线预算**：屏幕上同时画的连线有上限（主题 `[edge] budget`，默认 150），按"和选中、悬停的卡有关 → 用户确认过 → 权重高"排序，超出的不画，或者聚合成一条带计数的粗线。数量由主题里一个数决定，不写公式。
 - 退出：加第二种布局只新建一个文件加一行注册；多位置显示同一节点时，改一处正文各处同步；聚焦进出不改动任何保存的位置。
-- 状态：包 ①③④⑤⑥ 已合（提交见 git log 里的"P6"），包 ② `relation_board` 组件未开始。做法见 [design/visual.md](design/visual.md)「连线和关系」：四种关系和语义关系类型的连线样式、预算和聚合线（`kb-scene/src/budget.rs`）、新 crate `kb-layout`（`force` 整理布局 Ctrl+L、`radial` 给聚焦用——第二种布局就是一个文件加一行注册）、聚焦（F / 工具条按钮，Esc 返回，临时位置只在 `kb-app/src/spotlight.rs` 的内存里）、右上角搜索框（Ctrl+F，结果来自 `search` 命令）。相机移动是界面的事，没有加 `focus` 命令。截图 `shots/p6/`（`kb-app --p6-shots <目录>`）。地图截图的取景改成逐个方向判断整块白板放不放得进窗口（`kb-app/src/focus.rs`）。真窗口未实测；"用户钉住"没有单独的数据，整理布局时选中的卡就是钉住的。
+- 状态：包 ①③④⑤⑥ 已合（cacd81a；连线预算只算可见的边 33a5689；第四批审查见 [review/2026-11-24-batch4.md](review/2026-11-24-batch4.md)），包 ② `relation_board` 组件未开始。做法见 [design/visual.md](design/visual.md)「连线和关系」：四种关系和语义关系类型的连线样式、预算和聚合线（`kb-scene/src/budget.rs`）、新 crate `kb-layout`（`force` 整理布局 Ctrl+L、`radial` 给聚焦用——第二种布局就是一个文件加一行注册）、聚焦（F / 工具条按钮，Esc 返回，临时位置只在 `kb-app/src/spotlight.rs` 的内存里）、右上角搜索框（Ctrl+F，结果来自 `search` 命令）。相机移动是界面的事，没有加 `focus` 命令。截图 `shots/p6/`（`kb-app --p6-shots <目录>`）。地图截图的取景改成逐个方向判断整块白板放不放得进窗口（`kb-app/src/focus.rs`）。真窗口未实测；"用户钉住"没有单独的数据，整理布局时选中的卡就是钉住的。
 
 ## P6b 检索（RAG）
 
@@ -84,9 +85,10 @@
 ## P7 草稿、每日整理、MCP
 
 - 包：① 草稿和正式的不同外观（主题里的 `[status.draft]` 覆盖）；② 每日整理会话 + 定时；③ `kb-mcp`。
-- 包 ① 已合（和 P6 一起）：`[status.draft]` 虚线框、略淡，七种风格都配了；`[status.merged]`、`[status.superseded]` 预留为淡化。演示库的卡全是草稿，所以整块白板默认是虚线框。
+- 包 ① 已合（cacd81a，和 P6 一起）：`[status.draft]` 虚线框、略淡，七种风格都配了；`[status.merged]`、`[status.superseded]` 预留为淡化。演示笔记是已确认的（33a5689，演示库按版本号重建），AI 新建的卡和整理前的草稿才是虚线框。
+- 包 ② 已合：后端 d0daaed（`kb_ai::organize`、`list` / `suggest` 命令、整理用假模型、`kb <库> organize`），界面 33a5689（定时器、会话列表、整轮一撤、设置里选时间）。做法见 [design/chat-ai.md](design/chat-ai.md)「每日整理」。
 - 退出：整理一轮可以一次撤销；外部 MCP 客户端能用和 AI 完全相同的工具。
-- 状态：包 ③ 已合（c7700a5，提前做）：`bin\kb-mcp.exe <库>`，stdio；暴露除 chat_session、chat_append 外的全部命令（含 undo、redo）和 `board_summary`，actor = mcp。加进 Claude Code 的方法见 `crates/kb-mcp/README.md`。和 kb-app 同时开同一个库还没实测。包 ①② 未开始。
+- 状态：包 ①② 已合（见上），包 ③ 已合（c7700a5，提前做）：`bin\kb-mcp.exe <库>`，stdio；暴露除 chat_session、chat_append 外的全部命令（含 undo、redo）和 `board_summary`，actor = mcp。加进 Claude Code 的方法见 `crates/kb-mcp/README.md`。和 kb-app 同时开同一个库还没实测。
 
 ## P7b 自动整理
 
@@ -117,11 +119,12 @@ P6、P7 留下的：
 
 - 草稿外观的轻重等负责人看过再定。
 - P6 包 ② `relation_board` 组件未开始。
+- 建议关系暂时写成语义关系类型名加 `suggested_` 前缀（`kb-command/src/commands/suggest.rs`），白板上和普通语义关系画得一样；P7b ① 给关系加 `status` 后改掉，并画成淡虚线、可点确认（第四批审查第 10 条）。
+- 关窗口时正在跑的整理、正在补算的向量各自拿着命令层的强引用，进程退出时被硬杀（写入走操作日志，下次打开恢复）；要完全有序还得给整理加取消。
 
 P4 后端留下的：
 
 - 命令 schema 已改成命令自己声明的 JSON Schema（ba62e56），CLI 不写命令时按它出帮助。
-- 阻塞读取时取消打断不了，后台线程要等超时才退出。
 - 聊天草稿框可以 Shift+回车换行，但框高固定一行，多行时字跑出框（第三批审查第 16 条）。
 
 实验室和 Rust 的主题字段已经同步（一份 `assets/theme/default.toml`，风格在 `assets/theme/styles/`，见 [design/visual.md](design/visual.md) 5.1）。地图层级的 `[map]`、`[map.label.<层级>]` 也已同步（c203c42，实验室 `lab/map.js` 同一个算法）。线条颗粒在干净线条（passes ≤ 1 且无抖动）时 Rust 不画。

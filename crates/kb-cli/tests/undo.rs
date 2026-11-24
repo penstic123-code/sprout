@@ -6,20 +6,15 @@ use std::{collections::BTreeMap, fs, path::Path, sync::Arc};
 use kb_command::{Ctx, Engine, Error};
 use kb_domain::{Actor, Snapshot};
 use kb_store::Vault;
+
+mod common;
+use common::{remove, temp};
 use serde_json::{json, Value};
 
 fn engine(dir: &Path) -> Engine {
     Engine::new(Arc::new(Vault::open(dir).unwrap()), kb_command::Settings::load(None).unwrap())
 }
 
-fn temp(name: &str) -> std::path::PathBuf {
-    let d = std::env::temp_dir().join(format!("kb-cli-test-{name}-{}", std::process::id()));
-    // 进程号会被重用：上次留下的同名文件夹必须真的删掉，否则测试是在旧库上跑的。
-    if d.exists() {
-        fs::remove_dir_all(&d).unwrap();
-    }
-    d
-}
 
 /// 快照的规范文字（不含版本号：撤销本身也会让版本号加一）。
 fn canon(s: &Snapshot) -> String {
@@ -105,7 +100,7 @@ fn undo_restores_initial_state() {
     assert_eq!(canon(&e.store().snapshot()), want);
     assert_eq!(files(&dir), want_files);
     drop(e);
-    fs::remove_dir_all(&dir).unwrap();
+    remove(dir);
 }
 
 #[test]
@@ -125,7 +120,7 @@ fn undo_conflicts_when_changed_later() {
     run("undo", json!({ "op": op1 })).unwrap();
     assert_eq!(e.store().snapshot().nodes.values().next().unwrap().body, "0");
     drop(e);
-    fs::remove_dir_all(&dir).unwrap();
+    remove(dir);
 }
 
 /// 撤销再重做回到做完的状态；重做是一次新操作，自己也能撤销；同一次撤销不能重做两遍。
@@ -146,7 +141,7 @@ fn redo_reapplies_and_can_be_undone() {
     run("undo", json!({ "op": redo })).unwrap();
     assert_eq!(body(), "0");
     drop(e);
-    fs::remove_dir_all(&dir).unwrap();
+    remove(dir);
 }
 
 /// batch 按顺序规划：同一批里先建、再放、再连线（"$N" 引用前面的结果），是一个操作，一次撤销全回去。
@@ -175,5 +170,5 @@ fn batch_builds_on_earlier_steps_and_undoes_as_one() {
     e.exec("undo", json!({ "op": out["op"] }), &ctx).unwrap();
     assert_eq!(canon(&e.store().snapshot()), before);
     drop(e);
-    fs::remove_dir_all(&dir).unwrap();
+    remove(dir);
 }

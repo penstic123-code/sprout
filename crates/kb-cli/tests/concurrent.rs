@@ -1,7 +1,9 @@
 //! 并发写（plan.md 第 10 节）：8 个线程同时发带 expected_revision 的命令，
 //! 结果等同于某个串行顺序，过期版本全部被拒，没有丢失的更新。
 
-use std::{fs, sync::Arc, thread};
+use std::{sync::Arc, thread};
+
+mod common;
 
 use kb_command::{Ctx, Engine, Error};
 use kb_domain::{Actor, StoreError};
@@ -10,8 +12,7 @@ use serde_json::json;
 
 #[test]
 fn concurrent_writes() {
-    let dir = std::env::temp_dir().join(format!("kb-cli-test-concurrent-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
+    let dir = common::temp("concurrent");
     let e = Arc::new(Engine::new(Arc::new(Vault::open(&dir).unwrap()), kb_command::Settings::load(None).unwrap()));
 
     // 1. 8 个线程各建 10 篇：每次用 plan 时看到的版本号，被拒就重新读再来。
@@ -75,5 +76,5 @@ fn concurrent_writes() {
     assert!(matches!(e.exec("create", json!({ "title": "过期" }), &stale), Err(Error::Store(StoreError::Conflict { .. }))));
     assert_eq!(e.store().snapshot().nodes.len(), 81);
     drop(e);
-    let _ = fs::remove_dir_all(&dir);
+    common::remove(dir);
 }

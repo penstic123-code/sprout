@@ -141,9 +141,7 @@ impl ChatPane {
                     None => send = true,
                 }
             } else if is(e, "new") {
-                if let Some(t) = self.turn.take() {
-                    t.cancel();
-                }
+                self.turn = None; // 丢掉句柄就停掉这一轮（TurnHandle 的 drop）
                 self.session = None;
                 self.entries.clear();
                 self.status = None;
@@ -172,9 +170,7 @@ impl ChatPane {
                 } else if id == view::id("sessions") {
                     // 列表是新的在上；点一个就打开它，面板收起。
                     if let Some(s) = self.sessions.iter().rev().nth(i) {
-                        if let Some(t) = self.turn.take() {
-                            t.cancel();
-                        }
+                        self.turn = None;
                         self.history = false;
                         self.status = None;
                         todo.push(Intent::Send(Request::Open(Some(s.id))));

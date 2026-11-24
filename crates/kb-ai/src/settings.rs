@@ -84,4 +84,12 @@ impl Settings {
     pub fn save_model(vault: &Path, model: &str) -> Result<(), String> {
         kb_settings::set(vault, &["model", "claude", "model"], toml::Value::String(model.into()))
     }
+
+    /// 把每日整理的时刻（"HH:MM"，空 = 关）写进知识库的 `settings.toml`。设置的键名只在本文件里，界面不用知道。
+    pub fn save_organize(vault: &Path, time: &str) -> Result<(), String> {
+        if !time.is_empty() && parse_time(time).is_none() {
+            return Err(format!("整理时刻要写成 HH:MM：{time}"));
+        }
+        kb_settings::set(vault, &["organize", "time"], toml::Value::String(time.into()))
+    }
 }

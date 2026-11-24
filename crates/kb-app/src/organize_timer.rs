@@ -2,10 +2,11 @@
 //! 到点（kb-ai 的 `due`）就在这个线程上跑 `kb_ai::organize`——阻塞的只是这个线程，界面和命令线程照常。
 //! 跑完把整轮改动的操作 id 交给命令线程记成一次动作（Ctrl+Z 一下撤掉整轮），同时让聊天栏刷新会话列表。
 //! 每次检查都重读设置，设置面板改了时间不用通知这里。
+//! 只拿命令层的弱引用：关窗口时它不拖住知识库（存储的 drop 要停监听、等写入线程），每次到点才临时升级。
 
 use std::{
     path::PathBuf,
-    sync::{Arc, mpsc::Sender},
+    sync::{Arc, Weak, mpsc::Sender},
     thread,
     time::Duration,
 };
@@ -19,9 +20,12 @@ use crate::{ai::make_provider, ops::Request};
 /// 多久看一次钟。
 const TICK: Duration = Duration::from_secs(30);
 
-pub fn spawn(engine: Arc<Engine>, vault: PathBuf, tx: Sender<Request>) {
+pub fn spawn(engine: Weak<Engine>, vault: PathBuf, tx: Sender<Request>) {
     thread::spawn(move || loop {
-        if let Some(ops) = tick(&engine, &vault) {
+        let Some(engine) = engine.upgrade() else { return }; // 知识库已经关了
+        let done = tick(&engine, &vault);
+        drop(engine);
+        if let Some(ops) = done {
             if tx.send(Request::Organized(ops)).is_err() {
                 return; // 界面已经关了
             }

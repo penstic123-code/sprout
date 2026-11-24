@@ -50,6 +50,14 @@ impl TurnHandle {
     }
 }
 
+impl Drop for TurnHandle {
+    /// 没人再听这一轮了（换会话、新对话、关窗口）就停掉它：后台线程不再白白等网络、调工具。
+    /// 已经说完的一轮再"停"一次什么也不做。
+    fn drop(&mut self) {
+        self.cancel();
+    }
+}
+
 fn status_of(e: ModelError) -> Status {
     match e {
         ModelError::NoKey => Status::NoKey,

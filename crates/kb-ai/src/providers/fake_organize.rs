@@ -3,7 +3,7 @@
 
 use std::sync::atomic::AtomicBool;
 
-use kb_domain::Block;
+use kb_domain::{Block, Role};
 use serde_json::{json, Value};
 
 use crate::{
@@ -19,7 +19,9 @@ impl ModelProvider for FakeOrganize {
     }
 
     fn stream(&self, req: &TurnRequest, _cancel: &AtomicBool, emit: &mut dyn FnMut(ModelEvent)) -> Result<Stop, ModelError> {
-        let results: Vec<&str> = req.history.iter().flat_map(|(_, bs)| bs).filter_map(|b| if let Block::ToolResult { output, .. } = b { Some(output.as_str()) } else { None }).collect();
+        // 只看本次整理（最后一句开场白之后）的工具结果："整理"会话天天续写，历史里还有前几天的。
+        let kickoff = req.history.iter().rposition(|(role, bs)| *role == Role::User && !bs.iter().any(|b| matches!(b, Block::ToolResult { .. }))).map_or(0, |i| i + 1);
+        let results: Vec<&str> = req.history[kickoff..].iter().flat_map(|(_, bs)| bs).filter_map(|b| if let Block::ToolResult { output, .. } = b { Some(output.as_str()) } else { None }).collect();
         let events = match results.first() {
             None => vec![call("o0", "list", json!({ "status": "draft" }))],
             Some(first) if results.len() == 1 => {

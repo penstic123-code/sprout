@@ -33,7 +33,7 @@ pub fn organize_choices(current: &str) -> Vec<String> {
 }
 
 /// 按设置和密钥造模型。没有密钥时 claude 换成假模型（不联网）；整理会话用会真的转正草稿的假模型。
-/// 返回（模型, 设置, 是不是假的）。
+/// 返回（模型, 是不是假的）。
 pub fn make_provider(settings: &Settings, has_key: bool, for_organize: bool) -> Result<(Arc<dyn ModelProvider>, bool), String> {
     let fake = settings.ai.provider == "claude" && !has_key;
     let name = match (fake, for_organize) {
@@ -106,7 +106,7 @@ impl Ai {
 
     /// 整理时间写进知识库的 settings.toml；定时器每次检查都重读设置，不用重建。
     pub fn set_organize(&mut self, time: &str) -> AiInfo {
-        if let Err(e) = kb_settings::set(&self.vault, &["organize", "time"], toml::Value::String(time.into())) {
+        if let Err(e) = Settings::save_organize(&self.vault, time) {
             eprintln!("存不了整理时间：{e}");
         }
         self.info.organize = Settings::load(Some(&self.vault)).map(|s| s.organize.time).unwrap_or_else(|_| time.to_string());

@@ -1,6 +1,6 @@
 //! P6 的离屏截图（`kb-app --p6-shots <目录>`）：连线样式（七种风格）、预算超出时的聚合线、
 //! 聚焦前 / 中途 / 后 / 退出中途、两层聚焦、搜索框有结果时、草稿和已确认的卡。两种窗口大小。
-//! 演示库里的卡都是草稿，这里在内存里把一半改成已确认（不写库），草稿的样子才有对照。
+//! 演示库里的卡都已确认，这里在内存里把一半改成草稿（不写库），两种样子才有对照。
 
 use std::{collections::HashSet, path::Path};
 
@@ -21,9 +21,7 @@ pub fn run(snap: &Snapshot, files: &Files, dir: &Path) {
     let theme = files.load().expect("主题有错");
     let mut mixed = snap.clone();
     for n in mixed.nodes.values_mut() {
-        if n.id.seed() % 2 == 0 {
-            n.status = Status::Confirmed;
-        }
+        n.status = if n.id.seed() % 2 == 0 { Status::Confirmed } else { Status::Draft };
     }
     let snap = &mixed;
     let mut s = Shooter::new(snap, dir);

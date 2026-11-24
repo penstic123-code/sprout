@@ -2,10 +2,9 @@
 //! 检查卡片和关系写进库、操作的 actor 是 ai 且带会话 id、embed 在消息里留下白板引用、AI 的每一步都能撤销。
 //! 放在 kb-cli 里是因为只有这里同时接着 kb-ai、命令层和存储。
 
-use std::{
-    fs,
-    sync::{atomic::AtomicBool, Arc},
-};
+use std::sync::{atomic::AtomicBool, Arc};
+
+mod common;
 
 use kb_ai::{providers::{call, text, Fake}, Chat, Settings, Status};
 use kb_command::{Ctx, Engine};
@@ -15,8 +14,7 @@ use serde_json::json;
 
 #[test]
 fn ai_turn_builds_cards_and_every_step_undoes() {
-    let dir = std::env::temp_dir().join(format!("kb-cli-test-chat-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
+    let dir = common::temp("chat");
     let engine = Arc::new(Engine::new(Arc::new(Vault::open(&dir).unwrap()), kb_command::Settings::load(None).unwrap()));
     let script = vec![
         vec![
@@ -63,4 +61,6 @@ fn ai_turn_builds_cards_and_every_step_undoes() {
     }
     let snap = engine.store().snapshot();
     assert!(snap.nodes.is_empty() && snap.instances.is_empty() && snap.regions.is_empty());
+    drop((chat, engine));
+    common::remove(dir);
 }
