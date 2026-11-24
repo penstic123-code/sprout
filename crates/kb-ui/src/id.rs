@@ -1,4 +1,4 @@
-//! 控件的稳定标识：同时是命中、焦点、过渡状态表的 key（plan.md 5.7）。
+//! 控件的稳定标识：同时是命中、焦点、过渡状态表的 key（design/visual.md）。
 
 use kb_scene::noise::hash;
 

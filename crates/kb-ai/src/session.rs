@@ -115,6 +115,16 @@ impl Chat {
 
     fn turn(&self, session: Id, canvas: Option<Id>, text: &str, cancel: &AtomicBool, emit: &mut dyn FnMut(SessionEvent)) -> Result<Status, String> {
         self.append(session, Role::User, &[Block::Text { text: text.into() }], Actor::User)?;
+        // 这一轮里改了白板的操作：一轮说完作为"一次动作"交给界面，一键撤销（聊天消息本身不算）。
+        let mut done_ops: Vec<String> = Vec::new();
+        let result = self.turn_loop(session, canvas, cancel, emit, &mut done_ops);
+        if !done_ops.is_empty() {
+            emit(SessionEvent::Action(done_ops));
+        }
+        result
+    }
+
+    fn turn_loop(&self, session: Id, canvas: Option<Id>, cancel: &AtomicBool, emit: &mut dyn FnMut(SessionEvent), done_ops: &mut Vec<String>) -> Result<Status, String> {
         let mut calls = 0;
         loop {
             let req = self.request(session, canvas)?;
@@ -171,7 +181,10 @@ impl Chat {
                     self.call(session, name, input)
                 };
                 let (output, is_error, embedded) = match run {
-                    Ok((out, c)) => (out, false, c),
+                    Ok((out, c, op)) => {
+                        done_ops.extend(op);
+                        (out, false, c)
+                    }
                     Err(m) => (m, true, None),
                 };
                 emit(SessionEvent::ToolResult { id: id.clone(), output: output.clone(), is_error });
@@ -194,9 +207,9 @@ impl Chat {
         }
     }
 
-    /// 执行一个工具调用。成功返回（给模型的结果文字，embed 时的白板引用）；失败返回给模型看的错误文字。
+    /// 执行一个工具调用。成功返回（给模型的结果文字，embed 时的白板引用，写入时的操作 id）；失败返回给模型看的错误文字。
     /// 版本冲突和其他命令错误一样原样返回，模型重新读再改。
-    fn call(&self, session: Id, name: &str, input: &str) -> Result<(String, Option<(Id, u64)>), String> {
+    fn call(&self, session: Id, name: &str, input: &str) -> Result<(String, Option<(Id, u64)>, Option<String>), String> {
         if !self.tools.iter().any(|t| t.name == name) {
             return Err(format!("没有这个工具：{name}"));
         }
@@ -207,9 +220,11 @@ impl Chat {
             let by_id = want.parse::<Id>().ok().and_then(|id| snap.regions.get(&id));
             let region = by_id.or_else(|| snap.regions.values().find(|r| r.name == want)).ok_or_else(|| format!("找不到白板：{want}"))?;
             let out = json!({ "canvas_id": region.id, "rev": snap.rev }).to_string();
-            return Ok((out, Some((region.id, snap.rev))));
+            return Ok((out, Some((region.id, snap.rev)), None));
         }
         let ctx = Ctx { actor: Actor::Ai, session: Some(session.to_string()), expected_rev: None, op_id: None };
-        self.engine.exec(name, args, &ctx).map(|v| (v.to_string(), None)).map_err(|e| e.to_string())
+        let v = self.engine.exec(name, args, &ctx).map_err(|e| e.to_string())?;
+        let op = v["op"].as_str().map(String::from);
+        Ok((v.to_string(), None, op))
     }
 }

@@ -1,5 +1,5 @@
-//! 面板：标题行 + 内容，点标题行收起 / 展开。高度的变化走 kb-motion；内容在完全展开后才摆
-//! （没有裁剪图元，过渡中不画内容）。收起状态记在 UiState 里，变化时发 Folded。
+//! 面板：标题行 + 内容，点标题行收起 / 展开。高度的变化走 kb-motion；内容按展开时的位置摆，
+//! 裁在此刻的面板里，所以过渡中内容跟着边缘露出 / 盖住。收起状态记在 UiState 里，变化时发 Folded。
 
 use kb_scene::draw::{Align, Rect};
 
@@ -28,9 +28,10 @@ impl Ui<'_> {
             self.st.folded.insert(id, !folded);
             self.emit(Event::Folded(id, !folded));
         }
-        if !folded && h == target {
+        if h > head_h {
             let m = panel.padding * d;
-            body(self, [rect[0] + m, head[3], rect[2] - m, rect[3] - m]);
+            let inner = [rect[0] + m, head[3], rect[2] - m, rect[3] - m];
+            self.clipped([shell[0], head[3], shell[2], shell[3]], panel.radius * d, |ui| body(ui, inner));
         }
         shell
     }

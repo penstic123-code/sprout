@@ -1,5 +1,5 @@
 //! 列表：可滚动，虚拟化——只为看得见的行出图元，几万行也一样快。选中行由调用方持有，点行发 Picked。
-//! DrawList 还没有裁剪图元，所以被边缘切到一半的行不画（整行进入才出现）；有了 Clip 后改成裁剪。
+//! 行裁在列表框里，滚到一半的行露出一半。
 
 use kb_scene::draw::{Align, Rect};
 
@@ -22,18 +22,17 @@ impl Ui<'_> {
 
         let first = (offset / row_h).floor() as usize;
         let last = (((offset + geom::height(inner)) / row_h).ceil() as usize).min(count);
-        for i in first..last {
-            let y = inner[1] + i as f32 * row_h - offset;
-            if y < inner[1] || y + row_h > inner[3] {
-                continue;
+        self.clipped(inner, 0.0, |ui| {
+            for i in first..last {
+                let y = inner[1] + i as f32 * row_h - offset;
+                let row = [inner[0], y, inner[2], y + row_h];
+                let (r, drawn, s) = ui.pressable(id.child(i), row, "list_item", Flags { selected: selected == Some(i), disabled: false });
+                ui.draw_text(drawn, s.padding * d, &label(i), &s.title, s.opacity, Align::Start);
+                if r.clicked {
+                    ui.emit(Event::Picked(id, i));
+                }
             }
-            let row = [inner[0], y, inner[2], y + row_h];
-            let (r, drawn, s) = self.pressable(id.child(i), row, "list_item", Flags { selected: selected == Some(i), disabled: false });
-            self.draw_text(drawn, s.padding * d, &label(i), &s.title, s.opacity, Align::Start);
-            if r.clicked {
-                self.emit(Event::Picked(id, i));
-            }
-        }
+        });
         if max > 0.0 {
             let thumb = self.theme.ui_style("scroll", &[]);
             let w = thumb.size[0] * d;

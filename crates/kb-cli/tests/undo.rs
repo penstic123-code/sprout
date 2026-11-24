@@ -141,3 +141,30 @@ fn redo_reapplies_and_can_be_undone() {
     drop(e);
     let _ = fs::remove_dir_all(&dir);
 }
+
+/// batch 按顺序规划：同一批里先建、再放、再连线（"$N" 引用前面的结果），是一个操作，一次撤销全回去。
+#[test]
+fn batch_builds_on_earlier_steps_and_undoes_as_one() {
+    let dir = temp("batch-seq");
+    let e = engine(&dir);
+    let ctx = Ctx::new(Actor::User);
+    let before = canon(&e.store().snapshot());
+    let out = e
+        .exec(
+            "batch",
+            json!({ "commands": [
+                { "name": "create", "args": { "title": "甲" } },
+                { "name": "create", "args": { "title": "乙" } },
+                { "name": "place", "args": { "node": "$0", "region": "main", "pos": [0.0, 0.0] } },
+                { "name": "connect", "args": { "from": "$0", "to": "$1", "type": "child" } },
+                { "name": "connect", "args": { "from": "$0", "to": "$1", "type": "supports" } },
+            ] }),
+            &ctx,
+        )
+        .unwrap();
+    let snap = e.store().snapshot();
+    assert_eq!(snap.instances.len(), 1);
+    assert_eq!(snap.relations.len(), 2, "两条关系都落在同一篇笔记上（折成一条改动）");
+    e.exec("undo", json!({ "op": out["op"] }), &ctx).unwrap();
+    assert_eq!(canon(&e.store().snapshot()), before);
+}

@@ -1,10 +1,32 @@
-//! SQLite 表（plan.md 3.3）。component / stroke 等表等用到它们的阶段再加：新表只是一句 CREATE。
-//! `node_index` / `edge_index` / `fts` 是从 Markdown 解析出来的，随时可以清空重建；其余不能。
+//! SQLite 表（design/data.md）。component / stroke 等表等用到它们的阶段再加：新表只是一句 CREATE。
+//! `node_index` / `edge_index` / `fts` 是从 Markdown 解析出来的派生表，随时可以清空重建；其余是权威表，不能。
+//! 派生表的结构一变就把 `DERIVED_VERSION` 加一：打开旧库时版本不符，派生表整个丢掉重建（`prepare`），权威表不动。
+//! 不做别的迁移。
 //! 外键推迟到提交时检查：一次操作里先建实例再建区域、或倒序撤销，中间状态不用排好顺序。
 //! instance.node 指向的笔记在 Markdown 里，不在表里，所以它没有外键。
 
-pub const SQL: &str = "
-CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v INTEGER NOT NULL);
+use rusqlite::Connection;
+
+use crate::err::{fail, Res};
+
+/// 派生表的结构版本。2：node_index 加 stamp 列（按戳增量索引）。
+const DERIVED_VERSION: i64 = 2;
+
+const DROP_DERIVED: &str = "DROP TABLE IF EXISTS node_index; DROP TABLE IF EXISTS edge_index; DROP TABLE IF EXISTS fts;";
+
+/// 建表；派生表版本不符时先丢掉派生表。之后的重建（Core::rebuild）会把内容填回来。
+pub fn prepare(c: &Connection) -> Res<()> {
+    c.execute_batch("CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v INTEGER NOT NULL);").map_err(fail)?;
+    let have: Option<i64> = c.query_row("SELECT v FROM meta WHERE k='derived'", [], |r| r.get(0)).ok();
+    if have != Some(DERIVED_VERSION) {
+        c.execute_batch(DROP_DERIVED).map_err(fail)?;
+    }
+    c.execute_batch(SQL).map_err(fail)?;
+    c.execute("INSERT OR REPLACE INTO meta VALUES('derived', ?1)", [DERIVED_VERSION]).map_err(fail)?;
+    Ok(())
+}
+
+const SQL: &str = "
 CREATE TABLE IF NOT EXISTS region(
     id TEXT PRIMARY KEY, name TEXT NOT NULL,
     x0 REAL NOT NULL, y0 REAL NOT NULL, x1 REAL NOT NULL, y1 REAL NOT NULL, style TEXT);

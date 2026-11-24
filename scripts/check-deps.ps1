@@ -56,5 +56,13 @@ foreach ($c in 'kb-scene', 'kb-ui') {
     foreach ($m in $files | Select-String -Pattern 'Instant::now|SystemTime::now') { $bad += "$c 自己读时钟：$($m.Filename):$($m.LineNumber)" }
 }
 
+# 规则七（查：kb-app 里调用命令层 exec 的地方；防：界面线程直接写库、等写入。写入只经 ops.rs 的命令线程；
+# demo.rs 是开窗口之前往空库里写演示笔记，不在界面线程上）。
+$app = Get-ChildItem "$root\crates\kb-app\src" -Recurse -Filter *.rs -ErrorAction SilentlyContinue | Where-Object { 'ops.rs', 'demo.rs' -notcontains $_.Name }
+foreach ($m in $app | Select-String -Pattern '\.exec\(') { $bad += "kb-app 只有 ops.rs 能执行命令：$($m.Filename):$($m.LineNumber)" }
+# 规则八（查：标准描边图元 Prim::Stroke 的出处；防：卡片、控件、框选各写一套边框，铅笔笔触对不齐。边框唯一入口是 Pen::border）。
+$scene = Get-ChildItem "$root\crates" -Recurse -Filter *.rs -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne 'pencil.rs' -and $_.Name -ne 'encode.rs' -and $_.Name -ne 'draw.rs' }
+foreach ($m in $scene | Select-String -Pattern 'Prim::Stroke') { $bad += "边框要经 Pen::border：$($m.Filename):$($m.LineNumber)" }
+
 if ($bad.Count) { $bad | ForEach-Object { Write-Output "X $_" }; exit 1 }
 Write-Output '依赖方向检查通过'

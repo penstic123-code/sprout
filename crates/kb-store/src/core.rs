@@ -52,7 +52,7 @@ impl Core {
         let conn = Connection::open(db_path(vault)).map_err(fail)?;
         configure(&conn)?;
         conn.query_row("PRAGMA journal_mode=WAL", [], |_| Ok(())).map_err(fail)?;
-        conn.execute_batch(schema::SQL).map_err(fail)?;
+        schema::prepare(&conn)?;
         conn.execute("INSERT OR IGNORE INTO meta VALUES('rev',0)", []).map_err(fail)?;
         let rev = meta_rev(&conn)?;
         let mut core = Core {

@@ -1,15 +1,63 @@
-//! 快照：某个版本的完整只读状态，画面只读它（plan.md 5.4）。
+//! 快照：某个版本的完整只读状态，画面只读它（architecture.md 第 4 节）。
 
 use std::collections::HashMap;
 
-use crate::{Id, Instance, Node, Region, Relation};
+use crate::{link, Change, Id, Instance, Node, Region, Relation, RelationKind};
 
 #[derive(Clone, Debug, Default)]
 pub struct Snapshot {
-    /// 全局序号（plan.md 3.4）。
+    /// 全局序号（design/data.md）。
     pub rev: u64,
     pub nodes: HashMap<Id, Node>,
+    /// 按 id 排序。
     pub instances: Vec<Instance>,
     pub regions: HashMap<Id, Region>,
     pub relations: Vec<Relation>,
+}
+
+impl Snapshot {
+    /// 把一条改动并进快照（纯内存）。命令层的 batch 靠它让后面的命令看到前面的结果；
+    /// kb-store 并实例和区域时也走这里，所以两边对"改动落到快照上"只有一种理解。
+    /// 双链按标题解析，规则和 kb-store 一样：恰好一篇同名笔记才连上。
+    pub fn apply(&mut self, ch: &Change) {
+        match ch {
+            Change::Note { before, after } => {
+                if let Some(id) = before.as_ref().or(after.as_ref()).map(|n| n.node.id) {
+                    self.nodes.remove(&id);
+                    self.relations.retain(|r| r.from != id);
+                }
+                if let Some(n) = after {
+                    let id = n.node.id;
+                    for t in link::titles(&n.node.body) {
+                        let mut same = self.nodes.values().filter(|x| x.title == t).map(|x| x.id);
+                        if let (Some(to), None) = (same.next(), same.next())
+                            && !self.relations.iter().any(|r| r.from == id && r.to == to && r.kind == RelationKind::Reference)
+                        {
+                            self.relations.push(Relation { from: id, to, kind: RelationKind::Reference });
+                        }
+                    }
+                    self.relations.extend(n.relations.iter().cloned());
+                    self.nodes.insert(id, n.node.clone());
+                }
+            }
+            Change::Instance { before, after } => {
+                let id = before.as_ref().or(after.as_ref()).expect("改前改后至少有一个").id;
+                self.instances.retain(|i| i.id != id);
+                if let Some(i) = after {
+                    let at = self.instances.partition_point(|x| x.id < i.id);
+                    self.instances.insert(at, i.clone());
+                }
+            }
+            Change::Region { before, after } => {
+                if let Some(b) = before {
+                    self.regions.remove(&b.id);
+                }
+                if let Some(r) = after {
+                    self.regions.insert(r.id, r.clone());
+                }
+            }
+            // 会话和消息不进快照。
+            Change::Session { .. } | Change::Message { .. } => {}
+        }
+    }
 }

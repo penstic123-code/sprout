@@ -1,9 +1,12 @@
 //! 画法：一块样式 → 阴影、底色、边框；文字和图标。主题里的尺寸是逻辑像素，这里统一乘 dpr。
 
-use kb_scene::draw::{Align, Color, Point, Prim, Rect, Text};
+use kb_scene::{
+    draw::{Align, Color, Point, Prim, Rect, Text},
+    pencil::Pen,
+};
 use kb_theme::{NodeStyle, TextStyle};
 
-use crate::{Icon, Id, border, geom, ui::Ui};
+use crate::{Icon, Id, geom, ui::Ui};
 
 pub(crate) fn fade(c: Color, opacity: f32) -> Color {
     [c[0], c[1], c[2], c[3] * opacity]
@@ -27,10 +30,9 @@ impl Ui<'_> {
         if s.fill.0[3] > 0.0 {
             out.push(Prim::Fill { rect: r, radius, color: fade(s.fill.0, s.opacity) });
         }
-        let (width, color) = (s.stroke.width * d, fade(s.stroke.color.0, s.opacity));
-        if width > 0.0 && color[3] > 0.0 {
-            border::draw(out, &pencil, r, radius, width, color, d, id.0);
-        }
+        // 边框和白板卡片同一个入口（同一套铅笔笔触）。
+        let pen = Pen { pencil: &pencil, color: fade(s.stroke.color.0, s.opacity), width: s.stroke.width * d, dpr: d, seed: id.0 };
+        pen.border(out, r, radius, d, false);
         r
     }
 

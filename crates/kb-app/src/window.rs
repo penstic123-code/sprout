@@ -1,8 +1,10 @@
 //! 窗口和事件：滚轮以鼠标为中心缩放，右键 / 中键拖动平移，左键手势交给 interact（选中、拖动、框选、双击），
 //! 键盘撤销重做、卡片编辑；鼠标位置给白板做悬停；主题文件变了就重新加载。
 //! 静止时不刷新：只有输入、主题变化、数据更新、白板还有过渡在跑、或输入框要闪光标时才画下一帧。
+//! 写入一律发给命令线程（ops.rs），这里不等结果：拖动松手后卡片按预览位置画着，直到那次写入的快照回来。
 
 use std::{
+    collections::HashSet,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -25,7 +27,7 @@ use crate::{
     edit::{self, Edit},
     egui_layer::Egui,
     interact::{Action, Interact},
-    ops::Ops,
+    ops::{Ops, Reply, Request},
     surface::Surface,
     themes::Files,
 };
@@ -35,6 +37,8 @@ enum Changed {
     Theme,
     /// 知识库发布了新快照。
     Data,
+    /// 命令线程做完了一个请求（快照已经发布）。
+    Applied(Reply),
 }
 
 /// engine 是 None（假数据）时只能看、能选、能拖着玩，不写库。
@@ -50,7 +54,14 @@ pub fn run(feed: Arc<Feed>, engine: Option<Engine>, files: Files, close_after: O
         eprintln!("主题有错，用内置主题: {e}");
         kb_theme::load(&[]).expect("内置主题")
     });
-    let mut app = App { feed, snap, files, theme, proxy, close_at: close_after.map(|s| Instant::now() + Duration::from_secs_f64(s)), ops: engine.map(Ops::new), live: None };
+    let ops = engine.map(|e| {
+        let p = proxy.clone();
+        Ops::spawn(e, move |r| {
+            let _ = p.send_event(Changed::Applied(r));
+        })
+    });
+    let close_at = close_after.map(|s| Instant::now() + Duration::from_secs_f64(s));
+    let mut app = App { feed, snap, files, theme, proxy, close_at, ops, pending: 0, settle: None, live: None };
     el.run_app(&mut app).expect("运行失败");
 }
 
@@ -62,6 +73,10 @@ struct App {
     proxy: EventLoopProxy<Changed>,
     close_at: Option<Instant>,
     ops: Option<Ops>,
+    /// 发出还没做完的请求数。不为零时不换快照（等 Applied 一起换），免得预览偏移和新位置叠加一帧。
+    pending: usize,
+    /// 拖动松手后、move 的快照回来前，这些卡按这个偏移画（乐观的临时状态）。
+    settle: Option<(HashSet<Id>, [f64; 2])>,
     live: Option<Live>,
 }
 
@@ -119,7 +134,22 @@ impl ApplicationHandler<Changed> for App {
     fn user_event(&mut self, _: &ActiveEventLoop, event: Changed) {
         match event {
             Changed::Theme => self.files.reload(&mut self.theme),
-            Changed::Data => self.snap = self.feed.load_full(),
+            Changed::Data if self.pending == 0 => self.snap = self.feed.load_full(),
+            Changed::Data => {}
+            Changed::Applied(reply) => {
+                self.pending -= 1;
+                self.snap = self.feed.load_full();
+                if self.pending == 0 {
+                    self.settle = None;
+                }
+                if let Reply::Created(Some(inst)) = reply {
+                    self.start_edit(inst);
+                    // 新卡片的标题留空让用户直接写（命令层不接受空标题，所以先放了占位名；保存时空标题 = 不改名）。
+                    if let Some(e) = self.live.as_mut().and_then(|l| l.editing.as_mut()) {
+                        e.title.clear();
+                    }
+                }
+            }
         }
         if let Some(l) = &self.live {
             l.window.request_redraw();
@@ -146,8 +176,8 @@ impl ApplicationHandler<Changed> for App {
                     return;
                 }
                 match (c.to_ascii_lowercase().as_str(), l.shift) {
-                    ("z", false) => self.history(|o| o.undo()),
-                    ("z", true) | ("y", _) => self.history(|o| o.redo()),
+                    ("z", false) => _ = self.send(Request::Undo),
+                    ("z", true) | ("y", _) => _ = self.send(Request::Redo),
                     _ => return,
                 }
             }
@@ -212,16 +242,12 @@ impl ApplicationHandler<Changed> for App {
 }
 
 impl App {
-    fn snap_now(&mut self) {
-        self.snap = self.feed.load_full();
-    }
-
-    /// 撤销 / 重做，然后取最新快照。
-    fn history(&mut self, f: impl FnOnce(&mut Ops)) {
-        if let Some(ops) = self.ops.as_mut() {
-            f(ops);
-            self.snap_now();
-        }
+    /// 发给命令线程；假数据（没有知识库）时什么也不做。返回发出去没有。
+    fn send(&mut self, req: Request) -> bool {
+        let Some(ops) = &self.ops else { return false };
+        ops.send(req);
+        self.pending += 1;
+        true
     }
 
     /// 左键按下：交给手势；双击在卡片级别才有效（点和标签太小，没法在上面写字）。
@@ -239,27 +265,16 @@ impl App {
 
     fn release(&mut self) {
         let Some(l) = self.live.as_mut() else { return };
-        if let Some(Action::Move(ids, delta)) = l.gesture.release(l.shift, &l.view) {
-            let snap = self.snap.clone();
-            if let Some(ops) = self.ops.as_mut() {
-                ops.shift(&snap, &ids, delta);
-                self.snap_now();
-            }
+        if let Some(Action::Move(ids, delta)) = l.gesture.release(l.shift, &l.view)
+            && self.send(Request::Shift(ids.iter().copied().collect(), delta))
+        {
+            self.settle = Some((ids, delta));
         }
     }
 
+    /// 建好后（Applied 回来时）进入编辑。
     fn create_at(&mut self, pos: [f64; 2]) {
-        let snap = self.snap.clone();
-        let Some(ops) = self.ops.as_mut() else { return };
-        let made = ops.create(&snap, pos);
-        self.snap_now();
-        if let Some((_, inst)) = made {
-            self.start_edit(inst);
-            // 新卡片的标题留空让用户直接写（命令层不接受空标题，所以先放了占位名；保存时空标题 = 不改名）。
-            if let Some(e) = self.live.as_mut().and_then(|l| l.editing.as_mut()) {
-                e.title.clear();
-            }
-        }
+        _ = self.send(Request::Create(pos));
     }
 
     fn start_edit(&mut self, inst: Id) {
@@ -274,11 +289,10 @@ impl App {
     fn finish_edit(&mut self) {
         let Some(e) = self.live.as_mut().and_then(|l| l.editing.take()) else { return };
         let Some(n) = self.snap.nodes.get(&e.node) else { return };
-        let title = Some(e.title.as_str()).filter(|t| !t.trim().is_empty() && *t != n.title);
-        let body = Some(e.body.as_str()).filter(|b| *b != n.body);
-        if let Some(ops) = self.ops.as_mut() {
-            ops.patch(e.node, title, body);
-            self.snap_now();
+        let title = Some(e.title).filter(|t| !t.trim().is_empty() && *t != n.title);
+        let body = Some(e.body).filter(|b| *b != n.body);
+        if title.is_some() || body.is_some() {
+            self.send(Request::Patch { node: e.node, title, body });
         }
     }
 
@@ -290,7 +304,10 @@ impl App {
         let ui = Ui {
             cursor,
             selected: &l.gesture.selected,
-            drag: l.gesture.drag_offset(&l.view),
+            drag: match l.gesture.drag_offset(&l.view) {
+                Some(d) => Some((&l.gesture.selected, d)),
+                None => self.settle.as_ref().map(|(ids, d)| (ids, *d)),
+            },
             marquee: l.gesture.marquee(),
             editing: l.editing.as_ref().map(|e| e.inst),
         };

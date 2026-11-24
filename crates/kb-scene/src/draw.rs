@@ -1,5 +1,5 @@
 //! 绘制清单：渲染器唯一认识的东西。坐标全是屏幕物理像素，颜色是算好的 sRGB 0–1。
-//! P1 用到五种图元；裁剪、透明度层、图片、背景模糊以后按 plan.md 5.4 加。
+//! 现有图元见 Prim；透明度层、图片、背景模糊以后按 architecture.md 第 4 节加。
 
 /// [r, g, b, a]，sRGB 0–1。
 pub type Color = [f32; 4];
@@ -43,6 +43,9 @@ pub enum Prim {
     /// 模糊阴影（发光就是彩色阴影）。
     Shadow { rect: Rect, radius: f32, blur: f32, color: Color },
     Text(Text),
+    /// 裁剪开始：之后的图元只画在这个圆角矩形里，直到配对的 `Unclip`。可以嵌套，必须配对。
+    Clip { rect: Rect, radius: f32 },
+    Unclip,
 }
 
 #[derive(Clone, Debug, Default)]

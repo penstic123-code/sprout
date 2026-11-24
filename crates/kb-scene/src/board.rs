@@ -1,6 +1,6 @@
 //! 白板这一帧：快照 + 视口 + 主题 → 绘制清单。
 //! 每个节点每帧算出"目标样式"（级别、类型、区域、悬停……合并出来的），交给 kb-motion 过渡；
-//! 级别切换、悬停、换主题都只是目标变了，没有各自的动画代码（plan.md 5.7）。
+//! 级别切换、悬停、换主题都只是目标变了，没有各自的动画代码（design/visual.md）。
 
 use std::collections::HashMap;
 
@@ -9,9 +9,10 @@ use kb_motion::Motion;
 use kb_theme::{Lod, NodePatch, NodeStyle, Theme};
 
 use crate::{
-    draw::{DrawList, Point, Prim, Rect},
+    draw::{DrawList, Point, Rect},
     edge, hit, lod,
     node::NodeView,
+    pencil::Pen,
     shape,
     ui::{EditBox, Ui},
     viewport::Viewport,
@@ -84,7 +85,10 @@ impl Board {
         let screen = [0.0, 0.0, view.size[0] as f32, view.size[1] as f32];
         // 被拖动的实例按预览位置画，连线跟着走。
         let pos_of = |inst: &kb_domain::Instance| {
-            let d = if ui.selected.contains(&inst.id) { ui.drag } else { [0.0, 0.0] };
+            let d = match ui.drag {
+                Some((ids, d)) if ids.contains(&inst.id) => d,
+                _ => [0.0, 0.0],
+            };
             view.to_screen([inst.pos[0] + d[0], inst.pos[1] + d[1]]).map(|v| v as f32)
         };
         let mut items = Vec::new();
@@ -165,7 +169,7 @@ impl Board {
         if let Some(m) = ui.marquee {
             // 框选的框用"选中"状态的描边。
             let sel = theme.look(level, "note", None, None, &["selected"]).style.stroke;
-            items.push(Prim::Stroke { rect: m, radius: 0.0, color: sel.color.0, width: sel.width * dpr });
+            Pen { pencil: &theme.pencil, color: sel.color.0, width: sel.width * dpr, dpr, seed: 0 }.border(&mut items, m, 0.0, dpr, true);
         }
         Frame { list: DrawList { background: theme.global.background.0, items }, edit, animating: self.motion.sweep() }
     }

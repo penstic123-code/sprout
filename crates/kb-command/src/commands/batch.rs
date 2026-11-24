@@ -1,3 +1,9 @@
+//! batch：几个命令合成一次操作，全成或全不成。
+//! 按顺序在一份工作快照上 plan：每步的改动先并进工作快照，后面的命令就能看到前面新建的节点、区域。
+//! 后面的参数里写 `"$N"`（N 从 0 起）就是第 N 步结果里的 `id`，所以一次 batch 能先建、再放、再连线。
+//! 同一个对象被改了几次，最后折成一条改动（取第一次的改前、最后一次的改后），保持"一次操作每个对象一条"。
+
+use kb_domain::{Change, Key};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -17,25 +23,69 @@ struct Args {
     commands: Vec<Step>,
 }
 
+/// 把参数里的 `"$N"` 换成第 N 步结果的 id。
+fn resolve(v: Value, outputs: &[Value]) -> Result<Value, String> {
+    Ok(match v {
+        Value::String(s) => match s.strip_prefix('$').and_then(|n| n.parse::<usize>().ok()) {
+            Some(n) => outputs.get(n).and_then(|o| o.get("id")).cloned().ok_or_else(|| format!("{s} 没有可用的 id"))?,
+            None => Value::String(s),
+        },
+        Value::Array(a) => Value::Array(a.into_iter().map(|x| resolve(x, outputs)).collect::<Result<_, _>>()?),
+        Value::Object(m) => Value::Object(m.into_iter().map(|(k, x)| Ok((k, resolve(x, outputs)?))).collect::<Result<_, String>>()?),
+        other => other,
+    })
+}
+
+/// 同一个对象的几条改动折成一条；改前改后都为空（建了又删）的整条去掉。
+fn fold(changes: Vec<Change>) -> Vec<Change> {
+    let mut out: Vec<Change> = Vec::new();
+    let mut at: Vec<Key> = Vec::new();
+    for ch in changes {
+        let key = ch.key();
+        match at.iter().position(|k| *k == key) {
+            Some(i) => out[i] = merge(&out[i], ch),
+            None => {
+                at.push(key);
+                out.push(ch);
+            }
+        }
+    }
+    out.retain(|c| *c != c.inverse());
+    out
+}
+
+fn merge(first: &Change, last: Change) -> Change {
+    match (first.clone(), last) {
+        (Change::Note { before, .. }, Change::Note { after, .. }) => Change::Note { before, after },
+        (Change::Instance { before, .. }, Change::Instance { after, .. }) => Change::Instance { before, after },
+        (Change::Region { before, .. }, Change::Region { after, .. }) => Change::Region { before, after },
+        (Change::Session { before, .. }, Change::Session { after, .. }) => Change::Session { before, after },
+        (Change::Message { before, .. }, Change::Message { after, .. }) => Change::Message { before, after },
+        _ => unreachable!("同一个 key 必是同一种改动"),
+    }
+}
+
 impl Command for Batch {
     fn name(&self) -> &'static str {
         "batch"
     }
 
     fn schema(&self) -> Value {
-        json!({ "commands": "[{ name, args }]: one operation, all succeed or none; do not touch the same object twice" })
+        json!({ "commands": "[{ name, args }]: one operation, all succeed or none; runs in order, later steps see earlier ones; \"$N\" in args = id from step N (0-based)" })
     }
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
         let a: Args = parse_args(args)?;
+        let mut work = cx.snap.clone();
         let mut changes = Vec::new();
         let mut outputs = Vec::new();
         for s in a.commands {
             let cmd = find(&s.name).filter(|c| !matches!(c.name(), "undo" | "redo" | "batch")).ok_or_else(|| format!("批量里不能用命令：{}", s.name))?;
-            let p = cmd.plan(cx, s.args)?;
+            let p = cmd.plan(&Cx { snap: &work, store: cx.store }, resolve(s.args, &outputs)?)?;
+            p.changes.iter().for_each(|c| work.apply(c));
             changes.extend(p.changes);
             outputs.push(p.output);
         }
-        Ok(Plan::write(changes, json!({ "results": outputs })))
+        Ok(Plan::write(fold(changes), json!({ "results": outputs })))
     }
 }

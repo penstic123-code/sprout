@@ -1,12 +1,11 @@
 //! 一个节点：当前样式（已经过渡好的）→ 图元。点、标签、卡片都走这同一段代码，
-//! 区别全在样式数值里，所以级别之间的过渡就是原地的数值变化（plan.md 5.3）。
+//! 区别全在样式数值里，所以级别之间的过渡就是原地的数值变化（design/visual.md）。
 
 use kb_theme::{NodeStyle, Part, Pencil, Skin, TextStyle};
 
 use crate::{
     draw::{Align, Color, Prim, Rect, Text},
     ui::{EditBox, Slot},
-    outline,
     pencil::Pen,
     shape, skins,
 };
@@ -81,7 +80,8 @@ impl NodeView<'_> {
             out.push(Prim::Shadow { rect, radius, blur: s.shadow.blur * u, color: fade(s.shadow.color.0) });
         }
         out.push(Prim::Fill { rect: r, radius, color: fade(s.fill.0) });
-        self.outline(out, r, radius, k, fade(s.stroke.color.0));
+        let pen = Pen { pencil: self.pencil, color: fade(s.stroke.color.0), width: s.stroke.width * k, dpr: self.dpr, seed: self.seed };
+        pen.border(out, r, radius, k, shape::sharp(self.skin.shape));
 
         for deco in &self.skin.deco {
             skins::paint(out, *deco, s, r, k, &fade);
@@ -117,29 +117,6 @@ impl NodeView<'_> {
                 color,
                 scale: k,
             }));
-        }
-    }
-
-    /// 边框：干净线条直接描边；否则铅笔笔触，尖角形状四条边各自出头。
-    fn outline(&self, out: &mut Vec<Prim>, r: Rect, radius: f32, k: f32, color: Color) {
-        let width = self.style.stroke.width * k;
-        if width <= 0.0 || color[3] <= 0.0 {
-            return;
-        }
-        let pc = self.pencil;
-        if pc.is_clean() {
-            out.push(Prim::Stroke { rect: r, radius, color, width });
-            return;
-        }
-        let pen = Pen { pencil: pc, color, width, dpr: self.dpr, seed: self.seed };
-        let step = pc.step * self.dpr;
-        if shape::sharp(self.skin.shape) && pc.overshoot > 0.0 {
-            for (i, side) in outline::sides(r, pc.overshoot * self.dpr, step, k).iter().enumerate() {
-                Pen { seed: pen.seed ^ (i as u64 + 1), ..pen }.stroke(out, side, None);
-            }
-        } else {
-            let (line, len) = outline::round_rect(r, radius, step, k);
-            pen.stroke(out, &line, Some(len));
         }
     }
 }

@@ -28,7 +28,7 @@ pub struct Flags {
 pub struct Output {
     pub list: DrawList,
     pub events: Vec<Event>,
-    /// 还有过渡在跑：要继续重绘；静止时不刷新（plan.md 5.7）。
+    /// 还有过渡在跑：要继续重绘；静止时不刷新（design/visual.md）。
     pub animating: bool,
 }
 
@@ -47,6 +47,8 @@ pub struct Ui<'a> {
     events: Vec<Event>,
     /// 本帧可聚焦的控件，按摆放顺序，Tab 在它们之间走。
     order: Vec<Id>,
+    /// 当前的裁剪框（已和外层求交）：框外的部分不画，指针在框外时框里的控件不响应。
+    clip: Vec<Rect>,
 }
 
 impl<'a> Ui<'a> {
@@ -55,7 +57,7 @@ impl<'a> Ui<'a> {
         if input.pressed {
             st.focus = None;
         }
-        Self { theme, st, input, dpr, now, items: Vec::new(), overlay: Vec::new(), in_popup: false, events: Vec::new(), order: Vec::new() }
+        Self { theme, st, input, dpr, now, items: Vec::new(), overlay: Vec::new(), in_popup: false, events: Vec::new(), order: Vec::new(), clip: Vec::new() }
     }
 
     pub fn finish(mut self) -> Output {
@@ -90,6 +92,17 @@ impl<'a> Ui<'a> {
         self.theme.ui.parts.get(part).and_then(|p| p.size).map_or([0.0, 0.0], |s| s.map(|v| v * self.dpr))
     }
 
+    /// 在 rect（圆角 radius）里摆 f 的内容：画出来的被裁到 rect 里，框外的指针不算数。
+    pub(crate) fn clipped<R>(&mut self, rect: Rect, radius: f32, f: impl FnOnce(&mut Self) -> R) -> R {
+        let r = self.clip.last().map_or(rect, |c| geom::intersect(*c, rect));
+        self.sink().push(Prim::Clip { rect: r, radius });
+        self.clip.push(r);
+        let out = f(self);
+        self.clip.pop();
+        self.sink().push(Prim::Unclip);
+        out
+    }
+
     pub(crate) fn sink(&mut self) -> &mut Vec<Prim> {
         if self.in_popup { &mut self.overlay } else { &mut self.items }
     }
@@ -100,7 +113,9 @@ impl<'a> Ui<'a> {
             self.order.push(id);
         }
         let reachable = self.st.open.is_none() || self.st.open == Some(id) || self.in_popup;
-        let hover = enabled && reachable && self.input.pointer.is_some_and(|p| geom::contains(rect, p));
+        // 弹出层不受所在裁剪框限制（它画在 overlay 里，也不被裁）。
+        let inside = |p| geom::contains(rect, p) && (self.in_popup || self.clip.last().is_none_or(|c| geom::contains(*c, p)));
+        let hover = enabled && reachable && self.input.pointer.is_some_and(inside);
         if hover && self.input.pressed && self.st.active.is_none() {
             self.st.active = Some(id);
         }

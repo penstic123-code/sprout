@@ -15,7 +15,7 @@ const DRAG_SLOP: f64 = 4.0;
 
 pub enum Action {
     /// 把选中的实例平移 delta（世界单位）。
-    Move(Vec<Id>, [f64; 2]),
+    Move(HashSet<Id>, [f64; 2]),
     /// 空白处双击：在这个世界位置建卡。
     Create([f64; 2]),
     /// 双击某张卡：编辑它。
@@ -96,7 +96,7 @@ impl Interact {
         match std::mem::replace(&mut self.gesture, Gesture::Idle) {
             Gesture::Drag { moved: true, start, now, .. } => {
                 let s = view.scale();
-                Some(Action::Move(self.selected.iter().copied().collect(), [(now[0] - start[0]) / s, (now[1] - start[1]) / s]))
+                Some(Action::Move(self.selected.clone(), [(now[0] - start[0]) / s, (now[1] - start[1]) / s]))
             }
             Gesture::Drag { id, collapse: true, .. } => {
                 if shift {
@@ -110,14 +110,14 @@ impl Interact {
         }
     }
 
-    /// 拖动中选中卡片的预览偏移（世界单位）；没在拖就是零。
-    pub fn drag_offset(&self, view: &Viewport) -> [f64; 2] {
+    /// 拖动中选中卡片的预览偏移（世界单位）；没在拖就是 None。
+    pub fn drag_offset(&self, view: &Viewport) -> Option<[f64; 2]> {
         match self.gesture {
             Gesture::Drag { moved: true, start, now, .. } => {
                 let s = view.scale();
-                [(now[0] - start[0]) / s, (now[1] - start[1]) / s]
+                Some([(now[0] - start[0]) / s, (now[1] - start[1]) / s])
             }
-            _ => [0.0, 0.0],
+            _ => None,
         }
     }
 

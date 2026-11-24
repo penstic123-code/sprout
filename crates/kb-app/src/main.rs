@@ -5,8 +5,10 @@
 //!   kb-app --fake             不开知识库，画 2000 个假节点（性能测试用）
 //!   kb-app --close 5          5 秒后自动关
 //!   kb-app --shots <目录>     不开窗口，把几个缩放级别、两种窗口尺寸画成 PNG
+//!   kb-app --fake --bench     不开窗口，量拖动 500 张卡时每帧的时间
 //!   kb-app --theme <文件>     用户主题文件（默认是程序旁边的 theme.toml）
 
+mod bench;
 mod demo;
 mod edit;
 mod egui_layer;
@@ -40,6 +42,9 @@ fn main() {
         let v = vault::open(folder);
         (v.feed(), Some(v))
     };
+    if args.iter().any(|a| a == "--bench") {
+        return bench::run(&feed.load_full(), &files);
+    }
     match arg("--shots") {
         Some(dir) => shots::run(&feed.load_full(), &files, dir.as_ref()),
         None => window::run(feed, vault.map(|v| kb_command::Engine::new(v)), files, arg("--close").and_then(|s| s.parse().ok())),

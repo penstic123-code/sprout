@@ -27,6 +27,8 @@ pub fn prim(scene: &mut Scene, text: &mut TextCache, p: &Prim) {
             scene.draw_blurred_rounded_rect(id, r, Color::new(*color), *radius as f64, *blur as f64 / 2.0)
         }
         Prim::Text(t) => text.draw(scene, t),
+        Prim::Clip { rect, radius } => scene.push_clip_layer(Fill::NonZero, id, &rounded(rect, *radius)),
+        Prim::Unclip => scene.pop_layer(),
     }
 }
 

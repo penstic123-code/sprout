@@ -1,4 +1,4 @@
-//! egui 只做文字输入（plan 第 1 节第 2 条决定）：这里管 egui-winit 的状态（键盘、输入法）、
+//! egui 只做文字输入（architecture.md 第 1 节第 2 条决定）：这里管 egui-winit 的状态（键盘、输入法）、
 //! 样式（透明、无边框，看不出是 egui）、和每帧"跑一遍界面 → 三角化"。画到屏幕在 surface.rs。
 //! 做法来自实验 8.2（spikes/ime）。
 
@@ -54,7 +54,7 @@ fn style(ctx: &egui::Context) {
         let v = &mut s.visuals;
         v.extreme_bg_color = Color32::TRANSPARENT;
         v.text_edit_bg_color = Some(Color32::TRANSPARENT);
-        // Windows 上 egui 默认把拼音画成"像选区"的老样式，改成下划线（plan 8.2 的检查项）。
+        // Windows 上 egui 默认把拼音画成"像选区"的老样式，改成下划线（design/spikes.md 输入法实验的检查项）。
         v.ime_composition.legacy_visuals = false;
         for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
             w.bg_stroke = Stroke::NONE;

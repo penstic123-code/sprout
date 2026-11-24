@@ -1,4 +1,4 @@
-//! 主题的结构（plan.md 5.1）和"算出最终样式"（plan.md 5.2）。
+//! 主题的结构和"算出最终样式"（design/visual.md）。
 
 use std::collections::HashMap;
 
@@ -48,7 +48,7 @@ pub struct View {
     pub zoom_start: f64,
 }
 
-/// 语义缩放的阈值，按屏幕上的缩放比例（plan.md 5.3）。
+/// 语义缩放的阈值，按屏幕上的缩放比例（design/visual.md）。
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LodRule {
@@ -129,7 +129,7 @@ impl<T> Levels<T> {
     }
 }
 
-/// 一种功能（plan.md 5.2a）：只管显示名（卡片底部的类型标签）和默认穿哪套皮肤。
+/// 一种功能（design/visual.md）：只管显示名（卡片底部的类型标签）和默认穿哪套皮肤。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Kind {
@@ -172,7 +172,7 @@ pub enum Part {
     Tag,
 }
 
-/// 自绘控件的外观（plan.md 5.1 [ui.*]）。每个部件（button、switch、knob……）是一份和节点同样的样式字段，
+/// 自绘控件的外观（design/visual.md）。每个部件（button、switch、knob……）是一份和节点同样的样式字段，
 /// 状态（hover、press、selected、focus、disabled）写在 [ui.state.*]，盖在部件上面；
 /// 某个部件对某个状态有不同的样子，就写 [ui.<部件>_<状态>]（例如 tab_selected）。
 /// 不直接用 [state.*]：那组是给画布节点的（悬停上浮、投影），按钮不该跟着浮起来。
@@ -220,8 +220,8 @@ pub struct EdgeStyle {
 }
 
 impl Theme {
-    /// 某一级上节点的样子。皮肤：功能的默认 → 区域 → 实例，后者盖前者（plan.md 5.2a）。
-    /// 样式层的顺序（plan.md 5.2）：全局 [node.<lod>] → 皮肤 [skin.<名>.<lod>] → 区域覆盖 → 实例覆盖 → 各个状态（hover……）。
+    /// 某一级上节点的样子。皮肤：功能的默认 → 区域 → 实例，后者盖前者（design/visual.md）。
+    /// 样式层的顺序（design/visual.md）：全局 [node.<lod>] → 皮肤 [skin.<名>.<lod>] → 区域覆盖 → 实例覆盖 → 各个状态（hover……）。
     pub fn look(&self, lod: Lod, kind: &str, region: Option<&NodePatch>, instance: Option<&NodePatch>, states: &[&str]) -> Look<'_> {
         let chosen = [region, instance].into_iter().flatten().filter_map(|p| p.skin.as_deref()).last();
         let default = self.kind.get(kind).map(|k| k.skin.as_str());

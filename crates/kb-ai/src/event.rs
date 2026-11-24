@@ -47,6 +47,8 @@ pub enum SessionEvent {
     ToolResult { id: String, output: String, is_error: bool },
     /// `embed` 在消息当前位置插入了一块白板。
     Canvas { canvas_id: Id, rev: u64 },
+    /// 这一轮改了白板的操作 id（按发生顺序），在 Done 之前发一次；界面把它们记成"一次动作"，一键撤销。
+    Action(Vec<String>),
     /// 最后一个事件，必有且只有一个。
     Done(Status),
 }

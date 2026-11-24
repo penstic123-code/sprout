@@ -1,6 +1,9 @@
-//! 用户在画布上的每个动作都翻译成命令层的命令（和 CLI、AI 走同一条路），
-//! 并记着做过哪些操作，撤销 / 重做按"一次动作"为单位。
-//! 一次动作可能是几个操作（建卡 = create + place，两步合成一组），撤销时一起回退。
+//! 界面发出的写入：一个命令线程执行（UI 线程不写盘、不等写入，architecture.md 第 3 节）。
+//! 用户在画布上的每个动作都翻译成命令层的命令（和 CLI、AI 走同一条路），由 kb-store 的写入线程落盘；
+//! 结果经快照回来：每个请求做完都回一个 `Reply`，此时快照已经发布，界面据此丢掉乐观的临时状态。
+//! 撤销 / 重做的历史也在这个线程里，按"一次动作"为单位（AI 的一整轮以后也作为一组记进来）。
+
+use std::{sync::mpsc, thread};
 
 use kb_command::{Ctx, Engine};
 use kb_domain::{Actor, Id, Snapshot};
@@ -9,78 +12,121 @@ use serde_json::{json, Value};
 /// 新建卡片的标题；用户马上会改，留空的话命令层不接受。
 const NEW_TITLE: &str = "新卡片";
 
+pub enum Request {
+    /// 把这些实例各平移 delta（世界单位），一次操作。
+    Shift(Vec<Id>, [f64; 2]),
+    /// 在世界位置建一张卡。
+    Create([f64; 2]),
+    /// 保存编辑：只带真的变了的字段。
+    Patch { node: Id, title: Option<String>, body: Option<String> },
+    Undo,
+    Redo,
+}
+
+pub enum Reply {
+    /// 新卡片的实例 id（失败为 None）。
+    Created(Option<Id>),
+    Done,
+}
+
+/// 界面这一侧：只管发请求。
 pub struct Ops {
+    tx: mpsc::Sender<Request>,
+}
+
+impl Ops {
+    /// reply 在命令线程上调用（发个事件就返回）。
+    pub fn spawn(engine: Engine, reply: impl Fn(Reply) + Send + 'static) -> Self {
+        let (tx, rx) = mpsc::channel();
+        thread::spawn(move || {
+            let mut w = Worker { engine, undo: Vec::new(), redo: Vec::new() };
+            for req in rx {
+                reply(w.handle(req));
+            }
+        });
+        Self { tx }
+    }
+
+    pub fn send(&self, req: Request) {
+        let _ = self.tx.send(req);
+    }
+}
+
+struct Worker {
     engine: Engine,
     /// 每一项是一次动作的操作 id（按发生顺序）。
     undo: Vec<Vec<String>>,
     redo: Vec<Vec<String>>,
 }
 
-impl Ops {
-    pub fn new(engine: Engine) -> Self {
-        Self { engine, undo: Vec::new(), redo: Vec::new() }
+impl Worker {
+    fn handle(&mut self, req: Request) -> Reply {
+        // 每个请求都按此刻最新的快照规划，不用界面手里可能过时的那份。
+        let snap = self.engine.store().snapshot();
+        match req {
+            Request::Shift(ids, delta) => self.shift(&snap, &ids, delta),
+            Request::Create(pos) => return Reply::Created(self.create(&snap, pos)),
+            Request::Patch { node, title, body } => self.patch(node, title, body),
+            Request::Undo => self.undo(),
+            Request::Redo => self.redo(),
+        }
+        Reply::Done
     }
 
-    /// 执行一个命令，返回它的结果；失败打印原因（界面没有错误位置，P3 先这样）。
+    /// 执行一个命令，返回它的结果；失败打印原因（界面还没有错误位置）。
     fn run(&self, name: &str, args: Value) -> Option<Value> {
         self.engine.exec(name, args, &Ctx::new(Actor::User)).inspect_err(|e| eprintln!("{name} 失败：{e}")).ok()
     }
 
-    fn op_of(out: &Value) -> Option<String> {
-        out["op"].as_str().map(String::from)
-    }
-
-    /// 记下一次新的动作；新动作让"重做"作废。
-    fn record(&mut self, ops: Vec<String>) {
-        if !ops.is_empty() {
-            self.undo.push(ops);
+    /// 执行一次写入，成功就记成一次新动作（新动作让"重做"作废）。
+    fn act(&mut self, name: &str, args: Value) -> Option<Value> {
+        let out = self.run(name, args)?;
+        if let Some(op) = out["op"].as_str() {
+            self.undo.push(vec![op.to_string()]);
             self.redo.clear();
         }
+        Some(out)
     }
 
-    /// 把这些实例各平移 delta（世界单位），一次操作。
-    pub fn shift(&mut self, snap: &Snapshot, ids: &[Id], delta: [f64; 2]) {
+    fn shift(&mut self, snap: &Snapshot, ids: &[Id], delta: [f64; 2]) {
+        let ids: std::collections::HashSet<&Id> = ids.iter().collect();
         let moves: Vec<Value> = snap
             .instances
             .iter()
             .filter(|i| ids.contains(&i.id))
             .map(|i| json!({ "name": "move", "args": { "instance": i.id, "pos": [i.pos[0] + delta[0], i.pos[1] + delta[1]] } }))
             .collect();
-        if moves.is_empty() {
-            return;
+        if !moves.is_empty() {
+            self.act("batch", json!({ "commands": moves }));
         }
-        let op = self.run("batch", json!({ "commands": moves })).and_then(|o| Self::op_of(&o));
-        self.record(op.into_iter().collect());
     }
 
-    /// 在世界位置 pos 建一张卡，放进离它最近的那张卡所在的区域（没有卡就放 main）。返回（节点, 实例）。
-    pub fn create(&mut self, snap: &Snapshot, pos: [f64; 2]) -> Option<(Id, Id)> {
+    /// 建卡 + 放到白板是一次操作（batch 里第二步用 "$0" 指第一步新建的节点）。
+    /// 放进离 pos 最近的那张卡所在的区域（没有卡就放 main）。返回新实例。
+    fn create(&mut self, snap: &Snapshot, pos: [f64; 2]) -> Option<Id> {
         let region = snap
             .instances
             .iter()
             .min_by(|a, b| d2(a.pos, pos).total_cmp(&d2(b.pos, pos)))
             .map_or_else(|| json!("main"), |i| json!(i.region));
-        let made = self.run("create", json!({ "title": NEW_TITLE }))?;
-        let node: Id = made["id"].as_str()?.parse().ok()?;
-        let mut ops: Vec<String> = Self::op_of(&made).into_iter().collect();
-        let placed = self.run("place", json!({ "node": node, "region": region, "pos": pos }));
-        ops.extend(placed.as_ref().and_then(Self::op_of));
-        self.record(ops);
-        let inst = placed?["instance"].as_str()?.parse().ok()?;
-        Some((node, inst))
+        let out = self.act(
+            "batch",
+            json!({ "commands": [
+                { "name": "create", "args": { "title": NEW_TITLE } },
+                { "name": "place", "args": { "node": "$0", "region": region, "pos": pos } },
+            ] }),
+        )?;
+        out["results"][1]["instance"].as_str()?.parse().ok()
     }
 
-    /// 保存编辑：只发真的变了的字段。
-    pub fn patch(&mut self, node: Id, title: Option<&str>, body: Option<&str>) {
-        if title.is_none() && body.is_none() {
-            return;
+    fn patch(&mut self, node: Id, title: Option<String>, body: Option<String>) {
+        if title.is_some() || body.is_some() {
+            self.act("patch", json!({ "node": node, "title": title, "body": body }));
         }
-        let op = self.run("patch", json!({ "node": node, "title": title, "body": body })).and_then(|o| Self::op_of(&o));
-        self.record(op.into_iter().collect());
     }
 
     /// 撤销最近一次动作：组里的操作倒着撤。
-    pub fn undo(&mut self) {
+    fn undo(&mut self) {
         let Some(group) = self.undo.pop() else { return };
         if group.iter().rev().all(|op| self.run("undo", json!({ "op": op })).is_some()) {
             self.redo.push(group);
@@ -88,9 +134,9 @@ impl Ops {
     }
 
     /// 重做最近撤销的动作：组里的操作按原顺序再做，得到的新操作成为新的一组。
-    pub fn redo(&mut self) {
+    fn redo(&mut self) {
         let Some(group) = self.redo.pop() else { return };
-        let done: Vec<String> = group.iter().map_while(|op| self.run("redo", json!({ "op": op })).and_then(|o| Self::op_of(&o))).collect();
+        let done: Vec<String> = group.iter().map_while(|op| self.run("redo", json!({ "op": op }))?["op"].as_str().map(String::from)).collect();
         if done.len() == group.len() {
             self.undo.push(done);
         }

@@ -11,8 +11,8 @@ pub struct Ui<'a> {
     /// 鼠标的屏幕位置（不在白板上或在拖动时为 None）。
     pub cursor: Option<Point>,
     pub selected: &'a HashSet<Id>,
-    /// 选中的实例被拖走的距离，世界单位；松手前只是预览。
-    pub drag: [f64; 2],
+    /// 拖动预览：这些实例按（世界单位）偏移画。拖动中是选中的卡；松手后、快照更新前是刚发出 move 的那些。
+    pub drag: Option<(&'a HashSet<Id>, [f64; 2])>,
     /// 框选的框，屏幕像素。
     pub marquee: Option<Rect>,
     pub editing: Option<Id>,
