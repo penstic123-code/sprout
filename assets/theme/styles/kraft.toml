@@ -69,7 +69,7 @@ line = "#B88E92"
 mid = "#E7CFD0"
 
 [edge.status.suggested]
-alpha = 0.55
+alpha = 0.7
 dash  = [5, 5]
 [edge.bundle]
 color       = "#3A302740"

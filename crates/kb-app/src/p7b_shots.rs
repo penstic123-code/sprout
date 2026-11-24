@@ -60,7 +60,7 @@ pub fn run(snap: &Snapshot, files: &Files, dir: &Path) {
 fn hover(s: &mut Shooter, snap: &Snapshot, theme: &Theme, v: Viewport, size: (u32, u32, f64), name: &str) {
     let mut board = Board::new(theme, v.zoom);
     board.frame(snap, &v, theme, &plain(None), 0.0);
-    let Some(line) = board.suggestion_lines().iter().find(|l| board.top(l.mid()).is_none()).cloned() else {
+    let Some(line) = board.suggestion_lines().iter().find(|l| board.top(l.mid()).is_none() && inside(l.mid(), size)).cloned() else {
         eprintln!("{name}：视野里没有不压在卡上的建议线");
         return;
     };
@@ -74,4 +74,10 @@ fn hover(s: &mut Shooter, snap: &Snapshot, theme: &Theme, v: Viewport, size: (u3
     bar.frame(&mut ui, theme, &board, Some(cursor), dpr);
     list.items.extend(ui.finish().list.items);
     s.save(name, &list, [size.0, size.1]);
+}
+
+/// 点在窗口里（离边留一成）。
+fn inside(p: [f32; 2], (w, h, _): (u32, u32, f64)) -> bool {
+    let (w, h) = (w as f32, h as f32);
+    p[0] > w * 0.1 && p[0] < w * 0.9 && p[1] > h * 0.1 && p[1] < h * 0.9
 }
