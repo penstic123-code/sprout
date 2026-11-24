@@ -1,13 +1,17 @@
-//! 一个节点：当前样式（已经过渡好的）→ 图元。点、标签、卡片都走这同一段代码，
-//! 区别全在样式数值里，所以级别之间的过渡就是原地的数值变化（design/visual.md）。
+//! 一个节点：当前样式（已经过渡好的）+ 皮肤 + 内容 → 图元。点、标签、卡片都走这同一段代码，
+//! 区别全在样式数值里（尺寸、圆角、band 从 0 长出来……），所以级别之间的过渡就是原地的数值变化（design/visual.md）。
+//! 主体永远是标准圆角矩形（圆角超过短边一半就是胶囊或圆），装饰在上面加东西。和实验室 lab/node.js 一一对应。
 
-use kb_theme::{NodeStyle, Part, Pencil, Skin, TextStyle};
+use kb_theme::{Align as SkinAlign, Decor, NodeStyle, Part, Pencil, Skin, TextStyle};
 
 use crate::{
-    draw::{Align, Color, Prim, Rect, Text},
+    content::Content,
+    draw::{Prim, Rect},
+    painter::{Painter, text_color},
+    path::{self, Contour},
+    skins::{self, Geo, Info},
+    slots,
     ui::{EditBox, Slot},
-    pencil::Pen,
-    shape, skins,
 };
 
 pub struct NodeView<'a> {
@@ -17,11 +21,14 @@ pub struct NodeView<'a> {
     pub center: [f32; 2],
     pub zoom: f32,
     pub dpr: f32,
-    pub title: &'a str,
-    pub body: &'a str,
-    pub tag: &'a str,
+    pub content: &'a Content,
+    /// 功能的显示名（类型标签、票根）。
+    pub kind_name: &'a str,
     pub font: &'a str,
+    pub font_mono: &'a str,
     pub pencil: &'a Pencil,
+    /// 套色错位（屏幕像素）。
+    pub misregister: [f32; 2],
     pub seed: u64,
     /// 正在编辑：文字交给输入框画，这里不画。
     pub editing: bool,
@@ -33,7 +40,7 @@ impl NodeView<'_> {
         (self.zoom + (1.0 - self.zoom) * self.style.fixed) * self.dpr
     }
 
-    /// 节点在屏幕上占的矩形（含上浮）。
+    /// 节点在屏幕上占的矩形（含上浮、含装饰让出的地方）。
     pub fn rect(&self) -> Rect {
         let s = self.style;
         let (u, k) = (self.unit(), self.unit() * s.scale);
@@ -43,26 +50,23 @@ impl NodeView<'_> {
         [cx - w / 2.0, cy - h / 2.0, cx + w / 2.0, cy + h / 2.0]
     }
 
-    /// 标题、正文、标签的上沿（尺寸单位，相对卡片顶）。
-    fn slot_tops(&self) -> (f32, f32, f32) {
-        let s = self.style;
-        let line = |t: &TextStyle| t.size * t.line_height;
-        let free = (s.size[1] - line(&s.title)) / 2.0;
-        let title_y = if shape::centered(self.skin.shape) { free } else { s.padding.min(free) };
-        (title_y, title_y + line(&s.title) + s.padding, s.size[1] - s.padding - line(&s.tag))
-    }
-
     /// 编辑框要盖住的两块：标题行和正文区（屏幕像素）。
     pub fn edit_box(&self) -> EditBox {
         let s = self.style;
         let k = self.unit() * s.scale;
         let r = self.rect();
-        let (title_y, body_y, _) = self.slot_tops();
+        let line = |t: &TextStyle| t.size * t.line_height;
+        let free = (s.size[1] - line(&s.title)) / 2.0;
+        let title_y = if self.skin.align == SkinAlign::Center { free } else { s.padding.min(free) };
+        let body_y = title_y + line(&s.title) + s.padding;
         let (x0, x1) = (r[0] + s.padding * k, r[2] - s.padding * k);
-        let color = |t: &TextStyle| [t.color.0[0], t.color.0[1], t.color.0[2], t.color.0[3] * t.opacity * s.opacity];
+        let color = |t: &TextStyle| {
+            let [r, g, b, a] = text_color(t).0;
+            [r, g, b, a * s.opacity]
+        };
         EditBox {
             card: r,
-            title: Slot { rect: [x0, r[1] + title_y * k, x1, r[1] + (title_y + s.title.size * s.title.line_height) * k], size: s.title.size * k, color: color(&s.title) },
+            title: Slot { rect: [x0, r[1] + title_y * k, x1, r[1] + (title_y + line(&s.title)) * k], size: s.title.size * k, color: color(&s.title) },
             body: Slot { rect: [x0, r[1] + body_y * k, x1, r[3] - s.padding * k], size: s.body.size * k, color: color(&s.body) },
         }
     }
@@ -70,62 +74,54 @@ impl NodeView<'_> {
     pub fn paint(&self, out: &mut Vec<Prim>) {
         let s = self.style;
         let (u, k) = (self.unit(), self.unit() * s.scale);
-        let r = self.rect();
-        let radius = s.radius * k;
-        let fade = |c: Color| [c[0], c[1], c[2], c[3] * s.opacity];
+        let outer = self.rect();
+        let mut b = Geo { w: outer[2] - outer[0], h: outer[3] - outer[1], k, pad: s.padding * k, band: (s.band * k).max(0.0), rect: outer, r: 0.0 };
+        // 胶带每种皮肤都带（颜色透明就看不见）。
+        let decors: Vec<&dyn skins::Decoration> =
+            std::iter::once(Decor::Tape).chain(self.skin.decor.iter().copied().filter(|d| *d != Decor::Tape)).map(skins::of).collect();
+        for d in &decors {
+            b.rect = d.rect(b.rect, &b);
+        }
+        let [x0, y0, x1, y1] = b.rect;
+        b.r = (s.radius * k).min((x1 - x0) / 2.0).min((y1 - y0) / 2.0).max(0.0);
+        let b = b;
+        let mut top = |c: &mut Contour| decors.iter().for_each(|d| d.top(c, &b));
+        let mut bottom = |c: &mut Contour| decors.iter().for_each(|d| d.bottom(c, &b));
+        let body = path::round_rect(x0, y0, x1, y1, b.r, Some(&mut top), Some(&mut bottom));
 
         if s.shadow.color.0[3] > 0.0 {
+            let [r, g, bl, a] = s.shadow.color.0;
             let dy = s.shadow.dy * u;
-            let rect = [r[0], r[1] + dy, r[2], r[3] + dy];
-            out.push(Prim::Shadow { rect, radius, blur: s.shadow.blur * u, color: fade(s.shadow.color.0) });
+            out.push(Prim::Shadow { rect: [x0, y0 + dy, x1, y1 + dy], radius: b.r, blur: s.shadow.blur * u, color: [r, g, bl, a * s.opacity] });
         }
-        out.push(Prim::Fill { rect: r, radius, color: fade(s.fill.0) });
-        let pen = Pen { pencil: self.pencil, color: fade(s.stroke.color.0), width: s.stroke.width * k, dpr: self.dpr, seed: self.seed };
-        pen.border(out, r, radius, k, shape::sharp(self.skin.shape));
-
-        for deco in &self.skin.deco {
-            skins::paint(out, *deco, s, r, k, &fade);
+        let mut p = Painter {
+            out,
+            k,
+            dpr: self.dpr,
+            pencil: self.pencil,
+            seed: self.seed,
+            opacity: s.opacity,
+            anchor: self.center,
+            font: self.font,
+            font_mono: self.font_mono,
+            dry: false,
+        };
+        let info = Info { content: self.content, kind_name: self.kind_name };
+        decors.iter().for_each(|d| d.under(&mut p, &b, s));
+        p.fill(&body, s.fill, s.fill_mode, self.misregister);
+        decors.iter().for_each(|d| d.inside(&mut p, &b, s, &info));
+        p.line(&body, s.stroke.color, s.stroke.width * k, s.stroke.dash.0, 0);
+        decors.iter().for_each(|d| d.over(&mut p, &b, s));
+        if self.editing {
+            return;
         }
-
-        // 文字按尺寸单位排，左上角对齐到卡片里。
-        let centered = shape::centered(self.skin.shape);
-        let align = if centered { Align::Center } else { Align::Start };
-        let (title_y, body_y, tag_y) = self.slot_tops();
-        // 只画皮肤声明的内容槽；编辑中的卡片文字由输入框画。
-        for part in self.skin.slots.iter().filter(|_| !self.editing) {
-            let (text, style, y) = match part {
-                Part::Title => (self.title, &s.title, title_y),
-                Part::Body => (self.body, &s.body, body_y),
-                Part::Tag => (self.tag, &s.tag, tag_y),
-            };
-            let color = fade([style.color.0[0], style.color.0[1], style.color.0[2], style.color.0[3] * style.opacity]);
-            let max_lines = style.max_lines.round().max(0.0) as u32;
-            if color[3] <= 0.0 || max_lines == 0 || text.is_empty() {
-                continue;
-            }
-            let max_width = (s.size[0] - 2.0 * s.padding).max(0.0);
-            out.push(Prim::Text(Text {
-                text: visible(text, style, max_width, max_lines).to_string(),
-                font: self.font.to_string(),
-                origin: [r[0] + s.padding * k, r[1] + y * k],
-                size: style.size,
-                weight: style.weight,
-                line_height: style.line_height,
-                max_width,
-                max_lines,
-                align,
-                color,
-                scale: k,
-            }));
+        // 圆角会吃掉角上的空间：内容区按圆角的 29%（1 - 1/√2）往里缩，圆和胶囊里的字也不会出界。
+        let inset = b.r * 0.29;
+        let mut area = [x0 + inset, y0 + inset, x1 - inset, y1 - inset];
+        for d in &decors {
+            area = d.area(area, &b);
         }
+        let claimed: Vec<Part> = decors.iter().flat_map(|d| d.claims(&b).iter().copied()).collect();
+        slots::layout(&mut p, s, self.skin, self.content, self.kind_name, area, &claimed);
     }
-}
-
-/// 最多能显示出来的那一段开头。没有哪个字形窄于四分之一字号，所以一行最多 max_width ÷ (字号/4) 个字；
-/// 超出的部分一定看不见，不交给排版。级别过渡时字号每帧在变、排版缓存不命中，
-/// 不截的话每帧要给每张卡片排整篇正文。
-fn visible<'t>(text: &'t str, style: &TextStyle, max_width: f32, max_lines: u32) -> &'t str {
-    let per_line = (max_width / (style.size / 4.0).max(f32::EPSILON)).ceil() as usize;
-    let limit = per_line.saturating_mul(max_lines as usize);
-    text.char_indices().nth(limit).map_or(text, |(i, _)| &text[..i])
 }

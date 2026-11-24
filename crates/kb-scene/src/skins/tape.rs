@@ -1,14 +1,19 @@
-//! 胶带：一条半透明的小矩形，横跨上边中间（便签皮肤用）。
+//! 胶带：一条半透明的小矩形横跨上边中间。每种皮肤都带着它，颜色透明就是没有（样式字段 tape）。
 
-use kb_theme::TapeStyle;
+use kb_theme::{FillMode, NodeStyle};
 
-use crate::draw::{Color, Prim, Rect};
+use super::{Decoration, Geo};
+use crate::{painter::Painter, path};
 
-pub fn paint(out: &mut Vec<Prim>, tape: &TapeStyle, r: Rect, k: f32, fade: &dyn Fn(Color) -> Color) {
-    if tape.color.0[3] <= 0.0 {
-        return;
+pub struct Tape;
+
+impl Decoration for Tape {
+    fn over(&self, p: &mut Painter, b: &Geo, s: &NodeStyle) {
+        if s.tape.color.0[3] <= 0.01 {
+            return;
+        }
+        let (tw, th) = (s.tape.size[0] * b.k / 2.0, s.tape.size[1] * b.k / 2.0);
+        let cx = (b.rect[0] + b.rect[2]) / 2.0;
+        p.fill(&path::rect([cx - tw, b.rect[1] - th, cx + tw, b.rect[1] + th], 0.0), s.tape.color, FillMode::Solid, [0.0, 0.0]);
     }
-    let [hw, hh] = [tape.size[0] * k / 2.0, tape.size[1] * k / 2.0];
-    let cx = (r[0] + r[2]) / 2.0;
-    out.push(Prim::Fill { rect: [cx - hw, r[1] - hh, cx + hw, r[1] + hh], radius: 0.0, color: fade(tape.color.0) });
 }

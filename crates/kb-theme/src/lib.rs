@@ -10,7 +10,7 @@ pub mod watch;
 
 pub use color::{ColorRef, Rgba, Slot};
 pub use field::{Blend, Cx, Field};
-pub use load::{EMBEDDED, load};
-pub use style::{NodePatch, NodeStyle, ShadowStyle, StrokeStyle, Name, TapeStyle, TextStyle};
-pub use theme::{Deco, Ease, EdgeStyle, Kind, Levels, Look, Lod, Palette, Part, Pencil, Shape, Skin, Theme, Transition};
+pub use load::{EMBEDDED, STYLES, load, load_styled};
+pub use style::{Dash, FillMode, Font, NodePatch, NodeStyle, ShadowStyle, StrokeStyle, Name, TapeStyle, TextStyle};
+pub use theme::{Align, Decor, Ease, EdgeStyle, Global, Kind, Levels, Look, Lod, Palette, Part, Pencil, Skin, Texture, TextureKind, Theme, Transition};
 pub use watch::watch;

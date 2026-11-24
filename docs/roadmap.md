@@ -75,7 +75,7 @@
 - 设计见 [design/retrieval.md](design/retrieval.md)。
 - 包：① `kb-retrieval` crate、`Embedder`、`embedding` 表；② 近邻检索；③ 混合检索；④ `search` 命令改用混合检索，候选只当建议显示。
 - 退出：中文同义提问能找到没有共同字词的卡片；改一张卡只重算它的块；换模型后结果仍然对应当前正文。
-- 状态：未开始。
+- 状态：后端已合（提前做）：`kb-retrieval`（candle 跑 bge-small-zh）、`embedding` 表、混合检索、`search` 命令的 `mode` 参数。还没接线（kb-app / kb-cli 启动时要 `start` + `set_retriever`），没有界面。
 
 ## P7 草稿、每日整理、MCP
 
@@ -121,7 +121,7 @@ kb-ui（P3 包 ④）留下的：
 
 - kb-app 接入 kb-ui：winit 事件转成 kb-ui 的 `Input`，`Output.animating` 接进重绘判断（P4 包 ①）。
 
-实验室比 Rust 多出、`kb-theme` 需要补上的主题字段（清单在 `lab/themes/default.toml` 的文件头注释）：`[tokens]` 字体 token；`[global]` 的 `font_mono`、`texture`、`misregister`；`[pencil]` 的 `grain`；`[state.selected]`；节点样式的 `band`、`fill2`、`accent`、`fill_mode`、`stroke.dash`、文字 `font`；`[skin.<名>]`；`[kind.<名>] skin` 取代 `shape`；`[edge.<名>] arrow`；`[ui.panel]`。还有地图层级的 `[map]`、`[map.label.<层级>]`（见 P3b）。
+实验室和 Rust 的主题字段已经同步（一份 `assets/theme/default.toml`，风格在 `assets/theme/styles/`，见 [design/visual.md](design/visual.md) 5.1）。剩下地图层级的 `[map]`、`[map.label.<层级>]`（见 P3b）。线条颗粒在干净线条（passes ≤ 1 且无抖动）时 Rust 不画。
 
 ## 第一版不做
 

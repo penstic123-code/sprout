@@ -8,13 +8,14 @@ import { Panel } from './panel.js';
 import { Scene } from './scene.js';
 import { clearText } from './text.js';
 import { Theme, merge } from './theme.js';
-import { THEMES } from './themes/list.js';
+import { THEMES } from './styles.js';
 import { parse, stringify } from './toml.js';
 
 const canvas = document.querySelector('canvas');
 const ctx = canvas.getContext('2d');
 const scene = new Scene();
-const read = async (name) => parse(await (await fetch(`themes/${name}.toml`)).text());
+// 主题格式只有一份：和 Rust 读同一个文件（assets/theme/default.toml），风格在 assets/theme/styles/ 下。
+const read = async (name) => parse(await (await fetch(name === 'default' ? 'assets/theme/default.toml' : `assets/theme/styles/${name}.toml`)).text());
 
 const base = await read('default');
 const app = {

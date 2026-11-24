@@ -1,15 +1,15 @@
 //! 图元 → vello 场景，一种图元一段。
 
-use kb_scene::draw::{Point, Prim, Rect};
+use kb_scene::draw::{Paint, Point, Prim, Rect};
 use vello::{
     Scene,
     kurbo::{self, Affine, BezPath, Cap, Join, RoundedRect, Stroke},
-    peniko::{Color, Fill},
+    peniko::{Color, Fill, Gradient},
 };
 
-use crate::text::TextCache;
+use crate::{text::TextCache, tiles::Tiles};
 
-pub fn prim(scene: &mut Scene, text: &mut TextCache, p: &Prim) {
+pub fn prim(scene: &mut Scene, text: &mut TextCache, tiles: &mut Tiles, p: &Prim) {
     let id = Affine::IDENTITY;
     match p {
         Prim::Fill { rect, radius, color } => scene.fill(Fill::NonZero, id, Color::new(*color), None, &rounded(rect, *radius)),
@@ -21,6 +21,21 @@ pub fn prim(scene: &mut Scene, text: &mut TextCache, p: &Prim) {
             scene.stroke(&stroke, id, Color::new(*color), None, &path(std::slice::from_ref(points), false));
         }
         Prim::Poly { rings, color } => scene.fill(Fill::NonZero, id, Color::new(*color), None, &path(rings, true)),
+        Prim::Area { rings, paint } => {
+            let shape = path(rings, true);
+            match paint {
+                Paint::Solid(c) => scene.fill(Fill::NonZero, id, Color::new(*c), None, &shape),
+                Paint::Radial { center, radius, stops } => {
+                    let g = Gradient::new_radial((center[0] as f64, center[1] as f64), *radius)
+                        .with_stops(stops.map(|(t, c)| (t, Color::new(c))));
+                    scene.fill(Fill::NonZero, id, &g, None, &shape)
+                }
+                Paint::Tile { tile, color, anchor, scale } => {
+                    let brush = Affine::translate((anchor[0] as f64, anchor[1] as f64)) * Affine::scale(*scale as f64);
+                    scene.fill(Fill::NonZero, id, tiles.get(*tile, *color), Some(brush), &shape)
+                }
+            }
+        }
         Prim::Shadow { rect, radius, blur, color } => {
             // 主题里的 blur 按 CSS 的习惯是模糊半径，高斯的标准差取它的一半。
             let r = kurbo::Rect::new(rect[0] as f64, rect[1] as f64, rect[2] as f64, rect[3] as f64);

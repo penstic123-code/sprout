@@ -30,7 +30,12 @@ macro_rules! style {
     };
 }
 
-style!(StrokeStyle / StrokePatch { color: Rgba, width: f32 });
+style!(StrokeStyle / StrokePatch {
+    color: Rgba,
+    width: f32,
+    /// 虚线 [实, 空]，尺寸单位；空数组是实线。
+    dash: Dash,
+});
 
 style!(ShadowStyle / ShadowPatch { blur: f32, dy: f32, color: Rgba });
 
@@ -45,6 +50,8 @@ style!(TextStyle / TextPatch {
     line_height: f32,
     /// 最多几行（插值时是小数，画的时候取整）。
     max_lines: f32,
+    /// 字体（CSS 写法的字体列表），一般写 "$font_body" 之类的 token。
+    font: Font,
 });
 
 style!(
@@ -59,7 +66,15 @@ style!(
         size: [f32; 2],
         radius: f32,
         padding: f32,
+        /// 皮肤特征尺寸：色带高、标签页高、丝带长、存根宽……每种装饰自己解释；0 就是没有。
+        band: f32,
         fill: Rgba,
+        /// 第二填充色：色带、背卡、照片窗、内圈。
+        fill2: Rgba,
+        /// 点缀色：丝带、大引号、页眉线、勾选。
+        accent: Rgba,
+        /// 同一个颜色的铺法。
+        fill_mode: FillMode,
         stroke: StrokeStyle,
         shadow: ShadowStyle,
         title: TextStyle,
@@ -87,5 +102,102 @@ impl Field for Name {
 impl Blend for Name {
     fn blend(&self, _: &Self, _: &mut dyn FnMut(f32, f32) -> f32) -> Self {
         Name
+    }
+}
+
+/// 填充方式：同一个颜色，不同的铺法，几何不变。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FillMode {
+    #[default]
+    Solid,
+    /// 水彩晕染：中间淡、边缘深。
+    Wash,
+    /// 斜线排线。
+    Hatch,
+    /// 网点。
+    Dots,
+    /// 颗粒。
+    Grain,
+    /// 不填。
+    None,
+}
+
+impl Field for FillMode {
+    type Patch = FillMode;
+    fn apply(&mut self, p: &FillMode, _: &Cx) {
+        *self = *p;
+    }
+}
+
+/// 不能插值的字段（铺法、字体）在过渡走到一半时换成目标值。f(0, 1) 就是过渡走到的比例。
+fn halfway<T: Copy>(from: T, to: T, f: &mut dyn FnMut(f32, f32) -> f32) -> T {
+    if f(0.0, 1.0) >= 0.5 { to } else { from }
+}
+
+impl Blend for FillMode {
+    fn blend(&self, to: &Self, f: &mut dyn FnMut(f32, f32) -> f32) -> Self {
+        halfway(*self, *to, f)
+    }
+}
+
+/// 虚线 [实, 空]；全 0 是实线。主题里写数组，空数组 = 实线。
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Dash(pub [f32; 2]);
+
+impl Dash {
+    pub fn is_solid(&self) -> bool {
+        self.0[0] + self.0[1] <= 0.0
+    }
+}
+
+impl Field for Dash {
+    type Patch = Vec<f32>;
+    fn apply(&mut self, p: &Vec<f32>, _: &Cx) {
+        self.0 = match p.as_slice() {
+            [] => [0.0, 0.0],
+            [a] => [*a, *a],
+            [a, b, ..] => [*a, *b],
+        };
+    }
+}
+
+impl Blend for Dash {
+    fn blend(&self, to: &Self, f: &mut dyn FnMut(f32, f32) -> f32) -> Self {
+        Dash(self.0.blend(&to.0, f))
+    }
+}
+
+/// 字体：样式要能复制、插值，所以字体名驻留成 'static 字符串。主题里出现的字体只有几种，驻留表不会长。
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Font(pub &'static str);
+
+impl Font {
+    pub fn intern(name: &str) -> Self {
+        use std::{collections::HashSet, sync::Mutex};
+        static TABLE: Mutex<Option<HashSet<&'static str>>> = Mutex::new(None);
+        let mut table = TABLE.lock().unwrap_or_else(|e| e.into_inner());
+        let set = table.get_or_insert_with(HashSet::new);
+        Font(match set.get(name) {
+            Some(s) => s,
+            None => {
+                let s: &'static str = Box::leak(name.to_owned().into_boxed_str());
+                set.insert(s);
+                s
+            }
+        })
+    }
+}
+
+impl Field for Font {
+    type Patch = String;
+    fn apply(&mut self, p: &String, _: &Cx) {
+        *self = Font::intern(p);
+    }
+}
+
+impl Blend for Font {
+    fn blend(&self, to: &Self, f: &mut dyn FnMut(f32, f32) -> f32) -> Self {
+        halfway(*self, *to, f)
     }
 }

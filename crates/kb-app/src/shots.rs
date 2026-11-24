@@ -98,3 +98,33 @@ pub fn run(snap: &Snapshot, files: &Files, dir: &Path) {
     s.shoot("clean-lines-z1.6", &clean, &[(s.view(size, 1.6), plain(None), 0.0)]);
     s.shoot("pencil-z1.6", &theme, &[(s.view(size, 1.6), plain(None), 0.0)]);
 }
+
+/// 每种风格一张白板、一张"功能 × 皮肤"矩阵（`kb-app --style-shots <目录>`），和实验室 lab/out/ 的同名截图对照。
+/// 主题只用内置的默认 + 风格，不读磁盘上的文件，截图可以复现。
+pub fn styles(snap: &Snapshot, _files: &Files, dir: &Path) {
+    std::fs::create_dir_all(dir).expect("建截图目录");
+    // 皮肤按主题文件里写的顺序排成列（同实验室 Object.keys 的顺序）。
+    let skins: Vec<&str> = kb_theme::EMBEDDED.lines().filter_map(|l| l.strip_prefix("[skin.")?.strip_suffix(']')).collect();
+    let (wall, bounds) = crate::wall::snapshot(&skins);
+    let (device, queue) = device::headless();
+    let renderer = Renderer::new(&device);
+    let mut s = Shooter { device, queue, renderer, snap, dir };
+    let names = std::iter::once("default").chain(kb_theme::STYLES.iter().map(|(n, _)| *n));
+    for name in names {
+        let theme = kb_theme::load_styled(&[], Some(name), &[]).expect("内置风格有错");
+        s.snap = snap;
+        let v = s.view(SIZES[0], 0.8);
+        s.shoot(&format!("{name}-board"), &theme, &[(v, plain(None), 0.0)]);
+        // 矩阵永远是卡片级（同实验室样式墙），镜头框住整张矩阵，留 60 像素边（同 lab/camera.js 的 fit）。
+        let mut card = theme.clone();
+        card.lod.dot_to_label = 0.0;
+        card.lod.label_to_card = 0.0;
+        card.lod.hysteresis = 0.0;
+        let (w, h, margin) = (1600.0, 1000.0, 60.0);
+        let zoom = ((w - margin * 2.0) / (bounds[2] - bounds[0])).min((h - margin * 2.0) / (bounds[3] - bounds[1]));
+        let mut v = Viewport { pan: [0.0, 0.0], zoom, dpr: 1.0, size: [w, h] };
+        v.center_on([(bounds[0] + bounds[2]) / 2.0, (bounds[1] + bounds[3]) / 2.0]);
+        s.snap = &wall;
+        s.shoot(&format!("{name}-matrix"), &card, &[(v, plain(None), 0.0)]);
+    }
+}

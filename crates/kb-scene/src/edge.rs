@@ -1,20 +1,58 @@
-//! 连线：两个节点中心之间的一条线，压在节点下面（节点有底色，盖住线头）。
+//! 连线：压在节点下面，两头收到节点边上，终点一个箭头（同实验室 lab/scene.js）。
+//! 点级别、干净线条时画标准细线。
 
 use kb_theme::{EdgeStyle, Pencil};
 
 use crate::{
-    draw::{Point, Prim},
-    outline,
+    draw::{Point, Prim, Rect},
+    path::polyline,
     pencil::Pen,
 };
 
-pub fn paint(out: &mut Vec<Prim>, a: Point, b: Point, style: &EdgeStyle, pencil: &Pencil, zoom: f32, dpr: f32, seed: u64) {
+/// 一端：中心和它在屏幕上占的矩形（不在视野里的节点只有中心，矩形退成一个点）。
+pub struct End {
+    pub at: Point,
+    pub rect: Rect,
+}
+
+/// 从中心沿方向 d 走到矩形边上，再留一点空隙（箭头长度的四成）。
+fn border(e: &End, d: Point, sign: f32, gap: f32) -> Point {
+    let (hw, hh) = ((e.rect[2] - e.rect[0]) / 2.0, (e.rect[3] - e.rect[1]) / 2.0);
+    if hw <= 0.0 && hh <= 0.0 {
+        return e.at;
+    }
+    let t = (hw / d[0].abs().max(1e-6)).min(hh / d[1].abs().max(1e-6)) + gap;
+    [e.at[0] + d[0] * t * sign, e.at[1] + d[1] * t * sign]
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn paint(out: &mut Vec<Prim>, a: &End, b: &End, style: &EdgeStyle, pencil: &Pencil, zoom: f32, dpr: f32, seed: u64, plain: bool) {
     let width = style.width * dpr;
-    if pencil.is_clean() {
-        out.push(Prim::Line { points: vec![a, b], color: style.color.0, width });
+    let len = (b.at[0] - a.at[0]).hypot(b.at[1] - a.at[1]);
+    if len < 1.0 {
+        return;
+    }
+    let d = [(b.at[0] - a.at[0]) / len, (b.at[1] - a.at[1]) / len];
+    let arrow = style.arrow * dpr;
+    let gap = arrow * 0.4;
+    let (p0, p1) = (border(a, d, 1.0, gap), border(b, d, -1.0, gap));
+    // 两个节点叠在一起：不画。
+    if (p1[0] - p0[0]) * d[0] + (p1[1] - p0[1]) * d[1] <= gap {
+        return;
+    }
+    let (base, wing) = ([p1[0] - d[0] * arrow, p1[1] - d[1] * arrow], [-d[1] * arrow * 0.55, d[0] * arrow * 0.55]);
+    let head = [[base[0] + wing[0], base[1] + wing[1]], p1, [base[0] - wing[0], base[1] - wing[1]]];
+    if plain || pencil.is_clean() {
+        out.push(Prim::Line { points: vec![p0, p1], color: style.color.0, width });
+        if !plain && arrow > 0.0 {
+            out.push(Prim::Line { points: head.to_vec(), color: style.color.0, width });
+        }
         return;
     }
     // 沿线长度按世界单位记，缩放时抖动纹路跟着线走。
-    let line = outline::line(a, b, pencil.step * dpr, zoom * dpr);
-    Pen { pencil, color: style.color.0, width, dpr, seed }.stroke(out, &line, None);
+    let pen = Pen { pencil, color: style.color.0, width, dpr, seed };
+    pen.line(out, &polyline(&[p0, p1], false), zoom * dpr, [0.0, 0.0], 0, [0.0, 0.0]);
+    if arrow > 0.0 {
+        pen.line(out, &polyline(&head, false), zoom * dpr, [0.0, 0.0], 1, [0.0, 0.0]);
+    }
 }
