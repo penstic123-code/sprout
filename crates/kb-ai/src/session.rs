@@ -31,6 +31,7 @@ pub struct Chat {
     provider: Arc<dyn ModelProvider>,
     ai: AiSettings,
     tools: Vec<ToolDef>,
+    system: String,
 }
 
 /// 一轮对话在后台线程里跑；界面读 `events`，要停就调 `cancel`。
@@ -62,8 +63,13 @@ fn status_of(e: ModelError) -> Status {
 
 impl Chat {
     pub fn new(engine: Arc<Engine>, provider: Arc<dyn ModelProvider>, settings: &Settings) -> Result<Chat, String> {
-        let tools = tools::defs(&engine, &settings.ai)?;
-        Ok(Chat { engine, provider, ai: settings.ai.clone(), tools })
+        Chat::with(engine, provider, settings.ai.clone(), SYSTEM_PROMPT)
+    }
+
+    /// 换系统提示、换工具排除表和上限的会话（每日整理用）；其余循环完全一样。
+    pub fn with(engine: Arc<Engine>, provider: Arc<dyn ModelProvider>, ai: AiSettings, system: &str) -> Result<Chat, String> {
+        let tools = tools::defs(&engine, &ai)?;
+        Ok(Chat { engine, provider, ai, tools, system: system.into() })
     }
 
     pub fn new_session(&self, title: &str) -> Result<Id, String> {
@@ -94,7 +100,7 @@ impl Chat {
         self.turn(session, canvas, text, cancel, emit).unwrap_or_else(Status::Failed)
     }
 
-    fn append(&self, session: Id, role: Role, blocks: &[Block], actor: Actor) -> Result<(), String> {
+    pub(crate) fn append(&self, session: Id, role: Role, blocks: &[Block], actor: Actor) -> Result<(), String> {
         let ctx = Ctx { actor, session: Some(session.to_string()), expected_rev: None, op_id: None };
         let args = json!({ "session": session, "role": role, "blocks": blocks });
         self.engine.exec("chat_append", args, &ctx).map(|_| ()).map_err(|e| e.to_string())
@@ -109,7 +115,7 @@ impl Chat {
         let start = from + all[from..].iter().position(is_prompt).unwrap_or(0);
         let snap = self.engine.store().snapshot();
         Ok(TurnRequest {
-            system: vec![SYSTEM_PROMPT.to_string(), canvas_summary(&snap, canvas, self.ai.summary_max_items)],
+            system: vec![self.system.clone(), canvas_summary(&snap, canvas, self.ai.summary_max_items)],
             tools: self.tools.clone(),
             history: all[start..].iter().map(|m| (m.role, m.blocks.clone())).collect(),
         })

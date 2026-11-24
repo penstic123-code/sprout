@@ -4,15 +4,18 @@ use crate::{provider::ModelProvider, settings::Settings};
 
 mod claude;
 mod fake;
+mod fake_organize;
 mod sse;
 
 pub use fake::{call, text, Fake};
+pub use fake_organize::FakeOrganize;
 
 /// 按名字造一个 provider；名字不认识返回 `None`。
 pub fn make(name: &str, settings: &Settings) -> Option<Box<dyn ModelProvider>> {
     Some(match name {
         "claude" => Box::new(claude::Claude::new(settings.claude.clone())),
         "fake" => Box::new(Fake::demo()),
+        "fake-organize" => Box::new(FakeOrganize),
         _ => return None,
     })
 }

@@ -1,6 +1,6 @@
 //! 命令行：`kb <知识库文件夹> [命令 [名=值 ...]]`，走和界面、AI 同一套命令层（plan.md 4）。
 //! 值能当 JSON 读就当 JSON（数字、数组），否则当文字；整个参数也可以是一个 JSON 对象。
-//! 不写命令就列出所有命令和参数格式。`chat "一句话" [--model claude]` 跑一轮 AI 对话（默认假模型）。
+//! 不写命令就列出所有命令和参数格式。`organize [--model claude]` 立刻跑一次每日整理。`chat "一句话" [--model claude]` 跑一轮 AI 对话（默认假模型）。
 //! `kb key set` / `kb key clear`：存 / 清 API 密钥（Windows 凭据管理器，不属于某个知识库，所以不写文件夹）。
 
 use std::{path::Path, process::ExitCode, sync::Arc};
@@ -8,6 +8,7 @@ use std::{path::Path, process::ExitCode, sync::Arc};
 mod chat;
 mod help;
 mod key;
+mod organize;
 
 use kb_command::{Ctx, Engine};
 use kb_domain::Actor;
@@ -39,12 +40,14 @@ fn run() -> Result<(), String> {
     let command = argv.get(1).map(String::as_str);
     // 混合检索只接给用得上它的 chat 和 search：别的一次性命令不必去加载模型、补算向量（进程马上就退出）。
     // 模型在后台加载，没好之前只用全文。
-    if matches!(command, Some("chat" | "search")) {
+    let real_organize = command == Some("organize") && argv.iter().any(|a| a == "claude");
+    if matches!(command, Some("chat" | "search")) || real_organize {
         kb_retrieval::attach(store.clone(), dir);
     }
     let engine = Arc::new(Engine::new(store, kb_command::Settings::load(Some(dir))?));
     match command {
         Some("chat") => chat::run(dir, engine, &argv[2..]),
+        Some("organize") => organize::run(dir, engine, &argv[2..]),
         None => {
             print!("{}", help::text(&engine.commands()));
             Ok(())

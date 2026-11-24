@@ -29,10 +29,32 @@ pub struct ClaudeSettings {
     pub fallbacks: bool,
 }
 
+#[derive(Clone, Debug, Deserialize)]
+pub struct OrganizeSettings {
+    /// "HH:MM"；空 = 不自动整理。
+    pub time: String,
+    pub max_tool_calls: usize,
+    pub tools_exclude: Vec<String>,
+}
+
+impl OrganizeSettings {
+    /// 每天整理的时刻，从 0 点起的分钟数；没开返回 None。
+    pub fn minute(&self) -> Option<u32> {
+        parse_time(&self.time)
+    }
+}
+
+fn parse_time(t: &str) -> Option<u32> {
+    let (h, m) = t.split_once(':')?;
+    let (h, m): (u32, u32) = (h.parse().ok()?, m.parse().ok()?);
+    (h < 24 && m < 60).then_some(h * 60 + m)
+}
+
 #[derive(Clone, Debug)]
 pub struct Settings {
     pub ai: AiSettings,
     pub claude: ClaudeSettings,
+    pub organize: OrganizeSettings,
 }
 
 impl Settings {
@@ -47,9 +69,13 @@ impl Settings {
         struct File {
             ai: AiSettings,
             model: Models,
+            organize: OrganizeSettings,
         }
         let f: File = toml::Value::Table(all).try_into().map_err(|e| format!("settings.toml 的 AI 设置不对：{e}"))?;
-        Ok(Settings { ai: f.ai, claude: f.model.claude })
+        if !f.organize.time.is_empty() && f.organize.minute().is_none() {
+            return Err(format!("settings.toml 的 [organize] time 要写成 HH:MM：{}", f.organize.time));
+        }
+        Ok(Settings { ai: f.ai, claude: f.model.claude, organize: f.organize })
     }
 
     /// 把选中的 Claude 模型写进知识库的 `settings.toml`（只改 `[model.claude] model` 这一项，其余原样保留；注释会丢）。

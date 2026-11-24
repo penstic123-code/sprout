@@ -7,6 +7,7 @@ mod chat_append;
 mod chat_session;
 mod connect;
 mod create;
+mod list;
 mod move_;
 mod patch;
 mod place;
@@ -15,6 +16,7 @@ mod read_canvas;
 mod redo;
 mod search;
 mod style;
+pub mod suggest;
 mod undo;
 
 pub const ALL: &[&dyn Command] = &[
@@ -27,6 +29,8 @@ pub const ALL: &[&dyn Command] = &[
     &read_canvas::ReadCanvas,
     &search::Search,
     &style::Style,
+    &list::List,
+    &suggest::Suggest,
     &batch::Batch,
     &undo::Undo,
     &redo::Redo,

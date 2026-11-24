@@ -10,7 +10,7 @@ history_messages = 40
 # 白板概要里最多列多少张卡、多少条关系。
 summary_max_items = 200
 # 不当作工具交给模型的命令：撤销由用户决定，会话命令是界面用的。
-tools_exclude = ["undo", "redo", "chat_session", "chat_append"]
+tools_exclude = ["undo", "redo", "chat_session", "chat_append", "suggest"]
 
 [model.claude]
 model = "claude-opus-5-5"
@@ -28,3 +28,12 @@ effort = "medium"
 fallbacks = true
 
 [model.fake]
+
+# 每日整理（organize.md）：没有界面的会话，用同一套工具整理草稿。
+[organize]
+# 每天几点整理，"HH:MM"；空 = 关闭。
+time = ""
+# 一次整理最多调用多少次工具（草稿多时比聊天要的多）。
+max_tool_calls = 80
+# 整理不用的工具：连线只许用 suggest（先提议，等用户确认）。
+tools_exclude = ["undo", "redo", "chat_session", "chat_append", "connect"]

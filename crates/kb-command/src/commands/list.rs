@@ -1,0 +1,45 @@
+//! list：按状态列出卡片（每日整理用它找草稿）。只读；每张卡带上它放在哪些白板上，方便决定还要不要 place。
+
+use kb_domain::Status;
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+use crate::command::*;
+
+pub struct List;
+
+#[derive(Deserialize)]
+struct Args {
+    status: Option<Status>,
+    #[serde(default = "hundred")]
+    limit: usize,
+}
+
+fn hundred() -> usize {
+    100
+}
+
+impl Command for List {
+    fn name(&self) -> &'static str {
+        "list"
+    }
+
+    fn schema(&self) -> Value {
+        obj("按状态列出卡片（id、标题、状态、放在哪些白板上）；不写 status 就全列。", &[("status", one_of("只列这个状态的卡", &["draft", "confirmed"])), ("limit", integer("最多返回几张，默认 100"))], &[])
+    }
+
+    fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
+        let a: Args = parse_args(args)?;
+        let s = cx.snap;
+        let all: Vec<_> = s.nodes.values().filter(|n| a.status.is_none_or(|st| n.status == st)).collect();
+        let nodes: Vec<_> = all
+            .iter()
+            .take(a.limit)
+            .map(|n| {
+                let boards: Vec<_> = s.instances.iter().filter(|i| i.node == n.id).filter_map(|i| s.regions.get(&i.region)).map(|r| r.name.clone()).collect();
+                json!({ "id": n.id, "title": n.title, "status": n.status, "boards": boards })
+            })
+            .collect();
+        Ok(Plan::read(json!({ "nodes": nodes, "total": all.len() })))
+    }
+}

@@ -5,6 +5,8 @@
 //! 然后读 `TurnHandle::events`（最后一个事件一定是 `Done(Status)`）。
 
 mod event;
+mod organize;
+mod organize_due;
 mod provider;
 pub mod providers;
 pub mod secret;
@@ -14,6 +16,8 @@ mod tools;
 
 pub use event::{SessionEvent, Status};
 pub use provider::{ModelError, ModelEvent, ModelProvider, Stop, ToolDef, TurnRequest};
+pub use organize::{organize, OrganizeReport, SESSION_TITLE};
+pub use organize_due::{due, last_run, mark_run};
 pub use session::{Chat, TurnHandle};
-pub use settings::Settings;
+pub use settings::{OrganizeSettings, Settings};
 pub use tools::EMBED;

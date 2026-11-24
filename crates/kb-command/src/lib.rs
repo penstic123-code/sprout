@@ -17,6 +17,7 @@ use serde_json::{json, Value};
 
 pub use command::{Command, Cx, Plan};
 pub use settings::Settings;
+pub use commands::suggest::PREFIX as SUGGESTED_PREFIX;
 pub use summary::{board_summary, canvas_summary};
 pub use tool_schema::{describe, tool_specs, ToolSpec};
 
