@@ -1,0 +1,315 @@
+# 默认风格：手绘、柔和、低饱和（plan.md 8.4）。字段和 assets/theme/default.toml 一致，另加了这些：
+#   [tokens] 字体 token；[global] font_mono、texture（底纹）、misregister（填色错位）；[pencil] grain（颗粒）；
+#   [state.selected]；节点样式 band（皮肤特征尺寸）、fill2、accent、fill_mode、stroke.dash、文字 font；
+#   [skin.<名>]（plan.md 5.2a）；[kind.<名>] skin 取代 shape；[edge.<名>] arrow；[ui.panel]。
+# 其余六种风格只写和这里不同的部分，盖在这份上面——和 Rust 里"内置主题 + 用户 theme.toml"同一个规则。
+# 尺寸单位：fixed = 1 的级别是屏幕像素，fixed = 0 的级别是世界单位（跟着白板缩放）。
+
+[tokens]
+paper      = "#F4EFE6"
+ink        = "#3E3A35"
+ink2       = "#6B645B"
+clear      = "#3E3A3500"
+card       = "#FBF8F2"
+red        = "#C4796B"
+code_bg    = "#ECE6DB"
+code_side  = "#E0D8CA"
+r_card     = 10
+font_body  = "'Noto Sans SC', 'Microsoft YaHei UI', 'PingFang SC', sans-serif"
+font_title = "'ZCOOL XiaoWei', 'STKaiti', 'KaiTi', serif"
+font_hand  = "'Long Cang', 'STXingkai', 'KaiTi', cursive"
+font_mono  = "'JetBrains Mono', Consolas, 'Microsoft YaHei UI', monospace"
+
+[global]
+background = "$paper"
+font       = "$font_body"
+font_mono  = "$font_mono"
+texture    = { kind = "fiber", color = "#8A7F6E1C", spacing = 24 }
+misregister = [0, 0]
+
+[view]
+zoom_min   = 0.04
+zoom_max   = 4
+wheel      = 0.15
+zoom_start = 0.5
+
+[lod]
+dot_to_label  = 0.32
+label_to_card = 0.62
+hysteresis    = 0.03
+
+# 铅笔笔触：几遍细线叠出来，形状本身不变形。passes = 1 且其余为 0 就是干净的标准线。
+[pencil]
+passes            = 2
+offset            = 0.5
+fade              = 0.45
+jitter            = 0.35
+jitter_wavelength = 7
+width_var         = 0.15
+width_wavelength  = 60
+overshoot         = 3
+step              = 2.5
+grain             = 0.3
+
+[motion]
+default = { ms = 160, ease = "out_cubic" }
+lod     = { ms = 220, ease = "out_cubic" }
+hover   = { ms = 110, ease = "out_quad" }
+
+[state.hover]
+lift   = 3
+shadow = { blur = 18, dy = 6, color = "#3E3A3524" }
+stroke = { width = 1.8 }
+
+[state.selected]
+stroke = { color = "$ink", width = 2 }
+
+[node.dot]
+fixed     = 1
+size      = [8, 8]
+radius    = 4
+padding   = 0
+band      = 0
+fill      = "@line"
+fill2     = "@mid"
+accent    = "@line"
+fill_mode = "solid"
+stroke    = { color = "@line", width = 0, dash = [] }
+shadow    = { blur = 0, dy = 0, color = "$clear" }
+title     = { size = 12, weight = 500, color = "$ink", opacity = 0, line_height = 1.3, max_lines = 1, font = "$font_body" }
+body      = { size = 12, weight = 400, color = "$ink2", opacity = 0, line_height = 1.5, max_lines = 0, font = "$font_body" }
+tag       = { size = 10, weight = 500, color = "@line", opacity = 0, line_height = 1.2, max_lines = 1, font = "$font_body" }
+tape      = { size = [0, 0], color = "$clear" }
+lift      = 0
+scale     = 1
+opacity   = 1
+
+[node.label]
+fixed     = 1
+size      = [116, 26]
+radius    = 13
+padding   = 10
+band      = 0
+fill      = "@bg"
+fill2     = "@mid"
+accent    = "@line"
+fill_mode = "solid"
+stroke    = { color = "@line", width = 1.2, dash = [] }
+shadow    = { blur = 0, dy = 0, color = "$clear" }
+title     = { size = 12, weight = 500, color = "$ink", opacity = 1, line_height = 1.3, max_lines = 1, font = "$font_body" }
+body      = { size = 12, weight = 400, color = "$ink2", opacity = 0, line_height = 1.5, max_lines = 0, font = "$font_body" }
+tag       = { size = 10, weight = 500, color = "@line", opacity = 0, line_height = 1.2, max_lines = 1, font = "$font_body" }
+tape      = { size = [0, 0], color = "$clear" }
+lift      = 0
+scale     = 1
+opacity   = 1
+
+[node.card]
+fixed     = 0
+size      = [220, 150]
+radius    = "$r_card"
+padding   = 14
+band      = 0
+fill      = "@bg"
+fill2     = "@mid"
+accent    = "@line"
+fill_mode = "solid"
+stroke    = { color = "@line", width = 1.3, dash = [] }
+shadow    = { blur = 0, dy = 0, color = "$clear" }
+title     = { size = 15, weight = 600, color = "$ink", opacity = 1, line_height = 1.35, max_lines = 2, font = "$font_title" }
+body      = { size = 12.5, weight = 400, color = "$ink2", opacity = 1, line_height = 1.55, max_lines = 4, font = "$font_body" }
+tag       = { size = 11, weight = 500, color = "$ink2", opacity = 1, line_height = 1.3, max_lines = 1, font = "$font_body" }
+tape      = { size = [48, 14], color = "$clear" }
+lift      = 0
+scale     = 1
+opacity   = 1
+
+# ── 皮肤：长什么样（plan.md 5.2a）。decor 是装饰（lab/skins/ 里一种一个文件），
+#    slots 是内容槽的排列顺序（放不下从后往前丢），align 是对齐，dot / label / card 是三级的覆盖。
+
+[skin.card]
+name  = "卡片"
+decor = []
+slots = ["title", "sub", "image", "items", "formula", "body", "source", "count", "tag"]
+
+[skin.sticky]
+name  = "便签"
+decor = []
+slots = ["title", "items", "formula", "body", "source", "count"]
+card  = { size = [190, 150], radius = 0, fill = "@mid", tape = { color = "#F7F2E8D0" }, shadow = { blur = 10, dy = 4, color = "#5A4A3424" }, title = { font = "$font_hand", size = 20, weight = 400 } }
+
+[skin.pill]
+name  = "胶囊"
+decor = []
+align = "center"
+slots = ["title"]
+card  = { size = [170, 46], radius = 999, padding = 14, title = { max_lines = 1 } }
+
+[skin.circle]
+name  = "圆"
+decor = []
+align = "center"
+slots = ["title", "count", "sub"]
+dot   = { size = [14, 14], radius = 7 }
+label = { title = { weight = 700 } }
+card  = { size = [160, 160], radius = 999, fill = "@mid", title = { size = 19, weight = 700 } }
+
+[skin.index]
+name  = "索引卡"
+decor = ["rules"]
+slots = ["title", "items", "body", "formula", "source", "count"]
+card  = { size = [230, 160], radius = 2, fill = "$card", accent = "$red", title = { max_lines = 1 }, body = { max_lines = 5 } }
+
+[skin.polaroid]
+name  = "拍立得"
+decor = ["frame"]
+slots = ["image", "formula", "items", "body", "count", "source"]
+card  = { size = [190, 224], radius = 3, padding = 12, band = 46, fill = "$card", shadow = { blur = 12, dy = 5, color = "#5A4A3428" }, title = { font = "$font_hand", size = 18, weight = 400 } }
+
+[skin.ticket]
+name  = "票根"
+decor = ["perforation"]
+slots = ["title", "sub", "formula", "items", "body", "source"]
+card  = { size = [250, 124], radius = 8, band = 64, body = { max_lines = 2 } }
+
+[skin.folder]
+name  = "文件夹"
+decor = ["tab"]
+slots = ["sub", "image", "items", "formula", "body", "source", "count", "tag"]
+card  = { size = [220, 160], radius = 8, band = 24, title = { size = 13 } }
+
+[skin.bookmark]
+name  = "书签"
+decor = ["ribbon"]
+slots = ["title", "sub", "image", "items", "formula", "body", "source", "count", "tag"]
+card  = { size = [210, 150], band = 44, fill = "$card", accent = "$red" }
+
+[skin.bubble]
+name  = "气泡"
+decor = ["tail"]
+slots = ["title", "items", "formula", "body", "source"]
+card  = { size = [210, 140], radius = 18, band = 16 }
+
+[skin.badge]
+name  = "徽章"
+decor = ["ring"]
+align = "center"
+slots = ["title", "count", "sub", "tag"]
+card  = { size = [160, 160], radius = 999, band = 10, fill = "@mid", fill2 = "@bg", title = { size = 16, weight = 700, max_lines = 2 } }
+
+[skin.stack]
+name  = "卡组"
+decor = ["backs"]
+slots = ["title", "count", "sub", "items", "formula", "body", "source", "tag"]
+card  = { size = [230, 165], band = 6 }
+
+[skin.outline]
+name  = "线框"
+decor = []
+slots = ["title", "sub", "image", "items", "formula", "body", "source", "count", "tag"]
+label = { fill = "$clear" }
+card  = { fill = "$clear", stroke = { color = "$ink2", width = 1.6 } }
+
+[skin.header-band]
+name  = "色带"
+decor = ["band"]
+slots = ["sub", "image", "items", "formula", "body", "source", "count", "tag"]
+card  = { size = [220, 160], band = 36, fill = "$card" }
+
+[skin.quote-frame]
+name  = "引文"
+decor = ["quote-mark"]
+slots = ["body", "title", "formula", "items", "source", "count"]
+card  = { size = [230, 150], radius = 4, band = 40, fill = "$card", body = { font = "$font_title", size = 14, color = "$ink", max_lines = 3 } }
+
+[skin.code]
+name  = "代码"
+decor = ["gutter"]
+slots = ["title", "formula", "items", "body", "source"]
+card  = { size = [240, 140], radius = 8, band = 26, fill = "$code_bg", fill2 = "$code_side", stroke = { color = "$ink2" }, title = { size = 12, weight = 500, font = "$font_body" }, body = { font = "$font_mono", size = 12 } }
+
+# ── 功能：显示名、默认皮肤；也可以带三级覆盖（问题卡的虚线）。
+
+[kind.note]
+name = "笔记"
+skin = "sticky"
+[kind.concept]
+name = "概念"
+skin = "card"
+[kind.question]
+name = "问题"
+skin = "card"
+card = { stroke = { dash = [5, 4] } }
+[kind.todo]
+name = "待办"
+skin = "index"
+[kind.quote]
+name = "摘录"
+skin = "quote-frame"
+[kind.definition]
+name = "定义"
+skin = "header-band"
+[kind.image]
+name = "图片"
+skin = "polaroid"
+[kind.formula]
+name = "公式"
+skin = "code"
+[kind.topic]
+name = "主题"
+skin = "circle"
+[kind.group]
+name = "分组"
+skin = "stack"
+
+# 六色：浅底 / 线色 / 中间色。节点按 tint 选用，"@bg" 之类从这里取。
+[palette.fog]
+bg = "#DCE4EA"
+line = "#8FA6B8"
+mid = "#CAD6DF"
+[palette.sage]
+bg = "#E1E8DB"
+line = "#9BAE92"
+mid = "#D3DDCB"
+[palette.clay]
+bg = "#F0E0D5"
+line = "#C99A7E"
+mid = "#E9CFBF"
+[palette.lilac]
+bg = "#E6E0EC"
+line = "#A99BB8"
+mid = "#D9D0E3"
+[palette.oat]
+bg = "#F1E8D0"
+line = "#CDB57E"
+mid = "#EADBB5"
+[palette.rose]
+bg = "#F0DFE0"
+line = "#C9A0A4"
+mid = "#E8CDCF"
+
+[edge.reference]
+color = "#6B645B55"
+width = 1
+arrow = 7
+[edge.semantic]
+color = "#6B645B80"
+width = 1.1
+arrow = 7
+[edge.contains]
+color = "#6B645B80"
+width = 1.1
+arrow = 7
+[edge.spatial_parent]
+color = "#6B645B40"
+width = 1
+arrow = 0
+
+[ui.panel]
+fill   = "#FBF8F2EE"
+ink    = "$ink"
+ink2   = "$ink2"
+line   = "#CFC6B8"
+accent = "#8FA6B8"
+radius = 10
+font   = "$font_body"

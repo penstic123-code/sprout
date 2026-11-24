@@ -1,0 +1,91 @@
+# 蓝图：灰蓝底上一层细方格，等宽字体，干净的制图线，拐角出头像草图的延长线；卡片不填色，透出方格。
+[tokens]
+paper      = "#2C4A68"
+ink        = "#E8EFF5"
+ink2       = "#B9CADA"
+clear      = "#2C4A6800"
+card       = "#2C4A6800"
+red        = "#E9C08F"
+code_bg    = "#2F4F70"
+code_side  = "#37597C"
+r_card     = 2
+font_body  = "'JetBrains Mono', 'Noto Sans SC', Consolas, 'Microsoft YaHei UI', monospace"
+font_title = "$font_body"
+font_hand  = "$font_body"
+
+[global]
+texture = { kind = "grid", color = "#DCE8F41C", spacing = 28 }
+
+[pencil]
+passes    = 1
+offset    = 0
+jitter    = 0.08
+width_var = 0
+overshoot = 6
+grain     = 0
+
+[state.hover]
+shadow = { blur = 16, dy = 0, color = "#DCE8F426" }
+
+[node.card]
+fill_mode = "none"
+stroke    = { width = 1.1 }
+title     = { weight = 600, size = 14 }
+body      = { size = 11.5 }
+
+[skin.sticky]
+card = { tape = { color = "#DCE8F433" }, shadow = { color = "#00000000" }, title = { size = 15, weight = 600 } }
+[skin.polaroid]
+card = { shadow = { color = "#00000000" }, title = { size = 13, weight = 500 } }
+
+[kind.note]
+skin = "ticket"
+[kind.concept]
+skin = "outline"
+[kind.question]
+skin = "outline"
+[kind.definition]
+skin = "folder"
+[kind.image]
+skin = "card"
+
+[palette.fog]
+bg = "#30506F"
+line = "#D6E4F0"
+mid = "#3A5C7E"
+[palette.sage]
+bg = "#2F5269"
+line = "#CFE6DD"
+mid = "#395E73"
+[palette.clay]
+bg = "#36506A"
+line = "#F0D2B8"
+mid = "#405B76"
+[palette.lilac]
+bg = "#334D6E"
+line = "#DAD3EE"
+mid = "#3D587A"
+[palette.oat]
+bg = "#33516B"
+line = "#EFE2B8"
+mid = "#3D5C77"
+[palette.rose]
+bg = "#354E6C"
+line = "#EFCFD6"
+mid = "#3F5978"
+
+[edge.reference]
+color = "#DCE8F466"
+[edge.semantic]
+color = "#DCE8F499"
+[edge.contains]
+color = "#DCE8F499"
+[edge.spatial_parent]
+color = "#DCE8F444"
+
+[ui.panel]
+fill   = "#24405CF0"
+ink    = "#E8EFF5"
+ink2   = "#B0C3D6"
+line   = "#46688A"
+accent = "#D6E4F0"

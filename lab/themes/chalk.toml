@@ -1,0 +1,89 @@
+# 黑板粉笔：深灰绿的板面、粉笔灰底纹，线条是带颗粒的粉笔，填色也是颗粒状的一层粉。
+[tokens]
+paper      = "#2E3934"
+ink        = "#ECE8DF"
+ink2       = "#BEBCB2"
+clear      = "#2E393400"
+card       = "#36433D"
+red        = "#E7A6A0"
+code_bg    = "#33403A"
+code_side  = "#3D4B44"
+r_card     = 8
+font_body  = "'ZCOOL XiaoWei', 'STKaiti', 'KaiTi', serif"
+font_title = "'Long Cang', 'STXingkai', 'KaiTi', cursive"
+
+[global]
+texture = { kind = "chalk", color = "#E8E4DA22", spacing = 0 }
+
+[pencil]
+passes    = 2
+offset    = 0.8
+fade      = 0.6
+jitter    = 0.45
+width_var = 0.3
+overshoot = 2
+grain     = 0.6
+
+[state.hover]
+shadow = { blur = 22, dy = 0, color = "#ECE8DF22" }
+
+[node.label]
+fill_mode = "grain"
+[node.card]
+fill_mode = "grain"
+stroke    = { width = 1.6 }
+title     = { size = 18, weight = 400 }
+
+[skin.sticky]
+card = { tape = { color = "#ECE8DF3A" }, shadow = { color = "#00000000" } }
+[skin.polaroid]
+card = { shadow = { color = "#00000000" } }
+
+[kind.note]
+skin = "outline"
+[kind.question]
+skin = "bubble"
+[kind.definition]
+skin = "badge"
+
+[palette.fog]
+bg = "#38474D"
+line = "#A9C4D4"
+mid = "#425459"
+[palette.sage]
+bg = "#3A4A40"
+line = "#B5CDA8"
+mid = "#44564A"
+[palette.clay]
+bg = "#4A4039"
+line = "#E0B59A"
+mid = "#56493F"
+[palette.lilac]
+bg = "#433F4D"
+line = "#C6B6D8"
+mid = "#4E4959"
+[palette.oat]
+bg = "#4A4636"
+line = "#E3D29A"
+mid = "#56513E"
+[palette.rose]
+bg = "#4B3D40"
+line = "#E3AEB3"
+mid = "#574649"
+
+[edge.reference]
+color = "#ECE8DF55"
+[edge.semantic]
+color = "#ECE8DF80"
+[edge.contains]
+color = "#ECE8DF80"
+[edge.spatial_parent]
+color = "#ECE8DF40"
+
+[ui.panel]
+fill   = "#27302CF0"
+ink    = "#ECE8DF"
+ink2   = "#B5B3A9"
+line   = "#4A5A52"
+accent = "#A9C4D4"
+font   = "'Noto Sans SC', 'Microsoft YaHei UI', sans-serif"

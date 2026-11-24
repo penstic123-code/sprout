@@ -1,0 +1,97 @@
+# 双色印刷：只有蓝、粉两种墨，填色是颗粒状的粉墨、略微错开一点，线和字是蓝墨，纸面有细小噪点。
+[tokens]
+paper      = "#F1ECE3"
+ink        = "#2E4A78"
+ink2       = "#506492"
+clear      = "#2E4A7800"
+card       = "#F6F2EA"
+red        = "#CF7A88"
+code_bg    = "#E9E3EA"
+code_side  = "#E6D0D8"
+r_card     = 12
+font_title = "'ZCOOL QingKe HuangYou', 'Microsoft YaHei UI', sans-serif"
+font_hand  = "$font_title"
+
+[global]
+texture     = { kind = "noise", color = "#4F6FA326", spacing = 0 }
+misregister = [1.6, -1.1]
+
+[pencil]
+passes    = 1
+offset    = 0
+jitter    = 0.15
+width_var = 0.1
+overshoot = 0
+grain     = 0.55
+
+[state.hover]
+shadow = { blur = 0, dy = 0, color = "#00000000" }
+lift   = 2
+stroke = { width = 2.2 }
+
+[node.label]
+fill_mode = "grain"
+stroke    = { color = "$ink" }
+[node.card]
+fill      = "@mid"
+fill2     = "@bg"
+fill_mode = "grain"
+stroke    = { color = "$ink", width = 1.5 }
+accent    = "$red"
+title     = { size = 17, weight = 400 }
+tag       = { color = "$ink2" }
+
+[skin.sticky]
+card = { tape = { color = "#CF7A8866" }, shadow = { color = "#00000000" } }
+[skin.polaroid]
+card = { fill = "$card", fill2 = "@mid", shadow = { color = "#00000000" } }
+[skin.index]
+card = { fill = "$card", fill2 = "@mid" }
+
+[kind.note]
+skin = "bubble"
+[kind.question]
+skin = "badge"
+[kind.todo]
+skin = "ticket"
+
+[palette.fog]
+bg = "#DDE3EF"
+line = "#4F6FA3"
+mid = "#C1CDE3"
+[palette.sage]
+bg = "#E4DDEA"
+line = "#7A6A9E"
+mid = "#D1C4DE"
+[palette.clay]
+bg = "#F3E0E0"
+line = "#C9707C"
+mid = "#EBC3C7"
+[palette.lilac]
+bg = "#E0E5F0"
+line = "#5A78AB"
+mid = "#C9D3E7"
+[palette.oat]
+bg = "#ECE3E8"
+line = "#8C6F93"
+mid = "#DCCAD8"
+[palette.rose]
+bg = "#F4DEE2"
+line = "#CF7A88"
+mid = "#EDBFC8"
+
+[edge.reference]
+color = "#2E4A7866"
+[edge.semantic]
+color = "#2E4A7899"
+[edge.contains]
+color = "#2E4A7899"
+[edge.spatial_parent]
+color = "#2E4A7844"
+
+[ui.panel]
+fill   = "#F6F2EAF2"
+ink    = "#2E4A78"
+ink2   = "#506492"
+line   = "#CDC3D6"
+accent = "#CF7A88"

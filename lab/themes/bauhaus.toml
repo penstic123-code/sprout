@@ -1,0 +1,102 @@
+# 包豪斯手绘几何：米白底点阵，方角、粗黑线、平涂的低饱和红黄蓝，标题粗体无衬线。
+[tokens]
+paper      = "#EEE7D9"
+ink        = "#2A2723"
+ink2       = "#55504A"
+clear      = "#2A272300"
+card       = "#F7F2E8"
+red        = "#B5573F"
+code_bg    = "#E6DFD2"
+code_side  = "#D9D0BF"
+r_card     = 0
+font_title = "$font_body"
+font_hand  = "$font_body"
+
+[global]
+texture = { kind = "dots", color = "#2A27231E", spacing = 22 }
+
+[pencil]
+passes    = 1
+offset    = 0
+jitter    = 0.2
+width_var = 0.08
+overshoot = 4
+grain     = 0.1
+
+[state.hover]
+lift   = 0
+shadow = { blur = 0, dy = 0, color = "#00000000" }
+stroke = { width = 3 }
+
+[node.label]
+fill   = "@mid"
+stroke = { color = "$ink", width = 1.5 }
+[node.card]
+fill   = "@mid"
+fill2  = "@bg"
+stroke = { color = "$ink", width = 2.2 }
+title  = { weight = 700, size = 16 }
+tag    = { color = "$ink" }
+
+[skin.sticky]
+card = { tape = { color = "#2A272330" }, shadow = { color = "#00000000" }, title = { size = 17, weight = 700 } }
+[skin.polaroid]
+card = { fill = "$card", fill2 = "@mid", shadow = { color = "#00000000" }, title = { size = 15, weight = 700 } }
+[skin.index]
+card = { fill = "$card" }
+[skin.circle]
+card = { fill = "@line", title = { color = "$card" } }
+
+[kind.concept]
+skin = "header-band"
+[kind.question]
+skin = "badge"
+[kind.note]
+skin = "card"
+
+[palette.fog]
+bg = "#C9D4E0"
+line = "#3F5F8A"
+mid = "#A9BCD2"
+[palette.sage]
+bg = "#D3DBCB"
+line = "#56704C"
+mid = "#B7C6AC"
+[palette.clay]
+bg = "#E9CDC1"
+line = "#B4533C"
+mid = "#DDAE9D"
+[palette.lilac]
+bg = "#D9D2DF"
+line = "#5B4E6E"
+mid = "#C2B7CD"
+[palette.oat]
+bg = "#EFDCAE"
+line = "#B98B2E"
+mid = "#E5C98A"
+[palette.rose]
+bg = "#EAD3CF"
+line = "#A0524B"
+mid = "#DDB5AE"
+
+[edge.reference]
+color = "#2A272366"
+width = 1.4
+[edge.semantic]
+color = "#2A2723AA"
+width = 1.6
+arrow = 9
+[edge.contains]
+color = "#2A2723AA"
+width = 1.6
+arrow = 9
+[edge.spatial_parent]
+color = "#2A272344"
+
+[ui.panel]
+fill   = "#F7F2E8F2"
+ink    = "#2A2723"
+ink2   = "#55504A"
+line   = "#2A272355"
+accent = "#B5573F"
+radius = 0

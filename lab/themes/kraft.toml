@@ -1,0 +1,82 @@
+# 牛皮纸剪贴簿：牛皮纸底和纸纤维，卡片是贴上去的白纸片，带投影和胶带，标题手写。
+[tokens]
+paper      = "#C9B491"
+ink        = "#3A3027"
+ink2       = "#5F5344"
+clear      = "#3A302700"
+card       = "#F6F0E2"
+red        = "#B8695A"
+code_bg    = "#EFE6D2"
+code_side  = "#E2D5BA"
+r_card     = 4
+font_body  = "'ZCOOL XiaoWei', 'STKaiti', 'KaiTi', serif"
+font_title = "'Long Cang', 'STXingkai', 'KaiTi', cursive"
+
+[global]
+texture = { kind = "fiber", color = "#5A452A38", spacing = 0 }
+
+[pencil]
+passes    = 2
+jitter    = 0.3
+grain     = 0.35
+overshoot = 2.5
+
+[state.hover]
+lift   = 5
+shadow = { blur = 22, dy = 10, color = "#3A302740" }
+
+[node.card]
+shadow = { blur = 12, dy = 5, color = "#3A302733" }
+tape   = { size = [54, 16], color = "#EFE5CCB8" }
+title  = { size = 19, weight = 400 }
+
+[kind.concept]
+skin = "bookmark"
+[kind.question]
+skin = "ticket"
+[kind.definition]
+skin = "folder"
+[kind.topic]
+skin = "badge"
+
+[palette.fog]
+bg = "#E3E8EA"
+line = "#7F97A8"
+mid = "#D2DCE1"
+[palette.sage]
+bg = "#E6EADB"
+line = "#8DA083"
+mid = "#D6DDC9"
+[palette.clay]
+bg = "#F2E3D6"
+line = "#B98868"
+mid = "#E8D0BC"
+[palette.lilac]
+bg = "#EAE3EC"
+line = "#9A8BA9"
+mid = "#DCD0E1"
+[palette.oat]
+bg = "#F4ECD6"
+line = "#B79E62"
+mid = "#E9DCB6"
+[palette.rose]
+bg = "#F2E2E1"
+line = "#B88E92"
+mid = "#E7CFD0"
+
+[edge.reference]
+color = "#3A302755"
+[edge.semantic]
+color = "#3A302788"
+[edge.contains]
+color = "#3A302788"
+[edge.spatial_parent]
+color = "#3A302740"
+
+[ui.panel]
+fill   = "#F6F0E2F0"
+ink    = "#3A3027"
+ink2   = "#5F5344"
+line   = "#C9B491"
+accent = "#B8695A"
+font   = "'Noto Sans SC', 'Microsoft YaHei UI', sans-serif"
