@@ -5,6 +5,7 @@ mod commands;
 mod ids;
 mod notes;
 mod replay_cache;
+mod schema;
 mod summary;
 mod tool_schema;
 
@@ -75,6 +76,7 @@ impl Engine {
     /// 执行一个命令。写入类的结果里带 `op`（操作 id，撤销用）和 `rev`。
     pub fn exec(&self, name: &str, args: Value, ctx: &Ctx) -> Result<Value, Error> {
         let cmd = commands::find(name).ok_or_else(|| Error::Unknown(name.into()))?;
+        crate::schema::validate(&cmd.schema(), &args).map_err(Error::Plan)?;
         let snap = self.store.snapshot();
         let plan = cmd.plan(&Cx { snap: &snap, store: &*self.store }, args).map_err(Error::Plan)?;
         let mut out = plan.output;
@@ -99,5 +101,38 @@ impl Engine {
             }
         }
         Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    /// 每个命令的 schema 都是合法的 object schema：有说明、required 都在 properties 里、每个字段有 type 和说明。
+    #[test]
+    fn every_schema_is_wellformed() {
+        for c in commands::ALL {
+            let (name, s) = (c.name(), c.schema());
+            assert_eq!(s["type"], "object", "{name}");
+            assert!(s["description"].as_str().is_some_and(|d| !d.is_empty()), "{name} 缺 description");
+            let props = s["properties"].as_object().unwrap_or_else(|| panic!("{name} 缺 properties"));
+            for r in s["required"].as_array().unwrap_or_else(|| panic!("{name} 缺 required")) {
+                assert!(props.contains_key(r.as_str().unwrap()), "{name} 的 required {r} 不在 properties 里");
+            }
+            for (k, p) in props {
+                assert!(p["type"].is_string() && p["description"].is_string(), "{name}.{k} 缺 type 或 description");
+            }
+        }
+    }
+
+    #[test]
+    fn validate_reports_missing_and_wrong_type() {
+        let s = commands::find("search").unwrap().schema();
+        assert!(schema::validate(&s, &json!({ "query": "x", "limit": 3, "mode": "text" })).is_ok());
+        assert!(schema::validate(&s, &json!({})).unwrap_err().contains("query"));
+        assert!(schema::validate(&s, &json!({ "query": "x", "limit": "3" })).unwrap_err().contains("limit"));
+        assert!(schema::validate(&s, &json!({ "query": "x", "mode": "fuzzy" })).unwrap_err().contains("mode"));
     }
 }

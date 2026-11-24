@@ -25,7 +25,7 @@ impl Command for Place {
     }
 
     fn schema(&self) -> Value {
-        json!({ "node": "id or title", "region": "id or name? (main; created if missing)", "pos": "[x, y] center", "size": "[w, h]?" })
+        obj("把一张卡放到白板某个区域的某个位置（区域不存在会新建）。返回实例 id。", &[("node", string("卡片 id 或标题")), ("region", string("区域 id 或名字，默认 main；不存在会新建")), ("pos", pair("中心位置 [x, y]")), ("size", pair("尺寸 [w, h]，可省略"))], &["node", "pos"])
     }
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {

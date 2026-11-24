@@ -1,9 +1,8 @@
-//! 工具定义：从命令注册表自动生成，AI（kb-ai）和 MCP（kb-mcp）共用这一个入口（命令的 schema 就是工具的 schema）。
-//! 命令的 schema 是简化的 JSON：`{ 字段名: "类型说明" }`。转成 JSON Schema 的规则只在这里：
-//! 说明里带 `?` 或 `omit` 的字段可省略，其余必填；类型按说明开头猜（number / [x, y] 数组 / [{…}] 对象数组 / a|b 枚举 / 其余文字）。
-//! 整段说明原样放进 `description`，模型读它。
+//! 工具定义：从命令注册表自动生成，AI（kb-ai）和 MCP（kb-mcp）共用这一个入口。
+//! 命令自己声明 JSON Schema（顶层 description 是用途），这里不再猜：description 取出来当工具说明，其余原样当参数 schema。
+//! `tools.toml` 只放不是命令的工具（embed、board_summary）的说明。
 
-use serde_json::{json, Map, Value};
+use serde_json::Value;
 
 use crate::Engine;
 
@@ -23,42 +22,15 @@ pub fn describe(name: &str) -> Result<String, String> {
     Ok(desc.get(name).and_then(|v| v.as_str()).unwrap_or(name).to_string())
 }
 
-fn kind(spec: &str) -> Value {
-    let head = spec.split(['?', '(', ' ']).next().unwrap_or("");
-    if head == "number" {
-        json!({ "type": "number" })
-    } else if spec.starts_with("[{") {
-        json!({ "type": "array", "items": { "type": "object" } })
-    } else if spec.starts_with('[') {
-        json!({ "type": "array", "items": { "type": "number" } })
-    } else if head.contains('|') && !head.contains('<') {
-        json!({ "type": "string", "enum": head.split('|').collect::<Vec<_>>() })
-    } else {
-        json!({ "type": "string" })
-    }
-}
-
-fn input_schema(schema: &Value) -> Value {
-    let mut props = Map::new();
-    let mut required = Vec::new();
-    for (field, spec) in schema.as_object().into_iter().flatten() {
-        let spec = spec.as_str().unwrap_or("");
-        let mut p = kind(spec);
-        p["description"] = json!(spec);
-        props.insert(field.clone(), p);
-        if !spec.contains('?') && !spec.contains("omit") {
-            required.push(field.clone());
-        }
-    }
-    json!({ "type": "object", "properties": props, "required": required })
-}
-
 /// 命令注册表里的命令（去掉 `exclude` 里的名字）变成工具。
 pub fn tool_specs(engine: &Engine, exclude: &[String]) -> Result<Vec<ToolSpec>, String> {
     engine
         .commands()
         .into_iter()
         .filter(|(name, _)| !exclude.iter().any(|x| x == name))
-        .map(|(name, schema)| Ok(ToolSpec { name: name.into(), description: describe(name)?, schema: input_schema(&schema) }))
+        .map(|(name, mut schema)| {
+            let description = schema.as_object_mut().and_then(|m| m.remove("description")).and_then(|d| d.as_str().map(String::from)).unwrap_or_else(|| name.into());
+            Ok(ToolSpec { name: name.into(), description, schema })
+        })
         .collect()
 }

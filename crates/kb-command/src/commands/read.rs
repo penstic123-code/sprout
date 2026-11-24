@@ -16,7 +16,7 @@ impl Command for Read {
     }
 
     fn schema(&self) -> Value {
-        json!({ "node": "id or title" })
+        obj("读一张卡的完整内容和它的关系。", &[("node", string("卡片 id 或标题"))], &["node"])
     }
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {

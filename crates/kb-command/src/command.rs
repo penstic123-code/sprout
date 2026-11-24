@@ -4,6 +4,8 @@ use kb_domain::{Change, Snapshot, Store};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
+pub use crate::schema::{array, integer, obj, one_of, pair, string};
+
 /// plan 能看到的世界：最新快照，和（撤销要查操作日志用的）存储接口。
 pub struct Cx<'a> {
     pub snap: &'a Snapshot,
@@ -30,7 +32,7 @@ impl Plan {
 
 pub trait Command: Sync {
     fn name(&self) -> &'static str;
-    /// 参数格式（简化的 JSON），CLI 帮助、AI 工具、MCP 工具都从这里来。
+    /// 参数的 JSON Schema（type 为 object，顶层 description 是命令用途）；CLI 帮助、AI 工具、MCP 工具、执行前校验都读这一份。
     fn schema(&self) -> Value;
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String>;
 }

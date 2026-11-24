@@ -32,7 +32,7 @@ impl Command for Create {
     }
 
     fn schema(&self) -> Value {
-        json!({ "title": "string", "body": "string?", "kind": "string? (note)", "status": "draft|confirmed? (draft)" })
+        obj("新建一张卡片（默认草稿）。返回新卡的 id。", &[("title", string("标题")), ("body", string("正文，可省略")), ("kind", string("类型，默认 note；只许字母数字下划线")), ("status", one_of("状态，默认 draft", &["draft", "confirmed"]))], &["title"])
     }
 
     fn plan(&self, _cx: &Cx, args: Value) -> Result<Plan, String> {

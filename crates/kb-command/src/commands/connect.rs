@@ -38,7 +38,7 @@ impl Command for Connect {
     }
 
     fn schema(&self) -> Value {
-        json!({ "from": "id or title", "to": "id or title", "type": "child | <relation name>" })
+        obj("在两张卡之间连一条关系。type 写 child 表示包含，其他名字是语义关系。", &[("from", string("起点卡片 id 或标题")), ("to", string("终点卡片 id 或标题")), ("type", string("child（包含）或关系名，如 supports、contradicts"))], &["from", "to", "type"])
     }
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {

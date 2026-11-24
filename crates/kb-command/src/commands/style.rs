@@ -20,7 +20,7 @@ impl Command for Style {
     }
 
     fn schema(&self) -> Value {
-        json!({ "target": "instance id or region id", "style": "theme patch TOML, e.g. tint = \"sage\"; omit to clear" })
+        obj("给实例或区域写样式覆盖。", &[("target", string("实例 id 或区域 id")), ("style", string("主题覆盖的 TOML，如 tint = \"sage\"；不填就是清除"))], &["target"])
     }
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {

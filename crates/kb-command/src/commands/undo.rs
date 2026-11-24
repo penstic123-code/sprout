@@ -17,7 +17,7 @@ impl Command for Undo {
     }
 
     fn schema(&self) -> Value {
-        json!({ "op": "operation id" })
+        obj("撤销一次操作。", &[("op", string("操作 id"))], &["op"])
     }
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {

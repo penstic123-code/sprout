@@ -25,7 +25,7 @@ impl Command for Search {
     }
 
     fn schema(&self) -> Value {
-        json!({ "query": "string", "limit": "number? (10)", "mode": "\"hybrid\" | \"text\" ? (hybrid：全文 + 语义；text：只用全文)" })
+        obj("全文搜索卡片，返回相关度从高到低的结果。", &[("query", string("搜索词")), ("limit", integer("最多返回几条，默认 10")), ("mode", one_of("hybrid（默认）：全文 + 语义；text：只用全文", &["hybrid", "text"]))], &["query"])
     }
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {

@@ -71,7 +71,7 @@ impl Command for Batch {
     }
 
     fn schema(&self) -> Value {
-        json!({ "commands": "[{ name, args }]: one operation, all succeed or none; runs in order, later steps see earlier ones; \"$N\" in args = id from step N (0-based)" })
+        obj("把多个命令合成一次操作，要么全成要么全不成；按顺序执行，后面的步骤看得到前面新建的卡。args 里写 \"$N\" 表示第 N 步（从 0 起）结果里的 id。", &[("commands", array("步骤列表，每步 { name, args }", obj("一步", &[("name", string("命令名")), ("args", json!({ "type": "object", "description": "该命令的参数" }))], &["name"])))], &["commands"])
     }
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
@@ -81,7 +81,9 @@ impl Command for Batch {
         let mut outputs = Vec::new();
         for s in a.commands {
             let cmd = find(&s.name).filter(|c| !matches!(c.name(), "undo" | "redo" | "batch")).ok_or_else(|| format!("批量里不能用命令：{}", s.name))?;
-            let p = cmd.plan(&Cx { snap: &work, store: cx.store }, resolve(s.args, &outputs)?)?;
+            let args = resolve(s.args, &outputs)?;
+            crate::schema::validate(&cmd.schema(), &args).map_err(|e| format!("第 {} 步（{}）：{e}", outputs.len(), s.name))?;
+            let p = cmd.plan(&Cx { snap: &work, store: cx.store }, args)?;
             p.changes.iter().for_each(|c| work.apply(c));
             changes.extend(p.changes);
             outputs.push(p.output);

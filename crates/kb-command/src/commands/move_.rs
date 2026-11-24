@@ -18,7 +18,7 @@ impl Command for Move {
     }
 
     fn schema(&self) -> Value {
-        json!({ "instance": "instance id", "pos": "[x, y] center" })
+        obj("移动白板上的一个实例。", &[("instance", string("实例 id")), ("pos", pair("中心位置 [x, y]"))], &["instance", "pos"])
     }
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {

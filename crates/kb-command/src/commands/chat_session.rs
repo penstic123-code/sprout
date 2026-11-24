@@ -19,7 +19,7 @@ impl Command for ChatSession {
     }
 
     fn schema(&self) -> Value {
-        json!({ "title": "string?" })
+        obj("新建一个对话。", &[("title", string("标题，可省略"))], &[])
     }
 
     fn plan(&self, _cx: &Cx, args: Value) -> Result<Plan, String> {
