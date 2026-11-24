@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use serde::Deserialize;
 
-use crate::{Cx, Field, NodePatch, NodeStyle, Rgba};
+use crate::{Cx, Field, LabelPatch, LabelStyle, NodePatch, NodeStyle, Rgba};
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -18,6 +18,7 @@ pub struct Theme {
     pub global: Global,
     pub view: View,
     pub lod: LodRule,
+    pub map: MapRule,
     pub pencil: Pencil,
     pub motion: HashMap<String, Transition>,
     pub state: HashMap<String, NodePatch>,
@@ -84,6 +85,20 @@ pub struct LodRule {
     pub label_to_card: f64,
     /// 防止在阈值附近来回跳：往上要过 阈值+h，往下要低于 阈值-h。
     pub hysteresis: f64,
+}
+
+/// 地图层级（design/visual.md「按层级显示和地图文字」）。层级 = 包含关系的深度，区域是第 0 层。
+/// enter[k] 是第 k+1 层成为"上层"的缩放（迟滞同 [lod]）；同时带文字的层数是 levels，更深的节点盖 [state.deep]。
+/// label["0"] 是退成淡大字的上一层，"1" 是上层，"2" 是下一层……没写的槽不画地名。
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MapRule {
+    pub levels: f64,
+    pub enter: Vec<f64>,
+    pub hysteresis: f64,
+    /// 地名之间、地名和带字卡片之间至少空多少屏幕像素。
+    pub gap: f32,
+    pub label: HashMap<String, LabelPatch>,
 }
 
 /// 铅笔笔触（作用于边框和连线）。形状本身严格标准，手绘感只来自线条怎么画。
@@ -315,6 +330,14 @@ impl Theme {
             .chain(states.iter().filter_map(|s| self.ui.state.get(*s)))
             .chain(own.iter().filter_map(|k| self.ui.parts.get(k)));
         self.resolve(layers)
+    }
+
+    /// 第 slot 槽的地名样子；tint 是所在区域的色板名（"@line" 之类按它取色）。
+    pub fn map_label(&self, slot: usize, tint: Option<&str>) -> Option<LabelStyle> {
+        let patch = self.map.label.get(&slot.to_string())?;
+        let mut style = LabelStyle::default();
+        style.apply(patch, &Cx { palette: tint.and_then(|t| self.palette.get(t)) });
+        Some(style)
     }
 
     pub fn transition(&self, name: &str) -> Transition {

@@ -9,6 +9,7 @@
 //!   kb-app --theme <文件>     用户主题文件（默认是程序旁边的 theme.toml）
 //!   kb-app --style <名>       内置风格（chalk、blueprint、kraft、ink、bauhaus、riso），盖在默认主题上
 //!   kb-app --style-shots <目录>  不开窗口，每种风格画一张白板、一张"功能 × 皮肤"矩阵
+//!   kb-app --map-shots <目录>    不开窗口，地图层级和地名：几种缩放、两次换层的中间帧、每种风格一张
 
 mod bench;
 mod demo;
@@ -30,7 +31,7 @@ use std::sync::Arc;
 use kb_store::Feed;
 
 /// 带值的开关，它们的值不算知识库文件夹。
-const VALUED: [&str; 5] = ["--close", "--shots", "--theme", "--style", "--style-shots"];
+const VALUED: [&str; 6] = ["--close", "--shots", "--theme", "--style", "--style-shots", "--map-shots"];
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -50,6 +51,9 @@ fn main() {
     }
     if let Some(dir) = arg("--style-shots") {
         return shots::styles(&feed.load_full(), &files, dir.as_ref());
+    }
+    if let Some(dir) = arg("--map-shots") {
+        return shots::map(&feed.load_full(), &files, dir.as_ref());
     }
     match arg("--shots") {
         Some(dir) => shots::run(&feed.load_full(), &files, dir.as_ref()),

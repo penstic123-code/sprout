@@ -9,10 +9,11 @@ use crate::{
     pencil::Pen,
 };
 
-/// 一端：中心和它在屏幕上占的矩形（不在视野里的节点只有中心，矩形退成一个点）。
+/// 一端：中心和它在屏幕上占的矩形（不在视野里的节点只有中心，矩形退成一个点），和节点此刻的整体透明度。
 pub struct End {
     pub at: Point,
     pub rect: Rect,
+    pub opacity: f32,
 }
 
 /// 从中心沿方向 d 走到矩形边上，再留一点空隙（箭头长度的四成）。
@@ -28,6 +29,9 @@ fn border(e: &End, d: Point, sign: f32, gap: f32) -> Point {
 #[allow(clippy::too_many_arguments)]
 pub fn paint(out: &mut Vec<Prim>, a: &End, b: &End, style: &EdgeStyle, pencil: &Pencil, zoom: f32, dpr: f32, seed: u64, plain: bool) {
     let width = style.width * dpr;
+    // 连向淡下去的节点（例如地图上更深的层级）的线跟着淡。
+    let [r, g, bl, al] = style.color.0;
+    let color = [r, g, bl, al * a.opacity.min(b.opacity)];
     let len = (b.at[0] - a.at[0]).hypot(b.at[1] - a.at[1]);
     if len < 1.0 {
         return;
@@ -43,14 +47,14 @@ pub fn paint(out: &mut Vec<Prim>, a: &End, b: &End, style: &EdgeStyle, pencil: &
     let (base, wing) = ([p1[0] - d[0] * arrow, p1[1] - d[1] * arrow], [-d[1] * arrow * 0.55, d[0] * arrow * 0.55]);
     let head = [[base[0] + wing[0], base[1] + wing[1]], p1, [base[0] - wing[0], base[1] - wing[1]]];
     if plain || pencil.is_clean() {
-        out.push(Prim::Line { points: vec![p0, p1], color: style.color.0, width });
+        out.push(Prim::Line { points: vec![p0, p1], color, width });
         if !plain && arrow > 0.0 {
-            out.push(Prim::Line { points: head.to_vec(), color: style.color.0, width });
+            out.push(Prim::Line { points: head.to_vec(), color, width });
         }
         return;
     }
     // 沿线长度按世界单位记，缩放时抖动纹路跟着线走。
-    let pen = Pen { pencil, color: style.color.0, width, dpr, seed };
+    let pen = Pen { pencil, color, width, dpr, seed };
     pen.line(out, &polyline(&[p0, p1], false), zoom * dpr, [0.0, 0.0], 0, [0.0, 0.0]);
     if arrow > 0.0 {
         pen.line(out, &polyline(&head, false), zoom * dpr, [0.0, 0.0], 1, [0.0, 0.0]);

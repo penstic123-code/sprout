@@ -1,4 +1,4 @@
-//! 节点样式的字段表。加一个外观字段只改这里（plan.md 5.6）：
+//! 节点样式的字段表。加一个外观字段只改这里（design/visual.md 5.6）：
 //! 宏同时生成"最终样式"（每个字段都有值，可以插值）和"覆盖层"（每个字段都可以不填）。
 
 use serde::Deserialize;
@@ -55,11 +55,25 @@ style!(TextStyle / TextPatch {
 });
 
 style!(
-    /// 一个节点在某一级（点 / 标签 / 卡片）的样子。三级是同一个圆角矩形的三组参数（plan.md 5.3）。
+    /// 地名：主题和区域的名字，像地图上的地名（design/visual.md「按层级显示和地图文字」）。
+    /// 字号、字距是屏幕像素，不随缩放变；颜色可以写 "@line" 之类，取所在区域的色板。
+    LabelStyle / LabelPatch {
+        size: f32,
+        weight: f32,
+        color: Rgba,
+        opacity: f32,
+        /// 字距：相邻两个字之间多空出的屏幕像素。
+        tracking: f32,
+        font: Font,
+    }
+);
+
+style!(
+    /// 一个节点在某一级（点 / 标签 / 卡片）的样子。三级是同一个圆角矩形的三组参数（design/visual.md 5.3）。
     NodeStyle / NodePatch {
         /// 色板名，写在区域或实例的覆盖里；"@bg" 之类按它取色。
         tint: Name,
-        /// 皮肤名（plan.md 5.2a），区域或实例可以换。
+        /// 皮肤名（design/visual.md 5.2a），区域或实例可以换。
         skin: Name,
         /// 1 = 尺寸固定在屏幕上（点、标签），0 = 跟着白板缩放（卡片）。可以取中间值，所以也能插值。
         fixed: f32,

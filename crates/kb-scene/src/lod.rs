@@ -1,4 +1,4 @@
-//! 语义缩放的级别规则（plan.md 5.3）：纯函数，（缩放、阈值、上一级）→ 这一级。
+//! 语义缩放的级别规则（design/visual.md 5.3）：纯函数，（缩放、阈值、上一级）→ 这一级。
 //! 级别之间的过渡不在这里：级别一变，目标样式就变，kb-motion 负责把它过渡过去。
 
 use kb_theme::{Lod, theme::LodRule};
@@ -7,14 +7,13 @@ const LEVELS: [Lod; 3] = [Lod::Dot, Lod::Label, Lod::Card];
 
 pub fn level(zoom: f64, rule: &LodRule, prev: Lod) -> Lod {
     let prev = LEVELS.iter().position(|l| *l == prev).unwrap_or(0);
-    let bounds = [rule.dot_to_label, rule.label_to_card];
+    LEVELS[step(zoom, &[rule.dot_to_label, rule.label_to_card], rule.hysteresis, prev)]
+}
+
+/// 一串从小到大的分界线，带回差：返回缩放在第几格。地图换层（map.rs）用同一条规则。
+pub fn step(zoom: f64, bounds: &[f64], hysteresis: f64, prev: usize) -> usize {
     // 每条分界线单独看：原来在线上方的，要低于 线-h 才下来；原来在下方的，要高于 线+h 才上去。
-    let above = bounds
-        .iter()
-        .enumerate()
-        .filter(|&(i, &b)| if prev > i { zoom >= b - rule.hysteresis } else { zoom >= b + rule.hysteresis })
-        .count();
-    LEVELS[above]
+    bounds.iter().enumerate().filter(|&(i, &b)| if prev > i { zoom >= b - hysteresis } else { zoom >= b + hysteresis }).count()
 }
 
 #[cfg(test)]

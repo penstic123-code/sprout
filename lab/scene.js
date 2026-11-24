@@ -1,9 +1,10 @@
-// 快照 + 视口 + 主题 → 一帧画面（plan.md 5.4）。只读数据，不改快照。
+// 快照 + 视口 + 主题 → 一帧画面（architecture.md 第 4 节）。只读数据，不改快照。
 // 远处的节点被视口裁掉；每个节点的绘制指令按（样式、缩放）缓存，平移时只回放。
 
 import { css } from './color.js';
 import { polyline } from './geom.js';
 import { level } from './lod.js';
+import { MapLabels, isDeep, paintLabels, step, treeOf } from './map.js';
 import { Motion } from './motion.js';
 import { nodeSize, paintNode } from './node.js';
 import { Painter, replay } from './painter.js';
@@ -15,6 +16,8 @@ export class Scene {
   recs = new Map();
   visible = [];
   lod = 'dot';
+  upper = 0; // 地图上哪一层是"上层"（map.js）
+  map = new MapLabels();
   epoch = 0; // 字体加载完等外部变化时加一，丢掉所有缓存
 
   // ui = { hover, selected, settling }。settling：缩放手势进行中，旧记录按比例放缩着先用。
@@ -22,8 +25,14 @@ export class Scene {
     this.motion.begin();
     const lod = board.lod ?? (this.lod = level(cam.zoom, theme.lod, this.lod));
     drawPaper(ctx, theme, cam);
+    const upper = step(cam.zoom, theme.map.enter, theme.map.hysteresis, this.upper);
+    const upperChanged = upper !== this.upper;
+    this.upper = upper;
 
-    const items = this.place(theme, cam, board, ui, lod, now);
+    const items = this.place(theme, cam, board, ui, lod, now, upper, upperChanged);
+    // 地名：背景字压在连线和节点下面，其余压在节点上面。样式墙没有层级，不画。
+    const labels = board.lod ? { back: [], front: [] } : this.map.frame(theme, cam, board, items, upper, now, ctx);
+    paintLabels(ctx, labels.back);
     this.edges(ctx, theme, cam, board, new Map(items.map((it) => [it.n.id, it])), lod);
     if (board.labels.length) this.labels(ctx, theme, cam, board.labels);
 
@@ -41,12 +50,14 @@ export class Scene {
       }
       replay(ctx, rec.ops, it.x, it.y, s.opacity, k / rec.k);
     }
+    paintLabels(ctx, labels.front);
     this.visible = items;
-    return this.motion.active;
+    return this.motion.active || (!board.lod && this.map.active);
   }
 
   // 视口内的节点：算目标样式、交给过渡、定位置。视口外的不碰（回到视口时直接到位）。
-  place(theme, cam, board, ui, lod, now) {
+  place(theme, cam, board, ui, lod, now, upper, upperChanged) {
+    const levels = board.lod ? null : treeOf(board).level;
     const pal = theme.palettes;
     const margin = Math.max(330 * cam.zoom, 150);
     const out = [];
@@ -54,9 +65,10 @@ export class Scene {
       const [sx, sy] = cam.toScreen(n.x, n.y);
       if (sx < -margin || sy < -margin || sx > cam.w + margin || sy > cam.h + margin) continue;
       const skin = theme.skinOf(n.kind, n.skin);
-      const states = [n.id === ui.hover && 'hover', n.id === ui.selected && 'selected'].filter(Boolean);
+      const deep = levels && isDeep(levels.get(n.id), upper, theme.map.levels);
+      const states = [n.id === ui.hover && 'hover', n.id === ui.selected && 'selected', deep && 'deep'].filter(Boolean);
       const target = theme.nodeStyle(lod, n.kind, skin, pal[n.tint % pal.length], states);
-      const why = n.lastLod !== lod ? 'lod' : n.lastSkin !== skin ? 'default' : 'hover';
+      const why = n.lastLod !== lod ? 'lod' : upperChanged ? 'map' : n.lastSkin !== skin ? 'default' : 'hover';
       n.lastLod = lod;
       n.lastSkin = skin;
       const s = this.motion.value(n.id, target, theme.transition(why), now);
@@ -65,7 +77,7 @@ export class Scene {
       const k = u * s.scale;
       const [w, h] = nodeSize(s, k);
       const y = sy - s.lift * u;
-      out.push({ n, s, k, skin, x: sx, y, rect: [sx - w / 2, y - h / 2, sx + w / 2, y + h / 2], top: states.length });
+      out.push({ n, s, k, skin, x: sx, y, rect: [sx - w / 2, y - h / 2, sx + w / 2, y + h / 2], top: states.length, deep });
     }
     return out;
   }
@@ -87,8 +99,11 @@ export class Scene {
       const p1 = B ? edgePoint(B, d, -1) : b;
       if ((p1[0] - p0[0]) * d[0] + (p1[1] - p0[1]) * d[1] <= 2) continue; // 两个节点叠在一起
       const style = theme.edge(e.rel);
+      // 连向淡下去的节点（地图上更深的层级）的线跟着淡。
+      const alpha = Math.min(A ? A.s.opacity : 1, B ? B.s.opacity : 1);
       if (plain) {
-        const list = batches.get(e.rel) ?? (batches.set(e.rel, []), batches.get(e.rel));
+        const key = `${e.rel}|${alpha}`;
+        const list = batches.get(key) ?? (batches.set(key, []), batches.get(key));
         list.push(p0, p1);
         if (lod !== 'dot') list.push(...arrow(p1, d, style.arrow));
         continue;
@@ -97,16 +112,17 @@ export class Scene {
       p.line(polyline([p0, p1]), style.color, style.width);
       const [l, tip, , r] = arrow(p1, d, style.arrow);
       p.line(polyline([l, tip, r]), style.color, style.width, { sub: 1 });
-      replay(ctx, p.ops, 0, 0, 1);
+      replay(ctx, p.ops, 0, 0, alpha);
     }
-    for (const [rel, list] of batches) {
+    for (const [key, list] of batches) {
+      const [rel, alpha] = key.split('|');
       const style = theme.edge(rel);
       ctx.beginPath();
       for (let i = 0; i < list.length; i += 2) {
         ctx.moveTo(...list[i]);
         ctx.lineTo(...list[i + 1]);
       }
-      ctx.strokeStyle = css(style.color);
+      ctx.strokeStyle = css(style.color, Number(alpha));
       ctx.lineWidth = style.width;
       ctx.stroke();
     }

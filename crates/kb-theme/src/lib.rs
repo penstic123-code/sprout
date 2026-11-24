@@ -1,4 +1,4 @@
-//! 主题：读主题文件，分层合并，算出最终样式（plan.md 5.1、5.2）。
+//! 主题：读主题文件，分层合并，算出最终样式（design/visual.md 5.1、5.2）。
 //! 外观的每个数字和颜色都从这里来；kb-scene、kb-ui 不写字面量。
 
 pub mod color;
@@ -11,6 +11,6 @@ pub mod watch;
 pub use color::{ColorRef, Rgba, Slot};
 pub use field::{Blend, Cx, Field};
 pub use load::{EMBEDDED, STYLES, load, load_styled};
-pub use style::{Dash, FillMode, Font, NodePatch, NodeStyle, ShadowStyle, StrokeStyle, Name, TapeStyle, TextStyle};
-pub use theme::{Align, Decor, Ease, EdgeStyle, Global, Kind, Levels, Look, Lod, Palette, Part, Pencil, Skin, Texture, TextureKind, Theme, Transition};
+pub use style::{Dash, FillMode, Font, LabelPatch, LabelStyle, NodePatch, NodeStyle, ShadowStyle, StrokeStyle, Name, TapeStyle, TextStyle};
+pub use theme::{Align, Decor, Ease, EdgeStyle, Global, Kind, Levels, Look, Lod, MapRule, Palette, Part, Pencil, Skin, Texture, TextureKind, Theme, Transition};
 pub use watch::watch;

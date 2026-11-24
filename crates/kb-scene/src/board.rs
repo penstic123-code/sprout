@@ -13,15 +13,22 @@ use crate::{
     draw::{DrawList, Point, Rect},
     edge::{self, End},
     hit, lod,
+    map::{self, Labels},
     node::NodeView,
     paper,
     pencil::Pen,
+    tree::Tree,
     ui::{EditBox, Ui},
     viewport::Viewport,
 };
 
 pub struct Board {
     lod: Lod,
+    /// 地图上哪一层是"上层"（design/visual.md「按层级显示和地图文字」）。
+    upper: usize,
+    labels: Labels,
+    /// 层级和要标地名的团，和覆盖一起按同一个键缓存。
+    tree: Tree,
     hovered: Option<Id>,
     motion: Motion<NodeStyle>,
     /// 上一帧每个实例画在哪（命中检测用）。
@@ -45,6 +52,9 @@ impl Board {
     pub fn new(theme: &Theme, zoom: f64) -> Self {
         Self {
             lod: lod::level(zoom, &theme.lod, Lod::Dot),
+            upper: lod::step(zoom, &theme.map.enter, theme.map.hysteresis, 0),
+            labels: Labels::default(),
+            tree: Tree::default(),
             hovered: None,
             motion: Motion::default(),
             index: hit::Index::default(),
@@ -77,6 +87,10 @@ impl Board {
         let level = lod::level(view.zoom, &theme.lod, self.lod);
         let lod_changed = level != self.lod;
         self.lod = level;
+        let upper = lod::step(view.zoom, &theme.map.enter, theme.map.hysteresis, self.upper);
+        let upper_changed = upper != self.upper;
+        self.upper = upper;
+        let levels = theme.map.levels as usize;
         let hovered = ui.cursor.and_then(|p| self.index.top(p));
         let hover_changed = [self.hovered, hovered];
         self.hovered = hovered;
@@ -84,6 +98,7 @@ impl Board {
         if self.patches_key != key {
             self.patches = parse_patches(snap, theme);
             self.contents = contents(snap);
+            self.tree = Tree::new(snap);
             self.patches_key = key;
         }
 
@@ -106,6 +121,7 @@ impl Board {
 
         // 节点。悬停的那个最后画，压在别人上面。
         let mut rects = Vec::with_capacity(snap.instances.len());
+        let mut solid = Vec::new();
         let mut top = Vec::new();
         let mut edit = None;
         for inst in &snap.instances {
@@ -115,16 +131,14 @@ impl Board {
             let selected = ui.selected.contains(&inst.id);
             let region = self.patches.get(&inst.region).and_then(Option::as_ref);
             let own = self.patches.get(&inst.id).and_then(Option::as_ref);
-            let states: &[&str] = match (hover, selected) {
-                (true, true) => &["hover", "selected"],
-                (true, false) => &["hover"],
-                (false, true) => &["selected"],
-                (false, false) => &[],
-            };
-            let look = theme.look(level, &node.kind, region, own, states);
+            let deep = self.tree.level.get(&node.id).is_some_and(|l| map::deep(*l, upper, levels));
+            let states: Vec<&str> = [(hover, "hover"), (selected, "selected"), (deep, "deep")].into_iter().filter(|(on, _)| *on).map(|(_, s)| s).collect();
+            let look = theme.look(level, &node.kind, region, own, &states);
             let target = look.style;
             let cause = if lod_changed {
                 "lod"
+            } else if upper_changed {
+                "map"
             } else if hover_changed.contains(&Some(inst.id)) {
                 "hover"
             } else {
@@ -147,13 +161,16 @@ impl Board {
                 editing: ui.editing == Some(inst.id),
             };
             let rect = view.rect();
-            ends.entry(inst.node).or_insert(End { at: view.center, rect });
+            ends.entry(inst.node).or_insert(End { at: view.center, rect, opacity: style.opacity });
             if overlaps(rect, screen) {
                 if view.editing {
                     edit = Some(view.edit_box());
                 }
                 view.paint(if hover { &mut top } else { &mut items });
                 rects.push((inst.id, rect));
+                if !deep {
+                    solid.push(rect);
+                }
             }
         }
         // 连线压在节点下面：节点画完才知道每个节点占多大，所以连线后算、插在节点前面。
@@ -168,7 +185,13 @@ impl Board {
                 edge::paint(&mut lines, a, b, style, &theme.pencil, zoom, dpr, seed, level == Lod::Dot);
             }
         }
-        items.splice(paper_len..paper_len, lines);
+        // 地名：背景字压在连线和节点下面，其余压在节点上面、悬停的节点下面。
+        let tint = |r: Id| self.patches.get(&r).and_then(Option::as_ref).and_then(|p| p.tint.as_deref());
+        let input = map::Input { tree: &self.tree, upper, ends: &ends, solid: &solid, screen, dpr, tint: &tint };
+        let mut back = Vec::new();
+        let labels_animating = self.labels.frame(&input, theme, now, &mut back, &mut items);
+        back.append(&mut lines);
+        items.splice(paper_len..paper_len, back);
         items.append(&mut top);
         // 悬停的节点在命中顺序里也排最后。
         if let Some(i) = rects.iter().position(|(k, _)| Some(*k) == hovered) {
@@ -181,7 +204,7 @@ impl Board {
             let sel = theme.look(level, "note", None, None, &["selected"]).style.stroke;
             Pen { pencil: &theme.pencil, color: sel.color.0, width: sel.width * dpr, dpr, seed: 0 }.border(&mut items, m, 0.0, dpr, true);
         }
-        Frame { list: DrawList { background: theme.global.background.0, items }, edit, animating: self.motion.sweep() }
+        Frame { list: DrawList { background: theme.global.background.0, items }, edit, animating: self.motion.sweep() | labels_animating }
     }
 }
 

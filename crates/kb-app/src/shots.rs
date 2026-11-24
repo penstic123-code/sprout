@@ -128,3 +128,32 @@ pub fn styles(snap: &Snapshot, _files: &Files, dir: &Path) {
         s.shoot(&format!("{name}-matrix"), &card, &[(v, plain(None), 0.0)]);
     }
 }
+
+/// 地图层级和地名（`kb-app --map-shots <目录>`，design/visual.md「按层级显示和地图文字」）：
+/// 两种窗口 × 几种缩放（最远、区域、主题里、分支里），两次换层各取过渡一半处的一帧，每种风格一张主题里的。
+pub fn map(snap: &Snapshot, files: &Files, dir: &Path) {
+    std::fs::create_dir_all(dir).expect("建截图目录");
+    let theme = files.load().expect("主题有错");
+    let (device, queue) = device::headless();
+    let renderer = Renderer::new(&device);
+    let mut s = Shooter { device, queue, renderer, snap, dir };
+    let enter = theme.map.enter.clone();
+    let half = theme.transition("map").ms as f64 / 2000.0;
+    for size in SIZES {
+        for zoom in [0.06, 0.15, 0.45, 1.0] {
+            let v = s.view(size, zoom);
+            s.shoot(&format!("{}x{}-z{zoom}", size.0, size.1), &theme, &[(v, plain(None), 0.0)]);
+        }
+        // 换层的中间帧：停在阈值下面，放大越过阈值，取过渡一半处。
+        for (k, e) in enter.iter().enumerate() {
+            let (a, b) = (s.view(size, e * 0.9), s.view(size, e * 1.15));
+            s.shoot(&format!("{}x{}-switch{}-half", size.0, size.1, k + 1), &theme, &[(a, plain(None), 0.0), (b, plain(None), 1.0), (b, plain(None), 1.0 + half)]);
+        }
+    }
+    for name in std::iter::once("default").chain(kb_theme::STYLES.iter().map(|(n, _)| *n)) {
+        let theme = kb_theme::load_styled(&[], Some(name), &[]).expect("内置风格有错");
+        for zoom in [0.15, 0.45] {
+            s.shoot(&format!("style-{name}-z{zoom}"), &theme, &[(s.view(SIZES[0], zoom), plain(None), 0.0)]);
+        }
+    }
+}

@@ -49,7 +49,7 @@ export function makeBoard() {
       const r = 330 * Math.sqrt(j);
       const a = j * 2.39996;
       const kind = j === 0 ? 'topic' : KIND_NAMES.filter((k) => k !== 'topic')[Math.floor(rnd(id * 13) * (KIND_NAMES.length - 1))];
-      const node = { id, kind, x: cx + r * Math.cos(a), y: cy + r * Math.sin(a), tint: (c + Math.floor(rnd(id * 5) * 3)) % 6, c: content(kind, id) };
+      const node = { id, kind, region: c, x: cx + r * Math.cos(a), y: cy + r * Math.sin(a), tint: (c + Math.floor(rnd(id * 5) * 3)) % 6, c: content(kind, id) };
       if (j === 0) node.c.title = TOPICS[c % TOPICS.length];
       nodes.push(node);
       if (j > 0) {
@@ -63,7 +63,7 @@ export function makeBoard() {
           if (d < best && Math.hypot(o.x - cx, o.y - cy) < r0 - 100) [best, parent] = [d, q];
         }
         if (j < 7) parent = first;
-        edges.push({ from: parent, to: id, rel: j < 7 ? 'contains' : 'semantic' });
+        edges.push({ from: parent, to: id, rel: 'contains' });
       }
     }
   }
@@ -71,7 +71,9 @@ export function makeBoard() {
     const [a, b] = [Math.floor(rnd(i * 31) * CLUSTERS) * PER, Math.floor(rnd(i * 37) * CLUSTERS) * PER];
     if (a !== b) edges.push({ from: a, to: b, rel: 'reference' });
   }
-  return { nodes, edges, labels: [] };
+  // 每簇一个区域，和中心主题同名（地图层级里它就是区域本身，map.js）。
+  const regions = Array.from({ length: CLUSTERS }, (_, c) => ({ id: c, name: TOPICS[c % TOPICS.length], tint: c % 6 }));
+  return { nodes, edges, regions, labels: [] };
 }
 
 // 样式墙：每格一个节点，实例皮肤 = 这一列的皮肤；行列标题是世界坐标里的文字。

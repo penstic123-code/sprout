@@ -83,3 +83,17 @@ color = "#ECE8DF80"
 color = "#ECE8DF80"
 [edge.spatial_parent]
 color = "#ECE8DF40"
+
+# 地名（[map.label.*]，见 default.toml）：退到背景的上一层、上层、下一层。
+[map.label.0]
+color    = "$ink"
+opacity  = 0.16
+weight   = 500
+tracking = 22
+
+[map.label.1]
+weight   = 500
+tracking = 6
+
+[map.label.2]
+tracking = 2

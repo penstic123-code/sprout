@@ -1,4 +1,4 @@
-// 主题（plan.md 5.1、5.2、5.2a）：几层 TOML 深合并（后者盖前者）→ 换 $token →
+// 主题（design/visual.md 5.1、5.2、5.2a）：几层 TOML 深合并（后者盖前者）→ 换 $token →
 // 按（级别、功能、皮肤、色板、状态）算出一个节点的最终样式。和 kb-theme 的规则一一对应。
 
 import { parseColor } from './color.js';
@@ -49,6 +49,7 @@ export class Theme {
   get lod() { return this.t.lod; }
   get pencil() { return this.t.pencil; }
   get ui() { return this.t.ui; }
+  get map() { return this.t.map; }
 
   // 皮肤的选择也是分层的：功能的默认皮肤 → 实例覆盖。
   skinOf(kind, instanceSkin) {
@@ -73,6 +74,18 @@ export class Theme {
 
   color(s) {
     return colors(s, {});
+  }
+
+  // 第 slot 槽的地名样子（[map.label.<槽>]），颜色取色板 tint；faded = 同样子但全透明（淡入淡出的起止）。
+  // 同样的参数返回同一个对象（过渡靠它判断目标变没变）。没写这一槽就是 null。
+  mapLabel(slot, tint, faded = false) {
+    const key = `map|${slot}|${tint}|${faded}`;
+    if (!this.cache.has(key)) {
+      const patch = this.t.map.label[slot];
+      const s = patch ? colors(patch, this.t.palette[tint] ?? Object.values(this.t.palette)[0]) : null;
+      this.cache.set(key, s && faded ? { ...s, opacity: 0 } : s);
+    }
+    return this.cache.get(key);
   }
 
   // 层的顺序：全局 [node.<lod>] → [skin.<皮肤>.<lod>] → [kind.<功能>.<lod>] → 各个状态。

@@ -41,6 +41,39 @@ dot_to_label  = 0.32
 label_to_card = 0.62
 hysteresis    = 0.03
 
+# 地图层级（design/visual.md「按层级显示和地图文字」）：层级 = 包含关系的深度，区域是第 0 层。
+# 缩放过 enter[k] 时第 k+1 层成为"上层"；同时带文字的只有 levels 层，更深的节点盖 [state.deep] 变淡点。
+# 地名的字号、字距是屏幕像素：0 = 退到背景的上一层（很淡的大字），1 = 上层，2 = 下一层。
+[map]
+levels     = 2
+enter      = [0.2, 0.7]
+hysteresis = 0.02
+gap        = 6
+
+[map.label.0]
+size     = 64
+weight   = 500
+color    = "@line"
+opacity  = 0.22
+tracking = 22
+font     = "$font_title"
+
+[map.label.1]
+size     = 22
+weight   = 600
+color    = "$ink"
+opacity  = 0.82
+tracking = 6
+font     = "$font_title"
+
+[map.label.2]
+size     = 14
+weight   = 500
+color    = "$ink2"
+opacity  = 0.8
+tracking = 2
+font     = "$font_title"
+
 # 铅笔笔触：几遍细线叠出来，形状本身不变形。passes = 1 且其余为 0 就是干净的标准线。
 [pencil]
 passes            = 2
@@ -58,6 +91,7 @@ grain             = 0.3
 default = { ms = 160, ease = "out_cubic" }
 lod     = { ms = 220, ease = "out_cubic" }
 hover   = { ms = 110, ease = "out_quad" }
+map     = { ms = 320, ease = "out_cubic" }
 
 [state.hover]
 lift   = 3
@@ -67,6 +101,24 @@ stroke = { width = 1.8 }
 # 选中：描边加粗换成墨色；框选的框也用这里的描边。
 [state.selected]
 stroke = { color = "$ink", width = 2.4 }
+
+# 比"下一层"更深的节点：缩成淡点，不画文字。
+[state.deep]
+fixed   = 1
+size    = [5, 5]
+radius  = 2.5
+padding = 0
+band    = 0
+fill    = "@line"
+fill_mode = "solid"
+stroke  = { width = 0 }
+shadow  = { blur = 0, dy = 0, color = "$clear" }
+title   = { opacity = 0 }
+body    = { opacity = 0 }
+tag     = { opacity = 0 }
+tape    = { color = "$clear" }
+lift    = 0
+opacity = 0.45
 
 [node.dot]
 fixed     = 1

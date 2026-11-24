@@ -87,3 +87,17 @@ color = "#2B292680"
 width = 1.3
 [edge.spatial_parent]
 color = "#2B292640"
+
+# 地名（[map.label.*]，见 default.toml）：退到背景的上一层、上层、下一层。
+[map.label.0]
+color    = "$ink"
+opacity  = 0.1
+weight   = 400
+tracking = 26
+
+[map.label.1]
+weight   = 400
+tracking = 8
+
+[map.label.2]
+tracking = 2

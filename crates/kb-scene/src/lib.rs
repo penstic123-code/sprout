@@ -7,6 +7,7 @@ pub mod draw;
 pub mod edge;
 pub mod hit;
 pub mod lod;
+pub mod map;
 pub mod measure;
 pub mod noise;
 pub mod node;
@@ -16,6 +17,7 @@ pub mod path;
 pub mod pencil;
 pub mod skins;
 pub mod slots;
+pub mod tree;
 pub mod ui;
 pub mod viewport;
 
