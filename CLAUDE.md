@@ -20,7 +20,7 @@ Until those files exist, `docs/plan.md` holds everything. When a change alters b
 - Rust lives in `C:\rust`. Set `RUSTUP_HOME=C:\rust\rustup` and `CARGO_HOME=C:\rust\cargo`, and put `C:\rust\cargo\bin` on PATH.
 - `CARGO_TARGET_DIR=C:\rust\target\<name>`, a separate folder per parallel agent. The repo path contains Chinese characters.
 - Use official crates.io only, never mirrors. Versions are pinned in the root `Cargo.toml`.
-- Windows uses the DX12 backend only (OpenGL crashes on this GPU).
+- GPU backend: Vulkan first, DX12 as fallback. Never OpenGL (it crashes on this GPU).
 
 ## Rules
 
