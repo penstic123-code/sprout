@@ -56,3 +56,41 @@ fn external_delete() {
     assert!(!snap.nodes.contains_key(&Id(1)) && snap.nodes.contains_key(&Id(2)));
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn external_new_file_without_frontmatter_is_adopted() {
+    let dir = temp("ext-adopt");
+    let mut core = Core::open(&dir).unwrap();
+    let raw = "# 随手记\n\n  缩进和空行  \n\n- 一条\n";
+    let path = dir.join("notes/随手记.md");
+    fs::write(&path, raw).unwrap();
+    assert!(core.scan().unwrap());
+    let snap = core.published().load_full();
+    let n = snap.nodes.values().find(|n| n.title == "随手记").expect("收编成了一篇笔记");
+    assert_eq!(n.body, raw);
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(text.starts_with("---\nid: ") && text.ends_with(&format!("\n---\n{raw}")), "只在开头加 frontmatter，正文字节不变");
+    assert!(!core.scan().unwrap(), "再扫一次没有新东西");
+    // 撤销 = 去掉补上的 frontmatter，文件恢复原样，也不会马上被再收编。
+    let gone = kb_domain::Note { node: n.clone(), relations: vec![] };
+    let mut undo = op("undo", vec![kb_domain::Change::Note { before: Some(gone), after: None }]);
+    undo.undoes = Some("external-1".into());
+    core.apply(&undo).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), raw);
+    assert!(!core.scan().unwrap());
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn new_note_links_dangling_wikilinks() {
+    let dir = temp("ext-dangling");
+    let mut core = Core::open(&dir).unwrap();
+    core.apply(&op("a", vec![create(note(1, "链接者", "见 [[后来]]", vec![]))])).unwrap();
+    assert!(!core.published().load_full().relations.iter().any(|r| r.from == Id(1)));
+    fs::write(dir.join("notes/后来.md"), "正文").unwrap();
+    assert!(core.scan().unwrap());
+    let snap = core.published().load_full();
+    let later = snap.nodes.values().find(|n| n.title == "后来").unwrap().id;
+    assert!(snap.relations.iter().any(|r| r.from == Id(1) && r.to == later), "悬空双链立刻连上");
+    let _ = fs::remove_dir_all(&dir);
+}

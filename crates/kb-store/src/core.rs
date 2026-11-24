@@ -38,6 +38,8 @@ pub struct Core {
     snap: Snapshot,
     /// 笔记的文件、标题，和双链解析（重名不自动猜，见 names.rs）。
     names: Names,
+    /// 撤销收编时还原出来的原文的哈希：scan 看到它们不再收编一遍（只在本次运行里有效）。
+    declined: HashSet<u64>,
     published: Arc<Feed>,
 }
 
@@ -61,13 +63,16 @@ impl Core {
             rev,
             snap: Snapshot::default(),
             names: Names::default(),
+            declined: HashSet::new(),
             published: Arc::new(Feed::new(Snapshot::default())),
         };
         core.rebuild()?;
         // 启动时发现 pending 操作：重做第 4、5 步（design/commands.md）。
         for rec in op_log::pending(&core.conn)? {
-            core.finish(rec.rev, &rec.op.changes, Step::Done)?;
+            core.finish(rec.rev, &rec.op, Step::Done)?;
         }
+        // 软件关着时在别处新建的没有 id 的笔记：收编。其余文件哈希没变，scan 什么都不做。
+        core.scan()?;
         Ok(core)
     }
 
@@ -111,7 +116,7 @@ impl Core {
         let mut notes = Vec::new();
         for path in self.note_files()? {
             let Ok(text) = fs::read_to_string(&path) else { continue };
-            let Ok(note) = md::parse(&text) else { continue };
+            let Ok(note) = md::parse(&text, &stem(&path)) else { continue };
             if self.names.file(note.node.id).is_none() {
                 self.names.register(note.node.id, &note.node.title);
                 self.names.set_file(note.node.id, path, names::hash(&text));
@@ -158,7 +163,7 @@ impl Core {
         let rev = self.log(op)?;
         self.rev = rev;
         if step != Step::Logged {
-            self.finish(rev, &op.changes, step)?;
+            self.finish(rev, op, step)?;
         }
         Ok(rev)
     }
@@ -186,22 +191,22 @@ impl Core {
     }
 
     /// 第 4、5 步：写 Markdown，然后在一个事务里标记完成、更新索引，再发布快照。重做时同样走这里，幂等。
-    fn finish(&mut self, rev: u64, changes: &[Change], step: Step) -> Res<()> {
+    fn finish(&mut self, rev: u64, op: &Operation, step: Step) -> Res<()> {
         let limit = if let Step::Files(n) = step { Some(n) } else { None };
-        if !self.write_files(changes, limit)? {
+        if !self.write_files(&op.changes, limit, op.undoes.is_some())? {
             return Ok(());
         }
         self.txn(|s| {
             op_log::mark_rev(&s.conn, rev, OpStatus::Done)?;
-            s.absorb(changes)
+            s.absorb(&op.changes)
         })?;
         self.snap.rev = self.rev;
         self.publish();
         Ok(())
     }
 
-    /// 返回 false 表示按 `limit` 提前停了。
-    fn write_files(&mut self, changes: &[Change], limit: Option<usize>) -> Res<bool> {
+    /// 返回 false 表示按 `limit` 提前停了。`undo`：这是撤销操作；撤销收编 = 文件还原成补 id 之前的样子，而不是删掉。
+    fn write_files(&mut self, changes: &[Change], limit: Option<usize>, undo: bool) -> Res<bool> {
         let notes = changes.iter().filter_map(|c| if let Change::Note { before, after } = c { Some((before, after)) } else { None });
         let mut written = 0;
         for (before, after) in notes {
@@ -214,13 +219,12 @@ impl Core {
                     let id = note.node.id;
                     let target = filename::pick(&self.notes, id, &note.node.title);
                     // 磁盘上已经是这篇（外部修改：文件本来就是用户写的）就不动，免得改掉用户的排版。
-                    let on_disk = fs::read_to_string(&target).ok().filter(|t| md::parse(t).is_ok_and(|n| n == *note));
+                    let on_disk = fs::read_to_string(&target).ok().filter(|t| md::parse(t, &stem(&target)).is_ok_and(|n| n == *note));
                     let text = match on_disk {
                         Some(t) => t,
                         None => {
                             let t = md::render(note);
-                            let tmp = target.with_extension("md.tmp");
-                            fs::write(&tmp, &t).and_then(|_| fs::rename(&tmp, &target)).map_err(fail)?;
+                            write_atomic(&target, &t)?;
                             t
                         }
                     };
@@ -232,7 +236,16 @@ impl Core {
                 None => {
                     let id = before.as_ref().expect("删除必有改前").node.id;
                     if let Some(old) = self.names.drop_file(id) {
-                        let _ = fs::remove_file(old.path);
+                        let original = if undo { fs::read_to_string(&old.path).ok().and_then(|t| md::unadopt(&t, id)) } else { None };
+                        match original {
+                            Some(text) => {
+                                write_atomic(&old.path, &text)?;
+                                self.declined.insert(names::hash(&text));
+                            }
+                            None => {
+                                let _ = fs::remove_file(old.path);
+                            }
+                        }
                     }
                 }
             }
@@ -263,6 +276,38 @@ impl Core {
                 // 会话和消息不进快照：写库在 log() 里已经做完。
                 Change::Session { .. } | Change::Message { .. } => {}
             }
+        }
+        self.relink(changes)
+    }
+
+    /// 有标题出现、消失或改名：别的笔记里指向这些标题的双链，解析结果变了，重新入索引、补上或去掉引用关系。
+    /// 不然悬空的链接要等下次打开才会连上。
+    fn relink(&mut self, changes: &[Change]) -> Res<()> {
+        let mut titles: HashSet<String> = HashSet::new();
+        let mut touched: HashSet<Id> = HashSet::new();
+        for ch in changes {
+            if let Change::Note { before, after } = ch {
+                touched.extend(before.iter().chain(after).map(|n| n.node.id));
+                let (b, a) = (before.as_ref().map(|n| &n.node.title), after.as_ref().map(|n| &n.node.title));
+                if b != a {
+                    for t in b.into_iter().chain(a) {
+                        titles.insert(t.clone());
+                        titles.insert(filename::sanitize(t));
+                    }
+                }
+            }
+        }
+        let stale: Vec<Id> = self
+            .snap
+            .nodes
+            .values()
+            .filter(|n| !touched.contains(&n.id) && link::titles(&n.body).iter().any(|t| titles.contains(*t)))
+            .map(|n| n.id)
+            .collect();
+        for id in stale {
+            let note = self.note(id).expect("快照里有的笔记");
+            self.drop_note(id)?;
+            self.put_note(note, &HashMap::new())?;
         }
         Ok(())
     }
@@ -311,6 +356,17 @@ impl Core {
     fn publish(&self) {
         self.published.publish(self.snap.clone());
     }
+}
+
+/// 先写临时文件再改名：读的人看到的要么是旧的、要么是新的。
+fn write_atomic(path: &Path, text: &str) -> Res<()> {
+    let tmp = path.with_extension("md.tmp");
+    fs::write(&tmp, text).and_then(|_| fs::rename(&tmp, path)).map_err(fail)
+}
+
+/// 文件名（无扩展名）。
+fn stem(path: &Path) -> String {
+    path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
 /// 每条连接都要的设置：外键默认是关的；跨进程抢锁时最多等 5 秒，而不是立即报错。

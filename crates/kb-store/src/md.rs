@@ -37,10 +37,19 @@ pub fn render(note: &Note) -> String {
     s + "---\n" + &n.body
 }
 
-pub fn parse(text: &str) -> Result<Note, String> {
-    let rest = text.strip_prefix("---\n").ok_or("缺少 frontmatter")?;
-    let (head, body) = rest.split_once("\n---\n").or_else(|| rest.strip_suffix("\n---").map(|h| (h, ""))).ok_or("frontmatter 没有结束")?;
-    let (mut id, mut kind, mut status, mut title) = (None, "note".to_string(), Status::Draft, String::new());
+const NO_HEAD: &str = "缺少 frontmatter";
+const NO_ID: &str = "缺少 id";
+
+/// 切成 frontmatter（不含两条 `---`）和正文。
+fn split(text: &str) -> Result<(&str, &str), String> {
+    let rest = text.strip_prefix("---\n").ok_or(NO_HEAD)?;
+    rest.split_once("\n---\n").or_else(|| rest.strip_suffix("\n---").map(|h| (h, ""))).ok_or_else(|| "frontmatter 没有结束".into())
+}
+
+/// `stem` 是文件名（无扩展名）：frontmatter 里没写 title 时，文件名就是标题（data.md）。
+pub fn parse(text: &str, stem: &str) -> Result<Note, String> {
+    let (head, body) = split(text)?;
+    let (mut id, mut kind, mut status, mut title) = (None, "note".to_string(), Status::Draft, stem.to_string());
     let (mut semantic, mut children) = (Vec::new(), Vec::new());
     let id_of = |s: &str| s.trim().parse::<Id>().map_err(|_| format!("坏 id：{s}"));
     for line in head.lines() {
@@ -61,11 +70,38 @@ pub fn parse(text: &str) -> Result<Note, String> {
             }
         }
     }
-    let id = id.ok_or("缺少 id")?;
+    let id = id.ok_or(NO_ID)?;
     let relations = semantic
         .into_iter()
         .map(|(t, to)| Relation { from: id, to, kind: RelationKind::Semantic(t) })
         .chain(children.into_iter().map(|to| Relation { from: id, to, kind: RelationKind::Contains }))
         .collect();
     Ok(Note { node: Node { id, kind, status, title, body: body.to_string() }, relations })
+}
+
+/// 外部新建的文件（没有 frontmatter，或有但没有 id）补上 id，别的一个字不动：
+/// 没有 frontmatter 就在开头加一段最小的；有就在它末尾补一行 id。读不懂的（写到一半）返回 None。
+pub fn adopt(text: &str, id: Id) -> Option<String> {
+    match parse(text, "").err()?.as_str() {
+        NO_HEAD => Some(format!("---\nid: {id}\nkind: note\nstatus: draft\n---\n{text}")),
+        NO_ID => {
+            let at = 4 + split(text).ok()?.0.len();
+            Some(format!("{}\nid: {id}{}", &text[..at], &text[at..]))
+        }
+        _ => None,
+    }
+}
+
+/// `adopt` 的逆：文件还是补过 id 的样子就还原成补之前的原文。
+/// 软件自己写的文件总有 title 行，所以不会认错。
+pub fn unadopt(text: &str, id: Id) -> Option<String> {
+    let (head, _) = split(text).ok()?;
+    if head.lines().any(|l| l.starts_with("title: ")) {
+        return None;
+    }
+    if let Some(orig) = text.strip_prefix(&format!("---\nid: {id}\nkind: note\nstatus: draft\n---\n")) {
+        return Some(orig.to_string());
+    }
+    let h = head.strip_suffix(&format!("\nid: {id}"))?;
+    Some(format!("---\n{h}{}", &text[4 + head.len()..]))
 }

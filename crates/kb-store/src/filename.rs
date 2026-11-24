@@ -22,7 +22,7 @@ pub fn pick(dir: &Path, id: Id, title: &str) -> PathBuf {
         .map(|n| dir.join(if n == 1 { format!("{base}.md") } else { format!("{base} {n}.md") }))
         .find(|p| match std::fs::read_to_string(p) {
             Err(_) => true,
-            Ok(t) => md::parse(&t).is_ok_and(|n| n.node.id == id),
+            Ok(t) => md::parse(&t, "").is_ok_and(|n| n.node.id == id),
         })
         .expect("无限序列")
 }

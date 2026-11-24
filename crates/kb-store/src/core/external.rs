@@ -9,7 +9,7 @@ use std::{
 
 use kb_domain::{link, Actor, Change, Id, Note, Operation, RelationKind};
 
-use super::Core;
+use super::{write_atomic, Core};
 use crate::{err::Res, filename, md, names};
 
 impl Core {
@@ -20,8 +20,22 @@ impl Core {
         let mut edits: BTreeMap<Id, Note> = BTreeMap::new();
         for path in self.note_files()? {
             // 读不懂的（编辑器写到一半、frontmatter 暂时坏了）跳过，下次事件再看。
-            let Ok(text) = fs::read_to_string(&path) else { continue };
-            let Ok(mut note) = md::parse(&text) else { continue };
+            let Ok(mut text) = fs::read_to_string(&path) else { continue };
+            let stem = super::stem(&path);
+            let mut note = match md::parse(&text, &stem) {
+                Ok(n) => n,
+                // 没有 id 的新文件（用户在 Obsidian 里新建的）：补上 id，正文不动。
+                // 补不了的（写到一半、frontmatter 坏了）和刚被撤销收编的，跳过，下次事件再看。
+                Err(_) => {
+                    if self.declined.contains(&names::hash(&text)) {
+                        continue;
+                    }
+                    let Some(adopted) = md::adopt(&text, Id(ulid::Ulid::generate().0)) else { continue };
+                    write_atomic(&path, &adopted)?;
+                    text = adopted;
+                    md::parse(&text, &stem).expect("刚补好 id")
+                }
+            };
             let id = note.node.id;
             let known = self.names.file(id);
             // 原文件还在、这是另一个同 id 的文件：复制品，认原来那份。
@@ -33,7 +47,6 @@ impl Core {
                 continue;
             }
             // 原文件没了、同 id 出现在新路径：改名。文件名就是新标题（data.md）。
-            let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
             if known.is_some() && known.is_some_and(|f| f.path != path) && filename::sanitize(&note.node.title) != stem {
                 note.node.title = stem;
             }
@@ -95,7 +108,7 @@ impl Core {
     }
 
     /// 快照里的整篇笔记（节点加它发出的语义、包含关系，顺序和文件里一致）。
-    fn note(&self, id: Id) -> Option<Note> {
+    pub(super) fn note(&self, id: Id) -> Option<Note> {
         let node = self.snap.nodes.get(&id)?.clone();
         let relations = self.snap.relations.iter().filter(|r| r.from == id && matches!(r.kind, RelationKind::Semantic(_) | RelationKind::Contains)).cloned().collect();
         Some(Note { node, relations })

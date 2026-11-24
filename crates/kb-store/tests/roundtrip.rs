@@ -58,7 +58,7 @@ fn roundtrip() {
     // Markdown：读入再写出，字节不变。
     for (name, bytes) in files(&dir) {
         let text = String::from_utf8(bytes).unwrap();
-        assert_eq!(md::render(&md::parse(&text).unwrap()), text, "{name}");
+        assert_eq!(md::render(&md::parse(&text, "").unwrap()), text, "{name}");
     }
 
     // 清空索引表，重新打开，从 Markdown 重建，结果相等。
