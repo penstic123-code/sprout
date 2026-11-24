@@ -17,6 +17,8 @@ Change（封闭、很少）  Note / Instance / Region（P2 已做）；Stroke / 
 - `batch` 把多个命令的 `Change` 合成一次操作，要么全成要么全不成。
 - `preview` 和 `verify` 只执行 `plan`，不写入。
 
+只读和整理用的命令：`read_canvas { canvas_id, rev }`（历史版本）、`list`（按状态列卡）、`suggest`（写建议关系，AI 对话默认排除，只给整理会话用）、`search`（混合检索，`mode` 可选 text）。
+
 ## 4.2 一次写入的流程
 
 1. 调用方带 `operation_id`、`expected_revision`、`actor`（user / ai / cli / mcp）、`session_id`。
