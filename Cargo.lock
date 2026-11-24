@@ -2550,10 +2550,12 @@ dependencies = [
  "arc-swap",
  "kb-command",
  "kb-domain",
+ "kb-settings",
  "notify",
  "rusqlite",
  "serde",
  "serde_json",
+ "toml",
  "ulid",
 ]
 
