@@ -3,6 +3,8 @@
 use crate::command::Command;
 
 mod batch;
+mod chat_append;
+mod chat_session;
 mod connect;
 mod create;
 mod move_;
@@ -26,6 +28,8 @@ pub const ALL: &[&dyn Command] = &[
     &batch::Batch,
     &undo::Undo,
     &redo::Redo,
+    &chat_session::ChatSession,
+    &chat_append::ChatAppend,
 ];
 
 pub fn find(name: &str) -> Option<&'static dyn Command> {

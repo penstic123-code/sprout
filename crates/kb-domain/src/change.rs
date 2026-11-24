@@ -4,13 +4,15 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Id, Instance, Note, Region};
+use crate::{Id, Instance, Message, Note, Region, Session};
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub enum Change {
     Note { before: Option<Note>, after: Option<Note> },
     Instance { before: Option<Instance>, after: Option<Instance> },
     Region { before: Option<Region>, after: Option<Region> },
+    Session { before: Option<Session>, after: Option<Session> },
+    Message { before: Option<Message>, after: Option<Message> },
 }
 
 /// 被改对象的身份：撤销时用它判断后来有没有人动过。
@@ -22,6 +24,8 @@ impl Change {
             Change::Note { before, after } => Change::Note { before: after, after: before },
             Change::Instance { before, after } => Change::Instance { before: after, after: before },
             Change::Region { before, after } => Change::Region { before: after, after: before },
+            Change::Session { before, after } => Change::Session { before: after, after: before },
+            Change::Message { before, after } => Change::Message { before: after, after: before },
         }
     }
 
@@ -30,6 +34,8 @@ impl Change {
             Change::Note { before, after } => ("note", before.as_ref().or(after.as_ref()).map(|n| n.node.id).expect("改前改后至少有一个")),
             Change::Instance { before, after } => ("instance", before.as_ref().or(after.as_ref()).map(|i| i.id).expect("改前改后至少有一个")),
             Change::Region { before, after } => ("region", before.as_ref().or(after.as_ref()).map(|r| r.id).expect("改前改后至少有一个")),
+            Change::Session { before, after } => ("session", before.as_ref().or(after.as_ref()).map(|r| r.id).expect("改前改后至少有一个")),
+            Change::Message { before, after } => ("message", before.as_ref().or(after.as_ref()).map(|r| r.id).expect("改前改后至少有一个")),
         }
     }
 }

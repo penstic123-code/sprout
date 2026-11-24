@@ -1,0 +1,52 @@
+//! 会话事件：界面和命令行都只读这个流。出错、取消、超时、断网、密钥错误也是事件（状态），不 panic、不卡住调用方。
+
+use std::fmt;
+
+use kb_domain::Id;
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum Status {
+    /// 模型说完了。
+    Finished,
+    Cancelled,
+    NoKey,
+    BadKey,
+    Offline,
+    Timeout,
+    /// 达到本轮工具调用上限。
+    ToolLimit,
+    /// 输出被 max_output_tokens 截断。
+    Truncated,
+    /// 被安全分类器拒绝。
+    Refused,
+    Failed(String),
+}
+
+impl fmt::Display for Status {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Finished => f.write_str("完成"),
+            Self::Cancelled => f.write_str("已取消"),
+            Self::NoKey => f.write_str("没有密钥"),
+            Self::BadKey => f.write_str("密钥无效"),
+            Self::Offline => f.write_str("离线"),
+            Self::Timeout => f.write_str("超时"),
+            Self::ToolLimit => f.write_str("工具调用达上限"),
+            Self::Truncated => f.write_str("输出被截断"),
+            Self::Refused => f.write_str("被拒绝"),
+            Self::Failed(m) => write!(f, "失败：{m}"),
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum SessionEvent {
+    /// 文字增量，追加到当前 TextBlock。
+    Text(String),
+    ToolCall { id: String, name: String, input: String },
+    ToolResult { id: String, output: String, is_error: bool },
+    /// `embed` 在消息当前位置插入了一块白板。
+    Canvas { canvas_id: Id, rev: u64 },
+    /// 最后一个事件，必有且只有一个。
+    Done(Status),
+}

@@ -14,7 +14,7 @@ use rusqlite::Connection;
 use crate::{
     err::{fail, Res},
     feed::Feed,
-    filename, index, md, op_log, schema, sql_state,
+    chat_state, filename, index, md, op_log, schema, sql_state,
 };
 
 /// 写入流程做到哪一步就停（测试用来模拟崩溃；正常写入用 `Done`）。
@@ -161,6 +161,7 @@ impl Core {
             op_log::insert(&s.conn, rev, op)?;
             for ch in &op.changes {
                 sql_state::put(&s.conn, ch)?;
+                chat_state::put(&s.conn, ch)?;
             }
             if let Some(target) = &op.undoes {
                 op_log::mark_id(&s.conn, target, OpStatus::Undone)?;
@@ -249,6 +250,8 @@ impl Core {
                         self.snap.regions.insert(r.id, r.clone());
                     }
                 }
+                // 会话和消息不进快照：写库在 log() 里已经做完。
+                Change::Session { .. } | Change::Message { .. } => {}
             }
         }
         Ok(())

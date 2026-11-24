@@ -2,6 +2,7 @@
 
 pub mod block;
 pub mod change;
+pub mod chat;
 pub mod id;
 pub mod instance;
 pub mod link;
@@ -20,5 +21,6 @@ pub use relation::{Relation, RelationKind};
 pub use snapshot::Snapshot;
 pub use block::Block;
 pub use change::{invert_all, Change, Key};
+pub use chat::{Message, Role, Session};
 pub use note::Note;
 pub use store::{Actor, OpRecord, OpStatus, Operation, Store, StoreError};

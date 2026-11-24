@@ -38,7 +38,7 @@
 - 包：① 选中、拖动、框选（命中检测 + rstar）；② 双击建卡、卡片上的 egui 输入框编辑；③ 撤销 / 重做快捷键；④ `kb-ui` 基础控件：按钮、图标按钮、菜单、列表、面板、滚动。
 - 交付：不用命令行也能建卡、写字、移动、撤销。
 - 退出：界面上的每个动作在 `op_log` 里都有一条记录；拖动 500 张卡片不掉帧；中文输入通过 8.2 的全部条件。
-- 状态：包 ①②③ 进行中（一个代理）；包 ④ kb-ui 进行中（另一个代理）。
+- 状态：包 ①②③ 进行中（一个代理）；包 ④ kb-ui 已合（447aefa，截图 `shots/ui/gallery.png`；还没接进 kb-app，P4 包 ① 接）。
 
 ## P3b 地图层级和地名
 
@@ -108,6 +108,13 @@ P1、P2 结果里记下的与方案的出入，尚未做：
 
 - `notify` 监听外部修改（上面条 26 一起做）；重名标题的双链不解析，同名笔记晚于链接建立时要等重建。
 - 渐变填充（P4 和毛玻璃一起）；系统"减少动态效果"的读取（`Motion::reduced` 已留好）。
+
+kb-ui（P3 包 ④）留下的：
+
+- `DrawList` 缺裁剪图元 Clip：kb-scene `draw.rs` 和 kb-render `encode.rs` 补上，再让列表（半行）和面板展开过渡用它。
+- kb-app 接入 kb-ui：winit 事件转成 kb-ui 的 `Input`，`Output.animating` 接进重绘判断（P4 包 ①）。
+- `kb-ui/src/border.rs` 和 `NodeView::outline` 逻辑重复，合成一个入口。
+- kb-ui 源码注释里还指向旧 plan.md 小节，改指新文档。
 
 实验室比 Rust 多出、`kb-theme` 需要补上的主题字段（清单在 `lab/themes/default.toml` 的文件头注释）：`[tokens]` 字体 token；`[global]` 的 `font_mono`、`texture`、`misregister`；`[pencil]` 的 `grain`；`[state.selected]`；节点样式的 `band`、`fill2`、`accent`、`fill_mode`、`stroke.dash`、文字 `font`；`[skin.<名>]`；`[kind.<名>] skin` 取代 `shape`；`[edge.<名>] arrow`；`[ui.panel]`。还有地图层级的 `[map]`、`[map.label.<层级>]`（见 P3b）。
 

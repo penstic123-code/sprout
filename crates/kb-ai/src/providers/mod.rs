@@ -1,0 +1,18 @@
+//! 模型接入注册表：加一个模型 = 在 `providers/` 新建一个文件 + 在 `make` 里加一行（extending.md）。
+
+use crate::{provider::ModelProvider, settings::Settings};
+
+mod claude;
+mod fake;
+mod sse;
+
+pub use fake::{call, text, Fake};
+
+/// 按名字造一个 provider；名字不认识返回 `None`。
+pub fn make(name: &str, settings: &Settings) -> Option<Box<dyn ModelProvider>> {
+    Some(match name {
+        "claude" => Box::new(claude::Claude::new(settings.claude.clone())),
+        "fake" => Box::new(Fake::demo()),
+        _ => return None,
+    })
+}

@@ -9,14 +9,14 @@ use std::{
     time::Duration,
 };
 
-use kb_domain::{Id, OpRecord, Operation, Snapshot, Store, StoreError};
+use kb_domain::{Id, Message, OpRecord, Operation, Session, Snapshot, Store, StoreError};
 use rusqlite::{Connection, OpenFlags};
 
 use crate::{
     core::{configure, db_path, Core},
     feed::Feed,
     err::{fail, Res},
-    index, op_log,
+    chat_state, index, op_log,
 };
 
 type Job = (Operation, mpsc::Sender<Res<u64>>);
@@ -83,5 +83,13 @@ impl Store for Vault {
 
     fn ops_after(&self, rev: u64) -> Res<Vec<OpRecord>> {
         self.read(|c| op_log::after(c, rev))
+    }
+
+    fn sessions(&self) -> Res<Vec<Session>> {
+        self.read(chat_state::sessions)
+    }
+
+    fn messages(&self, session: Id) -> Res<Vec<Message>> {
+        self.read(|c| chat_state::messages(c, session))
     }
 }

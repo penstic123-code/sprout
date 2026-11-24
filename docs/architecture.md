@@ -12,7 +12,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 | GPU | wgpu | 30.0.2 | Windows 上 Vulkan 优先，DX12 兜底 |
 | 白板绘制（形状、连线、笔迹、文字） | vello + kurbo | 0.12.0 / 0.13.1 | 矢量绘制，任意缩放都清晰；kurbo 用 vello 转出的 `vello::kurbo`，不单独引 |
 | 白板文字排版 | parley | 0.13.0 | 排好的字形交给 vello 画 |
-| 界面控件（聊天栏、按钮、菜单、列表、面板） | 自绘：`kb-ui` + taffy 排版，经同一个 vello 画出 | taffy 0.9（P1 包②时核实） | 与白板同一套主题、同一套动效 |
+| 界面控件（聊天栏、按钮、菜单、列表、面板） | 自绘：`kb-ui` + taffy 排版，经同一个 vello 画出 | taffy 0.16.0 | 与白板同一套主题、同一套动效 |
 | 文字输入框（只有它） | egui + egui-wgpu + egui-winit | 0.37.0 | 需要 Rust 1.95 以上；外观由主题 `[input]` 设成看不出是 egui；P4 接聊天时才加进 workspace |
 | Markdown 解析 | pulldown-cmark | 0.13.6 | |
 | 数据库、全文搜索 | rusqlite（bundled，FTS5） | 0.43.0 | |
@@ -49,7 +49,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 | `kb-command` | 命令注册表；命令 → 一组 `Change`；版本检查、撤销、发布快照 | domain |
 | `kb-layout` | 布局算法注册表（纯函数：节点和边进，坐标出） | domain |
 | `kb-scene` | 快照 + 视口 + 主题 → 绘制清单（`DrawList`）；LOD 规则；皮肤装饰；铅笔笔触；组件注册表；命中检测 | domain、theme、motion |
-| `kb-ui` | 自绘控件（按钮、菜单、列表、面板、聊天气泡）：taffy 排版、命中检测、状态（悬停 / 按下 / 选中 / 聚焦 / 禁用）→ `DrawList` | theme、scene 的 `DrawList` 类型 |
+| `kb-ui` | 自绘控件（按钮、菜单、列表、面板、聊天气泡）：taffy 排版、命中检测、状态（悬停 / 按下 / 选中 / 聚焦 / 禁用）→ `DrawList`。每帧 `Ui::new(..)` → 摆控件 → `finish()` 得到 `Output { list, events, animating }`；控件的值由调用方持有，控件只发事件。`Output.list` 的 background 是主题背景色，kb-app 合成时只取 items 叠在白板上。状态样式在 `[ui.state.*]`，不用节点的 `[state.*]` | theme、scene 的 `DrawList` 类型 |
 | `kb-motion` | 动效：任何样式数值变化时按主题里的时长、缓动或弹簧过渡；纯函数 + 小状态表 | theme |
 | `kb-render` | `DrawList` → vello → wgpu 纹理 | 只依赖 scene 的 `DrawList` 类型 |
 | `kb-ai` | 模型接入注册表、会话循环、把命令注册表转成工具定义、`embed` | domain、command |

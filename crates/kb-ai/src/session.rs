@@ -1,0 +1,216 @@
+//! 会话循环：每一轮 = 系统提示 + 活跃白板概要 + 工具定义 + 最近消息（chat-ai.md）。
+//! 模型要调工具就以 `actor = ai` 加会话 id 走命令层，结果回给模型，直到它不再调工具。
+//! 消息在一轮说完时整条写入（一条消息一条操作日志记录）；流式的文字增量只走事件。
+
+use std::{
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc::{self, Receiver, Sender},
+        Arc,
+    },
+    thread,
+};
+
+use kb_command::{Ctx, Engine};
+use kb_domain::{Actor, Block, Id, Role};
+use serde_json::{json, Value};
+
+use crate::{
+    event::{SessionEvent, Status},
+    provider::{ModelError, ModelEvent, ModelProvider, Stop, ToolDef, TurnRequest},
+    settings::{AiSettings, Settings},
+    summary::canvas_summary,
+    tools,
+};
+
+const SYSTEM_PROMPT: &str = include_str!("../../../assets/prompts/system.md");
+/// 超限时给模型的工具结果；循环靠它判断是不是因为上限停的。
+const OVER_LIMIT: &str = "超过本轮工具调用上限";
+
+pub struct Chat {
+    engine: Arc<Engine>,
+    provider: Arc<dyn ModelProvider>,
+    ai: AiSettings,
+    tools: Vec<ToolDef>,
+}
+
+/// 一轮对话在后台线程里跑；界面读 `events`，要停就调 `cancel`。
+pub struct TurnHandle {
+    pub events: Receiver<SessionEvent>,
+    tx: Sender<SessionEvent>,
+    cancel: Arc<AtomicBool>,
+}
+
+impl TurnHandle {
+    /// 立刻发出 `Done(Cancelled)`；后台线程可能还卡在网络读里，它醒来后不再发任何事件。
+    pub fn cancel(&self) {
+        if !self.cancel.swap(true, Ordering::Relaxed) {
+            let _ = self.tx.send(SessionEvent::Done(Status::Cancelled));
+        }
+    }
+}
+
+fn status_of(e: ModelError) -> Status {
+    match e {
+        ModelError::NoKey => Status::NoKey,
+        ModelError::Auth => Status::BadKey,
+        ModelError::Offline => Status::Offline,
+        ModelError::Timeout => Status::Timeout,
+        ModelError::Cancelled => Status::Cancelled,
+        ModelError::Api(m) => Status::Failed(m),
+    }
+}
+
+impl Chat {
+    pub fn new(engine: Arc<Engine>, provider: Arc<dyn ModelProvider>, settings: &Settings) -> Result<Chat, String> {
+        let tools = tools::defs(&engine, &settings.ai)?;
+        Ok(Chat { engine, provider, ai: settings.ai.clone(), tools })
+    }
+
+    pub fn new_session(&self, title: &str) -> Result<Id, String> {
+        let out = self.engine.exec("chat_session", json!({ "title": title }), &Ctx::new(Actor::User)).map_err(|e| e.to_string())?;
+        out["id"].as_str().and_then(|s| s.parse().ok()).ok_or_else(|| "新会话没有 id".to_string())
+    }
+
+    pub fn start(self: &Arc<Self>, session: Id, canvas: Option<Id>, text: String) -> TurnHandle {
+        let (tx, events) = mpsc::channel();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let (chat, flag, out) = (self.clone(), cancel.clone(), tx.clone());
+        thread::spawn(move || {
+            let send = |e: SessionEvent| {
+                if !flag.load(Ordering::Relaxed) {
+                    let _ = out.send(e);
+                }
+            };
+            let status = chat.run(session, canvas, &text, &flag, &mut |e| send(e));
+            send(SessionEvent::Done(status));
+        });
+        TurnHandle { events, tx, cancel }
+    }
+
+    /// 阻塞地跑完一轮对话（用户一句话 到 模型说完），返回结束状态。
+    pub fn run(&self, session: Id, canvas: Option<Id>, text: &str, cancel: &AtomicBool, emit: &mut dyn FnMut(SessionEvent)) -> Status {
+        self.turn(session, canvas, text, cancel, emit).unwrap_or_else(Status::Failed)
+    }
+
+    fn append(&self, session: Id, role: Role, blocks: &[Block], actor: Actor) -> Result<(), String> {
+        let ctx = Ctx { actor, session: Some(session.to_string()), expected_rev: None, op_id: None };
+        let args = json!({ "session": session, "role": role, "blocks": blocks });
+        self.engine.exec("chat_append", args, &ctx).map(|_| ()).map_err(|e| e.to_string())
+    }
+
+    fn request(&self, session: Id, canvas: Option<Id>) -> Result<TurnRequest, String> {
+        let all = self.engine.store().messages(session).map_err(|e| e.to_string())?;
+        let is_prompt = |m: &kb_domain::Message| m.role == Role::User && !m.blocks.iter().any(|b| matches!(b, Block::ToolResult { .. }));
+        // 窗口从最近 N 条起，但不晚于本轮用户那句话；再往后找第一条不是工具结果的用户消息，免得开头是没有对应调用的结果。
+        let last_prompt = all.iter().rposition(is_prompt).unwrap_or(0);
+        let from = all.len().saturating_sub(self.ai.history_messages).min(last_prompt);
+        let start = from + all[from..].iter().position(is_prompt).unwrap_or(0);
+        let snap = self.engine.store().snapshot();
+        Ok(TurnRequest {
+            system: vec![SYSTEM_PROMPT.to_string(), canvas_summary(&snap, canvas, self.ai.summary_max_items)],
+            tools: self.tools.clone(),
+            history: all[start..].iter().map(|m| (m.role, m.blocks.clone())).collect(),
+        })
+    }
+
+    fn turn(&self, session: Id, canvas: Option<Id>, text: &str, cancel: &AtomicBool, emit: &mut dyn FnMut(SessionEvent)) -> Result<Status, String> {
+        self.append(session, Role::User, &[Block::Text { text: text.into() }], Actor::User)?;
+        let mut calls = 0;
+        loop {
+            let req = self.request(session, canvas)?;
+            let mut blocks: Vec<Block> = Vec::new();
+            let stopped = self.provider.stream(&req, cancel, &mut |ev| match ev {
+                ModelEvent::Text(t) => {
+                    emit(SessionEvent::Text(t.clone()));
+                    match blocks.last_mut() {
+                        Some(Block::Text { text }) => text.push_str(&t),
+                        _ => blocks.push(Block::Text { text: t }),
+                    }
+                }
+                ModelEvent::Block(b) => {
+                    if let Block::ToolUse { id, name, input } = &b {
+                        emit(SessionEvent::ToolCall { id: id.clone(), name: name.clone(), input: input.clone() });
+                    }
+                    blocks.push(b);
+                }
+            });
+            let stop = match stopped {
+                Ok(s) => s,
+                Err(e) => {
+                    // 没配上结果的工具调用不能留在历史里（模型接口会拒绝），出错时只留文字。
+                    blocks.retain(|b| matches!(b, Block::Text { .. }));
+                    if !blocks.is_empty() {
+                        self.append(session, Role::Assistant, &blocks, Actor::Ai)?;
+                    }
+                    return Ok(status_of(e));
+                }
+            };
+            if !blocks.iter().any(|b| matches!(b, Block::ToolUse { .. })) {
+                if !blocks.is_empty() {
+                    self.append(session, Role::Assistant, &blocks, Actor::Ai)?;
+                }
+                return Ok(match stop {
+                    Stop::MaxTokens => Status::Truncated,
+                    Stop::Refusal => Status::Refused,
+                    _ => Status::Finished,
+                });
+            }
+
+            let (mut shown, mut results) = (Vec::new(), Vec::new());
+            for b in blocks {
+                let Block::ToolUse { id, name, input } = &b else {
+                    shown.push(b);
+                    continue;
+                };
+                let run = if cancel.load(Ordering::Relaxed) {
+                    Err("已取消".to_string())
+                } else if calls >= self.ai.max_tool_calls {
+                    Err(OVER_LIMIT.to_string())
+                } else {
+                    calls += 1;
+                    self.call(session, name, input)
+                };
+                let (output, is_error, embedded) = match run {
+                    Ok((out, c)) => (out, false, c),
+                    Err(m) => (m, true, None),
+                };
+                emit(SessionEvent::ToolResult { id: id.clone(), output: output.clone(), is_error });
+                results.push(Block::ToolResult { id: id.clone(), output, is_error });
+                shown.push(b.clone());
+                // embed：在这条工具调用的位置插入白板。
+                if let Some((canvas_id, rev)) = embedded {
+                    emit(SessionEvent::Canvas { canvas_id, rev });
+                    shown.push(Block::CanvasRef { canvas_id, rev });
+                }
+            }
+            self.append(session, Role::Assistant, &shown, Actor::Ai)?;
+            self.append(session, Role::User, &results, Actor::Ai)?;
+            if cancel.load(Ordering::Relaxed) {
+                return Ok(Status::Cancelled);
+            }
+            if results.iter().any(|r| matches!(r, Block::ToolResult { output, .. } if output == OVER_LIMIT)) {
+                return Ok(Status::ToolLimit);
+            }
+        }
+    }
+
+    /// 执行一个工具调用。成功返回（给模型的结果文字，embed 时的白板引用）；失败返回给模型看的错误文字。
+    /// 版本冲突和其他命令错误一样原样返回，模型重新读再改。
+    fn call(&self, session: Id, name: &str, input: &str) -> Result<(String, Option<(Id, u64)>), String> {
+        if !self.tools.iter().any(|t| t.name == name) {
+            return Err(format!("没有这个工具：{name}"));
+        }
+        let args: Value = serde_json::from_str(input).map_err(|e| format!("参数不是合法 JSON：{e}"))?;
+        if name == tools::EMBED {
+            let snap = self.engine.store().snapshot();
+            let want = args["canvas_id"].as_str().ok_or("缺少 canvas_id")?;
+            let by_id = want.parse::<Id>().ok().and_then(|id| snap.regions.get(&id));
+            let region = by_id.or_else(|| snap.regions.values().find(|r| r.name == want)).ok_or_else(|| format!("找不到白板：{want}"))?;
+            let out = json!({ "canvas_id": region.id, "rev": snap.rev }).to_string();
+            return Ok((out, Some((region.id, snap.rev))));
+        }
+        let ctx = Ctx { actor: Actor::Ai, session: Some(session.to_string()), expected_rev: None, op_id: None };
+        self.engine.exec(name, args, &ctx).map(|v| (v.to_string(), None)).map_err(|e| e.to_string())
+    }
+}

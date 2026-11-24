@@ -4,7 +4,7 @@ use std::{fmt, sync::Arc};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Change, Id, Snapshot};
+use crate::{Change, Id, Message, Session, Snapshot};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -71,4 +71,8 @@ pub trait Store: Send + Sync {
     fn op(&self, id: &str) -> Result<Option<OpRecord>, StoreError>;
     /// 版本号大于 `rev` 的操作，从旧到新。
     fn ops_after(&self, rev: u64) -> Result<Vec<OpRecord>, StoreError>;
+    /// 全部会话，从旧到新。会话和消息不进快照（量大、画面不用），按需从库里读。
+    fn sessions(&self) -> Result<Vec<Session>, StoreError>;
+    /// 一个会话的全部消息，按 seq 从小到大。
+    fn messages(&self, session: Id) -> Result<Vec<Message>, StoreError>;
 }
