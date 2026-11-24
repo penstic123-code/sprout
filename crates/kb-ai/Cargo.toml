@@ -13,4 +13,6 @@ serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
 reqwest.workspace = true
+# 只在 claude.rs 里给单个请求起一个小运行时：等响应头 / 读流都分片醒来看取消
+tokio = { workspace = true, features = ["rt", "time"] }
 keyring.workspace = true

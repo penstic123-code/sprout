@@ -6,6 +6,8 @@ mod claude;
 mod fake;
 mod fake_organize;
 mod sse;
+#[cfg(test)]
+mod claude_tests;
 
 pub use fake::{call, text, Fake};
 pub use fake_organize::FakeOrganize;

@@ -1,9 +1,11 @@
-//! Claude Messages API：reqwest 阻塞版直接调，SSE 流式 + 工具调用，不用第三方 SDK。
+//! Claude Messages API：reqwest 直接调，SSE 流式 + 工具调用，不用第三方 SDK。
+//! 为什么在这里起一个只跑这一个请求的小异步运行时：reqwest 阻塞版的 `timeout` 同时管"等响应头"和"每次读"，
+//! 两个时限分不开，也没法在等响应头时被取消打断。异步版里自己分片等，三个时限各管各的（见 `wait`）。
 //! 格式依据 Anthropic 官方文档（2026-11-24 的 claude-api 参考）：事件 content_block_start / _delta / _stop、
 //! message_delta 带 stop_reason；文字 text_delta，工具参数 input_json_delta，思考 thinking_delta + signature_delta。
 
 use std::{
-    io::BufReader,
+    future::Future,
     sync::atomic::{AtomicBool, Ordering},
     time::{Duration, Instant},
 };
@@ -105,19 +107,89 @@ fn append(v: &mut Value, field: &str, add: &str) {
     v[field] = Value::String(cur + add);
 }
 
-impl ModelProvider for Claude {
-    fn name(&self) -> &str {
-        "claude"
+/// 等一个 future 做完，每隔 `poll` 醒来看一眼有没有取消，到 `until` 还没好就算超时。
+/// 同一个 future 一直 poll 到底（只是分片等），所以醒来不丢数据；返回就是丢掉 future，连接随之断开。
+async fn wait<F: Future>(fut: F, cancel: &AtomicBool, poll: Duration, until: Instant) -> Result<F::Output, ModelError> {
+    let mut fut = Box::pin(fut);
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(ModelError::Cancelled);
+        }
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(ModelError::Timeout);
+        }
+        if let Ok(v) = tokio::time::timeout(poll.min(left), &mut fut).await {
+            return Ok(v);
+        }
+    }
+}
+
+/// 一次流里累积的状态：正在收的内容块和停止原因。
+#[derive(Default)]
+struct Acc {
+    slots: Vec<(u64, Slot)>,
+    stop: Option<String>,
+}
+
+impl Acc {
+    /// 处理一个事件；返回 true = 收到 message_stop。
+    fn event(&mut self, data: &str, emit: &mut dyn FnMut(ModelEvent)) -> Result<bool, ModelError> {
+        let Ok(ev) = serde_json::from_str::<Value>(data) else { return Ok(false) };
+        let index = ev["index"].as_u64().unwrap_or(0);
+        match ev["type"].as_str().unwrap_or("") {
+            "content_block_start" => {
+                let b = &ev["content_block"];
+                let slot = match b["type"].as_str() {
+                    Some("text") => Slot::Text,
+                    Some("tool_use") => Slot::Tool { id: b["id"].as_str().unwrap_or("").into(), name: b["name"].as_str().unwrap_or("").into(), json: String::new() },
+                    _ => Slot::Opaque(b.clone()),
+                };
+                self.slots.push((index, slot));
+            }
+            "content_block_delta" => {
+                let d = &ev["delta"];
+                let Some((_, slot)) = self.slots.iter_mut().find(|(i, _)| *i == index) else { return Ok(false) };
+                match (d["type"].as_str(), slot) {
+                    (Some("text_delta"), _) => emit(ModelEvent::Text(d["text"].as_str().unwrap_or("").into())),
+                    (Some("input_json_delta"), Slot::Tool { json, .. }) => json.push_str(d["partial_json"].as_str().unwrap_or("")),
+                    (Some("thinking_delta"), Slot::Opaque(v)) => append(v, "thinking", d["thinking"].as_str().unwrap_or("")),
+                    (Some("signature_delta"), Slot::Opaque(v)) => v["signature"] = d["signature"].clone(),
+                    _ => {}
+                }
+            }
+            "content_block_stop" => {
+                let Some(at) = self.slots.iter().position(|(i, _)| *i == index) else { return Ok(false) };
+                match self.slots.remove(at).1 {
+                    Slot::Text => {}
+                    // 参数空 = 没有参数；收不齐的 JSON 原样交出去，命令层会报"参数不对"回给模型。
+                    Slot::Tool { id, name, json } => emit(ModelEvent::Block(Block::ToolUse { id, name, input: if json.is_empty() { "{}".into() } else { json } })),
+                    Slot::Opaque(v) => emit(ModelEvent::Block(Block::Thinking { raw: v.to_string() })),
+                }
+            }
+            "message_delta" => self.stop = ev["delta"]["stop_reason"].as_str().map(String::from).or(self.stop.take()),
+            "error" => return Err(api_error(0, &json!({ "error": ev["error"] }).to_string())),
+            "message_stop" => return Ok(true),
+            _ => {}
+        }
+        Ok(false)
+    }
+}
+
+impl Claude {
+    /// 与 `stream` 相同，密钥由调用方给（测试不碰凭据管理器）。
+    /// 三个时限分开，都来自设置：`timeout_secs` 整个请求的总时限；`header_wait_secs` 发出请求后等响应头；
+    /// `cancel_poll_secs` 等任何东西时每隔多久醒来看一眼取消。
+    pub(crate) fn stream_with_key(&self, key: &str, req: &TurnRequest, cancel: &AtomicBool, emit: &mut dyn FnMut(ModelEvent)) -> Result<Stop, ModelError> {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| ModelError::Api(e.to_string()))?;
+        rt.block_on(self.run(key, req, cancel, emit))
     }
 
-    fn stream(&self, req: &TurnRequest, cancel: &AtomicBool, emit: &mut dyn FnMut(ModelEvent)) -> Result<Stop, ModelError> {
-        let key = secret::get().map_err(ModelError::Api)?.ok_or(ModelError::NoKey)?;
-        let client = reqwest::blocking::Client::builder()
-            .connect_timeout(Duration::from_secs(15))
-            // 这个值同时是每次读的上限：读超时只是"醒来看一眼有没有取消"，总时限由下面的 deadline 管。
-            .timeout(Duration::from_secs(self.cfg.cancel_poll_secs))
-            .build()
-            .map_err(net_error)?;
+    async fn run(&self, key: &str, req: &TurnRequest, cancel: &AtomicBool, emit: &mut dyn FnMut(ModelEvent)) -> Result<Stop, ModelError> {
+        let start = Instant::now();
+        let deadline = start + Duration::from_secs(self.cfg.timeout_secs);
+        let poll = Duration::from_secs(self.cfg.cancel_poll_secs);
+        let client = reqwest::Client::builder().connect_timeout(Duration::from_secs(15)).build().map_err(net_error)?;
         let mut rq = client
             .post(format!("{}/v1/messages", self.cfg.base_url.trim_end_matches('/')))
             .header("x-api-key", key)
@@ -126,77 +198,49 @@ impl ModelProvider for Claude {
         if self.cfg.fallbacks {
             rq = rq.header("anthropic-beta", "server-side-fallback-2026-07-01");
         }
-        let resp = rq.send().map_err(net_error)?;
+        let header_until = deadline.min(start + Duration::from_secs(self.cfg.header_wait_secs));
+        let mut resp = wait(rq.send(), cancel, poll, header_until).await?.map_err(net_error)?;
         let status = resp.status();
         if !status.is_success() {
-            return Err(api_error(status.as_u16(), &resp.text().unwrap_or_default()));
+            let body = wait(resp.text(), cancel, poll, deadline).await?.unwrap_or_default();
+            return Err(api_error(status.as_u16(), &body));
         }
 
-        let deadline = Instant::now() + Duration::from_secs(self.cfg.timeout_secs);
-        let mut r = sse::Sse::new(BufReader::new(resp));
-        let mut slots: Vec<(u64, Slot)> = Vec::new();
-        let mut stop = None;
-        loop {
-            if cancel.load(Ordering::Relaxed) {
-                return Err(ModelError::Cancelled);
+        let mut sse = sse::Sse::default();
+        let mut acc = Acc::default();
+        'stream: loop {
+            while let Some(data) = sse.next_data() {
+                if acc.event(&data, emit)? {
+                    break 'stream;
+                }
             }
-            let next = match r.next_data() {
-                Ok(n) => n,
-                Err(e) if e.kind() == std::io::ErrorKind::TimedOut => {
-                    if Instant::now() >= deadline {
-                        return Err(ModelError::Timeout);
+            match wait(resp.chunk(), cancel, poll, deadline).await?.map_err(|_| ModelError::Offline)? {
+                Some(c) => sse.push(&c),
+                None => {
+                    if let Some(data) = sse.finish() {
+                        acc.event(&data, emit)?;
                     }
-                    continue;
+                    break;
                 }
-                Err(_) => return Err(ModelError::Offline),
-            };
-            let Some(data) = next else { break };
-            let Ok(ev) = serde_json::from_str::<Value>(&data) else { continue };
-            let index = ev["index"].as_u64().unwrap_or(0);
-            match ev["type"].as_str().unwrap_or("") {
-                "content_block_start" => {
-                    let b = &ev["content_block"];
-                    let slot = match b["type"].as_str() {
-                        Some("text") => Slot::Text,
-                        Some("tool_use") => Slot::Tool { id: b["id"].as_str().unwrap_or("").into(), name: b["name"].as_str().unwrap_or("").into(), json: String::new() },
-                        _ => Slot::Opaque(b.clone()),
-                    };
-                    slots.push((index, slot));
-                }
-                "content_block_delta" => {
-                    let d = &ev["delta"];
-                    let Some((_, slot)) = slots.iter_mut().find(|(i, _)| *i == index) else { continue };
-                    match (d["type"].as_str(), slot) {
-                        (Some("text_delta"), _) => emit(ModelEvent::Text(d["text"].as_str().unwrap_or("").into())),
-                        (Some("input_json_delta"), Slot::Tool { json, .. }) => json.push_str(d["partial_json"].as_str().unwrap_or("")),
-                        (Some("thinking_delta"), Slot::Opaque(v)) => append(v, "thinking", d["thinking"].as_str().unwrap_or("")),
-                        (Some("signature_delta"), Slot::Opaque(v)) => v["signature"] = d["signature"].clone(),
-                        _ => {}
-                    }
-                }
-                "content_block_stop" => {
-                    let Some(at) = slots.iter().position(|(i, _)| *i == index) else { continue };
-                    match slots.remove(at).1 {
-                        Slot::Text => {}
-                        // 参数空 = 没有参数；收不齐的 JSON 原样交出去，命令层会报"参数不对"回给模型。
-                        Slot::Tool { id, name, json } => emit(ModelEvent::Block(Block::ToolUse { id, name, input: if json.is_empty() { "{}".into() } else { json } })),
-                        Slot::Opaque(v) => emit(ModelEvent::Block(Block::Thinking { raw: v.to_string() })),
-                    }
-                }
-                "message_delta" => {
-                    stop = ev["delta"]["stop_reason"].as_str().map(String::from).or(stop);
-                }
-                "error" => return Err(api_error(0, &json!({ "error": ev["error"] }).to_string())),
-                "message_stop" => break,
-                _ => {}
             }
         }
-        match stop.as_deref() {
+        match acc.stop.as_deref() {
             Some("tool_use") => Ok(Stop::ToolUse),
             Some("max_tokens") => Ok(Stop::MaxTokens),
             Some("refusal") => Ok(Stop::Refusal),
             Some(_) => Ok(Stop::EndTurn),
             None => Err(ModelError::Api("流提前结束".into())),
         }
+    }
+}
+
+impl ModelProvider for Claude {
+    fn name(&self) -> &str {
+        "claude"
+    }
+
+    fn stream(&self, req: &TurnRequest, cancel: &AtomicBool, emit: &mut dyn FnMut(ModelEvent)) -> Result<Stop, ModelError> {
+        let key = secret::get().map_err(ModelError::Api)?.ok_or(ModelError::NoKey)?;
+        self.stream_with_key(&key, req, cancel, emit)
     }
 }

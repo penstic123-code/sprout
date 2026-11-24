@@ -25,6 +25,7 @@ pub struct ClaudeSettings {
     pub api_version: String,
     pub max_output_tokens: u32,
     pub timeout_secs: u64,
+    pub header_wait_secs: u64,
     pub cancel_poll_secs: u64,
     pub effort: String,
     pub fallbacks: bool,
