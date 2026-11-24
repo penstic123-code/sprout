@@ -12,6 +12,7 @@ pub struct Settings {
     pub top_k: usize,
     pub rrf_k: f32,
     pub related: usize,
+    pub suggested_min_confidence: f32,
     pub budget_tokens: usize,
     pub snippet_chars: usize,
     pub batch: usize,

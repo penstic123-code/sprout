@@ -58,7 +58,7 @@ children: [01JE..., 01JF...]   # 包含（多父 DAG，写入时查环）
 | `component` | 组件数据：`kind` + JSON（进度、关系白板都在这） | 否 |
 | `session` / `message` / `block` | 会话、消息、有序内容块 | 否 |
 | `op_log` | 操作日志：operation_id、谁、哪个会话、正向改动、逆向改动、状态。只保留最近 `[store] keep_ops` 条（默认 10000）完整记录，更早的归档成检查点（`meta.op_floor`），`op_archive` 只留 id 和版本号；撤销、重做、回放碰到检查点之前报"太久以前的操作，已归档" | 否 |
-| `node_index` / `edge_index` / `fts` | 从 Markdown 解析出的索引。fts 把连续汉字切成单字加相邻双字一起索引，长查询只用双字（派生表版本 4） | 是 |
+| `node_index` / `edge_index` / `fts` | 从 Markdown 解析出的索引。fts 把连续汉字切成单字加相邻双字一起索引，长查询只用双字（派生表版本 5：edge_index 不收被拒绝的关系） | 是 |
 | `embedding` | 每块的向量（node_id、块、内容哈希、模型、维度、向量），模型一换整表重建 | 是 |
 
 `component` 用通用表，新加组件不改表结构。

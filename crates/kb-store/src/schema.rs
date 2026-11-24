@@ -10,7 +10,7 @@ use rusqlite::Connection;
 use crate::err::{fail, Res};
 
 /// 派生表的结构版本。2：node_index 加 stamp 列（按戳增量索引）。3：加 embedding 表。4：fts 改成单字加相邻双字一起索引。
-const DERIVED_VERSION: i64 = 4;
+const DERIVED_VERSION: i64 = 5;
 
 const DROP_DERIVED: &str = "DROP TABLE IF EXISTS node_index; DROP TABLE IF EXISTS edge_index; DROP TABLE IF EXISTS fts; DROP TABLE IF EXISTS embedding;";
 
