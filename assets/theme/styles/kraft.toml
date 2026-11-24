@@ -15,6 +15,7 @@ code_side  = "#E2D5BA"
 r_card     = 4
 font_body  = "'ZCOOL XiaoWei', 'STKaiti', 'KaiTi', serif"
 font_title = "'Long Cang', 'STXingkai', 'KaiTi', cursive"
+mark       = "#E8C35A"
 
 [global]
 texture = { kind = "fiber", color = "#5A452A38", spacing = 0 }
@@ -112,3 +113,8 @@ tracking = 6
 
 [map.label.2]
 tracking = 2
+
+[component.progress]
+fill2  = "#E2D5BA"
+accent = "#8C9A6E"
+stroke = { color = "#B5A27F" }

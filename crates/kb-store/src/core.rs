@@ -16,7 +16,7 @@ use crate::{
     err::{fail, Res},
     feed::Feed,
     names::{self, Names},
-    chat_state, embedding, filename, index, md, op_log, schema, sql_state,
+    board_state, chat_state, embedding, filename, index, md, op_log, schema, sql_state,
 };
 
 mod external;
@@ -146,6 +146,8 @@ impl Core {
         })?;
         self.snap.instances = sql_state::instances(&self.conn)?;
         self.snap.regions = sql_state::regions(&self.conn)?.into_iter().map(|r| (r.id, r)).collect();
+        self.snap.components = board_state::components(&self.conn)?.into_iter().map(|c| (c.id, c)).collect();
+        self.snap.strokes = board_state::strokes(&self.conn)?.into_iter().map(|s| (s.id, s)).collect();
         self.publish();
         Ok(())
     }
@@ -193,6 +195,7 @@ impl Core {
             op_log::insert(&s.conn, rev, op)?;
             for ch in &op.changes {
                 sql_state::put(&s.conn, ch)?;
+                board_state::put(&s.conn, ch)?;
                 chat_state::put(&s.conn, ch)?;
             }
             if let Some(target) = &op.undoes {
@@ -284,8 +287,8 @@ impl Core {
                         self.put_note(n.clone(), &HashMap::new())?;
                     }
                 }
-                // 实例和区域只在快照里，规则在 kb-domain（和命令层的 batch 共用一份）。
-                Change::Instance { .. } | Change::Region { .. } => self.snap.apply(ch),
+                // 实例、区域、组件、笔迹只在快照里，规则在 kb-domain（和命令层的 batch 共用一份）。
+                Change::Instance { .. } | Change::Region { .. } | Change::Component { .. } | Change::Stroke { .. } => self.snap.apply(ch),
                 // 会话和消息不进快照：写库在 log() 里已经做完。
                 Change::Session { .. } | Change::Message { .. } => {}
             }

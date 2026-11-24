@@ -206,10 +206,14 @@ impl Chat {
                 emit(SessionEvent::ToolResult { id: id.clone(), output: output.clone(), is_error });
                 results.push(Block::ToolResult { id: id.clone(), output, is_error });
                 shown.push(b.clone());
-                // embed：在这条工具调用的位置插入白板。
-                if let Some((canvas_id, rev)) = embedded {
-                    emit(SessionEvent::Canvas { canvas_id, rev });
-                    shown.push(Block::CanvasRef { canvas_id, rev });
+                // embed、update_progress：在这条工具调用的位置插入白板或进度卡。
+                if let Some(block) = embedded {
+                    emit(match block {
+                        Block::ProgressRef { component_id, rev } => SessionEvent::Progress { component_id, rev },
+                        Block::CanvasRef { canvas_id, rev } => SessionEvent::Canvas { canvas_id, rev },
+                        _ => unreachable!("call 只返回这两种嵌入块"),
+                    });
+                    shown.push(block);
                 }
             }
             self.append(session, Role::Assistant, &shown, Actor::Ai)?;
@@ -225,7 +229,7 @@ impl Chat {
 
     /// 执行一个工具调用。成功返回（给模型的结果文字，embed 时的白板引用，写入时的操作 id）；失败返回给模型看的错误文字。
     /// 版本冲突和其他命令错误一样原样返回，模型重新读再改。
-    fn call(&self, session: Id, name: &str, input: &str) -> Result<(String, Option<(Id, u64)>, Option<String>), String> {
+    fn call(&self, session: Id, name: &str, input: &str) -> Result<(String, Option<Block>, Option<String>), String> {
         if !self.tools.iter().any(|t| t.name == name) {
             return Err(format!("没有这个工具：{name}"));
         }
@@ -236,11 +240,12 @@ impl Chat {
             let by_id = want.parse::<Id>().ok().and_then(|id| snap.regions.get(&id));
             let region = by_id.or_else(|| snap.regions.values().find(|r| r.name == want)).ok_or_else(|| format!("找不到白板：{want}"))?;
             let out = json!({ "canvas_id": region.id, "rev": snap.rev }).to_string();
-            return Ok((out, Some((region.id, snap.rev)), None));
+            return Ok((out, Some(Block::CanvasRef { canvas_id: region.id, rev: snap.rev }), None));
         }
         let ctx = Ctx { session: Some(session.to_string()), model: Some(self.provider.model().to_string()), ..Ctx::new(Actor::Ai) };
         let v = self.engine.exec(name, args, &ctx).map_err(|e| e.to_string())?;
         let op = v["op"].as_str().map(String::from);
-        Ok((v.to_string(), None, op))
+        let progress = (name == "update_progress").then(|| Some(Block::ProgressRef { component_id: v["component"].as_str()?.parse().ok()?, rev: v["rev"].as_u64()? })).flatten();
+        Ok((v.to_string(), progress, op))
     }
 }

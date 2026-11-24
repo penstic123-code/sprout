@@ -1,7 +1,7 @@
 //! 活跃白板概要：区域内卡片的 id、标题、状态，以及它们之间的关系。每轮重新生成，跟着当时的快照走。
-//! 条数上限是 settings 里的一个数；超出的只说还有多少。组件的 `summary`（relation_board、progress）等组件做出来再并进来。
+//! 条数上限是 settings 里的一个数；超出的只说还有多少。区域里的进度组件各一行（kb-domain progress 的 summary）。
 
-use kb_domain::{Id, RelationKind, RelationStatus, Snapshot, Status};
+use kb_domain::{progress, Id, RelationKind, RelationStatus, Snapshot, Status};
 
 pub fn canvas_summary(snap: &Snapshot, canvas: Option<Id>, max_items: usize) -> String {
     let Some(region) = canvas.and_then(|id| snap.regions.get(&id)) else {
@@ -37,6 +37,11 @@ pub fn canvas_summary(snap: &Snapshot, canvas: Option<Id>, max_items: usize) -> 
     }
     if rels.len() > max_items {
         out.push_str(&format!("（另有 {} 条关系没列出）\n", rels.len() - max_items));
+    }
+    for c in snap.components.values().filter(|c| c.region == region.id && c.kind == progress::KIND).take(max_items) {
+        if let Ok(p) = serde_json::from_str::<progress::Progress>(&c.data) {
+            out.push_str(&format!("- 进度 {} {}\n", c.id, p.summary()));
+        }
     }
     out
 }

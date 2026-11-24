@@ -58,7 +58,7 @@ fn content(kind: &str, i: u32) -> (String, String, usize) {
 
 /// 矩阵快照和它的世界范围 [x0, y0, x1, y1]（同 lab 的 bounds）。
 pub fn snapshot(skins: &[&str]) -> (Snapshot, [f64; 4]) {
-    let mut snap = Snapshot { rev: 1, nodes: HashMap::new(), instances: Vec::new(), regions: HashMap::new(), relations: Vec::new() };
+    let mut snap = Snapshot { rev: 1, nodes: HashMap::new(), instances: Vec::new(), regions: HashMap::new(), relations: Vec::new(), ..Snapshot::default() };
     let mut extra = 1_000_000u128;
     for (r, kind) in KINDS.iter().enumerate() {
         for (col, skin) in skins.iter().enumerate() {

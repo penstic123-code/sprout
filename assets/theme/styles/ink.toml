@@ -16,6 +16,7 @@ r_card     = 6
 font_body  = "'Noto Serif SC', 'SimSun', serif"
 font_title = "'Ma Shan Zheng', 'STXingkai', 'KaiTi', cursive"
 font_hand  = "$font_title"
+mark       = "#D9B44A"
 
 [global]
 texture = { kind = "fiber", color = "#2B292612", spacing = 0 }
@@ -123,3 +124,8 @@ tracking = 8
 
 [map.label.2]
 tracking = 2
+
+[component.progress]
+fill2  = "#E6E0D4"
+accent = "#5E5A53"
+stroke = { color = "#D6CFC2" }

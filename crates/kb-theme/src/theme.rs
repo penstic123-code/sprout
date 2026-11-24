@@ -33,6 +33,11 @@ pub struct Theme {
     #[serde(default)]
     pub status: HashMap<String, NodePatch>,
     pub ui: UiTheme,
+    /// [component.<名>]：组件的样子（卡片底、字；进度条的槽是 fill2、条是 accent、高是 band）；
+    /// [component.<名>_<状态>] 盖在上面（例如进度的 progress_verified）。
+    #[serde(default)]
+    pub component: HashMap<String, NodePatch>,
+    pub stroke: crate::Strokes,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -414,6 +419,12 @@ impl Theme {
             .chain(states.iter().filter_map(|s| self.ui.state.get(*s)))
             .chain(own.iter().filter_map(|k| self.ui.parts.get(k)));
         self.resolve(layers)
+    }
+
+    /// 一种组件在某个状态下的样子：[component.<kind>] → [component.<kind>_<state>]。
+    pub fn component_style(&self, kind: &str, state: &str) -> NodeStyle {
+        let own = format!("{kind}_{state}");
+        self.resolve(self.component.get(kind).into_iter().chain(self.component.get(&own)))
     }
 
     /// 第 slot 槽的地名样子；tint 是所在区域的色板名（"@line" 之类按它取色）。

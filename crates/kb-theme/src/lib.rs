@@ -3,6 +3,7 @@
 
 pub mod color;
 pub mod field;
+pub mod ink;
 pub mod load;
 pub mod style;
 pub mod theme;
@@ -10,6 +11,7 @@ pub mod watch;
 
 pub use color::{ColorRef, Rgba, Slot};
 pub use field::{Blend, Cx, Field};
+pub use ink::{Ink, Strokes};
 pub use load::{EMBEDDED, STYLES, load, load_styled};
 pub use style::{Dash, FillMode, Font, LabelPatch, LabelStyle, NodePatch, NodeStyle, ShadowStyle, StrokeStyle, Name, TapeStyle, TextStyle};
 pub use theme::{Align, Bundle, Decor, Ease, EdgeStyle, Edges, Global, Kind, LayoutRule, Levels, Look, Lod, MapRule, Palette, Part, Pencil, Skin, Texture, TextureKind, Theme, Transition};

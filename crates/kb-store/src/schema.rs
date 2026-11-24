@@ -1,4 +1,4 @@
-//! SQLite 表（design/data.md）。component / stroke 等表等用到它们的阶段再加：新表只是一句 CREATE。
+//! SQLite 表（design/data.md）。新表只是一句 CREATE。
 //! `node_index` / `edge_index` / `fts` 是从 Markdown 解析出来的派生表，随时可以清空重建；其余是权威表，不能。
 //! 派生表的结构一变就把 `DERIVED_VERSION` 加一：打开旧库时版本不符，派生表整个丢掉重建（`prepare`），权威表不动。
 //! 不做别的迁移。
@@ -41,6 +41,9 @@ CREATE TABLE IF NOT EXISTS op_log(
     rev INTEGER PRIMARY KEY, id TEXT UNIQUE NOT NULL, actor TEXT NOT NULL, session TEXT, undoes TEXT,
     status TEXT NOT NULL, forward TEXT NOT NULL, inverse TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS op_log_status ON op_log(status);
+-- 组件、笔迹：整条 JSON（board_state.rs）。
+CREATE TABLE IF NOT EXISTS component(id TEXT PRIMARY KEY, kind TEXT NOT NULL, region TEXT NOT NULL, json TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS stroke(id TEXT PRIMARY KEY, region TEXT NOT NULL, json TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS session(id TEXT PRIMARY KEY, title TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS message(
     id TEXT PRIMARY KEY, session TEXT NOT NULL REFERENCES session(id) DEFERRABLE INITIALLY DEFERRED,

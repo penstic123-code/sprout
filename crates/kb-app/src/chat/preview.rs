@@ -5,11 +5,14 @@
 //!
 //! 没有画成纹理再贴：DrawList 还没有图片图元；预览本来就小，矢量图元直接叠进聊天栏、裁在卡片里，
 //! 和白板走同一个渲染器，结果一样，少一次拷贝。
+//!
+//! 进度卡（ProgressRef）同一套做法：按（组件、版本）取，不是最新版就让命令线程取 `read_component`；
+//! 画法是 kb-scene 的组件注册表，和白板上的进度组件同一段代码。
 
 use std::{collections::{HashMap, HashSet}, sync::Arc};
 
-use kb_domain::{Id, Instance, Node, Region, Relation, Snapshot};
-use kb_scene::{Board, Ui, Viewport, draw::Prim};
+use kb_domain::{Component, Id, Instance, Node, Region, Relation, Snapshot, Stroke};
+use kb_scene::{Board, Ui, Viewport, components::{self, BuildCx}, draw::Prim};
 use kb_theme::Theme;
 use serde_json::Value;
 
@@ -23,6 +26,10 @@ pub struct Previews {
     /// 已经发出请求的，和这一帧新想要的（窗口发给命令线程）。
     asked: HashSet<(Id, u64)>,
     wanted: Vec<(Id, u64)>,
+    /// 进度卡：取回来的历史版本（那时还没有这个组件就是 None）、已经发出的、这一帧新想要的。
+    cards: HashMap<(Id, u64), Option<Component>>,
+    cards_asked: HashSet<(Id, u64)>,
+    cards_wanted: Vec<(Id, u64)>,
 }
 
 impl Previews {
@@ -50,6 +57,33 @@ impl Previews {
         Some(art)
     }
 
+    /// 进度卡的画面（原点在左上角）。rev 是嵌入时的版本；已是最新版就用界面手里的快照，否则等命令线程取回来。
+    /// 卡本来就小，每帧重画，不缓存图元。
+    pub fn card(&mut self, live: &Snapshot, theme: &Theme, id: Id, rev: u64, size: [f32; 2], dpr: f32) -> Option<Arc<Vec<Prim>>> {
+        let comp = if rev >= live.rev {
+            live.components.get(&id)
+        } else if let Some(c) = self.cards.get(&(id, rev)) {
+            c.as_ref()
+        } else {
+            if self.cards_asked.insert((id, rev)) {
+                self.cards_wanted.push((id, rev));
+            }
+            return None;
+        }?;
+        let kind = components::find(&comp.kind)?;
+        let mut out = Vec::new();
+        kind.build(&comp.data, &BuildCx { theme, rect: [0.0, 0.0, size[0], size[1]], k: dpr, dpr, seed: id.seed() }, &mut out);
+        Some(Arc::new(out))
+    }
+
+    pub fn take_wanted_cards(&mut self) -> Vec<(Id, u64)> {
+        std::mem::take(&mut self.cards_wanted)
+    }
+
+    pub fn loaded_card(&mut self, id: Id, rev: u64, comp: Option<Component>) {
+        self.cards.insert((id, rev), comp);
+    }
+
     /// 这一帧新想要的历史版本（取走；窗口把它们发给命令线程）。
     pub fn take_wanted(&mut self) -> Vec<(Id, u64)> {
         std::mem::take(&mut self.wanted)
@@ -72,7 +106,17 @@ pub fn from_view(v: &Value, rev: u64) -> Option<Snapshot> {
     let instances: Vec<Instance> = serde_json::from_value(part("instances")?).ok()?;
     let nodes: Vec<Node> = serde_json::from_value(part("nodes")?).ok()?;
     let relations: Vec<Relation> = serde_json::from_value(part("relations")?).ok()?;
-    Some(Snapshot { rev, nodes: nodes.into_iter().map(|n| (n.id, n)).collect(), instances, regions: HashMap::from([(region.id, region)]), relations })
+    let components: Vec<Component> = serde_json::from_value(part("components")?).ok()?;
+    let strokes: Vec<Stroke> = serde_json::from_value(part("strokes")?).ok()?;
+    Some(Snapshot {
+        rev,
+        nodes: nodes.into_iter().map(|n| (n.id, n)).collect(),
+        instances,
+        regions: HashMap::from([(region.id, region)]),
+        relations,
+        components: components.into_iter().map(|c| (c.id, c)).collect(),
+        strokes: strokes.into_iter().map(|s| (s.id, s)).collect(),
+    })
 }
 
 /// 视口对准区域里所有实例的外接框，放得下为止（不超过主题的缩放范围，也不超过 max_zoom）。
@@ -101,7 +145,7 @@ fn draw(snap: &Snapshot, theme: &Theme, region: Id, size: [f32; 2], margin: f32,
     let cap = theme.lod.label_to_card - theme.lod.hysteresis;
     let view = fit(snap, theme, region, size.map(f64::from), margin as f64, bottom as f64, dpr, cap);
     let none = HashSet::new();
-    let ui = Ui { cursor: None, selected: &none, drag: None, marquee: None, editing: None, focus: None };
+    let ui = Ui { cursor: None, selected: &none, drag: None, marquee: None, editing: None, focus: None, sketch: None };
     let mut board = Board::new(theme, view.zoom);
     board.frame(snap, &view, theme, &ui, 0.0).list.items
 }

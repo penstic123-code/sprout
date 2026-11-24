@@ -31,6 +31,8 @@ use crate::{
     edge_bar::{self, EdgeBar},
     chat::{ChatPane, Intent},
     edit::{self, Edit},
+    ink_bar::InkBar,
+    sketch::{Done, Sketcher},
     egui_layer::Egui,
     interact::{Action, Interact},
     ops::{Ops, Reply, Request},
@@ -77,7 +79,7 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
         )
     });
     let close_at = close_after.map(|s| Instant::now() + Duration::from_secs_f64(s));
-    let mut app = App { feed, snap, files, theme, proxy, close_at, ops, pending: 0, settle: None, live: None, pane: ChatPane::default(), bar: Bar::default(), edges: EdgeBar::default() };
+    let mut app = App { feed, snap, files, theme, proxy, close_at, ops, pending: 0, settle: None, live: None, pane: ChatPane::default(), bar: Bar::default(), edges: EdgeBar::default(), ink: InkBar::default(), sketch: Sketcher::default() };
     // 打开时读最近的会话、准备 AI（命令线程上做）。
     app.send(Request::Open(None));
     el.run_app(&mut app).expect("运行失败");
@@ -103,6 +105,9 @@ struct App {
     bar: Bar,
     /// 建议关系线上的悬停按钮。
     edges: EdgeBar,
+    /// 左下角的手绘工具和正在画的一笔。
+    ink: InkBar,
+    sketch: Sketcher,
 }
 
 struct Live {
@@ -122,6 +127,8 @@ struct Live {
     next_repaint: Option<Instant>,
     start: Instant,
     uin: UiInput,
+    /// 触笔的压力 0–1；鼠标没有压力，固定为 1。
+    pressure: f64,
 }
 
 impl ApplicationHandler<Changed> for App {
@@ -155,6 +162,7 @@ impl ApplicationHandler<Changed> for App {
             next_repaint: None,
             start: Instant::now(),
             uin: UiInput::default(),
+            pressure: 1.0,
         });
     }
 
@@ -191,6 +199,7 @@ impl ApplicationHandler<Changed> for App {
                     Reply::Ai(info) => self.pane.ai = info,
                     Reply::Found(q, hits) => self.bar.search.found(q, hits),
                     Reply::Canvas { region, rev, snap } => self.pane.previews.loaded(region, rev, snap),
+                    Reply::Component { id, rev, comp } => self.pane.previews.loaded_card(id, rev, comp),
                     Reply::Created(None) | Reply::Done | Reply::Sessions(_) => {}
                 }
             }
@@ -206,7 +215,7 @@ impl ApplicationHandler<Changed> for App {
         let typing = l.egui.ctx().egui_wants_keyboard_input();
         l.uin.on_event(&event, l.view.dpr as f32, typing, l.shift);
         // 鼠标在聊天栏或工具条上：按下、滚轮、悬停都不给白板。
-        let on_chat = l.cursor.is_some_and(|p| self.pane.over(p) || self.bar.over(p) || self.edges.over(p));
+        let on_chat = l.cursor.is_some_and(|p| self.pane.over(p) || self.bar.over(p) || self.edges.over(p) || self.ink.over(p));
         match event {
             WindowEvent::CloseRequested => el.exit(),
             WindowEvent::Resized(s) => {
@@ -242,8 +251,20 @@ impl ApplicationHandler<Changed> for App {
                 }
                 l.cursor = Some(p);
                 l.gesture.moved(p, &l.board);
+                self.sketch.moved(p, l.pressure, &l.view, &l.board, &self.theme);
             }
             WindowEvent::CursorLeft { .. } => l.cursor = None,
+            // 触笔：带压力的话记下来；手绘工具开着时按下、移动、抬起当作左键。
+            WindowEvent::Touch(t) if self.sketch.active() && !on_chat => {
+                let p = [t.location.x, t.location.y];
+                l.pressure = t.force.map_or(1.0, |f| f.normalized());
+                l.cursor = Some(p);
+                match t.phase {
+                    winit::event::TouchPhase::Started => self.press(),
+                    winit::event::TouchPhase::Moved => self.sketch.moved(p, l.pressure, &l.view, &l.board, &self.theme),
+                    _ => self.release(),
+                }
+            }
             WindowEvent::MouseInput { state, button, .. } => {
                 let over_input = l.egui.ctx().is_pointer_over_egui();
                 match (button, state) {
@@ -309,6 +330,10 @@ impl App {
     fn press(&mut self) {
         let Some(l) = self.live.as_mut() else { return };
         let Some(p) = l.cursor else { return };
+        if self.sketch.active() && !self.bar.spot.active() {
+            self.sketch.press(p, l.pressure, &l.view, &l.board, &self.theme);
+            return;
+        }
         if self.bar.spot.active() {
             if let Some(inst) = l.board.top(p.map(|v| v as f32)) {
                 l.gesture.selected = [inst].into();
@@ -327,6 +352,15 @@ impl App {
 
     fn release(&mut self) {
         let Some(l) = self.live.as_mut() else { return };
+        l.pressure = 1.0;
+        if let Some(done) = self.sketch.release(&self.snap, &l.view, &self.theme) {
+            match done {
+                Done::Select(ids) => l.gesture.selected = ids,
+                Done::Draw { region, tool, points, members } => _ = self.send(Request::Draw { region, tool, points, members }),
+                Done::Erase(ids) => _ = self.send(Request::Erase(ids)),
+            }
+            return;
+        }
         if let Some(Action::Move(ids, delta)) = l.gesture.release(l.shift, &l.view)
             && self.send(Request::Shift(ids.iter().copied().collect(), delta))
         {
@@ -425,6 +459,7 @@ impl App {
             self.send(Request::Record(ops));
         }
         let canvas_here = self.region_here();
+        let side = self.side_width() as f32;
         let (out, send_key, bar_out) = {
             let Some(l) = self.live.as_mut() else { return };
             let now = l.start.elapsed().as_secs_f64();
@@ -444,6 +479,7 @@ impl App {
                 marquee: l.gesture.marquee(),
                 editing: l.editing.as_ref().map(|e| e.inst),
                 focus: bar.spot.view(),
+                sketch: self.sketch.live.as_ref(),
             };
             let frame = l.board.frame(&self.snap, &l.view, &self.theme, &ui, now);
             let dpr = l.view.dpr as f32;
@@ -470,6 +506,16 @@ impl App {
             self.edges.frame(&mut edge_ui, &self.theme, &l.board, free, dpr);
             let edge_out = edge_ui.finish();
             self.edges.ui = est;
+
+            // 左下角的手绘工具：再一份 kb-ui 状态。
+            let mut ist = std::mem::take(&mut self.ink.ui);
+            let mut ink_ui = kb_ui::Ui::new(&self.theme, &mut ist, &input, dpr, now);
+            self.ink.frame(&mut ink_ui, &self.theme, side, [l.view.size[0] as f32, l.view.size[1] as f32], dpr, self.sketch.tool);
+            let ink_out = ink_ui.finish();
+            self.ink.ui = ist;
+            if let Some(t) = self.ink.picked(&ink_out.events) {
+                self.sketch.tool = t;
+            }
             let grab = std::mem::take(&mut bar.search.grab);
 
             let mut done = false;
@@ -486,9 +532,10 @@ impl App {
             list.items.extend(out.list.items.iter().cloned());
             list.items.extend(bar_out.list.items.iter().cloned());
             list.items.extend(edge_out.list.items.iter().cloned());
+            list.items.extend(ink_out.list.items.iter().cloned());
             l.surface.present(&list, egui);
             l.next_repaint = again.map(|d| Instant::now() + d);
-            if frame.animating || out.animating || bar_out.animating || edge_out.animating || again.is_some_and(|d| d.is_zero()) {
+            if frame.animating || out.animating || bar_out.animating || edge_out.animating || ink_out.animating || again.is_some_and(|d| d.is_zero()) {
                 l.window.request_redraw();
             }
             if done {
@@ -526,6 +573,9 @@ impl App {
         }
         for (region, rev) in self.pane.previews.take_wanted() {
             self.send(Request::Canvas { region, rev });
+        }
+        for (id, rev) in self.pane.previews.take_wanted_cards() {
+            self.send(Request::Component { id, rev });
         }
         let intents = self.pane.handle(&out, send_key, canvas_here);
         let any = !intents.is_empty() || !out.events.is_empty();

@@ -18,12 +18,33 @@ pub struct Ui<'a> {
     pub editing: Option<Id>,
     /// 聚焦（roadmap P6 包 ⑤）：这一圈实例临时摆到给定的世界坐标，其余淡出，连线只画这一圈。
     pub focus: Option<&'a Focus>,
+    /// 手绘：正在画的那一笔（抬笔前只在这里）。
+    pub sketch: Option<&'a Sketch>,
 }
 
 /// 聚焦时的临时位置：实例 id → 世界坐标。只在内存里，不写库；退出聚焦就回到快照里的位置。
 #[derive(Clone, Debug, Default)]
 pub struct Focus {
     pub at: HashMap<Id, [f64; 2]>,
+}
+
+/// 白板上左键做什么：选择（原来的手势）、画笔、荧光笔、橡皮擦、套索。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum InkTool {
+    #[default]
+    Select,
+    Pen,
+    Highlighter,
+    Eraser,
+    Lasso,
+}
+
+/// 正在画的一笔：点是世界坐标 [x, y, 压力]。橡皮擦这一笔擦到的笔迹先变淡，松手才发 erase。
+#[derive(Clone, Debug, Default)]
+pub struct Sketch {
+    pub tool: InkTool,
+    pub points: Vec<[f64; 3]>,
+    pub erasing: HashSet<Id>,
 }
 
 /// 一段文字该出现的位置和样子（屏幕像素）。

@@ -3,17 +3,20 @@
 pub mod block;
 pub mod change;
 pub mod chat;
+pub mod component;
 pub mod id;
 pub mod instance;
 pub mod link;
 pub mod node;
 pub mod note;
+pub mod progress;
 pub mod region;
 pub mod relation;
 pub mod replay;
 pub mod retrieval;
 pub mod snapshot;
 pub mod store;
+pub mod stroke;
 
 pub use id::Id;
 pub use instance::Instance;
@@ -27,4 +30,6 @@ pub use block::Block;
 pub use change::{invert_all, Change, Key};
 pub use chat::{Message, Role, Session};
 pub use note::Note;
+pub use component::Component;
+pub use stroke::{Stroke, Tool};
 pub use store::{Actor, OpRecord, OpStatus, Operation, Store, StoreError};

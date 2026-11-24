@@ -12,6 +12,8 @@ pub enum Entry {
     /// 工具调用、结束状态：一行淡字。
     Faint(String),
     Canvas { region: Id, rev: u64 },
+    /// 进度卡（ProgressRef）：组件 id + 当时的版本。
+    Progress { component: Id, rev: u64 },
 }
 
 /// 存着的消息 → 条目。工具结果、思考块不显示。
@@ -24,6 +26,7 @@ pub fn from_messages(messages: &[Message]) -> Vec<Entry> {
                 (Role::Assistant, Block::Text { text }) => out.push(Entry::Ai(text.clone())),
                 (Role::Assistant, Block::ToolUse { name, input, .. }) => out.push(Entry::Faint(tool_line(name, input))),
                 (_, Block::CanvasRef { canvas_id, rev }) => out.push(Entry::Canvas { region: *canvas_id, rev: *rev }),
+                (_, Block::ProgressRef { component_id, rev }) => out.push(Entry::Progress { component: *component_id, rev: *rev }),
                 _ => {}
             }
         }
@@ -41,6 +44,7 @@ pub fn apply(entries: &mut Vec<Entry>, ev: SessionEvent) -> (Option<Vec<String>>
         SessionEvent::ToolCall { name, input, .. } => entries.push(Entry::Faint(tool_line(&name, &input))),
         SessionEvent::ToolResult { .. } => {}
         SessionEvent::Canvas { canvas_id, rev } => entries.push(Entry::Canvas { region: canvas_id, rev }),
+        SessionEvent::Progress { component_id, rev } => entries.push(Entry::Progress { component: component_id, rev }),
         SessionEvent::Action(ops) => return (Some(ops), None),
         SessionEvent::Done(status) => {
             if status != Status::Finished {

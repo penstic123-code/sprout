@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Id, Instance, Message, Note, Region, Session};
+use crate::{Component, Id, Instance, Message, Note, Region, Session, Stroke};
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub enum Change {
@@ -13,6 +13,8 @@ pub enum Change {
     Region { before: Option<Region>, after: Option<Region> },
     Session { before: Option<Session>, after: Option<Session> },
     Message { before: Option<Message>, after: Option<Message> },
+    Component { before: Option<Component>, after: Option<Component> },
+    Stroke { before: Option<Stroke>, after: Option<Stroke> },
 }
 
 /// 被改对象的身份：撤销时用它判断后来有没有人动过。
@@ -26,6 +28,8 @@ impl Change {
             Change::Region { before, after } => Change::Region { before: after, after: before },
             Change::Session { before, after } => Change::Session { before: after, after: before },
             Change::Message { before, after } => Change::Message { before: after, after: before },
+            Change::Component { before, after } => Change::Component { before: after, after: before },
+            Change::Stroke { before, after } => Change::Stroke { before: after, after: before },
         }
     }
 
@@ -36,6 +40,8 @@ impl Change {
             Change::Region { before, after } => ("region", before.as_ref().or(after.as_ref()).map(|r| r.id).expect("改前改后至少有一个")),
             Change::Session { before, after } => ("session", before.as_ref().or(after.as_ref()).map(|r| r.id).expect("改前改后至少有一个")),
             Change::Message { before, after } => ("message", before.as_ref().or(after.as_ref()).map(|r| r.id).expect("改前改后至少有一个")),
+            Change::Component { before, after } => ("component", before.as_ref().or(after.as_ref()).map(|r| r.id).expect("改前改后至少有一个")),
+            Change::Stroke { before, after } => ("stroke", before.as_ref().or(after.as_ref()).map(|r| r.id).expect("改前改后至少有一个")),
         }
     }
 }

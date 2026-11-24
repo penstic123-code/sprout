@@ -8,18 +8,22 @@ mod chat_session;
 mod confirm_relation;
 mod connect;
 mod create;
+mod draw;
+mod erase;
 mod list;
 mod move_;
 mod patch;
 mod place;
 mod read;
 mod read_canvas;
+mod read_component;
 mod redo;
 mod reject_relation;
 mod search;
 mod style;
 mod suggest;
 mod undo;
+mod update_progress;
 
 pub const ALL: &[&dyn Command] = &[
     &create::Create,
@@ -29,12 +33,16 @@ pub const ALL: &[&dyn Command] = &[
     &connect::Connect,
     &read::Read,
     &read_canvas::ReadCanvas,
+    &read_component::ReadComponent,
     &search::Search,
     &style::Style,
     &list::List,
     &suggest::Suggest,
     &confirm_relation::ConfirmRelation,
     &reject_relation::RejectRelation,
+    &update_progress::UpdateProgress,
+    &draw::Draw,
+    &erase::Erase,
     &batch::Batch,
     &undo::Undo,
     &redo::Redo,

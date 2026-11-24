@@ -7,6 +7,7 @@
 - 每一轮：系统提示 + 活跃白板概要（区域内卡片的 id、标题、关系，以及各组件的 `summary`）+ 工具定义（由命令注册表生成）。提示里写明优先 `patch` 已有卡片。
 - 流式过程中：文字增量追加到当前 `TextBlock`；工具调用以 `actor = ai` 走命令层，结果回给模型；`embed(canvas_id)` 在当前位置插入一个 `CanvasRef`，版本号取当时的最新值。
 - 嵌入预览按 `CanvasRef` 的版本在命令线程取 `read_canvas`（b5b9365），取到前只显示卡片底，取到后淡入（`[motion] reveal`）。历史版本的内容不会变，所以预览缓存不会过期。不是最新版时，角上有"当前"小按钮，可以切到最新再切回。
+- `update_progress` 成功后，在这条工具调用的位置插入 `ProgressRef { component_id, rev }`（事件 `SessionEvent::Progress`）。聊天里画成进度卡，和白板上的进度组件同一段画法；按版本取：不是最新版就在命令线程取 `read_component`，取到前不画。系统提示写明：讲过最多是 introduced，只有用户自评或答对问题才能到 verified（命令也会拒绝凭 message 推到 verified）。
 - 版本冲突原样作为工具结果返回，模型重新读再改。
 - AI 新建的正文默认 `status: draft`。
 - 每日整理（P7）：一个没有界面的会话，用同一套工具，列出草稿，决定哪些 `SetStatus → confirmed`、连到哪里。整轮是一个 `batch`，可以一次撤销。触发时间写在 `settings.toml`。已做后端（d0daaed）：`kb_ai::organize(engine, provider, settings)`，系统提示 `assets/prompts/organize.md`；没有草稿就不请模型；整理会话的标题固定为"整理"，摘要是最后一条助手消息；`[organize] time` 默认关，`due(..)` 判断今天该不该跑，上次运行日期在 `.kb/organize-last`；手动 `kb <库> organize`（`--model claude` 走真模型）。界面已接（33a5689）：`kb-app/src/organize_timer.rs` 每 30 秒看一次钟，到点在后台线程跑整理；整轮操作经 `Request::Organized` 记成一次撤销动作；"整理"会话在聊天栏的会话列表里（钟面按钮）；设置面板可选整理时间；没有密钥时用 `fake-organize`。建议关系写成 `status: suggested`，用户在白板上点确认或拒绝（见 [organize.md](organize.md) 自动连接）。

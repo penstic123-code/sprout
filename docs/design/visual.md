@@ -75,10 +75,17 @@ color = "$ink"
 width = 1.2
 dash  = []
 
-[component.progress]          # 组件自己的外观也在这里
-track = "#00000014"
-bar   = "$accent"
-height = 6
+[component.progress]          # 组件自己的外观也在这里，字段和节点一样
+fill2  = "#E9E2D6"            # 进度条的槽
+accent = "#9BAE92"            # 进度条
+band   = 8                    # 条高
+[component.progress_questioning]   # 按状态盖上去
+accent = "$red"
+
+[stroke.pen]                  # 手绘笔迹
+color    = "$ink"
+width    = 2.4
+pressure = 0.6
 
 [ui.panel]                    # 自绘控件，字段和节点一样（fill 可以是渐变，可以加 blur 毛玻璃）
 fill = { linear = ["#ffffffee", "#f7f6f3ee"], angle = 90 }
@@ -151,6 +158,16 @@ selection = "#3b6cf633"
 - **整理布局**：Ctrl+L 用 `force` 布局整理选中的卡所在的区域（没选就是视野中心的区域），选中的卡钉住不动。旧位置是初值，位移有成本；结果作为一次 `batch(move…)` 提交，带着算的时候的版本号，库在这期间被改过就整次作废。间距 `[layout] spacing`。
 - **节点状态**：`[status.<名>]` 盖在实例覆盖之后、交互状态之前。`draft` 是虚线框、略淡；`merged`、`superseded` 已预留（淡下去），给以后的自动整理用。
 - 截图：`kb-app --p6-shots <目录>`（`shots/p6/`）。
+
+## 组件和手绘（包 P5 ②③）
+
+- **组件**：白板上不是笔记的东西（现在只有进度）。样子是 `[component.<kind>]`，字段和节点一样（卡片底 `fill`、边 `stroke`、圆角、`padding`、字 `title` / `body` / `tag`、尺寸 `size` 是世界单位）；`[component.<kind>_<状态>]` 盖在上面。画法在 kb-scene `components/`，白板上和聊天里的卡走同一段代码，只是尺寸单位不同（聊天里按逻辑像素）。
+- **进度**：标题一行；有明确分母时右上角写"2 / 5"，下面一条进度条（槽 `fill2`、条 `accent`、条高 `band`）和状态词；没有分母就不画条，右上角写状态词，下面写最近一条证据。存在疑问、阻塞用 `$red`，取消整体淡下去。七种风格各配了槽、条和边的颜色。
+- **手绘工具**：白板左下角一排图标按钮 `[ui.ink_bar]`：选择、画笔、荧光笔、橡皮擦、套索。左键归当前工具；触笔有压力就用，鼠标固定为 1。拖动中的笔迹只在界面临时状态里，抬笔发一条 `draw`（橡皮擦这一笔擦到的发一条 `erase`），各一次动作，Ctrl+Z 可撤销。套索圈住的卡变成选中，之后照常拖动。
+- **笔迹的样子**：`[stroke.pen]`、`[stroke.highlighter]` 的 `color`、`width`（世界单位，跟着白板缩放）、`alpha`（荧光笔半透明，整条一个多边形，自己叠的地方不加深）、`pressure`（压感对粗细的影响 0–1）。荧光笔压在画笔下面，笔迹都压在卡片上面。铅笔风格（`[pencil]` 不是干净线条）下画笔走铅笔笔触，荧光笔铺颗粒。`[stroke.eraser]` 的 `width` 是擦到的半径（屏幕像素），擦过还没松手的笔迹透明度乘它 `color` 的透明度；`[stroke.lasso]` 是套索的虚线。荧光笔颜色是 token `mark`，每种风格各配一个。
+- **采样和拟合**（kb-scene `ink/fit.rs`）：拖动时相邻点至少隔 `[stroke] sample` 屏幕像素；抬笔后每点和前后各 `smooth` 个点取平均，再按 `tolerance`（屏幕像素）用 Ramer–Douglas–Peucker 去点，只存控制点；画的时候 Catmull-Rom 按屏幕长度细分，放大后仍然圆滑。笔迹切成线段建 R 树（`ink/index.rs`），橡皮擦和视野剔除都查它。
+- **语义笔迹**（`ink/follow.rs`）：首尾距离不超过外接框对角线的 `[stroke] close` 倍就算圈，中心落在圈里的卡记成成员。卡移动后，圈按成员中心的外接框映射过去，圈和卡之间原来的空隙保持不变，手画的样子留着；拖动预览时圈也跟着走。成员都删了就照原样画。
+- 截图：`kb-app <库> --p5b-shots <目录>`（`shots/p5b/`）。
 
 ## 5.5 热重载
 

@@ -15,6 +15,7 @@ code_side  = "#E6D0D8"
 r_card     = 12
 font_title = "'ZCOOL QingKe HuangYou', 'Microsoft YaHei UI', sans-serif"
 font_hand  = "$font_title"
+mark       = "#F2C14E"
 
 [global]
 texture     = { kind = "noise", color = "#4F6FA326", spacing = 0 }
@@ -128,3 +129,8 @@ tracking = 7
 
 [map.label.2]
 tracking = 2
+
+[component.progress]
+fill2  = "#E6D0D8"
+accent = "#CF7A88"
+stroke = { color = "#CDC3D6" }

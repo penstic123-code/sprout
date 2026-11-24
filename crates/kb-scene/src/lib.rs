@@ -3,11 +3,13 @@
 
 pub mod board;
 pub mod budget;
+pub mod components;
 pub mod content;
 pub mod draw;
 pub mod edge;
 pub mod edge_hit;
 pub mod hit;
+pub mod ink;
 pub mod lod;
 pub mod map;
 pub mod measure;

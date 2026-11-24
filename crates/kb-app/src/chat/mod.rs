@@ -107,14 +107,23 @@ impl ChatPane {
     /// 一帧：画聊天栏，跑 egui 输入框之前先把 kb-ui 的部分画完。art 给嵌入白板的画面。
     pub fn frame(&mut self, ui: &mut Ui, snap: &Snapshot, theme: &Theme, win: [f32; 2], dpr: f32) -> Fields {
         // 只取嵌入白板的（区域、版本）（不复制整段消息文字）：art 闭包要在 view::draw 借走 self 时还能用。
-        let refs: Vec<Option<(Id, u64)>> = self.entries.iter().map(|e| if let Entry::Canvas { region, rev } = e { Some((*region, *rev)) } else { None }).collect();
+        let refs: Vec<Option<(bool, Id, u64)>> = self
+            .entries
+            .iter()
+            .map(|e| match e {
+                Entry::Canvas { region, rev } => Some((true, *region, *rev)),
+                Entry::Progress { component, rev } => Some((false, *component, *rev)),
+                _ => None,
+            })
+            .collect();
         let latest = self.latest.clone();
         let chat_canvas = theme.ui_style("chat_canvas", &[]);
         let margin = chat_canvas.size[0] * dpr;
         let bottom = (chat_canvas.tag.size * chat_canvas.tag.line_height + chat_canvas.padding) * dpr;
         let mut previews = std::mem::take(&mut self.previews);
         let mut art = |i: usize, size: [f32; 2]| match refs.get(i) {
-            Some(Some((region, rev))) => previews.art(snap, theme, *region, *rev, latest.contains(&i), size, margin, bottom, dpr as f64),
+            Some(Some((true, region, rev))) => previews.art(snap, theme, *region, *rev, latest.contains(&i), size, margin, bottom, dpr as f64),
+            Some(Some((false, comp, rev))) => previews.card(snap, theme, *comp, *rev, size, dpr),
             _ => None,
         };
         let fields = view::draw(ui, self, theme, win, dpr, snap.rev, &mut art);

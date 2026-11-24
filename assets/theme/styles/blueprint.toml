@@ -16,6 +16,7 @@ r_card     = 2
 font_body  = "'JetBrains Mono', 'Noto Sans SC', Consolas, 'Microsoft YaHei UI', monospace"
 font_title = "$font_body"
 font_hand  = "$font_body"
+mark       = "#E9C08F"
 
 [global]
 texture = { kind = "grid", color = "#DCE8F41C", spacing = 28 }
@@ -122,3 +123,8 @@ tracking = 10
 
 [map.label.2]
 tracking = 4
+
+[component.progress]
+fill2  = "#46688A"
+accent = "#D6E4F0"
+stroke = { color = "#B9CADA88" }

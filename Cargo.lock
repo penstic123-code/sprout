@@ -2534,6 +2534,7 @@ dependencies = [
  "kb-motion",
  "kb-theme",
  "rstar",
+ "serde_json",
 ]
 
 [[package]]

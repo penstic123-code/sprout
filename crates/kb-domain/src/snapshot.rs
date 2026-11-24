@@ -1,8 +1,8 @@
 //! 快照：某个版本的完整只读状态，画面只读它（architecture.md 第 4 节）。
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
-use crate::{link, Change, Id, Instance, Node, Region, Relation, RelationKind};
+use crate::{link, Change, Component, Id, Stroke, Instance, Node, Region, Relation, RelationKind};
 
 #[derive(Clone, Debug, Default)]
 pub struct Snapshot {
@@ -13,6 +13,9 @@ pub struct Snapshot {
     pub instances: Vec<Instance>,
     pub regions: HashMap<Id, Region>,
     pub relations: Vec<Relation>,
+    /// 组件和笔迹按 id 排（id 按时间递增，所以也是画的先后）。
+    pub components: BTreeMap<Id, Component>,
+    pub strokes: BTreeMap<Id, Stroke>,
 }
 
 impl Snapshot {
@@ -54,6 +57,22 @@ impl Snapshot {
                 }
                 if let Some(r) = after {
                     self.regions.insert(r.id, r.clone());
+                }
+            }
+            Change::Component { before, after } => {
+                if let Some(b) = before {
+                    self.components.remove(&b.id);
+                }
+                if let Some(c) = after {
+                    self.components.insert(c.id, c.clone());
+                }
+            }
+            Change::Stroke { before, after } => {
+                if let Some(b) = before {
+                    self.strokes.remove(&b.id);
+                }
+                if let Some(s) = after {
+                    self.strokes.insert(s.id, s.clone());
                 }
             }
             // 会话和消息不进快照。

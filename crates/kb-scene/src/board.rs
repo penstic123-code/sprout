@@ -14,7 +14,8 @@ use crate::{
     draw::{DrawList, Point, Rect},
     edge::{self, End},
     edge_hit::{self, Suggestion},
-    hit, lod,
+    components::{self, BuildCx},
+    hit, ink, lod,
     map::{self, Labels},
     node::NodeView,
     paper,
@@ -37,6 +38,8 @@ pub struct Board {
     shift: Motion<[f32; 2]>,
     /// 上一帧每个实例画在哪（命中检测用）。
     index: hit::Index,
+    /// 笔迹（含空间索引）。
+    ink: ink::Layer,
     /// 上一帧画出来的建议线（悬停出确认 / 拒绝按钮用）。
     suggestions: edge_hit::Lines,
     /// 区域、实例的样式覆盖解析结果，按（主题版本、快照版本）缓存：哪个变了都要重建。
@@ -68,6 +71,7 @@ impl Board {
             shift: Motion::default(),
             index: hit::Index::default(),
             suggestions: edge_hit::Lines::default(),
+            ink: ink::Layer::default(),
             patches: HashMap::new(),
             contents: HashMap::new(),
             patches_key: None,
@@ -92,6 +96,11 @@ impl Board {
     /// 上一帧画出来的全部建议线（截图找悬停位置用）。
     pub fn suggestion_lines(&self) -> &[Suggestion] {
         &self.suggestions.lines
+    }
+
+    /// 世界点附近的笔迹（橡皮擦）。
+    pub fn strokes_near(&self, p: [f64; 2], r: f64) -> Vec<Id> {
+        self.ink.near(p, r)
     }
 
     /// 和屏幕框重叠的实例。
@@ -222,6 +231,27 @@ impl Board {
                 }
             }
         }
+        // 组件（进度……）和卡片画在同一层，样子来自主题 [component.<kind>]。
+        for c in snap.components.values() {
+            let Some(kind) = components::find(&c.kind) else { continue };
+            let k = zoom * dpr;
+            let [w, h] = kind.size(theme).map(|v| v * k / 2.0);
+            let at = view.to_screen(c.pos).map(|v| v as f32);
+            let rect = [at[0] - w, at[1] - h, at[0] + w, at[1] + h];
+            if overlaps(rect, screen) {
+                kind.build(&c.data, &BuildCx { theme, rect, k, dpr, seed: c.id.seed() }, &mut items);
+            }
+        }
+        // 笔迹压在卡片上面；语义笔迹按成员现在的位置（含拖动预览）重建。
+        let at = |id: Id| {
+            let inst = snap.instances.iter().find(|i| i.id == id)?;
+            let d = match ui.drag {
+                Some((ids, d)) if ids.contains(&id) => d,
+                _ => [0.0, 0.0],
+            };
+            Some([inst.pos[0] + d[0], inst.pos[1] + d[1]])
+        };
+        self.ink.frame(snap, view, theme, ui.sketch, &at, &mut items);
         // 连线压在节点下面：节点画完才知道每个节点占多大，所以连线后算、插在节点前面。
         // 连线预算：先收集看得见的，排好序只画前 budget 条，其余聚合（budget.rs）。
         let near: HashSet<Id> = snap.instances.iter().filter(|i| ui.selected.contains(&i.id) || hovered == Some(i.id)).map(|i| i.node).collect();

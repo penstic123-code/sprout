@@ -34,6 +34,8 @@ pub enum ChatItem<'a> {
     /// 嵌入的白板；mark 是角上的标记（例如版本号）；stale = 嵌入的不是最新版（角上多一个"当前"按钮）；
     /// latest = 现在画的是最新版（按钮亮着）。
     Canvas { mark: &'a str, stale: bool, latest: bool },
+    /// 嵌入的进度卡（ProgressRef）：画面由 art 给，样子在主题 [component.progress]，高度取它的 size。
+    Progress,
 }
 
 /// 一条消息排好的样子，排版单位，相对消息左上角。
@@ -52,6 +54,8 @@ struct Looks {
     bubble: NodeStyle,
     tool: NodeStyle,
     canvas: NodeStyle,
+    /// 进度卡的高（排版单位）。
+    progress: f32,
 }
 
 impl Looks {
@@ -88,6 +92,7 @@ impl Ui<'_> {
             bubble: self.theme.ui_style("chat_bubble", &[]),
             tool: self.theme.ui_style("chat_tool", &[]),
             canvas: self.theme.ui_style("chat_canvas", &[]),
+            progress: self.theme.component_style("progress", "").size[1],
         };
         let d = self.dpr;
         // 右边始终让出滑块宽再加同样宽的空：气泡、预览卡不和滑块叠在一起，出现滚动条时也不用重排。
@@ -163,6 +168,15 @@ impl Ui<'_> {
                             ui.emit(Event::Picked(id, i));
                         }
                     }
+                    ChatItem::Progress => {
+                        let [x, yy] = at(0.0, y0);
+                        let card = [x, yy, right, yy + l.h * d];
+                        if let Some(pic) = art(i, [geom::width(card), geom::height(card)]) {
+                            for p in pic.iter() {
+                                ui.sink().push(geom::offset(p, [card[0], card[1]]));
+                            }
+                        }
+                    }
                 }
             }
         });
@@ -179,6 +193,7 @@ impl Ui<'_> {
         std::mem::discriminant(item).hash(&mut h);
         match item {
             ChatItem::User(t) | ChatItem::Ai(t) | ChatItem::Faint(t) | ChatItem::Canvas { mark: t, .. } => t.hash(&mut h),
+            ChatItem::Progress => {}
         }
         (width.to_bits(), self.theme.version).hash(&mut h);
         let key = h.finish();
@@ -274,5 +289,6 @@ fn lay(item: &ChatItem, width: f32, looks: &Looks, font: &str, m: &mut dyn Measu
             Laid { h: lines.len() as f32 * lh, w: f.width, lines }
         }
         ChatItem::Canvas { .. } => Laid { h: looks.canvas.size[1], ..Laid::default() },
+        ChatItem::Progress => Laid { h: looks.progress, ..Laid::default() },
     }
 }

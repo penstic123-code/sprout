@@ -65,7 +65,7 @@
 
 - 包：① 操作日志倒放 + 缓存，聊天里的旧白板显示当时的样子；② `progress` 组件 + `update_progress` + `ProgressRef`；③ `draw` 命令 + 笔迹绘制。
 - 退出：翻到 100 条操作之前的嵌入白板，半秒内显示且内容正确；笔迹可撤销。
-- 状态：包 ① 后端已合（b73223d）：只读命令 `read_canvas { canvas_id, rev }`，2000 节点的库里回放 100 条约 30 ms，命中缓存约 3 ms；缓存大小是知识库设置 `[replay] cache_size`（默认在 `assets/commands/defaults.toml`）。界面已接：预览卡画嵌入时那个版本（命令线程取 `read_canvas`，取到前安静的底、取到后淡入），不是最新版时角上有"当前"小按钮切到最新版（再点切回）；截图在 `shots/p5/`。已知局限：删掉的节点，其他笔记指向它的双链关系回放后不会恢复。包 ②③ 未开始。
+- 状态：包 ① 后端已合（b73223d）：只读命令 `read_canvas { canvas_id, rev }`，2000 节点的库里回放 100 条约 30 ms，命中缓存约 3 ms；缓存大小是知识库设置 `[replay] cache_size`（默认在 `assets/commands/defaults.toml`）。界面已接：预览卡画嵌入时那个版本（命令线程取 `read_canvas`，取到前安静的底、取到后淡入），不是最新版时角上有"当前"小按钮切到最新版（再点切回）；截图在 `shots/p5/`。已知局限：删掉的节点，其他笔记指向它的双链关系回放后不会恢复。包 ②③ 已做（分支 p5b）：`progress` 组件（Component trait 的第一个实现，kb-scene `components/`）+ 命令 `update_progress`（verified 只凭用户自评或问答）+ 聊天里的 `ProgressRef` 进度卡（按版本取 `read_component`）；手绘工具条（画笔、荧光笔、橡皮擦、套索）、命令 `draw` / `erase`、语义笔迹跟着成员走，设计在 [design/visual.md](design/visual.md)「组件和手绘」、[design/data.md](design/data.md) 3.3；截图在 `shots/p5b/`。待负责人看：进度卡和笔迹的样子；触笔压感没有真机试过（winit Touch 的 force）。
 
 ## P6 关系白板
 
