@@ -21,7 +21,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 | 文件监听 | notify | 9.0.0 | |
 | 快照发布 | arc-swap | 1.9.5 | |
 | MCP | rmcp | 3.11.0 | P7 才接 |
-| 模型 HTTP | reqwest | 0.13.5 | 直接调 Claude Messages API（流式 + 工具），不引入第三方 SDK |
+| 模型 HTTP | reqwest | 0.13.5 | 直接调 Claude Messages API（流式 + 工具），不引入第三方 SDK；阻塞版 + native-tls（系统 Schannel），kb-ai 用后台线程，不用 tokio |
 
 三个决定：
 

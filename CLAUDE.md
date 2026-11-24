@@ -31,7 +31,7 @@ When a change alters behaviour, update the one doc that owns that fact in the sa
 - An object on the canvas is one function (kind) plus a skin. Skins are theme data.
 - Tests: only round-trip, undo, concurrent write and crash recovery, plus the few a fix truly needs. Run the full set once per batch.
 - Don't open windows while the user is at the PC. Render offscreen to PNG to check visuals: several zoom levels, two window sizes.
-- Git: local commits only, never push. Add only your own files. End commit messages with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- Git: local commits only, never push. Agents share one index, so always commit with `git commit -- <your paths>` and never commit what others staged. Never run sed or line-ending rewrites over binary files (PNG). End commit messages with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 
 ## Before a commit
 
