@@ -10,6 +10,7 @@ mod patch;
 mod place;
 mod read;
 mod search;
+mod style;
 mod undo;
 
 pub const ALL: &[&dyn Command] = &[
@@ -20,6 +21,7 @@ pub const ALL: &[&dyn Command] = &[
     &connect::Connect,
     &read::Read,
     &search::Search,
+    &style::Style,
     &batch::Batch,
     &undo::Undo,
 ];

@@ -6,23 +6,19 @@ use rusqlite::{params, Connection};
 use crate::err::{fail, Res};
 
 pub fn put(c: &Connection, ch: &Change) -> Res<()> {
-    match ch {
-        Change::Instance { after: Some(i), .. } => {
-            let (w, h) = i.size.map_or((None, None), |s| (Some(s[0]), Some(s[1])));
-            c.execute(
-                "INSERT OR REPLACE INTO instance VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",
-                params![i.id.to_string(), i.node.to_string(), i.region.to_string(), i.parent.map(|p| p.to_string()), i.pos[0], i.pos[1], w, h, i.style],
-            )
-        }
-        Change::Instance { before: Some(i), after: None } => c.execute("DELETE FROM instance WHERE id=?1", [i.id.to_string()]),
-        Change::Region { after: Some(r), .. } => c.execute(
-            "INSERT OR REPLACE INTO region VALUES(?1,?2,?3,?4,?5,?6,?7)",
-            params![r.id.to_string(), r.name, r.bounds[0], r.bounds[1], r.bounds[2], r.bounds[3], r.style],
-        ),
-        Change::Region { before: Some(r), after: None } => c.execute("DELETE FROM region WHERE id=?1", [r.id.to_string()]),
-        _ => Ok(0),
-    }
-    .map_err(fail)?;
+    let run = || -> rusqlite::Result<usize> {
+        Ok(match ch {
+            Change::Instance { after: Some(i), .. } => {
+                let (w, h) = i.size.map_or((None, None), |s| (Some(s[0]), Some(s[1])));
+                c.prepare_cached("INSERT OR REPLACE INTO instance VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)")?.execute(params![i.id.to_string(), i.node.to_string(), i.region.to_string(), i.parent.map(|p| p.to_string()), i.pos[0], i.pos[1], w, h, i.style])?
+            }
+            Change::Instance { before: Some(i), after: None } => c.prepare_cached("DELETE FROM instance WHERE id=?1")?.execute([i.id.to_string()])?,
+            Change::Region { after: Some(r), .. } => c.prepare_cached("INSERT OR REPLACE INTO region VALUES(?1,?2,?3,?4,?5,?6,?7)")?.execute(params![r.id.to_string(), r.name, r.bounds[0], r.bounds[1], r.bounds[2], r.bounds[3], r.style])?,
+            Change::Region { before: Some(r), after: None } => c.prepare_cached("DELETE FROM region WHERE id=?1")?.execute([r.id.to_string()])?,
+            _ => 0,
+        })
+    };
+    run().map_err(fail)?;
     Ok(())
 }
 

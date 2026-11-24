@@ -8,12 +8,12 @@ use std::{
     sync::Arc,
 };
 
-use arc_swap::ArcSwap;
 use kb_domain::{link, Change, Id, Node, Note, OpStatus, Operation, Relation, RelationKind, Snapshot, StoreError};
 use rusqlite::Connection;
 
 use crate::{
     err::{fail, Res},
+    feed::Feed,
     filename, index, md, op_log, schema, sql_state,
 };
 
@@ -35,7 +35,7 @@ pub struct Core {
     paths: HashMap<Id, PathBuf>,
     /// 标题 -> 用了这个标题的笔记。只有恰好一篇时双链才解析得出来：重名不自动猜（plan.md 3.2）。
     titles: HashMap<String, Vec<Id>>,
-    published: Arc<ArcSwap<Snapshot>>,
+    published: Arc<Feed>,
 }
 
 pub fn db_path(vault: &Path) -> PathBuf {
@@ -47,10 +47,11 @@ impl Core {
         let notes = vault.join("notes");
         fs::create_dir_all(&notes).and_then(|_| fs::create_dir_all(vault.join(".kb"))).map_err(fail)?;
         let conn = Connection::open(db_path(vault)).map_err(fail)?;
+        configure(&conn)?;
         conn.query_row("PRAGMA journal_mode=WAL", [], |_| Ok(())).map_err(fail)?;
         conn.execute_batch(schema::SQL).map_err(fail)?;
         conn.execute("INSERT OR IGNORE INTO meta VALUES('rev',0)", []).map_err(fail)?;
-        let rev = conn.query_row("SELECT v FROM meta WHERE k='rev'", [], |r| r.get::<_, i64>(0)).map_err(fail)? as u64;
+        let rev = meta_rev(&conn)?;
         let mut core = Core {
             conn,
             notes,
@@ -58,7 +59,7 @@ impl Core {
             snap: Snapshot::default(),
             paths: HashMap::new(),
             titles: HashMap::new(),
-            published: Arc::new(ArcSwap::from_pointee(Snapshot::default())),
+            published: Arc::new(Feed::new(Snapshot::default())),
         };
         core.rebuild()?;
         // 启动时发现 pending 操作：重做第 4、5 步（plan.md 4.2）。
@@ -68,13 +69,25 @@ impl Core {
         Ok(core)
     }
 
-    pub fn published(&self) -> Arc<ArcSwap<Snapshot>> {
+    pub fn published(&self) -> Arc<Feed> {
         self.published.clone()
     }
 
-    /// 在一个事务里做 `f`；出错回滚。
+    /// 别的进程（kb-cli、另一个窗口）写过这个库：全局序号以 meta 表为准，落后了就重读全部状态。
+    /// 写入线程空闲时定期调用，写入前也调用一次。
+    pub fn sync(&mut self) -> Res<()> {
+        let rev = meta_rev(&self.conn)?;
+        if rev != self.rev {
+            self.rev = rev;
+            self.rebuild()?;
+        }
+        Ok(())
+    }
+
+    /// 在一个事务里做 `f`；出错回滚。IMMEDIATE：一开始就拿写锁，
+    /// 免得 WAL 下"先读后写"升级失败（那种失败不走 busy_timeout 的等待）。
     fn txn<T>(&mut self, f: impl FnOnce(&mut Self) -> Res<T>) -> Res<T> {
-        self.conn.execute_batch("BEGIN").map_err(fail)?;
+        self.conn.execute_batch("BEGIN IMMEDIATE").map_err(fail)?;
         match f(self) {
             Ok(v) => self.conn.execute_batch("COMMIT").map(|_| v).map_err(fail),
             Err(e) => {
@@ -121,6 +134,7 @@ impl Core {
     }
 
     pub fn apply_until(&mut self, op: &Operation, step: Step) -> Res<u64> {
+        self.sync()?;
         if let Some(done) = op_log::get(&self.conn, &op.id)? {
             return Ok(done.rev);
         }
@@ -139,6 +153,11 @@ impl Core {
     fn log(&mut self, op: &Operation) -> Res<u64> {
         let rev = self.rev + 1;
         self.txn(|s| {
+            // sync 之后、拿到写锁之前，别的进程可能又写了一次。
+            let current = meta_rev(&s.conn)?;
+            if current != s.rev {
+                return Err(StoreError::Conflict { current });
+            }
             op_log::insert(&s.conn, rev, op)?;
             for ch in &op.changes {
                 sql_state::put(&s.conn, ch)?;
@@ -198,6 +217,12 @@ impl Core {
 
     /// 把改动并进内存快照和索引表。
     fn absorb(&mut self, changes: &[Change]) -> Res<()> {
+        // 先登记这次操作里所有笔记的标题：同一次操作里互相链接的笔记，不论先后都能连上。
+        for ch in changes {
+            if let Change::Note { after: Some(n), .. } = ch {
+                self.register(n.node.id, &n.node.title);
+            }
+        }
         for ch in changes {
             match ch {
                 Change::Note { before, after } => {
@@ -242,11 +267,8 @@ impl Core {
     /// 双链按标题解析：写入这一刻能找到的就连上。之后才建的同名笔记要等下次重建才连上。
     fn put_note(&mut self, note: Note) -> Res<()> {
         let Node { id, title, body, .. } = &note.node;
-        // rebuild 时标题已全部登记；正常写入时在这里登记自己。
-        let same = self.titles.entry(title.clone()).or_default();
-        if !same.contains(id) {
-            same.push(*id);
-        }
+        // rebuild 时标题已全部登记；正常写入时在这里登记自己（drop_note 刚把旧的去掉）。
+        self.register(*id, title);
         let mut rels: Vec<Relation> = Vec::new();
         for t in link::titles(body) {
             let to = match self.titles.get(t).map(Vec::as_slice) {
@@ -265,7 +287,23 @@ impl Core {
         Ok(())
     }
 
-    fn publish(&self) {
-        self.published.store(Arc::new(self.snap.clone()));
+    fn register(&mut self, id: Id, title: &str) {
+        let same = self.titles.entry(title.to_string()).or_default();
+        if !same.contains(&id) {
+            same.push(id);
+        }
     }
+
+    fn publish(&self) {
+        self.published.publish(self.snap.clone());
+    }
+}
+
+/// 每条连接都要的设置：外键默认是关的；跨进程抢锁时最多等 5 秒，而不是立即报错。
+pub fn configure(c: &Connection) -> Res<()> {
+    c.execute_batch("PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;").map_err(fail)
+}
+
+fn meta_rev(c: &Connection) -> Res<u64> {
+    c.query_row("SELECT v FROM meta WHERE k='rev'", [], |r| r.get::<_, i64>(0)).map(|v| v as u64).map_err(fail)
 }

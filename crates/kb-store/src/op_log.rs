@@ -16,21 +16,19 @@ fn from_word<T: serde::de::DeserializeOwned>(s: String) -> Res<T> {
 pub fn insert(c: &Connection, rev: u64, op: &Operation) -> Res<()> {
     let forward = serde_json::to_string(&op.changes).map_err(fail)?;
     let inverse = serde_json::to_string(&invert_all(&op.changes)).map_err(fail)?;
-    c.execute(
-        "INSERT INTO op_log VALUES(?1,?2,?3,?4,?5,'pending',?6,?7)",
-        params![rev as i64, op.id, word(&op.actor), op.session, op.undoes, forward, inverse],
-    )
-    .map_err(fail)?;
+    c.prepare_cached("INSERT INTO op_log VALUES(?1,?2,?3,?4,?5,'pending',?6,?7)")
+        .and_then(|mut s| s.execute(params![rev as i64, op.id, word(&op.actor), op.session, op.undoes, forward, inverse]))
+        .map_err(fail)?;
     Ok(())
 }
 
 pub fn mark_rev(c: &Connection, rev: u64, status: OpStatus) -> Res<()> {
-    c.execute("UPDATE op_log SET status=?2 WHERE rev=?1", params![rev as i64, word(&status)]).map_err(fail)?;
+    c.prepare_cached("UPDATE op_log SET status=?2 WHERE rev=?1").and_then(|mut s| s.execute(params![rev as i64, word(&status)])).map_err(fail)?;
     Ok(())
 }
 
 pub fn mark_id(c: &Connection, id: &str, status: OpStatus) -> Res<()> {
-    c.execute("UPDATE op_log SET status=?2 WHERE id=?1", params![id, word(&status)]).map_err(fail)?;
+    c.prepare_cached("UPDATE op_log SET status=?2 WHERE id=?1").and_then(|mut s| s.execute(params![id, word(&status)])).map_err(fail)?;
     Ok(())
 }
 
@@ -56,7 +54,7 @@ fn record(r: &Row) -> rusqlite::Result<Res<OpRecord>> {
 }
 
 fn query(c: &Connection, filter: &str, arg: &dyn rusqlite::ToSql) -> Res<Vec<OpRecord>> {
-    let mut st = c.prepare(&format!("SELECT {COLS} FROM op_log WHERE {filter} ORDER BY rev")).map_err(fail)?;
+    let mut st = c.prepare_cached(&format!("SELECT {COLS} FROM op_log WHERE {filter} ORDER BY rev")).map_err(fail)?;
     let rows = st.query_map([arg], record).map_err(fail)?;
     rows.map(|r| r.map_err(fail)?).collect()
 }

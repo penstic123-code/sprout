@@ -3,6 +3,7 @@
 
 mod core;
 mod err;
+mod feed;
 mod filename;
 mod index;
 pub mod md;
@@ -12,4 +13,5 @@ mod sql_state;
 mod vault;
 
 pub use core::{Core, Step};
+pub use feed::Feed;
 pub use vault::Vault;
