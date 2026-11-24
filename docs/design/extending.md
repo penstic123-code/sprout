@@ -23,9 +23,12 @@ trait Component {            // 组件
 }
 trait Command {              // 工具命令
     fn name(&self) -> &str;
-    fn schema(&self) -> Schema;                        // 自动变成 AI 工具、MCP 工具、CLI 参数
+    fn schema(&self) -> Value;                         // JSON Schema，自动变成 AI 工具、MCP 工具、CLI 帮助
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan>;   // Cx = 快照 + 存储接口（撤销要查日志）；Plan = 一组 Change + 给调用方的输出 + 可选的 undoes
 }
+// Command::schema() 是 JSON Schema（type 为 object，顶层 description 是命令用途），
+// 用 kb-command `schema.rs` 的 obj / string / integer / one_of / array / pair 助手在命令自己的文件里声明。
+// Engine 执行前和 batch 每一步都按它校验；只支持 object、string、integer、number、boolean、array、enum、required。
 trait Layout {               // 布局
     fn name(&self) -> &str;
     fn run(&self, input: &LayoutInput) -> Vec<(InstanceId, Point)>;
