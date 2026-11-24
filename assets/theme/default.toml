@@ -50,6 +50,10 @@ lift   = 3
 shadow = { blur = 18, dy = 6, color = "#3E3A3524" }
 stroke = { width = 1.8 }
 
+# 选中：描边加粗换成墨色；框选的框也用这里的描边。
+[state.selected]
+stroke = { color = "$ink", width = 2.4 }
+
 [node.dot]
 fixed   = 1
 size    = [8, 8]

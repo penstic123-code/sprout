@@ -9,19 +9,20 @@ use kb_motion::Motion;
 use kb_theme::{Lod, NodePatch, NodeStyle, Theme};
 
 use crate::{
-    draw::{DrawList, Rect},
+    draw::{DrawList, Point, Prim, Rect},
     edge, hit, lod,
     node::NodeView,
     shape,
+    ui::{EditBox, Ui},
     viewport::Viewport,
 };
 
 pub struct Board {
     lod: Lod,
-    hovered: Option<u64>,
+    hovered: Option<Id>,
     motion: Motion<NodeStyle>,
-    /// 上一帧每个实例画在哪（命中检测用），按绘制顺序。
-    rects: Vec<(u64, Rect)>,
+    /// 上一帧每个实例画在哪（命中检测用）。
+    index: hit::Index,
     /// 区域、实例的样式覆盖解析结果，按（主题版本、快照版本）缓存：哪个变了都要重建。
     patches: HashMap<Id, Option<NodePatch>>,
     patches_key: Option<(u64, u64)>,
@@ -29,6 +30,8 @@ pub struct Board {
 
 pub struct Frame {
     pub list: DrawList,
+    /// 正在编辑的卡片这一帧的位置（它在视野外就没有）。
+    pub edit: Option<EditBox>,
     /// 还有过渡在跑：调用方继续请求重绘；否则静止不刷新。
     pub animating: bool,
 }
@@ -39,7 +42,7 @@ impl Board {
             lod: lod::level(zoom, &theme.lod, Lod::Dot),
             hovered: None,
             motion: Motion::default(),
-            rects: Vec::new(),
+            index: hit::Index::default(),
             patches: HashMap::new(),
             patches_key: None,
         }
@@ -49,16 +52,26 @@ impl Board {
         self.lod
     }
 
+    /// 屏幕点下最上面的实例（按上一帧画的位置）。
+    pub fn top(&self, p: Point) -> Option<Id> {
+        self.index.top(p)
+    }
+
+    /// 和屏幕框重叠的实例。
+    pub fn within(&self, r: Rect) -> Vec<Id> {
+        self.index.within(r)
+    }
+
     pub fn set_reduced_motion(&mut self, on: bool) {
         self.motion.reduced = on;
     }
 
-    /// cursor：鼠标的屏幕位置（不在白板上时为 None）。now：秒。
-    pub fn frame(&mut self, snap: &Snapshot, view: &Viewport, theme: &Theme, cursor: Option<[f32; 2]>, now: f64) -> Frame {
+    /// ui：界面的临时状态（悬停、选中、拖动预览、框选、编辑）。now：秒。
+    pub fn frame(&mut self, snap: &Snapshot, view: &Viewport, theme: &Theme, ui: &Ui, now: f64) -> Frame {
         let level = lod::level(view.zoom, &theme.lod, self.lod);
         let lod_changed = level != self.lod;
         self.lod = level;
-        let hovered = cursor.and_then(|p| hit::top(&self.rects, p));
+        let hovered = ui.cursor.and_then(|p| self.index.top(p));
         let hover_changed = [self.hovered, hovered];
         self.hovered = hovered;
         let key = Some((theme.version, snap.rev));
@@ -69,13 +82,17 @@ impl Board {
 
         let (zoom, dpr) = (view.zoom as f32, view.dpr as f32);
         let screen = [0.0, 0.0, view.size[0] as f32, view.size[1] as f32];
-        let center = |pos: [f64; 2]| view.to_screen(pos).map(|v| v as f32);
+        // 被拖动的实例按预览位置画，连线跟着走。
+        let pos_of = |inst: &kb_domain::Instance| {
+            let d = if ui.selected.contains(&inst.id) { ui.drag } else { [0.0, 0.0] };
+            view.to_screen([inst.pos[0] + d[0], inst.pos[1] + d[1]]).map(|v| v as f32)
+        };
         let mut items = Vec::new();
 
         // 连线在最下面。节点 id → 第一个实例的中心。
         let mut at: HashMap<Id, [f32; 2]> = HashMap::with_capacity(snap.instances.len());
         for inst in &snap.instances {
-            at.entry(inst.node).or_insert_with(|| center(inst.pos));
+            at.entry(inst.node).or_insert_with(|| pos_of(inst));
         }
         for rel in &snap.relations {
             let (Some(&a), Some(&b), Some(style)) = (at.get(&rel.from), at.get(&rel.to), theme.edge.get(rel.kind.theme_key())) else {
@@ -90,18 +107,26 @@ impl Board {
         // 节点。悬停的那个最后画，压在别人上面。
         let mut rects = Vec::with_capacity(snap.instances.len());
         let mut top = Vec::new();
+        let mut edit = None;
         for inst in &snap.instances {
             let Some(node) = snap.nodes.get(&inst.node) else { continue };
             let key = inst.id.seed();
+            let hover = hovered == Some(inst.id);
+            let selected = ui.selected.contains(&inst.id);
             let region = self.patches.get(&inst.region).and_then(Option::as_ref);
             let own = self.patches.get(&inst.id).and_then(Option::as_ref);
-            let states: &[&str] = if hovered == Some(key) { &["hover"] } else { &[] };
+            let states: &[&str] = match (hover, selected) {
+                (true, true) => &["hover", "selected"],
+                (true, false) => &["hover"],
+                (false, true) => &["selected"],
+                (false, false) => &[],
+            };
             let look = theme.look(level, &node.kind, region, own, states);
             let mut target = look.style;
             target.radius = shape::radius(look.skin.shape, target.radius, target.size);
             let cause = if lod_changed {
                 "lod"
-            } else if hover_changed.contains(&Some(key)) {
+            } else if hover_changed.contains(&Some(inst.id)) {
                 "hover"
             } else {
                 "default"
@@ -110,7 +135,7 @@ impl Board {
             let view = NodeView {
                 style: &style,
                 skin: look.skin,
-                center: center(inst.pos),
+                center: pos_of(inst),
                 zoom,
                 dpr,
                 title: &node.title,
@@ -119,11 +144,15 @@ impl Board {
                 font: &theme.global.font,
                 pencil: &theme.pencil,
                 seed: key,
+                editing: ui.editing == Some(inst.id),
             };
             let rect = view.rect();
             if overlaps(rect, screen) {
-                view.paint(if hovered == Some(key) { &mut top } else { &mut items });
-                rects.push((key, rect));
+                if view.editing {
+                    edit = Some(view.edit_box());
+                }
+                view.paint(if hover { &mut top } else { &mut items });
+                rects.push((inst.id, rect));
             }
         }
         items.append(&mut top);
@@ -132,8 +161,13 @@ impl Board {
             let r = rects.remove(i);
             rects.push(r);
         }
-        self.rects = rects;
-        Frame { list: DrawList { background: theme.global.background.0, items }, animating: self.motion.sweep() }
+        self.index = hit::Index::new(&rects);
+        if let Some(m) = ui.marquee {
+            // 框选的框用"选中"状态的描边。
+            let sel = theme.look(level, "note", None, None, &["selected"]).style.stroke;
+            items.push(Prim::Stroke { rect: m, radius: 0.0, color: sel.color.0, width: sel.width * dpr });
+        }
+        Frame { list: DrawList { background: theme.global.background.0, items }, edit, animating: self.motion.sweep() }
     }
 }
 

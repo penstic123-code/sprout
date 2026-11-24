@@ -8,8 +8,12 @@
 //!   kb-app --theme <文件>     用户主题文件（默认是程序旁边的 theme.toml）
 
 mod demo;
+mod edit;
+mod egui_layer;
 mod fake;
 mod focus;
+mod interact;
+mod ops;
 mod shots;
 mod surface;
 mod themes;
@@ -30,7 +34,7 @@ fn main() {
 
     let files = themes::Files::new(arg("--theme").map(Into::into));
     // 假数据和知识库都通过 Feed 给画面：画面只管"拿最新快照、有更新就重画"。
-    let (feed, _vault) = if args.iter().any(|a| a == "--fake") {
+    let (feed, vault) = if args.iter().any(|a| a == "--fake") {
         (Arc::new(Feed::new(fake::snapshot())), None)
     } else {
         let v = vault::open(folder);
@@ -38,6 +42,6 @@ fn main() {
     };
     match arg("--shots") {
         Some(dir) => shots::run(&feed.load_full(), &files, dir.as_ref()),
-        None => window::run(feed, files, arg("--close").and_then(|s| s.parse().ok())),
+        None => window::run(feed, vault.map(|v| kb_command::Engine::new(v)), files, arg("--close").and_then(|s| s.parse().ok())),
     }
 }

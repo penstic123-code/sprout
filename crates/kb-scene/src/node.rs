@@ -5,6 +5,7 @@ use kb_theme::{NodeStyle, Part, Pencil, Skin, TextStyle};
 
 use crate::{
     draw::{Align, Color, Prim, Rect, Text},
+    ui::{EditBox, Slot},
     outline,
     pencil::Pen,
     shape, skins,
@@ -23,6 +24,8 @@ pub struct NodeView<'a> {
     pub font: &'a str,
     pub pencil: &'a Pencil,
     pub seed: u64,
+    /// 正在编辑：文字交给输入框画，这里不画。
+    pub editing: bool,
 }
 
 impl NodeView<'_> {
@@ -39,6 +42,30 @@ impl NodeView<'_> {
         let [cx, cy] = self.center;
         let cy = cy - s.lift * u;
         [cx - w / 2.0, cy - h / 2.0, cx + w / 2.0, cy + h / 2.0]
+    }
+
+    /// 标题、正文、标签的上沿（尺寸单位，相对卡片顶）。
+    fn slot_tops(&self) -> (f32, f32, f32) {
+        let s = self.style;
+        let line = |t: &TextStyle| t.size * t.line_height;
+        let free = (s.size[1] - line(&s.title)) / 2.0;
+        let title_y = if shape::centered(self.skin.shape) { free } else { s.padding.min(free) };
+        (title_y, title_y + line(&s.title) + s.padding, s.size[1] - s.padding - line(&s.tag))
+    }
+
+    /// 编辑框要盖住的两块：标题行和正文区（屏幕像素）。
+    pub fn edit_box(&self) -> EditBox {
+        let s = self.style;
+        let k = self.unit() * s.scale;
+        let r = self.rect();
+        let (title_y, body_y, _) = self.slot_tops();
+        let (x0, x1) = (r[0] + s.padding * k, r[2] - s.padding * k);
+        let color = |t: &TextStyle| [t.color.0[0], t.color.0[1], t.color.0[2], t.color.0[3] * t.opacity * s.opacity];
+        EditBox {
+            card: r,
+            title: Slot { rect: [x0, r[1] + title_y * k, x1, r[1] + (title_y + s.title.size * s.title.line_height) * k], size: s.title.size * k, color: color(&s.title) },
+            body: Slot { rect: [x0, r[1] + body_y * k, x1, r[3] - s.padding * k], size: s.body.size * k, color: color(&s.body) },
+        }
     }
 
     pub fn paint(&self, out: &mut Vec<Prim>) {
@@ -63,13 +90,9 @@ impl NodeView<'_> {
         // 文字按尺寸单位排，左上角对齐到卡片里。
         let centered = shape::centered(self.skin.shape);
         let align = if centered { Align::Center } else { Align::Start };
-        let line = |t: &TextStyle| t.size * t.line_height;
-        let free = (s.size[1] - line(&s.title)) / 2.0;
-        let title_y = if centered { free } else { s.padding.min(free) };
-        let body_y = title_y + line(&s.title) + s.padding;
-        let tag_y = s.size[1] - s.padding - line(&s.tag);
-        // 只画皮肤声明的内容槽。
-        for part in &self.skin.slots {
+        let (title_y, body_y, tag_y) = self.slot_tops();
+        // 只画皮肤声明的内容槽；编辑中的卡片文字由输入框画。
+        for part in self.skin.slots.iter().filter(|_| !self.editing) {
             let (text, style, y) = match part {
                 Part::Title => (self.title, &s.title, title_y),
                 Part::Body => (self.body, &s.body, body_y),

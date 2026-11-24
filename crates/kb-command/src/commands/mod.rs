@@ -9,6 +9,7 @@ mod move_;
 mod patch;
 mod place;
 mod read;
+mod redo;
 mod search;
 mod style;
 mod undo;
@@ -24,6 +25,7 @@ pub const ALL: &[&dyn Command] = &[
     &style::Style,
     &batch::Batch,
     &undo::Undo,
+    &redo::Redo,
 ];
 
 pub fn find(name: &str) -> Option<&'static dyn Command> {

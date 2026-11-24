@@ -1,7 +1,45 @@
-//! 命中检测：屏幕点落在哪个节点上。按上一帧画出来的位置算，后画的在上面。
+//! 命中检测：屏幕点、屏幕框落在哪些节点上。按上一帧画出来的矩形建 R 树，
+//! 重叠时后画的在上面（绘制顺序号大的赢）。
+
+use kb_domain::Id;
+use rstar::{AABB, RTree, RTreeObject};
 
 use crate::draw::{Point, Rect};
 
-pub fn top(rects: &[(u64, Rect)], p: Point) -> Option<u64> {
-    rects.iter().rev().find(|(_, r)| p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3]).map(|(k, _)| *k)
+struct Entry {
+    id: Id,
+    /// 绘制顺序，越大越靠上。
+    order: usize,
+    rect: Rect,
+}
+
+impl RTreeObject for Entry {
+    type Envelope = AABB<[f32; 2]>;
+
+    fn envelope(&self) -> Self::Envelope {
+        AABB::from_corners([self.rect[0], self.rect[1]], [self.rect[2], self.rect[3]])
+    }
+}
+
+#[derive(Default)]
+pub struct Index {
+    tree: RTree<Entry>,
+}
+
+impl Index {
+    /// rects 按绘制顺序，最后一个在最上面。
+    pub fn new(rects: &[(Id, Rect)]) -> Self {
+        let entries = rects.iter().enumerate().map(|(order, &(id, rect))| Entry { id, order, rect }).collect();
+        Self { tree: RTree::bulk_load(entries) }
+    }
+
+    pub fn top(&self, p: Point) -> Option<Id> {
+        self.tree.locate_in_envelope_intersecting(AABB::from_point(p)).max_by_key(|e| e.order).map(|e| e.id)
+    }
+
+    /// 和屏幕框 r 有重叠的所有节点。
+    pub fn within(&self, r: Rect) -> Vec<Id> {
+        let env = AABB::from_corners([r[0].min(r[2]), r[1].min(r[3])], [r[0].max(r[2]), r[1].max(r[3])]);
+        self.tree.locate_in_envelope_intersecting(env).map(|e| e.id).collect()
+    }
 }

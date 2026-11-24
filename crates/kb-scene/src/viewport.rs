@@ -21,6 +21,10 @@ impl Viewport {
         [p[0] * self.scale() + self.pan[0], p[1] * self.scale() + self.pan[1]]
     }
 
+    pub fn to_world(&self, p: [f64; 2]) -> [f64; 2] {
+        [(p[0] - self.pan[0]) / self.scale(), (p[1] - self.pan[1]) / self.scale()]
+    }
+
     /// 以屏幕点为中心缩放：那一点下的世界坐标缩放前后不动。
     pub fn zoom_at(&mut self, at: [f64; 2], factor: f64, range: [f64; 2]) {
         let s = self.scale();

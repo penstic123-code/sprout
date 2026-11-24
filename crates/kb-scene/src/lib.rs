@@ -11,9 +11,11 @@ pub mod node;
 pub mod outline;
 pub mod pencil;
 pub mod shape;
+pub mod ui;
 pub mod skins;
 pub mod viewport;
 
 pub use board::Board;
 pub use draw::DrawList;
+pub use ui::Ui;
 pub use viewport::Viewport;

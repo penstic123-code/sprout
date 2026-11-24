@@ -31,7 +31,7 @@ impl Command for Batch {
         let mut changes = Vec::new();
         let mut outputs = Vec::new();
         for s in a.commands {
-            let cmd = find(&s.name).filter(|c| !matches!(c.name(), "undo" | "batch")).ok_or_else(|| format!("批量里不能用命令：{}", s.name))?;
+            let cmd = find(&s.name).filter(|c| !matches!(c.name(), "undo" | "redo" | "batch")).ok_or_else(|| format!("批量里不能用命令：{}", s.name))?;
             let p = cmd.plan(cx, s.args)?;
             changes.extend(p.changes);
             outputs.push(p.output);

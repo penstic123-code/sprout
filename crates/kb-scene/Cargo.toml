@@ -9,3 +9,4 @@ publish.workspace = true
 kb-domain.workspace = true
 kb-theme.workspace = true
 kb-motion.workspace = true
+rstar.workspace = true

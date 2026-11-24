@@ -1,0 +1,135 @@
+//! 画布上的鼠标手势：单击选中、Shift 多选、拖动卡片、空白处框选、双击。
+//! 只管手势和选中状态，不画、不写库：松手时把"该做什么"交给调用方（Action）。
+//! 命中查询问白板（R 树）。位置都是屏幕物理像素。
+
+use std::{collections::HashSet, time::{Duration, Instant}};
+
+use kb_domain::Id;
+use kb_scene::{Board, Viewport, draw::Rect};
+
+/// 两次按下算双击的最大间隔（和 Windows 默认的双击时间一致）和最大位移（物理像素）。
+const DOUBLE_CLICK: Duration = Duration::from_millis(500);
+const DOUBLE_SLOP: f64 = 6.0;
+/// 按下后移动超过这么远才算拖动，免得手抖把单击变成拖动。
+const DRAG_SLOP: f64 = 4.0;
+
+pub enum Action {
+    /// 把选中的实例平移 delta（世界单位）。
+    Move(Vec<Id>, [f64; 2]),
+    /// 空白处双击：在这个世界位置建卡。
+    Create([f64; 2]),
+    /// 双击某张卡：编辑它。
+    Edit(Id),
+}
+
+enum Gesture {
+    Idle,
+    /// 按在卡片上。collapse：按下时这张已经在多选里，没拖动就松手的话选中收窄到它（Shift 则取消它）。
+    Drag { start: [f64; 2], now: [f64; 2], id: Id, collapse: bool, moved: bool },
+    Marquee { start: [f64; 2], now: [f64; 2], base: HashSet<Id> },
+}
+
+pub struct Interact {
+    gesture: Gesture,
+    pub selected: HashSet<Id>,
+    last_click: Option<(Instant, [f64; 2])>,
+}
+
+fn dist(a: [f64; 2], b: [f64; 2]) -> f64 {
+    (a[0] - b[0]).hypot(a[1] - b[1])
+}
+
+impl Interact {
+    pub fn new() -> Self {
+        Self { gesture: Gesture::Idle, selected: HashSet::new(), last_click: None }
+    }
+
+    pub fn press(&mut self, p: [f64; 2], shift: bool, board: &Board, view: &Viewport, at: Instant) -> Option<Action> {
+        let hit = board.top(p.map(|v| v as f32));
+        if self.last_click.take().is_some_and(|(t, q)| at - t <= DOUBLE_CLICK && dist(p, q) <= DOUBLE_SLOP) {
+            self.gesture = Gesture::Idle;
+            return Some(match hit {
+                Some(id) => {
+                    self.selected = HashSet::from([id]);
+                    Action::Edit(id)
+                }
+                None => Action::Create(view.to_world(p)),
+            });
+        }
+        self.last_click = Some((at, p));
+        self.gesture = match hit {
+            Some(id) => {
+                let collapse = self.selected.contains(&id);
+                if !collapse {
+                    if !shift {
+                        self.selected.clear();
+                    }
+                    self.selected.insert(id);
+                }
+                Gesture::Drag { start: p, now: p, id, collapse, moved: false }
+            }
+            None => {
+                let base = if shift { self.selected.clone() } else { HashSet::new() };
+                self.selected = base.clone();
+                Gesture::Marquee { start: p, now: p, base }
+            }
+        };
+        None
+    }
+
+    pub fn moved(&mut self, p: [f64; 2], board: &Board) {
+        match &mut self.gesture {
+            Gesture::Idle => {}
+            Gesture::Drag { start, now, moved, .. } => {
+                *now = p;
+                *moved |= dist(*start, p) > DRAG_SLOP;
+            }
+            Gesture::Marquee { start, now, base } => {
+                *now = p;
+                let r = [start[0], start[1], p[0], p[1]].map(|v| v as f32);
+                self.selected = base.iter().copied().chain(board.within(r)).collect();
+            }
+        }
+    }
+
+    pub fn release(&mut self, shift: bool, view: &Viewport) -> Option<Action> {
+        match std::mem::replace(&mut self.gesture, Gesture::Idle) {
+            Gesture::Drag { moved: true, start, now, .. } => {
+                let s = view.scale();
+                Some(Action::Move(self.selected.iter().copied().collect(), [(now[0] - start[0]) / s, (now[1] - start[1]) / s]))
+            }
+            Gesture::Drag { id, collapse: true, .. } => {
+                if shift {
+                    self.selected.remove(&id);
+                } else {
+                    self.selected = HashSet::from([id]);
+                }
+                None
+            }
+            _ => None,
+        }
+    }
+
+    /// 拖动中选中卡片的预览偏移（世界单位）；没在拖就是零。
+    pub fn drag_offset(&self, view: &Viewport) -> [f64; 2] {
+        match self.gesture {
+            Gesture::Drag { moved: true, start, now, .. } => {
+                let s = view.scale();
+                [(now[0] - start[0]) / s, (now[1] - start[1]) / s]
+            }
+            _ => [0.0, 0.0],
+        }
+    }
+
+    pub fn marquee(&self) -> Option<Rect> {
+        match self.gesture {
+            Gesture::Marquee { start, now, .. } => Some([start[0].min(now[0]), start[1].min(now[1]), start[0].max(now[0]), start[1].max(now[1])].map(|v| v as f32)),
+            _ => None,
+        }
+    }
+
+    /// 正在拖动或框选（此时不算悬停）。
+    pub fn busy(&self) -> bool {
+        !matches!(self.gesture, Gesture::Idle)
+    }
+}

@@ -120,3 +120,24 @@ fn undo_conflicts_when_changed_later() {
     drop(e);
     let _ = fs::remove_dir_all(&dir);
 }
+
+/// 撤销再重做回到做完的状态；重做是一次新操作，自己也能撤销；同一次撤销不能重做两遍。
+#[test]
+fn redo_reapplies_and_can_be_undone() {
+    let dir = temp("redo");
+    let e = engine(&dir);
+    let ctx = Ctx::new(Actor::Cli);
+    let run = |name: &str, args: Value| e.exec(name, args, &ctx);
+    run("create", json!({ "title": "甲", "body": "0" })).unwrap();
+    let op = run("patch", json!({ "node": "甲", "body": "1" })).unwrap()["op"].as_str().unwrap().to_string();
+    let body = || e.store().snapshot().nodes.values().next().unwrap().body.clone();
+    run("undo", json!({ "op": op })).unwrap();
+    assert_eq!(body(), "0");
+    let redo = run("redo", json!({ "op": op })).unwrap()["op"].as_str().unwrap().to_string();
+    assert_eq!(body(), "1");
+    assert!(run("redo", json!({ "op": op })).is_err());
+    run("undo", json!({ "op": redo })).unwrap();
+    assert_eq!(body(), "0");
+    drop(e);
+    let _ = fs::remove_dir_all(&dir);
+}
