@@ -4,15 +4,9 @@
 use std::{fmt, sync::atomic::AtomicBool};
 
 use kb_domain::{Block, Role};
-use serde_json::Value;
 
-/// 给模型看的一个工具：名字、说明、参数的 JSON Schema。
-#[derive(Clone, Debug)]
-pub struct ToolDef {
-    pub name: String,
-    pub description: String,
-    pub schema: Value,
-}
+/// 给模型看的一个工具：定义在命令层，AI 和 MCP 共用。
+pub use kb_command::ToolSpec as ToolDef;
 
 /// 一轮请求 = 系统提示（若干段）+ 工具定义 + 最近消息。
 pub struct TurnRequest {

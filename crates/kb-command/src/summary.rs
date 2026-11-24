@@ -38,3 +38,15 @@ pub fn canvas_summary(snap: &Snapshot, canvas: Option<Id>, max_items: usize) -> 
     }
     out
 }
+
+/// 按名字或 id 找白板再出概要；不指定就取最新建的那块（id 按时间递增）。MCP 的 `board_summary` 用它。
+pub fn board_summary(snap: &Snapshot, region: Option<&str>, max_items: usize) -> Result<String, String> {
+    let found = match region {
+        Some(key) => snap.regions.values().find(|r| r.name == key || r.id.to_string() == key).map(|r| r.id),
+        None => snap.regions.keys().max().copied(),
+    };
+    match (found, region) {
+        (None, Some(key)) => Err(format!("没有这块白板：{key}")),
+        (id, _) => Ok(canvas_summary(snap, id, max_items)),
+    }
+}

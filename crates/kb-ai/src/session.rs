@@ -11,7 +11,7 @@ use std::{
     thread,
 };
 
-use kb_command::{Ctx, Engine};
+use kb_command::{canvas_summary, Ctx, Engine};
 use kb_domain::{Actor, Block, Id, Role};
 use serde_json::{json, Value};
 
@@ -19,7 +19,6 @@ use crate::{
     event::{SessionEvent, Status},
     provider::{ModelError, ModelEvent, ModelProvider, Stop, ToolDef, TurnRequest},
     settings::{AiSettings, Settings},
-    summary::canvas_summary,
     tools,
 };
 

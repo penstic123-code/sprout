@@ -17,6 +17,7 @@ $allowed = @{
     'kb-store'   = @('kb-domain')
     'kb-command' = @('kb-domain')
     'kb-ai'      = @('kb-domain', 'kb-command')
+    'kb-mcp'     = @('kb-domain', 'kb-command', 'kb-store')
 }
 # 规则二（查：kb-command 的依赖里有没有 kb-store；防：命令层绕过 kb_domain::Store 接口直接写库，
 # 那样 CLI、AI、界面就会各有一条写入路径）。规则一的表已经不允许，这里单独写出来，挡住"顺手加进白名单"。

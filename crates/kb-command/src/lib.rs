@@ -4,6 +4,8 @@ mod command;
 mod commands;
 mod ids;
 mod notes;
+mod summary;
+mod tool_schema;
 
 use std::sync::Arc;
 
@@ -11,6 +13,8 @@ use kb_domain::{Actor, Operation, Store, StoreError};
 use serde_json::{json, Value};
 
 pub use command::{Command, Cx, Plan};
+pub use summary::{board_summary, canvas_summary};
+pub use tool_schema::{describe, tool_specs, ToolSpec};
 
 #[derive(Debug)]
 pub enum Error {

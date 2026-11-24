@@ -10,7 +10,6 @@ pub mod providers;
 pub mod secret;
 mod session;
 mod settings;
-mod summary;
 mod tools;
 
 pub use event::{SessionEvent, Status};
