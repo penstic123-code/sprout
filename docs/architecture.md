@@ -13,7 +13,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 | 白板绘制（形状、连线、笔迹、文字） | vello + kurbo | 0.12.0 / 0.13.1 | 矢量绘制，任意缩放都清晰；kurbo 用 vello 转出的 `vello::kurbo`，不单独引 |
 | 白板文字排版 | parley | 0.13.0 | 排好的字形交给 vello 画 |
 | 界面控件（聊天栏、按钮、菜单、列表、面板） | 自绘：`kb-ui` + taffy 排版，经同一个 vello 画出 | taffy 0.16.0 | 与白板同一套主题、同一套动效 |
-| 文字输入框（只有它） | egui + egui-wgpu + egui-winit | 0.37.0 | 需要 Rust 1.95 以上；外观由主题 `[input]` 设成看不出是 egui；P4 接聊天时才加进 workspace |
+| 文字输入框（只有它） | egui + egui-wgpu + egui-winit | 0.37.0 | 需要 Rust 1.95 以上；外观由主题 `[input]` 设成看不出是 egui；P3 起用于卡片上的编辑框 |
 | Markdown 解析 | pulldown-cmark | 0.13.6 | |
 | 数据库、全文搜索 | rusqlite（bundled，FTS5） | 0.43.0 | |
 | 图、空间索引 | petgraph / rstar | 0.8.3 / 0.14.0 | |
