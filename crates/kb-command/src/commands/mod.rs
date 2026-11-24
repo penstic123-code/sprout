@@ -11,6 +11,7 @@ mod move_;
 mod patch;
 mod place;
 mod read;
+mod read_canvas;
 mod redo;
 mod search;
 mod style;
@@ -23,6 +24,7 @@ pub const ALL: &[&dyn Command] = &[
     &move_::Move,
     &connect::Connect,
     &read::Read,
+    &read_canvas::ReadCanvas,
     &search::Search,
     &style::Style,
     &batch::Batch,

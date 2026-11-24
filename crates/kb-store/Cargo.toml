@@ -12,3 +12,7 @@ notify.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 ulid.workspace = true
+
+[dev-dependencies]
+# 只有测试用：经命令层的 read_canvas 验证回放和缓存；正式依赖方向不变。
+kb-command.workspace = true
