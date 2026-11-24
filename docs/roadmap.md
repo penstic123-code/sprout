@@ -11,7 +11,7 @@
 | P3 画布上动手 | 进行中 |
 | P3b 地图层级和地名 | 已合 c203c42，待负责人确认 |
 | P4 聊天和模型 | 已合 1735ec5、1cc747b、2d6d401（合并 71d70df），待负责人确认 |
-| P5 历史回放、进度、手绘 | 进行中（包 ① 已合：后端 b73223d + 界面） |
+| P5 历史回放、进度、手绘 | 包 ① 已合 b73223d，包 ②③ 已合 960f366，待负责人看进度卡和笔迹的样子 |
 | P6 关系白板 | 包 ①③④⑤⑥ 已合 cacd81a，包 ② 未开始 |
 | P6b 检索 | 后端已合 e7a652f、cf6a65f、859ea73，稳健性 c9b3ad4 |
 | P7 草稿、每日整理、MCP | 包 ① 已合 cacd81a，包 ② 已合 d0daaed、33a5689，包 ③ 已合 c7700a5 |
@@ -65,8 +65,8 @@
 ## P5 历史回放、进度、手绘
 
 - 包：① 操作日志倒放 + 缓存，聊天里的旧白板显示当时的样子；② `progress` 组件 + `update_progress` + `ProgressRef`；③ `draw` 命令 + 笔迹绘制。
-- 退出：翻到 100 条操作之前的嵌入白板，半秒内显示且内容正确；笔迹可撤销。
-- 状态：包 ① 后端已合（b73223d）：只读命令 `read_canvas { canvas_id, rev }`，2000 节点的库里回放 100 条约 30 ms，命中缓存约 3 ms；缓存大小是知识库设置 `[replay] cache_size`（默认在 `assets/commands/defaults.toml`）。界面已接：预览卡画嵌入时那个版本（命令线程取 `read_canvas`，取到前安静的底、取到后淡入），不是最新版时角上有"当前"小按钮切到最新版（再点切回）；截图在 `shots/p5/`。已知局限：删掉的节点，其他笔记指向它的双链关系回放后不会恢复。包 ②③ 已做（分支 p5b）：`progress` 组件（Component trait 的第一个实现，kb-scene `components/`）+ 命令 `update_progress`（verified 只凭用户自评或问答）+ 聊天里的 `ProgressRef` 进度卡（按版本取 `read_component`）；手绘工具条（画笔、荧光笔、橡皮擦、套索）、命令 `draw` / `erase`、语义笔迹跟着成员走，设计在 [design/visual.md](design/visual.md)「组件和手绘」、[design/data.md](design/data.md) 3.3；截图在 `shots/p5b/`。待负责人看：进度卡和笔迹的样子；触笔压感没有真机试过（winit Touch 的 force）。
+- 退出：翻到 100 条操作之前的嵌入白板，半秒内显示且内容正确；笔迹可撤销（已满足：`kb-cli/tests/progress_ink.rs`）。
+- 状态：包 ① 后端已合（b73223d）：只读命令 `read_canvas { canvas_id, rev }`，2000 节点的库里回放 100 条约 30 ms，命中缓存约 3 ms；缓存大小是知识库设置 `[replay] cache_size`（默认在 `assets/commands/defaults.toml`）。界面已接：预览卡画嵌入时那个版本（命令线程取 `read_canvas`，取到前安静的底、取到后淡入），不是最新版时角上有"当前"小按钮切到最新版（再点切回）；截图在 `shots/p5/`。已知局限：删掉的节点，其他笔记指向它的双链关系回放后不会恢复。包 ②③ 已合（960f366）：`progress` 组件（Component trait 的第一个实现，kb-scene `components/`）+ 命令 `update_progress`（verified 只凭用户自评或问答）+ 聊天里的 `ProgressRef` 进度卡（按版本取 `read_component`）；手绘工具条（画笔、荧光笔、橡皮擦、套索）、命令 `draw` / `erase`、语义笔迹跟着成员走，设计在 [design/visual.md](design/visual.md)「组件和手绘」、[design/data.md](design/data.md) 3.3；截图在 `shots/p5b/`，第五批总览在 `shots/batch5/`。待负责人看进度卡和笔迹的样子；触笔压感没有真机试过（winit Touch 的 force）。
 
 ## P6 关系白板
 
@@ -96,7 +96,7 @@
 - 设计见 [design/organize.md](design/organize.md)（原则、四类整理、结构变化）。
 - 包：① 候选生成 + `suggested` 关系与确认交互；② 社区发现 + 主题命名 + 稳定匹配；③ 去重合并和过时标记（新 status 值和重定向）；④ 每日整理把以上串起来，出预览和摘要。
 - 退出：整理一轮可以一次撤销；同一批数据连续整理两次，第二次几乎没有改动（结构稳定）；被拒绝的建议不再出现。
-- 状态：① 完成（关系 status 和来源、建议上限、确认 / 拒绝命令、淡虚线和悬停按钮）；②③④ 完成（分支 p7b2）：`kb-graph` 社区发现 + 主题匹配（迟滞），`merge` / `supersede` / `propose_topic` / `accept` 命令，status 加 merged、superseded，整理分两步、大改动记成待确认（聊天栏里一句话一个确认按钮），退出条件测试 `kb-cli/tests/organize_stable.rs`。截图 `shots/p7b2/`。真模型没试过。
+- 状态：① 完成（关系 status 和来源、建议上限、确认 / 拒绝命令、淡虚线和悬停按钮）；②③④ 完成（分支 p7b2）：`kb-graph` 社区发现 + 主题匹配（迟滞），`merge` / `supersede` / `propose_topic` / `accept` 命令，status 加 merged、superseded，整理分两步、大改动记成待确认（聊天栏里一句话一个确认按钮），退出条件测试 `kb-cli/tests/organize_stable.rs`。截图 `shots/p7b2/`。第五批审查后：夹在 `batch` 里的待确认命令退回，整理不碰进度和手绘，检索不出被合并的卡。真模型没试过。
 
 ## P8 打磨和打包
 
@@ -116,9 +116,9 @@ P1、P2 结果里记下的与方案的出入，尚未做：
 - 文件监听和增量索引已做（ddf3257）。收编无 id 的笔记、悬空双链即时连上也已做（1eb7b4b）。剩下：Obsidian 实际的保存、改名事件序列还没实测；撤销收编后"不再收编"只记在内存里，重启会再收编一次；撤销收编再重做会写到 `标题 2.md`。
 - 渐变填充（P4 和毛玻璃一起）；系统"减少动态效果"的读取（`Motion::reduced` 已留好）。
 
-P7b ① 留下的：
+第五批审查（[review/2026-11-24-batch5.md](review/2026-11-24-batch5.md)）暂缓的：
 
-- 被拒绝的关系还会进 kb-store 的 `edge_index`，kb-retrieval 的图扩展也还会经过它们（只是不画、不进概要），这两处都应该跳过 rejected。
+- 条 8：回放缓存按条数限，笔迹很多时改按字节限。条 18：语义笔迹每帧重建、成员线性查找，并进 P8 包 ① 一起量。
 
 P6、P7 留下的：
 

@@ -50,13 +50,17 @@ use std::sync::Arc;
 
 use kb_store::Feed;
 
-/// 带值的开关，它们的值不算知识库文件夹。
-const VALUED: [&str; 10] = ["--close", "--shots", "--theme", "--style", "--style-shots", "--map-shots", "--p6-shots", "--p7b-shots", "--p5b-shots", "--p7b2-shots"];
+/// 带值的开关，它们的值不算知识库文件夹；所有 `--*shots` 也带值（目录），按后缀认，新加截图开关不用改这里。
+const VALUED: [&str; 3] = ["--close", "--theme", "--style"];
+
+fn valued(a: &str) -> bool {
+    VALUED.contains(&a) || a.ends_with("shots")
+}
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let arg = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1).cloned());
-    let folder = args.iter().enumerate().find(|(i, a)| !a.starts_with("--") && (*i == 0 || !VALUED.contains(&args[i - 1].as_str()))).map(|(_, a)| a.into());
+    let folder = args.iter().enumerate().find(|(i, a)| !a.starts_with("--") && (*i == 0 || !valued(&args[i - 1]))).map(|(_, a)| a.into());
 
     let files = themes::Files::new(arg("--theme").map(Into::into), arg("--style"));
     // 假数据和知识库都通过 Feed 给画面：画面只管"拿最新快照、有更新就重画"。
@@ -65,7 +69,8 @@ fn main() {
     } else {
         let folder: std::path::PathBuf = folder.unwrap_or_else(vault::default_folder);
         let (v, engine) = vault::open(&folder);
-        if !args.iter().any(|a| a == "--shots" || a == "--bench" || a == "--p6-shots" || a == "--p7b-shots" || a == "--p5b-shots" || a == "--p7b2-shots") {
+        // 离屏的（--bench 和各种 --*shots）不挂检索：不下载模型、不补算向量。名单不再逐个列，新加截图开关不用改这里。
+        if !args.iter().any(|a| a == "--bench" || a.ends_with("shots")) {
             vault::attach_retrieval(&v, &folder);
         }
         (v.feed(), Some((engine, folder)))

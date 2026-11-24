@@ -262,8 +262,13 @@ impl Chat {
             return Ok((out, Some(Block::CanvasRef { canvas_id: region.id, rev: snap.rev }), None));
         }
         let ctx = Ctx { session: Some(session.to_string()), model: Some(self.provider.model().to_string()), ..Ctx::new(Actor::Ai) };
-        if self.ai.hold.iter().any(|h| h == name) {
+        let held = |n: &str| self.ai.hold.iter().any(|h| h == n);
+        if held(name) {
             return self.hold(name, args, &ctx).map(|out| (out, None, None));
+        }
+        // batch 里夹着要确认的命令会被直接执行、绕过确认：退回去让模型单独调用。
+        if name == "batch" && args["commands"].as_array().is_some_and(|cs| cs.iter().any(|c| c["name"].as_str().is_some_and(held))) {
+            return Err(format!("{} 要用户确认，不能放进 batch，请单独调用", self.ai.hold.join("、")));
         }
         let v = self.engine.exec(name, args, &ctx).map_err(|e| e.to_string())?;
         let op = v["op"].as_str().map(String::from);

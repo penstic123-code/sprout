@@ -270,19 +270,22 @@ impl Worker {
         }
     }
 
-    /// 撤销最近一次动作：组里的操作倒着撤。
+    /// 撤销最近一次动作：组里的操作倒着撤。中途撤不动（冲突，或最早的几条已归档）就停在那里，
+    /// 已经撤掉的那几条照样能重做——不然整轮 AI 撤了一半，剩下的既撤不动也做不回。
     fn undo(&mut self) {
         let Some(group) = self.undo.pop() else { return };
-        if group.iter().rev().all(|op| self.run("undo", json!({ "op": op })).is_some()) {
-            self.redo.push(group);
+        let mut undone: Vec<String> = group.iter().rev().take_while(|op| self.run("undo", json!({ "op": op })).is_some()).cloned().collect();
+        if !undone.is_empty() {
+            undone.reverse();
+            self.redo.push(undone);
         }
     }
 
-    /// 重做最近撤销的动作：组里的操作按原顺序再做，得到的新操作成为新的一组。
+    /// 重做最近撤销的动作：组里的操作按原顺序再做，得到的新操作成为新的一组（中途停下时，做成的那几条照样能再撤销）。
     fn redo(&mut self) {
         let Some(group) = self.redo.pop() else { return };
         let done: Vec<String> = group.iter().map_while(|op| self.run("redo", json!({ "op": op }))?["op"].as_str().map(String::from)).collect();
-        if done.len() == group.len() {
+        if !done.is_empty() {
             self.undo.push(done);
         }
     }

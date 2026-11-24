@@ -23,7 +23,7 @@ AI 后端（chat-ai.md、extending.md）：模型接入注册表、会话循环�
 | `src/providers/mod.rs` | 23 | 模型接入注册表：加一个模型 = 在 `providers/` 新建一个文件 + 在 `make` 里加一行（extending.md）。 |
 | `src/providers/sse.rs` | 47 | Server-Sent Events 的最小解析：只取 `data:` 行，空行结束一个事件。Messages API 的事件类型写在 data 的 JSON 里，不需要 `event:` 行。 |
 | `src/secret.rs` | 30 | API 密钥：存在 Windows 凭据管理器里，不写进任何文件和日志。 |
-| `src/session.rs` | 273 | 会话循环：每一轮 = 系统提示 + 活跃白板概要 + 工具定义 + 最近消息（chat-ai.md）。 |
+| `src/session.rs` | 278 | 会话循环：每一轮 = 系统提示 + 活跃白板概要 + 工具定义 + 最近消息（chat-ai.md）。 |
 | `src/settings.rs` | 120 | AI 设置：默认值在 `assets/prompts/ai-defaults.toml`，知识库文件夹里的 `settings.toml` 逐项覆盖。 |
 | `src/tools.rs` | 19 | AI 的工具定义：命令注册表生成的那一套（kb_command::tool_specs，和 MCP 共用）加一个不是命令的 `embed`。 |
 
@@ -52,9 +52,9 @@ Knowledge Engine 程序入口。
 | `src/focus.rs` | 33 | 视口一开始对准哪里：规则，不画东西。 |
 | `src/ink_bar.rs` | 50 | 白板左下角的一排手绘工具（kb-ui 画）：选择、画笔、荧光笔、橡皮擦、套索。很安静：一块淡底、五个图标按钮， |
 | `src/interact.rs` | 135 | 画布上的鼠标手势：单击选中、Shift 多选、拖动卡片、空白处框选、双击。 |
-| `src/main.rs` | 98 | Knowledge Engine 程序入口。 |
+| `src/main.rs` | 103 | Knowledge Engine 程序入口。 |
 | `src/measure.rs` | 12 | kb-ui 量字宽的接口接到 kb-render 的 Measurer 上：量的和画的是同一套排版。 |
-| `src/ops.rs` | 300 | 界面发出的写入：一个命令线程执行（UI 线程不写盘、不等写入，architecture.md 第 3 节）。 |
+| `src/ops.rs` | 303 | 界面发出的写入：一个命令线程执行（UI 线程不写盘、不等写入，architecture.md 第 3 节）。 |
 | `src/organize_timer.rs` | 50 | 每日整理的定时器（chat-ai.md「每日整理」）：一个后台线程，每隔一会儿看一眼 settings 的 `[organize] time`， |
 | `src/p5b_shots.rs` | 100 | P5 包 ②③ 的离屏截图（`kb-app --p5b-shots <目录>`）：白板上的进度组件（七种风格）、聊天里的进度卡、 |
 | `src/p6_shots.rs` | 105 | P6 的离屏截图（`kb-app --p6-shots <目录>`）：连线样式（七种风格）、预算超出时的聚合线、 |
@@ -246,7 +246,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/embedders/mod.rs` | 2 | （缺说明） |
 | `src/flat.rs` | 30 | 暴力余弦：逐块算点积，rayon 并行，取前 k。 |
 | `src/fusion.rs` | 23 | RRF（倒数排名融合）：每个榜单里排第 r 的得 1/(k + r)，各榜相加。不用比较不同榜单的分数。 |
-| `src/hybrid.rs` | 144 | 混合检索：全文和向量各取 top-k，RRF 合并，沿关系扩展一层，按 token 预算截断。 |
+| `src/hybrid.rs` | 151 | 混合检索：全文和向量各取 top-k，RRF 合并，沿关系扩展一层，按 token 预算截断。 |
 | `src/lib.rs` | 22 | 检索（P6b，design/retrieval.md）：本地向量 + 全文，RRF 合并。 |
 | `src/nearest.rs` | 11 | 近邻检索的接口。现在是暴力余弦（flat.rs，一万节点以内够用）；以后换 HNSW 只加一个实现。 |
 | `src/registry.rs` | 17 | 向量模型的登记处：设置里的名字 -> 实现。加一个实现 = 加一个文件和这里一行。 |

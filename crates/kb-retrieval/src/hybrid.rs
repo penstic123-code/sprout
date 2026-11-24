@@ -5,7 +5,7 @@ use std::{
     sync::{Arc, OnceLock, RwLock, Weak},
 };
 
-use kb_domain::{Hit, Id, Node, Relation, RelationStatus, Retriever, SearchMode, Snapshot, StoreError, VectorStore};
+use kb_domain::{Hit, Id, Node, Relation, RelationStatus, Retriever, SearchMode, Snapshot, Status, StoreError, VectorStore};
 
 use crate::{blocks, embedder::Embedder, fusion::rrf, nearest::Nearest, settings::Settings, tokens};
 
@@ -41,6 +41,7 @@ impl Retriever for Retrieval {
             .iter()
             .take(limit)
             .filter_map(|id| snap.nodes.get(id))
+            .filter(|n| findable(n))
             .map(|n| Hit { id: n.id, snippet: self.snippet(n, query, best.get(&n.id).copied()), related: false })
             .collect();
         hits.extend(self.neighbors(&snap, &hits));
@@ -60,6 +61,12 @@ impl Retriever for Retrieval {
     }
 }
 
+/// 被合并的卡不进检索：正文已经并进主卡，白板上也没有它了（design/organize.md 去重）。
+/// 被取代的照常出现（白板上还在，淡化），搜索结果带着状态，AI 分得清。
+fn findable(n: &Node) -> bool {
+    !matches!(n.status, Status::Merged { .. })
+}
+
 /// 扩展只走已确认的关系和够有把握的提议；被拒绝的不走（它们留在文件里只当记忆）。
 fn walkable(r: &Relation, min_confidence: f32) -> bool {
     match r.status {
@@ -76,7 +83,7 @@ fn expand(snap: &Snapshot, seeds: &[Id], limit: usize, min_confidence: f32) -> V
     for &id in seeds {
         for r in snap.relations.iter().filter(|r| (r.from == id || r.to == id) && walkable(r, min_confidence)) {
             let other = if r.from == id { r.to } else { r.from };
-            if out.len() < limit && snap.nodes.contains_key(&other) && seen.insert(other) {
+            if out.len() < limit && snap.nodes.get(&other).is_some_and(findable) && seen.insert(other) {
                 out.push(other);
             }
         }

@@ -33,7 +33,7 @@ impl Command for Search {
         let hits = cx.store.retrieve(&a.query, a.limit, a.mode).map_err(|e| e.to_string())?;
         let hits: Vec<_> = hits
             .iter()
-            .filter_map(|h| cx.snap.nodes.get(&h.id).map(|n| json!({ "id": n.id, "title": n.title, "snippet": h.snippet, "related": h.related })))
+            .filter_map(|h| cx.snap.nodes.get(&h.id).map(|n| json!({ "id": n.id, "title": n.title, "status": n.status.word(), "snippet": h.snippet, "related": h.related })))
             .collect();
         Ok(Plan::read(json!({ "hits": hits })))
     }
