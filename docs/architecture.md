@@ -20,7 +20,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 | 异步、并行 | tokio / rayon | 1.54 / 1.12 | tokio 只管网络 |
 | 文件监听 | notify | 9.0.0 | |
 | 快照发布 | arc-swap | 1.9.5 | |
-| MCP | rmcp | 3.11.0 | P7 才接 |
+| MCP | rmcp + tokio（只在 kb-mcp 里） | 3.11.0 / 1.54.1 | stdio 服务器 |
 | 模型 HTTP | reqwest | 0.13.5 | 直接调 Claude Messages API（流式 + 工具），不引入第三方 SDK；阻塞版 + native-tls（系统 Schannel），kb-ai 用后台线程，不用 tokio |
 
 三个决定：
@@ -52,7 +52,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 | `kb-ui` | 自绘控件（按钮、菜单、列表、面板、聊天气泡）：taffy 排版、命中检测、状态（悬停 / 按下 / 选中 / 聚焦 / 禁用）→ `DrawList`。每帧 `Ui::new(..)` → 摆控件 → `finish()` 得到 `Output { list, events, animating }`；控件的值由调用方持有，控件只发事件。`Output.list` 的 background 是主题背景色，kb-app 合成时只取 items 叠在白板上。状态样式在 `[ui.state.*]`，不用节点的 `[state.*]` | theme、scene 的 `DrawList` 类型 |
 | `kb-motion` | 动效：任何样式数值变化时按主题里的时长、缓动或弹簧过渡；纯函数 + 小状态表 | theme |
 | `kb-render` | `DrawList` → vello → wgpu 纹理 | 只依赖 scene 的 `DrawList` 类型 |
-| `kb-ai` | 模型接入注册表、会话循环、把命令注册表转成工具定义、`embed` | domain、command |
+| `kb-ai` | 模型接入注册表、会话循环、`embed`。工具定义和白板概要的唯一入口在 kb-command（`tool_schema.rs` 的 `tool_specs`、`summary.rs` 的 `board_summary`），AI 和 MCP 共用 | domain、command |
 | `kb-app`（bin） | 窗口、事件循环、egui 输入框、把以上各部分接起来 | 全部 |
 | `kb-cli`（bin） | 命令行 → 命令层 | command、store |
 | `kb-mcp`（bin） | MCP 工具 → 命令层 | command、store |
@@ -85,12 +85,13 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 | 线程 | 做什么 | 不许做什么 |
 |---|---|---|
 | UI / 渲染线程 | 事件、egui、组装 `DrawList`、提交 GPU | 读写磁盘、等锁、等网络 |
-| 写入线程（一个） | 独占 SQLite 写连接和 Markdown 写入，从通道收命令 | — |
+| 命令线程（kb-app 一个） | 收界面的请求（拖动、建卡、编辑、撤销），在命令层规划后交给写入线程并等结果；做完回一个事件，界面换快照 | 碰窗口和 GPU |
+| 写入线程（一个） | 独占 SQLite 写连接和 Markdown 写入，从通道收操作 | — |
 | Tokio | 模型流式请求、MCP | 直接写库 |
 | Rayon | 布局、索引重建、历史回放；输入是不可变快照 | 直接写库 |
 
 - 快照是 `ArcSwap<Arc<WorldSnapshot>>`，按区域分块，写入时只复制被改的区域。
-- 拖动卡片时位置只存在 UI 的临时状态里，松手才发一条 `move`。
+- 拖动卡片时位置只存在 UI 的临时状态里，松手才发一次 `move`（一个 batch）。发出后到这次写入的快照回来之前，卡片按预览位置画（乐观的临时状态）；有请求没做完时界面不换快照，等命令线程的完成事件一起换，免得预览和新位置叠加一帧。
 - 搜索用只读连接（WAL 下不挡写入）。
 - 布局算完的坐标通过 `batch(move…)` 提交，带算的时候的版本号；期间被改过就丢弃重算。
 
@@ -105,7 +106,8 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 `DrawList` 只有八种图元：圆角矩形、路径、文字段、阴影（发光是彩色阴影）、图片、裁剪、透明度层、背景模糊。填充可以是纯色或渐变。每个图元带着算好的颜色和几何。白板和界面控件都产出 `DrawList`，同一个渲染器画。
 
 - 换皮肤 = 图元参数变了，图元种类不变。vello 只有一套管线，不为皮肤建管线。
-- P1 实际只用到五种：实心圆角矩形、圆角矩形描边、折线、多环多边形（铅笔笔触）、阴影，加文字段；其余按需再加。
+- 已有：实心圆角矩形、圆角矩形描边、折线、多环多边形（铅笔笔触）、阴影、文字段、裁剪（`Clip` … `Unclip` 成对，可嵌套；kb-ui 的列表和面板用它）；其余按需再加。
+- 圆角矩形的边框只有一个入口 `kb_scene::pencil::Pen::border`（卡片、控件、框选共用；干净线条时就是标准描边），`scripts/check-deps.ps1` 规则八卡住别处直接出 `Prim::Stroke`。
 - 背景模糊 vello 不直接提供，`kb-render` 用一次缩小 + 模糊的 wgpu 后处理实现；P1 先只做前七种，模糊放 P4 包①。
 - 以后要更特别的效果（纸张纹理、噪点、手绘抖动），在 `kb-render/src/effects/` 加一个 WGSL 效果文件，主题里用 `effect = "<名>"` 引用；不改 `DrawList` 的其他图元。
 - 聊天里嵌入的白板预览用同一个 `kb-scene` + `kb-render`，只是换了视口和快照版本，画到一张小纹理上，按（区域、版本、主题版本、尺寸）缓存。

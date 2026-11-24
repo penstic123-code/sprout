@@ -39,7 +39,8 @@
 - 交付：不用命令行也能建卡、写字、移动、撤销。
 - 退出：界面上的每个动作在 `op_log` 里都有一条记录；拖动 500 张卡片不掉帧；中文输入通过 8.2 的全部条件。
 - 结果（包 ①②③，fdffe52）：手势定为左键拖空白处 = 框选，右键或中键拖 = 平移，滚轮 = 缩放；双击建卡和编辑只在卡片级别生效。redo 是命令：重做 = 把被撤销操作的改动作为一次新操作再执行，同一次撤销不能重做两遍，batch 里不能 redo。建卡 = create + place 两个操作，按"一次动作"成组撤销。真窗口里的输入法和编辑框位置还没实测。
-- 状态：包 ①②③ 已合（fdffe52），待批审；包 ④ kb-ui 已合（447aefa，截图 `shots/ui/gallery.png`；还没接进 kb-app，P4 包 ① 接）。
+- 批审（[review/2026-11-24-p3.md](review/2026-11-24-p3.md)）：写入移出 UI 线程（kb-app 的命令线程发给写入线程，拖动松手后卡片按预览位置画到快照回来）；建卡改成一个 batch（batch 按顺序规划，`"$N"` 引用前面的结果）；AI 一轮对话发 `SessionEvent::Action`，作为一次动作撤销；边框只剩 `Pen::border` 一个入口；DrawList 有了裁剪，列表半行、面板展开过渡用上；kb-store 派生表带版本号，旧库自动重建。拖动 500 张的帧时间见审查第 19 条。
+- 状态：包 ①②③ 已合（fdffe52），包 ④ kb-ui 已合（447aefa，截图 `shots/ui/gallery.png`；还没接进 kb-app，P4 包 ① 接）；批审修订见审查文档。待负责人试：拖动、建卡、编辑、撤销（真窗口里的输入法还没实测）。
 
 ## P3b 地图层级和地名
 
@@ -80,7 +81,7 @@
 
 - 包：① 草稿和正式的不同外观（主题里的 `[status.draft]` 覆盖）；② 每日整理会话 + 定时；③ `kb-mcp`。
 - 退出：整理一轮可以一次撤销；外部 MCP 客户端能用和 AI 完全相同的工具。
-- 状态：未开始。
+- 状态：包 ③ 已合（c7700a5，提前做）：`bin\kb-mcp.exe <库>`，stdio；暴露除 chat_session、chat_append 外的全部命令（含 undo、redo）和 `board_summary`，actor = mcp。加进 Claude Code 的方法见 `crates/kb-mcp/README.md`。和 kb-app 同时开同一个库还没实测。包 ①② 未开始。
 
 ## P7b 自动整理
 
@@ -99,8 +100,7 @@
 
 审查（[review/2026-11-24-p1p2.md](review/2026-11-24-p1p2.md)）里暂缓的项：
 
-- 条 28：每次写入克隆整个快照，改成按区域分块只复制改动的区域。P3 拖动松手发 `move` 时实测再做。
-- 条 29：样式合并按（主题版本、区域、类型、实例覆盖、LOD）缓存。P3 退出条件"拖动 500 张不掉帧"实测时做。
+- 条 28、29（快照按区域分块、样式合并缓存）：P3 批审实测拖动 500 张的帧时间未超 8 ms，暂不做（数据见 [review/2026-11-24-p3.md](review/2026-11-24-p3.md) 第 19 条）；节点数到万级时再量。
 - 条 31：连线端点查找用 HashMap、命中检测线性查找，P3 做框选时换 rstar。
 
 P1、P2 结果里记下的与方案的出入，尚未做：
@@ -108,22 +108,18 @@ P1、P2 结果里记下的与方案的出入，尚未做：
 - 文件监听和增量索引已做（ddf3257）。剩下：没有 frontmatter 的外部新建 `.md`（例如在 Obsidian 里新建的笔记）还没收编，要生成 id 并写回 frontmatter；运行中新建的同名笔记要等下次打开才能补上链接；Obsidian 实际的保存、改名事件序列还没实测。
 - 渐变填充（P4 和毛玻璃一起）；系统"减少动态效果"的读取（`Motion::reduced` 已留好）。
 
-P3 包 ①②③ 留下的：
+P3 批审留下的：
 
-- 写库在 UI 线程同步执行（kb-app `ops.rs` 的 `engine.exec`），违反 [architecture.md](architecture.md) 的"UI 线程不写盘"。改成发给写入线程，结果经快照回来。
+- kb-app 把 `SessionEvent::Action` 记进命令线程的撤销历史（P4 接聊天栏时做，`ops.rs` 加一个请求）。
 
 P4 后端留下的：
 
-- batch 里后面的命令看不到前面新建的节点（建卡要拆两步、AI 一整轮不能一键撤销）。已交给 P3 批审代理修。
 - 命令 schema 是简化文字，kb-ai `tools.rs` 按文字猜类型；改成真正的 JSON Schema，由命令自己声明。
 - 阻塞读取时取消打断不了，后台线程要等超时才退出。
 
 kb-ui（P3 包 ④）留下的：
 
-- `DrawList` 缺裁剪图元 Clip：kb-scene `draw.rs` 和 kb-render `encode.rs` 补上，再让列表（半行）和面板展开过渡用它。
 - kb-app 接入 kb-ui：winit 事件转成 kb-ui 的 `Input`，`Output.animating` 接进重绘判断（P4 包 ①）。
-- `kb-ui/src/border.rs` 和 `NodeView::outline` 逻辑重复，合成一个入口。
-- kb-ui 源码注释里还指向旧 plan.md 小节，改指新文档。
 
 实验室比 Rust 多出、`kb-theme` 需要补上的主题字段（清单在 `lab/themes/default.toml` 的文件头注释）：`[tokens]` 字体 token；`[global]` 的 `font_mono`、`texture`、`misregister`；`[pencil]` 的 `grain`；`[state.selected]`；节点样式的 `band`、`fill2`、`accent`、`fill_mode`、`stroke.dash`、文字 `font`；`[skin.<名>]`；`[kind.<名>] skin` 取代 `shape`；`[edge.<名>] arrow`；`[ui.panel]`。还有地图层级的 `[map]`、`[map.label.<层级>]`（见 P3b）。
 
