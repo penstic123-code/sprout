@@ -21,7 +21,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 | 文件监听 | notify | 9.0.0 | |
 | 快照发布 | arc-swap | 1.9.5 | |
 | MCP | rmcp + tokio（只在 kb-mcp 里） | 3.11.0 / 1.54.1 | stdio 服务器 |
-| 模型 HTTP | reqwest | 0.13.5 | 直接调 Claude Messages API（流式 + 工具），不引入第三方 SDK；阻塞版 + native-tls（系统 Schannel），kb-ai 用后台线程，不用 tokio |
+| 模型 HTTP | reqwest | 0.13.5 | 直接调 Claude Messages API（流式 + 工具），不引入第三方 SDK；native-tls（系统 Schannel）。kb-ai 在后台线程里为每个 Claude 请求起一个小的 tokio current_thread 运行时，用异步版读流：三个时限分开——`timeout_secs` 总时限、`header_wait_secs` 等响应头、`cancel_poll_secs` 只是等待时醒来查取消的间隔 |
 
 三个决定：
 
@@ -90,7 +90,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 |---|---|---|
 | UI / 渲染线程 | 事件、egui、组装 `DrawList`、提交 GPU | 读写磁盘、等锁、等网络 |
 | 命令线程（kb-app 一个） | 收界面的请求（拖动、建卡、编辑、撤销），在命令层规划后交给写入线程并等结果；做完回一个事件，界面换快照 | 碰窗口和 GPU |
-| 写入线程（一个） | 独占 SQLite 写连接和 Markdown 写入，从通道收操作 | — |
+| 写入线程（一个） | 独占 SQLite 写连接和 Markdown 写入，从通道收操作；存储关掉时先停文件监听、再等它退出，之后库的文件没人拿着 | — |
 | Tokio | 模型流式请求、MCP | 直接写库 |
 | Rayon | 布局、索引重建、历史回放；输入是不可变快照 | 直接写库 |
 
