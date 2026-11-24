@@ -15,7 +15,14 @@ pub struct Settings {
     pub budget_tokens: usize,
     pub snippet_chars: usize,
     pub batch: usize,
+    pub tokens: TokenSettings,
     pub bge: BgeSettings,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct TokenSettings {
+    pub per_char: f32,
+    pub per_word: f32,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -26,6 +33,8 @@ pub struct BgeSettings {
     pub max_tokens: usize,
     pub query_prefix: String,
     pub download_timeout_secs: u64,
+    /// 下载失败后每次重试前等多久（秒）；用完最后一项后一直用最后一项。
+    pub retry_backoff_secs: Vec<u64>,
 }
 
 impl Settings {

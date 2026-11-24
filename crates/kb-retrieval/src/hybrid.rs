@@ -7,7 +7,7 @@ use std::{
 
 use kb_domain::{Hit, Id, Node, Retriever, SearchMode, Snapshot, StoreError, VectorStore};
 
-use crate::{blocks, embedder::Embedder, fusion::rrf, nearest::Nearest, settings::Settings};
+use crate::{blocks, embedder::Embedder, fusion::rrf, nearest::Nearest, settings::Settings, tokens};
 
 pub struct Retrieval {
     /// 弱引用：存储持有检索（`set_retriever`），检索反过来只借用存储，不成环，知识库关掉时能正常释放。
@@ -24,7 +24,7 @@ impl Retriever for Retrieval {
         let store = self.store.upgrade().ok_or_else(|| StoreError::Failed("知识库已关闭".into()))?;
         let snap = store.snapshot();
         let text = store.search(query, s.top_k)?;
-        // 向量榜：每个节点只留最近的那一块，块序号用来挑片段。
+        // 向量榜：每个节点只留最近的那一块，块键用来挑片段。
         let mut best: HashMap<Id, u32> = HashMap::new();
         let mut vec_ids = Vec::new();
         if let (SearchMode::Hybrid, Some(e)) = (mode, self.embedder.get()) {
@@ -52,7 +52,7 @@ impl Retrieval {
     /// 片段：向量命中的那一块；否则含有问句原文的段落；再否则正文第一段。
     fn snippet(&self, n: &Node, query: &str, block: Option<u32>) -> String {
         let bs = blocks::split(n);
-        let pick = bs.iter().find(|b| Some(b.index) == block).or_else(|| bs.iter().find(|b| b.index > 0 && b.text.contains(query))).or_else(|| bs.iter().find(|b| b.index > 0)).or(bs.first());
+        let pick = bs.iter().find(|b| Some(b.key) == block).or_else(|| bs.iter().find(|b| !b.title && b.text.contains(query))).or_else(|| bs.iter().find(|b| !b.title)).or(bs.first());
         pick.map(|b| b.text.chars().take(self.settings.snippet_chars).collect()).unwrap_or_default()
     }
 
@@ -76,11 +76,11 @@ impl Retrieval {
 
     /// 从前往后累加，超出预算就停；第一条总是留着。
     fn within_budget(&self, hits: Vec<Hit>) -> Vec<Hit> {
-        let mut used = 0;
+        let mut used = 0.0;
         let mut out = Vec::new();
         for h in hits {
-            used += h.snippet.chars().count();
-            if !out.is_empty() && used > self.settings.budget_tokens {
+            used += tokens::estimate(&h.snippet, &self.settings.tokens);
+            if !out.is_empty() && used > self.settings.budget_tokens as f32 {
                 break;
             }
             out.push(h);

@@ -6,7 +6,7 @@ use kb_domain::{BlockVec, Id, Node};
 
 use crate::{blocks, embedder::Embedder};
 
-/// 还没算的块：(节点, 块序号, 文本, 哈希)；和表里有但已经不存在的块。
+/// 还没算的块：(节点, 块键, 文本, 哈希)；和表里有但已经不存在的块。
 pub struct Todo {
     pub embed: Vec<(Id, u32, String, String)>,
     pub remove: Vec<(Id, u32)>,
@@ -17,9 +17,9 @@ pub fn plan(nodes: &HashMap<Id, Node>, have: &HashMap<(Id, u32), String>) -> Tod
     let mut embed = Vec::new();
     for node in nodes.values() {
         for b in blocks::split(node) {
-            live.insert((node.id, b.index));
-            if have.get(&(node.id, b.index)) != Some(&b.hash) {
-                embed.push((node.id, b.index, b.text, b.hash));
+            live.insert((node.id, b.key));
+            if have.get(&(node.id, b.key)) != Some(&b.hash) {
+                embed.push((node.id, b.key, b.text, b.hash));
             }
         }
     }
@@ -73,6 +73,13 @@ mod tests {
         assert_eq!(sync_all(&nodes, &mut have), 5);
         assert_eq!(sync_all(&nodes, &mut have), 0);
         nodes.get_mut(&Id(1)).unwrap().body = "第一段
+
+改过的第二段".into();
+        assert_eq!(sync_all(&nodes, &mut have), 1);
+        // 在两段中间插一段：只多算新的这一块，后面的块不动。
+        nodes.get_mut(&Id(1)).unwrap().body = "第一段
+
+新插的
 
 改过的第二段".into();
         assert_eq!(sync_all(&nodes, &mut have), 1);

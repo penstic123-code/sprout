@@ -5,7 +5,7 @@
 use std::{
     io::BufReader,
     sync::atomic::{AtomicBool, Ordering},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use kb_domain::{Block, Role};
@@ -114,7 +114,8 @@ impl ModelProvider for Claude {
         let key = secret::get().map_err(ModelError::Api)?.ok_or(ModelError::NoKey)?;
         let client = reqwest::blocking::Client::builder()
             .connect_timeout(Duration::from_secs(15))
-            .timeout(Duration::from_secs(self.cfg.timeout_secs))
+            // 这个值同时是每次读的上限：读超时只是"醒来看一眼有没有取消"，总时限由下面的 deadline 管。
+            .timeout(Duration::from_secs(self.cfg.cancel_poll_secs))
             .build()
             .map_err(net_error)?;
         let mut rq = client
@@ -131,14 +132,24 @@ impl ModelProvider for Claude {
             return Err(api_error(status.as_u16(), &resp.text().unwrap_or_default()));
         }
 
-        let mut r = BufReader::new(resp);
+        let deadline = Instant::now() + Duration::from_secs(self.cfg.timeout_secs);
+        let mut r = sse::Sse::new(BufReader::new(resp));
         let mut slots: Vec<(u64, Slot)> = Vec::new();
         let mut stop = None;
         loop {
             if cancel.load(Ordering::Relaxed) {
                 return Err(ModelError::Cancelled);
             }
-            let next = sse::next_data(&mut r).map_err(|e| if e.kind() == std::io::ErrorKind::TimedOut { ModelError::Timeout } else { ModelError::Offline })?;
+            let next = match r.next_data() {
+                Ok(n) => n,
+                Err(e) if e.kind() == std::io::ErrorKind::TimedOut => {
+                    if Instant::now() >= deadline {
+                        return Err(ModelError::Timeout);
+                    }
+                    continue;
+                }
+                Err(_) => return Err(ModelError::Offline),
+            };
             let Some(data) = next else { break };
             let Ok(ev) = serde_json::from_str::<Value>(&data) else { continue };
             let index = ev["index"].as_u64().unwrap_or(0);

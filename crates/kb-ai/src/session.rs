@@ -42,7 +42,7 @@ pub struct TurnHandle {
 }
 
 impl TurnHandle {
-    /// 立刻发出 `Done(Cancelled)`；后台线程可能还卡在网络读里，它醒来后不再发任何事件。
+    /// 立刻发出 `Done(Cancelled)`；后台线程在下一次读超时（cancel_poll_secs）醒来就断开连接退出，不再发任何事件。
     pub fn cancel(&self) {
         if !self.cancel.swap(true, Ordering::Relaxed) {
             let _ = self.tx.send(SessionEvent::Done(Status::Cancelled));

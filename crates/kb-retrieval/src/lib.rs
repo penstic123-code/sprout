@@ -13,6 +13,7 @@ mod nearest;
 mod registry;
 mod settings;
 mod sync;
+mod tokens;
 mod worker;
 
 pub use embedder::Embedder;

@@ -22,6 +22,9 @@ api_version = "2026-10-21"
 max_output_tokens = 16000
 # 一次请求（含流式读完）的总时限，秒。
 timeout_secs = 300
+# 读流时每隔多少秒醒来看一眼有没有取消：取消最晚这么久后断开连接、线程退出。
+# 请求发出后等响应头也受这个值限制，网络很慢时调大。
+cancel_poll_secs = 3
 # 思考深度：low / medium / high / xhigh / max。
 effort = "medium"
 # 被安全分类器拒绝时让服务器改用备用模型重跑。

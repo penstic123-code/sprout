@@ -7,6 +7,7 @@ use std::{
     path::Path,
     sync::{mpsc, Arc, OnceLock, RwLock},
     thread,
+    time::{Duration, Instant},
 };
 
 use kb_domain::{BlockVec, Id, VectorStore};
@@ -33,10 +34,30 @@ pub fn attach(store: Arc<dyn VectorStore>, vault: &Path) {
     });
 }
 
+/// 取得模型：失败（多半是下载）就按设置里的间隔等一等再试，等的时候检索照常只用全文。
+/// 等待时收到的快照通知直接丢掉（模型好了之后会对一遍）；知识库关掉（通道断了）返回 None。
+fn open_embedder(r: &Retrieval, rx: &mpsc::Receiver<()>) -> Option<Arc<dyn crate::Embedder>> {
+    let waits = &r.settings.bge.retry_backoff_secs;
+    for attempt in 0.. {
+        match registry::build(&r.settings) {
+            Ok(e) => return Some(e),
+            Err(e) => eprintln!("向量模型没准备好，只用全文，稍后重试：{e}"),
+        }
+        let secs = waits.get(attempt).or(waits.last()).copied().unwrap_or(600);
+        let until = Instant::now() + Duration::from_secs(secs);
+        while let Some(left) = until.checked_duration_since(Instant::now()) {
+            if let Err(mpsc::RecvTimeoutError::Disconnected) = rx.recv_timeout(left) {
+                return None;
+            }
+        }
+    }
+    None
+}
+
 /// 知识库关掉（存储释放）后线程自己结束。
 fn run(r: &Retrieval, rx: mpsc::Receiver<()>) -> Result<(), String> {
     let gone = || "知识库已关闭".to_string();
-    let embedder = registry::build(&r.settings)?;
+    let Some(embedder) = open_embedder(r, &rx) else { return Ok(()) };
     let model = embedder.model().to_string();
     let mut have: HashMap<(Id, u32), String> = HashMap::new();
     {
