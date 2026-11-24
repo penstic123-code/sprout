@@ -16,6 +16,7 @@ members = [
     "crates/kb-ai",
     "crates/kb-mcp",
     "crates/kb-retrieval",
+    "crates/kb-settings",
 ]
 
 [workspace.package]
@@ -35,6 +36,7 @@ kb-store = { path = "crates/kb-store" }
 kb-command = { path = "crates/kb-command" }
 kb-ai = { path = "crates/kb-ai" }
 kb-retrieval = { path = "crates/kb-retrieval" }
+kb-settings = { path = "crates/kb-settings" }
 # 外部（P0 实验 8.1 实测锁定）
 winit = "=0.30.13"
 wgpu = "=30.0.2"

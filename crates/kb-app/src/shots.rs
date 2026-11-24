@@ -3,11 +3,10 @@
 
 use std::{
     collections::HashSet,
-    path::{Path, PathBuf},
+    path::Path,
     sync::Arc,
 };
 
-use kb_command::Engine;
 use kb_domain::{Id, Snapshot};
 use kb_scene::DrawList;
 use kb_store::Feed;
@@ -69,7 +68,7 @@ pub fn plain(cursor: Option<[f32; 2]>) -> Ui<'static> {
 }
 
 /// engine：开着知识库时有（聊天栏的截图要真的跑一轮假模型，会写进这个知识库，所以截图用临时知识库）。
-pub fn run(feed: &Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: &Files, dir: &Path) {
+pub fn run(feed: &Arc<Feed>, files: &Files, dir: &Path) {
     let theme = files.load().expect("主题有错");
     let first = feed.load_full();
     let snap: &Snapshot = &first;
@@ -112,9 +111,7 @@ pub fn run(feed: &Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: &Fil
     s.shoot("clean-lines-z1.6", &clean, &[(s.view(size, 1.6), plain(None), 0.0)]);
     s.shoot("pencil-z1.6", &theme, &[(s.view(size, 1.6), plain(None), 0.0)]);
 
-    if let Some((engine, _)) = engine {
-        crate::chat_shots::run(&mut s, feed, engine, &theme);
-    }
+    crate::chat_shots::run(&mut s, &theme);
 }
 
 /// 每种风格一张白板、一张"功能 × 皮肤"矩阵（`kb-app --style-shots <目录>`），和实验室 lab/out/ 的同名截图对照。

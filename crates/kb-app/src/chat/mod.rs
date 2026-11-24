@@ -96,13 +96,14 @@ impl ChatPane {
 
     /// 一帧：画聊天栏，跑 egui 输入框之前先把 kb-ui 的部分画完。art 给嵌入白板的画面。
     pub fn frame(&mut self, ui: &mut Ui, snap: &Snapshot, theme: &Theme, win: [f32; 2], dpr: f32) -> Fields {
-        let entries = self.entries.clone();
+        // 只取嵌入白板的区域（不复制整段消息文字）：art 闭包要在 view::draw 借走 self 时还能用。
+        let regions: Vec<Option<Id>> = self.entries.iter().map(|e| if let Entry::Canvas { region, .. } = e { Some(*region) } else { None }).collect();
         let chat_canvas = theme.ui_style("chat_canvas", &[]);
         let margin = chat_canvas.size[0] * dpr;
         let bottom = (chat_canvas.tag.size * chat_canvas.tag.line_height + chat_canvas.padding) * dpr;
         let mut previews = std::mem::take(&mut self.previews);
-        let mut art = |i: usize, size: [f32; 2]| match entries.get(i) {
-            Some(Entry::Canvas { region, .. }) => previews.art(snap, theme, *region, size, margin, bottom, dpr as f64),
+        let mut art = |i: usize, size: [f32; 2]| match regions.get(i) {
+            Some(Some(region)) => previews.art(snap, theme, *region, size, margin, bottom, dpr as f64),
             _ => Default::default(),
         };
         let fields = view::draw(ui, self, theme, win, dpr, &mut art);

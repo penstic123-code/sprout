@@ -23,6 +23,8 @@ pub struct AiInfo {
 
 pub struct Ai {
     engine: Arc<Engine>,
+    /// 一轮里每来一个事件就叫醒界面。
+    wake: Arc<dyn Fn() + Send + Sync>,
     vault: PathBuf,
     chat: Option<Arc<Chat>>,
     info: AiInfo,
@@ -32,8 +34,8 @@ pub struct Ai {
 const TITLE_CHARS: usize = 20;
 
 impl Ai {
-    pub fn new(engine: Arc<Engine>, vault: PathBuf) -> Self {
-        let mut ai = Self { engine, vault, chat: None, info: AiInfo::default() };
+    pub fn new(engine: Arc<Engine>, vault: PathBuf, wake: Arc<dyn Fn() + Send + Sync>) -> Self {
+        let mut ai = Self { engine, wake, vault, chat: None, info: AiInfo::default() };
         ai.rebuild();
         ai
     }
@@ -49,7 +51,7 @@ impl Ai {
             None
         });
         let key_tail = key.as_deref().map(|k| k.chars().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect());
-        let built = Settings::load(&self.vault).and_then(|s| {
+        let built = Settings::load(Some(&self.vault)).and_then(|s| {
             // 设置要 claude 但没有密钥：用假模型，界面上标出来。
             let name = if s.ai.provider == "claude" && key.is_none() { "fake" } else { s.ai.provider.as_str() };
             let provider = providers::make(name, &s).ok_or_else(|| format!("没有这个模型接入：{name}"))?;
@@ -85,7 +87,7 @@ impl Ai {
                 Session { id: chat.new_session(&title)?, title }
             }
         };
-        let turn = chat.start(session.id, canvas, text);
+        let turn = chat.start(session.id, canvas, text, self.wake.clone());
         Ok((session, turn))
     }
 

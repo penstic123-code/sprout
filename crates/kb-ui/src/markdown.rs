@@ -29,7 +29,7 @@ pub fn parse(src: &str) -> Vec<Para> {
         if bullet.is_some() || bold || !open {
             out.push(Para { bullet, runs: Vec::new() });
         } else if let Some(p) = out.last_mut() {
-            let joint = p.runs.last().and_then(|r| r.1.chars().last()).is_some_and(|c| !wide(c)) || rest.chars().next().is_some_and(|c| !wide(c));
+            let joint = p.runs.last().and_then(|r| r.1.chars().last()).is_some_and(|c| !kb_scene::measure::cjk(c)) || rest.chars().next().is_some_and(|c| !kb_scene::measure::cjk(c));
             if joint {
                 push(&mut p.runs, Mark::Plain, " ");
             }
@@ -95,7 +95,3 @@ fn push(runs: &mut Vec<(Mark, String)>, mark: Mark, text: &str) {
     }
 }
 
-/// 汉字、全角标点这类一个字一格、可以在任意两字之间断行的字。
-pub(crate) fn wide(c: char) -> bool {
-    matches!(c as u32, 0x2E80..=0x9FFF | 0xAC00..=0xD7AF | 0xF900..=0xFAFF | 0xFE30..=0xFE4F | 0xFF00..=0xFFEF | 0x20000..=0x2FFFF)
-}

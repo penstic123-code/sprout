@@ -1,7 +1,7 @@
 //! 检索的接口（design/retrieval.md）：命令层只认 `Hit` 和 `SearchMode`，
 //! 向量检索由 kb-retrieval 实现 `Retriever`，向量表由 kb-store 实现 `VectorStore`，两边互不依赖。
 
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 
 use serde::Deserialize;
 
@@ -61,4 +61,7 @@ pub trait VectorStore: Store {
     fn put_vectors(&self, model: &str, put: Vec<BlockVec>, remove: Vec<(Id, u32)>) -> Result<(), StoreError>;
     /// 每次快照更新后调用 `f`（在写入线程上，要快）。块变没变由订阅者按哈希自己比。
     fn on_change(&self, f: Box<dyn Fn() + Send>);
+    /// 装上向量检索，之后 `Store::retrieve` 走它。只装一次；由 `kb_retrieval::attach` 调用。
+    /// 检索那边只弱引用存储，所以这里持有它不会成环。
+    fn set_retriever(&self, r: Arc<dyn Retriever>);
 }

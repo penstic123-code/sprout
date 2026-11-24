@@ -1,0 +1,5 @@
+# 命令层的默认设置；知识库文件夹里的 settings.toml 逐项覆盖（kb-settings）。
+
+# 历史回放（read_canvas）：内存里最多记住多少个（白板, 版本）的结果。
+[replay]
+cache_size = 32

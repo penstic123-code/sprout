@@ -12,8 +12,8 @@ async fn run() -> Result<(), String> {
     let dir = std::env::args().nth(1).ok_or("用法：kb-mcp <知识库文件夹>")?;
     let dir = Path::new(&dir);
     let vault = Arc::new(Vault::open(dir).map_err(|e| e.to_string())?);
-    vault.set_retriever(kb_retrieval::start(vault.clone(), kb_retrieval::Settings::load(dir)?));
-    let engine = Arc::new(Engine::new(vault));
+    kb_retrieval::attach(vault.clone(), dir);
+    let engine = Arc::new(Engine::new(vault, kb_command::Settings::load(Some(dir))?));
     let running = Server::new(engine)?.serve(stdio()).await.map_err(|e| e.to_string())?;
     running.waiting().await.map_err(|e| e.to_string())?;
     Ok(())

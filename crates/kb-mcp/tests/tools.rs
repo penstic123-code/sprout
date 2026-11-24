@@ -27,7 +27,7 @@ async fn create_connect_summary() {
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
 
-    let engine = Arc::new(Engine::new(Arc::new(Vault::open(&dir).unwrap())));
+    let engine = Arc::new(Engine::new(Arc::new(Vault::open(&dir).unwrap()), kb_command::Settings::load(None).unwrap()));
     let (to_server, to_client) = tokio::io::duplex(1 << 16);
     tokio::spawn(async move { Server::new(engine).unwrap().serve(to_server).await.unwrap().waiting().await });
     let client = serve_client((), to_client).await.unwrap();

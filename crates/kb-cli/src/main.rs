@@ -6,6 +6,7 @@
 use std::{path::Path, process::ExitCode, sync::Arc};
 
 mod chat;
+mod help;
 mod key;
 
 use kb_command::{Ctx, Engine};
@@ -33,19 +34,27 @@ fn run() -> Result<(), String> {
         return key::run(&argv[1..]);
     }
     let vault = argv.first().ok_or("用法：kb <知识库文件夹> [命令 [名=值 ...]]")?;
-    let store = Arc::new(Vault::open(Path::new(vault)).map_err(|e| e.to_string())?);
-    // 混合检索：search 和 AI 读到的检索结果走它；模型在后台加载，没好之前只用全文。
-    store.set_retriever(kb_retrieval::start(store.clone(), kb_retrieval::Settings::load(Path::new(vault))?));
-    let engine = Arc::new(Engine::new(store));
-    if argv.get(1).map(String::as_str) == Some("chat") {
-        return chat::run(Path::new(vault), engine, &argv[2..]);
+    let dir = Path::new(vault);
+    let store = Arc::new(Vault::open(dir).map_err(|e| e.to_string())?);
+    let command = argv.get(1).map(String::as_str);
+    // 混合检索只接给用得上它的 chat 和 search：别的一次性命令不必去加载模型、补算向量（进程马上就退出）。
+    // 模型在后台加载，没好之前只用全文。
+    if matches!(command, Some("chat" | "search")) {
+        kb_retrieval::attach(store.clone(), dir);
     }
-    let out = match argv.get(1) {
-        None => Value::Object(engine.commands().into_iter().map(|(k, v)| (k.to_string(), v)).collect()),
-        Some(name) => engine.exec(name, parse_args(&argv[2..])?, &Ctx::new(Actor::Cli)).map_err(|e| e.to_string())?,
-    };
-    println!("{}", serde_json::to_string_pretty(&out).map_err(|e| e.to_string())?);
-    Ok(())
+    let engine = Arc::new(Engine::new(store, kb_command::Settings::load(Some(dir))?));
+    match command {
+        Some("chat") => chat::run(dir, engine, &argv[2..]),
+        None => {
+            print!("{}", help::text(&engine.commands()));
+            Ok(())
+        }
+        Some(name) => {
+            let out = engine.exec(name, parse_args(&argv[2..])?, &Ctx::new(Actor::Cli)).map_err(|e| e.to_string())?;
+            println!("{}", serde_json::to_string_pretty(&out).map_err(|e| e.to_string())?);
+            Ok(())
+        }
+    }
 }
 
 fn main() -> ExitCode {

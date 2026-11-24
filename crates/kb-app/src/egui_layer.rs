@@ -76,3 +76,32 @@ fn load_cjk_font(ctx: &egui::Context) {
     }
     ctx.set_fonts(defs);
 }
+
+/// 在 pos（egui 的点）放一个只打字的区域：字的颜色、光标、选区都用 ink，字号 size（点）。
+/// 卡片编辑框（edit.rs）和聊天输入框（chat/input.rs）共用：框都由别处画好，egui 只把字打在上面。
+pub fn field(ctx: &egui::Context, name: &str, pos: [f32; 2], ink: [f32; 4], size: f32, add: impl FnOnce(&mut egui::Ui) -> egui::Response) -> egui::Response {
+    let ink = color32(ink);
+    egui::Area::new(egui::Id::unique(name))
+        .fixed_pos(egui::pos2(pos[0], pos[1]))
+        .constrain(false)
+        .show(ctx, |ui| {
+            let v = ui.visuals_mut();
+            v.override_text_color = Some(ink);
+            v.text_cursor.stroke.color = ink;
+            v.selection.bg_fill = ink.gamma_multiply(0.25);
+            v.selection.stroke = Stroke::NONE;
+            ui.style_mut().override_font_id = Some(egui::FontId::proportional(size));
+            add(ui)
+        })
+        .inner
+}
+
+/// 无框、无内边距的输入框：文字正好落在别处画好的位置上。
+pub fn bare(t: egui::TextEdit<'_>) -> egui::TextEdit<'_> {
+    t.frame(egui::Frame::NONE).margin(egui::Margin::ZERO)
+}
+
+pub fn color32(c: [f32; 4]) -> Color32 {
+    let b = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    Color32::from_rgba_unmultiplied(b(c[0]), b(c[1]), b(c[2]), b(c[3]))
+}

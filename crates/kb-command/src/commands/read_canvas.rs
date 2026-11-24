@@ -1,7 +1,7 @@
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::{command::*, replay_cache::canvas_at};
+use crate::command::*;
 
 pub struct ReadCanvas;
 
@@ -22,6 +22,6 @@ impl Command for ReadCanvas {
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
         let a: Args = parse_args(args)?;
-        Ok(Plan::read((*canvas_at(cx.store, a.canvas_id, a.rev)?).clone()))
+        Ok(Plan::read((*cx.replay.canvas_at(cx.store, a.canvas_id, a.rev)?).clone()))
     }
 }

@@ -82,11 +82,6 @@ impl Vault {
         self.feed.clone()
     }
 
-    /// 装上向量检索（kb-retrieval）。只能装一次。
-    pub fn set_retriever(&self, r: Arc<dyn Retriever>) {
-        assert!(self.retriever.set(r).is_ok(), "向量检索已经装过了");
-    }
-
     fn read<T>(&self, f: impl FnOnce(&Connection) -> Res<T>) -> Res<T> {
         f(&*self.read.lock().map_err(fail)?)
     }
@@ -150,5 +145,9 @@ impl VectorStore for Vault {
 
     fn on_change(&self, f: Box<dyn Fn() + Send>) {
         self.feed.subscribe(f);
+    }
+
+    fn set_retriever(&self, r: Arc<dyn Retriever>) {
+        assert!(self.retriever.set(r).is_ok(), "向量检索已经装过了");
     }
 }

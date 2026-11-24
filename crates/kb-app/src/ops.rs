@@ -54,10 +54,11 @@ pub struct Ops {
 
 impl Ops {
     /// reply 在命令线程上调用（发个事件就返回）。
-    pub fn spawn(engine: Arc<Engine>, vault: PathBuf, reply: impl Fn(Reply) + Send + 'static) -> Self {
+    /// wake：AI 一轮里每来一个事件调用一次（界面醒来取事件）。
+    pub fn spawn(engine: Arc<Engine>, vault: PathBuf, reply: impl Fn(Reply) + Send + 'static, wake: Arc<dyn Fn() + Send + Sync>) -> Self {
         let (tx, rx) = mpsc::channel();
         thread::spawn(move || {
-            let ai = Ai::new(engine.clone(), vault);
+            let ai = Ai::new(engine.clone(), vault, wake);
             let mut w = Worker { engine, ai, undo: Vec::new(), redo: Vec::new() };
             for req in rx {
                 reply(w.handle(req));

@@ -73,8 +73,13 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
         }
         fields.draft = Some(text);
 
-        // 中间：消息列表。
-        let list = [r[0] + pad, head[3], r[2] - pad, frame[1] - pad];
+        // 中间：消息列表。设置开着时面板在上面，列表从面板下面开始（不叠着，下面的预览卡点不到）。
+        let mut list = [r[0] + pad, head[3], r[2] - pad, frame[1] - pad];
+        if *settings {
+            let (key, bottom) = settings_panel(ui, theme, list, d, ai);
+            fields.key = Some(key);
+            list[1] = bottom + pad;
+        }
         let labels: Vec<String> = entries.iter().map(|e| if let Entry::Canvas { rev, .. } = e { format!("第 {rev} 版") } else { String::new() }).collect();
         let items: Vec<ChatItem> = entries
             .iter()
@@ -87,10 +92,6 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
             })
             .collect();
         ui.chat_list(id("list"), list, &items, &mut *measure as &mut dyn Measure, art);
-
-        if *settings {
-            fields.key = Some(settings_panel(ui, theme, [list[0], list[1], list[2], list[3]], d, ai));
-        }
     });
     if shell[2] > shell[0] {
         pane.hits.push(shell);
@@ -119,8 +120,8 @@ fn status_mark(ai: &super::AiInfo, status: Option<&kb_ai::Status>) -> Option<Str
     ai.fake.then(|| "假模型".into())
 }
 
-/// 设置面板：一行密钥（框里是 egui 的密码输入，旁边存 / 清），一行模型（菜单）。返回密钥输入框的位置。
-fn settings_panel(ui: &mut Ui, theme: &Theme, area: Rect, d: f32, ai: &super::AiInfo) -> Rect {
+/// 设置面板：一行密钥（框里是 egui 的密码输入，旁边存 / 清），一行模型（菜单）。返回密钥输入框的位置和面板下边。
+fn settings_panel(ui: &mut Ui, theme: &Theme, area: Rect, d: f32, ai: &super::AiInfo) -> (Rect, f32) {
     let menu = theme.ui_style("menu", &[]);
     let input = theme.ui_style("input", &[]);
     let m = menu.padding * d * 2.0;
@@ -145,5 +146,5 @@ fn settings_panel(ui: &mut Ui, theme: &Theme, area: Rect, d: f32, ai: &super::Ai
     let h = ui.size("button")[1];
     let y = (rows[1][1] + rows[1][3] - h) / 2.0;
     ui.menu(id("model"), [rows[1][0], y, rows[1][2], y + h], &names, current, false);
-    key
+    (key, rect[3])
 }

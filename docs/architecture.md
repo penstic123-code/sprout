@@ -13,7 +13,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 | 白板绘制（形状、连线、笔迹、文字） | vello + kurbo | 0.12.0 / 0.13.1 | 矢量绘制，任意缩放都清晰；kurbo 用 vello 转出的 `vello::kurbo`，不单独引 |
 | 白板文字排版 | parley | 0.13.0 | 排好的字形交给 vello 画 |
 | 界面控件（聊天栏、按钮、菜单、列表、面板） | 自绘：`kb-ui` + taffy 排版，经同一个 vello 画出 | taffy 0.16.0 | 与白板同一套主题、同一套动效 |
-| 文字输入框（只有它） | egui + egui-wgpu + egui-winit | 0.37.0 | 需要 Rust 1.95 以上；外观由主题 `[input]` 设成看不出是 egui；P3 起用于卡片上的编辑框 |
+| 文字输入框（只有它） | egui + egui-wgpu + egui-winit | 0.37.0 | 需要 Rust 1.95 以上；框由 kb-ui 画（主题 `[ui.input]`），egui 只打字（透明、无边框）；卡片上的编辑框同理 |
 | Markdown 解析 | pulldown-cmark | 0.13.6 | |
 | 数据库、全文搜索 | rusqlite（bundled，FTS5） | 0.43.0 | |
 | 图、空间索引 | petgraph / rstar | 0.8.3 / 0.14.0 | |
@@ -44,19 +44,20 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 | crate | 只做一件事 | 依赖 |
 |---|---|---|
 | `kb-domain` | 类型和纯规则：节点、四种关系、视觉实例、区域、笔迹、组件数据、消息内容块、`Change`（原子改动）及其逆操作、快照类型、存储接口（trait） | 只有 serde |
-| `kb-theme` | 读主题文件，分层合并，算出最终样式 | 无内部依赖 |
+| `kb-settings` | 分层设置：编进程序的默认值 + 知识库 `settings.toml` 逐项覆盖；表递归合并的唯一规则（主题分层也用它） | 无内部依赖 |
+| `kb-theme` | 读主题文件，分层合并，算出最终样式 | settings |
 | `kb-store` | Markdown 读写、SQLite、单一写入线程、操作日志、重建索引、文件监听 | domain |
-| `kb-command` | 命令注册表；命令 → 一组 `Change`；版本检查、撤销、发布快照 | domain |
+| `kb-command` | 命令注册表；命令 → 一组 `Change`；版本检查、撤销、发布快照；历史回放缓存（每个 `Engine` 一份） | domain、settings |
 | `kb-layout` | 布局算法注册表（纯函数：节点和边进，坐标出） | domain |
 | `kb-scene` | 快照 + 视口 + 主题 → 绘制清单（`DrawList`）；LOD 规则；皮肤装饰；铅笔笔触；组件注册表；命中检测 | domain、theme、motion |
-| `kb-ui` | 自绘控件（按钮、菜单、列表、面板、聊天气泡）：taffy 排版、命中检测、状态（悬停 / 按下 / 选中 / 聚焦 / 禁用）→ `DrawList`。每帧 `Ui::new(..)` → 摆控件 → `finish()` 得到 `Output { list, events, animating }`；控件的值由调用方持有，控件只发事件。`Output.list` 的 background 是主题背景色，kb-app 合成时只取 items 叠在白板上。状态样式在 `[ui.state.*]`，不用节点的 `[state.*]` | theme、scene 的 `DrawList` 类型 |
+| `kb-ui` | 自绘控件（按钮、菜单、列表、面板、聊天气泡）：taffy 排版、命中检测、状态（悬停 / 按下 / 选中 / 聚焦 / 禁用）→ `DrawList`。每帧 `Ui::new(..)` → 摆控件 → `finish()` 得到 `Output { list, events, animating }`；控件的值由调用方持有，控件只发事件。`Output.list` 的 background 是主题背景色，kb-app 合成时只取 items 叠在白板上。状态样式在 `[ui.state.*]`，不用节点的 `[state.*]`。要自己断行的控件（聊天消息）通过 `kb_ui::Measure` 量字宽，kb-app 用 `kb_render::Measurer` 实现；在哪断、哪些标点不放行首用 `kb_scene::measure` 同一份规则 | theme、scene 的 `DrawList` 类型 |
 | `kb-motion` | 动效：任何样式数值变化时按主题里的时长、缓动或弹簧过渡；纯函数 + 小状态表 | theme |
 | `kb-render` | `DrawList` → vello → wgpu 纹理 | 只依赖 scene 的 `DrawList` 类型 |
-| `kb-ai` | 模型接入注册表、会话循环、`embed`。工具定义和白板概要的唯一入口在 kb-command（`tool_schema.rs` 的 `tool_specs`、`summary.rs` 的 `board_summary`），AI 和 MCP 共用 | domain、command |
+| `kb-ai` | 模型接入注册表、会话循环、`embed`。工具定义和白板概要的唯一入口在 kb-command（`tool_schema.rs` 的 `tool_specs`、`summary.rs` 的 `board_summary`），AI 和 MCP 共用 | domain、command、settings |
 | `kb-app`（bin） | 窗口、事件循环、egui 输入框、把以上各部分接起来 | 全部 |
 | `kb-cli`（bin） | 命令行 → 命令层 | command、store |
-| `kb-mcp`（bin） | MCP 工具 → 命令层 | command、store、retrieval（只在启动时接线） |
-| `kb-retrieval` | 本地向量（candle）+ 全文，RRF 混合检索；后台线程按块哈希增量算向量；模型首次使用时下载到 `%APPDATA%\knowledge-engine\models\` | domain（存储经 `VectorStore` trait） |
+| `kb-mcp`（bin） | MCP 工具 → 命令层 | command、store、retrieval（只在启动时经 `kb_retrieval::attach` 接线） |
+| `kb-retrieval` | 本地向量（candle）+ 全文，RRF 混合检索；后台线程按块哈希增量算向量；模型首次使用时下载到 `%APPDATA%\knowledge-engine\models\`。接线只有 `attach(存储, 文件夹)` 一个入口；存储持有检索，检索只弱引用存储 | domain、settings（存储经 `VectorStore` trait） |
 
 ### 2.2 依赖方向
 
@@ -72,6 +73,8 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
                               |
                     kb-cli / kb-mcp (command + store)
 ```
+
+`kb-settings` 是叶子（只依赖 toml），kb-theme、kb-command、kb-ai、kb-retrieval 用它读分层设置，图里不画。
 
 硬规则（用 `cargo deny` 或一个检查脚本在 CI 里卡住）：
 
@@ -111,7 +114,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 - 圆角矩形的边框只有一个入口 `kb_scene::pencil::Pen::border`（卡片、控件、框选共用；干净线条时就是标准描边），`scripts/check-deps.ps1` 规则八卡住别处直接出 `Prim::Stroke`。
 - 背景模糊 vello 不直接提供，`kb-render` 用一次缩小 + 模糊的 wgpu 后处理实现；P1 先只做前七种，模糊放 P4 包①。
 - 以后要更特别的效果（纸张纹理、噪点、手绘抖动），在 `kb-render/src/effects/` 加一个 WGSL 效果文件，主题里用 `effect = "<名>"` 引用；不改 `DrawList` 的其他图元。
-- 聊天里嵌入的白板预览用同一个 `kb-scene` + `kb-render`，只是换了视口和快照版本，画到一张小纹理上，按（区域、版本、主题版本、尺寸）缓存。
+- 聊天里嵌入的白板预览：同一个 `kb-scene` 换视口出绘制清单，裁进预览卡（`DrawList` 有图片图元之前不画成纹理），按（区域、版本、主题版本、尺寸）缓存。
 
 ## 5. 测试
 

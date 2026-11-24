@@ -17,7 +17,7 @@ use serde_json::json;
 fn ai_turn_builds_cards_and_every_step_undoes() {
     let dir = std::env::temp_dir().join(format!("kb-cli-test-chat-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
-    let engine = Arc::new(Engine::new(Arc::new(Vault::open(&dir).unwrap())));
+    let engine = Arc::new(Engine::new(Arc::new(Vault::open(&dir).unwrap()), kb_command::Settings::load(None).unwrap()));
     let script = vec![
         vec![
             text("建两张卡。"),
@@ -30,7 +30,7 @@ fn ai_turn_builds_cards_and_every_step_undoes() {
         ],
         vec![text("好了。")],
     ];
-    let settings = Settings::load(&dir).unwrap();
+    let settings = Settings::load(Some(&dir)).unwrap();
     let chat = Chat::new(engine.clone(), Arc::new(Fake::new(script)), &settings).unwrap();
     let session = chat.new_session("测试").unwrap();
     let status = chat.run(session, None, "帮我建两张卡", &AtomicBool::new(false), &mut |_| {});

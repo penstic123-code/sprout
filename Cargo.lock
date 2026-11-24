@@ -2405,6 +2405,7 @@ version = "0.1.0"
 dependencies = [
  "kb-command",
  "kb-domain",
+ "kb-settings",
  "keyring",
  "reqwest",
  "serde",
@@ -2452,6 +2453,7 @@ name = "kb-command"
 version = "0.1.0"
 dependencies = [
  "kb-domain",
+ "kb-settings",
  "serde",
  "serde_json",
  "toml",
@@ -2471,6 +2473,7 @@ version = "0.1.0"
 dependencies = [
  "kb-command",
  "kb-domain",
+ "kb-retrieval",
  "kb-store",
  "rmcp",
  "serde_json",
@@ -2504,6 +2507,7 @@ dependencies = [
  "candle-nn",
  "candle-transformers",
  "kb-domain",
+ "kb-settings",
  "rayon",
  "reqwest",
  "serde",
@@ -2523,10 +2527,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "kb-settings"
+version = "0.1.0"
+dependencies = [
+ "toml",
+]
+
+[[package]]
 name = "kb-store"
 version = "0.1.0"
 dependencies = [
  "arc-swap",
+ "kb-command",
  "kb-domain",
  "notify",
  "rusqlite",
@@ -2539,6 +2551,7 @@ dependencies = [
 name = "kb-theme"
 version = "0.1.0"
 dependencies = [
+ "kb-settings",
  "serde",
  "toml",
 ]

@@ -47,7 +47,7 @@ pub fn load_styled(below: &[&Path], style: Option<&str>, above: &[&Path]) -> Res
 pub fn from_layers(layers: &[&str]) -> Result<Theme, String> {
     let mut tree = Table::new();
     for text in layers {
-        merge(&mut tree, text.parse::<Table>().map_err(|e| e.to_string())?);
+        kb_settings::merge(&mut tree, text.parse::<Table>().map_err(|e| e.to_string())?);
     }
     let tokens = match tree.remove("tokens") {
         Some(Value::Table(t)) => t,
@@ -64,18 +64,6 @@ pub fn from_layers(layers: &[&str]) -> Result<Theme, String> {
         }
     }
     Ok(theme)
-}
-
-/// 表逐层深合并；其余值整个替换。
-fn merge(base: &mut Table, top: Table) {
-    for (k, v) in top {
-        match (base.get_mut(&k), v) {
-            (Some(Value::Table(b)), Value::Table(t)) => merge(b, t),
-            (_, v) => {
-                base.insert(k, v);
-            }
-        }
-    }
 }
 
 /// 把 "$名字" 换成 [tokens] 里的值；整数一律转成小数（样式字段都是小数）。

@@ -21,11 +21,11 @@ pub fn run(vault: &Path, engine: Arc<Engine>, args: &[String]) -> Result<(), Str
     if text.trim().is_empty() {
         return Err("用法：kb <知识库文件夹> chat \"一句话\" [--model claude]".into());
     }
-    let settings = Settings::load(vault)?;
+    let settings = Settings::load(Some(vault))?;
     let provider = providers::make(&model, &settings).ok_or_else(|| format!("没有这个模型：{model}"))?;
     let chat = Arc::new(Chat::new(engine, Arc::from(provider), &settings)?);
     let session = chat.new_session(&text.chars().take(20).collect::<String>())?;
-    let handle = chat.start(session, None, text);
+    let handle = chat.start(session, None, text, Arc::new(|| {}));
     for ev in handle.events {
         match ev {
             SessionEvent::Text(t) => {

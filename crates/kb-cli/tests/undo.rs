@@ -9,7 +9,7 @@ use kb_store::Vault;
 use serde_json::{json, Value};
 
 fn engine(dir: &Path) -> Engine {
-    Engine::new(Arc::new(Vault::open(dir).unwrap()))
+    Engine::new(Arc::new(Vault::open(dir).unwrap()), kb_command::Settings::load(None).unwrap())
 }
 
 fn temp(name: &str) -> std::path::PathBuf {

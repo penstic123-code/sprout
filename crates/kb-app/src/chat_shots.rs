@@ -1,14 +1,12 @@
 //! 聊天栏的离屏截图（shots.rs 调用）：真的跑一轮假模型（走 kb-ai 的会话循环、命令层、写库），
 //! 再把白板 + 聊天栏画成 PNG。四种样子 × 两种窗口：一轮之后、流式中途、没有密钥（设置面板开着）、侧栏收起。
-//! 会往知识库里写会话和卡片，所以用临时知识库跑（kb-app <临时文件夹> --shots <目录>）。
+//! 会往知识库里写会话和卡片，所以每次在系统临时目录里新开一个演示知识库跑，不碰打开的那个知识库。
 
 use std::sync::{Arc, atomic::AtomicBool};
 
 use kb_ai::{Chat, ModelProvider, Settings, Status, providers};
-use kb_command::Engine;
 use kb_domain::Snapshot;
 use kb_scene::{Board, DrawList};
-use kb_store::Feed;
 use kb_theme::Theme;
 use kb_ui::{Input, Ui};
 
@@ -22,8 +20,12 @@ use crate::{
 const ASK: &str = "神经网络怎么学习？";
 const ANSWER: &str = "可以把它看成**反复试错**，有两个关键环节：\n- 前向传播：一层层往后算，得到预测\n- 反向传播：用 `loss` 倒推每个参数该往哪边调\n\n我把它们记到白板上。";
 
-pub fn run(s: &mut Shooter, feed: &Arc<Feed>, engine: Arc<Engine>, theme: &Theme) {
-    let settings = Settings::load(std::path::Path::new(".")).expect("默认设置");
+pub fn run(s: &mut Shooter, theme: &Theme) {
+    let dir = std::env::temp_dir().join("kb-chat-shots");
+    let _ = std::fs::remove_dir_all(&dir);
+    let (vault, engine) = crate::vault::open(&dir);
+    let feed = vault.feed();
+    let settings = Settings::load(None).expect("默认设置");
     let fake = |p: Box<dyn ModelProvider>| Chat::new(engine.clone(), Arc::from(p), &settings).expect("会话循环");
     let ai = AiInfo { model: settings.claude.model.clone(), choices: settings.claude.choices.clone(), fake: true, ..AiInfo::default() };
 
@@ -52,7 +54,7 @@ pub fn run(s: &mut Shooter, feed: &Arc<Feed>, engine: Arc<Engine>, theme: &Theme
         let mut mid = ChatPane { ai: ai.clone(), session: pane.session.clone(), entries: pane.entries.clone(), ..ChatPane::default() };
         mid.entries.push(Entry::User("再讲讲损失函数".into()));
         // 只取第一个事件就画：后面的（Done）还在通道里，界面看起来正在流式。
-        let turn = half.start(session, None, "再讲讲损失函数".into());
+        let turn = half.start(session, None, "再讲讲损失函数".into(), Arc::new(|| {}));
         mid.apply(turn.events.recv().expect("第一段文字"));
         mid.started(kb_domain::Session { id: session, title: String::new() }, turn, None);
         shoot(s, &snap, theme, size, &format!("chat-streaming-{tag}"), &mut mid, &[]);

@@ -6,7 +6,7 @@
 /// 一个字符大约多宽，单位是字号。
 fn em(c: char) -> f32 {
     match c {
-        '\u{2E80}'..='\u{9FFF}' | '\u{F900}'..='\u{FAFF}' | '\u{FF00}'..='\u{FFEF}' => 1.0,
+        '\u{2E80}'..='\u{9FFF}' | '\u{AC00}'..='\u{D7AF}' | '\u{F900}'..='\u{FAFF}' | '\u{FE30}'..='\u{FE4F}' | '\u{FF00}'..='\u{FFEF}' | '\u{20000}'..='\u{2FFFF}' => 1.0,
         ' ' => 0.3,
         'i' | 'l' | 'j' | 't' | 'f' | 'r' | '.' | ',' | ';' | ':' | '!' | '\'' | '|' => 0.34,
         'm' | 'w' | 'M' | 'W' => 0.86,
@@ -20,31 +20,38 @@ pub fn width(s: &str, size: f32) -> f32 {
     s.chars().map(em).sum::<f32>() * size
 }
 
-fn cjk(c: char) -> bool {
+/// 宽字（中日韩、全角）：一个字就是一个可断开的单位。
+pub fn cjk(c: char) -> bool {
     em(c) >= 1.0
 }
 
-/// 不能放在行首的标点。
-fn closing(c: char) -> bool {
+/// 不能放在行首的标点（kb-ui 自己断行的聊天消息也用这条）。
+pub fn closing(c: char) -> bool {
     "，。、；：！？）》」』”’,.;:!?)".contains(c)
 }
 
-/// 切成可断开的小段：中文一字一段，西文一个词连同后面的空格一段。
-fn tokens(para: &str) -> Vec<&str> {
+/// 切成可断开的小段：宽字一字一段，西文一个词连同后面的空白一段（换行符也当空白）。
+/// 白板卡片的折行和 kb-ui 的聊天断行共用这一份，两边断在同样的地方。
+pub fn tokens(para: &str) -> Vec<&str> {
     let mut out = Vec::new();
     let mut start = None;
+    let mut last_space = false;
     for (i, c) in para.char_indices() {
         if cjk(c) {
             if let Some(s) = start.take() {
                 out.push(&para[s..i]);
             }
             out.push(&para[i..i + c.len_utf8()]);
-        } else if start.is_none() {
-            start = Some(i);
-        } else if c != ' ' && para[..i].ends_with(' ') {
-            out.push(&para[start.unwrap_or(i)..i]);
-            start = Some(i);
+            last_space = false;
+            continue;
         }
+        let space = c.is_whitespace();
+        // 空白之后来了新词：前一个词（带空白）结束。
+        if !space && last_space && let Some(s) = start.take() {
+            out.push(&para[s..i]);
+        }
+        start.get_or_insert(i);
+        last_space = space;
     }
     if let Some(s) = start {
         out.push(&para[s..]);

@@ -1,7 +1,7 @@
 //! AI 设置：默认值在 `assets/prompts/ai-defaults.toml`，知识库文件夹里的 `settings.toml` 逐项覆盖。
 //! 模型名、接口地址、每轮最大输出都在这里，代码里不写死（extending.md）。
 
-use std::{fs, path::Path};
+use std::path::Path;
 
 use serde::Deserialize;
 
@@ -35,25 +35,10 @@ pub struct Settings {
     pub claude: ClaudeSettings,
 }
 
-/// 把 `over` 逐项并进 `base`：表递归合并，其余整项替换。
-fn merge(base: &mut toml::Table, over: toml::Table) {
-    for (k, v) in over {
-        match (base.get_mut(&k), v) {
-            (Some(toml::Value::Table(b)), toml::Value::Table(o)) => merge(b, o),
-            (_, v) => {
-                base.insert(k, v);
-            }
-        }
-    }
-}
-
 impl Settings {
-    /// 读知识库文件夹里的 `settings.toml`（没有就全用默认）。
-    pub fn load(vault: &Path) -> Result<Settings, String> {
-        let mut all: toml::Table = DEFAULTS.parse().map_err(|e| format!("默认设置坏了：{e}"))?;
-        if let Ok(text) = fs::read_to_string(vault.join("settings.toml")) {
-            merge(&mut all, text.parse().map_err(|e| format!("settings.toml 读不懂：{e}"))?);
-        }
+    /// 读知识库文件夹里的 `settings.toml`（没有就全用默认；vault 为 None 只用默认）。
+    pub fn load(vault: Option<&Path>) -> Result<Settings, String> {
+        let all = kb_settings::load(DEFAULTS, vault)?;
         #[derive(Deserialize)]
         struct Models {
             claude: ClaudeSettings,
@@ -69,14 +54,6 @@ impl Settings {
 
     /// 把选中的 Claude 模型写进知识库的 `settings.toml`（只改 `[model.claude] model` 这一项，其余原样保留；注释会丢）。
     pub fn save_model(vault: &Path, model: &str) -> Result<(), String> {
-        let path = vault.join("settings.toml");
-        let mut all: toml::Table = match fs::read_to_string(&path) {
-            Ok(text) => text.parse().map_err(|e| format!("settings.toml 读不懂：{e}"))?,
-            Err(_) => toml::Table::new(),
-        };
-        let mut over = toml::Table::new();
-        over.insert("model".into(), toml::Value::Table(toml::Table::from_iter([("claude".to_string(), toml::Value::Table(toml::Table::from_iter([("model".to_string(), toml::Value::String(model.into()))])))])));
-        merge(&mut all, over);
-        fs::write(&path, toml::to_string(&all).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+        kb_settings::set(vault, &["model", "claude", "model"], toml::Value::String(model.into()))
     }
 }

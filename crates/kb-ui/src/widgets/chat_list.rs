@@ -88,7 +88,10 @@ impl Ui<'_> {
             canvas: self.theme.ui_style("chat_canvas", &[]),
         };
         let d = self.dpr;
-        let width = geom::width(rect) / d;
+        // 右边始终让出滑块宽再加同样宽的空：气泡、预览卡不和滑块叠在一起，出现滚动条时也不用重排。
+        let thumb = self.theme.ui_style("scroll", &[]);
+        let width = (geom::width(rect) / d - 2.0 * thumb.size[0]).max(1.0);
+        let right = rect[0] + width * d;
         let laid: Vec<Arc<Laid>> = items.iter().map(|it| self.laid(it, width, &looks, m)).collect();
         let gap = looks.text.size[1];
         let total = laid.iter().map(|l| l.h).sum::<f32>() + gap * items.len().saturating_sub(1) as f32;
@@ -113,14 +116,14 @@ impl Ui<'_> {
                     ChatItem::User(_) => {
                         let x0 = width - l.w;
                         let [bx, by] = at(x0, y0);
-                        ui.draw_box(id.child(i), [bx, by, rect[2], by + l.h * d], &looks.bubble);
+                        ui.draw_box(id.child(i), [bx, by, right, by + l.h * d], &looks.bubble);
                         ui.lines(l, at(x0, y0), &looks, &looks.bubble.body);
                     }
                     ChatItem::Ai(_) => ui.lines(l, at(0.0, y0), &looks, &looks.text.body),
                     ChatItem::Faint(_) => ui.lines(l, at(0.0, y0), &looks, &looks.tool.body),
                     ChatItem::Canvas(mark) => {
                         let [x, yy] = at(0.0, y0);
-                        let card = [x, yy, rect[2], yy + l.h * d];
+                        let card = [x, yy, right, yy + l.h * d];
                         let (r, drawn, s) = ui.pressable(id.child(i), card, "chat_canvas", Flags::default());
                         let pic = art(i, [geom::width(drawn), geom::height(drawn)]);
                         let origin = [drawn[0], drawn[1]];
@@ -141,7 +144,6 @@ impl Ui<'_> {
             }
         });
         if max > 0.0 {
-            let thumb = self.theme.ui_style("scroll", &[]);
             let (w, h) = (thumb.size[0] * d, geom::height(rect) * view / total);
             let y = rect[1] + (geom::height(rect) - h) * top / max;
             self.draw_box(id.part("scroll"), [rect[2] - w, y, rect[2], y + h], &thumb);

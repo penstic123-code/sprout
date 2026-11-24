@@ -49,11 +49,11 @@ fn main() {
         (Arc::new(Feed::new(fake::snapshot())), None)
     } else {
         let folder: std::path::PathBuf = folder.unwrap_or_else(vault::default_folder);
-        let v = vault::open(&folder);
+        let (v, engine) = vault::open(&folder);
         if !args.iter().any(|a| a == "--shots" || a == "--bench") {
             vault::attach_retrieval(&v, &folder);
         }
-        (v.feed(), Some((Arc::new(kb_command::Engine::new(v)), folder)))
+        (v.feed(), Some((engine, folder)))
     };
     if args.iter().any(|a| a == "--bench") {
         return bench::run(&feed.load_full(), &files);
@@ -65,7 +65,7 @@ fn main() {
         return shots::map(&feed.load_full(), &files, dir.as_ref());
     }
     match arg("--shots") {
-        Some(dir) => shots::run(&feed, vault, &files, dir.as_ref()),
+        Some(dir) => shots::run(&feed, &files, dir.as_ref()),
         None => window::run(feed, vault, files, arg("--close").and_then(|s| s.parse().ok())),
     }
 }

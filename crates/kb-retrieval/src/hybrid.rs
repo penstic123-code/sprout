@@ -2,7 +2,7 @@
 
 use std::{
     collections::{HashMap, HashSet},
-    sync::{Arc, OnceLock, RwLock},
+    sync::{Arc, OnceLock, RwLock, Weak},
 };
 
 use kb_domain::{Hit, Id, Node, Retriever, SearchMode, Snapshot, StoreError, VectorStore};
@@ -10,7 +10,8 @@ use kb_domain::{Hit, Id, Node, Retriever, SearchMode, Snapshot, StoreError, Vect
 use crate::{blocks, embedder::Embedder, fusion::rrf, nearest::Nearest, settings::Settings};
 
 pub struct Retrieval {
-    pub(crate) store: Arc<dyn VectorStore>,
+    /// 弱引用：存储持有检索（`set_retriever`），检索反过来只借用存储，不成环，知识库关掉时能正常释放。
+    pub(crate) store: Weak<dyn VectorStore>,
     pub(crate) settings: Settings,
     /// 模型准备好（下载、加载完）才有；之前检索只用全文。
     pub(crate) embedder: OnceLock<Arc<dyn Embedder>>,
@@ -20,8 +21,9 @@ pub struct Retrieval {
 impl Retriever for Retrieval {
     fn retrieve(&self, query: &str, limit: usize, mode: SearchMode) -> Result<Vec<Hit>, StoreError> {
         let s = &self.settings;
-        let snap = self.store.snapshot();
-        let text = self.store.search(query, s.top_k)?;
+        let store = self.store.upgrade().ok_or_else(|| StoreError::Failed("知识库已关闭".into()))?;
+        let snap = store.snapshot();
+        let text = store.search(query, s.top_k)?;
         // 向量榜：每个节点只留最近的那一块，块序号用来挑片段。
         let mut best: HashMap<Id, u32> = HashMap::new();
         let mut vec_ids = Vec::new();

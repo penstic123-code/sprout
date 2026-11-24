@@ -7,6 +7,7 @@ publish.workspace = true
 # 只依赖 kb-domain：存储经 kb_domain::VectorStore / Store 接口，由 kb-app / kb-cli 接线。
 [dependencies]
 kb-domain.workspace = true
+kb-settings.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true

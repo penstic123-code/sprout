@@ -2,7 +2,7 @@
 //! 键盘撤销重做、卡片编辑；鼠标位置给白板做悬停；主题文件变了就重新加载。
 //! 静止时不刷新：只有输入、主题变化、数据更新、白板还有过渡在跑、或输入框要闪光标时才画下一帧。
 //! 写入一律发给命令线程（ops.rs），这里不等结果：拖动松手后卡片按预览位置画着，直到那次写入的快照回来。
-//! 左边的聊天栏（chat/）用 kb-ui 画，叠在白板上；落在聊天栏上的鼠标不给白板。AI 一轮进行中时每帧取一次事件。
+//! 左边的聊天栏（chat/）用 kb-ui 画，叠在白板上；落在聊天栏上的鼠标不给白板。AI 每来一个事件就叫醒一次（`Changed::Ai`），重画时取走。
 
 use std::{
     collections::HashSet,
@@ -43,6 +43,8 @@ enum Changed {
     Data,
     /// 命令线程做完了一个请求（快照已经发布）。
     Applied(Reply),
+    /// AI 一轮里来了新事件：醒来重画时取走。
+    Ai,
 }
 
 /// engine 是 None（假数据）时只能看、能选、能拖着玩，不写库。
@@ -59,10 +61,17 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
         kb_theme::load(&[]).expect("内置主题")
     });
     let ops = engine.map(|(e, folder)| {
-        let p = proxy.clone();
-        Ops::spawn(e, folder, move |r| {
-            let _ = p.send_event(Changed::Applied(r));
-        })
+        let (p, w) = (proxy.clone(), proxy.clone());
+        Ops::spawn(
+            e,
+            folder,
+            move |r| {
+                let _ = p.send_event(Changed::Applied(r));
+            },
+            Arc::new(move || {
+                let _ = w.send_event(Changed::Ai);
+            }),
+        )
     });
     let close_at = close_after.map(|s| Instant::now() + Duration::from_secs_f64(s));
     let mut app = App { feed, snap, files, theme, proxy, close_at, ops, pending: 0, settle: None, live: None, pane: ChatPane::default() };
@@ -144,7 +153,7 @@ impl ApplicationHandler<Changed> for App {
         match event {
             Changed::Theme => self.files.reload(&mut self.theme),
             Changed::Data if self.pending == 0 => self.snap = self.feed.load_full(),
-            Changed::Data => {}
+            Changed::Data | Changed::Ai => {}
             Changed::Applied(reply) => {
                 self.pending -= 1;
                 self.snap = self.feed.load_full();
@@ -388,7 +397,7 @@ impl App {
             list.items.extend(out.list.items.iter().cloned());
             l.surface.present(&list, egui);
             l.next_repaint = again.map(|d| Instant::now() + d);
-            if frame.animating || out.animating || pane.turn.is_some() || again.is_some_and(|d| d.is_zero()) {
+            if frame.animating || out.animating || again.is_some_and(|d| d.is_zero()) {
                 l.window.request_redraw();
             }
             if done {

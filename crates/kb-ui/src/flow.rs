@@ -1,11 +1,10 @@
 //! 自己断行：一串带记号的文字（普通 / 粗体 / 代码）按宽度排成几行，每行几段同记号的文字。
-//! 宽度由调用方的 Measure 量（和画的是同一套排版）。汉字逐字可断，其余按词（连着后面的空格）断；
-//! 一个词比一整行还宽时逐字断。单位全是排版单位（逻辑像素）。
+//! 宽度由调用方的 Measure 量（和画的是同一套排版）。在哪里可以断、哪些标点不放行首，和白板卡片同一份规则
+//! （`kb_scene::measure::tokens` / `closing`）；一个词比一整行还宽时逐字断。单位全是排版单位（逻辑像素）。
 
-use crate::{
-    markdown::{Mark, wide},
-    measure::Measure,
-};
+use kb_scene::measure::{closing, tokens};
+
+use crate::{markdown::Mark, measure::Measure};
 
 /// 一行里的一段：从 x 起，同一种记号。
 #[derive(Clone, Debug)]
@@ -32,8 +31,8 @@ pub fn flow(runs: &[(Mark, String)], max: f32, font: &str, face: &Faces<'_>, m: 
         let (size, weight) = face(*mark);
         for tok in tokens(text) {
             let mut w = m.width(tok, font, size, weight);
-            // 放不下就换行；换行后行首的空格不要。
-            if x > 0.0 && x + w > max {
+            // 放不下就换行（句号逗号这类不放行首，宁可这一行略超）；换行后行首的空格不要。
+            if x > 0.0 && x + w > max && !tok.starts_with(closing) {
                 out.width = out.width.max(x);
                 out.lines.push(Vec::new());
                 x = 0.0;
@@ -72,32 +71,4 @@ fn put(out: &mut Lines, x: f32, s: &str, mark: Mark) {
         Some(seg) if seg.mark == mark => seg.text.push_str(s),
         _ => line.push(Seg { x, text: s.to_string(), mark }),
     }
-}
-
-/// 断行的最小单位：一个宽字，或一个词连着它后面的空格。换行符当空格。
-fn tokens(text: &str) -> Vec<&str> {
-    let mut out = Vec::new();
-    let mut start = None;
-    let mut last_space = false;
-    for (i, c) in text.char_indices() {
-        if wide(c) {
-            if let Some(s) = start.take() {
-                out.push(&text[s..i]);
-            }
-            out.push(&text[i..i + c.len_utf8()]);
-            last_space = false;
-            continue;
-        }
-        let space = c.is_whitespace();
-        // 空格之后来了新词：前一个词（带空格）结束。
-        if !space && last_space && let Some(s) = start.take() {
-            out.push(&text[s..i]);
-        }
-        start.get_or_insert(i);
-        last_space = space;
-    }
-    if let Some(s) = start {
-        out.push(&text[s..]);
-    }
-    out
 }

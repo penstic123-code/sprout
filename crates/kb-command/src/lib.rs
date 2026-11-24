@@ -6,6 +6,7 @@ mod ids;
 mod notes;
 mod replay_cache;
 mod schema;
+mod settings;
 mod summary;
 mod tool_schema;
 
@@ -15,6 +16,7 @@ use kb_domain::{Actor, Operation, Store, StoreError};
 use serde_json::{json, Value};
 
 pub use command::{Command, Cx, Plan};
+pub use settings::Settings;
 pub use summary::{board_summary, canvas_summary};
 pub use tool_schema::{describe, tool_specs, ToolSpec};
 
@@ -57,11 +59,13 @@ impl Ctx {
 
 pub struct Engine {
     store: Arc<dyn Store>,
+    replay: replay_cache::Replay,
 }
 
 impl Engine {
-    pub fn new(store: Arc<dyn Store>) -> Engine {
-        Engine { store }
+    /// settings：`Settings::load(Some(知识库文件夹))`；测试用 `Settings::load(None)`。
+    pub fn new(store: Arc<dyn Store>, settings: Settings) -> Engine {
+        Engine { store, replay: replay_cache::Replay::new(settings.replay.cache_size) }
     }
 
     pub fn store(&self) -> &dyn Store {
@@ -78,7 +82,7 @@ impl Engine {
         let cmd = commands::find(name).ok_or_else(|| Error::Unknown(name.into()))?;
         crate::schema::validate(&cmd.schema(), &args).map_err(Error::Plan)?;
         let snap = self.store.snapshot();
-        let plan = cmd.plan(&Cx { snap: &snap, store: &*self.store }, args).map_err(Error::Plan)?;
+        let plan = cmd.plan(&Cx { snap: &snap, store: &*self.store, replay: &self.replay }, args).map_err(Error::Plan)?;
         let mut out = plan.output;
         let (op, rev) = if plan.changes.is_empty() {
             (None, snap.rev)

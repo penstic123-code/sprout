@@ -1,0 +1,9 @@
+[package]
+name = "kb-settings"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+# 不依赖任何内部 crate：主题、AI、检索都用它做分层合并（architecture.md 2.1）。
+[dependencies]
+toml.workspace = true

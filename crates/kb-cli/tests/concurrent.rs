@@ -12,7 +12,7 @@ use serde_json::json;
 fn concurrent_writes() {
     let dir = std::env::temp_dir().join(format!("kb-cli-test-concurrent-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
-    let e = Arc::new(Engine::new(Arc::new(Vault::open(&dir).unwrap())));
+    let e = Arc::new(Engine::new(Arc::new(Vault::open(&dir).unwrap()), kb_command::Settings::load(None).unwrap()));
 
     // 1. 8 个线程各建 10 篇：每次用 plan 时看到的版本号，被拒就重新读再来。
     let conflicts: usize = (0..8)

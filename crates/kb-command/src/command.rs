@@ -10,6 +10,8 @@ pub use crate::schema::{array, integer, obj, one_of, pair, string};
 pub struct Cx<'a> {
     pub snap: &'a Snapshot,
     pub store: &'a dyn Store,
+    /// 历史回放的缓存（read_canvas 用）。
+    pub replay: &'a crate::replay_cache::Replay,
 }
 
 pub struct Plan {

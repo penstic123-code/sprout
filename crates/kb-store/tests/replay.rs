@@ -95,7 +95,7 @@ fn rewind_matches_recorded_state() {
     // 直接倒放，和命令（带缓存）两条路径都要等于当时记下的。
     let ops: Vec<_> = vault.ops_after(mid).unwrap();
     assert_eq!(view(&kb_domain::rewind(&now, &ops, mid), R), expected);
-    let e = Engine::new(vault.clone());
+    let e = Engine::new(vault.clone(), kb_command::Settings::load(None).unwrap());
     assert_eq!(engine_view(&e, R, mid), expected);
     assert_eq!(engine_view(&e, R, mid), expected, "第二次走缓存");
 }
@@ -131,7 +131,7 @@ fn rewind_100_ops_in_2000_nodes_is_fast() {
         after.pos = [k as f64, -1.0];
         vault.apply(op(&format!("mv{k}"), vec![Change::Instance { before: Some(i), after: Some(after) }])).unwrap();
     }
-    let e = Engine::new(vault.clone());
+    let e = Engine::new(vault.clone(), kb_command::Settings::load(None).unwrap());
     let t = Instant::now();
     let got = engine_view(&e, R_BIG, mid);
     let cold = t.elapsed();

@@ -71,7 +71,8 @@ impl Chat {
         out["id"].as_str().and_then(|s| s.parse().ok()).ok_or_else(|| "新会话没有 id".to_string())
     }
 
-    pub fn start(self: &Arc<Self>, session: Id, canvas: Option<Id>, text: String) -> TurnHandle {
+    /// wake：每发出一个事件后调用一次（界面借它醒来重画，不必一轮进行中每帧空转）；不需要就传 `Arc::new(|| {})`。
+    pub fn start(self: &Arc<Self>, session: Id, canvas: Option<Id>, text: String, wake: Arc<dyn Fn() + Send + Sync>) -> TurnHandle {
         let (tx, events) = mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
         let (chat, flag, out) = (self.clone(), cancel.clone(), tx.clone());
@@ -79,6 +80,7 @@ impl Chat {
             let send = |e: SessionEvent| {
                 if !flag.load(Ordering::Relaxed) {
                     let _ = out.send(e);
+                    wake();
                 }
             };
             let status = chat.run(session, canvas, &text, &flag, &mut |e| send(e));
