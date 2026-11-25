@@ -57,6 +57,9 @@ impl Command for ProposeTopic {
         let (id, title) = match a.topic {
             Some(t) => {
                 let id = node_id(cx.snap, &t)?;
+                if cx.snap.nodes[&id].status.retired() {
+                    return Err("不能用被合并或取代的卡当主题".into());
+                }
                 let before = note_of(cx.snap, id);
                 if before.node.kind != KIND {
                     // 中心卡当枢纽：加上还没有的包含关系。
@@ -81,6 +84,7 @@ impl Command for ProposeTopic {
                 after.relations.extend(contains(id));
                 let title = before.node.title.clone();
                 changes.push(Change::Note { before: Some(before), after: Some(tidy(after)) });
+                changes.extend(detach(cx, from, id, &members));
                 if makes_cycle(cx.snap, &changes, id) {
                     return Err("包含关系会成环".into());
                 }
@@ -91,7 +95,7 @@ impl Command for ProposeTopic {
                 let body = a.summary.ok_or("新主题要写 summary")?;
                 let id = new_id();
                 let node = Node { id, kind: KIND.into(), status: Status::Draft, title: title.clone(), body, aliases: vec![] };
-                changes.push(Change::Note { before: None, after: Some(Note { node, relations: contains(id).collect(), props: vec![] }) });
+                changes.push(Change::Note { before: None, after: Some(tidy(Note { node, relations: contains(id).collect(), props: vec![] })) });
                 changes.extend(place(cx, id, &members));
                 changes.extend(detach(cx, from, id, &members));
                 (id, title)

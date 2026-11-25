@@ -49,6 +49,9 @@ impl Command for Suggest {
             return Err("关系类型只能是字母数字下划线".into());
         }
         let (from, to) = (node_id(cx.snap, &a.from)?, node_id(cx.snap, &a.to)?);
+        if from == to {
+            return Err("不能连到自己".into());
+        }
         let kind = RelationKind::Semantic(a.r#type);
         let before = note_of(cx.snap, from);
         let version = body_version(&before.node.body);

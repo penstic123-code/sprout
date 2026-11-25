@@ -169,3 +169,19 @@ fn merging_frame_rehomes_its_strokes_and_undo_restores() {
     drop(vault);
     common::remove(dir);
 }
+
+#[test]
+fn connect_and_suggest_reject_self_loops_and_child_notes() {
+    let dir = common::temp("nest_rules");
+    let vault = Arc::new(Vault::open(&dir).unwrap());
+    let e = Engine::new(vault, kb_command::Settings::load(None).unwrap());
+    let u = Ctx::new(Actor::User);
+    let (a, _) = card(&e, "甲", [0.0, 0.0]);
+    let (b, _) = card(&e, "乙", [40.0, 0.0]);
+    let (a, b) = (a.to_string(), b.to_string());
+    assert!(e.exec("connect", json!({ "from": a, "to": a, "type": "supports" }), &u).is_err());
+    assert!(e.exec("suggest", json!({ "from": a, "to": a, "type": "supports" }), &u).is_err());
+    assert!(e.exec("connect", json!({ "from": a, "to": b, "type": "child", "note": "说明" }), &u).is_err());
+    assert!(e.exec("connect", json!({ "from": a, "to": b, "type": "child" }), &u).is_ok());
+    assert!(e.exec("connect", json!({ "from": b, "to": a, "type": "child" }), &u).is_err());
+}
