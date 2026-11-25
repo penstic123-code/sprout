@@ -72,6 +72,8 @@ pub fn organize(engine: Arc<Engine>, provider: Arc<dyn ModelProvider>, settings:
     ai.hold = s.confirm.clone();
     // 整理自己会 suggest，不再叠一层当场建议。
     ai.instant_suggest = 0;
+    // 第 ① 步：先把包含关系和空间父级收拾一致（没有要动的就不写）。
+    engine.exec("settle", json!({}), &Ctx::new(Actor::Ai)).map_err(|e| e.to_string())?;
     let chat = Chat::with(engine.clone(), provider, ai, PROMPT)?;
     let session = session(&engine)?;
     let history = engine.store().messages(session).map_err(|e| e.to_string())?;

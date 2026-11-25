@@ -116,6 +116,9 @@ impl Ops {
         let worker = thread::spawn(move || {
             let ai = Ai::new(engine.clone(), vault, wake);
             let mut w = Worker { engine, ai, undo: Vec::new(), redo: Vec::new() };
+            // 第一件事：收拾空间（旧库第一次打开是把有包含关系的卡收进各自的框，一次可撤销的动作；之后没有要动的就不写）。
+            // 放在命令线程上，打开知识库不用等它。
+            w.act("settle", json!({}));
             for req in rx {
                 if matches!(req, Request::Quit) {
                     break;

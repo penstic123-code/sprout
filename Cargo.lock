@@ -2461,6 +2461,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "kb-domain",
+ "kb-layout",
  "kb-settings",
  "serde",
  "serde_json",

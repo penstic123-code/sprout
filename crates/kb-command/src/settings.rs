@@ -12,9 +12,23 @@ pub struct Settings {
     pub replay: ReplaySettings,
     pub relations: RelationSettings,
     pub topic: TopicSettings,
+    pub space: SpaceSettings,
     /// 存好的属性查询（design/properties.md），`query { view }` 按名字取；"今天"是其中的 `today`。
     pub views: HashMap<String, crate::query::Query>,
     pub draw: DrawSettings,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct SpaceSettings {
+    pub slot: [f64; 2],
+    pub scale: f64,
+    pub pad: f64,
+}
+
+impl SpaceSettings {
+    pub fn geometry(&self) -> kb_layout::space::Geometry {
+        kb_layout::space::Geometry { slot: self.slot, scale: self.scale, pad: self.pad }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]

@@ -1,0 +1,432 @@
+//! 空间父级和包含关系保持一致（design/space-build.md「一条不变式」）：`Engine::plan` 规划完调 `follow`，
+//! `settle` = 对全库每个节点跑一遍 `reconcile`（不走 `follow`：它自己挪的实例不是用户拖动，不改笔记）。
+//! 界面、AI、CLI、MCP 都走这里，不各写一份。
+//!
+//! 约定：实例的 `pos` 是空间父级里的局部坐标；节点的框 = 它的第一个实例。
+//! 节点的主父（"粘性"规则）= 它的实例现在所在框的节点——只要那个节点还是它的已确认容器就留在原框，
+//! 否则换到第一个已确认容器。这样用户拖动（实例先变）和关系变化（关系先变）都以"现状"为准，不会来回打架。
+//! 往深处走：已确认容器里有框落在主父的框里面的（框里长出的主题收它的成员），取嵌得最深的那个；
+//! 否则框里的主题永远收不到已经在外层框里的成员。
+//! 拖出到根空间 = 删掉它所有已确认容器里指向它的包含关系（出了框就不属于任何框），否则 settle 会把它拉回别的容器。
+
+use std::collections::{HashMap, HashSet};
+
+use kb_domain::{Change, Id, Instance, Note, Relation, RelationKind, RelationStatus, Snapshot};
+use kb_layout::{
+    place::{free_spot, push_apart, Rect},
+    space::{Item, Spaces, DEPTH},
+};
+
+use crate::{
+    commands::reaches,
+    notes::{note_of, tidy},
+    settings::SpaceSettings,
+};
+
+struct Work<'a> {
+    snap: &'a Snapshot,
+    changes: Vec<Change>,
+    cfg: &'a SpaceSettings,
+    /// 实例 id / 节点 id → 它在 `changes` 里的下标：查"现在的样子"不用每次从头扫一遍改动。
+    inst_at: HashMap<Id, usize>,
+    note_at: HashMap<Id, usize>,
+    /// 规划前的空间几何（算旧框的大小和换算坐标）；第一次用时才算。
+    base: Option<Spaces>,
+    /// 空间 → 里面的实例；第一次用时才建，`set_instance` 换父级时跟着改。
+    kids: Option<HashMap<Option<Id>, Vec<Id>>>,
+    /// 节点 → 它的第一个实例（id 最小，同 `tree.rs`）。这里只挪实例、不新建不删除不换节点，建好后一直有效。
+    firsts: Option<HashMap<Id, Id>>,
+    /// 节点 → 已确认容器（快照里关系的顺序在前，改动里的笔记接在后面）；改笔记时作废，下次用时重建。
+    holders: Option<HashMap<Id, Vec<Id>>>,
+    /// 节点 → 有关系的节点（放卡找最相关的兄弟）。
+    adj: Option<HashMap<Id, Vec<Id>>>,
+}
+
+pub fn follow(snap: &Snapshot, changes: &mut Vec<Change>, cfg: &SpaceSettings) -> Result<(), String> {
+    let mut w = Work::new(snap, std::mem::take(changes), cfg);
+    let r = w.follow();
+    *changes = w.changes;
+    r
+}
+
+/// 全库收拾一遍：包含关系和空间父级对不上的卡挪到该在的框里。只挪位置，不改笔记；数据再乱（包含关系成环）也不报错。
+pub fn settle(snap: &Snapshot, cfg: &SpaceSettings) -> Vec<Change> {
+    let mut w = Work::new(snap, Vec::new(), cfg);
+    let mut nodes: Vec<Id> = snap.nodes.keys().copied().collect();
+    nodes.sort();
+    for n in nodes {
+        w.reconcile(n);
+    }
+    w.push_grown();
+    w.changes
+}
+
+impl<'a> Work<'a> {
+    fn new(snap: &'a Snapshot, changes: Vec<Change>, cfg: &'a SpaceSettings) -> Self {
+        let (mut inst_at, mut note_at) = (HashMap::new(), HashMap::new());
+        for (k, c) in changes.iter().enumerate() {
+            match c {
+                Change::Instance { before, after } => _ = before.as_ref().or(after.as_ref()).map(|i| inst_at.insert(i.id, k)),
+                Change::Note { before, after } => _ = before.as_ref().or(after.as_ref()).map(|n| note_at.insert(n.node.id, k)),
+                _ => {}
+            }
+        }
+        Work { snap, changes, cfg, inst_at, note_at, base: None, kids: None, firsts: None, holders: None, adj: None }
+    }
+
+    fn follow(&mut self) -> Result<(), String> {
+        let inst: Vec<(Option<Instance>, Option<Instance>)> = self
+            .changes
+            .iter()
+            .filter_map(|c| if let Change::Instance { before, after } = c { Some((before.clone(), after.clone())) } else { None })
+            .collect();
+        let mut touched: Vec<Id> = self.relation_targets();
+        // 第 4 条：父实例被删（或改成别的节点）→ 子实例挂到祖父，位置换算到祖父的坐标。
+        for (before, after) in &inst {
+            let Some(d) = before.as_ref().filter(|d| after.as_ref().is_none_or(|a| a.node != d.node)) else { continue };
+            for k in self.kids_of(Some(d.id)) {
+                let Some(cur) = self.instance(k).filter(|c| c.parent == Some(d.id)) else { continue };
+                let pos = self.base().convert(Some(d.id), d.parent, cur.pos);
+                touched.push(cur.node);
+                self.set_instance(Instance { parent: d.parent, pos, ..cur });
+            }
+        }
+        // 第 1 条：实例换了空间父级 → 改包含关系；用户这一下是最直接的，不再按关系挪回去。
+        let mut by_user: HashSet<Id> = HashSet::new();
+        for (before, after) in &inst {
+            let Some(a) = after else { continue };
+            let old = match before {
+                Some(b) if b.node == a.node && b.parent != a.parent => b.parent,
+                None if a.parent.is_some() => None,
+                // 根空间里新建的实例：卡已有已确认容器的，下面第 2 条当场收进框，不等下次打开。
+                None => {
+                    touched.push(a.node);
+                    continue;
+                }
+                _ => continue,
+            };
+            if self.first_instance(a.node).is_none_or(|f| f.id != a.id) {
+                continue;
+            }
+            by_user.insert(a.node);
+            let new_node = a.parent.map(|p| self.frame_node(p)).transpose()?;
+            if let Some(f) = new_node
+                && (f == a.node || reaches(self.snap, a.node, f))
+            {
+                return Err("不能拖进自己里面的框".into());
+            }
+            let old_node = old.and_then(|o| self.snap_instance(o)).map(|i| i.node);
+            // 拖出到根空间 = 不属于任何框：所有已确认容器的那一条都删（只删旧框，之后 settle 会把卡拉回别的容器里）。
+            let leave: Vec<Id> = if new_node.is_none() { self.containers(a.node) } else { old_node.into_iter().collect() };
+            for o in leave {
+                self.edit_note(o, |n| n.relations.retain(|r| !(r.kind == RelationKind::Contains && r.to == a.node)));
+            }
+            if let Some(f) = new_node {
+                self.edit_note(f, |n| {
+                    match n.relations.iter_mut().find(|r| r.kind == RelationKind::Contains && r.to == a.node) {
+                        Some(r) => r.status = RelationStatus::Confirmed,
+                        None => n.relations.push(Relation::new(f, a.node, RelationKind::Contains)),
+                    }
+                    *n = tidy(n.clone());
+                });
+            }
+        }
+        // 第 2 条：主父变了的节点，第一个实例换到新框里。
+        touched.sort();
+        touched.dedup();
+        for n in touched.into_iter().filter(|n| !by_user.contains(n)) {
+            self.reconcile(n);
+        }
+        self.push_grown();
+        Ok(())
+    }
+
+    /// 这次改动里已确认的包含关系有变的节点（加了、删了、笔记整篇没了）。
+    fn relation_targets(&self) -> Vec<Id> {
+        let contains = |n: &Option<Note>| -> Vec<(Id, Id)> {
+            n.iter().flat_map(|n| n.relations.iter()).filter(|r| r.kind == RelationKind::Contains && r.status == RelationStatus::Confirmed).map(|r| (r.from, r.to)).collect()
+        };
+        let mut out = Vec::new();
+        for c in &self.changes {
+            if let Change::Note { before, after } = c {
+                let (b, a) = (contains(before), contains(after));
+                out.extend(b.iter().filter(|e| !a.contains(e)).chain(a.iter().filter(|e| !b.contains(e))).map(|e| e.1));
+            }
+        }
+        out
+    }
+
+    /// 让节点 `n` 的第一个实例所在的框和它的容器一致。
+    fn reconcile(&mut self, n: Id) {
+        let Some(inst) = self.first_instance(n) else { return };
+        let cs = self.containers(n);
+        let cur = inst.parent.and_then(|p| self.instance(p)).map(|p| p.node);
+        let base = if cur.is_some_and(|c| cs.contains(&c)) { cur } else { cs.first().copied() };
+        let target = match base {
+            None => None,
+            // 找不到能放的框（容器不在白板上，或框在自己里面）就不动。
+            Some(b) => match self.deepest(&cs, b, inst.id) {
+                Some(t) => Some(t),
+                None => return,
+            },
+        };
+        match target {
+            None if inst.parent.is_none() => {}
+            None => self.put_in(inst, None),
+            Some((node, _)) if Some(node) == cur => {}
+            Some((_, frame)) => self.put_in(inst, Some(frame)),
+        }
+    }
+
+    /// 已确认容器 `cs` 里，框落在容器 `b` 的框里面（含 `b` 自己）的，取嵌得最深的那个：(节点, 框)。
+    /// 框在实例 `me` 自己里面的不算（数据乱了也不成环）。
+    fn deepest(&mut self, cs: &[Id], b: Id, me: Id) -> Option<(Id, Instance)> {
+        let top = self.first_instance(b)?.id;
+        let mut best: Option<(usize, Id, Instance)> = None;
+        for &c in cs {
+            let Some(f) = self.first_instance(c) else { continue };
+            let up = self.chain(f.id);
+            if up.contains(&me) || !up.contains(&top) {
+                continue;
+            }
+            if best.as_ref().is_none_or(|(d, _, _)| up.len() > *d) {
+                best = Some((up.len(), c, f));
+            }
+        }
+        best.map(|(_, c, f)| (c, f))
+    }
+
+    /// 实例自己和它往上的一串空间父级。
+    fn chain(&self, id: Id) -> Vec<Id> {
+        let mut up = vec![id];
+        while up.len() < DEPTH {
+            let Some(p) = up.last().and_then(|&x| self.instance(x)).and_then(|i| i.parent) else { break };
+            up.push(p);
+        }
+        up
+    }
+
+    /// 把实例放进框（None = 根空间）：框里放到最相关兄弟旁边的空处（没有相关的就在兄弟们中间找）；到根空间保持位置，换算到世界坐标。
+    fn put_in(&mut self, inst: Instance, frame: Option<Instance>) {
+        let Some(f) = frame else {
+            let pos = self.base().convert(inst.parent, None, inst.pos);
+            self.set_instance(Instance { parent: None, pos, ..inst });
+            return;
+        };
+        let near_nodes = self.adj().get(&inst.node).cloned().unwrap_or_default();
+        let mut rects: Vec<(Id, Rect)> = Vec::new();
+        for k in self.kids_of(Some(f.id)).into_iter().filter(|&k| k != inst.id) {
+            if let Some(k) = self.instance(k) {
+                let s = self.base().size_or(k.id, k.size);
+                rects.push((k.node, Rect { c: k.pos, s }));
+            }
+        }
+        let centre = if rects.is_empty() { [0.0; 2] } else { [0, 1].map(|a| rects.iter().map(|r| r.1.c[a]).sum::<f64>() / rects.len() as f64) };
+        let near = rects.iter().find(|(n, _)| near_nodes.contains(n)).map_or(centre, |r| r.1.c);
+        let size = self.base().size_or(inst.id, inst.size);
+        let taken: Vec<Rect> = rects.iter().map(|r| r.1).collect();
+        let pos = free_spot(near, size, &taken, self.cfg.pad);
+        self.set_instance(Instance { parent: Some(f.id), region: f.region, pos, ..inst });
+    }
+
+    /// 第 5 条：长大了的框压到同层兄弟，沿祖先一层层往外推。
+    /// 只看这次改了父级（前或后）或尺寸的实例所在的那串框，纯根空间里的拖动直接跳过；从深到浅一遍走完，
+    /// 推开兄弟让父框长大的，轮到父框那一层时接着推。
+    fn push_grown(&mut self) {
+        let mut seeds: Vec<Id> = Vec::new();
+        for c in &self.changes {
+            let Change::Instance { before, after } = c else { continue };
+            seeds.extend(before.iter().chain(after.iter()).filter_map(|i| i.parent));
+            if let (Some(b), Some(a)) = (before, after)
+                && b.size != a.size
+            {
+                seeds.push(a.id);
+            }
+        }
+        if seeds.is_empty() {
+            return;
+        }
+        let mut depth: HashMap<Id, usize> = HashMap::new();
+        for s in seeds {
+            let up = self.chain(s);
+            let n = up.len();
+            up.into_iter().enumerate().for_each(|(k, id)| _ = depth.insert(id, n - 1 - k));
+        }
+        let mut order: Vec<(usize, Id)> = depth.iter().map(|(&id, &d)| (d, id)).collect();
+        order.sort_by(|a, b| b.cmp(a));
+        for (_, id) in order {
+            let Some(it) = self.instance(id) else { continue };
+            let now = self.size_now(id);
+            let was = self.base().size_or(id, it.size);
+            if (0..2).all(|a| now[a] <= was[a] + 1e-6) {
+                continue;
+            }
+            // 兄弟 = 同一个父框；在根空间还得是同一块白板。
+            let mut sibs: Vec<(Id, Rect)> = Vec::new();
+            for s in self.kids_of(it.parent).into_iter().filter(|&s| s != id) {
+                let Some(s) = self.instance(s).filter(|s| it.parent.is_some() || s.region == it.region) else { continue };
+                let z = if depth.contains_key(&s.id) { self.size_now(s.id) } else { self.base().size_or(s.id, s.size) };
+                sibs.push((s.id, Rect { c: s.pos, s: z }));
+            }
+            for (sid, c) in push_apart(Rect { c: it.pos, s: now }, &sibs, self.cfg.pad) {
+                if let Some(i) = self.instance(sid) {
+                    self.set_instance(Instance { pos: c, ..i });
+                }
+            }
+        }
+    }
+
+    /// 实例现在占多大：只拿它自己这棵子树算，不算整个库。
+    fn size_now(&mut self, id: Id) -> [f64; 2] {
+        let (mut items, mut seen, mut stack) = (Vec::new(), HashSet::new(), vec![id]);
+        while let Some(x) = stack.pop() {
+            let Some(i) = self.instance(x).filter(|_| seen.insert(x)) else { continue };
+            items.push(Item { id: i.id, parent: i.parent, pos: i.pos, size: i.size });
+            stack.extend(self.kids_of(Some(x)));
+        }
+        Spaces::new(&items, self.cfg.geometry()).size(id)
+    }
+
+    // ---- 当前的样子 = 快照 + 这次的改动（后写的覆盖先写的） ----
+
+    fn snap_instance(&self, id: Id) -> Option<&'a Instance> {
+        let snap = self.snap;
+        snap.instances.binary_search_by_key(&id, |i| i.id).ok().map(|k| &snap.instances[k])
+    }
+
+    fn instance(&self, id: Id) -> Option<Instance> {
+        match self.inst_at.get(&id) {
+            Some(&k) => match &self.changes[k] {
+                Change::Instance { after, .. } => after.clone(),
+                _ => None,
+            },
+            None => self.snap_instance(id).cloned(),
+        }
+    }
+
+    fn set_instance(&mut self, new: Instance) {
+        let old = self.instance(new.id).map(|i| i.parent);
+        if let Some(kids) = self.kids.as_mut()
+            && old != Some(new.parent)
+        {
+            if let Some(o) = old {
+                kids.entry(o).or_default().retain(|k| *k != new.id);
+            }
+            kids.entry(new.parent).or_default().push(new.id);
+        }
+        match self.inst_at.get(&new.id) {
+            Some(&k) => {
+                if let Change::Instance { after, .. } = &mut self.changes[k] {
+                    *after = Some(new);
+                }
+            }
+            None => {
+                let before = self.snap_instance(new.id).cloned();
+                self.inst_at.insert(new.id, self.changes.len());
+                self.changes.push(Change::Instance { before, after: Some(new) });
+            }
+        }
+    }
+
+    /// 现在所有的实例：快照里没被改动盖掉的 + 改动里留下的。
+    fn current(&self) -> impl Iterator<Item = &Instance> + '_ {
+        let old = self.snap.instances.iter().filter(|i| !self.inst_at.contains_key(&i.id));
+        let new = self.changes.iter().enumerate().filter_map(|(k, c)| match c {
+            Change::Instance { after: Some(a), .. } if self.inst_at.get(&a.id) == Some(&k) => Some(a),
+            _ => None,
+        });
+        old.chain(new)
+    }
+
+    fn kids_of(&mut self, parent: Option<Id>) -> Vec<Id> {
+        if self.kids.is_none() {
+            let mut m: HashMap<Option<Id>, Vec<Id>> = HashMap::new();
+            self.current().for_each(|i| m.entry(i.parent).or_default().push(i.id));
+            self.kids = Some(m);
+        }
+        self.kids.as_ref().and_then(|m| m.get(&parent)).cloned().unwrap_or_default()
+    }
+
+    fn first_instance(&mut self, node: Id) -> Option<Instance> {
+        if self.firsts.is_none() {
+            let mut m: HashMap<Id, Id> = HashMap::new();
+            self.current().for_each(|i| _ = m.entry(i.node).and_modify(|f| *f = (*f).min(i.id)).or_insert(i.id));
+            self.firsts = Some(m);
+        }
+        let id = *self.firsts.as_ref()?.get(&node)?;
+        self.instance(id)
+    }
+
+    fn frame_node(&self, instance: Id) -> Result<Id, String> {
+        self.instance(instance).map(|i| i.node).ok_or_else(|| "找不到这个框".to_string())
+    }
+
+    fn note(&self, id: Id) -> Option<Note> {
+        match self.note_at.get(&id) {
+            Some(&k) => match &self.changes[k] {
+                Change::Note { after, .. } => after.clone(),
+                _ => None,
+            },
+            None => self.snap.nodes.contains_key(&id).then(|| note_of(self.snap, id)),
+        }
+    }
+
+    /// 改一篇笔记；改完和原来一样就不记改动。
+    fn edit_note(&mut self, id: Id, f: impl FnOnce(&mut Note)) {
+        let Some(before) = self.note(id) else { return };
+        let mut n = before.clone();
+        f(&mut n);
+        if n == before {
+            return;
+        }
+        self.holders = None;
+        match self.note_at.get(&id) {
+            Some(&k) => {
+                if let Change::Note { after, .. } = &mut self.changes[k] {
+                    *after = Some(n);
+                }
+            }
+            None => {
+                self.note_at.insert(id, self.changes.len());
+                self.changes.push(Change::Note { before: Some(before), after: Some(n) });
+            }
+        }
+    }
+
+    /// 节点的已确认容器：快照里没被这次改动的笔记盖掉的，加上改动里的笔记写的。
+    fn containers(&mut self, n: Id) -> Vec<Id> {
+        if self.holders.is_none() {
+            let ok = |r: &Relation| r.kind == RelationKind::Contains && r.status == RelationStatus::Confirmed && r.from != r.to;
+            let mut m: HashMap<Id, Vec<Id>> = HashMap::new();
+            for r in self.snap.relations.iter().filter(|r| ok(r) && !self.note_at.contains_key(&r.from)) {
+                m.entry(r.to).or_default().push(r.from);
+            }
+            for (k, c) in self.changes.iter().enumerate() {
+                if let Change::Note { after: Some(a), .. } = c
+                    && self.note_at.get(&a.node.id) == Some(&k)
+                {
+                    a.relations.iter().filter(|r| ok(r)).for_each(|r| m.entry(r.to).or_default().push(r.from));
+                }
+            }
+            self.holders = Some(m);
+        }
+        self.holders.as_ref().and_then(|m| m.get(&n)).cloned().unwrap_or_default()
+    }
+
+    fn base(&mut self) -> &Spaces {
+        let (snap, g) = (self.snap, self.cfg.geometry());
+        self.base.get_or_insert_with(|| Spaces::new(&snap.instances.iter().map(|i| Item { id: i.id, parent: i.parent, pos: i.pos, size: i.size }).collect::<Vec<_>>(), g))
+    }
+
+    fn adj(&mut self) -> &HashMap<Id, Vec<Id>> {
+        let snap = self.snap;
+        self.adj.get_or_insert_with(|| {
+            let mut m: HashMap<Id, Vec<Id>> = HashMap::new();
+            for r in snap.relations.iter().filter(|r| r.status != RelationStatus::Rejected) {
+                m.entry(r.from).or_default().push(r.to);
+                m.entry(r.to).or_default().push(r.from);
+            }
+            m
+        })
+    }
+}

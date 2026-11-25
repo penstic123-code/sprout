@@ -25,6 +25,7 @@ mod redo;
 mod reject_relation;
 mod search;
 mod set_property;
+mod settle;
 mod style;
 mod suggest;
 mod supersede;
@@ -57,6 +58,7 @@ pub const ALL: &[&dyn Command] = &[
     &supersede::Supersede,
     &propose_topic::ProposeTopic,
     &accept::Accept,
+    &settle::Settle,
     &batch::Batch,
     &undo::Undo,
     &redo::Redo,
@@ -65,6 +67,7 @@ pub const ALL: &[&dyn Command] = &[
 ];
 
 pub use connect::reaches;
+use move_::frame;
 
 pub use propose_topic::KIND as TOPIC_KIND;
 

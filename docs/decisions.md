@@ -45,4 +45,4 @@ candle 是纯 Rust，从 crates.io 就能编过，不用另外打包运行库；
 新 crate kb-graph 里写了精简的 Louvain（局部移动 + 聚合），最后把每个社区拆成连通块，这是 Leiden 相对 Louvain 的关键保证；不做随机细化，所以结果确定。主题卡（topic）发布成 confirmed 就算锁定，整理不再动它，不另加 locked 字段。理由：少一条规则，结果可复现。
 
 ## 2026-11-25 框内坐标存在 instance.parent，命令层一处同步包含关系
-每个框一个局部坐标系，存在早就有的 `instance.parent`；"属于哪个框"只看第一条 confirmed 的包含关系；两者在 `Engine::plan` 之后由 `nest::follow` 同步，同一次操作。代价：follow 和推开兄弟会顺带改到别的卡、拖进框会改枢纽卡的笔记，以后撤更早的操作更容易被"对象已被后来的操作改过"拒掉。接受：撤销冲突是安全的失败（不会撤坏），换来位置和归属永远一致、所有入口只有一条规则。方案见 [design/space-build.md](design/space-build.md)。
+每个框一个局部坐标系，存在早就有的 `instance.parent`；"属于哪个框"：留在现框（只要它仍是已确认容器），否则取第一个已确认容器；拖出到根空间则删掉全部已确认容器关系；两者在 `Engine::plan` 之后由 `nest::follow` 同步，同一次操作。代价：follow 和推开兄弟会顺带改到别的卡、拖进框会改枢纽卡的笔记，以后撤更早的操作更频繁地被"对象已被后来的操作改过"拒掉（后来的操作碰过同一对象就拒）。接受：撤销冲突是安全的失败（不会撤坏），换来位置和归属永远一致、所有入口只有一条规则。方案见 [design/space-build.md](design/space-build.md)。

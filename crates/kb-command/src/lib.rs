@@ -3,6 +3,7 @@
 mod command;
 mod commands;
 mod ids;
+mod nest;
 mod notes;
 mod props;
 mod query;
@@ -124,7 +125,13 @@ impl Engine {
     fn plan(&self, snap: &kb_domain::Snapshot, name: &str, args: Value, ctx: &Ctx) -> Result<Plan, Error> {
         let cmd = commands::find(name).ok_or_else(|| Error::Unknown(name.into()))?;
         crate::schema::validate(&cmd.schema(), &args).map_err(Error::Plan)?;
-        cmd.plan(&Cx { snap, store: &*self.store, replay: &self.replay, settings: &self.settings, ctx }, args).map_err(Error::Plan)
+        let mut plan = cmd.plan(&Cx { snap, store: &*self.store, replay: &self.replay, settings: &self.settings, ctx }, args).map_err(Error::Plan)?;
+        // 撤销 / 重做是把别的操作原样倒回去，settle 本身就是收拾的结果（它挪的卡不是用户拖动，不能当成改包含关系），
+        // 都不再按规则修；其余每次规划完保持空间父级和包含关系一致。
+        if !matches!(name, "undo" | "redo" | "settle") && !plan.changes.is_empty() {
+            nest::follow(snap, &mut plan.changes, &self.settings.space).map_err(Error::Plan)?;
+        }
+        Ok(plan)
     }
 }
 

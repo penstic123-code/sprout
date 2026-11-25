@@ -18,7 +18,7 @@ $allowed = @{
     'kb-graph'   = @('kb-domain')
     'kb-store'   = @('kb-domain', 'kb-settings')
     'kb-retrieval' = @('kb-domain', 'kb-settings')
-    'kb-command' = @('kb-domain', 'kb-settings')
+    'kb-command' = @('kb-domain', 'kb-settings', 'kb-layout')
     'kb-ai'      = @('kb-domain', 'kb-command', 'kb-settings', 'kb-graph')
     'kb-mcp'     = @('kb-domain', 'kb-command', 'kb-store', 'kb-retrieval')
 }
