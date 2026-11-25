@@ -3,19 +3,18 @@
 //! （宽取皮肤默认、高用 fit.rs 量，照片按画面比例）。卡片级、标签级、远看三档缩放，两种窗口。
 //! 不碰知识库：快照在内存里造，图放进一个临时"知识库"的 files/。
 
-use std::{collections::HashMap, path::Path, sync::Arc};
+use std::{collections::HashMap, sync::Arc};
 
 use kb_domain::{Id, Instance, Node, Snapshot, Status, media::{self, FILES_DIR}};
 use kb_scene::fit;
 use kb_theme::Theme;
 
 use crate::{
-    shots::{SIZES, Shooter, plain},
-    themes::Files,
-};
+    shots::{SIZES, Shooter, plain, Env},
+    };
 
 /// 卡片级（字看得清）、标签级、远看。
-const ZOOMS: [(&str, f64); 3] = [("card", 1.25), ("label", 0.6), ("far", 0.2)];
+const ZOOMS: [(&str, f64); 4] = [("card", 1.25), ("label", 0.6), ("far", 0.2), ("tiny", 0.1)];
 const TEXTS: [&str; 2] = ["周末去看海\n记得带那本旧书", "光线从窗子斜进来的时候，桌上的杯子影子很长。"];
 
 struct Build {
@@ -48,8 +47,8 @@ impl Build {
     }
 }
 
-pub fn run(files: &Files, dir: &Path) {
-    std::fs::create_dir_all(dir).expect("建截图目录");
+pub fn run(c: &Env) {
+    let (files, dir) = (c.files, c.dir);
     let theme: Theme = files.load().expect("主题有错");
     // 图放进临时知识库的 files/，笔记里写 ../files/cup.png（和 attach 写的一样）。
     let root = std::env::temp_dir().join("kb-co2-shots");

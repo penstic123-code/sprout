@@ -1,18 +1,21 @@
-//! 聊天栏的离屏截图（shots.rs 调用）：真的跑一轮假模型（走 kb-ai 的会话循环、命令层、写库），
+//! 聊天栏的离屏截图（`--shots chat`）：真的跑一轮假模型（走 kb-ai 的会话循环、命令层、写库），
 //! 再把白板 + 聊天栏画成 PNG。四种样子 × 两种窗口：一轮之后、流式中途、没有密钥（设置面板开着）、侧栏收起。
 //! 会往知识库里写会话和卡片，所以每次在系统临时目录里新开一个演示知识库跑，不碰打开的那个知识库。
 
 use std::sync::{Arc, atomic::AtomicBool};
 
+use serde_json::json;
+
 use kb_ai::{Chat, ModelProvider, Settings, Status, providers};
 use kb_domain::Snapshot;
-use kb_scene::{Board, DrawList};
+use kb_scene::{DrawList};
 use kb_theme::Theme;
 use kb_ui::{Input, Ui};
 
 use crate::{
     ai::AiInfo,
     chat::{ChatPane, Entry},
+    shot_seed::{act, drafts},
     shots::{SIZES, Shooter, plain},
 };
 
@@ -20,7 +23,9 @@ use crate::{
 const ASK: &str = "神经网络怎么学习？";
 const ANSWER: &str = "可以把它看成**反复试错**，有两个关键环节：\n- 前向传播：一层层往后算，得到预测\n- 反向传播：用 `loss` 倒推每个参数该往哪边调\n\n我把它们记到白板上。";
 
-pub fn run(s: &mut Shooter, theme: &Theme) {
+pub fn run(c: &crate::shots::Env) {
+    let theme = &c.files.load().expect("主题有错");
+    let s = &mut Shooter::new(&c.snap, c.dir);
     let dir = std::env::temp_dir().join("kb-chat-shots");
     let _ = std::fs::remove_dir_all(&dir);
     let (vault, engine) = crate::vault::open(&dir);
@@ -45,11 +50,11 @@ pub fn run(s: &mut Shooter, theme: &Theme) {
     let first = snap.rev;
     let moved = feed.load_full();
     let (inst, pos) = moved.instances.iter().find(|i| i.region == region).map(|i| (i.id, i.pos)).expect("区域里有卡");
-    crate::demo::shift(&engine, inst, [pos[0] + 260.0, pos[1] + 140.0]);
+    act(&engine, "move", json!({ "instance": inst, "pos": [pos[0] + 260.0, pos[1] + 140.0] }));
     let snap = feed.load_full();
 
     // 每日整理：放几张草稿，跑一次整理（没有密钥时用的假整理模型），"整理"会话进会话列表，打开能看到摘要。
-    crate::demo::drafts(&engine, &["随手记一", "随手记二", "随手记三"]);
+    drafts(&engine, &["随手记一", "随手记二", "随手记三"]);
     let fake_organize = || Arc::from(providers::make("fake-organize", &settings, kb_ai::Task::Routine).expect("整理假模型"));
     kb_ai::organize(engine.clone(), fake_organize(), fake_organize(), &settings, &std::sync::atomic::AtomicBool::new(false)).expect("整理");
     let sessions = engine.store().sessions().expect("会话");
@@ -119,8 +124,7 @@ pub fn shoot(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, size: (u32, u
     let view = s.view_of(snap, size, 0.8);
     let dpr = size.2 as f32;
     let win = [size.0 as f32, size.1 as f32];
-    let mut board = Board::new(crate::vault::default_space());
-    let base = board.frame(snap, &view, None, theme, &plain(None), 0.0).list;
+    let base = Shooter::stage(view).draw(snap, theme, &plain(None), None, 0.0).list;
     let mut items = Vec::new();
     let input = Input::default();
     let frames = 2 + steps.len();

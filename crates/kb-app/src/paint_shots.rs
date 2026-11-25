@@ -1,21 +1,20 @@
 //! 调色盘的离屏截图（`kb-app --paint-shots <目录>`）：选中并排的三张卡，选区下方出调色盘；
 //! 涂色之前、涂成 sage 之后、再换成代码皮肤之后（颜色留着）。两种窗口、两个缩放。涂改在内存里做（同 ops.rs 的合并），不写库。
 
-use std::{collections::HashSet, path::Path, sync::Arc};
+use std::{collections::HashSet, sync::Arc};
 
 use kb_domain::{Id, Snapshot};
-use kb_scene::{Board, Ui, Viewport};
+use kb_scene::{Ui, Viewport};
 use kb_theme::{PatchEdit, Theme};
 use kb_ui::Input;
 
 use crate::{
     paint_bar::PaintBar,
-    shots::{SIZES, Shooter, plain},
-    themes::Files,
-};
+    shots::{SIZES, Shooter, plain, Env},
+    };
 
-pub fn run(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
-    std::fs::create_dir_all(dir).expect("建截图目录");
+pub fn run(c: &Env) {
+    let (snap, files, dir) = (&c.snap, c.files, c.dir);
     let theme = files.load().expect("主题有错");
     // 三张叶子卡（没有别的实例挂在它下面）拿到根空间、摆在所有内容右边并排（同 edge_note_shots.rs 的做法），相机对准中间那张。
     let mut base = Snapshot::clone(snap);
@@ -56,14 +55,14 @@ fn restyle(snap: &Arc<Snapshot>, ids: &HashSet<Id>, edit: PatchEdit) -> Arc<Snap
 /// 白板画一帧（知道选中的卡画在哪），再画一帧、按它摆调色盘。框样式截图（frame_look_shots.rs）也用它。
 pub fn shoot(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, v: Viewport, size: (u32, u32, f64), selected: &HashSet<Id>, name: &str) {
     let ui = Ui { selected, ..plain(None) };
-    let mut board = Board::new(crate::vault::default_space());
-    board.frame(snap, &v, None, theme, &ui, 0.0);
-    let mut list = board.frame(snap, &v, None, theme, &ui, 0.0).list;
+    let mut stage = Shooter::stage(v);
+    stage.draw(snap, theme, &ui, None, 0.0);
+    let mut list = stage.draw(snap, theme, &ui, None, 0.0).list;
     let dpr = size.2 as f32;
     let input = Input::default();
     let mut st = kb_ui::UiState::default();
     let mut kui = kb_ui::Ui::new(theme, &mut st, &input, dpr, 0.0);
-    PaintBar::default().frame(&mut kui, theme, &board, snap, selected, dpr, 0.0, [size.0 as f32, size.1 as f32]);
+    PaintBar::default().frame(&mut kui, theme, &stage.board, snap, selected, dpr, 0.0, [size.0 as f32, size.1 as f32]);
     list.items.extend(kui.finish().list.items);
     s.save(name, &list, [size.0, size.1]);
 }

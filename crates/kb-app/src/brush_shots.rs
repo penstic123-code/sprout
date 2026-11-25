@@ -2,24 +2,27 @@
 //! AI 用 draw 命令画的批注（框、带手写字的箭头、贴纸、下划线）以及卡移动后批注跟着走。两种窗口大小、几个缩放级别。
 //! 笔迹只加在内存里的快照上（不写库）；AI 那几笔经命令层算出改动（Engine::preview_changes）再盖上去，和真的一样。
 
-use std::{path::Path, sync::Arc};
+use std::{sync::Arc};
 
-use kb_command::{Ctx, Engine};
+use kb_command::{Ctx};
 use kb_domain::{Actor, Id, Snapshot, Stroke};
 use kb_scene::{Viewport, ink::snap};
 use serde_json::json;
 
 use crate::{
-    shots::{SIZES, Shooter, plain},
-    themes::Files,
-};
+    shots::{SIZES, Shooter, plain, Env},
+    };
 
-pub fn run(snap0: &Snapshot, engine: &Engine, files: &Files, dir: &Path) {
-    std::fs::create_dir_all(dir).expect("建截图目录");
+pub fn run(c: &Env) {
+    let (snap0, files, dir) = (&*c.snap, c.files, c.dir);
+    let engine = c.engine.expect("截图要一个知识库");
     let theme = files.load().expect("主题有错");
-    let a = snap0.instances.first().expect("库里有卡");
+    // 批注要的卡得在同一个空间里：取卡最多的那个空间（根空间或某个框）。
+    let kids = |p: Option<Id>| snap0.instances.iter().filter(move |i| i.parent == p).count();
+    let parent = snap0.instances.iter().map(|i| i.parent).max_by_key(|&p| kids(p)).expect("库里有卡");
+    let a = snap0.instances.iter().find(|i| i.parent == parent).expect("库里有卡");
     let region = a.region;
-    let mut cards: Vec<_> = snap0.instances.iter().filter(|i| i.region == region).collect();
+    let mut cards: Vec<_> = snap0.instances.iter().filter(|i| i.parent == parent).collect();
     // AI 批注挑挨在一起的几张卡：第一张卡和离它最近的几张，一屏看得全。
     let d = |p: [f64; 2], q: [f64; 2]| (p[0] - q[0]).hypot(p[1] - q[1]);
     let hub = cards.iter().map(|c| c.pos).min_by(|p, q| cards.iter().map(|c| d(*p, c.pos)).sum::<f64>().total_cmp(&cards.iter().map(|c| d(*q, c.pos)).sum::<f64>())).expect("库里有卡");

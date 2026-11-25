@@ -5,7 +5,6 @@
 
 use std::{
     collections::{HashMap, HashSet},
-    path::Path,
     sync::Arc,
 };
 
@@ -13,7 +12,7 @@ use kb_domain::{Id, Instance, Node, Relation, RelationKind, Snapshot, Status};
 use kb_scene::{Viewport, ui::Ui};
 use kb_theme::Theme;
 
-use crate::{shots::Shooter, themes::Files};
+use crate::shots::{Env, Shooter};
 
 /// 远看（微缩、目录卡）、标签 / 卡片换级处、1.0、样张 100%。
 const ZOOMS: [f64; 4] = [0.3, 0.62, 1.0, 1.29];
@@ -81,8 +80,8 @@ fn view((w, h, dpr): (u32, u32, f64), zoom: f64) -> Viewport {
     v
 }
 
-pub fn run(files: &Files, dir: &Path) {
-    std::fs::create_dir_all(dir).expect("建截图目录");
+pub fn run(c: &Env) {
+    let (files, dir) = (c.files, c.dir);
     let theme: Theme = files.load().expect("主题有错");
     let snap = Arc::new(snapshot());
     let mut s = Shooter::new(&snap, dir);

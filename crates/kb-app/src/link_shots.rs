@@ -1,18 +1,16 @@
 //! 标题自动链接的离屏截图（`kb-app --link-shots <目录>`）：聊天里 AI 和用户的话提到了库里卡片的标题（有的是别名），
 //! 画成淡淡的链接；再来一张点开其中一个后浮出的卡片预览。两种窗口。别名只加在内存里的快照上（不写库）。
 
-use std::{path::Path, sync::Arc};
+use std::{sync::Arc};
 
-use kb_domain::Snapshot;
 
 use crate::{
     chat::{ChatPane, Entry},
-    shots::{SIZES, Shooter},
-    themes::Files,
-};
+    shots::{SIZES, Shooter, Env},
+    };
 
-pub fn run(snap: &Snapshot, files: &Files, dir: &Path) {
-    std::fs::create_dir_all(dir).expect("建截图目录");
+pub fn run(c: &Env) {
+    let (snap, files, dir) = (&*c.snap, c.files, c.dir);
     let theme = files.load().expect("主题有错");
     let mut s0 = snap.clone();
     // 取库里三张标题较长、有正文的卡；第三张加一个别名。
