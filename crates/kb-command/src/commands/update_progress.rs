@@ -19,6 +19,7 @@ struct Args {
     track: Option<Track>,
     region: Option<String>,
     pos: Option<[f64; 2]>,
+    parent: Option<String>,
     state: State,
     done: Option<u32>,
     total: Option<u32>,
@@ -41,7 +42,8 @@ impl Command for UpdateProgress {
                 ("title", string("新建时：学什么 / 做什么")),
                 ("track", one_of("新建时：learning（学习）或 task（任务）", &["learning", "task"])),
                 ("region", string("新建时：放在哪块白板（区域 id 或名字）")),
-                ("pos", pair("新建时：中心位置 [x, y]，可省略")),
+                ("pos", pair("新建时：中心位置 [x, y]，可省略；放进框时是框里的局部坐标")),
+                ("parent", string("新建时：放进哪个框（框的实例 id），要同时给 pos；不写放在根空间。更新时不改所在的空间")),
                 ("state", one_of("新状态。学习：not_started introduced questioning practicing verified；任务：todo doing blocked done cancelled", &states)),
                 ("done", integer("已完成几项（有明确分母时）")),
                 ("total", integer("一共几项（明确的分母）")),
@@ -65,9 +67,14 @@ impl Command for UpdateProgress {
                 let want = a.region.as_deref().ok_or("新建进度要给 region")?;
                 let region = cx.snap.regions.values().find(|r| r.name == want || r.id.to_string() == want).ok_or_else(|| format!("找不到白板：{want}"))?;
                 let p = Progress { title: a.title.clone().ok_or("新建进度要给 title")?, track: a.track.ok_or("新建进度要给 track")?, state: a.state, done: None, total: None, evidence: Vec::new() };
+                // 放进框要写清放在框里哪里；框的白板就是组件的白板。
+                let frame = a.parent.as_deref().map(|p| super::frame(cx.snap, p, None)).transpose()?.flatten();
+                if a.parent.is_some() && a.pos.is_none() {
+                    return Err("放进框要同时给 pos".into());
+                }
                 // 没给位置就放在区域的左上角：用户之后自己拖。
                 let pos = a.pos.unwrap_or([region.bounds[0], region.bounds[1]]);
-                (Component { id: new_id(), kind: progress::KIND.into(), region: region.id, pos, data: String::new() }, p)
+                (Component { id: new_id(), kind: progress::KIND.into(), region: frame.map_or(region.id, |f| f.region), parent: frame.map(|f| f.id), pos, data: String::new() }, p)
             }
         };
         progress::check(p.track, a.state, a.evidence_kind)?;

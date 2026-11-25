@@ -37,7 +37,7 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
     let boards = [board("force", nodes.clone(), links), board("radial", nodes, hub_links), board("force", many, many_links)];
     let spot = [a.pos[0], a.pos[1] + 330.0];
     for (k, b) in boards.iter().enumerate() {
-        let c = Component { id: id(k as u64), kind: "relation_board".into(), region: a.region, pos: [spot[0] + 480.0 * k as f64, spot[1]], data: serde_json::to_string(b).unwrap() };
+        let c = Component { id: id(k as u64), kind: "relation_board".into(), region: a.region, parent: None, pos: [spot[0] + 480.0 * k as f64, spot[1]], data: serde_json::to_string(b).unwrap() };
         s0.components.insert(c.id, c);
     }
     assert!(n >= 4);

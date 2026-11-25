@@ -398,7 +398,7 @@ impl App {
     fn release(&mut self) {
         let Some(l) = self.live.as_mut() else { return };
         l.pressure = 1.0;
-        if let Some(done) = self.sketch.release(&self.snap, &l.view, &self.theme) {
+        if let Some(done) = self.sketch.release(&self.snap, l.camera.here(), &l.view, &self.theme) {
             match done {
                 Done::Select(ids) => l.gesture.selected = ids,
                 Done::Draw(args) => _ = self.send(Request::Draw(args)),

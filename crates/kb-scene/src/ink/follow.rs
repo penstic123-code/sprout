@@ -25,9 +25,9 @@ pub fn inside(poly: &[[f64; 3]], p: [f64; 2]) -> bool {
     odd
 }
 
-/// 圈里的实例（中心在圈内的）；`at` 给实例现在的中心（拖动预览时和快照不同）。
-pub fn enclosed(snap: &Snapshot, poly: &[[f64; 3]], at: &dyn Fn(&kb_domain::Instance) -> [f64; 2]) -> Vec<Id> {
-    snap.instances.iter().filter(|i| inside(poly, at(i))).map(|i| i.id).collect()
+/// 圈里的实例（中心在圈内的，只看 `space` 这个空间的子项：别的空间的位置不是同一套坐标）；`at` 给实例现在的中心（拖动预览时和快照不同）。
+pub fn enclosed(snap: &Snapshot, space: Option<Id>, poly: &[[f64; 3]], at: &dyn Fn(&kb_domain::Instance) -> [f64; 2]) -> Vec<Id> {
+    snap.instances.iter().filter(|i| i.parent == space && inside(poly, at(i))).map(|i| i.id).collect()
 }
 
 /// 语义笔迹现在该画在哪。成员都不在了（被删）或是空间笔迹，就照原样。`at` 给成员现在的卡片矩形（世界坐标）。
@@ -83,7 +83,7 @@ mod tests {
         let mut snap = Snapshot { instances: vec![inst(1, 0.0), inst(2, 100.0)], ..Snapshot::default() };
         let ring: Vec<[f64; 3]> = (0..=40).map(|k| k as f64 / 40.0 * std::f64::consts::TAU).map(|t| [50.0 + 120.0 * t.cos(), 80.0 * t.sin(), 1.0]).collect();
         assert!(closed(&ring, 0.2));
-        let members = enclosed(&snap, &ring, &|i| i.pos);
+        let members = enclosed(&snap, None, &ring, &|i| i.pos);
         assert_eq!(members, vec![Id(1), Id(2)]);
         let s = Stroke { members, anchor: Some(bounds(&[[0.0, 0.0, 1.0], [100.0, 0.0, 1.0]])), ..Stroke::new(Id(3), Id(9), "pen", ring) };
 

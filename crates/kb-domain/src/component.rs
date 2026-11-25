@@ -12,7 +12,10 @@ pub struct Component {
     pub kind: String,
     /// 放在哪块白板上。
     pub region: Id,
-    /// 中心点，世界坐标（同 Instance::pos）。
+    /// 放在哪个空间（框的实例 id）；空 = 根空间，旧数据没有这个字段也读成根空间。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<Id>,
+    /// 中心点，所在空间的局部坐标（同 Instance::pos）。
     pub pos: [f64; 2],
     pub data: String,
 }

@@ -77,23 +77,23 @@ impl Sketcher {
         }
     }
 
-    /// 抬笔：停住够久就拉成直线，否则平滑、拟合，再试形状辅助；首尾相接、圈住了卡就记成语义笔迹。套索改选中。
-    pub fn release(&mut self, snap: &Snapshot, view: &Viewport, theme: &Theme) -> Option<Done> {
+    /// 抬笔（`space` 是当前空间，点已经是它的局部坐标，笔迹就存在这个空间里）：停住够久就拉成直线，否则平滑、拟合，再试形状辅助；首尾相接、圈住了卡就记成语义笔迹。套索改选中。
+    pub fn release(&mut self, snap: &Snapshot, space: Option<Id>, view: &Viewport, theme: &Theme) -> Option<Done> {
         let sk = self.live.take()?;
         let st = &theme.stroke;
         let at = |i: &kb_domain::Instance| i.pos;
         let color = sk.color.clone();
         match sk.tool {
             InkTool::Eraser if !sk.erasing.is_empty() => Some(Done::Erase(sk.erasing.into_iter().collect())),
-            InkTool::Lasso if sk.points.len() > 2 => Some(Done::Select(follow::enclosed(snap, &sk.points, &at).into_iter().collect())),
+            InkTool::Lasso if sk.points.len() > 2 => Some(Done::Select(follow::enclosed(snap, space, &sk.points, &at).into_iter().collect())),
             InkTool::Deco => {
                 let (&a, &b) = (sk.points.first()?, sk.points.last()?);
                 // 只点一下：以按下处为中心、默认大小、横着放。
                 let short = (b[0] - a[0]).hypot(b[1] - a[1]) < st.deco_size as f64 / 4.0;
                 let h = st.deco_size as f64 / 2.0;
                 let pts = if short { [[a[0] - h, a[1], 1.0], [a[0] + h, a[1], 1.0]] } else { [a, b] };
-                let region = region_at(snap, [a[0], a[1]])?;
-                Some(Done::Draw(args(json!({ "region": region.to_string(), "name": sk.brush, "points": pts, "color": color }))))
+                let region = region_at(snap, space, [a[0], a[1]])?;
+                Some(Done::Draw(args(json!({ "region": region.to_string(), "parent": space.map(|p| p.to_string()), "name": sk.brush, "points": pts, "color": color }))))
             }
             InkTool::Brush if sk.points.len() > 1 => {
                 let held = sk.points.len() > 2 && self.still.elapsed().as_secs_f32() >= st.hold;
@@ -105,9 +105,9 @@ impl Sketcher {
                 } else if let Some(s) = snap::snap(&points, st.snap as f64, st.close as f64) {
                     (points, arrow) = (s.points, s.arrow);
                 }
-                let members = if follow::closed(&points, st.close as f64) { follow::enclosed(snap, &points, &at) } else { Vec::new() };
-                let region = region_at(snap, [points[0][0], points[0][1]])?;
-                Some(Done::Draw(args(json!({ "region": region.to_string(), "brush": sk.brush, "color": color, "points": points, "members": members, "arrow": arrow }))))
+                let members = if follow::closed(&points, st.close as f64) { follow::enclosed(snap, space, &points, &at) } else { Vec::new() };
+                let region = region_at(snap, space, [points[0][0], points[0][1]])?;
+                Some(Done::Draw(args(json!({ "region": region.to_string(), "parent": space.map(|p| p.to_string()), "brush": sk.brush, "color": color, "points": points, "members": members, "arrow": arrow }))))
             }
             _ => None,
         }
@@ -122,14 +122,18 @@ fn args(mut v: Value) -> Value {
     v
 }
 
-/// 笔迹落在哪块白板：边界包含起点的最小区域；都不包含就取离起点最近的卡所在的区域。
-fn region_at(snap: &Snapshot, p: [f64; 2]) -> Option<Id> {
+/// 笔迹落在哪块白板：在框里就是框所在的白板（局部坐标和区域边界不是一套）；在根空间是边界包含起点的最小区域，
+/// 都不包含就取离起点最近的根空间的卡所在的区域。
+fn region_at(snap: &Snapshot, space: Option<Id>, p: [f64; 2]) -> Option<Id> {
+    if let Some(frame) = space {
+        return snap.instances.iter().find(|i| i.id == frame).map(|i| i.region);
+    }
     let area = |b: &[f64; 4]| (b[2] - b[0]) * (b[3] - b[1]);
     let inside = snap.regions.values().filter(|r| p[0] >= r.bounds[0] && p[0] <= r.bounds[2] && p[1] >= r.bounds[1] && p[1] <= r.bounds[3]);
     let d2 = |q: [f64; 2]| (q[0] - p[0]).powi(2) + (q[1] - p[1]).powi(2);
     inside
         .min_by(|a, b| area(&a.bounds).total_cmp(&area(&b.bounds)))
         .map(|r| r.id)
-        .or_else(|| snap.instances.iter().min_by(|a, b| d2(a.pos).total_cmp(&d2(b.pos))).map(|i| i.region))
+        .or_else(|| snap.instances.iter().filter(|i| i.parent.is_none()).min_by(|a, b| d2(a.pos).total_cmp(&d2(b.pos))).map(|i| i.region))
         .or_else(|| snap.regions.keys().next().copied())
 }

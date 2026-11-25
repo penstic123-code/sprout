@@ -11,7 +11,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use kb_domain::{Change, Id, Instance, Note, Relation, RelationKind, RelationStatus, Snapshot};
+use kb_domain::{Change, Id, Instance, Note, Relation, RelationKind, RelationStatus, Snapshot, Stroke};
 use kb_layout::{
     place::{free_spot, push_apart, Rect},
     space::{Item, Spaces, DEPTH},
@@ -40,6 +40,8 @@ struct Work<'a> {
     holders: Option<HashMap<Id, Vec<Id>>>,
     /// 节点 → 有关系的节点（放卡找最相关的兄弟）。
     adj: Option<HashMap<Id, Vec<Id>>>,
+    /// 这次已经换了空间的笔迹、组件（不重复改）。
+    rehomed: HashSet<Id>,
 }
 
 pub fn follow(snap: &Snapshot, changes: &mut Vec<Change>, cfg: &SpaceSettings) -> Result<(), String> {
@@ -71,7 +73,7 @@ impl<'a> Work<'a> {
                 _ => {}
             }
         }
-        Work { snap, changes, cfg, inst_at, note_at, base: None, kids: None, firsts: None, holders: None, adj: None }
+        Work { snap, changes, cfg, inst_at, note_at, base: None, kids: None, firsts: None, holders: None, adj: None, rehomed: HashSet::new() }
     }
 
     fn follow(&mut self) -> Result<(), String> {
@@ -81,7 +83,7 @@ impl<'a> Work<'a> {
             .filter_map(|c| if let Change::Instance { before, after } = c { Some((before.clone(), after.clone())) } else { None })
             .collect();
         let mut touched: Vec<Id> = self.relation_targets();
-        // 第 4 条：父实例被删（或改成别的节点）→ 子实例挂到祖父，位置换算到祖父的坐标。
+        // 第 4 条：父实例被删（或改成别的节点）→ 子实例、框里的笔迹和组件挂到祖父，位置换算到祖父的坐标。
         for (before, after) in &inst {
             let Some(d) = before.as_ref().filter(|d| after.as_ref().is_none_or(|a| a.node != d.node)) else { continue };
             for k in self.kids_of(Some(d.id)) {
@@ -90,6 +92,7 @@ impl<'a> Work<'a> {
                 touched.push(cur.node);
                 self.set_instance(Instance { parent: d.parent, pos, ..cur });
             }
+            self.rehome(d.id, d.parent);
         }
         // 第 1 条：实例换了空间父级 → 改包含关系；用户这一下是最直接的，不再按关系挪回去。
         let mut by_user: HashSet<Id> = HashSet::new();
@@ -138,7 +141,65 @@ impl<'a> Work<'a> {
             self.reconcile(n);
         }
         self.push_grown();
+        self.follow_members();
         Ok(())
+    }
+
+    /// 空间 `from`（框的实例）里的笔迹和组件换到 `to`（None = 根空间），点按两个空间的几何换算。
+    fn rehome(&mut self, from: Id, to: Option<Id>) {
+        let snap = self.snap;
+        let strokes: Vec<&Stroke> = snap.strokes.values().filter(|s| s.parent == Some(from) && !self.rehomed.contains(&s.id)).collect();
+        let comps: Vec<_> = snap.components.values().filter(|c| c.parent == Some(from) && !self.rehomed.contains(&c.id)).collect();
+        let sp = self.base();
+        let mut out = Vec::new();
+        for s in strokes {
+            let mut n = s.clone();
+            n.parent = to;
+            n.remap(|q| sp.convert(Some(from), to, q));
+            out.push((s.id, Change::Stroke { before: Some(s.clone()), after: Some(n) }));
+        }
+        for c in comps {
+            let n = kb_domain::Component { parent: to, pos: sp.convert(Some(from), to, c.pos), ..c.clone() };
+            out.push((c.id, Change::Component { before: Some(c.clone()), after: Some(n) }));
+        }
+        for (id, c) in out {
+            self.rehomed.insert(id);
+            self.changes.push(c);
+        }
+    }
+
+    /// 跟着卡的笔迹：成员（这次换了空间的）都落到同一个新空间，笔迹也跟过去；成员分散在几个空间的不动。
+    fn follow_members(&mut self) {
+        let moved: HashSet<Id> = self
+            .changes
+            .iter()
+            .filter_map(|c| match c {
+                Change::Instance { before: Some(b), after: Some(a) } if b.parent != a.parent => Some(a.id),
+                _ => None,
+            })
+            .collect();
+        if moved.is_empty() {
+            return;
+        }
+        let snap = self.snap;
+        let mut todo: Vec<(&Stroke, Option<Id>)> = Vec::new();
+        for s in snap.strokes.values().filter(|s| s.members.iter().any(|m| moved.contains(m)) && !self.rehomed.contains(&s.id)) {
+            let spaces: HashSet<Option<Id>> = s.members.iter().filter_map(|&m| self.instance(m)).map(|i| i.parent).collect();
+            let mut it = spaces.into_iter();
+            if let (Some(to), None) = (it.next(), it.next())
+                && to != s.parent
+            {
+                todo.push((s, to));
+            }
+        }
+        for (s, to) in todo {
+            let mut n = s.clone();
+            n.parent = to;
+            let sp = self.base();
+            n.remap(|q| sp.convert(s.parent, to, q));
+            self.rehomed.insert(s.id);
+            self.changes.push(Change::Stroke { before: Some(s.clone()), after: Some(n) });
+        }
     }
 
     /// 这次改动里已确认的包含关系有变的节点（加了、删了、笔记整篇没了）。

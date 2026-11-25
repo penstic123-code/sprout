@@ -35,6 +35,8 @@ fn strs(v: &'static [String]) -> Vec<&'static str> {
 #[derive(Deserialize)]
 struct Args {
     region: Option<String>,
+    /// 画在哪个空间（框的实例 id，root = 根空间）；省略 = 根空间。点和 pos 是那个空间的局部坐标。连着卡画的，空间取自卡。
+    parent: Option<String>,
     shape: Option<String>,
     brush: Option<String>,
     color: Option<String>,
@@ -61,7 +63,7 @@ impl Command for Draw {
     }
 
     fn schema(&self) -> Value {
-        let xy = json!({ "type": "array", "items": { "type": "number" }, "description": "[x, y]，世界坐标" });
+        let xy = json!({ "type": "array", "items": { "type": "number" }, "description": "[x, y]，所在空间的局部坐标" });
         obj(
             "在白板上画手绘笔迹：用来强调、连线、批注，克制着用。shape 选一种：underline / circle / box 画在 target 卡上；arrow 从 from 到 to（卡，或 from_xy / to_xy 坐标），note 是箭头旁的手写字；sticker 把 name 贴纸贴在 target 的 at 角或 pos；line / rect / ellipse 用 points 的两点（起止或对角）；path 是自由笔迹 points。不写 shape 就按 points 原样画（手画落库用；带 name 就是两点之间的贴纸）。卡移动后，画在卡上的笔迹跟着走。",
             &[
@@ -75,9 +77,10 @@ impl Command for Draw {
                 ("name", string("贴纸名：sparkle、star、heart、leaf、check、hand_arrow、tape、clip、stamp")),
                 ("at", one_of("贴纸贴在卡的哪里", &["top_left", "top_right", "bottom_left", "bottom_right", "top"])),
                 ("pos", pair("贴纸中心坐标 [x, y]，代替 target")),
-                ("points", array("点 [x, y] 或 [x, y, 压力 0–1]，世界坐标", xy)),
+                ("points", array("点 [x, y] 或 [x, y, 压力 0–1]，所在空间的局部坐标", xy)),
                 ("brush", one_of("画笔；可省略", &strs(&draw_names().brushes))),
                 ("color", one_of("色板名；ink 即墨色，一般省略；颜色只在荧光笔、水彩和贴纸的平涂里", &[&["ink"], strs(&draw_names().colors).as_slice()].concat())),
+                ("parent", string("空间：框的实例 id，root 或省略 = 根空间。points、pos、from_xy、to_xy 是那个空间里的局部坐标；连着卡画的取卡所在的空间")),
                 ("region", string("区域 id 或名字；可省略，取卡所在的区域")),
                 ("members", array("跟着的实例 id（手画的圈）", json!({ "type": "string", "description": "实例 id" }))),
                 ("arrow", json!({ "type": "boolean", "description": "末端画箭头" })),
@@ -189,10 +192,23 @@ impl Command for Draw {
         s.arrow |= a.arrow;
         s.label = a.note.filter(|n| !n.is_empty());
         s.color = a.color.filter(|c| c != "ink");
-        s.region = match (a.region.as_deref(), cards.first()) {
-            (Some(r), _) => snap.regions.values().find(|x| x.name == r || x.id.to_string() == r).map(|x| x.id).ok_or("找不到这块白板")?,
-            (None, Some(i)) => i.region,
-            (None, None) => snap.regions.values().find(|x| x.name == "main").or_else(|| snap.regions.values().next()).map(|x| x.id).ok_or("还没有白板")?,
+        // 空间：连着卡的取卡所在的空间（几张卡要在同一个空间，坐标才是一套）；否则看 parent 参数。
+        if let Some(first) = cards.first() {
+            if cards.iter().any(|i| i.parent != first.parent) {
+                return Err("两头要在同一个空间".into());
+            }
+            s.parent = first.parent;
+        }
+        let frame = match (cards.is_empty(), a.parent.as_deref()) {
+            (true, Some(p)) => super::frame(snap, p, None)?,
+            _ => None,
+        };
+        s.parent = frame.map_or(s.parent, |f| Some(f.id));
+        s.region = match (a.region.as_deref(), cards.first(), frame) {
+            (Some(r), _, _) => snap.regions.values().find(|x| x.name == r || x.id.to_string() == r).map(|x| x.id).ok_or("找不到这块白板")?,
+            (None, Some(i), _) => i.region,
+            (None, None, Some(f)) => f.region,
+            (None, None, None) => snap.regions.values().find(|x| x.name == "main").or_else(|| snap.regions.values().next()).map(|x| x.id).ok_or("还没有白板")?,
         };
         let union = |b: [f64; 4], r: [f64; 4]| [b[0].min(r[0]), b[1].min(r[1]), b[2].max(r[2]), b[3].max(r[3])];
         if !cards.is_empty() {

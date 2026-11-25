@@ -87,6 +87,8 @@
 | 连线批注 | `connect` 带说明 | 白板画线中间的小字 | frontmatter 关系条目加可选 `note` |
 | 笔迹、组件在哪个空间 | `draw` / 组件命令 | 墨迹层、组件层只画当前两层 | SQLite JSON 加可选 `parent`，表不变 |
 
+笔迹和组件的 `parent` 是框的实例 id，坐标是那个空间的局部坐标；换空间（框被删或合并、跟卡的笔迹的成员搬了家）时由 kb-command `nest.rs` 同一次操作里改挂并换算。笔迹不撑框：框的大小只看里面的卡，框里最后一张卡被拖出去以后，里面的笔迹要等再放卡进去才看得见。
+
 主题：删 `[map]`、`[map.label.*]`、`[state.deep]`、`[edge.bundle]` 的数字（`default.toml` 和 `styles/` 里的 bauhaus、blueprint、ink）；加 `[frame]`（展开字号和回差、进入覆盖比例、框和标签的皮肤、叠纸、收起形态 A / B）、`[motion] unfold`。主题里不另开 `[space]`：几何和合并线数在设置的 `[space]`，样子和看得清的门槛在主题的 `[frame]`。依赖：kb-command 加 kb-layout（`scripts/check-deps.ps1:21` 白名单、`kb-command/Cargo.toml` 注释、architecture.md 2.1 表）。
 
 撤销：`follow` 和推开兄弟会在同一次操作里改到别的卡、拖进框会改枢纽卡的笔记，之后再撤更早的操作更容易碰上"对象已被后来的操作改过"（`undo.rs:32`–`35`）而被拒。接受这个代价，记在 [decisions.md](../decisions.md)。

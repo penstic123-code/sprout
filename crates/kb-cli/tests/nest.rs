@@ -110,3 +110,62 @@ fn growing_frame_pushes_only_its_board_and_inner_topic_collects() {
     assert_eq!(inst(&vault.snapshot(), kids[0].1).parent, Some(ti), "收进更深的框");
     assert!(e.exec("settle", json!({}), &u).unwrap().get("op").is_none(), "再 settle 没有要动的");
 }
+
+/// 在框里画一笔：笔迹记在这个框的空间里、点原样是局部坐标；重开知识库位置不变，撤销还原；没有 parent 的旧数据读成根空间。
+#[test]
+fn stroke_drawn_in_frame_keeps_parent_and_points_and_undoes() {
+    let dir = common::temp("nest-stroke");
+    let open = || Arc::new(Vault::open(&dir).unwrap());
+    let vault = open();
+    let e = Engine::new(vault.clone(), kb_command::Settings::load(None).unwrap());
+    let u = Ctx::new(Actor::User);
+    let (f, fi) = card(&e, "框", [0.0, 0.0]);
+    let (c, _) = card(&e, "子", [0.0, 2000.0]);
+    e.exec("connect", json!({ "from": f.to_string(), "to": c.to_string(), "type": "child" }), &u).unwrap();
+    let points = json!([[10.0, 20.0, 1.0], [30.0, 40.0, 0.5], [50.0, 25.0, 1.0]]);
+    let r = e.exec("draw", json!({ "parent": fi.to_string(), "points": points }), &u).unwrap();
+    let (sid, op) = (id(&r, "stroke"), r["op"].clone());
+    drop(e);
+    drop(vault);
+
+    let vault = open();
+    let s = vault.snapshot();
+    let stroke = &s.strokes[&sid];
+    assert_eq!(stroke.parent, Some(fi));
+    assert_eq!(stroke.points, vec![[10.0, 20.0, 1.0], [30.0, 40.0, 0.5], [50.0, 25.0, 1.0]]);
+    let e = Engine::new(vault.clone(), kb_command::Settings::load(None).unwrap());
+    e.exec("undo", json!({ "op": op }), &u).unwrap();
+    assert!(vault.snapshot().strokes.is_empty());
+
+    let old: kb_domain::Stroke = serde_json::from_str(&format!(r#"{{"id":"{sid}","region":"{}","tool":"pen","points":[]}}"#, stroke.region)).unwrap();
+    assert_eq!(old.parent, None);
+    drop(e);
+    drop(vault);
+    common::remove(dir);
+}
+
+/// 框被 merge 掉：里面的笔迹和组件改挂到祖父空间（这里是根空间），点按两个空间的几何换算，撤销一次全还原。
+#[test]
+fn merging_frame_rehomes_its_strokes_and_undo_restores() {
+    let dir = common::temp("nest-orphan");
+    let vault = Arc::new(Vault::open(&dir).unwrap());
+    let e = Engine::new(vault.clone(), kb_command::Settings::load(None).unwrap());
+    let u = Ctx::new(Actor::User);
+    let (f, fi) = card(&e, "框", [500.0, 300.0]);
+    let (c, _) = card(&e, "子", [0.0, 2000.0]);
+    let (g, _) = card(&e, "留下", [3000.0, 3000.0]);
+    e.exec("connect", json!({ "from": f.to_string(), "to": c.to_string(), "type": "child" }), &u).unwrap();
+    let r = e.exec("draw", json!({ "parent": fi.to_string(), "points": [[10.0, 20.0, 1.0], [30.0, 40.0, 1.0]] }), &u).unwrap();
+    let sid = id(&r, "stroke");
+    let before = vault.snapshot().strokes[&sid].clone();
+    let m = e.exec("merge", json!({ "keep": g.to_string(), "drop": f.to_string() }), &u).unwrap();
+    let s = vault.snapshot();
+    let moved = &s.strokes[&sid];
+    assert_eq!(moved.parent, None, "框没了，笔迹挂到根空间");
+    assert_ne!(moved.points[0], before.points[0], "坐标按几何换算到根空间");
+    e.exec("undo", json!({ "op": m["op"] }), &u).unwrap();
+    assert_eq!(vault.snapshot().strokes[&sid], before);
+    drop(e);
+    drop(vault);
+    common::remove(dir);
+}

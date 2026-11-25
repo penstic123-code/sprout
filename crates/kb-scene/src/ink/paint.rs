@@ -22,17 +22,17 @@ fn color(theme: &Theme, name: Option<&str>, fallback: Rgba, alpha: f32) -> Color
     [r, g, b, a * alpha]
 }
 
-/// pts 是笔迹现在该在的位置（跟着卡走之后），世界坐标。fade：整体透明度倍数（橡皮擦擦过还没松手的笔迹变淡）。
-pub fn stroke(out: &mut Vec<Prim>, s: &Stroke, pts: &[[f64; 3]], theme: &Theme, view: &Viewport, fade: f32) {
+/// pts 是笔迹现在该在的位置（跟着卡走之后），当前空间的坐标；k 是笔迹所在空间一个单位在当前空间多大（框里缩小，线宽、箭头、字跟着缩）。fade：整体透明度倍数（橡皮擦擦过还没松手的笔迹变淡）。
+pub fn stroke(out: &mut Vec<Prim>, s: &Stroke, pts: &[[f64; 3]], theme: &Theme, view: &Viewport, k: f64, fade: f32) {
     if let Some(d) = s.deco.as_deref().and_then(|n| theme.deco.get(n)) {
         if pts.len() >= 2 {
-            deco(out, d, s, [pts[0][0], pts[0][1]], [pts[1][0], pts[1][1]], theme, view, fade);
+            deco(out, d, s, [pts[0][0], pts[0][1]], [pts[1][0], pts[1][1]], theme, view, k, fade);
         }
         return;
     }
     let b = brush(theme, &s.tool);
     let c = color(theme, s.color.as_deref(), b.color, b.alpha * fade);
-    let (scale, dpr) = (view.scale() as f32, view.dpr as f32);
+    let (scale, dpr) = ((view.scale() * k) as f32, view.dpr as f32);
     let screen: Vec<[f64; 3]> = pts.iter().map(|p| { let q = view.to_screen([p[0], p[1]]); [q[0], q[1], p[2]] }).collect();
     let line = fit::curve(&screen, (theme.pencil.step * dpr) as f64);
     pencil::brush(out, &line, b, c, scale, dpr, s.id.seed());
@@ -70,7 +70,7 @@ pub fn stroke(out: &mut Vec<Prim>, s: &Stroke, pts: &[[f64; 3]], theme: &Theme, 
 
 /// 贴纸：单位框（x 沿 p0→p1，y 垂直、乘 aspect）里的形状换成屏幕坐标，先铺底再用画笔描。
 #[allow(clippy::too_many_arguments)]
-fn deco(out: &mut Vec<Prim>, d: &Deco, s: &Stroke, p0: [f64; 2], p1: [f64; 2], theme: &Theme, view: &Viewport, fade: f32) {
+fn deco(out: &mut Vec<Prim>, d: &Deco, s: &Stroke, p0: [f64; 2], p1: [f64; 2], theme: &Theme, view: &Viewport, k: f64, fade: f32) {
     let b = brush(theme, &d.brush);
     // 视觉语言：颜色只在墨线里面。有底的贴纸墨线描边、选的颜色（或贴纸自带的色板）平涂成中间色；
     // 只有线的贴纸才把选的颜色给线。
@@ -78,11 +78,11 @@ fn deco(out: &mut Vec<Prim>, d: &Deco, s: &Stroke, p0: [f64; 2], p1: [f64; 2], t
     let line_c = color(theme, chosen, b.color, b.alpha.max(0.85) * fade);
     let tint = |n: Option<&str>| n.and_then(|n| theme.palette.get(n));
     let fill = tint(s.color.as_deref()).or_else(|| tint(d.palette.as_deref())).map(|p| p.mid).or(d.fill);
-    let (scale, dpr) = (view.scale() as f32, view.dpr as f32);
+    let (scale, dpr) = ((view.scale() * k) as f32, view.dpr as f32);
     let (ax, ay) = (p1[0] - p0[0], p1[1] - p0[1]);
-    let k = d.aspect as f64;
+    let asp = d.aspect as f64;
     let at = |u: [f32; 2]| {
-        let (x, y) = (u[0] as f64, u[1] as f64 * k);
+        let (x, y) = (u[0] as f64, u[1] as f64 * asp);
         let w = view.to_screen([p0[0] + ax * x - ay * y, p0[1] + ay * x + ax * y]);
         [w[0], w[1], 1.0]
     };

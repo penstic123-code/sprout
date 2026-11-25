@@ -31,6 +31,7 @@ struct Args {
     title: Option<String>,
     region: Option<String>,
     pos: Option<[f64; 2]>,
+    parent: Option<String>,
     layout: Option<String>,
     #[serde(default)]
     add_nodes: Vec<NodeArg>,
@@ -56,7 +57,8 @@ impl Command for UpdateRelationBoard {
                 ("component", string("要更新的关系白板组件 id；不填就新建")),
                 ("title", string("新建时：这块关系白板讲什么")),
                 ("region", string("新建时：放在哪块白板（区域 id 或名字）")),
-                ("pos", pair("新建时：中心位置 [x, y]，可省略")),
+                ("pos", pair("新建时：中心位置 [x, y]，可省略；放进框时是框里的局部坐标")),
+                ("parent", string("新建时：放进哪个框（框的实例 id），要同时给 pos；不写放在根空间。更新时不改所在的空间")),
                 ("layout", one_of("布局：force 力导向，radial 放射（第一个节点在中心）", &relation_board::LAYOUTS)),
                 ("add_nodes", array("要加的节点；已有同标签或同卡片的节点不重复加", node)),
                 ("add_links", array("要加的关系", link.clone())),
@@ -79,9 +81,14 @@ impl Command for UpdateRelationBoard {
                 let want = a.region.as_deref().ok_or("新建关系白板要给 region")?;
                 let region = cx.snap.regions.values().find(|r| r.name == want || r.id.to_string() == want).ok_or_else(|| format!("找不到白板：{want}"))?;
                 let rb = RelationBoard { title: a.title.clone().ok_or("新建关系白板要给 title")?, layout: relation_board::LAYOUTS[0].into(), nodes: Vec::new(), links: Vec::new() };
+                // 放进框要写清放在框里哪里；框的白板就是组件的白板。
+                let frame = a.parent.as_deref().map(|p| super::frame(cx.snap, p, None)).transpose()?.flatten();
+                if a.parent.is_some() && a.pos.is_none() {
+                    return Err("放进框要同时给 pos".into());
+                }
                 // 没给位置就放在区域的左上角：用户之后自己拖。
                 let pos = a.pos.unwrap_or([region.bounds[0], region.bounds[1]]);
-                (Component { id: new_id(), kind: relation_board::KIND.into(), region: region.id, pos, data: String::new() }, rb)
+                (Component { id: new_id(), kind: relation_board::KIND.into(), region: frame.map_or(region.id, |f| f.region), parent: frame.map(|f| f.id), pos, data: String::new() }, rb)
             }
         };
         if let Some(t) = a.title.filter(|_| before.is_some()) {
