@@ -11,7 +11,7 @@
 
 ## 选定的做法
 
-### 1. 一次遍历代替两段（新文件 `kb-scene/src/walk.rs`）
+### 1. 一次遍历代替两段（新文件 kb-scene/src/walk.rs）
 
 挑"这一帧画什么"是规则，从 `board.rs` 拿出来单放一个文件；`board.rs` 只照结果画。
 
@@ -44,7 +44,7 @@
 
 **换代表（解决遗留一）**：一条关系画在哪两样东西之间，取两头各自"往上找到的第一个这一帧摊开可见的代表"：沿父级往上（包 16 的 `ancestors`），第一个所在空间在 `shown` 里的实例就是代表。这和复合图里展开、收起子图时把边"提到收起的那个父节点上"是同一个做法，出处是 cytoscape.js-expand-collapse 的 meta-edge。
 
-- 新文件 `kb-scene/src/lift.rs`：输入 `SpaceView` + 展开集合，输出这一组展开状态下要画的线。缓存键 =（后台缓存 key，`ShownKey`），展开集合变了才重算，平移不重算。
+- 新文件 kb-scene/src/lift.rs：输入 `SpaceView` + 展开集合，输出这一组展开状态下要画的线。缓存键 =（后台缓存 key，`ShownKey`），展开集合变了才重算，平移不重算。
   - 两头都没展开的合并线照旧用后台的 `Link`。
   - 一头或两头展开了：把它的 `rels` 按两头的代表重新分组。一组里的关系两头正好都是这两个代表本身，画真实的线（按关系类型的线型）；否则画一条合并线（同一支笔，条数只加深墨色）。
   - 每个代表最强的前 `[space] lines` 条在这里重排，后台的 `top` 只给没展开的情况用。
@@ -89,7 +89,7 @@
 | 数据 | 谁写、什么时候 | 谁读、什么时候 | 存哪 |
 |---|---|---|---|
 | `SpaceView`：加每个空间的 `strokes`，`Link` / `Line` 加 `via`；删 `nested`、`least` | 后台线程，换快照或主题时 | 界面线程每帧只读 | 不存 |
-| 展开集合、展开进度、各框级别 | 界面线程每帧（`walk.rs`） | 同一帧的画、笔迹、`lift` | 不存 |
+| 展开集合、展开进度、各框级别 | 界面线程每帧（walk.rs） | 同一帧的画、笔迹、`lift` | 不存 |
 | `lift` 的线 | 界面线程，展开集合或后台缓存变了时 | 每帧画线 | 不存 |
 | 笔迹组 | 界面线程，有新空间看得见时 | 每帧画笔迹、橡皮擦 | 不存 |
 | 进入 / 退出、相机路径 | 不变（kb-app `camera.rs`） | | 不存 |
@@ -104,12 +104,12 @@
 - 包 18 只改 `Board::frame` 的签名和 `Board.space`，和 R1 同改 `board.rs`。让 18 先合，R1 在合好的主线上开工，不并行。
 
 **R1 递归遍历**（Opus）
-- 内容：`walk.rs`；`Open` / `Place` / `Shown` 任意层；`[frame] open`、`budget`，删 `readable`、`tall`；`Space` 加 `strokes`、删 `nested` / `least`；笔迹按空间缓存；组件走全部 `shown.spaces()`；bench 加"深层摊开"场景；改 space.md 规则 3 和 space-build.md「两层裁剪」，指向本文。
+- 内容：walk.rs；`Open` / `Place` / `Shown` 任意层；`[frame] open`、`budget`，删 `readable`、`tall`；`Space` 加 `strokes`、删 `nested` / `least`；笔迹按空间缓存；组件走全部 `shown.spaces()`；bench 加"深层摊开"场景；改 space.md 规则 3 和 space-build.md「两层裁剪」，指向本文。
 - 文件：`kb-scene/src/{walk.rs（新）, space.rs, board.rs, lib.rs, ink/mod.rs}`；`kb-theme/src/theme.rs`；`assets/theme/default.toml` 和 `styles/*`；`kb-app/src/{shots.rs, bench.rs}`；`docs/design/{space.md, space-build.md}`。
 - 这一包里连线先保持现状：只对 `shown` 里的空间画，代表照旧按 `real_of`。
 
 **R2 换代表和绕开**（Opus）
-- 内容：`lift.rs`；`board.rs` 连线段改读它；`route::detour`；后台 `connect` 算 `via`；`edge::bundle` / `paint` 接 `via`；`[edge.bundle] clear`；roadmap 里两条遗留小事划掉。
+- 内容：lift.rs；`board.rs` 连线段改读它；`route::detour`；后台 `connect` 算 `via`；`edge::bundle` / `paint` 接 `via`；`[edge.bundle] clear`；roadmap 里两条遗留小事划掉。
 - 文件：`kb-scene/src/{lift.rs（新）, space.rs（connect）, route.rs, edge.rs, board.rs（连线段）}`；`kb-theme`（`[edge.bundle]`）；`assets/theme/*`。
 
 **R3 便宜纸形**（Sonnet，量过不达标才开）

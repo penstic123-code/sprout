@@ -6,12 +6,15 @@ Knowledge Engine：左边 AI 聊天，右边空间白板知识库。读者：AI 
 |---|---|
 | crate 划分、依赖方向、线程、渲染数据流、技术选型和锁定版本、测试 | [architecture.md](architecture.md) |
 | 每个 crate 和文件做什么 | [code-map.md](code-map.md)（脚本生成，勿手改） |
+| 系统图：crate 依赖、Change 由谁构造、命令注册表、SQLite 表谁读谁写、主题段谁读、线程和通道、注册表条目 | [system-map.md](system-map.md)（脚本生成，勿手改；`scripts/gen-system-map.ps1`） |
+| 归属图：每份数据和执行时点的唯一主人、未裁决的欠账、并行开发撞车判据 | [ownership.md](ownership.md) |
 | 阶段、包、状态、结果、待办和欠账（唯一施工入口） | [roadmap.md](roadmap.md) |
 | 为什么这么定 | [decisions.md](decisions.md) |
 | 知识库文件夹、Markdown、四种关系、SQLite、白板历史 | [design/data.md](design/data.md) |
 | Change、写入流程、撤销、并发冲突 | [design/commands.md](design/commands.md) |
 | 主题、分层覆盖、功能和皮肤、语义缩放、地图层级、动效、铅笔笔触 | [design/visual.md](design/visual.md) |
 | 视觉语言：纸质编辑设计、颜色、字体字号、两类线、纸卡片的材质和构图、封面 | [design/visual-language.md](design/visual-language.md) |
+| 整体视觉换成定稿的施工方案（token 对照、画法改动、截图验收、字体设置、拆包） | [design/restyle-build.md](design/restyle-build.md) |
 | 手绘：画笔、形状辅助、贴纸、AI 画画 | [design/ink.md](design/ink.md) |
 | 加组件、命令、布局、模型要改哪些文件；四个 trait | [design/extending.md](design/extending.md) |
 | 聊天和 AI | [design/chat-ai.md](design/chat-ai.md) |
