@@ -499,11 +499,13 @@ alpha = "$o_half"
 dash  = [4, 4]
 # 跨框的关系在两个子项之间合成一条线（design/space.md 规则 4）：深墨的几何线（干净），微弯（bend）；
 # 粗细不随条数变，条数每翻一倍墨的透明度加 deepen；不写数字。
+# 被同空间别的纸挡住时过一个拐点绕开，离纸边空 clear（局部单位；同空间的关系线也用它）。
 [edge.bundle]
 color  = "$ink"
 width  = "$w_hair"
 deepen = 0.04
 bend   = 0.06
+clear  = 24
 [edge.reference]
 color  = "$ink2"
 width  = "$w_hair"

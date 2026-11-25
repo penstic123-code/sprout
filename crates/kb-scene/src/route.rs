@@ -62,3 +62,75 @@ pub fn border(r: Rect, from: Point, to: Point) -> Option<Point> {
     let t = exit(r[0], r[2], from[0], d[0]).min(exit(r[1], r[3], from[1], d[1]));
     (t < 1.0).then(|| [from[0] + d[0] * t, from[1] + d[1] * t])
 }
+
+/// 绕开纸叠（design/recursive-expand.md 第 4 节）：a、b 两头中心的连线被别的纸挡住时，给线一个拐点。
+/// 弦的中点沿法向推到挡路的纸外面再空出 gap，两侧各试一次，取推得少、而且过这一点的二次曲线（就是 `bent` 那条）
+/// 不碰任何纸的那侧。没挡住、两头叠着、或两侧都绕不开都返回 None：照旧压在纸下。
+/// `near(r)` 给落在矩形 r 里的纸（调用方按自己的索引查，不含 a、b 自己）：只认矩形，坐标系随调用方。
+/// 只用一个拐点（不建可见图、不找最短路）：连的总是同一空间的两个兄弟，障碍只随快照变，算一次存下来。
+pub fn detour(a: Rect, b: Rect, gap: f32, near: impl Fn(Rect) -> Vec<Rect>) -> Option<Point> {
+    let (ac, bc) = (centre(a), centre(b));
+    let (p0, p1) = (border(a, ac, bc)?, border(b, bc, ac)?);
+    let blocked: Vec<Rect> = near(hull(&[p0, p1])).into_iter().filter(|r| crosses(p0, p1, *r)).collect();
+    if blocked.is_empty() {
+        return None;
+    }
+    let (dx, dy) = (bc[0] - ac[0], bc[1] - ac[1]);
+    let l = dx.hypot(dy);
+    let (m, n) = ([(ac[0] + bc[0]) / 2.0, (ac[1] + bc[1]) / 2.0], [-dy / l, dx / l]);
+    // 一侧：推到挡路的纸都在这一侧的外面；推完的曲线又碰到新的纸就把它也算进来再推，碰到已经算过的就是这侧绕不开。
+    let side = |s: f32| {
+        let mut walls = blocked.clone();
+        loop {
+            let d = walls.iter().flat_map(|r| [[r[0], r[1]], [r[2], r[1]], [r[0], r[3]], [r[2], r[3]]]).map(|c| s * ((c[0] - m[0]) * n[0] + (c[1] - m[1]) * n[1])).fold(0.0f32, f32::max) + gap;
+            let p = [m[0] + s * n[0] * d, m[1] + s * n[1] * d];
+            let [q0, c, q1] = bent(a, ac, b, bc, p, 0.0)?;
+            let pts: Vec<Point> = (0..=SAMPLES).map(|i| quad(q0, c, q1, i as f32 / SAMPLES as f32)).collect();
+            match near(hull(&[q0, c, q1])).into_iter().find(|r| pts.windows(2).any(|w| crosses(w[0], w[1], *r))) {
+                None => return Some((d, p)),
+                Some(r) if walls.contains(&r) => return None,
+                Some(r) => walls.push(r),
+            }
+        }
+    };
+    match (side(1.0), side(-1.0)) {
+        (Some(x), Some(y)) => Some(if x.0 <= y.0 { x.1 } else { y.1 }),
+        (x, y) => x.or(y).map(|v| v.1),
+    }
+}
+
+/// 碰撞检查时曲线取几段：拐点只有一个、曲线很平，十几段足够贴住。
+const SAMPLES: usize = 16;
+
+fn centre(r: Rect) -> Point {
+    [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]
+}
+
+/// 几个点的外接矩形（二次曲线整个落在控制点的凸包里，查这一块就够）。
+fn hull(pts: &[Point]) -> Rect {
+    pts.iter().fold([f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY], |r, p| [r[0].min(p[0]), r[1].min(p[1]), r[2].max(p[0]), r[3].max(p[1])])
+}
+
+/// 二次曲线 p0 → p1（控制点 c）在参数 t 处的点。
+pub(crate) fn quad(p0: Point, c: Point, p1: Point, t: f32) -> Point {
+    let (u, v, w) = ((1.0 - t) * (1.0 - t), 2.0 * (1.0 - t) * t, t * t);
+    [u * p0[0] + v * c[0] + w * p1[0], u * p0[1] + v * c[1] + w * p1[1]]
+}
+
+/// 线段 p → q 穿不穿过矩形 r（Liang–Barsky 裁剪：留下的参数区间不空就是穿过）。
+fn crosses(p: Point, q: Point, r: Rect) -> bool {
+    let d = [q[0] - p[0], q[1] - p[1]];
+    let (mut lo, mut hi) = (0.0f32, 1.0f32);
+    for (v, a, b) in [(d[0], r[0] - p[0], r[2] - p[0]), (d[1], r[1] - p[1], r[3] - p[1])] {
+        if v == 0.0 {
+            if a > 0.0 || b < 0.0 {
+                return false;
+            }
+            continue;
+        }
+        let (t0, t1) = (a / v, b / v);
+        lo = lo.max(t0.min(t1));
+        hi = hi.min(t0.max(t1));
+    }
+    lo < hi
+}

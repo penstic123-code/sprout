@@ -611,6 +611,8 @@ pub struct Bundle {
     pub deepen: f32,
     /// 弯一点：和关系线的 curve 同一个意思，手画的线不是尺子比出来的。
     pub bend: f32,
+    /// 绕开挡路的纸时离纸边空多少（局部单位，design/recursive-expand.md 第 4 节）：合并线和同空间的关系线共用。
+    pub clear: f32,
 }
 
 impl Theme {

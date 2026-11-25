@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use kb_domain::{Id, RelationKind, Snapshot};
+use kb_domain::{Id, Relation, RelationKind, Snapshot};
 use kb_layout::space::{self as geo, Geometry};
 use kb_theme::{EdgeStyle, Lod, NodeStyle, Theme};
 use rstar::{AABB, RTree, primitives::{GeomWithData, Rectangle}};
@@ -13,8 +13,9 @@ use rstar::{AABB, RTree, primitives::{GeomWithData, Rectangle}};
 use crate::{
     basis::Basis,
     components::{self, Component},
+    draw::Rect,
     looks::Looks,
-    measure,
+    measure, route,
     tree::Role,
 };
 
@@ -40,10 +41,6 @@ pub struct Item {
     pub paper: u32,
     /// 远看时标题的样子：标签级的标题折出的每一行有多宽（世界单位），纸形上画成同样长的淡墨条。
     pub greek: Box<[f32]>,
-    /// 这个子项是 a 端的真实线、合并线（所在空间 `lines` / `links` 的下标）：每帧只从画出来的子项找线，不扫整个空间。
-    /// 只记 a 端：两头都画出来才画，从 a 端找到就不会重复。
-    pub lines: Vec<u32>,
-    pub links: Vec<u32>,
 }
 
 pub struct Space {
@@ -79,6 +76,8 @@ pub struct Line {
     pub a: usize,
     pub b: usize,
     pub style: EdgeStyle,
+    /// 绕开同空间别的纸的拐点（局部坐标，`route::detour`）；没挡住或绕不开是 None。只语义关系有（树形结构走折线）。
+    pub via: Option<[f64; 2]>,
 }
 
 pub struct Link {
@@ -86,8 +85,8 @@ pub struct Link {
     pub b: usize,
     /// 合进来的关系（`snap.relations` 下标）：条数就是它的长度；悬停时按它画真实的线。
     pub rels: Vec<usize>,
-    /// 两头各自最粗的前几条之内（设置 `[space] lines`）：平时只画这些。
-    pub top: bool,
+    /// 绕开同空间别的纸的拐点（局部坐标，同 `Line::via`）。
+    pub via: Option<[f64; 2]>,
 }
 
 pub struct SpaceView {
@@ -128,7 +127,7 @@ impl SpaceView {
             let greek = measure::wrap(&basis.contents[&node.id].title, t.size, room, t.max_lines.round() as usize).iter().map(|l| measure::width(l, t.size).min(room)).collect();
             at.insert(inst.id, items.len());
             owner.entry(node.id).or_insert(items.len());
-            items.push(Item { inst: i, node: node.id, space: 0, size: layout.size(inst.id), frame: None, paper: n, greek, lines: Vec::new(), links: Vec::new() });
+            items.push(Item { inst: i, node: node.id, space: 0, size: layout.size(inst.id), frame: None, paper: n, greek });
         }
         drop(looks);
         // 空间：根，加每个有子项的实例一个。父级不在快照里的（坏数据）当根空间的。
@@ -167,14 +166,15 @@ impl SpaceView {
             }
         }
         let mut s = SpaceView { items, spaces, at, owner, papers, title: card_title(theme), label, config, layout };
-        s.connect(snap, theme);
+        // 先建 R 树：connect 算绕开点要查同空间的纸。
         for sp in &mut s.spaces {
             let rects = sp.children.iter().map(|&k| {
-                let (p, z) = (snap.instances[s.items[k].inst].pos, s.items[k].size);
-                GeomWithData::new(Rectangle::from_corners([p[0] - z[0] / 2.0, p[1] - z[1] / 2.0], [p[0] + z[0] / 2.0, p[1] + z[1] / 2.0]), k)
+                let r = rect(snap, &s.items[k]);
+                GeomWithData::new(Rectangle::from_corners([r[0], r[1]], [r[2], r[3]]), k)
             });
             sp.tree = RTree::bulk_load(rects.collect());
         }
+        s.connect(snap, theme);
         s
     }
 
@@ -218,17 +218,16 @@ impl SpaceView {
     }
 
     /// 合并连线和真实的线：每条关系两头取节点的第一个实例，往上找两边最近的共同空间；
-    /// 两头都是那个空间的直接子项就是真实的线（两头都是框的除外，并进框间的合并线），否则在那里合成（子项, 子项）一条。一头是另一头的祖先（框和它里面的卡）不画：放进框就表示属于。
+    /// 两头都是那个空间的直接子项就是真实的线（两头都是框的除外：都收起时并进框间的合并线，一头展开时 lift.rs 把它拆回真实的线），
+    /// 否则在那里合成（子项, 子项）一条。一头是另一头的祖先（框和它里面的卡）不画：放进框就表示属于。
+    /// 每条合并线和语义关系的真实线顺便算好绕开别的纸的拐点（`via`）：只随快照变，界面每帧零开销。
+    /// 每个子项画最粗的前几条（`[space] lines`）不在这里排：展开集合一变代表就变，在 lift.rs 排。
     fn connect(&mut self, snap: &Snapshot, theme: &Theme) {
         let chain = |x: usize| self.ancestors(x).map(|x| (self.items[x].space, x)).collect::<Vec<_>>();
         let mut merged: HashMap<(usize, usize, usize), Vec<usize>> = HashMap::new();
         let mut lines: Vec<(usize, Line)> = Vec::new();
         for (rel, r) in snap.relations.iter().enumerate().filter(|(_, r)| r.live()) {
-            let sub = match &r.kind {
-                RelationKind::Semantic(t) => Some(t.as_str()),
-                _ => None,
-            };
-            let (Some(&a), Some(&b), Some(style)) = (self.owner.get(&r.from), self.owner.get(&r.to), theme.edge.styled(r.kind.theme_key(), sub, r.status.word())) else {
+            let (Some(&a), Some(&b), Some(style)) = (self.owner.get(&r.from), self.owner.get(&r.to), style_of(theme, r)) else {
                 continue;
             };
             let ca = chain(a);
@@ -236,41 +235,47 @@ impl SpaceView {
             if x == y {
                 continue;
             }
-            // 两头都是框：框间的直接关系和里面卡的关系并进同一条合并线（条数加一），不再另画一条真实的线。
             if x == a && y == b && !(self.items[a].frame.is_some() && self.items[b].frame.is_some()) {
-                lines.push((s, Line { rel, a, b, style }));
+                let via = (!r.kind.is_structure()).then(|| self.detour(snap, theme, a, b)).flatten();
+                lines.push((s, Line { rel, a, b, style, via }));
             } else {
                 merged.entry((s, x.min(y), x.max(y))).or_default().push(rel);
             }
         }
         for (s, l) in lines {
-            self.items[l.a].lines.push(self.spaces[s].lines.len() as u32);
             self.spaces[s].lines.push(l);
         }
-        let mut by_space: Vec<Vec<Link>> = (0..self.spaces.len()).map(|_| Vec::new()).collect();
+        let mut merged: Vec<_> = merged.into_iter().collect();
+        // 顺序固定（HashMap 每次不同）。
+        merged.sort_unstable_by_key(|&(k, _)| k);
         for ((s, a, b), rels) in merged {
-            by_space[s].push(Link { a, b, rels, top: false });
-        }
-        let n = self.config.lines;
-        for (s, mut links) in by_space.into_iter().enumerate() {
-            // 顺序固定（HashMap 每次不同）：粗的先，同样粗按两头的下标。
-            links.sort_by(|x, y| y.rels.len().cmp(&x.rels.len()).then((x.a, x.b).cmp(&(y.a, y.b))));
-            let mut used: HashMap<usize, usize> = HashMap::new();
-            for l in &mut links {
-                let (ua, ub) = (used.get(&l.a).copied().unwrap_or(0), used.get(&l.b).copied().unwrap_or(0));
-                // 每个子项只留最粗的前 n 条：两头都还有名额才画，画了才占名额。
-                l.top = ua < n && ub < n;
-                if l.top {
-                    *used.entry(l.a).or_default() += 1;
-                    *used.entry(l.b).or_default() += 1;
-                }
-            }
-            for (i, l) in links.iter().enumerate() {
-                self.items[l.a].links.push(i as u32);
-            }
-            self.spaces[s].links = links;
+            let via = self.detour(snap, theme, a, b);
+            self.spaces[s].links.push(Link { a, b, rels, via });
         }
     }
+
+    /// 同空间两个兄弟 a、b 之间的线绕开别的纸的拐点（局部坐标；`route::detour`，空隙 `[edge.bundle] clear`）。
+    fn detour(&self, snap: &Snapshot, theme: &Theme, a: usize, b: usize) -> Option<[f64; 2]> {
+        let space = self.items[a].space;
+        let f = |r: [f64; 4]| r.map(|v| v as f32);
+        let near = |r: Rect| self.within(space, [r[0] as f64, r[1] as f64], [r[2] as f64, r[3] as f64]).filter(|&k| k != a && k != b).map(|k| f(rect(snap, &self.items[k]))).collect();
+        route::detour(f(rect(snap, &self.items[a])), f(rect(snap, &self.items[b])), theme.edge.bundle.clear, near).map(|p| p.map(|v| v as f64))
+    }
+}
+
+/// 一个子项在所在空间里占的矩形（局部坐标）：R 树和绕开都按它。
+fn rect(snap: &Snapshot, item: &Item) -> [f64; 4] {
+    let (p, z) = (snap.instances[item.inst].pos, item.size);
+    [p[0] - z[0] / 2.0, p[1] - z[1] / 2.0, p[0] + z[0] / 2.0, p[1] + z[1] / 2.0]
+}
+
+/// 一条关系画成什么样：类型样式盖上状态；主题里没有这个类型的不画。连线、换代表、悬停拆线都从这里取。
+pub(crate) fn style_of(theme: &Theme, r: &Relation) -> Option<EdgeStyle> {
+    let sub = match &r.kind {
+        RelationKind::Semantic(t) => Some(t.as_str()),
+        _ => None,
+    };
+    theme.edge.styled(r.kind.theme_key(), sub, r.status.word())
 }
 
 fn blank(owner: Option<usize>, origin: [f64; 2], tint: Option<String>) -> Space {
