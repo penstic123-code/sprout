@@ -260,6 +260,11 @@ impl Board {
         self.index.within(r)
     }
 
+    /// 这些实例上一帧画出来合起来占的屏幕框（选区上的调色盘跟着它走）。
+    pub fn bounds(&self, ids: &std::collections::HashSet<Id>) -> Option<Rect> {
+        self.index.bounds(ids)
+    }
+
     pub fn set_reduced_motion(&mut self, on: bool) {
         self.motion.reduced = on;
         self.shift.reduced = on;

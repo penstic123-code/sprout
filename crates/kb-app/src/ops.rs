@@ -58,6 +58,9 @@ pub enum Request {
     Restate { from: Id, to: Id, ty: String, confirm: bool },
     /// 连一条线或改线上的说明（connect）：两头是卡（节点）id；ty 不写用默认类型；note 空串 = 清掉说明。一次动作，可撤销。
     Connect { from: Id, to: Id, ty: Option<String>, note: Option<String> },
+    /// 改这些实例的样式覆盖里的几个键（调色盘：纸色、皮肤；值 None = 删掉这个键），别的键原样留下。
+    /// 按命令线程此刻的快照合并（kb_theme::with_keys），一个 batch 写完：一次动作，撤销一下全回去。
+    Restyle { ids: std::collections::HashSet<Id>, keys: Vec<(&'static str, Option<String>)> },
     /// 确认整理留下的一条待确认（消息 id、第几块），记成一次撤销动作。
     Accept { message: Id, index: usize },
     /// 拒绝整理留下的一条待确认（同 Accept 的参数）。
@@ -211,6 +214,12 @@ impl Worker {
             Request::Connect { from, to, ty, note } => {
                 self.act("connect", json!({ "from": from, "to": to, "type": ty, "note": note }));
             }
+            Request::Restyle { ids, keys } => {
+                let steps = restyle_steps(&snap, &ids, &keys);
+                if !steps.is_empty() {
+                    self.act("batch", json!({ "commands": steps }));
+                }
+            }
             Request::Accept { message, index } => {
                 self.act("accept", json!({ "message": message, "index": index }));
                 return Reply::Proposals(self.ai.proposals());
@@ -337,6 +346,19 @@ impl Worker {
 
 /// 区域在版本 rev 时的样子（命令层的 read_canvas，走回放缓存）。取不到（那时没有这块白板）就是空白板：
 /// 预览画一块空的，不反复重取。截图也用它，和窗口里取预览是同一条路。
+/// 调色盘的一次涂改 → 每个实例一步 style（覆盖没变的不写）。合并放在这里而不是 style 命令里：命令层只存文本、不认识主题的覆盖格式。
+fn restyle_steps(snap: &Snapshot, ids: &std::collections::HashSet<Id>, keys: &[(&'static str, Option<String>)]) -> Vec<Value> {
+    let keys: Vec<(&str, Option<&str>)> = keys.iter().map(|(k, v)| (*k, v.as_deref())).collect();
+    snap.instances
+        .iter()
+        .filter(|i| ids.contains(&i.id))
+        .filter_map(|i| {
+            let style = kb_theme::with_keys(i.style.as_deref(), &keys);
+            (style != i.style).then(|| json!({ "name": "style", "args": { "target": i.id, "style": style } }))
+        })
+        .collect()
+}
+
 pub fn canvas_at(engine: &Engine, region: Id, rev: u64) -> Snapshot {
     let view = engine.exec("read_canvas", json!({ "canvas_id": region, "rev": rev }), &Ctx::new(Actor::User)).inspect_err(|e| eprintln!("read_canvas 失败：{e}")).ok();
     view.and_then(|v| crate::chat::preview::from_view(&v, rev)).unwrap_or(Snapshot { rev, ..Snapshot::default() })

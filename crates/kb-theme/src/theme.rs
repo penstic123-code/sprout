@@ -53,6 +53,20 @@ pub struct Theme {
     pub frame: Frame,
     /// [camera]：相机飞进框时的取景。
     pub camera: CameraRule,
+    /// [paint]：调色盘上列哪些纸色、哪些皮肤。
+    pub paint: Paint,
+}
+
+/// [paint]：选中卡片时的调色盘（kb-app paint_bar.rs）。纸色按 papers 的顺序取色板的 bg，前面是纸白 blank（清掉颜色）；
+/// 皮肤按 skins 的顺序，前面是"自动"（清掉皮肤）。
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Paint {
+    pub blank: Rgba,
+    pub papers: Vec<String>,
+    pub skins: Vec<String>,
+    /// 皮肤小样上的字：[标题, 正文]。
+    pub sample: [String; 2],
 }
 
 /// [camera]：飞进框时框占露出来的白板的 fit 倍（小于 1 = 四周留白）。

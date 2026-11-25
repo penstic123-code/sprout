@@ -79,6 +79,12 @@ pub fn from_layers(layers: &[&str]) -> Result<Theme, String> {
     if let Some(d) = theme.stroke.decos.iter().find(|d| !theme.deco.contains_key(d.as_str())) {
         return Err(format!("贴纸 {d} 不存在"));
     }
+    if let Some(c) = theme.paint.papers.iter().find(|c| !theme.palette.contains_key(*c)) {
+        return Err(format!("调色盘的色板 {c} 不存在"));
+    }
+    if let Some(k) = theme.paint.skins.iter().find(|k| !theme.skin.contains_key(*k)) {
+        return Err(format!("调色盘的皮肤 {k} 不存在"));
+    }
     Ok(theme)
 }
 

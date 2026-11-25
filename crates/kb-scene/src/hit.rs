@@ -1,6 +1,8 @@
 //! 命中检测：屏幕点、屏幕框落在哪些节点上。按上一帧画出来的矩形建 R 树，
 //! 重叠时后画的在上面（绘制顺序号大的赢）。
 
+use std::collections::HashSet;
+
 use kb_domain::Id;
 use rstar::{AABB, RTree, RTreeObject};
 
@@ -41,5 +43,10 @@ impl Index {
     pub fn within(&self, r: Rect) -> Vec<Id> {
         let env = AABB::from_corners([r[0].min(r[2]), r[1].min(r[3])], [r[0].max(r[2]), r[1].max(r[3])]);
         self.tree.locate_in_envelope_intersecting(env).map(|e| e.id).collect()
+    }
+
+    /// ids 里画出来的那些节点合起来占的屏幕框；一个都没画（都在视野外）就是 None。
+    pub fn bounds(&self, ids: &HashSet<Id>) -> Option<Rect> {
+        self.tree.iter().filter(|e| ids.contains(&e.id)).map(|e| e.rect).reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])])
     }
 }

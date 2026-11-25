@@ -2,6 +2,7 @@
 
 mod button;
 pub mod chat_list;
+mod chip;
 mod divider;
 mod glyph;
 mod icon_button;

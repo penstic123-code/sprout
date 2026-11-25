@@ -32,6 +32,7 @@ use crate::{
     camera::Camera,
     crumbs::Crumbs,
     edge_bar::{self, EdgeBar},
+    paint_bar::PaintBar,
     proposal_bar::ProposalBar,
     chat::{ChatPane, Intent},
     edit::{self, Edit, Editing},
@@ -89,7 +90,7 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
         )
     });
     let close_at = close_after.map(|s| Instant::now() + Duration::from_secs_f64(s));
-    let mut app = App { feed, snap, folder, files, theme, space, proxy, close_at, ops, pending: 0, settle: None, live: None, pane: ChatPane { links, ..ChatPane::default() }, bar: Bar::default(), crumbs: Crumbs::default(), edges: EdgeBar::default(), props: ProposalBar::default(), proposals: Vec::new(), ink: InkBar::default(), sketch: Sketcher::default() };
+    let mut app = App { feed, snap, folder, files, theme, space, proxy, close_at, ops, pending: 0, settle: None, live: None, pane: ChatPane { links, ..ChatPane::default() }, bar: Bar::default(), crumbs: Crumbs::default(), edges: EdgeBar::default(), props: ProposalBar::default(), paint: PaintBar::default(), proposals: Vec::new(), ink: InkBar::default(), sketch: Sketcher::default() };
     app.bar.notice = notice.map(|n| (n, Instant::now()));
     // 打开时读最近的会话、准备 AI（命令线程上做）。
     app.send(Request::Open(None));
@@ -124,6 +125,8 @@ struct App {
     edges: EdgeBar,
     /// 提议按钮（和建议线的按钮同一份 kb-ui 状态，见 edges）。
     props: ProposalBar,
+    /// 选区下方的调色盘（纸色、皮肤），画在建议线按钮那一份 kb-ui 状态里。
+    paint: PaintBar,
     /// 整理会话里还没点的提议：命令线程每次改完从库里读回来，白板的虚线框和聊天栏的按钮都读这一份。
     proposals: Vec<kb_scene::ui::Proposed>,
     /// 左下角的手绘工具和正在画的一笔。
@@ -772,8 +775,18 @@ impl App {
             self.edges.frame(&mut edge_ui, &self.theme, &l.board, free, dpr);
             // 提议框的确认 / 拒绝也画在这一份里；不摆在聊天栏、工具条、顶栏上。
             self.props.frame(&mut edge_ui, &self.theme, &l.board, dpr, side, &[&bar.hits, &self.crumbs.hits, &self.ink.hit], &mut self.edges.hits);
+            // 调色盘也在这一份里，跟着选区；正在编辑卡片时不出（输入框在卡上，涂改等写完再说）。
+            if l.editing.is_none() {
+                let win = [l.view.size[0] as f32, l.view.size[1] as f32];
+                self.paint.frame(&mut edge_ui, &self.theme, &l.board, &self.snap, &l.gesture.selected, dpr, side, win, &[&bar.hits, &self.crumbs.hits, &self.ink.hit], &mut self.edges.hits);
+            }
             let edge_out = edge_ui.finish();
             self.edges.ui = est;
+            // 调色盘点了一块：选中的这些一起改，一次动作。
+            if let (Some(it), Some(ops)) = (self.paint.handle(&edge_out.events, &self.theme), &self.ops) {
+                ops.send(Request::Restyle { ids: l.gesture.selected.clone(), keys: it.keys() });
+                self.pending += 1;
+            }
 
             let mut new_card = None;
             match self.ink.handle(&ink_out.events, &self.theme, &self.sketch) {
