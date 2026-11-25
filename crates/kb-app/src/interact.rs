@@ -1,4 +1,4 @@
-//! 画布上的鼠标手势：单击选中、Shift 多选、拖动卡片、空白处框选、双击、拖线的把手弯线。
+//! 画布上的鼠标手势：单击选中、Shift 多选、拖动卡片、空白处框选、双击、拖线的把手弯线、四角缩放。
 //! 只管手势和选中状态，不画、不写库：松手时把"该做什么"交给调用方（Action）。
 //! 拖动松手后、快照回来前的乐观偏移（settle）也归这里：它是拖动的尾巴，和拖动预览走同一个出口。
 //! 命中查询问白板（R 树）。位置都是屏幕物理像素。
@@ -14,6 +14,15 @@ const DOUBLE_CLICK: Duration = Duration::from_millis(500);
 const DOUBLE_SLOP: f64 = 6.0;
 /// 按下后移动超过这么远才算拖动，免得手抖把单击变成拖动。
 const DRAG_SLOP: f64 = 4.0;
+/// 按在选中卡的角上这么近以内（物理像素）算抓住了角，开始缩放；也是缩放时最窄的宽。
+const GRIP: f64 = 8.0;
+
+/// 能四角缩放的那张卡怎么缩：照片、视频锁比例；自由文字只改宽（高由调用方按文字重算，预览里不变）。
+#[derive(Clone, Copy, PartialEq)]
+pub enum Grip {
+    Ratio,
+    Width,
+}
 
 pub enum Action {
     /// 把选中的实例平移 delta（世界单位）。
@@ -28,6 +37,8 @@ pub enum Action {
     Link(Id, [f64; 2]),
     /// 拖线的把手松手：这条线弯成 at（弦上的 [沿弦, 离弦]，kb_domain::Bend）；双击弯过的线的把手是 None，回到自动走线。
     Bend(EdgeKey, Option<[f32; 2]>),
+    /// 四角缩放松手：fixed 是没动的那个角在卡中心的哪一侧（x、y 各 ±1），ratio 是新宽 / 原来的宽。
+    Resize { id: Id, fixed: [f64; 2], ratio: f64 },
 }
 
 enum Gesture {
@@ -40,6 +51,8 @@ enum Gesture {
     /// 按在线的把手上。ends 是两头卡片的中心（弯法的弦），grab 是曲线中点减去按下处，都是世界坐标：
     /// 拖动中滚轮缩放、相机移动都不影响结果。曲线中点跟着鼠标平移（把手可能让开了批注，不在中点上）。start、now 是鼠标的屏幕位置。
     Bend { key: EdgeKey, ends: [[f64; 2]; 2], grab: [f64; 2], start: [f64; 2], now: [f64; 2], moved: bool },
+    /// 按在选中卡的角上：rect 是按下时卡的屏幕矩形，fixed 是对角（不动的那个角）的下标 0–3（左上、右上、右下、左下）。
+    Resize { id: Id, rect: [f64; 4], fixed: usize, grip: Grip, now: [f64; 2] },
 }
 
 pub struct Interact {
@@ -60,13 +73,40 @@ fn dist(a: [f64; 2], b: [f64; 2]) -> f64 {
     (a[0] - b[0]).hypot(a[1] - b[1])
 }
 
+/// 矩形的四个角：左上、右上、右下、左下（对角 = 下标加 2）。
+fn corners(r: [f64; 4]) -> [[f64; 2]; 4] {
+    [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]]
+}
+
+/// 缩放中的新屏幕矩形：对角不动，抓着的角跟着鼠标；锁比例时宽说了算，只改宽时高不变。宽不小于 GRIP。
+fn resized(rect: [f64; 4], fixed: usize, grip: Grip, now: [f64; 2]) -> [f64; 4] {
+    let f = corners(rect)[fixed];
+    let (w0, h0) = (rect[2] - rect[0], rect[3] - rect[1]);
+    // 抓着的角在对角的哪一侧（往右 / 往下为正），不随鼠标翻过去。
+    let sx = if fixed == 0 || fixed == 3 { 1.0 } else { -1.0 };
+    let sy = if fixed < 2 { 1.0 } else { -1.0 };
+    let w = ((now[0] - f[0]) * sx).max(GRIP);
+    let h = if grip == Grip::Ratio { w * h0 / w0 } else { h0 };
+    let (x, y) = (f[0] + sx * w, f[1] + sy * h);
+    [f[0].min(x), f[1].min(y), f[0].max(x), f[1].max(y)]
+}
+
 impl Interact {
     pub fn new() -> Self {
         Self { gesture: Gesture::Idle, selected: HashSet::new(), last_click: None, settle: None }
     }
 
-    pub fn press(&mut self, p: [f64; 2], shift: bool, board: &Board, view: &Viewport, at: Instant) -> Option<Action> {
+    /// grip：此刻能缩放的那张卡（只有一张被选中、它的功能许缩放时才有）和它的屏幕矩形；按在它的角上就开始缩放。
+    pub fn press(&mut self, p: [f64; 2], shift: bool, board: &Board, view: &Viewport, at: Instant, grip: Option<(Id, Rect, Grip)>) -> Option<Action> {
         let pf = p.map(|v| v as f32);
+        if let Some((id, r, g)) = grip {
+            let rect = r.map(f64::from);
+            if let Some(k) = corners(rect).iter().position(|c| dist(*c, p) <= GRIP) {
+                self.last_click = None;
+                self.gesture = Gesture::Resize { id, rect, fixed: (k + 2) % 4, grip: g, now: p };
+                return None;
+            }
+        }
         // 按在连接点上：开始拖线（不选中、不算点击）。
         if let Some((from, at)) = board.anchor_at(pf) {
             self.last_click = None;
@@ -133,7 +173,7 @@ impl Interact {
                 *now = p;
                 *moved |= dist(*start, p) > DRAG_SLOP;
             }
-            Gesture::Link { now, .. } => *now = p,
+            Gesture::Link { now, .. } | Gesture::Resize { now, .. } => *now = p,
             Gesture::Bend { start, now, moved, .. } => {
                 *now = p;
                 *moved |= dist(*start, p) > DRAG_SLOP;
@@ -149,6 +189,13 @@ impl Interact {
     pub fn release(&mut self, shift: bool, view: &Viewport) -> Option<Action> {
         match std::mem::replace(&mut self.gesture, Gesture::Idle) {
             Gesture::Link { from, now, .. } => Some(Action::Link(from, now)),
+            Gesture::Resize { id, rect, fixed, grip, now } => {
+                let r = resized(rect, fixed, grip, now);
+                let f = corners(rect)[fixed];
+                let side = |v: f64, c: f64| if v < c { -1.0 } else { 1.0 };
+                let fixed = [side(f[0], (rect[0] + rect[2]) / 2.0), side(f[1], (rect[1] + rect[3]) / 2.0)];
+                Some(Action::Resize { id, fixed, ratio: (r[2] - r[0]) / (rect[2] - rect[0]) })
+            }
             Gesture::Bend { key, ends, grab, now, moved: true, .. } => {
                 let f = |q: [f64; 2]| q.map(|v| v as f32);
                 Some(Action::Bend(key, Some(Bend::offset(f(ends[0]), f(ends[1]), f(through(view, now, grab))))))
@@ -211,9 +258,11 @@ impl Interact {
         }
     }
 
+    /// 框选的矩形；四角缩放时是卡的新外框（预览就借框选的虚线画，卡本身松手才变）。
     pub fn marquee(&self) -> Option<Rect> {
         match self.gesture {
             Gesture::Marquee { start, now, .. } => Some([start[0].min(now[0]), start[1].min(now[1]), start[0].max(now[0]), start[1].max(now[1])].map(|v| v as f32)),
+            Gesture::Resize { rect, fixed, grip, now, .. } => Some(resized(rect, fixed, grip, now).map(|v| v as f32)),
             _ => None,
         }
     }

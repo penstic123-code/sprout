@@ -21,10 +21,17 @@ pub enum Request {
     /// 拖动松手：这些实例各平移 delta（当前空间 here 的单位），落到空间 into（框的实例 id；None = 根空间）里，一次操作。
     /// into 和实例原来的父级不同就是拖进 / 拖出框（`move` 带 `parent`）。
     Shift { ids: Vec<Id>, delta: [f64; 2], here: Option<Id>, into: Option<Id> },
-    /// 在当前空间 here（None = 根空间）的位置 pos 建一张卡。
-    Create { pos: [f64; 2], here: Option<Id> },
-    /// 保存编辑：只带真的变了的字段。
-    Patch { node: Id, title: Option<String>, body: Option<String> },
+    /// 在当前空间 here（None = 根空间）的位置 pos 建一张卡；kind 是功能名（None = 命令层的默认，普通卡；"text" = 自由文字）。
+    Create { pos: [f64; 2], here: Option<Id>, kind: Option<&'static str> },
+    /// 保存编辑：只带真的变了的字段。resize：同时把这个实例改成这么大（自由文字按新正文重算的高），和改字一个 batch、一次撤销。
+    Patch { node: Id, title: Option<String>, body: Option<String>, resize: Option<(Id, [f64; 2])> },
+    /// 四角缩放松手：实例的新中心和新尺寸（它所在空间的局部坐标）。一次动作。
+    Resize { inst: Id, pos: [f64; 2], size: [f64; 2] },
+    /// 拖进来、粘贴来的文件放上白板：每个文件带界面量好的尺寸（读不出画面比例的是 None，用皮肤默认）。
+    /// 第一个的中心在 at（当前空间 here 的坐标），其余往右依次排开；into 是鼠标下的框（None = 留在 here）。一个 batch，一次撤销。
+    Attach { files: Vec<(PathBuf, Option<[f64; 2]>)>, at: [f64; 2], here: Option<Id>, into: Option<Id> },
+    /// Ctrl+V：在这条线程上读剪贴板（paste.rs），能放的文件回 Pasted，界面量好尺寸再发 Attach。
+    Paste,
     Undo,
     Redo,
     /// AI 一轮改白板的操作 id：记成一次动作，Ctrl+Z 一下撤掉整轮。
@@ -88,6 +95,8 @@ impl Request {
 pub enum Reply {
     /// 新卡片的实例 id（失败为 None）。
     Created(Option<Id>),
+    /// 剪贴板里能放上白板的文件（图片数据已经存进 files/，这里是那一份的路径）。
+    Pasted(Vec<PathBuf>),
     Done,
     /// 调色盘改完：skipped 张卡的覆盖是手写的、解析不了，没有改。
     Restyled { skipped: usize },
@@ -180,8 +189,19 @@ impl Worker {
                     self.act("batch", json!({ "commands": moves }));
                 }
             }
-            Request::Create { pos, here } => return Reply::Created(self.create(&snap, pos, here)),
-            Request::Patch { node, title, body } => self.patch(node, title, body),
+            Request::Create { pos, here, kind } => return Reply::Created(self.create(&snap, pos, here, kind)),
+            Request::Patch { node, title, body, resize } => self.patch(&snap, node, title, body, resize),
+            Request::Resize { inst, pos, size } => _ = self.act("move", json!({ "instance": inst, "pos": pos, "size": size })),
+            Request::Attach { files, at, here, into } => {
+                let steps = attach_steps(&snap, self.engine.settings().space.geometry(), &files, at, here, into);
+                if !steps.is_empty() {
+                    self.act("batch", json!({ "commands": steps }));
+                }
+            }
+            Request::Paste => match crate::paste::take(self.engine.store(), &self.vault) {
+                Ok(files) => return Reply::Pasted(files),
+                Err(e) => eprintln!("读不了剪贴板：{e}"),
+            },
             Request::Undo => {
                 self.undo();
                 return Reply::Proposals(self.ai.proposals());
@@ -265,7 +285,7 @@ impl Worker {
 
     /// 建卡 + 放到白板是一次操作（batch 里第二步用 "$0" 指第一步新建的节点）。
     /// 在框里就放进这个框（区域跟框）；在根空间放进 pos 落在的区域（`Snapshot::region_at`；库里一块区域都没有就放 main）。返回新实例。
-    fn create(&mut self, snap: &Snapshot, pos: [f64; 2], here: Option<Id>) -> Option<Id> {
+    fn create(&mut self, snap: &Snapshot, pos: [f64; 2], here: Option<Id>, kind: Option<&str>) -> Option<Id> {
         let place = match here {
             Some(f) => json!({ "node": "$0", "pos": pos, "parent": f }),
             None => {
@@ -276,7 +296,7 @@ impl Worker {
         let out = self.act(
             "batch",
             json!({ "commands": [
-                { "name": "create", "args": { "title": NEW_TITLE } },
+                { "name": "create", "args": { "title": NEW_TITLE, "kind": kind } },
                 { "name": "place", "args": place },
             ] }),
         )?;
@@ -320,9 +340,17 @@ impl Worker {
         }
     }
 
-    fn patch(&mut self, node: Id, title: Option<String>, body: Option<String>) {
+    /// 改字；带 resize 时和改尺寸（move 到原位、带 size）合成一个 batch。
+    fn patch(&mut self, snap: &Snapshot, node: Id, title: Option<String>, body: Option<String>, resize: Option<(Id, [f64; 2])>) {
+        let mut steps = Vec::new();
         if title.is_some() || body.is_some() {
-            self.act("patch", json!({ "node": node, "title": title, "body": body }));
+            steps.push(json!({ "name": "patch", "args": { "node": node, "title": title, "body": body } }));
+        }
+        if let Some(i) = resize.and_then(|(id, size)| snap.instance(id).filter(|i| i.size != Some(size)).map(|i| (i, size))) {
+            steps.push(json!({ "name": "move", "args": { "instance": i.0.id, "pos": i.0.pos, "size": i.1 } }));
+        }
+        if !steps.is_empty() {
+            self.act("batch", json!({ "commands": steps }));
         }
     }
 
@@ -383,6 +411,32 @@ pub fn canvas_at(engine: &Engine, region: Id, rev: u64) -> Snapshot {
 pub fn component_at(engine: &Engine, id: Id, rev: u64) -> Option<kb_domain::Component> {
     let v = engine.exec("read_component", json!({ "component_id": id, "rev": rev }), &Ctx::new(Actor::User)).inspect_err(|e| eprintln!("read_component 失败：{e}")).ok()?;
     serde_json::from_value(v).ok()
+}
+
+/// 放文件的那批 `attach`：落点先换算进鼠标下的框 into（和拖动松手同一份几何，kb-layout `space.rs`），
+/// 在那个空间里从落点起往右排，前后两个之间空 `[space] pad`。根空间里按落点所在的区域放（同建卡）。
+fn attach_steps(snap: &Snapshot, geometry: kb_layout::space::Geometry, files: &[(PathBuf, Option<[f64; 2]>)], at: [f64; 2], here: Option<Id>, into: Option<Id>) -> Vec<Value> {
+    let spaces = kb_layout::space::Spaces::of(snap, geometry);
+    let start = spaces.convert(here, into, at);
+    let mut x = start[0];
+    let mut prev = None::<f64>;
+    files
+        .iter()
+        .map(|(file, size)| {
+            let w = size.map_or(0.0, |s| s[0]);
+            if let Some(pw) = prev {
+                x += pw / 2.0 + geometry.pad + w / 2.0;
+            }
+            prev = Some(w);
+            let pos = [x, start[1]];
+            let mut args = json!({ "file": file, "pos": pos, "size": size });
+            match into {
+                Some(f) => args["parent"] = json!(f),
+                None => args["region"] = snap.region_at(None, pos).map_or_else(|| json!("main"), |r| json!(r)),
+            }
+            json!({ "name": "attach", "args": args })
+        })
+        .collect()
 }
 
 /// 选中的实例里真正被拖的那些：祖先（沿 `parent` 往上）也被选中的不算，它跟着框走。

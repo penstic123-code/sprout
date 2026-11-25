@@ -36,6 +36,8 @@ pub enum Icon {
     NewCard,
     /// 左边一个小方块、折线分到右边两个（树状图）。
     Tree,
+    /// 一个 T（白板上放一段自由文字）。
+    Text,
 }
 
 impl Icon {
@@ -63,6 +65,7 @@ impl Icon {
             Icon::Lasso => "lasso",
             Icon::NewCard => "newcard",
             Icon::Tree => "tree",
+            Icon::Text => "text",
         }
     }
 }

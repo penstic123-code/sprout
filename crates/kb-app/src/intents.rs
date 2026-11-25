@@ -16,15 +16,20 @@ use crate::{
     page::{Cx, Outbox},
 };
 
+/// 工具条要新建的东西：放在哪（世界坐标）和功能名（None 是普通卡）。
+pub type NewAt = ([f64; 2], Option<&'static str>);
+
 impl BoardPage {
     /// 工具层刚画完、egui 还没画时：调色盘点了一块（选中的卡和框一起改，一次动作），手绘工具条换了工具。
-    /// 返回"新建卡片"要放的位置：白板露出来的部分（聊天栏 side 右边）的正中间。
-    pub fn tool_intents(&mut self, out: &mut Outbox, events: &[Event], side: f32, view: &Viewport, theme: &Theme) -> Option<[f64; 2]> {
+    /// 返回"新建卡片 / 自由文字"要放的位置（白板露出来的部分、聊天栏 side 右边的正中间）和功能名（None 是普通卡）。
+    pub fn tool_intents(&mut self, out: &mut Outbox, events: &[Event], side: f32, view: &Viewport, theme: &Theme) -> Option<NewAt> {
         if let Some(edit) = self.paint.handle(events, theme) {
             out.send(Request::Restyle { ids: self.paint.targets().clone(), edit });
         }
+        let mid = || view.to_world([(side as f64 + view.size[0]) / 2.0, view.size[1] / 2.0]);
         match self.ink.handle(events, theme, &self.sketch) {
-            Some(ink_bar::Intent::NewCard) => return Some(view.to_world([(side as f64 + view.size[0]) / 2.0, view.size[1] / 2.0])),
+            Some(ink_bar::Intent::NewCard) => return Some((mid(), None)),
+            Some(ink_bar::Intent::NewText) => return Some((mid(), Some(crate::canvas::TEXT))),
             Some(pick) => self.sketch.pick(pick),
             None => {}
         }
@@ -32,7 +37,7 @@ impl BoardPage {
     }
 
     /// 这一帧画完后：建议线、提议、面包屑、新建卡、工具条、搜索、要预览的历史版本、聊天栏。crumbs：面包屑有几段。
-    pub fn intents(&mut self, cx: &mut Cx, out: &Output, send_key: bool, crumbs: usize, new_card: Option<[f64; 2]>) {
+    pub fn intents(&mut self, cx: &mut Cx, out: &Output, send_key: bool, crumbs: usize, new_card: Option<NewAt>) {
         if let Some(it) = self.edges.handle(&out.events) {
             let (s, confirm) = match it {
                 edge_bar::Intent::Confirm(s) => (s, true),
@@ -46,8 +51,8 @@ impl BoardPage {
         if let Some(level) = self.crumbs.handle(&out.events, crumbs.saturating_sub(1)) {
             self.fly_out(cx, level);
         }
-        if let Some(pos) = new_card {
-            self.create_at(cx, pos);
+        if let Some((pos, kind)) = new_card {
+            self.create_at(cx, pos, kind);
         }
         for it in self.bar.handle(&out.events, &self.search.hits) {
             match it {

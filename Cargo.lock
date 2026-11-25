@@ -2421,11 +2421,13 @@ dependencies = [
 name = "kb-app"
 version = "0.1.0"
 dependencies = [
+ "arboard",
  "arc-swap",
  "chrono",
  "egui",
  "egui-wgpu",
  "egui-winit",
+ "image",
  "kb-ai",
  "kb-command",
  "kb-domain",

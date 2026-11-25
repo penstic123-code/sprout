@@ -31,3 +31,5 @@ egui.workspace = true
 egui-wgpu.workspace = true
 egui-winit.workspace = true
 chrono.workspace = true
+image.workspace = true
+arboard.workspace = true

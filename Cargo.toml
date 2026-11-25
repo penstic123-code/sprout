@@ -64,6 +64,8 @@ pollster = "=0.4.0"
 png = "=0.18.1"
 # 卡片上的位图解码和缩小（kb-render images.rs）；egui 的剪贴板（arboard）已经带着同一版，只多开 jpeg
 image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg"] }
+# 粘贴图片、文件列表（kb-app paste.rs，命令线程上读）；egui-winit 已经带着同一版（2026-11-25 查 crates.io，3.7.0 发布于 2026-10-15）
+arboard = "=3.7.0"
 serde_json = "=1.0.154"
 rusqlite = { version = "=0.43.0", features = ["bundled"] }
 arc-swap = "=1.9.5"

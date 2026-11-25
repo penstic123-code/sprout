@@ -21,6 +21,7 @@
 //!   kb-app --edge-note-shots <目录> 不开窗口，悬停的连接点、从连接点拖线、带批注的线
 //!   kb-app --paint-shots <目录>  不开窗口，选区下方的调色盘：涂色前、涂色后、换皮肤后
 //!   kb-app --frame-look-shots <目录>  不开窗口，四种框皮肤 × 有 / 无背景 × 展开、收起、远看，和选中框时的调色盘
+//!   kb-app --co2-shots <目录>  不开窗口，自由文字和照片（根空间和框里）× 卡片级、标签级、远看
 //!   kb-app --p7b-shots <目录>    不开窗口，建议关系的淡虚线（七种风格）、悬停的确认 / 拒绝按钮、确认之后
 
 mod board_page;
@@ -46,6 +47,7 @@ mod edge_note_shots;
 mod paint_bar;
 mod paint_shots;
 mod frame_look_shots;
+mod co2_shots;
 mod proposal_bar;
 mod proposal_shots;
 mod edit;
@@ -58,6 +60,8 @@ mod interact;
 mod measure;
 mod note_edit;
 mod ops;
+mod paste;
+mod drop_in;
 mod organize_timer;
 mod os_motion;
 mod p6_shots;
@@ -151,6 +155,9 @@ fn main() {
     }
     if let Some(dir) = arg("--frame-look-shots") {
         return frame_look_shots::run(&files, dir.as_ref());
+    }
+    if let Some(dir) = arg("--co2-shots") {
+        return co2_shots::run(&files, dir.as_ref());
     }
     if let Some(dir) = arg("--paint-shots") {
         return paint_shots::run(&feed.load_full(), &files, dir.as_ref());
