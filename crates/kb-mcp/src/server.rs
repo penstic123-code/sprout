@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use kb_command::{board_summary, describe, tool_specs, Ctx, Engine, ToolSpec};
+use kb_command::{board_summary, decode, describe, shorten, tool_call, tool_specs, Ctx, Engine, ToolSpec};
 use kb_domain::Actor;
 use rmcp::{
     handler::server::ServerHandler,
@@ -50,12 +50,13 @@ impl Server {
 
     /// 同步执行一次调用（SQLite 是阻塞的，调用方放进 spawn_blocking）。`Err` 是给客户端看的失败文字。
     fn run(&self, name: &str, args: Map<String, Value>) -> Result<String, String> {
+        let mut args = Value::Object(args);
         if name == BOARD_SUMMARY {
-            let region = args.get("region").and_then(Value::as_str);
-            return board_summary(&self.engine.store().snapshot(), region, SUMMARY_MAX_ITEMS);
+            decode(&mut args, self.engine.store())?;
+            let text = board_summary(&self.engine.store().snapshot(), args["region"].as_str(), SUMMARY_MAX_ITEMS)?;
+            return shorten(&text, self.engine.store());
         }
-        let out = self.engine.exec(name, Value::Object(args), &Ctx { deny: self.deny.to_vec(), ..Ctx::new(Actor::Mcp) }).map_err(|e| e.to_string())?;
-        serde_json::to_string_pretty(&out).map_err(|e| e.to_string())
+        tool_call(&self.engine, name, args, &Ctx { deny: self.deny.to_vec(), ..Ctx::new(Actor::Mcp) }).map(|out| out.text)
     }
 }
 

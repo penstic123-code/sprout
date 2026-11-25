@@ -91,4 +91,8 @@ pub trait Store: Send + Sync {
     fn add_usage(&self, usage: Usage) -> Result<(), StoreError>;
     /// 这个会话里这种活最近一次请求的用量；没有就是 None。长对话压缩按它判断要不要压（design/tokens.md 第 2 节）。
     fn last_usage(&self, session: Id, task: &str) -> Result<Option<Tokens>, StoreError>;
+    /// 给模型看的短编号（design/tokens.md 第 4 节）：没有号的 id 由写入线程分配，号码全库唯一、永不变、不复用。按入参顺序返回。
+    fn short_ids(&self, ids: &[Id]) -> Result<Vec<u32>, StoreError>;
+    /// 短编号换回 id；没分配过的号是 None。
+    fn long_id(&self, n: u32) -> Result<Option<Id>, StoreError>;
 }

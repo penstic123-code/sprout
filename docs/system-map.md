@@ -157,6 +157,7 @@ graph BT
 | `region` | kb-store/persist.rs | kb-store/sql_state.rs |
 | `review` | kb-store/persist.rs | kb-store/recall_state.rs |
 | `session` | kb-store/persist.rs | kb-store/chat_state.rs |
+| `short_id` | kb-store/short_id.rs | kb-store/short_id.rs |
 | `stroke` | kb-store/persist.rs | kb-store/board_state.rs |
 
 拼出来的表名：`kb-store/op_log.rs:65`、`kb-store/persist.rs:62`、`kb-store/schema.rs:50`。
@@ -203,14 +204,14 @@ graph BT
 
 | 文件 | 起线程（行：方式） | 建通道（行） |
 |---|---|---|
-| `kb-ai/session.rs` | 171：thread::spawn | 168 |
+| `kb-ai/session.rs` | 170：thread::spawn | 167 |
 | `kb-app/background.rs` | 54：thread::Builder `kb-background` | 53 |
 | `kb-app/ops.rs` | 133：thread::spawn | 131 |
 | `kb-app/organize_timer.rs` | 73：thread::spawn | — |
-| `kb-mcp/server.rs` | 76：spawn_blocking | — |
+| `kb-mcp/server.rs` | 77：spawn_blocking | — |
 | `kb-render/images.rs` | 76：thread::Builder `kb-images` | 72、73 |
 | `kb-retrieval/worker.rs` | 30：thread::spawn | 25 |
-| `kb-store/vault.rs` | 67：thread::spawn | 61、142、184、205 |
+| `kb-store/vault.rs` | 68：thread::spawn | 62、146、188、204、225 |
 | `kb-theme/watch.rs` | 13：thread::spawn | — |
 
 - 只建通道、不在本文件起线程：—

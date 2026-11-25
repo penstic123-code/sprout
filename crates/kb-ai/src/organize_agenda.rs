@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use kb_command::{Engine, TOPIC_KIND};
+use kb_command::{compact, Engine, TOPIC_KIND};
 use kb_domain::{Block, Id, Snapshot, Status};
 use kb_graph::{jaccard, match_topics, Existing, Member, Proposal, TopicRules};
 use serde_json::{json, Value};
@@ -64,7 +64,8 @@ pub fn build(engine: &Engine, fresh: &[Id], pending: &Pending, s: &OrganizeSetti
     if pairs.is_empty() && topics.is_empty() {
         return None;
     }
-    Some(format!("{HEAD}\n{}", json!({ "pairs": pairs, "topics": topics })))
+    // 材料走工具结果同一套排法（短编号、表、取整），只是不设长度上限：候选的条数由整理设置定。
+    Some(format!("{HEAD}\n{}", compact(&json!({ "pairs": pairs, "topics": topics }), engine.store()).ok()?))
 }
 
 /// 标题相似度：字的二元组的 Dice 系数（不分大小写、不看空白）；一个字的标题只比相等。

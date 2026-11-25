@@ -10,7 +10,7 @@ use kb_ai::{providers::Fake, Chat, Settings, Status};
 use kb_command::{Ctx, Engine};
 use kb_domain::{Actor, Block};
 use kb_store::Vault;
-use serde_json::{json, Value};
+use serde_json::json;
 
 #[test]
 fn ai_draw_round_trips_and_undoes() {
@@ -24,8 +24,8 @@ fn ai_draw_round_trips_and_undoes() {
     assert_eq!(status, Status::Finished);
 
     // 每条 draw 的工具结果里有 op，撤销靠它。
-    let ops: Vec<Value> = engine.store().messages(session).unwrap().iter().flat_map(|m| m.blocks.clone()).filter_map(|b| match b {
-        Block::ToolResult { output, is_error: false, .. } => serde_json::from_str::<Value>(&output).ok().filter(|v| v.get("stroke").is_some()).map(|v| v["op"].clone()),
+    let ops: Vec<String> = engine.store().messages(session).unwrap().iter().flat_map(|m| m.blocks.clone()).filter_map(|b| match b {
+        Block::ToolResult { output, is_error: false, .. } if output.lines().any(|l| l.starts_with("stroke: ")) => output.lines().find_map(|l| l.strip_prefix("op: ")).map(String::from),
         _ => None,
     }).collect();
     assert_eq!(ops.len(), 3);
@@ -42,7 +42,7 @@ fn ai_draw_round_trips_and_undoes() {
 
     let ctx = Ctx::new(Actor::User);
     for op in ops.iter().rev() {
-        engine.exec("undo", json!({ "op": op }), &ctx).unwrap();
+        kb_command::tool_call(&engine, "undo", json!({ "op": op }), &ctx).unwrap();
     }
     assert!(engine.store().snapshot().strokes.is_empty());
     drop(engine);

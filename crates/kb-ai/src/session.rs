@@ -17,7 +17,7 @@ use std::{
     thread,
 };
 
-use kb_command::{canvas_summary, Ctx, Engine};
+use kb_command::{canvas_summary, decode, render, shorten_lines, tool_call, Ctx, Engine, ToolOut};
 use kb_domain::{Actor, Block, Id, Message, Role, Tokens, Usage};
 use serde_json::{json, Value};
 
@@ -76,10 +76,9 @@ impl Drop for TurnHandle {
     }
 }
 
-/// 一次工具调用新建的卡：直接调的 `create`，或 `batch` 里名为 `create` 的步骤（结果和步骤一一对应）。
-fn created_ids(name: &str, input: &str, out: &str) -> Vec<Id> {
+/// 一次工具调用新建的卡：直接调的 `create`，或 `batch` 里名为 `create` 的步骤（结果和步骤一一对应）。`v` 是命令的原始结果。
+fn created_ids(name: &str, input: &str, v: &Value) -> Vec<Id> {
     let input: Value = serde_json::from_str(input).unwrap_or_default();
-    let Ok(v) = serde_json::from_str::<Value>(out) else { return Vec::new() };
     let id = |r: &Value| r["id"].as_str()?.parse::<Id>().ok();
     match name {
         "create" => id(&v).into_iter().collect(),
@@ -209,7 +208,7 @@ impl Chat {
         }
         let w = Window::of(&all, self.since);
         let sent: Vec<&str> = w.raw(&all).flat_map(|m| &m.blocks).filter_map(|b| if let Block::Context { text } = b { Some(text.as_str()) } else { None }).collect();
-        let lines = canvas_summary(&self.engine.store().snapshot(), canvas, self.ai.summary_max_items);
+        let lines = shorten_lines(&canvas_summary(&self.engine.store().snapshot(), canvas, self.ai.summary_max_items), self.engine.store())?;
         let blocks: Vec<Block> = board_context::context(&sent, &lines).map(|text| Block::Context { text }).into_iter().chain([Block::Text { text: text.into() }]).collect();
         self.append(session, &[(Role::User, &blocks[..])], Actor::User)?;
         Ok(w)
@@ -334,9 +333,9 @@ impl Chat {
                     self.call(session, name, input)
                 };
                 let (output, is_error, embedded) = match run {
-                    Ok((out, c, op)) => {
+                    Ok((out, raw, c, op)) => {
                         done_ops.extend(op);
-                        created.extend(created_ids(name, input, &out));
+                        created.extend(created_ids(name, input, &raw));
                         (out, false, c)
                     }
                     Err(m) => (m, true, None),
@@ -365,7 +364,8 @@ impl Chat {
     }
 
     /// 大改动先只 plan 一遍（参数和当前状态都对才记），记成"待确认"；同样的一条只记一次。
-    fn hold(&self, name: &str, args: Value, ctx: &Ctx) -> Result<String, String> {
+    fn hold(&self, name: &str, mut args: Value, ctx: &Ctx) -> Result<String, String> {
+        decode(&mut args, self.engine.store())?;
         let out = self.engine.preview(name, args.clone(), ctx).map_err(|e| e.to_string())?;
         let label = out["summary"].as_str().unwrap_or(name).to_string();
         let block = Block::Proposal { tool: name.into(), input: args.to_string(), label: label.clone(), accepted: false, declined: false };
@@ -373,7 +373,7 @@ impl Chat {
         if !held.contains(&block) {
             held.push(block);
         }
-        Ok(json!({ "held": true, "summary": label }).to_string())
+        render(&json!({ "held": true, "summary": label }), self.engine.store(), &self.engine.settings().output)
     }
 
     /// 取走记下的"待确认"。
@@ -381,27 +381,29 @@ impl Chat {
         std::mem::take(&mut *self.held.lock().expect("待确认表锁坏了"))
     }
 
-    /// 执行一个工具调用。成功返回（给模型的结果文字，embed 时的白板引用，写入时的操作 id）；失败返回给模型看的错误文字。
+    /// 执行一个工具调用。成功返回（给模型的结果文字，命令的原始结果，embed 时的白板引用，写入时的操作 id）；失败返回给模型看的错误文字。
     /// 版本冲突和其他命令错误一样原样返回，模型重新读再改。
-    fn call(&self, session: Id, name: &str, input: &str) -> Result<(String, Option<Block>, Option<String>), String> {
-        let args: Value = serde_json::from_str(input).map_err(|e| format!("参数不是合法 JSON：{e}"))?;
+    fn call(&self, session: Id, name: &str, input: &str) -> Result<(String, Value, Option<Block>, Option<String>), String> {
+        let mut args: Value = serde_json::from_str(input).map_err(|e| format!("参数不是合法 JSON：{e}"))?;
         if name == tools::EMBED {
+            decode(&mut args, self.engine.store())?;
             let snap = self.engine.store().snapshot();
             let want = args["canvas_id"].as_str().ok_or("缺少 canvas_id")?;
             let region = snap.region_named(want).ok_or_else(|| format!("找不到白板：{want}"))?;
-            let out = json!({ "canvas_id": region.id, "rev": snap.rev }).to_string();
-            return Ok((out, Some(Block::CanvasRef { canvas_id: region.id, rev: snap.rev }), None));
+            let raw = json!({ "canvas_id": region.id, "rev": snap.rev });
+            let out = render(&raw, self.engine.store(), &self.engine.settings().output)?;
+            return Ok((out, raw, Some(Block::CanvasRef { canvas_id: region.id, rev: snap.rev }), None));
         }
         // 能不能用由命令层判断（只归用户的标记 + deny），这里不另查名单。
         let ctx = |deny: &[String]| Ctx { session: Some(session.to_string()), model: Some(self.provider.model().to_string()), deny: deny.to_vec(), ..Ctx::new(Actor::Ai) };
         if self.ai.hold.iter().any(|h| h == name) {
-            return self.hold(name, args, &ctx(&self.ai.tools_exclude)).map(|out| (out, None, None));
+            return self.hold(name, args, &ctx(&self.ai.tools_exclude)).map(|out| (out, Value::Null, None, None));
         }
-        let v = self.engine.exec(name, args, &ctx(&self.deny)).map_err(|e| e.to_string())?;
+        let ToolOut { raw: v, text } = tool_call(&self.engine, name, args, &ctx(&self.deny))?;
         let op = v["op"].as_str().map(String::from);
         let card = COMPONENT_TOOLS.iter().find(|(tool, _)| *tool == name).and_then(|(_, kind)| {
             Some(Block::ComponentRef { component_id: v["component"].as_str()?.parse().ok()?, rev: v["rev"].as_u64()?, kind: (*kind).into() })
         });
-        Ok((v.to_string(), card, op))
+        Ok((text, v, card, op))
     }
 }

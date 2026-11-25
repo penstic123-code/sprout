@@ -4,6 +4,7 @@ mod clock;
 mod command;
 mod commands;
 mod ids;
+mod model_text;
 mod nest;
 mod notes;
 mod props;
@@ -22,6 +23,7 @@ use serde_json::{json, Value};
 pub use command::{Command, Cx, Plan, Traits};
 pub use commands::TOPIC_KIND;
 pub use settings::Settings;
+pub use model_text::{compact, decode, render, shorten, shorten_lines, tool_call, OutputSettings, ShortIds, ToolOut};
 pub use summary::{board_summary, canvas_summary, summary_delta};
 pub use tool_schema::{describe, tool_specs, ToolSpec};
 

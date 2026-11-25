@@ -20,6 +20,7 @@ mod recall_state;
 mod recover;
 mod schema;
 mod settings;
+mod short_id;
 mod sql_state;
 mod usage;
 mod vault;

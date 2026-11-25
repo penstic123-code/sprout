@@ -17,6 +17,7 @@ pub struct Settings {
     /// 存好的属性查询（design/properties.md），`query { view }` 按名字取；"今天"是其中的 `today`。
     pub views: HashMap<String, crate::query::Query>,
     pub draw: DrawSettings,
+    pub output: crate::OutputSettings,
 }
 
 #[derive(Clone, Debug, Deserialize)]

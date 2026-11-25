@@ -31,7 +31,9 @@ impl Command for List {
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
         let a: Args = parse_args(args)?;
         let s = cx.snap;
-        let all: Vec<_> = s.nodes.values().filter(|n| a.status.is_none_or(|st| n.status == st)).collect();
+        // 按 id（= 新建顺序）排：`limit` 截掉的总是同一批，结果也每次排得一样。
+        let mut all: Vec<_> = s.nodes.values().filter(|n| a.status.is_none_or(|st| n.status == st)).collect();
+        all.sort_by_key(|n| n.id);
         let nodes: Vec<_> = all
             .iter()
             .take(a.limit)
