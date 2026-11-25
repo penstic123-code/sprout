@@ -15,8 +15,12 @@ pub fn instance() -> wgpu::Instance {
     })
 }
 
-/// 离屏截图用的设备，不开窗口。
+/// 离屏截图、基准用的设备，不开窗口。选显卡和窗口（vello 的 RenderContext）同一条规则：
+/// `wgpu::util::initialize_adapter_from_env_or_default` 认 WGPU_ADAPTER_NAME、WGPU_POWER_PREF，
+/// 否则 bench 量的显卡和窗口用的不是同一块，环境变量也不生效。选中的显卡打印一行，量数时知道是哪块。
 pub fn headless() -> (wgpu::Device, wgpu::Queue) {
-    let adapter = pollster::block_on(instance().request_adapter(&Default::default())).expect("没有可用显卡");
+    let adapter = pollster::block_on(wgpu::util::initialize_adapter_from_env_or_default(&instance(), None)).expect("没有可用显卡");
+    let info = adapter.get_info();
+    eprintln!("显卡：{}（{:?}）", info.name, info.backend);
     pollster::block_on(adapter.request_device(&Default::default())).expect("建设备失败")
 }

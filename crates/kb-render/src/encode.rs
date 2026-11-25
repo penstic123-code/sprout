@@ -15,8 +15,14 @@ pub fn prim(scene: &mut Scene, text: &mut TextCache, tiles: &mut Tiles, images: 
     let id = turns.last().copied().unwrap_or(Affine::IDENTITY);
     match p {
         Prim::Fill { rect, radius, color } => scene.fill(Fill::NonZero, id, Color::new(*color), None, &rounded(rect, *radius)),
-        Prim::Stroke { rect, radius, color, width } => {
-            scene.stroke(&Stroke::new(*width as f64), id, Color::new(*color), None, &rounded(rect, *radius))
+        Prim::Stroke { rect, radius, color, width, dash } => {
+            let stroke = Stroke::new(*width as f64);
+            // 周期不到 DASH_MIN 像素的虚线（远看）分辨不出一段段，按实线画。
+            if dash[0] + dash[1] >= DASH_MIN {
+                scene.stroke(&stroke, id, Color::new(*color), None, &dashed(rect, *radius, *dash))
+            } else {
+                scene.stroke(&stroke, id, Color::new(*color), None, &rounded(rect, *radius))
+            }
         }
         Prim::Line { points, color, width } => {
             let stroke = Stroke::new(*width as f64).with_caps(Cap::Round).with_join(Join::Round);
@@ -64,8 +70,64 @@ pub fn prim(scene: &mut Scene, text: &mut TextCache, tiles: &mut Tiles, images: 
     }
 }
 
+/// 虚线一个周期至少这么多屏幕像素才切段；再短就是一条实线（远看分辨不出，也免得一圈切出成千上万段）。
+const DASH_MIN: f32 = 2.0;
+
 fn rounded(r: &Rect, radius: f32) -> RoundedRect {
     RoundedRect::new(r[0] as f64, r[1] as f64, r[2] as f64, r[3] as f64, radius as f64)
+}
+
+/// 虚线圆角矩形：沿边走一圈（直边两点、圆角几段折线），按 [实, 空] 切成一段段，放进同一条路径描一次。
+/// 不用 kurbo 的 `with_dashes`：它对每条描边先展平再切，一屏几百张草稿纸叠的虚线纸边要十毫秒级。
+/// 第 k 段实线占全长上的 [k·周期, k·周期 + 实]，每条边只和落在它上面的几段求交（不累加步长，浮点误差不会卡住）。
+fn dashed(r: &Rect, radius: f32, [on, off]: [f32; 2]) -> BezPath {
+    let period = f64::from(on + off);
+    let ring = outline(r, radius);
+    let mut b = BezPath::new();
+    // s0：这条边起点走过的长度；last：上一段实线画到的那一点（接着画就不另起一笔）。
+    let (mut s0, mut last) = (0.0f64, None);
+    for w in ring.windows(2) {
+        let (a, c) = (w[0].map(f64::from), w[1].map(f64::from));
+        let len = (c[0] - a[0]).hypot(c[1] - a[1]);
+        if len <= 0.0 {
+            continue;
+        }
+        let at = |s: f64| {
+            let u = (s - s0) / len;
+            (a[0] + (c[0] - a[0]) * u, a[1] + (c[1] - a[1]) * u)
+        };
+        let s1 = s0 + len;
+        for k in (s0 / period).floor() as i64..=(s1 / period).floor() as i64 {
+            let (d0, d1) = ((k as f64 * period).max(s0), (k as f64 * period + f64::from(on)).min(s1));
+            if d0 >= d1 {
+                continue;
+            }
+            if last != Some(d0) {
+                b.move_to(at(d0));
+            }
+            b.line_to(at(d1));
+            last = Some(d1);
+        }
+        s0 = s1;
+    }
+    b
+}
+
+/// 圆角矩形的一圈折线（闭合，首尾同一点）：每个圆角按半径分几段（半径的屏幕像素一半，2 到 12 段）。
+fn outline(r: &Rect, radius: f32) -> Vec<Point> {
+    let rad = radius.min((r[2] - r[0]) / 2.0).min((r[3] - r[1]) / 2.0).max(0.0);
+    let n = ((rad / 2.0).ceil() as usize).clamp(2, 12);
+    // 四个圆角的圆心和起始角（顺时针：右上、右下、左下、左上）。
+    let corners = [([r[2] - rad, r[1] + rad], -90.0f32), ([r[2] - rad, r[3] - rad], 0.0), ([r[0] + rad, r[3] - rad], 90.0), ([r[0] + rad, r[1] + rad], 180.0)];
+    let mut pts = vec![[r[0] + rad, r[1]]];
+    for (c, start) in corners {
+        for i in 0..=n {
+            let a = (start + 90.0 * i as f32 / n as f32).to_radians();
+            pts.push([c[0] + rad * a.cos(), c[1] + rad * a.sin()]);
+        }
+    }
+    pts.push(pts[0]);
+    pts
 }
 
 fn path(rings: &[Vec<Point>], close: bool) -> BezPath {

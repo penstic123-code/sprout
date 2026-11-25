@@ -53,8 +53,10 @@ pub struct Ai {
     /// 一轮里每来一个事件就叫醒界面。
     wake: Arc<dyn Fn() + Send + Sync>,
     vault: PathBuf,
-    /// 命令线程唯一的一份设置（`settings()` / `reload()`）。
+    /// 命令线程唯一的一份设置（`settings()` / `reload()`）：启动时是默认值，读盘成功后换成库里那份。
     settings: Arc<AppSettings>,
+    /// 最近一次读盘失败的原因：这时手里那份不是库里的设置，不能拿去整理（`organize_settings` 返回 None）。
+    unread: Option<String>,
     chat: Option<Arc<Chat>>,
     info: AiInfo,
 }
@@ -65,7 +67,7 @@ const TITLE_CHARS: usize = 20;
 impl Ai {
     pub fn new(engine: Arc<Engine>, vault: PathBuf, wake: Arc<dyn Fn() + Send + Sync>) -> Self {
         let settings = Arc::new(AppSettings::load(None).expect("默认设置"));
-        let mut ai = Self { engine, wake, vault, settings, chat: None, info: AiInfo::default() };
+        let mut ai = Self { engine, wake, vault, settings, unread: None, chat: None, info: AiInfo::default() };
         ai.rebuild();
         ai
     }
@@ -79,9 +81,17 @@ impl Ai {
         self.settings.clone()
     }
 
-    /// 从盘上重读设置，成功就换掉手里这份；设置只在启动和我们自己写完之后读，别处都用 `settings()`。
+    /// 整理用的设置：最近一次读盘失败时是 None（不拿启动时的默认值悄悄整理），原因已在 `info().error` 里给界面。
+    pub fn organize_settings(&self) -> Option<Arc<AppSettings>> {
+        self.unread.is_none().then(|| self.settings.clone())
+    }
+
+    /// 从盘上重读设置，成功就换掉手里这份；失败记下原因（整理停下，见 `organize_settings`）。
+    /// 设置只在启动和我们自己写完之后读，别处都用 `settings()`。
     fn reload(&mut self) -> Result<Arc<AppSettings>, String> {
-        let s = Arc::new(AppSettings::load(Some(&self.vault))?);
+        let read = AppSettings::load(Some(&self.vault)).map(Arc::new);
+        self.unread = read.as_ref().err().cloned();
+        let s = read?;
         self.settings = s.clone();
         Ok(s)
     }
@@ -133,8 +143,10 @@ impl Ai {
             eprintln!("存不了整理时间：{e}");
         }
         match self.reload() {
-            Ok(s) => self.info.organize = s.ai.organize.time.clone(),
-            Err(e) => eprintln!("读不了设置：{e}"),
+            Ok(s) if self.chat.is_some() => self.info.organize = s.ai.organize.time.clone(),
+            // 之前没建起来（比如设置读不了）：这次读到了就整个重建，界面上的报错跟着消失。
+            Ok(_) => self.rebuild(),
+            Err(e) => self.info.error = Some(e),
         }
         self.info()
     }

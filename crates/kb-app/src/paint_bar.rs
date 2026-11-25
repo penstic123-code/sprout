@@ -18,8 +18,10 @@ use kb_ui::{Event, Flags, Ui, id::Id as UiId};
 /// 选中的这几张现在是什么：都一样就是那个值（None = 没有覆盖），不一样就不标。
 #[derive(Default)]
 struct Current {
-    /// 按（主题版本、快照版本、选中的实例）缓存：一大片框选也只在这三样变了时重新解析一次覆盖。
-    key: Option<(u64, u64, Vec<Id>)>,
+    /// 按（主题版本、快照版本）和选中的实例缓存：一大片框选也只在这些变了时重新解析一次覆盖。
+    /// 选中集合直接比较（不每帧拷贝排序），变了才存一份。
+    key: Option<(u64, u64)>,
+    selected: HashSet<Id>,
     /// 要改的：选中的里面不是框的那些。
     targets: HashSet<Id>,
     paper: Option<Option<String>>,
@@ -53,21 +55,20 @@ fn same<T: PartialEq>(mut it: impl Iterator<Item = T>) -> Option<T> {
 }
 
 impl Current {
-    fn refresh(&mut self, snap: &Snapshot, theme: &Theme, selected: &HashSet<Id>) {
-        let mut ids: Vec<Id> = selected.iter().copied().collect();
-        ids.sort();
-        let key = Some((theme.version, snap.rev, ids));
-        if self.key == key {
+    fn refresh(&mut self, snap: &Snapshot, theme: &Theme, board: &Board, selected: &HashSet<Id>) {
+        let key = Some((theme.version, snap.rev));
+        if self.key == key && self.selected == *selected {
             return;
         }
         self.key = key;
-        let frames: HashSet<Id> = snap.instances.iter().filter_map(|i| i.parent).collect();
-        let picked: Vec<_> = snap.instances.iter().filter(|i| selected.contains(&i.id) && !frames.contains(&i.id)).collect();
+        self.selected.clone_from(selected);
+        // 只看选中的几张（按 id 二分），框不框读白板缓存，不扫全部实例。
+        let picked: Vec<_> = selected.iter().filter(|&&id| !board.is_frame(id)).filter_map(|&id| snap.instance(id)).collect();
         self.targets = picked.iter().map(|i| i.id).collect();
         let patches: Vec<_> = picked.iter().map(|i| i.style.as_deref().and_then(|t| theme.parse_patch(t).ok()).unwrap_or_default()).collect();
         self.paper = same(patches.iter().map(|p| kb_theme::painted(p).map(str::to_string)));
         self.skin = same(patches.iter().map(|p| p.skin.clone()));
-        self.kind = picked.first().and_then(|i| snap.nodes.get(&i.node)).map(|n| n.kind.clone()).unwrap_or_default();
+        self.kind = picked.iter().min_by_key(|i| i.id).and_then(|i| snap.nodes.get(&i.node)).map(|n| n.kind.clone()).unwrap_or_default();
     }
 }
 
@@ -104,7 +105,7 @@ impl PaintBar {
         if selected.is_empty() {
             return;
         }
-        self.now.refresh(snap, theme, selected);
+        self.now.refresh(snap, theme, board, selected);
         let Some(sel) = board.bounds(&self.now.targets) else { return };
         let p = &theme.paint;
         let st = theme.ui_style("paint_bar", &[]);

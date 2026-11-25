@@ -10,7 +10,6 @@ use crate::{
     draw::{Align, Color, Prim, Rect, Text},
     measure,
     painter::Painter,
-    path,
     pencil::Pen,
     sheet,
 };
@@ -46,11 +45,7 @@ pub fn open(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
     let still = Pencil { jitter: 0.0, width_var: 0.0, overshoot: 0.0, ..theme.pencil };
     let pencil = if f.hand { &theme.pencil } else { &still };
     let pen = Pen { pencil, color: fade(f.stroke.color.0, p.opacity), width: f.stroke.width * p.dpr, dpr: p.dpr, seed: p.seed };
-    if f.dash[0] + f.dash[1] <= 0.0 {
-        pen.border(out, p.rect, radius, p.dpr, false);
-    } else {
-        pen.line(out, &path::rect(p.rect, radius), p.dpr, f.dash, 0, [p.rect[0], p.rect[1]]);
-    }
+    pen.border(out, p.rect, radius, p.dpr, false, f.dash);
 }
 
 /// 框的名字写在左上角、上边线外面：不压线、不垫底，也不压着框里的卡。
@@ -123,19 +118,18 @@ fn index(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, k: f32, pad: f32) {
     let kn = k.max(s.name_min * p.dpr / t.size);
     let n = (((bottom - r[1] - pad) / (t.size * t.line_height * kn)).floor() as usize).clamp(1, t.max_lines.max(1.0) as usize);
     let mut rows = measure::wrap(p.name, t.size, (w - cw).max(0.0) / kn, n);
-    let mut room = w - cw;
     if rows.last().is_some_and(|l| l.ends_with('…')) && !p.name.ends_with('…') {
-        (rows, room, count) = (vec![p.name.to_string()], measure::width(p.name, t.size) * kn, None);
+        (rows, count) = (vec![p.name.to_string()], None);
     }
     let top = r[1] + pad;
     let mut y = top + rows.len() as f32 * t.size * t.line_height * kn;
-    text(out, rows, t, p.opacity, [x, top], room, kn);
+    text(out, rows, t, p.opacity, [x, top], kn);
     // 张数和名字第一行同一底线：两种字的字身底边对齐（行高里多出的一半在字身上下各一份）。
     if let Some(n) = count {
         let base = top + t.size * (t.line_height + 1.0) * kn / 2.0;
         let cy = base - c.size * (c.line_height + 1.0) * k / 2.0;
         let nw = measure::width(&n, c.size) * k;
-        text(out, vec![n], c, p.opacity, [r[2] - pad - nw, cy], nw + c.size * k, k);
+        text(out, vec![n], c, p.opacity, [r[2] - pad - nw, cy], k);
     }
     // 墨线：几何线，屏幕像素宽（远近一样粗）。
     let gap = s.rule_gap * k;
@@ -173,7 +167,7 @@ fn line(out: &mut Vec<Prim>, st: &FrameStroke, xs: [f32; 2], y: f32, p: &Pivot) 
 fn put(out: &mut Vec<Prim>, s: &str, t: &TextStyle, origin: [f32; 2], w: f32, k: f32, opacity: f32, bars: bool, theme: &Theme) {
     let rows = measure::wrap(s, t.size, w / k, 1);
     if !bars {
-        text(out, rows, t, opacity, origin, w, k);
+        text(out, rows, t, opacity, origin, k);
         return;
     }
     let [ink, thick] = theme.lod.greek;
@@ -186,13 +180,15 @@ fn put(out: &mut Vec<Prim>, s: &str, t: &TextStyle, origin: [f32; 2], w: f32, k:
 /// 一行名字（小号宋体）从 origin 起、不超过 w 宽，太长截断加省略号；窄得连一个字加省略号都放不下就不写（只剩"…"不是名字）。
 fn caption(out: &mut Vec<Prim>, p: &Pivot, t: &TextStyle, origin: [f32; 2], w: f32) {
     if w >= measure::width("字…", t.size) * p.dpr {
-        text(out, measure::wrap(p.name, t.size, w / p.dpr, 1), t, p.opacity, origin, w, p.dpr);
+        text(out, measure::wrap(p.name, t.size, w / p.dpr, 1), t, p.opacity, origin, p.dpr);
     }
 }
 
 /// 折好的几行字（屏幕像素）。折行、截断加省略号都由调用方用 measure::wrap 做好（和卡片同一条规则）。
 /// scale：字样式的一个单位多少屏幕像素（dpr；纸叠的名字再乘它跟着纸缩的比例）。
-fn text(out: &mut Vec<Prim>, rows: Vec<String>, t: &TextStyle, opacity: f32, origin: [f32; 2], max_w: f32, scale: f32) {
+/// 行已经折好、截好，渲染器不再折：不给宽度上限（无穷）。给的话宽度随缩放每帧差一点浮点误差，
+/// 渲染器的排版缓存（按宽度分）就每帧都不中，进框、缩放时每帧重排上百段字。
+fn text(out: &mut Vec<Prim>, rows: Vec<String>, t: &TextStyle, opacity: f32, origin: [f32; 2], scale: f32) {
     out.push(Prim::Text(Text {
         text: rows.join("
 "),
@@ -201,7 +197,7 @@ fn text(out: &mut Vec<Prim>, rows: Vec<String>, t: &TextStyle, opacity: f32, ori
         size: t.size,
         weight: t.weight,
         line_height: t.line_height,
-        max_width: max_w / scale,
+        max_width: f32::INFINITY,
         max_lines: rows.len() as u32,
         align: Align::Start,
         color: fade(t.color.0, t.opacity * opacity),

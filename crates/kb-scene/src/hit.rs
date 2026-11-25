@@ -1,7 +1,7 @@
 //! 命中检测：屏幕点、屏幕框落在哪些节点上。按上一帧画出来的矩形建 R 树，
 //! 重叠时后画的在上面（绘制顺序号大的赢）。
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use kb_domain::Id;
 use rstar::{AABB, RTree, RTreeObject};
@@ -26,13 +26,19 @@ impl RTreeObject for Entry {
 #[derive(Default)]
 pub struct Index {
     tree: RTree<Entry>,
+    /// 按 id 查画出来的框（同一个 id 画了几处就合起来）：`bounds` 只查选中的几张，不扫整棵树。
+    by_id: HashMap<Id, Rect>,
 }
 
 impl Index {
     /// rects 按绘制顺序，最后一个在最上面。
     pub fn new(rects: &[(Id, Rect)]) -> Self {
         let entries = rects.iter().enumerate().map(|(order, &(id, rect))| Entry { id, order, rect }).collect();
-        Self { tree: RTree::bulk_load(entries) }
+        let mut by_id = HashMap::with_capacity(rects.len());
+        for &(id, r) in rects {
+            by_id.entry(id).and_modify(|a| *a = union(*a, r)).or_insert(r);
+        }
+        Self { tree: RTree::bulk_load(entries), by_id }
     }
 
     pub fn top(&self, p: Point) -> Option<Id> {
@@ -47,6 +53,10 @@ impl Index {
 
     /// ids 里画出来的那些节点合起来占的屏幕框；一个都没画（都在视野外）就是 None。
     pub fn bounds(&self, ids: &HashSet<Id>) -> Option<Rect> {
-        self.tree.iter().filter(|e| ids.contains(&e.id)).map(|e| e.rect).reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])])
+        ids.iter().filter_map(|id| self.by_id.get(id).copied()).reduce(union)
     }
+}
+
+fn union(a: Rect, b: Rect) -> Rect {
+    [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]
 }
