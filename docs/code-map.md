@@ -48,10 +48,10 @@ Knowledge Engine 程序入口。
 | `src/chat/input.rs` | 50 | egui 输入框：聊天栏的消息草稿、API 密钥。框由 kb-ui 按主题 [ui.input] 画好了， |
 | `src/chat/links.rs` | 87 | 标题自动链接在聊天栏的接线：从快照建匹配规则（标题集合没变就不重建；指纹和建自动机都在后台，不占界面线程），给 kb-ui 当 `Links`， |
 | `src/chat/mod.rs` | 236 | 聊天栏的状态和一帧的流程：取流式事件（不阻塞）→ kb-ui 画（view.rs）→ egui 输入框（input.rs）→ 点了什么变成请求。 |
-| `src/chat/model.rs` | 72 | 聊天栏显示什么：存着的消息和流式事件都变成同一种条目（用户的话、AI 的文字、工具调用一行、嵌入的白板、状态一行）。 |
+| `src/chat/model.rs` | 81 | 聊天栏显示什么：存着的消息和流式事件都变成同一种条目（用户的话、AI 的文字、工具调用一行、嵌入的白板、状态一行）。 |
 | `src/chat/preview.rs` | 197 | 消息里嵌的白板预览：同一个 kb-scene 换一个视口，把那块区域画进预览卡的大小里。 |
-| `src/chat/view.rs` | 187 | 聊天栏怎么摆（用 kb-ui 画）：顶上一行（会话标题、状态标记、新对话 / 设置 / 收起），中间消息列表， |
-| `src/chat_shots.rs` | 131 | 聊天栏的离屏截图（shots.rs 调用）：真的跑一轮假模型（走 kb-ai 的会话循环、命令层、写库）， |
+| `src/chat/view.rs` | 189 | 聊天栏怎么摆（用 kb-ui 画）：顶上一行（会话标题、状态标记、新对话 / 设置 / 收起），中间消息列表， |
+| `src/chat_shots.rs` | 151 | 聊天栏的离屏截图（shots.rs 调用）：真的跑一轮假模型（走 kb-ai 的会话循环、命令层、写库）， |
 | `src/crumbs.rs` | 75 | 面包屑（kb-ui 画，白板顶部、聊天栏右边）：进了哪些框，从根空间到当前框一行小字，层级之间一条细竖线。 |
 | `src/demo.rs` | 211 | 第一次打开空知识库时写进一套演示笔记（assets/demo/notes.txt，格式见文件开头）。 |
 | `src/edge_bar.rs` | 67 | 建议关系线上的悬停按钮（kb-ui 画）：鼠标停在一条建议线上，线的中点出一块小底，里面确认、拒绝两个图标。 |
@@ -60,13 +60,15 @@ Knowledge Engine 程序入口。
 | `src/egui_layer.rs` | 117 | egui 只做文字输入（architecture.md 第 1 节第 2 条决定）：这里管 egui-winit 的状态（键盘、输入法）、 |
 | `src/fake.rs` | 265 | 假数据，只给性能测试用（`kb-app --fake`）：平时画的是知识库里的真实数据。默认 2000 个节点（`--nodes N` 改数量）分在六个区域（六种色板）。 |
 | `src/focus.rs` | 34 | 视口一开始对准哪里：规则，不画东西。 |
+| `src/frame.rs` | 98 | 窗口每帧的共用步骤（window.rs 的 redraw 和整窗截图 full_shots.rs 都调这里，不各抄一份）： |
+| `src/full_shots.rs` | 145 | 整窗截图（chat_shots.rs 调用，进 `--shots` 那一组，放 full/）：聊天栏、白板、右上角工具条、顶部面包屑画在同一张图里。 |
 | `src/ink_bar.rs` | 138 | 白板底部居中的一排工具（kb-ui 画）：新建卡片，隔一点，再是手绘工具：选择、画笔、贴纸、橡皮擦、套索。 |
 | `src/interact.rs` | 168 | 画布上的鼠标手势：单击选中、Shift 多选、拖动卡片、空白处框选、双击。 |
 | `src/link_shots.rs` | 36 | 标题自动链接的离屏截图（`kb-app --link-shots <目录>`）：聊天里 AI 和用户的话提到了库里卡片的标题（有的是别名）， |
-| `src/main.rs` | 160 | Knowledge Engine 程序入口。 |
+| `src/main.rs` | 162 | Knowledge Engine 程序入口。 |
 | `src/measure.rs` | 12 | kb-ui 量字宽的接口接到 kb-render 的 Measurer 上：量的和画的是同一套排版。 |
 | `src/note_edit.rs` | 46 | 线上的批注输入框：egui 输入框盖在线的中点上（衬底由白板铺），跟着平移缩放走，照卡片编辑（edit.rs）的做法。 |
-| `src/ops.rs` | 486 | 界面发出的写入：一个命令线程执行（UI 线程不写盘、不等写入，architecture.md 第 3 节）。 |
+| `src/ops.rs` | 489 | 界面发出的写入：一个命令线程执行（UI 线程不写盘、不等写入，architecture.md 第 3 节）。 |
 | `src/organize_timer.rs` | 54 | 每日整理的定时器（chat-ai.md「每日整理」）：一个后台线程，每隔一会儿看一眼 settings 的 `[organize] time`， |
 | `src/os_motion.rs` | 21 | 系统"减少动态效果"开关：Windows 的"显示动画"设置（设置 > 辅助功能 > 视觉效果 > 动画效果）。 |
 | `src/p5b_shots.rs` | 102 | P5 包 ②③ 的离屏截图（`kb-app --p5b-shots <目录>`）：白板上的进度组件（七种风格）、聊天里的进度卡、 |
@@ -79,18 +81,18 @@ Knowledge Engine 程序入口。
 | `src/rb_shots.rs` | 69 | P6 包 ② 的离屏截图（`kb-app --rb-shots <目录>`）：白板上的关系白板组件（七种风格、几个缩放、两种布局、节点很多时）、 |
 | `src/restore.rs` | 33 | 数据库重建之后的白板：笔记回来了，位置没有。 |
 | `src/search.rs` | 46 | 搜索框的状态（roadmap P6 包 ④）：打的字、发出去的那次、回来的结果。 |
-| `src/shots.rs` | 235 | 离屏截图：不开窗口，把白板在几个缩放级别、两种窗口尺寸下画成 PNG， |
+| `src/shots.rs` | 256 | 离屏截图：不开窗口，把白板在几个缩放级别、两种窗口尺寸下画成 PNG， |
 | `src/sketch.rs` | 139 | 白板上的手绘手势（design/ink.md）：画笔、贴纸、橡皮擦、套索。拖动过程只在这里（ui::Sketch），每帧不写库； |
 | `src/spotlight.rs` | 163 | 聚焦（roadmap P6 包 ⑤）：选中一张卡按聚焦，相关的卡（一层或两层，可按关系类型筛选）临时排到它周围， |
 | `src/surface.rs` | 105 | 窗口的画布：一个 wgpu 设备、一个 surface。vello 画到中间纹理，再拷到 surface 上屏 |
 | `src/themes.rs` | 44 | 主题文件在哪、怎么重新加载。层：内置默认 → 磁盘上的 default.toml（开发时改它也立即生效）→ 风格（--style）→ 用户 theme.toml。 |
-| `src/tree_shots.rs` | 104 | 树状图的离屏截图（`kb-app --fake --tree-shots <目录>`，design/space.md 规则 5）： |
+| `src/tree_shots.rs` | 103 | 树状图的离屏截图（`kb-app --fake --tree-shots <目录>`，design/space.md 规则 5）： |
 | `src/tree_view.rs` | 90 | 树状图（design/space.md 规则 5，roadmap P10 包 ⑤）：把当前空间的两层（空间里的子项，加框里的子项）临时排成从左往右的树， |
 | `src/ui_input.rs` | 57 | winit 的窗口事件 → kb-ui 的一帧输入。按下 / 松开 / 滚轮 / 按键在两帧之间累积，画一帧时取走。 |
 | `src/ui_shots.rs` | 45 | 白板外观大修的离屏截图（`kb-app <临时库> --ui-shots <目录>`）：进到演示库里"写作"那个框（嵌套空间里的一棵树）， |
 | `src/vault.rs` | 57 | 打开知识库：命令行给的文件夹，或默认的演示知识库；空的就写进演示笔记。 |
 | `src/wall.rs` | 82 | "功能 × 皮肤"矩阵的假数据：行 = 功能，列 = 皮肤，每格一张卡，实例覆盖换成这一列的皮肤。 |
-| `src/window.rs` | 874 | 窗口和事件：滚轮以鼠标为中心缩放，右键 / 中键拖动平移，左键手势交给 interact（选中、拖动、框选、双击）， |
+| `src/window.rs` | 840 | 窗口和事件：滚轮以鼠标为中心缩放，右键 / 中键拖动平移，左键手势交给 interact（选中、拖动、框选、双击）， |
 
 ## kb-cli
 
