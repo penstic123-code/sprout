@@ -203,7 +203,11 @@ shadow2   = "$sh_ambient"
 # 字号只取阶（visual-language.md「档位」）：标题 t_title（手写）、正文 t_body（宋体）、元信息 t_meta。
 title     = { size = "$t_title", weight = 400, color = "$ink", opacity = 1, line_height = "$lh_title", max_lines = 2, font = "$font_title", stroke = 0.43 }
 body      = { size = "$t_body", weight = 400, color = "$ink2", opacity = 1, line_height = "$lh_body", max_lines = 4, font = "$font_serif" }
-tag       = { size = "$t_meta", weight = 400, color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_serif" }
+tag       = { size = "$t_meta", weight = 400, color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_mono" }
+# 第二档字（t_lead）：待办的"/ 全部"、引文的译句（引文皮肤改成手写）；清单方框的边长也取它的字号。
+minor     = { size = "$t_lead", weight = 600, color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 2, font = "$font_serif" }
+# 细分隔线：页脚上那一道、清单行间。
+sep       = { color = "$hair", width = "$w_hair", dash = [] }
 strike    = { color = "$ink", width = "$w_line" }
 rule      = { color = "$ink", width = "$w_rule" }
 # 整张卡最多歪几度（按卡片 id 散在 ±tilt 之间，不闪）：一点点，像随手放下的纸，不像排过版也不乱。
@@ -213,54 +217,57 @@ lift      = 0
 scale     = 1
 opacity   = 1
 
-# ── 皮肤：长什么样（design/visual.md 5.2a）。decor 是装饰（kb-scene/src/skins/ 里一种一个文件），
-#    slots 是内容槽的排列顺序（放不下从后往前丢），align 是对齐，dot / label / card 是三级的覆盖。
-#    形式只有四种（卡片、便签、标签、框，docs/design/visual-language.md「形式和皮肤」）；每个皮肤属于其中一种。
-#    没有贴纸层：不同功能靠构图分开（引文大留白、图片是主体、清单手画方框），不靠角上的图标和彩色胶囊。
+# ── 皮肤：长什么样（design/visual.md 5.2a，构图见 visual-language.md「纸卡片」）。decor 是装饰（kb-scene/src/skins/ 里一种一个文件），
+#    slots 是内容槽的排列顺序（放不下从后往前丢），align 是对齐，label / card 是两级的覆盖。
+#    "rule" 槽是一道粗墨横线，排在哪两槽之间卡就从哪里分成上下两块；"foot" 槽是页脚（细线 + 等宽一行：出处或日期，都没有就不占地方）。
+#    没有贴纸层：不同功能靠构图分开（大数字、一笔问号、大引号、粗横线），不靠角上的图标和彩色胶囊。
 
-# 形式一：卡片。手写标题左上，宋体正文，底部一行元信息。
+# 概念（基准）：手写标题左上，宋体正文，页脚。
 [skin.card]
 name  = "卡片"
 decor = []
-slots = ["title", "sub", "image", "items", "formula", "body", "source", "count", "tag"]
+slots = ["title", "sub", "image", "items", "formula", "body", "source", "count", "foot"]
 
 [skin.outline]
 name  = "线框"
 decor = []
-slots = ["title", "sub", "image", "items", "formula", "body", "source", "count", "tag"]
+slots = ["title", "sub", "image", "items", "formula", "body", "source", "count", "foot"]
 
-# 想法：标题下一笔红色笔刷线（标题这一行字宽的 0.6，有笔压）——这张卡唯一的红。
+# 想法：明信片。标题、中间的图；正文一句、一行放得下时，这一句手写红字居中写在下方，底边离纸底 band
+# （页脚在它下面）；否则正文照常、标题下一笔红色笔刷线。都是这张卡唯一的红。
 [skin.idea]
 name  = "想法"
-decor = ["brushline"]
-slots = ["title", "sub", "image", "items", "formula", "body", "source", "count", "tag"]
+decor = ["say"]
+slots = ["title", "sub", "image", "items", "formula", "body", "source", "count", "foot"]
+card  = { size = [220, 240], band = "$s8" }
 
-# 问题：右下角一个大号淡"？"（宋体，字号 = band，颜色 = fill2），压在纸上当排版元素。
+# 问题：标题、正文在左；右边一笔粗墨问号（[doodle.question]，点是红的）；左下一小段粗墨短横（长 band）。
 [skin.question]
 name  = "问题"
-decor = ["watermark"]
-slots = ["title", "sub", "image", "items", "formula", "body", "source", "count", "tag"]
-card  = { band = 56, fill2 = "$hair" }
+decor = ["qmark", "rule-stub"]
+slots = ["title", "sub", "body", "items", "formula", "source", "count"]
+card  = { size = [288, 192], band = "$s6" }
 
-# 待办：手画小方框的清单，右上角进度"做完 / 全部"。
+# 待办：右上角大数字（做完的数红、字号 band，"/ 全部"墨）；标题下一道粗墨横线；几何方框的清单，行高 lh_row。
 [skin.todo]
 name  = "待办"
-decor = ["tally"]
-slots = ["title", "items", "sub", "formula", "body", "source", "count", "tag"]
+decor = ["numeral"]
+slots = ["title", "rule", "items", "sub", "formula", "body", "source", "count"]
+card  = { size = [220, 228], band = "$t_numeral", body = { color = "$ink", line_height = "$lh_row" } }
 
 # 栏目条：顶上一条实心墨带，标题反白写在里面（编辑排版的栏目名），下面是释义。
 [skin.header-band]
 name  = "色带"
 decor = ["band"]
-slots = ["title", "sub", "image", "items", "formula", "body", "source", "count", "tag"]
+slots = ["title", "sub", "image", "items", "formula", "body", "source", "count", "foot"]
 card  = { size = [220, 160], band = 30, fill2 = "$ink" }
 
-# 引文：没有标题在上；左上一个红色引号（宋体），宋体大字正文从右下排开，四周大留白；出处在下。
+# 引文：左上一个红色大引号（字号 band）；引文宋体 600 展示字号从引号下排开，空行后的译句手写，出处宋体 600 右下；左右留白 s6；卡片级不写标题。
 [skin.quote-frame]
 name  = "引文"
 decor = ["quote-mark"]
-slots = ["body", "source", "formula", "items", "count", "title"]
-card  = { size = [230, 160], band = 34, fill = "$card", body = { size = "$t_lead", line_height = "$lh_body", color = "$ink", max_lines = 4 }, title = { max_lines = 0 } }
+slots = ["body", "source", "title"]
+card  = { size = [416, 232], padding = "$s6", band = 100, body = { size = "$t_display", weight = 600, line_height = "$lh_tight", color = "$ink", max_lines = 3 }, minor = { font = "$font_title", weight = 400, stroke = 0.43 }, tag = { size = "$t_body", weight = 600, color = "$ink", font = "$font_serif" } }
 
 [skin.code]
 name  = "代码"
@@ -268,34 +275,41 @@ decor = ["gutter"]
 slots = ["title", "formula", "items", "body", "source"]
 card  = { size = [240, 140], band = 26, fill2 = "$desk", title = { size = "$t_body", font = "$font_serif" }, body = { font = "$font_mono", size = "$t_body" } }
 
-# 封面 / 图片卡：图是主体，铺满内容区（内边距 10 就是冲印照片的白边），下面一行展示级手写标题，没有元信息。
+# 封面 / 图片卡：图是主体，铺满上部；下面一道粗墨横线，横线下手写标题，行尾一小段红色短横（长 band）。
 # 图从哪来不归主题管（visual-language.md「封面」）；没有图时是一块桌面色（desk）的空图位。
 [skin.cover]
 name  = "封面"
-decor = []
-slots = ["image", "title", "sub", "body", "source", "count"]
-card  = { size = [230, 250], padding = "$s3", title = { size = "$t_title" }, body = { max_lines = 2 } }
+decor = ["rule-tick"]
+slots = ["image", "rule", "title", "sub", "body", "source", "count"]
+card  = { size = [220, 232], padding = "$s4", band = "$s4", title = { max_lines = 1 }, body = { max_lines = 2 } }
 
-# 形式二：便签（笔记）。和卡片同一张纸，标题大一点、正文也是手写——随手记下的一页。
+# 来源：标题是书名（手写墨），作者是正文；页脚的线是粗墨横线（sep 换成 rule 的墨），下面一行等宽网址（出处）。
+[skin.source]
+name  = "来源"
+decor = []
+slots = ["title", "sub", "body", "items", "formula", "count", "foot"]
+card  = { size = [260, 152], sep = { color = "$ink", width = "$w_rule" } }
+
+# 笔记：和卡片同一张纸，正文也手写——随手记下的一页。
 [skin.sticky]
 name  = "便签"
 decor = []
-slots = ["title", "items", "formula", "body", "source", "count", "tag"]
+slots = ["title", "items", "formula", "body", "source", "count", "foot"]
 card  = { size = [200, 150], body = { font = "$font_title", size = "$t_body", color = "$ink" } }
 
-# 形式三：标签（主题）。不是胶囊：一张直角纸条，展示级手写字。
+# 主题：不是胶囊，一张直角纸条，展示级手写字。
 [skin.pill]
 name  = "标签"
 decor = []
 slots = ["title", "count"]
 card  = { size = [170, 52], padding = "$s4", title = { size = "$t_title", max_lines = 1 } }
 
-# 形式四：框（枢纽展开的样子）由 [frame]（嵌套空间包）画；收起时是一张叠着几张纸的卡。
+# 卡组：后面压着两张同样的纸（整张纸，有厚度和影子），各自歪着错开 band 露出来；收起的框由 [frame] stack 画，是同一个样子。
 [skin.stack]
 name  = "卡组"
 decor = ["backs"]
-slots = ["title", "count", "sub", "items", "formula", "body", "source", "tag"]
-card  = { size = [230, 165], band = 4, fill2 = "$card" }
+slots = ["title", "count", "sub", "items", "formula", "body", "source", "foot"]
+card  = { size = [230, 165], band = "$s1", fill2 = "$card" }
 
 # 旧皮肤名 → 现在的皮肤：旧库、旧样式文件里写着已退役的皮肤名时，按这张表换（退役的皮肤定义在 retired/skins.toml）。
 [skin_alias]
@@ -308,7 +322,7 @@ bubble   = "card"
 folder   = "stack"
 polaroid = "cover"
 
-# ── 功能：显示名、默认皮肤；也可以带三级覆盖。来源卡和别的卡一样，标题是手写墨。
+# ── 功能：显示名、默认皮肤；也可以带两级覆盖。来源卡的标题和别的卡一样是手写墨。
 
 [kind.note]
 name = "笔记"
@@ -349,7 +363,7 @@ name = "任务"
 skin = "todo"
 [kind.source]
 name = "来源"
-skin = "card"
+skin = "source"
 
 
 # 六类：卡片、标签默认不上色（皮肤的纸色都是 $card），line 是沉稳的颜料墨色，只出现在元信息行的 4 单位小点、远景的点上
@@ -1202,9 +1216,13 @@ pad    = "$s3"
 
 # ── 线描图标：24 网格的 SVG 路径。ink 是描墨线的路径（走 [pencil.brush]），paper 是形状里面的白纸，solid 是实心墨块，
 #    knock 是在实心墨上挖出的白，tint 是填所在框 @mid 的色块。每个子路径以绝对坐标 M 开头。卡片不再用图标（visual-language.md「纸卡片」），这里只剩界面图标。
+# 清单做完的勾：方框是几何的（kb-scene slots.rs 画），这里只有方框里那一笔勾，网格就是方框（样张 19 格的勾 × 24/19）。
 [doodle.checkbox]
-ink   = ["M4.3 6.2L16.8 5.6L17.2 19.4L4.6 19.8Z", "M7.6 12.4L10.9 15.8L21 3.6"]
-tint  = ["M5.4 7.2L15.8 6.8L16.1 18.4L5.6 18.7Z"]
+ink   = ["M5.05 12L10.74 17.68L18.95 5.68"]
+# 问题卡的一笔问号（样张 96 × 170 的路径缩进 24 网格、靠右）：ink 是那一笔，tint 是问号的点（填 accent）。
+[doodle.question]
+ink   = ["M12.71 7.06C12.14 0.56 22.31 0.28 21.74 6.78C21.32 11.58 16.94 11.29 17.23 16.66"]
+tint  = ["M15.68 21.18A1.55 1.55 0 1 0 18.78 21.18A1.55 1.55 0 1 0 15.68 21.18Z"]
 # 界面图标（和 kb-ui 的 Icon 一一对应的名字）
 [doodle.map]
 ink   = ["M3.6 6.2L8.8 4L15.2 6.2L20.4 4.2L20.4 18L15.2 20.2L8.8 18L3.6 20Z", "M8.8 4.2L8.8 17.8", "M15.2 6.4L15.2 20"]

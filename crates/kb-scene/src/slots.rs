@@ -1,5 +1,6 @@
 //! 内容槽怎么画（design/visual.md 5.2a）：按皮肤的 slots 顺序从上往下排，放不下就截断——先少画几行，再丢掉后面的槽，不报错。
-//! 底部一行元信息：左边类别色点 + 功能名，右边写着的日期（宋体小字）。
+//! 粗墨横线（rule）也是一个槽：排在哪两槽之间，卡就从哪里分成上下两块，位置是皮肤数据，不是装饰代码。
+//! 页脚（foot）钉在纸底：一道细线 + 一行等宽小字（出处或网址，没有就写日期）；什么都没有就不占地方，也没有功能名。
 //! 实验室（lab/slots.js 等）停在上一版"线描手账"，不再和这里对齐；纸卡的样子以这里和主题为准。
 
 use kb_theme::{Align as SkinAlign, NodeStyle, Part, Skin, TextStyle};
@@ -9,6 +10,7 @@ use crate::{
     draw::{Align, Rect},
     measure,
     painter::Painter,
+    doodle,
     path::{self, polyline},
 };
 
@@ -49,7 +51,8 @@ fn has(c: &Content, part: Part) -> bool {
         Part::Body => !c.body.is_empty(),
         Part::Source => !c.source.is_empty(),
         Part::Count => !c.count.is_empty(),
-        Part::Tag => false,
+        Part::Rule => true,
+        Part::Foot => false,
     }
 }
 
@@ -86,11 +89,14 @@ fn slot(p: &mut Painter, part: Part, s: &NodeStyle, c: &Content, b: Room, al: Al
         }
         Part::Items => items(p, s, c, b, al),
         Part::Image => image(p, s, c, b, al),
-        Part::Tag => 0.0,
+        Part::Rule => rule(p, s, b, al),
+        Part::Foot => 0.0,
     }
 }
 
-/// 清单：每项前一个手画小方框（画的线）；做完的方框里一个红勾（accent，画的线），字淡成 tag 色、划一条细线（几何线）。
+/// 清单：每行一个几何方框（strike 那支干净的墨线描边，边长 = 第二档字号 minor.size）；做完的方框实心墨，
+/// 里面一个纸色的勾（[doodle.checkbox] 的路径，同样是干净线），字换成 ink2（tag 色）、划一条 strike。
+/// 行高就是正文行高（待办皮肤把它设成 lh_row），行和行之间一道 sep 细线。
 fn items(p: &mut Painter, s: &NodeStyle, c: &Content, mut b: Room, al: Align) -> f32 {
     if al == Align::Center {
         b.x -= b.w / 2.0;
@@ -98,27 +104,51 @@ fn items(p: &mut Painter, s: &NodeStyle, c: &Content, mut b: Room, al: Align) ->
     let lh = line_h(p, &s.body);
     let n = (c.items.len() as f32).min(fit(p, &s.body, b.h)).max(0.0) as usize;
     let k = p.k;
-    let bx = s.body.size * 0.72 * k;
+    let (bx, sw) = (s.minor.size * k, s.strike.width * k);
     let gap = bx + s.padding * k * 0.5;
-    let width = p.pencil.doodle_width * 0.6 * k;
+    let check = p.doodles.get("checkbox");
     for (i, (label, done)) in c.items.iter().take(n).enumerate() {
-        let (y, i32_) = (b.y + i as f32 * lh, i as u32);
+        let (y, sub) = (b.y + i as f32 * lh, i as u32);
+        if i > 0 && s.sep.width > 0.0 {
+            p.line(&polyline(&[[b.x, y], [b.x + b.w, y]], false), s.sep.color, s.sep.width * k, [0.0, 0.0], 10 + sub);
+        }
         let top = y + (lh - bx) / 2.0;
-        p.brush(&path::rect([b.x, top, b.x + bx, top + bx], 0.0), s.body.color, width, 20 + i32_);
+        if *done {
+            p.fill(&path::rect([b.x, top, b.x + bx, top + bx], 0.0), s.strike.color, kb_theme::FillMode::Solid);
+            // 勾用干净的笔（p.pencil，不是画的线那支）：方框是几何的，勾跟着它。
+            if let Some(d) = check.filter(|_| !p.dry) {
+                let [r, g, bl, a] = s.fill.0;
+                let paper = [r, g, bl, a * p.opacity];
+                let ink = doodle::Ink { ink: paper, paper, tint: None, width: sw };
+                doodle::paint(p.out, d, [b.x, top], bx, &ink, p.pencil, p.dpr, k, p.seed);
+            }
+        } else {
+            let h = sw / 2.0;
+            p.line(&path::rect([b.x + h, top + h, b.x + bx - h, top + bx - h], 0.0), s.strike.color, sw, [0.0, 0.0], 20 + sub);
+        }
         let ts = if *done { TextStyle { color: s.tag.color, ..s.body } } else { s.body };
         p.text(label, &ts, b.x + gap, y, b.w - gap, Align::Start, 1.0);
         if *done {
-            let check = polyline(&[[b.x + bx * 0.18, top + bx * 0.5], [b.x + bx * 0.45, top + bx * 0.82], [b.x + bx * 1.1, top - bx * 0.2]], false);
-            p.brush(&check, s.accent, width * 1.2, 40 + i32_);
             let w = (measure::width(label, s.body.size) * k).min(b.w - gap);
-            let mid = y + lh * 0.55;
-            p.line(&polyline(&[[b.x + gap, mid], [b.x + gap + w, mid]], false), s.strike.color, s.strike.width * k, [0.0, 0.0], 60 + i32_);
+            let mid = y + lh / 2.0;
+            p.line(&polyline(&[[b.x + gap, mid], [b.x + gap + w, mid]], false), s.strike.color, sw, [0.0, 0.0], 60 + sub);
         }
     }
     n as f32 * lh
 }
 
-/// 图片槽：图是这张卡的主体，铺满内容区的宽（卡片内边距就是冲印照片的白边）。先铺一块 fill2 的图位：
+/// 粗墨横线：内容区一样宽（左右都在内边距线上），实心矩形——几何线，没有抖动。远景不到这里。
+fn rule(p: &mut Painter, s: &NodeStyle, b: Room, al: Align) -> f32 {
+    let h = s.rule.width * p.k;
+    if h <= 0.0 {
+        return 0.0;
+    }
+    let x = if al == Align::Center { b.x - b.w / 2.0 } else { b.x };
+    p.fill(&path::rect([x, b.y, x + b.w, b.y + h], 0.0), s.rule.color, kb_theme::FillMode::Solid);
+    h
+}
+
+/// 图片槽：图是这张卡的主体，铺满内容区的宽（卡片内边距就是冲印照片的白边）。先铺一块 fill2（桌面色）的图位：
 /// 图在后台解码，解好之前、文件不在时看到的就是它——没有画就留白，不拿图标顶替。远景不到这里（slot 里 detail 为假就不画）。
 fn image(p: &mut Painter, s: &NodeStyle, c: &Content, b: Room, al: Align) -> f32 {
     let h = b.h.min(b.w * 0.62);
@@ -134,37 +164,42 @@ fn image(p: &mut Painter, s: &NodeStyle, c: &Content, b: Room, al: Align) -> f32
     h
 }
 
-/// 底部一行元信息：功能名，右边是写着的日期（同样的小字）。返回占用的高度。
-#[allow(clippy::too_many_arguments)]
-fn caption(p: &mut Painter, s: &NodeStyle, name: &str, date: &str, x: f32, y: f32, w: f32, al: Align) -> f32 {
-    let ts = &s.tag;
-    let (lh, k) = (line_h(p, ts), p.k);
-    let tw = measure::width(name, ts.size) * k;
-    let x0 = if al == Align::Center { x - tw / 2.0 } else { x };
-    p.text(name, ts, x0, y, w, Align::Start, 1.0);
-    if !date.is_empty() && al != Align::Center {
-        let dw = measure::width(date, ts.size) * k;
-        p.text(date, ts, x + w - dw, y, dw + ts.size * k, Align::Start, 1.0);
-    }
-    lh
+/// 页脚写什么：出处（来源卡的网址、想法卡的"在哪想到"）优先，没有就写认出来的日期；都没有是空。
+fn foot_text(c: &Content) -> &str {
+    if c.source.is_empty() { &c.date } else { &c.source }
 }
 
-/// 在 area（像素矩形）里按皮肤的 slots 顺序排内容。claimed 是被装饰拿去自己画的槽。
+/// 槽和槽之间的空（屏幕像素）：内边距的一小半。
+pub fn gap(pad: f32) -> f32 {
+    pad * 0.45
+}
+
+/// 在 area（像素矩形）里按皮肤的 slots 顺序排内容。paper 是纸本身（页脚钉在它的底边上，装饰挪内容区时页脚不跟着挪）。
+/// claimed 是被装饰拿去自己画的槽。
 #[allow(clippy::too_many_arguments)]
-pub fn layout(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, kind_name: &str, area: Rect, claimed: &[Part], mark: Mark) {
+pub fn layout(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, paper: Rect, area: Rect, claimed: &[Part], mark: Mark) {
     let al = if skin.align == SkinAlign::Center { Align::Center } else { Align::Start };
     let pad = s.padding * p.k;
-    let gap = pad * 0.45;
+    let gap = gap(pad);
     let w = area[2] - area[0] - pad * 2.0;
     let x = if al == Align::Center { (area[0] + area[2]) / 2.0 } else { area[0] + pad };
     // 上下留白不超过"一行标题正好居中"所需，标签那么矮的形状里标题也放得下。
     let pv = pad.min(((area[3] - area[1] - line_h(p, &s.title)) / 2.0).max(0.0));
     let mut bottom = area[3] - pv;
-    if skin.slots.contains(&Part::Tag) && !claimed.contains(&Part::Tag) && shown(&s.tag) {
-        let y = bottom - line_h(p, &s.tag);
-        bottom -= caption(p, s, kind_name, &c.date, x, y, w, al) + gap;
+    let foot = foot_text(c);
+    let footed = skin.slots.contains(&Part::Foot) && !claimed.contains(&Part::Foot) && shown(&s.tag) && !foot.is_empty();
+    if footed {
+        // 页脚永远从内容区的左内边距起（不随居中），细线和字一样宽。
+        let left = if al == Align::Center { x - w / 2.0 } else { x };
+        let y = paper[3] - pad - line_h(p, &s.tag);
+        let rule_y = y - gap;
+        p.line(&polyline(&[[left, rule_y], [left + w, rule_y]], false), s.sep.color, s.sep.width * p.k, [0.0, 0.0], 5);
+        p.text(foot, &s.tag, left, y, w, Align::Start, 1.0);
+        bottom = bottom.min(rule_y - gap);
     }
-    let names: Vec<Part> = skin.slots.iter().copied().filter(|n| !claimed.contains(n) && has(c, *n)).collect();
+    // 出处写进了页脚，就不再排成一个槽。
+    let in_foot = footed && !c.source.is_empty();
+    let names: Vec<Part> = skin.slots.iter().copied().filter(|n| !claimed.contains(n) && has(c, *n) && !(in_foot && *n == Part::Source)).collect();
     let run = |p: &mut Painter, top: f32, dry: bool| {
         p.dry = dry;
         let mut y = top;

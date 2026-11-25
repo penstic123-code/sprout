@@ -18,10 +18,10 @@ fn on(b: &Geo) -> bool {
 }
 
 impl Decoration for Band {
-    fn claims(&self, b: &Geo) -> &'static [Part] {
+    fn claims(&self, b: &Geo, _: &NodeStyle, _: &Info) -> &'static [Part] {
         if on(b) { &[Part::Title] } else { &[] }
     }
-    fn area(&self, a: Rect, b: &Geo) -> Rect {
+    fn area(&self, a: Rect, b: &Geo, _: &NodeStyle, _: &Info) -> Rect {
         if on(b) { [a[0], b.rect[1] + b.band, a[2], a[3]] } else { a }
     }
     fn inside(&self, p: &mut Painter, b: &Geo, s: &NodeStyle, c: &Info) {

@@ -28,6 +28,8 @@ pub struct Text {
     pub align: Align,
     pub color: Color,
     pub scale: f32,
+    /// 字形外再用同色描一圈的宽（排版单位，和 size 一样乘 scale）：手写标题加粗。0 = 不描。不改排版宽度。
+    pub stroke: f32,
 }
 
 #[derive(Clone, Debug)]

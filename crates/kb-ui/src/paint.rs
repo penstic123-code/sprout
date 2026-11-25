@@ -105,6 +105,7 @@ impl Ui<'_> {
             align,
             color,
             scale: d,
+            stroke: t.stroke,
         }));
     }
 

@@ -206,5 +206,6 @@ fn text(out: &mut Vec<Prim>, rows: Vec<String>, t: &TextStyle, opacity: f32, ori
         align: Align::Start,
         color: fade(t.color.0, t.opacity * opacity),
         scale,
+        stroke: t.stroke,
     }));
 }

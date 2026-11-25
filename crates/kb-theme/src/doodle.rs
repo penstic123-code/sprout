@@ -12,6 +12,9 @@ pub struct Sub {
     pub closed: bool,
 }
 
+/// 路径坐标所在网格的边长：图标画在边长 size 的方框里时，一格是 size / GRID。
+pub const GRID: f32 = 24.0;
+
 /// 主题里全部小图标，按名字查。
 pub type Doodles = std::collections::HashMap<String, Doodle>;
 

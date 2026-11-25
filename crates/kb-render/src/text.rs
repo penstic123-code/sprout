@@ -13,8 +13,8 @@ use parley::{
 };
 use vello::{
     Glyph, Scene,
-    kurbo::Affine,
-    peniko::{Color, Fill},
+    kurbo::{Affine, Stroke},
+    peniko::{Color, Fill, StyleRef},
 };
 
 /// 缓存键：（文字、字体、数字、对齐）预先哈希成一个 u64，查表不用为键拷字符串。64 位撞上的概率可以忽略。
@@ -51,13 +51,13 @@ impl TextCache {
                 let r = run.run();
                 // parley 的 NormalizedCoord 是 i16 的包装，vello 要裸 i16（plan.md 第 1 节）。可变字体才有，平时为空。
                 let coords: Vec<i16> = r.normalized_coords().iter().map(|c| c.to_bits()).collect();
-                scene
-                    .draw_glyphs(r.font())
-                    .font_size(r.font_size())
-                    .transform(transform)
-                    .normalized_coords(&coords)
-                    .brush(color)
-                    .draw(Fill::NonZero, run.positioned_glyphs().map(|g| Glyph { id: g.id, x: g.x, y: g.y }));
+                let glyphs = || run.positioned_glyphs().map(|g| Glyph { id: g.id, x: g.x, y: g.y });
+                // 手写加粗：填充之后同色再描一圈。宽是排版单位，transform 里已乘 scale，所以跟着白板缩放；字形不变，排版宽度也不变。
+                let stroke = Stroke::new(t.stroke as f64);
+                let styles: &[StyleRef] = if t.stroke > 0.0 { &[StyleRef::Fill(Fill::NonZero), StyleRef::Stroke(&stroke)] } else { &[StyleRef::Fill(Fill::NonZero)] };
+                for style in styles {
+                    scene.draw_glyphs(r.font()).font_size(r.font_size()).transform(transform).normalized_coords(&coords).brush(color).draw(*style, glyphs());
+                }
             }
         }
     }
@@ -107,6 +107,7 @@ impl Measurer {
             align: Align::Start,
             color: [0.0; 4],
             scale: 1.0,
+            stroke: 0.0,
         };
         let w = layout(&mut self.fonts, &mut self.layouts, &t).full_width();
         self.widths.insert(key, w);

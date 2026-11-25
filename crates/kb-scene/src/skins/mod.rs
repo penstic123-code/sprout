@@ -4,19 +4,20 @@
 //!
 //! 钩子（都可选；坐标是屏幕像素，b 见 Geo）：
 //!   rect    改主体矩形（给标签页、尾巴、背卡让位置）
-//!   under   主体底色之前画（背卡）；inside 底色之后、边框之前（色带、行号槽）；over 边框之后（引号、大号淡问号）
-//!   area    改内容区；claims 自己画掉的内容槽，排版时跳过
-//!   title_mark  写标题之前：标题最后一行的矩形、这个槽的左右边（标题下那一笔压在字下面）
+//!   under   主体底色之前画（背卡）；inside 底色之后、边框之前（色带、行号槽）；over 边框之后（引号、问号、大数字）
+//!   area    改内容区；claims 自己画掉的内容槽，排版时跳过（两者都能看内容：想法卡那一句放不放得下决定画法）
+//!   title_mark  写标题之前：标题最后一行的矩形、这个槽的左右边（标题下那一笔压在字下面、行尾的短横）
 
 mod backs;
 mod band;
-mod brushline;
 mod gutter;
+mod numeral;
+mod qmark;
 mod quote_mark;
-mod tally;
-mod watermark;
+mod rule;
+mod say;
 
-use kb_theme::{Decor, NodeStyle, Part};
+use kb_theme::{Decor, Doodles, NodeStyle, Part};
 
 use crate::{content::Content, draw::Rect, painter::Painter};
 
@@ -31,10 +32,10 @@ pub struct Geo {
     pub r: f32,
 }
 
-/// 装饰画字时要的内容。
+/// 装饰要的内容：卡上的字、主题里的线描图（问号）。
 pub struct Info<'a> {
     pub content: &'a Content,
-    pub kind_name: &'a str,
+    pub doodles: &'a Doodles,
 }
 
 pub trait Decoration: Sync {
@@ -44,11 +45,11 @@ pub trait Decoration: Sync {
     fn under(&self, _: &mut Painter, _: &Geo, _: &NodeStyle) {}
     fn inside(&self, _: &mut Painter, _: &Geo, _: &NodeStyle, _: &Info) {}
     fn over(&self, _: &mut Painter, _: &Geo, _: &NodeStyle, _: &Info) {}
-    fn title_mark(&self, _: &mut Painter, _: &Geo, _: &NodeStyle, _line: Rect, _room: [f32; 2]) {}
-    fn area(&self, a: Rect, _: &Geo) -> Rect {
+    fn title_mark(&self, _: &mut Painter, _: &Geo, _: &NodeStyle, _: &Info, _line: Rect, _room: [f32; 2]) {}
+    fn area(&self, a: Rect, _: &Geo, _: &NodeStyle, _: &Info) -> Rect {
         a
     }
-    fn claims(&self, _: &Geo) -> &'static [Part] {
+    fn claims(&self, _: &Geo, _: &NodeStyle, _: &Info) -> &'static [Part] {
         &[]
     }
 }
@@ -59,8 +60,10 @@ pub fn of(d: Decor) -> &'static dyn Decoration {
         Decor::Band => &band::Band,
         Decor::Gutter => &gutter::Gutter,
         Decor::QuoteMark => &quote_mark::QuoteMark,
-        Decor::Brushline => &brushline::Brushline,
-        Decor::Watermark => &watermark::Watermark,
-        Decor::Tally => &tally::Tally,
+        Decor::Say => &say::Say,
+        Decor::Qmark => &qmark::Qmark,
+        Decor::Numeral => &numeral::Numeral,
+        Decor::RuleStub => &rule::Stub,
+        Decor::RuleTick => &rule::Tick,
     }
 }
