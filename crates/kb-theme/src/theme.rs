@@ -64,7 +64,7 @@ pub struct CameraRule {
 
 /// [frame]：枢纽展开的框和收起的卡（design/space.md 规则 1–3、7；样子归这里，几何在设置 `[space]`）。
 /// 展开是一张更大的纸：底色 fill、细线框 stroke（dash 是 [实, 空]，[0, 0] 是实线；hand = false 时框线不抖不出头），
-/// 名字写在左上角边线上（tab）。收起是一张纸盖满框的位置（stack）。fill、tab.fill、stack.back 可以写 "@bg" 之类取分支色板。
+/// 名字写在左上角边线外面（tab）。收起是一张纸盖满框的位置（stack）。fill、stack.back 可以写 "@bg" 之类取分支色板。
 /// 尺寸、字号都是屏幕像素，不随缩放。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -74,7 +74,7 @@ pub struct Frame {
     pub stroke: FrameStroke,
     pub hand: bool,
     pub fill: ColorRef,
-    /// 框和收起的卡上名字的字样式（屏幕像素）。
+    /// 展开的框的名字（屏幕像素）：编辑排版里的小号宋体栏目名；收起的纸叠写不下名字时，纸下的名字也用它（纸上写得下用卡片级的标题字）。
     #[serde(deserialize_with = "crate::style::text_style")]
     pub label: crate::TextStyle,
     pub tab: FrameTab,
@@ -92,11 +92,10 @@ pub struct Frame {
     pub stack: FrameStack,
 }
 
-/// 名字标签：垫底 fill（透明 = 只写字），pad 是 [左右, 上下] 内边距。
+/// 名字的位置（屏幕像素）：pad = [离框左边多远, 离线多远]。展开的框名字在上边线外面，写不下的纸叠名字在纸的下边外面。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FrameTab {
-    pub fill: ColorRef,
     pub pad: [f32; 2],
 }
 
@@ -107,29 +106,21 @@ pub enum Collapsed {
     Name,
 }
 
-/// 收起的枢纽卡：一张纸（fill）盖满框的位置，后面露出 backs 张往右上错开 offset 的纸（back）；
-/// pad 是名字、数量离纸边多远；纸小得写不下名字时，名字写在纸的下边外面（垫同框的 tab）。count 是数量的字样式。
+/// 收起的枢纽卡：就是这张卡自己的纸（卡片级的纸色、纸边、贴面影、纸纹，kb-scene sheet.rs），盖满框的位置，
+/// 后面露出 backs 张往右上错开 offset 的第二种纸（back），一张往左、一张往右歪卡片级的 tilt；
+/// pad 是名字、数量离纸边多远；名字用卡片级的标题字（字号按屏幕像素），纸小得写不下时写在纸的下边外面。count 是数量的字样式。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FrameStack {
-    pub fill: Rgba,
     pub back: ColorRef,
     /// 张数；主题加载时数字一律读成小数（load.rs），所以和 max_lines 一样是 f32。
     pub backs: f32,
     pub offset: f32,
-    pub radius: f32,
+    /// 每张错开的距离最多是纸短边的几倍（小纸叠不被后面的纸挤成竖边）。
+    pub spread: f32,
     pub pad: f32,
-    pub shadow: FrameShadow,
     #[serde(deserialize_with = "crate::style::text_style")]
     pub count: crate::TextStyle,
-}
-
-#[derive(Clone, Copy, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct FrameShadow {
-    pub blur: f32,
-    pub dy: f32,
-    pub color: Rgba,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -189,6 +180,8 @@ pub struct LodRule {
     pub label_to_card: f64,
     /// 防止在阈值附近来回跳：往上要过 阈值+h，往下要低于 阈值-h。
     pub hysteresis: f64,
+    /// 远看的纸形上，标题画成淡墨条：[浓度（标题色的透明度乘它）, 粗细（占字号几成）]。
+    pub greek: [f32; 2],
 }
 
 /// 铅笔笔触（作用于边框和连线）。形状本身严格标准，手绘感只来自线条怎么画。
@@ -465,9 +458,6 @@ pub struct Edges {
     /// 稀疏的连线走手画弧线：弯曲程度（0 = 折线）。树形结构（contains、spatial_parent）仍走折线。
     #[serde(default)]
     pub curve: f32,
-    /// 箭头画成两笔张开的线，而不是实心三角的轮廓。
-    #[serde(default)]
-    pub arrow_open: bool,
     /// 连线上的小字的字体；空 = 全局字体。
     #[serde(default)]
     pub note_font: String,

@@ -7,12 +7,13 @@ use std::collections::HashMap;
 
 use kb_domain::{Id, RelationKind, Snapshot};
 use kb_layout::space::{self as geo, DEPTH, Geometry};
-use kb_theme::{EdgeStyle, Lod, Rgba, Theme};
+use kb_theme::{EdgeStyle, Lod, NodeStyle, Theme};
 use rstar::{AABB, RTree, primitives::{GeomWithData, Rectangle}};
 
 use crate::{
     basis::Basis,
     looks::{Looks, look},
+    measure,
     tree::Role,
 };
 
@@ -34,8 +35,10 @@ pub struct Item {
     pub size: [f64; 2],
     /// 有子项的实例是框：它里面那个空间的下标。
     pub frame: Option<usize>,
-    /// 字太小时画的纸形（`papers` 下标）。
+    /// 这张纸在卡片级的样子（`papers` 下标）：字太小时画的纸形、标签级的纸都取它。
     pub paper: u32,
+    /// 远看时标题的样子：标签级的标题折出的每一行有多宽（世界单位），纸形上画成同样长的淡墨条。
+    pub greek: Box<[f32]>,
 }
 
 pub struct Space {
@@ -74,14 +77,6 @@ pub struct Link {
     pub top: bool,
 }
 
-/// 纸形：卡片级的大小（世界单位）、纸色、圆角。
-#[derive(Clone, Copy)]
-pub struct Paper {
-    pub size: [f32; 2],
-    pub fill: Rgba,
-    pub radius: f32,
-}
-
 pub struct Spaces {
     pub items: Vec<Item>,
     pub spaces: Vec<Space>,
@@ -89,9 +84,12 @@ pub struct Spaces {
     pub at: HashMap<Id, usize>,
     /// 节点 → 它的第一个实例（连线端点、框都认它）。
     pub owner: HashMap<Id, usize>,
-    pub papers: Vec<Paper>,
+    /// 卡片级的目标样式（几十种）：纸的大小、纸色、纸边、贴面影、纸纹都从这里取，远近同一张纸。
+    pub papers: Vec<NodeStyle>,
     /// 卡片级标题的字号（世界单位）：乘有效缩放就是屏幕上的字有多大，判断看不看得清。
     pub title: f32,
+    /// 全局 [node.label] 合并出来的样式：远看的纸形按它的内边距、标题字画淡墨条（和 `Item::greek` 折行用的同一份）。
+    pub label: NodeStyle,
     pub config: Config,
     layout: geo::Spaces,
 }
@@ -102,18 +100,23 @@ impl Spaces {
         let geo_items: Vec<geo::Item> = snap.instances.iter().map(|i| geo::Item { id: i.id, parent: i.parent, pos: i.pos, size: i.size }).collect();
         let layout = geo::Spaces::new(&geo_items, g);
         // 纸形按卡片级的目标样式（几十种组合，合并一次）；号就是样式缓存的号。
+        // 远看的淡墨条按全局 [node.label] 的标题折行——和画的时候（board.rs far）用同一份。
         let mut looks = Looks::new();
+        let label = theme.resolve(std::iter::once(theme.node.get(Lod::Label)));
         let mut papers = Vec::new();
         let (mut items, mut at, mut owner) = (Vec::with_capacity(snap.instances.len()), HashMap::new(), HashMap::new());
         for (i, inst) in snap.instances.iter().enumerate() {
             let Some(node) = snap.nodes.get(&inst.node) else { continue };
             let (style, _, n) = look(&mut looks, theme, Lod::Card, basis, inst, node, [false; 3]);
             if n as usize == papers.len() {
-                papers.push(Paper { size: style.size.map(|v| v * style.scale), fill: style.fill, radius: style.radius });
+                papers.push(style);
             }
+            let t = &label.title;
+            let room = style.size[0] - label.padding * 2.0;
+            let greek = measure::wrap(&basis.contents[&node.id].title, t.size, room, t.max_lines.round() as usize).iter().map(|l| measure::width(l, t.size).min(room)).collect();
             at.insert(inst.id, items.len());
             owner.entry(node.id).or_insert(items.len());
-            items.push(Item { inst: i, node: node.id, space: 0, size: layout.size_or(inst.id, inst.size), frame: None, paper: n });
+            items.push(Item { inst: i, node: node.id, space: 0, size: layout.size_or(inst.id, inst.size), frame: None, paper: n, greek });
         }
         drop(looks);
         // 空间：根，加每个有子项的实例一个。父级不在快照里的（坏数据）当根空间的。
@@ -133,7 +136,7 @@ impl Spaces {
             sp.nested |= items[k].frame.is_some();
             sp.least = sp.least.min(items[k].size[1]);
         }
-        let mut s = Spaces { items, spaces, at, owner, papers, title: card_title(theme), config, layout };
+        let mut s = Spaces { items, spaces, at, owner, papers, title: card_title(theme), label, config, layout };
         s.connect(snap, theme);
         for sp in &mut s.spaces {
             let rects = sp.children.iter().map(|&k| {

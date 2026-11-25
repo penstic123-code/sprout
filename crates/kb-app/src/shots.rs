@@ -184,7 +184,7 @@ pub fn map(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
     let half = theme.transition("unfold").ms as f64 / 2000.0;
     for size in SIZES {
         for (depth, &here) in path.iter().enumerate() {
-            let zooms: &[f64] = if depth == 0 { &[0.04, 0.12, 0.3, 0.5] } else { &[0.2, 0.45, 0.9, 1.6] };
+            let zooms: &[f64] = if depth == 0 { &[0.04, 0.12, 0.3, 0.5] } else { &[0.2, 0.45, 0.58, 0.9, 1.6] };
             for &zoom in zooms {
                 let v = local_view(snap, here, path.get(depth + 1).copied().flatten(), size, zoom);
                 shoot_in(&mut s, &format!("{}x{}-d{depth}-z{zoom}", size.0, size.1), &theme, space, here, &[(v, 0.0)]);
@@ -213,7 +213,7 @@ pub fn map(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
 }
 
 /// 当前空间 here 里看：给了 at（路上的下一个框）就看它，否则看内容的中心。
-fn local_view(snap: &Snapshot, here: Option<Id>, at: Option<Id>, (w, h, dpr): (u32, u32, f64), zoom: f64) -> Viewport {
+pub fn local_view(snap: &Snapshot, here: Option<Id>, at: Option<Id>, (w, h, dpr): (u32, u32, f64), zoom: f64) -> Viewport {
     let mut v = Viewport { pan: [0.0, 0.0], zoom, dpr, size: [w as f64, h as f64] };
     let kids: Vec<[f64; 2]> = snap.instances.iter().filter(|i| i.parent == here).map(|i| i.pos).collect();
     let n = kids.len().max(1) as f64;
@@ -223,7 +223,7 @@ fn local_view(snap: &Snapshot, here: Option<Id>, at: Option<Id>, (w, h, dpr): (u
 }
 
 /// 在当前空间 here 里画一串（视口、时间），存最后一帧。
-fn shoot_in(s: &mut Shooter, name: &str, theme: &Theme, space: kb_scene::space::Config, here: Option<Id>, steps: &[(Viewport, f64)]) {
+pub fn shoot_in(s: &mut Shooter, name: &str, theme: &Theme, space: kb_scene::space::Config, here: Option<Id>, steps: &[(Viewport, f64)]) {
     let mut board = Board::new(theme, steps[0].0.zoom, space);
     board.set_space(here);
     let mut list = None;

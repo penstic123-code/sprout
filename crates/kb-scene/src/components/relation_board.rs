@@ -167,7 +167,7 @@ impl Component for RelationBoardCard {
         let end = |key: &str| rb.nodes.iter().position(|n| n.key == key).map(|i| End { at: placed[i].center, rect: placed[i].rect, opacity: st.opacity });
         for l in &rb.links {
             let (Some(a), Some(b), Some(style)) = (end(&l.from), end(&l.to), theme.edge.style("semantic", Some(&l.kind))) else { continue };
-            let Some(path) = edge::paint(out, &a, &b, style, &theme.pencil, zoom, cx.dpr, cx.seed, Route { corner: theme.edge.corner * k, stub: theme.edge.stub * k, curve: 0.0, open: theme.edge.arrow_open }) else { continue };
+            let Some(path) = edge::paint(out, &a, &b, style, &theme.pencil, zoom, cx.dpr, cx.seed, Route { corner: theme.edge.corner * k, stub: theme.edge.stub * k, curve: 0.0 }) else { continue };
             // 关系类型写在折线中间那一段的中点、线的上面一点。
             let i = (path.len() - 1) / 2;
             let mid = [(path[i][0] + path[i + 1][0]) / 2.0, (path[i][1] + path[i + 1][1]) / 2.0];
