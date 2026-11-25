@@ -1,6 +1,6 @@
 //! `op_log` 表的读写：操作日志（plan.md 3.3、4.2）。
 
-use kb_domain::{invert_all, Change, OpRecord, OpStatus, Operation};
+use kb_domain::{Change, OpRecord, OpStatus, Operation};
 use rusqlite::{params, Connection, Row};
 
 use crate::err::{fail, Res};
@@ -23,9 +23,9 @@ fn from_word<T: serde::de::DeserializeOwned>(s: String) -> Res<T> {
 
 pub fn insert(c: &Connection, rev: u64, op: &Operation) -> Res<()> {
     let forward = serde_json::to_string(&op.changes).map_err(fail)?;
-    let inverse = serde_json::to_string(&invert_all(&op.changes)).map_err(fail)?;
-    c.prepare_cached("INSERT INTO op_log VALUES(?1,?2,?3,?4,?5,'pending',?6,?7)")
-        .and_then(|mut s| s.execute(params![rev as i64, op.id, word(&op.actor), op.session, op.undoes, forward, inverse]))
+    // inverse 列写空串：撤销时从 forward 现算逆操作（kb_domain::invert_all），没人读这一列；列留着免得迁移表结构。
+    c.prepare_cached("INSERT INTO op_log VALUES(?1,?2,?3,?4,?5,'pending',?6,'')")
+        .and_then(|mut s| s.execute(params![rev as i64, op.id, word(&op.actor), op.session, op.undoes, forward]))
         .map_err(fail)?;
     Ok(())
 }

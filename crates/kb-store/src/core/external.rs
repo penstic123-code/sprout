@@ -6,21 +6,27 @@ use std::collections::{BTreeMap, HashSet};
 
 use kb_domain::{link, Actor, Change, Id, Note, Operation};
 
+use rusqlite::params;
+
 use super::{write_atomic, Core};
-use crate::{err::Res, filename, md, names};
+use crate::{err::{fail, Res}, filename, md, names};
 
 impl Core {
-    /// 撤销收编后记下原文哈希，之后不再收编；存库，重启也记得。
-    pub(super) fn decline(&self, text: &str) -> Res<()> {
-        self.conn.execute("INSERT OR IGNORE INTO declined VALUES(?1)", [names::hash(text) as i64]).map_err(crate::err::fail)?;
+    /// 撤销收编后记下原文哈希和当时补的 id，之后不再收编；存库，重启也记得。
+    pub(super) fn decline(&self, text: &str, id: Id) -> Res<()> {
+        self.conn.execute("INSERT OR IGNORE INTO declined VALUES(?1,?2)", params![names::hash(text) as i64, id.to_string()]).map_err(fail)?;
         Ok(())
     }
 
-    /// 全部拒绝过的原文哈希：并行写文件时（write.rs）不能共用数据库连接，先取成一张表。
-    pub(super) fn declined_set(&self) -> Res<HashSet<i64>> {
-        let mut st = self.conn.prepare("SELECT hash FROM declined").map_err(crate::err::fail)?;
-        let rows = st.query_map([], |r| r.get::<_, i64>(0)).map_err(crate::err::fail)?;
-        rows.collect::<Result<_, _>>().map_err(crate::err::fail)
+    /// 全部拒绝过的（原文哈希，id）：并行写文件时（write.rs）不能共用数据库连接，先取成一张表。
+    pub(super) fn declined_set(&self) -> Res<HashSet<(i64, Id)>> {
+        let mut st = self.conn.prepare("SELECT hash, id FROM declined").map_err(fail)?;
+        let rows = st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))).map_err(fail)?;
+        rows.map(|r| {
+            let (h, id) = r.map_err(fail)?;
+            Ok((h, id.parse().map_err(|_| fail("declined 里的 id 是自己写的"))?))
+        })
+        .collect()
     }
 
     pub(super) fn is_declined(&self, text: &str) -> bool {
@@ -54,18 +60,25 @@ impl Core {
                     md::parse(&text, &stem).expect("刚补好 id")
                 }
             };
-            let id = note.node.id;
-            let known = self.names.file(id);
-            // 原文件还在、这是另一个同 id 的文件：复制品，认原来那份。
-            if known.is_some_and(|f| f.path != path && f.path.exists()) || !seen.insert(id) {
-                continue;
+            let mut id = note.node.id;
+            let mut known = self.names.file(id);
+            // 原文件还在、这是另一个同 id 的文件：用户复制的。正本不动，副本换一个新 id、当新笔记收进来，
+            // 不然它不进库，重启时谁是正本也说不准（rebuild 按索引里记的路径认正本）。
+            let copy = known.is_some_and(|f| f.path != path && f.path.exists()) || seen.contains(&id);
+            if copy {
+                text = md::reid(&text, Id(ulid::Ulid::generate().0)).expect("解析出了 id 就有 id 行");
+                write_atomic(&path, &text)?;
+                note = md::parse(&text, &stem).expect("刚换好 id");
+                id = note.node.id;
+                known = None;
             }
+            seen.insert(id);
             let hash = names::hash(&text);
             if known.is_some_and(|f| f.path == path && f.hash == hash) {
                 continue;
             }
-            // 原文件没了、同 id 出现在新路径：改名。文件名就是新标题（data.md）。
-            if known.is_some() && known.is_some_and(|f| f.path != path) && filename::sanitize(&note.node.title) != stem {
+            // 同 id 出现在新路径（原文件没了 = 改名；原文件还在 = 副本）：文件名就是标题（data.md）。
+            if (copy || known.is_some_and(|f| f.path != path)) && filename::sanitize(&note.node.title) != stem {
                 note.node.title = stem;
             }
             if self.note(id).as_ref() == Some(&note) {

@@ -17,7 +17,7 @@ use crate::{
     err::{fail, Res},
     feed::Feed,
     names::{self, Names},
-    board_state, chat_state, embedding, recall_state, filename, index, maintain, md, op_log, recover::{self, Recovery}, schema, settings::Settings, sql_state,
+    board_state, embedding, filename, index, maintain, md, op_log, persist, recover::{self, Recovery}, schema, settings::Settings, sql_state,
 };
 
 mod external;
@@ -84,14 +84,11 @@ impl Core {
             settings: Settings::load(vault)?,
             recovery,
         };
-        let unparsed = core.rebuild()?;
-        // 启动时发现 pending 操作：重做第 4、5 步（design/commands.md）。
-        for rec in op_log::pending(&core.conn)? {
-            core.finish(rec.rev, &rec.op, Step::Done)?;
-        }
-        // 软件关着时在别处新建的没有 id 的笔记：收编。只有 rebuild 碰到读不懂的文件时才可能有：
+        let rescan = core.rebuild()?;
+        core.settle()?;
+        // 软件关着时在别处新建的没有 id 的笔记要收编、复制出来的同 id 笔记要换 id。只有 rebuild 碰到读不懂的文件或副本时才可能有：
         // 其余文件刚读过、哈希都记下了，scan 再读一遍什么都不会做（十万篇时白读一遍要一两秒）。
-        if unparsed {
+        if rescan {
             core.scan()?;
         }
         Ok(core)
@@ -149,12 +146,11 @@ impl Core {
     /// 从 Markdown 和 SQLite 读出全部状态。内存里的快照总是整篇重读；
     /// 索引表（node_index、edge_index、fts）只重写"戳"变了的笔记：戳 = 路径、内容哈希、双链解析结果。
     /// 解析结果在里面，所以同名笔记晚于链接出现时，下次打开会补上那条链接。
-    /// 返回有没有读不懂的 .md（可能是待收编的新笔记）。
+    /// 返回要不要接着 scan：有读不懂的 .md（可能是待收编的新笔记），或有同 id 的副本（scan 给它换新 id）。
     pub fn rebuild(&mut self) -> Res<bool> {
         self.snap = Snapshot { rev: self.rev, ..Snapshot::default() };
         self.names.clear();
         // 读不懂的文件（用户随手放的）跳过，不挡住启动。
-        // 同一个 id 出现在两个文件里（用户复制了文件）：只认排在前面的那个。
         // 先登记全部标题再写索引，这样排在后面的笔记也能被前面的双链找到。
         // 读文件和解析并行做（十万篇时这是打开的大头），按文件名顺序收回来，后面的规则照旧按顺序走。
         let texts = self.note_texts()?;
@@ -172,17 +168,25 @@ impl Core {
             })
             .collect();
         let unparsed = read.len() < total;
+        // 同一个 id 出现在几个文件里（用户复制了文件）：索引里记的那个文件是正本，只比文件名（知识库文件夹可能搬过）；
+        // 索引里没记（索引被清空过）才按文件名先到先得。不能总是先到先得：副本名字排在前面时，重启后原文会被副本盖掉。
+        let owners = index::paths(&self.conn).map_err(fail)?;
+        let owns = |id: Id, path: &Path| owners.get(&id.to_string()).is_some_and(|p| Path::new(p).file_name() == path.file_name());
+        let mut chosen: HashMap<Id, usize> = HashMap::new();
+        let mut copies = false;
+        for (i, (path, _, note)) in read.iter().enumerate() {
+            let id = note.node.id;
+            if chosen.contains_key(&id) {
+                copies = true;
+                if !owns(id, path) {
+                    continue;
+                }
+            }
+            chosen.insert(id, i);
+        }
         let mut notes = Vec::new();
-        for (path, text, note) in read {
-            // P7b 之前提议关系写成类型名加 `suggested_` 前缀（我们自己的临时数据）：读时已转成 status，这里把文件也改写一次。
-            let text = if md::legacy(&text) {
-                let t = md::render(&note);
-                fs::write(&path, &t).map_err(fail)?;
-                t
-            } else {
-                text
-            };
-            if self.names.file(note.node.id).is_none() {
+        for (i, (path, text, note)) in read.into_iter().enumerate() {
+            if chosen[&note.node.id] == i {
                 self.names.register(note.node.id, &note.node.title);
                 self.names.set_file(note.node.id, path, names::hash(&text));
                 notes.push(note);
@@ -201,7 +205,7 @@ impl Core {
         self.snap.components = board_state::components(&self.conn)?.into_iter().map(|c| (c.id, c)).collect();
         self.snap.strokes = board_state::strokes(&self.conn)?.into_iter().map(|s| (s.id, s)).collect();
         self.publish();
-        Ok(unparsed)
+        Ok(unparsed || copies)
     }
 
     /// notes 文件夹里全部 .md 的内容，按文件名排序；读不了的跳过。并行读：十万篇时打开和扫描的大头是读文件。
@@ -229,6 +233,7 @@ impl Core {
         if let Some(done) = op_log::get(&self.conn, &op.id)? {
             return Ok(done.rev);
         }
+        self.settle()?;
         if op.expected_rev.is_some_and(|e| e != self.rev) {
             return Err(StoreError::Conflict { current: self.rev });
         }
@@ -238,6 +243,15 @@ impl Core {
             self.finish(rev, op, step)?;
         }
         Ok(rev)
+    }
+
+    /// 还 pending 的操作（启动时发现的，或上次第 4 步失败留下的）：重做第 4、5 步（design/commands.md）。
+    /// 写入前也先做这一步，补不完就不收新操作：不然新操作改过的文件，重启时会被重放的旧 pending 写回去。
+    fn settle(&mut self) -> Res<()> {
+        for rec in op_log::pending(&self.conn)? {
+            self.finish(rec.rev, &rec.op, Step::Done)?;
+        }
+        Ok(())
     }
 
     /// 第 3 步：一个事务里写 op_log（pending）和 SQLite 侧改动。
@@ -251,10 +265,7 @@ impl Core {
             }
             op_log::insert(&s.conn, rev, op)?;
             for ch in &op.changes {
-                sql_state::put(&s.conn, ch)?;
-                board_state::put(&s.conn, ch)?;
-                chat_state::put(&s.conn, ch)?;
-                recall_state::put(&s.conn, ch)?;
+                persist::persist(&s.conn, ch)?;
             }
             if let Some(target) = &op.undoes {
                 op_log::mark_id(&s.conn, target, OpStatus::Undone)?;
@@ -267,16 +278,26 @@ impl Core {
     /// 第 4、5 步：写 Markdown，然后在一个事务里标记完成、更新索引，再发布快照。重做时同样走这里，幂等。
     fn finish(&mut self, rev: u64, op: &Operation, step: Step) -> Res<()> {
         let limit = if let Step::Files(n) = step { Some(n) } else { None };
-        if !self.write_files(&op.changes, limit, op.undoes.is_some())? {
-            return Ok(());
+        let done = self.write_files(&op.changes, limit, op.undoes.is_some()).and_then(|all| {
+            if all {
+                self.txn(|s| {
+                    op_log::mark_rev(&s.conn, rev, OpStatus::Done)?;
+                    s.absorb(&op.changes)
+                })?;
+            }
+            Ok(all)
+        });
+        match done {
+            Ok(true) => {
+                self.snap.rev = self.rev;
+                self.publish();
+                Ok(())
+            }
+            Ok(false) => Ok(()),
+            // 写到一半失败：pending 留着（下次写入或重启时补完）。第 3 步已经提交、rev 已经前进，
+            // 快照和名字簿却还是旧的（absorb 可能只做了一半），按磁盘和库整个重读一遍，不然之后每条命令都 Conflict。
+            Err(e) => self.rebuild().and(Err(e)),
         }
-        self.txn(|s| {
-            op_log::mark_rev(&s.conn, rev, OpStatus::Done)?;
-            s.absorb(&op.changes)
-        })?;
-        self.snap.rev = self.rev;
-        self.publish();
-        Ok(())
     }
 
     /// 返回 false 表示按 `limit` 提前停了（只写前 limit 篇）。`undo`：这是撤销操作；撤销收编 = 文件还原成补 id 之前的样子，而不是删掉。
@@ -292,11 +313,9 @@ impl Core {
                 match original {
                     Some(text) => {
                         write_atomic(&old.path, &text)?;
-                        self.decline(&text)?;
+                        self.decline(&text, id)?;
                     }
-                    None => {
-                        let _ = fs::remove_file(old.path);
-                    }
+                    None => remove(&old.path)?,
                 }
             }
         }
@@ -305,7 +324,7 @@ impl Core {
         let declined = if after.is_empty() { Default::default() } else { self.declined_set()? };
         for (id, target, text) in write::notes(&self.notes, &after, &declined)? {
             if let Some(old) = self.names.drop_file(id).filter(|o| o.path != target) {
-                let _ = fs::remove_file(old.path);
+                remove(&old.path)?;
             }
             self.names.set_file(id, target, names::hash(&text));
         }
@@ -436,6 +455,15 @@ impl Core {
 fn write_atomic(path: &Path, text: &str) -> Res<()> {
     let tmp = path.with_extension("md.tmp");
     fs::write(&tmp, text).and_then(|_| fs::rename(&tmp, path)).map_err(fail)
+}
+
+/// 删笔记文件。本来就没有算删成：重做第 4 步时上次可能已经删过，用户也可能先在外面删了。
+/// 别的失败（被占用、没权限）报出来：不然库以为删了，文件还在，下次扫描又把它当成新笔记。
+fn remove(path: &Path) -> Res<()> {
+    match fs::remove_file(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(fail(e)),
+        _ => Ok(()),
+    }
 }
 
 /// 文件名（无扩展名）。
