@@ -51,7 +51,7 @@
 
 ## 3. 工具结果的统一出口
 
-- 只有一个出口：`kb-command/src/model_text.rs`，提供两个函数，AI 和 MCP 共用，命令自己不管格式。
+- 只有一个出口：kb-command/src/model_text.rs，提供两个函数，AI 和 MCP 共用，命令自己不管格式。
   - `render(&Value, &dyn ShortIds, &OutputSettings) -> String`：命令的 JSON 结果变成给模型看的文字。
   - `decode(&mut Value, &dyn ShortIds)`：模型传来的参数里 `#n` 换回长 id。
   - 再包一层 `tool_call(engine, name, args, ctx) -> Result<String, String>`，内容是 decode → exec → render。`kb-ai` 的 `Chat::call` 和 `kb-mcp` 的 `server.rs` 都只调它。`Chat::call` 里组件卡、操作 id 这些要读原始 JSON 的地方，另拿 exec 的原值，不从文字里解析。
@@ -140,7 +140,7 @@ fallbacks = false             # Haiku 5.5 没有服务器端备用模型
 | 内容块 | kb-domain `block.rs`；块的清单在 chat-ai.md | 新加 `Context`、`Compact` 两种块；界面不画 `Context`，`Compact` 画成分隔线 | 用户发话时写 `Context`；开新一轮前写 `Compact` |
 | SQLite | kb-store `schema.rs`；表的清单在 data.md 3.3 | 新加 `short_id`、`gist`、`ai_usage` 三张表，schema 版本加一 | 第一次给模型看某个 id 时写 `short_id`；整理时写 `gist`；每次请求结束写 `ai_usage` |
 | 存储接口 | kb-domain `store.rs` | 加 `short_ids` / `long_id`、`gist` / `put_gists`、`add_usage` | — |
-| 命令层出口 | kb-command（新文件 `model_text.rs`；`summary.rs`） | 只有一个出口，AI 和 MCP 共用 | 每次工具调用 |
+| 命令层出口 | kb-command（新文件 model_text.rs；`summary.rs`） | 只有一个出口，AI 和 MCP 共用 | 每次工具调用 |
 | MCP | kb-mcp `server.rs` | 不再用 `to_string_pretty`，改调 `tool_call` | — |
 | 会话循环 | kb-ai `session.rs` | 白板概要从 system 挪进消息；去掉滑动窗口；读压缩点；整理会话只带当天 | 每次请求 |
 | 模型接入 | kb-ai `providers/claude.rs`、`fake.rs` | 两个缓存断点；解析用量；按任务实例化 | 每次请求 |
@@ -157,9 +157,9 @@ fallbacks = false             # Haiku 5.5 没有服务器端备用模型
 
 1. **T1 用量统计**（小，必须最先，用来量基线）。文件：`claude.rs`、`fake.rs`、`provider.rs`（加 `ModelEvent::Usage`）、`session.rs`（收到用量就写）、kb-domain `store.rs`、kb-store `schema.rs` 加写入、kb-cli 加 `usage` 子命令、data.md。合入后在实验室跑一遍基线。
 2. **T2 缓存和白板概要挪位**。文件：`claude.rs`（断点）、`session.rs`（`request`，加整理起点）、`summary.rs`（出行列表和 `summary_delta`）、kb-domain `block.rs`（`Context`）、kb-app 聊天绘制跳过 `Context`、`organize.rs`（起点）、`system.md`、`ai-defaults.toml`（`[ai.cache]`）、chat-ai.md。顺带修掉"重建 system 会让思考块失效"的潜在 400。
-3. **T3 统一出口和短编号**（在 T2 之后，两个包都改 `summary.rs`）。文件：新文件 `kb-command/src/model_text.rs`、`lib.rs` 导出、kb-domain `store.rs`、kb-store（`short_id` 表）、`session.rs` 的 `call`、kb-mcp `server.rs`、`organize_agenda.rs`、`summary.rs`、`ai-defaults.toml`（`[ai.output]`）、data.md。
+3. **T3 统一出口和短编号**（在 T2 之后，两个包都改 `summary.rs`）。文件：新文件 kb-command/src/model_text.rs、`lib.rs` 导出、kb-domain `store.rs`、kb-store（`short_id` 表）、`session.rs` 的 `call`、kb-mcp `server.rs`、`organize_agenda.rs`、`summary.rs`、`ai-defaults.toml`（`[ai.output]`）、data.md。
 4. **T4 按任务选模型**（可以和 T3 并行，只碰 `claude.rs`：T2 合入以后再开）。文件：`settings.rs`、`ai-defaults.toml`、`claude.rs`（拆出 `TaskModel`）、`providers/mod.rs`、`organize.rs`（两步分用两个实例）、kb-app 设置面板和 `save_model`、kb-cli 的 `--model`。
-5. **T5 压缩**（要 T1 的用量和 T4 的 routine）。文件：`session.rs`（触发、组装请求）、新文件 `kb-ai/src/compact.rs`、`block.rs`（`Compact`）、`compact.md`、`ai-defaults.toml`（`[ai.compact]`，删 `history_messages`）、kb-app 聊天绘制分隔线、fake 支持、chat-ai.md。测试只加一条：压缩以后再开一轮，请求的字节和回放出来的一致。
-6. **T6 要点和组摘要**（要 T3、T4）。文件：kb-store（`gist` 表）、kb-domain `store.rs`、`organize.rs` 开头一步、新文件 `kb-ai/src/gist.rs`、`search.rs`、`list.rs`、`summary.rs`（超出上限时按组列）、organize.md、data.md。
+5. **T5 压缩**（要 T1 的用量和 T4 的 routine）。文件：`session.rs`（触发、组装请求）、新文件 kb-ai/src/compact.rs、`block.rs`（`Compact`）、`compact.md`、`ai-defaults.toml`（`[ai.compact]`，删 `history_messages`）、kb-app 聊天绘制分隔线、fake 支持、chat-ai.md。测试只加一条：压缩以后再开一轮，请求的字节和回放出来的一致。
+6. **T6 要点和组摘要**（要 T3、T4）。文件：kb-store（`gist` 表）、kb-domain `store.rs`、`organize.rs` 开头一步、新文件 kb-ai/src/gist.rs、`search.rs`、`list.rs`、`summary.rs`（超出上限时按组列）、organize.md、data.md。
 
 每个包合入后用第 7 节第 2 条的脚本跑一遍，记下数字。T2、T4、T5 合入后各跑一次第 3 条（不能出现 400）。
