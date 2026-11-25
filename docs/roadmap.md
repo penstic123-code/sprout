@@ -96,7 +96,7 @@
       - 盒子按分类和时间看。
       - 能把盒子里的卡拖到画布上。
       - 和"只记录、AI 每天整理"的原则（P7 草稿、每日整理）以及 P11 侧边栏一起设计。
-  - 2026-11-25 夜 新协调者接手：已合 perf（bench 的 GPU 列，1344818）、包 12（d6fe7b5）、包 11（5efa5e7）、包 13（3838cfb；stage 是 begin + draw 两步，不是一个 step，因为工具条和拖动预览要用相机飞完这一帧的位置）、bmerge（99ef19b）。设计全部写完并合入：canvas-objects、reading、inbox、views、tokens、sync、recursive-expand、restyle-build、editor（重写）；系统图 system-map.md、归属图 ownership.md（检查 R13、R14）。正在做：包 14 `mdmodel`（pulldown-cmark，放 kb-domain）、包 15、包 16。
+  - 2026-11-25 夜 新协调者接手：已合 perf（bench 的 GPU 列，1344818）、包 12（d6fe7b5）、包 11（5efa5e7）、包 13（3838cfb；stage 是 begin + draw 两步，不是一个 step，因为工具条和拖动预览要用相机飞完这一帧的位置）、bmerge（99ef19b）。设计全部写完并合入：canvas-objects、reading、inbox、views、tokens、sync、recursive-expand、restyle-build、editor（重写）；系统图 system-map.md、归属图 ownership.md（检查 R13、R14）。又合：包 14（6fe5f26）、包 15（9f21879，三套风格收进 assets/theme/retired/styles/）、包 16（41bd89c；区域判断收成 `Snapshot::region_at`，往上走都经 kb-layout `chain`，B-S19 由 nest.rs `size_of` 只量改动前的子树）、设计交叉审查和施工总排期。正在做：包 17、restyle R1、T1+T2。
   - 主人 2026-11-25：少审查，一批合起来审一次，测试每批跑一次。
 - 批次和合入顺序：同一批的包文件不重叠，可以并行。下一批要等上一批全部合入。
   - 第一批：1、2、3、4、5、6、7、8、9、10。2 和 3 都在 kb-command，但文件不重叠，先合 3 再合 2。
@@ -700,7 +700,6 @@ P4 后端留下的：
 - nest.rs 两处读"快照 + 未落盘改动"的叠加视图，各自重复 Contains + Confirmed 条件；可在 Relation 上加一个谓词合并（包 12 留下）。
 
 - 包 15 留下：只剩默认值的死数据（`Global.misregister`、`TapeStyle`、FillMode 的 Hatch/Dots/Grain、`TextureKind::Lines`）要碰 board.rs、kb-render、kb-ui paint.rs，并进 restyle R2/R3 删；lab 还读的 `r_card`、`r_l`、`w_hair`、`w_bold` 等 lab 跟定稿时删；restyle-build.md 的 token 对照表里 `code_bg`、`r_s`、`r_pill`、`font_note` 已删，R1 施工时对一下；visual.md 里"七种风格"的说法、space-build.md 提到的 styles/ 已过时。
-- kb-scene 的 lib 测试编译不过：`lod.rs:24` 的 `LodRule` 缺 `tiny`（stack 包留下），这一批跑全套测试时修。
 
 ## 第一版不做
 

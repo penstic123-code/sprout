@@ -14,7 +14,7 @@
 |---|---|---|---|---|---|
 | 笔记正文、标题、frontmatter 属性 | kb-store 写入线程（`core.rs`；写文件在 `core/write.rs`） | 所有人读快照 `Snapshot` | 命令（`create`、`patch`、`set_property`、`merge`、`supersede`……）→ `Change::Note` → `Engine::exec`；别的编辑器改文件 → `notify` → 写入线程扫描（`core/external.rs`），记成 `actor = external` 的操作 | 一次写入的第 4 步（先进 op_log，再临时文件 + 改名） | `notes/*.md` |
 | 四种关系里的引用、语义关系、包含 | 同上（frontmatter 读写在 `md_relation.rs`） | 快照 | `connect`、`suggest`、`confirm_relation`、`reject_relation`、`propose_topic` → `Change::Note` | 同上 | 正文的 `[[…]]`、frontmatter `relations`、`children` |
-| 空间父级、坐标、尺寸、样式覆盖（实例、区域） | kb-store 写入线程（`persist.rs`） | 快照 | `place`、`move`、`style`、`merge`、`propose_topic` → `Change::Instance` / `Region`；每次规划后 `nest.rs` 的 `follow` 补齐父级 | 一次写入的第 3 步（同一 SQLite 事务） | SQLite `instance`、`region` |
+| 空间父级、坐标、尺寸、样式覆盖（实例、区域） | kb-store 写入线程（`persist.rs`） | 快照 | `place`、`move`、`style`、`merge`、`propose_topic` → `Change::Instance` / `Region`；每次规划后 `nest.rs` 的 `follow` 补齐父级 | 一次写入的第 3 步（同一 SQLite 事务） | SQLite `instance`、`region` 框的几何和往上走只有 kb-layout `space.rs` 一份（`up` / `down` / `chain` / `Spaces::of`）；点落在哪块区域只有 `Snapshot::region_at` 一份。 |
 | 拖动中的位置、弯线预览 | 界面线程（`interact.rs` 的手势状态） | 只有界面自己画 | 松手才发一次 `move` / `bend`（经命令线程）；写入的快照回来前按预览画 | 一帧的输入处理 | 内存，不存盘 |
 | 笔迹 | kb-store 写入线程（`persist.rs`） | 快照 `strokes` | `draw`、`erase` → `Change::Stroke`；框改了父级时 `nest.rs` 跟着改；编辑页笔迹的 `page` 挂点在改块的同一个 `batch` 里跟着改（[design/editor.md](design/editor.md)） | 写入第 3 步 | SQLite `stroke` |
 | 组件数据（进度、关系白板） | kb-store 写入线程（`persist.rs`）；数据结构的规则归 kb-domain（`progress.rs`、`relation_board.rs`） | 快照 `components` | `update_progress`、`update_relation_board` → `Change::Component` | 写入第 3 步 | SQLite `component` |
