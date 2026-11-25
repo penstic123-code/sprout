@@ -34,7 +34,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 - parley 0.13 和 vello 0.12 用同一个 skrifa 0.49、同一个 peniko 0.6.1、同一个 `FontData`（linebender_resource_handle），parley 排好的字形直接交给 vello，不用换 parley 版本，也不用退到 glyphon。唯一的接缝：parley 的 `NormalizedCoord` 是 i16 的包装，vello 要裸 i16，`kb-render` 里转一下（可变字体才有，平时为空）。
 - wgpu、winit、peniko、kurbo 各只有一个版本。skrifa 还有第二个版本 0.44，来自 egui 0.37 的 epaint（它自带文字栈，不是可选依赖）。它只在 egui 内部用，不和我们的类型交互，代价是多一点体积，接受。
 - wgpu 只开 Vulkan 和 DX12 两个后端，不用 wgpu 的"全部后端"默认值：它会顺带初始化 OpenGL，在 AMD 780M 核显上直接崩溃。Vulkan 优先：DX12 下 vello 的着色器用 FXC 编译，每次启动约 8 秒；Vulkan 交给驱动编译，驱动有磁盘缓存。静态 DXC（`static-dxc`）编译时要从 GitHub 下载预编译库，不走 crates.io，不用。环境变量 `WGPU_BACKEND=dx12` 可换回。
-- parley 不开 `complex-scripts` 特性：中文按字断行，本来就是中文排版的规矩，不需要词典。
+- parley 开 `complex-scripts` 特性（把 ICU4X 的中日文分词词典编进程序）。中文按字断行不靠它（UAX #14 本来的规矩，白板卡片的行已在 kb-scene 折好）；但不开时每排一段中文 ICU4X 都往 stderr 打一行"No segmentation model"，词边界（以后编辑页的选词、光标）也是错的。
 - egui 输入框要设 `ime_composition.legacy_visuals = false`，否则 Windows 上拼音显示成选区而不是下划线；egui 自带字体没有汉字，要加载系统微软雅黑。
 
 ## 2. 模块边界
