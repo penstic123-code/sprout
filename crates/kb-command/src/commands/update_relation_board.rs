@@ -79,7 +79,7 @@ impl Command for UpdateRelationBoard {
             Some(c) => (c.clone(), serde_json::from_str::<RelationBoard>(&c.data).map_err(|e| format!("关系白板数据坏了：{e}"))?),
             None => {
                 let want = a.region.as_deref().ok_or("新建关系白板要给 region")?;
-                let region = cx.snap.regions.values().find(|r| r.name == want || r.id.to_string() == want).ok_or_else(|| format!("找不到白板：{want}"))?;
+                let region = cx.snap.region_named(want).ok_or_else(|| format!("找不到白板：{want}"))?;
                 let rb = RelationBoard { title: a.title.clone().ok_or("新建关系白板要给 title")?, layout: relation_board::LAYOUTS[0].into(), nodes: Vec::new(), links: Vec::new() };
                 // 放进框要写清放在框里哪里；框的白板就是组件的白板。
                 let frame = a.parent.as_deref().map(|p| super::frame(cx.snap, p, None)).transpose()?.flatten();

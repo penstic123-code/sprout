@@ -86,8 +86,8 @@ fn colors(tree: &Tree, theme: &Theme) -> Colors {
 /// 每个节点的内容槽。数量 = 它包含的子节点数。
 fn contents(snap: &Snapshot) -> HashMap<Id, Content> {
     let mut children: HashMap<Id, usize> = HashMap::new();
-    for r in snap.relations.iter().filter(|r| r.kind == RelationKind::Contains) {
-        *children.entry(r.from).or_default() += 1;
+    for (from, _) in snap.member_edges() {
+        *children.entry(from).or_default() += 1;
     }
     snap.nodes.values().map(|n| (n.id, Content::parse(&n.title, &n.body, children.get(&n.id).copied().unwrap_or(0)))).collect()
 }

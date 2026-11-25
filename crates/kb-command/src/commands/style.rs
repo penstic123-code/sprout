@@ -28,7 +28,7 @@ impl Command for Style {
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
         let a: Args = parse_args(args)?;
         let style = a.style.filter(|s| !s.trim().is_empty());
-        let change = if let Some(i) = cx.snap.instances.iter().find(|i| i.id == a.target) {
+        let change = if let Some(i) = cx.snap.instance(a.target) {
             Change::Instance { before: Some(i.clone()), after: Some(Instance { style: style.clone(), ..i.clone() }) }
         } else if let Some(r) = cx.snap.regions.get(&a.target) {
             Change::Region { before: Some(r.clone()), after: Some(Region { style: style.clone(), ..r.clone() }) }

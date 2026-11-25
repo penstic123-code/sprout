@@ -28,7 +28,7 @@ pub use id::Id;
 pub use instance::Instance;
 pub use node::{Node, Status};
 pub use region::Region;
-pub use relation::{body_version, Relation, RelationKind, RelationStatus, Source};
+pub use relation::{body_version, fnv64, Relation, RelationKind, RelationStatus, Source};
 pub use retrieval::{text_hits, BlockVec, Hit, Retriever, SearchMode, VectorStore};
 pub use snapshot::Snapshot;
 pub use replay::{region_view, rewind, RegionView};

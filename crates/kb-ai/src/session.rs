@@ -280,8 +280,7 @@ impl Chat {
         if name == tools::EMBED {
             let snap = self.engine.store().snapshot();
             let want = args["canvas_id"].as_str().ok_or("缺少 canvas_id")?;
-            let by_id = want.parse::<Id>().ok().and_then(|id| snap.regions.get(&id));
-            let region = by_id.or_else(|| snap.regions.values().find(|r| r.name == want)).ok_or_else(|| format!("找不到白板：{want}"))?;
+            let region = snap.region_named(want).ok_or_else(|| format!("找不到白板：{want}"))?;
             let out = json!({ "canvas_id": region.id, "rev": snap.rev }).to_string();
             return Ok((out, Some(Block::CanvasRef { canvas_id: region.id, rev: snap.rev }), None));
         }

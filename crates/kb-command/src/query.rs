@@ -3,7 +3,7 @@
 
 use std::cmp::Ordering;
 
-use kb_domain::{Id, Node, RelationKind, Snapshot};
+use kb_domain::{Id, Node, Snapshot};
 use serde::Deserialize;
 
 use crate::props::{value, Value};
@@ -109,7 +109,7 @@ pub fn run(snap: &Snapshot, q: &Query, today: &str) -> Result<Rows, String> {
     let mut ids: Vec<Id> = match &q.within {
         Some(p) => {
             let pivot = crate::notes::node_id(snap, p)?;
-            snap.relations.iter().filter(|r| r.from == pivot && r.kind == RelationKind::Contains).map(|r| r.to).filter(|id| snap.nodes.get(id).is_some_and(|n| !n.status.retired())).collect()
+            snap.members(pivot).collect()
         }
         None => snap.nodes.values().filter(|n| !n.status.retired()).map(|n| n.id).collect(),
     };

@@ -5,7 +5,7 @@ use std::{
     sync::{Arc, OnceLock, RwLock, Weak},
 };
 
-use kb_domain::{Hit, Id, Node, Relation, RelationStatus, Retriever, SearchMode, Snapshot, Status, StoreError, VectorStore};
+use kb_domain::{Hit, Id, Node, Retriever, SearchMode, Snapshot, Status, StoreError, VectorStore};
 
 use crate::{blocks, embedder::Embedder, fusion::rrf, nearest::Nearest, settings::Settings, tokens};
 
@@ -68,21 +68,12 @@ fn findable(n: &Node) -> bool {
     !matches!(n.status, Status::Merged { .. })
 }
 
-/// 扩展只走已确认的关系和够有把握的提议；被拒绝的不走（它们留在文件里只当记忆）。
-fn walkable(r: &Relation, min_confidence: f32) -> bool {
-    match r.status {
-        RelationStatus::Confirmed => true,
-        RelationStatus::Suggested => r.confidence() >= min_confidence,
-        RelationStatus::Rejected => false,
-    }
-}
-
 /// 种子节点沿可走的关系各扩一层，返回新邻居的 id（不含种子），最多 `limit` 个。
 fn expand(snap: &Snapshot, seeds: &[Id], limit: usize, min_confidence: f32) -> Vec<Id> {
     let mut seen: HashSet<Id> = seeds.iter().copied().collect();
     let mut out = Vec::new();
     for &id in seeds {
-        for r in snap.relations.iter().filter(|r| (r.from == id || r.to == id) && walkable(r, min_confidence)) {
+        for r in snap.relations.iter().filter(|r| (r.from == id || r.to == id) && r.trusted(min_confidence)) {
             let other = if r.from == id { r.to } else { r.from };
             if out.len() < limit && snap.nodes.get(&other).is_some_and(findable) && seen.insert(other) {
                 out.push(other);
@@ -128,7 +119,7 @@ impl Retrieval {
 
 #[cfg(test)]
 mod tests {
-    use kb_domain::{Actor, RelationKind, Source, Status};
+    use kb_domain::{Actor, Relation, RelationKind, RelationStatus, Source, Status};
 
     use super::*;
 
