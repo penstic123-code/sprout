@@ -125,7 +125,7 @@ pub fn run(engine: &Engine, args: Value) -> Result<(), String> {
         .map(|i| {
             let p = &place[i];
             let title = format!("{} · {} {}", AREAS[p.area % AREAS.len()], WORDS[(p.mid * 7 + p.leaf) % WORDS.len()], TAILS[i % TAILS.len()]);
-            Note { node: Node { id: id(i), kind: "note".into(), status: Status::Confirmed, title: format!("{title} {i}"), body: String::new(), aliases: vec![] }, relations: vec![] }
+            Note { node: Node { id: id(i), kind: "note".into(), status: Status::Confirmed, title: format!("{title} {i}"), body: String::new(), aliases: vec![] }, relations: vec![], props: vec![] }
         })
         .collect();
     let pick = |i: usize, rng: &mut Rng| {

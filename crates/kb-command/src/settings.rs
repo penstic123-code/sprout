@@ -1,5 +1,6 @@
 //! 命令层设置：默认值在 `assets/commands/defaults.toml`，知识库文件夹里的 `settings.toml` 逐项覆盖（kb-settings）。
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use serde::Deserialize;
@@ -11,6 +12,8 @@ pub struct Settings {
     pub replay: ReplaySettings,
     pub relations: RelationSettings,
     pub topic: TopicSettings,
+    /// 存好的属性查询（design/properties.md），`query { view }` 按名字取；"今天"是其中的 `today`。
+    pub views: HashMap<String, crate::query::Query>,
     pub draw: DrawSettings,
 }
 

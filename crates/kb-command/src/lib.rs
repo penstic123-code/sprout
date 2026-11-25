@@ -4,6 +4,8 @@ mod command;
 mod commands;
 mod ids;
 mod notes;
+mod props;
+mod query;
 mod replay_cache;
 mod schema;
 mod settings;

@@ -18,12 +18,9 @@ pub fn node_id(snap: &Snapshot, s: &str) -> Result<Id, String> {
     }
 }
 
-/// 整篇笔记 = 节点 + 它 frontmatter 里的关系（语义在前，包含在后）。
+/// 整篇笔记（规则在 `Snapshot::note`）；调用方已确认 id 存在。
 pub fn note_of(snap: &Snapshot, id: Id) -> Note {
-    let mine = snap.relations.iter().filter(|r| r.from == id);
-    let semantic = mine.clone().filter(|r| matches!(r.kind, RelationKind::Semantic(_)));
-    let contains = mine.filter(|r| r.kind == RelationKind::Contains);
-    Note { node: snap.nodes[&id].clone(), relations: semantic.chain(contains).cloned().collect() }
+    snap.note(id).expect("调用方已确认节点存在")
 }
 
 /// 关系改指之后收拾一下：去掉自环和重复的边（同一条边留先出现的），包含排在最后（规范顺序）。

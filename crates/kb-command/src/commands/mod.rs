@@ -17,12 +17,14 @@ mod move_;
 mod patch;
 mod place;
 mod propose_topic;
+mod query;
 mod read;
 mod read_canvas;
 mod read_component;
 mod redo;
 mod reject_relation;
 mod search;
+mod set_property;
 mod style;
 mod suggest;
 mod supersede;
@@ -42,6 +44,8 @@ pub const ALL: &[&dyn Command] = &[
     &search::Search,
     &style::Style,
     &list::List,
+    &query::Query,
+    &set_property::SetProperty,
     &suggest::Suggest,
     &confirm_relation::ConfirmRelation,
     &reject_relation::RejectRelation,

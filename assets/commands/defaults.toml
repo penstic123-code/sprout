@@ -16,3 +16,9 @@ colors  = ["fog", "sage", "clay", "lilac", "oat", "rose"]
 
 [topic]
 gap = 160.0
+
+# 存好的属性查询（design/properties.md），命令 query 的 view 参数按名字取。
+# 今天：到期日不晚于今天、还没做完的卡，按到期日排（P14 的"今天"页面就是它）。
+[views.today]
+filter = [{ key = "due", op = "le", value = "today" }, { key = "done", op = "ne", value = "true" }]
+sort = [{ key = "due" }]
