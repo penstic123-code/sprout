@@ -51,7 +51,7 @@ pub(crate) fn step(adj: &[BTreeMap<usize, f64>], seeded: Vec<Group>, free: &[usi
     }
     merge_tiny(adj, &mut groups, r);
     for g in groups.iter_mut().filter(|g| g.old.is_none()) {
-        g.centre = centre(adj, &g.items, card, r.hub_share);
+        g.centre = centre(adj, &g.items, card, r);
     }
     groups
 }
@@ -113,10 +113,10 @@ fn merge_tiny(adj: &[BTreeMap<usize, f64>], groups: &mut Vec<Group>, r: &PivotRu
     });
 }
 
-/// 中心规则：组里有一张卡和其余成员里至少 `share` 的比例直接相连，而且连得比谁都多（唯一的最多），它就是中心。
-fn centre(adj: &[BTreeMap<usize, f64>], items: &[usize], card: &dyn Fn(usize) -> bool, share: f64) -> Option<usize> {
-    let others = items.len().saturating_sub(1);
-    if others == 0 {
+/// 中心规则：组不小于 `hub_min`，里面有一张卡和其余成员里至少 `hub_share` 的比例直接相连，而且连得比谁都多（唯一的最多），它就是中心。
+fn centre(adj: &[BTreeMap<usize, f64>], items: &[usize], card: &dyn Fn(usize) -> bool, r: &PivotRules) -> Option<usize> {
+    let (others, share) = (items.len().saturating_sub(1), r.hub_share);
+    if items.len() < r.hub_min {
         return None;
     }
     let mut ranked: Vec<(usize, usize)> = items.iter().filter(|i| card(**i)).map(|i| (items.iter().filter(|j| adj[*i].contains_key(j)).count(), *i)).collect();

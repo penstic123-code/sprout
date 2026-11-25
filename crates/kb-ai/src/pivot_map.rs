@@ -65,7 +65,7 @@ pub fn build(snap: &Snapshot, s: &PivotSettings) -> PivotMap {
             edges.extend(inside[i + 1..].iter().map(|b| (*a, *b, s.same_topic)));
         }
     }
-    let rules = PivotRules { frame: s.frame, screen: s.screen, min_size: s.min_size, hub_share: s.hub_share, resolution: s.resolution };
+    let rules = PivotRules { frame: s.frame, screen: s.screen, min_size: s.min_size, hub_share: s.hub_share, hub_min: s.hub_min, top_min: s.top_min, resolution: s.resolution };
     let pivots = pivots(&cards, &edges, &seeds, &rules);
     PivotMap { cards, edges, pivots }
 }
