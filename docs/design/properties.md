@@ -1,0 +1,67 @@
+# 属性和查询
+
+卡片的属性、按属性查一组卡。P14 日常管理（待办 + "今天"）和 P16 数据库视图（表格 / 看板 / 画廊）共用这一层。
+
+## 属性就是 frontmatter 的普通字段
+
+不加新语法。frontmatter 里软件自己认的字段（`id kind status merged_into superseded_by title aliases relations children`，表在 kb-domain `node::RESERVED_KEYS`）之外，每个顶层字段都是一个属性：
+
+```yaml
+---
+id: 01JD...
+kind: note
+status: draft
+title: 交房租
+due: 2026-11-30
+done: false
+tags: [生活, 钱]
+---
+```
+
+- 读：kb-store `md_props.rs` 从 frontmatter 里挑出不认的顶层字段，存**原文**（冒号后面的文字，连同下面缩进的或 `- ` 开头的续行）进 `Note::props`，按文件里的先后。md.rs 只多两行：读时调它，写时在 `aliases` 之后原样写回。原文一字不改，所以别的编辑器手写的多行列表、嵌套表、注释都不丢。
+- 存：属性不画，所以在 `Note` 里、不在 `Node` 里；快照里是 `Snapshot::props`（笔记 id → 属性，没有属性的不在表里），和关系一样由 `Snapshot::apply` 跟着 `Change::Note` 更新。改一篇笔记前取"改前"一律走 `Snapshot::note(id)`，所以别的命令（改名、连线、合并）不会顺手把属性丢掉。
+- 不改 SQLite：属性只在 Markdown 和内存快照里，查询扫快照（十万卡也只是一次线性扫描，不需要索引）。`node_index` 不动，派生表版本不变。
+
+## 类型按值认
+
+类型不存，读的时候按原文的样子认（kb-command `props.rs` 的 `value`），规则和别的编辑器看 YAML 差不多：
+
+| 原文 | 类型 |
+|---|---|
+| `true` / `false` | bool |
+| 能读成有限数字 | number |
+| `YYYY-MM-DD`（后面可以跟 `T` 或空格加时间） | date，只留日期十个字 |
+| `[甲, 乙]`、`["甲", "乙"]`，或下一行起的 `- 甲` | list |
+| 其余，以及加了引号的一切 | text |
+
+日期按字面比就是按时间比，所以比较不用解析日历。写回时文字能原样读回就不加引号，否则（像语法、带换行）写成 JSON 引号；列表写成单行 JSON 数组，和 `aliases` 一样。
+
+## 查询
+
+kb-command `query.rs`：一组卡 → 筛选 → 排序 → 可选分组，纯函数，只读快照。
+
+- **一组卡**：`within` 写一张枢纽卡（id 或标题）就是它的成员（`children`）；不写就是所有没退场（merged / superseded 之外）的卡。
+- **筛选** `filter`：`[{ key, op, value }]`，都满足才留下。`op` 是 `eq ne lt le gt ge has exists missing`；`value` 和 frontmatter 一样写，按同样的规则认类型，`today` 换成今天。只有同类才比（日期和文字按字面比）；`ne` 时缺这个属性也算，所以"没做完"是 `done ne true`，不用给每张卡写 `done: false`。`has` 是列表里有这一项或文字里含这段。
+- **排序** `sort`：`[{ key, desc }]`，依次比较；缺这个属性的排最后；最后按标题。
+- **分组** `group`：看板的列，按这个属性的值分；列表值的卡在每一项的列里都出现；缺值的一组在最后。
+- `title`、`kind`、`status` 也能当 key 用（卡本身的字段）。
+
+## 命令
+
+两个命令，在 `commands/` 下，各自声明 JSON Schema，所以自动成为 AI 工具、MCP 工具、CLI 命令。
+
+- `query { view?, within?, filter?, sort?, group?, today?, limit? }`（只读）：返回 `total`、`cards: [{ id, title, props }]`（`props` 是认好类型的值）、`columns: [{ key, type }]`（结果里出现的属性，类型取第一次见到的）、分组时 `groups: [{ value, cards: [id] }]`。表格读 `columns` + `cards`，看板读 `groups`，画廊只读 `cards`：三种视图是同一个结果换画法，画法在界面层，不在这里。`today` 不写就用本机日期（规则里不读时钟，只在命令里取一次）。
+- `set_property { node, key, value? | items? }`：`value` 按 frontmatter 写法（`2026-11-30`、`true`、`3`、文字），`items` 是列表；都不写就删掉这个属性。新属性加在最后，已有的原地改。是一次 `Change::Note`，进操作日志，`undo { op }` 撤销；保留字段名不能用。
+- `read` 的结果多一个 `props`。
+
+## 存好的查询；"今天"就是一条
+
+`query { view: "today" }` 从命令层设置的 `[views.<名>]` 取一条存好的查询，再把调用时写的参数加上去（`filter` 追加，`within`、`sort`、`group` 覆盖）。默认在 `assets/commands/defaults.toml`，知识库的 `settings.toml` 可以加自己的：
+
+```toml
+[views.today]
+filter = [{ key = "due", op = "le", value = "today" }, { key = "done", op = "ne", value = "true" }]
+sort = [{ key = "due" }]
+```
+
+P14 因此不需要新的数据层：待办卡就是有 `due` 的卡，勾掉是 `set_property { key: "done", value: "true" }`，"今天"页面和主页看板的今日待办都读 `query { view: "today" }`。P16 的一个数据库视图同样只是一条查询（加上用哪种画法），存法以后和页面一起定。

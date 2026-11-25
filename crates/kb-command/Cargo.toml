@@ -12,3 +12,5 @@ serde_json.workspace = true
 ulid.workspace = true
 toml.workspace = true
 kb-settings.workspace = true
+# 只用来取本地的"今天"（query 没给 today 时）。
+chrono.workspace = true

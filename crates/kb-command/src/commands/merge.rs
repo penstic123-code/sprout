@@ -67,7 +67,7 @@ impl Command for Merge {
                 changes.push(Change::Note { before: Some(before), after: Some(after) });
             }
         }
-        let gone = Note { node: kb_domain::Node { status: Status::Merged { into: keep }, ..dropped.node.clone() }, relations: vec![] };
+        let gone = Note { node: kb_domain::Node { status: Status::Merged { into: keep }, ..dropped.node.clone() }, relations: vec![], props: dropped.props.clone() };
         changes.push(Change::Note { before: Some(dropped), after: Some(gone) });
         // 白板上的 drop：同一块白板已经有 keep 就拿掉，否则改成 keep。
         for i in cx.snap.instances.iter().filter(|i| i.node == drop) {

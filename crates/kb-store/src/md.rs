@@ -2,7 +2,7 @@
 
 use kb_domain::{Id, Node, Note, Relation, RelationKind, Status};
 
-use crate::md_relation;
+use crate::{md_props, md_relation};
 
 pub use crate::md_relation::legacy;
 
@@ -28,6 +28,7 @@ pub fn render(note: &Note) -> String {
         s += &format!("aliases: {}
 ", serde_json::to_string(&n.aliases).expect("字符串列表必能转 JSON"));
     }
+    s += &md_props::render(&note.props);
     let mut head = String::new();
     for r in &note.relations {
         if let RelationKind::Semantic(t) = &r.kind {
@@ -97,7 +98,7 @@ pub fn parse(text: &str, stem: &str) -> Result<Note, String> {
     };
     let mut relations = semantic.iter().map(|v| md_relation::parse(id, v)).collect::<Result<Vec<_>, _>>()?;
     relations.extend(children.into_iter().map(|to| Relation::new(id, to, RelationKind::Contains)));
-    Ok(Note { node: Node { id, kind, status, title, body: body.to_string(), aliases }, relations })
+    Ok(Note { node: Node { id, kind, status, title, body: body.to_string(), aliases }, relations, props: md_props::parse(head) })
 }
 
 /// 外部新建的文件（没有 frontmatter，或有但没有 id）补上 id，别的一个字不动：

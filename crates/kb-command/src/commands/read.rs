@@ -18,7 +18,7 @@ impl Command for Read {
     }
 
     fn schema(&self) -> Value {
-        obj("读一张卡的完整内容和它的关系。", &[("node", string("卡片 id 或标题"))], &["node"])
+        obj("读一张卡的完整内容、属性和它的关系。", &[("node", string("卡片 id 或标题"))], &["node"])
     }
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
@@ -28,6 +28,6 @@ impl Command for Read {
         let out: Vec<_> = s.relations.iter().filter(|r| r.from == id).collect();
         let into: Vec<_> = s.relations.iter().filter(|r| r.to == id).collect();
         let instances: Vec<_> = s.instances.iter().filter(|i| i.node == id).collect();
-        Ok(Plan::read(json!({ "node": s.nodes[&id], "relations": out, "backlinks": into, "instances": instances })))
+        Ok(Plan::read(json!({ "node": s.nodes[&id], "props": crate::props::of(s, id), "relations": out, "backlinks": into, "instances": instances })))
     }
 }

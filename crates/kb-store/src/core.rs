@@ -367,6 +367,8 @@ impl Core {
 
     fn drop_notes(&mut self, ids: &HashSet<Id>) -> Res<()> {
         for &id in ids {
+            // put_note 只在有属性时登记，所以这里必须先清掉：属性被删光的笔记不能留着旧属性。
+            self.snap.props.remove(&id);
             if let Some(old) = self.snap.nodes.remove(&id) {
                 self.names.unregister(id, &old.title);
             }
@@ -405,6 +407,9 @@ impl Core {
         let mut rels: Vec<Relation> = links.iter().filter_map(|l| l.1).map(|to| Relation::new(id, to, RelationKind::Reference)).collect();
         rels.extend(note.relations.iter().cloned());
         self.snap.relations.extend(rels);
+        if !note.props.is_empty() {
+            self.snap.props.insert(id, note.props);
+        }
         self.snap.nodes.insert(id, note.node);
         Ok(())
     }

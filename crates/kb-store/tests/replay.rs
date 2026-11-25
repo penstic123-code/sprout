@@ -102,7 +102,7 @@ fn rewind_matches_recorded_state() {
 
 fn kb_command_note(s: &kb_domain::Snapshot, id: u128) -> kb_domain::Note {
     let relations = s.relations.iter().filter(|r| r.from == Id(id) && matches!(r.kind, RelationKind::Semantic(_))).cloned().collect();
-    kb_domain::Note { node: s.nodes[&Id(id)].clone(), relations }
+    kb_domain::Note { node: s.nodes[&Id(id)].clone(), relations, props: vec![] }
 }
 
 #[test]
