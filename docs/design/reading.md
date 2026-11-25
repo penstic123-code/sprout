@@ -2,7 +2,9 @@
 
 负责人 2026-11-25：PDF、EPUB 阅读页；边读边摘录（MarginNote 那种）：选一段字或框一块区域摘成卡片，卡片记住出处，点回原文跳到原位置；摘录进收集盒或直接拖到画布。施工状态见 [roadmap.md](../roadmap.md)「阅读和摘录」。
 
-一句话：**书是一张来源卡加一个原文件；摘录是一张普通笔记，多一个 `source` 字段；书的正文是派生数据，进检索。** 高亮不另存，书上画出来的标记就是"指向这本书的摘录卡"。
+一句话：**摘录是一张普通笔记，多一个 `source` 字段指回原文位置；高亮不另存，书上画出来的标记就是"指向这本书的摘录卡"。**
+
+范围：本文只管阅读页、渲染、选区、高亮、摘录卡和回跳。书怎么进库（文件放哪、书卡、正文抽取、OCR、进检索）归导入管线，见 design/inbox.md（记录页 + 收集盒 + 导入）；本文第 5 节只列阅读器对它的要求。
 
 ## 1. 渲染：选 PDFium
 
@@ -44,12 +46,10 @@ PDFium 不能多线程并发（绑定层串行），所以**一条阅读线程�
 
 | 东西 | 存在哪 | 可重建 |
 |---|---|---|
-| 原文件 | `<vault>/books/<文件名>.pdf`（或 `.epub`）（导入时复制进来，不引用库外路径） | 否 |
-| 书 | 一张来源卡 `notes/<书名>.md`：`kind: source`，`file: books/…`，作者等是普通属性；白板上就是现有的来源卡构图（[visual-language.md](visual-language.md)） | 否 |
+| 原文件、书卡 | 导入管线定（inbox.md）；阅读器只要求第 5 节那几条 | — |
 | 摘录 | 普通笔记，`status: draft`；正文是引用 `> 原文`（自动成摘录皮肤），框的区域是一行图片；一条语义关系 `excerpt_of` 指向书卡；出处在 `source` 字段 | 否 |
-| 框选截图 | `<vault>/attachments/excerpts/<摘录 id>.png`，正文里普通的 Markdown 图片引用，走已有的图片管线。P11c 的图片导入用同一个 `attachments/` | 否 |
+| 框选截图 | `<vault>/attachments/excerpts/<摘录 id>.png`，正文里普通的 Markdown 图片引用，走已有的图片管线；附件文件夹的名字以 inbox.md 为准 | 否 |
 | 高亮 | 不单独存：就是摘录卡。SQLite 派生表 `excerpt_index(book, node, 页或 cfi, rects)` 从 Markdown 解析，书上画标记时查它 | 是 |
-| 书的正文 | SQLite 派生表 `book_text(book, unit, text, hash)`，从原文件抽出 | 是 |
 | 读到哪 | SQLite 一张小表 `reading(book, position, at)` | 否（丢了只是回到第一页） |
 
 `source` 是一个保留字段（kb-store `md.rs` 认，和 `relations` 一样写成单行 JSON），只记**位置**，书是谁由 `excerpt_of` 关系说（不存两遍）：
@@ -69,12 +69,16 @@ source: { page: 12, rects: [[72.0, 410.5, 380.2, 14.0]], quote: "原文前后各
 
 摘录卡底部的出处（"《书名》 p.12"，摘录皮肤本来就有出处行）是一个可点的地方，按 `Component::hits` 同样的路子由 kb-scene 报矩形。点它：打开阅读页（已开就切过去）→ 滚到那一页、让那几个矩形落在视野上三分之一 → 标记重画一遍（朱红那一笔从头写到尾，`[motion] excerpt_flash`），像有人重新划了一下。EPUB 先解 CFI，解不开按 `quote` 找；都找不到就停在那一章开头，元信息行出处变淡。
 
-## 5. 检索和 AI：和 P11c 导入合成一条路
+## 5. 阅读器对导入管线的要求
 
-- **导入只有一个命令** `import_book { path }`：复制文件进 `books/`、建书卡、记进收集盒。P11c 的"PDF 导入"就是它，不另写；EPUB 同样。扫描版 PDF（没有文字层）照样能读、能框区域摘录，只是正文检索不到（OCR 以后再说）。
-- **抽正文**：`kb_reader::attach(存储, 文件夹)`（和 `kb_retrieval::attach` 一样的接线法）起后台任务，看到新书卡就把正文写进 `book_text`。切块单位：PDF 按页；EPUB 按章里的小节（标题切开，太长再按段落凑到 `[reader] unit_chars`）。`hash` 是内容哈希，书没换就不重抽。
-- `book_text` 进 FTS（同一套中文分词）和 `embedding`（node_id = 书卡 id，块 = 单位序号），kb-retrieval 的混合检索原样受益；结果带 `page` / `cfi`，点结果打开阅读页到那一页。
-- AI：`search` 命中书时返回书卡 + 页码 + 片段；新只读命令 `read_book { book, from, to }` 取一段正文（按 token 预算截断）。隐私和现在一样：只有 AI 读到的那几页离开电脑。
+导入（文件进库、建书卡、正文抽取、OCR、进检索、AI 读书）见 inbox.md。阅读器只需要：
+
+- **一本书 = 一张书卡**（来源卡），书卡上能找到库内原文件的相对路径。摘录的 `excerpt_of` 指向它，回跳靠它找到文件。
+- **原文件留在库里、原样不改**：`rects` 和 CFI 都是相对原文件的，文件被转码或重排就对不上。
+- **页坐标一致**：导入管线抽正文、做 OCR 时，PDF 用同一个引擎（PDFium）和同一种页坐标（PDF 用户空间，点），这样检索命中可以直接画成书上的位置，扫描版 OCR 出的字框也能当文字层用来选字。
+- **文字层**：阅读器选字要逐字框。原生 PDF 由阅读线程现取，不用导入管线存；扫描版若导入管线做了 OCR，请把逐字（或逐行）框按页存下，阅读器读它当文字层。
+- **检索单位带位置**：正文切块（PDF 按页、EPUB 按小节）每块带 `page` 或 CFI，搜索结果、AI 引用点开就能打开阅读页定位。
+- **共用引擎**：PDFium 只由 kb-reader 的阅读线程持有（它不能并发）；导入管线要取字就把请求排进同一个队列（最低优先级，随时给看得见的页让路），不另开一份 PDFium。
 
 ## 6. 只记录、AI 每天整理
 
@@ -95,14 +99,13 @@ source: { page: 12, rects: [[72.0, 410.5, 380.2, 14.0]], quote: "原文前后各
 
 | 系统 | 数据主人 | 什么时候做 |
 |---|---|---|
-| kb-reader（新 crate） | 原文件的解析、渲染、文字层、正文抽取；只依赖 domain、settings；pdfium-render、rbook、quick-xml 只许出现在这里（check-deps 加一条） | 阅读线程，按需 |
+| kb-reader（新 crate） | 原文件的解析、渲染、文字层、阅读线程（导入管线取字也排进来）；只依赖 domain、settings；pdfium-render、rbook、quick-xml 只许出现在这里（check-deps 加一条） | 阅读线程，按需 |
 | kb-render `images.rs` | 位图缓存；多一种像素来源 | 每帧取，缺的交来源 |
-| kb-store | `source` 字段读写、`excerpt_index` / `book_text` / `reading` 表 | 写入线程；派生表重建时一起重建 |
-| kb-command | `import_book`、`excerpt`、`read_book` | 命令线程，可撤销（`read_book` 只读） |
-| kb-retrieval | 照旧算向量；多认一种块来源（`book_text`） | 后台增量 |
+| kb-store | `source` 字段读写、`excerpt_index` / `reading` 表 | 写入线程；派生表重建时一起重建 |
+| kb-command | `excerpt` | 命令线程，可撤销 |
 | kb-scene / kb-ui | 书页图元、摘录标记、出处的点击区；阅读页版面；主题 `[reader.*]`、`[ui.reader]` | 界面线程，只出图元 |
-| kb-app | 阅读页、侧边栏一行、注册像素来源、`kb_reader::attach` 接线、拖到白板 | — |
-| 收集盒（P11c） | 摘录、导入的书都按它的规矩入盒 | — |
+| kb-app | 阅读页、侧边栏一行、注册像素来源、拖到白板 | — |
+| 收集盒和导入（P11c，inbox.md） | 摘录按收集盒的规矩入盒；书怎么进库归它 | — |
 | 每日整理（P7b） | 不加新规则，摘录就是草稿 | 每日 |
 | 编辑页（P11） | EPUB 一章复用它的只读排版；摘录卡在编辑页里出处同样可点 | — |
 
@@ -112,10 +115,11 @@ source: { page: 12, rects: [[72.0, 410.5, 380.2, 14.0]], quote: "原文前后各
 |---|---|---|---|
 | R1 PDFium 打底 | 先做一个小实验：中文 PDF（内嵌字体 / 不内嵌 / 扫描版各一份）渲染和取字对不对、dll 加载和打包；再建 kb-reader：打开、页尺寸、阅读线程和优先队列、按档渲染、文字层、选字模块 | `crates/kb-reader/`、根 `Cargo.toml`、`scripts/check-deps.ps1`、打包脚本、`NOTICE` | 第一 |
 | R2 位图来源 | `images.rs` 按前缀分发像素来源；分块渲染 | `crates/kb-render/src/images.rs`、kb-app 注册处 | R1 后，和 R3 并行 |
-| R3 数据和命令 | `source` 保留字段、三张表、`import_book`、`excerpt`；截图写文件 | `crates/kb-store/`（md.rs、schema、索引）、`crates/kb-command/src/commands/{import_book,excerpt}.rs`、`crates/kb-domain/`（Excerpt 类型） | R1 后，和 R2 并行 |
+| R3 数据和命令 | `source` 保留字段、`excerpt_index` 和 `reading` 两张表、`excerpt`；截图写文件 | `crates/kb-store/`（md.rs、schema、索引）、kb-command 新增 `excerpt` 命令、`crates/kb-domain/`（Excerpt 类型） | R1 后，和 R2 并行 |
 | R4 阅读页 | 侧边栏一行、书架、阅读页（一半 / 铺满）、滚动缩放、选字、框区域、"摘"按钮、书上标记、回跳和闪一下；主题 `[reader.*]`、`[ui.reader]`、`[motion] excerpt_flash` | kb-app 页面文件、`crates/kb-ui/` 版面、`crates/kb-scene/` 书页和标记、`assets/theme/default.toml`、`settings.toml` 默认 | R2、R3 后；施工前先出离屏样张给负责人看 |
-| R5 正文进检索 | `kb_reader::attach`、`book_text` 进 FTS 和向量、搜索结果带页码、`read_book` | kb-reader、kb-retrieval 块来源、kb-command 新增 `read_book` 命令、`search` 结果 | R3 后；**P11c 的 PDF 导入直接用 R3 + R5，不另做** |
-| R6 EPUB | rbook + XHTML → 块、CFI 生成和解析、复用编辑页只读排版、按小节切块 | kb-reader `epub/`、kb-app 阅读页接 EPUB | R4、R5 后，并且要等编辑页（P11）和块模型合入 |
-| R7 拖上板 | 选区拖到右边白板、收集盒里的摘录拖上板 | kb-app 拖放 | P11c 收集盒之后 |
+| R5 EPUB | rbook + XHTML → 块、CFI 生成和解析、复用编辑页只读排版 | kb-reader `epub/`、kb-app 阅读页接 EPUB | R4 后，并且要等编辑页（P11）和块模型合入 |
+| R6 拖上板 | 选区拖到右边白板、收集盒里的摘录拖上板 | kb-app 拖放 | P11c 收集盒之后 |
 
-退出条件（给 roadmap）：一本几百页的中文 PDF 和一本 EPUB，摘一段字、框一块图，卡片出现在收集盒；点出处回到原位并闪一下；搜索和 AI 能搜到书里的话并给出页码；perf-gate 绿；负责人确认样子。
+导入管线（inbox.md 的包）在 R1 之后才能用 PDFium 取字；它和 R3 都碰 kb-store，文件要错开或排先后。
+
+退出条件（给 roadmap）：一本几百页的中文 PDF 和一本 EPUB，摘一段字、框一块图，卡片出现在收集盒；点出处回到原位并闪一下；perf-gate 绿；负责人确认样子。
