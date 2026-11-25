@@ -1,5 +1,5 @@
 //! 绘制清单：渲染器唯一认识的东西。坐标全是屏幕物理像素，颜色是算好的 sRGB 0–1。
-//! 现有图元见 Prim；透明度层、图片、背景模糊以后按 architecture.md 第 4 节加。
+//! 现有图元见 Prim；透明度层、背景模糊以后按 architecture.md 第 4 节加。
 
 /// [r, g, b, a]，sRGB 0–1。
 pub type Color = [f32; 4];
@@ -45,6 +45,9 @@ pub enum Prim {
     /// 模糊阴影（发光就是彩色阴影）。
     Shadow { rect: Rect, radius: f32, blur: f32, color: Color },
     Text(Text),
+    /// 位图，铺满 rect、多出的居中裁掉。src 是知识库里的相对路径（kb_domain::image::path 解析好的）；渲染器在后台解码、
+    /// 按显示尺寸缩小后缓存，解好之前、文件不在时什么也不画——图位的底色由出图元的人自己先铺。alpha 乘在整张图上（淡入淡出）。
+    Image { rect: Rect, src: std::sync::Arc<str>, alpha: f32 },
     /// 裁剪开始：之后的图元只画在这个圆角矩形里，直到配对的 `Unclip`。可以嵌套，必须配对。
     Clip { rect: Rect, radius: f32 },
     Unclip,

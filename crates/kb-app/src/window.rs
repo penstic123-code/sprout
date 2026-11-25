@@ -70,6 +70,7 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
         kb_theme::load(&[]).expect("内置主题")
     });
     let links = crate::chat::links::Links::new(engine.as_ref().map(|(_, f)| f.as_path()));
+    let folder = engine.as_ref().map(|(_, f)| f.clone());
     // 白板的 `[space]` 设置：和命令层同一份，打开时读一次（改了要重开，design/space-build.md「框的几何」）。
     let space = engine.as_ref().map_or_else(crate::vault::default_space, |(e, _)| crate::vault::space(e.settings()));
     let ops = engine.map(|(e, folder)| {
@@ -86,7 +87,7 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
         )
     });
     let close_at = close_after.map(|s| Instant::now() + Duration::from_secs_f64(s));
-    let mut app = App { feed, snap, files, theme, space, proxy, close_at, ops, pending: 0, settle: None, live: None, pane: ChatPane { links, ..ChatPane::default() }, bar: Bar::default(), crumbs: Crumbs::default(), spot_space: None, edges: EdgeBar::default(), ink: InkBar::default(), sketch: Sketcher::default() };
+    let mut app = App { feed, snap, folder, files, theme, space, proxy, close_at, ops, pending: 0, settle: None, live: None, pane: ChatPane { links, ..ChatPane::default() }, bar: Bar::default(), crumbs: Crumbs::default(), spot_space: None, edges: EdgeBar::default(), ink: InkBar::default(), sketch: Sketcher::default() };
     app.bar.notice = notice.map(|n| (n, Instant::now()));
     // 打开时读最近的会话、准备 AI（命令线程上做）。
     app.send(Request::Open(None));
@@ -99,6 +100,8 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
 struct App {
     feed: Arc<Feed>,
     snap: Arc<Snapshot>,
+    /// 知识库文件夹（卡片上的图从这里读）；假数据时没有。
+    folder: Option<PathBuf>,
     files: Files,
     theme: Theme,
     space: kb_scene::space::Config,
@@ -157,7 +160,7 @@ impl ApplicationHandler<Changed> for App {
         }
         let attrs = Window::default_attributes().with_title("Knowledge Engine").with_inner_size(LogicalSize::new(1280.0, 800.0));
         let window = Arc::new(el.create_window(attrs).expect("建窗口"));
-        let surface = Surface::new(window.clone());
+        let surface = Surface::new(window.clone(), self.folder.clone());
         let [w, h] = surface.size();
         let mut view = Viewport { pan: [0.0, 0.0], zoom: self.theme.view.zoom_start, dpr: window.scale_factor(), size: [w as f64, h as f64] };
         view.center_on(crate::focus::home(&self.snap));
@@ -195,16 +198,14 @@ impl ApplicationHandler<Changed> for App {
                 { let h = self.here(); self.bar.spot.refresh(&self.snap, &self.theme, h) };
             }
             Changed::Data if self.pending == 0 => {
-                self.snap = self.feed.load_full();
-                { let h = self.here(); self.bar.spot.refresh(&self.snap, &self.theme, h) };
+                self.take_snap();
             }
             Changed::Data | Changed::Ai => {}
             // 后台整理主动推来的会话列表：不是哪个请求的回复，不占 pending，也不换快照（数据变了 Changed::Data 会来）。
             Changed::Applied(Reply::Sessions(list)) => self.pane.sessions = list,
             Changed::Applied(reply) => {
                 self.pending -= 1;
-                self.snap = self.feed.load_full();
-                { let h = self.here(); self.bar.spot.refresh(&self.snap, &self.theme, h) };
+                self.take_snap();
                 // 预览偏移（settle）留到白板真画上新快照为止，在 redraw 里清（缓存在后台重建，晚几帧）。
                 match reply {
                     Reply::Created(Some(inst)) => {
@@ -580,6 +581,16 @@ impl App {
         let v = crate::chat::preview::fit(&self.snap, &self.theme, region, size, margin * l.view.dpr * 2.0, 0.0, l.view.dpr, f64::INFINITY);
         l.view.zoom = v.zoom;
         l.view.pan = [v.pan[0] + side, v.pan[1]];
+    }
+
+    /// 换上知识库最新的快照：聚焦结果按新快照重算，解不开的图下次再试。
+    fn take_snap(&mut self) {
+        self.snap = self.feed.load_full();
+        let h = self.here();
+        self.bar.spot.refresh(&self.snap, &self.theme, h);
+        if let Some(l) = &mut self.live {
+            l.surface.retry_images();
+        }
     }
 
     fn redraw(&mut self) {

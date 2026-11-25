@@ -3,6 +3,7 @@
 pub mod device;
 pub mod encode;
 mod fonts;
+mod images;
 pub mod readback;
 pub mod renderer;
 pub mod text;
