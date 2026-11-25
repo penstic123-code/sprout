@@ -45,10 +45,10 @@ fn property_round_trip_and_undo() {
     assert_eq!(board["groups"][0]["value"], "生活");
 
     // 撤销：勾掉的回到没做完；再倒着撤（后来的改动挡着前面的撤销）到一个属性都没有。
-    run(&e, "undo", json!({ "op": done["op"] }));
+    e.exec("undo", json!({ "op": done["op"] }), &Ctx::new(Actor::User)).unwrap();
     assert_eq!(today(&e)["total"], 1);
     for op in [&renamed, &tags, &due] {
-        run(&e, "undo", json!({ "op": op["op"] }));
+        e.exec("undo", json!({ "op": op["op"] }), &Ctx::new(Actor::User)).unwrap();
     }
     assert_eq!(today(&e)["total"], 0);
     assert_eq!(run(&e, "read", json!({ "node": "交房租" }))["props"], json!({}));

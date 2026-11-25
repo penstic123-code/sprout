@@ -28,10 +28,12 @@ fn progress_update_undoes() {
     let p = state(&e).unwrap();
     assert_eq!((p.done, p.total, p.evidence.len()), (Some(2), Some(5), 2));
 
-    run("undo", json!({ "op": up["op"] })).unwrap();
+    // 撤销只归用户（命令 traits 的 user_only）。
+    let user = Ctx::new(Actor::User);
+    e.exec("undo", json!({ "op": up["op"] }), &user).unwrap();
     let p = state(&e).unwrap();
     assert_eq!((p.done, p.evidence.len()), (None, 1));
-    run("undo", json!({ "op": made["op"] })).unwrap();
+    e.exec("undo", json!({ "op": made["op"] }), &user).unwrap();
     assert!(state(&e).is_none());
     drop(e);
     remove(dir);

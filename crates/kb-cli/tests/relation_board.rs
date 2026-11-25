@@ -37,10 +37,10 @@ fn relation_board_update_undoes() {
     assert_eq!((rb.nodes.len(), rb.links.len(), rb.layout.as_str()), (2, 0, "radial"));
     assert!(run("update_relation_board", json!({ "component": id, "add_links": [{ "from": "乙", "to": "没有", "kind": "x" }] })).is_err());
 
-    run("undo", json!({ "op": up["op"] })).unwrap();
+    e.exec("undo", json!({ "op": up["op"] }), &Ctx::new(Actor::User)).unwrap();
     let rb = board(&e, id).unwrap();
     assert_eq!((rb.nodes.len(), rb.links.len(), rb.layout.as_str()), (2, 1, "force"));
-    run("undo", json!({ "op": made["op"] })).unwrap();
+    e.exec("undo", json!({ "op": made["op"] }), &Ctx::new(Actor::User)).unwrap();
     assert!(board(&e, id).is_none());
     drop(e);
     remove(dir);
