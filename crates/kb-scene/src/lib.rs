@@ -16,6 +16,7 @@ pub mod edge_hit;
 pub mod frame;
 pub mod highlight;
 pub mod hit;
+pub mod lift;
 pub mod ink;
 pub mod lod;
 pub mod looks;

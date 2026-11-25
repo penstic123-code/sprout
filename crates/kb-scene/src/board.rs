@@ -25,7 +25,9 @@ use crate::{
     edge::{self, End, Route},
     edge_hit::{self, EdgeLine},
     frame::{self, Pivot},
-    hit, ink, lod,
+    hit, ink,
+    lift::{Kind, Lift},
+    lod,
     looks::Looks,
     node::NodeView,
     painter::Painter,
@@ -33,7 +35,7 @@ use crate::{
     pencil::Pen,
     proposal,
     sheet,
-    space::{Config, Item, Open, Shown, SpaceView},
+    space::{Config, Item, Open, Shown, SpaceView, style_of},
     walk::{self, Pick, Walk},
     tree_lines,
     ui::{EditBox, Ui},
@@ -60,6 +62,8 @@ pub struct Board {
     ink: ink::Layer,
     /// 展开的框的表：每帧复用，不重新分配。
     opened: Vec<Open>,
+    /// 这一组展开状态下要画的线（lift.rs）：展开集合变了才重算。
+    lift: Lift,
     /// 上一帧画出来的建议线（悬停出确认 / 拒绝按钮用）。
     edge_lines: edge_hit::Lines,
     /// 上一帧悬停的那张卡的连接点（只在卡片级、不聚焦时有）：按在点上就是开始拖线。
@@ -136,6 +140,7 @@ impl Board {
             pills: Vec::new(),
             ink: ink::Layer::default(),
             opened: Vec::new(),
+            lift: Lift::default(),
             focus_key: None,
             ring: HashSet::new(),
             grow: Motion::default(),
@@ -591,65 +596,56 @@ impl Board {
         let mut lines = Vec::new();
         // 悬停的框：它的合并线拆回真实的线（两头都看得见时），设计见 space.md 规则 4、8。
         let real_of = |k: usize| sp.ancestors(k).find(|&x| drawn[x].is_some());
-        let mut hover_rels: Vec<(usize, usize, usize)> = Vec::new();
-        // 只从这一帧画出来的子项找线（每个子项记着自己是 a 端的线），不扫整个空间；线所在的空间要是看得见的那几个。
+        // 线画在两头的代表之间（lift.rs，展开集合变了才重算）；只从这一帧画出来的子项找它是 a 端的线，不扫全部。
         let lit: Vec<usize> = shown.spaces().chain(tree_spaces.iter().copied()).collect();
-        for &k in self.touched.iter().filter(|&&k| lit.contains(&sp.items[k].space)) {
-            let s = sp.items[k].space;
-            for l in sp.items[k].lines.iter().map(|&i| &sp.spaces[s].lines[i as usize]) {
-                let (Some(a), Some(b)) = (&drawn[l.a], &drawn[l.b]) else { continue };
-                let rel = &snap.relations[l.rel];
-                candidates.push(Candidate {
-                    a: a.at,
-                    b: b.at,
-                    near: near.contains(&rel.from) || near.contains(&rel.to),
-                    suggested: rel.status == RelationStatus::Suggested,
-                    confirmed: confirmed(&rel.from) && confirmed(&rel.to),
-                    weight: l.style.weight,
-                });
-                real.push((l.rel, a, b, l.style));
-            }
-            for link in sp.items[k].links.iter().map(|&i| &sp.spaces[s].links[i as usize]) {
-                let (Some(a), Some(b)) = (&drawn[link.a], &drawn[link.b]) else { continue };
-                let hot = hovered_item.is_some_and(|h| h == link.a || h == link.b);
-                if hot {
-                    let mut split = false;
-                    for &r in &link.rels {
-                        let rel = &snap.relations[r];
-                        let ends = (sp.owner.get(&rel.from).and_then(|&k| real_of(k)), sp.owner.get(&rel.to).and_then(|&k| real_of(k)));
-                        if let (Some(x), Some(y)) = ends
-                            && x != y
-                            && (x != link.a || y != link.b)
-                            && (x != link.b || y != link.a)
-                        {
-                            hover_rels.push((r, x, y));
-                            split = true;
+        self.lift.update(cull.key, sp, snap, theme, &lit);
+        // 绕开点存的是线所在空间的局部坐标：换到当前空间再到屏幕。树状图里被拉出来的空间位置是临时的，不绕。
+        let via_of = |space: usize, v: Option<[f64; 2]>| Some(view.to_screen(shown.place_in(space)?.map(v?)).map(|x| x as f32));
+        for l in self.touched.iter().flat_map(|&k| self.lift.from(k)) {
+            let (Some(a), Some(b)) = (&drawn[l.a], &drawn[l.b]) else { continue };
+            let via = via_of(l.space, l.via);
+            match &l.kind {
+                Kind::Real { rel: r, style } => {
+                    let rel = &snap.relations[*r];
+                    candidates.push(Candidate {
+                        a: a.at,
+                        b: b.at,
+                        near: near.contains(&rel.from) || near.contains(&rel.to),
+                        suggested: rel.status == RelationStatus::Suggested,
+                        confirmed: confirmed(&rel.from) && confirmed(&rel.to),
+                        weight: style.weight,
+                    });
+                    real.push((*r, a, b, *style, via));
+                }
+                Kind::Bundle { rels, top } => {
+                    let rels = self.lift.rels(rels);
+                    let hot = hovered_item.is_some_and(|h| h == l.a || h == l.b);
+                    if hot {
+                        let mut split = false;
+                        for &r in rels {
+                            let rel = &snap.relations[r];
+                            let ends = (sp.owner.get(&rel.from).and_then(|&k| real_of(k)), sp.owner.get(&rel.to).and_then(|&k| real_of(k)));
+                            if let (Some(x), Some(y)) = ends
+                                && x != y
+                                && (x != l.a || y != l.b)
+                                && (x != l.b || y != l.a)
+                                && let Some(style) = style_of(theme, rel)
+                                && let (Some(ea), Some(eb)) = (&drawn[x], &drawn[y])
+                            {
+                                candidates.push(Candidate { a: ea.at, b: eb.at, near: true, suggested: false, confirmed: true, weight: style.weight });
+                                real.push((r, ea, eb, style, via));
+                                split = true;
+                            }
+                        }
+                        if split {
+                            continue;
                         }
                     }
-                    if split {
-                        continue;
+                    if *top || hot {
+                        edge::bundle(&mut lines, a, b, rels.len() as u32, via, &theme.edge, &theme.pencil, zoom as f32, dpr, snap.instances[sp.items[l.a].inst].id.seed() ^ snap.instances[sp.items[l.b].inst].id.seed());
                     }
                 }
-                if link.top || hot {
-                    edge::bundle(&mut lines, a, b, link.rels.len() as u32, &theme.edge, &theme.pencil, zoom as f32, dpr, snap.instances[sp.items[link.a].inst].id.seed() ^ snap.instances[sp.items[link.b].inst].id.seed());
-                }
             }
-        }
-        let hover_styles: Vec<_> = hover_rels
-            .iter()
-            .filter_map(|&(r, x, y)| {
-                let rel = &snap.relations[r];
-                let sub = match &rel.kind {
-                    RelationKind::Semantic(t) => Some(t.as_str()),
-                    _ => None,
-                };
-                Some((r, x, y, theme.edge.styled(rel.kind.theme_key(), sub, rel.status.word())?))
-            })
-            .collect();
-        for (r, x, y, style) in &hover_styles {
-            let (Some(a), Some(b)) = (&drawn[*x], &drawn[*y]) else { continue };
-            candidates.push(Candidate { a: a.at, b: b.at, near: true, suggested: false, confirmed: true, weight: style.weight });
-            real.push((*r, a, b, *style));
         }
         let keep = budget::pick(&candidates, theme.edge.budget as usize);
         let mut edge_lines = Vec::new();
@@ -658,16 +654,17 @@ impl Board {
         let (corner, stub) = (theme.edge.corner * zf * dpr, theme.edge.stub * zf * dpr);
         let curve = theme.edge.curve;
         for i in keep {
-            let (r, a, b, style) = &real[i];
+            let (r, a, b, style, via) = &real[i];
             let rel = &snap.relations[*r];
             let seed = rel.from.seed() ^ rel.to.seed().rotate_left(17);
             // 树形结构（包含、空间父子）仍走折线，其余稀疏的关系是手画弧线。
             let curve = if rel.kind.is_structure() { 0.0 } else { curve };
             // 手动弯法（design/line-bend.md）：正在拖的线经过界面给的点，其余按快照里记在两头中心弦上的弯法。
+            // 手动弯过的为准；没弯过的过后台算好的绕开点（没被挡住就是 None，照旧是自动弧线）。
             let dragging = ui.bend.filter(|(k, _)| matches!(rel.kind, RelationKind::Semantic(_)) && k.is(rel)).map(|(_, p)| p);
             let stored = snap.bends.get(&Bend::id_of(rel.from, rel.to, &rel.kind)).map(|bd| Bend::point(a.at, b.at, bd.at));
             let bend = dragging.or(stored);
-            let route = Route { corner, stub, curve, bend, step: theme.edge.arc_step * dpr, samples: theme.edge.arc_samples };
+            let route = Route { corner, stub, curve, bend: bend.or(*via), step: theme.edge.arc_step * dpr, samples: theme.edge.arc_samples };
             let Some((path, through)) = edge::paint(&mut lines, a, b, style, &theme.pencil, zf, dpr, seed, route) else { continue };
             // 批注、命中和弯线把手只给语义关系：connect 能改的只有它（包含的批注写不进库，引用来自正文，空间父子来自位置）。
             // 语义关系不是树形结构，走的一定是弧线，所以一定有曲线中点。
