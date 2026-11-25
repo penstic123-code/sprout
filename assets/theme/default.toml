@@ -419,8 +419,9 @@ hover = 6
 # 连线走横平竖直的折线（kb-scene route.rs）：拐角圆角半径、拐弯处离终点多远，世界单位。
 corner = 3
 stub   = 36
-# 稀疏的连线（reference、语义关系）是手画弧线（画的线，走 [pencil.brush]）：curve = 弯曲程度，0 = 折线；
-# 箭头是一个实心小三角；连线上的小字是元信息级的宋体。树形结构（contains）走上面的折线，是几何线。
+# 稀疏的连线（reference、语义关系）是一道光滑的弧（几何线，干净）：curve = 弯曲程度，0 = 折线；
+# 两头各一个实心小圆点（dot，半径屏幕像素）；arrow 是终点实心小三角的翼长，定稿不画（0），要箭头只改这个数。
+# 连线上的小字是元信息级的宋体。树形结构（contains）走上面的折线，也是几何线。
 # 颜色只用墨色几档：确认的关系同一种墨线，靠线上的字区分类型；只有矛盾是朱红（全图唯一红色的线）。
 curve      = 0.22
 note_font  = "$font_serif"
@@ -453,7 +454,7 @@ arc_samples = [8, 64]
 [edge.status.suggested]
 alpha = "$o_half"
 dash  = [4, 4]
-# 跨框的关系在两个子项之间合成一条线（design/space.md 规则 4）：深墨的钢笔线（[pencil.brush] 的笔压、首尾收细），和关系线同一档细、微弯（bend）；
+# 跨框的关系在两个子项之间合成一条线（design/space.md 规则 4）：深墨的几何线（干净），微弯（bend）；
 # 粗细不随条数变，条数每翻一倍墨的透明度加 deepen；不写数字。
 [edge.bundle]
 color  = "$ink"
@@ -469,50 +470,50 @@ weight = 1
 [edge.semantic]
 color  = "$ink"
 width  = "$w_line"
-arrow  = 5
+arrow  = 0
 dot    = 3
 weight = 2
 [edge.supports]
 color  = "$ink"
 width  = "$w_line"
-arrow  = 5
+arrow  = 0
 dot    = 3
 weight = 3
 [edge.contradicts]
 color  = "$red"
 width  = "$w_line"
-arrow  = 5
+arrow  = 0
 dot    = 3
 weight = 3
 [edge.depends_on]
 color  = "$ink"
 width  = "$w_line"
-arrow  = 5
+arrow  = 0
 dot    = 3
 weight = 2.5
 [edge.causes]
 color  = "$ink"
 width  = "$w_line"
-arrow  = 5
+arrow  = 0
 dot    = 3
 weight = 2.5
 [edge.example]
 color  = "$ink2"
 width  = "$w_hair"
-arrow  = 5
+arrow  = 0
 dot    = 3
 dash   = [1.5, 3]
 weight = 1.5
 [edge.extends]
 color  = "$ink"
 width  = "$w_line"
-arrow  = 5
+arrow  = 0
 dot    = 3
 weight = 2
 [edge.uses]
 color  = "$ink"
 width  = "$w_line"
-arrow  = 5
+arrow  = 0
 dot    = 3
 weight = 2
 [edge.contains]
@@ -1168,11 +1169,12 @@ opacity = "$o_dim"
 
 # 枢纽（design/space.md 规则 1–3、7）：和卡片同一种语言——纸白、墨黑、一点朱红，方角、细线不抖。
 # 展开是垫在卡下面的一张大垫纸（比桌面亮一档、比卡片暗，卡在上面亮出来），细线框；名字是左上角线外的一行小号宋体栏目名（ink2），不垫底、不压线。
-# 收起是这张卡自己的纸（卡片级的纸色、纸边、两层贴面影、纸纹，kb-scene sheet.rs）盖满框的位置，后面压着几张整张的第二种纸（B），
-# 或只有一张纸（A：collapsed = "name"）。纸上是一张索引卡：手写名字、一条细墨线、子项标题一行一个（宋体墨色），
-# 放不下的最后一行是右对齐的朱红小字"还有 N 张"。字、pad、rule_gap 是世界单位，跟着纸缩放；名字不小于 name_min 屏幕像素，
+# 收起是这张卡自己的纸（卡片级的纸色、厚度、影子、纸纹、纸外缘，kb-scene sheet.rs）盖满框的位置，后面压着几张同样的纸（B），
+# 或只有一张纸（A：collapsed = "name"）。纸上是一张索引卡：手写大名字（name），右边同一底线上宋体 600 的张数（count_text）、
+# 名字下一道墨线（rule）、子项标题一行一个（宋体墨色，每行下一条 sep 细线），
+# 放不下的最后一行是右对齐的宋体 600 朱红小字"还有 N 张"。字、pad、rule_gap 是世界单位，跟着纸缩放；名字不小于 name_min 屏幕像素，
 # 其余的字小到 [lod] tiny 换成淡墨条。后面的纸一张一项：歪 turns 度、往 [右, 下] 错开 offsets（纸的尺寸单位；样张 (−3,5)、(5,4) × 0.775），
-# 不铺纸纹（露出的窄条是干净的纸边）。条目之间一条 sep 细线。
+# 不铺纸纹（露出的窄条是干净的纸边）。
 # readable：卡片级标题在屏幕上有这么多像素就算看得清——框里的看得清就展开，卡自己看不清就只画纸形（同一个数）。
 # enter / exit：框盖满视口且短边是视口的 enter 倍 → 进入；当前框缩到视口的 exit 倍以下 → 退出（相机换算归界面）。
 [frame]
@@ -1189,7 +1191,7 @@ tall       = 33
 enter      = 1.15
 exit       = 0.35
 collapsed  = "stack"
-stack      = { back = "$card", turns = [-2.6, 1.6], offsets = [[-2.3, 3.9], [3.9, 3.1]], sep = { color = "$hair", width = "$w_hair" }, pad = "$s3", name_min = 13, rule = { color = "$ink", width = "$w_line" }, rule_gap = "$s2", more_text = "还有 {} 张", tiny = 3, entry = { size = "$t_body", weight = 400, color = "$ink", opacity = 1, line_height = "$lh_row", max_lines = 1, font = "$font_serif" }, more = { size = "$t_meta", weight = 400, color = "$red", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_serif" } }
+stack      = { back = "$card", turns = [-2.6, 1.6], offsets = [[-2.3, 3.9], [3.9, 3.1]], sep = { color = "$hair", width = "$w_hair" }, pad = "$s3", name = { size = "$t_display", weight = 400, color = "$ink", opacity = 1, line_height = "$lh_tight", max_lines = 2, font = "$font_title", stroke = 0.43 }, name_min = 13, count = { size = "$t_meta", weight = 600, color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_serif" }, count_text = "{} 张", rule = { color = "$ink", width = "$w_line" }, rule_gap = "$s2", more_text = "还有 {} 张", tiny = 3, entry = { size = "$t_body", weight = 400, color = "$ink", opacity = 1, line_height = "$lh_row", max_lines = 1, font = "$font_serif" }, more = { size = "$t_meta", weight = 600, color = "$red", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_serif" } }
 
 # 整理提的新主题（待确认）：在成员外面圈一个淡虚线框，不填色；确认 / 拒绝是 [ui.proposal_*] 两个小字按钮。
 [frame.proposal]
