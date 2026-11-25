@@ -24,6 +24,7 @@ Knowledge Engine：左边 AI 聊天，右边空间白板知识库。读者：AI 
 | 嵌套空间和枢纽 | [design/space.md](design/space.md)；施工方案 [design/space-build.md](design/space-build.md) |
 | 递归展开：框够大就一层层摊开、屏幕上卡数上限、连线换代表和绕开纸叠 | [design/recursive-expand.md](design/recursive-expand.md) |
 | 侧边导航和编辑页 | [design/editor.md](design/editor.md) |
+| 记录页、收集盒（没摆上白板的卡）、导入管线（Obsidian / Markdown / 图片 / PDF、取文字、进检索） | [design/inbox.md](design/inbox.md) |
 | 闪卡复习：记忆曲线、复习记录、写回进度 | [design/recall.md](design/recall.md) |
 | 阅读和摘录：PDF、EPUB 阅读页，摘录卡的出处和回跳；导入见 inbox.md | [design/reading.md](design/reading.md) |
 | 机械规则脚本（依赖方向、文档检查、代码地图、性能门槛、打包） | `scripts/`（用法写在各脚本文件头）；规则入口见根目录 `CLAUDE.md` |
