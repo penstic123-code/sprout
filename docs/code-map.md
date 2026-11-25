@@ -40,7 +40,7 @@ Knowledge Engine 程序入口。
 |---|---|---|
 | `src/ai.rs` | 154 | AI 接在命令线程上（ops.rs 调用）：读设置、取密钥、造模型接入和会话循环；读最近的会话； |
 | `src/background.rs` | 112 | 后台算、界面取：和数据量成正比的活（裁剪缓存重建、聚焦排布）不许落在界面线程上（architecture.md 第 3 节）。 |
-| `src/bench.rs` | 263 | 离屏基准（`kb-app --fake --bench --nodes 10000`）：不开窗口，按一段写好的使用过程一帧一帧量界面线程。 |
+| `src/bench.rs` | 269 | 离屏基准（`kb-app --fake --bench --nodes 10000`）：不开窗口，按一段写好的使用过程一帧一帧量界面线程。 |
 | `src/bend_shots.rs` | 75 | bend 包的离屏截图（`kb-app --bend-shots <目录>`，design/line-bend.md）：一条线弯之前（鼠标在中点出把手）、 |
 | `src/board_bar.rs` | 161 | 白板右上角的工具条（kb-ui 画）：搜索框、树状图切换和聚焦按钮；聚焦时下面多一行：返回、层数、关系筛选。 |
 | `src/brush_shots.rs` | 118 | 手绘的离屏截图（`kb-app <库> --brush-shots <目录>`，design/ink.md）：每种画笔一笔、形状辅助前后、贴纸和胶带、 |

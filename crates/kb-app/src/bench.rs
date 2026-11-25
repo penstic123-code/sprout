@@ -3,7 +3,7 @@
 //! 松手（发布一份新快照）→ 聚焦一张卡、再退出 → 跳到搜索结果（远处的一张卡）→ 进一个框放大、再退回根空间放大
 //! （进出框的相机归界面，这里直接换当前空间）。另量一段没整理过的平铺一万张（`fake::flat`）的全景平移，单独报，不算进门槛
 //! （design/space-build.md「两层裁剪」第 6 条：过不了就报回来，真正的解是整理长出枢纽）。和真窗口一样走后台重建（background.rs）。
-//! 一帧 = 白板出绘制清单 + 渲染提交（界面线程的活）；报整段的 P50 / P99 / 最大毫秒，两种窗口尺寸。
+//! 一帧 = 白板出绘制清单 + 渲染提交（界面线程的活）；报整段的 P50 / P99 / 最大毫秒，两种窗口尺寸。另报提交后 GPU 还要画多久（不算门槛）。
 //! 门槛（负责人：整体使用时不能有一丝卡顿和停帧）：最大 ≤ 16 ms，P99 ≤ 8 ms；不过就以 1 退出（scripts/perf-gate.ps1）。
 //! `--inline`：缓存当场重建、聚焦当场排（改前的做法），量对比用，不判门槛。
 
@@ -92,8 +92,8 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, inline: bool) -> bool {
         let mut work: Latest<Cull> = Latest::default();
         let mut spot = Spotlight::default();
         let mut cur = snap.clone();
-        // 每帧（总、白板、渲染提交）；RefCell：一帧的闭包在写，每段结束时要读。
-        let times: RefCell<Vec<[Duration; 3]>> = RefCell::default();
+        // 每帧（总、白板、渲染提交、提交后等 GPU 画完）；RefCell：一帧的闭包在写，每段结束时要读。
+        let times: RefCell<Vec<[Duration; 4]>> = RefCell::default();
         let mut frame_no = 0usize;
         // 一帧：取后台做好的、出清单、提交渲染；读回不计（等 GPU）。
         let mut frame_fn = |board: &mut Board, spot: &mut Spotlight, cur: &Arc<Snapshot>, view: &Viewport, ui_drag: Option<[f64; 2]>, count: Option<Duration>| {
@@ -114,10 +114,13 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, inline: bool) -> bool {
             let tb = Instant::now();
             renderer.render(&device, &queue, &list, &target, [w, h]);
             let t1 = Instant::now();
+            // 单独量 GPU 还要画多久：门槛只量界面线程，GPU 跟不上时真窗口照样掉帧（垂直同步下 get_current_texture 会等），这里报出来但不判门槛。
+            device.poll(wgpu::PollType::wait_indefinitely()).expect("等待 GPU 失败");
+            let t2 = Instant::now();
             readback::read(&device, &queue, &tex);
             frame_no += 1;
             if let Some(extra) = count {
-                times.borrow_mut().push([t1 - t0 + extra, tb - t0 + extra, t1 - tb]);
+                times.borrow_mut().push([t1 - t0 + extra, tb - t0 + extra, t1 - tb, t2 - t1]);
             }
         };
         // 打开：等第一份缓存（不计）。
@@ -212,10 +215,13 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, inline: bool) -> bool {
             let worst = seg.iter().max_by_key(|t| t[0]).expect("每段至少一帧");
             let (p50, _, max) = stats(&mut seg.iter().map(|t| t[0]).collect::<Vec<_>>());
             let ms = |d: Duration| d.as_secs_f64() * 1e3;
-            println!("  {:<10} P50 {p50:.1}  最大 {max:.1}（白板 {:.1} + 渲染 {:.1}）", step.name(), ms(worst[1]), ms(worst[2]));
+            let (g50, g99, gmax) = stats(&mut seg.iter().map(|t| t[3]).collect::<Vec<_>>());
+            println!("  {:<10} P50 {p50:.1}  最大 {max:.1}（白板 {:.1} + 渲染 {:.1}）  GPU P50 {g50:.1} P99 {g99:.1} 最大 {gmax:.1}", step.name(), ms(worst[1]), ms(worst[2]));
         }
         let (p50, p99, max) = stats(&mut times.borrow().iter().map(|t| t[0]).collect::<Vec<_>>());
         let ok = max <= MAX_MS && p99 <= P99_MS;
+        let (g50, g99, gmax) = stats(&mut times.borrow().iter().map(|t| t[3]).collect::<Vec<_>>());
+        println!("  GPU 全段 P50 {g50:.1} P99 {g99:.1} 最大 {gmax:.1}");
         flat_pan(&theme, &device, &queue, &mut renderer, (w, h, dpr));
         println!("{w}x{h}@{dpr}：{} 帧  P50 {p50:.1}  P99 {p99:.1}  最大 {max:.1}  {}", times.borrow().len(), if ok { "过" } else { "没过" });
         pass &= ok;
