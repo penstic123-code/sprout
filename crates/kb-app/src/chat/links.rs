@@ -15,6 +15,8 @@ pub struct Links {
     preview_lines: usize,
     /// 点开的那张卡和它的链接在屏幕上的位置。
     open: Option<(Id, Rect)>,
+    /// 上次核对标题时快照的版本：版本没变就不再逐张算指纹（每帧都调 sync，一万张卡每帧扫一遍是界面线程上和数据量成正比的活）。
+    seen: Option<u64>,
 }
 
 impl Default for Links {
@@ -28,11 +30,14 @@ impl Links {
     pub fn new(vault: Option<&Path>) -> Self {
         let all = kb_settings::load(DEFAULTS, vault).expect("[link] 默认设置");
         let get = |k: &str| all.get("link").and_then(|t| t.get(k)).and_then(|v| v.as_integer()).unwrap_or(1).max(1) as usize;
-        Self { titles: TitleLinks::default(), min_chars: get("min_chars"), preview_lines: get("preview_lines"), open: None }
+        Self { titles: TitleLinks::default(), min_chars: get("min_chars"), preview_lines: get("preview_lines"), open: None, seen: None }
     }
 
     /// 快照的标题集合变了才重建（每次拖卡片版本都变，但标题没变）。
     pub fn sync(&mut self, snap: &Snapshot) {
+        if self.seen.replace(snap.rev) == Some(snap.rev) {
+            return;
+        }
         if TitleLinks::fingerprint(snap.nodes.values(), self.min_chars) != self.titles.print() {
             self.titles = TitleLinks::build(snap.nodes.values(), self.min_chars);
         }

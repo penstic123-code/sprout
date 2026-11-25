@@ -1,3 +1,5 @@
+//! 命令 connect：在两张卡之间连一条关系（child = 包含，其余是语义关系）。
+
 use kb_domain::{Change, Id, Relation, RelationKind, RelationStatus, Snapshot};
 use serde::Deserialize;
 use serde_json::{json, Value};

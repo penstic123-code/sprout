@@ -1,3 +1,5 @@
+//! 命令 move：移动白板上的一个实例（拖动松手、整理布局都走它）。
+
 use kb_domain::{Change, Id, Instance};
 use serde::Deserialize;
 use serde_json::{json, Value};

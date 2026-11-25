@@ -1,3 +1,5 @@
+//! 命令 search：搜索卡片（全文或混合检索），结果带状态，按相关度排。
+
 use kb_domain::SearchMode;
 use serde::Deserialize;
 use serde_json::{json, Value};

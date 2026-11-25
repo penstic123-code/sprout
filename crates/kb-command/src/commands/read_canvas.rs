@@ -1,3 +1,5 @@
+//! 命令 read_canvas：读一块白板在某个历史版本时的样子（只读，回放走 replay_cache.rs）。
+
 use serde::Deserialize;
 use serde_json::Value;
 

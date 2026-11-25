@@ -46,14 +46,11 @@ export class Contour {
 }
 
 // 圆角矩形，顺时针，从上边左端开始。圆角超过短边一半时取一半——胶囊和圆都是它的特例。
-// top / bottom 是装饰的钩子：走到上边（从左往右）、下边（从右往左）时插进自己的几何（标签页、缺口、尾巴）。
-export function roundRect(x0, y0, x1, y1, r, hooks = {}) {
+export function roundRect(x0, y0, x1, y1, r) {
   r = Math.max(0, Math.min(r, (x1 - x0) / 2, (y1 - y0) / 2));
   const c = new Contour().move(x0 + r, y0);
-  hooks.top?.(c);
   c.line(x1 - r, y0).arc(x1 - r, y0 + r, r, -TAU / 4, 0);
   c.line(x1, y1 - r).arc(x1 - r, y1 - r, r, 0, TAU / 4);
-  hooks.bottom?.(c);
   c.line(x0 + r, y1).arc(x0 + r, y1 - r, r, TAU / 4, TAU / 2);
   c.line(x0, y0 + r).arc(x0 + r, y0 + r, r, TAU / 2, (TAU * 3) / 4);
   return c.close();

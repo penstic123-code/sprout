@@ -1,3 +1,5 @@
+//! 命令 style：给实例或区域写样式覆盖。
+
 use kb_domain::{Change, Id, Instance, Region};
 use serde::Deserialize;
 use serde_json::{json, Value};

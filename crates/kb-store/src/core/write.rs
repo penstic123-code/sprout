@@ -15,7 +15,7 @@ use crate::{err::Res, filename, md, names};
 pub fn notes(dir: &Path, notes: &[&Note], declined: &HashSet<i64>) -> Res<Vec<(Id, PathBuf, String)>> {
     let mut groups: HashMap<String, Vec<usize>> = HashMap::new();
     for (i, n) in notes.iter().enumerate() {
-        groups.entry(filename::sanitize(&n.node.title)).or_default().push(i);
+        groups.entry(family(&n.node.title)).or_default().push(i);
     }
     let groups: Vec<Vec<usize>> = groups.into_values().collect();
     let done: Vec<(usize, (Id, PathBuf, String))> = groups
@@ -30,6 +30,16 @@ pub fn notes(dir: &Path, notes: &[&Note], declined: &HashSet<i64>) -> Res<Vec<(I
         out[i] = Some(w);
     }
     Ok(out.into_iter().flatten().collect())
+}
+
+/// 分组键：可能落到同一个文件的标题必须在一组里顺序写，否则两组并行时都看见空位、抢同一个文件，后写的盖掉先写的。
+/// 两种会撞：`pick` 给重名的「A」编号时占「A 2.md」，正好是标题「A 2」的文件名；Windows 的文件名不分大小写。
+fn family(title: &str) -> String {
+    let s = filename::sanitize(title).to_lowercase();
+    match s.rsplit_once(' ') {
+        Some((head, n)) if !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) => head.to_string(),
+        _ => s,
+    }
 }
 
 fn one(dir: &Path, note: &Note, declined: &HashSet<i64>) -> Res<(Id, PathBuf, String)> {

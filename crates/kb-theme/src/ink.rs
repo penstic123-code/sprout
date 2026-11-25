@@ -25,6 +25,8 @@ pub struct Strokes {
     /// 箭头头的长度（世界单位，再乘画笔粗细的平方根，粗笔头大一点）和手写字的字号（世界单位）。
     pub arrow: f32,
     pub label: f32,
+    /// 手写字的字体（默认指向 token font_hand，风格换 token 就跟着换）。
+    pub label_font: String,
     /// 工具条里画笔、颜色、贴纸的顺序。颜色 "ink" 指画笔自己的颜色，其余是色板名。
     pub brushes: Vec<String>,
     pub colors: Vec<String>,

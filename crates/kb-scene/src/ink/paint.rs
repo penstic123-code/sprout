@@ -52,10 +52,9 @@ pub fn stroke(out: &mut Vec<Prim>, s: &Stroke, pts: &[[f64; 3]], theme: &Theme, 
     }
     if let Some(text) = s.label.as_deref().filter(|t| !t.is_empty()) {
         let size = theme.stroke.label * scale;
-        let font = theme.tokens.get("font_hand").and_then(|v| v.as_str()).unwrap_or(&theme.global.font).to_string();
         out.push(Prim::Text(Text {
             text: text.into(),
-            font,
+            font: theme.stroke.label_font.clone(),
             origin: [end[0] as f32 + size * 0.4, end[1] as f32 - size * 1.4],
             size,
             weight: 400.0,

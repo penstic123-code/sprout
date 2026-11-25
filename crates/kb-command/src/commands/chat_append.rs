@@ -1,3 +1,5 @@
+//! 命令 chat_append：往对话里追加一条消息（会话和消息也走操作日志）。
+
 use kb_domain::{Block, Change, Id, Message, Role};
 use serde::Deserialize;
 use serde_json::{json, Value};

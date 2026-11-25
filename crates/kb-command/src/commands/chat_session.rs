@@ -1,3 +1,5 @@
+//! 命令 chat_session：新建一个对话。
+
 use kb_domain::{Change, Session};
 use serde::Deserialize;
 use serde_json::{json, Value};

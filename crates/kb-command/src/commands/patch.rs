@@ -1,3 +1,5 @@
+//! 命令 patch：改已有卡片的标题、正文、类型或状态；改标题时顺带改别处指向它的双链。
+
 use std::collections::BTreeSet;
 
 use kb_domain::{link, Change, RelationKind, Status};

@@ -1,3 +1,5 @@
+//! 命令 undo：撤销一次操作（写入它的逆改动）。
+
 use kb_domain::{invert_all, OpStatus, StoreError};
 use serde::Deserialize;
 use serde_json::{json, Value};

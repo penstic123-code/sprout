@@ -41,7 +41,7 @@ pub struct Node {
     pub status: Status,
     pub title: String,
     pub body: String,
-    /// frontmatter `aliases`：同义词，标题自动链接也按它们匹配（design/visual.md 标题自动链接）。
+    /// frontmatter `aliases`：同义词，标题自动链接也按它们匹配（design/chat-ai.md 标题自动链接）。
     #[serde(default)]
     pub aliases: Vec<String>,
 }
