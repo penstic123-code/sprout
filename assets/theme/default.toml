@@ -96,6 +96,7 @@ texture    = { kind = "none", color = "$clear", spacing = 0 }
 zoom_min   = 0.04
 zoom_max   = 4
 wheel      = 0.15
+key        = 0.35
 zoom_start = 0.5
 
 [lod]

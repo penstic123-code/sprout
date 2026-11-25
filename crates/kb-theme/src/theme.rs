@@ -229,6 +229,8 @@ pub struct View {
     pub zoom_max: f64,
     /// 滚轮一格缩放的指数（每格乘以 e^wheel）。
     pub wheel: f64,
+    /// 按一下 - 或 + 缩放的指数（每下乘以 e^key，以窗口中心为准）。
+    pub key: f64,
     pub zoom_start: f64,
 }
 

@@ -141,6 +141,8 @@ impl BoardPage {
                     ("l", true, _) => self.arrange(cx),
                     ("v", true, _) => _ = cx.out.send(Request::Paste),
                     ("f", false, _) => self.toggle_focus(cx),
+                    ("-", false, _) => self.zoom_key(cx, -1.0),
+                    ("=" | "+", false, _) => self.zoom_key(cx, 1.0),
                     _ => return false,
                 }
             }
@@ -193,6 +195,15 @@ impl BoardPage {
             _ => {}
         }
         true
+    }
+
+    /// 键盘 - / +：以窗口中心缩放一下（`[view] key`），和滚轮共用上下限。
+    fn zoom_key(&mut self, cx: &mut Cx, dir: f64) {
+        let Some(l) = cx.live.as_deref_mut() else { return };
+        let v = &cx.theme.view;
+        let at = [l.stage.view.size[0] / 2.0, l.stage.view.size[1] / 2.0];
+        l.stage.camera.cancel();
+        l.stage.view.zoom_at(at, (dir * v.key).exp(), [v.zoom_min, v.zoom_max]);
     }
 
     /// 命令线程的回复。预览偏移（settle）留到白板真画上新快照为止，在 frame 里清（缓存在后台重建，晚几帧）。
