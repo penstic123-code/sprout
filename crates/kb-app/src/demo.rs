@@ -36,9 +36,11 @@ struct Region {
 
 fn parse() -> Vec<Region> {
     let mut out: Vec<Region> = Vec::new();
-    for raw in TEXT.lines().filter(|l| !l.trim().is_empty() && !l.starts_with('#')) {
+    for raw in TEXT.lines().filter(|l| !l.trim().is_empty() && !l.trim().starts_with('#')) {
         let line = raw.trim();
-        let depth = (raw.len() - raw.trim_start().len()) / 2;
+        let indent = raw.len() - raw.trim_start().len();
+        assert!(indent % 2 == 0, "缩进必须是 2 的倍数：{raw}");
+        let depth = indent / 2;
         if let Some(head) = line.strip_prefix("= ") {
             let (name, tint) = head.split_once(" | ").expect("区域行：= 名字 | 色板");
             out.push(Region { name: name.into(), tint: tint.into(), cards: Vec::new() });
@@ -115,11 +117,20 @@ pub fn seed(engine: &Engine) {
     let mut at = 0;
     let mut topics = Vec::new();
     let mut rest = Vec::new();
+    // (rest 里的序号, 皮肤)：中心主题不进 rest，所以序号和 place 返回值一一对应。
+    let mut skin_of: Vec<(usize, String)> = Vec::new();
     let mut parents: Vec<(usize, usize)> = Vec::new();
     for (r, region) in regions.iter().enumerate() {
         for (j, (pos, parent)) in layout(r, &region.cards, cell).into_iter().enumerate() {
             let place = json!({ "name": "place", "args": { "node": ids[at + j], "region": region.name, "pos": pos } });
-            if j == 0 { topics.push(place) } else { rest.push(place) }
+            if j == 0 {
+                topics.push(place)
+            } else {
+                if let Some(k) = &region.cards[j].skin {
+                    skin_of.push((rest.len(), k.clone()));
+                }
+                rest.push(place)
+            }
             if let Some(p) = parent {
                 parents.push((at + p, at + j));
             }
@@ -130,11 +141,10 @@ pub fn seed(engine: &Engine) {
     let rest_instances: Vec<Value> = exec(engine, rest).iter().map(|o| o["instance"].clone()).collect();
     let tints = regions.iter().zip(&placed).map(|(r, p)| json!({ "name": "style", "args": { "target": p["region"], "style": format!("tint = \"{}\"", r.tint) } }));
     exec(engine, tints.collect());
-    // 单独换皮肤的卡：样式写在实例上，实例 id 在 place 的返回里（topics 的 place 是每区域一张，rest 按顺序跳过它们）。
-    let skins: Vec<Value> = rest_instances
+    // 单独换皮肤的卡：样式写在实例上，实例 id 取自 rest 的 place 返回。
+    let skins: Vec<Value> = skin_of
         .iter()
-        .zip(all.iter().filter(|c| c.depth > 0))
-        .filter_map(|(inst, c)| c.skin.as_ref().map(|k| json!({ "name": "style", "args": { "target": inst, "style": format!("skin = \"{k}\"") } })))
+        .map(|(i, k)| json!({ "name": "style", "args": { "target": rest_instances[*i], "style": format!("skin = \"{k}\"") } }))
         .collect();
     exec(engine, skins);
 
