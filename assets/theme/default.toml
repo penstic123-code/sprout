@@ -33,16 +33,17 @@ font_hand  = "$font_title"
 # 手写体也用在批注、标签、连线上的小字、聊天里的工具行（不只标题）。
 font_note  = "$font_title"
 font_mono  = "'JetBrains Mono', Consolas, 'Microsoft YaHei UI', monospace"
-# 界面（kb-ui）也是黑白线描：白纸、墨线框、墨线图标；选中是实心墨块，悬停是一块淡黄（像荧光笔划过）。
-ui_line   = "$ink"
+# 界面（kb-ui）是纸质编辑风：白纸、0.75 浅灰细线、很淡的贴面影；选中不填色块，只加深字和线；悬停是一块淡纸色。
+ui_line   = "#CFCCC5"
 ui_accent = "$ink"
-ui_soft   = "#FFF4CC"
+ui_soft   = "#F5F2E8"
 ui_fill   = "#FFFFFF"
-ui_side   = "#FFFFFF"
-ui_bubble = "#FFFFFF"
+ui_side   = "#F8F8F5"
+ui_bubble = "#F5F2E8"
 ui_card   = "$ui_fill"
 ui_send   = "$ink"
-ui_shadow = "#2A272414"
+ui_shadow = "#1A19171A"
+ui_link   = "#26407A"
 # 荧光笔；水彩（fog 的中间色，淡蓝平涂）
 mark      = "#FFE36E"
 wash      = "#C6DDF7"
@@ -670,32 +671,32 @@ opacity = 0.35
 fill   = "$ui_soft"
 [ui.state.press]
 fill   = "$ui_soft"
-scale  = 0.97
+scale  = 0.985
 [ui.state.selected]
-fill   = "$ui_accent"
-stroke = { color = "$ui_accent" }
-title  = { color = "$ui_fill" }
+fill   = "$clear"
+stroke = { color = "$ink" }
+title  = { color = "$ink", weight = 600 }
 [ui.state.focus]
-stroke = { color = "$ink", width = 2 }
+stroke = { color = "$ink", width = 1.25 }
 [ui.state.disabled]
-opacity = 0.4
+opacity = 0.35
 
 [ui.button]
 size    = [96, 32]
-radius  = 8
+radius  = 2
 padding = 10
 fill    = "$clear"
-stroke  = { color = "$ui_line", width = 1 }
+stroke  = { color = "$ui_line", width = 0.75 }
 title   = { size = 13, weight = 500, color = "$ink", opacity = 1, line_height = 1.3, max_lines = 1 }
 scale   = 1
 opacity = 1
 
 [ui.icon_button]
-size    = [34, 34]
-radius  = 8
-padding = 8
-fill    = "$ui_fill"
-stroke  = { color = "$ui_line", width = 1.2 }
+size    = [28, 28]
+radius  = 2
+padding = 6
+fill    = "$clear"
+stroke  = { color = "$ui_line", width = 0 }
 title   = { size = 13, weight = 500, color = "$ink", opacity = 1, line_height = 1.3, max_lines = 1 }
 scale   = 1
 opacity = 1
@@ -703,7 +704,7 @@ opacity = 1
 # 界面图标：和卡片同一支笔（走 [pencil]），形状在 [doodle.*]；线宽取 stroke.width，大小取 size。
 [ui.icon]
 size   = [18, 18]
-stroke = { color = "$ink", width = 1.8 }
+stroke = { color = "$ink", width = 1.25 }
 
 [ui.switch]
 size    = [38, 22]
@@ -739,18 +740,18 @@ scale   = 1
 
 [ui.panel]
 size    = [320, 240]
-radius  = 12
+radius  = 2
 padding = 14
 fill    = "$ui_fill"
-stroke  = { color = "$ui_line", width = 1 }
-shadow  = { blur = 20, dy = 6, color = "$ui_shadow" }
+stroke  = { color = "$ui_line", width = 0.75 }
+shadow  = { blur = 12, dy = 4, color = "$ui_shadow" }
 title   = { size = 13, weight = 600, color = "$ink", opacity = 1, line_height = 1.3, max_lines = 1 }
 opacity = 1
 scale   = 1
 # 面板标题行：size[1] 是行高；收起后面板只剩这一行。
 [ui.panel_head]
 size    = [0, 40]
-radius  = 8
+radius  = 2
 padding = 14
 fill    = "$clear"
 stroke  = { color = "$ui_line", width = 0 }
@@ -760,16 +761,16 @@ scale   = 1
 
 [ui.menu]
 size    = [180, 0]
-radius  = 10
+radius  = 2
 padding = 4
 fill    = "$ui_fill"
-stroke  = { color = "$ui_line", width = 1 }
-shadow  = { blur = 20, dy = 6, color = "$ui_shadow" }
+stroke  = { color = "$ui_line", width = 0.75 }
+shadow  = { blur = 12, dy = 4, color = "$ui_shadow" }
 opacity = 1
 scale   = 1
 [ui.menu_item]
 size    = [0, 30]
-radius  = 6
+radius  = 2
 padding = 10
 fill    = "$clear"
 stroke  = { color = "$clear", width = 0 }
@@ -784,15 +785,15 @@ stroke = { color = "$clear" }
 
 [ui.list]
 size    = [240, 200]
-radius  = 10
+radius  = 2
 padding = 4
 fill    = "$clear"
-stroke  = { color = "$ui_line", width = 1 }
+stroke  = { color = "$ui_line", width = 0.75 }
 opacity = 1
 scale   = 1
 [ui.list_item]
 size    = [0, 30]
-radius  = 6
+radius  = 2
 padding = 10
 fill    = "$clear"
 stroke  = { color = "$clear", width = 0 }
@@ -808,17 +809,17 @@ stroke = { color = "$clear" }
 size    = [3, 0]
 radius  = 1.5
 fill    = "$ink3"
-opacity = 1
+opacity = 0.5
 scale   = 1
 
 [ui.divider]
 size    = [0, 0]
-stroke  = { color = "$ui_line", width = 1 }
+stroke  = { color = "$ui_line", width = 0.75 }
 opacity = 1
 
 [ui.tab]
 size    = [0, 32]
-radius  = 6
+radius  = 2
 padding = 10
 fill    = "$clear"
 stroke  = { color = "$clear", width = 0 }
@@ -851,7 +852,7 @@ scale   = 1
 [ui.chat_head]
 size    = [0, 56]
 padding = 0
-title   = { size = 20, weight = 400, color = "$ink", opacity = 1, line_height = 1.3, max_lines = 1, font = "$font_note" }
+title   = { size = 20, weight = 400, color = "$ink", opacity = 1, line_height = 1.3, max_lines = 1, font = "$font_title" }
 opacity = 1
 # 角上的状态标记（假模型、离线、密钥无效）：安静的小字。
 [ui.chat_status]
@@ -863,44 +864,42 @@ opacity = 1
 [ui.chat_text]
 size    = [18, 16]
 padding = 8
-body    = { size = 14, weight = 400, color = "$ink", opacity = 1, line_height = 1.65, max_lines = 1 }
-title   = { size = 14, weight = 600, color = "$ink", opacity = 1, line_height = 1.65, max_lines = 1 }
+body    = { size = 14.5, weight = 400, color = "$ink", opacity = 1, line_height = 1.75, max_lines = 1 }
+title   = { size = 14.5, weight = 600, color = "$ink", opacity = 1, line_height = 1.75, max_lines = 1 }
 tag     = { size = 13, weight = 400, color = "$ui_accent", opacity = 1, line_height = 1.65, max_lines = 1 }
-# 粗体下压一笔荧光笔。
-accent  = "$mark"
+# 粗体只加字重，不压荧光笔（透明 = 没有）。
+accent  = "$clear"
 opacity = 1
-# 用户的气泡：size[0] 是最大宽度。
+# 用户的话：一张右对齐的小纸条（无描边、无影）：size[0] 是最大宽度。
 [ui.chat_bubble]
 size    = [260, 0]
-radius  = 14
-padding = 12
+radius  = 1
+padding = 10
 fill    = "$ui_bubble"
-stroke  = { color = "$ui_line", width = 1.6 }
-body    = { size = 14, weight = 400, color = "$ink", opacity = 1, line_height = 1.65, max_lines = 1 }
+stroke  = { color = "$ui_line", width = 0 }
+body    = { size = 14.5, weight = 400, color = "$ink", opacity = 1, line_height = 1.65, max_lines = 1 }
 opacity = 1
 scale   = 1
-# 工具调用：一行手写小字，行首一个线描小勾选框（doodle，里面一点绿：tint 的 @mid）。
+# 工具调用：一行安静的无衬线小字，没有图标（doodle 空、大小 0）。
 [ui.chat_tool]
-tint    = "sage"
-body    = { size = 13.5, weight = 400, color = "$ink2", opacity = 1, line_height = 1.6, max_lines = 1, font = "$font_note" }
+body    = { size = 11.5, weight = 400, color = "$ink3", opacity = 1, line_height = 1.5, max_lines = 1, font = "$font_body" }
 stroke  = { color = "$ink", width = 0 }
 fill    = "$ui_fill"
-fill2   = "@mid"
-doodle  = "checkbox"
-doodle_size = 16
-padding = 8
+doodle  = ""
+doodle_size = 0
+padding = 2
 opacity = 1
 # 消息里嵌的白板预览：size[0] 是白板内容四周留的空（地名、标签不被切掉），size[1] 是高度；
 # tag 是角上的版本号，padding 是它离边的距离。预览最多放大到标签级（太小的卡片字看不清）。
-# 左上一截蓝色和纸胶带，像贴进手账的一张小图（tape，和白板便签同一截）。
+# 一张小纸（纸色、细边、直角），没有胶带（tape 颜色透明）。
 [ui.chat_canvas]
 size    = [56, 168]
-radius  = 14
+radius  = 1
 padding = 12
-fill    = "$ui_card"
-stroke  = { color = "$ui_line", width = 1.6 }
-tape    = { size = [58, 16], color = "#C6DDF7D0", stripe = "#1E4FB8" }
-tag     = { size = 12, weight = 400, color = "$ink2", opacity = 1, line_height = 1.3, max_lines = 1 }
+fill    = "$card"
+stroke  = { color = "$ui_line", width = 0.75 }
+tape    = { size = [0, 0], color = "$clear", stripe = "$clear" }
+tag     = { size = 10, weight = 400, color = "$ink3", opacity = 1, line_height = 1.3, max_lines = 1 }
 opacity = 1
 scale   = 1
 # 悬停时不换底色（预览本身就是内容），只让边框变深。
@@ -909,7 +908,7 @@ fill    = "$ui_card"
 # 预览卡角上的"当前"小按钮（嵌入的不是最新版时才有；亮着 = 正在看最新版）。
 [ui.chat_canvas_now]
 size    = [24, 24]
-radius  = 6
+radius  = 2
 padding = 0
 fill    = "$clear"
 stroke  = { color = "$clear", width = 0 }
@@ -925,8 +924,8 @@ stroke  = { color = "$clear" }
 title   = { color = "$ink" }
 # 发送 / 停止按钮：实心圆。
 [ui.chat_send]
-size    = [34, 34]
-radius  = 17
+size    = [28, 28]
+radius  = 2
 padding = 0
 fill    = "$ui_send"
 stroke  = { color = "$clear", width = 0 }
@@ -937,12 +936,12 @@ scale   = 1
 fill    = "$ink2"
 stroke  = { color = "$clear" }
 [ui.chat_send_disabled]
-opacity = 0.35
+opacity = 0.25
 # 侧栏顶上的小图标按钮（新对话、设置、收起）：无框。
 [ui.chat_tool_button]
-size    = [36, 36]
-radius  = 8
-padding = 8
+size    = [28, 28]
+radius  = 2
+padding = 6
 fill    = "$clear"
 stroke  = { color = "$clear", width = 0 }
 title   = { size = 13, weight = 500, color = "$ink2", opacity = 1, line_height = 1.3, max_lines = 1 }
@@ -959,29 +958,29 @@ title   = { color = "$ink" }
 [ui.title_link]
 size    = [0, 0]
 padding = 0
-body    = { size = 14, weight = 400, color = "$ui_accent", opacity = 1, line_height = 1.65, max_lines = 1 }
-stroke  = { color = "$ui_accent", width = 1 }
-opacity = 0.55
+body    = { size = 14, weight = 400, color = "$ui_link", opacity = 1, line_height = 1.65, max_lines = 1 }
+stroke  = { color = "$ui_link", width = 0.75 }
+opacity = 0.8
 # 点链接浮出的卡片预览：size[0] 宽，size[1] 标题和正文的间距；body 的 max_lines 是最多几行。
 [ui.link_preview]
 size    = [300, 6]
-radius  = 10
+radius  = 1
 padding = 14
-fill    = "$ui_fill"
-stroke  = { color = "$ui_line", width = 1.2 }
-shadow  = { blur = 24, dy = 8, color = "#3E3A3524" }
+fill    = "$card"
+stroke  = { color = "$ui_line", width = 0.75 }
+shadow  = { blur = 12, dy = 4, color = "$ui_shadow" }
 title   = { size = 14, weight = 600, color = "$ink", opacity = 1, line_height = 1.5, max_lines = 1 }
 body    = { size = 13, weight = 400, color = "$ink2", opacity = 1, line_height = 1.6, max_lines = 4 }
 opacity = 1
 scale   = 1
 [ui.link_preview_hover]
-title   = { color = "$ui_accent" }
+title   = { color = "$ui_link" }
 
 # 待确认的确认按钮：没点时空心描边、勾是强调色，读作"点我确认"；点过（selected）是实心淡底、灰勾，读作"已办"。
 [ui.chat_accept]
-size    = [34, 30]
-radius  = 15
-padding = 7
+size    = [28, 28]
+radius  = 2
+padding = 6
 fill    = "$ink"
 stroke  = { color = "$clear", width = 0 }
 title   = { size = 13, weight = 500, color = "$ui_card", opacity = 1, line_height = 1.3, max_lines = 1 }
@@ -995,16 +994,16 @@ title   = { color = "$ink2" }
 # 建议关系线上的悬停按钮：一块小底（edge_actions，padding 是底边到按钮、两个按钮之间的空隙），里面确认、拒绝两个图标。
 [ui.edge_actions]
 size    = [0, 0]
-radius  = 8
+radius  = 2
 padding = 3
 fill    = "$ui_fill"
-stroke  = { color = "$ui_line", width = 1 }
+stroke  = { color = "$ui_line", width = 0.75 }
 shadow  = { blur = 10, dy = 2, color = "$ui_shadow" }
 opacity = 1
 scale   = 1
 [ui.edge_button]
 size    = [24, 24]
-radius  = 6
+radius  = 2
 padding = 5
 fill    = "$clear"
 stroke  = { color = "$clear", width = 0 }
@@ -1025,7 +1024,7 @@ padding = 12
 # 搜索结果：一块底（样子同菜单），size 的高是最多占多高。
 # 白板左下角的手绘工具：一块很淡的底，padding 是离窗口边和按钮之间的空隙。
 [ui.ink_bar]
-radius  = 12
+radius  = 2
 padding = 6
 fill    = "$clear"
 stroke  = { color = "$clear", width = 0 }
@@ -1033,19 +1032,19 @@ opacity = 1
 scale   = 1
 [ui.search_results]
 size    = [300, 260]
-radius  = 10
+radius  = 2
 padding = 4
 fill    = "$ui_fill"
-stroke  = { color = "$ui_line", width = 1 }
-shadow  = { blur = 20, dy = 6, color = "$ui_shadow" }
+stroke  = { color = "$ui_line", width = 0.75 }
+shadow  = { blur = 12, dy = 4, color = "$ui_shadow" }
 opacity = 1
 scale   = 1
 [ui.input]
-size    = [0, 44]
-radius  = 12
-padding = 14
-fill    = "$ui_card"
-stroke  = { color = "$ui_line", width = 1 }
+size    = [0, 36]
+radius  = 2
+padding = 12
+fill    = "$ui_fill"
+stroke  = { color = "$ui_line", width = 0.75 }
 title   = { size = 14, weight = 400, color = "$ink", opacity = 1, line_height = 1.4, max_lines = 1 }
 opacity = 1
 scale   = 1
@@ -1058,7 +1057,7 @@ opacity = 1
 # 输入框里没打字时的提示字。
 [ui.input_hint]
 padding = 0
-title   = { size = 14, weight = 400, color = "$ink2", opacity = 0.7, line_height = 1.4, max_lines = 1 }
+title   = { size = 14, weight = 400, color = "$ink3", opacity = 1, line_height = 1.4, max_lines = 1 }
 opacity = 1
 
 # ---- 侧边导航和编辑页（P11，design/editor.md；实验室样张 lab/editor.html）----
@@ -1072,14 +1071,14 @@ ease = "out_cubic"
 size    = [56, 172]
 padding = 9
 fill    = "$ui_side"
-stroke  = { color = "$ui_line", width = 1 }
-shadow  = { blur = 24, dy = 0, color = "#3E3A3518" }
+stroke  = { color = "$ui_line", width = 0.75 }
+shadow  = { blur = 0, dy = 0, color = "$clear" }
 opacity = 1
 scale   = 1
 # 侧边栏的一项：size[1] 是行高；title 是展开后的字；accent 是"有待处理"的小圆点。
 [ui.sidebar_item]
 size    = [0, 38]
-radius  = 9
+radius  = 2
 padding = 10
 fill    = "$clear"
 stroke  = { color = "$clear", width = 0 }
@@ -1088,18 +1087,18 @@ accent  = "$red"
 opacity = 1
 scale   = 1
 [ui.sidebar_item_selected]
-fill  = "$ui_soft"
-title = { color = "$ink" }
+fill  = "$clear"
+title = { color = "$ink", weight = 600 }
 
 # 编辑页：size[0] 是正文栏的最大宽，padding 是正文栏离页边至少多远；
 # title 是页标题，body 是正文，tag 是顶上的路径和底下的关系。
 [ui.page]
 size    = [680, 0]
-radius  = 12
+radius  = 1
 padding = 64
 fill    = "$ui_card"
-stroke  = { color = "$ui_line", width = 1 }
-shadow  = { blur = 32, dy = 10, color = "#3E3A3518" }
+stroke  = { color = "$ui_line", width = 0.75 }
+shadow  = { blur = 16, dy = 6, color = "#1A191714" }
 title   = { size = 34, weight = 600, color = "$ink", opacity = 1, line_height = 1.3, max_lines = 3, font = "$font_title" }
 body    = { size = 15.5, weight = 400, color = "$ink", opacity = 1, line_height = 1.85, max_lines = 0, font = "$font_body" }
 tag     = { size = 12.5, weight = 400, color = "$ink2", opacity = 1, line_height = 1.4, max_lines = 1, font = "$font_body" }
