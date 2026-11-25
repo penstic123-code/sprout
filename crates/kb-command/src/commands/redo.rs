@@ -1,3 +1,5 @@
+//! 命令 redo：把被撤销操作的改动作为一次新操作再执行一遍。
+
 use kb_domain::{OpStatus, StoreError};
 use serde::Deserialize;
 use serde_json::{json, Value};

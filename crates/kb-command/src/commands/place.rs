@@ -1,3 +1,5 @@
+//! 命令 place：把一张卡放到白板某个区域的某个位置（区域不存在就新建），返回实例 id。
+
 use kb_domain::{Change, Instance, Region};
 use serde::Deserialize;
 use serde_json::{json, Value};

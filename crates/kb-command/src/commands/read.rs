@@ -1,3 +1,5 @@
+//! 命令 read：读一张卡的完整内容和它的关系（只读）。
+
 use serde::Deserialize;
 use serde_json::{json, Value};
 

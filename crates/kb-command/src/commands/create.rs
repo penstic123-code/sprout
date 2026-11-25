@@ -1,3 +1,5 @@
+//! 命令 create：新建一张卡片（默认草稿），返回新卡的 id。
+
 use kb_domain::{Change, Node, Note, Status};
 use serde::Deserialize;
 use serde_json::{json, Value};

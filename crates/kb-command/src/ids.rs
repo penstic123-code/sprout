@@ -1,3 +1,5 @@
+//! 新对象的 id：ULID，按时间有序。
+
 use kb_domain::Id;
 
 pub fn new_id() -> Id {

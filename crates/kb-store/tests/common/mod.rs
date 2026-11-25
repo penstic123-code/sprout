@@ -1,6 +1,6 @@
-#![allow(dead_code)] // 各测试用到的部分不同
-
 //! 两个存储测试共用的小工具。
+
+#![allow(dead_code)] // 各测试用到的部分不同
 
 use std::{collections::BTreeMap, fs, path::{Path, PathBuf}};
 
