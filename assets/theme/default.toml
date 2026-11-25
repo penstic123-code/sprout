@@ -899,3 +899,55 @@ scale   = 1
 padding = 0
 title   = { size = 14, weight = 400, color = "$ink2", opacity = 0.7, line_height = 1.4, max_lines = 1 }
 opacity = 1
+
+# ---- 侧边导航和编辑页（P11，design/editor.md；实验室样张 lab/editor.html）----
+# 编辑页从卡片长成整页、缩回卡片、在铺满和一半之间切换。
+[motion.page]
+ms   = 380
+ease = "out_cubic"
+
+# 侧边栏：size[0] 是收起时的宽，size[1] 是鼠标移上去展开后的宽；padding 是图标离左右边。
+[ui.sidebar]
+size    = [56, 172]
+padding = 9
+fill    = "$ui_side"
+stroke  = { color = "$ui_line", width = 1 }
+shadow  = { blur = 24, dy = 0, color = "#3E3A3518" }
+opacity = 1
+scale   = 1
+# 侧边栏的一项：size[1] 是行高；title 是展开后的字；accent 是"有待处理"的小圆点。
+[ui.sidebar_item]
+size    = [0, 38]
+radius  = 9
+padding = 10
+fill    = "$clear"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = 13, weight = 500, color = "$ink2", opacity = 1, line_height = 1.3, max_lines = 1 }
+accent  = "$red"
+opacity = 1
+scale   = 1
+[ui.sidebar_item_selected]
+fill  = "$ui_soft"
+title = { color = "$ink" }
+
+# 编辑页：size[0] 是正文栏的最大宽，padding 是正文栏离页边至少多远；
+# title 是页标题，body 是正文，tag 是顶上的路径和底下的关系。
+[ui.page]
+size    = [680, 0]
+radius  = 12
+padding = 64
+fill    = "$ui_card"
+stroke  = { color = "$ui_line", width = 1 }
+shadow  = { blur = 32, dy = 10, color = "#3E3A3518" }
+title   = { size = 34, weight = 600, color = "$ink", opacity = 1, line_height = 1.3, max_lines = 3, font = "$font_title" }
+body    = { size = 15.5, weight = 400, color = "$ink", opacity = 1, line_height = 1.85, max_lines = 0, font = "$font_body" }
+tag     = { size = 12.5, weight = 400, color = "$ink2", opacity = 1, line_height = 1.4, max_lines = 1, font = "$font_body" }
+opacity = 1
+scale   = 1
+# 正文里的小标题：title 是二级标题，body 是三级标题。
+[ui.page_heading]
+title = { size = 22, weight = 600, color = "$ink", opacity = 1, line_height = 1.45, max_lines = 0, font = "$font_title" }
+body  = { size = 17, weight = 600, color = "$ink", opacity = 1, line_height = 1.5, max_lines = 0, font = "$font_body" }
+# 挂着的那一段被删掉后留在原处的笔迹：淡到多少。
+[ui.page_ink_orphan]
+opacity = 0.32

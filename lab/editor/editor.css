@@ -1,0 +1,90 @@
+/* 编辑页样张的版面。颜色、字、尺寸都是变量，值由 vars.js 从主题填。 */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--paper); color: var(--page-body-color); font-family: var(--font); }
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; padding: 0; }
+[hidden] { display: none !important; }
+
+/* ── 侧边栏：收起只有图标，鼠标移上去展开文字，盖在聊天栏上面，不挤动版面 ── */
+#side { position: fixed; z-index: 20; left: 0; top: 0; bottom: 0; width: var(--side-w); padding: 14px var(--side-pad);
+  display: flex; flex-direction: column; gap: 4px; background: var(--side-fill); border-right: 1px solid var(--side-line);
+  overflow: hidden; transition: width var(--hover-ms) ease-out, box-shadow var(--hover-ms); }
+#side:hover, body.side-open #side { width: var(--side-w-open); box-shadow: var(--side-shadow); }
+#side .gap { flex: 1; }
+#side button { position: relative; display: flex; align-items: center; gap: 12px; height: var(--item-h); padding: 0 var(--item-pad);
+  border-radius: var(--item-r); font: var(--side-item-font); color: var(--side-item-color); white-space: nowrap; transition: background var(--hover-ms); }
+#side button svg { flex: none; }
+#side button span { opacity: 0; transition: opacity var(--hover-ms); }
+#side:hover button span, body.side-open #side button span { opacity: 1; }
+#side button:hover { background: var(--soft); }
+#side button.on { background: var(--item-on); color: var(--item-on-color); }
+#side button i { position: absolute; left: calc(var(--item-pad) + 14px); top: 9px; width: 7px; height: 7px; border-radius: 50%; background: var(--dot); }
+
+/* ── 聊天栏 ── */
+#chat { position: fixed; left: var(--side-w); top: 0; bottom: 0; width: var(--chat-w); background: var(--chat-fill);
+  border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 0 var(--chat-pad); }
+#chat .head { height: var(--chat-head-h); display: flex; align-items: center; font: var(--chat-head-font); color: var(--chat-head-color); }
+#chat .log { flex: 1; overflow: hidden; display: flex; flex-direction: column; gap: 16px; padding-top: 8px; font: var(--chat-text-font); color: var(--chat-text-color); }
+#chat .log p { margin: 0; }
+#chat .me { align-self: flex-end; max-width: var(--bubble-w); background: var(--bubble); border-radius: var(--bubble-r); padding: var(--bubble-pad); }
+#chat .input { height: var(--input-h); margin: 16px 0 20px; border-radius: var(--input-r); background: var(--input-fill); border: 1px solid var(--line);
+  display: flex; align-items: center; padding: 0 16px; font: var(--hint-font); color: var(--hint-color); }
+
+/* ── 白板一侧：画布铺满；编辑页是这一侧里的一块 ── */
+#board { position: fixed; left: calc(var(--side-w) + var(--chat-w)); top: 0; right: 0; bottom: 0; overflow: hidden; }
+#board > canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+
+#page { position: absolute; overflow: hidden; background: var(--page-fill); border: 1px solid var(--page-line);
+  box-shadow: var(--page-shadow); display: flex; flex-direction: column; }
+/* 内容按打开后的大小排版（--inner-w/-h），过渡时只被框裁着；--content 是内容的透明度 */
+#page .top, #page .scroll, #page .md { opacity: var(--content, 1); }
+#page .top { flex: none; width: var(--inner-w); height: 52px; display: flex; align-items: center; justify-content: space-between; padding: 0 14px 0 22px; }
+#page .crumbs { font: var(--page-tag-font); color: var(--page-tag-color); display: flex; gap: 8px; align-items: center; white-space: nowrap; overflow: hidden; }
+#page .crumbs b { font-weight: inherit; opacity: .55; }
+#page .crumbs span:last-child { color: var(--page-body-color); }
+#page .tools { display: flex; gap: 2px; align-items: center; }
+#page .tools .sep { width: 1px; height: 18px; background: var(--line); margin: 0 6px; }
+#page .tools button { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; color: var(--page-tag-color); transition: background var(--hover-ms); }
+#page .tools button:hover { background: var(--soft); }
+#page .tools button.on { background: var(--item-on); color: var(--item-on-color); }
+#page .scroll { flex: none; width: var(--inner-w); height: calc(var(--inner-h) - 52px); overflow-y: auto; overflow-x: hidden; }
+#page .sheet { position: relative; max-width: calc(var(--col-w) + var(--col-pad) * 2); margin: 0 auto; padding: 28px var(--col-pad) 96px; }
+#page .ink { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 2; }
+body.drawing #page .scroll { cursor: crosshair; }
+body.drawing #page [contenteditable] { caret-color: transparent; }
+
+/* 正文：Markdown 排好显示，不露符号 */
+#page [contenteditable] { outline: none; }
+#page .title { margin: 0 0 18px; font: var(--page-title-font); color: var(--page-title-color); }
+#page .body { font: var(--page-body-font); color: var(--page-body-color); }
+#page .body p { margin: 0 0 .7em; }
+#page .body h2 { margin: 1.5em 0 .4em; font: var(--h2-font); color: var(--h2-color); }
+#page .body h3 { margin: 1.2em 0 .3em; font: var(--h3-font); color: var(--h3-color); }
+#page .body ul, #page .body ol { margin: 0 0 .8em; padding-left: 1.4em; }
+#page .body li { margin: .15em 0; padding-left: .2em; }
+#page .body li::marker { color: var(--page-tag-color); }
+#page .body blockquote { margin: 1em 0; padding: .1em 0 .1em 1.1em; border-left: 2px solid var(--line); color: var(--page-tag-color); }
+#page .body code { font-family: var(--mono); font-size: .88em; background: var(--soft); border-radius: 4px; padding: .1em .35em; }
+#page .body a { color: inherit; text-decoration: none; border-bottom: 1px solid var(--line); }
+#page .body b, #page .body strong { font-weight: 650; }
+
+/* 底部：关系和反向链接 */
+#page .links { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--line); display: grid; gap: 18px; font: var(--page-tag-font); color: var(--page-tag-color); }
+#page .links h4 { margin: 0 0 8px; font: inherit; letter-spacing: .08em; }
+#page .links .row { display: flex; flex-wrap: wrap; gap: 8px; }
+#page .links .chip { display: inline-flex; gap: 6px; align-items: center; padding: 5px 11px; border: 1px solid var(--line); border-radius: 999px; color: var(--page-body-color); }
+#page .links .chip em { font-style: normal; opacity: .6; }
+#page .links .back { display: block; padding: 10px 12px; border-radius: 10px; background: var(--paper); margin-bottom: 6px; }
+#page .links .back b { display: block; color: var(--page-body-color); font-weight: 500; margin-bottom: 2px; }
+
+/* 调试：底下的 Markdown 原文 */
+#page .md { position: absolute; right: 14px; bottom: 14px; width: min(420px, 46%); max-height: 46%; overflow: auto; margin: 0; z-index: 3;
+  padding: 12px 14px; border-radius: 10px; background: var(--paper); border: 1px solid var(--line);
+  font: 12px/1.6 var(--mono); color: var(--page-tag-color); white-space: pre-wrap; }
+
+/* 设置的小菜单 */
+#menu { position: fixed; z-index: 30; padding: 6px; border-radius: 10px; background: var(--page-fill); border: 1px solid var(--line);
+  box-shadow: var(--page-shadow); font: var(--side-item-font); color: var(--page-body-color); display: flex; align-items: center; gap: 10px; }
+#menu .seg { display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--paper); }
+#menu .seg button { height: 28px; padding: 0 12px; border-radius: 6px; }
+#menu .seg button.on { background: var(--item-on); }
+#menu label { padding-left: 8px; }

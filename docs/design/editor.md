@@ -27,4 +27,4 @@
 - kb-ui：侧边栏部件、编辑页的版面；所见即所得编辑用 parley 的编辑能力，egui 只留输入法。
 - kb-app：打开、关闭、铺满 / 一半切换；路径栏复用嵌套空间（P10）的面包屑。
 - kb-domain / kb-store：笔迹挂到段落的锚点。
-- 实验室先出一版网页样张给负责人看。
+- 实验室先出一版网页样张给负责人看：`node lab/serve.mjs` 后打开 http://localhost:8642/editor.html（代码在 `lab/editor/`，截图摆拍参数见 `lab/editor/demo.js`）。
