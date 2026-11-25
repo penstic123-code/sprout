@@ -11,7 +11,7 @@ const inside = (s, x, y) => x >= s.x && y >= s.y && x <= s.x + s.w && y <= s.y +
 export function bindInput(canvas, app) {
   const hitAt = (x, y, kinds = ['item', 'tab']) => {
     const hits = app.drawer?.hits ?? [];
-    for (let i = hits.length - 1; i >= 0; i--) if (kinds.includes(hits[i].kind) && hits[i].s && inside(hits[i].s, x, y)) return hits[i];
+    for (let i = hits.length - 1; i >= 0; i--) if (kinds.includes(hits[i].kind) && hits[i].s && !hits[i].it?.fade && inside(hits[i].s, x, y)) return hits[i];
     return null;
   };
   const portAt = (x, y) => {

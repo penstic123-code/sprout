@@ -6,12 +6,14 @@ import { LOOK } from './settings.js';
 
 // frameY：id → 框视图里的中心 y（排序用）；centre：框视图内容的中心，树放在它周围。
 export function treeLayout(m, root, frameY, centre) {
-  const { col, row, deep } = LOOK.tree;
+  const { col, gap, group, deep } = LOOK.tree;
   const size = (id, k) => {
     const n = m.nodes.get(id);
     const [w, h] = n.pivot || n.hub ? LOOK.pivotCard : LOOK.card;
     return [w * k, h * k];
   };
+  // B 样子后面叠的纸往上冒出这么多：两种样子都留出来，切换时卡不挪。
+  const lift = (id, w) => (m.nodes.get(id).children?.length ? w * 0.025 * LOOK.stack : 0);
   const byY = (ids) => [...ids].sort((a, b) => (frameY.get(a) ?? 0) - (frameY.get(b) ?? 0));
   const out = new Map();
   const links = []; // [父 key, 子 key]
@@ -20,17 +22,21 @@ export function treeLayout(m, root, frameY, centre) {
   for (const c of kids) {
     const sub = m.nodes.get(c).pivot ? byY(m.nodes.get(c).children) : [];
     const top = y;
+    // 每张卡占 纸冒出的高度 + 卡高 + 空，上下两张永远不碰。
     for (const g of sub) {
       const [w, h] = size(g, deep);
-      out.set(g, { x: col * 2, y: y + (row * deep - h) / 2, w, h, k: deep });
+      const up = lift(g, w);
+      out.set(g, { x: col * 2, y: y + up, w, h, k: deep });
       links.push([c, g]);
-      y += row * deep;
+      y += up + h + gap;
     }
-    const span = Math.max(row, y - top);
     const [w, h] = size(c, 1);
-    out.set(c, { x: col, y: top + (span - h) / 2, w, h, k: 1 });
+    const up = lift(c, w);
+    const span = Math.max(up + h + gap, y - top);
+    // 父卡对着它那一列下属的中间。
+    out.set(c, { x: col, y: top + (up + span - gap - h) / 2, w, h, k: 1 });
     links.push([root, c]);
-    y = top + span + row * 0.25;
+    y = top + span + group;
   }
   const [w, h] = LOOK.pivotCard;
   out.set(root, { x: 0, y: (y - h) / 2, w, h, k: 1 });

@@ -26,6 +26,7 @@ export class Space {
   version = 0; // 可见结构变了就加一（连线的代表元素要重算）
   xfs = new Map();
   fonts = new Map(); // 枢纽 id → 下属最小标题字号
+  fade = null; // 进入框时外面的兄弟渐隐：{ items（新空间坐标里）, t }
 
   constructor(m, cam) {
     Object.assign(this, { m, cam });
@@ -55,6 +56,7 @@ export class Space {
   // ── 进入、返回：只换算相机，画面不动 ──
   enter(F) {
     const X = this.xf(this.root, F);
+    this.fade = settings.anim > 0 && this.viewT === 0 ? { items: this.leaving(F, X), t: 0 } : null;
     const c = this.cam;
     [c.x, c.y, c.zoom] = [(c.x - X.ox) / X.s, (c.y - X.oy) / X.s, c.zoom * X.s];
     this.stack.push(F);
@@ -62,9 +64,17 @@ export class Space {
     this.changed();
   }
 
+  // 进入 F 时要渐隐的：当前画面里 F 之外的元素（F 自己的下属原地接上，不用渐隐），换算到 F 的坐标。
+  leaving(F, X) {
+    return this.items().list
+      .filter((it) => it.id !== F && it.parent !== F)
+      .map((it) => ({ ...it, key: `fade:${it.key}`, fade: true, rect: { x: (it.rect.x - X.ox) / X.s, y: (it.rect.y - X.oy) / X.s, w: it.rect.w / X.s, h: it.rect.h / X.s } }));
+  }
+
   pop() {
     if (this.stack.length < 2) return false;
     const F = this.stack.pop();
+    this.fade = null;
     const X = this.xf(this.root, F);
     const c = this.cam;
     [c.x, c.y, c.zoom] = [X.ox + c.x * X.s, X.oy + c.y * X.s, c.zoom / X.s];
@@ -108,6 +118,11 @@ export class Space {
         busy = true;
       }
     }
+    if (this.fade) {
+      this.fade.t += step;
+      if (this.fade.t >= 1) this.fade = null;
+      busy = true;
+    }
     const vt = settings.view === 'tree' ? 1 : 0;
     if (this.viewT !== vt) {
       this.viewT = vt > this.viewT ? Math.min(1, this.viewT + step) : Math.max(0, this.viewT - step);
@@ -148,7 +163,7 @@ export class Space {
     const v = ease(this.viewT);
     const needT = this.viewT > 0;
     const F = this.frameItems(needT);
-    if (!needT) return { list: [...F.map.values()], links: [], v };
+    if (!needT) return { list: [...this.fading(), ...F.map.values()], links: [], v };
     const T = this.treeItems(F);
     const list = [];
     for (const key of new Set([...F.map.keys(), ...T.map.keys()])) {
@@ -160,6 +175,13 @@ export class Space {
       if (it.alpha > 0.01) list.push(it);
     }
     return { list, links: T.links, v };
+  }
+
+  // 刚进入一个框时，外面的兄弟用同样的中等速度淡出。
+  fading() {
+    if (!this.fade) return [];
+    const a = 1 - ease(this.fade.t);
+    return this.fade.items.map((it) => ({ ...it, alpha: it.alpha * a }));
   }
 
   frameItems(needGhost) {

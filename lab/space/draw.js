@@ -5,7 +5,7 @@
 import { css, parseColor } from '../color.js';
 import { polyline, roundRect } from '../geom.js';
 import { wrap } from '../text.js';
-import { elbow, sideElbow, treeElbow, roundedPath, midpoint } from './edges.js';
+import { elbow, sideElbow, treeElbow, roundedPath, midpoint, pickBundles, pickLines } from './edges.js';
 import { Batch, pencil, seedOf } from './ink.js';
 import { stackSheet } from './view.js';
 import { LOOK, settings } from './settings.js';
@@ -59,7 +59,7 @@ export class Drawer {
   // ── 背景：进到某个框里时，整个画布就是那张纸 ──
   inside() {
     const R = this.space.root;
-    if (!R) return;
+    if (!R || !settings.tint) return;
     const { bg } = this.pal(R);
     this.ctx.fillStyle = css(bg, this.solidity(R) * 0.3); // 很淡：只提示"在这张纸里"，不让画面发暗
     this.ctx.fillRect(0, 0, this.cam.w, this.cam.h);
@@ -75,13 +75,14 @@ export class Drawer {
     // 合并的线压在框下面：框外的线不从框面上穿过去。
     // 树状图里只画最右一列之间的合并线（括号在树外侧）；上一层之间的会横穿下一列，不画。
     const inner = (g) => byKey.get(g.a)?.level === 2 && byKey.get(g.b)?.level === 2;
-    const bundles = v > 0.5 ? routes.bundles.filter(inner) : routes.bundles;
+    const shown = pickBundles(routes.bundles, settings.bundleBudget, hover);
+    const bundles = v > 0.5 ? shown.filter(inner) : shown;
     this.bundles(bundles.filter((g) => !inner(g)), scr, byKey, v > 0.5 ? route : null);
     for (const it of list) if (it.kind === 'frame' && this.visible(scr.get(it.key))) this.frame(it, scr.get(it.key));
     // 框里两张收起的卡之间的合并线画在纸面上。
     this.bundles(bundles.filter(inner), scr, byKey, v > 0.5 ? route : null);
     if (links.length) this.treeLinks(links, scr, byKey, v);
-    this.lines(routes.lines, scr, byKey, route);
+    this.lines(pickLines(routes.lines, settings.cardLines, hover), scr, byKey, route);
     // 先画外层下属，再画框里的下属（压在上面）。
     for (const lvl of [0, 1, 2]) {
       for (const it of list) {
