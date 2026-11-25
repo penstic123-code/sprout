@@ -39,9 +39,10 @@ fn organize_topic(tag: &str, clusters: &[usize]) -> Run {
     let settings = Settings::load(Some(&dir)).unwrap();
     organize(engine.clone(), Arc::new(FakeOrganize), &settings, &std::sync::atomic::AtomicBool::new(false)).unwrap();
     let s = engine.store().sessions().unwrap().into_iter().find(|s| s.title == SESSION_TITLE).unwrap();
-    let last = engine.store().messages(s.id).unwrap().pop().unwrap();
-    let held = last.blocks.iter().enumerate().filter_map(|(i, b)| if let Block::Proposal { tool, input, .. } = b { (tool == "propose_topic").then(|| (i, serde_json::from_str(input).unwrap())) } else { None }).collect();
-    Run { engine, dir, topic, message: last.id.to_string(), held }
+    // 没有提议时整理不往会话里写，没有最后一条消息。
+    let last = engine.store().messages(s.id).unwrap().pop();
+    let held = last.iter().flat_map(|m| &m.blocks).enumerate().filter_map(|(i, b)| if let Block::Proposal { tool, input, .. } = b { (tool == "propose_topic").then(|| (i, serde_json::from_str(input).unwrap())) } else { None }).collect();
+    Run { engine, dir, topic, message: last.map(|m| m.id.to_string()).unwrap_or_default(), held }
 }
 
 fn members(r: &Run, topic: Id) -> usize {
