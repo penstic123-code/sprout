@@ -14,9 +14,8 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 | 白板文字排版 | parley | 0.13.0 | 排好的字形交给 vello 画 |
 | 界面控件（聊天栏、按钮、菜单、列表、面板） | 自绘：`kb-ui` + taffy 排版，经同一个 vello 画出 | taffy 0.16.0 | 与白板同一套主题、同一套动效 |
 | 文字输入框（只有它） | egui + egui-wgpu + egui-winit | 0.37.0 | 需要 Rust 1.95 以上；框由 kb-ui 画（主题 `[ui.input]`），egui 只打字（透明、无边框）；卡片上的编辑框同理 |
-| Markdown 解析 | pulldown-cmark | 0.13.6 | |
 | 数据库、全文搜索 | rusqlite（bundled，FTS5） | 0.43.0 | |
-| 图、空间索引 | petgraph / rstar | 0.8.3 / 0.14.0 | |
+| 空间索引 | rstar | 0.14.0 | 只有 kb-scene 用；图算法（社区发现等）在 kb-graph 里自己写，不用 petgraph |
 | 异步、并行 | tokio / rayon | 1.54 / 1.12 | tokio 只管网络 |
 | 文件监听 | notify | 9.0.0 | |
 | 快照发布 | arc-swap | 1.9.5 | |
@@ -43,11 +42,11 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 
 | crate | 只做一件事 | 依赖 |
 |---|---|---|
-| `kb-domain` | 类型和纯规则：节点、四种关系、视觉实例、区域、笔迹、组件数据、消息内容块、`Change`（原子改动）及其逆操作、快照类型、存储接口（trait） | 只有 serde |
+| `kb-domain` | 类型和纯规则：节点、四种关系、视觉实例、区域、笔迹、组件数据、消息内容块、`Change`（原子改动）及其逆操作、快照类型、存储接口（trait） | serde、aho-corasick（纯算法，标题自动链接用） |
 | `kb-settings` | 分层设置：编进程序的默认值 + 知识库 `settings.toml` 逐项覆盖；表递归合并的唯一规则（主题分层也用它） | 无内部依赖 |
 | `kb-theme` | 读主题文件，分层合并，算出最终样式 | settings |
-| `kb-store` | Markdown 读写、SQLite、单一写入线程、操作日志、重建索引、文件监听 | domain、settings |
-| `kb-command` | 命令注册表；命令 → 一组 `Change`；版本检查、撤销、发布快照；历史回放缓存（每个 `Engine` 一份）；空间父级的一致（`nest.rs`，每次规划后 `follow`） | domain、settings、layout |
+| `kb-store` | Markdown 读写、SQLite、单一写入线程、操作日志、重建索引、文件监听；快照的发布处（`feed.rs`，ArcSwap，写入线程是唯一发布者） | domain、settings |
+| `kb-command` | 命令注册表；命令 → 一组 `Change`；版本检查、撤销；历史回放缓存（每个 `Engine` 一份）；空间父级的一致（`nest.rs`，每次规划后 `follow`） | domain、settings、layout |
 | `kb-layout` | 布局算法注册表（纯函数：节点和边进，坐标出） | domain |
 | `kb-graph` | 图算法：社区发现、多层枢纽、主题匹配（纯函数：id 和带权边进，分组出；用哪些边、阈值多少由 kb-ai 的整理定） | domain |
 | `kb-scene` | 快照 + 视口 + 主题 → 绘制清单（`DrawList`）；LOD 规则；皮肤装饰；铅笔笔触；组件注册表；命中检测 | domain、theme、motion、layout（组件里的布局） |
@@ -98,7 +97,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 | Tokio | 模型流式请求、MCP | 直接写库 |
 | Rayon | 布局、索引重建、历史回放；输入是不可变快照 | 直接写库 |
 
-- 快照是 `ArcSwap<Arc<WorldSnapshot>>`，按区域分块，写入时只复制被改的区域。
+- 快照是一整份 `Snapshot`，放在 kb-store `feed.rs` 的 `ArcSwap` 里；每次写入后写入线程克隆整份发布（欠账，见 [roadmap.md](roadmap.md)），读的人不等锁。
 - 拖动卡片时位置只存在 UI 的临时状态里，松手才发一次 `move`（一个 batch）。发出后到这次写入的快照回来之前，卡片按预览位置画（乐观的临时状态）；有请求没做完时界面不换快照，等命令线程的完成事件一起换，免得预览和新位置叠加一帧。
 - 搜索用只读连接（WAL 下不挡写入）。
 - **不卡顿规则**（负责人：整体使用时不能有一丝卡顿和停帧）：界面线程上不做任何和数据量成正比的活——逐个实例合并样式、建索引、扫全部关系、解析全部笔记、释放整份快照都不行。这类活是（快照、主题、视图状态）的纯函数，交给后台计算，做好之前界面照旧画上一份（白板画缓存里那份快照，级别差一级的样式由 kb-motion 的过渡盖住）；写入、搜索、整理布局走命令线程。门槛由 `scripts/perf-gate.ps1` 量：一万节点的一段使用过程，界面线程每帧最大 ≤ 16 ms、P99 ≤ 8 ms。
@@ -124,7 +123,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 
 ## 5. 测试
 
-只留四类，都在 `kb-store` / `kb-command` 的集成测试里。P2 结束时写好，之后每个阶段收尾跑一次。
+必保的是下面四类，之后每个批次收尾跑一次。除此之外各 crate 里还有按需写的测试（`tests/` 目录和 `*_tests.rs`，数量以仓库为准）；新加的只写修一个问题真正需要的。
 
 | 测试 | 内容 |
 |---|---|
@@ -134,3 +133,10 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 | 崩溃恢复 | 在写入流程的每一步之间强制中断，重启后 pending 操作被重做，Markdown 与 SQLite 一致 |
 
 外观不写自动化测试，靠 P1、P4 的负责人确认。
+
+## 6. 已定、待施工
+
+两条 2026-11-25 的决定，理由见 [decisions.md](decisions.md)；代码还没动，施工入口在 [roadmap.md](roadmap.md)。
+
+- **kb-text（排版和编辑）**：新建叶子 crate，只放 parley 的排版和编辑状态（段落排版、命中测试、光标和选区），纯 CPU，不碰 GPU 和窗口。kb-render 用它出字形和量字（`Measurer` 挪过去），kb-ui 用它画编辑页的光标和选区，egui 只留输入法事件。parley 只许出现在 kb-text，`scripts/check-deps.ps1` 把 kb-text 列为 kb-ui、kb-render 可依赖的叶子。白板卡片的折行仍用 kb-scene 的估宽（每帧要快），编辑页和放大成页面后用真排版。
+- **Markdown 块模型**：kb-domain 新加一个模块，统一解析块（段落、标题、列表、引用、代码、图片行），用 pulldown-cmark（关掉默认特性），并加进 kb-domain 的依赖白名单（届时上面 kb-domain 一行的依赖和 check-deps 同步改）。检索分块、卡片内容槽、聊天、双链、编辑页笔迹的段落锚点都从这个模块取。

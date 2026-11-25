@@ -5,23 +5,22 @@ Change 两层、写入流程、撤销、并发冲突。线程模型见 [architec
 ## 4.1 两层结构
 
 ```
-命令（可扩展）  create / patch / connect / place / move / style / draw / focus /
-               update_progress / search / read / preview / batch / verify / undo
+命令（可扩展）  清单和参数以 `kb <知识库文件夹>`（不带命令）打印的帮助为准，
+               它由各命令自己声明的 schema 生成，这里不抄
       ↓ plan(快照, 参数) → Vec<Change>
-Change（封闭、很少）  Note / Instance / Region（P2 已做）；Stroke / Component / Block 用到时再加。
-                     每个 Change 同时带"改前"和"改后"（新建、删除就是一边为空），逆操作 = 两边对调
+Change（封闭、很少）  Note / Instance / Region / Session / Message / Component / Stroke / Review
+                     （kb-domain `change.rs`）。每个 Change 同时带"改前"和"改后"（新建、删除就是一边为空），逆操作 = 两边对调
 ```
 
 - 撤销、审计、崩溃恢复只在 `Change` 这一层实现。每个 `Change` 自带逆操作。
 - 命令只负责把意图翻译成一组 `Change`。所以新命令自动拥有撤销、日志、CLI、MCP、AI 工具。
 - `batch` 把多个命令的 `Change` 合成一次操作，要么全成要么全不成。
-- `preview` 和 `verify` 只执行 `plan`，不写入。
 
-只读和整理用的命令：`read_canvas { canvas_id, rev }`（历史版本）、`list`（按状态列卡）、`suggest`（写建议关系，AI 对话默认排除，只给整理会话用）、`search`（混合检索，`mode` 可选 text）。整理的大改动：`merge`、`supersede`、`propose_topic`（整理会话里只记成待确认），`accept`（用户确认一条待确认）、`decline`（用户拒绝一条：不执行，只把那块记成已拒绝，整理不再重提；撤销还原）；做法见 [organize.md](organize.md)。`Engine::preview` 只算 plan 不写入。
+整理的大改动（`merge`、`supersede`、`propose_topic`、`accept`、`decline`）的做法见 [organize.md](organize.md)。`Engine::preview` 只算 plan 不写入。
 
 ## 4.2 一次写入的流程
 
-1. 调用方带 `operation_id`、`expected_revision`、`actor`（user / ai / cli / mcp）、`session_id`。
+1. 调用方带 `operation_id`、`expected_revision`、`actor`（user / ai / cli / mcp / external）、`session_id`。
 2. 写入线程核对版本。不一致就返回冲突和对象当前概要，不写。
 3. 在一个 SQLite 事务里写 `op_log`（状态 pending，含完整的正向和逆向改动）和 SQLite 侧的改动。
 4. 写 Markdown：临时文件 + 重命名。
@@ -32,3 +31,11 @@ Change（封闭、很少）  Note / Instance / Region（P2 已做）；Stroke / 
 撤销是一次新的操作：应用目标操作的逆向改动。如果之后有别的操作改过同一对象，返回冲突，不强撤。
 
 用户在别的编辑器里改、建、删、改名了 `notes/` 下的 Markdown：`notify` 发现，200 ms 没有新事件后扫描，按内容哈希忽略自己写的，其余作为 `actor = external` 的操作走同一条写入路径（进日志，可以撤销）。改名靠 frontmatter 里的 id 认出，文件名成为新标题。启动时只重写戳（路径 + 内容哈希 + 双链解析结果）变了的笔记的索引。派生表带版本号，版本不符就整批重建。没有 id 的 `.md`（新建的，或者 frontmatter 里没写 id）在启动和扫描时补上 id，正文不动，作为 external 操作进日志，撤销即还原原文，并把原文哈希记进 `declined` 表（重启后也不再收编），重做写回原来的文件名；新标题出现时，指向它的悬空双链立刻连上。
+
+## 4.3 命令权限（已定、待施工）
+
+负责人 2026-11-25 定，理由见 [decisions.md](../decisions.md)。
+
+- `accept`、`decline`、`review`、`confirm_relation`、`reject_relation`、`undo`、`redo` 只有用户本人能用（`Actor::User` 或 `Actor::Cli`）；聊天 AI、整理 AI、MCP 都不能调，夹在 `batch` 里调也不行。
+- 权限是 `Command` 上的一个标记，唯一的来源。kb-ai 的 `tools_exclude` 和 kb-mcp 的 `EXCLUDE` 改成从这个标记推出来，不再各自维护名单。
+- 现在的代码还是两份名单（`kb-ai/src/settings.rs` 的 `tools_exclude`、`kb-mcp/src/server.rs` 的 `EXCLUDE`），施工见 [roadmap.md](../roadmap.md) 包 2。
