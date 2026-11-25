@@ -39,9 +39,9 @@ Knowledge Engine 程序入口。
 
 | 文件 | 行数 | 说明 |
 |---|---|---|
-| `src/ai.rs` | 174 | AI 接在命令线程上（ops.rs 调用）：读设置、取密钥、造模型接入和会话循环；读最近的会话； |
+| `src/ai.rs` | 186 | AI 接在命令线程上（ops.rs 调用）：读设置、取密钥、造模型接入和会话循环；读最近的会话； |
 | `src/background.rs` | 112 | 后台算、界面取：和数据量成正比的活（裁剪缓存重建、聚焦排布）不许落在界面线程上（architecture.md 第 3 节）。 |
-| `src/bench.rs` | 263 | 离屏基准（`kb-app --fake --bench --nodes 10000`）：不开窗口，按一段写好的使用过程一帧一帧量界面线程。 |
+| `src/bench.rs` | 294 | 离屏基准（`kb-app --fake --bench --nodes 10000`）：不开窗口，按一段写好的使用过程一帧一帧量界面线程。 |
 | `src/bend_shots.rs` | 75 | bend 包的离屏截图（`kb-app --bend-shots <目录>`，design/line-bend.md）：一条线弯之前（鼠标在中点出把手）、 |
 | `src/board_bar.rs` | 133 | 白板右上角的工具条（kb-ui 画）：搜索框、树状图切换和聚焦按钮；聚焦时下面多一行：返回、层数、关系筛选。 |
 | `src/board_page.rs` | 344 | 白板页面：白板专属的状态（手势、编辑、拖动预览、工具条、面包屑、线按钮、提议、调色盘、手绘）和它的 `Page` 实现： |
@@ -74,15 +74,15 @@ Knowledge Engine 程序入口。
 | `src/measure.rs` | 12 | kb-ui 量字宽的接口接到 kb-render 的 Measurer 上：量的和画的是同一套排版。 |
 | `src/nav.rs` | 105 | 白板上的镜头和跳转：搜索跳到一张卡、Esc、飞进 / 飞出框（camera.rs 管路径和换坐标系）、聚焦开关、 |
 | `src/note_edit.rs` | 46 | 线上的批注输入框：egui 输入框盖在线的中点上（衬底由白板铺），跟着平移缩放走，照卡片编辑（edit.rs）的做法。 |
-| `src/ops.rs` | 495 | 界面发出的写入：一个命令线程执行（UI 线程不写盘、不等写入，architecture.md 第 3 节）。 |
-| `src/organize_timer.rs` | 33 | 每日整理的定时检查（chat-ai.md「每日整理」）：不是独立线程，由命令线程（ops.rs）的 `recv_timeout` 每隔 `TICK` 调一次 `tick`。 |
+| `src/ops.rs` | 500 | 界面发出的写入：一个命令线程执行（UI 线程不写盘、不等写入，architecture.md 第 3 节）。 |
+| `src/organize_timer.rs` | 98 | 每日整理的定时检查（chat-ai.md「每日整理」）。检查由命令线程（ops.rs）做：按截止时刻每隔 `TICK` 看一眼钟， |
 | `src/os_motion.rs` | 21 | 系统"减少动态效果"开关：Windows 的"显示动画"设置（设置 > 辅助功能 > 视觉效果 > 动画效果）。 |
 | `src/p5b_shots.rs` | 100 | P5 包 ②③ 的离屏截图（`kb-app --p5b-shots <目录>`）：白板上的进度组件（七种风格）、聊天里的进度卡、 |
 | `src/p6_shots.rs` | 109 | P6 的离屏截图（`kb-app --p6-shots <目录>`）：连线样式（七种风格）、预算超出时的聚合线、 |
 | `src/p7b_shots.rs` | 83 | P7b ① 的离屏截图（`kb-app --p7b-shots <目录>`）：建议关系的淡虚线（七种风格）、悬停在建议线上出的确认 / 拒绝按钮、 |
 | `src/p7b2_shots.rs` | 82 | P7b ②③④ 的离屏截图（`kb-app --p7b2-shots <目录>`）： |
 | `src/page.rs` | 68 | 页面接口：窗口外壳（window.rs）把事件和每一帧交给当前页面；`pages` 是那张页面表。白板是唯一的页面（board_page.rs）。 |
-| `src/paint_bar.rs` | 160 | 调色盘（kb-ui 画）：选中卡片时，选区下方跟着一小块，两排：上排纸色（纸白 = 清掉颜色，再是主题 [paint] papers）， |
+| `src/paint_bar.rs` | 161 | 调色盘（kb-ui 画）：选中卡片时，选区下方跟着一小块，两排：上排纸色（纸白 = 清掉颜色，再是主题 [paint] papers）， |
 | `src/paint_shots.rs` | 69 | 调色盘的离屏截图（`kb-app --paint-shots <目录>`）：选中并排的三张卡，选区下方出调色盘； |
 | `src/paper_shots.rs` | 103 | 纸卡片的离屏截图（`kb-app --paper-shots <目录>`）：定稿样张（docs/design/refs/directions/chosen.html）那一块白板—— |
 | `src/proposal_bar.rs` | 57 | 白板上提议虚线框的两个小字按钮（kb-ui 画）：框的右上角、压在边线上，"确认""拒绝"两个字，没有底色块。 |
@@ -293,8 +293,8 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 
 | 文件 | 行数 | 说明 |
 |---|---|---|
-| `src/device.rs` | 22 | wgpu 实例和无窗口设备。只开 Vulkan 和 DX12（plan.md 第 1 节、实验 8.1）： |
-| `src/encode.rs` | 83 | 图元 → vello 场景，一种图元一段。 |
+| `src/device.rs` | 26 | wgpu 实例和无窗口设备。只开 Vulkan 和 DX12（plan.md 第 1 节、实验 8.1）： |
+| `src/encode.rs` | 145 | 图元 → vello 场景，一种图元一段。 |
 | `src/fonts.rs` | 24 | 程序自带的字体：编进程序，注册到 parley 的字体库里，主题里按名字（"PB Hand"）就能用。 |
 | `src/images.rs` | 204 | 位图（`Prim::Image`）：后台线程解码、按显示尺寸缩小、有上限的缓存。 |
 | `src/lib.rs` | 13 | DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系、主题。 |
@@ -338,7 +338,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 |---|---|---|
 | `src/anchor.rs` | 40 | 连接点：悬停的卡四边中点（route.rs 的走线就从这四个点出发）各一个小墨点；从点上按下、拖到另一张卡上就连线。 |
 | `src/basis.rs` | 93 | 只随（主题版本、快照版本）变的派生数据：区域和实例的样式覆盖、每个节点的内容槽、层级树、树的配色。 |
-| `src/board.rs` | 849 | 白板这一帧：快照 + 视口 + 主题 → 绘制清单。 |
+| `src/board.rs` | 854 | 白板这一帧：快照 + 视口 + 主题 → 绘制清单。 |
 | `src/budget.rs` | 29 | 连线预算（roadmap P6 包 ⑥）：屏幕上同时画的连线有上限（主题 [edge] budget）。 |
 | `src/components/mod.rs` | 39 | 组件注册表（design/extending.md）：加一种组件 = 新建 `components/<名>.rs` + 在 ALL 里加一行 + 主题加 `[component.<名>]`。 |
 | `src/components/progress.rs` | 66 | 进度组件怎么画（roadmap P5 包 ②）：一张小卡，标题一行；有明确分母时右上角写"2 / 5"、下面一条进度条， |
@@ -346,12 +346,12 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/content.rs` | 132 | 一个节点能拿出来的内容槽（design/visual.md 5.2a）：标题、副标题、正文、清单、图片、来源、公式、数量。 |
 | `src/cull.rs` | 42 | 白板的后台缓存（roadmap P8 包 ①、design/space-build.md「两层裁剪」）：嵌套空间（space.rs）和只随快照、主题变的派生数据（basis.rs）。 |
 | `src/doodle.rs` | 54 | 线描小图标（主题 [doodle.*]）怎么画：和卡片边框同一支笔（pencil.rs），所以整个程序看着是一个人画的。 |
-| `src/draw.rs` | 92 | 绘制清单：渲染器唯一认识的东西。坐标全是屏幕物理像素，颜色是算好的 sRGB 0–1。 |
+| `src/draw.rs` | 93 | 绘制清单：渲染器唯一认识的东西。坐标全是屏幕物理像素，颜色是算好的 sRGB 0–1。 |
 | `src/edge.rs` | 200 | 连线：压在节点下面，从面对面的两个连接点出发，走带圆角的横平竖直折线（走法在 route.rs）或一道光滑的弧。 |
 | `src/edge_hit.rs` | 112 | 连线的命中：上一帧画出来的、能用 connect 改的线（语义关系，屏幕坐标），鼠标离哪条最近、又在容差内。 |
-| `src/frame.rs` | 211 | 枢纽的两种形态（design/space.md 规则 1、2、7；样子全在主题 [frame]）：展开的框、收起的纸叠。 |
+| `src/frame.rs` | 207 | 枢纽的两种形态（design/space.md 规则 1、2、7；样子全在主题 [frame]）：展开的框、收起的纸叠。 |
 | `src/highlight.rs` | 16 | 马克笔一笔：压在一行字下面的一道色块，略斜、两头不齐（手划过去的）。 |
-| `src/hit.rs` | 52 | 命中检测：屏幕点、屏幕框落在哪些节点上。按上一帧画出来的矩形建 R 树， |
+| `src/hit.rs` | 62 | 命中检测：屏幕点、屏幕框落在哪些节点上。按上一帧画出来的矩形建 R 树， |
 | `src/ink/fit.rs` | 79 | 笔迹的采样、平滑、曲线拟合（规则，不画）。拖动时 `push` 按间距取点；抬笔时 `finish` 平滑再简化（Ramer–Douglas–Peucker）， |
 | `src/ink/follow.rs` | 97 | 语义笔迹（规则，不画）：笔迹首尾够近就是一个圈，圈里的卡记成成员；之后卡移动，圈按成员当前位置重建。 |
 | `src/ink/index.rs` | 50 | 笔迹的空间索引：每条笔迹切成线段放进 R 树（世界坐标）。橡皮擦问"这附近有哪几条"， |
@@ -368,10 +368,10 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/painter.rs` | 151 | 画笔：皮肤、装饰、内容槽通过它画东西，它把结果记成图元。和实验室 lab/painter.js 一一对应： |
 | `src/paper.rs` | 26 | 纸面：底色 + 底纹（[global] texture），同实验室 lab/paper.js。 |
 | `src/path.rs` | 252 | 标准几何：轮廓 = 一串首尾相接的直线段和圆弧。填充和铅笔描边都从同一份轮廓来， |
-| `src/pencil.rs` | 230 | 铅笔笔触：把一条标准轮廓画成 1–3 遍细线。每遍有固定的小错位和更淡的颜色， |
+| `src/pencil.rs` | 233 | 铅笔笔触：把一条标准轮廓画成 1–3 遍细线。每遍有固定的小错位和更淡的颜色， |
 | `src/proposal.rs` | 31 | 待确认的新主题在白板上的样子：成员外面一圈淡虚线（主题 [frame.proposal]）。 |
 | `src/route.rs` | 64 | 连线怎么走（规则，不画；design/visual.md「连线和关系」）。 |
-| `src/sheet.rs` | 69 | 一张纸（visual-language.md「材质」）：从下到上环境影、接触影、厚度、纸色、扫描纸纹、纸外缘。 |
+| `src/sheet.rs` | 65 | 一张纸（visual-language.md「材质」）：从下到上环境影、接触影、厚度、纸色、扫描纸纹、纸外缘。 |
 | `src/skins/backs.rs` | 27 | 叠放卡组（皮肤 stack）：后面压着两张同样的纸，每张都是整张纸（sheet::paint：厚度、影子、纸外缘，不铺纸纹，纸色 fill2）， |
 | `src/skins/band.rs` | 41 | 色带页眉：顶部一条 band 高的实心带（fill2，跟着上边圆角），标题反白写在带里（字色取卡片底色）——编辑排版里的栏目条。 |
 | `src/skins/gutter.rs` | 49 | 代码卡：左边一条 band 宽的行号栏（fill2 桌面色：纸上挖了个洞看见桌面），分隔线 + 行号，行距和正文一样。 |

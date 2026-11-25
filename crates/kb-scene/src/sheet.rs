@@ -47,11 +47,7 @@ pub fn paint(p: &mut Painter, rect: Rect, s: &NodeStyle, fill: Rgba, grain: bool
         p.grain(&path::round_rect(x0, y0, x1, y1, r), s.grain, s.grain_size, s.grain_max);
     }
     if s.edge.width > 0.0 {
-        if s.edge.dash.is_solid() {
-            Pen { pencil: p.pencil, color: fade(s.edge.color), width: s.edge.width * k, dpr: p.dpr, seed: p.seed }.border(p.out, rect, r, k, false);
-        } else {
-            p.line(&path::round_rect(x0, y0, x1, y1, r), s.edge.color, s.edge.width * k, s.edge.dash.0, 0);
-        }
+        Pen { pencil: p.pencil, color: fade(s.edge.color), width: s.edge.width * k, dpr: p.dpr, seed: p.seed }.border(p.out, rect, r, k, false, s.edge.dash.0);
     }
 }
 

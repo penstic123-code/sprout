@@ -196,6 +196,11 @@ impl Board {
         self.cull.as_deref()
     }
 
+    /// 这个实例是不是框（里面装着别的卡），按正在画的缓存答（`SpaceView::at` 按 id 查，不扫全部实例）；缓存里没有就不是。
+    pub fn is_frame(&self, id: Id) -> bool {
+        self.drawn().and_then(|c| c.spaces.at.get(&id).map(|&k| c.spaces.items[k].frame.is_some())).unwrap_or(false)
+    }
+
     /// 屏幕点下最上面的实例（按上一帧画的位置）。
     pub fn top(&self, p: Point) -> Option<Id> {
         self.index.top(p)
@@ -789,7 +794,7 @@ impl Board {
         if let Some(m) = ui.marquee {
             // 框选的框和套索同一种线（[stroke.lasso]）：卡片是纸、选中不再靠描边，框选的框不能借卡片的样子。
             let sel = &theme.stroke.lasso;
-            Pen { pencil: &theme.pencil, color: sel.color.0, width: sel.width * dpr, dpr, seed: 0 }.border(&mut items, m, 0.0, dpr, true);
+            Pen { pencil: &theme.pencil, color: sel.color.0, width: sel.width * dpr, dpr, seed: 0 }.border(&mut items, m, 0.0, dpr, true, [0.0, 0.0]);
         }
         // 当前框的内容缩到视口的 exit 倍以下，或者当前框没了：报退出。
         let exit = lost || sp.spaces[cur].owner.is_some_and(|o| {

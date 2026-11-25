@@ -39,7 +39,7 @@ pub fn offset(p: &Prim, d: Point) -> Prim {
     let pts = |v: &[Point]| v.iter().map(|p| [p[0] + d[0], p[1] + d[1]]).collect();
     match p {
         Prim::Fill { rect, radius, color } => Prim::Fill { rect: r(rect), radius: *radius, color: *color },
-        Prim::Stroke { rect, radius, color, width } => Prim::Stroke { rect: r(rect), radius: *radius, color: *color, width: *width },
+        Prim::Stroke { rect, radius, color, width, dash } => Prim::Stroke { rect: r(rect), radius: *radius, color: *color, width: *width, dash: *dash },
         Prim::Line { points, color, width } => Prim::Line { points: pts(points), color: *color, width: *width },
         Prim::Poly { rings, color } => Prim::Poly { rings: rings.iter().map(|g| pts(g)).collect(), color: *color },
         Prim::Area { rings, paint } => {

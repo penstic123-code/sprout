@@ -4,7 +4,7 @@
 //! 撤销 / 重做的历史也在这个线程里，按"一次动作"为单位；AI 的一整轮（`Record`）也作为一组记进来。
 //! 聊天的读写（读历史、建会话、存密钥、换模型）也在这里做，界面线程不碰磁盘；AI 怎么接在 ai.rs。
 
-use std::{path::PathBuf, sync::{Arc, atomic::{AtomicBool, Ordering}, mpsc::{self, RecvTimeoutError}}, thread};
+use std::{path::PathBuf, sync::{Arc, mpsc::{self, RecvTimeoutError}}, thread};
 
 use kb_ai::TurnHandle;
 use kb_command::{Ctx, Engine};
@@ -65,6 +65,8 @@ pub enum Request {
     Accept { message: Id, index: usize },
     /// 拒绝整理留下的一条待确认（同 Accept 的参数）。
     Decline { message: Id, index: usize },
+    /// 整理线程跑完送回来的整轮操作 id（内部请求，界面不发）：记成一次动作，回 Sessions。
+    Organized(Vec<String>),
     /// 关窗口时 Ops 的 drop 发的：命令线程退出（不回复）。
     Quit,
 }
@@ -102,14 +104,12 @@ pub enum Reply {
 pub struct Ops {
     tx: mpsc::Sender<Request>,
     worker: Option<thread::JoinHandle<()>>,
-    cancel: Arc<AtomicBool>,
 }
 
 impl Drop for Ops {
-    /// 关窗口：cancel 让正在跑的整理在当前一步停下，再让命令线程做完手上的请求后退出，并等它。
+    /// 关窗口：命令线程做完手上的请求，让正在跑的整理在当前一步停下并等它，再退出；这里等命令线程。
     /// 已发出的拖动、编辑都会写完，知识库随之正常关掉，不靠进程退出时被硬杀。
     fn drop(&mut self) {
-        self.cancel.store(true, Ordering::Relaxed);
         let _ = self.tx.send(Request::Quit);
         if let Some(w) = self.worker.take() {
             let _ = w.join();
@@ -122,30 +122,28 @@ impl Ops {
     /// wake：AI 一轮里每来一个事件调用一次（界面醒来取事件）。
     pub fn spawn(engine: Arc<Engine>, vault: PathBuf, reply: impl Fn(Reply) + Send + 'static, wake: Arc<dyn Fn() + Send + Sync>) -> Self {
         let (tx, rx) = mpsc::channel();
-        let cancel = Arc::new(AtomicBool::new(false));
-        let cancel_w = cancel.clone();
+        let back = tx.clone();
         let worker = thread::spawn(move || {
             let ai = Ai::new(engine.clone(), vault.clone(), wake);
-            let mut w = Worker { engine, ai, vault, undo: Vec::new(), redo: Vec::new() };
+            let mut w = Worker { engine, ai, vault, undo: Vec::new(), redo: Vec::new(), timer: organize_timer::Timer::new() };
             // 第一件事：收拾空间（旧库第一次打开是把有包含关系的卡收进各自的框，一次可撤销的动作；之后没有要动的就不写）。
             // 放在命令线程上，打开知识库不用等它。
             w.act("settle", json!({}));
-            // 每日整理的定时器也在这里：等请求最多等一个 TICK，等空了就看一眼钟（整理期间请求排队，跑完再处理）。
+            // 每日整理的定时检查也在这里：等请求最多等到下一次看钟，每处理完一个请求或等到时刻都看一眼（按截止时刻，不靠超时）。
+            // 整理本身在整理线程上跑（organize_timer.rs），期间请求照常处理；跑完它发 Organized 回来。
             loop {
-                match rx.recv_timeout(organize_timer::TICK) {
+                match rx.recv_timeout(w.timer.wait()) {
                     Ok(Request::Quit) | Err(RecvTimeoutError::Disconnected) => break,
                     Ok(req) => reply(w.handle(req)),
-                    Err(RecvTimeoutError::Timeout) => {
-                        if let Some(ops) = organize_timer::tick(&w.engine, &w.vault, &w.ai.settings().ai, &cancel_w) {
-                            w.record(ops);
-                            reply(Reply::Sessions(w.ai.sessions(), w.ai.proposals()));
-                        }
-                    }
+                    Err(RecvTimeoutError::Timeout) => {}
                 }
+                let back = back.clone();
+                w.timer.check(&w.engine, &w.vault, w.ai.organize_settings(), move |ops| _ = back.send(Request::Organized(ops)));
             }
+            w.timer.stop();
             // w 在这里释放：手里是命令层的最后一个强引用时，知识库就在这个线程上关掉（停监听、等写入线程）。
         });
-        Self { tx, worker: Some(worker), cancel }
+        Self { tx, worker: Some(worker) }
     }
 
     pub fn send(&self, req: Request) {
@@ -160,6 +158,8 @@ struct Worker {
     /// 每一项是一次动作的操作 id（按发生顺序）。
     undo: Vec<Vec<String>>,
     redo: Vec<Vec<String>>,
+    /// 每日整理：下次看钟的时刻、正在跑的整理线程。
+    timer: organize_timer::Timer,
 }
 
 impl Worker {
@@ -223,6 +223,11 @@ impl Worker {
             Request::Decline { message, index } => {
                 self.act("decline", json!({ "message": message, "index": index }));
                 return Reply::Proposals(self.ai.proposals());
+            }
+            Request::Organized(ops) => {
+                self.timer.finished();
+                self.record(ops);
+                return Reply::Sessions(self.ai.sessions(), self.ai.proposals());
             }
             Request::Quit => {}
         }

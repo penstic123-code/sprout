@@ -1,9 +1,9 @@
 //! 离屏基准（`kb-app --fake --bench --nodes 10000`）：不开窗口，按一段写好的使用过程一帧一帧量界面线程。
 //! 过程：打开 → 卡片级平移 → 从卡片一路缩到全景再放回来（三级、地图各层都过）→ 点级平移 → 选中 500 张卡拖动、
 //! 松手（发布一份新快照）→ 聚焦一张卡、再退出 → 跳到搜索结果（远处的一张卡）→ 进一个框放大、再退回根空间放大
-//! （进出框的相机归界面，这里直接换当前空间）。另量一段没整理过的平铺一万张（`fake::flat`）的全景平移，单独报，不算进门槛
+//! （进出框的相机归界面，这里直接换当前空间）→ 一下一下按键缩到全景再放回来。另量一段没整理过的平铺一万张（`fake::flat`）的全景平移，单独报，不算进门槛
 //! （design/space-build.md「两层裁剪」第 6 条：过不了就报回来，真正的解是整理长出枢纽）。和真窗口一样走后台重建（background.rs）。
-//! 一帧 = 白板出绘制清单 + 渲染提交（界面线程的活）；报整段的 P50 / P99 / 最大毫秒，两种窗口尺寸。另报提交后 GPU 还要画多久（不算门槛）。
+//! 一帧 = 白板出绘制清单 + 渲染提交（界面线程的活）；报整段的 P50 / P99 / 最大毫秒，两种窗口尺寸。另报提交后 GPU 还要画多久（不算门槛；每帧等 GPU 画完再下一帧，CPU 和 GPU 串行，真窗口里两者是重叠的）。
 //! 门槛（负责人：整体使用时不能有一丝卡顿和停帧）：最大 ≤ 16 ms，P99 ≤ 8 ms；不过就以 1 退出（scripts/perf-gate.ps1）。
 //! `--inline`：缓存当场重建、聚焦当场排（改前的做法），量对比用，不判门槛。
 
@@ -39,7 +39,13 @@ enum Step {
     Jump(usize),
     /// 进第一个框（框里放大 n 帧），再回根空间（放大 n 帧）。
     Enter(usize),
+    /// 一下一下按键缩放（主人反馈的"按 - 缩到全景再放大回来"）：从此刻缩到 zoom_min，再放回原来的倍数；
+    /// 每下一步跳 KEY_STEP 倍（不是滚轮那样每帧一点点），中间停 n 帧，换级的重建都挤在跳的那一帧之后。
+    Keys(usize),
 }
+
+/// 按一下键缩放的倍数（缩小时取倒数）：e^0.5，约滚轮三格。
+const KEY_STEP: f64 = 1.648_721_270_700_128_1;
 
 impl Step {
     fn name(&self) -> &'static str {
@@ -51,11 +57,12 @@ impl Step {
             Step::Focus(_) => "聚焦进出",
             Step::Jump(_) => "跳到结果",
             Step::Enter(_) => "进框出框",
+            Step::Keys(_) => "按键缩放",
         }
     }
 }
 
-const SCRIPT: [Step; 9] = [
+const SCRIPT: [Step; 10] = [
     Step::Pan(120, [6.0, 4.0]),
     // 1.0 → 约 0.06：120 帧乘 0.977；再放回来。
     Step::Zoom(120, 0.977),
@@ -66,6 +73,7 @@ const SCRIPT: [Step; 9] = [
     Step::Jump(60),
     Step::Pan(60, [-6.0, -4.0]),
     Step::Enter(90),
+    Step::Keys(8),
 ];
 
 /// 返回过没过门槛（`--inline` 时总是 true）。
@@ -195,6 +203,29 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, inline: bool) -> bool {
                         stage.view.zoom *= 1.01;
                         stage.view.center_on(c);
                         frame_fn(&mut stage, &mut spot, &cur, None, Some(Duration::ZERO));
+                    }
+                }
+                Step::Keys(n) => {
+                    let back = stage.view.zoom;
+                    let min = theme.view.zoom_min;
+                    let press = |stage: &mut Stage, zoom: f64| {
+                        let c = stage.view.to_world([stage.view.size[0] / 2.0, stage.view.size[1] / 2.0]);
+                        stage.view.zoom = zoom;
+                        stage.view.center_on(c);
+                    };
+                    while stage.view.zoom > min {
+                        let z = (stage.view.zoom / KEY_STEP).max(min);
+                        press(&mut stage, z);
+                        for _ in 0..n {
+                            frame_fn(&mut stage, &mut spot, &cur, None, Some(Duration::ZERO));
+                        }
+                    }
+                    while stage.view.zoom < back {
+                        let z = (stage.view.zoom * KEY_STEP).min(back);
+                        press(&mut stage, z);
+                        for _ in 0..n {
+                            frame_fn(&mut stage, &mut spot, &cur, None, Some(Duration::ZERO));
+                        }
                     }
                 }
                 Step::Jump(n) => {

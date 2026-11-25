@@ -24,17 +24,20 @@ pub struct Pen<'a> {
 impl Pen<'_> {
     /// 圆角矩形的边框。sharp：允许在尖角处出头（圆角形状没有尖角，自然不出头）。
     /// unit：形状的尺寸单位换成屏幕像素的倍数（纹路跟着形状缩放）。
-    /// 干净的笔直接出一个圆角矩形描边图元：不采样路径，每帧不分配（远看一屏的纸边都走这里）。
-    pub fn border(&self, out: &mut Vec<Prim>, r: Rect, radius: f32, unit: f32, sharp: bool) {
+    /// dash 是 [实, 空]（尺寸单位），[0, 0] 是实线。
+    /// 干净的笔直接出一个圆角矩形描边图元（虚线也是这一个）：不采样路径，每帧不分配（远看一屏的纸边都走这里，
+    /// 草稿纸叠的虚线纸边以前每段一条折线，进框时一屏几千条）。
+    pub fn border(&self, out: &mut Vec<Prim>, r: Rect, radius: f32, unit: f32, sharp: bool, dash: [f32; 2]) {
         if self.pencil.is_clean() {
             if self.width > 0.05 && self.color[3] > 0.0 {
-                out.push(Prim::Stroke { rect: r, radius, color: self.color, width: self.width });
+                out.push(Prim::Stroke { rect: r, radius, color: self.color, width: self.width, dash: dash.map(|v| v * unit) });
             }
             return;
         }
         let anchor = [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0];
-        let over = if sharp { self.pencil.overshoot } else { 0.0 };
-        self.trace(out, &path::rect(r, radius), unit, [0.0, 0.0], 0, anchor, over);
+        // 虚线一段一段是开放的线，手绘时照常出头（和 line 一样）。
+        let over = if sharp || dash[0] + dash[1] > 0.0 { self.pencil.overshoot } else { 0.0 };
+        self.trace(out, &path::rect(r, radius), unit, dash, 0, anchor, over);
     }
 
     /// 任意轮廓。dash 是 [实, 空]（尺寸单位），sub 区分同一元素里的不同线条，anchor 是颗粒纹理的原点。

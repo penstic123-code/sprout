@@ -1,6 +1,5 @@
 R2	assets/retrieval/defaults.toml	CRLF 入库
 R2	crates/kb-app/src/egui_layer.rs	CRLF 入库
-R2	crates/kb-app/src/organize_timer.rs	CRLF 入库
 R2	crates/kb-cli/tests/chat.rs	CRLF 入库
 R2	crates/kb-cli/tests/concurrent.rs	CRLF 入库
 R2	crates/kb-cli/tests/organize.rs	CRLF 入库
