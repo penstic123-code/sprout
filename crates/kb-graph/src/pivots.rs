@@ -19,6 +19,10 @@ pub struct PivotRules {
     pub min_size: usize,
     /// 中心卡要和组里多大比例的其余成员直接相连。
     pub hub_share: f64,
+    /// 组至少几样才找中心。
+    pub hub_min: usize,
+    /// 最上层不少于几个枢纽：再往上分会少于它，这一层就不分。
+    pub top_min: usize,
     /// 社区发现的起始分辨率。
     pub resolution: f64,
 }
@@ -120,6 +124,10 @@ pub fn pivots(cards: &[Id], edges: &[(Id, Id, f64)], seeds: &[Seed], r: &PivotRu
         if groups.is_empty() && used.len() == before {
             break;
         }
+        // 往上的层：分出来不到 top_min 组就不分（别把整个最上层并成一个）；旧枢纽认领的层不在此限。
+        if level > 0 && used.len() == before && groups.len() < r.top_min {
+            break;
+        }
         // 每组成为上一层的一个东西；没进组的原样上去。
         let mut next: Vec<Item> = Vec::new();
         let mut to = vec![usize::MAX; items.len()];
@@ -164,7 +172,7 @@ mod tests {
     use super::*;
 
     fn rules() -> PivotRules {
-        PivotRules { frame: 6, screen: 2, min_size: 3, hub_share: 0.5, resolution: 1.0 }
+        PivotRules { frame: 6, screen: 2, min_size: 3, hub_share: 0.5, hub_min: 4, top_min: 1, resolution: 1.0 }
     }
 
     /// 每簇 5 张卡两两相连，簇和簇之间一条细边。
@@ -229,5 +237,23 @@ mod tests {
         assert_eq!(got[0].centre, Some(hub));
         let (c, e) = cliques(1, 0);
         assert_eq!(pivots(&c, &e, &[], &rules())[0].centre, None);
+    }
+
+    /// 最上层不少于 top_min：四簇再往上分只会并成一两个，这层就不分，停在四个。
+    #[test]
+    fn top_level_keeps_min_count() {
+        let (c, e) = cliques(4, 0);
+        let r = PivotRules { top_min: 3, ..rules() };
+        let got = pivots(&c, &e, &[], &r);
+        assert!(got.iter().all(|p| p.level == 0) && got.len() == 4);
+    }
+
+    /// 小组里"一张卡连着大多数"不算中心：组不到 hub_min 样就没有中心。
+    #[test]
+    fn small_group_has_no_centre() {
+        let cards: Vec<Id> = (1..=4).map(Id).collect();
+        let edges: Vec<(Id, Id, f64)> = (2..=4).map(|i| (Id(1), Id(i), 1.0)).collect();
+        let r = PivotRules { hub_min: 5, ..rules() };
+        assert_eq!(pivots(&cards, &edges, &[], &r)[0].centre, None);
     }
 }
