@@ -164,6 +164,7 @@ fill2     = "$card2"
 accent    = "$red"
 fill_mode = "solid"
 grain     = "#1A19170B"
+grain_max = 1
 # 纸卡没有描边：一圈纸边细线（edge）+ 两层贴面影（接触影 shadow、环境影 shadow2）+ 扫描纸纹（grain）。stroke 留给草稿的虚线。
 stroke    = { color = "$ink", width = 0, dash = [] }
 edge      = { color = "$paper_edge", width = 0.75, dash = [] }
