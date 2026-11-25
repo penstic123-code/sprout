@@ -9,5 +9,10 @@ cache_size = 32
 suggest_cap = 5
 
 # 整理提出的主题卡（propose_topic）：放在成员最上面那张再往上多远。
+# draw：能用的画笔和色板名（功能名单，AI 的命令枚举和工具条共用；kb-theme 加载时核对每个名字在主题里都有 [brush.x] / [palette.x]）。
+[draw]
+brushes = ["pen", "pencil", "marker", "highlighter", "watercolor", "crayon", "dashed"]
+colors  = ["fog", "sage", "clay", "lilac", "oat", "rose"]
+
 [topic]
 gap = 160.0
