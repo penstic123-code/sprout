@@ -4,7 +4,6 @@
 use std::{
     collections::{HashMap, HashSet},
     fs,
-    hash::{DefaultHasher, Hash, Hasher},
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -16,7 +15,7 @@ use rusqlite::Connection;
 use crate::{
     err::{fail, Res},
     feed::Feed,
-    names::{self, Names},
+    names::Names,
     board_state, embedding, filename, index, maintain, md, op_log, persist, recover::{self, Recovery}, schema, settings::Settings, sql_state,
 };
 
@@ -44,6 +43,8 @@ pub struct Core {
     published: Arc<Feed>,
     settings: Settings,
     recovery: Option<Recovery>,
+    /// 向量表里已确认只剩这个模型的行：换了模型的第一批才清旧向量，之后每批不再扫全表。
+    vector_model: Option<String>,
 }
 
 pub fn db_path(vault: &Path) -> PathBuf {
@@ -83,6 +84,7 @@ impl Core {
             published: Arc::new(Feed::new(Snapshot::default())),
             settings: Settings::load(vault)?,
             recovery,
+            vector_model: None,
         };
         let rescan = core.rebuild()?;
         core.settle()?;
@@ -101,7 +103,14 @@ impl Core {
 
     /// 写向量表（vault.rs 的写入线程调用）。
     pub fn put_vectors(&mut self, model: &str, put: &[kb_domain::BlockVec], remove: &[(Id, u32)]) -> Res<()> {
-        self.txn(|s| embedding::put(&s.conn, model, put, remove).map_err(fail))
+        self.txn(|s| {
+            if s.vector_model.as_deref() != Some(model) {
+                embedding::drop_other_models(&s.conn, model).map_err(fail)?;
+            }
+            embedding::put(&s.conn, model, put, remove).map_err(fail)
+        })?;
+        self.vector_model = Some(model.into());
+        Ok(())
     }
 
     /// 写入线程空闲时调用：归档旧操作、必要时 checkpoint。返回 true = 还有活。
@@ -188,7 +197,7 @@ impl Core {
         for (i, (path, text, note)) in read.into_iter().enumerate() {
             if chosen[&note.node.id] == i {
                 self.names.register(note.node.id, &note.node.title);
-                self.names.set_file(note.node.id, path, names::hash(&text));
+                self.names.set_file(note.node.id, path, kb_domain::fnv64(&text));
                 notes.push(note);
             }
         }
@@ -327,7 +336,7 @@ impl Core {
             if let Some(old) = self.names.drop_file(id).filter(|o| o.path != target) {
                 remove(&old.path)?;
             }
-            self.names.set_file(id, target, names::hash(&text));
+            self.names.set_file(id, target, kb_domain::fnv64(&text));
         }
         Ok(now.len() == all.len())
     }
@@ -371,11 +380,14 @@ impl Core {
     fn relink(&mut self, changes: &[Change]) -> Res<()> {
         let mut titles: HashSet<String> = HashSet::new();
         let mut touched: HashSet<Id> = HashSet::new();
+        // 标题动过的笔记：指向它们的双链要重新解析。
+        let mut moved: HashSet<Id> = HashSet::new();
         for ch in changes {
             if let Change::Note { before, after } = ch {
                 touched.extend(before.iter().chain(after).map(|n| n.node.id));
                 let (b, a) = (before.as_ref().map(|n| &n.node.title), after.as_ref().map(|n| &n.node.title));
                 if b != a {
+                    moved.extend(before.iter().chain(after).map(|n| n.node.id));
                     for t in b.into_iter().chain(a) {
                         titles.insert(t.clone());
                         titles.insert(filename::sanitize(t));
@@ -386,14 +398,13 @@ impl Core {
         if titles.is_empty() {
             return Ok(());
         }
-        let stale: HashSet<Id> = self
-            .snap
-            .nodes
-            .values()
-            .filter(|n| !touched.contains(&n.id) && link::titles(&n.body).iter().any(|t| titles.contains(*t)))
-            .map(|n| n.id)
-            .collect();
-        let notes: Vec<Note> = stale.iter().map(|&id| self.note(id).expect("快照里有的笔记")).collect();
+        // 受影响的链接都在 edge_index 里：待选的（目标标题在 titles 里，现在可能解析得到）、
+        // 已解析的（指向动过标题的笔记，或指向和它们同标题的笔记，重名后不再唯一）。不用解析全部正文。
+        let mut dst = moved;
+        dst.extend(titles.iter().flat_map(|t| self.names.with_title(t)));
+        let mut stale = index::linkers(&self.conn, &titles, &dst).map_err(fail)?;
+        stale.retain(|id| !touched.contains(id));
+        let notes: Vec<Note> = stale.iter().map(|&id| self.note(id).expect("索引里有的笔记快照里也有")).collect();
         self.drop_notes(&stale)?;
         notes.into_iter().try_for_each(|n| self.put_note(n, &HashMap::new()))
     }
@@ -431,9 +442,10 @@ impl Core {
         let links = self.links(&note);
         let file = self.names.file(id);
         let path = file.map(|f| f.path.to_string_lossy().into_owned()).unwrap_or_default();
-        let mut h = DefaultHasher::new();
-        (&path, file.map(|f| f.hash), links.iter().map(|l| l.1).collect::<Vec<_>>()).hash(&mut h);
-        let stamp = format!("{:016x}", h.finish());
+        let resolved: Vec<String> = links.iter().map(|l| l.1.map_or_else(String::new, |id| id.to_string())).collect();
+        let stamp = format!("{:016x}", kb_domain::fnv64(&format!("{path}
+{}
+{}", file.map_or(0, |f| f.hash), resolved.join(","))));
         if stored.get(&id.to_string()) != Some(&stamp) {
             index::put(&self.conn, &note, &path, &stamp, &links).map_err(fail)?;
         }

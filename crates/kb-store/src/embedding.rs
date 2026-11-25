@@ -21,8 +21,13 @@ pub fn all(c: &Connection, model: &str) -> Result<Vec<BlockVec>> {
         .collect())
 }
 
-pub fn put(c: &Connection, model: &str, put: &[BlockVec], remove: &[(Id, u32)]) -> Result<()> {
+/// 别的模型算的向量不能和这个模型的混用：换了模型才调一次（Core::put_vectors）。
+pub fn drop_other_models(c: &Connection, model: &str) -> Result<()> {
     c.prepare_cached("DELETE FROM embedding WHERE model<>?1")?.execute([model])?;
+    Ok(())
+}
+
+pub fn put(c: &Connection, model: &str, put: &[BlockVec], remove: &[(Id, u32)]) -> Result<()> {
     let mut del = c.prepare_cached("DELETE FROM embedding WHERE node_id=?1 AND block=?2")?;
     for (id, block) in remove {
         del.execute(params![id.to_string(), block])?;
