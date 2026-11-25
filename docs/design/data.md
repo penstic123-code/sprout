@@ -60,14 +60,18 @@ children: [01JE..., 01JF...]   # 包含（多父 DAG，写入时查环）
 | `component` | 组件数据：`kind` + JSON（进度、关系白板都在这） | 否 |
 | `session` / `message` / `block` | 会话、消息、有序内容块 | 否 |
 | `op_log` | 操作日志：operation_id、谁、哪个会话、正向改动、逆向改动、状态。只保留最近 `[store] keep_ops` 条（默认 10000）完整记录，更早的归档成检查点（`meta.op_floor`），`op_archive` 只留 id 和版本号；撤销、重做、回放碰到检查点之前报"太久以前的操作，已归档" | 否 |
-| `node_index` / `edge_index` / `fts` | 从 Markdown 解析出的索引。fts 把连续汉字切成单字加相邻双字一起索引，长查询只用双字（派生表版本 5：edge_index 不收被拒绝的关系） | 是 |
+| `node_index` / `edge_index` / `fts` | 从 Markdown 解析出的索引。fts 把连续汉字切成单字加相邻双字一起索引，长查询只用双字（派生表版本 6：edge_index 不收被拒绝的关系；英文数字紧挨汉字时先隔开再分词） | 是 |
 | `embedding` | 每块的向量（node_id、块、内容哈希、模型、维度、向量），模型一换整表重建 | 是 |
 
 `component` 用通用表，新加组件不改表结构。
 
-- `component(id, kind, region, json)`：json 是整个 kb-domain `Component`（kind、所在区域、中心位置、`data`）。`data` 是那种组件自己的 JSON：进度（kind `progress`，规则在 kb-domain `progress.rs`）是 `{ title, track: learning|task, state, done?, total?, evidence: [{ kind: self_report|quiz|message, note, message?, state }] }`。学习的状态 not_started、introduced、questioning、practicing、verified；任务的 todo、doing、blocked、done、cancelled。只有 done、total 都有、total 大于 0 才算比例；verified 必须凭 self_report 或 quiz。改动是 `Change::Component`，命令 `update_progress`。
+- `component(id, kind, region, json)`：json 是整个 kb-domain `Component`（kind、所在区域、中心位置、`data`）。`data` 是那种组件自己的 JSON：进度（kind `progress`，规则在 kb-domain `progress.rs`）是 `{ title, track: learning|task, state, done?, total?, evidence: [{ kind: self_report|quiz|message, note, message?, state }] }`。学习的状态 not_started、introduced、questioning、practicing、verified；任务的 todo、doing、blocked、done、cancelled。只有 done、total 都有、total 大于 0 才算比例；verified 必须凭 self_report 或 quiz。改动是 `Change::Component`，命令 `update_progress`。关系白板（kind `relation_board`，规则在 `relation_board.rs`）是 `{ title, layout: force|radial, nodes: [{ key, label, card? }], links: [{ from, to, kind }] }`：节点引用已有的卡（`card`）或只有标签，`label` 写入时就存好（画的时候不查快照，卡之后改名不跟）；`from` / `to` 是节点的 `key`；位置不存，画的时候由 kb-layout 按布局名算。命令 `update_relation_board`（加节点、加关系、删除、换布局，节点和关系写 `key` 或标签都认）。
 - `stroke(id, region, json)`：json 是整个 kb-domain `Stroke`：`tool`（pen | highlighter）、`points`（拟合后的控制点 [x, y, 压力]，世界坐标）、`members`（圈住的实例 id，空就是空间笔迹）、`anchor`（画下时成员中心的外接框）。改动是 `Change::Stroke`，命令 `draw`、`erase`。
 - 组件和笔迹也在快照里（`Snapshot::components`、`strokes`，按 id 排），所以历史回放、`read_canvas` 一并倒回；`read_component { component_id, rev }` 取一个组件当时的数据。
+
+### 损坏和丢失
+
+打开时 `kb-store recover.rs` 检查 `.kb/kb.sqlite`：上次正常关闭（关库时在 meta 记 `clean = 1`、打开时清掉，且没有 `-wal` 文件）只核对文件头（魔数、文件不比头里记的页数短）；否则（崩溃、强杀、另一个进程还开着）做 `quick_check`，它要扫整个库（十万卡 225 MB 约 1.7 秒）。只核对文件头时，页内的乱字节由 SQLite 读到时报 Corrupt。文件被截断、写进乱字节、结构坏了，就把它连同 `-wal`、`-shm` 改名成 `kb.sqlite.broken-<秒>`（不删），开一个新库，笔记、关系、索引从 Markdown 重建。文件被删而 notes 里有笔记，同样算。被锁、没权限这类错不算损坏，不挪文件。`Vault::recovery()` 返回 `Some` = 这次丢过东西：白板位置（区域、实例）、笔迹、组件、会话和操作日志回不来，撤销历史清零。kb-app 打开后把全部笔记放进一个叫「恢复的笔记」的区域（kb-layout 力导向摆初始布局），搜索框下面安静显示一句「白板位置和聊天记录已丢失」十二秒，不弹窗。
 
 ## 3.4 白板、会话、历史版本
 

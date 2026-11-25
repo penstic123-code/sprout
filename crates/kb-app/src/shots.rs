@@ -165,7 +165,7 @@ pub fn map(snap: &Snapshot, files: &Files, dir: &Path) {
     let enter = theme.map.enter.clone();
     let half = theme.transition("map").ms as f64 / 2000.0;
     for size in SIZES {
-        for zoom in [0.06, 0.15, 0.45, 1.0] {
+        for zoom in [0.06, 0.15, 0.3, 0.45, 0.7, 1.0] {
             let v = s.view(size, zoom);
             s.shoot(&format!("{}x{}-z{zoom}", size.0, size.1), &theme, &[(v, plain(None), 0.0)]);
         }
@@ -177,7 +177,7 @@ pub fn map(snap: &Snapshot, files: &Files, dir: &Path) {
     }
     for name in std::iter::once("default").chain(kb_theme::STYLES.iter().map(|(n, _)| *n)) {
         let theme = kb_theme::load_styled(&[], Some(name), &[]).expect("内置风格有错");
-        for zoom in [0.15, 0.45] {
+        for zoom in [0.15, 0.45, 1.0] {
             s.shoot(&format!("style-{name}-z{zoom}"), &theme, &[(s.view(SIZES[0], zoom), plain(None), 0.0)]);
         }
     }

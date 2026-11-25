@@ -12,10 +12,12 @@
 | P3b 地图层级和地名 | 已合 c203c42，待负责人确认 |
 | P4 聊天和模型 | 已合 1735ec5、1cc747b、2d6d401（合并 71d70df），待负责人确认 |
 | P5 历史回放、进度、手绘 | 包 ① 已合 b73223d，包 ②③ 已合 960f366，待负责人看进度卡和笔迹的样子 |
-| P6 关系白板 | 包 ①③④⑤⑥ 已合 cacd81a，包 ② 未开始 |
+| P6 关系白板 | 包 ①③④⑤⑥ 已合 cacd81a，包 ② 已合 e54f6b6 |
 | P6b 检索 | 后端已合 e7a652f、cf6a65f、859ea73，稳健性 c9b3ad4 |
 | P7 草稿、每日整理、MCP | 包 ① 已合 cacd81a，包 ② 已合 d0daaed、33a5689，包 ③ 已合 c7700a5 |
 | P7b 自动整理 | 包 ① 已合 e24806d，包 ②③④ 已合 062db16（合并 6afd6d8） |
+| P9 借鉴 MarginNote | 未开始 |
+| P10 嵌套空间和枢纽 | 设计待看样 |
 | 其余 | 未开始 |
 
 ## P0 实验
@@ -74,7 +76,7 @@
 - 包 ⑤ **聚焦**：选中一张卡按聚焦，相关的卡（默认一层，可以展开到两层，可以按关系类型筛选）平滑移到它周围临时排开（按关系类型分方向，强的靠近），其他卡片淡出隐藏，连线只画这一圈的。临时位置只在内存里，不写库；退出聚焦时原样回到原位。聚焦中可以接着点另一张卡继续聚焦，有返回。
 - 包 ⑥ **连线预算**：屏幕上同时画的连线有上限（主题 `[edge] budget`，默认 150），按"和选中、悬停的卡有关 → 用户确认过 → 权重高"排序，超出的不画，或者聚合成一条带计数的粗线。数量由主题里一个数决定，不写公式。
 - 退出：加第二种布局只新建一个文件加一行注册；多位置显示同一节点时，改一处正文各处同步；聚焦进出不改动任何保存的位置。
-- 状态：包 ①③④⑤⑥ 已合（cacd81a；连线预算只算可见的边 33a5689；第四批审查见 [review/2026-11-24-batch4.md](review/2026-11-24-batch4.md)），包 ② `relation_board` 组件未开始。做法见 [design/visual.md](design/visual.md)「连线和关系」：四种关系和语义关系类型的连线样式、预算和聚合线（`kb-scene/src/budget.rs`）、新 crate `kb-layout`（`force` 整理布局 Ctrl+L、`radial` 给聚焦用——第二种布局就是一个文件加一行注册）、聚焦（F / 工具条按钮，Esc 返回，临时位置只在 `kb-app/src/spotlight.rs` 的内存里）、右上角搜索框（Ctrl+F，结果来自 `search` 命令）。相机移动是界面的事，没有加 `focus` 命令。截图 `shots/p6/`（`kb-app --p6-shots <目录>`）。地图截图的取景改成逐个方向判断整块白板放不放得进窗口（`kb-app/src/focus.rs`）。真窗口未实测；"用户钉住"没有单独的数据，整理布局时选中的卡就是钉住的。
+- 状态：包 ①③④⑤⑥ 已合（cacd81a；连线预算只算可见的边 33a5689；第四批审查见 [review/2026-11-24-batch4.md](review/2026-11-24-batch4.md)），包 ② `relation_board` 组件已合 e54f6b6（见下）。做法见 [design/visual.md](design/visual.md)「连线和关系」：四种关系和语义关系类型的连线样式、预算和聚合线（`kb-scene/src/budget.rs`）、新 crate `kb-layout`（`force` 整理布局 Ctrl+L、`radial` 给聚焦用——第二种布局就是一个文件加一行注册）、聚焦（F / 工具条按钮，Esc 返回，临时位置只在 `kb-app/src/spotlight.rs` 的内存里）、右上角搜索框（Ctrl+F，结果来自 `search` 命令）。相机移动是界面的事，没有加 `focus` 命令。截图 `shots/p6/`（`kb-app --p6-shots <目录>`）。地图截图的取景改成逐个方向判断整块白板放不放得进窗口（`kb-app/src/focus.rs`）。真窗口未实测；"用户钉住"没有单独的数据，整理布局时选中的卡就是钉住的。包 ② 做法：`kb-domain/src/relation_board.rs`（数据、给 AI 的概要）、命令 `update_relation_board`、`kb-scene/src/components/relation_board.rs`（布局用 kb-layout，节点复用 pill 皮肤，连线用 `[edge.<名>]`，`Component::hits` 让点节点聚焦那张卡）；聊天里的 `ProgressRef` / `SessionEvent::Progress` 改成通用的 `ComponentRef` / `SessionEvent::Component`（带 kind）；check-deps 允许 kb-scene 依赖 kb-layout。截图 `shots/rb/`（`kb-app --rb-shots <目录>`）。
 
 ## P6b 检索（RAG）
 
@@ -102,7 +104,20 @@
 
 - 包：① 一万节点下的视口裁剪和性能；② 崩溃恢复演练、数据库损坏时从 Markdown 重建；③ Windows 安装包；④ 数据库：op_log 归档（旧操作压缩成快照点，撤销历史保留可配置的条数），中文全文检索从逐字改成单字 + 双字组合以提高相关性，定期 checkpoint 和 `VACUUM`，用十万节点假数据量一次写入、查询、启动时间。
 - 退出：一万节点 60 帧；强杀进程 50 次后数据无损。
-- 状态：包 ① 做了一轮（分支 perf）：视口裁剪和每帧缓存（`kb-scene/src/cull.rs`），一万节点界面线程 P50 进 16 ms（P95 在负载下还有超的）；批量写入 884 → 154 秒（未到 10 倍，卡在每个文件写临时文件再改名），再次打开 51 → 约 6 秒（未到 5 秒，main 上的 quick_check 另加 1.7 秒）；数字和剩下的取舍见 [review/2026-11-24-p8-perf.md](review/2026-11-24-p8-perf.md)。包 ② 未开始；包 ③ 第一步已做（fb2de6c）：`scripts/package.ps1` 产出便携 zip（三个 exe + assets + 使用说明.txt，约 20 MB），默认设置和主题编进可执行文件，exe 旁边的 `assets/` 只是改了立即生效的覆盖层；安装程序未做。包 ④ 已做：op_log 超过 `[store] keep_ops`（默认 10000）的旧记录由写入线程空闲时分批归档成检查点，撤销、重做、回放碰到检查点之前报「太久以前的操作，已归档」；fts 单字加双字，派生表版本 4；WAL 超 `wal_limit` 时 checkpoint，关库前空闲页超 `vacuum_free_percent` 才 VACUUM；十万节点基准见 [review/2026-11-24-p8-db-bench.md](review/2026-11-24-p8-db-bench.md)。
+- 状态：包 ① 做了一轮（分支 perf）：视口裁剪和每帧缓存（`kb-scene/src/cull.rs`），一万节点界面线程 P50 进 16 ms（P95 在负载下还有超的）；批量写入 884 → 154 秒（5.7 倍，接受：保留临时文件再改名，崩溃安全优先），再次打开 51 → 约 6 秒，quick_check 改成只在上次没正常关时做；数字和剩下的取舍见 [review/2026-11-24-p8-perf.md](review/2026-11-24-p8-perf.md)；包 ② 完成（分支 crash）：强杀演练 `kb-store/examples/kill_drill.rs` 两次各 50 轮全部通过；数据库损坏或丢失时改名留着并从 Markdown 重建（见 [design/data.md](design/data.md) 损坏和丢失），测试 `kb-store/tests/recover.rs`，报告 [review/2026-11-24-p8-crash-drill.md](review/2026-11-24-p8-crash-drill.md)；包 ③ 第一步已做（fb2de6c）：`scripts/package.ps1` 产出便携 zip（三个 exe + assets + 使用说明.txt，约 20 MB），默认设置和主题编进可执行文件，exe 旁边的 `assets/` 只是改了立即生效的覆盖层；安装程序未做。包 ④ 已做：op_log 超过 `[store] keep_ops`（默认 10000）的旧记录由写入线程空闲时分批归档成检查点，撤销、重做、回放碰到检查点之前报「太久以前的操作，已归档」；fts 单字加双字，派生表版本 4；WAL 超 `wal_limit` 时 checkpoint，关库前空闲页超 `vacuum_free_percent` 才 VACUUM；十万节点基准见 [review/2026-11-24-p8-db-bench.md](review/2026-11-24-p8-db-bench.md)。
+
+## P9 借鉴 MarginNote
+
+负责人 2026-11-24 同意借鉴 MarginNote 5（理念：一张卡多处显示；AI 只提示、人来决定）。
+- 包：① 标题自动链接：正文、聊天里出现已有卡片的标题（含 frontmatter `aliases` 同义词）就标出来，点开浮出卡片预览；本地匹配，不用 AI，只匹配标题；② 回忆模式：卡片只露标题，点开揭示，结果写回进度组件；③ 模式胶囊：画面底部一排小胶囊切换 记录 / 整理 / 回忆；④ 对话提示偏向引导：系统提示里让 AI 多提问、少直接给答案（复习时）。
+- 退出：①一万张卡下匹配一段正文不超过 1 ms；②③在两种窗口尺寸、各缩放级别截图过。
+- 状态：未开始。①先做。
+
+## P10 嵌套空间和枢纽
+
+- 设计见 [design/space.md](design/space.md)：枢纽画成框、名字在框的标签上、任何缩放只两层（框和卡）、双击框进入嵌套空间、包含关系不画线。
+- 包：① 实验室网页样张给负责人看；② `kb-scene/space.rs` 替换地图地名和淡点；③ 进入、返回、面包屑；④ 整理时提议拆分过大的框。
+- 状态：设计待负责人看样。等白板观感包（分支 ui）和外观包（分支 look）合入后开工。
 
 ## 待办和欠账
 
@@ -121,8 +136,7 @@ P1、P2 结果里记下的与方案的出入，尚未做：
 
 P6、P7 留下的：
 
-- 草稿外观的轻重等负责人看过再定。
-- P6 包 ② `relation_board` 组件未开始。
+- P6 包 ② `relation_board`：真窗口里点节点聚焦没实测。
 - 关窗口时正在跑的整理、正在补算的向量各自拿着命令层的强引用，进程退出时被硬杀（写入走操作日志，下次打开恢复）；要完全有序还得给整理加取消。
 
 P4 后端留下的：

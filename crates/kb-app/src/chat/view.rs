@@ -96,7 +96,7 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
                 Entry::Ai(t) => ChatItem::Ai(t),
                 Entry::Faint(t) => ChatItem::Faint(t),
                 Entry::Canvas { rev, .. } => ChatItem::Canvas { mark: l, stale: *rev < live_rev, latest: latest.contains(&i) },
-                Entry::Progress { .. } => ChatItem::Progress,
+                Entry::Component { kind, .. } => ChatItem::Component { height: theme.component_style(kind, "").size[1] },
                 Entry::Proposal { label, accepted, .. } => ChatItem::Proposal { text: label, done: *accepted },
             })
             .collect();

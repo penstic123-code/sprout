@@ -12,8 +12,8 @@ pub enum Entry {
     /// 工具调用、结束状态：一行淡字。
     Faint(String),
     Canvas { region: Id, rev: u64 },
-    /// 进度卡（ProgressRef）：组件 id + 当时的版本。
-    Progress { component: Id, rev: u64 },
+    /// 组件卡（ComponentRef，进度、关系白板……）：组件 id + 当时的版本 + kind（排版要先知道高度）。
+    Component { component: Id, rev: u64, kind: String },
     /// 整理留下的待确认（消息 id、第几块）：一句话 + 确认按钮。
     Proposal { message: Id, index: usize, label: String, accepted: bool },
 }
@@ -30,7 +30,7 @@ pub fn from_messages(messages: &[Message]) -> Vec<Entry> {
                 (Role::Assistant, Block::Text { text }) => out.push(Entry::Ai(text.clone())),
                 (Role::Assistant, Block::ToolUse { name, input, .. }) => out.push(Entry::Faint(tool_line(name, input))),
                 (_, Block::CanvasRef { canvas_id, rev }) => out.push(Entry::Canvas { region: *canvas_id, rev: *rev }),
-                (_, Block::ProgressRef { component_id, rev }) => out.push(Entry::Progress { component: *component_id, rev: *rev }),
+                (_, Block::ComponentRef { component_id, rev, kind }) => out.push(Entry::Component { component: *component_id, rev: *rev, kind: kind.clone() }),
                 (_, Block::Proposal { label, accepted, .. }) => out.push(Entry::Proposal { message: m.id, index, label: label.clone(), accepted: *accepted }),
                 _ => {}
             }
@@ -49,7 +49,7 @@ pub fn apply(entries: &mut Vec<Entry>, ev: SessionEvent) -> (Option<Vec<String>>
         SessionEvent::ToolCall { name, input, .. } => entries.push(Entry::Faint(tool_line(&name, &input))),
         SessionEvent::ToolResult { .. } => {}
         SessionEvent::Canvas { canvas_id, rev } => entries.push(Entry::Canvas { region: canvas_id, rev }),
-        SessionEvent::Progress { component_id, rev } => entries.push(Entry::Progress { component: component_id, rev }),
+        SessionEvent::Component { component_id, rev, kind } => entries.push(Entry::Component { component: component_id, rev, kind }),
         SessionEvent::Action(ops) => return (Some(ops), None),
         SessionEvent::Done(status) => {
             if status != Status::Finished {

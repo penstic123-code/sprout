@@ -78,3 +78,15 @@ fn roundtrip() {
     drop(vault);
     let _ = fs::remove_dir_all(&dir); // Windows 上写入线程晚一点才放开文件，清不掉也不算失败
 }
+
+/// 英文数字紧挨汉字也能按英文数字部分搜到（强杀演练发现的分词问题）。
+#[test]
+fn search_mixed_script() {
+    let dir = temp("mixed-search");
+    let v = Vault::open(&dir).unwrap();
+    v.apply(op("m1", vec![create(note(1, "GPT4很好", "x", vec![]))])).unwrap();
+    assert_eq!(v.search("GPT4", 5).unwrap(), vec![Id(1)]);
+    assert_eq!(v.search("GPT4很好", 5).unwrap(), vec![Id(1)]);
+    drop(v);
+    let _ = std::fs::remove_dir_all(&dir);
+}

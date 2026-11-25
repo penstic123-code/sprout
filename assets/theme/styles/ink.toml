@@ -109,7 +109,7 @@ width = 1.6
 [edge.spatial_parent]
 color = "#2B292640"
 [status.draft]
-stroke = { dash = [6, 5] }
+stroke = { dash = [6, 5], fade = 0.5 }
 
 # 地名（[map.label.*]，见 default.toml）：退到背景的上一层、上层、下一层。
 [map.label.0]
@@ -128,4 +128,7 @@ tracking = 2
 [component.progress]
 fill2  = "#E6E0D4"
 accent = "#5E5A53"
+stroke = { color = "#D6CFC2" }
+
+[component.relation_board]
 stroke = { color = "#D6CFC2" }

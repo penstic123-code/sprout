@@ -53,7 +53,7 @@ enum Changed {
 }
 
 /// engine 是 None（假数据）时只能看、能选、能拖着玩，不写库。
-pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files, close_after: Option<f64>) {
+pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files, close_after: Option<f64>, notice: Option<String>) {
     let el = EventLoop::<Changed>::with_user_event().build().expect("事件循环");
     let proxy = el.create_proxy();
     let data = proxy.clone();
@@ -80,6 +80,7 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
     });
     let close_at = close_after.map(|s| Instant::now() + Duration::from_secs_f64(s));
     let mut app = App { feed, snap, files, theme, proxy, close_at, ops, pending: 0, settle: None, live: None, pane: ChatPane::default(), bar: Bar::default(), edges: EdgeBar::default(), ink: InkBar::default(), sketch: Sketcher::default() };
+    app.bar.notice = notice.map(|n| (n, Instant::now()));
     // 打开时读最近的会话、准备 AI（命令线程上做）。
     app.send(Request::Open(None));
     el.run_app(&mut app).expect("运行失败");
@@ -334,11 +335,21 @@ impl App {
             self.sketch.press(p, l.pressure, &l.view, &l.board, &self.theme);
             return;
         }
+        // 关系白板里引用了卡的节点：点它就聚焦那张卡（卡在别的白板上也行，取它的第一个实例）。
+        let pf = p.map(|v| v as f32);
+        let from_pill = || l.board.pill_at(pf).and_then(|n| self.snap.instances.iter().find(|i| i.node == n)).map(|i| i.id);
         if self.bar.spot.active() {
-            if let Some(inst) = l.board.top(p.map(|v| v as f32)) {
+            if let Some(inst) = l.board.top(pf).or_else(from_pill) {
                 l.gesture.selected = [inst].into();
                 self.bar.spot.enter(inst, &self.snap, &self.theme);
             }
+            return;
+        }
+        if l.board.top(pf).is_none()
+            && let Some(inst) = from_pill()
+        {
+            l.gesture.selected = [inst].into();
+            self.bar.spot.enter(inst, &self.snap, &self.theme);
             return;
         }
         let action = l.gesture.press(p, l.shift, &l.board, &l.view, Instant::now());

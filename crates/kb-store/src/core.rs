@@ -17,7 +17,7 @@ use crate::{
     err::{fail, Res},
     feed::Feed,
     names::{self, Names},
-    board_state, chat_state, embedding, filename, index, maintain, md, op_log, schema, settings::Settings, sql_state,
+    board_state, chat_state, embedding, filename, index, maintain, md, op_log, recover::{self, Recovery}, schema, settings::Settings, sql_state,
 };
 
 mod external;
@@ -44,6 +44,7 @@ pub struct Core {
     declined: HashSet<u64>,
     published: Arc<Feed>,
     settings: Settings,
+    recovery: Option<Recovery>,
 }
 
 pub fn db_path(vault: &Path) -> PathBuf {
@@ -54,11 +55,13 @@ impl Core {
     pub fn open(vault: &Path) -> Res<Core> {
         let notes = vault.join("notes");
         fs::create_dir_all(&notes).and_then(|_| fs::create_dir_all(vault.join(".kb"))).map_err(fail)?;
-        let conn = Connection::open(db_path(vault)).map_err(fail)?;
+        let has_notes = fs::read_dir(&notes).map_err(fail)?.filter_map(|e| e.ok()).any(|e| e.path().extension().is_some_and(|x| x == "md"));
+        let (conn, recovery) = recover::open(&db_path(vault), has_notes)?;
         configure(&conn)?;
         conn.query_row("PRAGMA journal_mode=WAL", [], |_| Ok(())).map_err(fail)?;
         schema::prepare(&conn)?;
         conn.execute_batch("INSERT OR IGNORE INTO meta VALUES('rev',0); INSERT OR IGNORE INTO meta VALUES('op_floor',0);").map_err(fail)?;
+        recover::opened(&conn)?;
         let rev = meta_rev(&conn)?;
         let mut core = Core {
             conn,
@@ -69,6 +72,7 @@ impl Core {
             declined: HashSet::new(),
             published: Arc::new(Feed::new(Snapshot::default())),
             settings: Settings::load(vault)?,
+            recovery,
         };
         let unparsed = core.rebuild()?;
         // 启动时发现 pending 操作：重做第 4、5 步（design/commands.md）。
@@ -83,6 +87,11 @@ impl Core {
         Ok(core)
     }
 
+    /// 这次打开时数据库坏了或丢了（白板位置、笔迹、会话、操作日志没了）。
+    pub fn recovery(&self) -> Option<&Recovery> {
+        self.recovery.as_ref()
+    }
+
     /// 写向量表（vault.rs 的写入线程调用）。
     pub fn put_vectors(&mut self, model: &str, put: &[kb_domain::BlockVec], remove: &[(Id, u32)]) -> Res<()> {
         self.txn(|s| embedding::put(&s.conn, model, put, remove).map_err(fail))
@@ -93,9 +102,10 @@ impl Core {
         maintain::idle_step(&self.conn, &db_path(self.notes.parent().expect("notes 在知识库文件夹里")), &self.settings)
     }
 
-    /// 关库前（写入线程退出时）调用：空闲页多就 VACUUM。
+    /// 关库前（写入线程退出时）调用：空闲页多就 VACUUM，最后记上正常关闭（下次打开不用整库检查，recover.rs）。
     pub fn before_close(&mut self) -> Res<()> {
-        maintain::before_close(&self.conn, &self.settings)
+        maintain::before_close(&self.conn, &self.settings)?;
+        recover::closing(&self.conn)
     }
 
     pub fn published(&self) -> Arc<Feed> {

@@ -1,5 +1,5 @@
 //! P6 的离屏截图（`kb-app --p6-shots <目录>`）：连线样式（七种风格）、预算超出时的聚合线、
-//! 聚焦前 / 中途 / 后 / 退出中途、两层聚焦、搜索框有结果时、草稿和已确认的卡。两种窗口大小。
+//! 聚焦前 / 中途 / 后 / 退出中途、两层聚焦、搜索框有结果时、草稿和已确认的卡（七种风格各一张）。两种窗口大小。
 //! 演示库里的卡都已确认，这里在内存里把一半改成草稿（不写库），两种样子才有对照。
 
 use std::{collections::HashSet, path::Path};
@@ -42,6 +42,8 @@ pub fn run(snap: &Snapshot, files: &Files, dir: &Path) {
     for name in std::iter::once("default").chain(kb_theme::STYLES.iter().map(|(n, _)| *n)) {
         let t = kb_theme::load_styled(&[], Some(name), &[]).expect("内置风格有错");
         s.shoot_with(&format!("edges-{name}"), snap, &t, &[(at(SIZES[0], 0.7), pick(&picked, None), 0.0)]);
+        // 草稿和已确认在正常缩放下的对照：虚线要一眼看出"还没定"，又比已确认的框轻。
+        s.shoot_with(&format!("drafts-{name}"), snap, &t, &[(at(SIZES[0], 1.0), plain(None), 0.0)]);
     }
 
     for size in SIZES {

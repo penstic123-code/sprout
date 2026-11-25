@@ -6,8 +6,8 @@
 //! 没有画成纹理再贴：DrawList 还没有图片图元；预览本来就小，矢量图元直接叠进聊天栏、裁在卡片里，
 //! 和白板走同一个渲染器，结果一样，少一次拷贝。
 //!
-//! 进度卡（ProgressRef）同一套做法：按（组件、版本）取，不是最新版就让命令线程取 `read_component`；
-//! 画法是 kb-scene 的组件注册表，和白板上的进度组件同一段代码。
+//! 组件卡（ComponentRef）同一套做法：按（组件、版本）取，不是最新版就让命令线程取 `read_component`；
+//! 画法是 kb-scene 的组件注册表，和白板上的组件同一段代码。
 
 use std::{collections::{HashMap, HashSet}, sync::Arc};
 
@@ -26,7 +26,7 @@ pub struct Previews {
     /// 已经发出请求的，和这一帧新想要的（窗口发给命令线程）。
     asked: HashSet<(Id, u64)>,
     wanted: Vec<(Id, u64)>,
-    /// 进度卡：取回来的历史版本（那时还没有这个组件就是 None）、已经发出的、这一帧新想要的。
+    /// 组件卡：取回来的历史版本（那时还没有这个组件就是 None）、已经发出的、这一帧新想要的。
     cards: HashMap<(Id, u64), Option<Component>>,
     cards_asked: HashSet<(Id, u64)>,
     cards_wanted: Vec<(Id, u64)>,
@@ -57,7 +57,7 @@ impl Previews {
         Some(art)
     }
 
-    /// 进度卡的画面（原点在左上角）。rev 是嵌入时的版本；已是最新版就用界面手里的快照，否则等命令线程取回来。
+    /// 组件卡的画面（原点在左上角）。rev 是嵌入时的版本；已是最新版就用界面手里的快照，否则等命令线程取回来。
     /// 卡本来就小，每帧重画，不缓存图元。
     pub fn card(&mut self, live: &Snapshot, theme: &Theme, id: Id, rev: u64, size: [f32; 2], dpr: f32) -> Option<Arc<Vec<Prim>>> {
         let comp = if rev >= live.rev {

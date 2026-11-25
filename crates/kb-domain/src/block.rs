@@ -10,7 +10,10 @@ pub enum Block {
     Text { text: String },
     /// 聊天里嵌入的白板：区域 id + 当时的版本号。
     CanvasRef { canvas_id: Id, rev: u64 },
-    ProgressRef { component_id: Id, rev: u64 },
+    /// 聊天里嵌入的组件（进度、关系白板……）：组件 id + 当时的版本 + 它的 kind（排版要先知道高度，不等数据取回来）。
+    /// 旧库里存的是 `progress_ref`（只有进度组件，没有 kind）。
+    #[serde(alias = "progress_ref")]
+    ComponentRef { component_id: Id, rev: u64, #[serde(default = "progress_kind")] kind: String },
     /// 模型调用的工具。`input` 是参数的 JSON 文本（domain 不依赖 serde_json）。
     ToolUse { id: String, name: String, input: String },
     /// 模型的思考块（含签名），界面不显示；下一轮要原样带回去，provider 才不会拒绝。`raw` 是整块的 JSON 文本。
@@ -20,4 +23,8 @@ pub enum Block {
     /// 整理留给用户确认的大改动（design/organize.md 结构变化）：一条命令和它的参数（JSON 文本），
     /// `label` 是给人看的一句话。用户点确认时由 `accept` 命令执行，同一次操作里把 `accepted` 记成 true。
     Proposal { tool: String, input: String, label: String, #[serde(default)] accepted: bool },
+}
+
+fn progress_kind() -> String {
+    crate::progress::KIND.into()
 }

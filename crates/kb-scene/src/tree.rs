@@ -16,6 +16,8 @@ pub struct Group {
     pub region: Id,
     /// 团里的节点（含自己），地名位置取它们的平均中心。
     pub members: Vec<Id>,
+    /// 名字就是这张卡的标题（有子节点的节点；和区域同名的中心主题）。卡上写着标题时地名不再重复写。
+    pub node: Option<Id>,
 }
 
 #[derive(Default)]
@@ -62,7 +64,8 @@ impl Tree {
         for region in snap.regions.values() {
             let members: Vec<Id> = first.iter().filter(|(_, r)| **r == region.id).map(|(n, _)| *n).collect();
             if !members.is_empty() {
-                tree.groups.push(Group { key: region.id.seed(), name: region.name.clone(), level: 0, region: region.id, members });
+                let node = members.iter().copied().find(|n| !parent.contains_key(n) && same_as_region(*n));
+                tree.groups.push(Group { key: region.id.seed(), name: region.name.clone(), level: 0, region: region.id, members, node });
             }
         }
         // 有子节点的节点一团：每个节点加进它所有祖先的团。
@@ -76,7 +79,7 @@ impl Tree {
             let level = tree.level[&n];
             if list.len() > 1 && level > 0 {
                 let name = snap.nodes.get(&n).map(|x| x.title.clone()).unwrap_or_default();
-                tree.groups.push(Group { key: n.seed(), name, level, region: first[&n], members: list });
+                tree.groups.push(Group { key: n.seed(), name, level, region: first[&n], members: list, node: Some(n) });
             }
         }
         // 顺序固定，避让的结果每帧一样：层级高的先，团大的先。

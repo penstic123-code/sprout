@@ -4,9 +4,12 @@
 
 use kb_theme::Theme;
 
+use kb_domain::Id;
+
 use crate::draw::{Prim, Rect};
 
 pub mod progress;
+pub mod relation_board;
 
 /// 画一个组件需要知道的：主题、在屏幕上的矩形、尺寸单位（一个主题单位是几个屏幕像素）。
 pub struct BuildCx<'a> {
@@ -23,9 +26,13 @@ pub trait Component: Sync {
     /// 占多大（主题单位：白板上是世界单位，聊天里是逻辑像素）。
     fn size(&self, theme: &Theme) -> [f32; 2];
     fn build(&self, data: &str, cx: &BuildCx, out: &mut Vec<Prim>);
+    /// 里面引用了白板上的卡的地方：屏幕矩形 + 节点 id。点它就聚焦那张卡。默认没有。
+    fn hits(&self, _data: &str, _cx: &BuildCx) -> Vec<(Rect, Id)> {
+        Vec::new()
+    }
 }
 
-pub const ALL: &[&dyn Component] = &[&progress::ProgressCard];
+pub const ALL: &[&dyn Component] = &[&progress::ProgressCard, &relation_board::RelationBoardCard];
 
 pub fn find(kind: &str) -> Option<&'static dyn Component> {
     ALL.iter().copied().find(|c| c.kind() == kind)

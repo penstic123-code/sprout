@@ -15,6 +15,7 @@ Knowledge Engine：左边 AI 聊天，右边空间白板知识库。读者：AI 
 | 聊天和 AI | [design/chat-ai.md](design/chat-ai.md) |
 | 检索（RAG） | [design/retrieval.md](design/retrieval.md) |
 | 自动整理 | [design/organize.md](design/organize.md) |
+| 嵌套空间和枢纽 | [design/space.md](design/space.md) |
 | P0 实验和结果 | [design/spikes.md](design/spikes.md) |
 | 批量审查 | [review/](review/) |
 

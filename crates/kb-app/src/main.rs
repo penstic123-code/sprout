@@ -12,6 +12,7 @@
 //!   kb-app --map-shots <目录>    不开窗口，地图层级和地名：几种缩放、两次换层的中间帧、每种风格一张
 //!   kb-app --p6-shots <目录>     不开窗口，连线样式、连线预算、聚焦、搜索框、草稿卡
 //!   kb-app --p5b-shots <目录>    不开窗口，进度组件（七种风格）、聊天里的进度卡、几种笔迹、圈住的卡移动后圈跟着变
+//!   kb-app --rb-shots <目录>     不开窗口，白板上的关系白板组件（七种风格、两种布局、节点很多）、聊天里的预览卡
 //!   kb-app --p7b2-shots <目录>   不开窗口，整理摘要的待确认按钮、主题 / 被合并 / 被取代的卡
 //!   kb-app --p7b-shots <目录>    不开窗口，建议关系的淡虚线（七种风格）、悬停的确认 / 拒绝按钮、确认之后
 
@@ -33,6 +34,7 @@ mod ops;
 mod organize_timer;
 mod p6_shots;
 mod p5b_shots;
+mod rb_shots;
 mod p7b_shots;
 mod p7b2_shots;
 mod search;
@@ -42,6 +44,7 @@ mod spotlight;
 mod surface;
 mod themes;
 mod ui_input;
+mod restore;
 mod vault;
 mod wall;
 mod window;
@@ -64,9 +67,9 @@ fn main() {
 
     let files = themes::Files::new(arg("--theme").map(Into::into), arg("--style"));
     // 假数据和知识库都通过 Feed 给画面：画面只管"拿最新快照、有更新就重画"。
-    let (feed, vault) = if args.iter().any(|a| a == "--fake") {
+    let (feed, vault, notice) = if args.iter().any(|a| a == "--fake") {
         let count = arg("--nodes").and_then(|n| n.parse().ok()).unwrap_or(fake::COUNT);
-        (Arc::new(Feed::new(fake::snapshot(count))), None)
+        (Arc::new(Feed::new(fake::snapshot(count))), None, None)
     } else {
         let folder: std::path::PathBuf = folder.unwrap_or_else(vault::default_folder);
         let (v, engine) = vault::open(&folder);
@@ -74,7 +77,7 @@ fn main() {
         if !args.iter().any(|a| a == "--bench" || a.ends_with("shots")) {
             vault::attach_retrieval(&v, &folder);
         }
-        (v.feed(), Some((engine, folder)))
+        (v.feed(), Some((engine, folder)), vault::lost_notice(&v))
     };
     if args.iter().any(|a| a == "--bench") {
         return bench::run(&feed.load_full(), &files);
@@ -88,6 +91,9 @@ fn main() {
     if let Some(dir) = arg("--p5b-shots") {
         return p5b_shots::run(&feed.load_full(), &files, dir.as_ref());
     }
+    if let Some(dir) = arg("--rb-shots") {
+        return rb_shots::run(&feed.load_full(), &files, dir.as_ref());
+    }
     if let Some(dir) = arg("--p7b2-shots") {
         return p7b2_shots::run(&files, dir.as_ref());
     }
@@ -99,6 +105,6 @@ fn main() {
     }
     match arg("--shots") {
         Some(dir) => shots::run(&feed, &files, dir.as_ref()),
-        None => window::run(feed, vault, files, arg("--close").and_then(|s| s.parse().ok())),
+        None => window::run(feed, vault, files, arg("--close").and_then(|s| s.parse().ok()), notice),
     }
 }

@@ -70,6 +70,10 @@ fn tokens(s: &str, query: bool) -> String {
     };
     for c in s.chars() {
         if is_cjk(c) {
+            // 英文数字紧挨着汉字（"GPT4很好"）：先隔开，不然 FTS5 把"GPT4很"当成一个词，查"GPT4"找不到。
+            if run.is_empty() && !out.is_empty() && !out.ends_with(' ') {
+                out.push(' ');
+            }
             run.push(c);
         } else {
             flush(&mut run, &mut out);
