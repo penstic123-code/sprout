@@ -10,6 +10,7 @@
 //!   kb-app --style <名>       内置风格（blueprint、ink、bauhaus），盖在默认主题上
 //!   kb-app --style-shots <目录>  不开窗口，每种风格画一张白板、一张"功能 × 皮肤"矩阵
 //!   kb-app --map-shots <目录>    不开窗口，地图层级和地名：几种缩放、两次换层的中间帧、每种风格一张
+//!   kb-app --camera-shots <目录> 不开窗口，进出框：根空间、双击飞进一层（带面包屑）、再进一层、Esc 飞出一层
 //!   kb-app --p6-shots <目录>     不开窗口，连线样式、连线预算、聚焦、搜索框、草稿卡
 //!   kb-app --brush-shots <目录>  不开窗口，每种画笔、形状辅助前后、贴纸和胶带、AI 画的批注（design/ink.md）
 //!   kb-app --p5b-shots <目录>    不开窗口，进度组件（七种风格）、聊天里的进度卡、几种笔迹、圈住的卡移动后圈跟着变
@@ -24,8 +25,11 @@ mod ai;
 mod background;
 mod bench;
 mod board_bar;
+mod camera;
+mod camera_shots;
 mod chat_shots;
 mod chat;
+mod crumbs;
 mod demo;
 mod edge_bar;
 mod edit;
@@ -126,6 +130,9 @@ fn main() {
     }
     if let Some(dir) = arg("--ui-shots") {
         return ui_shots::run(&feed.load_full(), &files, dir.as_ref());
+    }
+    if let Some(dir) = arg("--camera-shots") {
+        return camera_shots::run(&feed.load_full(), &files, dir.as_ref());
     }
     if let Some(dir) = arg("--map-shots") {
         return shots::map(&feed.load_full(), &files, dir.as_ref());

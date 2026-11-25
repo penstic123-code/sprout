@@ -12,6 +12,7 @@ path = "src/main.rs"
 arc-swap.workspace = true
 kb-domain.workspace = true
 kb-theme.workspace = true
+kb-motion.workspace = true
 kb-scene.workspace = true
 kb-render.workspace = true
 kb-ui.workspace = true
