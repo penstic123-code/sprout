@@ -543,8 +543,6 @@ deco_size = 48
 arrow     = 9
 label     = 18
 label_font = "$font_hand"
-brushes   = ["pen", "pencil", "marker", "highlighter", "watercolor", "crayon", "dashed"]
-colors    = ["ink", "fog", "sage", "clay", "lilac", "oat", "rose"]
 decos     = ["sparkle", "star", "heart", "leaf", "check", "hand_arrow", "tape", "clip", "stamp"]
 [stroke.eraser]
 color = "#2A272440"

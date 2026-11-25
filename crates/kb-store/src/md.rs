@@ -60,7 +60,14 @@ pub fn parse(text: &str, stem: &str) -> Result<Note, String> {
     let (mut id, mut kind, mut status, mut title) = (None, "note".to_string(), Status::Draft, stem.to_string());
     let (mut semantic, mut children, mut target, mut aliases) = (Vec::new(), Vec::new(), None, Vec::<String>::new());
     let id_of = |s: &str| s.trim().parse::<Id>().map_err(|_| format!("坏 id：{s}"));
+    // `aliases:` 后面没有内联值时，下面缩进的 `- 甲` 行是它的条目（Obsidian 的多行写法）；碰到别的行就结束。
+    let mut listing = false;
     for line in head.lines() {
+        if let Some(a) = line.trim().strip_prefix("- ").filter(|_| listing) {
+            aliases.push(a.trim().trim_matches(|c| c == '"' || c == '\'').to_string());
+            continue;
+        }
+        listing = false;
         if let Some(v) = line.strip_prefix("id: ") {
             id = Some(id_of(v)?);
         } else if let Some(v) = line.strip_prefix("kind: ") {
@@ -78,6 +85,7 @@ pub fn parse(text: &str, stem: &str) -> Result<Note, String> {
             title = serde_json::from_str(v).unwrap_or_else(|_| v.trim().to_string());
         } else if let Some(v) = line.strip_prefix("aliases:") {
             // 写出的是 JSON 数组；手写的 `[甲, 乙]` 也认（Obsidian 的写法）。
+            listing = v.trim().is_empty();
             aliases = serde_json::from_str(v.trim()).unwrap_or_else(|_| v.trim().trim_matches(|c| c == '[' || c == ']').split(',').map(|a| a.trim().trim_matches('"').to_string()).filter(|a| !a.is_empty()).collect());
         } else if let Some(v) = line.trim().strip_prefix("- { ").filter(|v| v.starts_with("type: ")) {
             semantic.push(v.to_string());

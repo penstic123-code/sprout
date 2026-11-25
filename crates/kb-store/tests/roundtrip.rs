@@ -90,3 +90,9 @@ fn search_mixed_script() {
     drop(v);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn yaml_list_aliases() {
+    let text = "---\nid: 00000000000000000000000001\ntitle: 甲\naliases:\n  - 乙\n  - \"丙\"\nkind: note\n---\n";
+    assert_eq!(md::parse(text, "甲").unwrap().node.aliases, ["乙", "丙"]);
+}
