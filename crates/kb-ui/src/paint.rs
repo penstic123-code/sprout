@@ -47,10 +47,6 @@ impl Ui<'_> {
         if lead > 0.0 {
             out.push(Prim::Line { points: vec![[r[0] + lead / 2.0, r[1]], [r[0] + lead / 2.0, r[3]]], color: fade(s.lead.color.0, s.opacity), width: lead });
         }
-        // 胶带（样式 tape 有颜色时）：和白板便签同一截。
-        if s.tape.color.0[3] > 0.01 {
-            self.with_painter(id.0, s.opacity, |p| kb_scene::tape::strip(p, r, &s.tape, d));
-        }
         r
     }
 

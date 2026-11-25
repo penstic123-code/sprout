@@ -42,18 +42,15 @@ style!(StrokeStyle / StrokePatch {
     sides: Sides,
 });
 
-style!(ShadowStyle / ShadowPatch { blur: f32, dy: f32, color: Rgba });
-
-// 胶带：半透明的一截（两端撕口），横跨上边中间，略斜；颜色透明就是没有。纸卡不贴，只有界面上的框用（kb-scene tape.rs）。
-style!(TapeStyle / TapePatch {
-    size: [f32; 2],
+style!(ShadowStyle / ShadowPatch {
+    blur: f32,
+    dy: f32,
+    /// 影子矩形先往外扩多少（尺寸单位，负数收进去）再模糊：环境影收进去，读作纸贴着桌面而不是浮着。
+    spread: f32,
     color: Rgba,
-    /// 和纸胶带的斜纹颜色（写 "@line" 取色板的线色）；透明 = 素胶带。
-    stripe: Rgba,
 });
 
-// 一个小记号：选中时纸卡四角外的裁切线（size = [每笔长, 线宽]，gap = 离纸角多远），
-// 底部元信息行前的类别色点（size = [直径, 直径]，gap = 点到字的距离）。尺寸单位；size 任一为 0 就是没有。
+// 一个小记号：选中时纸卡四角外的裁切线（size = [每笔长, 线宽]，gap = 离纸角多远）。尺寸单位；size 任一为 0 就是没有。
 style!(MarkStyle / MarkPatch { size: [f32; 2], gap: f32, color: Rgba });
 
 style!(TextStyle / TextPatch {
@@ -66,6 +63,8 @@ style!(TextStyle / TextPatch {
     max_lines: f32,
     /// 字体（CSS 写法的字体列表），一般写 "$font_body" 之类的 token。
     font: Font,
+    /// 字形外再用同色描一圈（尺寸单位）：手写标题读作用笔写的、不是细的电脑字。不改排版宽度。
+    stroke: f32,
 });
 
 style!(
@@ -105,6 +104,8 @@ style!(
         fill_mode: FillMode,
         /// 纸纹：底色上再铺一层极淡的纸纤维和明暗不匀（这个颜色 × 纹理浓度）；透明 = 平涂。
         grain: Rgba,
+        /// 纸纹一块平铺占多少尺寸单位（样张 256 px 一块 → 198）。
+        grain_size: f32,
         /// 纸纹放大的上限：一个纹理像素最大占多少屏幕像素。纸纹跟着纸缩放到这个值就不再放大（近看仍是纤维粒度，不糊成灰斑）；1 = 一个纹理像素一个设备像素。
         grain_max: f32,
         stroke: StrokeStyle,
@@ -112,18 +113,19 @@ style!(
         lead: StrokeStyle,
         /// 纸边：一圈极细的墨色（透明度很低），读作纸的边缘，不是描边；和选中线、草稿虚线（stroke）分开。宽为 0 就是没有。
         edge: StrokeStyle,
-        /// 两层贴面影：shadow 是紧贴下边的接触影，shadow2 是很淡、很近的环境影（透明 = 只有一层）。
+        /// 纸的厚度：纸往正下方露出的一条切口，只用 dy（露多少）和 color；左右上都不露。
+        thick: ShadowStyle,
+        /// 两层贴面影：shadow 是紧贴下边的接触影，shadow2 是很淡、往下偏的环境影（透明 = 只有一层）。
         shadow: ShadowStyle,
         shadow2: ShadowStyle,
         title: TextStyle,
         body: TextStyle,
         /// 卡片底部的类型标签。
         tag: TextStyle,
-        /// 元信息行前的类别色点（颜色写 "@line"，取色板的颜料墨色）。
-        tag_dot: MarkStyle,
         /// 清单里做完的那项划掉的一笔（几何线）。
         strike: StrokeStyle,
-        tape: TapeStyle,
+        /// 粗墨横线（几何线）：标题下、页脚上那一道，版面的骨架（visual-language.md「纸卡片」）。
+        rule: StrokeStyle,
         /// 界面部件的线描图标（kb-ui），名字查 [doodle.*]；空 = 没有。纸卡不画图标。
         doodle: Sym,
         doodle_size: f32,
@@ -162,12 +164,6 @@ pub enum FillMode {
     Solid,
     /// 水彩晕染：中间淡、边缘深。
     Wash,
-    /// 斜线排线。
-    Hatch,
-    /// 网点。
-    Dots,
-    /// 颗粒。
-    Grain,
     /// 不填。
     None,
 }

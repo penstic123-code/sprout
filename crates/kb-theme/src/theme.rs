@@ -133,7 +133,7 @@ pub enum Collapsed {
 }
 
 /// 收起的枢纽卡是一张索引卡（design/space.md 规则 7）：这张卡自己的纸（卡片级的纸色、纸边、贴面影、纸纹，kb-scene sheet.rs）
-/// 盖满框的位置，后面压着 backs 张整张的干净纸（back，不铺纸纹），每张往右下错开 offset、各自歪一点（turn）。
+/// 盖满框的位置，后面压着几张整张的干净纸（back，不铺纸纹），每张按 turns 歪、按 offsets 错开。
 /// 纸上：名字（卡片级的标题字）、名字下一条细墨线（rule，离名字和下面各 rule_gap）、子项的标题一行一个（entry），
 /// 放不下的最后一行写 more_text（"{}" 换成还剩几张，more 的字样式，右对齐）。字和内边距都是世界单位、跟着纸缩放（真的缩小版）；
 /// 名字不小于 name_min 屏幕像素（远看也读得出结构），其余的字小到 [lod] tiny 就在原地换成淡墨条。
@@ -141,14 +141,10 @@ pub enum Collapsed {
 #[serde(deny_unknown_fields)]
 pub struct FrameStack {
     pub back: ColorRef,
-    /// 张数；主题加载时数字一律读成小数（load.rs），所以和 max_lines 一样是 f32。
-    pub backs: f32,
-    /// 后面每张纸比上一张往右、往下错开多少（纸的尺寸单位，跟着纸缩放）。
-    pub offset: [f32; 2],
-    /// 每张错开的距离最多是纸短边的几倍（小纸叠不被后面的纸挤成竖边）。
-    pub spread: f32,
-    /// 后面的纸各自歪多少（度）：按纸叠 id 和第几张散在 ±turn 之间，真放在桌上的一叠纸不会排齐。
-    pub turn: f32,
+    /// 后面的纸，从最上面往下一张一项：各自歪几度、往 [右, 下] 错开多少（纸的尺寸单位，跟着纸缩放）。
+    /// 张数就是项数，两个表一样长（样张的两张背纸）。
+    pub turns: Vec<f32>,
+    pub offsets: Vec<[f32; 2]>,
     pub pad: f32,
     pub name_min: f32,
     pub rule: FrameStroke,
@@ -157,6 +153,8 @@ pub struct FrameStack {
     pub entry: crate::TextStyle,
     #[serde(deserialize_with = "crate::style::text_style")]
     pub more: crate::TextStyle,
+    /// 条目之间的细分隔线。
+    pub sep: FrameStroke,
     pub more_text: String,
     /// 子项的字（entry、more 的字号）小到这么多屏幕像素（逻辑像素）就换成淡墨条：量的是正文小字，和卡片标题的 [lod] tiny 分开。
     pub tiny: f32,
@@ -178,17 +176,15 @@ pub struct Global {
     pub font_mono: String,
     /// 纸面底纹。
     pub texture: Texture,
-    /// 双色印刷的套色错位：底色整体偏移多少屏幕像素，线条不动。
-    pub misregister: [f32; 2],
 }
 
-/// 桌面底纹：钉在世界坐标上。方格、点阵、横线随缩放在一倍到两倍间循环。
+/// 桌面底纹：钉在世界坐标上。方格、点阵随缩放在一倍到两倍间循环。
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Texture {
     pub kind: TextureKind,
     pub color: Rgba,
-    /// 方格、点阵、横线的间距（屏幕像素）。
+    /// 方格、点阵的间距（屏幕像素）。
     pub spacing: f32,
 }
 
@@ -198,7 +194,6 @@ pub enum TextureKind {
     None,
     Grid,
     Dots,
-    Lines,
 }
 
 /// 视口手感。
@@ -435,6 +430,9 @@ pub struct EdgeStyle {
     pub width: f32,
     /// 终点箭头两翼的长度（屏幕像素），0 不画。
     pub arrow: f32,
+    /// 两端实心圆点的半径（屏幕像素），0 不画。
+    #[serde(default)]
+    pub dot: f32,
     /// 虚线 [实, 空]；不写是实线。
     #[serde(default)]
     pub dash: [f32; 2],

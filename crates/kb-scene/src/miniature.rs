@@ -33,7 +33,6 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, kind: &str, skin: Option<&str>,
         font_mono: &g.font_mono,
         pencil: &theme.pencil,
         doodles: &theme.doodle,
-        misregister: [0.0, 0.0],
         seed,
         editing: false,
     }

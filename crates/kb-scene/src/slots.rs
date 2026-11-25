@@ -127,28 +127,21 @@ fn image(p: &mut Painter, s: &NodeStyle, c: &Content, b: Room, al: Align) -> f32
     }
     let x = if al == Align::Center { b.x - b.w / 2.0 } else { b.x };
     let rect = [x, b.y, x + b.w, b.y + h];
-    p.fill(&path::rect(rect, 0.0), s.fill2, kb_theme::FillMode::Solid, [0.0, 0.0]);
+    p.fill(&path::rect(rect, 0.0), s.fill2, kb_theme::FillMode::Solid);
     if let Some(src) = &c.image_src {
         p.image(rect, src);
     }
     h
 }
 
-/// 底部一行元信息：功能名前一个类别色点（tag_dot），右边是写着的日期（同样的小字）。返回占用的高度。
+/// 底部一行元信息：功能名，右边是写着的日期（同样的小字）。返回占用的高度。
 #[allow(clippy::too_many_arguments)]
 fn caption(p: &mut Painter, s: &NodeStyle, name: &str, date: &str, x: f32, y: f32, w: f32, al: Align) -> f32 {
     let ts = &s.tag;
     let (lh, k) = (line_h(p, ts), p.k);
-    let d = s.tag_dot.size[0] * k;
-    let gap = if d > 0.0 { d + s.tag_dot.gap * k } else { 0.0 };
-    let tw = measure::width(name, ts.size) * k + gap;
+    let tw = measure::width(name, ts.size) * k;
     let x0 = if al == Align::Center { x - tw / 2.0 } else { x };
-    if d > 0.0 && ts.opacity > 0.01 {
-        let cy = y + lh * 0.52;
-        let [r, g, b, a] = s.tag_dot.color.0;
-        p.fill(&path::rect([x0, cy - d / 2.0, x0 + d, cy + d / 2.0], d / 2.0), kb_theme::Rgba([r, g, b, a * ts.opacity]), kb_theme::FillMode::Solid, [0.0, 0.0]);
-    }
-    p.text(name, ts, x0 + gap, y, w - gap, Align::Start, 1.0);
+    p.text(name, ts, x0, y, w, Align::Start, 1.0);
     if !date.is_empty() && al != Align::Center {
         let dw = measure::width(date, ts.size) * k;
         p.text(date, ts, x + w - dw, y, dw + ts.size * k, Align::Start, 1.0);

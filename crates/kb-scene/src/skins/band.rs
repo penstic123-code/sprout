@@ -33,7 +33,7 @@ impl Decoration for Band {
         let mut shape = Contour::new(x0, y);
         shape.line(x0, y0 + r).arc(x0 + r, y0 + r, r, PI, PI * 1.5);
         shape.line(x1 - r, y0).arc(x1 - r, y0 + r, r, -PI / 2.0, 0.0).line(x1, y);
-        p.fill(&shape.close().done(), s.fill2, FillMode::Solid, [0.0, 0.0]);
+        p.fill(&shape.close().done(), s.fill2, FillMode::Solid);
         let lh = s.title.size * s.title.line_height * b.k;
         let ts = TextStyle { color: s.fill, ..s.title };
         p.text(&c.content.title, &ts, x0 + b.pad, y0 + (b.band - lh) / 2.0, x1 - x0 - b.pad * 2.0, Align::Start, 1.0);

@@ -1,5 +1,5 @@
 //! 画笔：皮肤、装饰、内容槽通过它画东西，它把结果记成图元。和实验室 lab/painter.js 一一对应：
-//! 填充（含铺法、套色错位）、铅笔描边、文字（返回占用的高度，排版靠它）。
+//! 填充（含铺法）、铅笔描边、文字（返回占用的高度，排版靠它）。
 //! 坐标都是屏幕物理像素；k 是一个尺寸单位的像素数。dry = 只量高度不出图元（居中排版先量一遍）。
 
 use std::sync::Arc;
@@ -44,27 +44,22 @@ impl Painter<'_> {
         [r, g, b, a * self.opacity]
     }
 
-    /// 填充。offset：套色错位（屏幕像素，乘 dpr 前的值），只给主体底色用。
-    pub fn fill(&mut self, c: &Contour, color: Rgba, mode: FillMode, offset: [f32; 2]) {
+    /// 填充。
+    pub fn fill(&mut self, c: &Contour, color: Rgba, mode: FillMode) {
         let color = self.fade(color);
         if self.dry || color[3] <= 0.0 || mode == FillMode::None {
             return;
         }
-        let [dx, dy] = offset.map(|v| v * self.dpr);
-        let ring: Vec<Point> = c.flatten(self.dpr).into_iter().map(|p| [p[0] + dx, p[1] + dy]).collect();
+        let ring = c.flatten(self.dpr);
         let [x0, y0, x1, y1] = c.bounds();
-        let tile = |tile| Paint::Tile { tile, color, anchor: self.anchor, scale: self.dpr };
-        // 铺法的比例和实验室 lab/fills.js 一样。
+        // 晕染的比例和实验室 lab/fills.js 一样。
         let paint = match mode {
             FillMode::Solid | FillMode::None => Paint::Solid(color),
             FillMode::Wash => {
                 let at = |k: f32| [color[0], color[1], color[2], color[3] * k];
-                let center = [(x0 + x1) / 2.0 + dx, (y0 + y1) / 2.0 - (y1 - y0) * 0.1 + dy];
+                let center = [(x0 + x1) / 2.0, (y0 + y1) / 2.0 - (y1 - y0) * 0.1];
                 Paint::Radial { center, radius: (x1 - x0).hypot(y1 - y0) / 2.0, stops: [(0.0, at(0.45)), (0.75, at(0.8)), (1.0, at(1.0))] }
             }
-            FillMode::Hatch => tile(Tile::Hatch),
-            FillMode::Dots => tile(Tile::Dots),
-            FillMode::Grain => tile(Tile::Grain(0.6)),
         };
         self.out.push(match paint {
             Paint::Solid(color) => Prim::Poly { rings: vec![ring], color },

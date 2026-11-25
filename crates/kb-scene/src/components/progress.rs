@@ -33,7 +33,7 @@ impl Component for ProgressCard {
         let g = &cx.theme.global;
         let mut pt = Painter { out, k, dpr: cx.dpr, pencil: &cx.theme.pencil, seed: cx.seed, opacity: st.opacity, anchor: center, font: &g.font, font_mono: &g.font_mono, doodles: &cx.theme.doodle, dry: false };
         let card = path::rect(r, st.radius * k);
-        pt.fill(&card, st.fill, st.fill_mode, [0.0, 0.0]);
+        pt.fill(&card, st.fill, st.fill_mode);
         pt.line(&card, st.stroke.color, st.stroke.width * cx.dpr, st.stroke.dash.0, 0);
 
         let pad = st.padding * k;
@@ -50,10 +50,10 @@ impl Component for ProgressCard {
         y += title_h + pad / 2.0;
         if let Some(f) = p.fraction() {
             let h = st.band * k;
-            pt.fill(&path::rect([x0, y, x1, y + h], h / 2.0), st.fill2, st.fill_mode, [0.0, 0.0]);
+            pt.fill(&path::rect([x0, y, x1, y + h], h / 2.0), st.fill2, st.fill_mode);
             if f > 0.0 {
                 let bar = path::rect([x0, y, x0 + (x1 - x0) * f, y + h], h / 2.0);
-                pt.fill(&bar, st.accent, st.fill_mode, [0.0, 0.0]);
+                pt.fill(&bar, st.accent, st.fill_mode);
             }
             y += h + pad / 2.0;
             // 有分母时状态词写在条下面。

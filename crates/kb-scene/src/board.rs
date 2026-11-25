@@ -575,7 +575,6 @@ impl Board {
                 font_mono: &theme.global.font_mono,
                 pencil: &theme.pencil,
                 doodles: &theme.doodle,
-                misregister: theme.global.misregister,
                 seed: inst.id.seed(),
                 editing: ui.editing == Some(inst.id),
             };
@@ -836,7 +835,7 @@ fn far(p: &mut Painter, rect: Rect, paper: &NodeStyle, item: &Item, sp: &SpaceVi
     if tilt {
         p.out.push(Prim::Turn { center: centre(rect), angle: sheet::turn(p.seed, paper.tilt) });
     }
-    sheet::paint(p, rect, paper, paper.fill, [0.0, 0.0], false);
+    sheet::paint(p, rect, paper, paper.fill, false);
     let (label, [ink, thick]) = (&sp.label, theme.lod.greek);
     let t = &label.title;
     let [r, g, b, a] = t.color.0;

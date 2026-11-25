@@ -28,8 +28,6 @@ pub struct NodeView<'a> {
     pub font_mono: &'a str,
     pub pencil: &'a Pencil,
     pub doodles: &'a Doodles,
-    /// 套色错位（屏幕像素）。
-    pub misregister: [f32; 2],
     pub seed: u64,
     /// 正在编辑：文字交给输入框画，这里不画。
     pub editing: bool,
@@ -122,7 +120,7 @@ impl NodeView<'_> {
         let info = Info { content: self.content, kind_name: self.kind_name };
         // 背卡垫在纸下面；纸（影、底、纸纹、纸边）和远看的纸、纸叠同一处画（sheet.rs）；栏目条、行号槽压在纸上。
         decors.iter().for_each(|d| d.under(&mut p, &b, s));
-        sheet::paint(&mut p, b.rect, s, s.fill, self.misregister, true);
+        sheet::paint(&mut p, b.rect, s, s.fill, true);
         decors.iter().for_each(|d| d.inside(&mut p, &b, s, &info));
         if s.stroke.width > 0.0 {
             p.line(&path::round_rect(x0, y0, x1, y1, b.r), s.stroke.color, s.stroke.width * k, s.stroke.dash.0, 0);
@@ -135,8 +133,8 @@ impl NodeView<'_> {
             for (cx, cy, sx, sy) in [(x0, y0, -1.0, -1.0), (x1, y0, 1.0, -1.0), (x0, y1, -1.0, 1.0), (x1, y1, 1.0, 1.0)] {
                 // 横的一笔压在上 / 下边的延长线上，竖的一笔压在左 / 右边的延长线上。
                 let (h0, v0) = (cx + sx * gap, cy + sy * gap);
-                p.fill(&bar(h0, cy - w / 2.0, h0 + sx * len, cy + w / 2.0), s.mark.color, kb_theme::FillMode::Solid, [0.0, 0.0]);
-                p.fill(&bar(cx - w / 2.0, v0, cx + w / 2.0, v0 + sy * len), s.mark.color, kb_theme::FillMode::Solid, [0.0, 0.0]);
+                p.fill(&bar(h0, cy - w / 2.0, h0 + sx * len, cy + w / 2.0), s.mark.color, kb_theme::FillMode::Solid);
+                p.fill(&bar(cx - w / 2.0, v0, cx + w / 2.0, v0 + sy * len), s.mark.color, kb_theme::FillMode::Solid);
             }
         }
         if self.editing {

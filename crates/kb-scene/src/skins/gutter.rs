@@ -31,7 +31,7 @@ impl Decoration for Gutter {
         let mut strip = Contour::new(x, y0);
         strip.line(x, y1).line(x0 + r, y1).arc(x0 + r, y1 - r, r, PI / 2.0, PI);
         strip.line(x0, y0 + r).arc(x0 + r, y0 + r, r, PI, PI * 1.5);
-        p.fill(&strip.close().done(), s.fill2, FillMode::Solid, [0.0, 0.0]);
+        p.fill(&strip.close().done(), s.fill2, FillMode::Solid);
         p.line(&polyline(&[[x, y0], [x, y1]], false), s.stroke.color, s.stroke.width * b.k * 0.6, [0.0, 0.0], 130);
         if !shown(&s.body) {
             return;

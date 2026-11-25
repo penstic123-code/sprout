@@ -24,10 +24,10 @@ pub fn turn(seed: u64, tilt: f32) -> f32 {
     (tilt * (step as f32 / 4.0 - 1.0)).to_radians()
 }
 
-/// 在 rect（屏幕像素）画一张纸：材质取样式 s，纸色 fill 单给（纸叠后面几张是第二种纸）；
-/// misregister 是套色错位（只给卡片的底色）；grain = false 不铺纸纹（远看的纸形：看不出，省一层贴图）。
+/// 在 rect（屏幕像素）画一张纸：材质取样式 s，纸色 fill 单给（调色盘的纸色块）；
+/// grain = false 不铺纸纹（远看的纸形：看不出，省一层贴图）。
 /// 平涂、实线纸边时直接出矩形图元（Pen::border 对干净的笔也是），不走路径采样：远看一屏几十上百张纸，每帧不为它们分配。
-pub fn paint(p: &mut Painter, rect: Rect, s: &NodeStyle, fill: Rgba, misregister: [f32; 2], grain: bool) {
+pub fn paint(p: &mut Painter, rect: Rect, s: &NodeStyle, fill: Rgba, grain: bool) {
     let (k, o) = (p.k, p.opacity);
     let fade = |c: Rgba| [c.0[0], c.0[1], c.0[2], c.0[3] * o];
     let r = radius(s, k, rect);
@@ -37,10 +37,10 @@ pub fn paint(p: &mut Painter, rect: Rect, s: &NodeStyle, fill: Rgba, misregister
         let dy = sh.dy * k;
         p.out.push(Prim::Shadow { rect: [x0, y0 + dy, x1, y1 + dy], radius: r, blur: sh.blur * k, color: fade(sh.color) });
     }
-    if s.fill_mode == FillMode::Solid && misregister == [0.0, 0.0] {
+    if s.fill_mode == FillMode::Solid {
         p.out.push(Prim::Fill { rect, radius: r, color: fade(fill) });
     } else {
-        p.fill(&path::round_rect(x0, y0, x1, y1, r), fill, s.fill_mode, misregister);
+        p.fill(&path::round_rect(x0, y0, x1, y1, r), fill, s.fill_mode);
     }
     // 纸纹压在底色上、内容下：纸本身的纤维和明暗不匀，字和画都在它上面。
     if grain {

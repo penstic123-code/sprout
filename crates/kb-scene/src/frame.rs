@@ -65,7 +65,7 @@ fn outside(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, top: f32) {
     caption(out, p, &theme.frame.label, [x, top], p.rect[2] - x);
 }
 
-/// 收起的纸叠：B 是这张卡的纸盖满框的位置、后面压着几张整张的第二种纸，往右下错开一点、各自微微歪着；A 只有纸。
+/// 收起的纸叠：B 是这张卡的纸盖满框的位置、后面压着几张整张的纸，各自歪着、错开一点；A 只有纸。
 /// 纸上是一张索引卡（名字、细墨线、子项标题、"还有 N 张"），跟着纸一起缩放。
 /// 纸上的字和纸画在同一层（out）：悬停时纸叠挪到上层，字跟着走，不被留在下面。
 pub fn closed(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
@@ -85,23 +85,19 @@ pub fn closed(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
         dry: false,
     };
     if theme.frame.collapsed == Collapsed::Stack {
-        // 后面的纸整张都在，只是往右下错开一点、各自歪一点：像桌上真放着的一小叠纸（下面的纸往影子那边露出来）。
-        // 错开按纸的尺寸单位，跟着纸缩放；不超过短边的 spread 倍：小纸叠也是一叠纸，不会被后面的纸挤成几条边。
-        // 后面的纸不铺纸纹：露出来的只是一窄条，纹理挤在窄条里读成碎纸条；干净的纸色、纸边、贴面影已经读得出是纸。
-        let cap = (r[2] - r[0]).min(r[3] - r[1]) * s.spread;
-        let step = s.offset.map(|v| (v * p.unit).min(cap));
+        // 后面的纸整张都在，各自歪着、错开一点：像桌上真放着的一小叠纸（样张那两张）。错开按纸的尺寸单位，跟着纸缩放。
+        // 后面的纸不铺纸纹：露出来的只是一窄条，纹理挤在窄条里读成碎纸条；干净的纸色、厚度、贴面影已经读得出是纸。
+        // 最下面的先画。
         let back = theme.color(&s.back, p.tint);
-        for i in (1..=s.backs as u32).rev() {
-            let (dx, dy) = (step[0] * i as f32, step[1] * i as f32);
+        for (turn, [dx, dy]) in s.turns.iter().zip(&s.offsets).rev() {
+            let (dx, dy) = (dx * p.unit, dy * p.unit);
             let rect = [r[0] + dx, r[1] + dy, r[2] + dx, r[3] + dy];
-            // 每张歪多少按纸叠 id 和第几张散开（sheet::turn），缩放拖动不变；张张一样歪就又排齐了。
-            let angle = sheet::turn(p.seed.wrapping_add(i as u64), s.turn);
-            pen.out.push(Prim::Turn { center: [(rect[0] + rect[2]) / 2.0, (rect[1] + rect[3]) / 2.0], angle });
-            sheet::paint(&mut pen, rect, p.paper, back, [0.0, 0.0], false);
+            pen.out.push(Prim::Turn { center: [(rect[0] + rect[2]) / 2.0, (rect[1] + rect[3]) / 2.0], angle: turn.to_radians() });
+            sheet::paint(&mut pen, rect, p.paper, back, false);
             pen.out.push(Prim::Unturn);
         }
     }
-    sheet::paint(&mut pen, r, p.paper, p.paper.fill, [0.0, 0.0], true);
+    sheet::paint(&mut pen, r, p.paper, p.paper.fill, true);
     // 纸上是一张索引卡，整张一起跟着纸缩放（真的缩小版），所以缩放时每样东西的位置都是连续的、不搬家：
     // 放得下几行就写几行，放不下的从下往上丢。名字不小于 name_min 屏幕像素：远看也读得出结构。
     // 比例按纸本身：这张纸此刻比卡片级的纸（paper.size）大小几倍——框在世界里比卡大，但收起后这张纸就是一张卡。
