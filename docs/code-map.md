@@ -49,7 +49,7 @@ Knowledge Engine 程序入口。
 | `src/chat/preview.rs` | 179 | 消息里嵌的白板预览：同一个 kb-scene 换一个视口，把那块区域画进预览卡的大小里。 |
 | `src/chat/view.rs` | 187 | 聊天栏怎么摆（用 kb-ui 画）：顶上一行（会话标题、状态标记、新对话 / 设置 / 收起），中间消息列表， |
 | `src/chat_shots.rs` | 126 | 聊天栏的离屏截图（shots.rs 调用）：真的跑一轮假模型（走 kb-ai 的会话循环、命令层、写库）， |
-| `src/demo.rs` | 172 | 第一次打开空知识库时写进一套演示笔记（assets/demo/notes.txt，格式见文件开头）。 |
+| `src/demo.rs` | 190 | 第一次打开空知识库时写进一套演示笔记（assets/demo/notes.txt，格式见文件开头）。 |
 | `src/edge_bar.rs` | 67 | 建议关系线上的悬停按钮（kb-ui 画）：鼠标停在一条建议线上，线的中点出一块小底，里面确认、拒绝两个图标。 |
 | `src/edit.rs` | 52 | 卡片上的编辑：egui 输入框盖在标题和正文的位置上，跟着平移缩放走。 |
 | `src/egui_layer.rs` | 117 | egui 只做文字输入（architecture.md 第 1 节第 2 条决定）：这里管 egui-winit 的状态（键盘、输入法）、 |
