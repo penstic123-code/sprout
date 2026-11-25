@@ -14,6 +14,7 @@
 use std::{collections::{HashMap, HashSet}, sync::Arc};
 
 use kb_domain::{Component, Id, Instance, Node, Region, Relation, Snapshot, Stroke};
+use kb_layout::space::{Geometry, Item, Spaces};
 use kb_scene::{Board, Ui, Viewport, components::{self, BuildCx}, draw::Prim};
 use kb_theme::Theme;
 use serde_json::Value;
@@ -39,6 +40,8 @@ pub struct Previews {
     work: Latest<(Key, Arc<Vec<Prim>>)>,
     /// 送给后台画用的主题（换主题时复制一份）。
     theme: Option<Arc<Theme>>,
+    /// 窗口传来的 `[space]`（和白板同一份）；没传（离屏截图）就用默认。
+    space: Option<kb_scene::space::Config>,
 }
 
 impl Previews {
@@ -57,11 +60,6 @@ impl Previews {
         };
         let snap = past.unwrap_or_else(|| live.clone());
         let key = (region, snap.rev, theme.version, size.map(|v| v as u32));
-        if let Some(done) = self.work.take() {
-            let (k, art) = Arc::unwrap_or_clone(done);
-            self.cache.insert(k, (art, false));
-            self.drawing = None;
-        }
         if let Some((art, used)) = self.cache.get_mut(&key) {
             *used = true;
             return Some(art.clone());
@@ -72,7 +70,8 @@ impl Previews {
                 _ => self.theme.insert(Arc::new(theme.clone())).clone(),
             };
             self.drawing = Some(key);
-            self.work.submit(move || (key, Arc::new(draw(&snap, &theme, region, size, margin, bottom, dpr))));
+            let space = self.space.unwrap_or_else(crate::vault::default_space);
+            self.work.submit(move || (key, Arc::new(draw(&snap, &theme, space, region, size, margin, bottom, dpr))));
         }
         // 画好之前：同一区域、同一尺寸上一次的画面。
         let (_, (art, used)) = self.cache.iter_mut().find(|(k, _)| k.0 == region && k.3 == key.3)?;
@@ -117,6 +116,19 @@ impl Previews {
         self.past.insert((region, rev), Arc::new(snap));
     }
 
+    pub fn set_space(&mut self, space: kb_scene::space::Config) {
+        self.space = Some(space);
+    }
+
+    /// 每帧开头：收后台画好的那张放进缓存。
+    pub fn poll(&mut self) {
+        if let Some(done) = self.work.take() {
+            let (k, art) = Arc::unwrap_or_clone(done);
+            self.cache.insert(k, (art, false));
+            self.drawing = None;
+        }
+    }
+
     /// 后台还在画一张。
     pub fn busy(&self) -> bool {
         self.drawing.is_some()
@@ -150,10 +162,14 @@ pub fn from_view(v: &Value, rev: u64) -> Option<Snapshot> {
 }
 
 /// 视口对准区域里所有实例的外接框，放得下为止（不超过主题的缩放范围，也不超过 max_zoom）。
-pub fn fit(snap: &Snapshot, theme: &Theme, region: Id, size: [f64; 2], margin: f64, bottom: f64, dpr: f64, max_zoom: f64) -> Viewport {
+pub fn fit(snap: &Snapshot, theme: &Theme, geometry: Geometry, region: Id, size: [f64; 2], margin: f64, bottom: f64, dpr: f64, max_zoom: f64) -> Viewport {
     let mut b = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
+    // 框里的实例 pos 是框的局部坐标：换算到根空间（取景看的是根空间）再取外接框。
+    let items: Vec<Item> = snap.instances.iter().map(|i| Item { id: i.id, parent: i.parent, pos: i.pos, size: i.size }).collect();
+    let spaces = Spaces::new(&items, geometry);
     for i in snap.instances.iter().filter(|i| i.region == region) {
-        b = [b[0].min(i.pos[0]), b[1].min(i.pos[1]), b[2].max(i.pos[0]), b[3].max(i.pos[1])];
+        let p = spaces.convert(i.parent, None, i.pos);
+        b = [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])];
     }
     let empty = b[0] > b[2];
     let room = [(size[0] - 2.0 * margin).max(1.0), (size[1] - 2.0 * margin - bottom).max(1.0)];
@@ -170,12 +186,12 @@ pub fn fit(snap: &Snapshot, theme: &Theme, region: Id, size: [f64; 2], margin: f
     v
 }
 
-fn draw(snap: &Arc<Snapshot>, theme: &Theme, region: Id, size: [f32; 2], margin: f32, bottom: f32, dpr: f64) -> Vec<Prim> {
+fn draw(snap: &Arc<Snapshot>, theme: &Theme, space: kb_scene::space::Config, region: Id, size: [f32; 2], margin: f32, bottom: f32, dpr: f64) -> Vec<Prim> {
     // 预览停在标签级以下：卡片级的字在小卡里看不清。
     let cap = theme.lod.label_to_card - theme.lod.hysteresis;
-    let view = fit(snap, theme, region, size.map(f64::from), margin as f64, bottom as f64, dpr, cap);
+    let view = fit(snap, theme, space.geometry, region, size.map(f64::from), margin as f64, bottom as f64, dpr, cap);
     let none = HashSet::new();
     let ui = Ui { cursor: None, selected: &none, drag: None, marquee: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, ink: false };
-    let mut board = Board::new(theme, view.zoom, crate::vault::default_space());
+    let mut board = Board::new(theme, view.zoom, space);
     board.frame(snap, &view, theme, &ui, 0.0).list.items
 }

@@ -63,31 +63,34 @@ impl<T: Send + Sync + 'static> Latest<T> {
 /// （算的途中状态又变了：换空间、换中心、换快照）。聚焦和树状图共用。
 pub struct Keyed<K, T> {
     work: Latest<(K, T)>,
-    waiting: bool,
+    /// 最近一次交出去、还没取回的 key；取回的正是它才算完（途中被换下的旧活取回时，新的还在算）。
+    asked: Option<K>,
 }
 
 impl<K, T> Default for Keyed<K, T> {
     fn default() -> Self {
-        Keyed { work: Latest::default(), waiting: false }
+        Keyed { work: Latest::default(), asked: None }
     }
 }
 
 impl<K: PartialEq + Clone + Send + Sync + 'static, T: Clone + Send + Sync + 'static> Keyed<K, T> {
     pub fn submit(&mut self, key: K, task: impl FnOnce() -> T + Send + 'static) {
-        self.waiting = true;
+        self.asked = Some(key.clone());
         self.work.submit(move || (key, task()));
     }
 
     /// 取回算好的最新一份；不是给 `want` 算的就丢掉。
     pub fn take(&mut self, want: &K) -> Option<T> {
         let (key, done) = Arc::unwrap_or_clone(self.work.take()?);
-        self.waiting = false;
+        if self.asked.as_ref() == Some(&key) {
+            self.asked = None;
+        }
         (key == *want).then_some(done)
     }
 
     /// 交了还没取回（界面据此继续画，结果到了那帧换上）。
     pub fn busy(&self) -> bool {
-        self.waiting
+        self.asked.is_some()
     }
 }
 

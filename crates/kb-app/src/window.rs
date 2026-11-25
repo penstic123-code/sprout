@@ -591,9 +591,12 @@ impl App {
     fn start_edit(&mut self, inst: Id) {
         let Some(i) = self.snap.instances.iter().find(|i| i.id == inst) else { return };
         let Some(n) = self.snap.nodes.get(&i.node) else { return };
+        let (node, title, body) = (i.node, n.title.clone(), n.body.clone());
+        // 正在编辑的别的卡先保存：编辑只有一个槽，直接覆盖会丢掉没存的字。
+        self.finish_edit();
         let Some(l) = self.live.as_mut() else { return };
         l.gesture.selected = [inst].into();
-        l.editing = Some(Editing::Card(Edit::new(inst, i.node, n.title.clone(), n.body.clone())));
+        l.editing = Some(Editing::Card(Edit::new(inst, node, title, body, l.board.space())));
     }
 
     /// 保存并结束编辑（卡或批注）。
@@ -607,9 +610,8 @@ impl App {
 
     /// 保存卡：只发真的变了的字段；标题清空算没改。
     fn save_card(&mut self, e: Edit) {
-        let Some(n) = self.snap.nodes.get(&e.node) else { return };
-        let title = Some(e.title).filter(|t| !t.trim().is_empty() && *t != n.title);
-        let body = Some(e.body).filter(|b| *b != n.body);
+        let title = Some(e.title).filter(|t| !t.trim().is_empty() && *t != e.start.0);
+        let body = Some(e.body).filter(|b| *b != e.start.1);
         if title.is_some() || body.is_some() {
             self.send(Request::Patch { node: e.node, title, body });
         }
@@ -640,7 +642,7 @@ impl App {
         let Some(l) = self.live.as_mut() else { return };
         l.camera.home(&mut l.board);
         let size = [l.view.size[0] - side, l.view.size[1]];
-        let v = crate::chat::preview::fit(&self.snap, &self.theme, region, size, margin * l.view.dpr * 2.0, 0.0, l.view.dpr, f64::INFINITY);
+        let v = crate::chat::preview::fit(&self.snap, &self.theme, self.space.geometry, region, size, margin * l.view.dpr * 2.0, 0.0, l.view.dpr, f64::INFINITY);
         l.view.zoom = v.zoom;
         l.view.pan = [v.pan[0] + side, v.pan[1]];
     }
@@ -660,6 +662,9 @@ impl App {
         for ops in self.pane.poll() {
             self.send(Request::Record(ops));
         }
+        // 预览在后台画好的，每帧开头收；不靠聊天栏这一帧画不画它。
+        self.pane.previews.poll();
+        self.pane.previews.set_space(self.space);
         let canvas_here = self.region_here();
         let side = self.side_width() as f32;
         let crumb_names = self.live.as_ref().map_or_else(Vec::new, |l| crate::crumbs::names(&self.snap, l.camera.path()));
@@ -803,7 +808,9 @@ impl App {
             if frame.animating || l.camera.flying() || crumb_out.animating || pane.previews.busy() || pane.links.busy() || self.bar.busy() || out.animating || bar_out.animating || edge_out.animating || ink_out.animating || again.is_some_and(|d| d.is_zero()) {
                 l.window.request_redraw();
             }
-            if done {
+            // 换了空间（进出框）：输入框的位置属于旧空间，保存并结束。
+            let left = matches!(&l.editing, Some(Editing::Card(e)) if e.space != l.board.space());
+            if done || left {
                 self.finish_edit();
             }
             if let Some(it) = self.edges.handle(&edge_out.events) {
