@@ -1,11 +1,12 @@
 //! 内容槽怎么画（design/visual.md 5.2a），和实验室 lab/slots.js 一一对应：
 //! 按皮肤的 slots 顺序从上往下排，放不下就截断——先少画几行，再丢掉后面的槽，不报错。类型标签固定在底部。
 
-use kb_theme::{Align as SkinAlign, NodeStyle, Part, Rgba, Skin, TextStyle};
+use kb_theme::{Align as SkinAlign, Decor, NodeStyle, Part, Rgba, Skin, TextStyle};
 
 use crate::{
     content::Content,
     draw::{Align, Rect},
+    measure,
     painter::Painter,
     path::{self, polyline},
 };
@@ -59,17 +60,43 @@ fn has(c: &Content, part: Part) -> bool {
     }
 }
 
+/// 标题压在荧光笔之类的装饰上面：写标题之前，把标题最后一行的矩形交给装饰（skins 的 title_mark）。
+pub type Mark<'a> = &'a dyn Fn(&mut Painter, Rect);
+
+/// 装饰给排版的几件事：标题的荧光笔、右上角小图标要让出的宽度、封面图槽里画不画小图标（没有 doodle 装饰的皮肤，样式 doodle 是插画）。
+#[derive(Clone, Copy)]
+struct Extra<'a> {
+    mark: Mark<'a>,
+    reserve: f32,
+    art: bool,
+}
+
+/// 标题：先让装饰在字下面画一笔（荧光笔），再写字。
+fn title(p: &mut Painter, s: &NodeStyle, c: &Content, b: Room, al: Align, ex: Extra) -> f32 {
+    let b = if al == Align::Center { b } else { Room { w: b.w - ex.reserve, ..b } };
+    let n = fit(p, &s.title, b.h);
+    let lines = measure::wrap(&c.title, s.title.size, b.w / p.k, n.max(0.0) as usize);
+    if let Some(last) = lines.last().filter(|_| !p.dry) {
+        let lh = line_h(p, &s.title);
+        let w = (measure::width(last, s.title.size) * p.k).min(b.w);
+        let x = if al == Align::Center { b.x - w / 2.0 } else { b.x };
+        let y = b.y + (lines.len() - 1) as f32 * lh;
+        (ex.mark)(p, [x, y, x + w, y + lh]);
+    }
+    text(p, &c.title, &s.title, b, al)
+}
+
 /// 画一个槽，返回占用的高度（像素）。
-fn slot(p: &mut Painter, part: Part, s: &NodeStyle, c: &Content, b: Room, al: Align) -> f32 {
+fn slot(p: &mut Painter, part: Part, s: &NodeStyle, c: &Content, b: Room, al: Align, ex: Extra) -> f32 {
     let detail = shown(&s.body);
     match part {
         Part::Title if !c.mark.is_empty() && al != Align::Center && detail => {
             let d = line_h(p, &s.title) * 0.95;
             stamp(p, s, &c.mark, b.x, b.y, d);
             let gap = d + s.padding * p.k * 0.5;
-            text(p, &c.title, &s.title, Room { x: b.x + gap, w: b.w - gap, ..b }, al)
+            title(p, s, c, Room { x: b.x + gap, w: b.w - gap, ..b }, al, ex)
         }
-        Part::Title => text(p, &c.title, &s.title, b, al),
+        Part::Title => title(p, s, c, b, al, ex),
         Part::Body => text(p, &c.body, &s.body, b, al),
         _ if !detail => 0.0,
         Part::Sub => text(p, &c.sub, &s.tag, b, al),
@@ -80,7 +107,7 @@ fn slot(p: &mut Painter, part: Part, s: &NodeStyle, c: &Content, b: Room, al: Al
             text(p, &c.formula, &ts, b, al)
         }
         Part::Items => items(p, s, c, b, al),
-        Part::Image => image(p, s, b, al),
+        Part::Image => image(p, s, b, al, ex.art),
         Part::Tag => 0.0,
     }
 }
@@ -107,13 +134,19 @@ fn items(p: &mut Painter, s: &NodeStyle, c: &Content, mut b: Room, al: Align) ->
     n as f32 * lh
 }
 
-/// 图片占位：一座山、一个太阳，铅笔线画在第二填充色上。
-fn image(p: &mut Painter, s: &NodeStyle, b: Room, al: Align) -> f32 {
+/// 图片占位：样式有 doodle 名（封面）就画那幅线描插画，身后一团第二填充色；否则一座山、一个太阳，铅笔线画在第二填充色上。
+fn image(p: &mut Painter, s: &NodeStyle, b: Room, al: Align, art: bool) -> f32 {
     let h = b.h.min(b.w * 0.62);
     if h < s.padding * p.k {
         return 0.0;
     }
     let x = if al == Align::Center { b.x - b.w / 2.0 } else { b.x };
+    if art && !s.doodle.0.is_empty() {
+        let size = h * 0.86;
+        let at = [x + b.w / 2.0 - size / 2.0, b.y + h * 0.12];
+        p.doodle(s.doodle.0, at, size, s.stroke.color, s.fill, Some(s.fill2), crate::skins::doodle_width(s.doodle_size.max(size / p.k)) * p.k);
+        return h;
+    }
     p.fill(&path::rect([x, b.y, x + b.w, b.y + h], s.padding * p.k * 0.2), s.fill2, kb_theme::FillMode::Solid, [0.0, 0.0]);
     let u = |fx: f32, fy: f32| [x + b.w * fx, b.y + h * fy];
     let width = s.stroke.width * p.k;
@@ -142,8 +175,11 @@ fn tag(p: &mut Painter, s: &NodeStyle, name: &str, x: f32, y: f32, w: f32, al: A
 }
 
 /// 在 area（像素矩形）里按皮肤的 slots 顺序排内容。claimed 是被装饰拿去自己画的槽。
-pub fn layout(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, kind_name: &str, area: Rect, claimed: &[Part]) {
+#[allow(clippy::too_many_arguments)]
+pub fn layout(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, kind_name: &str, area: Rect, claimed: &[Part], mark: Mark) {
     let al = if skin.align == SkinAlign::Center { Align::Center } else { Align::Start };
+    let corner = skin.decor.contains(&Decor::Doodle) && !s.doodle.0.is_empty();
+    let ex = Extra { mark, reserve: if corner { s.doodle_size * 0.9 * p.k } else { 0.0 }, art: !corner };
     let pad = s.padding * p.k;
     let gap = pad * 0.45;
     let w = area[2] - area[0] - pad * 2.0;
@@ -163,7 +199,7 @@ pub fn layout(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, kind_nam
             if bottom - y < gap {
                 break;
             }
-            let h = slot(p, n, s, c, Room { x, y, w, h: bottom - y }, al);
+            let h = slot(p, n, s, c, Room { x, y, w, h: bottom - y }, al, ex);
             if h > 0.0 {
                 y += h + gap;
             }

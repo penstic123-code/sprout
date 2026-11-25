@@ -19,40 +19,78 @@ pub struct End {
     pub opacity: f32,
 }
 
+/// 一条线怎么走和箭头怎么画（屏幕像素，调用方按缩放换算好）：corner、stub 是折线的圆角和拐弯处离终点的距离；
+/// curve > 0 是手画弧线（弯曲程度，0 = 折线）；open = 箭头画成两笔张开的线。
+#[derive(Clone, Copy)]
+pub struct Route {
+    pub corner: f32,
+    pub stub: f32,
+    pub curve: f32,
+    pub open: bool,
+}
+
 /// 画一条连线，返回它走的折线（建议线的悬停命中用）；两头叠在一起不画，返回 None。
-/// corner、stub 是屏幕像素（调用方按缩放换算好）。
 #[allow(clippy::too_many_arguments)]
-pub fn paint(out: &mut Vec<Prim>, a: &End, b: &End, style: &EdgeStyle, pencil: &Pencil, zoom: f32, dpr: f32, seed: u64, plain: bool, corner: f32, stub: f32) -> Option<Vec<Point>> {
+pub fn paint(out: &mut Vec<Prim>, a: &End, b: &End, style: &EdgeStyle, pencil: &Pencil, zoom: f32, dpr: f32, seed: u64, plain: bool, route: Route) -> Option<Vec<Point>> {
     let width = style.width * dpr;
     // 连向淡下去的节点（例如地图上更深的层级）的线跟着淡。
     let [r, g, bl, al] = style.color.0;
     let color = [r, g, bl, al * a.opacity.min(b.opacity)];
     let arrow = style.arrow * dpr;
-    let pts = route::elbow(a.rect, b.rect, stub, arrow * 0.4)?;
-    let line = rounded(&pts, corner);
-    // 箭头顺着最后一段的方向。
-    let (q, p1) = (pts[pts.len() - 2], pts[pts.len() - 1]);
+    let pts = route::elbow(a.rect, b.rect, route.stub, arrow * 0.4)?;
+    // 弧线：两端取折线的两头，中间一个控制点；箭头顺着曲线末端的切线。
+    let (line, pts, tip) = if route.curve > 0.0 {
+        let (p0, p1) = (pts[0], pts[pts.len() - 1]);
+        let c = [(p0[0] + p1[0]) / 2.0 - (p1[1] - p0[1]) * route.curve, (p0[1] + p1[1]) / 2.0 + (p1[0] - p0[0]) * route.curve];
+        let n = (((p1[0] - p0[0]).hypot(p1[1] - p0[1]) / (6.0 * dpr)).ceil() as usize).clamp(8, 64);
+        let curve: Vec<Point> = (0..=n)
+            .map(|i| {
+                let t = i as f32 / n as f32;
+                let (u, v, w) = ((1.0 - t) * (1.0 - t), 2.0 * (1.0 - t) * t, t * t);
+                [u * p0[0] + v * c[0] + w * p1[0], u * p0[1] + v * c[1] + w * p1[1]]
+            })
+            .collect();
+        (polyline(&curve, false), curve, [c, p1])
+    } else {
+        (rounded(&pts, route.corner), pts.clone(), [pts[pts.len() - 2], pts[pts.len() - 1]])
+    };
+    let [q, p1] = tip;
     let len = (p1[0] - q[0]).hypot(p1[1] - q[1]).max(1e-6);
     let d = [(p1[0] - q[0]) / len, (p1[1] - q[1]) / len];
-    let (base, wing) = ([p1[0] - d[0] * arrow, p1[1] - d[1] * arrow], [-d[1] * arrow * 0.55, d[0] * arrow * 0.55]);
-    let head = [[base[0] + wing[0], base[1] + wing[1]], p1, [base[0] - wing[0], base[1] - wing[1]]];
     // 虚线按屏幕像素写；沿线长度按世界单位记（缩放时抖动纹路跟着线走），所以除以缩放。
     let dash = [style.dash[0] / zoom, style.dash[1] / zoom];
     let solid = dash[0] + dash[1] <= 0.0;
+    // 箭头：张开的两笔（长短略不同，像手点上去的），或一笔 V。
+    let wings: Vec<Vec<Point>> = if route.open {
+        [(1.0, 1.0), (0.85, -1.0)].iter().map(|&(k, side)| vec![feather(p1, d, arrow * k, side), p1]).collect()
+    } else {
+        vec![vec![feather(p1, d, arrow, 1.0), p1, feather(p1, d, arrow, -1.0)]]
+    };
     if plain || (pencil.is_clean() && solid) {
         out.push(Prim::Line { points: line.flatten(dpr), color, width });
         if !plain && arrow > 0.0 {
-            out.push(Prim::Line { points: head.to_vec(), color, width });
+            out.extend(wings.into_iter().map(|points| Prim::Line { points, color, width }));
         }
         return Some(pts);
     }
     let pen = Pen { pencil, color, width, dpr, seed };
     pen.line(out, &line, zoom * dpr, dash, 0, [0.0, 0.0]);
     if arrow > 0.0 {
-        pen.line(out, &polyline(&head, false), zoom * dpr, [0.0, 0.0], 1, [0.0, 0.0]);
+        for (i, w) in wings.iter().enumerate() {
+            pen.line(out, &polyline(w, false), zoom * dpr, [0.0, 0.0], 1 + i as u32, [0.0, 0.0]);
+        }
     }
     Some(pts)
 }
+
+/// 箭头的一翼：从尖端 tip 往回走 len，偏离来向 side 乘 WING 弧度。
+fn feather(tip: Point, d: Point, len: f32, side: f32) -> Point {
+    let (s, c) = (side * WING).sin_cos();
+    [tip[0] - (d[0] * c - d[1] * s) * len, tip[1] - (d[1] * c + d[0] * s) * len]
+}
+
+/// 箭头两翼和连线的夹角（弧度），约 29 度（和旧的实心三角翼同一个张角）。
+const WING: f32 = 0.5;
 
 /// 横平竖直的折线 → 拐角处换成四分之一圆弧的轮廓。半径不超过相邻两段的一半（两个拐角共用一段时不打架）。
 fn rounded(pts: &[Point], r: f32) -> Contour {
@@ -96,5 +134,6 @@ pub fn bundle(out: &mut Vec<Prim>, a: Point, b: Point, count: usize, style: &Bun
         align: Align::Center,
         color: style.label_color.0,
         scale: 1.0,
+        turn: 0.0,
     }));
 }

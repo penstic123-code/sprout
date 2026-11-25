@@ -7,11 +7,15 @@
 //!   top / bottom  沿上边（左→右）/ 下边（右→左）走时往轮廓里插几何（标签页、缺口、尾巴）
 //!   under   主体底色之前画（背卡）；inside 底色之后、边框之前（色带、照片窗、横线）；over 边框之后（胶带、丝带、引号）
 //!   area    改内容区；claims 自己画掉的内容槽，排版时跳过
+//!   title_mark  写标题之前、标题最后一行的矩形（荧光笔压在字下面）
 
 mod backs;
 mod band;
+mod doodle;
 mod gutter;
+mod highlight;
 mod quote_mark;
+mod sparkle;
 mod tape;
 
 use kb_theme::{Decor, NodeStyle, Part};
@@ -35,6 +39,8 @@ pub struct Info<'a> {
     pub kind_name: &'a str,
 }
 
+pub use doodle::width as doodle_width;
+
 pub trait Decoration: Sync {
     fn rect(&self, r: Rect, _: &Geo) -> Rect {
         r
@@ -44,6 +50,7 @@ pub trait Decoration: Sync {
     fn under(&self, _: &mut Painter, _: &Geo, _: &NodeStyle) {}
     fn inside(&self, _: &mut Painter, _: &Geo, _: &NodeStyle, _: &Info) {}
     fn over(&self, _: &mut Painter, _: &Geo, _: &NodeStyle) {}
+    fn title_mark(&self, _: &mut Painter, _: &Geo, _: &NodeStyle, _line: Rect) {}
     fn area(&self, a: Rect, _: &Geo) -> Rect {
         a
     }
@@ -57,6 +64,9 @@ pub fn of(d: Decor) -> &'static dyn Decoration {
         Decor::Backs => &backs::Backs,
         Decor::Band => &band::Band,
         Decor::Gutter => &gutter::Gutter,
+        Decor::Highlight => &highlight::Highlight,
+        Decor::Doodle => &doodle::Doodle,
+        Decor::Sparkle => &sparkle::Sparkle,
         Decor::QuoteMark => &quote_mark::QuoteMark,
         Decor::Tape => &tape::Tape,
     }

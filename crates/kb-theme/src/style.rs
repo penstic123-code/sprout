@@ -42,8 +42,13 @@ style!(StrokeStyle / StrokePatch {
 
 style!(ShadowStyle / ShadowPatch { blur: f32, dy: f32, color: Rgba });
 
-// 便签顶部的胶带：一条半透明的小矩形，横跨上边中间。颜色透明就是没有。
-style!(TapeStyle / TapePatch { size: [f32; 2], color: Rgba });
+// 便签顶部的胶带：半透明的一截（两端撕口），横跨上边中间，略斜；颜色透明就是没有。
+style!(TapeStyle / TapePatch {
+    size: [f32; 2],
+    color: Rgba,
+    /// 和纸胶带的斜纹颜色（写 "@line" 取色板的线色）；透明 = 素胶带。
+    stripe: Rgba,
+});
 
 style!(TextStyle / TextPatch {
     size: f32,
@@ -99,6 +104,11 @@ style!(
         /// 卡片底部的类型标签。
         tag: TextStyle,
         tape: TapeStyle,
+        /// 卡片右上角的线描小图标，名字查 [doodle.*]；空 = 没有。
+        doodle: Sym,
+        doodle_size: f32,
+        /// 整张卡微微歪几度（贴纸类）；正负由画的时候按卡片 id 定。
+        tilt: f32,
         /// 状态字段：上浮（屏幕像素）、缩放、整体透明度。
         lift: f32,
         scale: f32,
@@ -185,24 +195,46 @@ impl Blend for Dash {
     }
 }
 
-/// 字体：样式要能复制、插值，所以字体名驻留成 'static 字符串。主题里出现的字体只有几种，驻留表不会长。
+/// 字体、小图标名这类文字：样式要能复制、插值，所以驻留成 'static 字符串。主题里出现的只有几十种，驻留表不会长。
+fn intern(name: &str) -> &'static str {
+    use std::{collections::HashSet, sync::Mutex};
+    static TABLE: Mutex<Option<HashSet<&'static str>>> = Mutex::new(None);
+    let mut table = TABLE.lock().unwrap_or_else(|e| e.into_inner());
+    let set = table.get_or_insert_with(HashSet::new);
+    match set.get(name) {
+        Some(s) => s,
+        None => {
+            let s: &'static str = Box::leak(name.to_owned().into_boxed_str());
+            set.insert(s);
+            s
+        }
+    }
+}
+
+/// 字体（CSS 写法的字体列表）。
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Font(pub &'static str);
 
 impl Font {
     pub fn intern(name: &str) -> Self {
-        use std::{collections::HashSet, sync::Mutex};
-        static TABLE: Mutex<Option<HashSet<&'static str>>> = Mutex::new(None);
-        let mut table = TABLE.lock().unwrap_or_else(|e| e.into_inner());
-        let set = table.get_or_insert_with(HashSet::new);
-        Font(match set.get(name) {
-            Some(s) => s,
-            None => {
-                let s: &'static str = Box::leak(name.to_owned().into_boxed_str());
-                set.insert(s);
-                s
-            }
-        })
+        Font(intern(name))
+    }
+}
+
+/// 一个名字（线描小图标）；和字体一样不能插值，过渡走到一半时换。
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Sym(pub &'static str);
+
+impl Field for Sym {
+    type Patch = String;
+    fn apply(&mut self, p: &String, _: &Cx) {
+        *self = Sym(intern(p));
+    }
+}
+
+impl Blend for Sym {
+    fn blend(&self, to: &Self, f: &mut dyn FnMut(f32, f32) -> f32) -> Self {
+        halfway(*self, *to, f)
     }
 }
 

@@ -46,6 +46,8 @@ aho-corasick = "=1.1.5"
 winit = "=0.30.13"
 wgpu = "=30.0.2"
 vello = "=0.12.0"
+# 线描小图标的 SVG 路径只在主题加载时解析一次（kb-theme）；和 vello 用同一个版本
+kurbo = "=0.13.1"
 parley = "=0.13.0"
 # 自绘控件的排版（plan.md 第 1 节写 0.9，2026-11-24 查 crates.io 最新稳定版是 0.16.0）
 taffy = { version = "=0.16.0", default-features = false, features = ["std", "taffy_tree", "flexbox"] }

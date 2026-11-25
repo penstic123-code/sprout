@@ -35,6 +35,11 @@ impl Pen<'_> {
         self.trace(out, c, unit, dash, sub, anchor, self.pencil.overshoot);
     }
 
+    /// 一笔画出一条任意轮廓：不在尖角处断开（小图标里的折线、箭头），闭合的收笔越过起点。
+    pub fn stroke_path(&self, out: &mut Vec<Prim>, c: &Contour, unit: f32, sub: u32, anchor: Point) {
+        self.trace(out, c, unit, [0.0, 0.0], sub, anchor, 0.0);
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn trace(&self, out: &mut Vec<Prim>, c: &Contour, unit: f32, dash: [f32; 2], sub: u32, anchor: Point, over: f32) {
         if self.width <= 0.05 || self.color[3] <= 0.0 {
@@ -53,16 +58,26 @@ impl Pen<'_> {
             return;
         }
         let runs = path::dash(path::sample(c, step, unit, over * self.dpr), dash);
-        let base = (self.seed as u32).wrapping_mul(31).wrapping_add(sub.wrapping_mul(977));
-        for (i, run) in runs.iter().enumerate() {
-            self.stroke(out, run, hash32(base.wrapping_add(i as u32)), anchor);
+        let dashed = dash[0] + dash[1] > 0.0;
+        let seed = (self.seed as u32).wrapping_mul(31).wrapping_add(sub.wrapping_mul(977));
+        for (i, run) in runs.into_iter().enumerate() {
+            // 闭合形状是"一笔画完"：收笔越过起点一小段，所以拆成一条开放线（虚线本来就是开放的段）。
+            let (run, base) = match run.closed && pc.overshoot > 0.0 {
+                true => unclose(run, pc.overshoot * self.dpr, unit),
+                false => (run, None),
+            };
+            self.stroke(out, &run, hash32(seed.wrapping_add(i as u32)), anchor, Ink { unit, base, dashed });
         }
     }
 
     /// 一条取样线画成每遍一个实心带状多边形。
-    fn stroke(&self, out: &mut Vec<Prim>, run: &Run, seed: u32, anchor: Point) {
+    fn stroke(&self, out: &mut Vec<Prim>, run: &Run, seed: u32, anchor: Point, ink: Ink) {
         let pc = self.pencil;
         let d = self.dpr;
+        // 这条线的起止位置（尺寸单位）：两端按 taper 收细，长度按屏幕像素算，缩放时笔尖不变。
+        let (s0, s1) = (run.pts[0].s, run.pts[run.pts.len() - 1].s);
+        // 虚线每一段单独收笔，至少收一半，像手一段一段点出来的。
+        let taper = if ink.dashed { pc.taper.max(0.5) } else { pc.taper };
         for pass in 0..pc.passes.round().max(1.0) as u32 {
             let ps = hash32(seed ^ hash32(pass));
             // 第一遍在原位，后面几遍各自错开一点。
@@ -75,8 +90,13 @@ impl Pen<'_> {
                 run.pts
                     .iter()
                     .map(|q| {
-                        let j = wave(2, q.s, pc.jitter_wavelength) * pc.jitter * d;
-                        let hw = self.width / 2.0 * (1.0 + pc.width_var * wave(3, q.s, pc.width_wavelength));
+                        // 越过起点的那一段往外漂一点：参考图里接口处的"出头"。
+                        let drift = ink.base.map_or(0.0, |b| (q.s - b).max(0.0) * ink.unit * 0.5);
+                        let j = wave(2, q.s, pc.jitter_wavelength) * pc.jitter * d + drift;
+                        let head = ((q.s - s0) * ink.unit / (TAPER_HEAD * d)).min(1.0);
+                        let tail = ((s1 - q.s) * ink.unit / (TAPER_TAIL * d)).min(1.0);
+                        let t = 1.0 - taper * (1.0 - (head * 0.6 + 0.4).min(tail));
+                        let hw = self.width / 2.0 * t * (1.0 + pc.width_var * wave(3, q.s, pc.width_wavelength));
                         let o = j + side * hw;
                         [q.p[0] + shift[0] + q.n[0] * o, q.p[1] + shift[1] + q.n[1] * o]
                     })
@@ -95,6 +115,28 @@ impl Pen<'_> {
             });
         }
     }
+}
+
+/// 起笔、收笔收细的长度（屏幕像素，乘 dpr）：收笔比起笔长一点，和 lab/sketch/ink.js 一致。
+const TAPER_HEAD: f32 = 7.0;
+const TAPER_TAIL: f32 = 12.0;
+
+/// 一条线画成带子时要的几何背景：尺寸单位的像素数、闭合形状一圈的长度（有值说明这条线越过了起点）、是不是虚线的一段。
+struct Ink {
+    unit: f32,
+    base: Option<f32>,
+    dashed: bool,
+}
+
+/// 闭合取样线 → 一笔：回到起点后继续沿线走 tail 像素（收笔越过起点）。返回这条线和一圈的长度（尺寸单位）。
+fn unclose(mut run: Run, tail: f32, unit: f32) -> (Run, Option<f32>) {
+    let len = run.len;
+    let first = run.pts[0];
+    let extra: Vec<_> = run.pts[1..].iter().take_while(|q| q.s * unit <= tail).map(|q| path::Sample { s: q.s + len, ..*q }).collect();
+    run.pts.push(path::Sample { s: len, ..first });
+    run.pts.extend(extra);
+    run.closed = false;
+    (run, Some(len))
 }
 
 /// 一份画笔配方（主题 [brush.<名>]）画一条已经细分好的线：line 是屏幕坐标 [x, y, 压力]，scale 是世界单位换屏幕像素。

@@ -2,9 +2,10 @@
 //! 填充（含铺法、套色错位）、铅笔描边、文字（返回占用的高度，排版靠它）。
 //! 坐标都是屏幕物理像素；k 是一个尺寸单位的像素数。dry = 只量高度不出图元（居中排版先量一遍）。
 
-use kb_theme::{FillMode, Pencil, Rgba, TextStyle};
+use kb_theme::{Doodles, FillMode, Pencil, Rgba, TextStyle};
 
 use crate::{
+    doodle,
     draw::{Align, Color, Paint, Point, Prim, Text, Tile},
     measure,
     path::Contour,
@@ -24,6 +25,8 @@ pub struct Painter<'a> {
     /// 样式里没写字体时用的默认字体、等宽字体（全局）。
     pub font: &'a str,
     pub font_mono: &'a str,
+    /// 线描小图标（主题 [doodle.*]）。
+    pub doodles: &'a Doodles,
     pub dry: bool,
 }
 
@@ -76,6 +79,18 @@ impl Painter<'_> {
         pen.line(self.out, c, self.k, dash, sub, self.anchor);
     }
 
+    /// 一枚线描小图标，左上角 at、边长 size（屏幕像素）；tint 是淡彩层的颜色（没有就不画）。名字不在主题里就不画。
+    #[allow(clippy::too_many_arguments)]
+    pub fn doodle(&mut self, name: &str, at: Point, size: f32, ink: Rgba, paper: Rgba, tint: Option<Rgba>, width: f32) {
+        let Some(d) = self.doodles.get(name) else { return };
+        if self.dry || size < 1.0 {
+            return;
+        }
+        let ink = doodle::Ink { ink: self.fade(ink), paper: self.fade(paper), tint: tint.map(|t| self.fade(t)), width };
+        let seed = name.bytes().fold(self.seed, |h, b| crate::noise::hash(h ^ b as u64));
+        doodle::paint(self.out, d, at, size, &ink, self.pencil, self.dpr, self.k, seed);
+    }
+
     /// 文字：x, y 是左上角（居中时 x 是中线），max_w 是像素。返回占用的高度（像素）。
     #[allow(clippy::too_many_arguments)]
     pub fn text(&mut self, s: &str, ts: &TextStyle, x: f32, y: f32, max_w: f32, align: Align, max_lines: f32) -> f32 {
@@ -102,6 +117,7 @@ impl Painter<'_> {
                 align,
                 color,
                 scale: self.k,
+                turn: 0.0,
             }));
         }
         lines.len() as f32 * lh

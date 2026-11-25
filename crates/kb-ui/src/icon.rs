@@ -1,9 +1,5 @@
-//! 图标：单位方块里的几条折线（圆头圆角），颜色跟着文字走；大小和线宽取主题 [ui.icon]。
-//! 加图标只在这里加一项。
-
-use std::f32::consts::{PI, TAU};
-
-use kb_scene::draw::Point;
+//! 图标：每个图标是主题 [doodle.<名>] 里的一枚线描小图标，和卡片同一支笔画（kb-scene doodle）；颜色跟着文字走，大小和线宽取主题 [ui.icon]。
+//! 加图标 = 在这里加一项和它的名字，再在主题里加一份 [doodle.<名>]。
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Icon {
@@ -40,47 +36,30 @@ pub enum Icon {
     NewCard,
 }
 
-/// 圆弧上的点，角度从 a0 走到 a1。
-fn arc(c: Point, r: f32, a0: f32, a1: f32) -> Vec<Point> {
-    (0..=16).map(|i| a0 + (a1 - a0) * i as f32 / 16.0).map(|a| [c[0] + r * a.cos(), c[1] + r * a.sin()]).collect()
-}
-
 impl Icon {
-    /// 单位方块（0–1）里的折线。
-    pub fn strokes(self) -> Vec<Vec<Point>> {
+    /// 主题 [doodle.*] 里的名字。
+    pub fn doodle(self) -> &'static str {
         match self {
-            Icon::Check => vec![vec![[0.2, 0.52], [0.42, 0.74], [0.8, 0.28]]],
-            Icon::Close => vec![vec![[0.25, 0.25], [0.75, 0.75]], vec![[0.75, 0.25], [0.25, 0.75]]],
-            Icon::Plus => vec![vec![[0.5, 0.2], [0.5, 0.8]], vec![[0.2, 0.5], [0.8, 0.5]]],
-            Icon::ChevronRight => vec![vec![[0.38, 0.22], [0.66, 0.5], [0.38, 0.78]]],
-            Icon::ChevronDown => vec![vec![[0.22, 0.38], [0.5, 0.66], [0.78, 0.38]]],
-            // 缺一口的圆圈，缺口处带箭头。
-            Icon::Reset => vec![arc([0.5, 0.5], 0.32, -0.2 * PI, 1.55 * PI), vec![[0.82, 0.12], [0.82, 0.34], [0.6, 0.34]]],
-            Icon::Send => vec![vec![[0.18, 0.5], [0.82, 0.5]], vec![[0.55, 0.22], [0.82, 0.5], [0.55, 0.78]]],
-            Icon::Search => vec![arc([0.44, 0.44], 0.24, 0.0, TAU), vec![[0.62, 0.62], [0.82, 0.82]]],
-            Icon::ChevronLeft => vec![vec![[0.62, 0.22], [0.34, 0.5], [0.62, 0.78]]],
-            Icon::ArrowUp => vec![vec![[0.5, 0.82], [0.5, 0.18]], vec![[0.24, 0.44], [0.5, 0.18], [0.76, 0.44]]],
-            Icon::Stop => vec![vec![[0.34, 0.34], [0.66, 0.34], [0.66, 0.66], [0.34, 0.66], [0.34, 0.34]]],
-            Icon::Settings => vec![
-                vec![[0.15, 0.25], [0.85, 0.25]],
-                vec![[0.15, 0.5], [0.85, 0.5]],
-                vec![[0.15, 0.75], [0.85, 0.75]],
-                arc([0.32, 0.25], 0.08, 0.0, TAU),
-                arc([0.66, 0.5], 0.08, 0.0, TAU),
-                arc([0.42, 0.75], 0.08, 0.0, TAU),
-            ],
-            Icon::History => vec![arc([0.5, 0.5], 0.32, 0.0, TAU), vec![[0.5, 0.3], [0.5, 0.5], [0.64, 0.58]]],
-            Icon::Focus => vec![arc([0.5, 0.5], 0.3, 0.0, TAU), arc([0.5, 0.5], 0.07, 0.0, TAU)],
-            Icon::Pointer => vec![vec![[0.3, 0.16], [0.3, 0.76], [0.44, 0.63], [0.55, 0.85], [0.64, 0.81], [0.53, 0.59], [0.72, 0.58], [0.3, 0.16]]],
-            Icon::Pen => vec![vec![[0.2, 0.8], [0.28, 0.58], [0.68, 0.18], [0.82, 0.32], [0.42, 0.72], [0.2, 0.8]], vec![[0.6, 0.26], [0.74, 0.4]]],
-            Icon::Marker => vec![vec![[0.34, 0.64], [0.64, 0.2], [0.82, 0.32], [0.52, 0.76], [0.34, 0.64]], vec![[0.34, 0.64], [0.28, 0.76], [0.4, 0.8], [0.52, 0.76]], vec![[0.16, 0.88], [0.84, 0.88]]],
-            Icon::Eraser => vec![vec![[0.16, 0.6], [0.48, 0.24], [0.84, 0.56], [0.56, 0.86], [0.38, 0.86], [0.16, 0.6]], vec![[0.32, 0.42], [0.68, 0.74]], vec![[0.56, 0.86], [0.86, 0.86]]],
-            Icon::NewCard => vec![
-                vec![[0.24, 0.2], [0.76, 0.2], [0.82, 0.26], [0.82, 0.74], [0.76, 0.8], [0.24, 0.8], [0.18, 0.74], [0.18, 0.26], [0.24, 0.2]],
-                vec![[0.5, 0.36], [0.5, 0.64]],
-                vec![[0.36, 0.5], [0.64, 0.5]],
-            ],
-            Icon::Lasso => vec![arc([0.52, 0.4], 0.28, 0.72 * PI, 2.6 * PI), vec![[0.4, 0.66], [0.42, 0.78], [0.3, 0.88]]],
+            Icon::Check => "check",
+            Icon::Close => "close",
+            Icon::Plus => "plus",
+            Icon::ChevronRight => "chevron_right",
+            Icon::ChevronDown => "chevron_down",
+            Icon::ChevronLeft => "chevron_left",
+            Icon::Reset => "reset",
+            Icon::Send => "send",
+            Icon::Search => "search",
+            Icon::ArrowUp => "up",
+            Icon::Stop => "stop",
+            Icon::Settings => "gear",
+            Icon::History => "recall",
+            Icon::Focus => "focus",
+            Icon::Pointer => "pointer",
+            Icon::Pen => "pen",
+            Icon::Marker => "marker",
+            Icon::Eraser => "eraser",
+            Icon::Lasso => "lasso",
+            Icon::NewCard => "newcard",
         }
     }
 }

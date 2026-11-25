@@ -1,0 +1,1074 @@
+# 退役：线描手账成为默认之前的朴素默认（完整一份，当风格盖在现在的默认上用；缺 [frame]、[doodle.*]，不能单独当主题）。
+# 原文：默认风格：手绘、柔和、低饱和（design/visual.md 8.4）。主题格式只有这一份：
+# Rust 把它编进程序，实验室（lab/）直接读它；风格文件 styles/<名>.toml 只写和这里不同的部分，
+# 盖在上面，用户的 theme.toml 再盖在最上面——同一个深合并规则。
+# 尺寸单位：fixed = 1 的级别是屏幕像素，fixed = 0 的级别是世界单位（跟着白板缩放）。
+
+[tokens]
+# 视觉语言（docs/design/visual-language.md）：亮的暖白纸、一种墨线、几块淡彩平涂。颜色只在这里出现一次。
+paper      = "#FFFEFB"
+ink        = "#2A2724"
+ink2       = "#6F6963"
+ink3       = "#A9A39C"
+clear      = "#2A272400"
+card       = "#FFFFFF"
+red        = "#E0705A"
+code_bg    = "#F6F5F2"
+code_side  = "#ECEAE5"
+# 圆角只有这几档：小（标签上的小件）、中（卡片、按钮）、大（面板、框）、胶囊。
+r_s        = 6
+r_card     = 10
+r_l        = 14
+r_pill     = 999
+# 线宽：一种墨线，细 / 标准 / 强调三档（屏幕像素或世界单位，跟着所在的级别）。
+w_hair     = 1
+w_line     = 1.5
+w_bold     = 2.2
+font_body  = "'Microsoft YaHei UI', 'PingFang SC', 'Noto Sans SC', sans-serif"
+font_title = "'PB Hand', 'LXGW WenKai', 'KaiTi', serif"
+font_hand  = "$font_title"
+font_mono  = "'JetBrains Mono', Consolas, 'Microsoft YaHei UI', monospace"
+# 界面（kb-ui）也是黑白线描：白纸、墨线框、墨线图标；选中是实心墨块，悬停是一块淡黄（像荧光笔划过）。
+ui_line   = "$ink"
+ui_accent = "$ink"
+ui_soft   = "#FFF4CC"
+ui_fill   = "#FFFFFF"
+ui_side   = "$paper"
+ui_bubble = "#E3EFFC"
+ui_card   = "$ui_fill"
+ui_send   = "$ink"
+ui_shadow = "#2A272414"
+# 荧光笔；水彩（fog 的中间色，淡蓝平涂）
+mark      = "#FFE36E"
+wash      = "#C6DDF7"
+
+[global]
+background = "$paper"
+font       = "$font_body"
+font_mono  = "$font_mono"
+texture    = { kind = "none", color = "$clear", spacing = 0 }
+misregister = [0, 0]
+
+[view]
+zoom_min   = 0.04
+zoom_max   = 4
+wheel      = 0.15
+zoom_start = 0.5
+
+[lod]
+dot_to_label  = 0.32
+label_to_card = 0.62
+hysteresis    = 0.03
+
+# 地图层级（design/visual.md「按层级显示和地图文字」）：层级 = 包含关系的深度，区域是第 0 层。
+# 缩放过 enter[k] 时第 k+1 层成为"上层"；同时带文字的只有 levels 层，更深的节点盖 [state.deep] 变淡点。
+# 地名的字号、字距是屏幕像素：0 = 退到背景的上一层（很淡的大字），1 = 上层，2 = 下一层。
+[map]
+levels     = 2
+enter      = [0.2, 0.7]
+hysteresis = 0.02
+gap        = 6
+
+[map.label.0]
+size     = 64
+weight   = 400
+color    = "$ink"
+opacity  = 0.1
+tracking = 22
+font     = "$font_title"
+
+[map.label.1]
+size     = 22
+weight   = 400
+color    = "$ink"
+opacity  = 0.9
+tracking = 6
+font     = "$font_title"
+
+[map.label.2]
+size     = 15
+weight   = 400
+color    = "$ink2"
+opacity  = 0.8
+tracking = 2
+font     = "$font_title"
+
+# 铅笔笔触：几遍细线叠出来，形状本身不变形。passes = 1 且其余为 0 就是干净的标准线。
+[pencil]
+passes            = 1
+offset            = 0
+fade              = 0
+jitter            = 0.25
+jitter_wavelength = 9
+width_var         = 0.08
+width_wavelength  = 80
+overshoot         = 1.5
+step              = 2.5
+# 退役时补：当风格盖在现在的默认上用，这些把线描手账新增的东西关掉。
+taper             = 0
+grain             = 0
+
+[motion]
+default = { ms = 160, ease = "out_cubic" }
+lod     = { ms = 220, ease = "out_cubic" }
+hover   = { ms = 110, ease = "out_quad" }
+map     = { ms = 320, ease = "out_cubic" }
+focus   = { ms = 420, ease = "out_cubic" }
+# 聊天里嵌入的白板预览取到后淡入。
+reveal  = { ms = 240, ease = "out_cubic" }
+
+[state.hover]
+lift   = 2
+shadow = { blur = 14, dy = 4, color = "#2A272414" }
+stroke = { width = "$w_bold" }
+
+# 选中：描边加粗换成墨色；框选的框也用这里的描边。
+[state.selected]
+stroke = { color = "$ink", width = 2.6 }
+
+# 聚焦时圈外的卡：淡出，不能点。
+[state.faded]
+opacity = 0.08
+
+# 比"下一层"更深的节点：缩成淡点，不画文字。
+[state.deep]
+fixed   = 1
+size    = [5, 5]
+radius  = 2.5
+padding = 0
+band    = 0
+fill    = "@line"
+fill_mode = "solid"
+doodle    = ""
+tilt      = 0
+stroke  = { width = 0 }
+shadow  = { blur = 0, dy = 0, color = "$clear" }
+title   = { opacity = 0 }
+body    = { opacity = 0 }
+tag     = { opacity = 0 }
+tape    = { color = "$clear" }
+lift    = 0
+opacity = 0.45
+
+[node.dot]
+fixed     = 1
+size      = [8, 8]
+radius    = 4
+padding   = 0
+band      = 0
+fill      = "@line"
+fill2     = "@mid"
+accent    = "@line"
+fill_mode = "solid"
+stroke    = { color = "@line", width = 0, dash = [] }
+shadow    = { blur = 0, dy = 0, color = "$clear" }
+title     = { size = 12, weight = 500, color = "$ink", opacity = 0, line_height = 1.3, max_lines = 1, font = "$font_body" }
+body      = { size = 12, weight = 400, color = "$ink2", opacity = 0, line_height = 1.5, max_lines = 0, font = "$font_body" }
+tag       = { size = 10, weight = 500, color = "@line", opacity = 0, line_height = 1.2, max_lines = 1, font = "$font_body" }
+tape      = { size = [0, 0], color = "$clear" }
+lift      = 0
+scale     = 1
+opacity   = 1
+
+[node.label]
+fixed     = 1
+size      = [116, 26]
+radius    = 13
+padding   = 10
+band      = 0
+fill      = "@bg"
+fill2     = "@mid"
+accent    = "@line"
+fill_mode = "solid"
+stroke    = { color = "$ink", width = 1.2, dash = [] }
+shadow    = { blur = 0, dy = 0, color = "$clear" }
+title     = { size = 12.5, weight = 400, color = "$ink", opacity = 1, line_height = 1.3, max_lines = 1, font = "$font_body" }
+body      = { size = 12, weight = 400, color = "$ink2", opacity = 0, line_height = 1.5, max_lines = 0, font = "$font_body" }
+tag       = { size = 10, weight = 500, color = "@line", opacity = 0, line_height = 1.2, max_lines = 1, font = "$font_body" }
+tape      = { size = [0, 0], color = "$clear" }
+lift      = 0
+scale     = 1
+opacity   = 1
+
+[node.card]
+fixed     = 0
+size      = [220, 150]
+radius    = "$r_card"
+padding   = 14
+band      = 0
+fill      = "@bg"
+fill2     = "@mid"
+accent    = "@line"
+fill_mode = "solid"
+stroke    = { color = "$ink", width = "$w_line", dash = [] }
+shadow    = { blur = 0, dy = 0, color = "$clear" }
+title     = { size = 17, weight = 400, color = "$ink", opacity = 1, line_height = 1.35, max_lines = 2, font = "$font_title" }
+body      = { size = 12.5, weight = 400, color = "$ink2", opacity = 1, line_height = 1.6, max_lines = 4, font = "$font_body" }
+tag       = { size = 11, weight = 400, color = "$ink2", opacity = 1, line_height = 1.3, max_lines = 1, font = "$font_body" }
+tape      = { size = [48, 14], color = "$clear" }
+lift      = 0
+scale     = 1
+opacity   = 1
+
+# ── 皮肤：长什么样（design/visual.md 5.2a）。decor 是装饰（kb-scene/src/skins/、lab/skins/ 里一种一个文件），
+#    slots 是内容槽的排列顺序（放不下从后往前丢），align 是对齐，dot / label / card 是三级的覆盖。
+#    形式只有四种（卡片、便签、标签、框，docs/design/visual-language.md「形式和皮肤」）；每个皮肤属于其中一种，
+#    只换颜色和一两件装饰。退役的旧皮肤收在 retired/skins.toml，名字对应见下面的 [skin_alias]。
+
+# 形式一：卡片。墨线圆角矩形、淡彩平涂、手写标题。
+[skin.card]
+name  = "卡片"
+decor = []
+slots = ["title", "sub", "image", "items", "formula", "body", "source", "count", "tag"]
+
+[skin.outline]
+name  = "线框"
+decor = []
+slots = ["title", "sub", "image", "items", "formula", "body", "source", "count", "tag"]
+label = { fill = "$card" }
+card  = { fill = "$card" }
+
+[skin.header-band]
+name  = "色带"
+decor = ["band"]
+slots = ["sub", "image", "items", "formula", "body", "source", "count", "tag"]
+card  = { size = [220, 160], band = 34, fill = "$card" }
+
+[skin.quote-frame]
+name  = "引文"
+decor = ["quote-mark"]
+slots = ["body", "title", "formula", "items", "source", "count"]
+card  = { size = [230, 150], band = 40, fill = "$card", body = { font = "$font_title", size = 16, color = "$ink", max_lines = 3 } }
+
+[skin.code]
+name  = "代码"
+decor = ["gutter"]
+slots = ["title", "formula", "items", "body", "source"]
+card  = { size = [240, 140], band = 26, fill = "$code_bg", fill2 = "$code_side", title = { size = 12, font = "$font_body" }, body = { font = "$font_mono", size = 12 } }
+
+# 封面卡：卡片形式的一种皮肤。顶上一块封面图（image 槽排第一，占卡宽 0.62 的高），下面大标题。
+# 封面从哪来不归主题管：用户放的图 / 笔记里第一张图 / AI 画的墨线插画，都填进同一个 image 槽
+# （visual-language.md「封面」）。现在 image 槽还只画占位（山和太阳），真图归图片包。
+[skin.cover]
+name  = "封面"
+decor = []
+slots = ["image", "title", "sub", "body", "source", "count", "tag"]
+card  = { size = [230, 250], fill = "$card", title = { size = 20 }, body = { max_lines = 2 } }
+
+# 形式二：便签。方角、彩纸、没有墨线，顶上一截胶带。
+[skin.sticky]
+name  = "便签"
+decor = []
+slots = ["title", "items", "formula", "body", "source", "count"]
+card  = { tilt = 0, size = [190, 150], radius = 2, fill = "@mid", stroke = { width = 0 }, tape = { color = "#FFFFFFB0" }, shadow = { blur = 6, dy = 2, color = "#2A272412" }, title = { size = 19 } }
+
+# 形式三：标签。胶囊，一行字。
+[skin.pill]
+name  = "标签"
+decor = []
+align = "center"
+slots = ["title"]
+card  = { size = [170, 46], radius = "$r_pill", padding = 14, title = { max_lines = 1 } }
+
+# 形式四：框（枢纽展开的样子）由 [frame]（嵌套空间包）画；收起时是一张叠着几张纸的卡。
+[skin.stack]
+name  = "卡组"
+decor = ["backs"]
+slots = ["title", "count", "sub", "items", "formula", "body", "source", "tag"]
+card  = { size = [230, 165], band = 6, fill = "@mid" }
+
+# 旧皮肤名 → 现在的皮肤：旧库、旧样式文件里写着已退役的皮肤名时，按这张表换（退役的皮肤定义在 retired/skins.toml）。
+[skin_alias]
+circle   = "pill"
+badge    = "pill"
+index    = "card"
+ticket   = "card"
+bookmark = "card"
+bubble   = "card"
+folder   = "stack"
+polaroid = "cover"
+
+# ── 功能：显示名、默认皮肤；也可以带三级覆盖（问题卡的虚线）。
+
+[kind.note]
+name = "笔记"
+skin = "sticky"
+[kind.concept]
+name = "概念"
+skin = "card"
+[kind.question]
+name = "问题"
+skin = "card"
+card = { stroke = { dash = [5, 4] } }
+[kind.todo]
+name = "待办"
+skin = "card"
+[kind.quote]
+name = "摘录"
+skin = "quote-frame"
+[kind.definition]
+name = "定义"
+skin = "header-band"
+[kind.image]
+name = "图片"
+skin = "cover"
+[kind.formula]
+name = "公式"
+skin = "code"
+[kind.topic]
+name = "主题"
+skin = "pill"
+[kind.group]
+name = "分组"
+skin = "stack"
+# Rust 演示库里的几种
+[kind.idea]
+name = "想法"
+skin = "card"
+[kind.task]
+name = "任务"
+skin = "card"
+[kind.source]
+name = "来源"
+skin = "card"
+
+
+# 六色淡彩：浅底（卡片平涂）/ 线色（点、地名、标签小字）/ 中间色（中心主题、分支、便签）。名字沿用旧的：
+# fog = 蓝、sage = 绿、clay = 桃、lilac = 紫、oat = 黄、rose = 粉。干净的粉彩，不加灰（visual-language.md「调色」）。
+[palette.fog]
+bg = "#E3EFFC"
+line = "#6F9FD8"
+mid = "#C6DDF7"
+[palette.sage]
+bg = "#E0F3E5"
+line = "#5FAF7A"
+mid = "#BFE6CA"
+[palette.clay]
+bg = "#FFE9DC"
+line = "#E8875C"
+mid = "#FFD2B8"
+[palette.lilac]
+bg = "#EEE8FC"
+line = "#9A82DC"
+mid = "#DACFF8"
+[palette.oat]
+bg = "#FFF4CC"
+line = "#D9A928"
+mid = "#FFE79A"
+[palette.rose]
+bg = "#FDE6EC"
+line = "#E07A9A"
+mid = "#F9CCD8"
+
+# 布局（kb-layout）：两张相邻的卡之间想要的距离，世界单位。整理布局、聚焦一圈都用它。
+[layout]
+spacing = 260
+# 树形摆放的步长 [横, 竖]（演示库）。横：标签级胶囊宽 116 屏幕像素，最小缩放 dot_to_label - hysteresis = 0.29 时
+# 440 × 0.29 ≈ 128，胶囊之间还留空；竖：最高的卡（拍立得 224）加一点空。
+tree = [440, 260]
+
+# 树的配色（design/visual.md「树的配色」）：中心主题用区域的色板；顶层分支按 tints 的顺序各取一个色板，
+# 下面的卡继承它。root / branch / leaf 是三种位置在 dot / label / card 三级上各自的差异，盖在区域覆盖之后、实例覆盖之前。
+# 点级只换色板（点用线色，分支和后代颜色一致）；标签级、卡片级中心主题和分支用中间色，后代用浅底。
+[tree]
+tints  = ["sage", "clay", "fog", "oat", "rose", "lilac"]
+root   = { label = { fill = "@mid", stroke = { width = "$w_bold" } }, card = { fill = "@mid", stroke = { width = "$w_bold" } } }
+branch = { label = { fill = "@mid" }, card = { fill = "@mid" } }
+leaf   = {}
+
+# 连线（design/visual.md「连线和关系」）。四种关系各一段；语义关系先找 [edge.<关系类型>]，没有再用 [edge.semantic]。
+# weight 是连线预算里的排序权重；dash = [实, 空]，屏幕像素。
+[edge]
+budget = 150
+# 鼠标离建议线多近（屏幕像素）算悬停，出确认 / 拒绝按钮。
+hover = 6
+# 连线走横平竖直的折线（kb-scene route.rs）：拐角圆角半径、拐弯处离终点多远，世界单位。
+corner = 14
+stub   = 36
+curve      = 0
+arrow_open = false
+note_font  = ""
+# AI 提议、等用户确认的关系：同类型的颜色更淡、换成虚线。被拒绝的不画。
+[edge.status.suggested]
+alpha = 0.55
+dash  = [5, 5]
+[edge.bundle]
+color       = "#2A272440"
+width       = 2.5
+grow        = 1.6
+cell        = 90
+label_size  = 11
+label_color = "$ink2"
+label_weight = 600
+[edge.reference]
+color  = "#2A272459"
+width  = 1
+arrow  = 0
+dash   = [3, 4]
+weight = 1
+[edge.semantic]
+color  = "#2A2724A6"
+width  = 1.2
+arrow  = 7
+weight = 2
+[edge.supports]
+color  = "#2A2724CC"
+width  = 1.5
+arrow  = 7
+weight = 3
+[edge.contradicts]
+color  = "#E0705AE6"
+width  = 1.5
+arrow  = 7
+dash   = [6, 4]
+weight = 3
+[edge.depends_on]
+color  = "#2A2724CC"
+width  = 1.4
+arrow  = 8
+weight = 2.5
+[edge.causes]
+color  = "#2A2724CC"
+width  = 1.4
+arrow  = 8
+weight = 2.5
+[edge.example]
+color  = "#2A272499"
+width  = 1.2
+arrow  = 6
+dash   = [1.5, 3]
+weight = 1.5
+[edge.extends]
+color  = "#2A2724A6"
+width  = 1.2
+arrow  = 7
+weight = 2
+[edge.uses]
+color  = "#2A2724A6"
+width  = 1.2
+arrow  = 7
+weight = 2
+[edge.contains]
+color  = "#2A272445"
+width  = 1.6
+arrow  = 0
+weight = 1.2
+[edge.spatial_parent]
+color  = "#2A272433"
+width  = 1
+arrow  = 0
+dash   = [2, 5]
+weight = 0.5
+
+# 节点状态的外观（盖在实例覆盖之后、悬停选中之前）。草稿：虚线框、淡一点；
+# merged、superseded 留给自动整理（被合并、被取代的卡淡下去）。
+
+# 组件（design/extending.md）。进度：卡片底和字，进度条的槽 fill2、条 accent、条高 band；
+# [component.progress_<状态>] 盖在上面。尺寸是世界单位（跟着白板缩放），聊天里的进度卡按屏幕像素画。
+[component.progress]
+size    = [220, 74]
+radius  = 12
+padding = 13
+band    = 8
+fill    = "$card"
+fill2   = "$code_side"
+accent  = "#5FAF7A"
+stroke  = { color = "$ink", width = "$w_line" }
+title   = { size = 13, weight = 500, color = "$ink", opacity = 1, line_height = 1.3, max_lines = 1, font = "$font_body" }
+body    = { size = 12, weight = 400, color = "$ink2", opacity = 1, line_height = 1.3, max_lines = 1, font = "$font_body" }
+tag     = { size = 11, weight = 400, color = "$ink2", opacity = 1, line_height = 1.3, max_lines = 1, font = "$font_body" }
+opacity = 1
+scale   = 1
+[component.progress_questioning]
+accent = "$red"
+tag    = { color = "$red" }
+[component.progress_blocked]
+accent = "$red"
+tag    = { color = "$red" }
+[component.progress_verified]
+tag    = { color = "$ink" }
+[component.progress_done]
+tag    = { color = "$ink" }
+[component.progress_cancelled]
+opacity = 0.55
+
+# 关系白板（P6 包 ②）：底和字同进度卡；scale 是里面节点（皮肤 pill）的缩放，放不下时再整体缩小；
+# 关系类型的连线取 [edge.<类型>]，类型名用 tag 的字。尺寸是世界单位，聊天里的预览卡按屏幕像素画。
+[component.relation_board]
+size    = [440, 280]
+radius  = 12
+padding = 14
+scale   = 0.8
+fill    = "$card"
+stroke  = { color = "$ink", width = "$w_line" }
+title   = { size = 12, weight = 500, color = "$ink2", opacity = 1, line_height = 1.3, max_lines = 1, font = "$font_body" }
+tag     = { size = 10, weight = 400, color = "$ink2", opacity = 1, line_height = 1.3, max_lines = 1, font = "$font_body" }
+opacity = 1
+
+# 手绘（design/ink.md）。笔迹粗细是世界单位；采样、容差、抖动、橡皮擦、套索是屏幕像素。
+[stroke]
+sample    = 2
+smooth    = 2
+tolerance = 0.6
+close     = 0.22
+snap      = 0.06
+hold      = 0.5
+deco_size = 48
+arrow     = 9
+label     = 18
+brushes   = ["pen", "pencil", "marker", "highlighter", "watercolor", "crayon", "dashed"]
+colors    = ["ink", "fog", "sage", "clay", "lilac", "oat", "rose"]
+decos     = ["sparkle", "star", "heart", "leaf", "check", "hand_arrow", "tape", "clip", "stamp"]
+[stroke.eraser]
+color = "#2A272440"
+width = 10
+[stroke.lasso]
+color = "$ui_accent"
+width = 1.4
+dash  = [5, 4]
+
+# 画笔：一段一种（字段见 design/ink.md）。颜色写 token，换调色板跟着变。按视觉语言：线都是墨色，
+# 钢笔、铅笔、马克笔干净（铅笔同 [pencil] 一遍、轻抖动），只有蜡笔、水彩带一点纹理；颜色只在荧光笔和水彩的平涂里。
+[brush.pen]
+color    = "$ink"
+width    = 2.2
+pressure = 0.6
+icon     = [[[0.2, 0.8], [0.28, 0.58], [0.68, 0.18], [0.82, 0.32], [0.42, 0.72], [0.2, 0.8]], [[0.6, 0.26], [0.74, 0.4]]]
+[brush.pencil]
+color     = "$ink"
+width     = 1.5
+alpha     = 0.85
+pressure  = 0.5
+jitter    = 0.25
+width_var = 0.08
+icon      = [[[0.22, 0.78], [0.3, 0.6], [0.7, 0.2], [0.8, 0.3], [0.4, 0.7], [0.22, 0.78]], [[0.3, 0.6], [0.4, 0.7]]]
+[brush.marker]
+color     = "$ink"
+width     = 5
+alpha     = 0.9
+width_var = 0.04
+cap       = "flat"
+icon      = [[[0.3, 0.7], [0.62, 0.22], [0.8, 0.34], [0.48, 0.82], [0.3, 0.7]], [[0.2, 0.88], [0.5, 0.88]]]
+[brush.highlighter]
+color = "$mark"
+width = 16
+alpha = 0.42
+cap   = "flat"
+under = true
+icon  = [[[0.34, 0.64], [0.64, 0.2], [0.82, 0.32], [0.52, 0.76], [0.34, 0.64]], [[0.34, 0.64], [0.28, 0.76], [0.4, 0.8], [0.52, 0.76]], [[0.16, 0.88], [0.84, 0.88]]]
+[brush.watercolor]
+color     = "$wash"
+width     = 12
+alpha     = 0.55
+pressure  = 0.7
+passes    = 2
+spread    = 0.8
+fade      = 0.7
+jitter    = 0.6
+jitter_wavelength = 22
+width_var = 0.2
+under     = true
+icon      = [[[0.5, 0.18], [0.66, 0.42], [0.66, 0.6], [0.5, 0.76], [0.34, 0.6], [0.34, 0.42], [0.5, 0.18]], [[0.5, 0.76], [0.5, 0.88]]]
+[brush.crayon]
+color     = "$ink"
+width     = 4
+alpha     = 0.85
+jitter    = 0.4
+width_var = 0.2
+grain     = 0.4
+icon      = [[[0.26, 0.74], [0.6, 0.3], [0.74, 0.44], [0.4, 0.88], [0.26, 0.74]], [[0.6, 0.3], [0.72, 0.16], [0.74, 0.44]]]
+[brush.dashed]
+color  = "$ink"
+width  = 1.8
+alpha  = 0.7
+dash   = [9, 7]
+icon   = [[[0.14, 0.86], [0.3, 0.7]], [[0.42, 0.58], [0.58, 0.42]], [[0.7, 0.3], [0.86, 0.14]]]
+
+# 贴纸：单位框里的矢量配方（x 0–1，y -0.5–0.5 乘 aspect），用同一套画笔画。墨线描边，palette 的中间色平涂在 fills 里；
+# 只有线的贴纸（勾、箭头、回形针、印章）是纯墨线。
+[deco.sparkle]
+brush = "pen"
+fills = [[[0.5, -0.5], [0.58, -0.08], [1.0, 0.0], [0.58, 0.08], [0.5, 0.5], [0.42, 0.08], [0.0, 0.0], [0.42, -0.08], [0.5, -0.5]]]
+palette = "oat"
+[deco.star]
+brush = "pen"
+fills = [[[0.5, -0.48], [0.62, -0.13], [0.98, -0.12], [0.69, 0.1], [0.8, 0.45], [0.5, 0.24], [0.2, 0.45], [0.31, 0.1], [0.02, -0.12], [0.38, -0.13], [0.5, -0.48]]]
+palette = "oat"
+[deco.heart]
+brush = "pen"
+fills = [[[0.5, -0.22], [0.36, -0.42], [0.14, -0.4], [0.04, -0.18], [0.12, 0.08], [0.5, 0.44], [0.88, 0.08], [0.96, -0.18], [0.86, -0.4], [0.64, -0.42], [0.5, -0.22]]]
+palette = "rose"
+[deco.leaf]
+brush = "pen"
+aspect = 0.6
+fills = [[[0.04, 0.0], [0.3, -0.42], [0.7, -0.46], [0.98, 0.0], [0.7, 0.46], [0.3, 0.42], [0.04, 0.0]]]
+lines = [[[0.0, 0.0], [0.86, 0.0]], [[0.4, 0.0], [0.56, -0.26]], [[0.6, 0.0], [0.74, 0.22]]]
+palette = "sage"
+[deco.check]
+brush = "marker"
+lines = [[[0.08, 0.02], [0.36, 0.32], [0.92, -0.38]]]
+[deco.hand_arrow]
+brush = "pen"
+aspect = 0.5
+lines = [[[0.0, 0.3], [0.2, -0.1], [0.4, -0.3], [0.5, -0.1], [0.42, 0.1], [0.56, 0.2], [0.98, -0.1]], [[0.8, -0.3], [0.98, -0.1], [0.82, 0.16]]]
+[deco.tape]
+brush   = "pencil"
+aspect  = 0.28
+fills   = [[[0.0, -0.5], [0.04, -0.3], [0.0, -0.1], [0.04, 0.1], [0.0, 0.3], [0.03, 0.5], [0.97, 0.5], [1.0, 0.3], [0.96, 0.1], [1.0, -0.1], [0.96, -0.3], [1.0, -0.5], [0.0, -0.5]]]
+lines   = [[[0.12, -0.2], [0.88, -0.2]], [[0.12, 0.2], [0.88, 0.2]]]
+palette = "fog"
+outline = false
+[deco.clip]
+brush = "pen"
+aspect = 0.36
+lines = [[[0.9, 0.18], [0.9, -0.3], [0.8, -0.46], [0.16, -0.46], [0.06, -0.3], [0.06, 0.3], [0.16, 0.46], [0.7, 0.46], [0.78, 0.3], [0.78, -0.16], [0.7, -0.28], [0.3, -0.28], [0.22, -0.16], [0.22, 0.2]]]
+[deco.stamp]
+brush = "pencil"
+lines = [[[0.5, -0.5], [0.85, -0.35], [1.0, 0.0], [0.85, 0.35], [0.5, 0.5], [0.15, 0.35], [0.0, 0.0], [0.15, -0.35], [0.5, -0.5]], [[0.5, -0.4], [0.78, -0.28], [0.9, 0.0], [0.78, 0.28], [0.5, 0.4], [0.22, 0.28], [0.1, 0.0], [0.22, -0.28], [0.5, -0.4]], [[0.3, 0.02], [0.44, 0.16], [0.72, -0.16]]]
+
+# 草稿：虚线框，线色淡掉 fade（比已确认的框轻，一眼看出"还没定"）；卡身不淡，字照常读得清。
+[status.draft]
+stroke  = { dash = [8, 6], fade = 0.1 }
+[status.merged]
+opacity = 0.45
+[status.superseded]
+opacity = 0.35
+
+# 自绘控件（kb-ui）。部件 = 一份节点同款样式字段：size 是默认大小，title 是文字，stroke.width 是线宽。
+# 状态写在 [ui.state.*]，只列要变的字段，盖在部件上。
+[ui.state.hover]
+fill   = "$ui_soft"
+[ui.state.press]
+fill   = "$ui_soft"
+scale  = 0.97
+[ui.state.selected]
+fill   = "$ui_accent"
+stroke = { color = "$ui_accent" }
+title  = { color = "$ui_fill" }
+[ui.state.focus]
+stroke = { color = "$ink", width = 2 }
+[ui.state.disabled]
+opacity = 0.4
+
+[ui.button]
+size    = [96, 32]
+radius  = 8
+padding = 10
+fill    = "$clear"
+stroke  = { color = "$ui_line", width = 1 }
+title   = { size = 13, weight = 500, color = "$ink", opacity = 1, line_height = 1.3, max_lines = 1 }
+scale   = 1
+opacity = 1
+
+[ui.icon_button]
+size    = [34, 34]
+radius  = 8
+padding = 8
+fill    = "$ui_fill"
+stroke  = { color = "$ui_line", width = 1.2 }
+title   = { size = 13, weight = 500, color = "$ink", opacity = 1, line_height = 1.3, max_lines = 1 }
+scale   = 1
+opacity = 1
+
+# 图标的线：线宽取 stroke.width，大小取 size。
+[ui.icon]
+size   = [18, 18]
+stroke = { color = "$ink", width = 1.6 }
+
+[ui.switch]
+size    = [38, 22]
+radius  = 11
+padding = 3
+fill    = "$ui_soft"
+stroke  = { color = "$ui_line", width = 1 }
+opacity = 1
+scale   = 1
+[ui.knob]
+size    = [18, 18]
+radius  = 9
+fill    = "$ui_fill"
+stroke  = { color = "$ui_line", width = 1 }
+opacity = 1
+scale   = 1
+
+[ui.slider]
+size    = [160, 22]
+radius  = 3
+padding = 0
+fill    = "$ui_soft"
+stroke  = { color = "$ui_line", width = 0 }
+opacity = 1
+scale   = 1
+# 滑块已走过的那一段：高度取 slider 的 padding 之外的轨道粗细 = rail。
+[ui.slider_rail]
+size    = [0, 6]
+radius  = 3
+fill    = "$ui_accent"
+opacity = 1
+scale   = 1
+
+[ui.panel]
+size    = [320, 240]
+radius  = 12
+padding = 14
+fill    = "$ui_fill"
+stroke  = { color = "$ui_line", width = 1 }
+shadow  = { blur = 20, dy = 6, color = "$ui_shadow" }
+title   = { size = 13, weight = 600, color = "$ink", opacity = 1, line_height = 1.3, max_lines = 1 }
+opacity = 1
+scale   = 1
+# 面板标题行：size[1] 是行高；收起后面板只剩这一行。
+[ui.panel_head]
+size    = [0, 40]
+radius  = 8
+padding = 14
+fill    = "$clear"
+stroke  = { color = "$ui_line", width = 0 }
+title   = { size = 13, weight = 600, color = "$ink", opacity = 1, line_height = 1.3, max_lines = 1 }
+opacity = 1
+scale   = 1
+
+[ui.menu]
+size    = [180, 0]
+radius  = 10
+padding = 4
+fill    = "$ui_fill"
+stroke  = { color = "$ui_line", width = 1 }
+shadow  = { blur = 20, dy = 6, color = "$ui_shadow" }
+opacity = 1
+scale   = 1
+[ui.menu_item]
+size    = [0, 30]
+radius  = 6
+padding = 10
+fill    = "$clear"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = 13, weight = 400, color = "$ink", opacity = 1, line_height = 1.3, max_lines = 1 }
+opacity = 1
+scale   = 1
+
+[ui.menu_item_selected]
+fill  = "$ui_soft"
+title = { color = "$ink" }
+stroke = { color = "$clear" }
+
+[ui.list]
+size    = [240, 200]
+radius  = 10
+padding = 4
+fill    = "$clear"
+stroke  = { color = "$ui_line", width = 1 }
+opacity = 1
+scale   = 1
+[ui.list_item]
+size    = [0, 30]
+radius  = 6
+padding = 10
+fill    = "$clear"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = 13, weight = 400, color = "$ink", opacity = 1, line_height = 1.3, max_lines = 1 }
+opacity = 1
+scale   = 1
+[ui.list_item_selected]
+fill  = "$ui_soft"
+title = { color = "$ink" }
+stroke = { color = "$clear" }
+# 滚动条：size[0] 是粗细。
+[ui.scroll]
+size    = [3, 0]
+radius  = 1.5
+fill    = "$ink3"
+opacity = 1
+scale   = 1
+
+[ui.divider]
+size    = [0, 0]
+stroke  = { color = "$ui_line", width = 1 }
+opacity = 1
+
+[ui.tab]
+size    = [0, 32]
+radius  = 6
+padding = 10
+fill    = "$clear"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = 13, weight = 500, color = "$ink2", opacity = 1, line_height = 1.3, max_lines = 1 }
+opacity = 1
+scale   = 1
+[ui.tab_selected]
+title = { color = "$ink" }
+fill  = "$clear"
+stroke = { color = "$clear" }
+# 选中标签下面的那条线：size[1] 是粗细。
+[ui.tab_mark]
+size    = [0, 2]
+radius  = 1
+fill    = "$ui_accent"
+opacity = 1
+scale   = 1
+
+# ---- 聊天栏（P4 包 ①）----
+# 侧栏：size[0] 是展开时的宽度；padding 是内容离左右边的距离。
+[ui.chat]
+size    = [380, 0]
+radius  = 0
+padding = 24
+fill    = "$ui_side"
+stroke  = { color = "$clear", width = 0 }
+opacity = 1
+scale   = 1
+# 顶上一行：size[1] 是行高；title 是会话标题。
+[ui.chat_head]
+size    = [0, 56]
+padding = 0
+title   = { size = 15, weight = 600, color = "$ink", opacity = 1, line_height = 1.3, max_lines = 1 }
+opacity = 1
+# 角上的状态标记（假模型、离线、密钥无效）：安静的小字。
+[ui.chat_status]
+padding = 0
+title   = { size = 12, weight = 400, color = "$ink2", opacity = 0.8, line_height = 1.3, max_lines = 1 }
+opacity = 1
+# AI 的文字：body 正文；title 只取字重给 **粗体**；tag 给 `行内代码`；
+# size[0] 是列表缩进，size[1] 是两条消息之间的距离；padding 是段落之间的距离。
+[ui.chat_text]
+size    = [18, 16]
+padding = 8
+body    = { size = 14, weight = 400, color = "$ink", opacity = 1, line_height = 1.65, max_lines = 1 }
+title   = { size = 14, weight = 650, color = "$ink", opacity = 1, line_height = 1.65, max_lines = 1 }
+tag     = { size = 13, weight = 400, color = "$ui_accent", opacity = 1, line_height = 1.65, max_lines = 1 }
+opacity = 1
+# 用户的气泡：size[0] 是最大宽度。
+[ui.chat_bubble]
+size    = [260, 0]
+radius  = 12
+padding = 12
+fill    = "$ui_bubble"
+stroke  = { color = "$ui_line", width = 1 }
+body    = { size = 14, weight = 400, color = "$ink", opacity = 1, line_height = 1.65, max_lines = 1 }
+opacity = 1
+scale   = 1
+# 工具调用：一行很淡的小字。
+[ui.chat_tool]
+body    = { size = 12, weight = 400, color = "$ink2", opacity = 0.55, line_height = 1.5, max_lines = 1 }
+opacity = 1
+# 消息里嵌的白板预览：size[0] 是白板内容四周留的空（地名、标签不被切掉），size[1] 是高度；
+# tag 是角上的版本号，padding 是它离边的距离。预览最多放大到标签级（太小的卡片字看不清）。
+[ui.chat_canvas]
+size    = [56, 168]
+radius  = 12
+padding = 12
+fill    = "$ui_card"
+stroke  = { color = "$ui_line", width = 1 }
+tag     = { size = 12, weight = 400, color = "$ink2", opacity = 1, line_height = 1.3, max_lines = 1 }
+opacity = 1
+scale   = 1
+# 悬停时不换底色（预览本身就是内容），只让边框变深。
+[ui.chat_canvas_hover]
+fill    = "$ui_card"
+# 预览卡角上的"当前"小按钮（嵌入的不是最新版时才有；亮着 = 正在看最新版）。
+[ui.chat_canvas_now]
+size    = [24, 24]
+radius  = 6
+padding = 0
+fill    = "$clear"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = 12, weight = 500, color = "$ink2", opacity = 1, line_height = 1.3, max_lines = 1 }
+opacity = 1
+scale   = 1
+[ui.chat_canvas_now_hover]
+fill    = "$ui_soft"
+stroke  = { color = "$clear" }
+[ui.chat_canvas_now_selected]
+fill    = "$ui_soft"
+stroke  = { color = "$clear" }
+title   = { color = "$ink" }
+# 发送 / 停止按钮：实心圆。
+[ui.chat_send]
+size    = [34, 34]
+radius  = 17
+padding = 0
+fill    = "$ui_send"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = 13, weight = 500, color = "$ui_card", opacity = 1, line_height = 1.3, max_lines = 1 }
+opacity = 1
+scale   = 1
+[ui.chat_send_hover]
+fill    = "$ink2"
+stroke  = { color = "$clear" }
+[ui.chat_send_disabled]
+opacity = 0.35
+# 侧栏顶上的小图标按钮（新对话、设置、收起）：无框。
+[ui.chat_tool_button]
+size    = [36, 36]
+radius  = 8
+padding = 8
+fill    = "$clear"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = 13, weight = 500, color = "$ink2", opacity = 1, line_height = 1.3, max_lines = 1 }
+opacity = 1
+scale   = 1
+[ui.chat_tool_button_hover]
+stroke  = { color = "$clear" }
+[ui.chat_tool_button_selected]
+fill    = "$ui_soft"
+stroke  = { color = "$clear" }
+title   = { color = "$ink" }
+
+# 标题自动链接（正文里出现已有卡片的标题）：body.color 是文字的淡淡着色，stroke 是文字下面的细线。
+[ui.title_link]
+size    = [0, 0]
+padding = 0
+body    = { size = 14, weight = 400, color = "$ui_accent", opacity = 1, line_height = 1.65, max_lines = 1 }
+stroke  = { color = "$ui_accent", width = 1 }
+opacity = 0.55
+# 点链接浮出的卡片预览：size[0] 宽，size[1] 标题和正文的间距；body 的 max_lines 是最多几行。
+[ui.link_preview]
+size    = [300, 6]
+radius  = 10
+padding = 14
+fill    = "$ui_fill"
+stroke  = { color = "$ui_line", width = 1.2 }
+shadow  = { blur = 24, dy = 8, color = "#3E3A3524" }
+title   = { size = 14, weight = 600, color = "$ink", opacity = 1, line_height = 1.5, max_lines = 1 }
+body    = { size = 13, weight = 400, color = "$ink2", opacity = 1, line_height = 1.6, max_lines = 4 }
+opacity = 1
+scale   = 1
+[ui.link_preview_hover]
+title   = { color = "$ui_accent" }
+
+# 待确认的确认按钮：没点时空心描边、勾是强调色，读作"点我确认"；点过（selected）是实心淡底、灰勾，读作"已办"。
+[ui.chat_accept]
+size    = [30, 30]
+radius  = 8
+padding = 7
+fill    = "$clear"
+stroke  = { color = "$ui_accent", width = 1 }
+title   = { size = 13, weight = 500, color = "$ui_accent", opacity = 1, line_height = 1.3, max_lines = 1 }
+opacity = 1
+scale   = 1
+[ui.chat_accept_selected]
+fill    = "$ui_soft"
+stroke  = { color = "$clear" }
+title   = { color = "$ink2" }
+
+# 建议关系线上的悬停按钮：一块小底（edge_actions，padding 是底边到按钮、两个按钮之间的空隙），里面确认、拒绝两个图标。
+[ui.edge_actions]
+size    = [0, 0]
+radius  = 8
+padding = 3
+fill    = "$ui_fill"
+stroke  = { color = "$ui_line", width = 1 }
+shadow  = { blur = 10, dy = 2, color = "$ui_shadow" }
+opacity = 1
+scale   = 1
+[ui.edge_button]
+size    = [24, 24]
+radius  = 6
+padding = 5
+fill    = "$clear"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = 13, weight = 500, color = "$ink2", opacity = 1, line_height = 1.3, max_lines = 1 }
+opacity = 1
+scale   = 1
+[ui.edge_button_hover]
+fill    = "$ui_soft"
+stroke  = { color = "$clear" }
+title   = { color = "$ink" }
+
+# 文字输入框（egui）。框由 kb-ui 按这里画，egui 只把字打在框里（透明、无边框），所以看不出是 egui。
+# size[1] 是框高（一行时）；padding 是字离框边；title 是字号和颜色。
+# 白板右上角的工具条：size 是搜索框的宽、高（框的样子取 [ui.input]），padding 是离窗口边和控件之间的空隙。
+[ui.board_bar]
+size    = [300, 40]
+padding = 12
+# 搜索结果：一块底（样子同菜单），size 的高是最多占多高。
+# 白板左下角的手绘工具：一块很淡的底，padding 是离窗口边和按钮之间的空隙。
+[ui.ink_bar]
+radius  = 12
+padding = 6
+fill    = "$clear"
+stroke  = { color = "$clear", width = 0 }
+opacity = 1
+scale   = 1
+[ui.search_results]
+size    = [300, 260]
+radius  = 10
+padding = 4
+fill    = "$ui_fill"
+stroke  = { color = "$ui_line", width = 1 }
+shadow  = { blur = 20, dy = 6, color = "$ui_shadow" }
+opacity = 1
+scale   = 1
+[ui.input]
+size    = [0, 44]
+radius  = 12
+padding = 14
+fill    = "$ui_card"
+stroke  = { color = "$ui_line", width = 1 }
+title   = { size = 14, weight = 400, color = "$ink", opacity = 1, line_height = 1.4, max_lines = 1 }
+opacity = 1
+scale   = 1
+# 聊天草稿框随换行长高，title.max_lines 是最多几行，再多就在框里滚动（字号取 [ui.input]）。
+[ui.input_draft]
+padding = 0
+title   = { size = 14, weight = 400, color = "$ink", opacity = 1, line_height = 1.4, max_lines = 6 }
+opacity = 1
+
+# 输入框里没打字时的提示字。
+[ui.input_hint]
+padding = 0
+title   = { size = 14, weight = 400, color = "$ink2", opacity = 0.7, line_height = 1.4, max_lines = 1 }
+opacity = 1
+
+# ---- 侧边导航和编辑页（P11，design/editor.md；实验室样张 lab/editor.html）----
+# 编辑页从卡片长成整页、缩回卡片、在铺满和一半之间切换。
+[motion.page]
+ms   = 380
+ease = "out_cubic"
+
+# 侧边栏：size[0] 是收起时的宽，size[1] 是鼠标移上去展开后的宽；padding 是图标离左右边。
+[ui.sidebar]
+size    = [56, 172]
+padding = 9
+fill    = "$ui_side"
+stroke  = { color = "$ui_line", width = 1 }
+shadow  = { blur = 24, dy = 0, color = "#3E3A3518" }
+opacity = 1
+scale   = 1
+# 侧边栏的一项：size[1] 是行高；title 是展开后的字；accent 是"有待处理"的小圆点。
+[ui.sidebar_item]
+size    = [0, 38]
+radius  = 9
+padding = 10
+fill    = "$clear"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = 13, weight = 500, color = "$ink2", opacity = 1, line_height = 1.3, max_lines = 1 }
+accent  = "$red"
+opacity = 1
+scale   = 1
+[ui.sidebar_item_selected]
+fill  = "$ui_soft"
+title = { color = "$ink" }
+
+# 编辑页：size[0] 是正文栏的最大宽，padding 是正文栏离页边至少多远；
+# title 是页标题，body 是正文，tag 是顶上的路径和底下的关系。
+[ui.page]
+size    = [680, 0]
+radius  = 12
+padding = 64
+fill    = "$ui_card"
+stroke  = { color = "$ui_line", width = 1 }
+shadow  = { blur = 32, dy = 10, color = "#3E3A3518" }
+title   = { size = 34, weight = 600, color = "$ink", opacity = 1, line_height = 1.3, max_lines = 3, font = "$font_title" }
+body    = { size = 15.5, weight = 400, color = "$ink", opacity = 1, line_height = 1.85, max_lines = 0, font = "$font_body" }
+tag     = { size = 12.5, weight = 400, color = "$ink2", opacity = 1, line_height = 1.4, max_lines = 1, font = "$font_body" }
+opacity = 1
+scale   = 1
+# 正文里的小标题：title 是二级标题，body 是三级标题。
+[ui.page_heading]
+title = { size = 22, weight = 600, color = "$ink", opacity = 1, line_height = 1.45, max_lines = 0, font = "$font_title" }
+body  = { size = 17, weight = 600, color = "$ink", opacity = 1, line_height = 1.5, max_lines = 0, font = "$font_body" }
+# 挂着的那一段被删掉后留在原处的笔迹：淡到多少。
+[ui.page_ink_orphan]
+opacity = 0.32
+

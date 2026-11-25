@@ -91,9 +91,9 @@
 - ink（水墨，换成白宣纸、单色墨 + 一点朱红，去掉纤维纹）、blueprint（蓝图，深底白线，本来就是线描）、bauhaus（包豪斯，纯色块 + 黑线，形式感强）。
 - 已退役：chalk（黑板粉笔：脏底，和"干净"相反）、kraft（牛皮纸：暗、带纹理）、riso（双色印刷：错位和网点就是"脏"）。文件在 `assets/theme/retired/styles/`；风格名不认识（含这三个）就按默认，日志里说一声。
 
-## 线描手账（`styles/sketch.toml`，待负责人点头后升成默认）
+## 线描手账（现在的默认，`assets/theme/default.toml`）
 
-负责人看了上一版："怎么完全没有参考图的感觉"、"纯色背景，一个方块"的卡片很丑。上一版只对上了词（白、墨、淡彩），没对上性格。选了方向 D：底子是 `ref-ink-lineart.png`，结构读法借 `ref-excalidraw-diagram.png`，偶尔撒一点 `ref-travel-journal.png` 的手账件。对照页 `lab/compare-refs.html`（`node lab/serve.mjs` 后打开；截图 `node lab/shoot-refs.mjs <目录>`），截图在 `shots/sketch/`。
+负责人看了上一版（2026-11-24 看过新版说“很不错”，已升成默认；旧的朴素默认收在 `assets/theme/retired/styles/plain.toml`，当风格盖在默认上用）："怎么完全没有参考图的感觉"、"纯色背景，一个方块"的卡片很丑。上一版只对上了词（白、墨、淡彩），没对上性格。选了方向 D：底子是 `ref-ink-lineart.png`，结构读法借 `ref-excalidraw-diagram.png`，偶尔撒一点 `ref-travel-journal.png` 的手账件。对照页 `lab/compare-refs.html`（`node lab/serve.mjs` 后打开；截图 `node lab/shoot-refs.mjs <目录>`），截图在 `shots/sketch/`。
 
 规则（让它像参考图的就是这几条）：
 
@@ -108,13 +108,13 @@
 
 新装饰名：`highlight`（标题荧光笔）、`doodle`（右上角小图标）、`sparkle`（闪光）。
 
-Rust 待做（本轮只在实验室，`lab/sketch/` 是参照实现）：
+Rust 里的位置（都已做，实验室 `lab/sketch/` 是参照实现）：
 
-- `kb-scene/src/pencil.rs`：`taper`（两端收细）、闭合线收笔越过起点后的外漂（`overshoot` 段加法向偏移）、虚线每段单独收笔。只动笔触，参照 `lab/sketch/ink.js`。
-- `kb-theme`：`[pencil] taper`；`StylePatch` 加 `doodle`、`doodle_size`、`tilt`；`[edge] curve`、`arrow_open`、`note_font`；新表 `[doodle.<名>]`（`ink` / `paper` / `solid` / `knock` / `tint` 五个字符串数组，24 网格 SVG 路径，用 `kurbo::BezPath::from_svg` 解析）。
-- `kb-scene/src/skins/`：新装饰 `highlight.rs`、`doodle.rs`、`sparkle.rs`；`tape.rs` 加锯齿端和斜纹；卡片整体按 `tilt` 旋转（节点变换里乘一个旋转，命中测试用未旋转的矩形即可）。
-- `kb-scene` 连线：`curve > 0` 时稀疏连线走二次曲线、箭头画两笔开口线。
-- `kb-ui`：图标从 `[doodle.*]` 读、走同一支笔，替换现在的固定图标路径。
+- `kb-scene/src/pencil.rs`：`taper` 两端收细、闭合线收笔越过起点后外漂、虚线每段单独收笔（起笔收笔收细的长度是文件里的两个常数）。
+- `kb-theme`：`[pencil] taper`；样式字段 `doodle`、`doodle_size`、`tilt`、`tape.stripe`；`[edge] curve`、`arrow_open`、`note_font`；`[frame]`（`radius`、`dash`、`stroke`、`label`，嵌套空间包读它）；`[doodle.<名>]` 在加载时用 `kurbo` 解析并压平一次（`doodle.rs`），画的时候不碰字符串；功能的 `doodle` 在加载时并进它的 `card` 覆盖。
+- `kb-scene/src/skins/`：装饰 `highlight`（标题荧光笔，写标题前经 `title_mark` 钩子画）、`doodle`（右上角图标，标题让出宽度）、`sparkle`（封面三颗星）；`tape` 带撕口和斜纹；封面的图槽在皮肤没有 `doodle` 装饰时画样式 `doodle` 那幅插画（`skin.cover` 的 `doodle = "cup"`）。整张卡按 `tilt` 转（`turn.rs`，只在歪着的贴纸上走，文字用 `Text.turn`，命中用没转的矩形）。
+- `kb-scene` 连线：`curve > 0` 时引用和语义关系画二次曲线，`contains`、`spatial_parent` 仍走 `route.rs` 折线；`arrow_open` 时箭头是两笔张开的线；聚合条数用 `note_font`。
+- `kb-ui`：`Icon` 只是 `[doodle.*]` 里的名字，走同一支笔；选中的实心墨块上图标跟文字色，所以是挖白的。
 
 ## 看样
 

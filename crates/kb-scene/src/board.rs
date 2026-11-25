@@ -18,7 +18,7 @@ use crate::{
     budget::{self, Candidate},
     cull::{Cull, Ends, Job, Key},
     draw::{DrawList, Point, Rect},
-    edge::{self, End},
+    edge::{self, End, Route},
     edge_hit::{self, Suggestion},
     components::{self, BuildCx},
     hit, ink, lod,
@@ -284,6 +284,7 @@ impl Board {
                 font: &theme.global.font,
                 font_mono: &theme.global.font_mono,
                 pencil: &theme.pencil,
+                doodles: &theme.doodle,
                 misregister: theme.global.misregister,
                 seed: key,
                 editing: ui.editing == Some(inst.id),
@@ -369,16 +370,21 @@ impl Board {
         }
         let picked = budget::pick(&candidates, theme.edge.budget as usize, theme.edge.bundle.cell * dpr);
         let mut lines = Vec::new();
+        // 连线上的小字（条数）用主题的批注字体，没写就用全局字体。
+        let note_font = if theme.edge.note_font.is_empty() { &theme.global.font } else { &theme.edge.note_font };
         for (a, b, n) in &picked.bundles {
-            edge::bundle(&mut lines, *a, *b, *n, &theme.edge.bundle, &theme.global.font, dpr);
+            edge::bundle(&mut lines, *a, *b, *n, &theme.edge.bundle, note_font, dpr);
         }
         let mut suggestions = Vec::new();
         // 折线的圆角和拐弯处的距离是世界单位，跟着缩放。
         let (corner, stub) = (theme.edge.corner * zoom * dpr, theme.edge.stub * zoom * dpr);
+        let (curve, open) = (theme.edge.curve, theme.edge.arrow_open);
         for i in picked.keep {
             let (rel, a, b, style) = &shown[i];
             let seed = rel.from.seed() ^ rel.to.seed().rotate_left(17);
-            let path = edge::paint(&mut lines, a, b, style, &theme.pencil, zoom, dpr, seed, level == Lod::Dot, corner, stub);
+            // 树形结构（包含、空间父子）仍走折线，其余稀疏的关系是手画弧线。
+            let curve = if rel.kind.is_structure() { 0.0 } else { curve };
+            let path = edge::paint(&mut lines, a, b, style, &theme.pencil, zoom, dpr, seed, level == Lod::Dot, Route { corner, stub, curve, open });
             if let (Some(path), RelationStatus::Suggested, RelationKind::Semantic(ty)) = (path, rel.status, &rel.kind) {
                 suggestions.push(Suggestion { from: rel.from, to: rel.to, ty: ty.clone(), path });
             }

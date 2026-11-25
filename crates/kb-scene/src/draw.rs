@@ -28,6 +28,8 @@ pub struct Text {
     pub align: Align,
     pub color: Color,
     pub scale: f32,
+    /// 绕 origin 转过的角度（弧度），整张卡歪着贴的时候用；平时 0。
+    pub turn: f32,
 }
 
 #[derive(Clone, Debug)]

@@ -2,6 +2,7 @@
 //! 外观的每个数字和颜色都从这里来；kb-scene、kb-ui 不写字面量。
 
 pub mod color;
+pub mod doodle;
 pub mod field;
 pub mod ink;
 pub mod load;
@@ -10,9 +11,10 @@ pub mod theme;
 pub mod watch;
 
 pub use color::{ColorRef, Rgba, Slot};
+pub use doodle::{Doodle, Doodles, Sub};
 pub use field::{Blend, Cx, Field};
 pub use ink::{Brush, Cap, Deco, Ink, Strokes};
 pub use load::{EMBEDDED, STYLES, load, load_styled};
-pub use style::{Dash, FillMode, Font, LabelPatch, LabelStyle, NodePatch, NodeStyle, ShadowStyle, StrokeStyle, Name, TapeStyle, TextStyle};
-pub use theme::{Align, Bundle, Decor, Ease, EdgeStyle, Edges, Global, Kind, LayoutRule, Levels, Look, Lod, MapRule, Palette, Part, Pencil, Skin, Texture, TextureKind, Theme, Transition, TreeRole};
+pub use style::{Dash, FillMode, Font, LabelPatch, LabelStyle, NodePatch, NodeStyle, ShadowStyle, StrokeStyle, Name, Sym, TapeStyle, TextStyle};
+pub use theme::{Align, Bundle, Decor, Ease, EdgeStyle, Edges, Frame, FrameLabel, FrameStroke, Global, Kind, LayoutRule, Levels, Look, Lod, MapRule, Palette, Part, Pencil, Skin, Texture, TextureKind, Theme, Transition, TreeRole};
 pub use watch::watch;
