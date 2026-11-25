@@ -379,6 +379,19 @@ stub   = 36
 # 颜色只用墨色几档：确认的关系同一种墨线，靠线上的字区分类型；只有矛盾是朱红（全图唯一红色的线）。
 curve      = 0.22
 note_font  = "$font_serif"
+note_size  = 10
+note_weight = 400
+note_line  = 1.3
+note_color = "$ink2"
+# 批注折算到屏幕上小于 note_min 像素就不画；最宽 note_width（世界单位）；衬底四周多出的边是行高多出的那半。
+note_min   = 6
+note_width = 140
+# 连接点：悬停的卡四边中点的小墨点（半径、命中距离是屏幕像素）；从它拖线时预览是同色的淡线（ghost_alpha 乘透明度）。
+anchor_radius = 2.5
+anchor_color  = "$ink2"
+anchor_hit    = 8
+ghost_alpha   = 0.35
+ghost_width   = 1
 # 树状图（框视图 / 树状图切换）：列间距 / 行间距（世界单位）；父子线是干净的细墨线，离卡边 tree_gap（世界单位），线宽屏幕像素，墨色。
 tree_space  = [150, 44]
 tree_gap    = 3

@@ -4,8 +4,9 @@
 
 use std::{collections::HashSet, time::{Duration, Instant}};
 
-use kb_domain::Id;
-use kb_scene::{Board, Viewport, draw::Rect};
+use kb_domain::{Id, RelationStatus};
+use kb_theme::Lod;
+use kb_scene::{Board, Viewport, draw::Rect, edge_hit::EdgeLine, ui::Link};
 
 /// 两次按下算双击的最大间隔（和 Windows 默认的双击时间一致）和最大位移（物理像素）。
 const DOUBLE_CLICK: Duration = Duration::from_millis(500);
@@ -20,6 +21,10 @@ pub enum Action {
     Create([f64; 2]),
     /// 双击某张卡：编辑它。
     Edit(Id),
+    /// 双击一条线：写它的批注。
+    Note(EdgeLine),
+    /// 从某张卡的连接点拖线，在这个屏幕位置松手：连到那里的卡（谁能连由窗口判断）。
+    Link(Id, [f64; 2]),
 }
 
 enum Gesture {
@@ -27,6 +32,8 @@ enum Gesture {
     /// 按在卡片上。collapse：按下时这张已经在多选里，没拖动就松手的话选中收窄到它（Shift 则取消它）。
     Drag { start: [f64; 2], now: [f64; 2], id: Id, collapse: bool, moved: bool },
     Marquee { start: [f64; 2], now: [f64; 2], base: HashSet<Id> },
+    /// 按在连接点上：从 from 卡的 start（屏幕上的连接点）拖出一条线。
+    Link { from: Id, start: [f64; 2], now: [f64; 2] },
 }
 
 pub struct Interact {
@@ -45,7 +52,14 @@ impl Interact {
     }
 
     pub fn press(&mut self, p: [f64; 2], shift: bool, board: &Board, view: &Viewport, at: Instant) -> Option<Action> {
-        let hit = board.top(p.map(|v| v as f32));
+        let pf = p.map(|v| v as f32);
+        // 按在连接点上：开始拖线（不选中、不算点击）。
+        if let Some((from, at)) = board.anchor_at(pf) {
+            self.last_click = None;
+            self.gesture = Gesture::Link { from, start: at.map(|v| v as f64), now: p };
+            return None;
+        }
+        let hit = board.top(pf);
         if self.last_click.take().is_some_and(|(t, q)| at - t <= DOUBLE_CLICK && dist(p, q) <= DOUBLE_SLOP) {
             self.gesture = Gesture::Idle;
             return Some(match hit {
@@ -53,7 +67,11 @@ impl Interact {
                     self.selected = HashSet::from([id]);
                     Action::Edit(id)
                 }
-                None => Action::Create(view.to_world(p)),
+                // 只有卡片级才有批注；建议线只走确认 / 拒绝，不写批注。
+                None => match board.edge_at(pf).filter(|l| board.lod() == Lod::Card && board.relation(l).status != RelationStatus::Suggested) {
+                    Some(line) => Action::Note(line.clone()),
+                    None => Action::Create(view.to_world(p)),
+                },
             });
         }
         self.last_click = Some((at, p));
@@ -89,6 +107,7 @@ impl Interact {
                 *now = p;
                 *moved |= dist(*start, p) > DRAG_SLOP;
             }
+            Gesture::Link { now, .. } => *now = p,
             Gesture::Marquee { start, now, base } => {
                 *now = p;
                 let r = [start[0], start[1], p[0], p[1]].map(|v| v as f32);
@@ -99,6 +118,7 @@ impl Interact {
 
     pub fn release(&mut self, shift: bool, view: &Viewport) -> Option<Action> {
         match std::mem::replace(&mut self.gesture, Gesture::Idle) {
+            Gesture::Link { from, now, .. } => Some(Action::Link(from, now)),
             Gesture::Drag { moved: true, start, now, .. } => {
                 let s = view.scale();
                 Some(Action::Move(self.selected.clone(), [(now[0] - start[0]) / s, (now[1] - start[1]) / s]))
@@ -122,6 +142,14 @@ impl Interact {
                 let s = view.scale();
                 Some([(now[0] - start[0]) / s, (now[1] - start[1]) / s])
             }
+            _ => None,
+        }
+    }
+
+    /// 正在从连接点拖线时的预览。
+    pub fn link(&self) -> Option<Link> {
+        match self.gesture {
+            Gesture::Link { start, now, .. } => Some(Link { start: start.map(|v| v as f32), to: now.map(|v| v as f32) }),
             _ => None,
         }
     }

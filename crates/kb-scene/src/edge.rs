@@ -3,10 +3,11 @@
 
 use std::f32::consts::FRAC_PI_2;
 
-use kb_theme::{Bundle, EdgeStyle, Pencil};
+use kb_theme::{Bundle, EdgeStyle, Edges, Pencil};
 
 use crate::{
-    draw::{Point, Prim, Rect},
+    draw::{Align, Color, Point, Prim, Rect, Text},
+    basis::Note,
     path::{Contour, polyline},
     pencil::Pen,
     route,
@@ -74,6 +75,37 @@ pub fn paint(out: &mut Vec<Prim>, a: &End, b: &End, style: &EdgeStyle, pencil: &
         out.push(Prim::Poly { rings: vec![vec![feather(p1, d, arrow, 1.0), p1, feather(p1, d, arrow, -1.0)]], color });
     }
     Some(pts)
+}
+
+/// 线上的批注：线中点一块桌面色的衬底盖住线，上面一行小号宋体（截断好的字和宽度在 basis.rs 里按快照算好）。
+/// 折算到屏幕上小于 note_min 就不画（看不清的字只是一团灰）。text 是 None：这条线正在写批注，
+/// 只铺一块最宽的衬底，字由输入框（kb-app note_edit.rs）打在上面。衬底四周多出的边是行高里多出的那半。
+pub fn note(out: &mut Vec<Prim>, text: Option<&Note>, mid: Point, style: &Edges, desk: Color, opacity: f32, zoom: f32, dpr: f32) {
+    let k = zoom * dpr;
+    if text.is_some() && style.note_size * k < style.note_min * dpr {
+        return;
+    }
+    let width = text.map_or(style.note_width, |n| n.width);
+    let (w, h) = (width * k, style.note_size * style.note_line * k);
+    let pad = (h - style.note_size * k) / 2.0;
+    let origin = [mid[0] - w / 2.0, mid[1] - h / 2.0];
+    let [r, g, b, a] = desk;
+    out.push(Prim::Fill { rect: [origin[0] - pad, origin[1] - pad, origin[0] + w + pad, origin[1] + h + pad], radius: 0.0, color: [r, g, b, a * opacity] });
+    let Some(n) = text else { return };
+    let [r, g, b, a] = style.note_color.0;
+    out.push(Prim::Text(Text {
+        text: n.text.clone(),
+        font: style.note_font.clone(),
+        origin,
+        size: style.note_size,
+        weight: style.note_weight,
+        line_height: style.note_line,
+        max_width: style.note_width,
+        max_lines: 1,
+        align: Align::Start,
+        color: [r, g, b, a * opacity],
+        scale: k,
+    }));
 }
 
 /// 箭头的一翼：从尖端 tip 往回走 len，偏离来向 side 乘 WING 弧度。

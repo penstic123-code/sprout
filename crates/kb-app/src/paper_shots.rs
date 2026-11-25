@@ -68,7 +68,7 @@ pub fn run(files: &Files, dir: &Path) {
             let v = view(size, zoom);
             let hover = v.to_screen([CELL[0], CELL[1]]);
             // Ui 不可复制（带借用字段），两帧各造一份。
-            let ui = || Ui { cursor: Some([hover[0] as f32, hover[1] as f32]), selected: &selected, drag: None, marquee: None, editing: None, focus: None, sketch: None, proposals: &[] };
+            let ui = || Ui { cursor: Some([hover[0] as f32, hover[1] as f32]), selected: &selected, drag: None, marquee: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, ink: false };
             s.shoot_with(&format!("{}x{}-z{zoom}", size.0, size.1), &snap, &theme, &[(v, ui(), 0.0), (v, ui(), 1.0)]);
         }
     }

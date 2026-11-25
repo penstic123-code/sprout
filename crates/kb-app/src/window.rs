@@ -15,7 +15,7 @@ use std::{
 
 use kb_command::Engine;
 use kb_domain::{Id, Snapshot};
-use kb_scene::{Board, Ui, Viewport, cull::Cull};
+use kb_scene::{Board, Ui, Viewport, cull::Cull, edge_hit::EdgeKey};
 use kb_store::Feed;
 use kb_theme::Theme;
 use winit::{
@@ -34,12 +34,13 @@ use crate::{
     edge_bar::{self, EdgeBar},
     proposal_bar::ProposalBar,
     chat::{ChatPane, Intent},
-    edit::{self, Edit},
+    edit::{self, Edit, Editing},
     ink_bar::{self, InkBar},
     sketch::{Done, Sketcher},
     egui_layer::Egui,
     interact::{Action, Interact},
     background::Latest,
+    note_edit::{self, NoteEdit},
     ops::{Ops, Reply, Request},
     surface::Surface,
     themes::Files,
@@ -148,7 +149,8 @@ struct Live {
     shift: bool,
     ctrl: bool,
     gesture: Interact,
-    editing: Option<Edit>,
+    /// 正在编辑的卡或线上的批注。
+    editing: Option<Editing>,
     /// egui 要求的下一次重绘时间（光标闪烁）。
     next_repaint: Option<Instant>,
     start: Instant,
@@ -218,7 +220,7 @@ impl ApplicationHandler<Changed> for App {
                     Reply::Created(Some(inst)) => {
                         self.start_edit(inst);
                         // 新卡片的标题留空让用户直接写（命令层不接受空标题，所以先放了占位名；保存时空标题 = 不改名）。
-                        if let Some(e) = self.live.as_mut().and_then(|l| l.editing.as_mut()) {
+                        if let Some(Editing::Card(e)) = self.live.as_mut().and_then(|l| l.editing.as_mut()) {
                             e.title.clear();
                         }
                     }
@@ -403,6 +405,12 @@ impl App {
             Some(Action::Create(pos)) if !tree => self.create_at(pos),
             Some(Action::Edit(inst)) if frame(inst) => self.fly_in(inst),
             Some(Action::Edit(inst)) if card && !tree => self.start_edit(inst),
+            Some(Action::Note(line)) if card && !tree => {
+                if let Some(l) = self.live.as_mut() {
+                    let rel = l.board.relation(&line);
+                    l.editing = Some(Editing::Note(NoteEdit::new(EdgeKey::of(rel), rel.note.clone())));
+                }
+            }
             _ => {}
         }
     }
@@ -418,14 +426,41 @@ impl App {
             }
             return;
         }
-        if let Some(Action::Move(ids, delta)) = l.gesture.release(l.shift, &l.view) {
-            // 框和它里面的卡一起选中时只拖框（里面的跟着走），预览和写入用同一份。
-            let ids = l.shown.as_ref().map_or(ids.clone(), |c| crate::ops::lifted(&c.snap, &ids));
-            let here = l.camera.here();
-            let into = self.drop_target(&ids).or(here);
-            if self.send(Request::Shift { ids: ids.iter().copied().collect(), delta, here, into }) {
-                self.settle = Some((ids, delta));
+        match l.gesture.release(l.shift, &l.view) {
+            Some(Action::Move(ids, delta)) => {
+                // 框和它里面的卡一起选中时只拖框（里面的跟着走），预览和写入用同一份。
+                let ids = l.shown.as_ref().map_or(ids.clone(), |c| crate::ops::lifted(&c.snap, &ids));
+                let here = l.camera.here();
+                let into = self.drop_target(&ids).or(here);
+                if self.send(Request::Shift { ids: ids.iter().copied().collect(), delta, here, into }) {
+                    self.settle = Some((ids, delta));
+                }
             }
+            Some(Action::Link(from, at)) => self.link(from, at),
+            _ => {}
+        }
+    }
+
+    /// 从 from 卡的连接点拖线、在 at 松手：松在同一个空间里的另一张卡上才连（跨空间的卡、框都不让连，松手没有任何动静）。
+    fn link(&mut self, from: Id, at: [f64; 2]) {
+        let Some(l) = self.live.as_ref() else { return };
+        let Some(to) = l.board.top(at.map(|v| v as f32)).filter(|t| *t != from) else { return };
+        let Some(sp) = l.shown.as_ref().map(|c| &c.spaces) else { return };
+        let (Some(&a), Some(&b)) = (sp.at.get(&from), sp.at.get(&to)) else { return };
+        if sp.items[a].space == sp.items[b].space && sp.items[b].frame.is_none() {
+            let (from, to) = (sp.items[a].node, sp.items[b].node);
+            self.send(Request::Connect { from, to, ty: None, note: None });
+        }
+    }
+
+    /// 保存批注：没改就不发；写空 = 清掉说明。线已经不在画出来的线里（被删了）就丢掉，不把它连回来。
+    fn save_note(&mut self, e: NoteEdit) {
+        let Some(l) = self.live.as_ref() else { return };
+        if !l.board.edge_lines().iter().any(|x| e.key.is(l.board.relation(x))) {
+            return;
+        }
+        if let Some(note) = e.changed() {
+            self.send(Request::Connect { from: e.key.from, to: e.key.to, ty: Some(e.key.ty), note: Some(note) });
         }
     }
 
@@ -558,12 +593,20 @@ impl App {
         let Some(n) = self.snap.nodes.get(&i.node) else { return };
         let Some(l) = self.live.as_mut() else { return };
         l.gesture.selected = [inst].into();
-        l.editing = Some(Edit::new(inst, i.node, n.title.clone(), n.body.clone()));
+        l.editing = Some(Editing::Card(Edit::new(inst, i.node, n.title.clone(), n.body.clone())));
     }
 
-    /// 保存并结束编辑：只发真的变了的字段；标题清空算没改。
+    /// 保存并结束编辑（卡或批注）。
     fn finish_edit(&mut self) {
-        let Some(e) = self.live.as_mut().and_then(|l| l.editing.take()) else { return };
+        match self.live.as_mut().and_then(|l| l.editing.take()) {
+            Some(Editing::Card(e)) => self.save_card(e),
+            Some(Editing::Note(e)) => self.save_note(e),
+            None => {}
+        }
+    }
+
+    /// 保存卡：只发真的变了的字段；标题清空算没改。
+    fn save_card(&mut self, e: Edit) {
         let Some(n) = self.snap.nodes.get(&e.node) else { return };
         let title = Some(e.title).filter(|t| !t.trim().is_empty() && *t != n.title);
         let body = Some(e.body).filter(|b| *b != n.body);
@@ -659,7 +702,16 @@ impl App {
                     None => self.settle.as_ref().map(|(ids, d)| (ids, *d)),
                 },
                 marquee: l.gesture.marquee(),
-                editing: l.editing.as_ref().map(|e| e.inst),
+                editing: match &l.editing {
+                    Some(Editing::Card(e)) => Some(e.inst),
+                    _ => None,
+                },
+                link: l.gesture.link(),
+                note_edit: match &l.editing {
+                    Some(Editing::Note(n)) => Some(&n.key),
+                    _ => None,
+                },
+                ink: self.sketch.active(),
                 focus: bar.view(),
                 sketch: self.sketch.live.as_ref(),
                 proposals: &self.proposals,
@@ -731,9 +783,11 @@ impl App {
             let mut send_key = false;
             let theme = &self.theme;
             let (egui, again) = l.egui.run(&l.window, |ctx| {
-                if let Some(e) = l.editing.as_mut() {
-                    done = matches!(edit::show(ctx, e, frame.edit.as_ref(), dpr), edit::Outcome::Done);
-                }
+                done = match l.editing.as_mut() {
+                    Some(Editing::Card(e)) => matches!(edit::show(ctx, e, frame.edit.as_ref(), dpr), edit::Outcome::Done),
+                    Some(Editing::Note(n)) => matches!(note_edit::show(ctx, n, &l.board, theme, l.view.zoom as f32, dpr), edit::Outcome::Done),
+                    None => false,
+                };
                 send_key = pane.fields(ctx, &fields, theme, dpr);
                 board_bar::search_field(ctx, &mut bar.search.query, query_rect, theme, dpr, grab);
             });

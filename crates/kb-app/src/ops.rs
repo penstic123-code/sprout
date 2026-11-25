@@ -56,6 +56,8 @@ pub enum Request {
     Erase(Vec<Id>),
     /// 确认（true）或拒绝一条建议关系：from、to、关系类型。一次动作，可撤销。
     Restate { from: Id, to: Id, ty: String, confirm: bool },
+    /// 连一条线或改线上的说明（connect）：两头是卡（节点）id；ty 不写用默认类型；note 空串 = 清掉说明。一次动作，可撤销。
+    Connect { from: Id, to: Id, ty: Option<String>, note: Option<String> },
     /// 确认整理留下的一条待确认（消息 id、第几块），记成一次撤销动作。
     Accept { message: Id, index: usize },
     /// 拒绝整理留下的一条待确认（同 Accept 的参数）。
@@ -205,6 +207,9 @@ impl Worker {
             Request::Erase(ids) => _ = self.act("erase", json!({ "strokes": ids })),
             Request::Restate { from, to, ty, confirm } => {
                 self.act(if confirm { "confirm_relation" } else { "reject_relation" }, json!({ "from": from, "to": to, "type": ty }));
+            }
+            Request::Connect { from, to, ty, note } => {
+                self.act("connect", json!({ "from": from, "to": to, "type": ty, "note": note }));
             }
             Request::Accept { message, index } => {
                 self.act("accept", json!({ "message": message, "index": index }));
