@@ -21,7 +21,7 @@ pub enum PatchEdit {
 impl PatchEdit {
     /// 在覆盖文本 text 上做这一下，返回新文本（一个键都不剩是 None = 没有覆盖）。
     /// 原来的文本解析不了就不改（Err）：那是用户手写的，不能被调色盘冲掉。
-    /// 涂色 = 选色板（tint，元信息的小点跟着换墨色）+ 纸取色纸（fill = "@bg"）；
+    /// 涂色 = 选色板（tint）+ 纸取色纸（fill = "@bg"）；
     /// 手写了别的 fill 就只换 tint、不碰 fill（纸色是用户自己定的）。
     pub fn apply(&self, text: Option<&str>) -> Result<Option<String>, String> {
         let mut t: Table = text.map_or(Ok(Table::new()), str::parse).map_err(|e| e.to_string())?;

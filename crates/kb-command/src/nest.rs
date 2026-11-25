@@ -276,13 +276,13 @@ impl<'a> Work<'a> {
         let mut rects: Vec<(Id, Rect)> = Vec::new();
         for k in self.kids_of(Some(f.id)).into_iter().filter(|&k| k != inst.id) {
             if let Some(k) = self.instance(k) {
-                let s = self.base().size(k.id);
+                let s = self.base().size_or(k.id, k.size);
                 rects.push((k.node, Rect { c: k.pos, s }));
             }
         }
         let centre = if rects.is_empty() { [0.0; 2] } else { [0, 1].map(|a| rects.iter().map(|r| r.1.c[a]).sum::<f64>() / rects.len() as f64) };
         let near = rects.iter().find(|(n, _)| near_nodes.contains(n)).map_or(centre, |r| r.1.c);
-        let size = self.base().size(inst.id);
+        let size = self.base().size_or(inst.id, inst.size);
         let taken: Vec<Rect> = rects.iter().map(|r| r.1).collect();
         let pos = free_spot(near, size, &taken, self.cfg.pad);
         self.set_instance(Instance { parent: Some(f.id), region: f.region, pos, ..inst });

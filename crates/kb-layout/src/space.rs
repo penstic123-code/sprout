@@ -92,6 +92,11 @@ impl Spaces {
         self.sizes.get(&id).copied().unwrap_or(self.g.slot)
     }
 
+    /// 算出来的大小（框或有尺寸的卡）；这个 id 不在输入里（同一批新建的实例）就用 `own`，再没有就是一个槽。
+    pub fn size_or(&self, id: Id, own: Option<[f64; 2]>) -> [f64; 2] {
+        self.sizes.get(&id).copied().or(own).unwrap_or(self.g.slot)
+    }
+
     pub fn frame(&self, id: Id) -> Option<&Frame> {
         self.frames.get(&id)
     }

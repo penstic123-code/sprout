@@ -1,19 +1,9 @@
 R2	assets/retrieval/defaults.toml	CRLF 入库
 R2	crates/kb-app/src/egui_layer.rs	CRLF 入库
-R2	crates/kb-app/src/organize_timer.rs	CRLF 入库
-R2	crates/kb-cli/tests/chat.rs	CRLF 入库
 R2	crates/kb-cli/tests/concurrent.rs	CRLF 入库
 R2	crates/kb-cli/tests/organize.rs	CRLF 入库
-R2	crates/kb-retrieval/src/blocks.rs	CRLF 入库
-R2	crates/kb-retrieval/src/download.rs	CRLF 入库
-R2	crates/kb-retrieval/src/lib.rs	CRLF 入库
-R2	crates/kb-retrieval/src/settings.rs	CRLF 入库
-R2	crates/kb-retrieval/src/tokens.rs	CRLF 入库
-R2	crates/kb-retrieval/src/worker.rs	CRLF 入库
 R2	crates/kb-ui/examples/gallery.rs	CRLF 入库
 R2	crates/kb-ui/src/widgets/button.rs	CRLF 入库
-R2	crates/kb-ui/src/widgets/slider.rs	CRLF 入库
-R2	crates/kb-ui/src/widgets/switch.rs	CRLF 入库
 R2	lab/camera.js	CRLF 入库
 R2	lab/kinds.js	CRLF 入库
 R2	lab/painter.js	CRLF 入库
@@ -21,8 +11,6 @@ R2	lab/paper.js	CRLF 入库
 R2	lab/pencil.js	CRLF 入库
 R2	lab/slots.js	CRLF 入库
 R2	lab/text.js	CRLF 入库
-R4	crates/kb-cli/src/synth.rs	184:     let op = Operation { id: format!("synth-{n}"), actor: Actor::Cli, session: None, expected_rev: None, undoes: None, changes };
-R4	crates/kb-cli/src/synth.rs	185:     engine.store().apply(op).map_err(|e| e.to_string())?;
 R9	crates/kb-command/src/commands/draw.rs	(0..p.len()).map(|i| if i == 0 || i + 1 == p.len() { p[i] } else { [0, 1, 2].map(|j| (p[i - 1][j] + p[i][j] + p[i + 1][j]) / 3.0) }).collect()
 R9	crates/kb-command/src/commands/draw.rs	const CARD: [f64; 2] = [220.0, 130.0];
 R9	crates/kb-command/src/commands/draw.rs	const GAP: f64 = 12.0;
@@ -38,7 +26,6 @@ R9	crates/kb-scene/src/components/relation_board.rs	let r = (n as f64).sqrt() * 
 R9	crates/kb-scene/src/components/relation_board.rs	painter(out, cx).text(&l.kind, &st.tag, mid[0], mid[1] - st.tag.size * st.tag.line_height * k, 120.0 * k, Align::Center, 1.0);
 R9	crates/kb-scene/src/components/relation_board.rs	pt.text(&rb.title, &st.title, r[0] + pad, r[1] + pad * 0.6, r[2] - r[0] - 2.0 * pad, Align::Start, st.title.max_lines);
 R9	crates/kb-scene/src/doodle.rs	const FULL_PEN: f32 = 64.0;
-R9	crates/kb-scene/src/doodle.rs	let k = size / 24.0;
 R9	crates/kb-scene/src/edge.rs	let gap = arrow * 0.4;
 R9	crates/kb-scene/src/highlight.rs	let pts = [[x - 3.0 * k, y + (2.0 + skew) * k], [x + w + 4.0 * k, y - k], [x + w + 2.0 * k, y + h - k], [x - 2.0 * k, y + h + k]];
 R9	crates/kb-scene/src/highlight.rs	let skew = (hash32(p.seed as u32) % 7) as f32 * 0.2;
@@ -70,7 +57,6 @@ R9	crates/kb-scene/src/ink/snap.rs	let wob = |k: usize| ((k * 7919) % 13) as f64
 R9	crates/kb-scene/src/lod.rs	assert_eq!(level(0.01, &RULE, Lod::Card), Lod::Label, "没有点级");
 R9	crates/kb-scene/src/lod.rs	assert_eq!(level(0.58, &RULE, Lod::Card), Lod::Card, "刚低于阈值还不下来");
 R9	crates/kb-scene/src/lod.rs	assert_eq!(level(0.62, &RULE, Lod::Label), Lod::Label, "刚过阈值还不上去");
-R9	crates/kb-scene/src/lod.rs	const RULE: LodRule = LodRule { label_to_card: 0.6, hysteresis: 0.05, greek: [0.3, 0.4] };
 R9	crates/kb-scene/src/measure.rs	' ' => 0.3,
 R9	crates/kb-scene/src/measure.rs	_ => 0.62,
 R9	crates/kb-scene/src/measure.rs	'A'..='Z' | '0'..='9' => 0.64,
@@ -90,25 +76,12 @@ R9	crates/kb-scene/src/pencil.rs	if self.width <= 0.05 || self.color[3] <= 0.0 {
 R9	crates/kb-scene/src/pencil.rs	if self.width > 0.05 && self.color[3] > 0.0 {
 R9	crates/kb-scene/src/pencil.rs	let t = 1.0 - taper * (1.0 - (head * 0.6 + 0.4).min(tail));
 R9	crates/kb-scene/src/sheet.rs	(tilt * (step as f32 / 4.0 - 1.0)).to_radians()
-R9	crates/kb-scene/src/skins/backs.rs	p.line(&c, s.stroke.color, s.stroke.width * b.k * 0.8, [0.0, 0.0], 110 + i as u32);
 R9	crates/kb-scene/src/skins/band.rs	shape.line(x0, y0 + r).arc(x0 + r, y0 + r, r, PI, PI * 1.5);
-R9	crates/kb-scene/src/skins/brushline.rs	let (x, y, w) = (line[0], line[3] + lh * 0.12, (line[2] - line[0]) * 0.6);
-R9	crates/kb-scene/src/skins/brushline.rs	p.brush(&polyline(&[[x, y + lh * 0.04], [x + w, y - lh * 0.03]], false), s.accent, width, 90);
 R9	crates/kb-scene/src/skins/gutter.rs	let mut y = y0 + b.r * 0.29 + b.pad;
 R9	crates/kb-scene/src/skins/gutter.rs	p.line(&polyline(&[[x, y0], [x, y1]], false), s.stroke.color, s.stroke.width * b.k * 0.6, [0.0, 0.0], 130);
 R9	crates/kb-scene/src/skins/gutter.rs	strip.line(x0, y0 + r).arc(x0 + r, y0 + r, r, PI, PI * 1.5);
-R9	crates/kb-scene/src/skins/quote_mark.rs	if on(b) { [a[0] + b.pad * 0.9, a[1] + b.band * 0.5, a[2], a[3]] } else { a }
-R9	crates/kb-scene/src/skins/quote_mark.rs	p.text(MARK, &ts, x0 + b.pad * 0.6, y0 + b.pad * 0.2, b.band, Align::Start, 1.0);
-R9	crates/kb-scene/src/skins/watermark.rs	let ts = TextStyle { size: b.band / b.k, line_height: 1.0, color: s.fill2, opacity: 1.0, weight: 400.0, ..s.body };
-R9	crates/kb-scene/src/skins/watermark.rs	p.text(MARK, &ts, x1 - b.band - b.pad * 0.4, y1 - b.band - b.pad * 0.4, b.band * 1.1, Align::Start, 1.0);
-R9	crates/kb-scene/src/slots.rs	let bx = s.body.size * 0.72 * k;
-R9	crates/kb-scene/src/slots.rs	let check = polyline(&[[b.x + bx * 0.18, top + bx * 0.5], [b.x + bx * 0.45, top + bx * 0.82], [b.x + bx * 1.1, top - bx * 0.2]], false);
-R9	crates/kb-scene/src/slots.rs	let gap = pad * 0.45;
 R9	crates/kb-scene/src/slots.rs	let h = b.h.min(b.w * 0.62);
-R9	crates/kb-scene/src/slots.rs	let mid = y + lh * 0.55;
 R9	crates/kb-scene/src/slots.rs	let ts = TextStyle { font: kb_theme::Font::intern(p.font_mono), size: s.body.size * 1.12, ..s.body };
-R9	crates/kb-scene/src/slots.rs	let width = p.pencil.doodle_width * 0.6 * k;
-R9	crates/kb-scene/src/slots.rs	p.brush(&check, s.accent, width * 1.2, 40 + i32_);
 R9	crates/kb-scene/src/slots.rs	ts.opacity > 0.01 && ts.max_lines.round() >= 1.0
 R9	crates/kb-ui/src/widgets/chat_list.rs	if seg.mark == Mark::Bold && looks.text.accent.0[3] > 0.01 {
 R9	crates/kb-ui/src/widgets/glyph.rs	let ring: Vec<Point> = (0..24).map(|k| k as f32 / 24.0 * std::f32::consts::TAU).map(|a| [cx + rad * a.cos(), cy + rad * a.sin()]).collect();
