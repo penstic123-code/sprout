@@ -1,6 +1,6 @@
 //! 聊天消息列表：用户的话是靠右的气泡，AI 的文字直接排（Markdown：段落、列表、粗体、行内代码），
 //! 工具调用和状态是一行淡字，嵌入的白板是一张可点的小预览卡（画面由调用方按尺寸给），
-//! 整理留下的"待确认"是一句话加右边一个确认按钮（chat_tool_button）。
+//! 整理留下的"待确认"是一句话加右边一个确认按钮（chat_accept：没点时是空心的"去点"，点过是 selected 的"已办"）。
 //! 虚拟化：每条消息排好的行按（内容、宽度、主题版本）缓存，只为看得见的消息出图元；
 //! 流式时只有最后一条在变，只重排它。滚动位置记"离底部多远"，停在底部时新内容进来自动跟到底。
 //!
@@ -97,7 +97,7 @@ impl Ui<'_> {
             tool: self.theme.ui_style("chat_tool", &[]),
             canvas: self.theme.ui_style("chat_canvas", &[]),
             progress: self.theme.component_style("progress", "").size[1],
-            button: self.theme.ui_style("chat_tool_button", &[]),
+            button: self.theme.ui_style("chat_accept", &[]),
         };
         let d = self.dpr;
         // 右边始终让出滑块宽再加同样宽的空：气泡、预览卡不和滑块叠在一起，出现滚动条时也不用重排。
@@ -188,7 +188,7 @@ impl Ui<'_> {
                         let [_, yy] = at(0.0, y0);
                         let r = [right - bw * d, yy, right, yy + bh * d];
                         let bid = id.child(i).part("accept");
-                        let (resp, drawn, s) = ui.pressable(bid, r, "chat_tool_button", Flags { selected: done, disabled: done });
+                        let (resp, drawn, s) = ui.pressable(bid, r, "chat_accept", Flags { selected: done, disabled: done });
                         ui.draw_icon(Icon::Check, drawn, fade(s.title.color.0, s.title.opacity * s.opacity));
                         if resp.clicked {
                             ui.emit(Event::Picked(id.part("accept"), i));

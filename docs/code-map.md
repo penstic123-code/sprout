@@ -57,7 +57,7 @@ Knowledge Engine 程序入口。
 | `src/ops.rs` | 303 | 界面发出的写入：一个命令线程执行（UI 线程不写盘、不等写入，architecture.md 第 3 节）。 |
 | `src/organize_timer.rs` | 50 | 每日整理的定时器（chat-ai.md「每日整理」）：一个后台线程，每隔一会儿看一眼 settings 的 `[organize] time`， |
 | `src/p5b_shots.rs` | 100 | P5 包 ②③ 的离屏截图（`kb-app --p5b-shots <目录>`）：白板上的进度组件（七种风格）、聊天里的进度卡、 |
-| `src/p6_shots.rs` | 105 | P6 的离屏截图（`kb-app --p6-shots <目录>`）：连线样式（七种风格）、预算超出时的聚合线、 |
+| `src/p6_shots.rs` | 107 | P6 的离屏截图（`kb-app --p6-shots <目录>`）：连线样式（七种风格）、预算超出时的聚合线、 |
 | `src/p7b_shots.rs` | 83 | P7b ① 的离屏截图（`kb-app --p7b-shots <目录>`）：建议关系的淡虚线（七种风格）、悬停在建议线上出的确认 / 拒绝按钮、 |
 | `src/p7b2_shots.rs` | 80 | P7b ②③④ 的离屏截图（`kb-app --p7b2-shots <目录>`）： |
 | `src/restore.rs` | 33 | 数据库重建之后的白板：笔记回来了，位置没有。 |
@@ -280,7 +280,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/ink/paint.rs` | 79 | 一条笔迹 → 图元。控制点先换成屏幕坐标，再用 Catmull-Rom 按屏幕长度细分（放大不出折角）。 |
 | `src/lib.rs` | 31 | 快照 + 视口 + 主题 → 绘制清单（architecture.md 第 4 节）。这里不出现颜色、尺寸、时长的字面量， |
 | `src/lod.rs` | 42 | 语义缩放的级别规则（design/visual.md 5.3）：纯函数，（缩放、阈值、上一级）→ 这一级。 |
-| `src/map.rs` | 189 | 地名（design/visual.md「按层级显示和地图文字」）：每一团的名字标在它的中心， |
+| `src/map.rs` | 193 | 地名（design/visual.md「按层级显示和地图文字」）：每一团的名字标在它的中心， |
 | `src/measure.rs` | 91 | 折行：按字号估宽度、折行、超出最大行数时末尾加省略号。规则同实验室 lab/text.js |
 | `src/node.rs` | 127 | 一个节点：当前样式（已经过渡好的）+ 皮肤 + 内容 → 图元。点、标签、卡片都走这同一段代码， |
 | `src/noise.rs` | 47 | 一维平滑噪声：整数格点上取随机值，中间用平滑曲线连接。同一个种子永远给出同一条曲线， |
@@ -302,7 +302,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/skins/tail.rs` | 24 | 对话气泡：主体往上让出 band，下边靠左伸出一个三角小尾巴。 |
 | `src/skins/tape.rs` | 19 | 胶带：一条半透明的小矩形横跨上边中间。每种皮肤都带着它，颜色透明就是没有（样式字段 tape）。 |
 | `src/slots.rs` | 177 | 内容槽怎么画（design/visual.md 5.2a），和实验室 lab/slots.js 一一对应： |
-| `src/tree.rs` | 86 | 地图层级（design/visual.md「按层级显示和地图文字」）：快照 → 每个节点在第几层、哪些"团"要标地名。 |
+| `src/tree.rs` | 89 | 地图层级（design/visual.md「按层级显示和地图文字」）：快照 → 每个节点在第几层、哪些"团"要标地名。 |
 | `src/ui.rs` | 62 | 界面传给白板的临时状态（选中、拖动中的偏移、框选框、正在编辑谁），以及白板回给界面的编辑框位置。 |
 | `src/viewport.rs` | 42 | 视口：平移 + 缩放。世界单位 = 100% 缩放下的逻辑像素；屏幕是物理像素。 |
 
@@ -368,8 +368,8 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/ink.rs` | 55 | [stroke]：手绘笔迹的样子和采样参数（design/visual.md「手绘」）。笔迹的粗细是世界单位，跟着白板缩放（矢量）； |
 | `src/lib.rs` | 18 | 主题：读主题文件，分层合并，算出最终样式（design/visual.md 5.1、5.2）。 |
 | `src/load.rs` | 91 | 加载：内置默认主题在最下面，用户文件一层层盖上去，合并成一棵 TOML 树后再换 token、转类型。 |
-| `src/style.rs` | 217 | 节点样式的字段表。加一个外观字段只改这里（design/visual.md 5.6）： |
-| `src/theme.rs` | 454 | 主题的结构和"算出最终样式"（design/visual.md）。 |
+| `src/style.rs` | 220 | 节点样式的字段表。加一个外观字段只改这里（design/visual.md 5.6）： |
+| `src/theme.rs` | 456 | 主题的结构和"算出最终样式"（design/visual.md）。 |
 | `src/watch.rs` | 24 | 热重载的"看文件"：后台线程定时比较修改时间，变了就回调（plan.md 5.5）。 |
 | `tests/merge.rs` | 60 | 主题合并：用户层盖内置层、token 替换、色板引用、层顺序（区域 → 类型 → 实例 → 状态）。 |
 

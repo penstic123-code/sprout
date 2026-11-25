@@ -35,6 +35,9 @@ style!(StrokeStyle / StrokePatch {
     width: f32,
     /// 虚线 [实, 空]，尺寸单位；空数组是实线。
     dash: Dash,
+    /// 线色淡掉多少：0 原样，1 看不见。合并样式时乘进 color 的透明度（Theme::resolve），
+    /// 所以不论下层的线色是 "@line" 还是墨色，草稿框都能按同一个比例变轻、色相不变。
+    fade: f32,
 });
 
 style!(ShadowStyle / ShadowPatch { blur: f32, dy: f32, color: Rgba });
