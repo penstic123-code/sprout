@@ -14,7 +14,7 @@
 use std::{collections::{HashMap, HashSet}, sync::Arc};
 
 use kb_domain::{Component, Id, Instance, Node, Region, Relation, Snapshot, Stroke};
-use kb_layout::space::{Geometry, Item, Spaces};
+use kb_layout::space::{Geometry, Spaces};
 use kb_scene::{Board, Ui, Viewport, components::{self, BuildCx}, draw::Prim};
 use kb_theme::Theme;
 use serde_json::Value;
@@ -166,8 +166,7 @@ pub fn from_view(v: &Value, rev: u64) -> Option<Snapshot> {
 pub fn fit(snap: &Snapshot, theme: &Theme, geometry: Geometry, region: Id, size: [f64; 2], margin: f64, bottom: f64, dpr: f64, max_zoom: f64) -> Viewport {
     let mut b = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
     // 框里的实例 pos 是框的局部坐标：换算到根空间（取景看的是根空间）再取外接框。
-    let items: Vec<Item> = snap.instances.iter().map(|i| Item { id: i.id, parent: i.parent, pos: i.pos, size: i.size }).collect();
-    let spaces = Spaces::new(&items, geometry);
+    let spaces = Spaces::of(snap, geometry);
     for i in snap.instances.iter().filter(|i| i.region == region) {
         let p = spaces.convert(i.parent, None, i.pos);
         b = [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])];

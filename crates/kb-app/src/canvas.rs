@@ -116,19 +116,8 @@ impl BoardPage {
         let (c, p) = (l.stage.shown()?, l.cursor?.map(|v| v as f32));
         let (snap, sp) = (&c.snap, &c.spaces);
         let id = |k: usize| snap.instances[sp.items[k].inst].id;
-        let depth = |mut k: usize| {
-            let mut n = 0;
-            for _ in 0..kb_layout::space::DEPTH {
-                if ids.contains(&id(k)) {
-                    return None;
-                }
-                match sp.spaces[sp.items[k].space].owner {
-                    Some(o) => (k, n) = (o, n + 1),
-                    None => break,
-                }
-            }
-            Some(n)
-        };
+        // 嵌了几层；自己或外面哪层是拖着的就不算。
+        let depth = |k: usize| sp.ancestors(k).try_fold(0usize, |n, x| (!ids.contains(&id(x))).then_some(n + 1));
         l.stage
             .board
             .within([p[0], p[1], p[0], p[1]])

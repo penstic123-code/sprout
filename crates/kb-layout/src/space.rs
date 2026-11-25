@@ -1,10 +1,10 @@
 //! 空间几何（design/space-build.md「框的几何」）：从里往外算每个框的外框，和"子 → 父"的坐标变换。
-//! 纯函数：输入只有实例的位置、尺寸和设置里的槽，不看主题。kb-command 放卡、kb-scene 画框调的是同一个函数，
-//! 所以"框多大"只有一种答案。框的外框每次现算、不存。
+//! 纯函数：输入只有实例的位置、尺寸和设置里的槽，不看主题。kb-command 放卡、kb-scene 画框、kb-app 进出框调的是同一份，
+//! 所以"框多大"、"框里的点在外面哪"、"往上有哪几层"各只有一种答案。框的外框每次现算、不存。
 
 use std::collections::HashMap;
 
-use kb_domain::Id;
+use kb_domain::{Id, Instance, Snapshot};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Geometry {
@@ -25,6 +25,12 @@ pub struct Item {
     pub size: Option<[f64; 2]>,
 }
 
+impl From<&Instance> for Item {
+    fn from(i: &Instance) -> Item {
+        Item { id: i.id, parent: i.parent, pos: i.pos, size: i.size }
+    }
+}
+
 /// 有子项的实例才有框。`size` 是框在父级坐标里的大小（中心还是实例的 `pos`），`origin` 是子项局部坐标里落在框中心的那一点。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Frame {
@@ -39,10 +45,37 @@ pub struct Spaces {
     frames: HashMap<Id, Frame>,
 }
 
-/// 空间嵌套深度的上限：万一数据里有环，往上走在这里停下（kb-command 沿父级往上找也用它）。
-pub const DEPTH: usize = 64;
+/// 空间嵌套深度的上限：万一数据里有环，往上走在这里停下。
+const DEPTH: usize = 64;
+
+/// 框里的局部点 `p` → 父级坐标。`origin` 是框里落在框中心的那一点，`pos` 是框中心在父级里的位置，`scale` 是子 → 父的比例。
+/// 全程序只有这一份公式：画框、进出框换坐标系、放卡都从这里换算。
+pub fn up(origin: [f64; 2], pos: [f64; 2], scale: f64, p: [f64; 2]) -> [f64; 2] {
+    [pos[0] + (p[0] - origin[0]) * scale, pos[1] + (p[1] - origin[1]) * scale]
+}
+
+/// 反过来：父级坐标 → 框里的局部点。
+pub fn down(origin: [f64; 2], pos: [f64; 2], scale: f64, q: [f64; 2]) -> [f64; 2] {
+    [origin[0] + (q[0] - pos[0]) / scale, origin[1] + (q[1] - pos[1]) / scale]
+}
+
+/// 从 `from` 起沿 `parent` 一层层往外走（含 `from` 自己），最多 `DEPTH` 步：数据里万一有环也会停。
+/// 沿空间父级往上的循环都走这里（按 id 的、按下标的都行），环的保护只写这一处。
+pub fn chain<T: Copy>(from: Option<T>, mut parent: impl FnMut(T) -> Option<T>) -> impl Iterator<Item = T> {
+    std::iter::successors(from, move |&x| parent(x)).take(DEPTH)
+}
+
+/// 快照里的实例 `id` 自己和它往外的一串空间父级（从里往外）。不在快照里的 id 是空的。
+pub fn ancestors(snap: &Snapshot, id: Id) -> impl Iterator<Item = &Instance> {
+    chain(snap.instance(id), |i| i.parent.and_then(|p| snap.instance(p)))
+}
 
 impl Spaces {
+    /// 整个快照的几何：运行时"从快照建"都走这里。只算一棵子树的（命令层判断框长没长大）用 `new`。
+    pub fn of(snap: &Snapshot, g: Geometry) -> Spaces {
+        Spaces::new(&snap.instances.iter().map(Item::from).collect::<Vec<_>>(), g)
+    }
+
     pub fn new(items: &[Item], g: Geometry) -> Spaces {
         let by_id: HashMap<Id, &Item> = items.iter().map(|i| (i.id, i)).collect();
         let mut kids: HashMap<Id, Vec<&Item>> = HashMap::new();
@@ -59,42 +92,27 @@ impl Spaces {
         self.sizes.get(&id).copied().unwrap_or(self.g.slot)
     }
 
-    /// 算出来的大小（框或有尺寸的卡）；这个 id 不在输入里就用 `own`，再没有就是一个槽。
-    pub fn size_or(&self, id: Id, own: Option<[f64; 2]>) -> [f64; 2] {
-        self.sizes.get(&id).copied().or(own).unwrap_or(self.g.slot)
-    }
-
     pub fn frame(&self, id: Id) -> Option<&Frame> {
         self.frames.get(&id)
     }
 
-    /// 框 `frame` 里的局部点 → 它父级的坐标。
-    fn up(&self, frame: Id, p: [f64; 2]) -> [f64; 2] {
-        let (f, pos) = (self.frames.get(&frame).map_or([0.0; 2], |f| f.origin), self.items.get(&frame).map_or([0.0; 2], |i| i.1));
-        [pos[0] + (p[0] - f[0]) * self.g.scale, pos[1] + (p[1] - f[1]) * self.g.scale]
+    /// 框 `frame` 的 (origin, pos)：里面落在框中心的那一点、框在父级里的中心。
+    fn place(&self, frame: Id) -> ([f64; 2], [f64; 2]) {
+        (self.frames.get(&frame).map_or([0.0; 2], |f| f.origin), self.items.get(&frame).map_or([0.0; 2], |i| i.1))
     }
 
-    fn down(&self, frame: Id, q: [f64; 2]) -> [f64; 2] {
-        let (f, pos) = (self.frames.get(&frame).map_or([0.0; 2], |f| f.origin), self.items.get(&frame).map_or([0.0; 2], |i| i.1));
-        [f[0] + (q[0] - pos[0]) / self.g.scale, f[1] + (q[1] - pos[1]) / self.g.scale]
-    }
-
-    /// 空间 `from` 里的点换算到空间 `to`（None = 根空间）里。
+    /// 空间 `from` 里的点换算到空间 `to`（None = 根空间）里：先一层层换到根空间，再一层层换进 `to`。
     pub fn convert(&self, from: Option<Id>, to: Option<Id>, p: [f64; 2]) -> [f64; 2] {
-        let mut world = p;
-        let mut at = from;
-        for _ in 0..DEPTH {
-            let Some(f) = at else { break };
-            world = self.up(f, world);
-            at = self.items.get(&f).and_then(|i| i.0);
-        }
-        let mut chain = Vec::new();
-        let mut at = to;
-        while let Some(f) = at.filter(|_| chain.len() < DEPTH) {
-            chain.push(f);
-            at = self.items.get(&f).and_then(|i| i.0);
-        }
-        chain.iter().rev().fold(world, |q, &f| self.down(f, q))
+        let parent = |f: Id| self.items.get(&f).and_then(|i| i.0);
+        let world = chain(from, parent).fold(p, |q, f| {
+            let (o, pos) = self.place(f);
+            up(o, pos, self.g.scale, q)
+        });
+        let inward: Vec<Id> = chain(to, parent).collect();
+        inward.iter().rev().fold(world, |q, &f| {
+            let (o, pos) = self.place(f);
+            down(o, pos, self.g.scale, q)
+        })
     }
 }
 

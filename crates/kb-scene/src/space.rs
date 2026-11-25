@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 
 use kb_domain::{Id, RelationKind, Snapshot};
-use kb_layout::space::{self as geo, DEPTH, Geometry};
+use kb_layout::space::{self as geo, Geometry};
 use kb_theme::{EdgeStyle, Lod, NodeStyle, Theme};
 use rstar::{AABB, RTree, primitives::{GeomWithData, Rectangle}};
 
@@ -92,7 +92,7 @@ pub struct Link {
     pub top: bool,
 }
 
-pub struct Spaces {
+pub struct SpaceView {
     pub items: Vec<Item>,
     pub spaces: Vec<Space>,
     /// 实例 id → `items` 下标。
@@ -109,11 +109,10 @@ pub struct Spaces {
     layout: geo::Spaces,
 }
 
-impl Spaces {
-    pub fn new(snap: &Snapshot, theme: &Theme, basis: &Basis, config: Config) -> Spaces {
+impl SpaceView {
+    pub fn new(snap: &Snapshot, theme: &Theme, basis: &Basis, config: Config) -> SpaceView {
         let g = config.geometry;
-        let geo_items: Vec<geo::Item> = snap.instances.iter().map(|i| geo::Item { id: i.id, parent: i.parent, pos: i.pos, size: i.size }).collect();
-        let layout = geo::Spaces::new(&geo_items, g);
+        let layout = geo::Spaces::of(snap, g);
         // 纸形按卡片级的目标样式（几十种组合，合并一次）；号就是样式缓存的号。
         // 远看的淡墨条按全局 [node.label] 的标题折行——和画的时候（board.rs far）用同一份。
         let mut looks = Looks::default();
@@ -131,7 +130,7 @@ impl Spaces {
             let greek = measure::wrap(&basis.contents[&node.id].title, t.size, room, t.max_lines.round() as usize).iter().map(|l| measure::width(l, t.size).min(room)).collect();
             at.insert(inst.id, items.len());
             owner.entry(node.id).or_insert(items.len());
-            items.push(Item { inst: i, node: node.id, space: 0, size: layout.size_or(inst.id, inst.size), frame: None, paper: n, greek, lines: Vec::new(), links: Vec::new() });
+            items.push(Item { inst: i, node: node.id, space: 0, size: layout.size(inst.id), frame: None, paper: n, greek, lines: Vec::new(), links: Vec::new() });
         }
         drop(looks);
         // 空间：根，加每个有子项的实例一个。父级不在快照里的（坏数据）当根空间的。
@@ -162,7 +161,7 @@ impl Spaces {
                 spaces[space].components.push(Placed { id: c.id, parent: c.parent, kind, size: kind.size(theme) });
             }
         }
-        let mut s = Spaces { items, spaces, at, owner, papers, title: card_title(theme), label, config, layout };
+        let mut s = SpaceView { items, spaces, at, owner, papers, title: card_title(theme), label, config, layout };
         s.connect(snap, theme);
         for sp in &mut s.spaces {
             let rects = sp.children.iter().map(|&k| {
@@ -181,14 +180,18 @@ impl Spaces {
 
     /// 框 `space` 的局部点 → 它所在空间的坐标（`pos` 是框的实例在外面的位置）。
     pub fn up(&self, space: usize, pos: [f64; 2], p: [f64; 2]) -> [f64; 2] {
-        let (o, k) = (self.spaces[space].origin, self.config.geometry.scale);
-        [pos[0] + (p[0] - o[0]) * k, pos[1] + (p[1] - o[1]) * k]
+        geo::up(self.spaces[space].origin, pos, self.config.geometry.scale, p)
     }
 
     /// 反过来：外面的点 → 框 `space` 的局部坐标。
     pub fn down(&self, space: usize, pos: [f64; 2], q: [f64; 2]) -> [f64; 2] {
-        let (o, k) = (self.spaces[space].origin, self.config.geometry.scale);
-        [o[0] + (q[0] - pos[0]) / k, o[1] + (q[1] - pos[1]) / k]
+        geo::down(self.spaces[space].origin, pos, self.config.geometry.scale, q)
+    }
+
+    /// 子项 `k` 自己和往外一层层套着它的框（`items` 下标，从里往外，到根空间的子项为止）。
+    /// 找"往上第一个画出来的"、算深度、算比例都从这里走（kb-layout `chain`，带环的保护）。
+    pub fn ancestors(&self, k: usize) -> impl Iterator<Item = usize> + '_ {
+        geo::chain(Some(k), |x| self.spaces[self.items[x].space].owner)
     }
 
     /// 空间的框实例 id（根空间是 None）。
@@ -205,30 +208,14 @@ impl Spaces {
 
     /// 空间 `space` 里一个单位在根空间里多大（层层乘比例）：屏外的卡估矩形用。
     pub fn scale_of(&self, space: usize) -> f64 {
-        let (mut k, mut s) = (1.0, space);
-        for _ in 0..DEPTH {
-            let Some(o) = self.spaces[s].owner else { break };
-            k *= self.config.geometry.scale;
-            s = self.items[o].space;
-        }
-        k
+        let k = self.config.geometry.scale;
+        self.spaces[space].owner.map_or(1.0, |o| self.ancestors(o).fold(1.0, |s, _| s * k))
     }
 
     /// 合并连线和真实的线：每条关系两头取节点的第一个实例，往上找两边最近的共同空间；
     /// 两头都是那个空间的直接子项就是真实的线（两头都是框的除外，并进框间的合并线），否则在那里合成（子项, 子项）一条。一头是另一头的祖先（框和它里面的卡）不画：放进框就表示属于。
     fn connect(&mut self, snap: &Snapshot, theme: &Theme) {
-        let chain = |mut x: usize| {
-            let mut v = Vec::new();
-            for _ in 0..DEPTH {
-                let s = self.items[x].space;
-                v.push((s, x));
-                match self.spaces[s].owner {
-                    Some(o) => x = o,
-                    None => break,
-                }
-            }
-            v
-        };
+        let chain = |x: usize| self.ancestors(x).map(|x| (self.items[x].space, x)).collect::<Vec<_>>();
         let mut merged: HashMap<(usize, usize, usize), Vec<usize>> = HashMap::new();
         let mut lines: Vec<(usize, Line)> = Vec::new();
         for (rel, r) in snap.relations.iter().enumerate().filter(|(_, r)| r.live()) {
@@ -300,7 +287,7 @@ fn card_title(theme: &Theme) -> f32 {
     theme.resolve(std::iter::once(theme.node.get(Lod::Card))).title.size
 }
 
-/// 展开（或正在展开 / 收起）的框：`item` 是它在 `Spaces::items` 里的下标，`space` 是它里面那个空间，
+/// 展开（或正在展开 / 收起）的框：`item` 是它在 `SpaceView::items` 里的下标，`space` 是它里面那个空间，
 /// `at` 是它在当前空间的中心（拖动预览时和快照不同），`p` 是展开进度 0–1。
 #[derive(Clone, Copy, PartialEq)]
 pub struct Open {
@@ -314,7 +301,7 @@ pub struct Open {
 /// 这一帧看得见的空间：当前空间和展开的框（两层）。笔迹、组件按自己的 `parent` 查这里：
 /// 看得见的就换算到当前空间，别处的不画。
 pub struct Shown<'a> {
-    sp: &'a Spaces,
+    sp: &'a SpaceView,
     cur: usize,
     cur_id: Option<Id>,
     open: Vec<Open>,
@@ -325,12 +312,12 @@ pub type ShownKey = (Option<Id>, Vec<Id>);
 
 /// 一个看得见的空间到当前空间的换算。
 pub struct Place<'a> {
-    sp: &'a Spaces,
+    sp: &'a SpaceView,
     open: Option<&'a Open>,
 }
 
 impl<'a> Shown<'a> {
-    pub fn new(sp: &'a Spaces, cur: usize, cur_id: Option<Id>, open: Vec<Open>) -> Shown<'a> {
+    pub fn new(sp: &'a SpaceView, cur: usize, cur_id: Option<Id>, open: Vec<Open>) -> Shown<'a> {
         Shown { sp, cur, cur_id, open }
     }
 
@@ -341,7 +328,7 @@ impl<'a> Shown<'a> {
         o
     }
 
-    /// 当前空间和展开的框里的空间（`Spaces::spaces` 下标）。
+    /// 当前空间和展开的框里的空间（`SpaceView::spaces` 下标）。
     pub fn spaces(&self) -> impl Iterator<Item = usize> + '_ {
         std::iter::once(self.cur).chain(self.open.iter().map(|o| o.space))
     }

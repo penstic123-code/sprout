@@ -259,17 +259,12 @@ impl Worker {
     }
 
     /// 建卡 + 放到白板是一次操作（batch 里第二步用 "$0" 指第一步新建的节点）。
-    /// 在框里就放进这个框（区域跟框）；在根空间放进离 pos 最近的那张根空间的卡所在的区域（没有卡就放 main）。返回新实例。
+    /// 在框里就放进这个框（区域跟框）；在根空间放进 pos 落在的区域（`Snapshot::region_at`；库里一块区域都没有就放 main）。返回新实例。
     fn create(&mut self, snap: &Snapshot, pos: [f64; 2], here: Option<Id>) -> Option<Id> {
         let place = match here {
             Some(f) => json!({ "node": "$0", "pos": pos, "parent": f }),
             None => {
-                let region = snap
-                    .instances
-                    .iter()
-                    .filter(|i| i.parent.is_none())
-                    .min_by(|a, b| d2(a.pos, pos).total_cmp(&d2(b.pos, pos)))
-                    .map_or_else(|| json!("main"), |i| json!(i.region));
+                let region = snap.region_at(None, pos).map_or_else(|| json!("main"), |r| json!(r));
                 json!({ "node": "$0", "region": region, "pos": pos })
             }
         };
@@ -383,18 +378,7 @@ pub fn component_at(engine: &Engine, id: Id, rev: u64) -> Option<kb_domain::Comp
 /// 选中的实例里真正被拖的那些：祖先（沿 `parent` 往上）也被选中的不算，它跟着框走。
 /// 界面画拖动预览、松手发 `Shift` 都用这一份，否则框里的卡会被拽出框、预览里也位移两次。
 pub fn lifted(snap: &Snapshot, ids: &std::collections::HashSet<Id>) -> std::collections::HashSet<Id> {
-    let find = |id: Id| snap.instances.binary_search_by_key(&id, |i| i.id).ok().map(|k| &snap.instances[k]);
-    let held = |id: &Id| {
-        let mut at = find(*id).and_then(|i| i.parent);
-        for _ in 0..kb_layout::space::DEPTH {
-            let Some(p) = at else { return false };
-            if ids.contains(&p) {
-                return true;
-            }
-            at = find(p).and_then(|f| f.parent);
-        }
-        false
-    };
+    let held = |id: &Id| kb_layout::space::ancestors(snap, *id).skip(1).any(|a| ids.contains(&a.id));
     ids.iter().filter(|id| !held(id)).copied().collect()
 }
 
@@ -402,8 +386,7 @@ pub fn lifted(snap: &Snapshot, ids: &std::collections::HashSet<Id>) -> std::coll
 /// 再换算进落下的空间 into；into 和原来的父级不同就带 `parent`（拖进 / 拖出框）。
 /// 位移按层换算不另写：第二层的卡换算回自己的框时自然除以比例。几何和命令层同一个函数（kb-layout `space.rs`）。
 fn drop_moves(snap: &Snapshot, geometry: kb_layout::space::Geometry, ids: &[Id], delta: [f64; 2], here: Option<Id>, into: Option<Id>) -> Vec<Value> {
-    let items: Vec<kb_layout::space::Item> = snap.instances.iter().map(|i| kb_layout::space::Item { id: i.id, parent: i.parent, pos: i.pos, size: i.size }).collect();
-    let spaces = kb_layout::space::Spaces::new(&items, geometry);
+    let spaces = kb_layout::space::Spaces::of(snap, geometry);
     let ids: std::collections::HashSet<&Id> = ids.iter().collect();
     snap.instances
         .iter()
@@ -418,10 +401,6 @@ fn drop_moves(snap: &Snapshot, geometry: kb_layout::space::Geometry, ids: &[Id],
             json!({ "name": "move", "args": args })
         })
         .collect()
-}
-
-fn d2(a: [f64; 2], b: [f64; 2]) -> f64 {
-    (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)
 }
 
 #[cfg(test)]
@@ -472,8 +451,7 @@ mod tests {
         let s = vault.snapshot();
         let moved = inst(&s, xi);
         assert_eq!(moved.parent, Some(gi), "拖进了框");
-        let items: Vec<_> = before.instances.iter().map(|i| kb_layout::space::Item { id: i.id, parent: i.parent, pos: i.pos, size: i.size }).collect();
-        let want = kb_layout::space::Spaces::new(&items, geometry).convert(None, Some(gi), at);
+        let want = kb_layout::space::Spaces::of(&before, geometry).convert(None, Some(gi), at);
         assert!((moved.pos[0] - want[0]).abs() < 1e-6 && (moved.pos[1] - want[1]).abs() < 1e-6, "局部坐标 {:?}，应为 {want:?}", moved.pos);
         assert!(s.relations.iter().any(|r| r.from == g && r.to == x && r.kind == RelationKind::Contains), "框包含它");
 

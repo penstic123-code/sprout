@@ -97,15 +97,9 @@ impl BoardPage {
     }
 }
 
-/// 当前视口所在的区域：在框里就是框所在的区域；在根空间是露出来的白板（聊天栏 side 右边）中心最近的那张卡所在的区域。
-/// 扫全部根实例：只在要用时算（发消息、整理），不每帧算。
+/// 当前视口所在的区域：露出来的白板（聊天栏 side 右边）中心落在哪块（`Snapshot::region_at`）。
+/// 只在要用时算（发消息、整理），不每帧算。
 pub fn region_here(snap: &Snapshot, stage: &Stage, side: f64) -> Option<Id> {
-    if let Some(f) = stage.camera.here() {
-        return snap.instances.iter().find(|i| i.id == f).map(|i| i.region);
-    }
     let v = &stage.view;
-    let x = (side + v.size[0]) / 2.0;
-    let c = v.to_world([x, v.size[1] / 2.0]);
-    let d2 = |p: [f64; 2]| (p[0] - c[0]).powi(2) + (p[1] - c[1]).powi(2);
-    snap.instances.iter().filter(|i| i.parent.is_none()).min_by(|a, b| d2(a.pos).total_cmp(&d2(b.pos))).map(|i| i.region)
+    snap.region_at(stage.camera.here(), v.to_world([(side + v.size[0]) / 2.0, v.size[1] / 2.0]))
 }

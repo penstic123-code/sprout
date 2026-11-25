@@ -47,6 +47,23 @@ impl Snapshot {
         s.parse::<Id>().ok().and_then(|id| self.regions.get(&id)).or_else(|| self.regions.values().find(|r| r.name == s))
     }
 
+    /// 空间 `space`（框的实例，None = 根空间）里的点 `p` 落在哪块白板。建卡、画笔迹、发消息认的都是这一份。
+    /// 在框里就是框所在的白板（框里的局部坐标和区域边界不是一套）；在根空间是边界包含 `p` 的最小区域，
+    /// 都不包含就取离 `p` 最近的根空间的卡所在的区域，再没有卡就随便一块。
+    pub fn region_at(&self, space: Option<Id>, p: [f64; 2]) -> Option<Id> {
+        if let Some(frame) = space {
+            return self.instance(frame).map(|i| i.region);
+        }
+        let area = |b: &[f64; 4]| (b[2] - b[0]) * (b[3] - b[1]);
+        let d2 = |q: [f64; 2]| (q[0] - p[0]).powi(2) + (q[1] - p[1]).powi(2);
+        let inside = self.regions.values().filter(|r| p[0] >= r.bounds[0] && p[0] <= r.bounds[2] && p[1] >= r.bounds[1] && p[1] <= r.bounds[3]);
+        inside
+            .min_by(|a, b| area(&a.bounds).total_cmp(&area(&b.bounds)))
+            .map(|r| r.id)
+            .or_else(|| self.instances.iter().filter(|i| i.parent.is_none()).min_by(|a, b| d2(a.pos).total_cmp(&d2(b.pos))).map(|i| i.region))
+            .or_else(|| self.regions.keys().next().copied())
+    }
+
     /// 快照里的整篇笔记：节点、它发出的语义和包含关系（语义在前，包含在后，和文件里一致）、属性。
     /// 命令层和存储层改一篇笔记前都从这里取"改前"，所以属性不会在别的改动里丢掉。
     pub fn note(&self, id: Id) -> Option<Note> {

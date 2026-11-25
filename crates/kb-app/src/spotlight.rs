@@ -151,8 +151,7 @@ fn arrange(center: &Instance, snap: &Snapshot, edge: &Edges, spacing: f64, depth
             Some(kb_layout::Edge { a: a.id, b: b.id, weight, lane: lane[&lane_name(&r.kind)] })
         })
         .collect();
-    let items: Vec<kb_layout::space::Item> = snap.instances.iter().map(|i| kb_layout::space::Item { id: i.id, parent: i.parent, pos: i.pos, size: i.size }).collect();
-    let spaces = kb_layout::space::Spaces::new(&items, geometry);
+    let spaces = kb_layout::space::Spaces::of(snap, geometry);
     let pos = |i: &Instance| spaces.convert(i.parent, here, i.pos);
     let nodes = inst_of.values().map(|i| kb_layout::Node { id: i.id, pos: pos(i), pinned: i.id == center.id }).collect();
     let input = kb_layout::Input { nodes, edges, spacing };

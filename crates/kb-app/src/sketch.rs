@@ -92,7 +92,7 @@ impl Sketcher {
                 let short = (b[0] - a[0]).hypot(b[1] - a[1]) < st.deco_size as f64 / 4.0;
                 let h = st.deco_size as f64 / 2.0;
                 let pts = if short { [[a[0] - h, a[1], 1.0], [a[0] + h, a[1], 1.0]] } else { [a, b] };
-                let region = region_at(snap, space, [a[0], a[1]])?;
+                let region = snap.region_at(space, [a[0], a[1]])?;
                 Some(Done::Draw(args(json!({ "region": region.to_string(), "parent": space.map(|p| p.to_string()), "name": sk.brush, "points": pts, "color": color }))))
             }
             InkTool::Brush if sk.points.len() > 1 => {
@@ -106,7 +106,7 @@ impl Sketcher {
                     (points, arrow) = (s.points, s.arrow);
                 }
                 let members = if follow::closed(&points, st.close as f64) { follow::enclosed(snap, space, &points, &at) } else { Vec::new() };
-                let region = region_at(snap, space, [points[0][0], points[0][1]])?;
+                let region = snap.region_at(space, [points[0][0], points[0][1]])?;
                 Some(Done::Draw(args(json!({ "region": region.to_string(), "parent": space.map(|p| p.to_string()), "brush": sk.brush, "color": color, "points": points, "members": members, "arrow": arrow }))))
             }
             _ => None,
@@ -120,20 +120,4 @@ fn args(mut v: Value) -> Value {
         m.retain(|_, x| !x.is_null());
     }
     v
-}
-
-/// 笔迹落在哪块白板：在框里就是框所在的白板（局部坐标和区域边界不是一套）；在根空间是边界包含起点的最小区域，
-/// 都不包含就取离起点最近的根空间的卡所在的区域。
-fn region_at(snap: &Snapshot, space: Option<Id>, p: [f64; 2]) -> Option<Id> {
-    if let Some(frame) = space {
-        return snap.instances.iter().find(|i| i.id == frame).map(|i| i.region);
-    }
-    let area = |b: &[f64; 4]| (b[2] - b[0]) * (b[3] - b[1]);
-    let inside = snap.regions.values().filter(|r| p[0] >= r.bounds[0] && p[0] <= r.bounds[2] && p[1] >= r.bounds[1] && p[1] <= r.bounds[3]);
-    let d2 = |q: [f64; 2]| (q[0] - p[0]).powi(2) + (q[1] - p[1]).powi(2);
-    inside
-        .min_by(|a, b| area(&a.bounds).total_cmp(&area(&b.bounds)))
-        .map(|r| r.id)
-        .or_else(|| snap.instances.iter().filter(|i| i.parent.is_none()).min_by(|a, b| d2(a.pos).total_cmp(&d2(b.pos))).map(|i| i.region))
-        .or_else(|| snap.regions.keys().next().copied())
 }

@@ -10,7 +10,7 @@ use kb_theme::Theme;
 
 use crate::{
     basis::Basis,
-    space::{Config, Spaces},
+    space::{Config, SpaceView},
 };
 
 /// （主题版本、快照版本）。
@@ -21,7 +21,7 @@ pub struct Cull {
     /// 缓存是按这份快照建的：下标都指向它，白板画的也是它。
     pub snap: Arc<Snapshot>,
     pub basis: Arc<Basis>,
-    pub spaces: Spaces,
+    pub spaces: SpaceView,
 }
 
 /// 一次重建要的全部输入（都是拥有的，能送到别的线程）。
@@ -36,7 +36,7 @@ impl Job {
     pub fn run(self) -> Cull {
         let Job { key, snap, theme, config } = self;
         let basis = Arc::new(Basis::new(&snap, &theme));
-        let spaces = Spaces::new(&snap, &theme, &basis, config);
+        let spaces = SpaceView::new(&snap, &theme, &basis, config);
         Cull { key, snap, basis, spaces }
     }
 }

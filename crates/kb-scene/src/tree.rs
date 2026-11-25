@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use kb_domain::{Id, Snapshot};
-use kb_layout::space::DEPTH;
+use kb_layout::space::chain;
 
 /// 节点在层级里的位置（配色用，主题 [tree]）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,14 +44,8 @@ impl Tree {
         }
         let mut tree = Tree::default();
         for (&node, &i) in &first {
-            // 沿父级往上走到根空间；数据里万一有环，走到 DEPTH 停下。
-            let mut chain = vec![i];
-            while let Some(p) = parent(*chain.last().expect("非空")) {
-                if chain.len() >= DEPTH || chain.contains(&p) {
-                    break;
-                }
-                chain.push(p);
-            }
+            // 沿父级往上走到根空间（kb-layout `chain`，数据里万一有环也会停）。
+            let chain: Vec<usize> = chain(Some(i), &parent).collect();
             tree.level.insert(node, chain.len() - 1);
             let role = match chain.len() {
                 1 => count.contains_key(&i).then_some(Role::Root),

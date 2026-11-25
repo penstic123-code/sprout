@@ -7,9 +7,9 @@
 use std::collections::HashMap;
 
 use kb_domain::{Id, Snapshot};
-use kb_layout::space::DEPTH;
+use kb_layout::space::ancestors;
 use kb_motion::Motion;
-use kb_scene::{Board, Viewport, cull::Cull, space::Spaces};
+use kb_scene::{Board, Viewport, cull::Cull, space::SpaceView};
 use kb_theme::Theme;
 
 /// 白板这一帧临时摆的位置（树状图 / 聚焦：实例 id → 当前空间的坐标）；框画在那里，进出框就按画出来的位置换坐标系，画面才不跳。
@@ -73,7 +73,7 @@ impl Camera {
     /// 当前框还在，视口就还是它的局部坐标，只换祖先；当前框没了留给白板报退出（`follow` 的"没了"）。
     pub fn sync(&mut self, snap: &Snapshot) {
         let Some(here) = self.here() else { return };
-        if find(snap, here).is_some() {
+        if snap.instance(here).is_some() {
             self.path = chain(snap, here);
             self.path.push(here);
         }
@@ -137,18 +137,10 @@ impl Camera {
             return;
         }
         let cur = space_of(self.here(), sp);
-        // 从框往外走到当前空间，记下路上的框（从外往里进）。
-        let mut into = vec![frame];
-        let mut s = sp.items[k].space;
-        for _ in 0..DEPTH {
-            if s == cur {
-                break;
-            }
-            let Some(o) = sp.spaces[s].owner else { return };
-            into.push(snap.instances[sp.items[o].inst].id);
-            s = sp.items[o].space;
-        }
-        into.reverse();
+        // 从框往外走到当前空间，记下路上的框（从外往里进）；走到根空间也没碰到当前空间就不飞。
+        let up: Vec<usize> = sp.ancestors(k).collect();
+        let Some(n) = up.iter().position(|&x| sp.items[x].space == cur) else { return };
+        let into = up[..=n].iter().rev().map(|&x| snap.instances[sp.items[x].inst].id).collect();
         // 框画在临时位置（按原大小）就飞到那里；否则按它真实的位置和比例。
         let (center, size) = match shown.and_then(|s| s.get(&frame)) {
             Some(&t) => (t, sp.items[k].size),
@@ -181,7 +173,7 @@ impl Camera {
 
     /// 搜索跳转：路径设到这个实例的祖先（按快照里的 `parent`），视口对准它（它所在空间的坐标）。
     pub fn show(&mut self, inst: Id, zoom: f64, view: &mut Viewport, snap: &Snapshot, board: &mut Board) {
-        let Some(i) = find(snap, inst) else { return };
+        let Some(i) = snap.instance(inst) else { return };
         self.flight = None;
         self.path = chain(snap, inst);
         self.pins.clear();
@@ -202,7 +194,7 @@ impl Camera {
 
     /// 进一层：框 f 是当前空间的直接子项。
     /// pin：框画在外面空间的这个位置（树状图），就按它换坐标系；None 是按真实位置。
-    fn step_in(&mut self, f: Id, view: &mut Viewport, snap: &Snapshot, sp: &Spaces, pin: Option<[f64; 2]>) {
+    fn step_in(&mut self, f: Id, view: &mut Viewport, snap: &Snapshot, sp: &SpaceView, pin: Option<[f64; 2]>) {
         if let Some((at, k)) = transform(f, snap, sp, pin) {
             *view = view.rebase(at, k);
             self.path.push(f);
@@ -214,7 +206,7 @@ impl Camera {
     }
 
     /// 飞到了：进那一串框。最里面的框画在临时位置时，一步换到它里面（外面几层只记路径），画面才不跳；否则一层层按真实位置进。
-    fn enter_all(&mut self, into: Vec<Id>, view: &mut Viewport, snap: &Snapshot, sp: &Spaces, shown: Shown) {
+    fn enter_all(&mut self, into: Vec<Id>, view: &mut Viewport, snap: &Snapshot, sp: &SpaceView, shown: Shown) {
         let Some((&last, outer)) = into.split_last() else { return };
         match shown.and_then(|s| s.get(&last)) {
             Some(&t) => {
@@ -237,28 +229,19 @@ impl Camera {
     }
 }
 
-fn find(snap: &Snapshot, id: Id) -> Option<&kb_domain::Instance> {
-    snap.instances.binary_search_by_key(&id, |i| i.id).ok().map(|k| &snap.instances[k])
-}
-
 /// 实例的祖先框（按快照里的 `parent`，从外往里，不含它自己）：搜索跳转和换快照后重算路径共用。
 fn chain(snap: &Snapshot, inst: Id) -> Vec<Id> {
-    let mut path = Vec::new();
-    let mut at = find(snap, inst).and_then(|i| i.parent);
-    while let Some(p) = at.filter(|_| path.len() < DEPTH) {
-        path.push(p);
-        at = find(snap, p).and_then(|f| f.parent);
-    }
+    let mut path: Vec<Id> = ancestors(snap, inst).skip(1).map(|i| i.id).collect();
     path.reverse();
     path
 }
 
-/// 框 f 的"里面 → 外面"：外面的坐标 = at + 里面的坐标 · k（kb-scene `Spaces::up` 的同一个换算）。
-fn transform(f: Id, snap: &Snapshot, sp: &Spaces, pin: Option<[f64; 2]>) -> Option<([f64; 2], f64)> {
+/// 框 f 的"里面 → 外面"：外面的坐标 = at + 里面的坐标 · k。at 是里面原点经 `SpaceView::up`（kb-layout 那一份公式）换到外面的位置。
+/// 框的中心用 pin（动画中、树状图里画在临时位置）或快照里的位置，所以不能直接用只认快照的 `convert`。
+fn transform(f: Id, snap: &Snapshot, sp: &SpaceView, pin: Option<[f64; 2]>) -> Option<([f64; 2], f64)> {
     let &k = sp.at.get(&f)?;
-    let o = sp.spaces[sp.items[k].frame?].origin;
-    let (pos, s) = (pin.unwrap_or(snap.instances[sp.items[k].inst].pos), sp.config.geometry.scale);
-    Some(([pos[0] - o[0] * s, pos[1] - o[1] * s], s))
+    let pos = pin.unwrap_or(snap.instances[sp.items[k].inst].pos);
+    Some((sp.up(sp.items[k].frame?, pos, [0.0; 2]), sp.config.geometry.scale))
 }
 
 /// 反过来："外面 → 里面"。
@@ -266,7 +249,7 @@ fn back((at, k): ([f64; 2], f64)) -> ([f64; 2], f64) {
     ([-at[0] / k, -at[1] / k], 1.0 / k)
 }
 
-/// 当前空间在 `Spaces` 里的下标（根空间 0）。
-fn space_of(here: Option<Id>, sp: &Spaces) -> usize {
+/// 当前空间在 `SpaceView` 里的下标（根空间 0）。
+fn space_of(here: Option<Id>, sp: &SpaceView) -> usize {
     here.and_then(|f| sp.at.get(&f)).and_then(|&k| sp.items[k].frame).unwrap_or(0)
 }
