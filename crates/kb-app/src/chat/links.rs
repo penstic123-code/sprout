@@ -1,22 +1,28 @@
-//! 标题自动链接在聊天栏的接线：从快照建匹配规则（标题集合没变就不重建），给 kb-ui 当 `Links`，
+//! 标题自动链接在聊天栏的接线：从快照建匹配规则（标题集合没变就不重建；指纹和建自动机都在后台，不占界面线程），给 kb-ui 当 `Links`，
 //! 记着点开的是哪张卡、预览取什么字。匹配规则在 `kb_domain::TitleLinks`；画法在 kb-ui（链接样子 `[ui.title_link]`、
 //! 预览面板 `[ui.link_preview]`）；设置在 `assets/link/defaults.toml`，知识库的 `settings.toml` 的 `[link]` 覆盖。
 
-use std::path::Path;
+use std::{path::Path, sync::Arc};
 
 use kb_domain::{Id, Snapshot, TitleLinks};
 use kb_scene::draw::Rect;
 
+use crate::background::Latest;
+
 const DEFAULTS: &str = include_str!("../../../../assets/link/defaults.toml");
 
 pub struct Links {
-    titles: TitleLinks,
+    titles: Arc<TitleLinks>,
     min_chars: usize,
     preview_lines: usize,
     /// 点开的那张卡和它的链接在屏幕上的位置。
     open: Option<(Id, Rect)>,
     /// 上次核对标题时快照的版本：版本没变就不再逐张算指纹（每帧都调 sync，一万张卡每帧扫一遍是界面线程上和数据量成正比的活）。
     seen: Option<u64>,
+    /// 后台核对 / 重建的结果：None = 标题集合没变。
+    work: Latest<Option<Arc<TitleLinks>>>,
+    /// 交了还没取回（界面据此继续画，结果到了那帧换上）。
+    waiting: bool,
 }
 
 impl Default for Links {
@@ -30,17 +36,28 @@ impl Links {
     pub fn new(vault: Option<&Path>) -> Self {
         let all = kb_settings::load(DEFAULTS, vault).expect("[link] 默认设置");
         let get = |k: &str| all.get("link").and_then(|t| t.get(k)).and_then(|v| v.as_integer()).unwrap_or(1).max(1) as usize;
-        Self { titles: TitleLinks::default(), min_chars: get("min_chars"), preview_lines: get("preview_lines"), open: None, seen: None }
+        Self { titles: Arc::default(), min_chars: get("min_chars"), preview_lines: get("preview_lines"), open: None, seen: None, work: Latest::default(), waiting: false }
     }
 
-    /// 快照的标题集合变了才重建（每次拖卡片版本都变，但标题没变）。
-    pub fn sync(&mut self, snap: &Snapshot) {
+    /// 取后台的结果；快照换了就交一份新的去核对：标题集合变了才重建（每次拖卡片版本都变，但标题没变）。
+    pub fn sync(&mut self, snap: &Arc<Snapshot>) {
+        if let Some(done) = self.work.take() {
+            self.waiting = false;
+            if let Some(titles) = done.as_ref() {
+                self.titles = titles.clone();
+            }
+        }
         if self.seen.replace(snap.rev) == Some(snap.rev) {
             return;
         }
-        if TitleLinks::fingerprint(snap.nodes.values(), self.min_chars) != self.titles.print() {
-            self.titles = TitleLinks::build(snap.nodes.values(), self.min_chars);
-        }
+        let (snap, min_chars, print) = (snap.clone(), self.min_chars, self.titles.print());
+        self.waiting = true;
+        self.work.submit(move || (TitleLinks::fingerprint(snap.nodes.values(), min_chars) != print).then(|| Arc::new(TitleLinks::build(snap.nodes.values(), min_chars))));
+    }
+
+    /// 后台还在核对。
+    pub fn busy(&self) -> bool {
+        self.waiting
     }
 
     pub fn print(&self) -> u64 {

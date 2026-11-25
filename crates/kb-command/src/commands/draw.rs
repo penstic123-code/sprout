@@ -3,6 +3,8 @@
 //! 和卡有关的都记成 fit 笔迹：anchor 是成员卡片矩形的并，画的时候九宫格映射到卡现在的矩形，卡动了跟着走。
 //! 命令层不知道卡在屏幕上多大（那是主题和排版的事），没有 size 时按标称大小算，映射时边距保持不变，所以框总是贴着卡。
 
+use std::sync::OnceLock;
+
 use kb_domain::{shape, Change, Id, Instance, Snapshot, Stroke};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -17,6 +19,17 @@ const CARD: [f64; 2] = [220.0, 130.0];
 const GAP: f64 = 12.0;
 const STICKER: f64 = 44.0;
 const TAPE: f64 = 96.0;
+
+/// 画笔名单：主题 `[stroke] brushes` 是唯一来源，命令层不依赖 kb-theme，直接读同一份文件；
+/// 写进 schema 的枚举，AI 写错的名字在校验时就报错，不会存成笔迹再静默当 pen 画。
+fn brushes() -> &'static [&'static str] {
+    static LIST: OnceLock<Vec<&'static str>> = OnceLock::new();
+    LIST.get_or_init(|| {
+        let theme: toml::Table = include_str!("../../../../assets/theme/default.toml").parse().expect("默认主题");
+        let names = theme["stroke"]["brushes"].as_array().expect("[stroke] brushes");
+        names.iter().map(|n| &*n.as_str().expect("画笔名").to_string().leak()).collect()
+    })
+}
 
 #[derive(Deserialize)]
 struct Args {
@@ -62,7 +75,7 @@ impl Command for Draw {
                 ("at", one_of("贴纸贴在卡的哪里", &["top_left", "top_right", "bottom_left", "bottom_right", "top"])),
                 ("pos", pair("贴纸中心坐标 [x, y]，代替 target")),
                 ("points", array("点 [x, y] 或 [x, y, 压力 0–1]，世界坐标", xy)),
-                ("brush", string("画笔：pen、pencil、marker、highlighter、watercolor、crayon、dashed；可省略")),
+                ("brush", one_of("画笔；可省略", brushes())),
                 ("color", string("色板名：fog、sage、clay、lilac、oat、rose；一般省略（墨色），颜色只在荧光笔、水彩和贴纸的平涂里")),
                 ("region", string("区域 id 或名字；可省略，取卡所在的区域")),
                 ("members", array("跟着的实例 id（手画的圈）", json!({ "type": "string", "description": "实例 id" }))),

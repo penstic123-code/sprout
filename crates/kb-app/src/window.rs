@@ -580,7 +580,7 @@ impl App {
             l.surface.present(&list, egui);
             l.next_repaint = again.map(|d| Instant::now() + d);
             // 预览、聚焦在后台算着时也继续画，算好那帧换上。
-            if frame.animating || pane.previews.busy() || self.bar.spot.busy() || out.animating || bar_out.animating || edge_out.animating || ink_out.animating || again.is_some_and(|d| d.is_zero()) {
+            if frame.animating || pane.previews.busy() || pane.links.busy() || self.bar.spot.busy() || out.animating || bar_out.animating || edge_out.animating || ink_out.animating || again.is_some_and(|d| d.is_zero()) {
                 l.window.request_redraw();
             }
             if done {
