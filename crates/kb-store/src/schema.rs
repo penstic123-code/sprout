@@ -49,6 +49,9 @@ CREATE TABLE IF NOT EXISTS stroke(id TEXT PRIMARY KEY, region TEXT NOT NULL, jso
 CREATE TABLE IF NOT EXISTS op_archive(id TEXT PRIMARY KEY, rev INTEGER NOT NULL);
 -- 撤销收编后不再收编的文件内容哈希：重启后也记得（external.rs scan）。
 CREATE TABLE IF NOT EXISTS declined(hash INTEGER PRIMARY KEY);
+-- 闪卡复习：一次一行，json 是 kb_domain::recall::Review（含复习后的记忆状态）。权威表（recall_state.rs）。
+CREATE TABLE IF NOT EXISTS review(id TEXT PRIMARY KEY, node TEXT NOT NULL, json TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS review_node ON review(node, id);
 CREATE TABLE IF NOT EXISTS session(id TEXT PRIMARY KEY, title TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS message(
     id TEXT PRIMARY KEY, session TEXT NOT NULL REFERENCES session(id) DEFERRABLE INITIALLY DEFERRED,

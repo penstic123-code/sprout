@@ -13,7 +13,7 @@ use std::{
 
 use notify::Watcher;
 
-use kb_domain::{BlockVec, Hit, Id, Message, OpRecord, Operation, Retriever, SearchMode, Session, Snapshot, Store, StoreError, VectorStore};
+use kb_domain::{recall::Review, BlockVec, Hit, Id, Message, OpRecord, Operation, Retriever, SearchMode, Session, Snapshot, Store, StoreError, VectorStore};
 use rusqlite::{Connection, OpenFlags};
 
 use crate::{
@@ -21,7 +21,7 @@ use crate::{
     watch,
     feed::Feed,
     err::{fail, Res},
-    chat_state, embedding, index, op_log,
+    chat_state, embedding, index, op_log, recall_state,
 };
 
 enum Job {
@@ -155,6 +155,10 @@ impl Store for Vault {
 
     fn messages(&self, session: Id) -> Res<Vec<Message>> {
         self.read(|c| chat_state::messages(c, session))
+    }
+
+    fn last_reviews(&self) -> Res<Vec<Review>> {
+        self.read(recall_state::latest)
     }
 }
 

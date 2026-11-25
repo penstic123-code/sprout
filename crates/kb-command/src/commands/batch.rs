@@ -61,6 +61,7 @@ fn merge(first: &Change, last: Change) -> Change {
         (Change::Region { before, .. }, Change::Region { after, .. }) => Change::Region { before, after },
         (Change::Session { before, .. }, Change::Session { after, .. }) => Change::Session { before, after },
         (Change::Message { before, .. }, Change::Message { after, .. }) => Change::Message { before, after },
+        (Change::Review { before, .. }, Change::Review { after, .. }) => Change::Review { before, after },
         _ => unreachable!("同一个 key 必是同一种改动"),
     }
 }
@@ -80,7 +81,7 @@ impl Command for Batch {
         let mut changes = Vec::new();
         let mut outputs = Vec::new();
         for s in a.commands {
-            let cmd = find(&s.name).filter(|c| !matches!(c.name(), "undo" | "redo" | "batch")).ok_or_else(|| format!("批量里不能用命令：{}", s.name))?;
+            let cmd = find(&s.name).filter(|c| !matches!(c.name(), "undo" | "redo" | "batch" | "review")).ok_or_else(|| format!("批量里不能用命令：{}", s.name))?;
             let args = resolve(s.args, &outputs)?;
             crate::schema::validate(&cmd.schema(), &args).map_err(|e| format!("第 {} 步（{}）：{e}", outputs.len(), s.name))?;
             let p = cmd.plan(&Cx { snap: &work, ..*cx }, args)?;

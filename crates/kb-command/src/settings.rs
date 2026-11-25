@@ -12,10 +12,23 @@ pub struct Settings {
     pub replay: ReplaySettings,
     pub relations: RelationSettings,
     pub topic: TopicSettings,
+    pub recall: RecallSettings,
     pub space: SpaceSettings,
     /// 存好的属性查询（design/properties.md），`query { view }` 按名字取；"今天"是其中的 `today`。
     pub views: HashMap<String, crate::query::Query>,
     pub draw: DrawSettings,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct RecallSettings {
+    /// FSRS 参数（kb-domain recall.rs）。
+    #[serde(flatten)]
+    pub fsrs: kb_domain::recall::Params,
+    /// review_queue 一次最多给几张到期卡、几张新卡。
+    pub queue: usize,
+    pub new_per_queue: usize,
+    /// 稳定度到这么多天，连着的学习进度推到 verified。
+    pub verified_days: f64,
 }
 
 #[derive(Clone, Debug, Deserialize)]
