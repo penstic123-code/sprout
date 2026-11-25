@@ -1,14 +1,11 @@
 //! 平铺图案：排线、网点、铅笔颗粒、桌面底纹（方格、点阵、横线）、纸卡的扫描纸纹。算法和实验室一样（lab/fills.js、lab/pencil.js、lab/paper.js），
 //! 用同一个 hash32，所以图案逐像素对得上。每种图案只有一个颜色，先算一张"浓度"表，再乘颜色出图。
-//! 生成好的图按（种类、RGB）缓存，一帧没用到的丢掉。透明度不进缓存键：淡出、级别过渡时透明度每帧都在变，
+//! 生成好的图按（种类、RGB）缓存，一帧没用到的丢掉（纸纹除外：它是 1 MB 的图，每张卡都用，丢了回来要重做）。透明度不进缓存键：淡出、级别过渡时透明度每帧都在变，
 //! 带进键就会每档重新生成、重新上传；图按不透明做，透明度在 encode.rs 画的时候用 with_alpha 乘上。
 
-use std::collections::HashMap;
+use std::{borrow::Cow, collections::HashMap};
 
-use kb_scene::{
-    draw::{Color, Tile},
-    noise::hash32,
-};
+use kb_scene::draw::{Color, Tile};
 use vello::peniko::{Blob, Extend, ImageAlphaType, ImageBrush, ImageData, ImageFormat};
 
 #[derive(PartialEq, Eq, Hash)]
@@ -30,8 +27,9 @@ impl Tiles {
         &entry.0
     }
 
+    /// 一帧结束：丢掉这帧没用到的图；纸纹常驻。
     pub fn sweep(&mut self) {
-        self.cache.retain(|_, (_, used)| std::mem::take(used));
+        self.cache.retain(|k, (_, used)| std::mem::take(used) || k.tile == code(Tile::Paper));
     }
 }
 
@@ -48,6 +46,7 @@ fn code(t: Tile) -> [u32; 2] {
 }
 
 /// 浓度表：每个像素 0–1，叠加按"同色叠色"（a + b·(1−a)）。
+#[derive(Clone)]
 struct Mask {
     n: usize,
     a: Vec<f32>,
@@ -92,8 +91,17 @@ static PAPER_MASK: std::sync::LazyLock<Mask> = std::sync::LazyLock::new(|| {
     Mask { n, a: buf[..n * n].iter().map(|v| 1.0 - *v as f32 / 255.0).collect() }
 });
 
-fn mask(t: Tile) -> Mask {
-    match t {
+/// 32 位整数哈希，位运算和 lab/pencil.js 的 hash 一样（和 kb-scene 笔触用的那份同源：渲染器不认识 kb-scene 里除 draw 以外的东西，所以这里只留颗粒用的一份）。
+fn hash32(mut x: u32) -> u32 {
+    x ^= x >> 16;
+    x = x.wrapping_mul(0x7feb_352d);
+    x ^= x >> 15;
+    x = x.wrapping_mul(0x846c_a68b);
+    x ^ (x >> 16)
+}
+
+fn mask(t: Tile) -> Cow<'static, Mask> {
+    Cow::Owned(match t {
         Tile::Hatch => {
             let n = 8;
             let mut m = Mask::new(n);
@@ -147,8 +155,8 @@ fn mask(t: Tile) -> Mask {
             }
             m
         }
-        Tile::Paper => Mask { n: PAPER_MASK.n, a: PAPER_MASK.a.clone() },
-    }
+        Tile::Paper => return Cow::Borrowed(&*PAPER_MASK),
+    })
 }
 
 fn image(t: Tile, rgb: [u8; 3]) -> ImageBrush {
