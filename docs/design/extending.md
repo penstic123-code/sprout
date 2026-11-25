@@ -11,6 +11,7 @@
 | 一种布局 | `kb-layout/src/<名>.rs` | `kb-layout/src/lib.rs` | — |
 | 一个模型接入 | `kb-ai/src/providers/<名>.rs` | `providers/mod.rs` | `settings.toml` 加 `[model.<名>]` |
 | 一种节点类型 / 关系类型 | 不建文件 | 不改代码 | 主题里加 `[kind.<名>]` / `[edge.<名>]` |
+| 一种画笔 / 贴纸 | 不建文件 | 不改代码 | 主题里加 `[brush.<名>]` / `[deco.<名>]`（见 [ink.md](ink.md)） |
 | 一套皮肤 | 不建文件 | 不改代码 | 换 `theme.toml` |
 
 ```rust

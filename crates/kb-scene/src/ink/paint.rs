@@ -1,79 +1,112 @@
-//! 一条笔迹 → 图元。控制点先换成屏幕坐标，再用 Catmull-Rom 按屏幕长度细分（放大不出折角）。
-//! 干净线条：画成一条带圆头的实心带子，粗细跟着压力变；荧光笔整条一个多边形，叠在一起的地方不加深。
-//! 铅笔风格（[pencil] 不是干净线条）：画笔走铅笔笔触（pencil.rs），荧光笔铺颗粒。颜色、粗细、透明度都来自 [stroke.*]。
+//! 一条笔迹 → 图元（design/ink.md）。控制点先换成屏幕坐标，再用 Catmull-Rom 按屏幕长度细分（放大不出折角），
+//! 然后交给 pencil.rs 的 `brush` 按画笔配方画。这里只管：取哪份配方、什么颜色、箭头头、手写字、贴纸的单位框怎么摆。
 
-use std::f32::consts::PI;
-
-use kb_domain::Tool;
-use kb_theme::{Ink, Theme};
+use kb_domain::Stroke;
+use kb_theme::{Brush, Deco, Rgba, Theme};
 
 use crate::{
-    draw::{Color, Paint, Point, Prim, Tile},
+    draw::{Align, Color, Paint, Point, Prim, Text, Tile},
     ink::fit,
-    path,
-    pencil::Pen,
+    pencil,
     viewport::Viewport,
 };
 
-/// fade：整体透明度倍数（橡皮擦擦过还没松手的笔迹变淡）。
-pub fn stroke(out: &mut Vec<Prim>, pts: &[[f64; 3]], tool: Tool, theme: &Theme, view: &Viewport, seed: u64, fade: f32) {
-    let ink = theme.stroke.ink(tool.key());
+/// 画笔配方；名字不认识（旧数据、主题改过）就用 pen。
+pub fn brush<'t>(theme: &'t Theme, name: &str) -> &'t Brush {
+    theme.brush.get(name).or_else(|| theme.brush.get("pen")).expect("主题校验过 pen 一定在")
+}
+
+/// 笔迹的颜色：色板名取它的线色；"ink" 或不写就用 fallback（画笔或贴纸自己的颜色）。
+fn color(theme: &Theme, name: Option<&str>, fallback: Rgba, alpha: f32) -> Color {
+    let [r, g, b, a] = name.and_then(|n| theme.palette.get(n)).map_or(fallback, |p| p.line).0;
+    [r, g, b, a * alpha]
+}
+
+/// pts 是笔迹现在该在的位置（跟着卡走之后），世界坐标。fade：整体透明度倍数（橡皮擦擦过还没松手的笔迹变淡）。
+pub fn stroke(out: &mut Vec<Prim>, s: &Stroke, pts: &[[f64; 3]], theme: &Theme, view: &Viewport, fade: f32) {
+    if let Some(d) = s.deco.as_deref().and_then(|n| theme.deco.get(n)) {
+        if pts.len() >= 2 {
+            deco(out, d, s, [pts[0][0], pts[0][1]], [pts[1][0], pts[1][1]], theme, view, fade);
+        }
+        return;
+    }
+    let b = brush(theme, &s.tool);
+    let c = color(theme, s.color.as_deref(), b.color, b.alpha * fade);
     let (scale, dpr) = (view.scale() as f32, view.dpr as f32);
-    let screen: Vec<[f64; 3]> = pts.iter().map(|p| {
-        let s = view.to_screen([p[0], p[1]]);
-        [s[0], s[1], p[2]]
-    }).collect();
+    let screen: Vec<[f64; 3]> = pts.iter().map(|p| { let q = view.to_screen([p[0], p[1]]); [q[0], q[1], p[2]] }).collect();
     let line = fit::curve(&screen, (theme.pencil.step * dpr) as f64);
+    pencil::brush(out, &line, b, c, scale, dpr, s.id.seed());
     if line.len() < 2 {
         return;
     }
-    let [r, g, b, a] = ink.color.0;
-    let color: Color = [r, g, b, a * ink.alpha * fade];
-    let width = ink.width * scale;
-    let pencil = !theme.pencil.is_clean();
-    if pencil && tool == Tool::Pen {
-        let flat: Vec<Point> = line.iter().map(|p| [p[0] as f32, p[1] as f32]).collect();
-        let avg = line.iter().map(|p| half(ink, p[2] as f32)).sum::<f32>() / line.len() as f32 * 2.0;
-        let anchor = flat[0];
-        Pen { pencil: &theme.pencil, color, width: width * avg, dpr, seed }.line(out, &path::polyline(&flat, false), scale, [0.0, 0.0], 0, anchor);
-        return;
+    let end = line[line.len() - 1];
+    if s.arrow {
+        // 箭头头顺着末端一小段的方向：往回找离末端够远的点，抖动的最后几个点不影响方向。
+        let head = theme.stroke.arrow * b.width.sqrt() * scale;
+        let back = line.iter().rev().find(|p| (p[0] - end[0]).hypot(p[1] - end[1]) >= head as f64).unwrap_or(&line[0]);
+        let ang = (end[1] - back[1]).atan2(end[0] - back[0]) as f32;
+        let tip = [end[0] as f32, end[1] as f32];
+        let barb = |da: f32| [tip[0] - head * (ang + da).cos(), tip[1] - head * (ang + da).sin()];
+        let v: Vec<[f64; 3]> = [barb(0.45), tip, barb(-0.45)].iter().map(|p| [p[0] as f64, p[1] as f64, 1.0]).collect();
+        pencil::brush(out, &v, b, c, scale, dpr, s.id.seed() ^ 1);
     }
-    let ring = ribbon(&line, |p| width * half(ink, p));
-    out.push(if pencil {
-        Prim::Area { rings: vec![ring], paint: Paint::Tile { tile: Tile::Grain(theme.pencil.grain), color, anchor: [0.0, 0.0], scale: dpr } }
-    } else {
-        Prim::Poly { rings: vec![ring], color }
-    });
+    if let Some(text) = s.label.as_deref().filter(|t| !t.is_empty()) {
+        let size = theme.stroke.label * scale;
+        let font = theme.tokens.get("font_hand").and_then(|v| v.as_str()).unwrap_or(&theme.global.font).to_string();
+        out.push(Prim::Text(Text {
+            text: text.into(),
+            font,
+            origin: [end[0] as f32 + size * 0.4, end[1] as f32 - size * 1.4],
+            size,
+            weight: 400.0,
+            line_height: 1.2,
+            max_width: size * 12.0,
+            max_lines: 3,
+            align: Align::Start,
+            color: c,
+            scale: 1.0,
+        }));
+    }
 }
 
-/// 压力 p 时的半宽（占满宽的比例）。
-fn half(ink: &Ink, p: f32) -> f32 {
-    0.5 * (1.0 - ink.pressure * (1.0 - p.clamp(0.0, 1.0)))
-}
-
-/// 一条线 → 带子的轮廓：左边一路过去，末端半圆，右边一路回来，起点半圆。
-fn ribbon(line: &[[f64; 3]], hw: impl Fn(f32) -> f32) -> Vec<Point> {
-    let n = line.len();
-    let p = |i: usize| [line[i][0] as f32, line[i][1] as f32];
-    let normal = |i: usize| {
-        let (a, b) = (p(i.saturating_sub(1)), p((i + 1).min(n - 1)));
-        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
-        let l = dx.hypot(dy).max(1e-6);
-        [-dy / l, dx / l]
+/// 贴纸：单位框（x 沿 p0→p1，y 垂直、乘 aspect）里的形状换成屏幕坐标，先铺底再用画笔描。
+#[allow(clippy::too_many_arguments)]
+fn deco(out: &mut Vec<Prim>, d: &Deco, s: &Stroke, p0: [f64; 2], p1: [f64; 2], theme: &Theme, view: &Viewport, fade: f32) {
+    let b = brush(theme, &d.brush);
+    // 视觉语言：颜色只在墨线里面。有底的贴纸墨线描边、选的颜色（或贴纸自带的色板）平涂成中间色；
+    // 只有线的贴纸才把选的颜色给线。
+    let chosen = if d.fills.is_empty() { s.color.as_deref() } else { None };
+    let line_c = color(theme, chosen, b.color, b.alpha.max(0.85) * fade);
+    let tint = |n: Option<&str>| n.and_then(|n| theme.palette.get(n));
+    let fill = tint(s.color.as_deref()).or_else(|| tint(d.palette.as_deref())).map(|p| p.mid).or(d.fill);
+    let (scale, dpr) = (view.scale() as f32, view.dpr as f32);
+    let (ax, ay) = (p1[0] - p0[0], p1[1] - p0[1]);
+    let k = d.aspect as f64;
+    let at = |u: [f32; 2]| {
+        let (x, y) = (u[0] as f64, u[1] as f64 * k);
+        let w = view.to_screen([p0[0] + ax * x - ay * y, p0[1] + ay * x + ax * y]);
+        [w[0], w[1], 1.0]
     };
-    let side = |i: usize, s: f32| {
-        let (q, nn, w) = (p(i), normal(i), hw(line[i][2] as f32) * s);
-        [q[0] + nn[0] * w, q[1] + nn[1] * w]
-    };
-    let cap = |i: usize, from: [f32; 2]| -> Vec<Point> {
-        let (q, w) = (p(i), hw(line[i][2] as f32));
-        let a0 = from[1].atan2(from[0]);
-        (1..8).map(|k| a0 - PI * k as f32 / 8.0).map(|a| [q[0] + w * a.cos(), q[1] + w * a.sin()]).collect()
-    };
-    let mut ring: Vec<Point> = (0..n).map(|i| side(i, 1.0)).collect();
-    ring.extend(cap(n - 1, normal(n - 1)));
-    ring.extend((0..n).rev().map(|i| side(i, -1.0)));
-    let back = normal(0).map(|v| -v);
-    ring.extend(cap(0, back));
-    ring
+    let step = (theme.pencil.step * dpr) as f64;
+    let seed = s.id.seed();
+    for (i, f) in d.fills.iter().enumerate() {
+        let ring: Vec<[f64; 3]> = f.iter().map(|u| at(*u)).collect();
+        if let Some(fc) = fill {
+            let [r, g, bl, a] = fc.0;
+            let poly: Vec<Point> = ring.iter().map(|p| [p[0] as f32, p[1] as f32]).collect();
+            let color = [r, g, bl, a * fade];
+            out.push(if b.grain > 0.0 {
+                Prim::Area { rings: vec![poly.clone()], paint: Paint::Tile { tile: Tile::Grain(b.grain), color, anchor: poly[0], scale: dpr } }
+            } else {
+                Prim::Poly { rings: vec![poly], color }
+            });
+        }
+        if d.outline {
+            pencil::brush(out, &fit::curve(&ring, step), b, line_c, scale, dpr, seed.wrapping_add(i as u64));
+        }
+    }
+    for (i, l) in d.lines.iter().enumerate() {
+        let pts: Vec<[f64; 3]> = l.iter().map(|u| at(*u)).collect();
+        pencil::brush(out, &fit::curve(&pts, step), b, line_c, scale, dpr, seed.wrapping_add(100 + i as u64));
+    }
 }

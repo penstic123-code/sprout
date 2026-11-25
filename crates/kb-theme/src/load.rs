@@ -62,6 +62,14 @@ pub fn from_layers(layers: &[&str]) -> Result<Theme, String> {
             return Err(format!("{name} 用的皮肤 {kind} 不存在"));
         }
     }
+    // 画笔名写错（旧笔迹、贴纸、工具条）就退回 pen，所以 pen 必须在；列出来的画笔、贴纸都要存在。
+    let missing = theme.stroke.brushes.iter().map(String::as_str).chain(theme.deco.values().map(|d| d.brush.as_str())).chain(["pen"]).find(|b| !theme.brush.contains_key(*b)).map(str::to_string);
+    if let Some(b) = missing {
+        return Err(format!("画笔 {b} 不存在"));
+    }
+    if let Some(d) = theme.stroke.decos.iter().find(|d| !theme.deco.contains_key(d.as_str())) {
+        return Err(format!("贴纸 {d} 不存在"));
+    }
     Ok(theme)
 }
 

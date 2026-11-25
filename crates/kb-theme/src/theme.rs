@@ -42,6 +42,11 @@ pub struct Theme {
     #[serde(default)]
     pub component: HashMap<String, NodePatch>,
     pub stroke: crate::Strokes,
+    /// [brush.<名>]：画笔配方（design/ink.md）。
+    pub brush: HashMap<String, crate::Brush>,
+    /// [deco.<名>]：贴纸配方。
+    #[serde(default)]
+    pub deco: HashMap<String, crate::Deco>,
 }
 
 #[derive(Clone, Debug, Deserialize)]

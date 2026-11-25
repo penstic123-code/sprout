@@ -11,6 +11,7 @@
 //!   kb-app --style-shots <目录>  不开窗口，每种风格画一张白板、一张"功能 × 皮肤"矩阵
 //!   kb-app --map-shots <目录>    不开窗口，地图层级和地名：几种缩放、两次换层的中间帧、每种风格一张
 //!   kb-app --p6-shots <目录>     不开窗口，连线样式、连线预算、聚焦、搜索框、草稿卡
+//!   kb-app --brush-shots <目录>  不开窗口，每种画笔、形状辅助前后、贴纸和胶带、AI 画的批注（design/ink.md）
 //!   kb-app --p5b-shots <目录>    不开窗口，进度组件（七种风格）、聊天里的进度卡、几种笔迹、圈住的卡移动后圈跟着变
 //!   kb-app --rb-shots <目录>     不开窗口，白板上的关系白板组件（七种风格、两种布局、节点很多）、聊天里的预览卡
 //!   kb-app --link-shots <目录>   不开窗口，聊天里的标题自动链接、点开后的卡片预览
@@ -38,6 +39,7 @@ mod organize_timer;
 mod os_motion;
 mod p6_shots;
 mod p5b_shots;
+mod brush_shots;
 mod link_shots;
 mod rb_shots;
 mod p7b_shots;
@@ -97,6 +99,10 @@ fn main() {
     }
     if let Some(dir) = arg("--p6-shots") {
         return p6_shots::run(&feed.load_full(), &files, dir.as_ref());
+    }
+    if let Some(dir) = arg("--brush-shots") {
+        let engine = vault.as_ref().map(|(e, _)| e).expect("截图要一个知识库");
+        return brush_shots::run(&feed.load_full(), engine, &files, dir.as_ref());
     }
     if let Some(dir) = arg("--p5b-shots") {
         return p5b_shots::run(&feed.load_full(), &files, dir.as_ref());

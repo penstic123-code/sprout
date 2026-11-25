@@ -1,38 +1,48 @@
-//! 手绘笔迹（roadmap P5 包 ③，design/data.md `stroke` 表）。点已经在 kb-scene 采样、平滑过，这里只存结果。
-//! 两种：空间笔迹固定在世界坐标；语义笔迹（members 非空）圈住了几张卡，画的时候按成员当前位置重建轮廓。
+//! 手绘笔迹（design/ink.md，design/data.md `stroke` 表）。点已经在 kb-scene 采样、平滑过，这里只存结果。
+//! 画笔、贴纸的样子全在主题（[brush.<名>]、[deco.<名>]），这里只记名字，所以加一种画笔不动存储。
+//! 跟着卡走有两种：手画的圈按成员中心映射（fit = false），框、下划线、箭头、角上的贴纸按成员卡片矩形九宫格映射（fit = true）。
 
 use serde::{Deserialize, Serialize};
 
 use crate::Id;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Tool {
-    Pen,
-    Highlighter,
-}
-
-impl Tool {
-    /// 主题 [stroke.<名>] 的键。
-    pub fn key(self) -> &'static str {
-        match self {
-            Tool::Pen => "pen",
-            Tool::Highlighter => "highlighter",
-        }
-    }
-}
-
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub struct Stroke {
     pub id: Id,
     pub region: Id,
-    pub tool: Tool,
-    /// [x, y, 压力 0–1]，世界坐标。
+    /// 画笔名（主题 [brush.<名>]）。旧库里的 "pen"、"highlighter" 正好是两种画笔的名字。
+    pub tool: String,
+    /// [x, y, 压力 0–1]，世界坐标。贴纸只有两点：贴纸横轴的起点和终点。
     pub points: Vec<[f64; 3]>,
-    /// 圈住的实例 id（语义笔迹）。空 = 空间笔迹。
+    /// 色板名（取它的线色）；不写用画笔自己的颜色。存名字不存颜色，换调色板时跟着变。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    /// 末端画箭头。
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub arrow: bool,
+    /// 手写字，写在末端旁边。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// 贴纸名（主题 [deco.<名>]）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deco: Option<String>,
+    /// 跟着的实例 id。空 = 空间笔迹。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub members: Vec<Id>,
-    /// 画下时成员中心的外接框 [x0, y0, x1, y1]：之后按成员当前的外接框把轮廓映射过去。
+    /// 画下时的参照框 [x0, y0, x1, y1]：fit = false 是成员中心的外接框，fit = true 是成员卡片矩形的并。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anchor: Option<[f64; 4]>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub fit: bool,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+
+impl Stroke {
+    /// 只有必填项的空间笔迹；其余字段按需改。
+    pub fn new(id: Id, region: Id, tool: &str, points: Vec<[f64; 3]>) -> Stroke {
+        Stroke { id, region, tool: tool.into(), points, color: None, arrow: false, label: None, deco: None, members: Vec::new(), anchor: None, fit: false }
+    }
 }

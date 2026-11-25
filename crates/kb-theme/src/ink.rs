@@ -1,5 +1,5 @@
-//! [stroke]：手绘笔迹的样子和采样参数（design/visual.md「手绘」）。笔迹的粗细是世界单位，跟着白板缩放（矢量）；
-//! 采样间距、拟合容差、橡皮擦和套索是屏幕像素，手感不随缩放变。
+//! [stroke]、[brush.<名>]、[deco.<名>]：手绘的样子和手感（design/ink.md）。笔迹粗细是世界单位，跟着白板缩放（矢量）；
+//! 采样间距、拟合容差、抖动、橡皮擦和套索是屏幕像素，手感不随缩放变。加一种画笔、一种贴纸都只是加一段主题。
 
 use serde::Deserialize;
 
@@ -16,8 +16,19 @@ pub struct Strokes {
     pub tolerance: f32,
     /// 首尾离多近算"圈"（占笔迹外接框对角线的比例）：圈住卡片的笔迹记成语义笔迹。
     pub close: f32,
-    pub pen: Ink,
-    pub highlighter: Ink,
+    /// 形状辅助：偏离标准形状不超过外接框对角线的这个比例就换成标准形状；0 = 关。
+    pub snap: f32,
+    /// 按住拉直：停住不动这么多秒再松手，这一笔变成直线。
+    pub hold: f32,
+    /// 贴纸工具只点一下时的大小（世界单位）。
+    pub deco_size: f32,
+    /// 箭头头的长度（世界单位，再乘画笔粗细的平方根，粗笔头大一点）和手写字的字号（世界单位）。
+    pub arrow: f32,
+    pub label: f32,
+    /// 工具条里画笔、颜色、贴纸的顺序。颜色 "ink" 指画笔自己的颜色，其余是色板名。
+    pub brushes: Vec<String>,
+    pub colors: Vec<String>,
+    pub decos: Vec<String>,
     /// 橡皮擦：width 是擦到的半径（屏幕像素），color 是擦过的笔迹淡成的颜色倍数（只用透明度）。
     pub eraser: Ink,
     /// 套索：拖动中的虚线（屏幕像素）。
@@ -29,27 +40,100 @@ pub struct Strokes {
 pub struct Ink {
     pub color: Rgba,
     pub width: f32,
-    /// 整条笔迹的透明度（荧光笔半透明，叠在一起不加深）。
+    /// 虚线 [实, 空]；不写是实线。
+    #[serde(default)]
+    pub dash: [f32; 2],
+}
+
+/// 一种画笔 = 一份笔触配方。kb-scene pencil.rs 的 `brush` 是把它变成图元的唯一地方。
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Brush {
+    pub color: Rgba,
+    /// 世界单位。
+    pub width: f32,
+    /// 整条笔迹的透明度（叠在自己身上不加深）。
     #[serde(default = "one")]
     pub alpha: f32,
     /// 压感对粗细的影响 0–1：0 = 一样粗，1 = 压力 0 时细到没有。
     #[serde(default)]
     pub pressure: f32,
-    /// 虚线 [实, 空]；不写是实线。
+    /// 叠几遍；后几遍各自错开 spread 屏幕像素，透明度每遍乘 fade。
+    #[serde(default = "one")]
+    pub passes: f32,
+    #[serde(default)]
+    pub spread: f32,
+    #[serde(default = "one")]
+    pub fade: f32,
+    /// 沿法线的抖动（屏幕像素）和它的波长。
+    #[serde(default)]
+    pub jitter: f32,
+    #[serde(default = "wavelength")]
+    pub jitter_wavelength: f32,
+    /// 粗细起伏 ±比例，沿线慢慢变；波长是屏幕像素。
+    #[serde(default)]
+    pub width_var: f32,
+    #[serde(default = "width_wavelength")]
+    pub width_wavelength: f32,
+    /// 颗粒 0–1（铅笔、蜡笔、粉笔）。
+    #[serde(default)]
+    pub grain: f32,
+    /// 虚线 [实, 空]，世界单位；不写是实线。
     #[serde(default)]
     pub dash: [f32; 2],
+    #[serde(default)]
+    pub cap: Cap,
+    /// 压在别的笔迹下面（荧光笔、水彩）。
+    #[serde(default)]
+    pub under: bool,
+    /// 工具条图标：单位方块里的折线。
+    #[serde(default)]
+    pub icon: Vec<Vec<[f32; 2]>>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Cap {
+    #[default]
+    Round,
+    Flat,
+}
+
+/// 一种贴纸：单位框里的矢量配方（x 0–1 沿贴纸横轴，y -0.5–0.5 再乘 aspect），用 brush 指定的画笔画。
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Deco {
+    pub brush: String,
+    /// 高宽比：y 坐标乘它。
+    #[serde(default = "one")]
+    pub aspect: f32,
+    /// 开口折线。
+    #[serde(default)]
+    pub lines: Vec<Vec<[f32; 2]>>,
+    /// 闭合形状：铺底色；outline 为真再用画笔描边。
+    #[serde(default)]
+    pub fills: Vec<Vec<[f32; 2]>>,
+    /// 色板名：底色取它的中间色、线取它的线色，换调色板跟着变。不写就用 fill 和画笔的颜色。
+    #[serde(default)]
+    pub palette: Option<String>,
+    #[serde(default)]
+    pub fill: Option<Rgba>,
+    #[serde(default = "yes")]
+    pub outline: bool,
 }
 
 fn one() -> f32 {
     1.0
 }
 
-impl Strokes {
-    /// 按工具名（kb-domain Tool::key）取样子。
-    pub fn ink(&self, tool: &str) -> &Ink {
-        match tool {
-            "highlighter" => &self.highlighter,
-            _ => &self.pen,
-        }
-    }
+fn yes() -> bool {
+    true
+}
+
+fn wavelength() -> f32 {
+    7.0
+}
+
+fn width_wavelength() -> f32 {
+    60.0
 }

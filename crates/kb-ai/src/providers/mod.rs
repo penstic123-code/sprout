@@ -17,6 +17,7 @@ pub fn make(name: &str, settings: &Settings) -> Option<Box<dyn ModelProvider>> {
     Some(match name {
         "claude" => Box::new(claude::Claude::new(settings.claude.clone())),
         "fake" => Box::new(Fake::demo()),
+        "fake-draw" => Box::new(Fake::draw()),
         "fake-organize" => Box::new(FakeOrganize),
         _ => return None,
     })

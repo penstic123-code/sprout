@@ -49,7 +49,8 @@ pub enum Request {
     /// 取聊天里进度卡在那个版本时的组件（只读，走回放缓存）：结果回 Component。
     Component { id: Id, rev: u64 },
     /// 抬笔后的一条笔迹（draw）、橡皮擦这一笔擦掉的（erase）：各一次动作，可撤销。
-    Draw { region: Id, tool: kb_domain::Tool, points: Vec<[f64; 3]>, members: Vec<Id> },
+    /// draw 命令的参数（sketch.rs 抬笔时拼好）。
+    Draw(Value),
     Erase(Vec<Id>),
     /// 确认（true）或拒绝一条建议关系：from、to、关系类型。一次动作，可撤销。
     Restate { from: Id, to: Id, ty: String, confirm: bool },
@@ -173,7 +174,7 @@ impl Worker {
                 let v = self.run("read_component", json!({ "component_id": id, "rev": rev }));
                 return Reply::Component { id, rev, comp: v.and_then(|v| serde_json::from_value(v).ok()) };
             }
-            Request::Draw { region, tool, points, members } => _ = self.act("draw", json!({ "region": region, "tool": tool, "points": points, "members": members })),
+            Request::Draw(args) => _ = self.act("draw", args),
             Request::Erase(ids) => _ = self.act("erase", json!({ "strokes": ids })),
             Request::Restate { from, to, ty, confirm } => {
                 self.act(if confirm { "confirm_relation" } else { "reject_relation" }, json!({ "from": from, "to": to, "type": ty }));

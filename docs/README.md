@@ -12,6 +12,7 @@ Knowledge Engine：左边 AI 聊天，右边空间白板知识库。读者：AI 
 | Change、写入流程、撤销、并发冲突 | [design/commands.md](design/commands.md) |
 | 主题、分层覆盖、功能和皮肤、语义缩放、地图层级、动效、铅笔笔触 | [design/visual.md](design/visual.md) |
 | 视觉语言：线描加淡彩、调色、线宽圆角、字体、四种形式和皮肤、封面、界面 | [design/visual-language.md](design/visual-language.md) |
+| 手绘：画笔、形状辅助、贴纸、AI 画画 | [design/ink.md](design/ink.md) |
 | 加组件、命令、布局、模型要改哪些文件；四个 trait | [design/extending.md](design/extending.md) |
 | 聊天和 AI | [design/chat-ai.md](design/chat-ai.md) |
 | 检索（RAG） | [design/retrieval.md](design/retrieval.md) |
