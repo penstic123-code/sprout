@@ -43,10 +43,8 @@ impl Surface {
     }
 
     pub fn resize(&mut self, w: u32, h: u32) {
-        // 最小化时尺寸是 0，配置 0 尺寸的 surface 会报错，跳过。
-        if w > 0 && h > 0 {
-            self.cx.resize_surface(&mut self.surface, w, h);
-        }
+        // 0 尺寸（最小化）由 window.rs 挡在外面，这里只收真尺寸。
+        self.cx.resize_surface(&mut self.surface, w, h);
     }
 
     /// 画一帧上屏。拿不到 surface 纹理（被遮挡、尺寸过时）就重配一次，跳过这帧（egui 的纹理更新照样用掉，否则字形图集缺块）。

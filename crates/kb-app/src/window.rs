@@ -257,6 +257,8 @@ impl ApplicationHandler<Changed> for App {
         let on_chat = l.cursor.is_some_and(|p| self.pane.over(p) || self.bar.over(p) || self.crumbs.over(p) || self.edges.over(p) || self.ink.over(p));
         match event {
             WindowEvent::CloseRequested => el.exit(),
+            // 最小化时尺寸是 0：视口、surface 都不动（白板按 0 大小裁剪会清掉展开和层级，还原时整片重算、动画重放）。
+            WindowEvent::Resized(s) if s.width == 0 || s.height == 0 => return,
             WindowEvent::Resized(s) => {
                 l.surface.resize(s.width, s.height);
                 l.view.size = [s.width as f64, s.height as f64];
@@ -328,6 +330,8 @@ impl ApplicationHandler<Changed> for App {
                 l.view.zoom_at(at, (notches * v.wheel).exp(), [v.zoom_min, v.zoom_max]);
             }
             WindowEvent::MouseWheel { .. } => {}
+            // 最小化时不画：还原时窗口发 Resized，接着原样画。
+            WindowEvent::RedrawRequested if l.window.is_minimized() == Some(true) => return,
             WindowEvent::RedrawRequested => {
                 self.redraw();
                 return;
