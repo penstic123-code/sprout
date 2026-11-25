@@ -9,5 +9,6 @@ foreach ($s in 'check-deps.ps1', 'check-docs.ps1', 'check-rules.ps1') {
     & powershell -NoProfile -File (Join-Path $PSScriptRoot $s)
     if ($LASTEXITCODE -ne 0) { $bad += $s }
 }
+Write-Output '== gen-system-map.ps1 -Check（黄）'; & powershell -NoProfile -File (Join-Path $PSScriptRoot 'gen-system-map.ps1') -Check; if ($LASTEXITCODE -ne 0) { Write-Output '! 黄：docs/system-map.md 过期，不挡提交' }
 if ($bad.Count) { Write-Output "红：$($bad -join '、')"; exit 1 }
 Write-Output '全部通过'

@@ -118,6 +118,23 @@ $rules += @{ Id = 'R12'; Level = '黄'; Find = {
     if ($all.Count -gt 1) { $all }
 } }
 
+# R13 红（查：SQL 写语句——INSERT/REPLACE/UPDATE/DELETE/CREATE/DROP/ALTER/VACUUM——出现在下面名单以外的 .rs 里，不含 tests、examples、*_tests.rs；
+# 防：第二个写者。SQLite 只有一条写连接：打开时建表、恢复（schema.rs、recover.rs），之后归 kb-store 写入线程（core.rs 调 persist、index、op_log、embedding、
+# external、maintain）。读的文件（*_state.rs、vault.rs 的只读连接）和别的 crate 一律不许写；要加写的文件，先在 docs/ownership.md 写清它在写入线程上，再加进名单）。
+$sqlWriters = 'core.rs', 'core/external.rs', 'embedding.rs', 'index.rs', 'maintain.rs', 'op_log.rs', 'persist.rs', 'recover.rs', 'schema.rs' | ForEach-Object { "crates/kb-store/src/$_" }
+$rules += @{ Id = 'R13'; Level = '红'; Find = {
+    Grep '\b(INSERT( OR \w+)? INTO|REPLACE INTO|UPDATE \w+ SET|DELETE FROM|CREATE (VIRTUAL |UNIQUE )?(TABLE|INDEX)|DROP (TABLE|INDEX)|ALTER TABLE|VACUUM)\b' { param($p) $p -notmatch '/(tests|examples)/|_tests\.rs$' -and $sqlWriters -notcontains $p }
+} }
+
+# R14 黄（查：thread::spawn、thread::Builder、spawn_blocking、tokio::spawn、rayon::spawn 出现在下面名单以外的 .rs 里，不含 tests、examples、*_tests.rs；
+# 防：悄悄多出一条线程，没人知道它碰哪份数据、在哪个时点跑。新线程先登记到 docs/architecture.md 第 3 节和 docs/ownership.md，再加进名单；
+# 起线程的地方由 scripts/gen-system-map.ps1 列在 docs/system-map.md 第 6 段。organize_timer.rs 在包 19 并进命令线程后删掉这一项）。
+$threadOwners = 'kb-ai/src/session.rs', 'kb-app/src/background.rs', 'kb-app/src/ops.rs', 'kb-app/src/organize_timer.rs', 'kb-mcp/src/server.rs',
+    'kb-render/src/images.rs', 'kb-retrieval/src/worker.rs', 'kb-store/src/vault.rs', 'kb-theme/src/watch.rs' | ForEach-Object { "crates/$_" }
+$rules += @{ Id = 'R14'; Level = '黄'; Find = {
+    Grep 'thread::spawn|thread::Builder|spawn_blocking|tokio::spawn|rayon::spawn' { param($p) $p -notmatch '/(tests|examples)/|_tests\.rs$|/\w*shots\.rs$|/bench\.rs$' -and $threadOwners -notcontains $p }
+} }
+
 # ---- 运行 ----
 if (Test-Path $baselineFile) { $base = [IO.File]::ReadAllLines($baselineFile, $utf8) | Where-Object { $_ } } else { $base = @() }
 $fail = 0; $freeze = @()
