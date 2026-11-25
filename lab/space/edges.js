@@ -48,6 +48,33 @@ export function routeSet(m, root, visible) {
   return { lines, bundles: [...bundles.values()] };
 }
 
+// ── 默认只画最重要的几条（space.md 规则 4）：悬停的元素显出它的全部 ──
+const bare = (k) => k.replace(/^frame:/, '');
+
+// 每个元素按排序留前 budget 条；keep(条) 为真才画。rank 大的先留。
+function topSets(items, budget, ends, rank) {
+  const by = new Map();
+  for (const it of items) for (const k of ends(it)) (by.get(k) ?? by.set(k, []).get(k)).push(it);
+  const top = new Map();
+  for (const [k, list] of by) top.set(k, new Set(list.sort((p, q) => rank(q) - rank(p)).slice(0, budget)));
+  return top;
+}
+
+// 框和框之间的合并线：每个框留最粗的 budget 条，任何一头留下就画；悬停的框画全部。
+export function pickBundles(bundles, budget, hover) {
+  const h = hover && bare(hover);
+  const top = topSets(bundles, budget, (g) => [g.a, g.b], (g) => g.count);
+  return bundles.filter((g) => top.get(g.a).has(g) || top.get(g.b).has(g) || (h && (bare(g.a) === h || bare(g.b) === h)));
+}
+
+// 真实的线：每张卡留最强的 budget 条，两头都留下才画（所以每张卡最多 budget 条）；
+// 确认的先于建议的，再按权重；用户自己连的一定画；悬停的卡画全部。
+export function pickLines(lines, budget, hover) {
+  const rank = (l) => (l.e.status === 'suggested' ? 0 : 10) + (l.e.weight ?? 1);
+  const top = topSets(lines, budget, (l) => [l.a, l.b], rank);
+  return lines.filter((l) => l.e.user || hover === l.a || hover === l.b || (top.get(l.a).has(l) && top.get(l.b).has(l)));
+}
+
 // 两个屏幕矩形之间的折线：按相对位置选连接点。返回折点 [[x,y]…]。
 export function elbow(A, B) {
   const ac = [A.x + A.w / 2, A.y + A.h / 2];

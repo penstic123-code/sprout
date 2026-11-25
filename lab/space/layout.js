@@ -46,6 +46,7 @@ function place(m, pivot, items, only = null) {
   const kids = m.nodes.get(pivot).children;
   const aff = affinity(m, pivot);
   const gap = settings.spacing;
+  const unit = LOOK.card[0] + gap;
   const grid = new Grid(LOOK.card[0] + gap);
   for (const [id, r] of items) grid.add(id, r);
   const deg = (id) => [...aff.get(id).values()].reduce((a, b) => a + b, 0);
@@ -74,30 +75,67 @@ function place(m, pivot, items, only = null) {
     }
     if (tw) [tx, ty] = [tx / tw, ty / tw];
     const seed = hash([...best].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) >>> 0);
-    const r = spiral(grid, tx, ty, w, h, gap, seed);
+    const cands = spiral(grid, tx, ty, w, h, gap, seed);
+    const r = tw ? cheapest(cands, aff.get(best), items, aff, unit) : cands[0];
     items.set(best, r);
     grid.add(best, r);
   }
   return { items, bounds: boundsOf(items.values()) };
 }
 
-// 从 (tx, ty) 往外绕，找第一个和已放的都隔开 gap 的位置（rect 中心对准试探点）。
+// 从 (tx, ty) 往外绕，收集前几个和已放的都隔开 gap 的空位（rect 中心对准试探点），由 cheapest 挑。
 function spiral(grid, tx, ty, w, h, gap, seed) {
   const step = (Math.min(w, h) + gap) * 0.35;
-  for (let ring = 0; ring < 400; ring++) {
+  const out = [];
+  for (let ring = 0; ring < 400 && out.length < LOOK.candidates; ring++) {
     const rad = ring * step;
     const count = ring ? Math.ceil((Math.PI * 2 * rad) / step) : 1;
     const a0 = signed(seed + ring) * Math.PI;
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < count && out.length < LOOK.candidates; i++) {
       const a = a0 + (i / count) * Math.PI * 2;
       const jx = signed(seed + i * 7 + 1) * gap * 0.3;
       const jy = signed(seed + i * 7 + 2) * gap * 0.3;
       const r = { x: tx + Math.cos(a) * rad - w / 2 + jx, y: ty + Math.sin(a) * rad * 0.8 - h / 2 + jy, w, h };
-      if (!grid.hits(r, gap)) return r;
+      if (!grid.hits(r, gap)) out.push(r);
     }
   }
-  return { x: tx, y: ty, w, h };
+  return out.length ? out : [{ x: tx - w / 2, y: ty - h / 2, w, h }];
 }
+
+// 候选里挑代价最小的：到亲近的已放者的距离（按权重）+ 新拉出的线和已有线交叉的次数。
+// 只看已放的，已有的卡不动。距离按一张卡加一份间距为单位，和卡大小无关。
+function cheapest(cands, mine, items, aff, unit) {
+  const segs = [];
+  for (const [a, row] of aff) {
+    const ra = items.get(a);
+    if (!ra) continue;
+    for (const [b, wt] of row) {
+      const rb = items.get(b);
+      if (rb && a < b) segs.push([a, b, mid(ra), mid(rb), wt]);
+    }
+  }
+  let best = null;
+  let bestCost = Infinity;
+  for (const r of cands) {
+    const c = mid(r);
+    // 轻微往中间收、竖着比横着贵：框是横的，别排成一条细长的竖链。
+    let cost = (LOOK.compact * Math.hypot(c[0], c[1] * LOOK.tall)) / unit;
+    for (const [o, wt] of mine) {
+      const ro = items.get(o);
+      if (!ro) continue;
+      const co = mid(ro);
+      cost += (wt * Math.hypot(c[0] - co[0], c[1] - co[1])) / unit;
+      for (const [a, b, p, q] of segs) if (a !== o && b !== o && cross(c, co, p, q)) cost += wt * LOOK.crossCost;
+    }
+    if (cost < bestCost) [best, bestCost] = [r, cost];
+  }
+  return best;
+}
+
+const mid = (r) => [r.x + r.w / 2, r.y + r.h / 2];
+const turn = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+// 线段 ab 和 cd 是否交叉（端点不算）。
+const cross = (a, b, c, d) => turn(a, b, c) * turn(a, b, d) < 0 && turn(c, d, a) * turn(c, d, b) < 0;
 
 export function boundsOf(rects) {
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
