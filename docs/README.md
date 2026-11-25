@@ -34,7 +34,7 @@ Knowledge Engine：左边 AI 聊天，右边空间白板知识库。读者：AI 
 | 阅读和摘录：PDF、EPUB 阅读页，摘录卡的出处和回跳；导入见 inbox.md | [design/reading.md](design/reading.md) |
 | 机械规则脚本（依赖方向、文档检查、代码地图、性能门槛、打包） | `scripts/`（用法写在各脚本文件头）；规则入口见根目录 `CLAUDE.md` |
 | 网页实验室（调外观、看枢纽数据）：`node lab/serve.mjs` | `lab/`；和 Rust 共用 `assets/theme/` 的主题文件 |
-| 已定但还没施工的架构（kb-text、Markdown 块模型） | [architecture.md](architecture.md) 第 6 节 |
+| 已定但还没施工的架构（kb-text） | [architecture.md](architecture.md) 第 6 节 |
 | P0 实验和结果 | [design/spikes.md](design/spikes.md) |
 | 批量审查 | [review/](review/) |
 
