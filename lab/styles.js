@@ -8,4 +8,5 @@ export const THEMES = [
   ['ink', '水墨'],
   ['bauhaus', '包豪斯'],
   ['riso', '双色印刷'],
+  ['sketch', '线描手账（待升默认）'],
 ];
