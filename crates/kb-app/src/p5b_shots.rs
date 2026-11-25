@@ -88,7 +88,7 @@ pub fn run(snap: &Snapshot, files: &Files, dir: &Path) {
 
         // 聊天里的进度卡：和白板上同一个组件，按嵌入时的版本取。
         let mut pane = ChatPane {
-            entries: vec![Entry::User("反向传播那里还是没懂".into()), Entry::Ai("那我们先把练习做完，再回头看链式法则。".into()), Entry::Progress { component: id(0), rev: s0.rev }],
+            entries: vec![Entry::User("反向传播那里还是没懂".into()), Entry::Ai("那我们先把练习做完，再回头看链式法则。".into()), Entry::Component { component: id(0), rev: s0.rev, kind: "progress".into() }],
             ..ChatPane::default()
         };
         crate::chat_shots::shoot(&mut s, &s0, &theme, size, &format!("chat-progress-{tag}"), &mut pane, &[]);

@@ -2539,6 +2539,7 @@ name = "kb-scene"
 version = "0.1.0"
 dependencies = [
  "kb-domain",
+ "kb-layout",
  "kb-motion",
  "kb-theme",
  "rstar",

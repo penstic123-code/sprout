@@ -112,7 +112,7 @@ impl ChatPane {
             .iter()
             .map(|e| match e {
                 Entry::Canvas { region, rev } => Some((true, *region, *rev)),
-                Entry::Progress { component, rev } => Some((false, *component, *rev)),
+                Entry::Component { component, rev, .. } => Some((false, *component, *rev)),
                 _ => None,
             })
             .collect();

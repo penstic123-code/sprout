@@ -125,3 +125,6 @@ tracking = 2
 fill2  = "#4A5A52"
 accent = "#A9C4D4"
 stroke = { color = "#BEBCB288" }
+
+[component.relation_board]
+stroke = { color = "#BEBCB288" }

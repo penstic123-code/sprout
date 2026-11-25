@@ -9,5 +9,6 @@ publish.workspace = true
 kb-domain.workspace = true
 kb-theme.workspace = true
 kb-motion.workspace = true
+kb-layout.workspace = true
 rstar.workspace = true
 serde_json.workspace = true

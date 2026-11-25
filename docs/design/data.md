@@ -65,7 +65,7 @@ children: [01JE..., 01JF...]   # 包含（多父 DAG，写入时查环）
 
 `component` 用通用表，新加组件不改表结构。
 
-- `component(id, kind, region, json)`：json 是整个 kb-domain `Component`（kind、所在区域、中心位置、`data`）。`data` 是那种组件自己的 JSON：进度（kind `progress`，规则在 kb-domain `progress.rs`）是 `{ title, track: learning|task, state, done?, total?, evidence: [{ kind: self_report|quiz|message, note, message?, state }] }`。学习的状态 not_started、introduced、questioning、practicing、verified；任务的 todo、doing、blocked、done、cancelled。只有 done、total 都有、total 大于 0 才算比例；verified 必须凭 self_report 或 quiz。改动是 `Change::Component`，命令 `update_progress`。
+- `component(id, kind, region, json)`：json 是整个 kb-domain `Component`（kind、所在区域、中心位置、`data`）。`data` 是那种组件自己的 JSON：进度（kind `progress`，规则在 kb-domain `progress.rs`）是 `{ title, track: learning|task, state, done?, total?, evidence: [{ kind: self_report|quiz|message, note, message?, state }] }`。学习的状态 not_started、introduced、questioning、practicing、verified；任务的 todo、doing、blocked、done、cancelled。只有 done、total 都有、total 大于 0 才算比例；verified 必须凭 self_report 或 quiz。改动是 `Change::Component`，命令 `update_progress`。关系白板（kind `relation_board`，规则在 `relation_board.rs`）是 `{ title, layout: force|radial, nodes: [{ key, label, card? }], links: [{ from, to, kind }] }`：节点引用已有的卡（`card`）或只有标签，`label` 写入时就存好（画的时候不查快照，卡之后改名不跟）；`from` / `to` 是节点的 `key`；位置不存，画的时候由 kb-layout 按布局名算。命令 `update_relation_board`（加节点、加关系、删除、换布局，节点和关系写 `key` 或标签都认）。
 - `stroke(id, region, json)`：json 是整个 kb-domain `Stroke`：`tool`（pen | highlighter）、`points`（拟合后的控制点 [x, y, 压力]，世界坐标）、`members`（圈住的实例 id，空就是空间笔迹）、`anchor`（画下时成员中心的外接框）。改动是 `Change::Stroke`，命令 `draw`、`erase`。
 - 组件和笔迹也在快照里（`Snapshot::components`、`strokes`，按 id 排），所以历史回放、`read_canvas` 一并倒回；`read_component { component_id, rev }` 取一个组件当时的数据。
 
