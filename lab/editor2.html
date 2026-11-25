@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>编辑页样张二</title>
+<!--
+  P11 编辑页第二版样张（定稿视觉 docs/design/refs/directions/chosen.html 的同一套纸、墨、字）。
+  静态页，网址参数摆状态：?s=full（默认）| half | search | settings。截图：node lab/shoot-editor2.mjs。
+  数值写在下面 :root —— 主题文件还在换定稿视觉，换完后这些 token 名就是 [ui.page*] [ui.sidebar*] 要有的字段；
+  旧实验室的 vars.js 读的是旧主题，所以这里不接它（lab/ 停在上一版，见 visual-language.md）。
+-->
+<style>
+@font-face{font-family:'PB Hand';src:url('/assets/fonts/pb-hand.ttf')}
+@font-face{font-family:'PB Serif';font-weight:400;src:url('/assets/fonts/pb-serif.otf')}
+@font-face{font-family:'PB Serif';font-weight:600;src:url('/assets/fonts/pb-serif-semibold.otf')}
+
+:root{
+  /* 纸、墨、红：和定稿样张同值 */
+  --desk:#F8F7F4;
+  --paper:#FFFEFB;
+  --card2:#F5F2EA;           /* 第二种纸：代码块、空图位 */
+  --ink:#0F0D0B;
+  --ink-2:#2F2821;
+  --ink-3:#6E655A;           /* 元信息、关系小字 */
+  --ink-4:rgba(15,13,11,.14);/* 细分隔线 */
+  --hair:rgba(15,13,11,.22);
+  --red:#E4261C;
+  --blue:#1F3A5F;            /* 蓝黑墨水：双链、书名 */
+  --pencil:#3A332B;          /* 页边笔迹：铅笔色 */
+  --veil:rgba(248,247,244,.72);
+  /* 字 */
+  --f-hand:'PB Hand','LXGW WenKai','KaiTi',cursive;
+  --f-serif:'PB Serif','Noto Serif SC','SimSun',serif;
+  --f-ui:'Microsoft YaHei UI','Microsoft YaHei',sans-serif;
+  --f-mono:'JetBrains Mono','Consolas',monospace;
+  --t-display:46px;          /* 编辑页大标题（手写） */
+  --t-h2:20px;               /* 小节标题（宋体 600） */
+  --t-quote:21px;
+  --t-body:16px;
+  --t-small:12.5px;
+  --t-mono:13px;
+  --lh-body:1.9;
+  --t-stroke:.55px;
+  /* 纸的厚度和影子：定稿样张最后那一组 */
+  --sheet-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 0 0 1px rgba(45,32,12,.06),0 1px 0 0 #D9D2C5,0 2px 0 0 #D4CDC0,0 3px 0 0 #CFC8BB,0 5px 4px rgba(45,32,12,.20),0 10px 18px -4px rgba(45,32,12,.14);
+  --float-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 0 0 1px rgba(45,32,12,.07),0 1px 0 0 #D9D2C5,0 2px 0 0 #D4CDC0,0 3px 0 0 #CFC8BB,0 10px 14px rgba(45,32,12,.20),0 28px 48px -10px rgba(45,32,12,.22);
+  --print-shadow:0 0 0 1px rgba(45,32,12,.08),0 1px 0 #D9D2C5,0 4px 5px rgba(45,32,12,.22),0 12px 20px -6px rgba(45,32,12,.18);
+  /* 版面 */
+  --side-w:52px;
+  --chat-w:300px;
+  --gutter:28px;             /* 纸和白板边的距离 */
+  --col:min(620px,60%);      /* 版心 */
+  --col-left:max(72px,17%);
+  --margin-note:124px;       /* 页边批注的宽 */
+}
+@media (min-width:1600px){:root{--chat-w:360px;--gutter:44px;--t-body:16.5px}}
+
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{background:var(--desk);font-family:var(--f-serif);color:var(--ink);-webkit-font-smoothing:antialiased;display:flex}
+svg{display:block}
+.hand{font-family:var(--f-hand);-webkit-text-stroke:var(--t-stroke) currentColor;font-weight:400}
+
+/* 纸：一张 = 纸色 + 扫描纸纹 + 厚度影 */
+.sheet{position:relative;background:linear-gradient(128deg,rgba(255,255,255,.6) 0%,rgba(255,255,255,0) 40%),var(--paper);box-shadow:var(--sheet-shadow);border-radius:1.5px}
+.sheet::before{content:"";position:absolute;inset:0;pointer-events:none;background:url('/assets/texture/paper-fiber.png');background-size:256px 256px;opacity:.07;mix-blend-mode:multiply;border-radius:inherit}
+
+/* ── 窄图标栏 ── */
+#side{flex:none;width:var(--side-w);height:100%;display:flex;flex-direction:column;align-items:center;padding:18px 0 16px;gap:6px;border-right:1px solid var(--ink-4);position:relative;z-index:3}
+#side .ico{width:36px;height:36px;display:grid;place-items:center;color:var(--ink-3);position:relative}
+#side .ico svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+#side .ico.on{color:var(--ink)}
+#side .ico.on::before{content:"";position:absolute;left:-8px;top:9px;bottom:9px;width:2px;background:var(--ink)}
+#side .gap{flex:1}
+
+/* ── 聊天栏：桌面上的一列字，不是控件盒子 ── */
+#chat{flex:none;width:var(--chat-w);height:100%;border-right:1px solid var(--ink-4);display:flex;flex-direction:column;padding:22px 24px 18px;position:relative;z-index:2}
+#chat .who{font-size:var(--t-small);color:var(--ink-3);display:flex;justify-content:space-between}
+#chat .msgs{flex:1;display:flex;flex-direction:column;gap:18px;margin-top:22px;font-size:14px;line-height:1.8;color:var(--ink-2)}
+#chat .me{align-self:flex-end;max-width:84%;padding:8px 12px;background:var(--paper);box-shadow:0 0 0 1px rgba(45,32,12,.07),0 1px 0 #DDD6C9,0 3px 5px rgba(45,32,12,.08)}
+#chat .ai b{font-weight:600;color:var(--ink)}
+#chat .input{border-top:1px solid var(--hair);padding-top:12px;font-size:14px;color:var(--ink-3);display:flex;justify-content:space-between;align-items:center}
+#chat .input svg{width:18px;height:18px;fill:none;stroke:var(--ink-2);stroke-width:1.5;stroke-linecap:round}
+
+/* ── 白板侧 ── */
+#board{flex:1;position:relative;height:100%;overflow:hidden}
+.mini{display:none;position:absolute;padding:16px 18px;width:186px}
+.mini .t{font-size:19px;line-height:1.3}
+.mini .b{font-size:12px;line-height:1.7;color:var(--ink-2);margin-top:8px}
+.mini.picked::after{content:"";position:absolute;inset:-9px;pointer-events:none;
+  background:
+   linear-gradient(var(--ink),var(--ink)) left 0 top 9px/6px 1px no-repeat,linear-gradient(var(--ink),var(--ink)) left 9px top 0/1px 6px no-repeat,
+   linear-gradient(var(--ink),var(--ink)) right 0 top 9px/6px 1px no-repeat,linear-gradient(var(--ink),var(--ink)) right 9px top 0/1px 6px no-repeat,
+   linear-gradient(var(--ink),var(--ink)) left 0 bottom 9px/6px 1px no-repeat,linear-gradient(var(--ink),var(--ink)) left 9px bottom 0/1px 6px no-repeat,
+   linear-gradient(var(--ink),var(--ink)) right 0 bottom 9px/6px 1px no-repeat,linear-gradient(var(--ink),var(--ink)) right 9px bottom 0/1px 6px no-repeat}
+
+/* ── 编辑页：一整张纸 ── */
+#page{position:absolute;top:var(--gutter);left:var(--gutter);right:var(--gutter);bottom:-40px;z-index:1}
+body.half .mini{display:block}
+body.half #page{left:calc(50% + 8px);right:18px;top:18px;box-shadow:var(--float-shadow)}
+#page .scroll{position:absolute;inset:0;overflow:hidden}
+.tools{position:absolute;top:22px;right:26px;display:flex;align-items:center;gap:4px;z-index:2}
+.tools i{width:30px;height:30px;display:grid;place-items:center;color:var(--ink-3);position:relative}
+.tools i svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.tools i.on{color:var(--ink)}
+.tools i.on::after{content:"";position:absolute;bottom:1px;left:12px;right:12px;height:1.5px;background:var(--ink)}
+.tools .sep{width:1px;height:16px;background:var(--hair);margin:0 8px}
+/* 画笔弹出的一小块纸：一排画笔样条、一排墨色点 */
+.pop{position:absolute;top:58px;right:120px;padding:14px 16px 12px;z-index:3;box-shadow:var(--float-shadow)}
+.pop .row{display:flex;gap:6px;align-items:center}
+.pop .row+.row{margin-top:10px;padding-top:10px;border-top:1px solid var(--ink-4)}
+.pop .br{width:34px;height:26px;display:grid;place-items:center;position:relative}
+.pop .br.on::after{content:"";position:absolute;bottom:-3px;left:10px;right:10px;height:1.5px;background:var(--ink)}
+.pop .dot{width:14px;height:14px;border-radius:50%;margin:0 4px}
+.pop .dot.on{box-shadow:0 0 0 2px var(--paper),0 0 0 3.2px var(--ink)}
+body:not(.full) .pop{display:none}
+
+.col{position:relative;width:var(--col);margin-left:var(--col-left);padding:56px 0 120px}
+body.half .col{width:auto;margin-left:40px;margin-right:calc(var(--margin-note) + 48px);padding-top:60px}
+.crumbs{font-size:var(--t-small);color:var(--ink-3);letter-spacing:.02em}
+.crumbs span{margin:0 6px;color:var(--hair)}
+h1{font-size:var(--t-display);line-height:1.2;margin-top:18px;letter-spacing:.01em}
+body.half h1{font-size:38px}
+.meta{margin-top:12px;font-size:var(--t-small);color:var(--ink-3);display:flex;gap:16px}
+.rule{height:3px;background:var(--ink);width:56px;margin:26px 0 30px}
+.blk{position:relative;font-size:var(--t-body);line-height:var(--lh-body);color:var(--ink-2)}
+.blk+.blk{margin-top:16px}
+.wiki{color:var(--blue);border-bottom:1px solid rgba(31,58,95,.35)}
+h2.blk{font-weight:600;font-size:var(--t-h2);color:var(--ink);line-height:1.5;margin-top:38px!important}
+ul.blk{list-style:none}
+ul.blk li{padding-left:22px;position:relative}
+ul.blk li::before{content:"";position:absolute;left:3px;top:.95em;width:9px;height:1.5px;background:var(--ink)}
+blockquote.blk{margin:34px 0 0!important;padding:4px 0 4px 54px;position:relative}
+blockquote .mk{position:absolute;left:0;top:-14px;font-family:Georgia,serif;font-weight:700;font-size:72px;line-height:1;color:var(--red)}
+blockquote .q{font-size:var(--t-quote);font-weight:600;color:var(--ink);line-height:1.6}
+blockquote .by{margin-top:6px;font-size:var(--t-small);color:var(--ink-3)}
+pre.blk{font-family:var(--f-mono);font-size:var(--t-mono);line-height:1.9;background:var(--card2);padding:12px 18px;color:var(--ink-2);box-shadow:inset 0 0 0 1px var(--ink-4);white-space:pre-wrap}
+pre .x{text-decoration:line-through;text-decoration-color:var(--ink-3);color:var(--ink-3)}
+.todo li::before{display:none}
+.todo li{padding-left:0!important;list-style:none;display:flex;gap:12px;align-items:center;line-height:2.3}
+.todo svg{width:15px;height:15px;flex:none}
+.todo li.done span{color:var(--ink-3);text-decoration:line-through;text-decoration-color:var(--ink-2);text-decoration-thickness:1.5px}
+hr.blk{border:0;height:1px;background:none;margin:34px 0 30px!important;display:flex;justify-content:center;gap:14px}
+.div{display:flex;gap:16px;justify-content:center;margin:34px 0 26px}
+.div i{width:4px;height:4px;background:var(--ink);border-radius:50%}
+/* 贴在纸上的照片：白边就是冲印照片的边，按 id 微歪 */
+figure.blk{margin:34px 0 8px!important;display:flex;flex-direction:column;align-items:flex-start}
+.print{background:#FDFCF8;padding:9px 9px 9px;box-shadow:var(--print-shadow);transform:rotate(-1.1deg);width:78%}
+.print svg{width:100%;height:auto}
+figcaption{margin-top:12px;font-size:var(--t-small);color:var(--ink-3);padding-left:4px}
+/* 关系：一段小字，不是胶囊 */
+.rel{margin-top:54px;padding-top:14px;border-top:1px solid var(--hair);font-size:var(--t-small);color:var(--ink-3);line-height:2.1}
+.rel b{font-weight:400;color:var(--ink-3);margin-right:8px}
+.rel a{color:var(--ink-2);text-decoration:none}
+.rel em{font-style:normal;margin:0 6px;color:var(--hair)}
+
+/* 页边笔迹：挂在块（或块里的一个字）上，块动它跟着动 */
+.anchor{position:relative;display:inline-block}
+.ink{position:absolute;pointer-events:none;overflow:visible;fill:none;stroke:var(--pencil);stroke-linecap:round;stroke-linejoin:round}
+.note{position:absolute;width:var(--margin-note);font-family:var(--f-hand);font-size:17px;line-height:1.35;color:var(--pencil);-webkit-text-stroke:.3px var(--pencil)}
+
+/* ── 全局搜索：浮在一切上面的一条纸 ── */
+#search{display:none;position:fixed;inset:0;z-index:10;background:var(--veil)}
+body.search #search{display:block}
+#search .sheet{position:absolute;left:50%;top:12%;transform:translateX(-50%);width:min(680px,62vw);box-shadow:var(--float-shadow);padding:26px 0 14px}
+#search .q{display:flex;align-items:center;gap:14px;padding:0 30px 16px;border-bottom:1px solid var(--hair)}
+#search .q svg{width:20px;height:20px;fill:none;stroke:var(--ink-2);stroke-width:1.6;stroke-linecap:round}
+#search .q span{font-size:24px;color:var(--ink)}
+#search .q .caret{width:1.5px;height:26px;background:var(--ink);margin-left:-10px}
+#search .grp{padding:14px 30px 4px;font-size:var(--t-small);color:var(--ink-3)}
+#search .hit{position:relative;margin:2px 22px;padding:9px 8px}
+#search .hit .t{font-size:16px;font-weight:600;color:var(--ink)}
+#search .hit .s{font-size:13px;color:var(--ink-3);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#search .hit .s b{font-weight:600;color:var(--ink-2)}
+#search .hit .w{position:absolute;right:8px;top:11px;font-size:var(--t-small);color:var(--ink-3)}
+#search .hit.on{background:var(--paper);box-shadow:0 0 0 1px rgba(45,32,12,.06),0 2px 0 #DDD6C9,0 6px 10px rgba(45,32,12,.10);transform:translateY(-1px)}
+
+/* ── 设置页：同一张纸，左边一列小节名，右边是选项 ── */
+#settings{display:none}
+body.settings #settings{display:block}
+body.settings #page{display:none}
+#settings .col{padding-top:64px}
+#settings h1{position:relative;display:inline-block}
+#settings .redline{position:absolute;left:2px;bottom:-10px;width:62%;height:12px;overflow:visible}
+.sec{display:grid;grid-template-columns:96px minmax(0,1fr);gap:0 28px;padding:26px 0;border-top:1px solid var(--ink-4)}
+.sec:first-of-type{margin-top:40px}
+.sec>.k{font-size:var(--t-small);color:var(--ink-3);padding-top:4px}
+.opt{display:flex;align-items:baseline;justify-content:space-between;gap:20px;padding:6px 0}
+.opt+.opt{border-top:1px dashed var(--ink-4)}
+.opt .l{font-size:14px;color:var(--ink-2);flex:none}
+.opt .v{font-size:14px;color:var(--ink);text-align:right}
+.opt .v small{color:var(--ink-3);font-size:var(--t-small);margin-left:10px}
+.fonts{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:4px 0 14px}
+.spec{position:relative;overflow:hidden;padding:14px 14px 10px;box-shadow:inset 0 0 0 1px var(--ink-4)}
+.spec .s{font-size:24px;line-height:1.3;color:var(--ink);white-space:nowrap}
+.spec .n{font-size:11.5px;color:var(--ink-3);margin-top:8px}
+.spec.on{background:var(--paper);box-shadow:0 0 0 1px rgba(45,32,12,.07),0 1px 0 #D9D2C5,0 2px 0 #D4CDC0,0 5px 8px rgba(45,32,12,.12);transform:translateY(-1px)}
+.papers{display:flex;gap:18px}
+.chip{width:92px}
+.chip i{display:block;height:58px;box-shadow:0 0 0 1px rgba(45,32,12,.07),0 1px 0 #D9D2C5,0 2px 0 #D4CDC0,0 4px 6px rgba(45,32,12,.12)}
+.chip span{display:block;font-size:12px;color:var(--ink-3);margin-top:8px}
+.chip.on span{color:var(--ink);font-weight:600}
+.chip.on i{transform:translateY(-2px);box-shadow:0 0 0 1px rgba(45,32,12,.08),0 1px 0 #D9D2C5,0 2px 0 #D4CDC0,0 8px 12px rgba(45,32,12,.18)}
+.sw{width:34px;height:18px;border:1.5px solid var(--ink);border-radius:9px;position:relative;display:inline-block;vertical-align:middle}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:11px;height:11px;border-radius:50%;background:var(--ink)}
+.sw.on{background:var(--ink)}
+.sw.on::after{left:auto;right:2px;background:var(--paper)}
+.strokes{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.strokes .br{width:58px;height:34px;display:grid;place-items:center;position:relative}
+.strokes .br.on::after{content:"";position:absolute;bottom:0;left:20px;right:20px;height:1.5px;background:var(--ink)}
+.dots{display:flex;gap:12px;margin-top:12px}
+.dots .dot{width:16px;height:16px;border-radius:50%}
+.dots .dot.on{box-shadow:0 0 0 2px var(--paper),0 0 0 3.2px var(--ink)}
+</style>
+</head>
+<body class="full">
+
+<nav id="side">
+  <i class="ico on" data-k="board"><svg viewBox="0 0 20 20"><rect x="2.5" y="4" width="8" height="6" transform="rotate(-3 6 7)"/><rect x="10" y="9" width="7.5" height="7"/><path d="M4 14.5h4"/></svg></i>
+  <i class="ico" data-k="chat"><svg viewBox="0 0 20 20"><path d="M3 4.5h14v9H9l-4 3v-3H3z"/></svg></i>
+  <i class="ico" data-k="search"><svg viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="5"/><path d="M12.3 12.3 17 17"/></svg></i>
+  <i class="ico" data-k="inbox"><svg viewBox="0 0 20 20"><path d="M3 11.5 5 4.5h10l2 7v4.5H3z"/><path d="M3 11.5h4l1 2h4l1-2h4"/></svg></i>
+  <i class="ico" data-k="recall"><svg viewBox="0 0 20 20"><path d="M10 3.5a6.5 6.5 0 1 1-6.3 8"/><path d="M3.2 6v4h4"/><path d="M10 7v3.5l2.5 1.5"/></svg></i>
+  <span class="gap"></span>
+  <i class="ico" data-k="settings"><svg viewBox="0 0 20 20"><path d="M4 6h12M4 14h12"/><circle cx="7.5" cy="6" r="2" fill="var(--desk)"/><circle cx="12.5" cy="14" r="2" fill="var(--desk)"/></svg></i>
+</nav>
+
+<aside id="chat">
+  <div class="who"><span>英语写作 · 今天</span><span>Claude</span></div>
+  <div class="msgs">
+    <div class="me">平行结构那张卡，帮我补两个例句。</div>
+    <div class="ai">补在「例句」下面了：一句错的、一句改好的。<b>and to swim</b> 那里是常见的错。</div>
+    <div class="me">再列一个练习。</div>
+    <div class="ai">加了一条待办：仿写两段。</div>
+  </div>
+  <div class="input"><span>写点什么</span><svg viewBox="0 0 18 18"><path d="M3 9h11M10 5l4 4-4 4"/></svg></div>
+</aside>
+
+<main id="board">
+  <!-- 白板：一半状态时露在左边 -->
+  <div class="sheet mini" style="left:46px;top:64px;transform:rotate(-.4deg)"><div class="t hand">句子</div><div class="b">长句、短句、平行、倒装。</div></div>
+  <div class="sheet mini picked" style="left:118px;top:232px;transform:rotate(.3deg)"><div class="t hand">平行结构</div><div class="b">并列的几项用同一种语法形式写。</div></div>
+  <div class="sheet mini" style="left:40px;top:420px;transform:rotate(.4deg)"><div class="t hand">要不要背范文？</div><div class="b">背会了会不会变成套话。</div></div>
+  <div class="sheet mini" style="left:262px;top:560px;width:160px;transform:rotate(-.3deg)"><div class="t hand">排比</div></div>
+
+  <section id="page" class="sheet">
+    <div class="tools">
+      <i class="on" title="笔"><svg viewBox="0 0 18 18"><path d="M3 15l1-4 8-8 3 3-8 8z"/><path d="M10.5 4.5l3 3"/></svg></i>
+      <i title="荧光笔"><svg viewBox="0 0 18 18"><path d="M5 13l-2 3h4l1-1"/><path d="M5 13l7-9 3 2.5-6 8.5z"/></svg></i>
+      <i title="橡皮"><svg viewBox="0 0 18 18"><path d="M3 12l7-8 5 4.5-6.5 7.5H6z"/><path d="M6.5 8 11 12.5"/></svg></i>
+      <i title="套索"><svg viewBox="0 0 18 18"><ellipse cx="9.5" cy="7" rx="6" ry="4" stroke-dasharray="2.4 2.2"/><path d="M6 10.5c-1 2 0 4 2 4.5"/></svg></i>
+      <span class="sep"></span>
+      <i title="一半 / 铺满"><svg viewBox="0 0 18 18"><rect x="2.5" y="3.5" width="13" height="11"/><path d="M9 3.5v11"/></svg></i>
+      <i title="关上"><svg viewBox="0 0 18 18"><path d="M4.5 4.5l9 9M13.5 4.5l-9 9"/></svg></i>
+    </div>
+    <div class="pop sheet">
+      <div class="row">
+        <span class="br on"><svg width="28" height="14"><path d="M2 9c6-6 12 4 24-4" stroke="#0F0D0B" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg></span>
+        <span class="br"><svg width="28" height="14"><path d="M2 9c6-6 12 4 24-4" stroke="#4A433B" stroke-width="1.3" fill="none" stroke-linecap="round" opacity=".75"/></svg></span>
+        <span class="br"><svg width="28" height="14"><path d="M2 9c6-6 12 4 24-4" stroke="#0F0D0B" stroke-width="3.6" fill="none" stroke-linecap="round"/></svg></span>
+        <span class="br"><svg width="28" height="14"><path d="M2 8h24" stroke="#E7D9A6" stroke-width="9" fill="none"/></svg></span>
+        <span class="br"><svg width="28" height="14"><path d="M2 9c6-6 12 4 24-4" stroke="#1F3A5F" stroke-width="5" fill="none" stroke-linecap="round" opacity=".35"/></svg></span>
+        <span class="br"><svg width="28" height="14"><path d="M2 9c6-6 12 4 24-4" stroke="#0F0D0B" stroke-width="1.6" fill="none" stroke-dasharray="3 3" stroke-linecap="round"/></svg></span>
+      </div>
+      <div class="row">
+        <span class="dot on" style="background:#0F0D0B"></span>
+        <span class="dot" style="background:#1F3A5F"></span>
+        <span class="dot" style="background:#2E4A3A"></span>
+        <span class="dot" style="background:#8A5A2B"></span>
+        <span class="dot" style="background:#5A3E4E"></span>
+        <span class="dot" style="background:#E4261C"></span>
+      </div>
+    </div>
+
+    <div class="scroll"><div class="col">
+      <div class="crumbs">英语写作<span>/</span>句子<span>/</span>平行结构</div>
+      <h1 class="hand">平行结构</h1>
+      <div class="meta"><span>11.24</span><span>概念</span><span>改于 今天 14:20</span></div>
+      <div class="rule"></div>
+
+      <p class="blk">并列的几项用<span class="anchor">同一种语法形式<svg class="ink" style="left:-5px;top:-4px;width:calc(100% + 10px);height:calc(100% + 8px)" viewBox="0 0 136 38" preserveAspectRatio="none"><path d="M10 6C40 1 108 0 128 7c10 4 8 22-6 26-30 6-88 5-110-1C-1 28-1 11 18 5" stroke-width="1.6"/></svg></span>写，读起来有节奏，意思也更清楚。<span class="wiki">排比</span>是它在修辞上的近亲。
+        <svg class="ink" style="left:100%;top:-6px;width:60px;height:40px;margin-left:6px" viewBox="0 0 60 40"><path d="M2 20C18 6 36 6 54 14" stroke-width="1.5"/><path d="M46 8l9 6-9 5" stroke-width="1.5"/></svg>
+        <span class="note" style="left:calc(100% + 72px);top:-2px">就记这一句</span>
+      </p>
+
+      <h2 class="blk">为什么好用</h2>
+      <ul class="blk">
+        <li>读者一眼看出几项是同一级的</li>
+        <li>省掉重复的连接词</li>
+        <li>长句不散，停顿落在同样的位置</li>
+        <svg class="ink" style="left:calc(100% + 18px);top:4px;width:20px;height:calc(100% - 8px)" viewBox="0 0 20 100" preserveAspectRatio="none"><path d="M4 2c10 2 10 6 10 20s0 22 4 28c-4 6-4 14-4 28s0 18-10 20" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>
+      </ul>
+
+      <blockquote class="blk"><span class="mk">“</span>
+        <div class="q">Omit needless words.</div>
+        <div class="by">Strunk &amp; White，《风格的要素》</div>
+      </blockquote>
+
+      <figure class="blk">
+        <div class="print">
+          <svg viewBox="0 0 400 250">
+            <defs>
+              <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C9CFD2"/><stop offset=".55" stop-color="#E9DCC8"/><stop offset="1" stop-color="#D9BFA0"/></linearGradient>
+              <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8E979A"/><stop offset="1" stop-color="#5C6467"/></linearGradient>
+              <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="3"/><feColorMatrix values="0 0 0 0 .2 0 0 0 0 .18 0 0 0 0 .15 0 0 0 .22 0"/><feComposite in2="SourceGraphic" operator="in"/></filter>
+            </defs>
+            <rect width="400" height="250" fill="url(#sky)"/>
+            <circle cx="290" cy="128" r="16" fill="#F3E7D2" opacity=".9"/>
+            <path d="M0 150 C80 138 140 146 210 140 S330 132 400 138 V250 H0z" fill="#7A8285"/>
+            <rect y="156" width="400" height="94" fill="url(#sea)"/>
+            <path d="M240 170h90M260 182h60M280 194h30" stroke="#E9DCC8" stroke-width="1.4" opacity=".6"/>
+            <rect x="0" y="0" width="34" height="250" fill="#3B3632"/><rect x="34" y="0" width="6" height="250" fill="#2A2623"/>
+            <rect x="40" y="226" width="360" height="24" fill="#4A433D"/>
+            <path d="M70 226c4-20 30-22 36 0" fill="#2E2A27"/><rect x="118" y="214" width="48" height="12" fill="#B8A688" transform="rotate(-4 142 220)"/>
+            <rect width="400" height="250" filter="url(#grain)"/>
+          </svg>
+        </div>
+        <figcaption>图书馆窗边，抄例句的那个下午</figcaption>
+      </figure>
+
+      <h2 class="blk">例句</h2>
+      <pre class="blk"><span class="x">She likes reading, writing, and to swim.</span>
+She likes reading, writing, and swimming.</pre>
+
+      <ul class="blk todo">
+        <li class="done"><svg viewBox="0 0 15 15"><rect width="15" height="15" fill="var(--ink)"/><path d="M3.4 7.6l2.9 2.8 5.2-6.2" fill="none" stroke="var(--paper)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>找三个例句</span></li>
+        <li><svg viewBox="0 0 15 15"><rect x=".9" y=".9" width="13.2" height="13.2" fill="none" stroke="var(--ink)" stroke-width="1.8"/></svg><span>仿写两段</span></li>
+        <li><svg viewBox="0 0 15 15"><rect x=".9" y=".9" width="13.2" height="13.2" fill="none" stroke="var(--ink)" stroke-width="1.8"/></svg><span>改一篇旧文</span></li>
+      </ul>
+
+      <div class="div"><i></i><i></i><i></i></div>
+
+      <p class="blk">下次和对偶放在一起比：一个管语法，一个管字数。</p>
+
+      <div class="rel">
+        <div><b>属于</b><a>句子</a></div>
+        <div><b>相关</b><a>排比</a><em>·</em><a>对偶</a></div>
+        <div><b>出自</b><a>《风格的要素》</a></div>
+        <div><b>被提到</b><a>本周练习</a><em>·</em><a>要不要背范文？</a><em>·</em><a>修改清单</a></div>
+      </div>
+    </div></div>
+  </section>
+
+  <section id="settings" class="sheet" style="position:absolute;top:var(--gutter);left:var(--gutter);right:var(--gutter);bottom:-40px">
+    <div class="scroll" style="position:absolute;inset:0;overflow:hidden"><div class="col">
+      <h1 class="hand">设置<svg class="redline" viewBox="0 0 100 12" preserveAspectRatio="none"><path d="M2 8C30 3 66 3 98 6" stroke="var(--red)" stroke-width="4.5" fill="none" stroke-linecap="round"/></svg></h1>
+
+      <div class="sec"><div class="k">字体</div><div>
+        <div class="opt"><span class="l">标题</span></div>
+        <div class="fonts">
+          <div class="spec on"><div class="s hand">平行</div><div class="n">霞鹜文楷</div></div>
+          <div class="spec"><div class="s" style="font-family:KaiTi,serif">平行</div><div class="n">系统楷体</div></div>
+          <div class="spec"><div class="s" style="font-family:var(--f-serif);font-weight:600">平行</div><div class="n">思源宋体</div></div>
+        </div>
+        <div class="opt"><span class="l">正文</span></div>
+        <div class="fonts">
+          <div class="spec on"><div class="s" style="white-space:normal;font-size:15px;line-height:1.7">并列的几项用同一种语法形式写。</div><div class="n">思源宋体</div></div>
+          <div class="spec"><div class="s" style="white-space:normal;font-size:15px;line-height:1.7;font-family:SimSun,serif">并列的几项用同一种语法形式写。</div><div class="n">系统宋体</div></div>
+          <div class="spec"><div class="s" style="white-space:normal;font-size:15px;line-height:1.7;font-family:var(--f-ui)">并列的几项用同一种语法形式写。</div><div class="n">微软雅黑</div></div>
+        </div>
+        <div class="opt"><span class="l">字号</span><span class="v"><small>小</small><small style="color:var(--ink);font-weight:600">中</small><small>大</small></span></div>
+      </div></div>
+
+      <div class="sec"><div class="k">纸</div><div>
+        <div class="papers">
+          <div class="chip on"><i style="background:#FFFEFB"></i><span>白纸</span></div>
+          <div class="chip"><i style="background:#F6EFDF"></i><span>旧纸</span></div>
+          <div class="chip"><i style="background:#26231F"></i><span>夜</span></div>
+        </div>
+      </div></div>
+
+      <div class="sec"><div class="k">画笔</div><div>
+        <div class="strokes">
+          <span class="br on"><svg width="44" height="16"><path d="M3 11c8-8 18 5 38-6" stroke="#0F0D0B" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg></span>
+          <span class="br"><svg width="44" height="16"><path d="M3 11c8-8 18 5 38-6" stroke="#4A433B" stroke-width="1.3" fill="none" stroke-linecap="round" opacity=".75"/></svg></span>
+          <span class="br"><svg width="44" height="16"><path d="M3 11c8-8 18 5 38-6" stroke="#0F0D0B" stroke-width="3.8" fill="none" stroke-linecap="round"/></svg></span>
+          <span class="br"><svg width="44" height="16"><path d="M3 9h38" stroke="#E7D9A6" stroke-width="10" fill="none"/></svg></span>
+          <span class="br"><svg width="44" height="16"><path d="M3 11c8-8 18 5 38-6" stroke="#1F3A5F" stroke-width="6" fill="none" stroke-linecap="round" opacity=".35"/></svg></span>
+          <span class="br"><svg width="44" height="16"><path d="M3 11c8-8 18 5 38-6" stroke="#0F0D0B" stroke-width="1.6" fill="none" stroke-dasharray="3 3" stroke-linecap="round"/></svg></span>
+        </div>
+        <div class="dots">
+          <span class="dot on" style="background:#0F0D0B"></span><span class="dot" style="background:#1F3A5F"></span><span class="dot" style="background:#2E4A3A"></span><span class="dot" style="background:#8A5A2B"></span><span class="dot" style="background:#5A3E4E"></span><span class="dot" style="background:#E4261C"></span>
+        </div>
+        <div class="opt" style="margin-top:14px"><span class="l">没有手写笔时，按住画</span><span class="v">空格</span></div>
+      </div></div>
+
+      <div class="sec"><div class="k">AI</div><div>
+        <div class="opt"><span class="l">聊天和难题</span><span class="v">Claude Opus</span></div>
+        <div class="opt"><span class="l">每日整理、分类</span><span class="v">Claude Haiku</span></div>
+        <div class="opt"><span class="l">每日整理时间</span><span class="v">凌晨 3:00</span></div>
+        <div class="opt"><span class="l">聊天里建卡时当场连线</span><span class="v"><span class="sw on"></span></span></div>
+        <div class="opt"><span class="l">密钥</span><span class="v">已存在本机<small>更换</small></span></div>
+      </div></div>
+    </div></div>
+  </section>
+</main>
+
+<div id="search">
+  <div class="sheet">
+    <div class="q"><svg viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M12.6 12.6 17.5 17.5"/></svg><span>平行</span><i class="caret"></i></div>
+    <div class="grp">卡片</div>
+    <div class="hit on"><div class="t">平行结构</div><div class="s">并列的几项用同一种语法形式写，读起来有节奏……</div><div class="w">句子</div></div>
+    <div class="hit"><div class="t">排比</div><div class="s">三个以上结构相同的句子连着说，和<b>平行</b>结构是近亲</div><div class="w">修辞</div></div>
+    <div class="hit"><div class="t">修改清单</div><div class="s">每改一遍查一次：主语一致、<b>平行</b>、删掉多余的词</div><div class="w">写作</div></div>
+    <div class="grp">会话</div>
+    <div class="hit"><div class="t">英语写作 · 今天</div><div class="s">平行结构那张卡，帮我补两个例句。</div><div class="w">11.25</div></div>
+  </div>
+</div>
+
+<script>
+// 摆状态：?s=full | half | search | settings。搜索浮在铺满的编辑页上。
+const s = new URLSearchParams(location.search).get('s') ?? 'full';
+document.body.className = { half: 'half', search: 'search', settings: 'settings' }[s] ?? 'full';
+const on = { search: 'search', settings: 'settings' }[s] ?? 'board';
+document.querySelectorAll('#side .ico').forEach((e) => e.classList.toggle('on', e.dataset.k === on));
+// ?y=像素：把页面往下翻，看下半截的块。
+const y = Number(new URLSearchParams(location.search).get('y') ?? 0);
+document.querySelectorAll('.scroll').forEach((e) => (e.scrollTop = y));
+document.fonts.ready.then(() => requestAnimationFrame(() => requestAnimationFrame(() => (document.body.dataset.ready = '1'))));
+</script>
+</body>
+</html>
