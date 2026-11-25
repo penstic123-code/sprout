@@ -42,3 +42,5 @@ pub use board::Board;
 pub use draw::DrawList;
 pub use ui::Ui;
 pub use viewport::Viewport;
+/// 聊天（kb-ui）也读 Markdown，但 kb-ui 不直接依赖 kb-domain：从这里转出同一份块模型。
+pub use kb_domain::markdown;

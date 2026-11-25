@@ -1,10 +1,12 @@
 //! 一个节点能拿出来的内容槽（design/visual.md 5.2a）：标题、副标题、正文、清单、图片、来源、公式、数量。
-//! 功能提供内容，皮肤决定排哪些。笔记只有标题和正文两段文字，其余的槽从正文的 Markdown 里认出来：
-//!   `- [ ] 项` / `- [x] 项` → 清单；`$$ 式子 $$` → 公式；`![](图)` → 图片；`— 出处` → 来源；
-//!   `*斜体一行*` → 副标题；包含的子节点数 → 数量。
+//! 功能提供内容，皮肤决定排哪些。笔记只有标题和正文两段文字，其余的槽从正文的 Markdown 块（kb_domain::markdown）里认：
+//!   任务项 `- [ ] 项` / `- [x] 项` → 清单；单独一段 `$$ 式子 $$` → 公式；单独成段的图片 → 图片；`— 出处` 开头的段 → 来源；
+//!   正文前头整段斜体 → 副标题；包含的子节点数 → 数量。其余的块去掉标记排成正文，列表项留个记号。
 //! 也从普通文字里认（不加新语法）：标题或正文写着日期 → 底部元信息行的小日期。
 
 use std::sync::Arc;
+
+use kb_domain::markdown::{self, Block, Kind, Mark, Run};
 
 pub struct Content {
     pub title: String,
@@ -37,28 +39,55 @@ impl Content {
             count: if children > 0 { format!("{children} 张卡") } else { String::new() },
             date: date(title).or_else(|| date(body)).unwrap_or_default(),
         };
-        let mut rest = Vec::new();
-        for line in body.lines() {
-            let t = line.trim();
-            if let Some(item) = t.strip_prefix("- [ ] ") {
-                c.items.push((item.to_string(), false));
-            } else if let Some(item) = t.strip_prefix("- [x] ").or_else(|| t.strip_prefix("- [X] ")) {
-                c.items.push((item.to_string(), true));
-            } else if t.len() > 4 && t.starts_with("$$") && t.ends_with("$$") {
-                c.formula = t[2..t.len() - 2].trim().to_string();
-            } else if let Some(target) = kb_domain::image::target(t) {
-                c.image = true;
-                c.image_src = kb_domain::image::path(target).map(Arc::from);
-            } else if let Some(src) = t.strip_prefix("— ").or_else(|| t.strip_prefix("-- ")) {
-                c.source = src.to_string();
-            } else if c.sub.is_empty() && rest.is_empty() && t.len() > 2 && t.starts_with('*') && t.ends_with('*') && !t.starts_with("**") {
-                c.sub = t[1..t.len() - 1].to_string();
-            } else {
-                rest.push(line);
+        let blocks = markdown::parse(body);
+        let mut rest: Vec<(&Block, String)> = Vec::new();
+        for b in &blocks {
+            match &b.kind {
+                Kind::Item { task: Some(done), .. } => c.items.push((b.plain(), *done)),
+                Kind::Image { dest } => {
+                    c.image = true;
+                    c.image_src = kb_domain::image::path(dest).map(Arc::from);
+                }
+                Kind::Rule => {}
+                // 段落里按行认：副标题、来源、公式各占一行，常和正文写在同一段（`*label*\n正文`、`引文\n— 出处`）。
+                Kind::Para | Kind::Quote => {
+                    let mut kept = Vec::new();
+                    for line in b.lines() {
+                        let text: String = line.iter().map(|r| r.text.as_str()).collect();
+                        match line.as_slice() {
+                            [Run { mark: Mark::Math { display: true }, text: f }] => c.formula = f.trim().to_string(),
+                            [Run { mark: Mark::Emph, text: sub }] if c.sub.is_empty() && rest.is_empty() && kept.is_empty() => c.sub = sub.clone(),
+                            _ => match text.strip_prefix("— ").or_else(|| text.strip_prefix("-- ")) {
+                                Some(src) => c.source = src.to_string(),
+                                None => kept.push(text),
+                            },
+                        }
+                    }
+                    if !kept.is_empty() {
+                        rest.push((b, kept.join("\n")));
+                    }
+                }
+                _ => rest.push((b, line(b))),
             }
         }
-        c.body = rest.join("\n").trim().to_string();
+        // 块间照原文：隔着空行的留一行空。
+        for (i, (b, text)) in rest.iter().enumerate() {
+            if i > 0 {
+                c.body.push_str(if markdown::blank_between(body, rest[i - 1].0, b) { "\n\n" } else { "\n" });
+            }
+            c.body.push_str(text);
+        }
         c
+    }
+}
+/// 正文里的一块排成文字：列表项按层级缩进、前面留"•"或序号，其余只留字。
+fn line(b: &Block) -> String {
+    match b.kind {
+        Kind::Item { depth, number, .. } => {
+            let mark = number.map_or("•".to_string(), |n| format!("{n}."));
+            format!("{}{mark} {}", "  ".repeat(depth as usize), b.plain())
+        }
+        _ => b.plain(),
     }
 }
 

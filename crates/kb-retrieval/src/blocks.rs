@@ -1,9 +1,10 @@
-//! 把一张卡切成块：标题一块，之后每个空行隔开的段落一块。向量按块算，块的键就是内容哈希的前 32 位，
-//! 所以在段落中间插一段，后面的块键不变，不会重算；同一张卡里两段一样的文字只算一块。
+//! 把一张卡切成块：标题一块，正文按 Markdown 块（kb_domain::markdown）切，中间没隔空行的相邻块并成一段
+//! （标题紧跟正文、一串列表项这样写在一起的算一段），每段取原文。向量按段算，段的键就是内容哈希的前 32 位，
+//! 所以在段落中间插一段，后面的段键不变，不会重算；同一张卡里两段一样的文字只算一段。
 
 use std::collections::HashSet;
 
-use kb_domain::{fnv64, Node};
+use kb_domain::{fnv64, markdown, Node};
 
 pub struct Block {
     /// 内容哈希的前 32 位，存库和索引里的"块序号"就是它。
@@ -14,18 +15,27 @@ pub struct Block {
 }
 
 pub fn split(node: &Node) -> Vec<Block> {
-    let title = node.title.trim();
-    // 先统一换行再按空行切：Windows 上写出的笔记是 CRLF，只找 LF 空行会整篇当成一段。
-    let body = node.body.replace("\r\n", "\n");
-    let paras = body.split("\n\n").map(str::trim).filter(|p| !p.is_empty());
+    let body = &node.body;
+    let blocks = markdown::parse(body);
+    // 每段的原文范围：从这段第一块的开头到最后一块的结尾。
+    let mut spans: Vec<(usize, usize)> = Vec::new();
+    for (i, b) in blocks.iter().enumerate() {
+        match spans.last_mut() {
+            Some(s) if !markdown::blank_between(body, &blocks[i - 1], b) => s.1 = b.src.end,
+            _ => spans.push((b.src.start, b.src.end)),
+        }
+    }
+    // 原文统一成 LF 再算哈希：同一篇笔记在 Windows 上存成 CRLF 也是同一段。
+    let paras = spans.into_iter().map(|(a, b)| body[a..b].trim().replace("\r\n", "\n"));
     let mut seen = HashSet::new();
-    std::iter::once((true, title))
+    std::iter::once((true, node.title.trim().to_string()))
         .chain(paras.map(|p| (false, p)))
         .filter(|(_, t)| !t.is_empty())
         .map(|(title, text)| {
-            let h = fnv64(text);
-            Block { key: (h >> 32) as u32, title, text: text.to_string(), hash: format!("{h:016x}") }
+            let h = fnv64(&text);
+            Block { key: (h >> 32) as u32, title, text, hash: format!("{h:016x}") }
         })
         .filter(|b| seen.insert(b.key))
         .collect()
 }
+

@@ -4,7 +4,8 @@ edition.workspace = true
 version.workspace = true
 publish.workspace = true
 
-# 只依赖 serde 和 aho-corasick（纯算法，标题自动链接用）。
+# 只依赖 serde、aho-corasick（纯算法，标题自动链接用）和 pulldown-cmark（Markdown 块模型，无默认特性）。
 [dependencies]
 serde.workspace = true
 aho-corasick.workspace = true
+pulldown-cmark.workspace = true

@@ -1,0 +1,300 @@
+//! Markdown 的唯一读法：正文 → 块列表，块里是行内片段。检索切块、卡片内容槽、聊天、双链都从这里取，
+//! 各自只把块映射成自己的东西，不再自己解析。只读不写：不做编辑，也不往回生成 Markdown。
+//!
+//! 解析交给 pulldown-cmark（CommonMark，外加任务项、公式、双链三个扩展）。块是平的一列：
+//! 引用整段收成一块（里面的列表、代码都当引用的文字）；列表项每项一块，嵌套的子项另成一块、层级加一。
+//! 每块带它在原文里的字节范围，检索切块靠它取原文、双链改名靠它定位。
+
+use std::ops::Range;
+
+use pulldown_cmark::{CodeBlockKind, Event, LinkType, Options, Parser, Tag, TagEnd};
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Kind {
+    Para,
+    /// 标题级别 1–6。
+    Heading(u8),
+    /// 列表项：层级（顶层 0）、有序列表里的序号、任务项勾没勾（不是任务项就 None）。
+    Item { depth: u8, number: Option<u64>, task: Option<bool> },
+    Quote,
+    /// 代码块：围栏后面写的语言（第一个词），没写或缩进代码块是空串。
+    Code { lang: String },
+    /// 单独成段的图片：目标原样（尖括号、标题已去掉，`%20` 这类没解）。行内夹在文字里的图片只留说明文字。
+    Image { dest: String },
+    Rule,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Mark {
+    Plain,
+    Emph,
+    Strong,
+    Code,
+    /// `$…$` 和 `$$…$$`；display 是后一种。
+    Math { display: bool },
+    /// 双链 `[[标题|别名]]`、`[[标题#小节]]`：范围是原文里"标题"那一截（改名就改它），文字是显示的那段。
+    /// 显示文字里夹着行内代码时，同一条双链会切成几段、范围相同。
+    Wiki(Range<usize>),
+    /// 普通链接，带目标网址。
+    Link(String),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Run {
+    pub mark: Mark,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Block {
+    pub kind: Kind,
+    /// 软换行、引用和列表项里的分段都是 `\n`；怎么接（加不加空格）由调用方定。
+    pub runs: Vec<Run>,
+    /// 在传进来的原文里的字节范围（含 BOM 时也按原文算）。
+    pub src: Range<usize>,
+}
+
+impl Block {
+    /// 去掉所有标记后的纯文字。
+    pub fn plain(&self) -> String {
+        self.runs.iter().map(|r| r.text.as_str()).collect()
+    }
+
+    /// 按 `\n` 切成行，每行还是带标记的片段。
+    pub fn lines(&self) -> Vec<Vec<Run>> {
+        let mut out = vec![Vec::new()];
+        for r in &self.runs {
+            for (i, piece) in r.text.split('\n').enumerate() {
+                if i > 0 {
+                    out.push(Vec::new());
+                }
+                if !piece.is_empty() {
+                    out.last_mut().expect("至少一行").push(Run { mark: r.mark.clone(), text: piece.to_string() });
+                }
+            }
+        }
+        out
+    }
+}
+
+/// 两块之间隔着空行吗（`\r\n` 也算换行）。检索按它把相邻的块并成一段、卡片按它在块间留空行。
+pub fn blank_between(src: &str, a: &Block, b: &Block) -> bool {
+    src[a.src.start..b.src.start].trim_end_matches([' ', '\t']).replace("\r\n", "\n").ends_with("\n\n")
+}
+
+pub fn parse(src: &str) -> Vec<Block> {
+    // BOM 不进解析，范围仍按原文算，这样双链改名能直接在原文上替换。`\r\n` 交给解析器认，出来的文字里去掉 `\r`。
+    let skip = if src.starts_with('\u{feff}') { '\u{feff}'.len_utf8() } else { 0 };
+    let opts = Options::ENABLE_TASKLISTS | Options::ENABLE_MATH | Options::ENABLE_WIKILINKS;
+    let mut r = Reader::default();
+    for (ev, range) in Parser::new_ext(&src[skip..], opts).into_offset_iter() {
+        r.event(ev, range.start + skip..range.end + skip);
+    }
+    r.out
+}
+
+#[derive(Default)]
+struct Reader {
+    out: Vec<Block>,
+    /// 正在填的块。引用、列表项是"容器"：里面再起的段落接在它后面，不另起块。
+    cur: Option<Block>,
+    quote: usize,
+    /// 每层列表下一项的序号（无序列表是 None）。
+    lists: Vec<Option<u64>>,
+    emph: usize,
+    strong: usize,
+    links: Vec<Mark>,
+    /// 当前段落里的图片：目标和说明文字。段落里除了图片没别的字，就拆成图片块。
+    images: Vec<(String, String)>,
+    image: Option<(String, String)>,
+    /// 当前段落里有图片以外的字。
+    words: bool,
+}
+
+impl Reader {
+    fn event(&mut self, ev: Event, range: Range<usize>) {
+        match ev {
+            Event::Start(tag) => self.start(tag, range),
+            Event::End(tag) => self.end(tag, range),
+            Event::Text(t) => self.text(&t, None),
+            Event::Code(t) => self.text(&t, Some(Mark::Code)),
+            Event::InlineMath(t) => self.text(&t, Some(Mark::Math { display: false })),
+            Event::DisplayMath(t) => self.text(&t, Some(Mark::Math { display: true })),
+            Event::Html(t) | Event::InlineHtml(t) => self.text(&t, None),
+            Event::SoftBreak | Event::HardBreak => self.text("\n", None),
+            Event::Rule if self.cur.is_none() => self.out.push(Block { kind: Kind::Rule, runs: Vec::new(), src: range }),
+            Event::TaskListMarker(done) => {
+                if let Some(Block { kind: Kind::Item { task, .. }, .. }) = &mut self.cur {
+                    *task = Some(done);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn start(&mut self, tag: Tag, range: Range<usize>) {
+        match tag {
+            Tag::Emphasis => self.emph += 1,
+            Tag::Strong => self.strong += 1,
+            Tag::Link { link_type: LinkType::WikiLink { .. }, dest_url, .. } => {
+                // 目标只取 `#` 前面；`[[` 两个字节之后就是它。空目标（`[[#小节]]`）不算双链。
+                let len = dest_url.find('#').unwrap_or(dest_url.len());
+                let at = range.start + 2;
+                self.links.push(if len > 0 { Mark::Wiki(at..at + len) } else { Mark::Plain });
+                // 先放一段空的：`[[标题|]]` 没有显示文字，也得留下这条双链。
+                self.text("", None);
+            }
+            Tag::Link { dest_url, .. } => self.links.push(Mark::Link(dest_url.to_string())),
+            Tag::Image { dest_url, .. } => self.image = Some((dest_url.to_string(), String::new())),
+            // 引用里的一切都收进引用这一块。
+            Tag::BlockQuote(_) => {
+                if self.quote == 0 {
+                    self.open(Kind::Quote, range);
+                }
+                self.quote += 1;
+            }
+            _ if self.quote > 0 => self.separate(),
+            Tag::List(first) => {
+                // 嵌套列表开始：外层这一项到这里为止，子项各成一块。
+                self.close(range.start);
+                self.lists.push(first);
+            }
+            Tag::Item => {
+                let depth = self.lists.len().saturating_sub(1) as u8;
+                let number = self.lists.last_mut().and_then(|n| n.as_mut()).map(|n| {
+                    *n += 1;
+                    *n - 1
+                });
+                self.open(Kind::Item { depth, number, task: None }, range);
+            }
+            Tag::Paragraph | Tag::Heading { .. } if self.cur.is_some() => self.separate(),
+            Tag::Paragraph | Tag::HtmlBlock => self.open(Kind::Para, range),
+            Tag::Heading { level, .. } => self.open(Kind::Heading(level as u8), range),
+            Tag::CodeBlock(kind) => {
+                let lang = match kind {
+                    CodeBlockKind::Fenced(info) => info.split_whitespace().next().unwrap_or("").to_string(),
+                    CodeBlockKind::Indented => String::new(),
+                };
+                self.open(Kind::Code { lang }, range);
+            }
+            _ => {}
+        }
+    }
+
+    fn end(&mut self, tag: TagEnd, range: Range<usize>) {
+        match tag {
+            TagEnd::Emphasis => self.emph -= 1,
+            TagEnd::Strong => self.strong -= 1,
+            TagEnd::Link => {
+                self.links.pop();
+            }
+            TagEnd::Image => {
+                self.images.extend(self.image.take());
+            }
+            TagEnd::BlockQuote(_) => {
+                self.quote -= 1;
+                if self.quote == 0 {
+                    self.close(range.end);
+                }
+            }
+            _ if self.quote > 0 => {}
+            TagEnd::List(_) => {
+                self.lists.pop();
+            }
+            TagEnd::Item => self.close(range.end),
+            // 列表项里的段落接在项上，项结束时才收。
+            TagEnd::Paragraph | TagEnd::Heading(_) | TagEnd::HtmlBlock | TagEnd::CodeBlock
+                if !matches!(self.cur, Some(Block { kind: Kind::Item { .. }, .. })) =>
+            {
+                self.close(range.end)
+            }
+            _ => {}
+        }
+    }
+
+    fn open(&mut self, kind: Kind, range: Range<usize>) {
+        self.close(range.start);
+        self.cur = Some(Block { kind, runs: Vec::new(), src: range });
+    }
+
+    /// 容器里另起一段：前面有字、且还没换行，就隔一个换行。
+    fn separate(&mut self) {
+        if self.cur.as_ref().and_then(|b| b.runs.last()).is_some_and(|r| !r.text.ends_with('\n')) {
+            self.text("\n", None);
+        }
+    }
+
+    fn close(&mut self, end: usize) {
+        let Some(mut b) = self.cur.take() else { return };
+        b.src.end = end;
+        let images = std::mem::take(&mut self.images);
+        let words = std::mem::take(&mut self.words);
+        // 代码块、HTML 块的文字带着行尾换行。
+        if let Some(last) = b.runs.last_mut() {
+            last.text.truncate(last.text.trim_end_matches('\n').len());
+        }
+        if b.kind == Kind::Para && !images.is_empty() && !words {
+            let src = b.src;
+            self.out.extend(images.into_iter().map(|(dest, alt)| Block {
+                kind: Kind::Image { dest },
+                runs: if alt.is_empty() { Vec::new() } else { vec![Run { mark: Mark::Plain, text: alt }] },
+                src: src.clone(),
+            }));
+        } else {
+            self.out.push(b);
+        }
+    }
+
+    fn text(&mut self, text: &str, mark: Option<Mark>) {
+        let text = text.replace('\r', "");
+        if let Some((_, alt)) = &mut self.image {
+            // 图片说明文字也照常进段落：段落里还有别的字时，图片就只剩这段文字。
+            alt.push_str(&text);
+        } else if !text.trim().is_empty() {
+            self.words = true;
+        }
+        let mark = mark.unwrap_or_else(|| match self.links.last() {
+            Some(m) => m.clone(),
+            None if self.strong > 0 => Mark::Strong,
+            None if self.emph > 0 => Mark::Emph,
+            None => Mark::Plain,
+        });
+        let Some(b) = self.cur.as_mut() else { return };
+        match b.runs.last_mut() {
+            Some(r) if r.mark == mark => r.text.push_str(&text),
+            _ => b.runs.push(Run { mark, text }),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn blocks_inlines_and_ranges() {
+        // BOM、CRLF、嵌套列表、任务项、引用、单独成段的图片、代码块、公式、双链（代码里的不算）。
+        let s = "\u{feff}# 标题\r\n第一段 **粗** 和 [[猫|小猫]] `[[不算]]`\r\n\r\n- [x] 做饭\r\n  1. 子项\r\n\r\n> 引用 [[狗#a]]\r\n\r\n![图](<a b.png> \"t\")\r\n\r\n```rust\r\nfn a() {}\r\n```\r\n\r\n$$x^2$$\r\n";
+        let bs = parse(s);
+        let kinds: Vec<_> = bs.iter().map(|b| b.kind.clone()).collect();
+        assert_eq!(
+            kinds,
+            vec![
+                Kind::Heading(1),
+                Kind::Para,
+                Kind::Item { depth: 0, number: None, task: Some(true) },
+                Kind::Item { depth: 1, number: Some(1), task: None },
+                Kind::Quote,
+                Kind::Image { dest: "a b.png".into() },
+                Kind::Code { lang: "rust".into() },
+                Kind::Para,
+            ]
+        );
+        assert_eq!(bs[1].runs[3], Run { mark: Mark::Wiki(37..40), text: "小猫".into() });
+        assert_eq!(&s[37..40], "猫");
+        assert_eq!(bs[1].runs[5].mark, Mark::Code);
+        assert_eq!(bs[6].plain(), "fn a() {}");
+        assert_eq!(bs[7].runs, vec![Run { mark: Mark::Math { display: true }, text: "x^2".into() }]);
+        assert!(!blank_between(s, &bs[0], &bs[1]) && blank_between(s, &bs[1], &bs[2]));
+    }
+}
