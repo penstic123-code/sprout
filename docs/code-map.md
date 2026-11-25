@@ -363,7 +363,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/skins/tally.rs` | 24 | 待办卡右上角的清单进度"做完 / 全部"（元信息字样 tag，宋体小字），和标题同一行顶对齐。 |
 | `src/skins/watermark.rs` | 22 | 问题卡右下角一个大号的"？"：正文的字体（宋体），字号 = band，颜色 = fill2（很淡的墨）， |
 | `src/slots.rs` | 193 | 内容槽怎么画（design/visual.md 5.2a）：按皮肤的 slots 顺序从上往下排，放不下就截断——先少画几行，再丢掉后面的槽，不报错。 |
-| `src/space.rs` | 398 | 嵌套空间（design/space-build.md「两层裁剪」）：快照 → 每个空间的子项、局部 R 树、框的几何、合并连线和纸形。 |
+| `src/space.rs` | 399 | 嵌套空间（design/space-build.md「两层裁剪」）：快照 → 每个空间的子项、局部 R 树、框的几何、合并连线和纸形。 |
 | `src/tape.rs` | 47 | 胶带：半透明的一截，两端撕成锯齿，横跨上边中间，按卡片 id 定一个小角度（-5° 到 1°）； |
 | `src/tree.rs` | 67 | 层级和分支（design/space.md 规则 7）：按实例的空间父级（`instance.parent`）算，不看包含关系—— |
 | `src/tree_lines.rs` | 29 | 树状图的父子线（design/space.md 规则 5）：从父卡右边的连接点出发，拐弯接到子卡左边，干净的细墨线（不抖、没有箭头）。 |
