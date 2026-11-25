@@ -1,5 +1,5 @@
 //! 连线：压在节点下面，从面对面的两个连接点出发，走带圆角的横平竖直折线（走法在 route.rs），终点一个箭头。
-//! 干净线条时画标准细线。
+//! 折线（树形结构）和合并线是几何线，干净；稀疏关系的弧线是画的线（[pencil.brush]）。
 
 use std::f32::consts::FRAC_PI_2;
 
@@ -21,7 +21,7 @@ pub struct End {
 }
 
 /// 一条线怎么走和箭头怎么画（屏幕像素，调用方按缩放换算好）：corner、stub 是折线的圆角和拐弯处离终点的距离；
-/// curve > 0 是手画弧线（弯曲程度，0 = 折线）；open = 箭头画成两笔张开的线。
+/// curve > 0 是手画弧线（弯曲程度，0 = 折线）；open = 箭头画成两笔张开的线，否则是实心小三角。
 #[derive(Clone, Copy)]
 pub struct Route {
     pub corner: f32,
@@ -61,24 +61,30 @@ pub fn paint(out: &mut Vec<Prim>, a: &End, b: &End, style: &EdgeStyle, pencil: &
     // 虚线按屏幕像素写；沿线长度按世界单位记（缩放时抖动纹路跟着线走），所以除以缩放。
     let dash = [style.dash[0] / zoom, style.dash[1] / zoom];
     let solid = dash[0] + dash[1] <= 0.0;
-    // 箭头：张开的两笔（长短略不同，像手点上去的），或一笔 V。
-    let wings: Vec<Vec<Point>> = if route.open {
-        [(1.0, 1.0), (0.85, -1.0)].iter().map(|&(k, side)| vec![feather(p1, d, arrow * k, side), p1]).collect()
-    } else {
-        vec![vec![feather(p1, d, arrow, 1.0), p1, feather(p1, d, arrow, -1.0)]]
-    };
+    // 实线的弧线是"画出来的关系"，走画的线 [pencil.brush]（笔压、首尾收细）；折线、合并线是几何线，保持干净。
+    // 点线、虚线（引用、例子、AI 建议）本身就是线型，每一小段再收细就没了，也走干净的笔。
+    let drawn = pencil.drawn();
+    let pencil = if route.curve > 0.0 && solid { &drawn } else { pencil };
+    let pen = Pen { pencil, color, width, dpr, seed };
     if pencil.is_clean() && solid {
         out.push(Prim::Line { points: line.flatten(dpr), color, width });
-        if arrow > 0.0 {
-            out.extend(wings.into_iter().map(|points| Prim::Line { points, color, width }));
-        }
+    } else {
+        pen.line(out, &line, zoom * dpr, dash, 0, [0.0, 0.0]);
+    }
+    if arrow <= 0.0 {
         return Some(pts);
     }
-    let pen = Pen { pencil, color, width, dpr, seed };
-    pen.line(out, &line, zoom * dpr, dash, 0, [0.0, 0.0]);
-    if arrow > 0.0 {
-        for (i, w) in wings.iter().enumerate() {
-            pen.line(out, &polyline(w, false), zoom * dpr, [0.0, 0.0], 1 + i as u32, [0.0, 0.0]);
+    // 箭头：一个实心小三角；或张开的两笔（长短略不同，像手点上去的）。
+    if !route.open {
+        out.push(Prim::Poly { rings: vec![vec![feather(p1, d, arrow, 1.0), p1, feather(p1, d, arrow, -1.0)]], color });
+        return Some(pts);
+    }
+    for (i, &(k, side)) in [(1.0, 1.0), (0.85, -1.0)].iter().enumerate() {
+        let wing = [feather(p1, d, arrow * k, side), p1];
+        if pencil.is_clean() {
+            out.push(Prim::Line { points: wing.to_vec(), color, width });
+        } else {
+            pen.line(out, &polyline(&wing, false), zoom * dpr, [0.0, 0.0], 1 + i as u32, [0.0, 0.0]);
         }
     }
     Some(pts)

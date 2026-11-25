@@ -303,7 +303,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | 文件 | 行数 | 说明 |
 |---|---|---|
 | `src/basis.rs` | 74 | 只随（主题版本、快照版本）变的派生数据：区域和实例的样式覆盖、每个节点的内容槽、层级树、树的配色。 |
-| `src/board.rs` | 629 | 白板这一帧：快照 + 视口 + 主题 → 绘制清单。 |
+| `src/board.rs` | 657 | 白板这一帧：快照 + 视口 + 主题 → 绘制清单。 |
 | `src/budget.rs` | 29 | 连线预算（roadmap P6 包 ⑥）：屏幕上同时画的连线有上限（主题 [edge] budget）。 |
 | `src/components/mod.rs` | 39 | 组件注册表（design/extending.md）：加一种组件 = 新建 `components/<名>.rs` + 在 ALL 里加一行 + 主题加 `[component.<名>]`。 |
 | `src/components/progress.rs` | 66 | 进度组件怎么画（roadmap P5 包 ②）：一张小卡，标题一行；有明确分母时右上角写"2 / 5"、下面一条进度条， |
@@ -312,9 +312,9 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/cull.rs` | 42 | 白板的后台缓存（roadmap P8 包 ①、design/space-build.md「两层裁剪」）：嵌套空间（space.rs）和只随快照、主题变的派生数据（basis.rs）。 |
 | `src/doodle.rs` | 54 | 线描小图标（主题 [doodle.*]）怎么画：和卡片边框同一支笔（pencil.rs），所以整个程序看着是一个人画的。 |
 | `src/draw.rs` | 88 | 绘制清单：渲染器唯一认识的东西。坐标全是屏幕物理像素，颜色是算好的 sRGB 0–1。 |
-| `src/edge.rs` | 135 | 连线：压在节点下面，从面对面的两个连接点出发，走带圆角的横平竖直折线（走法在 route.rs），终点一个箭头。 |
+| `src/edge.rs` | 141 | 连线：压在节点下面，从面对面的两个连接点出发，走带圆角的横平竖直折线（走法在 route.rs），终点一个箭头。 |
 | `src/edge_hit.rs` | 58 | 建议关系线的命中：上一帧画出来的建议线（屏幕坐标），鼠标离哪条最近、又在容差内。 |
-| `src/frame.rs` | 111 | 枢纽的两种形态（design/space.md 规则 1、2、7；样子全在主题 [frame]）：展开的框、收起的卡。 |
+| `src/frame.rs` | 124 | 枢纽的两种形态（design/space.md 规则 1、2、7；样子全在主题 [frame]）：展开的框、收起的纸叠。 |
 | `src/highlight.rs` | 16 | 马克笔一笔：压在一行字下面的一道色块，略斜、两头不齐（手划过去的）。 |
 | `src/hit.rs` | 45 | 命中检测：屏幕点、屏幕框落在哪些节点上。按上一帧画出来的矩形建 R 树， |
 | `src/ink/fit.rs` | 79 | 笔迹的采样、平滑、曲线拟合（规则，不画）。拖动时 `push` 按间距取点；抬笔时 `finish` 平滑再简化（Ramer–Douglas–Peucker）， |
@@ -323,7 +323,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/ink/mod.rs` | 73 | 手绘（design/ink.md）：快照里的笔迹 + 界面里正在画的那一笔 → 图元。规则在 fit.rs（采样、平滑、拟合）、 |
 | `src/ink/paint.rs` | 111 | 一条笔迹 → 图元（design/ink.md）。控制点先换成屏幕坐标，再用 Catmull-Rom 按屏幕长度细分（放大不出折角）， |
 | `src/ink/snap.rs` | 87 | 形状辅助（规则，不画；design/ink.md「好画」）：抬笔后认形状，认出来就换成 kb-domain shape.rs 的标准形状。 |
-| `src/lib.rs` | 39 | 快照 + 视口 + 主题 → 绘制清单（architecture.md 第 4 节）。这里不出现颜色、尺寸、时长的字面量， |
+| `src/lib.rs` | 40 | 快照 + 视口 + 主题 → 绘制清单（architecture.md 第 4 节）。这里不出现颜色、尺寸、时长的字面量， |
 | `src/lod.rs` | 33 | 语义缩放的级别规则（design/visual.md 5.3）：纯函数，（缩放、阈值、上一级）→ 这一级。 |
 | `src/looks.rs` | 34 | 目标样式的缓存：一万个实例只有几十种（类型、覆盖、树配色、状态、界面状态）组合，合并只做几十次 |
 | `src/measure.rs` | 104 | 折行：按字号估宽度、折行、超出最大行数时末尾加省略号。规则同实验室 lab/text.js |
@@ -334,6 +334,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/path.rs` | 252 | 标准几何：轮廓 = 一串首尾相接的直线段和圆弧。填充和铅笔描边都从同一份轮廓来， |
 | `src/pencil.rs` | 223 | 铅笔笔触：把一条标准轮廓画成 1–3 遍细线。每遍有固定的小错位和更淡的颜色， |
 | `src/route.rs` | 35 | 连线怎么走（规则，不画；design/visual.md「连线和关系」）。 |
+| `src/sheet.rs` | 36 | 一张纸（visual-language.md「纸卡片」共同规则）：环境影、接触影、纸色、扫描纸纹、纸边。 |
 | `src/skins/backs.rs` | 29 | 叠放卡组：后面露出两张往右上错开的卡（填 fill2），代表一组。错开的距离是 band。 |
 | `src/skins/band.rs` | 41 | 色带页眉：顶部一条 band 高的实心带（fill2，跟着上边圆角），标题反白写在带里（字色取卡片底色）——编辑排版里的栏目条。 |
 | `src/skins/brushline.rs` | 21 | 想法卡标题下的一笔：红色（accent）、有笔压的画的线（[pencil.brush]），长度是标题这一行字宽的 0.6， |
@@ -343,7 +344,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/skins/tally.rs` | 24 | 待办卡右上角的清单进度"做完 / 全部"（元信息字样 tag，宋体小字），和标题同一行顶对齐。 |
 | `src/skins/watermark.rs` | 22 | 问题卡右下角一个大号的"？"：正文的字体（宋体），字号 = band，颜色 = fill2（很淡的墨）， |
 | `src/slots.rs` | 189 | 内容槽怎么画（design/visual.md 5.2a）：按皮肤的 slots 顺序从上往下排，放不下就截断——先少画几行，再丢掉后面的槽，不报错。 |
-| `src/space.rs` | 267 | 嵌套空间（design/space-build.md「两层裁剪」）：快照 → 每个空间的子项、局部 R 树、框的几何、合并连线和纸形。 |
+| `src/space.rs` | 270 | 嵌套空间（design/space-build.md「两层裁剪」）：快照 → 每个空间的子项、局部 R 树、框的几何、合并连线和纸形。 |
 | `src/tape.rs` | 47 | 胶带：半透明的一截，两端撕成锯齿，横跨上边中间，按卡片 id 定一个小角度（-5° 到 1°）； |
 | `src/tree.rs` | 67 | 层级和分支（design/space.md 规则 7）：按实例的空间父级（`instance.parent`）算，不看包含关系—— |
 | `src/ui.rs` | 65 | 界面传给白板的临时状态（选中、拖动中的偏移、框选框、正在编辑谁），以及白板回给界面的编辑框位置。 |
@@ -416,7 +417,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/lib.rs` | 20 | 主题：读主题文件，分层合并，算出最终样式（design/visual.md 5.1、5.2）。 |
 | `src/load.rs` | 107 | 加载：内置默认主题在最下面，用户文件一层层盖上去，合并成一棵 TOML 树后再换 token、转类型。 |
 | `src/style.rs` | 283 | 节点样式的字段表。加一个外观字段只改这里（design/visual.md 5.6）： |
-| `src/theme.rs` | 592 | 主题的结构和"算出最终样式"（design/visual.md）。 |
+| `src/theme.rs` | 585 | 主题的结构和"算出最终样式"（design/visual.md）。 |
 | `src/watch.rs` | 24 | 热重载的"看文件"：后台线程定时比较修改时间，变了就回调（plan.md 5.5）。 |
 | `tests/merge.rs` | 62 | 主题合并：用户层盖内置层、token 替换、色板引用、层顺序（区域 → 类型 → 实例 → 状态）。 |
 

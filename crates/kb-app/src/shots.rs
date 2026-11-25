@@ -171,7 +171,7 @@ pub fn map(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
     let half = theme.transition("unfold").ms as f64 / 2000.0;
     for size in SIZES {
         for (depth, &here) in path.iter().enumerate() {
-            let zooms: &[f64] = if depth == 0 { &[0.04, 0.12, 0.3, 0.5] } else { &[0.2, 0.45, 0.9, 1.6] };
+            let zooms: &[f64] = if depth == 0 { &[0.04, 0.12, 0.3, 0.5] } else { &[0.2, 0.45, 0.58, 0.9, 1.6] };
             for &zoom in zooms {
                 let v = local_view(snap, here, path.get(depth + 1).copied().flatten(), size, zoom);
                 shoot_in(&mut s, &format!("{}x{}-d{depth}-z{zoom}", size.0, size.1), &theme, space, here, &[(v, 0.0)]);

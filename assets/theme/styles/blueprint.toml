@@ -90,19 +90,19 @@ color = "#DCE8F466"
 [edge.semantic]
 color = "#DCE8F499"
 [edge.supports]
-color = "#CFE6DDBB"
+color = "#DCE8F499"
 [edge.contradicts]
 color = "#F0B8A8BB"
 [edge.depends_on]
-color = "#D6E4F0BB"
+color = "#DCE8F499"
 [edge.causes]
-color = "#F0D2B8BB"
+color = "#DCE8F499"
 [edge.example]
 color = "#B9CADABB"
 [edge.extends]
-color = "#B9CADABB"
+color = "#DCE8F499"
 [edge.uses]
-color = "#F0E2A8BB"
+color = "#DCE8F499"
 [edge.contains]
 color = "#DCE8F477"
 [edge.spatial_parent]

@@ -36,9 +36,6 @@ lift   = 0
 shadow = { blur = 0, dy = 0, color = "#00000000" }
 edge   = { width = 3 }
 
-[node.label]
-fill   = "@mid"
-stroke = { color = "$ink", width = 1.5 }
 [node.card]
 fill   = "@mid"
 fill2  = "@bg"
@@ -93,19 +90,19 @@ width = 1.4
 color = "#2A272399"
 width = 1.6
 [edge.supports]
-color = "#56704CCC"
+color = "#2A272399"
 [edge.contradicts]
 color = "#B4533CCC"
 [edge.depends_on]
-color = "#3F5F8ACC"
+color = "#2A272399"
 [edge.causes]
-color = "#B4533CCC"
+color = "#2A272399"
 [edge.example]
 color = "#55504ACC"
 [edge.extends]
-color = "#3F5F8ACC"
+color = "#2A272399"
 [edge.uses]
-color = "#B8862BCC"
+color = "#2A272399"
 [edge.contains]
 color = "#2A272377"
 width = 2

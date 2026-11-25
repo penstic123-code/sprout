@@ -72,6 +72,8 @@ zoom_start = 0.5
 [lod]
 label_to_card = 0.62
 hysteresis    = 0.03
+# 远看的纸形（字看不清，[frame] readable）上，标签级的标题画成淡墨条：[浓度, 粗细占字号几成]。
+greek         = [0.42, 0.3]
 
 # 线分两类（visual-language.md「线」）：几何线（纸边、框、控件、细线）干净，没有抖动、出头、粗细起伏；
 # 画的线（插画、清单的方框和勾、想法卡标题下那一笔）在 [pencil.brush]，有笔压、首尾收细。kb-scene/src/pencil.rs 画两者。
@@ -126,21 +128,19 @@ mark    = { size = [9, 0.75], gap = 4, color = "$ink" }
 [state.faded]
 opacity = 0.12
 
+# 标签级是同一张纸：纸的大小、纸色、圆角、纸边、接触影、纸纹、歪斜都取这张卡在卡片级的样子（kb-scene board.rs same_paper），
+# 这里只写纸上的字和状态：一到两行手写展示级标题，正文和元信息隐去。远看的纸形把这几行标题画成淡墨条（[lod] greek）。
 [node.label]
-fixed     = 1
-size      = [116, 26]
-radius    = 13
-padding   = 10
+fixed     = 0
+padding   = 16
 band      = 0
-fill      = "$card"
-fill2     = "@mid"
-accent    = "@mid"
-fill_mode = "solid"
+fill2     = "$card2"
+accent    = "$red"
 stroke    = { color = "$ink", width = 0, dash = [] }
-shadow    = { blur = 6, dy = 2, color = "#3A2E1A2A" }
-title     = { size = 13, weight = 400, color = "$ink", opacity = 1, line_height = 1.3, max_lines = 1, font = "$font_note" }
-body      = { size = 12, weight = 400, color = "$ink2", opacity = 0, line_height = 1.5, max_lines = 0, font = "$font_body" }
-tag       = { size = 10, weight = 500, color = "@line", opacity = 0, line_height = 1.2, max_lines = 1, font = "$font_body" }
+shadow2   = { blur = 9, dy = 3, color = "#1A191712" }
+title     = { size = 22, weight = 400, color = "$ink", opacity = 1, line_height = 1.35, max_lines = 2, font = "$font_title" }
+body      = { size = 12.5, weight = 400, color = "$ink2", opacity = 0, line_height = 1.7, max_lines = 0, font = "$font_serif" }
+tag       = { size = 10, weight = 400, color = "$ink3", opacity = 0, line_height = 1.3, max_lines = 1, font = "$font_serif" }
 tape      = { size = [0, 0], color = "$clear" }
 lift      = 0
 scale     = 1
@@ -216,7 +216,7 @@ slots = ["title", "items", "sub", "formula", "body", "source", "count", "tag"]
 [skin.header-band]
 name  = "色带"
 decor = ["band"]
-slots = ["sub", "image", "items", "formula", "body", "source", "count", "tag"]
+slots = ["title", "sub", "image", "items", "formula", "body", "source", "count", "tag"]
 card  = { size = [220, 160], band = 30, fill2 = "$ink" }
 
 # 引文：没有标题在上；左上一个红色引号（宋体），宋体大字正文从右下排开，四周大留白；出处在下。第二种纸。
@@ -351,8 +351,8 @@ spacing = 260
 tree = [440, 260]
 
 # 树的配色（design/visual.md「树的配色」）：中心主题用区域的色板；顶层分支按 tints 的顺序各取一个色板，
-# 下面的卡继承它。root / branch / leaf 是三种位置在 dot / label / card 三级上各自的差异，盖在区域覆盖之后、实例覆盖之前。
-# 点级只换色板（点用线色，分支和后代颜色一致）；标签级、卡片级中心主题和分支用中间色，后代用浅底。
+# 下面的卡继承它。root / branch / leaf 是三种位置在 label / card 两级上各自的差异，盖在区域覆盖之后、实例覆盖之前。
+# 色板的 bg / mid 都是纸，所以换色板只换元信息行那个小点的颜料墨色；层级靠纸的大小和标题字号，不靠颜色。
 [tree]
 tints  = ["sage", "clay", "fog", "oat", "rose", "lilac"]
 root   = { card = { title = { size = 22 } } }
@@ -366,80 +366,79 @@ budget = 150
 # 鼠标离建议线多近（屏幕像素）算悬停，出确认 / 拒绝按钮。
 hover = 6
 # 连线走横平竖直的折线（kb-scene route.rs）：拐角圆角半径、拐弯处离终点多远，世界单位。
-corner = 14
+corner = 3
 stub   = 36
-# 稀疏的连线（reference、语义关系）是手画弧线：curve = 弯曲程度，0 = 折线；箭头是两笔张开的线；连线上的小字用手写体。
-# 树形结构（contains、spatial_parent）仍走上面的折线。
+# 稀疏的连线（reference、语义关系）是手画弧线（画的线，走 [pencil.brush]）：curve = 弯曲程度，0 = 折线；
+# 箭头是一个实心小三角；连线上的小字是元信息级的宋体。树形结构（contains、spatial_parent）走上面的折线，是几何线。
+# 颜色只用墨色几档：确认的关系同一种墨线，靠线上的字区分类型；只有矛盾是朱红（全图唯一红色的线）。
 curve      = 0.22
-arrow_open = true
-note_font  = "$font_note"
+arrow_open = false
+note_font  = "$font_serif"
 # AI 提议、等用户确认的关系：同类型的颜色更淡、换成虚线。被拒绝的不画。
 [edge.status.suggested]
-alpha = 0.55
-dash  = [5, 5]
+alpha = 0.5
+dash  = [4, 4]
 # 跨框的关系在两个子项之间合成一条线（design/space.md 规则 4）：一条时 width 宽，条数每翻一倍加 grow；不写数字。
 [edge.bundle]
-color = "#2A272440"
-width = 2
-grow  = 1.6
+color = "#1A191738"
+width = 1.5
+grow  = 1
 [edge.reference]
-color  = "#2A272459"
-width  = 1
+color  = "#1A191766"
+width  = 0.75
 arrow  = 0
-dash   = [3, 4]
+dash   = [1.5, 3]
 weight = 1
 [edge.semantic]
-color  = "#2A2724A6"
-width  = 1.2
-arrow  = 7
+color  = "#1A1917B3"
+width  = 1.25
+arrow  = 5
 weight = 2
 [edge.supports]
-color  = "#2A2724CC"
-width  = 1.5
-arrow  = 7
+color  = "#1A1917B3"
+width  = 1.25
+arrow  = 5
 weight = 3
 [edge.contradicts]
-color  = "#E0705AE6"
-width  = 1.5
-arrow  = 7
-dash   = [6, 4]
+color  = "$red"
+width  = 1.25
+arrow  = 5
 weight = 3
 [edge.depends_on]
-color  = "#2A2724CC"
-width  = 1.4
-arrow  = 8
+color  = "#1A1917B3"
+width  = 1.25
+arrow  = 5
 weight = 2.5
 [edge.causes]
-color  = "#2A2724CC"
-width  = 1.4
-arrow  = 8
+color  = "#1A1917B3"
+width  = 1.25
+arrow  = 5
 weight = 2.5
 [edge.example]
-color  = "#2A272499"
-width  = 1.2
-arrow  = 6
+color  = "#1A191780"
+width  = 0.75
+arrow  = 5
 dash   = [1.5, 3]
 weight = 1.5
 [edge.extends]
-color  = "#2A2724A6"
-width  = 1.2
-arrow  = 7
+color  = "#1A1917B3"
+width  = 1.25
+arrow  = 5
 weight = 2
 [edge.uses]
-color  = "#2A2724A6"
-width  = 1.2
-arrow  = 7
+color  = "#1A1917B3"
+width  = 1.25
+arrow  = 5
 weight = 2
 [edge.contains]
-color  = "#2A272445"
-width  = 1.6
+color  = "#1A191738"
+width  = 0.75
 arrow  = 0
 weight = 1.2
 [edge.spatial_parent]
-color  = "#2A272433"
-width  = 1
+color  = "#1A191726"
+width  = 0.75
 arrow  = 0
-dash   = [2, 5]
 weight = 0.5
 
 # 节点状态的外观（盖在实例覆盖之后、悬停选中之前）。草稿：虚线框、淡一点；
@@ -1062,26 +1061,28 @@ body  = { size = 17, weight = 600, color = "$ink", opacity = 1, line_height = 1.
 [ui.page_ink_orphan]
 opacity = 0.32
 
-# 枢纽（design/space.md 规则 1–3、7）：日式编辑排版 + 纸张质感——方角、细墨线不抖、哑光纸、贴着桌面的淡接触影，
-# 纸白 + 墨黑 + 一点朱红，不用糖果淡彩。展开是一张更大的纸（细线框），名字是左上角边线上的一行小字（不垫彩色胶囊）；
-# 收起是一张盖满框位置的纸，后面叠着几张错开的纸（B），或只有名字和数量（A：collapsed = "name"）。字号是屏幕像素。
+# 枢纽（design/space.md 规则 1–3、7）：和卡片同一种语言——纸白、墨黑、一点朱红，方角、细线不抖。
+# 展开是垫在卡下面的一张大垫纸（比桌面亮一档、比卡片暗，卡在上面亮出来），细线框；名字是左上角线外的一行小号宋体栏目名（ink2），不垫底、不压线。
+# 收起是这张卡自己的纸（卡片级的纸色、纸边、两层贴面影、纸纹，kb-scene sheet.rs）盖满框的位置，后面叠着几张错开、微歪的第二种纸（B），
+# 或只有一张纸（A：collapsed = "name"）；名字用卡片级的手写标题字，纸小写不下时用框名的小号宋体写在纸下（像图注，不比纸宽）；
+# 数量是右下角一个朱红宋体数字。字号、错开的距离是屏幕像素；错开的距离最多是纸短边的 spread 倍。
 # readable：卡片级标题在屏幕上有这么多像素就算看得清——框里的看得清就展开，卡自己看不清就只画纸形（同一个数）。
 # enter / exit：框盖满视口且短边是视口的 enter 倍 → 进入；当前框缩到视口的 exit 倍以下 → 退出（相机换算归界面）。
 [frame]
 radius     = 1
 dash       = [0, 0]
-stroke     = { color = "#2A272466", width = 0.8 }
+stroke     = { color = "$ink4", width = 0.75 }
 hand       = false
-fill       = "#FCFBF7"
-label      = { size = 15, weight = 400, color = "$ink", opacity = 1, line_height = 1.3, max_lines = 2, font = "$font_note" }
-tab        = { fill = "$paper", pad = [7, 2] }
+fill       = "#F4F4F1"
+label      = { size = 12, weight = 400, color = "$ink2", opacity = 1, line_height = 1.3, max_lines = 1, font = "$font_serif" }
+tab        = { pad = [0, 6] }
 readable   = 9
 hysteresis = 1.2
 tall       = 33
 enter      = 1.15
 exit       = 0.35
 collapsed  = "stack"
-stack      = { fill = "#FCFBF7", back = "#ECE8DF", backs = 2, offset = 3, radius = 1, pad = 10, shadow = { blur = 3, dy = 1, color = "#2A27241F" }, count = { size = 11, weight = 400, color = "#C8402E", opacity = 1, line_height = 1, max_lines = 1, font = "$font_note" } }
+stack      = { back = "$card2", backs = 2, offset = 4, spread = 0.06, pad = 12, count = { size = 15, weight = 600, color = "$red", opacity = 1, line_height = 1, max_lines = 1, font = "$font_serif" } }
 
 # ── 线描图标：24 网格的 SVG 路径。ink 是描墨线的路径（走 [pencil.brush]），paper 是形状里面的白纸，solid 是实心墨块，
 #    knock 是在实心墨上挖出的白，tint 是填所在框 @mid 的色块。每个子路径以绝对坐标 M 开头。卡片不再用图标（visual-language.md「纸卡片」），这里只剩界面图标。

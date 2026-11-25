@@ -3,7 +3,7 @@
 //! 级别切换、悬停、换主题都只是目标变了，没有各自的动画代码（design/visual.md）。
 //! 只画两层（design/space.md 规则 3、space-build.md「两层裁剪」）：当前空间按视口查出的第一层，
 //! 和第一层里展开的框的子项（第二层，里面的框一律收起）。每一层按自己的有效缩放（缩放 × 累积比例）定级别；
-//! 字看不清的卡只画后台备好的纸形。和数据量成正比的（建 R 树、合并连线、解析内容）都在后台缓存里（cull.rs）：
+//! 字看不清的卡只画后台备好的纸形（同一张纸，标题画成淡墨条），远近都是一张张纸，不缩成色块。和数据量成正比的（建 R 树、合并连线、解析内容）都在后台缓存里（cull.rs）：
 //! `Board::new` 当场重建（离屏截图），`background` 之后交给调用方在后台线程上跑（`take_job` / `install`），
 //! 没做好之前照旧画上一份缓存和它的快照。
 
@@ -14,7 +14,7 @@ use std::{
 
 use kb_domain::{Id, RelationKind, RelationStatus, Snapshot, Status};
 use kb_motion::{Motion, ease::lerp};
-use kb_theme::{Lod, NodeStyle, Theme};
+use kb_theme::{Lod, NodeStyle, Rgba, ShadowStyle, Theme};
 
 use crate::{
     budget::{self, Candidate},
@@ -29,7 +29,8 @@ use crate::{
     node::NodeView,
     paper,
     pencil::Pen,
-    space::{Config, Spaces},
+    sheet,
+    space::{Config, Item, Spaces},
     ui::{EditBox, Ui},
     viewport::Viewport,
 };
@@ -370,7 +371,8 @@ impl Board {
             let inst = &snap.instances[item.inst];
             let rect = to_rect(at, item.size);
             let space = item.frame.expect("展开的是框");
-            let pv = Pivot { rect, name: &snap.nodes[&item.node].title, count: sp.spaces[space].children.len(), tint: tint_of(space), opacity: p, dpr, seed: inst.id.seed() };
+            let paper = &sp.papers[item.paper as usize];
+            let pv = Pivot { rect, name: &snap.nodes[&item.node].title, count: sp.spaces[space].children.len(), tint: tint_of(space), paper, opacity: p, dpr, seed: inst.id.seed() };
             frame::open(&mut bodies, &pv, theme);
             frame::tab(&mut tabs, &pv, theme);
             rects.push((inst.id, rect));
@@ -395,7 +397,8 @@ impl Board {
                 if !overlaps(rect, screen) {
                     continue;
                 }
-                let pv = Pivot { rect, name: &node.title, count: sp.spaces[space].children.len(), tint: tint_of(space), opacity: p.alpha * fade, dpr, seed: inst.id.seed() };
+                let paper = &sp.papers[item.paper as usize];
+                let pv = Pivot { rect, name: &node.title, count: sp.spaces[space].children.len(), tint: tint_of(space), paper, opacity: p.alpha * fade, dpr, seed: inst.id.seed() };
                 frame::closed(if hovered == Some(inst.id) { &mut top } else { &mut items }, &mut tabs, &pv, theme);
                 if !faded {
                     rects.push((inst.id, rect));
@@ -404,15 +407,13 @@ impl Board {
                 continue;
             }
             // 字看不清：只画纸形，不合并样式。
+            let paper = &sp.papers[item.paper as usize];
             if title_px(p.k) < fr.readable as f64 {
-                let paper = &sp.papers[item.paper as usize];
                 let rect = to_rect(p.at, [paper.size[0] as f64 * p.k, paper.size[1] as f64 * p.k]);
                 if !overlaps(rect, screen) {
                     continue;
                 }
-                let [r, g, b, a] = paper.fill.0;
-                let radius = paper.radius * (zoom * p.k) as f32 * dpr;
-                items.push(Prim::Fill { rect, radius, color: [r, g, b, a * p.alpha * fade] });
+                far(&mut items, rect, paper, item, sp, theme, (zoom * p.k) as f32 * dpr, dpr, p.alpha * fade);
                 if !faded {
                     rects.push((inst.id, rect));
                 }
@@ -422,7 +423,10 @@ impl Board {
             let eff = zoom * p.k;
             let lvl = p.lvl;
             let hover = hovered == Some(inst.id);
-            let (target, skin, _) = look(&mut looks, theme, lvl, basis, inst, node, [hover, ui.selected.contains(&inst.id), faded]);
+            let (mut target, skin, _) = look(&mut looks, theme, lvl, basis, inst, node, [hover, ui.selected.contains(&inst.id), faded]);
+            if lvl == Lod::Label {
+                same_paper(&mut target, paper);
+            }
             let center = view.to_screen(p.at).map(|v| v as f32);
             let mut nv = NodeView {
                 style: &target,
@@ -617,6 +621,30 @@ impl Board {
         self.drawn = drawn;
         let animating = self.motion.sweep() | self.shift.sweep() | self.unfold.sweep() | waiting;
         Frame { list: DrawList { background: theme.global.background.0, items }, edit, animating, enter, exit }
+    }
+}
+
+/// 标签级是同一张纸：纸本身（大小、纸色、圆角、纸边、接触影、纸纹、歪斜）取这张卡在卡片级的样子，
+/// 纸上的字和状态（悬停、选中的环境影、上浮、裁切线）按 [node.label]。换级时纸不变，只是字在变（kb-motion 过渡）。
+fn same_paper(t: &mut NodeStyle, card: &NodeStyle) {
+    (t.size, t.radius, t.fill, t.fill_mode, t.grain, t.edge, t.shadow, t.tilt) = (card.size, card.radius, card.fill, card.fill_mode, card.grain, card.edge, card.shadow, card.tilt);
+}
+
+/// 远看的纸形：同一张纸，纸边和接触影按屏幕像素（unit = dpr），不铺纸纹、不要环境影（这么小看不出，只会糊成一圈）；
+/// 标签级标题折出的每一行画成一条淡墨条，长短和那行字一样——远看是写着字的纸，不是色块。k：世界单位到屏幕像素。
+#[allow(clippy::too_many_arguments)]
+fn far(out: &mut Vec<Prim>, rect: Rect, paper: &NodeStyle, item: &Item, sp: &Spaces, theme: &Theme, k: f32, dpr: f32, opacity: f32) {
+    let bare = NodeStyle { grain: Rgba::default(), shadow2: ShadowStyle::default(), ..*paper };
+    sheet::paint(out, rect, &bare, paper.fill, &theme.pencil, dpr, opacity, 0);
+    let (label, [ink, thick]) = (&sp.label, theme.lod.greek);
+    let t = &label.title;
+    let [r, g, b, a] = t.color.0;
+    let color = [r, g, b, a * t.opacity * ink * opacity];
+    let (line, h) = (t.size * t.line_height * k, t.size * thick * k);
+    let (x, y) = (rect[0] + label.padding * k, rect[1] + label.padding * k + (line - h) / 2.0);
+    for (i, w) in item.greek.iter().enumerate() {
+        let top = y + line * i as f32;
+        out.push(Prim::Fill { rect: [x, top, x + w * k, top + h], radius: 0.0, color });
     }
 }
 
