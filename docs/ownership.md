@@ -28,12 +28,12 @@
 | 派生表：检索向量 | 算：kb-retrieval 后台线程（`worker.rs`）；写：kb-store 写入线程（`embedding.rs`，经 `Job::Vectors`） | 搜索走只读连接 | `VectorStore::put_vectors`，只有检索线程调 | 快照发布后通知检索线程，合并成一次再算 | SQLite `embedding`（可重建） |
 | 主题文件 | 人（开发者改 `assets/theme/`，用户改 `.kb/theme.toml`）；程序不写 | 界面线程持有当前 `Theme` | kb-theme 轮询线程（`watch.rs`）看到修改时间变了 → `Changed::Theme` → 界面线程 `themes.rs` 重新加载、换上（版本号加一） | 一帧开头处理事件时 | `assets/theme/*.toml`、`.kb/theme.toml` |
 | 单个实例、区域的外观覆盖 | 同"实例、区域"一行；覆盖文本的改法归 kb-theme（`patch_text.rs`） | 快照 | `style` | 写入第 3 步 | SQLite `instance`、`region` 的样式列 |
-| 设置 | 未裁决，见第 2 节 | 现在六处各自读盘 | 换模型、改整理时间：命令线程 → kb-ai `settings.rs` → `kb_settings::set` | 不固定 | `.kb/settings.toml`（默认值编进程序） |
-| 当前空间（进了哪些框） | 未裁决，见第 2 节 | — | — | 一帧的相机更新 | 内存，不存盘 |
+| 设置 | 已裁决，包 19：命令线程（kb-app ops.rs Worker，经 Ai 持有一份 Arc<Settings>） | （包 19 前）六处各自读盘 | 启动读一次（kb-command 在 vault.rs，kb-ai 与 [link] 在 Ai::reload），改设置（换模型、改整理时间）写完再重读；界面经 Reply::Opened / Reply::Ai 拿同一份，不读盘；写是 settings.toml.tmp + rename，只有 NotFound 才当没有文件 | 不固定 | `.kb/settings.toml`（默认值编进程序） |
+| 当前空间（进了哪些框） | kb-app `Camera.path`（camera.rs），白板每帧经 `Board::frame` 收 `here`（包 18） | — | — | 一帧的相机更新 | 内存，不存盘 |
 | 视口、相机路径 | 界面线程（kb-app `camera.rs`） | 界面 | 进出框只有 `camera.rs` 一个入口；飞相机的插值交给 kb-motion | 一帧的相机更新 | 内存，不存盘 |
 | 后台计算结果（裁剪缓存、聚焦排布、聊天预览、视图出数、媒体探测） | 各自的后台线程（`background.rs`，一处一条） | 界面每帧不等锁地取 | 界面只交"最新的一份输入"，中间被盖掉的丢掉 | 界面交出后若干帧；没好之前画上一份 | 内存（ArcSwap） |
 | 位图缓存 | kb-render `images.rs`（渲染器持有，解码线程只解码） | 渲染器 | 每帧查表，缺的按 src 前缀交给像素来源：文件给解码线程，`page:` 给 kb-reader 文档线程（来源由 kb-app 注册） | 一帧的绘制；帧末淘汰 | 内存 |
-| 每日整理的上次日期 | kb-ai `organize_due.rs`，在整理定时器线程上 | 同一线程 | 跑完一次整理写一次 | 定时器到点 | `.kb/organize-last` |
+| 每日整理的上次日期 | kb-ai `organize_due.rs`，在命令线程上（定时检查时） | 同一线程 | 跑完一次整理写一次 | 定时器到点 | `.kb/organize-last` |
 | API 密钥 | kb-ai（命令线程上调） | 命令线程 | 存密钥的请求经命令线程 | 请求时 | Windows 凭据管理器，不进文件 |
 | 收集盒（P11c，[design/inbox.md](design/inbox.md)） | 没有自己的数据：= 存好的查询 `[views.inbox]`（没摆到白板上的非主题卡），主人是 kb-command `query.rs` | 任何人 `query { view: "inbox" }` | 进盒 = 建一张不摆的卡（`create`、不带位置的 `attach`、导入）；出盒 = `place` | 每次查询现算 | 不存 |
 | 卡本身的查询键（`created`、`updated`、`boards`、`topics` 等） | kb-command `query.rs`；登记只在 [design/properties.md](design/properties.md)「卡本身的键」 | 查询、视图出数 | 加键改那张表和 `query.rs`，别的设计只链过去 | 查询时现算 | 不存 |
@@ -59,10 +59,9 @@
 
 还有两个主人、或主人不清楚的。修好一条就把它挪进第 1 节的表。
 
-1. **当前空间**：kb-app 的 `Camera.path` 和 kb-scene 的 `Board.space`（经 `set_space` 同步）各存一份，界面有的地方读这个、有的读那个；`Bar.space` 又是一份。裁决：`Camera.path` 是唯一来源，白板每帧收 `here`。施工在 [roadmap.md](roadmap.md) 包 18。
-2. **设置**：kb-app 里六处各自读 `settings.toml`（有的在界面线程上），整理定时器每次检查也重读；写是 `fs::write` 直接覆盖，读失败一律当没有文件。裁决：命令线程持有唯一一份，改了发 `Reply::Settings`，界面和定时器只读这一份；写改成原子写。施工在 [roadmap.md](roadmap.md) 包 19。
-3. **整理定时器是第二条会写库的 kb-app 线程**：它在自己线程上跑整理，经命令层写入，跑完再把操作交给命令线程记撤销。写入本身仍由写入线程串行，不会错乱，但"谁在什么时候发起写入"有两处。裁决：并进命令线程的 `recv_timeout`，和包 19 一起做。
-4. **一帧里有好几个 kb-ui `Ui`**：各层各自 `Ui::new`，命中靠各层的 `over` 和避让名单拼。裁决：一帧一个 `Ui`，命中表归 kb-ui。施工在 [roadmap.md](roadmap.md) 包 17。
+1. **当前空间**：已裁决（包 18）。唯一来源是 `Camera.path`；`Board::frame(snap, view, here, theme, ui, now)` 每帧收 here，白板、工具条都不存；聚焦、树状图、搜索挂在白板页面（board_page.rs）上，按 `camera.here()` 取结果；settle 并进 Interact。
+2. **整理定时器**：已并进命令线程（包 19）：`recv_timeout(30 秒)` 超时检查到点，整理在命令线程上跑，期间别的请求排队。
+3. **一帧里有好几个 kb-ui `Ui`**：已裁决，已做（包 17）：一帧一个 Ui，命中表归 kb-ui（hits.rs）；kb-app 只定层序（layers.rs 的 Layer 常量）。
 5. **主题重新加载在界面线程上读盘**：`Changed::Theme` 到了以后，界面线程自己读文件、合并。主人是清楚的（界面线程持有 `Theme`），但读盘违反不卡顿规则。未排包；修法是在轮询线程里加载好，界面只换指针。
 6. **双链索引 `edge_index` 只写不读**：写入线程每次都维护它，程序里没有读它的语句（[system-map.md](system-map.md) 第 4 段）。要么有人用它，要么删掉；未排包，交给下一次存储相关的包核实。
 

@@ -1,10 +1,11 @@
 # 聊天和 AI
 
 - 消息是有序内容块：`TextBlock`、`CanvasRef { canvas_id, rev }`、`ComponentRef { component_id, rev, kind }`（旧库里的 `progress_ref` 照样读，当作进度）。新块类型以后加在 `kb-domain/src/block.rs`。已有：Text、CanvasRef、ToolUse、ToolResult、Thinking（模型的思考块要原样回传）、Proposal（整理留下的待确认，不发给模型）。
+- `Context { text }`：用户发话时附在消息最前面的白板概要，只给模型看，界面不画；provider 当作文字块发出去。第一次、换了白板、上次的完整概要已不在请求里时，以「白板（完整）」开头；其余只发变化，以「白板变化」开头，每行 `+ ` 新增、`- ` 去掉；没变化不附。
 - 会话、消息、内容块存 SQLite，走操作日志（命令 `chat_session`、`chat_append`）。消息整条写入，一条消息一条日志；流式增量只在内存里。AI 的工具表默认排除 undo、redo 和这两个命令，排除表在 settings 里。
 - AI 设置：默认值在 `assets/prompts/ai-defaults.toml`，知识库的 `settings.toml` 逐项覆盖（kb-settings）；系统提示 `assets/prompts/system.md`。命令的说明在各命令的 schema 里，`assets/prompts/tools.toml` 只放 embed、board_summary 这类非命令工具的说明。密钥在 Windows 凭据管理器（`kb_ai::secret`），`kb key set|clear` 或界面的设置面板管。
 - 没有密钥时界面用假模型（不联网），并在聊天栏角上标出"假模型"。在设置面板里选的模型写进知识库 `settings.toml` 的 `[model.claude] model`。
-- 每一轮：系统提示 + 活跃白板概要（区域内卡片的 id、标题、关系，以及各组件的 `summary`）+ 工具定义（由命令注册表生成）。提示里写明优先 `patch` 已有卡片。
+- 每一轮 = 静态系统提示 + 工具表（由命令注册表生成）+ 消息。白板概要不在系统提示里，随用户那句话走（见块清单 `Context`，内容是区域内卡片的 id、标题、关系，以及各组件的 `summary`）。一轮请求带哪些消息只在开头定一次；滑动窗口挪过时，去掉本轮之前的思考块。整理会话只带这次整理的消息。缓存断点：system 最后一块一个显式断点，顶层一个自动断点，TTL 取 `[ai.cache] ttl`。提示里写明优先 `patch` 已有卡片。
 - 流式过程中：文字增量追加到当前 `TextBlock`；工具调用以 `actor = ai` 走命令层，结果回给模型；`embed(canvas_id)` 在当前位置插入一个 `CanvasRef`，版本号取当时的最新值。
 - 嵌入预览按 `CanvasRef` 的版本在命令线程取 `read_canvas`（b5b9365），取到前只显示卡片底，取到后淡入（`[motion] reveal`）。历史版本的内容不会变，所以预览缓存不会过期。不是最新版时，角上有"当前"小按钮，可以切到最新再切回。
 - `update_progress`、`update_relation_board` 成功后（`kb-ai/src/session.rs` 的 `COMPONENT_TOOLS` 一张表，加一种组件加一行），在这条工具调用的位置插入 `ComponentRef { component_id, rev, kind }`（事件 `SessionEvent::Component`）。聊天里画成组件卡（进度卡、关系白板预览），和白板上的组件同一段画法，高度取主题 `[component.<kind>]` 的 size；按版本取：不是最新版就在命令线程取 `read_component`，取到前不画。系统提示写明：讲过最多是 introduced，只有用户自评或答对问题才能到 verified（命令也会拒绝凭 message 推到 verified）。

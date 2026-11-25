@@ -50,7 +50,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 | `kb-layout` | 布局算法注册表（纯函数：节点和边进，坐标出） | domain |
 | `kb-graph` | 图算法：社区发现、多层枢纽、主题匹配（纯函数：id 和带权边进，分组出；用哪些边、阈值多少由 kb-ai 的整理定） | domain |
 | `kb-scene` | 快照 + 视口 + 主题 → 绘制清单（`DrawList`）；LOD 规则；皮肤装饰；铅笔笔触；组件注册表；命中检测 | domain、theme、motion、layout（组件里的布局） |
-| `kb-ui` | 自绘控件（按钮、菜单、列表、面板、聊天气泡）：taffy 排版、命中检测、状态（悬停 / 按下 / 选中 / 聚焦 / 禁用）→ `DrawList`。每帧 `Ui::new(..)` → 摆控件 → `finish()` 得到 `Output { list, events, animating }`；控件的值由调用方持有，控件只发事件。`Output.list` 的 background 是主题背景色，kb-app 合成时只取 items 叠在白板上。状态样式在 `[ui.state.*]`，不用节点的 `[state.*]`。要自己断行的控件（聊天消息）通过 `kb_ui::Measure` 量字宽，kb-app 用 `kb_render::Measurer` 实现；在哪断、哪些标点不放行首用 `kb_scene::measure` 同一份规则 | theme、scene 的 `DrawList` 类型、motion |
+| `kb-ui` | 自绘控件（按钮、菜单、列表、面板、聊天气泡）：taffy 排版、命中检测、状态（悬停 / 按下 / 选中 / 聚焦 / 禁用）→ `DrawList`。一帧一个 `Ui`：`Ui::new(..)` → 按层从下往上摆（`Ui::layer`）→ `finish()` 得到 `Output { list, events, animating }`；命中表在 kb-ui（hits.rs）：各层 `claim` 自己占的矩形，`top(p)` 取最上面一层，只有那一层的控件响应指针；用上一帧的表，弹出层是 `Layer::POPUP`；控件的值由调用方持有，控件只发事件。`Output.list` 的 background 是主题背景色，kb-app 合成时只取 items 叠在白板上。状态样式在 `[ui.state.*]`，不用节点的 `[state.*]`。要自己断行的控件（聊天消息）通过 `kb_ui::Measure` 量字宽，kb-app 用 `kb_render::Measurer` 实现；在哪断、哪些标点不放行首用 `kb_scene::measure` 同一份规则 | theme、scene 的 `DrawList` 类型、motion |
 | `kb-motion` | 动效：任何样式数值变化时按主题里的时长、缓动或弹簧过渡；纯函数 + 小状态表 | theme |
 | `kb-render` | `DrawList` → vello → wgpu 纹理 | 只依赖 scene 的 `DrawList` 类型 |
 | `kb-ai` | 模型接入注册表、会话循环、`embed`。工具定义和白板概要的唯一入口在 kb-command（`tool_schema.rs` 的 `tool_specs`、`summary.rs` 的 `board_summary`），AI 和 MCP 共用；多层枢纽从快照搭图（`pivot_map.rs`），算法交给 kb-graph | domain、command、settings、graph |
@@ -88,11 +88,10 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 
 | 线程 | 做什么 | 不许做什么 |
 |---|---|---|
-| UI / 渲染线程 | 事件、egui、组装 `DrawList`、提交 GPU。外壳 `window.rs` 把事件和每帧交给当前页面（`page.rs`）；白板的每帧步骤只在 `stage.rs`（take_built → begin → 页面造 Ui → draw），窗口、截图、bench 共用；叠在白板上的每层 kb-ui 都走 `layers::run_layer` | 读写磁盘、等锁、等网络、做和数据量成正比的活 |
+| UI / 渲染线程 | 事件、egui、组装 `DrawList`、提交 GPU。外壳 `window.rs` 把事件和每帧交给当前页面（`page.rs`）；白板的每帧步骤只在 `stage.rs`（take_built → begin → 页面造 Ui → draw），窗口、截图、bench 共用；叠在白板上的 kb-ui 一帧只有一个 `Ui`，走 `layers::run`；层序常量在 layers.rs，指针给不给白板只看 `top(p) == Layer::BASE` | 读写磁盘、等锁、等网络、做和数据量成正比的活 |
 | 位图解码（kb-render `images.rs`，一条） | 读图片文件、按 EXIF 摆正、短边缩到显示尺寸那一档（2 的幂，长边不超过 2048）；解好交回渲染器，叫窗口重画一帧；解码 panic 接住当解不开 | 碰 GPU、碰界面状态 |
 | 后台计算（kb-app `background.rs`，每处一条） | 白板裁剪缓存重建（kb-scene `cull.rs` 的 `Job::run`）、聚焦排布、聊天里的白板预览；只算最新交来的一份，结果放 ArcSwap 给界面取；界面换下来的大块旧数据也送回这里释放 | 写库、碰窗口 |
-| 命令线程（kb-app 一个） | 收界面的请求（拖动、建卡、编辑、撤销），在命令层规划后交给写入线程并等结果；做完回一个事件，界面换快照。关窗口时界面先停 AI 一轮，再发 `Quit` 并等它做完手上的请求退出，知识库随之关掉 | 碰窗口和 GPU |
-| 整理定时器（kb-app 一个） | 每 30 秒看一次钟，到点在自己线程上跑整理；只拿命令层的弱引用，不拖住知识库 | 碰窗口 |
+| 命令线程（kb-app 一个） | 收界面的请求（拖动、建卡、编辑、撤销），在命令层规划后交给写入线程并等结果；做完回一个事件，界面换快照。关窗口时界面先停 AI 一轮，再发 `Quit` 并等它做完手上的请求退出，知识库随之关掉；每 30 秒（`recv_timeout`）检查每日整理，到点在本线程上跑整理，期间请求排队；持有唯一一份设置 | 碰窗口和 GPU |
 | 写入线程（一个） | 独占 SQLite 写连接和 Markdown 写入，从通道收操作；存储关掉时先停文件监听、再等它退出，之后库的文件没人拿着。空闲时分批归档 op_log；WAL 超过 `[store] wal_limit` 时 checkpoint；关库前空闲页超过 `vacuum_free_percent` 才 VACUUM（`kb-store/src/maintain.rs`） | — |
 | Tokio | 模型流式请求、MCP | 直接写库 |
 | Rayon | 布局、索引重建、历史回放；输入是不可变快照 | 直接写库 |

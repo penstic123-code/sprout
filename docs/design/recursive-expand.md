@@ -103,7 +103,7 @@
 先后：性能包（bench 加键盘缩放场景、量出基线）→ 包 16 → 包 18 → RX1 → RX2 →（量过不达标才做）RX3。
 
 - RX1 依赖 16，因为它要用 kb-layout 的 `up` / `ancestors` 和 `SpaceView` 的新名字。先改名再重写 `space.rs`，冲突最少。
-- 包 18 只改 `Board::frame` 的签名和 `Board.space`，和 RX1 同改 `board.rs`。让 18 先合，RX1 在合好的主线上开工，不并行。
+- 包 18 已合（cba55ed）：`Board::frame` 已收 `here`，RX1 直接从 here 取当前空间。
 
 **RX1 递归遍历**（Opus）
 - 内容：walk.rs；`Open` / `Place` / `Shown` 任意层；`[frame] open`、`budget`，删 `readable`、`tall`；`Space` 加 `strokes`、删 `nested` / `least`；笔迹按空间缓存；组件走全部 `shown.spaces()`；bench 加"深层摊开"场景；改 space.md 规则 3 和 space-build.md「两层裁剪」，指向本文。

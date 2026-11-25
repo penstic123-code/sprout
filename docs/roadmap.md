@@ -96,7 +96,7 @@
       - 盒子按分类和时间看。
       - 能把盒子里的卡拖到画布上。
       - 和"只记录、AI 每天整理"的原则（P7 草稿、每日整理）以及 P11 侧边栏一起设计。
-  - 2026-11-25 夜 新协调者接手：已合 perf（bench 的 GPU 列，1344818）、包 12（d6fe7b5）、包 11（5efa5e7）、包 13（3838cfb；stage 是 begin + draw 两步，不是一个 step，因为工具条和拖动预览要用相机飞完这一帧的位置）、bmerge（99ef19b）。设计全部写完并合入：canvas-objects、reading、inbox、views、tokens、sync、recursive-expand、restyle-build、editor（重写）；系统图 system-map.md、归属图 ownership.md（检查 R13、R14）。又合：包 14（6fe5f26）、包 15（9f21879，三套风格收进 assets/theme/retired/styles/）、包 16（41bd89c；区域判断收成 `Snapshot::region_at`，往上走都经 kb-layout `chain`，B-S19 由 nest.rs `size_of` 只量改动前的子树）、设计交叉审查和施工总排期。正在做：包 17、restyle R1、T1+T2。
+  - 2026-11-25 夜 新协调者接手：已合 perf（bench 的 GPU 列，1344818）、包 12（d6fe7b5）、包 11（5efa5e7）、包 13（3838cfb；stage 是 begin + draw 两步，不是一个 step，因为工具条和拖动预览要用相机飞完这一帧的位置）、bmerge（99ef19b）。设计全部写完并合入：canvas-objects、reading、inbox、views、tokens、sync、recursive-expand、restyle-build、editor（重写）；系统图 system-map.md、归属图 ownership.md（检查 R13、R14）。又合：包 14（6fe5f26）、包 15（9f21879，三套风格收进 assets/theme/retired/styles/）、包 16（41bd89c；区域判断收成 `Snapshot::region_at`，往上走都经 kb-layout `chain`，B-S19 由 nest.rs `size_of` 只量改动前的子树）、设计交叉审查和施工总排期。又合：包 17（aa39a4d）、包 18（cba55ed）、包 19（162324f）、T1+T2（7d3148e）、restyle R1–R5、R7（到 f8b1a38）。审查修复包只剩 20（截图入口合一）。
   - 主人 2026-11-25：少审查，一批合起来审一次，测试每批跑一次。
 - 批次和合入顺序：同一批的包文件不重叠，可以并行。下一批要等上一批全部合入。
   - 第一批：1、2、3、4、5、6、7、8、9、10。2 和 3 都在 kb-command，但文件不重叠，先合 3 再合 2。
@@ -615,7 +615,7 @@
 - **P11c 记录页 + 收集盒 + 导入**：
   - 记录页、收集盒按分类和时间看，能拖到画布上（见上面"下一步"里那条）。
   - 导入：Obsidian 库、电脑上的 Markdown、图片、PDF 进收集盒。PDF 和图片要能被检索和 AI 读到。
-- **省 token 包**（设计见 design/tokens.md，T1–T6；其中第 0 节的潜在 400——白板概要每次重生成、滑动窗口删消息让思考块失效——随 T2、T5 修，优先）：
+- **省 token 包**（设计见 design/tokens.md，T1–T6；其中第 0 节的潜在 400——白板概要每次重生成、滑动窗口删消息让思考块失效——随 T2、T5 修，优先）。已做：T1（`kb <库> usage [--days N]` 可在实验室量基线）；T2（潜在 400 已修；跨轮缓存在超过 `history_messages` 条后仍不命中，等 T5 压缩）。拆包：
   - 已有的：
     - 检索只送相关的卡；
     - 白板摘要最多 200 项（`summary_max_items`）；
@@ -702,6 +702,12 @@ P4 后端留下的：
 - nest.rs 两处读"快照 + 未落盘改动"的叠加视图，各自重复 Contains + Confirmed 条件；可在 Relation 上加一个谓词合并（包 12 留下）。
 
 - 包 15 留下：只剩默认值的死数据（`Global.misregister`、`TapeStyle`、FillMode 的 Hatch/Dots/Grain、`TextureKind::Lines`）要碰 board.rs、kb-render、kb-ui paint.rs，并进 restyle R2/R3 删；lab 还读的 `r_card`、`r_l`、`w_hair`、`w_bold` 等 lab 跟定稿时删；restyle-build.md 的 token 对照表里 `code_bg`、`r_s`、`r_pill`、`font_note` 已删，R1 施工时对一下；visual.md 里"七种风格"的说法、space-build.md 提到的 styles/ 已过时。
+- 省 token 欠账（T1/T2）：1 小时缓存档时 `[usage] write_rate` 要手动改 2.0；出错/取消的请求不记用量；T4 拆 routine/hard 时用量表 task 名要改。
+- 测试红：kb-cli `progress_ink::progress_update_undoes` 用 Actor::Ai 调 undo，被包 2 的 user_only 挡住。待改测试用 User（undo 只归用户是定下的规则）。
+- 整理跑在命令线程上（包 19 欠账）：期间拖动、编辑的写入排队（可能几十秒到几分钟），和 no-stutter 冲突，要改成：整理在后台算，按步把写入交给命令线程（kb-ai organize 分步让出）。性能包或 T4 时一起做。kb-command 设置仍由 vault.rs 单独读一次（要 from_table 才能合成一次读）。
+- R4 欠账：张数和手写名字基线差几像素（measure 要加字体上沿 / 下沿度量）；背纸露得窄且淡；样张纸叠顶上满宽粗墨横线没做；条目行高 2.6 vs 样张 2.4；R3 给 draw::Text 加 stroke 后 frame.rs、edge.rs 构造 Text 处要补；`--p6-shots` 的 edges-default 是空白图，没查。
+- R5 待看：R3 合入后小样标题是否仍偏灰；仍灰就在 miniature.rs 给标题加粗保底一像素。
+- R7 欠账：V9c 在远景 / 铺满画面上有启发式误报（亮 1.8–2.0）；「每张卡至多一处红」要 paper-shots 输出卡片矩形才能判。
 
 ## 第一版不做
 
