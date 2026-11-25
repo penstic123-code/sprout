@@ -1,5 +1,5 @@
 //! 侧栏：贴在窗口一边的整条面板（聊天栏）。收起 / 展开时宽度走 kb-motion；内容按展开时的位置摆，
-//! 跟着边缘一起滑出去，裁在此刻的侧栏里。收起与否由调用方持有。外观取部件 chat，靠里的一边画一条分隔线。
+//! 跟着边缘一起滑出去，裁在此刻的侧栏里。收起与否由调用方持有。外观取部件 chat（靠里的那道竖线也是它的 stroke）。
 
 use kb_scene::draw::Rect;
 
@@ -14,8 +14,8 @@ impl Ui<'_> {
         if w <= 0.0 {
             return shell;
         }
+        // 贴着白板的那道竖线是部件 chat 自己的边（主题 stroke 的 sides = "right"），不另画。
         self.surface(id, shell, "chat");
-        self.divider([shell[2], shell[1], shell[2], shell[3]]);
         let slid = [rect[0] - (full - w), rect[1], rect[2] - (full - w), rect[3]];
         self.clipped(shell, 0.0, |ui| body(ui, slid));
         shell

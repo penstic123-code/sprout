@@ -34,13 +34,19 @@ impl Ui<'_> {
         if s.fill.0[3] > 0.0 {
             out.push(Prim::Fill { rect: r, radius, color: fade(s.fill.0, s.opacity) });
         }
-        // 边框和白板卡片同一个入口（同一套铅笔笔触）；只画底边时是一条直线，没有笔触（输入框）。
+        // 纸外缘：浮在界面上的纸（用户的消息气泡）和白板卡片同一个字段、同一支笔，只有一圈细边、不加影子。
+        if s.edge.width > 0.0 {
+            Pen { pencil: &pencil, color: fade(s.edge.color.0, s.opacity), width: s.edge.width * d, dpr: d, seed: id.0 }.border(out, r, radius, d, false);
+        }
+        // 边框和白板卡片同一个入口（同一套铅笔笔触）；只画一边时是一条贴着内沿的直线，没有笔触（输入框底线、聊天栏右边）。
         let color = fade(s.stroke.color.0, s.opacity);
         let width = s.stroke.width * d;
+        let half = width / 2.0;
         match s.stroke.sides {
             Sides::All => Pen { pencil: &pencil, color, width, dpr: d, seed: id.0 }.border(out, r, radius, d, false),
-            Sides::Bottom if width > 0.0 => out.push(Prim::Line { points: vec![[r[0], r[3] - width / 2.0], [r[2], r[3] - width / 2.0]], color, width }),
-            Sides::Bottom => {}
+            _ if width <= 0.0 => {}
+            Sides::Bottom => out.push(Prim::Line { points: vec![[r[0], r[3] - half], [r[2], r[3] - half]], color, width }),
+            Sides::Right => out.push(Prim::Line { points: vec![[r[2] - half, r[1]], [r[2] - half, r[3]]], color, width }),
         }
         // 左边的竖线：贴着框的左沿，全高。
         let lead = s.lead.width * d;

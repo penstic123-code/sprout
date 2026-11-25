@@ -172,13 +172,14 @@ impl Field for FillMode {
     }
 }
 
-/// 线画在哪几边。
+/// 线画在哪几边：一圈，或只一边（输入框的底线、聊天栏贴着白板的那道竖线）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Sides {
     #[default]
     All,
     Bottom,
+    Right,
 }
 
 impl Field for Sides {
