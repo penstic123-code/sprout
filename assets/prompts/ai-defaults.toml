@@ -52,11 +52,26 @@ per_card = 3
 dup_title = 0.6
 dup_vector = 0.9
 
-# 主题涌现（organize.md）：确认边、引用边、包含边，加上把握不低于 suggested_min 的建议边，跑社区发现。
-# resolution 越大集群越小；少于 min_size 张不成主题；和旧主题重叠不低于 keep 算同一个，低于 rewrite 才改成员（迟滞）。
+# 主题和旧主题对上号（organize.md）：重叠不低于 keep 算同一个，低于 rewrite 才改成员（迟滞）。
 [organize.topics]
-suggested_min = 0.7
-resolution = 1.0
-min_size = 3
 keep = 0.3
 rewrite = 0.7
+
+# 多层枢纽（space.md 枢纽怎么来）：在下面这些边上分组，每组当成一个东西再分，直到最上层一屏放得下。
+# 数字在实验室的上万张假库上看样后再调。
+[pivot]
+# 一个框在看得清的缩放下放几样东西；组比它大就拆。
+frame = 20
+# 最上层一屏放几样东西；不多于它就不再往上分。
+screen = 30
+# 少于几样不成枢纽，并进最亲的组。
+min_size = 3
+# 组里有一张卡和至少这个比例的其余成员直接相连（且连得最多），它自己就当枢纽。
+hub_share = 0.5
+# 社区发现的起始分辨率；越大组越小（太挤的组会自动加大再拆）。
+resolution = 1.0
+# 亲近的分量：已确认的关系；建议关系（把握不低于 suggested_min 才算，乘以把握）；同在一个主题里的两张卡。
+confirmed = 1.0
+suggested = 0.6
+suggested_min = 0.7
+same_topic = 0.5

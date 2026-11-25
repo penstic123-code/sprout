@@ -1,6 +1,7 @@
 //! propose_topic：整理发现的一个稳定集群写成 `topic` 卡（草稿），用包含关系连到成员（design/organize.md 涌现主题）。
 //! 写 `topic` 是改已有的草稿主题：只换成员和概要，名字和 id 不变。用户把主题发布成 confirmed 就是锁定，这里不再动它。
 //! 新主题放在成员最多的那块白板上、成员上方（`[topic] gap`）。整理会话里只记成"待确认"。
+//! `topic` 写一张普通卡，是"连接多的卡自己当枢纽"（design/space.md 枢纽怎么来）：只给它加上到成员的包含关系，别的不动。
 
 use std::collections::HashMap;
 
@@ -19,7 +20,7 @@ pub const KIND: &str = "topic";
 struct Args {
     topic: Option<String>,
     title: Option<String>,
-    summary: String,
+    summary: Option<String>,
     members: Vec<String>,
 }
 
@@ -30,14 +31,14 @@ impl Command for ProposeTopic {
 
     fn schema(&self) -> Value {
         obj(
-            "把一组相关的卡归成一个主题（topic 卡，草稿），主题包含这些卡。不写 topic 是新建（要写 title）；写 topic 是改已有草稿主题的成员和概要，名字不变。已确认的主题是用户锁定的，不能改。",
+            "把一组相关的卡归成一个主题（topic 卡，草稿），主题包含这些卡。不写 topic 是新建（要写 title 和 summary）；写 topic 是改已有草稿主题的成员和概要，名字不变；topic 写一张普通卡，是让它自己当枢纽、收下这些卡。已确认的主题是用户锁定的，不能改。",
             &[
-                ("topic", string("已有主题的 id；新建时不写")),
+                ("topic", string("已有主题的 id，或当枢纽的那张卡；新建时不写")),
                 ("title", string("新主题的名字，几个字")),
                 ("summary", string("一段概要，写进主题卡正文")),
                 ("members", array("成员卡片 id 或标题", string("卡片 id 或标题"))),
             ],
-            &["summary", "members"],
+            &["members"],
         )
     }
 
@@ -53,11 +54,24 @@ impl Command for ProposeTopic {
             Some(t) => {
                 let id = node_id(cx.snap, &t)?;
                 let before = note_of(cx.snap, id);
-                if before.node.kind != KIND || before.node.status != Status::Draft {
+                if before.node.kind != KIND {
+                    // 中心卡当枢纽：加上还没有的包含关系。
+                    let mut after = before.clone();
+                    after.relations.extend(contains(id).filter(|r| !before.relations.iter().any(|b| b.same_edge(r.from, r.to, &r.kind))));
+                    let title = before.node.title.clone();
+                    changes.push(Change::Note { before: Some(before), after: Some(tidy(after)) });
+                    if makes_cycle(cx.snap, &changes, id) {
+                        return Err("包含关系会成环".into());
+                    }
+                    return Ok(Plan::write(changes, json!({ "id": id, "summary": format!("「{title}」收下 {} 张卡", members.len()) })));
+                }
+                if before.node.status != Status::Draft {
                     return Err("只能改草稿主题；已确认的主题是用户锁定的".into());
                 }
                 let mut after = before.clone();
-                after.node.body = a.summary;
+                if let Some(summary) = a.summary {
+                    after.node.body = summary;
+                }
                 after.relations.retain(|r| r.kind != RelationKind::Contains);
                 after.relations.extend(contains(id));
                 let title = before.node.title.clone();
@@ -69,8 +83,9 @@ impl Command for ProposeTopic {
             }
             None => {
                 let title = a.title.filter(|t| !t.trim().is_empty()).ok_or("新主题要写 title")?;
+                let body = a.summary.ok_or("新主题要写 summary")?;
                 let id = new_id();
-                let node = Node { id, kind: KIND.into(), status: Status::Draft, title: title.clone(), body: a.summary };
+                let node = Node { id, kind: KIND.into(), status: Status::Draft, title: title.clone(), body };
                 changes.push(Change::Note { before: None, after: Some(Note { node, relations: contains(id).collect() }) });
                 changes.extend(place(cx, id, &members));
                 (id, title)

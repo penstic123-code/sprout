@@ -38,6 +38,27 @@
 
 所有数字在实验室的上万张假库上看样后定，写进设置，不写进这份文档。
 
+### 算法（kb-graph `pivots.rs`、`pivot_level.rs`，2026-11-24 施工）
+
+- 每一层：旧枢纽先认领自己的下属（下层的先认，用户的不拆不并）→ 其余东西做社区发现 → 比一框（`[pivot] frame`）大的在子图上再分，分不开就加大分辨率再试，还分不开就让它大着 → 少于 `min_size` 的并进连得最紧、并了还放得下的组，没有就散着往上走 → 新组看中心：有一张卡和组里不少于 `hub_share` 的其余成员直接相连、而且连得最多，它就是枢纽，否则是主题枢纽。
+- 卡上的第一层总要分；每组当成一个东西、组间的边加总，再来一层；最上层不多于 `screen` 样、或者这一层一组也没成就停。
+- 亲近（kb-ai `pivot_map.rs`）：已确认的关系（`confirmed`）、把握不低于 `suggested_min` 的建议（`suggested` × 把握）、同一主题里的两张卡（`same_topic`）。旧枢纽：主题卡（草稿的整理能改，已确认的固定）和用包含关系收着别的卡的普通卡（固定）。
+- 整理：每个新长出或成员变化太大的枢纽提一条 `propose_topic`（中心卡枢纽写 `topic` = 那张卡），照 organize.md 待确认；下属里有还没建出来的枢纽就等下一轮，一天往上长一层。新卡并进旧枢纽属于小变化，攒到重叠低于 `rewrite` 才提。
+
+### 交换格式
+
+`kb <库> pivots --json` 打印，实验室网页读它（样例 `lab/data/pivots-10k.json`，由 `kb <空文件夹> synth cards=10000` 生成的假库导出）：
+
+```json
+{"cards":[{"id":"…","title":"…","pivot":"<枢纽 id 或 null>","hub":false}],
+ "pivots":[{"id":"…","name":"…","parent":"<枢纽 id 或 null>","centre":"<卡 id 或 null>","level":0}],
+ "edges":[{"a":"<卡 id>","b":"<卡 id>","status":"confirmed|suggested","kind":"…","weight":1.0}]}
+```
+
+- `pivot` 是直接收着这张卡的枢纽；`hub` 为真的卡是它那个枢纽的中心（枢纽的 `centre` 指回它），画成框的标签，不在框里另画一张。
+- 枢纽 `id`：已有的是主题卡或中心卡的 id，新长出的是 `p<序号>`；`name` 是主题名或中心卡标题，新的主题枢纽为空（等 AI 起名）。`level` 0 是直接收卡的一层，往上递增；`parent` 为 null 的是最上层。
+- `edges` 只列参加分组的关系，`weight` 是按 `[pivot]` 算出的亲近。
+
 ## 改动范围（给施工包）
 
 - `kb-scene`：`tree.rs` 保留层级规则；新 `space.rs`（框的几何、两层裁剪、进入/返回状态）替换 `map.rs` 的地名和淡点；主题加 `[space]`、`[frame]`，删 `[map.label.*]`、`[state.deep]`。
