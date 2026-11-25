@@ -729,8 +729,9 @@ opacity = 1
 scale   = 1
 
 [ui.menu_item_selected]
-fill  = "$ui_soft"
-title = { color = "$ink" }
+fill  = "$clear"
+lead  = { color = "$ink", width = 2 }
+title = { color = "$ink", weight = 600 }
 stroke = { color = "$clear" }
 
 [ui.list]
@@ -751,8 +752,9 @@ title   = { size = 13, weight = 400, color = "$ink", opacity = 1, line_height = 
 opacity = 1
 scale   = 1
 [ui.list_item_selected]
-fill  = "$ui_soft"
-title = { color = "$ink" }
+fill  = "$clear"
+lead  = { color = "$ink", width = 2 }
+title = { color = "$ink", weight = 600 }
 stroke = { color = "$clear" }
 # 滚动条：size[0] 是粗细。
 [ui.scroll]
@@ -812,7 +814,7 @@ opacity = 1
 # AI 的文字：body 正文；title 只取字重给 **粗体**；tag 给 `行内代码`；
 # size[0] 是列表缩进，size[1] 是两条消息之间的距离；padding 是段落之间的距离。
 [ui.chat_text]
-size    = [18, 16]
+size    = [18, 20]
 padding = 8
 body    = { size = 14.5, weight = 400, color = "$ink", opacity = 1, line_height = 1.75, max_lines = 1, font = "$font_serif" }
 title   = { size = 14.5, weight = 600, color = "$ink", opacity = 1, line_height = 1.75, max_lines = 1, font = "$font_serif" }
@@ -831,14 +833,18 @@ body    = { size = 14.5, weight = 400, color = "$ink", opacity = 1, line_height 
 opacity = 1
 scale   = 1
 # 工具调用：一行安静的无衬线小字，没有图标（doodle 空、大小 0）。
+# size[1] 是连着的工具行之间的距离；lead 是左边串起它们的竖线；padding 是字离竖线的距离。
 [ui.chat_tool]
+size    = [0, 2]
 body    = { size = 11.5, weight = 400, color = "$ink3", opacity = 1, line_height = 1.5, max_lines = 1, font = "$font_body" }
 stroke  = { color = "$ink", width = 0 }
-fill    = "$ui_fill"
+lead    = { color = "$ink4", width = 0.75 }
+fill    = "$clear"
 doodle  = ""
 doodle_size = 0
-padding = 2
+padding = 8
 opacity = 1
+scale   = 1
 # 消息里嵌的白板预览：size[0] 是白板内容四周留的空（地名、标签不被切掉），size[1] 是高度；
 # tag 是角上的版本号，padding 是它离边的距离。预览最多放大到标签级（太小的卡片字看不清）。
 # 一张小纸（纸色、细边、直角），没有胶带（tape 颜色透明）。
@@ -994,7 +1000,7 @@ size    = [0, 36]
 radius  = 2
 padding = 12
 fill    = "$ui_fill"
-stroke  = { color = "$ui_line", width = 0.75 }
+stroke  = { color = "$ui_line", width = 0.75, sides = "bottom" }
 title   = { size = 14, weight = 400, color = "$ink", opacity = 1, line_height = 1.4, max_lines = 1 }
 opacity = 1
 scale   = 1
@@ -1038,6 +1044,7 @@ opacity = 1
 scale   = 1
 [ui.sidebar_item_selected]
 fill  = "$clear"
+lead  = { color = "$ink", width = 2 }
 title = { color = "$ink", weight = 600 }
 
 # 编辑页：size[0] 是正文栏的最大宽，padding 是正文栏离页边至少多远；

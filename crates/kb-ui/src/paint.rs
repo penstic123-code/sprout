@@ -5,7 +5,7 @@ use kb_scene::{
     painter::Painter,
     pencil::Pen,
 };
-use kb_theme::{NodeStyle, TextStyle};
+use kb_theme::{NodeStyle, Sides, TextStyle};
 
 use crate::{Icon, Id, geom, ui::Ui};
 
@@ -37,9 +37,19 @@ impl Ui<'_> {
         if s.fill.0[3] > 0.0 {
             out.push(Prim::Fill { rect: r, radius, color: fade(s.fill.0, s.opacity) });
         }
-        // 边框和白板卡片同一个入口（同一套铅笔笔触）。
-        let pen = Pen { pencil: &pencil, color: fade(s.stroke.color.0, s.opacity), width: s.stroke.width * d, dpr: d, seed: id.0 };
-        pen.border(out, r, radius, d, false);
+        // 边框和白板卡片同一个入口（同一套铅笔笔触）；只画底边时是一条直线，没有笔触（输入框）。
+        let color = fade(s.stroke.color.0, s.opacity);
+        let width = s.stroke.width * d;
+        match s.stroke.sides {
+            Sides::All => Pen { pencil: &pencil, color, width, dpr: d, seed: id.0 }.border(out, r, radius, d, false),
+            Sides::Bottom if width > 0.0 => out.push(Prim::Line { points: vec![[r[0], r[3] - width / 2.0], [r[2], r[3] - width / 2.0]], color, width }),
+            Sides::Bottom => {}
+        }
+        // 左边的竖线：贴着框的左沿，全高。
+        let lead = s.lead.width * d;
+        if lead > 0.0 {
+            out.push(Prim::Line { points: vec![[r[0] + lead / 2.0, r[1]], [r[0] + lead / 2.0, r[3]]], color: fade(s.lead.color.0, s.opacity), width: lead });
+        }
         // 胶带（样式 tape 有颜色时）：和白板便签同一截。
         if s.tape.color.0[3] > 0.01 {
             self.with_painter(id.0, s.opacity, |p| kb_scene::tape::strip(p, r, &s.tape, d));

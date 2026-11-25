@@ -38,6 +38,8 @@ style!(StrokeStyle / StrokePatch {
     /// 线色淡掉多少：0 原样，1 看不见。合并样式时乘进 color 的透明度（Theme::resolve），
     /// 所以不论下层的线色是 "@line" 还是墨色，草稿框都能按同一个比例变轻、色相不变。
     fade: f32,
+    /// 线画在哪几边：整圈，或只有底边（输入框）。只有 kb-ui 的 draw_box 读它，纸卡的边另有画法。
+    sides: Sides,
 });
 
 style!(ShadowStyle / ShadowPatch { blur: f32, dy: f32, color: Rgba });
@@ -104,6 +106,8 @@ style!(
         /// 纸纹：底色上再铺一层极淡的纸纤维和明暗不匀（这个颜色 × 纹理浓度）；透明 = 平涂。
         grain: Rgba,
         stroke: StrokeStyle,
+        /// 左边一条竖线（贴着框的左沿，全高）：选中的列表项、菜单项，工具行的串线。宽为 0 就是没有。
+        lead: StrokeStyle,
         /// 纸边：一圈极细的墨色（透明度很低），读作纸的边缘，不是描边；和选中线、草稿虚线（stroke）分开。宽为 0 就是没有。
         edge: StrokeStyle,
         /// 两层贴面影：shadow 是紧贴下边的接触影，shadow2 是很淡、很近的环境影（透明 = 只有一层）。
@@ -170,6 +174,28 @@ impl Field for FillMode {
     type Patch = FillMode;
     fn apply(&mut self, p: &FillMode, _: &Cx) {
         *self = *p;
+    }
+}
+
+/// 线画在哪几边。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Sides {
+    #[default]
+    All,
+    Bottom,
+}
+
+impl Field for Sides {
+    type Patch = Sides;
+    fn apply(&mut self, p: &Sides, _: &Cx) {
+        *self = *p;
+    }
+}
+
+impl Blend for Sides {
+    fn blend(&self, to: &Self, f: &mut dyn FnMut(f32, f32) -> f32) -> Self {
+        halfway(*self, *to, f)
     }
 }
 
