@@ -12,6 +12,8 @@ pub struct Seg {
     pub x: f32,
     pub text: String,
     pub mark: Mark,
+    /// 这一段的宽度（链接要按它定点击的范围）。
+    pub w: f32,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -50,12 +52,12 @@ pub fn flow(runs: &[(Mark, String)], max: f32, font: &str, face: &Faces<'_>, m: 
                         out.lines.push(Vec::new());
                         x = 0.0;
                     }
-                    put(&mut out, x, s, *mark);
+                    put(&mut out, x, s, cw, *mark);
                     x += cw;
                 }
                 w = 0.0;
             } else {
-                put(&mut out, x, tok, *mark);
+                put(&mut out, x, tok, w, *mark);
             }
             x += w;
         }
@@ -65,10 +67,13 @@ pub fn flow(runs: &[(Mark, String)], max: f32, font: &str, face: &Faces<'_>, m: 
 }
 
 /// 接到本行最后一段后面（同记号就并成一段，少出几个文字图元）。
-fn put(out: &mut Lines, x: f32, s: &str, mark: Mark) {
+fn put(out: &mut Lines, x: f32, s: &str, w: f32, mark: Mark) {
     let line = out.lines.last_mut().expect("至少一行");
     match line.last_mut() {
-        Some(seg) if seg.mark == mark => seg.text.push_str(s),
-        _ => line.push(Seg { x, text: s.to_string(), mark }),
+        Some(seg) if seg.mark == mark => {
+            seg.text.push_str(s);
+            seg.w += w;
+        }
+        _ => line.push(Seg { x, text: s.to_string(), mark, w }),
     }
 }

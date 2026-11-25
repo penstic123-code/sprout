@@ -18,6 +18,7 @@ pub mod retrieval;
 pub mod snapshot;
 pub mod store;
 pub mod stroke;
+pub mod title_link;
 
 pub use id::Id;
 pub use instance::Instance;
@@ -33,4 +34,5 @@ pub use chat::{Message, Role, Session};
 pub use note::Note;
 pub use component::Component;
 pub use stroke::{Stroke, Tool};
+pub use title_link::TitleLinks;
 pub use store::{Actor, OpRecord, OpStatus, Operation, Store, StoreError};

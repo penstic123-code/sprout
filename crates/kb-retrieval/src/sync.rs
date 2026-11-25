@@ -56,7 +56,7 @@ mod tests {
     use crate::{embedders::fake::Fake, fusion::rrf};
 
     fn node(n: u128, title: &str, body: &str) -> Node {
-        Node { id: Id(n), kind: "note".into(), status: Status::default(), title: title.into(), body: body.into() }
+        Node { id: Id(n), kind: "note".into(), status: Status::default(), title: title.into(), body: body.into(), aliases: vec![] }
     }
 
     fn sync_all(nodes: &HashMap<Id, Node>, have: &mut HashMap<(Id, u32), String>) -> usize {

@@ -64,12 +64,12 @@ pub fn snapshot(skins: &[&str]) -> (Snapshot, [f64; 4]) {
         for (col, skin) in skins.iter().enumerate() {
             let id = Id(100_000 + r as u128 * 100 + col as u128);
             let (title, body, children) = content(kind, (r * 7 + col) as u32);
-            snap.nodes.insert(id, Node { id, kind: kind.to_string(), status: Status::Draft, title, body });
+            snap.nodes.insert(id, Node { id, kind: kind.to_string(), status: Status::Draft, title, body, aliases: vec![] });
             // 数量来自包含关系：挂上几个不摆出来的子节点。
             for _ in 0..children {
                 let child = Id(extra);
                 extra += 1;
-                snap.nodes.insert(child, Node { id: child, kind: "note".into(), status: Status::Draft, title: String::new(), body: String::new() });
+                snap.nodes.insert(child, Node { id: child, kind: "note".into(), status: Status::Draft, title: String::new(), body: String::new(), aliases: vec![] });
                 snap.relations.push(Relation::new(id, child, RelationKind::Contains));
             }
             let style = format!("skin = \"{skin}\"\ntint = \"{}\"", TINTS[(r + col) % 6]);

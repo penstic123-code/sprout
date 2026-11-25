@@ -118,7 +118,7 @@ pub fn snapshot() -> Snapshot {
                 "topic" => REGION_NAMES[r].to_string(),
                 _ => format!("{}{}", WORDS[rng.below(WORDS.len())], TAILS[rng.below(TAILS.len())]),
             };
-            snap.nodes.insert(node, Node { id: node, kind: kind.into(), status: Status::Draft, title, body: BODIES[rng.below(BODIES.len())].into() });
+            snap.nodes.insert(node, Node { id: node, kind: kind.into(), status: Status::Draft, title, body: BODIES[rng.below(BODIES.len())].into(), aliases: vec![] });
             let jitter = [(rng.unit() - 0.5) * CELL[0] * 0.25, (rng.unit() - 0.5) * CELL[1] * 0.2];
             let p = cell_pos(r, x, y);
             snap.instances.push(Instance {

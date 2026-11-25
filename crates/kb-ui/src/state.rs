@@ -22,9 +22,16 @@ pub struct UiState {
     pub(crate) floats: Motion<f32>,
     /// 聊天消息排好的行，按（内容、宽度、主题版本）缓存；一帧没用到的丢掉（widgets/chat_list.rs）。
     pub(crate) laid: HashMap<u64, (Arc<Laid>, bool)>,
+    /// 最近被点的那段链接文字的位置（物理像素）；预览面板贴在它旁边。
+    pub(crate) link_at: kb_scene::draw::Rect,
 }
 
 impl UiState {
+    /// 最近被点的链接文字的位置（Picked(列表.part("link"), 卡片序号) 发出的那一帧读）。
+    pub fn link_at(&self) -> kb_scene::draw::Rect {
+        self.link_at
+    }
+
     /// 系统"减少动态效果"打开时传 true，所有时长按 0 处理。
     pub fn set_reduced(&mut self, reduced: bool) {
         self.styles.reduced = reduced;

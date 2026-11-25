@@ -24,6 +24,10 @@ pub fn render(note: &Note) -> String {
         status_lines(n.status),
         serde_json::to_string(&n.title).expect("字符串必能转 JSON")
     );
+    if !n.aliases.is_empty() {
+        s += &format!("aliases: {}
+", serde_json::to_string(&n.aliases).expect("字符串列表必能转 JSON"));
+    }
     let mut head = String::new();
     for r in &note.relations {
         if let RelationKind::Semantic(t) = &r.kind {
@@ -54,7 +58,7 @@ fn split(text: &str) -> Result<(&str, &str), String> {
 pub fn parse(text: &str, stem: &str) -> Result<Note, String> {
     let (head, body) = split(text)?;
     let (mut id, mut kind, mut status, mut title) = (None, "note".to_string(), Status::Draft, stem.to_string());
-    let (mut semantic, mut children, mut target) = (Vec::new(), Vec::new(), None);
+    let (mut semantic, mut children, mut target, mut aliases) = (Vec::new(), Vec::new(), None, Vec::<String>::new());
     let id_of = |s: &str| s.trim().parse::<Id>().map_err(|_| format!("坏 id：{s}"));
     for line in head.lines() {
         if let Some(v) = line.strip_prefix("id: ") {
@@ -72,6 +76,9 @@ pub fn parse(text: &str, stem: &str) -> Result<Note, String> {
             target = Some(id_of(v)?);
         } else if let Some(v) = line.strip_prefix("title: ") {
             title = serde_json::from_str(v).unwrap_or_else(|_| v.trim().to_string());
+        } else if let Some(v) = line.strip_prefix("aliases:") {
+            // 写出的是 JSON 数组；手写的 `[甲, 乙]` 也认（Obsidian 的写法）。
+            aliases = serde_json::from_str(v.trim()).unwrap_or_else(|_| v.trim().trim_matches(|c| c == '[' || c == ']').split(',').map(|a| a.trim().trim_matches('"').to_string()).filter(|a| !a.is_empty()).collect());
         } else if let Some(v) = line.trim().strip_prefix("- { ").filter(|v| v.starts_with("type: ")) {
             semantic.push(v.to_string());
         } else if let Some(v) = line.strip_prefix("children: [") {
@@ -90,7 +97,7 @@ pub fn parse(text: &str, stem: &str) -> Result<Note, String> {
     };
     let mut relations = semantic.iter().map(|v| md_relation::parse(id, v)).collect::<Result<Vec<_>, _>>()?;
     relations.extend(children.into_iter().map(|to| Relation::new(id, to, RelationKind::Contains)));
-    Ok(Note { node: Node { id, kind, status, title, body: body.to_string() }, relations })
+    Ok(Note { node: Node { id, kind, status, title, body: body.to_string(), aliases }, relations })
 }
 
 /// 外部新建的文件（没有 frontmatter，或有但没有 id）补上 id，别的一个字不动：

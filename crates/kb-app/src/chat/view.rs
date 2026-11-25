@@ -24,14 +24,14 @@ pub struct Fields {
 }
 
 /// 画整个聊天栏。返回 egui 输入框的位置；pane.hits 记下这一帧聊天栏占的地方（这些地方的鼠标不给白板）。
-pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f32, live_rev: u64, art: &mut dyn FnMut(usize, [f32; 2]) -> Option<std::sync::Arc<Vec<kb_scene::draw::Prim>>>) -> Fields {
+pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f32, snap: &kb_domain::Snapshot, art: &mut dyn FnMut(usize, [f32; 2]) -> Option<std::sync::Arc<Vec<kb_scene::draw::Prim>>>) -> Fields {
     let part = |n: &str| theme.ui_style(n, &[]);
     let chat = part("chat");
     let side = [0.0, 0.0, chat.size[0] * d, win[1]];
     let mut fields = Fields::default();
     pane.hits.clear();
 
-    let ChatPane { entries, session, sessions, turn, draft, folded, settings, history, ai, status, measure, latest, .. } = pane;
+    let ChatPane { entries, session, sessions, turn, draft, folded, settings, history, ai, status, measure, latest, links, .. } = pane;
     let busy = turn.is_some();
     let shell = ui.sidebar(id("side"), side, *folded, |ui, r| {
         let pad = chat.padding * d;
@@ -85,7 +85,7 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
             list[1] = bottom + pad;
         }
         // 角标：嵌入时的版本；改画最新版时写最新的版本号。
-        let shown = |i: usize, rev: u64| if latest.contains(&i) { live_rev } else { rev };
+        let shown = |i: usize, rev: u64| if latest.contains(&i) { snap.rev } else { rev };
         let labels: Vec<String> = entries.iter().enumerate().map(|(i, e)| if let Entry::Canvas { rev, .. } = e { format!("第 {} 版", shown(i, *rev)) } else { String::new() }).collect();
         let items: Vec<ChatItem> = entries
             .iter()
@@ -95,12 +95,17 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
                 Entry::User(t) => ChatItem::User(t),
                 Entry::Ai(t) => ChatItem::Ai(t),
                 Entry::Faint(t) => ChatItem::Faint(t),
-                Entry::Canvas { rev, .. } => ChatItem::Canvas { mark: l, stale: *rev < live_rev, latest: latest.contains(&i) },
+                Entry::Canvas { rev, .. } => ChatItem::Canvas { mark: l, stale: *rev < snap.rev, latest: latest.contains(&i) },
                 Entry::Component { kind, .. } => ChatItem::Component { height: theme.component_style(kind, "").size[1] },
                 Entry::Proposal { label, accepted, .. } => ChatItem::Proposal { text: label, done: *accepted },
             })
             .collect();
-        ui.chat_list(id("list"), list, &items, &mut *measure as &mut dyn Measure, art);
+        // 预览面板先摆：它在最上层，点它时不该落到下面的链接上。
+        if let Some((title, body, from)) = links.preview(snap) {
+            ui.link_preview(id("link-preview"), from, side, &title, &body, &mut *measure as &mut dyn Measure);
+        }
+        let find = |t: &str| links.find(t);
+        ui.chat_list(id("list"), list, &items, &kb_ui::Links { rev: links.print(), find: &find }, &mut *measure as &mut dyn Measure, art);
     });
     if shell[2] > shell[0] {
         pane.hits.push(shell);

@@ -2,6 +2,7 @@
 //! 写入和读盘都发给命令线程（ops.rs），这里只持有界面要的东西。
 
 pub mod input;
+pub mod links;
 mod model;
 pub mod preview;
 mod view;
@@ -46,6 +47,8 @@ pub struct ChatPane {
     pub hits: Vec<Rect>,
     /// 下一帧把键盘焦点放进消息输入框。
     pub focus_draft: bool,
+    /// 标题自动链接：匹配规则和点开的预览。
+    pub links: links::Links,
 }
 
 /// 一帧里点出来的、要窗口去做的事。
@@ -53,6 +56,8 @@ pub enum Intent {
     Send(Request),
     /// 白板聚焦到这块区域。
     Focus(Id),
+    /// 白板上找到这张卡（预览面板的标题被点了）。
+    Jump(Id),
 }
 
 impl ChatPane {
@@ -116,6 +121,7 @@ impl ChatPane {
                 _ => None,
             })
             .collect();
+        self.links.sync(snap);
         let latest = self.latest.clone();
         let chat_canvas = theme.ui_style("chat_canvas", &[]);
         let margin = chat_canvas.size[0] * dpr;
@@ -126,7 +132,7 @@ impl ChatPane {
             Some(Some((false, comp, rev))) => previews.card(snap, theme, *comp, *rev, size, dpr),
             _ => None,
         };
-        let fields = view::draw(ui, self, theme, win, dpr, snap.rev, &mut art);
+        let fields = view::draw(ui, self, theme, win, dpr, snap, &mut art);
         previews.sweep();
         self.previews = previews;
         fields
@@ -173,7 +179,13 @@ impl ChatPane {
             } else if is(e, "key-clear") {
                 todo.push(Intent::Send(Request::ClearKey));
             } else if let Event::Picked(id, i) = *e {
-                if id == view::id("model") {
+                if id == view::id("list").part("link") {
+                    self.links.open(i as u32, self.ui.link_at());
+                } else if id == view::id("link-preview").part("away") {
+                    self.links.close();
+                } else if id == view::id("link-preview").part("title") {
+                    todo.extend(self.links.close().map(Intent::Jump));
+                } else if id == view::id("model") {
                     if let Some(m) = self.ai.choices.get(i) {
                         todo.push(Intent::Send(Request::SetModel(m.clone())));
                     }

@@ -6,6 +6,39 @@ pub enum Mark {
     Plain,
     Bold,
     Code,
+    /// 标题自动链接：文字是某张卡的标题；u32 是调用方给的卡片序号（点了原样发回去）。
+    Link(u32),
+}
+
+/// 调用方的链接规则：`find(文字)` 返回（起、止字节，卡片序号）；rev 变了说明规则变了（排版缓存要作废）。
+/// kb-ui 不认识卡片，只负责把这些范围标出来、画成链接、点了发事件。
+#[derive(Clone, Copy)]
+pub struct Links<'a> {
+    pub rev: u64,
+    pub find: &'a dyn Fn(&str) -> Vec<(usize, usize, u32)>,
+}
+
+/// 把普通和粗体的段里命中的范围切出来标成 Link；代码段不动。
+pub fn linkify(runs: Vec<(Mark, String)>, links: &Links) -> Vec<(Mark, String)> {
+    let mut out = Vec::with_capacity(runs.len());
+    for (mark, text) in runs {
+        if matches!(mark, Mark::Code | Mark::Link(_)) {
+            out.push((mark, text));
+            continue;
+        }
+        let mut at = 0;
+        for (a, b, card) in (links.find)(&text) {
+            if a > at {
+                out.push((mark, text[at..a].to_string()));
+            }
+            out.push((Mark::Link(card), text[a..b].to_string()));
+            at = b;
+        }
+        if at < text.len() {
+            out.push((mark, text[at..].to_string()));
+        }
+    }
+    out
 }
 
 #[derive(Clone, Debug, PartialEq)]

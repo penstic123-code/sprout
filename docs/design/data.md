@@ -20,6 +20,7 @@ id: 01JD...
 kind: note
 status: draft          # draft | confirmed | merged | superseded，"发布"只改这一行
 title: 语义缩放
+aliases: ["语义缩放", "LOD"]   # 可选；同义词，标题自动链接（chat-ai.md）也按它们匹配
 relations:             # 语义关系；没写 status 的是 confirmed
   - { type: supports, to: 01JC... }
   - { type: example_of, to: 01JB..., status: suggested, by: ai, model: "claude-opus-5-5", confidence: 0.8, version: 3f2a..., evidence: "原文片段" }
