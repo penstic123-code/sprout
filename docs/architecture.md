@@ -91,7 +91,8 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 | UI / 渲染线程 | 事件、egui、组装 `DrawList`、提交 GPU。外壳 `window.rs` 把事件和每帧交给当前页面（`page.rs`）；白板的每帧步骤只在 `stage.rs`（take_built → begin → 页面造 Ui → draw），窗口、截图、bench 共用；叠在白板上的 kb-ui 一帧只有一个 `Ui`，走 `layers::run`；层序常量在 layers.rs，指针给不给白板只看 `top(p) == Layer::BASE` | 读写磁盘、等锁、等网络、做和数据量成正比的活 |
 | 位图解码（kb-render `images.rs`，一条） | 读图片文件、按 EXIF 摆正、短边缩到显示尺寸那一档（2 的幂，长边不超过 2048）；解好交回渲染器，叫窗口重画一帧；解码 panic 接住当解不开 | 碰 GPU、碰界面状态 |
 | 后台计算（kb-app `background.rs`，每处一条） | 白板裁剪缓存重建（kb-scene `cull.rs` 的 `Job::run`）、聚焦排布、聊天里的白板预览；只算最新交来的一份，结果放 ArcSwap 给界面取；界面换下来的大块旧数据也送回这里释放 | 写库、碰窗口 |
-| 命令线程（kb-app 一个） | 收界面的请求（拖动、建卡、编辑、撤销），在命令层规划后交给写入线程并等结果；做完回一个事件，界面换快照。关窗口时界面先停 AI 一轮，再发 `Quit` 并等它做完手上的请求退出，知识库随之关掉；每 30 秒（`recv_timeout`）检查每日整理，到点在本线程上跑整理，期间请求排队；持有唯一一份设置 | 碰窗口和 GPU |
+| 命令线程（kb-app 一个） | 收界面的请求（拖动、建卡、编辑、撤销），在命令层规划后交给写入线程并等结果；做完回一个事件，界面换快照。关窗口时界面先停 AI 一轮，再发 `Quit` 并等它做完手上的请求退出，知识库随之关掉；按截止时刻看钟（每处理完一个请求或等到时刻都看），到点起整理线程跑每日整理（kb-app `organize_timer.rs`），期间照常处理请求；整理线程跑完经 `Request::Organized` 把整轮操作 id 交回，记成一次撤销；读不了设置不整理；持有唯一一份设置 | 碰窗口和 GPU |
+| 整理线程（kb-app `organize_timer.rs`，同时只有一条） | 跑 `kb_ai::organize`：写入和 AI 聊天一轮一样经命令层交给写入线程，结果 id 交回命令线程 | 碰窗口；kb-app 自己调 `exec` |
 | 写入线程（一个） | 独占 SQLite 写连接和 Markdown 写入，从通道收操作；存储关掉时先停文件监听、再等它退出，之后库的文件没人拿着。空闲时分批归档 op_log；WAL 超过 `[store] wal_limit` 时 checkpoint；关库前空闲页超过 `vacuum_free_percent` 才 VACUUM（`kb-store/src/maintain.rs`） | — |
 | Tokio | 模型流式请求、MCP | 直接写库 |
 | Rayon | 布局、索引重建、历史回放；输入是不可变快照 | 直接写库 |
@@ -125,7 +126,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 - 换皮肤 = 图元参数变了，图元种类不变。vello 只有一套管线，不为皮肤建管线。
 - 已有：实心圆角矩形、圆角矩形描边、折线、多环多边形（铅笔笔触）、阴影、文字段、裁剪（`Clip` … `Unclip` 成对，可嵌套；kb-ui 的列表和面板用它）、位图；其余按需再加。
 - 位图 `Prim::Image { rect, src, alpha }`（铺满 rect、居中裁）：src 是知识库里的相对路径，由 `kb_domain::image::path` 从 Markdown 写法解析（卡片、编辑页共用这一条规则）。kb-scene 只出图元、自己先铺占位；kb-render 的 `images.rs` 拥有缓存：每帧查表，缺的那档交给解码线程，解好的 RGBA 包成 ImageBrush 一直复用（vello 图集按 Blob 认，一张只上传一次），超过上限丢最久没画的（帧末做，这一帧画过的不丢）；解不开的在换快照时（`Renderer::retry_images`）再试。vello 0.12 在没有后绑定资源的帧会丢掉图集，所以每帧在画面外垫一笔透明渐变（`images.rs` 的 `keep_atlas`）。知识库文件夹由 kb-app 的 window.rs 传给 `Surface::new`，解码线程的醒来回调是窗口的 `request_redraw`；离屏截图用 `Renderer::wait_images` 等解完再画。
-- 圆角矩形的边框只有一个入口 `kb_scene::pencil::Pen::border`（卡片、控件、框选共用；干净线条时就是标准描边），`scripts/check-deps.ps1` 规则八卡住别处直接出 `Prim::Stroke`。
+- 圆角矩形的边框只有一个入口 `kb_scene::pencil::Pen::border`（卡片、控件、框选共用；干净线条时就是标准描边），`scripts/check-deps.ps1` 规则八卡住别处直接出 `Prim::Stroke`。虚线也走这里：`Prim::Stroke` 带 `dash`，渲染器沿边切段，放进一条路径描一次。
 - 背景模糊 vello 不直接提供，`kb-render` 用一次缩小 + 模糊的 wgpu 后处理实现；P1 先只做前七种，模糊放 P4 包①。
 - 以后要更特别的效果（纸张纹理、噪点、手绘抖动），在 `kb-render/src/effects/` 加一个 WGSL 效果文件，主题里用 `effect = "<名>"` 引用；不改 `DrawList` 的其他图元。
 - 聊天里嵌入的白板预览：同一个 `kb-scene` 换视口出绘制清单，裁进预览卡（`DrawList` 有图片图元之前不画成纹理），按（区域、版本、主题版本、尺寸）缓存。

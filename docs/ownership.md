@@ -33,7 +33,7 @@
 | 视口、相机路径 | 界面线程（kb-app `camera.rs`） | 界面 | 进出框只有 `camera.rs` 一个入口；飞相机的插值交给 kb-motion | 一帧的相机更新 | 内存，不存盘 |
 | 后台计算结果（裁剪缓存、聚焦排布、聊天预览、视图出数、媒体探测） | 各自的后台线程（`background.rs`，一处一条） | 界面每帧不等锁地取 | 界面只交"最新的一份输入"，中间被盖掉的丢掉 | 界面交出后若干帧；没好之前画上一份 | 内存（ArcSwap） |
 | 位图缓存 | kb-render `images.rs`（渲染器持有，解码线程只解码） | 渲染器 | 每帧查表，缺的按 src 前缀交给像素来源：文件给解码线程，`page:` 给 kb-reader 文档线程（来源由 kb-app 注册） | 一帧的绘制；帧末淘汰 | 内存 |
-| 每日整理的上次日期 | kb-ai `organize_due.rs`，在命令线程上（定时检查时） | 同一线程 | 跑完一次整理写一次 | 定时器到点 | `.kb/organize-last` |
+| 每日整理的上次日期 | kb-ai `organize_due.rs`，命令线程看钟到点时写（起整理线程之前） | 同一线程 | 跑完一次整理写一次 | 定时器到点 | `.kb/organize-last` |
 | API 密钥 | kb-ai（命令线程上调） | 命令线程 | 存密钥的请求经命令线程 | 请求时 | Windows 凭据管理器，不进文件 |
 | 收集盒（P11c，[design/inbox.md](design/inbox.md)） | 没有自己的数据：= 存好的查询 `[views.inbox]`（没摆到白板上的非主题卡），主人是 kb-command `query.rs` | 任何人 `query { view: "inbox" }` | 进盒 = 建一张不摆的卡（`create`、不带位置的 `attach`、导入）；出盒 = `place` | 每次查询现算 | 不存 |
 | 卡本身的查询键（`created`、`updated`、`boards`、`topics` 等） | kb-command `query.rs`；登记只在 [design/properties.md](design/properties.md)「卡本身的键」 | 查询、视图出数 | 加键改那张表和 `query.rs`，别的设计只链过去 | 查询时现算 | 不存 |
@@ -60,7 +60,7 @@
 还有两个主人、或主人不清楚的。修好一条就把它挪进第 1 节的表。
 
 1. **当前空间**：已裁决（包 18）。唯一来源是 `Camera.path`；`Board::frame(snap, view, here, theme, ui, now)` 每帧收 here，白板、工具条都不存；聚焦、树状图、搜索挂在白板页面（board_page.rs）上，按 `camera.here()` 取结果；settle 并进 Interact。
-2. **整理定时器**：已并进命令线程（包 19）：`recv_timeout(30 秒)` 超时检查到点，整理在命令线程上跑，期间别的请求排队。
+2. **整理定时器**：已裁决（性能包）：检查归命令线程（按截止时刻），整理在整理线程上跑，句柄和取消标志归命令线程，撤销分组由命令线程在 `Request::Organized` 时记；整理期间请求照常处理。
 3. **一帧里有好几个 kb-ui `Ui`**：已裁决，已做（包 17）：一帧一个 Ui，命中表归 kb-ui（hits.rs）；kb-app 只定层序（layers.rs 的 Layer 常量）。
 5. **主题重新加载在界面线程上读盘**：`Changed::Theme` 到了以后，界面线程自己读文件、合并。主人是清楚的（界面线程持有 `Theme`），但读盘违反不卡顿规则。未排包；修法是在轮询线程里加载好，界面只换指针。
 6. **双链索引 `edge_index` 只写不读**：写入线程每次都维护它，程序里没有读它的语句（[system-map.md](system-map.md) 第 4 段）。要么有人用它，要么删掉；未排包，交给下一次存储相关的包核实。
