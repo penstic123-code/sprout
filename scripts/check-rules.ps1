@@ -120,8 +120,8 @@ $rules += @{ Id = 'R12'; Level = '黄'; Find = {
 
 # R13 红（查：SQL 写语句——INSERT/REPLACE/UPDATE/DELETE/CREATE/DROP/ALTER/VACUUM——出现在下面名单以外的 .rs 里，不含 tests、examples、*_tests.rs；
 # 防：第二个写者。SQLite 只有一条写连接：打开时建表、恢复（schema.rs、recover.rs），之后归 kb-store 写入线程（core.rs 调 persist、index、op_log、embedding、
-# external、maintain）。读的文件（*_state.rs、vault.rs 的只读连接）和别的 crate 一律不许写；要加写的文件，先在 docs/ownership.md 写清它在写入线程上，再加进名单）。
-$sqlWriters = 'core.rs', 'core/external.rs', 'embedding.rs', 'index.rs', 'maintain.rs', 'op_log.rs', 'persist.rs', 'recover.rs', 'schema.rs' | ForEach-Object { "crates/kb-store/src/$_" }
+# external、maintain、usage）。读的文件（*_state.rs、vault.rs 的只读连接）和别的 crate 一律不许写；要加写的文件，先在 docs/ownership.md 写清它在写入线程上，再加进名单）。
+$sqlWriters = 'core.rs', 'core/external.rs', 'embedding.rs', 'index.rs', 'maintain.rs', 'op_log.rs', 'persist.rs', 'recover.rs', 'schema.rs', 'usage.rs' | ForEach-Object { "crates/kb-store/src/$_" }
 $rules += @{ Id = 'R13'; Level = '红'; Find = {
     Grep '\b(INSERT( OR \w+)? INTO|REPLACE INTO|UPDATE \w+ SET|DELETE FROM|CREATE (VIRTUAL |UNIQUE )?(TABLE|INDEX)|DROP (TABLE|INDEX)|ALTER TABLE|VACUUM)\b' { param($p) $p -notmatch '/(tests|examples)/|_tests\.rs$' -and $sqlWriters -notcontains $p }
 } }

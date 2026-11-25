@@ -12,7 +12,7 @@ use std::{
 };
 
 use kb_command::{canvas_summary, Ctx, Engine};
-use kb_domain::{Actor, Block, Id, Role};
+use kb_domain::{Actor, Block, Id, Role, Tokens, Usage};
 use serde_json::{json, Value};
 
 use crate::{
@@ -35,6 +35,8 @@ pub struct Chat {
     ai: AiSettings,
     tools: Vec<ToolDef>,
     system: String,
+    /// 用量表里记的活的种类（design/tokens.md 第 7 节）：聊天是 "chat"，整理是 "organize"。
+    task: &'static str,
     /// 这一轮记下的"待确认"（`ai.hold` 里的工具不执行，只记在这里，由调用方写进摘要）。
     held: std::sync::Mutex<Vec<Block>>,
     /// 执行工具时的 `Ctx::deny`：不交给模型的（tools_exclude）加上要确认的（hold）。
@@ -92,14 +94,14 @@ fn status_of(e: ModelError) -> Status {
 
 impl Chat {
     pub fn new(engine: Arc<Engine>, provider: Arc<dyn ModelProvider>, settings: &Settings) -> Result<Chat, String> {
-        Chat::with(engine, provider, settings.ai.clone(), SYSTEM_PROMPT)
+        Chat::with(engine, provider, settings.ai.clone(), SYSTEM_PROMPT, "chat")
     }
 
-    /// 换系统提示、换工具排除表和上限的会话（每日整理用）；其余循环完全一样。
-    pub fn with(engine: Arc<Engine>, provider: Arc<dyn ModelProvider>, ai: AiSettings, system: &str) -> Result<Chat, String> {
+    /// 换系统提示、换工具排除表和上限的会话（每日整理用）；其余循环完全一样。`task` 是用量表里的活的种类。
+    pub fn with(engine: Arc<Engine>, provider: Arc<dyn ModelProvider>, ai: AiSettings, system: &str, task: &'static str) -> Result<Chat, String> {
         let tools = tools::defs(&ai)?;
         let deny = ai.tools_exclude.iter().chain(&ai.hold).cloned().collect();
-        Ok(Chat { engine, provider, ai, tools, system: system.into(), held: Default::default(), deny })
+        Ok(Chat { engine, provider, ai, tools, system: system.into(), task, held: Default::default(), deny })
     }
 
     pub fn new_session(&self, title: &str) -> Result<Id, String> {
@@ -174,6 +176,7 @@ impl Chat {
         loop {
             let req = self.request(session, canvas)?;
             let mut blocks: Vec<Block> = Vec::new();
+            let mut used: Option<Tokens> = None;
             let stopped = self.provider.stream(&req, cancel, &mut |ev| match ev {
                 ModelEvent::Text(t) => {
                     emit(SessionEvent::Text(t.clone()));
@@ -188,7 +191,12 @@ impl Chat {
                     }
                     blocks.push(b);
                 }
+                ModelEvent::Usage(t) => used = Some(t),
             });
+            if let Some(tokens) = used {
+                let usage = Usage { session, task: self.task.into(), model: self.provider.model().into(), tokens };
+                self.engine.store().add_usage(usage).map_err(|e| e.to_string())?;
+            }
             let stop = match stopped {
                 Ok(s) => s,
                 Err(e) => {

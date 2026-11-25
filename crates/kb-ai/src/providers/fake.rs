@@ -6,7 +6,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use kb_domain::Block;
+use kb_domain::{Block, Tokens};
 use serde_json::{json, Value};
 
 use crate::provider::{ModelEvent, ModelError, ModelProvider, Stop, TurnRequest};
@@ -69,15 +69,23 @@ impl Fake {
     }
 }
 
+/// 假模型的用量：按字节数粗估（约 4 字节一个 token），不算缓存。只为离线时用量表和压缩的触发有数可看。
+fn estimate(req: &TurnRequest, output_bytes: usize) -> Tokens {
+    let input = req.system.iter().map(String::len).sum::<usize>() + format!("{:?}{:?}", req.tools, req.history).len();
+    Tokens { input: (input / 4) as u64, output: (output_bytes / 4) as u64, ..Tokens::default() }
+}
+
 impl ModelProvider for Fake {
     fn name(&self) -> &str {
         "fake"
     }
 
-    fn stream(&self, _req: &TurnRequest, _cancel: &AtomicBool, emit: &mut dyn FnMut(ModelEvent)) -> Result<Stop, ModelError> {
+    fn stream(&self, req: &TurnRequest, _cancel: &AtomicBool, emit: &mut dyn FnMut(ModelEvent)) -> Result<Stop, ModelError> {
         let round = self.rounds.lock().expect("脚本锁").pop_front().unwrap_or_else(|| vec![text("（脚本已用完）")]);
         let uses_tool = round.iter().any(|e| matches!(e, ModelEvent::Block(Block::ToolUse { .. })));
+        let output = round.iter().map(|e| format!("{e:?}").len()).sum::<usize>();
         round.into_iter().for_each(&mut *emit);
+        emit(ModelEvent::Usage(estimate(req, output)));
         Ok(if uses_tool { Stop::ToolUse } else { Stop::EndTurn })
     }
 }

@@ -24,6 +24,7 @@ pub mod store;
 pub mod shape;
 pub mod stroke;
 pub mod title_link;
+pub mod usage;
 
 pub use id::Id;
 pub use instance::Instance;
@@ -41,4 +42,5 @@ pub use note::{Note, Props};
 pub use component::Component;
 pub use stroke::Stroke;
 pub use title_link::TitleLinks;
+pub use usage::{Tokens, Usage};
 pub use store::{Actor, OpRecord, OpStatus, Operation, Store, StoreError};

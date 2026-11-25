@@ -2,6 +2,7 @@
 //! 值能当 JSON 读就当 JSON（数字、数组），否则当文字；整个参数也可以是一个 JSON 对象。
 //! 不写命令就列出所有命令和参数格式。`organize [--model claude]` 立刻跑一次每日整理。
 //! `pivots [--json]` 导出多层枢纽（space.md 交换格式）。假库用 `cargo run -p kb-cli --example synth` 生成。`chat "一句话" [--model claude]` 跑一轮 AI 对话（默认假模型）。
+//! `usage [--days N]` 按任务、模型汇总模型用量。
 //! `kb key set` / `kb key clear`：存 / 清 API 密钥（Windows 凭据管理器，不属于某个知识库，所以不写文件夹）。
 
 use std::{path::Path, process::ExitCode, sync::Arc};
@@ -11,6 +12,7 @@ mod help;
 mod key;
 mod organize;
 mod pivots;
+mod usage;
 
 use kb_command::{Ctx, Engine};
 use kb_domain::Actor;
@@ -40,6 +42,10 @@ fn run() -> Result<(), String> {
     let dir = Path::new(vault);
     let store = Arc::new(Vault::open(dir).map_err(|e| e.to_string())?);
     let command = argv.get(1).map(String::as_str);
+    // 用量表不经命令层（不是命令，只读汇总）。
+    if command == Some("usage") {
+        return usage::run(dir, &store, &argv[2..]);
+    }
     // 混合检索只接给用得上它的 chat 和 search：别的一次性命令不必去加载模型、补算向量（进程马上就退出）。
     // 模型在后台加载，没好之前只用全文。
     let real_organize = command == Some("organize") && argv.iter().any(|a| a == "claude");

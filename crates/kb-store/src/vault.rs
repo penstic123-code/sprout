@@ -13,7 +13,7 @@ use std::{
 
 use notify::Watcher;
 
-use kb_domain::{recall::Review, BlockVec, Hit, Id, Message, OpRecord, Operation, Retriever, SearchMode, Session, Snapshot, Store, StoreError, VectorStore};
+use kb_domain::{recall::Review, BlockVec, Hit, Id, Message, OpRecord, Operation, Retriever, SearchMode, Session, Snapshot, Store, StoreError, Usage, VectorStore};
 use rusqlite::{Connection, OpenFlags};
 
 use crate::{
@@ -21,12 +21,13 @@ use crate::{
     watch,
     feed::Feed,
     err::{fail, Res},
-    chat_state, embedding, index, op_log, recall_state,
+    chat_state, embedding, index, op_log, recall_state, usage,
 };
 
 enum Job {
     Op(Operation, mpsc::Sender<Res<u64>>),
     Vectors(String, Vec<BlockVec>, Vec<(Id, u32)>, mpsc::Sender<Res<()>>),
+    Usage(Usage, mpsc::Sender<Res<()>>),
     /// notes/ 里有动静（文件监听发来）：这些路径变了；None = 事件丢了，全扫。
     Scan(Option<Vec<PathBuf>>),
     /// 库关掉了：不再扫，写入线程退出（还没扫的动静留给下次打开时的启动扫描）。
@@ -76,6 +77,9 @@ impl Vault {
                     Ok(Job::Vectors(model, put, remove, reply)) => {
                         let _ = reply.send(core.put_vectors(&model, &put, &remove));
                     }
+                    Ok(Job::Usage(u, reply)) => {
+                        let _ = reply.send(core.add_usage(&u));
+                    }
                     Ok(Job::Scan(Some(paths))) => dirty.extend(paths),
                     Ok(Job::Scan(None)) => full = true,
                     Ok(Job::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => {
@@ -117,6 +121,11 @@ impl Vault {
     /// 快照的发布处：订阅它就能在每次更新后收到通知。
     pub fn feed(&self) -> Arc<Feed> {
         self.feed.clone()
+    }
+
+    /// 最近 `days` 天的模型用量，按任务、模型汇总（`kb <库> usage`）。
+    pub fn usage(&self, days: u32) -> Res<Vec<crate::UsageSum>> {
+        self.read(|c| usage::sums(c, days).map_err(fail))
     }
 
     fn read<T>(&self, f: impl FnOnce(&Connection) -> Res<T>) -> Res<T> {
@@ -169,6 +178,13 @@ impl Store for Vault {
 
     fn last_reviews(&self) -> Res<Vec<Review>> {
         self.read(recall_state::latest)
+    }
+
+    fn add_usage(&self, u: Usage) -> Res<()> {
+        let (tx, rx) = mpsc::channel();
+        let gone = || StoreError::Failed("写入线程已退出".into());
+        self.jobs.send(Job::Usage(u, tx)).map_err(|_| gone())?;
+        rx.recv().map_err(|_| gone())?
     }
 }
 

@@ -16,7 +16,7 @@ use crate::{
     err::{fail, Res},
     feed::Feed,
     names::Names,
-    board_state, embedding, filename, index, maintain, md, op_log, persist, recover::{self, Recovery}, schema, settings::Settings, sql_state,
+    board_state, embedding, filename, index, maintain, md, op_log, persist, recover::{self, Recovery}, schema, settings::Settings, sql_state, usage,
 };
 
 mod external;
@@ -111,6 +111,11 @@ impl Core {
         })?;
         self.vector_model = Some(model.into());
         Ok(())
+    }
+
+    /// 记一次模型请求的用量（vault.rs 的写入线程调用）。单条插入，不进操作日志，不另开事务。
+    pub fn add_usage(&mut self, u: &kb_domain::Usage) -> Res<()> {
+        usage::put(&self.conn, u).map_err(fail)
     }
 
     /// 写入线程空闲时调用：归档旧操作、必要时 checkpoint。返回 true = 还有活。

@@ -1,5 +1,5 @@
 //! 流式时限的测试：本地起一个慢吞吞的假服务器（std TcpListener），经设置里的 base_url 注入，不碰真接口。
-//! 验证三个时限各管各的：总时限、等响应头、取消醒来间隔。
+//! 验证三个时限各管各的：总时限、等响应头、取消醒来间隔；用量从 message_start / message_delta 读出。
 
 use std::{
     io::{Read, Write},
@@ -9,9 +9,11 @@ use std::{
     time::{Duration, Instant},
 };
 
+use kb_domain::Tokens;
+
 use super::claude::Claude;
 use crate::{
-    provider::{ModelError, TurnRequest},
+    provider::{ModelError, ModelEvent, TurnRequest},
     settings::Settings,
 };
 
@@ -108,4 +110,48 @@ fn header_wait_ends_request() {
     let r = c.stream_with_key("k", &req(), &AtomicBool::new(false), &mut |_| {});
     assert_eq!(r, Err(ModelError::Timeout));
     assert!(t.elapsed() < Duration::from_millis(4500), "用了 {:?}", t.elapsed());
+}
+
+/// 服务器：收下一个完整请求（按 content-length 读完请求体）交给返回的通道，再一口气回 `events`。
+fn record(events: Vec<String>) -> (String, std::sync::mpsc::Receiver<String>) {
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", l.local_addr().unwrap());
+    let (tx, rx) = std::sync::mpsc::channel();
+    thread::spawn(move || {
+        let Ok((mut s, _)) = l.accept() else { return };
+        let mut got = Vec::new();
+        let mut buf = [0u8; 65536];
+        let body = loop {
+            let n = s.read(&mut buf).unwrap();
+            got.extend_from_slice(&buf[..n]);
+            let text = String::from_utf8_lossy(&got).to_string();
+            let Some(at) = text.find("\r\n\r\n") else { continue };
+            let len = text[..at].lines().find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap())).unwrap_or(0);
+            if got.len() >= at + 4 + len {
+                break String::from_utf8(got[at + 4..at + 4 + len].to_vec()).unwrap();
+            }
+        };
+        tx.send(body).unwrap();
+        let mut out = String::from("HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n");
+        for e in events {
+            out += &format!("data: {e}\n\n");
+        }
+        let _ = s.write_all(out.as_bytes());
+    });
+    (url, rx)
+}
+
+#[test]
+fn usage_comes_from_start_and_delta() {
+    let events = vec![
+        r#"{"type":"message_start","message":{"usage":{"input_tokens":12,"cache_creation_input_tokens":300,"cache_read_input_tokens":4000,"output_tokens":1}}}"#.to_string(),
+        START.to_string(),
+        r#"{"type":"content_block_stop","index":0}"#.to_string(),
+        r#"{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":55}}"#.to_string(),
+        r#"{"type":"message_stop"}"#.to_string(),
+    ];
+    let (url, _body) = record(events);
+    let mut got = Vec::new();
+    claude(url, 30, 10, 1).stream_with_key("k", &req(), &AtomicBool::new(false), &mut |e| got.push(e)).unwrap();
+    assert_eq!(got.last(), Some(&ModelEvent::Usage(Tokens { input: 12, cache_write: 300, cache_read: 4000, output: 55 })));
 }

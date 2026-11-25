@@ -140,6 +140,7 @@ graph BT
 
 | 表 | 写 | 读 |
 |---|---|---|
+| `ai_usage` | kb-store/schema.rs、kb-store/usage.rs | kb-store/usage.rs |
 | `bend` | kb-store/persist.rs | kb-store/board_state.rs |
 | `block` | kb-store/persist.rs | kb-store/chat_state.rs |
 | `component` | kb-store/persist.rs | kb-store/board_state.rs |
@@ -202,14 +203,14 @@ graph BT
 
 | 文件 | 起线程（行：方式） | 建通道（行） |
 |---|---|---|
-| `kb-ai/session.rs` | 115：thread::spawn | 112 |
+| `kb-ai/session.rs` | 117：thread::spawn | 114 |
 | `kb-app/background.rs` | 54：thread::Builder `kb-background` | 53 |
 | `kb-app/ops.rs` | 138：thread::spawn | 135 |
 | `kb-app/organize_timer.rs` | 25：thread::spawn | — |
 | `kb-mcp/server.rs` | 76：spawn_blocking | — |
 | `kb-render/images.rs` | 76：thread::Builder `kb-images` | 72、73 |
 | `kb-retrieval/worker.rs` | 30：thread::spawn | 25 |
-| `kb-store/vault.rs` | 66：thread::spawn | 60、133、185 |
+| `kb-store/vault.rs` | 67：thread::spawn | 61、142、184、201 |
 | `kb-theme/watch.rs` | 13：thread::spawn | — |
 
 - 只建通道、不在本文件起线程：—

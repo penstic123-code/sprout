@@ -3,7 +3,7 @@
 
 use std::{fmt, sync::atomic::AtomicBool};
 
-use kb_domain::{Block, Role};
+use kb_domain::{Block, Role, Tokens};
 
 /// 给模型看的一个工具：定义在命令层，AI 和 MCP 共用。
 pub use kb_command::ToolSpec as ToolDef;
@@ -21,6 +21,8 @@ pub enum ModelEvent {
     Text(String),
     /// 一个收齐的块：`ToolUse`，或 provider 要原样带回去的 `Thinking`。
     Block(Block),
+    /// 这次请求的用量，请求正常结束时发一次（design/tokens.md 第 7 节）。
+    Usage(Tokens),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

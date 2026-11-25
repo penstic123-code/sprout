@@ -38,6 +38,14 @@ fallbacks = true
 
 [model.fake]
 
+# 用量汇总（kb <库> usage，design/tokens.md 第 7 节）折算"等价全价输入"用的倍率，相对全价输入。
+# 价格出处：官方 prompt-caching 文档（2026-11-25）。写入缓存 5 分钟档 1.25 倍（1 小时档是 2.0）。
+[usage]
+write_rate = 1.25
+# 读取缓存默认 0.1 倍；下面列出不同的模型。
+read_rate = 0.1
+read_rates = { "claude-opus-5-5" = 0.05, "claude-sonnet-5-5" = 0.05, "claude-fable-5-2" = 0.025 }
+
 # 每日整理（organize.md）：没有界面的会话，用同一套工具整理草稿。
 [organize]
 # 每天几点整理，"HH:MM"；空 = 关闭。
