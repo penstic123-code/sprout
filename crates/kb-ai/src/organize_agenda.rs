@@ -7,7 +7,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use kb_command::{Engine, TOPIC_KIND};
-use kb_domain::{Block, Id, RelationKind, Snapshot, Status};
+use kb_domain::{Block, Id, Snapshot, Status};
 use kb_graph::{jaccard, match_topics, Existing, Member, Proposal, TopicRules};
 use serde_json::{json, Value};
 
@@ -130,8 +130,7 @@ fn topics(snap: &Snapshot, pending: &Pending, s: &TopicSettings, p: &PivotSettin
             None => clusters.push(members),
         }
     }
-    let contains = |t: Id| snap.relations.iter().filter(move |r| r.from == t && r.kind == RelationKind::Contains).map(|r| r.to);
-    let mut drafts: Vec<Existing> = snap.nodes.values().filter(|n| draft(&n.id)).map(|t| Existing { id: t.id, members: contains(t.id).collect() }).collect();
+        let mut drafts: Vec<Existing> = snap.nodes.values().filter(|n| draft(&n.id)).map(|t| Existing { id: t.id, members: snap.members(t.id).collect() }).collect();
     drafts.sort_by_key(|e| e.id);
     let rules = TopicRules { min_size: p.min_size, keep: s.keep, rewrite: s.rewrite };
     for q in match_topics(&clusters, &drafts, &rules) {

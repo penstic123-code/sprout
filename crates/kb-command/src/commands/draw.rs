@@ -205,7 +205,7 @@ impl Command for Draw {
         };
         s.parent = frame.map_or(s.parent, |f| Some(f.id));
         s.region = match (a.region.as_deref(), cards.first(), frame) {
-            (Some(r), _, _) => snap.regions.values().find(|x| x.name == r || x.id.to_string() == r).map(|x| x.id).ok_or("找不到这块白板")?,
+            (Some(r), _, _) => snap.region_named(r).map(|x| x.id).ok_or("找不到这块白板")?,
             (None, Some(i), _) => i.region,
             (None, None, Some(f)) => f.region,
             (None, None, None) => snap.regions.values().find(|x| x.name == "main").or_else(|| snap.regions.values().next()).map(|x| x.id).ok_or("还没有白板")?,
@@ -217,7 +217,7 @@ impl Command for Draw {
             s.fit = true;
         } else if !a.members.is_empty() {
             // 手画的圈：成员中心的外接框。
-            let found: Vec<&Instance> = a.members.iter().filter_map(|m| snap.instances.iter().find(|i| i.id == *m)).collect();
+            let found: Vec<&Instance> = a.members.iter().filter_map(|m| snap.instance(*m)).collect();
             s.anchor = found.iter().map(|i| [i.pos[0], i.pos[1], i.pos[0], i.pos[1]]).reduce(union);
             s.members = found.iter().map(|i| i.id).collect();
         }
@@ -228,11 +228,11 @@ impl Command for Draw {
 
 /// 参数里的"某张卡"：实例 id，或者卡片 id / 标题（取它在指定区域里的第一个实例，没指定区域就取任一个）。
 fn instance<'s>(snap: &'s Snapshot, s: &str, region: Option<&str>) -> Result<&'s Instance, String> {
-    if let Some(i) = snap.instances.iter().find(|i| i.id.to_string() == s) {
+    if let Some(i) = s.parse::<Id>().ok().and_then(|id| snap.instance(id)) {
         return Ok(i);
     }
     let node = node_id(snap, s)?;
-    let in_region = |i: &&Instance| region.is_none_or(|r| snap.regions.get(&i.region).is_some_and(|x| x.name == r || x.id.to_string() == r));
+    let in_region = |i: &&Instance| region.is_none_or(|r| snap.region_named(r).is_some_and(|x| x.id == i.region));
     snap.instances.iter().filter(|i| i.node == node).find(in_region).ok_or_else(|| format!("这张卡不在白板上：{s}"))
 }
 

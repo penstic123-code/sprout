@@ -65,7 +65,7 @@ impl Command for UpdateProgress {
             Some(c) => (c.clone(), serde_json::from_str::<Progress>(&c.data).map_err(|e| format!("进度数据坏了：{e}"))?),
             None => {
                 let want = a.region.as_deref().ok_or("新建进度要给 region")?;
-                let region = cx.snap.regions.values().find(|r| r.name == want || r.id.to_string() == want).ok_or_else(|| format!("找不到白板：{want}"))?;
+                let region = cx.snap.region_named(want).ok_or_else(|| format!("找不到白板：{want}"))?;
                 let p = Progress { title: a.title.clone().ok_or("新建进度要给 title")?, track: a.track.ok_or("新建进度要给 track")?, state: a.state, done: None, total: None, evidence: Vec::new() };
                 // 放进框要写清放在框里哪里；框的白板就是组件的白板。
                 let frame = a.parent.as_deref().map(|p| super::frame(cx.snap, p, None)).transpose()?.flatten();

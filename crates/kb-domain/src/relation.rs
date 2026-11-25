@@ -74,8 +74,12 @@ pub struct Source {
 
 /// 正文的内容版本：FNV-1a 64 位，十六进制。不用标准库的哈希，因为它不保证跨版本稳定，而这个值写在文件里。
 pub fn body_version(body: &str) -> String {
-    let h = body.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3));
-    format!("{h:016x}")
+    format!("{:016x}", fnv64(body))
+}
+
+/// FNV-1a 64 位：存下来的哈希（正文版本、块哈希）都用它，所以只此一份，结果不许变。
+pub fn fnv64(s: &str) -> u64 {
+    s.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3))
 }
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
@@ -107,6 +111,15 @@ impl Relation {
     /// 画、检索、概要里该出现：被拒绝的不算。
     pub fn live(&self) -> bool {
         self.status != RelationStatus::Rejected
+    }
+
+    /// 值得走、值得算：已确认的，或把握不低于 `min` 的建议（检索扩展、整理的亲近度共用）。
+    pub fn trusted(&self, min: f32) -> bool {
+        match self.status {
+            RelationStatus::Confirmed => true,
+            RelationStatus::Suggested => self.confidence() >= min,
+            RelationStatus::Rejected => false,
+        }
     }
 
     pub fn confidence(&self) -> f32 {

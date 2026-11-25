@@ -31,7 +31,7 @@ impl Command for Move {
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
         let a: Args = parse_args(args)?;
-        let before = cx.snap.instances.iter().find(|i| i.id == a.instance).ok_or("找不到实例")?;
+        let before = cx.snap.instance(a.instance).ok_or("找不到实例")?;
         let mut after = Instance { pos: a.pos, ..before.clone() };
         if let Some(p) = a.parent.as_deref() {
             let f = frame(cx.snap, p, Some(a.instance))?;
@@ -48,15 +48,14 @@ pub fn frame<'a>(snap: &'a Snapshot, p: &str, me: Option<Id>) -> Result<Option<&
     if p == "root" {
         return Ok(None);
     }
-    let find = |id: Id| snap.instances.binary_search_by_key(&id, |i| i.id).ok().map(|k| &snap.instances[k]);
-    let f = p.parse::<Id>().ok().and_then(find).ok_or("找不到这个框")?;
+    let f = p.parse::<Id>().ok().and_then(|id| snap.instance(id)).ok_or("找不到这个框")?;
     let mut at = Some(f);
     for _ in 0..kb_layout::space::DEPTH {
         let Some(x) = at else { break };
         if Some(x.id) == me {
             return Err("不能放进自己里面的框".into());
         }
-        at = x.parent.and_then(find);
+        at = x.parent.and_then(|id| snap.instance(id));
     }
     Ok(Some(f))
 }

@@ -352,8 +352,7 @@ impl<'a> Work<'a> {
     // ---- 当前的样子 = 快照 + 这次的改动（后写的覆盖先写的） ----
 
     fn snap_instance(&self, id: Id) -> Option<&'a Instance> {
-        let snap = self.snap;
-        snap.instances.binary_search_by_key(&id, |i| i.id).ok().map(|k| &snap.instances[k])
+        self.snap.instance(id)
     }
 
     fn instance(&self, id: Id) -> Option<Instance> {

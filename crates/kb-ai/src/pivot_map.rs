@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, HashSet};
 
 use kb_command::TOPIC_KIND;
-use kb_domain::{Id, Relation, RelationKind, RelationStatus, Snapshot, Status};
+use kb_domain::{Id, Relation, RelationStatus, Snapshot, Status};
 use kb_graph::{pivots, Pivot, PivotRules, Seed};
 
 use crate::settings::PivotSettings;
@@ -30,9 +30,9 @@ fn live_topic(snap: &Snapshot, id: &Id) -> bool {
 /// 一条关系算多亲近：已确认的、把握够的建议。
 pub fn affinity(r: &Relation, s: &PivotSettings) -> Option<f64> {
     match r.status {
+        _ if !r.trusted(s.suggested_min) => None,
         RelationStatus::Confirmed => Some(s.confirmed),
-        RelationStatus::Suggested if r.confidence() >= s.suggested_min => Some(s.suggested * r.confidence() as f64),
-        _ => None,
+        _ => Some(s.suggested * r.confidence() as f64),
     }
 }
 
@@ -42,9 +42,9 @@ pub fn build(snap: &Snapshot, s: &PivotSettings) -> PivotMap {
     let card_set: HashSet<Id> = cards.iter().copied().collect();
     // 包含关系：谁收着谁（只算还在的卡和主题；拒绝了的不算）。
     let mut contains: BTreeMap<Id, Vec<Id>> = BTreeMap::new();
-    for r in snap.relations.iter().filter(|r| r.kind == RelationKind::Contains && r.status == RelationStatus::Confirmed) {
-        if (card_set.contains(&r.from) || live_topic(snap, &r.from)) && (card_set.contains(&r.to) || live_topic(snap, &r.to)) {
-            contains.entry(r.from).or_default().push(r.to);
+    for (from, to) in snap.member_edges() {
+        if (card_set.contains(&from) || live_topic(snap, &from)) && (card_set.contains(&to) || live_topic(snap, &to)) {
+            contains.entry(from).or_default().push(to);
         }
     }
     let seeds: Vec<Seed> = contains

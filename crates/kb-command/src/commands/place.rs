@@ -39,7 +39,7 @@ impl Command for Place {
         // 放进框就跟框在同一块白板上，region 参数不看。
         let region = if let Some(f) = frame {
             f.region
-        } else if let Some(r) = cx.snap.regions.values().find(|r| r.name == a.region || r.id.to_string() == a.region) {
+        } else if let Some(r) = cx.snap.region_named(&a.region) {
             r.id
         } else {
             let r = Region { id: new_id(), name: a.region, bounds: [0.0, 0.0, 4000.0, 3000.0], style: None };

@@ -1,18 +1,16 @@
 //! 活跃白板概要：区域内卡片的 id、标题、状态，以及它们之间的关系。每轮重新生成，跟着当时的快照走。
 //! 条数上限是 settings 里的一个数；超出的只说还有多少。区域里的进度组件、关系白板各一行（kb-domain 各自的 summary）。
 
+use std::collections::HashSet;
+
 use kb_domain::{progress, relation_board, Id, RelationKind, RelationStatus, Snapshot};
 
 pub fn canvas_summary(snap: &Snapshot, canvas: Option<Id>, max_items: usize) -> String {
     let Some(region) = canvas.and_then(|id| snap.regions.get(&id)) else {
         return "当前白板：没有活跃白板。".into();
     };
-    let mut nodes: Vec<Id> = Vec::new();
-    for i in snap.instances.iter().filter(|i| i.region == region.id) {
-        if !nodes.contains(&i.node) {
-            nodes.push(i.node);
-        }
-    }
+    let mut seen: HashSet<Id> = HashSet::new();
+    let nodes: Vec<Id> = snap.instances.iter().filter(|i| i.region == region.id).map(|i| i.node).filter(|n| seen.insert(*n)).collect();
     let mut out = format!("当前白板：{}（id {}），共 {} 张卡。\n", region.name, region.id, nodes.len());
     for id in nodes.iter().take(max_items) {
         if let Some(n) = snap.nodes.get(id) {
@@ -24,7 +22,7 @@ pub fn canvas_summary(snap: &Snapshot, canvas: Option<Id>, max_items: usize) -> 
         out.push_str(&format!("（另有 {} 张没列出，用 search 找）\n", nodes.len() - max_items));
     }
     let title = |id: &Id| snap.nodes.get(id).map_or_else(|| id.to_string(), |n| n.title.clone());
-    let shown = &nodes[..nodes.len().min(max_items)];
+    let shown: HashSet<Id> = nodes.iter().take(max_items).copied().collect();
     let rels: Vec<_> = snap.relations.iter().filter(|r| r.live() && shown.contains(&r.from) && shown.contains(&r.to)).collect();
     for r in rels.iter().take(max_items) {
         let kind = match &r.kind {
@@ -55,7 +53,7 @@ pub fn canvas_summary(snap: &Snapshot, canvas: Option<Id>, max_items: usize) -> 
 /// 按名字或 id 找白板再出概要；不指定就取最新建的那块（id 按时间递增）。MCP 的 `board_summary` 用它。
 pub fn board_summary(snap: &Snapshot, region: Option<&str>, max_items: usize) -> Result<String, String> {
     let found = match region {
-        Some(key) => snap.regions.values().find(|r| r.name == key || r.id.to_string() == key).map(|r| r.id),
+        Some(key) => snap.region_named(key).map(|r| r.id),
         None => snap.regions.keys().max().copied(),
     };
     match (found, region) {

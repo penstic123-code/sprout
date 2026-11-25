@@ -2,14 +2,14 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use crate::{link, Bend, Change, Component, Id, Stroke, Instance, Node, Note, Props, Region, Relation, RelationKind};
+use crate::{link, Bend, Change, Component, Id, Stroke, Instance, Node, Note, Props, Region, Relation, RelationKind, RelationStatus};
 
 #[derive(Clone, Debug, Default)]
 pub struct Snapshot {
     /// 全局序号（design/data.md）。
     pub rev: u64,
     pub nodes: HashMap<Id, Node>,
-    /// 按 id 排序。
+    /// 按 id 排序（`apply` 插入时保持；`instance()` 的二分靠它）。
     pub instances: Vec<Instance>,
     pub regions: HashMap<Id, Region>,
     pub relations: Vec<Relation>,
@@ -23,6 +23,30 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
+    /// 按 id 找实例：`instances` 按 id 排序，二分。
+    pub fn instance(&self, id: Id) -> Option<&Instance> {
+        self.instances.binary_search_by_key(&id, |i| i.id).ok().map(|k| &self.instances[k])
+    }
+
+    /// 全部成员边（父, 子）：已确认的包含关系，不含自己包自己，子节点在且没被合并或取代。"成员"只有这一种读法。
+    pub fn member_edges(&self) -> impl Iterator<Item = (Id, Id)> + '_ {
+        self.relations
+            .iter()
+            .filter(|r| r.kind == RelationKind::Contains && r.status == RelationStatus::Confirmed && r.from != r.to)
+            .filter(|r| self.nodes.get(&r.to).is_some_and(|n| !n.status.retired()))
+            .map(|r| (r.from, r.to))
+    }
+
+    /// 枢纽的成员（一个枢纽；整张图都要读时用 `member_edges`，免得每个枢纽扫一遍关系）。
+    pub fn members(&self, id: Id) -> impl Iterator<Item = Id> + '_ {
+        self.member_edges().filter(move |e| e.0 == id).map(|e| e.1)
+    }
+
+    /// 按名字或 id 字符串找白板：先认 id，再认名字。
+    pub fn region_named(&self, s: &str) -> Option<&Region> {
+        s.parse::<Id>().ok().and_then(|id| self.regions.get(&id)).or_else(|| self.regions.values().find(|r| r.name == s))
+    }
+
     /// 快照里的整篇笔记：节点、它发出的语义和包含关系（语义在前，包含在后，和文件里一致）、属性。
     /// 命令层和存储层改一篇笔记前都从这里取"改前"，所以属性不会在别的改动里丢掉。
     pub fn note(&self, id: Id) -> Option<Note> {

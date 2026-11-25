@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 
-use kb_domain::Node;
+use kb_domain::{fnv64, Node};
 
 pub struct Block {
     /// 内容哈希的前 32 位，存库和索引里的"块序号"就是它。
@@ -23,14 +23,9 @@ pub fn split(node: &Node) -> Vec<Block> {
         .chain(paras.map(|p| (false, p)))
         .filter(|(_, t)| !t.is_empty())
         .map(|(title, text)| {
-            let h = hash(text);
+            let h = fnv64(text);
             Block { key: (h >> 32) as u32, title, text: text.to_string(), hash: format!("{h:016x}") }
         })
         .filter(|b| seen.insert(b.key))
         .collect()
-}
-
-/// FNV-1a 64 位。不用标准库的 DefaultHasher：它的结果不保证跨 Rust 版本一致，会让存下的哈希全部失效。
-fn hash(s: &str) -> u64 {
-    s.bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3))
 }
