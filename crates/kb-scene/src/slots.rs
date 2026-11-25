@@ -144,7 +144,7 @@ fn image(p: &mut Painter, s: &NodeStyle, b: Room, al: Align, art: bool) -> f32 {
     if art && !s.doodle.0.is_empty() {
         let size = h * 0.86;
         let at = [x + b.w / 2.0 - size / 2.0, b.y + h * 0.12];
-        p.doodle(s.doodle.0, at, size, s.stroke.color, s.fill, Some(s.fill2), crate::skins::doodle_width(s.doodle_size.max(size / p.k)) * p.k);
+        p.doodle(s.doodle.0, at, size, s.stroke.color, s.fill, Some(s.fill2), crate::skins::doodle_width(p.pencil, s.doodle_size.max(size / p.k)) * p.k);
         return h;
     }
     p.fill(&path::rect([x, b.y, x + b.w, b.y + h], s.padding * p.k * 0.2), s.fill2, kb_theme::FillMode::Solid, [0.0, 0.0]);
@@ -158,20 +158,24 @@ fn image(p: &mut Painter, s: &NodeStyle, b: Room, al: Align, art: bool) -> f32 {
     h
 }
 
-/// 底部的类型标签：一个色点 + 功能名。
+/// 底部的类型标签：一枚小胶囊（标签的形式），里面平涂 fill2（@mid），描边是 accent（@line，鲜亮的马克笔色），字是 tag 字样。
+/// 卡片本身可以没有边框，胶囊是纸上画的东西，描边宽和线描小图标同一支笔（[pencil] doodle_width 的一半）。
 fn tag(p: &mut Painter, s: &NodeStyle, name: &str, x: f32, y: f32, w: f32, al: Align) -> f32 {
     let ts = &s.tag;
     let lh = line_h(p, ts);
-    let d = ts.size * 0.6 * p.k;
-    let cx = if al == Align::Center { x - w / 2.0 } else { x };
+    let k = p.k;
+    let pad = ts.size * s.tag_pad[0] * k;
+    let pw = (measure::width(name, ts.size) * k + 2.0 * pad).min(w);
+    let x0 = if al == Align::Center { x - pw / 2.0 } else { x };
+    let h = lh + ts.size * s.tag_pad[1] * k;
     if ts.opacity > 0.01 {
-        let [r, g, b, a] = s.accent.0;
-        let dot = Rgba([r, g, b, a * ts.opacity]);
-        p.fill(&path::rect([cx, y + (lh - d) / 2.0, cx + d, y + (lh + d) / 2.0], d), dot, kb_theme::FillMode::Solid, [0.0, 0.0]);
+        let fade = |c: Rgba| Rgba([c.0[0], c.0[1], c.0[2], c.0[3] * ts.opacity]);
+        let pill = path::rect([x0, y - h + lh, x0 + pw, y + lh], h / 2.0);
+        p.fill(&pill, fade(s.fill2), kb_theme::FillMode::Solid, [0.0, 0.0]);
+        p.line(&pill, fade(s.accent), p.pencil.doodle_width * 0.5 * k, [0.0, 0.0], 70);
     }
-    let tx = if al == Align::Center { x } else { x + d * 1.8 };
-    p.text(name, ts, tx, y, w - d * 1.8, al, 1.0);
-    lh
+    p.text(name, ts, x0 + pw / 2.0, y - (h - lh) / 2.0, pw, Align::Center, 1.0);
+    h
 }
 
 /// 在 area（像素矩形）里按皮肤的 slots 顺序排内容。claimed 是被装饰拿去自己画的槽。

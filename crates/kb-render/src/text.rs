@@ -35,7 +35,8 @@ impl Default for TextCache {
 }
 
 impl TextCache {
-    pub fn draw(&mut self, scene: &mut Scene, t: &Text) {
+    /// base 是外面一组图元的变换（歪着贴的卡），字形跟着整组转。
+    pub fn draw(&mut self, scene: &mut Scene, t: &Text, base: Affine) {
         let key = Key {
             text: t.text.clone(),
             font: t.font.clone(),
@@ -45,7 +46,7 @@ impl TextCache {
         let (fonts, layouts) = (&mut self.fonts, &mut self.layouts);
         let entry = self.cache.entry(key).or_insert_with(|| (layout(fonts, layouts, t), true));
         entry.1 = true;
-        let transform = Affine::translate((t.origin[0] as f64, t.origin[1] as f64)) * Affine::rotate(t.turn as f64) * Affine::scale(t.scale as f64);
+        let transform = base * Affine::translate((t.origin[0] as f64, t.origin[1] as f64)) * Affine::scale(t.scale as f64);
         let color = Color::new(t.color);
         for line in entry.0.lines().take(t.max_lines as usize) {
             for item in line.items() {
@@ -103,7 +104,6 @@ impl Measurer {
             align: Align::Start,
             color: [0.0; 4],
             scale: 1.0,
-            turn: 0.0,
         };
         let w = layout(&mut self.fonts, &mut self.layouts, &t).full_width();
         self.widths.insert(key, w);

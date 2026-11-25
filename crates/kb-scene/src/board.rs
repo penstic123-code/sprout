@@ -285,6 +285,7 @@ impl Board {
                 font_mono: &theme.global.font_mono,
                 pencil: &theme.pencil,
                 doodles: &theme.doodle,
+                journal: &theme.journal,
                 misregister: theme.global.misregister,
                 seed: key,
                 editing: ui.editing == Some(inst.id),
@@ -408,8 +409,8 @@ impl Board {
         }
         self.index = hit::Index::new(&rects);
         if let Some(m) = ui.marquee {
-            // 框选的框用"选中"状态的描边。
-            let sel = theme.look(level, "note", &[], None, None, &["selected"]).style.stroke;
+            // 框选的框和套索同一种线（[stroke.lasso]）：卡片是纸、选中不再靠描边，框选的框不能借卡片的样子。
+            let sel = &theme.stroke.lasso;
             Pen { pencil: &theme.pencil, color: sel.color.0, width: sel.width * dpr, dpr, seed: 0 }.border(&mut items, m, 0.0, dpr, true);
         }
         Frame { list: DrawList { background: theme.global.background.0, items }, edit, animating: self.motion.sweep() | self.shift.sweep() | labels_animating | waiting }

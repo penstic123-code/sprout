@@ -10,14 +10,16 @@
 
 mod backs;
 mod band;
+mod clip;
 mod doodle;
 mod gutter;
-mod highlight;
+pub mod highlight;
 mod quote_mark;
 mod sparkle;
-mod tape;
+mod stamp;
+pub mod tape;
 
-use kb_theme::{Decor, NodeStyle, Part};
+use kb_theme::{Decor, Journal, NodeStyle, Part};
 
 use crate::{content::Content, draw::Rect, painter::Painter};
 
@@ -36,6 +38,7 @@ pub struct Geo {
 pub struct Info<'a> {
     pub content: &'a Content,
     pub kind_name: &'a str,
+    pub journal: &'a Journal,
 }
 
 pub use doodle::width as doodle_width;
@@ -46,7 +49,7 @@ pub trait Decoration: Sync {
     }
     fn under(&self, _: &mut Painter, _: &Geo, _: &NodeStyle) {}
     fn inside(&self, _: &mut Painter, _: &Geo, _: &NodeStyle, _: &Info) {}
-    fn over(&self, _: &mut Painter, _: &Geo, _: &NodeStyle) {}
+    fn over(&self, _: &mut Painter, _: &Geo, _: &NodeStyle, _: &Info) {}
     fn title_mark(&self, _: &mut Painter, _: &Geo, _: &NodeStyle, _line: Rect) {}
     fn area(&self, a: Rect, _: &Geo) -> Rect {
         a
@@ -66,5 +69,7 @@ pub fn of(d: Decor) -> &'static dyn Decoration {
         Decor::Sparkle => &sparkle::Sparkle,
         Decor::QuoteMark => &quote_mark::QuoteMark,
         Decor::Tape => &tape::Tape,
+        Decor::Clip => &clip::Clip,
+        Decor::Stamp => &stamp::Stamp,
     }
 }

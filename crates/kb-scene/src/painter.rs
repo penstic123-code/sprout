@@ -117,7 +117,6 @@ impl Painter<'_> {
                 align,
                 color,
                 scale: self.k,
-                turn: 0.0,
             }));
         }
         lines.len() as f32 * lh

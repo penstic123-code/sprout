@@ -2,7 +2,7 @@
 
 use kb_theme::{NodeStyle, TextStyle};
 
-use super::{Decoration, Geo};
+use super::{Decoration, Geo, Info};
 use crate::{
     draw::{Align, Rect},
     painter::Painter,
@@ -21,7 +21,7 @@ impl Decoration for QuoteMark {
     fn area(&self, a: Rect, b: &Geo) -> Rect {
         if on(b) { [a[0] + b.pad * 0.9, a[1] + b.band * 0.5, a[2], a[3]] } else { a }
     }
-    fn over(&self, p: &mut Painter, b: &Geo, s: &NodeStyle) {
+    fn over(&self, p: &mut Painter, b: &Geo, s: &NodeStyle, _: &Info) {
         if !on(b) {
             return;
         }
