@@ -13,6 +13,16 @@ use super::{write_atomic, Core};
 use crate::{err::Res, filename, md, names};
 
 impl Core {
+    /// 撤销收编后记下原文哈希，之后不再收编；存库，重启也记得。
+    pub(super) fn decline(&self, text: &str) -> Res<()> {
+        self.conn.execute("INSERT OR IGNORE INTO declined VALUES(?1)", [names::hash(text) as i64]).map_err(crate::err::fail)?;
+        Ok(())
+    }
+
+    pub(super) fn is_declined(&self, text: &str) -> bool {
+        self.conn.query_row("SELECT 1 FROM declined WHERE hash=?1", [names::hash(text) as i64], |_| Ok(())).is_ok()
+    }
+
     /// 扫一遍 notes/，有外部改动就记成一次操作。返回有没有记。
     pub fn scan(&mut self) -> Res<bool> {
         self.sync()?;
@@ -27,7 +37,7 @@ impl Core {
                 // 没有 id 的新文件（用户在 Obsidian 里新建的）：补上 id，正文不动。
                 // 补不了的（写到一半、frontmatter 坏了）和刚被撤销收编的，跳过，下次事件再看。
                 Err(_) => {
-                    if self.declined.contains(&names::hash(&text)) {
+                    if self.is_declined(&text) {
                         continue;
                     }
                     let Some(adopted) = md::adopt(&text, Id(ulid::Ulid::generate().0)) else { continue };

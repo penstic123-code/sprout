@@ -879,6 +879,12 @@ stroke  = { color = "$ui_line", width = 1.2 }
 title   = { size = 14, weight = 400, color = "$ink", opacity = 1, line_height = 1.4, max_lines = 1 }
 opacity = 1
 scale   = 1
+# 聊天草稿框随换行长高，title.max_lines 是最多几行，再多就在框里滚动（字号取 [ui.input]）。
+[ui.input_draft]
+padding = 0
+title   = { size = 14, weight = 400, color = "$ink", opacity = 1, line_height = 1.4, max_lines = 6 }
+opacity = 1
+
 # 输入框里没打字时的提示字。
 [ui.input_hint]
 padding = 0

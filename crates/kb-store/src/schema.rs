@@ -47,6 +47,8 @@ CREATE TABLE IF NOT EXISTS stroke(id TEXT PRIMARY KEY, region TEXT NOT NULL, jso
 -- 归档过的操作只留 id 和版本号：撤销、重做时认得出这条存在过但已归档，而不是找不到。
 -- 完整记录删掉了；检查点的版本号在 meta 的 op_floor。
 CREATE TABLE IF NOT EXISTS op_archive(id TEXT PRIMARY KEY, rev INTEGER NOT NULL);
+-- 撤销收编后不再收编的文件内容哈希：重启后也记得（external.rs scan）。
+CREATE TABLE IF NOT EXISTS declined(hash INTEGER PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS session(id TEXT PRIMARY KEY, title TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS message(
     id TEXT PRIMARY KEY, session TEXT NOT NULL REFERENCES session(id) DEFERRABLE INITIALLY DEFERRED,

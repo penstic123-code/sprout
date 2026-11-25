@@ -492,12 +492,15 @@ impl App {
                 focus: bar.spot.view(),
                 sketch: self.sketch.live.as_ref(),
             };
+            let reduced = crate::os_motion::reduced();
+            l.board.set_reduced_motion(reduced);
             let frame = l.board.frame(&self.snap, &l.view, &self.theme, &ui, now);
             let dpr = l.view.dpr as f32;
 
             // 聊天栏：kb-ui 画在白板上面。
             let input = l.uin.take();
             let mut st = std::mem::take(&mut pane.ui);
+            st.set_reduced(reduced);
             let mut chat_ui = kb_ui::Ui::new(&self.theme, &mut st, &input, dpr, now);
             let fields = pane.frame(&mut chat_ui, &self.snap, &self.theme, [l.view.size[0] as f32, l.view.size[1] as f32], dpr);
             let out = chat_ui.finish();
@@ -505,6 +508,7 @@ impl App {
 
             // 右上角的工具条：另一份 kb-ui 状态，和聊天栏互不干扰。
             let mut bst = std::mem::take(&mut bar.ui);
+            bst.set_reduced(reduced);
             let mut bar_ui = kb_ui::Ui::new(&self.theme, &mut bst, &input, dpr, now);
             let can_focus = l.gesture.selected.len() == 1;
             let query_rect = bar.frame(&mut bar_ui, &self.theme, [l.view.size[0] as f32, l.view.size[1] as f32], dpr, can_focus);
@@ -513,6 +517,7 @@ impl App {
 
             // 建议线上的确认 / 拒绝：又一份 kb-ui 状态，按这一帧画出来的线放。
             let mut est = std::mem::take(&mut self.edges.ui);
+            est.set_reduced(reduced);
             let mut edge_ui = kb_ui::Ui::new(&self.theme, &mut est, &input, dpr, now);
             self.edges.frame(&mut edge_ui, &self.theme, &l.board, free, dpr);
             let edge_out = edge_ui.finish();
@@ -520,6 +525,7 @@ impl App {
 
             // 左下角的手绘工具：再一份 kb-ui 状态。
             let mut ist = std::mem::take(&mut self.ink.ui);
+            ist.set_reduced(reduced);
             let mut ink_ui = kb_ui::Ui::new(&self.theme, &mut ist, &input, dpr, now);
             self.ink.frame(&mut ink_ui, &self.theme, side, [l.view.size[0] as f32, l.view.size[1] as f32], dpr, self.sketch.tool);
             let ink_out = ink_ui.finish();

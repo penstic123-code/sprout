@@ -32,6 +32,7 @@ mod interact;
 mod measure;
 mod ops;
 mod organize_timer;
+mod os_motion;
 mod p6_shots;
 mod p5b_shots;
 mod rb_shots;

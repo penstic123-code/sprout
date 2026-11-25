@@ -78,6 +78,17 @@ fn external_new_file_without_frontmatter_is_adopted() {
     core.apply(&undo).unwrap();
     assert_eq!(fs::read_to_string(&path).unwrap(), raw);
     assert!(!core.scan().unwrap());
+    // 重启后仍不再收编；重做写回原文件名，不是 `随手记 2.md`。
+    drop(core);
+    let mut core = Core::open(&dir).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), raw, "重启没有再收编");
+    let note = kb_domain::Note { node: n.clone(), relations: vec![] };
+    let mut redo = op("redo", vec![kb_domain::Change::Note { before: None, after: Some(note) }]);
+    redo.undoes = Some("undo".into());
+    core.apply(&redo).unwrap();
+    assert!(fs::read_to_string(&path).unwrap().starts_with("---
+id: "));
+    assert!(!dir.join("notes/随手记 2.md").exists());
     let _ = fs::remove_dir_all(&dir);
 }
 

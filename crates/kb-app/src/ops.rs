@@ -4,7 +4,7 @@
 //! 撤销 / 重做的历史也在这个线程里，按"一次动作"为单位；AI 的一整轮（`Record`）也作为一组记进来。
 //! 聊天的读写（读历史、建会话、存密钥、换模型）也在这里做，界面线程不碰磁盘；AI 怎么接在 ai.rs。
 
-use std::{path::PathBuf, sync::{Arc, mpsc}, thread};
+use std::{path::PathBuf, sync::{Arc, atomic::{AtomicBool, Ordering}, mpsc}, thread};
 
 use kb_ai::TurnHandle;
 use kb_command::{Ctx, Engine};
@@ -81,15 +81,26 @@ pub enum Reply {
 pub struct Ops {
     tx: mpsc::Sender<Request>,
     worker: Option<thread::JoinHandle<()>>,
+    /// 每日整理的定时器线程（organize_timer.rs）；cancel 通知它里面正在跑的整理停下。
+    timer: Option<thread::JoinHandle<()>>,
+    cancel: Arc<AtomicBool>,
 }
 
 impl Drop for Ops {
     /// 关窗口：让命令线程做完手上的请求后退出，并等它（定时器也拿着通道，所以靠 Quit 而不是关通道）。
     /// 已发出的拖动、编辑都会写完，知识库随之正常关掉，不靠进程退出时被硬杀。
     fn drop(&mut self) {
+        self.cancel.store(true, Ordering::Relaxed);
         let _ = self.tx.send(Request::Quit);
+        if let Some(t) = &self.timer {
+            t.thread().unpark();
+        }
         if let Some(w) = self.worker.take() {
             let _ = w.join();
+        }
+        // 定时器整理时也拿着命令层的强引用：等它停下，知识库才能在这里有序关掉。
+        if let Some(t) = self.timer.take() {
+            let _ = t.join();
         }
     }
 }
@@ -99,7 +110,8 @@ impl Ops {
     /// wake：AI 一轮里每来一个事件调用一次（界面醒来取事件）。
     pub fn spawn(engine: Arc<Engine>, vault: PathBuf, reply: impl Fn(Reply) + Send + 'static, wake: Arc<dyn Fn() + Send + Sync>) -> Self {
         let (tx, rx) = mpsc::channel();
-        crate::organize_timer::spawn(Arc::downgrade(&engine), vault.clone(), tx.clone());
+        let cancel = Arc::new(AtomicBool::new(false));
+        let timer = crate::organize_timer::spawn(Arc::downgrade(&engine), vault.clone(), tx.clone(), cancel.clone());
         let worker = thread::spawn(move || {
             let ai = Ai::new(engine.clone(), vault, wake);
             let mut w = Worker { engine, ai, undo: Vec::new(), redo: Vec::new() };
@@ -111,7 +123,7 @@ impl Ops {
             }
             // w 在这里释放：手里是命令层的最后一个强引用时，知识库就在这个线程上关掉（停监听、等写入线程）。
         });
-        Self { tx, worker: Some(worker) }
+        Self { tx, worker: Some(worker), timer: Some(timer), cancel }
     }
 
     pub fn send(&self, req: Request) {

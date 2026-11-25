@@ -28,7 +28,7 @@ pub fn run(files: &Files, dir: &Path) {
     let feed = vault.feed();
     let settings = Settings::load(None).expect("默认设置");
     crate::demo::drafts(&engine, &["线性回归", "过拟合的新理解"]);
-    kb_ai::organize(engine.clone(), Arc::from(providers::make("fake-organize", &settings).expect("整理假模型")), &settings).expect("整理");
+    kb_ai::organize(engine.clone(), Arc::from(providers::make("fake-organize", &settings).expect("整理假模型")), &settings, &std::sync::atomic::AtomicBool::new(false)).expect("整理");
     let sessions = engine.store().sessions().expect("会话");
     let organized = sessions.iter().find(|s| s.title == kb_ai::SESSION_TITLE).cloned().expect("整理会话");
     let ai = AiInfo { model: settings.claude.model.clone(), choices: settings.claude.choices.clone(), fake: true, ..AiInfo::default() };
