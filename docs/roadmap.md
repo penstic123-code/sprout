@@ -673,6 +673,9 @@ P4 后端留下的：
 
 实验室和 Rust 的主题字段已经同步（一份 `assets/theme/default.toml`，风格在 `assets/theme/styles/`，见 [design/visual.md](design/visual.md) 5.1）。地图层级的 `[map]`、`[map.label.<层级>]` 也已同步（c203c42，实验室 `lab/map.js` 同一个算法）。线条颗粒在干净线条（passes ≤ 1 且无抖动）时 Rust 不画。
 
+- batch.rs 的 merge 仍有 `unreachable!`：新加 Change 种类要手补分支；可在 kb-domain 加 `Change::fold` 做穷举（bmerge 留下）。
+- nest.rs 两处读"快照 + 未落盘改动"的叠加视图，各自重复 Contains + Confirmed 条件；可在 Relation 上加一个谓词合并（包 12 留下）。
+
 ## 第一版不做
 
 多人协作、3D、动态插件 ABI、移动端和 Web、多家会员登录、历史快照检查点、第二个模型接入。扩展点已经留好，做的时候不改核心。
