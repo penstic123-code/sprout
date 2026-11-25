@@ -40,7 +40,7 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
     s.shoot_with("owner-view", snap, &theme, &[(tree_view(snap, owner, 0.36), plain(None), 0.0)]);
     // 换级的中间帧：停在阈值下面，放大越过阈值，取过渡一半处。
     let half = theme.transition("lod").ms as f64 / 2000.0;
-    for (name, t) in [("dot-label", theme.lod.dot_to_label), ("label-card", theme.lod.label_to_card)] {
+    for (name, t) in [("label-card", theme.lod.label_to_card)] {
         let (a, b) = (tree_view(snap, SIZES[0], t * 0.9), tree_view(snap, SIZES[0], t * 1.2));
         s.shoot_with(&format!("switch-{name}-half"), snap, &theme, &[(a, plain(None), 0.0), (b, plain(None), 1.0), (b, plain(None), 1.0 + half)]);
     }

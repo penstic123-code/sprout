@@ -1,6 +1,8 @@
-//! 假数据：默认 2000 个节点（`--nodes N` 改数量）分在六个区域（六种色板），每个区域一个中心主题（圆）、一圈导图节点（胶囊），
-//! 其余是卡片和便签（有些想法穿便签皮肤、有些任务穿胶囊皮肤）；再连一些线。
-//! 只给性能测试用（`kb-app --fake`）：平时画的是知识库里的真实数据。
+//! 假数据，只给性能测试用（`kb-app --fake`）：平时画的是知识库里的真实数据。默认 2000 个节点（`--nodes N` 改数量）分在六个区域（六种色板）。
+//! `snapshot`：有层级的库（design/space-build.md）——每个区域一个主题枢纽在根空间，里面一层分支枢纽、再一层小枢纽、最里面是卡，
+//! `instance.parent` 和框里的局部坐标都填好（和命令层 settle 之后一样），包含关系跟着父级；再连一些框里的线和跨框的线。
+//! `flat`：没整理过的平铺库（没有包含关系、全在根空间），量全景平移最坏的情况。
+//! 卡有的穿便签皮肤、有的穿胶囊皮肤。
 
 use std::collections::HashMap;
 
@@ -14,6 +16,8 @@ const REGION_NAMES: [&str; 6] = ["读书", "项目", "生活", "研究", "写作
 const KINDS: [(&str, u32); 5] = [("note", 3), ("idea", 3), ("task", 2), ("quote", 2), ("source", 2)];
 /// 网格间距（世界单位）和区域之间的空隙（格数）。
 const CELL: [f64; 2] = [300.0, 240.0];
+
+/// 平铺库每个区域中心附近几张导图节点（概念卡）。
 const BRANCHES: usize = 8;
 
 const WORDS: [&str; 24] = [
@@ -85,7 +89,7 @@ fn side(per_region: usize) -> i32 {
     ((per_region as f64 * 1.2).sqrt().ceil() as i32).max(3)
 }
 
-pub fn snapshot(count: usize) -> Snapshot {
+pub fn flat(count: usize) -> Snapshot {
     let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
     let mut snap = Snapshot::default();
     let per_region = count / TINTS.len();
@@ -139,16 +143,121 @@ pub fn snapshot(count: usize) -> Snapshot {
             grid.insert((x, y), node);
             n += 1;
         }
-        // 连线：中心主题连每个导图节点；其余节点各连一个相邻的。
-        let topic = grid[&cells[0]];
-        for &c in cells.iter().skip(1).take(BRANCHES) {
-            snap.relations.push(Relation::new(topic, grid[&c], RelationKind::Contains));
-        }
+        // 连线：节点各连一个相邻的（平铺库没有包含关系）。
         for &(x, y) in cells.iter().skip(BRANCHES + 1).take(count) {
             let Some(&from) = grid.get(&(x, y)) else { continue };
             let (dx, dy) = [(1, 0), (0, 1), (1, 1), (-1, 1)][rng.below(4)];
             if let Some(&to) = grid.get(&(x + dx, y + dy)).filter(|_| rng.below(10) < 6) {
                 snap.relations.push(Relation::new(from, to, RelationKind::Semantic("related".into())));
+            }
+        }
+    }
+    snap
+}
+
+/// 有层级的一棵：节点、实例、子项。
+struct Tree {
+    node: Id,
+    inst: Id,
+    kids: Vec<Tree>,
+}
+
+/// 框里的子项排成网格，格子按最大的子项定（框比卡大），中心在局部原点；返回这一棵在父级里大约占多大。
+/// 只用来排开，真正的框大小由 kb-layout 现算。
+fn place(t: &Tree, g: kb_layout::space::Geometry, out: &mut HashMap<Id, [f64; 2]>) -> [f64; 2] {
+    if t.kids.is_empty() {
+        return g.slot;
+    }
+    let sizes: Vec<[f64; 2]> = t.kids.iter().map(|k| place(k, g, out)).collect();
+    let cols = (t.kids.len() as f64).sqrt().ceil() as usize;
+    let rows = t.kids.len().div_ceil(cols);
+    let cell = [0, 1].map(|a| sizes.iter().map(|z| z[a]).fold(0.0, f64::max) * 1.15);
+    for (i, k) in t.kids.iter().enumerate() {
+        let (x, y) = ((i % cols) as f64 - (cols - 1) as f64 / 2.0, (i / cols) as f64 - (rows - 1) as f64 / 2.0);
+        out.insert(k.inst, [x * cell[0], y * cell[1]]);
+    }
+    [cols as f64 * cell[0] * g.scale + 2.0 * g.pad, rows as f64 * cell[1] * g.scale + 2.0 * g.pad]
+}
+
+pub fn snapshot(count: usize) -> Snapshot {
+    let g = crate::vault::default_space().geometry;
+    let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
+    let mut snap = Snapshot::default();
+    let per = count / TINTS.len();
+    // 每层分几支：主题 → f 个分支 → 每支 f 个小枢纽 → 卡，三层枢纽、四层实例。
+    let f = ((per as f64).cbrt().round() as usize).max(2);
+    let mut n = 0usize;
+    let mut roots = Vec::new();
+    let mut fresh = |snap: &mut Snapshot, rng: &mut Rng, kind: &str, title: String| {
+        let node = id(2, n);
+        let body = BODIES[rng.below(BODIES.len())].into();
+        snap.nodes.insert(node, Node { id: node, kind: kind.into(), status: Status::Draft, title, body, aliases: vec![] });
+        n += 1;
+        Tree { node, inst: id(3, n - 1), kids: Vec::new() }
+    };
+    let word = |rng: &mut Rng| format!("{}{}", WORDS[rng.below(WORDS.len())], TAILS[rng.below(TAILS.len())]);
+    for r in 0..TINTS.len() {
+        let budget = if r == TINTS.len() - 1 { count - per * (TINTS.len() - 1) } else { per };
+        let leaves = budget.saturating_sub(1 + f + f * f).max(f * f);
+        let mut topic = fresh(&mut snap, &mut rng, "topic", REGION_NAMES[r].into());
+        for _ in 0..f {
+            let t = word(&mut rng);
+            let mut branch = fresh(&mut snap, &mut rng, "concept", t);
+            for _ in 0..f {
+                let t = word(&mut rng);
+                branch.kids.push(fresh(&mut snap, &mut rng, "concept", t));
+            }
+            topic.kids.push(branch);
+        }
+        for i in 0..leaves {
+            let (kind, t) = (pick_kind(&mut rng), word(&mut rng));
+            let leaf = fresh(&mut snap, &mut rng, kind, t);
+            topic.kids[i % f].kids[(i / f) % f].kids.push(leaf);
+        }
+        roots.push(topic);
+    }
+    // 位置：每棵从里往外排；根空间里六个主题排成 3 × 2，间距按最大的一棵。
+    let mut pos = HashMap::new();
+    let sizes: Vec<[f64; 2]> = roots.iter().map(|t| place(t, g, &mut pos)).collect();
+    let cell = [0, 1].map(|a| sizes.iter().map(|z| z[a]).fold(0.0, f64::max) * 1.3);
+    for (r, t) in roots.iter().enumerate() {
+        let c = [(r % 3) as f64 * cell[0], (r / 3) as f64 * cell[1]];
+        pos.insert(t.inst, c);
+        let region = id(1, r);
+        snap.regions.insert(region, Region {
+            id: region,
+            name: REGION_NAMES[r].into(),
+            bounds: [c[0] - cell[0] / 2.0, c[1] - cell[1] / 2.0, c[0] + cell[0] / 2.0, c[1] + cell[1] / 2.0],
+            style: Some(format!("tint = \"{}\"", TINTS[r])),
+        });
+    }
+    // 实例和包含关系（跟着父级）；卡之间：同一个小枢纽里连相邻的（框里的线），偶尔连到别的小枢纽（跨框，合成粗线）。
+    let mut leaves: Vec<(usize, Id)> = Vec::new();
+    fn walk(t: &Tree, parent: Option<&Tree>, r: usize, pos: &HashMap<Id, [f64; 2]>, snap: &mut Snapshot, leaves: &mut Vec<(usize, Id)>, rng: &mut Rng, group: usize) {
+        let kind = snap.nodes[&t.node].kind.clone();
+        snap.instances.push(Instance { id: t.inst, node: t.node, region: id(1, r), parent: parent.map(|p| p.inst), pos: pos[&t.inst], size: None, style: alt_skin(&kind, rng) });
+        if let Some(p) = parent {
+            snap.relations.push(Relation::new(p.node, t.node, RelationKind::Contains));
+        }
+        if t.kids.is_empty() && parent.is_some() {
+            leaves.push((group, t.node));
+        }
+        for (i, k) in t.kids.iter().enumerate() {
+            walk(k, Some(t), r, pos, snap, leaves, rng, group * 64 + i);
+        }
+    }
+    for (r, t) in roots.iter().enumerate() {
+        walk(t, None, r, &pos, &mut snap, &mut leaves, &mut rng, r + 1);
+    }
+    for w in 1..leaves.len() {
+        let ((ga, a), (gb, b)) = (leaves[w - 1], leaves[w]);
+        if ga == gb && rng.below(10) < 6 {
+            snap.relations.push(Relation::new(a, b, RelationKind::Semantic("related".into())));
+        }
+        if rng.below(12) == 0 {
+            let (_, c) = leaves[rng.below(leaves.len())];
+            if c != b {
+                snap.relations.push(Relation::new(b, c, RelationKind::Semantic("related".into())));
             }
         }
     }

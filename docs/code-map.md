@@ -14,19 +14,19 @@ AI 后端（chat-ai.md、extending.md）：模型接入注册表、会话循环�
 | `src/instant_suggest.rs` | 48 | 聊天里新建卡当场建议（space.md 枢纽怎么来、organize.md 自动连接）： |
 | `src/lib.rs` | 28 | AI 后端（chat-ai.md、extending.md）：模型接入注册表、会话循环、由命令注册表生成的工具定义、`embed`、密钥存取。 |
 | `src/organize.rs` | 114 | 每日整理（chat-ai.md、design/organize.md）：没有界面的会话，同一个 provider、同一套工具，换一份系统提示。 |
-| `src/organize_agenda.rs` | 133 | 整理第二步的材料（design/organize.md：连接之后是去重、过时、主题）：代码挑候选，AI 只做判断。 |
+| `src/organize_agenda.rs` | 142 | 整理第二步的材料（design/organize.md：连接之后是去重、过时、主题）：代码挑候选，AI 只做判断。 |
 | `src/organize_due.rs` | 41 | 今天该不该整理：纯函数 + 上次整理的日期记在库里（`.kb/organize-last`，一个整数：从 1970-01-01 起的第几天）。 |
 | `src/pivot_map.rs` | 71 | 从快照搭多层枢纽（design/space.md 枢纽怎么来）：哪些卡参加、边怎么算亲近、哪些是旧枢纽，都在这里定， |
 | `src/provider.rs` | 69 | 模型接入的形状（extending.md `ModelProvider`）：一轮请求进，事件流出。 |
 | `src/providers/claude.rs` | 250 | Claude Messages API：reqwest 直接调，SSE 流式 + 工具调用，不用第三方 SDK。 |
 | `src/providers/claude_tests.rs` | 125 | 流式时限的测试：本地起一个慢吞吞的假服务器（std TcpListener），经设置里的 base_url 注入，不碰真接口。 |
 | `src/providers/fake.rs` | 83 | 脚本化的假模型：按预先写好的步骤吐出文字和工具调用。测试和没有密钥时用，不联网。 |
-| `src/providers/fake_organize.rs` | 69 | 整理用的假模型：没有密钥、测试时跑整理会话。不靠固定脚本，而是看这一步的开场白和走到哪： |
+| `src/providers/fake_organize.rs` | 73 | 整理用的假模型：没有密钥、测试时跑整理会话。不靠固定脚本，而是看这一步的开场白和走到哪： |
 | `src/providers/mod.rs` | 24 | 模型接入注册表：加一个模型 = 在 `providers/` 新建一个文件 + 在 `make` 里加一行（extending.md）。 |
 | `src/providers/sse.rs` | 47 | Server-Sent Events 的最小解析：只取 `data:` 行，空行结束一个事件。Messages API 的事件类型写在 data 的 JSON 里，不需要 `event:` 行。 |
 | `src/secret.rs` | 30 | API 密钥：存在 Windows 凭据管理器里，不写进任何文件和日志。 |
 | `src/session.rs` | 306 | 会话循环：每一轮 = 系统提示 + 活跃白板概要 + 工具定义 + 最近消息（chat-ai.md）。 |
-| `src/settings.rs` | 139 | AI 设置：默认值在 `assets/prompts/ai-defaults.toml`，知识库文件夹里的 `settings.toml` 逐项覆盖。 |
+| `src/settings.rs` | 140 | AI 设置：默认值在 `assets/prompts/ai-defaults.toml`，知识库文件夹里的 `settings.toml` 逐项覆盖。 |
 | `src/tools.rs` | 19 | AI 的工具定义：命令注册表生成的那一套（kb_command::tool_specs，和 MCP 共用）加一个不是命令的 `embed`。 |
 
 ## kb-app
@@ -39,7 +39,7 @@ Knowledge Engine 程序入口。
 |---|---|---|
 | `src/ai.rs` | 148 | AI 接在命令线程上（ops.rs 调用）：读设置、取密钥、造模型接入和会话循环；读最近的会话； |
 | `src/background.rs` | 77 | 后台算、界面取：和数据量成正比的活（裁剪缓存重建、聚焦排布）不许落在界面线程上（architecture.md 第 3 节）。 |
-| `src/bench.rs` | 205 | 离屏基准（`kb-app --fake --bench --nodes 10000`）：不开窗口，按一段写好的使用过程一帧一帧量界面线程。 |
+| `src/bench.rs` | 263 | 离屏基准（`kb-app --fake --bench --nodes 10000`）：不开窗口，按一段写好的使用过程一帧一帧量界面线程。 |
 | `src/board_bar.rs` | 127 | 白板右上角的工具条（kb-ui 画）：搜索框和聚焦按钮；聚焦时下面多一行：返回、层数、关系筛选。 |
 | `src/brush_shots.rs` | 118 | 手绘的离屏截图（`kb-app <库> --brush-shots <目录>`，design/ink.md）：每种画笔一笔、形状辅助前后、贴纸和胶带、 |
 | `src/chat/input.rs` | 50 | egui 输入框：聊天栏的消息草稿、API 密钥。框由 kb-ui 按主题 [ui.input] 画好了， |
@@ -53,7 +53,7 @@ Knowledge Engine 程序入口。
 | `src/edge_bar.rs` | 67 | 建议关系线上的悬停按钮（kb-ui 画）：鼠标停在一条建议线上，线的中点出一块小底，里面确认、拒绝两个图标。 |
 | `src/edit.rs` | 52 | 卡片上的编辑：egui 输入框盖在标题和正文的位置上，跟着平移缩放走。 |
 | `src/egui_layer.rs` | 117 | egui 只做文字输入（architecture.md 第 1 节第 2 条决定）：这里管 egui-winit 的状态（键盘、输入法）、 |
-| `src/fake.rs` | 156 | 假数据：默认 2000 个节点（`--nodes N` 改数量）分在六个区域（六种色板），每个区域一个中心主题（圆）、一圈导图节点（胶囊）， |
+| `src/fake.rs` | 265 | 假数据，只给性能测试用（`kb-app --fake`）：平时画的是知识库里的真实数据。默认 2000 个节点（`--nodes N` 改数量）分在六个区域（六种色板）。 |
 | `src/focus.rs` | 33 | 视口一开始对准哪里：规则，不画东西。 |
 | `src/ink_bar.rs` | 138 | 白板底部居中的一排工具（kb-ui 画）：新建卡片，隔一点，再是手绘工具：选择、画笔、贴纸、橡皮擦、套索。 |
 | `src/interact.rs` | 135 | 画布上的鼠标手势：单击选中、Shift 多选、拖动卡片、空白处框选、双击。 |
@@ -71,16 +71,16 @@ Knowledge Engine 程序入口。
 | `src/rb_shots.rs` | 69 | P6 包 ② 的离屏截图（`kb-app --rb-shots <目录>`）：白板上的关系白板组件（七种风格、几个缩放、两种布局、节点很多时）、 |
 | `src/restore.rs` | 33 | 数据库重建之后的白板：笔记回来了，位置没有。 |
 | `src/search.rs` | 46 | 搜索框的状态（roadmap P6 包 ④）：打的字、发出去的那次、回来的结果。 |
-| `src/shots.rs` | 185 | 离屏截图：不开窗口，把白板在几个缩放级别、两种窗口尺寸下画成 PNG， |
+| `src/shots.rs` | 222 | 离屏截图：不开窗口，把白板在几个缩放级别、两种窗口尺寸下画成 PNG， |
 | `src/sketch.rs` | 135 | 白板上的手绘手势（design/ink.md）：画笔、贴纸、橡皮擦、套索。拖动过程只在这里（ui::Sketch），每帧不写库； |
-| `src/spotlight.rs` | 157 | 聚焦（roadmap P6 包 ⑤）：选中一张卡按聚焦，相关的卡（一层或两层，可按关系类型筛选）临时排到它周围， |
+| `src/spotlight.rs` | 166 | 聚焦（roadmap P6 包 ⑤）：选中一张卡按聚焦，相关的卡（一层或两层，可按关系类型筛选）临时排到它周围， |
 | `src/surface.rs` | 95 | 窗口的画布：一个 wgpu 设备、一个 surface。vello 画到中间纹理，再拷到 surface 上屏 |
 | `src/themes.rs` | 44 | 主题文件在哪、怎么重新加载。层：内置默认 → 磁盘上的 default.toml（开发时改它也立即生效）→ 风格（--style）→ 用户 theme.toml。 |
 | `src/ui_input.rs` | 57 | winit 的窗口事件 → kb-ui 的一帧输入。按下 / 松开 / 滚轮 / 按键在两帧之间累积，画一帧时取走。 |
 | `src/ui_shots.rs` | 51 | 白板外观大修的离屏截图（`kb-app <临时库> --ui-shots <目录>`）：对准"英语写作"那棵树， |
-| `src/vault.rs` | 45 | 打开知识库：命令行给的文件夹，或默认的演示知识库；空的就写进演示笔记。 |
+| `src/vault.rs` | 56 | 打开知识库：命令行给的文件夹，或默认的演示知识库；空的就写进演示笔记。 |
 | `src/wall.rs` | 82 | "功能 × 皮肤"矩阵的假数据：行 = 功能，列 = 皮肤，每格一张卡，实例覆盖换成这一列的皮肤。 |
-| `src/window.rs` | 641 | 窗口和事件：滚轮以鼠标为中心缩放，右键 / 中键拖动平移，左键手势交给 interact（选中、拖动、框选、双击）， |
+| `src/window.rs` | 649 | 窗口和事件：滚轮以鼠标为中心缩放，右键 / 中键拖动平移，左键手势交给 interact（选中、拖动、框选、双击）， |
 
 ## kb-cli
 
@@ -104,6 +104,7 @@ Knowledge Engine 程序入口。
 | `tests/instant_suggest.rs` | 100 | 聊天里新建卡当场建议（design/space.md 枢纽怎么来）：假模型一轮建两张卡， |
 | `tests/nest.rs` | 112 | 嵌套空间的数据规则（design/space-build.md 一条不变式）：接受主题后成员换了父级、位置在框里不重叠，撤销一次全回去； |
 | `tests/organize.rs` | 46 | 每日整理：假模型跑一轮，草稿转正、建议关系写进库、整轮倒着撤销回到原样、摘要写进固定的"整理"会话。 |
+| `tests/organize_split.rs` | 77 | 整理时提议拆分过大的框（roadmap P10 ⑨、design/organize.md）：草稿主题的成员超过 `[pivot] split_at` 才拆， |
 | `tests/organize_stable.rs` | 91 | P7b 退出条件（roadmap P7b、design/organize.md），假模型跑： |
 | `tests/progress_ink.rs` | 67 | 进度更新、笔迹可撤销（roadmap P5 包 ②③ 的退出条件）。放在 kb-cli 里是因为只有这里同时接着命令层和存储。 |
 | `tests/properties.rs` | 96 | 属性（design/properties.md）：set_property 写进文件、重开读回、别的改动不丢属性、撤销还原；"今天"查询。 |
@@ -137,7 +138,7 @@ Knowledge Engine 程序入口。
 | `src/commands/move_.rs` | 62 | 命令 move：移动白板上的一个实例（拖动松手、整理布局都走它）。 |
 | `src/commands/patch.rs` | 76 | 命令 patch：改已有卡片的标题、正文、类型或状态；改标题时顺带改别处指向它的双链。 |
 | `src/commands/place.rs` | 53 | 命令 place：把一张卡放到白板某个区域的某个位置（区域不存在就新建），返回实例 id。 |
-| `src/commands/propose_topic.rs` | 109 | propose_topic：整理发现的一个稳定集群写成 `topic` 卡（草稿），用包含关系连到成员（design/organize.md 涌现主题）。 |
+| `src/commands/propose_topic.rs` | 125 | propose_topic：整理发现的一个稳定集群写成 `topic` 卡（草稿），用包含关系连到成员（design/organize.md 涌现主题）。 |
 | `src/commands/query.rs` | 84 | 命令 query：按属性筛选、排序、分组一组卡（design/properties.md）。只读。 |
 | `src/commands/read.rs` | 33 | 命令 read：读一张卡的完整内容和它的关系（只读）。 |
 | `src/commands/read_canvas.rs` | 29 | 命令 read_canvas：读一块白板在某个历史版本时的样子（只读，回放走 replay_cache.rs）。 |
@@ -156,14 +157,14 @@ Knowledge Engine 程序入口。
 | `src/commands/update_progress.rs` | 85 | update_progress：建一个进度组件，或更新它的状态和分子分母（roadmap P5 包 ②）。每次都带一条证据。 |
 | `src/commands/update_relation_board.rs` | 130 | update_relation_board：建一块关系白板组件，或在已有的上面加节点、加关系、删除、换布局（roadmap P6 包 ②）。 |
 | `src/ids.rs` | 11 | 新对象的 id：ULID，按时间有序。 |
-| `src/lib.rs` | 170 | 命令层（plan.md 4）：命令注册表、操作的组装与提交。只通过 `kb_domain::Store` 读写，不认识 kb-store。 |
+| `src/lib.rs` | 175 | 命令层（plan.md 4）：命令注册表、操作的组装与提交。只通过 `kb_domain::Store` 读写，不认识 kb-store。 |
 | `src/nest.rs` | 432 | 空间父级和包含关系保持一致（design/space-build.md「一条不变式」）：`Engine::plan` 规划完调 `follow`， |
 | `src/notes.rs` | 72 | 命令共用的小查找：按 id 或标题找节点，取出整篇笔记，往笔记里加关系、改关系状态。 |
 | `src/props.rs` | 146 | 卡片属性（design/properties.md）：frontmatter 里软件不认识的普通字段，如 `due: 2026-11-30`、`done: true`。 |
 | `src/query.rs` | 152 | 属性查询（design/properties.md）：一组卡 → 筛选 → 排序 → 可选分组。纯函数，只读快照。 |
 | `src/replay_cache.rs` | 67 | 历史回放：按（区域，版本）算出那块白板当时的样子，结果放在内存 LRU 里。 |
 | `src/schema.rs` | 99 | 命令参数的 JSON Schema：写法的小助手和执行前的校验。 |
-| `src/settings.rs` | 78 | 命令层设置：默认值在 `assets/commands/defaults.toml`，知识库文件夹里的 `settings.toml` 逐项覆盖（kb-settings）。 |
+| `src/settings.rs` | 80 | 命令层设置：默认值在 `assets/commands/defaults.toml`，知识库文件夹里的 `settings.toml` 逐项覆盖（kb-settings）。 |
 | `src/summary.rs` | 65 | 活跃白板概要：区域内卡片的 id、标题、状态，以及它们之间的关系。每轮重新生成，跟着当时的快照走。 |
 | `src/tool_schema.rs` | 36 | 工具定义：从命令注册表自动生成，AI（kb-ai）和 MCP（kb-mcp）共用这一个入口。 |
 
@@ -208,8 +209,8 @@ Knowledge Engine 程序入口。
 |---|---|---|
 | `src/community.rs` | 116 | 社区发现：Louvain 的局部移动 + 聚合，最后把每个社区拆成连通块。 |
 | `src/lib.rs` | 10 | 图算法（design/organize.md 涌现主题、design/space.md 枢纽怎么来）：纯函数，id 和带权边进，分组出。不碰快照、不写库； |
-| `src/pivot_level.rs` | 127 | 多层枢纽的一层（design/space.md 枢纽怎么来）：在当前最上层的"东西"（卡或下一层的枢纽）上分组。 |
-| `src/pivots.rs` | 259 | 多层枢纽（design/space.md 枢纽怎么来）：一个动作重复——在当前最上层上分组（pivot_level.rs）， |
+| `src/pivot_level.rs` | 130 | 多层枢纽的一层（design/space.md 枢纽怎么来）：在当前最上层的"东西"（卡或下一层的枢纽）上分组。 |
+| `src/pivots.rs` | 263 | 多层枢纽（design/space.md 枢纽怎么来）：一个动作重复——在当前最上层上分组（pivot_level.rs）， |
 | `src/topics.rs` | 90 | 新集群和旧主题对上号（design/organize.md 涌现主题）：按重叠（Jaccard）匹配，名字和 id 尽量不变。 |
 
 ## kb-layout
@@ -266,7 +267,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/readback.rs` | 72 | 离屏截图：建一张可读回的纹理，画完后拷回内存存成 PNG。 |
 | `src/renderer.rs` | 39 | 一个 vello 渲染器：把一帧的 DrawList 画到一张存储纹理上（Rgba8Unorm）。 |
 | `src/text.rs` | 125 | 文字：parley 排版，排好的字形交给 vello。排版结果按（文字、字体、字号……）缓存， |
-| `src/tiles.rs` | 209 | 平铺图案：排线、网点、铅笔颗粒、纸面底纹。算法和实验室一样（lab/fills.js、lab/pencil.js、lab/paper.js）， |
+| `src/tiles.rs` | 159 | 平铺图案：排线、网点、铅笔颗粒、桌面底纹（方格、点阵、横线）、纸卡的扫描纸纹。算法和实验室一样（lab/fills.js、lab/pencil.js、lab/paper.js）， |
 
 ## kb-retrieval
 
@@ -302,17 +303,19 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | 文件 | 行数 | 说明 |
 |---|---|---|
 | `src/basis.rs` | 74 | 只随（主题版本、快照版本）变的派生数据：区域和实例的样式覆盖、每个节点的内容槽、层级树、树的配色。 |
-| `src/board.rs` | 422 | 白板这一帧：快照 + 视口 + 主题 → 绘制清单。 |
-| `src/budget.rs` | 60 | 连线预算（roadmap P6 包 ⑥）：屏幕上同时画的连线有上限（主题 [edge] budget）。 |
+| `src/board.rs` | 629 | 白板这一帧：快照 + 视口 + 主题 → 绘制清单。 |
+| `src/budget.rs` | 29 | 连线预算（roadmap P6 包 ⑥）：屏幕上同时画的连线有上限（主题 [edge] budget）。 |
 | `src/components/mod.rs` | 39 | 组件注册表（design/extending.md）：加一种组件 = 新建 `components/<名>.rs` + 在 ALL 里加一行 + 主题加 `[component.<名>]`。 |
 | `src/components/progress.rs` | 66 | 进度组件怎么画（roadmap P5 包 ②）：一张小卡，标题一行；有明确分母时右上角写"2 / 5"、下面一条进度条， |
-| `src/components/relation_board.rs` | 219 | 关系白板组件怎么画（roadmap P6 包 ②）：一组节点（胶囊，复用卡片皮肤 pill）和带类型的连线， |
-| `src/content.rs` | 118 | 一个节点能拿出来的内容槽（design/visual.md 5.2a）：标题、副标题、正文、清单、图片、来源、公式、数量、角标。 |
-| `src/cull.rs` | 138 | 视口裁剪（roadmap P8 包 ①）：每个实例的目标样式（不含悬停、选中和过渡）、连线端点归哪个实例、世界坐标的 R 树、 |
+| `src/components/relation_board.rs` | 218 | 关系白板组件怎么画（roadmap P6 包 ②）：一组节点（胶囊，复用卡片皮肤 pill）和带类型的连线， |
+| `src/content.rs` | 96 | 一个节点能拿出来的内容槽（design/visual.md 5.2a）：标题、副标题、正文、清单、图片、来源、公式、数量。 |
+| `src/cull.rs` | 42 | 白板的后台缓存（roadmap P8 包 ①、design/space-build.md「两层裁剪」）：嵌套空间（space.rs）和只随快照、主题变的派生数据（basis.rs）。 |
 | `src/doodle.rs` | 54 | 线描小图标（主题 [doodle.*]）怎么画：和卡片边框同一支笔（pencil.rs），所以整个程序看着是一个人画的。 |
-| `src/draw.rs` | 90 | 绘制清单：渲染器唯一认识的东西。坐标全是屏幕物理像素，颜色是算好的 sRGB 0–1。 |
-| `src/edge.rs` | 138 | 连线：压在节点下面，从面对面的两个连接点出发，走带圆角的横平竖直折线（走法在 route.rs），终点一个箭头。 |
+| `src/draw.rs` | 88 | 绘制清单：渲染器唯一认识的东西。坐标全是屏幕物理像素，颜色是算好的 sRGB 0–1。 |
+| `src/edge.rs` | 135 | 连线：压在节点下面，从面对面的两个连接点出发，走带圆角的横平竖直折线（走法在 route.rs），终点一个箭头。 |
 | `src/edge_hit.rs` | 58 | 建议关系线的命中：上一帧画出来的建议线（屏幕坐标），鼠标离哪条最近、又在容差内。 |
+| `src/frame.rs` | 111 | 枢纽的两种形态（design/space.md 规则 1、2、7；样子全在主题 [frame]）：展开的框、收起的卡。 |
+| `src/highlight.rs` | 16 | 马克笔一笔：压在一行字下面的一道色块，略斜、两头不齐（手划过去的）。 |
 | `src/hit.rs` | 45 | 命中检测：屏幕点、屏幕框落在哪些节点上。按上一帧画出来的矩形建 R 树， |
 | `src/ink/fit.rs` | 79 | 笔迹的采样、平滑、曲线拟合（规则，不画）。拖动时 `push` 按间距取点；抬笔时 `finish` 平滑再简化（Ramer–Douglas–Peucker）， |
 | `src/ink/follow.rs` | 97 | 语义笔迹（规则，不画）：笔迹首尾够近就是一个圈，圈里的卡记成成员；之后卡移动，圈按成员当前位置重建。 |
@@ -320,28 +323,29 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/ink/mod.rs` | 73 | 手绘（design/ink.md）：快照里的笔迹 + 界面里正在画的那一笔 → 图元。规则在 fit.rs（采样、平滑、拟合）、 |
 | `src/ink/paint.rs` | 111 | 一条笔迹 → 图元（design/ink.md）。控制点先换成屏幕坐标，再用 Catmull-Rom 按屏幕长度细分（放大不出折角）， |
 | `src/ink/snap.rs` | 87 | 形状辅助（规则，不画；design/ink.md「好画」）：抬笔后认形状，认出来就换成 kb-domain shape.rs 的标准形状。 |
-| `src/lib.rs` | 36 | 快照 + 视口 + 主题 → 绘制清单（architecture.md 第 4 节）。这里不出现颜色、尺寸、时长的字面量， |
-| `src/lod.rs` | 42 | 语义缩放的级别规则（design/visual.md 5.3）：纯函数，（缩放、阈值、上一级）→ 这一级。 |
+| `src/lib.rs` | 39 | 快照 + 视口 + 主题 → 绘制清单（architecture.md 第 4 节）。这里不出现颜色、尺寸、时长的字面量， |
+| `src/lod.rs` | 33 | 语义缩放的级别规则（design/visual.md 5.3）：纯函数，（缩放、阈值、上一级）→ 这一级。 |
 | `src/looks.rs` | 34 | 目标样式的缓存：一万个实例只有几十种（类型、覆盖、树配色、状态、界面状态）组合，合并只做几十次 |
-| `src/map.rs` | 194 | 地名（design/visual.md「按层级显示和地图文字」）：每一团的名字标在它的中心， |
-| `src/measure.rs` | 95 | 折行：按字号估宽度、折行、超出最大行数时末尾加省略号。规则同实验室 lab/text.js |
-| `src/node.rs` | 181 | 一个节点：当前样式（已经过渡好的）+ 皮肤 + 内容 → 图元。点、标签、卡片都走这同一段代码， |
+| `src/measure.rs` | 104 | 折行：按字号估宽度、折行、超出最大行数时末尾加省略号。规则同实验室 lab/text.js |
+| `src/node.rs` | 177 | 一个节点：当前样式（已经过渡好的）+ 皮肤 + 内容 → 图元。点、标签、卡片都走这同一段代码， |
 | `src/noise.rs` | 47 | 一维平滑噪声：整数格点上取随机值，中间用平滑曲线连接。同一个种子永远给出同一条曲线， |
 | `src/painter.rs` | 144 | 画笔：皮肤、装饰、内容槽通过它画东西，它把结果记成图元。和实验室 lab/painter.js 一一对应： |
-| `src/paper.rs` | 32 | 纸面：底色 + 底纹（[global] texture），同实验室 lab/paper.js。 |
+| `src/paper.rs` | 27 | 纸面：底色 + 底纹（[global] texture），同实验室 lab/paper.js。 |
 | `src/path.rs` | 252 | 标准几何：轮廓 = 一串首尾相接的直线段和圆弧。填充和铅笔描边都从同一份轮廓来， |
 | `src/pencil.rs` | 223 | 铅笔笔触：把一条标准轮廓画成 1–3 遍细线。每遍有固定的小错位和更淡的颜色， |
 | `src/route.rs` | 35 | 连线怎么走（规则，不画；design/visual.md「连线和关系」）。 |
 | `src/skins/backs.rs` | 29 | 叠放卡组：后面露出两张往右上错开的卡（填 fill2），代表一组。错开的距离是 band。 |
 | `src/skins/band.rs` | 41 | 色带页眉：顶部一条 band 高的实心带（fill2，跟着上边圆角），标题反白写在带里（字色取卡片底色）——编辑排版里的栏目条。 |
-| `src/skins/clip.rs` | 23 | 回形针：卡片正文带链接时，上边别一枚（"别着一份资料"）。形状是主题 [doodle.<journal.clip.doodle>]， |
+| `src/skins/brushline.rs` | 21 | 想法卡标题下的一笔：红色（accent）、有笔压的画的线（[pencil.brush]），长度是标题这一行字宽的 0.6， |
 | `src/skins/gutter.rs` | 49 | 代码卡：左边一条 band 宽的行号栏（fill2），分隔线 + 行号，行距和正文一样。 |
-| `src/skins/highlight.rs` | 16 | 马克笔一笔：压在一行字下面的一道色块，略斜、两头不齐（手划过去的）。 |
-| `src/skins/mod.rs` | 63 | 皮肤的装饰图元（design/visual.md 5.2a）：一种装饰一个文件，和实验室 lab/skins/ 一一对应。 |
+| `src/skins/mod.rs` | 66 | 皮肤的装饰图元（design/visual.md 5.2a）：一种装饰一个文件（实验室 lab/skins/ 不再对齐，见 slots.rs）。 |
 | `src/skins/quote_mark.rs` | 32 | 引文：左上角一个大引号（字号 = band，正文的字体、accent 色——一张卡上唯一的一点红），内容往右下让开，四周大留白。 |
-| `src/skins/tape.rs` | 47 | 胶带：半透明的一截，两端撕成锯齿，横跨上边中间，按卡片 id 定一个小角度（-5° 到 1°）； |
-| `src/slots.rs` | 172 | 内容槽怎么画（design/visual.md 5.2a），和实验室 lab/slots.js 一一对应： |
-| `src/tree.rs` | 117 | 地图层级（design/visual.md「按层级显示和地图文字」）：快照 → 每个节点在第几层、哪些"团"要标地名。 |
+| `src/skins/tally.rs` | 24 | 待办卡右上角的清单进度"做完 / 全部"（元信息字样 tag，宋体小字），和标题同一行顶对齐。 |
+| `src/skins/watermark.rs` | 22 | 问题卡右下角一个大号的"？"：正文的字体（宋体），字号 = band，颜色 = fill2（很淡的墨）， |
+| `src/slots.rs` | 189 | 内容槽怎么画（design/visual.md 5.2a）：按皮肤的 slots 顺序从上往下排，放不下就截断——先少画几行，再丢掉后面的槽，不报错。 |
+| `src/space.rs` | 267 | 嵌套空间（design/space-build.md「两层裁剪」）：快照 → 每个空间的子项、局部 R 树、框的几何、合并连线和纸形。 |
+| `src/tape.rs` | 47 | 胶带：半透明的一截，两端撕成锯齿，横跨上边中间，按卡片 id 定一个小角度（-5° 到 1°）； |
+| `src/tree.rs` | 67 | 层级和分支（design/space.md 规则 7）：按实例的空间父级（`instance.parent`）算，不看包含关系—— |
 | `src/ui.rs` | 65 | 界面传给白板的临时状态（选中、拖动中的偏移、框选框、正在编辑谁），以及白板回给界面的编辑框位置。 |
 | `src/viewport.rs` | 42 | 视口：平移 + 缩放。世界单位 = 100% 缩放下的逻辑像素；屏幕是物理像素。 |
 
@@ -411,8 +415,8 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/ink.rs` | 144 | [stroke]、[brush.<名>]、[deco.<名>]：手绘的样子和手感（design/ink.md）。笔迹粗细是世界单位，跟着白板缩放（矢量）； |
 | `src/lib.rs` | 20 | 主题：读主题文件，分层合并，算出最终样式（design/visual.md 5.1、5.2）。 |
 | `src/load.rs` | 107 | 加载：内置默认主题在最下面，用户文件一层层盖上去，合并成一棵 TOML 树后再换 token、转类型。 |
-| `src/style.rs` | 277 | 节点样式的字段表。加一个外观字段只改这里（design/visual.md 5.6）： |
-| `src/theme.rs` | 594 | 主题的结构和"算出最终样式"（design/visual.md）。 |
+| `src/style.rs` | 283 | 节点样式的字段表。加一个外观字段只改这里（design/visual.md 5.6）： |
+| `src/theme.rs` | 592 | 主题的结构和"算出最终样式"（design/visual.md）。 |
 | `src/watch.rs` | 24 | 热重载的"看文件"：后台线程定时比较修改时间，变了就回调（plan.md 5.5）。 |
 | `tests/merge.rs` | 62 | 主题合并：用户层盖内置层、token 替换、色板引用、层顺序（区域 → 类型 → 实例 → 状态）。 |
 

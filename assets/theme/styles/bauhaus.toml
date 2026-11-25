@@ -12,7 +12,7 @@ card       = "#F7F2E8"
 red        = "#B5573F"
 code_bg    = "#E6DFD2"
 code_side  = "#D9D0BF"
-r_card     = 0
+r_paper     = 0
 font_title = "$font_body"
 font_hand  = "$font_body"
 mark       = "#E3B53B"
@@ -23,15 +23,18 @@ texture = { kind = "dots", color = "#2A27231E", spacing = 22 }
 [pencil]
 passes    = 1
 offset    = 0
+grain     = 0.1
+
+# 这个风格的笔性只给画的线（插画、清单的方框和勾）；纸边和框是几何线，保持干净。
+[pencil.brush]
 jitter    = 0.2
 width_var = 0.08
 overshoot = 4
-grain     = 0.1
 
 [state.hover]
 lift   = 0
 shadow = { blur = 0, dy = 0, color = "#00000000" }
-stroke = { width = 3 }
+edge   = { width = 3 }
 
 [node.label]
 fill   = "@mid"
@@ -39,7 +42,7 @@ stroke = { color = "$ink", width = 1.5 }
 [node.card]
 fill   = "@mid"
 fill2  = "@bg"
-stroke = { color = "$ink", width = 2.2 }
+edge   = { color = "$ink", width = 2.2 }
 title  = { weight = 700, size = 16 }
 tag    = { color = "$ink" }
 
@@ -83,7 +86,6 @@ alpha = 0.5
 dash  = [8, 6]
 [edge.bundle]
 color       = "#2A272340"
-label_color = "#2A2723"
 [edge.reference]
 color = "#2A272366"
 width = 1.4
@@ -110,21 +112,7 @@ width = 2
 [edge.spatial_parent]
 color = "#2A272340"
 [status.draft]
-stroke = { dash = [10, 6], fade = 0.5 }
-
-# 地名（[map.label.*]，见 default.toml）：退到背景的上一层、上层、下一层。
-[map.label.0]
-color    = "$red"
-opacity  = 0.22
-weight   = 800
-tracking = 28
-
-[map.label.1]
-weight   = 800
-tracking = 8
-
-[map.label.2]
-tracking = 3
+edge   = { dash = [10, 6] }
 
 [component.progress]
 fill2  = "#2A272322"

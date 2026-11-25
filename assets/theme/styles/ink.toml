@@ -12,7 +12,7 @@ card       = "#F7F3EA"
 red        = "#B5523B"
 code_bg    = "#EAE5DA"
 code_side  = "#DDD6C8"
-r_card     = 6
+r_paper     = 6
 font_body  = "'Noto Serif SC', 'SimSun', serif"
 font_title = "'Ma Shan Zheng', 'STXingkai', 'KaiTi', cursive"
 font_hand  = "$font_title"
@@ -24,15 +24,18 @@ texture = { kind = "none", color = "$clear", spacing = 0 }
 [pencil]
 passes           = 1
 offset           = 0
+grain            = 0.2
+
+# 这个风格的笔性只给画的线（插画、清单的方框和勾）；纸边和框是几何线，保持干净。
+[pencil.brush]
 jitter           = 0.3
 width_var        = 0.5
 width_wavelength = 35
 overshoot        = 0
-grain            = 0.2
 
 [state.hover]
 shadow = { blur = 18, dy = 6, color = "#2B29261C" }
-stroke = { width = 2.4 }
+edge   = { width = 2.4 }
 
 [node.label]
 stroke    = { color = "$ink" }
@@ -40,7 +43,7 @@ fill_mode = "wash"
 [node.card]
 fill_mode = "wash"
 accent    = "$red"
-stroke    = { color = "$ink", width = 1.8 }
+edge      = { color = "$ink", width = 1.8 }
 title     = { size = 19, weight = 400 }
 tag       = { color = "$red" }
 
@@ -82,7 +85,6 @@ alpha = 0.8
 dash  = [4, 4]
 [edge.bundle]
 color       = "#2B292640"
-label_color = "#2B2926"
 [edge.reference]
 color = "#2B292666"
 width = 1.2
@@ -109,21 +111,7 @@ width = 1.6
 [edge.spatial_parent]
 color = "#2B292640"
 [status.draft]
-stroke = { dash = [6, 5], fade = 0.5 }
-
-# 地名（[map.label.*]，见 default.toml）：退到背景的上一层、上层、下一层。
-[map.label.0]
-color    = "$ink"
-opacity  = 0.1
-weight   = 400
-tracking = 26
-
-[map.label.1]
-weight   = 400
-tracking = 8
-
-[map.label.2]
-tracking = 2
+edge   = { dash = [6, 5] }
 
 [component.progress]
 fill2  = "#E6E0D4"

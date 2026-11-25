@@ -36,12 +36,12 @@ fn skin_comes_from_kind_then_region_then_instance() {
     let note = t.parse_patch(r#"skin = "sticky""#).unwrap();
     let typo = t.parse_patch(r#"skin = "nope""#).unwrap();
     let skin = |region: Option<&_>, inst| t.look(Lod::Card, "idea", &region.into_iter().collect::<Vec<_>>(), inst, None, &[]).skin as *const _;
-    assert_eq!(skin(None, None), &t.skin["card"] as *const _, "功能的默认皮肤");
+    assert_eq!(skin(None, None), &t.skin["idea"] as *const _, "功能的默认皮肤");
     assert_eq!(skin(Some(&pill), None), &t.skin["pill"] as *const _, "区域换皮肤");
     assert_eq!(skin(Some(&pill), Some(&note)), &t.skin["sticky"] as *const _, "实例盖区域");
     let s = t.look(Lod::Card, "idea", &[&pill], None, None, &[]).style;
     assert_eq!(s.size, [170.0, 52.0], "皮肤带来自己的尺寸");
-    assert_eq!(skin(None, Some(&typo)), &t.skin["card"] as *const _, "写错的皮肤名退回默认");
+    assert_eq!(skin(None, Some(&typo)), &t.skin["idea"] as *const _, "写错的皮肤名退回功能的默认皮肤");
     let old = t.parse_patch(r#"skin = "badge""#).unwrap();
     assert_eq!(skin(None, Some(&old)), &t.skin["pill"] as *const _, "退役的旧皮肤名按 skin_alias 换");
 }

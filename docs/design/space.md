@@ -2,11 +2,7 @@
 
 负责人 2026-11-24 看了真窗口后的要求：缩放时只显示两层；不要一会是点一会是卡片；名字突兀、混乱；名字要在高级元素（框、节点）旁边；要有嵌套的空间。术语沿用：节点、枢纽（pivot）、簇（cluster，枢纽加它下面的全部）、画布、卡片、地图。
 
-## 现状（被替换的部分）
-
-- 层级来自包含关系和区域（`kb-scene/src/tree.rs`），屏幕上最多两层带文字，更深的缩成淡点（`[state.deep]`）。
-- 地名标在一团节点的平均中心（`kb-scene/src/map.rs`），和卡片标题重复，位置随团的形状跳。
-- 包含关系画成连线，一个父节点扇出一把线。
+现在怎么接进代码、改了哪些文件，见 [space-build.md](space-build.md)。
 
 ## 新规则
 
@@ -58,18 +54,6 @@
 - `pivot` 是直接收着这张卡的枢纽；`hub` 为真的卡是它那个枢纽的中心（枢纽的 `centre` 指回它），画成框的标签，不在框里另画一张。
 - 枢纽 `id`：已有的是主题卡或中心卡的 id，新长出的是 `p<序号>`；`name` 是主题名或中心卡标题，新的主题枢纽为空（等 AI 起名）。`level` 0 是直接收卡的一层，往上递增；`parent` 为 null 的是最上层。
 - `edges` 只列参加分组的关系，`weight` 是按 `[pivot]` 算出的亲近。
-
-## 改动范围（给施工包）
-
-进软件的施工方案以 [space-build.md](space-build.md) 为准（下面几条是早先的草稿，P10 ③ 删掉）。
-
-- `kb-scene`：`tree.rs` 保留层级规则；新 `space.rs`（框的几何、两层裁剪、进入/返回状态）替换 `map.rs` 的地名和淡点；主题加 `[space]`、`[frame]`，删 `[map.label.*]`、`[state.deep]`。
-- `kb-app`：双击框进入、面包屑、Esc 返回（相机是界面的事，不加命令）。
-- `kb-layout`：框内排布。
-- `kb-graph`：一层社区发现改成多层（上面的规则），数字进 `settings.toml` 的 `[pivot]`。
-- 演示库换成层级多、卡片多、有几个连接多的枢纽的假库，用它看样。
-- 实验室 `lab/` 先做一版同算法的网页样张给负责人看，再进 Rust。
-- 网页样张：`node lab/gen-pivots.mjs`（没有 `lab/data/pivots-10k.json` 时生成样本库）→ `node lab/serve.mjs` → 打开 `http://localhost:8642/space.html`；右上角齿轮调数字，`node lab/shoot-space.mjs shots/space-lab` 无头截图。
 
 ## 第三种视图：目录 + 卡片流（负责人 2026-11-25）
 

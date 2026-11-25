@@ -1,7 +1,9 @@
 //! 白板这一帧：快照 + 视口 + 主题 → 绘制清单。
-//! 每个节点每帧算出"目标样式"（级别、类型、区域、悬停……合并出来的），交给 kb-motion 过渡；
+//! 每个画出来的节点每帧算出"目标样式"（级别、类型、区域、悬停……合并出来的），交给 kb-motion 过渡；
 //! 级别切换、悬停、换主题都只是目标变了，没有各自的动画代码（design/visual.md）。
-//! 和数据量成正比的（逐个合并样式、建 R 树、解析内容）都在裁剪缓存的重建里（cull.rs）：
+//! 只画两层（design/space.md 规则 3、space-build.md「两层裁剪」）：当前空间按视口查出的第一层，
+//! 和第一层里展开的框的子项（第二层，里面的框一律收起）。每一层按自己的有效缩放（缩放 × 累积比例）定级别；
+//! 字看不清的卡只画后台备好的纸形。和数据量成正比的（建 R 树、合并连线、解析内容）都在后台缓存里（cull.rs）：
 //! `Board::new` 当场重建（离屏截图），`background` 之后交给调用方在后台线程上跑（`take_job` / `install`），
 //! 没做好之前照旧画上一份缓存和它的快照。
 
@@ -11,35 +13,46 @@ use std::{
 };
 
 use kb_domain::{Id, RelationKind, RelationStatus, Snapshot, Status};
-use kb_motion::Motion;
+use kb_motion::{Motion, ease::lerp};
 use kb_theme::{Lod, NodeStyle, Theme};
 
 use crate::{
     budget::{self, Candidate},
-    cull::{Cull, Ends, Job, Key},
-    draw::{DrawList, Point, Rect},
+    components::{self, BuildCx},
+    cull::{Cull, Job, Key},
+    draw::{DrawList, Point, Prim, Rect},
     edge::{self, End, Route},
     edge_hit::{self, Suggestion},
-    components::{self, BuildCx},
+    frame::{self, Pivot},
     hit, ink, lod,
-    map::{self, Labels},
-    node::{self, NodeView},
     looks::{Looks, look},
+    node::NodeView,
     paper,
     pencil::Pen,
+    space::{Config, Spaces},
     ui::{EditBox, Ui},
     viewport::Viewport,
 };
 
 pub struct Board {
+    /// 当前空间第一层的级别（编辑卡片等界面逻辑问它）。
     lod: Lod,
-    /// 地图上哪一层是"上层"（design/visual.md「按层级显示和地图文字」）。
-    upper: usize,
-    labels: Labels,
     hovered: Option<Id>,
     motion: Motion<NodeStyle>,
-    /// 聚焦时每个实例相对快照位置的偏移（世界单位），走 kb-motion，进出聚焦都是平滑移动。
+    /// 聚焦时每个实例相对它在当前空间位置的偏移（当前空间单位），走 kb-motion，进出聚焦都是平滑移动。
     shift: Motion<[f32; 2]>,
+    /// 每个框展开的进度（0 收起到 1 展开），走 kb-motion [motion] unfold：叠着的纸从卡后散开。
+    unfold: Motion<f32>,
+    /// 每个展开的框里第二层上一帧的级别（换级别要过回差）；每帧换新，两份轮流用不重新分配。
+    levels: HashMap<Id, Lod>,
+    levels_next: HashMap<Id, Lod>,
+    /// 这一帧画出来的实例（按 `Spaces::items` 下标）：连线端点、跟卡笔迹查它。touched 记写过的下标，下一帧只清这些。
+    drawn: Vec<Option<End>>,
+    touched: Vec<usize>,
+    /// 现在算展开的框（实例 id）：展开 / 收起之间有回差，要记上一帧的。
+    open: HashSet<Id>,
+    /// 当前空间（框的实例 id；None = 根空间）。进出框后由界面换（相机换算归界面，design/space-build.md「相机和路径」）。
+    space: Option<Id>,
     /// 上一帧每个实例画在哪（命中检测用）。
     index: hit::Index,
     /// 笔迹（含空间索引）。
@@ -48,7 +61,7 @@ pub struct Board {
     suggestions: edge_hit::Lines,
     /// 上一帧组件里引用了卡的地方（屏幕矩形 + 节点 id）：点关系白板里的节点聚焦那张卡用。
     pills: Vec<(Rect, Id)>,
-    /// 视口裁剪的缓存（cull.rs）和它的快照：画的就是这份。
+    /// 后台缓存（cull.rs）和它的快照：画的就是这份。
     cull: Option<Arc<Cull>>,
     /// 最近要过的缓存键：和它一样就不再要。
     asked: Option<Key>,
@@ -58,11 +71,11 @@ pub struct Board {
     background: bool,
     /// 送给后台重建用的主题（换主题时复制一份）。
     theme: Option<Arc<Theme>>,
-    /// 上一帧节点的最大半径（屏幕像素）：换级别过渡中裁剪框按两级里大的放。
-    reach: f32,
+    /// 设置 `[space]`（打开知识库时读一次）。
+    config: Config,
     /// 上一帧聚焦的是哪一圈（成员的指纹）：变了的这一帧样式按 [motion] focus 过渡。
     focus_key: Option<u64>,
-    /// 最近一次聚焦的那一圈（实例 id）：退出后它们还在回位，照样走完整路径。
+    /// 最近一次聚焦的那一圈（实例 id）：退出后它们还在回位。
     ring: Vec<Id>,
 }
 
@@ -72,17 +85,36 @@ pub struct Frame {
     pub edit: Option<EditBox>,
     /// 还有过渡在跑：调用方继续请求重绘；否则静止不刷新。
     pub animating: bool,
+    /// 有个展开的框盖满了视口：界面该进到这个框里（换坐标系，画面不跳）。
+    pub enter: Option<Id>,
+    /// 当前框缩到放得下以下：界面该退到上一层。
+    pub exit: bool,
+}
+
+/// 这一帧要画的一样东西：第几个实例、中心在当前空间的哪（含拖动、展开的散开）、这一层的比例、展开淡入的透明度。
+struct Pick {
+    item: usize,
+    at: [f64; 2],
+    k: f64,
+    alpha: f32,
+    /// 这一层的级别（第一层是白板的，第二层按所在框各自带回差）。
+    lvl: Lod,
 }
 
 impl Board {
-    pub fn new(theme: &Theme, zoom: f64) -> Self {
+    pub fn new(theme: &Theme, zoom: f64, config: Config) -> Self {
         Self {
-            lod: lod::level(zoom, &theme.lod, Lod::Dot),
-            upper: lod::step(zoom, &theme.map.enter, theme.map.hysteresis, 0),
-            labels: Labels::default(),
+            lod: lod::level(zoom, &theme.lod, Lod::Label),
             hovered: None,
             motion: Motion::default(),
             shift: Motion::default(),
+            unfold: Motion::default(),
+            levels: HashMap::new(),
+            levels_next: HashMap::new(),
+            drawn: Vec::new(),
+            touched: Vec::new(),
+            open: HashSet::new(),
+            space: None,
             index: hit::Index::default(),
             suggestions: edge_hit::Lines::default(),
             pills: Vec::new(),
@@ -94,7 +126,7 @@ impl Board {
             job: None,
             background: false,
             theme: None,
-            reach: 0.0,
+            config,
         }
     }
 
@@ -121,6 +153,21 @@ impl Board {
 
     pub fn lod(&self) -> Lod {
         self.lod
+    }
+
+    /// 当前空间（框的实例 id；None = 根空间）。
+    pub fn space(&self) -> Option<Id> {
+        self.space
+    }
+
+    /// 换当前空间（界面按 `Frame::enter` / `exit` 换好视口后调）。
+    pub fn set_space(&mut self, space: Option<Id>) {
+        self.space = space;
+    }
+
+    /// 正在画的嵌套空间（界面换坐标系时查框的变换）。
+    pub fn spaces(&self) -> Option<&Spaces> {
+        self.cull.as_ref().map(|c| &c.spaces)
     }
 
     /// 屏幕点下最上面的实例（按上一帧画的位置）。
@@ -156,6 +203,7 @@ impl Board {
     pub fn set_reduced_motion(&mut self, on: bool) {
         self.motion.reduced = on;
         self.shift.reduced = on;
+        self.unfold.reduced = on;
     }
 
     /// ui：界面的临时状态（悬停、选中、拖动预览、框选、编辑）。now：秒。
@@ -164,10 +212,6 @@ impl Board {
         let level = lod::level(view.zoom, &theme.lod, self.lod);
         let lod_changed = level != self.lod;
         self.lod = level;
-        let upper = lod::step(view.zoom, &theme.map.enter, theme.map.hysteresis, self.upper);
-        let upper_changed = upper != self.upper;
-        self.upper = upper;
-        let levels = theme.map.levels as usize;
         let hovered = ui.cursor.and_then(|p| self.index.top(p));
         let hover_changed = [self.hovered, hovered];
         self.hovered = hovered;
@@ -177,14 +221,13 @@ impl Board {
         if focus_changed && let Some(f) = ui.focus {
             self.ring = f.at.keys().copied().collect();
         }
-        let want = (theme.version, snap.rev, level, upper, focus_key);
+        let want = (theme.version, snap.rev);
         if self.cull.as_ref().map(|c| c.key) != Some(want) && self.asked != Some(want) {
             let theme_arc = match &self.theme {
                 Some(t) if t.version == theme.version => t.clone(),
                 _ => self.theme.insert(Arc::new(theme.clone())).clone(),
             };
-            let focus = ui.focus.map(|f| f.at.keys().copied().collect());
-            let job = Job { key: want, snap: snap.clone(), theme: theme_arc, focus, basis: self.cull.as_ref().map(|c| c.basis.clone()) };
+            let job = Job { key: want, snap: snap.clone(), theme: theme_arc, config: self.config };
             self.asked = Some(want);
             if self.background {
                 self.job = Some(job);
@@ -193,91 +236,199 @@ impl Board {
             }
         }
         let waiting = self.cull.as_ref().map(|c| c.key) != self.asked;
-        let (zoom, dpr) = (view.zoom as f32, view.dpr as f32);
+        let (zoom, dpr) = (view.zoom, view.dpr as f32);
         let screen = [0.0, 0.0, view.size[0] as f32, view.size[1] as f32];
         let mut items = Vec::new();
         let origin = view.to_screen([0.0, 0.0]).map(|v| v as f32);
-        paper::paint(&mut items, &theme.global.texture, screen, origin, zoom, dpr);
+        paper::paint(&mut items, &theme.global.texture, screen, origin, zoom as f32, dpr);
+        let paper_len = items.len();
         // 第一份缓存还没做好（刚打开）：先只画纸。
         let Some(cull) = self.cull.clone() else {
-            return Frame { list: DrawList { background: theme.global.background.0, items }, edit: None, animating: true };
+            return Frame { list: DrawList { background: theme.global.background.0, items }, edit: None, animating: true, enter: None, exit: false };
         };
-        let (snap, basis) = (&*cull.snap, &*cull.basis);
+        let (snap, basis, sp) = (&*cull.snap, &*cull.basis, &cull.spaces);
+        // 当前框没了（删掉、合并、撤销）：报退出，界面退回上一层；这一帧先画根空间。
+        let found = self.space.map(|id| sp.at.get(&id).and_then(|&k| sp.items[k].frame));
+        let lost = found == Some(None);
+        let cur = found.flatten().unwrap_or(0);
+        let scale = sp.config.geometry.scale;
+        let fr = &theme.frame;
+        // 卡片级标题在屏幕上多少像素（逻辑像素）：看得清的门槛（展开和纸形同一个数）。
+        let title_px = |k: f64| sp.title as f64 * zoom * k;
 
-        // 被拖动的实例按预览位置画，连线跟着走。聚焦时一圈实例移到临时位置（偏移走 kb-motion），其余淡出。
+        // ── 第一步：挑出这一帧要画的（只和看得见的成正比）。
         let focus = ui.focus.map(|f| &f.at);
-        let shift_spec = theme.transition("focus");
-        // 不聚焦、偏移也都回到 0 时不逐个问 kb-motion：一万个实例每帧省一万次查表，表在 sweep 时清空。
-        let shifting = focus.is_some() || !self.shift.rest(now, [0.0, 0.0]);
-        let shift = &mut self.shift;
-        let mut pos_of = |inst: &kb_domain::Instance| {
-            let d = match ui.drag {
-                Some((ids, d)) if ids.contains(&inst.id) => d,
-                _ => [0.0, 0.0],
+        let pulled: HashSet<usize> = focus.map(|f| f.keys().filter_map(|id| sp.at.get(id).copied()).collect()).unwrap_or_default();
+        let dragged = |id: &Id| match ui.drag {
+            Some((ids, d)) if ids.contains(id) => d,
+            _ => [0.0, 0.0],
+        };
+        let pad = sp.config.geometry.slot[0].max(sp.config.geometry.slot[1]);
+        let (lo, hi) = (view.to_world([0.0, 0.0]), view.to_world(view.size));
+        let mut first: Vec<usize> = sp.within(cur, [lo[0] - pad, lo[1] - pad], [hi[0] + pad, hi[1] + pad]).collect();
+        // 拖动中的卡按预览位置画，可能已经从查询框外拖进来。
+        if let Some((ids, _)) = ui.drag {
+            first.extend(ids.iter().filter_map(|id| sp.at.get(id).copied()).filter(|&k| sp.items[k].space == cur));
+        }
+        first.sort_unstable();
+        first.dedup();
+        let unfold_spec = theme.transition("unfold");
+        let mut picks = Vec::new();
+        // 展开（或正在展开 / 收起）的框：（实例下标、中心、进度）。
+        let mut opened: Vec<(usize, [f64; 2], f32)> = Vec::new();
+        let mut open_now = HashSet::new();
+        for &c in first.iter().filter(|c| !pulled.contains(c)) {
+            let item = &sp.items[c];
+            let inst = &snap.instances[item.inst];
+            let d = dragged(&inst.id);
+            let at = [inst.pos[0] + d[0], inst.pos[1] + d[1]];
+            let Some(space) = item.frame else {
+                picks.push(Pick { item: c, at, k: 1.0, alpha: 1.0, lvl: level });
+                continue;
             };
-            let s = if shifting {
-                let target = focus.and_then(|f| f.get(&inst.id)).map_or([0.0, 0.0], |p| [(p[0] - inst.pos[0]) as f32, (p[1] - inst.pos[1]) as f32]);
-                shift.drive(inst.id.seed(), target, shift_spec, now)
+            // 框里的东西看得清就展开，带回差：卡按标题字号；里面是框的，按最矮的子项写不写得下名字。
+            let (px, need) = if sp.spaces[space].nested {
+                (sp.spaces[space].least * zoom * scale, fr.tall)
             } else {
-                [0.0, 0.0]
+                (title_px(scale), fr.readable)
             };
-            view.to_screen([inst.pos[0] + d[0] + s[0] as f64, inst.pos[1] + d[1] + s[1] as f64]).map(|v| v as f32)
-        };
-        let paper_len = items.len();
-        let focusing = focus.is_some();
-        let deep_of = |node: Id| !map::visible(&basis.tree, node, upper, levels, focusing);
-        // 走完整路径的实例按这一帧的级别和界面状态合并样式（缓存可能还是上一级的，kb-motion 的过渡盖住这点差别）。
-        let mut looks = Looks::new();
-        // 每个实例的中心和矩形（连线两头收到它边上，地名按它定位）：先按缓存的目标样式算，走完整路径的下面再盖掉。
-        let styles = &cull.styles;
-        let mut at: Vec<End> = cull
-            .base
-            .iter()
-            .map(|b| {
-                let s = &styles[b.look as usize];
-                let center = view.to_screen(snap.instances[b.inst].pos).map(|v| v as f32);
-                End { at: center, rect: node::rect(s, center, zoom, dpr), opacity: s.opacity }
-            })
-            .collect();
-        // 走完整路径的实例：屏幕附近的（R 树按世界坐标查，框往外放一个节点的最大半径），加上选中、拖动、悬停的
-        // （样式、位置和缓存的不同），聚焦进出时在移动的那一圈。按快照顺序画，叠放次序不变。
-        let picked: Vec<usize> = {
-            let reach = styles.iter().map(|s| node::reach(s, zoom, dpr)).fold(0.0, f32::max);
-            // 换级别时样式还在从上一级过渡，按两级里大的放。
-            let pad = (reach.max(self.reach) / dpr / zoom) as f64;
-            self.reach = reach;
-            let (lo, hi) = (view.to_world([0.0, 0.0]), view.to_world(view.size));
-            let dragged = ui.drag.map(|(ids, _)| ids);
-            // 聚焦进出时在移动的只有这一圈（退出后还在回位的是上一圈），屏外别的实例偏移一直是 0。
-            let moving = if shifting { &self.ring[..] } else { &[] };
-            let special = ui.selected.iter().chain(dragged.into_iter().flatten()).chain(hovered.iter()).chain(moving);
-            let mut v: Vec<usize> = cull.within([lo[0] - pad, lo[1] - pad], [hi[0] + pad, hi[1] + pad]).collect();
-            v.extend(special.filter_map(|id| cull.at.get(id).copied()));
-            v.sort_unstable();
-            v.dedup();
-            v
-        };
+            let h = if self.open.contains(&inst.id) { -fr.hysteresis } else { fr.hysteresis };
+            let open = px >= (need + h) as f64;
+            if open {
+                open_now.insert(inst.id);
+            }
+            let p = self.unfold.drive(inst.id.seed(), f32::from(u8::from(open)), unfold_spec, now);
+            if p < 1.0 {
+                picks.push(Pick { item: c, at, k: 1.0, alpha: 1.0 - p, lvl: level });
+            }
+            if p > 0.0 {
+                opened.push((c, at, p));
+                // 第二层：视口换算进框的局部坐标查子项；叠着的纸从框中心散开到各自的位置。
+                let (a, b) = (sp.down(space, at, [lo[0], lo[1]]), sp.down(space, at, [hi[0], hi[1]]));
+                let mut second: Vec<usize> = sp.within(space, [a[0] - pad, a[1] - pad], [b[0] + pad, b[1] + pad]).collect();
+                second.sort_unstable();
+                let prev = self.levels.get(&inst.id).copied().unwrap_or(Lod::Label);
+                let lvl = lod::level(zoom * scale, &theme.lod, prev);
+                self.levels_next.insert(inst.id, lvl);
+                for ch in second.into_iter().filter(|ch| !pulled.contains(ch)) {
+                    let ci = &snap.instances[sp.items[ch].inst];
+                    // 拖动的位移是当前空间的单位：先换算到外面，再加上。
+                    let (q, d) = (sp.up(space, at, ci.pos), dragged(&ci.id));
+                    let off = lerp(&[0.0f32; 2], &[(q[0] + d[0] - at[0]) as f32, (q[1] + d[1] - at[1]) as f32], p);
+                    picks.push(Pick { item: ch, at: [at[0] + off[0] as f64, at[1] + off[1] as f64], k: scale, alpha: p, lvl });
+                }
+            }
+        }
+        self.open = open_now;
+        std::mem::swap(&mut self.levels, &mut self.levels_next);
+        self.levels_next.clear();
+        // 聚焦：这一圈都拉到当前空间里画（位置是当前空间的坐标），不管它原来收在哪一层。
+        for &k in &pulled {
+            picks.push(Pick { item: k, at: sp.pos_in(snap, k, cur), k: 1.0, alpha: 1.0, lvl: level });
+        }
+        // 聚焦进出时这一圈平滑移到临时位置 / 回位；不聚焦、偏移也都回到 0 时不逐个问 kb-motion。
+        let shift_spec = theme.transition("focus");
+        if focus.is_some() || !self.shift.rest(now, [0.0, 0.0]) {
+            let ring: HashSet<Id> = self.ring.iter().copied().collect();
+            for p in &mut picks {
+                let id = snap.instances[sp.items[p.item].inst].id;
+                if !ring.contains(&id) && !pulled.contains(&p.item) {
+                    continue;
+                }
+                let target = focus.and_then(|f| f.get(&id)).map_or([0.0, 0.0], |t| [(t[0] - p.at[0]) as f32, (t[1] - p.at[1]) as f32]);
+                let s = self.shift.drive(id.seed(), target, shift_spec, now);
+                p.at = [p.at[0] + s[0] as f64, p.at[1] + s[1] as f64];
+            }
+        }
 
-        // 节点。悬停的那个最后画，压在别人上面。
-        let mut rects = Vec::with_capacity(picked.len());
-        let mut solid = Vec::new();
+        // ── 第二步：画。顺序：纸 | 展开的框底 | 连线 | 卡、收起的框、纸形 | 框的名字 | 悬停的那张。
+        let mut bodies = Vec::new();
+        let mut tabs = Vec::new();
         let mut top = Vec::new();
+        let mut rects: Vec<(Id, Rect)> = Vec::new();
+        let mut drawn = std::mem::take(&mut self.drawn);
+        for k in self.touched.drain(..) {
+            if let Some(e) = drawn.get_mut(k) {
+                *e = None;
+            }
+        }
+        drawn.resize(sp.items.len(), None);
+        let touched = &mut self.touched;
+        let mut mark = |drawn: &mut Vec<Option<End>>, k: usize, e: End| {
+            drawn[k] = Some(e);
+            touched.push(k);
+        };
         let mut edit = None;
-        for i in picked {
-            let b = &cull.base[i];
-            let inst = &snap.instances[b.inst];
-            let node = &snap.nodes[&b.node];
-            let key = inst.id.seed();
-            let hover = hovered == Some(inst.id);
+        let to_rect = |at: [f64; 2], size: [f64; 2]| {
+            let (a, b) = (view.to_screen([at[0] - size[0] / 2.0, at[1] - size[1] / 2.0]), view.to_screen([at[0] + size[0] / 2.0, at[1] + size[1] / 2.0]));
+            [a[0] as f32, a[1] as f32, b[0] as f32, b[1] as f32]
+        };
+        let tint_of = |space: usize| sp.spaces[space].tint.as_deref();
+        let mut enter = None;
+        for &(c, at, p) in &opened {
+            let item = &sp.items[c];
+            let inst = &snap.instances[item.inst];
+            let rect = to_rect(at, item.size);
+            let space = item.frame.expect("展开的是框");
+            let pv = Pivot { rect, name: &snap.nodes[&item.node].title, count: sp.spaces[space].children.len(), tint: tint_of(space), opacity: p, dpr, seed: inst.id.seed() };
+            frame::open(&mut bodies, &pv, theme);
+            frame::tab(&mut tabs, &pv, theme);
+            rects.push((inst.id, rect));
+            mark(&mut drawn, c, End { at: centre(rect), rect, opacity: p });
+            // 盖满视口、短边够大：报进入。
+            let k = ((rect[2] - rect[0]) / screen[2]).min((rect[3] - rect[1]) / screen[3]);
+            if p >= 1.0 && rect[0] <= 0.0 && rect[1] <= 0.0 && rect[2] >= screen[2] && rect[3] >= screen[3] && k >= fr.enter {
+                enter = Some(inst.id);
+            }
+        }
+        let mut looks = Looks::new();
+        let faded_k = theme.state.get("faded").and_then(|s| s.opacity).unwrap_or(1.0);
+        for p in &picks {
+            let item = &sp.items[p.item];
+            let inst = &snap.instances[item.inst];
+            let node = &snap.nodes[&item.node];
             let faded = focus.is_some_and(|f| !f.contains_key(&inst.id));
-            // 聚焦时这一圈都带文字，不按地图层级缩成淡点。
-            let deep = deep_of(node.id);
-            let (target, skin, _) = look(&mut looks, theme, level, basis, inst, node, [hover, ui.selected.contains(&inst.id), deep, faded]);
-            let mut view = NodeView {
+            let fade = if faded { faded_k } else { 1.0 };
+            // 收起的框：叠纸盖满框的位置。
+            if let Some(space) = item.frame {
+                let rect = to_rect(p.at, item.size.map(|v| v * p.k));
+                if !overlaps(rect, screen) {
+                    continue;
+                }
+                let pv = Pivot { rect, name: &node.title, count: sp.spaces[space].children.len(), tint: tint_of(space), opacity: p.alpha * fade, dpr, seed: inst.id.seed() };
+                frame::closed(if hovered == Some(inst.id) { &mut top } else { &mut items }, &mut tabs, &pv, theme);
+                if !faded {
+                    rects.push((inst.id, rect));
+                }
+                mark(&mut drawn, p.item, End { at: centre(rect), rect, opacity: p.alpha });
+                continue;
+            }
+            // 字看不清：只画纸形，不合并样式。
+            if title_px(p.k) < fr.readable as f64 {
+                let paper = &sp.papers[item.paper as usize];
+                let rect = to_rect(p.at, [paper.size[0] as f64 * p.k, paper.size[1] as f64 * p.k]);
+                if !overlaps(rect, screen) {
+                    continue;
+                }
+                let [r, g, b, a] = paper.fill.0;
+                let radius = paper.radius * (zoom * p.k) as f32 * dpr;
+                items.push(Prim::Fill { rect, radius, color: [r, g, b, a * p.alpha * fade] });
+                if !faded {
+                    rects.push((inst.id, rect));
+                }
+                mark(&mut drawn, p.item, End { at: centre(rect), rect, opacity: p.alpha });
+                continue;
+            }
+            let eff = zoom * p.k;
+            let lvl = p.lvl;
+            let hover = hovered == Some(inst.id);
+            let (target, skin, _) = look(&mut looks, theme, lvl, basis, inst, node, [hover, ui.selected.contains(&inst.id), faded]);
+            let center = view.to_screen(p.at).map(|v| v as f32);
+            let mut nv = NodeView {
                 style: &target,
                 skin,
-                center: pos_of(inst),
-                zoom,
+                center,
+                zoom: eff as f32,
                 dpr,
                 content: &basis.contents[&node.id],
                 kind_name: theme.kind_name(&node.kind),
@@ -285,51 +436,43 @@ impl Board {
                 font_mono: &theme.global.font_mono,
                 pencil: &theme.pencil,
                 doodles: &theme.doodle,
-                journal: &theme.journal,
                 misregister: theme.global.misregister,
-                seed: key,
+                seed: inst.id.seed(),
                 editing: ui.editing == Some(inst.id),
             };
-            // 按目标样式落在屏外的不过渡、不画、不进命中索引（kb-motion 在 sweep 时丢掉它，回到画面直接是目标值）。
-            let on_screen = overlaps(view.rect(), screen);
-            let style;
-            if on_screen {
-                let cause = if lod_changed {
-                    "lod"
-                } else if upper_changed {
-                    "map"
-                } else if focus_changed {
-                    "focus"
-                } else if hover_changed.contains(&Some(inst.id)) {
-                    "hover"
-                } else {
-                    "default"
-                };
-                style = self.motion.drive(key, target, theme.transition(cause), now);
-                view.style = &style;
+            // 按目标样式落在屏外的不过渡、不画（kb-motion 在 sweep 时丢掉它，回到画面直接是目标值）。
+            if !overlaps(nv.rect(), screen) {
+                continue;
             }
-            let rect = view.rect();
-            at[i] = End { at: view.center, rect, opacity: view.style.opacity };
-            if on_screen && overlaps(rect, screen) {
-                if view.editing {
-                    edit = Some(view.edit_box());
-                }
-                view.paint(if hover { &mut top } else { &mut items });
-                if !faded {
-                    rects.push((inst.id, rect));
-                }
-                if !deep && !faded {
-                    solid.push(rect);
-                }
+            let cause = if lod_changed {
+                "lod"
+            } else if focus_changed {
+                "focus"
+            } else if hover_changed.contains(&Some(inst.id)) {
+                "hover"
+            } else {
+                "default"
+            };
+            let mut style = self.motion.drive(inst.id.seed(), target, theme.transition(cause), now);
+            style.opacity *= p.alpha;
+            nv.style = &style;
+            let rect = nv.rect();
+            if nv.editing {
+                edit = Some(nv.edit_box());
             }
+            nv.paint(if hover { &mut top } else { &mut items });
+            if !faded {
+                rects.push((inst.id, rect));
+            }
+            mark(&mut drawn, p.item, End { at: nv.center, rect, opacity: style.opacity });
         }
-        // 淡出的卡不连线、不能点；聚焦中这一圈的实例盖过同一节点的别的实例（谁当端点在 cull.rs 定）。
-        let ends = Ends { owner: &cull.owner, at: &at };
+        drop(looks);
+
         // 组件（进度……）和卡片画在同一层，样子来自主题 [component.<kind>]。
         self.pills.clear();
         for c in snap.components.values() {
             let Some(kind) = components::find(&c.kind) else { continue };
-            let k = zoom * dpr;
+            let k = zoom as f32 * dpr;
             let [w, h] = kind.size(theme).map(|v| v * k / 2.0);
             let at = view.to_screen(c.pos).map(|v| v as f32);
             let rect = [at[0] - w, at[1] - h, at[0] + w, at[1] + h];
@@ -339,68 +482,120 @@ impl Board {
                 self.pills.extend(kind.hits(&c.data, &cx));
             }
         }
-        // 笔迹压在卡片上面；跟着卡的笔迹按成员现在的矩形（含拖动预览）重建。矩形就用连线端点那张表（at）：
-        // 画了的卡是这一帧的真矩形，屏外的是按目标样式估的，按 id 查是 O(1)，不在界面线程逐个找。
+        // 笔迹压在卡片上面；跟着卡的笔迹按成员现在的矩形重建：画了的卡用这一帧的真矩形，
+        // 没画的按它在当前空间的位置和一个槽估（按 id 查，不在界面线程逐个找）。
         let member_at = |id: Id| {
-            let r = at[*cull.at.get(&id)?].rect;
-            let (a, b) = (view.to_world([r[0] as f64, r[1] as f64]), view.to_world([r[2] as f64, r[3] as f64]));
-            Some([a[0], a[1], b[0], b[1]])
+            let &k = sp.at.get(&id)?;
+            if let Some(e) = &drawn[k] {
+                let r = e.rect;
+                let (a, b) = (view.to_world([r[0] as f64, r[1] as f64]), view.to_world([r[2] as f64, r[3] as f64]));
+                return Some([a[0], a[1], b[0], b[1]]);
+            }
+            let (c, z) = (sp.pos_in(snap, k, cur), sp.scale_of(sp.items[k].space) / sp.scale_of(cur));
+            let s = sp.items[k].size;
+            Some([c[0] - s[0] * z / 2.0, c[1] - s[1] * z / 2.0, c[0] + s[0] * z / 2.0, c[1] + s[1] * z / 2.0])
         };
         self.ink.frame(snap, view, theme, ui.sketch, &member_at, &mut items);
-        // 连线压在节点下面：节点画完才知道每个节点占多大，所以连线后算、插在节点前面。
-        // 连线预算：先收集看得见的，排好序只画前 budget 条，其余聚合（budget.rs）。
-        let near: HashSet<Id> = ui.selected.iter().chain(hovered.iter()).filter_map(|id| cull.at.get(id)).map(|&i| cull.base[i].node).collect();
+
+        // ── 连线：当前空间和每个展开的框里的。两头都是这一帧画出来的矩形。
+        let hovered_item = hovered.and_then(|id| sp.at.get(&id).copied());
+        let near: HashSet<Id> = ui.selected.iter().chain(hovered.iter()).filter_map(|id| sp.at.get(id)).map(|&k| sp.items[k].node).collect();
         let confirmed = |id: &Id| snap.nodes.get(id).is_some_and(|n| n.status == Status::Confirmed);
+        let shown_spaces: Vec<usize> = std::iter::once(cur).chain(opened.iter().filter_map(|&(c, _, _)| sp.items[c].frame)).collect();
         let mut shown = Vec::new();
         let mut candidates = Vec::new();
-        // 两头在哪一帧一帧变，连线本身（谁连谁、样式）随裁剪缓存一起建（cull.rs）。
-        for e in &cull.edges {
-            let (rel, a, b) = (&snap.relations[e.rel], &at[e.a], &at[e.b]);
-            let bbox = [a.at[0].min(b.at[0]), a.at[1].min(b.at[1]), a.at[0].max(b.at[0]), a.at[1].max(b.at[1])];
-            if overlaps(bbox, screen) {
+        let mut lines = Vec::new();
+        // 悬停的框：它的合并线拆回真实的线（两头都看得见时），设计见 space.md 规则 4、8。
+        let real_of = |k: usize| {
+            let mut x = k;
+            for _ in 0..kb_layout::space::DEPTH {
+                if drawn[x].is_some() {
+                    return Some(x);
+                }
+                x = sp.spaces[sp.items[x].space].owner?;
+            }
+            None
+        };
+        let mut hover_rels: Vec<(usize, usize, usize)> = Vec::new();
+        for &s in &shown_spaces {
+            for l in &sp.spaces[s].lines {
+                let (Some(a), Some(b)) = (&drawn[l.a], &drawn[l.b]) else { continue };
+                let rel = &snap.relations[l.rel];
                 candidates.push(Candidate {
                     a: a.at,
                     b: b.at,
                     near: near.contains(&rel.from) || near.contains(&rel.to),
                     suggested: rel.status == RelationStatus::Suggested,
                     confirmed: confirmed(&rel.from) && confirmed(&rel.to),
-                    weight: e.style.weight,
+                    weight: l.style.weight,
                 });
-                shown.push((rel, a, b, e.style));
+                shown.push((l.rel, a, b, l.style));
+            }
+            for link in &sp.spaces[s].links {
+                let (Some(a), Some(b)) = (&drawn[link.a], &drawn[link.b]) else { continue };
+                let hot = hovered_item.is_some_and(|h| h == link.a || h == link.b);
+                if hot {
+                    let mut split = false;
+                    for &r in &link.rels {
+                        let rel = &snap.relations[r];
+                        let ends = (sp.owner.get(&rel.from).and_then(|&k| real_of(k)), sp.owner.get(&rel.to).and_then(|&k| real_of(k)));
+                        if let (Some(x), Some(y)) = ends
+                            && x != y
+                            && (x != link.a || y != link.b)
+                            && (x != link.b || y != link.a)
+                        {
+                            hover_rels.push((r, x, y));
+                            split = true;
+                        }
+                    }
+                    if split {
+                        continue;
+                    }
+                }
+                if link.top || hot {
+                    edge::bundle(&mut lines, a, b, link.rels.len() as u32, &theme.edge.bundle, dpr);
+                }
             }
         }
-        let picked = budget::pick(&candidates, theme.edge.budget as usize, theme.edge.bundle.cell * dpr);
-        let mut lines = Vec::new();
-        // 连线上的小字（条数）用主题的批注字体，没写就用全局字体。
-        let note_font = if theme.edge.note_font.is_empty() { &theme.global.font } else { &theme.edge.note_font };
-        for (a, b, n) in &picked.bundles {
-            edge::bundle(&mut lines, *a, *b, *n, &theme.edge.bundle, note_font, dpr);
+        let hover_styles: Vec<_> = hover_rels
+            .iter()
+            .filter_map(|&(r, x, y)| {
+                let rel = &snap.relations[r];
+                let sub = match &rel.kind {
+                    RelationKind::Semantic(t) => Some(t.as_str()),
+                    _ => None,
+                };
+                Some((r, x, y, theme.edge.styled(rel.kind.theme_key(), sub, rel.status.word())?))
+            })
+            .collect();
+        for (r, x, y, style) in &hover_styles {
+            let (Some(a), Some(b)) = (&drawn[*x], &drawn[*y]) else { continue };
+            candidates.push(Candidate { a: a.at, b: b.at, near: true, suggested: false, confirmed: true, weight: style.weight });
+            shown.push((*r, a, b, *style));
         }
+        let keep = budget::pick(&candidates, theme.edge.budget as usize);
         let mut suggestions = Vec::new();
         // 折线的圆角和拐弯处的距离是世界单位，跟着缩放。
-        let (corner, stub) = (theme.edge.corner * zoom * dpr, theme.edge.stub * zoom * dpr);
+        let zf = zoom as f32;
+        let (corner, stub) = (theme.edge.corner * zf * dpr, theme.edge.stub * zf * dpr);
         let (curve, open) = (theme.edge.curve, theme.edge.arrow_open);
-        for i in picked.keep {
-            let (rel, a, b, style) = &shown[i];
+        for i in keep {
+            let (r, a, b, style) = &shown[i];
+            let rel = &snap.relations[*r];
             let seed = rel.from.seed() ^ rel.to.seed().rotate_left(17);
             // 树形结构（包含、空间父子）仍走折线，其余稀疏的关系是手画弧线。
             let curve = if rel.kind.is_structure() { 0.0 } else { curve };
-            let path = edge::paint(&mut lines, a, b, style, &theme.pencil, zoom, dpr, seed, level == Lod::Dot, Route { corner, stub, curve, open });
+            let path = edge::paint(&mut lines, a, b, style, &theme.pencil, zf, dpr, seed, Route { corner, stub, curve, open });
             if let (Some(path), RelationStatus::Suggested, RelationKind::Semantic(ty)) = (path, rel.status, &rel.kind) {
                 suggestions.push(Suggestion { from: rel.from, to: rel.to, ty: ty.clone(), path });
             }
         }
         self.suggestions = edge_hit::Lines { lines: suggestions, tolerance: theme.edge.hover * dpr };
-        // 地名：背景字压在连线和节点下面，其余压在节点上面、悬停的节点下面。
-        let tint = |r: Id| basis.patches.get(&r).and_then(Option::as_ref).and_then(|p| p.tint.as_deref());
-        // 聚焦时地名都淡出（没有可标的团），画面只剩这一圈。
-        let empty = HashMap::new();
-        let none = Ends { owner: &empty, at: &[] };
-        let input = map::Input { tree: &basis.tree, upper, ends: if focus.is_some() { &none } else { &ends }, solid: &solid, screen, dpr, tint: &tint, titled: level != Lod::Dot };
-        let mut back = Vec::new();
-        let labels_animating = self.labels.frame(&input, theme, now, &mut back, &mut items);
+        // 框底、连线压在卡片下面：卡画完才知道各占多大，所以后算、插在纸的后面。
+        let mut back = bodies;
         back.append(&mut lines);
         items.splice(paper_len..paper_len, back);
+        items.append(&mut tabs);
         items.append(&mut top);
         // 悬停的节点在命中顺序里也排最后。
         if let Some(i) = rects.iter().position(|(k, _)| Some(*k) == hovered) {
@@ -413,8 +608,20 @@ impl Board {
             let sel = &theme.stroke.lasso;
             Pen { pencil: &theme.pencil, color: sel.color.0, width: sel.width * dpr, dpr, seed: 0 }.border(&mut items, m, 0.0, dpr, true);
         }
-        Frame { list: DrawList { background: theme.global.background.0, items }, edit, animating: self.motion.sweep() | self.shift.sweep() | labels_animating | waiting }
+        // 当前框的内容缩到视口的 exit 倍以下，或者当前框没了：报退出。
+        let exit = lost || sp.spaces[cur].owner.is_some_and(|o| {
+            let z = sp.items[o].size;
+            let (w, h) = (z[0] / scale * zoom * dpr as f64, z[1] / scale * zoom * dpr as f64);
+            (w / screen[2] as f64).max(h / screen[3] as f64) < fr.exit as f64
+        });
+        self.drawn = drawn;
+        let animating = self.motion.sweep() | self.shift.sweep() | self.unfold.sweep() | waiting;
+        Frame { list: DrawList { background: theme.global.background.0, items }, edit, animating, enter, exit }
     }
+}
+
+fn centre(r: Rect) -> Point {
+    [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]
 }
 
 fn overlaps(a: Rect, b: Rect) -> bool {

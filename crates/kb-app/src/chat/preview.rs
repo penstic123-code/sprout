@@ -176,6 +176,6 @@ fn draw(snap: &Arc<Snapshot>, theme: &Theme, region: Id, size: [f32; 2], margin:
     let view = fit(snap, theme, region, size.map(f64::from), margin as f64, bottom as f64, dpr, cap);
     let none = HashSet::new();
     let ui = Ui { cursor: None, selected: &none, drag: None, marquee: None, editing: None, focus: None, sketch: None };
-    let mut board = Board::new(theme, view.zoom);
+    let mut board = Board::new(theme, view.zoom, crate::vault::default_space());
     board.frame(snap, &view, theme, &ui, 0.0).list.items
 }

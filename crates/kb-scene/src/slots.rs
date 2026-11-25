@@ -1,6 +1,6 @@
-//! 内容槽怎么画（design/visual.md 5.2a），和实验室 lab/slots.js 一一对应：
-//! 按皮肤的 slots 顺序从上往下排，放不下就截断——先少画几行，再丢掉后面的槽，不报错。
-//! 底部一行是小号说明：左边功能名（一个小点 + 小字），右边写着的日期（手写小字）。
+//! 内容槽怎么画（design/visual.md 5.2a）：按皮肤的 slots 顺序从上往下排，放不下就截断——先少画几行，再丢掉后面的槽，不报错。
+//! 底部一行元信息：左边类别色点 + 功能名，右边写着的日期（宋体小字）。
+//! 实验室（lab/slots.js 等）停在上一版"线描手账"，不再和这里对齐；纸卡的样子以这里和主题为准。
 
 use kb_theme::{Align as SkinAlign, NodeStyle, Part, Skin, TextStyle};
 
@@ -54,10 +54,27 @@ fn has(c: &Content, part: Part) -> bool {
 }
 
 /// 画一个槽，返回占用的高度（像素）。
-fn slot(p: &mut Painter, part: Part, s: &NodeStyle, c: &Content, b: Room, al: Align) -> f32 {
+/// 标题下面要画东西的装饰（想法卡的红笔刷线）：写标题之前，把标题最后一行的矩形和这个槽的左右边交给它。
+pub type Mark<'a> = &'a dyn Fn(&mut Painter, Rect, [f32; 2]);
+
+/// 标题：先让装饰在字下面画（不画进量高度那一遍），再写字。
+fn title(p: &mut Painter, s: &NodeStyle, c: &Content, b: Room, al: Align, mark: Mark) -> f32 {
+    let n = fit(p, &s.title, b.h);
+    let lines = measure::wrap(&c.title, s.title.size, b.w / p.k, n.max(0.0) as usize);
+    if let Some(last) = lines.last().filter(|_| !p.dry) {
+        let lh = line_h(p, &s.title);
+        let w = (measure::width(last, s.title.size) * p.k).min(b.w);
+        let (x, room) = if al == Align::Center { (b.x - w / 2.0, [b.x - b.w / 2.0, b.x + b.w / 2.0]) } else { (b.x, [b.x, b.x + b.w]) };
+        let y = b.y + (lines.len() - 1) as f32 * lh;
+        mark(p, [x, y, x + w, y + lh], room);
+    }
+    text(p, &c.title, &s.title, b, al)
+}
+
+fn slot(p: &mut Painter, part: Part, s: &NodeStyle, c: &Content, b: Room, al: Align, mark: Mark) -> f32 {
     let detail = shown(&s.body);
     match part {
-        Part::Title => text(p, &c.title, &s.title, b, al),
+        Part::Title => title(p, s, c, b, al, mark),
         Part::Body => text(p, &c.body, &s.body, b, al),
         _ if !detail => 0.0,
         Part::Sub => text(p, &c.sub, &s.tag, b, al),
@@ -95,7 +112,7 @@ fn items(p: &mut Painter, s: &NodeStyle, c: &Content, mut b: Room, al: Align) ->
             p.brush(&check, s.accent, width * 1.2, 40 + i32_);
             let w = (measure::width(label, s.body.size) * k).min(b.w - gap);
             let mid = y + lh * 0.55;
-            p.line(&polyline(&[[b.x + gap, mid], [b.x + gap + w, mid]], false), s.tag.color, s.edge.width.max(0.5) * k, [0.0, 0.0], 60 + i32_);
+            p.line(&polyline(&[[b.x + gap, mid], [b.x + gap + w, mid]], false), s.strike.color, s.strike.width * k, [0.0, 0.0], 60 + i32_);
         }
     }
     n as f32 * lh
@@ -119,7 +136,7 @@ fn caption(p: &mut Painter, s: &NodeStyle, name: &str, date: &str, x: f32, y: f3
     let ts = &s.tag;
     let (lh, k) = (line_h(p, ts), p.k);
     let d = s.tag_dot.size[0] * k;
-    let gap = if d > 0.0 { d + ts.size * 0.5 * k } else { 0.0 };
+    let gap = if d > 0.0 { d + s.tag_dot.gap * k } else { 0.0 };
     let tw = measure::width(name, ts.size) * k + gap;
     let x0 = if al == Align::Center { x - tw / 2.0 } else { x };
     if d > 0.0 && ts.opacity > 0.01 {
@@ -137,7 +154,7 @@ fn caption(p: &mut Painter, s: &NodeStyle, name: &str, date: &str, x: f32, y: f3
 
 /// 在 area（像素矩形）里按皮肤的 slots 顺序排内容。claimed 是被装饰拿去自己画的槽。
 #[allow(clippy::too_many_arguments)]
-pub fn layout(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, kind_name: &str, area: Rect, claimed: &[Part]) {
+pub fn layout(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, kind_name: &str, area: Rect, claimed: &[Part], mark: Mark) {
     let al = if skin.align == SkinAlign::Center { Align::Center } else { Align::Start };
     let pad = s.padding * p.k;
     let gap = pad * 0.45;
@@ -158,7 +175,7 @@ pub fn layout(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, kind_nam
             if bottom - y < gap {
                 break;
             }
-            let h = slot(p, n, s, c, Room { x, y, w, h: bottom - y }, al);
+            let h = slot(p, n, s, c, Room { x, y, w, h: bottom - y }, al, mark);
             if h > 0.0 {
                 y += h + gap;
             }

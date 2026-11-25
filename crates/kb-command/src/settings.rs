@@ -36,6 +36,8 @@ pub struct SpaceSettings {
     pub slot: [f64; 2],
     pub scale: f64,
     pub pad: f64,
+    /// 每个子项默认只画最粗的几条合并线（白板读，design/space.md 规则 4），悬停显示全部。
+    pub lines: usize,
 }
 
 impl SpaceSettings {

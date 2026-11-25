@@ -255,7 +255,7 @@ impl Ui<'_> {
                     let line = [at[0], at[1], at[0] + seg.w * d, at[1] + lh];
                     self.with_painter(list.0 ^ nth_seed(*y, seg.x), 1.0, |p| {
                         let band = p.pencil.marker;
-                        kb_scene::skins::highlight::stroke(p, line, looks.text.accent, d, band)
+                        kb_scene::highlight::stroke(p, line, looks.text.accent, d, band)
                     });
                 }
                 if let Mark::Link(card) = seg.mark {

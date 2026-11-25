@@ -12,7 +12,7 @@ card       = "#2C4A6800"
 red        = "#E9C08F"
 code_bg    = "#2F4F70"
 code_side  = "#37597C"
-r_card     = 2
+r_paper     = 2
 font_body  = "'JetBrains Mono', 'Noto Sans SC', Consolas, 'Microsoft YaHei UI', monospace"
 font_title = "$font_body"
 font_hand  = "$font_body"
@@ -24,17 +24,20 @@ texture = { kind = "grid", color = "#DCE8F41C", spacing = 28 }
 [pencil]
 passes    = 1
 offset    = 0
+grain     = 0
+
+# 这个风格的笔性只给画的线（插画、清单的方框和勾）；纸边和框是几何线，保持干净。
+[pencil.brush]
 jitter    = 0.08
 width_var = 0
 overshoot = 6
-grain     = 0
 
 [state.hover]
 shadow = { blur = 16, dy = 0, color = "#DCE8F426" }
 
 [node.card]
 fill_mode = "none"
-stroke    = { width = 1.1 }
+edge      = { width = 1.1 }
 title     = { weight = 600, size = 14 }
 body      = { size = 11.5 }
 
@@ -82,7 +85,6 @@ alpha = 0.6
 dash  = [4, 5]
 [edge.bundle]
 color       = "#DCE8F440"
-label_color = "#DCE8F4"
 [edge.reference]
 color = "#DCE8F466"
 [edge.semantic]
@@ -106,21 +108,7 @@ color = "#DCE8F477"
 [edge.spatial_parent]
 color = "#DCE8F440"
 [status.draft]
-stroke = { dash = [10, 6], fade = 0.4 }
-
-# 地名（[map.label.*]，见 default.toml）：退到背景的上一层、上层、下一层。
-[map.label.0]
-color    = "$ink"
-opacity  = 0.14
-weight   = 500
-tracking = 30
-
-[map.label.1]
-weight   = 500
-tracking = 10
-
-[map.label.2]
-tracking = 4
+edge   = { dash = [10, 6] }
 
 [component.progress]
 fill2  = "#46688A"
