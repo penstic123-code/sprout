@@ -67,8 +67,8 @@ export class Scene {
       const skin = theme.skinOf(n.kind, n.skin);
       const deep = levels && isDeep(levels.get(n.id), upper, theme.map.levels);
       const states = [n.id === ui.hover && 'hover', n.id === ui.selected && 'selected', deep && 'deep'].filter(Boolean);
-      // 假数据没有状态：按 id 一半草稿一半已确认，草稿的样子（[status.draft]）有对照。
-      const target = theme.nodeStyle(lod, n.kind, skin, pal[n.tint % pal.length], states, n.id % 2 ? 'draft' : 'confirmed');
+      // 假数据没写状态时：按 id 一半草稿一半已确认，草稿的样子（[status.draft]）有对照。
+      const target = theme.nodeStyle(lod, n.kind, skin, pal[n.tint % pal.length], states, n.status ?? (n.id % 2 ? 'draft' : 'confirmed'));
       const why = n.lastLod !== lod ? 'lod' : upperChanged ? 'map' : n.lastSkin !== skin ? 'default' : 'hover';
       n.lastLod = lod;
       n.lastSkin = skin;

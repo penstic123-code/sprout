@@ -240,10 +240,11 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 |---|---|---|
 | `src/device.rs` | 22 | wgpu 实例和无窗口设备。只开 Vulkan 和 DX12（plan.md 第 1 节、实验 8.1）： |
 | `src/encode.rs` | 66 | 图元 → vello 场景，一种图元一段。 |
-| `src/lib.rs` | 11 | DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系、主题。 |
+| `src/fonts.rs` | 19 | 程序自带的字体：编进程序，注册到 parley 的字体库里，主题里按名字（"PB Hand"）就能用。 |
+| `src/lib.rs` | 12 | DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系、主题。 |
 | `src/readback.rs` | 72 | 离屏截图：建一张可读回的纹理，画完后拷回内存存成 PNG。 |
 | `src/renderer.rs` | 38 | 一个 vello 渲染器：把一帧的 DrawList 画到一张存储纹理上（Rgba8Unorm）。 |
-| `src/text.rs` | 114 | 文字：parley 排版，排好的字形交给 vello。排版结果按（文字、字体、字号……）缓存， |
+| `src/text.rs` | 124 | 文字：parley 排版，排好的字形交给 vello。排版结果按（文字、字体、字号……）缓存， |
 | `src/tiles.rs` | 216 | 平铺图案：排线、网点、铅笔颗粒、纸面底纹。算法和实验室一样（lab/fills.js、lab/pencil.js、lab/paper.js）， |
 
 ## kb-retrieval
