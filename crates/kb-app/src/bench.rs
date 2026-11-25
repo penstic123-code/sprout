@@ -98,7 +98,7 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, inline: bool) -> bool {
         let mut frame_fn = |stage: &mut Stage, spot: &mut Spotlight, cur: &Arc<Snapshot>, ui_drag: Option<[f64; 2]>, count: Option<Duration>| {
             let t0 = Instant::now();
             stage.take_built();
-            spot.poll(None);
+            spot.poll(stage.camera.here());
             let drag = ui_drag.map(|d| (&picked, d));
             let selected = if ui_drag.is_some() { &picked } else { &none };
             let ui = Ui { cursor: None, selected, drag, marquee: None, editing: None, focus: spot.view(), sketch: None, proposals: &[], link: None, note_edit: None, bend: None, ink: false };
@@ -177,10 +177,10 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, inline: bool) -> bool {
                     let back = stage.view;
                     let kids: Vec<[f64; 2]> = cur.instances.iter().filter(|i| i.parent == Some(frame.id)).map(|i| i.pos).collect();
                     let c = kids.iter().fold([0.0, 0.0], |a, p| [a[0] + p[0] / kids.len() as f64, a[1] + p[1] / kids.len() as f64]);
-                    // 进框走相机（和窗口一样记下路径），白板换缓存时当前空间才不会被改回根空间。
+                    // 进框走相机（和窗口一样记下路径）：当前空间只有相机路径一份，白板每帧从它取。
                     let kid = cur.instances.iter().find(|i| i.parent == Some(frame.id)).expect("框里有子项").id;
                     let s = &mut stage;
-                    s.camera.show(kid, 0.2, &mut s.view, &cur, &mut s.board);
+                    s.camera.show(kid, 0.2, &mut s.view, &cur);
                     stage.view.center_on(c);
                     for _ in 0..n {
                         let c = stage.view.to_world([stage.view.size[0] / 2.0, stage.view.size[1] / 2.0]);
@@ -188,7 +188,7 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, inline: bool) -> bool {
                         stage.view.center_on(c);
                         frame_fn(&mut stage, &mut spot, &cur, None, Some(Duration::ZERO));
                     }
-                    stage.camera.home(&mut stage.board);
+                    stage.camera.home();
                     stage.view = back;
                     for _ in 0..n {
                         let c = stage.view.to_world([stage.view.size[0] / 2.0, stage.view.size[1] / 2.0]);
@@ -240,7 +240,7 @@ fn flat_pan(theme: &kb_theme::Theme, device: &wgpu::Device, queue: &wgpu::Queue,
         view.pan = [view.pan[0] - 4.0, view.pan[1] - 3.0];
         let t0 = Instant::now();
         let ui = Ui { cursor: None, selected: &none, drag: None, marquee: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, bend: None, ink: false };
-        let list = board.frame(&snap, &view, theme, &ui, f as f64 / 60.0).list;
+        let list = board.frame(&snap, &view, None, theme, &ui, f as f64 / 60.0).list;
         renderer.render(device, queue, &list, &target, [w, h]);
         let t = t0.elapsed();
         readback::read(device, queue, &tex);

@@ -119,7 +119,7 @@ pub fn shoot(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, size: (u32, u
     let dpr = size.2 as f32;
     let win = [size.0 as f32, size.1 as f32];
     let mut board = Board::new(crate::vault::default_space());
-    let base = board.frame(snap, &view, theme, &plain(None), 0.0).list;
+    let base = board.frame(snap, &view, None, theme, &plain(None), 0.0).list;
     let mut items = Vec::new();
     let input = Input::default();
     let frames = 2 + steps.len();

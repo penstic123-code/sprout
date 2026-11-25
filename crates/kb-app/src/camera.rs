@@ -1,7 +1,7 @@
 //! 相机和路径（design/space-build.md「相机和路径」）：进了哪些框（`path`）、进出框时换坐标系、飞相机。
 //! 视口永远是当前空间的局部坐标；进框 / 出框只换坐标系（`Viewport::rebase`），画面不跳。
 //! 进出框只有一个入口：白板报的进入 / 退出（缩放越过门槛）、双击框、Esc、点面包屑、搜索跳转都走这里换路径，
-//! 换完把当前空间交给白板（`Board::set_space`）。路径和视口是界面的临时状态，不存盘，打开从根空间开始。
+//! `path` 是当前空间唯一的来源：白板每帧从这里收 `here`（`Board::frame`），自己不存。路径和视口是界面的临时状态，不存盘，打开从根空间开始。
 //! 飞相机不自己插值：中心相对终点的偏移、缩放相对终点的倍数（取 log2）交给 kb-motion 走到 0。
 
 use std::collections::HashMap;
@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use kb_domain::{Id, Snapshot};
 use kb_layout::space::ancestors;
 use kb_motion::Motion;
-use kb_scene::{Board, Viewport, cull::Cull, space::SpaceView};
+use kb_scene::{Viewport, cull::Cull, space::SpaceView};
 use kb_theme::Theme;
 
 /// 白板这一帧临时摆的位置（树状图 / 聚焦：实例 id → 当前空间的坐标）；框画在那里，进出框就按画出来的位置换坐标系，画面才不跳。
@@ -62,11 +62,10 @@ impl Camera {
     }
 
     /// 回到根空间（聊天栏点白板预览：那里按根空间的世界坐标取景）。
-    pub fn home(&mut self, board: &mut Board) {
+    pub fn home(&mut self) {
         self.flight = None;
         self.path.clear();
         self.pins.clear();
-        board.set_space(None);
     }
 
     /// 换上新快照后：路径按快照里当前框的 `parent` 链重算（撤销、改挂、拖出会改祖先）。
@@ -80,7 +79,7 @@ impl Camera {
     }
 
     /// 每帧画之前：飞一步；到了就进那一串框。c 是白板正在画的那一份缓存（快照和空间下标一致）。
-    pub fn tick(&mut self, view: &mut Viewport, c: &Cull, board: &mut Board, shown: Shown, now: f64, theme: &Theme) {
+    pub fn tick(&mut self, view: &mut Viewport, c: &Cull, shown: Shown, now: f64, theme: &Theme) {
         let (snap, sp) = (&*c.snap, &c.spaces);
         let Some(f) = &self.flight else { return };
         let spec = theme.transition("camera");
@@ -94,12 +93,11 @@ impl Camera {
         if o == [0.0, 0.0] && z == 0.0 {
             let into = std::mem::take(&mut self.flight).map(|f| f.into).unwrap_or_default();
             self.enter_all(into, view, snap, sp, shown);
-            board.set_space(self.here());
         }
     }
 
     /// 白板这一帧报的进入 / 退出（缩放越过门槛、当前框没了）：换坐标系，画面不动。飞的路上不听，免得半路换系。
-    pub fn follow(&mut self, enter: Option<Id>, exit: bool, view: &mut Viewport, c: &Cull, board: &mut Board, shown: Shown) {
+    pub fn follow(&mut self, enter: Option<Id>, exit: bool, view: &mut Viewport, c: &Cull, shown: Shown) {
         let (snap, sp) = (&*c.snap, &c.spaces);
         if self.flight.is_some() {
             return;
@@ -122,10 +120,7 @@ impl Camera {
                     view.center_on(if cur == 0 { crate::focus::home(snap) } else { sp.spaces[cur].origin });
                 }
             }
-        } else {
-            return;
         }
-        board.set_space(self.here());
     }
 
     /// 双击框：飞到它整个放进露出来的白板（`area` 屏幕矩形，聊天栏右边），到了进去。
@@ -152,7 +147,7 @@ impl Camera {
 
     /// Esc、点面包屑：退到第 `level` 层（0 = 根空间），画面不动；再飞到刚出来的那个框占整屏的 `[frame] exit` 倍
     /// （白板判断退出也按整屏），和一直缩小直到自己退出来是同一个样子。对准露出来的白板（area）的中心。
-    pub fn fly_out(&mut self, level: usize, view: &mut Viewport, c: &Cull, board: &mut Board, area: [f64; 4], shown: Shown, now: f64, theme: &Theme) {
+    pub fn fly_out(&mut self, level: usize, view: &mut Viewport, c: &Cull, area: [f64; 4], shown: Shown, now: f64, theme: &Theme) {
         let (snap, sp) = (&*c.snap, &c.spaces);
         self.flight = None;
         let (mut left, mut left_pin) = (None, None);
@@ -164,7 +159,6 @@ impl Camera {
             let (at, k) = back(t);
             *view = view.rebase(at, k);
         }
-        board.set_space(self.here());
         let Some(k) = left.and_then(|f| sp.at.get(&f).copied()) else { return };
         let (pos, size) = (left_pin.unwrap_or(snap.instances[sp.items[k].inst].pos), sp.items[k].size);
         let ratio = (size[0] * view.dpr / view.size[0]).max(size[1] * view.dpr / view.size[1]);
@@ -172,12 +166,11 @@ impl Camera {
     }
 
     /// 搜索跳转：路径设到这个实例的祖先（按快照里的 `parent`），视口对准它（它所在空间的坐标）。
-    pub fn show(&mut self, inst: Id, zoom: f64, view: &mut Viewport, snap: &Snapshot, board: &mut Board) {
+    pub fn show(&mut self, inst: Id, zoom: f64, view: &mut Viewport, snap: &Snapshot) {
         let Some(i) = snap.instance(inst) else { return };
         self.flight = None;
         self.path = chain(snap, inst);
         self.pins.clear();
-        board.set_space(self.here());
         view.zoom = zoom;
         view.center_on(i.pos);
     }

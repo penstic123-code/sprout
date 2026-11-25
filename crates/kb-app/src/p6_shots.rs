@@ -10,7 +10,7 @@ use kb_theme::Theme;
 use kb_ui::Input;
 
 use crate::{
-    board_bar::Bar,
+    board_bar::{Bar, Tools},
     shots::{SIZES, Shooter, plain},
     spotlight::Spotlight,
     themes::Files,
@@ -89,20 +89,21 @@ fn pick<'a>(picked: &'a HashSet<Id>, focus: Option<&'a kb_scene::ui::Focus>) -> 
 
 /// 搜索框有结果时：结果按标题里含"学习"的卡摆（截图不跑检索模型），打的字直接写在框里（真窗口里是 egui 打的）。
 fn search(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, size: (u32, u32, f64), name: &str) {
-    let mut bar = Bar::default();
-    bar.search.query = "学习".into();
+    let mut search = crate::search::Search::default();
+    search.query = "学习".into();
     let mut hits: Vec<(Id, String)> = snap.nodes.values().filter(|n| n.title.contains("学习")).map(|n| (n.id, n.title.clone())).collect();
     hits.sort_by(|a, b| a.1.cmp(&b.1));
-    bar.search.found("学习".into(), hits);
+    search.found("学习".into(), hits);
     let v = s.view(size, 0.5);
     let mut board = kb_scene::Board::new(crate::vault::default_space());
-    let mut list = board.frame(snap, &v, theme, &plain(None), 0.0).list;
+    let mut list = board.frame(snap, &v, None, theme, &plain(None), 0.0).list;
     let input = Input::default();
     let dpr = size.2 as f32;
     let mut st = kb_ui::UiState::default();
     let mut ui = kb_ui::Ui::new(theme, &mut st, &input, dpr, 0.0);
-    let text = bar.frame(&mut ui, theme, [size.0 as f32, size.1 as f32], dpr, true);
-    ui.label(text, &bar.search.query, "input");
+    let tools = Tools { search: &search, spot: &crate::spotlight::Spotlight::default(), tree_on: false, can_focus: true };
+    let text = Bar::default().frame(&mut ui, theme, [size.0 as f32, size.1 as f32], dpr, &tools);
+    ui.label(text, &search.query, "input");
     list.items.extend(ui.finish().list.items);
     s.save(name, &list, [size.0, size.1]);
 }

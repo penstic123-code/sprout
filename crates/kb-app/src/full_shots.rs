@@ -12,12 +12,15 @@ use kb_theme::Theme;
 use kb_ui::{Input, UiState};
 
 use crate::{
-    board_bar::Bar,
+    board_bar::{Bar, Tools},
     chat::ChatPane,
     crumbs::Crumbs,
     layers::{self, Pass},
+    search::Search,
     shots::{SIZES, Shooter, plain},
+    spotlight::{self, Spotlight},
     stage::{self, Stage},
+    tree_view::TreeView,
 };
 
 /// 一个窗口：和 window.rs 的 Live + App 里画画面要用的那些。
@@ -27,6 +30,9 @@ struct Win<'a> {
     cull: &'a Arc<Cull>,
     stage: Stage,
     bar: Bar,
+    search: Search,
+    spot: Spotlight,
+    tree: TreeView,
     crumbs: Crumbs,
     pane: ChatPane,
     ui: UiState,
@@ -54,14 +60,14 @@ pub fn run(s: &mut Shooter, theme: &Theme, engine: &Engine, snap: &Arc<Snapshot>
         w.shoot(s, &format!("full/{tag}-in1"));
 
         let mut w = new();
-        w.bar.tree.toggle();
+        w.tree.toggle();
         w.fit_shown();
         w.shoot(s, &format!("full/{tag}-tree"));
 
         let mut w = new();
         w.selected = [card].into();
-        let here = (w.stage.board.space(), cull.spaces.config);
-        w.bar.spot.enter(card, snap, theme, here);
+        let here = (w.stage.camera.here(), cull.spaces.config);
+        w.spot.enter(card, snap, theme, here);
         w.fit_shown();
         w.shoot(s, &format!("full/{tag}-focus"));
     }
@@ -71,7 +77,7 @@ impl<'a> Win<'a> {
     fn new(theme: &'a Theme, engine: &'a Engine, cull: &'a Arc<Cull>, pane: ChatPane, (w, h, dpr): (u32, u32, f64)) -> Self {
         let mut stage = Stage::new(Board::new(cull.spaces.config).background(), stage::start_view(theme, &cull.snap, dpr, [w as f64, h as f64]));
         stage.install(cull.clone());
-        Win { theme, engine, cull, stage, bar: Bar::default(), crumbs: Crumbs::default(), pane, ui: UiState::default(), selected: HashSet::new(), now: 0.0 }
+        Win { theme, engine, cull, stage, bar: Bar::default(), search: Search::default(), spot: Spotlight::default(), tree: TreeView::default(), crumbs: Crumbs::default(), pane, ui: UiState::default(), selected: HashSet::new(), now: 0.0 }
     }
 
     fn side(&self) -> f64 {
@@ -84,15 +90,17 @@ impl<'a> Win<'a> {
         let theme = self.theme;
         self.pane.previews.poll();
         self.pane.previews.set_space(config);
-        self.stage.begin(self.bar.shown(), self.now, false, theme);
-        self.bar.poll(snap, theme, (self.stage.board.space(), config));
-        let ui = kb_scene::Ui { selected: &self.selected, focus: self.bar.view(), ..plain(None) };
-        let frame = self.stage.draw(snap, theme, &ui, self.bar.shown(), self.now);
+        self.stage.begin(self.tree.view(self.stage.camera.here()).map(|f| &f.at), self.now, false, theme);
+        let here = self.stage.camera.here();
+        self.spot.poll(here);
+        self.tree.sync(snap, theme, (here, config));
+        let ui = kb_scene::Ui { selected: &self.selected, focus: spotlight::arranged(&self.spot, &self.tree, here), ..plain(None) };
+        let frame = self.stage.draw(snap, theme, &ui, self.tree.view(here).map(|f| &f.at), self.now);
         let input = Input::default();
         let pass = Pass { theme, input: &input, dpr: self.stage.view.dpr as f32, now: self.now, reduced: false };
-        let can_focus = self.selected.len() == 1;
+        let tools = Tools { search: &self.search, spot: &self.spot, tree_on: self.tree.on, can_focus: self.selected.len() == 1 };
         let (pane, bar, crumbs, view, path) = (&mut self.pane, &mut self.bar, &mut self.crumbs, &self.stage.view, self.stage.camera.path());
-        let (_, mut out) = layers::run(&pass, &mut self.ui, |ui| layers::panels(ui, theme, pane, bar, crumbs, snap, view, path, can_focus, &[]));
+        let (_, mut out) = layers::run(&pass, &mut self.ui, |ui| layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, path, &[]));
         // 要预览的历史版本：窗口里发给命令线程，这里当场向命令层取（白板预览、组件卡）。
         for (region, rev) in self.pane.previews.take_wanted() {
             self.pane.previews.loaded(region, rev, crate::ops::canvas_at(self.engine, region, rev));
@@ -111,7 +119,7 @@ impl<'a> Win<'a> {
         let end = self.now + 2.0;
         loop {
             self.step();
-            let busy = self.stage.camera.flying() || self.bar.busy() || self.pane.previews.busy() || self.pane.links.busy();
+            let busy = self.stage.camera.flying() || self.spot.busy() || self.tree.busy() || self.pane.previews.busy() || self.pane.links.busy();
             if busy {
                 std::thread::sleep(Duration::from_millis(2));
             } else if self.now >= end {
@@ -123,7 +131,7 @@ impl<'a> Win<'a> {
     /// 树状图 / 聚焦排好后，把临时摆的这些卡整个放进露出来的白板。
     fn fit_shown(&mut self) {
         self.settle();
-        let at: Vec<[f64; 2]> = self.bar.view().expect("临时位置排好了").at.values().copied().collect();
+        let at: Vec<[f64; 2]> = spotlight::arranged(&self.spot, &self.tree, self.stage.camera.here()).expect("临时位置排好了").at.values().copied().collect();
         let left = self.side();
         crate::shots::fit_points(&mut self.stage.view, at, 200.0, left);
         // 镜头变了，缩放级别的过渡要重新走完。
@@ -133,7 +141,7 @@ impl<'a> Win<'a> {
     /// 双击框：飞进去（飞完才返回）。
     fn fly_in(&mut self, frame: Id) {
         let area = [self.side(), 0.0, self.stage.view.size[0], self.stage.view.size[1]];
-        self.stage.fly_in(frame, area, self.bar.shown(), self.now, self.theme);
+        self.stage.fly_in(frame, area, self.tree.view(self.stage.camera.here()).map(|f| &f.at), self.now, self.theme);
         self.settle();
     }
 

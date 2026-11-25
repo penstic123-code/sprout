@@ -1,5 +1,6 @@
 //! 白板右上角的工具条（kb-ui 画）：搜索框、树状图切换和聚焦按钮；聚焦时下面多一行：返回、层数、关系筛选。
-//! 搜索有结果时框下面列出来。只摆控件、把点了什么变成意图，状态在 search.rs、spotlight.rs、tree_view.rs。
+//! 搜索有结果时框下面列出来。只摆控件、把点了什么变成意图；搜索、聚焦、树状图的状态归白板页面（board_page.rs），
+//! 这里每帧只读（`Tools`），不存当前空间。
 //! 搜索框里打字走 egui 输入框（search_field：框由 kb-ui 画，egui 只打字）。
 
 use kb_domain::Id;
@@ -10,8 +11,7 @@ use kb_ui::{Event, Flags, Icon, Ui, id::Id as UiId};
 use crate::{
     egui_layer::{bare, line_field},
     search::Search,
-    spotlight::{FILTERS, Here, Spotlight},
-    tree_view::TreeView,
+    spotlight::{FILTERS, Spotlight},
 };
 
 /// 状态句显示多久。
@@ -22,18 +22,23 @@ pub enum Intent {
     Pick(Id),
     /// 聚焦按钮：没在聚焦就聚焦选中的卡，在聚焦就退出。
     Focus,
+    /// 树状图开关。
+    Tree,
     Back,
     Depth(usize),
     Filter(usize),
 }
 
+/// 工具条这一帧画什么：状态都归白板页面，工具条只读。can_focus：有一张选中的卡。
+pub struct Tools<'a> {
+    pub search: &'a Search,
+    pub spot: &'a Spotlight,
+    pub tree_on: bool,
+    pub can_focus: bool,
+}
+
 #[derive(Default)]
 pub struct Bar {
-    pub search: Search,
-    pub spot: Spotlight,
-    pub tree: TreeView,
-    /// 白板的当前空间（poll 时记下）。
-    space: Option<Id>,
     /// 一句安静的状态（例如数据库重建后"白板位置已丢失"）和显示开始的时刻；过一会儿自己消失。
     pub notice: Option<(String, std::time::Instant)>,
 }
@@ -43,30 +48,8 @@ fn id(name: &str) -> UiId {
 }
 
 impl Bar {
-    /// 每帧一次：取后台排好的聚焦一圈和树状图位置，树状图开着且依据变了就重排。
-    pub fn poll(&mut self, snap: &std::sync::Arc<kb_domain::Snapshot>, theme: &Theme, here: Here) {
-        self.space = here.0;
-        self.spot.poll(here.0);
-        self.tree.sync(snap, theme, here);
-    }
-
-    /// 白板这一帧按哪份临时位置画：聚焦压在树状图上面，退出聚焦回到树状图。
-    pub fn view(&self) -> Option<&kb_scene::ui::Focus> {
-        self.spot.view().or_else(|| self.tree.view(self.space))
-    }
-
-    /// 树状图里每个实例画在哪（相机进出框按画出来的位置换坐标系，camera.rs）。
-    pub fn shown(&self) -> Option<&std::collections::HashMap<Id, [f64; 2]>> {
-        self.tree.view(self.space).map(|f| &f.at)
-    }
-
-    /// 后台还在排：界面继续画，结果到了那帧换上。
-    pub fn busy(&self) -> bool {
-        self.spot.busy() || self.tree.busy()
-    }
-
-    /// 摆控件，占的地方登记进命中表（压着的白板拿不到指针）；返回搜索框里打字的位置（交给 egui）。can_focus：有一张选中的卡。
-    pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, win: [f32; 2], d: f32, can_focus: bool) -> Rect {
+    /// 摆控件，占的地方登记进命中表（压着的白板拿不到指针）；返回搜索框里打字的位置（交给 egui）。
+    pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, win: [f32; 2], d: f32, t: &Tools) -> Rect {
         let bar = theme.ui_style("board_bar", &[]);
         let (gap, [w, h]) = (bar.padding * d, [bar.size[0] * d, bar.size[1] * d]);
         let btn = ui.size("icon_button").map(|v| v * d);
@@ -77,7 +60,7 @@ impl Bar {
         ui.surface(id("search"), frame, "input");
         let pad = theme.ui_style("input", &[]).padding * d;
         let text = [frame[0] + pad, frame[1], frame[2] - pad, frame[3]];
-        if self.search.query.is_empty() {
+        if t.search.query.is_empty() {
             ui.label(text, "搜索…", "input_hint");
         }
         if let Some((text, since)) = &self.notice {
@@ -87,9 +70,9 @@ impl Bar {
                 self.notice = None;
             }
         }
-        let active = self.spot.active();
-        ui.icon_button(id("focus"), fbtn, Icon::Focus, Flags { selected: active, disabled: self.tree.on || (!active && !can_focus) });
-        ui.icon_button(id("tree"), tbtn, Icon::Tree, Flags { selected: self.tree.on, disabled: false });
+        let active = t.spot.active();
+        ui.icon_button(id("focus"), fbtn, Icon::Focus, Flags { selected: active, disabled: t.tree_on || (!active && !t.can_focus) });
+        ui.icon_button(id("tree"), tbtn, Icon::Tree, Flags { selected: t.tree_on, disabled: false });
         for r in [frame, tbtn, fbtn] {
             ui.claim(r);
         }
@@ -100,43 +83,38 @@ impl Bar {
             let back = [row[0], row[1], row[0] + btn[0], row[3]];
             ui.icon_button(id("back"), back, Icon::ChevronLeft, Flags::default());
             let tabs = [back[2] + gap, row[1], back[2] + gap + btn[0] * 2.0, row[3]];
-            ui.tabs(id("depth"), tabs, &["1", "2"], self.spot.depth.saturating_sub(1));
+            ui.tabs(id("depth"), tabs, &["1", "2"], t.spot.depth.saturating_sub(1));
             let menu = [tabs[2] + gap, row[1], row[2], row[3]];
             let names: Vec<&str> = FILTERS.iter().map(|(n, _)| *n).collect();
-            ui.menu(id("filter"), menu, &names, Some(self.spot.filter), false);
+            ui.menu(id("filter"), menu, &names, Some(t.spot.filter), false);
             ui.claim(row);
             below = row[3] + gap;
         }
-        if !self.search.hits.is_empty() {
+        if !t.search.hits.is_empty() {
             let list = theme.ui_style("search_results", &[]);
             let row_h = theme.ui_style("list_item", &[]).size[1] * d;
             let inner = list.padding * d;
-            let height = (row_h * self.search.hits.len() as f32 + inner * 2.0).min(list.size[1] * d);
+            let height = (row_h * t.search.hits.len() as f32 + inner * 2.0).min(list.size[1] * d);
             let r = [frame[0], below, frame[2], below + height];
             ui.surface(id("results_bg"), r, "search_results");
-            let hits = &self.search.hits;
+            let hits = &t.search.hits;
             ui.list(id("results"), [r[0] + inner, r[1] + inner, r[2] - inner, r[3] - inner], hits.len(), None, &|i| hits[i].1.clone());
             ui.claim(r);
         }
         text
     }
 
-    /// 这一帧的控件事件 → 意图。
-    pub fn handle(&mut self, events: &[Event]) -> Vec<Intent> {
+    /// 这一帧的控件事件 → 意图。hits：搜索结果（选了第几条 → 跳到哪个节点）。
+    pub fn handle(&self, events: &[Event], hits: &[(Id, String)]) -> Vec<Intent> {
         events
             .iter()
             .filter_map(|e| match *e {
                 Event::Clicked(i) if i == id("focus") => Some(Intent::Focus),
-                Event::Clicked(i) if i == id("tree") => {
-                    // 树状图和聚焦不同时开（临时位置各排各的，不做同步）。
-                    self.spot.exit();
-                    self.tree.toggle();
-                    None
-                }
+                Event::Clicked(i) if i == id("tree") => Some(Intent::Tree),
                 Event::Clicked(i) if i == id("back") => Some(Intent::Back),
                 Event::Picked(i, n) if i == id("depth") => Some(Intent::Depth(n + 1)),
                 Event::Picked(i, n) if i == id("filter") => Some(Intent::Filter(n)),
-                Event::Picked(i, n) if i == id("results") => self.search.hits.get(n).map(|h| Intent::Pick(h.0)),
+                Event::Picked(i, n) if i == id("results") => hits.get(n).map(|h| Intent::Pick(h.0)),
                 _ => None,
             })
             .collect()

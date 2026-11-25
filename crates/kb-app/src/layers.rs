@@ -9,7 +9,7 @@ use kb_scene::{Viewport, ui::Proposed};
 use kb_theme::Theme;
 use kb_ui::{Input, Layer, Output, Ui, UiState};
 
-use crate::{board_bar::Bar, chat::{ChatPane, Fields}, crumbs::{self, Crumbs}};
+use crate::{board_bar::{Bar, Tools}, chat::{ChatPane, Fields}, crumbs::{self, Crumbs}};
 
 /// 白板上的按钮：建议线的确认 / 拒绝、提议框的确认 / 拒绝、选区下方的调色盘。
 pub const LINES: Layer = Layer(1);
@@ -52,13 +52,13 @@ pub struct Panels {
 
 /// 面包屑、右上角工具条、聊天栏，按 z 序从下往上摆进同一个 Ui。path：进了哪些框。
 #[allow(clippy::too_many_arguments)]
-pub fn panels(ui: &mut Ui, theme: &Theme, pane: &mut ChatPane, bar: &mut Bar, crumbs_bar: &mut Crumbs, snap: &Arc<Snapshot>, view: &Viewport, path: &[kb_domain::Id], can_focus: bool, proposals: &[Proposed]) -> Panels {
+pub fn panels(ui: &mut Ui, theme: &Theme, pane: &mut ChatPane, bar: &mut Bar, tools: &Tools, crumbs_bar: &mut Crumbs, snap: &Arc<Snapshot>, view: &Viewport, path: &[kb_domain::Id], proposals: &[Proposed]) -> Panels {
     let dpr = view.dpr as f32;
     let win = [view.size[0] as f32, view.size[1] as f32];
     let side = side_width(theme, pane.folded, view.dpr) as f32;
     let crumb_names = crumbs::names(snap, path);
     ui.layer(CRUMBS, |ui| crumbs_bar.frame(ui, theme, &crumb_names, side, dpr));
-    let query = ui.layer(TOOLBAR, |ui| bar.frame(ui, theme, win, dpr, can_focus));
+    let query = ui.layer(TOOLBAR, |ui| bar.frame(ui, theme, win, dpr, tools));
     let fields = ui.layer(CHAT, |ui| pane.frame(ui, snap, theme, win, dpr, proposals));
     Panels { fields, query, crumb_names }
 }

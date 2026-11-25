@@ -11,20 +11,20 @@ impl BoardPage {
         let card = cx.theme.lod.label_to_card;
         let Some(l) = cx.live.as_deref_mut() else { return };
         // 按白板正在画的那份快照找（路径要和画出来的空间一致）。
-        let Some(c) = l.stage.shown().cloned() else { return };
+        let s = &mut l.stage;
+        let Some(c) = s.board.drawn() else { return };
         let Some(inst) = c.snap.instances.iter().find(|i| i.node == node) else { return };
         self.gesture.selected = [inst.id].into();
-        let s = &mut l.stage;
         let zoom = s.view.zoom.max(card * 1.5);
-        s.camera.show(inst.id, zoom, &mut s.view, &c.snap, &mut s.board);
-        self.bar.search.close();
+        s.camera.show(inst.id, zoom, &mut s.view, &c.snap);
+        self.search.close();
     }
 
     /// Esc：在聚焦就返回上一层聚焦，否则飞出一层框。
     pub fn escape(&mut self, cx: &mut Cx) {
-        if self.bar.spot.active() {
+        if self.spot.active() {
             let h = Self::here(cx);
-            self.bar.spot.back(cx.snap, cx.theme, h);
+            self.spot.back(cx.snap, cx.theme, h);
         } else if let Some(depth) = cx.live.as_deref().map(|l| l.stage.camera.path().len()).filter(|&d| d > 0) {
             self.fly_out(cx, depth - 1);
         }
@@ -38,7 +38,7 @@ impl BoardPage {
         let area = self.board_area(cx);
         let Some(l) = cx.live.as_deref_mut() else { return };
         let now = l.start.elapsed().as_secs_f64();
-        l.stage.fly_out(level, area, self.bar.shown(), now, cx.theme);
+        l.stage.fly_out(level, area, self.shown(l.stage.camera.here()), now, cx.theme);
         l.window.request_redraw();
     }
 
@@ -47,22 +47,22 @@ impl BoardPage {
         let area = self.board_area(cx);
         let Some(l) = cx.live.as_deref_mut() else { return };
         let now = l.start.elapsed().as_secs_f64();
-        l.stage.fly_in(frame, area, self.bar.shown(), now, cx.theme);
+        l.stage.fly_in(frame, area, self.shown(l.stage.camera.here()), now, cx.theme);
         l.window.request_redraw();
     }
 
     /// 聚焦按钮 / F 键：没在聚焦就聚焦选中的那一张，在聚焦就退出。
     pub fn toggle_focus(&mut self, cx: &mut Cx) {
-        if self.bar.tree.on {
+        if self.tree.on {
             return;
         }
         let h = Self::here(cx);
         let Some(l) = cx.live.as_deref_mut() else { return };
         l.stage.camera.cancel();
-        if self.bar.spot.active() {
-            self.bar.spot.exit();
+        if self.spot.active() {
+            self.spot.exit();
         } else if let [inst] = self.gesture.selected.iter().copied().collect::<Vec<_>>()[..] {
-            self.bar.spot.enter(inst, cx.snap, cx.theme, h);
+            self.spot.enter(inst, cx.snap, cx.theme, h);
         }
     }
 
@@ -71,7 +71,7 @@ impl BoardPage {
     pub fn arrange(&mut self, cx: &mut Cx) {
         let side = self.side_width(cx);
         let Some(l) = cx.live.as_deref() else { return };
-        if self.bar.spot.active() || self.bar.tree.on {
+        if self.spot.active() || self.tree.on {
             return;
         }
         let space = l.stage.camera.here();
@@ -89,7 +89,7 @@ impl BoardPage {
         let margin = theme.ui_style("chat", &[]).padding as f64;
         let Some(l) = cx.live.as_deref_mut() else { return };
         let s = &mut l.stage;
-        s.camera.home(&mut s.board);
+        s.camera.home();
         let size = [s.view.size[0] - side, s.view.size[1]];
         let v = crate::chat::preview::fit(cx.snap, theme, cx.space.geometry, region, size, margin * s.view.dpr * 2.0, 0.0, s.view.dpr, f64::INFINITY);
         s.view.zoom = v.zoom;

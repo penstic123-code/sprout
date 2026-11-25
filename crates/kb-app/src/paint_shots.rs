@@ -57,8 +57,8 @@ fn restyle(snap: &Arc<Snapshot>, ids: &HashSet<Id>, edit: PatchEdit) -> Arc<Snap
 fn shoot(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, v: Viewport, size: (u32, u32, f64), selected: &HashSet<Id>, name: &str) {
     let ui = Ui { selected, ..plain(None) };
     let mut board = Board::new(crate::vault::default_space());
-    board.frame(snap, &v, theme, &ui, 0.0);
-    let mut list = board.frame(snap, &v, theme, &ui, 0.0).list;
+    board.frame(snap, &v, None, theme, &ui, 0.0);
+    let mut list = board.frame(snap, &v, None, theme, &ui, 0.0).list;
     let dpr = size.2 as f32;
     let input = Input::default();
     let mut st = kb_ui::UiState::default();
