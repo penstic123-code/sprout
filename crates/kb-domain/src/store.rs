@@ -89,4 +89,14 @@ pub trait Store: Send + Sync {
     fn last_reviews(&self) -> Result<Vec<Review>, StoreError>;
     /// 记一次模型请求的用量（design/tokens.md 第 7 节）：由写入线程落盘，不进操作日志。
     fn add_usage(&self, usage: Usage) -> Result<(), StoreError>;
+    /// 往 `files/` 放一个文件（design/canvas-objects.md「交互」）：全程序唯一的入口，`attach`、导入、摘录截图都调它。
+    /// 一律复制、不动原文件；保留原名，重名且内容不同加后缀，内容相同复用已有那份。返回 files/ 里的文件名。
+    /// 不是 `Change`、不进操作日志：先复制再提交改动，崩溃在中间只多一个没人引用的文件，重复做无害。
+    fn import_file(&self, file: Import) -> Result<String, StoreError>;
+}
+
+/// `import_file` 收的东西：库外的文件，或内存里的字节（粘贴来的截图）连同它该叫的名字。
+pub enum Import<'a> {
+    Path(&'a std::path::Path),
+    Bytes { name: &'a str, data: &'a [u8] },
 }

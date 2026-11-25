@@ -519,7 +519,7 @@ impl Board {
             // 字小到 [lod] tiny 才只画纸形（不合并样式）：在那之前是真的缩小版，字再小也是字。
             if title_px(p.k) < theme.lod.tiny as f64 {
                 let paper = &sp.papers[item.paper as usize];
-                let rect = to_rect(p.at, paper.size.map(|v| (v * paper.scale) as f64 * p.k));
+                let rect = to_rect(p.at, inst.size.unwrap_or(paper.size.map(|v| (v * paper.scale) as f64)).map(|v| v * p.k));
                 if !overlaps(rect, screen) {
                     continue;
                 }
@@ -556,6 +556,10 @@ impl Board {
             let (mut target, skin, _) = looks.get(theme, lvl, basis, inst, node, flags);
             if let Some(card) = &card {
                 same_paper(&mut target, card);
+            }
+            // 实例写了尺寸（放进来的照片按比例、自由文字按字、四角缩放）就按它画，否则是皮肤的大小。
+            if let Some(z) = inst.size {
+                target.size = z.map(|v| v as f32);
             }
             let center = view.to_screen(p.at).map(|v| v as f32);
             let mut nv = NodeView {

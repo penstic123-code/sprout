@@ -10,6 +10,7 @@ pub mod content;
 pub mod cull;
 pub mod doodle;
 pub mod draw;
+pub mod fit;
 pub mod edge;
 pub mod edge_hit;
 pub mod frame;

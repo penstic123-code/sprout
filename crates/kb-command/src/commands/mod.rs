@@ -3,6 +3,7 @@
 use crate::command::Command;
 
 mod accept;
+mod attach;
 mod batch;
 mod bend;
 mod chat_append;
@@ -41,6 +42,7 @@ pub const ALL: &[&dyn Command] = &[
     &create::Create,
     &patch::Patch,
     &place::Place,
+    &attach::Attach,
     &move_::Move,
     &connect::Connect,
     &read::Read,

@@ -82,7 +82,7 @@ graph BT
 
 | 变体 | 命令（直接构造） | 辅助文件（括号里是引用它的文件，未必都走到构造那一支） |
 |---|---|---|
-| `Note` | batch、connect、create、merge、patch、propose_topic、set_property、suggest、supersede | `nest.rs`（lib.rs、settle）、`notes.rs`（bend、confirm_relation、connect、draw、merge、nest.rs、patch、place、propose_topic、query.rs、read、reject_relation、review、set_property、suggest、supersede） |
+| `Note` | attach、batch、connect、create、merge、patch、propose_topic、set_property、suggest、supersede | `nest.rs`（lib.rs、settle）、`notes.rs`（attach、bend、confirm_relation、connect、draw、merge、nest.rs、patch、place、propose_topic、query.rs、read、reject_relation、review、set_property、suggest、supersede） |
 | `Instance` | batch、merge、move、place、propose_topic、style | `nest.rs`（lib.rs、settle） |
 | `Region` | batch、place、style | — |
 | `Session` | batch、chat_session | — |
@@ -101,6 +101,7 @@ graph BT
 | `create` | `kb-command/commands/create.rs` |  |  |  |  | Note |
 | `patch` | `kb-command/commands/patch.rs` |  |  |  |  | Note |
 | `place` | `kb-command/commands/place.rs` |  |  |  |  | Instance、Region |
+| `attach` | `kb-command/commands/attach.rs` |  |  |  |  | Note |
 | `move` | `kb-command/commands/move_.rs` |  |  |  |  | Instance |
 | `connect` | `kb-command/commands/connect.rs` |  |  |  |  | Note |
 | `read` | `kb-command/commands/read.rs` |  |  |  |  | — |
@@ -170,17 +171,17 @@ graph BT
 | 段 | `[段]` 个数 | 读的文件 |
 |---|---|---|
 | `tokens` | 1 | kb-theme/load.rs |
-| `global` | 1 | kb-app/chat/view.rs、kb-app/crumbs.rs、kb-app/proposal_bar.rs、kb-scene/board.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs、kb-scene/frame.rs、kb-scene/miniature.rs、kb-ui/paint.rs、kb-ui/ui.rs、kb-ui/widgets/chat_list.rs、kb-ui/widgets/link_preview.rs |
+| `global` | 1 | kb-app/chat/view.rs、kb-app/crumbs.rs、kb-app/proposal_bar.rs、kb-scene/board.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/frame.rs、kb-scene/miniature.rs、kb-ui/paint.rs、kb-ui/ui.rs、kb-ui/widgets/chat_list.rs、kb-ui/widgets/link_preview.rs |
 | `view` | 1 | kb-app/bench.rs、kb-app/board_page.rs、kb-app/chat/preview.rs、kb-app/stage.rs |
 | `lod` | 1 | kb-app/canvas.rs、kb-app/chat/preview.rs、kb-app/nav.rs、kb-app/shots.rs、kb-app/ui_shots.rs、kb-scene/board.rs、kb-scene/frame.rs |
-| `pencil` | 2 | kb-app/shots.rs、kb-scene/board.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs、kb-scene/frame.rs、kb-scene/ink/mod.rs、kb-scene/ink/paint.rs、kb-scene/miniature.rs、kb-scene/proposal.rs、kb-ui/paint.rs |
+| `pencil` | 2 | kb-app/shots.rs、kb-scene/board.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/frame.rs、kb-scene/ink/mod.rs、kb-scene/ink/paint.rs、kb-scene/miniature.rs、kb-scene/proposal.rs、kb-ui/paint.rs |
 | `motion` | 2 | kb-app/camera.rs、kb-app/p6_shots.rs、kb-app/shots.rs、kb-app/ui_shots.rs、kb-scene/board.rs、kb-ui/ui.rs、kb-ui/widgets/chat_list.rs |
 | `camera` | 1 | kb-app/camera.rs |
-| `state` | 3 | kb-scene/board.rs、kb-scene/components/relation_board.rs、kb-scene/looks.rs、kb-scene/miniature.rs |
-| `node` | 2 | kb-scene/components/relation_board.rs、kb-scene/looks.rs、kb-scene/miniature.rs、kb-scene/space.rs |
-| `skin` | 13 | kb-scene/components/relation_board.rs、kb-scene/looks.rs、kb-scene/miniature.rs、kb-theme/load.rs |
+| `state` | 3 | kb-scene/board.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/miniature.rs |
+| `node` | 2 | kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/miniature.rs、kb-scene/space.rs |
+| `skin` | 14 | kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/miniature.rs、kb-theme/load.rs |
 | `skin_alias` | 1 | （没认出） |
-| `kind` | 13 | kb-scene/board.rs、kb-scene/components/relation_board.rs、kb-scene/looks.rs、kb-scene/miniature.rs、kb-theme/load.rs |
+| `kind` | 15 | kb-scene/board.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/miniature.rs、kb-theme/load.rs |
 | `palette` | 7 | kb-app/ink_bar.rs、kb-app/paint_bar.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |
 | `paint` | 1 | kb-app/frame_look_shots.rs、kb-app/paint_bar.rs、kb-scene/miniature.rs、kb-theme/load.rs |
 | `layout` | 1 | kb-app/nav.rs、kb-app/spotlight.rs |
@@ -190,10 +191,10 @@ graph BT
 | `stroke` | 3 | kb-app/brush_shots.rs、kb-app/ink_bar.rs、kb-app/p5b_shots.rs、kb-app/sketch.rs、kb-scene/board.rs、kb-scene/ink/mod.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |
 | `brush` | 7 | kb-app/ink_bar.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |
 | `deco` | 9 | kb-app/ink_bar.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |
-| `status` | 3 | kb-scene/components/relation_board.rs、kb-scene/looks.rs、kb-scene/miniature.rs |
+| `status` | 3 | kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/miniature.rs |
 | `ui` | 67 | kb-app/board_bar.rs、kb-app/chat/input.rs、kb-app/chat/mod.rs、kb-app/chat/view.rs、kb-app/crumbs.rs、kb-app/edge_bar.rs、kb-app/egui_layer.rs、kb-app/ink_bar.rs、kb-app/layers.rs、kb-app/nav.rs、kb-app/paint_bar.rs、kb-app/proposal_bar.rs、kb-ui/ui.rs |
 | `frame` | 5 | kb-app/camera.rs、kb-app/paint_bar.rs、kb-app/proposal_bar.rs、kb-app/shots.rs、kb-scene/board.rs、kb-scene/miniature.rs、kb-scene/proposal.rs |
-| `doodle` | 29 | kb-scene/board.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs、kb-scene/frame.rs、kb-scene/miniature.rs、kb-ui/paint.rs |
+| `doodle` | 29 | kb-scene/board.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/frame.rs、kb-scene/miniature.rs、kb-ui/paint.rs |
 
 ## 6. 线程、后台任务和通道
 
@@ -210,7 +211,7 @@ graph BT
 | `kb-mcp/server.rs` | 76：spawn_blocking | — |
 | `kb-render/images.rs` | 76：thread::Builder `kb-images` | 72、73 |
 | `kb-retrieval/worker.rs` | 30：thread::spawn | 25 |
-| `kb-store/vault.rs` | 67：thread::spawn | 61、142、184、201 |
+| `kb-store/vault.rs` | 69：thread::spawn | 63、144、186、207 |
 | `kb-theme/watch.rs` | 13：thread::spawn | — |
 
 - 只建通道、不在本文件起线程：—
@@ -226,7 +227,7 @@ graph BT
 
 | 注册表 | 特征 | 条目 |
 |---|---|---|
-| `kb-command/commands/mod.rs` `ALL` | `Command` | `create`、`patch`、`place`、`move`、`connect`、`read`、`read_canvas`、`read_component`、`search`、`style`、`bend`、`list`、`query`、`set_property`、`suggest`、`confirm_relation`、`reject_relation`、`update_progress`、`review`、`review_queue`、`update_relation_board`、`draw`、`erase`、`merge`、`supersede`、`propose_topic`、`accept`、`decline`、`settle`、`batch`、`undo`、`redo`、`chat_session`、`chat_append` |
+| `kb-command/commands/mod.rs` `ALL` | `Command` | `create`、`patch`、`place`、`attach`、`move`、`connect`、`read`、`read_canvas`、`read_component`、`search`、`style`、`bend`、`list`、`query`、`set_property`、`suggest`、`confirm_relation`、`reject_relation`、`update_progress`、`review`、`review_queue`、`update_relation_board`、`draw`、`erase`、`merge`、`supersede`、`propose_topic`、`accept`、`decline`、`settle`、`batch`、`undo`、`redo`、`chat_session`、`chat_append` |
 | `kb-layout/lib.rs` `LAYOUTS` | `Layout` | `force`、`radial` |
 | `kb-scene/components/mod.rs` `ALL` | `Component` | `ProgressCard`、`RelationBoardCard` |
 | `kb-ai/providers/mod.rs` `make` | `ModelProvider` | `claude`、`fake`、`fake-draw`、`fake-organize` |

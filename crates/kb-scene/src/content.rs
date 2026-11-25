@@ -15,7 +15,7 @@ pub struct Content {
     pub items: Vec<(String, bool)>,
     /// 有图片行（有就排图片槽）。
     pub image: bool,
-    /// 图片在知识库里的相对路径（kb_domain::image::path）；网址这类不在库里的是 None，只留图位。
+    /// 图片在知识库里的相对路径（kb_domain::media::path）；网址这类不在库里的是 None，只留图位。
     pub image_src: Option<Arc<str>>,
     pub source: String,
     pub formula: String,
@@ -46,7 +46,7 @@ impl Content {
                 Kind::Item { task: Some(done), .. } => c.items.push((b.plain(), *done)),
                 Kind::Image { dest } => {
                     c.image = true;
-                    c.image_src = kb_domain::image::path(dest).map(Arc::from);
+                    c.image_src = kb_domain::media::path(dest).map(Arc::from);
                 }
                 Kind::Rule => {}
                 // 段落里按行认：副标题、来源、公式各占一行，常和正文写在同一段（`*label*\n正文`、`引文\n— 出处`）。

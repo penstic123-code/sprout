@@ -13,7 +13,7 @@ use std::{
 
 use notify::Watcher;
 
-use kb_domain::{recall::Review, BlockVec, Hit, Id, Message, OpRecord, Operation, Retriever, SearchMode, Session, Snapshot, Store, StoreError, Usage, VectorStore};
+use kb_domain::{recall::Review, BlockVec, Hit, Id, Import, Message, OpRecord, Operation, Retriever, SearchMode, Session, Snapshot, Store, StoreError, Usage, VectorStore};
 use rusqlite::{Connection, OpenFlags};
 
 use crate::{
@@ -21,7 +21,7 @@ use crate::{
     watch,
     feed::Feed,
     err::{fail, Res},
-    chat_state, embedding, index, op_log, recall_state, usage,
+    chat_state, embedding, files, index, op_log, recall_state, usage,
 };
 
 enum Job {
@@ -46,6 +46,8 @@ pub struct Vault {
     retriever: OnceLock<Arc<dyn Retriever>>,
     watch: notify::RecommendedWatcher,
     notes: PathBuf,
+    /// 附件文件夹 files/（import_file 往这里放）。
+    files: PathBuf,
     recovery: Option<crate::Recovery>,
     /// drop 时等它退出：它拿着写连接和 Core，不等的话库关了它还可能在扫、在写。
     writer: Option<JoinHandle<()>>,
@@ -110,7 +112,7 @@ impl Vault {
                 }
             }
         });
-        Ok(Vault { jobs, feed, read: Mutex::new(read), retriever: OnceLock::new(), watch: watcher, notes, recovery, writer: Some(writer) })
+        Ok(Vault { jobs, feed, read: Mutex::new(read), retriever: OnceLock::new(), watch: watcher, notes, files: dir.join(kb_domain::media::FILES_DIR), recovery, writer: Some(writer) })
     }
 
     /// 打开时数据库坏了或丢了：Some = 白板位置、笔迹、会话和操作日志没了（笔记和关系已从 Markdown 重建）。
@@ -185,6 +187,10 @@ impl Store for Vault {
         let gone = || StoreError::Failed("写入线程已退出".into());
         self.jobs.send(Job::Usage(u, tx)).map_err(|_| gone())?;
         rx.recv().map_err(|_| gone())?
+    }
+
+    fn import_file(&self, file: Import) -> Res<String> {
+        files::import(&self.files, file).map_err(|e| StoreError::Failed(format!("放不进 files/：{e}")))
     }
 }
 

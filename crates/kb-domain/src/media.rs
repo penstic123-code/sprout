@@ -1,7 +1,47 @@
-//! 笔记里的图片写在哪：Markdown 图片的目标 → 知识库里的相对路径。
-//! 白板的卡片、以后的编辑页都从这里取路径，所以规则只有这一份。
+//! 笔记里的媒体文件写在哪、是什么（design/canvas-objects.md「数据」）：Markdown 图片行的目标 ↔ 知识库里的相对路径，
+//! 按扩展名分出图片 / 音频 / 视频。白板的卡片、编辑页、`attach` 都从这里取，所以规则只有这一份。
 
 use crate::note::NOTES_DIR;
+
+/// 附件文件夹：和 notes/ 并排，往里放文件只经 `Store::import_file`。
+pub const FILES_DIR: &str = "files";
+
+/// 媒体的种类，也是 `attach` 建出来的卡的功能名（frontmatter 的 kind）。
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Media {
+    Image,
+    Audio,
+    Video,
+}
+
+impl Media {
+    /// 按文件名的扩展名认（不分大小写）；不认识的不是媒体。
+    pub fn of(name: &str) -> Option<Media> {
+        let ext = name.rsplit_once('.')?.1.to_ascii_lowercase();
+        match ext.as_str() {
+            "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" => Some(Media::Image),
+            "mp3" | "m4a" | "aac" | "wav" | "flac" | "ogg" | "opus" => Some(Media::Audio),
+            "mp4" | "mov" | "m4v" | "webm" | "mkv" | "avi" => Some(Media::Video),
+            _ => None,
+        }
+    }
+
+    /// 卡的功能名：照片、录音、视频。
+    pub fn kind(self) -> &'static str {
+        match self {
+            Media::Image => "photo",
+            Media::Audio => "audio",
+            Media::Video => "video",
+        }
+    }
+}
+
+/// `path` 的反函数：files/ 里的文件名 → 写进笔记的一行 Markdown 图片（音视频也用这个写法）。
+/// 目标相对 notes/ 写成 `../files/<名>`，用尖括号包住，名字里有空格、括号也不用转义；alt 是说明文字。
+pub fn line(file: &str, alt: &str) -> String {
+    let alt = alt.replace(['[', ']', '\n'], " ");
+    format!("![{}](<../{FILES_DIR}/{file}>)", alt.trim())
+}
 
 /// 图片目标（markdown.rs 读出来的 `Kind::Image` 的 dest：尖括号、标题已去掉）→ 知识库里的相对路径（`/` 分隔），
 /// 照 Markdown 相对链接的读法：相对写法按笔记所在的文件夹（notes/）解析，`/` 开头按知识库根；`..` 可以走到 notes 外，
@@ -76,5 +116,6 @@ mod tests {
         assert_eq!(p("![](con.png)"), None);
         assert_eq!(p("![](img/COM3)"), None);
         assert_eq!(p("不是图"), None);
+        assert_eq!(p(&line("我的 (1).png", "早上")).as_deref(), Some("files/我的 (1).png"));
     }
 }
