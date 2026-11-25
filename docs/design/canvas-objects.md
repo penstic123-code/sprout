@@ -22,6 +22,8 @@
 - **检索和 AI**：都是笔记，正文和说明自动进全文和向量检索，AI 的 `read` 读得到。照片、视频画面的内容由每日整理补一句描述写进替代文字（发给模型看图，见文末问题 3）；录音的转写以后再说，写进正文即可，不加新存储。
 - **派生数据**（视频封面帧、时长、录音波形）可以重建，放 `.kb/cache/media/<内容哈希>.*`，不进 SQLite、不进 Markdown。
 
+- **照片**先用封面皮肤（加了 `grow`、`far_image`），实例尺寸按 `kb_scene::fit` 算。**自由文字**皮肤 `bare`，字体由主题变量 `font_text` 决定（默认宋体）；底色全透明就是没有纸（sheet.rs）。
+
 ## 框的样式和背景
 
 框就是枢纽卡展开的样子（[space.md](space.md) 规则 1），所以框的样式写在**这张枢纽卡的实例覆盖**上，`style` 命令写、调色盘改、一次撤销，和卡片换纸色同一条路。
@@ -51,13 +53,16 @@
 - **插入**：从资源管理器拖进来（winit 的 `DroppedFile`），或粘贴（剪贴板里是图片数据或文件列表）：落在鼠标处，鼠标在框里就进那个框；多个文件依次排开。自由文字用工具条 `[ui.ink_bar]` 新加的"文字"工具：点一下落一个空的自由文字并直接打字（同卡片上的编辑框）。不加文件对话框按钮。
 - **命令**：新命令 `attach { file, pos?, region?, parent?, caption?, into? }`：把文件复制进 `files/`、建笔记、放实例，一个 batch、一次撤销；AI、MCP、命令行同样能用。不给 `pos` 就只建卡不摆，卡进收集盒——导入管线导单张图片、音视频就是批量调这个（[inbox.md](inbox.md) 5.3），不另写建卡。`into { note, after_block }` 是往已有笔记里插一行图片，不建新卡（编辑页、记录页插图，[editor.md](editor.md)「插入图片」）。`attach` 是全程序唯一的"文件变卡 / 文件进笔记"命令。复制文件不是 `Change`：先复制（按哈希，重复做无害），再提交改动，所以崩溃在中间只多一个没人引用的文件。复制经存储接口新加的 `Store::import_file`（收文件路径或字节），命令层仍不直接碰磁盘；它是往 `files/` 放文件的唯一入口，导入管线、摘录截图也调它。自由文字用已有的 `create` + `place`。
 - **选中、移动、进框、跟框走、换皮肤、撤销**：和卡片完全一样（都是实例）。
-- **缩放尺寸**：选中后四角拖动，照片、视频锁比例，自由文字只改宽（字重新折行）。写 `instance.size`：`move` 加一个可选 `size`（现在只有位置）。视图设计也要给 `move` 加 `size` 并让它收组件 id（[views.md](views.md)「页面」）：同一处改动，谁先施工谁一起做，另一包只用。
+- **缩放尺寸**：只在选中一张可缩放的卡时四角出现（抓角范围 8 物理像素，拖动时用框选虚线预览新外框），照片、视频锁比例，自由文字只改宽（字重新折行）。写 `instance.size`：`move` 加一个可选 `size`（现在只有位置）。视图设计也要给 `move` 加 `size` 并让它收组件 id（[views.md](views.md)「页面」）：同一处改动，谁先施工谁一起做，另一包只用。
 - **播放**：选中后单击（或双击）开始 / 暂停。
   - 录音在程序里放：**rodio 0.23**（纯 Rust，WASAPI 输出，解码用 symphonia 0.6；mp3、m4a/AAC、wav、flac、ogg），自己一条线程（kb-app 新文件 player，全程序唯一的音频输出，登记见 [architecture.md](../architecture.md) 第 3 节），只把播放进度交给界面；同一时间只放一条。解不开的格式交给系统播放器。
   - 视频第一版**交给系统默认播放器**：`opener` 0.9（Windows 上就是 ShellExecute），零编解码依赖。
   - 封面帧和时长取系统现成的：Windows Shell 缩略图 `IShellItemImageFactory` 和属性 `System.Media.Duration`（`windows` crate 0.62），格式支持跟着系统走；录音波形用 symphonia 解一遍算峰值。都在后台线程做，存进 `.kb/cache/media/`。
   - 以后要在画布里直接播视频：首选 Windows Media Foundation 的 `IMFSourceReader` 解出帧交给已有的位图图元；不选 libmpv（它的渲染接口要 OpenGL，本机不能用 OpenGL）、不选 ffmpeg-next / gstreamer（要随程序带一整套原生库）。
   - 出处：版本取自 crates.io（2026-11-25 查 `https://crates.io/api/v1/crates/<名字>`）；rodio `github.com/RustAudio/rodio`，symphonia `github.com/pdeljanov/Symphonia`，`IShellItemImageFactory` 和 Media Foundation 在 learn.microsoft.com，mpv 渲染接口 `mpv/render_gl.h`。
+
+- **粘贴**：在命令线程上读剪贴板：图片编成 PNG 先经 `import_file` 放进 `files/`，回到界面后和拖进来的文件走同一个入口（kb-app `drop_in.rs`）；照片尺寸由界面量（只读文件头 + `fit.rs`），几个文件在落点所在空间往右排开，间距 `[space] pad`，一次撤销。
+- **attach** 加可选参数 `size`，由界面按文件头画面比例算好传进来；工具条不放插图片按钮，插图只走拖入和粘贴。工具条文字按钮在新建卡片右边。
 
 ## 性能（一万个对象）
 

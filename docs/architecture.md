@@ -18,6 +18,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 | 空间索引 | rstar | 0.14.0 | 只有 kb-scene 用；图算法（社区发现等）在 kb-graph 里自己写，不用 petgraph |
 | 异步、并行 | tokio / rayon | 1.54 / 1.12 | tokio 只管网络 |
 | 文件监听 | notify | 9.0.0 | |
+| 剪贴板（粘贴图片、文件列表） | arboard | 3.7.0 | 在命令线程上读（kb-app `paste.rs`）；egui-winit 已带同一版，不多编译；2026-11-25 查 crates.io，3.7.0 发布于 2026-10-15 |
 | 快照发布 | arc-swap | 1.9.5 | |
 | MCP | rmcp + tokio（只在 kb-mcp 里） | 3.11.0 / 1.54.1 | stdio 服务器 |
 | 模型 HTTP | reqwest | 0.13.5 | 直接调 Claude Messages API（流式 + 工具），不引入第三方 SDK；native-tls（系统 Schannel）。kb-ai 在后台线程里为每个 Claude 请求起一个小的 tokio current_thread 运行时，用异步版读流：三个时限分开——`timeout_secs` 总时限、`header_wait_secs` 等响应头、`cancel_poll_secs` 只是等待时醒来查取消的间隔 |
@@ -112,6 +113,8 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 - kb-store 备份线程（[design/sync.md](design/sync.md)）：慢的复制在这里，一致点由写入线程的 `Job::Backup` 给。不许写库。
 - kb-sync 同步线程（[design/sync.md](design/sync.md)）：读写中转文件夹、加解密；远端操作交给命令线程。不许调 `exec`、碰写入线程。
 - 视图出数、媒体探测不是新线程：各是 kb-app `background.rs` 里的一处。
+
+- 附件：`Store::import_file` 在调用方线程（命令线程）上跑（kb-store `files.rs`），先写临时文件再硬链接占名字。
 
 ## 4. 渲染数据流
 

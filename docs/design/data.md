@@ -57,13 +57,14 @@ children: [01JE..., 01JF...]   # 包含（多父 DAG，写入时查环）
 
 | 表 | 内容 | 可重建 |
 |---|---|---|
-| `instance` | 视觉实例：节点 id、所在区域、空间父级、坐标、尺寸、样式覆盖 | 否 |
+| `instance` | 视觉实例：节点 id、所在区域、空间父级、坐标、尺寸、样式覆盖、`pad`（留白档，是 `[space] pads` 的下标，空 = 标准，只对框有用） | 否 |
 | `region` | 区域（一块白板就是一个区域）：边界、样式覆盖 | 否 |
 | `stroke` | 手绘笔迹 | 否 |
 | `component` | 组件数据：`kind` + JSON（进度、关系白板都在这） | 否 |
 | `session` / `message` / `block` | 会话、消息、有序内容块 | 否 |
 | `review` | 闪卡复习记录：一次一行，含复习后的记忆状态（[recall.md](recall.md)） | 否 |
-| `ai_usage` | 模型用量：`ai_usage(at TEXT, session TEXT, task TEXT, model TEXT, input INTEGER, cache_write INTEGER, cache_read INTEGER, output INTEGER)`，一次请求一行，写入线程落盘（kb-store `usage.rs`，`Store::add_usage`），at 是写入时的 UTC；不进操作日志，不可重建，版本键 `ai_usage` | 否 |
+| `ai_usage` | 模型用量：`ai_usage(at TEXT, session TEXT, task TEXT, model TEXT, input INTEGER, cache_write INTEGER, cache_read INTEGER, output INTEGER)`，一次请求一行，写入线程落盘（kb-store `usage.rs`，`Store::add_usage`），task 取值 chat / hard / routine；at 是写入时的 UTC；不进操作日志，不可重建，版本键 `ai_usage` | 否 |
+| `short_id` | 短编号 `#n` ↔ 长 id：`short_id(n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL)`，全库一张，权威表，不进 `VERSIONS`，写入线程落盘（kb-store `short_id.rs`，`Store::short_ids` / `long_id`），不进操作日志，不可重建，需要备份 | 否 |
 | `op_log` | 操作日志：operation_id、谁、哪个会话、正向改动、逆向改动、状态。只保留最近 `[store] keep_ops` 条（默认 10000）完整记录，更早的归档成检查点（`meta.op_floor`），`op_archive` 只留 id 和版本号；撤销、重做、回放碰到检查点之前报"太久以前的操作，已归档" | 否 |
 | `node_index` / `edge_index` / `fts` | 从 Markdown 解析出的索引。fts 把连续汉字切成单字加相邻双字一起索引，长查询只用双字（英文数字紧挨汉字时先隔开再分词；派生表的版本键见下表后） | 是 |
 | `embedding` | 每块的向量（node_id、块、内容哈希、模型、维度、向量），模型一换整表重建 | 是 |
@@ -75,6 +76,8 @@ children: [01JE..., 01JF...]   # 包含（多父 DAG，写入时查环）
 - `component(id, kind, region, json)`：json 是整个 kb-domain `Component`（kind、所在区域、中心位置、`data`）。`data` 是那种组件自己的 JSON：进度（kind `progress`，规则在 kb-domain `progress.rs`）是 `{ title, track: learning|task, state, done?, total?, evidence: [{ kind: self_report|quiz|message, note, message?, state }] }`。学习的状态 not_started、introduced、questioning、practicing、verified；任务的 todo、doing、blocked、done、cancelled。只有 done、total 都有、total 大于 0 才算比例；verified 必须凭 self_report 或 quiz。改动是 `Change::Component`，命令 `update_progress`。关系白板（kind `relation_board`，规则在 `relation_board.rs`）是 `{ title, layout: force|radial, nodes: [{ key, label, card? }], links: [{ from, to, kind }] }`：节点引用已有的卡（`card`）或只有标签，`label` 写入时就存好（画的时候不查快照，卡之后改名不跟）；`from` / `to` 是节点的 `key`；位置不存，画的时候由 kb-layout 按布局名算。命令 `update_relation_board`（加节点、加关系、删除、换布局，节点和关系写 `key` 或标签都认）。
 - `stroke(id, region, json)`：json 是整个 kb-domain `Stroke`：`tool`（pen | highlighter）、`points`（拟合后的控制点 [x, y, 压力]，所在空间的局部坐标）、`parent`（画在哪个框的实例里，空 = 根空间）、`members`（圈住的实例 id，空就是空间笔迹）、`anchor`（画下时成员中心的外接框）。改动是 `Change::Stroke`，命令 `draw`、`erase`。
 - 组件和笔迹也在快照里（`Snapshot::components`、`strokes`，按 id 排），所以历史回放、`read_canvas` 一并倒回；`read_component { component_id, rev }` 取一个组件当时的数据。
+
+`instance` 的版本键现在是 2（新加 `pad`）。权威表不丢表，只按 `schema.rs` 的 `COLUMNS` 加列，新库也走同一步。
 
 ### 损坏和丢失
 

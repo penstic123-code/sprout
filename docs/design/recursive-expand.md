@@ -34,6 +34,8 @@
 - `Place` 只剩"套用这个换算"：`map`、`affine`、`scale`、`alpha` 都直接读 `Open` 里的值。`ShownKey` 不变（当前空间 + 展开的框 id，按出队顺序）。
 - 现在第二层的卡用"框中心 + 插值位移"来定位，这是同一个换算的一层特例，不留两套。
 
+- 实际字段（RX1 已合）：`Open` 是 `item, frame, space, parent, lvl, xf`；`Xf { s, t, size, alpha, open }`，q ↦ q·s + t，已含展开插值；`open` = 这一帧算不算展开。默认 `[frame] open = 160`、`hysteresis = 12`、`budget = 400`（open 试过 96、72：小纸叠名字溢出互相压，待主人看样定）。
+
 ### 3. 笔迹和组件
 
 - 后台按空间分好笔迹：`Space` 加 `strokes: Vec<Id>`，同 `components` 的做法。`ink::Layer` 不再为每个展开的框扫一遍全部笔迹（现在是"展开框数 × 笔迹数"）。

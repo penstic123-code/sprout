@@ -43,12 +43,12 @@
 
 - 删掉 `history_messages`。请求的历史 = 最近一次压缩的摘要 + 压缩点之后的消息。两次压缩之间只往后追加，前缀不变。
 - 何时触发：只在用户发话、开始新一轮之前检查，工具循环中途不压（一轮里的思考链保持完整）。条件是这个会话上一次请求的总输入（`input + cache_creation + cache_read`，从用量表取）超过 `[ai.compact] at_tokens`，默认 60000，只设这一个数。假模型也报用量，压缩可以离线测。
-- 谁来写摘要：例行活模型（`[ai.task.compact]`，默认 Haiku 5.5）单独请求一次，不带工具表，提示在 `assets/prompts/compact.md`。输入是要折叠的那段消息（去掉思考块，工具调用写成"工具名 + 短参数"，工具结果截短）加上上一次的摘要。输出是中文要点：做了什么决定、动过哪些卡（短编号）、还没回答的问题。长度由提示约定，不设硬上限。
+- 谁来写摘要：例行活模型（`[ai.task.compact]`，默认 Haiku 5.5）单独请求一次，不带工具表，提示在 `assets/prompts/compact.md`。输入是要折叠的那段消息（去掉思考块，工具调用写成"工具名 + 短参数"，工具结果截短到 `[ai.compact] clip_chars`，默认 300）加上上一次的摘要。输出是中文要点：做了什么决定、动过哪些卡（短编号）、还没回答的问题。长度由提示约定，不设硬上限。
 - 保留多少原文：最近 `[ai.compact] keep_turns` 轮（默认 2）原样留下，但删掉其中的思考块。压缩以后前缀变了，这些思考块已经无效，官方允许"删掉全部"。压缩之后新产生的思考块正常回传。
-- 摘要存哪：追加一条消息，里面是 `Block::Compact { upto, text }`，`upto` 是被折叠的最后一条消息的 seq。走 `chat_append`（actor ai），进操作日志。旧消息不删，界面照常全部显示，压缩点画成一条安静的分隔线，不写说明文字。
+- 摘要存哪：追加一条消息，里面是 `Block::Compact { upto, text }`，`upto` 是被折叠的最后一条消息的 seq。走 `chat_append`（actor ai），进操作日志。旧消息不删，界面照常全部显示，界面不画摘要块。
 - 撤销和回放不受影响：聊天消息本来就不进白板撤销组（chat-ai.md），压缩只是一条追加的消息。操作日志回放出来的块和原来逐字相同，请求重建出来的字节也相同。白板历史回放只看白板改动，和它无关。
 - 整理会话：`Chat` 加一个起点，`organize` 设成这一轮开始时的 seq（`organize.rs` 已经算了 `start`），只带当天的消息。整理一轮很短，用不着压缩。
-- 不用官方服务器端压缩（`compact-2026-01-12`），原因有两个：摘要由当前的贵模型写；会话本来就在我们自己的 SQLite 里，自己存一块摘要最直接。
+- 不用官方服务器端压缩（`compact-2026-09-04`），原因有两个：摘要由当前的贵模型写；会话本来就在我们自己的 SQLite 里，自己存一块摘要最直接。
 
 ## 3. 工具结果的统一出口
 
@@ -61,9 +61,11 @@
   2. 数字：绝对值不小于 10 的取整数（坐标、尺寸），小于 10 的留两位小数（把握、相似度）。不按键名分别处理。
   3. 空的不写：`null`、`""`、`[]`、`{}`。`false` 照写，它有意义。
   4. 长 id 换成短编号 `#n`。整个字符串是一个 id 时直接换；在文字里出现的 26 位 id 也换。
-  5. 长度上限 `[ai.output] max_chars`（默认 8000 字符，只设这一个数）。超出时在行边界截断，末尾写"（另有 N 行，缩小范围再查）"。
+  5. 长度上限 命令层 `defaults.toml` 的 `[output] max_chars`（默认 8000 字符，只设这一个数）。超出时在行边界截断，末尾写"（另有 N 行，缩小范围再查）"。
 - 错误文字原样返回，本来就短。
 - 白板概要（第 1 节）和整理的第二步材料（`organize_agenda.rs` 现在发的是 JSON）也走规则 1 到 4，用 `render` 的同一套函数。
+
+`compact` 只做规则 1–4、不截断，整理材料用它；`tool_call` 返回原始 JSON 和文字；`decode` 只换整串恰为 `#n` 的值；表的一格可以是标量数组（逗号连）；`list` 按 id 排序。实测字节数：list 3899→1564、search 1199→583、create 78→25、白板概要 2300→1374。
 
 ## 4. 短编号 `#12`
 
@@ -140,7 +142,7 @@ fallbacks = false             # Haiku 5.5 没有服务器端备用模型
 |---|---|---|---|
 | 内容块 | kb-domain `block.rs`；块的清单在 chat-ai.md | 新加 `Context`、`Compact` 两种块；界面不画 `Context`，`Compact` 画成分隔线 | 用户发话时写 `Context`；开新一轮前写 `Compact` |
 | SQLite | kb-store `schema.rs`；表的清单在 data.md 3.3 | 新加 `short_id`、`gist`、`ai_usage` 三张表，schema 版本加一 | 第一次给模型看某个 id 时写 `short_id`；整理时写 `gist`；每次请求结束写 `ai_usage` |
-| 存储接口 | kb-domain `store.rs` | 加 `short_ids` / `long_id`、`gist` / `put_gists`、`add_usage` | — |
+| 存储接口 | kb-domain `store.rs` | 加 `short_ids` / `long_id`、`gist` / `put_gists`、`add_usage`、`last_usage` | — |
 | 命令层出口 | kb-command（新文件 model_text.rs；`summary.rs`） | 只有一个出口，AI 和 MCP 共用 | 每次工具调用 |
 | MCP | kb-mcp `server.rs` | 不再用 `to_string_pretty`，改调 `tool_call` | — |
 | 会话循环 | kb-ai `session.rs` | 白板概要从 system 挪进消息；去掉滑动窗口；读压缩点；整理会话只带当天 | 每次请求 |

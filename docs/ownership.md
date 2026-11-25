@@ -15,7 +15,7 @@
 | 笔记正文、标题、frontmatter 属性 | kb-store 写入线程（`core.rs`；写文件在 `core/write.rs`） | 所有人读快照 `Snapshot` | 命令（`create`、`patch`、`set_property`、`merge`、`supersede`……）→ `Change::Note` → `Engine::exec`；别的编辑器改文件 → `notify` → 写入线程扫描（`core/external.rs`），记成 `actor = external` 的操作 | 一次写入的第 4 步（先进 op_log，再临时文件 + 改名） | `notes/*.md` |
 | 四种关系里的引用、语义关系、包含 | 同上（frontmatter 读写在 `md_relation.rs`） | 快照 | `connect`、`suggest`、`confirm_relation`、`reject_relation`、`propose_topic` → `Change::Note` | 同上 | 正文的 `[[…]]`、frontmatter `relations`、`children` |
 | 空间父级、坐标、尺寸、样式覆盖（实例、区域） | kb-store 写入线程（`persist.rs`） | 快照 | `place`、`move`、`style`、`merge`、`propose_topic` → `Change::Instance` / `Region`；每次规划后 `nest.rs` 的 `follow` 补齐父级 | 一次写入的第 3 步（同一 SQLite 事务） | SQLite `instance`、`region` 框的几何和往上走只有 kb-layout `space.rs` 一份（`up` / `down` / `chain` / `Spaces::of`）；点落在哪块区域只有 `Snapshot::region_at` 一份。 |
-| 拖动中的位置、弯线预览 | 界面线程（`interact.rs` 的手势状态） | 只有界面自己画 | 松手才发一次 `move` / `bend`（经命令线程）；写入的快照回来前按预览画 | 一帧的输入处理 | 内存，不存盘 |
+| 拖动中的位置、弯线预览 | 界面线程（`interact.rs` 的手势状态） | 只有界面自己画 | 松手才发一次 `move`（四角缩放时带 `size`）/ `bend`（经命令线程）；写入的快照回来前按预览画 | 一帧的输入处理 | 内存，不存盘 |
 | 笔迹 | kb-store 写入线程（`persist.rs`） | 快照 `strokes` | `draw`、`erase` → `Change::Stroke`；框改了父级时 `nest.rs` 跟着改；编辑页笔迹的 `page` 挂点在改块的同一个 `batch` 里跟着改（[design/editor.md](design/editor.md)） | 写入第 3 步 | SQLite `stroke` |
 | 组件数据（进度、关系白板） | kb-store 写入线程（`persist.rs`）；数据结构的规则归 kb-domain（`progress.rs`、`relation_board.rs`） | 快照 `components` | `update_progress`、`update_relation_board` → `Change::Component` | 写入第 3 步 | SQLite `component` |
 | 线的手动弯法 bend | kb-store 写入线程（`persist.rs`） | 快照 `bends`；kb-scene `route::bent` 算三点 | `bend` → `Change::Bend` | 写入第 3 步 | SQLite `bend` |
@@ -37,14 +37,14 @@
 | API 密钥 | kb-ai（命令线程上调） | 命令线程 | 存密钥的请求经命令线程 | 请求时 | Windows 凭据管理器，不进文件 |
 | 收集盒（P11c，[design/inbox.md](design/inbox.md)） | 没有自己的数据：= 存好的查询 `[views.inbox]`（没摆到白板上的非主题卡），主人是 kb-command `query.rs` | 任何人 `query { view: "inbox" }` | 进盒 = 建一张不摆的卡（`create`、不带位置的 `attach`、导入）；出盒 = `place` | 每次查询现算 | 不存 |
 | 卡本身的查询键（`created`、`updated`、`boards`、`topics` 等） | kb-command `query.rs`；登记只在 [design/properties.md](design/properties.md)「卡本身的键」 | 查询、视图出数 | 加键改那张表和 `query.rs`，别的设计只链过去 | 查询时现算 | 不存 |
-| 附件文件 `files/` | kb-store `Store::import_file`（唯一往 `files/` 放文件的代码；按内容哈希复用，占名字用 `create_new`） | 图片解码、文档线程、导入 | `attach`（命令层）、kb-import、`excerpt` 的截图都调它；撤销不删文件 | 命令执行前先复制，再提交改动 | `<vault>/files/` |
+| 附件文件 `files/` | kb-store `files.rs` 的 `Store::import_file`（唯一往 `files/` 放文件的代码；先写 `.import-<pid>-<n>.tmp`，再硬链接占正式名字，已存在就失败，正式名字下永远没有半截文件；按内容哈希复用） | 图片解码、文档线程、导入 | `attach`（命令层）、kb-import、`excerpt` 的截图都调它；撤销不删文件 | 命令执行前先复制，再提交改动 | `<vault>/files/` |
 | 文件变卡、文件插进笔记 | kb-command `attach`（唯一的命令；`into` 插进已有笔记，不给 `pos` 就进收集盒） | — | 画布拖入、编辑页 / 记录页插图、导入单张图片和音视频都走它 | 一次写入 | — |
 | 导入（批量）、投递口 | kb-import 导入线程（只读库外文件、复制附件、拼请求；监听 `inbox/` 和 `[import] drop_dirs`） | 收集盒页读进度 | 建卡一律作为请求交给 kb-app 命令线程执行，自己不调 `exec`；一次导入记一组撤销 | 后台，按批 | 卡进 `notes/`，附件进 `files/` |
 | PDFium、PDF / EPUB 渲染、取字、OCR | kb-reader 文档线程，唯一持有 PDFium（不能并发），一个优先队列：看得见的页 > 预取 > 文字层 > 导入取字和 OCR | 渲染器经像素来源取页图；导入线程收取字结果 | 往队列里交请求，不另开 PDFium | 按需；导入的活随时让路 | 内存（页图走位图缓存） |
 | 派生表：附件文字 | 算：kb-reader 文档线程；写：kb-store 写入线程（经存储接口） | 检索、`read`、阅读页文字层（扫描版） | 只有取字结果写入；派生表版本升级时不清（重算贵） | 取完一份写一次 | SQLite `extract` |
 | 派生表：摘录位置 | kb-store 写入线程（`index.rs`，从摘录卡的 `source` 字段解析） | 阅读页画书上标记 | 不能直接改；摘录卡变了由写入流程重建 | 写入第 5 步 | SQLite `excerpt_index`（可重建） |
 | 读到哪 | kb-store 写入线程 | 阅读页 | 阅读页翻页停下时经命令线程交存储接口；不进操作日志 | 节流写 | SQLite `reading` |
-| 短编号 `#n` | kb-store 写入线程（AUTOINCREMENT 保证唯一） | 命令层 `model_text.rs`（唯一的换算处） | `render` 第一次给模型看某个 id 时经 `Store::short_ids` 分配；永不改 | 工具调用时 | SQLite `short_id`（不可重建） |
+| 短编号 `#n` | kb-store `short_id.rs`（R13 名单）写入线程（AUTOINCREMENT 保证唯一） | 命令层 `model_text.rs`（唯一的换算处） | `render` 第一次给模型看某个 id 时经 `Store::short_ids` 分配；永不改 | 工具调用时 | SQLite `short_id`（不可重建） |
 | 要点、组摘要 | 算：kb-ai `gist.rs`（每日整理开头一步）；写：kb-store 写入线程 | 只经 `Store::gist(id, 当前 hash)` 读，hash 不符返回空 | `put_gists`，只有整理调 | 每日整理 | SQLite `gist`（重算花钱，不随索引重建清） |
 | 模型用量 | kb-store 写入线程 | kb-cli `usage` | kb-ai 轮次线程每次请求结束经 `Store::add_usage` 写；不进操作日志 | 每次请求结束 | SQLite `ai_usage` |
 | 每日整理的步骤顺序 | kb-ai `organize.rs` | — | 别的设计要在整理里加步骤，改这一处的顺序：备份（[design/sync.md](design/sync.md)）→ 要点（[design/tokens.md](design/tokens.md)）→ 第一步 → 第二步 | 整理到点 | — |

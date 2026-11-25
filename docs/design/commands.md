@@ -45,3 +45,8 @@ Change（封闭、很少）  Note / Instance / Region / Session / Message / Comp
 - `batch` 和 `accept` 只收三样都不是的命令，收进来的命令也要过同一道权限检查。
 - 调用方自己的禁用名单放进 `Ctx::deny`：kb-ai 是 `tools_exclude`（执行时再加上要确认的 `hold`），kb-mcp 是两个聊天命令。名单里不必写只归用户的命令。
 - 顶层调用和 `batch` 的每一步都走同一道检查（kb-command `admit`），所以夹在 `batch` 里也绕不过。
+
+## 4.4 样式和移动的字段
+
+- `style { target, style?, pad? }`：style 和 pad 合起来是整份覆盖，不填就清除；pad 只对实例有效。
+- `move { instance, pos, parent?, size? }`：size 不填不改；收组件 id 等 VW1 加了 `Component::size` 再扩。
