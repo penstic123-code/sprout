@@ -72,24 +72,24 @@ pub struct Journal {
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Clip {
-    pub doodle: String,
+    pub doodle: crate::Sym,
     pub size: f32,
     pub at: f32,
     pub rise: f32,
     pub color: Rgba,
 }
 
-/// 日期章：size 是直径，tilt 是歪几度，text 是字号占直径的比例，opacity 是印泥的浓淡。
+/// 日期章：size 是直径，tilt 是歪几度，opacity 是印泥的浓淡；text 是章里"月·日"的字样式（尺寸单位，加载时算好）。
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Stamp {
-    pub doodle: String,
+    pub doodle: crate::Sym,
     pub size: f32,
     pub color: Rgba,
     pub opacity: f32,
     pub tilt: f32,
-    pub text: f32,
-    pub font: String,
+    #[serde(deserialize_with = "crate::style::text_style")]
+    pub text: crate::TextStyle,
 }
 
 /// [frame]：手画虚线圆角框，名字是跨在左上角边线上的彩色胶囊。dash 是 [实, 空]；label.fill 写 "@mid" 之类，取所在区域的色板。
@@ -213,10 +213,17 @@ pub struct Pencil {
     pub taper: f32,
     /// 颗粒：线条透明度乘一张平铺的噪声，0 没有，1 最淡处透明。
     pub grain: f32,
-    /// 线描小图标（卡片图标、插画、闪光）24 单位大时的墨线宽（尺寸单位）；图更大时按边长的平方根加粗。
+    /// 线描小图标（卡片图标、插画、闪光）doodle_ref 单位大时的墨线宽（尺寸单位）；图更大时按边长的平方根加粗。
     /// 和卡片边框分开：卡片是纸、可以没有边框，纸上的画仍是一笔粗而肯定的墨线。
     #[serde(default)]
     pub doodle_width: f32,
+    #[serde(default)]
+    pub doodle_ref: f32,
+    /// 马克笔一笔落在一行字的哪里：[从行高的几成起, 占行高几成]。underline 是卡片标题下的细线，marker 是聊天粗体下的宽带。
+    #[serde(default)]
+    pub underline: [f32; 2],
+    #[serde(default)]
+    pub marker: [f32; 2],
 }
 
 impl Pencil {

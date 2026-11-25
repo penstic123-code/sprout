@@ -34,7 +34,7 @@ impl Content {
             formula: String::new(),
             count: if children > 0 { format!("{children} 张卡") } else { String::new() },
             mark: if title.ends_with('?') || title.ends_with('？') { "?".into() } else { String::new() },
-            link: body.contains("http://") || body.contains("https://") || body.lines().any(|l| l.contains("](") && !l.trim_start().starts_with("![")),
+            link: has_link(body),
             date: date(title).or_else(|| date(body)).unwrap_or_default(),
         };
         let mut rest = Vec::new();
@@ -59,6 +59,25 @@ impl Content {
         c.body = rest.join("\n").trim().to_string();
         c
     }
+}
+
+/// 正文里有没有链接：网址或 `[字](链接)`。图片 `![…](…)` 不算（行中间的也不算），先抠掉再找。
+fn has_link(body: &str) -> bool {
+    let mut rest = String::with_capacity(body.len());
+    let mut s = body;
+    while let Some(i) = s.find("![") {
+        rest.push_str(&s[..i]);
+        // 跳过这张图到它的 ")" 之后；不成对就当普通字留着。
+        match s[i..].find("](").and_then(|j| s[i + j..].find(')').map(|e| i + j + e + 1)) {
+            Some(end) => s = &s[end..],
+            None => {
+                rest.push_str(&s[i..]);
+                s = "";
+            }
+        }
+    }
+    rest.push_str(s);
+    rest.contains("http://") || rest.contains("https://") || rest.contains("](")
 }
 
 /// 文字里第一个日期 → "月·日"。认 2026-11-24、2026/11/24、2026.11.24、11月24日 四种写法；月日不合理的不算。

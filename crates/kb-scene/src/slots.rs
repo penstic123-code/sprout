@@ -164,10 +164,10 @@ fn tag(p: &mut Painter, s: &NodeStyle, name: &str, x: f32, y: f32, w: f32, al: A
     let ts = &s.tag;
     let lh = line_h(p, ts);
     let k = p.k;
-    let pad = ts.size * 0.7 * k;
+    let pad = ts.size * s.tag_pad[0] * k;
     let pw = (measure::width(name, ts.size) * k + 2.0 * pad).min(w);
     let x0 = if al == Align::Center { x - pw / 2.0 } else { x };
-    let h = lh + ts.size * 0.3 * k;
+    let h = lh + ts.size * s.tag_pad[1] * k;
     if ts.opacity > 0.01 {
         let fade = |c: Rgba| Rgba([c.0[0], c.0[1], c.0[2], c.0[3] * ts.opacity]);
         let pill = path::rect([x0, y - h + lh, x0 + pw, y + lh], h / 2.0);

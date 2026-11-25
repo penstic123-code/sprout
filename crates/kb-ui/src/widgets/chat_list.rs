@@ -253,7 +253,10 @@ impl Ui<'_> {
                 // 粗体下压一笔荧光笔（chat_text.accent，透明就没有），和卡片标题的马克笔同一支笔。
                 if seg.mark == Mark::Bold && looks.text.accent.0[3] > 0.01 {
                     let line = [at[0], at[1], at[0] + seg.w * d, at[1] + lh];
-                    self.with_painter(list.0 ^ nth_seed(*y, seg.x), 1.0, |p| kb_scene::skins::highlight::stroke(p, line, looks.text.accent, d, kb_scene::skins::highlight::MARKER));
+                    self.with_painter(list.0 ^ nth_seed(*y, seg.x), 1.0, |p| {
+                        let band = p.pencil.marker;
+                        kb_scene::skins::highlight::stroke(p, line, looks.text.accent, d, band)
+                    });
                 }
                 if let Mark::Link(card) = seg.mark {
                     let rect = [at[0], at[1], at[0] + seg.w * d, at[1] + lh];
@@ -281,7 +284,6 @@ impl Ui<'_> {
                     align: Align::Start,
                     color,
                     scale: d,
-                    turn: 0.0,
                 }));
             }
         }
@@ -338,11 +340,11 @@ fn lay(item: &ChatItem, width: f32, looks: &Looks, links: &Links, global: &str, 
             out.h = y;
             out
         }
-        // 行首有小图标时字往右让出图标宽加半个图标的空。
+        // 行首有小图标时字往右让出图标宽，再空一个 padding（[ui.chat_tool]）。
         ChatItem::Faint(text) => {
             let t = &looks.tool;
             let b = &t.body;
-            let indent = if t.doodle.0.is_empty() { 0.0 } else { t.doodle_size * 1.5 };
+            let indent = if t.doodle.0.is_empty() { 0.0 } else { t.doodle_size + t.padding };
             let tface = |_: Mark| (b.size, b.weight);
             let f = flow::flow(&[(Mark::Plain, text.to_string())], (width - indent).max(1.0), font_of(b, global), &tface, m);
             let lh = line_of(b);

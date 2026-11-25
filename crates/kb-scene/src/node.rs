@@ -89,19 +89,21 @@ impl NodeView<'_> {
         }
     }
 
-    /// 画出来；整张卡歪着贴（样式 tilt）时，这一张的图元画完再整体转一下。
+    /// 画出来；整张卡歪着贴（样式 tilt）时，这一张的图元（连投影）包进一对 Turn/Unturn，渲染时整组一次转好。
+    /// 命中检测仍用没转的矩形：歪 1.2° 时角上最多差约 3 个单位，落在影子里，点不偏。
     pub fn paint(&self, out: &mut Vec<Prim>) {
-        let start = out.len();
-        self.paint_upright(out);
         let tilt = self.style.tilt;
-        if tilt != 0.0 {
-            // 角度按卡片 id 散在 ±tilt 之间（九档），缩放拖动时不变；张张一样歪反而像排过版。
-            // 先乘一个奇数再取高位，相邻 id 也能落到不同档。
-            let step = (self.seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 60) % 9;
-            let spread = step as f32 / 4.0 - 1.0;
-            let [x0, y0, x1, y1] = self.rect();
-            crate::turn::rotate(&mut out[start..], [(x0 + x1) / 2.0, (y0 + y1) / 2.0], (tilt * spread).to_radians(), self.dpr);
+        if tilt == 0.0 {
+            return self.paint_upright(out);
         }
+        // 角度按卡片 id 散在 ±tilt 之间（九档），缩放拖动时不变；张张一样歪反而像排过版。
+        // 先乘一个奇数再取高位，相邻 id 也能落到不同档。
+        let step = (self.seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 60) % 9;
+        let spread = step as f32 / 4.0 - 1.0;
+        let [x0, y0, x1, y1] = self.rect();
+        out.push(Prim::Turn { center: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], angle: (tilt * spread).to_radians() });
+        self.paint_upright(out);
+        out.push(Prim::Unturn);
     }
 
     fn paint_upright(&self, out: &mut Vec<Prim>) {
@@ -109,9 +111,11 @@ impl NodeView<'_> {
         let (u, k) = (self.unit(), self.unit() * s.scale);
         let outer = self.rect();
         let mut b = Geo { w: outer[2] - outer[0], h: outer[3] - outer[1], k, pad: s.padding * k, band: (s.band * k).max(0.0), rect: outer, r: 0.0 };
-        // 胶带每种皮肤都带（颜色透明就看不见）。
+        // 胶带、回形针、日期章每种皮肤都带：胶带颜色透明就看不见；回形针、日期章由内容认出来才画，
+        // 主题 [journal] 里 doodle 写空就整个关掉（标签级不显示正文，自然也不画）。
+        const ALWAYS: [Decor; 3] = [Decor::Tape, Decor::Clip, Decor::Stamp];
         let decors: Vec<&dyn skins::Decoration> =
-            std::iter::once(Decor::Tape).chain(self.skin.decor.iter().copied().filter(|d| *d != Decor::Tape)).map(skins::of).collect();
+            ALWAYS.into_iter().chain(self.skin.decor.iter().copied().filter(|d| !ALWAYS.contains(d))).map(skins::of).collect();
         for d in &decors {
             b.rect = d.rect(b.rect, &b);
         }
@@ -143,7 +147,7 @@ impl NodeView<'_> {
         p.fill(&body, s.fill, s.fill_mode, self.misregister);
         decors.iter().for_each(|d| d.inside(&mut p, &b, s, &info));
         p.line(&body, s.stroke.color, s.stroke.width * k, s.stroke.dash.0, 0);
-        decors.iter().for_each(|d| d.over(&mut p, &b, s));
+        decors.iter().for_each(|d| d.over(&mut p, &b, s, &info));
         if self.editing {
             return;
         }

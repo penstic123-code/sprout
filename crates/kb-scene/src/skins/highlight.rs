@@ -16,21 +16,18 @@ use crate::{
 
 pub struct Highlight;
 
-/// 一笔从行高的哪里起、多高（行高的比例）：卡片标题下的细马克笔线；聊天粗体下的荧光笔宽带。
-pub const UNDERLINE: [f32; 2] = [0.86, 0.11];
-pub const MARKER: [f32; 2] = [0.48, 0.38];
-
 impl Decoration for Highlight {
     fn title_mark(&self, p: &mut Painter, b: &Geo, s: &NodeStyle, line: Rect) {
         // 点和标签级（正文不显示）只有一行字，不加荧光笔。
         if s.accent.0[3] <= 0.01 || !shown(&s.body) {
             return;
         }
-        stroke(p, line, s.accent, b.k, UNDERLINE);
+        let band = p.pencil.underline;
+        stroke(p, line, s.accent, b.k, band);
     }
 }
 
-/// 在一行字（line 是这行字的矩形）上划一笔 color，band 是起点和高度（行高的比例）；k 是一个尺寸单位的像素数。
+/// 在一行字（line 是这行字的矩形）上划一笔 color，band 是起点和高度（行高的比例，主题 [pencil] underline / marker）；k 是一个尺寸单位的像素数。
 pub fn stroke(p: &mut Painter, line: Rect, color: Rgba, k: f32, band: [f32; 2]) {
     let lh = line[3] - line[1];
     let (x, y, w, h) = (line[0], line[1] + lh * band[0], line[2] - line[0], lh * band[1]);

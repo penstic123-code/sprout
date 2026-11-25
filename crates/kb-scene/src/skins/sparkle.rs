@@ -4,7 +4,7 @@
 
 use kb_theme::NodeStyle;
 
-use super::{Decoration, Geo};
+use super::{Decoration, Geo, Info};
 use crate::{painter::Painter, slots::shown};
 
 pub struct Sparkle;
@@ -14,7 +14,7 @@ const NAME: &str = "sparkle";
 const IMAGE: f32 = 0.62;
 
 impl Decoration for Sparkle {
-    fn over(&self, p: &mut Painter, b: &Geo, s: &NodeStyle) {
+    fn over(&self, p: &mut Painter, b: &Geo, s: &NodeStyle, _: &Info) {
         if !shown(&s.body) {
             return;
         }

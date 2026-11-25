@@ -4,7 +4,7 @@
 
 use kb_theme::{FillMode, NodeStyle, Rgba, TapeStyle};
 
-use super::{Decoration, Geo};
+use super::{Decoration, Geo, Info};
 use crate::{
     draw::{Point, Rect},
     painter::Painter,
@@ -22,7 +22,7 @@ const STRIPE_LEAN: f32 = 6.0;
 const STRIPE_ALPHA: f32 = 0.55;
 
 impl Decoration for Tape {
-    fn over(&self, p: &mut Painter, b: &Geo, s: &NodeStyle) {
+    fn over(&self, p: &mut Painter, b: &Geo, s: &NodeStyle, _: &Info) {
         strip(p, b.rect, &s.tape, b.k);
     }
 }

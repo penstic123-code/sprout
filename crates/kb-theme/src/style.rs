@@ -103,11 +103,13 @@ style!(
         body: TextStyle,
         /// 卡片底部的类型标签。
         tag: TextStyle,
+        /// 类型标签胶囊的内边距：[左右, 上下多出的总高]，按 tag 字号的倍数。
+        tag_pad: [f32; 2],
         tape: TapeStyle,
         /// 卡片右上角的线描小图标，名字查 [doodle.*]；空 = 没有。
         doodle: Sym,
         doodle_size: f32,
-        /// 整张卡微微歪几度（贴纸类）；正负由画的时候按卡片 id 定。
+        /// 整张卡最多歪几度：画的时候按卡片 id 散在 ±tilt 之间。
         tilt: f32,
         /// 状态字段：上浮（屏幕像素）、缩放、整体透明度。
         lift: f32,
@@ -224,6 +226,21 @@ impl Font {
 /// 一个名字（线描小图标）；和字体一样不能插值，过渡走到一半时换。
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Sym(pub &'static str);
+
+/// 主题里直接写名字的地方（[journal] 的 doodle）：读的时候就驻留，画的时候不再查表。
+impl<'de> Deserialize<'de> for Sym {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        String::deserialize(d).map(|s| Sym(intern(&s)))
+    }
+}
+
+/// 主题里写一整段字样式的地方（[journal] stamp 的 text）：读的时候就算成 TextStyle，字段要写全。
+pub fn text_style<'de, D: serde::Deserializer<'de>>(d: D) -> Result<TextStyle, D::Error> {
+    let patch = TextPatch::deserialize(d)?;
+    let mut t = TextStyle::default();
+    t.apply(&patch, &Cx { palette: None });
+    Ok(t)
+}
 
 impl Field for Sym {
     type Patch = String;

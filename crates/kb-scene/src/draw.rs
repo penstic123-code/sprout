@@ -28,8 +28,6 @@ pub struct Text {
     pub align: Align,
     pub color: Color,
     pub scale: f32,
-    /// 绕 origin 转过的角度（弧度），整张卡歪着贴的时候用；平时 0。
-    pub turn: f32,
 }
 
 #[derive(Clone, Debug)]
@@ -50,6 +48,10 @@ pub enum Prim {
     /// 裁剪开始：之后的图元只画在这个圆角矩形里，直到配对的 `Unclip`。可以嵌套，必须配对。
     Clip { rect: Rect, radius: f32 },
     Unclip,
+    /// 转动开始：之后的图元绕 center 转 angle（弧度），直到配对的 `Unturn`。可以嵌套，必须配对。
+    /// 整张卡歪着贴、日期章歪着盖时用：渲染器对整组做一次仿射变换（投影、文字一起转），图元本身不改不展开。
+    Turn { center: Point, angle: f32 },
+    Unturn,
 }
 
 /// 填充的铺法。平铺纹理的图案由渲染器按种类生成（算法同实验室），这里只说铺哪种、什么颜色、钉在哪。

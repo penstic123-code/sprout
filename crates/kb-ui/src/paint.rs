@@ -88,7 +88,6 @@ impl Ui<'_> {
             align,
             color,
             scale: d,
-            turn: 0.0,
         }));
     }
 

@@ -54,5 +54,7 @@ pub fn offset(p: &Prim, d: Point) -> Prim {
         }
         Prim::Clip { rect, radius } => Prim::Clip { rect: r(rect), radius: *radius },
         Prim::Unclip => Prim::Unclip,
+        Prim::Turn { center, angle } => Prim::Turn { center: [center[0] + d[0], center[1] + d[1]], angle: *angle },
+        Prim::Unturn => Prim::Unturn,
     }
 }

@@ -9,8 +9,9 @@ use vello::{
 
 use crate::{text::TextCache, tiles::Tiles};
 
-pub fn prim(scene: &mut Scene, text: &mut TextCache, tiles: &mut Tiles, p: &Prim) {
-    let id = Affine::IDENTITY;
+/// turns 是 Turn/Unturn 叠起来的变换栈（空 = 不转）；每个图元按栈顶的变换画，图元本身不改。
+pub fn prim(scene: &mut Scene, text: &mut TextCache, tiles: &mut Tiles, turns: &mut Vec<Affine>, p: &Prim) {
+    let id = turns.last().copied().unwrap_or(Affine::IDENTITY);
     match p {
         Prim::Fill { rect, radius, color } => scene.fill(Fill::NonZero, id, Color::new(*color), None, &rounded(rect, *radius)),
         Prim::Stroke { rect, radius, color, width } => {
@@ -41,9 +42,13 @@ pub fn prim(scene: &mut Scene, text: &mut TextCache, tiles: &mut Tiles, p: &Prim
             let r = kurbo::Rect::new(rect[0] as f64, rect[1] as f64, rect[2] as f64, rect[3] as f64);
             scene.draw_blurred_rounded_rect(id, r, Color::new(*color), *radius as f64, *blur as f64 / 2.0)
         }
-        Prim::Text(t) => text.draw(scene, t),
+        Prim::Text(t) => text.draw(scene, t, id),
         Prim::Clip { rect, radius } => scene.push_clip_layer(Fill::NonZero, id, &rounded(rect, *radius)),
         Prim::Unclip => scene.pop_layer(),
+        Prim::Turn { center, angle } => turns.push(id * Affine::rotate_about(*angle as f64, kurbo::Point::new(center[0] as f64, center[1] as f64))),
+        Prim::Unturn => {
+            turns.pop();
+        }
     }
 }
 

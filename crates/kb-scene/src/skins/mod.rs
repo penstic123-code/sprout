@@ -49,7 +49,7 @@ pub trait Decoration: Sync {
     }
     fn under(&self, _: &mut Painter, _: &Geo, _: &NodeStyle) {}
     fn inside(&self, _: &mut Painter, _: &Geo, _: &NodeStyle, _: &Info) {}
-    fn over(&self, _: &mut Painter, _: &Geo, _: &NodeStyle) {}
+    fn over(&self, _: &mut Painter, _: &Geo, _: &NodeStyle, _: &Info) {}
     fn title_mark(&self, _: &mut Painter, _: &Geo, _: &NodeStyle, _line: Rect) {}
     fn area(&self, a: Rect, _: &Geo) -> Rect {
         a

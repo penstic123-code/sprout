@@ -3,18 +3,18 @@
 
 use kb_theme::{NodeStyle, Pencil};
 
-use super::{Decoration, Geo};
+use super::{Decoration, Geo, Info};
 use crate::{painter::Painter, slots::shown};
 
 pub struct Doodle;
 
-/// 小图标的线宽：主题 [pencil] doodle_width 是 24 单位大时的宽，图越大越粗（按边长的平方根），尺寸单位。
+/// 小图标的线宽：主题 [pencil] doodle_width 是 doodle_ref 单位大时的宽，图越大越粗（按边长的平方根），尺寸单位。
 pub fn width(pencil: &Pencil, size: f32) -> f32 {
-    pencil.doodle_width * (size / 24.0).max(0.0).sqrt()
+    pencil.doodle_width * (size / pencil.doodle_ref).sqrt()
 }
 
 impl Decoration for Doodle {
-    fn over(&self, p: &mut Painter, b: &Geo, s: &NodeStyle) {
+    fn over(&self, p: &mut Painter, b: &Geo, s: &NodeStyle, _: &Info) {
         // 点和标签级（正文不显示）没有地方放小图标。
         if s.doodle.0.is_empty() || s.doodle_size <= 0.0 || !shown(&s.body) {
             return;
