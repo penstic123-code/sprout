@@ -213,12 +213,9 @@ pub fn map(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
             let mut probe = Board::new(space);
             probe.frame(snap, &local_view(snap, None, path[1], size, 1.0), None, &theme, &plain(None), 0.0);
             let sp = &probe.drawn().expect("离屏当场建好缓存").spaces;
-            let inner = path[1].and_then(|id| sp.at.get(&id)).and_then(|&k| sp.items[k].frame).map(|f| &sp.spaces[f]);
-            let k = space.geometry.scale;
-            match inner {
-                Some(i) if i.nested => (theme.frame.tall + theme.frame.hysteresis) as f64 / (i.least * k),
-                _ => (theme.frame.readable + theme.frame.hysteresis) as f64 / (sp.title as f64 * k),
-            }
+            // 路上第一个框直接在根空间里（比例 1）：短边 × 缩放过 [frame] open（加回差）就摊开。
+            let z = path[1].and_then(|id| sp.at.get(&id)).map_or(space.geometry.slot, |&k| sp.items[k].size);
+            (theme.frame.open + theme.frame.hysteresis) as f64 / z[0].min(z[1])
         };
         let (a, b) = (local_view(snap, None, path[1], size, open_at * 0.85), local_view(snap, None, path[1], size, open_at * 1.1));
         shoot_in(&mut s, &format!("{}x{}-unfold-half", size.0, size.1), &theme, space, None, &[(a, 0.0), (b, 1.0), (b, 1.0 + half)]);

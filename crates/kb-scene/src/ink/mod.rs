@@ -13,7 +13,7 @@ use kb_theme::Theme;
 use crate::{
     draw::{Point, Prim},
     pencil::Pen,
-    space::{Shown, ShownKey},
+    space::{Shown, SpaceView},
     ui::{InkTool, Sketch},
     viewport::Viewport,
 };
@@ -21,7 +21,8 @@ use crate::{
 /// 一个看得见的空间里的笔迹：点和参照框都是这个空间的局部坐标，索引也是。
 /// 换到当前空间是平移加等比缩放（`Place::affine`），每帧现算：展开动画、拖框只换这两个数，缓存不重建。
 struct Group {
-    parent: Option<Id>,
+    /// 哪个空间（`SpaceView::spaces` 下标）。
+    space: usize,
     strokes: Vec<Stroke>,
     index: index::Index,
     /// 上一帧的换算 (s, t)：当前空间的点 = 局部点·s + t。橡皮擦按它把当前空间的点换回局部。
@@ -30,28 +31,35 @@ struct Group {
 
 #[derive(Default)]
 pub struct Layer {
-    /// 按（快照版本、看得见的空间）缓存：键没变就不重建。
-    key: Option<(u64, ShownKey)>,
+    /// 组按空间缓存，对的是这一版快照（空间下标随快照变）：换了快照全部重建。
+    rev: Option<u64>,
+    /// 看得见、里面有笔迹的空间各一组，按 `shown` 的顺序（从外往里）。展开集合变了，还看得见的留着（只换 `affine`），只给新出现的建。
     groups: Vec<Group>,
 }
 
 impl Layer {
     /// 画全部笔迹和正在画的一笔。`at` 给实例现在的卡片矩形（当前空间的坐标，拖动预览时和快照不同）：跟着卡的笔迹按它走。
-    /// 笔迹按自己的空间存局部坐标；`shown` 里看得见的换算到当前空间，别处的不进索引、不画。
-    pub fn frame(&mut self, snap: &Snapshot, view: &Viewport, theme: &Theme, sketch: Option<&Sketch>, shown: &Shown, at: &dyn Fn(Id) -> Option<[f64; 4]>, out: &mut Vec<Prim>) {
-        if self.key.as_ref().is_none_or(|(rev, k)| *rev != snap.rev || !shown.is(k)) {
-            self.groups = std::iter::once(shown.cur_id())
-                .chain(shown.open_frames().map(Some))
-                .map(|parent| Group { parent, strokes: snap.strokes.values().filter(|s| s.parent == parent).cloned().collect(), index: index::Index::default(), affine: (1.0, [0.0, 0.0]) })
-                .collect();
-            self.key = Some((snap.rev, shown.key()));
-            // 索引按建的这一刻跟着卡的位置（换回局部坐标）；之后卡再动，画的时候照样跟，只是橡皮擦按这一份找。
-            for g in &mut self.groups {
-                g.affine = shown.place(g.parent).expect("键里的空间都看得见").affine();
-                let local = local_at(g.affine, at);
-                let pts: Vec<(Id, Vec<[f64; 3]>)> = g.strokes.iter().map(|s| (s.id, follow::place(s, &local))).collect();
-                g.index = index::Index::new(pts.iter().map(|(id, p)| (*id, p.as_slice())));
+    /// 笔迹按自己的空间存局部坐标（后台已按空间分好，`Space::strokes`）；`shown` 里看得见的换算到当前空间，别处的不进索引、不画。
+    #[allow(clippy::too_many_arguments)]
+    pub fn frame(&mut self, snap: &Snapshot, sp: &SpaceView, view: &Viewport, theme: &Theme, sketch: Option<&Sketch>, shown: &Shown, at: &dyn Fn(Id) -> Option<[f64; 4]>, out: &mut Vec<Prim>) {
+        if self.rev != Some(snap.rev) {
+            self.groups.clear();
+            self.rev = Some(snap.rev);
+        }
+        let mut old = std::mem::take(&mut self.groups);
+        for space in shown.spaces().filter(|&s| !sp.spaces[s].strokes.is_empty()) {
+            let place = shown.place_in(space).expect("shown 里的空间都看得见");
+            if let Some(i) = old.iter().position(|g| g.space == space) {
+                self.groups.push(old.swap_remove(i));
+                continue;
             }
+            // 新出现的空间：索引按建的这一刻跟着卡的位置（换回局部坐标）；之后卡再动，画的时候照样跟，只是橡皮擦按这一份找。
+            let strokes: Vec<Stroke> = sp.spaces[space].strokes.iter().map(|id| snap.strokes[id].clone()).collect();
+            let affine = place.affine();
+            let local = local_at(affine, at);
+            let pts: Vec<(Id, Vec<[f64; 3]>)> = strokes.iter().map(|s| (s.id, follow::place(s, &local))).collect();
+            let index = index::Index::new(pts.iter().map(|(id, p)| (*id, p.as_slice())));
+            self.groups.push(Group { space, strokes, index, affine });
         }
         let tl = view.to_world([0.0, 0.0]);
         let br = view.to_world(view.size);
@@ -61,7 +69,7 @@ impl Layer {
         let under = |s: &Stroke| s.deco.is_none() && paint::brush(theme, &s.tool).under;
         let mut seen = Vec::with_capacity(self.groups.len());
         for g in &mut self.groups {
-            let place = shown.place(g.parent).expect("键里的空间都看得见");
+            let place = shown.place_in(g.space).expect("shown 里的空间都看得见");
             g.affine = place.affine();
             let (lo, hi) = (to_local(g.affine, tl), to_local(g.affine, br));
             seen.push((g.index.within([lo[0], lo[1], hi[0], hi[1]]), place.scale(), place.alpha()));

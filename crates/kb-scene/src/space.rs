@@ -1,4 +1,4 @@
-//! 嵌套空间（design/space-build.md「两层裁剪」）：快照 → 每个空间的子项、局部 R 树、框的几何、合并连线和纸形。
+//! 嵌套空间（design/space-build.md、design/recursive-expand.md）：快照 → 每个空间的子项、局部 R 树、框的几何、合并连线和纸形。
 //! 只随（主题、快照）变，在后台线程上建（cull.rs 的 Job），界面线程每帧只读、只碰看得见的。
 //! 框的几何是 kb-layout `space.rs` 的同一个函数（命令层放卡也调它），这里不另算一份。
 //! 只是数据，不画东西（画在 board.rs、frame.rs）。
@@ -52,10 +52,8 @@ pub struct Space {
     /// 子项局部坐标里落在框中心的那一点。
     pub origin: [f64; 2],
     pub children: Vec<usize>,
-    /// 里面有框：看不看得清按收起的卡上的名字（屏幕字号固定）判断，不按卡片标题。
-    pub nested: bool,
-    /// 子项里最矮的那个有多高（局部单位）：里面是框时，它在屏幕上写得下名字就展开。
-    pub least: f64,
+    /// 放在这个空间里的笔迹（快照 `strokes` 的 id）：笔迹层只给看得见的空间建组，不每次扫全部笔迹。
+    pub strokes: Vec<Id>,
     /// 两头都是这个空间直接子项的关系：画真实的线。
     pub lines: Vec<Line>,
     /// 跨框的关系按（子项, 子项）合成的线。
@@ -146,9 +144,16 @@ impl SpaceView {
             let parent = snap.instances[items[k].inst].parent.and_then(|p| at.get(&p)).and_then(|&p| items[p].frame);
             items[k].space = parent.unwrap_or(0);
             spaces[items[k].space].children.push(k);
-            let sp = &mut spaces[items[k].space];
-            sp.nested |= items[k].frame.is_some();
-            sp.least = sp.least.min(items[k].size[1]);
+        }
+        // 笔迹同组件：按 parent 归到空间（parent 不是框的看不见，不收）。
+        for st in snap.strokes.values() {
+            let space = match st.parent {
+                None => Some(0),
+                Some(p) => at.get(&p).and_then(|&k| items[k].frame),
+            };
+            if let Some(space) = space {
+                spaces[space].strokes.push(st.id);
+            }
         }
         // 组件按 parent 归到空间（parent 不是框的看不见，不收）。
         for c in snap.components.values() {
@@ -269,7 +274,7 @@ impl SpaceView {
 }
 
 fn blank(owner: Option<usize>, origin: [f64; 2], tint: Option<String>) -> Space {
-    Space { owner, origin, children: Vec::new(), nested: false, least: f64::INFINITY, lines: Vec::new(), links: Vec::new(), tint, components: Vec::new(), tree: RTree::new() }
+    Space { owner, origin, children: Vec::new(), strokes: Vec::new(), lines: Vec::new(), links: Vec::new(), tint, components: Vec::new(), tree: RTree::new() }
 }
 
 /// 框的色板：分支跟它在主题 [tree] tints 里轮到的那种，根空间的框用所在区域的。
@@ -287,38 +292,57 @@ fn card_title(theme: &Theme) -> f32 {
     theme.resolve(std::iter::once(theme.node.get(Lod::Card))).title.size
 }
 
-/// 展开（或正在展开 / 收起）的框：`item` 是它在 `SpaceView::items` 里的下标，`space` 是它里面那个空间，
-/// `at` 是它在当前空间的中心（拖动预览时和快照不同），`p` 是展开进度 0–1。
+/// 一个看得见的空间到当前空间的换算：局部点 q → q·s + t（平移加等比，已含各层展开插值）；
+/// `size` 是局部一个单位在当前空间里多大（不含插值，卡在散开时不缩），`alpha` 是从外到里各层进度的乘积，
+/// `open` 是这一帧算不算展开（正在收起的框里的框不再展开）。
+#[derive(Clone, Copy, PartialEq)]
+pub struct Xf {
+    pub s: f64,
+    pub t: [f64; 2],
+    pub size: f64,
+    pub alpha: f32,
+    pub open: bool,
+}
+
+impl Xf {
+    /// 当前空间自己。
+    pub const IDENTITY: Xf = Xf { s: 1.0, t: [0.0, 0.0], size: 1.0, alpha: 1.0, open: true };
+
+    pub fn map(&self, q: [f64; 2]) -> [f64; 2] {
+        [q[0] * self.s + self.t[0], q[1] * self.s + self.t[1]]
+    }
+}
+
+/// 展开（或正在展开 / 收起）的框，任意一层（walk.rs 挑出来，从外往里）：`item` 是它在 `SpaceView::items` 里的下标，
+/// `space` 是它里面那个空间，`lvl` 是它里面那一层的级别（按自己的有效缩放带回差），`parent` 是外面那个展开的框在表里的下标（直接在当前空间里的是 None），`xf` 是它里面到当前空间的换算。
+/// 子框的换算由父框的算一次（walk.rs），这里只存结果。
 #[derive(Clone, Copy, PartialEq)]
 pub struct Open {
     pub item: usize,
     pub frame: Id,
     pub space: usize,
-    pub at: [f64; 2],
-    pub p: f32,
+    pub parent: Option<usize>,
+    pub lvl: Lod,
+    pub xf: Xf,
 }
 
-/// 这一帧看得见的空间：当前空间和展开的框（两层）。笔迹、组件按自己的 `parent` 查这里：
+/// 这一帧看得见的空间：当前空间和展开的框（任意层）。笔迹、组件按自己的空间查这里：
 /// 看得见的就换算到当前空间，别处的不画。
 pub struct Shown<'a> {
     sp: &'a SpaceView,
     cur: usize,
-    cur_id: Option<Id>,
     open: Vec<Open>,
 }
 
-/// 缓存键：当前空间的框，加每个展开的框。位置和进度不在键里：拖框、展开动画只是换算变了（`Place::affine`），缓存不用重建。
-pub type ShownKey = (Option<Id>, Vec<Id>);
-
 /// 一个看得见的空间到当前空间的换算。
-pub struct Place<'a> {
-    sp: &'a SpaceView,
-    open: Option<&'a Open>,
+#[derive(Clone, Copy)]
+pub struct Place {
+    xf: Xf,
 }
 
 impl<'a> Shown<'a> {
-    pub fn new(sp: &'a SpaceView, cur: usize, cur_id: Option<Id>, open: Vec<Open>) -> Shown<'a> {
-        Shown { sp, cur, cur_id, open }
+    pub fn new(sp: &'a SpaceView, cur: usize, open: Vec<Open>) -> Shown<'a> {
+        Shown { sp, cur, open }
     }
 
     /// 用完把展开表还回去，下一帧接着用，不重新分配。
@@ -328,59 +352,52 @@ impl<'a> Shown<'a> {
         o
     }
 
-    /// 当前空间和展开的框里的空间（`SpaceView::spaces` 下标）。
+    /// 当前空间和展开的框里的空间（`SpaceView::spaces` 下标，从外往里）。
     pub fn spaces(&self) -> impl Iterator<Item = usize> + '_ {
         std::iter::once(self.cur).chain(self.open.iter().map(|o| o.space))
     }
 
-    /// 当前空间的框（根空间是 None）。
-    pub fn cur_id(&self) -> Option<Id> {
-        self.cur_id
+    /// 展开的框（从外往里）。
+    pub fn opened(&self) -> &[Open] {
+        &self.open
     }
 
-    /// 展开的框（实例 id）。
-    pub fn open_frames(&self) -> impl Iterator<Item = Id> + '_ {
-        self.open.iter().map(|o| o.frame)
-    }
-
-    /// `parent` 空间这一帧看不看得见；看得见就给它到当前空间的换算。
-    pub fn place(&self, parent: Option<Id>) -> Option<Place<'_>> {
-        if parent == self.cur_id {
-            return Some(Place { sp: self.sp, open: None });
+    /// 空间 `space` 这一帧看不看得见；看得见就给它到当前空间的换算。
+    pub fn place_in(&self, space: usize) -> Option<Place> {
+        if space == self.cur {
+            return Some(Place { xf: Xf::IDENTITY });
         }
-        self.open.iter().find(|o| Some(o.frame) == parent).map(|o| Place { sp: self.sp, open: Some(o) })
+        self.open.iter().find(|o| o.space == space).map(|o| Place { xf: o.xf })
     }
 
-    pub fn key(&self) -> ShownKey {
-        (self.cur_id, self.open.iter().map(|o| o.frame).collect())
-    }
-
-    pub fn is(&self, k: &ShownKey) -> bool {
-        k.0 == self.cur_id && k.1.len() == self.open.len() && k.1.iter().zip(&self.open).all(|(a, o)| *a == o.frame)
+    /// 按空间父级（框的实例 id，None 是根空间）找：组件、笔迹记的是 `parent`。
+    pub fn place(&self, parent: Option<Id>) -> Option<Place> {
+        let space = match parent {
+            None => 0,
+            Some(id) => self.sp.items[*self.sp.at.get(&id)?].frame?,
+        };
+        self.place_in(space)
     }
 }
 
-impl Place<'_> {
-    /// 这个空间里的点 → 当前空间的坐标。展开的框和卡同一个算法：从框中心按进度散开。
+impl Place {
+    /// 这个空间里的点 → 当前空间的坐标。
     pub fn map(&self, q: [f64; 2]) -> [f64; 2] {
-        let Some(o) = self.open else { return q };
-        let u = self.sp.up(o.space, o.at, q);
-        [o.at[0] + (u[0] - o.at[0]) * o.p as f64, o.at[1] + (u[1] - o.at[1]) * o.p as f64]
+        self.xf.map(q)
     }
 
-    /// `map` 是平移加等比缩放：q → q·s + t，返回 (s, t)。从 `map` 本身取两点得出，不另写一份换算公式。
+    /// `map` 是平移加等比缩放：q → q·s + t，返回 (s, t)。
     pub fn affine(&self) -> (f64, [f64; 2]) {
-        let t = self.map([0.0, 0.0]);
-        (self.map([1.0, 0.0])[0] - t[0], t)
+        (self.xf.s, self.xf.t)
     }
 
     /// 这个空间里一个单位在当前空间里多大。
     pub fn scale(&self) -> f64 {
-        if self.open.is_some() { self.sp.config.geometry.scale } else { 1.0 }
+        self.xf.size
     }
 
-    /// 框在展开 / 收起时跟着淡入淡出。
+    /// 各层展开 / 收起的进度乘起来：框里的东西跟着淡入淡出。
     pub fn alpha(&self) -> f32 {
-        self.open.map_or(1.0, |o| o.p)
+        self.xf.alpha
     }
 }

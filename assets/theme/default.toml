@@ -101,7 +101,7 @@ zoom_start = 0.5
 [lod]
 label_to_card = 0.62
 hysteresis    = 0.03
-# 远看的纸形（字看不清，[frame] readable）上，标签级的标题画成淡墨条：[浓度, 粗细占字号几成]。
+# 远看的纸形（字看不清，[lod] tiny）上，标签级的标题画成淡墨条：[浓度, 粗细占字号几成]。
 greek         = [0.42, 0.3]
 # 卡片标题小到 tiny 屏幕像素才换成淡墨条：在那之前是真的缩小版（字再小也是字，能按疏密、图认出卡）。
 tiny          = 3.5
@@ -1217,7 +1217,8 @@ opacity = "$o_dim"
 # 放不下的最后一行是右对齐的宋体 600 朱红小字"还有 N 张"。字、pad、rule_gap 是世界单位，跟着纸缩放；名字不小于 name_min 屏幕像素，
 # 其余的字小到 [lod] tiny 换成淡墨条。后面的纸一张一项：歪 turns 度、往 [右, 下] 错开 offsets（纸的尺寸单位；样张 (−3,5)、(5,4) × 0.775），
 # 不铺纸纹（露出的窄条是干净的纸边）。
-# readable：卡片级标题在屏幕上有这么多像素就算看得清——框里的看得清就展开，卡自己看不清就只画纸形（同一个数）。
+# open：框的短边在屏幕上有这么多像素就摊开，一层层往里递归；hysteresis 是展开 / 收起的回差。
+# budget：屏幕上同时画的卡、目录卡、纸形最多几样，再展开就超的框收起（大的、已展开的先占）。
 # enter / exit：框盖满视口且短边是视口的 enter 倍 → 进入；当前框缩到视口的 exit 倍以下 → 退出（相机换算归界面）。
 [frame]
 radius     = "$r_paper"
@@ -1229,9 +1230,9 @@ grain      = "$clear"
 rule       = { color = "$ink", width = 0 }
 label      = { size = "$t_body", weight = 400, color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_serif" }
 tab        = { pad = [0, 6], paper = "$clear", margin = [0, 0], edge = { color = "$clear", width = 0 } }
-readable   = 9
-hysteresis = 1.2
-tall       = 33
+open       = 160
+hysteresis = 12
+budget     = 400
 enter      = 1.15
 exit       = 0.35
 collapsed  = "stack"
