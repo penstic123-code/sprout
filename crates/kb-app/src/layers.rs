@@ -7,9 +7,9 @@ use std::sync::Arc;
 use kb_domain::Snapshot;
 use kb_scene::{Viewport, ui::Proposed};
 use kb_theme::Theme;
-use kb_ui::{Input, Layer, Output, Ui, UiState};
+use kb_ui::{Input, Layer, NavItem, Output, Ui, UiState};
 
-use crate::{board_bar::{Bar, Tools}, chat::{ChatPane, Fields}, crumbs::{self, Crumbs}};
+use crate::{board_bar::{Bar, Tools}, chat::{ChatPane, Fields}, crumbs::{self, Crumbs}, page::{Opens, Row}};
 
 /// 白板上的按钮：建议线的确认 / 拒绝、提议框的确认 / 拒绝、选区下方的调色盘。
 pub const LINES: Layer = Layer(1);
@@ -19,6 +19,8 @@ pub const CRUMBS: Layer = Layer(3);
 /// 右上角的工具条（搜索、聚焦、树状图）。
 pub const TOOLBAR: Layer = Layer(4);
 pub const CHAT: Layer = Layer(5);
+/// 最左的导航栏。
+pub const NAV: Layer = Layer(6);
 
 /// 这一帧 kb-ui 要的那几样。
 pub struct Pass<'a> {
@@ -37,9 +39,27 @@ pub fn run<R>(p: &Pass, st: &mut UiState, draw: impl FnOnce(&mut Ui) -> R) -> (R
     (r, ui.finish())
 }
 
-/// 聊天栏此刻盖住的宽度（物理像素）；收起时为 0。
+/// 导航栏的宽度（物理像素）。
+pub fn nav_width(theme: &Theme, dpr: f64) -> f64 {
+    theme.ui_style("sidebar", &[]).size[0] as f64 * dpr
+}
+
+/// 白板左边被盖住的宽度（物理像素）：导航栏加聊天栏；聊天栏收起时只剩导航栏。
 pub fn side_width(theme: &Theme, folded: bool, dpr: f64) -> f64 {
-    if folded { 0.0 } else { theme.ui_style("chat", &[]).size[0] as f64 * dpr }
+    nav_width(theme, dpr) + if folded { 0.0 } else { theme.ui_style("chat", &[]).size[0] as f64 * dpr }
+}
+
+/// 导航栏的 id；点了第 i 项发 `Picked(NAV_ID, i)`，i 是页面表（`Cx::rows`）的第几行。
+pub fn nav_id() -> kb_ui::Id {
+    kb_ui::Id::new("nav")
+}
+
+/// 这一帧事件里点了页面表的哪一行。
+pub fn nav_click(events: &[kb_ui::Event]) -> Option<usize> {
+    events.iter().find_map(|e| match *e {
+        kb_ui::Event::Picked(id, i) if id == nav_id() => Some(i),
+        _ => None,
+    })
 }
 
 /// 三层摆完交给 egui 和意图分发的东西。
@@ -50,9 +70,9 @@ pub struct Panels {
     pub crumb_names: Vec<String>,
 }
 
-/// 面包屑、右上角工具条、聊天栏，按 z 序从下往上摆进同一个 Ui。path：进了哪些框。
+/// 面包屑、右上角工具条、聊天栏、导航栏，按 z 序从下往上摆进同一个 Ui。path：进了哪些框。rows、page：页面表和当前页面。
 #[allow(clippy::too_many_arguments)]
-pub fn panels(ui: &mut Ui, theme: &Theme, pane: &mut ChatPane, bar: &mut Bar, tools: &Tools, crumbs_bar: &mut Crumbs, snap: &Arc<Snapshot>, view: &Viewport, path: &[kb_domain::Id], proposals: &[Proposed]) -> Panels {
+pub fn panels(ui: &mut Ui, theme: &Theme, rows: &[Row], page: usize, pane: &mut ChatPane, bar: &mut Bar, tools: &Tools, crumbs_bar: &mut Crumbs, snap: &Arc<Snapshot>, view: &Viewport, path: &[kb_domain::Id], proposals: &[Proposed]) -> Panels {
     let dpr = view.dpr as f32;
     let win = [view.size[0] as f32, view.size[1] as f32];
     let side = side_width(theme, pane.folded, view.dpr) as f32;
@@ -60,5 +80,7 @@ pub fn panels(ui: &mut Ui, theme: &Theme, pane: &mut ChatPane, bar: &mut Bar, to
     ui.layer(CRUMBS, |ui| crumbs_bar.frame(ui, theme, &crumb_names, side, dpr));
     let query = ui.layer(TOOLBAR, |ui| bar.frame(ui, theme, win, dpr, tools));
     let fields = ui.layer(CHAT, |ui| pane.frame(ui, snap, theme, win, dpr, proposals));
+    let items: Vec<NavItem> = rows.iter().map(|r| NavItem { name: r.name, icon: r.icon, current: matches!(r.opens, Opens::Page(i) if i == page), bottom: r.bottom }).collect();
+    ui.layer(NAV, |ui| ui.nav(nav_id(), [0.0, 0.0, nav_width(theme, view.dpr) as f32, win[1]], &items));
     Panels { fields, query, crumb_names }
 }

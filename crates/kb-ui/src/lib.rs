@@ -27,5 +27,6 @@ pub use measure::Measure;
 pub use paint::font_of;
 pub use markdown::Links;
 pub use widgets::chat_list::ChatItem;
+pub use widgets::sidebar::NavItem;
 pub use state::UiState;
 pub use ui::{Flags, Output, Response, Ui};

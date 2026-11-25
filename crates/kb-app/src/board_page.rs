@@ -29,7 +29,7 @@ use crate::{
     layers::{self, INK, LINES, Pass, Panels},
     note_edit,
     ops::{Reply, Request},
-    page::{Cx, Event, Page},
+    page::{Cx, Event, Opens, Page},
     paint_bar::PaintBar,
     proposal_bar::ProposalBar,
     search::Search,
@@ -197,6 +197,20 @@ impl BoardPage {
         true
     }
 
+    /// 导航栏点了一行：页面表里的行打开什么（page.rs）。会话、搜索、设置三行是白板页面里已有的东西，各自的页面做出来后改成 `Opens::Page`。
+    fn open(&mut self, cx: &mut Cx, opens: Opens) {
+        match opens {
+            Opens::Page(i) => cx.go = Some(i),
+            Opens::Chat => self.pane.folded = false,
+            Opens::Search => self.search.grab = true,
+            Opens::Settings => {
+                self.pane.folded = false;
+                self.pane.settings = true;
+                self.pane.history = false;
+            }
+        }
+    }
+
     /// 键盘 - / +：以窗口中心缩放一下（`[view] key`），和滚轮共用上下限。
     fn zoom_key(&mut self, cx: &mut Cx, dir: f64) {
         let Some(l) = cx.live.as_deref_mut() else { return };
@@ -324,6 +338,7 @@ impl Page for BoardPage {
         // kb-ui 这一帧：从下往上摆。线上的按钮（按这一帧画出来的线放）、提议框的按钮、调色盘 → 手绘工具 → 面包屑、工具条、聊天栏。
         let (board, view, path) = (&l.stage.board, &l.stage.view, l.stage.camera.path());
         let tools = Tools { search: &self.search, spot: &self.spot, tree_on: self.tree.on, can_focus };
+        let (rows, cx_page) = (cx.rows, cx.page);
         let Self { edges, props, paint, ink, sketch, pane, bar, crumbs, proposals, ui: st, .. } = self;
         let (Panels { fields, query: query_rect, crumb_names }, mut out) = layers::run(&pass, st, |ui| {
             ui.layer(LINES, |ui| {
@@ -332,8 +347,9 @@ impl Page for BoardPage {
                 paint.frame(ui, theme, board, snap, picked, dpr, side, win);
             });
             ui.layer(INK, |ui| ink.frame(ui, theme, side, win, dpr, sketch));
-            layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, path, proposals)
+            layers::panels(ui, theme, rows, cx_page, pane, bar, &tools, crumbs, snap, view, path, proposals)
         });
+        let nav = layers::nav_click(&out.events);
         let new_card = self.tool_intents(cx.out, &out.events, side, &l.stage.view, theme);
         let grab = std::mem::take(&mut self.search.grab);
 
@@ -363,5 +379,8 @@ impl Page for BoardPage {
             self.finish_edit(cx);
         }
         self.intents(cx, &out, send_key, crumb_names.len(), new_card);
+        if let Some(row) = nav {
+            self.open(cx, cx.rows[row].opens);
+        }
     }
 }

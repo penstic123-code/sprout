@@ -1,4 +1,6 @@
-//! 页面接口：窗口外壳（window.rs）把事件和每一帧交给当前页面；`pages` 是那张页面表。白板是唯一的页面（board_page.rs）。
+//! 页面接口：窗口外壳（window.rs）把事件和每一帧交给当前页面；`pages` 是那张页面表：侧边导航栏的入口只从这张表来，
+//! 每行 = 名字、图标、打开什么（`Row`）。现在的页面只有白板（board_page.rs）；会话、搜索、设置三行先打开白板页面里已有的东西，
+//! 等各自的页面做出来再改成 `Opens::Page`；收集盒、阅读、回忆、用户自建页面做出来时加行，不改导航栏。
 //! 页面拿到的共用部分（快照、主题、发给命令线程的口子、窗口那一份）由外壳持有，每次调用借给页面（`Cx`）。
 
 use std::sync::Arc;
@@ -6,6 +8,7 @@ use std::sync::Arc;
 use kb_domain::Snapshot;
 use kb_scene::space::Config;
 use kb_theme::Theme;
+use kb_ui::Icon;
 use winit::event::WindowEvent;
 
 use crate::{
@@ -34,6 +37,11 @@ pub struct Cx<'a> {
     pub space: Config,
     pub out: &'a mut Outbox,
     pub live: Option<&'a mut Live>,
+    /// 页面表（导航栏画它）和当前页面在 `pages` 里的下标。
+    pub rows: &'a [Row],
+    pub page: usize,
+    /// 页面要求切到的页面（外壳在这一帧之后切换）。
+    pub go: Option<usize>,
 }
 
 pub trait Page {
@@ -45,7 +53,38 @@ pub trait Page {
     fn wants_board(&self) -> bool;
 }
 
-/// 页面表：打开时建好，第一个是打开时的页面。notice：打开时的一句状态。
+/// 导航栏的一行点了之后打开什么。
+#[derive(Clone, Copy)]
+pub enum Opens {
+    /// `pages` 返回的页面列表里的第几个。
+    Page(usize),
+    /// 白板页面里的聊天栏：展开。
+    Chat,
+    /// 白板页面里的搜索框：抓住键盘（Ctrl+F 做的事）。
+    Search,
+    /// 聊天栏里的设置面板：展开聊天栏并打开它。
+    Settings,
+}
+
+/// 页面表的一行。bottom：钉在导航栏底部。
+pub struct Row {
+    pub name: &'static str,
+    pub icon: Icon,
+    pub opens: Opens,
+    pub bottom: bool,
+}
+
+/// 页面表：导航栏的行，从上到下；导航栏的入口只从这里来。
+pub fn rows() -> Vec<Row> {
+    vec![
+        Row { name: "白板", icon: Icon::Board, opens: Opens::Page(0), bottom: false },
+        Row { name: "会话", icon: Icon::Chat, opens: Opens::Chat, bottom: false },
+        Row { name: "搜索", icon: Icon::Search, opens: Opens::Search, bottom: false },
+        Row { name: "设置", icon: Icon::Settings, opens: Opens::Settings, bottom: true },
+    ]
+}
+
+/// 页面列表（`Opens::Page(i)` 指的就是它）：打开时建好，第一个是打开时的页面。notice：打开时的一句状态。
 pub fn pages(notice: Option<String>) -> Vec<Box<dyn Page>> {
     vec![Box::new(BoardPage::new(notice))]
 }

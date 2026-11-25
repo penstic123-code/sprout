@@ -1,7 +1,7 @@
 //! 整窗截图（chat_shots.rs 调用，进 `--shots` 那一组，放 full/）：聊天栏、白板、右上角工具条、顶部面包屑画在同一张图里。
 //! 每一帧的步骤和窗口共用一份（白板这一块 stage.rs、三层 kb-ui layers.rs）：收预览、相机飞一步、白板画、按白板报的进出换坐标系、面包屑 / 工具条 / 聊天栏摆进同一个 kb-ui Ui，合成一张。
 //! 窗口里"要预览的历史版本"是发给命令线程的，这里当场向命令层取。
-//! 四个场景：根空间、进一层框（带面包屑）、树状图、聚焦；每个两种窗口。
+//! 五个场景：根空间、进一层框（带面包屑）、树状图、聚焦、指针停在导航栏的搜索上（名字纸条）；每个两种窗口。
 
 use std::{collections::HashSet, sync::Arc, time::Duration};
 
@@ -16,6 +16,7 @@ use crate::{
     chat::ChatPane,
     crumbs::Crumbs,
     layers::{self, Pass},
+    page,
     search::Search,
     shots::{SIZES, Shooter, plain},
     spotlight::{self, Spotlight},
@@ -37,6 +38,8 @@ struct Win<'a> {
     pane: ChatPane,
     ui: UiState,
     selected: HashSet<Id>,
+    /// 指针位置（物理像素）；None 是不在窗口里。
+    pointer: Option<[f32; 2]>,
     now: f64,
 }
 
@@ -70,6 +73,13 @@ pub fn run(s: &mut Shooter, theme: &Theme, engine: &Engine, snap: &Arc<Snapshot>
         w.spot.enter(card, snap, theme, here);
         w.fit_shown();
         w.shoot(s, &format!("full/{tag}-focus"));
+
+        // 指针停在导航栏第三项（搜索）中间：名字纸条出来，白板当前项有竖线。
+        let mut w = new();
+        let (nav, item, d) = (theme.ui_style("sidebar", &[]), theme.ui_style("sidebar_item", &[]), size.2 as f32);
+        w.pointer = Some([nav.size[0] * d / 2.0, (nav.padding + 2.0 * (item.size[1] + item.padding) + item.size[1] / 2.0) * d]);
+        w.settle();
+        w.shoot(s, &format!("full/{tag}-nav"));
     }
 }
 
@@ -77,7 +87,7 @@ impl<'a> Win<'a> {
     fn new(theme: &'a Theme, engine: &'a Engine, cull: &'a Arc<Cull>, pane: ChatPane, (w, h, dpr): (u32, u32, f64)) -> Self {
         let mut stage = Stage::new(Board::new(cull.spaces.config).background(), stage::start_view(theme, &cull.snap, dpr, [w as f64, h as f64]));
         stage.install(cull.clone());
-        Win { theme, engine, cull, stage, bar: Bar::default(), search: Search::default(), spot: Spotlight::default(), tree: TreeView::default(), crumbs: Crumbs::default(), pane, ui: UiState::default(), selected: HashSet::new(), now: 0.0 }
+        Win { theme, engine, cull, stage, bar: Bar::default(), search: Search::default(), spot: Spotlight::default(), tree: TreeView::default(), crumbs: Crumbs::default(), pane, ui: UiState::default(), selected: HashSet::new(), pointer: None, now: 0.0 }
     }
 
     fn side(&self) -> f64 {
@@ -96,11 +106,12 @@ impl<'a> Win<'a> {
         self.tree.sync(snap, theme, (here, config));
         let ui = kb_scene::Ui { selected: &self.selected, focus: spotlight::arranged(&self.spot, &self.tree, here), ..plain(None) };
         let frame = self.stage.draw(snap, theme, &ui, self.tree.view(here).map(|f| &f.at), self.now);
-        let input = Input::default();
+        let input = Input { pointer: self.pointer, ..Input::default() };
         let pass = Pass { theme, input: &input, dpr: self.stage.view.dpr as f32, now: self.now, reduced: false };
         let tools = Tools { search: &self.search, spot: &self.spot, tree_on: self.tree.on, can_focus: self.selected.len() == 1 };
+        let rows = page::rows();
         let (pane, bar, crumbs, view, path) = (&mut self.pane, &mut self.bar, &mut self.crumbs, &self.stage.view, self.stage.camera.path());
-        let (_, mut out) = layers::run(&pass, &mut self.ui, |ui| layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, path, &[]));
+        let (_, mut out) = layers::run(&pass, &mut self.ui, |ui| layers::panels(ui, theme, &rows, 0, pane, bar, &tools, crumbs, snap, view, path, &[]));
         // 要预览的历史版本：窗口里发给命令线程，这里当场向命令层取（白板预览、组件卡）。
         for (region, rev) in self.pane.previews.take_wanted() {
             self.pane.previews.loaded(region, rev, crate::ops::canvas_at(self.engine, region, rev));
