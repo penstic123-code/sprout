@@ -348,7 +348,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/components/progress.rs` | 66 | 进度组件怎么画（roadmap P5 包 ②）：一张小卡，标题一行；有明确分母时右上角写"2 / 5"、下面一条进度条， |
 | `src/components/relation_board.rs` | 217 | 关系白板组件怎么画（roadmap P6 包 ②）：一组节点（胶囊，复用卡片皮肤 pill）和带类型的连线， |
 | `src/content.rs` | 132 | 一个节点能拿出来的内容槽（design/visual.md 5.2a）：标题、副标题、正文、清单、图片、来源、公式、数量。 |
-| `src/cull.rs` | 42 | 白板的后台缓存（roadmap P8 包 ①、design/space-build.md「两层裁剪」）：嵌套空间（space.rs）和只随快照、主题变的派生数据（basis.rs）。 |
+| `src/cull.rs` | 42 | 白板的后台缓存（roadmap P8 包 ①、design/space-build.md「递归裁剪」）：嵌套空间（space.rs）和只随快照、主题变的派生数据（basis.rs）。 |
 | `src/doodle.rs` | 54 | 线描小图标（主题 [doodle.*]）怎么画：和卡片边框同一支笔（pencil.rs），所以整个程序看着是一个人画的。 |
 | `src/draw.rs` | 93 | 绘制清单：渲染器唯一认识的东西。坐标全是屏幕物理像素，颜色是算好的 sRGB 0–1。 |
 | `src/edge.rs` | 198 | 连线：压在节点下面，从面对面的两个连接点出发，走带圆角的横平竖直折线（走法在 route.rs）或一道光滑的弧。 |

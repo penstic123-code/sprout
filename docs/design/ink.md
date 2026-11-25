@@ -58,4 +58,4 @@
 - 采样和拟合（`ink/fit.rs`）：拖动时相邻点至少隔 `[stroke] sample` 屏幕像素；抬笔后每点和前后各 `smooth` 个点取平均，再按 `tolerance` 用 Ramer–Douglas–Peucker 去点；画的时候 Catmull-Rom 按屏幕长度细分。笔迹切成线段建 R 树（`ink/index.rs`），橡皮擦和视野剔除都查它。
 - 手画的圈（`ink/follow.rs`）：首尾距离不超过外接框对角线的 `[stroke] close` 倍就算圈，中心落在圈里的卡记成成员。
 - `[stroke.eraser]` 的 `width` 是擦到的半径（屏幕像素），擦过还没松手的笔迹透明度乘它 `color` 的透明度；`[stroke.lasso]` 是套索的虚线。
-- 截图：`kb-app <库> --brush-shots <目录>`（`shots/brush/`）。
+- 截图：`kb-app <库> --shots ink <目录>`（图在 `ink/brush/`）。

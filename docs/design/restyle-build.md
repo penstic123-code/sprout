@@ -165,7 +165,7 @@ font_note  = "$font_title"
 | `quote_mark.rs`：引号 `band` 100、红、宋体 600；正文 `t_display` 宋体 600 `lh_tight`；正文第二段（空行后）当译句，手写 `t_lead`；出处宋体 600 右下 | 改 |
 | `backs.rs`（皮肤 stack 的背卡）：背卡改成整张纸走 `sheet::paint`（有厚度、影子），按 `[frame] stack` 的 `turns` `offsets` 歪着错开，不再是右上错开的描边框 | 改；和 2.3 的目录卡同一组数 |
 | `gutter.rs`、`band.rs`：颜色换 token（行号栏 `$desk`、栏目条 `$ink`），画法不变 | 只改主题 |
-| 演示数据：`kb-app --paper-shots` 的白板换成样张那八样（番茄想法、咖啡封面、要不要背范文、本周练习、Omit needless words、风格的要素、写作目录卡、一条连线），内容照样张的字 | `kb-app/src/paper_shots.rs` |
+| 演示数据：`kb-app --shots board` 的 paper 场景 的白板换成样张那八样（番茄想法、咖啡封面、要不要背范文、本周练习、Omit needless words、风格的要素、写作目录卡、一条连线），内容照样张的字 | `kb-app/src/paper_shots.rs` |
 
 ### 2.3 目录卡（kb-scene `frame.rs` 收起的纸叠）
 
@@ -200,7 +200,7 @@ font_note  = "$font_title"
 - **样张截图**（参照物）：不开窗口，无头浏览器截一张：
   `chrome.exe --headless=new --disable-gpu --allow-file-access-from-files --hide-scrollbars --window-size=1400,840 --screenshot=shots/restyle/ref/chosen.png file:///<仓库>/docs/design/refs/directions/chosen.html`
   （样张里的字体用 `file:///` 绝对路径指向主仓库的 `assets/fonts/`，在工作树里也能截。）
-- **程序截图**：`kb-app --paper-shots shots/restyle/<包名>/`，四个缩放 × 两种窗口，dpr 1：
+- **程序截图**：`kb-app <库> --shots board shots/restyle/<包名>/`（图在 `board/paper/`），四个缩放 × 两种窗口，dpr 1：
   - 缩放 0.3（远看：微缩、目录卡、厚度被省掉的样子）、0.62（标签 / 卡片换级处）、1.0、**1.29（= 样张 100%，和 `chosen.png` 并排比）**；
   - 窗口 1400 × 840（= 样张画布）、1920 × 1080（paper_shots 用自己的这两个尺寸，dpr 1，不用 shots.rs 的 SIZES）。
   - 再加整窗截图（`shots/full/` 那套，带聊天栏和调色盘）两种窗口各一张。

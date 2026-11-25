@@ -21,5 +21,5 @@
 - 一万个标题下匹配一段 435 字节的正文约 0.002 ms（debug 构建的测试里量，退出标准是 ≤ 1 ms）。自动机按快照里（id、标题、别名、是否退役）的指纹重建，拖动卡片、改正文不重建（`kb-app/src/chat/links.rs`）。
 - 分工：规则在 kb-domain；kb-ui 只认"文字里哪几段是链接、点了第几个"（`Links`、`Mark::Link`、`link_preview`），不认识卡片；接线在 `kb-app/src/chat/links.rs`。`aliases` 是 `Node` 的字段，frontmatter 写 `aliases: ["甲", "乙"]`（手写 `[甲, 乙]` 也读）。
 - 白板上卡片正文里的链接还没做：卡片正文由渲染器整段排版，没有逐段的文字图元，要先在 kb-scene 里自己断行；等白板外观和裁剪两个分支合入后再做。
-- 截图：`kb-app --link-shots <目录>`（`shots/link/`）。
+- 截图：`kb-app <库> --shots chat <目录>`（图在 `chat/link/`）。
 

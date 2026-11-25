@@ -258,4 +258,4 @@
 
 ## 看样
 
-`kb-app --paper-shots <目录>`：一块自造的纸卡片白板（各种功能各一张，含日期、链接、清单、选中、悬停），四个缩放 × 两种窗口，和样张截图对照。验收组见 [restyle-build.md](restyle-build.md)「截图验收」。
+`kb-app <库> --shots board <目录>`（图在 `board/paper/`）：一块自造的纸卡片白板（各种功能各一张，含日期、链接、清单、选中、悬停），四个缩放 × 两种窗口，和样张截图对照。验收组见 [restyle-build.md](restyle-build.md)「截图验收」。
