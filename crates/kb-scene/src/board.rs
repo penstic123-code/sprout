@@ -316,11 +316,11 @@ impl Board {
         let cur = found.flatten().unwrap_or(0);
         let scale = sp.config.geometry.scale;
         let fr = &theme.frame;
-        // 卡片级标题在屏幕上多少像素（逻辑像素）：看得清的门槛（展开和纸形同一个数）。
+        // 卡片级标题在屏幕上多少像素（逻辑像素）：展开看 [frame] readable，换成纸形看 [lod] tiny。
         let title_px = |k: f64| sp.title as f64 * zoom * k;
-        // 纸的尺寸单位（样式单位 → 屏幕像素）：跟着缩放，但不小于"刚好看得清"那一点的值——远看的纸形、纸叠的纸边和影子
+        // 纸的尺寸单位（样式单位 → 屏幕像素）：跟着缩放，但不小于换成纸形（[lod] tiny）那一点的值——远看的纸形、纸叠的纸边和影子
         // 冻在换成纸形的那一刻，换级时纸不跳，远处也不会细到看不见（远看的纸形只按冻住的值画）。
-        let frozen = fr.readable / sp.title * dpr;
+        let frozen = theme.lod.tiny / sp.title * dpr;
         let unit_of = |k: f64| ((zoom * k) as f32 * dpr).max(frozen);
 
         // ── 第一步：挑出这一帧要画的（只和看得见的成正比）。
@@ -440,6 +440,9 @@ impl Board {
         // ── 第二步：画。顺序：纸 | 展开的框底 | 连线 | 卡、收起的框、纸形 | 框的名字 | 悬停的那张。
         let mut bodies = Vec::new();
         let mut tabs = Vec::new();
+        // 索引卡上的子项标题：frame.rs 只为写得下的那几行来取（展开的框不列子项）。
+        let title_of = |c: usize| snap.nodes[&sp.items[c].node].title.as_str();
+        let no_title = |_: usize| "";
         let mut top = Vec::new();
         let mut rects: Vec<(Id, Rect)> = Vec::new();
         let mut drawn = std::mem::take(&mut self.drawn);
@@ -469,7 +472,7 @@ impl Board {
             let rect = to_rect(at, item.size);
             let space = item.frame.expect("展开的是框");
             let paper = &sp.papers[item.paper as usize];
-            let pv = Pivot { rect, name: &snap.nodes[&item.node].title, count: sp.spaces[space].children.len(), tint: tint_of(space), paper, unit: unit_of(1.0), opacity: p, dpr, seed: inst.id.seed() };
+            let pv = Pivot { rect, name: &snap.nodes[&item.node].title, tint: tint_of(space), paper, entries: &[], title: &no_title, unit: unit_of(1.0), opacity: p, dpr, seed: inst.id.seed() };
             frame::open(&mut bodies, &pv, theme);
             frame::tab(&mut tabs, &pv, theme);
             rects.push((inst.id, rect));
@@ -500,16 +503,16 @@ impl Board {
                     continue;
                 }
                 let paper = &sp.papers[item.paper as usize];
-                let pv = Pivot { rect, name: &node.title, count: sp.spaces[space].children.len(), tint: tint_of(space), paper, unit: unit_of(p.k), opacity: p.alpha * fade, dpr, seed: inst.id.seed() };
-                frame::closed(if hovered == Some(inst.id) { &mut top } else { &mut items }, &mut tabs, &pv, theme);
+                let pv = Pivot { rect, name: &node.title, tint: tint_of(space), paper, entries: &sp.spaces[space].children, title: &title_of, unit: unit_of(p.k), opacity: p.alpha * fade, dpr, seed: inst.id.seed() };
+                frame::closed(if hovered == Some(inst.id) { &mut top } else { &mut items }, &pv, theme);
                 if !faded {
                     rects.push((inst.id, rect));
                 }
                 mark(&mut drawn, p.item, End { at: centre(rect), rect, opacity: p.alpha });
                 continue;
             }
-            // 字看不清：只画纸形，不合并样式。
-            if title_px(p.k) < fr.readable as f64 {
+            // 字小到 [lod] tiny 才只画纸形（不合并样式）：在那之前是真的缩小版，字再小也是字。
+            if title_px(p.k) < theme.lod.tiny as f64 {
                 let paper = &sp.papers[item.paper as usize];
                 let rect = to_rect(p.at, paper.size.map(|v| (v * paper.scale) as f64 * p.k));
                 if !overlaps(rect, screen) {
@@ -689,7 +692,7 @@ impl Board {
                     }
                 }
                 if link.top || hot {
-                    edge::bundle(&mut lines, a, b, link.rels.len() as u32, &theme.edge.bundle, dpr);
+                    edge::bundle(&mut lines, a, b, link.rels.len() as u32, &theme.edge, &theme.pencil, zoom as f32, dpr, snap.instances[sp.items[link.a].inst].id.seed() ^ snap.instances[sp.items[link.b].inst].id.seed());
                 }
             }
         }
@@ -721,7 +724,7 @@ impl Board {
             let seed = rel.from.seed() ^ rel.to.seed().rotate_left(17);
             // 树形结构（包含、空间父子）仍走折线，其余稀疏的关系是手画弧线。
             let curve = if rel.kind.is_structure() { 0.0 } else { curve };
-            let Some(path) = edge::paint(&mut lines, a, b, style, &theme.pencil, zf, dpr, seed, Route { corner, stub, curve }) else { continue };
+            let Some(path) = edge::paint(&mut lines, a, b, style, &theme.pencil, zf, dpr, seed, Route { corner, stub, curve, step: theme.edge.arc_step * dpr, samples: theme.edge.arc_samples }) else { continue };
             // 批注和命中只给语义关系：connect 能改的只有它（包含的批注写不进库，引用来自正文，空间父子来自位置）。
             if !matches!(rel.kind, RelationKind::Semantic(_)) {
                 continue;

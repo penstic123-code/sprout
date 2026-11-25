@@ -104,7 +104,7 @@ pub struct FrameProposal {
     pub pad: f32,
 }
 
-/// 名字的位置（屏幕像素）：pad = [离框左边多远, 离线多远]。展开的框名字在上边线外面，写不下的纸叠名字在纸的下边外面。
+/// 名字的位置（屏幕像素）：pad = [离框左边多远, 离线多远]。展开的框名字在上边线外面。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FrameTab {
@@ -118,21 +118,34 @@ pub enum Collapsed {
     Name,
 }
 
-/// 收起的枢纽卡：就是这张卡自己的纸（卡片级的纸色、纸边、贴面影、纸纹，kb-scene sheet.rs），盖满框的位置，
-/// 后面露出 backs 张往右上错开 offset 的第二种纸（back），一张往左、一张往右歪卡片级的 tilt；
-/// pad 是名字、数量离纸边多远；名字用卡片级的标题字（字号按屏幕像素），纸小得写不下时写在纸的下边外面。count 是数量的字样式。
+/// 收起的枢纽卡是一张索引卡（design/space.md 规则 7）：这张卡自己的纸（卡片级的纸色、纸边、贴面影、纸纹，kb-scene sheet.rs）
+/// 盖满框的位置，后面压着 backs 张整张的干净纸（back，不铺纸纹），每张往右下错开 offset、各自歪一点（turn）。
+/// 纸上：名字（卡片级的标题字）、名字下一条细墨线（rule，离名字和下面各 rule_gap）、子项的标题一行一个（entry），
+/// 放不下的最后一行写 more_text（"{}" 换成还剩几张，more 的字样式，右对齐）。字和内边距都是世界单位、跟着纸缩放（真的缩小版）；
+/// 名字不小于 name_min 屏幕像素（远看也读得出结构），其余的字小到 [lod] tiny 就在原地换成淡墨条。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FrameStack {
     pub back: ColorRef,
     /// 张数；主题加载时数字一律读成小数（load.rs），所以和 max_lines 一样是 f32。
     pub backs: f32,
-    pub offset: f32,
+    /// 后面每张纸比上一张往右、往下错开多少（纸的尺寸单位，跟着纸缩放）。
+    pub offset: [f32; 2],
     /// 每张错开的距离最多是纸短边的几倍（小纸叠不被后面的纸挤成竖边）。
     pub spread: f32,
+    /// 后面的纸各自歪多少（度）：按纸叠 id 和第几张散在 ±turn 之间，真放在桌上的一叠纸不会排齐。
+    pub turn: f32,
     pub pad: f32,
+    pub name_min: f32,
+    pub rule: FrameStroke,
+    pub rule_gap: f32,
     #[serde(deserialize_with = "crate::style::text_style")]
-    pub count: crate::TextStyle,
+    pub entry: crate::TextStyle,
+    #[serde(deserialize_with = "crate::style::text_style")]
+    pub more: crate::TextStyle,
+    pub more_text: String,
+    /// 子项的字（entry、more 的字号）小到这么多屏幕像素（逻辑像素）就换成淡墨条：量的是正文小字，和卡片标题的 [lod] tiny 分开。
+    pub tiny: f32,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -194,6 +207,8 @@ pub struct LodRule {
     pub hysteresis: f64,
     /// 远看的纸形上，标题画成淡墨条：[浓度（标题色的透明度乘它）, 粗细（占字号几成）]。
     pub greek: [f32; 2],
+    /// 字小到这么多屏幕像素（逻辑像素，按标题量）才换成淡墨条：在那之前卡片是真的缩小版，字再小也是字。
+    pub tiny: f32,
 }
 
 /// 铅笔笔触（作用于边框和连线）。形状本身严格标准，手绘感只来自线条怎么画。
@@ -492,6 +507,9 @@ pub struct Edges {
     pub tree_width: f32,
     pub tree_color: Rgba,
     pub bundle: Bundle,
+    /// 弧线（关系弧线、合并线）细分：每段多长（屏幕像素）、段数的 [下限, 上限]。
+    pub arc_step: f32,
+    pub arc_samples: [f32; 2],
     /// [edge.status.<名>]：关系状态（suggested……）盖在类型样式上的差异；confirmed 不用写。
     #[serde(default)]
     pub status: HashMap<String, EdgeStatus>,
@@ -527,14 +545,19 @@ impl Edges {
     }
 }
 
-/// 合并连线（design/space.md 规则 4）：一个空间里两个子项之间的关系合成一条，只用粗细表示条数，不写数字。
+/// 合并连线（design/space.md 规则 4）：一个空间里两个子项之间的关系合成一条细的钢笔墨线（[pencil.brush] 的笔性），不写数字。
+/// 粗细不随条数变（变粗就成了管子）；条数多只是墨深一点。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Bundle {
+    /// 一条时的墨色（深墨，几乎不透明）。
     pub color: Rgba,
-    /// 一条时的宽度；条数每翻一倍加 grow（屏幕像素）。
+    /// 线宽（屏幕像素），和关系线同一档细。
     pub width: f32,
-    pub grow: f32,
+    /// 条数每翻一倍，墨的透明度加多少（到 1 为止）。
+    pub deepen: f32,
+    /// 弯一点：和关系线的 curve 同一个意思，手画的线不是尺子比出来的。
+    pub bend: f32,
 }
 
 impl Theme {

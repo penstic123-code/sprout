@@ -82,7 +82,7 @@ mid = "#DDB5AE"
 alpha = 0.5
 dash  = [8, 6]
 [edge.bundle]
-color       = "#2A272340"
+color       = "#2A2723D9"
 [edge.reference]
 color = "#2A272366"
 width = 1.4
