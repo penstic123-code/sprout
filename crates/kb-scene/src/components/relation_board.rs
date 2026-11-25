@@ -160,16 +160,17 @@ impl Component for RelationBoardCard {
             pt.text(&rb.title, &st.title, r[0] + pad, r[1] + pad * 0.6, r[2] - r[0] - 2.0 * pad, Align::Start, st.title.max_lines);
         }
         let patch = pill_patch();
-        let look = |label_only: bool| theme.look(Lod::Card, "note", Some(&patch), None, label_only.then_some("draft"), &[]);
+        let look = |label_only: bool| theme.look(Lod::Card, "note", &[&patch], None, label_only.then_some("draft"), &[]);
         let (placed, f) = place(&rb, cx, look(false).style.size, st.scale);
         let zoom = k / cx.dpr;
         // 连线先画，压在胶囊下面；两头收到胶囊边上。
         let end = |key: &str| rb.nodes.iter().position(|n| n.key == key).map(|i| End { at: placed[i].center, rect: placed[i].rect, opacity: st.opacity });
         for l in &rb.links {
             let (Some(a), Some(b), Some(style)) = (end(&l.from), end(&l.to), theme.edge.style("semantic", Some(&l.kind))) else { continue };
-            edge::paint(out, &a, &b, style, &theme.pencil, zoom, cx.dpr, cx.seed, false);
-            // 关系类型写在线中间、线的上面一点。
-            let mid = [(a.at[0] + b.at[0]) / 2.0, (a.at[1] + b.at[1]) / 2.0];
+            let Some(path) = edge::paint(out, &a, &b, style, &theme.pencil, zoom, cx.dpr, cx.seed, false, theme.edge.corner * k, theme.edge.stub * k) else { continue };
+            // 关系类型写在折线中间那一段的中点、线的上面一点。
+            let i = (path.len() - 1) / 2;
+            let mid = [(path[i][0] + path[i + 1][0]) / 2.0, (path[i][1] + path[i + 1][1]) / 2.0];
             painter(out, cx).text(&l.kind, &st.tag, mid[0], mid[1] - st.tag.size * st.tag.line_height * k, 120.0 * k, Align::Center, 1.0);
         }
         for (i, (n, p)) in rb.nodes.iter().zip(&placed).enumerate() {
@@ -199,7 +200,7 @@ impl Component for RelationBoardCard {
     fn hits(&self, data: &str, cx: &BuildCx) -> Vec<(Rect, Id)> {
         let Ok(rb) = serde_json::from_str::<RelationBoard>(data) else { return Vec::new() };
         let patch = pill_patch();
-        let base = cx.theme.look(Lod::Card, "note", Some(&patch), None, None, &[]).style.size;
+        let base = cx.theme.look(Lod::Card, "note", &[&patch], None, None, &[]).style.size;
         let (placed, _) = place(&rb, cx, base, cx.theme.component_style(relation_board::KIND, "").scale);
         rb.nodes.iter().zip(placed).filter_map(|(n, p)| Some((p.rect, n.card?))).collect()
     }

@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 
 use kb_domain::{Id, Instance, Node, RelationKind, RelationStatus, Snapshot, Status};
 use kb_motion::Motion;
-use kb_theme::{Lod, NodePatch, NodeStyle, Skin, Theme};
+use kb_theme::{Lod, NodePatch, NodeStyle, Skin, Theme, TreeRole};
 
 use crate::{
     budget::{self, Candidate},
@@ -21,7 +21,7 @@ use crate::{
     node::{self, NodeView},
     paper,
     pencil::Pen,
-    tree::Tree,
+    tree::{Role, Tree},
     ui::{EditBox, Ui},
     viewport::Viewport,
 };
@@ -49,6 +49,8 @@ pub struct Board {
     patches: HashMap<Id, Option<NodePatch>>,
     /// 每个节点的内容槽（从标题、正文、包含关系认出来），和覆盖一起按同一个键缓存。
     contents: HashMap<Id, Content>,
+    /// 树的配色（主题 [tree]）：每个在树里的节点一层覆盖，和覆盖一起按同一个键缓存。
+    colors: Colors,
     patches_key: Option<(u64, u64)>,
     /// 视口裁剪的缓存（cull.rs）。
     cull: Cull,
@@ -82,6 +84,7 @@ impl Board {
             ink: ink::Layer::default(),
             patches: HashMap::new(),
             contents: HashMap::new(),
+            colors: Colors::default(),
             patches_key: None,
             focus_key: None,
             cull: Cull::default(),
@@ -148,6 +151,7 @@ impl Board {
             self.patches = parse_patches(snap, theme);
             self.contents = contents(snap);
             self.tree = Tree::new(snap);
+            self.colors = colors(&self.tree, theme);
             self.patches_key = key;
         }
 
@@ -183,11 +187,11 @@ impl Board {
         let mut looks = Looks::new();
         let cull_key = (theme.version, snap.rev, level, upper, focus_key);
         if !self.cull.fresh(cull_key) {
-            let patches = &self.patches;
+            let (patches, colors) = (&self.patches, &self.colors);
             let entries = snap.instances.iter().enumerate().filter_map(|(i, inst)| {
                 let node = snap.nodes.get(&inst.node)?;
                 let faded = focus.is_some_and(|f| !f.contains_key(&inst.id));
-                let (style, _, k) = look(&mut looks, theme, level, patches, inst, node, [false, false, deep_of(node.id), faded]);
+                let (style, _, k) = look(&mut looks, theme, level, patches, colors, inst, node, [false, false, deep_of(node.id), faded]);
                 Some((i, inst.pos, inst.id, node.id, k, style, faded))
             });
             self.cull.rebuild(cull_key, entries, focusing);
@@ -238,7 +242,7 @@ impl Board {
             let faded = focus.is_some_and(|f| !f.contains_key(&inst.id));
             // 聚焦时这一圈都带文字，不按地图层级缩成淡点。
             let deep = deep_of(node.id);
-            let (target, skin, _) = look(&mut looks, theme, level, &self.patches, inst, node, [hover, ui.selected.contains(&inst.id), deep, faded]);
+            let (target, skin, _) = look(&mut looks, theme, level, &self.patches, &self.colors, inst, node, [hover, ui.selected.contains(&inst.id), deep, faded]);
             let mut view = NodeView {
                 style: &target,
                 skin,
@@ -341,12 +345,14 @@ impl Board {
             edge::bundle(&mut lines, *a, *b, *n, &theme.edge.bundle, &theme.global.font, dpr);
         }
         let mut suggestions = Vec::new();
+        // 折线的圆角和拐弯处的距离是世界单位，跟着缩放。
+        let (corner, stub) = (theme.edge.corner * zoom * dpr, theme.edge.stub * zoom * dpr);
         for i in picked.keep {
             let (rel, a, b, style) = &shown[i];
             let seed = rel.from.seed() ^ rel.to.seed().rotate_left(17);
-            edge::paint(&mut lines, a, b, style, &theme.pencil, zoom, dpr, seed, level == Lod::Dot);
-            if let (RelationStatus::Suggested, RelationKind::Semantic(ty)) = (rel.status, &rel.kind) {
-                suggestions.push(Suggestion { from: rel.from, to: rel.to, ty: ty.clone(), a: a.at, b: b.at });
+            let path = edge::paint(&mut lines, a, b, style, &theme.pencil, zoom, dpr, seed, level == Lod::Dot, corner, stub);
+            if let (Some(path), RelationStatus::Suggested, RelationKind::Semantic(ty)) = (path, rel.status, &rel.kind) {
+                suggestions.push(Suggestion { from: rel.from, to: rel.to, ty: ty.clone(), path });
             }
         }
         self.suggestions = edge_hit::Lines { lines: suggestions, tolerance: theme.edge.hover * dpr };
@@ -369,27 +375,40 @@ impl Board {
         self.index = hit::Index::new(&rects);
         if let Some(m) = ui.marquee {
             // 框选的框用"选中"状态的描边。
-            let sel = theme.look(level, "note", None, None, None, &["selected"]).style.stroke;
+            let sel = theme.look(level, "note", &[], None, None, &["selected"]).style.stroke;
             Pen { pencil: &theme.pencil, color: sel.color.0, width: sel.width * dpr, dpr, seed: 0 }.border(&mut items, m, 0.0, dpr, true);
         }
         Frame { list: DrawList { background: theme.global.background.0, items }, edit, animating: self.motion.sweep() | self.shift.sweep() | labels_animating }
     }
 }
 
-/// 一帧里的样式缓存，键：（类型、有覆盖的区域、有覆盖的实例、状态、四种界面状态的位）；值带一个按出现先后编的号。
-type Looks<'t> = HashMap<(&'t str, Option<Id>, Option<Id>, &'static str, u8), (NodeStyle, &'t Skin, u32)>;
+/// 一帧里的样式缓存，键：（类型、有覆盖的区域、树配色的号、有覆盖的实例、状态、四种界面状态的位）；值带一个按出现先后编的号。
+type Looks<'t> = HashMap<(&'t str, Option<Id>, Option<u32>, Option<Id>, &'static str, u8), (NodeStyle, &'t Skin, u32)>;
 
 /// 实例这一帧的目标样式、皮肤和样式的号（同号同样式，裁剪缓存按号去重，不用逐个比样式）。
 /// flags：悬停、选中、淡点、淡出（顺序同 STATES）。
-fn look<'t>(looks: &mut Looks<'t>, theme: &'t Theme, level: Lod, patches: &'t HashMap<Id, Option<NodePatch>>, inst: &Instance, node: &'t Node, flags: [bool; 4]) -> (NodeStyle, &'t Skin, u32) {
+#[allow(clippy::too_many_arguments)]
+fn look<'t>(
+    looks: &mut Looks<'t>,
+    theme: &'t Theme,
+    level: Lod,
+    patches: &'t HashMap<Id, Option<NodePatch>>,
+    colors: &'t Colors,
+    inst: &Instance,
+    node: &'t Node,
+    flags: [bool; 4],
+) -> (NodeStyle, &'t Skin, u32) {
     let region = patches.get(&inst.region).and_then(Option::as_ref);
+    let color = colors.of.get(&node.id).copied();
     let own = patches.get(&inst.id).and_then(Option::as_ref);
     let bits = flags.iter().enumerate().fold(0u8, |b, (i, on)| b | (u8::from(*on) << i));
     let status = node.status.word();
     let next = looks.len() as u32;
-    *looks.entry((node.kind.as_str(), region.map(|_| inst.region), own.map(|_| inst.id), status, bits)).or_insert_with(|| {
+    *looks.entry((node.kind.as_str(), region.map(|_| inst.region), color, own.map(|_| inst.id), status, bits)).or_insert_with(|| {
         let states: Vec<&str> = STATES.iter().zip(flags).filter(|(_, on)| *on).map(|(s, _)| *s).collect();
-        let look = theme.look(level, &node.kind, region, own, Some(status), &states);
+        // 区域在下，树配色盖在上面（中心主题没有色板，用区域的）。
+        let base: Vec<&NodePatch> = region.into_iter().chain(color.map(|c| colors.roles[c as usize].get(level))).collect();
+        let look = theme.look(level, &node.kind, &base, own, Some(status), &states);
         (look.style, look.skin, next)
     })
 }
@@ -406,6 +425,31 @@ fn parse_patches(snap: &Snapshot, theme: &Theme) -> HashMap<Id, Option<NodePatch
     let regions = snap.regions.values().map(|r| (r.id, r.style.as_deref()));
     let instances = snap.instances.iter().map(|i| (i.id, i.style.as_deref()));
     regions.chain(instances).filter_map(|(id, text)| Some((id, theme.parse_patch(text?).ok()))).collect()
+}
+
+/// 树的配色：每种（位置、色板）一份覆盖，节点只记它的号——样式缓存按号做键，一万个节点仍只合并几十次。
+#[derive(Default)]
+struct Colors {
+    roles: Vec<TreeRole>,
+    of: HashMap<Id, u32>,
+}
+
+/// 分支按序号轮换主题 [tree] tints 里的色板，后代跟它的分支；中心主题不换色板（用区域的）。
+/// 号：0 是中心，1 + 2k 是第 k 种色板的分支，2 + 2k 是它的后代。
+fn colors(tree: &Tree, theme: &Theme) -> Colors {
+    let rule = &theme.tree;
+    let n = rule.tints.len().max(1);
+    let tinted = |r: &TreeRole, k: usize| {
+        let one = |p: &NodePatch| NodePatch { tint: rule.tints.get(k).cloned(), ..p.clone() };
+        TreeRole { dot: one(&r.dot), label: one(&r.label), card: one(&r.card) }
+    };
+    let roles = std::iter::once(rule.root.clone()).chain((0..n).flat_map(|k| [tinted(&rule.branch, k), tinted(&rule.leaf, k)])).collect();
+    let slot = |role: &Role| match *role {
+        Role::Root => 0,
+        Role::Branch(k) => 1 + 2 * (k % n) as u32,
+        Role::Leaf(k) => 2 + 2 * (k % n) as u32,
+    };
+    Colors { roles, of: tree.role.iter().map(|(id, role)| (*id, slot(role))).collect() }
 }
 
 /// 每个节点的内容槽。数量 = 它包含的子节点数。

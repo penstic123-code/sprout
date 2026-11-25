@@ -49,6 +49,7 @@
 - 结果（包 ①②③，fdffe52）：手势定为左键拖空白处 = 框选，右键或中键拖 = 平移，滚轮 = 缩放；双击建卡和编辑只在卡片级别生效。redo 是命令：重做 = 把被撤销操作的改动作为一次新操作再执行，同一次撤销不能重做两遍，batch 里不能 redo。建卡 = create + place 两个操作，按"一次动作"成组撤销。真窗口里的输入法和编辑框位置还没实测。
 - 批审（[review/2026-11-24-p3.md](review/2026-11-24-p3.md)）：写入移出 UI 线程（kb-app 的命令线程发给写入线程，拖动松手后卡片按预览位置画到快照回来）；建卡改成一个 batch（batch 按顺序规划，`"$N"` 引用前面的结果）；AI 一轮对话发 `SessionEvent::Action`，作为一次动作撤销；边框只剩 `Pen::border` 一个入口；DrawList 有了裁剪，列表半行、面板展开过渡用上；kb-store 派生表带版本号，旧库自动重建。拖动 500 张的帧时间见审查第 19 条。
 - 状态：包 ①②③ 已合（fdffe52），包 ④ kb-ui 已合（447aefa，截图 `shots/ui/gallery.png`；还没接进 kb-app，P4 包 ① 接）；批审修订见审查文档。待负责人试：拖动、建卡、编辑、撤销（真窗口里的输入法还没实测）。
+- 白板外观大修（分支 ui）：卡片不再相互压住（演示库格子步长取主题 `[layout] tree`）；连线从四个连接点出发走圆角折线（`route.rs`）；每个分支一种柔和色（`[tree]`）；底部工具条居中、加新建卡片按钮，双击空白处在任何缩放都能建卡（不在卡片级时镜头先拉近）。截图 `shots/ui/before/`、`shots/ui/after/`。包含关系改画成嵌套框是下一个包。
 
 ## P3b 地图层级和地名
 
@@ -104,7 +105,7 @@
 
 - 包：① 一万节点下的视口裁剪和性能；② 崩溃恢复演练、数据库损坏时从 Markdown 重建；③ Windows 安装包；④ 数据库：op_log 归档（旧操作压缩成快照点，撤销历史保留可配置的条数），中文全文检索从逐字改成单字 + 双字组合以提高相关性，定期 checkpoint 和 `VACUUM`，用十万节点假数据量一次写入、查询、启动时间。
 - 退出：一万节点 60 帧；强杀进程 50 次后数据无损。
-- 状态：包 ① 做了一轮（分支 perf）：视口裁剪和每帧缓存（`kb-scene/src/cull.rs`），一万节点界面线程 P50 进 16 ms（P95 在负载下还有超的）；批量写入 884 → 154 秒（5.7 倍，接受：保留临时文件再改名，崩溃安全优先），再次打开 51 → 约 6 秒，quick_check 改成只在上次没正常关时做；数字和剩下的取舍见 [review/2026-11-24-p8-perf.md](review/2026-11-24-p8-perf.md)；包 ② 完成（分支 crash）：强杀演练 `kb-store/examples/kill_drill.rs` 两次各 50 轮全部通过；数据库损坏或丢失时改名留着并从 Markdown 重建（见 [design/data.md](design/data.md) 损坏和丢失），测试 `kb-store/tests/recover.rs`，报告 [review/2026-11-24-p8-crash-drill.md](review/2026-11-24-p8-crash-drill.md)；包 ③ 第一步已做（fb2de6c）：`scripts/package.ps1` 产出便携 zip（三个 exe + assets + 使用说明.txt，约 20 MB），默认设置和主题编进可执行文件，exe 旁边的 `assets/` 只是改了立即生效的覆盖层；安装程序未做。包 ④ 已做：op_log 超过 `[store] keep_ops`（默认 10000）的旧记录由写入线程空闲时分批归档成检查点，撤销、重做、回放碰到检查点之前报「太久以前的操作，已归档」；fts 单字加双字，派生表版本 4；WAL 超 `wal_limit` 时 checkpoint，关库前空闲页超 `vacuum_free_percent` 才 VACUUM；十万节点基准见 [review/2026-11-24-p8-db-bench.md](review/2026-11-24-p8-db-bench.md)。
+- 状态：包 ① 做了一轮（分支 perf）：视口裁剪和每帧缓存（`kb-scene/src/cull.rs`），一万节点界面线程 P50 进 16 ms（P95 在负载下还有超的）；批量写入 884 → 154 秒（5.7 倍，接受：保留临时文件再改名，崩溃安全优先），再次打开 51 → 约 6 秒，quick_check 改成只在上次没正常关时做；数字和剩下的取舍见 [review/2026-11-24-p8-perf.md](review/2026-11-24-p8-perf.md)；包 ② 完成（分支 crash）：强杀演练 `kb-store/examples/kill_drill.rs` 两次各 50 轮全部通过；数据库损坏或丢失时改名留着并从 Markdown 重建（见 [design/data.md](design/data.md) 损坏和丢失），测试 `kb-store/tests/recover.rs`，报告 [review/2026-11-24-p8-crash-drill.md](review/2026-11-24-p8-crash-drill.md)；包 ③ 第一步已做（fb2de6c）：`scripts/package.ps1` 产出便携 zip（三个 exe + assets + 使用说明.txt，约 20 MB），默认设置和主题编进可执行文件，exe 旁边的 `assets/` 只是改了立即生效的覆盖层；第二步已做：`scripts/installer.ps1` 先跑 package.ps1 再用 Inno Setup 6（`scripts/installer.iss`）出 `dist/knowledge-engine-<版本>-setup.exe`，免管理员装到 `%LOCALAPPDATA%\Programs\KnowledgeEngine`，开始菜单快捷方式、可选桌面快捷方式和用户 PATH 里加 `kb`，卸载项写 HKCU，卸载只删安装目录、不碰知识库和 `%APPDATA%\knowledge-engine`；界面文字用 `[Messages]` 覆盖成中文（Inno 6 官方没有中文语言包）；工具装法 `winget install --id JRSoftware.InnoSetup --source winget --scope user`；还没有应用图标，快捷方式用 exe 自带图标，代码签名未做。包 ④ 已做：op_log 超过 `[store] keep_ops`（默认 10000）的旧记录由写入线程空闲时分批归档成检查点，撤销、重做、回放碰到检查点之前报「太久以前的操作，已归档」；fts 单字加双字，派生表版本 4；WAL 超 `wal_limit` 时 checkpoint，关库前空闲页超 `vacuum_free_percent` 才 VACUUM；十万节点基准见 [review/2026-11-24-p8-db-bench.md](review/2026-11-24-p8-db-bench.md)。
 
 ## P9 借鉴 MarginNote
 

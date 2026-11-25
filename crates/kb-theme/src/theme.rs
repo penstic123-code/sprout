@@ -28,6 +28,7 @@ pub struct Theme {
     pub skin: HashMap<String, Skin>,
     pub palette: HashMap<String, Palette>,
     pub layout: LayoutRule,
+    pub tree: TreeRule,
     pub edge: Edges,
     /// 按节点状态（draft、merged、superseded……）盖的外观，盖在实例覆盖之后、交互状态之前（design/visual.md 5.2）。
     #[serde(default)]
@@ -314,6 +315,38 @@ fn one() -> f32 {
 pub struct LayoutRule {
     /// 两张相邻的卡之间想要的距离：力导向的理想边长、聚焦一圈的间距。
     pub spacing: f64,
+    /// 树形摆放（演示库）相邻两格的步长 [横, 竖]：横向要让标签级（屏幕像素固定）的胶囊在最小缩放下也不相碰。
+    pub tree: [f64; 2],
+}
+
+/// [tree]：树的配色（design/visual.md「树的配色」）。每个顶层分支按顺序取一个色板，后代继承；
+/// 中心主题 / 分支 / 后代各一层差异，盖在区域覆盖之后、实例覆盖之前。
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TreeRule {
+    pub tints: Vec<String>,
+    pub root: TreeRole,
+    pub branch: TreeRole,
+    pub leaf: TreeRole,
+}
+
+/// 一种位置在三级上各自的差异（点级只换色板时什么都不用写）。
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct TreeRole {
+    pub dot: NodePatch,
+    pub label: NodePatch,
+    pub card: NodePatch,
+}
+
+impl TreeRole {
+    pub fn get(&self, lod: Lod) -> &NodePatch {
+        match lod {
+            Lod::Dot => &self.dot,
+            Lod::Label => &self.label,
+            Lod::Card => &self.card,
+        }
+    }
 }
 
 /// [edge]：预算、聚合线，和每种关系一段 [edge.<名>]。
@@ -324,6 +357,9 @@ pub struct Edges {
     pub budget: f32,
     /// 鼠标离建议线多近（屏幕像素）算悬停在线上，出确认 / 拒绝按钮。
     pub hover: f32,
+    /// 折线拐角的圆角半径、拐弯处离终点多远（世界单位，跟着缩放）。
+    pub corner: f32,
+    pub stub: f32,
     pub bundle: Bundle,
     /// [edge.status.<名>]：关系状态（suggested……）盖在类型样式上的差异；confirmed 不用写。
     #[serde(default)]
@@ -379,19 +415,21 @@ pub struct Bundle {
 impl Theme {
     /// 某一级上节点的样子。皮肤：功能的默认 → 区域 → 实例，后者盖前者（design/visual.md）。
     /// 样式层的顺序（design/visual.md）：全局 [node.<lod>] → 皮肤 [skin.<名>.<lod>] → 功能 [kind.<名>.<lod>]
-    /// → 区域覆盖 → 实例覆盖 → 节点状态 [status.<名>] → 各个交互状态（hover……）。
+    /// → base（区域覆盖、树的配色）→ 实例覆盖 → 节点状态 [status.<名>] → 各个交互状态（hover……）。
     /// status 是节点状态名（draft……），按 [status.<名>] 盖在实例覆盖之后。
-    pub fn look(&self, lod: Lod, kind: &str, region: Option<&NodePatch>, instance: Option<&NodePatch>, status: Option<&str>, states: &[&str]) -> Look<'_> {
-        let chosen = [region, instance].into_iter().flatten().filter_map(|p| p.skin.as_deref()).last();
+    pub fn look(&self, lod: Lod, kind: &str, base: &[&NodePatch], instance: Option<&NodePatch>, status: Option<&str>, states: &[&str]) -> Look<'_> {
+        let chosen = base.iter().copied().chain(instance).filter_map(|p| p.skin.as_deref()).last();
         let default = self.kind.get(kind).map(|k| k.skin.as_str());
         // 写错的皮肤名不报错，退回功能的默认皮肤，再退回 card（load 时已保证 card 存在）。
         let skin = [chosen, default, Some("card")].into_iter().flatten().find_map(|n| self.skin.get(n)).expect("主题里有 card 皮肤");
         let skin_layer = levels(lod, &skin.dot, &skin.label, &skin.card);
         let kind_layer = self.kind.get(kind).and_then(|k| levels(lod, &k.dot, &k.label, &k.card));
         let status = status.and_then(|s| self.status.get(s));
-        let layers = [Some(self.node.get(lod)), skin_layer, kind_layer, region, instance, status]
+        let layers = [Some(self.node.get(lod)), skin_layer, kind_layer]
             .into_iter()
             .flatten()
+            .chain(base.iter().copied())
+            .chain([instance, status].into_iter().flatten())
             .chain(states.iter().filter_map(|s| self.state.get(*s)));
         Look { style: self.resolve(layers), skin }
     }

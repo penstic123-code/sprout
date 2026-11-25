@@ -31,7 +31,7 @@ use crate::{
     edge_bar::{self, EdgeBar},
     chat::{ChatPane, Intent},
     edit::{self, Edit},
-    ink_bar::InkBar,
+    ink_bar::{self, InkBar},
     sketch::{Done, Sketcher},
     egui_layer::Egui,
     interact::{Action, Interact},
@@ -326,7 +326,7 @@ impl App {
         true
     }
 
-    /// 左键按下：交给手势；双击在卡片级别才有效（点和标签太小，没法在上面写字）。
+    /// 左键按下：交给手势；双击卡片编辑只在卡片级别有效（点和标签太小，没法在上面写字），双击空白处哪一级都能建卡。
     /// 聚焦中只能点这一圈里的卡接着聚焦（不拖、不框选、不建卡：聚焦从不改动保存的位置）。
     fn press(&mut self) {
         let Some(l) = self.live.as_mut() else { return };
@@ -355,7 +355,7 @@ impl App {
         let action = l.gesture.press(p, l.shift, &l.board, &l.view, Instant::now());
         let card = l.board.lod() == kb_theme::Lod::Card;
         match action {
-            Some(Action::Create(pos)) if card => self.create_at(pos),
+            Some(Action::Create(pos)) => self.create_at(pos),
             Some(Action::Edit(inst)) if card => self.start_edit(inst),
             _ => {}
         }
@@ -414,8 +414,15 @@ impl App {
         self.bar.search.close();
     }
 
-    /// 建好后（Applied 回来时）进入编辑。
+    /// 建好后（Created 回来时）进入编辑。不在卡片级别时先把镜头拉近到卡片级、对准新卡，好在上面写字。
     fn create_at(&mut self, pos: [f64; 2]) {
+        let card = self.theme.lod.label_to_card;
+        if let Some(l) = self.live.as_mut()
+            && l.board.lod() != kb_theme::Lod::Card
+        {
+            l.view.zoom = card * 1.5;
+            l.view.center_on(pos);
+        }
         _ = self.send(Request::Create(pos));
     }
 
@@ -471,7 +478,7 @@ impl App {
         }
         let canvas_here = self.region_here();
         let side = self.side_width() as f32;
-        let (out, send_key, bar_out) = {
+        let (out, send_key, bar_out, new_card) = {
             let Some(l) = self.live.as_mut() else { return };
             let now = l.start.elapsed().as_secs_f64();
             let pane = &mut self.pane;
@@ -524,8 +531,12 @@ impl App {
             self.ink.frame(&mut ink_ui, &self.theme, side, [l.view.size[0] as f32, l.view.size[1] as f32], dpr, self.sketch.tool);
             let ink_out = ink_ui.finish();
             self.ink.ui = ist;
-            if let Some(t) = self.ink.picked(&ink_out.events) {
-                self.sketch.tool = t;
+            let mut new_card = None;
+            match self.ink.handle(&ink_out.events) {
+                Some(ink_bar::Intent::Tool(t)) => self.sketch.tool = t,
+                // 新建卡片：放在白板露出来的部分（聊天栏右边）的正中间。
+                Some(ink_bar::Intent::NewCard) => new_card = Some(l.view.to_world([(side as f64 + l.view.size[0]) / 2.0, l.view.size[1] / 2.0])),
+                None => {}
             }
             let grab = std::mem::take(&mut bar.search.grab);
 
@@ -562,8 +573,11 @@ impl App {
                     self.pending += 1;
                 }
             }
-            (out, send_key, bar_out)
+            (out, send_key, bar_out, new_card)
         };
+        if let Some(pos) = new_card {
+            self.create_at(pos);
+        }
         for it in self.bar.handle(&bar_out.events) {
             match it {
                 board_bar::Intent::Pick(node) => self.jump(node),
