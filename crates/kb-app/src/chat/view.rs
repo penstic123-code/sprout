@@ -139,16 +139,16 @@ fn status_mark(ai: &super::AiInfo, status: Option<&kb_ai::Status>) -> Option<Str
     ai.fake.then(|| "假模型".into())
 }
 
-/// 设置面板：一行密钥（框里是 egui 的密码输入，旁边存 / 清），一行模型（菜单），一行每日整理的时间（菜单）。返回密钥输入框的位置和面板下边。
+/// 设置面板：一行密钥（框里是 egui 的密码输入，旁边存 / 清），两行模型（聊天、例行活，菜单），一行每日整理的时间（菜单）。返回密钥输入框的位置和面板下边。
 fn settings_panel(ui: &mut Ui, theme: &Theme, area: Rect, d: f32, ai: &super::AiInfo) -> (Rect, f32) {
     let menu = theme.ui_style("menu", &[]);
     let input = theme.ui_style("input", &[]);
     let m = menu.padding * d * 2.0;
     let row = input.size[1] * d;
-    let rect = [area[0], area[1], area[2], area[1] + 3.0 * row + 4.0 * m];
+    let rect = [area[0], area[1], area[2], area[1] + 4.0 * row + 5.0 * m];
     ui.surface(id("settings-panel"), rect, "menu");
     let btn = ui.size("chat_tool_button");
-    let rows = layout::stack(rect, Stack { axis: Axis::Column, gap: m, padding: m }, &[Item::Fixed(row), Item::Fixed(row), Item::Fixed(row)]);
+    let rows = layout::stack(rect, Stack { axis: Axis::Column, gap: m, padding: m }, &[Item::Fixed(row); 4]);
 
     let cells = layout::stack(rows[0], Stack { axis: Axis::Row, gap: m / 2.0, padding: 0.0 }, &[Item::Grow(1.0), Item::Fixed(btn[0]), Item::Fixed(btn[0])]);
     ui.surface(id("key-frame"), cells[0], "input");
@@ -160,18 +160,25 @@ fn settings_panel(ui: &mut Ui, theme: &Theme, area: Rect, d: f32, ai: &super::Ai
     ui.icon_button_as(id("key-save"), centered(cells[1]), Icon::Check, "chat_tool_button", Flags::default());
     ui.icon_button_as(id("key-clear"), centered(cells[2]), Icon::Close, "chat_tool_button", Flags { selected: false, disabled: ai.key_tail.is_none() });
 
-    let names: Vec<&str> = ai.choices.iter().map(String::as_str).collect();
-    let current = ai.choices.iter().position(|c| *c == ai.model);
     let h = ui.size("button")[1];
+    let shown: Vec<String> = ai.choices.iter().map(|c| format!("聊天 {c}")).collect();
+    let names: Vec<&str> = shown.iter().map(String::as_str).collect();
+    let current = ai.choices.iter().position(|c| *c == ai.model);
     let y = (rows[1][1] + rows[1][3] - h) / 2.0;
     ui.menu(id("model"), [rows[1][0], y, rows[1][2], y + h], &names, current, false);
+
+    let shown: Vec<String> = ai.choices.iter().map(|c| format!("例行 {c}")).collect();
+    let names: Vec<&str> = shown.iter().map(String::as_str).collect();
+    let current = ai.choices.iter().position(|c| *c == ai.routine);
+    let y = (rows[2][1] + rows[2][3] - h) / 2.0;
+    ui.menu(id("routine-model"), [rows[2][0], y, rows[2][2], y + h], &names, current, false);
 
     let times = crate::ai::organize_choices(&ai.organize);
     let shown: Vec<String> = times.iter().map(|t| if t.is_empty() { "整理 关闭".to_string() } else { format!("整理 {t}") }).collect();
     let names: Vec<&str> = shown.iter().map(String::as_str).collect();
     let current = times.iter().position(|t| *t == ai.organize);
-    let y = (rows[2][1] + rows[2][3] - h) / 2.0;
-    ui.menu(id("organize"), [rows[2][0], y, rows[2][2], y + h], &names, current, false);
+    let y = (rows[3][1] + rows[3][3] - h) / 2.0;
+    ui.menu(id("organize"), [rows[3][0], y, rows[3][2], y + h], &names, current, false);
     (key, rect[3])
 }
 

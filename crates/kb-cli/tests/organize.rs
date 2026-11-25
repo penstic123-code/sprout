@@ -13,7 +13,8 @@ use serde_json::json;
 #[test]
 fn organize_confirms_suggests_and_undoes_as_one() {
     let dir = common::temp("organize");
-    let engine = Arc::new(Engine::new(Arc::new(Vault::open(&dir).unwrap()), kb_command::Settings::load(None).unwrap()));
+    let vault = Arc::new(Vault::open(&dir).unwrap());
+    let engine = Arc::new(Engine::new(vault.clone(), kb_command::Settings::load(None).unwrap()));
     let user = Ctx::new(Actor::User);
     for t in ["甲", "乙"] {
         engine.exec("create", json!({ "title": t, "body": "草稿" }), &user).unwrap();
@@ -21,9 +22,12 @@ fn organize_confirms_suggests_and_undoes_as_one() {
     let before = engine.store().snapshot();
     let settings = Settings::load(Some(&dir)).unwrap();
 
-    let r = organize(engine.clone(), Arc::new(FakeOrganize), &settings, &std::sync::atomic::AtomicBool::new(false)).unwrap();
+    let r = organize(engine.clone(), Arc::new(FakeOrganize), Arc::new(FakeOrganize), &settings, &std::sync::atomic::AtomicBool::new(false)).unwrap();
     assert_eq!(r.status, Status::Finished);
     assert_eq!((r.confirmed, r.suggested), (2, 1));
+    // 第一步（草稿转正）用量记成 routine，不再是 "organize"；第二步记成 hard 见 organize_split.rs。
+    let tasks: Vec<String> = vault.usage(1).unwrap().into_iter().map(|u| u.task).collect();
+    assert_eq!(tasks, ["routine"]);
 
     let snap = engine.store().snapshot();
     assert!(snap.nodes.values().all(|n| n.status == NodeStatus::Confirmed));
@@ -41,6 +45,6 @@ fn organize_confirms_suggests_and_undoes_as_one() {
     let after = engine.store().snapshot();
     assert_eq!(after.nodes, before.nodes);
     assert_eq!(after.relations, before.relations);
-    drop(engine);
+    drop((engine, vault));
     common::remove(dir);
 }

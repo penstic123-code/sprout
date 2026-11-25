@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use crate::{
     organize_agenda::HEAD,
     provider::{ModelError, ModelEvent, ModelProvider, Stop, TurnRequest},
-    providers::{call, text},
+    providers::{call, fake::estimate, text},
 };
 
 pub struct FakeOrganize;
@@ -63,11 +63,15 @@ impl ModelProvider for FakeOrganize {
             }
             _ => vec![],
         };
-        if events.is_empty() {
-            emit(text(if opener.starts_with(HEAD) { "去重和主题看完了，大改动等你确认。" } else { "草稿已转正，相近的卡提议了关系。" }));
-            return Ok(Stop::EndTurn);
-        }
+        // 和 Fake 一样发一个粗估的用量，离线时整理两步的用量表也有数可看。
+        let (events, stop) = if events.is_empty() {
+            (vec![text(if opener.starts_with(HEAD) { "去重和主题看完了，大改动等你确认。" } else { "草稿已转正，相近的卡提议了关系。" })], Stop::EndTurn)
+        } else {
+            (events, Stop::ToolUse)
+        };
+        let output = events.iter().map(|e| format!("{e:?}").len()).sum::<usize>();
         events.into_iter().for_each(&mut *emit);
-        Ok(Stop::ToolUse)
+        emit(ModelEvent::Usage(estimate(req, output)));
+        Ok(stop)
     }
 }

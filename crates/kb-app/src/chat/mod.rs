@@ -228,9 +228,10 @@ impl ChatPane {
                     self.links.close();
                 } else if id == view::id("link-preview").part("title") {
                     todo.extend(self.links.close().map(Intent::Jump));
-                } else if id == view::id("model") {
+                } else if id == view::id("model") || id == view::id("routine-model") {
+                    let task = if id == view::id("model") { kb_ai::Task::Chat } else { kb_ai::Task::Routine };
                     if let Some(m) = self.ai.choices.get(i) {
-                        todo.push(Intent::Send(Request::SetModel(m.clone())));
+                        todo.push(Intent::Send(Request::SetModel(task, m.clone())));
                     }
                 } else if id == view::id("organize") {
                     if let Some(t) = ai::organize_choices(&self.ai.organize).get(i) {

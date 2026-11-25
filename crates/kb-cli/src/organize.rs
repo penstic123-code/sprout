@@ -3,7 +3,7 @@
 
 use std::{path::Path, sync::Arc};
 
-use kb_ai::{organize, providers, Settings};
+use kb_ai::{organize, providers, Settings, Task};
 use kb_command::Engine;
 
 pub fn run(vault: &Path, engine: Arc<Engine>, args: &[String]) -> Result<(), String> {
@@ -13,8 +13,8 @@ pub fn run(vault: &Path, engine: Arc<Engine>, args: &[String]) -> Result<(), Str
         _ => return Err("用法：kb <知识库文件夹> organize [--model claude]".into()),
     };
     let settings = Settings::load(Some(vault))?;
-    let provider = providers::make(model, &settings).ok_or_else(|| format!("没有这个模型：{model}"))?;
-    let r = organize(engine, Arc::from(provider), &settings, &std::sync::atomic::AtomicBool::new(false))?;
+    let make = |task| providers::make(model, &settings, task).map(Arc::from).ok_or_else(|| format!("没有这个模型：{model}"));
+    let r = organize(engine, make(Task::Routine)?, make(Task::Hard)?, &settings, &std::sync::atomic::AtomicBool::new(false))?;
     println!("{}\n[状态] {}  转正 {} 张，提议 {} 条关系，{} 个操作（倒着撤销：{}）", r.summary, r.status, r.confirmed, r.suggested, r.ops.len(), r.ops.iter().rev().cloned().collect::<Vec<_>>().join(" "));
     Ok(())
 }

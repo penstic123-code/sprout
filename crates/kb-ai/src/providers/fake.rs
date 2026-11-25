@@ -70,7 +70,7 @@ impl Fake {
 }
 
 /// 假模型的用量：按字节数粗估（约 4 字节一个 token），不算缓存。只为离线时用量表和压缩的触发有数可看。
-fn estimate(req: &TurnRequest, output_bytes: usize) -> Tokens {
+pub(super) fn estimate(req: &TurnRequest, output_bytes: usize) -> Tokens {
     let input = req.system.len() + format!("{:?}{:?}", req.tools, req.history).len();
     Tokens { input: (input / 4) as u64, output: (output_bytes / 4) as u64, ..Tokens::default() }
 }

@@ -22,24 +22,43 @@ instant_suggest_min = 0.7
 # 缓存多久："5m"（默认，一轮工具循环里每次请求都续上）或 "1h"（写入贵一倍，用户常隔 5 到 60 分钟才回话时才划算）。
 ttl = "5m"
 
+# Claude 的连接设置，三种任务共用；每种任务的模型在下面 [model.claude.task.*]（design/tokens.md 第 5 节）。
 [model.claude]
-model = "claude-opus-5-5"
 # 设置面板里可选的模型。
-choices = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"]
+choices = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]
 base_url = "https://api.anthropic.com"
 api_version = "2026-10-21"
-# 每轮最大输出 token。
-max_output_tokens = 16000
 # 一次请求从发出到流读完的总时限，秒；到了就结束并报超时。
 timeout_secs = 300
 # 发出请求后等服务器回响应头的时限，秒（模型开始回答之前）；已含在总时限内。网络很慢时调大。
 header_wait_secs = 60
 # 等待期间每隔多少秒醒来看一眼有没有取消：取消最晚这么久后断开连接、线程退出。只是醒来的间隔，不限制等多久。
 cancel_poll_secs = 3
+
+# 聊天。设置面板的"聊天模型"改这里的 model。
+[model.claude.task.chat]
+model = "claude-sonnet-5-5"
 # 思考深度：low / medium / high / xhigh / max。
 effort = "medium"
+# 每轮最大输出 token。
+max_output_tokens = 16000
 # 被安全分类器拒绝时让服务器改用备用模型重跑。
 fallbacks = true
+
+# 整理第二步：去重、过时、主题命名，会改结构的判断。只在 settings.toml 里改，界面不给选择。
+[model.claude.task.hard]
+model = "claude-opus-5-5"
+effort = "medium"
+max_output_tokens = 16000
+fallbacks = true
+
+# 整理第一步（草稿转正、建议、放置）、压缩摘要、要点。设置面板的"例行活模型"改这里的 model。
+[model.claude.task.routine]
+model = "claude-haiku-5-5"
+effort = "low"
+max_output_tokens = 8000
+# Haiku 5.5 没有服务器端备用模型；换成别的模型时再打开。
+fallbacks = false
 
 [model.fake]
 

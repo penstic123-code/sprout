@@ -1,7 +1,7 @@
 //! AI 后端（chat-ai.md、extending.md）：模型接入注册表、会话循环、由命令注册表生成的工具定义、`embed`、密钥存取。
 //! 只依赖 kb-domain 和 kb-command；存储经 `kb_command::Engine`，不认识 kb-store，也不画界面。
 //!
-//! 用法：`Settings::load(Some(vault))` -> `providers::make(&settings.ai.provider, &settings)` -> `Chat::new` -> `Chat::start`，
+//! 用法：`Settings::load(Some(vault))` -> `providers::make(&settings.ai.provider, &settings, Task::Chat)` -> `Chat::new` -> `Chat::start`，
 //! 然后读 `TurnHandle::events`（最后一个事件一定是 `Done(Status)`）。
 
 mod board_context;
@@ -27,5 +27,5 @@ pub use organize_waiting::{waiting, Waiting};
 pub use organize_due::{due, last_run, mark_run};
 pub use pivot_map::{affinity, build as pivot_map, PivotMap};
 pub use session::{Chat, TurnHandle};
-pub use settings::{OrganizeSettings, PivotSettings, Settings, UsageSettings};
+pub use settings::{OrganizeSettings, PivotSettings, Settings, Task, UsageSettings};
 pub use tools::EMBED;
