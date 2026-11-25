@@ -215,7 +215,7 @@ pub fn map(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
         let open_at = {
             let mut probe = Board::new(space);
             probe.frame(snap, &local_view(snap, None, path[1], size, 1.0), &theme, &plain(None), 0.0);
-            let sp = probe.spaces().expect("离屏当场建好缓存");
+            let sp = &probe.drawn().expect("离屏当场建好缓存").spaces;
             let inner = path[1].and_then(|id| sp.at.get(&id)).and_then(|&k| sp.items[k].frame).map(|f| &sp.spaces[f]);
             let k = space.geometry.scale;
             match inner {

@@ -1,5 +1,5 @@
 //! 整窗截图（chat_shots.rs 调用，进 `--shots` 那一组，放 full/）：聊天栏、白板、右上角工具条、顶部面包屑画在同一张图里。
-//! 每一帧的步骤和窗口共用一份（frame.rs）：收预览、相机飞一步、白板画、按白板报的进出换坐标系、聊天栏 / 工具条 / 面包屑各画各的，合成一张。
+//! 每一帧的步骤和窗口共用一份（白板这一块 stage.rs、三层 kb-ui layers.rs）：收预览、相机飞一步、白板画、按白板报的进出换坐标系、聊天栏 / 工具条 / 面包屑各画各的，合成一张。
 //! 窗口里"要预览的历史版本"是发给命令线程的，这里当场向命令层取。
 //! 四个场景：根空间、进一层框（带面包屑）、树状图、聚焦；每个两种窗口。
 
@@ -7,17 +7,17 @@ use std::{collections::HashSet, sync::Arc, time::Duration};
 
 use kb_command::Engine;
 use kb_domain::{Id, Snapshot};
-use kb_scene::{Board, DrawList, Viewport, cull::{Cull, Job}};
+use kb_scene::{Board, DrawList, cull::{Cull, Job}};
 use kb_theme::Theme;
 use kb_ui::Input;
 
 use crate::{
     board_bar::Bar,
-    camera::Camera,
     chat::ChatPane,
     crumbs::Crumbs,
-    frame::{self, Rig},
+    layers::{self, Pass, stack},
     shots::{SIZES, Shooter, plain},
+    stage::{self, Stage},
 };
 
 /// 一个窗口：和 window.rs 的 Live + App 里画画面要用的那些。
@@ -25,12 +25,10 @@ struct Win<'a> {
     theme: &'a Theme,
     engine: &'a Engine,
     cull: &'a Arc<Cull>,
-    board: Board,
-    camera: Camera,
+    stage: Stage,
     bar: Bar,
     crumbs: Crumbs,
     pane: ChatPane,
-    view: Viewport,
     selected: HashSet<Id>,
     now: f64,
 }
@@ -61,7 +59,7 @@ pub fn run(s: &mut Shooter, theme: &Theme, engine: &Engine, snap: &Arc<Snapshot>
 
         let mut w = new();
         w.selected = [card].into();
-        let here = (w.board.space(), cull.spaces.config);
+        let here = (w.stage.board.space(), cull.spaces.config);
         w.bar.spot.enter(card, snap, theme, here);
         w.fit_shown();
         w.shoot(s, &format!("full/{tag}-focus"));
@@ -70,27 +68,28 @@ pub fn run(s: &mut Shooter, theme: &Theme, engine: &Engine, snap: &Arc<Snapshot>
 
 impl<'a> Win<'a> {
     fn new(theme: &'a Theme, engine: &'a Engine, cull: &'a Arc<Cull>, pane: ChatPane, (w, h, dpr): (u32, u32, f64)) -> Self {
-        let mut board = Board::new(cull.spaces.config).background();
-        board.install(cull.clone());
-        let view = frame::start_view(theme, &cull.snap, dpr, [w as f64, h as f64]);
-        Win { theme, engine, cull, board, camera: Camera::default(), bar: Bar::default(), crumbs: Crumbs::default(), pane, view, selected: HashSet::new(), now: 0.0 }
+        let mut stage = Stage::new(Board::new(cull.spaces.config).background(), stage::start_view(theme, &cull.snap, dpr, [w as f64, h as f64]));
+        stage.install(cull.clone());
+        Win { theme, engine, cull, stage, bar: Bar::default(), crumbs: Crumbs::default(), pane, selected: HashSet::new(), now: 0.0 }
     }
 
     fn side(&self) -> f64 {
-        frame::side_width(self.theme, self.pane.folded, self.view.dpr)
+        layers::side_width(self.theme, self.pane.folded, self.stage.view.dpr)
     }
 
     /// 一帧：返回合成好的绘制清单。
     fn step(&mut self) -> DrawList {
         let (snap, config) = (&self.cull.snap, self.cull.spaces.config);
         let theme = self.theme;
-        let mut rig = Rig { board: &mut self.board, camera: &mut self.camera, view: &mut self.view, bar: &mut self.bar, crumbs: &mut self.crumbs, pane: &mut self.pane };
-        frame::before(&mut rig, Some(self.cull), snap, config, theme, self.now, false);
-        let ui = kb_scene::Ui { selected: &self.selected, focus: rig.bar.view(), ..plain(None) };
-        let frame = rig.board.frame(snap, rig.view, theme, &ui, self.now);
-        let job = frame::after(&mut rig, Some(self.cull), frame.enter, frame.exit);
-        assert!(job.is_none(), "快照没变，白板不会要重建缓存");
-        let p = frame::panels(&mut rig, snap, theme, &Input::default(), self.now, self.selected.len() == 1, &[], false);
+        self.pane.previews.poll();
+        self.pane.previews.set_space(config);
+        self.stage.begin(self.bar.shown(), self.now, false, theme);
+        self.bar.poll(snap, theme, (self.stage.board.space(), config));
+        let ui = kb_scene::Ui { selected: &self.selected, focus: self.bar.view(), ..plain(None) };
+        let frame = self.stage.draw(snap, theme, &ui, self.bar.shown(), self.now);
+        let input = Input::default();
+        let pass = Pass { theme, input: &input, dpr: self.stage.view.dpr as f32, now: self.now, reduced: false };
+        let mut p = layers::panels(&pass, &mut self.pane, &mut self.bar, &mut self.crumbs, snap, &self.stage.view, self.stage.camera.path(), self.selected.len() == 1, &[]);
         // 要预览的历史版本：窗口里发给命令线程，这里当场向命令层取（白板预览、组件卡）。
         for (region, rev) in self.pane.previews.take_wanted() {
             self.pane.previews.loaded(region, rev, crate::ops::canvas_at(self.engine, region, rev));
@@ -99,8 +98,8 @@ impl<'a> Win<'a> {
             self.pane.previews.loaded_card(id, rev, crate::ops::component_at(self.engine, id, rev));
         }
         let mut list = frame.list;
-        for out in [p.out, p.bar_out, p.crumb_out] {
-            list.items.extend(out.list.items);
+        for out in [&mut p.out, &mut p.bar_out, &mut p.crumb_out] {
+            stack(&mut list, out);
         }
         self.now += 1.0 / 60.0;
         list
@@ -111,7 +110,7 @@ impl<'a> Win<'a> {
         let end = self.now + 2.0;
         loop {
             self.step();
-            let busy = self.camera.flying() || self.bar.busy() || self.pane.previews.busy() || self.pane.links.busy();
+            let busy = self.stage.camera.flying() || self.bar.busy() || self.pane.previews.busy() || self.pane.links.busy();
             if busy {
                 std::thread::sleep(Duration::from_millis(2));
             } else if self.now >= end {
@@ -125,21 +124,21 @@ impl<'a> Win<'a> {
         self.settle();
         let at: Vec<[f64; 2]> = self.bar.view().expect("临时位置排好了").at.values().copied().collect();
         let left = self.side();
-        crate::shots::fit_points(&mut self.view, at, 200.0, left);
+        crate::shots::fit_points(&mut self.stage.view, at, 200.0, left);
         // 镜头变了，缩放级别的过渡要重新走完。
         self.settle();
     }
 
     /// 双击框：飞进去（飞完才返回）。
     fn fly_in(&mut self, frame: Id) {
-        let area = [self.side(), 0.0, self.view.size[0], self.view.size[1]];
-        self.camera.fly_in(frame, &self.view, &self.cull.snap, &self.cull.spaces, area, self.bar.shown(), self.now, self.theme);
+        let area = [self.side(), 0.0, self.stage.view.size[0], self.stage.view.size[1]];
+        self.stage.fly_in(frame, area, self.bar.shown(), self.now, self.theme);
         self.settle();
     }
 
     /// 拍一张：场景函数已经把画面带到位，这里只画最后一帧。
     fn shoot(&mut self, s: &mut Shooter, name: &str) {
         let list = self.step();
-        s.save(name, &list, [self.view.size[0] as u32, self.view.size[1] as u32]);
+        s.save(name, &list, [self.stage.view.size[0] as u32, self.stage.view.size[1] as u32]);
     }
 }

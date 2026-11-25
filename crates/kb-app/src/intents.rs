@@ -1,0 +1,97 @@
+//! 白板页面各层画完后的意图分发：调色盘、手绘工具条、建议线按钮、提议按钮、面包屑、右上角工具条（搜索、聚焦、树状图）、聊天栏。
+//! 每层只报"点了什么"（各自的 handle），这里把它变成命令、镜头动作或页面状态的改动。
+
+use kb_scene::Viewport;
+use kb_theme::Theme;
+use kb_ui::Output;
+
+use crate::{
+    board_bar,
+    board_page::BoardPage,
+    chat::Intent,
+    edge_bar, ink_bar,
+    nav::region_here,
+    ops::Request,
+    page::{Cx, Outbox},
+};
+
+impl BoardPage {
+    /// 工具层刚画完、egui 还没画时：调色盘点了一块（选中的卡，不含框，一起改，一次动作），手绘工具条换了工具。
+    /// 返回"新建卡片"要放的位置：白板露出来的部分（聊天栏 side 右边）的正中间。
+    pub fn tool_intents(&mut self, out: &mut Outbox, edge_out: &Output, ink_out: &Output, side: f32, view: &Viewport, theme: &Theme) -> Option<[f64; 2]> {
+        if let Some(edit) = self.paint.handle(&edge_out.events, theme) {
+            out.send(Request::Restyle { ids: self.paint.targets().clone(), edit });
+        }
+        match self.ink.handle(&ink_out.events, theme, &self.sketch) {
+            Some(ink_bar::Intent::NewCard) => return Some(view.to_world([(side as f64 + view.size[0]) / 2.0, view.size[1] / 2.0])),
+            Some(pick) => self.sketch.pick(pick),
+            None => {}
+        }
+        None
+    }
+
+    /// 这一帧画完后：建议线、提议、面包屑、新建卡、工具条、搜索、要预览的历史版本、聊天栏。crumbs：面包屑有几段。
+    #[allow(clippy::too_many_arguments)]
+    pub fn intents(&mut self, cx: &mut Cx, out: &Output, send_key: bool, bar_out: &Output, crumb_out: &Output, crumbs: usize, edge_out: &Output, new_card: Option<[f64; 2]>) {
+        if let Some(it) = self.edges.handle(&edge_out.events) {
+            let (s, confirm) = match it {
+                edge_bar::Intent::Confirm(s) => (s, true),
+                edge_bar::Intent::Reject(s) => (s, false),
+            };
+            cx.out.send(Request::Restate { from: s.from, to: s.to, ty: s.ty, confirm });
+        }
+        if let Some((key, accept)) = self.props.handle(&edge_out.events) {
+            cx.out.send(Request::resolve(key, accept));
+        }
+        if let Some(level) = self.crumbs.handle(&crumb_out.events, crumbs.saturating_sub(1)) {
+            self.fly_out(cx, level);
+        }
+        if let Some(pos) = new_card {
+            self.create_at(cx, pos);
+        }
+        for it in self.bar.handle(&bar_out.events) {
+            match it {
+                board_bar::Intent::Pick(node) => self.jump(cx, node),
+                board_bar::Intent::Focus => self.toggle_focus(cx),
+                board_bar::Intent::Back => {
+                    let h = Self::here(cx);
+                    self.bar.spot.back(cx.snap, cx.theme, h);
+                }
+                board_bar::Intent::Depth(n) => {
+                    self.bar.spot.depth = n;
+                    let h = Self::here(cx);
+                    self.bar.spot.refresh(cx.snap, cx.theme, h);
+                }
+                board_bar::Intent::Filter(n) => {
+                    self.bar.spot.filter = n;
+                    let h = Self::here(cx);
+                    self.bar.spot.refresh(cx.snap, cx.theme, h);
+                }
+            }
+        }
+        if let Some(q) = self.bar.search.due() {
+            cx.out.send(Request::Search(q));
+        }
+        for (region, rev) in self.pane.previews.take_wanted() {
+            cx.out.send(Request::Canvas { region, rev });
+        }
+        for (id, rev) in self.pane.previews.take_wanted_cards() {
+            cx.out.send(Request::Component { id, rev });
+        }
+        // 新对话的活跃区域只在真发消息时算（扫全部根实例）；聊天栏宽度按点之前的算。
+        let (side, snap) = (self.side_width(cx), cx.snap);
+        let stage = cx.live.as_deref().map(|l| &l.stage);
+        let intents = self.pane.handle(out, send_key, || stage.and_then(|s| region_here(snap, s, side)));
+        let any = !intents.is_empty() || !out.events.is_empty();
+        for it in intents {
+            match it {
+                Intent::Send(req) => _ = cx.out.send(req),
+                Intent::Focus(region) => self.focus_region(cx, region),
+                Intent::Jump(node) => self.jump(cx, node),
+            }
+        }
+        if let (true, Some(l)) = (any, cx.live.as_deref()) {
+            l.window.request_redraw();
+        }
+    }
+}
