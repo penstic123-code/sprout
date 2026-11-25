@@ -44,7 +44,7 @@ pub fn paint(p: &mut Painter, rect: Rect, s: &NodeStyle, fill: Rgba, misregister
     }
     // 纸纹压在底色上、内容下：纸本身的纤维和明暗不匀，字和画都在它上面。
     if grain {
-        p.grain(&path::round_rect(x0, y0, x1, y1, r), s.grain);
+        p.grain(&path::round_rect(x0, y0, x1, y1, r), s.grain, s.grain_max);
     }
     if s.edge.width > 0.0 {
         if s.edge.dash.is_solid() {

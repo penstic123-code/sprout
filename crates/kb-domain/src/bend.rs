@@ -14,7 +14,16 @@ pub struct Bend {
     pub at: [f32; 2],
 }
 
+/// at 每一项的绝对值上限（弦长的倍数）。弯过点离开两头四个弦长以上已经不是"弯一下"，画出来是一个出屏的大圈；
+/// 更要紧的是 1e39 这样的值在 f32 里成了无穷，JSON 存成 null，下次打开整张表读不回来、知识库打不开。
+pub const REACH: f32 = 4.0;
+
 impl Bend {
+    /// 能存的 at：两项都是有限数，且不超过 REACH。命令层收参数时用它挡住，表里就不会有读不回来的行。
+    pub fn fits(at: [f32; 2]) -> bool {
+        at.iter().all(|v| v.is_finite() && v.abs() <= REACH)
+    }
+
     /// 由关系的身份（两头和类型）算出的固定 id：表的主键、Change 的身份都是它。
     /// 不另发随机 id：同一条关系不论谁先写、写几次，都落在同一行上，撤销冲突检测才认得出是同一个对象。
     pub fn id_of(from: Id, to: Id, kind: &RelationKind) -> Id {

@@ -53,7 +53,7 @@
 ## 线
 
 - **几何线** `[pencil]`：参数全为 0，就是干净的标准线。纸边（`[node.card] edge`）、清单划掉那一笔、界面的框都走它。线宽 token `w_hair` / `w_line` / `w_bold`。选中的裁切线是实心细条。
-- **画的线** `[pencil.brush]`：粗细起伏、首尾收细、一点点抖动，宽 `[pencil] doodle_width`（图越大越粗）。插画、清单的方框和勾走它（kb-scene `Painter::brush`、`Painter::doodle`；`Pencil::drawn()` 把两组参数合成一支笔）。
+- **画的线** `[pencil.brush]`：粗细起伏、首尾收细、一点点抖动，宽 `[pencil] doodle_width`（图越大越粗）。插画、清单的方框和勾、稀疏关系的弧线、跨框的合并线走它（kb-scene `Painter::brush`、`Painter::doodle`；`Pencil::drawn()` 把两组参数合成一支笔）。
 - 圆角：纸一律 `r_paper` = 1（直角，边不发硬）。
 
 ## 纸卡片
@@ -75,7 +75,7 @@
 | 图片 | cover | 图是主体，铺满内容区，内边距就是冲印照片的白边；下面展示级手写标题；没有图时是一块 `card2` 空图位 | 无 |
 | 公式 | code | 等宽正文，左边 `card2` 行号栏 | 无 |
 | 主题 | pill | 直角纸条，展示级手写字 | 无 |
-| 分组 | stack | 叠着几张纸（收起的纸叠归嵌套空间包的 `[frame]`，[space.md](space.md)） | 无 |
+| 分组 | stack | 叠着几张纸：后面一两张整张的干净纸往右下错开一点、各自微歪，每张有纸边和贴面影（收起的纸叠是 `[frame] stack`，[space.md](space.md)） | 无 |
 
 **状态**：悬停上浮 1、环境影加深（`[state.hover] shadow2`）；选中同样的影子，加印刷品式的裁切线：每个角沿两条纸边的延长线各一短笔，在纸外、离纸角 `gap`，两笔不相交（`[state.selected] mark = { size = [每笔长, 线宽], gap }`）；草稿是纸边换虚线（`[status.draft] edge`）。
 

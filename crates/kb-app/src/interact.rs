@@ -36,14 +36,21 @@ enum Gesture {
     Marquee { start: [f64; 2], now: [f64; 2], base: HashSet<Id> },
     /// 按在连接点上：从 from 卡的 start（屏幕上的连接点）拖出一条线。
     Link { from: Id, start: [f64; 2], now: [f64; 2] },
-    /// 按在线的把手上：ends 是按下时两头卡片的中心（弯法的弦），now 是鼠标。
-    Bend { key: EdgeKey, ends: [Point; 2], start: [f64; 2], now: [f64; 2], moved: bool },
+    /// 按在线的把手上。ends 是两头卡片的中心（弯法的弦），grab 是曲线中点减去按下处，都是世界坐标：
+    /// 拖动中滚轮缩放、相机移动都不影响结果。曲线中点跟着鼠标平移（把手可能让开了批注，不在中点上）。start、now 是鼠标的屏幕位置。
+    Bend { key: EdgeKey, ends: [[f64; 2]; 2], grab: [f64; 2], start: [f64; 2], now: [f64; 2], moved: bool },
 }
 
 pub struct Interact {
     gesture: Gesture,
     pub selected: HashSet<Id>,
     last_click: Option<(Instant, [f64; 2])>,
+}
+
+/// 拖弯时曲线中点此刻的世界位置：鼠标换到世界坐标再加上按下时的 grab。
+fn through(view: &Viewport, now: [f64; 2], grab: [f64; 2]) -> [f64; 2] {
+    let w = view.to_world(now);
+    [w[0] + grab[0], w[1] + grab[1]]
 }
 
 fn dist(a: [f64; 2], b: [f64; 2]) -> f64 {
@@ -65,7 +72,7 @@ impl Interact {
         }
         let hit = board.top(pf);
         // 线的把手在卡外才算（线压在卡下面）。
-        let handle = board.handle_at(pf).filter(|_| hit.is_none());
+        let handle = board.handle_at(pf).filter(|_| hit.is_none() && board.lod() == Lod::Card);
         if self.last_click.take().is_some_and(|(t, q)| at - t <= DOUBLE_CLICK && dist(p, q) <= DOUBLE_SLOP) {
             self.gesture = Gesture::Idle;
             // 双击弯过的线的把手：回到自动走线。没弯过的线上双击照旧写批注。
@@ -98,7 +105,9 @@ impl Interact {
             }
             None if handle.is_some() => {
                 let line = handle.expect("刚判断过");
-                Gesture::Bend { key: EdgeKey::of(board.relation(line)), ends: line.ends, start: p, now: p, moved: false }
+                let world = |q: Point| view.to_world(q.map(f64::from));
+                let (through, at) = (world(line.through), view.to_world(p));
+                Gesture::Bend { key: EdgeKey::of(board.relation(line)), ends: line.ends.map(world), grab: [through[0] - at[0], through[1] - at[1]], start: p, now: p, moved: false }
             }
             None => {
                 let base = if shift { self.selected.clone() } else { HashSet::new() };
@@ -137,7 +146,10 @@ impl Interact {
     pub fn release(&mut self, shift: bool, view: &Viewport) -> Option<Action> {
         match std::mem::replace(&mut self.gesture, Gesture::Idle) {
             Gesture::Link { from, now, .. } => Some(Action::Link(from, now)),
-            Gesture::Bend { key, ends, now, moved: true, .. } => Some(Action::Bend(key, Some(Bend::offset(ends[0], ends[1], now.map(|v| v as f32))))),
+            Gesture::Bend { key, ends, grab, now, moved: true, .. } => {
+                let f = |q: [f64; 2]| q.map(|v| v as f32);
+                Some(Action::Bend(key, Some(Bend::offset(f(ends[0]), f(ends[1]), f(through(view, now, grab))))))
+            }
             Gesture::Drag { moved: true, start, now, .. } => {
                 let s = view.scale();
                 Some(Action::Move(self.selected.clone(), [(now[0] - start[0]) / s, (now[1] - start[1]) / s]))
@@ -174,9 +186,9 @@ impl Interact {
     }
 
     /// 正在拖弯的线和把手现在的屏幕位置（预览）；按下还没动时不算，线照旧。
-    pub fn bend(&self) -> Option<(&EdgeKey, Point)> {
+    pub fn bend(&self, view: &Viewport) -> Option<(&EdgeKey, Point)> {
         match &self.gesture {
-            Gesture::Bend { key, now, moved: true, .. } => Some((key, now.map(|v| v as f32))),
+            Gesture::Bend { key, grab, now, moved: true, .. } => Some((key, view.to_screen(through(view, *now, *grab)).map(|v| v as f32))),
             _ => None,
         }
     }

@@ -59,12 +59,21 @@ pub fn run(s: &mut Shooter, theme: &Theme) {
     // 流式中途用的假模型：一轮只吐半句话。
     let half = Arc::new(fake(Box::new(providers::Fake::new(vec![vec![providers::text("先看损失函数：它衡量预测和正确答案差多少，")]; SIZES.len()]))));
 
-    for size in SIZES {
-        let tag = format!("{}x{}", size.0, size.1);
+    // 一轮之后的聊天栏：存着的几条 + 这一轮的流式事件。
+    let after_turn = || {
         let mut pane = ChatPane { ai: ai.clone(), session: done.session.clone(), entries: done.entries.clone(), ..ChatPane::default() };
         for e in pane_events.iter().cloned() {
             pane.apply(e);
         }
+        // 嵌入的是这一轮刚结束时的版本，白板之后又改过：预览要画旧版，旧版由命令层取回（窗口里是命令线程做同一件事）。
+        let embedded = pane.entries.iter().find_map(|e| if let Entry::Canvas { rev, .. } = e { Some(*rev) } else { None }).expect("嵌入条目");
+        pane.previews.loaded(region, embedded, crate::ops::canvas_at(&engine, region, embedded));
+        pane
+    };
+
+    for size in SIZES {
+        let tag = format!("{}x{}", size.0, size.1);
+        let mut pane = after_turn();
         shoot(s, &snap, theme, size, &format!("chat-after-turn-{tag}"), &mut pane, &[]);
 
         // 嵌入历史：旧版（取回来的）和最新版并排；取回这一步和窗口里命令线程做的是同一件事（preview::past）。
@@ -98,11 +107,15 @@ pub fn run(s: &mut Shooter, theme: &Theme) {
         list.settings = true;
         shoot(s, &after_organize, theme, size, &format!("chat-settings-organize-{tag}"), &mut list, &[]);
     }
+
+    // 整窗：聊天栏 + 白板 + 工具条 + 面包屑，用一轮之后的快照。
+    crate::full_shots::run(s, theme, &engine, &snap, &after_turn);
 }
 
 /// 画一张：先静止一帧，依次做 steps 里的改动（每步一帧），最后等过渡走完再取一帧。
 pub fn shoot(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, size: (u32, u32, f64), name: &str, pane: &mut ChatPane, steps: &[fn(&mut ChatPane)]) {
-    let view = s.view(size, 0.8);
+    // 取景按这张快照：演示库和聊天用的临时库不是同一份，按 s.snap 取景白板会对着没有卡的地方。
+    let view = s.view_of(snap, size, 0.8);
     let dpr = size.2 as f32;
     let win = [size.0 as f32, size.1 as f32];
     let mut board = Board::new(crate::vault::default_space());
@@ -114,15 +127,22 @@ pub fn shoot(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, size: (u32, u
         if k >= 1 && k <= steps.len() {
             steps[k - 1](pane);
         }
-        let mut st = std::mem::take(&mut pane.ui);
-        let mut ui = Ui::new(theme, &mut st, &input, dpr, k as f64 * 2.0);
-        pane.frame(&mut ui, snap, theme, win, dpr, &[]);
-        items = ui.finish().list.items;
-        pane.ui = st;
-        // 标题匹配规则在后台线程里建：等它到了再往下拍，否则链接没画出来，点开第 0 个链接时规则还是空的。
-        while pane.links.busy() {
-            std::thread::sleep(std::time::Duration::from_millis(2));
-            pane.links.sync(snap);
+        // 嵌入的白板预览和标题匹配规则都在后台线程里算：等它们到了再补一帧，否则预览是空的、链接没画出来
+        // （点开第 0 个链接时规则还是空的）。窗口里是每帧收一次，这里等到没有在算的为止。
+        loop {
+            let mut st = std::mem::take(&mut pane.ui);
+            let mut ui = Ui::new(theme, &mut st, &input, dpr, k as f64 * 2.0);
+            pane.frame(&mut ui, snap, theme, win, dpr, &[]);
+            items = ui.finish().list.items;
+            pane.ui = st;
+            if !pane.links.busy() && !pane.previews.busy() {
+                break;
+            }
+            while pane.links.busy() || pane.previews.busy() {
+                std::thread::sleep(std::time::Duration::from_millis(2));
+                pane.links.sync(snap);
+                pane.previews.poll();
+            }
         }
     }
     let mut list = DrawList { background: base.background, items: base.items };

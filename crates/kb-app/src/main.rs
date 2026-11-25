@@ -40,6 +40,8 @@ mod proposal_shots;
 mod edit;
 mod egui_layer;
 mod fake;
+mod frame;
+mod full_shots;
 mod focus;
 mod ink_bar;
 mod interact;

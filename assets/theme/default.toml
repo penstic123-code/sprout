@@ -74,6 +74,8 @@ label_to_card = 0.62
 hysteresis    = 0.03
 # 远看的纸形（字看不清，[frame] readable）上，标签级的标题画成淡墨条：[浓度, 粗细占字号几成]。
 greek         = [0.42, 0.3]
+# 卡片标题小到 tiny 屏幕像素才换成淡墨条：在那之前是真的缩小版（字再小也是字，能按疏密、图认出卡）。
+tiny          = 3.5
 
 # 线分两类（visual-language.md「线」）：几何线（纸边、框、控件、细线）干净，没有抖动、出头、粗细起伏；
 # 画的线（插画、清单的方框和勾、想法卡标题下那一笔）在 [pencil.brush]，有笔压、首尾收细。kb-scene/src/pencil.rs 画两者。
@@ -164,6 +166,7 @@ fill2     = "$card2"
 accent    = "$red"
 fill_mode = "solid"
 grain     = "#1A19170B"
+grain_max = 1
 # 纸卡没有描边：一圈纸边细线（edge）+ 两层贴面影（接触影 shadow、环境影 shadow2）+ 扫描纸纹（grain）。stroke 留给草稿的虚线。
 stroke    = { color = "$ink", width = 0, dash = [] }
 edge      = { color = "$paper_edge", width = 0.75, dash = [] }
@@ -401,15 +404,20 @@ tree_space  = [150, 44]
 tree_gap    = 3
 tree_width  = 1
 tree_color  = "$ink2"
+# 弧线（关系弧线、合并线）细分：每段 arc_step 屏幕像素，段数夹在 arc_samples 之间（短线也够圆、长线不费）。
+arc_step    = 6
+arc_samples = [8, 64]
 # AI 提议、等用户确认的关系：同类型的颜色更淡、换成虚线。被拒绝的不画。
 [edge.status.suggested]
 alpha = 0.5
 dash  = [4, 4]
-# 跨框的关系在两个子项之间合成一条线（design/space.md 规则 4）：一条时 width 宽，条数每翻一倍加 grow；不写数字。
+# 跨框的关系在两个子项之间合成一条线（design/space.md 规则 4）：深墨的钢笔线（[pencil.brush] 的笔压、首尾收细），和关系线同一档细、微弯（bend）；
+# 粗细不随条数变，条数每翻一倍墨的透明度加 deepen；不写数字。
 [edge.bundle]
-color = "#1A191738"
-width = 1.5
-grow  = 1
+color  = "#1A1917D9"
+width  = 1
+deepen = 0.04
+bend   = 0.06
 [edge.reference]
 color  = "#1A191766"
 width  = 0.75
@@ -1130,9 +1138,11 @@ opacity = 0.32
 
 # 枢纽（design/space.md 规则 1–3、7）：和卡片同一种语言——纸白、墨黑、一点朱红，方角、细线不抖。
 # 展开是垫在卡下面的一张大垫纸（比桌面亮一档、比卡片暗，卡在上面亮出来），细线框；名字是左上角线外的一行小号宋体栏目名（ink2），不垫底、不压线。
-# 收起是这张卡自己的纸（卡片级的纸色、纸边、两层贴面影、纸纹，kb-scene sheet.rs）盖满框的位置，后面叠着几张错开、微歪的第二种纸（B），
-# 或只有一张纸（A：collapsed = "name"）；名字用卡片级的手写标题字，纸小写不下时用框名的小号宋体写在纸下（像图注，不比纸宽）；
-# 数量是右下角一个朱红宋体数字。字号、错开的距离是屏幕像素；错开的距离最多是纸短边的 spread 倍。
+# 收起是这张卡自己的纸（卡片级的纸色、纸边、两层贴面影、纸纹，kb-scene sheet.rs）盖满框的位置，后面压着几张整张的第二种纸（B），
+# 或只有一张纸（A：collapsed = "name"）。纸上是一张索引卡：手写名字、一条细墨线、子项标题一行一个（宋体墨色），
+# 放不下的最后一行是右对齐的朱红小字"还有 N 张"。字、pad、rule_gap 是世界单位，跟着纸缩放；名字不小于 name_min 屏幕像素，
+# 其余的字小到 [lod] tiny 换成淡墨条。后面的纸每张往 [右, 下] 错开 offset（纸的尺寸单位），最多纸短边的 spread 倍，
+# 各自歪 ±turn 度、不铺纸纹（露出的窄条是干净的纸边）。
 # readable：卡片级标题在屏幕上有这么多像素就算看得清——框里的看得清就展开，卡自己看不清就只画纸形（同一个数）。
 # enter / exit：框盖满视口且短边是视口的 enter 倍 → 进入；当前框缩到视口的 exit 倍以下 → 退出（相机换算归界面）。
 [frame]
@@ -1141,7 +1151,7 @@ dash       = [0, 0]
 stroke     = { color = "$ink4", width = 0.75 }
 hand       = false
 fill       = "#F4F4F1"
-label      = { size = 12, weight = 400, color = "$ink2", opacity = 1, line_height = 1.3, max_lines = 1, font = "$font_serif" }
+label      = { size = 13, weight = 400, color = "$ink", opacity = 1, line_height = 1.3, max_lines = 1, font = "$font_serif" }
 tab        = { pad = [0, 6] }
 readable   = 9
 hysteresis = 1.2
@@ -1149,7 +1159,7 @@ tall       = 33
 enter      = 1.15
 exit       = 0.35
 collapsed  = "stack"
-stack      = { back = "$card2", backs = 2, offset = 4, spread = 0.06, pad = 12, count = { size = 15, weight = 600, color = "$red", opacity = 1, line_height = 1, max_lines = 1, font = "$font_serif" } }
+stack      = { back = "$card2", backs = 2, offset = [3, 4], spread = 0.035, turn = 1.4, pad = 14, name_min = 13, rule = { color = "$ink", width = 0.75 }, rule_gap = 6, more_text = "还有 {} 张", tiny = 3, entry = { size = 11, weight = 400, color = "$ink", opacity = 1, line_height = 1.55, max_lines = 1, font = "$font_serif" }, more = { size = 10, weight = 400, color = "$red", opacity = 1, line_height = 1.55, max_lines = 1, font = "$font_serif" } }
 
 # 整理提的新主题（待确认）：在成员外面圈一个淡虚线框，不填色；确认 / 拒绝是 [ui.proposal_*] 两个小字按钮。
 [frame.proposal]

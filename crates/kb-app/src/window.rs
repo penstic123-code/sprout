@@ -35,6 +35,7 @@ use crate::{
     proposal_bar::ProposalBar,
     chat::{ChatPane, Intent},
     edit::{self, Edit, Editing},
+    frame::{self, Panels, Rig},
     ink_bar::{self, InkBar},
     sketch::{Done, Sketcher},
     egui_layer::Egui,
@@ -168,8 +169,7 @@ impl ApplicationHandler<Changed> for App {
         let window = Arc::new(el.create_window(attrs).expect("建窗口"));
         let surface = Surface::new(window.clone(), self.folder.clone());
         let [w, h] = surface.size();
-        let mut view = Viewport { pan: [0.0, 0.0], zoom: self.theme.view.zoom_start, dpr: window.scale_factor(), size: [w as f64, h as f64] };
-        view.center_on(crate::focus::home(&self.snap));
+        let view = frame::start_view(&self.theme, &self.snap, window.scale_factor(), [w as f64, h as f64]);
         let proxy = self.proxy.clone();
         kb_theme::watch(self.files.layers.clone(), move || {
             let _ = proxy.send_event(Changed::Theme);
@@ -405,7 +405,7 @@ impl App {
             Some(Action::Create(pos)) if !tree => self.create_at(pos),
             Some(Action::Edit(inst)) if frame(inst) => self.fly_in(inst),
             Some(Action::Edit(inst)) if card && !tree => self.start_edit(inst),
-            Some(Action::Bend(key, None)) if !tree => _ = self.send(Request::Bend { from: key.from, to: key.to, ty: key.ty, at: None }),
+            Some(Action::Bend(key, None)) if card && !tree => _ = self.send(Request::Bend { from: key.from, to: key.to, ty: key.ty, at: None }),
             Some(Action::Note(line)) if card && !tree => {
                 if let Some(l) = self.live.as_mut() {
                     let rel = l.board.relation(&line);
@@ -621,8 +621,7 @@ impl App {
 
     /// 聊天栏此刻盖住的宽度（物理像素）；收起时为 0。
     fn side_width(&self) -> f64 {
-        let dpr = self.live.as_ref().map_or(1.0, |l| l.view.dpr);
-        if self.pane.folded { 0.0 } else { self.theme.ui_style("chat", &[]).size[0] as f64 * dpr }
+        frame::side_width(&self.theme, self.pane.folded, self.live.as_ref().map_or(1.0, |l| l.view.dpr))
     }
 
     /// 当前视口所在的区域：在框里就是框所在的区域；在根空间是露出来的白板中心最近的那张卡所在的区域（新会话的活跃区域）。
@@ -660,17 +659,13 @@ impl App {
     }
 
     fn redraw(&mut self) {
-        // AI 一轮进行中：取走已经到的事件；这一轮改白板的操作记成一次动作。
-        for ops in self.pane.poll() {
-            self.send(Request::Record(ops));
+        // AI 一轮进行中：取走已经到的事件；这一轮改白板的操作记成一次动作，排队的话随后发出。
+        for r in self.pane.poll() {
+            self.send(r);
         }
-        // 预览在后台画好的，每帧开头收；不靠聊天栏这一帧画不画它。
-        self.pane.previews.poll();
-        self.pane.previews.set_space(self.space);
         let canvas_here = self.region_here();
         let side = self.side_width() as f32;
-        let crumb_names = self.live.as_ref().map_or_else(Vec::new, |l| crate::crumbs::names(&self.snap, l.camera.path()));
-        let (out, send_key, bar_out, new_card, crumb_out) = {
+        let (out, send_key, bar_out, new_card, crumb_out, crumb_names) = {
             let Some(l) = self.live.as_mut() else { return };
             let now = l.start.elapsed().as_secs_f64();
             // 换上后台做好的白板缓存（旧的送回后台释放）、聚焦排好的一圈。
@@ -684,19 +679,14 @@ impl App {
                 }
             }
             let reduced = crate::os_motion::reduced();
-            l.camera.set_reduced_motion(reduced);
-            // 相机飞一步（到了就进框），再按新视口画这一帧。
-            if let Some(c) = l.shown.clone() {
-                l.camera.tick(&mut l.view, &c.snap, &c.spaces, &mut l.board, self.bar.shown(), now, &self.theme);
-            }
+            // 收预览、相机飞一步（到了就进框）、工具条取后台结果：和整窗截图共用一份（frame.rs）。
+            let mut rig = Rig { board: &mut l.board, camera: &mut l.camera, view: &mut l.view, bar: &mut self.bar, crumbs: &mut self.crumbs, pane: &mut self.pane };
+            frame::before(&mut rig, l.shown.as_ref(), &self.snap, self.space, &self.theme, now, reduced);
             if self.pending == 0 && l.board.rev() >= Some(self.snap.rev) {
                 self.settle = None;
             }
-            self.bar.poll(&self.snap, &self.theme, (l.board.space(), self.space));
-            let pane = &mut self.pane;
             // 拖动、框选时不算悬停，免得一路掠过的卡片都闪一下；鼠标在聊天栏上时也不算。
-            let bar = &mut self.bar;
-            let free = l.cursor.filter(|p| !l.gesture.busy() && !pane.over(*p) && !bar.over(*p)).map(|p| p.map(|v| v as f32));
+            let free = l.cursor.filter(|p| !l.gesture.busy() && !self.pane.over(*p) && !self.bar.over(*p)).map(|p| p.map(|v| v as f32));
             // 鼠标在建议线的按钮上：白板不算悬停（按钮下面可能压着别的卡）。
             let cursor = free.filter(|p| !self.edges.over([p[0] as f64, p[1] as f64]));
             // 拖动预览：祖先也选中的卡跟着框走，不再自己加一次位移（和松手时 ops::lifted 同一份规则）。
@@ -714,52 +704,28 @@ impl App {
                     _ => None,
                 },
                 link: l.gesture.link(),
-                bend: l.gesture.bend(),
+                bend: l.gesture.bend(&l.view),
                 note_edit: match &l.editing {
                     Some(Editing::Note(n)) => Some(&n.key),
                     _ => None,
                 },
                 ink: self.sketch.active(),
-                focus: bar.view(),
+                focus: self.bar.view(),
                 sketch: self.sketch.live.as_ref(),
                 proposals: &self.proposals,
             };
-            l.board.set_reduced_motion(reduced);
             let frame = l.board.frame(&self.snap, &l.view, &self.theme, &ui, now);
-            // 白板报的进入 / 退出：换坐标系（下一帧画面不动）。
-            if let Some(c) = l.shown.clone() {
-                l.camera.follow(frame.enter, frame.exit, &mut l.view, &c.snap, &c.spaces, &mut l.board, bar.shown());
-            }
-            if let Some(job) = l.board.take_job() {
+            // 白板报的进入 / 退出：换坐标系（下一帧画面不动）；聊天栏、工具条、面包屑各画各的。
+            let mut rig = Rig { board: &mut l.board, camera: &mut l.camera, view: &mut l.view, bar: &mut self.bar, crumbs: &mut self.crumbs, pane: &mut self.pane };
+            if let Some(job) = frame::after(&mut rig, l.shown.as_ref(), frame.enter, frame.exit) {
                 l.cull.submit(move || job.run());
             }
-            let dpr = l.view.dpr as f32;
-
-            // 聊天栏：kb-ui 画在白板上面。
             let input = l.uin.take();
-            let mut st = std::mem::take(&mut pane.ui);
-            st.set_reduced(reduced);
-            let mut chat_ui = kb_ui::Ui::new(&self.theme, &mut st, &input, dpr, now);
-            let fields = pane.frame(&mut chat_ui, &self.snap, &self.theme, [l.view.size[0] as f32, l.view.size[1] as f32], dpr, &self.proposals);
-            let out = chat_ui.finish();
-            pane.ui = st;
-
-            // 右上角的工具条：另一份 kb-ui 状态，和聊天栏互不干扰。
-            let mut bst = std::mem::take(&mut bar.ui);
-            bst.set_reduced(reduced);
-            let mut bar_ui = kb_ui::Ui::new(&self.theme, &mut bst, &input, dpr, now);
             let can_focus = l.gesture.selected.len() == 1;
-            let query_rect = bar.frame(&mut bar_ui, &self.theme, [l.view.size[0] as f32, l.view.size[1] as f32], dpr, can_focus);
-            let bar_out = bar_ui.finish();
-            bar.ui = bst;
-
-            // 顶部的面包屑：又一份 kb-ui 状态。
-            let mut cst = std::mem::take(&mut self.crumbs.ui);
-            cst.set_reduced(reduced);
-            let mut crumb_ui = kb_ui::Ui::new(&self.theme, &mut cst, &input, dpr, now);
-            self.crumbs.frame(&mut crumb_ui, &self.theme, &crumb_names, side, dpr);
-            let crumb_out = crumb_ui.finish();
-            self.crumbs.ui = cst;
+            let Panels { out, fields, bar_out, query: query_rect, crumb_out, crumb_names } = frame::panels(&mut rig, &self.snap, &self.theme, &input, now, can_focus, &self.proposals, reduced);
+            let dpr = l.view.dpr as f32;
+            let pane = &mut self.pane;
+            let bar = &mut self.bar;
 
             // 左下角的手绘工具：再一份 kb-ui 状态。
             let mut ist = std::mem::take(&mut self.ink.ui);
@@ -829,7 +795,7 @@ impl App {
             if let Some((key, accept)) = self.props.handle(&edge_out.events) {
                 self.send(Request::resolve(key, accept));
             }
-            (out, send_key, bar_out, new_card, crumb_out)
+            (out, send_key, bar_out, new_card, crumb_out, crumb_names)
         };
         if let Some(level) = self.crumbs.handle(&crumb_out.events, crumb_names.len().saturating_sub(1)) {
             self.fly_out(level);

@@ -38,9 +38,8 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
         run.view.zoom = 0.4;
         run.view.center_on(run.at(first));
         save("tree-root", run.play(1.0));
-        let (lo, hi) = run.tree.view(None).expect("排好了").at.values().fold(([f64::MAX; 2], [f64::MIN; 2]), |(lo, hi), p| ([lo[0].min(p[0]), lo[1].min(p[1])], [hi[0].max(p[0]), hi[1].max(p[1])]));
-        run.view.zoom = (run.view.size[0] / (hi[0] - lo[0] + 400.0)).min(run.view.size[1] / (hi[1] - lo[1] + 400.0));
-        run.view.center_on([(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0]);
+        let all: Vec<[f64; 2]> = run.tree.view(None).expect("排好了").at.values().copied().collect();
+        crate::shots::fit_points(&mut run.view, all, 200.0, 0.0);
         save("tree-root-all", run.play(1.0));
         // 在树状图里双击第一个框：飞到它画着的位置，到了进去（里面也是树状图）。
         run.view.zoom = 0.4;

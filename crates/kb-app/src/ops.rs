@@ -201,10 +201,7 @@ impl Worker {
             Request::Search(q) => return Reply::Found(q.clone(), self.search(&q)),
             Request::Arrange { space, region, pinned, spacing } => self.arrange(&snap, space, region, &pinned, spacing),
             Request::Canvas { region, rev } => return Reply::Canvas { region, rev, snap: canvas_at(&self.engine, region, rev) },
-            Request::Component { id, rev } => {
-                let v = self.run("read_component", json!({ "component_id": id, "rev": rev }));
-                return Reply::Component { id, rev, comp: v.and_then(|v| serde_json::from_value(v).ok()) };
-            }
+            Request::Component { id, rev } => return Reply::Component { id, rev, comp: component_at(&self.engine, id, rev) },
             Request::Draw(args) => _ = self.act("draw", args),
             Request::Erase(ids) => _ = self.act("erase", json!({ "strokes": ids })),
             Request::Restate { from, to, ty, confirm } => {
@@ -343,6 +340,12 @@ impl Worker {
 pub fn canvas_at(engine: &Engine, region: Id, rev: u64) -> Snapshot {
     let view = engine.exec("read_canvas", json!({ "canvas_id": region, "rev": rev }), &Ctx::new(Actor::User)).inspect_err(|e| eprintln!("read_canvas 失败：{e}")).ok();
     view.and_then(|v| crate::chat::preview::from_view(&v, rev)).unwrap_or(Snapshot { rev, ..Snapshot::default() })
+}
+
+/// 组件在那个版本时的样子（只读，走回放缓存）；那时还没有它就是 None。聊天里的进度卡取历史版本、整窗截图都走这里。
+pub fn component_at(engine: &Engine, id: Id, rev: u64) -> Option<kb_domain::Component> {
+    let v = engine.exec("read_component", json!({ "component_id": id, "rev": rev }), &Ctx::new(Actor::User)).inspect_err(|e| eprintln!("read_component 失败：{e}")).ok()?;
+    serde_json::from_value(v).ok()
 }
 
 /// 选中的实例里真正被拖的那些：祖先（沿 `parent` 往上）也被选中的不算，它跟着框走。

@@ -9,7 +9,7 @@ use kb_ui::{
     layout::{self, Axis, Item, Stack},
 };
 
-use super::{ChatPane, model::Entry};
+use super::{ChatPane, model::{self, Entry}};
 
 /// 各控件的 id（mod.rs 按它们认事件）。
 pub fn id(name: &str) -> Id {
@@ -91,14 +91,16 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
         // 角标：嵌入时的版本；改画最新版时写最新的版本号。
         let shown = |i: usize, rev: u64| if latest.contains(&i) { snap.rev } else { rev };
         let labels: Vec<String> = entries.iter().enumerate().map(|(i, e)| if let Entry::Canvas { rev, .. } = e { format!("第 {} 版", shown(i, *rev)) } else { String::new() }).collect();
+        let tools: Vec<String> = entries.iter().map(|e| if let Entry::Tool { name, brief } = e { model::tool_line(name, brief.as_deref(), snap) } else { String::new() }).collect();
         let items: Vec<ChatItem> = entries
             .iter()
             .enumerate()
-            .zip(&labels)
-            .map(|((i, e), l)| match e {
+            .zip(labels.iter().zip(&tools))
+            .map(|((i, e), (l, tool))| match e {
                 Entry::User(t) => ChatItem::User(t),
                 Entry::Ai(t) => ChatItem::Ai(t),
                 Entry::Faint(t) => ChatItem::Faint(t),
+                Entry::Tool { .. } => ChatItem::Faint(tool),
                 Entry::Canvas { rev, .. } => ChatItem::Canvas { mark: l, stale: *rev < snap.rev, latest: latest.contains(&i) },
                 Entry::Component { kind, .. } => ChatItem::Component { height: theme.component_style(kind, "").size[1] },
                 Entry::Proposal { message, index, label } => ChatItem::Proposal { text: label, done: !proposals.iter().any(|p| p.key == (*message, *index)) },

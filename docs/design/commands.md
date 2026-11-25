@@ -20,7 +20,7 @@ Change（封闭、很少）  Note / Instance / Region / Session / Message / Comp
 
 ## 4.2 一次写入的流程
 
-1. 调用方带 `operation_id`、`expected_revision`、`actor`（user / ai / cli / mcp / external）、`session_id`。
+1. 调用方带 `expected_revision`、`actor`（user / ai / cli / mcp / external）、`session_id`；`operation_id` 由命令层生成。
 2. 写入线程核对版本。不一致就返回冲突和对象当前概要，不写。
 3. 在一个 SQLite 事务里写 `op_log`（状态 pending，含完整的正向改动；逆向撤销时现算）和 SQLite 侧的改动。改前改后都空的改动整个操作拒收。
 4. 写 Markdown：临时文件 + 重命名。
@@ -32,10 +32,16 @@ Change（封闭、很少）  Note / Instance / Region / Session / Message / Comp
 
 用户在别的编辑器里改、建、删、改名了 `notes/` 下的 Markdown：`notify` 发现，200 ms 没有新事件后扫描，按内容哈希忽略自己写的，其余作为 `actor = external` 的操作走同一条写入路径（进日志，可以撤销）。改名靠 frontmatter 里的 id 认出，文件名成为新标题。启动时只重写戳（路径 + 内容哈希 + 双链解析结果）变了的笔记的索引。派生表带版本号，版本不符就整批重建。没有 id 的 `.md`（新建的，或者 frontmatter 里没写 id）在启动和扫描时补上 id，正文不动，作为 external 操作进日志，撤销即还原原文，并把原文哈希和当时补的 id 记进 `declined` 表（重启后也不再收编），只有同一个 id 重做时才写回原来的文件名，别的新卡不会盖掉原文；复制出来的同 id 文件换一个新 id、标题跟文件名，作为 external 操作进日志，重启时以索引里记的路径为正本；新标题出现时，指向它的悬空双链立刻连上。
 
-## 4.3 命令权限（已定、待施工）
+## 4.3 命令权限（已定、已施工）
 
 负责人 2026-11-25 定，理由见 [decisions.md](../decisions.md)。
 
 - `accept`、`decline`、`review`、`confirm_relation`、`reject_relation`、`undo`、`redo` 只有用户本人能用（`Actor::User` 或 `Actor::Cli`）；聊天 AI、整理 AI、MCP 都不能调，夹在 `batch` 里调也不行。
-- 权限是 `Command` 上的一个标记，唯一的来源。kb-ai 的 `tools_exclude` 和 kb-mcp 的 `EXCLUDE` 改成从这个标记推出来，不再各自维护名单。
-- 现在的代码还是两份名单（`kb-ai/src/settings.rs` 的 `tools_exclude`、`kb-mcp/src/server.rs` 的 `EXCLUDE`），施工见 [roadmap.md](../roadmap.md) 包 2。
+- 命令的能力只看 `Command::traits()` 这一处，四个标记：
+  - `user_only`：上面七个。AI、MCP 的工具表里没有它们（`tool_specs` 直接滤掉），调用时命令层也拒绝。
+  - `raw`：`undo`、`redo`、`settle`。规划完不再按包含规则修（follow）。
+  - `reads_store`：`accept`、`decline`、`review`、`chat_append`、`search`、`review_queue`、`read_canvas`、`read_component`。它们读存储或历史回放，而不是工作快照。
+  - `compound`：`batch` 自己。
+- `batch` 和 `accept` 只收三样都不是的命令，收进来的命令也要过同一道权限检查。
+- 调用方自己的禁用名单放进 `Ctx::deny`：kb-ai 是 `tools_exclude`（执行时再加上要确认的 `hold`），kb-mcp 是两个聊天命令。名单里不必写只归用户的命令。
+- 顶层调用和 `batch` 的每一步都走同一道检查（kb-command `admit`），所以夹在 `batch` 里也绕不过。

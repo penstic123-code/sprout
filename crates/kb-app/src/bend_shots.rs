@@ -1,5 +1,5 @@
 //! bend 包的离屏截图（`kb-app --bend-shots <目录>`，design/line-bend.md）：一条线弯之前（鼠标在中点出把手）、
-//! 拖动中的预览、弯好存下之后、弯好后把一头的卡挪开（线跟着两头走）。两种窗口大小。
+//! 拖动中的预览、弯好存下之后、弯好后把一头的卡挪开（线跟着两头走）、弯过又带批注的线（把手让到批注外面）。两种窗口大小。
 //! 和 edge_note_shots 一样在内存里把几张叶子卡摆到根空间、连上线，弯法也只放进内存里的快照（不写库）。
 
 use std::{path::Path, sync::Arc};
@@ -35,7 +35,10 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
     let mut moved = bent.clone();
     // 弯好之后把终点那张卡往右下挪：弯法记在弦上，线跟着两头一起转、一起伸长。
     moved.instances[leaves[1]].pos = [right + 420.0, 260.0];
-    let (bent, moved) = (Arc::new(bent), Arc::new(moved));
+    let mut noted = bent.clone();
+    let at = noted.relations.len() - 2;
+    noted.relations[at].note = Some("比较两种做法的差别".into());
+    let (bent, moved, noted) = (Arc::new(bent), Arc::new(moved), Arc::new(noted));
     let mut s = Shooter::new(&plain_snap, dir);
     for size in SIZES {
         let tag = format!("{}x{}", size.0, size.1);
@@ -56,6 +59,13 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
         let ui = kb_scene::Ui { bend: Some((&key, to)), ..plain(None) };
         let list = board.frame(&plain_snap, &v, &theme, &ui, 0.0).list;
         s.save(&format!("{tag}-drag"), &list, [size.0, size.1]);
+        // 带批注：把手在批注外面，鼠标放上去出墨点。
+        let mut board = Board::new(crate::vault::default_space());
+        board.frame(&noted, &v, &theme, &plain(None), 0.0);
+        if let Some(h) = board.edge_lines().iter().find(|l| key.is(board.relation(l))).map(|l| l.handle) {
+            let list = board.frame(&noted, &v, &theme, &plain(Some(h)), 0.0).list;
+            s.save(&format!("{tag}-noted"), &list, [size.0, size.1]);
+        }
         // 存下之后、挪卡之后：几个缩放。
         for zoom in [0.5, 1.0, 1.6] {
             s.shoot_with(&format!("{tag}-after-{zoom}"), &bent, &theme, &[(view(zoom), plain(None), 0.0)]);
