@@ -34,19 +34,24 @@ impl Renderer {
         self.images.as_mut().is_some_and(Images::wait)
     }
 
+    /// 换了快照时调：之前解不开的图（文件当时不在）下次画到时再试。
+    pub fn retry_images(&mut self) {
+        if let Some(i) = &mut self.images {
+            i.retry();
+        }
+    }
+
     pub fn render(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, list: &DrawList, target: &wgpu::TextureView, size: [u32; 2]) {
         self.scene.reset();
         let mut turns = Vec::new();
         if let Some(i) = &mut self.images {
-            i.begin();
+            i.begin(&mut self.scene);
         }
         for p in &list.items {
             encode::prim(&mut self.scene, &mut self.text, &mut self.tiles, self.images.as_mut(), &mut turns, p);
         }
-        if let Some(i) = &mut self.images
-            && self.scene.encoding().resources.patches.is_empty()
-        {
-            i.lost();
+        if let Some(i) = &mut self.images {
+            i.end();
         }
         self.text.sweep();
         self.tiles.sweep();

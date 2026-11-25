@@ -43,7 +43,7 @@ fn has(c: &Content, part: Part) -> bool {
     match part {
         Part::Title => !c.title.is_empty(),
         Part::Sub => !c.sub.is_empty(),
-        Part::Image => c.image.is_some(),
+        Part::Image => c.image,
         Part::Items => !c.items.is_empty(),
         Part::Formula => !c.formula.is_empty(),
         Part::Body => !c.body.is_empty(),
@@ -128,7 +128,7 @@ fn image(p: &mut Painter, s: &NodeStyle, c: &Content, b: Room, al: Align) -> f32
     let x = if al == Align::Center { b.x - b.w / 2.0 } else { b.x };
     let rect = [x, b.y, x + b.w, b.y + h];
     p.fill(&path::rect(rect, 0.0), s.fill2, kb_theme::FillMode::Solid, [0.0, 0.0]);
-    if let Some(Some(src)) = &c.image {
+    if let Some(src) = &c.image_src {
         p.image(rect, src);
     }
     h

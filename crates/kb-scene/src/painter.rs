@@ -2,11 +2,13 @@
 //! 填充（含铺法、套色错位）、铅笔描边、文字（返回占用的高度，排版靠它）。
 //! 坐标都是屏幕物理像素；k 是一个尺寸单位的像素数。dry = 只量高度不出图元（居中排版先量一遍）。
 
+use std::sync::Arc;
+
 use kb_theme::{Doodles, FillMode, Pencil, Rgba, TextStyle};
 
 use crate::{
     doodle,
-    draw::{Align, Color, Fit, Paint, Point, Prim, Rect, Text, Tile},
+    draw::{Align, Color, Paint, Point, Prim, Rect, Text, Tile},
     measure,
     path::Contour,
     pencil::Pen,
@@ -80,15 +82,15 @@ impl Painter<'_> {
         self.out.push(Prim::Area { rings: vec![ring], paint: Paint::Tile { tile: Tile::Paper, color, anchor: self.anchor, scale: self.k } });
     }
 
-    /// 几何线（[pencil] 那组，干净）。width 是屏幕像素，dash 是尺寸单位。
-    /// 位图铺满 rect（多出的裁掉），跟着整体透明度。src 是知识库里的相对路径。
-    pub fn image(&mut self, rect: Rect, src: &str) {
+    /// 位图铺满 rect（多出的裁掉），跟着整体透明度。src 是知识库里的相对路径（Arc：内容缓存里那份，逐帧只加引用计数）。
+    pub fn image(&mut self, rect: Rect, src: &Arc<str>) {
         if self.dry || self.opacity <= 0.0 {
             return;
         }
-        self.out.push(Prim::Image { rect, src: src.into(), fit: Fit::Cover, alpha: self.opacity });
+        self.out.push(Prim::Image { rect, src: src.clone(), alpha: self.opacity });
     }
 
+    /// 几何线（[pencil] 那组，干净）。width 是屏幕像素，dash 是尺寸单位。
     pub fn line(&mut self, c: &Contour, color: Rgba, width: f32, dash: [f32; 2], sub: u32) {
         if self.dry {
             return;

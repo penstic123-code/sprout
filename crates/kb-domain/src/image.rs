@@ -12,7 +12,8 @@ pub fn target(line: &str) -> Option<&str> {
 
 /// 目标 → 知识库里的相对路径（`/` 分隔），照 Markdown 相对链接的读法：
 /// 相对写法按笔记所在的文件夹（notes/）解析，`/` 开头按知识库根；`..` 可以走到 notes 外，但不能走出知识库。
-/// 认 `<带 空格.png>` 和 `图.png "标题"` 两种写法、`%20` 这类转义。网址（http:、data: ……）不是知识库里的文件，None。
+/// 认 `<带 空格.png>` 和 `图.png "标题"` 两种写法、`%20` 这类转义。网址（http:、data: ……）不是知识库里的文件，
+/// Windows 保留设备名不是文件，都是 None。
 pub fn path(target: &str) -> Option<String> {
     let t = target.trim();
     let raw = match t.strip_prefix('<') {
@@ -34,10 +35,18 @@ pub fn path(target: &str) -> Option<String> {
             ".." => {
                 parts.pop()?;
             }
+            s if reserved(s) => return None,
             s => parts.push(s),
         }
     }
     (!parts.is_empty()).then(|| parts.join("/"))
+}
+
+/// Windows 的保留设备名（CON、NUL、COM1……，带不带扩展名都算）：当文件名打开会碰到设备而不是文件。
+fn reserved(seg: &str) -> bool {
+    let stem = seg.split('.').next().unwrap_or(seg).to_ascii_uppercase();
+    matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (stem.len() == 4 && (stem.starts_with("COM") || stem.starts_with("LPT")) && matches!(stem.as_bytes()[3], b'1'..=b'9'))
 }
 
 /// `%XX` → 那个字节（URL 的百分号转义，Markdown 里写空格常用 `%20`）；不成对的 `%` 原样留着。
@@ -74,6 +83,8 @@ mod tests {
         assert_eq!(p("![](../assets/my%20cup.jpg)").as_deref(), Some("assets/my cup.jpg"));
         assert_eq!(p("![](../../out.png)"), None);
         assert_eq!(p("![](https://example.com/a.png)"), None);
+        assert_eq!(p("![](con.png)"), None);
+        assert_eq!(p("![](img/COM3)"), None);
         assert_eq!(p("不是图"), None);
     }
 }

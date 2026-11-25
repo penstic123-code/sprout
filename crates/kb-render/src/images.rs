@@ -5,6 +5,7 @@
 
 use std::{
     collections::HashMap,
+    panic::{AssertUnwindSafe, catch_unwind},
     path::{Path, PathBuf},
     sync::{
         Arc,
@@ -14,11 +15,18 @@ use std::{
 };
 
 use image::{DynamicImage, ImageDecoder, ImageReader};
-use vello::peniko::{Blob, ImageAlphaType, ImageBrush, ImageData, ImageFormat};
+use vello::{
+    Scene,
+    kurbo::{Affine, Rect},
+    peniko::{Blob, Color, Fill, Gradient, ImageAlphaType, ImageBrush, ImageData, ImageFormat},
+};
 
-/// 缓存的上限（解好的 RGBA 字节）。超了就丢最久没画过的；丢掉的再出现时后台重新解，界面不等。
+/// 缓存的上限（解好的 RGBA 字节），超了就丢最久没画过的；丢掉的再出现时后台重新解，界面不等。
+/// 这是我们自己拿着的那份。vello 另有两处：驻留表（按 Blob 共用同一份像素，不另拷，但被我们丢掉的图要等 vello
+/// 自己因图集放不下而清理时才真正释放）和 GPU 上的图集纹理（按需翻倍，最大 8192²，约 256 MB 显存）。
 const BUDGET: usize = 256 << 20;
-/// 尺寸分档的两头（短边像素）：再小看不出差别，再大屏幕上也用不着，白占显存。
+/// 尺寸分档的两头（像素）：再小看不出差别；再大屏幕上用不着、白占显存。MAX_SIDE 同时卡长边，
+/// 所以任何一张图都远小于 vello 图集的上限 8192，超宽图也放得进。
 const MIN_SIDE: u32 = 64;
 const MAX_SIDE: u32 = 2048;
 
@@ -41,9 +49,8 @@ struct Version {
 
 enum State {
     Loading,
-    /// 解好的像素（原样留着）和这阵子交给 vello 的画刷（像素同一份，Blob 的 id 可能换过，见 `lost`）。
-    Ready(Blob<u8>, ImageBrush),
-    /// 文件不在或解不开：不再请求，一直画占位。
+    Ready(ImageBrush),
+    /// 文件不在或解不开：画占位，换快照时（`retry`）再试。
     Missing,
 }
 
@@ -65,11 +72,12 @@ impl Images {
         let (jobs, rx) = mpsc::channel::<Job>();
         let (tx, done) = mpsc::channel();
         // 一条线程按先后解：图不多，解码本身才是大头，多线程只会抢 CPU。渲染器丢掉时 jobs 跟着断，线程自己退出。
+        // 解码器碰上坏文件可能 panic：接住当成解不开，线程照常活着。
         thread::Builder::new()
             .name("kb-images".into())
             .spawn(move || {
                 for j in rx {
-                    let image = decode(&j.path, j.side);
+                    let image = catch_unwind(AssertUnwindSafe(|| decode(&j.path, j.side))).ok().flatten();
                     if tx.send(Done { src: j.src, side: j.side, image }).is_err() {
                         break;
                     }
@@ -80,13 +88,34 @@ impl Images {
         Self { root, jobs, done, sets: HashMap::new(), frame: 0, bytes: 0 }
     }
 
-    /// 每帧开头：收下后台解好的图，超了上限就丢最久没画的。
-    pub fn begin(&mut self) {
+    /// 每帧开头：收下后台解好的图，给场景垫上保住图集的那一笔（keep_atlas）。
+    pub fn begin(&mut self, scene: &mut Scene) {
         self.frame += 1;
         while let Ok(d) = self.done.try_recv() {
             self.put(d);
         }
-        self.trim();
+        keep_atlas(scene);
+    }
+
+    /// 每帧画完：超了上限就丢最久没画的；这一帧画过的都留着（所以要在画完之后做）。
+    pub fn end(&mut self) {
+        while self.bytes > BUDGET {
+            let oldest = self
+                .sets
+                .iter()
+                .flat_map(|(k, s)| s.iter().enumerate().map(move |(i, v)| (k, i, v)))
+                .filter(|(_, _, v)| matches!(v.state, State::Ready(_)) && v.used < self.frame)
+                .min_by_key(|(_, _, v)| v.used)
+                .map(|(k, i, _)| (k.clone(), i));
+            let Some((k, i)) = oldest else { return };
+            let set = self.sets.get_mut(&k).expect("刚找到的");
+            if let State::Ready(b) = set.remove(i).state {
+                self.bytes -= b.image.data.len();
+            }
+            if set.is_empty() {
+                self.sets.remove(&k);
+            }
+        }
     }
 
     /// 这一帧要在 px（屏幕像素宽高）里画 src：返回手上最合适的一张；该有的那档没有就交给后台。
@@ -97,39 +126,44 @@ impl Images {
             return None;
         }
         if !set.iter().any(|v| v.side == want) {
-            set.push(Version { side: want, state: State::Loading, used: self.frame });
             let path = self.root.join(&**src);
-            self.jobs.send(Job { src: src.clone(), side: want, path }).expect("解码线程活着");
+            // 发不出去 = 解码线程没了：这张就当解不开，不拖垮界面。
+            let state = match self.jobs.send(Job { src: src.clone(), side: want, path }) {
+                Ok(()) => State::Loading,
+                Err(_) => State::Missing,
+            };
+            set.push(Version { side: want, state, used: self.frame });
         }
         // 先要不比要的小的里最接近的，再退而求其次。
-        let best = set.iter_mut().filter(|v| matches!(v.state, State::Ready(..))).min_by_key(|v| (v.side < want, v.side.abs_diff(want)))?;
+        let best = set.iter_mut().filter(|v| matches!(v.state, State::Ready(_))).min_by_key(|v| (v.side < want, v.side.abs_diff(want)))?;
         best.used = self.frame;
         match &best.state {
-            State::Ready(_, b) => Some(b.clone()),
+            State::Ready(b) => Some(b.clone()),
             _ => None,
         }
+    }
+
+    /// 换了快照（笔记可能刚放进图）：解不开的那些忘掉，下次画到时再试。解好的不动，免得每次编辑都重解。
+    pub fn retry(&mut self) {
+        for set in self.sets.values_mut() {
+            set.retain(|v| !matches!(v.state, State::Missing));
+        }
+        self.sets.retain(|_, s| !s.is_empty());
     }
 
     /// 离屏截图用：等在解的都解完。有新图到了返回 true（再画一遍才看得到）。
     pub fn wait(&mut self) -> bool {
         let mut got = false;
         while self.sets.values().flatten().any(|v| matches!(v.state, State::Loading)) {
-            let d = self.done.recv().expect("解码线程活着");
+            let Ok(d) = self.done.recv() else {
+                // 解码线程没了：还在等的都当解不开。
+                self.sets.values_mut().flatten().filter(|v| matches!(v.state, State::Loading)).for_each(|v| v.state = State::Missing);
+                break;
+            };
             self.put(d);
             got = true;
         }
         got
-    }
-
-    /// vello 0.12 的坑：一帧里没有任何"后绑定资源"（图、渐变、字）时，它把图集换成 1×1 的空图，
-    /// 却还记着图已经传上去了，之后同一个 Blob 再画就是空的（vello_encoding resolve.rs：patches 为空直接回 Images::default）。
-    /// 渲染器碰到这样的帧就调这里：给每张图换一个新 id 的 Blob（像素共用，不拷贝），下次画时 vello 当新图重新上传一次。
-    pub fn lost(&mut self) {
-        for v in self.sets.values_mut().flatten() {
-            if let State::Ready(px, b) = &mut v.state {
-                b.image.data = Blob::new(Arc::new(px.clone()));
-            }
-        }
     }
 
     fn put(&mut self, d: Done) {
@@ -137,44 +171,32 @@ impl Images {
         v.state = match d.image {
             Some(img) => {
                 self.bytes += img.data.len();
-                State::Ready(img.data.clone(), ImageBrush::new(img))
+                State::Ready(ImageBrush::new(img))
             }
             None => State::Missing,
         };
     }
-
-    /// 超了上限：丢最久没画的那档，直到不超；这一帧画着的不丢。
-    fn trim(&mut self) {
-        while self.bytes > BUDGET {
-            let oldest = self
-                .sets
-                .iter()
-                .flat_map(|(k, s)| s.iter().enumerate().map(move |(i, v)| (k, i, v)))
-                .filter(|(_, _, v)| matches!(v.state, State::Ready(..)) && v.used < self.frame)
-                .min_by_key(|(_, _, v)| v.used)
-                .map(|(k, i, _)| (k.clone(), i));
-            let Some((k, i)) = oldest else { return };
-            let set = self.sets.get_mut(&k).expect("刚找到的");
-            if let State::Ready(px, _) = set.remove(i).state {
-                self.bytes -= px.len();
-            }
-            if set.is_empty() {
-                self.sets.remove(&k);
-            }
-        }
-    }
 }
 
-/// 读文件、按 EXIF 摆正（手机照片）、短边缩到 side（原图更小就不放大）。失败就是 None。
+/// vello 0.12 的坑：一帧里没有任何"后绑定资源"（图、渐变、字形）时，resolve 直接回空的 Images（vello_encoding
+/// resolve.rs：patches 为空就 `Images::default()`），图集被换成 1×1，可驻留表还记着图已经传上去了，
+/// 之后同一个 Blob 再画就是空的。每帧在画面外填一个 1 像素的两色透明渐变：两个色标就会记一个 Ramp patch
+/// （encoding.rs add_ramp），resolve 每帧都走完整的路，图集一直在。
+fn keep_atlas(scene: &mut Scene) {
+    let g = Gradient::new_linear((-2.0, -2.0), (-1.0, -1.0)).with_stops([(0.0, Color::new([0.0, 0.0, 0.0, 0.0])), (1.0, Color::new([1.0, 1.0, 1.0, 0.0]))]);
+    scene.fill(Fill::NonZero, Affine::IDENTITY, &g, None, &Rect::new(-2.0, -2.0, -1.0, -1.0));
+}
+
+/// 读文件、按 EXIF 摆正（手机照片）、缩到短边不超过 side、长边不超过 MAX_SIDE（原图更小就不放大）。失败就是 None。
 fn decode(path: &Path, side: u32) -> Option<ImageData> {
     let mut dec = ImageReader::open(path).ok()?.with_guessed_format().ok()?.into_decoder().ok()?;
     let turn = dec.orientation().ok()?;
     let mut img = DynamicImage::from_decoder(dec).ok()?;
     img.apply_orientation(turn);
-    let short = img.width().min(img.height());
-    if short > side {
-        let k = side as f64 / short as f64;
-        img = img.thumbnail((img.width() as f64 * k).ceil() as u32, (img.height() as f64 * k).ceil() as u32);
+    let (w, h) = (img.width() as f64, img.height() as f64);
+    let k = (side as f64 / w.min(h)).min(MAX_SIDE as f64 / w.max(h));
+    if k < 1.0 {
+        img = img.thumbnail(((w * k).ceil() as u32).max(1), ((h * k).ceil() as u32).max(1));
     }
     let rgba = img.into_rgba8();
     let (width, height) = rgba.dimensions();

@@ -8,14 +8,6 @@ pub type Rect = [f32; 4];
 pub type Point = [f32; 2];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Fit {
-    /// 铺满 rect，多出的裁掉（卡片的图位：明信片、拍立得那样整块是图）。
-    Cover,
-    /// 整张放进 rect，不裁，按比例留空（编辑页看原图）。
-    Contain,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Align {
     Start,
     Center,
@@ -53,9 +45,9 @@ pub enum Prim {
     /// 模糊阴影（发光就是彩色阴影）。
     Shadow { rect: Rect, radius: f32, blur: f32, color: Color },
     Text(Text),
-    /// 位图。src 是知识库里的相对路径（kb_domain::image::path 解析好的）；渲染器在后台解码、按显示尺寸缩小后缓存，
-    /// 解好之前、文件不在时什么也不画——图位的底色由出图元的人自己先铺。alpha 乘在整张图上（淡入淡出）。
-    Image { rect: Rect, src: std::sync::Arc<str>, fit: Fit, alpha: f32 },
+    /// 位图，铺满 rect、多出的居中裁掉。src 是知识库里的相对路径（kb_domain::image::path 解析好的）；渲染器在后台解码、
+    /// 按显示尺寸缩小后缓存，解好之前、文件不在时什么也不画——图位的底色由出图元的人自己先铺。alpha 乘在整张图上（淡入淡出）。
+    Image { rect: Rect, src: std::sync::Arc<str>, alpha: f32 },
     /// 裁剪开始：之后的图元只画在这个圆角矩形里，直到配对的 `Unclip`。可以嵌套，必须配对。
     Clip { rect: Rect, radius: f32 },
     Unclip,

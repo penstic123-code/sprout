@@ -87,13 +87,17 @@ pub fn plain(cursor: Option<[f32; 2]>) -> Ui<'static> {
 }
 
 /// engine：开着知识库时有（聊天栏的截图要真的跑一轮假模型，会写进这个知识库，所以截图用临时知识库）。
-pub fn run(feed: &Arc<Feed>, files: &Files, dir: &Path) {
+/// folder：知识库文件夹，卡片上的图从这里读（假数据时没有）。
+pub fn run(feed: &Arc<Feed>, folder: Option<std::path::PathBuf>, files: &Files, dir: &Path) {
     let theme = files.load().expect("主题有错");
     let first = feed.load_full();
     let snap: &Arc<Snapshot> = &first;
     let (device, queue) = device::headless();
     let renderer = Renderer::new(&device);
     let mut s = Shooter { device, queue, renderer, snap, dir };
+    if let Some(f) = folder {
+        s.images(f);
+    }
 
     for size in SIZES {
         for zoom in ZOOMS {

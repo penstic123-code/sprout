@@ -4,13 +4,17 @@
 //!   `*斜体一行*` → 副标题；包含的子节点数 → 数量。
 //! 也从普通文字里认（不加新语法）：标题或正文写着日期 → 底部元信息行的小日期。
 
+use std::sync::Arc;
+
 pub struct Content {
     pub title: String,
     pub sub: String,
     pub body: String,
     pub items: Vec<(String, bool)>,
-    /// 有图片行就是 Some；里面是知识库里的相对路径（kb_domain::image::path），网址这类不在库里的是 None，只留图位。
-    pub image: Option<Option<String>>,
+    /// 有图片行（有就排图片槽）。
+    pub image: bool,
+    /// 图片在知识库里的相对路径（kb_domain::image::path）；网址这类不在库里的是 None，只留图位。
+    pub image_src: Option<Arc<str>>,
     pub source: String,
     pub formula: String,
     pub count: String,
@@ -26,7 +30,8 @@ impl Content {
             sub: String::new(),
             body: String::new(),
             items: Vec::new(),
-            image: None,
+            image: false,
+            image_src: None,
             source: String::new(),
             formula: String::new(),
             count: if children > 0 { format!("{children} 张卡") } else { String::new() },
@@ -42,7 +47,8 @@ impl Content {
             } else if t.len() > 4 && t.starts_with("$$") && t.ends_with("$$") {
                 c.formula = t[2..t.len() - 2].trim().to_string();
             } else if let Some(target) = kb_domain::image::target(t) {
-                c.image = Some(kb_domain::image::path(target));
+                c.image = true;
+                c.image_src = kb_domain::image::path(target).map(Arc::from);
             } else if let Some(src) = t.strip_prefix("— ").or_else(|| t.strip_prefix("-- ")) {
                 c.source = src.to_string();
             } else if c.sub.is_empty() && rest.is_empty() && t.len() > 2 && t.starts_with('*') && t.ends_with('*') && !t.starts_with("**") {
