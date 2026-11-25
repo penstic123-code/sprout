@@ -30,6 +30,7 @@ use crate::{
     paper,
     pencil::Pen,
     space::{Config, Spaces},
+    tree_lines,
     ui::{EditBox, Ui},
     viewport::Viewport,
 };
@@ -501,7 +502,9 @@ impl Board {
         let hovered_item = hovered.and_then(|id| sp.at.get(&id).copied());
         let near: HashSet<Id> = ui.selected.iter().chain(hovered.iter()).filter_map(|id| sp.at.get(id)).map(|&k| sp.items[k].node).collect();
         let confirmed = |id: &Id| snap.nodes.get(id).is_some_and(|n| n.status == Status::Confirmed);
-        let shown_spaces: Vec<usize> = std::iter::once(cur).chain(opened.iter().filter_map(|&(c, _, _)| sp.items[c].frame)).collect();
+        // 树状图里收起的框也连它里面的关系线（两种视图都画关系线）。
+        let tree = ui.focus.filter(|f| f.tree);
+        let shown_spaces: Vec<usize> = std::iter::once(cur).chain(opened.iter().filter_map(|&(c, _, _)| sp.items[c].frame)).chain(tree.iter().flat_map(|_| pulled.iter().filter_map(|&k| sp.items[k].frame))).collect();
         let mut shown = Vec::new();
         let mut candidates = Vec::new();
         let mut lines = Vec::new();
@@ -589,6 +592,9 @@ impl Board {
             if let (Some(path), RelationStatus::Suggested, RelationKind::Semantic(ty)) = (path, rel.status, &rel.kind) {
                 suggestions.push(Suggestion { from: rel.from, to: rel.to, ty: ty.clone(), path });
             }
+        }
+        if let Some(t) = tree {
+            tree_lines::paint(&mut lines, snap, sp, &drawn, &t.at, &theme.edge, zf, dpr);
         }
         self.suggestions = edge_hit::Lines { lines: suggestions, tolerance: theme.edge.hover * dpr };
         // 框底、连线压在卡片下面：卡画完才知道各占多大，所以后算、插在纸的后面。

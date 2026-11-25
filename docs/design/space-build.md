@@ -59,7 +59,7 @@
 
 - 展开 / 收起：kb-motion `[motion] unfold`；叠着的纸从卡后散开、落到子项的位置（每个子项一个位移过渡，和聚焦的 `shift` 同一种）。
 - 进出框：kb-app 用 kb-motion 驱动视口（不自己插值），到位后换坐标系。
-- 树状图切换：和聚焦一样，后台算临时位置，`shift` 过渡过去；不存。
+- 树状图切换（⑤ 已做）：和聚焦一样，后台算临时位置，`shift` 过渡过去；不存。kb-layout `tree.rs` 排（一层一列、父在子中间），kb-app `tree_view.rs` 取当前空间的两层、后台排、通过 `Ui.focus`（`Focus.tree = true`）交给白板，父子线在 kb-scene `tree_lines.rs`（干净细线，走 `route::across` 只横向，颜色 `[edge] tree_colors`）；工具条按钮切换，聚焦压在树状图上面；换空间 / 快照 / 主题就重排，排的是别的空间的不用。截图 `kb-app --fake --tree-shots <目录>`。
 
 ### 相机和路径（kb-app）
 

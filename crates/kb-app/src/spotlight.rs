@@ -162,5 +162,5 @@ fn arrange(center: &Instance, snap: &Snapshot, edge: &Edges, spacing: f64, depth
     let radial = kb_layout::get("radial").expect("radial 布局已注册");
     let mut at: HashMap<Id, [f64; 2]> = radial.run(&input).into_iter().collect();
     at.insert(center.id, pos(center));
-    Focus { at }
+    Focus { at, ..Focus::default() }
 }

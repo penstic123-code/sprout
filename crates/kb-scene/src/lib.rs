@@ -30,6 +30,7 @@ pub mod slots;
 pub mod tape;
 pub mod space;
 pub mod tree;
+pub mod tree_lines;
 pub mod ui;
 pub mod viewport;
 

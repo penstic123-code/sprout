@@ -612,7 +612,7 @@ impl App {
             if self.pending == 0 && l.board.rev() >= Some(self.snap.rev) {
                 self.settle = None;
             }
-            self.bar.spot.poll();
+            self.bar.poll(&self.snap, &self.theme, (l.board.space(), self.space));
             let pane = &mut self.pane;
             // 拖动、框选时不算悬停，免得一路掠过的卡片都闪一下；鼠标在聊天栏上时也不算。
             let bar = &mut self.bar;
@@ -630,7 +630,7 @@ impl App {
                 },
                 marquee: l.gesture.marquee(),
                 editing: l.editing.as_ref().map(|e| e.inst),
-                focus: bar.spot.view(),
+                focus: bar.view(l.board.space()),
                 sketch: self.sketch.live.as_ref(),
             };
             l.board.set_reduced_motion(reduced);
@@ -714,7 +714,7 @@ impl App {
             l.surface.present(&list, egui);
             l.next_repaint = again.map(|d| Instant::now() + d);
             // 预览、聚焦在后台算着时也继续画，算好那帧换上。
-            if frame.animating || l.camera.flying() || crumb_out.animating || pane.previews.busy() || pane.links.busy() || self.bar.spot.busy() || out.animating || bar_out.animating || edge_out.animating || ink_out.animating || again.is_some_and(|d| d.is_zero()) {
+            if frame.animating || l.camera.flying() || crumb_out.animating || pane.previews.busy() || pane.links.busy() || self.bar.busy() || out.animating || bar_out.animating || edge_out.animating || ink_out.animating || again.is_some_and(|d| d.is_zero()) {
                 l.window.request_redraw();
             }
             if done {

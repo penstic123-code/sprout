@@ -16,10 +16,16 @@ pub fn elbow(a: Rect, b: Rect, stub: f32, gap: f32) -> Option<Vec<Point>> {
         return None;
     }
     // 按横向写；竖向时把坐标轴对调，算完再换回来。
-    let vertical = gy > gap * 2.0;
-    let swap = |p: Point| if vertical { [p[1], p[0]] } else { p };
-    let flip = |r: Rect| if vertical { [r[1], r[0], r[3], r[2]] } else { r };
-    let (a, b) = (flip(a), flip(b));
+    if gy > gap * 2.0 {
+        let flip = |r: Rect| [r[1], r[0], r[3], r[2]];
+        Some(across(flip(a), flip(b), stub, gap).into_iter().map(|p| [p[1], p[0]]).collect())
+    } else {
+        Some(across(a, b, stub, gap))
+    }
+}
+
+/// 只走横向的折线：从 a 面向 b 的竖边中点出发，到 b 面向 a 的竖边中点（树状图的父子线直接用，不看上下）。
+pub fn across(a: Rect, b: Rect, stub: f32, gap: f32) -> Vec<Point> {
     let dir = if b[0] >= a[2] { 1.0 } else { -1.0 };
     let mid = |r: Rect| (r[1] + r[3]) / 2.0;
     let side = |r: Rect, s: f32| if s > 0.0 { r[2] } else { r[0] };
@@ -31,5 +37,5 @@ pub fn elbow(a: Rect, b: Rect, stub: f32, gap: f32) -> Option<Vec<Point>> {
         pts.extend([[x, p0[1]], [x, p1[1]]]);
     }
     pts.push(p1);
-    Some(pts.into_iter().map(swap).collect())
+    pts
 }

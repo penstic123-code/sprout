@@ -471,6 +471,12 @@ pub struct Edges {
     /// 连线上的小字的字体；空 = 全局字体。
     #[serde(default)]
     pub note_font: String,
+    /// 树状图（design/space.md 规则 5）：列间距、行间距（世界单位）；父子线离卡边的空隙（世界单位，跟着缩放）、线宽（屏幕像素）、
+    /// 按父节点所在的层取色（墨色几档，最后一档往下都用）。
+    pub tree_space: [f64; 2],
+    pub tree_gap: f32,
+    pub tree_width: f32,
+    pub tree_colors: Vec<Rgba>,
     pub bundle: Bundle,
     /// [edge.status.<名>]：关系状态（suggested……）盖在类型样式上的差异；confirmed 不用写。
     #[serde(default)]
