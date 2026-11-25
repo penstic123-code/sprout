@@ -6,6 +6,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Node, Relation};
 
+/// 知识库里放笔记文件的文件夹（相对知识库根）。存储层在这里读写，图片的相对写法也按它解析（`image.rs`）。
+pub const NOTES_DIR: &str = "notes";
+
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub struct Note {
     pub node: Node,

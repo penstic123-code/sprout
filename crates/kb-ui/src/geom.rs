@@ -52,6 +52,7 @@ pub fn offset(p: &Prim, d: Point) -> Prim {
             t.origin = [t.origin[0] + d[0], t.origin[1] + d[1]];
             Prim::Text(t)
         }
+        Prim::Image { rect, src, alpha } => Prim::Image { rect: r(rect), src: src.clone(), alpha: *alpha },
         Prim::Clip { rect, radius } => Prim::Clip { rect: r(rect), radius: *radius },
         Prim::Unclip => Prim::Unclip,
         Prim::Turn { center, angle } => Prim::Turn { center: [center[0] + d[0], center[1] + d[1]], angle: *angle },
