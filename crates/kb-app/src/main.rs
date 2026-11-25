@@ -7,7 +7,7 @@
 //!   kb-app --shots <目录>     不开窗口，把几个缩放级别、两种窗口尺寸画成 PNG
 //!   kb-app --fake --bench     不开窗口，按一段写好的使用过程量界面线程每帧的时间（P50 / P99 / 最大，门槛不过以 1 退出；--inline 量改前的当场重建）
 //!   kb-app --theme <文件>     用户主题文件（默认是程序旁边的 theme.toml）
-//!   kb-app --style <名>       内置风格（chalk、blueprint、kraft、ink、bauhaus、riso），盖在默认主题上
+//!   kb-app --style <名>       内置风格（blueprint、ink、bauhaus），盖在默认主题上
 //!   kb-app --style-shots <目录>  不开窗口，每种风格画一张白板、一张"功能 × 皮肤"矩阵
 //!   kb-app --map-shots <目录>    不开窗口，地图层级和地名：几种缩放、两次换层的中间帧、每种风格一张
 //!   kb-app --p6-shots <目录>     不开窗口，连线样式、连线预算、聚焦、搜索框、草稿卡

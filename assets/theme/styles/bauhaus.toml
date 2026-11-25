@@ -45,17 +45,11 @@ tag    = { color = "$ink" }
 
 [skin.sticky]
 card = { tape = { color = "#2A272330" }, shadow = { color = "#00000000" }, title = { size = 17, weight = 700 } }
-[skin.polaroid]
-card = { fill = "$card", fill2 = "@mid", shadow = { color = "#00000000" }, title = { size = 15, weight = 700 } }
-[skin.index]
-card = { fill = "$card" }
-[skin.circle]
-card = { fill = "@line", title = { color = "$card" } }
 
 [kind.concept]
 skin = "header-band"
 [kind.question]
-skin = "badge"
+skin = "pill"
 [kind.note]
 skin = "card"
 

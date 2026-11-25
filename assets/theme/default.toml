@@ -207,7 +207,7 @@ opacity   = 1
 # ── 皮肤：长什么样（design/visual.md 5.2a）。decor 是装饰（kb-scene/src/skins/、lab/skins/ 里一种一个文件），
 #    slots 是内容槽的排列顺序（放不下从后往前丢），align 是对齐，dot / label / card 是三级的覆盖。
 #    形式只有四种（卡片、便签、标签、框，docs/design/visual-language.md「形式和皮肤」）；每个皮肤属于其中一种，
-#    只换颜色和一两件装饰。标"待退"的是旧皮肤，先改成同一种语言，负责人定了再删。
+#    只换颜色和一两件装饰。退役的旧皮肤收在 retired/skins.toml，名字对应见下面的 [skin_alias]。
 
 # 形式一：卡片。墨线圆角矩形、淡彩平涂、手写标题。
 [skin.card]
@@ -240,12 +240,6 @@ decor = ["gutter"]
 slots = ["title", "formula", "items", "body", "source"]
 card  = { size = [240, 140], band = 26, fill = "$code_bg", fill2 = "$code_side", title = { size = 12, font = "$font_body" }, body = { font = "$font_mono", size = 12 } }
 
-[skin.polaroid]
-name  = "拍立得（待退，并进封面）"
-decor = ["frame"]
-slots = ["image", "formula", "items", "body", "count", "source"]
-card  = { size = [190, 224], padding = 12, band = 46, fill = "$card" }
-
 # 封面卡：卡片形式的一种皮肤。顶上一块封面图（image 槽排第一，占卡宽 0.62 的高），下面大标题。
 # 封面从哪来不归主题管：用户放的图 / 笔记里第一张图 / AI 画的墨线插画，都填进同一个 image 槽
 # （visual-language.md「封面」）。现在 image 槽还只画占位（山和太阳），真图归图片包。
@@ -277,51 +271,16 @@ decor = ["backs"]
 slots = ["title", "count", "sub", "items", "formula", "body", "source", "tag"]
 card  = { size = [230, 165], band = 6, fill = "@mid" }
 
-# 待退：并进上面四种。圆、徽章 → 标签；索引卡、票根、书签、气泡 → 卡片；文件夹 → 卡组。
-[skin.circle]
-name  = "圆（待退）"
-decor = []
-align = "center"
-slots = ["title", "count", "sub"]
-dot   = { size = [14, 14], radius = 7 }
-card  = { size = [160, 160], radius = "$r_pill", fill = "@mid", title = { size = 20 } }
-
-[skin.badge]
-name  = "徽章（待退）"
-decor = ["ring"]
-align = "center"
-slots = ["title", "count", "sub", "tag"]
-card  = { size = [160, 160], radius = "$r_pill", band = 10, fill = "@mid", fill2 = "@bg", title = { size = 18, max_lines = 2 } }
-
-[skin.index]
-name  = "索引卡（待退）"
-decor = ["rules"]
-slots = ["title", "items", "body", "formula", "source", "count"]
-card  = { size = [230, 160], fill = "$card", accent = "@line", title = { max_lines = 1 }, body = { max_lines = 5 } }
-
-[skin.ticket]
-name  = "票根（待退）"
-decor = ["perforation"]
-slots = ["title", "sub", "formula", "items", "body", "source"]
-card  = { size = [250, 124], band = 64, body = { max_lines = 2 } }
-
-[skin.folder]
-name  = "文件夹（待退）"
-decor = ["tab"]
-slots = ["sub", "image", "items", "formula", "body", "source", "count", "tag"]
-card  = { size = [220, 160], band = 24, title = { size = 14 } }
-
-[skin.bookmark]
-name  = "书签（待退）"
-decor = ["ribbon"]
-slots = ["title", "sub", "image", "items", "formula", "body", "source", "count", "tag"]
-card  = { size = [210, 150], band = 44, fill = "$card", accent = "@line" }
-
-[skin.bubble]
-name  = "气泡（待退）"
-decor = ["tail"]
-slots = ["title", "items", "formula", "body", "source"]
-card  = { size = [210, 140], radius = "$r_l", band = 16 }
+# 旧皮肤名 → 现在的皮肤：旧库、旧样式文件里写着已退役的皮肤名时，按这张表换（退役的皮肤定义在 retired/skins.toml）。
+[skin_alias]
+circle   = "pill"
+badge    = "pill"
+index    = "card"
+ticket   = "card"
+bookmark = "card"
+bubble   = "card"
+folder   = "stack"
+polaroid = "cover"
 
 # ── 功能：显示名、默认皮肤；也可以带三级覆盖（问题卡的虚线）。
 

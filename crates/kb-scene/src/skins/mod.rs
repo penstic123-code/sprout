@@ -10,15 +10,8 @@
 
 mod backs;
 mod band;
-mod frame;
 mod gutter;
-mod perforation;
 mod quote_mark;
-mod ribbon;
-mod ring;
-mod rules;
-mod tab;
-mod tail;
 mod tape;
 
 use kb_theme::{Decor, NodeStyle, Part};
@@ -63,15 +56,8 @@ pub fn of(d: Decor) -> &'static dyn Decoration {
     match d {
         Decor::Backs => &backs::Backs,
         Decor::Band => &band::Band,
-        Decor::Frame => &frame::Frame,
         Decor::Gutter => &gutter::Gutter,
-        Decor::Perforation => &perforation::Perforation,
         Decor::QuoteMark => &quote_mark::QuoteMark,
-        Decor::Ribbon => &ribbon::Ribbon,
-        Decor::Ring => &ring::Ring,
-        Decor::Rules => &rules::Rules,
-        Decor::Tab => &tab::Tab,
-        Decor::Tail => &tail::Tail,
         Decor::Tape => &tape::Tape,
     }
 }

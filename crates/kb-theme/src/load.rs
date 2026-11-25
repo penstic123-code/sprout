@@ -11,13 +11,10 @@ use crate::{NodePatch, Theme};
 pub const EMBEDDED: &str = include_str!("../../../assets/theme/default.toml");
 
 /// 内置风格（assets/theme/styles/）：每份只写和 default 不同的部分。实验室的风格清单在 lab/styles.js，两边同一组文件。
-pub const STYLES: [(&str, &str); 6] = [
-    ("chalk", include_str!("../../../assets/theme/styles/chalk.toml")),
+pub const STYLES: [(&str, &str); 3] = [
     ("blueprint", include_str!("../../../assets/theme/styles/blueprint.toml")),
-    ("kraft", include_str!("../../../assets/theme/styles/kraft.toml")),
     ("ink", include_str!("../../../assets/theme/styles/ink.toml")),
     ("bauhaus", include_str!("../../../assets/theme/styles/bauhaus.toml")),
-    ("riso", include_str!("../../../assets/theme/styles/riso.toml")),
 ];
 
 /// 内置主题 + 按顺序盖上的文件（不存在的跳过）。
@@ -26,7 +23,7 @@ pub fn load(files: &[&Path]) -> Result<Theme, String> {
 }
 
 /// 层的顺序：内置默认 → below（磁盘上的 default.toml）→ 风格 → above（用户 theme.toml）。
-/// 风格名不认识就报错；"default" 等于不加风格。
+/// "default" 等于不加风格；风格名不认识（含已退役的 chalk、kraft、riso，退役文件在 assets/theme/retired/）也当作不加，只在日志里说一声。
 pub fn load_styled(below: &[&Path], style: Option<&str>, above: &[&Path]) -> Result<Theme, String> {
     let read = |f: &&Path| std::fs::read_to_string(f).map_err(|e| format!("{}: {e}", f.display()));
     let mut texts = vec![EMBEDDED.to_string()];
@@ -34,8 +31,10 @@ pub fn load_styled(below: &[&Path], style: Option<&str>, above: &[&Path]) -> Res
         texts.push(read(f)?);
     }
     if let Some(name) = style.filter(|s| *s != "default") {
-        let (_, text) = STYLES.iter().find(|(n, _)| *n == name).ok_or_else(|| format!("没有这个风格: {name}"))?;
-        texts.push(text.to_string());
+        match STYLES.iter().find(|(n, _)| *n == name) {
+            Some((_, text)) => texts.push(text.to_string()),
+            None => eprintln!("没有这个风格 {name}，用默认"),
+        }
     }
     for f in above.iter().filter(|f| f.exists()) {
         texts.push(read(f)?);

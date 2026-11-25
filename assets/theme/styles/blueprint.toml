@@ -40,17 +40,15 @@ body      = { size = 11.5 }
 
 [skin.sticky]
 card = { tape = { color = "#DCE8F433" }, shadow = { color = "#00000000" }, title = { size = 15, weight = 600 } }
-[skin.polaroid]
-card = { shadow = { color = "#00000000" }, title = { size = 13, weight = 500 } }
 
 [kind.note]
-skin = "ticket"
+skin = "card"
 [kind.concept]
 skin = "outline"
 [kind.question]
 skin = "outline"
 [kind.definition]
-skin = "folder"
+skin = "stack"
 [kind.image]
 skin = "card"
 

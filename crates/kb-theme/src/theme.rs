@@ -26,6 +26,9 @@ pub struct Theme {
     #[serde(default)]
     pub kind: HashMap<String, Kind>,
     pub skin: HashMap<String, Skin>,
+    /// 旧皮肤名 → 现在的皮肤（退役的皮肤，旧库里还写着旧名字）。
+    #[serde(default)]
+    pub skin_alias: HashMap<String, String>,
     pub palette: HashMap<String, Palette>,
     pub layout: LayoutRule,
     pub tree: TreeRule,
@@ -226,15 +229,8 @@ pub struct Skin {
 pub enum Decor {
     Backs,
     Band,
-    Frame,
     Gutter,
-    Perforation,
     QuoteMark,
-    Ribbon,
-    Ring,
-    Rules,
-    Tab,
-    Tail,
     /// 每种皮肤都带（样式 tape 颜色透明就看不见），写不写都行。
     Tape,
 }
@@ -420,8 +416,12 @@ impl Theme {
     pub fn look(&self, lod: Lod, kind: &str, base: &[&NodePatch], instance: Option<&NodePatch>, status: Option<&str>, states: &[&str]) -> Look<'_> {
         let chosen = base.iter().copied().chain(instance).filter_map(|p| p.skin.as_deref()).last();
         let default = self.kind.get(kind).map(|k| k.skin.as_str());
-        // 写错的皮肤名不报错，退回功能的默认皮肤，再退回 card（load 时已保证 card 存在）。
-        let skin = [chosen, default, Some("card")].into_iter().flatten().find_map(|n| self.skin.get(n)).expect("主题里有 card 皮肤");
+        // 写错的皮肤名不报错（退役的旧名先按 skin_alias 换），退回功能的默认皮肤，再退回 card（load 时已保证 card 存在）。
+        let skin = [chosen, default, Some("card")]
+            .into_iter()
+            .flatten()
+            .find_map(|n| self.skin.get(self.skin_alias.get(n).map_or(n, String::as_str)))
+            .expect("主题里有 card 皮肤");
         let skin_layer = levels(lod, &skin.dot, &skin.label, &skin.card);
         let kind_layer = self.kind.get(kind).and_then(|k| levels(lod, &k.dot, &k.label, &k.card));
         let status = status.and_then(|s| self.status.get(s));
