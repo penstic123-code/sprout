@@ -116,7 +116,7 @@ selection = "#3b6cf633"
 
 画布上的每个对象 = **一个功能** + **一套皮肤**，两者独立：
 
-- **功能（kind）**：内容是什么、能做什么。决定数据格式、内容槽（标题、正文、清单项、图片、来源、公式……）、交互（勾选、展开）、给 AI 的概要。例如 note、concept、question、todo、quote、definition、image、formula、topic、group、progress。功能写在 `kb-domain` 和组件注册表里。
+- **功能（kind）**：内容是什么、能做什么。决定数据格式、内容槽（标题、正文、清单项、图片、来源、公式……）、交互（勾选、展开）、给 AI 的概要。例如 note、concept、question、todo、quote、definition、image、photo（照片）、text（画布上的自由文字）、formula、topic、group、progress。功能写在 `kb-domain` 和组件注册表里。
 - **皮肤（skin）**：长什么样。决定装饰（`decor`：`backs band gutter quote-mark say qmark numeral rule-stub rule-tick`）、内容槽的顺序（`slots`）和对齐（`align`），以及在两级缩放下的样子。主体永远是标准圆角矩形，圆角超过短边一半就是胶囊或圆，所以没有单独的形状字段。皮肤**全部是主题数据**：`[skin.<名>]`。只有出现一种新装饰图元时，才在 `kb-scene/src/skins/`（和 `lab/skins/`）各加一个文件。
 - 内容槽：标题、副标题、正文、清单、图片、来源、公式、数量、`rule`（粗墨横线）、`foot`（页脚，替掉 `tag`）。笔记只有标题和正文，其余的槽从正文 Markdown 里认（`- [ ]` 清单、`$$…$$` 公式、Markdown 图片语法 → 图片、`— ` 来源、`*一行斜体*` 副标题；标题以问号结尾带问号章；数量 = 包含的子节点数），规则在 `kb-scene/src/content.rs`。装饰钩子 area / claims / title_mark 现在都拿得到内容（Info：内容 + 线描图）。折行在场景里按字号估宽度做（`measure.rs`），排版高度两边一致。
 - 任何功能都能穿任何皮肤。皮肤声明自己能放哪些内容槽；功能的内容槽放不下时，按皮肤规定的顺序截断，不报错。
