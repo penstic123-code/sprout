@@ -1,6 +1,6 @@
 //! 命令 place：把一张卡放到白板某个区域的某个位置（区域不存在就新建），返回实例 id。
 
-use kb_domain::{Change, Instance, Region};
+use kb_domain::{Change, Id, Instance, Region, Snapshot};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -34,20 +34,26 @@ impl Command for Place {
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
         let a: Args = parse_args(args)?;
         let node = node_id(cx.snap, &a.node)?;
-        let mut changes = Vec::new();
-        let frame = a.parent.as_deref().map(|p| super::frame(cx.snap, p, None)).transpose()?.flatten();
-        // 放进框就跟框在同一块白板上，region 参数不看。
-        let region = if let Some(f) = frame {
-            f.region
-        } else if let Some(r) = cx.snap.region_named(&a.region) {
-            r.id
-        } else {
-            let r = Region { id: new_id(), name: a.region, bounds: [0.0, 0.0, 4000.0, 3000.0], style: None };
-            changes.push(Change::Region { before: None, after: Some(r.clone()) });
-            r.id
-        };
-        let id = new_id();
-        changes.push(Change::Instance { before: None, after: Some(Instance { id, node, region, parent: frame.map(|f| f.id), pos: a.pos, size: a.size, style: None, pad: None }) });
+        let (changes, id, region) = put(cx.snap, node, &a.region, a.pos, a.size, a.parent.as_deref())?;
         Ok(Plan::write(changes, json!({ "instance": id, "region": region })))
     }
+}
+
+/// 摆一个实例（place、attach 共用）：放进框（parent）就跟框在同一块白板上，region 不看；区域不存在就新建。
+/// 返回改动、新实例 id、区域 id。
+pub fn put(snap: &Snapshot, node: Id, region: &str, pos: [f64; 2], size: Option<[f64; 2]>, parent: Option<&str>) -> Result<(Vec<Change>, Id, Id), String> {
+    let mut changes = Vec::new();
+    let frame = parent.map(|p| super::frame(snap, p, None)).transpose()?.flatten();
+    let region = if let Some(f) = frame {
+        f.region
+    } else if let Some(r) = snap.region_named(region) {
+        r.id
+    } else {
+        let r = Region { id: new_id(), name: region.into(), bounds: [0.0, 0.0, 4000.0, 3000.0], style: None };
+        changes.push(Change::Region { before: None, after: Some(r.clone()) });
+        r.id
+    };
+    let id = new_id();
+    changes.push(Change::Instance { before: None, after: Some(Instance { id, node, region, parent: frame.map(|f| f.id), pos, size, style: None, pad: None }) });
+    Ok((changes, id, region))
 }

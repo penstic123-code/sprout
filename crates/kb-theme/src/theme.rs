@@ -376,6 +376,12 @@ pub struct Skin {
     pub align: Align,
     /// 内容槽从上往下的顺序；放不下从后往前丢。
     pub slots: Vec<Part>,
+    /// 图片槽铺满其余槽排完剩下的高（照片：实例尺寸按画面比例定，图就正好是那个比例）；默认按宽的固定比例。
+    #[serde(default)]
+    pub grow: bool,
+    /// 标签级也画图（照片在远一点时仍是照片，design/canvas-objects.md「三种新对象的样子」）；默认只有卡片级画图。
+    #[serde(default)]
+    pub far_image: bool,
     #[serde(default)]
     pub label: Option<NodePatch>,
     #[serde(default)]

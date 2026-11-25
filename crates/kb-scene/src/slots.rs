@@ -74,11 +74,12 @@ fn title(p: &mut Painter, s: &NodeStyle, c: &Content, b: Room, al: Align, mark: 
     text(p, &c.title, &s.title, b, al)
 }
 
-fn slot(p: &mut Painter, part: Part, s: &NodeStyle, c: &Content, b: Room, al: Align, mark: Mark) -> f32 {
+fn slot(p: &mut Painter, part: Part, s: &NodeStyle, skin: &Skin, c: &Content, b: Room, al: Align, mark: Mark) -> f32 {
     let detail = shown(&s.body);
     match part {
         Part::Title => title(p, s, c, b, al, mark),
         Part::Body => text(p, &c.body, &s.body, b, al),
+        Part::Image if skin.far_image => image(p, s, c, b, al, skin.grow),
         _ if !detail => 0.0,
         Part::Sub => text(p, &c.sub, &s.tag, b, al),
         Part::Source => text(p, &format!("— {}", c.source), &s.tag, b, al),
@@ -88,7 +89,7 @@ fn slot(p: &mut Painter, part: Part, s: &NodeStyle, c: &Content, b: Room, al: Al
             text(p, &c.formula, &ts, b, al)
         }
         Part::Items => items(p, s, c, b, al),
-        Part::Image => image(p, s, c, b, al),
+        Part::Image => image(p, s, c, b, al, skin.grow),
         Part::Rule => rule(p, s, b, al),
         Part::Foot => 0.0,
     }
@@ -150,8 +151,9 @@ fn rule(p: &mut Painter, s: &NodeStyle, b: Room, al: Align) -> f32 {
 
 /// 图片槽：图是这张卡的主体，铺满内容区的宽（卡片内边距就是冲印照片的白边）。先铺一块 fill2（桌面色）的图位：
 /// 图在后台解码，解好之前、文件不在时看到的就是它——没有画就留白，不拿图标顶替。远景不到这里（slot 里 detail 为假就不画）。
-fn image(p: &mut Painter, s: &NodeStyle, c: &Content, b: Room, al: Align) -> f32 {
-    let h = b.h.min(b.w * 0.62);
+/// grow（皮肤数据）：铺满给它的高（layout 已经给后面的槽留出了地方），否则按宽的固定比例。
+fn image(p: &mut Painter, s: &NodeStyle, c: &Content, b: Room, al: Align, grow: bool) -> f32 {
+    let h = if grow { b.h } else { b.h.min(b.w * 0.62) };
     if h < s.padding * p.k {
         return 0.0;
     }
@@ -200,22 +202,51 @@ pub fn layout(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, paper: R
     // 出处写进了页脚，就不再排成一个槽。
     let in_foot = footed && !c.source.is_empty();
     let names: Vec<Part> = skin.slots.iter().copied().filter(|n| !claimed.contains(n) && has(c, *n) && !(in_foot && *n == Part::Source)).collect();
-    let run = |p: &mut Painter, top: f32, dry: bool| {
-        p.dry = dry;
+    let col = Column { s, skin, c, x, w, al, gap, mark };
+    let free = area[3] - area[1] - col.stack(p, &names, area[1] + pv, bottom, true);
+    let top = if al == Align::Center { area[1] + free / 2.0 } else { area[1] + pv.min(free / 2.0) };
+    col.stack(p, &names, top, bottom, false);
+}
+
+/// 一栏内容槽：从 top 往下排到 bottom 为止。
+struct Column<'a> {
+    s: &'a NodeStyle,
+    skin: &'a Skin,
+    c: &'a Content,
+    x: f32,
+    w: f32,
+    al: Align,
+    gap: f32,
+    mark: Mark<'a>,
+}
+
+impl Column<'_> {
+    /// 排 names，返回用掉的高（不含最后一道空）。dry：只量不画。
+    /// 皮肤 grow 时图片槽先量出它后面的槽要多高，自己只拿剩下的。
+    fn stack(&self, p: &mut Painter, names: &[Part], top: f32, bottom: f32, dry: bool) -> f32 {
         let mut y = top;
-        for &n in &names {
-            if bottom - y < gap {
+        for (i, &n) in names.iter().enumerate() {
+            if bottom - y < self.gap {
                 break;
             }
-            let h = slot(p, n, s, c, Room { x, y, w, h: bottom - y }, al, mark);
+            let rest = if n == Part::Image && self.skin.grow { self.stack(p, &names[i + 1..], 0.0, f32::INFINITY, true) + self.gap } else { 0.0 };
+            p.dry = dry;
+            let h = slot(p, n, self.s, self.skin, self.c, Room { x: self.x, y, w: self.w, h: bottom - y - rest }, self.al, self.mark);
             if h > 0.0 {
-                y += h + gap;
+                y += h + self.gap;
             }
         }
         p.dry = false;
-        (y - top - gap).max(0.0)
-    };
-    let free = area[3] - area[1] - run(p, area[1] + pv, true);
-    let top = if al == Align::Center { area[1] + free / 2.0 } else { area[1] + pv.min(free / 2.0) };
-    run(p, top, false);
+        (y - top - self.gap).max(0.0)
+    }
+}
+
+/// 内容自然要多高（像素，含上下内边距）：自由文字按字算高、照片按画面比例算高都从这里量（fit.rs）。
+/// 不含图片槽：图片的高由调用方按比例加。
+pub fn natural(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, width: f32) -> f32 {
+    let al = if skin.align == SkinAlign::Center { Align::Center } else { Align::Start };
+    let pad = s.padding * p.k;
+    let names: Vec<Part> = skin.slots.iter().copied().filter(|n| *n != Part::Image && has(c, *n)).collect();
+    let col = Column { s, skin, c, x: pad, w: width - pad * 2.0, al, gap: gap(pad), mark: &|_, _, _| {} };
+    col.stack(p, &names, 0.0, f32::INFINITY, true) + pad * 2.0
 }

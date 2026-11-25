@@ -8,6 +8,7 @@ mod embedding;
 mod err;
 mod feed;
 mod filename;
+mod files;
 mod index;
 pub mod md;
 mod md_props;

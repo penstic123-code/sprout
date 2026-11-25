@@ -83,6 +83,8 @@ font_serif = "'PB Serif', 'Source Han Serif SC', 'Noto Serif SC', 'SimSun', seri
 font_mono  = "'JetBrains Mono', Consolas, 'Microsoft YaHei UI', monospace"
 font_body  = "'Microsoft YaHei UI', 'PingFang SC', 'Noto Sans SC', sans-serif"
 font_hand  = "$font_title"
+# 自由文字（皮肤 bare）的字：宋体像排版里的说明文字；换成 "$font_title" 就是随手写的手写体（canvas-objects.md 问题 1）。
+font_text  = "$font_serif"
 
 [global]
 background = "$desk"
@@ -277,10 +279,13 @@ card  = { size = [240, 140], band = 26, fill2 = "$desk", title = { size = "$t_bo
 
 # 封面 / 图片卡：图是主体，铺满上部；下面一道粗墨横线，横线下手写标题，行尾一小段红色短横（长 band）。
 # 图从哪来不归主题管（visual-language.md「封面」）；没有图时是一块桌面色（desk）的空图位。
+# 照片（kind photo）先用它：实例尺寸按画面比例定，grow 让图铺满横线和标题以外的高，图就正好是那个比例；标签级也画图（far_image）。
 [skin.cover]
 name  = "封面"
 decor = ["rule-tick"]
 slots = ["image", "rule", "title", "sub", "body", "source", "count"]
+grow  = true
+far_image = true
 card  = { size = [220, 232], padding = "$s4", band = "$s4", title = { max_lines = 1 }, body = { max_lines = 2 } }
 
 # 来源：标题是书名（手写墨），作者是正文；页脚的线是粗墨横线（sep 换成 rule 的墨），下面一行等宽网址（出处）。
@@ -310,6 +315,15 @@ name  = "卡组"
 decor = ["backs"]
 slots = ["title", "count", "sub", "items", "formula", "body", "source", "foot"]
 card  = { size = [230, 165], band = "$s1", fill2 = "$card" }
+
+# 自由文字：没有纸（底色透明 = 不画纸、影、纸纹、纸边，kb-scene sheet.rs），只有正文，字直接写在桌面或框里；不歪。
+# 宽是放下时的默认宽，高由文字算（kb-scene fit.rs）；标签级照样写字，字小到 [lod] tiny 换淡墨条。
+[skin.bare]
+name  = "文字"
+decor = []
+slots = ["body"]
+card  = { size = [280, 40], padding = "$s1", fill = "$clear", tilt = 0, body = { font = "$font_text", size = "$t_lead", color = "$ink", max_lines = 99 } }
+label = { body = { font = "$font_text", size = "$t_lead", color = "$ink", max_lines = 99, opacity = 1 } }
 
 # 旧皮肤名 → 现在的皮肤：旧库、旧样式文件里写着已退役的皮肤名时，按这张表换（退役的皮肤定义在 retired/skins.toml）。
 [skin_alias]
@@ -345,6 +359,13 @@ skin = "header-band"
 [kind.image]
 name = "图片"
 skin = "cover"
+# 放进画布的照片、自由文字（attach / 工具条的文字，canvas-objects.md）。
+[kind.photo]
+name = "照片"
+skin = "cover"
+[kind.text]
+name = "文字"
+skin = "bare"
 [kind.formula]
 name = "公式"
 skin = "code"
