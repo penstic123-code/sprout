@@ -54,12 +54,16 @@ impl Core {
     pub fn open(vault: &Path) -> Res<Core> {
         let notes = vault.join("notes");
         fs::create_dir_all(&notes).and_then(|_| fs::create_dir_all(vault.join(".kb"))).map_err(fail)?;
-        // write_atomic 在写和改名之间被强杀会留下 `*.md.tmp`：打开时顺手删掉。
+        // write_atomic 在写和改名之间被强杀会留下 `*.md.tmp`：打开时顺手删掉。只删本进程启动前的（别的进程可能正在写），删不掉（杀毒软件占着）就留着。
+        static STARTED: std::sync::OnceLock<std::time::SystemTime> = std::sync::OnceLock::new();
+        let started = *STARTED.get_or_init(std::time::SystemTime::now);
         let mut has_notes = false;
         for e in fs::read_dir(&notes).map_err(fail)?.filter_map(|e| e.ok()) {
             let path = e.path();
             if path.to_string_lossy().ends_with(".md.tmp") {
-                fs::remove_file(&path).map_err(fail)?;
+                if e.metadata().and_then(|m| m.modified()).is_ok_and(|t| t < started) {
+                    let _ = fs::remove_file(&path);
+                }
             }
             has_notes |= path.extension().is_some_and(|x| x == "md");
         }

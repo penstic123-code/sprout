@@ -9,6 +9,7 @@ use kb_domain::{shape, Change, Id, Instance, Snapshot, Stroke};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+use crate::settings::{DrawSettings, Settings};
 use crate::{command::*, ids::new_id, notes::node_id};
 
 pub struct Draw;
@@ -20,15 +21,15 @@ const GAP: f64 = 12.0;
 const STICKER: f64 = 44.0;
 const TAPE: f64 = 96.0;
 
-/// 画笔名单：主题 `[stroke] brushes` 是唯一来源，命令层不依赖 kb-theme，直接读同一份文件；
+/// 画笔、色板名单：命令层默认设置的 `[draw]` 是唯一来源（kb-theme 加载时核对主题里每个名字都有）；
 /// 写进 schema 的枚举，AI 写错的名字在校验时就报错，不会存成笔迹再静默当 pen 画。
-fn brushes() -> &'static [&'static str] {
-    static LIST: OnceLock<Vec<&'static str>> = OnceLock::new();
-    LIST.get_or_init(|| {
-        let theme: toml::Table = include_str!("../../../../assets/theme/default.toml").parse().expect("默认主题");
-        let names = theme["stroke"]["brushes"].as_array().expect("[stroke] brushes");
-        names.iter().map(|n| &*n.as_str().expect("画笔名").to_string().leak()).collect()
-    })
+fn draw_names() -> &'static DrawSettings {
+    static LIST: OnceLock<DrawSettings> = OnceLock::new();
+    LIST.get_or_init(|| Settings::load(None).expect("命令层默认设置").draw)
+}
+
+fn strs(v: &'static [String]) -> Vec<&'static str> {
+    v.iter().map(String::as_str).collect()
 }
 
 #[derive(Deserialize)]
@@ -75,8 +76,8 @@ impl Command for Draw {
                 ("at", one_of("贴纸贴在卡的哪里", &["top_left", "top_right", "bottom_left", "bottom_right", "top"])),
                 ("pos", pair("贴纸中心坐标 [x, y]，代替 target")),
                 ("points", array("点 [x, y] 或 [x, y, 压力 0–1]，世界坐标", xy)),
-                ("brush", one_of("画笔；可省略", brushes())),
-                ("color", string("色板名：fog、sage、clay、lilac、oat、rose；一般省略（墨色），颜色只在荧光笔、水彩和贴纸的平涂里")),
+                ("brush", one_of("画笔；可省略", &strs(&draw_names().brushes))),
+                ("color", one_of("色板名；ink 即墨色，一般省略；颜色只在荧光笔、水彩和贴纸的平涂里", &[&["ink"], strs(&draw_names().colors).as_slice()].concat())),
                 ("region", string("区域 id 或名字；可省略，取卡所在的区域")),
                 ("members", array("跟着的实例 id（手画的圈）", json!({ "type": "string", "description": "实例 id" }))),
                 ("arrow", json!({ "type": "boolean", "description": "末端画箭头" })),

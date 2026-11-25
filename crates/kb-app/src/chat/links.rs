@@ -17,12 +17,12 @@ pub struct Links {
     preview_lines: usize,
     /// 点开的那张卡和它的链接在屏幕上的位置。
     open: Option<(Id, Rect)>,
-    /// 上次核对标题时快照的版本：版本没变就不再逐张算指纹（每帧都调 sync，一万张卡每帧扫一遍是界面线程上和数据量成正比的活）。
+    /// 最近交去核对的快照版本：版本没变就不再逐张算指纹（每帧都调 sync，一万张卡每帧扫一遍是界面线程上和数据量成正比的活）。
     seen: Option<u64>,
-    /// 后台核对 / 重建的结果：None = 标题集合没变。
-    work: Latest<Option<Arc<TitleLinks>>>,
-    /// 交了还没取回（界面据此继续画，结果到了那帧换上）。
-    waiting: bool,
+    /// 最近取回的结果是哪个版本的（和 seen 不同就是还在算）。
+    taken: Option<u64>,
+    /// 后台核对 / 重建的结果（版本，规则）：每次都是完整结果，不依赖交活时的旧规则，所以中途被盖掉、先后到达都不会错位。
+    work: Latest<(u64, Arc<TitleLinks>)>,
 }
 
 impl Default for Links {
@@ -36,28 +36,28 @@ impl Links {
     pub fn new(vault: Option<&Path>) -> Self {
         let all = kb_settings::load(DEFAULTS, vault).expect("[link] 默认设置");
         let get = |k: &str| all.get("link").and_then(|t| t.get(k)).and_then(|v| v.as_integer()).unwrap_or(1).max(1) as usize;
-        Self { titles: Arc::default(), min_chars: get("min_chars"), preview_lines: get("preview_lines"), open: None, seen: None, work: Latest::default(), waiting: false }
+        Self { titles: Arc::default(), min_chars: get("min_chars"), preview_lines: get("preview_lines"), open: None, seen: None, taken: None, work: Latest::default() }
     }
 
     /// 取后台的结果；快照换了就交一份新的去核对：标题集合变了才重建（每次拖卡片版本都变，但标题没变）。
     pub fn sync(&mut self, snap: &Arc<Snapshot>) {
         if let Some(done) = self.work.take() {
-            self.waiting = false;
-            if let Some(titles) = done.as_ref() {
-                self.titles = titles.clone();
-            }
+            self.taken = Some(done.0);
+            self.titles = done.1.clone();
         }
         if self.seen.replace(snap.rev) == Some(snap.rev) {
             return;
         }
-        let (snap, min_chars, print) = (snap.clone(), self.min_chars, self.titles.print());
-        self.waiting = true;
-        self.work.submit(move || (TitleLinks::fingerprint(snap.nodes.values(), min_chars) != print).then(|| Arc::new(TitleLinks::build(snap.nodes.values(), min_chars))));
+        let (snap, min_chars, old) = (snap.clone(), self.min_chars, self.titles.clone());
+        self.work.submit(move || {
+            let same = TitleLinks::fingerprint(snap.nodes.values(), min_chars) == old.print();
+            (snap.rev, if same { old } else { Arc::new(TitleLinks::build(snap.nodes.values(), min_chars)) })
+        });
     }
 
-    /// 后台还在核对。
+    /// 后台还在核对（最近交的版本还没取回）。
     pub fn busy(&self) -> bool {
-        self.waiting
+        self.taken != self.seen
     }
 
     pub fn print(&self) -> u64 {
