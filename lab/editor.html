@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>编辑页样张</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- 字体表不阻塞页面：断网时直接用系统字体 -->
+<link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=ZCOOL+XiaoWei&family=Long+Cang&family=JetBrains+Mono:wght@400;500&display=swap">
+<!-- 所有颜色、字号、尺寸都是主题变量（editor/vars.js 从 assets/theme/default.toml 算出来），这里只排版。 -->
+<link rel="stylesheet" href="editor/editor.css">
+</head>
+<body>
+<nav id="side"></nav>
+<aside id="chat"></aside>
+<main id="board">
+  <canvas></canvas>
+  <section id="page" hidden>
+    <header class="top">
+      <div class="crumbs"></div>
+      <div class="tools"></div>
+    </header>
+    <div class="scroll">
+      <div class="sheet">
+        <canvas class="ink"></canvas>
+        <h1 class="title" contenteditable="true" spellcheck="false"></h1>
+        <div class="body" contenteditable="true" spellcheck="false"></div>
+        <footer class="links"></footer>
+      </div>
+    </div>
+    <pre class="md" hidden></pre>
+  </section>
+</main>
+<div id="menu" hidden></div>
+<script type="module" src="editor/main.js"></script>
+</body>
+</html>
