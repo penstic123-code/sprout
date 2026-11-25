@@ -150,8 +150,13 @@ impl Core {
         let read: Vec<(PathBuf, String, Note)> = texts
             .into_par_iter()
             .filter_map(|(path, text)| {
-                let note = md::parse(&text, &stem(&path)).ok()?;
-                Some((path, text, note))
+                match md::parse(&text, &stem(&path)) {
+                    Ok(note) => Some((path, text, note)),
+                    Err(e) => {
+                        eprintln!("跳过读不懂的笔记 {}：{e}", path.display());
+                        None
+                    }
+                }
             })
             .collect();
         let unparsed = read.len() < total;

@@ -18,7 +18,11 @@ pub fn render(r: &Relation, t: &str) -> String {
         if let Some(m) = &src.model {
             s += &format!(", model: {}", quote(m));
         }
-        s += &format!(", confidence: {}, version: {}", src.confidence, src.version);
+        s += &format!(", confidence: {}", src.confidence);
+        // 空值不写：`version:  }` 读不回来；读时缺省就是空串。
+        if !src.version.is_empty() {
+            s += &format!(", version: {}", src.version);
+        }
         if !src.evidence.is_empty() {
             s += &format!(", evidence: {}", quote(&src.evidence));
         }
@@ -82,4 +86,19 @@ fn fields(mut s: &str) -> Result<Vec<(&str, String)>, String> {
         }
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn 空_version_能读回() {
+        let from = Id(1);
+        let src = Source { by: Actor::Ai, model: None, confidence: 0.5, evidence: String::new(), version: String::new() };
+        let r = Relation { from, to: Id(2), kind: RelationKind::Semantic("related".into()), status: RelationStatus::Suggested, source: Some(src) };
+        let line = render(&r, "related");
+        let back = parse(from, line.trim_end().strip_prefix("  - { ").unwrap()).unwrap();
+        assert_eq!(back, r);
+    }
 }
