@@ -153,13 +153,13 @@ P17、P18 的设计。施工状态见 [roadmap.md](../roadmap.md)；知识库文
 
 | 包 | 内容 | 文件范围 | 依赖 |
 |---|---|---|---|
-| B1 备份 | `Job::Backup`、两段式拷贝、`VACUUM INTO`、manifest、保留规则、设置 `[backup]` | kb-store 新 `backup.rs`；`vault.rs` 加一个 Job；kb-settings 默认值 | — |
-| B2 恢复 + 界面 | 整库恢复、单卡找回（`patch`）、一键备份按钮、每日自动 | kb-store `backup.rs`；kb-app 设置页和卡片菜单；kb-command 无新命令（找回就是 `patch`） | B1 |
-| S1 合并规则 | HLC、`Operation` 新字段、按字段合并、正文三方合并（`diffy`）、确定性 id；纯函数 | kb-domain 新 `merge.rs`、`hlc.rs`；`store.rs` | — |
+| B1 备份 | `Job::Backup`、两段式拷贝、`VACUUM INTO`、manifest、保留规则、设置 `[backup]` | kb-store 新 backup.rs；`vault.rs` 加一个 Job；kb-settings 默认值 | — |
+| B2 恢复 + 界面 | 整库恢复、单卡找回（`patch`）、一键备份按钮、每日自动 | kb-store backup.rs；kb-app 设置页和卡片菜单；kb-command 无新命令（找回就是 `patch`） | B1 |
+| S1 合并规则 | HLC、`Operation` 新字段、按字段合并、正文三方合并（`diffy`）、确定性 id；纯函数 | kb-domain 新 merge.rs、hlc.rs；`store.rs` | — |
 | S2 同步线程 | 新 crate `kb-sync`（domain、settings、加密库）：中转文件夹读写、加密、段、`seen`、监听；op_log 加列；远端操作进写入路径；整理设备 | 新 `crates/kb-sync/`；kb-store `op_log.rs`、`schema.rs`、写入线程；kb-app 接线；`scripts/check-deps.ps1` 加 kb-sync 的方向 | S1、B1（`base` 用备份格式） |
 | S3 加入和清理 | 配对码、新设备加入、`base` 发布、段清理、坏库从中转重建 | `kb-sync`；kb-store `recover.rs`；kb-app 设置页 | S2 |
 | M0 手机试验 | 真机试 iPhone 快捷指令和安卓上往坚果云放文件，定最省事的一种，写进本文 3.2 | 只改本文 | — |
-| M1 手机收件 | `inbox/` 监听、交给收集盒入口、去重、删文件；单独的"手机收件文件夹"设置 | `kb-sync` 新 `inbox_drop.rs` | S2（或只要监听部分）、收集盒入口、M0 |
+| M1 手机收件 | `inbox/` 监听、交给收集盒入口、去重、删文件；单独的"手机收件文件夹"设置 | `kb-sync` 新 inbox_drop.rs | S2（或只要监听部分）、收集盒入口、M0 |
 
 测试按项目规矩只做四类：备份 → 恢复的往返；两台设备并发改同一卡后收敛到同一状态（含正文冲突留副本）；撤销远端改过的对象；写段、收件、备份各自中途崩溃后再来不丢不重。
 
