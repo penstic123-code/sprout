@@ -1,4 +1,4 @@
-//! 命令 chat_append：往对话里追加一条消息（会话和消息也走操作日志）。
+//! 命令 chat_append：往对话里追加消息（会话和消息也走操作日志）。
 
 use kb_domain::{Block, Change, Id, Message, Role};
 use serde::Deserialize;
@@ -6,15 +6,21 @@ use serde_json::{json, Value};
 
 use crate::{command::*, ids::new_id};
 
-/// 往会话末尾追加一条消息（一串内容块）。流式过程中的文字增量不走这里：
-/// 一条消息在模型说完（或被取消）时整条写入一次，操作日志里一条消息一条记录。
+/// 往会话末尾按顺序追加几条消息（每条一串内容块），一次操作。流式过程中的文字增量不走这里：
+/// 一条消息在模型说完（或被取消）时整条写入。工具调用和它的结果必须一起写：
+/// 分两次写的话，中间被取消或别的一轮插进来，历史里就会留下没配上结果的调用（模型接口会拒绝）。
 pub struct ChatAppend;
+
+#[derive(Deserialize)]
+struct Msg {
+    role: Role,
+    blocks: Vec<Block>,
+}
 
 #[derive(Deserialize)]
 struct Args {
     session: Id,
-    role: Role,
-    blocks: Vec<Block>,
+    messages: Vec<Msg>,
 }
 
 impl Command for ChatAppend {
@@ -27,21 +33,22 @@ impl Command for ChatAppend {
     }
 
     fn schema(&self) -> Value {
-        obj("往对话里追加一条消息。", &[("session", string("对话 id")), ("role", one_of("发言者", &["user", "assistant"])), ("blocks", array("内容块，每块有 type：text、canvas_ref、component_ref、tool_use、tool_result", json!({ "type": "object" })))], &["session", "role", "blocks"])
+        let msg = obj("一条消息", &[("role", one_of("发言者", &["user", "assistant"])), ("blocks", array("内容块，每块有 type：text、canvas_ref、component_ref、tool_use、tool_result", json!({ "type": "object" })))], &["role", "blocks"]);
+        obj("往对话里按顺序追加几条消息，一次写入。", &[("session", string("对话 id")), ("messages", array("要追加的消息", msg))], &["session", "messages"])
     }
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
         let a: Args = parse_args(args)?;
-        if a.blocks.is_empty() {
+        if a.messages.is_empty() || a.messages.iter().any(|m| m.blocks.is_empty()) {
             return Err("消息不能没有内容".into());
         }
         let known = cx.store.sessions().map_err(|e| e.to_string())?.iter().any(|s| s.id == a.session);
         if !known {
             return Err("找不到这个会话".into());
         }
-        let seq = cx.store.messages(a.session).map_err(|e| e.to_string())?.last().map_or(1, |m| m.seq + 1);
-        let id = new_id();
-        let m = Message { id, session: a.session, seq, role: a.role, blocks: a.blocks };
-        Ok(Plan::write(vec![Change::Message { before: None, after: Some(m) }], json!({ "id": id, "seq": seq })))
+        let first = cx.store.messages(a.session).map_err(|e| e.to_string())?.last().map_or(1, |m| m.seq + 1);
+        let msgs: Vec<Message> = a.messages.into_iter().zip(first..).map(|(m, seq)| Message { id: new_id(), session: a.session, seq, role: m.role, blocks: m.blocks }).collect();
+        let ids: Vec<Id> = msgs.iter().map(|m| m.id).collect();
+        Ok(Plan::write(msgs.into_iter().map(|m| Change::Message { before: None, after: Some(m) }).collect(), json!({ "ids": ids })))
     }
 }

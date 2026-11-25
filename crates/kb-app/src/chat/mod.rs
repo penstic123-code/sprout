@@ -33,6 +33,9 @@ pub struct ChatPane {
     pub turn: Option<TurnHandle>,
     /// 停掉或放下、还没收到 Done 的轮：只等它最后的 Action（已写进库的改动要进撤销历史），收到 Done 就丢掉。
     pub ending: Vec<TurnHandle>,
+    /// 放下的轮还没收到 Done 时用户又说的一句：话先显示，等它们都收尾（最多 cancel_poll_secs）才发出去。
+    /// 这样同一会话里不会两轮同时写消息，撤销历史也按先后记。
+    pub waiting: Option<Request>,
     pub draft: String,
     pub key_draft: String,
     pub folded: bool,
@@ -95,25 +98,36 @@ impl ChatPane {
         self.turn = Some(turn);
     }
 
-    /// 取走已经到的流式事件（不阻塞）。返回改白板的操作（要记进撤销历史），包括已放下的轮最后发来的。
-    pub fn poll(&mut self) -> Vec<Vec<String>> {
-        let mut actions = Vec::new();
+    /// 取走已经到的流式事件（不阻塞）。返回要发给命令线程的请求：改白板的操作（`Record`，进撤销历史，
+    /// 包括已放下的轮最后发来的），和放下的轮都收尾后才放行的那句话（排在它们的 `Record` 后面）。
+    pub fn poll(&mut self) -> Vec<Request> {
+        let mut out = Vec::new();
         self.ending.retain(|t| {
             for ev in t.events.try_iter() {
                 match ev {
-                    SessionEvent::Action(ops) => actions.push(ops),
+                    SessionEvent::Action(ops) => out.push(Request::Record(ops)),
                     SessionEvent::Done(_) => return false,
                     _ => {}
                 }
             }
             true
         });
-        let Some(turn) = &self.turn else { return actions };
+        if self.ending.is_empty() {
+            out.extend(self.waiting.take());
+        }
+        let Some(turn) = &self.turn else { return out };
         let events: Vec<SessionEvent> = turn.events.try_iter().collect();
         for ev in events {
-            actions.extend(self.apply(ev));
+            out.extend(self.apply(ev).map(Request::Record));
         }
-        actions
+        out
+    }
+
+    /// 离开这个会话（新对话、换会话）：还在排队的那句没发出去，放回草稿框，不丢。
+    fn unqueue(&mut self) {
+        if let Some(Request::Say { text, .. }) = self.waiting.take() {
+            self.draft = text;
+        }
     }
 
     /// 放下这一轮（停、新对话、换会话）：立起取消，接收端留到收到 Done 为止，这一轮已写进库的改动照样进撤销历史。
@@ -192,6 +206,7 @@ impl ChatPane {
                 }
             } else if is(e, "new") {
                 self.drop_turn();
+                self.unqueue();
                 self.session = None;
                 self.entries.clear();
                 self.latest.clear();
@@ -228,6 +243,7 @@ impl ChatPane {
                     // 列表是新的在上；点一个就打开它，面板收起。
                     if let Some(s) = self.sessions.iter().rev().nth(i).map(|s| s.id) {
                         self.drop_turn();
+                        self.unqueue();
                         self.history = false;
                         self.status = None;
                         todo.push(Intent::Send(Request::Open(Some(s))));
@@ -246,13 +262,18 @@ impl ChatPane {
                 }
             }
         }
-        if send && !self.draft.trim().is_empty() {
+        if send && self.waiting.is_none() && !self.draft.trim().is_empty() {
             let text = std::mem::take(&mut self.draft).trim().to_string();
             let session = self.session.as_ref().map(|s| s.id);
             let canvas = session.and_then(|s| self.canvas.get(&s).copied()).or(canvas_here);
             self.entries.push(Entry::User(text.clone()));
             self.status = None;
-            todo.push(Intent::Send(Request::Say { session, canvas, text }));
+            let say = Request::Say { session, canvas, text };
+            if self.ending.is_empty() {
+                todo.push(Intent::Send(say));
+            } else {
+                self.waiting = Some(say);
+            }
         }
         todo
     }

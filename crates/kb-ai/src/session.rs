@@ -129,9 +129,11 @@ impl Chat {
         self.turn(session, canvas, text, cancel, emit).unwrap_or_else(Status::Failed)
     }
 
-    pub(crate) fn append(&self, session: Id, role: Role, blocks: &[Block], actor: Actor) -> Result<(), String> {
+    /// 按顺序追加几条消息，一次操作（工具调用和结果要一起写，见 kb-command chat_append）。
+    pub(crate) fn append(&self, session: Id, messages: &[(Role, &[Block])], actor: Actor) -> Result<(), String> {
         let ctx = Ctx { session: Some(session.to_string()), ..Ctx::new(actor) };
-        let args = json!({ "session": session, "role": role, "blocks": blocks });
+        let messages: Vec<Value> = messages.iter().map(|(role, blocks)| json!({ "role": role, "blocks": blocks })).collect();
+        let args = json!({ "session": session, "messages": messages });
         self.engine.exec("chat_append", args, &ctx).map(|_| ()).map_err(|e| e.to_string())
     }
 
@@ -151,7 +153,7 @@ impl Chat {
     }
 
     fn turn(&self, session: Id, canvas: Option<Id>, text: &str, cancel: &AtomicBool, emit: &mut dyn FnMut(SessionEvent)) -> Result<Status, String> {
-        self.append(session, Role::User, &[Block::Text { text: text.into() }], Actor::User)?;
+        self.append(session, &[(Role::User, &[Block::Text { text: text.into() }][..])], Actor::User)?;
         // 这一轮里改了白板的操作：一轮说完作为"一次动作"交给界面，一键撤销（聊天消息本身不算）。
         let mut done_ops: Vec<String> = Vec::new();
         let mut created: Vec<Id> = Vec::new();
@@ -193,14 +195,14 @@ impl Chat {
                     // 没配上结果的工具调用不能留在历史里（模型接口会拒绝），出错时只留文字。
                     blocks.retain(|b| matches!(b, Block::Text { .. }));
                     if !blocks.is_empty() {
-                        self.append(session, Role::Assistant, &blocks, Actor::Ai)?;
+                        self.append(session, &[(Role::Assistant, &blocks[..])], Actor::Ai)?;
                     }
                     return Ok(status_of(e));
                 }
             };
             if !blocks.iter().any(|b| matches!(b, Block::ToolUse { .. })) {
                 if !blocks.is_empty() {
-                    self.append(session, Role::Assistant, &blocks, Actor::Ai)?;
+                    self.append(session, &[(Role::Assistant, &blocks[..])], Actor::Ai)?;
                 }
                 return Ok(match stop {
                     Stop::MaxTokens => Status::Truncated,
@@ -244,8 +246,7 @@ impl Chat {
                     shown.push(block);
                 }
             }
-            self.append(session, Role::Assistant, &shown, Actor::Ai)?;
-            self.append(session, Role::User, &results, Actor::Ai)?;
+            self.append(session, &[(Role::Assistant, &shown[..]), (Role::User, &results[..])], Actor::Ai)?;
             if cancel.load(Ordering::Relaxed) {
                 return Ok(Status::Cancelled);
             }

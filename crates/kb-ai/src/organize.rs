@@ -103,7 +103,7 @@ pub fn organize(engine: Arc<Engine>, provider: Arc<dyn ModelProvider>, settings:
     }
     let held = chat.take_held();
     if !held.is_empty() {
-        chat.append(session, Role::Assistant, &held, Actor::Ai)?;
+        chat.append(session, &[(Role::Assistant, &held[..])], Actor::Ai)?;
     }
     let messages = engine.store().messages(session).map_err(|e| e.to_string())?;
     let said = messages.iter().filter(|m| m.seq > start && m.role == Role::Assistant).flat_map(|m| &m.blocks);

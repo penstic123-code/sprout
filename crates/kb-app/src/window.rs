@@ -658,9 +658,9 @@ impl App {
     }
 
     fn redraw(&mut self) {
-        // AI 一轮进行中：取走已经到的事件；这一轮改白板的操作记成一次动作。
-        for ops in self.pane.poll() {
-            self.send(Request::Record(ops));
+        // AI 一轮进行中：取走已经到的事件；这一轮改白板的操作记成一次动作，排队的话随后发出。
+        for r in self.pane.poll() {
+            self.send(r);
         }
         // 预览在后台画好的，每帧开头收；不靠聊天栏这一帧画不画它。
         self.pane.previews.poll();

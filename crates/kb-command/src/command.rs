@@ -42,6 +42,8 @@ pub struct Traits {
     pub raw: bool,
     /// 读的是存储而不是快照（消息、复习记录）：放进 batch 时看不到前面步骤的改动，所以不许组合。
     pub reads_store: bool,
+    /// 本身就是几个命令的组合（batch）：不再套进另一个 batch，也不能被 accept 当成一条提议重做。
+    pub compound: bool,
     /// 只有用户本人（`Actor::User`、`Actor::Cli`）能用；AI、MCP 调用一律拒绝，夹在 batch 里也一样。
     pub user_only: bool,
 }
@@ -49,7 +51,7 @@ pub struct Traits {
 impl Traits {
     /// 能不能作为一步放进 batch，或被 accept 照当前状态重做。
     pub fn composable(self) -> bool {
-        !self.raw && !self.reads_store
+        !self.raw && !self.reads_store && !self.compound
     }
 }
 

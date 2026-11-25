@@ -37,10 +37,11 @@ Change（封闭、很少）  Note / Instance / Region / Session / Message / Comp
 负责人 2026-11-25 定，理由见 [decisions.md](../decisions.md)。
 
 - `accept`、`decline`、`review`、`confirm_relation`、`reject_relation`、`undo`、`redo` 只有用户本人能用（`Actor::User` 或 `Actor::Cli`）；聊天 AI、整理 AI、MCP 都不能调，夹在 `batch` 里调也不行。
-- 命令的能力只看 `Command::traits()` 这一处，三个标记：
+- 命令的能力只看 `Command::traits()` 这一处，四个标记：
   - `user_only`：上面七个。AI、MCP 的工具表里没有它们（`tool_specs` 直接滤掉），调用时命令层也拒绝。
   - `raw`：`undo`、`redo`、`settle`。规划完不再按包含规则修（follow）。
-  - `reads_store`：`accept`、`decline`、`review`、`chat_append`。它们读存储而不是工作快照。
-- `batch` 和 `accept` 只收既不是 `raw` 也不是 `reads_store` 的命令。
+  - `reads_store`：`accept`、`decline`、`review`、`chat_append`、`search`、`review_queue`、`read_canvas`、`read_component`。它们读存储或历史回放，而不是工作快照。
+  - `compound`：`batch` 自己。
+- `batch` 和 `accept` 只收三样都不是的命令，收进来的命令也要过同一道权限检查。
 - 调用方自己的禁用名单放进 `Ctx::deny`：kb-ai 是 `tools_exclude`（执行时再加上要确认的 `hold`），kb-mcp 是两个聊天命令。名单里不必写只归用户的命令。
 - 顶层调用和 `batch` 的每一步都走同一道检查（kb-command `admit`），所以夹在 `batch` 里也绕不过。

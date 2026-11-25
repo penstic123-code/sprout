@@ -1,7 +1,7 @@
 //! batch：几个命令合成一次操作，全成或全不成。
 //! 按顺序在一份工作快照上 plan：每步的改动先并进工作快照，后面的命令就能看到前面新建的节点、区域。
 //! 后面的参数里写 `"$N"`（N 从 0 起）就是第 N 步结果里的 `id`，所以一次 batch 能先建、再放、再连线。
-//! 每一步都过和顶层同一道权限（`crate::admit`）；raw、读存储的命令不能放进来（`Traits::composable`）。
+//! 每一步都过和顶层同一道权限（`crate::admit`）；raw、读存储的命令和 batch 自己不能放进来（`Traits::composable`）。
 //! 同一个对象被改了几次，最后折成一条改动（取第一次的改前、最后一次的改后），保持"一次操作每个对象一条"。
 
 use kb_domain::{Change, Key};
@@ -70,6 +70,10 @@ fn merge(first: &Change, last: Change) -> Change {
 impl Command for Batch {
     fn name(&self) -> &'static str {
         "batch"
+    }
+
+    fn traits(&self) -> Traits {
+        Traits { compound: true, ..Traits::default() }
     }
 
     fn schema(&self) -> Value {

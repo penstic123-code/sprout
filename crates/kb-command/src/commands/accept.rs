@@ -48,6 +48,7 @@ impl Command for Accept {
         }
         *accepted = true;
         let cmd = find(tool).filter(|c| c.traits().composable()).ok_or_else(|| format!("不能确认的命令：{tool}"))?;
+        crate::admit(cmd, cx.ctx)?;
         let args: Value = serde_json::from_str(input).map_err(|e| format!("参数坏了：{e}"))?;
         crate::schema::validate(&cmd.schema(), &args)?;
         let mut plan = cmd.plan(cx, args)?;
