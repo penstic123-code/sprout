@@ -57,7 +57,7 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
         kb_theme::load(&[]).expect("内置主题")
     });
     let folder = engine.as_ref().map(|(_, f)| f.clone());
-    let pages = page::pages(folder.as_deref(), notice);
+    let pages = page::pages(notice);
     // 白板的 `[space]` 设置：和命令层同一份，打开时读一次（改了要重开，design/space-build.md「框的几何」）。
     let space = engine.as_ref().map_or_else(crate::vault::default_space, |(e, _)| crate::vault::space(e.settings()));
     let ops = engine.map(|(e, folder)| {

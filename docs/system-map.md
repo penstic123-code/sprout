@@ -204,8 +204,7 @@ graph BT
 |---|---|---|
 | `kb-ai/session.rs` | 115：thread::spawn | 112 |
 | `kb-app/background.rs` | 54：thread::Builder `kb-background` | 53 |
-| `kb-app/ops.rs` | 138：thread::spawn | 135 |
-| `kb-app/organize_timer.rs` | 25：thread::spawn | — |
+| `kb-app/ops.rs` | 127：thread::spawn | 124 |
 | `kb-mcp/server.rs` | 76：spawn_blocking | — |
 | `kb-render/images.rs` | 76：thread::Builder `kb-images` | 72、73 |
 | `kb-retrieval/worker.rs` | 30：thread::spawn | 25 |

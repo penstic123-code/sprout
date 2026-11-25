@@ -67,6 +67,7 @@ mod p7b_shots;
 mod paper_shots;
 mod p7b2_shots;
 mod search;
+mod settings;
 mod shots;
 mod sketch;
 mod spotlight;

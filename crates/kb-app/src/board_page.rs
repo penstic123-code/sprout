@@ -5,7 +5,6 @@
 
 use std::{
     collections::HashSet,
-    path::Path,
     time::Instant,
 };
 
@@ -18,7 +17,7 @@ use winit::{
 
 use crate::{
     board_bar::{self, Bar},
-    chat::{ChatPane, links::Links},
+    chat::ChatPane,
     crumbs::Crumbs,
     edge_bar::EdgeBar,
     edit::{self, Editing},
@@ -64,12 +63,12 @@ pub struct BoardPage {
 }
 
 impl BoardPage {
-    pub fn new(folder: Option<&Path>, notice: Option<String>) -> Self {
+    pub fn new(notice: Option<String>) -> Self {
         let mut bar = Bar::default();
         bar.notice = notice.map(|n| (n, Instant::now()));
         BoardPage {
             settle: None,
-            pane: ChatPane { links: Links::new(folder), ..ChatPane::default() },
+            pane: ChatPane { ..ChatPane::default() },
             bar,
             crumbs: Crumbs::default(),
             edges: EdgeBar::default(),
@@ -183,7 +182,8 @@ impl BoardPage {
                     e.title.clear();
                 }
             }
-            Reply::Opened { session, messages, sessions, ai, proposals } => {
+            Reply::Opened { session, messages, sessions, ai, proposals, settings } => {
+                self.pane.links.set(&settings.link);
                 self.pane.opened(session, &messages, sessions, ai);
                 self.proposals = proposals;
             }

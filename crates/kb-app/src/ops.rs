@@ -4,7 +4,7 @@
 //! 撤销 / 重做的历史也在这个线程里，按"一次动作"为单位；AI 的一整轮（`Record`）也作为一组记进来。
 //! 聊天的读写（读历史、建会话、存密钥、换模型）也在这里做，界面线程不碰磁盘；AI 怎么接在 ai.rs。
 
-use std::{path::PathBuf, sync::{Arc, atomic::{AtomicBool, Ordering}, mpsc}, thread};
+use std::{path::PathBuf, sync::{Arc, atomic::{AtomicBool, Ordering}, mpsc::{self, RecvTimeoutError}}, thread};
 
 use kb_ai::TurnHandle;
 use kb_command::{Ctx, Engine};
@@ -12,7 +12,7 @@ use kb_domain::{Actor, Id, Message, Session, Snapshot};
 use kb_scene::ui::Proposed;
 use serde_json::{json, Value};
 
-use crate::ai::{Ai, AiInfo};
+use crate::{ai::{Ai, AiInfo}, organize_timer, settings::Settings};
 
 /// 新建卡片的标题；用户马上会改，留空的话命令层不接受。
 const NEW_TITLE: &str = "新卡片";
@@ -39,8 +39,6 @@ pub enum Request {
     SetModel(String),
     /// 每日整理的时刻（"HH:MM"，空 = 关），写进知识库的 settings.toml。
     SetOrganize(String),
-    /// 定时器跑完一次整理（organize_timer.rs）：整轮改动记成一次动作，聊天栏刷新会话列表。
-    Organized(Vec<String>),
     /// 搜索（混合检索，只读）：结果回 Found。
     Search(String),
     /// 整理布局（力导向）：当前空间 space（None = 根空间）里、这块区域的卡按关系重新排，pinned 的不动。按此刻的快照算，带着它的版本号提交，
@@ -84,7 +82,7 @@ pub enum Reply {
     Done,
     /// 调色盘改完：skipped 张卡的覆盖是手写的、解析不了，没有改。
     Restyled { skipped: usize },
-    Opened { session: Option<Session>, messages: Vec<Message>, sessions: Vec<Session>, ai: AiInfo, proposals: Vec<Proposed> },
+    Opened { session: Option<Session>, messages: Vec<Message>, sessions: Vec<Session>, ai: AiInfo, proposals: Vec<Proposed>, settings: Arc<Settings> },
     /// 会话列表和待确认的提议变了（后台整理跑完时主动推来的，不是哪个请求的回复，所以不占 pending）。
     Sessions(Vec<Session>, Vec<Proposed>),
     /// 确认、拒绝、撤销、重做之后从库里重读的待确认提议（整理会话里还没点的）。
@@ -104,26 +102,17 @@ pub enum Reply {
 pub struct Ops {
     tx: mpsc::Sender<Request>,
     worker: Option<thread::JoinHandle<()>>,
-    /// 每日整理的定时器线程（organize_timer.rs）；cancel 通知它里面正在跑的整理停下。
-    timer: Option<thread::JoinHandle<()>>,
     cancel: Arc<AtomicBool>,
 }
 
 impl Drop for Ops {
-    /// 关窗口：让命令线程做完手上的请求后退出，并等它（定时器也拿着通道，所以靠 Quit 而不是关通道）。
+    /// 关窗口：cancel 让正在跑的整理在当前一步停下，再让命令线程做完手上的请求后退出，并等它。
     /// 已发出的拖动、编辑都会写完，知识库随之正常关掉，不靠进程退出时被硬杀。
     fn drop(&mut self) {
         self.cancel.store(true, Ordering::Relaxed);
         let _ = self.tx.send(Request::Quit);
-        if let Some(t) = &self.timer {
-            t.thread().unpark();
-        }
         if let Some(w) = self.worker.take() {
             let _ = w.join();
-        }
-        // 定时器整理时也拿着命令层的强引用：等它停下，知识库才能在这里有序关掉。
-        if let Some(t) = self.timer.take() {
-            let _ = t.join();
         }
     }
 }
@@ -134,22 +123,29 @@ impl Ops {
     pub fn spawn(engine: Arc<Engine>, vault: PathBuf, reply: impl Fn(Reply) + Send + 'static, wake: Arc<dyn Fn() + Send + Sync>) -> Self {
         let (tx, rx) = mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
-        let timer = crate::organize_timer::spawn(Arc::downgrade(&engine), vault.clone(), tx.clone(), cancel.clone());
+        let cancel_w = cancel.clone();
         let worker = thread::spawn(move || {
-            let ai = Ai::new(engine.clone(), vault, wake);
-            let mut w = Worker { engine, ai, undo: Vec::new(), redo: Vec::new() };
+            let ai = Ai::new(engine.clone(), vault.clone(), wake);
+            let mut w = Worker { engine, ai, vault, undo: Vec::new(), redo: Vec::new() };
             // 第一件事：收拾空间（旧库第一次打开是把有包含关系的卡收进各自的框，一次可撤销的动作；之后没有要动的就不写）。
             // 放在命令线程上，打开知识库不用等它。
             w.act("settle", json!({}));
-            for req in rx {
-                if matches!(req, Request::Quit) {
-                    break;
+            // 每日整理的定时器也在这里：等请求最多等一个 TICK，等空了就看一眼钟（整理期间请求排队，跑完再处理）。
+            loop {
+                match rx.recv_timeout(organize_timer::TICK) {
+                    Ok(Request::Quit) | Err(RecvTimeoutError::Disconnected) => break,
+                    Ok(req) => reply(w.handle(req)),
+                    Err(RecvTimeoutError::Timeout) => {
+                        if let Some(ops) = organize_timer::tick(&w.engine, &w.vault, &w.ai.settings().ai, &cancel_w) {
+                            w.record(ops);
+                            reply(Reply::Sessions(w.ai.sessions(), w.ai.proposals()));
+                        }
+                    }
                 }
-                reply(w.handle(req));
             }
             // w 在这里释放：手里是命令层的最后一个强引用时，知识库就在这个线程上关掉（停监听、等写入线程）。
         });
-        Self { tx, worker: Some(worker), timer: Some(timer), cancel }
+        Self { tx, worker: Some(worker), cancel }
     }
 
     pub fn send(&self, req: Request) {
@@ -160,6 +156,7 @@ impl Ops {
 struct Worker {
     engine: Arc<Engine>,
     ai: Ai,
+    vault: PathBuf,
     /// 每一项是一次动作的操作 id（按发生顺序）。
     undo: Vec<Vec<String>>,
     redo: Vec<Vec<String>>,
@@ -189,7 +186,7 @@ impl Worker {
             Request::Record(ops) => self.record(ops),
             Request::Open(id) => {
                 let (session, messages) = self.ai.open(id);
-                return Reply::Opened { session, messages, sessions: self.ai.sessions(), ai: self.ai.info(), proposals: self.ai.proposals() };
+                return Reply::Opened { session, messages, sessions: self.ai.sessions(), ai: self.ai.info(), proposals: self.ai.proposals(), settings: self.ai.settings() };
             }
             Request::Say { session, canvas, text } => match self.ai.say(session, canvas, text) {
                 Ok((session, turn)) => return Reply::Turn { session, turn, canvas },
@@ -199,10 +196,6 @@ impl Worker {
             Request::ClearKey => return Reply::Ai(self.ai.set_key(None)),
             Request::SetModel(m) => return Reply::Ai(self.ai.set_model(&m)),
             Request::SetOrganize(t) => return Reply::Ai(self.ai.set_organize(&t)),
-            Request::Organized(ops) => {
-                self.record(ops);
-                return Reply::Sessions(self.ai.sessions(), self.ai.proposals());
-            }
             Request::Search(q) => return Reply::Found(q.clone(), self.search(&q)),
             Request::Arrange { space, region, pinned, spacing } => self.arrange(&snap, space, region, &pinned, spacing),
             Request::Canvas { region, rev } => return Reply::Canvas { region, rev, snap: canvas_at(&self.engine, region, rev) },
