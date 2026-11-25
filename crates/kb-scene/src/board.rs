@@ -29,7 +29,7 @@ use crate::{
     node::NodeView,
     paper,
     pencil::Pen,
-    space::{Config, Shown, Spaces},
+    space::{Config, Open, Shown, Spaces},
     ui::{EditBox, Ui},
     viewport::Viewport,
 };
@@ -57,6 +57,8 @@ pub struct Board {
     index: hit::Index,
     /// 笔迹（含空间索引）。
     ink: ink::Layer,
+    /// 展开的框的表：每帧复用，不重新分配。
+    opened: Vec<Open>,
     /// 上一帧画出来的建议线（悬停出确认 / 拒绝按钮用）。
     suggestions: edge_hit::Lines,
     /// 上一帧组件里引用了卡的地方（屏幕矩形 + 节点 id）：点关系白板里的节点聚焦那张卡用。
@@ -119,6 +121,7 @@ impl Board {
             suggestions: edge_hit::Lines::default(),
             pills: Vec::new(),
             ink: ink::Layer::default(),
+            opened: Vec::new(),
             focus_key: None,
             ring: Vec::new(),
             cull: None,
@@ -275,7 +278,7 @@ impl Board {
         let unfold_spec = theme.transition("unfold");
         let mut picks = Vec::new();
         // 展开（或正在展开 / 收起）的框：（实例下标、中心、进度）。
-        let mut opened: Vec<(usize, [f64; 2], f32)> = Vec::new();
+        let mut opened = std::mem::take(&mut self.opened);
         let mut open_now = HashSet::new();
         for &c in first.iter().filter(|c| !pulled.contains(c)) {
             let item = &sp.items[c];
@@ -302,7 +305,7 @@ impl Board {
                 picks.push(Pick { item: c, at, k: 1.0, alpha: 1.0 - p, lvl: level });
             }
             if p > 0.0 {
-                opened.push((c, at, p));
+                opened.push(Open { item: c, frame: inst.id, space, at, p });
                 // 第二层：视口换算进框的局部坐标查子项；叠着的纸从框中心散开到各自的位置。
                 let (a, b) = (sp.down(space, at, [lo[0], lo[1]]), sp.down(space, at, [hi[0], hi[1]]));
                 let mut second: Vec<usize> = sp.within(space, [a[0] - pad, a[1] - pad], [b[0] + pad, b[1] + pad]).collect();
@@ -365,7 +368,7 @@ impl Board {
         };
         let tint_of = |space: usize| sp.spaces[space].tint.as_deref();
         let mut enter = None;
-        for &(c, at, p) in &opened {
+        for &Open { item: c, at, p, .. } in &opened {
             let item = &sp.items[c];
             let inst = &snap.instances[item.inst];
             let rect = to_rect(at, item.size);
@@ -471,11 +474,11 @@ impl Board {
         // 组件（进度……）和卡片画在同一层，样子来自主题 [component.<kind>]。
         self.pills.clear();
         // 笔迹和组件只画当前空间和展开的框（两层）：各按自己的 parent 换算到当前空间。
-        let shown = Shown::new(sp, sp.frame_id(snap, cur), opened.iter().map(|&(c, _, _)| snap.instances[sp.items[c].inst].id));
+        let shown = Shown::new(sp, cur, sp.frame_id(snap, cur), opened);
         for c in snap.components.values() {
             let Some(kind) = components::find(&c.kind) else { continue };
-            let Some(pos) = shown.to_cur(c.parent, c.pos) else { continue };
-            let k = zoom as f32 * dpr * shown.scale(c.parent) as f32;
+            let Some(place) = shown.place(c.parent) else { continue };
+            let (pos, k) = (place.map(c.pos), zoom as f32 * dpr * place.scale() as f32);
             let [w, h] = kind.size(theme).map(|v| v * k / 2.0);
             let at = view.to_screen(pos).map(|v| v as f32);
             let rect = [at[0] - w, at[1] - h, at[0] + w, at[1] + h];
@@ -504,8 +507,7 @@ impl Board {
         let hovered_item = hovered.and_then(|id| sp.at.get(&id).copied());
         let near: HashSet<Id> = ui.selected.iter().chain(hovered.iter()).filter_map(|id| sp.at.get(id)).map(|&k| sp.items[k].node).collect();
         let confirmed = |id: &Id| snap.nodes.get(id).is_some_and(|n| n.status == Status::Confirmed);
-        let shown_spaces: Vec<usize> = std::iter::once(cur).chain(opened.iter().filter_map(|&(c, _, _)| sp.items[c].frame)).collect();
-        let mut shown = Vec::new();
+        let mut real = Vec::new();
         let mut candidates = Vec::new();
         let mut lines = Vec::new();
         // 悬停的框：它的合并线拆回真实的线（两头都看得见时），设计见 space.md 规则 4、8。
@@ -520,7 +522,7 @@ impl Board {
             None
         };
         let mut hover_rels: Vec<(usize, usize, usize)> = Vec::new();
-        for &s in &shown_spaces {
+        for s in shown.spaces() {
             for l in &sp.spaces[s].lines {
                 let (Some(a), Some(b)) = (&drawn[l.a], &drawn[l.b]) else { continue };
                 let rel = &snap.relations[l.rel];
@@ -532,7 +534,7 @@ impl Board {
                     confirmed: confirmed(&rel.from) && confirmed(&rel.to),
                     weight: l.style.weight,
                 });
-                shown.push((l.rel, a, b, l.style));
+                real.push((l.rel, a, b, l.style));
             }
             for link in &sp.spaces[s].links {
                 let (Some(a), Some(b)) = (&drawn[link.a], &drawn[link.b]) else { continue };
@@ -574,7 +576,7 @@ impl Board {
         for (r, x, y, style) in &hover_styles {
             let (Some(a), Some(b)) = (&drawn[*x], &drawn[*y]) else { continue };
             candidates.push(Candidate { a: a.at, b: b.at, near: true, suggested: false, confirmed: true, weight: style.weight });
-            shown.push((*r, a, b, *style));
+            real.push((*r, a, b, *style));
         }
         let keep = budget::pick(&candidates, theme.edge.budget as usize);
         let mut suggestions = Vec::new();
@@ -583,7 +585,7 @@ impl Board {
         let (corner, stub) = (theme.edge.corner * zf * dpr, theme.edge.stub * zf * dpr);
         let (curve, open) = (theme.edge.curve, theme.edge.arrow_open);
         for i in keep {
-            let (r, a, b, style) = &shown[i];
+            let (r, a, b, style) = &real[i];
             let rel = &snap.relations[*r];
             let seed = rel.from.seed() ^ rel.to.seed().rotate_left(17);
             // 树形结构（包含、空间父子）仍走折线，其余稀疏的关系是手画弧线。
@@ -618,6 +620,7 @@ impl Board {
             (w / screen[2] as f64).max(h / screen[3] as f64) < fr.exit as f64
         });
         self.drawn = drawn;
+        self.opened = shown.release();
         let animating = self.motion.sweep() | self.shift.sweep() | self.unfold.sweep() | waiting;
         Frame { list: DrawList { background: theme.global.background.0, items }, edit, animating, enter, exit }
     }

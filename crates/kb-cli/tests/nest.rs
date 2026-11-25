@@ -143,3 +143,29 @@ fn stroke_drawn_in_frame_keeps_parent_and_points_and_undoes() {
     drop(vault);
     common::remove(dir);
 }
+
+/// 框被 merge 掉：里面的笔迹和组件改挂到祖父空间（这里是根空间），点按两个空间的几何换算，撤销一次全还原。
+#[test]
+fn merging_frame_rehomes_its_strokes_and_undo_restores() {
+    let dir = common::temp("nest-orphan");
+    let vault = Arc::new(Vault::open(&dir).unwrap());
+    let e = Engine::new(vault.clone(), kb_command::Settings::load(None).unwrap());
+    let u = Ctx::new(Actor::User);
+    let (f, fi) = card(&e, "框", [500.0, 300.0]);
+    let (c, _) = card(&e, "子", [0.0, 2000.0]);
+    let (g, _) = card(&e, "留下", [3000.0, 3000.0]);
+    e.exec("connect", json!({ "from": f.to_string(), "to": c.to_string(), "type": "child" }), &u).unwrap();
+    let r = e.exec("draw", json!({ "parent": fi.to_string(), "points": [[10.0, 20.0, 1.0], [30.0, 40.0, 1.0]] }), &u).unwrap();
+    let sid = id(&r, "stroke");
+    let before = vault.snapshot().strokes[&sid].clone();
+    let m = e.exec("merge", json!({ "keep": g.to_string(), "drop": f.to_string() }), &u).unwrap();
+    let s = vault.snapshot();
+    let moved = &s.strokes[&sid];
+    assert_eq!(moved.parent, None, "框没了，笔迹挂到根空间");
+    assert_ne!(moved.points[0], before.points[0], "坐标按几何换算到根空间");
+    e.exec("undo", json!({ "op": m["op"] }), &u).unwrap();
+    assert_eq!(vault.snapshot().strokes[&sid], before);
+    drop(e);
+    drop(vault);
+    common::remove(dir);
+}

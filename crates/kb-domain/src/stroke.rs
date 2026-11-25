@@ -48,4 +48,16 @@ impl Stroke {
     pub fn new(id: Id, region: Id, tool: &str, points: Vec<[f64; 3]>) -> Stroke {
         Stroke { id, region, parent: None, tool: tool.into(), points, color: None, arrow: false, label: None, deco: None, members: Vec::new(), anchor: None, fit: false }
     }
+
+    /// 点和参照框一起换坐标（换空间：换算是平移加缩放，九宫格映射照样成立）。
+    pub fn remap(&mut self, f: impl Fn([f64; 2]) -> [f64; 2]) {
+        for p in &mut self.points {
+            let q = f([p[0], p[1]]);
+            (p[0], p[1]) = (q[0], q[1]);
+        }
+        if let Some(a) = &mut self.anchor {
+            let (lo, hi) = (f([a[0], a[1]]), f([a[2], a[3]]));
+            *a = [lo[0], lo[1], hi[0], hi[1]];
+        }
+    }
 }

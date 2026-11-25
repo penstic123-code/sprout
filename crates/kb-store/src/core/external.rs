@@ -89,6 +89,11 @@ impl Core {
                     changes.push(Change::Instance { before: Some(i.clone()), after: Some(kb_domain::Instance { parent: d.parent, pos: d.pos, ..i }) });
                 }
             }
+            // 框里的笔迹和组件也挂到被删实例的父级（同上，不换算坐标）。
+            for d in &dead {
+                changes.extend(self.snap.strokes.values().filter(|s| s.parent == Some(d.id)).map(|s| Change::Stroke { before: Some(s.clone()), after: Some(kb_domain::Stroke { parent: d.parent, ..s.clone() }) }));
+                changes.extend(self.snap.components.values().filter(|c| c.parent == Some(d.id)).map(|c| Change::Component { before: Some(c.clone()), after: Some(kb_domain::Component { parent: d.parent, ..c.clone() }) }));
+            }
             changes.extend(dead.into_iter().map(|i| Change::Instance { before: Some(i), after: None }));
         }
         if changes.is_empty() {

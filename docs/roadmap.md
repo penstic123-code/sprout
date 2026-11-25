@@ -182,7 +182,7 @@
 - 目标：笔迹、组件的 JSON 加可选 `parent`（为空 = 根空间，旧数据照读），坐标是那个空间的局部坐标；在框里画的、放的写当前空间；墨迹层、组件层只画当前两层。
 - 可改：`crates/kb-domain/src/{stroke.rs, component.rs}`；`crates/kb-command/src/commands/draw.rs`；`crates/kb-scene/src/ink/*`，`board.rs` 一处；`kb-app/src/sketch.rs`。
 - 事实：`Stroke` 在 `kb-domain/src/stroke.rs:10`、`Component` 在 `component.rs:10`（都带 `region`、世界坐标）；跟卡笔迹现在按 `cull.at` 查全部实例（`board.rs:343`），改成按 `Spaces` 查。
-- 状态（2026-11-25，分支 p10-8）：已做。`Stroke` / `Component` 加可选 `parent`（框的实例 id，空 = 根空间，旧数据照读），坐标是那个空间的局部坐标；`draw` 加 `parent` 参数（连卡的取卡所在空间）；手绘抬笔存当前空间（`Sketcher::release` 带 `camera.here()`），圈住的卡只算同一空间的；墨迹层、组件层按 `space::Shown`（当前空间加展开的框）用 kb-layout 的 `convert` 换到当前空间，别处不画。组件命令（进度、关系白板）仍建在根空间，没有 `parent` 参数。截图 `shots/p10-8/`；测试 `kb-cli/tests/nest.rs`。
+- 状态（2026-11-25，分支 p10-8）：已做。`Stroke` / `Component` 加可选 `parent`（框的实例 id，空 = 根空间，旧数据照读），坐标是那个空间的局部坐标；`draw` 加 `parent` 参数（连卡的取卡所在空间）；手绘抬笔存当前空间（`Sketcher::release` 带 `camera.here()`），圈住的卡只算同一空间的；墨迹层、组件层按 `space::Shown`（当前空间加展开的框）用 kb-layout 的 `convert` 换到当前空间，别处不画。`draw` 和组件命令（进度、关系白板）都有可选 `parent`（给了要同时给 pos）；框被删 / 合并时里面的笔迹、组件在同一个操作里改挂祖父并换算（`nest.rs`），跟卡的笔迹跟着成员换空间；框里的笔迹按展开进度和位置跟着框走、线宽跟着缩。截图 `shots/p10-8/`；测试 `kb-cli/tests/nest.rs`。
 
 **⑨ 整理时提议拆分过大的框**（Sonnet，依赖 ②）
 - 目标：一个框里的东西超过 `[pivot] frame` 太多时，整理照 organize.md 待确认提出拆分（多层枢纽算法已会在子图上再分，这里只把结果接成提议）。

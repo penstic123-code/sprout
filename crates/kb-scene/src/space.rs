@@ -185,11 +185,6 @@ impl Spaces {
         k
     }
 
-    /// 空间 `from` 的局部点 → 空间 `to` 的局部坐标（None = 根空间）。和命令层放卡用的是 kb-layout 的同一个函数。
-    pub fn convert(&self, from: Option<Id>, to: Option<Id>, p: [f64; 2]) -> [f64; 2] {
-        self.layout.convert(from, to, p)
-    }
-
     /// 合并连线和真实的线：每条关系两头取节点的第一个实例，往上找两边最近的共同空间；
     /// 两头都是那个空间的直接子项就是真实的线，否则在那里合成（子项, 子项）一条。一头是另一头的祖先（框和它里面的卡）不画：放进框就表示属于。
     fn connect(&mut self, snap: &Snapshot, theme: &Theme) {
@@ -271,29 +266,84 @@ fn card_title(theme: &Theme) -> f32 {
     theme.resolve(std::iter::once(theme.node.get(Lod::Card))).title.size
 }
 
+/// 展开（或正在展开 / 收起）的框：`item` 是它在 `Spaces::items` 里的下标，`space` 是它里面那个空间，
+/// `at` 是它在当前空间的中心（拖动预览时和快照不同），`p` 是展开进度 0–1。
+#[derive(Clone, Copy, PartialEq)]
+pub struct Open {
+    pub item: usize,
+    pub frame: Id,
+    pub space: usize,
+    pub at: [f64; 2],
+    pub p: f32,
+}
+
 /// 这一帧看得见的空间：当前空间和展开的框（两层）。笔迹、组件按自己的 `parent` 查这里：
-/// 看得见的就换算到当前空间的坐标，别处的不画。
+/// 看得见的就换算到当前空间，别处的不画。
 pub struct Shown<'a> {
     sp: &'a Spaces,
-    /// 第一个是当前空间。
-    pub frames: Vec<Option<Id>>,
+    cur: usize,
+    cur_id: Option<Id>,
+    open: Vec<Open>,
+}
+
+/// 缓存键：当前空间的框，加每个展开的框（id、位置、进度）。拖框、展开动画时里面的东西跟着走，所以位置和进度也在键里。
+pub type ShownKey = (Option<Id>, Vec<(Id, [f64; 2], f32)>);
+
+/// 一个看得见的空间到当前空间的换算。
+pub struct Place<'a> {
+    sp: &'a Spaces,
+    open: Option<&'a Open>,
 }
 
 impl<'a> Shown<'a> {
-    pub fn new(sp: &'a Spaces, cur: Option<Id>, open: impl Iterator<Item = Id>) -> Shown<'a> {
-        let mut frames = vec![cur];
-        frames.extend(open.map(Some));
-        Shown { sp, frames }
+    pub fn new(sp: &'a Spaces, cur: usize, cur_id: Option<Id>, open: Vec<Open>) -> Shown<'a> {
+        Shown { sp, cur, cur_id, open }
     }
 
-    /// `parent` 空间里的点 → 当前空间的坐标；这个空间这一帧没展开就是 None。
-    pub fn to_cur(&self, parent: Option<Id>, p: [f64; 2]) -> Option<[f64; 2]> {
-        self.frames.contains(&parent).then(|| self.sp.convert(parent, self.frames[0], p))
+    /// 用完把展开表还回去，下一帧接着用，不重新分配。
+    pub fn release(self) -> Vec<Open> {
+        let mut o = self.open;
+        o.clear();
+        o
     }
 
-    /// `parent` 空间里一个单位在当前空间里多大。
-    pub fn scale(&self, parent: Option<Id>) -> f64 {
-        let (o, x) = (self.sp.convert(parent, self.frames[0], [0.0; 2]), self.sp.convert(parent, self.frames[0], [1.0, 0.0]));
-        x[0] - o[0]
+    /// 当前空间和展开的框里的空间（`Spaces::spaces` 下标）。
+    pub fn spaces(&self) -> impl Iterator<Item = usize> + '_ {
+        std::iter::once(self.cur).chain(self.open.iter().map(|o| o.space))
+    }
+
+    /// `parent` 空间这一帧看不看得见；看得见就给它到当前空间的换算。
+    pub fn place(&self, parent: Option<Id>) -> Option<Place<'_>> {
+        if parent == self.cur_id {
+            return Some(Place { sp: self.sp, open: None });
+        }
+        self.open.iter().find(|o| Some(o.frame) == parent).map(|o| Place { sp: self.sp, open: Some(o) })
+    }
+
+    pub fn key(&self) -> ShownKey {
+        (self.cur_id, self.open.iter().map(|o| (o.frame, o.at, o.p)).collect())
+    }
+
+    pub fn is(&self, k: &ShownKey) -> bool {
+        k.0 == self.cur_id && k.1.len() == self.open.len() && k.1.iter().zip(&self.open).all(|(a, o)| *a == (o.frame, o.at, o.p))
+    }
+}
+
+impl Place<'_> {
+    /// 这个空间里的点 → 当前空间的坐标。展开的框和卡同一个算法：从框中心按进度散开。
+    pub fn map(&self, q: [f64; 2]) -> [f64; 2] {
+        let Some(o) = self.open else { return q };
+        let u = self.sp.up(o.space, o.at, q);
+        [o.at[0] + (u[0] - o.at[0]) * o.p as f64, o.at[1] + (u[1] - o.at[1]) * o.p as f64]
+    }
+
+    /// 这个空间里一个单位在当前空间里多大。
+    pub fn scale(&self) -> f64 {
+        if self.open.is_some() { self.sp.config.geometry.scale } else { 1.0 }
+    }
+
+    /// 框在展开 / 收起时跟着淡入淡出。
+    pub fn alpha(&self) -> f32 {
+        self.open.map_or(1.0, |o| o.p)
     }
 }
