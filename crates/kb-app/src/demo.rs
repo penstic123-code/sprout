@@ -1,19 +1,18 @@
 //! 第一次打开空知识库时写进一套演示笔记（assets/demo/notes.txt，格式见文件开头）。
 //! 全部走命令层：create → place → style → connect，和用户、AI、命令行用的是同一条路。
-//! 排法：每个区域一棵树，中心主题在上，分支排成一行，每个分支的卡片两列往下排。
+//! 排法：每个区域一棵树，中心主题在上，分支排成一行，每个分支的卡片两列往下排，分支正好在两列中间。
+//! 格子的步长取内置默认主题的 [layout] tree（标签级的胶囊在最小缩放下也不相碰，见主题里的说明）。
 
 use kb_command::{Ctx, Engine};
 use kb_domain::Actor;
 use serde_json::{json, Value};
 
 const TEXT: &str = include_str!("../../../assets/demo/notes.txt");
-/// 一张卡占的格子（世界单位，比主题里卡片的 220 × 150 留出空隙）。
-const CELL: [f64; 2] = [260.0, 200.0];
 /// 一个分支占几列格子（两列卡片 + 半格空隙）。
 const BRANCH_COLS: f64 = 2.5;
-/// 区域排成几列，区域之间隔多远（世界单位）。
+/// 区域排成几列，区域之间隔几格（四个分支宽 10 格、最深五行，再留出地名的地方）。
 const REGION_COLS: usize = 3;
-const REGION_STEP: [f64; 2] = [3600.0, 2400.0];
+const REGION_CELLS: [f64; 2] = [12.0, 9.0];
 
 struct Card {
     kind: String,
@@ -51,23 +50,24 @@ fn parse() -> Vec<Region> {
 }
 
 /// 每张卡的位置，和它归属的分支（中心主题、分支本身归中心主题；中心主题没有）。
-fn layout(r: usize, cards: &[Card]) -> Vec<([f64; 2], Option<usize>)> {
-    let origin = [(r % REGION_COLS) as f64 * REGION_STEP[0], (r / REGION_COLS) as f64 * REGION_STEP[1]];
+fn layout(r: usize, cards: &[Card], cell: [f64; 2]) -> Vec<([f64; 2], Option<usize>)> {
+    let origin = [(r % REGION_COLS) as f64 * REGION_CELLS[0] * cell[0], (r / REGION_COLS) as f64 * REGION_CELLS[1] * cell[1]];
     let branches = cards.iter().filter(|c| c.kind == "concept").count() as f64;
-    let width = branches * BRANCH_COLS * CELL[0];
-    let mut out = vec![([origin[0] + width / 2.0, origin[1]], None)];
+    // 中心主题在第一个和最后一个分支的正中间。
+    let mid = ((branches - 1.0).max(0.0) * BRANCH_COLS / 2.0 + 1.0) * cell[0];
+    let mut out = vec![([origin[0] + mid, origin[1]], None)];
     let (mut branch, mut col, mut row) = (0, -1.0, 0.0);
     for (i, c) in cards.iter().enumerate().skip(1) {
         if c.kind == "concept" {
             branch = i;
             col += 1.0;
             row = 0.0;
-            let x = origin[0] + (col * BRANCH_COLS + 1.0) * CELL[0];
-            out.push(([x, origin[1] + 1.5 * CELL[1]], Some(0)));
+            let x = origin[0] + (col * BRANCH_COLS + 1.0) * cell[0];
+            out.push(([x, origin[1] + cell[1]], Some(0)));
         } else {
             let k = row as usize;
-            let x = origin[0] + (col * BRANCH_COLS + 0.5 + (k % 2) as f64) * CELL[0];
-            let y = origin[1] + (3.0 + (k / 2) as f64) * CELL[1];
+            let x = origin[0] + (col * BRANCH_COLS + 0.5 + (k % 2) as f64) * cell[0];
+            let y = origin[1] + (2.0 + (k / 2) as f64) * cell[1];
             out.push(([x, y], Some(branch)));
             row += 1.0;
         }
@@ -95,6 +95,7 @@ fn exec(engine: &Engine, commands: Vec<Value>) -> Vec<Value> {
 
 pub fn seed(engine: &Engine) {
     let regions = parse();
+    let cell = kb_theme::load_styled(&[], None, &[]).expect("内置主题有错").layout.tree;
     let all: Vec<&Card> = regions.iter().flat_map(|r| &r.cards).collect();
     let made = exec(engine, all.iter().map(|c| json!({ "name": "create", "args": { "title": c.title, "kind": c.kind, "body": c.body, "status": "confirmed" } })).collect());
     let ids: Vec<String> = made.iter().map(|o| o["id"].as_str().expect("create 返回 id").to_string()).collect();
@@ -105,7 +106,7 @@ pub fn seed(engine: &Engine) {
     let mut rest = Vec::new();
     let mut parents: Vec<(usize, usize)> = Vec::new();
     for (r, region) in regions.iter().enumerate() {
-        for (j, (pos, parent)) in layout(r, &region.cards).into_iter().enumerate() {
+        for (j, (pos, parent)) in layout(r, &region.cards, cell).into_iter().enumerate() {
             let place = json!({ "name": "place", "args": { "node": ids[at + j], "region": region.name, "pos": pos } });
             if j == 0 { topics.push(place) } else { rest.push(place) }
             if let Some(p) = parent {
@@ -139,7 +140,7 @@ pub fn seed(engine: &Engine) {
 }
 
 /// 演示库的版本：改了演示内容（比如笔记状态）就加一。
-const VERSION: u32 = 2;
+const VERSION: u32 = 3;
 const MARK: &str = ".kb/demo-version";
 
 /// 默认演示库如果是旧版本生成的（没有版本标记，或版本不对），连笔记带派生数据全清掉重新生成。

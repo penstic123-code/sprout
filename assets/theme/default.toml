@@ -372,6 +372,18 @@ mid = "#E8CDCF"
 # 布局（kb-layout）：两张相邻的卡之间想要的距离，世界单位。整理布局、聚焦一圈都用它。
 [layout]
 spacing = 260
+# 树形摆放的步长 [横, 竖]（演示库）。横：标签级胶囊宽 116 屏幕像素，最小缩放 dot_to_label - hysteresis = 0.29 时
+# 440 × 0.29 ≈ 128，胶囊之间还留空；竖：最高的卡（拍立得 224）加一点空。
+tree = [440, 260]
+
+# 树的配色（design/visual.md「树的配色」）：中心主题用区域的色板；顶层分支按 tints 的顺序各取一个色板，
+# 下面的卡继承它。root / branch / leaf 是三种位置在 dot / label / card 三级上各自的差异，盖在区域覆盖之后、实例覆盖之前。
+# 点级只换色板（点用线色，分支和后代颜色一致）；标签级、卡片级中心主题和分支用中间色，后代用浅底。
+[tree]
+tints  = ["sage", "clay", "fog", "oat", "rose", "lilac"]
+root   = { label = { fill = "@mid", stroke = { color = "$ink2", width = 1.6 } }, card = { fill = "@mid", stroke = { color = "$ink2", width = 1.6 } } }
+branch = { label = { fill = "@mid" }, card = { fill = "@mid" } }
+leaf   = {}
 
 # 连线（design/visual.md「连线和关系」）。四种关系各一段；语义关系先找 [edge.<关系类型>]，没有再用 [edge.semantic]。
 # weight 是连线预算里的排序权重；dash = [实, 空]，屏幕像素。
@@ -379,6 +391,9 @@ spacing = 260
 budget = 150
 # 鼠标离建议线多近（屏幕像素）算悬停，出确认 / 拒绝按钮。
 hover = 6
+# 连线走横平竖直的折线（kb-scene route.rs）：拐角圆角半径、拐弯处离终点多远，世界单位。
+corner = 14
+stub   = 36
 # AI 提议、等用户确认的关系：同类型的颜色更淡、换成虚线。被拒绝的不画。
 [edge.status.suggested]
 alpha = 0.55
