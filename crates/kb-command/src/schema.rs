@@ -68,11 +68,12 @@ fn check(schema: &Value, v: &Value, at: &str) -> Result<(), String> {
     match v {
         Value::Object(m) => {
             for name in schema["required"].as_array().into_iter().flatten().filter_map(Value::as_str) {
-                if !m.contains_key(name) {
+                if m.get(name).is_none_or(Value::is_null) {
                     return Err(format!("缺少必填参数：{}", join(at, name)));
                 }
             }
-            for (k, x) in m {
+            // null = 没填，和 serde 的 Option 一样；必填的上面已经查过。
+            for (k, x) in m.iter().filter(|(_, x)| !x.is_null()) {
                 if let Some(p) = schema["properties"].get(k) {
                     check(p, x, &join(at, k))?;
                 }
