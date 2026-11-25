@@ -518,9 +518,9 @@ color = "$ui_accent"
 width = 1.4
 dash  = [5, 4]
 
+# 草稿：虚线框，线色淡掉 fade（比已确认的框轻，一眼看出"还没定"）；卡身不淡，字照常读得清。
 [status.draft]
-opacity = 0.9
-stroke  = { dash = [8, 6] }
+stroke  = { dash = [8, 6], fade = 0.1 }
 [status.merged]
 opacity = 0.45
 [status.superseded]
@@ -806,6 +806,21 @@ stroke  = { color = "$clear" }
 fill    = "$ui_soft"
 stroke  = { color = "$clear" }
 title   = { color = "$ink" }
+
+# 待确认的确认按钮：没点时空心描边、勾是强调色，读作"点我确认"；点过（selected）是实心淡底、灰勾，读作"已办"。
+[ui.chat_accept]
+size    = [30, 30]
+radius  = 8
+padding = 7
+fill    = "$clear"
+stroke  = { color = "$ui_accent", width = 1.2 }
+title   = { size = 13, weight = 500, color = "$ui_accent", opacity = 1, line_height = 1.3, max_lines = 1 }
+opacity = 1
+scale   = 1
+[ui.chat_accept_selected]
+fill    = "$ui_soft"
+stroke  = { color = "$clear" }
+title   = { color = "$ink2" }
 
 # 建议关系线上的悬停按钮：一块小底（edge_actions，padding 是底边到按钮、两个按钮之间的空隙），里面确认、拒绝两个图标。
 [ui.edge_actions]

@@ -314,7 +314,7 @@ impl Board {
         let tint = |r: Id| self.patches.get(&r).and_then(Option::as_ref).and_then(|p| p.tint.as_deref());
         // 聚焦时地名都淡出（没有可标的团），画面只剩这一圈。
         let none = HashMap::new();
-        let input = map::Input { tree: &self.tree, upper, ends: if focus.is_some() { &none } else { &ends }, solid: &solid, screen, dpr, tint: &tint };
+        let input = map::Input { tree: &self.tree, upper, ends: if focus.is_some() { &none } else { &ends }, solid: &solid, screen, dpr, tint: &tint, titled: level != Lod::Dot };
         let mut back = Vec::new();
         let labels_animating = self.labels.frame(&input, theme, now, &mut back, &mut items);
         back.append(&mut lines);

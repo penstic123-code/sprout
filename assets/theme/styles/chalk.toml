@@ -105,7 +105,7 @@ color = "#ECE8DF77"
 [edge.spatial_parent]
 color = "#ECE8DF40"
 [status.draft]
-stroke = { dash = [8, 6] }
+stroke = { dash = [8, 6], fade = 0.4 }
 
 # 地名（[map.label.*]，见 default.toml）：退到背景的上一层、上层、下一层。
 [map.label.0]

@@ -52,6 +52,9 @@ pub struct Input<'a> {
     pub dpr: f32,
     /// 区域 → 色板名。
     pub tint: &'a dyn Fn(Id) -> Option<&'a str>,
+    /// 卡上写着标题（不是点级）：名字就是某张卡标题的团不再标地名，同一个名字屏幕上只写一处。
+    /// 跨过点级阈值时地名淡出、卡上的字淡入，两边都是 kb-motion 的过渡，所以是一次交叉淡入淡出。
+    pub titled: bool,
 }
 
 impl Labels {
@@ -64,7 +67,8 @@ impl Labels {
         let (mut taken_back, mut taken_front): (Vec<Rect>, Vec<Rect>) = (Vec::new(), input.solid.to_vec());
         for g in &input.tree.groups {
             let tint = (input.tint)(g.region);
-            let shown = slot(g.level, input.upper, levels).and_then(|s| Some((s, theme.map_label(s, tint)?)));
+            let named = input.titled && g.node.is_some();
+            let shown = slot(g.level, input.upper, levels).filter(|_| !named).and_then(|s| Some((s, theme.map_label(s, tint)?)));
             let Some(spots) = spots(g.members.iter().filter_map(|m| input.ends.get(m))) else { continue };
             let placed = shown.and_then(|(s, style)| {
                 let (w, h) = extent(&g.name, &style, input.dpr);

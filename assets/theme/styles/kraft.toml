@@ -98,7 +98,8 @@ color = "#3A302777"
 [edge.spatial_parent]
 color = "#3A302740"
 [status.draft]
-stroke = { dash = [8, 6] }
+# 牛皮纸上卡框本来就浅，草稿的虚线换成淡铅笔色才看得出。
+stroke = { dash = [8, 6], color = "$ink2", fade = 0.6 }
 
 # 地名（[map.label.*]，见 default.toml）：退到背景的上一层、上层、下一层。
 [map.label.0]

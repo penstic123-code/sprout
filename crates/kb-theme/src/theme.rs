@@ -404,6 +404,8 @@ impl Theme {
         for layer in layers {
             style.apply(layer, &cx);
         }
+        // 画的地方只读 color：淡掉的比例在这里乘进去一次，不用每种皮肤各乘一遍。
+        style.stroke.color.0[3] *= 1.0 - style.stroke.fade;
         style
     }
 

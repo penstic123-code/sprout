@@ -6,7 +6,7 @@
 
 主题格式只有一份：`assets/theme/default.toml`。Rust 把它编进程序，实验室（`lab/`）直接读同一个文件。风格（`assets/theme/styles/<名>.toml`：chalk、blueprint、kraft、ink、bauhaus、riso）只写和默认不同的部分，盖在默认上面；Rust 里风格也编进程序，`kb-app --style <名>` 选用，实验室在面板里切换。层的顺序：内置默认 → 磁盘上的 default.toml → 风格 → 用户的 `<vault>/.kb/theme.toml`，同一个深合并规则。实际字段以 `assets/theme/default.toml` 为准，下面是最初的示意。
 
-和示意相比多了：`[tokens]` 里的字体 token；`[global]` 的 `font_mono`、`texture`（纸面底纹：grid / dots / lines / fiber / chalk / noise）、`misregister`（双色印刷的套色错位，只挪底色）；`[pencil]` 的 `grain`（线条颗粒）；节点样式的 `band`（皮肤特征尺寸）、`fill2`、`accent`、`fill_mode`（solid / wash / hatch / dots / grain / none）、`stroke.dash`、文字的 `font`；`[edge.<名>] arrow`；`[kind.<名>]` 可以带三级覆盖（盖在皮肤上）。平铺图案（底纹、颗粒、排线、网点）和铅笔哈希两边是同一个算法、同一个 hash32。
+和示意相比多了：`[tokens]` 里的字体 token；`[global]` 的 `font_mono`、`texture`（纸面底纹：grid / dots / lines / fiber / chalk / noise）、`misregister`（双色印刷的套色错位，只挪底色）；`[pencil]` 的 `grain`（线条颗粒）；节点样式的 `band`（皮肤特征尺寸）、`fill2`、`accent`、`fill_mode`（solid / wash / hatch / dots / grain / none）、`stroke.dash`、`stroke.fade`（线色淡掉的比例，合并样式时乘进颜色透明度）、文字的 `font`；`[edge.<名>] arrow`；`[kind.<名>]` 可以带三级覆盖（盖在皮肤上）。平铺图案（底纹、颗粒、排线、网点）和铅笔哈希两边是同一个算法、同一个 hash32。
 
 ```toml
 [tokens]                      # 颜色和数字只在这里出现一次
@@ -145,18 +145,19 @@ selection = "#3b6cf633"
 - 不管缩放到什么程度，屏幕上最多同时显示**两层**带文字的层级（`[map] levels = 2`）：当前缩放下的"上层"和"下一层"。缩放过 `[map] enter[k]` 时第 k+1 层成为上层，回差 `hysteresis` 防止在阈值附近闪（同 5.3 的规则，`lod::step`）。更上一层退成背景上很淡的大字，再往上不画；比下一层更深的节点盖状态 `[state.deep]`，缩成淡点，不画文字。
 - 换层就是目标样式变了：节点按 `[motion] map` 过渡成淡点或长回来，地名淡入淡出、字号字距连续变化，都由 kb-motion 做。
 - **地名**：区域和有子节点的节点的名字，像地图上的地名，标在那一团（它和它下面所有节点）的平均中心。字号、字距按屏幕像素固定，不随缩放变。`[map.label.0]` 是退到背景的上一层，`1` 是上层，`2` 是下一层；字段有字号、字重、颜色（可写 `@line`，取所在区域的色板）、透明度、字距、字体。字距靠逐字摆放实现。
+- **同一个名字只写一处**：名字就是某张卡标题的团（有子节点的节点、和区域同名的中心主题），只在点级（卡上没字）时标地名；跨过点级阈值 `dot_to_label` 后地名淡出、卡上的字淡入，两边都是现成的过渡，所以是一次交叉淡入淡出。正常缩放下背景大字因此也不会从卡后面透出来；只有没有同名卡的区域还会在标签级标背景字。实验室 `lab/map.js` 没跟这一条。
 - 避让：层级高、团大的先放；上层、下一层的地名不能和别的地名、没淡成点的节点重叠（间距 `[map] gap`），中心放不下就试这一团的上方、下方，都不行就不画（已画的淡出）。背景字画在节点下面，只和背景字互相避让。规则在 `kb-scene/src/map.rs`，实验室 `lab/map.js` 是同一个算法。
 - 截图：`kb-app --map-shots <目录>`（`shots/map/`）。
 
 ## 连线和关系（包 P6）
 
 - 四种关系各一段 `[edge.<名>]`：`reference`、`semantic`、`contains`、`spatial_parent`。语义关系先找按关系类型写的一段（`[edge.supports]`、`contradicts`、`depends_on`、`causes`、`example`、`extends`、`uses`……），没有就用 `[edge.semantic]`；新关系类型只加一段主题，不改代码。字段：`color`、`width`、`arrow`（屏幕像素，0 不画）、`dash`（[实, 空]，屏幕像素）、`weight`。七种风格都写了自己的颜色。
-- **关系状态**：`[edge.status.<名>]` 盖在类型样式上，字段 `alpha`（颜色透明度乘上它）、`dash`（换成这个虚线）。AI 提议的 `suggested` 画成同类型的淡虚线，七种风格各配一段；被拒绝的 `rejected` 不画；confirmed 不用写。鼠标离建议线 `[edge] hover` 像素以内（不在卡上）时，线的中点出一块小底 `[ui.edge_actions]`，里面确认、拒绝两个图标按钮 `[ui.edge_button]`，点了发 `confirm_relation` / `reject_relation`，Ctrl+Z 可撤销。命中在 `kb-scene/src/edge_hit.rs`，按钮在 `kb-app/src/edge_bar.rs`。
+- **关系状态**：`[edge.status.<名>]` 盖在类型样式上，字段 `alpha`（颜色透明度乘上它）、`dash`（换成这个虚线）。AI 提议的 `suggested` 画成同类型的淡虚线，七种风格各配一段；被拒绝的 `rejected` 不画；confirmed 不用写。鼠标离建议线 `[edge] hover` 像素以内（不在卡上）时，线的中点出一块小底 `[ui.edge_actions]`，里面确认、拒绝两个图标按钮 `[ui.edge_button]`，点了发 `confirm_relation` / `reject_relation`，Ctrl+Z 可撤销。聊天栏里整理留下的待确认，确认按钮是 `[ui.chat_accept]`：没点时空心描边、强调色的勾（读作"去点"），点过是 `[ui.chat_accept_selected]` 的实心淡底灰勾（"已办"）。命中在 `kb-scene/src/edge_hit.rs`，按钮在 `kb-app/src/edge_bar.rs`。
 - **连线预算**：屏幕上同时画的连线不超过 `[edge] budget`（默认 150）。排序：和选中、悬停的卡相连 → 已确认的关系先于建议关系 → 两头都已确认 → `weight` 大；同分保持快照顺序，每帧稳定。超出的按两头落在哪对格子里（`[edge.bundle] cell`，屏幕像素）分组，两条以上合成一条聚合线，粗细随条数（每翻一倍加 `grow`），中间写条数；单独一条的不画。规则在 `kb-scene/src/budget.rs`。压成淡点的节点（`map::visible` 为假）的边不进预算，也不画。演示库的笔记全是已确认；默认演示库按 `.kb/demo-version` 判断版本，旧版会重建（用户自己的库不碰）。
 - **聚焦**：选中一张卡按 F 或右上角的聚焦按钮。相关的卡（默认一层，可切两层，可按关系筛选）由 `kb-layout` 的 `radial` 布局临时排到它周围：每种关系一个方向，`weight` 大的离中心近；圈外的卡盖状态 `[state.faded]`（淡出、不能点），连线只画这一圈。移动和淡入淡出按 `[motion] focus` 过渡。临时位置只在内存里，不写库；聚焦中点另一张卡接着聚焦，Esc 或返回按钮回上一层，再按聚焦按钮退出，卡片回到原位。聚焦中不能拖动、框选、建卡。
 - **搜索框**：右上角，框的样子取 `[ui.input]`，大小 `[ui.board_bar]`，结果底 `[ui.search_results]`。打字走 egui；结果来自 `search` 命令（混合检索），选一条就选中那张卡、相机移过去（放大到卡片级）。Ctrl+F 把焦点给搜索框。
 - **整理布局**：Ctrl+L 用 `force` 布局整理选中的卡所在的区域（没选就是视野中心的区域），选中的卡钉住不动。旧位置是初值，位移有成本；结果作为一次 `batch(move…)` 提交，带着算的时候的版本号，库在这期间被改过就整次作废。间距 `[layout] spacing`。
-- **节点状态**：`[status.<名>]` 盖在实例覆盖之后、交互状态之前。`draft` 是虚线框、略淡；`merged`、`superseded` 已预留（淡下去），给以后的自动整理用。
+- **节点状态**：`[status.<名>]` 盖在实例覆盖之后、交互状态之前。`draft` 是虚线框，线色按 `stroke.fade` 淡掉（各风格自配：深墨色的风格淡得多，牛皮纸换成铅笔色），比已确认的框轻、一眼看出"还没定"；卡身和字不淡；`merged`、`superseded` 已预留（淡下去），给以后的自动整理用。
 - 截图：`kb-app --p6-shots <目录>`（`shots/p6/`）。
 
 ## 组件和手绘（包 P5 ②③）
