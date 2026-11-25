@@ -2,7 +2,6 @@
 // 面板只列可调数字（settings.js 的 TUNE）、收起样子 A / B、风格；不写说明文字。
 
 import { ICON } from '../icons.js';
-import { THEMES } from '../styles.js';
 import { TUNE, settings } from './settings.js';
 
 const el = (tag, { dataset, ...props } = {}, ...kids) => {
@@ -43,9 +42,7 @@ export class Controls {
     });
     const look = el('div', { className: 'seg' }, ...['A', 'B'].map((v) => el('button', { textContent: v, dataset: { look: v }, onclick: () => { settings.look = v; this.sync(); app.dirty(); } })));
     const stroke = el('div', { className: 'seg' }, ...[['crisp', '墨线'], ['pencil', '铅笔']].map(([v, t]) => el('button', { textContent: t, dataset: { stroke: v }, onclick: () => { settings.stroke = v; this.sync(); app.dirty(); } })));
-    const style = el('select', {}, ...THEMES.map(([id, name]) => el('option', { value: id, textContent: name })));
-    style.onchange = () => app.setTheme(style.value);
-    box.append(...rows, el('label', { className: 'row' }, el('span', { textContent: '收起样子' }), look), el('label', { className: 'row' }, el('span', { textContent: '线条' }), stroke), el('label', { className: 'row' }, el('span', { textContent: '风格' }), style));
+    box.append(...rows, el('label', { className: 'row' }, el('span', { textContent: '收起样子' }), look), el('label', { className: 'row' }, el('span', { textContent: '线条' }), stroke));
   }
 
   sync() {

@@ -67,10 +67,8 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
         v
     };
     let mid = [c[0], c[1] + 80.0];
-    for name in std::iter::once("default").chain(kb_theme::STYLES.iter().map(|(n, _)| *n)) {
-        let t = kb_theme::load_styled(&[], Some(name), &[]).expect("内置风格有错");
-        s.shoot_with(&format!("board-{name}"), &s0, &t, &[(view(SIZES[0], 0.9, mid), plain(None), 0.0)]);
-    }
+    let t = kb_theme::load(&[]).expect("内置主题有错");
+    s.shoot_with("board-default", &s0, &t, &[(view(SIZES[0], 0.9, mid), plain(None), 0.0)]);
     // 圈住的卡移动后：第一张成员往右下挪一大段，圈按成员现在的位置重建。
     let mut moved = Snapshot::clone(&s0);
     if let Some(i) = moved.instances.iter_mut().find(|i| i.id == members[0]) {

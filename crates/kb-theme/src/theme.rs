@@ -402,7 +402,7 @@ pub enum Part {
     Tag,
 }
 
-/// 自绘控件的外观（design/visual.md）。每个部件（button、switch、knob……）是一份和节点同样的样式字段，
+/// 自绘控件的外观（design/visual.md）。每个部件（button、tab、menu……）是一份和节点同样的样式字段，
 /// 状态（hover、press、selected、focus、disabled）写在 [ui.state.*]，盖在部件上面；
 /// 某个部件对某个状态有不同的样子，就写 [ui.<部件>_<状态>]（例如 tab_selected）。
 /// 不直接用 [state.*]：那组是给画布节点的（悬停上浮、投影），按钮不该跟着浮起来。
@@ -496,7 +496,7 @@ pub struct Edges {
     /// 折线拐角的圆角半径、拐弯处离终点多远（世界单位，跟着缩放）。
     pub corner: f32,
     pub stub: f32,
-    /// 稀疏的连线走手画弧线：弯曲程度（0 = 折线）。树形结构（contains、spatial_parent）仍走折线。
+    /// 稀疏的连线走手画弧线：弯曲程度（0 = 折线）。树形结构（contains）仍走折线。
     #[serde(default)]
     pub curve: f32,
     /// 线上的批注（小号宋体，画在线的中点，底下垫一块桌面色盖住线）：字体、字号（世界单位，跟着缩放）、字重、行高、颜色；

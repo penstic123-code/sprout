@@ -7,12 +7,6 @@ use crate::Id;
 pub enum Event {
     /// 按钮、图标按钮被点了。
     Clicked(Id),
-    /// 开关被拨到新值。
-    Toggled(Id, bool),
-    /// 滑块被拖到新值（0–1）。
-    Slid(Id, f32),
     /// 菜单、列表、标签页选了第几项。
     Picked(Id, usize),
-    /// 面板收起（true）或展开（false）。
-    Folded(Id, bool),
 }

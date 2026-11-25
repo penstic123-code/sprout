@@ -1,6 +1,6 @@
 //! 主题合并：用户层盖内置层、token 替换、色板引用、层顺序（区域 → 类型 → 实例 → 状态）。
 
-use kb_theme::{EMBEDDED, Lod, Rgba, STYLES, load::from_layers};
+use kb_theme::{EMBEDDED, Lod, Rgba, load::from_layers};
 
 #[test]
 fn user_layer_overrides_only_what_it_writes() {
@@ -44,13 +44,6 @@ fn skin_comes_from_kind_then_region_then_instance() {
     assert_eq!(skin(None, Some(&typo)), &t.skin["idea"] as *const _, "写错的皮肤名退回功能的默认皮肤");
     let old = t.parse_patch(r#"skin = "badge""#).unwrap();
     assert_eq!(skin(None, Some(&old)), &t.skin["pill"] as *const _, "退役的旧皮肤名按 skin_alias 换");
-}
-
-#[test]
-fn every_style_loads() {
-    for (name, text) in STYLES {
-        assert!(from_layers(&[EMBEDDED, text]).is_ok(), "{name}");
-    }
 }
 
 #[test]

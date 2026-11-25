@@ -220,7 +220,7 @@
 
 ## 风格（`styles/*.toml`）
 
-三种风格盖在默认上：ink（水墨）、blueprint（蓝图）、bauhaus（包豪斯），区别只在桌面色、纸色、墨色、字体，遵守上面的八条和档位（只改 token 的值，不加散数）；风格自己的笔性只写进 `[pencil.brush]`。已退役：chalk、kraft、riso（`assets/theme/retired/styles/`）；风格名不认识就按默认，日志里说一声。
+只有默认一种风格。风格文件的格式不变（只写和默认不同的部分，遵守上面的八条和档位，笔性只写进 `[pencil.brush]`），已退役的 chalk、kraft、riso、plain、bauhaus、blueprint、ink 都在 `assets/theme/retired/styles/`，程序和实验室都不加载。
 
 ## 打磨检查清单
 

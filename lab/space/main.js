@@ -5,7 +5,7 @@ import { Camera } from '../camera.js';
 import { drawPaper } from '../paper.js';
 import { css } from '../color.js';
 import { clearText } from '../text.js';
-import { Theme, merge } from '../theme.js';
+import { Theme } from '../theme.js';
 import { parse } from '../toml.js';
 import { Drawer } from './draw.js';
 import { routeSet } from './edges.js';
@@ -18,8 +18,7 @@ import { Space } from './view.js';
 
 const canvas = document.querySelector('canvas');
 const ctx = canvas.getContext('2d');
-const readToml = async (name) => parse(await (await fetch(name === 'default' ? 'assets/theme/default.toml' : `assets/theme/styles/${name}.toml`)).text());
-const base = await readToml('default');
+const base = parse(await (await fetch('assets/theme/default.toml')).text());
 
 async function loadData() {
   for (const f of ['data/pivots-10k.json', 'data/pivots-sample.json']) {
@@ -177,11 +176,6 @@ app.tuned = (k) => {
     clearLayouts();
     app.space.relaid();
   }
-  app.dirty();
-};
-app.setTheme = async (name) => {
-  app.theme = new Theme(name === 'default' ? base : merge(base, await readToml(name)));
-  loadFonts();
   app.dirty();
 };
 

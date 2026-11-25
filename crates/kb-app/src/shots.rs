@@ -156,9 +156,9 @@ pub fn run(feed: &Arc<Feed>, folder: Option<std::path::PathBuf>, files: &Files, 
     crate::chat_shots::run(&mut s, &theme);
 }
 
-/// 每种风格一张白板、一张"功能 × 皮肤"矩阵（`kb-app --style-shots <目录>`），和实验室 lab/out/ 的同名截图对照。
-/// 主题只用内置的默认 + 风格，不读磁盘上的文件，截图可以复现。
-pub fn styles(snap: &Arc<Snapshot>, _files: &Files, dir: &Path) {
+/// 一张白板、一张"功能 × 皮肤"矩阵（`kb-app --style-shots <目录>`），和实验室 lab/out/ 的同名截图对照。
+/// 主题只用内置的默认，不读磁盘上的文件，截图可以复现。
+pub fn styles(snap: &Arc<Snapshot>, dir: &Path) {
     std::fs::create_dir_all(dir).expect("建截图目录");
     // 皮肤按主题文件里写的顺序排成列（同实验室 Object.keys 的顺序）。
     let skins: Vec<&str> = kb_theme::EMBEDDED.lines().filter_map(|l| l.strip_prefix("[skin.")?.strip_suffix(']')).collect();
@@ -167,28 +167,25 @@ pub fn styles(snap: &Arc<Snapshot>, _files: &Files, dir: &Path) {
     let (device, queue) = device::headless();
     let renderer = Renderer::new(&device);
     let mut s = Shooter { device, queue, renderer, snap, dir };
-    let names = std::iter::once("default").chain(kb_theme::STYLES.iter().map(|(n, _)| *n));
-    for name in names {
-        let theme = kb_theme::load_styled(&[], Some(name), &[]).expect("内置风格有错");
-        s.snap = snap;
-        let v = s.view(SIZES[0], 0.8);
-        s.shoot(&format!("{name}-board"), &theme, &[(v, plain(None), 0.0)]);
-        // 矩阵永远是卡片级（同实验室样式墙），镜头框住整张矩阵，留 60 像素边（同 lab/camera.js 的 fit）。
-        let mut card = theme.clone();
-        card.lod.label_to_card = 0.0;
-        card.lod.hysteresis = 0.0;
-        let (w, h, margin) = (1600.0, 1000.0, 60.0);
-        let zoom = ((w - margin * 2.0) / (bounds[2] - bounds[0])).min((h - margin * 2.0) / (bounds[3] - bounds[1]));
-        let mut v = Viewport { pan: [0.0, 0.0], zoom, dpr: 1.0, size: [w, h] };
-        v.center_on([(bounds[0] + bounds[2]) / 2.0, (bounds[1] + bounds[3]) / 2.0]);
-        s.snap = &wall;
-        s.shoot(&format!("{name}-matrix"), &card, &[(v, plain(None), 0.0)]);
-    }
+    let theme = kb_theme::load(&[]).expect("内置主题有错");
+    s.snap = snap;
+    let v = s.view(SIZES[0], 0.8);
+    s.shoot("default-board", &theme, &[(v, plain(None), 0.0)]);
+    // 矩阵永远是卡片级（同实验室样式墙），镜头框住整张矩阵，留 60 像素边（同 lab/camera.js 的 fit）。
+    let mut card = theme.clone();
+    card.lod.label_to_card = 0.0;
+    card.lod.hysteresis = 0.0;
+    let (w, h, margin) = (1600.0, 1000.0, 60.0);
+    let zoom = ((w - margin * 2.0) / (bounds[2] - bounds[0])).min((h - margin * 2.0) / (bounds[3] - bounds[1]));
+    let mut v = Viewport { pan: [0.0, 0.0], zoom, dpr: 1.0, size: [w, h] };
+    v.center_on([(bounds[0] + bounds[2]) / 2.0, (bounds[1] + bounds[3]) / 2.0]);
+    s.snap = &wall;
+    s.shoot("default-matrix", &card, &[(v, plain(None), 0.0)]);
 }
 
 /// 嵌套空间（`kb-app --map-shots <目录>`，design/space.md）：两种窗口 × 根空间几种缩放（全景、主题展开），
 /// 再进到第一个主题、它的第一个分支、分支里第一个小枢纽各看几种缩放（进出框的相机归界面，这里直接换当前空间），
-/// 一张展开动画一半处的中间帧，每种风格一张根空间的。
+/// 一张展开动画一半处的中间帧。
 pub fn map(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
     std::fs::create_dir_all(dir).expect("建截图目录");
     let theme = files.load().expect("主题有错");
@@ -225,11 +222,6 @@ pub fn map(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
         };
         let (a, b) = (local_view(snap, None, path[1], size, open_at * 0.85), local_view(snap, None, path[1], size, open_at * 1.1));
         shoot_in(&mut s, &format!("{}x{}-unfold-half", size.0, size.1), &theme, space, None, &[(a, 0.0), (b, 1.0), (b, 1.0 + half)]);
-    }
-    for name in std::iter::once("default").chain(kb_theme::STYLES.iter().map(|(n, _)| *n)) {
-        let theme = kb_theme::load_styled(&[], Some(name), &[]).expect("内置风格有错");
-        let v = local_view(snap, path.get(1).copied().flatten(), path.get(2).copied().flatten(), SIZES[0], 0.45);
-        shoot_in(&mut s, &format!("style-{name}"), &theme, space, path.get(1).copied().flatten(), &[(v, 0.0)]);
     }
 }
 

@@ -108,7 +108,7 @@ fn exec(engine: &Engine, commands: Vec<Value>) -> Vec<Value> {
 
 pub fn seed(engine: &Engine) {
     let regions = parse();
-    let cell = kb_theme::load_styled(&[], None, &[]).expect("内置主题有错").layout.tree;
+    let cell = kb_theme::load(&[]).expect("内置主题有错").layout.tree;
     let all: Vec<&Card> = regions.iter().flat_map(|r| &r.cards).collect();
     let made = exec(engine, all.iter().map(|c| json!({ "name": "create", "args": { "title": c.title, "kind": c.kind, "body": c.body, "status": "confirmed" } })).collect());
     let ids: Vec<String> = made.iter().map(|o| o["id"].as_str().expect("create 返回 id").to_string()).collect();

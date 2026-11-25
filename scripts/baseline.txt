@@ -23,11 +23,6 @@ R2	lab/slots.js	CRLF 入库
 R2	lab/text.js	CRLF 入库
 R4	crates/kb-cli/src/synth.rs	184:     let op = Operation { id: format!("synth-{n}"), actor: Actor::Cli, session: None, expected_rev: None, undoes: None, changes };
 R4	crates/kb-cli/src/synth.rs	185:     engine.store().apply(op).map_err(|e| e.to_string())?;
-R8a	assets/theme/styles/bauhaus.toml	default.toml 里没有 state.hover.edge
-R8a	assets/theme/styles/bauhaus.toml	default.toml 里没有 state.hover.shadow
-R8a	assets/theme/styles/blueprint.toml	default.toml 里没有 state.hover.shadow
-R8a	assets/theme/styles/ink.toml	default.toml 里没有 state.hover.edge
-R8a	assets/theme/styles/ink.toml	default.toml 里没有 state.hover.shadow
 R9	crates/kb-command/src/commands/draw.rs	(0..p.len()).map(|i| if i == 0 || i + 1 == p.len() { p[i] } else { [0, 1, 2].map(|j| (p[i - 1][j] + p[i][j] + p[i + 1][j]) / 3.0) }).collect()
 R9	crates/kb-command/src/commands/draw.rs	const CARD: [f64; 2] = [220.0, 130.0];
 R9	crates/kb-command/src/commands/draw.rs	const GAP: f64 = 12.0;

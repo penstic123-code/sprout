@@ -49,8 +49,6 @@ $rules += @{ Id = 'R5'; Level = '红'; Find = {
     Grep 'matches!\(.*"(undo|redo|batch|settle|review)"' { param($p) $p -like 'crates/kb-command/*' }
 } }
 
-# R8a 红（查：风格文件 assets/theme/styles/*.toml 里的每个键，在 default.toml 里是否存在；
-# 防：风格里拼错键，静默不生效。[tokens] 例外：风格可以自己加 token。老账：三个风格里的 state.hover.shadow、edge 在 default 里已不存在，冻在基线）。
 # R8b 黄（查：[tokens] 里没人用 $名字 引用的键，范围是主题文件和 crates 里的 .rs；防：死 token 越攒越多）。
 function Get-TomlKeys([string]$path) {
     $section = ''; $depth = 0; $keys = @()
@@ -66,14 +64,6 @@ function Get-TomlKeys([string]$path) {
     $keys
 }
 $themeDir = Join-Path $root 'assets/theme'
-$rules += @{ Id = 'R8a'; Level = '红'; Baseline = $true; Find = {
-    $default = Get-TomlKeys (Join-Path $themeDir 'default.toml')
-    foreach ($s in Get-ChildItem (Join-Path $themeDir 'styles') -Filter *.toml) {
-        foreach ($k in Get-TomlKeys $s.FullName | Where-Object { $_ -notlike 'tokens.*' }) {
-            if ($default -notcontains $k) { Hit (Rel $s.FullName) "default.toml 里没有 $k" }
-        }
-    }
-} }
 $rules += @{ Id = 'R8b'; Level = '黄'; Find = {
     $theme = (Get-ChildItem $themeDir -Recurse -Filter *.toml | Where-Object { $_.FullName -notlike '*\retired\*' } | ForEach-Object { [IO.File]::ReadAllText($_.FullName, $utf8) }) -join "`n"
     $code = ($files | ForEach-Object { $_.Lines -join "`n" }) -join "`n"
