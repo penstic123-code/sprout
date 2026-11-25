@@ -1,7 +1,8 @@
 //! 离屏基准（`kb-app --fake --bench --nodes 10000`）：不开窗口，按一段写好的使用过程一帧一帧量界面线程。
 //! 过程：打开 → 卡片级平移 → 从卡片一路缩到全景再放回来（三级、地图各层都过）→ 点级平移 → 选中 500 张卡拖动、
 //! 松手（发布一份新快照）→ 聚焦一张卡、再退出 → 跳到搜索结果（远处的一张卡）→ 进一个框放大、再退回根空间放大
-//! （进出框的相机归界面，这里直接换当前空间）→ 一下一下按键缩到全景再放回来。另量一段没整理过的平铺一万张（`fake::flat`）的全景平移，单独报，不算进门槛
+//! （进出框的相机归界面，这里直接换当前空间）→ 一下一下按键缩到全景再放回来 → 深层摊开：从最里层的卡片级按键一路缩到根空间全景
+//! （进出框按白板报的走）、再放回来，然后在挑出来画的最多的那一级平移（design/recursive-expand.md「性能」）。另量一段没整理过的平铺一万张（`fake::flat`）的全景平移，单独报，不算进门槛
 //! （design/space-build.md「两层裁剪」第 6 条：过不了就报回来，真正的解是整理长出枢纽）。和真窗口一样走后台重建（background.rs）。
 //! 一帧 = 白板出绘制清单 + 渲染提交（界面线程的活）；报整段的 P50 / P99 / 最大毫秒，两种窗口尺寸。另报提交后 GPU 还要画多久（不算门槛；每帧等 GPU 画完再下一帧，CPU 和 GPU 串行，真窗口里两者是重叠的）。
 //! 门槛（负责人：整体使用时不能有一丝卡顿和停帧）：最大 ≤ 16 ms，P99 ≤ 8 ms；不过就以 1 退出（scripts/perf-gate.ps1）。
@@ -42,7 +43,13 @@ enum Step {
     /// 一下一下按键缩放（主人反馈的"按 - 缩到全景再放大回来"）：从此刻缩到 zoom_min，再放回原来的倍数；
     /// 每下一步跳 KEY_STEP 倍（不是滚轮那样每帧一点点），中间停 n 帧，换级的重建都挤在跳的那一帧之后。
     Keys(usize),
+    /// 深层摊开：从最里层框里的一张卡（卡片级）按键缩到根空间全景、再放回同样多下，每下停 n 帧；
+    /// 再回到这一路上挑出来画的最多（`Board::counts`）的那一下，平移 PAN 帧。最差情况在这里：框都够大、全部摊开，只靠 `[frame] budget` 封顶。
+    Deep(usize),
 }
+
+/// 深层摊开最后在最满的那一级平移多少帧。
+const PAN: usize = 120;
 
 /// 按一下键缩放的倍数（缩小时取倒数）：e^0.5，约滚轮三格。
 const KEY_STEP: f64 = 1.648_721_270_700_128_1;
@@ -58,11 +65,12 @@ impl Step {
             Step::Jump(_) => "跳到结果",
             Step::Enter(_) => "进框出框",
             Step::Keys(_) => "按键缩放",
+            Step::Deep(_) => "深层摊开",
         }
     }
 }
 
-const SCRIPT: [Step; 10] = [
+const SCRIPT: [Step; 11] = [
     Step::Pan(120, [6.0, 4.0]),
     // 1.0 → 约 0.06：120 帧乘 0.977；再放回来。
     Step::Zoom(120, 0.977),
@@ -74,6 +82,7 @@ const SCRIPT: [Step; 10] = [
     Step::Pan(60, [-6.0, -4.0]),
     Step::Enter(90),
     Step::Keys(8),
+    Step::Deep(8),
 ];
 
 /// 返回过没过门槛（`--inline` 时总是 true）。
@@ -227,6 +236,54 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, inline: bool) -> bool {
                             frame_fn(&mut stage, &mut spot, &cur, None, Some(Duration::ZERO));
                         }
                     }
+                }
+                Step::Deep(n) => {
+                    // 最里层：根 → 第一个有子项的实例 → 再往里，直到里面只有卡；取最里面那个框的第一张卡。
+                    let has_kids = |id: Id| cur.instances.iter().any(|i| i.parent == Some(id));
+                    let mut here = None;
+                    while let Some(f) = cur.instances.iter().find(|i| i.parent == here && has_kids(i.id)) {
+                        here = Some(f.id);
+                    }
+                    let Some(leaf) = cur.instances.iter().find(|i| i.parent == here && !has_kids(i.id)).map(|i| i.id) else { continue };
+                    let (back, min) = (stage.view.zoom, theme.view.zoom_min);
+                    let s = &mut stage;
+                    s.camera.show(leaf, back, &mut s.view, &cur);
+                    let mut press = |stage: &mut Stage, spot: &mut Spotlight, k: f64| {
+                        let c = stage.view.to_world([stage.view.size[0] / 2.0, stage.view.size[1] / 2.0]);
+                        stage.view.zoom = (stage.view.zoom * k).max(min);
+                        stage.view.center_on(c);
+                        for _ in 0..n {
+                            frame_fn(stage, spot, &cur, None, Some(Duration::ZERO));
+                        }
+                        stage.board.counts().0
+                    };
+                    // 缩到根空间全景：进出框由白板报、相机换系（stage.draw），这里只管按键。记下挑出来最多的是第几下。
+                    let (mut presses, mut most) = (0, (0, 0));
+                    while stage.camera.here().is_some() || stage.view.zoom > min {
+                        let picks = press(&mut stage, &mut spot, 1.0 / KEY_STEP);
+                        presses += 1;
+                        if picks > most.0 {
+                            most = (picks, presses);
+                        }
+                    }
+                    for _ in 0..presses {
+                        press(&mut stage, &mut spot, KEY_STEP);
+                    }
+                    // 回到最满的那一级：从同一张卡重按同样几下（展开带回差，要走同一条路才是同一个状态）。
+                    let s = &mut stage;
+                    s.camera.show(leaf, back, &mut s.view, &cur);
+                    for _ in 0..most.1 {
+                        press(&mut stage, &mut spot, 1.0 / KEY_STEP);
+                    }
+                    // 来回平移（每 30 帧换个方向），一直停在最满的那块上。
+                    for f in 0..PAN {
+                        let k = if f / 30 % 2 == 0 { 1.0 } else { -1.0 };
+                        stage.view.pan = [stage.view.pan[0] - 4.0 * k, stage.view.pan[1] - 3.0 * k];
+                        frame_fn(&mut stage, &mut spot, &cur, None, Some(Duration::ZERO));
+                    }
+                    let (picks, opened) = stage.board.counts();
+                    println!("  深层摊开：{presses} 下到全景，最满在第 {} 下 {} 样，平移完 {picks} 样、{opened} 个展开的框（缩放 {:.3}，第 {} 层）", most.1, most.0, stage.view.zoom, stage.camera.path().len());
+                    stage.camera.home();
                 }
                 Step::Jump(n) => {
                     stage.view.center_on(far);

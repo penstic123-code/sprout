@@ -92,12 +92,11 @@ pub struct Frame {
     #[serde(deserialize_with = "crate::style::text_style")]
     pub label: crate::TextStyle,
     pub tab: FrameTab,
-    /// 卡片级标题在屏幕上的像素（标题字号 × 这一层的有效缩放）不小于 readable 就看得清：
-    /// 框里的看得清就展开，卡自己看不清就只画纸形。hysteresis 是展开 / 收起、第二层换级别的回差（像素）。
-    pub readable: f32,
+    /// 框的短边在屏幕上不小于 open 像素（逻辑像素）就摊开，一层层往里（design/recursive-expand.md）；hysteresis 是展开 / 收起的回差（像素）。
+    pub open: f32,
     pub hysteresis: f32,
-    /// 里面是框的框：最矮的子项在屏幕上不矮于 tall 像素（写得下名字）就展开。
-    pub tall: f32,
+    /// 屏幕上同时画的卡、目录卡、纸形最多几样：再展开就超的框收起，之后不再展开别的框。
+    pub budget: f32,
     /// 一个框的屏幕矩形盖满视口、短边是视口的 enter 倍以上 → 报进入；当前框的内容缩到视口的 exit 倍以下 → 报退出。
     pub enter: f32,
     pub exit: f32,

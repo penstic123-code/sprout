@@ -36,6 +36,7 @@ pub mod tree;
 pub mod tree_lines;
 pub mod ui;
 pub mod viewport;
+pub mod walk;
 
 pub use board::Board;
 pub use draw::DrawList;

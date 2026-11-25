@@ -1,19 +1,19 @@
 //! 白板这一帧：快照 + 视口 + 主题 → 绘制清单。
 //! 每个画出来的节点每帧算出"目标样式"（级别、类型、区域、悬停……合并出来的），交给 kb-motion 过渡；
 //! 级别切换、悬停、换主题都只是目标变了，没有各自的动画代码（design/visual.md）。
-//! 只画两层（design/space.md 规则 3、space-build.md「两层裁剪」）：当前空间按视口查出的第一层，
-//! 和第一层里展开的框的子项（第二层，里面的框一律收起）。每一层按自己的有效缩放（缩放 × 累积比例）定级别；
+//! 画什么由 walk.rs 一次遍历挑出（design/recursive-expand.md）：框在屏幕上够大就摊开、一层层往里，总数不超过 `[frame] budget`。
+//! 每一层按自己的有效缩放（缩放 × 累积比例）定级别；
 //! 字看不清的卡只画后台备好的纸形（同一张纸，标题画成淡墨条），远近都是一张张纸，不缩成色块。和数据量成正比的（建 R 树、合并连线、解析内容）都在后台缓存里（cull.rs）：
 //! `Board::new` 当场重建（离屏截图），`background` 之后交给调用方在后台线程上跑（`take_job` / `install`），
 //! 没做好之前照旧画上一份缓存和它的快照。
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashSet,
     sync::Arc,
 };
 
 use kb_domain::{Bend, Id, Relation, RelationKind, RelationStatus, Snapshot, Status};
-use kb_motion::{Motion, ease::lerp};
+use kb_motion::Motion;
 use kb_theme::{Lod, NodeStyle, Theme};
 
 use crate::{
@@ -34,6 +34,7 @@ use crate::{
     proposal,
     sheet,
     space::{Config, Item, Open, Shown, SpaceView},
+    walk::{self, Pick, Walk},
     tree_lines,
     ui::{EditBox, Ui},
     viewport::Viewport,
@@ -46,16 +47,13 @@ pub struct Board {
     motion: Motion<NodeStyle>,
     /// 聚焦时每个实例相对它在当前空间位置的偏移（当前空间单位），走 kb-motion，进出聚焦都是平滑移动。
     shift: Motion<[f32; 2]>,
-    /// 每个框展开的进度（0 收起到 1 展开），走 kb-motion [motion] unfold：叠着的纸从卡后散开。
-    unfold: Motion<f32>,
-    /// 每个展开的框里第二层上一帧的级别（换级别要过回差）；每帧换新，两份轮流用不重新分配。
-    levels: HashMap<Id, Lod>,
-    levels_next: HashMap<Id, Lod>,
+    /// 这一帧画什么（walk.rs）：展开集合、各框级别、展开进度跨帧记在里面。
+    walk: Walk,
+    /// 上一帧挑出来的个数（picks、展开的框），bench 报。
+    counts: (usize, usize),
     /// 这一帧画出来的实例（按 `SpaceView::items` 下标）：连线端点、跟卡笔迹查它。touched 记写过的下标，下一帧只清这些。
     drawn: Vec<Option<End>>,
     touched: Vec<usize>,
-    /// 现在算展开的框（实例 id）：展开 / 收起之间有回差，要记上一帧的。
-    open: HashSet<Id>,
     /// 上一帧每个实例画在哪（命中检测用）。
     index: hit::Index,
     /// 笔迹（含空间索引）。
@@ -119,16 +117,6 @@ pub struct Frame {
     pub exit: bool,
 }
 
-/// 这一帧要画的一样东西：第几个实例、中心在当前空间的哪（含拖动、展开的散开）、这一层的比例、展开淡入的透明度。
-struct Pick {
-    item: usize,
-    at: [f64; 2],
-    k: f64,
-    alpha: f32,
-    /// 这一层的级别（第一层是白板的，第二层按所在框各自带回差）。
-    lvl: Lod,
-}
-
 impl Board {
     pub fn new(config: Config) -> Self {
         Self {
@@ -137,12 +125,10 @@ impl Board {
             hovered: None,
             motion: Motion::default(),
             shift: Motion::default(),
-            unfold: Motion::default(),
-            levels: HashMap::new(),
-            levels_next: HashMap::new(),
+            walk: Walk::default(),
+            counts: (0, 0),
             drawn: Vec::new(),
             touched: Vec::new(),
-            open: HashSet::new(),
             index: hit::Index::default(),
             edge_lines: edge_hit::Lines::default(),
             anchors: None,
@@ -189,6 +175,11 @@ impl Board {
 
     pub fn lod(&self) -> Lod {
         self.lod
+    }
+
+    /// 上一帧挑出来画的个数和展开的框数（bench 报，design/recursive-expand.md「性能」）。
+    pub fn counts(&self) -> (usize, usize) {
+        self.counts
     }
 
     /// 正在画的那份缓存（快照和嵌套空间下标一致；还没做好时是 None）：用空间下标的地方只收它，不把快照和下标分开传。
@@ -266,7 +257,7 @@ impl Board {
         self.motion.reduced = on;
         self.shift.reduced = on;
         self.grow.reduced = on;
-        self.unfold.reduced = on;
+        self.walk.unfold.reduced = on;
     }
 
     /// here：当前空间（框的实例 id；None = 根空间），唯一来源是界面的相机路径（design/space-build.md「相机和路径」）。
@@ -319,7 +310,7 @@ impl Board {
         let cur = found.flatten().unwrap_or(0);
         let scale = sp.config.geometry.scale;
         let fr = &theme.frame;
-        // 卡片级标题在屏幕上多少像素（逻辑像素）：展开看 [frame] readable，换成纸形看 [lod] tiny。
+        // 卡片级标题在屏幕上多少像素（逻辑像素）：小于 [lod] tiny 换成纸形。
         let title_px = |k: f64| sp.title as f64 * zoom * k;
         // 纸的尺寸单位（样式单位 → 屏幕像素）：跟着缩放，但不小于换成纸形（[lod] tiny）那一点的值——远看的纸形、纸叠的纸边和影子
         // 冻在换成纸形的那一刻，换级时纸不跳，远处也不会细到看不见（远看的纸形只按冻住的值画）。
@@ -345,69 +336,13 @@ impl Board {
             self.pulled = Pulled { key: want, set: items.iter().map(|&(k, _)| k).collect(), items };
         }
         let pulled = std::mem::take(&mut self.pulled);
-        let dragged = |id: &Id| match ui.drag {
-            Some((ids, d)) if ids.contains(id) => d,
-            _ => [0.0, 0.0],
-        };
         let pad = sp.config.geometry.slot[0].max(sp.config.geometry.slot[1]);
         let (lo, hi) = (view.to_world([0.0, 0.0]), view.to_world(view.size));
-        let mut first: Vec<usize> = sp.within(cur, [lo[0] - pad, lo[1] - pad], [hi[0] + pad, hi[1] + pad]).collect();
-        // 拖动中的卡按预览位置画，可能已经从查询框外拖进来。
-        if let Some((ids, _)) = ui.drag {
-            first.extend(ids.iter().filter_map(|id| sp.at.get(id).copied()).filter(|&k| sp.items[k].space == cur));
-        }
-        first.sort_unstable();
-        first.dedup();
-        let unfold_spec = theme.transition("unfold");
         let mut picks = Vec::new();
-        // 展开（或正在展开 / 收起）的框：（实例下标、中心、进度）。
         let mut opened = std::mem::take(&mut self.opened);
-        let mut open_now = HashSet::new();
-        for &c in first.iter().filter(|c| !pulled.set.contains(c)) {
-            let item = &sp.items[c];
-            let inst = &snap.instances[item.inst];
-            let d = dragged(&inst.id);
-            let at = [inst.pos[0] + d[0], inst.pos[1] + d[1]];
-            let Some(space) = item.frame else {
-                picks.push(Pick { item: c, at, k: 1.0, alpha: 1.0, lvl: level });
-                continue;
-            };
-            // 框里的东西看得清就展开，带回差：卡按标题字号；里面是框的，按最矮的子项写不写得下名字。
-            let (px, need) = if sp.spaces[space].nested {
-                (sp.spaces[space].least * zoom * scale, fr.tall)
-            } else {
-                (title_px(scale), fr.readable)
-            };
-            let h = if self.open.contains(&inst.id) { -fr.hysteresis } else { fr.hysteresis };
-            let open = px >= (need + h) as f64;
-            if open {
-                open_now.insert(inst.id);
-            }
-            let p = self.unfold.drive(inst.id.seed(), f32::from(u8::from(open)), unfold_spec, now);
-            if p < 1.0 {
-                picks.push(Pick { item: c, at, k: 1.0, alpha: 1.0 - p, lvl: level });
-            }
-            if p > 0.0 {
-                opened.push(Open { item: c, frame: inst.id, space, at, p });
-                // 第二层：视口换算进框的局部坐标查子项；叠着的纸从框中心散开到各自的位置。
-                let (a, b) = (sp.down(space, at, [lo[0], lo[1]]), sp.down(space, at, [hi[0], hi[1]]));
-                let mut second: Vec<usize> = sp.within(space, [a[0] - pad, a[1] - pad], [b[0] + pad, b[1] + pad]).collect();
-                second.sort_unstable();
-                let prev = self.levels.get(&inst.id).copied().unwrap_or(Lod::Label);
-                let lvl = lod::level(zoom * scale, &theme.lod, prev);
-                self.levels_next.insert(inst.id, lvl);
-                for ch in second.into_iter().filter(|ch| !pulled.set.contains(ch)) {
-                    let ci = &snap.instances[sp.items[ch].inst];
-                    // 拖动的位移是当前空间的单位：先换算到外面，再加上。
-                    let (q, d) = (sp.up(space, at, ci.pos), dragged(&ci.id));
-                    let off = lerp(&[0.0f32; 2], &[(q[0] + d[0] - at[0]) as f32, (q[1] + d[1] - at[1]) as f32], p);
-                    picks.push(Pick { item: ch, at: [at[0] + off[0] as f64, at[1] + off[1] as f64], k: scale, alpha: p, lvl });
-                }
-            }
-        }
-        self.open = open_now;
-        std::mem::swap(&mut self.levels, &mut self.levels_next);
-        self.levels_next.clear();
+        let input = walk::Input { sp, snap, cur, view, theme, level, now, skip: &pulled.set, drag: ui.drag };
+        self.walk.run(&input, &mut picks, &mut opened);
+        self.counts = (picks.len(), opened.len());
         // 聚焦：这一圈都拉到当前空间里画（位置是当前空间的坐标），不管它原来收在哪一层。
         // 过渡还在走（或这一帧刚换）时全部都画；走完了，目标位置在视口外的成员不用管（画不到、也不再动）。
         // 聚焦时按原大小画；回位时按它在原来那一层的大小（框里的缩着），大小的过渡从原大小缩回去。
@@ -469,20 +404,25 @@ impl Board {
         };
         let tint_of = |space: usize| sp.spaces[space].tint.as_deref();
         let mut enter = None;
-        for &Open { item: c, at, p, .. } in &opened {
+        for o in &opened {
+            let (c, xf) = (o.item, &o.xf);
             let item = &sp.items[c];
             let inst = &snap.instances[item.inst];
-            let rect = to_rect(at, item.size);
+            // 框的中心和大小在外面那一层：外层的比例（不含它自己的展开插值）。
+            let k = o.parent.map_or(1.0, |q| opened[q].xf.size);
+            let at = xf.map(sp.spaces[o.space].origin);
+            let rect = to_rect(at, item.size.map(|v| v * k));
+            let p = xf.alpha;
             let space = item.frame.expect("展开的是框");
             let paper = &sp.papers[item.paper as usize];
-            let pv = Pivot { rect, name: &snap.nodes[&item.node].title, tint: tint_of(space), paper, entries: &[], title: &no_title, unit: unit_of(1.0), opacity: p, dpr, seed: inst.id.seed() };
+            let pv = Pivot { rect, name: &snap.nodes[&item.node].title, tint: tint_of(space), paper, entries: &[], title: &no_title, unit: unit_of(k), opacity: p, dpr, seed: inst.id.seed() };
             frame::open(&mut bodies, &pv, theme);
             frame::tab(&mut tabs, &pv, theme);
             rects.push((inst.id, rect));
             mark(&mut drawn, c, End { at: centre(rect), rect, opacity: p });
-            // 盖满视口、短边够大：报进入。
+            // 当前空间里直接展开的框盖满视口、短边够大：报进入（再往里的框等进去以后成了第一层再说）。
             let k = ((rect[2] - rect[0]) / screen[2]).min((rect[3] - rect[1]) / screen[3]);
-            if p >= 1.0 && rect[0] <= 0.0 && rect[1] <= 0.0 && rect[2] >= screen[2] && rect[3] >= screen[3] && k >= fr.enter {
+            if o.parent.is_none() && xf.alpha >= 1.0 && rect[0] <= 0.0 && rect[1] <= 0.0 && rect[2] >= screen[2] && rect[3] >= screen[3] && k >= fr.enter {
                 enter = Some(inst.id);
             }
         }
@@ -600,8 +540,8 @@ impl Board {
 
         // 组件（进度……）和卡片画在同一层，样子来自主题 [component.<kind>]。
         self.pills.clear();
-        // 笔迹和组件只画当前空间和展开的框（两层）：各按自己的 parent 换算到当前空间。
-        let shown = Shown::new(sp, cur, sp.frame_id(snap, cur), opened);
+        // 笔迹和组件只画当前空间和展开的框（任意层）：各按自己的 parent 换算到当前空间。
+        let shown = Shown::new(sp, cur, opened);
         for c in shown.spaces().flat_map(|s| &sp.spaces[s].components) {
             let (Some(place), Some(comp)) = (shown.place(c.parent), snap.components.get(&c.id)) else { continue };
             let (pos, k, kind) = (place.map(comp.pos), zoom as f32 * dpr * place.scale() as f32, c.kind);
@@ -631,7 +571,7 @@ impl Board {
             }
             Some(estimate(k))
         };
-        self.ink.frame(snap, view, theme, ui.sketch, &shown, &member_at, &mut items);
+        self.ink.frame(snap, sp, view, theme, ui.sketch, &shown, &member_at, &mut items);
 
         // ── 连线：当前空间和每个展开的框里的。两头都是这一帧画出来的矩形。
         let hovered_item = hovered.and_then(|id| sp.at.get(&id).copied());
@@ -807,7 +747,7 @@ impl Board {
         self.pulled = pulled;
         let shifting = self.shift.sweep() | self.grow.sweep();
         self.settled = !shifting;
-        let animating = self.motion.sweep() | shifting | self.unfold.sweep() | waiting;
+        let animating = self.motion.sweep() | shifting | self.walk.unfold.sweep() | waiting;
         Frame { list: DrawList { background: theme.global.background.0, items }, edit, animating, enter, exit }
     }
 }
