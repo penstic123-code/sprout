@@ -116,6 +116,7 @@ pub fn note(out: &mut Vec<Prim>, text: Option<&Note>, mid: Point, style: &Edges,
         align: Align::Start,
         color: [r, g, b, a * opacity],
         scale: k,
+        stroke: 0.0,
     }));
     Some(backing)
 }

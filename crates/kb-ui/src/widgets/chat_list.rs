@@ -294,6 +294,7 @@ impl Ui<'_> {
                     align: Align::Start,
                     color,
                     scale: d,
+                    stroke: t.stroke,
                 }));
             }
         }

@@ -120,8 +120,12 @@ style!(
         shadow2: ShadowStyle,
         title: TextStyle,
         body: TextStyle,
-        /// 卡片底部的类型标签。
+        /// 页脚的一行（日期、出处、网址，等宽小字）。
         tag: TextStyle,
+        /// 第二档的字（字号 t_lead）：待办的进度分母、引文的译句；清单方框的边长也取它的字号。
+        minor: TextStyle,
+        /// 细分隔线（几何线）：页脚上那一道、清单行间（visual-language.md「纸卡片」）。
+        sep: StrokeStyle,
         /// 清单里做完的那项划掉的一笔（几何线）。
         strike: StrokeStyle,
         /// 粗墨横线（几何线）：标题下、页脚上那一道，版面的骨架（visual-language.md「纸卡片」）。

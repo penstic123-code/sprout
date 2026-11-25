@@ -1,4 +1,4 @@
-//! 代码卡：左边一条 band 宽的行号栏（fill2），分隔线 + 行号，行距和正文一样。
+//! 代码卡：左边一条 band 宽的行号栏（fill2 桌面色：纸上挖了个洞看见桌面），分隔线 + 行号，行距和正文一样。
 
 use std::f32::consts::PI;
 
@@ -19,7 +19,7 @@ fn on(b: &Geo) -> bool {
 }
 
 impl Decoration for Gutter {
-    fn area(&self, a: Rect, b: &Geo) -> Rect {
+    fn area(&self, a: Rect, b: &Geo, _: &NodeStyle, _: &Info) -> Rect {
         if on(b) { [b.rect[0] + b.band, a[1], a[2], a[3]] } else { a }
     }
     fn inside(&self, p: &mut Painter, b: &Geo, s: &NodeStyle, _: &Info) {

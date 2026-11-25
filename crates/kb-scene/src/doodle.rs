@@ -29,7 +29,7 @@ const FULL_PEN: f32 = 64.0;
 /// 画在左上角 at、边长 size（屏幕像素）的方框里。unit 是一个尺寸单位的像素数（抖动波长按它走），seed 定形。
 #[allow(clippy::too_many_arguments)]
 pub fn paint(out: &mut Vec<Prim>, d: &Doodle, at: Point, size: f32, ink: &Ink, pencil: &Pencil, dpr: f32, unit: f32, seed: u64) {
-    let k = size / 24.0;
+    let k = size / kb_theme::doodle::GRID;
     let map = |s: &Sub| -> Vec<Point> { s.pts.iter().map(|p| [at[0] + p[0] * k, at[1] + p[1] * k]).collect() };
     let fill = |out: &mut Vec<Prim>, layer: &[Sub], color: Color| {
         if color[3] > 0.0 && !layer.is_empty() {

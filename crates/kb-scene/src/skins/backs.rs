@@ -1,29 +1,27 @@
-//! 叠放卡组：后面露出两张往右上错开的卡（填 fill2），代表一组。错开的距离是 band。
+//! 叠放卡组（皮肤 stack）：后面压着两张同样的纸，每张都是整张纸（sheet::paint：厚度、影子、纸外缘，不铺纸纹，纸色 fill2），
+//! 各自歪着、错开一点，从这张卡的下沿和两侧露出来——和收起的框（frame.rs 的纸叠）同一个样子。
+//! 错开的距离是 band；歪的角度让纸角正好挪出 band（角度 = band / 半个纸宽），所以纸越宽歪得越少，露出来的总是一窄条。
 
-use kb_theme::{FillMode, NodeStyle};
+use kb_theme::NodeStyle;
 
 use super::{Decoration, Geo};
-use crate::{draw::Rect, painter::Painter, path};
+use crate::{draw::Prim, painter::Painter, sheet};
 
 pub struct Backs;
 
-fn on(b: &Geo) -> bool {
-    b.band >= 0.5
-}
-
 impl Decoration for Backs {
-    fn rect(&self, r: Rect, b: &Geo) -> Rect {
-        if on(b) { [r[0], r[1] + b.band * 2.0, r[2] - b.band * 2.0, r[3]] } else { r }
-    }
     fn under(&self, p: &mut Painter, b: &Geo, s: &NodeStyle) {
-        if !on(b) {
+        if b.band < 0.5 {
             return;
         }
-        for i in [2.0, 1.0] {
-            let (dx, dy) = (b.band * i, -b.band * i);
-            let c = path::rect([b.rect[0] + dx, b.rect[1] + dy, b.rect[2] + dx, b.rect[3] + dy], b.r);
-            p.fill(&c, s.fill2, FillMode::Solid);
-            p.line(&c, s.stroke.color, s.stroke.width * b.k * 0.8, [0.0, 0.0], 110 + i as u32);
+        let [x0, y0, x1, y1] = b.rect;
+        let turn = b.band / ((x1 - x0) / 2.0);
+        // 最下面的先画：右边那张往右下错开、顺时针歪；上面一张往左下错开、逆时针歪。
+        for (angle, dx, dy) in [(turn, b.band, b.band), (-turn, -b.band * 0.5, b.band)] {
+            let rect = [x0 + dx, y0 + dy, x1 + dx, y1 + dy];
+            p.out.push(Prim::Turn { center: [(rect[0] + rect[2]) / 2.0, (rect[1] + rect[3]) / 2.0], angle });
+            sheet::paint(p, rect, s, s.fill2, false);
+            p.out.push(Prim::Unturn);
         }
     }
 }

@@ -324,7 +324,7 @@ impl<T> Levels<T> {
     }
 }
 
-/// 一种功能（design/visual.md）：显示名（卡片底部的类型标签）、默认穿哪套皮肤，
+/// 一种功能（design/visual.md）：显示名（样式墙、调色盘里的名字）、默认穿哪套皮肤，
 /// 也可以带三级覆盖（例如问题卡的虚线），盖在皮肤上面。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -356,7 +356,7 @@ pub struct Skin {
     pub card: Option<NodePatch>,
 }
 
-/// 装饰图元，每种在 kb-scene/src/skins/ 下一个文件。尺寸取样式字段 band。
+/// 装饰图元，每种在 kb-scene/src/skins/ 下一个文件（rule.rs 一个文件管两种短横）。尺寸取样式字段 band。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Decor {
@@ -364,12 +364,16 @@ pub enum Decor {
     Band,
     Gutter,
     QuoteMark,
-    /// 标题下一笔红色笔刷线（想法卡）。
-    Brushline,
-    /// 右下角一个大号淡问号（问题卡）。
-    Watermark,
-    /// 右上角清单进度"做完 / 全部"（待办卡）。
-    Tally,
+    /// 想法卡：正文一句、一行放得下时手写红字居中写在下方，否则标题下一笔红色笔刷线。
+    Say,
+    /// 问题卡右边一笔粗墨问号（画的线，[doodle.question]），问号的点是红的。
+    Qmark,
+    /// 待办卡右上角的大数字：做完的数（红）+ "/ 全部"。
+    Numeral,
+    /// 左下一小段粗墨短横，长 band（问题卡）。
+    RuleStub,
+    /// 标题这一行右端一小段红色短横，长 band（封面）。
+    RuleTick,
 }
 
 /// 内容槽怎么对齐：从左上排起，还是整体居中（胶囊、圆、徽章）。
@@ -393,8 +397,10 @@ pub enum Part {
     Body,
     Source,
     Count,
-    /// 卡片底部的类型标签。
-    Tag,
+    /// 一道粗墨横线（样式 rule），排在哪两槽之间就把卡分成上下两块：版面的骨架。
+    Rule,
+    /// 页脚：一道细线 + 一行等宽小字（日期，或出处 / 网址）；都没有就不占地方。永远在纸底。
+    Foot,
 }
 
 /// 自绘控件的外观（design/visual.md）。每个部件（button、tab、menu……）是一份和节点同样的样式字段，

@@ -56,6 +56,7 @@ impl Ui<'_> {
                     align: Align::Start,
                     color: fade(b.color.0, b.opacity * base.opacity),
                     scale: d,
+                    stroke: b.stroke,
                 }));
             }
             top += line_h;

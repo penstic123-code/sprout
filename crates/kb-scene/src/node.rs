@@ -22,7 +22,7 @@ pub struct NodeView<'a> {
     pub zoom: f32,
     pub dpr: f32,
     pub content: &'a Content,
-    /// 功能的显示名（类型标签、票根）。
+    /// 功能的显示名。卡上不再写功能名（visual-language.md 总则 7），这里没人读了；调用方（board.rs、miniature.rs）改到时一起删。
     pub kind_name: &'a str,
     pub font: &'a str,
     pub font_mono: &'a str,
@@ -117,7 +117,7 @@ impl NodeView<'_> {
             doodles: self.doodles,
             dry: false,
         };
-        let info = Info { content: self.content, kind_name: self.kind_name };
+        let info = Info { content: self.content, doodles: self.doodles };
         // 背卡垫在纸下面；纸（影、底、纸纹、纸边）和远看的纸、纸叠同一处画（sheet.rs）；栏目条、行号槽压在纸上。
         decors.iter().for_each(|d| d.under(&mut p, &b, s));
         sheet::paint(&mut p, b.rect, s, s.fill, true);
@@ -143,11 +143,12 @@ impl NodeView<'_> {
         // 圆角会吃掉角上的空间：内容区按圆角的 29%（1 - 1/√2）往里缩，圆和胶囊里的字也不会出界。
         let inset = b.r * 0.29;
         let mut area = [x0 + inset, y0 + inset, x1 - inset, y1 - inset];
+        let paper = area;
         for d in &decors {
-            area = d.area(area, &b);
+            area = d.area(area, &b, s, &info);
         }
-        let claimed: Vec<Part> = decors.iter().flat_map(|d| d.claims(&b).iter().copied()).collect();
-        let mark = |p: &mut Painter, line: Rect, room: [f32; 2]| decors.iter().for_each(|d| d.title_mark(p, &b, s, line, room));
-        slots::layout(&mut p, s, self.skin, self.content, self.kind_name, area, &claimed, &mark);
+        let claimed: Vec<Part> = decors.iter().flat_map(|d| d.claims(&b, s, &info).iter().copied()).collect();
+        let mark = |p: &mut Painter, line: Rect, room: [f32; 2]| decors.iter().for_each(|d| d.title_mark(p, &b, s, &info, line, room));
+        slots::layout(&mut p, s, self.skin, self.content, paper, area, &claimed, &mark);
     }
 }

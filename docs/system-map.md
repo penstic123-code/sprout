@@ -178,7 +178,7 @@ graph BT
 | `camera` | 1 | kb-app/camera.rs |
 | `state` | 3 | kb-scene/board.rs、kb-scene/components/relation_board.rs、kb-scene/looks.rs、kb-scene/miniature.rs |
 | `node` | 2 | kb-scene/components/relation_board.rs、kb-scene/looks.rs、kb-scene/miniature.rs、kb-scene/space.rs |
-| `skin` | 12 | kb-scene/components/relation_board.rs、kb-scene/looks.rs、kb-scene/miniature.rs、kb-theme/load.rs |
+| `skin` | 13 | kb-scene/components/relation_board.rs、kb-scene/looks.rs、kb-scene/miniature.rs、kb-theme/load.rs |
 | `skin_alias` | 1 | （没认出） |
 | `kind` | 13 | kb-scene/board.rs、kb-scene/components/relation_board.rs、kb-scene/looks.rs、kb-scene/miniature.rs、kb-theme/load.rs |
 | `palette` | 7 | kb-app/ink_bar.rs、kb-app/paint_bar.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |
@@ -193,7 +193,7 @@ graph BT
 | `status` | 3 | kb-scene/components/relation_board.rs、kb-scene/looks.rs、kb-scene/miniature.rs |
 | `ui` | 67 | kb-app/board_bar.rs、kb-app/chat/input.rs、kb-app/chat/mod.rs、kb-app/chat/view.rs、kb-app/crumbs.rs、kb-app/edge_bar.rs、kb-app/egui_layer.rs、kb-app/ink_bar.rs、kb-app/layers.rs、kb-app/nav.rs、kb-app/paint_bar.rs、kb-app/proposal_bar.rs、kb-ui/ui.rs |
 | `frame` | 2 | kb-app/camera.rs、kb-app/proposal_bar.rs、kb-app/shots.rs、kb-scene/board.rs、kb-scene/frame.rs、kb-scene/proposal.rs |
-| `doodle` | 28 | kb-scene/board.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs、kb-scene/frame.rs、kb-scene/miniature.rs、kb-ui/paint.rs |
+| `doodle` | 29 | kb-scene/board.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs、kb-scene/frame.rs、kb-scene/miniature.rs、kb-ui/paint.rs |
 
 ## 6. 线程、后台任务和通道
 
