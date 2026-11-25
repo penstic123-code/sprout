@@ -38,6 +38,10 @@ pub enum Icon {
     Tree,
     /// 一个 T（白板上放一段自由文字）。
     Text,
+    /// 白板（导航栏）：主题里已有的 [doodle.map]。
+    Board,
+    /// 对话气泡（导航栏的会话）：主题里已有的 [doodle.chat]。
+    Chat,
 }
 
 impl Icon {
@@ -66,6 +70,8 @@ impl Icon {
             Icon::NewCard => "newcard",
             Icon::Tree => "tree",
             Icon::Text => "text",
+            Icon::Board => "map",
+            Icon::Chat => "chat",
         }
     }
 }

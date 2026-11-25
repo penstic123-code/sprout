@@ -9,6 +9,6 @@ mod icon_button;
 mod link_preview;
 mod list;
 mod menu;
-mod sidebar;
+pub mod sidebar;
 mod surface;
 mod tabs;

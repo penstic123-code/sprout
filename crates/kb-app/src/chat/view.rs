@@ -27,7 +27,9 @@ pub struct Fields {
 pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f32, snap: &kb_domain::Snapshot, proposals: &[kb_scene::ui::Proposed], art: &mut dyn FnMut(usize, [f32; 2]) -> Option<std::sync::Arc<Vec<kb_scene::draw::Prim>>>) -> Fields {
     let part = |n: &str| theme.ui_style(n, &[]);
     let chat = part("chat");
-    let side = [0.0, 0.0, chat.size[0] * d, win[1]];
+    // 聊天栏贴在导航栏右边。
+    let x = ui.size("sidebar")[0];
+    let side = [x, 0.0, x + chat.size[0] * d, win[1]];
     let mut fields = Fields::default();
 
     let ChatPane { entries, epoch, session, sessions, turn, draft, folded, settings, history, ai, status, measure, latest, links, draft_rows, .. } = pane;
@@ -119,7 +121,7 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
         // 收起后：左上角一个展开按钮。
         let btn = ui.size("chat_tool_button");
         let m = chat.padding * d / 2.0;
-        let r = [m, m, m + btn[0], m + btn[1]];
+        let r = [x + m, m, x + m + btn[0], m + btn[1]];
         ui.icon_button_as(id("unfold"), r, Icon::ChevronRight, "chat_tool_button", Flags::default());
         ui.claim(r);
     }

@@ -1166,30 +1166,42 @@ opacity = 1
 ms   = 380
 ease = "out_cubic"
 
-# 侧边栏：size[0] 是收起时的宽，size[1] 是鼠标移上去展开后的宽；padding 是图标离左右边。
+# 最左一条导航栏（design/editor.md「侧边导航」）：size[0] 是宽，padding 是第一项离上边、最后一项离下边多远。
 [ui.sidebar]
-size    = [56, 172]
-padding = "$s2"
+size    = [52, 0]
+radius  = 0
+padding = "$s4"
 fill    = "$desk"
 stroke  = { color = "$hair", width = "$w_hair", sides = "right" }
-shadow = "$sh_none"
+shadow  = "$sh_none"
 opacity = 1
 scale   = 1
-# 侧边栏的一项：size[1] 是行高；title 是展开后的字；accent 是"有待处理"的小圆点。
+# 导航栏的一项（整行宽）：size[1] 是行高，padding 是行与行、行与名字纸条的间距；title.color 是图标色，当前项变墨、左边一条竖线（w_line）。
 [ui.sidebar_item]
-size    = [0, 38]
-radius  = "$r_ui"
-padding = "$s3"
+size    = [0, 36]
+radius  = 0
+padding = "$s2"
 fill    = "$clear"
 stroke  = { color = "$clear", width = 0 }
-title   = { size = "$u_ctrl", weight = 500, color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
-accent  = "$ink"
+title   = { size = "$u_ctrl", weight = 400, color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
 scale   = 1
+[ui.sidebar_item_hover]
+title = { color = "$ink2" }
 [ui.sidebar_item_selected]
-fill  = "$clear"
 lead  = { color = "$ink", width = "$w_line" }
-title = { color = "$ink", weight = 600 }
+title = { color = "$ink" }
+# 悬停出来的名字纸条：size[1] 是高，padding 是字离纸边。
+[ui.sidebar_tip]
+size    = [0, 26]
+radius  = "$r_ui"
+padding = "$s3"
+fill    = "$card"
+stroke  = { color = "$hair", width = "$w_hair" }
+shadow  = "$sh_float"
+title   = { size = "$u_ctrl", weight = 400, color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
 
 # 编辑页：size[0] 是正文栏的最大宽，padding 是正文栏离页边至少多远；
 # title 是页标题，body 是正文，tag 是顶上的路径和底下的关系。

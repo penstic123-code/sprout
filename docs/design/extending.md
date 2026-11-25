@@ -10,13 +10,13 @@
 | 一个工具命令 | `kb-command/src/commands/<名>.rs` | `commands/mod.rs` | — |
 | 一种布局 | `kb-layout/src/<名>.rs` | `kb-layout/src/lib.rs` | — |
 | 一个模型接入 | `kb-ai/src/providers/<名>.rs` | `providers/mod.rs` | `settings.toml` 加 `[model.<名>]` |
-| 一个页面 | `kb-app/src/<名>_page.rs` | `kb-app/src/page.rs` 的 `pages()` 表 | — |
+| 一个页面 | `kb-app/src/<名>_page.rs` | `kb-app/src/page.rs` 的 `pages()` 列表加一项、`rows()` 表加一行（名字、图标、`Opens::Page(i)`） | — |
 | 一层叠在白板上的 kb-ui | `kb-app/src/layers.rs` 的 `Layer` 常量（数大的在上） | — | — |
 | 一种节点类型 / 关系类型 | 不建文件 | 不改代码 | 主题里加 `[kind.<名>]` / `[edge.<名>]` |
 | 一种画笔 / 贴纸 | 不建文件 | 不改代码 | 主题里加 `[brush.<名>]` / `[deco.<名>]`（见 [ink.md](ink.md)） |
 | 一套皮肤 | 不建文件 | 不改代码 | 换 `theme.toml` |
 
-页面：实现 `kb-app/src/page.rs` 的 `Page`（`event` / `frame` / `wants_board`），再加进 `pages()` 那张表。页面专属状态放自己的 `*_page.rs`；共用的（快照、主题、`[space]`、`Outbox`、窗口的 `Live`）从 `Cx` 借，不自己存。
+页面：实现 `kb-app/src/page.rs` 的 `Page`（`event` / `frame` / `wants_board`），再加进 `pages()` 列表，并在 `rows()` 表里加一行。侧边导航栏的入口只从 `rows()` 来（图标用 kb-ui 的 `Icon`，打开什么用 `Opens`），导航栏自己不改。页面专属状态放自己的 `*_page.rs`；共用的（快照、主题、`[space]`、`Outbox`、窗口的 `Live`）从 `Cx` 借，不自己存。
 要画 kb-ui 的页面持有一份 `UiState`，每帧经 `layers::run` 建唯一的 `Ui`，各层用 `ui.layer(层, ..)` 摆、`ui.claim` 登记占的地方。
 
 ```rust
