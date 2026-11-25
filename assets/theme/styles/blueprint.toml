@@ -84,7 +84,7 @@ mid = "#3F5978"
 alpha = 0.6
 dash  = [4, 5]
 [edge.bundle]
-color       = "#DCE8F440"
+color       = "#DCE8F4D9"
 [edge.reference]
 color = "#DCE8F466"
 [edge.semantic]
@@ -106,7 +106,7 @@ color = "#DCE8F499"
 [edge.contains]
 color = "#DCE8F477"
 [edge.spatial_parent]
-color = "#DCE8F440"
+color = "#DCE8F4D9"
 [status.draft]
 edge   = { dash = [10, 6] }
 

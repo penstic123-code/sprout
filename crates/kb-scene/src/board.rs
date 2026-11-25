@@ -469,7 +469,7 @@ impl Board {
             let rect = to_rect(at, item.size);
             let space = item.frame.expect("展开的是框");
             let paper = &sp.papers[item.paper as usize];
-            let pv = Pivot { rect, name: &snap.nodes[&item.node].title, count: sp.spaces[space].children.len(), tint: tint_of(space), paper, unit: unit_of(1.0), opacity: p, dpr, seed: inst.id.seed() };
+            let pv = Pivot { rect, name: &snap.nodes[&item.node].title, tint: tint_of(space), paper, entries: &[], unit: unit_of(1.0), opacity: p, dpr, seed: inst.id.seed() };
             frame::open(&mut bodies, &pv, theme);
             frame::tab(&mut tabs, &pv, theme);
             rects.push((inst.id, rect));
@@ -500,7 +500,9 @@ impl Board {
                     continue;
                 }
                 let paper = &sp.papers[item.paper as usize];
-                let pv = Pivot { rect, name: &node.title, count: sp.spaces[space].children.len(), tint: tint_of(space), paper, unit: unit_of(p.k), opacity: p.alpha * fade, dpr, seed: inst.id.seed() };
+                // 索引卡上列子项的标题：只给画出来的纸叠取（和看得见的成正比）。
+                let entries: Vec<&str> = sp.spaces[space].children.iter().map(|&c| snap.nodes[&sp.items[c].node].title.as_str()).collect();
+                let pv = Pivot { rect, name: &node.title, tint: tint_of(space), paper, entries: &entries, unit: unit_of(p.k), opacity: p.alpha * fade, dpr, seed: inst.id.seed() };
                 frame::closed(if hovered == Some(inst.id) { &mut top } else { &mut items }, &mut tabs, &pv, theme);
                 if !faded {
                     rects.push((inst.id, rect));
@@ -508,8 +510,8 @@ impl Board {
                 mark(&mut drawn, p.item, End { at: centre(rect), rect, opacity: p.alpha });
                 continue;
             }
-            // 字看不清：只画纸形，不合并样式。
-            if title_px(p.k) < fr.readable as f64 {
+            // 字小到 [lod] tiny 才只画纸形（不合并样式）：在那之前是真的缩小版，字再小也是字。
+            if title_px(p.k) < theme.lod.tiny as f64 {
                 let paper = &sp.papers[item.paper as usize];
                 let rect = to_rect(p.at, paper.size.map(|v| (v * paper.scale) as f64 * p.k));
                 if !overlaps(rect, screen) {
@@ -689,7 +691,7 @@ impl Board {
                     }
                 }
                 if link.top || hot {
-                    edge::bundle(&mut lines, a, b, link.rels.len() as u32, &theme.edge.bundle, dpr);
+                    edge::bundle(&mut lines, a, b, link.rels.len() as u32, &theme.edge.bundle, &theme.pencil, zoom as f32, dpr, snap.instances[sp.items[link.a].inst].id.seed() ^ snap.instances[sp.items[link.b].inst].id.seed());
                 }
             }
         }
