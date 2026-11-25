@@ -444,6 +444,27 @@
 
 4. 然后 P11 编辑页、P11b 目录 + 卡片流、卡片样式自动认和"换样子"按钮，再往后 P12–P16。
 
+## 施工总排期（2026-11-25 夜，协调者）
+
+各设计的拆包表在设计文档里，包名：restyle R1–R7（design/restyle-build.md）、RX1–3（recursive-expand.md）、CO1–3（canvas-objects.md）、E1–8（editor.md）、IN0–5（inbox.md）、RD1–6（reading.md）、VW1–8（views.md）、T1–6（tokens.md）、B1–2 / S1–3 / M0–1（sync.md）。撞车判据见 [ownership.md](ownership.md) 末节；下面的先后已经按设计交叉审查排开。
+
+- 硬顺序（同一文件，必须一个接一个）：
+  - 升 schema 的包：T1 → CO1 → T3 → RD3 → IN2 → VW3 → T6 → S2。
+  - 主题：R1 单独先做 → R2（新字段一次加齐）→ R3、R4、R5、R7 → 之后才是 CO1、RX1、RX2、E2、VW2、RD4。
+  - board.rs：包 18 → RX1 → RX2；RX2 在 R4 之后（共用 edge.rs）。
+  - 设置：包 19 → R6 → E7；T4 不和 E7 并行。
+  - 其余先后（move_.rs、background.rs、window.rs / interact.rs、ink_bar.rs、check-deps / Cargo.toml、search / list / summary）照交叉审查的清单，派包时逐条核。
+- 波次：
+  1. 现在：包 15、16 → 这一批合起来审一次 + 全套测试 → 机器空闲时做性能包（先量基线）。
+  2. 包 17、19、R1；T1、T2（kb-ai 为主，可早做，T2 顺带修 tokens.md 第 0 节的潜在 400）。
+  3. 包 18、R2 → R3 / R4 / R5 / R7；包 20；第一轮整体打磨。
+  4. RX1 → RX2；CO1；T3、T4。
+  5. P11：E1、E8 → E2、E6、E7 → E3 → E4、E5；CO2、CO3；P11 合完做一轮打磨。
+  6. RD1 → IN0–IN5、RD2–RD6；T5。
+  7. VW1–VW8（第一版先 list、table、board、calendar，再 matrix、timeline、tree，sheet 最后）；P12 闪卡。
+  8. B1、B2；S1、S2；M0、M1。
+- 协调者定的取舍：RX3 等 R2 量过再说（多半不用开）；kb-import 先做成 kb-app 里的模块，CLI 要用再拆；视频第一版只交系统播放器，封面和时长探测等有人真放视频再做；gist 等 T1–T5 量过再定；S3 等第二台电脑真用起来再做；摘录的出处字段不用 `source`（Obsidian 常用），改名 `excerpt_at`，RD3 施工时连 reading.md 一起改。
+
 ## P0 实验
 
 - 状态：已合 ba786ce（`spikes/`）。三个实验和结果见 [design/spikes.md](design/spikes.md)。
@@ -639,6 +660,8 @@
 - 编辑页（design/editor.md，样张 `shots/editor-lab2/`）：每页那一处红落在引文的引号上还是待办的勾上；设置页的纸样只留白纸，还是也要旧纸和夜间暗色。
 
 - 定稿视觉（design/restyle-build.md）：每张卡至多一处红、整屏红面积不超过 0.5%，可以吗；连线两头照样张用小圆点（看不出方向）还是保留小箭头；来源卡左边的黑书脊、引文卡顶上的粗黑线（样张原稿有，但你看到的样子里被盖掉了）要不要加回来。
+
+- 画布对象：照片用"冲印照片"皮肤，还是直接用定稿里已有的"封面"样子（推荐，省一套皮肤）。
 
 ## 待办和欠账
 
