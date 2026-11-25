@@ -1,0 +1,61 @@
+# 手绘：画笔、形状、贴纸、AI 画画
+
+白板上的笔迹。主题和铅笔笔触见 [visual.md](visual.md)；命令层见 [commands.md](commands.md)。
+
+## 一条笔迹（kb-domain `stroke.rs`）
+
+一条笔迹 = 画笔名 + 控制点 + 几个可选项，全部是数据：
+
+| 字段 | 意思 |
+|---|---|
+| `tool` | 画笔名，对应主题 `[brush.<名>]`（旧库里的 `pen`、`highlighter` 照样读） |
+| `points` | `[x, y, 压力]`，世界坐标，已平滑、拟合 |
+| `color` | 色板名（`fog`、`sage`……取它的 `line`），不写就用画笔自己的颜色 |
+| `arrow` | 末端画箭头（箭头顺着最后一段的方向） |
+| `label` | 手写字（`font_hand`），写在末端旁边 |
+| `deco` | 贴纸名，对应主题 `[deco.<名>]`；这时 `points` 只有两点：贴纸的横轴从第一点到第二点（长度就是大小，方向就是旋转） |
+| `members` / `anchor` / `fit` | 跟着卡走。`fit = false`：anchor 是成员中心的外接框，圈保持和卡的空隙（手画的圈）。`fit = true`：anchor 是成员卡片矩形的并，按"九宫格"映射：落在框里的部分跟着框伸缩，框外的部分保持到最近一条边的距离（框、下划线、角上的贴纸、卡和卡之间的箭头都对） |
+
+一条笔迹一次 `Change::Stroke`，撤销、日志、橡皮擦都和手画的一样。
+
+## 画笔是主题数据（`[brush.<名>]`）
+
+加一种画笔 = 主题里加一段，不改代码。字段：`color`、`width`（世界单位）、`alpha`、`pressure`（压感对粗细 0–1）、`passes`（叠几遍）、`spread`（后几遍错开多少屏幕像素）、`fade`（每遍透明度倍数）、`jitter`（沿法线抖动，屏幕像素）、`width_var`（粗细起伏）、`grain`（颗粒 0–1）、`dash`（[实, 空]，世界单位）、`cap`（`round` / `flat`）、`under`（压在别的笔迹下面，荧光笔、水彩）、`icon`（工具条上的图标，单位方块里的折线）。
+
+一份配方变成图元只在 kb-scene `pencil.rs`（`brush`）：每遍一条带子，干净时是实心多边形，有颗粒时铺 `Grain`。卡片边框用的铅笔笔触（`[pencil]`）不变。
+
+默认一套：`pen` 细笔、`pencil` 铅笔、`marker` 马克笔、`highlighter` 荧光笔、`watercolor` 水彩、`crayon` 蜡笔、`dashed` 虚线。颜色都写 token（`$ink`、`$mark`）或色板，换调色板跟着变。工具条和取色的顺序：`[stroke] brushes`、`colors`（`ink` 指画笔自己的颜色，其余是色板名）、`decos`。
+
+## 好画（kb-scene `ink/snap.rs`）
+
+- **形状辅助**：抬笔后认形状：差不多直 → 直线；直线末尾折回一个小钩 → 箭头；首尾相接、有四个拐角 → 矩形；首尾相接、圆滑 → 椭圆，长短轴差不多就是圆。认出来就换成标准形状的控制点（几何准确，手绘感只来自画笔的笔触），认不出就保留原样。阈值是 `[stroke] snap`（偏离占对角线的比例）。
+- **按住拉直**：画的时候停住不动 `[stroke] hold` 秒，这一笔变成从起点到当前点的直线，继续拖就是橡皮筋。
+- **压感**：触笔有压力就用，鼠标是 1；平滑和拟合照旧（`ink/fit.rs`）。
+- 标准形状的点由 kb-domain `shape.rs` 生成（直线、箭头、矩形、椭圆），命令层和白板共用。
+
+## 贴纸是矢量配方（`[deco.<名>]`）
+
+`lines`：开口折线；`fills`：闭合形状（铺 `fill`，`outline` 为真时再描一遍边）。坐标在单位框里：x 从 0 到 1 是贴纸的横轴，y 从 -0.5 到 0.5（再乘 `aspect` 是实际高宽比）。用 `brush` 指定的画笔画，所以和手画的笔迹一个味道；颜色同样可以换色板。默认：`sparkle`、`leaf`、`star`、`heart`、`check`、`hand_arrow`、`tape`（纸胶带）、`clip`（回形针）、`stamp`（邮戳）。
+
+## AI 画画（命令 `draw`）
+
+`draw` 的 schema 在 `kb-command/src/commands/draw.rs`，自动成为 AI 工具、MCP 工具和 CLI。`shape` 选一种：
+
+- `underline` / `circle` / `box`：画在 `target`（卡片 id 或标题）上，`fit` 笔迹，卡动了跟着走。
+- `arrow`：`from` → `to`（卡或 `[x, y]`），可带 `note` 手写字；连卡时两头停在卡边外。
+- `sticker`：`name`（贴纸名）放在 `target` 的某个角（`at`：`top_left` / `top_right` / `bottom_left` / `bottom_right`）或 `[x, y]`。
+- `line` / `rect` / `ellipse`：标准形状，`points` 给两点（起止或对角）。
+- `path`：自由笔迹，`points` 是一串 `[x, y]`，命令里平滑。
+
+都可以带 `brush`、`color`。手画落库也走 `draw`（`shape` 不写，直接给 `tool`、`points`）。没有卡片尺寸时，命令按一个标称卡片大小算框，画的时候九宫格映射到卡的真实矩形，所以边距总是对的。系统提示只有一句：用来强调、连线、批注，克制着用。
+
+## 工具条
+
+`[ui.ink_bar]`：新建卡片｜选择、画笔、贴纸、橡皮擦、套索。画笔、贴纸按钮的图标是当前选中的那一种；已选中时再点一次，上方弹出一小块：一排画笔（或贴纸）图标、一排色点。没有文字。贴纸工具：在白板上拖一下，从按下处到松手处就是贴纸的横轴；只点一下用 `[stroke] deco_size`。
+
+## 其余
+
+- 采样和拟合（`ink/fit.rs`）：拖动时相邻点至少隔 `[stroke] sample` 屏幕像素；抬笔后每点和前后各 `smooth` 个点取平均，再按 `tolerance` 用 Ramer–Douglas–Peucker 去点；画的时候 Catmull-Rom 按屏幕长度细分。笔迹切成线段建 R 树（`ink/index.rs`），橡皮擦和视野剔除都查它。
+- 手画的圈（`ink/follow.rs`）：首尾距离不超过外接框对角线的 `[stroke] close` 倍就算圈，中心落在圈里的卡记成成员。
+- `[stroke.eraser]` 的 `width` 是擦到的半径（屏幕像素），擦过还没松手的笔迹透明度乘它 `color` 的透明度；`[stroke.lasso]` 是套索的虚线。
+- 截图：`kb-app <库> --brush-shots <目录>`（`shots/brush/`）。

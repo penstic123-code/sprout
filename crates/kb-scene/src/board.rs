@@ -258,14 +258,19 @@ impl Board {
                 self.pills.extend(kind.hits(&c.data, &cx));
             }
         }
-        // 笔迹压在卡片上面；语义笔迹按成员现在的位置（含拖动预览）重建。
+        // 笔迹压在卡片上面；跟着卡的笔迹按成员现在的矩形（含拖动预览）重建。看不见的卡只知道中心，当成一个点。
         let at = |id: Id| {
+            if let Some((_, r)) = rects.iter().find(|(i, _)| *i == id) {
+                let (a, b) = (view.to_world([r[0] as f64, r[1] as f64]), view.to_world([r[2] as f64, r[3] as f64]));
+                return Some([a[0], a[1], b[0], b[1]]);
+            }
             let inst = snap.instances.iter().find(|i| i.id == id)?;
             let d = match ui.drag {
                 Some((ids, d)) if ids.contains(&id) => d,
                 _ => [0.0, 0.0],
             };
-            Some([inst.pos[0] + d[0], inst.pos[1] + d[1]])
+            let c = [inst.pos[0] + d[0], inst.pos[1] + d[1]];
+            Some([c[0], c[1], c[0], c[1]])
         };
         self.ink.frame(snap, view, theme, ui.sketch, &at, &mut items);
         // 连线压在节点下面：节点画完才知道每个节点占多大，所以连线后算、插在节点前面。

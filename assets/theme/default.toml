@@ -511,20 +511,20 @@ title   = { size = 12, weight = 500, color = "$ink2", opacity = 1, line_height =
 tag     = { size = 10, weight = 400, color = "$ink2", opacity = 1, line_height = 1.3, max_lines = 1, font = "$font_body" }
 opacity = 1
 
-# 手绘笔迹（design/visual.md「手绘」）。粗细是世界单位；采样、容差、橡皮擦、套索是屏幕像素。
+# 手绘（design/ink.md）。笔迹粗细是世界单位；采样、容差、抖动、橡皮擦、套索是屏幕像素。
 [stroke]
 sample    = 2
 smooth    = 2
 tolerance = 0.6
 close     = 0.22
-[stroke.pen]
-color    = "$ink"
-width    = 2.4
-pressure = 0.6
-[stroke.highlighter]
-color    = "$mark"
-width    = 16
-alpha    = 0.42
+snap      = 0.06
+hold      = 0.5
+deco_size = 48
+arrow     = 9
+label     = 18
+brushes   = ["pen", "pencil", "marker", "highlighter", "watercolor", "crayon", "dashed"]
+colors    = ["ink", "fog", "sage", "clay", "lilac", "oat", "rose"]
+decos     = ["sparkle", "star", "heart", "leaf", "check", "hand_arrow", "tape", "clip", "stamp"]
 [stroke.eraser]
 color = "#00000040"
 width = 10
@@ -532,6 +532,114 @@ width = 10
 color = "$ui_accent"
 width = 1.4
 dash  = [5, 4]
+
+# 画笔：一段一种（字段见 design/ink.md）。颜色写 token，换调色板跟着变。
+[brush.pen]
+color    = "$ink"
+width    = 2.2
+pressure = 0.6
+jitter   = 0.2
+icon     = [[[0.2, 0.8], [0.28, 0.58], [0.68, 0.18], [0.82, 0.32], [0.42, 0.72], [0.2, 0.8]], [[0.6, 0.26], [0.74, 0.4]]]
+[brush.pencil]
+color     = "$ink2"
+width     = 1.5
+alpha     = 0.9
+pressure  = 0.5
+passes    = 2
+spread    = 0.5
+fade      = 0.55
+jitter    = 0.35
+width_var = 0.15
+grain     = 0.35
+icon      = [[[0.22, 0.78], [0.3, 0.6], [0.7, 0.2], [0.8, 0.3], [0.4, 0.7], [0.22, 0.78]], [[0.3, 0.6], [0.4, 0.7]]]
+[brush.marker]
+color     = "$ink"
+width     = 5
+alpha     = 0.9
+width_var = 0.04
+cap       = "flat"
+icon      = [[[0.3, 0.7], [0.62, 0.22], [0.8, 0.34], [0.48, 0.82], [0.3, 0.7]], [[0.2, 0.88], [0.5, 0.88]]]
+[brush.highlighter]
+color = "$mark"
+width = 16
+alpha = 0.42
+cap   = "flat"
+under = true
+icon  = [[[0.34, 0.64], [0.64, 0.2], [0.82, 0.32], [0.52, 0.76], [0.34, 0.64]], [[0.34, 0.64], [0.28, 0.76], [0.4, 0.8], [0.52, 0.76]], [[0.16, 0.88], [0.84, 0.88]]]
+[brush.watercolor]
+color     = "$ui_accent"
+width     = 12
+alpha     = 0.22
+pressure  = 0.7
+passes    = 3
+spread    = 1.6
+fade      = 0.85
+jitter    = 1.2
+jitter_wavelength = 22
+width_var = 0.35
+under     = true
+icon      = [[[0.5, 0.18], [0.66, 0.42], [0.66, 0.6], [0.5, 0.76], [0.34, 0.6], [0.34, 0.42], [0.5, 0.18]], [[0.5, 0.76], [0.5, 0.88]]]
+[brush.crayon]
+color     = "$red"
+width     = 4.5
+alpha     = 0.85
+passes    = 2
+spread    = 0.8
+fade      = 0.7
+jitter    = 0.6
+width_var = 0.25
+grain     = 0.75
+icon      = [[[0.26, 0.74], [0.6, 0.3], [0.74, 0.44], [0.4, 0.88], [0.26, 0.74]], [[0.6, 0.3], [0.72, 0.16], [0.74, 0.44]]]
+[brush.dashed]
+color  = "$ink2"
+width  = 1.8
+jitter = 0.2
+dash   = [9, 7]
+icon   = [[[0.14, 0.86], [0.3, 0.7]], [[0.42, 0.58], [0.58, 0.42]], [[0.7, 0.3], [0.86, 0.14]]]
+
+# 贴纸：单位框里的矢量配方（x 0–1，y -0.5–0.5 乘 aspect），用同一套画笔画；palette 给底色和线色。
+[deco.sparkle]
+brush = "pen"
+fills = [[[0.5, -0.5], [0.58, -0.08], [1.0, 0.0], [0.58, 0.08], [0.5, 0.5], [0.42, 0.08], [0.0, 0.0], [0.42, -0.08], [0.5, -0.5]]]
+palette = "oat"
+[deco.star]
+brush = "pen"
+fills = [[[0.5, -0.48], [0.62, -0.13], [0.98, -0.12], [0.69, 0.1], [0.8, 0.45], [0.5, 0.24], [0.2, 0.45], [0.31, 0.1], [0.02, -0.12], [0.38, -0.13], [0.5, -0.48]]]
+palette = "oat"
+[deco.heart]
+brush = "pen"
+fills = [[[0.5, -0.22], [0.36, -0.42], [0.14, -0.4], [0.04, -0.18], [0.12, 0.08], [0.5, 0.44], [0.88, 0.08], [0.96, -0.18], [0.86, -0.4], [0.64, -0.42], [0.5, -0.22]]]
+palette = "rose"
+[deco.leaf]
+brush = "pen"
+aspect = 0.6
+fills = [[[0.04, 0.0], [0.3, -0.42], [0.7, -0.46], [0.98, 0.0], [0.7, 0.46], [0.3, 0.42], [0.04, 0.0]]]
+lines = [[[0.0, 0.0], [0.86, 0.0]], [[0.4, 0.0], [0.56, -0.26]], [[0.6, 0.0], [0.74, 0.22]]]
+palette = "sage"
+[deco.check]
+brush = "marker"
+lines = [[[0.08, 0.02], [0.36, 0.32], [0.92, -0.38]]]
+palette = "sage"
+[deco.hand_arrow]
+brush = "pen"
+aspect = 0.5
+lines = [[[0.0, 0.3], [0.2, -0.1], [0.4, -0.3], [0.5, -0.1], [0.42, 0.1], [0.56, 0.2], [0.98, -0.1]], [[0.8, -0.3], [0.98, -0.1], [0.82, 0.16]]]
+[deco.tape]
+brush   = "pencil"
+aspect  = 0.28
+fills   = [[[0.0, -0.5], [0.04, -0.3], [0.0, -0.1], [0.04, 0.1], [0.0, 0.3], [0.03, 0.5], [0.97, 0.5], [1.0, 0.3], [0.96, 0.1], [1.0, -0.1], [0.96, -0.3], [1.0, -0.5], [0.0, -0.5]]]
+lines   = [[[0.12, -0.2], [0.88, -0.2]], [[0.12, 0.2], [0.88, 0.2]]]
+palette = "fog"
+outline = false
+[deco.clip]
+brush = "pen"
+aspect = 0.36
+lines = [[[0.9, 0.18], [0.9, -0.3], [0.8, -0.46], [0.16, -0.46], [0.06, -0.3], [0.06, 0.3], [0.16, 0.46], [0.7, 0.46], [0.78, 0.3], [0.78, -0.16], [0.7, -0.28], [0.3, -0.28], [0.22, -0.16], [0.22, 0.2]]]
+palette = "lilac"
+[deco.stamp]
+brush = "pencil"
+lines = [[[0.5, -0.5], [0.85, -0.35], [1.0, 0.0], [0.85, 0.35], [0.5, 0.5], [0.15, 0.35], [0.0, 0.0], [0.15, -0.35], [0.5, -0.5]], [[0.5, -0.4], [0.78, -0.28], [0.9, 0.0], [0.78, 0.28], [0.5, 0.4], [0.22, 0.28], [0.1, 0.0], [0.22, -0.28], [0.5, -0.4]], [[0.3, 0.02], [0.44, 0.16], [0.72, -0.16]]]
+palette = "clay"
 
 # 草稿：虚线框，线色淡掉 fade（比已确认的框轻，一眼看出"还没定"）；卡身不淡，字照常读得清。
 [status.draft]

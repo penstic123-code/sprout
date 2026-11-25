@@ -30,12 +30,30 @@ pub fn enclosed(snap: &Snapshot, poly: &[[f64; 3]], at: &dyn Fn(&kb_domain::Inst
     snap.instances.iter().filter(|i| inside(poly, at(i))).map(|i| i.id).collect()
 }
 
-/// 语义笔迹现在该画在哪。成员都不在了（被删）或是空间笔迹，就照原样。`at` 给成员现在的中心。
-pub fn place(s: &Stroke, at: &dyn Fn(Id) -> Option<[f64; 2]>) -> Vec<[f64; 3]> {
-    let now: Vec<[f64; 2]> = s.members.iter().filter_map(|m| at(*m)).collect();
+/// 语义笔迹现在该画在哪。成员都不在了（被删）或是空间笔迹，就照原样。`at` 给成员现在的卡片矩形（世界坐标）。
+pub fn place(s: &Stroke, at: &dyn Fn(Id) -> Option<[f64; 4]>) -> Vec<[f64; 3]> {
+    let now: Vec<[f64; 4]> = s.members.iter().filter_map(|m| at(*m)).collect();
     let (Some(old), false) = (s.anchor, now.is_empty()) else { return s.points.clone() };
-    let first = now[0];
-    let new = now.iter().fold([first[0], first[1], first[0], first[1]], |b, p| [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])]);
+    if s.fit {
+        // 九宫格：参照框里的部分跟着框伸缩，框外的部分保持到最近那条边的距离。
+        let new = now.iter().fold(now[0], |b, r| [b[0].min(r[0]), b[1].min(r[1]), b[2].max(r[2]), b[3].max(r[3])]);
+        let map = |v: f64, j: usize| {
+            let (o0, o1, n0, n1) = (old[j], old[j + 2], new[j], new[j + 2]);
+            if v < o0 {
+                n0 - (o0 - v)
+            } else if v > o1 {
+                n1 + (v - o1)
+            } else if o1 > o0 {
+                n0 + (v - o0) / (o1 - o0) * (n1 - n0)
+            } else {
+                n0 + (v - o0)
+            }
+        };
+        return s.points.iter().map(|p| [map(p[0], 0), map(p[1], 1), p[2]]).collect();
+    }
+    let centers: Vec<[f64; 2]> = now.iter().map(|r| [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]).collect();
+    let first = centers[0];
+    let new = centers.iter().fold([first[0], first[1], first[0], first[1]], |b, p| [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])]);
     let whole = bounds(&s.points);
     // 每个轴：圈的宽 W 里有 w 是成员之间的距离，其余是空隙；成员距离变成 w' 时圈宽变成 W - w + w'。
     let axis = |j: usize| {
@@ -54,7 +72,7 @@ pub fn bounds(points: &[[f64; 3]]) -> [f64; 4] {
 
 #[cfg(test)]
 mod tests {
-    use kb_domain::{Instance, Tool};
+    use kb_domain::Instance;
 
     use super::*;
 
@@ -67,10 +85,10 @@ mod tests {
         assert!(closed(&ring, 0.2));
         let members = enclosed(&snap, &ring, &|i| i.pos);
         assert_eq!(members, vec![Id(1), Id(2)]);
-        let s = Stroke { id: Id(3), region: Id(9), tool: Tool::Pen, points: ring, members, anchor: Some(bounds(&[[0.0, 0.0, 1.0], [100.0, 0.0, 1.0]])) };
+        let s = Stroke { members, anchor: Some(bounds(&[[0.0, 0.0, 1.0], [100.0, 0.0, 1.0]])), ..Stroke::new(Id(3), Id(9), "pen", ring) };
 
         snap.instances[1].pos = [200.0, 0.0];
-        let pos = |id: Id| snap.instances.iter().find(|i| i.id == id).map(|i| i.pos);
+        let pos = |id: Id| snap.instances.iter().find(|i| i.id == id).map(|i| [i.pos[0], i.pos[1], i.pos[0], i.pos[1]]);
         let now = place(&s, &pos);
         let [x0, _, x1, _] = bounds(&now);
         assert!((x0 - -70.0).abs() < 1e-6 && (x1 - 270.0).abs() < 1e-6, "{x0} {x1}");

@@ -367,7 +367,7 @@ impl App {
         if let Some(done) = self.sketch.release(&self.snap, &l.view, &self.theme) {
             match done {
                 Done::Select(ids) => l.gesture.selected = ids,
-                Done::Draw { region, tool, points, members } => _ = self.send(Request::Draw { region, tool, points, members }),
+                Done::Draw(args) => _ = self.send(Request::Draw(args)),
                 Done::Erase(ids) => _ = self.send(Request::Erase(ids)),
             }
             return;
@@ -528,14 +528,14 @@ impl App {
             // 左下角的手绘工具：再一份 kb-ui 状态。
             let mut ist = std::mem::take(&mut self.ink.ui);
             let mut ink_ui = kb_ui::Ui::new(&self.theme, &mut ist, &input, dpr, now);
-            self.ink.frame(&mut ink_ui, &self.theme, side, [l.view.size[0] as f32, l.view.size[1] as f32], dpr, self.sketch.tool);
+            self.ink.frame(&mut ink_ui, &self.theme, side, [l.view.size[0] as f32, l.view.size[1] as f32], dpr, &self.sketch);
             let ink_out = ink_ui.finish();
             self.ink.ui = ist;
             let mut new_card = None;
-            match self.ink.handle(&ink_out.events) {
-                Some(ink_bar::Intent::Tool(t)) => self.sketch.tool = t,
+            match self.ink.handle(&ink_out.events, &self.theme, &self.sketch) {
                 // 新建卡片：放在白板露出来的部分（聊天栏右边）的正中间。
                 Some(ink_bar::Intent::NewCard) => new_card = Some(l.view.to_world([(side as f64 + l.view.size[0]) / 2.0, l.view.size[1] / 2.0])),
+                Some(pick) => self.sketch.pick(pick),
                 None => {}
             }
             let grab = std::mem::take(&mut bar.search.grab);

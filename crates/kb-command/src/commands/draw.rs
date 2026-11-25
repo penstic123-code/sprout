@@ -1,21 +1,44 @@
-//! draw：抬笔后的一条笔迹落库（roadmap P5 包 ③）。采样、平滑在 kb-scene ink，拖动中的笔迹只在界面临时状态里。
-//! 圈住了卡（members）就是语义笔迹：这里记下成员当时中心的外接框（anchor），画的时候按成员当前位置把轮廓映射过去。
+//! draw：在白板上画一条笔迹（design/ink.md「AI 画画」）。手画抬笔后落库走它（直接给 points），AI 用高层的 shape：
+//! 给卡画下划线、圈、框，从一处到另一处画箭头（可带手写字），贴贴纸，画标准形状或自由路径。
+//! 和卡有关的都记成 fit 笔迹：anchor 是成员卡片矩形的并，画的时候九宫格映射到卡现在的矩形，卡动了跟着走。
+//! 命令层不知道卡在屏幕上多大（那是主题和排版的事），没有 size 时按标称大小算，映射时边距保持不变，所以框总是贴着卡。
 
-use kb_domain::{Change, Id, Stroke, Tool};
+use kb_domain::{shape, Change, Id, Instance, Snapshot, Stroke};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::{command::*, ids::new_id};
+use crate::{command::*, ids::new_id, notes::node_id};
 
 pub struct Draw;
 
+/// 卡没写 size 时的标称大小（世界单位，和默认卡片皮肤差不多）。只影响参照框，画的时候按真实矩形映射。
+const CARD: [f64; 2] = [220.0, 130.0];
+/// 框、圈、下划线离卡的空隙，箭头两头离卡边的空隙，贴纸的大小（世界单位）。
+const GAP: f64 = 12.0;
+const STICKER: f64 = 44.0;
+const TAPE: f64 = 96.0;
+
 #[derive(Deserialize)]
 struct Args {
-    region: Id,
-    tool: Tool,
-    points: Vec<[f64; 3]>,
+    region: Option<String>,
+    shape: Option<String>,
+    brush: Option<String>,
+    color: Option<String>,
+    #[serde(default)]
+    points: Vec<Vec<f64>>,
     #[serde(default)]
     members: Vec<Id>,
+    target: Option<String>,
+    from: Option<String>,
+    to: Option<String>,
+    from_xy: Option<[f64; 2]>,
+    to_xy: Option<[f64; 2]>,
+    note: Option<String>,
+    name: Option<String>,
+    at: Option<String>,
+    pos: Option<[f64; 2]>,
+    #[serde(default)]
+    arrow: bool,
 }
 
 impl Command for Draw {
@@ -24,36 +47,200 @@ impl Command for Draw {
     }
 
     fn schema(&self) -> Value {
+        let xy = json!({ "type": "array", "items": { "type": "number" }, "description": "[x, y]，世界坐标" });
         obj(
-            "在白板上画一条笔迹（画笔或荧光笔）。圈住卡片时给 members，卡移动后圈跟着变。",
+            "在白板上画手绘笔迹：用来强调、连线、批注，克制着用。shape 选一种：underline / circle / box 画在 target 卡上；arrow 从 from 到 to（卡，或 from_xy / to_xy 坐标），note 是箭头旁的手写字；sticker 把 name 贴纸贴在 target 的 at 角或 pos；line / rect / ellipse 用 points 的两点（起止或对角）；path 是自由笔迹 points。不写 shape 就按 points 原样画（手画落库用；带 name 就是两点之间的贴纸）。卡移动后，画在卡上的笔迹跟着走。",
             &[
-                ("region", string("区域 id")),
-                ("tool", one_of("pen 画笔，highlighter 荧光笔", &["pen", "highlighter"])),
-                ("points", array("点 [x, y, 压力 0–1]，世界坐标", json!({ "type": "array", "items": { "type": "number" }, "description": "[x, y, 压力]" }))),
-                ("members", array("圈住的实例 id，可省略", json!({ "type": "string", "description": "实例 id" }))),
+                ("shape", one_of("画什么", &["underline", "circle", "box", "arrow", "sticker", "line", "rect", "ellipse", "path"])),
+                ("target", string("卡片 id 或标题（underline / circle / box / sticker）")),
+                ("from", string("箭头起点的卡片 id 或标题")),
+                ("to", string("箭头终点的卡片 id 或标题")),
+                ("from_xy", pair("箭头起点坐标 [x, y]，代替 from")),
+                ("to_xy", pair("箭头终点坐标 [x, y]，代替 to")),
+                ("note", string("手写字，写在箭头或笔迹的末端旁，几个字")),
+                ("name", string("贴纸名：sparkle、star、heart、leaf、check、hand_arrow、tape、clip、stamp")),
+                ("at", one_of("贴纸贴在卡的哪里", &["top_left", "top_right", "bottom_left", "bottom_right", "top"])),
+                ("pos", pair("贴纸中心坐标 [x, y]，代替 target")),
+                ("points", array("点 [x, y] 或 [x, y, 压力 0–1]，世界坐标", xy)),
+                ("brush", string("画笔：pen、pencil、marker、highlighter、watercolor、crayon、dashed；可省略")),
+                ("color", string("色板名：fog、sage、clay、lilac、oat、rose；可省略，用画笔自己的颜色")),
+                ("region", string("区域 id 或名字；可省略，取卡所在的区域")),
+                ("members", array("跟着的实例 id（手画的圈）", json!({ "type": "string", "description": "实例 id" }))),
+                ("arrow", json!({ "type": "boolean", "description": "末端画箭头" })),
             ],
-            &["region", "tool", "points"],
+            &[],
         )
     }
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
         let a: Args = parse_args(args)?;
-        if !cx.snap.regions.contains_key(&a.region) {
-            return Err("找不到这块白板".into());
+        let snap = cx.snap;
+        let card = |s: &str| instance(snap, s, a.region.as_deref());
+        let pts: Vec<[f64; 3]> = a
+            .points
+            .iter()
+            .map(|p| match p.as_slice() {
+                [x, y] => Ok([*x, *y, 1.0]),
+                [x, y, z] => Ok([*x, *y, *z]),
+                _ => Err("点要写成 [x, y] 或 [x, y, 压力]".to_string()),
+            })
+            .collect::<Result<_, _>>()?;
+        let two = || match pts.as_slice() {
+            [p, q, ..] => Ok(([p[0], p[1]], [q[0], q[1]])),
+            _ => Err("要两个点".to_string()),
+        };
+        let mut cards: Vec<&Instance> = Vec::new();
+        let mut s = Stroke::new(new_id(), Id(0), a.brush.as_deref().unwrap_or("pen"), Vec::new());
+        match a.shape.as_deref() {
+            None => {
+                if pts.len() < 2 {
+                    return Err("笔迹至少要两个点".into());
+                }
+                s.points = pts.clone();
+                // 手放的贴纸：两点就是贴纸的横轴。
+                s.deco = a.name.clone();
+            }
+            Some(sh @ ("underline" | "circle" | "box")) => {
+                let i = card(a.target.as_deref().ok_or("要写 target")?)?;
+                let r = rect(i);
+                s.points = match sh {
+                    "underline" => shape::line([r[0], r[3] + GAP / 2.0], [r[2], r[3] + GAP / 2.0]),
+                    "box" => shape::rect(grow(r, GAP)),
+                    // 椭圆要把矩形的四个角也圈进去：半轴是半宽、半高乘 √2。
+                    _ => {
+                        let (mx, my, hx, hy) = ((r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0, (r[2] - r[0]) / 2.0, (r[3] - r[1]) / 2.0);
+                        let k = std::f64::consts::SQRT_2;
+                        shape::ellipse([mx - hx * k - GAP, my - hy * k - GAP, mx + hx * k + GAP, my + hy * k + GAP])
+                    }
+                };
+                if sh == "underline" && a.brush.is_none() {
+                    s.tool = "marker".into();
+                }
+                cards.push(i);
+            }
+            Some("arrow") => {
+                let from = a.from.as_deref().map(card).transpose()?;
+                let to = a.to.as_deref().map(card).transpose()?;
+                let end = |i: Option<&Instance>, xy: Option<[f64; 2]>| i.map(|i| center(rect(i))).or(xy).ok_or("箭头要写 from / to（或 from_xy / to_xy）".to_string());
+                let (mut p, mut q) = (end(from, a.from_xy)?, end(to, a.to_xy)?);
+                // 连卡时两头停在卡边外 GAP 处，不压在卡上。
+                if let Some(i) = from {
+                    p = exit(rect(i), p, q);
+                }
+                if let Some(i) = to {
+                    q = exit(rect(i), q, p);
+                }
+                // 手画的箭头微微弯：中点往一侧偏杆长的一成。
+                let (dx, dy) = (q[0] - p[0], q[1] - p[1]);
+                let mid = [(p[0] + q[0]) / 2.0 - dy * 0.1, (p[1] + q[1]) / 2.0 + dx * 0.1];
+                s.points = vec![[p[0], p[1], 1.0], [mid[0], mid[1], 1.0], [q[0], q[1], 1.0]];
+                s.arrow = true;
+                cards.extend(from.into_iter().chain(to));
+            }
+            Some("sticker") => {
+                let name = a.name.clone().ok_or("要写贴纸名 name")?;
+                let size = if name == "tape" { TAPE } else { STICKER };
+                let c = match (a.target.as_deref(), a.pos) {
+                    (Some(t), _) => {
+                        let i = card(t)?;
+                        cards.push(i);
+                        corner(rect(i), a.at.as_deref().unwrap_or(if name == "tape" { "top" } else { "top_right" }))
+                    }
+                    (None, Some(p)) => p,
+                    _ => return Err("贴纸要写 target 或 pos".into()),
+                };
+                // 胶带斜一点贴，像手贴的。
+                let tilt: f64 = if name == "tape" { -0.12 } else { 0.0 };
+                let (ux, uy) = (tilt.cos() * size / 2.0, tilt.sin() * size / 2.0);
+                s.points = vec![[c[0] - ux, c[1] - uy, 1.0], [c[0] + ux, c[1] + uy, 1.0]];
+                s.deco = Some(name);
+            }
+            Some("line") => {
+                let (p, q) = two()?;
+                s.points = shape::line(p, q);
+            }
+            Some(sh @ ("rect" | "ellipse")) => {
+                let (p, q) = two()?;
+                let r = [p[0].min(q[0]), p[1].min(q[1]), p[0].max(q[0]), p[1].max(q[1])];
+                s.points = if sh == "rect" { shape::rect(r) } else { shape::ellipse(r) };
+            }
+            Some("path") => {
+                if pts.len() < 2 {
+                    return Err("path 至少要两个点".into());
+                }
+                s.points = smooth(&pts);
+            }
+            Some(other) => return Err(format!("不认识的 shape：{other}")),
         }
-        if a.points.len() < 2 {
-            return Err("笔迹至少要两个点".into());
+        s.arrow |= a.arrow;
+        s.label = a.note.filter(|n| !n.is_empty());
+        s.color = a.color.filter(|c| c != "ink");
+        s.region = match (a.region.as_deref(), cards.first()) {
+            (Some(r), _) => snap.regions.values().find(|x| x.name == r || x.id.to_string() == r).map(|x| x.id).ok_or("找不到这块白板")?,
+            (None, Some(i)) => i.region,
+            (None, None) => snap.regions.values().find(|x| x.name == "main").or_else(|| snap.regions.values().next()).map(|x| x.id).ok_or("还没有白板")?,
+        };
+        let union = |b: [f64; 4], r: [f64; 4]| [b[0].min(r[0]), b[1].min(r[1]), b[2].max(r[2]), b[3].max(r[3])];
+        if !cards.is_empty() {
+            s.members = cards.iter().map(|i| i.id).collect();
+            s.anchor = cards.iter().map(|i| rect(i)).reduce(union);
+            s.fit = true;
+        } else if !a.members.is_empty() {
+            // 手画的圈：成员中心的外接框。
+            let found: Vec<&Instance> = a.members.iter().filter_map(|m| snap.instances.iter().find(|i| i.id == *m)).collect();
+            s.anchor = found.iter().map(|i| [i.pos[0], i.pos[1], i.pos[0], i.pos[1]]).reduce(union);
+            s.members = found.iter().map(|i| i.id).collect();
         }
-        let found: Vec<&kb_domain::Instance> = a.members.iter().filter_map(|m| cx.snap.instances.iter().find(|i| i.id == *m)).collect();
-        let anchor = bounds(found.iter().map(|i| i.pos));
-        let members = found.iter().map(|i| i.id).collect();
-        let id = new_id();
-        let s = Stroke { id, region: a.region, tool: a.tool, points: a.points, members, anchor };
+        let id = s.id;
         Ok(Plan::write(vec![Change::Stroke { before: None, after: Some(s) }], json!({ "stroke": id })))
     }
 }
 
-/// 点的外接框；没有点就没有。
-fn bounds(ps: impl Iterator<Item = [f64; 2]>) -> Option<[f64; 4]> {
-    ps.fold(None, |b: Option<[f64; 4]>, p| Some(b.map_or([p[0], p[1], p[0], p[1]], |b| [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])])))
+/// 参数里的"某张卡"：实例 id，或者卡片 id / 标题（取它在指定区域里的第一个实例，没指定区域就取任一个）。
+fn instance<'s>(snap: &'s Snapshot, s: &str, region: Option<&str>) -> Result<&'s Instance, String> {
+    if let Some(i) = snap.instances.iter().find(|i| i.id.to_string() == s) {
+        return Ok(i);
+    }
+    let node = node_id(snap, s)?;
+    let in_region = |i: &&Instance| region.is_none_or(|r| snap.regions.get(&i.region).is_some_and(|x| x.name == r || x.id.to_string() == r));
+    snap.instances.iter().filter(|i| i.node == node).find(in_region).ok_or_else(|| format!("这张卡不在白板上：{s}"))
+}
+
+fn rect(i: &Instance) -> [f64; 4] {
+    let [w, h] = i.size.unwrap_or(CARD);
+    [i.pos[0] - w / 2.0, i.pos[1] - h / 2.0, i.pos[0] + w / 2.0, i.pos[1] + h / 2.0]
+}
+
+fn center(r: [f64; 4]) -> [f64; 2] {
+    [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]
+}
+
+fn grow(r: [f64; 4], d: f64) -> [f64; 4] {
+    [r[0] - d, r[1] - d, r[2] + d, r[3] + d]
+}
+
+/// 从卡中心 p 朝 toward 走，出了卡边再走 GAP 的那一点（最多走到一半，两张卡挨着时不越过对方）。
+fn exit(r: [f64; 4], p: [f64; 2], toward: [f64; 2]) -> [f64; 2] {
+    let (dx, dy) = (toward[0] - p[0], toward[1] - p[1]);
+    let len = dx.hypot(dy).max(1e-9);
+    let (hx, hy) = ((r[2] - r[0]) / 2.0, (r[3] - r[1]) / 2.0);
+    // 射线碰到矩形边时走了多远：两个方向上各自碰边的距离取小的。
+    let t = (if dx != 0.0 { hx / dx.abs() } else { f64::MAX }).min(if dy != 0.0 { hy / dy.abs() } else { f64::MAX }) * len;
+    let d = (t + GAP).min(len / 2.0);
+    [p[0] + dx / len * d, p[1] + dy / len * d]
+}
+
+fn corner(r: [f64; 4], at: &str) -> [f64; 2] {
+    match at {
+        "top_left" => [r[0], r[1]],
+        "bottom_left" => [r[0], r[3]],
+        "bottom_right" => [r[2], r[3]],
+        "top" => [(r[0] + r[2]) / 2.0, r[1]],
+        _ => [r[2], r[1]],
+    }
+}
+
+/// 自由路径：每点和前后各一个点取平均（两端不动），AI 给的折线变顺；画的时候再按 Catmull-Rom 连成曲线。
+fn smooth(p: &[[f64; 3]]) -> Vec<[f64; 3]> {
+    (0..p.len()).map(|i| if i == 0 || i + 1 == p.len() { p[i] } else { [0, 1, 2].map(|j| (p[i - 1][j] + p[i][j] + p[i + 1][j]) / 3.0) }).collect()
 }

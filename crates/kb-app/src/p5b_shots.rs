@@ -6,7 +6,7 @@ use std::{collections::HashSet, f64::consts::TAU, path::Path};
 
 use kb_domain::{
     progress::{Evidence, Progress, Proof, State, Track},
-    Component, Id, Snapshot, Stroke, Tool,
+    Component, Id, Snapshot, Stroke,
 };
 use kb_scene::{
     Viewport,
@@ -54,8 +54,8 @@ pub fn run(snap: &Snapshot, files: &Files, dir: &Path) {
     let anchor = Some(follow::bounds(&centers));
     let wave = finish((0..=60).map(|k| k as f64 / 60.0).map(|t| [c[0] - r * 1.2 + t * r * 2.4, c[1] - r - 60.0 + 18.0 * (t * 9.0).sin(), (t * std::f64::consts::PI).sin()]).collect());
     let mark = finish((0..=20).map(|k| k as f64 / 20.0).map(|t| [c[0] - r + t * r * 1.6, c[1] + r + 40.0 + 4.0 * t, 1.0]).collect());
-    for (n, (tool, points, members, anchor)) in [(Tool::Pen, ring, members.clone(), anchor), (Tool::Highlighter, mark, vec![], None), (Tool::Pen, wave, vec![], None)].into_iter().enumerate() {
-        let s = Stroke { id: id(10 + n as u64), region: a.region, tool, points, members, anchor };
+    for (n, (tool, points, members, anchor)) in [("pen", ring, members.clone(), anchor), ("highlighter", mark, vec![], None), ("pen", wave, vec![], None)].into_iter().enumerate() {
+        let s = Stroke { members, anchor, ..Stroke::new(id(10 + n as u64), a.region, tool, points) };
         s0.strokes.insert(s.id, s);
     }
 
@@ -83,7 +83,7 @@ pub fn run(snap: &Snapshot, files: &Files, dir: &Path) {
         }
         s.shoot_with(&format!("{tag}-moved"), &moved, &theme, &[(view(size, 0.9, mid), plain(None), 0.0)]);
         // 套索正在圈（还没松手）：虚线跟着手。
-        let lasso = Sketch { tool: InkTool::Lasso, points: (0..=40).map(|k| k as f64 / 40.0 * TAU * 0.9).map(|t| [c[0] + 200.0 * t.cos(), c[1] + 150.0 * t.sin(), 1.0]).collect(), erasing: HashSet::new() };
+        let lasso = Sketch { tool: InkTool::Lasso, brush: String::new(), color: None, points: (0..=40).map(|k| k as f64 / 40.0 * TAU * 0.9).map(|t| [c[0] + 200.0 * t.cos(), c[1] + 150.0 * t.sin(), 1.0]).collect(), erasing: HashSet::new() };
         s.shoot_with(&format!("{tag}-lasso"), &s0, &theme, &[(view(size, 0.9, mid), kb_scene::Ui { sketch: Some(&lasso), selected: &none, ..plain(None) }, 0.0)]);
 
         // 聊天里的进度卡：和白板上同一个组件，按嵌入时的版本取。

@@ -72,4 +72,17 @@ impl Ui<'_> {
             self.sink().push(Prim::Line { points: line.into_iter().map(at).collect(), color, width });
         }
     }
+
+    /// 和 draw_icon 一样摆在图标框里，只是折线来自数据（主题里画笔、贴纸自带的图标）。
+    pub(crate) fn draw_lines(&mut self, lines: &[Vec<Point>], rect: Rect, color: Color) {
+        let spec = self.theme.ui_style("icon", &[]);
+        let d = self.dpr;
+        let [cx, cy] = geom::center(rect);
+        let [w, h] = spec.size.map(|v| v * d);
+        let at = |p: &Point| [cx - w / 2.0 + p[0] * w, cy - h / 2.0 + p[1] * h];
+        let width = spec.stroke.width * d;
+        for line in lines {
+            self.sink().push(Prim::Line { points: line.iter().map(at).collect(), color, width });
+        }
+    }
 }

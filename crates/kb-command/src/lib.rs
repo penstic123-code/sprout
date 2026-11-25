@@ -114,6 +114,11 @@ impl Engine {
         Ok(self.plan(&self.store.snapshot(), name, args, ctx)?.output)
     }
 
+    /// 只算出改动、不写入：离屏截图把它盖在内存里的快照上看效果。
+    pub fn preview_changes(&self, name: &str, args: Value, ctx: &Ctx) -> Result<Vec<kb_domain::Change>, Error> {
+        Ok(self.plan(&self.store.snapshot(), name, args, ctx)?.changes)
+    }
+
     fn plan(&self, snap: &kb_domain::Snapshot, name: &str, args: Value, ctx: &Ctx) -> Result<Plan, Error> {
         let cmd = commands::find(name).ok_or_else(|| Error::Unknown(name.into()))?;
         crate::schema::validate(&cmd.schema(), &args).map_err(Error::Plan)?;

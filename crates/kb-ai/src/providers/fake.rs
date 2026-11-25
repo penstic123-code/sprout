@@ -47,6 +47,26 @@ impl Fake {
             vec![text("做好了：两张草稿卡，一条 example_of 关系。")],
         ])
     }
+
+    /// 会画画的脚本：建两张卡，给第一张画框、从它画一条带手写字的箭头到第二张、在第二张角上贴颗星，最后说一句。
+    /// 演示 AI 用 draw 批注白板（design/ink.md）；标题带时间尾巴，理由同 demo。
+    pub fn draw() -> Fake {
+        let tag = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() % 100_000);
+        let (a, b) = (format!("关键结论 {tag}"), format!("支撑例子 {tag}"));
+        Fake::new(vec![
+            vec![
+                text("我把重点圈出来，再连到例子上。"),
+                call("d1", "create", json!({ "title": a, "body": "假模型建的结论。" })),
+                call("d2", "create", json!({ "title": b, "body": "假模型建的例子。" })),
+                call("d3", "place", json!({ "node": a, "region": "main", "pos": [0.0, 0.0] })),
+                call("d4", "place", json!({ "node": b, "region": "main", "pos": [420.0, 60.0] })),
+                call("d5", "draw", json!({ "shape": "box", "target": a, "brush": "pencil" })),
+                call("d6", "draw", json!({ "shape": "arrow", "from": a, "to": b, "note": "看这个例子", "color": "clay" })),
+                call("d7", "draw", json!({ "shape": "sticker", "name": "star", "target": b })),
+            ],
+            vec![text("圈好了：结论加了框，箭头指向例子，例子上贴了颗星。")],
+        ])
+    }
 }
 
 impl ModelProvider for Fake {

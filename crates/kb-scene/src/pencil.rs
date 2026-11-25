@@ -2,6 +2,7 @@
 //! 沿法线有细小抖动，线宽平滑变化，尖角处出头，颗粒乘在透明度上。和实验室 lab/pencil.js 同一个算法、同一个哈希。
 //! 偏移、抖动、出头都是屏幕像素；种子取元素 id，所以缩放、拖动时不闪。
 //! 圆角矩形的边框（卡片和界面控件共用）入口是 `Pen::border`，任意轮廓是 `Pen::line`：笔触参数全关时就是标准描边。
+//! 手绘笔迹按画笔配方画，入口是 `brush`（design/ink.md）。
 
 use kb_theme::Pencil;
 
@@ -91,6 +92,89 @@ impl Pen<'_> {
                 Prim::Area { rings, paint: Paint::Tile { tile: Tile::Grain(pc.grain), color, anchor, scale: d } }
             } else {
                 Prim::Poly { rings, color }
+            });
+        }
+    }
+}
+
+/// 一份画笔配方（主题 [brush.<名>]）画一条已经细分好的线：line 是屏幕坐标 [x, y, 压力]，scale 是世界单位换屏幕像素。
+/// 每遍一条带子：后几遍错开 spread、淡 fade，沿法线抖动 jitter，粗细随压力和 width_var 变；有颗粒就铺 Grain。
+/// 虚线按世界单位切段。这里是画笔变成图元的唯一地方（手画、AI 画、贴纸都走它）。
+pub fn brush(out: &mut Vec<Prim>, line: &[[f64; 3]], b: &kb_theme::Brush, color: Color, scale: f32, dpr: f32, seed: u64) {
+    if line.len() < 2 || b.width <= 0.0 || color[3] <= 0.0 {
+        return;
+    }
+    let pts: Vec<Point> = line.iter().map(|p| [p[0] as f32, p[1] as f32]).collect();
+    let mut s = vec![0.0f32; pts.len()];
+    for i in 1..pts.len() {
+        s[i] = s[i - 1] + (pts[i][0] - pts[i - 1][0]).hypot(pts[i][1] - pts[i - 1][1]);
+    }
+    // 虚线：按弧长切成 [起, 止) 下标段；实线只有一段。
+    let runs: Vec<(usize, usize)> = if b.dash[0] > 0.0 && b.dash[1] > 0.0 {
+        let period = (b.dash[0] + b.dash[1]) * scale;
+        let on = |v: f32| v.rem_euclid(period) < b.dash[0] * scale;
+        let mut runs = Vec::new();
+        let mut start = None;
+        for i in 0..pts.len() {
+            match (on(s[i]), start) {
+                (true, None) => start = Some(i),
+                (false, Some(a)) => {
+                    runs.push((a, i));
+                    start = None;
+                }
+                _ => {}
+            }
+        }
+        if let Some(a) = start {
+            runs.push((a, pts.len() - 1));
+        }
+        runs
+    } else {
+        vec![(0, pts.len() - 1)]
+    };
+    let base = (seed as u32).wrapping_mul(31);
+    for (k, &(a, z)) in runs.iter().enumerate() {
+        if z <= a {
+            continue;
+        }
+        let run_seed = hash32(base.wrapping_add(k as u32));
+        for pass in 0..b.passes.round().max(1.0) as u32 {
+            let ps = hash32(run_seed ^ hash32(pass));
+            let shift = if pass == 0 { [0.0, 0.0] } else { [signed(ps), signed(ps.wrapping_add(1))].map(|v| v * b.spread * dpr) };
+            let normal = |i: usize| {
+                let (p, q) = (pts[i.saturating_sub(1).max(a)], pts[(i + 1).min(z)]);
+                let (dx, dy) = (q[0] - p[0], q[1] - p[1]);
+                let l = dx.hypot(dy).max(1e-6);
+                [-dy / l, dx / l]
+            };
+            let half = |i: usize| {
+                let press = 1.0 - b.pressure * (1.0 - (line[i][2] as f32).clamp(0.0, 1.0));
+                b.width * scale / 2.0 * press * (1.0 + b.width_var * smooth(ps.wrapping_add(3), s[i] / b.width_wavelength.max(1e-6)))
+            };
+            let side = |i: usize, sd: f32| {
+                let n = normal(i);
+                let o = smooth(ps.wrapping_add(2), s[i] / b.jitter_wavelength.max(1e-6)) * b.jitter * dpr + sd * half(i);
+                [pts[i][0] + shift[0] + n[0] * o, pts[i][1] + shift[1] + n[1] * o]
+            };
+            let cap = |i: usize, dir: f32| -> Vec<Point> {
+                if b.cap == kb_theme::Cap::Flat {
+                    return Vec::new();
+                }
+                let (n, w) = (normal(i).map(|v| v * dir), half(i));
+                let c = [pts[i][0] + shift[0], pts[i][1] + shift[1]];
+                let a0 = n[1].atan2(n[0]);
+                (1..8).map(|t| a0 - std::f32::consts::PI * t as f32 / 8.0).map(|t| [c[0] + w * t.cos(), c[1] + w * t.sin()]).collect()
+            };
+            let mut ring: Vec<Point> = (a..=z).map(|i| side(i, 1.0)).collect();
+            ring.extend(cap(z, 1.0));
+            ring.extend((a..=z).rev().map(|i| side(i, -1.0)));
+            ring.extend(cap(a, -1.0));
+            let mut c = color;
+            c[3] *= b.fade.powi(pass as i32);
+            out.push(if b.grain > 0.0 {
+                Prim::Area { rings: vec![ring], paint: Paint::Tile { tile: Tile::Grain(b.grain), color: c, anchor: pts[a], scale: dpr } }
+            } else {
+                Prim::Poly { rings: vec![ring], color: c }
             });
         }
     }
