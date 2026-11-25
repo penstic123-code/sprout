@@ -307,7 +307,12 @@
 - 文件范围：`kb-domain/src/{markdown.rs, lib.rs, link.rs}`、`kb-retrieval/src/blocks.rs`、`kb-scene/src/content.rs`、`kb-ui/src/markdown.rs`、根 `Cargo.toml`。
 - 不做什么：编辑。
 
-**包 15 主题和控件死代码**（Sonnet，依赖 4、主人定风格去留）
+**包 15 主题和控件死代码**（Sonnet，依赖 4）
+- 负责人 2026-11-25 定了三件事：
+  - bauhaus、blueprint、ink 三个风格收进 `assets/theme/retired/`，只留默认的纸质风格；
+  - 皮肤里暂时没用到的装饰（引号水印、计数线等）先留着；
+  - 演示库升级时照旧整库重建。
+- 包 10 留下的活一并做：清掉 `[edge.spatial_parent]` 死段，visual.md 的「四种关系」改成三种。
 - 目标：删掉没人引用的 token、控件、字段、枚举值。按主人的决定处理三个内置风格：收进 `assets/theme/retired/styles/`，或者补齐 blueprint 缺的 token（#23）。
 - 已查明事实：
   - 没人引用的 token：default.toml:22 的 `code_bg`，`font_note`、`r_s`、`r_card`、`r_l`、`r_pill`、`w_hair`、`w_bold`。
