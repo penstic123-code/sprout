@@ -1,7 +1,10 @@
 //! 文字：parley 排版，排好的字形交给 vello。排版结果按（文字、字体、字号……）缓存，
 //! 白板缩放时只换 transform，不重排；一帧没用到的排版结果丢掉。
 
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    hash::{DefaultHasher, Hash, Hasher},
+};
 
 use kb_scene::draw::{Align, Text};
 use parley::{
@@ -14,18 +17,17 @@ use vello::{
     peniko::{Color, Fill},
 };
 
-#[derive(PartialEq, Eq, Hash)]
-struct Key {
-    text: String,
-    font: String,
-    nums: [u32; 4],
-    center: bool,
+/// 缓存键：（文字、字体、数字、对齐）预先哈希成一个 u64，查表不用为键拷字符串。64 位撞上的概率可以忽略。
+fn digest(text: &str, font: &str, nums: &[u32], center: bool) -> u64 {
+    let mut h = DefaultHasher::new();
+    (text, font, nums, center).hash(&mut h);
+    h.finish()
 }
 
 pub struct TextCache {
     fonts: FontContext,
     layouts: LayoutContext<()>,
-    cache: HashMap<Key, (Layout<()>, bool)>,
+    cache: HashMap<u64, (Layout<()>, bool)>,
 }
 
 impl Default for TextCache {
@@ -37,12 +39,7 @@ impl Default for TextCache {
 impl TextCache {
     /// base 是外面一组图元的变换（歪着贴的卡），字形跟着整组转。
     pub fn draw(&mut self, scene: &mut Scene, t: &Text, base: Affine) {
-        let key = Key {
-            text: t.text.clone(),
-            font: t.font.clone(),
-            nums: [t.size, t.weight, t.line_height, t.max_width].map(f32::to_bits),
-            center: t.align == Align::Center,
-        };
+        let key = digest(&t.text, &t.font, &[t.size, t.weight, t.line_height, t.max_width].map(f32::to_bits), t.align == Align::Center);
         let (fonts, layouts) = (&mut self.fonts, &mut self.layouts);
         let entry = self.cache.entry(key).or_insert_with(|| (layout(fonts, layouts, t), true));
         entry.1 = true;
@@ -72,11 +69,14 @@ impl TextCache {
 }
 
 /// 量字宽：和画字同一个排版函数，所以量出来的宽度和画出来的一致。界面控件自己断行（kb-ui 的 flow）时用。
-/// 结果按（文字、字体、字号、字重）缓存，不清（界面里出现的词和字有限）。
+/// 结果按（文字、字体、字号、字重）缓存；满了整张清掉重来（聊天里的词不封顶，不清会一直涨）。
+/// 量字缓存的条数上限。清掉重来只多量几个词；接主题设置要等 kb-app 的三处 Measure 改成带参数构造（见交回）。
+const WIDTH_CACHE_CAP: usize = 8192;
+
 pub struct Measurer {
     fonts: FontContext,
     layouts: LayoutContext<()>,
-    widths: HashMap<(String, String, [u32; 2]), f32>,
+    widths: HashMap<u64, f32>,
 }
 
 impl Default for Measurer {
@@ -88,9 +88,12 @@ impl Default for Measurer {
 impl Measurer {
     /// 一行不断行时的宽度（排版单位，含末尾空格）。
     pub fn width(&mut self, text: &str, font: &str, size: f32, weight: f32) -> f32 {
-        let key = (text.to_string(), font.to_string(), [size.to_bits(), weight.to_bits()]);
+        let key = digest(text, font, &[size.to_bits(), weight.to_bits()], false);
         if let Some(w) = self.widths.get(&key) {
             return *w;
+        }
+        if self.widths.len() >= WIDTH_CACHE_CAP {
+            self.widths.clear();
         }
         let t = Text {
             text: text.to_string(),

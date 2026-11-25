@@ -281,8 +281,8 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/lib.rs` | 13 | DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系、主题。 |
 | `src/readback.rs` | 72 | 离屏截图：建一张可读回的纹理，画完后拷回内存存成 PNG。 |
 | `src/renderer.rs` | 66 | 一个 vello 渲染器：把一帧的 DrawList 画到一张存储纹理上（Rgba8Unorm）。 |
-| `src/text.rs` | 125 | 文字：parley 排版，排好的字形交给 vello。排版结果按（文字、字体、字号……）缓存， |
-| `src/tiles.rs` | 159 | 平铺图案：排线、网点、铅笔颗粒、桌面底纹（方格、点阵、横线）、纸卡的扫描纸纹。算法和实验室一样（lab/fills.js、lab/pencil.js、lab/paper.js）， |
+| `src/text.rs` | 128 | 文字：parley 排版，排好的字形交给 vello。排版结果按（文字、字体、字号……）缓存， |
+| `src/tiles.rs` | 167 | 平铺图案：排线、网点、铅笔颗粒、桌面底纹（方格、点阵、横线）、纸卡的扫描纸纹。算法和实验室一样（lab/fills.js、lab/pencil.js、lab/paper.js）， |
 
 ## kb-retrieval
 
@@ -434,11 +434,11 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/field.rs` | 70 | 样式字段的两个通用操作，所有样式结构都靠它们，字段只在 style.rs 里列一次： |
 | `src/ink.rs` | 144 | [stroke]、[brush.<名>]、[deco.<名>]：手绘的样子和手感（design/ink.md）。笔迹粗细是世界单位，跟着白板缩放（矢量）； |
 | `src/lib.rs` | 20 | 主题：读主题文件，分层合并，算出最终样式（design/visual.md 5.1、5.2）。 |
-| `src/load.rs` | 107 | 加载：内置默认主题在最下面，用户文件一层层盖上去，合并成一棵 TOML 树后再换 token、转类型。 |
-| `src/style.rs` | 309 | 节点样式的字段表。加一个外观字段只改这里（design/visual.md 5.6）： |
+| `src/load.rs` | 120 | 加载：内置默认主题在最下面，用户文件一层层盖上去，合并成一棵 TOML 树后再换 token、转类型。 |
+| `src/style.rs` | 316 | 节点样式的字段表。加一个外观字段只改这里（design/visual.md 5.6）： |
 | `src/theme.rs` | 621 | 主题的结构和"算出最终样式"（design/visual.md）。 |
 | `src/watch.rs` | 24 | 热重载的"看文件"：后台线程定时比较修改时间，变了就回调（plan.md 5.5）。 |
-| `tests/merge.rs` | 62 | 主题合并：用户层盖内置层、token 替换、色板引用、层顺序（区域 → 类型 → 实例 → 状态）。 |
+| `tests/merge.rs` | 75 | 主题合并：用户层盖内置层、token 替换、色板引用、层顺序（区域 → 类型 → 实例 → 状态）。 |
 
 ## kb-ui
 

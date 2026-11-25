@@ -84,14 +84,27 @@ pub fn from_layers(layers: &[&str]) -> Result<Theme, String> {
 
 /// 把 "$名字" 换成 [tokens] 里的值；整数一律转成小数（样式字段都是小数）。
 fn resolve(v: &mut Value, tokens: &Table) -> Result<(), String> {
+    expand(v, tokens, &mut Vec::new())
+}
+
+/// stack 是正在展开的 token 名；再碰到栈里的名字就是成环（含数组、表里引用的情况），报整条链。
+fn expand(v: &mut Value, tokens: &Table, stack: &mut Vec<String>) -> Result<(), String> {
     match v {
         Value::String(s) if s.starts_with('$') => {
-            *v = tokens.get(&s[1..]).cloned().ok_or_else(|| format!("没有这个 token: {s}"))?;
-            resolve(v, tokens)?;
+            let name = &s[1..];
+            if stack.iter().any(|n| n == name) {
+                stack.push(name.to_string());
+                return Err(format!("token 成环：{}", stack.join(" → ")));
+            }
+            let found = tokens.get(name).cloned().ok_or_else(|| format!("没有这个 token: {s}"))?;
+            stack.push(name.to_string());
+            *v = found;
+            expand(v, tokens, stack)?;
+            stack.pop();
         }
         Value::Integer(i) => *v = Value::Float(*i as f64),
-        Value::Array(a) => a.iter_mut().try_for_each(|x| resolve(x, tokens))?,
-        Value::Table(t) => t.iter_mut().try_for_each(|(_, x)| resolve(x, tokens))?,
+        Value::Array(a) => a.iter_mut().try_for_each(|x| expand(x, tokens, stack))?,
+        Value::Table(t) => t.iter_mut().try_for_each(|(_, x)| expand(x, tokens, stack))?,
         _ => {}
     }
     Ok(())

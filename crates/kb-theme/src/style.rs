@@ -282,10 +282,11 @@ pub fn text_style<'de, D: serde::Deserializer<'de>>(d: D) -> Result<TextStyle, D
     Ok(t)
 }
 
+/// 覆盖层里的名字在读的时候就驻留好（见 Deserialize），盖样式时不再查表。
 impl Field for Sym {
-    type Patch = String;
-    fn apply(&mut self, p: &String, _: &Cx) {
-        *self = Sym(intern(p));
+    type Patch = Sym;
+    fn apply(&mut self, p: &Sym, _: &Cx) {
+        *self = *p;
     }
 }
 
@@ -295,10 +296,16 @@ impl Blend for Sym {
     }
 }
 
+impl<'de> Deserialize<'de> for Font {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        String::deserialize(d).map(|s| Font::intern(&s))
+    }
+}
+
 impl Field for Font {
-    type Patch = String;
-    fn apply(&mut self, p: &String, _: &Cx) {
-        *self = Font::intern(p);
+    type Patch = Font;
+    fn apply(&mut self, p: &Font, _: &Cx) {
+        *self = *p;
     }
 }
 

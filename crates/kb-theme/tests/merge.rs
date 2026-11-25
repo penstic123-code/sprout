@@ -60,3 +60,16 @@ fn bad_files_are_rejected() {
     assert!(from_layers(&[EMBEDDED, "[node.card]\nradius = \"$nope\""]).is_err());
     assert!(from_layers(&[EMBEDDED, "[kind.idea]\nskin = \"nope\""]).is_err(), "功能的默认皮肤必须存在");
 }
+
+#[test]
+fn token_cycle_is_an_error_not_a_crash() {
+    let user = r##"
+        [tokens]
+        a = "$b"
+        b = "$a"
+        [node.card]
+        radius = "$a"
+    "##;
+    let e = from_layers(&[EMBEDDED, user]).err().expect("成环要报错");
+    assert!(e.contains("a → b → a"), "{e}");
+}
