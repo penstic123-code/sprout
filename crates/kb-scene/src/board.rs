@@ -460,7 +460,8 @@ impl Board {
             if title_px(p.k) < theme.lod.tiny as f64 {
                 let paper = &sp.papers[item.paper as usize];
                 let rect = to_rect(p.at, inst.size.unwrap_or(paper.size.map(|v| (v * paper.scale) as f64)).map(|v| v * p.k));
-                if !overlaps(rect, screen) {
+                // 底色全透明就是没有纸（自由文字 bare，同 sheet::paint）：没有纸也就没有纸形，远看整个不画、不占命中。
+                if paper.fill.0[3] <= 0.0 || !overlaps(rect, screen) {
                     continue;
                 }
                 let k = (zoom * p.k) as f32 * dpr;

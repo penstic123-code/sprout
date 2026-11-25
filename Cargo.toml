@@ -49,7 +49,10 @@ wgpu = "=30.0.2"
 vello = "=0.12.0"
 # 线描小图标的 SVG 路径只在主题加载时解析一次（kb-theme）；和 vello 用同一个版本
 kurbo = "=0.13.1"
-parley = "=0.13.0"
+# complex-scripts：把 ICU4X 的中日文分词词典编进程序。没有它，每排一段中文 parley 算词边界时 ICU4X 都往 stderr 打一行
+# "No segmentation model for complex script: Chinese/Japanese"（画一帧可打上百行），词边界也是错的。
+# 折行不靠它：中文按字可断是 UAX #14 本来的规则，白板卡片的行也已在 kb-scene measure 折好。
+parley = { version = "=0.13.0", features = ["complex-scripts"] }
 # 自绘控件的排版（plan.md 第 1 节写 0.9，2026-11-24 查 crates.io 最新稳定版是 0.16.0）
 taffy = { version = "=0.16.0", default-features = false, features = ["std", "taffy_tree", "flexbox"] }
 # egui 三件套（只做输入框：卡片上的编辑框，P4 再加聊天输入框），版本见 plan.md 第 1 节
