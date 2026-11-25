@@ -5,6 +5,7 @@
 //! 然后读 `TurnHandle::events`（最后一个事件一定是 `Done(Status)`）。
 
 mod board_context;
+mod compact;
 mod event;
 pub mod instant_suggest;
 mod organize;

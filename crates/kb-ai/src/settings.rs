@@ -11,7 +11,6 @@ const DEFAULTS: &str = include_str!("../../../assets/prompts/ai-defaults.toml");
 pub struct AiSettings {
     pub provider: String,
     pub max_tool_calls: usize,
-    pub history_messages: usize,
     pub summary_max_items: usize,
     pub tools_exclude: Vec<String>,
     /// 不执行、只记成"待确认"的工具（整理会话用 `[organize] confirm`；聊天为空）。
@@ -22,6 +21,18 @@ pub struct AiSettings {
     /// 当场建议的相似度下限（同时是关系的把握）。
     pub instant_suggest_min: f32,
     pub cache: CacheSettings,
+    pub compact: CompactSettings,
+}
+
+/// 长对话自动压缩（design/tokens.md 第 2 节）：见 ai-defaults.toml `[ai.compact]`。
+#[derive(Clone, Debug, Deserialize)]
+pub struct CompactSettings {
+    /// 上一次请求的总输入（含缓存读写）超过它，下一轮开始前压缩。
+    pub at_tokens: u64,
+    /// 最近几轮原样留下（去掉思考块）。
+    pub keep_turns: usize,
+    /// 交给摘要模型的材料里，每个工具参数、工具结果最多留多少个字。
+    pub clip_chars: usize,
 }
 
 /// 提示缓存（design/tokens.md 第 1 节）：见 ai-defaults.toml `[ai.cache]`。

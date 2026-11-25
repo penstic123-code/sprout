@@ -29,7 +29,7 @@ fn ai_turn_builds_cards_and_every_step_undoes() {
         vec![text("好了。")],
     ];
     let settings = Settings::load(Some(&dir)).unwrap();
-    let chat = Chat::new(engine.clone(), Arc::new(Fake::new(script)), &settings).unwrap();
+    let chat = Chat::new(engine.clone(), Arc::new(Fake::new(script)), Arc::new(Fake::new(vec![])), &settings).unwrap();
     let session = chat.new_session("测试").unwrap();
     let status = chat.run(session, None, "帮我建两张卡", &AtomicBool::new(false), &mut |_| {});
     assert_eq!(status, Status::Finished);
@@ -65,10 +65,10 @@ fn ai_turn_builds_cards_and_every_step_undoes() {
     common::remove(dir);
 }
 
-/// 记下每次请求的系统提示和历史，再交给假模型。
+/// 记下每次请求的系统提示和历史，再交给假模型。聊天和压缩摘要两个模型共用一本记录，先后顺序就是请求的顺序。
 struct Rec {
     inner: Fake,
-    seen: std::sync::Mutex<Vec<(String, Vec<(Role, Vec<Block>)>)>>,
+    seen: Arc<std::sync::Mutex<Vec<(String, Vec<(Role, Vec<Block>)>)>>>,
 }
 
 impl ModelProvider for Rec {
@@ -88,7 +88,8 @@ fn think(sig: &str) -> ModelEvent {
 
 /// 请求的前缀只往后长（design/tokens.md 第 1 节）：提示缓存按前缀命中，保留思考的签名也绑着前缀。
 /// 检查：system 不变；每次请求的历史以上一次的开头；白板概要只在用户发话时附，第一次完整、之后只发变化、没变化不附；
-/// 滑动窗口挪过之后，本轮之前的思考块全部去掉、本轮的照常回传。
+/// 对话长了压缩（design/tokens.md 第 2 节）：只在一轮开始前压一次；只有压缩前后那两次请求之间前缀变了，之后照样只往后长；
+/// 留下的旧一轮去掉思考块，本轮的思考块原样带回；旧消息照存；换一个会话循环实例（等于重开程序）重建出的请求字节不变。
 #[test]
 fn request_prefix_only_grows() {
     let dir = common::temp("chat_prefix");
@@ -132,17 +133,48 @@ fn request_prefix_only_grows() {
     assert_eq!(context.iter().map(head).collect::<Vec<_>>(), [Some("白板（完整）".into()), Some("白板（完整）".into()), None, Some("白板变化".into())]);
     assert!(context[3].as_deref().unwrap().contains("+ - ") && context[3].as_deref().unwrap().contains("「戊」"));
 
-    // 窗口只留最近 4 条：挪过以后本轮之前的思考块去掉，本轮第一步的思考块在第二次请求里原样带回。
+    // 压缩：门槛设在上一次请求的输入之下，只留最近一轮。假模型按字节估用量，压完请求变短，下一轮就不再压。
+    let before = engine.store().last_usage(session, "chat").unwrap().unwrap().input;
     let mut ai = settings.ai.clone();
-    ai.history_messages = 4;
-    let short = Chat::with(engine.clone(), rec.clone(), ai, "静态提示", kb_ai::Task::Chat).unwrap();
-    assert_eq!(short.run(session, Some(board), "建一张不摆的", &no, &mut |_| {}), Status::Finished);
+    ai.compact.at_tokens = before - 1;
+    ai.compact.keep_turns = 1;
+    let squeeze = Arc::new(Rec { inner: Fake::new(vec![vec![text("- 建了甲乙丙丁戊五张卡")]]), seen: rec.seen.clone() });
+    let long = Chat::with(engine.clone(), rec.clone(), ai.clone(), "静态提示", kb_ai::Task::Chat).unwrap().compactor(squeeze.clone());
+    assert_eq!(long.run(session, Some(board), "建一张不摆的", &no, &mut |_| {}), Status::Finished);
+    assert_eq!(long.run(session, Some(board), "好的", &no, &mut |_| {}), Status::Finished);
+    // 重开程序：新的会话循环实例只从库里读，摘要的门槛照旧。
+    let again = Chat::with(engine.clone(), rec.clone(), ai, "静态提示", kb_ai::Task::Chat).unwrap().compactor(squeeze);
+    assert_eq!(again.run(session, Some(board), "还在吗", &no, &mut |_| {}), Status::Finished);
+
     let seen = rec.seen.lock().unwrap().clone();
-    let (a, b) = (&seen[6].1, &seen[7].1);
-    assert_eq!(b[..a.len()], a[..]);
-    let prompt = b.iter().rposition(|(r, bs)| *r == Role::User && !bs.iter().any(|x| matches!(x, Block::ToolResult { .. }))).unwrap();
-    assert!(prompt > 0 && b[..prompt].iter().flat_map(|(_, bs)| bs).all(|x| !matches!(x, Block::Thinking { .. })));
-    assert!(b[prompt..].iter().flat_map(|(_, bs)| bs).any(|x| matches!(x, Block::Thinking { raw } if raw.contains("s4"))));
-    drop((chat, short, engine));
+    let is_prompt = |bs: &Vec<Block>| !bs.iter().any(|x| matches!(x, Block::ToolResult { .. }));
+    // ① 只压了一次，夹在上一轮最后一次请求和本轮第一次请求之间（本轮第一次请求的末尾是用户发话，不是工具结果）。
+    let compacts: Vec<usize> = (0..seen.len()).filter(|&i| seen[i].0 != "静态提示").collect();
+    assert_eq!(compacts, [6]);
+    let post = &seen[7].1;
+    assert!(is_prompt(&post.last().unwrap().1));
+    // ② 聊天请求两两相接：只有压缩前后那一对前缀变了，其余都以上一次的历史开头。
+    let chats: Vec<&Vec<(Role, Vec<Block>)>> = seen.iter().filter(|(s, _)| s == "静态提示").map(|(_, h)| h).collect();
+    assert_eq!(chats.len(), 10);
+    for (i, w) in chats.windows(2).enumerate() {
+        assert_eq!(w[1].starts_with(w[0]), i != 5, "第 {i} 对请求的前缀");
+    }
+    // 压缩后的请求：第一条用户消息开头是摘要；折叠的原文不在了；留下的上一轮（"现在呢"）去掉了思考块 s6；
+    // 本轮第一步的思考块 s4 在第二次请求里原样带回；压缩后第一轮重发完整白板概要（完整的那份已被折叠）。
+    let has = |h: &[(Role, Vec<Block>)], f: &dyn Fn(&Block) -> bool| h.iter().flat_map(|(_, bs)| bs).any(f);
+    assert!(matches!(&post[0].1[0], Block::Compact { text, .. } if text.contains("甲乙丙丁戊")));
+    assert!(!has(post, &|b| matches!(b, Block::Text { text } if text == "建四张卡" || text == "看看白板")));
+    assert!(has(post, &|b| matches!(b, Block::Text { text } if text == "现在呢")));
+    assert!(!has(post, &|b| matches!(b, Block::Thinking { raw } if raw.contains("s6"))));
+    assert!(has(chats[7], &|b| matches!(b, Block::Thinking { raw } if raw.contains("s4"))));
+    assert!(has(post, &|b| matches!(b, Block::Context { text } if text.starts_with("白板（完整）"))));
+    // 摘要的输入里没有思考块，也没有工具表。
+    assert!(!has(&seen[6].1, &|b| matches!(b, Block::Thinking { .. })));
+    // 旧消息照存不删，摘要是追加的一条；压缩那次请求记进用量表，活的种类是 routine。
+    let msgs = engine.store().messages(session).unwrap();
+    assert!(msgs.iter().any(|m| m.blocks.iter().any(|b| matches!(b, Block::Text { text } if text == "建四张卡"))));
+    assert_eq!(msgs.iter().flat_map(|m| &m.blocks).filter(|b| matches!(b, Block::Compact { .. })).count(), 1);
+    assert!(engine.store().last_usage(session, "routine").unwrap().is_some());
+    drop((chat, long, again, engine));
     common::remove(dir);
 }

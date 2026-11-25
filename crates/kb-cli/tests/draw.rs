@@ -18,7 +18,7 @@ fn ai_draw_round_trips_and_undoes() {
     let open = || Arc::new(Engine::new(Arc::new(Vault::open(&dir).unwrap()), kb_command::Settings::load(None).unwrap()));
     let engine = open();
     let settings = Settings::load(Some(&dir)).unwrap();
-    let chat = Chat::new(engine.clone(), Arc::new(Fake::draw()), &settings).unwrap();
+    let chat = Chat::new(engine.clone(), Arc::new(Fake::draw()), Arc::new(Fake::new(vec![])), &settings).unwrap();
     let session = chat.new_session("测试").unwrap();
     let status = chat.run(session, None, "帮我把重点标出来", &AtomicBool::new(false), &mut |_| {});
     assert_eq!(status, Status::Finished);
