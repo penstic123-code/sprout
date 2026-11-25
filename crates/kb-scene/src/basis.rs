@@ -18,7 +18,7 @@ pub struct Basis {
     pub patches: HashMap<Id, Option<NodePatch>>,
     /// 每个节点的内容槽（从标题、正文、包含关系认出来）。
     pub contents: HashMap<Id, Content>,
-    /// 层级和要标地名的团。
+    /// 层级和分支（按实例的空间父级）。
     pub tree: Tree,
     /// 树的配色（主题 [tree]）。
     pub colors: Colors,

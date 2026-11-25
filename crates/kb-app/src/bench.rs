@@ -1,6 +1,8 @@
 //! 离屏基准（`kb-app --fake --bench --nodes 10000`）：不开窗口，按一段写好的使用过程一帧一帧量界面线程。
 //! 过程：打开 → 卡片级平移 → 从卡片一路缩到全景再放回来（三级、地图各层都过）→ 点级平移 → 选中 500 张卡拖动、
-//! 松手（发布一份新快照）→ 聚焦一张卡、再退出 → 跳到搜索结果（远处的一张卡）。和真窗口一样走后台重建（background.rs）。
+//! 松手（发布一份新快照）→ 聚焦一张卡、再退出 → 跳到搜索结果（远处的一张卡）→ 进一个框放大、再退回根空间放大
+//! （进出框的相机归界面，这里直接换当前空间）。另量一段没整理过的平铺一万张（`fake::flat`）的全景平移，单独报，不算进门槛
+//! （design/space-build.md「两层裁剪」第 6 条：过不了就报回来，真正的解是整理长出枢纽）。和真窗口一样走后台重建（background.rs）。
 //! 一帧 = 白板出绘制清单 + 渲染提交（界面线程的活）；报整段的 P50 / P99 / 最大毫秒，两种窗口尺寸。
 //! 门槛（负责人：整体使用时不能有一丝卡顿和停帧）：最大 ≤ 16 ms，P99 ≤ 8 ms；不过就以 1 退出（scripts/perf-gate.ps1）。
 //! `--inline`：缓存当场重建、聚焦当场排（改前的做法），量对比用，不判门槛。
@@ -35,6 +37,8 @@ enum Step {
     Focus(usize),
     /// 跳到远处一张卡（搜索选中），停几帧。
     Jump(usize),
+    /// 进第一个框（框里放大 n 帧），再回根空间（放大 n 帧）。
+    Enter(usize),
 }
 
 impl Step {
@@ -46,11 +50,12 @@ impl Step {
             Step::Drag(_) => "拖动松手",
             Step::Focus(_) => "聚焦进出",
             Step::Jump(_) => "跳到结果",
+            Step::Enter(_) => "进框出框",
         }
     }
 }
 
-const SCRIPT: [Step; 8] = [
+const SCRIPT: [Step; 9] = [
     Step::Pan(120, [6.0, 4.0]),
     // 1.0 → 约 0.06：120 帧乘 0.977；再放回来。
     Step::Zoom(120, 0.977),
@@ -60,6 +65,7 @@ const SCRIPT: [Step; 8] = [
     Step::Focus(90),
     Step::Jump(60),
     Step::Pan(60, [-6.0, -4.0]),
+    Step::Enter(90),
 ];
 
 /// 返回过没过门槛（`--inline` 时总是 true）。
@@ -81,7 +87,7 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, inline: bool) -> bool {
         let target = tex.create_view(&Default::default());
         let mut view = Viewport { pan: [0.0, 0.0], zoom: 1.0, dpr, size: [w as f64, h as f64] };
         view.center_on(home);
-        let board = Board::new(&theme, view.zoom);
+        let board = Board::new(&theme, view.zoom, crate::vault::space(None));
         let mut board = if inline { board } else { board.background() };
         let mut work: Latest<Cull> = Latest::default();
         let mut spot = Spotlight::default();
@@ -90,7 +96,7 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, inline: bool) -> bool {
         let times: RefCell<Vec<[Duration; 3]>> = RefCell::default();
         let mut frame_no = 0usize;
         // 一帧：取后台做好的、出清单、提交渲染；读回不计（等 GPU）。
-        let mut frame = |board: &mut Board, spot: &mut Spotlight, cur: &Arc<Snapshot>, view: &Viewport, ui_drag: Option<[f64; 2]>, count: Option<Duration>| {
+        let mut frame_fn = |board: &mut Board, spot: &mut Spotlight, cur: &Arc<Snapshot>, view: &Viewport, ui_drag: Option<[f64; 2]>, count: Option<Duration>| {
             let t0 = Instant::now();
             if let Some(c) = work.take()
                 && let Some(old) = board.install(c)
@@ -116,10 +122,10 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, inline: bool) -> bool {
         };
         // 打开：等第一份缓存（不计）。
         while board.rev().is_none() {
-            frame(&mut board, &mut spot, &cur, &view, None, None);
+            frame_fn(&mut board, &mut spot, &cur, &view, None, None);
         }
         for _ in 0..10 {
-            frame(&mut board, &mut spot, &cur, &view, None, None);
+            frame_fn(&mut board, &mut spot, &cur, &view, None, None);
         }
         for step in &SCRIPT {
             let from = times.borrow().len();
@@ -127,7 +133,7 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, inline: bool) -> bool {
                 Step::Pan(n, d) => {
                     for _ in 0..n {
                         view.pan = [view.pan[0] - d[0], view.pan[1] - d[1]];
-                        frame(&mut board, &mut spot, &cur, &view, None, Some(Duration::ZERO));
+                        frame_fn(&mut board, &mut spot, &cur, &view, None, Some(Duration::ZERO));
                     }
                 }
                 Step::Zoom(n, k) => {
@@ -135,13 +141,13 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, inline: bool) -> bool {
                         let c = view.to_world([view.size[0] / 2.0, view.size[1] / 2.0]);
                         view.zoom *= k;
                         view.center_on(c);
-                        frame(&mut board, &mut spot, &cur, &view, None, Some(Duration::ZERO));
+                        frame_fn(&mut board, &mut spot, &cur, &view, None, Some(Duration::ZERO));
                     }
                 }
                 Step::Drag(n) => {
                     let d = |f: usize| [f as f64 * 3.0, f as f64 * 2.0];
                     for f in 0..n {
-                        frame(&mut board, &mut spot, &cur, &view, Some(d(f)), Some(Duration::ZERO));
+                        frame_fn(&mut board, &mut spot, &cur, &view, Some(d(f)), Some(Duration::ZERO));
                     }
                     // 松手：写入线程发布新快照（这里在计时外做），界面拿它换掉，预览偏移留到白板画上新快照为止。
                     let mut next = Snapshot::clone(&cur);
@@ -152,7 +158,7 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, inline: bool) -> bool {
                     cur = Arc::new(next);
                     spot.refresh(&cur, &theme);
                     while board.rev() != Some(cur.rev) {
-                        frame(&mut board, &mut spot, &cur, &view, Some(d(n)), Some(Duration::ZERO));
+                        frame_fn(&mut board, &mut spot, &cur, &view, Some(d(n)), Some(Duration::ZERO));
                     }
                 }
                 Step::Focus(n) => {
@@ -164,17 +170,40 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, inline: bool) -> bool {
                     }
                     let extra = t.elapsed();
                     for f in 0..n {
-                        frame(&mut board, &mut spot, &cur, &view, None, Some(if f == 0 { extra } else { Duration::ZERO }));
+                        frame_fn(&mut board, &mut spot, &cur, &view, None, Some(if f == 0 { extra } else { Duration::ZERO }));
                     }
                     spot.exit();
                     for _ in 0..n {
-                        frame(&mut board, &mut spot, &cur, &view, None, Some(Duration::ZERO));
+                        frame_fn(&mut board, &mut spot, &cur, &view, None, Some(Duration::ZERO));
+                    }
+                }
+                Step::Enter(n) => {
+                    let Some(frame) = cur.instances.iter().find(|i| i.parent.is_none() && cur.instances.iter().any(|k| k.parent == Some(i.id))) else { continue };
+                    let back = view;
+                    let kids: Vec<[f64; 2]> = cur.instances.iter().filter(|i| i.parent == Some(frame.id)).map(|i| i.pos).collect();
+                    let c = kids.iter().fold([0.0, 0.0], |a, p| [a[0] + p[0] / kids.len() as f64, a[1] + p[1] / kids.len() as f64]);
+                    board.set_space(Some(frame.id));
+                    view.zoom = 0.2;
+                    view.center_on(c);
+                    for _ in 0..n {
+                        let c = view.to_world([view.size[0] / 2.0, view.size[1] / 2.0]);
+                        view.zoom *= 1.01;
+                        view.center_on(c);
+                        frame_fn(&mut board, &mut spot, &cur, &view, None, Some(Duration::ZERO));
+                    }
+                    board.set_space(None);
+                    view = back;
+                    for _ in 0..n {
+                        let c = view.to_world([view.size[0] / 2.0, view.size[1] / 2.0]);
+                        view.zoom *= 1.01;
+                        view.center_on(c);
+                        frame_fn(&mut board, &mut spot, &cur, &view, None, Some(Duration::ZERO));
                     }
                 }
                 Step::Jump(n) => {
                     view.center_on(far);
                     for _ in 0..n {
-                        frame(&mut board, &mut spot, &cur, &view, None, Some(Duration::ZERO));
+                        frame_fn(&mut board, &mut spot, &cur, &view, None, Some(Duration::ZERO));
                     }
                 }
             }
@@ -187,6 +216,7 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, inline: bool) -> bool {
         }
         let (p50, p99, max) = stats(&mut times.borrow().iter().map(|t| t[0]).collect::<Vec<_>>());
         let ok = max <= MAX_MS && p99 <= P99_MS;
+        flat_pan(&theme, &device, &queue, &mut renderer, (w, h, dpr));
         println!("{w}x{h}@{dpr}：{} 帧  P50 {p50:.1}  P99 {p99:.1}  最大 {max:.1}  {}", times.borrow().len(), if ok { "过" } else { "没过" });
         pass &= ok;
     }
@@ -194,6 +224,34 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, inline: bool) -> bool {
         println!("门槛 最大 ≤ {MAX_MS} ms、P99 ≤ {P99_MS} ms：{}", if pass { "过" } else { "没过" });
     }
     inline || pass
+}
+
+/// 没整理过的平铺一万张：全景（字都看不清，每张一个纸形）平移 120 帧，单独报一行，不算进门槛。
+fn flat_pan(theme: &kb_theme::Theme, device: &wgpu::Device, queue: &wgpu::Queue, renderer: &mut Renderer, (w, h, dpr): (u32, u32, f64)) {
+    let snap = Arc::new(crate::fake::flat(10_000));
+    let tex = readback::target(device, w, h, wgpu::TextureFormat::Rgba8Unorm);
+    let target = tex.create_view(&Default::default());
+    let mut view = Viewport { pan: [0.0, 0.0], zoom: theme.view.zoom_min, dpr, size: [w as f64, h as f64] };
+    view.center_on(crate::focus::home(&snap));
+    let mut board = Board::new(theme, view.zoom, crate::vault::space(None));
+    let none = HashSet::new();
+    let mut times = Vec::new();
+    for f in 0..130 {
+        view.pan = [view.pan[0] - 4.0, view.pan[1] - 3.0];
+        let t0 = Instant::now();
+        let ui = Ui { cursor: None, selected: &none, drag: None, marquee: None, editing: None, focus: None, sketch: None };
+        let list = board.frame(&snap, &view, theme, &ui, f as f64 / 60.0).list;
+        renderer.render(device, queue, &list, &target, [w, h]);
+        let t = t0.elapsed();
+        readback::read(device, queue, &tex);
+        // 头几帧是当场建缓存（离屏模式），不计。
+        if f >= 10 {
+            times.push(t);
+        }
+    }
+    let (p50, p99, max) = stats(&mut times);
+    let ok = max <= MAX_MS && p99 <= P99_MS;
+    println!("  平铺一万张全景平移  P50 {p50:.1}  P99 {p99:.1}  最大 {max:.1}  {}（单独报，不算门槛）", if ok { "过" } else { "没过" });
 }
 
 /// P50 / P99 / 最大，毫秒。

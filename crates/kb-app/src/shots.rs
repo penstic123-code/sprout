@@ -45,7 +45,7 @@ impl<'a> Shooter<'a> {
 
     /// 画一帧存盘，用给定的快照（不是 self.snap）：P6 截图要在演示库上改出草稿、确认的混合。
     pub fn shoot_with(&mut self, name: &str, snap: &Arc<Snapshot>, theme: &Theme, steps: &[(Viewport, Ui, f64)]) {
-        let mut board = Board::new(theme, steps[0].0.zoom);
+        let mut board = Board::new(theme, steps[0].0.zoom, crate::vault::space(None));
         let mut list = None;
         for (view, ui, now) in steps {
             list = Some(board.frame(snap, view, theme, ui, *now).list);
@@ -155,31 +155,60 @@ pub fn styles(snap: &Arc<Snapshot>, _files: &Files, dir: &Path) {
     }
 }
 
-/// 地图层级和地名（`kb-app --map-shots <目录>`，design/visual.md「按层级显示和地图文字」）：
-/// 两种窗口 × 几种缩放（最远、区域、主题里、分支里），两次换层各取过渡一半处的一帧，每种风格一张主题里的。
+/// 嵌套空间（`kb-app --map-shots <目录>`，design/space.md）：两种窗口 × 根空间几种缩放（全景、主题展开），
+/// 再进到第一个主题、它的第一个分支、分支里第一个小枢纽各看几种缩放（进出框的相机归界面，这里直接换当前空间），
+/// 一张展开动画一半处的中间帧，每种风格一张根空间的。
 pub fn map(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
     std::fs::create_dir_all(dir).expect("建截图目录");
     let theme = files.load().expect("主题有错");
-    let (device, queue) = device::headless();
-    let renderer = Renderer::new(&device);
-    let mut s = Shooter { device, queue, renderer, snap, dir };
-    let enter = theme.map.enter.clone();
-    let half = theme.transition("map").ms as f64 / 2000.0;
+    let mut s = Shooter::new(snap, dir);
+    let space = crate::vault::space(None);
+    // 进框的路：根 → 第一个有子项的根空间实例 → 它的第一个有子项的子项 → 再一层。
+    let mut path: Vec<Option<Id>> = vec![None];
+    let has_kids = |id: Id| snap.instances.iter().any(|i| i.parent == Some(id));
+    while path.len() < 4 {
+        let here = *path.last().expect("非空");
+        let Some(next) = snap.instances.iter().find(|i| i.parent == here && has_kids(i.id)) else { break };
+        path.push(Some(next.id));
+    }
+    let half = theme.transition("unfold").ms as f64 / 2000.0;
     for size in SIZES {
-        for zoom in [0.06, 0.15, 0.3, 0.45, 0.7, 1.0] {
-            let v = s.view(size, zoom);
-            s.shoot(&format!("{}x{}-z{zoom}", size.0, size.1), &theme, &[(v, plain(None), 0.0)]);
+        for (depth, &here) in path.iter().enumerate() {
+            let zooms: &[f64] = if depth == 0 { &[0.04, 0.12, 0.3, 0.5] } else { &[0.2, 0.45, 0.9, 1.6] };
+            for &zoom in zooms {
+                let v = local_view(snap, here, path.get(depth + 1).copied().flatten(), size, zoom);
+                shoot_in(&mut s, &format!("{}x{}-d{depth}-z{zoom}", size.0, size.1), &theme, space, here, &[(v, 0.0)]);
+            }
         }
-        // 换层的中间帧：停在阈值下面，放大越过阈值，取过渡一半处。
-        for (k, e) in enter.iter().enumerate() {
-            let (a, b) = (s.view(size, e * 0.9), s.view(size, e * 1.15));
-            s.shoot(&format!("{}x{}-switch{}-half", size.0, size.1, k + 1), &theme, &[(a, plain(None), 0.0), (b, plain(None), 1.0), (b, plain(None), 1.0 + half)]);
-        }
+        // 展开动画走到一半：根空间停在展开门槛下面，放大越过它，取一半处。
+        let (a, b) = (local_view(snap, None, path[1], size, 0.3), local_view(snap, None, path[1], size, 0.5));
+        shoot_in(&mut s, &format!("{}x{}-unfold-half", size.0, size.1), &theme, space, None, &[(a, 0.0), (b, 1.0), (b, 1.0 + half)]);
     }
     for name in std::iter::once("default").chain(kb_theme::STYLES.iter().map(|(n, _)| *n)) {
         let theme = kb_theme::load_styled(&[], Some(name), &[]).expect("内置风格有错");
-        for zoom in [0.15, 0.45, 1.0] {
-            s.shoot(&format!("style-{name}-z{zoom}"), &theme, &[(s.view(SIZES[0], zoom), plain(None), 0.0)]);
-        }
+        let v = local_view(snap, path.get(1).copied().flatten(), path.get(2).copied().flatten(), SIZES[0], 0.45);
+        shoot_in(&mut s, &format!("style-{name}"), &theme, space, path.get(1).copied().flatten(), &[(v, 0.0)]);
     }
+}
+
+/// 当前空间 here 里看：给了 at（路上的下一个框）就看它，否则看内容的中心。
+fn local_view(snap: &Snapshot, here: Option<Id>, at: Option<Id>, (w, h, dpr): (u32, u32, f64), zoom: f64) -> Viewport {
+    let mut v = Viewport { pan: [0.0, 0.0], zoom, dpr, size: [w as f64, h as f64] };
+    let kids: Vec<[f64; 2]> = snap.instances.iter().filter(|i| i.parent == here).map(|i| i.pos).collect();
+    let n = kids.len().max(1) as f64;
+    let c = kids.iter().fold([0.0, 0.0], |a, p| [a[0] + p[0] / n, a[1] + p[1] / n]);
+    v.center_on(at.and_then(|id| snap.instances.iter().find(|i| i.id == id)).map_or(c, |i| i.pos));
+    v
+}
+
+/// 在当前空间 here 里画一串（视口、时间），存最后一帧。
+fn shoot_in(s: &mut Shooter, name: &str, theme: &Theme, space: kb_scene::space::Config, here: Option<Id>, steps: &[(Viewport, f64)]) {
+    let mut board = Board::new(theme, steps[0].0.zoom, space);
+    board.set_space(here);
+    let mut list = None;
+    for (view, now) in steps {
+        list = Some(board.frame(s.snap, view, theme, &plain(None), *now).list);
+    }
+    let v = steps[steps.len() - 1].0;
+    s.save(name, &list.expect("至少一步"), [v.size[0] as u32, v.size[1] as u32]);
 }

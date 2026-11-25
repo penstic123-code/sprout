@@ -2,6 +2,7 @@
 //! 其余淡出、连线只画这一圈。临时位置只在这里（内存），从不写库；退出就回到快照里的位置。
 //! 聚焦中点另一张卡接着聚焦，压一层栈，"返回"弹回上一层。摆法交给 kb-layout 的 radial 布局。
 //! 找一圈要扫全部关系，在后台线程上排（background.rs）；排好之前照旧显示上一圈，界面每帧 `poll` 取结果。
+//! 临时位置是白板当前空间的坐标（design/space-build.md「两层裁剪」）：这一圈不管收在哪一层，都换算到当前空间里排、在那里画。
 
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
@@ -31,6 +32,10 @@ pub struct Spotlight {
     work: Latest<(Id, Option<Focus>)>,
     /// 交了还没取回的排布数（界面据此继续画，结果到了那帧换上）。
     waiting: usize,
+    /// 白板的当前空间（框的实例 id；None = 根空间）：临时位置按它的坐标排。
+    pub here: Option<Id>,
+    /// 设置 `[space]`（框的几何，换算坐标用）；没给就用默认设置。
+    pub space: Option<kb_scene::space::Config>,
 }
 
 impl Spotlight {
@@ -99,16 +104,18 @@ impl Spotlight {
     pub fn refresh(&mut self, snap: &Arc<Snapshot>, theme: &Theme) {
         let Some(center) = self.center() else { return self.exit() };
         let (snap, edge, spacing, depth, filter) = (snap.clone(), theme.edge.clone(), theme.layout.spacing, self.depth, FILTERS[self.filter].1);
+        let (here, geometry) = (self.here, self.space.unwrap_or_else(|| crate::vault::space(None)).geometry);
         self.waiting += 1;
         self.work.submit(move || {
             let c = snap.instances.iter().find(|i| i.id == center);
-            (center, c.map(|c| arrange(c, &snap, &edge, spacing, depth, filter)))
+            (center, c.map(|c| arrange(c, &snap, &edge, spacing, depth, filter, here, geometry)))
         });
     }
 }
 
-/// 从中心节点沿关系走 depth 层，每个节点取一个实例（优先和中心同一个区域的），交给 radial 布局排开。
-fn arrange(center: &Instance, snap: &Snapshot, edge: &Edges, spacing: f64, depth: usize, filter: Option<&str>) -> Focus {
+/// 从中心节点沿关系走 depth 层，每个节点取一个实例（优先和中心同一个区域的），位置换算到当前空间 here，交给 radial 布局排开。
+#[allow(clippy::too_many_arguments)]
+fn arrange(center: &Instance, snap: &Snapshot, edge: &Edges, spacing: f64, depth: usize, filter: Option<&str>, here: Option<Id>, geometry: kb_layout::space::Geometry) -> Focus {
     let rels: Vec<_> = snap.relations.iter().filter(|r| r.live() && filter.is_none_or(|f| r.kind.theme_key() == f)).collect();
     let mut reached: HashSet<Id> = [center.node].into();
     let mut ring: HashSet<Id> = [center.node].into();
@@ -148,10 +155,13 @@ fn arrange(center: &Instance, snap: &Snapshot, edge: &Edges, spacing: f64, depth
             Some(kb_layout::Edge { a: a.id, b: b.id, weight, lane: lane[&lane_name(&r.kind)] })
         })
         .collect();
-    let nodes = inst_of.values().map(|i| kb_layout::Node { id: i.id, pos: i.pos, pinned: i.id == center.id }).collect();
+    let items: Vec<kb_layout::space::Item> = snap.instances.iter().map(|i| kb_layout::space::Item { id: i.id, parent: i.parent, pos: i.pos, size: i.size }).collect();
+    let spaces = kb_layout::space::Spaces::new(&items, geometry);
+    let pos = |i: &Instance| spaces.convert(i.parent, here, i.pos);
+    let nodes = inst_of.values().map(|i| kb_layout::Node { id: i.id, pos: pos(i), pinned: i.id == center.id }).collect();
     let input = kb_layout::Input { nodes, edges, spacing };
     let radial = kb_layout::get("radial").expect("radial 布局已注册");
     let mut at: HashMap<Id, [f64; 2]> = radial.run(&input).into_iter().collect();
-    at.insert(center.id, center.pos);
+    at.insert(center.id, pos(center));
     Focus { at }
 }

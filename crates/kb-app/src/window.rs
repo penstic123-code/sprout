@@ -67,6 +67,8 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
         kb_theme::load(&[]).expect("内置主题")
     });
     let links = crate::chat::links::Links::new(engine.as_ref().map(|(_, f)| f.as_path()));
+    // 白板的 `[space]` 设置：和命令层同一份，打开时读一次（改了要重开，design/space-build.md「框的几何」）。
+    let space = crate::vault::space(engine.as_ref().map(|(_, f)| f.as_path()));
     let ops = engine.map(|(e, folder)| {
         let (p, w) = (proxy.clone(), proxy.clone());
         Ops::spawn(
@@ -81,8 +83,9 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
         )
     });
     let close_at = close_after.map(|s| Instant::now() + Duration::from_secs_f64(s));
-    let mut app = App { feed, snap, files, theme, proxy, close_at, ops, pending: 0, settle: None, live: None, pane: ChatPane { links, ..ChatPane::default() }, bar: Bar::default(), edges: EdgeBar::default(), ink: InkBar::default(), sketch: Sketcher::default() };
+    let mut app = App { feed, snap, files, theme, space, proxy, close_at, ops, pending: 0, settle: None, live: None, pane: ChatPane { links, ..ChatPane::default() }, bar: Bar::default(), edges: EdgeBar::default(), ink: InkBar::default(), sketch: Sketcher::default() };
     app.bar.notice = notice.map(|n| (n, Instant::now()));
+    app.bar.spot.space = Some(space);
     // 打开时读最近的会话、准备 AI（命令线程上做）。
     app.send(Request::Open(None));
     el.run_app(&mut app).expect("运行失败");
@@ -96,6 +99,7 @@ struct App {
     snap: Arc<Snapshot>,
     files: Files,
     theme: Theme,
+    space: kb_scene::space::Config,
     proxy: EventLoopProxy<Changed>,
     close_at: Option<Instant>,
     ops: Option<Ops>,
@@ -151,7 +155,7 @@ impl ApplicationHandler<Changed> for App {
         kb_theme::watch(self.files.layers.clone(), move || {
             let _ = proxy.send_event(Changed::Theme);
         });
-        let board = Board::new(&self.theme, view.zoom).background();
+        let board = Board::new(&self.theme, view.zoom, self.space).background();
         self.live = Some(Live {
             cull: Latest::default(),
             egui: Egui::new(&window),

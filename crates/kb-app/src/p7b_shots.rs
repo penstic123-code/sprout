@@ -60,7 +60,7 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
 
 /// 鼠标停在第一条建议线的中点：白板画一帧，再按这一帧的线摆按钮。
 fn hover(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, v: Viewport, size: (u32, u32, f64), name: &str) {
-    let mut board = Board::new(theme, v.zoom);
+    let mut board = Board::new(theme, v.zoom, crate::vault::space(None));
     board.frame(snap, &v, theme, &plain(None), 0.0);
     let Some(line) = board.suggestion_lines().iter().find(|l| board.top(l.mid()).is_none() && inside(l.mid(), size)).cloned() else {
         eprintln!("{name}：视野里没有不压在卡上的建议线");
