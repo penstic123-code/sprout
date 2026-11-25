@@ -215,7 +215,7 @@ impl Spaces {
     }
 
     /// 合并连线和真实的线：每条关系两头取节点的第一个实例，往上找两边最近的共同空间；
-    /// 两头都是那个空间的直接子项就是真实的线，否则在那里合成（子项, 子项）一条。一头是另一头的祖先（框和它里面的卡）不画：放进框就表示属于。
+    /// 两头都是那个空间的直接子项就是真实的线（两头都是框的除外，并进框间的合并线），否则在那里合成（子项, 子项）一条。一头是另一头的祖先（框和它里面的卡）不画：放进框就表示属于。
     fn connect(&mut self, snap: &Snapshot, theme: &Theme) {
         let chain = |mut x: usize| {
             let mut v = Vec::new();
@@ -244,7 +244,8 @@ impl Spaces {
             if x == y {
                 continue;
             }
-            if x == a && y == b {
+            // 两头都是框：框间的直接关系和里面卡的关系并进同一条合并线（条数加一），不再另画一条真实的线。
+            if x == a && y == b && !(self.items[a].frame.is_some() && self.items[b].frame.is_some()) {
                 lines.push((s, Line { rel, a, b, style }));
             } else {
                 merged.entry((s, x.min(y), x.max(y))).or_default().push(rel);
