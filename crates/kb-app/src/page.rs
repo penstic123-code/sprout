@@ -1,7 +1,7 @@
 //! 页面接口：窗口外壳（window.rs）把事件和每一帧交给当前页面；`pages` 是那张页面表。白板是唯一的页面（board_page.rs）。
 //! 页面拿到的共用部分（快照、主题、发给命令线程的口子、窗口那一份）由外壳持有，每次调用借给页面（`Cx`）。
 
-use std::{path::Path, sync::Arc};
+use std::sync::Arc;
 
 use kb_domain::Snapshot;
 use kb_scene::space::Config;
@@ -45,9 +45,9 @@ pub trait Page {
     fn wants_board(&self) -> bool;
 }
 
-/// 页面表：打开时建好，第一个是打开时的页面。folder：知识库文件夹（假数据时没有）；notice：打开时的一句状态。
-pub fn pages(folder: Option<&Path>, notice: Option<String>) -> Vec<Box<dyn Page>> {
-    vec![Box::new(BoardPage::new(folder, notice))]
+/// 页面表：打开时建好，第一个是打开时的页面。notice：打开时的一句状态。
+pub fn pages(notice: Option<String>) -> Vec<Box<dyn Page>> {
+    vec![Box::new(BoardPage::new(notice))]
 }
 
 /// 发给命令线程的口子；假数据（没有知识库）时 ops 是 None，什么也不发。

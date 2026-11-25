@@ -2,7 +2,7 @@
 //! 主题的分层合并也用同一个 `merge`，所以"后者盖前者、表递归合并"全程序只有一条规则。
 //! 只管 TOML 树，不认识具体字段：各 crate 自己把合并好的树转成自己的类型。
 
-use std::{fs, path::Path};
+use std::{fs, io, path::Path};
 
 use toml::{Table, Value};
 
@@ -21,25 +21,33 @@ pub fn merge(base: &mut Table, over: Table) {
     }
 }
 
+/// 读知识库的 `settings.toml`：只有"文件不存在"才算没有；读不了（权限、被占用）是错，不能悄悄当成全默认再被下一次 `set` 覆盖掉。
+fn read(vault: &Path) -> Result<Option<Table>, String> {
+    match fs::read_to_string(vault.join(FILE)) {
+        Ok(text) => text.parse().map(Some).map_err(|e| format!("{FILE} 读不懂：{e}")),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("{FILE} 读不了：{e}")),
+    }
+}
+
 /// 默认值 + 知识库的 `settings.toml`（没有这个文件就全用默认；vault 为 None 也是）。
 pub fn load(defaults: &str, vault: Option<&Path>) -> Result<Table, String> {
     let mut all: Table = defaults.parse().map_err(|e| format!("默认设置坏了：{e}"))?;
-    if let Some(text) = vault.and_then(|v| fs::read_to_string(v.join(FILE)).ok()) {
-        merge(&mut all, text.parse().map_err(|e| format!("{FILE} 读不懂：{e}"))?);
+    if let Some(file) = vault.map(read).transpose()?.flatten() {
+        merge(&mut all, file);
     }
     Ok(all)
 }
 
 /// 只改知识库 `settings.toml` 里的一项（path 是表名一路下去，最后一个是键），其余原样保留；注释会丢。
+/// 先写临时文件再改名：中途崩溃留下的是旧文件或新文件，不会是写了一半的。
 pub fn set(vault: &Path, path: &[&str], value: Value) -> Result<(), String> {
-    let file = vault.join(FILE);
-    let mut all: Table = match fs::read_to_string(&file) {
-        Ok(text) => text.parse().map_err(|e| format!("{FILE} 读不懂：{e}"))?,
-        Err(_) => Table::new(),
-    };
+    let mut all = read(vault)?.unwrap_or_default();
     let over = path.iter().rev().fold(value, |inner, key| Value::Table(Table::from_iter([(key.to_string(), inner)])));
     if let Value::Table(t) = over {
         merge(&mut all, t);
     }
-    fs::write(&file, toml::to_string(&all).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    let tmp = vault.join(format!("{FILE}.tmp"));
+    fs::write(&tmp, toml::to_string(&all).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    fs::rename(&tmp, vault.join(FILE)).map_err(|e| e.to_string())
 }

@@ -5,6 +5,8 @@
 use std::{path::PathBuf, sync::Arc};
 
 use kb_ai::{Chat, ModelProvider, Settings, TurnHandle, providers, secret};
+
+use crate::settings::Settings as AppSettings;
 use kb_command::Engine;
 use kb_domain::{Id, Message, Session};
 use kb_scene::ui::Proposed;
@@ -51,6 +53,8 @@ pub struct Ai {
     /// 一轮里每来一个事件就叫醒界面。
     wake: Arc<dyn Fn() + Send + Sync>,
     vault: PathBuf,
+    /// 命令线程唯一的一份设置（`settings()` / `reload()`）。
+    settings: Arc<AppSettings>,
     chat: Option<Arc<Chat>>,
     info: AiInfo,
 }
@@ -60,13 +64,26 @@ const TITLE_CHARS: usize = 20;
 
 impl Ai {
     pub fn new(engine: Arc<Engine>, vault: PathBuf, wake: Arc<dyn Fn() + Send + Sync>) -> Self {
-        let mut ai = Self { engine, wake, vault, chat: None, info: AiInfo::default() };
+        let settings = Arc::new(AppSettings::load(None).expect("默认设置"));
+        let mut ai = Self { engine, wake, vault, settings, chat: None, info: AiInfo::default() };
         ai.rebuild();
         ai
     }
 
     pub fn info(&self) -> AiInfo {
         self.info.clone()
+    }
+
+    /// 此刻的设置（命令线程唯一的一份）：定时器直接用，界面经 `Reply::Opened` 拿到同一个 `Arc`。
+    pub fn settings(&self) -> Arc<AppSettings> {
+        self.settings.clone()
+    }
+
+    /// 从盘上重读设置，成功就换掉手里这份；设置只在启动和我们自己写完之后读，别处都用 `settings()`。
+    fn reload(&mut self) -> Result<Arc<AppSettings>, String> {
+        let s = Arc::new(AppSettings::load(Some(&self.vault))?);
+        self.settings = s.clone();
+        Ok(s)
     }
 
     /// 按此刻的设置和密钥重建；出错时 chat 为 None，原因记在 info.error。
@@ -76,10 +93,10 @@ impl Ai {
             None
         });
         let key_tail = key.as_deref().map(|k| k.chars().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect());
-        let built = Settings::load(Some(&self.vault)).and_then(|s| {
-            let (provider, fake) = make_provider(&s, key.is_some(), false)?;
-            let chat = Chat::new(self.engine.clone(), provider, &s)?;
-            Ok((chat, fake, s.claude.model.clone(), s.claude.choices.clone(), s.organize.time.clone()))
+        let built = self.reload().and_then(|s| {
+            let (provider, fake) = make_provider(&s.ai, key.is_some(), false)?;
+            let chat = Chat::new(self.engine.clone(), provider, &s.ai)?;
+            Ok((chat, fake, s.ai.claude.model.clone(), s.ai.claude.choices.clone(), s.ai.organize.time.clone()))
         });
         self.info = match built {
             Ok((chat, fake, model, choices, organize)) => {
@@ -110,12 +127,15 @@ impl Ai {
         kb_ai::waiting(&self.engine).into_iter().map(|w| Proposed { key: (w.message, w.index), members: w.circle }).collect()
     }
 
-    /// 整理时间写进知识库的 settings.toml；定时器每次检查都重读设置，不用重建。
+    /// 整理时间写进知识库的 settings.toml 后重读；定时器用的就是这份，不用重建聊天。
     pub fn set_organize(&mut self, time: &str) -> AiInfo {
         if let Err(e) = Settings::save_organize(&self.vault, time) {
             eprintln!("存不了整理时间：{e}");
         }
-        self.info.organize = Settings::load(Some(&self.vault)).map(|s| s.organize.time).unwrap_or_else(|_| time.to_string());
+        match self.reload() {
+            Ok(s) => self.info.organize = s.ai.organize.time.clone(),
+            Err(e) => eprintln!("读不了设置：{e}"),
+        }
         self.info()
     }
 
