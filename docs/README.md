@@ -15,6 +15,7 @@ Knowledge Engine：左边 AI 聊天，右边空间白板知识库。读者：AI 
 | 手绘：画笔、形状辅助、贴纸、AI 画画 | [design/ink.md](design/ink.md) |
 | 加组件、命令、布局、模型要改哪些文件；四个 trait | [design/extending.md](design/extending.md) |
 | 聊天和 AI | [design/chat-ai.md](design/chat-ai.md) |
+| 省 token：提示缓存、长对话压缩、工具结果统一出口和短编号、按任务选模型、要点和用量统计 | [design/tokens.md](design/tokens.md) |
 | 检索（RAG） | [design/retrieval.md](design/retrieval.md) |
 | 自动整理 | [design/organize.md](design/organize.md) |
 | 卡片属性（frontmatter 普通字段）、按属性查询、存好的查询（今天） | [design/properties.md](design/properties.md) |
