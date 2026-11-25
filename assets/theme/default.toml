@@ -399,6 +399,9 @@ tree_space  = [150, 44]
 tree_gap    = 3
 tree_width  = 1
 tree_color  = "$ink2"
+# 弧线（关系弧线、合并线）细分：每段 arc_step 屏幕像素，段数夹在 arc_samples 之间（短线也够圆、长线不费）。
+arc_step    = 6
+arc_samples = [8, 64]
 # AI 提议、等用户确认的关系：同类型的颜色更淡、换成虚线。被拒绝的不画。
 [edge.status.suggested]
 alpha = 0.5
@@ -1151,7 +1154,7 @@ tall       = 33
 enter      = 1.15
 exit       = 0.35
 collapsed  = "stack"
-stack      = { back = "$card2", backs = 2, offset = [3, 4], spread = 0.035, turn = 1.4, pad = 14, name_min = 13, rule = { color = "$ink", width = 0.75 }, rule_gap = 6, more_text = "还有 {} 张", entry = { size = 11, weight = 400, color = "$ink", opacity = 1, line_height = 1.55, max_lines = 1, font = "$font_serif" }, more = { size = 10, weight = 400, color = "$red", opacity = 1, line_height = 1.55, max_lines = 1, font = "$font_serif" } }
+stack      = { back = "$card2", backs = 2, offset = [3, 4], spread = 0.035, turn = 1.4, pad = 14, name_min = 13, rule = { color = "$ink", width = 0.75 }, rule_gap = 6, more_text = "还有 {} 张", tiny = 3, entry = { size = 11, weight = 400, color = "$ink", opacity = 1, line_height = 1.55, max_lines = 1, font = "$font_serif" }, more = { size = 10, weight = 400, color = "$red", opacity = 1, line_height = 1.55, max_lines = 1, font = "$font_serif" } }
 
 # 整理提的新主题（待确认）：在成员外面圈一个淡虚线框，不填色；确认 / 拒绝是 [ui.proposal_*] 两个小字按钮。
 [frame.proposal]

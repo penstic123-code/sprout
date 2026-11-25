@@ -23,7 +23,9 @@ pub struct Pivot<'a> {
     pub tint: Option<&'a str>,
     pub paper: &'a NodeStyle,
     /// 收起时索引卡上列的子项标题（框里的顺序）；展开的框不用，给空。
-    pub entries: &'a [&'a str],
+    pub entries: &'a [usize],
+    /// 子项（entries 里的下标）→ 它的标题：只为画得下的那几行去取，不为整个框建表。
+    pub title: &'a dyn Fn(usize) -> &'a str,
     /// 纸的尺寸单位（一个样式单位多少屏幕像素）：纸边、影子按它，和旁边的卡一致；远到看不清时冻在看得清的那一点（board.rs）。
     pub unit: f32,
     pub opacity: f32,
@@ -65,8 +67,8 @@ fn outside(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, top: f32) {
 
 /// 收起的纸叠：B 是这张卡的纸盖满框的位置、后面压着几张整张的第二种纸，往右下错开一点、各自微微歪着；A 只有纸。
 /// 纸上是一张索引卡（名字、细墨线、子项标题、"还有 N 张"），跟着纸一起缩放。
-/// names：纸上的字另放一层（压在所有纸上面：名字远看会写出纸边，不被旁边后画的纸叠盖住）。
-pub fn closed(out: &mut Vec<Prim>, names: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
+/// 纸上的字和纸画在同一层（out）：悬停时纸叠挪到上层，字跟着走，不被留在下面。
+pub fn closed(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
     let s = &theme.frame.stack;
     let r = p.rect;
     let mut pen = Painter {
@@ -104,7 +106,7 @@ pub fn closed(out: &mut Vec<Prim>, names: &mut Vec<Prim>, p: &Pivot, theme: &The
     // 放得下几行就写几行，放不下的从下往上丢。名字不小于 name_min 屏幕像素：远看也读得出结构。
     // 比例按纸本身：这张纸此刻比卡片级的纸（paper.size）大小几倍——框在世界里比卡大，但收起后这张纸就是一张卡。
     let k = ((r[2] - r[0]) / p.paper.size[0]).min((r[3] - r[1]) / p.paper.size[1]);
-    index(names, p, theme, k, s.pad * k);
+    index(out, p, theme, k, s.pad * k);
 }
 
 /// 索引卡：名字、一条细墨线、子项标题一行一个，放不下的最后一行是"还有 N 张"。k 是样式单位到屏幕像素，pad 是内边距（屏幕像素）。
@@ -138,9 +140,9 @@ fn index(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, k: f32, pad: f32) {
     let fit = ((bottom - y) / line).floor().max(0.0) as usize;
     let total = p.entries.len();
     let shown = if total <= fit { total } else { fit.saturating_sub(1) };
-    let bars = e.size * k / p.dpr < theme.lod.tiny;
-    for name in &p.entries[..shown] {
-        put(out, name, e, [x, y], w, k, p.opacity, bars, theme);
+    let bars = e.size * k / p.dpr < s.tiny;
+    for &c in &p.entries[..shown] {
+        put(out, (p.title)(c), e, [x, y], w, k, p.opacity, bars, theme);
         y += line;
     }
     if shown < total && fit > 0 {

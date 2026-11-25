@@ -144,6 +144,8 @@ pub struct FrameStack {
     #[serde(deserialize_with = "crate::style::text_style")]
     pub more: crate::TextStyle,
     pub more_text: String,
+    /// 子项的字（entry、more 的字号）小到这么多屏幕像素（逻辑像素）就换成淡墨条：量的是正文小字，和卡片标题的 [lod] tiny 分开。
+    pub tiny: f32,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -505,6 +507,9 @@ pub struct Edges {
     pub tree_width: f32,
     pub tree_color: Rgba,
     pub bundle: Bundle,
+    /// 弧线（关系弧线、合并线）细分：每段多长（屏幕像素）、段数的 [下限, 上限]。
+    pub arc_step: f32,
+    pub arc_samples: [f32; 2],
     /// [edge.status.<名>]：关系状态（suggested……）盖在类型样式上的差异；confirmed 不用写。
     #[serde(default)]
     pub status: HashMap<String, EdgeStatus>,
