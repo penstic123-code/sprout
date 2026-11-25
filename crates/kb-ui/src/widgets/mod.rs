@@ -5,6 +5,7 @@ pub mod chat_list;
 mod divider;
 mod glyph;
 mod icon_button;
+mod link_preview;
 mod list;
 mod menu;
 mod panel;

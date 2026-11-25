@@ -1,17 +1,18 @@
 //! 整理第二步的材料（design/organize.md：连接之后是去重、过时、主题）：代码挑候选，AI 只做判断。
 //! - 卡片对：每张新卡（这轮开始时的草稿）取几张最近的卡（向量近邻 + 全文命中），标出标题和向量的相似度；
-//! - 主题：在确认边、引用边、包含边和高把握建议边上跑社区发现（kb-graph），和已有草稿主题按重叠对上号。
-//! 用户锁定（已确认）的主题，成员先从图里拿掉，所以锁定的分组不会被拆、被抢。
+//! - 主题：多层枢纽（pivot_map.rs，space.md 枢纽怎么来）里新长出、或者成员变了的枢纽，和已有草稿主题按重叠对上号。
+//! 用户的枢纽（已确认的主题、手建的包含）在分组时就固定，这里不提。
 //! 已经记成"待确认"还没点的，不再重复提。没有材料就返回 None，不请模型。
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use kb_command::{Engine, TOPIC_KIND};
-use kb_domain::{Block, Id, RelationKind, RelationStatus, Snapshot, Status};
-use kb_graph::{communities, match_topics, Existing, Proposal, TopicRules};
+use kb_domain::{Block, Id, RelationKind, Snapshot, Status};
+use kb_graph::{match_topics, Existing, Member, Proposal, TopicRules};
 use serde_json::{json, Value};
 
-use crate::settings::{OrganizeSettings, PairSettings, TopicSettings};
+use crate::pivot_map::{self, active};
+use crate::settings::{OrganizeSettings, PairSettings, PivotSettings, TopicSettings};
 
 /// 第二步开场白的第一行（下一行起是材料 JSON）；假模型靠它认出这是第二步，聊天栏只把这一行显示成淡字。
 pub const HEAD: &str = "第二步：去重、过时、主题";
@@ -41,19 +42,14 @@ impl Pending {
     }
 }
 
-pub fn build(engine: &Engine, fresh: &[Id], pending: &Pending, s: &OrganizeSettings) -> Option<String> {
+pub fn build(engine: &Engine, fresh: &[Id], pending: &Pending, s: &OrganizeSettings, p: &PivotSettings) -> Option<String> {
     let snap = engine.store().snapshot();
     let pairs = pairs(engine, &snap, fresh, pending, &s.pairs);
-    let topics = topics(&snap, pending, &s.topics);
+    let topics = topics(&snap, pending, &s.topics, p);
     if pairs.is_empty() && topics.is_empty() {
         return None;
     }
     Some(format!("{HEAD}\n{}", json!({ "pairs": pairs, "topics": topics })))
-}
-
-/// 参加整理的卡：不是主题卡，没被合并或取代。
-fn active(snap: &Snapshot, id: &Id) -> bool {
-    snap.nodes.get(id).is_some_and(|n| n.kind != TOPIC_KIND && !n.status.retired())
 }
 
 /// 标题相似度：字的二元组的 Dice 系数（不分大小写、不看空白）；一个字的标题只比相等。
@@ -97,26 +93,25 @@ fn pairs(engine: &Engine, snap: &Snapshot, fresh: &[Id], pending: &Pending, s: &
     out
 }
 
-fn topics(snap: &Snapshot, pending: &Pending, s: &TopicSettings) -> Vec<Value> {
+/// 每个枢纽一条提议：新的主题枢纽（AI 起名）、新的中心卡枢纽（`hub`：这张卡自己收下其余成员）、草稿主题成员变化太大。
+/// 下属里有还没建出来的新枢纽，就等下属确认后下一轮再提：一天往上长一层，提议里只出现已有的 id。
+fn topics(snap: &Snapshot, pending: &Pending, s: &TopicSettings, p: &PivotSettings) -> Vec<Value> {
+    let map = pivot_map::build(snap, p);
+    let draft = |id: &Id| snap.nodes.get(id).is_some_and(|n| n.kind == TOPIC_KIND && n.status == Status::Draft);
+    let mut clusters: Vec<Vec<Id>> = Vec::new();
+    let mut hubs: HashMap<BTreeSet<Id>, Id> = HashMap::new();
+    for pv in map.pivots.iter().filter(|pv| pv.old.is_none_or(|o| draft(&o))) {
+        let Some(mut members) = pv.members.iter().map(|m| match m { Member::Card(c) => Some(*c), Member::Pivot(q) => map.pivots[*q].old }).collect::<Option<Vec<Id>>>() else { continue };
+        members.sort();
+        if let (None, Some(c)) = (pv.old, pv.centre) {
+            hubs.insert(members.iter().copied().collect(), c);
+        }
+        clusters.push(members);
+    }
     let contains = |t: Id| snap.relations.iter().filter(move |r| r.from == t && r.kind == RelationKind::Contains).map(|r| r.to);
-    let all_topics = snap.nodes.values().filter(|n| n.kind == TOPIC_KIND && !n.status.retired());
-    let locked: HashSet<Id> = all_topics.clone().filter(|t| t.status == Status::Confirmed).flat_map(|t| contains(t.id)).collect();
-    let nodes: Vec<Id> = snap.nodes.keys().copied().filter(|id| active(snap, id) && !locked.contains(id)).collect();
-    let inside: HashSet<Id> = nodes.iter().copied().collect();
-    let edges: Vec<(Id, Id, f64)> = snap
-        .relations
-        .iter()
-        .filter(|r| inside.contains(&r.from) && inside.contains(&r.to))
-        .filter_map(|r| match r.status {
-            RelationStatus::Confirmed => Some((r.from, r.to, 1.0)),
-            RelationStatus::Suggested if r.confidence() >= s.suggested_min => Some((r.from, r.to, r.confidence() as f64)),
-            _ => None,
-        })
-        .collect();
-    let clusters = communities(&nodes, &edges, s.resolution);
-    let mut drafts: Vec<Existing> = all_topics.filter(|t| t.status == Status::Draft).map(|t| Existing { id: t.id, members: contains(t.id).filter(|m| inside.contains(m)).collect() }).collect();
+    let mut drafts: Vec<Existing> = snap.nodes.values().filter(|n| draft(&n.id)).map(|t| Existing { id: t.id, members: contains(t.id).collect() }).collect();
     drafts.sort_by_key(|e| e.id);
-    let rules = TopicRules { min_size: s.min_size, keep: s.keep, rewrite: s.rewrite };
+    let rules = TopicRules { min_size: p.min_size, keep: s.keep, rewrite: s.rewrite };
     let card = |id: &Id| json!({ "id": id, "title": snap.nodes[id].title });
     match_topics(&clusters, &drafts, &rules)
         .into_iter()
@@ -125,11 +120,14 @@ fn topics(snap: &Snapshot, pending: &Pending, s: &TopicSettings) -> Vec<Value> {
                 Proposal::New { members } => (None, members),
                 Proposal::Update { topic, members } => (Some(topic), members),
             };
+            let hub = topic.is_none().then(|| hubs.get(&members.iter().copied().collect()).copied()).flatten();
+            // 中心卡自己不算成员（它收下其余的）。
+            let members: Vec<Id> = members.into_iter().filter(|m| Some(*m) != hub).collect();
             if pending.topics.contains(&members.iter().copied().collect()) {
                 return None;
             }
             let title = topic.map(|t| snap.nodes[&t].title.clone());
-            Some(json!({ "topic": topic, "title": title, "members": members.iter().map(card).collect::<Vec<_>>() }))
+            Some(json!({ "topic": topic, "title": title, "hub": hub.map(|h| card(&h)), "members": members.iter().map(card).collect::<Vec<_>>() }))
         })
         .collect()
 }

@@ -14,7 +14,7 @@ use std::{
 
 use kb_command::Engine;
 use kb_domain::{Id, Snapshot};
-use kb_scene::{Board, Ui, Viewport};
+use kb_scene::{Board, Ui, Viewport, cull::Cull};
 use kb_store::Feed;
 use kb_theme::Theme;
 use winit::{
@@ -35,6 +35,7 @@ use crate::{
     sketch::{Done, Sketcher},
     egui_layer::Egui,
     interact::{Action, Interact},
+    background::Latest,
     ops::{Ops, Reply, Request},
     surface::Surface,
     themes::Files,
@@ -65,6 +66,7 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
         eprintln!("主题有错，用内置主题: {e}");
         kb_theme::load(&[]).expect("内置主题")
     });
+    let links = crate::chat::links::Links::new(engine.as_ref().map(|(_, f)| f.as_path()));
     let ops = engine.map(|(e, folder)| {
         let (p, w) = (proxy.clone(), proxy.clone());
         Ops::spawn(
@@ -79,7 +81,7 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
         )
     });
     let close_at = close_after.map(|s| Instant::now() + Duration::from_secs_f64(s));
-    let mut app = App { feed, snap, files, theme, proxy, close_at, ops, pending: 0, settle: None, live: None, pane: ChatPane::default(), bar: Bar::default(), edges: EdgeBar::default(), ink: InkBar::default(), sketch: Sketcher::default() };
+    let mut app = App { feed, snap, files, theme, proxy, close_at, ops, pending: 0, settle: None, live: None, pane: ChatPane { links, ..ChatPane::default() }, bar: Bar::default(), edges: EdgeBar::default(), ink: InkBar::default(), sketch: Sketcher::default() };
     app.bar.notice = notice.map(|n| (n, Instant::now()));
     // 打开时读最近的会话、准备 AI（命令线程上做）。
     app.send(Request::Open(None));
@@ -115,6 +117,8 @@ struct Live {
     window: Arc<Window>,
     surface: Surface,
     board: Board,
+    /// 白板裁剪缓存的后台重建（换级、换层、聚焦、新快照时，一万节点几十毫秒，不能落在一帧里）。
+    cull: Latest<Cull>,
     view: Viewport,
     egui: Egui,
     cursor: Option<[f64; 2]>,
@@ -147,8 +151,9 @@ impl ApplicationHandler<Changed> for App {
         kb_theme::watch(self.files.layers.clone(), move || {
             let _ = proxy.send_event(Changed::Theme);
         });
-        let board = Board::new(&self.theme, view.zoom);
+        let board = Board::new(&self.theme, view.zoom).background();
         self.live = Some(Live {
+            cull: Latest::default(),
             egui: Egui::new(&window),
             window,
             surface,
@@ -184,9 +189,7 @@ impl ApplicationHandler<Changed> for App {
                 self.pending -= 1;
                 self.snap = self.feed.load_full();
                 self.bar.spot.refresh(&self.snap, &self.theme);
-                if self.pending == 0 {
-                    self.settle = None;
-                }
+                // 预览偏移（settle）留到白板真画上新快照为止，在 redraw 里清（缓存在后台重建，晚几帧）。
                 match reply {
                     Reply::Created(Some(inst)) => {
                         self.start_edit(inst);
@@ -481,6 +484,16 @@ impl App {
         let (out, send_key, bar_out, new_card) = {
             let Some(l) = self.live.as_mut() else { return };
             let now = l.start.elapsed().as_secs_f64();
+            // 换上后台做好的白板缓存（旧的送回后台释放）、聚焦排好的一圈。
+            if let Some(c) = l.cull.take()
+                && let Some(old) = l.board.install(c)
+            {
+                l.cull.discard(old);
+            }
+            if self.pending == 0 && l.board.rev() >= Some(self.snap.rev) {
+                self.settle = None;
+            }
+            self.bar.spot.poll();
             let pane = &mut self.pane;
             // 拖动、框选时不算悬停，免得一路掠过的卡片都闪一下；鼠标在聊天栏上时也不算。
             let bar = &mut self.bar;
@@ -499,12 +512,18 @@ impl App {
                 focus: bar.spot.view(),
                 sketch: self.sketch.live.as_ref(),
             };
+            let reduced = crate::os_motion::reduced();
+            l.board.set_reduced_motion(reduced);
             let frame = l.board.frame(&self.snap, &l.view, &self.theme, &ui, now);
+            if let Some(job) = l.board.take_job() {
+                l.cull.submit(move || job.run());
+            }
             let dpr = l.view.dpr as f32;
 
             // 聊天栏：kb-ui 画在白板上面。
             let input = l.uin.take();
             let mut st = std::mem::take(&mut pane.ui);
+            st.set_reduced(reduced);
             let mut chat_ui = kb_ui::Ui::new(&self.theme, &mut st, &input, dpr, now);
             let fields = pane.frame(&mut chat_ui, &self.snap, &self.theme, [l.view.size[0] as f32, l.view.size[1] as f32], dpr);
             let out = chat_ui.finish();
@@ -512,6 +531,7 @@ impl App {
 
             // 右上角的工具条：另一份 kb-ui 状态，和聊天栏互不干扰。
             let mut bst = std::mem::take(&mut bar.ui);
+            bst.set_reduced(reduced);
             let mut bar_ui = kb_ui::Ui::new(&self.theme, &mut bst, &input, dpr, now);
             let can_focus = l.gesture.selected.len() == 1;
             let query_rect = bar.frame(&mut bar_ui, &self.theme, [l.view.size[0] as f32, l.view.size[1] as f32], dpr, can_focus);
@@ -520,6 +540,7 @@ impl App {
 
             // 建议线上的确认 / 拒绝：又一份 kb-ui 状态，按这一帧画出来的线放。
             let mut est = std::mem::take(&mut self.edges.ui);
+            est.set_reduced(reduced);
             let mut edge_ui = kb_ui::Ui::new(&self.theme, &mut est, &input, dpr, now);
             self.edges.frame(&mut edge_ui, &self.theme, &l.board, free, dpr);
             let edge_out = edge_ui.finish();
@@ -527,6 +548,7 @@ impl App {
 
             // 左下角的手绘工具：再一份 kb-ui 状态。
             let mut ist = std::mem::take(&mut self.ink.ui);
+            ist.set_reduced(reduced);
             let mut ink_ui = kb_ui::Ui::new(&self.theme, &mut ist, &input, dpr, now);
             self.ink.frame(&mut ink_ui, &self.theme, side, [l.view.size[0] as f32, l.view.size[1] as f32], dpr, &self.sketch);
             let ink_out = ink_ui.finish();
@@ -557,7 +579,8 @@ impl App {
             list.items.extend(ink_out.list.items.iter().cloned());
             l.surface.present(&list, egui);
             l.next_repaint = again.map(|d| Instant::now() + d);
-            if frame.animating || out.animating || bar_out.animating || edge_out.animating || ink_out.animating || again.is_some_and(|d| d.is_zero()) {
+            // 预览、聚焦在后台算着时也继续画，算好那帧换上。
+            if frame.animating || pane.previews.busy() || self.bar.spot.busy() || out.animating || bar_out.animating || edge_out.animating || ink_out.animating || again.is_some_and(|d| d.is_zero()) {
                 l.window.request_redraw();
             }
             if done {
@@ -608,6 +631,7 @@ impl App {
             match it {
                 Intent::Send(req) => _ = self.send(req),
                 Intent::Focus(region) => self.focus_region(region),
+                Intent::Jump(node) => self.jump(node),
             }
         }
         if let (true, Some(l)) = (any, &self.live) {

@@ -34,7 +34,7 @@ pub fn files(vault: &Path) -> BTreeMap<String, Vec<u8>> {
 
 pub fn note(id: u128, title: &str, body: &str, relations: Vec<(RelationKind, u128)>) -> Note {
     let relations = relations.into_iter().map(|(kind, to)| Relation::new(Id(id), Id(to), kind)).collect();
-    Note { node: Node { id: Id(id), kind: "note".into(), status: Status::Draft, title: title.into(), body: body.into() }, relations }
+    Note { node: Node { id: Id(id), kind: "note".into(), status: Status::Draft, title: title.into(), body: body.into(), aliases: vec![] }, relations }
 }
 
 pub fn op(id: &str, changes: Vec<Change>) -> Operation {

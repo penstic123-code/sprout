@@ -1,6 +1,7 @@
 //! 命令行：`kb <知识库文件夹> [命令 [名=值 ...]]`，走和界面、AI 同一套命令层（plan.md 4）。
 //! 值能当 JSON 读就当 JSON（数字、数组），否则当文字；整个参数也可以是一个 JSON 对象。
-//! 不写命令就列出所有命令和参数格式。`organize [--model claude]` 立刻跑一次每日整理。`chat "一句话" [--model claude]` 跑一轮 AI 对话（默认假模型）。
+//! 不写命令就列出所有命令和参数格式。`organize [--model claude]` 立刻跑一次每日整理。
+//! `pivots [--json]` 导出多层枢纽（space.md 交换格式）；`synth [cards=10000]` 往空文件夹里写一个假库。`chat "一句话" [--model claude]` 跑一轮 AI 对话（默认假模型）。
 //! `kb key set` / `kb key clear`：存 / 清 API 密钥（Windows 凭据管理器，不属于某个知识库，所以不写文件夹）。
 
 use std::{path::Path, process::ExitCode, sync::Arc};
@@ -9,6 +10,8 @@ mod chat;
 mod help;
 mod key;
 mod organize;
+mod pivots;
+mod synth;
 
 use kb_command::{Ctx, Engine};
 use kb_domain::Actor;
@@ -48,6 +51,8 @@ fn run() -> Result<(), String> {
     match command {
         Some("chat") => chat::run(dir, engine, &argv[2..]),
         Some("organize") => organize::run(dir, engine, &argv[2..]),
+        Some("pivots") => pivots::run(dir, engine, &argv[2..]),
+        Some("synth") => synth::run(&engine, parse_args(&argv[2..])?),
         None => {
             print!("{}", help::text(&engine.commands()));
             Ok(())

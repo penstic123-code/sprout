@@ -33,7 +33,7 @@ fn organize_twice_is_stable_rejections_stick_and_undo_is_one() {
     let session = || engine.store().sessions().unwrap().into_iter().find(|s| s.title == SESSION_TITLE).unwrap().id;
 
     // 第一次：草稿转正、提一条建议；合并和两个主题记成待确认，没执行。
-    let r1 = organize(engine.clone(), Arc::new(FakeOrganize), &settings).unwrap();
+    let r1 = organize(engine.clone(), Arc::new(FakeOrganize), &settings, &std::sync::atomic::AtomicBool::new(false)).unwrap();
     assert_eq!((r1.confirmed, r1.suggested, r1.held), (7, 1, 3), "{}", r1.summary);
     let snap = engine.store().snapshot();
     assert!(!snap.nodes.values().any(|n| n.kind == "topic" || n.status.retired()));
@@ -57,7 +57,7 @@ fn organize_twice_is_stable_rejections_stick_and_undo_is_one() {
 
     // 第二次：结构稳定，什么都不改、什么都不提。
     let before = engine.store().snapshot();
-    let r2 = organize(engine.clone(), Arc::new(FakeOrganize), &settings).unwrap();
+    let r2 = organize(engine.clone(), Arc::new(FakeOrganize), &settings, &std::sync::atomic::AtomicBool::new(false)).unwrap();
     assert_eq!((r2.ops.len(), r2.held), (0, 0), "{}", r2.summary);
     assert_eq!(engine.store().snapshot().nodes, before.nodes);
 
@@ -66,7 +66,7 @@ fn organize_twice_is_stable_rejections_stick_and_undo_is_one() {
         engine.exec("patch", json!({ "node": id, "status": "draft" }), &user).unwrap();
     }
     let before = engine.store().snapshot();
-    let r3 = organize(engine.clone(), Arc::new(FakeOrganize), &settings).unwrap();
+    let r3 = organize(engine.clone(), Arc::new(FakeOrganize), &settings, &std::sync::atomic::AtomicBool::new(false)).unwrap();
     assert_eq!(r3.suggested, 0);
     let snap = engine.store().snapshot();
     let edge = |st| snap.relations.iter().filter(|r| r.from == s.from && r.to == s.to && r.status == st).count();

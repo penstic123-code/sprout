@@ -8,6 +8,7 @@ mod event;
 mod organize;
 mod organize_agenda;
 mod organize_due;
+mod pivot_map;
 mod provider;
 pub mod providers;
 pub mod secret;
@@ -20,6 +21,7 @@ pub use provider::{ModelError, ModelEvent, ModelProvider, Stop, ToolDef, TurnReq
 pub use organize::{organize, OrganizeReport, SESSION_TITLE};
 pub use organize_agenda::HEAD as AGENDA_HEAD;
 pub use organize_due::{due, last_run, mark_run};
+pub use pivot_map::{affinity, build as pivot_map, PivotMap};
 pub use session::{Chat, TurnHandle};
-pub use settings::{OrganizeSettings, Settings};
+pub use settings::{OrganizeSettings, PivotSettings, Settings};
 pub use tools::EMBED;

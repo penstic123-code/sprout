@@ -4,6 +4,7 @@ edition.workspace = true
 version.workspace = true
 publish.workspace = true
 
-# 只依赖 serde（plan.md 2.2）。
+# 只依赖 serde 和 aho-corasick（纯算法，标题自动链接用）。
 [dependencies]
 serde.workspace = true
+aho-corasick.workspace = true

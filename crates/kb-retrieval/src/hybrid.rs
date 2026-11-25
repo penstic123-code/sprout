@@ -132,7 +132,7 @@ mod tests {
     use super::*;
 
     fn node(n: u128) -> Node {
-        Node { id: Id(n), kind: "note".into(), status: Status::default(), title: format!("n{n}"), body: String::new() }
+        Node { id: Id(n), kind: "note".into(), status: Status::default(), title: format!("n{n}"), body: String::new(), aliases: vec![] }
     }
 
     fn rel(to: u128, status: RelationStatus, confidence: f32) -> Relation {

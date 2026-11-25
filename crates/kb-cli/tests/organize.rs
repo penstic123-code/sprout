@@ -21,7 +21,7 @@ fn organize_confirms_suggests_and_undoes_as_one() {
     let before = engine.store().snapshot();
     let settings = Settings::load(Some(&dir)).unwrap();
 
-    let r = organize(engine.clone(), Arc::new(FakeOrganize), &settings).unwrap();
+    let r = organize(engine.clone(), Arc::new(FakeOrganize), &settings, &std::sync::atomic::AtomicBool::new(false)).unwrap();
     assert_eq!(r.status, Status::Finished);
     assert_eq!((r.confirmed, r.suggested), (2, 1));
 

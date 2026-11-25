@@ -9,12 +9,14 @@ name = "kb-app"
 path = "src/main.rs"
 
 [dependencies]
+arc-swap.workspace = true
 kb-domain.workspace = true
 kb-theme.workspace = true
 kb-scene.workspace = true
 kb-render.workspace = true
 kb-ui.workspace = true
 kb-layout.workspace = true
+kb-settings.workspace = true
 kb-ai.workspace = true
 winit.workspace = true
 wgpu.workspace = true

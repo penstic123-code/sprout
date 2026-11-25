@@ -50,7 +50,7 @@ pub fn run(s: &mut Shooter, theme: &Theme) {
 
     // 每日整理：放几张草稿，跑一次整理（没有密钥时用的假整理模型），"整理"会话进会话列表，打开能看到摘要。
     crate::demo::drafts(&engine, &["随手记一", "随手记二", "随手记三"]);
-    kb_ai::organize(engine.clone(), Arc::from(providers::make("fake-organize", &settings).expect("整理假模型")), &settings).expect("整理");
+    kb_ai::organize(engine.clone(), Arc::from(providers::make("fake-organize", &settings).expect("整理假模型")), &settings, &std::sync::atomic::AtomicBool::new(false)).expect("整理");
     let sessions = engine.store().sessions().expect("会话");
     let organized = sessions.iter().find(|s| s.title == kb_ai::SESSION_TITLE).cloned().expect("整理会话");
     let messages = engine.store().messages(organized.id).expect("消息");
@@ -101,7 +101,7 @@ pub fn run(s: &mut Shooter, theme: &Theme) {
 }
 
 /// 画一张：先静止一帧，依次做 steps 里的改动（每步一帧），最后等过渡走完再取一帧。
-pub fn shoot(s: &mut Shooter, snap: &Snapshot, theme: &Theme, size: (u32, u32, f64), name: &str, pane: &mut ChatPane, steps: &[fn(&mut ChatPane)]) {
+pub fn shoot(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, size: (u32, u32, f64), name: &str, pane: &mut ChatPane, steps: &[fn(&mut ChatPane)]) {
     let view = s.view(size, 0.8);
     let dpr = size.2 as f32;
     let win = [size.0 as f32, size.1 as f32];

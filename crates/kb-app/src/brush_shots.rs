@@ -2,7 +2,7 @@
 //! AI 用 draw 命令画的批注（框、带手写字的箭头、贴纸、下划线）以及卡移动后批注跟着走。两种窗口大小、几个缩放级别。
 //! 笔迹只加在内存里的快照上（不写库）；AI 那几笔经命令层算出改动（Engine::preview_changes）再盖上去，和真的一样。
 
-use std::path::Path;
+use std::{path::Path, sync::Arc};
 
 use kb_command::{Ctx, Engine};
 use kb_domain::{Actor, Id, Snapshot, Stroke};
@@ -96,6 +96,8 @@ pub fn run(snap0: &Snapshot, engine: &Engine, files: &Files, dir: &Path) {
         i.pos = [i.pos[0] - 120.0, i.pos[1] + 90.0];
     }
 
+    // 截图器和白板都按 Arc 拿快照（背景裁剪线程共享同一份）。
+    let (s, ai, moved) = (Arc::new(s), Arc::new(ai), Arc::new(moved));
     let mut sh = Shooter::new(&s, dir);
     let view = |size: (u32, u32, f64), zoom: f64, at: [f64; 2]| {
         let mut v = Viewport { pan: [0.0, 0.0], zoom, dpr: size.2, size: [size.0 as f64, size.1 as f64] };

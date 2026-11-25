@@ -2419,6 +2419,7 @@ dependencies = [
 name = "kb-app"
 version = "0.1.0"
 dependencies = [
+ "arc-swap",
  "chrono",
  "egui",
  "egui-wgpu",
@@ -2430,6 +2431,7 @@ dependencies = [
  "kb-render",
  "kb-retrieval",
  "kb-scene",
+ "kb-settings",
  "kb-store",
  "kb-theme",
  "kb-ui",
@@ -2447,6 +2449,7 @@ dependencies = [
  "kb-ai",
  "kb-command",
  "kb-domain",
+ "kb-graph",
  "kb-retrieval",
  "kb-store",
  "serde_json",
@@ -2468,6 +2471,7 @@ dependencies = [
 name = "kb-domain"
 version = "0.1.0"
 dependencies = [
+ "aho-corasick",
  "serde",
 ]
 
@@ -2562,6 +2566,7 @@ dependencies = [
  "kb-domain",
  "kb-settings",
  "notify",
+ "rayon",
  "rusqlite",
  "serde",
  "serde_json",

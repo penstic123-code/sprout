@@ -1,12 +1,18 @@
 //! 聚焦（roadmap P6 包 ⑤）：选中一张卡按聚焦，相关的卡（一层或两层，可按关系类型筛选）临时排到它周围，
 //! 其余淡出、连线只画这一圈。临时位置只在这里（内存），从不写库；退出就回到快照里的位置。
 //! 聚焦中点另一张卡接着聚焦，压一层栈，"返回"弹回上一层。摆法交给 kb-layout 的 radial 布局。
+//! 找一圈要扫全部关系，在后台线程上排（background.rs）；排好之前照旧显示上一圈，界面每帧 `poll` 取结果。
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::{
+    collections::{BTreeSet, HashMap, HashSet},
+    sync::Arc,
+};
 
 use kb_domain::{Id, Instance, RelationKind, Snapshot};
 use kb_scene::ui::Focus;
-use kb_theme::Theme;
+use kb_theme::{Edges, Theme};
+
+use crate::background::Latest;
 
 /// 关系筛选：菜单上的字和主题里的关系名（None = 全部）。
 pub const FILTERS: [(&str, Option<&str>); 5] =
@@ -21,6 +27,10 @@ pub struct Spotlight {
     /// FILTERS 的下标。
     pub filter: usize,
     temp: Focus,
+    /// 后台排的结果（给哪个中心排的、排好的一圈）；None = 中心的实例没了，退出聚焦。
+    work: Latest<(Id, Option<Focus>)>,
+    /// 交了还没取回的排布数（界面据此继续画，结果到了那帧换上）。
+    waiting: usize,
 }
 
 impl Spotlight {
@@ -32,12 +42,41 @@ impl Spotlight {
         self.stack.last().copied()
     }
 
+    /// 第一圈排好之前不算聚焦（不然一帧里全部淡出）。
     pub fn view(&self) -> Option<&Focus> {
-        self.active().then_some(&self.temp)
+        (self.active() && !self.temp.at.is_empty()).then_some(&self.temp)
+    }
+
+    /// 取后台排好的一圈。
+    pub fn poll(&mut self) {
+        if let Some(done) = self.work.take() {
+            self.waiting = 0;
+            // 中心已经换了的（排的途中又点了别的、或退出了）不要。
+            let (center, focus) = Arc::unwrap_or_clone(done);
+            if self.center() == Some(center) {
+                match focus {
+                    Some(f) => self.temp = f,
+                    None => self.exit(),
+                }
+            }
+        }
+    }
+
+    /// 后台还在排。
+    pub fn busy(&self) -> bool {
+        self.waiting > 0
+    }
+
+    /// 等后台排完（基准量改前的做法用）。
+    pub fn wait(&mut self) {
+        while self.view().is_none() && self.active() {
+            std::thread::yield_now();
+            self.poll();
+        }
     }
 
     /// 聚焦到一张卡（聚焦中再点一张就压一层）。
-    pub fn enter(&mut self, inst: Id, snap: &Snapshot, theme: &Theme) {
+    pub fn enter(&mut self, inst: Id, snap: &Arc<Snapshot>, theme: &Theme) {
         if self.center() != Some(inst) {
             self.stack.push(inst);
         }
@@ -46,7 +85,7 @@ impl Spotlight {
     }
 
     /// 返回上一层；栈空了就是退出聚焦。
-    pub fn back(&mut self, snap: &Snapshot, theme: &Theme) {
+    pub fn back(&mut self, snap: &Arc<Snapshot>, theme: &Theme) {
         self.stack.pop();
         self.refresh(snap, theme);
     }
@@ -57,18 +96,22 @@ impl Spotlight {
     }
 
     /// 按当前中心、层数、筛选重新排（层数、筛选变了，或者快照换了）。中心的实例没了就退出。
-    pub fn refresh(&mut self, snap: &Snapshot, theme: &Theme) {
+    pub fn refresh(&mut self, snap: &Arc<Snapshot>, theme: &Theme) {
         let Some(center) = self.center() else { return self.exit() };
-        let Some(c) = snap.instances.iter().find(|i| i.id == center) else { return self.exit() };
-        self.temp = arrange(c, snap, theme, self.depth, FILTERS[self.filter].1);
+        let (snap, edge, spacing, depth, filter) = (snap.clone(), theme.edge.clone(), theme.layout.spacing, self.depth, FILTERS[self.filter].1);
+        self.waiting += 1;
+        self.work.submit(move || {
+            let c = snap.instances.iter().find(|i| i.id == center);
+            (center, c.map(|c| arrange(c, &snap, &edge, spacing, depth, filter)))
+        });
     }
 }
 
 /// 从中心节点沿关系走 depth 层，每个节点取一个实例（优先和中心同一个区域的），交给 radial 布局排开。
-fn arrange(center: &Instance, snap: &Snapshot, theme: &Theme, depth: usize, filter: Option<&str>) -> Focus {
+fn arrange(center: &Instance, snap: &Snapshot, edge: &Edges, spacing: f64, depth: usize, filter: Option<&str>) -> Focus {
     let rels: Vec<_> = snap.relations.iter().filter(|r| r.live() && filter.is_none_or(|f| r.kind.theme_key() == f)).collect();
     let mut reached: HashSet<Id> = [center.node].into();
-    let mut ring = vec![center.node];
+    let mut ring: HashSet<Id> = [center.node].into();
     for _ in 0..depth {
         let next: Vec<Id> = rels
             .iter()
@@ -101,12 +144,12 @@ fn arrange(center: &Instance, snap: &Snapshot, theme: &Theme, depth: usize, filt
                 RelationKind::Semantic(t) => Some(t.as_str()),
                 _ => None,
             };
-            let weight = theme.edge.style(r.kind.theme_key(), sub).map_or(1.0, |s| s.weight as f64);
+            let weight = edge.style(r.kind.theme_key(), sub).map_or(1.0, |s| s.weight as f64);
             Some(kb_layout::Edge { a: a.id, b: b.id, weight, lane: lane[&lane_name(&r.kind)] })
         })
         .collect();
     let nodes = inst_of.values().map(|i| kb_layout::Node { id: i.id, pos: i.pos, pinned: i.id == center.id }).collect();
-    let input = kb_layout::Input { nodes, edges, spacing: theme.layout.spacing };
+    let input = kb_layout::Input { nodes, edges, spacing };
     let radial = kb_layout::get("radial").expect("radial 布局已注册");
     let mut at: HashMap<Id, [f64; 2]> = radial.run(&input).into_iter().collect();
     at.insert(center.id, center.pos);

@@ -41,7 +41,7 @@ impl Command for Create {
             return Err("标题不能为空，类型只能是字母数字下划线".into());
         }
         let id = new_id();
-        let node = Node { id, kind: a.kind, status: a.status, title: a.title, body: a.body };
+        let node = Node { id, kind: a.kind, status: a.status, title: a.title, body: a.body, aliases: vec![] };
         Ok(Plan::write(vec![Change::Note { before: None, after: Some(Note { node, relations: vec![] }) }], json!({ "id": id })))
     }
 }

@@ -15,5 +15,5 @@
   - 写的是同一件事：用 `merge`，`keep` 留内容更全或更早的那张，`drop` 是另一张。`likely_duplicate` 只是提示，以内容为准。
   - 新卡和旧卡矛盾，或者明显取代了旧卡（比如新版本、改了主意）：用 `supersede`，`old` 是旧卡，`new` 是新卡。
   - 只是相关：什么都不做。
-- `topics`：一组互相连着的卡。`topic` 为空是新主题：用 `propose_topic` 起一个几个字的名字（`title`），写一两句概要（`summary`），`members` 照抄这组的 id。`topic` 不为空是已有主题成员变了：同样调 `propose_topic`，写上 `topic`，名字不用写，概要按新成员改。这组卡实在没有共同点就跳过。
+- `topics`：一组互相连着的卡。`topic` 为空是新主题：用 `propose_topic` 起一个几个字的名字（`title`），写一两句概要（`summary`），`members` 照抄这组的 id。`topic` 不为空是已有主题成员变了：同样调 `propose_topic`，写上 `topic`，名字不用写，概要按新成员改。`hub` 不为空是这组卡都连着那一张卡：调 `propose_topic`，`topic` 写那张卡的 id，`members` 照抄，不用起名和概要。成员里可能有主题（上一层的枢纽），照样抄。这组卡实在没有共同点就跳过。
 - 这三个命令不会立刻执行，会记成“待确认”交给用户。最后用一两句说你提了什么。

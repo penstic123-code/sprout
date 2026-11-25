@@ -42,6 +42,7 @@ kb-ai = { path = "crates/kb-ai" }
 kb-retrieval = { path = "crates/kb-retrieval" }
 kb-settings = { path = "crates/kb-settings" }
 # 外部（P0 实验 8.1 实测锁定）
+aho-corasick = "=1.1.5"
 winit = "=0.30.13"
 wgpu = "=30.0.2"
 vello = "=0.12.0"

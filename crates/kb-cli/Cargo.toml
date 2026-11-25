@@ -14,4 +14,5 @@ kb-store.workspace = true
 kb-retrieval.workspace = true
 kb-command.workspace = true
 kb-ai.workspace = true
+kb-graph.workspace = true
 serde_json.workspace = true

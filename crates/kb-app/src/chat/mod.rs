@@ -2,11 +2,15 @@
 //! 写入和读盘都发给命令线程（ops.rs），这里只持有界面要的东西。
 
 pub mod input;
+pub mod links;
 mod model;
 pub mod preview;
 mod view;
 
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 use kb_ai::{SessionEvent, Status, TurnHandle};
 use kb_domain::{Id, Message, Session, Snapshot};
@@ -46,6 +50,10 @@ pub struct ChatPane {
     pub hits: Vec<Rect>,
     /// 下一帧把键盘焦点放进消息输入框。
     pub focus_draft: bool,
+    /// 标题自动链接：匹配规则和点开的预览。
+    pub links: links::Links,
+    /// 草稿框里现在有几行（egui 排完版才知道，view.rs 下一帧按它留框高）。
+    pub draft_rows: u32,
 }
 
 /// 一帧里点出来的、要窗口去做的事。
@@ -53,6 +61,8 @@ pub enum Intent {
     Send(Request),
     /// 白板聚焦到这块区域。
     Focus(Id),
+    /// 白板上找到这张卡（预览面板的标题被点了）。
+    Jump(Id),
 }
 
 impl ChatPane {
@@ -105,7 +115,7 @@ impl ChatPane {
     }
 
     /// 一帧：画聊天栏，跑 egui 输入框之前先把 kb-ui 的部分画完。art 给嵌入白板的画面。
-    pub fn frame(&mut self, ui: &mut Ui, snap: &Snapshot, theme: &Theme, win: [f32; 2], dpr: f32) -> Fields {
+    pub fn frame(&mut self, ui: &mut Ui, snap: &Arc<Snapshot>, theme: &Theme, win: [f32; 2], dpr: f32) -> Fields {
         // 只取嵌入白板的（区域、版本）（不复制整段消息文字）：art 闭包要在 view::draw 借走 self 时还能用。
         let refs: Vec<Option<(bool, Id, u64)>> = self
             .entries
@@ -116,6 +126,7 @@ impl ChatPane {
                 _ => None,
             })
             .collect();
+        self.links.sync(snap);
         let latest = self.latest.clone();
         let chat_canvas = theme.ui_style("chat_canvas", &[]);
         let margin = chat_canvas.size[0] * dpr;
@@ -126,7 +137,7 @@ impl ChatPane {
             Some(Some((false, comp, rev))) => previews.card(snap, theme, *comp, *rev, size, dpr),
             _ => None,
         };
-        let fields = view::draw(ui, self, theme, win, dpr, snap.rev, &mut art);
+        let fields = view::draw(ui, self, theme, win, dpr, snap, &mut art);
         previews.sweep();
         self.previews = previews;
         fields
@@ -135,7 +146,10 @@ impl ChatPane {
     /// egui 输入框；返回是否按了回车要发送。
     pub fn fields(&mut self, ctx: &egui::Context, f: &Fields, theme: &Theme, dpr: f32) -> bool {
         let focus = std::mem::take(&mut self.focus_draft);
-        let send = f.draft.is_some_and(|r| input::draft(ctx, &mut self.draft, r, theme, dpr, focus));
+        let mut send = false;
+        if let Some(r) = f.draft {
+            (send, self.draft_rows) = input::draft(ctx, &mut self.draft, r, theme, dpr, focus);
+        }
         if let Some(r) = f.key {
             input::key(ctx, &mut self.key_draft, r, theme, dpr, self.ai.key_tail.as_deref());
         }
@@ -173,7 +187,13 @@ impl ChatPane {
             } else if is(e, "key-clear") {
                 todo.push(Intent::Send(Request::ClearKey));
             } else if let Event::Picked(id, i) = *e {
-                if id == view::id("model") {
+                if id == view::id("list").part("link") {
+                    self.links.open(i as u32, self.ui.link_at());
+                } else if id == view::id("link-preview").part("away") {
+                    self.links.close();
+                } else if id == view::id("link-preview").part("title") {
+                    todo.extend(self.links.close().map(Intent::Jump));
+                } else if id == view::id("model") {
                     if let Some(m) = self.ai.choices.get(i) {
                         todo.push(Intent::Send(Request::SetModel(m.clone())));
                     }

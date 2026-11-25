@@ -55,6 +55,12 @@ impl Names {
         self.files.insert(id, File { path, hash });
     }
 
+    /// 这个路径上记的笔记，且内容哈希和记的一样（没人改过）。
+    pub fn unchanged(&self, path: &Path, hash: u64) -> Option<Id> {
+        let id = *self.stems.get(&stem(path))?;
+        self.files.get(&id).filter(|f| f.path == path && f.hash == hash).map(|_| id)
+    }
+
     pub fn drop_file(&mut self, id: Id) -> Option<File> {
         let old = self.files.remove(&id)?;
         self.stems.remove(&stem(&old.path));

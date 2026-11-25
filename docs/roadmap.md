@@ -16,9 +16,9 @@
 | P6b 检索 | 后端已合 e7a652f、cf6a65f、859ea73，稳健性 c9b3ad4 |
 | P7 草稿、每日整理、MCP | 包 ① 已合 cacd81a，包 ② 已合 d0daaed、33a5689，包 ③ 已合 c7700a5 |
 | P7b 自动整理 | 包 ① 已合 e24806d，包 ②③④ 已合 062db16（合并 6afd6d8） |
-| P9 借鉴 MarginNote | 未开始 |
-| P10 嵌套空间和枢纽 | 设计待看样 |
-| P11 侧边导航和编辑页 | 设计已定 |
+| P9 借鉴 MarginNote | 包 ① 聊天栏部分已合 758b96c（白板卡片里的链接待做），其余未开始 |
+| P10 嵌套空间和枢纽 | ① 网页样张已合（含看图后的 5 项修改），多层枢纽算法已合，待负责人看样 |
+| P11 侧边导航和编辑页 | ① 网页样张已合，待负责人看样 |
 | 其余 | 未开始 |
 
 ## P0 实验
@@ -106,52 +106,51 @@
 
 - 包：① 一万节点下的视口裁剪和性能；② 崩溃恢复演练、数据库损坏时从 Markdown 重建；③ Windows 安装包；④ 数据库：op_log 归档（旧操作压缩成快照点，撤销历史保留可配置的条数），中文全文检索从逐字改成单字 + 双字组合以提高相关性，定期 checkpoint 和 `VACUUM`，用十万节点假数据量一次写入、查询、启动时间。
 - 退出：一万节点 60 帧；强杀进程 50 次后数据无损。
-- 状态：包 ① 未开始；包 ② 完成（分支 crash）：强杀演练 `kb-store/examples/kill_drill.rs` 两次各 50 轮全部通过；数据库损坏或丢失时改名留着并从 Markdown 重建（见 [design/data.md](design/data.md) 损坏和丢失），测试 `kb-store/tests/recover.rs`，报告 [review/2026-11-24-p8-crash-drill.md](review/2026-11-24-p8-crash-drill.md)；包 ③ 第一步已做（fb2de6c）：`scripts/package.ps1` 产出便携 zip（三个 exe + assets + 使用说明.txt，约 20 MB），默认设置和主题编进可执行文件，exe 旁边的 `assets/` 只是改了立即生效的覆盖层；第二步已做：`scripts/installer.ps1` 先跑 package.ps1 再用 Inno Setup 6（`scripts/installer.iss`）出 `dist/knowledge-engine-<版本>-setup.exe`，免管理员装到 `%LOCALAPPDATA%\Programs\KnowledgeEngine`，开始菜单快捷方式、可选桌面快捷方式和用户 PATH 里加 `kb`，卸载项写 HKCU，卸载只删安装目录、不碰知识库和 `%APPDATA%\knowledge-engine`；界面文字用 `[Messages]` 覆盖成中文（Inno 6 官方没有中文语言包）；工具装法 `winget install --id JRSoftware.InnoSetup --source winget --scope user`；还没有应用图标，快捷方式用 exe 自带图标，代码签名未做。包 ④ 已做：op_log 超过 `[store] keep_ops`（默认 10000）的旧记录由写入线程空闲时分批归档成检查点，撤销、重做、回放碰到检查点之前报「太久以前的操作，已归档」；fts 单字加双字，派生表版本 4；WAL 超 `wal_limit` 时 checkpoint，关库前空闲页超 `vacuum_free_percent` 才 VACUUM；十万节点基准见 [review/2026-11-24-p8-db-bench.md](review/2026-11-24-p8-db-bench.md)。
+- 状态：包 ① 做了一轮（分支 perf）：视口裁剪和每帧缓存（`kb-scene/src/cull.rs`），一万节点界面线程 P50 进 16 ms（P95 在负载下还有超的）；第二轮按负责人「不能有一丝卡顿」：缓存重建、聚焦排布、聊天预览挪到后台线程（规则在 [architecture.md](architecture.md) 第 3 节），基准改成一段一万节点的使用过程，门槛 `scripts/perf-gate.ps1`（最大 ≤ 16 ms、P99 ≤ 8 ms）**还没过**，剩下的尖峰见审查文档；批量写入 884 → 154 秒（5.7 倍，接受：保留临时文件再改名，崩溃安全优先），再次打开 51 → 约 6 秒，quick_check 改成只在上次没正常关时做；数字和剩下的取舍见 [review/2026-11-24-p8-perf.md](review/2026-11-24-p8-perf.md)；包 ② 完成（分支 crash）：强杀演练 `kb-store/examples/kill_drill.rs` 两次各 50 轮全部通过；数据库损坏或丢失时改名留着并从 Markdown 重建（见 [design/data.md](design/data.md) 损坏和丢失），测试 `kb-store/tests/recover.rs`，报告 [review/2026-11-24-p8-crash-drill.md](review/2026-11-24-p8-crash-drill.md)；包 ③ 第一步已做（fb2de6c）：`scripts/package.ps1` 产出便携 zip（三个 exe + assets + 使用说明.txt，约 20 MB），默认设置和主题编进可执行文件，exe 旁边的 `assets/` 只是改了立即生效的覆盖层；第二步已做：`scripts/installer.ps1` 先跑 package.ps1 再用 Inno Setup 6（`scripts/installer.iss`）出 `dist/knowledge-engine-<版本>-setup.exe`，免管理员装到 `%LOCALAPPDATA%\Programs\KnowledgeEngine`，开始菜单快捷方式、可选桌面快捷方式和用户 PATH 里加 `kb`，卸载项写 HKCU，卸载只删安装目录、不碰知识库和 `%APPDATA%\knowledge-engine`；界面文字用 `[Messages]` 覆盖成中文（Inno 6 官方没有中文语言包）；工具装法 `winget install --id JRSoftware.InnoSetup --source winget --scope user`；还没有应用图标，快捷方式用 exe 自带图标，代码签名未做。包 ④ 已做：op_log 超过 `[store] keep_ops`（默认 10000）的旧记录由写入线程空闲时分批归档成检查点，撤销、重做、回放碰到检查点之前报「太久以前的操作，已归档」；fts 单字加双字，派生表版本 4；WAL 超 `wal_limit` 时 checkpoint，关库前空闲页超 `vacuum_free_percent` 才 VACUUM；十万节点基准见 [review/2026-11-24-p8-db-bench.md](review/2026-11-24-p8-db-bench.md)。
 
 ## P9 借鉴 MarginNote
 
 负责人 2026-11-24 同意借鉴 MarginNote 5（理念：一张卡多处显示；AI 只提示、人来决定）。
 - 包：① 标题自动链接：正文、聊天里出现已有卡片的标题（含 frontmatter `aliases` 同义词）就标出来，点开浮出卡片预览；本地匹配，不用 AI，只匹配标题；② 回忆模式：卡片只露标题，点开揭示，结果写回进度组件；③ 模式胶囊：画面底部一排小胶囊切换 记录 / 整理 / 回忆；④ 对话提示偏向引导：系统提示里让 AI 多提问、少直接给答案（复习时）。
 - 退出：①一万张卡下匹配一段正文不超过 1 ms；②③在两种窗口尺寸、各缩放级别截图过。
-- 状态：未开始。①先做。
+- 状态：包 ① 聊天栏部分做完（分支 link，待合入）：规则 `kb-domain/src/title_link.rs`、一万标题匹配一段约 0.002 ms、截图 `shots\link\`，设计见 [design/chat-ai.md](design/chat-ai.md)「标题自动链接」；白板卡片正文里的链接未做（见该节）。②③④ 未开始。
 
 ## P10 嵌套空间和枢纽
 
 - 设计见 [design/space.md](design/space.md)：枢纽画成框、名字在框的标签上、任何缩放只两层（框和卡）、双击框进入嵌套空间、包含关系不画线。
 - 包：① 实验室网页样张给负责人看；② `kb-scene/space.rs` 替换地图地名和淡点；③ 进入、返回、面包屑；④ 整理时提议拆分过大的框。
-- 状态：设计待负责人看样。等白板观感包（分支 ui）和外观包（分支 look）合入后开工。
+- 状态：① 网页样张做好（`lab/space.html`，截图 `shots/space-lab/`），待负责人看样定数字和收起样子 A / B；②–④ 等看样定稿，并等白板观感包（分支 ui）和外观包（分支 look）合入后开工。
+- 多层枢纽算法已合（分支 pivot）：`kb-graph` 一层社区发现改成多层（space.md 枢纽怎么来），设置 `[pivot]`；整理按它提议新枢纽（含中心卡枢纽）；`kb <库> pivots --json` 按交换格式导出，`kb <空文件夹> synth cards=N` 写假库；样例 `lab/data/pivots-10k.json`。待调：一万张时中心卡枢纽偏多，十万张最上层合成 1 个（合过头）。存储层欠账：建议关系 version 为空时写坏 frontmatter（见待办）。
 
 ## P11 侧边导航和编辑页
 
 - 设计见 [design/editor.md](design/editor.md)：窄图标侧边栏；双击卡片原地放大成编辑页（默认铺满白板侧，按键切一半）；所见即所得；页面上直接画，笔迹跟着段落走。
 - 包：① 网页样张；② 侧边栏；③ 编辑页和所见即所得；④ 编辑页上的笔迹和段落锚点。
-- 状态：设计已定，排在 P10 之后。
+- 状态：① 网页样张已做（分支 editor-lab，截图 `shots/editor-lab/`），等负责人看样；②③④排在 P10 之后。
 
 ## 待办和欠账
 
 审查（[review/2026-11-24-p1p2.md](review/2026-11-24-p1p2.md)）里暂缓的项：
 
-- 条 28、29（快照按区域分块、样式合并缓存）：P3 批审实测拖动 500 张的帧时间未超 8 ms，暂不做（数据见 [review/2026-11-24-p3.md](review/2026-11-24-p3.md) 第 19 条）；节点数到万级时再量。
-- 条 31：连线端点查找用 HashMap、命中检测线性查找，P3 做框选时换 rstar。
+- 条 28（快照按区域分块）：P8 包 ① 量过一万节点，缓存重建帧约 35–40 ms，暂不做。条 29（样式合并缓存）、条 31（连线端点）已在 P8 包 ① 做。
 
 P1、P2 结果里记下的与方案的出入，尚未做：
 
-- 文件监听和增量索引已做（ddf3257）。收编无 id 的笔记、悬空双链即时连上也已做（1eb7b4b）。剩下：Obsidian 实际的保存、改名事件序列还没实测；撤销收编后"不再收编"只记在内存里，重启会再收编一次；撤销收编再重做会写到 `标题 2.md`。
-- 渐变填充（P4 和毛玻璃一起）；系统"减少动态效果"的读取（`Motion::reduced` 已留好）。
+- 文件监听和增量索引已做（ddf3257）。收编无 id 的笔记、悬空双链即时连上也已做（1eb7b4b）。剩下：Obsidian 实际的保存、改名事件序列还没实测。
+- 渐变填充（P4 和毛玻璃一起）。
 
 第五批审查（[review/2026-11-24-batch5.md](review/2026-11-24-batch5.md)）暂缓的：
 
-- 条 8：回放缓存按条数限，笔迹很多时改按字节限。条 18：语义笔迹每帧重建、成员线性查找，并进 P8 包 ① 一起量。
+- 条 8：回放缓存按条数限，笔迹很多时改按字节限。条 18：语义笔迹每帧重建（成员查找已改成查表，P8 包 ①），假数据没有笔迹、没量。
 
 P6、P7 留下的：
 
 - P6 包 ② `relation_board`：真窗口里点节点聚焦没实测。
-- 关窗口时正在跑的整理、正在补算的向量各自拿着命令层的强引用，进程退出时被硬杀（写入走操作日志，下次打开恢复）；要完全有序还得给整理加取消。
+- 关窗口时正在补算的向量拿着命令层的强引用，进程退出时被硬杀（写入走操作日志，下次打开恢复）。整理已加取消。
 
 P4 后端留下的：
 
 - 命令 schema 已改成命令自己声明的 JSON Schema（ba62e56），CLI 不写命令时按它出帮助。
-- 聊天草稿框可以 Shift+回车换行，但框高固定一行，多行时字跑出框（第三批审查第 16 条）。
 
 实验室和 Rust 的主题字段已经同步（一份 `assets/theme/default.toml`，风格在 `assets/theme/styles/`，见 [design/visual.md](design/visual.md) 5.1）。地图层级的 `[map]`、`[map.label.<层级>]` 也已同步（c203c42，实验室 `lab/map.js` 同一个算法）。线条颗粒在干净线条（passes ≤ 1 且无抖动）时 Rust 不画。
 
