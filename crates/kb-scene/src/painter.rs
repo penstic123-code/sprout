@@ -72,14 +72,14 @@ impl Painter<'_> {
         });
     }
 
-    /// 纸纹：在 c 里铺一层扫描纸纹（color × 纹理浓度，极淡），钉在节点中心、按尺寸单位缩放：拖动、缩放都跟着纸走。透明就不铺。
-    pub fn grain(&mut self, c: &Contour, color: Rgba) {
+    /// 纸纹：在 c 里铺一层扫描纸纹（color × 纹理浓度，极淡），钉在节点中心、按尺寸单位缩放（放大到 max_scale 为止，近看不糊成灰斑）：拖动、缩放都跟着纸走。透明就不铺。
+    pub fn grain(&mut self, c: &Contour, color: Rgba, max_scale: f32) {
         let color = self.fade(color);
         if self.dry || color[3] <= 0.0 {
             return;
         }
         let ring = c.flatten(self.dpr);
-        self.out.push(Prim::Area { rings: vec![ring], paint: Paint::Tile { tile: Tile::Paper, color, anchor: self.anchor, scale: self.k } });
+        self.out.push(Prim::Area { rings: vec![ring], paint: Paint::Tile { tile: Tile::Paper, color, anchor: self.anchor, scale: self.k.min(max_scale) } });
     }
 
     /// 位图铺满 rect（多出的裁掉），跟着整体透明度。src 是知识库里的相对路径（Arc：内容缓存里那份，逐帧只加引用计数）。
