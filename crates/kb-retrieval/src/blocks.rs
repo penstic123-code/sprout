@@ -15,9 +15,9 @@ pub struct Block {
 
 pub fn split(node: &Node) -> Vec<Block> {
     let title = node.title.trim();
-    let paras = node.body.split("
-
-").map(str::trim).filter(|p| !p.is_empty());
+    // 先统一换行再按空行切：Windows 上写出的笔记是 CRLF，只找 LF 空行会整篇当成一段。
+    let body = node.body.replace("\r\n", "\n");
+    let paras = body.split("\n\n").map(str::trim).filter(|p| !p.is_empty());
     let mut seen = HashSet::new();
     std::iter::once((true, title))
         .chain(paras.map(|p| (false, p)))

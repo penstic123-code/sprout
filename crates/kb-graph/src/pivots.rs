@@ -84,8 +84,6 @@ pub fn pivots(cards: &[Id], edges: &[(Id, Id, f64)], seeds: &[Seed], r: &PivotRu
     let mut seeds: Vec<&Seed> = seeds.iter().collect();
     seeds.sort_by_key(|s| s.id);
     let seed_ids: HashSet<Id> = seeds.iter().map(|s| s.id).collect();
-    // 旧枢纽的成员留给旧枢纽认领：在它能认领之前不参加新分组，原样往上走。
-    let reserved: HashSet<Id> = seeds.iter().flat_map(|s| s.members.iter().copied()).collect();
     let mut used: HashSet<Id> = HashSet::new();
     let mut out: Vec<Pivot> = Vec::new();
     for level in 0.. {
@@ -106,9 +104,12 @@ pub fn pivots(cards: &[Id], edges: &[(Id, Id, f64)], seeds: &[Seed], r: &PivotRu
         let mut claimed = vec![false; items.len()];
         let mut seeded = Vec::new();
         let before = used.len();
+        // 上一层结束时的认领情况。这一层刚认领的下层旧枢纽要到下一层才成为一个东西，
+        // 拿边认领边更新的 `used` 判断，上层会在同一层抢先认领、漏掉它。
+        let ready = used.clone();
         for s in &seeds {
-            // 下属里还有没认领的旧枢纽，就等它先成形（下层先认）。
-            if used.contains(&s.id) || s.members.iter().any(|m| seed_ids.contains(m) && *m != s.id && !used.contains(m)) {
+            // 下属里还有没成形的旧枢纽，就等它先成形（下层先认）。
+            if used.contains(&s.id) || s.members.iter().any(|m| seed_ids.contains(m) && *m != s.id && !ready.contains(m)) {
                 continue;
             }
             used.insert(s.id);
@@ -122,10 +123,13 @@ pub fn pivots(cards: &[Id], edges: &[(Id, Id, f64)], seeds: &[Seed], r: &PivotRu
             mine.iter().for_each(|i| claimed[*i] = true);
             seeded.push(Group { items: mine, old: Some(s.id), centre: hub, fixed: s.fixed, split_from: None });
         }
+        // 还在等的旧枢纽：成员和它自己（中心卡）都留给它认领，不参加新分组，原样往上走。
+        let reserved: HashSet<Id> = seeds.iter().filter(|s| !used.contains(&s.id)).flat_map(|s| s.members.iter().copied().chain([s.id])).collect();
         let free: Vec<usize> = (0..items.len()).filter(|i| !claimed[*i] && !keys[*i].is_some_and(|k| reserved.contains(&k))).collect();
         let card = |i: usize| matches!(items[i], Item::Card(_));
         let groups = step(&adj, seeded, &free, crowded, &card, r);
-        if groups.is_empty() && used.len() == before {
+        // 收不动就停：没有旧枢纽认领、也没有一组多于一样东西，上一层不会比这一层少，再分只会原地打转。
+        if used.len() == before && groups.iter().all(|g| g.items.len() <= 1) {
             break;
         }
         // 往上的层：分出来不到 top_min 组就不分（别把整个最上层并成一个）；旧枢纽认领的层不在此限。
@@ -228,6 +232,18 @@ mod tests {
         let home = second.iter().find(|p| p.members.contains(&Member::Card(Id(500)))).unwrap();
         assert!(home.members.contains(&Member::Card(Id(0))));
         assert!(second.iter().any(|p| p.old.is_none() && p.members.contains(&Member::Card(Id(600)))));
+    }
+
+    /// 嵌套的旧枢纽：下层三个先认回，上层要等它们成了上一层的东西再认，认回时成员就是这三个。
+    #[test]
+    fn nested_seeds_are_claimed_level_by_level() {
+        let (cards, edges) = cliques(3, 0);
+        let low = |id: u128, base: u128| Seed { id: Id(id), members: (base..base + 5).map(Id).collect(), fixed: false };
+        let seeds = [low(1000, 0), low(1001, 10), low(1002, 20), Seed { id: Id(2000), members: vec![Id(1000), Id(1001), Id(1002)], fixed: false }];
+        let got = pivots(&cards, &edges, &seeds, &rules());
+        let top = got.iter().find(|p| p.old == Some(Id(2000))).expect("上层旧枢纽认回来了");
+        let olds: HashSet<Option<Id>> = top.members.iter().map(|m| match m { Member::Pivot(q) => got[*q].old, Member::Card(_) => None }).collect();
+        assert_eq!(olds, HashSet::from([Some(Id(1000)), Some(Id(1001)), Some(Id(1002))]));
     }
 
     /// 中心规则：一张卡连着组里所有别的卡（别的卡之间只零星相连）就当中心；五张卡两两相连时没有唯一的中心。
