@@ -36,10 +36,15 @@ impl<'a> Shooter<'a> {
         Shooter { device, queue, renderer, snap, dir }
     }
 
-    pub fn view(&self, (w, h, dpr): (u32, u32, f64), zoom: f64) -> Viewport {
+    pub fn view(&self, size: (u32, u32, f64), zoom: f64) -> Viewport {
+        self.view_of(self.snap, size, zoom)
+    }
+
+    /// 按给定的快照取景（截图用的快照不是 self.snap 时用，比如聊天截图在临时库上跑）。
+    pub fn view_of(&self, snap: &Snapshot, (w, h, dpr): (u32, u32, f64), zoom: f64) -> Viewport {
         let mut v = Viewport { pan: [0.0, 0.0], zoom, dpr, size: [w as f64, h as f64] };
         // 整块白板放得进窗口就看整块，否则看一个中心主题（focus::frame）。
-        v.center_on(crate::focus::frame(self.snap, zoom, dpr, v.size));
+        v.center_on(crate::focus::frame(snap, zoom, dpr, v.size));
         v
     }
 
@@ -75,7 +80,12 @@ impl<'a> Shooter<'a> {
             self.renderer.render(&self.device, &self.queue, list, &target, [w, h]);
         }
         let px = readback::read(&self.device, &self.queue, &tex);
-        readback::save_png(&self.dir.join(format!("{name}.png")), w, h, &px);
+        // 名字里带目录（full/…）就在截图目录下建子目录。
+        let path = self.dir.join(format!("{name}.png"));
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).expect("建截图子目录");
+        }
+        readback::save_png(&path, w, h, &px);
         println!("{name}");
     }
 }
