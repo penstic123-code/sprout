@@ -699,6 +699,9 @@ P4 后端留下的：
 - batch.rs 的 merge 仍有 `unreachable!`：新加 Change 种类要手补分支；可在 kb-domain 加 `Change::fold` 做穷举（bmerge 留下）。
 - nest.rs 两处读"快照 + 未落盘改动"的叠加视图，各自重复 Contains + Confirmed 条件；可在 Relation 上加一个谓词合并（包 12 留下）。
 
+- 包 15 留下：只剩默认值的死数据（`Global.misregister`、`TapeStyle`、FillMode 的 Hatch/Dots/Grain、`TextureKind::Lines`）要碰 board.rs、kb-render、kb-ui paint.rs，并进 restyle R2/R3 删；lab 还读的 `r_card`、`r_l`、`w_hair`、`w_bold` 等 lab 跟定稿时删；restyle-build.md 的 token 对照表里 `code_bg`、`r_s`、`r_pill`、`font_note` 已删，R1 施工时对一下；visual.md 里"七种风格"的说法、space-build.md 提到的 styles/ 已过时。
+- kb-scene 的 lib 测试编译不过：`lod.rs:24` 的 `LodRule` 缺 `tiny`（stack 包留下），这一批跑全套测试时修。
+
 ## 第一版不做
 
 多人协作、3D、动态插件 ABI、移动端和 Web、多家会员登录、历史快照检查点、第二个模型接入。扩展点已经留好，做的时候不改核心。
