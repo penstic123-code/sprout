@@ -241,12 +241,21 @@ impl Column<'_> {
     }
 }
 
-/// 内容自然要多高（像素，含上下内边距）：自由文字按字算高、照片按画面比例算高都从这里量（fit.rs）。
-/// 不含图片槽：图片的高由调用方按比例加。
+/// 圆角吃掉的角上空间：内容区按圆角 r（像素）的 29%（1 - 1/√2）往里缩，圆和胶囊里的字也不会出界。
+/// 画（node.rs）和量（natural）都用这一份，量出来的高才正好装下画时的内容区。
+pub fn inset(r: f32) -> f32 {
+    r * 0.29
+}
+
+/// 内容自然要多高（像素，含上下内边距和圆角缩进）：自由文字按字算高、照片按画面比例算高都从这里量（fit.rs）。
+/// 不含图片槽：图片的高由调用方按比例加。圆角按宽封顶（sheet::radius 的另一半按高封顶，高正是要量的，
+/// 内容装得下的纸不会矮到那一步）。
 pub fn natural(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, width: f32) -> f32 {
     let al = if skin.align == SkinAlign::Center { Align::Center } else { Align::Start };
     let pad = s.padding * p.k;
+    let inset = inset((s.radius * p.k).min(width / 2.0));
+    let w = width - inset * 2.0;
     let names: Vec<Part> = skin.slots.iter().copied().filter(|n| *n != Part::Image && has(c, *n)).collect();
-    let col = Column { s, skin, c, x: pad, w: width - pad * 2.0, al, gap: gap(pad), mark: &|_, _, _| {} };
-    col.stack(p, &names, 0.0, f32::INFINITY, true) + pad * 2.0
+    let col = Column { s, skin, c, x: pad, w: w - pad * 2.0, al, gap: gap(pad), mark: &|_, _, _| {} };
+    col.stack(p, &names, 0.0, f32::INFINITY, true) + (pad + inset) * 2.0
 }

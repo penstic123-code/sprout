@@ -142,8 +142,7 @@ impl NodeView<'_> {
         if self.editing {
             return;
         }
-        // 圆角会吃掉角上的空间：内容区按圆角的 29%（1 - 1/√2）往里缩，圆和胶囊里的字也不会出界。
-        let inset = b.r * 0.29;
+        let inset = slots::inset(b.r);
         let mut area = [x0 + inset, y0 + inset, x1 - inset, y1 - inset];
         let paper = area;
         for d in &decors {

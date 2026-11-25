@@ -323,7 +323,8 @@ name  = "文字"
 decor = []
 slots = ["body"]
 card  = { size = [280, 40], padding = "$s1", fill = "$clear", tilt = 0, body = { font = "$font_text", size = "$t_lead", color = "$ink", max_lines = 99 } }
-label = { body = { font = "$font_text", size = "$t_lead", color = "$ink", max_lines = 99, opacity = 1 } }
+# 标签级内边距同卡片级：实例的高是按卡片级的内边距量的（fit.rs），换到标签级若用全局的大内边距，字就只剩一行加省略号。
+label = { padding = "$s1", body = { font = "$font_text", size = "$t_lead", color = "$ink", max_lines = 99, opacity = 1 } }
 
 # 旧皮肤名 → 现在的皮肤：旧库、旧样式文件里写着已退役的皮肤名时，按这张表换（退役的皮肤定义在 retired/skins.toml）。
 [skin_alias]
