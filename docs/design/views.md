@@ -1,0 +1,145 @@
+# 视图和规划（P13–P16 设计）
+
+主页看板（P13）、日常管理和规划（P14）、表格组件（P15）、数据库视图（P16）合成一套。按属性查卡的那一层已经有了，见 [properties.md](properties.md)；这里只写在它上面加的东西。施工入口在 [roadmap.md](../roadmap.md)。
+
+## 一个模型：一组卡 × 一种画法
+
+**视图 = 一条查询 + 一种画法**。查询就是 properties.md 的 `query`（存好的写名字，如 `today`；也可以把条件直接写在视图里）。画法八种：
+
+| 画法 `show` | 按什么摆 | 拖动 / 点 = 改什么 |
+|---|---|---|
+| `list` 列表 | 排序 | 勾方框 → `done` |
+| `table` 表格 | 一行一张卡，列 = 属性 | 改格子 → 那个属性 |
+| `board` 看板 | 按 `group` 分列 | 拖到别的列 → `group` 那个属性 |
+| `gallery` 画廊 | 排序，卡片小样 | 只点开 |
+| `matrix` 四象限 | 两个是非属性，默认 `important` × `urgent` | 拖到别的格 → 两个属性一起改 |
+| `timeline` 时间线 | 横轴日期：`start`–`due` 一段，只有 `due` 是一个点 | 拖整段 → 两头一起挪；拖一头 → 那一头 |
+| `calendar` 日历（月 / 周 / 日） | 落在 `due` 那天；周、日里有时刻的落在时刻上，有 `start` 的画成一段 | 同时间线 |
+| `tree` 目标树 | 包含关系（`children`） | 拖到另一张卡上 → 换父 |
+
+- **不为哪个画法另存数据**。卡的属性只在 Markdown（数据主人见下文）；视图只存"查什么、怎么画"。所有改动都是已有的 `set_property`（几个属性合成一个 `batch`），进操作日志，一次撤销。四象限、日历、看板只是同一份结果换画法，切换画法只改视图里的 `show` 一个字段。
+- **默认字段名一套**，写在命令层设置 `[view.fields]`（`assets/commands/defaults.toml`），每个视图可以改成自己的名字（例如用户在 Obsidian 里习惯写 `deadline`）：
+
+| 字段 | 类型 | 意思 |
+|---|---|---|
+| `due` | 日期，可带时刻 | 截止 / 发生的时候 |
+| `start` | 日期，可带时刻 | 开始（可没有） |
+| `done` | 是非 | 做完了 |
+| `important` / `urgent` | 是非 | 重要 / 紧急，缺 = 否 |
+| `horizon` | `long` / `mid` / `short` | 目标的远近：长期、中期、短期 |
+
+- **待办**就是 properties.md 说的有 `due` 的卡；**目标**是有 `horizon` 的卡。两者都只是存好的查询（`[views.today]` 已有，加 `[views.goals]` = `horizon exists`），不是新的卡种类。
+- **目标层级复用包含关系**：长期目标 `children` 里放中期，中期里放短期和待办。`horizon` 只说"这是哪一级"，谁收谁只看 `children`，不另造层级。目标树的根 = 查询结果里没有父级也在结果里的卡，往下沿 `children` 展开（展开到的卡不再过筛选，所以待办自然挂在目标下面）；每个目标旁边的"3/5"是它下面所有带 `done` 的卡做完了几张，在出数时一起算。
+- **另外两种来源**，产出同样的行，所以八种画法都能用：`progress`（所有进度组件：标题、轨道、状态、done/total，只读，点它聚焦那个组件）、`waiting`（待确认的整理提议：命令线程已经在维护的 `kb_ai::waiting` 那一份，点确认 / 拒绝走 `accept` / `decline`，只有用户本人能点）。视图数据里 `source` 不写就是卡。
+
+## 存什么
+
+### 视图是一种组件
+
+一个组件种类 `view`，数据在 `component` 表（[data.md](data.md) 3.3），规则在 kb-domain 新模块 `view`：
+
+```text
+{ "title": "本周", "source": "cards", "query": { "view": "today" } 或 { "within": …, "filter": […], "sort": […], "group": … },
+  "show": "calendar", "span": "week", "fields": { "due": "deadline" }, "columns": ["due", "tags"] }
+```
+
+`span`（日历的月 / 周 / 日、时间线的默认跨度）、`columns`（表格显示哪些列，不写就是结果里出现的全部）都可省。日历现在看的是哪个月、表格滚到哪，是界面状态，不存。
+
+命令 `update_view { component?, title?, source?, query?, show?, span?, fields?, columns?, region?, page?, pos? }`：不写 `component` 就新建，照 `update_progress` 的样子；一次 `Change::Component`，可撤销，AI 能用（"给我建一个按标签分列的看板"）。AI 每轮读的概要（`view` 模块的 `summary`）一行：标题、画法、几张卡。
+
+### 表格组件（P15）是另一种组件，画法共用
+
+`sheet`：格子是组件自己的数据，不是卡（kb-domain 新模块 `sheet`）：`{ title, cols: [{ key, label }], rows: [{ key, cells: { 列: 原文 } }] }`。格子的值按 properties.md 同一条"类型按值认"。命令 `update_sheet { component?, set?: [{ row, col, value }], add_rows?, add_cols?, remove? }`，AI 能整批填。画的时候和 `view` 的 `table` 用同一个画法文件——表格怎么画只有一份，数据两种来源。
+
+### 页面是不进地图的区域
+
+页面就是一个区域（`region` 表一行），多一个 `page` 标记；它上面的组件照常是组件表里的行，`pos` 是页面坐标。所以页面上的摆放、移动、撤销、历史回放（`read_canvas` 读页面）、聊天里的预览全是现成的，不加表、不加 Change。
+
+- 侧边栏 = 固定入口（白板、聊天、搜索、回忆……，[editor.md](editor.md)）+ 每个页面一行。
+- 页面区域不画进地图，整理和白板概要都跳过它；`kb-scene` 建空间时按 `page` 标记滤掉，只这一处。
+- 页面上只放组件和笔迹，不放卡的实例：卡经视图出现在页面上。这样页面不碰"空间父级 = 包含关系"那条不变式（`kb-command/src/nest.rs`）。
+- **排版**：页面宽度是主题 `[page] width` 个单位，铺满白板那一侧、竖着滚；组件拖动松手吸到 `[page] grid` 的格子上，压到别的组件就把它往下推（`kb-layout/src/place.rs` 已有的 `push_apart`）。拖角改大小。组件的大小加一个可选字段 `Component::size`（不写 = 主题里这种组件的默认大小），白板上同样能改。
+- **移动组件**：`move` 扩成也收组件 id（加可选 `size`），拖卡、拖组件只有一个入口。
+- **页面命令** `update_page { page?, name?, template?, remove? }`：新建、改名、删除（删除连同上面的组件，一次撤销）。`template` 从 `assets/pages/<名>.toml` 照着建出组件（`at`、`size` 是格子数，建的时候换成页面坐标）：
+
+```toml
+# assets/pages/plan.toml —— 默认"规划"页
+name = "规划"
+[[component]]
+kind = "view"
+at = [0, 0]      # 格子坐标
+size = [6, 8]    # 几格宽、几格高
+data = { title = "目标", show = "tree", query = { view = "goals", filter = [{ key = "horizon", op = "eq", value = "long" }] } }
+[[component]]
+kind = "view"
+at = [6, 0]
+size = [6, 5]
+data = { title = "本周", show = "calendar", span = "week", query = { filter = [{ key = "due", op = "exists" }] } }
+# 四象限（没做完的待办）、今天的待办（view = "today"，list）……
+```
+
+- **默认页是数据，不是代码**：第一次点侧边栏的"规划"/"主页"，库里还没有对应 `template` 的页面，就跑一次 `update_page { template }` 建出来；之后它就是用户的普通页面，随便改、删。"恢复默认"= 再建一次。
+- **主页**（`assets/pages/home.toml`）：今天的待办（`today` × `list`）、学习进度（`progress` × `list`）、最近的笔记（全部卡按 `updated` 倒序 × `gallery`，限几张）、待确认的提议（`waiting` × `list`）。
+
+## 一个组件，两个地方
+
+白板和页面用同一个组件实现、同一个 `kb-scene` 出图，差别只在相机：白板随缩放，页面固定比例（窗口宽 ÷ `[page] width`）。为此组件接口改三处（[extending.md](extending.md)）：
+
+- `size(data, theme)`：大小可以看数据（不同画法默认大小不同，主题 `[component.view.<画法>] size`）。
+- `BuildCx` 多一个 `feed`：后台算好的行（见「性能」），只读；没有 feed 的组件照旧。
+- `hits` 报的不只是"这里是哪张卡"，还有"放到这里改成什么"：`Hit::Card(id)` 和 `Hit::Drop(Vec<(字段, 值)>)`。哪一格、哪一天、哪一列对应什么值，由画法按自己的版面报出来；kb-app 把落点翻译成 `batch(set_property…)` 或换父（`connect` 的 `child` + 断开旧的一条：给 `connect` 加 `remove`，删掉一条关系）。拖动时卡跟着手，松手到新快照回来前按落点画（同白板拖卡的乐观状态，[architecture.md](../architecture.md) 第 3 节）。
+
+画法放 kb-scene 新目录 `components/view/`，一种画法一个文件，目录的 `mod` 里一张表按 `show` 分派（同组件注册表的做法）。
+
+## 样子
+
+按 [visual-language.md](visual-language.md) 定稿：每个视图是一张独立的纸（`card` 纸、纸边、两层影、纸纹），大块的纸不歪（`[component.view] tilt = 0`）。手写标题左上，格线是几何细线 `ink4`，日期、列头、象限名是宋体元信息；卡在视图里是小纸条（标签级：只有手写标题，`done` 的字淡成 `ink3` 加划线）。没有底色块、没有彩色胶囊、没有图标。
+
+每种画法只有一处红：
+
+| 画法 | 红在哪 |
+|---|---|
+| list | 做完的勾（同待办皮肤） |
+| calendar、timeline | 今天：日历是今天的日期数字，时间线是今天那条竖线 |
+| matrix | "重要 · 紧急"那一格的格名 |
+| table、board、gallery、tree | 只有放不下时的"还有 N 张"（同纸叠） |
+
+**远近**：按屏幕上的字号和格子像素判断，不按缩放倍数（同 [space.md](space.md) 规则 7），阈值在主题 `[component.view.lod]`。页面上比例固定，换窗口大小时同样适用。
+
+- 日历：格子放得下标题 → 一行一张小纸条，满了最后一行"还有 N 张"；放不下字 → 每张卡缩成一条淡墨短横，一天里横多就是事多；再小 → 一天只剩一块墨晕，浓淡 = 张数，只留月格和日期；最小 → 整张只剩标题，像收起的卡。
+- 时间线：刻度跟着"一天多少像素"换级：日 → 周 → 月 → 季 → 年，同一时刻只有一级刻度和一级字；条目从"带标题的纸条"到"细墨条"到"沿轴的一条浓淡带"。
+- 表格、看板、画廊：字看不清时行变成淡墨条（`[lod] tiny` 同一个规则），只留标题和列头。
+
+## 性能
+
+一万张卡时，界面线程不跑查询（[architecture.md](../architecture.md) 第 3 节不卡顿规则）。
+
+- 出数在 kb-app 后台（`background.rs` 的 `Keyed`，同树状图）：key = （组件 id、视图数据哈希、快照号、今天、日历窗口）。只算屏幕上 / 当前页面上看得见的视图，多个视图用 rayon 并行。卡来源 = `kb_command::query::run`（一遍线性扫描）；`progress` 扫快照里的组件；`waiting` 用命令线程已有的那份。日历、时间线把看得见的日期窗口加成两条筛选（`ge` / `le`），只取窗口里的卡。
+- 结果是 `Arc<Feed>`（kb-domain 新模块 `view`：行 = id、标题、认好类型的属性；加列、分组、总数），界面只取、只画看得见的部分：表格按滚动位置只画露出来的行，看板、画廊每列最多 `[view] column_max` 张，其余写"还有 N 张"。算好之前照旧画上一份（第一次画只有纸和标题）。
+- 为此 properties.md 的类型 `Value` 和"按值认类型"挪进 kb-domain（kb-domain 新模块 `prop`），kb-scene 才认得行里的值；`query::run` 留在 kb-command。
+- `scripts/perf-gate.ps1` 加一段：一万张卡的库，打开默认"规划"页，滚动、拖一张卡换一天。
+
+## 碰到的别的系统
+
+- **数据主人**：卡的属性 → Markdown frontmatter（视图只读，写走 `set_property`）。目标层级 → `children`。视图、表格组件、页面的摆放 → SQLite（`component`、`region`）。进度 → 进度组件自己。待确认提议 → "整理"会话。外面的编辑器改了 `due:`，照常经文件监听进快照，视图下一次出数就变。
+- **包含关系和白板联动**：目标树里换父改的是 `children`，`nest.rs` 会照不变式把这张卡在白板上挪进新父的框。这是对的（"在哪个框里 = 属于谁"只有一份），设计上接受。
+- **时点**："今天"只在两处读本机钟：命令（已有）和后台出数。过了零点：整理定时器每 30 秒醒一次（`organize_timer.rs`），顺带看日期变没变，变了就换出数的 key。一周从哪天开始是设置 `[view] week_start`（默认周一）。用本地时区，不存时区。
+- **日期带时刻**：周、日视图要时刻，所以日期类型要能带 `HH:MM`（见交回里对 properties.md 的修改）。
+- **"最近的笔记"要一个时间**：`created` 从 ULID 里取（不存），`updated` 取这张卡最后一次被改的版本号（命令层每次写入已经记下被改对象的版本号，[commands.md](commands.md)）；两者作为 query 的虚拟字段，和 `title`、`kind`、`status` 一样用。
+- **权限**：确认、拒绝提议在视图里也只有用户本人能点（[commands.md](commands.md) 4.3）；AI 能建视图、建页面、改属性、填表格。
+- **历史回放**：`read_canvas` 读到的过去的页面，视图按那个时刻的快照出数。
+
+## 拆包建议
+
+| 包 | 内容 | 文件范围（"新"= 要新建的模块，不带扩展名） |
+|---|---|---|
+| ① 数据层 | 类型认法挪进 kb-domain；日期带时刻；虚拟字段 `created`、`updated`；视图数据、行、概要；`update_view`；`connect` 加 `remove`；`Component::size`；`move` 收组件；`[view.fields]`、`[views.goals]` | 新：kb-domain `prop`、`view`，kb-command `commands/update_view`；改：kb-domain `component.rs`，kb-command `props.rs` `query.rs` `commands/move_.rs` `commands/connect.rs` `commands/mod.rs`，`assets/commands/defaults.toml` |
+| ② 出数 + 组件骨架 | 后台出数；`BuildCx::feed`；`hits` 报落点；画法分派；`list`、`table` 两种画法；落点 → `batch`；性能门槛加一段 | 新：kb-app `views`，kb-scene `components/view/`；改：kb-app `background.rs`，kb-scene `components/mod.rs`，`scripts/perf-gate.ps1`，主题 `[component.view]` |
+| ③ 页面 | `Region` 的 `page` 标记（region 表加一列）；`update_page` 和模板；侧边栏的页面行；页面相机（固定比例、竖滚）；吸格、往下推、拖角改大小；地图滤掉页面 | 新：kb-command `commands/update_page`，kb-app `page`，`assets/pages/`；改：kb-domain `region.rs`，kb-store `schema.rs`，kb-layout `place.rs`，kb-scene `space.rs`，侧边栏 |
+| ④ 看板、画廊、四象限 | 三种画法 | 新：kb-scene `components/view/` 下 board、gallery、matrix；主题 |
+| ⑤ 日历、时间线 | 月 / 周 / 日、时间线；远近规则；日期窗口 | 新：kb-scene `components/view/` 下 calendar、timeline；改：kb-app `views`，主题 `[component.view.lod]` |
+| ⑥ 目标树 | 沿 `children` 展开、目标进度；排布复用 `kb-layout/src/tree.rs`；拖动换父 | 新：kb-scene `components/view/` 下 tree；改：kb-command `query.rs`（展开、合计） |
+| ⑦ 表格组件（P15） | 表格数据、`update_sheet`、复用 `table` 画法 | 新：kb-domain `sheet`，kb-command `commands/update_sheet`，kb-scene `components/` 下 sheet |
+| ⑧ 主页和规划页 | `progress`、`waiting` 两种来源；`home.toml`、`plan.toml` 定稿 | 改：kb-app `views`，kb-domain `progress.rs`（出行），`assets/pages/` |
+
+先后：① → ② → ③、④、⑦ 并行 → ⑤、⑥、⑧ 并行。③④ 做完先出离屏样张（四个缩放 × 两种窗口，页面两种窗口）给主人看样子，再做 ⑤。② 和 ⑤ 各过一次性能门槛。
