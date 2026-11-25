@@ -162,6 +162,7 @@
 
 **⑥ 随意连线和批注**（Sonnet；甲依赖 ②，乙依赖 ④）
 - 甲（数据）：关系加可选说明 `note`（kb-domain `relation.rs`，frontmatter 读写 `kb-store/src/md_relation.rs`），`connect` 带 `note`、碰到已有的边就改说明；用户随手连的默认类型放 `assets/commands/defaults.toml`。数据往返测试覆盖 `note`。可改：`crates/kb-domain/src/relation.rs`、`crates/kb-store/src/md_relation.rs`、`crates/kb-command/src/commands/connect.rs`、`docs/design/data.md`（3.2 语义关系一段），以及新字段牵连的结构体字面量：`crates/kb-cli/src/synth.rs:149`、`crates/kb-retrieval/src/hybrid.rs:140`、`crates/kb-store/examples/bench.rs:17`、`md_relation.rs:66`、`:99`、`commands/suggest.rs:78`、`merge.rs:59`（用 `..` 的不用改）。和 ③ 没有共用文件。
+- 甲状态（2026-11-25，分支 p10-6a）：已做。`type` 改可选（缺省取 `relations.default_type`，在 defaults.toml）；已确认的边带不同的 `note` 算改说明，相同或没写 `note` 仍报"已经有了"。
 - 乙（界面）：悬停显出四个连接点、从连接点拖到另一个元素就 `connect`；双击线写批注（输入框照卡片编辑的做法）；线中间画手写小字，字小到看不清不画。可改：新 `kb-scene/src/anchor.rs`、`edge.rs`、`edge_hit.rs`、`lib.rs`（只加 `mod`），`board.rs` 一处；`kb-app/src/{interact.rs, edit.rs}`，`window.rs` 一处；主题 `assets/theme/default.toml` 的 `[edge] note_*`。
 - 事实：`connect.rs:16` 的 `type` 必填；`Relation` 在 `kb-domain/src/relation.rs:85`；连接点规则在 `route.rs`（四边中点）。
 

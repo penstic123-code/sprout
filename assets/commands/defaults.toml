@@ -7,6 +7,8 @@ cache_size = 32
 # 建议关系：每张卡同时挂着的"建议"最多几条；满了只留最有把握的，新的更强才替换旧的。
 [relations]
 suggest_cap = 5
+# 用户随手连线（connect 不写 type）的关系类型。
+default_type = "related"
 
 # 整理提出的主题卡（propose_topic）：放在成员最上面那张再往上多远。
 # draw：能用的画笔和色板名（功能名单，AI 的命令枚举和工具条共用；kb-theme 加载时核对每个名字在主题里都有 [brush.x] / [palette.x]）。

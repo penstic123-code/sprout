@@ -48,6 +48,8 @@ pub struct TopicSettings {
 pub struct RelationSettings {
     /// 每张卡同时挂着的建议关系上限（design/organize.md 自动连接）。
     pub suggest_cap: usize,
+    /// 用户随手连线不指定类型时用的关系类型。
+    pub default_type: String,
 }
 
 #[derive(Clone, Debug, Deserialize)]

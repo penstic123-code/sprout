@@ -74,7 +74,7 @@ fn undo_restores_initial_state() {
             3 => run("place", json!({ "node": t1, "region": if k % 2 == 0 { "板" } else { "新板" }, "pos": [k as f64, 0.5] }))
                 .inspect(|o| instances.push(o["instance"].as_str().unwrap().to_string())),
             4 => run("move", json!({ "instance": instances[rng.below(instances.len())], "pos": [k as f64 * 2.0, 7.0] })),
-            5 => run("connect", json!({ "from": t1, "to": t2, "type": if k % 3 == 0 { "child" } else { "supports" } })),
+            5 => run("connect", json!({ "from": t1, "to": t2, "type": if k % 3 == 0 { "child" } else { "supports" }, "note": format!("说明 {k}") })),
             _ => run("batch", json!({ "commands": [
                 { "name": "create", "args": { "title": format!("b{k}") } },
                 { "name": "patch", "args": { "node": t1, "status": "confirmed" } },

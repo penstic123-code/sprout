@@ -91,12 +91,15 @@ pub struct Relation {
     pub status: RelationStatus,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<Source>,
+    /// 用户给这条线写的说明（白板上线中间的小字）；旧数据没有，读出来是 None。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 impl Relation {
     /// 已确认、没有来源记录的关系（用户手建、双链、包含）。
     pub fn new(from: Id, to: Id, kind: RelationKind) -> Relation {
-        Relation { from, to, kind, status: RelationStatus::Confirmed, source: None }
+        Relation { from, to, kind, status: RelationStatus::Confirmed, source: None, note: None }
     }
 
     /// 同一条边（两头和类型都一样），不管状态。

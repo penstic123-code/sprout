@@ -12,6 +12,10 @@ pub fn render(r: &Relation, t: &str) -> String {
     if r.status != RelationStatus::Confirmed || r.source.is_some() {
         s += &format!(", status: {}", r.status.word());
     }
+    // 说明单独存在时不带 status：已确认的关系仍是最短写法加一项。
+    if let Some(n) = &r.note {
+        s += &format!(", note: {}", quote(n));
+    }
     if let Some(src) = &r.source {
         let by = serde_json::to_value(src.by).expect("Actor 能转 JSON");
         s += &format!(", by: {}", by.as_str().expect("Actor 是字符串"));
@@ -63,7 +67,8 @@ pub fn parse(from: Id, inner: &str) -> Result<Relation, String> {
             version: get("version").unwrap_or_default().to_string(),
         }),
     };
-    Ok(Relation { from, to, kind: RelationKind::Semantic(ty), status, source })
+    let note = get("note").map(String::from);
+    Ok(Relation { from, to, kind: RelationKind::Semantic(ty), status, source, note })
 }
 
 /// `k: v, k: "v", ...` 拆成键值；带引号的值按 JSON 字符串读（里面的逗号不算分隔）。
@@ -93,10 +98,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn note_往返() {
+        let from = Id(1);
+        let mut r = Relation::new(from, Id(2), RelationKind::Semantic("related".into()));
+        r.note = Some("因为, {它} \"们\"".into());
+        let line = render(&r, "related");
+        assert!(!line.contains("status"));
+        assert_eq!(parse(from, line.trim_end().strip_prefix("  - { ").unwrap()).unwrap(), r);
+        let old = parse(from, &format!("type: x, to: {} }}", Id(3))).unwrap();
+        assert_eq!(old.note, None);
+    }
+
+    #[test]
     fn 空_version_能读回() {
         let from = Id(1);
         let src = Source { by: Actor::Ai, model: None, confidence: 0.5, evidence: String::new(), version: String::new() };
-        let r = Relation { from, to: Id(2), kind: RelationKind::Semantic("related".into()), status: RelationStatus::Suggested, source: Some(src) };
+        let r = Relation { from, to: Id(2), kind: RelationKind::Semantic("related".into()), status: RelationStatus::Suggested, source: Some(src), note: None };
         let line = render(&r, "related");
         let back = parse(from, line.trim_end().strip_prefix("  - { ").unwrap()).unwrap();
         assert_eq!(back, r);
