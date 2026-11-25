@@ -121,7 +121,7 @@ Knowledge Engine 程序入口。
 | `tests/properties.rs` | 96 | 属性（design/properties.md）：set_property 写进文件、重开读回、别的改动不丢属性、撤销还原；"今天"查询。 |
 | `tests/recall.rs` | 45 | 闪卡复习（roadmap P12）：记一次复习能读回来，连着的进度一起撤销。 |
 | `tests/relation_board.rs` | 86 | 关系白板组件（roadmap P6 包 ②）：命令更新可撤销；假模型建一块关系白板、加两个节点一条关系， |
-| `tests/suggest.rs` | 84 | 建议关系（design/organize.md 自动连接）：建议 → 确认 → 撤销；建议 → 拒绝 → 正文没变不再提 → 改正文后可以再提； |
+| `tests/suggest.rs` | 74 | 建议关系（design/organize.md 自动连接）：建议 → 确认 → 撤销；建议 → 拒绝 → 正文没变不再提 → 改正文后可以再提； |
 | `tests/undo.rs` | 174 | 撤销（architecture.md 第 5 节）：随机命令序列逐条执行再逐条撤销，最终状态等于初始状态； |
 
 ## kb-command
