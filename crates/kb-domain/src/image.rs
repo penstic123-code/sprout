@@ -1,26 +1,13 @@
-//! 笔记里的图片写在哪：Markdown 图片行的目标 → 知识库里的相对路径。
+//! 笔记里的图片写在哪：Markdown 图片的目标 → 知识库里的相对路径。
 //! 白板的卡片、以后的编辑页都从这里取路径，所以规则只有这一份。
 
 use crate::note::NOTES_DIR;
 
-/// 一行 `![说明](目标)` → 目标（原样，未解析）。不是图片行就 None。
-pub fn target(line: &str) -> Option<&str> {
-    let rest = line.trim().strip_prefix("![")?;
-    let open = rest.find("](")?;
-    rest[open + 2..].strip_suffix(')')
-}
-
-/// 目标 → 知识库里的相对路径（`/` 分隔），照 Markdown 相对链接的读法：
-/// 相对写法按笔记所在的文件夹（notes/）解析，`/` 开头按知识库根；`..` 可以走到 notes 外，但不能走出知识库。
-/// 认 `<带 空格.png>` 和 `图.png "标题"` 两种写法、`%20` 这类转义。网址（http:、data: ……）不是知识库里的文件，
-/// Windows 保留设备名不是文件，都是 None。
-pub fn path(target: &str) -> Option<String> {
-    let t = target.trim();
-    let raw = match t.strip_prefix('<') {
-        Some(inner) => inner.split('>').next()?,
-        None => t.split_whitespace().next()?,
-    };
-    let raw = unescape(raw);
+/// 图片目标（markdown.rs 读出来的 `Kind::Image` 的 dest：尖括号、标题已去掉）→ 知识库里的相对路径（`/` 分隔），
+/// 照 Markdown 相对链接的读法：相对写法按笔记所在的文件夹（notes/）解析，`/` 开头按知识库根；`..` 可以走到 notes 外，
+/// 但不能走出知识库。认 `%20` 这类转义。网址（http:、data: ……）不是知识库里的文件，Windows 保留设备名不是文件，都是 None。
+pub fn path(dest: &str) -> Option<String> {
+    let raw = unescape(dest.trim());
     if raw.contains(':') {
         return None;
     }
@@ -76,7 +63,10 @@ mod tests {
 
     #[test]
     fn resolves_like_markdown() {
-        let p = |line| target(line).and_then(path);
+        let p = |line: &str| match crate::markdown::parse(line).pop()?.kind {
+            crate::markdown::Kind::Image { dest } => path(&dest),
+            _ => None,
+        };
         assert_eq!(p("![](cup.png)").as_deref(), Some("notes/cup.png"));
         assert_eq!(p("![杯子](img/cup.png \"早上\")").as_deref(), Some("notes/img/cup.png"));
         assert_eq!(p("![](</附件/我的 杯子.png>)").as_deref(), Some("附件/我的 杯子.png"));

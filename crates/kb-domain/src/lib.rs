@@ -9,6 +9,7 @@ pub mod id;
 pub mod image;
 pub mod instance;
 pub mod link;
+pub mod markdown;
 pub mod node;
 pub mod note;
 pub mod progress;

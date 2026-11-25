@@ -1,5 +1,8 @@
-//! 聊天里够用的 Markdown：段落、列表（- * • 和 1.）、标题（当粗体段落）、**粗体**、`行内代码`。
-//! 只是规则，不画东西；画在 widgets/chat_list.rs。手写而不引解析库：用到的语法就这几样。
+//! 聊天里的 Markdown：把块模型（kb_domain::markdown，经 kb_scene 转出）映射成聊天能排的段落。
+//! 列表项一段带记号、标题当粗体段落、代码块每行一段等宽，行内只分普通、粗体、代码三种（斜体、链接按普通字排）。
+//! 只是规则，不画东西；画在 widgets/chat_list.rs。
+
+use kb_scene::markdown::{self as md, Kind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Mark {
@@ -48,73 +51,64 @@ pub struct Para {
     pub runs: Vec<(Mark, String)>,
 }
 
-/// 空行分段；列表项每项一段；同一段里相邻两行接起来（两边都是汉字时不加空格）。
 pub fn parse(src: &str) -> Vec<Para> {
-    let mut out: Vec<Para> = Vec::new();
-    let mut open = false;
-    for raw in src.lines() {
-        let line = raw.trim();
-        if line.is_empty() {
-            open = false;
-            continue;
-        }
-        let (bullet, rest, bold) = head(line);
-        if bullet.is_some() || bold || !open {
-            out.push(Para { bullet, runs: Vec::new() });
-        } else if let Some(p) = out.last_mut() {
-            let joint = p.runs.last().and_then(|r| r.1.chars().last()).is_some_and(|c| !kb_scene::measure::cjk(c)) || rest.chars().next().is_some_and(|c| !kb_scene::measure::cjk(c));
-            if joint {
-                push(&mut p.runs, Mark::Plain, " ");
+    let mut out = Vec::new();
+    for b in md::parse(src) {
+        match b.kind {
+            Kind::Rule => {}
+            Kind::Code { .. } => {
+                for line in b.plain().lines().filter(|l| !l.trim().is_empty()) {
+                    out.push(Para { bullet: None, runs: vec![(Mark::Code, line.to_string())] });
+                }
+            }
+            kind => {
+                let base = if matches!(kind, Kind::Heading(_)) { Mark::Bold } else { Mark::Plain };
+                let mut runs = Vec::new();
+                for r in &b.runs {
+                    let mark = match r.mark {
+                        md::Mark::Strong => Mark::Bold,
+                        md::Mark::Code | md::Mark::Math { .. } => Mark::Code,
+                        _ => base,
+                    };
+                    push(&mut runs, mark, &r.text);
+                }
+                join_lines(&mut runs);
+                let bullet = match kind {
+                    Kind::Item { number, .. } => Some(number.map_or("•".to_string(), |n| format!("{n}."))),
+                    _ => None,
+                };
+                if bullet.is_some() || !runs.is_empty() {
+                    out.push(Para { bullet, runs });
+                }
             }
         }
-        let p = out.last_mut().expect("刚放进去一段");
-        inline(rest, if bold { Mark::Bold } else { Mark::Plain }, &mut p.runs);
-        // 标题自成一段，后面的行另起。
-        open = !bold;
     }
     out
 }
 
-/// 行首：列表记号或标题。返回（记号，去掉记号后的文字，是不是标题）。
-fn head(line: &str) -> (Option<String>, &str, bool) {
-    for m in ["- ", "* ", "• "] {
-        if let Some(rest) = line.strip_prefix(m) {
-            return (Some("•".into()), rest.trim_start(), false);
+/// 段里的换行接成一行：两边都是汉字时直接接上，否则隔一个空格。
+fn join_lines(runs: &mut [(Mark, String)]) {
+    let cjk = kb_scene::measure::cjk;
+    for i in 0..runs.len() {
+        if !runs[i].1.contains('\n') {
+            continue;
         }
-    }
-    let digits = line.chars().take_while(char::is_ascii_digit).count();
-    if digits > 0 && line[digits..].starts_with(". ") {
-        return (Some(line[..digits + 1].to_string()), line[digits + 2..].trim_start(), false);
-    }
-    let hashes = line.chars().take_while(|c| *c == '#').count();
-    if hashes > 0 && line[hashes..].starts_with(' ') {
-        return (None, line[hashes..].trim_start(), true);
-    }
-    (None, line, false)
-}
-
-/// 行内：`代码` 优先（里面的 ** 不算），然后 **粗体**。没配对的记号原样留着。
-fn inline(text: &str, base: Mark, runs: &mut Vec<(Mark, String)>) {
-    let mut rest = text;
-    while !rest.is_empty() {
-        let code = rest.find('`').and_then(|a| rest[a + 1..].find('`').map(|b| (a, a + 1 + b)));
-        let bold = rest.find("**").and_then(|a| rest[a + 2..].find("**").map(|b| (a, a + 2 + b)));
-        match (code, bold) {
-            (Some((a, b)), bo) if bo.is_none_or(|(c, _)| a < c) => {
-                push(runs, base, &rest[..a]);
-                push(runs, Mark::Code, &rest[a + 1..b]);
-                rest = &rest[b + 1..];
+        let before = i.checked_sub(1).and_then(|j| runs[j].1.chars().last());
+        let after = runs.get(i + 1).and_then(|r| r.1.chars().next());
+        let cs: Vec<char> = runs[i].1.chars().collect();
+        let mut text = String::with_capacity(runs[i].1.len());
+        for (k, &c) in cs.iter().enumerate() {
+            if c != '\n' {
+                text.push(c);
+                continue;
             }
-            (_, Some((a, b))) => {
-                push(runs, base, &rest[..a]);
-                push(runs, Mark::Bold, &rest[a + 2..b]);
-                rest = &rest[b + 2..];
-            }
-            _ => {
-                push(runs, base, rest);
-                rest = "";
+            let prev = if k > 0 { Some(cs[k - 1]) } else { before };
+            let next = cs.get(k + 1).copied().or(after);
+            if prev.is_some_and(|c| !cjk(c)) || next.is_some_and(|c| !cjk(c)) {
+                text.push(' ');
             }
         }
+        runs[i].1 = text;
     }
 }
 
