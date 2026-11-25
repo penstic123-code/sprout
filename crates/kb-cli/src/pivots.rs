@@ -68,7 +68,6 @@ pub fn run(vault: &Path, engine: Arc<Engine>, args: &[String]) -> Result<(), Str
                 RelationKind::Semantic(k) => k.clone(),
                 RelationKind::Reference => "reference".into(),
                 RelationKind::Contains => "contains".into(),
-                RelationKind::SpatialParent => return None,
             };
             let status = if r.status == RelationStatus::Confirmed { "confirmed" } else { "suggested" };
             Some(json!({ "a": r.from, "b": r.to, "status": status, "kind": kind, "weight": (w * 100.0).round() / 100.0 }))

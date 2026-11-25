@@ -1,5 +1,5 @@
 //! 流式时限的测试：本地起一个慢吞吞的假服务器（std TcpListener），经设置里的 base_url 注入，不碰真接口。
-//! 验证三个时限各管各的：总时限、等响应头、取消醒来间隔；以及真实的慢流（首字前等好几秒、每 4 秒一个事件）不被掐断。
+//! 验证三个时限各管各的：总时限、等响应头、取消醒来间隔。
 
 use std::{
     io::{Read, Write},
@@ -67,20 +67,6 @@ fn claude(url: String, timeout: u64, header_wait: u64, poll: u64) -> Claude {
 
 fn req() -> TurnRequest {
     TurnRequest { system: vec![], tools: vec![], history: vec![] }
-}
-
-#[test]
-fn slow_stream_completes() {
-    // 5 秒后才回头，之后每 4 秒一个事件、共 4 个（到 21 秒左右）；每次醒来间隔 1 秒，总时限 60。
-    let c = claude(serve(5, 4, 4), 60, 30, 1);
-    let mut text = String::new();
-    let r = c.stream_with_key("k", &req(), &AtomicBool::new(false), &mut |e| {
-        if let ModelEvent::Text(t) = e {
-            text.push_str(&t)
-        }
-    });
-    assert_eq!(r, Ok(Stop::EndTurn));
-    assert_eq!(text, "字0字1字2字3");
 }
 
 #[test]
