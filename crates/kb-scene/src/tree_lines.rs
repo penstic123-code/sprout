@@ -10,12 +10,12 @@ use crate::{
     draw::Prim,
     edge::{End, rounded},
     route,
-    space::Spaces,
+    space::SpaceView,
 };
 
-/// `members`：树状图里的实例（临时位置的键）；`drawn`：这一帧每个实例画在哪（`Spaces.items` 下标）。
+/// `members`：树状图里的实例（临时位置的键）；`drawn`：这一帧每个实例画在哪（`SpaceView.items` 下标）。
 #[allow(clippy::too_many_arguments)]
-pub fn paint(out: &mut Vec<Prim>, snap: &Snapshot, sp: &Spaces, drawn: &[Option<End>], members: &HashMap<Id, [f64; 2]>, edge: &Edges, zoom: f32, dpr: f32) {
+pub fn paint(out: &mut Vec<Prim>, snap: &Snapshot, sp: &SpaceView, drawn: &[Option<End>], members: &HashMap<Id, [f64; 2]>, edge: &Edges, zoom: f32, dpr: f32) {
     let (gap, stub, corner) = (edge.tree_gap * zoom * dpr, edge.stub * zoom * dpr, edge.corner * zoom * dpr);
     for id in members.keys() {
         let Some(&k) = sp.at.get(id) else { continue };

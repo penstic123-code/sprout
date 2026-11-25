@@ -14,7 +14,7 @@ use std::collections::{HashMap, HashSet};
 use kb_domain::{Change, Id, Instance, Note, Relation, RelationKind, RelationStatus, Snapshot, Stroke};
 use kb_layout::{
     place::{free_spot, push_apart, Rect},
-    space::{Item, Spaces, DEPTH},
+    space::{chain, Item, Spaces},
 };
 
 use crate::{
@@ -29,10 +29,12 @@ struct Work<'a> {
     /// 实例 id / 节点 id → 它在 `changes` 里的下标：查"现在的样子"不用每次从头扫一遍改动。
     inst_at: HashMap<Id, usize>,
     note_at: HashMap<Id, usize>,
-    /// 规划前的空间几何（算旧框的大小和换算坐标）；第一次用时才算。
+    /// 规划前整个库的空间几何（换算坐标、放卡时量兄弟）；第一次用时才算。
     base: Option<Spaces>,
     /// 空间 → 里面的实例；第一次用时才建，`set_instance` 换父级时跟着改。
     kids: Option<HashMap<Option<Id>, Vec<Id>>>,
+    /// 规划前（快照里）框 → 里面的实例：判断框长没长大时只量改动前那棵子树，不建整个库的几何（B-S19）。
+    old_kids: Option<HashMap<Id, Vec<Id>>>,
     /// 节点 → 它的第一个实例（id 最小，同 `tree.rs`）。这里只挪实例、不新建不删除不换节点，建好后一直有效。
     firsts: Option<HashMap<Id, Id>>,
     /// 节点 → 已确认容器（快照里关系的顺序在前，改动里的笔记接在后面）；改笔记时作废，下次用时重建。
@@ -72,7 +74,7 @@ impl<'a> Work<'a> {
                 _ => {}
             }
         }
-        Work { snap, changes, cfg, inst_at, note_at, base: None, kids: None, firsts: None, holders: None, adj: None, rehomed: HashSet::new() }
+        Work { snap, changes, cfg, inst_at, note_at, base: None, kids: None, old_kids: None, firsts: None, holders: None, adj: None, rehomed: HashSet::new() }
     }
 
     fn follow(&mut self) -> Result<(), String> {
@@ -260,12 +262,7 @@ impl<'a> Work<'a> {
 
     /// 实例自己和它往上的一串空间父级。
     fn chain(&self, id: Id) -> Vec<Id> {
-        let mut up = vec![id];
-        while up.len() < DEPTH {
-            let Some(p) = up.last().and_then(|&x| self.instance(x)).and_then(|i| i.parent) else { break };
-            up.push(p);
-        }
-        up
+        chain(Some(id), |x| self.instance(x).and_then(|i| i.parent)).collect()
     }
 
     /// 把实例放进框（None = 根空间）：框里放到最相关兄弟旁边的空处（没有相关的就在兄弟们中间找）；到根空间保持位置，换算到世界坐标。
@@ -279,13 +276,13 @@ impl<'a> Work<'a> {
         let mut rects: Vec<(Id, Rect)> = Vec::new();
         for k in self.kids_of(Some(f.id)).into_iter().filter(|&k| k != inst.id) {
             if let Some(k) = self.instance(k) {
-                let s = self.base().size_or(k.id, k.size);
+                let s = self.base().size(k.id);
                 rects.push((k.node, Rect { c: k.pos, s }));
             }
         }
         let centre = if rects.is_empty() { [0.0; 2] } else { [0, 1].map(|a| rects.iter().map(|r| r.1.c[a]).sum::<f64>() / rects.len() as f64) };
         let near = rects.iter().find(|(n, _)| near_nodes.contains(n)).map_or(centre, |r| r.1.c);
-        let size = self.base().size_or(inst.id, inst.size);
+        let size = self.base().size(inst.id);
         let taken: Vec<Rect> = rects.iter().map(|r| r.1).collect();
         let pos = free_spot(near, size, &taken, self.cfg.pad);
         self.set_instance(Instance { parent: Some(f.id), region: f.region, pos, ..inst });
@@ -318,8 +315,7 @@ impl<'a> Work<'a> {
         order.sort_by(|a, b| b.cmp(a));
         for (_, id) in order {
             let Some(it) = self.instance(id) else { continue };
-            let now = self.size_now(id);
-            let was = self.base().size_or(id, it.size);
+            let (now, was) = (self.size_of(id, true), self.size_of(id, false));
             if (0..2).all(|a| now[a] <= was[a] + 1e-6) {
                 continue;
             }
@@ -327,7 +323,7 @@ impl<'a> Work<'a> {
             let mut sibs: Vec<(Id, Rect)> = Vec::new();
             for s in self.kids_of(it.parent).into_iter().filter(|&s| s != id) {
                 let Some(s) = self.instance(s).filter(|s| it.parent.is_some() || s.region == it.region) else { continue };
-                let z = if depth.contains_key(&s.id) { self.size_now(s.id) } else { self.base().size_or(s.id, s.size) };
+                let z = self.size_of(s.id, depth.contains_key(&s.id));
                 sibs.push((s.id, Rect { c: s.pos, s: z }));
             }
             for (sid, c) in push_apart(Rect { c: it.pos, s: now }, &sibs, self.cfg.pad) {
@@ -338,15 +334,26 @@ impl<'a> Work<'a> {
         }
     }
 
-    /// 实例现在占多大：只拿它自己这棵子树算，不算整个库。
-    fn size_now(&mut self, id: Id) -> [f64; 2] {
+    /// 实例占多大：只拿它自己这棵子树算，不算整个库（B-S19）。`now`：按这次改动后的样子；否则按改动前的快照。
+    fn size_of(&mut self, id: Id, now: bool) -> [f64; 2] {
         let (mut items, mut seen, mut stack) = (Vec::new(), HashSet::new(), vec![id]);
         while let Some(x) = stack.pop() {
-            let Some(i) = self.instance(x).filter(|_| seen.insert(x)) else { continue };
-            items.push(Item { id: i.id, parent: i.parent, pos: i.pos, size: i.size });
-            stack.extend(self.kids_of(Some(x)));
+            let i = if now { self.instance(x) } else { self.snap_instance(x).cloned() };
+            let Some(i) = i.filter(|_| seen.insert(x)) else { continue };
+            items.push(Item::from(&i));
+            stack.extend(if now { self.kids_of(Some(x)) } else { self.old_kids_of(x) });
         }
         Spaces::new(&items, self.cfg.geometry()).size(id)
+    }
+
+    fn old_kids_of(&mut self, frame: Id) -> Vec<Id> {
+        let snap = self.snap;
+        let m = self.old_kids.get_or_insert_with(|| {
+            let mut m: HashMap<Id, Vec<Id>> = HashMap::new();
+            snap.instances.iter().for_each(|i| _ = i.parent.map(|p| m.entry(p).or_default().push(i.id)));
+            m
+        });
+        m.get(&frame).cloned().unwrap_or_default()
     }
 
     // ---- 当前的样子 = 快照 + 这次的改动（后写的覆盖先写的） ----
@@ -476,7 +483,7 @@ impl<'a> Work<'a> {
 
     fn base(&mut self) -> &Spaces {
         let (snap, g) = (self.snap, self.cfg.geometry());
-        self.base.get_or_insert_with(|| Spaces::new(&snap.instances.iter().map(|i| Item { id: i.id, parent: i.parent, pos: i.pos, size: i.size }).collect::<Vec<_>>(), g))
+        self.base.get_or_insert_with(|| Spaces::of(snap, g))
     }
 
     fn adj(&mut self) -> &HashMap<Id, Vec<Id>> {

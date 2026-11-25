@@ -49,13 +49,8 @@ pub fn frame<'a>(snap: &'a Snapshot, p: &str, me: Option<Id>) -> Result<Option<&
         return Ok(None);
     }
     let f = p.parse::<Id>().ok().and_then(|id| snap.instance(id)).ok_or("找不到这个框")?;
-    let mut at = Some(f);
-    for _ in 0..kb_layout::space::DEPTH {
-        let Some(x) = at else { break };
-        if Some(x.id) == me {
-            return Err("不能放进自己里面的框".into());
-        }
-        at = x.parent.and_then(|id| snap.instance(id));
+    if kb_layout::space::ancestors(snap, f.id).any(|x| Some(x.id) == me) {
+        return Err("不能放进自己里面的框".into());
     }
     Ok(Some(f))
 }

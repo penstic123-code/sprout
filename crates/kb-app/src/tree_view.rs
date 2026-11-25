@@ -6,7 +6,7 @@
 use std::{collections::HashMap, sync::Arc};
 
 use kb_domain::{Id, Instance, Snapshot};
-use kb_layout::{space::{Geometry, Item}, tree};
+use kb_layout::{space::Geometry, tree};
 use kb_scene::ui::Focus;
 use kb_theme::Theme;
 
@@ -60,8 +60,7 @@ impl TreeView {
 
 /// 空间 `here` 的子项为第一层、其中框的子项为第二层，排成树；整棵树的中心对齐第一层原来的中心（用户本来看着的地方）。
 fn arrange(snap: &Snapshot, here: Option<Id>, gap: [f64; 2], geometry: Geometry) -> Focus {
-    let items: Vec<Item> = snap.instances.iter().map(|i| Item { id: i.id, parent: i.parent, pos: i.pos, size: i.size }).collect();
-    let spaces = kb_layout::space::Spaces::new(&items, geometry);
+    let spaces = kb_layout::space::Spaces::of(snap, geometry);
     // 父 → 子表，一趟建好。兄弟的上下顺序：照它们原来的位置（先上后下、先左后右），同位置按 id，同样的数据永远同样的排法。
     let mut kids: HashMap<Option<Id>, Vec<&Instance>> = HashMap::new();
     for i in snap.instances.iter().filter(|i| snap.nodes.contains_key(&i.node)) {
@@ -73,10 +72,10 @@ fn arrange(snap: &Snapshot, here: Option<Id>, gap: [f64; 2], geometry: Geometry)
     let first = kids.get(&here).map_or(&[][..], Vec::as_slice);
     let mut nodes = Vec::new();
     for i in first {
-        nodes.push(tree::Node { id: i.id, parent: None, size: spaces.size_or(i.id, i.size) });
+        nodes.push(tree::Node { id: i.id, parent: None, size: spaces.size(i.id) });
         if spaces.frame(i.id).is_some() {
             let inside = kids.get(&Some(i.id)).into_iter().flatten().filter(|c| c.id != i.id);
-            nodes.extend(inside.map(|c| tree::Node { id: c.id, parent: Some(i.id), size: spaces.size_or(c.id, c.size) }));
+            nodes.extend(inside.map(|c| tree::Node { id: c.id, parent: Some(i.id), size: spaces.size(c.id) }));
         }
     }
     let at = tree::run(&nodes, gap);

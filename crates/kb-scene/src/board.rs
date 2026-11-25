@@ -33,7 +33,7 @@ use crate::{
     pencil::Pen,
     proposal,
     sheet,
-    space::{Config, Item, Open, Shown, Spaces},
+    space::{Config, Item, Open, Shown, SpaceView},
     tree_lines,
     ui::{EditBox, Ui},
     viewport::Viewport,
@@ -51,7 +51,7 @@ pub struct Board {
     /// 每个展开的框里第二层上一帧的级别（换级别要过回差）；每帧换新，两份轮流用不重新分配。
     levels: HashMap<Id, Lod>,
     levels_next: HashMap<Id, Lod>,
-    /// 这一帧画出来的实例（按 `Spaces::items` 下标）：连线端点、跟卡笔迹查它。touched 记写过的下标，下一帧只清这些。
+    /// 这一帧画出来的实例（按 `SpaceView::items` 下标）：连线端点、跟卡笔迹查它。touched 记写过的下标，下一帧只清这些。
     drawn: Vec<Option<End>>,
     touched: Vec<usize>,
     /// 现在算展开的框（实例 id）：展开 / 收起之间有回差，要记上一帧的。
@@ -652,16 +652,7 @@ impl Board {
         let mut candidates = Vec::new();
         let mut lines = Vec::new();
         // 悬停的框：它的合并线拆回真实的线（两头都看得见时），设计见 space.md 规则 4、8。
-        let real_of = |k: usize| {
-            let mut x = k;
-            for _ in 0..kb_layout::space::DEPTH {
-                if drawn[x].is_some() {
-                    return Some(x);
-                }
-                x = sp.spaces[sp.items[x].space].owner?;
-            }
-            None
-        };
+        let real_of = |k: usize| sp.ancestors(k).find(|&x| drawn[x].is_some());
         let mut hover_rels: Vec<(usize, usize, usize)> = Vec::new();
         // 只从这一帧画出来的子项找线（每个子项记着自己是 a 端的线），不扫整个空间；线所在的空间要是看得见的那几个。
         let lit: Vec<usize> = shown.spaces().chain(tree_spaces.iter().copied()).collect();
@@ -772,13 +763,7 @@ impl Board {
         // 提议框圈的位置不随视口变：成员往上爬到"所在空间是当前空间或展开的框"那一项（收起的框里的卡就是那个框），
         // 画出来了用这一帧的矩形，没画（在屏外）按位置估。
         let rect_of = |node: Id| {
-            let mut x = *sp.owner.get(&node)?;
-            for _ in 0..kb_layout::space::DEPTH {
-                if shown.spaces().chain(tree_spaces.iter().copied()).any(|s| s == sp.items[x].space) {
-                    break;
-                }
-                x = sp.spaces[sp.items[x].space].owner?;
-            }
+            let x = sp.ancestors(*sp.owner.get(&node)?).find(|&x| shown.spaces().chain(tree_spaces.iter().copied()).any(|s| s == sp.items[x].space))?;
             if let Some(e) = &drawn[x] {
                 return Some(e.rect);
             }
@@ -846,7 +831,7 @@ fn same_paper(t: &mut NodeStyle, card: &NodeStyle) {
 /// 不铺纸纹（这么远看不出，省一层贴图）。标签级标题折出的每一行画成一条淡墨条，长短和那行字一样——
 /// 远看是写着字的纸，不是色块。k：这张纸此刻的世界单位到屏幕像素（纸的大小、墨条跟着它）。
 #[allow(clippy::too_many_arguments)]
-fn far(p: &mut Painter, rect: Rect, paper: &NodeStyle, item: &Item, sp: &Spaces, theme: &Theme, k: f32) {
+fn far(p: &mut Painter, rect: Rect, paper: &NodeStyle, item: &Item, sp: &SpaceView, theme: &Theme, k: f32) {
     let tilt = paper.tilt != 0.0;
     if tilt {
         p.out.push(Prim::Turn { center: centre(rect), angle: sheet::turn(p.seed, paper.tilt) });
