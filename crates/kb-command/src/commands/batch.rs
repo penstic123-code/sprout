@@ -81,7 +81,7 @@ impl Command for Batch {
         let mut changes = Vec::new();
         let mut outputs = Vec::new();
         for s in a.commands {
-            let cmd = find(&s.name).filter(|c| !matches!(c.name(), "undo" | "redo" | "batch")).ok_or_else(|| format!("批量里不能用命令：{}", s.name))?;
+            let cmd = find(&s.name).filter(|c| !matches!(c.name(), "undo" | "redo" | "batch" | "review")).ok_or_else(|| format!("批量里不能用命令：{}", s.name))?;
             let args = resolve(s.args, &outputs)?;
             crate::schema::validate(&cmd.schema(), &args).map_err(|e| format!("第 {} 步（{}）：{e}", outputs.len(), s.name))?;
             let p = cmd.plan(&Cx { snap: &work, ..*cx }, args)?;

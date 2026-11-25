@@ -3,7 +3,7 @@
 
 use kb_domain::{
     recall::{self, Grade},
-    Change,
+    Actor, Change,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -39,6 +39,10 @@ impl Command for Review {
     }
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
+        // 分数只能是用户本人给的：AI、MCP（包括夹在 batch 里）一律拒绝。
+        if !matches!(cx.ctx.actor, Actor::User | Actor::Cli) {
+            return Err("复习分数只能由用户本人给".into());
+        }
         let a: Args = parse_args(args)?;
         let node = node_id(cx.snap, &a.node)?;
         let last = cx.store.last_reviews().map_err(|e| e.to_string())?.into_iter().find(|r| r.node == node);
