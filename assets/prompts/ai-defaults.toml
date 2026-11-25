@@ -11,6 +11,10 @@ history_messages = 40
 summary_max_items = 200
 # 不当作工具交给模型的命令：撤销由用户决定，会话命令是界面用的。
 tools_exclude = ["undo", "redo", "chat_session", "chat_append", "suggest"]
+# 聊天里 AI 新建一张卡后，当场用本地向量近邻给它提几条建议关系（space.md 枢纽怎么来）；0 = 不提。每日整理不用（它自己提）。
+instant_suggest = 3
+# 当场建议的相似度（余弦）下限，也就是写进关系的把握；和检索扩展的 suggested_min_confidence 各管各的。
+instant_suggest_min = 0.7
 
 [model.claude]
 model = "claude-opus-5-5"

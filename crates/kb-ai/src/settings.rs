@@ -17,6 +17,10 @@ pub struct AiSettings {
     /// 不执行、只记成"待确认"的工具（整理会话用 `[organize] confirm`；聊天为空）。
     #[serde(default)]
     pub hold: Vec<String>,
+    /// 聊天里每张新卡当场提几条建议关系；0 = 不提。
+    pub instant_suggest: usize,
+    /// 当场建议的相似度下限（同时是关系的把握）。
+    pub instant_suggest_min: f32,
 }
 
 #[derive(Clone, Debug, Deserialize)]

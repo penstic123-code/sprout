@@ -17,6 +17,7 @@ use serde_json::{json, Value};
 
 use crate::{
     event::{SessionEvent, Status},
+    instant_suggest,
     provider::{ModelError, ModelEvent, ModelProvider, Stop, ToolDef, TurnRequest},
     settings::{AiSettings, Settings},
     tools,
@@ -137,14 +138,20 @@ impl Chat {
         self.append(session, Role::User, &[Block::Text { text: text.into() }], Actor::User)?;
         // 这一轮里改了白板的操作：一轮说完作为"一次动作"交给界面，一键撤销（聊天消息本身不算）。
         let mut done_ops: Vec<String> = Vec::new();
-        let result = self.turn_loop(session, canvas, cancel, emit, &mut done_ops);
+        let mut created: Vec<Id> = Vec::new();
+        let result = self.turn_loop(session, canvas, cancel, emit, &mut done_ops, &mut created);
+        // 新卡当场建议：和这一轮的其余操作同属一次动作（一键撤销连建议一起撤）；已取消的轮不做。
+        if !cancel.load(Ordering::Relaxed) {
+            let ctx = Ctx { session: Some(session.to_string()), model: Some(self.provider.model().to_string()), ..Ctx::new(Actor::Ai) };
+            done_ops.extend(instant_suggest::run(&self.engine, &ctx, &created, &self.ai));
+        }
         if !done_ops.is_empty() {
             emit(SessionEvent::Action(done_ops));
         }
         result
     }
 
-    fn turn_loop(&self, session: Id, canvas: Option<Id>, cancel: &AtomicBool, emit: &mut dyn FnMut(SessionEvent), done_ops: &mut Vec<String>) -> Result<Status, String> {
+    fn turn_loop(&self, session: Id, canvas: Option<Id>, cancel: &AtomicBool, emit: &mut dyn FnMut(SessionEvent), done_ops: &mut Vec<String>, created: &mut Vec<Id>) -> Result<Status, String> {
         let mut calls = 0;
         loop {
             let req = self.request(session, canvas)?;
@@ -203,6 +210,9 @@ impl Chat {
                 let (output, is_error, embedded) = match run {
                     Ok((out, c, op)) => {
                         done_ops.extend(op);
+                        if name == "create" {
+                            created.extend(serde_json::from_str::<Value>(&out).ok().and_then(|v| v["id"].as_str()?.parse::<Id>().ok()));
+                        }
                         (out, false, c)
                     }
                     Err(m) => (m, true, None),
