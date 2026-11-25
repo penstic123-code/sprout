@@ -171,7 +171,7 @@ font_note  = "$font_title"
 
 - 后面两张纸是同一种纸（`$card`），各自按 `turns` 歪、按 `offsets` 错开，**每张都走 `sheet::paint`**（厚度、影子），纸纹可以不铺。
 - 最上面一张：名字 `t_display` 手写、张数宋体 600 右对齐同一底线；名字下一道 `w_line` 墨线；条目 `t_body` 行高 2.4，条目之间 `sep` 细线；末行"还有 N 张"宋体 600 红。
-- `FrameStack` 加 `turns`、`offsets`、`sep` 三个字段（kb-theme `theme.rs`），删 `turn`、`spread`、`offset`。
+- `FrameStack` 加 `turns`、`offsets`、`sep` 三个字段（kb-theme `theme.rs`），删 `turn`、`spread`、`offset` 和 `backs`（张数 = `turns` 的项数；已在 R2 字段提交里加好）。
 
 ### 2.4 连线（kb-scene `edge.rs`）
 
@@ -246,3 +246,5 @@ font_note  = "$font_title"
 | 打磨一轮 | Opus 看图 | 按第 3 节出全套截图，按打磨清单挑问题，拆成小包 | — | 按问题分段 | 第三波，R2–R5 合完 |
 
 每包交回：第 3 节的截图目录、六条清单的一句话结论、`scripts/check.ps1` 结果；文档只改自己那块的事实（例如 R5 改 visual.md「5.2b 调色盘」里小样的尺寸，R6 在 visual.md 5.1 层的顺序里加"字体设置"一层）。
+
+> R2 已合（2dd17f0）：偏移和模糊都不到半个像素的层（影子、厚度）不画，模糊不到半个像素的画成实心矩形，厚度是 blur 为 0 的同一种层（`sheet.rs` 的 `under`）；`TextStyle.stroke` 已加，`draw::Text.stroke` 和 kb-render 描边并进 R3。
