@@ -185,3 +185,28 @@ fn connect_and_suggest_reject_self_loops_and_child_notes() {
     assert!(e.exec("connect", json!({ "from": a, "to": b, "type": "child" }), &u).is_ok());
     assert!(e.exec("connect", json!({ "from": b, "to": a, "type": "child" }), &u).is_err());
 }
+
+/// 同一批里新建的带尺寸实例收进框：用它自己的尺寸找空处，不和兄弟卡叠（快照里还没有它，不能退回一个槽）。
+#[test]
+fn new_sized_instance_follows_into_frame_without_overlap() {
+    let dir = common::temp("nest-sized");
+    let vault = Arc::new(Vault::open(&dir).unwrap());
+    let e = Engine::new(vault.clone(), kb_command::Settings::load(None).unwrap());
+    let u = Ctx::new(Actor::User);
+    let (f, _) = card(&e, "框", [0.0, 0.0]);
+    let (c, ci) = card(&e, "兄弟", [0.0, 2000.0]);
+    e.exec("connect", json!({ "from": f.to_string(), "to": c.to_string(), "type": "child" }), &u).unwrap();
+    let n = id(&e.exec("create", json!({ "title": "新", "body": "新", "status": "confirmed" }), &u).unwrap(), "id");
+    e.exec("connect", json!({ "from": f.to_string(), "to": n.to_string(), "type": "child" }), &u).unwrap();
+    let size = [800.0, 600.0];
+    let ni = id(&e.exec("place", json!({ "node": n.to_string(), "pos": [5000.0, 5000.0], "size": size }), &u).unwrap(), "instance");
+    let s = vault.snapshot();
+    let (a, b) = (inst(&s, ni), inst(&s, ci));
+    assert_eq!(a.parent, b.parent, "新实例收进了同一个框");
+    assert!(a.parent.is_some());
+    let slot = [260.0, 240.0];
+    assert!((a.pos[0] - b.pos[0]).abs() >= (size[0] + slot[0]) / 2.0 || (a.pos[1] - b.pos[1]).abs() >= (size[1] + slot[1]) / 2.0, "不和兄弟重叠：{:?} {:?}", a.pos, b.pos);
+    drop(e);
+    drop(vault);
+    common::remove(dir);
+}

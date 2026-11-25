@@ -37,9 +37,10 @@ fn known(sent: &[&str]) -> Option<Vec<String>> {
     let mut lines: Vec<String> = sent[at].lines().skip(1).map(String::from).collect();
     for t in &sent[at + 1..] {
         for l in t.lines().skip(1) {
-            match l.split_at(2) {
-                ("+ ", line) => lines.push(line.into()),
-                (_, line) => lines.retain(|k| k != line),
+            if let Some(line) = l.strip_prefix("+ ") {
+                lines.push(line.into());
+            } else if let Some(line) = l.strip_prefix("- ") {
+                lines.retain(|k| k != line);
             }
         }
     }

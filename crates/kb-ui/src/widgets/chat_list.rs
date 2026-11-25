@@ -7,7 +7,7 @@
 //!
 //! 外观（全在主题里）：chat_text（body 正文、title 的字重给粗体、tag 给行内代码、size[0] 列表缩进、
 //! size[1] 消息间距、padding 段落间距、accent 粗体下压的荧光笔）、chat_bubble（size[0] 最大宽度）、
-//! chat_tool（body 字样，size[1] 是连着的工具行之间的距离，lead 是串起它们的竖线，padding 是字离竖线的距离）、chat_canvas（size[1] 高度、tag 角标、tape 胶带）。
+//! chat_tool（body 字样，size[1] 是连着的工具行之间的距离，lead 是串起它们的竖线，padding 是字离竖线的距离）、chat_canvas（size[1] 高度、tag 角标）。
 //! 每段字用自己样式里的字体（没写就是全局字体），所以工具行写成手写体只是主题里一个 font。
 
 use std::{

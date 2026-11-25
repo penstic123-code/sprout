@@ -243,7 +243,10 @@ impl Chat {
             });
             if let Some(tokens) = used {
                 let usage = Usage { session, task: self.task.into(), model: self.provider.model().into(), tokens };
-                self.engine.store().add_usage(usage).map_err(|e| e.to_string())?;
+                // 用量丢了就丢了（ownership.md），不为它中断整轮。
+                if let Err(e) = self.engine.store().add_usage(usage) {
+                    eprintln!("add_usage failed: {e}");
+                }
             }
             let stop = match stopped {
                 Ok(s) => s,
