@@ -13,6 +13,7 @@
 //!   kb-app --p6-shots <目录>     不开窗口，连线样式、连线预算、聚焦、搜索框、草稿卡
 //!   kb-app --p5b-shots <目录>    不开窗口，进度组件（七种风格）、聊天里的进度卡、几种笔迹、圈住的卡移动后圈跟着变
 //!   kb-app --rb-shots <目录>     不开窗口，白板上的关系白板组件（七种风格、两种布局、节点很多）、聊天里的预览卡
+//!   kb-app --link-shots <目录>   不开窗口，聊天里的标题自动链接、点开后的卡片预览
 //!   kb-app --p7b2-shots <目录>   不开窗口，整理摘要的待确认按钮、主题 / 被合并 / 被取代的卡
 //!   kb-app --p7b-shots <目录>    不开窗口，建议关系的淡虚线（七种风格）、悬停的确认 / 拒绝按钮、确认之后
 
@@ -34,6 +35,7 @@ mod ops;
 mod organize_timer;
 mod p6_shots;
 mod p5b_shots;
+mod link_shots;
 mod rb_shots;
 mod p7b_shots;
 mod p7b2_shots;
@@ -89,6 +91,9 @@ fn main() {
     }
     if let Some(dir) = arg("--p5b-shots") {
         return p5b_shots::run(&feed.load_full(), &files, dir.as_ref());
+    }
+    if let Some(dir) = arg("--link-shots") {
+        return link_shots::run(&feed.load_full(), &files, dir.as_ref());
     }
     if let Some(dir) = arg("--rb-shots") {
         return rb_shots::run(&feed.load_full(), &files, dir.as_ref());

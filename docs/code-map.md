@@ -31,7 +31,7 @@ AI 后端（chat-ai.md、extending.md）：模型接入注册表、会话循环�
 
 Knowledge Engine 程序入口。
 
-内部依赖：kb-domain、kb-theme、kb-scene、kb-render、kb-ui、kb-layout、kb-ai、kb-store、kb-retrieval、kb-command
+内部依赖：kb-domain、kb-theme、kb-scene、kb-render、kb-ui、kb-layout、kb-settings、kb-ai、kb-store、kb-retrieval、kb-command
 
 | 文件 | 行数 | 说明 |
 |---|---|---|
@@ -39,10 +39,11 @@ Knowledge Engine 程序入口。
 | `src/bench.rs` | 59 | 离屏基准（`kb-app --fake --bench`）：不开窗口，选中 500 张卡一路拖动，量每帧的时间。 |
 | `src/board_bar.rs` | 127 | 白板右上角的工具条（kb-ui 画）：搜索框和聚焦按钮；聚焦时下面多一行：返回、层数、关系筛选。 |
 | `src/chat/input.rs` | 35 | egui 输入框：聊天栏的消息草稿、API 密钥。框由 kb-ui 按主题 [ui.input] 画好了， |
-| `src/chat/mod.rs` | 218 | 聊天栏的状态和一帧的流程：取流式事件（不阻塞）→ kb-ui 画（view.rs）→ egui 输入框（input.rs）→ 点了什么变成请求。 |
+| `src/chat/links.rs` | 65 | 标题自动链接在聊天栏的接线：从快照建匹配规则（标题集合没变就不重建），给 kb-ui 当 `Links`， |
+| `src/chat/mod.rs` | 230 | 聊天栏的状态和一帧的流程：取流式事件（不阻塞）→ kb-ui 画（view.rs）→ egui 输入框（input.rs）→ 点了什么变成请求。 |
 | `src/chat/model.rs` | 72 | 聊天栏显示什么：存着的消息和流式事件都变成同一种条目（用户的话、AI 的文字、工具调用一行、嵌入的白板、状态一行）。 |
 | `src/chat/preview.rs` | 151 | 消息里嵌的白板预览：同一个 kb-scene 换一个视口，把那块区域画进预览卡的大小里。 |
-| `src/chat/view.rs` | 178 | 聊天栏怎么摆（用 kb-ui 画）：顶上一行（会话标题、状态标记、新对话 / 设置 / 收起），中间消息列表， |
+| `src/chat/view.rs` | 183 | 聊天栏怎么摆（用 kb-ui 画）：顶上一行（会话标题、状态标记、新对话 / 设置 / 收起），中间消息列表， |
 | `src/chat_shots.rs` | 126 | 聊天栏的离屏截图（shots.rs 调用）：真的跑一轮假模型（走 kb-ai 的会话循环、命令层、写库）， |
 | `src/demo.rs` | 171 | 第一次打开空知识库时写进一套演示笔记（assets/demo/notes.txt，格式见文件开头）。 |
 | `src/edge_bar.rs` | 67 | 建议关系线上的悬停按钮（kb-ui 画）：鼠标停在一条建议线上，线的中点出一块小底，里面确认、拒绝两个图标。 |
@@ -52,7 +53,8 @@ Knowledge Engine 程序入口。
 | `src/focus.rs` | 33 | 视口一开始对准哪里：规则，不画东西。 |
 | `src/ink_bar.rs` | 50 | 白板左下角的一排手绘工具（kb-ui 画）：选择、画笔、荧光笔、橡皮擦、套索。很安静：一块淡底、五个图标按钮， |
 | `src/interact.rs` | 135 | 画布上的鼠标手势：单击选中、Shift 多选、拖动卡片、空白处框选、双击。 |
-| `src/main.rs` | 109 | Knowledge Engine 程序入口。 |
+| `src/link_shots.rs` | 35 | 标题自动链接的离屏截图（`kb-app --link-shots <目录>`）：聊天里 AI 和用户的话提到了库里卡片的标题（有的是别名）， |
+| `src/main.rs` | 114 | Knowledge Engine 程序入口。 |
 | `src/measure.rs` | 12 | kb-ui 量字宽的接口接到 kb-render 的 Measurer 上：量的和画的是同一套排版。 |
 | `src/ops.rs` | 303 | 界面发出的写入：一个命令线程执行（UI 线程不写盘、不等写入，architecture.md 第 3 节）。 |
 | `src/organize_timer.rs` | 50 | 每日整理的定时器（chat-ai.md「每日整理」）：一个后台线程，每隔一会儿看一眼 settings 的 `[organize] time`， |
@@ -71,7 +73,7 @@ Knowledge Engine 程序入口。
 | `src/ui_input.rs` | 57 | winit 的窗口事件 → kb-ui 的一帧输入。按下 / 松开 / 滚轮 / 按键在两帧之间累积，画一帧时取走。 |
 | `src/vault.rs` | 45 | 打开知识库：命令行给的文件夹，或默认的演示知识库；空的就写进演示笔记。 |
 | `src/wall.rs` | 82 | "功能 × 皮肤"矩阵的假数据：行 = 功能，列 = 皮肤，每格一张卡，实例覆盖换成这一列的皮肤。 |
-| `src/window.rs` | 603 | 窗口和事件：滚轮以鼠标为中心缩放，右键 / 中键拖动平移，左键手势交给 interact（选中、拖动、框选、双击）， |
+| `src/window.rs` | 605 | 窗口和事件：滚轮以鼠标为中心缩放，右键 / 中键拖动平移，左键手势交给 interact（选中、拖动、框选、双击）， |
 
 ## kb-cli
 
@@ -156,9 +158,9 @@ Knowledge Engine 程序入口。
 | `src/component.rs` | 18 | 组件：白板上不是笔记的东西（进度、关系白板）。数据放通用 `component` 表：kind + JSON（design/data.md 3.3）， |
 | `src/id.rs` | 59 | 身份：ULID（128 位）。节点、实例、区域都用它；文本形式是 26 位 Crockford base32， |
 | `src/instance.rs` | 21 | 视觉实例：一个节点在白板上的一次出现（plan.md 3.3 `instance` 表）。 |
-| `src/lib.rs` | 36 | 类型和纯规则。不依赖任何内部 crate，不碰 GPU、数据库、异步（plan.md 2.1、2.2）。 |
+| `src/lib.rs` | 38 | 类型和纯规则。不依赖任何内部 crate，不碰 GPU、数据库、异步（plan.md 2.1、2.2）。 |
 | `src/link.rs` | 62 | 正文里的双链 `[[标题]]`（plan.md 3.2）：找出来、改名时改写。纯文本规则。 |
-| `src/node.rs` | 44 | 节点：一篇 Markdown 笔记在内存里的样子（plan.md 3.2）。 |
+| `src/node.rs` | 47 | 节点：一篇 Markdown 笔记在内存里的样子（plan.md 3.2）。 |
 | `src/note.rs` | 15 | 笔记：一个 Markdown 文件的完整内容（plan.md 3.2）。 |
 | `src/progress.rs` | 140 | 进度组件的数据和纯规则（roadmap P5 包 ②）：学习或任务的状态、可选的明确分母、每次更新的证据。 |
 | `src/region.rs` | 15 | 区域：全局空间里的一块，一块白板就是一个区域（plan.md 3.4）。 |
@@ -169,6 +171,7 @@ Knowledge Engine 程序入口。
 | `src/snapshot.rs` | 82 | 快照：某个版本的完整只读状态，画面只读它（architecture.md 第 4 节）。 |
 | `src/store.rs` | 88 | 存储接口（plan.md 2.2）：命令层只认这个 trait，由 kb-app / kb-cli 在启动时接上 kb-store。 |
 | `src/stroke.rs` | 38 | 手绘笔迹（roadmap P5 包 ③，design/data.md `stroke` 表）。点已经在 kb-scene 采样、平滑过，这里只存结果。 |
+| `src/title_link.rs` | 164 | 标题自动链接的匹配规则（design/visual.md「标题自动链接」）：一段文字里出现已有卡片的标题 |
 
 ## kb-graph
 
@@ -342,7 +345,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/index.rs` | 97 | 从笔记解析出的索引：node_index、edge_index、fts。可清空重建。 |
 | `src/lib.rs` | 27 | Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（plan.md 2.1）。 |
 | `src/maintain.rs` | 47 | 定期维护：操作日志归档、WAL checkpoint、关库前的 VACUUM。都由写入线程在空闲时调用， |
-| `src/md.rs` | 121 | Markdown 文件和 `Note` 互转（design/data.md 3.2）。格式固定，写出再读入、再写出，字节不变。 |
+| `src/md.rs` | 128 | Markdown 文件和 `Note` 互转（design/data.md 3.2）。格式固定，写出再读入、再写出，字节不变。 |
 | `src/md_relation.rs` | 85 | frontmatter `relations` 里的一行（design/data.md 3.2）和 `Relation` 互转。 |
 | `src/names.rs` | 86 | 笔记的名字簿：id、文件路径、标题互相查，以及双链 `[[x]]` 指向谁。 |
 | `src/op_log.rs` | 110 | `op_log` 表的读写：操作日志（plan.md 3.3、4.2）。 |
@@ -388,25 +391,26 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 |---|---|---|
 | `examples/gallery.rs` | 170 | 离屏示例：把所有控件的所有状态画成一张 PNG（shots/ui/），不开窗口。检查控件的样子用。 |
 | `src/event.rs` | 18 | 控件告诉调用方"发生了什么"。控件的值（开关开没开、滑块在哪、选中哪一行）由调用方持有， |
-| `src/flow.rs` | 74 | 自己断行：一串带记号的文字（普通 / 粗体 / 代码）按宽度排成几行，每行几段同记号的文字。 |
+| `src/flow.rs` | 79 | 自己断行：一串带记号的文字（普通 / 粗体 / 代码）按宽度排成几行，每行几段同记号的文字。 |
 | `src/geom.rs` | 58 | 矩形的几个小运算。矩形是 [x0, y0, x1, y1]，屏幕物理像素。 |
 | `src/icon.rs` | 79 | 图标：单位方块里的几条折线（圆头圆角），颜色跟着文字走；大小和线宽取主题 [ui.icon]。 |
 | `src/id.rs` | 22 | 控件的稳定标识：同时是命中、焦点、过渡状态表的 key（design/visual.md）。 |
 | `src/input.rs` | 34 | kb-ui 自己的输入事件。kb-ui 不碰 winit，由 kb-app 每帧转换后传进来。坐标是屏幕物理像素。 |
 | `src/layout.rs` | 66 | 排版：一行或一列，每项固定长度或按比例分剩余空间。用 taffy 的 flexbox 算， |
-| `src/lib.rs` | 27 | 自绘控件（architecture.md 第 2、4 节）：taffy 排版 + 命中检测 + 状态 → DrawList。 |
-| `src/markdown.rs` | 97 | 聊天里够用的 Markdown：段落、列表（- * • 和 1.）、标题（当粗体段落）、**粗体**、`行内代码`。 |
+| `src/lib.rs` | 28 | 自绘控件（architecture.md 第 2、4 节）：taffy 排版 + 命中检测 + 状态 → DrawList。 |
+| `src/markdown.rs` | 130 | 聊天里够用的 Markdown：段落、列表（- * • 和 1.）、标题（当粗体段落）、**粗体**、`行内代码`。 |
 | `src/measure.rs` | 7 | 量字宽的接口。kb-ui 不碰字体和排版库（只有 kb-render 碰 parley），要自己断行的控件（聊天消息） |
 | `src/paint.rs` | 75 | 画法：一块样式 → 阴影、底色、边框；文字和图标。主题里的尺寸是逻辑像素，这里统一乘 dpr。 |
-| `src/state.rs` | 33 | 跨帧要记住的东西：谁按着、谁有焦点、弹出的菜单、滚动位置、面板收起、过渡状态表。 |
+| `src/state.rs` | 40 | 跨帧要记住的东西：谁按着、谁有焦点、弹出的菜单、滚动位置、面板收起、过渡状态表。 |
 | `src/ui.rs` | 163 | 一帧的界面：立即模式。调用方每帧 Ui::new → 摆控件 → finish，拿到 DrawList 和事件。 |
 | `src/widgets/button.rs` | 24 | 按钮：可带图标；有图标时图标靠左、文字跟在后面，没有图标文字居中。 |
-| `src/widgets/chat_list.rs` | 319 | 聊天消息列表：用户的话是靠右的气泡，AI 的文字直接排（Markdown：段落、列表、粗体、行内代码）， |
+| `src/widgets/chat_list.rs` | 341 | 聊天消息列表：用户的话是靠右的气泡，AI 的文字直接排（Markdown：段落、列表、粗体、行内代码）， |
 | `src/widgets/divider.rs` | 15 | 分隔线：宽大于高画横线，否则画竖线，穿过矩形正中。 |
 | `src/widgets/icon_button.rs` | 19 | 图标按钮：只有图标的方按钮。外观默认取部件 icon_button，也可以换成别的部件（例如聊天的发送按钮）。 |
+| `src/widgets/link_preview.rs` | 64 | 标题自动链接点开后浮出的卡片预览：一块小面板，标题一行（可点：去白板上找这张卡），下面是正文开头几行。 |
 | `src/widgets/list.rs` | 44 | 列表：可滚动，虚拟化——只为看得见的行出图元，几万行也一样快。选中行由调用方持有，点行发 Picked。 |
 | `src/widgets/menu.rs` | 48 | 菜单：触发器（显示当前项）+ 弹出列表。弹出时只有菜单自己响应指针，点别处或按 Esc 收起，不触发被点的东西。 |
-| `src/widgets/mod.rs` | 14 | 控件，每种一个文件；都是 Ui 的方法（立即模式：每帧调用一次，事件进 Ui 的输出）。 |
+| `src/widgets/mod.rs` | 15 | 控件，每种一个文件；都是 Ui 的方法（立即模式：每帧调用一次，事件进 Ui 的输出）。 |
 | `src/widgets/panel.rs` | 38 | 面板：标题行 + 内容，点标题行收起 / 展开。高度的变化走 kb-motion；内容按展开时的位置摆， |
 | `src/widgets/sidebar.rs` | 23 | 侧栏：贴在窗口一边的整条面板（聊天栏）。收起 / 展开时宽度走 kb-motion；内容按展开时的位置摆， |
 | `src/widgets/slider.rs` | 39 | 滑块：值 0–1 由调用方持有；按下或拖动时发 Slid。旋钮的中心走过 [左端 + 半个旋钮, 右端 - 半个旋钮]，旋钮不会伸出控件。 |

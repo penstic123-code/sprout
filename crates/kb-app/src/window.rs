@@ -65,6 +65,7 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
         eprintln!("主题有错，用内置主题: {e}");
         kb_theme::load(&[]).expect("内置主题")
     });
+    let links = crate::chat::links::Links::new(engine.as_ref().map(|(_, f)| f.as_path()));
     let ops = engine.map(|(e, folder)| {
         let (p, w) = (proxy.clone(), proxy.clone());
         Ops::spawn(
@@ -79,7 +80,7 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
         )
     });
     let close_at = close_after.map(|s| Instant::now() + Duration::from_secs_f64(s));
-    let mut app = App { feed, snap, files, theme, proxy, close_at, ops, pending: 0, settle: None, live: None, pane: ChatPane::default(), bar: Bar::default(), edges: EdgeBar::default(), ink: InkBar::default(), sketch: Sketcher::default() };
+    let mut app = App { feed, snap, files, theme, proxy, close_at, ops, pending: 0, settle: None, live: None, pane: ChatPane { links, ..ChatPane::default() }, bar: Bar::default(), edges: EdgeBar::default(), ink: InkBar::default(), sketch: Sketcher::default() };
     app.bar.notice = notice.map(|n| (n, Instant::now()));
     // 打开时读最近的会话、准备 AI（命令线程上做）。
     app.send(Request::Open(None));
@@ -594,6 +595,7 @@ impl App {
             match it {
                 Intent::Send(req) => _ = self.send(req),
                 Intent::Focus(region) => self.focus_region(region),
+                Intent::Jump(node) => self.jump(node),
             }
         }
         if let (true, Some(l)) = (any, &self.live) {

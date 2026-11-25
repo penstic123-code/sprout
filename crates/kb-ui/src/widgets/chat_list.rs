@@ -20,7 +20,7 @@ use crate::{
     Event, Flags, Icon, Id,
     flow::{self, Seg},
     geom,
-    markdown::{self, Mark},
+    markdown::{self, Links, Mark},
     measure::Measure,
     paint::fade,
     ui::Ui,
@@ -58,13 +58,15 @@ struct Looks {
     tool: NodeStyle,
     canvas: NodeStyle,
     button: NodeStyle,
+    /// 标题自动链接：body.color 着色，stroke 是下划线。
+    link: NodeStyle,
 }
 
 impl Looks {
     fn face(&self, mark: Mark) -> (f32, f32) {
         let b = &self.text.body;
         match mark {
-            Mark::Plain => (b.size, b.weight),
+            Mark::Plain | Mark::Link(_) => (b.size, b.weight),
             Mark::Bold => (b.size, self.text.title.weight),
             Mark::Code => (self.text.tag.size, self.text.tag.weight),
         }
@@ -75,6 +77,7 @@ impl Looks {
         let line = body.size * body.line_height;
         match mark {
             Mark::Plain => *body,
+            Mark::Link(_) => TextStyle { color: self.link.body.color, opacity: self.link.body.opacity, ..*body },
             Mark::Bold => TextStyle { weight: self.text.title.weight, ..*body },
             Mark::Code => {
                 let t = self.text.tag;
@@ -88,20 +91,22 @@ impl Ui<'_> {
     /// art(i, 尺寸)：第 i 条（白板）在这个物理像素尺寸下的画面，按原点 (0, 0) 画好；只对看得见的白板调用。
     /// 还没有画面（在取）返回 None：先显示卡片的底，画面到了再淡入。
     /// 点白板发 Picked(id, i)；点角上的"当前"发 Picked(id.part("now"), i)；点待确认的确认按钮发 Picked(id.part("accept"), i)。
-    pub fn chat_list(&mut self, id: Id, rect: Rect, items: &[ChatItem], m: &mut dyn Measure, art: &mut dyn FnMut(usize, [f32; 2]) -> Option<Arc<Vec<Prim>>>) {
+    /// 点标题链接发 Picked(id.part("link"), 卡片序号)，链接的位置在 `UiState::link_at`。
+    pub fn chat_list(&mut self, id: Id, rect: Rect, items: &[ChatItem], links: &Links, m: &mut dyn Measure, art: &mut dyn FnMut(usize, [f32; 2]) -> Option<Arc<Vec<Prim>>>) {
         let looks = Looks {
             text: self.theme.ui_style("chat_text", &[]),
             bubble: self.theme.ui_style("chat_bubble", &[]),
             tool: self.theme.ui_style("chat_tool", &[]),
             canvas: self.theme.ui_style("chat_canvas", &[]),
             button: self.theme.ui_style("chat_accept", &[]),
+            link: self.theme.ui_style("title_link", &[]),
         };
         let d = self.dpr;
         // 右边始终让出滑块宽再加同样宽的空：气泡、预览卡不和滑块叠在一起，出现滚动条时也不用重排。
         let thumb = self.theme.ui_style("scroll", &[]);
         let width = (geom::width(rect) / d - 2.0 * thumb.size[0]).max(1.0);
         let right = rect[0] + width * d;
-        let laid: Vec<Arc<Laid>> = items.iter().map(|it| self.laid(it, width, &looks, m)).collect();
+        let laid: Vec<Arc<Laid>> = items.iter().map(|it| self.laid(it, width, &looks, links, m)).collect();
         let gap = looks.text.size[1];
         let total = laid.iter().map(|l| l.h).sum::<f32>() + gap * items.len().saturating_sub(1) as f32;
         let view = geom::height(rect) / d;
@@ -126,10 +131,10 @@ impl Ui<'_> {
                         let x0 = width - l.w;
                         let [bx, by] = at(x0, y0);
                         ui.draw_box(id.child(i), [bx, by, right, by + l.h * d], &looks.bubble);
-                        ui.lines(l, at(x0, y0), &looks, &looks.bubble.body);
+                        ui.lines(id, l, at(x0, y0), &looks, &looks.bubble.body);
                     }
-                    ChatItem::Ai(_) => ui.lines(l, at(0.0, y0), &looks, &looks.text.body),
-                    ChatItem::Faint(_) => ui.lines(l, at(0.0, y0), &looks, &looks.tool.body),
+                    ChatItem::Ai(_) => ui.lines(id, l, at(0.0, y0), &looks, &looks.text.body),
+                    ChatItem::Faint(_) => ui.lines(id, l, at(0.0, y0), &looks, &looks.tool.body),
                     ChatItem::Canvas { mark, stale, latest } => {
                         let [x, yy] = at(0.0, y0);
                         let card = [x, yy, right, yy + l.h * d];
@@ -180,7 +185,7 @@ impl Ui<'_> {
                         }
                     }
                     ChatItem::Proposal { done, .. } => {
-                        ui.lines(l, at(0.0, y0), &looks, &looks.text.body);
+                        ui.lines(id, l, at(0.0, y0), &looks, &looks.text.body);
                         let [bw, bh] = looks.button.size;
                         let [_, yy] = at(0.0, y0);
                         let r = [right - bw * d, yy, right, yy + bh * d];
@@ -202,7 +207,7 @@ impl Ui<'_> {
     }
 
     /// 一条消息排好的行；内容、宽度、主题都没变就用上一帧的。
-    fn laid(&mut self, item: &ChatItem, width: f32, looks: &Looks, m: &mut dyn Measure) -> Arc<Laid> {
+    fn laid(&mut self, item: &ChatItem, width: f32, looks: &Looks, links: &Links, m: &mut dyn Measure) -> Arc<Laid> {
         let mut h = DefaultHasher::new();
         std::mem::discriminant(item).hash(&mut h);
         match item {
@@ -210,29 +215,46 @@ impl Ui<'_> {
             ChatItem::Component { height } => height.to_bits().hash(&mut h),
             ChatItem::Proposal { text, done } => (text, done).hash(&mut h),
         }
-        (width.to_bits(), self.theme.version).hash(&mut h);
+        (width.to_bits(), self.theme.version, links.rev).hash(&mut h);
         let key = h.finish();
         if let Some((l, used)) = self.st.laid.get_mut(&key) {
             *used = true;
             return l.clone();
         }
-        let l = Arc::new(lay(item, width, looks, &self.theme.global.font, m));
+        let l = Arc::new(lay(item, width, looks, links, &self.theme.global.font, m));
         self.st.laid.insert(key, (l.clone(), true));
         l
     }
 
-    /// 画排好的行；origin 是消息左上角（物理像素）。
-    fn lines(&mut self, l: &Laid, origin: Point, looks: &Looks, body: &TextStyle) {
+    /// 画排好的行；origin 是消息左上角（物理像素）。链接段多画一条下划线，并且可点。
+    fn lines(&mut self, list: Id, l: &Laid, origin: Point, looks: &Looks, body: &TextStyle) {
         let d = self.dpr;
         let font = self.theme.global.font.clone();
+        let lh = body.size * body.line_height * d;
+        let mut nth = 0;
         for (y, x0, segs) in &l.lines {
             for seg in segs {
                 let t = looks.ink(seg.mark, body);
                 let color = fade(t.color.0, t.opacity);
+                let at = [origin[0] + (x0 + seg.x) * d, origin[1] + y * d];
+                if let Mark::Link(card) = seg.mark {
+                    let rect = [at[0], at[1], at[0] + seg.w * d, at[1] + lh];
+                    let lid = list.part("link").child(nth);
+                    nth += 1;
+                    let r = self.interact(lid, rect, true);
+                    let s = &looks.link.stroke;
+                    let line = rect[3] - (lh - t.size * d) / 2.0 + s.width * d;
+                    let under = fade(s.color.0, looks.link.opacity);
+                    self.sink().push(Prim::Line { points: vec![[rect[0], line], [rect[2], line]], color: under, width: s.width * d });
+                    if r.clicked {
+                        self.st.link_at = rect;
+                        self.emit(Event::Picked(list.part("link"), card as usize));
+                    }
+                }
                 self.sink().push(Prim::Text(Text {
                     text: seg.text.clone(),
                     font: font.clone(),
-                    origin: [origin[0] + (x0 + seg.x) * d, origin[1] + y * d],
+                    origin: at,
                     size: t.size,
                     weight: t.weight,
                     line_height: t.line_height,
@@ -248,7 +270,7 @@ impl Ui<'_> {
 }
 
 /// 排一条消息（排版单位）。
-fn lay(item: &ChatItem, width: f32, looks: &Looks, font: &str, m: &mut dyn Measure) -> Laid {
+fn lay(item: &ChatItem, width: f32, looks: &Looks, links: &Links, font: &str, m: &mut dyn Measure) -> Laid {
     let line_of = |t: &TextStyle| t.size * t.line_height;
     match *item {
         ChatItem::User(text) => {
@@ -261,7 +283,7 @@ fn lay(item: &ChatItem, width: f32, looks: &Looks, font: &str, m: &mut dyn Measu
             let mut y = pad;
             let mut widest: f32 = 0.0;
             for para in text.lines() {
-                let f = flow::flow(&[(Mark::Plain, para.to_string())], avail, font, &bface, m);
+                let f = flow::flow(&markdown::linkify(vec![(Mark::Plain, para.to_string())], links), avail, font, &bface, m);
                 widest = widest.max(f.width);
                 for segs in f.lines {
                     out.lines.push((y, pad, segs));
@@ -283,9 +305,9 @@ fn lay(item: &ChatItem, width: f32, looks: &Looks, font: &str, m: &mut dyn Measu
                     y += t.padding;
                 }
                 let indent = if para.bullet.is_some() { t.size[0] } else { 0.0 };
-                let f = flow::flow(&para.runs, (width - indent).max(1.0), font, &face, m);
+                let f = flow::flow(&markdown::linkify(para.runs, links), (width - indent).max(1.0), font, &face, m);
                 if let Some(b) = para.bullet {
-                    out.lines.push((y, 0.0, vec![Seg { x: 0.0, text: b, mark: Mark::Plain }]));
+                    out.lines.push((y, 0.0, vec![Seg { x: 0.0, text: b, mark: Mark::Plain, w: 0.0 }]));
                 }
                 for segs in f.lines {
                     out.lines.push((y, indent, segs));

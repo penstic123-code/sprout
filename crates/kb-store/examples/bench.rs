@@ -17,7 +17,7 @@ fn card(i: u128) -> Note {
         .map(|to| Relation { from: Id(i), to: Id(to), kind: RelationKind::Semantic("supports".into()), source: None, status: Default::default() })
         .collect();
     let body = format!("第 {i} 张卡。中文全文检索需要单字和双字一起索引，知识库里的笔记会不断变多。记录 {} 与整理 {}。", i % 97, i % 31);
-    Note { node: Node { id: Id(i), kind: "note".into(), status: Status::Draft, title: format!("卡片{i}"), body }, relations }
+    Note { node: Node { id: Id(i), kind: "note".into(), status: Status::Draft, title: format!("卡片{i}"), body, aliases: vec![] }, relations }
 }
 
 fn mb(path: &std::path::Path) -> f64 {

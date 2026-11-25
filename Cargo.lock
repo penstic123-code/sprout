@@ -2430,6 +2430,7 @@ dependencies = [
  "kb-render",
  "kb-retrieval",
  "kb-scene",
+ "kb-settings",
  "kb-store",
  "kb-theme",
  "kb-ui",
@@ -2468,6 +2469,7 @@ dependencies = [
 name = "kb-domain"
 version = "0.1.0"
 dependencies = [
+ "aho-corasick",
  "serde",
 ]
 

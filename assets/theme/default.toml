@@ -807,6 +807,28 @@ fill    = "$ui_soft"
 stroke  = { color = "$clear" }
 title   = { color = "$ink" }
 
+# 标题自动链接（正文里出现已有卡片的标题）：body.color 是文字的淡淡着色，stroke 是文字下面的细线。
+[ui.title_link]
+size    = [0, 0]
+padding = 0
+body    = { size = 14, weight = 400, color = "$ui_accent", opacity = 1, line_height = 1.65, max_lines = 1 }
+stroke  = { color = "$ui_accent", width = 1 }
+opacity = 0.55
+# 点链接浮出的卡片预览：size[0] 宽，size[1] 标题和正文的间距；body 的 max_lines 是最多几行。
+[ui.link_preview]
+size    = [300, 6]
+radius  = 10
+padding = 14
+fill    = "$ui_fill"
+stroke  = { color = "$ui_line", width = 1.2 }
+shadow  = { blur = 24, dy = 8, color = "#3E3A3524" }
+title   = { size = 14, weight = 600, color = "$ink", opacity = 1, line_height = 1.5, max_lines = 1 }
+body    = { size = 13, weight = 400, color = "$ink2", opacity = 1, line_height = 1.6, max_lines = 4 }
+opacity = 1
+scale   = 1
+[ui.link_preview_hover]
+title   = { color = "$ui_accent" }
+
 # 待确认的确认按钮：没点时空心描边、勾是强调色，读作"点我确认"；点过（selected）是实心淡底、灰勾，读作"已办"。
 [ui.chat_accept]
 size    = [30, 30]

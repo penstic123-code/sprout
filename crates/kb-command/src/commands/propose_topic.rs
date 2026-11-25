@@ -70,7 +70,7 @@ impl Command for ProposeTopic {
             None => {
                 let title = a.title.filter(|t| !t.trim().is_empty()).ok_or("新主题要写 title")?;
                 let id = new_id();
-                let node = Node { id, kind: KIND.into(), status: Status::Draft, title: title.clone(), body: a.summary };
+                let node = Node { id, kind: KIND.into(), status: Status::Draft, title: title.clone(), body: a.summary, aliases: vec![] };
                 changes.push(Change::Note { before: None, after: Some(Note { node, relations: contains(id).collect() }) });
                 changes.extend(place(cx, id, &members));
                 (id, title)
