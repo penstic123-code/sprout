@@ -58,6 +58,11 @@ impl<V: Blend + Copy + PartialEq> Motion<V> {
         if k >= 1.0 { t.to } else { ease::lerp(&t.from, &t.to, ease::apply(t.spec.ease, k)) }
     }
 
+    /// 所有元素都已停在 v（没有在走的过渡、目标也是 v）：调用方这一帧可以不逐个 drive，表在 sweep 时清空。
+    pub fn rest(&self, now: f64, v: V) -> bool {
+        self.tracks.values().all(|t| t.to == v && Self::value(t, now, self.reduced) == v)
+    }
+
     /// 一帧结束：丢掉没被问到的元素，返回是否还有过渡在跑（有才继续重绘）。
     pub fn sweep(&mut self) -> bool {
         self.tracks.retain(|_, t| std::mem::take(&mut t.seen));

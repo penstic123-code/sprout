@@ -10,6 +10,7 @@ use std::{
 };
 
 use kb_domain::{link, Change, Id, Note, OpStatus, Operation, Relation, RelationKind, Snapshot, StoreError};
+use rayon::prelude::*;
 use rusqlite::Connection;
 
 use crate::{
@@ -20,6 +21,7 @@ use crate::{
 };
 
 mod external;
+mod write;
 
 /// 写入流程做到哪一步就停（测试用来模拟崩溃；正常写入用 `Done`）。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -68,13 +70,16 @@ impl Core {
             published: Arc::new(Feed::new(Snapshot::default())),
             settings: Settings::load(vault)?,
         };
-        core.rebuild()?;
+        let unparsed = core.rebuild()?;
         // 启动时发现 pending 操作：重做第 4、5 步（design/commands.md）。
         for rec in op_log::pending(&core.conn)? {
             core.finish(rec.rev, &rec.op, Step::Done)?;
         }
-        // 软件关着时在别处新建的没有 id 的笔记：收编。其余文件哈希没变，scan 什么都不做。
-        core.scan()?;
+        // 软件关着时在别处新建的没有 id 的笔记：收编。只有 rebuild 碰到读不懂的文件时才可能有：
+        // 其余文件刚读过、哈希都记下了，scan 再读一遍什么都不会做（十万篇时白读一遍要一两秒）。
+        if unparsed {
+            core.scan()?;
+        }
         Ok(core)
     }
 
@@ -124,16 +129,26 @@ impl Core {
     /// 从 Markdown 和 SQLite 读出全部状态。内存里的快照总是整篇重读；
     /// 索引表（node_index、edge_index、fts）只重写"戳"变了的笔记：戳 = 路径、内容哈希、双链解析结果。
     /// 解析结果在里面，所以同名笔记晚于链接出现时，下次打开会补上那条链接。
-    pub fn rebuild(&mut self) -> Res<()> {
+    /// 返回有没有读不懂的 .md（可能是待收编的新笔记）。
+    pub fn rebuild(&mut self) -> Res<bool> {
         self.snap = Snapshot { rev: self.rev, ..Snapshot::default() };
         self.names.clear();
         // 读不懂的文件（用户随手放的）跳过，不挡住启动。
         // 同一个 id 出现在两个文件里（用户复制了文件）：只认排在前面的那个。
         // 先登记全部标题再写索引，这样排在后面的笔记也能被前面的双链找到。
+        // 读文件和解析并行做（十万篇时这是打开的大头），按文件名顺序收回来，后面的规则照旧按顺序走。
+        let texts = self.note_texts()?;
+        let total = texts.len();
+        let read: Vec<(PathBuf, String, Note)> = texts
+            .into_par_iter()
+            .filter_map(|(path, text)| {
+                let note = md::parse(&text, &stem(&path)).ok()?;
+                Some((path, text, note))
+            })
+            .collect();
+        let unparsed = read.len() < total;
         let mut notes = Vec::new();
-        for path in self.note_files()? {
-            let Ok(text) = fs::read_to_string(&path) else { continue };
-            let Ok(note) = md::parse(&text, &stem(&path)) else { continue };
+        for (path, text, note) in read {
             // P7b 之前提议关系写成类型名加 `suggested_` 前缀（我们自己的临时数据）：读时已转成 status，这里把文件也改写一次。
             let text = if md::legacy(&text) {
                 let t = md::render(&note);
@@ -161,7 +176,12 @@ impl Core {
         self.snap.components = board_state::components(&self.conn)?.into_iter().map(|c| (c.id, c)).collect();
         self.snap.strokes = board_state::strokes(&self.conn)?.into_iter().map(|s| (s.id, s)).collect();
         self.publish();
-        Ok(())
+        Ok(unparsed)
+    }
+
+    /// notes 文件夹里全部 .md 的内容，按文件名排序；读不了的跳过。并行读：十万篇时打开和扫描的大头是读文件。
+    fn note_texts(&self) -> Res<Vec<(PathBuf, String)>> {
+        Ok(self.note_files()?.into_par_iter().filter_map(|p| Some((fs::read_to_string(&p).ok()?, p))).map(|(t, p)| (p, t)).collect())
     }
 
     /// notes 文件夹里的全部 .md，按文件名排序。
@@ -233,72 +253,62 @@ impl Core {
         Ok(())
     }
 
-    /// 返回 false 表示按 `limit` 提前停了。`undo`：这是撤销操作；撤销收编 = 文件还原成补 id 之前的样子，而不是删掉。
+    /// 返回 false 表示按 `limit` 提前停了（只写前 limit 篇）。`undo`：这是撤销操作；撤销收编 = 文件还原成补 id 之前的样子，而不是删掉。
+    /// 先做删除（腾出文件名），再并行写改后的（write.rs）。
     fn write_files(&mut self, changes: &[Change], limit: Option<usize>, undo: bool) -> Res<bool> {
-        let notes = changes.iter().filter_map(|c| if let Change::Note { before, after } = c { Some((before, after)) } else { None });
-        let mut written = 0;
-        for (before, after) in notes {
-            if limit == Some(written) {
-                return Ok(false);
-            }
-            written += 1;
-            match after {
-                Some(note) => {
-                    let id = note.node.id;
-                    let target = filename::pick(&self.notes, id, &note.node.title);
-                    // 磁盘上已经是这篇（外部修改：文件本来就是用户写的）就不动，免得改掉用户的排版。
-                    let on_disk = fs::read_to_string(&target).ok().filter(|t| md::parse(t, &stem(&target)).is_ok_and(|n| n == *note));
-                    let text = match on_disk {
-                        Some(t) => t,
-                        None => {
-                            let t = md::render(note);
-                            write_atomic(&target, &t)?;
-                            t
-                        }
-                    };
-                    if let Some(old) = self.names.drop_file(id).filter(|o| o.path != target) {
-                        let _ = fs::remove_file(old.path);
+        let all: Vec<(&Option<Note>, &Option<Note>)> =
+            changes.iter().filter_map(|c| if let Change::Note { before, after } = c { Some((before, after)) } else { None }).collect();
+        let now = &all[..limit.unwrap_or(all.len()).min(all.len())];
+        for (before, _) in now.iter().filter(|(_, a)| a.is_none()) {
+            let id = before.as_ref().expect("删除必有改前").node.id;
+            if let Some(old) = self.names.drop_file(id) {
+                let original = if undo { fs::read_to_string(&old.path).ok().and_then(|t| md::unadopt(&t, id)) } else { None };
+                match original {
+                    Some(text) => {
+                        write_atomic(&old.path, &text)?;
+                        self.declined.insert(names::hash(&text));
                     }
-                    self.names.set_file(id, target, names::hash(&text));
-                }
-                None => {
-                    let id = before.as_ref().expect("删除必有改前").node.id;
-                    if let Some(old) = self.names.drop_file(id) {
-                        let original = if undo { fs::read_to_string(&old.path).ok().and_then(|t| md::unadopt(&t, id)) } else { None };
-                        match original {
-                            Some(text) => {
-                                write_atomic(&old.path, &text)?;
-                                self.declined.insert(names::hash(&text));
-                            }
-                            None => {
-                                let _ = fs::remove_file(old.path);
-                            }
-                        }
+                    None => {
+                        let _ = fs::remove_file(old.path);
                     }
                 }
             }
         }
-        Ok(true)
+        let after: Vec<&Note> = now.iter().filter_map(|(_, a)| a.as_ref()).collect();
+        for (id, target, text) in write::notes(&self.notes, &after)? {
+            if let Some(old) = self.names.drop_file(id).filter(|o| o.path != target) {
+                let _ = fs::remove_file(old.path);
+            }
+            self.names.set_file(id, target, names::hash(&text));
+        }
+        Ok(now.len() == all.len())
     }
 
     /// 把改动并进内存快照和索引表。
     fn absorb(&mut self, changes: &[Change]) -> Res<()> {
-        // 先登记这次操作里所有笔记的标题：同一次操作里互相链接的笔记，不论先后都能连上。
-        for ch in changes {
-            if let Change::Note { after: Some(n), .. } = ch {
-                self.names.register(n.node.id, &n.node.title);
+        // 先一次去掉这次碰到的全部笔记（关系表只扫一遍：一千张一批时逐张扫是一千遍），再按顺序放回改后的。
+        // 同一次操作里同一篇出现多次时只放最后一个。
+        let mut last: HashMap<Id, usize> = HashMap::new();
+        for (i, ch) in changes.iter().enumerate() {
+            if let Change::Note { before, after } = ch {
+                if let Some(id) = before.as_ref().or(after.as_ref()).map(|n| n.node.id) {
+                    last.insert(id, i);
+                }
             }
         }
-        for ch in changes {
-            match ch {
-                Change::Note { before, after } => {
-                    if let Some(id) = before.as_ref().or(after.as_ref()).map(|n| n.node.id) {
-                        self.drop_note(id)?;
-                    }
-                    if let Some(n) = after {
-                        self.put_note(n.clone(), &HashMap::new())?;
-                    }
+        self.drop_notes(&last.keys().copied().collect())?;
+        // 再登记这次操作里所有笔记的标题：同一次操作里互相链接的笔记，不论先后都能连上。
+        for (i, ch) in changes.iter().enumerate() {
+            if let Change::Note { after: Some(n), .. } = ch {
+                if last.get(&n.node.id) == Some(&i) {
+                    self.names.register(n.node.id, &n.node.title);
                 }
+            }
+        }
+        for (i, ch) in changes.iter().enumerate() {
+            match ch {
+                Change::Note { after: Some(n), .. } if last.get(&n.node.id) == Some(&i) => self.put_note(n.clone(), &HashMap::new())?,
+                Change::Note { .. } => {}
                 // 实例、区域、组件、笔迹只在快照里，规则在 kb-domain（和命令层的 batch 共用一份）。
                 Change::Instance { .. } | Change::Region { .. } | Change::Component { .. } | Change::Stroke { .. } => self.snap.apply(ch),
                 // 会话和消息不进快照：写库在 log() 里已经做完。
@@ -325,27 +335,30 @@ impl Core {
                 }
             }
         }
-        let stale: Vec<Id> = self
+        if titles.is_empty() {
+            return Ok(());
+        }
+        let stale: HashSet<Id> = self
             .snap
             .nodes
             .values()
             .filter(|n| !touched.contains(&n.id) && link::titles(&n.body).iter().any(|t| titles.contains(*t)))
             .map(|n| n.id)
             .collect();
-        for id in stale {
-            let note = self.note(id).expect("快照里有的笔记");
-            self.drop_note(id)?;
-            self.put_note(note, &HashMap::new())?;
-        }
-        Ok(())
+        let notes: Vec<Note> = stale.iter().map(|&id| self.note(id).expect("快照里有的笔记")).collect();
+        self.drop_notes(&stale)?;
+        notes.into_iter().try_for_each(|n| self.put_note(n, &HashMap::new()))
     }
 
-    fn drop_note(&mut self, id: Id) -> Res<()> {
-        if let Some(old) = self.snap.nodes.remove(&id) {
-            self.names.unregister(id, &old.title);
+    fn drop_notes(&mut self, ids: &HashSet<Id>) -> Res<()> {
+        for &id in ids {
+            if let Some(old) = self.snap.nodes.remove(&id) {
+                self.names.unregister(id, &old.title);
+            }
+            index::del(&self.conn, id).map_err(fail)?;
         }
-        self.snap.relations.retain(|r| r.from != id);
-        index::del(&self.conn, id).map_err(fail)
+        self.snap.relations.retain(|r| !ids.contains(&r.from));
+        Ok(())
     }
 
     /// 双链的目标：每个不重复的 `[[目标]]` 配上解析出的笔记（None = 待选）。
@@ -363,7 +376,7 @@ impl Core {
     /// 写入索引（戳和 `stored` 里的一样就跳过）并并进内存快照。
     fn put_note(&mut self, note: Note, stored: &HashMap<String, String>) -> Res<()> {
         let id = note.node.id;
-        // 正常写入时在这里登记自己（drop_note 刚把旧的去掉）；rebuild 时早登记过了。
+        // 正常写入时在这里登记自己（drop_notes 刚把旧的去掉）；rebuild 时早登记过了。
         self.names.register(id, &note.node.title);
         let links = self.links(&note);
         let file = self.names.file(id);

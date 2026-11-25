@@ -55,7 +55,14 @@ fn main() {
     }
     drop(vault);
 
+    // main 上打开时跑 quick_check（recover.rs）：单独量它在十万卡库上要多久。
     let db = dir.join(".kb").join("kb.sqlite");
+    let t = Instant::now();
+    let conn = rusqlite::Connection::open(&db).unwrap();
+    let ok: String = conn.query_row("PRAGMA quick_check", [], |r| r.get(0)).unwrap();
+    println!("PRAGMA quick_check：{ok}，{:.1} 秒", t.elapsed().as_secs_f64());
+    drop(conn);
+
     println!("库文件 {:.0} MB（WAL 另有 {:.0} MB）；笔记文件夹 {} 个文件", mb(&db), mb(&db.with_extension("sqlite-wal")), fs::read_dir(dir.join("notes")).unwrap().count());
     let _ = fs::remove_dir_all(&dir);
 }

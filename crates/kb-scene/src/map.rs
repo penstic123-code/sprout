@@ -11,6 +11,7 @@ use kb_theme::{LabelStyle, Theme};
 
 use crate::{
     draw::{Align, Point, Prim, Rect, Text},
+    cull::Ends,
     edge::End,
     measure,
     tree::Tree,
@@ -45,7 +46,7 @@ pub struct Input<'a> {
     pub tree: &'a Tree,
     pub upper: usize,
     /// 每个节点画在哪（中心和矩形，屏幕物理像素）。
-    pub ends: &'a HashMap<Id, End>,
+    pub ends: &'a Ends<'a>,
     /// 没淡成点的节点占的矩形：上层、下一层的地名不能盖住它们。
     pub solid: &'a [Rect],
     pub screen: Rect,

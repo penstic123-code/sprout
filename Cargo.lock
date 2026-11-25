@@ -2561,6 +2561,7 @@ dependencies = [
  "kb-domain",
  "kb-settings",
  "notify",
+ "rayon",
  "rusqlite",
  "serde",
  "serde_json",

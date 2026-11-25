@@ -27,7 +27,9 @@ impl Layer {
     /// 画全部笔迹和正在画的一笔。`at` 给实例现在的中心（拖动预览时和快照不同）：语义笔迹跟着它走。
     pub fn frame(&mut self, snap: &Snapshot, view: &Viewport, theme: &Theme, sketch: Option<&Sketch>, at: &dyn Fn(Id) -> Option<[f64; 2]>, out: &mut Vec<Prim>) {
         if self.key != Some(snap.rev) {
-            let pos = |id: Id| snap.instances.iter().find(|i| i.id == id).map(|i| i.pos);
+            // 成员按 id 查位置：先建表，不逐个线性找（笔迹多、实例上万时是平方）。
+            let at: std::collections::HashMap<Id, [f64; 2]> = snap.instances.iter().map(|i| (i.id, i.pos)).collect();
+            let pos = |id: Id| at.get(&id).copied();
             let placed: Vec<(Id, Vec<[f64; 3]>)> = snap.strokes.values().map(|s| (s.id, follow::place(s, &pos))).collect();
             self.index = index::Index::new(placed.iter().map(|(id, p)| (*id, p.as_slice())));
             self.key = Some(snap.rev);

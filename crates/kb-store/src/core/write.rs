@@ -1,0 +1,47 @@
+//! 把一次操作里改后的笔记写成 Markdown 文件（core.rs 第 4 步的写文件部分）。
+//! 批量导入时一次几百上千篇，逐篇写在 Windows 上每篇几毫秒（建文件、杀毒扫描），所以按文件名分组并行写：
+//! 同一个文件名的在一组里按顺序写，`filename::pick` 才看得到组里前一篇刚占的位置；不同文件名互不相干。
+
+use std::{collections::HashMap, fs, path::{Path, PathBuf}};
+
+use kb_domain::{Id, Note};
+use rayon::prelude::*;
+
+use super::{stem, write_atomic};
+use crate::{err::Res, filename, md};
+
+/// 写好的一篇：id、文件、文件内容（调用方拿去登记名字簿）。按 `notes` 的顺序返回。
+pub fn notes(dir: &Path, notes: &[&Note]) -> Res<Vec<(Id, PathBuf, String)>> {
+    let mut groups: HashMap<String, Vec<usize>> = HashMap::new();
+    for (i, n) in notes.iter().enumerate() {
+        groups.entry(filename::sanitize(&n.node.title)).or_default().push(i);
+    }
+    let groups: Vec<Vec<usize>> = groups.into_values().collect();
+    let done: Vec<(usize, (Id, PathBuf, String))> = groups
+        .par_iter()
+        .map(|g| g.iter().map(|&i| Ok((i, one(dir, notes[i])?))).collect::<Res<Vec<_>>>())
+        .collect::<Res<Vec<_>>>()?
+        .into_iter()
+        .flatten()
+        .collect();
+    let mut out: Vec<Option<(Id, PathBuf, String)>> = (0..notes.len()).map(|_| None).collect();
+    for (i, w) in done {
+        out[i] = Some(w);
+    }
+    Ok(out.into_iter().flatten().collect())
+}
+
+fn one(dir: &Path, note: &Note) -> Res<(Id, PathBuf, String)> {
+    let target = filename::pick(dir, note.node.id, &note.node.title);
+    // 磁盘上已经是这篇（外部修改：文件本来就是用户写的）就不动，免得改掉用户的排版。
+    let on_disk = fs::read_to_string(&target).ok().filter(|t| md::parse(t, &stem(&target)).is_ok_and(|n| n == *note));
+    let text = match on_disk {
+        Some(t) => t,
+        None => {
+            let t = md::render(note);
+            write_atomic(&target, &t)?;
+            t
+        }
+    };
+    Ok((note.node.id, target, text))
+}
