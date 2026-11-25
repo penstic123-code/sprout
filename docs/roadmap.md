@@ -32,12 +32,12 @@
 
 1. 视觉统一（负责人 2026-11-25：要质感，不要光滑低幼的卡通感；全应用用同一套视觉语言）：
    - 已合：
-     - 聊天栏和控件（`shots/chrome2/`）；
-     - 卡片和纸（ed45ced，`shots/paper2/`，规范在 `design/visual-language.md`）。
-   - 在做：
-     - chrome3：工具行收紧、输入框只画底边、选中项竖线，修 `--link-shots` 崩溃；
-     - image：卡片上的真实位图；
-     - far：中景和远景、关系线、框的样子跟卡片级对齐。
+     - 聊天栏和控件（`shots/chrome2/`、`shots/chrome3/`）；
+     - 卡片和纸（`shots/paper2/`）；
+     - 卡片上的真实位图（`shots/image/`）；
+     - 远近统一：所有纸都从 `kb-scene/src/sheet.rs` 画，标签级就是同一张纸，远看是写着淡墨条的纸，连线只用墨色（`shots/far/`）。
+     - 规范在 `design/visual-language.md`。
+   - 还没做：聊天里嵌入的白板预览在截图里是空的，原因没查。
 2. P10 嵌套空间正式进软件（最大的一块）：方案在 [design/space-build.md](design/space-build.md)，包和顺序在下面 P10 一节。全景的卡顿（第六批审查条 1、2）由两层裁剪一起解决，做完在空闲机器上跑 `scripts/perf-gate.ps1`。
 3. 然后 P11 编辑页、P11b 目录 + 卡片流、卡片样式自动认和"换样子"按钮，再往后 P12–P16。
 
@@ -139,7 +139,7 @@
 ## P10 嵌套空间和枢纽
 
 - 规则见 [design/space.md](design/space.md)，施工方案见 [design/space-build.md](design/space-build.md)（为什么、比较过的做法、碰到的别的系统）。收起样子默认 B 叠纸，A 是主题选项。
-- 状态：① 网页样张已做（`lab/space.html`，截图 `shots/space-lab/`）；② 已合；③ 已合（截图 `shots/p10-3/`；perf-gate 等空闲机器跑）；④ 已合（`camera.rs` 管路径和换坐标系，进出框只有这一个入口；双击框飞进去，Esc 或点面包屑飞出一层；拖到框上松手就是 `move` 带 `parent`；在框里建卡就放进这个框；Ctrl+L 整理当前空间；截图 `shots/p10-4/`）；⑨ 已合；⑤–⑧ 未开始。已知问题：框里画的笔迹现在按根空间坐标存，由 ⑧ 修。P10 的包不改 `demo.rs`、`notes.txt`、`assets/demo/`；主题 `default.toml` 和 `kb-app/src/window.rs` 大家都碰，一律在自己的工作树里做、交分支给协调者合。
+- 状态：① 网页样张已做（`lab/space.html`，截图 `shots/space-lab/`）；② 已合；③ 已合（截图 `shots/p10-3/`；perf-gate 等空闲机器跑）；④ 已合（`camera.rs` 管路径和换坐标系，进出框只有这一个入口；双击框飞进去，Esc 或点面包屑飞出一层；拖到框上松手就是 `move` 带 `parent`；在框里建卡就放进这个框；Ctrl+L 整理当前空间；截图 `shots/p10-4/`）；⑤ 已合（树状图：后台排当前空间两层，`kb-layout/tree.rs`、`kb-app/tree_view.rs`、`kb-scene/tree_lines.rs`，开着时只能选中和进框；聚焦和树状图共用 `background.rs` 的 `Keyed`；截图 `shots/p10-5/`）；⑦ 已合（待确认列表由命令线程从「整理」会话读出，白板和聊天栏读同一份，`Request::resolve` 是唯一入口；`decline` 命令；已拒绝的按 Jaccard 比较不重提；截图 `shots/p10-7/`）；⑧ 已合（笔迹和组件带 `parent`，用局部坐标；框被删除或合并时改挂到上一层；跟卡的笔迹随卡换空间；`draw`、`update_progress`、`update_relation_board` 都可以带 `parent`；截图 `shots/p10-8/`）；⑨ 已合；⑥乙 在做。P10 的包不改 `demo.rs`、`notes.txt`、`assets/demo/`；主题 `default.toml` 和 `kb-app/src/window.rs` 大家都碰，一律在自己的工作树里做、交分支给协调者合。
 - 顺序：第 1 轮 ②；第 2 轮 ③ ‖ ⑥甲；第 3 轮 ④ ‖ ⑨；第 4 轮 ⑤、⑥乙、⑦、⑧（都要在 `board.rs` / `window.rs` 里加一处接线、在 `kb-scene/src/lib.rs` / `kb-app/src/main.rs` 加 `mod`，逻辑放各自的新文件，工作树里并行，协调者按 ⑤⑥乙⑦⑧ 的顺序合）。‖ 两边没有共用文件。
 - 退出：一万张有层级的假库在空闲机器上过 `scripts/perf-gate.ps1`（门槛见 architecture.md 第 3 节）；两种窗口、各缩放级别、进出框的截图；「负责人确认」收起样子、展开动画的手感、框和标签的样子。
 
