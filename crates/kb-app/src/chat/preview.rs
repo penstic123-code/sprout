@@ -192,6 +192,6 @@ fn draw(snap: &Arc<Snapshot>, theme: &Theme, space: kb_scene::space::Config, reg
     let view = fit(snap, theme, space.geometry, region, size.map(f64::from), margin as f64, bottom as f64, dpr, cap);
     let none = HashSet::new();
     let ui = Ui { cursor: None, selected: &none, drag: None, marquee: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, ink: false };
-    let mut board = Board::new(theme, view.zoom, space);
+    let mut board = Board::new(space);
     board.frame(snap, &view, theme, &ui, 0.0).list.items
 }

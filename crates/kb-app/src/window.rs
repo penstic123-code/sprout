@@ -174,7 +174,7 @@ impl ApplicationHandler<Changed> for App {
         kb_theme::watch(self.files.layers.clone(), move || {
             let _ = proxy.send_event(Changed::Theme);
         });
-        let board = Board::new(&self.theme, view.zoom, self.space).background();
+        let board = Board::new(self.space).background();
         self.live = Some(Live {
             cull: Latest::default(),
             egui: Egui::new(&window),

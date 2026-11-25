@@ -87,7 +87,7 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, inline: bool) -> bool {
         let target = tex.create_view(&Default::default());
         let mut view = Viewport { pan: [0.0, 0.0], zoom: 1.0, dpr, size: [w as f64, h as f64] };
         view.center_on(home);
-        let board = Board::new(&theme, view.zoom, crate::vault::default_space());
+        let board = Board::new(crate::vault::default_space());
         let mut board = if inline { board } else { board.background() };
         let mut work: Latest<Cull> = Latest::default();
         let mut spot = Spotlight::default();
@@ -233,7 +233,7 @@ fn flat_pan(theme: &kb_theme::Theme, device: &wgpu::Device, queue: &wgpu::Queue,
     let target = tex.create_view(&Default::default());
     let mut view = Viewport { pan: [0.0, 0.0], zoom: theme.view.zoom_min, dpr, size: [w as f64, h as f64] };
     view.center_on(crate::focus::home(&snap));
-    let mut board = Board::new(theme, view.zoom, crate::vault::default_space());
+    let mut board = Board::new(crate::vault::default_space());
     let none = HashSet::new();
     let mut times = Vec::new();
     for f in 0..130 {

@@ -97,7 +97,7 @@ fn search(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, size: (u32, u32,
     hits.sort_by(|a, b| a.1.cmp(&b.1));
     bar.search.found("学习".into(), hits);
     let v = s.view(size, 0.5);
-    let mut board = kb_scene::Board::new(theme, v.zoom, crate::vault::default_space());
+    let mut board = kb_scene::Board::new(crate::vault::default_space());
     let mut list = board.frame(snap, &v, theme, &plain(None), 0.0).list;
     let input = Input::default();
     let dpr = size.2 as f32;

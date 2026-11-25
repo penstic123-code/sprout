@@ -49,12 +49,6 @@ pub fn rect(s: &NodeStyle, center: [f32; 2], zoom: f32, dpr: f32) -> Rect {
     [cx - w / 2.0, cy - h / 2.0, cx + w / 2.0, cy + h / 2.0]
 }
 
-/// 中心到矩形最远处的距离（屏幕像素）：视口裁剪按它把查询框往外放。
-pub fn reach(s: &NodeStyle, zoom: f32, dpr: f32) -> f32 {
-    let r = rect(s, [0.0, 0.0], zoom, dpr);
-    r.iter().fold(0.0, |m, v| m.max(v.abs()))
-}
-
 impl NodeView<'_> {
     /// 尺寸单位 → 屏幕像素：fixed = 1 时不随白板缩放，fixed = 0 时跟着缩放。
     fn unit(&self) -> f32 {

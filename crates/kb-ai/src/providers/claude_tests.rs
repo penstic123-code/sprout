@@ -11,7 +11,7 @@ use std::{
 
 use super::claude::Claude;
 use crate::{
-    provider::{ModelError, ModelEvent, Stop, TurnRequest},
+    provider::{ModelError, TurnRequest},
     settings::Settings,
 };
 

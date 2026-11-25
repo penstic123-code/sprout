@@ -24,7 +24,7 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
     let first = snap.instances.iter().find(|i| i.parent.is_none() && has_kids(i.id)).expect("假库里有框").id;
     let mut s = Shooter::new(snap, dir);
     for (w, h, dpr) in SIZES {
-        let mut run = Run { theme: &theme, cull: &cull, board: Board::new(&theme, 1.0, cull.spaces.config).background(), camera: Camera::default(), tree: TreeView::default(), view: Viewport { pan: [0.0, 0.0], zoom: 1.0, dpr, size: [w as f64, h as f64] }, now: 0.0 };
+        let mut run = Run { theme: &theme, cull: &cull, board: Board::new(cull.spaces.config).background(), camera: Camera::default(), tree: TreeView::default(), view: Viewport { pan: [0.0, 0.0], zoom: 1.0, dpr, size: [w as f64, h as f64] }, now: 0.0 };
         run.board.install(cull.clone());
         let tag = format!("{w}x{h}");
         let mut save = |name: &str, list: DrawList| s.save(&format!("{tag}-{name}"), &list, [w, h]);
