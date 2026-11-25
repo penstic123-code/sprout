@@ -46,3 +46,8 @@ candle 是纯 Rust，从 crates.io 就能编过，不用另外打包运行库；
 
 ## 2026-11-25 框内坐标存在 instance.parent，命令层一处同步包含关系
 每个框一个局部坐标系，存在早就有的 `instance.parent`；"属于哪个框"：留在现框（只要它仍是已确认容器），否则取第一个已确认容器；拖出到根空间则删掉全部已确认容器关系；两者在 `Engine::plan` 之后由 `nest::follow` 同步，同一次操作。代价：follow 和推开兄弟会顺带改到别的卡、拖进框会改枢纽卡的笔记，以后撤更早的操作更频繁地被"对象已被后来的操作改过"拒掉（后来的操作碰过同一对象就拒）。接受：撤销冲突是安全的失败（不会撤坏），换来位置和归属永远一致、所有入口只有一条规则。方案见 [design/space-build.md](design/space-build.md)。
+
+## 2026-11-25（待定，由协调者定）文字排版和编辑放哪
+冲突：editor.md 要 kb-ui 用 parley 做所见即所得；architecture 决定 2 是"输入框只用 egui"；check-deps 把 kb-ui 列为纯逻辑 crate、parley 列为重依赖。现在 parley 只在 kb-render（量字），白板卡片的折行在 kb-scene 按字类估宽。
+推荐：新建叶子 crate `kb-text`，只放 parley 的排版和编辑状态（纯 CPU，不碰 GPU、不碰窗口）：段落排版、命中测试、光标和选区。kb-render 用它出字形和量字（现在的 Measurer 挪过去），kb-ui 用它画编辑页的光标和选区，egui 只留输入法事件。check-deps 把 kb-text 列为 kb-ui、kb-render 可依赖的叶子，parley 只许出现在 kb-text。白板卡片的折行先保留估宽（每帧要快），编辑页用真排版；卡片放大成页面时在动画末尾换成真排版，字形淡入。以后估宽不够准，再让卡片折行也改用 kb-text 的缓存结果。
+比较过：① parley 直接进 kb-ui（最省，但 kb-ui 就不再是纯逻辑层，量字也有两份）；② 编辑全交给 egui（做不出所见即所得，和卡片的纸、字体对不上）；③ 放进 kb-render（kb-ui 要反向依赖渲染器）。kb-text 只多一个 crate，排版就只有一份。
