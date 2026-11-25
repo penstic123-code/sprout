@@ -33,7 +33,7 @@ pub use replay::{region_view, rewind, RegionView};
 pub use block::Block;
 pub use change::{invert_all, Change, Key};
 pub use chat::{Message, Role, Session};
-pub use note::Note;
+pub use note::{Note, Props};
 pub use component::Component;
 pub use stroke::Stroke;
 pub use title_link::TitleLinks;

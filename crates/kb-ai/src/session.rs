@@ -63,6 +63,22 @@ impl Drop for TurnHandle {
     }
 }
 
+/// 一次工具调用新建的卡：直接调的 `create`，或 `batch` 里名为 `create` 的步骤（结果和步骤一一对应）。
+fn created_ids(name: &str, input: &str, out: &str) -> Vec<Id> {
+    let input: Value = serde_json::from_str(input).unwrap_or_default();
+    let Ok(v) = serde_json::from_str::<Value>(out) else { return Vec::new() };
+    let id = |r: &Value| r["id"].as_str()?.parse::<Id>().ok();
+    match name {
+        "create" => id(&v).into_iter().collect(),
+        "batch" => {
+            let steps = input["commands"].as_array().into_iter().flatten();
+            let results = v["results"].as_array().into_iter().flatten();
+            steps.zip(results).filter(|(s, _)| s["name"] == "create").filter_map(|(_, r)| id(r)).collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
 fn status_of(e: ModelError) -> Status {
     match e {
         ModelError::NoKey => Status::NoKey,
@@ -210,9 +226,7 @@ impl Chat {
                 let (output, is_error, embedded) = match run {
                     Ok((out, c, op)) => {
                         done_ops.extend(op);
-                        if name == "create" {
-                            created.extend(serde_json::from_str::<Value>(&out).ok().and_then(|v| v["id"].as_str()?.parse::<Id>().ok()));
-                        }
+                        created.extend(created_ids(name, input, &out));
                         (out, false, c)
                     }
                     Err(m) => (m, true, None),

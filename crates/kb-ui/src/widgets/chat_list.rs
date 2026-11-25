@@ -5,7 +5,9 @@
 //! 流式时只有最后一条在变，只重排它。滚动位置记"离底部多远"，停在底部时新内容进来自动跟到底。
 //!
 //! 外观（全在主题里）：chat_text（body 正文、title 的字重给粗体、tag 给行内代码、size[0] 列表缩进、
-//! size[1] 消息间距、padding 段落间距）、chat_bubble（size[0] 最大宽度）、chat_tool、chat_canvas（size[1] 高度、tag 角标）。
+//! size[1] 消息间距、padding 段落间距、accent 粗体下压的荧光笔）、chat_bubble（size[0] 最大宽度）、
+//! chat_tool（body 字样，doodle / doodle_size 行首的小图标，fill2 是图标里的淡彩）、chat_canvas（size[1] 高度、tag 角标、tape 胶带）。
+//! 每段字用自己样式里的字体（没写就是全局字体），所以工具行写成手写体只是主题里一个 font。
 
 use std::{
     collections::hash_map::DefaultHasher,
@@ -22,7 +24,7 @@ use crate::{
     geom,
     markdown::{self, Links, Mark},
     measure::Measure,
-    paint::fade,
+    paint::{fade, font_of},
     ui::Ui,
 };
 
@@ -134,7 +136,18 @@ impl Ui<'_> {
                         ui.lines(id, l, at(x0, y0), &looks, &looks.bubble.body);
                     }
                     ChatItem::Ai(_) => ui.lines(id, l, at(0.0, y0), &looks, &looks.text.body),
-                    ChatItem::Faint(_) => ui.lines(id, l, at(0.0, y0), &looks, &looks.tool.body),
+                    ChatItem::Faint(_) => {
+                        let t = &looks.tool;
+                        if !t.doodle.0.is_empty() && t.doodle_size > 0.0 {
+                            let size = t.doodle_size * d;
+                            let [x, yy] = at(0.0, y0);
+                            let lh = t.body.size * t.body.line_height * d;
+                            let width = kb_scene::skins::doodle_width(&ui.theme.pencil, t.doodle_size) * d;
+                            let (ink, paper, tint) = (t.stroke.color, t.fill, t.fill2);
+                            ui.with_painter(id.child(i).0, t.opacity, |p| p.doodle(t.doodle.0, [x, yy + (lh - size) / 2.0], size, ink, paper, Some(tint), width));
+                        }
+                        ui.lines(id, l, at(0.0, y0), &looks, &t.body)
+                    }
                     ChatItem::Canvas { mark, stale, latest } => {
                         let [x, yy] = at(0.0, y0);
                         let card = [x, yy, right, yy + l.h * d];
@@ -229,7 +242,7 @@ impl Ui<'_> {
     /// 画排好的行；origin 是消息左上角（物理像素）。链接段多画一条下划线，并且可点。
     fn lines(&mut self, list: Id, l: &Laid, origin: Point, looks: &Looks, body: &TextStyle) {
         let d = self.dpr;
-        let font = self.theme.global.font.clone();
+        let global = self.theme.global.font.clone();
         let lh = body.size * body.line_height * d;
         let mut nth = 0;
         for (y, x0, segs) in &l.lines {
@@ -237,6 +250,14 @@ impl Ui<'_> {
                 let t = looks.ink(seg.mark, body);
                 let color = fade(t.color.0, t.opacity);
                 let at = [origin[0] + (x0 + seg.x) * d, origin[1] + y * d];
+                // 粗体下压一笔荧光笔（chat_text.accent，透明就没有），和卡片标题的马克笔同一支笔。
+                if seg.mark == Mark::Bold && looks.text.accent.0[3] > 0.01 {
+                    let line = [at[0], at[1], at[0] + seg.w * d, at[1] + lh];
+                    self.with_painter(list.0 ^ nth_seed(*y, seg.x), 1.0, |p| {
+                        let band = p.pencil.marker;
+                        kb_scene::skins::highlight::stroke(p, line, looks.text.accent, d, band)
+                    });
+                }
                 if let Mark::Link(card) = seg.mark {
                     let rect = [at[0], at[1], at[0] + seg.w * d, at[1] + lh];
                     let lid = list.part("link").child(nth);
@@ -253,7 +274,7 @@ impl Ui<'_> {
                 }
                 self.sink().push(Prim::Text(Text {
                     text: seg.text.clone(),
-                    font: font.clone(),
+                    font: font_of(&t, &global).to_string(),
                     origin: at,
                     size: t.size,
                     weight: t.weight,
@@ -263,7 +284,6 @@ impl Ui<'_> {
                     align: Align::Start,
                     color,
                     scale: d,
-                    turn: 0.0,
                 }));
             }
         }
@@ -271,7 +291,7 @@ impl Ui<'_> {
 }
 
 /// 排一条消息（排版单位）。
-fn lay(item: &ChatItem, width: f32, looks: &Looks, links: &Links, font: &str, m: &mut dyn Measure) -> Laid {
+fn lay(item: &ChatItem, width: f32, looks: &Looks, links: &Links, global: &str, m: &mut dyn Measure) -> Laid {
     let line_of = |t: &TextStyle| t.size * t.line_height;
     match *item {
         ChatItem::User(text) => {
@@ -280,6 +300,7 @@ fn lay(item: &ChatItem, width: f32, looks: &Looks, links: &Links, font: &str, m:
             let avail = (width.min(b.size[0]) - 2.0 * pad).max(1.0);
             let lh = line_of(&b.body);
             let bface = |_: Mark| (b.body.size, b.body.weight);
+            let font = font_of(&b.body, global);
             let mut out = Laid::default();
             let mut y = pad;
             let mut widest: f32 = 0.0;
@@ -297,6 +318,7 @@ fn lay(item: &ChatItem, width: f32, looks: &Looks, links: &Links, font: &str, m:
         }
         ChatItem::Ai(text) => {
             let t = &looks.text;
+            let font = font_of(&t.body, global);
             let lh = line_of(&t.body);
             let face = |mark: Mark| looks.face(mark);
             let mut out = Laid::default();
@@ -318,12 +340,15 @@ fn lay(item: &ChatItem, width: f32, looks: &Looks, links: &Links, font: &str, m:
             out.h = y;
             out
         }
+        // 行首有小图标时字往右让出图标宽，再空一个 padding（[ui.chat_tool]）。
         ChatItem::Faint(text) => {
-            let b = &looks.tool.body;
+            let t = &looks.tool;
+            let b = &t.body;
+            let indent = if t.doodle.0.is_empty() { 0.0 } else { t.doodle_size + t.padding };
             let tface = |_: Mark| (b.size, b.weight);
-            let f = flow::flow(&[(Mark::Plain, text.to_string())], width, font, &tface, m);
+            let f = flow::flow(&[(Mark::Plain, text.to_string())], (width - indent).max(1.0), font_of(b, global), &tface, m);
             let lh = line_of(b);
-            let lines: Vec<_> = f.lines.into_iter().enumerate().map(|(k, s)| (k as f32 * lh, 0.0, s)).collect();
+            let lines: Vec<_> = f.lines.into_iter().enumerate().map(|(k, s)| (k as f32 * lh, indent, s)).collect();
             Laid { h: lines.len() as f32 * lh, w: f.width, lines }
         }
         ChatItem::Canvas { .. } => Laid { h: looks.canvas.size[1], ..Laid::default() },
@@ -333,10 +358,15 @@ fn lay(item: &ChatItem, width: f32, looks: &Looks, links: &Links, font: &str, m:
             let b = &looks.text.body;
             let tface = |_: Mark| (b.size, b.weight);
             let avail = (width - looks.button.size[0] - looks.text.padding).max(1.0);
-            let f = flow::flow(&[(Mark::Plain, text.to_string())], avail, font, &tface, m);
+            let f = flow::flow(&[(Mark::Plain, text.to_string())], avail, font_of(b, global), &tface, m);
             let lh = line_of(b);
             let lines: Vec<_> = f.lines.into_iter().enumerate().map(|(k, s)| (k as f32 * lh, 0.0, s)).collect();
             Laid { h: (lines.len() as f32 * lh).max(looks.button.size[1]), w: f.width, lines }
         }
     }
+}
+
+/// 一段粗体荧光笔的种子：按它在消息里的位置定，滚动、重画时歪法不变。
+fn nth_seed(y: f32, x: f32) -> u64 {
+    ((y.to_bits() as u64) << 32) ^ x.to_bits() as u64
 }

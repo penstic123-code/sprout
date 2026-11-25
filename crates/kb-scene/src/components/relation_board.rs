@@ -190,6 +190,7 @@ impl Component for RelationBoardCard {
                 font_mono: &g.font_mono,
                 pencil: &theme.pencil,
                 doodles: &theme.doodle,
+                journal: &theme.journal,
                 misregister: g.misregister,
                 seed: cx.seed.wrapping_add(i as u64 + 1),
                 editing: false,

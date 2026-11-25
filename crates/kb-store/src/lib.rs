@@ -10,6 +10,7 @@ mod feed;
 mod filename;
 mod index;
 pub mod md;
+mod md_props;
 mod md_relation;
 mod maintain;
 mod names;

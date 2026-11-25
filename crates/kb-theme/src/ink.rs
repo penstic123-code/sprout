@@ -28,7 +28,10 @@ pub struct Strokes {
     /// 手写字的字体（默认指向 token font_hand，风格换 token 就跟着换）。
     pub label_font: String,
     /// 工具条里画笔、颜色、贴纸的顺序。颜色 "ink" 指画笔自己的颜色，其余是色板名。
+    /// 画笔、色板名单不写在主题里：加载时从命令层默认设置的 `[draw]` 填入（load.rs），主题只负责每个名字怎么画。
+    #[serde(default)]
     pub brushes: Vec<String>,
+    #[serde(default)]
     pub colors: Vec<String>,
     pub decos: Vec<String>,
     /// 橡皮擦：width 是擦到的半径（屏幕像素），color 是擦过的笔迹淡成的颜色倍数（只用透明度）。

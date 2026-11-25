@@ -22,8 +22,9 @@ impl Renderer {
 
     pub fn render(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, list: &DrawList, target: &wgpu::TextureView, size: [u32; 2]) {
         self.scene.reset();
+        let mut turns = Vec::new();
         for p in &list.items {
-            encode::prim(&mut self.scene, &mut self.text, &mut self.tiles, p);
+            encode::prim(&mut self.scene, &mut self.text, &mut self.tiles, &mut turns, p);
         }
         self.text.sweep();
         self.tiles.sweep();

@@ -134,6 +134,5 @@ pub fn bundle(out: &mut Vec<Prim>, a: Point, b: Point, count: usize, style: &Bun
         align: Align::Center,
         color: style.label_color.0,
         scale: 1.0,
-        turn: 0.0,
     }));
 }

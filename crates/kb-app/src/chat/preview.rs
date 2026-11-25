@@ -144,6 +144,8 @@ pub fn from_view(v: &Value, rev: u64) -> Option<Snapshot> {
         relations,
         components: components.into_iter().map(|c| (c.id, c)).collect(),
         strokes: strokes.into_iter().map(|s| (s.id, s)).collect(),
+        // 聊天里的白板预览只画卡和线，不读属性。
+        props: HashMap::new(),
     })
 }
 

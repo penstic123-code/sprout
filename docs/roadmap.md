@@ -17,21 +17,21 @@
 | P7 草稿、每日整理、MCP | 包 ① 已合 cacd81a，包 ② 已合 d0daaed、33a5689，包 ③ 已合 c7700a5 |
 | P7b 自动整理 | 包 ① 已合 e24806d，包 ②③④ 已合 062db16（合并 6afd6d8） |
 | P9 借鉴 MarginNote | 包 ① 聊天栏部分已合 758b96c（白板卡片里的链接待做），其余未开始 |
-| P10 嵌套空间和枢纽 | ① 网页样张已合（含看图后的 5 项修改），多层枢纽算法已合，中心卡枢纽和最上层数量已调（见 review/2026-11-24-pivot-tune.md），待负责人看样 |
+| P10 嵌套空间和枢纽 | ① 网页样张已合（含看图后的 5 项修改），多层枢纽算法已合，中心卡枢纽和最上层数量已调（见 review/2026-11-24-pivot-tune.md）；进软件的施工方案已定（design/space-build.md），包 ②–⑨ 未开始 |
 | P11 侧边导航和编辑页 | ① 网页样张已合，待负责人看样 |
 | 视觉语言改版 | 已合（分支 vis2，规则见 [design/visual-language.md](design/visual-language.md)）：全线描、白纸墨线淡彩、四种形式、标题字体 PB Hand；旧皮肤和 chalk / kraft / riso 风格已退役留档（`assets/theme/retired/`）。线描手账已是默认（已合 sketchrs）：收笔变细、手画弧线连线、线描小图标、荧光笔、胶带、便签微歪；旧默认留作 `retired/styles/plain.toml` |
 | P11b 目录 + 卡片流页 | 设计已定 |
 | P12 闪卡页 | 未开始 |
 | P13 主页看板 | 未开始 |
-| P14 日常管理 | 未开始 |
+| P14 日常管理 | 数据层已合（2eaa570，design/properties.md）：待办 = 带 `due` 的卡，`set_property` 勾掉，"今天" = `query { view: "today" }`；"今天"页面和主页待办界面未开始 |
 | P15 表格组件 | 未开始 |
-| P16 数据库视图 | 未开始 |
+| P16 数据库视图 | 查询层已合（2eaa570）：`query` 筛选、排序、分组、枢纽成员；视图页面和视图怎么存未开始 |
 | 其余 | 未开始 |
 
 ## 下一步（2026-11-25 交接）
 
-1. 线描手账进软件后的差距（对照 `shots/sketch/final/` 与 `shots/sketchrs/`）：演示库多是便签（整块彩色），看不出白纸卡、小图标、荧光笔；演示库要换成各种功能都有的卡；聊天栏工具行手写体、展开的枢纽框、回形针和日期印章还没画；没和样张 b / c / d 逐张对过。
-2. P10 嵌套空间正式进软件（最大的一块）：`kb-scene/space.rs` 换掉地图地名和淡点，框的两种形态（默认 B 叠纸），进出框、面包屑，框视图 / 树状图切换，随意连线和批注，白板上的提议虚线框。全景的卡顿（第六批审查条 1、2）随它一起解决，做完在空闲机器上跑 `scripts/perf-gate.ps1`。
+1. 演示库已换（a41ad70：127 张卡、四个区域、各种功能和皮肤、多层包含）。卡片外观按负责人新参考图改成无框纸卡（`docs/design/refs/paper-cards/`）、微歪、鲜艳小面积点缀、回形针、日期章（已合 8eda99b，截图 `shots/sketchrs2/`）。
+2. P10 嵌套空间正式进软件（最大的一块）：方案在 [design/space-build.md](design/space-build.md)，包和顺序在下面 P10 一节。全景的卡顿（第六批审查条 1、2）由两层裁剪一起解决，做完在空闲机器上跑 `scripts/perf-gate.ps1`。
 3. 然后 P11 编辑页、P11b 目录 + 卡片流、卡片样式自动认和"换样子"按钮，再往后 P12–P16。
 
 ## P0 实验
@@ -52,7 +52,7 @@
 - 交付：命令行能建卡、改卡、放到白板、连关系、撤销；画布显示真实数据。
 - 退出：第 10 节的四个测试通过；删掉索引表后能从 Markdown 重建出一样的结果。
 - 结果（2026-11-24）：四个测试通过（数据往返、崩溃恢复在 `kb-store/tests`；撤销、并发写在 `kb-cli/tests`，因为 kb-command 不能依赖 kb-store，只有 kb-cli 同时接着两边）。与方案的出入：① `expected_revision` 是全局序号（不是单个对象的版本），命令不指定时用 plan 时看到的版本；② 双链按标题解析，标题重名的不解析（不自动猜），同名笔记晚于链接建立时要等重建才连上；③ 双链扫描在 `kb-domain/src/link.rs`（手写，不引 pulldown-cmark），改名要用它；④ `notify` 文件监听没做（不在 P2 的包里），启动时总是整库重扫重建索引；⑤ `place` 在区域不存在时顺带建区域；⑥ 同一次操作（`batch`）里不要两次改同一个对象。
-- 集成（2026-11-24，审查见 `docs/review/2026-11-24-p1p2.md`）：画布显示真实数据。`kb-app [知识库文件夹]`，不写就用 `%APPDATA%\knowledge-engine\demo-vault`；空库第一次打开时经命令层写入 198 张中文学习笔记（`assets/demo/notes.txt`，六个区域、包含关系、双链、语义关系）。快照经 `kb_store::Feed` 发布，界面订阅后重画；写入线程空闲时每秒核对 meta 表的全局序号，kb-cli 等别的进程写入后画布约一秒内跟上。假数据只留给性能测试（`kb-app --fake`）。新增 `style` 命令（给实例或区域写样式覆盖）。存储：外键（推迟到提交时检查）、`busy_timeout`、`BEGIN IMMEDIATE`、`instance` 按区域索引、预编译语句、fts 按 rowid 删除；同一次操作里互相链接的笔记不论先后都能连上。截图 `shots\integration\`。
+- 集成（2026-11-24，审查见 `docs/review/2026-11-24-p1p2.md`）：画布显示真实数据。`kb-app [知识库文件夹]`，不写就用 `%APPDATA%\knowledge-engine\demo-vault`；空库第一次打开时经命令层写入 127 张中文学习笔记（`assets/demo/notes.txt`，四个区域、包含关系、双链、语义关系）。快照经 `kb_store::Feed` 发布，界面订阅后重画；写入线程空闲时每秒核对 meta 表的全局序号，kb-cli 等别的进程写入后画布约一秒内跟上。假数据只留给性能测试（`kb-app --fake`）。新增 `style` 命令（给实例或区域写样式覆盖）。存储：外键（推迟到提交时检查）、`busy_timeout`、`BEGIN IMMEDIATE`、`instance` 按区域索引、预编译语句、fts 按 rowid 删除；同一次操作里互相链接的笔记不论先后都能连上。截图 `shots\integration\`。
 - 状态：包 ①②③④ 已合 ba786ce；审查修订和集成见 184549a、65f9a7b。
 
 ## P3 画布上动手
@@ -131,11 +131,57 @@
 
 ## P10 嵌套空间和枢纽
 
-- 设计见 [design/space.md](design/space.md)：枢纽画成框、名字在框的标签上、任何缩放只两层（框和卡）、双击框进入嵌套空间、包含关系不画线。
-- 包：① 实验室网页样张给负责人看；② `kb-scene/space.rs` 替换地图地名和淡点；③ 进入、返回、面包屑；④ 整理时提议拆分过大的框。
-- 状态：① 网页样张做好（`lab/space.html`，截图 `shots/space-lab/`），待负责人看样定数字和收起样子 A / B；②–④ 等看样定稿，并等白板观感包（分支 ui）和外观包（分支 look）合入后开工。
+- 规则见 [design/space.md](design/space.md)，施工方案见 [design/space-build.md](design/space-build.md)（为什么、比较过的做法、碰到的别的系统）。收起样子默认 B 叠纸，A 是主题选项。
+- 状态：① 网页样张已做（`lab/space.html`，截图 `shots/space-lab/`）；②–⑨ 未开始。演示库换新（`demo.rs`、`notes.txt`）和线描细节（回形针、日期印章、聊天栏手写体）两个包正在别的工作树里做，P10 的包不改 `demo.rs`、`notes.txt`、`assets/demo/`；主题 `default.toml` 和 `kb-app/src/window.rs` 大家都碰，一律在自己的工作树里做、交分支给协调者合。
+- 顺序：第 1 轮 ②；第 2 轮 ③ ‖ ⑥甲；第 3 轮 ④ ‖ ⑨；第 4 轮 ⑤、⑥乙、⑦、⑧（都要在 `board.rs` / `window.rs` 里加一处接线、在 `kb-scene/src/lib.rs` / `kb-app/src/main.rs` 加 `mod`，逻辑放各自的新文件，工作树里并行，协调者按 ⑤⑥乙⑦⑧ 的顺序合）。‖ 两边没有共用文件。
+- 退出：一万张有层级的假库在空闲机器上过 `scripts/perf-gate.ps1`（门槛见 architecture.md 第 3 节）；两种窗口、各缩放级别、进出框的截图；「负责人确认」收起样子、展开动画的手感、框和标签的样子。
+
+**② 框内坐标（数据规则）**（Sonnet）
+- 目标：space-build.md「一条不变式」和「框的几何」。kb-layout 新 `space.rs`（从里往外算外框和子 → 父变换）、`place.rs`（放到最相关兄弟旁边的空处，也给 `settle` 推开重叠用）；kb-command 新 `nest.rs`（主父规则 = 第一条 confirmed 包含关系、框 = 枢纽节点的第一个实例；`follow` 的五条照 space-build.md：拖进 / 拖出删旧主父那一条、拖进后代拒绝、两边都变以实例为准、父实例被删改挂祖父并换算位置、框长大沿祖先推开兄弟），`Engine::plan` 末尾调它（没有改动跳过，只看碰到的键，不复制快照）；`move`、`place` 加可选 `parent`；新命令 `settle`（全库跑 `follow`）；`propose_topic` 新主题卡放在成员所在的空间（`propose_topic.rs:98`–`108` 现在按世界坐标取平均）；`external.rs` 删卡时子实例挂到被删实例的父级、位置用被删实例的位置；设置 `[space]`（槽、比例、内边距、每框合并线数）。打开知识库时（`restore::board` 之后，第一次是一次性迁移）和每日整理第 ① 步各调一次 `settle`。一个测试：接受一个主题后成员换了父级、位置在框里不重叠，撤销一次全回去；合并一张有子实例的枢纽卡不失败（`kb-cli/tests/`）。
+- 可改：`crates/kb-layout/src/{lib.rs, space.rs, place.rs}`；`crates/kb-command/src/{lib.rs, nest.rs, settings.rs}`、`commands/{move_.rs, place.rs, settle.rs, propose_topic.rs, mod.rs}`、`Cargo.toml`（依赖和注释）；`assets/commands/defaults.toml`；`crates/kb-store/src/core/external.rs`（只改 `:86` 那段）；`crates/kb-ai/src/organize.rs`（只加第 ① 步那一次调用）；`crates/kb-app/src/vault.rs`（`open` 里一行）；`scripts/check-deps.ps1`（kb-command 白名单加 kb-layout）；`docs/design/data.md`（「空间父级」一行写清 pos 是父级局部坐标）、`docs/architecture.md` 2.1 表。
+- 不碰：kb-scene、主题、`demo.rs`。
+- 事实：`kb-command/src/lib.rs:122` 是所有命令唯一的规划入口（`exec` 在 `:85`）；`commands/move_.rs:12` 参数只有 `instance`、`pos`；`commands/place.rs:47`、`propose_topic.rs:107` 建实例时 `parent: None`；主父规则现在在 `kb-scene/src/tree.rs:53`（第一条包含关系，不看状态），多实例取第一个 `tree.rs:46`；`propose_topic` 在 `[organize] confirm` 里（`assets/prompts/ai-defaults.toml:50`），`accept` 之前不写包含关系；合并拿掉实例在 `merge.rs:73`–`76`；成环检查 `notes.rs:46`、`commands::reaches`；撤销冲突规则 `undo.rs:32`–`35`；`kb-store/src/core/external.rs:86` 把子实例 `parent` 清空但位置还是局部的；运行中有文件监听（`kb-store/src/vault.rs:63`）；`instance.parent` 存取在 `kb-store/src/sql_state.rs:13`、`:38`；`scripts/check-deps.ps1:21` 是 kb-command 白名单；`assets/commands/defaults.toml` 现有 `[replay] [relations] [topic]`；`kb-app/src/vault.rs:15` `open`、`:21` 读命令层设置（只读一次）、`:30` `restore::board`。
+- 欠账：软件外删掉一张有子实例的枢纽卡，子实例都挂到被删卡的位置上、叠在一点（`external.rs` 不依赖 kb-layout，排不开；`settle` 只按包含关系挪卡，认不出哪些是刚改挂的）。要等用户拖开，或它们被收进别的框时重新放。
+
+**③ 两层裁剪和框（场景）**（Opus，依赖 ②）
+- 目标：space-build.md「两层裁剪」「动效」前半。后台 `Spaces`（新 `kb-scene/src/space.rs`）替换 `map.rs`；`tree.rs` 改成按 `instance.parent` 算深度和分支色；`cull.rs` 的键去掉级别和地图上层、内容换成 `Spaces`；`board.rs` 只画当前空间两层、每层自己的有效缩放、`Frame` 报进入 / 退出；框和收起的卡的画法放新 `frame.rs`（B 叠纸、A 只有名字和数量、左上角标签）；展开 / 收起的散开动画；合并连线（粗细表示条数），退役 `budget.rs` 的格子聚合和 `edge::bundle` 的数字；点级退出白板（`lod.rs`、`looks.rs` 的 `deep`）；主题删 `[map]`、`[map.label.*]`、`[state.deep]`、`[edge.bundle]` 数字，加 `[frame]`、`[motion] unfold`（主题里不开 `[space]`）。缓存键只剩主题版本和快照版本；样式只给画出来的合并；字太小的卡画后台备好的纸形。聚焦：这一圈按 `Ui.focus` 画在当前空间，`spotlight.rs` 的位置改成当前空间坐标。假库 `fake.rs` 改成有三四层枢纽、`parent` 和局部坐标都填好；`bench.rs` 的过程加一段进框、出框，另加一段平铺一万张（没有包含关系）的全景平移；跑 perf-gate，平铺那段过不了就报回来。
+- 可改：`crates/kb-scene/src/{space.rs, frame.rs, tree.rs, cull.rs, board.rs, basis.rs, budget.rs, edge.rs, lod.rs, looks.rs, lib.rs}`，删 `map.rs`；`crates/kb-theme/src/theme.rs`；`assets/theme/default.toml`、`assets/theme/styles/{bauhaus,blueprint,ink}.toml`；`crates/kb-app/src/{fake.rs, bench.rs, shots.rs, spotlight.rs}`，以及 `window.rs` 里把 `[space]` 设置交给 `Board` 的那一处；`docs/design/visual.md`（「按层级显示和地图文字」一节换成指向 space.md 的一句）、`docs/design/space.md`（「现状」「改动范围」两节删掉，改成指向 space-build.md）。
+- 不碰：kb-command、kb-store、`interact.rs`、`demo.rs`；进出框后相机怎么换算是 ④ 的事，这里只报。
+- 事实：缓存键 `cull.rs:44`（含级别、上层），`board.rs:180` 比较它；全景全走完整路径 `board.rs:244`–`259`；每帧给全部实例算端点 `board.rs:233`；淡点规则 `map.rs:26`–`34`，被 `board.rs:228`、`cull.rs:79`、`:106` 调；地名 `board.rs:394`–`400`；格子聚合 `budget.rs`、画 `edge.rs:120`、调用 `board.rs:375`；`lod.rs:6` 三级；`looks.rs:16` 状态里有 `deep`；`shots.rs:166` 读 `theme.map.enter`；主题 `[map]` 在 `default.toml:68`、`[state.deep]` `:137`、`[edge.bundle]` `:412`；`fake.rs:145` 已有一层包含关系、`:134` `parent: None`；聚焦位置是世界坐标（`kb-app/src/spotlight.rs:111`）。
+
+**④ 进出框、面包屑、拖进框（界面）**（Opus，依赖 ③）
+- 目标：space-build.md「相机和路径」。kb-app 新 `camera.rs`（路径、按 ③ 报的进入 / 退出换坐标系、用 kb-motion 飞相机）、新 `crumbs.rs`（kb-ui 面包屑，顶部）；双击框 = 飞进去；Esc、点面包屑 = 飞出一层；拖动位移按层换算，拖到框上松手 = `move` 带 `parent`；搜索跳转先设路径；整理排布（Ctrl+L）改成整理当前空间。
+- 可改：`crates/kb-app/src/{camera.rs, crumbs.rs, window.rs, interact.rs, ops.rs}`；`crates/kb-scene/src/viewport.rs`（只加换坐标系的纯函数）。
+- 不碰：kb-scene 其余文件、主题（面包屑的样子用已有 `[ui.*]`；要新键先找协调者）。
+- 事实：Esc `window.rs:235`；滚轮缩放 `window.rs:292`；整理排布 `window.rs:397` → `ops.rs:250`（按区域）；搜索跳转 `window.rs:410` 直接改视口；拖动松手 `ops.rs:212` 按世界坐标位移发 `move`；视口 `kb-scene/src/viewport.rs`（`zoom_at`、`center_on`）。
+
+**⑤ 树状图（框视图 / 树状图切换）**（Sonnet，依赖 ④）
+- 目标：space.md 规则 5。kb-layout 新 `tree.rs`（从左往右，一层一列）；后台算当前空间两层的临时位置（照 `spotlight.rs` 的做法，新 `kb-app/src/tree_view.rs`）；白板按临时位置画、父子线走 `route.rs` 的折线；工具条加切换按钮。不存。
+- 可改：`crates/kb-layout/src/{tree.rs, lib.rs}`；`crates/kb-app/src/{tree_view.rs, board_bar.rs, main.rs}`（`main.rs` 只加 `mod`），`window.rs` 一处接线；`crates/kb-scene/src/board.rs` 一处接线 + 新 `kb-scene/src/tree_lines.rs`、`lib.rs`（只加 `mod`）；主题 `[edge] tree_*` 如需。
+- 事实：聚焦的临时位置走 `Ui.focus`（`kb-scene/src/ui.rs:20`）和 `board.rs:213` 的 `shift`；切换按钮照 `board_bar.rs:107` 的聚焦按钮。
+
+**⑥ 随意连线和批注**（Sonnet；甲依赖 ②，乙依赖 ④）
+- 甲（数据）：关系加可选说明 `note`（kb-domain `relation.rs`，frontmatter 读写 `kb-store/src/md_relation.rs`），`connect` 带 `note`、碰到已有的边就改说明；用户随手连的默认类型放 `assets/commands/defaults.toml`。数据往返测试覆盖 `note`。可改：`crates/kb-domain/src/relation.rs`、`crates/kb-store/src/md_relation.rs`、`crates/kb-command/src/commands/connect.rs`、`docs/design/data.md`（3.2 语义关系一段），以及新字段牵连的结构体字面量：`crates/kb-cli/src/synth.rs:149`、`crates/kb-retrieval/src/hybrid.rs:140`、`crates/kb-store/examples/bench.rs:17`、`md_relation.rs:66`、`:99`、`commands/suggest.rs:78`、`merge.rs:59`（用 `..` 的不用改）。和 ③ 没有共用文件。
+- 乙（界面）：悬停显出四个连接点、从连接点拖到另一个元素就 `connect`；双击线写批注（输入框照卡片编辑的做法）；线中间画手写小字，字小到看不清不画。可改：新 `kb-scene/src/anchor.rs`、`edge.rs`、`edge_hit.rs`、`lib.rs`（只加 `mod`），`board.rs` 一处；`kb-app/src/{interact.rs, edit.rs}`，`window.rs` 一处；主题 `assets/theme/default.toml` 的 `[edge] note_*`。
+- 事实：`connect.rs:16` 的 `type` 必填；`Relation` 在 `kb-domain/src/relation.rs:85`；连接点规则在 `route.rs`（四边中点）。
+
+**⑦ 白板上的提议虚线框**（Sonnet，依赖 ④）
+- 目标：space.md「确认在两处」。kb-app 把整理会话里待确认的 `propose_topic` 交给白板；白板在当前两层里圈住成员（成员收在收起的框里就圈那个框），淡虚线，上面确认 / 拒绝；和聊天栏是同一批，点哪边另一边同步。`Block::Proposal` 加"已拒绝"状态（serde 默认值），新命令 `decline` 照 `accept` 的写法。
+- 可改：新 `kb-scene/src/proposal.rs`、`lib.rs`（只加 `mod`），`board.rs` 一处；`kb-scene/src/ui.rs`（`Ui` 加一项）；主题 `assets/theme/default.toml` 加 `[frame.proposal]`；`kb-domain/src/block.rs`；新 `kb-command/src/commands/decline.rs`、`mod.rs`；`kb-app/src/chat/{model.rs, mod.rs}`，`window.rs` 一处。
+- 事实：`Block::Proposal` 在 `kb-domain/src/block.rs:25`（只有 `accepted`）；聊天栏确认在 `kb-app/src/chat/mod.rs:219`；`accept.rs` 没有拒绝；建议线的悬停按钮照 `edge_hit.rs`。
+
+**⑧ 笔迹和组件进框**（Sonnet，依赖 ③）
+- 目标：笔迹、组件的 JSON 加可选 `parent`（为空 = 根空间，旧数据照读），坐标是那个空间的局部坐标；在框里画的、放的写当前空间；墨迹层、组件层只画当前两层。
+- 可改：`crates/kb-domain/src/{stroke.rs, component.rs}`；`crates/kb-command/src/commands/draw.rs`；`crates/kb-scene/src/ink/*`，`board.rs` 一处；`kb-app/src/sketch.rs`。
+- 事实：`Stroke` 在 `kb-domain/src/stroke.rs:10`、`Component` 在 `component.rs:10`（都带 `region`、世界坐标）；跟卡笔迹现在按 `cull.at` 查全部实例（`board.rs:343`），改成按 `Spaces` 查。
+
+**⑨ 整理时提议拆分过大的框**（Sonnet，依赖 ②）
+- 目标：一个框里的东西超过 `[pivot] frame` 太多时，整理照 organize.md 待确认提出拆分（多层枢纽算法已会在子图上再分，这里只把结果接成提议）。
+- 可改：`crates/kb-ai/src/{organize.rs, organize_agenda.rs, pivot_map.rs}`、`assets/prompts/organize.md`。
+- 事实：拆分阈值 `kb-graph/src/pivots.rs:15`（`frame`）、`:17`（`screen`），设置在 `kb-ai/src/settings.rs` 的 `[pivot]`。
+
 - 多层枢纽算法已合（分支 pivot）：`kb-graph` 一层社区发现改成多层（space.md 枢纽怎么来），设置 `[pivot]`；整理按它提议新枢纽（含中心卡枢纽）；`kb <库> pivots --json` 按交换格式导出，`kb <空文件夹> synth cards=N` 写假库；样例 `lab/data/pivots-10k.json`。中心卡枢纽偏多、十万张最上层合过头已调（34011d2，见 [review/2026-11-24-pivot-tune.md](review/2026-11-24-pivot-tune.md)）；建议关系 version 为空时写坏 frontmatter 已修（cba55d0）。
-- 聊天里新建卡当场建议已做（分支 suggest）：一轮说完后按本地向量近邻写 `suggested` 关系，设置 `[ai] instant_suggest` / `instant_suggest_min`，见 design/organize.md 自动连接；测试 `kb-cli/tests/instant_suggest.rs`。只认直接调的 `create`，`batch` 里建的卡还不算（欠账）；打分只用向量近邻，向量没准备好时不写，留给每日整理。
+- 聊天里新建卡当场建议已做（分支 suggest）：一轮说完后按本地向量近邻写 `suggested` 关系，设置 `[ai] instant_suggest` / `instant_suggest_min`，见 design/organize.md 自动连接；测试 `kb-cli/tests/instant_suggest.rs`。`batch` 里的 `create` 也算（84f710b）；打分只用向量近邻，向量没准备好时不写，留给每日整理。
 
 ## P11 侧边导航和编辑页
 

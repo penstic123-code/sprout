@@ -12,7 +12,7 @@ impl Ui<'_> {
     pub fn link_preview(&mut self, id: Id, from: Rect, bounds: Rect, title: &str, body: &str, m: &mut dyn Measure) {
         let base = self.theme.ui_style("link_preview", &[]);
         let d = self.dpr;
-        let font = self.theme.global.font.clone();
+        let font = crate::paint::font_of(&base.body, &self.theme.global.font).to_string();
         let pad = base.padding * d;
         let width = (base.size[0] * d).min(geom::width(bounds));
         let b = &base.body;
@@ -52,7 +52,6 @@ impl Ui<'_> {
                     align: Align::Start,
                     color: fade(b.color.0, b.opacity * base.opacity),
                     scale: d,
-                    turn: 0.0,
                 }));
             }
             top += line_h;

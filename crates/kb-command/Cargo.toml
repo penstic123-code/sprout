@@ -4,11 +4,14 @@ edition.workspace = true
 version.workspace = true
 publish.workspace = true
 
-# 只依赖 kb-domain：存储经 kb_domain::Store 接口，由 kb-app / kb-cli 接线（plan.md 2.2）。
+# 依赖 kb-domain 和 kb-layout（放卡、框的几何，纯函数）：存储经 kb_domain::Store 接口，由 kb-app / kb-cli 接线（plan.md 2.2）。
 [dependencies]
 kb-domain.workspace = true
+kb-layout.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 ulid.workspace = true
 toml.workspace = true
 kb-settings.workspace = true
+# 只用来取本地的"今天"（query 没给 today 时）。
+chrono.workspace = true

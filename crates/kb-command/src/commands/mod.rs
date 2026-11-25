@@ -17,6 +17,7 @@ mod move_;
 mod patch;
 mod place;
 mod propose_topic;
+mod query;
 mod read;
 mod read_canvas;
 mod read_component;
@@ -25,6 +26,8 @@ mod reject_relation;
 mod review;
 mod review_queue;
 mod search;
+mod set_property;
+mod settle;
 mod style;
 mod suggest;
 mod supersede;
@@ -44,6 +47,8 @@ pub const ALL: &[&dyn Command] = &[
     &search::Search,
     &style::Style,
     &list::List,
+    &query::Query,
+    &set_property::SetProperty,
     &suggest::Suggest,
     &confirm_relation::ConfirmRelation,
     &reject_relation::RejectRelation,
@@ -57,6 +62,7 @@ pub const ALL: &[&dyn Command] = &[
     &supersede::Supersede,
     &propose_topic::ProposeTopic,
     &accept::Accept,
+    &settle::Settle,
     &batch::Batch,
     &undo::Undo,
     &redo::Redo,
@@ -65,6 +71,7 @@ pub const ALL: &[&dyn Command] = &[
 ];
 
 pub use connect::reaches;
+use move_::frame;
 
 pub use propose_topic::KIND as TOPIC_KIND;
 

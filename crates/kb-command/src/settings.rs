@@ -1,5 +1,6 @@
 //! 命令层设置：默认值在 `assets/commands/defaults.toml`，知识库文件夹里的 `settings.toml` 逐项覆盖（kb-settings）。
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use serde::Deserialize;
@@ -12,6 +13,10 @@ pub struct Settings {
     pub relations: RelationSettings,
     pub topic: TopicSettings,
     pub recall: RecallSettings,
+    pub space: SpaceSettings,
+    /// 存好的属性查询（design/properties.md），`query { view }` 按名字取；"今天"是其中的 `today`。
+    pub views: HashMap<String, crate::query::Query>,
+    pub draw: DrawSettings,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -24,6 +29,26 @@ pub struct RecallSettings {
     pub new_per_queue: usize,
     /// 稳定度到这么多天，连着的学习进度推到 verified。
     pub verified_days: f64,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct SpaceSettings {
+    pub slot: [f64; 2],
+    pub scale: f64,
+    pub pad: f64,
+}
+
+impl SpaceSettings {
+    pub fn geometry(&self) -> kb_layout::space::Geometry {
+        kb_layout::space::Geometry { slot: self.slot, scale: self.scale, pad: self.pad }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct DrawSettings {
+    /// 画笔名、色板名的名单（命令说明的枚举；kb-theme 核对主题里都有）。
+    pub brushes: Vec<String>,
+    pub colors: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
