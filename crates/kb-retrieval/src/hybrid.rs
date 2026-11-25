@@ -137,7 +137,7 @@ mod tests {
 
     fn rel(to: u128, status: RelationStatus, confidence: f32) -> Relation {
         let source = Some(Source { by: Actor::Ai, model: None, confidence, evidence: String::new(), version: String::new() });
-        Relation { from: Id(1), to: Id(to), kind: RelationKind::Semantic("支持".into()), status, source }
+        Relation { from: Id(1), to: Id(to), kind: RelationKind::Semantic("支持".into()), status, source, note: None }
     }
 
     /// 被拒绝的关系和低把握的提议不进扩展；已确认和高把握的提议进。

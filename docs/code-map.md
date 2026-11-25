@@ -125,7 +125,7 @@ Knowledge Engine 程序入口。
 | `src/commands/chat_append.rs` | 43 | 命令 chat_append：往对话里追加一条消息（会话和消息也走操作日志）。 |
 | `src/commands/chat_session.rs` | 32 | 命令 chat_session：新建一个对话。 |
 | `src/commands/confirm_relation.rs` | 22 | confirm_relation：用户确认一条建议关系（suggested → confirmed），来源记录留着。走操作日志，可撤销。 |
-| `src/commands/connect.rs` | 69 | 命令 connect：在两张卡之间连一条关系（child = 包含，其余是语义关系）。 |
+| `src/commands/connect.rs` | 80 | 命令 connect：在两张卡之间连一条关系（child = 包含，其余是语义关系）。 |
 | `src/commands/create.rs` | 49 | 命令 create：新建一张卡片（默认草稿），返回新卡的 id。 |
 | `src/commands/draw.rs` | 260 | draw：在白板上画一条笔迹（design/ink.md「AI 画画」）。手画抬笔后落库走它（直接给 points），AI 用高层的 shape： |
 | `src/commands/erase.rs` | 33 | erase：橡皮擦抹掉的笔迹。一次抬笔抹掉的合成一个操作，一次撤销全回来。 |
@@ -159,7 +159,7 @@ Knowledge Engine 程序入口。
 | `src/query.rs` | 152 | 属性查询（design/properties.md）：一组卡 → 筛选 → 排序 → 可选分组。纯函数，只读快照。 |
 | `src/replay_cache.rs` | 67 | 历史回放：按（区域，版本）算出那块白板当时的样子，结果放在内存 LRU 里。 |
 | `src/schema.rs` | 99 | 命令参数的 JSON Schema：写法的小助手和执行前的校验。 |
-| `src/settings.rs` | 63 | 命令层设置：默认值在 `assets/commands/defaults.toml`，知识库文件夹里的 `settings.toml` 逐项覆盖（kb-settings）。 |
+| `src/settings.rs` | 65 | 命令层设置：默认值在 `assets/commands/defaults.toml`，知识库文件夹里的 `settings.toml` 逐项覆盖（kb-settings）。 |
 | `src/summary.rs` | 65 | 活跃白板概要：区域内卡片的 id、标题、状态，以及它们之间的关系。每轮重新生成，跟着当时的快照走。 |
 | `src/tool_schema.rs` | 36 | 工具定义：从命令注册表自动生成，AI（kb-ai）和 MCP（kb-mcp）共用这一个入口。 |
 
@@ -183,7 +183,7 @@ Knowledge Engine 程序入口。
 | `src/note.rs` | 23 | 笔记：一个 Markdown 文件的完整内容（plan.md 3.2）。 |
 | `src/progress.rs` | 140 | 进度组件的数据和纯规则（roadmap P5 包 ②）：学习或任务的状态、可选的明确分母、每次更新的证据。 |
 | `src/region.rs` | 15 | 区域：全局空间里的一块，一块白板就是一个区域（plan.md 3.4）。 |
-| `src/relation.rs` | 115 | 四种关系（design/data.md 3.2）。各存一处：引用在正文，语义和包含在 frontmatter，空间父级在 SQLite。 |
+| `src/relation.rs` | 118 | 四种关系（design/data.md 3.2）。各存一处：引用在正文，语义和包含在 frontmatter，空间父级在 SQLite。 |
 | `src/relation_board.rs` | 60 | 关系白板组件的数据和纯规则（roadmap P6 包 ②）：AI 讲几个概念之间的联系时用的一小块结构化白板。 |
 | `src/replay.rs` | 43 | 历史回放的纯规则：从当前快照出发，沿操作日志倒着应用逆向改动，得到旧版本的快照； |
 | `src/retrieval.rs` | 70 | 检索的接口（design/retrieval.md）：命令层只认 `Hit` 和 `SearchMode`， |
@@ -377,7 +377,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/maintain.rs` | 47 | 定期维护：操作日志归档、WAL checkpoint、关库前的 VACUUM。都由写入线程在空闲时调用， |
 | `src/md.rs` | 133 | Markdown 文件和 `Note` 互转（design/data.md 3.2）。格式固定，写出再读入、再写出，字节不变。 |
 | `src/md_props.rs` | 36 | frontmatter 切成顶层字段（design/properties.md）。md.rs 认的字段和属性都从这一个切法来， |
-| `src/md_relation.rs` | 104 | frontmatter `relations` 里的一行（design/data.md 3.2）和 `Relation` 互转。 |
+| `src/md_relation.rs` | 121 | frontmatter `relations` 里的一行（design/data.md 3.2）和 `Relation` 互转。 |
 | `src/names.rs` | 92 | 笔记的名字簿：id、文件路径、标题互相查，以及双链 `[[x]]` 指向谁。 |
 | `src/op_log.rs` | 110 | `op_log` 表的读写：操作日志（plan.md 3.3、4.2）。 |
 | `src/recover.rs` | 125 | 打开数据库：文件坏了或丢了就从 Markdown 重建（design/data.md「损坏和丢失」）。 |
