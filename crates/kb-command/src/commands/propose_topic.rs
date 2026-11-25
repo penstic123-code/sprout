@@ -22,6 +22,8 @@ struct Args {
     title: Option<String>,
     summary: Option<String>,
     members: Vec<String>,
+    /// 这些成员是从哪个草稿主题拆出来的：接受后它们从那个主题里拿出来。
+    split_of: Option<String>,
 }
 
 impl Command for ProposeTopic {
@@ -37,6 +39,7 @@ impl Command for ProposeTopic {
                 ("title", string("新主题的名字，几个字")),
                 ("summary", string("一段概要，写进主题卡正文")),
                 ("members", array("成员卡片 id 或标题", string("卡片 id 或标题"))),
+                ("split_of", string("拆分时：成员原来所在的草稿主题的 id；这些成员会从它那里拿出来")),
             ],
             &["members"],
         )
@@ -50,6 +53,7 @@ impl Command for ProposeTopic {
         }
         let contains = |from: Id| members.iter().map(move |&m| Relation::new(from, m, RelationKind::Contains));
         let mut changes = Vec::new();
+        let from = a.split_of.as_deref().map(|t| node_id(cx.snap, t)).transpose()?;
         let (id, title) = match a.topic {
             Some(t) => {
                 let id = node_id(cx.snap, &t)?;
@@ -60,6 +64,7 @@ impl Command for ProposeTopic {
                     after.relations.extend(contains(id).filter(|r| !before.relations.iter().any(|b| b.same_edge(r.from, r.to, &r.kind))));
                     let title = before.node.title.clone();
                     changes.push(Change::Note { before: Some(before), after: Some(tidy(after)) });
+                    changes.extend(detach(cx, from, id, &members));
                     if makes_cycle(cx.snap, &changes, id) {
                         return Err("包含关系会成环".into());
                     }
@@ -88,11 +93,22 @@ impl Command for ProposeTopic {
                 let node = Node { id, kind: KIND.into(), status: Status::Draft, title: title.clone(), body, aliases: vec![] };
                 changes.push(Change::Note { before: None, after: Some(Note { node, relations: contains(id).collect(), props: vec![] }) });
                 changes.extend(place(cx, id, &members));
+                changes.extend(detach(cx, from, id, &members));
                 (id, title)
             }
         };
         Ok(Plan::write(changes, json!({ "id": id, "summary": format!("主题「{title}」：{} 张卡", members.len()) })))
     }
+}
+
+/// 拆分：`from` 是仍为草稿的主题（不是 `id` 自己）就把这些成员从它的包含关系里拿掉，免得卡同时属于两个主题；
+/// 已确认的主题是用户的，不动。
+fn detach(cx: &Cx, from: Option<Id>, id: Id, members: &[Id]) -> Option<Change> {
+    let from = from.filter(|f| *f != id && cx.snap.nodes[f].kind == KIND && cx.snap.nodes[f].status == Status::Draft)?;
+    let before = note_of(cx.snap, from);
+    let mut after = before.clone();
+    after.relations.retain(|r| !(r.kind == RelationKind::Contains && members.contains(&r.to)));
+    Some(Change::Note { before: Some(before), after: Some(tidy(after)) })
 }
 
 /// 成员实例最多的那个空间（同一块白板、同一个框），放在这些成员的水平中点、最上面那张再往上 `gap`；位置是那个空间的局部坐标。

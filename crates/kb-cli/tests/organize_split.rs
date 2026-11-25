@@ -1,22 +1,32 @@
-//! 整理时提议拆分过大的框（roadmap P10 ⑨、design/organize.md）：草稿主题的成员超过 `[pivot] split_at` 才提拆分，
-//! 提议里旧主题收窄、新块各自成题（每条带 `split_of`）；只比一框（`frame`）大一点的不提。
+//! 整理时提议拆分过大的框（roadmap P10 ⑨、design/organize.md）：草稿主题的成员超过 `[pivot] split_at` 才拆，
+//! 提议里旧主题收窄、新块各自成题（每条带 `split_of`）；只比一框（`frame`）大一点的不提；只接受新块也不会让卡同属两个主题。
 
-use std::sync::Arc;
+use std::{path::PathBuf, sync::Arc};
 
 mod common;
 
 use kb_ai::{organize, providers::FakeOrganize, Settings, SESSION_TITLE};
 use kb_command::{Ctx, Engine};
-use kb_domain::{Actor, Block};
+use kb_domain::{Actor, Block, Id, RelationKind};
+use kb_store::Vault;
 use serde_json::{json, Value};
 
-/// 建一个草稿主题，收下 `halves` 里每一簇卡（簇内两两确认相连、簇间不连），整理一次，返回待确认的 propose_topic 输入。
-fn organize_topic(halves: &[usize]) -> (Arc<Engine>, std::path::PathBuf, Vec<Value>) {
+struct Run {
+    engine: Arc<Engine>,
+    dir: PathBuf,
+    topic: Id,
+    message: String,
+    /// 待确认的 propose_topic：(块下标, 输入)。
+    held: Vec<(usize, Value)>,
+}
+
+/// 建一个草稿主题，收下 `clusters` 里每一簇卡（簇内两两确认相连、簇间不连），整理一次。
+fn organize_topic(clusters: &[usize]) -> Run {
     let dir = common::temp("organize-split");
     let engine = Arc::new(Engine::new(Arc::new(Vault::open(&dir).unwrap()), kb_command::Settings::load(None).unwrap()));
     let user = Ctx::new(Actor::User);
     let mut all = Vec::new();
-    for (h, n) in halves.iter().enumerate() {
+    for (h, n) in clusters.iter().enumerate() {
         let ids: Vec<String> = (0..*n).map(|i| engine.exec("create", json!({ "title": format!("卡{h}-{i}"), "body": "x", "status": "confirmed" }), &user).unwrap()["id"].as_str().unwrap().to_string()).collect();
         for (i, a) in ids.iter().enumerate() {
             for b in &ids[i + 1..] {
@@ -25,30 +35,43 @@ fn organize_topic(halves: &[usize]) -> (Arc<Engine>, std::path::PathBuf, Vec<Val
         }
         all.extend(ids);
     }
-    engine.exec("propose_topic", json!({ "title": "大主题", "summary": "太大", "members": all }), &user).unwrap();
+    let topic = engine.exec("propose_topic", json!({ "title": "大主题", "summary": "太大", "members": all }), &user).unwrap()["id"].as_str().unwrap().parse().unwrap();
     let settings = Settings::load(Some(&dir)).unwrap();
     organize(engine.clone(), Arc::new(FakeOrganize), &settings, &std::sync::atomic::AtomicBool::new(false)).unwrap();
     let s = engine.store().sessions().unwrap().into_iter().find(|s| s.title == SESSION_TITLE).unwrap();
     let last = engine.store().messages(s.id).unwrap().pop().unwrap();
-    let held = last.blocks.iter().filter_map(|b| if let Block::Proposal { tool, input, .. } = b { (tool == "propose_topic").then(|| serde_json::from_str(input).unwrap()) } else { None }).collect();
-    (engine, dir, held)
+    let held = last.blocks.iter().enumerate().filter_map(|(i, b)| if let Block::Proposal { tool, input, .. } = b { (tool == "propose_topic").then(|| (i, serde_json::from_str(input).unwrap())) } else { None }).collect();
+    Run { engine, dir, topic, message: last.id.to_string(), held }
 }
 
-use kb_store::Vault;
+fn members(r: &Run, topic: Id) -> usize {
+    r.engine.store().snapshot().relations.iter().filter(|x| x.from == topic && x.kind == RelationKind::Contains).count()
+}
 
 #[test]
 fn oversized_topic_is_split_only_past_split_at() {
     // 17 + 17 = 34 张，超过 split_at（30）：旧主题收窄、一个新主题，都带 split_of。
-    let (engine, dir, held) = organize_topic(&[17, 17]);
-    assert_eq!(held.len(), 2, "{held:?}");
-    assert!(held.iter().all(|h| h["members"].as_array().unwrap().len() <= 20));
-    assert_eq!(held.iter().filter(|h| h["topic"].is_string()).count(), 1);
-    drop(engine);
-    common::remove(dir);
+    let r = organize_topic(&[17, 17]);
+    assert_eq!(r.held.len(), 2, "{:?}", r.held);
+    assert!(r.held.iter().all(|(_, h)| h["members"].as_array().unwrap().len() <= 20));
+    assert!(r.held.iter().filter(|(_, h)| h["topic"].is_null()).all(|(_, h)| h["split_of"] == json!(r.topic)));
+    // 只接受新块：它的成员从原主题里拿出来，原主题收窄到 17，卡不会同属两个主题。
+    let (new, _) = r.held.iter().find(|(_, h)| h["topic"].is_null()).unwrap();
+    r.engine.exec("accept", json!({ "message": r.message, "index": new }), &Ctx::new(Actor::User)).unwrap();
+    assert_eq!(members(&r, r.topic), 17);
+    drop(r.engine);
+    common::remove(r.dir);
+
+    // 8 × 4 = 32 张：留旧 id 的那块直接是改成员，不会和新块重复；一共四条。
+    let r = organize_topic(&[8, 8, 8, 8]);
+    assert_eq!(r.held.len(), 4, "{:?}", r.held);
+    assert_eq!(r.held.iter().filter(|(_, h)| h["topic"].is_string()).count(), 1);
+    drop(r.engine);
+    common::remove(r.dir);
 
     // 13 + 12 = 25 张：比一框大、但没到 split_at，不提。
-    let (engine, dir, held) = organize_topic(&[13, 12]);
-    assert!(held.is_empty(), "{held:?}");
-    drop(engine);
-    common::remove(dir);
+    let r = organize_topic(&[13, 12]);
+    assert!(r.held.is_empty(), "{:?}", r.held);
+    drop(r.engine);
+    common::remove(r.dir);
 }

@@ -180,7 +180,7 @@
 - 目标：一个框里的东西超过 `[pivot] frame` 太多时，整理照 organize.md 待确认提出拆分（多层枢纽算法已会在子图上再分，这里只把结果接成提议）。
 - 可改：`crates/kb-ai/src/{organize.rs, organize_agenda.rs, pivot_map.rs}`、`assets/prompts/organize.md`。
 - 事实：拆分阈值 `kb-graph/src/pivots.rs:15`（`frame`）、`:17`（`screen`），设置在 `kb-ai/src/settings.rs` 的 `[pivot]`。
-- 状态（2026-11-25，分支 p10-9）：已做。设置 `[pivot] split_at`（默认 30）；`organize_agenda.rs` 的 `topics` 把草稿主题被拆出的几块接成提议（带 `split_of`），不超过 `split_at` 的不提；测试 `kb-cli/tests/organize_split.rs`。没改 `pivot_map.rs` 和 kb-graph。
+- 状态（2026-11-25，分支 p10-9）：已做。设置 `[pivot] split_at`（默认 30，旧枢纽成员超过才拆）；kb-graph 的 `Pivot.split_from` 标出拆分的几块；`organize_agenda.rs` 的 `topics` 把它们直接接成提议（留旧 id 的是改成员、其余是新主题，带 `split_of`）；`propose_topic` 的 `split_of` 接受后把成员从原草稿主题拿出；测试 `kb-cli/tests/organize_split.rs`。
 
 - 多层枢纽算法已合（分支 pivot）：`kb-graph` 一层社区发现改成多层（space.md 枢纽怎么来），设置 `[pivot]`；整理按它提议新枢纽（含中心卡枢纽）；`kb <库> pivots --json` 按交换格式导出，`kb <空文件夹> synth cards=N` 写假库；样例 `lab/data/pivots-10k.json`。中心卡枢纽偏多、十万张最上层合过头已调（34011d2，见 [review/2026-11-24-pivot-tune.md](review/2026-11-24-pivot-tune.md)）；建议关系 version 为空时写坏 frontmatter 已修（cba55d0）。
 - 聊天里新建卡当场建议已做（分支 suggest）：一轮说完后按本地向量近邻写 `suggested` 关系，设置 `[ai] instant_suggest` / `instant_suggest_min`，见 design/organize.md 自动连接；测试 `kb-cli/tests/instant_suggest.rs`。`batch` 里的 `create` 也算（84f710b）；打分只用向量近邻，向量没准备好时不写，留给每日整理。

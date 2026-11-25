@@ -95,18 +95,14 @@ fn pairs(engine: &Engine, snap: &Snapshot, fresh: &[Id], pending: &Pending, s: &
 
 /// 每个枢纽一条提议：新的主题枢纽（AI 起名）、新的中心卡枢纽（`hub`：这张卡自己收下其余成员）、草稿主题成员变化太大。
 /// 下属里有还没建出来的新枢纽，就等下属确认后下一轮再提：一天往上长一层，提议里只出现已有的 id。
-/// 拆分：草稿主题比一框大，分组时已经被拆成几块（最大的一块留旧 id，其余是新的）。成员数不超过 `[pivot] split_at` 就让它大着，
-/// 这几块都不提；超过了才提，每块带 `split_of`（原主题 id），留旧 id 的那块一定提成"改成员"（不看 `[organize.topics]` 的迟滞），
-/// 这样旧主题收窄、新块各自成题，用户接受哪几条就拆哪几块。
+/// 拆分：草稿主题比 `[pivot] split_at` 大，分组时被拆成几块（`Pivot::split_from`）。这几块不走迟滞匹配：
+/// 留旧 id 的那块直接是"改成员"，其余直接是新主题，每条带 `split_of`（原主题 id）。
 fn topics(snap: &Snapshot, pending: &Pending, s: &TopicSettings, p: &PivotSettings) -> Vec<Value> {
     let map = pivot_map::build(snap, p);
     let draft = |id: &Id| snap.nodes.get(id).is_some_and(|n| n.kind == TOPIC_KIND && n.status == Status::Draft);
-    let contains = |t: Id| snap.relations.iter().filter(move |r| r.from == t && r.kind == RelationKind::Contains).map(|r| r.to);
-    let mut drafts: Vec<Existing> = snap.nodes.values().filter(|n| draft(&n.id)).map(|t| Existing { id: t.id, members: contains(t.id).collect() }).collect();
-    drafts.sort_by_key(|e| e.id);
-    let sets: Vec<BTreeSet<Id>> = drafts.iter().map(|e| e.members.iter().copied().collect()).collect();
-
-    let mut found: Vec<(Vec<Id>, Option<Id>, Option<usize>)> = Vec::new();
+    let mut clusters: Vec<Vec<Id>> = Vec::new();
+    // (主题, 成员, 拆自哪个主题)
+    let mut proposals: Vec<(Option<Id>, Vec<Id>, Option<Id>)> = Vec::new();
     let mut hubs: HashMap<BTreeSet<Id>, Id> = HashMap::new();
     for pv in map.pivots.iter().filter(|pv| pv.old.is_none_or(|o| draft(&o))) {
         let Some(mut members) = pv.members.iter().map(|m| match m { Member::Card(c) => Some(*c), Member::Pivot(q) => map.pivots[*q].old }).collect::<Option<Vec<Id>>>() else { continue };
@@ -114,49 +110,25 @@ fn topics(snap: &Snapshot, pending: &Pending, s: &TopicSettings, p: &PivotSettin
         if let (None, Some(c)) = (pv.old, pv.centre) {
             hubs.insert(members.iter().copied().collect(), c);
         }
-        found.push((members, pv.old, None));
-    }
-    // 拆出来的新块：成员是某个草稿主题成员的真子集（旧枢纽的成员留给它认领，别处不会长出这样的组）。
-    for (members, _, from) in found.iter_mut().filter(|f| f.1.is_none()) {
-        let set: BTreeSet<Id> = members.iter().copied().collect();
-        *from = sets.iter().position(|d| set.len() < d.len() && set.is_subset(d));
-    }
-    let split_drafts: HashSet<usize> = found.iter().filter_map(|f| f.2).collect();
-    for (_, old, from) in found.iter_mut().filter(|f| f.1.is_some()) {
-        *from = drafts.iter().position(|d| Some(d.id) == *old).filter(|k| split_drafts.contains(k));
-    }
-    // 没超过 split_at 的拆分不提；超过的留下，记着出自哪个主题。
-    let mut clusters: Vec<Vec<Id>> = Vec::new();
-    let mut split_of: HashMap<BTreeSet<Id>, Id> = HashMap::new();
-    let mut kept: HashMap<Id, Vec<Id>> = HashMap::new();
-    for (members, old, from) in found {
-        if let Some(k) = from {
-            if drafts[k].members.len() <= p.split_at {
-                continue;
-            }
-            split_of.insert(members.iter().copied().collect(), drafts[k].id);
-            if old.is_some() {
-                kept.insert(drafts[k].id, members.clone());
-            }
+        match pv.split_from {
+            Some(from) => proposals.push((pv.old, members, Some(from))),
+            None => clusters.push(members),
         }
-        clusters.push(members);
     }
+    let contains = |t: Id| snap.relations.iter().filter(move |r| r.from == t && r.kind == RelationKind::Contains).map(|r| r.to);
+    let mut drafts: Vec<Existing> = snap.nodes.values().filter(|n| draft(&n.id)).map(|t| Existing { id: t.id, members: contains(t.id).collect() }).collect();
+    drafts.sort_by_key(|e| e.id);
     let rules = TopicRules { min_size: p.min_size, keep: s.keep, rewrite: s.rewrite };
-    let mut proposals = match_topics(&clusters, &drafts, &rules);
-    for (d, members) in kept {
-        if !proposals.iter().any(|q| matches!(q, Proposal::Update { topic, .. } if *topic == d)) {
-            proposals.push(Proposal::Update { topic: d, members });
-        }
+    for q in match_topics(&clusters, &drafts, &rules) {
+        proposals.push(match q {
+            Proposal::New { members } => (None, members, None),
+            Proposal::Update { topic, members } => (Some(topic), members, None),
+        });
     }
     let card = |id: &Id| json!({ "id": id, "title": snap.nodes[id].title });
     proposals
         .into_iter()
-        .filter_map(|p| {
-            let (topic, members) = match p {
-                Proposal::New { members } => (None, members),
-                Proposal::Update { topic, members } => (Some(topic), members),
-            };
-            let from = split_of.get(&members.iter().copied().collect()).copied();
+        .filter_map(|(topic, members, split_of)| {
             let hub = topic.is_none().then(|| hubs.get(&members.iter().copied().collect()).copied()).flatten();
             // 中心卡自己不算成员（它收下其余的）。
             let members: Vec<Id> = members.into_iter().filter(|m| Some(*m) != hub).collect();
@@ -164,7 +136,7 @@ fn topics(snap: &Snapshot, pending: &Pending, s: &TopicSettings, p: &PivotSettin
                 return None;
             }
             let title = topic.map(|t| snap.nodes[&t].title.clone());
-            Some(json!({ "topic": topic, "title": title, "hub": hub.map(|h| card(&h)), "split_of": from, "members": members.iter().map(card).collect::<Vec<_>>() }))
+            Some(json!({ "topic": topic, "title": title, "hub": hub.map(|h| card(&h)), "split_of": split_of, "members": members.iter().map(card).collect::<Vec<_>>() }))
         })
         .collect()
 }

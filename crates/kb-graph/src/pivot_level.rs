@@ -22,6 +22,8 @@ pub(crate) struct Group {
     pub centre: Option<usize>,
     /// 用户的（已确认的）：不拆、不并、不往里加。
     pub fixed: bool,
+    /// 这一组是从哪个旧枢纽拆出来的（留旧 id 的那块也算）。
+    pub split_from: Option<Id>,
 }
 
 /// `adj` 是这一层的图；`seeded` 是旧枢纽认领好的组；`free` 是可以自由分组的东西；
@@ -29,23 +31,24 @@ pub(crate) struct Group {
 pub(crate) fn step(adj: &[BTreeMap<usize, f64>], seeded: Vec<Group>, free: &[usize], cluster: bool, card: &dyn Fn(usize) -> bool, r: &PivotRules) -> Vec<Group> {
     let mut groups = Vec::new();
     for g in seeded {
-        if g.fixed || g.items.len() <= r.frame {
+        if g.fixed || g.items.len() <= r.split_at {
             groups.push(g);
             continue;
         }
         // 太挤的旧组拆开：最大的一块留旧名字和中心，其余是新组。
         let mut parts = split(adj, g.items, r);
         parts.sort_by_key(|p| std::cmp::Reverse(p.len()));
+        let split_from = g.old.filter(|_| parts.len() > 1);
         for (k, items) in parts.into_iter().enumerate() {
             let keep = k == 0;
             let centre = g.centre.filter(|c| keep && items.contains(c));
-            groups.push(Group { items, old: if keep { g.old } else { None }, centre, fixed: false });
+            groups.push(Group { items, old: if keep { g.old } else { None }, centre, fixed: false, split_from });
         }
     }
     if cluster && !free.is_empty() {
         for p in partition(&induced(adj, free), r.resolution) {
             for items in split(adj, p.into_iter().map(|i| free[i]).collect(), r) {
-                groups.push(Group { items, old: None, centre: None, fixed: false });
+                groups.push(Group { items, old: None, centre: None, fixed: false, split_from: None });
             }
         }
     }
