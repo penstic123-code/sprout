@@ -6,6 +6,5 @@ mod pivot_level;
 mod pivots;
 mod topics;
 
-pub use community::communities;
 pub use pivots::{pivots, Member, Pivot, PivotRules, Seed};
 pub use topics::{match_topics, Existing, Proposal, TopicRules};

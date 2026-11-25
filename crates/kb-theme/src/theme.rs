@@ -62,7 +62,7 @@ pub struct Global {
     pub misregister: [f32; 2],
 }
 
-/// 纸面底纹：钉在世界坐标上。方格、点阵、横线随缩放在一倍到两倍间循环；纤维、粉笔灰、颗粒只平移。
+/// 纸面底纹：钉在世界坐标上。方格、点阵、横线随缩放在一倍到两倍间循环；纤维、噪点只平移。
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Texture {
@@ -80,7 +80,6 @@ pub enum TextureKind {
     Dots,
     Lines,
     Fiber,
-    Chalk,
     Noise,
 }
 

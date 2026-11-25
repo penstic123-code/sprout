@@ -43,7 +43,6 @@ fn code(t: Tile) -> [u32; 2] {
         Tile::DotGrid(s) => [4, s.round() as u32],
         Tile::Lines(s) => [5, s.round() as u32],
         Tile::Fiber => [6, 0],
-        Tile::Chalk => [7, 0],
         Tile::Noise => [8, 0],
     }
 }
@@ -173,26 +172,6 @@ fn mask(t: Tile) -> Mask {
                     [u * u * x + 2.0 * u * t * c[0] + t * t * e[0], u * u * y + 2.0 * u * t * c[1] + t * t * e[1]]
                 });
                 m.stroke(pts, alpha);
-            }
-            m
-        }
-        Tile::Chalk => {
-            // 粉笔灰：大片淡淡的擦痕 + 零星粉末。
-            let n = 256;
-            let mut m = Mask::new(n);
-            for i in 0..40u32 {
-                let (cx, cy, r) = (rnd(i) * n as f32, rnd(i + 10_000) * n as f32, 20.0 + rnd(i + 20_000) * 50.0);
-                for y in (cy - r) as i32..=(cy + r) as i32 {
-                    for x in (cx - r) as i32..=(cx + r) as i32 {
-                        let d = (x as f32 + 0.5 - cx).hypot(y as f32 + 0.5 - cy) / r;
-                        if d < 1.0 {
-                            m.over(x, y, 0.35 * (1.0 - d));
-                        }
-                    }
-                }
-            }
-            for i in 0..900u32 {
-                m.over((rnd(i + 50_000) * n as f32) as i32, (rnd(i + 60_000) * n as f32) as i32, 1.0);
             }
             m
         }

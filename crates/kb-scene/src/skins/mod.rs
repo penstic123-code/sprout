@@ -4,7 +4,6 @@
 //!
 //! 钩子（都可选；坐标是屏幕像素，b 见 Geo）：
 //!   rect    改主体矩形（给标签页、尾巴、背卡让位置）
-//!   top / bottom  沿上边（左→右）/ 下边（右→左）走时往轮廓里插几何（标签页、缺口、尾巴）
 //!   under   主体底色之前画（背卡）；inside 底色之后、边框之前（色带、照片窗、横线）；over 边框之后（胶带、丝带、引号）
 //!   area    改内容区；claims 自己画掉的内容槽，排版时跳过
 
@@ -16,7 +15,7 @@ mod tape;
 
 use kb_theme::{Decor, NodeStyle, Part};
 
-use crate::{content::Content, draw::Rect, painter::Painter, path::Contour};
+use crate::{content::Content, draw::Rect, painter::Painter};
 
 /// 一个节点的几何，所有装饰共用。w、h 是整个节点的大小，rect 是主体（装饰让过位置之后），r 是主体圆角。
 pub struct Geo {
@@ -39,8 +38,6 @@ pub trait Decoration: Sync {
     fn rect(&self, r: Rect, _: &Geo) -> Rect {
         r
     }
-    fn top(&self, _: &mut Contour, _: &Geo) {}
-    fn bottom(&self, _: &mut Contour, _: &Geo) {}
     fn under(&self, _: &mut Painter, _: &Geo, _: &NodeStyle) {}
     fn inside(&self, _: &mut Painter, _: &Geo, _: &NodeStyle, _: &Info) {}
     fn over(&self, _: &mut Painter, _: &Geo, _: &NodeStyle) {}

@@ -8,7 +8,7 @@ use crate::{
     content::Content,
     draw::{Prim, Rect},
     painter::{Painter, text_color},
-    path::{self, Contour},
+    path,
     skins::{self, Geo, Info},
     slots,
     ui::{EditBox, Slot},
@@ -100,9 +100,7 @@ impl NodeView<'_> {
         let [x0, y0, x1, y1] = b.rect;
         b.r = (s.radius * k).min((x1 - x0) / 2.0).min((y1 - y0) / 2.0).max(0.0);
         let b = b;
-        let mut top = |c: &mut Contour| decors.iter().for_each(|d| d.top(c, &b));
-        let mut bottom = |c: &mut Contour| decors.iter().for_each(|d| d.bottom(c, &b));
-        let body = path::round_rect(x0, y0, x1, y1, b.r, Some(&mut top), Some(&mut bottom));
+        let body = path::round_rect(x0, y0, x1, y1, b.r);
 
         if s.shadow.color.0[3] > 0.0 {
             let [r, g, bl, a] = s.shadow.color.0;

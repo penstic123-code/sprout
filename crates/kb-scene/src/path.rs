@@ -90,29 +90,19 @@ impl Contour {
     }
 }
 
-/// 装饰插几何的钩子：沿上边（从左往右）、下边（从右往左）走到时调用。
-pub type Hook<'a> = &'a mut dyn FnMut(&mut Contour);
-
 /// 圆角矩形，顺时针，从上边左端开始。圆角超过短边一半时取一半——胶囊和圆都是它的特例。
-pub fn round_rect(x0: f32, y0: f32, x1: f32, y1: f32, r: f32, top: Option<Hook>, bottom: Option<Hook>) -> Contour {
+pub fn round_rect(x0: f32, y0: f32, x1: f32, y1: f32, r: f32) -> Contour {
     let r = r.min((x1 - x0) / 2.0).min((y1 - y0) / 2.0).max(0.0);
     let mut c = Contour::new(x0 + r, y0);
-    if let Some(h) = top {
-        h(&mut c);
-    }
     c.line(x1 - r, y0).arc(x1 - r, y0 + r, r, -FRAC_PI_2, 0.0);
     c.line(x1, y1 - r).arc(x1 - r, y1 - r, r, 0.0, FRAC_PI_2);
-    if let Some(h) = bottom {
-        h(&mut c);
-    }
     c.line(x0 + r, y1).arc(x0 + r, y1 - r, r, FRAC_PI_2, PI);
     c.line(x0, y0 + r).arc(x0 + r, y0 + r, r, PI, TAU * 0.75);
     c.close().done()
 }
 
-/// 简单的圆角矩形（没有钩子）。
 pub fn rect(r: [f32; 4], radius: f32) -> Contour {
-    round_rect(r[0], r[1], r[2], r[3], radius, None, None)
+    round_rect(r[0], r[1], r[2], r[3], radius)
 }
 
 pub fn polyline(pts: &[Point], closed: bool) -> Contour {

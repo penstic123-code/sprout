@@ -1,6 +1,6 @@
 //! 纸面：底色 + 底纹（[global] texture），同实验室 lab/paper.js。
 //! 底纹钉在世界坐标上，拖动时跟着走；方格、点阵、横线随缩放在一倍到两倍之间循环，
-//! 远看近看密度都差不多。纤维、粉笔灰、噪点是纸本身的质感，只平移不缩放。
+//! 远看近看密度都差不多。纤维、噪点是纸本身的质感，只平移不缩放。
 
 use kb_theme::{Texture, TextureKind};
 
@@ -14,7 +14,6 @@ pub fn paint(out: &mut Vec<Prim>, t: &Texture, screen: Rect, origin: Point, zoom
         TextureKind::Dots => Tile::DotGrid(t.spacing),
         TextureKind::Lines => Tile::Lines(t.spacing),
         TextureKind::Fiber => Tile::Fiber,
-        TextureKind::Chalk => Tile::Chalk,
         TextureKind::Noise => Tile::Noise,
     };
     let mut scale = 1.0;

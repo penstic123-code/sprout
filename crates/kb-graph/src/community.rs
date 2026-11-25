@@ -5,28 +5,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use kb_domain::Id;
-
-/// 无向带权图上的社区。`resolution` 越大社区越小（1.0 是标准模块度）。
-/// 返回的每个社区按 id 排序，社区之间按第一个成员排序；孤立点各自成组。
-pub fn communities(nodes: &[Id], edges: &[(Id, Id, f64)], resolution: f64) -> Vec<Vec<Id>> {
-    let mut ids = nodes.to_vec();
-    ids.sort();
-    ids.dedup();
-    let at: HashMap<Id, usize> = ids.iter().enumerate().map(|(i, id)| (*id, i)).collect();
-    let mut adj: Vec<BTreeMap<usize, f64>> = vec![BTreeMap::new(); ids.len()];
-    for (a, b, w) in edges {
-        if let (Some(&a), Some(&b)) = (at.get(a), at.get(b)) {
-            if a != b {
-                *adj[a].entry(b).or_default() += w;
-                *adj[b].entry(a).or_default() += w;
-            }
-        }
-    }
-    partition(&adj, resolution).into_iter().map(|g| g.into_iter().map(|i| ids[i]).collect()).collect()
-}
-
-/// 同上，节点是下标 0..n、图已建好（多层枢纽在聚合后的图上反复调用，省掉 id 映射）。
+/// 无向带权图上的社区，节点是下标 0..n、图已建好（多层枢纽在聚合后的图上反复调用）。`resolution` 越大社区越小（1.0 是标准模块度）。
 pub(crate) fn partition(adj: &[BTreeMap<usize, f64>], resolution: f64) -> Vec<Vec<usize>> {
     let orig = adj;
     let mut adj = adj.to_vec();
@@ -125,12 +104,13 @@ mod tests {
     /// 两个三角形中间一条细边：分成两组，再跑一次结果一样。
     #[test]
     fn two_triangles_split_and_repeat() {
-        let id = |n| Id(n);
-        let nodes: Vec<Id> = (1..=6).map(id).collect();
-        let mut edges: Vec<(Id, Id, f64)> = [(1, 2), (2, 3), (1, 3), (4, 5), (5, 6), (4, 6)].iter().map(|&(a, b)| (id(a), id(b), 1.0)).collect();
-        edges.push((id(3), id(4), 0.2));
-        let got = communities(&nodes, &edges, 1.0);
-        assert_eq!(got, vec![vec![id(1), id(2), id(3)], vec![id(4), id(5), id(6)]]);
-        assert_eq!(communities(&nodes, &edges, 1.0), got);
+        let mut adj: Vec<BTreeMap<usize, f64>> = vec![BTreeMap::new(); 6];
+        for (a, b, w) in [(0, 1, 1.0), (1, 2, 1.0), (0, 2, 1.0), (3, 4, 1.0), (4, 5, 1.0), (3, 5, 1.0), (2, 3, 0.2)] {
+            adj[a].insert(b, w);
+            adj[b].insert(a, w);
+        }
+        let got = partition(&adj, 1.0);
+        assert_eq!(got, vec![vec![0, 1, 2], vec![3, 4, 5]]);
+        assert_eq!(partition(&adj, 1.0), got);
     }
 }

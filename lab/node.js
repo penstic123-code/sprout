@@ -21,10 +21,7 @@ export function paintNode(p, s, skin, node, kindName) {
   b.rect = rect;
   b.r = Math.max(0, Math.min(s.radius * k, (rect[2] - rect[0]) / 2, (rect[3] - rect[1]) / 2));
 
-  const body = roundRect(...rect, b.r, {
-    top: (c) => decors.forEach((d) => d.top?.(c, b, s)),
-    bottom: (c) => decors.forEach((d) => d.bottom?.(c, b, s)),
-  });
+  const body = roundRect(...rect, b.r);
   const c = { content: node.c, kindName, id: node.id };
   const shadow = s.shadow.color[3] > 0.01 && { shadowBlur: s.shadow.blur * k, shadowOffsetY: s.shadow.dy * k, shadowColor: css(s.shadow.color) };
 

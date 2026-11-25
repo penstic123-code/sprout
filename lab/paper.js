@@ -8,7 +8,7 @@ import { hash } from './pencil.js';
 const cache = new Map();
 
 function makeTile(ctx, kind, color, n) {
-  const size = ['fiber', 'chalk', 'noise'].includes(kind) ? 256 : Math.max(4, Math.round(n));
+  const size = ['fiber', 'noise'].includes(kind) ? 256 : Math.max(4, Math.round(n));
   const c = new OffscreenCanvas(size, size);
   const g = c.getContext('2d');
   const rnd = (i) => hash(i * 2654435761) / 4294967296;
@@ -40,21 +40,6 @@ function makeTile(ctx, kind, color, n) {
         g.stroke();
       });
     }
-  } else if (kind === 'chalk') {
-    // 粉笔灰：大片淡淡的擦痕 + 零星粉末。
-    for (let i = 0; i < 40; i++) {
-      const [x0, y0, r] = [rnd(i) * size, rnd(i + 1e4) * size, 20 + rnd(i + 2e4) * 50];
-      wrapped((dx, dy) => {
-        const [x, y] = [x0 + dx, y0 + dy];
-        const gr = g.createRadialGradient(x, y, 0, x, y, r);
-        gr.addColorStop(0, css(color, 0.35));
-        gr.addColorStop(1, css(color, 0));
-        g.fillStyle = gr;
-        g.fillRect(x - r, y - r, r * 2, r * 2);
-      });
-    }
-    g.fillStyle = css(color);
-    for (let i = 0; i < 900; i++) g.fillRect(rnd(i + 5e4) * size, rnd(i + 6e4) * size, 1, 1);
   } else if (kind === 'noise') {
     for (let i = 0; i < 2600; i++) {
       g.globalAlpha = rnd(i + 7e4);
