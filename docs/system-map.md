@@ -203,7 +203,7 @@ graph BT
 
 | 文件 | 起线程（行：方式） | 建通道（行） |
 |---|---|---|
-| `kb-ai/session.rs` | 117：thread::spawn | 114 |
+| `kb-ai/session.rs` | 151：thread::spawn | 148 |
 | `kb-app/background.rs` | 54：thread::Builder `kb-background` | 53 |
 | `kb-app/ops.rs` | 138：thread::spawn | 135 |
 | `kb-app/organize_timer.rs` | 25：thread::spawn | — |

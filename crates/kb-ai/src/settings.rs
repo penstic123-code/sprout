@@ -21,6 +21,14 @@ pub struct AiSettings {
     pub instant_suggest: usize,
     /// 当场建议的相似度下限（同时是关系的把握）。
     pub instant_suggest_min: f32,
+    pub cache: CacheSettings,
+}
+
+/// 提示缓存（design/tokens.md 第 1 节）：见 ai-defaults.toml `[ai.cache]`。
+#[derive(Clone, Debug, Deserialize)]
+pub struct CacheSettings {
+    /// "5m" 或 "1h"；两个断点用同一个值（长的在前的规则就不会违反）。
+    pub ttl: String,
 }
 
 #[derive(Clone, Debug, Deserialize)]

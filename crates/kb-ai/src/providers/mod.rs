@@ -15,7 +15,7 @@ pub use fake_organize::FakeOrganize;
 /// 按名字造一个 provider；名字不认识返回 `None`。
 pub fn make(name: &str, settings: &Settings) -> Option<Box<dyn ModelProvider>> {
     Some(match name {
-        "claude" => Box::new(claude::Claude::new(settings.claude.clone())),
+        "claude" => Box::new(claude::Claude::new(settings.claude.clone(), settings.ai.cache.ttl.clone())),
         "fake" => Box::new(Fake::demo()),
         "fake-draw" => Box::new(Fake::draw()),
         "fake-organize" => Box::new(FakeOrganize),

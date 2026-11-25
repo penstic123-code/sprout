@@ -3,6 +3,10 @@
 //! 两个时限分不开，也没法在等响应头时被取消打断。异步版里自己分片等，三个时限各管各的（见 `wait`）。
 //! 格式依据 Anthropic 官方文档（2026-11-24 的 claude-api 参考）：事件 content_block_start / _delta / _stop、
 //! message_delta 带 stop_reason；文字 text_delta，工具参数 input_json_delta，思考 thinking_delta + signature_delta。
+//! 提示缓存（design/tokens.md 第 1 节；依据 https://platform.claude.com/docs/en/build-with-claude/prompt-caching ，2026-11-25）：
+//! 渲染顺序 tools → system → messages，前面一个字节变了后面全失效。所以 system 只放静态提示，最后一块挂显式断点
+//! （工具表 + 系统提示总有一个读取点）；顶层 `cache_control` 是自动断点，落在最后一个块上、跟着对话往后移。
+//! 两个断点用同一个 TTL（长 TTL 必须排在短的前面，同值就不会违反）。
 
 use std::{
     future::Future,
@@ -22,19 +26,22 @@ use crate::{
 
 pub struct Claude {
     cfg: ClaudeSettings,
+    /// 两个缓存断点的 `cache_control`（`[ai.cache] ttl`）。
+    cache: Value,
 }
 
 impl Claude {
-    pub fn new(cfg: ClaudeSettings) -> Claude {
-        Claude { cfg }
+    pub fn new(cfg: ClaudeSettings, cache_ttl: String) -> Claude {
+        Claude { cfg, cache: json!({ "type": "ephemeral", "ttl": cache_ttl }) }
     }
 
-    fn body(&self, req: &TurnRequest) -> Value {
+    pub(crate) fn body(&self, req: &TurnRequest) -> Value {
         let mut b = json!({
             "model": self.cfg.model,
             "max_tokens": self.cfg.max_output_tokens,
             "stream": true,
-            "system": req.system.iter().map(|t| json!({ "type": "text", "text": t })).collect::<Vec<_>>(),
+            "cache_control": self.cache,
+            "system": [{ "type": "text", "text": req.system, "cache_control": self.cache }],
             "tools": req.tools.iter().map(tool).collect::<Vec<_>>(),
             "messages": messages(&req.history),
             "thinking": { "type": "adaptive" },
@@ -54,7 +61,8 @@ fn tool(t: &ToolDef) -> Value {
 
 fn block(b: &Block) -> Option<Value> {
     Some(match b {
-        Block::Text { text } => json!({ "type": "text", "text": text }),
+        // 白板概要只给模型看：就是一段文字。
+        Block::Text { text } | Block::Context { text } => json!({ "type": "text", "text": text }),
         Block::ToolUse { id, name, input } => {
             json!({ "type": "tool_use", "id": id, "name": name, "input": serde_json::from_str::<Value>(input).ok().filter(Value::is_object).unwrap_or_else(|| json!({})) })
         }

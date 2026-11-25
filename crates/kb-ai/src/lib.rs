@@ -4,6 +4,7 @@
 //! 用法：`Settings::load(Some(vault))` -> `providers::make(&settings.ai.provider, &settings)` -> `Chat::new` -> `Chat::start`，
 //! 然后读 `TurnHandle::events`（最后一个事件一定是 `Done(Status)`）。
 
+mod board_context;
 mod event;
 pub mod instant_suggest;
 mod organize;

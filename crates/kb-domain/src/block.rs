@@ -24,6 +24,9 @@ pub enum Block {
     /// `label` 是给人看的一句话。用户点确认时由 `accept` 命令执行，同一次操作里把 `accepted` 记成 true；
     /// 点拒绝由 `decline` 命令把 `declined` 记成 true（不执行命令；整理不再提同一条）。
     Proposal { tool: String, input: String, label: String, #[serde(default)] accepted: bool, #[serde(default)] declined: bool },
+    /// 用户发话时附在这条消息最前面的白板概要（design/tokens.md 第 1 节）：只给模型看，界面不画。
+    /// 存下来原样重发，请求的前缀才不变（提示缓存、保留思考都靠它）。
+    Context { text: String },
 }
 
 fn progress_kind() -> String {

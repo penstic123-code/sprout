@@ -1,6 +1,11 @@
-//! 会话循环：每一轮 = 系统提示 + 活跃白板概要 + 工具定义 + 最近消息（chat-ai.md）。
+//! 会话循环：每一轮 = 系统提示 + 工具定义 + 最近消息（chat-ai.md）；活跃白板概要随用户那句话存进消息（board_context.rs）。
 //! 模型要调工具就以 `actor = ai` 加会话 id 走命令层，结果回给模型，直到它不再调工具。
 //! 消息在一轮说完时整条写入（一条消息一条操作日志记录）；流式的文字增量只走事件。
+//!
+//! 请求的前缀要逐字节稳定（design/tokens.md 第 1 节）：提示缓存按前缀命中；保留思考的签名绑定它前面的整段前缀，
+//! 改了前面的任何东西，后面的思考块就失效，开了强制检查的账号直接 400
+//! （依据：https://platform.claude.com/docs/en/about-claude/models/migration-guide 的 Opus 5.5 / Sonnet 5.5 各节，2026-11-25）。
+//! 所以：system 每轮不重建；一轮里请求带哪些消息只在开头定一次（`Window`）；之后只往后追加。
 
 use std::{
     sync::{
@@ -16,6 +21,7 @@ use kb_domain::{Actor, Block, Id, Role, Tokens, Usage};
 use serde_json::{json, Value};
 
 use crate::{
+    board_context,
     event::{SessionEvent, Status},
     instant_suggest,
     provider::{ModelError, ModelEvent, ModelProvider, Stop, ToolDef, TurnRequest},
@@ -37,6 +43,8 @@ pub struct Chat {
     system: String,
     /// 用量表里记的活的种类（design/tokens.md 第 7 节）：聊天是 "chat"，整理是 "organize"。
     task: &'static str,
+    /// 请求只带 seq 大于它的消息：聊天是 0（全部），整理设成这次整理开始前的最后一条（只带当天的）。
+    since: u64,
     /// 这一轮记下的"待确认"（`ai.hold` 里的工具不执行，只记在这里，由调用方写进摘要）。
     held: std::sync::Mutex<Vec<Block>>,
     /// 执行工具时的 `Ctx::deny`：不交给模型的（tools_exclude）加上要确认的（hold）。
@@ -81,6 +89,26 @@ fn created_ids(name: &str, input: &str, out: &str) -> Vec<Id> {
     }
 }
 
+/// 用户发话（不是装工具结果的那种用户消息）：请求的历史要从这样一条开始，免得开头是没有对应调用的结果。
+fn is_prompt(m: &kb_domain::Message) -> bool {
+    m.role == Role::User && !m.blocks.iter().any(|b| matches!(b, Block::ToolResult { .. }))
+}
+
+/// 一轮请求带的消息：会话里下标 `start` 起；`prompt` 是本轮用户那句话的下标；`strip` = 去掉它之前的思考块。
+struct Window {
+    start: usize,
+    prompt: usize,
+    strip: bool,
+}
+
+/// 窗口起点：不早于 `anchor`，最多最近 `keep` 条，但不晚于最后一条（本轮这句话）；再往后找到第一条用户发话。
+/// `prompts[i]` = 第 i 条是不是用户发话，最后一条是本轮这句话（一定是）。
+fn window_start(prompts: &[bool], anchor: usize, keep: usize) -> usize {
+    let last = prompts.len() - 1;
+    let from = prompts.len().saturating_sub(keep).max(anchor).min(last);
+    from + prompts[from..].iter().position(|p| *p).expect("最后一条是本轮这句话")
+}
+
 fn status_of(e: ModelError) -> Status {
     match e {
         ModelError::NoKey => Status::NoKey,
@@ -101,7 +129,13 @@ impl Chat {
     pub fn with(engine: Arc<Engine>, provider: Arc<dyn ModelProvider>, ai: AiSettings, system: &str, task: &'static str) -> Result<Chat, String> {
         let tools = tools::defs(&ai)?;
         let deny = ai.tools_exclude.iter().chain(&ai.hold).cloned().collect();
-        Ok(Chat { engine, provider, ai, tools, system: system.into(), task, held: Default::default(), deny })
+        Ok(Chat { engine, provider, ai, tools, system: system.into(), task, since: 0, held: Default::default(), deny })
+    }
+
+    /// 请求只带 seq 大于 `seq` 的消息（整理会话天天续写，前几天的记录对今天没用）。
+    pub fn since(mut self, seq: u64) -> Chat {
+        self.since = seq;
+        self
     }
 
     pub fn new_session(&self, title: &str) -> Result<Id, String> {
@@ -139,27 +173,41 @@ impl Chat {
         self.engine.exec("chat_append", args, &ctx).map(|_| ()).map_err(|e| e.to_string())
     }
 
-    fn request(&self, session: Id, canvas: Option<Id>) -> Result<TurnRequest, String> {
+    /// 本轮请求带的消息：开头定一次，整轮工具循环不变；再在用户那句话前面附上白板概要（有变化才附），写进会话。
+    fn open(&self, session: Id, canvas: Option<Id>, text: &str) -> Result<Window, String> {
         let all = self.engine.store().messages(session).map_err(|e| e.to_string())?;
-        let is_prompt = |m: &kb_domain::Message| m.role == Role::User && !m.blocks.iter().any(|b| matches!(b, Block::ToolResult { .. }));
-        // 窗口从最近 N 条起，但不晚于本轮用户那句话；再往后找第一条不是工具结果的用户消息，免得开头是没有对应调用的结果。
-        let last_prompt = all.iter().rposition(is_prompt).unwrap_or(0);
-        let from = all.len().saturating_sub(self.ai.history_messages).min(last_prompt);
-        let start = from + all[from..].iter().position(is_prompt).unwrap_or(0);
-        let snap = self.engine.store().snapshot();
-        Ok(TurnRequest {
-            system: vec![self.system.clone(), canvas_summary(&snap, canvas, self.ai.summary_max_items)],
-            tools: self.tools.clone(),
-            history: all[start..].iter().map(|m| (m.role, m.blocks.clone())).collect(),
-        })
+        let anchor = all.iter().position(|m| m.seq > self.since).unwrap_or(all.len());
+        // 本轮这句话还没写进去，先当它排在最后。
+        let prompts: Vec<bool> = all.iter().map(is_prompt).chain([true]).collect();
+        let start = window_start(&prompts, anchor, self.ai.history_messages);
+        let sent: Vec<&str> = all[start..].iter().flat_map(|m| &m.blocks).filter_map(|b| if let Block::Context { text } = b { Some(text.as_str()) } else { None }).collect();
+        let lines = canvas_summary(&self.engine.store().snapshot(), canvas, self.ai.summary_max_items);
+        let blocks: Vec<Block> = board_context::context(&sent, &lines).map(|text| Block::Context { text }).into_iter().chain([Block::Text { text: text.into() }]).collect();
+        self.append(session, &[(Role::User, &blocks[..])], Actor::User)?;
+        // 窗口从会话中途起（滑动窗口挪过了）：之前几轮的思考块是在更长的前缀下产生的，已经失效，全部去掉。
+        // 去掉开头一段思考块是官方允许的（保留思考：只删开头一段、结尾一段或全部，后面的仍有效）；本轮新的思考块照常回传。
+        Ok(Window { start, prompt: all.len(), strip: start > anchor })
+    }
+
+    fn request(&self, session: Id, w: &Window) -> Result<TurnRequest, String> {
+        let all = self.engine.store().messages(session).map_err(|e| e.to_string())?;
+        let history = all[w.start..]
+            .iter()
+            .enumerate()
+            .map(|(i, m)| {
+                let old = w.strip && w.start + i < w.prompt;
+                (m.role, m.blocks.iter().filter(|b| !(old && matches!(b, Block::Thinking { .. }))).cloned().collect())
+            })
+            .collect();
+        Ok(TurnRequest { system: self.system.clone(), tools: self.tools.clone(), history })
     }
 
     fn turn(&self, session: Id, canvas: Option<Id>, text: &str, cancel: &AtomicBool, emit: &mut dyn FnMut(SessionEvent)) -> Result<Status, String> {
-        self.append(session, &[(Role::User, &[Block::Text { text: text.into() }][..])], Actor::User)?;
+        let window = self.open(session, canvas, text)?;
         // 这一轮里改了白板的操作：一轮说完作为"一次动作"交给界面，一键撤销（聊天消息本身不算）。
         let mut done_ops: Vec<String> = Vec::new();
         let mut created: Vec<Id> = Vec::new();
-        let result = self.turn_loop(session, canvas, cancel, emit, &mut done_ops, &mut created);
+        let result = self.turn_loop(session, &window, cancel, emit, &mut done_ops, &mut created);
         // 新卡当场建议：和这一轮的其余操作同属一次动作（一键撤销连建议一起撤）；已取消的轮不做。
         if !cancel.load(Ordering::Relaxed) {
             let ctx = Ctx { session: Some(session.to_string()), model: Some(self.provider.model().to_string()), ..Ctx::new(Actor::Ai) };
@@ -171,10 +219,10 @@ impl Chat {
         result
     }
 
-    fn turn_loop(&self, session: Id, canvas: Option<Id>, cancel: &AtomicBool, emit: &mut dyn FnMut(SessionEvent), done_ops: &mut Vec<String>, created: &mut Vec<Id>) -> Result<Status, String> {
+    fn turn_loop(&self, session: Id, window: &Window, cancel: &AtomicBool, emit: &mut dyn FnMut(SessionEvent), done_ops: &mut Vec<String>, created: &mut Vec<Id>) -> Result<Status, String> {
         let mut calls = 0;
         loop {
-            let req = self.request(session, canvas)?;
+            let req = self.request(session, window)?;
             let mut blocks: Vec<Block> = Vec::new();
             let mut used: Option<Tokens> = None;
             let stopped = self.provider.stream(&req, cancel, &mut |ev| match ev {

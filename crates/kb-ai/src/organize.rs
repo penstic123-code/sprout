@@ -74,10 +74,11 @@ pub fn organize(engine: Arc<Engine>, provider: Arc<dyn ModelProvider>, settings:
     ai.instant_suggest = 0;
     // 第 ① 步：先把包含关系和空间父级收拾一致（没有要动的就不写）。
     engine.exec("settle", json!({}), &Ctx::new(Actor::Ai)).map_err(|e| e.to_string())?;
-    let chat = Chat::with(engine.clone(), provider, ai, PROMPT, "organize")?;
     let session = session(&engine)?;
     let history = engine.store().messages(session).map_err(|e| e.to_string())?;
     let start = history.last().map_or(0, |m| m.seq);
+    // 请求只带这次整理的消息：前几天的整理记录对今天没用（design/tokens.md 第 2 节"整理会话"）。
+    let chat = Chat::with(engine.clone(), provider, ai, PROMPT, "organize")?.since(start);
     let pending = Pending::from_blocks(history.iter().flat_map(|m| &m.blocks));
     let fresh: Vec<Id> = engine.store().snapshot().nodes.values().filter(|n| n.status == NodeStatus::Draft && n.kind != TOPIC_KIND).map(|n| n.id).collect();
 

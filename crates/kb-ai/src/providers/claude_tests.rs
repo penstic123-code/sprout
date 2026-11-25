@@ -64,11 +64,11 @@ fn claude(url: String, timeout: u64, header_wait: u64, poll: u64) -> Claude {
     c.timeout_secs = timeout;
     c.header_wait_secs = header_wait;
     c.cancel_poll_secs = poll;
-    Claude::new(c)
+    Claude::new(c, Settings::load(None).unwrap().ai.cache.ttl)
 }
 
 fn req() -> TurnRequest {
-    TurnRequest { system: vec![], tools: vec![], history: vec![] }
+    TurnRequest { system: String::new(), tools: vec![], history: vec![] }
 }
 
 #[test]
@@ -154,4 +154,24 @@ fn usage_comes_from_start_and_delta() {
     let mut got = Vec::new();
     claude(url, 30, 10, 1).stream_with_key("k", &req(), &AtomicBool::new(false), &mut |e| got.push(e)).unwrap();
     assert_eq!(got.last(), Some(&ModelEvent::Usage(Tokens { input: 12, cache_write: 300, cache_read: 4000, output: 55 })));
+}
+
+#[test]
+fn body_has_two_breakpoints_and_context_as_text() {
+    use kb_domain::{Block, Role};
+    let c = claude("http://unused".into(), 30, 10, 1);
+    let user = vec![Block::Context { text: "白板（完整）\n当前白板：没有活跃白板。".into() }, Block::Text { text: "你好".into() }];
+    let req = TurnRequest { system: "静态提示".into(), tools: vec![], history: vec![(Role::User, user)] };
+    let b = c.body(&req);
+    let ttl = serde_json::json!({ "type": "ephemeral", "ttl": "5m" });
+    // 断点 A：system 只有一块静态提示，挂在它上面；断点 B：顶层自动断点。别处没有。
+    assert_eq!(b["system"], serde_json::json!([{ "type": "text", "text": "静态提示", "cache_control": ttl }]));
+    assert_eq!(b["cache_control"], ttl);
+    assert_eq!(b.to_string().matches("cache_control").count(), 2);
+    // 白板概要排在用户原话前面，作为普通文字块发出去。
+    let content = &b["messages"][0]["content"];
+    assert_eq!(content[0]["text"], "白板（完整）\n当前白板：没有活跃白板。");
+    assert_eq!(content[1]["text"], "你好");
+    // 同一个请求两次序列化逐字节相同（缓存按前缀字节命中）。
+    assert_eq!(b.to_string(), c.body(&req).to_string());
 }

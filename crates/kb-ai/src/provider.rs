@@ -8,9 +8,9 @@ use kb_domain::{Block, Role, Tokens};
 /// 给模型看的一个工具：定义在命令层，AI 和 MCP 共用。
 pub use kb_command::ToolSpec as ToolDef;
 
-/// 一轮请求 = 系统提示（若干段）+ 工具定义 + 最近消息。
+/// 一轮请求 = 系统提示 + 工具定义 + 最近消息。系统提示只放静态的提示文件，会变的白板概要在消息里（`Block::Context`）。
 pub struct TurnRequest {
-    pub system: Vec<String>,
+    pub system: String,
     pub tools: Vec<ToolDef>,
     pub history: Vec<(Role, Vec<Block>)>,
 }
