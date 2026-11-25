@@ -19,6 +19,7 @@ pub mod ink;
 pub mod lod;
 pub mod looks;
 pub mod measure;
+pub mod miniature;
 pub mod noise;
 pub mod node;
 pub mod painter;

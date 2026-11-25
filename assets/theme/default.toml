@@ -326,32 +326,48 @@ skin = "card"
 card = { title = { font = "$font_serif", weight = 600, size = 15, color = "$blue" } }
 
 
-# 六类：不再有淡彩底。bg / mid 都是纸（卡片、标签不再上色），line 是沉稳的颜料墨色，只出现在元信息行的 4 单位小点、远景的点上
+# 六类：卡片、标签默认不上色（皮肤的纸色都是 $card），line 是沉稳的颜料墨色，只出现在元信息行的 4 单位小点、远景的点上
 # （visual-language.md「颜色」）。名字沿用旧的：fog 蓝黑、sage 墨绿、clay 赭、lilac 紫褐、oat 土黄、rose 朱红。
+# bg 是这一类的色纸：只有用户在调色盘上给卡涂了色（实例覆盖写 fill = "@bg"）才用到，树的配色、区域只换小点，不换纸。
+# 色纸都很淡，和 $card 差不多亮，读作"另一种纸"而不是色块。red 是唯一一档点睛的朱红纸，比别的稍浓。
 [palette.fog]
-bg = "$card"
+bg = "#E8ECEF"
 line = "#26407A"
 mid = "$card2"
 [palette.sage]
-bg = "$card"
+bg = "#E6EDE4"
 line = "#2F6B52"
 mid = "$card2"
 [palette.clay]
-bg = "$card"
+bg = "#F3E4D8"
 line = "#B5562B"
 mid = "$card2"
 [palette.lilac]
-bg = "$card"
+bg = "#EDE6EE"
 line = "#6A3F78"
 mid = "$card2"
 [palette.oat]
-bg = "$card"
+bg = "#F4EDD8"
 line = "#A07A1C"
 mid = "$card2"
 [palette.rose]
-bg = "$card"
+bg = "#F3E6E5"
 line = "#D92B21"
 mid = "$card2"
+[palette.red]
+bg = "#F6DCD3"
+line = "$red"
+mid = "$card2"
+
+# 调色盘（kb-app paint_bar.rs）：选中卡片时跟在选区下方的一排小块。第一组是纸色：纸白（清掉颜色，色块画 blank），
+# 再按 papers 的顺序各取一个色板的 bg；第二组是皮肤小样：第一块"自动"（清掉皮肤，回到功能的默认皮肤），再按 skins 的顺序。
+# 只列用户会给一张卡挑的皮肤；pill、stack、header-band 是结构用的，不列。
+[paint]
+blank  = "$card"
+papers = ["oat", "fog", "sage", "clay", "rose", "lilac", "red"]
+skins  = ["card", "outline", "idea", "question", "todo", "quote-frame", "code", "cover", "sticky"]
+# 皮肤小样上的字（缩得很小，读作排版的灰度，不是要人读的字）：标题、正文。
+sample = ["一张卡片", "第一行正文，第二行正文，第三行正文。"]
 
 # 布局（kb-layout）：两张相邻的卡之间想要的距离，世界单位。整理布局、聚焦一圈都用它。
 [layout]
@@ -1013,6 +1029,46 @@ scale   = 1
 fill    = "$ui_soft"
 stroke  = { color = "$clear" }
 title   = { color = "$ink2" }
+
+# 调色盘（[paint]）：一块小底（paint_bar，padding 是底边到色块、色块之间的空隙；size[1] 是离选区的距离），
+# 底是桌面色，色块和小样读作放在桌上的纸。纸色块（paint_chip）是一小方纸：发丝细的墨边、一点接触影，直角；按 sheet.rs 同一处画。
+# 皮肤小样（skin_chip）是一张小卡（字取 [paint] sample），按卡片的真实画法缩小。当前的那块下面一道细墨线（mark：长、粗，gap 是离块的距离）。
+[ui.paint_bar]
+size    = [0, 10]
+radius  = 2
+padding = 6
+fill    = "$paper"
+stroke  = { color = "$ui_line", width = 0.75 }
+shadow  = { blur = 10, dy = 2, color = "$ui_shadow" }
+opacity = 1
+scale   = 1
+[ui.paint_chip]
+size    = [18, 18]
+radius  = 1
+fill    = "$clear"
+stroke  = { color = "$clear", width = 0 }
+edge    = { color = "#1A19174D", width = 0.75, dash = [] }
+shadow  = { blur = 1.5, dy = 0.8, color = "#1A191733" }
+mark    = { size = [0, 0], gap = 3, color = "$ink" }
+lift    = 0
+opacity = 1
+scale   = 1
+[ui.paint_chip_hover]
+lift    = 1
+[ui.paint_chip_selected]
+mark    = { size = [12, 1.25] }
+[ui.skin_chip]
+size    = [40, 28]
+fill    = "$clear"
+stroke  = { color = "$clear", width = 0 }
+mark    = { size = [0, 0], gap = 3, color = "$ink" }
+lift    = 0
+opacity = 1
+scale   = 1
+[ui.skin_chip_hover]
+lift    = 1
+[ui.skin_chip_selected]
+mark    = { size = [16, 1.25] }
 
 # 建议关系线上的悬停按钮：一块小底（edge_actions，padding 是底边到按钮、两个按钮之间的空隙），里面确认、拒绝两个图标。
 [ui.edge_actions]

@@ -23,10 +23,7 @@ impl Ui<'_> {
     /// 画底：缩放围着中心、上浮往上。返回实际画出的矩形。
     pub(crate) fn draw_box(&mut self, id: Id, rect: Rect, s: &NodeStyle) -> Rect {
         let d = self.dpr;
-        let [cx, cy] = geom::center(rect);
-        let (w, h) = (geom::width(rect) * s.scale, geom::height(rect) * s.scale);
-        let cy = cy - s.lift * d;
-        let r = [cx - w / 2.0, cy - h / 2.0, cx + w / 2.0, cy + h / 2.0];
+        let r = self.placed(rect, s);
         let radius = s.radius * d;
         let pencil = self.theme.pencil;
         let out = self.sink();
@@ -55,6 +52,14 @@ impl Ui<'_> {
             self.with_painter(id.0, s.opacity, |p| kb_scene::tape::strip(p, r, &s.tape, d));
         }
         r
+    }
+
+    /// 样式 s 下这一块实际占的矩形：缩放围着中心、上浮往上。
+    pub(crate) fn placed(&self, rect: Rect, s: &NodeStyle) -> Rect {
+        let [cx, cy] = geom::center(rect);
+        let (w, h) = (geom::width(rect) * s.scale, geom::height(rect) * s.scale);
+        let cy = cy - s.lift * self.dpr;
+        [cx - w / 2.0, cy - h / 2.0, cx + w / 2.0, cy + h / 2.0]
     }
 
     /// 借白板的画笔画一次（胶带、荧光笔、小图标这些和卡片共用的画法）：一个尺寸单位 = 一个逻辑像素。
