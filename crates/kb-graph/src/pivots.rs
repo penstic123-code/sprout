@@ -13,6 +13,8 @@ use crate::pivot_level::{step, Group};
 pub struct PivotRules {
     /// 一个框在看得清的缩放下能放几样东西：组比它大就拆。
     pub frame: usize,
+    /// 旧枢纽的成员比它多才拆（拆开后每块仍按 `frame` 分）：只大一点的让它大着，免得天天改。
+    pub split_at: usize,
     /// 最上层一屏放得下几样东西：不多于它就不再往上分。
     pub screen: usize,
     /// 少于几样不成枢纽（并进最亲的组，或者散着）。
@@ -53,6 +55,8 @@ pub struct Pivot {
     pub members: Vec<Member>,
     /// 中心卡：有就是这张卡自己当枢纽，没有就是主题枢纽（AI 起名）。
     pub centre: Option<Id>,
+    /// 从这个旧枢纽拆出来的（留旧 id 的那块也有）；没拆就是 None。
+    pub split_from: Option<Id>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -116,7 +120,7 @@ pub fn pivots(cards: &[Id], edges: &[(Id, Id, f64)], seeds: &[Seed], r: &PivotRu
                 continue;
             }
             mine.iter().for_each(|i| claimed[*i] = true);
-            seeded.push(Group { items: mine, old: Some(s.id), centre: hub, fixed: s.fixed });
+            seeded.push(Group { items: mine, old: Some(s.id), centre: hub, fixed: s.fixed, split_from: None });
         }
         let free: Vec<usize> = (0..items.len()).filter(|i| !claimed[*i] && !keys[*i].is_some_and(|k| reserved.contains(&k))).collect();
         let card = |i: usize| matches!(items[i], Item::Card(_));
@@ -144,7 +148,7 @@ pub fn pivots(cards: &[Id], edges: &[(Id, Id, f64)], seeds: &[Seed], r: &PivotRu
                 }
             }
             let centre = g.centre.and_then(|c| keys[c]);
-            out.push(Pivot { old: g.old, level, parent: None, members, centre });
+            out.push(Pivot { old: g.old, level, parent: None, members, centre, split_from: g.split_from });
             g.items.iter().for_each(|i| to[*i] = next.len());
             next.push(Item::Pivot(p));
         }
@@ -172,7 +176,7 @@ mod tests {
     use super::*;
 
     fn rules() -> PivotRules {
-        PivotRules { frame: 6, screen: 2, min_size: 3, hub_share: 0.5, hub_min: 4, top_min: 1, resolution: 1.0 }
+        PivotRules { frame: 6, split_at: 6, screen: 2, min_size: 3, hub_share: 0.5, hub_min: 4, top_min: 1, resolution: 1.0 }
     }
 
     /// 每簇 5 张卡两两相连，簇和簇之间一条细边。
