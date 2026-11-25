@@ -31,7 +31,6 @@ pub mod route;
 pub mod sheet;
 pub mod skins;
 pub mod slots;
-pub mod tape;
 pub mod space;
 pub mod tree;
 pub mod tree_lines;

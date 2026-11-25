@@ -79,8 +79,7 @@ R9	crates/kb-scene/src/measure.rs	'i' | 'l' | 'j' | 't' | 'f' | 'r' | '.' | ',' 
 R9	crates/kb-scene/src/measure.rs	'm' | 'w' | 'M' | 'W' => 0.86,
 R9	crates/kb-scene/src/node.rs	let inset = b.r * 0.29;
 R9	crates/kb-scene/src/noise.rs	a + (b - a) * f * f * (3.0 - 2.0 * f)
-R9	crates/kb-scene/src/painter.rs	FillMode::Grain => tile(Tile::Grain(0.6)),
-R9	crates/kb-scene/src/painter.rs	let center = [(x0 + x1) / 2.0 + dx, (y0 + y1) / 2.0 - (y1 - y0) * 0.1 + dy];
+R9	crates/kb-scene/src/painter.rs	let center = [(x0 + x1) / 2.0, (y0 + y1) / 2.0 - (y1 - y0) * 0.1];
 R9	crates/kb-scene/src/painter.rs	Paint::Radial { center, radius: (x1 - x0).hypot(y1 - y0) / 2.0, stops: [(0.0, at(0.45)), (0.75, at(0.8)), (1.0, at(1.0))] }
 R9	crates/kb-scene/src/path.rs	c.line(x0, y0 + r).arc(x0 + r, y0 + r, r, PI, TAU * 0.75);
 R9	crates/kb-scene/src/path.rs	t1[0] * t0[0] + t1[1] * t0[1] < 0.9
@@ -102,10 +101,8 @@ R9	crates/kb-scene/src/skins/quote_mark.rs	if on(b) { [a[0] + b.pad * 0.9, a[1] 
 R9	crates/kb-scene/src/skins/quote_mark.rs	p.text(MARK, &ts, x0 + b.pad * 0.6, y0 + b.pad * 0.2, b.band, Align::Start, 1.0);
 R9	crates/kb-scene/src/skins/watermark.rs	let ts = TextStyle { size: b.band / b.k, line_height: 1.0, color: s.fill2, opacity: 1.0, weight: 400.0, ..s.body };
 R9	crates/kb-scene/src/skins/watermark.rs	p.text(MARK, &ts, x1 - b.band - b.pad * 0.4, y1 - b.band - b.pad * 0.4, b.band * 1.1, Align::Start, 1.0);
-R9	crates/kb-scene/src/slots.rs	if d > 0.0 && ts.opacity > 0.01 {
 R9	crates/kb-scene/src/slots.rs	let bx = s.body.size * 0.72 * k;
 R9	crates/kb-scene/src/slots.rs	let check = polyline(&[[b.x + bx * 0.18, top + bx * 0.5], [b.x + bx * 0.45, top + bx * 0.82], [b.x + bx * 1.1, top - bx * 0.2]], false);
-R9	crates/kb-scene/src/slots.rs	let cy = y + lh * 0.52;
 R9	crates/kb-scene/src/slots.rs	let gap = pad * 0.45;
 R9	crates/kb-scene/src/slots.rs	let h = b.h.min(b.w * 0.62);
 R9	crates/kb-scene/src/slots.rs	let mid = y + lh * 0.55;
@@ -113,16 +110,5 @@ R9	crates/kb-scene/src/slots.rs	let ts = TextStyle { font: kb_theme::Font::inter
 R9	crates/kb-scene/src/slots.rs	let width = p.pencil.doodle_width * 0.6 * k;
 R9	crates/kb-scene/src/slots.rs	p.brush(&check, s.accent, width * 1.2, 40 + i32_);
 R9	crates/kb-scene/src/slots.rs	ts.opacity > 0.01 && ts.max_lines.round() >= 1.0
-R9	crates/kb-scene/src/tape.rs	const STRIPE_ALPHA: f32 = 0.55;
-R9	crates/kb-scene/src/tape.rs	const STRIPE_GAP: f32 = 9.0;
-R9	crates/kb-scene/src/tape.rs	const STRIPE_LEAN: f32 = 6.0;
-R9	crates/kb-scene/src/tape.rs	const STRIPE_W: f32 = 2.4;
-R9	crates/kb-scene/src/tape.rs	const TEAR: f32 = 2.5;
-R9	crates/kb-scene/src/tape.rs	if tape.color.0[3] <= 0.01 {
-R9	crates/kb-scene/src/tape.rs	if tape.stripe.0[3] <= 0.01 {
-R9	crates/kb-scene/src/tape.rs	let angle = (-5.0 + (p.seed % 3) as f32 * 3.0).to_radians();
-R9	crates/kb-scene/src/tape.rs	let mut x = -tw + 6.0 * k;
-R9	crates/kb-scene/src/tape.rs	while x < tw - 4.0 * k {
-R9	crates/kb-ui/src/paint.rs	if s.tape.color.0[3] > 0.01 {
 R9	crates/kb-ui/src/widgets/chat_list.rs	if seg.mark == Mark::Bold && looks.text.accent.0[3] > 0.01 {
 R9	crates/kb-ui/src/widgets/glyph.rs	let ring: Vec<Point> = (0..24).map(|k| k as f32 / 24.0 * std::f32::consts::TAU).map(|a| [cx + rad * a.cos(), cy + rad * a.sin()]).collect();

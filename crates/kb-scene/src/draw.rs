@@ -70,19 +70,18 @@ pub enum Paint {
 /// 平铺图案的种类。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Tile {
-    /// 斜线排线（填充）。
-    Hatch,
-    /// 网点（填充）。
-    Dots,
-    /// 颗粒，带浓度 0–1（铅笔线、颗粒填充）。
+    /// 颗粒，带浓度 0–1（铅笔线）。
     Grain(f32),
-    /// 桌面底纹：方格、点阵、横线（带间距，屏幕像素）。
+    /// 桌面底纹：方格、点阵（带间距，屏幕像素）。
     Grid(f32),
     DotGrid(f32),
-    Lines(f32),
     /// 纸卡的纸纹：一张真实扫描的纸面灰度图（assets/texture/paper-fiber.png），纤维和轻微的明暗不匀。
     Paper,
 }
+
+/// paper-fiber.png 的边长（像素）：画纸的人按它把"一块占多少屏幕像素"换成平铺的放大倍数。
+/// 写在这里（画的人和渲染器都认识的一处），kb-render 解图时核对。
+pub const PAPER_EDGE: u32 = 512;
 
 #[derive(Clone, Debug, Default)]
 pub struct DrawList {

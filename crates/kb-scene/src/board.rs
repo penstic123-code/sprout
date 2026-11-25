@@ -575,7 +575,6 @@ impl Board {
                 font_mono: &theme.global.font_mono,
                 pencil: &theme.pencil,
                 doodles: &theme.doodle,
-                misregister: theme.global.misregister,
                 seed: inst.id.seed(),
                 editing: ui.editing == Some(inst.id),
             };
@@ -820,11 +819,12 @@ impl Board {
     }
 }
 
-/// 标签级是同一张纸：纸本身（大小、比例、纸色、圆角、纸边、两层影、纸纹、歪斜）取这张卡在卡片级、同样状态下的样子
+/// 标签级是同一张纸：纸本身（大小、比例、纸色、圆角、纸边、厚度、两层影、纸纹、歪斜）取这张卡在卡片级、同样状态下的样子
 /// （悬停、选中时纸边和影子的变化也跟着），纸上的字按 [node.label]。换级时纸不变，只是字在变（kb-motion 过渡）。
 fn same_paper(t: &mut NodeStyle, card: &NodeStyle) {
-    (t.size, t.scale, t.radius, t.fill, t.fill_mode, t.grain, t.grain_max, t.edge, t.shadow, t.shadow2, t.tilt) =
-        (card.size, card.scale, card.radius, card.fill, card.fill_mode, card.grain, card.grain_max, card.edge, card.shadow, card.shadow2, card.tilt);
+    (t.size, t.scale, t.radius, t.fill, t.fill_mode, t.grain, t.grain_size, t.grain_max, t.edge, t.thick, t.shadow, t.shadow2, t.tilt) = (
+        card.size, card.scale, card.radius, card.fill, card.fill_mode, card.grain, card.grain_size, card.grain_max, card.edge, card.thick, card.shadow, card.shadow2, card.tilt,
+    );
 }
 
 /// 远看的纸形：同一张纸（sheet.rs），尺寸单位是画笔的 k——冻在换成纸形那一刻的值，纸边、两层影、歪斜和刚才的标签级接得上；
@@ -836,7 +836,7 @@ fn far(p: &mut Painter, rect: Rect, paper: &NodeStyle, item: &Item, sp: &SpaceVi
     if tilt {
         p.out.push(Prim::Turn { center: centre(rect), angle: sheet::turn(p.seed, paper.tilt) });
     }
-    sheet::paint(p, rect, paper, paper.fill, [0.0, 0.0], false);
+    sheet::paint(p, rect, paper, paper.fill, false);
     let (label, [ink, thick]) = (&sp.label, theme.lod.greek);
     let t = &label.title;
     let [r, g, b, a] = t.color.0;

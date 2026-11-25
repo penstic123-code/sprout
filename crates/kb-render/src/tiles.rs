@@ -1,4 +1,4 @@
-//! 平铺图案：排线、网点、铅笔颗粒、桌面底纹（方格、点阵、横线）、纸卡的扫描纸纹。算法和实验室一样（lab/fills.js、lab/pencil.js、lab/paper.js），
+//! 平铺图案：铅笔颗粒、桌面底纹（方格、点阵）、纸卡的扫描纸纹。算法和实验室一样（lab/pencil.js、lab/paper.js），
 //! 用同一个 hash32，所以图案逐像素对得上。每种图案只有一个颜色，先算一张"浓度"表，再乘颜色出图。
 //! 生成好的图按（种类、RGB）缓存，一帧没用到的丢掉（纸纹除外：它是 1 MB 的图，每张卡都用，丢了回来要重做）。透明度不进缓存键：淡出、级别过渡时透明度每帧都在变，
 //! 带进键就会每档重新生成、重新上传；图按不透明做，透明度在 encode.rs 画的时候用 with_alpha 乘上。
@@ -35,12 +35,9 @@ impl Tiles {
 
 fn code(t: Tile) -> [u32; 2] {
     match t {
-        Tile::Hatch => [0, 0],
-        Tile::Dots => [1, 0],
         Tile::Grain(a) => [2, (a * 100.0).round() as u32],
         Tile::Grid(s) => [3, s.round() as u32],
         Tile::DotGrid(s) => [4, s.round() as u32],
-        Tile::Lines(s) => [5, s.round() as u32],
         Tile::Paper => [9, 0],
     }
 }
@@ -60,9 +57,6 @@ impl Mask {
         let n = self.n as i32;
         let i = (y.rem_euclid(n) * n + x.rem_euclid(n)) as usize;
         self.a[i] += v.clamp(0.0, 1.0) * (1.0 - self.a[i]);
-    }
-    fn fill(&mut self, v: f32) {
-        self.a.iter_mut().for_each(|a| *a = v);
     }
     /// 圆点（中心、半径），边缘按距离抗锯齿。
     fn disc(&mut self, cx: f32, cy: f32, r: f32, v: f32) {
@@ -88,6 +82,7 @@ static PAPER_MASK: std::sync::LazyLock<Mask> = std::sync::LazyLock::new(|| {
     let mut buf = vec![0; reader.output_buffer_size().expect("纸纹图尺寸")];
     let info = reader.next_frame(&mut buf).expect("纸纹图解码");
     let n = info.width as usize;
+    assert_eq!(n, kb_scene::draw::PAPER_EDGE as usize, "纸纹图边长和 draw::PAPER_EDGE 对不上");
     Mask { n, a: buf[..n * n].iter().map(|v| 1.0 - *v as f32 / 255.0).collect() }
 });
 
@@ -102,28 +97,6 @@ fn hash32(mut x: u32) -> u32 {
 
 fn mask(t: Tile) -> Cow<'static, Mask> {
     Cow::Owned(match t {
-        Tile::Hatch => {
-            let n = 8;
-            let mut m = Mask::new(n);
-            m.fill(0.3);
-            for y in 0..n as i32 {
-                for x in 0..n as i32 {
-                    // 斜线 x + y = n（平铺后每格一条），线宽约 1.1 像素。
-                    let s = (x as f32 + 0.5 + y as f32 + 0.5).rem_euclid(n as f32);
-                    let d = s.min(n as f32 - s) / std::f32::consts::SQRT_2;
-                    m.over(x, y, (1.05 - d).clamp(0.0, 1.0));
-                }
-            }
-            m
-        }
-        Tile::Dots => {
-            let n = 6;
-            let mut m = Mask::new(n);
-            m.fill(0.35);
-            m.disc(0.0, 0.0, 1.5, 1.0);
-            m.disc(3.0, 3.0, 1.5, 1.0);
-            m
-        }
         Tile::Grain(amount) => {
             let n = 128usize;
             let mut m = Mask::new(n);
@@ -137,20 +110,15 @@ fn mask(t: Tile) -> Cow<'static, Mask> {
             }
             m
         }
-        Tile::Grid(s) | Tile::Lines(s) | Tile::DotGrid(s) => {
+        Tile::Grid(s) | Tile::DotGrid(s) => {
             let n = s.round().max(4.0) as usize;
             let mut m = Mask::new(n);
-            for i in 0..n as i32 {
-                match t {
-                    Tile::Grid(_) => {
-                        m.over(i, 0, 1.0);
-                        m.over(0, i, 1.0);
-                    }
-                    Tile::Lines(_) => m.over(i, n as i32 - 1, 1.0),
-                    _ => {}
+            if matches!(t, Tile::Grid(_)) {
+                for i in 0..n as i32 {
+                    m.over(i, 0, 1.0);
+                    m.over(0, i, 1.0);
                 }
-            }
-            if matches!(t, Tile::DotGrid(_)) {
+            } else {
                 m.disc(n as f32 / 2.0, n as f32 / 2.0, 1.2, 1.0);
             }
             m

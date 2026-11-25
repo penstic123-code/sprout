@@ -12,5 +12,5 @@ pub fn stroke(p: &mut Painter, line: Rect, color: Rgba, k: f32, band: [f32; 2]) 
     // 每张卡一个固定的歪法：种子取元素 id，缩放拖动时不闪。
     let skew = (hash32(p.seed as u32) % 7) as f32 * 0.2;
     let pts = [[x - 3.0 * k, y + (2.0 + skew) * k], [x + w + 4.0 * k, y - k], [x + w + 2.0 * k, y + h - k], [x - 2.0 * k, y + h + k]];
-    p.fill(&polyline(&pts, true), color, FillMode::Solid, [0.0, 0.0]);
+    p.fill(&polyline(&pts, true), color, FillMode::Solid);
 }

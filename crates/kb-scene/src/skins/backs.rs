@@ -22,7 +22,7 @@ impl Decoration for Backs {
         for i in [2.0, 1.0] {
             let (dx, dy) = (b.band * i, -b.band * i);
             let c = path::rect([b.rect[0] + dx, b.rect[1] + dy, b.rect[2] + dx, b.rect[3] + dy], b.r);
-            p.fill(&c, s.fill2, FillMode::Solid, [0.0, 0.0]);
+            p.fill(&c, s.fill2, FillMode::Solid);
             p.line(&c, s.stroke.color, s.stroke.width * b.k * 0.8, [0.0, 0.0], 110 + i as u32);
         }
     }

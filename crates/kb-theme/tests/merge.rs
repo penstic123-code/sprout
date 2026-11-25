@@ -22,8 +22,9 @@ fn layers_apply_in_order_and_slots_follow_tint() {
     let t = from_layers(&[EMBEDDED]).unwrap();
     let region = t.parse_patch(r#"tint = "sage""#).unwrap();
     let inst = t.parse_patch(r#"radius = 2"#).unwrap();
-    let s = t.look(Lod::Card, "idea", &[&region], None, None, &[]).style;
-    assert_eq!(s.tag_dot.color, Rgba::parse("#2F6B52").unwrap(), "@line 取区域选的色板（元信息行的类别色点）");
+    let paint = t.parse_patch(r#"fill = "@bg""#).unwrap();
+    let s = t.look(Lod::Card, "idea", &[&region], Some(&paint), None, &[]).style;
+    assert_eq!(s.fill, Rgba::parse("#E6EDE4").unwrap(), "@bg 取区域选的色板（调色盘涂的色纸）");
     let s = t.look(Lod::Card, "idea", &[&region], Some(&inst), None, &["hover"]).style;
     assert_eq!(s.radius, 2.0, "实例盖区域");
     assert_eq!(s.lift, 1.0, "状态在最上面");

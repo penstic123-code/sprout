@@ -60,13 +60,12 @@ o_half  = 0.5
 o_full  = 1
 
 # 影子阶：每一层一个表（sh_rest = thick + contact + ambient + 纸外缘，是这几层的合称，不是一个 token）。
-# sh_ambient 的 spread = -3.1 要等 kb-theme 的 ShadowStyle 有这个字段（R2）才能写。
-sh_none    = { blur = 0,   dy = 0,    color = "$clear" }
-sh_thick   = { blur = 0,   dy = 2.3,  color = "$thick" }
-sh_contact = { blur = 3.1, dy = 3.9,  color = "#2D200C33" }
-sh_ambient = { blur = 14,  dy = 7.75, color = "#2D200C24" }
-sh_lift    = { blur = 8.5, dy = 7,    color = "#2D200C33" }
-sh_float   = { blur = 18,  dy = 10,   color = "#2D200C24" }
+sh_none    = { blur = 0,   dy = 0,    spread = 0,    color = "$clear" }
+sh_thick   = { blur = 0,   dy = 2.3,  spread = 0,    color = "$thick" }
+sh_contact = { blur = 3.1, dy = 3.9,  spread = 0,    color = "#2D200C33" }
+sh_ambient = { blur = 14,  dy = 7.75, spread = -3.1, color = "#2D200C24" }
+sh_lift    = { blur = 8.5, dy = 7,    spread = 0,    color = "#2D200C33" }
+sh_float   = { blur = 18,  dy = 10,   spread = -4,   color = "#2D200C24" }
 
 # 线宽阶
 w_hair = 0.75
@@ -90,7 +89,6 @@ background = "$desk"
 font       = "$font_body"
 font_mono  = "$font_mono"
 texture    = { kind = "none", color = "$clear", spacing = 0 }
-misregister = [0, 0]
 
 [view]
 zoom_min   = 0.04
@@ -175,10 +173,9 @@ fill2     = "$desk"
 accent    = "$red"
 stroke    = { color = "$ink", width = 0, dash = [] }
 shadow2   = "$sh_ambient"
-title     = { size = "$t_title", weight = 400, color = "$ink", opacity = 1, line_height = "$lh_title", max_lines = 2, font = "$font_title" }
+title     = { size = "$t_title", weight = 400, color = "$ink", opacity = 1, line_height = "$lh_title", max_lines = 2, font = "$font_title", stroke = 0.43 }
 body      = { size = "$t_body", weight = 400, color = "$ink2", opacity = 0, line_height = "$lh_body", max_lines = 0, font = "$font_serif" }
 tag       = { size = "$t_meta", weight = 400, color = "$ink2", opacity = 0, line_height = "$lh_meta", max_lines = 1, font = "$font_serif" }
-tape      = { size = [0, 0], color = "$clear" }
 lift      = 0
 scale     = 1
 opacity   = 1
@@ -195,19 +192,20 @@ fill2     = "$desk"
 accent    = "$red"
 fill_mode = "solid"
 grain     = "$grain"
+grain_size = 198
 grain_max = 1
-# 纸卡没有描边：一圈纸边细线（edge）+ 两层贴面影（接触影 shadow、环境影 shadow2）+ 扫描纸纹（grain）。stroke 留给草稿的虚线。
+# 纸卡没有描边：往正下方露的厚度（thick）+ 两层贴面影（接触影 shadow、环境影 shadow2）+ 一圈纸外缘（edge）+ 扫描纸纹（grain）。stroke 留给草稿的虚线。
 stroke    = { color = "$ink", width = 0, dash = [] }
 edge      = { color = "$ring", width = "$w_hair", dash = [] }
+thick     = "$sh_thick"
 shadow    = "$sh_contact"
 shadow2   = "$sh_ambient"
 # 字号只取阶（visual-language.md「档位」）：标题 t_title（手写）、正文 t_body（宋体）、元信息 t_meta。
-title     = { size = "$t_title", weight = 400, color = "$ink", opacity = 1, line_height = "$lh_title", max_lines = 2, font = "$font_title" }
+title     = { size = "$t_title", weight = 400, color = "$ink", opacity = 1, line_height = "$lh_title", max_lines = 2, font = "$font_title", stroke = 0.43 }
 body      = { size = "$t_body", weight = 400, color = "$ink2", opacity = 1, line_height = "$lh_body", max_lines = 4, font = "$font_serif" }
 tag       = { size = "$t_meta", weight = 400, color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_serif" }
-tag_dot   = { size = [4, 4], gap = 5, color = "@line" }
 strike    = { color = "$ink", width = "$w_line" }
-tape      = { size = [0, 0], color = "$clear" }
+rule      = { color = "$ink", width = "$w_rule" }
 # 整张卡最多歪几度（按卡片 id 散在 ±tilt 之间，不闪）：一点点，像随手放下的纸，不像排过版也不乱。
 tilt        = 0.4
 mark      = { size = [0, 0], gap = 0, color = "$clear" }
@@ -472,42 +470,50 @@ weight = 1
 color  = "$ink"
 width  = "$w_line"
 arrow  = 5
+dot    = 3
 weight = 2
 [edge.supports]
 color  = "$ink"
 width  = "$w_line"
 arrow  = 5
+dot    = 3
 weight = 3
 [edge.contradicts]
 color  = "$red"
 width  = "$w_line"
 arrow  = 5
+dot    = 3
 weight = 3
 [edge.depends_on]
 color  = "$ink"
 width  = "$w_line"
 arrow  = 5
+dot    = 3
 weight = 2.5
 [edge.causes]
 color  = "$ink"
 width  = "$w_line"
 arrow  = 5
+dot    = 3
 weight = 2.5
 [edge.example]
 color  = "$ink2"
 width  = "$w_hair"
 arrow  = 5
+dot    = 3
 dash   = [1.5, 3]
 weight = 1.5
 [edge.extends]
 color  = "$ink"
 width  = "$w_line"
 arrow  = 5
+dot    = 3
 weight = 2
 [edge.uses]
 color  = "$ink"
 width  = "$w_line"
 arrow  = 5
+dot    = 3
 weight = 2
 [edge.contains]
 color  = "$hair"
@@ -899,14 +905,13 @@ opacity = 1
 scale   = 1
 # 消息里嵌的白板预览：size[0] 是白板内容四周留的空（地名、标签不被切掉），size[1] 是高度；
 # tag 是角上的版本号，padding 是它离边的距离。预览最多放大到标签级（太小的卡片字看不清）。
-# 一张小纸（纸色、细边、直角），没有胶带（tape 颜色透明）。
+# 一张小纸（纸色、细边、直角）。
 [ui.chat_canvas]
 size    = [56, 168]
 radius  = "$r_paper"
 padding = "$s3"
 fill    = "$card"
 stroke  = { color = "$hair", width = "$w_hair" }
-tape    = { size = [0, 0], color = "$clear", stripe = "$clear" }
 tag     = { size = "$u_meta", weight = 400, color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
 scale   = 1
@@ -1166,8 +1171,8 @@ opacity = "$o_dim"
 # 收起是这张卡自己的纸（卡片级的纸色、纸边、两层贴面影、纸纹，kb-scene sheet.rs）盖满框的位置，后面压着几张整张的第二种纸（B），
 # 或只有一张纸（A：collapsed = "name"）。纸上是一张索引卡：手写名字、一条细墨线、子项标题一行一个（宋体墨色），
 # 放不下的最后一行是右对齐的朱红小字"还有 N 张"。字、pad、rule_gap 是世界单位，跟着纸缩放；名字不小于 name_min 屏幕像素，
-# 其余的字小到 [lod] tiny 换成淡墨条。后面的纸每张往 [右, 下] 错开 offset（纸的尺寸单位），最多纸短边的 spread 倍，
-# 各自歪 ±turn 度、不铺纸纹（露出的窄条是干净的纸边）。
+# 其余的字小到 [lod] tiny 换成淡墨条。后面的纸一张一项：歪 turns 度、往 [右, 下] 错开 offsets（纸的尺寸单位；样张 (−3,5)、(5,4) × 0.775），
+# 不铺纸纹（露出的窄条是干净的纸边）。条目之间一条 sep 细线。
 # readable：卡片级标题在屏幕上有这么多像素就算看得清——框里的看得清就展开，卡自己看不清就只画纸形（同一个数）。
 # enter / exit：框盖满视口且短边是视口的 enter 倍 → 进入；当前框缩到视口的 exit 倍以下 → 退出（相机换算归界面）。
 [frame]
@@ -1184,7 +1189,7 @@ tall       = 33
 enter      = 1.15
 exit       = 0.35
 collapsed  = "stack"
-stack      = { back = "$card", backs = 2, offset = [3, 4], spread = 0.035, turn = 1.4, pad = "$s3", name_min = 13, rule = { color = "$ink", width = "$w_line" }, rule_gap = "$s2", more_text = "还有 {} 张", tiny = 3, entry = { size = "$t_body", weight = 400, color = "$ink", opacity = 1, line_height = "$lh_row", max_lines = 1, font = "$font_serif" }, more = { size = "$t_meta", weight = 400, color = "$red", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_serif" } }
+stack      = { back = "$card", turns = [-2.6, 1.6], offsets = [[-2.3, 3.9], [3.9, 3.1]], sep = { color = "$hair", width = "$w_hair" }, pad = "$s3", name_min = 13, rule = { color = "$ink", width = "$w_line" }, rule_gap = "$s2", more_text = "还有 {} 张", tiny = 3, entry = { size = "$t_body", weight = 400, color = "$ink", opacity = 1, line_height = "$lh_row", max_lines = 1, font = "$font_serif" }, more = { size = "$t_meta", weight = 400, color = "$red", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_serif" } }
 
 # 整理提的新主题（待确认）：在成员外面圈一个淡虚线框，不填色；确认 / 拒绝是 [ui.proposal_*] 两个小字按钮。
 [frame.proposal]

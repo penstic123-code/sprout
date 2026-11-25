@@ -154,7 +154,7 @@ impl Component for RelationBoardCard {
         {
             let mut pt = painter(out, cx);
             let card = path::rect(r, st.radius * k);
-            pt.fill(&card, st.fill, st.fill_mode, [0.0, 0.0]);
+            pt.fill(&card, st.fill, st.fill_mode);
             pt.line(&card, st.stroke.color, st.stroke.width * cx.dpr, st.stroke.dash.0, 0);
             let pad = st.padding * k;
             pt.text(&rb.title, &st.title, r[0] + pad, r[1] + pad * 0.6, r[2] - r[0] - 2.0 * pad, Align::Start, st.title.max_lines);
@@ -190,7 +190,6 @@ impl Component for RelationBoardCard {
                 font_mono: &g.font_mono,
                 pencil: &theme.pencil,
                 doodles: &theme.doodle,
-                misregister: g.misregister,
                 seed: cx.seed.wrapping_add(i as u64 + 1),
                 editing: false,
             }

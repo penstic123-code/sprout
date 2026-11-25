@@ -12,7 +12,6 @@ pub fn paint(out: &mut Vec<Prim>, t: &Texture, screen: Rect, origin: Point, zoom
         TextureKind::None => return,
         TextureKind::Grid => Tile::Grid(t.spacing),
         TextureKind::Dots => Tile::DotGrid(t.spacing),
-        TextureKind::Lines => Tile::Lines(t.spacing),
     };
     let mut scale = zoom;
     while scale < 1.0 {
