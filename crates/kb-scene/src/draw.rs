@@ -79,6 +79,10 @@ pub enum Tile {
     Paper,
 }
 
+/// paper-fiber.png 的边长（像素）：画纸的人按它把"一块占多少屏幕像素"换成平铺的放大倍数。
+/// 写在这里（画的人和渲染器都认识的一处），kb-render 解图时核对。
+pub const PAPER_EDGE: u32 = 512;
+
 #[derive(Clone, Debug, Default)]
 pub struct DrawList {
     pub background: Color,

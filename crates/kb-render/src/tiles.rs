@@ -82,6 +82,7 @@ static PAPER_MASK: std::sync::LazyLock<Mask> = std::sync::LazyLock::new(|| {
     let mut buf = vec![0; reader.output_buffer_size().expect("纸纹图尺寸")];
     let info = reader.next_frame(&mut buf).expect("纸纹图解码");
     let n = info.width as usize;
+    assert_eq!(n, kb_scene::draw::PAPER_EDGE as usize, "纸纹图边长和 draw::PAPER_EDGE 对不上");
     Mask { n, a: buf[..n * n].iter().map(|v| 1.0 - *v as f32 / 255.0).collect() }
 });
 
