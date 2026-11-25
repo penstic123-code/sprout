@@ -39,9 +39,10 @@ impl Retriever for Retrieval {
         let fused = rrf(&[text, vec_ids], s.rrf_k);
         let mut hits: Vec<Hit> = fused
             .iter()
-            .take(limit)
             .filter_map(|id| snap.nodes.get(id))
             .filter(|n| findable(n))
+            // 先滤后截：被合并的卡占了名额再被滤掉，结果会少于 limit。
+            .take(limit)
             .map(|n| Hit { id: n.id, snippet: self.snippet(n, query, best.get(&n.id).copied()), related: false })
             .collect();
         hits.extend(self.neighbors(&snap, &hits));

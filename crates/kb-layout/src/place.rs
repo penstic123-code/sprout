@@ -52,15 +52,16 @@ fn dist(a: [f64; 2], b: [f64; 2]) -> f64 {
 pub fn push_apart(fixed: Rect, others: &[(Id, Rect)], gap: f64) -> Vec<(Id, [f64; 2])> {
     let mut at: Vec<(Id, Rect)> = others.to_vec();
     let mut moved: Vec<Id> = Vec::new();
-    let mut pending = vec![fixed];
+    // 带上推人者的 id：被推的卡再去推别人时会拿自己的旧位置和自己比，必然"重叠"，得跳过自己。
+    let mut pending: Vec<(Option<Id>, Rect)> = vec![(None, fixed)];
     // 连锁最多走 4 轮 × 个数：数据再乱也会停。
     let mut budget = others.len() * 4 + 4;
-    while let Some(f) = pending.pop() {
+    while let Some((by, f)) = pending.pop() {
         for (id, r) in at.iter_mut() {
             if budget == 0 {
                 break;
             }
-            if !f.overlaps(r, gap) {
+            if by == Some(*id) || !f.overlaps(r, gap) {
                 continue;
             }
             budget -= 1;
@@ -71,7 +72,7 @@ pub fn push_apart(fixed: Rect, others: &[(Id, Rect)], gap: f64) -> Vec<(Id, [f64
             if !moved.contains(id) {
                 moved.push(*id);
             }
-            pending.push(*r);
+            pending.push((Some(*id), *r));
         }
     }
     at.into_iter().filter(|(id, _)| moved.contains(id)).map(|(id, r)| (id, r.c)).collect()
@@ -95,9 +96,18 @@ mod tests {
     #[test]
     fn push_apart_chains_and_leaves_far_ones() {
         let f = Rect { c: [0.0, 0.0], s: [20.0, 20.0] };
-        let out = push_apart(f, &[(Id(1), r(12.0, 0.0)), (Id(2), r(30.0, 0.0)), (Id(3), r(0.0, 500.0))], 0.0);
+        let out = push_apart(f, &[(Id(1), r(12.0, 0.0)), (Id(2), r(22.0, 0.0)), (Id(3), r(0.0, 500.0))], 0.0);
         let ids: Vec<u128> = out.iter().map(|(i, _)| i.0).collect();
         assert!(ids.contains(&1) && ids.contains(&2) && !ids.contains(&3));
         assert!(out.iter().find(|(i, _)| i.0 == 1).unwrap().1[0] >= 15.0);
+        // 2 只被 1 推开：1 停在 15，2 刚好挪到不压 1 的 25。
+        assert_eq!(out.iter().find(|(i, _)| i.0 == 2).unwrap().1, [25.0, 0.0]);
+    }
+
+    /// 只压到一张：它只移穿进去的那一点，不会被自己的旧位置再推走。
+    #[test]
+    fn push_apart_moves_just_enough() {
+        let f = Rect { c: [0.0, 0.0], s: [20.0, 20.0] };
+        assert_eq!(push_apart(f, &[(Id(1), r(12.0, 0.0))], 0.0), vec![(Id(1), [15.0, 0.0])]);
     }
 }
