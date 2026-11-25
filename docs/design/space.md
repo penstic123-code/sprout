@@ -61,6 +61,8 @@
 
 ## 改动范围（给施工包）
 
+进软件的施工方案以 [space-build.md](space-build.md) 为准（下面几条是早先的草稿，P10 ③ 删掉）。
+
 - `kb-scene`：`tree.rs` 保留层级规则；新 `space.rs`（框的几何、两层裁剪、进入/返回状态）替换 `map.rs` 的地名和淡点；主题加 `[space]`、`[frame]`，删 `[map.label.*]`、`[state.deep]`。
 - `kb-app`：双击框进入、面包屑、Esc 返回（相机是界面的事，不加命令）。
 - `kb-layout`：框内排布。
