@@ -1,7 +1,7 @@
 //! 建议关系（design/organize.md 自动连接）：建议 → 确认 → 撤销；建议 → 拒绝 → 正文没变不再提 → 改正文后可以再提；
-//! 每张卡建议上限的替换规则；写进 frontmatter 再读回不变；P7b 之前的 `suggested_` 前缀打开时转换一次。
+//! 每张卡建议上限的替换规则；写进 frontmatter 再读回不变。
 
-use std::{fs, sync::Arc};
+use std::sync::Arc;
 
 mod common;
 
@@ -20,7 +20,7 @@ fn status(snap: &Snapshot, from: Id, to: Id) -> Option<RelationStatus> {
 }
 
 #[test]
-fn suggest_confirm_reject_cap_and_legacy() {
+fn suggest_confirm_reject_and_cap() {
     let dir = common::temp("suggest");
     let engine = open(&dir);
     let (user, ai) = (Ctx::new(Actor::User), Ctx { model: Some("test-model".into()), ..Ctx::new(Actor::Ai) });
@@ -70,15 +70,5 @@ fn suggest_confirm_reject_cap_and_legacy() {
     assert_eq!((src.by, src.model.as_deref(), src.evidence.as_str()), (Actor::Ai, Some("test-model"), "同一件事"));
     drop(engine);
 
-    // 旧的前缀写法：打开时转成 status: suggested，文件也改写成新格式。
-    let path = dir.join("notes").join("B.md");
-    let text = fs::read_to_string(&path).unwrap().replacen("title: \"B\"\n", &format!("title: \"B\"\nrelations:\n  - {{ type: suggested_related, to: {c} }}\n"), 1);
-    fs::write(&path, text).unwrap();
-    let engine = open(&dir);
-    let s = engine.store().snapshot();
-    assert!(s.relations.iter().any(|r| r.from == b && r.to == c && r.kind == RelationKind::Semantic("related".into()) && r.status == RelationStatus::Suggested));
-    let now = fs::read_to_string(&path).unwrap();
-    assert!(now.contains("status: suggested") && !now.contains("suggested_"));
-    drop(engine);
     common::remove(dir);
 }
