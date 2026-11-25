@@ -55,3 +55,42 @@ fn property_round_trip_and_undo() {
     drop(e);
     remove(dir);
 }
+
+/// 别的编辑器手写的多行属性：块里的空行、长得像关系的行都是这个属性的原文，软件改别的属性重写文件时一字不丢，
+/// 也不会把那行当成关系。
+#[test]
+fn hand_written_block_survives_rewrite() {
+    let dir = temp("props-block");
+    let e = open(&dir);
+    let ctx = Ctx::new(Actor::Ai);
+    e.exec("create", json!({ "title": "手写" }), &ctx).unwrap();
+    drop(e);
+    let file = find_md(&dir, "手写");
+    let block = "notes: |\n  第一段\n\n  第二段\n  - { type: supports, to: x }\n";
+    let text = std::fs::read_to_string(&file).unwrap().replacen("\n---\n", &format!("\n{block}---\n"), 1);
+    std::fs::write(&file, text).unwrap();
+
+    let e = open(&dir);
+    e.exec("set_property", json!({ "node": "手写", "key": "due", "value": "2026-12-01" }), &ctx).unwrap();
+    let card = e.exec("read", json!({ "node": "手写" }), &ctx).unwrap();
+    assert_eq!(card["relations"].as_array().map_or(0, Vec::len), 0);
+    drop(e);
+    assert!(std::fs::read_to_string(&file).unwrap().contains(block));
+    remove(dir);
+}
+
+/// 知识库里标题是这个的 Markdown 文件（文件名按标题起）。
+fn find_md(dir: &std::path::Path, title: &str) -> std::path::PathBuf {
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for f in std::fs::read_dir(d).unwrap().flatten() {
+            let p = f.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else if p.extension().is_some_and(|x| x == "md") && p.file_stem().is_some_and(|s| s.to_string_lossy().contains(title)) {
+                return p;
+            }
+        }
+    }
+    panic!("找不到 {title}.md")
+}

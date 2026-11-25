@@ -59,33 +59,35 @@ fn split(text: &str) -> Result<(&str, &str), String> {
 pub fn parse(text: &str, stem: &str) -> Result<Note, String> {
     let (head, body) = split(text)?;
     let (mut id, mut kind, mut status, mut title) = (None, "note".to_string(), Status::Draft, stem.to_string());
-    let (mut semantic, mut children, mut target, mut aliases) = (Vec::new(), Vec::new(), None, Vec::<String>::new());
+    let (mut semantic, mut children, mut target, mut aliases) = (Vec::<&str>::new(), Vec::new(), None, Vec::<String>::new());
     let id_of = |s: &str| s.trim().parse::<Id>().map_err(|_| format!("坏 id：{s}"));
-    for line in head.lines() {
-        if let Some(v) = line.strip_prefix("id: ") {
-            id = Some(id_of(v)?);
-        } else if let Some(v) = line.strip_prefix("kind: ") {
-            kind = v.trim().to_string();
-        } else if let Some(v) = line.strip_prefix("status: ") {
-            status = match v.trim() {
-                "confirmed" => Status::Confirmed,
-                "merged" => Status::Merged { into: Id(0) },
-                "superseded" => Status::Superseded { by: Id(0) },
-                _ => Status::Draft,
-            };
-        } else if let Some(v) = line.strip_prefix("merged_into: ").or_else(|| line.strip_prefix("superseded_by: ")) {
-            target = Some(id_of(v)?);
-        } else if let Some(v) = line.strip_prefix("title: ") {
-            title = serde_json::from_str(v).unwrap_or_else(|_| v.trim().to_string());
-        } else if let Some(v) = line.strip_prefix("aliases:") {
-            // 写出的是 JSON 数组；手写的 `[甲, 乙]` 也认（Obsidian 的写法）。
-            aliases = serde_json::from_str(v.trim()).unwrap_or_else(|_| v.trim().trim_matches(|c| c == '[' || c == ']').split(',').map(|a| a.trim().trim_matches('"').to_string()).filter(|a| !a.is_empty()).collect());
-        } else if let Some(v) = line.trim().strip_prefix("- { ").filter(|v| v.starts_with("type: ")) {
-            semantic.push(v.to_string());
-        } else if let Some(v) = line.strip_prefix("children: [") {
-            for c in v.trim_end_matches(']').split(',').filter(|c| !c.trim().is_empty()) {
-                children.push(id_of(c)?);
+    // 字段由 md_props::fields 统一切好，这里只按名字分派；认的名字就是 RESERVED_KEYS 这一张表。
+    let fields = md_props::fields(head);
+    for (k, raw) in &fields {
+        let v = raw.trim();
+        match *k {
+            "id" => id = Some(id_of(v)?),
+            "kind" => kind = v.to_string(),
+            "status" => {
+                status = match v {
+                    "confirmed" => Status::Confirmed,
+                    "merged" => Status::Merged { into: Id(0) },
+                    "superseded" => Status::Superseded { by: Id(0) },
+                    _ => Status::Draft,
+                }
             }
+            "merged_into" | "superseded_by" => target = Some(id_of(v)?),
+            "title" if !v.is_empty() => title = serde_json::from_str(v).unwrap_or_else(|_| v.to_string()),
+            // 写出的是 JSON 数组；手写的 `[甲, 乙]` 也认（Obsidian 的写法）。
+            "aliases" => aliases = serde_json::from_str(v).unwrap_or_else(|_| v.trim_matches(|c| c == '[' || c == ']').split(',').map(|a| a.trim().trim_matches('"').to_string()).filter(|a| !a.is_empty()).collect()),
+            // 关系只在 relations: 下面认，属性续行里长得像的行不算。
+            "relations" => semantic.extend(raw.lines().filter_map(|l| l.trim().strip_prefix("- { ").filter(|v| v.starts_with("type: ")))),
+            "children" => {
+                for c in v.trim_start_matches('[').trim_end_matches(']').split(',').filter(|c| !c.trim().is_empty()) {
+                    children.push(id_of(c)?);
+                }
+            }
+            _ => {}
         }
     }
     let id = id.ok_or(NO_ID)?;

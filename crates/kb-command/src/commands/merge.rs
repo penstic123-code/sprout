@@ -57,6 +57,9 @@ impl Command for Merge {
             if f == keep {
                 after.node.body = merged_body(&after.node.body, &dropped.node.body);
                 after.relations.extend(dropped.relations.iter().map(|r| kb_domain::Relation { from: keep, ..r.clone() }));
+                // 被并掉的卡有、留下的卡没有的属性也收下（不然它的 due 会从"今天"里消失）；两边都有的留 keep 的。
+                let extra: Vec<_> = dropped.props.iter().filter(|(k, _)| !after.props.iter().any(|(x, _)| x == k)).cloned().collect();
+                after.props.extend(extra);
             }
             after.relations.iter_mut().filter(|r| r.to == drop).for_each(|r| r.to = keep);
             if d.title != k.title {

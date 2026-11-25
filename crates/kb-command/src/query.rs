@@ -77,7 +77,7 @@ pub fn field(snap: &Snapshot, n: &Node, key: &str) -> Option<Value> {
 /// 同类才比；日期和文字都按字面比（ISO 日期字面序就是时间序）。
 fn compare(a: &Value, b: &Value) -> Option<Ordering> {
     match (a, b) {
-        (Value::Number(x), Value::Number(y)) => x.partial_cmp(y),
+        (Value::Number(x), Value::Number(y)) => x.parse::<f64>().ok()?.partial_cmp(&y.parse::<f64>().ok()?),
         (Value::Bool(x), Value::Bool(y)) => Some(x.cmp(y)),
         (Value::Text(x) | Value::Date(x), Value::Text(y) | Value::Date(y)) => Some(x.cmp(y)),
         (Value::List(x), Value::List(y)) => Some(x.cmp(y)),
@@ -109,18 +109,21 @@ pub fn run(snap: &Snapshot, q: &Query, today: &str) -> Result<Rows, String> {
     let mut ids: Vec<Id> = match &q.within {
         Some(p) => {
             let pivot = crate::notes::node_id(snap, p)?;
-            snap.relations.iter().filter(|r| r.from == pivot && r.kind == RelationKind::Contains).map(|r| r.to).filter(|id| snap.nodes.contains_key(id)).collect()
+            snap.relations.iter().filter(|r| r.from == pivot && r.kind == RelationKind::Contains).map(|r| r.to).filter(|id| snap.nodes.get(id).is_some_and(|n| !n.status.retired())).collect()
         }
         None => snap.nodes.values().filter(|n| !n.status.retired()).map(|n| n.id).collect(),
     };
     let wants: Vec<Option<Value>> = q.filter.iter().map(|c| c.value.as_deref().map(|v| value(&format!(" {}", if v == "today" { today } else { v })))).collect();
     ids.retain(|id| q.filter.iter().zip(&wants).all(|(c, w)| keep(c, field(snap, &snap.nodes[id], &c.key).as_ref(), w.as_ref())));
     let key = |id: &Id, k: &str| field(snap, &snap.nodes[id], k);
-    ids.sort_by(|a, b| {
+    // 每张卡的排序键先算好一次，比较时不再反复认类型。
+    let mut rows: Vec<(Id, Vec<Option<Value>>)> = ids.iter().map(|id| (*id, q.sort.iter().map(|o| key(id, &o.key)).collect())).collect();
+    rows.sort_by(|(a, ka), (b, kb)| {
         q.sort
             .iter()
-            .map(|o| match (key(a, &o.key), key(b, &o.key)) {
-                (Some(x), Some(y)) => compare(&x, &y).map_or(Ordering::Equal, |c| if o.desc { c.reverse() } else { c }),
+            .zip(ka.iter().zip(kb))
+            .map(|(o, pair)| match pair {
+                (Some(x), Some(y)) => compare(x, y).map_or(Ordering::Equal, |c| if o.desc { c.reverse() } else { c }),
                 (Some(_), None) => Ordering::Less,
                 (None, Some(_)) => Ordering::Greater,
                 (None, None) => Ordering::Equal,
@@ -128,6 +131,7 @@ pub fn run(snap: &Snapshot, q: &Query, today: &str) -> Result<Rows, String> {
             .find(|c| c.is_ne())
             .unwrap_or_else(|| snap.nodes[a].title.cmp(&snap.nodes[b].title).then(a.cmp(b)))
     });
+    let ids: Vec<Id> = rows.into_iter().map(|(id, _)| id).collect();
     let groups = q.group.as_ref().map(|g| {
         let mut out: Vec<(Option<String>, Vec<Id>)> = Vec::new();
         for id in &ids {
