@@ -2,7 +2,7 @@
 //! 七个缩放 × 两种窗口，加一张和用户截图一样大小（1487 × 865，系统缩放 1.25）的，和两次换级的中间帧。
 //! 只看白板本身（工具条在窗口里画，这里不画）。
 
-use std::path::Path;
+use std::{path::Path, sync::Arc};
 
 use kb_domain::Snapshot;
 use kb_scene::Viewport;
@@ -26,7 +26,7 @@ fn tree_view(snap: &Snapshot, (w, h, dpr): (u32, u32, f64), zoom: f64) -> Viewpo
     v
 }
 
-pub fn run(snap: &Snapshot, files: &Files, dir: &Path) {
+pub fn run(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
     std::fs::create_dir_all(dir).expect("建截图目录");
     let theme: Theme = files.load().expect("主题有错");
     let mut s = Shooter::new(snap, dir);

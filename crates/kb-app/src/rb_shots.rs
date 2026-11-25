@@ -1,7 +1,7 @@
 //! P6 包 ② 的离屏截图（`kb-app --rb-shots <目录>`）：白板上的关系白板组件（七种风格、几个缩放、两种布局、节点很多时）、
 //! 聊天里的预览卡。组件只加在内存里的快照上（不写库）。节点里引用的是库里真有的卡（正式样），另有几个只有标签的（草稿样）。
 
-use std::path::Path;
+use std::{path::Path, sync::Arc};
 
 use kb_domain::{
     relation_board::{Item, Link, RelationBoard},
@@ -15,7 +15,7 @@ use crate::{
     themes::Files,
 };
 
-pub fn run(snap: &Snapshot, files: &Files, dir: &Path) {
+pub fn run(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
     std::fs::create_dir_all(dir).expect("建截图目录");
     let theme = files.load().expect("主题有错");
     let a = snap.instances.iter().next().expect("库里有卡");
@@ -31,7 +31,7 @@ pub fn run(snap: &Snapshot, files: &Files, dir: &Path) {
     let many: Vec<Item> = (1..=12).map(|i| item(&format!("n{i}"), &format!("概念 {i}"), None)).collect();
     let many_links: Vec<Link> = (1..=12).map(|i| link(&format!("n{i}"), &format!("n{}", i % 12 + 1), "uses")).chain([link("n1", "n7", "supports")]).collect();
     let id = |k: u64| Id(((a.id.0 >> 64) << 64) | (0xBEEF_0000 + k as u128));
-    let mut s0 = snap.clone();
+    let mut s0 = Snapshot::clone(snap);
     // 放射：第一个节点是中心，四条关系从它出发。
     let hub_links = vec![link("n1", "n2", "supports"), link("n1", "n3", "depends_on"), link("n4", "n1", "causes"), link("n1", "n5", "example"), link("n2", "n3", "extends")];
     let boards = [board("force", nodes.clone(), links), board("radial", nodes, hub_links), board("force", many, many_links)];
@@ -42,6 +42,7 @@ pub fn run(snap: &Snapshot, files: &Files, dir: &Path) {
     }
     assert!(n >= 4);
 
+    let s0 = Arc::new(s0);
     let mut s = Shooter::new(&s0, dir);
     let view = |size: (u32, u32, f64), zoom: f64, at: [f64; 2]| {
         let mut v = Viewport { pan: [0.0, 0.0], zoom, dpr: size.2, size: [size.0 as f64, size.1 as f64] };

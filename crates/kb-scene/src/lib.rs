@@ -1,6 +1,7 @@
 //! 快照 + 视口 + 主题 → 绘制清单（architecture.md 第 4 节）。这里不出现颜色、尺寸、时长的字面量，
 //! 全部来自 kb-theme；过渡交给 kb-motion。
 
+pub mod basis;
 pub mod board;
 pub mod budget;
 pub mod components;
@@ -12,6 +13,7 @@ pub mod edge_hit;
 pub mod hit;
 pub mod ink;
 pub mod lod;
+pub mod looks;
 pub mod map;
 pub mod measure;
 pub mod noise;

@@ -2,7 +2,7 @@
 //! 聚焦前 / 中途 / 后 / 退出中途、两层聚焦、搜索框有结果时、草稿和已确认的卡（七种风格各一张）。两种窗口大小。
 //! 演示库里的卡都已确认，这里在内存里把一半改成草稿（不写库），两种样子才有对照。
 
-use std::{collections::HashSet, path::Path};
+use std::{collections::HashSet, path::Path, sync::Arc};
 
 use kb_domain::{Id, Snapshot, Status};
 use kb_scene::{Ui, Viewport};
@@ -16,13 +16,14 @@ use crate::{
     themes::Files,
 };
 
-pub fn run(snap: &Snapshot, files: &Files, dir: &Path) {
+pub fn run(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
     std::fs::create_dir_all(dir).expect("建截图目录");
     let theme = files.load().expect("主题有错");
-    let mut mixed = snap.clone();
+    let mut mixed = Snapshot::clone(snap);
     for n in mixed.nodes.values_mut() {
         n.status = if n.id.seed() % 2 == 0 { Status::Confirmed } else { Status::Draft };
     }
+    let mixed = Arc::new(mixed);
     let snap = &mixed;
     let mut s = Shooter::new(snap, dir);
     // 关系最多的那张卡：聚焦、选中都用它。
@@ -59,6 +60,7 @@ pub fn run(snap: &Snapshot, files: &Files, dir: &Path) {
         let half = theme.transition("focus").ms as f64 / 2000.0;
         let mut spot = Spotlight::default();
         spot.enter(center.id, snap, &theme);
+        spot.wait();
         let v = at(size, 0.45);
         s.shoot_with(&format!("{tag}-focus-before"), snap, &theme, &[(v, pick(&picked, None), 0.0)]);
         s.shoot_with(&format!("{tag}-focus-half"), snap, &theme, &[(v, pick(&picked, None), 0.0), (v, pick(&picked, spot.view()), 1.0), (v, pick(&picked, spot.view()), 1.0 + half)]);
@@ -70,6 +72,7 @@ pub fn run(snap: &Snapshot, files: &Files, dir: &Path) {
         let mut two = Spotlight::default();
         two.depth = 2;
         two.enter(center.id, snap, &theme);
+        two.wait();
         let v2 = at(size, 0.45);
         let steps = [(v2, pick(&picked, None), 0.0), (v2, pick(&picked, two.view()), 1.0), (v2, pick(&picked, two.view()), 3.0)];
         s.shoot_with(&format!("{tag}-focus-depth2"), snap, &theme, &steps);
@@ -87,7 +90,7 @@ fn pick<'a>(picked: &'a HashSet<Id>, focus: Option<&'a kb_scene::ui::Focus>) -> 
 }
 
 /// 搜索框有结果时：结果按标题里含"学习"的卡摆（截图不跑检索模型），打的字直接写在框里（真窗口里是 egui 打的）。
-fn search(s: &mut Shooter, snap: &Snapshot, theme: &Theme, size: (u32, u32, f64), name: &str) {
+fn search(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, size: (u32, u32, f64), name: &str) {
     let mut bar = Bar::default();
     bar.search.query = "学习".into();
     let mut hits: Vec<(Id, String)> = snap.nodes.values().filter(|n| n.title.contains("学习")).map(|n| (n.id, n.title.clone())).collect();

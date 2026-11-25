@@ -14,7 +14,7 @@ use std::{
 
 use kb_command::Engine;
 use kb_domain::{Id, Snapshot};
-use kb_scene::{Board, Ui, Viewport};
+use kb_scene::{Board, Ui, Viewport, cull::Cull};
 use kb_store::Feed;
 use kb_theme::Theme;
 use winit::{
@@ -35,6 +35,7 @@ use crate::{
     sketch::{Done, Sketcher},
     egui_layer::Egui,
     interact::{Action, Interact},
+    background::Latest,
     ops::{Ops, Reply, Request},
     surface::Surface,
     themes::Files,
@@ -115,6 +116,8 @@ struct Live {
     window: Arc<Window>,
     surface: Surface,
     board: Board,
+    /// 白板裁剪缓存的后台重建（换级、换层、聚焦、新快照时，一万节点几十毫秒，不能落在一帧里）。
+    cull: Latest<Cull>,
     view: Viewport,
     egui: Egui,
     cursor: Option<[f64; 2]>,
@@ -147,8 +150,9 @@ impl ApplicationHandler<Changed> for App {
         kb_theme::watch(self.files.layers.clone(), move || {
             let _ = proxy.send_event(Changed::Theme);
         });
-        let board = Board::new(&self.theme, view.zoom);
+        let board = Board::new(&self.theme, view.zoom).background();
         self.live = Some(Live {
+            cull: Latest::default(),
             egui: Egui::new(&window),
             window,
             surface,
@@ -184,9 +188,7 @@ impl ApplicationHandler<Changed> for App {
                 self.pending -= 1;
                 self.snap = self.feed.load_full();
                 self.bar.spot.refresh(&self.snap, &self.theme);
-                if self.pending == 0 {
-                    self.settle = None;
-                }
+                // 预览偏移（settle）留到白板真画上新快照为止，在 redraw 里清（缓存在后台重建，晚几帧）。
                 match reply {
                     Reply::Created(Some(inst)) => {
                         self.start_edit(inst);
@@ -481,6 +483,16 @@ impl App {
         let (out, send_key, bar_out, new_card) = {
             let Some(l) = self.live.as_mut() else { return };
             let now = l.start.elapsed().as_secs_f64();
+            // 换上后台做好的白板缓存（旧的送回后台释放）、聚焦排好的一圈。
+            if let Some(c) = l.cull.take()
+                && let Some(old) = l.board.install(c)
+            {
+                l.cull.discard(old);
+            }
+            if self.pending == 0 && l.board.rev() >= Some(self.snap.rev) {
+                self.settle = None;
+            }
+            self.bar.spot.poll();
             let pane = &mut self.pane;
             // 拖动、框选时不算悬停，免得一路掠过的卡片都闪一下；鼠标在聊天栏上时也不算。
             let bar = &mut self.bar;
@@ -500,6 +512,9 @@ impl App {
                 sketch: self.sketch.live.as_ref(),
             };
             let frame = l.board.frame(&self.snap, &l.view, &self.theme, &ui, now);
+            if let Some(job) = l.board.take_job() {
+                l.cull.submit(move || job.run());
+            }
             let dpr = l.view.dpr as f32;
 
             // 聊天栏：kb-ui 画在白板上面。
@@ -557,7 +572,8 @@ impl App {
             list.items.extend(ink_out.list.items.iter().cloned());
             l.surface.present(&list, egui);
             l.next_repaint = again.map(|d| Instant::now() + d);
-            if frame.animating || out.animating || bar_out.animating || edge_out.animating || ink_out.animating || again.is_some_and(|d| d.is_zero()) {
+            // 预览、聚焦在后台算着时也继续画，算好那帧换上。
+            if frame.animating || pane.previews.busy() || self.bar.spot.busy() || out.animating || bar_out.animating || edge_out.animating || ink_out.animating || again.is_some_and(|d| d.is_zero()) {
                 l.window.request_redraw();
             }
             if done {

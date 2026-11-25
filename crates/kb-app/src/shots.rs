@@ -24,13 +24,13 @@ pub struct Shooter<'a> {
     device: wgpu::Device,
     queue: wgpu::Queue,
     renderer: Renderer,
-    pub snap: &'a Snapshot,
+    pub snap: &'a Arc<Snapshot>,
     dir: &'a Path,
 }
 
 impl<'a> Shooter<'a> {
     /// 无窗口的 GPU 设备 + 渲染器；截图存进 dir。
-    pub fn new(snap: &'a Snapshot, dir: &'a Path) -> Self {
+    pub fn new(snap: &'a Arc<Snapshot>, dir: &'a Path) -> Self {
         let (device, queue) = device::headless();
         let renderer = Renderer::new(&device);
         Shooter { device, queue, renderer, snap, dir }
@@ -44,7 +44,7 @@ impl<'a> Shooter<'a> {
     }
 
     /// 画一帧存盘，用给定的快照（不是 self.snap）：P6 截图要在演示库上改出草稿、确认的混合。
-    pub fn shoot_with(&mut self, name: &str, snap: &Snapshot, theme: &Theme, steps: &[(Viewport, Ui, f64)]) {
+    pub fn shoot_with(&mut self, name: &str, snap: &Arc<Snapshot>, theme: &Theme, steps: &[(Viewport, Ui, f64)]) {
         let mut board = Board::new(theme, steps[0].0.zoom);
         let mut list = None;
         for (view, ui, now) in steps {
@@ -81,7 +81,7 @@ pub fn plain(cursor: Option<[f32; 2]>) -> Ui<'static> {
 pub fn run(feed: &Arc<Feed>, files: &Files, dir: &Path) {
     let theme = files.load().expect("主题有错");
     let first = feed.load_full();
-    let snap: &Snapshot = &first;
+    let snap: &Arc<Snapshot> = &first;
     let (device, queue) = device::headless();
     let renderer = Renderer::new(&device);
     let mut s = Shooter { device, queue, renderer, snap, dir };
@@ -126,11 +126,12 @@ pub fn run(feed: &Arc<Feed>, files: &Files, dir: &Path) {
 
 /// 每种风格一张白板、一张"功能 × 皮肤"矩阵（`kb-app --style-shots <目录>`），和实验室 lab/out/ 的同名截图对照。
 /// 主题只用内置的默认 + 风格，不读磁盘上的文件，截图可以复现。
-pub fn styles(snap: &Snapshot, _files: &Files, dir: &Path) {
+pub fn styles(snap: &Arc<Snapshot>, _files: &Files, dir: &Path) {
     std::fs::create_dir_all(dir).expect("建截图目录");
     // 皮肤按主题文件里写的顺序排成列（同实验室 Object.keys 的顺序）。
     let skins: Vec<&str> = kb_theme::EMBEDDED.lines().filter_map(|l| l.strip_prefix("[skin.")?.strip_suffix(']')).collect();
     let (wall, bounds) = crate::wall::snapshot(&skins);
+    let wall = Arc::new(wall);
     let (device, queue) = device::headless();
     let renderer = Renderer::new(&device);
     let mut s = Shooter { device, queue, renderer, snap, dir };
@@ -156,7 +157,7 @@ pub fn styles(snap: &Snapshot, _files: &Files, dir: &Path) {
 
 /// 地图层级和地名（`kb-app --map-shots <目录>`，design/visual.md「按层级显示和地图文字」）：
 /// 两种窗口 × 几种缩放（最远、区域、主题里、分支里），两次换层各取过渡一半处的一帧，每种风格一张主题里的。
-pub fn map(snap: &Snapshot, files: &Files, dir: &Path) {
+pub fn map(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
     std::fs::create_dir_all(dir).expect("建截图目录");
     let theme = files.load().expect("主题有错");
     let (device, queue) = device::headless();

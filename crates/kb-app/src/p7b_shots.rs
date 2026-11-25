@@ -2,7 +2,7 @@
 //! 确认之后变成普通线。两种窗口大小。演示库里没有建议关系，这里在内存里把关系最多那张卡的语义关系改一半成建议、
 //! 一条成拒绝（不写库）。
 
-use std::{collections::HashSet, path::Path};
+use std::{collections::HashSet, path::Path, sync::Arc};
 
 use kb_domain::{RelationKind, RelationStatus, Snapshot};
 use kb_scene::{Board, Ui, Viewport};
@@ -15,12 +15,12 @@ use crate::{
     themes::Files,
 };
 
-pub fn run(snap: &Snapshot, files: &Files, dir: &Path) {
+pub fn run(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
     std::fs::create_dir_all(dir).expect("建截图目录");
     let theme = files.load().expect("主题有错");
     let semantic = |r: &kb_domain::Relation| matches!(r.kind, RelationKind::Semantic(_));
     let center = snap.instances.iter().max_by_key(|i| snap.relations.iter().filter(|r| semantic(r) && (r.from == i.node || r.to == i.node)).count()).expect("库里有卡");
-    let mut mixed = snap.clone();
+    let mut mixed = Snapshot::clone(snap);
     let mine: Vec<usize> = (0..mixed.relations.len()).filter(|&k| semantic(&mixed.relations[k]) && (mixed.relations[k].from == center.node || mixed.relations[k].to == center.node)).collect();
     for (n, &k) in mine.iter().enumerate() {
         mixed.relations[k].status = match n % 3 {
@@ -28,6 +28,7 @@ pub fn run(snap: &Snapshot, files: &Files, dir: &Path) {
             _ => RelationStatus::Rejected,
         };
     }
+    let mixed = Arc::new(mixed);
     let snap = &mixed;
     let mut s = Shooter::new(snap, dir);
     let none = HashSet::new();
@@ -48,16 +49,17 @@ pub fn run(snap: &Snapshot, files: &Files, dir: &Path) {
             hover(&mut s, snap, &theme, at(size, zoom), size, &format!("{tag}-hover-{zoom}"));
         }
         // 确认之后：同一视野，第一条建议变成已确认。
-        let mut done = snap.clone();
+        let mut done = Snapshot::clone(snap);
         if let Some(r) = done.relations.iter_mut().find(|r| r.status == RelationStatus::Suggested) {
             r.status = RelationStatus::Confirmed;
         }
+        let done = Arc::new(done);
         s.shoot_with(&format!("{tag}-confirmed"), &done, &theme, &[(at(size, 0.7), Ui { selected: &none, ..plain(None) }, 0.0)]);
     }
 }
 
 /// 鼠标停在第一条建议线的中点：白板画一帧，再按这一帧的线摆按钮。
-fn hover(s: &mut Shooter, snap: &Snapshot, theme: &Theme, v: Viewport, size: (u32, u32, f64), name: &str) {
+fn hover(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, v: Viewport, size: (u32, u32, f64), name: &str) {
     let mut board = Board::new(theme, v.zoom);
     board.frame(snap, &v, theme, &plain(None), 0.0);
     let Some(line) = board.suggestion_lines().iter().find(|l| board.top(l.mid()).is_none() && inside(l.mid(), size)).cloned() else {

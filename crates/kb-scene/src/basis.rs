@@ -1,0 +1,74 @@
+//! 只随（主题版本、快照版本）变的派生数据：区域和实例的样式覆盖、每个节点的内容槽、层级树、树的配色。
+//! 和数据量成正比，所以只在裁剪缓存的重建里算（cull.rs，界面在后台线程上跑它），白板每帧只读。
+
+use std::collections::HashMap;
+
+use kb_domain::{Id, RelationKind, Snapshot};
+use kb_theme::{NodePatch, Theme, TreeRole};
+
+use crate::{
+    content::Content,
+    tree::{Role, Tree},
+};
+
+pub struct Basis {
+    /// （主题版本、快照版本）：哪个变了都要重建。
+    pub key: (u64, u64),
+    /// 区域、实例的样式覆盖解析结果。
+    pub patches: HashMap<Id, Option<NodePatch>>,
+    /// 每个节点的内容槽（从标题、正文、包含关系认出来）。
+    pub contents: HashMap<Id, Content>,
+    /// 层级和要标地名的团。
+    pub tree: Tree,
+    /// 树的配色（主题 [tree]）。
+    pub colors: Colors,
+}
+
+impl Basis {
+    pub fn new(snap: &Snapshot, theme: &Theme) -> Self {
+        let tree = Tree::new(snap);
+        let colors = colors(&tree, theme);
+        Basis { key: (theme.version, snap.rev), patches: parse_patches(snap, theme), contents: contents(snap), tree, colors }
+    }
+}
+
+/// 树的配色：每种（位置、色板）一份覆盖，节点只记它的号——样式缓存按号做键，一万个节点仍只合并几十次。
+#[derive(Default)]
+pub struct Colors {
+    pub roles: Vec<TreeRole>,
+    pub of: HashMap<Id, u32>,
+}
+
+/// 区域和实例的覆盖文本解析一次。写错的覆盖当作没有（主题文件本身的错误在加载时就拦下了）。
+fn parse_patches(snap: &Snapshot, theme: &Theme) -> HashMap<Id, Option<NodePatch>> {
+    let regions = snap.regions.values().map(|r| (r.id, r.style.as_deref()));
+    let instances = snap.instances.iter().map(|i| (i.id, i.style.as_deref()));
+    regions.chain(instances).filter_map(|(id, text)| Some((id, theme.parse_patch(text?).ok()))).collect()
+}
+
+/// 分支按序号轮换主题 [tree] tints 里的色板，后代跟它的分支；中心主题不换色板（用区域的）。
+/// 号：0 是中心，1 + 2k 是第 k 种色板的分支，2 + 2k 是它的后代。
+fn colors(tree: &Tree, theme: &Theme) -> Colors {
+    let rule = &theme.tree;
+    let n = rule.tints.len().max(1);
+    let tinted = |r: &TreeRole, k: usize| {
+        let one = |p: &NodePatch| NodePatch { tint: rule.tints.get(k).cloned(), ..p.clone() };
+        TreeRole { dot: one(&r.dot), label: one(&r.label), card: one(&r.card) }
+    };
+    let roles = std::iter::once(rule.root.clone()).chain((0..n).flat_map(|k| [tinted(&rule.branch, k), tinted(&rule.leaf, k)])).collect();
+    let slot = |role: &Role| match *role {
+        Role::Root => 0,
+        Role::Branch(k) => 1 + 2 * (k % n) as u32,
+        Role::Leaf(k) => 2 + 2 * (k % n) as u32,
+    };
+    Colors { roles, of: tree.role.iter().map(|(id, role)| (*id, slot(role))).collect() }
+}
+
+/// 每个节点的内容槽。数量 = 它包含的子节点数。
+fn contents(snap: &Snapshot) -> HashMap<Id, Content> {
+    let mut children: HashMap<Id, usize> = HashMap::new();
+    for r in snap.relations.iter().filter(|r| r.kind == RelationKind::Contains) {
+        *children.entry(r.from).or_default() += 1;
+    }
+    snap.nodes.values().map(|n| (n.id, Content::parse(&n.title, &n.body, children.get(&n.id).copied().unwrap_or(0)))).collect()
+}
