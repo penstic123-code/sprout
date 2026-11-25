@@ -15,6 +15,9 @@ use kb_theme::{Edges, Theme};
 
 use crate::background::Latest;
 
+/// 白板的当前空间（框的实例 id；None = 根空间）和设置 `[space]`：临时位置按这个空间的坐标排，由调用方每次从白板取来。
+pub type Here = (Option<Id>, kb_scene::space::Config);
+
 /// 关系筛选：菜单上的字和主题里的关系名（None = 全部）。
 pub const FILTERS: [(&str, Option<&str>); 5] =
     [("全部", None), ("引用", Some("reference")), ("语义", Some("semantic")), ("包含", Some("contains")), ("空间", Some("spatial_parent"))];
@@ -32,10 +35,6 @@ pub struct Spotlight {
     work: Latest<(Id, Option<Focus>)>,
     /// 交了还没取回的排布数（界面据此继续画，结果到了那帧换上）。
     waiting: usize,
-    /// 白板的当前空间（框的实例 id；None = 根空间）：临时位置按它的坐标排。
-    pub here: Option<Id>,
-    /// 设置 `[space]`（框的几何，换算坐标用）；没给就用默认设置。
-    pub space: Option<kb_scene::space::Config>,
 }
 
 impl Spotlight {
@@ -81,18 +80,18 @@ impl Spotlight {
     }
 
     /// 聚焦到一张卡（聚焦中再点一张就压一层）。
-    pub fn enter(&mut self, inst: Id, snap: &Arc<Snapshot>, theme: &Theme) {
+    pub fn enter(&mut self, inst: Id, snap: &Arc<Snapshot>, theme: &Theme, here: Here) {
         if self.center() != Some(inst) {
             self.stack.push(inst);
         }
         self.depth = self.depth.clamp(1, 2);
-        self.refresh(snap, theme);
+        self.refresh(snap, theme, here);
     }
 
     /// 返回上一层；栈空了就是退出聚焦。
-    pub fn back(&mut self, snap: &Arc<Snapshot>, theme: &Theme) {
+    pub fn back(&mut self, snap: &Arc<Snapshot>, theme: &Theme, here: Here) {
         self.stack.pop();
-        self.refresh(snap, theme);
+        self.refresh(snap, theme, here);
     }
 
     pub fn exit(&mut self) {
@@ -101,10 +100,10 @@ impl Spotlight {
     }
 
     /// 按当前中心、层数、筛选重新排（层数、筛选变了，或者快照换了）。中心的实例没了就退出。
-    pub fn refresh(&mut self, snap: &Arc<Snapshot>, theme: &Theme) {
+    pub fn refresh(&mut self, snap: &Arc<Snapshot>, theme: &Theme, here: Here) {
         let Some(center) = self.center() else { return self.exit() };
         let (snap, edge, spacing, depth, filter) = (snap.clone(), theme.edge.clone(), theme.layout.spacing, self.depth, FILTERS[self.filter].1);
-        let (here, geometry) = (self.here, self.space.unwrap_or_else(|| crate::vault::space(None)).geometry);
+        let (here, geometry) = (here.0, here.1.geometry);
         self.waiting += 1;
         self.work.submit(move || {
             let c = snap.instances.iter().find(|i| i.id == center);

@@ -45,7 +45,7 @@ impl<'a> Shooter<'a> {
 
     /// 画一帧存盘，用给定的快照（不是 self.snap）：P6 截图要在演示库上改出草稿、确认的混合。
     pub fn shoot_with(&mut self, name: &str, snap: &Arc<Snapshot>, theme: &Theme, steps: &[(Viewport, Ui, f64)]) {
-        let mut board = Board::new(theme, steps[0].0.zoom, crate::vault::space(None));
+        let mut board = Board::new(theme, steps[0].0.zoom, crate::vault::default_space());
         let mut list = None;
         for (view, ui, now) in steps {
             list = Some(board.frame(snap, view, theme, ui, *now).list);
@@ -98,8 +98,6 @@ pub fn run(feed: &Arc<Feed>, files: &Files, dir: &Path) {
     let half = theme.transition("lod").ms as f64 / 2000.0;
     let (a, b) = (s.view(size, theme.lod.label_to_card * 0.9), s.view(size, theme.lod.label_to_card * 1.2));
     s.shoot("transition-label-card-half", &theme, &[(a, plain(None), 0.0), (b, plain(None), 1.0), (b, plain(None), 1.0 + half)]);
-    let (a, b) = (s.view(size, theme.lod.dot_to_label * 0.9), s.view(size, theme.lod.dot_to_label * 1.2));
-    s.shoot("transition-dot-label-half", &theme, &[(a, plain(None), 0.0), (b, plain(None), 1.0), (b, plain(None), 1.0 + half)]);
 
     // 悬停：鼠标放在屏幕中心（中心主题）右边一格的卡片上。
     let v = s.view(size, 1.0);
@@ -143,7 +141,6 @@ pub fn styles(snap: &Arc<Snapshot>, _files: &Files, dir: &Path) {
         s.shoot(&format!("{name}-board"), &theme, &[(v, plain(None), 0.0)]);
         // 矩阵永远是卡片级（同实验室样式墙），镜头框住整张矩阵，留 60 像素边（同 lab/camera.js 的 fit）。
         let mut card = theme.clone();
-        card.lod.dot_to_label = 0.0;
         card.lod.label_to_card = 0.0;
         card.lod.hysteresis = 0.0;
         let (w, h, margin) = (1600.0, 1000.0, 60.0);
@@ -162,7 +159,7 @@ pub fn map(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
     std::fs::create_dir_all(dir).expect("建截图目录");
     let theme = files.load().expect("主题有错");
     let mut s = Shooter::new(snap, dir);
-    let space = crate::vault::space(None);
+    let space = crate::vault::default_space();
     // 进框的路：根 → 第一个有子项的根空间实例 → 它的第一个有子项的子项 → 再一层。
     let mut path: Vec<Option<Id>> = vec![None];
     let has_kids = |id: Id| snap.instances.iter().any(|i| i.parent == Some(id));
@@ -180,8 +177,19 @@ pub fn map(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
                 shoot_in(&mut s, &format!("{}x{}-d{depth}-z{zoom}", size.0, size.1), &theme, space, here, &[(v, 0.0)]);
             }
         }
-        // 展开动画走到一半：根空间停在展开门槛下面，放大越过它，取一半处。
-        let (a, b) = (local_view(snap, None, path[1], size, 0.3), local_view(snap, None, path[1], size, 0.5));
+        // 展开动画走到一半：根空间停在路上第一个框的展开门槛下面，放大越过它，取一半处。门槛按白板同一条规则从缓存里算。
+        let open_at = {
+            let mut probe = Board::new(&theme, 1.0, space);
+            probe.frame(snap, &local_view(snap, None, path[1], size, 1.0), &theme, &plain(None), 0.0);
+            let sp = probe.spaces().expect("离屏当场建好缓存");
+            let inner = path[1].and_then(|id| sp.at.get(&id)).and_then(|&k| sp.items[k].frame).map(|f| &sp.spaces[f]);
+            let k = space.geometry.scale;
+            match inner {
+                Some(i) if i.nested => (theme.frame.tall + theme.frame.hysteresis) as f64 / (i.least * k),
+                _ => (theme.frame.readable + theme.frame.hysteresis) as f64 / (sp.title as f64 * k),
+            }
+        };
+        let (a, b) = (local_view(snap, None, path[1], size, open_at * 0.85), local_view(snap, None, path[1], size, open_at * 1.1));
         shoot_in(&mut s, &format!("{}x{}-unfold-half", size.0, size.1), &theme, space, None, &[(a, 0.0), (b, 1.0), (b, 1.0 + half)]);
     }
     for name in std::iter::once("default").chain(kb_theme::STYLES.iter().map(|(n, _)| *n)) {

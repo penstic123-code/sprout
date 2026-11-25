@@ -70,7 +70,7 @@ pub struct Link {
     pub b: usize,
     /// 合进来的关系（`snap.relations` 下标）：条数就是它的长度；悬停时按它画真实的线。
     pub rels: Vec<usize>,
-    /// 是两头之一最粗的前几条（设置 `[space] lines`）：平时只画这些。
+    /// 两头各自最粗的前几条之内（设置 `[space] lines`）：平时只画这些。
     pub top: bool,
 }
 
@@ -235,9 +235,12 @@ impl Spaces {
             let mut used: HashMap<usize, usize> = HashMap::new();
             for l in &mut links {
                 let (ua, ub) = (used.get(&l.a).copied().unwrap_or(0), used.get(&l.b).copied().unwrap_or(0));
-                l.top = ua < n || ub < n;
-                *used.entry(l.a).or_default() += 1;
-                *used.entry(l.b).or_default() += 1;
+                // 每个子项只留最粗的前 n 条：两头都还有名额才画，画了才占名额。
+                l.top = ua < n && ub < n;
+                if l.top {
+                    *used.entry(l.a).or_default() += 1;
+                    *used.entry(l.b).or_default() += 1;
+                }
             }
             self.spaces[s].links = links;
         }

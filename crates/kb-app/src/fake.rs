@@ -180,7 +180,7 @@ fn place(t: &Tree, g: kb_layout::space::Geometry, out: &mut HashMap<Id, [f64; 2]
 }
 
 pub fn snapshot(count: usize) -> Snapshot {
-    let g = crate::vault::space(None).geometry;
+    let g = crate::vault::default_space().geometry;
     let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
     let mut snap = Snapshot::default();
     let per = count / TINTS.len();

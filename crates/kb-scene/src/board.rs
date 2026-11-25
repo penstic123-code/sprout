@@ -13,7 +13,7 @@ use std::{
 };
 
 use kb_domain::{Id, RelationKind, RelationStatus, Snapshot, Status};
-use kb_motion::Motion;
+use kb_motion::{Motion, ease::lerp};
 use kb_theme::{Lod, NodeStyle, Theme};
 
 use crate::{
@@ -41,8 +41,14 @@ pub struct Board {
     motion: Motion<NodeStyle>,
     /// 聚焦时每个实例相对它在当前空间位置的偏移（当前空间单位），走 kb-motion，进出聚焦都是平滑移动。
     shift: Motion<[f32; 2]>,
-    /// 每个框展开的进度（[0] 是 0 收起到 1 展开），走 kb-motion [motion] unfold：叠着的纸从卡后散开。
-    unfold: Motion<[f32; 2]>,
+    /// 每个框展开的进度（0 收起到 1 展开），走 kb-motion [motion] unfold：叠着的纸从卡后散开。
+    unfold: Motion<f32>,
+    /// 每个展开的框里第二层上一帧的级别（换级别要过回差）；每帧换新，两份轮流用不重新分配。
+    levels: HashMap<Id, Lod>,
+    levels_next: HashMap<Id, Lod>,
+    /// 这一帧画出来的实例（按 `Spaces::items` 下标）：连线端点、跟卡笔迹查它。touched 记写过的下标，下一帧只清这些。
+    drawn: Vec<Option<End>>,
+    touched: Vec<usize>,
     /// 现在算展开的框（实例 id）：展开 / 收起之间有回差，要记上一帧的。
     open: HashSet<Id>,
     /// 当前空间（框的实例 id；None = 根空间）。进出框后由界面换（相机换算归界面，design/space-build.md「相机和路径」）。
@@ -91,6 +97,8 @@ struct Pick {
     at: [f64; 2],
     k: f64,
     alpha: f32,
+    /// 这一层的级别（第一层是白板的，第二层按所在框各自带回差）。
+    lvl: Lod,
 }
 
 impl Board {
@@ -101,6 +109,10 @@ impl Board {
             motion: Motion::default(),
             shift: Motion::default(),
             unfold: Motion::default(),
+            levels: HashMap::new(),
+            levels_next: HashMap::new(),
+            drawn: Vec::new(),
+            touched: Vec::new(),
             open: HashSet::new(),
             space: None,
             index: hit::Index::default(),
@@ -235,7 +247,10 @@ impl Board {
             return Frame { list: DrawList { background: theme.global.background.0, items }, edit: None, animating: true, enter: None, exit: false };
         };
         let (snap, basis, sp) = (&*cull.snap, &*cull.basis, &cull.spaces);
-        let cur = self.space.and_then(|id| sp.at.get(&id)).and_then(|&k| sp.items[k].frame).unwrap_or(0);
+        // 当前框没了（删掉、合并、撤销）：报退出，界面退回上一层；这一帧先画根空间。
+        let found = self.space.map(|id| sp.at.get(&id).and_then(|&k| sp.items[k].frame));
+        let lost = found == Some(None);
+        let cur = found.flatten().unwrap_or(0);
         let scale = sp.config.geometry.scale;
         let fr = &theme.frame;
         // 卡片级标题在屏幕上多少像素（逻辑像素）：看得清的门槛（展开和纸形同一个数）。
@@ -268,12 +283,12 @@ impl Board {
             let d = dragged(&inst.id);
             let at = [inst.pos[0] + d[0], inst.pos[1] + d[1]];
             let Some(space) = item.frame else {
-                picks.push(Pick { item: c, at, k: 1.0, alpha: 1.0 });
+                picks.push(Pick { item: c, at, k: 1.0, alpha: 1.0, lvl: level });
                 continue;
             };
             // 框里的东西看得清就展开，带回差：卡按标题字号；里面是框的，按最矮的子项写不写得下名字。
             let (px, need) = if sp.spaces[space].nested {
-                (sp.spaces[space].least * zoom * scale, frame::tall(theme))
+                (sp.spaces[space].least * zoom * scale, fr.tall)
             } else {
                 (title_px(scale), fr.readable)
             };
@@ -282,9 +297,9 @@ impl Board {
             if open {
                 open_now.insert(inst.id);
             }
-            let p = self.unfold.drive(inst.id.seed(), [f32::from(u8::from(open)), 0.0], unfold_spec, now)[0];
+            let p = self.unfold.drive(inst.id.seed(), f32::from(u8::from(open)), unfold_spec, now);
             if p < 1.0 {
-                picks.push(Pick { item: c, at, k: 1.0, alpha: 1.0 - p });
+                picks.push(Pick { item: c, at, k: 1.0, alpha: 1.0 - p, lvl: level });
             }
             if p > 0.0 {
                 opened.push((c, at, p));
@@ -292,19 +307,24 @@ impl Board {
                 let (a, b) = (sp.down(space, at, [lo[0], lo[1]]), sp.down(space, at, [hi[0], hi[1]]));
                 let mut second: Vec<usize> = sp.within(space, [a[0] - pad, a[1] - pad], [b[0] + pad, b[1] + pad]).collect();
                 second.sort_unstable();
+                let prev = self.levels.get(&inst.id).copied().unwrap_or(Lod::Label);
+                let lvl = lod::level(zoom * scale, &theme.lod, prev);
+                self.levels_next.insert(inst.id, lvl);
                 for ch in second.into_iter().filter(|ch| !pulled.contains(ch)) {
                     let ci = &snap.instances[sp.items[ch].inst];
-                    let d = dragged(&ci.id);
-                    let q = sp.up(space, at, [ci.pos[0] + d[0], ci.pos[1] + d[1]]);
-                    let t = p as f64;
-                    picks.push(Pick { item: ch, at: [at[0] + (q[0] - at[0]) * t, at[1] + (q[1] - at[1]) * t], k: scale, alpha: p });
+                    // 拖动的位移是当前空间的单位：先换算到外面，再加上。
+                    let (q, d) = (sp.up(space, at, ci.pos), dragged(&ci.id));
+                    let off = lerp(&[0.0f32; 2], &[(q[0] + d[0] - at[0]) as f32, (q[1] + d[1] - at[1]) as f32], p);
+                    picks.push(Pick { item: ch, at: [at[0] + off[0] as f64, at[1] + off[1] as f64], k: scale, alpha: p, lvl });
                 }
             }
         }
         self.open = open_now;
+        std::mem::swap(&mut self.levels, &mut self.levels_next);
+        self.levels_next.clear();
         // 聚焦：这一圈都拉到当前空间里画（位置是当前空间的坐标），不管它原来收在哪一层。
         for &k in &pulled {
-            picks.push(Pick { item: k, at: sp.pos_in(snap, k, cur), k: 1.0, alpha: 1.0 });
+            picks.push(Pick { item: k, at: sp.pos_in(snap, k, cur), k: 1.0, alpha: 1.0, lvl: level });
         }
         // 聚焦进出时这一圈平滑移到临时位置 / 回位；不聚焦、偏移也都回到 0 时不逐个问 kb-motion。
         let shift_spec = theme.transition("focus");
@@ -326,7 +346,18 @@ impl Board {
         let mut tabs = Vec::new();
         let mut top = Vec::new();
         let mut rects: Vec<(Id, Rect)> = Vec::new();
-        let mut drawn: HashMap<usize, End> = HashMap::new();
+        let mut drawn = std::mem::take(&mut self.drawn);
+        for k in self.touched.drain(..) {
+            if let Some(e) = drawn.get_mut(k) {
+                *e = None;
+            }
+        }
+        drawn.resize(sp.items.len(), None);
+        let touched = &mut self.touched;
+        let mut mark = |drawn: &mut Vec<Option<End>>, k: usize, e: End| {
+            drawn[k] = Some(e);
+            touched.push(k);
+        };
         let mut edit = None;
         let to_rect = |at: [f64; 2], size: [f64; 2]| {
             let (a, b) = (view.to_screen([at[0] - size[0] / 2.0, at[1] - size[1] / 2.0]), view.to_screen([at[0] + size[0] / 2.0, at[1] + size[1] / 2.0]));
@@ -343,7 +374,7 @@ impl Board {
             frame::open(&mut bodies, &pv, theme);
             frame::tab(&mut tabs, &pv, theme);
             rects.push((inst.id, rect));
-            drawn.insert(c, End { at: centre(rect), rect, opacity: p });
+            mark(&mut drawn, c, End { at: centre(rect), rect, opacity: p });
             // 盖满视口、短边够大：报进入。
             let k = ((rect[2] - rect[0]) / screen[2]).min((rect[3] - rect[1]) / screen[3]);
             if p >= 1.0 && rect[0] <= 0.0 && rect[1] <= 0.0 && rect[2] >= screen[2] && rect[3] >= screen[3] && k >= fr.enter {
@@ -365,11 +396,11 @@ impl Board {
                     continue;
                 }
                 let pv = Pivot { rect, name: &node.title, count: sp.spaces[space].children.len(), tint: tint_of(space), opacity: p.alpha * fade, dpr, seed: inst.id.seed() };
-                frame::closed(if hovered == Some(inst.id) { &mut top } else { &mut items }, &pv, theme);
+                frame::closed(if hovered == Some(inst.id) { &mut top } else { &mut items }, &mut tabs, &pv, theme);
                 if !faded {
                     rects.push((inst.id, rect));
                 }
-                drawn.insert(p.item, End { at: centre(rect), rect, opacity: p.alpha });
+                mark(&mut drawn, p.item, End { at: centre(rect), rect, opacity: p.alpha });
                 continue;
             }
             // 字看不清：只画纸形，不合并样式。
@@ -385,11 +416,11 @@ impl Board {
                 if !faded {
                     rects.push((inst.id, rect));
                 }
-                drawn.insert(p.item, End { at: centre(rect), rect, opacity: p.alpha });
+                mark(&mut drawn, p.item, End { at: centre(rect), rect, opacity: p.alpha });
                 continue;
             }
             let eff = zoom * p.k;
-            let lvl = if p.k == 1.0 { level } else { lod::level(eff, &theme.lod, Lod::Label) };
+            let lvl = p.lvl;
             let hover = hovered == Some(inst.id);
             let (target, skin, _) = look(&mut looks, theme, lvl, basis, inst, node, [hover, ui.selected.contains(&inst.id), faded]);
             let center = view.to_screen(p.at).map(|v| v as f32);
@@ -434,7 +465,7 @@ impl Board {
             if !faded {
                 rects.push((inst.id, rect));
             }
-            drawn.insert(p.item, End { at: nv.center, rect, opacity: style.opacity });
+            mark(&mut drawn, p.item, End { at: nv.center, rect, opacity: style.opacity });
         }
         drop(looks);
 
@@ -454,13 +485,13 @@ impl Board {
         }
         // 笔迹压在卡片上面；跟着卡的笔迹按成员现在的矩形重建：画了的卡用这一帧的真矩形，
         // 没画的按它在当前空间的位置和一个槽估（按 id 查，不在界面线程逐个找）。
-        let drawn_by_id: HashMap<Id, Rect> = drawn.iter().map(|(&k, e)| (snap.instances[sp.items[k].inst].id, e.rect)).collect();
         let member_at = |id: Id| {
-            if let Some(r) = drawn_by_id.get(&id) {
+            let &k = sp.at.get(&id)?;
+            if let Some(e) = &drawn[k] {
+                let r = e.rect;
                 let (a, b) = (view.to_world([r[0] as f64, r[1] as f64]), view.to_world([r[2] as f64, r[3] as f64]));
                 return Some([a[0], a[1], b[0], b[1]]);
             }
-            let &k = sp.at.get(&id)?;
             let (c, z) = (sp.pos_in(snap, k, cur), sp.scale_of(sp.items[k].space) / sp.scale_of(cur));
             let s = sp.items[k].size;
             Some([c[0] - s[0] * z / 2.0, c[1] - s[1] * z / 2.0, c[0] + s[0] * z / 2.0, c[1] + s[1] * z / 2.0])
@@ -479,7 +510,7 @@ impl Board {
         let real_of = |k: usize| {
             let mut x = k;
             for _ in 0..kb_layout::space::DEPTH {
-                if drawn.contains_key(&x) {
+                if drawn[x].is_some() {
                     return Some(x);
                 }
                 x = sp.spaces[sp.items[x].space].owner?;
@@ -489,7 +520,7 @@ impl Board {
         let mut hover_rels: Vec<(usize, usize, usize)> = Vec::new();
         for &s in &shown_spaces {
             for l in &sp.spaces[s].lines {
-                let (Some(a), Some(b)) = (drawn.get(&l.a), drawn.get(&l.b)) else { continue };
+                let (Some(a), Some(b)) = (&drawn[l.a], &drawn[l.b]) else { continue };
                 let rel = &snap.relations[l.rel];
                 candidates.push(Candidate {
                     a: a.at,
@@ -502,7 +533,7 @@ impl Board {
                 shown.push((l.rel, a, b, l.style));
             }
             for link in &sp.spaces[s].links {
-                let (Some(a), Some(b)) = (drawn.get(&link.a), drawn.get(&link.b)) else { continue };
+                let (Some(a), Some(b)) = (&drawn[link.a], &drawn[link.b]) else { continue };
                 let hot = hovered_item.is_some_and(|h| h == link.a || h == link.b);
                 if hot {
                     let mut split = false;
@@ -539,7 +570,7 @@ impl Board {
             })
             .collect();
         for (r, x, y, style) in &hover_styles {
-            let (a, b) = (&drawn[x], &drawn[y]);
+            let (Some(a), Some(b)) = (&drawn[*x], &drawn[*y]) else { continue };
             candidates.push(Candidate { a: a.at, b: b.at, near: true, suggested: false, confirmed: true, weight: style.weight });
             shown.push((*r, a, b, *style));
         }
@@ -555,7 +586,7 @@ impl Board {
             let seed = rel.from.seed() ^ rel.to.seed().rotate_left(17);
             // 树形结构（包含、空间父子）仍走折线，其余稀疏的关系是手画弧线。
             let curve = if rel.kind.is_structure() { 0.0 } else { curve };
-            let path = edge::paint(&mut lines, a, b, style, &theme.pencil, zf, dpr, seed, false, Route { corner, stub, curve, open });
+            let path = edge::paint(&mut lines, a, b, style, &theme.pencil, zf, dpr, seed, Route { corner, stub, curve, open });
             if let (Some(path), RelationStatus::Suggested, RelationKind::Semantic(ty)) = (path, rel.status, &rel.kind) {
                 suggestions.push(Suggestion { from: rel.from, to: rel.to, ty: ty.clone(), path });
             }
@@ -578,12 +609,13 @@ impl Board {
             let sel = &theme.stroke.lasso;
             Pen { pencil: &theme.pencil, color: sel.color.0, width: sel.width * dpr, dpr, seed: 0 }.border(&mut items, m, 0.0, dpr, true);
         }
-        // 当前框的内容缩到视口的 exit 倍以下：报退出。
-        let exit = sp.spaces[cur].owner.is_some_and(|o| {
+        // 当前框的内容缩到视口的 exit 倍以下，或者当前框没了：报退出。
+        let exit = lost || sp.spaces[cur].owner.is_some_and(|o| {
             let z = sp.items[o].size;
             let (w, h) = (z[0] / scale * zoom * dpr as f64, z[1] / scale * zoom * dpr as f64);
             (w / screen[2] as f64).max(h / screen[3] as f64) < fr.exit as f64
         });
+        self.drawn = drawn;
         let animating = self.motion.sweep() | self.shift.sweep() | self.unfold.sweep() | waiting;
         Frame { list: DrawList { background: theme.global.background.0, items }, edit, animating, enter, exit }
     }

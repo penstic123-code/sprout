@@ -75,6 +75,11 @@ impl Engine {
         Engine { store, replay: replay_cache::Replay::new(settings.replay.cache_size), settings }
     }
 
+    /// 命令层设置（打开知识库时读的那一份；白板的 `[space]` 也从这里取，不另读文件）。
+    pub fn settings(&self) -> &Settings {
+        &self.settings
+    }
+
     pub fn store(&self) -> &dyn Store {
         &*self.store
     }

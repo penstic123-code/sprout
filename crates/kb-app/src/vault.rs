@@ -44,11 +44,13 @@ pub fn attach_retrieval(vault: &Arc<Vault>, folder: &std::path::Path) {
     kb_retrieval::attach(vault.clone(), folder);
 }
 
-/// 白板要的设置 `[space]`（框的几何、合并线数）：和命令层同一份设置，打开知识库时读一次交给白板。
-/// folder 为 None（离屏截图、聊天里的预览、测速）用默认值。
-pub fn space(folder: Option<&std::path::Path>) -> kb_scene::space::Config {
-    static DEFAULT: std::sync::OnceLock<kb_scene::space::Config> = std::sync::OnceLock::new();
-    let of = |s: kb_command::Settings| kb_scene::space::Config { geometry: s.space.geometry(), lines: s.space.lines };
-    let default = || *DEFAULT.get_or_init(|| of(kb_command::Settings::load(None).expect("默认命令层设置")));
-    folder.and_then(|f| kb_command::Settings::load(Some(f)).ok()).map_or_else(default, of)
+/// 白板要的设置 `[space]`（框的几何、合并线数）：和命令层同一份设置。开着知识库时传 `engine.settings()`；
+/// 离屏截图、聊天里的预览、测速没有知识库，传 `kb_command::Settings::load(None)` 的默认值。
+pub fn space(s: &kb_command::Settings) -> kb_scene::space::Config {
+    kb_scene::space::Config { geometry: s.space.geometry(), lines: s.space.lines }
+}
+
+/// 没有知识库时的默认 `[space]`。
+pub fn default_space() -> kb_scene::space::Config {
+    space(&kb_command::Settings::load(None).expect("默认命令层设置"))
 }

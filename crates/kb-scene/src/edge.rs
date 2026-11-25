@@ -1,5 +1,5 @@
 //! 连线：压在节点下面，从面对面的两个连接点出发，走带圆角的横平竖直折线（走法在 route.rs），终点一个箭头。
-//! 点级别、干净线条时画标准细线。
+//! 干净线条时画标准细线。
 
 use std::f32::consts::FRAC_PI_2;
 
@@ -13,6 +13,7 @@ use crate::{
 };
 
 /// 一端：中心和它在屏幕上占的矩形（不在视野里的节点只有中心，矩形退成一个点），和节点此刻的整体透明度。
+#[derive(Clone, Copy)]
 pub struct End {
     pub at: Point,
     pub rect: Rect,
@@ -31,7 +32,7 @@ pub struct Route {
 
 /// 画一条连线，返回它走的折线（建议线的悬停命中用）；两头叠在一起不画，返回 None。
 #[allow(clippy::too_many_arguments)]
-pub fn paint(out: &mut Vec<Prim>, a: &End, b: &End, style: &EdgeStyle, pencil: &Pencil, zoom: f32, dpr: f32, seed: u64, plain: bool, route: Route) -> Option<Vec<Point>> {
+pub fn paint(out: &mut Vec<Prim>, a: &End, b: &End, style: &EdgeStyle, pencil: &Pencil, zoom: f32, dpr: f32, seed: u64, route: Route) -> Option<Vec<Point>> {
     let width = style.width * dpr;
     // 连向淡下去的节点（例如地图上更深的层级）的线跟着淡。
     let [r, g, bl, al] = style.color.0;
@@ -66,9 +67,9 @@ pub fn paint(out: &mut Vec<Prim>, a: &End, b: &End, style: &EdgeStyle, pencil: &
     } else {
         vec![vec![feather(p1, d, arrow, 1.0), p1, feather(p1, d, arrow, -1.0)]]
     };
-    if plain || (pencil.is_clean() && solid) {
+    if pencil.is_clean() && solid {
         out.push(Prim::Line { points: line.flatten(dpr), color, width });
-        if !plain && arrow > 0.0 {
+        if arrow > 0.0 {
             out.extend(wings.into_iter().map(|points| Prim::Line { points, color, width }));
         }
         return Some(pts);

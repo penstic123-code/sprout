@@ -21,7 +21,7 @@ pub fn step(zoom: f64, bounds: &[f64], hysteresis: f64, prev: usize) -> usize {
 mod tests {
     use super::*;
 
-    const RULE: LodRule = LodRule { dot_to_label: 0.3, label_to_card: 0.6, hysteresis: 0.05 };
+    const RULE: LodRule = LodRule { label_to_card: 0.6, hysteresis: 0.05 };
 
     #[test]
     fn two_levels_with_hysteresis() {

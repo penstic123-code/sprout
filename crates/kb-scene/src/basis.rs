@@ -53,7 +53,7 @@ fn colors(tree: &Tree, theme: &Theme) -> Colors {
     let n = rule.tints.len().max(1);
     let tinted = |r: &TreeRole, k: usize| {
         let one = |p: &NodePatch| NodePatch { tint: rule.tints.get(k).cloned(), ..p.clone() };
-        TreeRole { dot: one(&r.dot), label: one(&r.label), card: one(&r.card) }
+        TreeRole { label: one(&r.label), card: one(&r.card) }
     };
     let roles = std::iter::once(rule.root.clone()).chain((0..n).flat_map(|k| [tinted(&rule.branch, k), tinted(&rule.leaf, k)])).collect();
     let slot = |role: &Role| match *role {

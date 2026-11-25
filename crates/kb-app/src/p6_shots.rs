@@ -59,7 +59,7 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
         // 聚焦：前、中途、后；退出的中途；两层。
         let half = theme.transition("focus").ms as f64 / 2000.0;
         let mut spot = Spotlight::default();
-        spot.enter(center.id, snap, &theme);
+        spot.enter(center.id, snap, &theme, (None, crate::vault::default_space()));
         spot.wait();
         let v = at(size, 0.45);
         s.shoot_with(&format!("{tag}-focus-before"), snap, &theme, &[(v, pick(&picked, None), 0.0)]);
@@ -71,7 +71,7 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
         s.shoot_with(&format!("{tag}-focus-after"), snap, &theme, &back);
         let mut two = Spotlight::default();
         two.depth = 2;
-        two.enter(center.id, snap, &theme);
+        two.enter(center.id, snap, &theme, (None, crate::vault::default_space()));
         two.wait();
         let v2 = at(size, 0.45);
         let steps = [(v2, pick(&picked, None), 0.0), (v2, pick(&picked, two.view()), 1.0), (v2, pick(&picked, two.view()), 3.0)];
@@ -97,7 +97,7 @@ fn search(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, size: (u32, u32,
     hits.sort_by(|a, b| a.1.cmp(&b.1));
     bar.search.found("学习".into(), hits);
     let v = s.view(size, 0.5);
-    let mut board = kb_scene::Board::new(theme, v.zoom, crate::vault::space(None));
+    let mut board = kb_scene::Board::new(theme, v.zoom, crate::vault::default_space());
     let mut list = board.frame(snap, &v, theme, &plain(None), 0.0).list;
     let input = Input::default();
     let dpr = size.2 as f32;
