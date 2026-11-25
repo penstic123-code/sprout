@@ -56,6 +56,14 @@ pub fn from_layers(layers: &[&str]) -> Result<Theme, String> {
     resolve(&mut value, &tokens)?;
     let mut theme: Theme = value.try_into().map_err(|e: toml::de::Error| e.to_string())?;
     theme.tokens = tokens;
+    // 功能的小图标并进它的 card 覆盖（最后一层功能字段，盖在皮肤上）：画的时候和别的样式字段走同一条路。
+    for (name, kind) in &mut theme.kind {
+        let Some(d) = kind.doodle.clone() else { continue };
+        if !theme.doodle.contains_key(&d) {
+            return Err(format!("{name} 的小图标 {d} 不存在"));
+        }
+        kind.card.get_or_insert_with(Default::default).doodle.get_or_insert(d);
+    }
     // 皮肤名写错就退回 card，所以 card 必须在；功能的默认皮肤也必须存在。
     for (name, kind) in theme.kind.iter().map(|(n, k)| (n.as_str(), k.skin.as_str())).chain([("card", "card")]) {
         if !theme.skin.contains_key(kind) {

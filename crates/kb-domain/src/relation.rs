@@ -19,6 +19,11 @@ pub enum RelationKind {
 }
 
 impl RelationKind {
+    /// 树形结构（包含、空间父级）：线很密、成层，走折线；其余（引用、语义关系）稀疏，可以画成弧线。
+    pub fn is_structure(&self) -> bool {
+        matches!(self, Self::Contains | Self::SpatialParent)
+    }
+
     /// 主题里 `[edge.<名>]` 用的名字。
     pub fn theme_key(&self) -> &'static str {
         match self {

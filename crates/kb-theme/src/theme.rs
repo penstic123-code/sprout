@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use serde::Deserialize;
 
-use crate::{Cx, Field, LabelPatch, LabelStyle, NodePatch, NodeStyle, Rgba};
+use crate::{ColorRef, Cx, Field, LabelPatch, LabelStyle, NodePatch, NodeStyle, Rgba};
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -47,6 +47,36 @@ pub struct Theme {
     /// [deco.<名>]：贴纸配方。
     #[serde(default)]
     pub deco: HashMap<String, crate::Deco>,
+    /// [doodle.<名>]：线描小图标（卡片的功能图标、界面图标、闪光……），加载时已压平。
+    #[serde(default)]
+    pub doodle: crate::Doodles,
+    /// [frame]：展开的枢纽框（嵌套空间包也读它）。
+    pub frame: Frame,
+}
+
+/// [frame]：手画虚线圆角框，名字是跨在左上角边线上的彩色胶囊。dash 是 [实, 空]；label.fill 写 "@mid" 之类，取所在区域的色板。
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Frame {
+    pub radius: f32,
+    pub dash: [f32; 2],
+    pub stroke: FrameStroke,
+    pub label: FrameLabel,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FrameStroke {
+    pub color: Rgba,
+    pub width: f32,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FrameLabel {
+    pub fill: ColorRef,
+    pub font: String,
+    pub size: f32,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -140,13 +170,16 @@ pub struct Pencil {
     pub overshoot: f32,
     /// 沿线取样的间距。
     pub step: f32,
+    /// 起笔、收笔变细的比例：0 不收，1 收到尖。闭合形状和虚线的每一段也是"一笔"。
+    #[serde(default)]
+    pub taper: f32,
     /// 颗粒：线条透明度乘一张平铺的噪声，0 没有，1 最淡处透明。
     pub grain: f32,
 }
 
 impl Pencil {
     pub fn is_clean(&self) -> bool {
-        self.passes <= 1.0 && self.jitter == 0.0 && self.width_var == 0.0 && self.overshoot == 0.0
+        self.passes <= 1.0 && self.jitter == 0.0 && self.width_var == 0.0 && self.overshoot == 0.0 && self.taper == 0.0
     }
 }
 
@@ -197,6 +230,9 @@ impl<T> Levels<T> {
 #[serde(deny_unknown_fields)]
 pub struct Kind {
     pub name: Option<String>,
+    /// 卡片右上角的线描小图标名（[doodle.*]）；加载时并进这个功能的 card 覆盖里的 doodle 字段。
+    #[serde(default)]
+    pub doodle: Option<String>,
     pub skin: String,
     #[serde(default)]
     pub dot: Option<NodePatch>,
@@ -235,6 +271,12 @@ pub enum Decor {
     Band,
     Gutter,
     QuoteMark,
+    /// 标题下一笔荧光笔（@mid）。
+    Highlight,
+    /// 右上角线描小图标（样式 doodle）。
+    Doodle,
+    /// 卡旁边两三颗四角星。
+    Sparkle,
     /// 每种皮肤都带（样式 tape 颜色透明就看不见），写不写都行。
     Tape,
 }
@@ -360,6 +402,15 @@ pub struct Edges {
     /// 折线拐角的圆角半径、拐弯处离终点多远（世界单位，跟着缩放）。
     pub corner: f32,
     pub stub: f32,
+    /// 稀疏的连线走手画弧线：弯曲程度（0 = 折线）。树形结构（contains、spatial_parent）仍走折线。
+    #[serde(default)]
+    pub curve: f32,
+    /// 箭头画成两笔张开的线，而不是实心三角的轮廓。
+    #[serde(default)]
+    pub arrow_open: bool,
+    /// 连线上的小字（聚合条数）的字体；空 = 全局字体。
+    #[serde(default)]
+    pub note_font: String,
     pub bundle: Bundle,
     /// [edge.status.<名>]：关系状态（suggested……）盖在类型样式上的差异；confirmed 不用写。
     #[serde(default)]

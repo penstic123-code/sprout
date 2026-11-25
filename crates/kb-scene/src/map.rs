@@ -167,6 +167,7 @@ fn paint(out: &mut Vec<Prim>, name: &str, s: &LabelStyle, r: Rect, dpr: f32) {
             align: Align::Start,
             color,
             scale: dpr,
+            turn: 0.0,
         }));
         x += (w + s.tracking) * dpr;
     }

@@ -2,7 +2,7 @@
 //! 区别全在样式数值里（尺寸、圆角、band 从 0 长出来……），所以级别之间的过渡就是原地的数值变化（design/visual.md）。
 //! 主体永远是标准圆角矩形（圆角超过短边一半就是胶囊或圆），装饰在上面加东西。和实验室 lab/node.js 一一对应。
 
-use kb_theme::{Align as SkinAlign, Decor, NodeStyle, Part, Pencil, Skin, TextStyle};
+use kb_theme::{Align as SkinAlign, Decor, Doodles, NodeStyle, Part, Pencil, Skin, TextStyle};
 
 use crate::{
     content::Content,
@@ -27,6 +27,7 @@ pub struct NodeView<'a> {
     pub font: &'a str,
     pub font_mono: &'a str,
     pub pencil: &'a Pencil,
+    pub doodles: &'a Doodles,
     /// 套色错位（屏幕像素）。
     pub misregister: [f32; 2],
     pub seed: u64,
@@ -86,7 +87,20 @@ impl NodeView<'_> {
         }
     }
 
+    /// 画出来；整张卡歪着贴（样式 tilt）时，这一张的图元画完再整体转一下。
     pub fn paint(&self, out: &mut Vec<Prim>) {
+        let start = out.len();
+        self.paint_upright(out);
+        let tilt = self.style.tilt;
+        if tilt != 0.0 {
+            // 正负按卡片 id 定，缩放拖动时不变。
+            let sign = if self.seed & 1 == 1 { 1.0 } else { -1.0 };
+            let [x0, y0, x1, y1] = self.rect();
+            crate::turn::rotate(&mut out[start..], [(x0 + x1) / 2.0, (y0 + y1) / 2.0], (tilt * sign).to_radians(), self.dpr);
+        }
+    }
+
+    fn paint_upright(&self, out: &mut Vec<Prim>) {
         let s = self.style;
         let (u, k) = (self.unit(), self.unit() * s.scale);
         let outer = self.rect();
@@ -117,6 +131,7 @@ impl NodeView<'_> {
             anchor: self.center,
             font: self.font,
             font_mono: self.font_mono,
+            doodles: self.doodles,
             dry: false,
         };
         let info = Info { content: self.content, kind_name: self.kind_name };
@@ -135,6 +150,7 @@ impl NodeView<'_> {
             area = d.area(area, &b);
         }
         let claimed: Vec<Part> = decors.iter().flat_map(|d| d.claims(&b).iter().copied()).collect();
-        slots::layout(&mut p, s, self.skin, self.content, self.kind_name, area, &claimed);
+        let mark = |p: &mut Painter, line: Rect| decors.iter().for_each(|d| d.title_mark(p, &b, s, line));
+        slots::layout(&mut p, s, self.skin, self.content, self.kind_name, area, &claimed, &mark);
     }
 }

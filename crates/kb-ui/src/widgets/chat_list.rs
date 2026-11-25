@@ -263,6 +263,7 @@ impl Ui<'_> {
                     align: Align::Start,
                     color,
                     scale: d,
+                    turn: 0.0,
                 }));
             }
         }

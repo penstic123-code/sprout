@@ -57,20 +57,23 @@ impl Ui<'_> {
             align,
             color,
             scale: d,
+            turn: 0.0,
         }));
     }
 
-    /// 图标画在 rect 正中；大小和线宽取主题 [ui.icon]，颜色由所属控件给（跟着文字色走）。
+    /// 图标画在 rect 正中：主题 [doodle.<名>] 里的线描小图标，和卡片同一支笔；大小和线宽取主题 [ui.icon]，颜色由所属控件给（跟着文字色走，
+    /// 实心墨块上就是挖白的图标）。名字不在主题里就不画。
     pub(crate) fn draw_icon(&mut self, icon: Icon, rect: Rect, color: Color) {
+        let name = icon.doodle();
+        let Some(doodle) = self.theme.doodle.get(name) else { return };
         let spec = self.theme.ui_style("icon", &[]);
         let d = self.dpr;
         let [cx, cy] = geom::center(rect);
-        let [w, h] = spec.size.map(|v| v * d);
-        let at = |p: Point| [cx - w / 2.0 + p[0] * w, cy - h / 2.0 + p[1] * h];
-        let width = spec.stroke.width * d;
-        for line in icon.strokes() {
-            self.sink().push(Prim::Line { points: line.into_iter().map(at).collect(), color, width });
-        }
+        let size = spec.size[0] * d;
+        let ink = kb_scene::doodle::Ink { ink: color, paper: color, tint: None, width: spec.stroke.width * d };
+        let seed = name.bytes().fold(0, |h, b| kb_scene::noise::hash(h ^ b as u64));
+        let theme = self.theme;
+        kb_scene::doodle::paint(self.sink(), doodle, [cx - size / 2.0, cy - size / 2.0], size, &ink, &theme.pencil, d, d, seed);
     }
 
     /// 和 draw_icon 一样摆在图标框里，只是折线来自数据（主题里画笔、贴纸自带的图标）。

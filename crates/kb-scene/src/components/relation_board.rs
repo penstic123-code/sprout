@@ -21,7 +21,7 @@ use crate::{
     components::{BuildCx, Component},
     content::Content,
     draw::{Align, Prim, Rect},
-    edge::{self, End},
+    edge::{self, End, Route},
     node::NodeView,
     painter::Painter,
     path,
@@ -127,7 +127,7 @@ fn place(rb: &RelationBoard, cx: &BuildCx, pill: [f32; 2], scale: f32) -> (Vec<P
 fn painter<'a>(out: &'a mut Vec<Prim>, cx: &'a BuildCx) -> Painter<'a> {
     let (r, g) = (cx.rect, &cx.theme.global);
     let opacity = cx.theme.component_style(relation_board::KIND, "").opacity;
-    Painter { out, k: cx.k, dpr: cx.dpr, pencil: &cx.theme.pencil, seed: cx.seed, opacity, anchor: [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0], font: &g.font, font_mono: &g.font_mono, dry: false }
+    Painter { out, k: cx.k, dpr: cx.dpr, pencil: &cx.theme.pencil, seed: cx.seed, opacity, anchor: [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0], font: &g.font, font_mono: &g.font_mono, doodles: &cx.theme.doodle, dry: false }
 }
 
 /// 胶囊的皮肤覆盖：复用卡片皮肤 pill。
@@ -167,7 +167,7 @@ impl Component for RelationBoardCard {
         let end = |key: &str| rb.nodes.iter().position(|n| n.key == key).map(|i| End { at: placed[i].center, rect: placed[i].rect, opacity: st.opacity });
         for l in &rb.links {
             let (Some(a), Some(b), Some(style)) = (end(&l.from), end(&l.to), theme.edge.style("semantic", Some(&l.kind))) else { continue };
-            let Some(path) = edge::paint(out, &a, &b, style, &theme.pencil, zoom, cx.dpr, cx.seed, false, theme.edge.corner * k, theme.edge.stub * k) else { continue };
+            let Some(path) = edge::paint(out, &a, &b, style, &theme.pencil, zoom, cx.dpr, cx.seed, false, Route { corner: theme.edge.corner * k, stub: theme.edge.stub * k, curve: 0.0, open: theme.edge.arrow_open }) else { continue };
             // 关系类型写在折线中间那一段的中点、线的上面一点。
             let i = (path.len() - 1) / 2;
             let mid = [(path[i][0] + path[i + 1][0]) / 2.0, (path[i][1] + path[i + 1][1]) / 2.0];
@@ -189,6 +189,7 @@ impl Component for RelationBoardCard {
                 font: &g.font,
                 font_mono: &g.font_mono,
                 pencil: &theme.pencil,
+                doodles: &theme.doodle,
                 misregister: g.misregister,
                 seed: cx.seed.wrapping_add(i as u64 + 1),
                 editing: false,

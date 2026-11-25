@@ -7,6 +7,7 @@ pub mod budget;
 pub mod components;
 pub mod content;
 pub mod cull;
+pub mod doodle;
 pub mod draw;
 pub mod edge;
 pub mod edge_hit;
@@ -26,6 +27,7 @@ pub mod route;
 pub mod skins;
 pub mod slots;
 pub mod tree;
+pub mod turn;
 pub mod ui;
 pub mod viewport;
 
