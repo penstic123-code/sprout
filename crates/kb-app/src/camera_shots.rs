@@ -41,6 +41,38 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
         run.escape();
         run.shoot(&mut s, &format!("{tag}-esc"));
     }
+    ink_in_frame(snap, &theme, first, dir);
+}
+
+/// 框里画的笔迹（design/space-build.md 墨迹层）：笔迹存成框的局部坐标，进框后画在卡旁边、框外根空间看到的是缩在框里的同一笔。
+/// 一笔圈住第一个子项（跟着卡），一笔波浪线在它下面；进框一张、退回根空间放大到框展开一张。
+fn ink_in_frame(snap: &Arc<Snapshot>, theme: &Theme, frame: Id, dir: &Path) {
+    use kb_domain::Stroke;
+    let kid = snap.instances.iter().find(|i| i.parent == Some(frame)).expect("框里有子项");
+    let [w, h] = kid.size.unwrap_or(crate::vault::default_space().geometry.slot);
+    let [x, y] = kid.pos;
+    let ring: Vec<[f64; 3]> = (0..=48).map(|k| k as f64 / 48.0 * std::f64::consts::TAU * 1.04).map(|t| [x + w * 0.75 * t.cos(), y + h * 0.75 * t.sin(), 1.0]).collect();
+    let wave: Vec<[f64; 3]> = (0..=40).map(|k| k as f64 / 40.0).map(|t| [x - w * 0.7 + t * w * 1.4, y + h * 0.85 + 8.0 * (t * 12.0).sin(), 1.0]).collect();
+    let mut with = (**snap).clone();
+    with.rev += 1;
+    for (n, (points, members)) in [(ring, vec![kid.id]), (wave, vec![])].into_iter().enumerate() {
+        let anchor = (!members.is_empty()).then_some([x, y, x, y]);
+        let s = Stroke { parent: Some(frame), members, anchor, ..Stroke::new(Id(900 + n as u128), kid.region, "pen", points) };
+        with.strokes.insert(s.id, s);
+    }
+    let with = Arc::new(with);
+    let cull = Arc::new(Job { key: (theme.version, with.rev), snap: with.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space() }.run());
+    let mut s = Shooter::new(&with, dir);
+    for size in SIZES {
+        let mut run = Run::new(theme, &cull, size);
+        let tag = format!("{}x{}", size.0, size.1);
+        run.fly_in(frame);
+        run.shoot(&mut s, &format!("{tag}-ink-in"));
+        run.escape();
+        run.view.zoom = 0.3;
+        run.view.center_on(cull.spaces.pos_in(&with, cull.spaces.at[&frame], 0));
+        run.shoot(&mut s, &format!("{tag}-ink-out"));
+    }
 }
 
 /// 一个窗口里的一串操作：白板、相机、面包屑、时间。

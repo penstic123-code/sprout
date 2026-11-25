@@ -17,7 +17,7 @@
 | P7 草稿、每日整理、MCP | 包 ① 已合 cacd81a，包 ② 已合 d0daaed、33a5689，包 ③ 已合 c7700a5 |
 | P7b 自动整理 | 包 ① 已合 e24806d，包 ②③④ 已合 062db16（合并 6afd6d8） |
 | P9 借鉴 MarginNote | 包 ① 聊天栏部分已合 758b96c（白板卡片里的链接待做），其余未开始 |
-| P10 嵌套空间和枢纽 | ① 网页样张已合（含看图后的 5 项修改），多层枢纽算法已合，中心卡枢纽和最上层数量已调（见 review/2026-11-24-pivot-tune.md）；进软件的施工方案已定（design/space-build.md），② 框内坐标已合，③ 两层裁剪和框已合 86d272b（perf-gate 待空闲机器），④ 进出框和面包屑已合 c6aa06d，⑨ 已合，⑤–⑧ 未开始 |
+| P10 嵌套空间和枢纽 | ① 网页样张已合（含看图后的 5 项修改），多层枢纽算法已合，中心卡枢纽和最上层数量已调（见 review/2026-11-24-pivot-tune.md）；进软件的施工方案已定（design/space-build.md），② 框内坐标已合，③ 两层裁剪和框已合 86d272b（perf-gate 待空闲机器），④ 进出框和面包屑已合 c6aa06d，⑨ 已合，⑧ 已做待合，⑤–⑦ 未开始 |
 | P11 侧边导航和编辑页 | ① 网页样张已合，待负责人看样 |
 | 视觉语言改版 | 已合（分支 vis2，规则见 [design/visual-language.md](design/visual-language.md)）：全线描、白纸墨线淡彩、四种形式、标题字体 PB Hand；旧皮肤和 chalk / kraft / riso 风格已退役留档（`assets/theme/retired/`）。线描手账已是默认（已合 sketchrs）：收笔变细、手画弧线连线、线描小图标、荧光笔、胶带、便签微歪；旧默认留作 `retired/styles/plain.toml` |
 | P11b 目录 + 卡片流页 | 设计已定 |
@@ -182,6 +182,7 @@
 - 目标：笔迹、组件的 JSON 加可选 `parent`（为空 = 根空间，旧数据照读），坐标是那个空间的局部坐标；在框里画的、放的写当前空间；墨迹层、组件层只画当前两层。
 - 可改：`crates/kb-domain/src/{stroke.rs, component.rs}`；`crates/kb-command/src/commands/draw.rs`；`crates/kb-scene/src/ink/*`，`board.rs` 一处；`kb-app/src/sketch.rs`。
 - 事实：`Stroke` 在 `kb-domain/src/stroke.rs:10`、`Component` 在 `component.rs:10`（都带 `region`、世界坐标）；跟卡笔迹现在按 `cull.at` 查全部实例（`board.rs:343`），改成按 `Spaces` 查。
+- 状态（2026-11-25，分支 p10-8）：已做。`Stroke` / `Component` 加可选 `parent`（框的实例 id，空 = 根空间，旧数据照读），坐标是那个空间的局部坐标；`draw` 加 `parent` 参数（连卡的取卡所在空间）；手绘抬笔存当前空间（`Sketcher::release` 带 `camera.here()`），圈住的卡只算同一空间的；墨迹层、组件层按 `space::Shown`（当前空间加展开的框）用 kb-layout 的 `convert` 换到当前空间，别处不画。组件命令（进度、关系白板）仍建在根空间，没有 `parent` 参数。截图 `shots/p10-8/`；测试 `kb-cli/tests/nest.rs`。
 
 **⑨ 整理时提议拆分过大的框**（Sonnet，依赖 ②）
 - 目标：一个框里的东西超过 `[pivot] frame` 太多时，整理照 organize.md 待确认提出拆分（多层枢纽算法已会在子图上再分，这里只把结果接成提议）。

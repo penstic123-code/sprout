@@ -28,7 +28,7 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
     let b = snap.instances.iter().filter(|j| j.id != a.id && j.region == a.region).min_by(|x, y| d(x.pos, a.pos).total_cmp(&d(y.pos, a.pos))).expect("还有一张卡");
     let mut s0 = Snapshot::clone(snap);
     let id = |n: u64| Id(((a.id.0 >> 64) << 64) | (0xF00D_0000 + n as u128));
-    let progress = |n: u64, dx: f64, dy: f64, p: Progress| Component { id: id(n), kind: "progress".into(), region: a.region, pos: [a.pos[0] + dx, a.pos[1] + dy], data: serde_json::to_string(&p).unwrap() };
+    let progress = |n: u64, dx: f64, dy: f64, p: Progress| Component { id: id(n), kind: "progress".into(), region: a.region, parent: None, pos: [a.pos[0] + dx, a.pos[1] + dy], data: serde_json::to_string(&p).unwrap() };
     let ev = |kind, note: &str, state| vec![Evidence { kind, note: note.into(), message: None, state }];
     let learn = Progress { title: "学习进度".into(), track: Track::Learning, state: State::Practicing, done: Some(2), total: Some(5), evidence: ev(Proof::SelfReport, "做完了两节练习", State::Practicing) };
     let ask = Progress { title: "反向传播".into(), track: Track::Learning, state: State::Questioning, done: None, total: None, evidence: ev(Proof::Message, "链式法则那里还是没懂", State::Questioning) };
@@ -48,7 +48,7 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
         [c[0] + r * 1.15 * w * ang.cos(), c[1] + r * 0.75 * w * ang.sin(), 0.6 + 0.4 * (t * 3.0).sin().abs()]
     }).collect());
     let at = |i: &kb_domain::Instance| i.pos;
-    let members = if follow::closed(&ring, st.close as f64) { follow::enclosed(&s0, &ring, &at) } else { Vec::new() };
+    let members = if follow::closed(&ring, st.close as f64) { follow::enclosed(&s0, None, &ring, &at) } else { Vec::new() };
     assert!(!members.is_empty(), "截图的圈应该圈住卡");
     let centers: Vec<[f64; 3]> = members.iter().filter_map(|m| s0.instances.iter().find(|i| i.id == *m)).map(|i| [i.pos[0], i.pos[1], 0.0]).collect();
     let anchor = Some(follow::bounds(&centers));

@@ -10,9 +10,12 @@ use crate::Id;
 pub struct Stroke {
     pub id: Id,
     pub region: Id,
+    /// 画在哪个空间（框的实例 id）；空 = 根空间，旧数据没有这个字段也读成根空间。points 和 anchor 是那个空间的局部坐标。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<Id>,
     /// 画笔名（主题 [brush.<名>]）。旧库里的 "pen"、"highlighter" 正好是两种画笔的名字。
     pub tool: String,
-    /// [x, y, 压力 0–1]，世界坐标。贴纸只有两点：贴纸横轴的起点和终点。
+    /// [x, y, 压力 0–1]，所在空间的局部坐标。贴纸只有两点：贴纸横轴的起点和终点。
     pub points: Vec<[f64; 3]>,
     /// 色板名（取它的线色）；不写用画笔自己的颜色。存名字不存颜色，换调色板时跟着变。
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -43,6 +46,6 @@ fn is_false(b: &bool) -> bool {
 impl Stroke {
     /// 只有必填项的空间笔迹；其余字段按需改。
     pub fn new(id: Id, region: Id, tool: &str, points: Vec<[f64; 3]>) -> Stroke {
-        Stroke { id, region, tool: tool.into(), points, color: None, arrow: false, label: None, deco: None, members: Vec::new(), anchor: None, fit: false }
+        Stroke { id, region, parent: None, tool: tool.into(), points, color: None, arrow: false, label: None, deco: None, members: Vec::new(), anchor: None, fit: false }
     }
 }

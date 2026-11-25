@@ -81,7 +81,7 @@ impl Command for UpdateRelationBoard {
                 let rb = RelationBoard { title: a.title.clone().ok_or("新建关系白板要给 title")?, layout: relation_board::LAYOUTS[0].into(), nodes: Vec::new(), links: Vec::new() };
                 // 没给位置就放在区域的左上角：用户之后自己拖。
                 let pos = a.pos.unwrap_or([region.bounds[0], region.bounds[1]]);
-                (Component { id: new_id(), kind: relation_board::KIND.into(), region: region.id, pos, data: String::new() }, rb)
+                (Component { id: new_id(), kind: relation_board::KIND.into(), region: region.id, parent: None, pos, data: String::new() }, rb)
             }
         };
         if let Some(t) = a.title.filter(|_| before.is_some()) {

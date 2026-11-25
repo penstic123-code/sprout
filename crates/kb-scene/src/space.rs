@@ -185,6 +185,11 @@ impl Spaces {
         k
     }
 
+    /// 空间 `from` 的局部点 → 空间 `to` 的局部坐标（None = 根空间）。和命令层放卡用的是 kb-layout 的同一个函数。
+    pub fn convert(&self, from: Option<Id>, to: Option<Id>, p: [f64; 2]) -> [f64; 2] {
+        self.layout.convert(from, to, p)
+    }
+
     /// 合并连线和真实的线：每条关系两头取节点的第一个实例，往上找两边最近的共同空间；
     /// 两头都是那个空间的直接子项就是真实的线，否则在那里合成（子项, 子项）一条。一头是另一头的祖先（框和它里面的卡）不画：放进框就表示属于。
     fn connect(&mut self, snap: &Snapshot, theme: &Theme) {
@@ -264,4 +269,31 @@ fn tint(theme: &Theme, basis: &Basis, snap: &Snapshot, k: usize, items: &[Item])
 /// 卡片级标题的字号：全局 [node.card] 合并出来的。
 fn card_title(theme: &Theme) -> f32 {
     theme.resolve(std::iter::once(theme.node.get(Lod::Card))).title.size
+}
+
+/// 这一帧看得见的空间：当前空间和展开的框（两层）。笔迹、组件按自己的 `parent` 查这里：
+/// 看得见的就换算到当前空间的坐标，别处的不画。
+pub struct Shown<'a> {
+    sp: &'a Spaces,
+    /// 第一个是当前空间。
+    pub frames: Vec<Option<Id>>,
+}
+
+impl<'a> Shown<'a> {
+    pub fn new(sp: &'a Spaces, cur: Option<Id>, open: impl Iterator<Item = Id>) -> Shown<'a> {
+        let mut frames = vec![cur];
+        frames.extend(open.map(Some));
+        Shown { sp, frames }
+    }
+
+    /// `parent` 空间里的点 → 当前空间的坐标；这个空间这一帧没展开就是 None。
+    pub fn to_cur(&self, parent: Option<Id>, p: [f64; 2]) -> Option<[f64; 2]> {
+        self.frames.contains(&parent).then(|| self.sp.convert(parent, self.frames[0], p))
+    }
+
+    /// `parent` 空间里一个单位在当前空间里多大。
+    pub fn scale(&self, parent: Option<Id>) -> f64 {
+        let (o, x) = (self.sp.convert(parent, self.frames[0], [0.0; 2]), self.sp.convert(parent, self.frames[0], [1.0, 0.0]));
+        x[0] - o[0]
+    }
 }

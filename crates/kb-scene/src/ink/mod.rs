@@ -7,30 +7,36 @@ pub mod index;
 pub mod paint;
 pub mod snap;
 
+use std::borrow::Cow;
+
 use kb_domain::{Id, Snapshot, Stroke};
 use kb_theme::Theme;
 
 use crate::{
     draw::{Point, Prim},
     pencil::Pen,
+    space::Shown,
     ui::{InkTool, Sketch},
     viewport::Viewport,
 };
 
 #[derive(Default)]
 pub struct Layer {
-    /// 索引按快照版本缓存。
-    key: Option<u64>,
+    /// 索引按（快照版本、看得见的空间）缓存。
+    key: Option<(u64, Vec<Option<Id>>)>,
     index: index::Index,
 }
 
 impl Layer {
     /// 画全部笔迹和正在画的一笔。`at` 给实例现在的卡片矩形（世界坐标，拖动预览时和快照不同）：跟着卡的笔迹按它走。
-    pub fn frame(&mut self, snap: &Snapshot, view: &Viewport, theme: &Theme, sketch: Option<&Sketch>, at: &dyn Fn(Id) -> Option<[f64; 4]>, out: &mut Vec<Prim>) {
-        if self.key != Some(snap.rev) {
-            let placed: Vec<(Id, Vec<[f64; 3]>)> = snap.strokes.values().map(|s| (s.id, follow::place(s, at))).collect();
+    pub fn frame(&mut self, snap: &Snapshot, view: &Viewport, theme: &Theme, sketch: Option<&Sketch>, shown: &Shown, at: &dyn Fn(Id) -> Option<[f64; 4]>, out: &mut Vec<Prim>) {
+        // 笔迹按自己的空间存局部坐标；这一帧看得见的换算到当前空间，别处的不进索引、不画。
+        let strokes: Vec<Cow<Stroke>> = snap.strokes.values().filter_map(|s| local(s, shown)).collect();
+        let key = (snap.rev, shown.frames.clone());
+        if self.key.as_ref() != Some(&key) {
+            let placed: Vec<(Id, Vec<[f64; 3]>)> = strokes.iter().map(|s| (s.id, follow::place(s, at))).collect();
             self.index = index::Index::new(placed.iter().map(|(id, p)| (*id, p.as_slice())));
-            self.key = Some(snap.rev);
+            self.key = Some(key);
         }
         let tl = view.to_world([0.0, 0.0]);
         let br = view.to_world(view.size);
@@ -40,7 +46,7 @@ impl Layer {
         // 压在下面的画笔（荧光笔、水彩）先画。跟着卡的笔迹位置会变，不靠缓存的索引剔除。
         let under = |s: &Stroke| s.deco.is_none() && paint::brush(theme, &s.tool).under;
         for low in [true, false] {
-            for s in snap.strokes.values().filter(|s| under(s) == low && (!s.members.is_empty() || seen.binary_search(&s.id).is_ok())) {
+            for s in strokes.iter().filter(|s| under(s) == low && (!s.members.is_empty() || seen.binary_search(&s.id).is_ok())) {
                 paint::stroke(out, s, &follow::place(s, at), theme, view, fade(&s.id));
             }
         }
@@ -70,4 +76,24 @@ impl Layer {
     pub fn near(&self, p: [f64; 2], r: f64) -> Vec<Id> {
         self.index.near(p, r)
     }
+}
+
+/// 笔迹换算到当前空间（点和参照框一起，换算是平移加缩放，九宫格映射照样成立）；在当前空间的原样借用，没展开的空间是 None。
+fn local<'s>(s: &'s Stroke, shown: &Shown) -> Option<Cow<'s, Stroke>> {
+    if s.parent == shown.frames[0] {
+        return Some(Cow::Borrowed(s));
+    }
+    if !shown.frames.contains(&s.parent) {
+        return None;
+    }
+    let mut c = s.clone();
+    for p in &mut c.points {
+        let q = shown.to_cur(s.parent, [p[0], p[1]])?;
+        (p[0], p[1]) = (q[0], q[1]);
+    }
+    if let Some(a) = &mut c.anchor {
+        let (lo, hi) = (shown.to_cur(s.parent, [a[0], a[1]])?, shown.to_cur(s.parent, [a[2], a[3]])?);
+        *a = [lo[0], lo[1], hi[0], hi[1]];
+    }
+    Some(Cow::Owned(c))
 }

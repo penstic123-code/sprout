@@ -35,6 +35,8 @@ fn strs(v: &'static [String]) -> Vec<&'static str> {
 #[derive(Deserialize)]
 struct Args {
     region: Option<String>,
+    /// 画在哪个空间（框的实例 id）；省略 = 根空间。点和 pos 是那个空间的局部坐标。连着卡画的，空间取自卡。
+    parent: Option<Id>,
     shape: Option<String>,
     brush: Option<String>,
     color: Option<String>,
@@ -78,6 +80,7 @@ impl Command for Draw {
                 ("points", array("点 [x, y] 或 [x, y, 压力 0–1]，世界坐标", xy)),
                 ("brush", one_of("画笔；可省略", &strs(&draw_names().brushes))),
                 ("color", one_of("色板名；ink 即墨色，一般省略；颜色只在荧光笔、水彩和贴纸的平涂里", &[&["ink"], strs(&draw_names().colors).as_slice()].concat())),
+                ("parent", string("空间：框的实例 id；可省略，取根空间。points、pos 等坐标是那个空间里的坐标；连着卡画的取卡所在的空间")),
                 ("region", string("区域 id 或名字；可省略，取卡所在的区域")),
                 ("members", array("跟着的实例 id（手画的圈）", json!({ "type": "string", "description": "实例 id" }))),
                 ("arrow", json!({ "type": "boolean", "description": "末端画箭头" })),
@@ -205,6 +208,7 @@ impl Command for Draw {
             s.anchor = found.iter().map(|i| [i.pos[0], i.pos[1], i.pos[0], i.pos[1]]).reduce(union);
             s.members = found.iter().map(|i| i.id).collect();
         }
+        s.parent = cards.first().map_or(a.parent, |i| i.parent);
         let id = s.id;
         Ok(Plan::write(vec![Change::Stroke { before: None, after: Some(s) }], json!({ "stroke": id })))
     }

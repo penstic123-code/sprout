@@ -29,7 +29,7 @@ use crate::{
     node::NodeView,
     paper,
     pencil::Pen,
-    space::{Config, Spaces},
+    space::{Config, Shown, Spaces},
     ui::{EditBox, Ui},
     viewport::Viewport,
 };
@@ -470,11 +470,14 @@ impl Board {
 
         // 组件（进度……）和卡片画在同一层，样子来自主题 [component.<kind>]。
         self.pills.clear();
+        // 笔迹和组件只画当前空间和展开的框（两层）：各按自己的 parent 换算到当前空间。
+        let shown = Shown::new(sp, sp.frame_id(snap, cur), opened.iter().map(|&(c, _, _)| snap.instances[sp.items[c].inst].id));
         for c in snap.components.values() {
             let Some(kind) = components::find(&c.kind) else { continue };
-            let k = zoom as f32 * dpr;
+            let Some(pos) = shown.to_cur(c.parent, c.pos) else { continue };
+            let k = zoom as f32 * dpr * shown.scale(c.parent) as f32;
             let [w, h] = kind.size(theme).map(|v| v * k / 2.0);
-            let at = view.to_screen(c.pos).map(|v| v as f32);
+            let at = view.to_screen(pos).map(|v| v as f32);
             let rect = [at[0] - w, at[1] - h, at[0] + w, at[1] + h];
             if overlaps(rect, screen) {
                 let cx = BuildCx { theme, rect, k, dpr, seed: c.id.seed() };
@@ -495,7 +498,7 @@ impl Board {
             let s = sp.items[k].size;
             Some([c[0] - s[0] * z / 2.0, c[1] - s[1] * z / 2.0, c[0] + s[0] * z / 2.0, c[1] + s[1] * z / 2.0])
         };
-        self.ink.frame(snap, view, theme, ui.sketch, &member_at, &mut items);
+        self.ink.frame(snap, view, theme, ui.sketch, &shown, &member_at, &mut items);
 
         // ── 连线：当前空间和每个展开的框里的。两头都是这一帧画出来的矩形。
         let hovered_item = hovered.and_then(|id| sp.at.get(&id).copied());
