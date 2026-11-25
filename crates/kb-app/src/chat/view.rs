@@ -23,15 +23,14 @@ pub struct Fields {
     pub key: Option<Rect>,
 }
 
-/// 画整个聊天栏。返回 egui 输入框的位置；pane.hits 记下这一帧聊天栏占的地方（这些地方的鼠标不给白板）。
+/// 画整个聊天栏。返回 egui 输入框的位置；聊天栏占的地方登记进命中表（这些地方的鼠标不给白板）。
 pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f32, snap: &kb_domain::Snapshot, proposals: &[kb_scene::ui::Proposed], art: &mut dyn FnMut(usize, [f32; 2]) -> Option<std::sync::Arc<Vec<kb_scene::draw::Prim>>>) -> Fields {
     let part = |n: &str| theme.ui_style(n, &[]);
     let chat = part("chat");
     let side = [0.0, 0.0, chat.size[0] * d, win[1]];
     let mut fields = Fields::default();
-    pane.hits.clear();
 
-    let ChatPane { entries, session, sessions, turn, draft, folded, settings, history, ai, status, measure, latest, links, draft_rows, .. } = pane;
+    let ChatPane { entries, epoch, session, sessions, turn, draft, folded, settings, history, ai, status, measure, latest, links, draft_rows, .. } = pane;
     let busy = turn.is_some();
     let shell = ui.sidebar(id("side"), side, *folded, |ui, r| {
         let pad = chat.padding * d;
@@ -106,15 +105,15 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
                 Entry::Proposal { message, index, label } => ChatItem::Proposal { text: label, done: !proposals.iter().any(|p| p.key == (*message, *index)) },
             })
             .collect();
-        // 预览面板先摆：它在最上层，点它时不该落到下面的链接上。
+        // 预览面板在弹出层（kb-ui 登记它的矩形）：点它时落不到下面的链接上，和摆的先后无关。
         if let Some((title, body, from)) = links.preview(snap) {
             ui.link_preview(id("link-preview"), from, side, &title, &body, &mut *measure as &mut dyn Measure);
         }
         let find = |t: &str| links.find(t);
-        ui.chat_list(id("list"), list, &items, &kb_ui::Links { rev: links.print(), find: &find }, &mut *measure as &mut dyn Measure, art);
+        ui.chat_list(id("list"), list, &items, *epoch, &kb_ui::Links { rev: links.print(), find: &find }, &mut *measure as &mut dyn Measure, art);
     });
     if shell[2] > shell[0] {
-        pane.hits.push(shell);
+        ui.claim(shell);
     }
     if *folded {
         // 收起后：左上角一个展开按钮。
@@ -122,7 +121,7 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
         let m = chat.padding * d / 2.0;
         let r = [m, m, m + btn[0], m + btn[1]];
         ui.icon_button_as(id("unfold"), r, Icon::ChevronRight, "chat_tool_button", Flags::default());
-        pane.hits.push(r);
+        ui.claim(r);
     }
     fields
 }

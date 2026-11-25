@@ -69,7 +69,7 @@ fn hover(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, v: Viewport, size
     let dpr = size.2 as f32;
     let input = Input::default();
     let mut bar = EdgeBar::default();
-    let mut st = std::mem::take(&mut bar.ui);
+    let mut st = kb_ui::UiState::default();
     let mut ui = kb_ui::Ui::new(theme, &mut st, &input, dpr, 0.0);
     bar.frame(&mut ui, theme, &board, Some(cursor), dpr);
     list.items.extend(ui.finish().list.items);

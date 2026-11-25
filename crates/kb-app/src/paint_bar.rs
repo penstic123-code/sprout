@@ -2,7 +2,7 @@
 //! 下排皮肤小样（第一块"自动" = 清掉皮肤，再是 [paint] skins）。当前的那块下面一道细墨线；选中的几张不一样就不标。
 //! 框（装着别的卡的实例）不算：框的画法（frame.rs）现在不读实例覆盖，涂了看不出来，所以选区里的框跳过，只剩框就不出。
 //! 只摆控件、把点了什么变成改法（kb_theme::PatchEdit）；写库是 ops.rs 的 Restyle（合并进原有覆盖、一个 batch、一次撤销）。
-//! 和建议线按钮、提议框按钮共用同一份 kb-ui 状态和"鼠标在不在按钮上"的格子表（`EdgeBar::hits`），所以白板不会同时收到这一下。
+//! 和建议线按钮、提议框按钮摆在同一层（`layers::LINES`），占的地方登记进命中表，所以白板不会同时收到这一下。
 
 use std::collections::HashSet;
 
@@ -44,10 +44,6 @@ pub struct PaintBar {
 
 fn id(part: &str) -> UiId {
     UiId::new("paint_bar").part(part)
-}
-
-fn overlap(a: Rect, b: &Rect) -> bool {
-    a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]
 }
 
 /// 几个值都一样就是它，不一样（或一个都没有）就是 None。
@@ -100,10 +96,10 @@ impl PaintBar {
         &self.now.targets
     }
 
-    /// side：聊天栏占的宽；win：窗口大小；covered：这一帧已经摆好的工具条、顶栏占的格子（压在上面就换到选区上方，再不行不摆）。
-    /// selected 传空集就是这一帧不出（拖动、树状图、聚焦时）。摆出去的格子记进 hits（落在上面的鼠标不给白板）。
+    /// side：聊天栏占的宽；win：窗口大小。被更高的层（工具条、面包屑……）压着就换到选区上方，再不行不摆。
+    /// selected 传空集就是这一帧不出（拖动、树状图、聚焦时）。摆出去的底登记进命中表（落在上面的鼠标不给白板）。
     #[allow(clippy::too_many_arguments)]
-    pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, board: &Board, snap: &Snapshot, selected: &HashSet<Id>, d: f32, side: f32, win: [f32; 2], covered: &[&[Rect]], hits: &mut Vec<Rect>) {
+    pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, board: &Board, snap: &Snapshot, selected: &HashSet<Id>, d: f32, side: f32, win: [f32; 2]) {
         self.shown = false;
         if selected.is_empty() {
             return;
@@ -121,7 +117,7 @@ impl PaintBar {
         let h = chip[1] + mini[1] + pad * 3.0;
         // 选区下方居中；下面放不下（出窗口、压着工具条）就放上方。左右夹在白板露出来的部分里。
         let x0 = ((sel[0] + sel[2] - w) / 2.0).clamp(side + pad, (win[0] - w - pad).max(side + pad));
-        let blocked = |r: Rect| r[1] < 0.0 || r[3] > win[1] || covered.iter().any(|rs| rs.iter().any(|c| overlap(r, c)));
+        let blocked = |r: Rect| r[1] < 0.0 || r[3] > win[1] || ui.covered(r);
         let below = [x0, sel[3] + gap, x0 + w, sel[3] + gap + h];
         let above = [x0, sel[1] - gap - h, x0 + w, sel[1] - gap];
         let Some(back) = [below, above].into_iter().find(|r| !blocked(*r)) else { return };
@@ -144,7 +140,7 @@ impl PaintBar {
             let part = format!("skin:{}", name.map_or("", String::as_str));
             ui.skin_chip(id(&part), cell(k, skins, mini, y_skin), pic, on(now.skin.as_ref() == Some(&name.cloned())));
         }
-        hits.push(back);
+        ui.claim(back);
         self.shown = true;
     }
 

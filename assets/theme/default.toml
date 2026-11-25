@@ -886,7 +886,7 @@ edge    = { color = "$ring", width = "$w_hair", dash = [] }
 body    = { size = "$u_body", weight = 400, color = "$ink", opacity = 1, line_height = "$lh_body", max_lines = 1, font = "$font_serif" }
 opacity = 1
 scale   = 1
-# 工具调用：一行安静的无衬线小字，没有图标（doodle 空、大小 0）。
+# 工具调用：一行安静的无衬线小字，没有图标。
 # size[1] 是连着的工具行之间的距离；lead 是左边串起它们的竖线；padding 是字离竖线的距离。
 [ui.chat_tool]
 size    = [0, 2]
@@ -894,8 +894,6 @@ body    = { size = "$u_meta", weight = 400, color = "$ink3", opacity = 1, line_h
 stroke  = { color = "$ink", width = 0 }
 lead    = { color = "$hair", width = "$w_hair" }
 fill    = "$clear"
-doodle  = ""
-doodle_size = 0
 padding = "$s2"
 opacity = 1
 scale   = 1

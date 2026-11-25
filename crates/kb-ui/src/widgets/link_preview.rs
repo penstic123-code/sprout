@@ -1,16 +1,20 @@
 //! 标题自动链接点开后浮出的卡片预览：一块小面板，标题一行（可点：去白板上找这张卡），下面是正文开头几行。
-//! 画在最上层（弹出层）。点面板外面或按 Esc 发 Picked(id.part("away"), 0)，点标题发 Picked(id.part("title"), 0)；
+//! 画在最上层（弹出层，登记它的矩形：压着的东西点不到）。点面板外面或按 Esc 发 Picked(id.part("away"), 0)，点标题发 Picked(id.part("title"), 0)；
 //! 开不开由调用方持有。外观在主题 [ui.link_preview]：size[0] 宽、size[1] 标题和正文的间距、
 //! title / body 字样（body 的 max_lines = 最多几行）、悬停时标题变色写在 [ui.link_preview_hover]。
 
 use kb_scene::draw::{Align, Prim, Rect, Text};
 
-use crate::{Event, Flags, Id, Key, flow, geom, markdown::Mark, measure::Measure, paint::fade, ui::Ui};
+use crate::{Event, Flags, Id, Key, Layer, flow, geom, markdown::Mark, measure::Measure, paint::fade, ui::Ui};
 
 impl Ui<'_> {
     /// from 是被点的那段链接文字的位置，面板贴在它下面（放不下就放上面）；bounds 是面板不能越出的范围。物理像素。
     pub fn link_preview(&mut self, id: Id, from: Rect, bounds: Rect, title: &str, body: &str, m: &mut dyn Measure) {
-        let base = self.theme.ui_style("link_preview", &[]);
+        self.layer(Layer::POPUP, |ui| ui.preview(id, from, bounds, title, body, m));
+    }
+
+    fn preview(&mut self, id: Id, from: Rect, bounds: Rect, title: &str, body: &str, m: &mut dyn Measure) {
+        let base = self.look("link_preview", 0);
         let d = self.dpr;
         let font = crate::paint::font_of(&base.body, &self.theme.global.font).to_string();
         let pad = base.padding * d;
@@ -30,7 +34,7 @@ impl Ui<'_> {
         if (self.input.pressed && !inside) || self.input.key(Key::Escape) {
             self.emit(Event::Picked(id.part("away"), 0));
         }
-        self.in_popup = true;
+        self.claim(rect);
         self.draw_box(id, rect, &base);
         let head = [rect[0], rect[1], rect[2], rect[1] + pad + title_h];
         let tid = id.part("title");
@@ -56,7 +60,6 @@ impl Ui<'_> {
             }
             top += line_h;
         }
-        self.in_popup = false;
         if r.clicked {
             self.emit(Event::Picked(tid, 0));
         }

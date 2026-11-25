@@ -111,7 +111,7 @@ impl Ui<'_> {
     pub(crate) fn draw_icon(&mut self, icon: Icon, rect: Rect, color: Color) {
         let name = icon.doodle();
         let Some(doodle) = self.theme.doodle.get(name) else { return };
-        let spec = self.theme.ui_style("icon", &[]);
+        let spec = self.look("icon", 0);
         let d = self.dpr;
         let [cx, cy] = geom::center(rect);
         let size = spec.size[0] * d;
@@ -123,7 +123,7 @@ impl Ui<'_> {
 
     /// 和 draw_icon 一样摆在图标框里，只是折线来自数据（主题里画笔、贴纸自带的图标）。
     pub(crate) fn draw_lines(&mut self, lines: &[Vec<Point>], rect: Rect, color: Color) {
-        let spec = self.theme.ui_style("icon", &[]);
+        let spec = self.look("icon", 0);
         let d = self.dpr;
         let [cx, cy] = geom::center(rect);
         let [w, h] = spec.size.map(|v| v * d);

@@ -7,7 +7,7 @@ use kb_scene::{
     ui::InkTool,
 };
 use kb_theme::{Deco, Theme};
-use kb_ui::{Event, Flags, Icon, Ui, UiState, id::Id as UiId};
+use kb_ui::{Event, Flags, Icon, Ui, id::Id as UiId};
 
 use crate::sketch::Sketcher;
 
@@ -26,9 +26,6 @@ pub enum Intent {
 
 #[derive(Default)]
 pub struct InkBar {
-    pub ui: UiState,
-    /// 上一帧占的地方（含弹出块）：落在这里的鼠标不给白板。
-    pub hit: Vec<Rect>,
     /// 弹出块开着：画笔或贴纸的。
     open: Option<InkTool>,
 }
@@ -43,12 +40,7 @@ fn deco_icon(d: &Deco) -> Vec<Vec<Point>> {
 }
 
 impl InkBar {
-    pub fn over(&self, p: [f64; 2]) -> bool {
-        let p = [p[0] as f32, p[1] as f32];
-        self.hit.iter().any(|r| p[0] >= r[0] && p[0] < r[2] && p[1] >= r[1] && p[1] < r[3])
-    }
-
-    /// left：白板区域的左边（聊天栏右边），win：窗口大小，d：dpr。整排在白板露出来的部分里水平居中。
+    /// left：白板区域的左边（聊天栏右边），win：窗口大小，d：dpr。整排在白板露出来的部分里水平居中；占的地方（含弹出块）登记进命中表。
     pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, left: f32, win: [f32; 2], d: f32, sk: &Sketcher) {
         let pad = theme.ui_style("ink_bar", &[]).padding * d;
         let btn = ui.size("icon_button").map(|v| v * d);
@@ -72,7 +64,7 @@ impl InkBar {
         ui.glyph_button(id("deco"), at(3), &theme.deco.get(&sk.deco).map(deco_icon).unwrap_or_default(), on(InkTool::Deco));
         ui.icon_button(id("eraser"), at(4), Icon::Eraser, on(InkTool::Eraser));
         ui.icon_button(id("lasso"), at(5), Icon::Lasso, on(InkTool::Lasso));
-        self.hit = vec![r];
+        ui.claim(r);
         if let Some(t) = self.open.filter(|t| *t == sk.tool) {
             self.popover(ui, theme, r, btn, pad, t, sk);
         }
@@ -105,7 +97,7 @@ impl InkBar {
             let picked = sk.color.as_deref().unwrap_or("ink") == name;
             ui.swatch(id(&format!("color:{name}")), cell(1, k, st.colors.len()), c.0, Flags { selected: picked, disabled: false });
         }
-        self.hit.push(r);
+        ui.claim(r);
     }
 
     /// 这一帧点了什么。点已经选中的画笔、贴纸按钮开关弹出块。

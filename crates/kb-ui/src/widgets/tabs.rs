@@ -20,8 +20,8 @@ impl Ui<'_> {
             }
         }
         let Some(cell) = cells.get(selected) else { return };
-        let mark = self.theme.ui_style("tab_mark", &[]);
-        let inset = self.theme.ui_style("tab", &[]).padding * self.dpr;
+        let mark = self.look("tab_mark", 0);
+        let inset = self.look("tab", 0).padding * self.dpr;
         let h = mark.size[1] * self.dpr;
         let x0 = self.glide(id.part("mark0"), cell[0] + inset);
         let x1 = self.glide(id.part("mark1"), cell[2] - inset);

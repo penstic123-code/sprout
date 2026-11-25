@@ -40,7 +40,7 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
             let mut bar = ProposalBar::default();
             let mut st = kb_ui::UiState::default();
             let mut kui = kb_ui::Ui::new(&theme, &mut st, &input, dpr, 0.0);
-            bar.frame(&mut kui, &theme, &board, dpr, 0.0, &[], &mut Vec::new());
+            bar.frame(&mut kui, &theme, &board, dpr);
             list.items.extend(kui.finish().list.items);
             s.save(&format!("{}x{}-proposal-{zoom}", size.0, size.1), &list, [size.0, size.1]);
         }

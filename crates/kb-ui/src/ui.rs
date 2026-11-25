@@ -1,13 +1,16 @@
-//! 一帧的界面：立即模式。调用方每帧 Ui::new → 摆控件 → finish，拿到 DrawList 和事件。
-//! 这个文件管命中、按下、焦点和"控件此刻该是什么样"；各控件在 widgets/，画法在 paint.rs。
+//! 一帧的界面：立即模式。调用方每帧一个 Ui：Ui::new → 按层从下往上摆控件（`layer`）→ finish，拿到 DrawList 和事件。
+//! 这个文件管命中、按下、焦点和"控件此刻该是什么样"；哪一层拿到指针在 hits.rs，各控件在 widgets/，画法在 paint.rs。
 
-use kb_scene::draw::{DrawList, Prim};
+use kb_scene::draw::{DrawList, Point, Prim};
 use kb_theme::{NodeStyle, Theme};
 
 use crate::{
-    Event, Id, Input, Key, UiState,
+    Event, Id, Input, Key, Layer, UiState,
     geom::{self, Rect},
 };
+
+/// 控件的几种状态，顺序就是主题里叠覆盖的顺序（`Theme::ui_style`）；状态位第 k 位对应第 k 个。
+const STATES: [&str; 5] = ["hover", "focus", "selected", "press", "disabled"];
 
 /// 一个控件此刻和指针、键盘的关系。
 #[derive(Clone, Copy, Debug, Default)]
@@ -42,8 +45,8 @@ pub struct Ui<'a> {
     items: Vec<Prim>,
     /// 弹出层画在所有东西上面。
     overlay: Vec<Prim>,
-    /// 正在摆弹出层里的控件：它们画进 overlay，也是弹出时唯一能响应指针的。
-    pub(crate) in_popup: bool,
+    /// 正在摆哪一层：这一层的控件只在指针归这一层时响应（hits.rs）；`Layer::POPUP` 的画进 overlay。
+    layer: Layer,
     events: Vec<Event>,
     /// 本帧可聚焦的控件，按摆放顺序，Tab 在它们之间走。
     order: Vec<Id>,
@@ -57,7 +60,11 @@ impl<'a> Ui<'a> {
         if input.pressed {
             st.focus = None;
         }
-        Self { theme, st, input, dpr, now, items: Vec::new(), overlay: Vec::new(), in_popup: false, events: Vec::new(), order: Vec::new(), clip: Vec::new() }
+        if st.looks_of != theme.version {
+            st.looks.clear();
+            st.looks_of = theme.version;
+        }
+        Self { theme, st, input, dpr, now, items: Vec::new(), overlay: Vec::new(), layer: Layer::BASE, events: Vec::new(), order: Vec::new(), clip: Vec::new() }
     }
 
     pub fn finish(mut self) -> Output {
@@ -80,8 +87,32 @@ impl<'a> Ui<'a> {
         }
         let animating = self.st.styles.sweep() | self.st.floats.sweep();
         self.st.laid.retain(|_, (_, used)| std::mem::take(used));
+        self.st.hits.flip();
         self.items.append(&mut self.overlay);
         Output { list: DrawList { background: self.theme.global.background.0, items: self.items }, events: self.events, animating }
+    }
+
+    /// 在 layer 这一层里摆 f 的内容。层要从下往上摆：后摆的画在上面；谁拿到指针看命中表，和摆的先后无关。
+    pub fn layer<R>(&mut self, layer: Layer, f: impl FnOnce(&mut Self) -> R) -> R {
+        let outer = std::mem::replace(&mut self.layer, layer);
+        let out = f(self);
+        self.layer = outer;
+        out
+    }
+
+    /// 当前这一层盖住 rect：落在里面的指针归这一层（及更高的层），不再给下面的。
+    pub fn claim(&mut self, rect: Rect) {
+        self.st.hits.claim(self.layer, rect);
+    }
+
+    /// rect 有没有被更高的常驻层压着（上一帧的表）：排版用，压着就换个地方或不摆。
+    pub fn covered(&self, rect: Rect) -> bool {
+        self.st.hits.covered(self.layer, rect)
+    }
+
+    /// p 归哪一层（上一帧的表）。
+    pub fn top(&self, p: Point) -> Layer {
+        self.st.hits.top(p)
     }
 
     pub fn emit(&mut self, e: Event) {
@@ -105,18 +136,25 @@ impl<'a> Ui<'a> {
     }
 
     pub(crate) fn sink(&mut self) -> &mut Vec<Prim> {
-        if self.in_popup { &mut self.overlay } else { &mut self.items }
+        if self.popup() { &mut self.overlay } else { &mut self.items }
     }
 
-    /// 命中、按下、点击、焦点。弹出层开着时只有它自己（和它的触发器）响应指针。
+    pub(crate) fn popup(&self) -> bool {
+        self.layer == Layer::POPUP
+    }
+
+    /// 指针在 rect 里、归当前这一层、也没被裁掉。弹出层不受所在裁剪框限制（它画在 overlay 里，也不被裁）。
+    pub(crate) fn reaches(&self, rect: Rect) -> bool {
+        let inside = |p| geom::contains(rect, p) && self.st.hits.top(p) == self.layer && (self.popup() || self.clip.last().is_none_or(|c| geom::contains(*c, p)));
+        self.input.pointer.is_some_and(inside)
+    }
+
+    /// 命中、按下、点击、焦点。
     pub(crate) fn interact(&mut self, id: Id, rect: Rect, enabled: bool) -> Response {
         if enabled {
             self.order.push(id);
         }
-        let reachable = self.st.open.is_none() || self.st.open == Some(id) || self.in_popup;
-        // 弹出层不受所在裁剪框限制（它画在 overlay 里，也不被裁）。
-        let inside = |p| geom::contains(rect, p) && (self.in_popup || self.clip.last().is_none_or(|c| geom::contains(*c, p)));
-        let hover = enabled && reachable && self.input.pointer.is_some_and(inside);
+        let hover = enabled && self.reaches(rect);
         if hover && self.input.pressed && self.st.active.is_none() {
             self.st.active = Some(id);
         }
@@ -128,24 +166,20 @@ impl<'a> Ui<'a> {
 
     /// 样式过渡后的当前值：每帧给出目标样式，kb-motion 把当前值推向目标。
     pub(crate) fn style(&mut self, id: Id, part: &str, r: &Response, flags: Flags) -> NodeStyle {
-        let mut states = Vec::new();
-        if r.hover {
-            states.push("hover");
-        }
-        if r.focused {
-            states.push("focus");
-        }
-        if flags.selected {
-            states.push("selected");
-        }
-        if r.pressed {
-            states.push("press");
-        }
-        if flags.disabled {
-            states.push("disabled");
-        }
-        let target = self.theme.ui_style(part, &states);
+        let on = [r.hover, r.focused, flags.selected, r.pressed, flags.disabled];
+        let bits = on.iter().enumerate().fold(0, |b, (k, v)| b | (*v as u8) << k);
+        let target = self.look(part, bits);
         self.st.styles.drive(id.part(part).0, target, self.theme.transition("hover"), self.now)
+    }
+
+    /// 部件在一组状态下（状态位见 STATES）合好的样式。合一次要叠好几层覆盖，所以按（部件, 状态位）记住，
+    /// 主题换了版本才重合，不每个控件每帧合一遍。
+    pub(crate) fn look(&mut self, part: &str, bits: u8) -> NodeStyle {
+        let theme = self.theme;
+        *self.st.looks.entry((Id::new(part), bits)).or_insert_with(|| {
+            let states: Vec<&str> = STATES.iter().enumerate().filter(|(k, _)| bits & (1 << k) != 0).map(|(_, s)| *s).collect();
+            theme.ui_style(part, &states)
+        })
     }
 
     /// 单个数的过渡（旋钮位置、面板高度），用主题的默认过渡。

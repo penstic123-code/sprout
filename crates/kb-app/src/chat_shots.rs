@@ -123,6 +123,7 @@ pub fn shoot(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, size: (u32, u
     let mut items = Vec::new();
     let input = Input::default();
     let frames = 2 + steps.len();
+    let mut st = kb_ui::UiState::default();
     for k in 0..frames {
         if k >= 1 && k <= steps.len() {
             steps[k - 1](pane);
@@ -130,11 +131,9 @@ pub fn shoot(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, size: (u32, u
         // 嵌入的白板预览和标题匹配规则都在后台线程里算：等它们到了再补一帧，否则预览是空的、链接没画出来
         // （点开第 0 个链接时规则还是空的）。窗口里是每帧收一次，这里等到没有在算的为止。
         loop {
-            let mut st = std::mem::take(&mut pane.ui);
             let mut ui = Ui::new(theme, &mut st, &input, dpr, k as f64 * 2.0);
             pane.frame(&mut ui, snap, theme, win, dpr, &[]);
             items = ui.finish().list.items;
-            pane.ui = st;
             if !pane.links.busy() && !pane.previews.busy() {
                 break;
             }

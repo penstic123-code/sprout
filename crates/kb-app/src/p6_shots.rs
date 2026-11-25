@@ -99,7 +99,7 @@ fn search(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, size: (u32, u32,
     let mut list = board.frame(snap, &v, theme, &plain(None), 0.0).list;
     let input = Input::default();
     let dpr = size.2 as f32;
-    let mut st = std::mem::take(&mut bar.ui);
+    let mut st = kb_ui::UiState::default();
     let mut ui = kb_ui::Ui::new(theme, &mut st, &input, dpr, 0.0);
     let text = bar.frame(&mut ui, theme, [size.0 as f32, size.1 as f32], dpr, true);
     ui.label(text, &bar.search.query, "input");

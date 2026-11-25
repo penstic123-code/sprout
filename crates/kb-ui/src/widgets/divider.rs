@@ -6,7 +6,7 @@ use crate::{geom, paint::fade, ui::Ui};
 
 impl Ui<'_> {
     pub fn divider(&mut self, rect: Rect) {
-        let s = self.theme.ui_style("divider", &[]);
+        let s = self.look("divider", 0);
         let [cx, cy] = geom::center(rect);
         let points = if geom::width(rect) >= geom::height(rect) { vec![[rect[0], cy], [rect[2], cy]] } else { vec![[cx, rect[1]], [cx, rect[3]]] };
         let (color, width) = (fade(s.stroke.color.0, s.opacity), s.stroke.width * self.dpr);

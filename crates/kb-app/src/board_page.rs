@@ -1,5 +1,5 @@
 //! 白板页面：白板专属的状态（手势、编辑、拖动预览、工具条、面包屑、线按钮、提议、调色盘、手绘）和它的 `Page` 实现：
-//! 输入路由（鼠标在聊天栏或工具条上就不给白板）、命令线程回复的去处、每帧的画法。
+//! 输入路由（鼠标落在 kb-ui 哪一层登记过的地方就不给白板，命中表在 kb-ui hits.rs）、命令线程回复的去处、每帧的画法。
 //! 点按和编辑在 canvas.rs，镜头和跳转在 nav.rs，各工具条的意图分发在 intents.rs。
 //! 快捷键：F 聚焦选中的卡，Esc 返回上一层聚焦（没在聚焦就飞出一层框），Ctrl+F 搜索，Ctrl+L 整理当前空间的布局，Ctrl+Z / Ctrl+Y 撤销重做。
 
@@ -10,6 +10,7 @@ use std::{
 
 use kb_domain::Id;
 use kb_scene::Ui;
+use kb_ui::{Layer, UiState};
 use winit::{
     event::{ElementState, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent},
     keyboard::{Key, NamedKey},
@@ -23,7 +24,7 @@ use crate::{
     edit::{self, Editing},
     ink_bar::InkBar,
     interact::Interact,
-    layers::{self, Pass, Panels, run_layer, stack},
+    layers::{self, INK, LINES, Pass, Panels},
     note_edit,
     ops::{Reply, Request},
     page::{Cx, Event, Page},
@@ -44,10 +45,12 @@ pub struct BoardPage {
     pub crumbs: Crumbs,
     /// 建议关系线上的悬停按钮。
     pub edges: EdgeBar,
-    /// 提议按钮（和建议线的按钮同一份 kb-ui 状态，见 edges）。
+    /// 提议按钮（和建议线的按钮同一层）。
     pub props: ProposalBar,
-    /// 选区下方的调色盘（纸色、皮肤），画在建议线按钮那一份 kb-ui 状态里。
+    /// 选区下方的调色盘（纸色、皮肤），也在建议线按钮那一层。
     pub paint: PaintBar,
+    /// 白板上各层 kb-ui 共用的一份状态（一帧一个 Ui，含命中表）。
+    pub ui: UiState,
     /// 整理会话里还没点的提议：命令线程每次改完从库里读回来，白板的虚线框和聊天栏的按钮都读这一份。
     pub proposals: Vec<kb_scene::ui::Proposed>,
     /// 左下角的手绘工具和正在画的一笔。
@@ -74,6 +77,7 @@ impl BoardPage {
             edges: EdgeBar::default(),
             props: ProposalBar::default(),
             paint: PaintBar::default(),
+            ui: UiState::default(),
             proposals: Vec::new(),
             ink: InkBar::default(),
             sketch: Sketcher::default(),
@@ -103,8 +107,8 @@ impl BoardPage {
     /// 输入路由：返回要不要再画一帧。
     fn input(&mut self, cx: &mut Cx, event: &WindowEvent, consumed: bool) -> bool {
         let Some(l) = cx.live.as_deref_mut() else { return false };
-        // 鼠标在聊天栏或工具条上：按下、滚轮、悬停都不给白板。
-        let on_chat = l.cursor.is_some_and(|p| self.pane.over(p) || self.bar.over(p) || self.crumbs.over(p) || self.edges.over(p) || self.ink.over(p));
+        // 鼠标落在 kb-ui 某一层登记过的地方（上一帧的命中表）：按下、滚轮、触笔都不给白板。
+        let on_ui = l.cursor.is_some_and(|p| self.ui.top([p[0] as f32, p[1] as f32]) != Layer::BASE);
         let theme = cx.theme;
         match event {
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && !l.egui.ctx().egui_wants_keyboard_input() => {
@@ -134,7 +138,7 @@ impl BoardPage {
                 self.sketch.moved(p, self.pressure, &l.stage.view, &l.stage.board, theme);
             }
             // 触笔：带压力的话记下来；手绘工具开着时按下、移动、抬起当作左键。
-            WindowEvent::Touch(t) if self.sketch.active() && !on_chat => {
+            WindowEvent::Touch(t) if self.sketch.active() && !on_ui => {
                 let p = [t.location.x, t.location.y];
                 self.pressure = t.force.map_or(1.0, |f| f.normalized());
                 l.cursor = Some(p);
@@ -147,7 +151,7 @@ impl BoardPage {
             WindowEvent::MouseInput { state, button, .. } => {
                 let over_input = l.egui.ctx().is_pointer_over_egui();
                 match (button, state) {
-                    (MouseButton::Left, ElementState::Pressed) if !consumed && !over_input && !on_chat => {
+                    (MouseButton::Left, ElementState::Pressed) if !consumed && !over_input && !on_ui => {
                         // 点到输入框外面：先保存当前编辑，再照常处理这一下点击。
                         self.finish_edit(cx);
                         self.press(cx);
@@ -157,7 +161,7 @@ impl BoardPage {
                     _ => return false,
                 }
             }
-            WindowEvent::MouseWheel { delta, .. } if !consumed && !on_chat => {
+            WindowEvent::MouseWheel { delta, .. } if !consumed && !on_ui => {
                 let notches = match delta {
                     MouseScrollDelta::LineDelta(_, y) => *y as f64,
                     MouseScrollDelta::PixelDelta(p) => p.y / 120.0,
@@ -241,10 +245,9 @@ impl Page for BoardPage {
         if cx.out.pending == 0 && l.stage.board.rev() >= Some(snap.rev) {
             self.settle = None;
         }
-        // 拖动、框选时不算悬停，免得一路掠过的卡片都闪一下；鼠标在聊天栏上时也不算。
-        let free = l.cursor.filter(|p| !self.gesture.busy() && !self.pane.over(*p) && !self.bar.over(*p)).map(|p| p.map(|v| v as f32));
-        // 鼠标在建议线的按钮上：白板不算悬停（按钮下面可能压着别的卡）。
-        let cursor = free.filter(|p| !self.edges.over([p[0] as f64, p[1] as f64]));
+        // 拖动、框选时不算悬停，免得一路掠过的卡片都闪一下；鼠标落在 kb-ui 哪一层上（按钮下面可能压着别的卡）也不算。
+        let pointer = l.cursor.filter(|_| !self.gesture.busy()).map(|p| p.map(|v| v as f32));
+        let cursor = pointer.filter(|p| self.ui.top(*p) == Layer::BASE);
         // 拖动预览：祖先也选中的卡跟着框走，不再自己加一次位移（和松手时 ops::lifted 同一份规则）。
         let lifting = self.gesture.drag_offset(&l.stage.view).map(|d| (l.stage.shown().map_or_else(|| self.gesture.selected.clone(), |c| crate::ops::lifted(&c.snap, &self.gesture.selected)), d));
         let ui = Ui {
@@ -270,32 +273,30 @@ impl Page for BoardPage {
             sketch: self.sketch.live.as_ref(),
             proposals: &self.proposals,
         };
-        // 白板报的进入 / 退出：换坐标系（下一帧画面不动）；聊天栏、工具条、面包屑各画各的。
+        // 白板报的进入 / 退出：换坐标系（下一帧画面不动）。
         let frame = l.stage.draw(snap, theme, &ui, self.bar.shown(), now);
         let input = l.uin.take();
         let dpr = l.stage.view.dpr as f32;
         let pass = Pass { theme, input: &input, dpr, now, reduced };
         let can_focus = self.gesture.selected.len() == 1;
-        let Panels { mut out, fields, mut bar_out, query: query_rect, mut crumb_out, crumb_names } =
-            layers::panels(&pass, &mut self.pane, &mut self.bar, &mut self.crumbs, snap, &l.stage.view, l.stage.camera.path(), can_focus, &self.proposals);
         let win = [l.stage.view.size[0] as f32, l.stage.view.size[1] as f32];
-
-        // 左下角的手绘工具：再一份 kb-ui 状态。
-        let sketch = &self.sketch;
-        let ((), mut ink_out) = run_layer(&pass, &mut self.ink, |o| &mut o.ui, |ink, ui| ink.frame(ui, theme, side, win, dpr, sketch));
-        // 建议线上的确认 / 拒绝：又一份 kb-ui 状态，按这一帧画出来的线放。
-        // 提议框的确认 / 拒绝、选区下方的调色盘也画在这一份里，不摆在聊天栏、工具条、顶栏、手绘工具上。
         // 调色盘不出的时候：正在编辑卡片（输入框在卡上）、手势进行中（拖动、框选、拖线），树状图和聚焦（只读的临时排布）。
         let none = HashSet::new();
         let paintable = self.editing.is_none() && !self.gesture.busy() && self.bar.view().is_none();
         let picked = if paintable { &self.gesture.selected } else { &none };
-        let (board, props, paint, avoid) = (&l.stage.board, &mut self.props, &mut self.paint, [&self.bar.hits[..], &self.crumbs.hits[..], &self.ink.hit[..]]);
-        let ((), mut edge_out) = run_layer(&pass, &mut self.edges, |o| &mut o.ui, |edges, ui| {
-            edges.frame(ui, theme, board, free, dpr);
-            props.frame(ui, theme, board, dpr, side, &avoid, &mut edges.hits);
-            paint.frame(ui, theme, board, snap, picked, dpr, side, win, &avoid, &mut edges.hits);
+        // kb-ui 这一帧：从下往上摆。线上的按钮（按这一帧画出来的线放）、提议框的按钮、调色盘 → 手绘工具 → 面包屑、工具条、聊天栏。
+        let (board, view, path) = (&l.stage.board, &l.stage.view, l.stage.camera.path());
+        let Self { edges, props, paint, ink, sketch, pane, bar, crumbs, proposals, ui: st, .. } = self;
+        let (Panels { fields, query: query_rect, crumb_names }, mut out) = layers::run(&pass, st, |ui| {
+            ui.layer(LINES, |ui| {
+                edges.frame(ui, theme, board, pointer, dpr);
+                props.frame(ui, theme, board, dpr);
+                paint.frame(ui, theme, board, snap, picked, dpr, side, win);
+            });
+            ui.layer(INK, |ui| ink.frame(ui, theme, side, win, dpr, sketch));
+            layers::panels(ui, theme, pane, bar, crumbs, snap, view, path, can_focus, proposals)
         });
-        let new_card = self.tool_intents(cx.out, &edge_out, &ink_out, side, &l.stage.view, theme);
+        let new_card = self.tool_intents(cx.out, &out.events, side, &l.stage.view, theme);
         let grab = std::mem::take(&mut self.bar.search.grab);
 
         let mut done = false;
@@ -311,13 +312,11 @@ impl Page for BoardPage {
             board_bar::search_field(ctx, &mut bar.search.query, query_rect, theme, dpr, grab);
         });
         let mut list = frame.list;
-        for o in [&mut out, &mut bar_out, &mut crumb_out, &mut edge_out, &mut ink_out] {
-            stack(&mut list, o);
-        }
+        list.items.append(&mut out.list.items);
         l.surface.present(&list, egui);
         l.next_repaint = again.map(|d| Instant::now() + d);
         // 预览、聚焦在后台算着时也继续画，算好那帧换上。
-        if frame.animating || l.stage.camera.flying() || crumb_out.animating || self.pane.previews.busy() || self.pane.links.busy() || self.bar.busy() || out.animating || bar_out.animating || edge_out.animating || ink_out.animating || again.is_some_and(|d| d.is_zero()) {
+        if frame.animating || l.stage.camera.flying() || out.animating || self.pane.previews.busy() || self.pane.links.busy() || self.bar.busy() || again.is_some_and(|d| d.is_zero()) {
             l.window.request_redraw();
         }
         // 换了空间（进出框）：输入框的位置属于旧空间，保存并结束。
@@ -325,6 +324,6 @@ impl Page for BoardPage {
         if done || left {
             self.finish_edit(cx);
         }
-        self.intents(cx, &out, send_key, &bar_out, &crumb_out, crumb_names.len(), &edge_out, new_card);
+        self.intents(cx, &out, send_key, crumb_names.len(), new_card);
     }
 }
