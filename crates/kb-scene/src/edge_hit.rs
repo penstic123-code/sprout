@@ -1,21 +1,23 @@
-//! 建议关系线的命中：上一帧画出来的建议线（屏幕坐标），鼠标离哪条最近、又在容差内。
-//! 只是查找，不画；按钮由 kb-app 用 kb-ui 画在线的中点。
+//! 连线的命中：上一帧画出来的、能用 connect 改的线（语义关系和包含，屏幕坐标），鼠标离哪条最近、又在容差内。
+//! 建议线悬停出确认 / 拒绝按钮，双击任何一条写批注。只是查找，不画；按钮由 kb-ui 画在线的中点。
 
 use kb_domain::Id;
 
 use crate::draw::Point;
 
-/// 一条画出来的建议线。ty 是语义关系的类型。
+/// 一条画出来的线。ty 是 connect 的 type（语义关系的类型，包含是 child）；suggested：AI 建议、等用户确认的线；note 是线上现有的批注。
 #[derive(Clone, Debug, PartialEq)]
-pub struct Suggestion {
+pub struct EdgeLine {
     pub from: Id,
     pub to: Id,
     pub ty: String,
+    pub suggested: bool,
+    pub note: Option<String>,
     /// 画出来的折线（route.rs 的拐点）。
     pub path: Vec<Point>,
 }
 
-impl Suggestion {
+impl EdgeLine {
     /// 沿折线走一半的位置（按钮放在这里）。
     pub fn mid(&self) -> Point {
         let seg = |w: &[Point]| (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]);
@@ -38,13 +40,13 @@ impl Suggestion {
 
 #[derive(Default)]
 pub struct Lines {
-    pub lines: Vec<Suggestion>,
+    pub lines: Vec<EdgeLine>,
     /// 容差（物理像素）：画的那一帧按主题 [edge] hover 乘 dpr 记下。
     pub tolerance: f32,
 }
 
 impl Lines {
-    pub fn near(&self, p: Point) -> Option<&Suggestion> {
+    pub fn near(&self, p: Point) -> Option<&EdgeLine> {
         self.lines.iter().map(|s| (s, s.dist(p))).filter(|(_, d)| *d <= self.tolerance).min_by(|x, y| x.1.total_cmp(&y.1)).map(|(s, _)| s)
     }
 }

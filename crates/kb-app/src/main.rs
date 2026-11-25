@@ -19,6 +19,7 @@
 //!   kb-app --p7b2-shots <目录>   不开窗口，整理摘要的待确认按钮、主题 / 被合并 / 被取代的卡
 //!   kb-app --ui-shots <目录>    不开窗口，对准一棵树：七个缩放 × 两种窗口、用户窗口大小的一张、换级中间帧、各风格
 //!   kb-app --paper-shots <目录>  不开窗口，纸卡片：各种功能各一张（构图各不同，含日期、清单、选中、悬停），四个缩放 × 两种窗口
+//!   kb-app --edge-note-shots <目录> 不开窗口，悬停的连接点、从连接点拖线、带批注的线
 //!   kb-app --p7b-shots <目录>    不开窗口，建议关系的淡虚线（七种风格）、悬停的确认 / 拒绝按钮、确认之后
 
 mod ai;
@@ -32,6 +33,7 @@ mod chat;
 mod crumbs;
 mod demo;
 mod edge_bar;
+mod edge_note_shots;
 mod proposal_bar;
 mod proposal_shots;
 mod edit;
@@ -41,6 +43,7 @@ mod focus;
 mod ink_bar;
 mod interact;
 mod measure;
+mod note_edit;
 mod ops;
 mod organize_timer;
 mod os_motion;
@@ -125,6 +128,9 @@ fn main() {
     }
     if let Some(dir) = arg("--p7b2-shots") {
         return p7b2_shots::run(&files, dir.as_ref());
+    }
+    if let Some(dir) = arg("--edge-note-shots") {
+        return edge_note_shots::run(&feed.load_full(), &files, dir.as_ref());
     }
     if let Some(dir) = arg("--p7b-shots") {
         return p7b_shots::run(&feed.load_full(), &files, dir.as_ref());

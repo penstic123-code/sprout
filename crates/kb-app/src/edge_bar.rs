@@ -1,20 +1,20 @@
 //! 建议关系线上的悬停按钮（kb-ui 画）：鼠标停在一条建议线上，线的中点出一块小底，里面确认、拒绝两个图标。
 //! 只摆控件、把点了什么变成意图；线在哪由白板给（kb-scene edge_hit），写库交给命令线程。
 
-use kb_scene::{draw::Rect, edge_hit::Suggestion, Board};
+use kb_scene::{draw::Rect, edge_hit::EdgeLine, Board};
 use kb_theme::Theme;
 use kb_ui::{Event, Flags, Icon, Ui, UiState, id::Id as UiId};
 
 pub enum Intent {
-    Confirm(Suggestion),
-    Reject(Suggestion),
+    Confirm(EdgeLine),
+    Reject(EdgeLine),
 }
 
 #[derive(Default)]
 pub struct EdgeBar {
     pub ui: UiState,
     /// 正在给哪条线出按钮。鼠标移到按钮上时线可能已经不在容差里，所以记住它。
-    shown: Option<Suggestion>,
+    shown: Option<EdgeLine>,
     /// 上一帧按钮占的地方（含提议框的按钮，proposal_bar.rs 往里加）：落在这里的鼠标不给白板。
     pub hits: Vec<Rect>,
 }
@@ -33,7 +33,7 @@ impl EdgeBar {
     pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, board: &Board, cursor: Option<[f32; 2]>, d: f32) {
         let on_buttons = cursor.is_some_and(|p| self.over([p[0] as f64, p[1] as f64]));
         if !on_buttons {
-            self.shown = cursor.filter(|p| board.top(*p).is_none()).and_then(|p| board.suggestion_at(p)).cloned();
+            self.shown = cursor.filter(|p| board.top(*p).is_none()).and_then(|p| board.edge_at(p)).filter(|l| l.suggested).cloned();
         }
         self.hits.clear();
         let Some(s) = &self.shown else { return };

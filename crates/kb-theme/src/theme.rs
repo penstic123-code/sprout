@@ -470,9 +470,23 @@ pub struct Edges {
     /// 稀疏的连线走手画弧线：弯曲程度（0 = 折线）。树形结构（contains、spatial_parent）仍走折线。
     #[serde(default)]
     pub curve: f32,
-    /// 连线上的小字的字体；空 = 全局字体。
-    #[serde(default)]
+    /// 线上的批注（小号宋体，画在线的中点，底下垫一块桌面色盖住线）：字体、字号（世界单位，跟着缩放）、字重、行高、颜色；
+    /// 折算到屏幕上小于 note_min（屏幕像素）就不画；最宽 note_width、衬底四周多出 note_pad（世界单位）。
     pub note_font: String,
+    pub note_size: f32,
+    pub note_weight: f32,
+    pub note_line: f32,
+    pub note_color: Rgba,
+    pub note_min: f32,
+    pub note_width: f32,
+    pub note_pad: f32,
+    /// 连接点（悬停的卡四边中点的小墨点）：半径（屏幕像素）、颜色、鼠标离它多近算按在上面（屏幕像素）。
+    pub anchor_radius: f32,
+    pub anchor_color: Rgba,
+    pub anchor_hit: f32,
+    /// 从连接点拖线时的预览线：淡墨色、线宽（屏幕像素）。
+    pub ghost_color: Rgba,
+    pub ghost_width: f32,
     /// 树状图（design/space.md 规则 5）：列间距、行间距（世界单位）；父子线离卡边的空隙（世界单位，跟着缩放）、线宽（屏幕像素）、墨色。
     pub tree_space: [f64; 2],
     pub tree_gap: f32,

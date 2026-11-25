@@ -22,6 +22,17 @@ pub struct Ui<'a> {
     pub sketch: Option<&'a Sketch>,
     /// 待确认的新主题（整理的 propose_topic）：白板在成员外面圈一个淡虚线框。
     pub proposals: &'a [Proposed],
+    /// 正在从连接点拖线（鼠标按着时 cursor 是空的，终点那张卡的悬停也由它给）。
+    pub link: Option<Link>,
+    /// 正在给哪条线（起点卡、终点卡）写批注：那条线只铺衬底，字由输入框打。
+    pub note_edit: Option<(Id, Id)>,
+}
+
+/// 从连接点拖出的一条线：起点（连接点）和鼠标现在的位置，屏幕像素。
+#[derive(Clone, Copy, Debug)]
+pub struct Link {
+    pub start: Point,
+    pub to: Point,
 }
 
 /// 一条待确认的整理提议：`key` 是（消息 id，第几块），白板回报框的位置时原样带回；`members` 是要圈的卡（没有就不圈）。
