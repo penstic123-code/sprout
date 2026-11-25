@@ -469,13 +469,20 @@ impl Board {
         };
         let tint_of = |space: usize| sp.spaces[space].tint.as_deref();
         let mut enter = None;
+        // 样式缓存只认这一份主题和这一份后台缓存（区域覆盖、树配色来自它）。框的样子也在里面。
+        if self.looks_key != Some((theme.version, cull.key)) {
+            self.looks.clear();
+            self.looks_key = Some((theme.version, cull.key));
+        }
+        let looks = &mut self.looks;
         for &Open { item: c, at, p, .. } in &opened {
             let item = &sp.items[c];
             let inst = &snap.instances[item.inst];
             let rect = to_rect(at, item.size);
             let space = item.frame.expect("展开的是框");
             let paper = &sp.papers[item.paper as usize];
-            let pv = Pivot { rect, name: &snap.nodes[&item.node].title, tint: tint_of(space), paper, entries: &[], title: &no_title, unit: unit_of(1.0), opacity: p, dpr, seed: inst.id.seed() };
+            let look = looks.frame(theme, basis, inst);
+            let pv = Pivot { rect, look, name: &snap.nodes[&item.node].title, tint: tint_of(space), paper, entries: &[], title: &no_title, unit: unit_of(1.0), opacity: p, dpr, seed: inst.id.seed() };
             frame::open(&mut bodies, &pv, theme);
             frame::tab(&mut tabs, &pv, theme);
             rects.push((inst.id, rect));
@@ -486,12 +493,6 @@ impl Board {
                 enter = Some(inst.id);
             }
         }
-        // 样式缓存只认这一份主题和这一份后台缓存（区域覆盖、树配色来自它）。
-        if self.looks_key != Some((theme.version, cull.key)) {
-            self.looks.clear();
-            self.looks_key = Some((theme.version, cull.key));
-        }
-        let looks = &mut self.looks;
         let faded_k = theme.state.get("faded").and_then(|s| s.opacity).unwrap_or(1.0);
         for p in &picks {
             let item = &sp.items[p.item];
@@ -506,7 +507,8 @@ impl Board {
                     continue;
                 }
                 let paper = &sp.papers[item.paper as usize];
-                let pv = Pivot { rect, name: &node.title, tint: tint_of(space), paper, entries: &sp.spaces[space].children, title: &title_of, unit: unit_of(p.k), opacity: p.alpha * fade, dpr, seed: inst.id.seed() };
+                let look = looks.frame(theme, basis, inst);
+                let pv = Pivot { rect, look, name: &node.title, tint: tint_of(space), paper, entries: &sp.spaces[space].children, title: &title_of, unit: unit_of(p.k), opacity: p.alpha * fade, dpr, seed: inst.id.seed() };
                 frame::closed(if hovered == Some(inst.id) { &mut top } else { &mut items }, &pv, theme);
                 if !faded {
                     rects.push((inst.id, rect));

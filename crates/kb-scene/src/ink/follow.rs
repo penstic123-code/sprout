@@ -79,7 +79,7 @@ mod tests {
     /// 圈住两张卡；一张往右挪 100，圈的右边跟着往右伸 100，左边不动，仍然圈住两张。
     #[test]
     fn semantic_stroke_follows_members() {
-        let inst = |n: u128, x: f64| Instance { id: Id(n), node: Id(n), region: Id(9), parent: None, pos: [x, 0.0], size: None, style: None };
+        let inst = |n: u128, x: f64| Instance { id: Id(n), node: Id(n), region: Id(9), parent: None, pos: [x, 0.0], size: None, style: None, pad: None };
         let mut snap = Snapshot { instances: vec![inst(1, 0.0), inst(2, 100.0)], ..Snapshot::default() };
         let ring: Vec<[f64; 3]> = (0..=40).map(|k| k as f64 / 40.0 * std::f64::consts::TAU).map(|t| [50.0 + 120.0 * t.cos(), 80.0 * t.sin(), 1.0]).collect();
         assert!(closed(&ring, 0.2));

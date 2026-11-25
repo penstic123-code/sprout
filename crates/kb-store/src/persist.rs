@@ -23,7 +23,7 @@ pub fn persist(c: &Connection, ch: &Change) -> Res<()> {
         Change::Note { .. } => Ok(()),
         Change::Instance { after: Some(i), .. } => {
             let (w, h) = i.size.map_or((None, None), |s| (Some(s[0]), Some(s[1])));
-            exec(c, "INSERT OR REPLACE INTO instance VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)", params![i.id.to_string(), i.node.to_string(), i.region.to_string(), i.parent.map(|p| p.to_string()), i.pos[0], i.pos[1], w, h, i.style])
+            exec(c, "INSERT OR REPLACE INTO instance VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)", params![i.id.to_string(), i.node.to_string(), i.region.to_string(), i.parent.map(|p| p.to_string()), i.pos[0], i.pos[1], w, h, i.style, i.pad])
         }
         Change::Instance { before: Some(i), after: None } => del(c, "instance", i.id),
         Change::Region { after: Some(r), .. } => {

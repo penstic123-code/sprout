@@ -62,19 +62,20 @@ Knowledge Engine 程序入口。
 | `src/edge_note_shots.rs` | 63 | P10 ⑥乙的离屏截图（`kb-app --edge-note-shots <目录>`）：悬停的卡出四个连接点、从连接点拖线（淡墨预览）、 |
 | `src/edit.rs` | 62 | 卡片上的编辑：egui 输入框盖在标题和正文的位置上，跟着平移缩放走。 |
 | `src/egui_layer.rs` | 117 | egui 只做文字输入（architecture.md 第 1 节第 2 条决定）：这里管 egui-winit 的状态（键盘、输入法）、 |
-| `src/fake.rs` | 265 | 假数据，只给性能测试用（`kb-app --fake`）：平时画的是知识库里的真实数据。默认 2000 个节点（`--nodes N` 改数量）分在六个区域（六种色板）。 |
+| `src/fake.rs` | 266 | 假数据，只给性能测试用（`kb-app --fake`）：平时画的是知识库里的真实数据。默认 2000 个节点（`--nodes N` 改数量）分在六个区域（六种色板）。 |
 | `src/focus.rs` | 34 | 视口一开始对准哪里：规则，不画东西。 |
+| `src/frame_look_shots.rs` | 81 | 框的样式和背景的离屏截图（`kb-app --frame-look-shots <目录>`，design/canvas-objects.md「框的样式和背景」）： |
 | `src/full_shots.rs` | 153 | 整窗截图（chat_shots.rs 调用，进 `--shots` 那一组，放 full/）：聊天栏、白板、右上角工具条、顶部面包屑画在同一张图里。 |
 | `src/ink_bar.rs` | 130 | 白板底部居中的一排工具（kb-ui 画）：新建卡片，隔一点，再是手绘工具：选择、画笔、贴纸、橡皮擦、套索。 |
 | `src/intents.rs` | 102 | 白板页面各层画完后的意图分发：调色盘、手绘工具条、建议线按钮、提议按钮、面包屑、右上角工具条（搜索、聚焦、树状图）、聊天栏。 |
 | `src/interact.rs` | 225 | 画布上的鼠标手势：单击选中、Shift 多选、拖动卡片、空白处框选、双击、拖线的把手弯线。 |
 | `src/layers.rs` | 64 | 叠在白板上的 kb-ui 层：一帧只有一个 kb-ui `Ui`，`run` 是画这一帧的唯一入口（动效开关、建 Ui、画、收尾）； |
 | `src/link_shots.rs` | 36 | 标题自动链接的离屏截图（`kb-app --link-shots <目录>`）：聊天里 AI 和用户的话提到了库里卡片的标题（有的是别名）， |
-| `src/main.rs` | 178 | Knowledge Engine 程序入口。 |
+| `src/main.rs` | 183 | Knowledge Engine 程序入口。 |
 | `src/measure.rs` | 12 | kb-ui 量字宽的接口接到 kb-render 的 Measurer 上：量的和画的是同一套排版。 |
 | `src/nav.rs` | 105 | 白板上的镜头和跳转：搜索跳到一张卡、Esc、飞进 / 飞出框（camera.rs 管路径和换坐标系）、聚焦开关、 |
 | `src/note_edit.rs` | 46 | 线上的批注输入框：egui 输入框盖在线的中点上（衬底由白板铺），跟着平移缩放走，照卡片编辑（edit.rs）的做法。 |
-| `src/ops.rs` | 500 | 界面发出的写入：一个命令线程执行（UI 线程不写盘、不等写入，architecture.md 第 3 节）。 |
+| `src/ops.rs` | 512 | 界面发出的写入：一个命令线程执行（UI 线程不写盘、不等写入，architecture.md 第 3 节）。 |
 | `src/organize_timer.rs` | 98 | 每日整理的定时检查（chat-ai.md「每日整理」）。检查由命令线程（ops.rs）做：按截止时刻每隔 `TICK` 看一眼钟， |
 | `src/os_motion.rs` | 21 | 系统"减少动态效果"开关：Windows 的"显示动画"设置（设置 > 辅助功能 > 视觉效果 > 动画效果）。 |
 | `src/p5b_shots.rs` | 100 | P5 包 ②③ 的离屏截图（`kb-app --p5b-shots <目录>`）：白板上的进度组件（七种风格）、聊天里的进度卡、 |
@@ -82,7 +83,7 @@ Knowledge Engine 程序入口。
 | `src/p7b_shots.rs` | 83 | P7b ① 的离屏截图（`kb-app --p7b-shots <目录>`）：建议关系的淡虚线（七种风格）、悬停在建议线上出的确认 / 拒绝按钮、 |
 | `src/p7b2_shots.rs` | 83 | P7b ②③④ 的离屏截图（`kb-app --p7b2-shots <目录>`）： |
 | `src/page.rs` | 68 | 页面接口：窗口外壳（window.rs）把事件和每一帧交给当前页面；`pages` 是那张页面表。白板是唯一的页面（board_page.rs）。 |
-| `src/paint_bar.rs` | 161 | 调色盘（kb-ui 画）：选中卡片时，选区下方跟着一小块，两排：上排纸色（纸白 = 清掉颜色，再是主题 [paint] papers）， |
+| `src/paint_bar.rs` | 276 | 调色盘（kb-ui 画）：选中卡片时，选区下方跟着一小块。只有卡：两排，上排纸色（纸白 = 清掉颜色，再是主题 [paint] papers）， |
 | `src/paint_shots.rs` | 69 | 调色盘的离屏截图（`kb-app --paint-shots <目录>`）：选中并排的三张卡，选区下方出调色盘； |
 | `src/paper_shots.rs` | 103 | 纸卡片的离屏截图（`kb-app --paper-shots <目录>`）：定稿样张（docs/design/refs/directions/chosen.html）那一块白板—— |
 | `src/proposal_bar.rs` | 57 | 白板上提议虚线框的两个小字按钮（kb-ui 画）：框的右上角、压在边线上，"确认""拒绝"两个字，没有底色块。 |
@@ -163,7 +164,7 @@ Knowledge Engine 程序入口。
 | `src/commands/list.rs` | 45 | list：按状态列出卡片（每日整理用它找草稿）。只读；每张卡带上它放在哪些白板上，方便决定还要不要 place。 |
 | `src/commands/merge.rs` | 86 | merge：两张卡写的是同一件事时合并（design/organize.md 去重）。留 `keep`，把 `drop` 独有的段落接在 keep 正文后面； |
 | `src/commands/mod.rs` | 84 | 命令注册表：加一个命令 = 新建一个文件 + 在这张表里加一行（design/extending.md）。 |
-| `src/commands/move_.rs` | 56 | 命令 move：移动白板上的一个实例（拖动松手、整理布局都走它）。 |
+| `src/commands/move_.rs` | 64 | 命令 move：移动白板上的一个实例（拖动松手、整理布局、四角缩放都走它）。 |
 | `src/commands/patch.rs` | 76 | 命令 patch：改已有卡片的标题、正文、类型或状态；改标题时顺带改别处指向它的双链。 |
 | `src/commands/place.rs` | 53 | 命令 place：把一张卡放到白板某个区域的某个位置（区域不存在就新建），返回实例 id。 |
 | `src/commands/propose_topic.rs` | 129 | propose_topic：整理发现的一个稳定集群写成 `topic` 卡（草稿），用包含关系连到成员（design/organize.md 涌现主题）。 |
@@ -178,7 +179,7 @@ Knowledge Engine 程序入口。
 | `src/commands/search.rs` | 46 | 命令 search：搜索卡片（全文或混合检索），结果带状态，按相关度排。 |
 | `src/commands/set_property.rs` | 61 | 命令 set_property：改一张卡的一个 frontmatter 属性（design/properties.md）。 |
 | `src/commands/settle.rs` | 26 | settle：全库收拾一遍，让包含关系和空间父级对上（design/space-build.md 一条不变式）。 |
-| `src/commands/style.rs` | 40 | 命令 style：给实例或区域写样式覆盖。 |
+| `src/commands/style.rs` | 51 | 命令 style：给实例或区域写样式覆盖。 |
 | `src/commands/suggest.rs` | 85 | suggest：提议一条语义关系，写成 `status: suggested`，带来源（谁、模型、把握、证据、正文版本）。 |
 | `src/commands/supersede.rs` | 39 | supersede：新卡和旧卡矛盾、或明显取代了旧卡时，旧卡标 `status: superseded` + `superseded_by`（design/organize.md 过时）。 |
 | `src/commands/undo.rs` | 45 | 命令 undo：撤销一次操作（写入它的逆改动）。 |
@@ -192,7 +193,7 @@ Knowledge Engine 程序入口。
 | `src/query.rs` | 152 | 属性查询（design/properties.md）：一组卡 → 筛选 → 排序 → 可选分组。纯函数，只读快照。 |
 | `src/replay_cache.rs` | 67 | 历史回放：按（区域，版本）算出那块白板当时的样子，结果放在内存 LRU 里。 |
 | `src/schema.rs` | 99 | 命令参数的 JSON Schema：写法的小助手和执行前的校验。 |
-| `src/settings.rs` | 80 | 命令层设置：默认值在 `assets/commands/defaults.toml`，知识库文件夹里的 `settings.toml` 逐项覆盖（kb-settings）。 |
+| `src/settings.rs` | 82 | 命令层设置：默认值在 `assets/commands/defaults.toml`，知识库文件夹里的 `settings.toml` 逐项覆盖（kb-settings）。 |
 | `src/summary.rs` | 71 | 活跃白板概要：区域内卡片的 id、标题、状态，以及它们之间的关系，跟着当时的快照走。 |
 | `src/tool_schema.rs` | 35 | 工具定义：从命令注册表自动生成，AI（kb-ai）和 MCP（kb-mcp）共用这一个入口。 |
 
@@ -211,7 +212,7 @@ Knowledge Engine 程序入口。
 | `src/component.rs` | 21 | 组件：白板上不是笔记的东西（进度、关系白板）。数据放通用 `component` 表：kind + JSON（design/data.md 3.3）， |
 | `src/id.rs` | 59 | 身份：ULID（128 位）。节点、实例、区域都用它；文本形式是 26 位 Crockford base32， |
 | `src/image.rs` | 80 | 笔记里的图片写在哪：Markdown 图片的目标 → 知识库里的相对路径。 |
-| `src/instance.rs` | 21 | 视觉实例：一个节点在白板上的一次出现（plan.md 3.3 `instance` 表）。 |
+| `src/instance.rs` | 24 | 视觉实例：一个节点在白板上的一次出现（plan.md 3.3 `instance` 表）。 |
 | `src/lib.rs` | 46 | 类型和纯规则。不依赖任何内部 crate，不碰 GPU、数据库、异步（plan.md 2.1、2.2）。 |
 | `src/link.rs` | 41 | 正文里的双链 `[[标题]]`（plan.md 3.2）：找出来、改名时改写。 |
 | `src/markdown.rs` | 300 | Markdown 的唯一读法：正文 → 块列表，块里是行内片段。检索切块、卡片内容槽、聊天、双链都从这里取， |
@@ -257,7 +258,7 @@ Knowledge Engine 程序入口。
 | `src/lib.rs` | 47 | 布局（docs/design/extending.md）：纯函数，节点和边进，坐标出。不碰快照、不写库； |
 | `src/place.rs` | 113 | 放卡和推开（design/space-build.md 一条不变式第 2、5 条）：纯函数，只看矩形。 |
 | `src/radial.rs` | 81 | 放射：聚焦用。钉住的节点是中心，不动；和中心直接相连的排第一圈，再隔一层的排第二圈， |
-| `src/space.rs` | 180 | 空间几何（design/space-build.md「框的几何」）：从里往外算每个框的外框，和"子 → 父"的坐标变换。 |
+| `src/space.rs` | 187 | 空间几何（design/space-build.md「框的几何」）：从里往外算每个框的外框，和"子 → 父"的坐标变换。 |
 | `src/tree.rs` | 93 | 树状图排布（design/space.md 规则 5）：从左往右长，一层一列，同层上下排开，父节点在它的子节点中间。 |
 
 ## kb-mcp
@@ -338,7 +339,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 |---|---|---|
 | `src/anchor.rs` | 40 | 连接点：悬停的卡四边中点（route.rs 的走线就从这四个点出发）各一个小墨点；从点上按下、拖到另一张卡上就连线。 |
 | `src/basis.rs` | 93 | 只随（主题版本、快照版本）变的派生数据：区域和实例的样式覆盖、每个节点的内容槽、层级树、树的配色。 |
-| `src/board.rs` | 854 | 白板这一帧：快照 + 视口 + 主题 → 绘制清单。 |
+| `src/board.rs` | 856 | 白板这一帧：快照 + 视口 + 主题 → 绘制清单。 |
 | `src/budget.rs` | 29 | 连线预算（roadmap P6 包 ⑥）：屏幕上同时画的连线有上限（主题 [edge] budget）。 |
 | `src/components/mod.rs` | 39 | 组件注册表（design/extending.md）：加一种组件 = 新建 `components/<名>.rs` + 在 ALL 里加一行 + 主题加 `[component.<名>]`。 |
 | `src/components/progress.rs` | 66 | 进度组件怎么画（roadmap P5 包 ②）：一张小卡，标题一行；有明确分母时右上角写"2 / 5"、下面一条进度条， |
@@ -349,7 +350,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/draw.rs` | 93 | 绘制清单：渲染器唯一认识的东西。坐标全是屏幕物理像素，颜色是算好的 sRGB 0–1。 |
 | `src/edge.rs` | 200 | 连线：压在节点下面，从面对面的两个连接点出发，走带圆角的横平竖直折线（走法在 route.rs）或一道光滑的弧。 |
 | `src/edge_hit.rs` | 112 | 连线的命中：上一帧画出来的、能用 connect 改的线（语义关系，屏幕坐标），鼠标离哪条最近、又在容差内。 |
-| `src/frame.rs` | 207 | 枢纽的两种形态（design/space.md 规则 1、2、7；样子全在主题 [frame]）：展开的框、收起的纸叠。 |
+| `src/frame.rs` | 254 | 枢纽的两种形态（design/space.md 规则 1、2、7；样子全在主题 [frame]）：展开的框、收起的纸叠。 |
 | `src/highlight.rs` | 16 | 马克笔一笔：压在一行字下面的一道色块，略斜、两头不齐（手划过去的）。 |
 | `src/hit.rs` | 62 | 命中检测：屏幕点、屏幕框落在哪些节点上。按上一帧画出来的矩形建 R 树， |
 | `src/ink/fit.rs` | 79 | 笔迹的采样、平滑、曲线拟合（规则，不画）。拖动时 `push` 按间距取点；抬笔时 `finish` 平滑再简化（Ramer–Douglas–Peucker）， |
@@ -360,9 +361,9 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/ink/snap.rs` | 87 | 形状辅助（规则，不画；design/ink.md「好画」）：抬笔后认形状，认出来就换成 kb-domain shape.rs 的标准形状。 |
 | `src/lib.rs` | 45 | 快照 + 视口 + 主题 → 绘制清单（architecture.md 第 4 节）。这里不出现颜色、尺寸、时长的字面量， |
 | `src/lod.rs` | 33 | 语义缩放的级别规则（design/visual.md 5.3）：纯函数，（缩放、阈值、上一级）→ 这一级。 |
-| `src/looks.rs` | 57 | 目标样式的缓存：一万个实例只有几十种（类型、覆盖、树配色、状态、界面状态）组合，合并只做几十次 |
+| `src/looks.rs` | 66 | 目标样式的缓存：一万个实例只有几十种（类型、覆盖、树配色、状态、界面状态）组合，合并只做几十次 |
 | `src/measure.rs` | 117 | 折行：按字号估宽度、折行、超出最大行数时末尾加省略号。规则同实验室 lab/text.js |
-| `src/miniature.rs` | 51 | 皮肤小样：一张小卡（字是主题 [paint] sample，缩得只剩排版的灰度），按卡片的真实画法（node.rs → sheet.rs）缩进给定的框里。 |
+| `src/miniature.rs` | 104 | 调色盘的小样，都按真实画法缩进给定的块里（kb-app paint_bar.rs 画一次缓存起来，kb-ui chip.rs 摆），所以小样和白板上是同一个样子： |
 | `src/node.rs` | 154 | 一个节点：当前样式（已经过渡好的）+ 皮肤 + 内容 → 图元。点、标签、卡片都走这同一段代码， |
 | `src/noise.rs` | 42 | 一维平滑噪声：整数格点上取随机值，中间用平滑曲线连接。同一个种子永远给出同一条曲线， |
 | `src/painter.rs` | 151 | 画笔：皮肤、装饰、内容槽通过它画东西，它把结果记成图元。和实验室 lab/painter.js 一一对应： |
@@ -429,9 +430,9 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/persist.rs` | 75 | 一条 Change 写进 SQLite（core.rs 第 3 步）：所有权威表的写入只在这一处。 |
 | `src/recall_state.rs` | 13 | 从 SQLite 读复习记录（design/recall.md；写在 persist.rs）。一次复习一行，整条存成 JSON；和会话一样只在库里，没有 Markdown。 |
 | `src/recover.rs` | 125 | 打开数据库：文件坏了或丢了就从 Markdown 重建（design/data.md「损坏和丢失」）。 |
-| `src/schema.rs` | 97 | SQLite 表（design/data.md）。新表只是一句 CREATE。 |
+| `src/schema.rs` | 111 | SQLite 表（design/data.md）。新表只是一句 CREATE。 |
 | `src/settings.rs` | 29 | 存储层设置：默认值在 `assets/store/defaults.toml`，知识库文件夹里的 `settings.toml` 的 `[store]` 逐项覆盖（kb-settings）。 |
-| `src/sql_state.rs` | 37 | 从 SQLite 读实例和区域（plan.md 3.3；写在 persist.rs）。笔记不在这里：它们的唯一存放处是 Markdown 文件。 |
+| `src/sql_state.rs` | 38 | 从 SQLite 读实例和区域（plan.md 3.3；写在 persist.rs）。笔记不在这里：它们的唯一存放处是 Markdown 文件。 |
 | `src/usage.rs` | 34 | 模型用量表 ai_usage（design/tokens.md 第 7 节）：写在写入线程上（`Core::add_usage`），读走只读连接（`Vault::usage`）。 |
 | `src/vault.rs` | 226 | 对外的存储：一个写入线程 + 一条只读连接 + 快照（architecture.md 第 3 节）。 |
 | `src/watch.rs` | 18 | 监听 notes/：把动静报给 `on_change`。只管报，合并突发事件、认出哪些是自己写的，都在写入线程那边做。 |
@@ -440,7 +441,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `tests/crash.rs` | 66 | 崩溃恢复（plan.md 第 10 节）：在写入流程的每一步之间中断，重启后 pending 操作被重做， |
 | `tests/external.rs` | 107 | 外部修改（commands.md 4.2）：别的编辑器改、改名、删文件，软件跟上，进操作日志，自己的写入被忽略。 |
 | `tests/recover.rs` | 76 | 数据库损坏或丢失：打开时识别、坏文件改名留着、从 Markdown 重建，并告诉调用方丢了什么。 |
-| `tests/replay.rs` | 143 | 历史回放（design/data.md 3.4）：倒放后的白板必须和当时记下的逐项相等；100 条操作、2000 节点半秒内算出。 |
+| `tests/replay.rs` | 172 | 历史回放（design/data.md 3.4）：倒放后的白板必须和当时记下的逐项相等；100 条操作、2000 节点半秒内算出。 |
 | `tests/roundtrip.rs` | 154 | 数据往返（plan.md 第 10 节）：写入 → 清空索引 → 重建 → 逐项相等；Markdown 写出再读入，字节不变。 |
 
 ## kb-theme
@@ -456,10 +457,10 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/field.rs` | 70 | 样式字段的两个通用操作，所有样式结构都靠它们，字段只在 style.rs 里列一次： |
 | `src/ink.rs` | 144 | [stroke]、[brush.<名>]、[deco.<名>]：手绘的样子和手感（design/ink.md）。笔迹粗细是世界单位，跟着白板缩放（矢量）； |
 | `src/lib.rs` | 22 | 主题：读主题文件，分层合并，算出最终样式（design/visual.md 5.1、5.2）。 |
-| `src/load.rs` | 104 | 加载：内置默认主题在最下面，用户文件一层层盖上去，合并成一棵 TOML 树后再换 token、转类型。 |
-| `src/patch_text.rs` | 70 | 调色盘对样式覆盖文本的改法（区域、实例的 `style`，主题 NodePatch 的 TOML）：只动自己的键，别的键原样留下。 |
-| `src/style.rs` | 316 | 节点样式的字段表。加一个外观字段只改这里（design/visual.md 5.6）： |
-| `src/theme.rs` | 672 | 主题的结构和"算出最终样式"（design/visual.md）。 |
+| `src/load.rs` | 116 | 加载：内置默认主题在最下面，用户文件一层层盖上去，合并成一棵 TOML 树后再换 token、转类型。 |
+| `src/patch_text.rs` | 108 | 调色盘对样式覆盖文本的改法（区域、实例的 `style`，主题 NodePatch 的 TOML）：只动自己的键，别的键原样留下。 |
+| `src/style.rs` | 318 | 节点样式的字段表。加一个外观字段只改这里（design/visual.md 5.6）： |
+| `src/theme.rs` | 710 | 主题的结构和"算出最终样式"（design/visual.md）。 |
 | `src/watch.rs` | 24 | 热重载的"看文件"：后台线程定时比较修改时间，变了就回调（plan.md 5.5）。 |
 | `tests/merge.rs` | 69 | 主题合并：用户层盖内置层、token 替换、色板引用、层顺序（区域 → 类型 → 实例 → 状态）。 |
 

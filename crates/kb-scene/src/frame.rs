@@ -3,21 +3,27 @@
 //! 名字的字号是屏幕像素，不随缩放。展开的框名字写在左上角边线外面（编辑排版里栏目名的位置）。
 //! 收起的纸叠就是这张卡自己的纸（sheet.rs，和卡片同一种纸），纸上是一张索引卡：名字和张数、墨线、子项标题一行一个。
 //! 整张跟着纸缩放（真的缩小版），只有名字有最小屏幕字号。只画，不判断。
+//! 框的样子是合并好的 `Pivot::look`（[frame] → 框皮肤 → 实例覆盖，design/canvas-objects.md），这里不读 `theme.frame`。
+//! 底色透明（无背景）时不出纸：展开、收起、远看都只画同一道边线和名字，字直接写在桌面上。
 
-use kb_theme::{Collapsed, FrameStroke, NodeStyle, Pencil, TextStyle, Theme};
+use kb_theme::{Collapsed, Frame, FrameStroke, NodeStyle, Pencil, TextStyle, Theme};
 
 use crate::{
     draw::{Align, Color, Prim, Rect, Text},
     measure,
     painter::Painter,
+    path,
     pencil::Pen,
     sheet,
 };
 
 /// 画一个枢纽要的东西：屏幕矩形（物理像素）、名字、分支色板、这张卡在卡片级的纸（纸的样子和尺寸）、
 /// 整体透明度（展开 / 收起的交叉淡入淡出）。
-pub struct Pivot<'a> {
+/// look 单有一个生命周期：它借自每帧的样式缓存，title 的 `'a` 却被闭包类型钉在快照上。
+pub struct Pivot<'a, 'l> {
     pub rect: Rect,
+    /// 这个框合并好的样子（kb-scene looks.rs 缓存的 Theme::frame_for）。
+    pub look: &'l Frame,
     pub name: &'a str,
     pub tint: Option<&'a str>,
     pub paper: &'a NodeStyle,
@@ -36,37 +42,70 @@ fn fade(c: [f32; 4], k: f32) -> Color {
     [c[0], c[1], c[2], c[3] * k]
 }
 
-/// 展开的框：一张垫在下面的大纸（底色、线框都在主题 [frame]；名字另画，压在框里的卡上面：`tab`）。
+/// 底色透明 = 无背景：没有纸，只剩边线和名字。
+fn bare(p: &Pivot, theme: &Theme) -> bool {
+    theme.color(&p.look.fill, p.tint).0[3] <= 0.0
+}
+
+/// 展开的框：一张垫在下面的大纸（底色、纸纹、线框、粗栏线都在框的样子里；名字另画，压在框里的卡上面：`tab`）。
 pub fn open(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
-    let f = &theme.frame;
-    let radius = f.radius * p.dpr;
-    out.push(Prim::Fill { rect: p.rect, radius, color: fade(theme.color(&f.fill, p.tint).0, p.opacity) });
+    let f = p.look;
+    if !bare(p, theme) {
+        let (r, radius) = (p.rect, f.radius * p.dpr);
+        out.push(Prim::Fill { rect: r, radius, color: fade(theme.color(&f.fill, p.tint).0, p.opacity) });
+        // 纸纹的块大小、放大上限取这张卡的纸（和收起时同一张纸的纹理一样粗细）。
+        let (size, max) = (p.paper.grain_size, p.paper.grain_max);
+        painter(out, p, theme).grain(&path::round_rect(r[0], r[1], r[2], r[3], radius), f.grain, size, max);
+    }
+    edge(out, p, theme);
+    // 粗栏线贴着上边线画在框里（线的上沿就是框的上沿，两头不出框），名字压在它上面。
+    // 收起时不画它：索引卡名字下的那道（stack.rule）就是这道线。
+    if f.rule.width > 0.0 {
+        let half = f.rule.width * p.dpr / 2.0;
+        line(out, &f.rule, [p.rect[0] + half, p.rect[2] - half], p.rect[1] + half, p);
+    }
+}
+
+/// 框的边线：展开的框、无背景收起的目录卡画的是同一道。
+fn edge(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
+    let f = p.look;
     // hand = false：框线不抖不出头（纸边是裁出来的）；仍走 Pen 这一个边框入口。
     let still = Pencil { jitter: 0.0, width_var: 0.0, overshoot: 0.0, ..theme.pencil };
-    let pencil = if f.hand { &theme.pencil } else { &still };
-    let pen = Pen { pencil, color: fade(f.stroke.color.0, p.opacity), width: f.stroke.width * p.dpr, dpr: p.dpr, seed: p.seed };
-    pen.border(out, p.rect, radius, p.dpr, false, f.dash);
+    border(out, p, if f.hand { &theme.pencil } else { &still }, p.rect, f.radius * p.dpr, &f.stroke, f.dash);
 }
 
-/// 框的名字写在左上角、上边线外面：不压线、不垫底，也不压着框里的卡。
+/// 一圈几何边框（屏幕像素宽）：框线、纸签的纸边。
+fn border(out: &mut Vec<Prim>, p: &Pivot, pencil: &Pencil, rect: Rect, radius: f32, st: &FrameStroke, dash: [f32; 2]) {
+    let pen = Pen { pencil, color: fade(st.color.0, p.opacity), width: st.width * p.dpr, dpr: p.dpr, seed: p.seed };
+    pen.border(out, rect, radius, p.dpr, false, dash);
+}
+
+/// 框的名字写在左上角、上边线外面（[frame] label 的小号宋体，像栏目名、图注），不压着框里的卡；
+/// 左边对齐框的左边往里 tab.pad[0]，不比框宽（压不到旁边的纸）。纸签：名字下垫一小块纸（tab.paper），纸压着上边线。
 pub fn tab(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
-    let l = &theme.frame.label;
-    outside(out, p, theme, p.rect[1] - (theme.frame.tab.pad[1] + l.size * l.line_height) * p.dpr);
+    let (l, t) = (&p.look.label, &p.look.tab);
+    let top = p.rect[1] - (t.pad[1] + l.size * l.line_height) * p.dpr;
+    let x = p.rect[0] + t.pad[0] * p.dpr;
+    let w = p.rect[2] - x;
+    if w < measure::width("字…", l.size) * p.dpr {
+        return;
+    }
+    let rows = measure::wrap(p.name, l.size, w / p.dpr, 1);
+    if t.paper.0[3] > 0.0 {
+        let [mx, my] = t.margin.map(|v| v * p.dpr);
+        let tw = rows.first().map_or(0.0, |r| measure::width(r, l.size)) * p.dpr;
+        let paper = [x - mx, top - my, x + tw + mx, top + l.size * l.line_height * p.dpr + my];
+        out.push(Prim::Fill { rect: paper, radius: 0.0, color: fade(t.paper.0, p.opacity) });
+        let still = Pencil { jitter: 0.0, width_var: 0.0, overshoot: 0.0, ..theme.pencil };
+        border(out, p, &still, paper, 0.0, &t.edge, [0.0, 0.0]);
+    }
+    text(out, rows, l, p.opacity, [x, top], p.dpr);
 }
 
-/// 一行名字写在纸外（[frame] label 的小号宋体，像栏目名、图注），左边对齐纸的左边往里 tab.pad[0]，不比纸宽（压不到旁边的纸）。
-fn outside(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, top: f32) {
-    let x = p.rect[0] + theme.frame.tab.pad[0] * p.dpr;
-    caption(out, p, &theme.frame.label, [x, top], p.rect[2] - x);
-}
-
-/// 收起的纸叠：B 是这张卡的纸盖满框的位置、后面压着几张整张的纸，各自歪着、错开一点；A 只有纸。
-/// 纸上是一张索引卡（名字和张数、墨线、子项标题、"还有 N 张"），跟着纸一起缩放。
-/// 纸上的字和纸画在同一层（out）：悬停时纸叠挪到上层，字跟着走，不被留在下面。
-pub fn closed(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
-    let s = &theme.frame.stack;
+/// 画纸、纸纹用的画笔：尺寸单位是纸的单位，锚在框中心。
+fn painter<'a>(out: &'a mut Vec<Prim>, p: &Pivot, theme: &'a Theme) -> Painter<'a> {
     let r = p.rect;
-    let mut pen = Painter {
+    Painter {
         out,
         k: p.unit,
         dpr: p.dpr,
@@ -78,8 +117,24 @@ pub fn closed(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
         font_mono: &theme.global.font_mono,
         doodles: &theme.doodle,
         dry: false,
-    };
-    if theme.frame.collapsed == Collapsed::Stack {
+    }
+}
+
+/// 收起的纸叠：B 是这张卡的纸盖满框的位置、后面压着几张整张的纸，各自歪着、错开一点；A 只有纸。
+/// 纸上是一张索引卡（名字和张数、墨线、子项标题、"还有 N 张"），跟着纸一起缩放。
+/// 纸上的字和纸画在同一层（out）：悬停时纸叠挪到上层，字跟着走，不被留在下面。
+/// 无背景的框收起时也不出纸：只画和展开时同一道边线，索引卡的字直接写在桌面上，后面不叠纸、不画影子。
+pub fn closed(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
+    let s = &p.look.stack;
+    let r = p.rect;
+    let k = ((r[2] - r[0]) / p.paper.size[0]).min((r[3] - r[1]) / p.paper.size[1]);
+    if bare(p, theme) {
+        edge(out, p, theme);
+        index(out, p, theme, k, s.pad * k);
+        return;
+    }
+    let mut pen = painter(out, p, theme);
+    if p.look.collapsed == Collapsed::Stack {
         // 后面的纸整张都在，各自歪着、错开一点：像桌上真放着的一小叠纸（样张那两张）。错开按纸的尺寸单位，跟着纸缩放。
         // 后面的纸不铺纸纹：露出来的只是一窄条，纹理挤在窄条里读成碎纸条；干净的纸色、厚度、贴面影已经读得出是纸。
         // 最下面的先画。
@@ -95,8 +150,7 @@ pub fn closed(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
     sheet::paint(&mut pen, r, p.paper, p.paper.fill, true);
     // 纸上是一张索引卡，整张一起跟着纸缩放（真的缩小版），所以缩放时每样东西的位置都是连续的、不搬家：
     // 放得下几行就写几行，放不下的从下往上丢。名字不小于 name_min 屏幕像素：远看也读得出结构。
-    // 比例按纸本身：这张纸此刻比卡片级的纸（paper.size）大小几倍——框在世界里比卡大，但收起后这张纸就是一张卡。
-    let k = ((r[2] - r[0]) / p.paper.size[0]).min((r[3] - r[1]) / p.paper.size[1]);
+    // 比例 k 按纸本身：这张纸此刻比卡片级的纸（paper.size）大小几倍——框在世界里比卡大，但收起后这张纸就是一张卡。
     index(out, p, theme, k, s.pad * k);
 }
 
@@ -104,7 +158,7 @@ pub fn closed(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
 /// k 是样式单位到屏幕像素，pad 是内边距（屏幕像素）。子项的字小到 [lod] tiny 就在原地画成淡墨条（同样的行、同样的长短），
 /// 纸不会空着；这时细线不画，张数小到同样的字号也不画（一团灰点、一片灰线只是噪点）。
 fn index(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, k: f32, pad: f32) {
-    let s = &theme.frame.stack;
+    let s = &p.look.stack;
     let (t, e, m, c) = (&s.name, &s.entry, &s.more, &s.count);
     let r = p.rect;
     let (x, w, bottom) = (r[0] + pad, r[2] - r[0] - pad * 2.0, r[3] - pad);
@@ -175,13 +229,6 @@ fn put(out: &mut Vec<Prim>, s: &str, t: &TextStyle, origin: [f32; 2], w: f32, k:
     let (len, h) = (rows.first().map_or(0.0, |l| measure::width(l, t.size) * k).min(w), t.size * thick * k);
     let top = origin[1] + (t.size * t.line_height * k - h) / 2.0;
     out.push(Prim::Fill { rect: [origin[0], top, origin[0] + len, top + h], radius: 0.0, color: [r, g, b, a * t.opacity * ink * opacity] });
-}
-
-/// 一行名字（小号宋体）从 origin 起、不超过 w 宽，太长截断加省略号；窄得连一个字加省略号都放不下就不写（只剩"…"不是名字）。
-fn caption(out: &mut Vec<Prim>, p: &Pivot, t: &TextStyle, origin: [f32; 2], w: f32) {
-    if w >= measure::width("字…", t.size) * p.dpr {
-        text(out, measure::wrap(p.name, t.size, w / p.dpr, 1), t, p.opacity, origin, p.dpr);
-    }
 }
 
 /// 折好的几行字（屏幕像素）。折行、截断加省略号都由调用方用 measure::wrap 做好（和卡片同一条规则）。

@@ -20,6 +20,7 @@
 //!   kb-app --paper-shots <目录>  不开窗口，纸卡片：各种功能各一张（构图各不同，含日期、清单、选中、悬停），四个缩放 × 两种窗口
 //!   kb-app --edge-note-shots <目录> 不开窗口，悬停的连接点、从连接点拖线、带批注的线
 //!   kb-app --paint-shots <目录>  不开窗口，选区下方的调色盘：涂色前、涂色后、换皮肤后
+//!   kb-app --frame-look-shots <目录>  不开窗口，四种框皮肤 × 有 / 无背景 × 展开、收起、远看，和选中框时的调色盘
 //!   kb-app --p7b-shots <目录>    不开窗口，建议关系的淡虚线（七种风格）、悬停的确认 / 拒绝按钮、确认之后
 
 mod board_page;
@@ -44,6 +45,7 @@ mod bend_shots;
 mod edge_note_shots;
 mod paint_bar;
 mod paint_shots;
+mod frame_look_shots;
 mod proposal_bar;
 mod proposal_shots;
 mod edit;
@@ -146,6 +148,9 @@ fn main() {
     }
     if let Some(dir) = arg("--edge-note-shots") {
         return edge_note_shots::run(&feed.load_full(), &files, dir.as_ref());
+    }
+    if let Some(dir) = arg("--frame-look-shots") {
+        return frame_look_shots::run(&files, dir.as_ref());
     }
     if let Some(dir) = arg("--paint-shots") {
         return paint_shots::run(&feed.load_full(), &files, dir.as_ref());

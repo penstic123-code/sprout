@@ -159,7 +159,7 @@ graph BT
 | `session` | kb-store/persist.rs | kb-store/chat_state.rs |
 | `stroke` | kb-store/persist.rs | kb-store/board_state.rs |
 
-拼出来的表名：`kb-store/op_log.rs:65`、`kb-store/persist.rs:62`。
+拼出来的表名：`kb-store/op_log.rs:65`、`kb-store/persist.rs:62`、`kb-store/schema.rs:50`。
 
 ## 5. 主题段 → 谁读
 
@@ -182,7 +182,7 @@ graph BT
 | `skin_alias` | 1 | （没认出） |
 | `kind` | 13 | kb-scene/board.rs、kb-scene/components/relation_board.rs、kb-scene/looks.rs、kb-scene/miniature.rs、kb-theme/load.rs |
 | `palette` | 7 | kb-app/ink_bar.rs、kb-app/paint_bar.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |
-| `paint` | 1 | kb-app/paint_bar.rs、kb-scene/miniature.rs、kb-theme/load.rs |
+| `paint` | 1 | kb-app/frame_look_shots.rs、kb-app/paint_bar.rs、kb-scene/miniature.rs、kb-theme/load.rs |
 | `layout` | 1 | kb-app/nav.rs、kb-app/spotlight.rs |
 | `tree` | 1 | kb-scene/basis.rs、kb-scene/space.rs |
 | `edge` | 13 | kb-app/note_edit.rs、kb-app/spotlight.rs、kb-app/tree_view.rs、kb-scene/basis.rs、kb-scene/board.rs、kb-scene/components/relation_board.rs、kb-scene/space.rs |
@@ -192,7 +192,7 @@ graph BT
 | `deco` | 9 | kb-app/ink_bar.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |
 | `status` | 3 | kb-scene/components/relation_board.rs、kb-scene/looks.rs、kb-scene/miniature.rs |
 | `ui` | 67 | kb-app/board_bar.rs、kb-app/chat/input.rs、kb-app/chat/mod.rs、kb-app/chat/view.rs、kb-app/crumbs.rs、kb-app/edge_bar.rs、kb-app/egui_layer.rs、kb-app/ink_bar.rs、kb-app/layers.rs、kb-app/nav.rs、kb-app/paint_bar.rs、kb-app/proposal_bar.rs、kb-ui/ui.rs |
-| `frame` | 2 | kb-app/camera.rs、kb-app/proposal_bar.rs、kb-app/shots.rs、kb-scene/board.rs、kb-scene/frame.rs、kb-scene/proposal.rs |
+| `frame` | 5 | kb-app/camera.rs、kb-app/paint_bar.rs、kb-app/proposal_bar.rs、kb-app/shots.rs、kb-scene/board.rs、kb-scene/miniature.rs、kb-scene/proposal.rs |
 | `doodle` | 29 | kb-scene/board.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs、kb-scene/frame.rs、kb-scene/miniature.rs、kb-ui/paint.rs |
 
 ## 6. 线程、后台任务和通道
@@ -205,7 +205,7 @@ graph BT
 |---|---|---|
 | `kb-ai/session.rs` | 151：thread::spawn | 148 |
 | `kb-app/background.rs` | 54：thread::Builder `kb-background` | 53 |
-| `kb-app/ops.rs` | 126：thread::spawn | 124 |
+| `kb-app/ops.rs` | 133：thread::spawn | 131 |
 | `kb-app/organize_timer.rs` | 73：thread::spawn | — |
 | `kb-mcp/server.rs` | 76：spawn_blocking | — |
 | `kb-render/images.rs` | 76：thread::Builder `kb-images` | 72、73 |

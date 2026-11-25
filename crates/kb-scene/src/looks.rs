@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use kb_domain::{Id, Instance, Node};
-use kb_theme::{Lod, NodePatch, NodeStyle, Skin, Theme};
+use kb_theme::{Frame, Lod, NodePatch, NodeStyle, Skin, Theme};
 
 use crate::basis::Basis;
 
@@ -18,6 +18,8 @@ type Rest = (Lod, Option<Id>, Option<u32>, Option<Id>, &'static str, u8);
 pub struct Looks {
     by_kind: HashMap<String, HashMap<Rest, (NodeStyle, Skin, u32)>>,
     count: u32,
+    /// 框的样子（Theme::frame_for）：没有覆盖的框共用一份（键 None），有覆盖的按实例。
+    frames: HashMap<Option<Id>, Frame>,
 }
 
 /// 三种界面状态，顺序和键里的位一致。
@@ -28,6 +30,13 @@ impl Looks {
     pub fn clear(&mut self) {
         self.by_kind.clear();
         self.count = 0;
+        self.frames.clear();
+    }
+
+    /// 枢纽卡 inst 展开成框、收起成目录卡时框的样子：[frame] → 框皮肤 → 实例覆盖（design/canvas-objects.md）。
+    pub fn frame(&mut self, theme: &Theme, basis: &Basis, inst: &Instance) -> &Frame {
+        let own = basis.patches.get(&inst.id).and_then(Option::as_ref);
+        self.frames.entry(own.map(|_| inst.id)).or_insert_with(|| theme.frame_for(own))
     }
 
     /// 实例的目标样式、皮肤和样式的号（同号同样式，裁剪缓存按号去重，不用逐个比样式）。

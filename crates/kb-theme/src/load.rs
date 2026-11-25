@@ -5,7 +5,7 @@ use std::path::Path;
 
 use toml::{Table, Value};
 
-use crate::{NodePatch, Theme};
+use crate::{Frame, NodePatch, Theme};
 
 /// 编进程序的默认主题，用户文件都是盖在它上面的覆盖。
 pub const EMBEDDED: &str = include_str!("../../../assets/theme/default.toml");
@@ -35,8 +35,20 @@ pub fn from_layers(layers: &[&str]) -> Result<Theme, String> {
     };
     let mut value = Value::Table(tree);
     resolve(&mut value, &tokens)?;
+    // 框的皮肤 [frame.look.<名>] 只写和 [frame] 不同的字段：拿出来，各自盖在一份 [frame] 上再转类型（同一个深合并）。
+    let looks = value.get_mut("frame").and_then(Value::as_table_mut).and_then(|f| f.remove("look"));
+    let base = value.get("frame").and_then(Value::as_table).cloned().unwrap_or_default();
     let mut theme: Theme = value.try_into().map_err(|e: toml::de::Error| e.to_string())?;
     theme.tokens = tokens;
+    for (name, look) in looks.and_then(|l| l.try_into::<Table>().ok()).unwrap_or_default() {
+        let mut t = base.clone();
+        kb_settings::merge(&mut t, look.try_into().map_err(|e: toml::de::Error| format!("[frame.look.{name}]: {e}"))?);
+        let f: Frame = Value::Table(t).try_into().map_err(|e: toml::de::Error| format!("[frame.look.{name}]: {e}"))?;
+        theme.frame_looks.insert(name, f);
+    }
+    if let Some(f) = theme.paint.frames.iter().find(|f| !theme.frame_looks.contains_key(*f)) {
+        return Err(format!("调色盘的框皮肤 {f} 不存在"));
+    }
     let names = |k: &str| -> Vec<String> { DRAW.parse::<Table>().expect("命令默认设置")["draw"][k].as_array().expect("[draw] 名单").iter().map(|n| n.as_str().expect("名字").to_string()).collect() };
     theme.stroke.brushes = names("brushes");
     theme.stroke.colors = ["ink".to_string()].into_iter().chain(names("colors")).collect();

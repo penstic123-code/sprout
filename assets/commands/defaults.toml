@@ -34,11 +34,13 @@ verified_days = 21.0
 # 框的几何（design/space-build.md「框的几何」；kb-layout 的 space.rs 现算）。改了要重开知识库才生效。
 # slot：一张卡占的格子 [宽, 高]（世界坐标），没写尺寸的卡按它算，框不小于它；主题保证卡片级的卡不大于它。
 # scale：框里内容缩小的比例；pad：内容到框边的空隙。
+# pads：留白的另外两档 [紧, 松]，pad 的倍数；框的实例写哪一档（style 命令的 pad 参数，调色盘的留白三格），不写是标准。
 # lines：白板上每个子项默认只画最粗的几条合并线（跨框关系合成的粗线），鼠标移上去显示全部。
 [space]
 slot = [260.0, 240.0]
 scale = 0.4
 pad = 30.0
+pads = [0.4, 2.0]
 lines = 3
 
 # 存好的属性查询（design/properties.md），命令 query 的 view 参数按名字取。

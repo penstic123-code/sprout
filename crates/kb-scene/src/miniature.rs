@@ -1,12 +1,17 @@
-//! 皮肤小样：一张小卡（字是主题 [paint] sample，缩得只剩排版的灰度），按卡片的真实画法（node.rs → sheet.rs）缩进给定的框里。
-//! 调色盘的皮肤那一组用它（kb-app paint_bar.rs 画一次缓存起来，kb-ui chip.rs 摆），所以小样和白板上换了皮肤的卡是同一个样子。
+//! 调色盘的小样，都按真实画法缩进给定的块里（kb-app paint_bar.rs 画一次缓存起来，kb-ui chip.rs 摆），所以小样和白板上是同一个样子：
+//! 皮肤小样是一张小卡（字是主题 [paint] sample，缩得只剩排版的灰度，node.rs → sheet.rs）；
+//! 选区里只有框时还有框皮肤（frame.rs）、纹理（sheet.rs 的纸纹）、留白三种。
 
-use kb_theme::{Lod, NodePatch, Theme};
+use kb_theme::{Frame, FrameStroke, Lod, NodePatch, Theme};
 
 use crate::{
     content::Content,
     draw::{Prim, Rect},
+    frame::{self, Pivot},
     node::NodeView,
+    painter::Painter,
+    pencil::Pen,
+    sheet,
 };
 
 /// 功能 kind 的卡换成皮肤 skin（None = 功能的默认皮肤）后的样子，整张纸缩进 rect（屏幕像素）、居中；不歪。
@@ -48,4 +53,52 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, kind: &str, skin: Option<&str>,
         editing: false,
     }
     .paint(out);
+}
+
+/// 框皮肤小样：框的样子 look 按 frame.rs 的画法缩到 [paint] frame_scale 成，名字（name，空 = 不写）写在上边线外，框占块里剩下的地方。
+/// 名字写在小样里的第一行字 [paint] sample 的标题上；无背景那一格传 fill 透明的 look、名字空，只剩一圈边线。
+pub fn frame(out: &mut Vec<Prim>, theme: &Theme, look: &Frame, name: &str, rect: Rect, dpr: f32, seed: u64) {
+    let d = dpr * theme.paint.frame_scale;
+    let l = &look.label;
+    let top = if name.is_empty() { 0.0 } else { (look.tab.pad[1] + l.size * l.line_height) * d };
+    let paper = theme.look(Lod::Card, "card", &[], None, None, &[]).style;
+    let none = |_: usize| "";
+    let pv = Pivot { rect: [rect[0], rect[1] + top, rect[2], rect[3]], look, name, tint: None, paper: &paper, entries: &[], title: &none, unit: d, opacity: 1.0, dpr: d, seed };
+    frame::open(out, &pv, theme);
+    if !name.is_empty() {
+        frame::tab(out, &pv, theme);
+    }
+}
+
+/// 纹理小样：一小方纸（卡片级的纸），有纹铺 [paint] grain（加浓的纸纹），平的不铺。
+pub fn grain(out: &mut Vec<Prim>, theme: &Theme, on: bool, rect: Rect, dpr: f32, seed: u64) {
+    let mut s = theme.look(Lod::Card, "card", &[], None, None, &[]).style;
+    s.grain = theme.paint.grain;
+    let mut p = Painter {
+        out,
+        k: dpr,
+        dpr,
+        pencil: &theme.pencil,
+        seed,
+        opacity: 1.0,
+        anchor: [(rect[0] + rect[2]) / 2.0, (rect[1] + rect[3]) / 2.0],
+        font: &theme.global.font,
+        font_mono: &theme.global.font_mono,
+        doodles: &theme.doodle,
+        dry: false,
+    };
+    sheet::paint(&mut p, rect, &s, s.fill, on);
+}
+
+/// 留白小样：框的边线（[frame] 的线），里面一块纸色（[paint] blank）离边 inset × 短边。
+pub fn pad(out: &mut Vec<Prim>, theme: &Theme, inset: f32, rect: Rect, dpr: f32, seed: u64) {
+    let f = &theme.frame;
+    let line = |out: &mut Vec<Prim>, r: Rect, st: &FrameStroke| {
+        Pen { pencil: &theme.pencil, color: st.color.0, width: st.width * dpr, dpr, seed }.border(out, r, f.radius * dpr, dpr, false, f.dash);
+    };
+    line(out, rect, &f.stroke);
+    let m = inset * (rect[2] - rect[0]).min(rect[3] - rect[1]);
+    let inner = [rect[0] + m, rect[1] + m, rect[2] - m, rect[3] - m];
+    out.push(Prim::Fill { rect: inner, radius: f.radius * dpr, color: theme.paint.blank.0 });
+    line(out, inner, &f.stroke);
 }

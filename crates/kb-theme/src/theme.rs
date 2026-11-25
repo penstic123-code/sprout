@@ -51,6 +51,9 @@ pub struct Theme {
     pub doodle: crate::Doodles,
     /// [frame]：枢纽展开的框和收起的卡。
     pub frame: Frame,
+    /// [frame.look.<名>]：框的皮肤，加载时已和 [frame] 合好（load.rs）；实例覆盖的 `frame` 选哪一套（Theme::frame_for）。
+    #[serde(skip)]
+    pub frame_looks: HashMap<String, Frame>,
     /// [camera]：相机飞进框时的取景。
     pub camera: CameraRule,
     /// [paint]：调色盘上列哪些纸色、哪些皮肤。
@@ -67,6 +70,14 @@ pub struct Paint {
     pub skins: Vec<String>,
     /// 皮肤小样上的字：[标题, 正文]。
     pub sample: [String; 2],
+    /// 选区里只有框时的框皮肤一排：第一块是 [frame] 本身（清掉 `frame`），再按这里的顺序取 [frame.look.<名>]。
+    pub frames: Vec<String>,
+    /// 框皮肤小样按真实画法缩到几成（框的字、线是屏幕像素，原大放不进一小块）。
+    pub frame_scale: f32,
+    /// 纹理小样（有纹那一块）的纸纹颜色：真的纸纹缩到一小块就看不出，小样里加浓。
+    pub grain: Rgba,
+    /// 留白小样：框里那块内容离边多远，占小样短边的几成；第一项是标准，后面依次是设置 `[space] pads` 的各档。
+    pub pads: Vec<f32>,
 }
 
 /// [camera]：飞进框时框占露出来的白板的 fit 倍（小于 1 = 四周留白）。
@@ -87,7 +98,12 @@ pub struct Frame {
     pub dash: [f32; 2],
     pub stroke: FrameStroke,
     pub hand: bool,
+    /// 底色：纸色写 "@bg"（取色板），无背景写透明（框只剩边线和名字，展开、收起、远看都不出纸）。
     pub fill: ColorRef,
+    /// 展开的框底上的纸纹（同卡片的 grain 语义，透明 = 平涂）；收起的纸用卡片自己的纸纹。
+    pub grain: Rgba,
+    /// 一道几何墨线压在展开的框上边，名字写在它上面（粗栏线）；宽 0 = 没有。收起的索引卡上那道线是 stack.rule，皮肤自己一起写。
+    pub rule: FrameStroke,
     /// 展开的框的名字（屏幕像素）：编辑排版里的小号宋体栏目名；收起的纸叠写不下名字时，纸下的名字也用它（纸上写得下用卡片级的标题字）。
     #[serde(deserialize_with = "crate::style::text_style")]
     pub label: crate::TextStyle,
@@ -118,11 +134,15 @@ pub struct FrameProposal {
     pub pad: f32,
 }
 
-/// 名字的位置（屏幕像素）：pad = [离框左边多远, 离线多远]。展开的框名字在上边线外面。
+/// 名字的位置（屏幕像素）：pad = [离框左边多远, 字的底边离上边线多远]。展开的框名字在上边线外面。
+/// paper 不透明时名字写在一小块纸上（纸签）：纸比字四周多出 margin，纸边 edge。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FrameTab {
     pub pad: [f32; 2],
+    pub paper: Rgba,
+    pub margin: [f32; 2],
+    pub edge: FrameStroke,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -656,6 +676,24 @@ impl Theme {
 
     pub fn transition(&self, name: &str) -> Transition {
         self.motion.get(name).or_else(|| self.motion.get("default")).copied().unwrap_or(Transition { ms: 0.0, ease: Ease::Linear })
+    }
+
+    /// 枢纽卡的框此刻的样子：[frame] → 框皮肤 [frame.look.<名>]（加载时已合好）→ 实例覆盖里的背景（fill、tint、grain）。
+    /// 写错的皮肤名退回 [frame]。覆盖写了色板就在这里按它取好色；没写色板的 "@bg" 仍按所在分支的色板（画的时候）。
+    /// 结果由调用方缓存（kb-scene looks.rs，同节点样式一起清）。
+    pub fn frame_for(&self, own: Option<&NodePatch>) -> Frame {
+        let mut f = own.and_then(|p| p.frame.as_deref()).and_then(|n| self.frame_looks.get(n)).unwrap_or(&self.frame).clone();
+        let Some(p) = own else { return f };
+        if let Some(c) = &p.fill {
+            f.fill = match &p.tint {
+                Some(t) => ColorRef::Rgba(self.color(c, Some(t))),
+                None => *c,
+            };
+        }
+        if let Some(g) = &p.grain {
+            f.grain = self.color(g, p.tint.as_deref());
+        }
+        f
     }
 
     pub fn kind_name<'a>(&'a self, kind: &'a str) -> &'a str {

@@ -18,4 +18,7 @@ pub struct Instance {
     pub size: Option<[f64; 2]>,
     /// 样式覆盖：主题 StylePatch 的 TOML 文本，由 kb-theme 解析（domain 不认识主题）。
     pub style: Option<String>,
+    /// 留白档（design/canvas-objects.md「框的样式和背景」）：框里内容到边的距离，命令设置 `[space] pads` 的下标；None = 标准。
+    /// 它改框的大小，是几何（kb-layout space.rs 现算），所以不放在样式覆盖里——命令层和几何都看不到主题。只对框有用。
+    pub pad: Option<u8>,
 }
