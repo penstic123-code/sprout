@@ -1,5 +1,6 @@
 //! 画布上的鼠标手势：单击选中、Shift 多选、拖动卡片、空白处框选、双击、拖线的把手弯线。
 //! 只管手势和选中状态，不画、不写库：松手时把"该做什么"交给调用方（Action）。
+//! 拖动松手后、快照回来前的乐观偏移（settle）也归这里：它是拖动的尾巴，和拖动预览走同一个出口。
 //! 命中查询问白板（R 树）。位置都是屏幕物理像素。
 
 use std::{collections::HashSet, time::{Duration, Instant}};
@@ -45,6 +46,8 @@ pub struct Interact {
     gesture: Gesture,
     pub selected: HashSet<Id>,
     last_click: Option<(Instant, [f64; 2])>,
+    /// 拖动松手、move 发出去后，这些卡按这个偏移画，直到白板画上新快照（调用方 `settled`）。
+    settle: Option<(HashSet<Id>, [f64; 2])>,
 }
 
 /// 拖弯时曲线中点此刻的世界位置：鼠标换到世界坐标再加上按下时的 grab。
@@ -59,7 +62,7 @@ fn dist(a: [f64; 2], b: [f64; 2]) -> f64 {
 
 impl Interact {
     pub fn new() -> Self {
-        Self { gesture: Gesture::Idle, selected: HashSet::new(), last_click: None }
+        Self { gesture: Gesture::Idle, selected: HashSet::new(), last_click: None, settle: None }
     }
 
     pub fn press(&mut self, p: [f64; 2], shift: bool, board: &Board, view: &Viewport, at: Instant) -> Option<Action> {
@@ -175,6 +178,21 @@ impl Interact {
             }
             _ => None,
         }
+    }
+
+    /// 松手发出了 move：快照回来前这些卡按 delta 画。
+    pub fn settle(&mut self, ids: HashSet<Id>, delta: [f64; 2]) {
+        self.settle = Some((ids, delta));
+    }
+
+    /// 白板画上了 move 之后的快照：不再按乐观偏移画。
+    pub fn settled(&mut self) {
+        self.settle = None;
+    }
+
+    /// 松手后还在等快照的那批卡和偏移。
+    pub fn settling(&self) -> Option<(&HashSet<Id>, [f64; 2])> {
+        self.settle.as_ref().map(|(ids, d)| (ids, *d))
     }
 
     /// 正在从连接点拖线时的预览。

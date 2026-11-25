@@ -56,8 +56,6 @@ pub struct Board {
     touched: Vec<usize>,
     /// 现在算展开的框（实例 id）：展开 / 收起之间有回差，要记上一帧的。
     open: HashSet<Id>,
-    /// 当前空间（框的实例 id；None = 根空间）。进出框后由界面换（相机换算归界面，design/space-build.md「相机和路径」）。
-    space: Option<Id>,
     /// 上一帧每个实例画在哪（命中检测用）。
     index: hit::Index,
     /// 笔迹（含空间索引）。
@@ -145,7 +143,6 @@ impl Board {
             drawn: Vec::new(),
             touched: Vec::new(),
             open: HashSet::new(),
-            space: None,
             index: hit::Index::default(),
             edge_lines: edge_hit::Lines::default(),
             anchors: None,
@@ -192,16 +189,6 @@ impl Board {
 
     pub fn lod(&self) -> Lod {
         self.lod
-    }
-
-    /// 当前空间（框的实例 id；None = 根空间）。
-    pub fn space(&self) -> Option<Id> {
-        self.space
-    }
-
-    /// 换当前空间（界面按 `Frame::enter` / `exit` 换好视口后调）。
-    pub fn set_space(&mut self, space: Option<Id>) {
-        self.space = space;
     }
 
     /// 正在画的那份缓存（快照和嵌套空间下标一致；还没做好时是 None）：用空间下标的地方只收它，不把快照和下标分开传。
@@ -277,9 +264,10 @@ impl Board {
         self.unfold.reduced = on;
     }
 
+    /// here：当前空间（框的实例 id；None = 根空间），唯一来源是界面的相机路径（design/space-build.md「相机和路径」）。
     /// ui：界面的临时状态（悬停、选中、拖动预览、框选、编辑）。now：秒。
     /// snap 是最新的快照：缓存按它重建，做好之前画的是缓存里那份。
-    pub fn frame(&mut self, snap: &Arc<Snapshot>, view: &Viewport, theme: &Theme, ui: &Ui, now: f64) -> Frame {
+    pub fn frame(&mut self, snap: &Arc<Snapshot>, view: &Viewport, here: Option<Id>, theme: &Theme, ui: &Ui, now: f64) -> Frame {
         let level = lod::level(view.zoom, &theme.lod, self.lod);
         let lod_changed = level != self.lod;
         self.lod = level;
@@ -321,7 +309,7 @@ impl Board {
         };
         let (snap, basis, sp) = (&*cull.snap, &*cull.basis, &cull.spaces);
         // 当前框没了（删掉、合并、撤销）：报退出，界面退回上一层；这一帧先画根空间。
-        let found = self.space.map(|id| sp.at.get(&id).and_then(|&k| sp.items[k].frame));
+        let found = here.map(|id| sp.at.get(&id).and_then(|&k| sp.items[k].frame));
         let lost = found == Some(None);
         let cur = found.flatten().unwrap_or(0);
         let scale = sp.config.geometry.scale;

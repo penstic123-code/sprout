@@ -17,7 +17,7 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
         for zoom in [0.4, 0.7, 1.2] {
             let v = s.view(size, zoom);
             let mut board = Board::new(crate::vault::default_space());
-            board.frame(snap, &v, &theme, &plain(None), 0.0);
+            board.frame(snap, &v, None, &theme, &plain(None), 0.0);
             // 画面中间一格格点下看得见的卡（每格取最上面那张，去重），离中心最近的 8 个：前 4 个一条提议，后 4 个一条。
             let (w, h) = (v.size[0] as f32, v.size[1] as f32);
             let mut seen: Vec<Id> = Vec::new();
@@ -34,8 +34,8 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
             let message = nodes[0];
             let proposals = [Proposed { key: (message, 0), members: nodes[..half].to_vec() }, Proposed { key: (message, 1), members: nodes[half..].to_vec() }];
             let ui = Ui { proposals: &proposals, ..plain(None) };
-            board.frame(snap, &v, &theme, &ui, 0.0);
-            let mut list = board.frame(snap, &v, &theme, &ui, 0.0).list;
+            board.frame(snap, &v, None, &theme, &ui, 0.0);
+            let mut list = board.frame(snap, &v, None, &theme, &ui, 0.0).list;
             let (input, dpr) = (Input::default(), size.2 as f32);
             let mut bar = ProposalBar::default();
             let mut st = kb_ui::UiState::default();

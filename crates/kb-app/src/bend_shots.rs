@@ -50,20 +50,20 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
         let v = view(1.0);
         // 弯之前：先画一帧知道线在哪，鼠标放到它的把手上，再画一帧出墨点。
         let mut board = Board::new(crate::vault::default_space());
-        board.frame(&plain_snap, &v, &theme, &plain(None), 0.0);
+        board.frame(&plain_snap, &v, None, &theme, &plain(None), 0.0);
         let Some(handle) = board.edge_lines().iter().find(|l| key.is(board.relation(l))).map(|l| l.handle) else { continue };
-        let list = board.frame(&plain_snap, &v, &theme, &plain(Some(handle)), 0.0).list;
+        let list = board.frame(&plain_snap, &v, None, &theme, &plain(Some(handle)), 0.0).list;
         s.save(&format!("{tag}-before"), &list, [size.0, size.1]);
         // 拖动中：把手往上拖，线跟着鼠标弯。
         let to = [handle[0], handle[1] - 160.0 * size.2 as f32];
         let ui = kb_scene::Ui { bend: Some((&key, to)), ..plain(None) };
-        let list = board.frame(&plain_snap, &v, &theme, &ui, 0.0).list;
+        let list = board.frame(&plain_snap, &v, None, &theme, &ui, 0.0).list;
         s.save(&format!("{tag}-drag"), &list, [size.0, size.1]);
         // 带批注：把手在批注外面，鼠标放上去出墨点。
         let mut board = Board::new(crate::vault::default_space());
-        board.frame(&noted, &v, &theme, &plain(None), 0.0);
+        board.frame(&noted, &v, None, &theme, &plain(None), 0.0);
         if let Some(h) = board.edge_lines().iter().find(|l| key.is(board.relation(l))).map(|l| l.handle) {
-            let list = board.frame(&noted, &v, &theme, &plain(Some(h)), 0.0).list;
+            let list = board.frame(&noted, &v, None, &theme, &plain(Some(h)), 0.0).list;
             s.save(&format!("{tag}-noted"), &list, [size.0, size.1]);
         }
         // 存下之后、挪卡之后：几个缩放。

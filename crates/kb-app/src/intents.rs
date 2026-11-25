@@ -49,27 +49,32 @@ impl BoardPage {
         if let Some(pos) = new_card {
             self.create_at(cx, pos);
         }
-        for it in self.bar.handle(&out.events) {
+        for it in self.bar.handle(&out.events, &self.search.hits) {
             match it {
                 board_bar::Intent::Pick(node) => self.jump(cx, node),
                 board_bar::Intent::Focus => self.toggle_focus(cx),
+                board_bar::Intent::Tree => {
+                    // 树状图和聚焦不同时开（临时位置各排各的，不做同步）。
+                    self.spot.exit();
+                    self.tree.toggle();
+                }
                 board_bar::Intent::Back => {
                     let h = Self::here(cx);
-                    self.bar.spot.back(cx.snap, cx.theme, h);
+                    self.spot.back(cx.snap, cx.theme, h);
                 }
                 board_bar::Intent::Depth(n) => {
-                    self.bar.spot.depth = n;
+                    self.spot.depth = n;
                     let h = Self::here(cx);
-                    self.bar.spot.refresh(cx.snap, cx.theme, h);
+                    self.spot.refresh(cx.snap, cx.theme, h);
                 }
                 board_bar::Intent::Filter(n) => {
-                    self.bar.spot.filter = n;
+                    self.spot.filter = n;
                     let h = Self::here(cx);
-                    self.bar.spot.refresh(cx.snap, cx.theme, h);
+                    self.spot.refresh(cx.snap, cx.theme, h);
                 }
             }
         }
-        if let Some(q) = self.bar.search.due() {
+        if let Some(q) = self.search.due() {
             cx.out.send(Request::Search(q));
         }
         for (region, rev) in self.pane.previews.take_wanted() {

@@ -25,8 +25,8 @@ impl BoardPage {
         let Some(l) = cx.live.as_deref_mut() else { return };
         l.stage.camera.cancel();
         let Some(p) = l.cursor else { return };
-        let tree = self.bar.tree.on;
-        if self.sketch.active() && !self.bar.spot.active() && !tree {
+        let tree = self.tree.on;
+        if self.sketch.active() && !self.spot.active() && !tree {
             self.sketch.press(p, self.pressure, &l.stage.view, &l.stage.board, theme);
             return;
         }
@@ -34,10 +34,10 @@ impl BoardPage {
         let pf = p.map(|v| v as f32);
         let board = &l.stage.board;
         let from_pill = || board.pill_at(pf).and_then(|n| snap.instances.iter().find(|i| i.node == n)).map(|i| i.id);
-        if self.bar.spot.active() {
+        if self.spot.active() {
             if let Some(inst) = board.top(pf).or_else(from_pill) {
                 self.gesture.selected = [inst].into();
-                self.bar.spot.enter(inst, snap, theme, h);
+                self.spot.enter(inst, snap, theme, h);
             }
             return;
         }
@@ -45,7 +45,7 @@ impl BoardPage {
             && let Some(inst) = from_pill()
         {
             self.gesture.selected = [inst].into();
-            self.bar.spot.enter(inst, snap, theme, h);
+            self.spot.enter(inst, snap, theme, h);
             return;
         }
         let action = self.gesture.press(p, l.shift, &l.stage.board, &l.stage.view, Instant::now());
@@ -55,7 +55,7 @@ impl BoardPage {
         }
         let card = l.stage.board.lod() == kb_theme::Lod::Card;
         // 双击框（展开的或收起的）= 飞进去，哪一级都行；双击卡片才是编辑。
-        let shown = l.stage.shown();
+        let shown = l.stage.board.drawn();
         let frame = |id: Id| shown.and_then(|c| c.spaces.at.get(&id).map(|&k| c.spaces.items[k].frame.is_some())).unwrap_or(false);
         match action {
             Some(Action::Create(pos)) if !tree => self.create_at(cx, pos),
@@ -84,11 +84,11 @@ impl BoardPage {
         match self.gesture.release(l.shift, &l.stage.view) {
             Some(Action::Move(ids, delta)) => {
                 // 框和它里面的卡一起选中时只拖框（里面的跟着走），预览和写入用同一份。
-                let ids = l.stage.shown().map_or(ids.clone(), |c| crate::ops::lifted(&c.snap, &ids));
+                let ids = l.stage.board.drawn().map_or(ids.clone(), |c| crate::ops::lifted(&c.snap, &ids));
                 let here = l.stage.camera.here();
                 let into = Self::drop_target(cx, &ids).or(here);
                 if cx.out.send(Request::Shift { ids: ids.iter().copied().collect(), delta, here, into }) {
-                    self.settle = Some((ids, delta));
+                    self.gesture.settle(ids, delta);
                 }
             }
             Some(Action::Link(from, at)) => self.link(cx, from, at),
@@ -101,7 +101,7 @@ impl BoardPage {
     fn link(&mut self, cx: &mut Cx, from: Id, at: [f64; 2]) {
         let Some(l) = cx.live.as_deref() else { return };
         let Some(to) = l.stage.board.top(at.map(|v| v as f32)).filter(|t| *t != from) else { return };
-        let Some(sp) = l.stage.shown().map(|c| &c.spaces) else { return };
+        let Some(sp) = l.stage.board.drawn().map(|c| &c.spaces) else { return };
         let (Some(&a), Some(&b)) = (sp.at.get(&from), sp.at.get(&to)) else { return };
         if sp.items[a].space == sp.items[b].space && sp.items[b].frame.is_none() {
             let (from, to) = (sp.items[a].node, sp.items[b].node);
@@ -113,7 +113,7 @@ impl BoardPage {
     /// 按白板上一帧画出来的矩形找，和看到的一致。
     fn drop_target(cx: &Cx, ids: &HashSet<Id>) -> Option<Id> {
         let l = cx.live.as_deref()?;
-        let (c, p) = (l.stage.shown()?, l.cursor?.map(|v| v as f32));
+        let (c, p) = (l.stage.board.drawn()?, l.cursor?.map(|v| v as f32));
         let (snap, sp) = (&c.snap, &c.spaces);
         let id = |k: usize| snap.instances[sp.items[k].inst].id;
         // 嵌了几层；自己或外面哪层是拖着的就不算。
@@ -151,7 +151,7 @@ impl BoardPage {
         self.finish_edit(cx);
         let Some(l) = cx.live.as_deref() else { return };
         self.gesture.selected = [inst].into();
-        self.editing = Some(Editing::Card(Edit::new(inst, node, title, body, l.stage.board.space())));
+        self.editing = Some(Editing::Card(Edit::new(inst, node, title, body, l.stage.camera.here())));
     }
 
     /// 保存并结束编辑（卡或批注）。

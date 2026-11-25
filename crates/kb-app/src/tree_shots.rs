@@ -50,7 +50,7 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
         run.stage.fly_in(first, area, run.tree.view(None).map(|f| &f.at), run.now, &theme);
         save("tree-fly", run.play(0.25));
         save("tree-in1", run.play(3.0));
-        assert!(run.stage.board.space().is_some(), "双击框要真的进了框");
+        assert!(run.stage.camera.here().is_some(), "双击框要真的进了框");
     }
 }
 
@@ -66,15 +66,15 @@ struct Run<'a> {
 impl Run<'_> {
     /// 当前空间的树状图排好（后台算，等到为止）。
     fn ready(&mut self) {
-        while self.tree.view(self.stage.board.space()).is_none() {
-            self.tree.sync(&self.cull.snap, self.theme, (self.stage.board.space(), self.cull.spaces.config));
+        while self.tree.view(self.stage.camera.here()).is_none() {
+            self.tree.sync(&self.cull.snap, self.theme, (self.stage.camera.here(), self.cull.spaces.config));
             std::thread::sleep(Duration::from_millis(2));
         }
     }
 
     /// 实例在当前树状图里画在哪。
     fn at(&self, id: Id) -> [f64; 2] {
-        self.tree.view(self.stage.board.space()).expect("排好了").at[&id]
+        self.tree.view(self.stage.camera.here()).expect("排好了").at[&id]
     }
 
     /// 和窗口里一样一帧帧画：取后台结果、相机飞一步、画、按白板报的进出换坐标系；画 secs 秒，返回最后一帧。
@@ -83,10 +83,10 @@ impl Run<'_> {
         let end = self.now + secs;
         let mut list = None;
         while self.now < end {
-            let here = (self.stage.board.space(), self.cull.spaces.config);
+            let here = (self.stage.camera.here(), self.cull.spaces.config);
             self.tree.sync(snap, self.theme, here);
             self.stage.begin(self.tree.view(here.0).map(|f| &f.at), self.now, false, self.theme);
-            let focus = self.tree.view(self.stage.board.space());
+            let focus = self.tree.view(self.stage.camera.here());
             let ui = Ui { focus, ..plain(None) };
             let frame = self.stage.draw(snap, self.theme, &ui, focus.map(|f| &f.at), self.now);
             self.now += 1.0 / 60.0;

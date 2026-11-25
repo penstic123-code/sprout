@@ -58,7 +58,7 @@ impl<'a> Shooter<'a> {
         let mut board = Board::new(crate::vault::default_space());
         let mut list = None;
         for (view, ui, now) in steps {
-            list = Some(board.frame(snap, view, theme, ui, *now).list);
+            list = Some(board.frame(snap, view, None, theme, ui, *now).list);
         }
         let view = steps[steps.len() - 1].0;
         self.save(name, &list.expect("至少一步"), [view.size[0] as u32, view.size[1] as u32]);
@@ -211,7 +211,7 @@ pub fn map(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
         // 展开动画走到一半：根空间停在路上第一个框的展开门槛下面，放大越过它，取一半处。门槛按白板同一条规则从缓存里算。
         let open_at = {
             let mut probe = Board::new(space);
-            probe.frame(snap, &local_view(snap, None, path[1], size, 1.0), &theme, &plain(None), 0.0);
+            probe.frame(snap, &local_view(snap, None, path[1], size, 1.0), None, &theme, &plain(None), 0.0);
             let sp = &probe.drawn().expect("离屏当场建好缓存").spaces;
             let inner = path[1].and_then(|id| sp.at.get(&id)).and_then(|&k| sp.items[k].frame).map(|f| &sp.spaces[f]);
             let k = space.geometry.scale;
@@ -238,10 +238,9 @@ pub fn local_view(snap: &Snapshot, here: Option<Id>, at: Option<Id>, (w, h, dpr)
 /// 在当前空间 here 里画一串（视口、时间），存最后一帧。
 pub fn shoot_in(s: &mut Shooter, name: &str, theme: &Theme, space: kb_scene::space::Config, here: Option<Id>, steps: &[(Viewport, f64)]) {
     let mut board = Board::new(space);
-    board.set_space(here);
     let mut list = None;
     for (view, now) in steps {
-        list = Some(board.frame(s.snap, view, theme, &plain(None), *now).list);
+        list = Some(board.frame(s.snap, view, here, theme, &plain(None), *now).list);
     }
     let v = steps[steps.len() - 1].0;
     s.save(name, &list.expect("至少一步"), [v.size[0] as u32, v.size[1] as u32]);
