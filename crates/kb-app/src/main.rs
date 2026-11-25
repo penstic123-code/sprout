@@ -14,6 +14,7 @@
 //!   kb-app --p5b-shots <目录>    不开窗口，进度组件（七种风格）、聊天里的进度卡、几种笔迹、圈住的卡移动后圈跟着变
 //!   kb-app --rb-shots <目录>     不开窗口，白板上的关系白板组件（七种风格、两种布局、节点很多）、聊天里的预览卡
 //!   kb-app --p7b2-shots <目录>   不开窗口，整理摘要的待确认按钮、主题 / 被合并 / 被取代的卡
+//!   kb-app --ui-shots <目录>    不开窗口，对准一棵树：七个缩放 × 两种窗口、用户窗口大小的一张、换级中间帧、各风格
 //!   kb-app --p7b-shots <目录>    不开窗口，建议关系的淡虚线（七种风格）、悬停的确认 / 拒绝按钮、确认之后
 
 mod ai;
@@ -44,6 +45,7 @@ mod spotlight;
 mod surface;
 mod themes;
 mod ui_input;
+mod ui_shots;
 mod restore;
 mod vault;
 mod wall;
@@ -98,6 +100,9 @@ fn main() {
     }
     if let Some(dir) = arg("--p7b-shots") {
         return p7b_shots::run(&feed.load_full(), &files, dir.as_ref());
+    }
+    if let Some(dir) = arg("--ui-shots") {
+        return ui_shots::run(&feed.load_full(), &files, dir.as_ref());
     }
     if let Some(dir) = arg("--map-shots") {
         return shots::map(&feed.load_full(), &files, dir.as_ref());

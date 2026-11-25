@@ -11,13 +11,28 @@ pub struct Suggestion {
     pub from: Id,
     pub to: Id,
     pub ty: String,
-    pub a: Point,
-    pub b: Point,
+    /// 画出来的折线（route.rs 的拐点）。
+    pub path: Vec<Point>,
 }
 
 impl Suggestion {
+    /// 沿折线走一半的位置（按钮放在这里）。
     pub fn mid(&self) -> Point {
-        [(self.a[0] + self.b[0]) / 2.0, (self.a[1] + self.b[1]) / 2.0]
+        let seg = |w: &[Point]| (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]);
+        let mut rest = self.path.windows(2).map(seg).sum::<f32>() / 2.0;
+        for w in self.path.windows(2) {
+            let l = seg(w);
+            if rest <= l && l > 0.0 {
+                let t = rest / l;
+                return [w[0][0] + (w[1][0] - w[0][0]) * t, w[0][1] + (w[1][1] - w[0][1]) * t];
+            }
+            rest -= l;
+        }
+        self.path[0]
+    }
+
+    fn dist(&self, p: Point) -> f32 {
+        self.path.windows(2).map(|w| dist(p, w[0], w[1])).fold(f32::INFINITY, f32::min)
     }
 }
 
@@ -30,7 +45,7 @@ pub struct Lines {
 
 impl Lines {
     pub fn near(&self, p: Point) -> Option<&Suggestion> {
-        self.lines.iter().map(|s| (s, dist(p, s.a, s.b))).filter(|(_, d)| *d <= self.tolerance).min_by(|x, y| x.1.total_cmp(&y.1)).map(|(s, _)| s)
+        self.lines.iter().map(|s| (s, s.dist(p))).filter(|(_, d)| *d <= self.tolerance).min_by(|x, y| x.1.total_cmp(&y.1)).map(|(s, _)| s)
     }
 }
 

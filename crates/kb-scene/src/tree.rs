@@ -20,10 +20,22 @@ pub struct Group {
     pub node: Option<Id>,
 }
 
+/// 节点在树里的位置（配色用，主题 [tree]）。分支 = 根的直接子节点，后代 = 分支下面的。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    Root,
+    /// 第几个分支（按根连出包含关系的顺序，稳定）。
+    Branch(usize),
+    /// 属于第几个分支。
+    Leaf(usize),
+}
+
 #[derive(Default)]
 pub struct Tree {
     /// 板上每个节点的层级。
     pub level: HashMap<Id, usize>,
+    /// 在树里的节点（有父节点或子节点）的位置；孤立的卡没有。
+    pub role: HashMap<Id, Role>,
     pub groups: Vec<Group>,
 }
 
@@ -35,8 +47,16 @@ impl Tree {
             first.entry(inst.node).or_insert(inst.region);
         }
         let mut parent: HashMap<Id, Id> = HashMap::new();
+        // 每个节点的子节点按关系顺序排的名次（分支序号用）。
+        let mut rank: HashMap<Id, usize> = HashMap::new();
+        let mut count: HashMap<Id, usize> = HashMap::new();
         for r in snap.relations.iter().filter(|r| r.kind == RelationKind::Contains) {
-            parent.entry(r.to).or_insert(r.from);
+            if !parent.contains_key(&r.to) {
+                parent.insert(r.to, r.from);
+                let c = count.entry(r.from).or_default();
+                rank.insert(r.to, *c);
+                *c += 1;
+            }
         }
         let same_as_region = |n: Id| {
             let region = first.get(&n).and_then(|r| snap.regions.get(r));
@@ -57,6 +77,14 @@ impl Tree {
             let root = *chain.last().expect("非空");
             let base = usize::from(!same_as_region(root));
             tree.level.insert(n, base + chain.len() - 1);
+            let role = match chain.len() {
+                1 => count.contains_key(&n).then_some(Role::Root),
+                2 => Some(Role::Branch(rank[&n])),
+                k => Some(Role::Leaf(rank[&chain[k - 2]])),
+            };
+            if let Some(r) = role {
+                tree.role.insert(n, r);
+            }
             chains.insert(n, chain);
         }
 

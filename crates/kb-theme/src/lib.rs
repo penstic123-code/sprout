@@ -14,5 +14,5 @@ pub use field::{Blend, Cx, Field};
 pub use ink::{Ink, Strokes};
 pub use load::{EMBEDDED, STYLES, load, load_styled};
 pub use style::{Dash, FillMode, Font, LabelPatch, LabelStyle, NodePatch, NodeStyle, ShadowStyle, StrokeStyle, Name, TapeStyle, TextStyle};
-pub use theme::{Align, Bundle, Decor, Ease, EdgeStyle, Edges, Global, Kind, LayoutRule, Levels, Look, Lod, MapRule, Palette, Part, Pencil, Skin, Texture, TextureKind, Theme, Transition};
+pub use theme::{Align, Bundle, Decor, Ease, EdgeStyle, Edges, Global, Kind, LayoutRule, Levels, Look, Lod, MapRule, Palette, Part, Pencil, Skin, Texture, TextureKind, Theme, Transition, TreeRole};
 pub use watch::watch;

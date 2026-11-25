@@ -19,6 +19,7 @@ pub mod painter;
 pub mod paper;
 pub mod path;
 pub mod pencil;
+pub mod route;
 pub mod skins;
 pub mod slots;
 pub mod tree;

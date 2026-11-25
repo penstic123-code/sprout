@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 
 use kb_domain::{Id, RelationKind, RelationStatus, Snapshot, Status};
 use kb_motion::Motion;
-use kb_theme::{Lod, NodePatch, NodeStyle, Theme};
+use kb_theme::{Lod, NodePatch, NodeStyle, Theme, TreeRole};
 
 use crate::{
     budget::{self, Candidate},
@@ -20,7 +20,7 @@ use crate::{
     node::NodeView,
     paper,
     pencil::Pen,
-    tree::Tree,
+    tree::{Role, Tree},
     ui::{EditBox, Ui},
     viewport::Viewport,
 };
@@ -48,6 +48,8 @@ pub struct Board {
     patches: HashMap<Id, Option<NodePatch>>,
     /// 每个节点的内容槽（从标题、正文、包含关系认出来），和覆盖一起按同一个键缓存。
     contents: HashMap<Id, Content>,
+    /// 树的配色（主题 [tree]）：每个在树里的节点一层覆盖，和覆盖一起按同一个键缓存。
+    colors: HashMap<Id, TreeRole>,
     patches_key: Option<(u64, u64)>,
     /// 上一帧聚焦的是哪一圈（成员的指纹）：变了的这一帧样式按 [motion] focus 过渡。
     focus_key: Option<u64>,
@@ -77,6 +79,7 @@ impl Board {
             ink: ink::Layer::default(),
             patches: HashMap::new(),
             contents: HashMap::new(),
+            colors: HashMap::new(),
             patches_key: None,
             focus_key: None,
         }
@@ -141,6 +144,7 @@ impl Board {
             self.patches = parse_patches(snap, theme);
             self.contents = contents(snap);
             self.tree = Tree::new(snap);
+            self.colors = colors(&self.tree, theme);
             self.patches_key = key;
         }
 
@@ -184,7 +188,8 @@ impl Board {
             let deep = !map::visible(&self.tree, node.id, upper, levels, focus.is_some());
             let states: Vec<&str> =
                 [(hover, "hover"), (selected, "selected"), (deep, "deep"), (faded, "faded")].into_iter().filter(|(on, _)| *on).map(|(_, s)| s).collect();
-            let look = theme.look(level, &node.kind, region, own, Some(node.status.word()), &states);
+            let base: Vec<&NodePatch> = region.into_iter().chain(self.colors.get(&node.id).map(|r| r.get(level))).collect();
+            let look = theme.look(level, &node.kind, &base, own, Some(node.status.word()), &states);
             let target = look.style;
             let cause = if lod_changed {
                 "lod"
@@ -301,12 +306,14 @@ impl Board {
             edge::bundle(&mut lines, *a, *b, *n, &theme.edge.bundle, &theme.global.font, dpr);
         }
         let mut suggestions = Vec::new();
+        // 折线的圆角和拐弯处的距离是世界单位，跟着缩放。
+        let (corner, stub) = (theme.edge.corner * zoom * dpr, theme.edge.stub * zoom * dpr);
         for i in picked.keep {
             let (rel, a, b, style) = &shown[i];
             let seed = rel.from.seed() ^ rel.to.seed().rotate_left(17);
-            edge::paint(&mut lines, a, b, style, &theme.pencil, zoom, dpr, seed, level == Lod::Dot);
-            if let (RelationStatus::Suggested, RelationKind::Semantic(ty)) = (rel.status, &rel.kind) {
-                suggestions.push(Suggestion { from: rel.from, to: rel.to, ty: ty.clone(), a: a.at, b: b.at });
+            let path = edge::paint(&mut lines, a, b, style, &theme.pencil, zoom, dpr, seed, level == Lod::Dot, corner, stub);
+            if let (Some(path), RelationStatus::Suggested, RelationKind::Semantic(ty)) = (path, rel.status, &rel.kind) {
+                suggestions.push(Suggestion { from: rel.from, to: rel.to, ty: ty.clone(), path });
             }
         }
         self.suggestions = edge_hit::Lines { lines: suggestions, tolerance: theme.edge.hover * dpr };
@@ -328,7 +335,7 @@ impl Board {
         self.index = hit::Index::new(&rects);
         if let Some(m) = ui.marquee {
             // 框选的框用"选中"状态的描边。
-            let sel = theme.look(level, "note", None, None, None, &["selected"]).style.stroke;
+            let sel = theme.look(level, "note", &[], None, None, &["selected"]).style.stroke;
             Pen { pencil: &theme.pencil, color: sel.color.0, width: sel.width * dpr, dpr, seed: 0 }.border(&mut items, m, 0.0, dpr, true);
         }
         Frame { list: DrawList { background: theme.global.background.0, items }, edit, animating: self.motion.sweep() | self.shift.sweep() | labels_animating }
@@ -344,6 +351,22 @@ fn parse_patches(snap: &Snapshot, theme: &Theme) -> HashMap<Id, Option<NodePatch
     let regions = snap.regions.values().map(|r| (r.id, r.style.as_deref()));
     let instances = snap.instances.iter().map(|i| (i.id, i.style.as_deref()));
     regions.chain(instances).filter_map(|(id, text)| Some((id, theme.parse_patch(text?).ok()))).collect()
+}
+
+/// 树的配色：分支按序号轮换主题 [tree] tints 里的色板，后代跟它的分支；中心主题不换色板（用区域的）。
+fn colors(tree: &Tree, theme: &Theme) -> HashMap<Id, TreeRole> {
+    let rule = &theme.tree;
+    let tint = |k: usize| (!rule.tints.is_empty()).then(|| rule.tints[k % rule.tints.len()].clone());
+    let tinted = |r: &TreeRole, k: usize| {
+        let one = |p: &NodePatch| NodePatch { tint: tint(k), ..p.clone() };
+        TreeRole { dot: one(&r.dot), label: one(&r.label), card: one(&r.card) }
+    };
+    let patch = |role: &Role| match *role {
+        Role::Root => rule.root.clone(),
+        Role::Branch(k) => tinted(&rule.branch, k),
+        Role::Leaf(k) => tinted(&rule.leaf, k),
+    };
+    tree.role.iter().map(|(id, role)| (*id, patch(role))).collect()
 }
 
 /// 每个节点的内容槽。数量 = 它包含的子节点数。
