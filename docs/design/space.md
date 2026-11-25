@@ -46,3 +46,4 @@
 - `kb-graph`：一层社区发现改成多层（上面的规则），数字进 `settings.toml` 的 `[pivot]`。
 - 演示库换成层级多、卡片多、有几个连接多的枢纽的假库，用它看样。
 - 实验室 `lab/` 先做一版同算法的网页样张给负责人看，再进 Rust。
+- 网页样张：`node lab/gen-pivots.mjs`（没有 `lab/data/pivots-10k.json` 时生成样本库）→ `node lab/serve.mjs` → 打开 `http://localhost:8642/space.html`；右上角齿轮调数字，`node lab/shoot-space.mjs shots/space-lab` 无头截图。
