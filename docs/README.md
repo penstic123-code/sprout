@@ -19,6 +19,7 @@ Knowledge Engine：左边 AI 聊天，右边空间白板知识库。读者：AI 
 | 检索（RAG） | [design/retrieval.md](design/retrieval.md) |
 | 自动整理 | [design/organize.md](design/organize.md) |
 | 卡片属性（frontmatter 普通字段）、按属性查询、存好的查询（今天） | [design/properties.md](design/properties.md) |
+| 视图和规划：一条查询 × 一种画法（列表、表格、看板、画廊、四象限、时间线、日历、目标树）、页面由组件摆成、主页和规划页 | [design/views.md](design/views.md) |
 | 手动弯线：把手、存法（布局表 bend）、弦上的坐标规则 | [design/line-bend.md](design/line-bend.md) |
 | 画布对象：框的样式和背景（含无背景）、自由文字、照片、音视频 | [design/canvas-objects.md](design/canvas-objects.md) |
 | 嵌套空间和枢纽 | [design/space.md](design/space.md)；施工方案 [design/space-build.md](design/space-build.md) |
