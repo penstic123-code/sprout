@@ -48,10 +48,8 @@ export class Panel {
     this.app = app;
     this.root = root;
     const head = el('div', { className: 'head' });
-    this.select = el('select', { onchange: () => app.setTheme(this.select.value) });
-    for (const [file, name] of app.themes) this.select.append(el('option', { value: file, textContent: name }));
     const hide = el('button', { className: 'icon', title: '收起', innerHTML: ICON.close, onclick: () => app.togglePanel(false) });
-    head.append(this.select, hide);
+    head.append(hide);
 
     const body = el('div', { className: 'body' });
     for (const [title, items] of SLIDERS) body.append(this.group(title, items.map((i) => this.slider(...i))));
@@ -65,7 +63,7 @@ export class Panel {
     foot.append(
       this.button(ICON.copy, '复制', () => app.copy()),
       this.button(ICON.download, '下载', () => app.download()),
-      this.button(ICON.reset, '还原', () => app.setTheme(this.select.value)),
+      this.button(ICON.reset, '还原', () => app.reset()),
     );
     root.append(head, body, foot);
   }
@@ -137,9 +135,8 @@ export class Panel {
     return el('label', { className: 'row' }, label, s);
   }
 
-  // 主题换了（切风格、还原）：把所有控件的值从主题读回来。
+  // 主题换了（还原）：把所有控件的值从主题读回来。
   refresh(theme) {
-    this.select.value = this.app.themeName;
     for (const u of this.updaters) u(theme.tree, theme);
     // 面板的颜色取 Rust 自绘控件同一组部件（[ui.*]），两边一个来源。
     const { panel: p, tab, state } = theme.ui;

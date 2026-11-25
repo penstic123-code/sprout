@@ -15,10 +15,9 @@ pub struct UiState {
     /// 此刻弹开着的菜单。
     pub(crate) open: Option<Id>,
     pub(crate) scroll: HashMap<Id, f32>,
-    pub(crate) folded: HashMap<Id, bool>,
     /// 每个控件部件的样式过渡（悬停、按下、选中……）。
     pub(crate) styles: Motion<NodeStyle>,
-    /// 旋钮位置、面板高度这类单个数的过渡。
+    /// 侧栏宽度、标签页下划线这类单个数的过渡。
     pub(crate) floats: Motion<f32>,
     /// 聊天消息排好的行，按（内容、宽度、主题版本）缓存；一帧没用到的丢掉（widgets/chat_list.rs）。
     pub(crate) laid: HashMap<u64, (Arc<Laid>, bool)>,

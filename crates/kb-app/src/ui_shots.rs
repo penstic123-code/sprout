@@ -38,8 +38,4 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
     let t = theme.lod.label_to_card;
     let (a, b) = (local_view(snap, here, None, SIZES[0], t * 0.9), local_view(snap, here, None, SIZES[0], t * 1.2));
     shoot_in(&mut s, "switch-label-card-half", &theme, space, here, &[(a, 0.0), (b, 1.0), (b, 1.0 + half)]);
-    for name in kb_theme::STYLES.iter().map(|(n, _)| *n) {
-        let theme = kb_theme::load_styled(&[], Some(name), &[]).expect("内置风格有错");
-        shoot_in(&mut s, &format!("style-{name}-z0.8"), &theme, space, here, &[(local_view(snap, here, None, SIZES[0], 0.8), 0.0)]);
-    }
 }

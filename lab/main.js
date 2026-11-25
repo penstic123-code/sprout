@@ -8,22 +8,16 @@ import { Panel } from './panel.js';
 import { Scene } from './scene.js';
 import { clearText } from './text.js';
 import { Theme, merge } from './theme.js';
-import { THEMES } from './styles.js';
 import { parse, stringify } from './toml.js';
 
 const canvas = document.querySelector('canvas');
 const ctx = canvas.getContext('2d');
 const scene = new Scene();
-// 主题格式只有一份：和 Rust 读同一个文件（assets/theme/default.toml），风格在 assets/theme/styles/ 下。
-const read = async (name) => parse(await (await fetch(name === 'default' ? 'assets/theme/default.toml' : `assets/theme/styles/${name}.toml`)).text());
-
-const base = await read('default');
+// 主题格式只有一份：和 Rust 读同一个文件（assets/theme/default.toml）。
+const base = parse(await (await fetch('assets/theme/default.toml')).text());
 const app = {
-  themes: THEMES,
-  themeName: 'default',
   kinds: Object.keys(KINDS),
   palettes: Object.keys(base.palette),
-  layers: base, // 默认 + 当前风格
   edits: {}, // 面板里改的，盖在最上面
   theme: new Theme(base),
   view: 'board',
@@ -40,9 +34,7 @@ const views = {
 const current = () => views[app.view];
 
 // ── 主题 ──
-app.setTheme = async (name) => {
-  app.themeName = name;
-  app.layers = name === 'default' ? base : merge(base, await read(name));
+app.reset = () => {
   app.edits = {};
   rebuild();
 };
@@ -58,7 +50,7 @@ app.edit = (path, value) => {
 // 校验不过就继续用旧主题，角落亮一个小标记（plan.md 5.5）。
 function rebuild(full = true) {
   try {
-    app.theme = new Theme(merge(app.layers, app.edits));
+    app.theme = new Theme(merge(base, app.edits));
     document.body.classList.remove('bad');
   } catch (e) {
     console.warn(e);
@@ -97,7 +89,7 @@ app.copy = () => navigator.clipboard.writeText(stringify(app.theme.tree));
 app.download = () => {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([stringify(app.theme.tree)], { type: 'text/plain' }));
-  a.download = `${app.themeName}.toml`;
+  a.download = 'theme.toml';
   a.click();
   URL.revokeObjectURL(a.href);
 };
@@ -222,4 +214,4 @@ fit('board');
 fit('wall');
 setView(q.get('view') ?? 'board');
 if (q.get('zoom')) views[app.view].cam.zoom = Number(q.get('zoom'));
-await app.setTheme(q.get('theme') ?? 'default');
+app.reset();

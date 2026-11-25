@@ -4,7 +4,7 @@
 
 ## 5.1 主题文件
 
-主题格式只有一份：`assets/theme/default.toml`。Rust 把它编进程序，实验室（`lab/`）直接读同一个文件。风格（`assets/theme/styles/<名>.toml`：blueprint、ink、bauhaus；退役的在 `assets/theme/retired/`）只写和默认不同的部分，盖在默认上面；Rust 里风格也编进程序，`kb-app --style <名>` 选用，实验室在面板里切换。层的顺序：内置默认 → 磁盘上的 default.toml → 风格 → 用户的 `<vault>/.kb/theme.toml`，同一个深合并规则。实际字段以 `assets/theme/default.toml` 为准，下面是最初的示意。
+主题格式只有一份：`assets/theme/default.toml`。Rust 把它编进程序，实验室（`lab/`）直接读同一个文件。层的顺序：内置默认 → 磁盘上的 default.toml → 用户的 `<vault>/.kb/theme.toml`，同一个深合并规则。风格文件已全部退役，在 `assets/theme/retired/styles/`，程序和实验室都不加载。实际字段以 `assets/theme/default.toml` 为准，下面是最初的示意。
 
 和示意相比多了：`[tokens]` 里的字体 token；`[global]` 的 `font_mono`、`texture`（纸面底纹：grid / dots / lines / fiber / noise）、`misregister`（双色印刷的套色错位，只挪底色）；`[pencil]` 的 `grain`（线条颗粒）；节点样式的 `band`（皮肤特征尺寸）、`fill2`、`accent`、`fill_mode`（solid / wash / hatch / dots / grain / none）、`stroke.dash`、`stroke.fade`（线色淡掉的比例，合并样式时乘进颜色透明度）、文字的 `font`；`[edge.<名>] arrow`；`[kind.<名>]` 可以带两级覆盖（盖在皮肤上）。平铺图案（底纹、颗粒、排线、网点）和铅笔哈希两边是同一个算法、同一个 hash32。
 
@@ -62,7 +62,7 @@ body  = { size = 13, line_height = 1.5, opacity = 1, max_lines = 12 }
 [kind.task.card]              # 某一种节点类型的覆盖
 stroke = { color = "$accent", width = 1.5 }
 
-[edge.semantic]               # 四种关系各一段
+[edge.semantic]               # 三种关系各一段
 color = "$ink"
 width = 1.2
 dash  = []
@@ -79,7 +79,7 @@ color    = "$ink"
 width    = 2.4
 pressure = 0.6
 
-[ui.panel]                    # 自绘控件，字段和节点一样（fill 可以是渐变，可以加 blur 毛玻璃）
+[ui.menu]                     # 自绘控件，字段和节点一样（fill 可以是渐变，可以加 blur 毛玻璃）
 fill = { linear = ["#ffffffee", "#f7f6f3ee"], angle = 90 }
 blur = 12
 [ui.button]
@@ -144,7 +144,7 @@ selection = "#3b6cf633"
 
 ## 连线和关系（包 P6）
 
-- 四种关系各一段 `[edge.<名>]`：`reference`、`semantic`、`contains`、`spatial_parent`。语义关系先找按关系类型写的一段（`[edge.supports]`、`contradicts`、`depends_on`、`causes`、`example`、`extends`、`uses`……），没有就用 `[edge.semantic]`；新关系类型只加一段主题，不改代码。字段：`color`、`width`、`arrow`（屏幕像素，0 不画）、`dash`（[实, 空]，屏幕像素）、`weight`。七种风格都写了自己的颜色。
+- 三种关系各一段 `[edge.<名>]`：`reference`、`semantic`、`contains`。语义关系先找按关系类型写的一段（`[edge.supports]`、`contradicts`、`depends_on`、`causes`、`example`、`extends`、`uses`……），没有就用 `[edge.semantic]`；新关系类型只加一段主题，不改代码。字段：`color`、`width`、`arrow`（屏幕像素，0 不画）、`dash`（[实, 空]，屏幕像素）、`weight`。七种风格都写了自己的颜色。
 - **关系状态**：`[edge.status.<名>]` 盖在类型样式上，字段 `alpha`（颜色透明度乘上它）、`dash`（换成这个虚线）。AI 提议的 `suggested` 画成同类型的淡虚线，七种风格各配一段；被拒绝的 `rejected` 不画；confirmed 不用写。鼠标离建议线 `[edge] hover` 像素以内（不在卡上）时，线的中点出一块小底 `[ui.edge_actions]`，里面确认、拒绝两个图标按钮 `[ui.edge_button]`，点了发 `confirm_relation` / `reject_relation`，Ctrl+Z 可撤销。聊天栏里整理留下的待确认，确认按钮是 `[ui.chat_accept]`：没点时空心描边、强调色的勾（读作"去点"），点过是 `[ui.chat_accept_selected]` 的实心淡底灰勾（"已办"）。命中在 `kb-scene/src/edge_hit.rs`，按钮在 `kb-app/src/edge_bar.rs`。
 - **提议的新主题**：整理会话里待确认的 `propose_topic` 在白板当前两层里圈住成员（成员收在收起的框里就圈那个框），淡虚线 `[frame.proposal]`（线、虚线、圆角、`pad` 离成员多远），不填色；框右上角压在边线上两个小字按钮 `[ui.proposal_accept]`（确认，墨色）、`[ui.proposal_decline]`（拒绝，淡）。画在 `kb-scene/src/proposal.rs`，按钮在 `kb-app/src/proposal_bar.rs`；确认 / 拒绝和聊天栏的按钮同走 `ChatPane::resolve`，点哪边另一边同步。
 - **连线预算**：屏幕上同时画的连线不超过 `[edge] budget`（默认 150）。排序：和选中、悬停的卡相连 → 已确认的关系先于建议关系 → 两头都已确认 → `weight` 大；同分保持快照顺序，每帧稳定。超出的不画。规则在 `kb-scene/src/budget.rs`。跨框的关系合成一条细的合并线，条数多墨深一点（`[edge.bundle]`），规则见 [space.md](space.md) 规则 4。演示库的笔记全是已确认；默认演示库按 `.kb/demo-version` 判断版本，旧版会重建（用户自己的库不碰）。

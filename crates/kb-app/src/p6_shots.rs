@@ -39,13 +39,11 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
         v
     };
 
-    // 连线样式：每种风格一张，选中关系最多的卡（和它相连的线排在预算最前面）。
-    for name in std::iter::once("default").chain(kb_theme::STYLES.iter().map(|(n, _)| *n)) {
-        let t = kb_theme::load_styled(&[], Some(name), &[]).expect("内置风格有错");
-        s.shoot_with(&format!("edges-{name}"), snap, &t, &[(at(SIZES[0], 0.7), pick(&picked, None), 0.0)]);
-        // 草稿和已确认在正常缩放下的对照：虚线要一眼看出"还没定"，又比已确认的框轻。
-        s.shoot_with(&format!("drafts-{name}"), snap, &t, &[(at(SIZES[0], 1.0), plain(None), 0.0)]);
-    }
+    // 连线样式：选中关系最多的卡（和它相连的线排在预算最前面）。
+    let t = kb_theme::load(&[]).expect("内置主题有错");
+    s.shoot_with("edges-default", snap, &t, &[(at(SIZES[0], 0.7), pick(&picked, None), 0.0)]);
+    // 草稿和已确认在正常缩放下的对照：虚线要一眼看出"还没定"，又比已确认的框轻。
+    s.shoot_with("drafts-default", snap, &t, &[(at(SIZES[0], 1.0), plain(None), 0.0)]);
 
     for size in SIZES {
         let tag = format!("{}x{}", size.0, size.1);

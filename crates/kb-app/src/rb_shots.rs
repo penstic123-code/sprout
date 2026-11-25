@@ -49,10 +49,8 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
         v.center_on(at);
         v
     };
-    for name in std::iter::once("default").chain(kb_theme::STYLES.iter().map(|(n, _)| *n)) {
-        let t = kb_theme::load_styled(&[], Some(name), &[]).expect("内置风格有错");
-        s.shoot_with(&format!("board-{name}"), &s0, &t, &[(view(SIZES[0], 1.0, [spot[0] + 480.0, spot[1]]), plain(None), 0.0)]);
-    }
+    let t = kb_theme::load(&[]).expect("内置主题有错");
+    s.shoot_with("board-default", &s0, &t, &[(view(SIZES[0], 1.0, [spot[0] + 480.0, spot[1]]), plain(None), 0.0)]);
     for size in SIZES {
         let tag = format!("{}x{}", size.0, size.1);
         for zoom in [0.45, 1.0, 2.0] {

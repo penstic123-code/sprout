@@ -77,8 +77,6 @@ fn rows() -> Vec<Row> {
         row("button", &LOOKS, Box::new(move |ui, r, f| ui.button(id, r, Some(Icon::Plus), "新建", f))),
         row("icon_button", &LOOKS, Box::new(move |ui, r, f| ui.icon_button(id, r, Icon::Reset, f))),
         row("icon_button", &LOOKS, Box::new(move |ui, r, f| ui.icon_button(id, r, Icon::Send, f))),
-        row("switch", &[Look::Rest, Look::Hover, Look::Focus, Look::Selected, Look::Disabled], Box::new(move |ui, r, f| ui.switch(id, r, f.selected, f.disabled))),
-        row("slider", &[Look::Rest, Look::Hover, Look::Press, Look::Focus, Look::Disabled], Box::new(move |ui, r, f| ui.slider(id, r, 0.4, f.disabled))),
         row("tab", &[Look::Rest, Look::Hover, Look::Press, Look::Focus], Box::new(move |ui, r, _| ui.tabs(id, r, &["笔记", "链接", "历史"], 0))),
         row("button", &[Look::Rest, Look::Hover, Look::Clicked, Look::Disabled], Box::new(move |ui, r, f| ui.menu(id, r, &["最近", "最早", "标题"], Some(0), f.disabled))),
     ]
@@ -115,7 +113,7 @@ fn main() {
             }
         }
 
-        // 列表（滚动过一点）、面板（展开 / 收起）在下面两排。
+        // 列表（滚动过一点）在下面一排。
         let top = margin + rows.len() as f32 * row_h + s(150.0);
         let list_size = sizes("list");
         let list_rect = [margin, top, margin + list_size[0], top + list_size[1]];
@@ -133,33 +131,7 @@ fn main() {
             }
         }
 
-        let panel_size = sizes("panel");
-        for (k, fold) in [false, true].into_iter().enumerate() {
-            let x = margin + list_size[0] + s(48.0) + k as f32 * (panel_size[0] + s(48.0));
-            let rect = [x, top, x + panel_size[0], top + panel_size[1]];
-            let head = sizes("panel_head")[1];
-            let click = [x + s(40.0), top + head / 2.0];
-            let mut st = UiState::default();
-            for t in 0..4 {
-                let input = if fold && t == 1 { Input { pointer: Some(click), pressed: true, released: true, ..Input::default() } } else { Input::default() };
-                let mut ui = Ui::new(&theme, &mut st, &input, dpr, t as f64);
-                ui.panel(Id::new("p"), rect, "面板", |ui, body| {
-                    let b = ui.size("button");
-                    let (id, x, y) = (Id::new("pb"), body[0], body[1] + s(12.0));
-                    ui.button(id, [x, y, x + b[0], y + b[1]], Some(Icon::Check), "确定", Flags::default());
-                    ui.switch(Id::new("ps"), [x, y + b[1] + s(16.0), x + ui.size("switch")[0], y + b[1] + s(16.0) + ui.size("switch")[1]], true, false);
-                    let line = [x, y + b[1] + s(56.0), body[2], y + b[1] + s(57.0)];
-                    ui.divider(line);
-                    ui.slider(Id::new("psl"), [x, y + b[1] + s(72.0), x + ui.size("slider")[0], y + b[1] + s(72.0) + ui.size("slider")[1]], 0.7, false);
-                });
-                let out = ui.finish();
-                if t == 3 {
-                    items.extend(out.list.items);
-                }
-            }
-        }
-
-        let (w, h) = (((margin * 2.0) + 6.0 * col_w) as u32, (top + panel_size[1] + margin) as u32);
+        let (w, h) = (((margin * 2.0) + 6.0 * col_w) as u32, (top + list_size[1] + margin) as u32);
         let list = DrawList { background: theme.global.background.0, items };
         let tex = readback::target(&dev, w, h, wgpu::TextureFormat::Rgba8Unorm);
         renderer.render(&dev, &queue, &list, &tex.create_view(&Default::default()), [w, h]);

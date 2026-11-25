@@ -38,11 +38,9 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
         v
     };
 
-    for name in std::iter::once("default").chain(kb_theme::STYLES.iter().map(|(n, _)| *n)) {
-        let t = kb_theme::load_styled(&[], Some(name), &[]).expect("内置风格有错");
-        s.shoot_with(&format!("suggested-{name}"), snap, &t, &[(at(SIZES[0], 0.7), plain(None), 0.0)]);
-        hover(&mut s, snap, &t, at(SIZES[0], 0.7), SIZES[0], &format!("hover-{name}"));
-    }
+    let t = kb_theme::load(&[]).expect("内置主题有错");
+    s.shoot_with("suggested-default", snap, &t, &[(at(SIZES[0], 0.7), plain(None), 0.0)]);
+    hover(&mut s, snap, &t, at(SIZES[0], 0.7), SIZES[0], "hover-default");
     for size in SIZES {
         let tag = format!("{}x{}", size.0, size.1);
         for zoom in [0.4, 0.7, 1.2] {

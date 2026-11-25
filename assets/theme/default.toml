@@ -19,15 +19,12 @@ card2      = "#F5F2E8"
 paper_edge = "#1A19171F"
 red        = "#D92B21"
 blue       = "#26407A"
-code_bg    = "#F5F2E8"
 code_side  = "#EDEAE0"
-# 圆角只有这几档：纸 r_paper（直角）、小件、按钮、面板；r_pill 只给开关。
-r_s        = 6
+# 圆角只有这几档：纸 r_paper（直角）、卡、面板。
 # 纸的角：裁好的纸，直角（1 只是让边不发硬）。
 r_paper    = 1
 r_card     = 12
 r_l        = 18
-r_pill     = 999
 # 线宽：一种墨线，细 / 标准 / 强调三档（屏幕像素或世界单位，跟着所在的级别）。
 # 线更粗更自信：墨水笔一笔下去 2 像素上下，强调 3。
 w_hair     = 1.3
@@ -38,8 +35,6 @@ font_title = "'PB Hand', 'LXGW WenKai', 'KaiTi', serif"
 # 正文宋体：自带的 PB Serif（Noto Serif SC 裁出的常用字版，见 visual-language.md「字体」）。
 font_serif = "'PB Serif', 'Source Han Serif SC', 'Noto Serif SC', 'SimSun', serif"
 font_hand  = "$font_title"
-# 手写体也用在批注、标签、连线上的小字、聊天里的工具行（不只标题）。
-font_note  = "$font_title"
 font_mono  = "'JetBrains Mono', Consolas, 'Microsoft YaHei UI', monospace"
 # 界面（kb-ui）是纸质编辑风：白纸、0.75 浅灰细线、很淡的贴面影；选中不填色块，只加深字和线；悬停是一块淡纸色。
 ui_line   = "$ink4"
@@ -394,7 +389,7 @@ hover = 6
 corner = 3
 stub   = 36
 # 稀疏的连线（reference、语义关系）是手画弧线（画的线，走 [pencil.brush]）：curve = 弯曲程度，0 = 折线；
-# 箭头是一个实心小三角；连线上的小字是元信息级的宋体。树形结构（contains、spatial_parent）走上面的折线，是几何线。
+# 箭头是一个实心小三角；连线上的小字是元信息级的宋体。树形结构（contains）走上面的折线，是几何线。
 # 颜色只用墨色几档：确认的关系同一种墨线，靠线上的字区分类型；只有矛盾是朱红（全图唯一红色的线）。
 curve      = 0.22
 note_font  = "$font_serif"
@@ -486,11 +481,6 @@ color  = "#1A191738"
 width  = 0.75
 arrow  = 0
 weight = 1.2
-[edge.spatial_parent]
-color  = "#1A191726"
-width  = 0.75
-arrow  = 0
-weight = 0.5
 
 # 节点状态的外观（盖在实例覆盖之后、悬停选中之前）。草稿：虚线框、淡一点；
 # merged、superseded 留给自动整理（被合并、被取代的卡淡下去）。
@@ -705,59 +695,6 @@ opacity = 1
 [ui.icon]
 size   = [18, 18]
 stroke = { color = "$ink", width = 1.25 }
-
-[ui.switch]
-size    = [38, 22]
-radius  = 11
-padding = 3
-fill    = "$ui_soft"
-stroke  = { color = "$ui_line", width = 1 }
-opacity = 1
-scale   = 1
-[ui.knob]
-size    = [18, 18]
-radius  = 9
-fill    = "$ui_fill"
-stroke  = { color = "$ui_line", width = 1 }
-opacity = 1
-scale   = 1
-
-[ui.slider]
-size    = [160, 22]
-radius  = 3
-padding = 0
-fill    = "$ui_soft"
-stroke  = { color = "$ui_line", width = 0 }
-opacity = 1
-scale   = 1
-# 滑块已走过的那一段：高度取 slider 的 padding 之外的轨道粗细 = rail。
-[ui.slider_rail]
-size    = [0, 6]
-radius  = 3
-fill    = "$ui_accent"
-opacity = 1
-scale   = 1
-
-[ui.panel]
-size    = [320, 240]
-radius  = 2
-padding = 14
-fill    = "$ui_fill"
-stroke  = { color = "$ui_line", width = 0.75 }
-shadow  = { blur = 12, dy = 4, color = "$ui_shadow" }
-title   = { size = 13, weight = 600, color = "$ink", opacity = 1, line_height = 1.3, max_lines = 1 }
-opacity = 1
-scale   = 1
-# 面板标题行：size[1] 是行高；收起后面板只剩这一行。
-[ui.panel_head]
-size    = [0, 40]
-radius  = 2
-padding = 14
-fill    = "$clear"
-stroke  = { color = "$ui_line", width = 0 }
-title   = { size = 13, weight = 600, color = "$ink", opacity = 1, line_height = 1.3, max_lines = 1 }
-opacity = 1
-scale   = 1
 
 [ui.menu]
 size    = [180, 0]
