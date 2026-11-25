@@ -23,14 +23,14 @@
 | P11b 目录 + 卡片流页 | 设计已定 |
 | P12 闪卡页 | 未开始 |
 | P13 主页看板 | 未开始 |
-| P14 日常管理 | 未开始 |
+| P14 日常管理 | 数据层已合（2eaa570，design/properties.md）：待办 = 带 `due` 的卡，`set_property` 勾掉，"今天" = `query { view: "today" }`；"今天"页面和主页待办界面未开始 |
 | P15 表格组件 | 未开始 |
-| P16 数据库视图 | 未开始 |
+| P16 数据库视图 | 查询层已合（2eaa570）：`query` 筛选、排序、分组、枢纽成员；视图页面和视图怎么存未开始 |
 | 其余 | 未开始 |
 
 ## 下一步（2026-11-25 交接）
 
-1. 线描手账进软件后的差距（对照 `shots/sketch/final/` 与 `shots/sketchrs/`）：演示库多是便签（整块彩色），看不出白纸卡、小图标、荧光笔；演示库要换成各种功能都有的卡；聊天栏工具行手写体、展开的枢纽框、回形针和日期印章还没画；没和样张 b / c / d 逐张对过。
+1. 演示库已换（a41ad70：127 张卡、四个区域、各种功能和皮肤、多层包含）。卡片外观按负责人新参考图改成无框纸卡（`docs/design/refs/paper-cards/`）、微歪、鲜艳小面积点缀、回形针、日期章（分支 sketchfix，审查后修改中）。
 2. P10 嵌套空间正式进软件（最大的一块）：方案在 [design/space-build.md](design/space-build.md)，包和顺序在下面 P10 一节。全景的卡顿（第六批审查条 1、2）由两层裁剪一起解决，做完在空闲机器上跑 `scripts/perf-gate.ps1`。
 3. 然后 P11 编辑页、P11b 目录 + 卡片流、卡片样式自动认和"换样子"按钮，再往后 P12–P16。
 
@@ -180,7 +180,7 @@
 - 事实：拆分阈值 `kb-graph/src/pivots.rs:15`（`frame`）、`:17`（`screen`），设置在 `kb-ai/src/settings.rs` 的 `[pivot]`。
 
 - 多层枢纽算法已合（分支 pivot）：`kb-graph` 一层社区发现改成多层（space.md 枢纽怎么来），设置 `[pivot]`；整理按它提议新枢纽（含中心卡枢纽）；`kb <库> pivots --json` 按交换格式导出，`kb <空文件夹> synth cards=N` 写假库；样例 `lab/data/pivots-10k.json`。中心卡枢纽偏多、十万张最上层合过头已调（34011d2，见 [review/2026-11-24-pivot-tune.md](review/2026-11-24-pivot-tune.md)）；建议关系 version 为空时写坏 frontmatter 已修（cba55d0）。
-- 聊天里新建卡当场建议已做（分支 suggest）：一轮说完后按本地向量近邻写 `suggested` 关系，设置 `[ai] instant_suggest` / `instant_suggest_min`，见 design/organize.md 自动连接；测试 `kb-cli/tests/instant_suggest.rs`。只认直接调的 `create`，`batch` 里建的卡还不算（欠账）；打分只用向量近邻，向量没准备好时不写，留给每日整理。
+- 聊天里新建卡当场建议已做（分支 suggest）：一轮说完后按本地向量近邻写 `suggested` 关系，设置 `[ai] instant_suggest` / `instant_suggest_min`，见 design/organize.md 自动连接；测试 `kb-cli/tests/instant_suggest.rs`。`batch` 里的 `create` 也算（84f710b）；打分只用向量近邻，向量没准备好时不写，留给每日整理。
 
 ## P11 侧边导航和编辑页
 
