@@ -35,8 +35,8 @@ pub enum ChatItem<'a> {
     /// 嵌入的白板；mark 是角上的标记（例如版本号）；stale = 嵌入的不是最新版（角上多一个"当前"按钮）；
     /// latest = 现在画的是最新版（按钮亮着）。
     Canvas { mark: &'a str, stale: bool, latest: bool },
-    /// 嵌入的进度卡（ProgressRef）：画面由 art 给，样子在主题 [component.progress]，高度取它的 size。
-    Progress,
+    /// 嵌入的组件卡（ComponentRef）：画面由 art 给，样子在主题 [component.<kind>]；height 是那里的 size 的高（排版单位）。
+    Component { height: f32 },
     /// 待确认的改动：一句话 + 确认按钮；done = 已确认（按钮亮着、不能再点）。
     Proposal { text: &'a str, done: bool },
 }
@@ -57,8 +57,6 @@ struct Looks {
     bubble: NodeStyle,
     tool: NodeStyle,
     canvas: NodeStyle,
-    /// 进度卡的高（排版单位）。
-    progress: f32,
     button: NodeStyle,
 }
 
@@ -96,7 +94,6 @@ impl Ui<'_> {
             bubble: self.theme.ui_style("chat_bubble", &[]),
             tool: self.theme.ui_style("chat_tool", &[]),
             canvas: self.theme.ui_style("chat_canvas", &[]),
-            progress: self.theme.component_style("progress", "").size[1],
             button: self.theme.ui_style("chat_tool_button", &[]),
         };
         let d = self.dpr;
@@ -173,7 +170,7 @@ impl Ui<'_> {
                             ui.emit(Event::Picked(id, i));
                         }
                     }
-                    ChatItem::Progress => {
+                    ChatItem::Component { .. } => {
                         let [x, yy] = at(0.0, y0);
                         let card = [x, yy, right, yy + l.h * d];
                         if let Some(pic) = art(i, [geom::width(card), geom::height(card)]) {
@@ -210,7 +207,7 @@ impl Ui<'_> {
         std::mem::discriminant(item).hash(&mut h);
         match item {
             ChatItem::User(t) | ChatItem::Ai(t) | ChatItem::Faint(t) | ChatItem::Canvas { mark: t, .. } => t.hash(&mut h),
-            ChatItem::Progress => {}
+            ChatItem::Component { height } => height.to_bits().hash(&mut h),
             ChatItem::Proposal { text, done } => (text, done).hash(&mut h),
         }
         (width.to_bits(), self.theme.version).hash(&mut h);
@@ -307,7 +304,7 @@ fn lay(item: &ChatItem, width: f32, looks: &Looks, font: &str, m: &mut dyn Measu
             Laid { h: lines.len() as f32 * lh, w: f.width, lines }
         }
         ChatItem::Canvas { .. } => Laid { h: looks.canvas.size[1], ..Laid::default() },
-        ChatItem::Progress => Laid { h: looks.progress, ..Laid::default() },
+        ChatItem::Component { height } => Laid { h: height, ..Laid::default() },
         // 字排在按钮左边，留一个段落间距；至少和按钮一样高。
         ChatItem::Proposal { text, .. } => {
             let b = &looks.text.body;

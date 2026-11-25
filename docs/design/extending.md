@@ -21,7 +21,7 @@ trait Component: Sync {      // 组件（kb-scene components/mod.rs）
 }
 // 数据格式和改它的命令在 kb-command（例如 update_progress 的 schema，AI 看的就是它）；
 // AI 每轮读的概要在 kb-domain 那种组件的规则里（例如 progress.rs 的 summary），因为命令层不依赖 kb-scene。
-// 点组件做事（hit）等第一个需要它的组件再加。
+// hits(data, cx)：组件里引用了卡的地方（屏幕矩形 + 节点 id），默认空；kb-scene 的 Board 每帧收集，kb-app 的点击据此聚焦。
 trait Command {              // 工具命令
     fn name(&self) -> &str;
     fn schema(&self) -> Value;                         // JSON Schema，自动变成 AI 工具、MCP 工具、CLI 帮助
@@ -40,6 +40,6 @@ trait ModelProvider {        // 模型接入
 }
 ```
 
-组件的数据放通用的 `component` 表，改动走已有的 `Change::Component`，所以新组件不碰存储、不碰命令核心、不碰渲染器。现在有 `progress`（P5），`relation_board` 留给 P6。新组件的规则（数据结构、概要）放 `kb-domain/src/<名>.rs`，改它的命令放 `kb-command/src/commands/`。
+组件的数据放通用的 `component` 表，改动走已有的 `Change::Component`，所以新组件不碰存储、不碰命令核心、不碰渲染器。现在有 `progress`（P5）和 `relation_board`（P6）。组件里引用了白板上的卡的地方由 `Component::hits` 报出来（默认没有），点它就聚焦那张卡。新组件的规则（数据结构、概要）放 `kb-domain/src/<名>.rs`，改它的命令放 `kb-command/src/commands/`。
 
 模型名、接口地址、每轮的最大输出都写在 `settings.toml`，不写死在代码里。

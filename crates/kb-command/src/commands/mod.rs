@@ -28,6 +28,7 @@ mod suggest;
 mod supersede;
 mod undo;
 mod update_progress;
+mod update_relation_board;
 
 pub const ALL: &[&dyn Command] = &[
     &create::Create,
@@ -45,6 +46,7 @@ pub const ALL: &[&dyn Command] = &[
     &confirm_relation::ConfirmRelation,
     &reject_relation::RejectRelation,
     &update_progress::UpdateProgress,
+    &update_relation_board::UpdateRelationBoard,
     &draw::Draw,
     &erase::Erase,
     &merge::Merge,

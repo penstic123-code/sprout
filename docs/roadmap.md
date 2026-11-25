@@ -12,7 +12,7 @@
 | P3b 地图层级和地名 | 已合 c203c42，待负责人确认 |
 | P4 聊天和模型 | 已合 1735ec5、1cc747b、2d6d401（合并 71d70df），待负责人确认 |
 | P5 历史回放、进度、手绘 | 包 ① 已合 b73223d，包 ②③ 已合 960f366，待负责人看进度卡和笔迹的样子 |
-| P6 关系白板 | 包 ①③④⑤⑥ 已合 cacd81a，包 ② 未开始 |
+| P6 关系白板 | 包 ①③④⑤⑥ 已合 cacd81a，包 ② 在分支 rb（待合） |
 | P6b 检索 | 后端已合 e7a652f、cf6a65f、859ea73，稳健性 c9b3ad4 |
 | P7 草稿、每日整理、MCP | 包 ① 已合 cacd81a，包 ② 已合 d0daaed、33a5689，包 ③ 已合 c7700a5 |
 | P7b 自动整理 | 包 ① 已合 e24806d，包 ②③④ 已合 062db16（合并 6afd6d8） |
@@ -74,7 +74,7 @@
 - 包 ⑤ **聚焦**：选中一张卡按聚焦，相关的卡（默认一层，可以展开到两层，可以按关系类型筛选）平滑移到它周围临时排开（按关系类型分方向，强的靠近），其他卡片淡出隐藏，连线只画这一圈的。临时位置只在内存里，不写库；退出聚焦时原样回到原位。聚焦中可以接着点另一张卡继续聚焦，有返回。
 - 包 ⑥ **连线预算**：屏幕上同时画的连线有上限（主题 `[edge] budget`，默认 150），按"和选中、悬停的卡有关 → 用户确认过 → 权重高"排序，超出的不画，或者聚合成一条带计数的粗线。数量由主题里一个数决定，不写公式。
 - 退出：加第二种布局只新建一个文件加一行注册；多位置显示同一节点时，改一处正文各处同步；聚焦进出不改动任何保存的位置。
-- 状态：包 ①③④⑤⑥ 已合（cacd81a；连线预算只算可见的边 33a5689；第四批审查见 [review/2026-11-24-batch4.md](review/2026-11-24-batch4.md)），包 ② `relation_board` 组件未开始。做法见 [design/visual.md](design/visual.md)「连线和关系」：四种关系和语义关系类型的连线样式、预算和聚合线（`kb-scene/src/budget.rs`）、新 crate `kb-layout`（`force` 整理布局 Ctrl+L、`radial` 给聚焦用——第二种布局就是一个文件加一行注册）、聚焦（F / 工具条按钮，Esc 返回，临时位置只在 `kb-app/src/spotlight.rs` 的内存里）、右上角搜索框（Ctrl+F，结果来自 `search` 命令）。相机移动是界面的事，没有加 `focus` 命令。截图 `shots/p6/`（`kb-app --p6-shots <目录>`）。地图截图的取景改成逐个方向判断整块白板放不放得进窗口（`kb-app/src/focus.rs`）。真窗口未实测；"用户钉住"没有单独的数据，整理布局时选中的卡就是钉住的。
+- 状态：包 ①③④⑤⑥ 已合（cacd81a；连线预算只算可见的边 33a5689；第四批审查见 [review/2026-11-24-batch4.md](review/2026-11-24-batch4.md)），包 ② `relation_board` 组件在分支 rb 做完（待合，见下）。做法见 [design/visual.md](design/visual.md)「连线和关系」：四种关系和语义关系类型的连线样式、预算和聚合线（`kb-scene/src/budget.rs`）、新 crate `kb-layout`（`force` 整理布局 Ctrl+L、`radial` 给聚焦用——第二种布局就是一个文件加一行注册）、聚焦（F / 工具条按钮，Esc 返回，临时位置只在 `kb-app/src/spotlight.rs` 的内存里）、右上角搜索框（Ctrl+F，结果来自 `search` 命令）。相机移动是界面的事，没有加 `focus` 命令。截图 `shots/p6/`（`kb-app --p6-shots <目录>`）。地图截图的取景改成逐个方向判断整块白板放不放得进窗口（`kb-app/src/focus.rs`）。真窗口未实测；"用户钉住"没有单独的数据，整理布局时选中的卡就是钉住的。包 ② 做法：`kb-domain/src/relation_board.rs`（数据、给 AI 的概要）、命令 `update_relation_board`、`kb-scene/src/components/relation_board.rs`（布局用 kb-layout，节点复用 pill 皮肤，连线用 `[edge.<名>]`，`Component::hits` 让点节点聚焦那张卡）；聊天里的 `ProgressRef` / `SessionEvent::Progress` 改成通用的 `ComponentRef` / `SessionEvent::Component`（带 kind）；check-deps 允许 kb-scene 依赖 kb-layout。截图 `shots/rb/`（`kb-app --rb-shots <目录>`）。
 
 ## P6b 检索（RAG）
 
@@ -123,7 +123,7 @@ P1、P2 结果里记下的与方案的出入，尚未做：
 P6、P7 留下的：
 
 - 草稿外观的轻重等负责人看过再定。
-- P6 包 ② `relation_board` 组件未开始。
+- P6 包 ② `relation_board` 待合并，真窗口里点节点聚焦没实测。
 - 关窗口时正在跑的整理、正在补算的向量各自拿着命令层的强引用，进程退出时被硬杀（写入走操作日志，下次打开恢复）；要完全有序还得给整理加取消。
 
 P4 后端留下的：

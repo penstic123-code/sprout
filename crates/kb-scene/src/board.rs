@@ -42,6 +42,8 @@ pub struct Board {
     ink: ink::Layer,
     /// 上一帧画出来的建议线（悬停出确认 / 拒绝按钮用）。
     suggestions: edge_hit::Lines,
+    /// 上一帧组件里引用了卡的地方（屏幕矩形 + 节点 id）：点关系白板里的节点聚焦那张卡用。
+    pills: Vec<(Rect, Id)>,
     /// 区域、实例的样式覆盖解析结果，按（主题版本、快照版本）缓存：哪个变了都要重建。
     patches: HashMap<Id, Option<NodePatch>>,
     /// 每个节点的内容槽（从标题、正文、包含关系认出来），和覆盖一起按同一个键缓存。
@@ -71,6 +73,7 @@ impl Board {
             shift: Motion::default(),
             index: hit::Index::default(),
             suggestions: edge_hit::Lines::default(),
+            pills: Vec::new(),
             ink: ink::Layer::default(),
             patches: HashMap::new(),
             contents: HashMap::new(),
@@ -86,6 +89,11 @@ impl Board {
     /// 屏幕点下最上面的实例（按上一帧画的位置）。
     pub fn top(&self, p: Point) -> Option<Id> {
         self.index.top(p)
+    }
+
+    /// 屏幕点下组件里引用的那张卡的节点 id（按上一帧画的位置，后画的在上面）。
+    pub fn pill_at(&self, p: Point) -> Option<Id> {
+        self.pills.iter().rev().find(|(r, _)| p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3]).map(|(_, id)| *id)
     }
 
     /// 屏幕点附近的建议线（按上一帧画的位置）。
@@ -232,6 +240,7 @@ impl Board {
             }
         }
         // 组件（进度……）和卡片画在同一层，样子来自主题 [component.<kind>]。
+        self.pills.clear();
         for c in snap.components.values() {
             let Some(kind) = components::find(&c.kind) else { continue };
             let k = zoom * dpr;
@@ -239,7 +248,9 @@ impl Board {
             let at = view.to_screen(c.pos).map(|v| v as f32);
             let rect = [at[0] - w, at[1] - h, at[0] + w, at[1] + h];
             if overlaps(rect, screen) {
-                kind.build(&c.data, &BuildCx { theme, rect, k, dpr, seed: c.id.seed() }, &mut items);
+                let cx = BuildCx { theme, rect, k, dpr, seed: c.id.seed() };
+                kind.build(&c.data, &cx, &mut items);
+                self.pills.extend(kind.hits(&c.data, &cx));
             }
         }
         // 笔迹压在卡片上面；语义笔迹按成员现在的位置（含拖动预览）重建。

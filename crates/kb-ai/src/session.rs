@@ -24,6 +24,8 @@ use crate::{
 
 const SYSTEM_PROMPT: &str = include_str!("../../../assets/prompts/system.md");
 /// 超限时给模型的工具结果；循环靠它判断是不是因为上限停的。
+/// 成功后在聊天里插入组件卡的工具（工具名，组件 kind）：加一种组件就在这里加一行。
+const COMPONENT_TOOLS: &[(&str, &str)] = &[("update_progress", kb_domain::progress::KIND), ("update_relation_board", kb_domain::relation_board::KIND)];
 const OVER_LIMIT: &str = "超过本轮工具调用上限";
 
 pub struct Chat {
@@ -208,10 +210,10 @@ impl Chat {
                 emit(SessionEvent::ToolResult { id: id.clone(), output: output.clone(), is_error });
                 results.push(Block::ToolResult { id: id.clone(), output, is_error });
                 shown.push(b.clone());
-                // embed、update_progress：在这条工具调用的位置插入白板或进度卡。
+                // embed、更新组件的工具：在这条工具调用的位置插入白板或组件卡。
                 if let Some(block) = embedded {
-                    emit(match block {
-                        Block::ProgressRef { component_id, rev } => SessionEvent::Progress { component_id, rev },
+                    emit(match block.clone() {
+                        Block::ComponentRef { component_id, rev, kind } => SessionEvent::Component { component_id, rev, kind },
                         Block::CanvasRef { canvas_id, rev } => SessionEvent::Canvas { canvas_id, rev },
                         _ => unreachable!("call 只返回这两种嵌入块"),
                     });
@@ -272,7 +274,9 @@ impl Chat {
         }
         let v = self.engine.exec(name, args, &ctx).map_err(|e| e.to_string())?;
         let op = v["op"].as_str().map(String::from);
-        let progress = (name == "update_progress").then(|| Some(Block::ProgressRef { component_id: v["component"].as_str()?.parse().ok()?, rev: v["rev"].as_u64()? })).flatten();
-        Ok((v.to_string(), progress, op))
+        let card = COMPONENT_TOOLS.iter().find(|(tool, _)| *tool == name).and_then(|(_, kind)| {
+            Some(Block::ComponentRef { component_id: v["component"].as_str()?.parse().ok()?, rev: v["rev"].as_u64()?, kind: (*kind).into() })
+        });
+        Ok((v.to_string(), card, op))
     }
 }

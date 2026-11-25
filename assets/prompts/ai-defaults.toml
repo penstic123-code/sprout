@@ -40,8 +40,8 @@ time = ""
 # 一次整理最多调用多少次工具（草稿多时比聊天要的多）。
 max_tool_calls = 80
 # 整理不用的工具：连线只许用 suggest（先提议，等用户确认）；确认、拒绝只归用户。
-# 进度只凭用户自评或问答（没人在场的整理不碰），手绘是用户的笔迹。
-tools_exclude = ["undo", "redo", "chat_session", "chat_append", "connect", "confirm_relation", "reject_relation", "accept", "update_progress", "draw", "erase"]
+# 进度只凭用户自评或问答、关系白板是对话里的讲解（没人在场的整理都不碰），手绘是用户的笔迹。
+tools_exclude = ["undo", "redo", "chat_session", "chat_append", "connect", "confirm_relation", "reject_relation", "accept", "update_progress", "update_relation_board", "draw", "erase"]
 # 大改动只记成"待确认"，写进整理摘要，用户点确认才执行（organize.md 结构变化）；别的工具照常立即执行。
 confirm = ["merge", "supersede", "propose_topic"]
 
