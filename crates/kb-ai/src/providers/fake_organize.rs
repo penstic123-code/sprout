@@ -22,11 +22,15 @@ fn judge(agenda: &Value) -> Vec<ModelEvent> {
     let merges = pairs.enumerate().map(|(i, p)| call(&format!("m{i}"), "merge", json!({ "keep": p["old"], "drop": p["new"] })));
     let topics = agenda["topics"].as_array().into_iter().flatten().enumerate().map(|(i, t)| {
         let members: Vec<&Value> = t["members"].as_array().into_iter().flatten().map(|m| &m["id"]).collect();
-        let args = match (t["topic"].as_str(), t["hub"]["id"].as_str()) {
+        let mut args = match (t["topic"].as_str(), t["hub"]["id"].as_str()) {
             (Some(id), _) => json!({ "topic": id, "summary": "成员有变化。", "members": members }),
             (None, Some(hub)) => json!({ "topic": hub, "members": members }),
             (None, None) => json!({ "title": format!("主题 {}", i + 1), "summary": "这几张卡互相引用。", "members": members }),
         };
+        // 拆分出来的新块带上原主题（没有就不写，空值过不了参数检查）。
+        if let (Some(from), None) = (t["split_of"].as_str(), t["topic"].as_str()) {
+            args["split_of"] = json!(from);
+        }
         call(&format!("t{i}"), "propose_topic", args)
     });
     merges.chain(topics).collect()

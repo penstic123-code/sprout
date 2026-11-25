@@ -7,6 +7,8 @@ cache_size = 32
 # 建议关系：每张卡同时挂着的"建议"最多几条；满了只留最有把握的，新的更强才替换旧的。
 [relations]
 suggest_cap = 5
+# 用户随手连线（connect 不写 type）的关系类型。
+default_type = "related"
 
 # 整理提出的主题卡（propose_topic）：放在成员最上面那张再往上多远。
 # draw：能用的画笔和色板名（功能名单，AI 的命令枚举和工具条共用；kb-theme 加载时核对每个名字在主题里都有 [brush.x] / [palette.x]）。
@@ -16,6 +18,18 @@ colors  = ["fog", "sage", "clay", "lilac", "oat", "rose"]
 
 [topic]
 gap = 160.0
+
+# 闪卡复习（design/recall.md）：FSRS-5 记忆曲线。weights 是官方默认的 19 个参数（open-spaced-repetition），以后可以换成按自己复习记录拟合的。
+[recall]
+weights = [0.40255, 1.18385, 3.173, 15.69105, 7.1949, 0.5345, 1.4604, 0.0046, 1.54575, 0.1192, 1.01925, 1.9395, 0.11, 0.29605, 2.2698, 0.2315, 2.9898, 0.51655, 0.6621]
+# 到期那天还记得的概率；越高复习越勤。
+retention = 0.9
+max_interval_days = 36500.0
+# 复习队列一次最多给几张到期卡、几张新卡。
+queue = 50
+new_per_queue = 20
+# 复习后稳定度达到这么多天，连着的学习进度推到 verified。
+verified_days = 21.0
 
 # 框的几何（design/space-build.md「框的几何」；kb-layout 的 space.rs 现算）。改了要重开知识库才生效。
 # slot：一张卡占的格子 [宽, 高]（世界坐标），没写尺寸的卡按它算，框不小于它；主题保证卡片级的卡不大于它。

@@ -4,7 +4,7 @@ use std::{fmt, sync::Arc};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{retrieval::text_hits, Change, Hit, Id, Message, SearchMode, Session, Snapshot};
+use crate::{recall::Review, retrieval::text_hits, Change, Hit, Id, Message, SearchMode, Session, Snapshot};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -85,4 +85,6 @@ pub trait Store: Send + Sync {
     fn sessions(&self) -> Result<Vec<Session>, StoreError>;
     /// 一个会话的全部消息，按 seq 从小到大。
     fn messages(&self, session: Id) -> Result<Vec<Message>, StoreError>;
+    /// 每张复习过的卡最新的一次复习（= 它现在的记忆状态，recall.rs）。和会话一样不进快照，按需读。
+    fn last_reviews(&self) -> Result<Vec<Review>, StoreError>;
 }

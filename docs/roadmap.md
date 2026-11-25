@@ -17,11 +17,11 @@
 | P7 草稿、每日整理、MCP | 包 ① 已合 cacd81a，包 ② 已合 d0daaed、33a5689，包 ③ 已合 c7700a5 |
 | P7b 自动整理 | 包 ① 已合 e24806d，包 ②③④ 已合 062db16（合并 6afd6d8） |
 | P9 借鉴 MarginNote | 包 ① 聊天栏部分已合 758b96c（白板卡片里的链接待做），其余未开始 |
-| P10 嵌套空间和枢纽 | ① 网页样张已合（含看图后的 5 项修改），多层枢纽算法已合，中心卡枢纽和最上层数量已调（见 review/2026-11-24-pivot-tune.md）；进软件的施工方案已定（design/space-build.md），② 框内坐标已合，③ 两层裁剪和框已做（分支 p10-3，perf-gate 待空闲机器），④–⑨ 未开始 |
+| P10 嵌套空间和枢纽 | ① 网页样张已合（含看图后的 5 项修改），多层枢纽算法已合，中心卡枢纽和最上层数量已调（见 review/2026-11-24-pivot-tune.md）；进软件的施工方案已定（design/space-build.md），② 框内坐标已合，③ 两层裁剪和框已做（分支 p10-3，perf-gate 待空闲机器），⑨ 已合，④–⑧ 未开始 |
 | P11 侧边导航和编辑页 | ① 网页样张已合，待负责人看样 |
 | 视觉语言改版 | 已合（分支 vis2，规则见 [design/visual-language.md](design/visual-language.md)）：全线描、白纸墨线淡彩、四种形式、标题字体 PB Hand；旧皮肤和 chalk / kraft / riso 风格已退役留档（`assets/theme/retired/`）。线描手账已是默认（已合 sketchrs）：收笔变细、手画弧线连线、线描小图标、荧光笔、胶带、便签微歪；旧默认留作 `retired/styles/plain.toml` |
 | P11b 目录 + 卡片流页 | 设计已定 |
-| P12 闪卡页 | 未开始 |
+| P12 闪卡页 | 后端已合（b3ff35c，design/recall.md）：FSRS-5 排期、`review` / `review_queue`（分数只认用户本人）、复习记录存 SQLite 并写回进度；闪卡页界面和复习时的 AI 提示未开始 |
 | P13 主页看板 | 未开始 |
 | P14 日常管理 | 数据层已合（2eaa570，design/properties.md）：待办 = 带 `due` 的卡，`set_property` 勾掉，"今天" = `query { view: "today" }`；"今天"页面和主页待办界面未开始 |
 | P15 表格组件 | 未开始 |
@@ -30,7 +30,16 @@
 
 ## 下一步（2026-11-25 交接）
 
-1. 演示库已换（a41ad70：127 张卡、四个区域、各种功能和皮肤、多层包含）。卡片外观按负责人新参考图改成无框纸卡（`docs/design/refs/paper-cards/`）、微歪、鲜艳小面积点缀、回形针、日期章（已合 8eda99b，截图 `shots/sketchrs2/`）。
+1. 视觉统一（负责人 2026-11-25：要质感、不要光滑低幼的卡通感，全应用统一）：美术总监规范（Fable 写的，存在协调者暂存区，要点会写进 `design/visual-language.md`）拆成三路。
+   - 聊天栏和控件（主题 `ui.*`）已合，截图 `shots/chrome2/`。
+   - 卡片和纸（分支 paper2）在做。
+   - 远景的点级、标签级、地名，以及树形连线只画一遍：等 P10 ③ 合进来再做。
+   - paper2 合进来以后的收尾：
+     - `ui.chat_text`、`chat_bubble`、`link_preview`、`page*` 的字体改成 `$font_serif`；
+     - `ui_line`、`ui_soft`、`ui_link` 改成指向 paper2 的 `$ink4`、`$card2`、`$blue`；
+     - 工具行挤成一块（消息间距要按条目类型分开）；
+     - 输入框只画底边，选中项左侧加竖线（NodeStyle 要加新键）；
+     - 把 `visual-language.md` 的界面段改成纸质编辑风。
 2. P10 嵌套空间正式进软件（最大的一块）：方案在 [design/space-build.md](design/space-build.md)，包和顺序在下面 P10 一节。全景的卡顿（第六批审查条 1、2）由两层裁剪一起解决，做完在空闲机器上跑 `scripts/perf-gate.ps1`。
 3. 然后 P11 编辑页、P11b 目录 + 卡片流、卡片样式自动认和"换样子"按钮，再往后 P12–P16。
 
@@ -132,7 +141,7 @@
 ## P10 嵌套空间和枢纽
 
 - 规则见 [design/space.md](design/space.md)，施工方案见 [design/space-build.md](design/space-build.md)（为什么、比较过的做法、碰到的别的系统）。收起样子默认 B 叠纸，A 是主题选项。
-- 状态：① 网页样张已做（`lab/space.html`，截图 `shots/space-lab/`）；② 已合；③ 已做（截图 `shots/p10-3/`，框和收起的卡按 2026-11-25 日式编辑 + 纸质感的方向，样子全在主题 `[frame]`；perf-gate 等空闲机器跑）；④–⑨ 未开始。演示库换新（`demo.rs`、`notes.txt`）和线描细节（回形针、日期印章、聊天栏手写体）两个包正在别的工作树里做，P10 的包不改 `demo.rs`、`notes.txt`、`assets/demo/`；主题 `default.toml` 和 `kb-app/src/window.rs` 大家都碰，一律在自己的工作树里做、交分支给协调者合。
+- 状态：① 网页样张已做（`lab/space.html`，截图 `shots/space-lab/`）；② 已合；③ 已做（截图 `shots/p10-3/`，框和收起的卡按 2026-11-25 日式编辑 + 纸质感的方向，样子全在主题 `[frame]`；perf-gate 等空闲机器跑）；⑨ 已合；④–⑧ 未开始。演示库换新（`demo.rs`、`notes.txt`）和线描细节（回形针、日期印章、聊天栏手写体）两个包正在别的工作树里做，P10 的包不改 `demo.rs`、`notes.txt`、`assets/demo/`；主题 `default.toml` 和 `kb-app/src/window.rs` 大家都碰，一律在自己的工作树里做、交分支给协调者合。
 - 顺序：第 1 轮 ②；第 2 轮 ③ ‖ ⑥甲；第 3 轮 ④ ‖ ⑨；第 4 轮 ⑤、⑥乙、⑦、⑧（都要在 `board.rs` / `window.rs` 里加一处接线、在 `kb-scene/src/lib.rs` / `kb-app/src/main.rs` 加 `mod`，逻辑放各自的新文件，工作树里并行，协调者按 ⑤⑥乙⑦⑧ 的顺序合）。‖ 两边没有共用文件。
 - 退出：一万张有层级的假库在空闲机器上过 `scripts/perf-gate.ps1`（门槛见 architecture.md 第 3 节）；两种窗口、各缩放级别、进出框的截图；「负责人确认」收起样子、展开动画的手感、框和标签的样子。
 
@@ -162,6 +171,7 @@
 
 **⑥ 随意连线和批注**（Sonnet；甲依赖 ②，乙依赖 ④）
 - 甲（数据）：关系加可选说明 `note`（kb-domain `relation.rs`，frontmatter 读写 `kb-store/src/md_relation.rs`），`connect` 带 `note`、碰到已有的边就改说明；用户随手连的默认类型放 `assets/commands/defaults.toml`。数据往返测试覆盖 `note`。可改：`crates/kb-domain/src/relation.rs`、`crates/kb-store/src/md_relation.rs`、`crates/kb-command/src/commands/connect.rs`、`docs/design/data.md`（3.2 语义关系一段），以及新字段牵连的结构体字面量：`crates/kb-cli/src/synth.rs:149`、`crates/kb-retrieval/src/hybrid.rs:140`、`crates/kb-store/examples/bench.rs:17`、`md_relation.rs:66`、`:99`、`commands/suggest.rs:78`、`merge.rs:59`（用 `..` 的不用改）。和 ③ 没有共用文件。
+- 甲状态（2026-11-25，分支 p10-6a）：已做。`type` 改可选（缺省取 `relations.default_type`，在 defaults.toml）；已确认的边带不同的 `note` 算改说明，相同或没写 `note` 仍报"已经有了"。
 - 乙（界面）：悬停显出四个连接点、从连接点拖到另一个元素就 `connect`；双击线写批注（输入框照卡片编辑的做法）；线中间画手写小字，字小到看不清不画。可改：新 `kb-scene/src/anchor.rs`、`edge.rs`、`edge_hit.rs`、`lib.rs`（只加 `mod`），`board.rs` 一处；`kb-app/src/{interact.rs, edit.rs}`，`window.rs` 一处；主题 `assets/theme/default.toml` 的 `[edge] note_*`。
 - 事实：`connect.rs:16` 的 `type` 必填；`Relation` 在 `kb-domain/src/relation.rs:85`；连接点规则在 `route.rs`（四边中点）。
 
@@ -179,6 +189,7 @@
 - 目标：一个框里的东西超过 `[pivot] frame` 太多时，整理照 organize.md 待确认提出拆分（多层枢纽算法已会在子图上再分，这里只把结果接成提议）。
 - 可改：`crates/kb-ai/src/{organize.rs, organize_agenda.rs, pivot_map.rs}`、`assets/prompts/organize.md`。
 - 事实：拆分阈值 `kb-graph/src/pivots.rs:15`（`frame`）、`:17`（`screen`），设置在 `kb-ai/src/settings.rs` 的 `[pivot]`。
+- 状态（2026-11-25，分支 p10-9）：已做。设置 `[pivot] split_at`（默认 30，旧枢纽成员超过才拆）；kb-graph 的 `Pivot.split_from` 标出拆分的几块；`organize_agenda.rs` 的 `topics` 把它们直接接成提议（留旧 id 的是改成员、其余是新主题，带 `split_of`）；`propose_topic` 的 `split_of` 接受后把成员从原草稿主题拿出；测试 `kb-cli/tests/organize_split.rs`。
 
 - 多层枢纽算法已合（分支 pivot）：`kb-graph` 一层社区发现改成多层（space.md 枢纽怎么来），设置 `[pivot]`；整理按它提议新枢纽（含中心卡枢纽）；`kb <库> pivots --json` 按交换格式导出，`kb <空文件夹> synth cards=N` 写假库；样例 `lab/data/pivots-10k.json`。中心卡枢纽偏多、十万张最上层合过头已调（34011d2，见 [review/2026-11-24-pivot-tune.md](review/2026-11-24-pivot-tune.md)）；建议关系 version 为空时写坏 frontmatter 已修（cba55d0）。
 - 聊天里新建卡当场建议已做（分支 suggest）：一轮说完后按本地向量近邻写 `suggested` 关系，设置 `[ai] instant_suggest` / `instant_suggest_min`，见 design/organize.md 自动连接；测试 `kb-cli/tests/instant_suggest.rs`。`batch` 里的 `create` 也算（84f710b）；打分只用向量近邻，向量没准备好时不写，留给每日整理。

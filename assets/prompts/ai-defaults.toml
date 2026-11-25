@@ -10,7 +10,7 @@ history_messages = 40
 # 白板概要里最多列多少张卡、多少条关系。
 summary_max_items = 200
 # 不当作工具交给模型的命令：撤销由用户决定，会话命令是界面用的。
-tools_exclude = ["undo", "redo", "chat_session", "chat_append", "suggest"]
+tools_exclude = ["undo", "redo", "chat_session", "chat_append", "suggest", "review"]
 # 聊天里 AI 新建一张卡后，当场用本地向量近邻给它提几条建议关系（space.md 枢纽怎么来）；0 = 不提。每日整理不用（它自己提）。
 instant_suggest = 3
 # 当场建议的相似度（余弦）下限，也就是写进关系的把握；和检索扩展的 suggested_min_confidence 各管各的。
@@ -45,7 +45,7 @@ time = ""
 max_tool_calls = 80
 # 整理不用的工具：连线只许用 suggest（先提议，等用户确认）；确认、拒绝只归用户。
 # 进度只凭用户自评或问答、关系白板是对话里的讲解（没人在场的整理都不碰），手绘是用户的笔迹。
-tools_exclude = ["undo", "redo", "chat_session", "chat_append", "connect", "confirm_relation", "reject_relation", "accept", "update_progress", "update_relation_board", "draw", "erase"]
+tools_exclude = ["undo", "redo", "chat_session", "chat_append", "connect", "confirm_relation", "reject_relation", "accept", "update_progress", "update_relation_board", "draw", "erase", "review"]
 # 大改动只记成"待确认"，写进整理摘要，用户点确认才执行（organize.md 结构变化）；别的工具照常立即执行。
 confirm = ["merge", "supersede", "propose_topic"]
 
@@ -66,6 +66,8 @@ rewrite = 0.7
 [pivot]
 # 一个框在看得清的缩放下放几样东西；组比它大就拆。
 frame = 20
+# 旧枢纽（草稿主题）的成员超过这个数才拆开、提议拆分；拆开后每块仍按 frame 分。只大一点的让它大着，别天天改。
+split_at = 30
 # 最上层一屏放几样东西；不多于它就不再往上分。
 screen = 30
 # 少于几样不成枢纽，并进最亲的组。
