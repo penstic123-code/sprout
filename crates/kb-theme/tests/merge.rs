@@ -14,7 +14,7 @@ fn user_layer_overrides_only_what_it_writes() {
     let s = t.look(Lod::Card, "idea", &[], None, None, &[]).style;
     assert_eq!(s.radius, 20.0, "token 换了，引用它的字段跟着变");
     assert_eq!(s.title.size, 18.0);
-    assert_eq!(s.title.weight, 600.0, "同一张表里没写的字段保留内置值");
+    assert_eq!(s.title.weight, 400.0, "同一张表里没写的字段保留内置值");
 }
 
 #[test]
@@ -23,10 +23,10 @@ fn layers_apply_in_order_and_slots_follow_tint() {
     let region = t.parse_patch(r#"tint = "sage""#).unwrap();
     let inst = t.parse_patch(r#"radius = 2"#).unwrap();
     let s = t.look(Lod::Card, "idea", &[&region], None, None, &[]).style;
-    assert_eq!(s.fill, Rgba::parse("#E1E8DB").unwrap(), "@bg 取区域选的色板");
+    assert_eq!(s.fill, Rgba::parse("#E0F3E5").unwrap(), "@bg 取区域选的色板");
     let s = t.look(Lod::Card, "idea", &[&region], Some(&inst), None, &["hover"]).style;
     assert_eq!(s.radius, 2.0, "实例盖区域");
-    assert_eq!(s.lift, 3.0, "状态在最上面");
+    assert_eq!(s.lift, 2.0, "状态在最上面");
 }
 
 #[test]

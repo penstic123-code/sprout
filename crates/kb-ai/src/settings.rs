@@ -68,6 +68,8 @@ pub struct PivotSettings {
     pub screen: usize,
     pub min_size: usize,
     pub hub_share: f64,
+    pub hub_min: usize,
+    pub top_min: usize,
     pub resolution: f64,
     pub confirmed: f64,
     pub suggested: f64,

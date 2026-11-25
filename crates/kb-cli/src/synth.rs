@@ -4,10 +4,12 @@
 //! 只写卡和关系（一次写入），不摆白板。同样的参数每次生成同样的库。
 //! `dry=true` 不写文件，直接在内存里算一遍多层枢纽并报时（十万张写文件太慢，量性能用它）。
 
+use std::collections::HashMap;
 use std::time::Instant;
 
 use kb_domain::{Actor, Change, Id, Node, Note, Operation, Relation, RelationKind, RelationStatus, Snapshot, Source, Status};
 use kb_ai::{pivot_map, Settings};
+use kb_graph::{Member, Pivot};
 use kb_command::Engine;
 use serde_json::Value;
 
@@ -28,6 +30,55 @@ const REACH: [u64; 3] = [700, 900, 970];
 /// 每一千张卡几张"连接多的卡"，每张被多少张同大类的卡连着。
 const HUBS_PER_K: usize = 1;
 const HUB_FANS: (usize, usize) = (40, 150);
+
+/// 一个枢纽的"纯度"至少多少才算对上真的主题：最多的那个真主题占它全部卡的比例。
+const PURE: f64 = 0.8;
+
+/// 和生成时的真分类对一对（只在 `dry=true` 报）：每层多少个、最上层几个、中心卡枢纽占第 0 层的比例、
+/// 第 0 层有多少个基本同属一个小类、最上层有多少个基本同属一个大类。
+fn report(pivots: &[Pivot], place: &[Place], leaves: usize, areas: usize) -> String {
+    // 每个枢纽收的卡：下层在前，直接累加。
+    let mut cards: Vec<Vec<usize>> = Vec::with_capacity(pivots.len());
+    for p in pivots {
+        let mut all = vec![];
+        for m in &p.members {
+            match m {
+                Member::Card(c) => all.push((c.0 & 0xFFFF_FFFF) as usize),
+                Member::Pivot(q) => all.extend_from_slice(&cards[*q]),
+            }
+        }
+        cards.push(all);
+    }
+    let pure = |p: usize, of: &dyn Fn(&Place) -> usize| {
+        let mut count: HashMap<usize, usize> = HashMap::new();
+        cards[p].iter().for_each(|i| *count.entry(of(&place[*i])).or_default() += 1);
+        count.values().max().copied().unwrap_or(0) as f64 >= PURE * cards[p].len() as f64
+    };
+    let levels = pivots.iter().map(|p| p.level + 1).max().unwrap_or(0);
+    let per_level: Vec<String> = (0..levels).map(|l| pivots.iter().filter(|p| p.level == l).count().to_string()).collect();
+    let low: Vec<usize> = (0..pivots.len()).filter(|k| pivots[*k].level == 0).collect();
+    let top: Vec<usize> = (0..pivots.len()).filter(|k| pivots[*k].parent.is_none()).collect();
+    let pct = |a: usize, b: usize| 100.0 * a as f64 / b.max(1) as f64;
+    let hubs = low.iter().filter(|k| pivots[**k].centre.is_some()).count();
+    let leaf_ok = low.iter().filter(|k| pure(**k, &|p| p.leaf)).count();
+    let area_ok = top.iter().filter(|k| pure(**k, &|p| p.area)).count();
+    // 每层基本同属一个大类的比例：真大类比一屏多时，最上层必然是几个大类并在一起，看中间那层才知道分得对不对。
+    let area_per_level: Vec<String> = (0..levels)
+        .map(|l| {
+            let at: Vec<usize> = (0..pivots.len()).filter(|k| pivots[*k].level == l).collect();
+            format!("{:.0}%", pct(at.iter().filter(|k| pure(**k, &|p| p.area)).count(), at.len()))
+        })
+        .collect();
+    format!(
+        "{levels} 层，每层 {}；最上层 {}（真大类 {areas}，真小类 {leaves}）；中心卡枢纽占第 0 层 {:.0}%；第 0 层基本同属一个小类 {:.0}%；最上层基本同属一个大类 {:.0}%；每层同属一个大类 {}",
+        per_level.join("/"),
+        top.len(),
+        pct(hubs, low.len()),
+        pct(leaf_ok, low.len()),
+        pct(area_ok, top.len()),
+        area_per_level.join("/")
+    )
+}
 
 /// 确定性的随机数（xorshift）。
 struct Rng(u64);
@@ -125,9 +176,8 @@ pub fn run(engine: &Engine, args: Value) -> Result<(), String> {
         let s = Settings::load(None)?.pivot;
         let t = Instant::now();
         let map = pivot_map(&snap, &s);
-        let top = map.pivots.iter().filter(|p| p.parent.is_none()).count();
-        let levels = map.pivots.iter().map(|p| p.level + 1).max().unwrap_or(0);
-        println!("{n} 张卡、{edges} 条关系：{} 个枢纽、{levels} 层、最上层 {top} 个枢纽，用时 {:.2} 秒", map.pivots.len(), t.elapsed().as_secs_f64());
+        println!("{n} 张卡、{edges} 条关系：{} 个枢纽，用时 {:.2} 秒", map.pivots.len(), t.elapsed().as_secs_f64());
+        println!("{}", report(&map.pivots, &place, leaf, by_area.len()));
         return Ok(());
     }
     let changes = notes.into_iter().map(|note| Change::Note { before: None, after: Some(note) }).collect();

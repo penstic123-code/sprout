@@ -73,9 +73,12 @@ pub fn stroke(out: &mut Vec<Prim>, s: &Stroke, pts: &[[f64; 3]], theme: &Theme, 
 #[allow(clippy::too_many_arguments)]
 fn deco(out: &mut Vec<Prim>, d: &Deco, s: &Stroke, p0: [f64; 2], p1: [f64; 2], theme: &Theme, view: &Viewport, fade: f32) {
     let b = brush(theme, &d.brush);
-    let tint = d.palette.as_deref().and_then(|n| theme.palette.get(n));
-    let line_c = color(theme, s.color.as_deref(), tint.map_or(b.color, |p| p.line), b.alpha.max(0.85) * fade);
-    let fill = s.color.as_deref().and_then(|n| theme.palette.get(n)).or(tint).map(|p| p.mid).or(d.fill);
+    // 视觉语言：颜色只在墨线里面。有底的贴纸墨线描边、选的颜色（或贴纸自带的色板）平涂成中间色；
+    // 只有线的贴纸才把选的颜色给线。
+    let chosen = if d.fills.is_empty() { s.color.as_deref() } else { None };
+    let line_c = color(theme, chosen, b.color, b.alpha.max(0.85) * fade);
+    let tint = |n: Option<&str>| n.and_then(|n| theme.palette.get(n));
+    let fill = tint(s.color.as_deref()).or_else(|| tint(d.palette.as_deref())).map(|p| p.mid).or(d.fill);
     let (scale, dpr) = (view.scale() as f32, view.dpr as f32);
     let (ax, ay) = (p1[0] - p0[0], p1[1] - p0[1]);
     let k = d.aspect as f64;

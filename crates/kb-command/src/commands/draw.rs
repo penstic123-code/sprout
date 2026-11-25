@@ -63,7 +63,7 @@ impl Command for Draw {
                 ("pos", pair("贴纸中心坐标 [x, y]，代替 target")),
                 ("points", array("点 [x, y] 或 [x, y, 压力 0–1]，世界坐标", xy)),
                 ("brush", string("画笔：pen、pencil、marker、highlighter、watercolor、crayon、dashed；可省略")),
-                ("color", string("色板名：fog、sage、clay、lilac、oat、rose；可省略，用画笔自己的颜色")),
+                ("color", string("色板名：fog、sage、clay、lilac、oat、rose；一般省略（墨色），颜色只在荧光笔、水彩和贴纸的平涂里")),
                 ("region", string("区域 id 或名字；可省略，取卡所在的区域")),
                 ("members", array("跟着的实例 id（手画的圈）", json!({ "type": "string", "description": "实例 id" }))),
                 ("arrow", json!({ "type": "boolean", "description": "末端画箭头" })),

@@ -24,7 +24,7 @@
 
 一份配方变成图元只在 kb-scene `pencil.rs`（`brush`）：每遍一条带子，干净时是实心多边形，有颗粒时铺 `Grain`。卡片边框用的铅笔笔触（`[pencil]`）不变。
 
-默认一套：`pen` 细笔、`pencil` 铅笔、`marker` 马克笔、`highlighter` 荧光笔、`watercolor` 水彩、`crayon` 蜡笔、`dashed` 虚线。颜色都写 token（`$ink`、`$mark`）或色板，换调色板跟着变。工具条和取色的顺序：`[stroke] brushes`、`colors`（`ink` 指画笔自己的颜色，其余是色板名）、`decos`。
+默认一套：`pen` 细笔、`pencil` 铅笔、`marker` 马克笔、`highlighter` 荧光笔、`watercolor` 水彩、`crayon` 蜡笔、`dashed` 虚线。颜色都写 token（`$ink`、`$mark`、`$wash`）或色板，换调色板跟着变。按[视觉语言](visual-language.md)：线都是墨色，钢笔、铅笔、马克笔、虚线干净（铅笔和 `[pencil]` 一样一遍、轻抖动），只有蜡笔、水彩带一点纹理；颜色只在荧光笔和水彩的平涂里。工具条和取色的顺序：`[stroke] brushes`、`colors`（`ink` 指画笔自己的颜色，其余是色板名）、`decos`。
 
 ## 好画（kb-scene `ink/snap.rs`）
 
@@ -35,7 +35,7 @@
 
 ## 贴纸是矢量配方（`[deco.<名>]`）
 
-`lines`：开口折线；`fills`：闭合形状（铺 `fill`，`outline` 为真时再描一遍边）。坐标在单位框里：x 从 0 到 1 是贴纸的横轴，y 从 -0.5 到 0.5（再乘 `aspect` 是实际高宽比）。用 `brush` 指定的画笔画，所以和手画的笔迹一个味道；颜色同样可以换色板。默认：`sparkle`、`leaf`、`star`、`heart`、`check`、`hand_arrow`、`tape`（纸胶带）、`clip`（回形针）、`stamp`（邮戳）。
+`lines`：开口折线；`fills`：闭合形状（铺 `fill`，`outline` 为真时再描一遍边）。坐标在单位框里：x 从 0 到 1 是贴纸的横轴，y 从 -0.5 到 0.5（再乘 `aspect` 是实际高宽比）。用 `brush` 指定的画笔画，所以和手画的笔迹一个味道。墨线描边，颜色只平涂在 `fills` 里（`palette` 或选的色板的中间色）；只有线的贴纸（勾、箭头、回形针、印章）是墨线，选了颜色才用色板的线色。默认：`sparkle`、`leaf`、`star`、`heart`、`check`、`hand_arrow`、`tape`（纸胶带）、`clip`（回形针）、`stamp`（邮戳）。
 
 ## AI 画画（命令 `draw`）
 

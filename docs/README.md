@@ -10,7 +10,8 @@ Knowledge Engine：左边 AI 聊天，右边空间白板知识库。读者：AI 
 | 为什么这么定 | [decisions.md](decisions.md) |
 | 知识库文件夹、Markdown、四种关系、SQLite、白板历史 | [design/data.md](design/data.md) |
 | Change、写入流程、撤销、并发冲突 | [design/commands.md](design/commands.md) |
-| 主题、分层覆盖、功能和皮肤、语义缩放、地图层级、动效、铅笔笔触、调色 | [design/visual.md](design/visual.md) |
+| 主题、分层覆盖、功能和皮肤、语义缩放、地图层级、动效、铅笔笔触 | [design/visual.md](design/visual.md) |
+| 视觉语言：线描加淡彩、调色、线宽圆角、字体、四种形式和皮肤、封面、界面 | [design/visual-language.md](design/visual-language.md) |
 | 手绘：画笔、形状辅助、贴纸、AI 画画 | [design/ink.md](design/ink.md) |
 | 加组件、命令、布局、模型要改哪些文件；四个 trait | [design/extending.md](design/extending.md) |
 | 聊天和 AI | [design/chat-ai.md](design/chat-ai.md) |
@@ -51,7 +52,7 @@ Knowledge Engine：左边 AI 聊天，右边空间白板知识库。读者：AI 
 | 6 扩展点 | design/extending.md |
 | 7 聊天和 AI | design/chat-ai.md |
 | 8.1–8.3 实验 | design/spikes.md |
-| 8.4 视觉方向 | design/visual.md |
+| 8.4 视觉方向 | design/visual-language.md |
 | 9 路线（P1–P8） | roadmap.md；P6b、P7b 的设计在 design/retrieval.md、design/organize.md |
 | 10 测试 | architecture.md 第 5 节 |
 | 11 第一版不做 | roadmap.md 末尾 |

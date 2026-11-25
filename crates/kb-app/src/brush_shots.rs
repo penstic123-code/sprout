@@ -79,7 +79,7 @@ pub fn run(snap0: &Snapshot, engine: &Engine, files: &Files, dir: &Path) {
     let title = |i: usize| cards.get(i).map(|c| c.id.to_string()).unwrap_or_default();
     let calls = [
         json!({ "shape": "box", "target": title(0), "brush": "pencil" }),
-        json!({ "shape": "arrow", "from": title(0), "to": title(1), "note": "这就是例子", "color": "clay" }),
+        json!({ "shape": "arrow", "from": title(0), "to": title(1), "note": "这就是例子" }),
         json!({ "shape": "sticker", "name": "star", "target": title(1) }),
         json!({ "shape": "underline", "target": title(2), "brush": "highlighter" }),
         json!({ "shape": "sticker", "name": "tape", "target": title(2) }),
