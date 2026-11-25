@@ -70,6 +70,8 @@ pub fn organize(engine: Arc<Engine>, provider: Arc<dyn ModelProvider>, settings:
     ai.max_tool_calls = s.max_tool_calls;
     ai.tools_exclude = s.tools_exclude.clone();
     ai.hold = s.confirm.clone();
+    // 整理自己会 suggest，不再叠一层当场建议。
+    ai.instant_suggest = 0;
     let chat = Chat::with(engine.clone(), provider, ai, PROMPT)?;
     let session = session(&engine)?;
     let history = engine.store().messages(session).map_err(|e| e.to_string())?;

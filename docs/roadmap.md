@@ -123,6 +123,7 @@
 - 包：① 实验室网页样张给负责人看；② `kb-scene/space.rs` 替换地图地名和淡点；③ 进入、返回、面包屑；④ 整理时提议拆分过大的框。
 - 状态：① 网页样张做好（`lab/space.html`，截图 `shots/space-lab/`），待负责人看样定数字和收起样子 A / B；②–④ 等看样定稿，并等白板观感包（分支 ui）和外观包（分支 look）合入后开工。
 - 多层枢纽算法已合（分支 pivot）：`kb-graph` 一层社区发现改成多层（space.md 枢纽怎么来），设置 `[pivot]`；整理按它提议新枢纽（含中心卡枢纽）；`kb <库> pivots --json` 按交换格式导出，`kb <空文件夹> synth cards=N` 写假库；样例 `lab/data/pivots-10k.json`。待调：一万张时中心卡枢纽偏多，十万张最上层合成 1 个（合过头）。存储层欠账：建议关系 version 为空时写坏 frontmatter（见待办）。
+- 聊天里新建卡当场建议已做（分支 suggest）：一轮说完后按本地向量近邻写 `suggested` 关系，设置 `[ai] instant_suggest` / `instant_suggest_min`，见 design/organize.md 自动连接；测试 `kb-cli/tests/instant_suggest.rs`。
 
 ## P11 侧边导航和编辑页
 
