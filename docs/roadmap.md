@@ -102,7 +102,7 @@
 
 - 包：① 一万节点下的视口裁剪和性能；② 崩溃恢复演练、数据库损坏时从 Markdown 重建；③ Windows 安装包；④ 数据库：op_log 归档（旧操作压缩成快照点，撤销历史保留可配置的条数），中文全文检索从逐字改成单字 + 双字组合以提高相关性，定期 checkpoint 和 `VACUUM`，用十万节点假数据量一次写入、查询、启动时间。
 - 退出：一万节点 60 帧；强杀进程 50 次后数据无损。
-- 状态：包 ①② 未开始；包 ③ 第一步已做（fb2de6c）：`scripts/package.ps1` 产出便携 zip（三个 exe + assets + 使用说明.txt，约 20 MB），默认设置和主题编进可执行文件，exe 旁边的 `assets/` 只是改了立即生效的覆盖层；安装程序未做。包 ④ 已做：op_log 超过 `[store] keep_ops`（默认 10000）的旧记录由写入线程空闲时分批归档成检查点，撤销、重做、回放碰到检查点之前报「太久以前的操作，已归档」；fts 单字加双字，派生表版本 4；WAL 超 `wal_limit` 时 checkpoint，关库前空闲页超 `vacuum_free_percent` 才 VACUUM；十万节点基准见 [review/2026-11-24-p8-db-bench.md](review/2026-11-24-p8-db-bench.md)。
+- 状态：包 ① 未开始；包 ② 完成（分支 crash）：强杀演练 `kb-store/examples/kill_drill.rs` 两次各 50 轮全部通过；数据库损坏或丢失时改名留着并从 Markdown 重建（见 [design/data.md](design/data.md) 损坏和丢失），测试 `kb-store/tests/recover.rs`，报告 [review/2026-11-24-p8-crash-drill.md](review/2026-11-24-p8-crash-drill.md)；包 ③ 第一步已做（fb2de6c）：`scripts/package.ps1` 产出便携 zip（三个 exe + assets + 使用说明.txt，约 20 MB），默认设置和主题编进可执行文件，exe 旁边的 `assets/` 只是改了立即生效的覆盖层；安装程序未做。包 ④ 已做：op_log 超过 `[store] keep_ops`（默认 10000）的旧记录由写入线程空闲时分批归档成检查点，撤销、重做、回放碰到检查点之前报「太久以前的操作，已归档」；fts 单字加双字，派生表版本 4；WAL 超 `wal_limit` 时 checkpoint，关库前空闲页超 `vacuum_free_percent` 才 VACUUM；十万节点基准见 [review/2026-11-24-p8-db-bench.md](review/2026-11-24-p8-db-bench.md)。
 
 ## 待办和欠账
 

@@ -27,7 +27,15 @@ pub fn open(folder: &std::path::Path) -> (Arc<Vault>, Arc<Engine>) {
         crate::demo::seed(&engine);
         crate::demo::mark(folder);
     }
+    if vault.recovery().is_some() {
+        crate::restore::board(&vault, &engine);
+    }
     (vault, engine)
+}
+
+/// 数据库坏了或丢了之后给用户的一句话（界面安静地显示一会儿）；没出事返回 None。
+pub fn lost_notice(vault: &Vault) -> Option<String> {
+    vault.recovery().map(|_| "白板位置和聊天记录已丢失".to_string())
 }
 
 /// 接上混合检索（design/retrieval.md）：后台线程加载或第一次下载模型，不挡启动；没好之前 search 只用全文。

@@ -53,7 +53,7 @@ enum Changed {
 }
 
 /// engine 是 None（假数据）时只能看、能选、能拖着玩，不写库。
-pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files, close_after: Option<f64>) {
+pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files, close_after: Option<f64>, notice: Option<String>) {
     let el = EventLoop::<Changed>::with_user_event().build().expect("事件循环");
     let proxy = el.create_proxy();
     let data = proxy.clone();
@@ -80,6 +80,7 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
     });
     let close_at = close_after.map(|s| Instant::now() + Duration::from_secs_f64(s));
     let mut app = App { feed, snap, files, theme, proxy, close_at, ops, pending: 0, settle: None, live: None, pane: ChatPane::default(), bar: Bar::default(), edges: EdgeBar::default(), ink: InkBar::default(), sketch: Sketcher::default() };
+    app.bar.notice = notice.map(|n| (n, Instant::now()));
     // 打开时读最近的会话、准备 AI（命令线程上做）。
     app.send(Request::Open(None));
     el.run_app(&mut app).expect("运行失败");

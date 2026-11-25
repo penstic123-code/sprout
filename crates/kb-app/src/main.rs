@@ -42,6 +42,7 @@ mod spotlight;
 mod surface;
 mod themes;
 mod ui_input;
+mod restore;
 mod vault;
 mod wall;
 mod window;
@@ -64,8 +65,8 @@ fn main() {
 
     let files = themes::Files::new(arg("--theme").map(Into::into), arg("--style"));
     // 假数据和知识库都通过 Feed 给画面：画面只管"拿最新快照、有更新就重画"。
-    let (feed, vault) = if args.iter().any(|a| a == "--fake") {
-        (Arc::new(Feed::new(fake::snapshot())), None)
+    let (feed, vault, notice) = if args.iter().any(|a| a == "--fake") {
+        (Arc::new(Feed::new(fake::snapshot())), None, None)
     } else {
         let folder: std::path::PathBuf = folder.unwrap_or_else(vault::default_folder);
         let (v, engine) = vault::open(&folder);
@@ -73,7 +74,7 @@ fn main() {
         if !args.iter().any(|a| a == "--bench" || a.ends_with("shots")) {
             vault::attach_retrieval(&v, &folder);
         }
-        (v.feed(), Some((engine, folder)))
+        (v.feed(), Some((engine, folder)), vault::lost_notice(&v))
     };
     if args.iter().any(|a| a == "--bench") {
         return bench::run(&feed.load_full(), &files);
@@ -98,6 +99,6 @@ fn main() {
     }
     match arg("--shots") {
         Some(dir) => shots::run(&feed, &files, dir.as_ref()),
-        None => window::run(feed, vault, files, arg("--close").and_then(|s| s.parse().ok())),
+        None => window::run(feed, vault, files, arg("--close").and_then(|s| s.parse().ok()), notice),
     }
 }
