@@ -1,10 +1,12 @@
 //! 白板页面：白板专属的状态（手势、编辑、拖动预览、工具条、面包屑、线按钮、提议、调色盘、手绘）和它的 `Page` 实现：
 //! 输入路由（鼠标落在 kb-ui 哪一层登记过的地方就不给白板，命中表在 kb-ui hits.rs）、命令线程回复的去处、每帧的画法。
 //! 点按和编辑在 canvas.rs，镜头和跳转在 nav.rs，各工具条的意图分发在 intents.rs。
-//! 快捷键：F 聚焦选中的卡，Esc 返回上一层聚焦（没在聚焦就飞出一层框），Ctrl+F 搜索，Ctrl+L 整理当前空间的布局，Ctrl+Z / Ctrl+Y 撤销重做。
+//! 快捷键：F 聚焦选中的卡，Esc 返回上一层聚焦（没在聚焦就飞出一层框），Ctrl+F 搜索，Ctrl+L 整理当前空间的布局，Ctrl+Z / Ctrl+Y 撤销重做，
+//! Ctrl+V 粘贴图片或文件（命令线程读剪贴板，回来后和拖进来的文件同走 drop_in.rs）。
 
 use std::{
     collections::HashSet,
+    path::PathBuf,
     time::Instant,
 };
 
@@ -68,6 +70,8 @@ pub struct BoardPage {
     pub editing: Option<Editing>,
     /// 触笔的压力 0–1；鼠标没有压力，固定为 1。
     pub pressure: f64,
+    /// 这一批拖进来的文件：winit 一个文件来一个事件，攒到下一帧一起放（横向排开、一次撤销）。
+    pub dropped: Vec<PathBuf>,
 }
 
 impl BoardPage {
@@ -92,6 +96,7 @@ impl BoardPage {
             gesture: Interact::new(),
             editing: None,
             pressure: 1.0,
+            dropped: Vec::new(),
         }
     }
 
@@ -134,6 +139,7 @@ impl BoardPage {
                     ("z", true, true) | ("y", true, _) => _ = cx.out.send(Request::Redo),
                     ("f", true, _) => self.search.grab = true,
                     ("l", true, _) => self.arrange(cx),
+                    ("v", true, _) => _ = cx.out.send(Request::Paste),
                     ("f", false, _) => self.toggle_focus(cx),
                     _ => return false,
                 }
@@ -173,6 +179,7 @@ impl BoardPage {
                     _ => return false,
                 }
             }
+            WindowEvent::DroppedFile(path) => self.dropped.push(path.clone()),
             WindowEvent::MouseWheel { delta, .. } if !consumed && !on_ui => {
                 let notches = match delta {
                     MouseScrollDelta::LineDelta(_, y) => *y as f64,
@@ -198,6 +205,7 @@ impl BoardPage {
                     e.title.clear();
                 }
             }
+            Reply::Pasted(files) => self.drop_files(cx, files),
             Reply::Opened { session, messages, sessions, ai, proposals, settings } => {
                 self.pane.links.set(&settings.link);
                 self.pane.opened(session, &messages, sessions, ai);
@@ -243,6 +251,10 @@ impl Page for BoardPage {
         // AI 一轮进行中：取走已经到的事件；这一轮改白板的操作记成一次动作，排队的话随后发出。
         for r in self.pane.poll() {
             cx.out.send(r);
+        }
+        if !self.dropped.is_empty() {
+            let files = std::mem::take(&mut self.dropped);
+            self.drop_files(cx, files);
         }
         let side = self.side_width(cx) as f32;
         let (theme, snap) = (cx.theme, cx.snap);

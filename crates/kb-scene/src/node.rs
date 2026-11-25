@@ -58,15 +58,17 @@ impl NodeView<'_> {
         rect(self.style, self.center, self.zoom, self.dpr)
     }
 
-    /// 编辑框要盖住的两块：标题行和正文区（屏幕像素）。
+    /// 编辑框要盖住的两块：标题行和正文区（屏幕像素）。皮肤没有标题槽（自由文字 bare）时标题行是零高、正文从内边距起，
+    /// 输入框正好盖在画出来的字上。
     pub fn edit_box(&self) -> EditBox {
         let s = self.style;
         let k = self.unit() * s.scale;
         let r = self.rect();
-        let line = |t: &TextStyle| t.size * t.line_height;
+        let titled = self.skin.slots.contains(&Part::Title);
+        let line = |t: &TextStyle| if titled { t.size * t.line_height } else { 0.0 };
         let free = (s.size[1] - line(&s.title)) / 2.0;
-        let title_y = if self.skin.align == SkinAlign::Center { free } else { s.padding.min(free) };
-        let body_y = title_y + line(&s.title) + s.padding;
+        let title_y = if self.skin.align == SkinAlign::Center && titled { free } else { s.padding.min(free) };
+        let body_y = if titled { title_y + line(&s.title) + s.padding } else { title_y };
         let (x0, x1) = (r[0] + s.padding * k, r[2] - s.padding * k);
         let color = |t: &TextStyle| {
             let [r, g, b, a] = text_color(t).0;

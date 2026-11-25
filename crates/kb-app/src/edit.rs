@@ -16,13 +16,15 @@ pub struct Edit {
     pub start: (String, String),
     /// 开始编辑时白板所在的空间：换了空间编辑就结束（输入框跟着的位置不在这个空间里了）。
     pub space: Option<Uid>,
-    /// 刚进入编辑：第一帧把光标放进标题。
+    /// 自由文字（功能 text）：只编正文，标题保存时取正文第一行（canvas.rs save_card）。
+    pub free: bool,
+    /// 刚进入编辑：第一帧把光标放进标题（自由文字放进正文）。
     fresh: bool,
 }
 
 impl Edit {
-    pub fn new(inst: Uid, node: Uid, title: String, body: String, space: Option<Uid>) -> Self {
-        Self { inst, node, start: (title.clone(), body.clone()), title, body, space, fresh: true }
+    pub fn new(inst: Uid, node: Uid, title: String, body: String, space: Option<Uid>, free: bool) -> Self {
+        Self { inst, node, start: (title.clone(), body.clone()), title, body, space, free, fresh: true }
     }
 }
 
@@ -42,16 +44,20 @@ pub enum Outcome {
 pub fn show(ctx: &egui::Context, e: &mut Edit, boxes: Option<&EditBox>, dpr: f32) -> Outcome {
     let Some(b) = boxes else { return Outcome::Keep };
     let body_id = Id::unique("edit-body");
-    let title = field(ctx, "edit-title-area", &b.title, dpr, |ui, size| ui.add_sized(size, bare(TextEdit::singleline(&mut e.title)).id(Id::unique("edit-title"))));
-    if e.fresh {
-        title.request_focus();
-        e.fresh = false;
+    if !e.free {
+        let title = field(ctx, "edit-title-area", &b.title, dpr, |ui, size| ui.add_sized(size, bare(TextEdit::singleline(&mut e.title)).id(Id::unique("edit-title"))));
+        if std::mem::take(&mut e.fresh) {
+            title.request_focus();
+        }
+        // 标题里回车：跳到正文。
+        if title.lost_focus() && ctx.input(|i| i.key_pressed(Key::Enter)) {
+            ctx.memory_mut(|m| m.request_focus(body_id));
+        }
     }
-    // 标题里回车：跳到正文。
-    if title.lost_focus() && ctx.input(|i| i.key_pressed(Key::Enter)) {
-        ctx.memory_mut(|m| m.request_focus(body_id));
+    let body = field(ctx, "edit-body-area", &b.body, dpr, |ui, size| ui.add_sized(size, bare(TextEdit::multiline(&mut e.body)).id(body_id)));
+    if std::mem::take(&mut e.fresh) {
+        body.request_focus();
     }
-    field(ctx, "edit-body-area", &b.body, dpr, |ui, size| ui.add_sized(size, bare(TextEdit::multiline(&mut e.body)).id(body_id)));
     if ctx.input(|i| i.key_pressed(Key::Escape)) { Outcome::Done } else { Outcome::Keep }
 }
 

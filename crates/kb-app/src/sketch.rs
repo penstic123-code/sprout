@@ -52,7 +52,7 @@ impl Sketcher {
             Intent::Brush(b) => (self.brush, self.tool) = (b, InkTool::Brush),
             Intent::Deco(d) => (self.deco, self.tool) = (d, InkTool::Deco),
             Intent::Color(c) => self.color = c,
-            Intent::NewCard => {}
+            Intent::NewCard | Intent::NewText => {}
         }
     }
 
