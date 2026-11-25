@@ -1,0 +1,135 @@
+R2	assets/retrieval/defaults.toml	CRLF 入库
+R2	crates/kb-app/src/egui_layer.rs	CRLF 入库
+R2	crates/kb-app/src/organize_timer.rs	CRLF 入库
+R2	crates/kb-cli/tests/chat.rs	CRLF 入库
+R2	crates/kb-cli/tests/concurrent.rs	CRLF 入库
+R2	crates/kb-cli/tests/organize.rs	CRLF 入库
+R2	crates/kb-retrieval/src/blocks.rs	CRLF 入库
+R2	crates/kb-retrieval/src/download.rs	CRLF 入库
+R2	crates/kb-retrieval/src/lib.rs	CRLF 入库
+R2	crates/kb-retrieval/src/settings.rs	CRLF 入库
+R2	crates/kb-retrieval/src/tokens.rs	CRLF 入库
+R2	crates/kb-retrieval/src/worker.rs	CRLF 入库
+R2	crates/kb-store/src/board_state.rs	CRLF 入库
+R2	crates/kb-ui/examples/gallery.rs	CRLF 入库
+R2	crates/kb-ui/src/widgets/button.rs	CRLF 入库
+R2	crates/kb-ui/src/widgets/slider.rs	CRLF 入库
+R2	crates/kb-ui/src/widgets/switch.rs	CRLF 入库
+R2	lab/camera.js	CRLF 入库
+R2	lab/kinds.js	CRLF 入库
+R2	lab/painter.js	CRLF 入库
+R2	lab/paper.js	CRLF 入库
+R2	lab/pencil.js	CRLF 入库
+R2	lab/slots.js	CRLF 入库
+R2	lab/text.js	CRLF 入库
+R4	crates/kb-cli/src/synth.rs	184:     let op = Operation { id: format!("synth-{n}"), actor: Actor::Cli, session: None, expected_rev: None, undoes: None, changes };
+R4	crates/kb-cli/src/synth.rs	185:     engine.store().apply(op).map_err(|e| e.to_string())?;
+R8a	assets/theme/styles/bauhaus.toml	default.toml 里没有 state.hover.edge
+R8a	assets/theme/styles/bauhaus.toml	default.toml 里没有 state.hover.shadow
+R8a	assets/theme/styles/blueprint.toml	default.toml 里没有 state.hover.shadow
+R8a	assets/theme/styles/ink.toml	default.toml 里没有 state.hover.edge
+R8a	assets/theme/styles/ink.toml	default.toml 里没有 state.hover.shadow
+R9	crates/kb-command/src/commands/draw.rs	(0..p.len()).map(|i| if i == 0 || i + 1 == p.len() { p[i] } else { [0, 1, 2].map(|j| (p[i - 1][j] + p[i][j] + p[i + 1][j]) / 3.0) }).collect()
+R9	crates/kb-command/src/commands/draw.rs	const CARD: [f64; 2] = [220.0, 130.0];
+R9	crates/kb-command/src/commands/draw.rs	const GAP: f64 = 12.0;
+R9	crates/kb-command/src/commands/draw.rs	const STICKER: f64 = 44.0;
+R9	crates/kb-command/src/commands/draw.rs	const TAPE: f64 = 96.0;
+R9	crates/kb-command/src/commands/draw.rs	let mid = [(p[0] + q[0]) / 2.0 - dy * 0.1, (p[1] + q[1]) / 2.0 + dx * 0.1];
+R9	crates/kb-command/src/commands/draw.rs	let tilt: f64 = if name == "tape" { -0.12 } else { 0.0 };
+R9	crates/kb-command/src/commands/place.rs	let r = Region { id: new_id(), name: a.region, bounds: [0.0, 0.0, 4000.0, 3000.0], style: None };
+R9	crates/kb-scene/src/components/relation_board.rs	const GAP: f32 = 1.25;
+R9	crates/kb-scene/src/components/relation_board.rs	const GAP_Y: f32 = 2.2;
+R9	crates/kb-scene/src/components/relation_board.rs	let f = (aw / (bw * gx + pw)).min(ah / (bh * gy + ph)).clamp(0.05, 1.0);
+R9	crates/kb-scene/src/components/relation_board.rs	let r = (n as f64).sqrt() * 0.6;
+R9	crates/kb-scene/src/components/relation_board.rs	painter(out, cx).text(&l.kind, &st.tag, mid[0], mid[1] - st.tag.size * st.tag.line_height * k, 120.0 * k, Align::Center, 1.0);
+R9	crates/kb-scene/src/components/relation_board.rs	pt.text(&rb.title, &st.title, r[0] + pad, r[1] + pad * 0.6, r[2] - r[0] - 2.0 * pad, Align::Start, st.title.max_lines);
+R9	crates/kb-scene/src/doodle.rs	const FULL_PEN: f32 = 64.0;
+R9	crates/kb-scene/src/doodle.rs	let k = size / 24.0;
+R9	crates/kb-scene/src/edge.rs	let n = (((p1[0] - p0[0]).hypot(p1[1] - p0[1]) / (6.0 * dpr)).ceil() as usize).clamp(8, 64);
+R9	crates/kb-scene/src/edge.rs	let pts = route::elbow(a.rect, b.rect, route.stub, arrow * 0.4)?;
+R9	crates/kb-scene/src/highlight.rs	let pts = [[x - 3.0 * k, y + (2.0 + skew) * k], [x + w + 4.0 * k, y - k], [x + w + 2.0 * k, y + h - k], [x - 2.0 * k, y + h + k]];
+R9	crates/kb-scene/src/highlight.rs	let skew = (hash32(p.seed as u32) % 7) as f32 * 0.2;
+R9	crates/kb-scene/src/ink/fit.rs	let c = |j: usize| 0.5 * (2.0 * p1[j] + (p2[j] - p0[j]) * t + (2.0 * p0[j] - 5.0 * p1[j] + 4.0 * p2[j] - p3[j]) * t2 + (3.0 * p1[j] - p0[j] - 3.0 * p2[j] + p3[j]) * t3);
+R9	crates/kb-scene/src/ink/follow.rs	assert!((x0 - -70.0).abs() < 1e-6 && (x1 - 270.0).abs() < 1e-6, "{x0} {x1}");
+R9	crates/kb-scene/src/ink/follow.rs	assert!(closed(&ring, 0.2));
+R9	crates/kb-scene/src/ink/follow.rs	let mut snap = Snapshot { instances: vec![inst(1, 0.0), inst(2, 100.0)], ..Snapshot::default() };
+R9	crates/kb-scene/src/ink/follow.rs	let ring: Vec<[f64; 3]> = (0..=40).map(|k| k as f64 / 40.0 * std::f64::consts::TAU).map(|t| [50.0 + 120.0 * t.cos(), 80.0 * t.sin(), 1.0]).collect();
+R9	crates/kb-scene/src/ink/follow.rs	let s = Stroke { members, anchor: Some(bounds(&[[0.0, 0.0, 1.0], [100.0, 0.0, 1.0]])), ..Stroke::new(Id(3), Id(9), "pen", ring) };
+R9	crates/kb-scene/src/ink/follow.rs	snap.instances[1].pos = [200.0, 0.0];
+R9	crates/kb-scene/src/ink/paint.rs	let line_c = color(theme, chosen, b.color, b.alpha.max(0.85) * fade);
+R9	crates/kb-scene/src/ink/paint.rs	let v: Vec<[f64; 3]> = [barb(0.45), tip, barb(-0.45)].iter().map(|p| [p[0] as f64, p[1] as f64, 1.0]).collect();
+R9	crates/kb-scene/src/ink/paint.rs	line_height: 1.2,
+R9	crates/kb-scene/src/ink/paint.rs	max_width: size * 12.0,
+R9	crates/kb-scene/src/ink/paint.rs	origin: [end[0] as f32 + size * 0.4, end[1] as f32 - size * 1.4],
+R9	crates/kb-scene/src/ink/paint.rs	weight: 400.0,
+R9	crates/kb-scene/src/ink/snap.rs	arrow.extend([[285.0, -12.0, 1.0], [272.0, -24.0, 1.0]]);
+R9	crates/kb-scene/src/ink/snap.rs	boxy.push([3.0, 2.0, 1.0]);
+R9	crates/kb-scene/src/ink/snap.rs	const HOOK: f64 = 0.35;
+R9	crates/kb-scene/src/ink/snap.rs	const ROUND: f64 = 0.15;
+R9	crates/kb-scene/src/ink/snap.rs	for (k, t) in (0..80).map(|k| (k, k as f64 / 80.0)) {
+R9	crates/kb-scene/src/ink/snap.rs	let (x, y) = match (t * 4.0) as usize { 0 => (t * 4.0 * 200.0, 0.0), 1 => (200.0, (t * 4.0 - 1.0) * 120.0), 2 => (200.0 - (t * 4.0 - 2.0) * 200.0, 120.0), _ => (0.0, 120.0 - (t * 4.0 - 3.0) * 120.0) };
+R9	crates/kb-scene/src/ink/snap.rs	let a = snap(&arrow, 0.06, 0.22).expect("箭头");
+R9	crates/kb-scene/src/ink/snap.rs	let c = snap(&ring, 0.06, 0.22).expect("圆");
+R9	crates/kb-scene/src/ink/snap.rs	let mut arrow: Vec<[f64; 3]> = (0..=30).map(|k| [k as f64 * 10.0, wob(k), 1.0]).collect();
+R9	crates/kb-scene/src/ink/snap.rs	let r = snap(&boxy, 0.06, 0.22).expect("矩形");
+R9	crates/kb-scene/src/ink/snap.rs	let ring: Vec<[f64; 3]> = (0..=60).map(|k| (k, k as f64 / 60.0 * std::f64::consts::TAU)).map(|(k, a)| [100.0 * a.cos() + wob(k), 96.0 * a.sin() + wob(k + 3), 1.0]).collect();
+R9	crates/kb-scene/src/ink/snap.rs	let wob = |k: usize| ((k * 7919) % 13) as f64 / 13.0 * 4.0 - 2.0;
+R9	crates/kb-scene/src/lod.rs	assert_eq!(level(0.01, &RULE, Lod::Card), Lod::Label, "没有点级");
+R9	crates/kb-scene/src/lod.rs	assert_eq!(level(0.58, &RULE, Lod::Card), Lod::Card, "刚低于阈值还不下来");
+R9	crates/kb-scene/src/lod.rs	assert_eq!(level(0.62, &RULE, Lod::Label), Lod::Label, "刚过阈值还不上去");
+R9	crates/kb-scene/src/lod.rs	const RULE: LodRule = LodRule { label_to_card: 0.6, hysteresis: 0.05, greek: [0.3, 0.4] };
+R9	crates/kb-scene/src/measure.rs	' ' => 0.3,
+R9	crates/kb-scene/src/measure.rs	_ => 0.62,
+R9	crates/kb-scene/src/measure.rs	'A'..='Z' | '0'..='9' => 0.64,
+R9	crates/kb-scene/src/measure.rs	'a'..='z' => 0.55,
+R9	crates/kb-scene/src/measure.rs	'i' | 'l' | 'j' | 't' | 'f' | 'r' | '.' | ',' | ';' | ':' | '!' | '\'' | '|' => 0.34,
+R9	crates/kb-scene/src/measure.rs	'm' | 'w' | 'M' | 'W' => 0.86,
+R9	crates/kb-scene/src/node.rs	let inset = b.r * 0.29;
+R9	crates/kb-scene/src/noise.rs	a + (b - a) * f * f * (3.0 - 2.0 * f)
+R9	crates/kb-scene/src/painter.rs	FillMode::Grain => tile(Tile::Grain(0.6)),
+R9	crates/kb-scene/src/painter.rs	let center = [(x0 + x1) / 2.0 + dx, (y0 + y1) / 2.0 - (y1 - y0) * 0.1 + dy];
+R9	crates/kb-scene/src/painter.rs	Paint::Radial { center, radius: (x1 - x0).hypot(y1 - y0) / 2.0, stops: [(0.0, at(0.45)), (0.75, at(0.8)), (1.0, at(1.0))] }
+R9	crates/kb-scene/src/path.rs	c.line(x0, y0 + r).arc(x0 + r, y0 + r, r, PI, TAU * 0.75);
+R9	crates/kb-scene/src/path.rs	t1[0] * t0[0] + t1[1] * t0[1] < 0.9
+R9	crates/kb-scene/src/pencil.rs	(1..8).map(|t| a0 - std::f32::consts::PI * t as f32 / 8.0).map(|t| [c[0] + w * t.cos(), c[1] + w * t.sin()]).collect()
+R9	crates/kb-scene/src/pencil.rs	const TAPER_HEAD: f32 = 7.0;
+R9	crates/kb-scene/src/pencil.rs	const TAPER_TAIL: f32 = 12.0;
+R9	crates/kb-scene/src/pencil.rs	if self.width <= 0.05 || self.color[3] <= 0.0 {
+R9	crates/kb-scene/src/pencil.rs	if self.width > 0.05 && self.color[3] > 0.0 {
+R9	crates/kb-scene/src/pencil.rs	let t = 1.0 - taper * (1.0 - (head * 0.6 + 0.4).min(tail));
+R9	crates/kb-scene/src/sheet.rs	(tilt * (step as f32 / 4.0 - 1.0)).to_radians()
+R9	crates/kb-scene/src/skins/backs.rs	p.line(&c, s.stroke.color, s.stroke.width * b.k * 0.8, [0.0, 0.0], 110 + i as u32);
+R9	crates/kb-scene/src/skins/band.rs	shape.line(x0, y0 + r).arc(x0 + r, y0 + r, r, PI, PI * 1.5);
+R9	crates/kb-scene/src/skins/brushline.rs	let (x, y, w) = (line[0], line[3] + lh * 0.12, (line[2] - line[0]) * 0.6);
+R9	crates/kb-scene/src/skins/brushline.rs	p.brush(&polyline(&[[x, y + lh * 0.04], [x + w, y - lh * 0.03]], false), s.accent, width, 90);
+R9	crates/kb-scene/src/skins/gutter.rs	let mut y = y0 + b.r * 0.29 + b.pad;
+R9	crates/kb-scene/src/skins/gutter.rs	p.line(&polyline(&[[x, y0], [x, y1]], false), s.stroke.color, s.stroke.width * b.k * 0.6, [0.0, 0.0], 130);
+R9	crates/kb-scene/src/skins/gutter.rs	strip.line(x0, y0 + r).arc(x0 + r, y0 + r, r, PI, PI * 1.5);
+R9	crates/kb-scene/src/skins/quote_mark.rs	if on(b) { [a[0] + b.pad * 0.9, a[1] + b.band * 0.5, a[2], a[3]] } else { a }
+R9	crates/kb-scene/src/skins/quote_mark.rs	p.text(MARK, &ts, x0 + b.pad * 0.6, y0 + b.pad * 0.2, b.band, Align::Start, 1.0);
+R9	crates/kb-scene/src/skins/watermark.rs	let ts = TextStyle { size: b.band / b.k, line_height: 1.0, color: s.fill2, opacity: 1.0, weight: 400.0, ..s.body };
+R9	crates/kb-scene/src/skins/watermark.rs	p.text(MARK, &ts, x1 - b.band - b.pad * 0.4, y1 - b.band - b.pad * 0.4, b.band * 1.1, Align::Start, 1.0);
+R9	crates/kb-scene/src/slots.rs	if d > 0.0 && ts.opacity > 0.01 {
+R9	crates/kb-scene/src/slots.rs	let bx = s.body.size * 0.72 * k;
+R9	crates/kb-scene/src/slots.rs	let check = polyline(&[[b.x + bx * 0.18, top + bx * 0.5], [b.x + bx * 0.45, top + bx * 0.82], [b.x + bx * 1.1, top - bx * 0.2]], false);
+R9	crates/kb-scene/src/slots.rs	let cy = y + lh * 0.52;
+R9	crates/kb-scene/src/slots.rs	let gap = pad * 0.45;
+R9	crates/kb-scene/src/slots.rs	let h = b.h.min(b.w * 0.62);
+R9	crates/kb-scene/src/slots.rs	let mid = y + lh * 0.55;
+R9	crates/kb-scene/src/slots.rs	let ts = TextStyle { font: kb_theme::Font::intern(p.font_mono), size: s.body.size * 1.12, ..s.body };
+R9	crates/kb-scene/src/slots.rs	let width = p.pencil.doodle_width * 0.6 * k;
+R9	crates/kb-scene/src/slots.rs	p.brush(&check, s.accent, width * 1.2, 40 + i32_);
+R9	crates/kb-scene/src/slots.rs	ts.opacity > 0.01 && ts.max_lines.round() >= 1.0
+R9	crates/kb-scene/src/tape.rs	const STRIPE_ALPHA: f32 = 0.55;
+R9	crates/kb-scene/src/tape.rs	const STRIPE_GAP: f32 = 9.0;
+R9	crates/kb-scene/src/tape.rs	const STRIPE_LEAN: f32 = 6.0;
+R9	crates/kb-scene/src/tape.rs	const STRIPE_W: f32 = 2.4;
+R9	crates/kb-scene/src/tape.rs	const TEAR: f32 = 2.5;
+R9	crates/kb-scene/src/tape.rs	if tape.color.0[3] <= 0.01 {
+R9	crates/kb-scene/src/tape.rs	if tape.stripe.0[3] <= 0.01 {
+R9	crates/kb-scene/src/tape.rs	let angle = (-5.0 + (p.seed % 3) as f32 * 3.0).to_radians();
+R9	crates/kb-scene/src/tape.rs	let mut x = -tw + 6.0 * k;
+R9	crates/kb-scene/src/tape.rs	while x < tw - 4.0 * k {
+R9	crates/kb-ui/src/paint.rs	if s.tape.color.0[3] > 0.01 {
+R9	crates/kb-ui/src/widgets/chat_list.rs	if seg.mark == Mark::Bold && looks.text.accent.0[3] > 0.01 {
+R9	crates/kb-ui/src/widgets/glyph.rs	let ring: Vec<Point> = (0..24).map(|k| k as f32 / 24.0 * std::f32::consts::TAU).map(|a| [cx + rad * a.cos(), cy + rad * a.sin()]).collect();
