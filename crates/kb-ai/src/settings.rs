@@ -54,14 +54,25 @@ pub struct PairSettings {
     pub dup_vector: f32,
 }
 
-/// 主题涌现：见 ai-defaults.toml `[organize.topics]`。
+/// 主题和旧主题对上号：见 ai-defaults.toml `[organize.topics]`。
 #[derive(Clone, Debug, Deserialize)]
 pub struct TopicSettings {
-    pub suggested_min: f32,
-    pub resolution: f64,
-    pub min_size: usize,
     pub keep: f64,
     pub rewrite: f64,
+}
+
+/// 多层枢纽：见 ai-defaults.toml `[pivot]`。
+#[derive(Clone, Debug, Deserialize)]
+pub struct PivotSettings {
+    pub frame: usize,
+    pub screen: usize,
+    pub min_size: usize,
+    pub hub_share: f64,
+    pub resolution: f64,
+    pub confirmed: f64,
+    pub suggested: f64,
+    pub suggested_min: f32,
+    pub same_topic: f64,
 }
 
 impl OrganizeSettings {
@@ -82,6 +93,7 @@ pub struct Settings {
     pub ai: AiSettings,
     pub claude: ClaudeSettings,
     pub organize: OrganizeSettings,
+    pub pivot: PivotSettings,
 }
 
 impl Settings {
@@ -97,12 +109,13 @@ impl Settings {
             ai: AiSettings,
             model: Models,
             organize: OrganizeSettings,
+            pivot: PivotSettings,
         }
         let f: File = toml::Value::Table(all).try_into().map_err(|e| format!("settings.toml 的 AI 设置不对：{e}"))?;
         if !f.organize.time.is_empty() && f.organize.minute().is_none() {
             return Err(format!("settings.toml 的 [organize] time 要写成 HH:MM：{}", f.organize.time));
         }
-        Ok(Settings { ai: f.ai, claude: f.model.claude, organize: f.organize })
+        Ok(Settings { ai: f.ai, claude: f.model.claude, organize: f.organize, pivot: f.pivot })
     }
 
     /// 把选中的 Claude 模型写进知识库的 `settings.toml`（只改 `[model.claude] model` 这一项，其余原样保留；注释会丢）。

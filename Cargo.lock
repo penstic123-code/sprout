@@ -2448,6 +2448,7 @@ dependencies = [
  "kb-ai",
  "kb-command",
  "kb-domain",
+ "kb-graph",
  "kb-retrieval",
  "kb-store",
  "serde_json",

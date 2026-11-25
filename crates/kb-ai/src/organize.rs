@@ -90,7 +90,7 @@ pub fn organize(engine: Arc<Engine>, provider: Arc<dyn ModelProvider>, settings:
         (status, asked) = (step(KICKOFF, &mut ops), true);
     }
     if status == Status::Finished
-        && let Some(text) = organize_agenda::build(&engine, &fresh, &pending, s)
+        && let Some(text) = organize_agenda::build(&engine, &fresh, &pending, s, &settings.pivot)
     {
         (status, asked) = (step(&text, &mut ops), true);
     }

@@ -23,9 +23,15 @@ pub fn communities(nodes: &[Id], edges: &[(Id, Id, f64)], resolution: f64) -> Ve
             }
         }
     }
-    let orig = adj.clone();
+    partition(&adj, resolution).into_iter().map(|g| g.into_iter().map(|i| ids[i]).collect()).collect()
+}
+
+/// 同上，节点是下标 0..n、图已建好（多层枢纽在聚合后的图上反复调用，省掉 id 映射）。
+pub(crate) fn partition(adj: &[BTreeMap<usize, f64>], resolution: f64) -> Vec<Vec<usize>> {
+    let orig = adj;
+    let mut adj = adj.to_vec();
     // member[i] = 原始节点 i 现在属于哪个（当前层的）超节点。
-    let mut member: Vec<usize> = (0..ids.len()).collect();
+    let mut member: Vec<usize> = (0..orig.len()).collect();
     loop {
         let comm = local_moving(&adj, resolution);
         let (n, moved) = (comm.iter().max().map_or(0, |m| m + 1), comm.iter().enumerate().any(|(i, c)| *c != i));
@@ -41,7 +47,7 @@ pub fn communities(nodes: &[Id], edges: &[(Id, Id, f64)], resolution: f64) -> Ve
         }
         adj = next;
     }
-    split_connected(&orig, &member).into_iter().map(|g| g.into_iter().map(|i| ids[i]).collect()).collect()
+    split_connected(orig, &member)
 }
 
 /// 一层的局部移动：按序号挨个试，把节点挪到模块度增益最大的邻居社区，直到一轮没有移动。

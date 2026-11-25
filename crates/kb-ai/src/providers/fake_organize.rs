@@ -22,9 +22,10 @@ fn judge(agenda: &Value) -> Vec<ModelEvent> {
     let merges = pairs.enumerate().map(|(i, p)| call(&format!("m{i}"), "merge", json!({ "keep": p["old"], "drop": p["new"] })));
     let topics = agenda["topics"].as_array().into_iter().flatten().enumerate().map(|(i, t)| {
         let members: Vec<&Value> = t["members"].as_array().into_iter().flatten().map(|m| &m["id"]).collect();
-        let args = match t["topic"].as_str() {
-            Some(id) => json!({ "topic": id, "summary": "成员有变化。", "members": members }),
-            None => json!({ "title": format!("主题 {}", i + 1), "summary": "这几张卡互相引用。", "members": members }),
+        let args = match (t["topic"].as_str(), t["hub"]["id"].as_str()) {
+            (Some(id), _) => json!({ "topic": id, "summary": "成员有变化。", "members": members }),
+            (None, Some(hub)) => json!({ "topic": hub, "members": members }),
+            (None, None) => json!({ "title": format!("主题 {}", i + 1), "summary": "这几张卡互相引用。", "members": members }),
         };
         call(&format!("t{i}"), "propose_topic", args)
     });
