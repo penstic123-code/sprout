@@ -57,8 +57,8 @@
   - `shotfix` 已合（b04fd22）：整窗截图（`shots/full/`），每帧步骤由 `kb-app/src/frame.rs` 统一提供，窗口和截图共用。
   - 2026-11-25 晚又合入：fix2（包 2，ed3e1f4）、grain（纸纹放大上限）、stack（目录卡、钢笔合并线、远看真微缩，d0e22eb）、bend（手动弯线，5ad72c3）、palette（纸色和皮肤，53381b6）、最小化不再重置白板（6a84a58）、oneline（框间只画一条线）。没有在做的分支。
   - 遗留的小事，并进下一个相关的包：
-    - 两个框中有一个展开时，框间的直接关系仍并进合并线（space.rs `connect` 不知道展开状态），递归展开包里一起理。
-    - 线从别的纸叠后面穿过（例如 读书→生活 穿过 项目），递归展开或连线包里考虑绕开。
+    - ~~两个框中有一个展开时，框间的直接关系仍并进合并线（space.rs `connect` 不知道展开状态），递归展开包里一起理。~~ RX2（d773b50）已解决。
+    - ~~线从别的纸叠后面穿过（例如 读书→生活 穿过 项目），递归展开或连线包里考虑绕开。~~ RX2 已解决。
     - batch.rs 的 merge 没有 Component、Stroke 分支：同一个 batch 改同一个组件或同一笔两次会走到 `unreachable!`。
     - 调色盘的皮肤小样偏小偏淡，换定稿视觉时一起调。
   - `perf` 已交回（82b10c1，只加了 bench 的 GPU 列，还没合）。结论：
@@ -97,7 +97,7 @@
       - 盒子按分类和时间看。
       - 能把盒子里的卡拖到画布上。
       - 和"只记录、AI 每天整理"的原则（P7 草稿、每日整理）以及 P11 侧边栏一起设计。
-  - 2026-11-25 夜 新协调者接手：已合 perf（bench 的 GPU 列，1344818）、包 12（d6fe7b5）、包 11（5efa5e7）、包 13（3838cfb；stage 是 begin + draw 两步，不是一个 step，因为工具条和拖动预览要用相机飞完这一帧的位置）、bmerge（99ef19b）。设计全部写完并合入：canvas-objects、reading、inbox、views、tokens、sync、recursive-expand、restyle-build、editor（重写）；系统图 system-map.md、归属图 ownership.md（检查 R13、R14）。又合：包 14（6fe5f26）、包 15（9f21879，三套风格收进 assets/theme/retired/styles/）、包 16（41bd89c；区域判断收成 `Snapshot::region_at`，往上走都经 kb-layout `chain`，B-S19 由 nest.rs `size_of` 只量改动前的子树）、设计交叉审查和施工总排期。又合：包 17（aa39a4d）、包 18（cba55ed）、包 19（162324f）、T1+T2（7d3148e）、restyle R1–R5、R7（到 f8b1a38）。审查修复包只剩 20（截图入口合一）。又合：批审小修（dd5bea2）、性能包（babba6d）；全套测试通过。正在做：RX1、CO1、T4。又合：T4（170a6ad）、CO1（db327f1）、T5（12c0d5a）、CO2（fed7368 + a3e0738）、RX1（549339d）、T3（2fac84c）；全套测试通过。又合：textfix（535f19f；parley 开 complex-scripts）。正在做：RX2、包 20。欠账：远看 tiny 纸形无纸跳过还没截图验证（截图缺更远一档，包 20 加）。
+  - 2026-11-25 夜 新协调者接手：已合 perf（bench 的 GPU 列，1344818）、包 12（d6fe7b5）、包 11（5efa5e7）、包 13（3838cfb；stage 是 begin + draw 两步，不是一个 step，因为工具条和拖动预览要用相机飞完这一帧的位置）、bmerge（99ef19b）。设计全部写完并合入：canvas-objects、reading、inbox、views、tokens、sync、recursive-expand、restyle-build、editor（重写）；系统图 system-map.md、归属图 ownership.md（检查 R13、R14）。又合：包 14（6fe5f26）、包 15（9f21879，三套风格收进 assets/theme/retired/styles/）、包 16（41bd89c；区域判断收成 `Snapshot::region_at`，往上走都经 kb-layout `chain`，B-S19 由 nest.rs `size_of` 只量改动前的子树）、设计交叉审查和施工总排期。又合：包 17（aa39a4d）、包 18（cba55ed）、包 19（162324f）、T1+T2（7d3148e）、restyle R1–R5、R7（到 f8b1a38）。审查修复包只剩 20（截图入口合一）。又合：批审小修（dd5bea2）、性能包（babba6d）；全套测试通过。正在做：RX1、CO1、T4。又合：T4（170a6ad）、CO1（db327f1）、T5（12c0d5a）、CO2（fed7368 + a3e0738）、RX1（549339d）、T3（2fac84c）；全套测试通过。又合：textfix（535f19f；parley 开 complex-scripts）。又合：RX2（d773b50；lift.rs 按代表画线，route::detour 绕开）。正在做：包 20。RX2 的 perf-gate 等低负载时随批量。--rx2-shots 截图程序在协调者 scratchpad，包 20 合后登记。欠账：远看 tiny 纸形无纸跳过还没截图验证（截图缺更远一档，包 20 加）。
   - 主人 2026-11-25：少审查，一批合起来审一次，测试每批跑一次。
 - 批次和合入顺序：同一批的包文件不重叠，可以并行。下一批要等上一批全部合入。
   - 第一批：1、2、3、4、5、6、7、8、9、10。2 和 3 都在 kb-command，但文件不重叠，先合 3 再合 2。
