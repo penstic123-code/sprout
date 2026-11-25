@@ -1,12 +1,12 @@
 //! 面包屑（kb-ui 画，白板顶部、聊天栏右边）：进了哪些框，从根空间到当前框一行小字，层级之间一条细竖线。
 //! 只摆控件、把点了哪一层变成意图；路径在 camera.rs。在根空间时不画（没有路可显示）。
-//! 字和间距取主题已有的 `[ui.tab]`（字号、padding）、`[ui.divider]`（细线）、`[ui.board_bar]`（离窗口边、行高），
-//! 当前这一层是选中的那一格（`tab_selected` 加下面那条墨线），没有框、没有底。
+//! 纯文字，没有框、没有底、没有下划线：上面几层是 `[ui.crumb]`（淡、可点），当前层是 `[ui.crumb_current]`（墨色）；
+//! 竖线是 `[ui.divider]`，和字一样高；离窗口边、行高跟 `[ui.board_bar]`（和搜索框在同一行）。
 
 use kb_domain::{Id, Snapshot};
 use kb_scene::draw::Rect;
 use kb_theme::Theme;
-use kb_ui::{Event, Measure as _, Ui, UiState, id::Id as UiId};
+use kb_ui::{Event, Flags, Measure as _, Ui, UiState, font_of, id::Id as UiId};
 
 use crate::measure::Measure;
 
@@ -31,32 +31,35 @@ impl Crumbs {
     /// names：根空间到当前框每层的名字（只有根空间时为空）；left：白板露出来的左边（聊天栏右边，物理像素）。
     pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, names: &[String], left: f32, d: f32) {
         self.hits.clear();
-        if names.is_empty() {
-            return;
-        }
-        let (bar, tab) = (theme.ui_style("board_bar", &[]), theme.ui_style("tab", &[]));
-        let (gap, h) = (bar.padding * d, tab.size[1] * d);
-        let top = gap + (bar.size[1] * d - h) / 2.0;
-        let font = if tab.title.font.0.is_empty() { theme.global.font.as_str() } else { tab.title.font.0 };
-        let last = names.len() - 1;
-        let mut x = left + gap;
+        let Some(last) = names.len().checked_sub(1) else { return };
+        let bar = theme.ui_style("board_bar", &[]);
+        let mut x = left + bar.padding * d;
         for (level, name) in names.iter().enumerate() {
+            let part = if level == last { "crumb_current" } else { "crumb" };
+            let s = theme.ui_style(part, &[]);
+            let h = s.size[1] * d;
+            let top = bar.padding * d + (bar.size[1] * d - h) / 2.0;
             if level > 0 {
-                ui.divider([x, top + h / 4.0, x, top + h * 3.0 / 4.0]);
+                // 竖线和一行字一样高，竖在两格中间。
+                let line = s.title.size * s.title.line_height * d;
+                ui.divider([x, top + (h - line) / 2.0, x, top + (h + line) / 2.0]);
             }
-            let w = self.measure.width(name, font, tab.title.size, tab.title.weight) * d + tab.padding * d * 2.0;
+            let w = self.measure.width(name, font_of(&s.title, &theme.global.font), s.title.size, s.title.weight) * d + s.padding * d * 2.0;
             let cell = [x, top, x + w, top + h];
-            // 一格的标签页：当前层选中（墨线在下面），上面几层没选中、可点。
-            ui.tabs(id(level), cell, &[name.as_str()], if level == last { 0 } else { 1 });
+            if level == last {
+                ui.label(cell, name, part);
+            } else {
+                ui.button_as(id(level), cell, None, name, part, Flags::default());
+            }
             self.hits.push(cell);
             x = cell[2];
         }
     }
 
-    /// 点了哪一层（0 = 根空间）；点当前层不算。
+    /// 点了哪一层（0 = 根空间）；当前层不是按钮。
     pub fn handle(&self, events: &[Event], depth: usize) -> Option<usize> {
         events.iter().find_map(|e| match *e {
-            Event::Picked(i, 0) => (0..depth).find(|&level| i == id(level)),
+            Event::Clicked(i) => (0..depth).find(|&level| i == id(level)),
             _ => None,
         })
     }

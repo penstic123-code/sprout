@@ -51,6 +51,15 @@ pub struct Theme {
     pub doodle: crate::Doodles,
     /// [frame]：枢纽展开的框和收起的卡。
     pub frame: Frame,
+    /// [camera]：相机飞进框时的取景。
+    pub camera: CameraRule,
+}
+
+/// [camera]：飞进框时框占露出来的白板的 fit 倍（小于 1 = 四周留白）。
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CameraRule {
+    pub fit: f64,
 }
 
 /// [frame]：枢纽展开的框和收起的卡（design/space.md 规则 1–3、7；样子归这里，几何在设置 `[space]`）。

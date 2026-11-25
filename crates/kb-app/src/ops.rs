@@ -314,6 +314,24 @@ pub fn canvas_at(engine: &Engine, region: Id, rev: u64) -> Snapshot {
     view.and_then(|v| crate::chat::preview::from_view(&v, rev)).unwrap_or(Snapshot { rev, ..Snapshot::default() })
 }
 
+/// 选中的实例里真正被拖的那些：祖先（沿 `parent` 往上）也被选中的不算，它跟着框走。
+/// 界面画拖动预览、松手发 `Shift` 都用这一份，否则框里的卡会被拽出框、预览里也位移两次。
+pub fn lifted(snap: &Snapshot, ids: &std::collections::HashSet<Id>) -> std::collections::HashSet<Id> {
+    let find = |id: Id| snap.instances.binary_search_by_key(&id, |i| i.id).ok().map(|k| &snap.instances[k]);
+    let held = |id: &Id| {
+        let mut at = find(*id).and_then(|i| i.parent);
+        for _ in 0..kb_layout::space::DEPTH {
+            let Some(p) = at else { return false };
+            if ids.contains(&p) {
+                return true;
+            }
+            at = find(p).and_then(|f| f.parent);
+        }
+        false
+    };
+    ids.iter().filter(|id| !held(id)).copied().collect()
+}
+
 /// 拖动松手的那批 `move`：每个实例先换算到当前空间 here 加上位移（拖着的时候白板就是这么画的），
 /// 再换算进落下的空间 into；into 和原来的父级不同就带 `parent`（拖进 / 拖出框）。
 /// 位移按层换算不另写：第二层的卡换算回自己的框时自然除以比例。几何和命令层同一个函数（kb-layout `space.rs`）。
@@ -397,6 +415,42 @@ mod tests {
         let s = vault.snapshot();
         assert_eq!(format!("{:?}", inst(&s, xi)), format!("{loose:?}"), "撤销后回到根空间原位");
         assert_eq!(s.relations.len(), before.relations.len());
+        drop(e);
+        drop(vault);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+    /// 框和框里的卡一起选中拖动：只拖框，卡仍在框里、局部坐标不变；框挪到了落点。
+    #[test]
+    fn drag_frame_with_its_child_keeps_child_inside() {
+        let dir = std::env::temp_dir().join(format!("kb-app-test-lift-{}", std::process::id()));
+        if dir.exists() {
+            std::fs::remove_dir_all(&dir).unwrap();
+        }
+        let vault = Arc::new(kb_store::Vault::open(&dir).unwrap());
+        let settings = kb_command::Settings::load(None).unwrap();
+        let geometry = settings.space.geometry();
+        let e = Engine::new(vault.clone(), settings);
+        let u = Ctx::new(Actor::User);
+        let card = |title: &str, at: [f64; 2]| {
+            let n = id(&e.exec("create", json!({ "title": title, "body": title, "status": "confirmed" }), &u).unwrap(), "id");
+            (n, id(&e.exec("place", json!({ "node": n.to_string(), "pos": at }), &u).unwrap(), "instance"))
+        };
+        let (g, gi) = card("框", [0.0, 0.0]);
+        let (c, ci) = card("子项", [0.0, 400.0]);
+        e.exec("connect", json!({ "from": g.to_string(), "to": c.to_string(), "type": "child" }), &u).unwrap();
+        let before = vault.snapshot();
+        let (frame, child) = (inst(&before, gi), inst(&before, ci));
+        assert_eq!(child.parent, Some(gi));
+
+        let picked: std::collections::HashSet<Id> = [gi, ci].into();
+        let ids: Vec<Id> = super::lifted(&before, &picked).into_iter().collect();
+        assert_eq!(ids, vec![gi], "只拖框");
+        let moves = super::drop_moves(&before, geometry, &ids, [500.0, 0.0], None, None);
+        e.exec("batch", json!({ "commands": moves }), &u).unwrap();
+        let s = vault.snapshot();
+        assert_eq!(inst(&s, ci).parent, Some(gi), "卡仍在框里");
+        assert_eq!(inst(&s, ci).pos, child.pos, "框里的局部坐标不变");
+        assert_eq!(inst(&s, gi).pos, [frame.pos[0] + 500.0, frame.pos[1]], "框挪到了落点");
         drop(e);
         drop(vault);
         std::fs::remove_dir_all(&dir).unwrap();

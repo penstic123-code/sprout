@@ -15,7 +15,7 @@ pub(crate) fn fade(c: Color, opacity: f32) -> Color {
 
 /// 文字用哪个字体：样式里写了（主题 font = "$font_note" 之类）就用它，没写用全局字体。和白板 Painter::text 同一条规则，
 /// 所以界面里哪段字是手写体全由主题决定。
-pub(crate) fn font_of<'a>(t: &'a TextStyle, global: &'a str) -> &'a str {
+pub fn font_of<'a>(t: &'a TextStyle, global: &'a str) -> &'a str {
     if t.font.0.is_empty() { global } else { t.font.0 }
 }
 

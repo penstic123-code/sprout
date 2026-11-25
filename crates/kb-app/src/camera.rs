@@ -49,9 +49,26 @@ impl Camera {
         self.lift.reduced = on;
     }
 
-    /// 用户自己平移、缩放：停下正在飞的（不进框）。
+    /// 用户自己动手（平移、缩放、点按、聚焦、建卡）：停下正在飞的（不进框）。
     pub fn cancel(&mut self) {
         self.flight = None;
+    }
+
+    /// 回到根空间（聊天栏点白板预览：那里按根空间的世界坐标取景）。
+    pub fn home(&mut self, board: &mut Board) {
+        self.flight = None;
+        self.path.clear();
+        board.set_space(None);
+    }
+
+    /// 换上新快照后：路径按快照里当前框的 `parent` 链重算（撤销、改挂、拖出会改祖先）。
+    /// 当前框还在，视口就还是它的局部坐标，只换祖先；当前框没了留给白板报退出（`follow` 的"没了"）。
+    pub fn sync(&mut self, snap: &Snapshot) {
+        let Some(here) = self.here() else { return };
+        if find(snap, here).is_some() {
+            self.path = chain(snap, here);
+            self.path.push(here);
+        }
     }
 
     /// 每帧画之前：飞一步；到了就进那一串框。snap 和 sp 是白板正在画的那一份（下标一致）。
@@ -125,12 +142,12 @@ impl Camera {
         into.reverse();
         let center = sp.pos_in(snap, k, cur);
         let size = sp.items[k].size.map(|v| v * sp.scale_of(sp.items[k].space) / sp.scale_of(cur));
-        let fit = ((area[2] - area[0]) / size[0]).min((area[3] - area[1]) / size[1]) / view.dpr;
+        let fit = ((area[2] - area[0]) / size[0]).min((area[3] - area[1]) / size[1]) / view.dpr * theme.camera.fit;
         self.start(view, center, fit, area, into, now, theme);
     }
 
-    /// Esc、点面包屑：退到第 `level` 层（0 = 根空间），画面不动；再飞到刚出来的那个框占露出来的白板的 `[frame] exit` 倍，
-    /// 和一直缩小直到自己退出来是同一个样子。
+    /// Esc、点面包屑：退到第 `level` 层（0 = 根空间），画面不动；再飞到刚出来的那个框占整屏的 `[frame] exit` 倍
+    /// （白板判断退出也按整屏），和一直缩小直到自己退出来是同一个样子。对准露出来的白板（area）的中心。
     pub fn fly_out(&mut self, level: usize, view: &mut Viewport, snap: &Snapshot, sp: &Spaces, board: &mut Board, area: [f64; 4], now: f64, theme: &Theme) {
         self.flight = None;
         let mut left = None;
@@ -143,22 +160,15 @@ impl Camera {
         board.set_space(self.here());
         let Some(k) = left.and_then(|f| sp.at.get(&f).copied()) else { return };
         let (pos, size) = (snap.instances[sp.items[k].inst].pos, sp.items[k].size);
-        let ratio = (size[0] * view.dpr / (area[2] - area[0])).max(size[1] * view.dpr / (area[3] - area[1]));
+        let ratio = (size[0] * view.dpr / view.size[0]).max(size[1] * view.dpr / view.size[1]);
         self.start(view, pos, theme.frame.exit as f64 / ratio, area, Vec::new(), now, theme);
     }
 
     /// 搜索跳转：路径设到这个实例的祖先（按快照里的 `parent`），视口对准它（它所在空间的坐标）。
     pub fn show(&mut self, inst: Id, zoom: f64, view: &mut Viewport, snap: &Snapshot, board: &mut Board) {
-        let find = |id: Id| snap.instances.binary_search_by_key(&id, |i| i.id).ok().map(|k| &snap.instances[k]);
-        let Some(i) = find(inst) else { return };
+        let Some(i) = find(snap, inst) else { return };
         self.flight = None;
-        self.path.clear();
-        let mut at = i.parent;
-        while let Some(p) = at.filter(|_| self.path.len() < DEPTH) {
-            self.path.push(p);
-            at = find(p).and_then(|f| f.parent);
-        }
-        self.path.reverse();
+        self.path = chain(snap, inst);
         board.set_space(self.here());
         view.zoom = zoom;
         view.center_on(i.pos);
@@ -181,6 +191,22 @@ impl Camera {
             self.path.push(f);
         }
     }
+}
+
+fn find(snap: &Snapshot, id: Id) -> Option<&kb_domain::Instance> {
+    snap.instances.binary_search_by_key(&id, |i| i.id).ok().map(|k| &snap.instances[k])
+}
+
+/// 实例的祖先框（按快照里的 `parent`，从外往里，不含它自己）：搜索跳转和换快照后重算路径共用。
+fn chain(snap: &Snapshot, inst: Id) -> Vec<Id> {
+    let mut path = Vec::new();
+    let mut at = find(snap, inst).and_then(|i| i.parent);
+    while let Some(p) = at.filter(|_| path.len() < DEPTH) {
+        path.push(p);
+        at = find(snap, p).and_then(|f| f.parent);
+    }
+    path.reverse();
+    path
 }
 
 /// 框 f 的"里面 → 外面"：外面的坐标 = at + 里面的坐标 · k（kb-scene `Spaces::up` 的同一个换算）。
