@@ -1,6 +1,6 @@
-# 水墨：宣纸底和细纤维，墨线粗细起伏像毛笔，填色是中间淡边缘深的晕染；只有朱红一点颜色（印章、问号、丝带）。
+# 水墨：白宣纸（不画纤维纹，visual-language.md「风格」），墨线粗细起伏像毛笔，填色是中间淡边缘深的晕染；只有朱红一点颜色（印章、问号、丝带）。
 [tokens]
-paper      = "#F2EDE3"
+paper      = "#FBF8F1"
 ink        = "#2B2926"
 ink2       = "#5E5A53"
 ui_fill    = "#F7F3EAF0"
@@ -19,7 +19,7 @@ font_hand  = "$font_title"
 mark       = "#D9B44A"
 
 [global]
-texture = { kind = "fiber", color = "#2B292612", spacing = 0 }
+texture = { kind = "none", color = "$clear", spacing = 0 }
 
 [pencil]
 passes           = 1

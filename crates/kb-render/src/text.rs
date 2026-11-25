@@ -22,11 +22,16 @@ struct Key {
     center: bool,
 }
 
-#[derive(Default)]
 pub struct TextCache {
     fonts: FontContext,
     layouts: LayoutContext<()>,
     cache: HashMap<Key, (Layout<()>, bool)>,
+}
+
+impl Default for TextCache {
+    fn default() -> Self {
+        Self { fonts: crate::fonts::context(), layouts: LayoutContext::new(), cache: HashMap::new() }
+    }
 }
 
 impl TextCache {
@@ -67,11 +72,16 @@ impl TextCache {
 
 /// 量字宽：和画字同一个排版函数，所以量出来的宽度和画出来的一致。界面控件自己断行（kb-ui 的 flow）时用。
 /// 结果按（文字、字体、字号、字重）缓存，不清（界面里出现的词和字有限）。
-#[derive(Default)]
 pub struct Measurer {
     fonts: FontContext,
     layouts: LayoutContext<()>,
     widths: HashMap<(String, String, [u32; 2]), f32>,
+}
+
+impl Default for Measurer {
+    fn default() -> Self {
+        Self { fonts: crate::fonts::context(), layouts: LayoutContext::new(), widths: HashMap::new() }
+    }
 }
 
 impl Measurer {

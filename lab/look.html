@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>观感对比</title>
+<!-- 旧主题用的网络字体（只为了旧样子画得和当初一样）；新主题只用自带的 PB Hand 和系统雅黑。 -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=ZCOOL+XiaoWei&family=Long+Cang&display=swap">
+<style>
+  /* 整页的界面（侧边栏、聊天栏、工具条）的颜色和圆角全部来自主题 [ui.*]，look.js 写进这些变量。 */
+  @font-face { font-family: 'PB Hand'; src: url('assets/fonts/pb-hand.ttf') format('truetype'); font-display: block; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; font-family: var(--font); color: var(--ink); background: var(--paper); }
+  .app { display: flex; height: 100%; }
+  .side { width: 52px; background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: 6px; padding-top: 14px; }
+  .chat { width: var(--chat-w); background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 0 var(--chat-pad); }
+  .chat .head { height: var(--head-h); display: flex; align-items: center; gap: 4px; font-size: var(--head-size); font-weight: var(--head-weight); }
+  .chat .head span { flex: 1; }
+  .msgs { flex: 1; overflow: hidden; display: flex; flex-direction: column; gap: 16px; font-size: 14px; line-height: 1.65; }
+  .bubble { align-self: flex-end; max-width: var(--bubble-w); background: var(--bubble); border-radius: var(--bubble-r); padding: 10px 12px; }
+  .tool { font-size: 12px; color: var(--ink2); opacity: .6; }
+  .preview { height: 120px; border: 1px solid var(--line); border-radius: var(--panel-r); background: var(--card); position: relative; overflow: hidden; }
+  .preview canvas { position: absolute; inset: 0; }
+  .pending { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+  .pending b { width: 28px; height: 28px; border: 1px solid var(--accent); border-radius: var(--btn-r); display: grid; place-items: center; color: var(--accent); }
+  .input { margin: 14px 0 18px; height: var(--input-h); border: 1px solid var(--line); border-radius: var(--input-r); background: var(--card); display: flex; align-items: center; padding: 0 5px 0 var(--input-pad); color: var(--ink2); font-size: 14px; }
+  .input span { flex: 1; opacity: .7; }
+  .send { width: var(--send); height: var(--send); border-radius: 50%; background: var(--send-bg); color: var(--card); display: grid; place-items: center; }
+  .board { flex: 1; position: relative; }
+  .board canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .bar { position: absolute; top: 12px; right: 12px; display: flex; gap: 6px; align-items: center; }
+  .search { width: 260px; height: 38px; border: 1px solid var(--line); border-radius: var(--input-r); background: var(--card); display: flex; align-items: center; gap: 8px; padding: 0 12px; color: var(--ink2); font-size: 13px; }
+  .ib { width: 34px; height: 34px; border-radius: var(--btn-r); display: grid; place-items: center; color: var(--icon); border: var(--ib-border); }
+  .ib.on { background: var(--accent); color: var(--card); border-color: var(--accent); }
+  .inkbar { position: absolute; left: 12px; bottom: 12px; display: flex; gap: 2px; padding: 4px; background: var(--fill); border: var(--bar-border); border-radius: var(--bar-r); }
+  .crumbs { position: absolute; left: 16px; top: 18px; font-size: 13px; color: var(--ink2); }
+  .crumbs b { color: var(--ink); font-weight: 500; }
+  svg { display: block; }
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="side" id="side"></nav>
+  <aside class="chat">
+    <div class="head"><span>英语写作的结构</span><i class="ib" data-i="plus"></i><i class="ib" data-i="gear"></i></div>
+    <div class="msgs">
+      <div class="bubble">帮我把英语写作的笔记理一理</div>
+      <div>按<b>句子、段落、文章结构、用词</b>四块排好了，每块下面放了对应的卡片。</div>
+      <div class="tool">已整理 18 张卡 · 建了 4 个枢纽</div>
+      <div class="preview"><canvas id="mini"></canvas></div>
+      <div class="pending"><b data-i="check"></b><span>「平行结构」支持「主谓宾要靠近」</span></div>
+    </div>
+    <div class="input"><span>问点什么，或者记一句</span><i class="send" data-i="up"></i></div>
+  </aside>
+  <main class="board" id="board">
+    <canvas id="c"></canvas>
+    <div class="crumbs">白板 › <b>英语写作</b></div>
+    <div class="bar"><div class="search"><i data-i="search"></i>搜索</div><i class="ib" data-i="focus"></i><i class="ib" data-i="fit"></i></div>
+    <div class="inkbar"><i class="ib on" data-i="pointer"></i><i class="ib" data-i="pen"></i><i class="ib" data-i="marker"></i><i class="ib" data-i="eraser"></i><i class="ib" data-i="lasso"></i></div>
+  </main>
+</div>
+<script type="module" src="look.js"></script>
+</body>
+</html>

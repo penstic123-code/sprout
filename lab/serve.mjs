@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('.', import.meta.url));
 // 主题和 Rust 共用仓库里的 assets/：以 assets/ 开头的路径从仓库根目录读。
 const repo = fileURLToPath(new URL('..', import.meta.url));
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.toml': 'text/plain', '.css': 'text/css', '.png': 'image/png' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.toml': 'text/plain', '.css': 'text/css', '.png': 'image/png', '.ttf': 'font/ttf' };
 const port = Number(process.env.PORT ?? 8642);
 
 createServer(async (req, res) => {
