@@ -23,6 +23,13 @@
 //!   kb-app --paint-shots <目录>  不开窗口，选区下方的调色盘：涂色前、涂色后、换皮肤后
 //!   kb-app --p7b-shots <目录>    不开窗口，建议关系的淡虚线（七种风格）、悬停的确认 / 拒绝按钮、确认之后
 
+mod board_page;
+mod canvas;
+mod intents;
+mod layers;
+mod nav;
+mod page;
+mod stage;
 mod ai;
 mod background;
 mod bench;
@@ -43,7 +50,6 @@ mod proposal_shots;
 mod edit;
 mod egui_layer;
 mod fake;
-mod frame;
 mod full_shots;
 mod focus;
 mod ink_bar;

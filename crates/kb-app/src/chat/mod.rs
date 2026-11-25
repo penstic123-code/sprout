@@ -190,8 +190,8 @@ impl ChatPane {
         send
     }
 
-    /// kb-ui 的事件 → 要做的事。canvas_here：新对话时的活跃区域（当前视口所在的区域）。
-    pub fn handle(&mut self, out: &Output, send_key: bool, canvas_here: Option<Id>) -> Vec<Intent> {
+    /// kb-ui 的事件 → 要做的事。canvas_here：新对话时的活跃区域（当前视口所在的区域），只在真发消息时才算。
+    pub fn handle(&mut self, out: &Output, send_key: bool, canvas_here: impl FnOnce() -> Option<Id>) -> Vec<Intent> {
         let mut todo = Vec::new();
         let is = |e: &Event, name: &str| matches!(e, Event::Clicked(i) if *i == view::id(name));
         let mut send = send_key && self.turn.is_none();
@@ -265,7 +265,7 @@ impl ChatPane {
         if send && self.waiting.is_none() && !self.draft.trim().is_empty() {
             let text = std::mem::take(&mut self.draft).trim().to_string();
             let session = self.session.as_ref().map(|s| s.id);
-            let canvas = session.and_then(|s| self.canvas.get(&s).copied()).or(canvas_here);
+            let canvas = session.and_then(|s| self.canvas.get(&s).copied()).or_else(canvas_here);
             self.entries.push(Entry::User(text.clone()));
             self.status = None;
             let say = Request::Say { session, canvas, text };

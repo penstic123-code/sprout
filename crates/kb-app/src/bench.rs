@@ -16,9 +16,9 @@ use std::{
 
 use kb_domain::{Id, Snapshot};
 use kb_render::{Renderer, device, readback};
-use kb_scene::{Board, Ui, Viewport, cull::Cull};
+use kb_scene::{Board, Ui, Viewport};
 
-use crate::{background::Latest, spotlight::Spotlight, themes::Files};
+use crate::{spotlight::Spotlight, stage::Stage, themes::Files};
 
 const SIZES: [(u32, u32, f64); 2] = [(1280, 800, 1.0), (1920, 1080, 1.5)];
 const PICK: usize = 500;
@@ -88,29 +88,21 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, inline: bool) -> bool {
         let mut view = Viewport { pan: [0.0, 0.0], zoom: 1.0, dpr, size: [w as f64, h as f64] };
         view.center_on(home);
         let board = Board::new(crate::vault::default_space());
-        let mut board = if inline { board } else { board.background() };
-        let mut work: Latest<Cull> = Latest::default();
+        let mut stage = Stage::new(if inline { board } else { board.background() }, view);
         let mut spot = Spotlight::default();
         let mut cur = snap.clone();
         // 每帧（总、白板、渲染提交、提交后等 GPU 画完）；RefCell：一帧的闭包在写，每段结束时要读。
         let times: RefCell<Vec<[Duration; 4]>> = RefCell::default();
         let mut frame_no = 0usize;
-        // 一帧：取后台做好的、出清单、提交渲染；读回不计（等 GPU）。
-        let mut frame_fn = |board: &mut Board, spot: &mut Spotlight, cur: &Arc<Snapshot>, view: &Viewport, ui_drag: Option<[f64; 2]>, count: Option<Duration>| {
+        // 一帧：和窗口同一份白板步骤（stage.rs：取后台做好的、出清单、重建交后台），再提交渲染；读回不计（等 GPU）。
+        let mut frame_fn = |stage: &mut Stage, spot: &mut Spotlight, cur: &Arc<Snapshot>, ui_drag: Option<[f64; 2]>, count: Option<Duration>| {
             let t0 = Instant::now();
-            if let Some(c) = work.take()
-                && let Some(old) = board.install(c)
-            {
-                work.discard(old);
-            }
+            stage.take_built();
             spot.poll(None);
             let drag = ui_drag.map(|d| (&picked, d));
             let selected = if ui_drag.is_some() { &picked } else { &none };
             let ui = Ui { cursor: None, selected, drag, marquee: None, editing: None, focus: spot.view(), sketch: None, proposals: &[], link: None, note_edit: None, bend: None, ink: false };
-            let list = board.frame(cur, view, &theme, &ui, frame_no as f64 / 60.0).list;
-            if let Some(job) = board.take_job() {
-                work.submit(move || job.run());
-            }
+            let list = stage.draw(cur, &theme, &ui, None, frame_no as f64 / 60.0).list;
             let tb = Instant::now();
             renderer.render(&device, &queue, &list, &target, [w, h]);
             let t1 = Instant::now();
@@ -124,33 +116,33 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, inline: bool) -> bool {
             }
         };
         // 打开：等第一份缓存（不计）。
-        while board.rev().is_none() {
-            frame_fn(&mut board, &mut spot, &cur, &view, None, None);
+        while stage.board.rev().is_none() {
+            frame_fn(&mut stage, &mut spot, &cur, None, None);
         }
         for _ in 0..10 {
-            frame_fn(&mut board, &mut spot, &cur, &view, None, None);
+            frame_fn(&mut stage, &mut spot, &cur, None, None);
         }
         for step in &SCRIPT {
             let from = times.borrow().len();
             match *step {
                 Step::Pan(n, d) => {
                     for _ in 0..n {
-                        view.pan = [view.pan[0] - d[0], view.pan[1] - d[1]];
-                        frame_fn(&mut board, &mut spot, &cur, &view, None, Some(Duration::ZERO));
+                        stage.view.pan = [stage.view.pan[0] - d[0], stage.view.pan[1] - d[1]];
+                        frame_fn(&mut stage, &mut spot, &cur, None, Some(Duration::ZERO));
                     }
                 }
                 Step::Zoom(n, k) => {
                     for _ in 0..n {
-                        let c = view.to_world([view.size[0] / 2.0, view.size[1] / 2.0]);
-                        view.zoom *= k;
-                        view.center_on(c);
-                        frame_fn(&mut board, &mut spot, &cur, &view, None, Some(Duration::ZERO));
+                        let c = stage.view.to_world([stage.view.size[0] / 2.0, stage.view.size[1] / 2.0]);
+                        stage.view.zoom *= k;
+                        stage.view.center_on(c);
+                        frame_fn(&mut stage, &mut spot, &cur, None, Some(Duration::ZERO));
                     }
                 }
                 Step::Drag(n) => {
                     let d = |f: usize| [f as f64 * 3.0, f as f64 * 2.0];
                     for f in 0..n {
-                        frame_fn(&mut board, &mut spot, &cur, &view, Some(d(f)), Some(Duration::ZERO));
+                        frame_fn(&mut stage, &mut spot, &cur, Some(d(f)), Some(Duration::ZERO));
                     }
                     // 松手：写入线程发布新快照（这里在计时外做），界面拿它换掉，预览偏移留到白板画上新快照为止。
                     let mut next = Snapshot::clone(&cur);
@@ -160,8 +152,8 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, inline: bool) -> bool {
                     }
                     cur = Arc::new(next);
                     spot.refresh(&cur, &theme, (None, crate::vault::default_space()));
-                    while board.rev() != Some(cur.rev) {
-                        frame_fn(&mut board, &mut spot, &cur, &view, Some(d(n)), Some(Duration::ZERO));
+                    while stage.board.rev() != Some(cur.rev) {
+                        frame_fn(&mut stage, &mut spot, &cur, Some(d(n)), Some(Duration::ZERO));
                     }
                 }
                 Step::Focus(n) => {
@@ -173,40 +165,42 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, inline: bool) -> bool {
                     }
                     let extra = t.elapsed();
                     for f in 0..n {
-                        frame_fn(&mut board, &mut spot, &cur, &view, None, Some(if f == 0 { extra } else { Duration::ZERO }));
+                        frame_fn(&mut stage, &mut spot, &cur, None, Some(if f == 0 { extra } else { Duration::ZERO }));
                     }
                     spot.exit();
                     for _ in 0..n {
-                        frame_fn(&mut board, &mut spot, &cur, &view, None, Some(Duration::ZERO));
+                        frame_fn(&mut stage, &mut spot, &cur, None, Some(Duration::ZERO));
                     }
                 }
                 Step::Enter(n) => {
                     let Some(frame) = cur.instances.iter().find(|i| i.parent.is_none() && cur.instances.iter().any(|k| k.parent == Some(i.id))) else { continue };
-                    let back = view;
+                    let back = stage.view;
                     let kids: Vec<[f64; 2]> = cur.instances.iter().filter(|i| i.parent == Some(frame.id)).map(|i| i.pos).collect();
                     let c = kids.iter().fold([0.0, 0.0], |a, p| [a[0] + p[0] / kids.len() as f64, a[1] + p[1] / kids.len() as f64]);
-                    board.set_space(Some(frame.id));
-                    view.zoom = 0.2;
-                    view.center_on(c);
+                    // 进框走相机（和窗口一样记下路径），白板换缓存时当前空间才不会被改回根空间。
+                    let kid = cur.instances.iter().find(|i| i.parent == Some(frame.id)).expect("框里有子项").id;
+                    let s = &mut stage;
+                    s.camera.show(kid, 0.2, &mut s.view, &cur, &mut s.board);
+                    stage.view.center_on(c);
                     for _ in 0..n {
-                        let c = view.to_world([view.size[0] / 2.0, view.size[1] / 2.0]);
-                        view.zoom *= 1.01;
-                        view.center_on(c);
-                        frame_fn(&mut board, &mut spot, &cur, &view, None, Some(Duration::ZERO));
+                        let c = stage.view.to_world([stage.view.size[0] / 2.0, stage.view.size[1] / 2.0]);
+                        stage.view.zoom *= 1.01;
+                        stage.view.center_on(c);
+                        frame_fn(&mut stage, &mut spot, &cur, None, Some(Duration::ZERO));
                     }
-                    board.set_space(None);
-                    view = back;
+                    stage.camera.home(&mut stage.board);
+                    stage.view = back;
                     for _ in 0..n {
-                        let c = view.to_world([view.size[0] / 2.0, view.size[1] / 2.0]);
-                        view.zoom *= 1.01;
-                        view.center_on(c);
-                        frame_fn(&mut board, &mut spot, &cur, &view, None, Some(Duration::ZERO));
+                        let c = stage.view.to_world([stage.view.size[0] / 2.0, stage.view.size[1] / 2.0]);
+                        stage.view.zoom *= 1.01;
+                        stage.view.center_on(c);
+                        frame_fn(&mut stage, &mut spot, &cur, None, Some(Duration::ZERO));
                     }
                 }
                 Step::Jump(n) => {
-                    view.center_on(far);
+                    stage.view.center_on(far);
                     for _ in 0..n {
-                        frame_fn(&mut board, &mut spot, &cur, &view, None, Some(Duration::ZERO));
+                        frame_fn(&mut stage, &mut spot, &cur, None, Some(Duration::ZERO));
                     }
                 }
             }

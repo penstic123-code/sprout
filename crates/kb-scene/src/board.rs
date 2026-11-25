@@ -204,9 +204,9 @@ impl Board {
         self.space = space;
     }
 
-    /// 正在画的嵌套空间（界面换坐标系时查框的变换）。
-    pub fn spaces(&self) -> Option<&Spaces> {
-        self.cull.as_ref().map(|c| &c.spaces)
+    /// 正在画的那份缓存（快照和嵌套空间下标一致；还没做好时是 None）：用空间下标的地方只收它，不把快照和下标分开传。
+    pub fn drawn(&self) -> Option<&Cull> {
+        self.cull.as_deref()
     }
 
     /// 屏幕点下最上面的实例（按上一帧画的位置）。

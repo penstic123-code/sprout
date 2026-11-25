@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use kb_domain::{Id, Snapshot};
 use kb_layout::space::DEPTH;
 use kb_motion::Motion;
-use kb_scene::{Board, Viewport, space::Spaces};
+use kb_scene::{Board, Viewport, cull::Cull, space::Spaces};
 use kb_theme::Theme;
 
 /// 白板这一帧临时摆的位置（树状图 / 聚焦：实例 id → 当前空间的坐标）；框画在那里，进出框就按画出来的位置换坐标系，画面才不跳。
@@ -79,8 +79,9 @@ impl Camera {
         }
     }
 
-    /// 每帧画之前：飞一步；到了就进那一串框。snap 和 sp 是白板正在画的那一份（下标一致）。
-    pub fn tick(&mut self, view: &mut Viewport, snap: &Snapshot, sp: &Spaces, board: &mut Board, shown: Shown, now: f64, theme: &Theme) {
+    /// 每帧画之前：飞一步；到了就进那一串框。c 是白板正在画的那一份缓存（快照和空间下标一致）。
+    pub fn tick(&mut self, view: &mut Viewport, c: &Cull, board: &mut Board, shown: Shown, now: f64, theme: &Theme) {
+        let (snap, sp) = (&*c.snap, &c.spaces);
         let Some(f) = &self.flight else { return };
         let spec = theme.transition("camera");
         let o = self.glide.drive(f.key, [0.0, 0.0], spec, now);
@@ -98,7 +99,8 @@ impl Camera {
     }
 
     /// 白板这一帧报的进入 / 退出（缩放越过门槛、当前框没了）：换坐标系，画面不动。飞的路上不听，免得半路换系。
-    pub fn follow(&mut self, enter: Option<Id>, exit: bool, view: &mut Viewport, snap: &Snapshot, sp: &Spaces, board: &mut Board, shown: Shown) {
+    pub fn follow(&mut self, enter: Option<Id>, exit: bool, view: &mut Viewport, c: &Cull, board: &mut Board, shown: Shown) {
+        let (snap, sp) = (&*c.snap, &c.spaces);
         if self.flight.is_some() {
             return;
         }
@@ -128,7 +130,8 @@ impl Camera {
 
     /// 双击框：飞到它整个放进露出来的白板（`area` 屏幕矩形，聊天栏右边），到了进去。
     /// 框可以在第一层，也可以收在第一层展开的框里（第二层），那就一路进两层。
-    pub fn fly_in(&mut self, frame: Id, view: &Viewport, snap: &Snapshot, sp: &Spaces, area: [f64; 4], shown: Shown, now: f64, theme: &Theme) {
+    pub fn fly_in(&mut self, frame: Id, view: &Viewport, c: &Cull, area: [f64; 4], shown: Shown, now: f64, theme: &Theme) {
+        let (snap, sp) = (&*c.snap, &c.spaces);
         let Some(&k) = sp.at.get(&frame) else { return };
         if sp.items[k].frame.is_none() {
             return;
@@ -157,7 +160,8 @@ impl Camera {
 
     /// Esc、点面包屑：退到第 `level` 层（0 = 根空间），画面不动；再飞到刚出来的那个框占整屏的 `[frame] exit` 倍
     /// （白板判断退出也按整屏），和一直缩小直到自己退出来是同一个样子。对准露出来的白板（area）的中心。
-    pub fn fly_out(&mut self, level: usize, view: &mut Viewport, snap: &Snapshot, sp: &Spaces, board: &mut Board, area: [f64; 4], shown: Shown, now: f64, theme: &Theme) {
+    pub fn fly_out(&mut self, level: usize, view: &mut Viewport, c: &Cull, board: &mut Board, area: [f64; 4], shown: Shown, now: f64, theme: &Theme) {
+        let (snap, sp) = (&*c.snap, &c.spaces);
         self.flight = None;
         let (mut left, mut left_pin) = (None, None);
         while self.path.len() > level {
