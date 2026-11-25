@@ -2,10 +2,10 @@
 //!
 //!   kb-app [知识库文件夹]     打开知识库画出来（不写就用 %APPDATA%\knowledge-engine\demo-vault，
 //!                             空的知识库第一次打开时写进演示笔记）
-//!   kb-app --fake             不开知识库，画 2000 个假节点（性能测试用）
+//!   kb-app --fake             不开知识库，画 2000 个假节点（性能测试用；--nodes 10000 改数量）
 //!   kb-app --close 5          5 秒后自动关
 //!   kb-app --shots <目录>     不开窗口，把几个缩放级别、两种窗口尺寸画成 PNG
-//!   kb-app --fake --bench     不开窗口，量拖动 500 张卡时每帧的时间
+//!   kb-app --fake --bench     不开窗口，按一段写好的使用过程量界面线程每帧的时间（P50 / P99 / 最大，门槛不过以 1 退出；--inline 量改前的当场重建）
 //!   kb-app --theme <文件>     用户主题文件（默认是程序旁边的 theme.toml）
 //!   kb-app --style <名>       内置风格（chalk、blueprint、kraft、ink、bauhaus、riso），盖在默认主题上
 //!   kb-app --style-shots <目录>  不开窗口，每种风格画一张白板、一张"功能 × 皮肤"矩阵
@@ -19,6 +19,7 @@
 //!   kb-app --p7b-shots <目录>    不开窗口，建议关系的淡虚线（七种风格）、悬停的确认 / 拒绝按钮、确认之后
 
 mod ai;
+mod background;
 mod bench;
 mod board_bar;
 mod chat_shots;
@@ -59,7 +60,7 @@ use std::sync::Arc;
 use kb_store::Feed;
 
 /// 带值的开关，它们的值不算知识库文件夹；所有 `--*shots` 也带值（目录），按后缀认，新加截图开关不用改这里。
-const VALUED: [&str; 3] = ["--close", "--theme", "--style"];
+const VALUED: [&str; 4] = ["--close", "--theme", "--style", "--nodes"];
 
 fn valued(a: &str) -> bool {
     VALUED.contains(&a) || a.ends_with("shots")
@@ -73,7 +74,8 @@ fn main() {
     let files = themes::Files::new(arg("--theme").map(Into::into), arg("--style"));
     // 假数据和知识库都通过 Feed 给画面：画面只管"拿最新快照、有更新就重画"。
     let (feed, vault, notice) = if args.iter().any(|a| a == "--fake") {
-        (Arc::new(Feed::new(fake::snapshot())), None, None)
+        let count = arg("--nodes").and_then(|n| n.parse().ok()).unwrap_or(fake::COUNT);
+        (Arc::new(Feed::new(fake::snapshot(count))), None, None)
     } else {
         let folder: std::path::PathBuf = folder.unwrap_or_else(vault::default_folder);
         let (v, engine) = vault::open(&folder);
@@ -84,7 +86,11 @@ fn main() {
         (v.feed(), Some((engine, folder)), vault::lost_notice(&v))
     };
     if args.iter().any(|a| a == "--bench") {
-        return bench::run(&feed.load_full(), &files);
+        // 门槛没过以 1 退出（scripts/perf-gate.ps1 看退出码）。
+        if !bench::run(&feed.load_full(), &files, args.iter().any(|a| a == "--inline")) {
+            std::process::exit(1);
+        }
+        return;
     }
     if let Some(dir) = arg("--style-shots") {
         return shots::styles(&feed.load_full(), &files, dir.as_ref());

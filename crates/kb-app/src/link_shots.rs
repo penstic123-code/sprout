@@ -1,7 +1,7 @@
 //! 标题自动链接的离屏截图（`kb-app --link-shots <目录>`）：聊天里 AI 和用户的话提到了库里卡片的标题（有的是别名），
 //! 画成淡淡的链接；再来一张点开其中一个后浮出的卡片预览。两种窗口。别名只加在内存里的快照上（不写库）。
 
-use std::path::Path;
+use std::{path::Path, sync::Arc};
 
 use kb_domain::Snapshot;
 
@@ -22,6 +22,7 @@ pub fn run(snap: &Snapshot, files: &Files, dir: &Path) {
     s0.nodes.get_mut(&cards[2]).expect("卡在库里").aliases = vec!["那个别名".into()];
     let ask = format!("我想复习一下{}，和{}有什么关系？", names[0], names[1]);
     let answer = format!("先看**{}**：它是{}的基础。\n- 也可以回头翻翻{}（也就是那个别名）\n- 提到 `{}` 的地方不链，代码不算", names[0], names[1], names[2], names[0]);
+    let s0 = Arc::new(s0);
     let mut s = Shooter::new(&s0, dir);
     for size in SIZES {
         let tag = format!("{}x{}", size.0, size.1);

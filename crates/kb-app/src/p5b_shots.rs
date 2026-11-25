@@ -2,7 +2,7 @@
 //! 几种笔迹（画笔、荧光笔、圈住卡片的语义笔迹）、圈住的卡移动后圈跟着变、套索正在圈。两种窗口大小、几个缩放级别。
 //! 组件和笔迹只加在内存里的快照上（不写库）；笔迹的点按真实手势的路子走 kb-scene ink 的采样、拟合规则。
 
-use std::{collections::HashSet, f64::consts::TAU, path::Path};
+use std::{collections::HashSet, f64::consts::TAU, path::Path, sync::Arc};
 
 use kb_domain::{
     progress::{Evidence, Progress, Proof, State, Track},
@@ -20,13 +20,13 @@ use crate::{
     themes::Files,
 };
 
-pub fn run(snap: &Snapshot, files: &Files, dir: &Path) {
+pub fn run(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
     std::fs::create_dir_all(dir).expect("建截图目录");
     let theme = files.load().expect("主题有错");
     // 选一张有近邻的卡：圈住它和离它最近的那张。
     let a = snap.instances.iter().max_by_key(|i| snap.instances.iter().filter(|j| j.region == i.region && d(i.pos, j.pos) < 260.0).count()).expect("库里有卡");
     let b = snap.instances.iter().filter(|j| j.id != a.id && j.region == a.region).min_by(|x, y| d(x.pos, a.pos).total_cmp(&d(y.pos, a.pos))).expect("还有一张卡");
-    let mut s0 = snap.clone();
+    let mut s0 = Snapshot::clone(snap);
     let id = |n: u64| Id(((a.id.0 >> 64) << 64) | (0xF00D_0000 + n as u128));
     let progress = |n: u64, dx: f64, dy: f64, p: Progress| Component { id: id(n), kind: "progress".into(), region: a.region, pos: [a.pos[0] + dx, a.pos[1] + dy], data: serde_json::to_string(&p).unwrap() };
     let ev = |kind, note: &str, state| vec![Evidence { kind, note: note.into(), message: None, state }];
@@ -59,6 +59,7 @@ pub fn run(snap: &Snapshot, files: &Files, dir: &Path) {
         s0.strokes.insert(s.id, s);
     }
 
+    let s0 = Arc::new(s0);
     let mut s = Shooter::new(&s0, dir);
     let view = |size: (u32, u32, f64), zoom: f64, at: [f64; 2]| {
         let mut v = Viewport { pan: [0.0, 0.0], zoom, dpr: size.2, size: [size.0 as f64, size.1 as f64] };
@@ -71,10 +72,11 @@ pub fn run(snap: &Snapshot, files: &Files, dir: &Path) {
         s.shoot_with(&format!("board-{name}"), &s0, &t, &[(view(SIZES[0], 0.9, mid), plain(None), 0.0)]);
     }
     // 圈住的卡移动后：第一张成员往右下挪一大段，圈按成员现在的位置重建。
-    let mut moved = s0.clone();
+    let mut moved = Snapshot::clone(&s0);
     if let Some(i) = moved.instances.iter_mut().find(|i| i.id == members[0]) {
         i.pos = [i.pos[0] + 260.0, i.pos[1] + 140.0];
     }
+    let moved = Arc::new(moved);
     let none = HashSet::new();
     for size in SIZES {
         let tag = format!("{}x{}", size.0, size.1);

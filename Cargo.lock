@@ -2419,6 +2419,7 @@ dependencies = [
 name = "kb-app"
 version = "0.1.0"
 dependencies = [
+ "arc-swap",
  "chrono",
  "egui",
  "egui-wgpu",
@@ -2565,6 +2566,7 @@ dependencies = [
  "kb-domain",
  "kb-settings",
  "notify",
+ "rayon",
  "rusqlite",
  "serde",
  "serde_json",

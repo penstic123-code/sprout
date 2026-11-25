@@ -1,4 +1,4 @@
-//! 假数据：2000 个节点分在六个区域（六种色板），每个区域一个中心主题（圆）、一圈导图节点（胶囊），
+//! 假数据：默认 2000 个节点（`--nodes N` 改数量）分在六个区域（六种色板），每个区域一个中心主题（圆）、一圈导图节点（胶囊），
 //! 其余是卡片和便签（有些想法穿便签皮肤、有些任务穿胶囊皮肤）；再连一些线。
 //! 只给性能测试用（`kb-app --fake`）：平时画的是知识库里的真实数据。
 
@@ -6,14 +6,14 @@ use std::collections::HashMap;
 
 use kb_domain::{Id, Instance, Node, Region, Relation, RelationKind, Snapshot, Status};
 
-const COUNT: usize = 2000;
+/// 默认节点数；一万节点的性能基准用 `--nodes 10000`。
+pub const COUNT: usize = 2000;
 const TINTS: [&str; 6] = ["fog", "sage", "clay", "lilac", "oat", "rose"];
 const REGION_NAMES: [&str; 6] = ["读书", "项目", "生活", "研究", "写作", "旅行"];
 /// 普通节点的类型和权重（中心主题、导图节点另外放）。
 const KINDS: [(&str, u32); 5] = [("note", 3), ("idea", 3), ("task", 2), ("quote", 2), ("source", 2)];
 /// 网格间距（世界单位）和区域之间的空隙（格数）。
 const CELL: [f64; 2] = [300.0, 240.0];
-const SIDE: i32 = 19;
 const BRANCHES: usize = 8;
 
 const WORDS: [&str; 24] = [
@@ -52,8 +52,8 @@ fn id(kind: u128, i: usize) -> Id {
 }
 
 /// 第 r 个区域里网格 (x, y) 的中心。区域排成 3 × 2。
-fn cell_pos(r: usize, x: i32, y: i32) -> [f64; 2] {
-    let origin = [(r % 3) as f64 * (SIDE + 4) as f64, (r / 3) as f64 * (SIDE + 4) as f64];
+fn cell_pos(r: usize, side: i32, x: i32, y: i32) -> [f64; 2] {
+    let origin = [(r % 3) as f64 * (side + 4) as f64, (r / 3) as f64 * (side + 4) as f64];
     [(origin[0] + x as f64) * CELL[0], (origin[1] + y as f64) * CELL[1]]
 }
 
@@ -80,16 +80,22 @@ fn pick_kind(rng: &mut Rng) -> &'static str {
     KINDS[0].0
 }
 
-pub fn snapshot() -> Snapshot {
+/// 区域边长（格数）：格子比节点多约两成，区域边缘参差但不挤。
+fn side(per_region: usize) -> i32 {
+    ((per_region as f64 * 1.2).sqrt().ceil() as i32).max(3)
+}
+
+pub fn snapshot(count: usize) -> Snapshot {
     let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
     let mut snap = Snapshot::default();
-    let per_region = COUNT / TINTS.len();
-    let mid = SIDE / 2;
+    let per_region = count / TINTS.len();
+    let side = side(per_region.max(count - per_region * (TINTS.len() - 1)));
+    let mid = side / 2;
     // 每个区域按离中心的距离排格子：最近的是中心主题，接着一圈导图节点，再往外是卡片。
     // 距离上加一点随机，区域边缘参差，不是整齐的八边形。
     let mut ragged = Rng(7);
-    let mut keyed: Vec<(i32, (i32, i32))> = (0..SIDE)
-        .flat_map(|y| (0..SIDE).map(move |x| (x, y)))
+    let mut keyed: Vec<(i32, (i32, i32))> = (0..side)
+        .flat_map(|y| (0..side).map(move |x| (x, y)))
         .map(|(x, y)| ((x - mid).pow(2) * 9 + (y - mid).pow(2) * 16 + ragged.below(400) as i32, (x, y)))
         .collect();
     keyed.sort();
@@ -97,15 +103,15 @@ pub fn snapshot() -> Snapshot {
     let mut n = 0;
     for r in 0..TINTS.len() {
         let region = id(1, r);
-        let first = cell_pos(r, 0, 0);
-        let last = cell_pos(r, SIDE, SIDE);
+        let first = cell_pos(r, side, 0, 0);
+        let last = cell_pos(r, side, side, side);
         snap.regions.insert(region, Region {
             id: region,
             name: REGION_NAMES[r].into(),
             bounds: [first[0], first[1], last[0], last[1]],
             style: Some(format!("tint = \"{}\"", TINTS[r])),
         });
-        let count = if r == TINTS.len() - 1 { COUNT - n } else { per_region };
+        let count = if r == TINTS.len() - 1 { count - n } else { per_region };
         let mut grid: HashMap<(i32, i32), Id> = HashMap::new();
         for (j, &(x, y)) in cells.iter().take(count).enumerate() {
             let kind = match j {
@@ -120,7 +126,7 @@ pub fn snapshot() -> Snapshot {
             };
             snap.nodes.insert(node, Node { id: node, kind: kind.into(), status: Status::Draft, title, body: BODIES[rng.below(BODIES.len())].into(), aliases: vec![] });
             let jitter = [(rng.unit() - 0.5) * CELL[0] * 0.25, (rng.unit() - 0.5) * CELL[1] * 0.2];
-            let p = cell_pos(r, x, y);
+            let p = cell_pos(r, side, x, y);
             snap.instances.push(Instance {
                 id: id(3, n),
                 node,

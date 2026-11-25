@@ -2,10 +2,7 @@
 //! 对照名字簿里记的"最近看到的内容哈希"算出 Change，作为 actor = external 的操作走同一条写入路径，
 //! 所以进操作日志、能撤销。自己写的文件哈希和记的一样，自然被忽略。
 
-use std::{
-    collections::{BTreeMap, HashSet},
-    fs,
-};
+use std::collections::{BTreeMap, HashSet};
 
 use kb_domain::{link, Actor, Change, Id, Note, Operation, RelationKind};
 
@@ -19,6 +16,13 @@ impl Core {
         Ok(())
     }
 
+    /// 全部拒绝过的原文哈希：并行写文件时（write.rs）不能共用数据库连接，先取成一张表。
+    pub(super) fn declined_set(&self) -> Res<HashSet<i64>> {
+        let mut st = self.conn.prepare("SELECT hash FROM declined").map_err(crate::err::fail)?;
+        let rows = st.query_map([], |r| r.get::<_, i64>(0)).map_err(crate::err::fail)?;
+        rows.collect::<Result<_, _>>().map_err(crate::err::fail)
+    }
+
     pub(super) fn is_declined(&self, text: &str) -> bool {
         self.conn.query_row("SELECT 1 FROM declined WHERE hash=?1", [names::hash(text) as i64], |_| Ok(())).is_ok()
     }
@@ -28,9 +32,13 @@ impl Core {
         self.sync()?;
         let mut seen: HashSet<Id> = HashSet::new();
         let mut edits: BTreeMap<Id, Note> = BTreeMap::new();
-        for path in self.note_files()? {
+        for (path, mut text) in self.note_texts()? {
+            // 文件和内容都和名字簿记的一样（打开时绝大多数是这样）：不用解析。
+            if let Some(id) = self.names.unchanged(&path, names::hash(&text)) {
+                seen.insert(id);
+                continue;
+            }
             // 读不懂的（编辑器写到一半、frontmatter 暂时坏了）跳过，下次事件再看。
-            let Ok(mut text) = fs::read_to_string(&path) else { continue };
             let stem = super::stem(&path);
             let mut note = match md::parse(&text, &stem) {
                 Ok(n) => n,

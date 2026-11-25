@@ -57,13 +57,15 @@ pub fn run(files: &Files, dir: &Path) {
     crate::demo::act(&engine, "supersede", json!({ "old": old.to_string(), "new": "过拟合的新理解" }));
     let messages = engine.store().messages(organized.id).expect("消息");
     let mut snap = (*feed.load_full()).clone();
+    let shown = Arc::new(snap.clone());
     for size in SIZES {
         let mut pane = ChatPane::default();
         pane.opened(Some(organized.clone()), &messages, sessions.clone(), ai.clone());
-        shoot(&mut s, &snap, &theme, size, &format!("summary-accepted-{}x{}", size.0, size.1), &mut pane, &[]);
+        shoot(&mut s, &shown, &theme, size, &format!("summary-accepted-{}x{}", size.0, size.1), &mut pane, &[]);
     }
 
     snap.nodes.get_mut(&merged).expect("有这张卡").status = Status::Merged { into: topic.node };
+    let snap = Arc::new(snap);
     for size in SIZES {
         for zoom in [0.4, 0.7, 1.2] {
             let mut v = Viewport { pan: [0.0, 0.0], zoom, dpr: size.2, size: [size.0 as f64, size.1 as f64] };

@@ -7,7 +7,10 @@ mod model;
 pub mod preview;
 mod view;
 
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 use kb_ai::{SessionEvent, Status, TurnHandle};
 use kb_domain::{Id, Message, Session, Snapshot};
@@ -112,7 +115,7 @@ impl ChatPane {
     }
 
     /// 一帧：画聊天栏，跑 egui 输入框之前先把 kb-ui 的部分画完。art 给嵌入白板的画面。
-    pub fn frame(&mut self, ui: &mut Ui, snap: &Snapshot, theme: &Theme, win: [f32; 2], dpr: f32) -> Fields {
+    pub fn frame(&mut self, ui: &mut Ui, snap: &Arc<Snapshot>, theme: &Theme, win: [f32; 2], dpr: f32) -> Fields {
         // 只取嵌入白板的（区域、版本）（不复制整段消息文字）：art 闭包要在 view::draw 借走 self 时还能用。
         let refs: Vec<Option<(bool, Id, u64)>> = self
             .entries

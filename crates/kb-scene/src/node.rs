@@ -34,20 +34,35 @@ pub struct NodeView<'a> {
     pub editing: bool,
 }
 
+fn unit(s: &NodeStyle, zoom: f32, dpr: f32) -> f32 {
+    (zoom + (1.0 - zoom) * s.fixed) * dpr
+}
+
+/// 样式 s 的节点中心在 center（屏幕像素）时占的矩形。视口裁剪对屏外的实例只算这个，不建 NodeView。
+pub fn rect(s: &NodeStyle, center: [f32; 2], zoom: f32, dpr: f32) -> Rect {
+    let u = unit(s, zoom, dpr);
+    let k = u * s.scale;
+    let [w, h] = [s.size[0] * k, s.size[1] * k];
+    let [cx, cy] = center;
+    let cy = cy - s.lift * u;
+    [cx - w / 2.0, cy - h / 2.0, cx + w / 2.0, cy + h / 2.0]
+}
+
+/// 中心到矩形最远处的距离（屏幕像素）：视口裁剪按它把查询框往外放。
+pub fn reach(s: &NodeStyle, zoom: f32, dpr: f32) -> f32 {
+    let r = rect(s, [0.0, 0.0], zoom, dpr);
+    r.iter().fold(0.0, |m, v| m.max(v.abs()))
+}
+
 impl NodeView<'_> {
     /// 尺寸单位 → 屏幕像素：fixed = 1 时不随白板缩放，fixed = 0 时跟着缩放。
     fn unit(&self) -> f32 {
-        (self.zoom + (1.0 - self.zoom) * self.style.fixed) * self.dpr
+        unit(self.style, self.zoom, self.dpr)
     }
 
     /// 节点在屏幕上占的矩形（含上浮、含装饰让出的地方）。
     pub fn rect(&self) -> Rect {
-        let s = self.style;
-        let (u, k) = (self.unit(), self.unit() * s.scale);
-        let [w, h] = [s.size[0] * k, s.size[1] * k];
-        let [cx, cy] = self.center;
-        let cy = cy - s.lift * u;
-        [cx - w / 2.0, cy - h / 2.0, cx + w / 2.0, cy + h / 2.0]
+        rect(self.style, self.center, self.zoom, self.dpr)
     }
 
     /// 编辑框要盖住的两块：标题行和正文区（屏幕像素）。

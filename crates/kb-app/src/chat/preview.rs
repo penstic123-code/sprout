@@ -2,6 +2,8 @@
 //! 预览画 CanvasRef 里那个版本当时的样子：不是最新版就让命令线程取 `read_canvas`（带 LRU，在后台），
 //! 取回来之前 art 给 None（界面先显示安静的底），取到后按（区域、版本、主题版本、尺寸）缓存图元，
 //! 一帧没用到的丢掉；所以静止时不重画。显示最新版时用界面手里的快照，白板一变预览跟着变。
+//! 画一张预览要按整份快照建白板缓存（和数据量成正比），所以在后台线程上画（background.rs），一次一张；
+//! 画好之前先显示同一区域、同一尺寸上一次的画面，没有就是安静的底。
 //!
 //! 没有画成纹理再贴：DrawList 还没有图片图元；预览本来就小，矢量图元直接叠进聊天栏、裁在卡片里，
 //! 和白板走同一个渲染器，结果一样，少一次拷贝。
@@ -15,6 +17,8 @@ use kb_domain::{Component, Id, Instance, Node, Region, Relation, Snapshot, Strok
 use kb_scene::{Board, Ui, Viewport, components::{self, BuildCx}, draw::Prim};
 use kb_theme::Theme;
 use serde_json::Value;
+
+use crate::background::Latest;
 
 type Key = (Id, u64, u64, [u32; 2]);
 
@@ -30,12 +34,17 @@ pub struct Previews {
     cards: HashMap<(Id, u64), Option<Component>>,
     cards_asked: HashSet<(Id, u64)>,
     cards_wanted: Vec<(Id, u64)>,
+    /// 后台在画的那张（一次一张）和画好的结果。
+    drawing: Option<Key>,
+    work: Latest<(Key, Arc<Vec<Prim>>)>,
+    /// 送给后台画用的主题（换主题时复制一份）。
+    theme: Option<Arc<Theme>>,
 }
 
 impl Previews {
     /// rev 是嵌入时的版本；latest = 改画最新版。历史版本还没取回来时返回 None。
     /// size 是物理像素；margin 是四周留空（物理像素），bottom 是下边额外留给角标的高度。
-    pub fn art(&mut self, live: &Snapshot, theme: &Theme, region: Id, rev: u64, latest: bool, size: [f32; 2], margin: f32, bottom: f32, dpr: f64) -> Option<Arc<Vec<Prim>>> {
+    pub fn art(&mut self, live: &Arc<Snapshot>, theme: &Theme, region: Id, rev: u64, latest: bool, size: [f32; 2], margin: f32, bottom: f32, dpr: f64) -> Option<Arc<Vec<Prim>>> {
         let past = if latest || rev >= live.rev {
             None
         } else if let Some(p) = self.past.get(&(region, rev)) {
@@ -46,15 +55,29 @@ impl Previews {
             }
             return None;
         };
-        let snap: &Snapshot = past.as_deref().unwrap_or(live);
+        let snap = past.unwrap_or_else(|| live.clone());
         let key = (region, snap.rev, theme.version, size.map(|v| v as u32));
+        if let Some(done) = self.work.take() {
+            let (k, art) = Arc::unwrap_or_clone(done);
+            self.cache.insert(k, (art, false));
+            self.drawing = None;
+        }
         if let Some((art, used)) = self.cache.get_mut(&key) {
             *used = true;
             return Some(art.clone());
         }
-        let art = Arc::new(draw(snap, theme, region, size, margin, bottom, dpr));
-        self.cache.insert(key, (art.clone(), true));
-        Some(art)
+        if self.drawing.is_none() {
+            let theme = match &self.theme {
+                Some(t) if t.version == theme.version => t.clone(),
+                _ => self.theme.insert(Arc::new(theme.clone())).clone(),
+            };
+            self.drawing = Some(key);
+            self.work.submit(move || (key, Arc::new(draw(&snap, &theme, region, size, margin, bottom, dpr))));
+        }
+        // 画好之前：同一区域、同一尺寸上一次的画面。
+        let (_, (art, used)) = self.cache.iter_mut().find(|(k, _)| k.0 == region && k.3 == key.3)?;
+        *used = true;
+        Some(art.clone())
     }
 
     /// 组件卡的画面（原点在左上角）。rev 是嵌入时的版本；已是最新版就用界面手里的快照，否则等命令线程取回来。
@@ -92,6 +115,11 @@ impl Previews {
     /// 命令线程取回了一个历史版本。
     pub fn loaded(&mut self, region: Id, rev: u64, snap: Snapshot) {
         self.past.insert((region, rev), Arc::new(snap));
+    }
+
+    /// 后台还在画一张。
+    pub fn busy(&self) -> bool {
+        self.drawing.is_some()
     }
 
     pub fn sweep(&mut self) {
@@ -140,7 +168,7 @@ pub fn fit(snap: &Snapshot, theme: &Theme, region: Id, size: [f64; 2], margin: f
     v
 }
 
-fn draw(snap: &Snapshot, theme: &Theme, region: Id, size: [f32; 2], margin: f32, bottom: f32, dpr: f64) -> Vec<Prim> {
+fn draw(snap: &Arc<Snapshot>, theme: &Theme, region: Id, size: [f32; 2], margin: f32, bottom: f32, dpr: f64) -> Vec<Prim> {
     // 预览停在标签级以下：卡片级的字在小卡里看不清。
     let cap = theme.lod.label_to_card - theme.lod.hysteresis;
     let view = fit(snap, theme, region, size.map(f64::from), margin as f64, bottom as f64, dpr, cap);
