@@ -6,7 +6,7 @@
 
 use std::time::Instant;
 
-use kb_domain::{body_version, Actor, Change, Id, Node, Note, Operation, Relation, RelationKind, RelationStatus, Snapshot, Source, Status};
+use kb_domain::{Actor, Change, Id, Node, Note, Operation, Relation, RelationKind, RelationStatus, Snapshot, Source, Status};
 use kb_ai::{pivot_map, Settings};
 use kb_command::Engine;
 use serde_json::Value;
@@ -94,7 +94,7 @@ pub fn run(engine: &Engine, args: Value) -> Result<(), String> {
             let j = pick(i, &mut rng);
             if j != i {
                 let confidence = 0.5 + (rng.next() % 50) as f32 / 100.0;
-                let source = Source { by: Actor::Ai, model: Some("synth".into()), confidence, evidence: String::new(), version: body_version("") };
+                let source = Source { by: Actor::Ai, model: Some("synth".into()), confidence, evidence: String::new(), version: String::new() };
                 notes[i].relations.push(Relation { from: id(i), to: id(j), kind: RelationKind::Semantic("related".into()), status: RelationStatus::Suggested, source: Some(source) });
             }
         }

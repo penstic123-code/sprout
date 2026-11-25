@@ -139,7 +139,13 @@ impl Core {
         let mut notes = Vec::new();
         for path in self.note_files()? {
             let Ok(text) = fs::read_to_string(&path) else { continue };
-            let Ok(note) = md::parse(&text, &stem(&path)) else { continue };
+            let note = match md::parse(&text, &stem(&path)) {
+                Ok(n) => n,
+                Err(e) => {
+                    eprintln!("跳过读不懂的笔记 {}：{e}", path.display());
+                    continue;
+                }
+            };
             // P7b 之前提议关系写成类型名加 `suggested_` 前缀（我们自己的临时数据）：读时已转成 status，这里把文件也改写一次。
             let text = if md::legacy(&text) {
                 let t = md::render(&note);
