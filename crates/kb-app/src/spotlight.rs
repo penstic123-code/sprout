@@ -73,14 +73,6 @@ impl Spotlight {
         self.work.busy()
     }
 
-    /// 等后台排完（基准量改前的做法用）。
-    pub fn wait(&mut self) {
-        while self.view().is_none() && self.active() {
-            std::thread::yield_now();
-            self.poll(self.space);
-        }
-    }
-
     /// 聚焦到一张卡（聚焦中再点一张就压一层）。
     pub fn enter(&mut self, inst: Id, snap: &Arc<Snapshot>, theme: &Theme, here: Here) {
         if self.center() != Some(inst) {

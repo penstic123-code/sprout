@@ -3,10 +3,9 @@
 //! 松手（发布一份新快照）→ 聚焦一张卡、再退出 → 跳到搜索结果（远处的一张卡）→ 进一个框放大、再退回根空间放大
 //! （进出框的相机归界面，这里直接换当前空间）→ 一下一下按键缩到全景再放回来 → 深层摊开：从最里层的卡片级按键一路缩到根空间全景
 //! （进出框按白板报的走）、再放回来，然后在挑出来画的最多的那一级平移（design/recursive-expand.md「性能」）。另量一段没整理过的平铺一万张（`fake::flat`）的全景平移，单独报，不算进门槛
-//! （design/space-build.md「两层裁剪」第 6 条：过不了就报回来，真正的解是整理长出枢纽）。和真窗口一样走后台重建（background.rs）。
+//! （design/space-build.md「递归裁剪」第 6 条：过不了就报回来，真正的解是整理长出枢纽）。和真窗口一样走后台重建（background.rs）。
 //! 一帧 = 白板出绘制清单 + 渲染提交（界面线程的活）；报整段的 P50 / P99 / 最大毫秒，两种窗口尺寸。另报提交后 GPU 还要画多久（不算门槛；每帧等 GPU 画完再下一帧，CPU 和 GPU 串行，真窗口里两者是重叠的）。
 //! 门槛（负责人：整体使用时不能有一丝卡顿和停帧）：最大 ≤ 16 ms，P99 ≤ 8 ms；不过就以 1 退出（scripts/perf-gate.ps1）。
-//! `--inline`：缓存当场重建、聚焦当场排（改前的做法），量对比用，不判门槛。
 
 use std::{
     cell::RefCell,
@@ -85,8 +84,8 @@ const SCRIPT: [Step; 11] = [
     Step::Deep(8),
 ];
 
-/// 返回过没过门槛（`--inline` 时总是 true）。
-pub fn run(snap: &Arc<Snapshot>, files: &Files, inline: bool) -> bool {
+/// 返回过没过门槛。
+pub fn run(snap: &Arc<Snapshot>, files: &Files) -> bool {
     let theme = files.load().expect("主题有错");
     let (device, queue) = device::headless();
     let mut renderer = Renderer::new(&device);
@@ -96,16 +95,14 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, inline: bool) -> bool {
     let picked: HashSet<Id> = near.iter().take(PICK).map(|i| i.id).collect();
     let (center, far) = (near[0].id, near[near.len() - 1].pos);
     let none = HashSet::new();
-    let mode = if inline { "当场重建（改前）" } else { "后台重建" };
-    println!("{} 个实例、{} 条关系；{mode}；界面线程每帧 P50 / P99 / 最大毫秒", snap.instances.len(), snap.relations.len());
+    println!("{} 个实例、{} 条关系；后台重建；界面线程每帧 P50 / P99 / 最大毫秒", snap.instances.len(), snap.relations.len());
     let mut pass = true;
     for (w, h, dpr) in SIZES {
         let tex = readback::target(&device, w, h, wgpu::TextureFormat::Rgba8Unorm);
         let target = tex.create_view(&Default::default());
         let mut view = Viewport { pan: [0.0, 0.0], zoom: 1.0, dpr, size: [w as f64, h as f64] };
         view.center_on(home);
-        let board = Board::new(crate::vault::default_space());
-        let mut stage = Stage::new(if inline { board } else { board.background() }, view);
+        let mut stage = Stage::new(Board::new(crate::vault::default_space()).background(), view);
         let mut spot = Spotlight::default();
         let mut cur = snap.clone();
         // 每帧（总、白板、渲染提交、提交后等 GPU 画完）；RefCell：一帧的闭包在写，每段结束时要读。
@@ -174,12 +171,9 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, inline: bool) -> bool {
                     }
                 }
                 Step::Focus(n) => {
-                    // 改前：点聚焦那一下当场排，算在下一帧里。
+                    // 点聚焦那一下（排在后台，这里只是登记）算在下一帧里。
                     let t = Instant::now();
                     spot.enter(center, &cur, &theme, (None, crate::vault::default_space()));
-                    if inline {
-                        spot.wait();
-                    }
                     let extra = t.elapsed();
                     for f in 0..n {
                         frame_fn(&mut stage, &mut spot, &cur, None, Some(if f == 0 { extra } else { Duration::ZERO }));
@@ -308,10 +302,8 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, inline: bool) -> bool {
         println!("{w}x{h}@{dpr}：{} 帧  P50 {p50:.1}  P99 {p99:.1}  最大 {max:.1}  {}", times.borrow().len(), if ok { "过" } else { "没过" });
         pass &= ok;
     }
-    if !inline {
-        println!("门槛 最大 ≤ {MAX_MS} ms、P99 ≤ {P99_MS} ms：{}", if pass { "过" } else { "没过" });
-    }
-    inline || pass
+    println!("门槛 最大 ≤ {MAX_MS} ms、P99 ≤ {P99_MS} ms：{}", if pass { "过" } else { "没过" });
+    pass
 }
 
 /// 没整理过的平铺一万张：全景（字都看不清，每张一个纸形）平移 120 帧，单独报一行，不算进门槛。
@@ -321,14 +313,14 @@ fn flat_pan(theme: &kb_theme::Theme, device: &wgpu::Device, queue: &wgpu::Queue,
     let target = tex.create_view(&Default::default());
     let mut view = Viewport { pan: [0.0, 0.0], zoom: theme.view.zoom_min, dpr, size: [w as f64, h as f64] };
     view.center_on(crate::focus::home(&snap));
-    let mut board = Board::new(crate::vault::default_space());
+    let mut stage = Stage::new(Board::new(crate::vault::default_space()), view);
     let none = HashSet::new();
     let mut times = Vec::new();
     for f in 0..130 {
-        view.pan = [view.pan[0] - 4.0, view.pan[1] - 3.0];
+        stage.view.pan = [stage.view.pan[0] - 4.0, stage.view.pan[1] - 3.0];
         let t0 = Instant::now();
         let ui = Ui { cursor: None, selected: &none, drag: None, marquee: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, bend: None, ink: false };
-        let list = board.frame(&snap, &view, None, theme, &ui, f as f64 / 60.0).list;
+        let list = stage.draw(&snap, theme, &ui, None, f as f64 / 60.0).list;
         renderer.render(device, queue, &list, &target, [w, h]);
         let t = t0.elapsed();
         readback::read(device, queue, &tex);

@@ -1,24 +1,61 @@
-//! 离屏截图：不开窗口，把白板在几个缩放级别、两种窗口尺寸下画成 PNG，
-//! 外加级别过渡的中间帧、悬停、干净线条对照。检查外观用，不进正式流程。
+//! 离屏截图的唯一入口：`kb-app --shots <组> <目录>`，不开窗口，各组各场景画成 PNG（检查外观用，不进正式流程）。
+//! 一张表 `GROUPS`：组 → [(场景名, fn)]；每个场景的图放在 `<目录>/<场景名>/` 下。新加场景只在这张表里加一行。
+//! 画帧统一走 `Stage`（和窗口、bench 同一份每帧步骤）；这里的 `Shooter` 管无窗口的 GPU 设备、取景和存 PNG。
 
-use std::{
-    collections::HashSet,
-    path::Path,
-    sync::Arc,
-};
+use std::{collections::HashSet, path::Path, sync::Arc};
 
+use kb_command::Engine;
 use kb_domain::{Id, Snapshot};
-use kb_scene::DrawList;
-use kb_store::Feed;
 use kb_render::{Renderer, device, readback};
-use kb_scene::{Board, Ui, Viewport};
+use kb_scene::{Board, DrawList, Ui, Viewport};
 use kb_theme::Theme;
 
-use crate::themes::Files;
+use crate::{stage::Stage, themes::Files};
 
 /// （宽, 高, 系统缩放）
 pub const SIZES: [(u32, u32, f64); 2] = [(1280, 800, 1.0), (1920, 1080, 1.5)];
-const ZOOMS: [f64; 6] = [0.06, 0.25, 0.5, 0.8, 1.6, 3.0];
+
+/// 场景拿到的一切：知识库快照、主题文件、存图的目录（场景自己的子目录，已建好）；
+/// engine / folder 只有开着知识库时有（手绘要走命令层预览，卡片上的图要从知识库文件夹读）。
+pub struct Env<'a> {
+    pub snap: Arc<Snapshot>,
+    pub files: &'a Files,
+    pub dir: &'a Path,
+    pub engine: Option<&'a Arc<Engine>>,
+    pub folder: Option<std::path::PathBuf>,
+}
+
+type Scene = fn(&Env);
+
+/// 组 → 场景。白板：卡片、风格、纸卡片、框、画布对象、调色盘、提议；空间：进出框、树状图；线：批注、弯线；手绘；聊天：聊天栏、整窗、标题链接。
+const GROUPS: [(&str, &[(&str, Scene)]); 5] = [
+    ("board", &[
+        ("board", crate::board_shots::board),
+        ("style", crate::board_shots::style),
+        ("paper", crate::paper_shots::run),
+        ("frame-look", crate::frame_look_shots::run),
+        ("co2", crate::co2_shots::run),
+        ("paint", crate::paint_shots::run),
+        ("proposal", crate::proposal_shots::run),
+    ]),
+    ("space", &[("camera", crate::camera_shots::run), ("tree", crate::tree_shots::run)]),
+    ("line", &[("edge-note", crate::edge_note_shots::run), ("bend", crate::bend_shots::run)]),
+    ("ink", &[("brush", crate::brush_shots::run)]),
+    ("chat", &[("chat", crate::chat_shots::run), ("link", crate::link_shots::run)]),
+];
+
+/// 跑一组；组名不对就列出有哪些。
+pub fn run(group: &str, snap: Arc<Snapshot>, engine: Option<&Arc<Engine>>, folder: Option<std::path::PathBuf>, files: &Files, dir: &Path) {
+    let Some((_, scenes)) = GROUPS.iter().find(|(g, _)| *g == group) else {
+        eprintln!("没有这一组：{group}（有 {}）", GROUPS.map(|(g, _)| g).join("、"));
+        std::process::exit(2);
+    };
+    for (name, scene) in *scenes {
+        let dir = dir.join(name);
+        std::fs::create_dir_all(&dir).expect("建截图目录");
+        scene(&Env { snap: snap.clone(), files, dir: &dir, engine, folder: folder.clone() });
+    }
+}
 
 pub struct Shooter<'a> {
     device: wgpu::Device,
@@ -53,19 +90,25 @@ impl<'a> Shooter<'a> {
         self.renderer.set_images(root, || {});
     }
 
-    /// 画一帧存盘，用给定的快照（不是 self.snap）：P6 截图要在演示库上改出草稿、确认的混合。
+    /// 一个当场建缓存的舞台（离屏不挂后台线程）：画帧、相机、进出框都走 Stage，和窗口同一份步骤。
+    pub fn stage(view: Viewport) -> Stage {
+        Stage::new(Board::new(crate::vault::default_space()), view)
+    }
+
+    /// 画一帧存盘，用给定的快照（不是 self.snap），在根空间里看。steps：依次用（视口、界面状态、时间）喂给同一个舞台，只存最后一帧。
     pub fn shoot_with(&mut self, name: &str, snap: &Arc<Snapshot>, theme: &Theme, steps: &[(Viewport, Ui, f64)]) {
-        let mut board = Board::new(crate::vault::default_space());
+        let mut stage = Self::stage(steps[0].0);
         let mut list = None;
         for (view, ui, now) in steps {
-            list = Some(board.frame(snap, view, None, theme, ui, *now).list);
+            stage.view = *view;
+            list = Some(stage.draw(snap, theme, ui, None, *now).list);
         }
         let view = steps[steps.len() - 1].0;
         self.save(name, &list.expect("至少一步"), [view.size[0] as u32, view.size[1] as u32]);
     }
 
-    /// 画一帧存盘。steps：依次用（视口、界面状态、时间）喂给同一块白板，只存最后一帧。
-    fn shoot(&mut self, name: &str, theme: &Theme, steps: &[(Viewport, Ui, f64)]) {
+    /// 画一帧存盘（self.snap）。
+    pub fn shoot(&mut self, name: &str, theme: &Theme, steps: &[(Viewport, Ui, f64)]) {
         let snap = self.snap;
         self.shoot_with(name, snap, theme, steps);
     }
@@ -105,140 +148,4 @@ pub fn fit_points(view: &mut Viewport, points: impl IntoIterator<Item = [f64; 2]
 pub fn plain(cursor: Option<[f32; 2]>) -> Ui<'static> {
     static NONE: std::sync::LazyLock<HashSet<Id>> = std::sync::LazyLock::new(HashSet::new);
     Ui { cursor, selected: &NONE, drag: None, marquee: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, bend: None, ink: false }
-}
-
-/// engine：开着知识库时有（聊天栏的截图要真的跑一轮假模型，会写进这个知识库，所以截图用临时知识库）。
-/// folder：知识库文件夹，卡片上的图从这里读（假数据时没有）。
-pub fn run(feed: &Arc<Feed>, folder: Option<std::path::PathBuf>, files: &Files, dir: &Path) {
-    let theme = files.load().expect("主题有错");
-    let first = feed.load_full();
-    let snap: &Arc<Snapshot> = &first;
-    let (device, queue) = device::headless();
-    let renderer = Renderer::new(&device);
-    let mut s = Shooter { device, queue, renderer, snap, dir };
-    if let Some(f) = folder {
-        s.images(f);
-    }
-
-    for size in SIZES {
-        for zoom in ZOOMS {
-            let v = s.view(size, zoom);
-            s.shoot(&format!("{}x{}-z{zoom}", size.0, size.1), &theme, &[(v, plain(None), 0.0)]);
-        }
-    }
-
-    let size = SIZES[0];
-    // 标签 → 卡片的过渡走到一半：先停在标签级，再放大越过阈值，取过渡时长一半处的一帧。
-    let half = theme.transition("lod").ms as f64 / 2000.0;
-    let (a, b) = (s.view(size, theme.lod.label_to_card * 0.9), s.view(size, theme.lod.label_to_card * 1.2));
-    s.shoot("transition-label-card-half", &theme, &[(a, plain(None), 0.0), (b, plain(None), 1.0), (b, plain(None), 1.0 + half)]);
-
-    // 悬停：鼠标放在屏幕中心（中心主题）右边一格的卡片上。
-    let v = s.view(size, 1.0);
-    let cursor = Some([v.size[0] as f32 / 2.0 + 300.0, v.size[1] as f32 / 2.0]);
-    s.shoot("hover", &theme, &[(v, plain(None), 0.0), (v, plain(cursor), 0.1), (v, plain(cursor), 2.0)]);
-
-    // 选中三张卡、拖动预览偏移、框选框。
-    let v = s.view(size, 1.0);
-    let c = crate::focus::home(s.snap);
-    let mut near: Vec<_> = s.snap.instances.iter().collect();
-    near.sort_by(|x, y| (x.pos[0] - c[0]).hypot(x.pos[1] - c[1]).total_cmp(&(y.pos[0] - c[0]).hypot(y.pos[1] - c[1])));
-    let picked: HashSet<Id> = near.iter().skip(2).take(3).map(|i| i.id).collect();
-    let ui = Ui { cursor: None, selected: &picked, drag: Some((&picked, [40.0, 30.0])), marquee: Some([300.0, 200.0, 700.0, 500.0]), editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, bend: None, ink: false };
-    s.shoot("selected-drag-marquee", &theme, &[(v, ui, 0.0)]);
-
-    // 对照：铅笔参数全关，就是干净的标准线。
-    let mut clean = theme.clone();
-    clean.pencil = kb_theme::Pencil { passes: 1.0, jitter: 0.0, width_var: 0.0, overshoot: 0.0, ..theme.pencil };
-    s.shoot("clean-lines-z1.6", &clean, &[(s.view(size, 1.6), plain(None), 0.0)]);
-    s.shoot("pencil-z1.6", &theme, &[(s.view(size, 1.6), plain(None), 0.0)]);
-
-    crate::chat_shots::run(&mut s, &theme);
-}
-
-/// 一张白板、一张"功能 × 皮肤"矩阵（`kb-app --style-shots <目录>`），和实验室 lab/out/ 的同名截图对照。
-/// 主题只用内置的默认，不读磁盘上的文件，截图可以复现。
-pub fn styles(snap: &Arc<Snapshot>, dir: &Path) {
-    std::fs::create_dir_all(dir).expect("建截图目录");
-    // 皮肤按主题文件里写的顺序排成列（同实验室 Object.keys 的顺序）。
-    let skins: Vec<&str> = kb_theme::EMBEDDED.lines().filter_map(|l| l.strip_prefix("[skin.")?.strip_suffix(']')).collect();
-    let (wall, bounds) = crate::wall::snapshot(&skins);
-    let wall = Arc::new(wall);
-    let (device, queue) = device::headless();
-    let renderer = Renderer::new(&device);
-    let mut s = Shooter { device, queue, renderer, snap, dir };
-    let theme = kb_theme::load(&[]).expect("内置主题有错");
-    s.snap = snap;
-    let v = s.view(SIZES[0], 0.8);
-    s.shoot("default-board", &theme, &[(v, plain(None), 0.0)]);
-    // 矩阵永远是卡片级（同实验室样式墙），镜头框住整张矩阵，留 60 像素边（同 lab/camera.js 的 fit）。
-    let mut card = theme.clone();
-    card.lod.label_to_card = 0.0;
-    card.lod.hysteresis = 0.0;
-    let (w, h, margin) = (1600.0, 1000.0, 60.0);
-    let zoom = ((w - margin * 2.0) / (bounds[2] - bounds[0])).min((h - margin * 2.0) / (bounds[3] - bounds[1]));
-    let mut v = Viewport { pan: [0.0, 0.0], zoom, dpr: 1.0, size: [w, h] };
-    v.center_on([(bounds[0] + bounds[2]) / 2.0, (bounds[1] + bounds[3]) / 2.0]);
-    s.snap = &wall;
-    s.shoot("default-matrix", &card, &[(v, plain(None), 0.0)]);
-}
-
-/// 嵌套空间（`kb-app --map-shots <目录>`，design/space.md）：两种窗口 × 根空间几种缩放（全景、主题展开），
-/// 再进到第一个主题、它的第一个分支、分支里第一个小枢纽各看几种缩放（进出框的相机归界面，这里直接换当前空间），
-/// 一张展开动画一半处的中间帧。
-pub fn map(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
-    std::fs::create_dir_all(dir).expect("建截图目录");
-    let theme = files.load().expect("主题有错");
-    let mut s = Shooter::new(snap, dir);
-    let space = crate::vault::default_space();
-    // 进框的路：根 → 第一个有子项的根空间实例 → 它的第一个有子项的子项 → 再一层。
-    let mut path: Vec<Option<Id>> = vec![None];
-    let has_kids = |id: Id| snap.instances.iter().any(|i| i.parent == Some(id));
-    while path.len() < 4 {
-        let here = *path.last().expect("非空");
-        let Some(next) = snap.instances.iter().find(|i| i.parent == here && has_kids(i.id)) else { break };
-        path.push(Some(next.id));
-    }
-    let half = theme.transition("unfold").ms as f64 / 2000.0;
-    for size in SIZES {
-        for (depth, &here) in path.iter().enumerate() {
-            let zooms: &[f64] = if depth == 0 { &[0.04, 0.12, 0.3, 0.5] } else { &[0.2, 0.45, 0.58, 0.9, 1.6] };
-            for &zoom in zooms {
-                let v = local_view(snap, here, path.get(depth + 1).copied().flatten(), size, zoom);
-                shoot_in(&mut s, &format!("{}x{}-d{depth}-z{zoom}", size.0, size.1), &theme, space, here, &[(v, 0.0)]);
-            }
-        }
-        // 展开动画走到一半：根空间停在路上第一个框的展开门槛下面，放大越过它，取一半处。门槛按白板同一条规则从缓存里算。
-        let open_at = {
-            let mut probe = Board::new(space);
-            probe.frame(snap, &local_view(snap, None, path[1], size, 1.0), None, &theme, &plain(None), 0.0);
-            let sp = &probe.drawn().expect("离屏当场建好缓存").spaces;
-            // 路上第一个框直接在根空间里（比例 1）：短边 × 缩放过 [frame] open（加回差）就摊开。
-            let z = path[1].and_then(|id| sp.at.get(&id)).map_or(space.geometry.slot, |&k| sp.items[k].size);
-            (theme.frame.open + theme.frame.hysteresis) as f64 / z[0].min(z[1])
-        };
-        let (a, b) = (local_view(snap, None, path[1], size, open_at * 0.85), local_view(snap, None, path[1], size, open_at * 1.1));
-        shoot_in(&mut s, &format!("{}x{}-unfold-half", size.0, size.1), &theme, space, None, &[(a, 0.0), (b, 1.0), (b, 1.0 + half)]);
-    }
-}
-
-/// 当前空间 here 里看：给了 at（路上的下一个框）就看它，否则看内容的中心。
-pub fn local_view(snap: &Snapshot, here: Option<Id>, at: Option<Id>, (w, h, dpr): (u32, u32, f64), zoom: f64) -> Viewport {
-    let mut v = Viewport { pan: [0.0, 0.0], zoom, dpr, size: [w as f64, h as f64] };
-    let kids: Vec<[f64; 2]> = snap.instances.iter().filter(|i| i.parent == here).map(|i| i.pos).collect();
-    let n = kids.len().max(1) as f64;
-    let c = kids.iter().fold([0.0, 0.0], |a, p| [a[0] + p[0] / n, a[1] + p[1] / n]);
-    v.center_on(at.and_then(|id| snap.instances.iter().find(|i| i.id == id)).map_or(c, |i| i.pos));
-    v
-}
-
-/// 在当前空间 here 里画一串（视口、时间），存最后一帧。
-pub fn shoot_in(s: &mut Shooter, name: &str, theme: &Theme, space: kb_scene::space::Config, here: Option<Id>, steps: &[(Viewport, f64)]) {
-    let mut board = Board::new(space);
-    let mut list = None;
-    for (view, now) in steps {
-        list = Some(board.frame(s.snap, view, here, theme, &plain(None), *now).list);
-    }
-    let v = steps[steps.len() - 1].0;
-    s.save(name, &list.expect("至少一步"), [v.size[0] as u32, v.size[1] as u32]);
 }

@@ -4,7 +4,6 @@
 
 use std::{
     collections::{HashMap, HashSet},
-    path::Path,
     sync::Arc,
 };
 
@@ -14,9 +13,8 @@ use kb_theme::Theme;
 
 use crate::{
     paint_shots,
-    shots::{SIZES, Shooter, plain},
-    themes::Files,
-};
+    shots::{SIZES, Shooter, plain, Env},
+    };
 
 /// 展开（框里的卡标题看得清）、收起成目录卡、远看。
 const STATES: [(&str, f64); 3] = [("open", 1.25), ("closed", 0.7), ("far", 0.2)];
@@ -53,8 +51,8 @@ fn snapshot(looks: &[Option<&str>]) -> Snapshot {
     snap
 }
 
-pub fn run(files: &Files, dir: &Path) {
-    std::fs::create_dir_all(dir).expect("建截图目录");
+pub fn run(c: &Env) {
+    let (files, dir) = (c.files, c.dir);
     let theme: Theme = files.load().expect("主题有错");
     let names: Vec<Option<&str>> = std::iter::once(None).chain(theme.paint.frames.iter().map(|s| Some(s.as_str()))).collect();
     let snap = Arc::new(snapshot(&names));

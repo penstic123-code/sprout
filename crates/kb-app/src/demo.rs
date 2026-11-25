@@ -88,16 +88,6 @@ fn layout(r: usize, cards: &[Card], cell: [f64; 2]) -> Vec<([f64; 2], Option<usi
     out
 }
 
-/// 把一张卡挪到 pos（截图里造"又改过一次"用）。
-pub fn shift(engine: &Engine, instance: kb_domain::Id, pos: [f64; 2]) {
-    exec(engine, vec![json!({ "name": "move", "args": { "instance": instance, "pos": pos } })]);
-}
-
-/// 以用户身份执行一条命令（截图里造"整理之后、用户确认过"用）。
-pub fn act(engine: &Engine, name: &str, args: Value) {
-    exec(engine, vec![json!({ "name": name, "args": args })]);
-}
-
 fn exec(engine: &Engine, commands: Vec<Value>) -> Vec<Value> {
     if commands.is_empty() {
         return Vec::new();
@@ -201,11 +191,4 @@ pub fn mark(folder: &std::path::Path) {
     let p = folder.join(MARK);
     let _ = std::fs::create_dir_all(p.parent().expect("有上级目录"));
     let _ = std::fs::write(p, VERSION.to_string());
-}
-
-/// 截图用：往白板上放几张草稿（整理会话的素材）。和演示笔记一样在开窗口之前写，所以也放在这里。
-pub fn drafts(engine: &Engine, titles: &[&str]) {
-    for t in titles {
-        exec(engine, vec![json!({ "name": "create", "args": { "title": t } }), json!({ "name": "place", "args": { "node": "$0", "region": "main", "pos": [0, 0] } })]);
-    }
 }

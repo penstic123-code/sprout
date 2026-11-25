@@ -10,13 +10,12 @@ use kb_theme::Theme;
 
 use crate::{
     crumbs::{self, Crumbs},
-    shots::{SIZES, Shooter, plain},
+    shots::{SIZES, Shooter, plain, Env},
     stage::Stage,
-    themes::Files,
-};
+    };
 
-pub fn run(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
-    std::fs::create_dir_all(dir).expect("建截图目录");
+pub fn run(c: &Env) {
+    let (snap, files, dir) = (&c.snap, c.files, c.dir);
     let theme = files.load().expect("主题有错");
     let space = crate::vault::default_space();
     let cull = Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: space }.run());

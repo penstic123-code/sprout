@@ -2,21 +2,20 @@
 //! 两种窗口，每种：框视图；根空间的树状图（看得清的一块、整棵放满）；在树状图里双击第一个框飞进去（飞到一半、到了换成里面的树状图）。
 //! 排布走 tree_view.rs 同一条路，相机走 camera.rs 同一条路（带树状图的位置），画面走白板同一个通道（Ui.focus）；聊天栏和工具条不画。
 
-use std::{path::Path, sync::Arc, time::Duration};
+use std::{sync::Arc, time::Duration};
 
-use kb_domain::{Id, Snapshot};
+use kb_domain::{Id};
 use kb_scene::{Board, DrawList, Viewport, cull::{Cull, Job}, ui::Ui};
 use kb_theme::Theme;
 
 use crate::{
-    shots::{SIZES, Shooter, plain},
+    shots::{SIZES, Shooter, plain, Env},
     stage::Stage,
-    themes::Files,
     tree_view::TreeView,
 };
 
-pub fn run(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
-    std::fs::create_dir_all(dir).expect("建截图目录");
+pub fn run(c: &Env) {
+    let (snap, files, dir) = (&c.snap, c.files, c.dir);
     let theme = files.load().expect("主题有错");
     let space = crate::vault::default_space();
     let cull = Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: space }.run());
