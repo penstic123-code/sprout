@@ -78,6 +78,8 @@ pub fn parse(text: &str, stem: &str) -> Result<Note, String> {
             }
             "merged_into" | "superseded_by" => target = Some(id_of(v)?),
             "title" if !v.is_empty() => title = serde_json::from_str(v).unwrap_or_else(|_| v.to_string()),
+            // `aliases:` 后面没有内联值时，续行里的 `- 甲` 是它的条目（Obsidian 的多行写法），别的续行不算。
+            "aliases" if raw.lines().next().unwrap_or("").trim().is_empty() =>aliases = raw.lines().filter_map(|l| l.trim().strip_prefix("- ")).map(|a| a.trim().trim_matches(|c| c == '"' || c == '\'').to_string()).collect(),
             // 写出的是 JSON 数组；手写的 `[甲, 乙]` 也认（Obsidian 的写法）。
             "aliases" => aliases = serde_json::from_str(v).unwrap_or_else(|_| v.trim_matches(|c| c == '[' || c == ']').split(',').map(|a| a.trim().trim_matches('"').to_string()).filter(|a| !a.is_empty()).collect()),
             // 关系只在 relations: 下面认，属性续行里长得像的行不算。

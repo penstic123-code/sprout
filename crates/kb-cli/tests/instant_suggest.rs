@@ -42,7 +42,12 @@ fn chat_created_cards_get_instant_suggestions_capped_undoable_and_rejections_sti
     let settings = Settings::load(Some(&dir)).unwrap();
     assert_eq!(settings.ai.instant_suggest, 3);
     let script = vec![
-        vec![text("建两张卡。"), call("a", "create", json!({ "title": "新A", "body": "x" })), call("b", "create", json!({ "title": "新B", "body": "y" }))],
+        vec![
+            text("建两张卡。"),
+            call("a", "create", json!({ "title": "新A", "body": "x" })),
+            // 第二张在 batch 里建（同一批里的 create 也算）。
+            call("b", "batch", json!({ "commands": [{ "name": "create", "args": { "title": "新B", "body": "y" } }] })),
+        ],
         vec![text("好了。")],
     ];
     let chat = Chat::new(engine.clone(), Arc::new(Fake::new(script)), &settings).unwrap();

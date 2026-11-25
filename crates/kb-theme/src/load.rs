@@ -10,6 +10,9 @@ use crate::{NodePatch, Theme};
 /// 编进程序的默认主题，用户文件都是盖在它上面的覆盖。
 pub const EMBEDDED: &str = include_str!("../../../assets/theme/default.toml");
 
+/// 画笔、色板的名单在命令层默认设置的 `[draw]`（功能名单，AI 命令和工具条共用的唯一来源）。
+const DRAW: &str = include_str!("../../../assets/commands/defaults.toml");
+
 /// 内置风格（assets/theme/styles/）：每份只写和 default 不同的部分。实验室的风格清单在 lab/styles.js，两边同一组文件。
 pub const STYLES: [(&str, &str); 3] = [
     ("blueprint", include_str!("../../../assets/theme/styles/blueprint.toml")),
@@ -56,6 +59,9 @@ pub fn from_layers(layers: &[&str]) -> Result<Theme, String> {
     resolve(&mut value, &tokens)?;
     let mut theme: Theme = value.try_into().map_err(|e: toml::de::Error| e.to_string())?;
     theme.tokens = tokens;
+    let names = |k: &str| -> Vec<String> { DRAW.parse::<Table>().expect("命令默认设置")["draw"][k].as_array().expect("[draw] 名单").iter().map(|n| n.as_str().expect("名字").to_string()).collect() };
+    theme.stroke.brushes = names("brushes");
+    theme.stroke.colors = ["ink".to_string()].into_iter().chain(names("colors")).collect();
     // 功能的小图标并进它的 card 覆盖（最后一层功能字段，盖在皮肤上）：画的时候和别的样式字段走同一条路。
     for (name, kind) in &mut theme.kind {
         let Some(d) = kind.doodle.clone() else { continue };
@@ -74,6 +80,9 @@ pub fn from_layers(layers: &[&str]) -> Result<Theme, String> {
     let missing = theme.stroke.brushes.iter().map(String::as_str).chain(theme.deco.values().map(|d| d.brush.as_str())).chain(["pen"]).find(|b| !theme.brush.contains_key(*b)).map(str::to_string);
     if let Some(b) = missing {
         return Err(format!("画笔 {b} 不存在"));
+    }
+    if let Some(c) = theme.stroke.colors.iter().find(|c| *c != "ink" && !theme.palette.contains_key(*c)) {
+        return Err(format!("色板 {c} 不存在"));
     }
     if let Some(d) = theme.stroke.decos.iter().find(|d| !theme.deco.contains_key(d.as_str())) {
         return Err(format!("贴纸 {d} 不存在"));

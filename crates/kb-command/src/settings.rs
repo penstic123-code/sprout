@@ -14,6 +14,14 @@ pub struct Settings {
     pub topic: TopicSettings,
     /// 存好的属性查询（design/properties.md），`query { view }` 按名字取；"今天"是其中的 `today`。
     pub views: HashMap<String, crate::query::Query>,
+    pub draw: DrawSettings,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct DrawSettings {
+    /// 画笔名、色板名的名单（命令说明的枚举；kb-theme 核对主题里都有）。
+    pub brushes: Vec<String>,
+    pub colors: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
