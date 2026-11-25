@@ -6,9 +6,9 @@ use std::sync::{atomic::AtomicBool, Arc};
 
 mod common;
 
-use kb_ai::{providers::{call, text, Fake}, Chat, Settings, Status};
+use kb_ai::{providers::{call, text, Fake}, Chat, ModelError, ModelEvent, ModelProvider, Settings, Status, Stop, TurnRequest};
 use kb_command::{Ctx, Engine};
-use kb_domain::{Actor, Block, Change, RelationKind, Status as NodeStatus};
+use kb_domain::{Actor, Block, Change, RelationKind, Role, Status as NodeStatus};
 use kb_store::Vault;
 use serde_json::json;
 
@@ -62,5 +62,87 @@ fn ai_turn_builds_cards_and_every_step_undoes() {
     let snap = engine.store().snapshot();
     assert!(snap.nodes.is_empty() && snap.instances.is_empty() && snap.regions.is_empty());
     drop((chat, engine));
+    common::remove(dir);
+}
+
+/// 记下每次请求的系统提示和历史，再交给假模型。
+struct Rec {
+    inner: Fake,
+    seen: std::sync::Mutex<Vec<(String, Vec<(Role, Vec<Block>)>)>>,
+}
+
+impl ModelProvider for Rec {
+    fn name(&self) -> &str {
+        "fake"
+    }
+
+    fn stream(&self, req: &TurnRequest, cancel: &AtomicBool, emit: &mut dyn FnMut(ModelEvent)) -> Result<Stop, ModelError> {
+        self.seen.lock().unwrap().push((req.system.clone(), req.history.clone()));
+        self.inner.stream(req, cancel, emit)
+    }
+}
+
+fn think(sig: &str) -> ModelEvent {
+    ModelEvent::Block(Block::Thinking { raw: json!({ "type": "thinking", "thinking": "", "signature": sig }).to_string() })
+}
+
+/// 请求的前缀只往后长（design/tokens.md 第 1 节）：提示缓存按前缀命中，保留思考的签名也绑着前缀。
+/// 检查：system 不变；每次请求的历史以上一次的开头；白板概要只在用户发话时附，第一次完整、之后只发变化、没变化不附；
+/// 滑动窗口挪过之后，本轮之前的思考块全部去掉、本轮的照常回传。
+#[test]
+fn request_prefix_only_grows() {
+    let dir = common::temp("chat_prefix");
+    let engine = Arc::new(Engine::new(Arc::new(Vault::open(&dir).unwrap()), kb_command::Settings::load(None).unwrap()));
+    let titles = ["甲", "乙", "丙", "丁"];
+    let mut first: Vec<ModelEvent> = vec![think("s1")];
+    for (i, t) in titles.iter().enumerate() {
+        first.push(call(&format!("c{i}"), "create", json!({ "title": t, "body": "卡" })));
+        first.push(call(&format!("p{i}"), "place", json!({ "node": t, "region": "板", "pos": [i as f64 * 200.0, 0.0] })));
+    }
+    let script = vec![
+        first,
+        vec![think("s2"), text("建好了。")],
+        vec![text("看到了。")],
+        vec![think("s3"), call("c9", "create", json!({ "title": "戊", "body": "卡" })), call("p9", "place", json!({ "node": "戊", "region": "板", "pos": [0.0, 300.0] }))],
+        vec![text("加了一张。")],
+        vec![think("s6"), text("看到变化了。")],
+        vec![think("s4"), call("c10", "create", json!({ "title": "己", "body": "不摆" }))],
+        vec![think("s5"), text("好。")],
+    ];
+    let rec = Arc::new(Rec { inner: Fake::new(script), seen: Default::default() });
+    let settings = Settings::load(Some(&dir)).unwrap();
+    let chat = Chat::with(engine.clone(), rec.clone(), settings.ai.clone(), "静态提示", "chat").unwrap();
+    let session = chat.new_session("前缀").unwrap();
+    let no = AtomicBool::new(false);
+    assert_eq!(chat.run(session, None, "建四张卡", &no, &mut |_| {}), Status::Finished);
+    let board = engine.store().snapshot().region_named("板").unwrap().id;
+    for say in ["看看白板", "再加一张", "现在呢"] {
+        assert_eq!(chat.run(session, Some(board), say, &no, &mut |_| {}), Status::Finished);
+    }
+    let seen = rec.seen.lock().unwrap().clone();
+    assert_eq!(seen.len(), 6);
+    assert!(seen.iter().all(|(system, _)| system == "静态提示"));
+    for w in seen.windows(2) {
+        assert_eq!(w[1].1[..w[0].1.len()], w[0].1[..], "前缀变了");
+    }
+    // 每句用户发话附的概要：没有白板时完整的；换到"板"完整的；没变化不附；加了一张只发变化。
+    let msgs = engine.store().messages(session).unwrap();
+    let context: Vec<Option<String>> = msgs.iter().filter(|m| m.role == Role::User && m.blocks.iter().any(|b| matches!(b, Block::Text { .. }))).map(|m| m.blocks.iter().find_map(|b| if let Block::Context { text } = b { Some(text.clone()) } else { None })).collect();
+    let head = |c: &Option<String>| c.as_deref().and_then(|t| t.lines().next()).map(String::from);
+    assert_eq!(context.iter().map(head).collect::<Vec<_>>(), [Some("白板（完整）".into()), Some("白板（完整）".into()), None, Some("白板变化".into())]);
+    assert!(context[3].as_deref().unwrap().contains("+ - ") && context[3].as_deref().unwrap().contains("「戊」"));
+
+    // 窗口只留最近 4 条：挪过以后本轮之前的思考块去掉，本轮第一步的思考块在第二次请求里原样带回。
+    let mut ai = settings.ai.clone();
+    ai.history_messages = 4;
+    let short = Chat::with(engine.clone(), rec.clone(), ai, "静态提示", "chat").unwrap();
+    assert_eq!(short.run(session, Some(board), "建一张不摆的", &no, &mut |_| {}), Status::Finished);
+    let seen = rec.seen.lock().unwrap().clone();
+    let (a, b) = (&seen[6].1, &seen[7].1);
+    assert_eq!(b[..a.len()], a[..]);
+    let prompt = b.iter().rposition(|(r, bs)| *r == Role::User && !bs.iter().any(|x| matches!(x, Block::ToolResult { .. }))).unwrap();
+    assert!(prompt > 0 && b[..prompt].iter().flat_map(|(_, bs)| bs).all(|x| !matches!(x, Block::Thinking { .. })));
+    assert!(b[prompt..].iter().flat_map(|(_, bs)| bs).any(|x| matches!(x, Block::Thinking { raw } if raw.contains("s4"))));
+    drop((chat, short, engine));
     common::remove(dir);
 }

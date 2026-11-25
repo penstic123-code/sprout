@@ -21,10 +21,12 @@ mod recover;
 mod schema;
 mod settings;
 mod sql_state;
+mod usage;
 mod vault;
 mod watch;
 
 pub use core::{Core, Step};
 pub use feed::Feed;
 pub use recover::Recovery;
+pub use usage::UsageSum;
 pub use vault::Vault;

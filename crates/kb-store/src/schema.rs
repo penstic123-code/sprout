@@ -12,13 +12,15 @@ use crate::err::{fail, Res};
 /// 每组表一个版本键，各丢各的：版本不符就丢掉那组表，之后的重建（Core::rebuild）或重算填回来。
 /// 向量算一次要调模型，所以单独一把键，不跟着可以便宜重建的索引表丢。
 /// (meta 键, 版本, 丢表语句)。
-const VERSIONS: [(&str, i64, &str); 3] = [
+const VERSIONS: [(&str, i64, &str); 4] = [
     // 2：node_index 加 stamp 列（按戳增量索引）。4：fts 改成单字加相邻双字一起索引。6：英文数字和汉字相连时先隔开再分词。
     ("derived", 6, "DROP TABLE IF EXISTS node_index; DROP TABLE IF EXISTS edge_index; DROP TABLE IF EXISTS fts;"),
     // embedding 表的结构。换模型不丢表（embedding::put 只删别的模型的行）。
     ("embedding", EMBEDDING_VERSION, "DROP TABLE IF EXISTS embedding;"),
     // 2：哈希从 DefaultHasher 换成 fnv64，旧行对不上了（更早加过 id 列，也是丢表）。旧行不回填（演示库）。
     ("declined", 2, "DROP TABLE IF EXISTS declined;"),
+    // 模型用量（design/tokens.md 第 7 节）。1：新表。
+    ("ai_usage", 1, "DROP TABLE IF EXISTS ai_usage;"),
 ];
 const EMBEDDING_VERSION: i64 = 1;
 
@@ -87,5 +89,9 @@ CREATE INDEX IF NOT EXISTS edge_index_ty ON edge_index(ty);
 -- fts 的 rowid 和 node_index 的 rowid 相同：按 rowid 删，不用扫全表（id 列不建索引）。
 CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(id UNINDEXED, title, body);
 -- 向量：一个块一行（design/retrieval.md）。
+-- 模型用量：一次请求一行（usage.rs），不进操作日志，不可重建。at 是 UTC 文本（datetime('now')）。
+CREATE TABLE IF NOT EXISTS ai_usage(at TEXT NOT NULL, session TEXT NOT NULL, task TEXT NOT NULL, model TEXT NOT NULL,
+    input INTEGER NOT NULL, cache_write INTEGER NOT NULL, cache_read INTEGER NOT NULL, output INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS ai_usage_at ON ai_usage(at);
 CREATE TABLE IF NOT EXISTS embedding(node_id TEXT NOT NULL, block INTEGER NOT NULL, hash TEXT NOT NULL, model TEXT NOT NULL, dim INTEGER NOT NULL, vec BLOB NOT NULL, PRIMARY KEY(node_id, block));
 ";

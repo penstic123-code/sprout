@@ -4,7 +4,7 @@ use std::{fmt, sync::Arc};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{recall::Review, retrieval::text_hits, Change, Hit, Id, Message, SearchMode, Session, Snapshot};
+use crate::{recall::Review, retrieval::text_hits, Change, Hit, Id, Message, SearchMode, Session, Snapshot, Usage};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -87,4 +87,6 @@ pub trait Store: Send + Sync {
     fn messages(&self, session: Id) -> Result<Vec<Message>, StoreError>;
     /// 每张复习过的卡最新的一次复习（= 它现在的记忆状态，recall.rs）。和会话一样不进快照，按需读。
     fn last_reviews(&self) -> Result<Vec<Review>, StoreError>;
+    /// 记一次模型请求的用量（design/tokens.md 第 7 节）：由写入线程落盘，不进操作日志。
+    fn add_usage(&self, usage: Usage) -> Result<(), StoreError>;
 }

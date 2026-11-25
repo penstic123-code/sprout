@@ -17,6 +17,11 @@ instant_suggest = 3
 # 当场建议的相似度（余弦）下限，也就是写进关系的把握；和检索扩展的 suggested_min_confidence 各管各的。
 instant_suggest_min = 0.7
 
+# 提示缓存（design/tokens.md 第 1 节）：工具表 + 系统提示一个断点，对话一个自动断点。
+[ai.cache]
+# 缓存多久："5m"（默认，一轮工具循环里每次请求都续上）或 "1h"（写入贵一倍，用户常隔 5 到 60 分钟才回话时才划算）。
+ttl = "5m"
+
 [model.claude]
 model = "claude-opus-5-5"
 # 设置面板里可选的模型。
@@ -37,6 +42,14 @@ effort = "medium"
 fallbacks = true
 
 [model.fake]
+
+# 用量汇总（kb <库> usage，design/tokens.md 第 7 节）折算"等价全价输入"用的倍率，相对全价输入。
+# 价格出处：官方 prompt-caching 文档（2026-11-25）。写入缓存 5 分钟档 1.25 倍（[ai.cache] 换成 1h 时改成 2.0）。
+[usage]
+write_rate = 1.25
+# 读取缓存默认 0.1 倍；下面列出不同的模型。
+read_rate = 0.1
+read_rates = { "claude-opus-5-5" = 0.05, "claude-sonnet-5-5" = 0.05, "claude-fable-5-2" = 0.025 }
 
 # 每日整理（organize.md）：没有界面的会话，用同一套工具整理草稿。
 [organize]

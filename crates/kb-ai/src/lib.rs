@@ -4,6 +4,7 @@
 //! 用法：`Settings::load(Some(vault))` -> `providers::make(&settings.ai.provider, &settings)` -> `Chat::new` -> `Chat::start`，
 //! 然后读 `TurnHandle::events`（最后一个事件一定是 `Done(Status)`）。
 
+mod board_context;
 mod event;
 pub mod instant_suggest;
 mod organize;
@@ -26,5 +27,5 @@ pub use organize_waiting::{waiting, Waiting};
 pub use organize_due::{due, last_run, mark_run};
 pub use pivot_map::{affinity, build as pivot_map, PivotMap};
 pub use session::{Chat, TurnHandle};
-pub use settings::{OrganizeSettings, PivotSettings, Settings};
+pub use settings::{OrganizeSettings, PivotSettings, Settings, UsageSettings};
 pub use tools::EMBED;
