@@ -1,0 +1,231 @@
+自动生成，勿手改（scripts/gen-system-map.ps1）。谁是唯一主人、怎么裁决，见手写的 docs/ownership.md。
+
+# 系统图
+
+## 1. crate 依赖
+
+怎么生成的：读每个 `crates/*/Cargo.toml` 的 `[dependencies]` 段里以 `kb-` 开头的行；dev-dependencies 不算。
+
+| crate | 依赖 | 被谁依赖 |
+|---|---|---|
+| `kb-ai` | kb-command、kb-domain、kb-graph、kb-settings | kb-app、kb-cli |
+| `kb-app` | kb-ai、kb-command、kb-domain、kb-layout、kb-motion、kb-render、kb-retrieval、kb-scene、kb-settings、kb-store、kb-theme、kb-ui | — |
+| `kb-cli` | kb-ai、kb-command、kb-domain、kb-graph、kb-retrieval、kb-store | — |
+| `kb-command` | kb-domain、kb-layout、kb-settings | kb-ai、kb-app、kb-cli、kb-mcp |
+| `kb-domain` | — | kb-ai、kb-app、kb-cli、kb-command、kb-graph、kb-layout、kb-mcp、kb-retrieval、kb-scene、kb-store |
+| `kb-graph` | kb-domain | kb-ai、kb-cli |
+| `kb-layout` | kb-domain | kb-app、kb-command、kb-scene |
+| `kb-mcp` | kb-command、kb-domain、kb-retrieval、kb-store | — |
+| `kb-motion` | kb-theme | kb-app、kb-scene、kb-ui |
+| `kb-render` | kb-scene | kb-app |
+| `kb-retrieval` | kb-domain、kb-settings | kb-app、kb-cli、kb-mcp |
+| `kb-scene` | kb-domain、kb-layout、kb-motion、kb-theme | kb-app、kb-render、kb-ui |
+| `kb-settings` | — | kb-ai、kb-app、kb-command、kb-retrieval、kb-store、kb-theme |
+| `kb-store` | kb-domain、kb-settings | kb-app、kb-cli、kb-mcp |
+| `kb-theme` | kb-settings | kb-app、kb-motion、kb-scene、kb-ui |
+| `kb-ui` | kb-motion、kb-scene、kb-theme | kb-app |
+
+```mermaid
+graph BT
+  kb_ai[kb-ai] --> kb_command[kb-command]
+  kb_ai[kb-ai] --> kb_domain[kb-domain]
+  kb_ai[kb-ai] --> kb_graph[kb-graph]
+  kb_ai[kb-ai] --> kb_settings[kb-settings]
+  kb_app[kb-app] --> kb_ai[kb-ai]
+  kb_app[kb-app] --> kb_command[kb-command]
+  kb_app[kb-app] --> kb_domain[kb-domain]
+  kb_app[kb-app] --> kb_layout[kb-layout]
+  kb_app[kb-app] --> kb_motion[kb-motion]
+  kb_app[kb-app] --> kb_render[kb-render]
+  kb_app[kb-app] --> kb_retrieval[kb-retrieval]
+  kb_app[kb-app] --> kb_scene[kb-scene]
+  kb_app[kb-app] --> kb_settings[kb-settings]
+  kb_app[kb-app] --> kb_store[kb-store]
+  kb_app[kb-app] --> kb_theme[kb-theme]
+  kb_app[kb-app] --> kb_ui[kb-ui]
+  kb_cli[kb-cli] --> kb_ai[kb-ai]
+  kb_cli[kb-cli] --> kb_command[kb-command]
+  kb_cli[kb-cli] --> kb_domain[kb-domain]
+  kb_cli[kb-cli] --> kb_graph[kb-graph]
+  kb_cli[kb-cli] --> kb_retrieval[kb-retrieval]
+  kb_cli[kb-cli] --> kb_store[kb-store]
+  kb_command[kb-command] --> kb_domain[kb-domain]
+  kb_command[kb-command] --> kb_layout[kb-layout]
+  kb_command[kb-command] --> kb_settings[kb-settings]
+  kb_graph[kb-graph] --> kb_domain[kb-domain]
+  kb_layout[kb-layout] --> kb_domain[kb-domain]
+  kb_mcp[kb-mcp] --> kb_command[kb-command]
+  kb_mcp[kb-mcp] --> kb_domain[kb-domain]
+  kb_mcp[kb-mcp] --> kb_retrieval[kb-retrieval]
+  kb_mcp[kb-mcp] --> kb_store[kb-store]
+  kb_motion[kb-motion] --> kb_theme[kb-theme]
+  kb_render[kb-render] --> kb_scene[kb-scene]
+  kb_retrieval[kb-retrieval] --> kb_domain[kb-domain]
+  kb_retrieval[kb-retrieval] --> kb_settings[kb-settings]
+  kb_scene[kb-scene] --> kb_domain[kb-domain]
+  kb_scene[kb-scene] --> kb_layout[kb-layout]
+  kb_scene[kb-scene] --> kb_motion[kb-motion]
+  kb_scene[kb-scene] --> kb_theme[kb-theme]
+  kb_store[kb-store] --> kb_domain[kb-domain]
+  kb_store[kb-store] --> kb_settings[kb-settings]
+  kb_theme[kb-theme] --> kb_settings[kb-settings]
+  kb_ui[kb-ui] --> kb_motion[kb-motion]
+  kb_ui[kb-ui] --> kb_scene[kb-scene]
+  kb_ui[kb-ui] --> kb_theme[kb-theme]
+```
+
+## 2. Change 变体 → 谁构造
+
+怎么生成的：变体取 `kb-domain/src/change.rs` 的 `pub enum Change`。在 `kb-command/src` 里找 `Change::<变体> {` 出现在构造位置的行：
+排除模式匹配（`let` / `if let` 紧跟、`matches!(` 里、同一行 `=>` 左边、行首 `|` 的分支）。`commands/` 下的文件换成命令名；
+辅助文件（如 `notes.rs`、`nest.rs`）单列，后面括号里是引用它（`<文件名>::`）的文件。其他 crate 不扫：那里只读 Change，写入一律经命令层（check-rules R4）。
+
+| 变体 | 命令（直接构造） | 辅助文件（括号里是引用它的文件，未必都走到构造那一支） |
+|---|---|---|
+| `Note` | batch、connect、create、merge、patch、propose_topic、set_property、suggest、supersede | `nest.rs`（lib.rs、settle）、`notes.rs`（bend、confirm_relation、connect、draw、merge、nest.rs、patch、place、propose_topic、query.rs、read、reject_relation、review、set_property、suggest、supersede） |
+| `Instance` | batch、merge、move、place、propose_topic、style | `nest.rs`（lib.rs、settle） |
+| `Region` | batch、place、style | — |
+| `Session` | batch、chat_session | — |
+| `Message` | accept、batch、chat_append、decline | — |
+| `Component` | update_progress、update_relation_board | `nest.rs`（lib.rs、settle） |
+| `Stroke` | draw、erase | `nest.rs`（lib.rs、settle） |
+| `Review` | batch、review | — |
+| `Bend` | batch、bend | — |
+
+## 3. 命令注册表
+
+怎么生成的：`kb-command/src/commands/mod.rs` 的 `ALL` 表逐项取 `&模块::类型`，到 `commands/<模块>.rs` 读 `fn name` 返回的字符串和 `fn traits` 里写成 `true` 的标记（没写 `fn traits` 就是全空）。最后一列来自第 2 段，只算直接构造。
+
+| 命令 | 文件 | raw | reads_store | user_only | compound | 直接构造的 Change |
+|---|---|---|---|---|---|---|
+| `create` | `kb-command/commands/create.rs` |  |  |  |  | Note |
+| `patch` | `kb-command/commands/patch.rs` |  |  |  |  | Note |
+| `place` | `kb-command/commands/place.rs` |  |  |  |  | Instance、Region |
+| `move` | `kb-command/commands/move_.rs` |  |  |  |  | Instance |
+| `connect` | `kb-command/commands/connect.rs` |  |  |  |  | Note |
+| `read` | `kb-command/commands/read.rs` |  |  |  |  | — |
+| `read_canvas` | `kb-command/commands/read_canvas.rs` |  | 是 |  |  | — |
+| `read_component` | `kb-command/commands/read_component.rs` |  | 是 |  |  | — |
+| `search` | `kb-command/commands/search.rs` |  | 是 |  |  | — |
+| `style` | `kb-command/commands/style.rs` |  |  |  |  | Instance、Region |
+| `bend` | `kb-command/commands/bend.rs` |  |  |  |  | Bend |
+| `list` | `kb-command/commands/list.rs` |  |  |  |  | — |
+| `query` | `kb-command/commands/query.rs` |  |  |  |  | — |
+| `set_property` | `kb-command/commands/set_property.rs` |  |  |  |  | Note |
+| `suggest` | `kb-command/commands/suggest.rs` |  |  |  |  | Note |
+| `confirm_relation` | `kb-command/commands/confirm_relation.rs` |  |  | 是 |  | — |
+| `reject_relation` | `kb-command/commands/reject_relation.rs` |  |  | 是 |  | — |
+| `update_progress` | `kb-command/commands/update_progress.rs` |  |  |  |  | Component |
+| `review` | `kb-command/commands/review.rs` |  | 是 | 是 |  | Review |
+| `review_queue` | `kb-command/commands/review_queue.rs` |  | 是 |  |  | — |
+| `update_relation_board` | `kb-command/commands/update_relation_board.rs` |  |  |  |  | Component |
+| `draw` | `kb-command/commands/draw.rs` |  |  |  |  | Stroke |
+| `erase` | `kb-command/commands/erase.rs` |  |  |  |  | Stroke |
+| `merge` | `kb-command/commands/merge.rs` |  |  |  |  | Instance、Note |
+| `supersede` | `kb-command/commands/supersede.rs` |  |  |  |  | Note |
+| `propose_topic` | `kb-command/commands/propose_topic.rs` |  |  |  |  | Instance、Note |
+| `accept` | `kb-command/commands/accept.rs` |  | 是 | 是 |  | Message |
+| `decline` | `kb-command/commands/decline.rs` |  | 是 | 是 |  | Message |
+| `settle` | `kb-command/commands/settle.rs` | 是 |  |  |  | — |
+| `batch` | `kb-command/commands/batch.rs` |  |  |  | 是 | Bend、Instance、Message、Note、Region、Review、Session |
+| `undo` | `kb-command/commands/undo.rs` | 是 |  | 是 |  | — |
+| `redo` | `kb-command/commands/redo.rs` | 是 |  | 是 |  | — |
+| `chat_session` | `kb-command/commands/chat_session.rs` |  |  |  |  | Session |
+| `chat_append` | `kb-command/commands/chat_append.rs` |  | 是 |  |  | Message |
+
+## 4. SQLite 表 → 谁写、谁读
+
+怎么生成的：表名取 `kb-store/src` 里的 `CREATE [VIRTUAL] TABLE`。写 = 大写的 `INSERT … INTO` / `REPLACE INTO` / `UPDATE` / `DELETE FROM` / `DROP TABLE` 后跟表名；读 = `FROM` / `JOIN` 后跟表名（`DELETE FROM` 不算读）。
+扫全部 crate 的 src，只认已知表名。拼出来的表名（`format!` 里的 `{…}`）认不出，列在表后。哪条线程执行这些语句见 docs/ownership.md。
+
+| 表 | 写 | 读 |
+|---|---|---|
+| `bend` | kb-store/persist.rs | kb-store/board_state.rs |
+| `block` | kb-store/persist.rs | kb-store/chat_state.rs |
+| `component` | kb-store/persist.rs | kb-store/board_state.rs |
+| `declined` | kb-store/core/external.rs、kb-store/schema.rs | kb-store/core/external.rs、kb-store/schema.rs |
+| `edge_index` | kb-store/index.rs、kb-store/schema.rs | — |
+| `embedding` | kb-store/embedding.rs、kb-store/schema.rs | kb-store/embedding.rs |
+| `fts` | kb-store/index.rs、kb-store/schema.rs | kb-store/index.rs |
+| `instance` | kb-store/persist.rs | kb-store/sql_state.rs |
+| `message` | kb-store/persist.rs | kb-store/chat_state.rs |
+| `meta` | kb-store/core.rs、kb-store/op_log.rs、kb-store/recover.rs、kb-store/schema.rs | kb-store/core.rs、kb-store/op_log.rs、kb-store/recover.rs、kb-store/schema.rs |
+| `node_index` | kb-store/index.rs、kb-store/schema.rs | kb-store/index.rs |
+| `op_archive` | kb-store/op_log.rs | kb-store/op_log.rs |
+| `op_log` | kb-store/op_log.rs | kb-store/op_log.rs |
+| `region` | kb-store/persist.rs | kb-store/sql_state.rs |
+| `review` | kb-store/persist.rs | kb-store/recall_state.rs |
+| `session` | kb-store/persist.rs | kb-store/chat_state.rs |
+| `stroke` | kb-store/persist.rs | kb-store/board_state.rs |
+
+拼出来的表名：`kb-store/op_log.rs:65`、`kb-store/persist.rs:62`。
+
+## 5. 主题段 → 谁读
+
+怎么生成的：段取 `assets/theme/default.toml` 的 `[段]`，按顶层名归组（`[ui.button]` 归 `ui`）。读者 = src 里出现 `<名字含 theme 的变量>.<段>` 的文件，
+加上方法：`ui_style` → ui，`component_style` → component，`transition` → motion，`kind_name` → kind，`look` → node、kind、skin、state、status。
+变量不叫 theme 的（如 `t.look(`）认不出；主题文件之间的 `$token` 引用不算。
+
+| 段 | `[段]` 个数 | 读的文件 |
+|---|---|---|
+| `tokens` | 1 | kb-theme/load.rs |
+| `global` | 1 | kb-app/chat/view.rs、kb-app/crumbs.rs、kb-app/proposal_bar.rs、kb-scene/board.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs、kb-scene/frame.rs、kb-scene/miniature.rs、kb-ui/paint.rs、kb-ui/ui.rs、kb-ui/widgets/chat_list.rs、kb-ui/widgets/link_preview.rs |
+| `view` | 1 | kb-app/bench.rs、kb-app/chat/preview.rs、kb-app/frame.rs、kb-app/window.rs |
+| `lod` | 1 | kb-app/chat/preview.rs、kb-app/shots.rs、kb-app/ui_shots.rs、kb-app/window.rs、kb-scene/board.rs、kb-scene/frame.rs |
+| `pencil` | 2 | kb-app/shots.rs、kb-scene/board.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs、kb-scene/frame.rs、kb-scene/ink/mod.rs、kb-scene/ink/paint.rs、kb-scene/miniature.rs、kb-scene/proposal.rs、kb-ui/paint.rs、kb-ui/widgets/chat_list.rs |
+| `motion` | 2 | kb-app/camera.rs、kb-app/p6_shots.rs、kb-app/shots.rs、kb-app/ui_shots.rs、kb-scene/board.rs、kb-ui/ui.rs、kb-ui/widgets/chat_list.rs |
+| `camera` | 1 | kb-app/camera.rs |
+| `state` | 3 | kb-scene/board.rs、kb-scene/components/relation_board.rs、kb-scene/looks.rs、kb-scene/miniature.rs |
+| `node` | 2 | kb-scene/components/relation_board.rs、kb-scene/looks.rs、kb-scene/miniature.rs、kb-scene/space.rs |
+| `skin` | 12 | kb-scene/components/relation_board.rs、kb-scene/looks.rs、kb-scene/miniature.rs、kb-theme/load.rs |
+| `skin_alias` | 1 | （没认出） |
+| `kind` | 13 | kb-scene/board.rs、kb-scene/components/relation_board.rs、kb-scene/looks.rs、kb-scene/miniature.rs、kb-theme/load.rs |
+| `palette` | 7 | kb-app/ink_bar.rs、kb-app/paint_bar.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |
+| `paint` | 1 | kb-app/paint_bar.rs、kb-scene/miniature.rs、kb-theme/load.rs |
+| `layout` | 1 | kb-app/spotlight.rs、kb-app/window.rs |
+| `tree` | 1 | kb-scene/basis.rs、kb-scene/space.rs |
+| `edge` | 14 | kb-app/note_edit.rs、kb-app/spotlight.rs、kb-app/tree_view.rs、kb-scene/basis.rs、kb-scene/board.rs、kb-scene/components/relation_board.rs、kb-scene/space.rs |
+| `component` | 7 | kb-app/chat/view.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs |
+| `stroke` | 3 | kb-app/brush_shots.rs、kb-app/ink_bar.rs、kb-app/p5b_shots.rs、kb-app/sketch.rs、kb-scene/board.rs、kb-scene/ink/mod.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |
+| `brush` | 7 | kb-app/ink_bar.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |
+| `deco` | 9 | kb-app/ink_bar.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |
+| `status` | 3 | kb-scene/components/relation_board.rs、kb-scene/looks.rs、kb-scene/miniature.rs |
+| `ui` | 73 | kb-app/board_bar.rs、kb-app/chat/input.rs、kb-app/chat/mod.rs、kb-app/chat/view.rs、kb-app/crumbs.rs、kb-app/edge_bar.rs、kb-app/egui_layer.rs、kb-app/frame.rs、kb-app/ink_bar.rs、kb-app/paint_bar.rs、kb-app/proposal_bar.rs、kb-app/window.rs、kb-ui/paint.rs、kb-ui/ui.rs、kb-ui/widgets/chat_list.rs、kb-ui/widgets/divider.rs、kb-ui/widgets/glyph.rs、kb-ui/widgets/link_preview.rs、kb-ui/widgets/list.rs、kb-ui/widgets/menu.rs、kb-ui/widgets/panel.rs、kb-ui/widgets/slider.rs、kb-ui/widgets/surface.rs、kb-ui/widgets/switch.rs、kb-ui/widgets/tabs.rs |
+| `frame` | 2 | kb-app/camera.rs、kb-app/proposal_bar.rs、kb-app/shots.rs、kb-scene/board.rs、kb-scene/frame.rs、kb-scene/proposal.rs |
+| `doodle` | 28 | kb-scene/board.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs、kb-scene/frame.rs、kb-scene/miniature.rs、kb-ui/paint.rs |
+
+## 6. 线程、后台任务和通道
+
+怎么生成的：src 里 `thread::spawn`、`thread::Builder`（带 `.name("…")` 的写出名字）、`spawn_blocking`、`tokio::spawn`、`rayon::spawn` 是起线程的地方；
+`mpsc::channel` / `sync_channel` 是建通道的地方，按文件和起线程的地方放在一起（同一文件里建的通道多半就是这条线程的收发口）。
+另列：ArcSwap（不等锁的交接点）、`send_event(`（回界面线程的事件）、`notify` 文件监听、用 rayon 并行的文件。各线程许做什么、不许做什么见 architecture.md 第 3 节。
+
+| 文件 | 起线程（行：方式） | 建通道（行） |
+|---|---|---|
+| `kb-ai/session.rs` | 115：thread::spawn | 112 |
+| `kb-app/background.rs` | 54：thread::Builder `kb-background` | 53 |
+| `kb-app/ops.rs` | 138：thread::spawn | 135 |
+| `kb-app/organize_timer.rs` | 25：thread::spawn | — |
+| `kb-mcp/server.rs` | 76：spawn_blocking | — |
+| `kb-render/images.rs` | 76：thread::Builder `kb-images` | 72、73 |
+| `kb-retrieval/worker.rs` | 30：thread::spawn | 25 |
+| `kb-store/vault.rs` | 66：thread::spawn | 60、123、175 |
+| `kb-theme/watch.rs` | 13：thread::spawn | — |
+
+- 只建通道、不在本文件起线程：—
+- ArcSwap：kb-store/feed.rs
+- 回界面线程的事件（`send_event`）：kb-app/window.rs
+- 文件监听（`notify::`）：kb-store/vault.rs、kb-store/watch.rs
+- rayon 并行：kb-retrieval/flat.rs、kb-store/core.rs、kb-store/core/write.rs
+
+## 7. 注册表
+
+怎么生成的：src 里形如 `const|static 名字: &[&dyn 特征] = &[…]` 的表，逐项取 `&模块::类型`；到同目录的 `<模块>.rs`（或 `<模块>/mod.rs`）读 `fn name` / `fn kind` 返回的字符串；返回的是常量（如 `progress::KIND`）就写类型名。
+模型接入不是表而是 `kb-ai/src/providers/mod.rs` 里 `fn make` 的 `"名字" =>` 分支，单独读。没有这种写法的（例如页面）就不出现在这里。
+
+| 注册表 | 特征 | 条目 |
+|---|---|---|
+| `kb-command/commands/mod.rs` `ALL` | `Command` | `create`、`patch`、`place`、`move`、`connect`、`read`、`read_canvas`、`read_component`、`search`、`style`、`bend`、`list`、`query`、`set_property`、`suggest`、`confirm_relation`、`reject_relation`、`update_progress`、`review`、`review_queue`、`update_relation_board`、`draw`、`erase`、`merge`、`supersede`、`propose_topic`、`accept`、`decline`、`settle`、`batch`、`undo`、`redo`、`chat_session`、`chat_append` |
+| `kb-layout/lib.rs` `LAYOUTS` | `Layout` | `force`、`radial` |
+| `kb-scene/components/mod.rs` `ALL` | `Component` | `ProgressCard`、`RelationBoardCard` |
+| `kb-ai/providers/mod.rs` `make` | `ModelProvider` | `claude`、`fake`、`fake-draw`、`fake-organize` |
