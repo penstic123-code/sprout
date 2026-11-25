@@ -42,7 +42,7 @@ impl Ui<'_> {
         pen.border(out, r, radius, d, false);
         // 胶带（样式 tape 有颜色时）：和白板便签同一截。
         if s.tape.color.0[3] > 0.01 {
-            self.with_painter(id.0, s.opacity, |p| kb_scene::skins::tape::strip(p, r, &s.tape, d));
+            self.with_painter(id.0, s.opacity, |p| kb_scene::tape::strip(p, r, &s.tape, d));
         }
         r
     }

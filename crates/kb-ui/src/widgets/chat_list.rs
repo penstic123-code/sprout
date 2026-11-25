@@ -142,7 +142,7 @@ impl Ui<'_> {
                             let size = t.doodle_size * d;
                             let [x, yy] = at(0.0, y0);
                             let lh = t.body.size * t.body.line_height * d;
-                            let width = kb_scene::skins::doodle_width(&ui.theme.pencil, t.doodle_size) * d;
+                            let width = kb_scene::doodle::width(&ui.theme.pencil, t.doodle_size) * d;
                             let (ink, paper, tint) = (t.stroke.color, t.fill, t.fill2);
                             ui.with_painter(id.child(i).0, t.opacity, |p| p.doodle(t.doodle.0, [x, yy + (lh - size) / 2.0], size, ink, paper, Some(tint), width));
                         }
@@ -255,7 +255,7 @@ impl Ui<'_> {
                     let line = [at[0], at[1], at[0] + seg.w * d, at[1] + lh];
                     self.with_painter(list.0 ^ nth_seed(*y, seg.x), 1.0, |p| {
                         let band = p.pencil.marker;
-                        kb_scene::skins::highlight::stroke(p, line, looks.text.accent, d, band)
+                        kb_scene::highlight::stroke(p, line, looks.text.accent, d, band)
                     });
                 }
                 if let Mark::Link(card) = seg.mark {

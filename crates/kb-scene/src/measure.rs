@@ -7,6 +7,9 @@
 fn em(c: char) -> f32 {
     match c {
         '\u{2E80}'..='\u{9FFF}' | '\u{AC00}'..='\u{D7AF}' | '\u{F900}'..='\u{FAFF}' | '\u{FE30}'..='\u{FE4F}' | '\u{FF00}'..='\u{FFEF}' | '\u{20000}'..='\u{2FFFF}' => 1.0,
+        // 省略号在中文字体里是一个全角宽：按西文估窄了，渲染器会把它（连同前一个字，它不放行首）折到看不见的第二行，
+        // 标签级的标题就成了"截掉了却没有…"。
+        '…' => 1.0,
         ' ' => 0.3,
         'i' | 'l' | 'j' | 't' | 'f' | 'r' | '.' | ',' | ';' | ':' | '!' | '\'' | '|' => 0.34,
         'm' | 'w' | 'M' | 'W' => 0.86,
@@ -62,29 +65,39 @@ pub fn tokens(para: &str) -> Vec<&str> {
 /// 折成最多 max_lines 行，max_w 和 size 同一单位。
 pub fn wrap(text: &str, size: f32, max_w: f32, max_lines: usize) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
-    for para in text.split('\n') {
-        let mut line = String::new();
+    // 开头结尾的空行不占行：标签级只有一行，标题以换行开头时整张纸条会是空白的。
+    for para in text.trim_matches('\n').split('\n') {
+        // 放不下的句号逗号不挂在行尾出头：和渲染器（parley）一样，把它前面那个字一起带到下一行。
+        // 挂出头的话这里以为一行放得下，渲染器却会再折一次，多出来的那行被行数截掉，字少了却没有省略号。
+        let mut line: Vec<&str> = Vec::new();
         for t in tokens(para) {
-            let starts_closing = t.chars().next().is_some_and(closing);
-            if !line.is_empty() && width(&format!("{line}{t}"), size) > max_w && !starts_closing {
-                lines.push(line.trim_end().to_string());
-                line = t.trim_start().to_string();
-            } else {
-                line.push_str(t);
+            let joined: String = line.concat();
+            if line.is_empty() || width(&format!("{joined}{t}"), size) <= max_w {
+                line.push(t);
+                continue;
+            }
+            let carry = if t.chars().next().is_some_and(closing) && line.len() > 1 { line.pop() } else { None };
+            lines.push(line.concat().trim_end().to_string());
+            line = carry.into_iter().chain([t]).collect();
+            if let Some(first) = line.first_mut() {
+                *first = first.trim_start();
             }
         }
-        lines.push(line);
+        lines.push(line.concat());
         if lines.len() > max_lines {
             break;
         }
     }
-    if lines.len() > max_lines {
-        lines.truncate(max_lines);
-        if let Some(last) = lines.last_mut() {
-            while !last.is_empty() && width(&format!("{last}…"), size) > max_w {
-                last.pop();
+    let cut = lines.len() > max_lines;
+    lines.truncate(max_lines);
+    // 截掉了后面的行，或者一行本身比宽度长（没有断点的长词、网址）：截到放得下，补省略号。
+    let n = lines.len();
+    for (i, line) in lines.iter_mut().enumerate() {
+        if (cut && i + 1 == n) || width(line, size) > max_w {
+            while !line.is_empty() && width(&format!("{line}…"), size) > max_w {
+                line.pop();
             }
-            last.push('…');
+            line.push('…');
         }
     }
     lines

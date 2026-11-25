@@ -1,0 +1,4 @@
+paper-fiber.png
+来源：ambientCG "Paper 001"（https://ambientcg.com/a/Paper001），许可 CC0 1.0（https://docs.ambientcg.com/license/）。
+做法：下载 Paper001_1K-JPG 的 Color 图，转灰度，缩到 512x512（LANCZOS），拉满对比度（裁掉两端各 0.5%）。原图本身无缝平铺。
+用法：kb-render/src/tiles.rs 解码一次成浓度表（浓度 = 1 - 亮度），主题 [node.card] grain 的颜色和透明度决定压暗多少。

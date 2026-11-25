@@ -25,7 +25,7 @@ pub struct Painter<'a> {
     /// 样式里没写字体时用的默认字体、等宽字体（全局）。
     pub font: &'a str,
     pub font_mono: &'a str,
-    /// 线描小图标（主题 [doodle.*]）。
+    /// 线描图标（主题 [doodle.*]）。
     pub doodles: &'a Doodles,
     pub dry: bool,
 }
@@ -70,7 +70,17 @@ impl Painter<'_> {
         });
     }
 
-    /// 铅笔描边。width 是屏幕像素，dash 是尺寸单位。
+    /// 纸纹：在 c 里铺一层扫描纸纹（color × 纹理浓度，极淡），钉在节点中心、按尺寸单位缩放：拖动、缩放都跟着纸走。透明就不铺。
+    pub fn grain(&mut self, c: &Contour, color: Rgba) {
+        let color = self.fade(color);
+        if self.dry || color[3] <= 0.0 {
+            return;
+        }
+        let ring = c.flatten(self.dpr);
+        self.out.push(Prim::Area { rings: vec![ring], paint: Paint::Tile { tile: Tile::Paper, color, anchor: self.anchor, scale: self.k } });
+    }
+
+    /// 几何线（[pencil] 那组，干净）。width 是屏幕像素，dash 是尺寸单位。
     pub fn line(&mut self, c: &Contour, color: Rgba, width: f32, dash: [f32; 2], sub: u32) {
         if self.dry {
             return;
@@ -79,7 +89,17 @@ impl Painter<'_> {
         pen.line(self.out, c, self.k, dash, sub, self.anchor);
     }
 
-    /// 一枚线描小图标，左上角 at、边长 size（屏幕像素）；tint 是淡彩层的颜色（没有就不画）。名字不在主题里就不画。
+    /// 画的线（有笔压）：清单的方框和勾、标题下那一笔。几何线（纸边、细线）走 line。
+    pub fn brush(&mut self, c: &Contour, color: Rgba, width: f32, sub: u32) {
+        if self.dry {
+            return;
+        }
+        let pencil = self.pencil.drawn();
+        let pen = Pen { pencil: &pencil, color: self.fade(color), width, dpr: self.dpr, seed: self.seed };
+        pen.line(self.out, c, self.k, [0.0, 0.0], sub, self.anchor);
+    }
+
+    /// 一枚线描图标（画的线），左上角 at、边长 size（屏幕像素）；tint 是淡彩层的颜色（没有就不画）。名字不在主题里就不画。
     #[allow(clippy::too_many_arguments)]
     pub fn doodle(&mut self, name: &str, at: Point, size: f32, ink: Rgba, paper: Rgba, tint: Option<Rgba>, width: f32) {
         let Some(d) = self.doodles.get(name) else { return };
@@ -88,7 +108,7 @@ impl Painter<'_> {
         }
         let ink = doodle::Ink { ink: self.fade(ink), paper: self.fade(paper), tint: tint.map(|t| self.fade(t)), width };
         let seed = name.bytes().fold(self.seed, |h, b| crate::noise::hash(h ^ b as u64));
-        doodle::paint(self.out, d, at, size, &ink, self.pencil, self.dpr, self.k, seed);
+        doodle::paint(self.out, d, at, size, &ink, &self.pencil.drawn(), self.dpr, self.k, seed);
     }
 
     /// 文字：x, y 是左上角（居中时 x 是中线），max_w 是像素。返回占用的高度（像素）。

@@ -15,6 +15,6 @@ pub use doodle::{Doodle, Doodles, Sub};
 pub use field::{Blend, Cx, Field};
 pub use ink::{Brush, Cap, Deco, Ink, Strokes};
 pub use load::{EMBEDDED, STYLES, load, load_styled};
-pub use style::{Dash, FillMode, Font, LabelPatch, LabelStyle, NodePatch, NodeStyle, ShadowStyle, StrokeStyle, Name, Sym, TapeStyle, TextStyle};
-pub use theme::{Align, Bundle, Decor, Ease, EdgeStyle, Edges, Frame, FrameShadow, FrameStroke, FrameTab, Global, Journal, Kind, LayoutRule, Levels, Collapsed, FrameStack, Look, Lod, Palette, Part, Pencil, Skin, Texture, TextureKind, Theme, Transition, TreeRole};
+pub use style::{Dash, FillMode, Font, LabelPatch, LabelStyle, MarkStyle, NodePatch, NodeStyle, ShadowStyle, StrokeStyle, Name, Sym, TapeStyle, TextStyle};
+pub use theme::{Align, Brushwork, Bundle, Decor, Ease, EdgeStyle, Edges, Frame, FrameShadow, FrameStroke, FrameTab, Global, Kind, LayoutRule, Levels, Collapsed, FrameStack, Look, Lod, Palette, Part, Pencil, Skin, Texture, TextureKind, Theme, Transition, TreeRole};
 pub use watch::watch;
