@@ -1,7 +1,7 @@
 //! SQLite 表（design/data.md）。新表只是一句 CREATE。
 //! `node_index` / `edge_index` / `fts` 是从 Markdown 解析出来的派生表，随时可以清空重建；其余是权威表，不能。
 //! 派生表的结构一变就把 `DERIVED_VERSION` 加一：打开旧库时版本不符，派生表整个丢掉重建（`prepare`），权威表不动。
-//! 不做别的迁移（declined 加列那次是丢掉旧表，见 `prepare`）。
+//! 不做别的迁移：哈希或结构变了就丢那张表（`VERSIONS`）。
 //! 外键推迟到提交时检查：一次操作里先建实例再建区域、或倒序撤销，中间状态不用排好顺序。
 //! instance.node 指向的笔记在 Markdown 里，不在表里，所以它没有外键。
 
@@ -9,24 +9,34 @@ use rusqlite::Connection;
 
 use crate::err::{fail, Res};
 
-/// 派生表的结构版本。2：node_index 加 stamp 列（按戳增量索引）。3：加 embedding 表。4：fts 改成单字加相邻双字一起索引。6：英文数字和汉字相连时先隔开再分词。
-const DERIVED_VERSION: i64 = 6;
-
-const DROP_DERIVED: &str = "DROP TABLE IF EXISTS node_index; DROP TABLE IF EXISTS edge_index; DROP TABLE IF EXISTS fts; DROP TABLE IF EXISTS embedding;";
+/// 每组表一个版本键，各丢各的：版本不符就丢掉那组表，之后的重建（Core::rebuild）或重算填回来。
+/// 向量算一次要调模型，所以单独一把键，不跟着可以便宜重建的索引表丢。
+/// (meta 键, 版本, 丢表语句)。
+const VERSIONS: [(&str, i64, &str); 3] = [
+    // 2：node_index 加 stamp 列（按戳增量索引）。4：fts 改成单字加相邻双字一起索引。6：英文数字和汉字相连时先隔开再分词。
+    ("derived", 6, "DROP TABLE IF EXISTS node_index; DROP TABLE IF EXISTS edge_index; DROP TABLE IF EXISTS fts;"),
+    // embedding 表的结构。换模型不丢表（embedding::put 只删别的模型的行）。
+    ("embedding", EMBEDDING_VERSION, "DROP TABLE IF EXISTS embedding;"),
+    // 2：哈希从 DefaultHasher 换成 fnv64，旧行对不上了（更早加过 id 列，也是丢表）。旧行不回填（演示库）。
+    ("declined", 2, "DROP TABLE IF EXISTS declined;"),
+];
+const EMBEDDING_VERSION: i64 = 1;
 
 /// 建表；派生表版本不符时先丢掉派生表。之后的重建（Core::rebuild）会把内容填回来。
 pub fn prepare(c: &Connection) -> Res<()> {
     c.execute_batch("CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v INTEGER NOT NULL);").map_err(fail)?;
-    let have: Option<i64> = c.query_row("SELECT v FROM meta WHERE k='derived'", [], |r| r.get(0)).ok();
-    if have != Some(DERIVED_VERSION) {
-        c.execute_batch(DROP_DERIVED).map_err(fail)?;
-    }
-    // declined 后加了 id 列：旧表没有这一列就整张丢掉，旧行不回填（演示库）。
-    if c.prepare("SELECT id FROM declined").is_err() {
-        c.execute_batch("DROP TABLE IF EXISTS declined").map_err(fail)?;
+    // embedding 键是后加的，旧库里的向量表结构没变：没有键就当是现在的版本，不丢向量。
+    c.execute("INSERT OR IGNORE INTO meta VALUES('embedding', ?1)", [EMBEDDING_VERSION]).map_err(fail)?;
+    for (key, version, drop) in VERSIONS {
+        let have: Option<i64> = c.query_row("SELECT v FROM meta WHERE k=?1", [key], |r| r.get(0)).ok();
+        if have != Some(version) {
+            c.execute_batch(drop).map_err(fail)?;
+        }
     }
     c.execute_batch(SQL).map_err(fail)?;
-    c.execute("INSERT OR REPLACE INTO meta VALUES('derived', ?1)", [DERIVED_VERSION]).map_err(fail)?;
+    for (key, version, _) in VERSIONS {
+        c.execute("INSERT OR REPLACE INTO meta VALUES(?1, ?2)", rusqlite::params![key, version]).map_err(fail)?;
+    }
     Ok(())
 }
 
@@ -71,6 +81,9 @@ CREATE TABLE IF NOT EXISTS block(
 CREATE TABLE IF NOT EXISTS node_index(id TEXT PRIMARY KEY, title TEXT NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL, path TEXT NOT NULL, stamp TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS edge_index(src TEXT NOT NULL, kind TEXT NOT NULL, ty TEXT NOT NULL, dst TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS edge_index_src ON edge_index(src);
+-- 标题出现、消失、改名时反查谁链到它（Core::relink）：按目标 id、按待选的标题。
+CREATE INDEX IF NOT EXISTS edge_index_dst ON edge_index(dst);
+CREATE INDEX IF NOT EXISTS edge_index_ty ON edge_index(ty);
 -- fts 的 rowid 和 node_index 的 rowid 相同：按 rowid 删，不用扫全表（id 列不建索引）。
 CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(id UNINDEXED, title, body);
 -- 向量：一个块一行（design/retrieval.md）。

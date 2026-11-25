@@ -2,19 +2,19 @@
 //! 对照名字簿里记的"最近看到的内容哈希"算出 Change，作为 actor = external 的操作走同一条写入路径，
 //! 所以进操作日志、能撤销。自己写的文件哈希和记的一样，自然被忽略。
 
-use std::collections::{BTreeMap, HashSet};
+use std::{collections::{BTreeMap, HashSet}, fs, path::PathBuf};
 
 use kb_domain::{link, Actor, Change, Id, Note, Operation};
 
 use rusqlite::params;
 
 use super::{write_atomic, Core};
-use crate::{err::{fail, Res}, filename, md, names};
+use crate::{err::{fail, Res}, filename, md};
 
 impl Core {
     /// 撤销收编后记下原文哈希和当时补的 id，之后不再收编；存库，重启也记得。
     pub(super) fn decline(&self, text: &str, id: Id) -> Res<()> {
-        self.conn.execute("INSERT OR IGNORE INTO declined VALUES(?1,?2)", params![names::hash(text) as i64, id.to_string()]).map_err(fail)?;
+        self.conn.execute("INSERT OR IGNORE INTO declined VALUES(?1,?2)", params![kb_domain::fnv64(text) as i64, id.to_string()]).map_err(fail)?;
         Ok(())
     }
 
@@ -30,17 +30,38 @@ impl Core {
     }
 
     pub(super) fn is_declined(&self, text: &str) -> bool {
-        self.conn.query_row("SELECT 1 FROM declined WHERE hash=?1", [names::hash(text) as i64], |_| Ok(())).is_ok()
+        self.conn.query_row("SELECT 1 FROM declined WHERE hash=?1", [kb_domain::fnv64(text) as i64], |_| Ok(())).is_ok()
     }
 
-    /// 扫一遍 notes/，有外部改动就记成一次操作。返回有没有记。
+    /// 扫一遍 notes/ 全部文件，有外部改动就记成一次操作。返回有没有记。只在启动和监听丢了事件时用。
     pub fn scan(&mut self) -> Res<bool> {
         self.sync()?;
+        let texts = self.note_texts()?;
+        self.scan_texts(texts, None)
+    }
+
+    /// 只看监听给出的这些路径（文件名对得上 notes/ 下的 .md；写文件时的 .md.tmp 等别的路径忽略）：
+    /// 一次保存只读一篇，不重读全库。路径上的文件没了就按删除处理。
+    pub fn scan_paths(&mut self, paths: &HashSet<PathBuf>) -> Res<bool> {
+        self.sync()?;
+        let mut files: Vec<PathBuf> = paths
+            .iter()
+            .filter(|p| p.extension().is_some_and(|e| e == "md"))
+            .filter_map(|p| Some(self.notes.join(p.file_name()?)))
+            .collect();
+        files.sort();
+        files.dedup();
+        let texts = files.iter().filter_map(|p| Some((p.clone(), fs::read_to_string(p).ok()?))).collect();
+        self.scan_texts(texts, Some(&files))
+    }
+
+    /// `texts`：要看的文件；`only`：只看这些路径时，"文件没了"也只查它们（全扫时查名字簿里的全部）。
+    fn scan_texts(&mut self, texts: Vec<(PathBuf, String)>, only: Option<&[PathBuf]>) -> Res<bool> {
         let mut seen: HashSet<Id> = HashSet::new();
         let mut edits: BTreeMap<Id, Note> = BTreeMap::new();
-        for (path, mut text) in self.note_texts()? {
+        for (path, mut text) in texts {
             // 文件和内容都和名字簿记的一样（打开时绝大多数是这样）：不用解析。
-            if let Some(id) = self.names.unchanged(&path, names::hash(&text)) {
+            if let Some(id) = self.names.unchanged(&path, kb_domain::fnv64(&text)) {
                 seen.insert(id);
                 continue;
             }
@@ -73,7 +94,7 @@ impl Core {
                 known = None;
             }
             seen.insert(id);
-            let hash = names::hash(&text);
+            let hash = kb_domain::fnv64(&text);
             if known.is_some_and(|f| f.path == path && f.hash == hash) {
                 continue;
             }
@@ -88,7 +109,7 @@ impl Core {
             }
         }
         // 文件没了（路径不存在，也没在别处出现）：删除。读不懂但还在的不算。
-        let gone: Vec<Id> = self.names.files().filter(|(id, f)| !seen.contains(id) && !f.path.exists()).map(|(id, _)| id).collect();
+        let gone: Vec<Id> = self.names.files().filter(|(id, f)| !seen.contains(id) && only.is_none_or(|o| o.contains(&f.path)) && !f.path.exists()).map(|(id, _)| id).collect();
         self.rewrite_links(&mut edits);
 
         let mut changes: Vec<Change> = edits.into_iter().map(|(id, n)| Change::Note { before: self.note(id), after: Some(n) }).collect();

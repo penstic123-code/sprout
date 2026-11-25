@@ -4,7 +4,6 @@
 
 use std::{
     collections::HashMap,
-    hash::{DefaultHasher, Hash, Hasher},
     path::{Path, PathBuf},
 };
 
@@ -24,12 +23,6 @@ pub struct Names {
     titles: HashMap<String, Vec<Id>>,
     /// 文件名（无扩展名）-> 笔记。
     stems: HashMap<String, Id>,
-}
-
-pub fn hash(text: &str) -> u64 {
-    let mut h = DefaultHasher::new();
-    text.hash(&mut h);
-    h.finish()
 }
 
 fn stem(path: &Path) -> String {
@@ -78,6 +71,11 @@ impl Names {
         if let Some(v) = self.titles.get_mut(title) {
             v.retain(|x| *x != id);
         }
+    }
+
+    /// 现在用这个标题的笔记（重名时不止一个）。
+    pub fn with_title(&self, title: &str) -> &[Id] {
+        self.titles.get(title).map_or(&[], Vec::as_slice)
     }
 
     pub fn resolve(&self, target: &str) -> Option<Id> {

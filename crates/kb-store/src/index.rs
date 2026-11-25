@@ -1,7 +1,7 @@
 //! 从笔记解析出的索引：node_index、edge_index、fts。可清空重建。
 //! 语句都用 prepare_cached：同一条 SQL 只编译一次。
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use kb_domain::{Id, Note, RelationKind};
 use rusqlite::{params, Connection, Result};
@@ -14,6 +14,20 @@ pub fn stamps(c: &Connection) -> Result<HashMap<String, String>> {
 /// 每篇已索引笔记上次所在的文件（id -> 路径）：同一个 id 出现在几个文件里时，它就是正本（Core::rebuild）。
 pub fn paths(c: &Connection) -> Result<HashMap<String, String>> {
     c.prepare_cached("SELECT id, path FROM node_index")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
+}
+
+/// 双链会受标题变动影响的笔记：有待选链接指向 `titles` 里的标题，或有已解析的链接指向 `dst` 里的笔记。
+pub fn linkers(c: &Connection, titles: &HashSet<String>, dst: &HashSet<Id>) -> Result<HashSet<Id>> {
+    let mut out = HashSet::new();
+    let mut by_title = c.prepare_cached("SELECT src FROM edge_index WHERE kind='pending' AND ty=?1")?;
+    let mut by_dst = c.prepare_cached("SELECT src FROM edge_index WHERE kind='reference' AND dst=?1")?;
+    for t in titles {
+        out.extend(by_title.query_map([t], |r| r.get::<_, String>(0))?.filter_map(|r| r.ok()?.parse::<Id>().ok()));
+    }
+    for id in dst {
+        out.extend(by_dst.query_map([id.to_string()], |r| r.get::<_, String>(0))?.filter_map(|r| r.ok()?.parse::<Id>().ok()));
+    }
+    Ok(out)
 }
 
 pub fn del(c: &Connection, id: Id) -> Result<()> {

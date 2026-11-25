@@ -5,7 +5,7 @@
 
 use std::{
     path::{Path, PathBuf},
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{mpsc, Arc, Mutex, OnceLock},
     thread::{self, JoinHandle},
     time::Duration,
@@ -27,8 +27,8 @@ use crate::{
 enum Job {
     Op(Operation, mpsc::Sender<Res<u64>>),
     Vectors(String, Vec<BlockVec>, Vec<(Id, u32)>, mpsc::Sender<Res<()>>),
-    /// notes/ 里有动静（文件监听发来）。
-    Scan,
+    /// notes/ 里有动静（文件监听发来）：这些路径变了；None = 事件丢了，全扫。
+    Scan(Option<Vec<PathBuf>>),
     /// 库关掉了：不再扫，写入线程退出（还没扫的动静留给下次打开时的启动扫描）。
     Stop,
 }
@@ -60,21 +60,24 @@ impl Vault {
         let (jobs, rx) = mpsc::channel::<Job>();
         let on_change = jobs.clone();
         let notes = dir.join(kb_domain::note::NOTES_DIR);
-        let watcher = watch::start(&notes, move || {
-            let _ = on_change.send(Job::Scan);
+        let watcher = watch::start(&notes, move |paths| {
+            let _ = on_change.send(Job::Scan(paths));
         })?;
         let writer = thread::spawn(move || {
-            let mut dirty = false;
+            // 等安静期结束再扫：full = 要全扫，否则只扫 dirty 里的路径；两者都空就是没动静。
+            let mut dirty: HashSet<PathBuf> = HashSet::new();
+            let mut full = false;
             let mut more = false;
             loop {
-                match rx.recv_timeout(if more { Duration::ZERO } else if dirty { QUIET } else { Duration::from_secs(1) }) {
+                match rx.recv_timeout(if more { Duration::ZERO } else if full || !dirty.is_empty() { QUIET } else { Duration::from_secs(1) }) {
                     Ok(Job::Op(op, reply)) => {
                         let _ = reply.send(core.apply(&op));
                     }
                     Ok(Job::Vectors(model, put, remove, reply)) => {
                         let _ = reply.send(core.put_vectors(&model, &put, &remove));
                     }
-                    Ok(Job::Scan) => dirty = true,
+                    Ok(Job::Scan(Some(paths))) => dirty.extend(paths),
+                    Ok(Job::Scan(None)) => full = true,
                     Ok(Job::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => {
                         if let Err(e) = core.before_close() {
                             eprintln!("关库前整理失败：{e}");
@@ -82,8 +85,15 @@ impl Vault {
                         break;
                     }
                     Err(mpsc::RecvTimeoutError::Timeout) => {
-                        let done = if dirty { core.scan().map(drop) } else { core.sync() };
-                        dirty = false;
+                        let done = if full {
+                            core.scan().map(drop)
+                        } else if !dirty.is_empty() {
+                            core.scan_paths(&dirty).map(drop)
+                        } else {
+                            core.sync()
+                        };
+                        full = false;
+                        dirty.clear();
                         if let Err(e) = done {
                             eprintln!("读取别处的写入失败：{e}");
                         }
