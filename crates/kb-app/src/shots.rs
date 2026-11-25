@@ -90,6 +90,17 @@ impl<'a> Shooter<'a> {
     }
 }
 
+/// 把一批点（树状图 / 聚焦临时摆的位置）整个放进视口：left 是左边被聊天栏盖住的物理像素，margin 是四周留的逻辑像素。
+/// 窗口里是用户自己平移缩放，截图取"整个放满"这一个镜头（tree_shots、full_shots 共用）。
+pub fn fit_points(view: &mut Viewport, points: impl IntoIterator<Item = [f64; 2]>, margin: f64, left: f64) {
+    let (lo, hi) = points.into_iter().fold(([f64::MAX; 2], [f64::MIN; 2]), |(lo, hi), p| ([lo[0].min(p[0]), lo[1].min(p[1])], [hi[0].max(p[0]), hi[1].max(p[1])]));
+    let room = [(view.size[0] - left) / view.dpr - margin, view.size[1] / view.dpr - margin];
+    view.zoom = (room[0] / (hi[0] - lo[0]).max(1.0)).min(room[1] / (hi[1] - lo[1]).max(1.0));
+    view.center_on([(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0]);
+    // center_on 对准整个窗口的中心：露出来的那块比窗口少了 left，往右挪一半。
+    view.pan[0] += left / 2.0;
+}
+
 /// 没有选中、没有悬停的界面状态。
 pub fn plain(cursor: Option<[f32; 2]>) -> Ui<'static> {
     static NONE: std::sync::LazyLock<HashSet<Id>> = std::sync::LazyLock::new(HashSet::new);
