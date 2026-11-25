@@ -288,7 +288,8 @@ impl Core {
             }
         }
         let after: Vec<&Note> = now.iter().filter_map(|(_, a)| a.as_ref()).collect();
-        let declined = self.declined_set()?;
+        // 拒绝表整张读进来给并行写用；这次没有要写的笔记（只动白板、会话）就不读。
+        let declined = if after.is_empty() { Default::default() } else { self.declined_set()? };
         for (id, target, text) in write::notes(&self.notes, &after, &declined)? {
             if let Some(old) = self.names.drop_file(id).filter(|o| o.path != target) {
                 let _ = fs::remove_file(old.path);
