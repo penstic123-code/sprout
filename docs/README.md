@@ -19,6 +19,7 @@ Knowledge Engine：左边 AI 聊天，右边空间白板知识库。读者：AI 
 | 自动整理 | [design/organize.md](design/organize.md) |
 | 嵌套空间和枢纽 | [design/space.md](design/space.md) |
 | 侧边导航和编辑页 | [design/editor.md](design/editor.md) |
+| 闪卡复习：记忆曲线、复习记录、写回进度 | [design/recall.md](design/recall.md) |
 | P0 实验和结果 | [design/spikes.md](design/spikes.md) |
 | 批量审查 | [review/](review/) |
 

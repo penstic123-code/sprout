@@ -10,6 +10,7 @@ pub mod link;
 pub mod node;
 pub mod note;
 pub mod progress;
+pub mod recall;
 pub mod relation_board;
 pub mod region;
 pub mod relation;

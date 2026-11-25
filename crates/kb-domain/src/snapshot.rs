@@ -75,8 +75,8 @@ impl Snapshot {
                     self.strokes.insert(s.id, s.clone());
                 }
             }
-            // 会话和消息不进快照。
-            Change::Session { .. } | Change::Message { .. } => {}
+            // 会话、消息和复习记录不进快照。
+            Change::Session { .. } | Change::Message { .. } | Change::Review { .. } => {}
         }
     }
 }

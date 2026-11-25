@@ -14,6 +14,7 @@ mod md_relation;
 mod maintain;
 mod names;
 mod op_log;
+mod recall_state;
 mod recover;
 mod schema;
 mod settings;

@@ -22,6 +22,8 @@ mod read_canvas;
 mod read_component;
 mod redo;
 mod reject_relation;
+mod review;
+mod review_queue;
 mod search;
 mod style;
 mod suggest;
@@ -46,6 +48,8 @@ pub const ALL: &[&dyn Command] = &[
     &confirm_relation::ConfirmRelation,
     &reject_relation::RejectRelation,
     &update_progress::UpdateProgress,
+    &review::Review,
+    &review_queue::ReviewQueue,
     &update_relation_board::UpdateRelationBoard,
     &draw::Draw,
     &erase::Erase,

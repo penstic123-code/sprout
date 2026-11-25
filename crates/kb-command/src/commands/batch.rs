@@ -61,6 +61,7 @@ fn merge(first: &Change, last: Change) -> Change {
         (Change::Region { before, .. }, Change::Region { after, .. }) => Change::Region { before, after },
         (Change::Session { before, .. }, Change::Session { after, .. }) => Change::Session { before, after },
         (Change::Message { before, .. }, Change::Message { after, .. }) => Change::Message { before, after },
+        (Change::Review { before, .. }, Change::Review { after, .. }) => Change::Review { before, after },
         _ => unreachable!("同一个 key 必是同一种改动"),
     }
 }

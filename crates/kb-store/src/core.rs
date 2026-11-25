@@ -17,7 +17,7 @@ use crate::{
     err::{fail, Res},
     feed::Feed,
     names::{self, Names},
-    board_state, chat_state, embedding, filename, index, maintain, md, op_log, recover::{self, Recovery}, schema, settings::Settings, sql_state,
+    board_state, chat_state, embedding, recall_state, filename, index, maintain, md, op_log, recover::{self, Recovery}, schema, settings::Settings, sql_state,
 };
 
 mod external;
@@ -242,6 +242,7 @@ impl Core {
                 sql_state::put(&s.conn, ch)?;
                 board_state::put(&s.conn, ch)?;
                 chat_state::put(&s.conn, ch)?;
+                recall_state::put(&s.conn, ch)?;
             }
             if let Some(target) = &op.undoes {
                 op_log::mark_id(&s.conn, target, OpStatus::Undone)?;
@@ -326,8 +327,8 @@ impl Core {
                 Change::Note { .. } => {}
                 // 实例、区域、组件、笔迹只在快照里，规则在 kb-domain（和命令层的 batch 共用一份）。
                 Change::Instance { .. } | Change::Region { .. } | Change::Component { .. } | Change::Stroke { .. } => self.snap.apply(ch),
-                // 会话和消息不进快照：写库在 log() 里已经做完。
-                Change::Session { .. } | Change::Message { .. } => {}
+                // 会话、消息、复习记录不进快照：写库在 log() 里已经做完。
+                Change::Session { .. } | Change::Message { .. } | Change::Review { .. } => {}
             }
         }
         self.relink(changes)

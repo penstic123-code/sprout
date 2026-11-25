@@ -1,5 +1,6 @@
 //! 命令层（plan.md 4）：命令注册表、操作的组装与提交。只通过 `kb_domain::Store` 读写，不认识 kb-store。
 
+mod clock;
 mod command;
 mod commands;
 mod ids;
