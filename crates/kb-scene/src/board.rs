@@ -30,6 +30,7 @@ use crate::{
     paper,
     pencil::Pen,
     space::{Config, Spaces},
+    tree_lines,
     ui::{EditBox, Ui},
     viewport::Viewport,
 };
@@ -76,7 +77,21 @@ pub struct Board {
     /// 上一帧聚焦的是哪一圈（成员的指纹）：变了的这一帧样式按 [motion] focus 过渡。
     focus_key: Option<u64>,
     /// 最近一次聚焦的那一圈（实例 id）：退出后它们还在回位。
-    ring: Vec<Id>,
+    ring: HashSet<Id>,
+    /// 这一圈成员的大小跟着过渡（框里展开的子项缩着画，拉到当前空间里是原大小；回位时反过来）。
+    grow: Motion<f32>,
+    /// 上一帧所有临时位置、大小的过渡都走完了：这一帧屏外的成员不用画、不用问 kb-motion。
+    settled: bool,
+    /// 聚焦的这一圈在当前缓存里的下标和目标位置（聚焦换了、缓存重建才重算，每帧只扫这张表）。
+    pulled: Arc<Pulled>,
+}
+
+/// 临时位置里的成员：（缓存里的下标、目标位置）和下标的集合。key = （聚焦序号，缓存的 key）。
+#[derive(Default)]
+struct Pulled {
+    key: (u64, Key),
+    items: Vec<(usize, [f64; 2])>,
+    set: HashSet<usize>,
 }
 
 pub struct Frame {
@@ -120,7 +135,10 @@ impl Board {
             pills: Vec::new(),
             ink: ink::Layer::default(),
             focus_key: None,
-            ring: Vec::new(),
+            ring: HashSet::new(),
+            grow: Motion::default(),
+            settled: true,
+            pulled: Arc::default(),
             cull: None,
             asked: None,
             job: None,
@@ -203,6 +221,7 @@ impl Board {
     pub fn set_reduced_motion(&mut self, on: bool) {
         self.motion.reduced = on;
         self.shift.reduced = on;
+        self.grow.reduced = on;
         self.unfold.reduced = on;
     }
 
@@ -215,7 +234,7 @@ impl Board {
         let hovered = ui.cursor.and_then(|p| self.index.top(p));
         let hover_changed = [self.hovered, hovered];
         self.hovered = hovered;
-        let focus_key = ui.focus.map(|f| f.at.keys().fold(f.at.len() as u64, |h, k| h ^ k.seed()));
+        let focus_key = ui.focus.map(|f| f.serial);
         let focus_changed = focus_key != self.focus_key;
         self.focus_key = focus_key;
         if focus_changed && let Some(f) = ui.focus {
@@ -258,7 +277,12 @@ impl Board {
 
         // ── 第一步：挑出这一帧要画的（只和看得见的成正比）。
         let focus = ui.focus.map(|f| &f.at);
-        let pulled: HashSet<usize> = focus.map(|f| f.keys().filter_map(|id| sp.at.get(id).copied()).collect()).unwrap_or_default();
+        let want = (ui.focus.map_or(0, |f| f.serial), cull.key);
+        if self.pulled.key != want {
+            let items: Vec<_> = focus.map(|f| f.iter().filter_map(|(id, &t)| sp.at.get(id).map(|&k| (k, t))).collect()).unwrap_or_default();
+            self.pulled = Arc::new(Pulled { key: want, set: items.iter().map(|&(k, _)| k).collect(), items });
+        }
+        let pulled = self.pulled.clone();
         let dragged = |id: &Id| match ui.drag {
             Some((ids, d)) if ids.contains(id) => d,
             _ => [0.0, 0.0],
@@ -277,7 +301,7 @@ impl Board {
         // 展开（或正在展开 / 收起）的框：（实例下标、中心、进度）。
         let mut opened: Vec<(usize, [f64; 2], f32)> = Vec::new();
         let mut open_now = HashSet::new();
-        for &c in first.iter().filter(|c| !pulled.contains(c)) {
+        for &c in first.iter().filter(|c| !pulled.set.contains(c)) {
             let item = &sp.items[c];
             let inst = &snap.instances[item.inst];
             let d = dragged(&inst.id);
@@ -310,7 +334,7 @@ impl Board {
                 let prev = self.levels.get(&inst.id).copied().unwrap_or(Lod::Label);
                 let lvl = lod::level(zoom * scale, &theme.lod, prev);
                 self.levels_next.insert(inst.id, lvl);
-                for ch in second.into_iter().filter(|ch| !pulled.contains(ch)) {
+                for ch in second.into_iter().filter(|ch| !pulled.set.contains(ch)) {
                     let ci = &snap.instances[sp.items[ch].inst];
                     // 拖动的位移是当前空间的单位：先换算到外面，再加上。
                     let (q, d) = (sp.up(space, at, ci.pos), dragged(&ci.id));
@@ -323,21 +347,33 @@ impl Board {
         std::mem::swap(&mut self.levels, &mut self.levels_next);
         self.levels_next.clear();
         // 聚焦：这一圈都拉到当前空间里画（位置是当前空间的坐标），不管它原来收在哪一层。
-        for &k in &pulled {
-            picks.push(Pick { item: k, at: sp.pos_in(snap, k, cur), k: 1.0, alpha: 1.0, lvl: level });
+        // 过渡还在走（或这一帧刚换）时全部都画；走完了，目标位置在视口外的成员不用管（画不到、也不再动）。
+        let busy = focus_changed || !self.settled;
+        let inside = |t: [f64; 2]| t[0] >= lo[0] - pad && t[0] <= hi[0] + pad && t[1] >= lo[1] - pad && t[1] <= hi[1] + pad;
+        for &(k, t) in &pulled.items {
+            if busy || inside(t) {
+                picks.push(Pick { item: k, at: sp.pos_in(snap, k, cur), k: 1.0, alpha: 1.0, lvl: level });
+            }
         }
-        // 聚焦进出时这一圈平滑移到临时位置 / 回位；不聚焦、偏移也都回到 0 时不逐个问 kb-motion。
+        // 聚焦进出时这一圈平滑移到临时位置 / 回位（位置和大小各一条过渡）；走完且不聚焦时不逐个问 kb-motion。
+        // 这一帧刚换的，没有轨道的成员从原来的位置、大小出发（kb-motion 的新轨道否则直接到目标）。
         let shift_spec = theme.transition("focus");
-        if focus.is_some() || !self.shift.rest(now, [0.0, 0.0]) {
-            let ring: HashSet<Id> = self.ring.iter().copied().collect();
+        if focus.is_some() || busy {
             for p in &mut picks {
                 let id = snap.instances[sp.items[p.item].inst].id;
-                if !ring.contains(&id) && !pulled.contains(&p.item) {
+                if !self.ring.contains(&id) {
                     continue;
                 }
                 let target = focus.and_then(|f| f.get(&id)).map_or([0.0, 0.0], |t| [(t[0] - p.at[0]) as f32, (t[1] - p.at[1]) as f32]);
-                let s = self.shift.drive(id.seed(), target, shift_spec, now);
+                let natural = if sp.items[p.item].space == cur { 1.0 } else { scale as f32 };
+                let (seed, k) = (id.seed(), p.k as f32);
+                let (s, k) = if focus_changed {
+                    (self.shift.drive_from(seed, [0.0, 0.0], target, shift_spec, now), self.grow.drive_from(seed, if focus.is_some() { natural } else { 1.0 }, k, shift_spec, now))
+                } else {
+                    (self.shift.drive(seed, target, shift_spec, now), self.grow.drive(seed, k, shift_spec, now))
+                };
                 p.at = [p.at[0] + s[0] as f64, p.at[1] + s[1] as f64];
+                p.k = k as f64;
             }
         }
 
@@ -417,6 +453,11 @@ impl Board {
                     rects.push((inst.id, rect));
                 }
                 mark(&mut drawn, p.item, End { at: centre(rect), rect, opacity: p.alpha });
+                continue;
+            }
+            // 屏外的先不查样式（按卡的尺寸留一圈边）。
+            let half = [item.size[0].max(sp.papers[item.paper as usize].size[0] as f64), item.size[1].max(sp.papers[item.paper as usize].size[1] as f64)];
+            if !overlaps(to_rect(p.at, [half[0] * p.k + 2.0 * pad, half[1] * p.k + 2.0 * pad]), screen) {
                 continue;
             }
             let eff = zoom * p.k;
@@ -501,7 +542,9 @@ impl Board {
         let hovered_item = hovered.and_then(|id| sp.at.get(&id).copied());
         let near: HashSet<Id> = ui.selected.iter().chain(hovered.iter()).filter_map(|id| sp.at.get(id)).map(|&k| sp.items[k].node).collect();
         let confirmed = |id: &Id| snap.nodes.get(id).is_some_and(|n| n.status == Status::Confirmed);
-        let shown_spaces: Vec<usize> = std::iter::once(cur).chain(opened.iter().filter_map(|&(c, _, _)| sp.items[c].frame)).collect();
+        // 树状图里收起的框也连它里面的关系线（两种视图都画关系线）。
+        let tree = ui.focus.filter(|f| f.tree);
+        let shown_spaces: Vec<usize> = std::iter::once(cur).chain(opened.iter().filter_map(|&(c, _, _)| sp.items[c].frame)).chain(tree.iter().flat_map(|_| pulled.set.iter().filter_map(|&k| sp.items[k].frame))).collect();
         let mut shown = Vec::new();
         let mut candidates = Vec::new();
         let mut lines = Vec::new();
@@ -590,6 +633,9 @@ impl Board {
                 suggestions.push(Suggestion { from: rel.from, to: rel.to, ty: ty.clone(), path });
             }
         }
+        if let Some(t) = tree {
+            tree_lines::paint(&mut lines, snap, sp, &drawn, &t.at, &theme.edge, zf, dpr);
+        }
         self.suggestions = edge_hit::Lines { lines: suggestions, tolerance: theme.edge.hover * dpr };
         // 框底、连线压在卡片下面：卡画完才知道各占多大，所以后算、插在纸的后面。
         let mut back = bodies;
@@ -615,7 +661,9 @@ impl Board {
             (w / screen[2] as f64).max(h / screen[3] as f64) < fr.exit as f64
         });
         self.drawn = drawn;
-        let animating = self.motion.sweep() | self.shift.sweep() | self.unfold.sweep() | waiting;
+        let shifting = self.shift.sweep() | self.grow.sweep();
+        self.settled = !shifting;
+        let animating = self.motion.sweep() | shifting | self.unfold.sweep() | waiting;
         Frame { list: DrawList { background: theme.global.background.0, items }, edit, animating, enter, exit }
     }
 }

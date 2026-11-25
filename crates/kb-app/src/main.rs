@@ -55,6 +55,8 @@ mod shots;
 mod sketch;
 mod spotlight;
 mod surface;
+mod tree_shots;
+mod tree_view;
 mod themes;
 mod ui_input;
 mod ui_shots;
@@ -130,6 +132,9 @@ fn main() {
     }
     if let Some(dir) = arg("--ui-shots") {
         return ui_shots::run(&feed.load_full(), &files, dir.as_ref());
+    }
+    if let Some(dir) = arg("--tree-shots") {
+        return tree_shots::run(&feed.load_full(), &files, dir.as_ref());
     }
     if let Some(dir) = arg("--camera-shots") {
         return camera_shots::run(&feed.load_full(), &files, dir.as_ref());

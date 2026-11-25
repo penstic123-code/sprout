@@ -94,7 +94,7 @@ fn feather(tip: Point, d: Point, len: f32, side: f32) -> Point {
 const WING: f32 = 0.5;
 
 /// 横平竖直的折线 → 拐角处换成四分之一圆弧的轮廓。半径不超过相邻两段的一半（两个拐角共用一段时不打架）。
-fn rounded(pts: &[Point], r: f32) -> Contour {
+pub(crate) fn rounded(pts: &[Point], r: f32) -> Contour {
     let mut c = Contour::new(pts[0][0], pts[0][1]);
     for w in pts.windows(3) {
         let (a, p, b) = (w[0], w[1], w[2]);

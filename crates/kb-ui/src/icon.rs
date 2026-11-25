@@ -34,6 +34,8 @@ pub enum Icon {
     Lasso,
     /// 圆角卡片里一个加号（新建卡片）。
     NewCard,
+    /// 左边一个小方块、折线分到右边两个（树状图）。
+    Tree,
 }
 
 impl Icon {
@@ -60,6 +62,7 @@ impl Icon {
             Icon::Eraser => "eraser",
             Icon::Lasso => "lasso",
             Icon::NewCard => "newcard",
+            Icon::Tree => "tree",
         }
     }
 }

@@ -1,5 +1,5 @@
-//! 白板右上角的工具条（kb-ui 画）：搜索框和聚焦按钮；聚焦时下面多一行：返回、层数、关系筛选。
-//! 搜索有结果时框下面列出来。只摆控件、把点了什么变成意图，状态在 search.rs、spotlight.rs。
+//! 白板右上角的工具条（kb-ui 画）：搜索框、树状图切换和聚焦按钮；聚焦时下面多一行：返回、层数、关系筛选。
+//! 搜索有结果时框下面列出来。只摆控件、把点了什么变成意图，状态在 search.rs、spotlight.rs、tree_view.rs。
 //! 搜索框里打字走 egui 输入框（search_field：框由 kb-ui 画，egui 只打字）。
 
 use kb_domain::Id;
@@ -10,7 +10,8 @@ use kb_ui::{Event, Flags, Icon, Ui, UiState, id::Id as UiId};
 use crate::{
     egui_layer::{bare, line_field},
     search::Search,
-    spotlight::{FILTERS, Spotlight},
+    spotlight::{FILTERS, Here, Spotlight},
+    tree_view::TreeView,
 };
 
 /// 状态句显示多久。
@@ -30,6 +31,9 @@ pub enum Intent {
 pub struct Bar {
     pub search: Search,
     pub spot: Spotlight,
+    pub tree: TreeView,
+    /// 白板的当前空间（poll 时记下）。
+    space: Option<Id>,
     pub ui: UiState,
     /// 一句安静的状态（例如数据库重建后"白板位置已丢失"）和显示开始的时刻；过一会儿自己消失。
     pub notice: Option<(String, std::time::Instant)>,
@@ -42,6 +46,28 @@ fn id(name: &str) -> UiId {
 }
 
 impl Bar {
+    /// 每帧一次：取后台排好的聚焦一圈和树状图位置，树状图开着且依据变了就重排。
+    pub fn poll(&mut self, snap: &std::sync::Arc<kb_domain::Snapshot>, theme: &Theme, here: Here) {
+        self.space = here.0;
+        self.spot.poll(here.0);
+        self.tree.sync(snap, theme, here);
+    }
+
+    /// 白板这一帧按哪份临时位置画：聚焦压在树状图上面，退出聚焦回到树状图。
+    pub fn view(&self) -> Option<&kb_scene::ui::Focus> {
+        self.spot.view().or_else(|| self.tree.view(self.space))
+    }
+
+    /// 树状图里每个实例画在哪（相机进出框按画出来的位置换坐标系，camera.rs）。
+    pub fn shown(&self) -> Option<&std::collections::HashMap<Id, [f64; 2]>> {
+        self.tree.view(self.space).map(|f| &f.at)
+    }
+
+    /// 后台还在排：界面继续画，结果到了那帧换上。
+    pub fn busy(&self) -> bool {
+        self.spot.busy() || self.tree.busy()
+    }
+
     pub fn over(&self, p: [f64; 2]) -> bool {
         let p = [p[0] as f32, p[1] as f32];
         self.hits.iter().any(|r| p[0] >= r[0] && p[0] < r[2] && p[1] >= r[1] && p[1] < r[3])
@@ -54,7 +80,8 @@ impl Bar {
         let btn = ui.size("icon_button").map(|v| v * d);
         let right = win[0] - gap;
         let fbtn = [right - btn[0], gap + (h - btn[1]) / 2.0, right, gap + (h + btn[1]) / 2.0];
-        let frame = [fbtn[0] - gap - w, gap, fbtn[0] - gap, gap + h];
+        let tbtn = [fbtn[0] - gap - btn[0], fbtn[1], fbtn[0] - gap, fbtn[3]];
+        let frame = [tbtn[0] - gap - w, gap, tbtn[0] - gap, gap + h];
         ui.surface(id("search"), frame, "input");
         let pad = theme.ui_style("input", &[]).padding * d;
         let text = [frame[0] + pad, frame[1], frame[2] - pad, frame[3]];
@@ -69,8 +96,9 @@ impl Bar {
             }
         }
         let active = self.spot.active();
-        ui.icon_button(id("focus"), fbtn, Icon::Focus, Flags { selected: active, disabled: !active && !can_focus });
-        self.hits = vec![frame, fbtn];
+        ui.icon_button(id("focus"), fbtn, Icon::Focus, Flags { selected: active, disabled: self.tree.on || (!active && !can_focus) });
+        ui.icon_button(id("tree"), tbtn, Icon::Tree, Flags { selected: self.tree.on, disabled: false });
+        self.hits = vec![frame, tbtn, fbtn];
         let mut below = frame[3] + gap;
         if active {
             // 返回、层数（1 / 2）、关系筛选，排在搜索框下面一行。
@@ -105,6 +133,12 @@ impl Bar {
             .iter()
             .filter_map(|e| match *e {
                 Event::Clicked(i) if i == id("focus") => Some(Intent::Focus),
+                Event::Clicked(i) if i == id("tree") => {
+                    // 树状图和聚焦不同时开（临时位置各排各的，不做同步）。
+                    self.spot.exit();
+                    self.tree.toggle();
+                    None
+                }
                 Event::Clicked(i) if i == id("back") => Some(Intent::Back),
                 Event::Picked(i, n) if i == id("depth") => Some(Intent::Depth(n + 1)),
                 Event::Picked(i, n) if i == id("filter") => Some(Intent::Filter(n)),

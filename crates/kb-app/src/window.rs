@@ -87,7 +87,7 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
         )
     });
     let close_at = close_after.map(|s| Instant::now() + Duration::from_secs_f64(s));
-    let mut app = App { feed, snap, folder, files, theme, space, proxy, close_at, ops, pending: 0, settle: None, live: None, pane: ChatPane { links, ..ChatPane::default() }, bar: Bar::default(), crumbs: Crumbs::default(), spot_space: None, edges: EdgeBar::default(), ink: InkBar::default(), sketch: Sketcher::default() };
+    let mut app = App { feed, snap, folder, files, theme, space, proxy, close_at, ops, pending: 0, settle: None, live: None, pane: ChatPane { links, ..ChatPane::default() }, bar: Bar::default(), crumbs: Crumbs::default(), edges: EdgeBar::default(), ink: InkBar::default(), sketch: Sketcher::default() };
     app.bar.notice = notice.map(|n| (n, Instant::now()));
     // 打开时读最近的会话、准备 AI（命令线程上做）。
     app.send(Request::Open(None));
@@ -118,7 +118,6 @@ struct App {
     /// 顶部的面包屑（进了哪些框）。
     crumbs: Crumbs,
     /// 上一帧白板的当前空间：换了空间就退出聚焦（聚焦的临时位置是旧空间的坐标）。
-    spot_space: Option<Id>,
     /// 建议关系线上的悬停按钮。
     edges: EdgeBar,
     /// 左下角的手绘工具和正在画的一笔。
@@ -358,7 +357,8 @@ impl App {
         let Some(l) = self.live.as_mut() else { return };
         l.camera.cancel();
         let Some(p) = l.cursor else { return };
-        if self.sketch.active() && !self.bar.spot.active() {
+        let tree = self.bar.tree.on;
+        if self.sketch.active() && !self.bar.spot.active() && !tree {
             self.sketch.press(p, l.pressure, &l.view, &l.board, &self.theme);
             return;
         }
@@ -372,7 +372,7 @@ impl App {
             }
             return;
         }
-        if l.board.top(pf).is_none()
+        if !tree && l.board.top(pf).is_none()
             && let Some(inst) = from_pill()
         {
             l.gesture.selected = [inst].into();
@@ -380,13 +380,17 @@ impl App {
             return;
         }
         let action = l.gesture.press(p, l.shift, &l.board, &l.view, Instant::now());
+        // 树状图里的位置是临时的：只能点选、双击进框，不拖、不框选、不建卡（和聚焦一样，不改库）。
+        if tree {
+            l.gesture.hold();
+        }
         let card = l.board.lod() == kb_theme::Lod::Card;
         // 双击框（展开的或收起的）= 飞进去，哪一级都行；双击卡片才是编辑。
         let frame = |id: Id| l.shown.as_ref().and_then(|c| c.spaces.at.get(&id).map(|&k| c.spaces.items[k].frame.is_some())).unwrap_or(false);
         match action {
-            Some(Action::Create(pos)) => self.create_at(pos),
+            Some(Action::Create(pos)) if !tree => self.create_at(pos),
             Some(Action::Edit(inst)) if frame(inst) => self.fly_in(inst),
-            Some(Action::Edit(inst)) if card => self.start_edit(inst),
+            Some(Action::Edit(inst)) if card && !tree => self.start_edit(inst),
             _ => {}
         }
     }
@@ -415,6 +419,9 @@ impl App {
 
     /// 聚焦按钮 / F 键：没在聚焦就聚焦选中的那一张，在聚焦就退出。
     fn toggle_focus(&mut self) {
+        if self.bar.tree.on {
+            return;
+        }
         let Some(l) = self.live.as_mut() else { return };
         l.camera.cancel();
         if self.bar.spot.active() {
@@ -425,10 +432,10 @@ impl App {
     }
 
     /// Ctrl+L：整理当前空间。在框里整理框里的卡；在根空间整理选中的卡所在的区域（没选就整理视野中心的区域）。选中的卡钉住不动。
-    /// 聚焦中不整理：聚焦从不改动保存的位置，淡出的卡在看不见时被挪走也说不清。
+    /// 聚焦、树状图中不整理：它们从不改动保存的位置，看不见的卡被挪走也说不清。
     fn arrange(&mut self) {
         let Some(l) = self.live.as_ref() else { return };
-        if self.bar.spot.active() {
+        if self.bar.spot.active() || self.bar.tree.on {
             return;
         }
         let space = l.camera.here();
@@ -471,7 +478,7 @@ impl App {
         let Some(l) = self.live.as_mut() else { return };
         let Some(c) = l.shown.clone() else { return };
         let now = l.start.elapsed().as_secs_f64();
-        l.camera.fly_out(level, &mut l.view, &c.snap, &c.spaces, &mut l.board, area, now, &self.theme);
+        l.camera.fly_out(level, &mut l.view, &c.snap, &c.spaces, &mut l.board, area, self.bar.shown(), now, &self.theme);
         l.window.request_redraw();
     }
 
@@ -481,7 +488,7 @@ impl App {
         let Some(l) = self.live.as_mut() else { return };
         let Some(c) = l.shown.clone() else { return };
         let now = l.start.elapsed().as_secs_f64();
-        l.camera.fly_in(frame, &l.view, &c.snap, &c.spaces, area, now, &self.theme);
+        l.camera.fly_in(frame, &l.view, &c.snap, &c.spaces, area, self.bar.shown(), now, &self.theme);
         l.window.request_redraw();
     }
 
@@ -601,7 +608,7 @@ impl App {
         let canvas_here = self.region_here();
         let side = self.side_width() as f32;
         let crumb_names = self.live.as_ref().map_or_else(Vec::new, |l| crate::crumbs::names(&self.snap, l.camera.path()));
-        let (out, send_key, bar_out, new_card, crumb_out, space_now) = {
+        let (out, send_key, bar_out, new_card, crumb_out) = {
             let Some(l) = self.live.as_mut() else { return };
             let now = l.start.elapsed().as_secs_f64();
             // 换上后台做好的白板缓存（旧的送回后台释放）、聚焦排好的一圈。
@@ -618,12 +625,12 @@ impl App {
             l.camera.set_reduced_motion(reduced);
             // 相机飞一步（到了就进框），再按新视口画这一帧。
             if let Some(c) = l.shown.clone() {
-                l.camera.tick(&mut l.view, &c.snap, &c.spaces, &mut l.board, now, &self.theme);
+                l.camera.tick(&mut l.view, &c.snap, &c.spaces, &mut l.board, self.bar.shown(), now, &self.theme);
             }
             if self.pending == 0 && l.board.rev() >= Some(self.snap.rev) {
                 self.settle = None;
             }
-            self.bar.spot.poll();
+            self.bar.poll(&self.snap, &self.theme, (l.board.space(), self.space));
             let pane = &mut self.pane;
             // 拖动、框选时不算悬停，免得一路掠过的卡片都闪一下；鼠标在聊天栏上时也不算。
             let bar = &mut self.bar;
@@ -641,16 +648,15 @@ impl App {
                 },
                 marquee: l.gesture.marquee(),
                 editing: l.editing.as_ref().map(|e| e.inst),
-                focus: bar.spot.view(),
+                focus: bar.view(),
                 sketch: self.sketch.live.as_ref(),
             };
             l.board.set_reduced_motion(reduced);
             let frame = l.board.frame(&self.snap, &l.view, &self.theme, &ui, now);
             // 白板报的进入 / 退出：换坐标系（下一帧画面不动）。
             if let Some(c) = l.shown.clone() {
-                l.camera.follow(frame.enter, frame.exit, &mut l.view, &c.snap, &c.spaces, &mut l.board);
+                l.camera.follow(frame.enter, frame.exit, &mut l.view, &c.snap, &c.spaces, &mut l.board, bar.shown());
             }
-            let space_now = l.board.space();
             if let Some(job) = l.board.take_job() {
                 l.cull.submit(move || job.run());
             }
@@ -725,7 +731,7 @@ impl App {
             l.surface.present(&list, egui);
             l.next_repaint = again.map(|d| Instant::now() + d);
             // 预览、聚焦在后台算着时也继续画，算好那帧换上。
-            if frame.animating || l.camera.flying() || crumb_out.animating || pane.previews.busy() || pane.links.busy() || self.bar.spot.busy() || out.animating || bar_out.animating || edge_out.animating || ink_out.animating || again.is_some_and(|d| d.is_zero()) {
+            if frame.animating || l.camera.flying() || crumb_out.animating || pane.previews.busy() || pane.links.busy() || self.bar.busy() || out.animating || bar_out.animating || edge_out.animating || ink_out.animating || again.is_some_and(|d| d.is_zero()) {
                 l.window.request_redraw();
             }
             if done {
@@ -741,13 +747,8 @@ impl App {
                     self.pending += 1;
                 }
             }
-            (out, send_key, bar_out, new_card, crumb_out, space_now)
+            (out, send_key, bar_out, new_card, crumb_out)
         };
-        // 换了空间：聚焦的临时位置是旧空间的坐标，直接退出聚焦。
-        if space_now != self.spot_space {
-            self.spot_space = space_now;
-            self.bar.spot.exit();
-        }
         if let Some(level) = self.crumbs.handle(&crumb_out.events, crumb_names.len().saturating_sub(1)) {
             self.fly_out(level);
         }

@@ -8,6 +8,7 @@ mod force;
 pub mod place;
 mod radial;
 pub mod space;
+pub mod tree;
 
 /// 一个要摆的节点（通常是一个实例）。pos 是世界坐标；增量布局拿它当初值。
 pub struct Node {

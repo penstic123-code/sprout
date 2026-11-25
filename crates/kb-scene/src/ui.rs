@@ -22,10 +22,21 @@ pub struct Ui<'a> {
     pub sketch: Option<&'a Sketch>,
 }
 
-/// 聚焦时的临时位置：实例 id → 世界坐标。只在内存里，不写库；退出聚焦就回到快照里的位置。
+/// 聚焦、树状图的临时位置：实例 id → 当前空间的坐标。只在内存里，不写库；退出就回到快照里的位置。
 #[derive(Clone, Debug, Default)]
 pub struct Focus {
     pub at: HashMap<Id, [f64; 2]>,
+    /// 每份新排的都不同：白板据此知道换了一圈，不用每帧比成员。用 `Focus::new` 造。
+    pub serial: u64,
+    /// 树状图：成员按父子关系连线（kb-scene tree_lines.rs），关系线连两层里所有的框；聚焦（一圈相关的卡）不连。
+    pub tree: bool,
+}
+
+impl Focus {
+    pub fn new(at: HashMap<Id, [f64; 2]>, tree: bool) -> Focus {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        Focus { at, tree, serial: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) }
+    }
 }
 
 /// 白板上左键做什么：选择（原来的手势）、画笔、贴纸、橡皮擦、套索。用哪种画笔、哪种贴纸在 Sketch 里。

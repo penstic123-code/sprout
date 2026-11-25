@@ -77,6 +77,11 @@ impl Interact {
         None
     }
 
+    /// 放掉这一下按下的手势（拖动、框选都不开始）：选中已经记下，树状图里只许点选和双击。
+    pub fn hold(&mut self) {
+        self.gesture = Gesture::Idle;
+    }
+
     pub fn moved(&mut self, p: [f64; 2], board: &Board) {
         match &mut self.gesture {
             Gesture::Idle => {}

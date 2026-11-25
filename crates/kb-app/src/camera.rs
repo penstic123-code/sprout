@@ -4,11 +4,16 @@
 //! 换完把当前空间交给白板（`Board::set_space`）。路径和视口是界面的临时状态，不存盘，打开从根空间开始。
 //! 飞相机不自己插值：中心相对终点的偏移、缩放相对终点的倍数（取 log2）交给 kb-motion 走到 0。
 
+use std::collections::HashMap;
+
 use kb_domain::{Id, Snapshot};
 use kb_layout::space::DEPTH;
 use kb_motion::Motion;
 use kb_scene::{Board, Viewport, space::Spaces};
 use kb_theme::Theme;
+
+/// 白板这一帧临时摆的位置（树状图 / 聚焦：实例 id → 当前空间的坐标）；框画在那里，进出框就按画出来的位置换坐标系，画面才不跳。
+pub type Shown<'a> = Option<&'a HashMap<Id, [f64; 2]>>;
 
 /// 正在飞：终点是 `center`（当前空间坐标）落在屏幕点 `anchor`、缩放 `zoom`；到了再进 `into` 这一串框。
 struct Flight {
@@ -23,6 +28,8 @@ struct Flight {
 pub struct Camera {
     /// 进了哪些框（框的实例 id，从外往里）；空 = 根空间。
     path: Vec<Id>,
+    /// 按画出来的位置进的框 → 进去时它画在外面空间的哪里；退出时照同一个位置换回去（只在树状图还开着时用）。
+    pins: HashMap<Id, [f64; 2]>,
     flight: Option<Flight>,
     glide: Motion<[f32; 2]>,
     lift: Motion<f32>,
@@ -58,6 +65,7 @@ impl Camera {
     pub fn home(&mut self, board: &mut Board) {
         self.flight = None;
         self.path.clear();
+        self.pins.clear();
         board.set_space(None);
     }
 
@@ -72,7 +80,7 @@ impl Camera {
     }
 
     /// 每帧画之前：飞一步；到了就进那一串框。snap 和 sp 是白板正在画的那一份（下标一致）。
-    pub fn tick(&mut self, view: &mut Viewport, snap: &Snapshot, sp: &Spaces, board: &mut Board, now: f64, theme: &Theme) {
+    pub fn tick(&mut self, view: &mut Viewport, snap: &Snapshot, sp: &Spaces, board: &mut Board, shown: Shown, now: f64, theme: &Theme) {
         let Some(f) = &self.flight else { return };
         let spec = theme.transition("camera");
         let o = self.glide.drive(f.key, [0.0, 0.0], spec, now);
@@ -84,31 +92,29 @@ impl Camera {
         view.pan = [f.anchor[0] - c[0] * s, f.anchor[1] - c[1] * s];
         if o == [0.0, 0.0] && z == 0.0 {
             let into = std::mem::take(&mut self.flight).map(|f| f.into).unwrap_or_default();
-            for g in into {
-                self.step_in(g, view, snap, sp);
-            }
+            self.enter_all(into, view, snap, sp, shown);
             board.set_space(self.here());
         }
     }
 
     /// 白板这一帧报的进入 / 退出（缩放越过门槛、当前框没了）：换坐标系，画面不动。飞的路上不听，免得半路换系。
-    pub fn follow(&mut self, enter: Option<Id>, exit: bool, view: &mut Viewport, snap: &Snapshot, sp: &Spaces, board: &mut Board) {
+    pub fn follow(&mut self, enter: Option<Id>, exit: bool, view: &mut Viewport, snap: &Snapshot, sp: &Spaces, board: &mut Board, shown: Shown) {
         if self.flight.is_some() {
             return;
         }
         if let Some(f) = enter {
-            self.step_in(f, view, snap, sp);
+            self.step_in(f, view, snap, sp, None);
         } else if exit {
-            match self.path.last().and_then(|&f| transform(f, snap, sp)) {
+            match self.path.last().and_then(|&f| transform(f, snap, sp, self.pin(f, shown))) {
                 Some(t) => {
-                    self.path.pop();
+                    self.pop();
                     let (at, k) = back(t);
                     *view = view.rebase(at, k);
                 }
                 // 当前框没了（删掉、合并、撤销）：退到还在的那层祖先，对准它的内容中心（换不了系，画面跳一下）。
                 None => {
-                    while self.path.last().is_some_and(|&f| transform(f, snap, sp).is_none()) {
-                        self.path.pop();
+                    while self.path.last().is_some_and(|&f| transform(f, snap, sp, None).is_none()) {
+                        self.pop();
                     }
                     let cur = space_of(self.here(), sp);
                     view.center_on(if cur == 0 { crate::focus::home(snap) } else { sp.spaces[cur].origin });
@@ -122,7 +128,7 @@ impl Camera {
 
     /// 双击框：飞到它整个放进露出来的白板（`area` 屏幕矩形，聊天栏右边），到了进去。
     /// 框可以在第一层，也可以收在第一层展开的框里（第二层），那就一路进两层。
-    pub fn fly_in(&mut self, frame: Id, view: &Viewport, snap: &Snapshot, sp: &Spaces, area: [f64; 4], now: f64, theme: &Theme) {
+    pub fn fly_in(&mut self, frame: Id, view: &Viewport, snap: &Snapshot, sp: &Spaces, area: [f64; 4], shown: Shown, now: f64, theme: &Theme) {
         let Some(&k) = sp.at.get(&frame) else { return };
         if sp.items[k].frame.is_none() {
             return;
@@ -140,26 +146,31 @@ impl Camera {
             s = sp.items[o].space;
         }
         into.reverse();
-        let center = sp.pos_in(snap, k, cur);
-        let size = sp.items[k].size.map(|v| v * sp.scale_of(sp.items[k].space) / sp.scale_of(cur));
+        // 框画在临时位置（按原大小）就飞到那里；否则按它真实的位置和比例。
+        let (center, size) = match shown.and_then(|s| s.get(&frame)) {
+            Some(&t) => (t, sp.items[k].size),
+            None => (sp.pos_in(snap, k, cur), sp.items[k].size.map(|v| v * sp.scale_of(sp.items[k].space) / sp.scale_of(cur))),
+        };
         let fit = ((area[2] - area[0]) / size[0]).min((area[3] - area[1]) / size[1]) / view.dpr * theme.camera.fit;
         self.start(view, center, fit, area, into, now, theme);
     }
 
     /// Esc、点面包屑：退到第 `level` 层（0 = 根空间），画面不动；再飞到刚出来的那个框占整屏的 `[frame] exit` 倍
     /// （白板判断退出也按整屏），和一直缩小直到自己退出来是同一个样子。对准露出来的白板（area）的中心。
-    pub fn fly_out(&mut self, level: usize, view: &mut Viewport, snap: &Snapshot, sp: &Spaces, board: &mut Board, area: [f64; 4], now: f64, theme: &Theme) {
+    pub fn fly_out(&mut self, level: usize, view: &mut Viewport, snap: &Snapshot, sp: &Spaces, board: &mut Board, area: [f64; 4], shown: Shown, now: f64, theme: &Theme) {
         self.flight = None;
-        let mut left = None;
+        let (mut left, mut left_pin) = (None, None);
         while self.path.len() > level {
-            let Some(t) = self.path.last().and_then(|&f| transform(f, snap, sp)) else { break };
-            left = self.path.pop();
+            let Some(t) = self.path.last().and_then(|&f| transform(f, snap, sp, self.pin(f, shown))) else { break };
+            let pin = self.path.last().and_then(|&f| self.pin(f, shown));
+            left = self.pop();
+            left_pin = pin;
             let (at, k) = back(t);
             *view = view.rebase(at, k);
         }
         board.set_space(self.here());
         let Some(k) = left.and_then(|f| sp.at.get(&f).copied()) else { return };
-        let (pos, size) = (snap.instances[sp.items[k].inst].pos, sp.items[k].size);
+        let (pos, size) = (left_pin.unwrap_or(snap.instances[sp.items[k].inst].pos), sp.items[k].size);
         let ratio = (size[0] * view.dpr / view.size[0]).max(size[1] * view.dpr / view.size[1]);
         self.start(view, pos, theme.frame.exit as f64 / ratio, area, Vec::new(), now, theme);
     }
@@ -169,6 +180,7 @@ impl Camera {
         let Some(i) = find(snap, inst) else { return };
         self.flight = None;
         self.path = chain(snap, inst);
+        self.pins.clear();
         board.set_space(self.here());
         view.zoom = zoom;
         view.center_on(i.pos);
@@ -185,11 +197,39 @@ impl Camera {
     }
 
     /// 进一层：框 f 是当前空间的直接子项。
-    fn step_in(&mut self, f: Id, view: &mut Viewport, snap: &Snapshot, sp: &Spaces) {
-        if let Some((at, k)) = transform(f, snap, sp) {
+    /// pin：框画在外面空间的这个位置（树状图），就按它换坐标系；None 是按真实位置。
+    fn step_in(&mut self, f: Id, view: &mut Viewport, snap: &Snapshot, sp: &Spaces, pin: Option<[f64; 2]>) {
+        if let Some((at, k)) = transform(f, snap, sp, pin) {
             *view = view.rebase(at, k);
             self.path.push(f);
+            match pin {
+                Some(p) => self.pins.insert(f, p),
+                None => self.pins.remove(&f),
+            };
         }
+    }
+
+    /// 飞到了：进那一串框。最里面的框画在临时位置时，一步换到它里面（外面几层只记路径），画面才不跳；否则一层层按真实位置进。
+    fn enter_all(&mut self, into: Vec<Id>, view: &mut Viewport, snap: &Snapshot, sp: &Spaces, shown: Shown) {
+        let Some((&last, outer)) = into.split_last() else { return };
+        match shown.and_then(|s| s.get(&last)) {
+            Some(&t) => {
+                self.path.extend(outer);
+                self.step_in(last, view, snap, sp, Some(t));
+            }
+            None => into.into_iter().for_each(|g| self.step_in(g, view, snap, sp, None)),
+        }
+    }
+
+    /// 退出这个框时用的位置：树状图还开着（shown）才按进来时画的位置，不然按真实位置。
+    fn pin(&self, f: Id, shown: Shown) -> Option<[f64; 2]> {
+        shown.and_then(|_| self.pins.get(&f).copied())
+    }
+
+    fn pop(&mut self) -> Option<Id> {
+        let f = self.path.pop()?;
+        self.pins.remove(&f);
+        Some(f)
     }
 }
 
@@ -210,10 +250,10 @@ fn chain(snap: &Snapshot, inst: Id) -> Vec<Id> {
 }
 
 /// 框 f 的"里面 → 外面"：外面的坐标 = at + 里面的坐标 · k（kb-scene `Spaces::up` 的同一个换算）。
-fn transform(f: Id, snap: &Snapshot, sp: &Spaces) -> Option<([f64; 2], f64)> {
+fn transform(f: Id, snap: &Snapshot, sp: &Spaces, pin: Option<[f64; 2]>) -> Option<([f64; 2], f64)> {
     let &k = sp.at.get(&f)?;
     let o = sp.spaces[sp.items[k].frame?].origin;
-    let (pos, s) = (snap.instances[sp.items[k].inst].pos, sp.config.geometry.scale);
+    let (pos, s) = (pin.unwrap_or(snap.instances[sp.items[k].inst].pos), sp.config.geometry.scale);
     Some(([pos[0] - o[0] * s, pos[1] - o[1] * s], s))
 }
 
