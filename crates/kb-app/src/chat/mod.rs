@@ -31,6 +31,8 @@ pub struct ChatPane {
     /// 每个会话的活跃区域（AI 每轮带它的概要）；新会话默认当前视口所在的区域。
     pub canvas: HashMap<Id, Id>,
     pub turn: Option<TurnHandle>,
+    /// 停掉或放下、还没收到 Done 的轮：只等它最后的 Action（已写进库的改动要进撤销历史），收到 Done 就丢掉。
+    pub ending: Vec<TurnHandle>,
     pub draft: String,
     pub key_draft: String,
     pub folded: bool,
@@ -93,15 +95,33 @@ impl ChatPane {
         self.turn = Some(turn);
     }
 
-    /// 取走已经到的流式事件（不阻塞）。返回这一轮改白板的操作（要记进撤销历史）。
+    /// 取走已经到的流式事件（不阻塞）。返回改白板的操作（要记进撤销历史），包括已放下的轮最后发来的。
     pub fn poll(&mut self) -> Vec<Vec<String>> {
         let mut actions = Vec::new();
+        self.ending.retain(|t| {
+            for ev in t.events.try_iter() {
+                match ev {
+                    SessionEvent::Action(ops) => actions.push(ops),
+                    SessionEvent::Done(_) => return false,
+                    _ => {}
+                }
+            }
+            true
+        });
         let Some(turn) = &self.turn else { return actions };
         let events: Vec<SessionEvent> = turn.events.try_iter().collect();
         for ev in events {
             actions.extend(self.apply(ev));
         }
         actions
+    }
+
+    /// 放下这一轮（停、新对话、换会话）：立起取消，接收端留到收到 Done 为止，这一轮已写进库的改动照样进撤销历史。
+    fn drop_turn(&mut self) {
+        if let Some(t) = self.turn.take() {
+            t.cancel();
+            self.ending.push(t);
+        }
     }
 
     /// 并进一个流式事件；一轮结束时记下状态、放下这一轮。返回这一轮改白板的操作。
@@ -163,12 +183,15 @@ impl ChatPane {
         let mut send = send_key && self.turn.is_none();
         for e in &out.events {
             if is(e, "send") {
-                match &self.turn {
-                    Some(t) => t.cancel(),
-                    None => send = true,
+                if self.turn.is_some() {
+                    // 界面当场显示已停；后台的 Action、Done 由 ending 收。
+                    self.drop_turn();
+                    self.apply(SessionEvent::Done(Status::Cancelled));
+                } else {
+                    send = true;
                 }
             } else if is(e, "new") {
-                self.turn = None; // 丢掉句柄就停掉这一轮（TurnHandle 的 drop）
+                self.drop_turn();
                 self.session = None;
                 self.entries.clear();
                 self.latest.clear();
@@ -203,11 +226,11 @@ impl ChatPane {
                     }
                 } else if id == view::id("sessions") {
                     // 列表是新的在上；点一个就打开它，面板收起。
-                    if let Some(s) = self.sessions.iter().rev().nth(i) {
-                        self.turn = None;
+                    if let Some(s) = self.sessions.iter().rev().nth(i).map(|s| s.id) {
+                        self.drop_turn();
                         self.history = false;
                         self.status = None;
-                        todo.push(Intent::Send(Request::Open(Some(s.id))));
+                        todo.push(Intent::Send(Request::Open(Some(s))));
                     }
                 } else if id == view::id("list").part("now") {
                     // 预览卡角上的"当前"：切到最新版，再点切回。

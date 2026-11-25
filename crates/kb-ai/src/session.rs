@@ -5,7 +5,7 @@
 use std::{
     sync::{
         atomic::{AtomicBool, Ordering},
-        mpsc::{self, Receiver, Sender},
+        mpsc::{self, Receiver},
         Arc,
     },
     thread,
@@ -37,27 +37,27 @@ pub struct Chat {
     system: String,
     /// 这一轮记下的"待确认"（`ai.hold` 里的工具不执行，只记在这里，由调用方写进摘要）。
     held: std::sync::Mutex<Vec<Block>>,
+    /// 执行工具时的 `Ctx::deny`：不交给模型的（tools_exclude）加上要确认的（hold）。
+    /// 要确认的也禁，是因为夹在 batch 里会被直接执行、绕过确认；命令层每一步都查 deny，就退回给模型。
+    deny: Vec<String>,
 }
 
 /// 一轮对话在后台线程里跑；界面读 `events`，要停就调 `cancel`。
 pub struct TurnHandle {
     pub events: Receiver<SessionEvent>,
-    tx: Sender<SessionEvent>,
     cancel: Arc<AtomicBool>,
 }
 
 impl TurnHandle {
-    /// 立刻发出 `Done(Cancelled)`；后台线程在下一次醒来（cancel_poll_secs）就断开连接退出，不再发任何事件。
+    /// 只立起取消标记：后台线程在下一次醒来（cancel_poll_secs）就断开连接，照常按 `Action` → `Done(Cancelled)` 的顺序收尾。
+    /// 不在这里抢发 Done：已经写进库的改动要靠随后的 `Action` 进撤销历史，所以想要它的调用方得把 `events` 读到 Done 为止。
     pub fn cancel(&self) {
-        if !self.cancel.swap(true, Ordering::Relaxed) {
-            let _ = self.tx.send(SessionEvent::Done(Status::Cancelled));
-        }
+        self.cancel.store(true, Ordering::Relaxed);
     }
 }
 
 impl Drop for TurnHandle {
-    /// 没人再听这一轮了（换会话、新对话、关窗口）就停掉它：后台线程不再白白等网络、调工具。
-    /// 已经说完的一轮再"停"一次什么也不做。
+    /// 没人再听这一轮了（关窗口）就停掉它：后台线程不再白白等网络、调工具。已经说完的一轮再"停"一次什么也不做。
     fn drop(&mut self) {
         self.cancel();
     }
@@ -97,8 +97,9 @@ impl Chat {
 
     /// 换系统提示、换工具排除表和上限的会话（每日整理用）；其余循环完全一样。
     pub fn with(engine: Arc<Engine>, provider: Arc<dyn ModelProvider>, ai: AiSettings, system: &str) -> Result<Chat, String> {
-        let tools = tools::defs(&engine, &ai)?;
-        Ok(Chat { engine, provider, ai, tools, system: system.into(), held: Default::default() })
+        let tools = tools::defs(&ai)?;
+        let deny = ai.tools_exclude.iter().chain(&ai.hold).cloned().collect();
+        Ok(Chat { engine, provider, ai, tools, system: system.into(), held: Default::default(), deny })
     }
 
     pub fn new_session(&self, title: &str) -> Result<Id, String> {
@@ -110,18 +111,17 @@ impl Chat {
     pub fn start(self: &Arc<Self>, session: Id, canvas: Option<Id>, text: String, wake: Arc<dyn Fn() + Send + Sync>) -> TurnHandle {
         let (tx, events) = mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
-        let (chat, flag, out) = (self.clone(), cancel.clone(), tx.clone());
+        let (chat, flag) = (self.clone(), cancel.clone());
         thread::spawn(move || {
+            // 取消后也照发：最后的 Action（已写进库的改动）和 Done 都要送到；没人听时 send 失败，丢掉即可。
             let send = |e: SessionEvent| {
-                if !flag.load(Ordering::Relaxed) {
-                    let _ = out.send(e);
-                    wake();
-                }
+                let _ = tx.send(e);
+                wake();
             };
             let status = chat.run(session, canvas, &text, &flag, &mut |e| send(e));
             send(SessionEvent::Done(status));
         });
-        TurnHandle { events, tx, cancel }
+        TurnHandle { events, cancel }
     }
 
     /// 阻塞地跑完一轮对话（用户一句话 到 模型说完），返回结束状态。
@@ -275,9 +275,6 @@ impl Chat {
     /// 执行一个工具调用。成功返回（给模型的结果文字，embed 时的白板引用，写入时的操作 id）；失败返回给模型看的错误文字。
     /// 版本冲突和其他命令错误一样原样返回，模型重新读再改。
     fn call(&self, session: Id, name: &str, input: &str) -> Result<(String, Option<Block>, Option<String>), String> {
-        if !self.tools.iter().any(|t| t.name == name) {
-            return Err(format!("没有这个工具：{name}"));
-        }
         let args: Value = serde_json::from_str(input).map_err(|e| format!("参数不是合法 JSON：{e}"))?;
         if name == tools::EMBED {
             let snap = self.engine.store().snapshot();
@@ -287,16 +284,12 @@ impl Chat {
             let out = json!({ "canvas_id": region.id, "rev": snap.rev }).to_string();
             return Ok((out, Some(Block::CanvasRef { canvas_id: region.id, rev: snap.rev }), None));
         }
-        let ctx = Ctx { session: Some(session.to_string()), model: Some(self.provider.model().to_string()), ..Ctx::new(Actor::Ai) };
-        let held = |n: &str| self.ai.hold.iter().any(|h| h == n);
-        if held(name) {
-            return self.hold(name, args, &ctx).map(|out| (out, None, None));
+        // 能不能用由命令层判断（只归用户的标记 + deny），这里不另查名单。
+        let ctx = |deny: &[String]| Ctx { session: Some(session.to_string()), model: Some(self.provider.model().to_string()), deny: deny.to_vec(), ..Ctx::new(Actor::Ai) };
+        if self.ai.hold.iter().any(|h| h == name) {
+            return self.hold(name, args, &ctx(&self.ai.tools_exclude)).map(|out| (out, None, None));
         }
-        // batch 里夹着要确认的命令会被直接执行、绕过确认：退回去让模型单独调用。
-        if name == "batch" && args["commands"].as_array().is_some_and(|cs| cs.iter().any(|c| c["name"].as_str().is_some_and(held))) {
-            return Err(format!("{} 要用户确认，不能放进 batch，请单独调用", self.ai.hold.join("、")));
-        }
-        let v = self.engine.exec(name, args, &ctx).map_err(|e| e.to_string())?;
+        let v = self.engine.exec(name, args, &ctx(&self.deny)).map_err(|e| e.to_string())?;
         let op = v["op"].as_str().map(String::from);
         let card = COMPONENT_TOOLS.iter().find(|(tool, _)| *tool == name).and_then(|(_, kind)| {
             Some(Block::ComponentRef { component_id: v["component"].as_str()?.parse().ok()?, rev: v["rev"].as_u64()?, kind: (*kind).into() })

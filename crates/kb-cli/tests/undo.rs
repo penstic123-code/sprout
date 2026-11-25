@@ -172,3 +172,23 @@ fn batch_builds_on_earlier_steps_and_undoes_as_one() {
     drop(e);
     remove(dir);
 }
+
+/// 命令权限只看命令自己的标记和调用方的 deny（design/commands.md 4.3）：顶层和 batch 每一步同一道，夹在 batch 里也绕不过；
+/// raw（settle）和读存储的命令不能放进 batch。被拒时一样东西都不写。
+#[test]
+fn batch_obeys_command_traits_and_deny() {
+    let dir = temp("batch-deny");
+    let e = engine(&dir);
+    let rev = e.store().snapshot().rev;
+    let ai = Ctx::new(Actor::Ai);
+    let denied = Ctx { deny: vec!["create".into()], ..Ctx::new(Actor::Ai) };
+    let batch = |steps: Value, ctx: &Ctx| e.exec("batch", json!({ "commands": steps }), ctx).unwrap_err().to_string();
+    let create = json!({ "name": "create", "args": { "title": "甲" } });
+    assert!(e.exec("undo", json!({ "op": "x" }), &ai).unwrap_err().to_string().contains("用户本人"));
+    assert!(batch(json!([create, { "name": "confirm_relation", "args": { "from": "$0", "to": "$0", "type": "supports" } }]), &ai).contains("用户本人"));
+    assert!(batch(json!([create]), &denied).contains("create"));
+    assert!(batch(json!([create, { "name": "settle", "args": {} }]), &Ctx::new(Actor::User)).contains("settle"));
+    assert_eq!(e.store().snapshot().rev, rev);
+    drop(e);
+    remove(dir);
+}

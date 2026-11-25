@@ -19,6 +19,10 @@ impl Command for Redo {
         "redo"
     }
 
+    fn traits(&self) -> Traits {
+        Traits { raw: true, user_only: true, ..Traits::default() }
+    }
+
     fn schema(&self) -> Value {
         obj("重做一次已撤销的操作。", &[("op", string("已撤销的操作 id"))], &["op"])
     }

@@ -30,6 +30,10 @@ impl Command for Accept {
         "accept"
     }
 
+    fn traits(&self) -> Traits {
+        Traits { reads_store: true, user_only: true, ..Traits::default() }
+    }
+
     fn schema(&self) -> Value {
         obj("确认整理留下的一条待确认改动（消息里第 index 块），照当前状态执行它。", &[("message", string("消息 id")), ("index", integer("消息里的第几块，从 0 起"))], &["message", "index"])
     }
@@ -43,7 +47,7 @@ impl Command for Accept {
             return Err("这一条已经处理过了".into());
         }
         *accepted = true;
-        let cmd = find(tool).filter(|c| !matches!(c.name(), "undo" | "redo" | "accept" | "batch")).ok_or_else(|| format!("不能确认的命令：{tool}"))?;
+        let cmd = find(tool).filter(|c| c.traits().composable()).ok_or_else(|| format!("不能确认的命令：{tool}"))?;
         let args: Value = serde_json::from_str(input).map_err(|e| format!("参数坏了：{e}"))?;
         crate::schema::validate(&cmd.schema(), &args)?;
         let mut plan = cmd.plan(cx, args)?;

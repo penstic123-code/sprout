@@ -1,6 +1,7 @@
 //! batch：几个命令合成一次操作，全成或全不成。
 //! 按顺序在一份工作快照上 plan：每步的改动先并进工作快照，后面的命令就能看到前面新建的节点、区域。
 //! 后面的参数里写 `"$N"`（N 从 0 起）就是第 N 步结果里的 `id`，所以一次 batch 能先建、再放、再连线。
+//! 每一步都过和顶层同一道权限（`crate::admit`）；raw、读存储的命令不能放进来（`Traits::composable`）。
 //! 同一个对象被改了几次，最后折成一条改动（取第一次的改前、最后一次的改后），保持"一次操作每个对象一条"。
 
 use kb_domain::{Change, Key};
@@ -81,7 +82,8 @@ impl Command for Batch {
         let mut changes = Vec::new();
         let mut outputs = Vec::new();
         for s in a.commands {
-            let cmd = find(&s.name).filter(|c| !matches!(c.name(), "undo" | "redo" | "batch" | "review")).ok_or_else(|| format!("批量里不能用命令：{}", s.name))?;
+            let cmd = find(&s.name).filter(|c| c.traits().composable()).ok_or_else(|| format!("批量里不能用命令：{}", s.name))?;
+            crate::admit(cmd, cx.ctx).map_err(|e| format!("第 {} 步：{e}", outputs.len()))?;
             let args = resolve(s.args, &outputs)?;
             crate::schema::validate(&cmd.schema(), &args).map_err(|e| format!("第 {} 步（{}）：{e}", outputs.len(), s.name))?;
             let p = cmd.plan(&Cx { snap: &work, ..*cx }, args)?;

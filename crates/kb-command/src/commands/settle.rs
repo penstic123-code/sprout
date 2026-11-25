@@ -12,6 +12,10 @@ impl Command for Settle {
         "settle"
     }
 
+    fn traits(&self) -> Traits {
+        Traits { raw: true, ..Traits::default() }
+    }
+
     fn schema(&self) -> Value {
         obj("全库收拾一遍：包含关系和白板上的空间父级对不上的卡，挪到该在的框里。没有要动的就什么都不写。", &[], &[])
     }
