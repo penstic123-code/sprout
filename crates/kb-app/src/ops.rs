@@ -58,6 +58,8 @@ pub enum Request {
     Restate { from: Id, to: Id, ty: String, confirm: bool },
     /// 连一条线或改线上的说明（connect）：两头是卡（节点）id；ty 不写用默认类型；note 空串 = 清掉说明。一次动作，可撤销。
     Connect { from: Id, to: Id, ty: Option<String>, note: Option<String> },
+    /// 弯一条线（bend）：at 是弦上的 [沿弦, 离弦]（kb_domain::Bend），None = 回到自动走线。一次动作，可撤销。
+    Bend { from: Id, to: Id, ty: String, at: Option<[f32; 2]> },
     /// 确认整理留下的一条待确认（消息 id、第几块），记成一次撤销动作。
     Accept { message: Id, index: usize },
     /// 拒绝整理留下的一条待确认（同 Accept 的参数）。
@@ -211,6 +213,7 @@ impl Worker {
             Request::Connect { from, to, ty, note } => {
                 self.act("connect", json!({ "from": from, "to": to, "type": ty, "note": note }));
             }
+            Request::Bend { from, to, ty, at } => _ = self.act("bend", json!({ "from": from, "to": to, "type": ty, "at": at })),
             Request::Accept { message, index } => {
                 self.act("accept", json!({ "message": message, "index": index }));
                 return Reply::Proposals(self.ai.proposals());

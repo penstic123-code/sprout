@@ -22,27 +22,38 @@ pub struct End {
 }
 
 /// 一条线怎么走和箭头怎么画（屏幕像素，调用方按缩放换算好）：corner、stub 是折线的圆角和拐弯处离终点的距离；
-/// curve > 0 是手画弧线（弯曲程度，0 = 折线）。箭头是一个实心小三角。
+/// curve > 0 是手画弧线（弯曲程度，0 = 折线）；bend 是手动弯过的线要经过的点（屏幕坐标，design/line-bend.md），
+/// 只对弧线有用，折线（树形结构）不弯。箭头是一个实心小三角。
 #[derive(Clone, Copy)]
 pub struct Route {
     pub corner: f32,
     pub stub: f32,
     pub curve: f32,
+    pub bend: Option<Point>,
 }
 
-/// 画一条连线，返回它走的折线（建议线的悬停命中用）；两头叠在一起不画，返回 None。
+/// 画一条连线，返回它走的折线（悬停命中用）和弧线在参数 0.5 处的点（弯线的把手；折线没有把手，是 None）；
+/// 两头叠在一起不画，返回 None。
 #[allow(clippy::too_many_arguments)]
-pub fn paint(out: &mut Vec<Prim>, a: &End, b: &End, style: &EdgeStyle, pencil: &Pencil, zoom: f32, dpr: f32, seed: u64, route: Route) -> Option<Vec<Point>> {
+pub fn paint(out: &mut Vec<Prim>, a: &End, b: &End, style: &EdgeStyle, pencil: &Pencil, zoom: f32, dpr: f32, seed: u64, route: Route) -> Option<(Vec<Point>, Option<Point>)> {
     let width = style.width * dpr;
     // 连向淡下去的节点（例如地图上更深的层级）的线跟着淡。
     let [r, g, bl, al] = style.color.0;
     let color = [r, g, bl, al * a.opacity.min(b.opacity)];
     let arrow = style.arrow * dpr;
-    let pts = route::elbow(a.rect, b.rect, route.stub, arrow * 0.4)?;
-    // 弧线：两端取折线的两头，中间一个控制点；箭头顺着曲线末端的切线。
-    let (line, pts, tip) = if route.curve > 0.0 {
+    let gap = arrow * 0.4;
+    let bent = route.bend.filter(|_| route.curve > 0.0);
+    let pts = match bent {
+        Some(p) => route::bent(a.rect, a.at, b.rect, b.at, p, gap)?.to_vec(),
+        None => route::elbow(a.rect, b.rect, route.stub, gap)?,
+    };
+    // 弧线：两端取折线的两头，中间一个控制点（自动的按 curve 偏出弦，弯过的由 route::bent 给）；箭头顺着曲线末端的切线。
+    let (line, pts, tip, handle) = if route.curve > 0.0 {
         let (p0, p1) = (pts[0], pts[pts.len() - 1]);
-        let c = [(p0[0] + p1[0]) / 2.0 - (p1[1] - p0[1]) * route.curve, (p0[1] + p1[1]) / 2.0 + (p1[0] - p0[0]) * route.curve];
+        let c = match bent {
+            Some(_) => pts[1],
+            None => [(p0[0] + p1[0]) / 2.0 - (p1[1] - p0[1]) * route.curve, (p0[1] + p1[1]) / 2.0 + (p1[0] - p0[0]) * route.curve],
+        };
         let n = (((p1[0] - p0[0]).hypot(p1[1] - p0[1]) / (6.0 * dpr)).ceil() as usize).clamp(8, 64);
         let curve: Vec<Point> = (0..=n)
             .map(|i| {
@@ -51,9 +62,10 @@ pub fn paint(out: &mut Vec<Prim>, a: &End, b: &End, style: &EdgeStyle, pencil: &
                 [u * p0[0] + v * c[0] + w * p1[0], u * p0[1] + v * c[1] + w * p1[1]]
             })
             .collect();
-        (polyline(&curve, false), curve, [c, p1])
+        let handle = [(p0[0] + 2.0 * c[0] + p1[0]) / 4.0, (p0[1] + 2.0 * c[1] + p1[1]) / 4.0];
+        (polyline(&curve, false), curve, [c, p1], Some(handle))
     } else {
-        (rounded(&pts, route.corner), pts.clone(), [pts[pts.len() - 2], pts[pts.len() - 1]])
+        (rounded(&pts, route.corner), pts.clone(), [pts[pts.len() - 2], pts[pts.len() - 1]], None)
     };
     let [q, p1] = tip;
     let len = (p1[0] - q[0]).hypot(p1[1] - q[1]).max(1e-6);
@@ -74,7 +86,7 @@ pub fn paint(out: &mut Vec<Prim>, a: &End, b: &End, style: &EdgeStyle, pencil: &
     if arrow > 0.0 {
         out.push(Prim::Poly { rings: vec![vec![feather(p1, d, arrow, 1.0), p1, feather(p1, d, arrow, -1.0)]], color });
     }
-    Some(pts)
+    Some((pts, handle))
 }
 
 /// 线上的批注：线中点一块桌面色的衬底盖住线，上面一行小号宋体（截断好的字和宽度在 basis.rs 里按快照算好）。
@@ -144,16 +156,8 @@ pub(crate) fn rounded(pts: &[Point], r: f32) -> Contour {
 /// 一条合并线（design/space.md 规则 4）：一个空间里两个子项之间的 count 条关系合成一条直线，端点落在两个矩形的边上；
 /// 粗细随条数变（每翻一倍加 grow），不写数字。两个矩形叠在一起不画。
 pub fn bundle(out: &mut Vec<Prim>, a: &End, b: &End, count: u32, style: &Bundle, dpr: f32) {
-    let (Some(p), Some(q)) = (border(a.rect, a.at, b.at), border(b.rect, b.at, a.at)) else { return };
+    let (Some(p), Some(q)) = (route::border(a.rect, a.at, b.at), route::border(b.rect, b.at, a.at)) else { return };
     let width = (style.width + style.grow * (count as f32).log2()) * dpr;
     let [r, g, bl, al] = style.color.0;
     out.push(Prim::Line { points: vec![p, q], color: [r, g, bl, al * a.opacity.min(b.opacity)], width });
-}
-
-/// 从 from 往 to 的直线离开矩形 r 的那一点；to 在矩形里面（两个子项叠着）就是 None。
-fn border(r: Rect, from: Point, to: Point) -> Option<Point> {
-    let d = [to[0] - from[0], to[1] - from[1]];
-    let exit = |lo: f32, hi: f32, o: f32, v: f32| if v > 0.0 { (hi - o) / v } else if v < 0.0 { (lo - o) / v } else { f32::INFINITY };
-    let t = exit(r[0], r[2], from[0], d[0]).min(exit(r[1], r[3], from[1], d[1]));
-    (t < 1.0).then(|| [from[0] + d[0] * t, from[1] + d[1] * t])
 }

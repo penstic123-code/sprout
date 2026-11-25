@@ -1,7 +1,7 @@
-//! 从 SQLite 读组件和笔迹（写在 persist.rs；design/data.md 3.3 `component`、`stroke` 表）。
+//! 从 SQLite 读组件、笔迹和线的弯法（写在 persist.rs；design/data.md 3.3 `component`、`stroke` 表）。
 //! 两者都整条存成 JSON：组件的数据本来就是 kind + JSON；笔迹是一串点，不需要按列查。
 
-use kb_domain::{Component, Stroke};
+use kb_domain::{Bend, Component, Stroke};
 use rusqlite::Connection;
 
 use crate::err::{fail, Res};
@@ -12,6 +12,10 @@ pub fn components(c: &Connection) -> Res<Vec<Component>> {
 
 pub fn strokes(c: &Connection) -> Res<Vec<Stroke>> {
     rows(c, "SELECT json FROM stroke ORDER BY id")
+}
+
+pub fn bends(c: &Connection) -> Res<Vec<Bend>> {
+    rows(c, "SELECT json FROM bend")
 }
 
 fn rows<T: serde::de::DeserializeOwned>(c: &Connection, sql: &str) -> Res<Vec<T>> {

@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use crate::{link, Change, Component, Id, Stroke, Instance, Node, Note, Props, Region, Relation, RelationKind};
+use crate::{link, Bend, Change, Component, Id, Stroke, Instance, Node, Note, Props, Region, Relation, RelationKind};
 
 #[derive(Clone, Debug, Default)]
 pub struct Snapshot {
@@ -18,6 +18,8 @@ pub struct Snapshot {
     pub strokes: BTreeMap<Id, Stroke>,
     /// 笔记的属性（design/properties.md）；没有属性的笔记不在表里。
     pub props: HashMap<Id, Props>,
+    /// 线的手动弯法（design/line-bend.md），按 `Bend::id()`；没弯过的线不在表里。
+    pub bends: HashMap<Id, Bend>,
 }
 
 impl Snapshot {
@@ -89,6 +91,14 @@ impl Snapshot {
                 }
                 if let Some(s) = after {
                     self.strokes.insert(s.id, s.clone());
+                }
+            }
+            Change::Bend { before, after } => {
+                if let Some(b) = before {
+                    self.bends.remove(&b.id());
+                }
+                if let Some(b) = after {
+                    self.bends.insert(b.id(), b.clone());
                 }
             }
             // 会话、消息和复习记录不进快照。

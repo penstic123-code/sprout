@@ -18,7 +18,8 @@ pub fn persist(c: &Connection, ch: &Change) -> Res<()> {
         | Change::Message { before: None, after: None }
         | Change::Component { before: None, after: None }
         | Change::Stroke { before: None, after: None }
-        | Change::Review { before: None, after: None } => Err(fail("改动的改前改后都是空的")),
+        | Change::Review { before: None, after: None }
+        | Change::Bend { before: None, after: None } => Err(fail("改动的改前改后都是空的")),
         Change::Note { .. } => Ok(()),
         Change::Instance { after: Some(i), .. } => {
             let (w, h) = i.size.map_or((None, None), |s| (Some(s[0]), Some(s[1])));
@@ -47,6 +48,8 @@ pub fn persist(c: &Connection, ch: &Change) -> Res<()> {
         }
         Change::Review { after: Some(r), .. } => exec(c, "INSERT OR REPLACE INTO review VALUES(?1,?2,?3)", params![r.id.to_string(), r.node.to_string(), json(r)]),
         Change::Review { before: Some(r), after: None } => del(c, "review", r.id),
+        Change::Bend { after: Some(b), .. } => exec(c, "INSERT OR REPLACE INTO bend VALUES(?1,?2)", params![b.id().to_string(), json(b)]),
+        Change::Bend { before: Some(b), after: None } => del(c, "bend", b.id()),
     }
 }
 

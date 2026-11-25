@@ -483,6 +483,10 @@ pub struct Edges {
     pub anchor_radius: f32,
     pub anchor_color: Rgba,
     pub anchor_hit: f32,
+    /// 弯线的把手（design/line-bend.md）：鼠标靠近线中点时出的小墨点，半径（屏幕像素）、颜色、鼠标离它多近算按在上面（屏幕像素）。
+    pub handle_radius: f32,
+    pub handle_color: Rgba,
+    pub handle_hit: f32,
     /// 从连接点拖线时的预览线：连接点的颜色乘 ghost_alpha、线宽（屏幕像素）。
     pub ghost_alpha: f32,
     pub ghost_width: f32,

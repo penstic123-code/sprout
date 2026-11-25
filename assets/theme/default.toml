@@ -390,6 +390,10 @@ note_width = 140
 anchor_radius = 2.5
 anchor_color  = "$ink2"
 anchor_hit    = 8
+# 弯线把手（design/line-bend.md）：鼠标靠近线的中点时出一个小墨点，按住拖弯这条线，双击回到自动走线；半径、命中距离是屏幕像素。
+handle_radius = 2
+handle_color  = "$ink2"
+handle_hit    = 9
 ghost_alpha   = 0.35
 ghost_width   = 1
 # 树状图（框视图 / 树状图切换）：列间距 / 行间距（世界单位）；父子线是干净的细墨线，离卡边 tree_gap（世界单位），线宽屏幕像素，墨色。

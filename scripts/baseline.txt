@@ -46,7 +46,7 @@ R9	crates/kb-scene/src/components/relation_board.rs	pt.text(&rb.title, &st.title
 R9	crates/kb-scene/src/doodle.rs	const FULL_PEN: f32 = 64.0;
 R9	crates/kb-scene/src/doodle.rs	let k = size / 24.0;
 R9	crates/kb-scene/src/edge.rs	let n = (((p1[0] - p0[0]).hypot(p1[1] - p0[1]) / (6.0 * dpr)).ceil() as usize).clamp(8, 64);
-R9	crates/kb-scene/src/edge.rs	let pts = route::elbow(a.rect, b.rect, route.stub, arrow * 0.4)?;
+R9	crates/kb-scene/src/edge.rs	let gap = arrow * 0.4;
 R9	crates/kb-scene/src/highlight.rs	let pts = [[x - 3.0 * k, y + (2.0 + skew) * k], [x + w + 4.0 * k, y - k], [x + w + 2.0 * k, y + h - k], [x - 2.0 * k, y + h + k]];
 R9	crates/kb-scene/src/highlight.rs	let skew = (hash32(p.seed as u32) % 7) as f32 * 0.2;
 R9	crates/kb-scene/src/ink/fit.rs	let c = |j: usize| 0.5 * (2.0 * p1[j] + (p2[j] - p0[j]) * t + (2.0 * p0[j] - 5.0 * p1[j] + 4.0 * p2[j] - p3[j]) * t2 + (3.0 * p1[j] - p0[j] - 3.0 * p2[j] + p3[j]) * t3);

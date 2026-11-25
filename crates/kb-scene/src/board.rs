@@ -12,7 +12,7 @@ use std::{
     sync::Arc,
 };
 
-use kb_domain::{Id, Relation, RelationKind, RelationStatus, Snapshot, Status};
+use kb_domain::{Bend, Id, Relation, RelationKind, RelationStatus, Snapshot, Status};
 use kb_motion::{Motion, ease::lerp};
 use kb_theme::{Lod, NodeStyle, Theme};
 
@@ -233,6 +233,11 @@ impl Board {
     /// 屏幕点附近的线（按上一帧画的位置）。
     pub fn edge_at(&self, p: Point) -> Option<&EdgeLine> {
         self.edge_lines.near(p)
+    }
+
+    /// 屏幕点按在哪条线的弯线把手上（按上一帧画的位置）。
+    pub fn handle_at(&self, p: Point) -> Option<&EdgeLine> {
+        self.edge_lines.handle_at(p)
     }
 
     /// 一条画出来的线对应的关系（类型、批注、状态）。
@@ -721,12 +726,22 @@ impl Board {
             let seed = rel.from.seed() ^ rel.to.seed().rotate_left(17);
             // 树形结构（包含、空间父子）仍走折线，其余稀疏的关系是手画弧线。
             let curve = if rel.kind.is_structure() { 0.0 } else { curve };
-            let Some(path) = edge::paint(&mut lines, a, b, style, &theme.pencil, zf, dpr, seed, Route { corner, stub, curve }) else { continue };
-            // 批注和命中只给语义关系：connect 能改的只有它（包含的批注写不进库，引用来自正文，空间父子来自位置）。
-            if !matches!(rel.kind, RelationKind::Semantic(_)) {
-                continue;
+            // 手动弯法（design/line-bend.md）：正在拖的线跟着鼠标，其余按快照里记在两头中心弦上的弯法。
+            let dragging = ui.bend.filter(|(k, _)| matches!(rel.kind, RelationKind::Semantic(_)) && k.is(rel)).map(|(_, p)| p);
+            let stored = snap.bends.get(&Bend::id_of(rel.from, rel.to, &rel.kind)).map(|bd| Bend::point(a.at, b.at, bd.at));
+            let bend = dragging.or(stored);
+            let Some((path, handle)) = edge::paint(&mut lines, a, b, style, &theme.pencil, zf, dpr, seed, Route { corner, stub, curve, bend }) else { continue };
+            // 批注、命中和弯线把手只给语义关系：connect 能改的只有它（包含的批注写不进库，引用来自正文，空间父子来自位置）。
+            // 语义关系不是树形结构，走的一定是弧线，所以一定有把手。
+            let (RelationKind::Semantic(_), Some(handle)) = (&rel.kind, handle) else { continue };
+            // 把手：鼠标靠近它或正在拖时出一个小墨点，画在最上层（不被批注的衬底盖住）；建议线没有（中点放确认 / 拒绝按钮）。
+            let near = ui.cursor.is_some_and(|c| (c[0] - handle[0]).hypot(c[1] - handle[1]) <= theme.edge.handle_hit * dpr);
+            if rel.status != RelationStatus::Suggested && (near || dragging.is_some()) {
+                let k = theme.edge.handle_radius * dpr;
+                let [cr, cg, cb, ca] = theme.edge.handle_color.0;
+                top.push(Prim::Fill { rect: [handle[0] - k, handle[1] - k, handle[0] + k, handle[1] + k], radius: k, color: [cr, cg, cb, ca * a.opacity.min(b.opacity)] });
             }
-            let line = EdgeLine { rel: *r, path };
+            let line = EdgeLine { rel: *r, path, ends: [a.at, b.at], handle, bent: bend.is_some() };
             let note = basis.notes.get(r);
             if ui.note_edit.is_some_and(|k| k.is(rel)) {
                 edge::note(&mut lines, None, line.mid(), &theme.edge, theme.global.background.0, a.opacity.min(b.opacity), zf, dpr);
@@ -738,7 +753,7 @@ impl Board {
         if let Some(t) = tree {
             tree_lines::paint(&mut lines, snap, sp, &drawn, &t.at, &theme.edge, zf, dpr);
         }
-        self.edge_lines = edge_hit::Lines { lines: edge_lines, tolerance: theme.edge.hover * dpr, snap: Some(cull.snap.clone()) };
+        self.edge_lines = edge_hit::Lines { lines: edge_lines, tolerance: theme.edge.hover * dpr, handle_hit: theme.edge.handle_hit * dpr, snap: Some(cull.snap.clone()) };
         // 提议框圈的位置不随视口变：成员往上爬到"所在空间是当前空间或展开的框"那一项（收起的框里的卡就是那个框），
         // 画出来了用这一帧的矩形，没画（在屏外）按位置估。
         let rect_of = |node: Id| {

@@ -405,6 +405,7 @@ impl App {
             Some(Action::Create(pos)) if !tree => self.create_at(pos),
             Some(Action::Edit(inst)) if frame(inst) => self.fly_in(inst),
             Some(Action::Edit(inst)) if card && !tree => self.start_edit(inst),
+            Some(Action::Bend(key, None)) if !tree => _ = self.send(Request::Bend { from: key.from, to: key.to, ty: key.ty, at: None }),
             Some(Action::Note(line)) if card && !tree => {
                 if let Some(l) = self.live.as_mut() {
                     let rel = l.board.relation(&line);
@@ -437,6 +438,7 @@ impl App {
                 }
             }
             Some(Action::Link(from, at)) => self.link(from, at),
+            Some(Action::Bend(key, at)) => _ = self.send(Request::Bend { from: key.from, to: key.to, ty: key.ty, at }),
             _ => {}
         }
     }
@@ -712,6 +714,7 @@ impl App {
                     _ => None,
                 },
                 link: l.gesture.link(),
+                bend: l.gesture.bend(),
                 note_edit: match &l.editing {
                     Some(Editing::Note(n)) => Some(&n.key),
                     _ => None,

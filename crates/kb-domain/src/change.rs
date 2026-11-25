@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{recall::Review, Component, Id, Instance, Message, Note, Region, Session, Stroke};
+use crate::{recall::Review, Bend, Component, Id, Instance, Message, Note, Region, Session, Stroke};
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub enum Change {
@@ -17,6 +17,8 @@ pub enum Change {
     Stroke { before: Option<Stroke>, after: Option<Stroke> },
     /// 一次闪卡复习（recall.rs）。身份是卡片 id，不是这条记录的 id：同一张卡后来又复习过，前一次就不能单独撤销（它的状态是后一次的起点）。
     Review { before: Option<Review>, after: Option<Review> },
+    /// 一条线的手动弯法（bend.rs）。身份是 `Bend::id()`，由关系的两头和类型算出。
+    Bend { before: Option<Bend>, after: Option<Bend> },
 }
 
 /// 被改对象的身份：撤销时用它判断后来有没有人动过。
@@ -33,6 +35,7 @@ impl Change {
             Change::Component { before, after } => Change::Component { before: after, after: before },
             Change::Stroke { before, after } => Change::Stroke { before: after, after: before },
             Change::Review { before, after } => Change::Review { before: after, after: before },
+            Change::Bend { before, after } => Change::Bend { before: after, after: before },
         }
     }
 
@@ -46,6 +49,7 @@ impl Change {
             Change::Component { before, after } => ("component", before.as_ref().or(after.as_ref()).map(|r| r.id).expect("改前改后至少有一个")),
             Change::Stroke { before, after } => ("stroke", before.as_ref().or(after.as_ref()).map(|r| r.id).expect("改前改后至少有一个")),
             Change::Review { before, after } => ("review", before.as_ref().or(after.as_ref()).map(|r| r.node).expect("改前改后至少有一个")),
+            Change::Bend { before, after } => ("bend", before.as_ref().or(after.as_ref()).map(Bend::id).expect("改前改后至少有一个")),
         }
     }
 }
