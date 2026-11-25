@@ -1,5 +1,7 @@
 //! 命令 connect：在两张卡之间连一条关系（child = 包含，其余是语义关系）。
 
+use std::collections::{HashMap, HashSet};
+
 use kb_domain::{Change, Id, Relation, RelationKind, RelationStatus, Snapshot};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -19,18 +21,21 @@ struct Args {
     note: Option<String>,
 }
 
-/// 包含必须是 DAG：从 `start` 沿包含边能走到 `goal` 就是环。
+/// 包含必须是 DAG：从 `start` 沿包含边能走到 `goal` 就是环。邻接表只建一次，不用每访问一个节点就扫全部关系。
 pub fn reaches(snap: &Snapshot, start: Id, goal: Id) -> bool {
-    let mut seen = vec![start];
-    let mut i = 0;
-    while let Some(&at) = seen.get(i) {
-        i += 1;
+    let mut kids: HashMap<Id, Vec<Id>> = HashMap::new();
+    for r in snap.relations.iter().filter(|r| r.kind == RelationKind::Contains) {
+        kids.entry(r.from).or_default().push(r.to);
+    }
+    let mut seen = HashSet::from([start]);
+    let mut todo = vec![start];
+    while let Some(at) = todo.pop() {
         if at == goal {
             return true;
         }
-        for r in snap.relations.iter().filter(|r| r.from == at && r.kind == RelationKind::Contains) {
-            if !seen.contains(&r.to) {
-                seen.push(r.to);
+        for &k in kids.get(&at).into_iter().flatten() {
+            if seen.insert(k) {
+                todo.push(k);
             }
         }
     }
@@ -50,7 +55,13 @@ impl Command for Connect {
         let a: Args = parse_args(args)?;
         let (from, to) = (node_id(cx.snap, &a.from)?, node_id(cx.snap, &a.to)?);
         let ty = a.r#type.unwrap_or_else(|| cx.settings.relations.default_type.clone());
+        if from == to {
+            return Err("不能连到自己".into());
+        }
         let kind = if ty == "child" {
+            if a.note.is_some() {
+                return Err("包含关系存不下说明，不要写 note".into());
+            }
             if reaches(cx.snap, to, from) {
                 return Err("包含关系不能成环".into());
             }

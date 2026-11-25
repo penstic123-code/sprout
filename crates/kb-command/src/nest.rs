@@ -18,8 +18,7 @@ use kb_layout::{
 };
 
 use crate::{
-    commands::reaches,
-    notes::{note_of, tidy},
+    notes::{makes_cycle, note_of, tidy},
     settings::SpaceSettings,
 };
 
@@ -113,9 +112,7 @@ impl<'a> Work<'a> {
             }
             by_user.insert(a.node);
             let new_node = a.parent.map(|p| self.frame_node(p)).transpose()?;
-            if let Some(f) = new_node
-                && (f == a.node || reaches(self.snap, a.node, f))
-            {
+            if new_node == Some(a.node) {
                 return Err("不能拖进自己里面的框".into());
             }
             let old_node = old.and_then(|o| self.snap_instance(o)).map(|i| i.node);
@@ -132,6 +129,10 @@ impl<'a> Work<'a> {
                     }
                     *n = tidy(n.clone());
                 });
+                // 成环要看"快照 + 本次已有的改动"：同一次操作里前面的改动可能已经加了别的包含边。
+                if makes_cycle(self.snap, &self.changes, f) {
+                    return Err("不能拖进自己里面的框".into());
+                }
             }
         }
         // 第 2 条：主父变了的节点，第一个实例换到新框里。
