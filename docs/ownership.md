@@ -16,7 +16,7 @@
 | 四种关系里的引用、语义关系、包含 | 同上（frontmatter 读写在 `md_relation.rs`） | 快照 | `connect`、`suggest`、`confirm_relation`、`reject_relation`、`propose_topic` → `Change::Note` | 同上 | 正文的 `[[…]]`、frontmatter `relations`、`children` |
 | 空间父级、坐标、尺寸、样式覆盖（实例、区域） | kb-store 写入线程（`persist.rs`） | 快照 | `place`、`move`、`style`、`merge`、`propose_topic` → `Change::Instance` / `Region`；每次规划后 `nest.rs` 的 `follow` 补齐父级 | 一次写入的第 3 步（同一 SQLite 事务） | SQLite `instance`、`region` |
 | 拖动中的位置、弯线预览 | 界面线程（`interact.rs` 的手势状态） | 只有界面自己画 | 松手才发一次 `move` / `bend`（经命令线程）；写入的快照回来前按预览画 | 一帧的输入处理 | 内存，不存盘 |
-| 笔迹 | kb-store 写入线程（`persist.rs`） | 快照 `strokes` | `draw`、`erase` → `Change::Stroke`；框改了父级时 `nest.rs` 跟着改 | 写入第 3 步 | SQLite `stroke` |
+| 笔迹 | kb-store 写入线程（`persist.rs`） | 快照 `strokes` | `draw`、`erase` → `Change::Stroke`；框改了父级时 `nest.rs` 跟着改；编辑页笔迹的 `page` 挂点在改块的同一个 `batch` 里跟着改（[design/editor.md](design/editor.md)） | 写入第 3 步 | SQLite `stroke` |
 | 组件数据（进度、关系白板） | kb-store 写入线程（`persist.rs`）；数据结构的规则归 kb-domain（`progress.rs`、`relation_board.rs`） | 快照 `components` | `update_progress`、`update_relation_board` → `Change::Component` | 写入第 3 步 | SQLite `component` |
 | 线的手动弯法 bend | kb-store 写入线程（`persist.rs`） | 快照 `bends`；kb-scene `route::bent` 算三点 | `bend` → `Change::Bend` | 写入第 3 步 | SQLite `bend` |
 | 闪卡复习记录 | kb-store 写入线程 | 读存储（`recall_state.rs`，只读连接） | `review`（只归用户）→ `Change::Review` | 写入第 3 步 | SQLite `review` |
@@ -31,11 +31,29 @@
 | 设置 | 未裁决，见第 2 节 | 现在六处各自读盘 | 换模型、改整理时间：命令线程 → kb-ai `settings.rs` → `kb_settings::set` | 不固定 | `.kb/settings.toml`（默认值编进程序） |
 | 当前空间（进了哪些框） | 未裁决，见第 2 节 | — | — | 一帧的相机更新 | 内存，不存盘 |
 | 视口、相机路径 | 界面线程（kb-app `camera.rs`） | 界面 | 进出框只有 `camera.rs` 一个入口；飞相机的插值交给 kb-motion | 一帧的相机更新 | 内存，不存盘 |
-| 后台计算结果（裁剪缓存、聚焦排布、聊天预览） | 各自的后台线程（`background.rs`，一处一条） | 界面每帧不等锁地取 | 界面只交"最新的一份输入"，中间被盖掉的丢掉 | 界面交出后若干帧；没好之前画上一份 | 内存（ArcSwap） |
-| 位图缓存 | kb-render `images.rs`（渲染器持有，解码线程只解码） | 渲染器 | 每帧查表，缺的交给解码线程 | 一帧的绘制；帧末淘汰 | 内存 |
+| 后台计算结果（裁剪缓存、聚焦排布、聊天预览、视图出数、媒体探测） | 各自的后台线程（`background.rs`，一处一条） | 界面每帧不等锁地取 | 界面只交"最新的一份输入"，中间被盖掉的丢掉 | 界面交出后若干帧；没好之前画上一份 | 内存（ArcSwap） |
+| 位图缓存 | kb-render `images.rs`（渲染器持有，解码线程只解码） | 渲染器 | 每帧查表，缺的按 src 前缀交给像素来源：文件给解码线程，`page:` 给 kb-reader 文档线程（来源由 kb-app 注册） | 一帧的绘制；帧末淘汰 | 内存 |
 | 每日整理的上次日期 | kb-ai `organize_due.rs`，在整理定时器线程上 | 同一线程 | 跑完一次整理写一次 | 定时器到点 | `.kb/organize-last` |
 | API 密钥 | kb-ai（命令线程上调） | 命令线程 | 存密钥的请求经命令线程 | 请求时 | Windows 凭据管理器，不进文件 |
-| 收集盒（规划中，P11c） | 未裁决，设计时定 | — | — | — | — |
+| 收集盒（P11c，[design/inbox.md](design/inbox.md)） | 没有自己的数据：= 存好的查询 `[views.inbox]`（没摆到白板上的非主题卡），主人是 kb-command `query.rs` | 任何人 `query { view: "inbox" }` | 进盒 = 建一张不摆的卡（`create`、不带位置的 `attach`、导入）；出盒 = `place` | 每次查询现算 | 不存 |
+| 卡本身的查询键（`created`、`updated`、`boards`、`topics` 等） | kb-command `query.rs`；登记只在 [design/properties.md](design/properties.md)「卡本身的键」 | 查询、视图出数 | 加键改那张表和 `query.rs`，别的设计只链过去 | 查询时现算 | 不存 |
+| 附件文件 `files/` | kb-store `Store::import_file`（唯一往 `files/` 放文件的代码；按内容哈希复用，占名字用 `create_new`） | 图片解码、文档线程、导入 | `attach`（命令层）、kb-import、`excerpt` 的截图都调它；撤销不删文件 | 命令执行前先复制，再提交改动 | `<vault>/files/` |
+| 文件变卡、文件插进笔记 | kb-command `attach`（唯一的命令；`into` 插进已有笔记，不给 `pos` 就进收集盒） | — | 画布拖入、编辑页 / 记录页插图、导入单张图片和音视频都走它 | 一次写入 | — |
+| 导入（批量）、投递口 | kb-import 导入线程（只读库外文件、复制附件、拼请求；监听 `inbox/` 和 `[import] drop_dirs`） | 收集盒页读进度 | 建卡一律作为请求交给 kb-app 命令线程执行，自己不调 `exec`；一次导入记一组撤销 | 后台，按批 | 卡进 `notes/`，附件进 `files/` |
+| PDFium、PDF / EPUB 渲染、取字、OCR | kb-reader 文档线程，唯一持有 PDFium（不能并发），一个优先队列：看得见的页 > 预取 > 文字层 > 导入取字和 OCR | 渲染器经像素来源取页图；导入线程收取字结果 | 往队列里交请求，不另开 PDFium | 按需；导入的活随时让路 | 内存（页图走位图缓存） |
+| 派生表：附件文字 | 算：kb-reader 文档线程；写：kb-store 写入线程（经存储接口） | 检索、`read`、阅读页文字层（扫描版） | 只有取字结果写入；派生表版本升级时不清（重算贵） | 取完一份写一次 | SQLite `extract` |
+| 派生表：摘录位置 | kb-store 写入线程（`index.rs`，从摘录卡的 `source` 字段解析） | 阅读页画书上标记 | 不能直接改；摘录卡变了由写入流程重建 | 写入第 5 步 | SQLite `excerpt_index`（可重建） |
+| 读到哪 | kb-store 写入线程 | 阅读页 | 阅读页翻页停下时经命令线程交存储接口；不进操作日志 | 节流写 | SQLite `reading` |
+| 短编号 `#n` | kb-store 写入线程（AUTOINCREMENT 保证唯一） | 命令层 `model_text.rs`（唯一的换算处） | `render` 第一次给模型看某个 id 时经 `Store::short_ids` 分配；永不改 | 工具调用时 | SQLite `short_id`（不可重建） |
+| 要点、组摘要 | 算：kb-ai `gist.rs`（每日整理开头一步）；写：kb-store 写入线程 | 只经 `Store::gist(id, 当前 hash)` 读，hash 不符返回空 | `put_gists`，只有整理调 | 每日整理 | SQLite `gist`（重算花钱，不随索引重建清） |
+| 模型用量 | kb-store 写入线程 | kb-cli `usage` | kb-ai 轮次线程每次请求结束经 `Store::add_usage` 写；不进操作日志 | 每次请求结束 | SQLite `ai_usage` |
+| 每日整理的步骤顺序 | kb-ai `organize.rs` | — | 别的设计要在整理里加步骤，改这一处的顺序：备份（[design/sync.md](design/sync.md)）→ 要点（[design/tokens.md](design/tokens.md)）→ 第一步 → 第二步 | 整理到点 | — |
+| 视图、表格组件、自建页面 | 同"组件数据"和"实例、区域"两行（`view`、`sheet` 是组件种类，规则在 kb-domain `view.rs`、`sheet.rs`；自建页面是带 `page` 标记的区域） | 快照；视图的行由 kb-app 后台出数 | `update_view`、`update_sheet`、`update_page`、`move`（也收组件 id 和 `size`） | 写入第 3 步 | SQLite `component`、`region` |
+| 侧边栏页面表 | kb-app `pages`（唯一一张表；固定入口写在表里，自建页面的行由快照里的页面区域生成） | 界面 | 加入口 = 表里加一行 + 一个页面文件 | 一帧 | 代码 + 快照 |
+| 由设置生成的主题覆盖（字体、风格） | kb-app `themes.rs`，插在风格层和用户 `theme.toml` 之间；程序仍不写主题文件 | 界面线程的 `Theme` | 改设置（设置页只写 `settings.toml`）→ 重新合并、版本加一 | 设置变了时 | 不存（由设置算） |
+| 音频播放 | kb-app 播放线程（新文件 player）（全程序唯一的音频输出，同一时间一条） | 界面取播放进度 | 界面发播放 / 暂停 | 按需 | 内存 |
+| 备份 | kb-store `backup.rs`（一致点由写入线程的 `Job::Backup` 给；慢的复制在备份线程） | 设置页、单卡找回 | 一键备份、每天整理前一次；恢复先自动备份当前 | 每日整理之前 | `[backup] dir` |
+| 同步：中转文件夹、HLC | kb-sync 同步线程（只写本设备的 `devices/<id>/`） | 同一线程 | 远端操作解密排序后作为请求交给命令线程，kb-command `apply_remote` 按字段合并后走写入路径；op_log 的来源设备、HLC 两列仍归写入线程 | 收到新段时 | 同步盘中转文件夹；SQLite `op_log` 两列 |
 
 ## 2. 未裁决 / 欠账
 
@@ -47,7 +65,6 @@
 4. **一帧里有好几个 kb-ui `Ui`**：各层各自 `Ui::new`，命中靠各层的 `over` 和避让名单拼。裁决：一帧一个 `Ui`，命中表归 kb-ui。施工在 [roadmap.md](roadmap.md) 包 17。
 5. **主题重新加载在界面线程上读盘**：`Changed::Theme` 到了以后，界面线程自己读文件、合并。主人是清楚的（界面线程持有 `Theme`），但读盘违反不卡顿规则。未排包；修法是在轮询线程里加载好，界面只换指针。
 6. **双链索引 `edge_index` 只写不读**：写入线程每次都维护它，程序里没有读它的语句（[system-map.md](system-map.md) 第 4 段）。要么有人用它，要么删掉；未排包，交给下一次存储相关的包核实。
-7. **收集盒**（P11c，[roadmap.md](roadmap.md)）：还没设计。设计时先在这里定主人：按"用户只记录、整理每天一次"的规矩，记下的东西应当和笔记走同一条写入路径（命令层 → 写入线程），不另起一个写者。
 
 ## 3. 并行开发撞车判据
 

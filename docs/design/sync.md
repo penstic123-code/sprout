@@ -15,7 +15,7 @@ P17、P18 的设计。施工状态见 [roadmap.md](../roadmap.md)；知识库文
 
 | 内容 | 怎么拷 |
 |---|---|
-| `notes/` 和其他用户文件（图片、`books/` 等） | 照原样复制；和上一份相同的文件用硬链接（NTFS），不占空间 |
+| `notes/` 和其他用户文件（附件文件夹 `files/` 等，[inbox.md](inbox.md) 5.2） | 照原样复制；和上一份相同的文件用硬链接（NTFS），不占空间 |
 | `.kb/kb.sqlite` | `VACUUM INTO`：活库上也能做出一致的副本，顺便压实。副本里再删掉 `embedding`（可重建、最大）后 VACUUM。不直接拷文件：库开着时拷文件可能半新半旧，`-wal` 漏拷就坏（出处 1） |
 | `.kb/theme.toml`、`.kb/settings.toml` | 复制 |
 | `manifest.json` | 版本号、时间、程序版本、文件清单和哈希、设备 id |
@@ -97,7 +97,7 @@ P17、P18 的设计。施工状态见 [roadmap.md](../roadmap.md)；知识库文
 ```
 
 - **写**：本机写入成功后，同步线程把新操作攒一会儿（`[sync] flush_quiet`，设置），写成一个新段：临时名 + 改名。从不往已有文件里追加，同步盘上传到一半也不会被别人读到半个。
-- **读**：监听中转文件夹（`notify`）加定时扫；解密、解析在同步线程，按（HLC，设备 id）排好后交给写入线程，走同一条写入路径。远端操作在本机 op_log 里照常有自己的本机版本号，另记来源设备和 HLC。
+- **读**：监听中转文件夹（`notify`）加定时扫；解密、解析在同步线程，按（HLC，设备 id）排好后作为一个请求交给 kb-app 命令线程，命令层（kb-command 新入口 `apply_remote`）按 2.3 对当前快照裁好，再走同一条写入路径。同步线程自己不调 `exec`、不碰写入线程，发起写入的仍只有命令线程（[ownership.md](../ownership.md)）。远端操作在本机 op_log 里照常有自己的本机版本号，另记来源设备和 HLC。
 - **新设备加入**：在第二台电脑选同一个中转文件夹、输入配对码 → 取最新的 `base` 快照还原成本地库 → 应用快照之后的段。要求加入的是空库；第二台电脑上原有的笔记先备份，加入后用收集盒的导入收进来。
 - **清理**：所有设备的 `seen` 都读过的段，在下一份 `base` 发出后删除。一台设备 `[sync] forget_after_days`（默认 90）天没出现就不再等它，它回来时重新加入。
 - **本机库坏了**：今天 `recover.rs` 会丢白板位置和日志；同步开着时，改成从中转文件夹重新加入，位置、笔迹、会话都回得来。
@@ -119,8 +119,8 @@ P17、P18 的设计。施工状态见 [roadmap.md](../roadmap.md)；知识库文
 
 - 一句话一个文件：`inbox/<年月日-时分秒>-<随机>.txt`（`.md` 也收）。一个文件只有手机写、电脑只删，所以没有"两边同时改一个收件文件"的冲突。
 - 手机端：一个桌面图标，点开 → 输入 → 完成，背后是往坚果云的 `inbox/` 放一个文件（iPhone 用快捷指令经坚果云 WebDAV 上传；安卓用坚果云 App 或同类方式）。哪一种最省事要在包 M0 上真机试过再定，电脑端不关心文件是怎么来的。
-- 电脑端：同步线程看到新文件 → 把正文、时间（取文件名里的时间）、来源"手机"交给 `inbox.md` 定的外部来源入口 → 这次写入的 `operation_id` 由文件名和内容哈希算出 → 写入成功后删掉文件。崩溃在"写入成功、还没删"之间，下次再收一遍时 id 相同，直接去重；两台电脑同时收到同一个文件，也因为 id 相同只进一次。
-- 不在中转文件夹的设置里（没开同步）也能用：设置里单独指一个"手机收件文件夹"即可，规则相同。
+- 电脑端：中转文件夹的 `inbox/` 就是收集盒的一个投递口——开同步时把它写进设置 `[import] drop_dirs`，之后监听、建草稿卡、`operation_id` 由文件名和内容哈希算出、写入成功后删掉文件，全由导入管线做（[inbox.md](inbox.md) 5.1），同步线程不碰它。崩溃在"写入成功、还没删"之间，下次再收一遍时 id 相同，直接去重；两台电脑同时收到同一个文件，也因为 id 相同只进一次。
+- 没开同步也能用：在 `[import] drop_dirs` 里加一个"手机收件文件夹"即可，规则相同。
 
 ## 4. 隐私
 
@@ -143,7 +143,7 @@ P17、P18 的设计。施工状态见 [roadmap.md](../roadmap.md)；知识库文
 | `CanvasRef { canvas_id, rev }`（chat-ai.md） | kb-command / 聊天 | rev 是本机序号，别的设备上对不上；改成同时记操作 id，各设备按 id 找本机 rev | 包 S2 之前 |
 | 每日整理（organize.md） | kb-ai | 两台电脑都跑会提出重复的主题、合并；只在一台"整理设备"上跑（默认第一台，设置里可换）。整理前先备份 | 包 S2 |
 | 损坏恢复（data.md「损坏和丢失」） | kb-store `recover.rs` | 同步开着时改为从中转文件夹重新加入 | 包 S3 |
-| 收集盒（inbox.md） | 收集盒设计 | 提供外部来源入口：正文、时间、来源、调用方给的 operation_id | 包 M1 之前 |
+| 收集盒（inbox.md） | kb-import（投递口） | 投递口收 `.txt`、按文件名 + 内容哈希算 `operation_id`、收完删文件；本设计只往 `[import] drop_dirs` 里加中转 `inbox/` | 包 M1 之前（inbox.md IN3） |
 | 向量、全文索引 | kb-retrieval / kb-store | 不同步，各设备自己重建 | — |
 | 设置、主题 | kb-settings | 不同步（路径、模型、密钥各机不同） | — |
 
@@ -156,10 +156,10 @@ P17、P18 的设计。施工状态见 [roadmap.md](../roadmap.md)；知识库文
 | B1 备份 | `Job::Backup`、两段式拷贝、`VACUUM INTO`、manifest、保留规则、设置 `[backup]` | kb-store 新 backup.rs；`vault.rs` 加一个 Job；kb-settings 默认值 | — |
 | B2 恢复 + 界面 | 整库恢复、单卡找回（`patch`）、一键备份按钮、每日自动 | kb-store backup.rs；kb-app 设置页和卡片菜单；kb-command 无新命令（找回就是 `patch`） | B1 |
 | S1 合并规则 | HLC、`Operation` 新字段、按字段合并、正文三方合并（`diffy`）、确定性 id；纯函数 | kb-domain 新 merge.rs、hlc.rs；`store.rs` | — |
-| S2 同步线程 | 新 crate `kb-sync`（domain、settings、加密库）：中转文件夹读写、加密、段、`seen`、监听；op_log 加列；远端操作进写入路径；整理设备 | 新 `crates/kb-sync/`；kb-store `op_log.rs`、`schema.rs`、写入线程；kb-app 接线；`scripts/check-deps.ps1` 加 kb-sync 的方向 | S1、B1（`base` 用备份格式） |
+| S2 同步线程 | 新 crate `kb-sync`（domain、settings、加密库）：中转文件夹读写、加密、段、`seen`、监听；op_log 加列；远端操作经命令线程、kb-command `apply_remote` 进写入路径；整理设备 | 新 `crates/kb-sync/`；kb-store `op_log.rs`、`schema.rs`、写入线程；kb-command `apply_remote`；kb-app 接线；`scripts/check-deps.ps1` 加 kb-sync 的方向 | S1、B1（`base` 用备份格式） |
 | S3 加入和清理 | 配对码、新设备加入、`base` 发布、段清理、坏库从中转重建 | `kb-sync`；kb-store `recover.rs`；kb-app 设置页 | S2 |
 | M0 手机试验 | 真机试 iPhone 快捷指令和安卓上往坚果云放文件，定最省事的一种，写进本文 3.2 | 只改本文 | — |
-| M1 手机收件 | `inbox/` 监听、交给收集盒入口、去重、删文件；单独的"手机收件文件夹"设置 | `kb-sync` 新 inbox_drop.rs | S2（或只要监听部分）、收集盒入口、M0 |
+| M1 手机收件 | 开同步时把中转 `inbox/` 写进 `[import] drop_dirs`；真机走一遍 | kb-sync 设置接线（几行），收件本身在 inbox.md IN3 | S2、inbox.md IN3、M0 |
 
 测试按项目规矩只做四类：备份 → 恢复的往返；两台设备并发改同一卡后收敛到同一状态（含正文冲突留副本）；撤销远端改过的对象；写段、收件、备份各自中途崩溃后再来不丢不重。
 

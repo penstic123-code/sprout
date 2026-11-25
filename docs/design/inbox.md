@@ -7,10 +7,7 @@
 **收集盒 = 没放到任何白板上的卡**（主题卡除外）。不加状态、不加字段、不加表：卡一被 `place` 到白板上就自动离开收集盒，从白板上全部拿掉又自动回来。
 
 - 为什么不用 `status: draft`：草稿说的是"AI 还没看过"，收集盒说的是"还没摆"。整理会把草稿转正，转正的卡仍然可能没摆；导入的旧笔记是 confirmed，也没摆。两件事分开，各用已有的东西表达。
-- 做法：[properties.md](properties.md) 的 `query` 多认三个卡本身的键（和 `title kind status` 一样，不是 frontmatter 字段）：
-  - `created`：建卡日期，从 ULID 的时间戳取（`YYYY-MM-DD`，按日期比）。
-  - `boards`：放在哪些白板上（白板名的列表）；没摆就是缺这个值。
-  - `topics`：直接包含它的主题卡标题（列表）；不在任何主题里就缺值。
+- 做法：`query` 用三个卡本身的键 `created`、`boards`、`topics`，定义登记在 [properties.md](properties.md)「卡本身的键」（和视图的 `updated` 在同一张表）。
 - 收集盒是 `assets/commands/defaults.toml` 里一条存好的查询，和"今天"同一个机制：
 
   ```toml
@@ -37,7 +34,7 @@
 - **样子**（定稿纸质风格，[visual-language.md](visual-language.md)）：桌面中间一张编辑页同款的白纸，宽版心、大留白；第一行就是标题，打出来是手写标题字，回车后是宋体正文。没有按钮、没有提示文字。右下角一小叠纸，是今天记下的几张，叠的厚度随张数，点它进收集盒。
 - **复用编辑页**：同一个页面部件（所见即所得、粘贴图片、在纸上画），去掉路径栏和关系栏。没有"保存"：存法和编辑页一样（停笔后整段写入，走 `create` 一次、之后 `patch`），所以不会丢字。
 - **写完**：`Ctrl+Enter` 换一张新纸，写完的那张缩小落进右下角那一叠（`[motion]` 一段过渡）。新卡是 `status: draft`、没摆 → 就在收集盒里，等每日整理。空纸不建卡。
-- **图片**：粘贴或拖进纸里，走下面的导入管线（单个文件），在光标处插入一行 Markdown 图片。
+- **图片**：粘贴或拖进纸里，和编辑页插图同一条路：`attach { file, into: { note, after_block } }`（[canvas-objects.md](canvas-objects.md)、[editor.md](editor.md)「插入图片」），在光标处插入一行 Markdown 图片。
 
 ## 4. 从收集盒拖到白板
 
@@ -54,12 +51,13 @@
 
 - 收集盒页右上角一个"导入"按钮（选文件或文件夹）；把文件或文件夹拖到窗口上（winit `DroppedFile`）。
 - 命令行 `kb <库> import <路径>`（kb-cli 子命令），同一个函数。
-- **外部来源写进收集盒**：知识库里的 `inbox/` 文件夹是投递口。任何东西（`.md`、图片、PDF）出现在那里，就被同一条管线导入，然后从 `inbox/` 移走（Markdown 变成 `notes/` 里的卡，图片和 PDF 移进 `files/`）。P18 手机快速记录只要把文件写进这个文件夹（同步盘、局域网都行），不用别的接口。
+- **外部来源写进收集盒**：投递口是几个文件夹：知识库里的 `inbox/`，加设置 `[import] drop_dirs` 里列的（P18 手机收件就是把同步盘中转文件夹的 `inbox/` 列进来，[sync.md](sync.md) 第 3 节）。任何东西（`.md`、`.txt`、图片、PDF）出现在那里，就被同一条管线导入，然后移走（Markdown、文本变成 `notes/` 里的卡，图片和 PDF 移进 `files/`）。监听投递口归 kb-import 自己（一个 `notify` 监听加启动时扫一遍），kb-store 的监听仍只管 `notes/`。一个投递文件的 `operation_id` 由文件名和内容哈希算出：崩溃在"建好卡、还没移走"之间，或两台电脑都看到同一个文件，再收一遍时 id 相同，直接去重。
 - 导入不是工具命令：它读写库外的文件、复制附件，不是对快照的一组 `Change`。它在新 crate `kb-import` 里，建卡这一步才调命令层。
 
 ### 5.2 文件放哪
 
-- 附件一律放 `<vault>/files/`，按原文件名，重名且内容不同时加后缀（同 `标题 2` 的规则），内容相同（`kb_domain::fnv64` 相同）就复用已有那份。笔记里写相对链接 `../files/<名>`，`kb_domain::image::path` 本来就这么解析。
+- 附件一律放 `<vault>/files/`，按原文件名，重名且内容不同时加后缀（同 `标题 2` 的规则），内容相同（`kb_domain::fnv64` 相同）就复用已有那份。笔记里写相对链接 `../files/<名>`，`kb_domain::image::path`（以后的 media 模块）本来就这么解析。
+- 往 `files/` 里放文件只有一个入口：存储接口 `Store::import_file`（[canvas-objects.md](canvas-objects.md)「交互」定的那个，kb-store 实现），导入、`attach`、编辑页插图都调它。占名字用"新建，已存在就失败"（`create_new`），两处同时导入同名文件也不会互相覆盖。
 - 原始材料保留：库外导入是复制，原文件不动；`inbox/` 投递口是移动（文件还在库里，只是换了地方）。撤销一次导入只撤卡，不删 `files/` 里的文件，再导入时按内容复用。
 
 ### 5.3 每种来源怎么建卡
@@ -68,7 +66,7 @@
 |---|---|---|
 | Markdown 文件（库外） | 一个文件一张；标题 = 文件名；frontmatter 照收（规则同下） | confirmed |
 | Obsidian 库 | 同上，加下表的映射 | confirmed |
-| 单张图片 | 正文一行 Markdown 图片（目标 `../files/图.jpg`），自动是封面皮肤；标题 = 文件名 | 库外导入 confirmed |
+| 单张图片、音频、视频 | 就是不带位置的 `attach`（[canvas-objects.md](canvas-objects.md)）：`kind: photo` / `audio` / `video`，正文一行指向 `../files/` 的图片行；标题 = 文件名；导入只是批量调它，不另写一套建卡 | 库外导入 confirmed |
 | PDF | 正文一行指向 `../files/书.pdf` 的 Markdown 链接（文字是书名）；标题 = PDF 元数据里的书名，没有就用文件名；`author`、`pages` 写成普通属性；皮肤是来源卡 | 同上 |
 | 记录页、`inbox/` 投递口 | 同上各行 | **draft**（新记录，每日整理会看） |
 
@@ -91,10 +89,10 @@
 
 ### 5.5 取文字：PDF 和图片
 
-- 新 crate `kb-extract`（叶子，只依赖外部库）：文件 → 每页的文字和行框（行的矩形，页面坐标）。按扩展名查一张提取器表，加一种格式加一行（`reading.md` 的 EPUB 若要进检索就加一行）。
-- **PDF**：`pdfium-render` 0.9.6（Chrome 的 PDF 引擎 PDFium 的 Rust 封装，github.com/ajrcarey/pdfium-render），带每个字的位置，中文字体映射可靠。`pdfium.dll` 用 github.com/bblanchon/pdfium-binaries 的发布包（PDFium 源码的官方编译没有发布二进制，这是各封装通用的来源），随安装包一起放。PDF 的读取和页面位图只在 kb-extract 这一处加载 pdfium，阅读页也从这里取（选型与 `reading.md` 共用）。
+- 取文字在 kb-reader 的 `extract/` 模块（[reading.md](reading.md) 第 7 节；不另开 crate）：文件 → 每页的文字和行框（行的矩形，页面坐标）。按扩展名查一张提取器表，加一种格式加一行（EPUB 若要进检索就加一行）。
+- **PDF**：`pdfium-render` 0.9.6（选型和出处见 [reading.md](reading.md) 第 1 节），带每个字的位置，中文字体映射可靠。**PDFium 只有一个持有者：kb-reader 的文档线程**（它不能并发），导入取字是这条线程队列里优先级最低的一种活，随时给阅读页看得见的页让路；导入线程只往队列里交请求、收结果，不自己加载 pdfium。`pdfium.dll` 的来源和打包归 reading.md 包 RD1。
   - 一页的文字层字数少于 `[import] pdf_min_chars`（扫描件）→ 用 pdfium 把这页画成位图交给 OCR。
-- **图片 OCR**：Windows 自带的 `Windows.Media.Ocr`（learn.microsoft.com/uwp/api/windows.media.ocr.ocrengine），经 `windows` crate 0.62.2（特性 `Media_Ocr`、`Graphics_Imaging`、`Storage_Streams`）调用。理由：本地、不联网、不下载模型、不加运行库；中文识别组件随中文语言包安装（这台电脑 `C:\Windows\OCR\zh-cn` 已有）。按 `OcrEngine::MaxImageDimension` 缩图；没装中文组件就按用户语言建，都没有就不取文字（卡照样导入，以后装了再补）。
+- **图片 OCR**：同在 kb-reader `extract/`、同一条文档线程的最低优先级上做。用 Windows 自带的 `Windows.Media.Ocr`（learn.microsoft.com/uwp/api/windows.media.ocr.ocrengine），经 `windows` crate 0.62.2（特性 `Media_Ocr`、`Graphics_Imaging`、`Storage_Streams`）调用。理由：本地、不联网、不下载模型、不加运行库；中文识别组件随中文语言包安装（这台电脑 `C:\Windows\OCR\zh-cn` 已有）。按 `OcrEngine::MaxImageDimension` 缩图；没装中文组件就按用户语言建，都没有就不取文字（卡照样导入，以后装了再补）。
   - 比较过：`ocrs`（纯 Rust，只认拉丁字母，github.com/robertknight/ocrs）不行；PaddleOCR 经 ONNX（`oar-ocr` 0.11）中文最好、手写也强，但要 onnxruntime，`ort` 至今没有正式版（crates.io 2026-11-25 查），官方之外的下载源也不合我们的规矩，留作识别率不够时的升级；Tesseract 中文差、要 C++ 依赖；发给 Claude 看图准但图片离开电脑（问题 3）。
   - 施工第一步是一个小实验：几张中文截图、照片、扫描页、手写，量 Windows OCR 的识别率和每页时间，数字记进 `docs/review/`；不够再上 PaddleOCR。
 - **存哪**：SQLite 新表 `extract(hash, page, text, lines, engine)`，按文件内容哈希存，同一份文件只取一次。它可以从文件重算但贵，所以派生表版本升级时不清；库损坏重建后缺的行由后台重新排队补上。
@@ -106,10 +104,10 @@
 
 ### 5.7 大批导入不卡
 
-- 导入在自己的线程里跑（和整理定时器同一种做法：只拿命令层的弱引用、带取消标志）。
+- 导入在自己的线程里跑（kb-import，带取消标志）：它只读库外文件、复制附件、拼好每批请求，**建卡一律交给命令线程执行**，自己不调 `exec`。这样发起写入的仍只有命令线程一处，不重犯整理定时器的欠账（[ownership.md](../ownership.md) 第 2 节第 3 条）。命令行 `kb import` 没有命令线程，直接在自己线程上调同一个函数。
   1. 先扫一遍、数出总数。
   2. 每 `[import] chunk` 张（默认 200）一个 `batch` 交给命令线程，中间用户的拖动、编辑照常插队。一次导入的所有批次记成一次撤销动作（和整理的 `Request::Organized` 同一种）。
-  3. 取文字排在建卡之后，单独一条后台线程一页一页做，做完一份写一次 `extract` 表，检索的后台线程照常增量算向量。
+  3. 取文字排在建卡之后，交给 kb-reader 文档线程的最低优先级队列一页一页做（不另开线程），做完一份经存储接口写一次 `extract` 表（写入线程落盘），检索的后台线程照常增量算向量。
 - 收集盒页顶上一行进度"导入 120 / 3400"和一个 ×（只显示状态）；× 置取消标志，停在当前批次之后，已建的卡留下（也可以整次撤销）。
 - 界面线程上不做任何导入的活，符合 [architecture.md](../architecture.md) 第 3 节的不卡顿规则。
 
@@ -117,32 +115,33 @@
 
 | 系统 | 要改什么 | 数据主人（文档） | 时点 |
 |---|---|---|---|
-| 查询 | `created`、`boards`、`topics` 三个键；`[views.inbox]` | properties.md | 包 ① |
-| 每日整理 | 提示里删掉 `place` 那一项 | organize.md、chat-ai.md 每日整理 | 包 ①（主人定了再改） |
-| 知识库文件夹 | 加 `files/`、`inbox/` | data.md 3.1 | 包 ② |
-| SQLite | 加 `extract` 表 | data.md 3.3 | 包 ② |
-| 文件监听 | 现在只听 `notes/`，加听 `inbox/` | data.md、kb-store `watch.rs` | 包 ③ |
-| 检索 | 附件文字进 fts 和向量、结果带 `page` | retrieval.md | 包 ④ |
-| `read` | 带附件文字、按页读 | properties.md 的命令节旁边，或 retrieval.md | 包 ④ |
-| 皮肤自动认 | 正文是一个 PDF 链接 → 来源卡 | visual-language.md | 包 ④ |
-| 技术选型、线程 | pdfium-render、windows、global-hotkey；导入线程、取文字线程；新 crate kb-import、kb-extract 和依赖方向 | architecture.md 第 1–3 节、`scripts/check-deps.ps1` | 包 ②③ |
-| 打包 | `pdfium.dll` 进便携包和安装包 | `scripts/package.ps1` | 包 ② |
-| 侧边栏、编辑页 | 两个页面各是表里一行；记录页复用编辑页部件；"占一半"切换 | editor.md | 包 ⑤ |
-| 阅读和摘录 | 用 kb-extract 取文字和画页；摘录卡进收集盒（没摆即在盒里，不需要别的） | reading.md | 阅读包 |
+| 查询 | `created`、`boards`、`topics` 三个键（登记在 properties.md「卡本身的键」）；`[views.inbox]` | properties.md | 包 IN1 |
+| 每日整理 | 提示里删掉 `place` 那一项 | organize.md、chat-ai.md 每日整理 | 包 IN1（主人定了再改） |
+| 知识库文件夹 | 加 `files/`、`inbox/` | data.md 3.1 | 包 IN2 |
+| SQLite | 加 `extract` 表 | data.md 3.3 | 包 IN2 |
+| 投递口监听 | kb-import 自己监听 `inbox/` 和 `[import] drop_dirs`；kb-store `watch.rs` 不改 | 本文、[ownership.md](../ownership.md) | 包 IN3 |
+| 检索 | 附件文字进 fts 和向量、结果带 `page` | retrieval.md | 包 IN4 |
+| `read` | 带附件文字、按页读 | properties.md 的命令节旁边，或 retrieval.md | 包 IN4 |
+| 皮肤自动认 | 正文是一个 PDF 链接 → 来源卡 | visual-language.md | 包 IN4 |
+| 技术选型、线程 | windows（OCR）、global-hotkey；导入线程；新 crate kb-import 和依赖方向（pdfium-render、kb-reader 文档线程归 reading.md） | architecture.md 第 1–3 节、`scripts/check-deps.ps1` | 包 IN2、IN3 |
+| 侧边栏、编辑页 | 两个页面各是表里一行；记录页复用编辑页部件；"占一半"切换 | editor.md | 包 IN5 |
+| 阅读和摘录 | 取文字和画页共用 kb-reader 的文档线程；摘录卡进收集盒（没摆即在盒里，不需要别的） | reading.md | 阅读包 |
 | 手机快速记录 | 只写 `inbox/` | roadmap P18 | P18 |
 
 ## 7. 拆包
 
+包名带 `IN` 前缀，免得和别的设计的包撞名。
+
 | 包 | 内容 | 文件范围 | 依赖 | 建议模型 |
 |---|---|---|---|---|
-| ⓪ 样张 | 记录页、收集盒页（时间 / 主题两种分组、拖到半边白板）的网页样张，定稿纸质风格 | `lab/inbox/`、`lab/*.html` | 无，可以马上做 | Opus（要审美） |
-| ① 查询和收集盒 | 三个键、`[views.inbox]`；整理提示删 `place` | kb-command `query.rs`、`props.rs`、`assets/commands/defaults.toml`、`assets/prompts/organize.md` | 无 | Sonnet |
-| ② 取文字 | 先做 OCR 小实验；kb-extract（pdfium、Windows OCR、提取器表）；`extract` 表；`files/`；打包 pdfium.dll | 新 crate `kb-extract`、kb-store 加表、`scripts/package.ps1`、根 `Cargo.toml` | 无，可与 ① 并行 | Opus |
-| ③ 导入 | kb-import（来源、Obsidian 映射、分批、取消、进度）、`kb import`、`inbox/` 投递口 | 新 crate `kb-import`、kb-cli、kb-store `watch.rs` | ② | Opus |
-| ④ 检索和读 | 附件文字进 fts / 向量、`page`、`read` 的 `files`；PDF → 来源皮肤 | kb-retrieval、kb-store 索引、kb-command `read.rs`、`search.rs`、主题的自动皮肤规则 | ②（可与 ③ 并行） | Sonnet |
-| ⑤ 两个页面 | 记录页、收集盒页、拖到白板、全局快捷键、拖文件进窗口、导入进度 | kb-ui 页面部件、kb-app 页面和接线、主题 `[ui.*]` | ⓪ 主人看过、P11 ②③（侧边栏、编辑页）、①、③ | Opus |
+| IN0 样张 | 记录页、收集盒页（时间 / 主题两种分组、拖到半边白板）的网页样张，定稿纸质风格 | `lab/inbox/`、`lab/*.html` | 无，可以马上做 | Opus（要审美） |
+| IN1 查询和收集盒 | 三个键、`[views.inbox]`；整理提示删 `place` | kb-command `query.rs`、`props.rs`、`assets/commands/defaults.toml`、`assets/prompts/organize.md` | 无；和 views.md 的 VW1 改同两份文件，排在 VW1 前面或并进 VW1 | Sonnet |
+| IN2 取文字 | 先做 OCR 小实验；kb-reader `extract/`（提取器表、Windows OCR，PDF 取字走文档线程最低优先级）；`extract` 表 | kb-reader `extract/`、kb-store 加表、根 `Cargo.toml` | reading.md RD1（PDFium 和文档线程） | Opus |
+| IN3 导入 | kb-import（来源、Obsidian 映射、分批、取消、进度、投递口监听）、`kb import` | 新 crate `kb-import`、kb-cli、`scripts/check-deps.ps1` | IN2、canvas-objects.md CO2（`attach`、`import_file`） | Opus |
+| IN4 检索和读 | 附件文字进 fts / 向量、`page`、`read` 的 `files`；PDF → 来源皮肤 | kb-retrieval、kb-store 索引、kb-command `read.rs`、`search.rs`、主题的自动皮肤规则 | IN2（可与 IN3 并行） | Sonnet |
+| IN5 两个页面 | 记录页、收集盒页、拖到白板、全局快捷键、拖文件进窗口、导入进度 | kb-ui 页面部件、kb-app 页面和接线、主题 `[ui.*]` | IN0 主人看过、editor.md E1–E4（侧边栏、编辑页、插图）、IN1、IN3 | Opus |
 
-顺序：⓪ ① ② 并行 → ③ ④ 并行 → ⑤。⑤ 之前收集盒已经能从 AI、命令行用（`query { view: "inbox" }`、`kb import`）。
+顺序：IN0、IN1 并行，IN2 等 RD1 → IN3、IN4 并行 → IN5。IN5 之前收集盒已经能从 AI、命令行用（`query { view: "inbox" }`、`kb import`）。
 
 ## 8. 要主人定
 

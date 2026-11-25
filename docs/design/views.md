@@ -55,11 +55,11 @@
 
 页面就是一个区域（`region` 表一行），多一个 `page` 标记；它上面的组件照常是组件表里的行，`pos` 是页面坐标。所以页面上的摆放、移动、撤销、历史回放（`read_canvas` 读页面）、聊天里的预览全是现成的，不加表、不加 Change。
 
-- 侧边栏 = 固定入口（白板、聊天、搜索、回忆……，[editor.md](editor.md)）+ 每个页面一行。
+- 侧边栏 = 固定入口（白板、聊天、搜索、回忆……）+ 每个页面一行，都是 [editor.md](editor.md) 那张页面表（kb-app `pages`）里的行：自建页面的行由快照里带 `page` 标记的区域生成，不另建一张表。注意两种"页面"：编辑页、设置页、阅读页这类是代码里的固定页面；这里说的是用户自建、存成区域的页面，代码里叫 `user_page`，免得和编辑页的 `page_view`、kb-scene `page/` 撞名。
 - 页面区域不画进地图，整理和白板概要都跳过它；`kb-scene` 建空间时按 `page` 标记滤掉，只这一处。
 - 页面上只放组件和笔迹，不放卡的实例：卡经视图出现在页面上。这样页面不碰"空间父级 = 包含关系"那条不变式（`kb-command/src/nest.rs`）。
-- **排版**：页面宽度是主题 `[page] width` 个单位，铺满白板那一侧、竖着滚；组件拖动松手吸到 `[page] grid` 的格子上，压到别的组件就把它往下推（`kb-layout/src/place.rs` 已有的 `push_apart`）。拖角改大小。组件的大小加一个可选字段 `Component::size`（不写 = 主题里这种组件的默认大小），白板上同样能改。
-- **移动组件**：`move` 扩成也收组件 id（加可选 `size`），拖卡、拖组件只有一个入口。
+- **排版**：页面宽度是主题 `[user_page] width` 个单位，铺满白板那一侧、竖着滚；组件拖动松手吸到 `[user_page] grid` 的格子上，压到别的组件就把它往下推（`kb-layout/src/place.rs` 已有的 `push_apart`）。拖角改大小。组件的大小加一个可选字段 `Component::size`（不写 = 主题里这种组件的默认大小），白板上同样能改。
+- **移动组件**：`move` 扩成也收组件 id（加可选 `size`），拖卡、拖组件只有一个入口。画布对象的四角缩放也要 `move` 的 `size`（[canvas-objects.md](canvas-objects.md)「交互」）：是同一处改动，VW1 和 CO2 谁先施工谁一起做。
 - **页面命令** `update_page { page?, name?, template?, remove? }`：新建、改名、删除（删除连同上面的组件，一次撤销）。`template` 从 `assets/pages/<名>.toml` 照着建出组件（`at`、`size` 是格子数，建的时候换成页面坐标）：
 
 ```toml
@@ -83,7 +83,7 @@ data = { title = "本周", show = "calendar", span = "week", query = { filter = 
 
 ## 一个组件，两个地方
 
-白板和页面用同一个组件实现、同一个 `kb-scene` 出图，差别只在相机：白板随缩放，页面固定比例（窗口宽 ÷ `[page] width`）。为此组件接口改三处（[extending.md](extending.md)）：
+白板和页面用同一个组件实现、同一个 `kb-scene` 出图，差别只在相机：白板随缩放，页面固定比例（窗口宽 ÷ `[user_page] width`）。为此组件接口改三处（[extending.md](extending.md)）：
 
 - `size(data, theme)`：大小可以看数据（不同画法默认大小不同，主题 `[component.view.<画法>] size`）。
 - `BuildCx` 多一个 `feed`：后台算好的行（见「性能」），只读；没有 feed 的组件照旧。
@@ -93,7 +93,7 @@ data = { title = "本周", show = "calendar", span = "week", query = { filter = 
 
 ## 样子
 
-按 [visual-language.md](visual-language.md) 定稿：每个视图是一张独立的纸（`card` 纸、纸边、两层影、纸纹），大块的纸不歪（`[component.view] tilt = 0`）。手写标题左上，格线是几何细线 `ink4`，日期、列头、象限名是宋体元信息；卡在视图里是小纸条（标签级：只有手写标题，`done` 的字淡成 `ink3` 加划线）。没有底色块、没有彩色胶囊、没有图标。
+按 [visual-language.md](visual-language.md) 定稿：每个视图是一张独立的纸（`card` 纸、纸边、两层影、纸纹），大块的纸不歪（`[component.view] tilt = 0`）。手写标题左上，格线是几何细线 `hair`，日期、列头、象限名是宋体元信息；卡在视图里是小纸条（标签级：只有手写标题，`done` 的字改 `ink2` 加划线；`ink3` 只给界面，[visual-language.md](visual-language.md)「颜色」）。没有底色块、没有彩色胶囊、没有图标。
 
 每种画法只有一处红：
 
@@ -123,23 +123,25 @@ data = { title = "本周", show = "calendar", span = "week", query = { filter = 
 
 - **数据主人**：卡的属性 → Markdown frontmatter（视图只读，写走 `set_property`）。目标层级 → `children`。视图、表格组件、页面的摆放 → SQLite（`component`、`region`）。进度 → 进度组件自己。待确认提议 → "整理"会话。外面的编辑器改了 `due:`，照常经文件监听进快照，视图下一次出数就变。
 - **包含关系和白板联动**：目标树里换父改的是 `children`，`nest.rs` 会照不变式把这张卡在白板上挪进新父的框。这是对的（"在哪个框里 = 属于谁"只有一份），设计上接受。
-- **时点**："今天"只在两处读本机钟：命令（已有）和后台出数。过了零点：整理定时器每 30 秒醒一次（`organize_timer.rs`），顺带看日期变没变，变了就换出数的 key。一周从哪天开始是设置 `[view] week_start`（默认周一）。用本地时区，不存时区。
-- **日期带时刻**：周、日视图要时刻，所以日期类型要能带 `HH:MM`（见交回里对 properties.md 的修改）。
-- **"最近的笔记"要一个时间**：`created` 从 ULID 里取（不存），`updated` 取这张卡最后一次被改的版本号（命令层每次写入已经记下被改对象的版本号，[commands.md](commands.md)）；两者作为 query 的虚拟字段，和 `title`、`kind`、`status` 一样用。
+- **时点**："今天"只在两处读本机钟：命令（已有）和后台出数。过了零点：整理定时器每 30 秒醒一次（`organize_timer.rs`；它要并进命令线程的 `recv_timeout`，[ownership.md](../ownership.md) 第 2 节第 3 条，并过去以后由命令线程做），顺带看日期变没变，变了就换出数的 key。一周从哪天开始是设置 `[view] week_start`（默认周一）。用本地时区，不存时区。
+- **日期带时刻**：周、日视图要时刻，所以日期类型要能带 `HH:MM`（已登记在 [properties.md](properties.md)「卡本身的键」末尾，VW1 施工）。
+- **"最近的笔记"要一个时间**：用 query 的 `created`、`updated` 两个卡本身的键，定义登记在 [properties.md](properties.md)「卡本身的键」（和收集盒的 `boards`、`topics` 同一张表）。
 - **权限**：确认、拒绝提议在视图里也只有用户本人能点（[commands.md](commands.md) 4.3）；AI 能建视图、建页面、改属性、填表格。
 - **历史回放**：`read_canvas` 读到的过去的页面，视图按那个时刻的快照出数。
 
 ## 拆包建议
 
+包名带 `VW` 前缀，免得和收集盒的包撞名。
+
 | 包 | 内容 | 文件范围（"新"= 要新建的模块，不带扩展名） |
 |---|---|---|
-| ① 数据层 | 类型认法挪进 kb-domain；日期带时刻；虚拟字段 `created`、`updated`；视图数据、行、概要；`update_view`；`connect` 加 `remove`；`Component::size`；`move` 收组件；`[view.fields]`、`[views.goals]` | 新：kb-domain `prop`、`view`，kb-command `commands/update_view`；改：kb-domain `component.rs`，kb-command `props.rs` `query.rs` `commands/move_.rs` `commands/connect.rs` `commands/mod.rs`，`assets/commands/defaults.toml` |
-| ② 出数 + 组件骨架 | 后台出数；`BuildCx::feed`；`hits` 报落点；画法分派；`list`、`table` 两种画法；落点 → `batch`；性能门槛加一段 | 新：kb-app `views`，kb-scene `components/view/`；改：kb-app `background.rs`，kb-scene `components/mod.rs`，`scripts/perf-gate.ps1`，主题 `[component.view]` |
-| ③ 页面 | `Region` 的 `page` 标记（region 表加一列）；`update_page` 和模板；侧边栏的页面行；页面相机（固定比例、竖滚）；吸格、往下推、拖角改大小；地图滤掉页面 | 新：kb-command `commands/update_page`，kb-app `page`，`assets/pages/`；改：kb-domain `region.rs`，kb-store `schema.rs`，kb-layout `place.rs`，kb-scene `space.rs`，侧边栏 |
-| ④ 看板、画廊、四象限 | 三种画法 | 新：kb-scene `components/view/` 下 board、gallery、matrix；主题 |
-| ⑤ 日历、时间线 | 月 / 周 / 日、时间线；远近规则；日期窗口 | 新：kb-scene `components/view/` 下 calendar、timeline；改：kb-app `views`，主题 `[component.view.lod]` |
-| ⑥ 目标树 | 沿 `children` 展开、目标进度；排布复用 `kb-layout/src/tree.rs`；拖动换父 | 新：kb-scene `components/view/` 下 tree；改：kb-command `query.rs`（展开、合计） |
-| ⑦ 表格组件（P15） | 表格数据、`update_sheet`、复用 `table` 画法 | 新：kb-domain `sheet`，kb-command `commands/update_sheet`，kb-scene `components/` 下 sheet |
-| ⑧ 主页和规划页 | `progress`、`waiting` 两种来源；`home.toml`、`plan.toml` 定稿 | 改：kb-app `views`，kb-domain `progress.rs`（出行），`assets/pages/` |
+| VW1 数据层 | 类型认法挪进 kb-domain；日期带时刻；卡本身的键 `created`、`updated`（和 inbox.md IN1 的 `boards`、`topics` 同改 `query.rs`，IN1 先合或并进来）；视图数据、行、概要；`update_view`；`connect` 加 `remove`；`Component::size`；`move` 收组件；`[view.fields]`、`[views.goals]` | 新：kb-domain `prop`、`view`，kb-command `commands/update_view`；改：kb-domain `component.rs`，kb-command `props.rs` `query.rs` `commands/move_.rs` `commands/connect.rs` `commands/mod.rs`，`assets/commands/defaults.toml` |
+| VW2 出数 + 组件骨架 | 后台出数；`BuildCx::feed`；`hits` 报落点；画法分派；`list`、`table` 两种画法；落点 → `batch`；性能门槛加一段 | 新：kb-app `views`，kb-scene `components/view/`；改：kb-app `background.rs`，kb-scene `components/mod.rs`，`scripts/perf-gate.ps1`，主题 `[component.view]` |
+| VW3 页面 | `Region` 的 `page` 标记（region 表加一列）；`update_page` 和模板；侧边栏的页面行；页面相机（固定比例、竖滚）；吸格、往下推、拖角改大小；地图滤掉页面 | 新：kb-command `commands/update_page`，kb-app `user_page`，`assets/pages/`；改：kb-domain `region.rs`，kb-store `schema.rs`，kb-layout `place.rs`，kb-scene `space.rs`，kb-app `pages`（页面表） |
+| VW4 看板、画廊、四象限 | 三种画法 | 新：kb-scene `components/view/` 下 board、gallery、matrix；主题 |
+| VW5 日历、时间线 | 月 / 周 / 日、时间线；远近规则；日期窗口 | 新：kb-scene `components/view/` 下 calendar、timeline；改：kb-app `views`，主题 `[component.view.lod]` |
+| VW6 目标树 | 沿 `children` 展开、目标进度；排布复用 `kb-layout/src/tree.rs`；拖动换父 | 新：kb-scene `components/view/` 下 tree；改：kb-command `query.rs`（展开、合计） |
+| VW7 表格组件（P15） | 表格数据、`update_sheet`、复用 `table` 画法 | 新：kb-domain `sheet`，kb-command `commands/update_sheet`，kb-scene `components/` 下 sheet |
+| VW8 主页和规划页 | `progress`、`waiting` 两种来源；`home.toml`、`plan.toml` 定稿 | 改：kb-app `views`，kb-domain `progress.rs`（出行），`assets/pages/` |
 
-先后：① → ② → ③、④、⑦ 并行 → ⑤、⑥、⑧ 并行。③④ 做完先出离屏样张（四个缩放 × 两种窗口，页面两种窗口）给主人看样子，再做 ⑤。② 和 ⑤ 各过一次性能门槛。
+先后：VW1 → VW2 → VW3、VW4、VW7 并行 → VW5、VW6、VW8 并行。VW3、VW4 做完先出离屏样张（四个缩放 × 两种窗口，页面两种窗口）给主人看样子，再做 VW5。VW2 和 VW5 各过一次性能门槛。

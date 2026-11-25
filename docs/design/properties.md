@@ -44,7 +44,21 @@ kb-command `query.rs`：一组卡 → 筛选 → 排序 → 可选分组，纯�
 - **筛选** `filter`：`[{ key, op, value }]`，都满足才留下。`op` 是 `eq ne lt le gt ge has exists missing`；`value` 和 frontmatter 一样写，按同样的规则认类型，`today` 换成今天。只有同类才比（日期和文字按字面比）；`ne` 时缺这个属性也算，所以"没做完"是 `done ne true`，不用给每张卡写 `done: false`。`has` 是列表里有这一项或文字里含这段。
 - **排序** `sort`：`[{ key, desc }]`，依次比较；缺这个属性的排最后；最后按标题。
 - **分组** `group`：看板的列，按这个属性的值分；列表值的卡在每一项的列里都出现；缺值的一组在最后。
-- `title`、`kind`、`status` 也能当 key 用（卡本身的字段）。
+- 卡本身的键也能当 key 用，见下一节。
+
+### 卡本身的键（虚拟字段）
+
+不在 frontmatter 里、由 `query.rs` 从快照现算的键，只登记在这一处；收集盒（[inbox.md](inbox.md)）、视图（[views.md](views.md)）都链到这里，不各自定义。用户的 frontmatter 里写了同名字段时，以这里为准（同 `RESERVED_KEYS` 的规矩）。
+
+| 键 | 类型 | 从哪来 | 谁要 |
+|---|---|---|---|
+| `title`、`kind`、`status` | text | 卡本身的字段 | 已有 |
+| `created` | date（只有日期） | ULID 里的时间戳，按本机时区取日期；不存 | 收集盒"时间"分组、视图"最近" |
+| `updated` | number | 快照里这张卡最后一次被改的版本号（越大越新）；只排序、比大小，不和日期比 | 视图"最近的笔记" |
+| `boards` | list | 这张卡的实例所在白板的名字；没摆就缺值 | 收集盒 |
+| `topics` | list | 直接包含它的 `kind: topic` 卡的标题；不在任何主题里就缺值 | 收集盒"主题"分组 |
+
+日期带时刻（`YYYY-MM-DDTHH:MM`，周、日视图要）由 views.md 包 VW1 加进上面"类型按值认"的 date 一行，比较照旧按字面。
 
 ## 命令
 
