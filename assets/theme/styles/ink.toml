@@ -103,7 +103,7 @@ color = "#2B292699"
 [edge.contains]
 color = "#2B292677"
 [edge.spatial_parent]
-color = "#2B2926D9"
+color = "#2B292640"
 [status.draft]
 edge   = { dash = [6, 5] }
 
