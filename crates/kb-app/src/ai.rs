@@ -108,7 +108,8 @@ impl Ai {
         let key_tail = key.as_deref().map(|k| k.chars().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect());
         let built = self.reload().and_then(|s| {
             let (provider, fake) = make_provider(&s.ai, key.is_some(), Task::Chat)?;
-            let chat = Chat::new(self.engine.clone(), provider, &s.ai)?;
+            let (compactor, _) = make_provider(&s.ai, key.is_some(), Task::Routine)?;
+            let chat = Chat::new(self.engine.clone(), provider, compactor, &s.ai)?;
             let c = &s.ai.claude;
             Ok((chat, fake, c.task.chat.model.clone(), c.task.routine.model.clone(), c.conn.choices.clone(), s.ai.organize.time.clone()))
         });

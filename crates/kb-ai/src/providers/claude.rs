@@ -63,8 +63,8 @@ fn tool(t: &ToolDef) -> Value {
 
 fn block(b: &Block) -> Option<Value> {
     Some(match b {
-        // 白板概要只给模型看：就是一段文字。
-        Block::Text { text } | Block::Context { text } => json!({ "type": "text", "text": text }),
+        // 白板概要、压缩摘要只给模型看：就是一段文字。
+        Block::Text { text } | Block::Context { text } | Block::Compact { text, .. } => json!({ "type": "text", "text": text }),
         Block::ToolUse { id, name, input } => {
             json!({ "type": "tool_use", "id": id, "name": name, "input": serde_json::from_str::<Value>(input).ok().filter(Value::is_object).unwrap_or_else(|| json!({})) })
         }

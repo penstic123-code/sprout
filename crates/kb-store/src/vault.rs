@@ -13,7 +13,7 @@ use std::{
 
 use notify::Watcher;
 
-use kb_domain::{recall::Review, BlockVec, Hit, Id, Message, OpRecord, Operation, Retriever, SearchMode, Session, Snapshot, Store, StoreError, Usage, VectorStore};
+use kb_domain::{recall::Review, BlockVec, Hit, Id, Message, OpRecord, Operation, Retriever, SearchMode, Session, Snapshot, Store, StoreError, Tokens, Usage, VectorStore};
 use rusqlite::{Connection, OpenFlags};
 
 use crate::{
@@ -185,6 +185,10 @@ impl Store for Vault {
         let gone = || StoreError::Failed("写入线程已退出".into());
         self.jobs.send(Job::Usage(u, tx)).map_err(|_| gone())?;
         rx.recv().map_err(|_| gone())?
+    }
+
+    fn last_usage(&self, session: Id, task: &str) -> Res<Option<Tokens>> {
+        self.read(|c| usage::last(c, session, task).map_err(fail))
     }
 }
 

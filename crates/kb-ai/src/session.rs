@@ -1,4 +1,4 @@
-//! 会话循环：每一轮 = 系统提示 + 工具定义 + 最近消息（chat-ai.md）；活跃白板概要随用户那句话存进消息（board_context.rs）。
+//! 会话循环：每一轮 = 系统提示 + 工具定义 + 消息（chat-ai.md）；活跃白板概要随用户那句话存进消息（board_context.rs）。
 //! 模型要调工具就以 `actor = ai` 加会话 id 走命令层，结果回给模型，直到它不再调工具。
 //! 消息在一轮说完时整条写入（一条消息一条操作日志记录）；流式的文字增量只走事件。
 //!
@@ -6,6 +6,7 @@
 //! 改了前面的任何东西，后面的思考块就失效，开了强制检查的账号直接 400
 //! （依据：https://platform.claude.com/docs/en/about-claude/models/migration-guide 的 Opus 5.5 / Sonnet 5.5 各节，2026-11-25）。
 //! 所以：system 每轮不重建；一轮里请求带哪些消息只在开头定一次（`Window`）；之后只往后追加。
+//! 对话太长时在新一轮开始前压缩（compact.rs）：请求从最近一次摘要起，前缀只在压缩那一轮变一次。
 
 use std::{
     sync::{
@@ -17,11 +18,11 @@ use std::{
 };
 
 use kb_command::{canvas_summary, Ctx, Engine};
-use kb_domain::{Actor, Block, Id, Role, Tokens, Usage};
+use kb_domain::{Actor, Block, Id, Message, Role, Tokens, Usage};
 use serde_json::{json, Value};
 
 use crate::{
-    board_context,
+    board_context, compact,
     event::{SessionEvent, Status},
     instant_suggest,
     provider::{ModelError, ModelEvent, ModelProvider, Stop, ToolDef, TurnRequest},
@@ -47,6 +48,8 @@ pub struct Chat {
     since: u64,
     /// 这一轮记下的"待确认"（`ai.hold` 里的工具不执行，只记在这里，由调用方写进摘要）。
     held: std::sync::Mutex<Vec<Block>>,
+    /// 写压缩摘要的例行活模型；None = 不压缩（整理会话一轮很短，只带当天的消息，用不着）。
+    compactor: Option<Arc<dyn ModelProvider>>,
     /// 执行工具时的 `Ctx::deny`：不交给模型的（tools_exclude）加上要确认的（hold）。
     /// 要确认的也禁，是因为夹在 batch 里会被直接执行、绕过确认；命令层每一步都查 deny，就退回给模型。
     deny: Vec<String>,
@@ -89,24 +92,34 @@ fn created_ids(name: &str, input: &str, out: &str) -> Vec<Id> {
     }
 }
 
-/// 用户发话（不是装工具结果的那种用户消息）：请求的历史要从这样一条开始，免得开头是没有对应调用的结果。
-fn is_prompt(m: &kb_domain::Message) -> bool {
-    m.role == Role::User && !m.blocks.iter().any(|b| matches!(b, Block::ToolResult { .. }))
-}
-
-/// 一轮请求带的消息：会话里下标 `start` 起；`prompt` 是本轮用户那句话的下标；`strip` = 去掉它之前的思考块。
+/// 一轮请求带的消息，开头定一次，整轮不变：seq 大于 `from` 的原文（不含装摘要的消息）。
+/// `summary` = 最近一次压缩的摘要块和装它的那条消息的 seq：摘要放在第一条原文最前面；
+/// seq 小于它的原文是压缩时留下的，前缀变过，思考块全部去掉；之后产生的照常回传。
 struct Window {
-    start: usize,
-    prompt: usize,
-    strip: bool,
+    from: u64,
+    summary: Option<(Block, u64)>,
 }
 
-/// 窗口起点：不早于 `anchor`，最多最近 `keep` 条，但不晚于最后一条（本轮这句话）；再往后找到第一条用户发话。
-/// `prompts[i]` = 第 i 条是不是用户发话，最后一条是本轮这句话（一定是）。
-fn window_start(prompts: &[bool], anchor: usize, keep: usize) -> usize {
-    let last = prompts.len() - 1;
-    let from = prompts.len().saturating_sub(keep).max(anchor).min(last);
-    from + prompts[from..].iter().position(|p| *p).expect("最后一条是本轮这句话")
+impl Window {
+    /// 读会话现在的样子：`since` 之后，有压缩就从最近一次压缩点之后。
+    fn of(all: &[Message], since: u64) -> Window {
+        let last = all.iter().rev().take_while(|m| m.seq > since).find_map(|m| compact::summary(m).map(|(upto, text)| (m.seq, upto, text)));
+        match last {
+            Some((at, upto, text)) => Window { from: upto, summary: Some((Block::Compact { upto, text: text.into() }, at)) },
+            None => Window { from: since, summary: None },
+        }
+    }
+
+    /// 请求里带的原文（不含装摘要的消息）。
+    fn raw<'a>(&self, all: &'a [Message]) -> impl Iterator<Item = &'a Message> {
+        let from = self.from;
+        all.iter().filter(move |m| m.seq > from && compact::summary(m).is_none())
+    }
+
+    /// 上一次的摘要文字（再压缩时和新折叠的原文合成一份）。
+    fn summary_text(&self) -> Option<&str> {
+        self.summary.as_ref().and_then(|(b, _)| if let Block::Compact { text, .. } = b { Some(text.as_str()) } else { None })
+    }
 }
 
 fn status_of(e: ModelError) -> Status {
@@ -121,15 +134,22 @@ fn status_of(e: ModelError) -> Status {
 }
 
 impl Chat {
-    pub fn new(engine: Arc<Engine>, provider: Arc<dyn ModelProvider>, settings: &Settings) -> Result<Chat, String> {
-        Chat::with(engine, provider, settings.ai.clone(), SYSTEM_PROMPT, Task::Chat)
+    /// `compactor`：写压缩摘要的模型，用例行活那种任务造（design/tokens.md 第 5 节）。
+    pub fn new(engine: Arc<Engine>, provider: Arc<dyn ModelProvider>, compactor: Arc<dyn ModelProvider>, settings: &Settings) -> Result<Chat, String> {
+        Ok(Chat::with(engine, provider, settings.ai.clone(), SYSTEM_PROMPT, Task::Chat)?.compactor(compactor))
     }
 
     /// 换系统提示、换工具排除表和上限的会话（每日整理用）；其余循环完全一样。`task` 是用量表里的活的种类。
     pub fn with(engine: Arc<Engine>, provider: Arc<dyn ModelProvider>, ai: AiSettings, system: &str, task: Task) -> Result<Chat, String> {
         let tools = tools::defs(&ai)?;
         let deny = ai.tools_exclude.iter().chain(&ai.hold).cloned().collect();
-        Ok(Chat { engine, provider, ai, tools, system: system.into(), task, since: 0, held: Default::default(), deny })
+        Ok(Chat { engine, provider, ai, tools, system: system.into(), task, since: 0, held: Default::default(), compactor: None, deny })
+    }
+
+    /// 对话长了在新一轮开始前压缩，摘要由这个模型写（`with` 造的会话默认不压缩）。
+    pub fn compactor(mut self, provider: Arc<dyn ModelProvider>) -> Chat {
+        self.compactor = Some(provider);
+        self
     }
 
     /// 请求只带 seq 大于 `seq` 的消息（整理会话天天续写，前几天的记录对今天没用）。
@@ -173,37 +193,70 @@ impl Chat {
         self.engine.exec("chat_append", args, &ctx).map(|_| ()).map_err(|e| e.to_string())
     }
 
-    /// 本轮请求带的消息：开头定一次，整轮工具循环不变；再在用户那句话前面附上白板概要（有变化才附），写进会话。
-    fn open(&self, session: Id, canvas: Option<Id>, text: &str) -> Result<Window, String> {
-        let all = self.engine.store().messages(session).map_err(|e| e.to_string())?;
-        let anchor = all.iter().position(|m| m.seq > self.since).unwrap_or(all.len());
-        // 本轮这句话还没写进去，先当它排在最后。
-        let prompts: Vec<bool> = all.iter().map(is_prompt).chain([true]).collect();
-        let start = window_start(&prompts, anchor, self.ai.history_messages);
-        let sent: Vec<&str> = all[start..].iter().flat_map(|m| &m.blocks).filter_map(|b| if let Block::Context { text } = b { Some(text.as_str()) } else { None }).collect();
+    /// 一次请求的用量记进用量表；丢了就丢了（ownership.md），不为它中断整轮。
+    fn record(&self, session: Id, task: Task, model: &str, tokens: Tokens) {
+        let usage = Usage { session, task: task.name().into(), model: model.into(), tokens };
+        if let Err(e) = self.engine.store().add_usage(usage) {
+            eprintln!("add_usage failed: {e}");
+        }
+    }
+
+    /// 本轮请求带的消息：开头定一次，整轮工具循环不变。先看要不要压缩，再在用户那句话前面附上白板概要（有变化才附），写进会话。
+    fn open(&self, session: Id, canvas: Option<Id>, text: &str, cancel: &AtomicBool) -> Result<Window, String> {
+        let mut all = self.engine.store().messages(session).map_err(|e| e.to_string())?;
+        if self.compact(session, &all, cancel)? {
+            all = self.engine.store().messages(session).map_err(|e| e.to_string())?;
+        }
+        let w = Window::of(&all, self.since);
+        let sent: Vec<&str> = w.raw(&all).flat_map(|m| &m.blocks).filter_map(|b| if let Block::Context { text } = b { Some(text.as_str()) } else { None }).collect();
         let lines = canvas_summary(&self.engine.store().snapshot(), canvas, self.ai.summary_max_items);
         let blocks: Vec<Block> = board_context::context(&sent, &lines).map(|text| Block::Context { text }).into_iter().chain([Block::Text { text: text.into() }]).collect();
         self.append(session, &[(Role::User, &blocks[..])], Actor::User)?;
-        // 窗口从会话中途起（滑动窗口挪过了）：之前几轮的思考块是在更长的前缀下产生的，已经失效，全部去掉。
-        // 去掉开头一段思考块是官方允许的（保留思考：只删开头一段、结尾一段或全部，后面的仍有效）；本轮新的思考块照常回传。
-        Ok(Window { start, prompt: all.len(), strip: start > anchor })
+        Ok(w)
+    }
+
+    /// 上一次请求的总输入超过 `[ai.compact] at_tokens` 就压缩：最近 `keep_turns` 轮之前的原文连同上一次的摘要，
+    /// 交给例行活模型写成新摘要，追加一条消息。返回压了没有。摘要请求失败不拦这一轮：照旧带全部原文，下一轮再试。
+    fn compact(&self, session: Id, all: &[Message], cancel: &AtomicBool) -> Result<bool, String> {
+        let Some(provider) = &self.compactor else { return Ok(false) };
+        let last = self.engine.store().last_usage(session, self.task.name()).map_err(|e| e.to_string())?;
+        if last.is_none_or(|t| t.input + t.cache_write + t.cache_read <= self.ai.compact.at_tokens) {
+            return Ok(false);
+        }
+        let w = Window::of(all, self.since);
+        let raw: Vec<Message> = w.raw(all).cloned().collect();
+        let Some(n) = compact::fold_count(&raw, self.ai.compact.keep_turns) else { return Ok(false) };
+        let (block, used) = match compact::summarize(provider.as_ref(), w.summary_text(), &raw[..n], self.ai.compact.clip_chars, cancel) {
+            Ok(r) => r,
+            Err(e) => {
+                eprintln!("压缩摘要失败：{e}");
+                return Ok(false);
+            }
+        };
+        if let Some(tokens) = used {
+            self.record(session, Task::Routine, provider.model(), tokens);
+        }
+        let Some(block) = block else { return Ok(false) };
+        self.append(session, &[(Role::Assistant, &[block][..])], Actor::Ai)?;
+        Ok(true)
     }
 
     fn request(&self, session: Id, w: &Window) -> Result<TurnRequest, String> {
         let all = self.engine.store().messages(session).map_err(|e| e.to_string())?;
-        let history = all[w.start..]
-            .iter()
-            .enumerate()
-            .map(|(i, m)| {
-                let old = w.strip && w.start + i < w.prompt;
-                (m.role, m.blocks.iter().filter(|b| !(old && matches!(b, Block::Thinking { .. }))).cloned().collect())
-            })
+        let kept_before = w.summary.as_ref().map_or(0, |(_, at)| *at);
+        let mut history: Vec<(Role, Vec<Block>)> = w
+            .raw(&all)
+            .map(|m| (m.role, m.blocks.iter().filter(|b| !(m.seq < kept_before && matches!(b, Block::Thinking { .. }))).cloned().collect()))
             .collect();
+        // 摘要和第一条原文（一定是用户发话）合成一条用户消息：开头是用户消息，也不会有两条连着的同角色消息。
+        if let Some((block, _)) = &w.summary {
+            history[0].1.insert(0, block.clone());
+        }
         Ok(TurnRequest { system: self.system.clone(), tools: self.tools.clone(), history })
     }
 
     fn turn(&self, session: Id, canvas: Option<Id>, text: &str, cancel: &AtomicBool, emit: &mut dyn FnMut(SessionEvent)) -> Result<Status, String> {
-        let window = self.open(session, canvas, text)?;
+        let window = self.open(session, canvas, text, cancel)?;
         // 这一轮里改了白板的操作：一轮说完作为"一次动作"交给界面，一键撤销（聊天消息本身不算）。
         let mut done_ops: Vec<String> = Vec::new();
         let mut created: Vec<Id> = Vec::new();
@@ -242,11 +295,7 @@ impl Chat {
                 ModelEvent::Usage(t) => used = Some(t),
             });
             if let Some(tokens) = used {
-                let usage = Usage { session, task: self.task.name().into(), model: self.provider.model().into(), tokens };
-                // 用量丢了就丢了（ownership.md），不为它中断整轮。
-                if let Err(e) = self.engine.store().add_usage(usage) {
-                    eprintln!("add_usage failed: {e}");
-                }
+                self.record(session, self.task, self.provider.model(), tokens);
             }
             let stop = match stopped {
                 Ok(s) => s,

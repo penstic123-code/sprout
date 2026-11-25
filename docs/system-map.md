@@ -203,14 +203,14 @@ graph BT
 
 | 文件 | 起线程（行：方式） | 建通道（行） |
 |---|---|---|
-| `kb-ai/session.rs` | 151：thread::spawn | 148 |
+| `kb-ai/session.rs` | 171：thread::spawn | 168 |
 | `kb-app/background.rs` | 54：thread::Builder `kb-background` | 53 |
 | `kb-app/ops.rs` | 133：thread::spawn | 131 |
 | `kb-app/organize_timer.rs` | 73：thread::spawn | — |
 | `kb-mcp/server.rs` | 76：spawn_blocking | — |
 | `kb-render/images.rs` | 76：thread::Builder `kb-images` | 72、73 |
 | `kb-retrieval/worker.rs` | 30：thread::spawn | 25 |
-| `kb-store/vault.rs` | 67：thread::spawn | 61、142、184、201 |
+| `kb-store/vault.rs` | 67：thread::spawn | 61、142、184、205 |
 | `kb-theme/watch.rs` | 13：thread::spawn | — |
 
 - 只建通道、不在本文件起线程：—

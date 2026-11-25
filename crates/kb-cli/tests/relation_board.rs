@@ -60,7 +60,7 @@ fn ai_builds_relation_board() {
         vec![text("好了。")],
     ];
     let settings = Settings::load(Some(&dir)).unwrap();
-    let chat = Chat::new(engine.clone(), Arc::new(Fake::new(script)), &settings).unwrap();
+    let chat = Chat::new(engine.clone(), Arc::new(Fake::new(script)), Arc::new(Fake::new(vec![])), &settings).unwrap();
     let session = chat.new_session("测试").unwrap();
     let mut events = Vec::new();
     let status = chat.run(session, None, "讲讲原因和结果", &AtomicBool::new(false), &mut |ev| events.push(ev));

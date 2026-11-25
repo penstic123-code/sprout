@@ -27,6 +27,9 @@ pub enum Block {
     /// 用户发话时附在这条消息最前面的白板概要（design/tokens.md 第 1 节）：只给模型看，界面不画。
     /// 存下来原样重发，请求的前缀才不变（提示缓存、保留思考都靠它）。
     Context { text: String },
+    /// 长对话的压缩摘要（design/tokens.md 第 2 节）：折叠了 seq 不大于 `upto` 的消息，由例行活模型写，单独存成一条追加的消息。
+    /// 只给模型看：请求从它起、只带 `upto` 之后的消息；旧消息照存不删，界面照常显示，这一块不画。
+    Compact { upto: u64, text: String },
 }
 
 fn progress_kind() -> String {

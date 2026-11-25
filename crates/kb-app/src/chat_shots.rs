@@ -26,7 +26,7 @@ pub fn run(s: &mut Shooter, theme: &Theme) {
     let (vault, engine) = crate::vault::open(&dir);
     let feed = vault.feed();
     let settings = Settings::load(None).expect("默认设置");
-    let fake = |p: Box<dyn ModelProvider>| Chat::new(engine.clone(), Arc::from(p), &settings).expect("会话循环");
+    let fake = |p: Box<dyn ModelProvider>| Chat::new(engine.clone(), Arc::from(p), Arc::new(providers::Fake::new(vec![])), &settings).expect("会话循环");
     let ai = AiInfo { model: settings.claude.task.chat.model.clone(), routine: settings.claude.task.routine.model.clone(), choices: settings.claude.conn.choices.clone(), fake: true, ..AiInfo::default() };
 
     // 一轮之后：假模型建两张卡、连线、嵌入白板。
