@@ -4,7 +4,7 @@
 
 ## 5.1 主题文件
 
-主题格式只有一份：`assets/theme/default.toml`。Rust 把它编进程序，实验室（`lab/`）直接读同一个文件。风格（`assets/theme/styles/<名>.toml`：chalk、blueprint、kraft、ink、bauhaus、riso）只写和默认不同的部分，盖在默认上面；Rust 里风格也编进程序，`kb-app --style <名>` 选用，实验室在面板里切换。层的顺序：内置默认 → 磁盘上的 default.toml → 风格 → 用户的 `<vault>/.kb/theme.toml`，同一个深合并规则。实际字段以 `assets/theme/default.toml` 为准，下面是最初的示意。
+主题格式只有一份：`assets/theme/default.toml`。Rust 把它编进程序，实验室（`lab/`）直接读同一个文件。风格（`assets/theme/styles/<名>.toml`：blueprint、ink、bauhaus；退役的在 `assets/theme/retired/`）只写和默认不同的部分，盖在默认上面；Rust 里风格也编进程序，`kb-app --style <名>` 选用，实验室在面板里切换。层的顺序：内置默认 → 磁盘上的 default.toml → 风格 → 用户的 `<vault>/.kb/theme.toml`，同一个深合并规则。实际字段以 `assets/theme/default.toml` 为准，下面是最初的示意。
 
 和示意相比多了：`[tokens]` 里的字体 token；`[global]` 的 `font_mono`、`texture`（纸面底纹：grid / dots / lines / fiber / chalk / noise）、`misregister`（双色印刷的套色错位，只挪底色）；`[pencil]` 的 `grain`（线条颗粒）；节点样式的 `band`（皮肤特征尺寸）、`fill2`、`accent`、`fill_mode`（solid / wash / hatch / dots / grain / none）、`stroke.dash`、`stroke.fade`（线色淡掉的比例，合并样式时乘进颜色透明度）、文字的 `font`；`[edge.<名>] arrow`；`[kind.<名>]` 可以带三级覆盖（盖在皮肤上）。平铺图案（底纹、颗粒、排线、网点）和铅笔哈希两边是同一个算法、同一个 hash32。
 

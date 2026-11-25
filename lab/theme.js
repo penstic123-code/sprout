@@ -53,7 +53,8 @@ export class Theme {
 
   // 皮肤的选择也是分层的：功能的默认皮肤 → 实例覆盖。
   skinOf(kind, instanceSkin) {
-    return instanceSkin ?? this.t.kind[kind]?.skin ?? 'card';
+    const name = instanceSkin ?? this.t.kind[kind]?.skin ?? 'card';
+    return this.t.skin_alias?.[name] ?? name;
   }
 
   skin(name) {

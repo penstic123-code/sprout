@@ -12,18 +12,11 @@
 //   claims(b)            自己画掉的内容槽，排版时跳过
 import backs from './backs.js';
 import band from './band.js';
-import frame from './frame.js';
 import gutter from './gutter.js';
-import perforation from './perforation.js';
 import quoteMark from './quote-mark.js';
-import ribbon from './ribbon.js';
-import ring from './ring.js';
-import rules from './rules.js';
-import tab from './tab.js';
-import tail from './tail.js';
 import tape from './tape.js';
 
-export const DECOR = { backs, band, frame, gutter, perforation, 'quote-mark': quoteMark, ribbon, ring, rules, tab, tail, tape };
+export const DECOR = { backs, band, gutter, 'quote-mark': quoteMark, tape };
 
 // 每种皮肤都带的装饰（样式里不设就看不见）。
 export const ALWAYS = [tape];

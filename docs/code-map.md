@@ -311,16 +311,9 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/route.rs` | 35 | 连线怎么走（规则，不画；design/visual.md「连线和关系」）。 |
 | `src/skins/backs.rs` | 29 | 叠放卡组：后面露出两张往右上错开的卡（填 fill2），代表一组。错开的距离是 band。 |
 | `src/skins/band.rs` | 41 | 色块页眉：顶部一条 band 高的色带（fill2，跟着上边圆角），标题写在色带里。 |
-| `src/skins/frame.rs` | 38 | 拍立得：四周白边，下边特别宽（band），照片窗口里放图片或正文，标题写在宽下边里当图注。 |
 | `src/skins/gutter.rs` | 49 | 代码卡：左边一条 band 宽的行号栏（fill2），分隔线 + 行号，行距和正文一样。 |
-| `src/skins/mod.rs` | 77 | 皮肤的装饰图元（design/visual.md 5.2a）：一种装饰一个文件，和实验室 lab/skins/ 一一对应。 |
-| `src/skins/perforation.rs` | 58 | 票根：右边一段 band 宽的存根，上下各一个半圆缺口，中间一条打孔虚线。存根里写功能名和数量。 |
+| `src/skins/mod.rs` | 63 | 皮肤的装饰图元（design/visual.md 5.2a）：一种装饰一个文件，和实验室 lab/skins/ 一一对应。 |
 | `src/skins/quote_mark.rs` | 35 | 引文框：左上角一个大引号（字号 = band），左边一条竖线，内容往右下让开。 |
-| `src/skins/ribbon.rs` | 33 | 书签丝带：从上边靠右垂下一条带燕尾缺口的丝带（填 accent），长度是 band。 |
-| `src/skins/ring.rs` | 27 | 圆形徽章：外圈里再套一圈（内圈填 fill2、描 accent），间距 band，内容排在内圈里。 |
-| `src/skins/rules.rs` | 29 | 索引卡：标题下一条醒目的页眉线（accent），下面是浅色横线，行距和正文行高一样，字正好压在线上。 |
-| `src/skins/tab.rs` | 54 | 文件夹：主体往下让出 band，左上方凸起一个圆角标签页（填 fill2），标题写在标签页里。 |
-| `src/skins/tail.rs` | 24 | 对话气泡：主体往上让出 band，下边靠左伸出一个三角小尾巴。 |
 | `src/skins/tape.rs` | 19 | 胶带：一条半透明的小矩形横跨上边中间。每种皮肤都带着它，颜色透明就是没有（样式字段 tape）。 |
 | `src/slots.rs` | 177 | 内容槽怎么画（design/visual.md 5.2a），和实验室 lab/slots.js 一一对应： |
 | `src/tree.rs` | 117 | 地图层级（design/visual.md「按层级显示和地图文字」）：快照 → 每个节点在第几层、哪些"团"要标地名。 |
@@ -389,11 +382,11 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/field.rs` | 70 | 样式字段的两个通用操作，所有样式结构都靠它们，字段只在 style.rs 里列一次： |
 | `src/ink.rs` | 55 | [stroke]：手绘笔迹的样子和采样参数（design/visual.md「手绘」）。笔迹的粗细是世界单位，跟着白板缩放（矢量）； |
 | `src/lib.rs` | 18 | 主题：读主题文件，分层合并，算出最终样式（design/visual.md 5.1、5.2）。 |
-| `src/load.rs` | 91 | 加载：内置默认主题在最下面，用户文件一层层盖上去，合并成一棵 TOML 树后再换 token、转类型。 |
+| `src/load.rs` | 90 | 加载：内置默认主题在最下面，用户文件一层层盖上去，合并成一棵 TOML 树后再换 token、转类型。 |
 | `src/style.rs` | 220 | 节点样式的字段表。加一个外观字段只改这里（design/visual.md 5.6）： |
 | `src/theme.rs` | 494 | 主题的结构和"算出最终样式"（design/visual.md）。 |
 | `src/watch.rs` | 24 | 热重载的"看文件"：后台线程定时比较修改时间，变了就回调（plan.md 5.5）。 |
-| `tests/merge.rs` | 60 | 主题合并：用户层盖内置层、token 替换、色板引用、层顺序（区域 → 类型 → 实例 → 状态）。 |
+| `tests/merge.rs` | 62 | 主题合并：用户层盖内置层、token 替换、色板引用、层顺序（区域 → 类型 → 实例 → 状态）。 |
 
 ## kb-ui
 

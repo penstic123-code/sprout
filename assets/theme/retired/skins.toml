@@ -1,0 +1,55 @@
+# 已退役的皮肤（2026-11，visual-language.md「形式和皮肤」）：留档，程序和实验室都不读这个文件。
+# 找回一个：把它的 [skin.<名>] 段剪回 default.toml，从 [skin_alias] 删掉同名一行，并按 retired/README.md 从 git 取回它的装饰绘制代码。
+# 里面写的 decor（rules、perforation、ribbon、tail、ring、tab、frame）现在没有绘制代码，直接加载会因 decor 名未知而报错。
+
+[skin.polaroid]
+name  = "拍立得（待退，并进封面）"
+decor = ["frame"]
+slots = ["image", "formula", "items", "body", "count", "source"]
+card  = { size = [190, 224], padding = 12, band = 46, fill = "$card" }
+
+# 待退：并进上面四种。圆、徽章 → 标签；索引卡、票根、书签、气泡 → 卡片；文件夹 → 卡组。
+[skin.circle]
+name  = "圆（待退）"
+decor = []
+align = "center"
+slots = ["title", "count", "sub"]
+dot   = { size = [14, 14], radius = 7 }
+card  = { size = [160, 160], radius = "$r_pill", fill = "@mid", title = { size = 20 } }
+
+[skin.badge]
+name  = "徽章（待退）"
+decor = ["ring"]
+align = "center"
+slots = ["title", "count", "sub", "tag"]
+card  = { size = [160, 160], radius = "$r_pill", band = 10, fill = "@mid", fill2 = "@bg", title = { size = 18, max_lines = 2 } }
+
+[skin.index]
+name  = "索引卡（待退）"
+decor = ["rules"]
+slots = ["title", "items", "body", "formula", "source", "count"]
+card  = { size = [230, 160], fill = "$card", accent = "@line", title = { max_lines = 1 }, body = { max_lines = 5 } }
+
+[skin.ticket]
+name  = "票根（待退）"
+decor = ["perforation"]
+slots = ["title", "sub", "formula", "items", "body", "source"]
+card  = { size = [250, 124], band = 64, body = { max_lines = 2 } }
+
+[skin.folder]
+name  = "文件夹（待退）"
+decor = ["tab"]
+slots = ["sub", "image", "items", "formula", "body", "source", "count", "tag"]
+card  = { size = [220, 160], band = 24, title = { size = 14 } }
+
+[skin.bookmark]
+name  = "书签（待退）"
+decor = ["ribbon"]
+slots = ["title", "sub", "image", "items", "formula", "body", "source", "count", "tag"]
+card  = { size = [210, 150], band = 44, fill = "$card", accent = "@line" }
+
+[skin.bubble]
+name  = "气泡（待退）"
+decor = ["tail"]
+slots = ["title", "items", "formula", "body", "source"]
+card  = { size = [210, 140], radius = "$r_l", band = 16 }
