@@ -98,20 +98,23 @@
 
 ## 拆包建议
 
-先后：性能包（bench 加键盘缩放场景、量出基线）→ 包 16 → 包 18 → R1 → R2 →（量过不达标才做）R3。
+包名带 `RX` 前缀，免得和 restyle-build.md 的 R1–R7、reading.md 的 RD1–RD6 撞名。
 
-- R1 依赖 16，因为它要用 kb-layout 的 `up` / `ancestors` 和 `SpaceView` 的新名字。先改名再重写 `space.rs`，冲突最少。
-- 包 18 只改 `Board::frame` 的签名和 `Board.space`，和 R1 同改 `board.rs`。让 18 先合，R1 在合好的主线上开工，不并行。
+先后：性能包（bench 加键盘缩放场景、量出基线）→ 包 16 → 包 18 → RX1 → RX2 →（量过不达标才做）RX3。
 
-**R1 递归遍历**（Opus）
+- RX1 依赖 16，因为它要用 kb-layout 的 `up` / `ancestors` 和 `SpaceView` 的新名字。先改名再重写 `space.rs`，冲突最少。
+- 包 18 只改 `Board::frame` 的签名和 `Board.space`，和 RX1 同改 `board.rs`。让 18 先合，RX1 在合好的主线上开工，不并行。
+
+**RX1 递归遍历**（Opus）
 - 内容：walk.rs；`Open` / `Place` / `Shown` 任意层；`[frame] open`、`budget`，删 `readable`、`tall`；`Space` 加 `strokes`、删 `nested` / `least`；笔迹按空间缓存；组件走全部 `shown.spaces()`；bench 加"深层摊开"场景；改 space.md 规则 3 和 space-build.md「两层裁剪」，指向本文。
 - 文件：`kb-scene/src/{walk.rs（新）, space.rs, board.rs, lib.rs, ink/mod.rs}`；`kb-theme/src/theme.rs`；`assets/theme/default.toml` 和 `styles/*`；`kb-app/src/{shots.rs, bench.rs}`；`docs/design/{space.md, space-build.md}`。
 - 这一包里连线先保持现状：只对 `shown` 里的空间画，代表照旧按 `real_of`。
 
-**R2 换代表和绕开**（Opus）
+**RX2 换代表和绕开**（Opus）
 - 内容：lift.rs；`board.rs` 连线段改读它；`route::detour`；后台 `connect` 算 `via`；`edge::bundle` / `paint` 接 `via`；`[edge.bundle] clear`；roadmap 里两条遗留小事划掉。
 - 文件：`kb-scene/src/{lift.rs（新）, space.rs（connect）, route.rs, edge.rs, board.rs（连线段）}`；`kb-theme`（`[edge.bundle]`）；`assets/theme/*`。
 
-**R3 便宜纸形**（Sonnet，量过不达标才开）
+**RX3 便宜纸形**（Sonnet，量过不达标才开）
 - 内容：`[lod] bare`，`far` 和 `sheet::paint` 的省略分支。
+- 和 restyle-build.md R2 的"远看省掉看不见的层"（厚度、影子小于半个像素不画）是同一方向：R2 合入后先量，那条已够就不开 RX3；要开也只加 `[lod] bare` 这一个数，改在 R2 写好的同一个省略分支里，不另写一套。
 - 文件：`kb-scene/src/{board.rs（far）, sheet.rs}`；`kb-theme`；`assets/theme/*`。

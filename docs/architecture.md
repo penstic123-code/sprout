@@ -104,6 +104,15 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 - **不卡顿规则**（负责人：整体使用时不能有一丝卡顿和停帧）：界面线程上不做任何和数据量成正比的活——逐个实例合并样式、建索引、扫全部关系、解析全部笔记、释放整份快照都不行。这类活是（快照、主题、视图状态）的纯函数，交给后台计算，做好之前界面照旧画上一份（白板画缓存里那份快照，级别差一级的样式由 kb-motion 的过渡盖住）；写入、搜索、整理布局走命令线程。门槛由 `scripts/perf-gate.ps1` 量：一万节点的一段使用过程，界面线程每帧最大 ≤ 16 ms、P99 ≤ 8 ms。
 - 布局算完的坐标通过 `batch(move…)` 提交，带算的时候的版本号；期间被改过就丢弃重算。
 
+**已设计未施工的线程**（施工的包把它们挪进上表、登记进 check-rules R14 名单；主人见 [ownership.md](ownership.md)）：
+
+- kb-reader 文档线程（一条，[design/reading.md](design/reading.md)）：唯一持有 PDFium；一个优先队列，看得见的页 > 预取 > 文字层 > 导入取字和 OCR。不许碰 GPU、界面状态，不直接写库（取字结果经存储接口）。
+- kb-import 导入线程（[design/inbox.md](design/inbox.md)）：读库外文件、复制附件、监听投递口，建卡交给命令线程。不许调 `exec`、碰窗口。
+- kb-app 播放线程（新文件 player，[design/canvas-objects.md](design/canvas-objects.md)）：rodio 放录音，只把进度交给界面。
+- kb-store 备份线程（[design/sync.md](design/sync.md)）：慢的复制在这里，一致点由写入线程的 `Job::Backup` 给。不许写库。
+- kb-sync 同步线程（[design/sync.md](design/sync.md)）：读写中转文件夹、加解密；远端操作交给命令线程。不许调 `exec`、碰写入线程。
+- 视图出数、媒体探测不是新线程：各是 kb-app `background.rs` 里的一处。
+
 ## 4. 渲染数据流
 
 ```

@@ -13,9 +13,9 @@
 ## 侧边导航
 
 - 最左一条窄栏（`[ui.sidebar] width`，样张 52），桌面色，右边一条细分隔线。只有图标，鼠标停住时旁边出一张小纸条写名字。
-- 从上到下：白板、会话、搜索、收集盒（P11c 之前不显示）、回忆（P12 之前不显示）；最下面单独一个设置。
+- 从上到下：白板、会话、搜索、收集盒（P11c 之前不显示）、阅读（[reading.md](reading.md)，施工前不显示）、回忆（P12 之前不显示），再下是用户自建的页面（[views.md](views.md)「页面」，每页一行）；最下面单独一个设置。
 - 当前页：图标从 `ink3` 变成 `ink`，左边一条 2 宽的竖墨线。不用底色块。
-- 一个入口 = 页面表里一行（名字、图标、打开哪个页面）+ 一个页面文件（[extending.md](extending.md) 要补"页面"一行）。图标沿用 kb-ui 的 `Icon`，控件已有 `kb-ui/src/widgets/sidebar.rs`。
+- 一个入口 = 页面表里一行（名字、图标、打开哪个页面）+ 一个页面文件（[extending.md](extending.md) 要补"页面"一行）。页面表只有一份，在 kb-app `pages`：固定入口写在表里，自建页面的行由快照里带 `page` 标记的区域生成，记录、收集盒、阅读、规划都各是一行，不各自往侧边栏加东西。图标沿用 kb-ui 的 `Icon`，控件已有 `kb-ui/src/widgets/sidebar.rs`。
 - 聊天栏照旧在侧边栏右边，是桌面上的一列字：用户的话是一小张白纸片，AI 的话直接写在桌面上，底下一条细线是输入框。具体由聊天栏自己的包定，这里只要求它和编辑页同一套纸墨。
 
 ## 编辑页
@@ -42,12 +42,12 @@
 
 | `Kind` | 排法 |
 |---|---|
-| `Para` | 宋体正文，`ink2`，行高 1.9；双链和链接是蓝黑墨水（`blue`）加一条淡下划线 |
+| `Para` | 宋体正文，`ink2`，行高 1.9；双链和链接是 `ink2` 加一条 `hair` 下划线（蓝黑墨已退役，[visual-language.md](visual-language.md)「颜色」） |
 | `Heading(1..=6)` | 宋体 600、`ink`，比正文大一级，上方多留白；只有页标题用手写 |
 | `Item { task: None, .. }` | 一条短墨线开头（不用圆点），按 `depth` 缩进 |
 | `Item { task: Some(_), .. }` | 小方框；做完的涂实、里面一个纸色的勾，字淡成 `ink3` 加一条划线 |
 | `Quote` | 左边一个大号红色引号，引文宋体 600 大一号，出处小字在下 |
-| `Code { lang }` | 第二种纸（`card2`）的一块，等宽字，一圈极淡的边 |
+| `Code { lang }` | 桌面色（`desk`，"纸上挖个洞看见桌面"；`card2` 已退役）的一块，等宽字，一圈极淡的边 |
 | `Image { dest }` | 贴在纸上的照片，见「插入图片」 |
 | `Rule` | 居中三个小墨点 |
 
@@ -65,11 +65,11 @@
 
 - **怎么放**：从资源管理器拖到页上，或粘贴（剪贴板里的图片数据或文件）。落点在两块之间就插在那里，落在一块中间就插在这块后面；多张依次排下。不加文件对话框按钮。
 - **数据路径**：和画布上的照片同一套，存放规则以 `docs/design/canvas-objects.md`（画布对象设计，「照片」「插入」两节）为准，这里只写编辑页多出的部分：
-  1. 文件复制进知识库的媒体文件夹（放哪、怎么命名、按内容哈希去重、粘贴截图叫什么，都按 canvas-objects.md；复制走它定的 `Store::import_file`，命令层不碰磁盘）。
+  1. 文件复制进知识库的附件文件夹 `files/`（放哪、怎么命名、按内容哈希去重、粘贴截图叫什么，都按 canvas-objects.md；复制走它定的 `Store::import_file`，命令层不碰磁盘）。
   2. 在这篇笔记里插一行 Markdown 图片（`![说明]` 后面括号里写相对路径），独占一个块。相对路径怎么写、怎么读只有 `kb_domain::image::path` 一份（canvas-objects.md 里它会扩成 media 模块），写的时候由它的反函数从"笔记所在文件夹 → 媒体文件"算出相对路径，不手拼字符串。
   3. 两步合成一次命令：canvas-objects 的 `attach` 加一个可选目标 `into { note, after_block }`——给了就不建新的照片笔记，而是往这篇笔记里插图片行（一个 `batch`，一次撤销）。撤销只删那一行，复制进来的文件留着（原始材料不删）。AI、MCP、命令行同样能往一篇笔记里插图。
 - **怎么画**：冲印照片贴在纸上——近白的相纸、一圈白边、贴着的影子，按笔记 id 和块序号微歪（±1.2°）；宽度是版心的 78%，竖图按高度不超过一屏的 0.6 收；说明文字（Markdown 的 alt）是照片下一行宋体小字，点它直接改。不加胶带、回形针。
-- 图在后台解码（kb-render `images.rs` 已有的线程和缓存上限），解好之前和文件不在时是一块 `card2` 空图位；比例按文件头先定，解好时版面不跳。
+- 图在后台解码（kb-render `images.rs` 已有的线程和缓存上限），解好之前和文件不在时是一块 `desk` 色空图位；比例按文件头先定，解好时版面不跳。
 - 第一版不调大小、不裁剪。夹在一段文字中间的行内图片只显示说明文字（`markdown.rs` 就是这么读的）。
 
 ## 在页上画
@@ -96,12 +96,12 @@
 
 | 小节 | 内容 | 存在哪 |
 |---|---|---|
-| 字体 | 标题、正文各一排字样：每个字体用它自己写一段示范字，当前的那张拿起来。列表 = 自带的两份（PB Hand、PB Serif）+ 本机装了的、能显示中文的字体（parley 的字体库 fontique 列出来，按覆盖常用汉字筛）。字号小 / 中 / 大三档 | 用户主题层 `theme.toml`：`font_title`、`font_serif` 和编辑页字号倍数 |
-| 纸 | 几张小纸样，当前的拿起来 | 用户主题层选哪个风格（`styles/*.toml`） |
-| 画笔 | 一排画笔样条、一排墨色点（和页上工具条弹出的那块同一个画法）；没有手写笔时按住哪个键画 | 默认画笔和颜色写用户主题层；按键写 `settings.toml` |
-| AI | 聊天和难题用哪个模型、例行活（每日整理、分类）用哪个模型、每日整理时间、聊天里建卡时当场连线（开关）、密钥（"已存在本机 · 更换"，密钥本身在 Windows 凭据管理器） | 知识库 `settings.toml`（kb-settings，[chat-ai.md](chat-ai.md)） |
+| 字体 | 标题、正文各一排字样：每个字体用它自己写一段示范字，当前的那张拿起来。列表 = 自带的两份（PB Hand、PB Serif）+ 本机装了的、能显示中文的字体（parley 的字体库 fontique 列出来，按覆盖常用汉字筛）+ 自己加的字体文件。字号小 / 中 / 大三档 | `settings.toml` 的 `[fonts]`（接法见 [restyle-build.md](restyle-build.md) 第 5 节）；字号倍数同在 `[fonts]` |
+| 纸 | 几张小纸样，当前的拿起来 | `settings.toml` 的 `[look] style`（选哪个 `styles/*.toml`，取代启动参数 `--style` 的默认） |
+| 画笔 | 一排画笔样条、一排墨色点（和页上工具条弹出的那块同一个画法）；没有手写笔时按住哪个键画 | 默认画笔、颜色和按键都写 `settings.toml` |
+| AI | 聊天用哪个模型（`task.chat.model`）、例行活（每日整理第一步、压缩、要点）用哪个模型（`task.routine.model`；分法见 [tokens.md](tokens.md) 第 5 节，`hard` 只在文件里改）、每日整理时间、聊天里建卡时当场连线（开关）、密钥（"已存在本机 · 更换"，密钥本身在 Windows 凭据管理器） | 知识库 `settings.toml`（kb-settings，[chat-ai.md](chat-ai.md)） |
 
-- 改了立即生效，没有"保存"按钮；主题层的改动走已有的主题热加载。
+- 改了立即生效，没有"保存"按钮。设置页**只写 `settings.toml`**（经命令线程持有的那一份设置，[ownership.md](../ownership.md)「设置」），程序不写任何主题文件：字体、风格这几项由 kb-app `themes.rs` 从设置生成一层小覆盖，插在风格层和用户 `theme.toml` 之间（[restyle-build.md](restyle-build.md) 第 5 节同一层），设置变了重新合并、主题版本加一。
 - 开关是细墨线画的小拨钮；选项是"名字……值"一行，值点开是一张小纸条列表。
 
 ## 画笔种类和颜色
@@ -129,10 +129,10 @@
 | E1 侧边栏和页面表 | 窄栏、悬停名字、当前项；页面表（白板、会话、搜索、设置；收集盒、回忆先不显示）；extending.md 补"页面"一行 | kb-ui `widgets/sidebar.rs`；kb-app 新 `pages` + 包 13 拆出的页面切换处；`assets/theme/default.toml` `[ui.sidebar*]`；`docs/design/extending.md` | 13 | Sonnet |
 | E2 编辑页版面（只读） | 打开 / 关上的过渡、铺满 / 一半、纸、页头、`Kind` → 排法、红只一处、关系小字、照片显示（解码、空图位） | kb-scene 新目录 `page/`（版面、块排法、照片）；kb-app 新 `page_view`（开关、一半、滚动）；`[ui.page*]` `[motion.page]` | 13、14、E1 | Opus |
 | E3 所见即所得 | parley 块内编辑、输入法、只重写改过的块、快捷写法、`[[` 补全、合并撤销 | kb-domain 新 `markdown_write`；kb-scene `page/` 的光标和选区；kb-app `page_view`、`egui_layer.rs`（输入法）；写回用已有 `patch` | E2 | Opus |
-| E4 插入图片 | 拖入、粘贴落点；`attach` 加 `into { note, after_block }` | kb-command `attach` 命令文件；kb-domain media 模块（相对路径反函数）；kb-app `page_view`（拖放、粘贴） | E3、画布对象包 2（media 模块、`import_file`、`attach`、剪贴板依赖） | Sonnet |
+| E4 插入图片 | 拖入、粘贴落点；`attach` 加 `into { note, after_block }` | kb-command `attach` 命令文件；kb-domain media 模块（相对路径反函数）；kb-app `page_view`（拖放、粘贴） | E3、canvas-objects.md CO2（media 模块、`import_file`、`attach`、剪贴板依赖） | Sonnet |
 | E5 页边笔迹 | 页上用同一套画笔；字 / 页边两种挂点、跟着字走、改块时更新挂点、找不到变淡 | kb-domain `stroke.rs`（`page` 挂点）；kb-store 不改表（json 多一个字段）；kb-scene `page/` 画笔迹、复用 `ink/`；kb-app `page_view` | E2（改块时更新挂点要 E3） | Opus |
 | E6 全局搜索浮层 | Ctrl+K、浮层、两组结果、键盘走、打开 / 飞到卡；查会话的只读命令 | kb-app `search.rs`（升级）；kb-ui 浮层画法；kb-command 新命令文件（查会话）；`[ui.search]` | E1 | Sonnet |
-| E7 设置页 | 四个小节；字体列表和示范字；写用户主题层 / `settings.toml`；删掉聊天栏里的旧设置面板 | kb-app 新 `settings_page`、`chat/view.rs`（删旧面板）；kb-render `fonts.rs`（系统字体列表）；kb-settings；`[ui.settings]` | E1 | Sonnet |
+| E7 设置页 | 四个小节；字体列表和示范字；只写 `settings.toml`；`themes.rs` 的设置生成层加上风格、画笔；删掉聊天栏里的旧设置面板 | kb-app 新 `settings_page`、`chat/view.rs`（删旧面板）、`themes.rs`；kb-render `fonts.rs`（系统字体列表）；kb-settings；`[ui.settings]` | E1、包 19（设置单一主人）、restyle-build.md R6（字体层）、tokens.md T4（模型分任务，同改设置面板） | Sonnet |
 | E8 画笔样条和颜色 | 弹出块画样条代替图标、删 `[brush.*] icon`；`[draw] colors` 对齐六类色板墨色 | kb-app `ink_bar.rs`；kb-scene `pencil.rs`（只加画样条的入口）；`assets/theme/default.toml`；`assets/commands/defaults.toml`；`docs/design/ink.md` | 无 | Sonnet |
 
 先后：E1、E8 先开（E8 不依赖别的）；E1 合完 E2、E6、E7 并行；E2 合完 E3；E3 合完 E4、E5 并行。每批合完对照 `shots/editor-lab2/` 截两种窗口。
