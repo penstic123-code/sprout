@@ -142,7 +142,7 @@ impl Ui<'_> {
                             let size = t.doodle_size * d;
                             let [x, yy] = at(0.0, y0);
                             let lh = t.body.size * t.body.line_height * d;
-                            let width = kb_scene::skins::doodle_width(&ui.theme.pencil, t.doodle_size) * d;
+                            let width = kb_scene::doodle::width(&ui.theme.pencil, t.doodle_size) * d;
                             let (ink, paper, tint) = (t.stroke.color, t.fill, t.fill2);
                             ui.with_painter(id.child(i).0, t.opacity, |p| p.doodle(t.doodle.0, [x, yy + (lh - size) / 2.0], size, ink, paper, Some(tint), width));
                         }

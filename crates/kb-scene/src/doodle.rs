@@ -10,6 +10,11 @@ use crate::{
     pencil::Pen,
 };
 
+/// 图标的线宽：主题 [pencil] doodle_width 是 doodle_ref 单位大时的宽，图越大越粗（按边长的平方根），尺寸单位。
+pub fn width(pencil: &Pencil, size: f32) -> f32 {
+    pencil.doodle_width * (size / pencil.doodle_ref).sqrt()
+}
+
 /// 一枚图标的颜色和笔：ink 墨色、paper 纸色（paper 和 knock 层用）、tint 淡彩（没有就不画 tint 层）、width 墨线宽（屏幕像素）。
 pub struct Ink {
     pub ink: Color,

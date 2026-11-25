@@ -62,7 +62,8 @@ pub fn tokens(para: &str) -> Vec<&str> {
 /// 折成最多 max_lines 行，max_w 和 size 同一单位。
 pub fn wrap(text: &str, size: f32, max_w: f32, max_lines: usize) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
-    for para in text.split('\n') {
+    // 开头结尾的空行不占行：标签级只有一行，标题以换行开头时整张纸条会是空白的。
+    for para in text.trim().split('\n') {
         let mut line = String::new();
         for t in tokens(para) {
             let starts_closing = t.chars().next().is_some_and(closing);
@@ -78,13 +79,16 @@ pub fn wrap(text: &str, size: f32, max_w: f32, max_lines: usize) -> Vec<String> 
             break;
         }
     }
-    if lines.len() > max_lines {
-        lines.truncate(max_lines);
-        if let Some(last) = lines.last_mut() {
-            while !last.is_empty() && width(&format!("{last}…"), size) > max_w {
-                last.pop();
+    let cut = lines.len() > max_lines;
+    lines.truncate(max_lines);
+    // 截掉了后面的行，或者一行本身比宽度长（没有断点的长词、网址）：截到放得下，补省略号。
+    let n = lines.len();
+    for (i, line) in lines.iter_mut().enumerate() {
+        if (cut && i + 1 == n) || width(line, size) > max_w {
+            while !line.is_empty() && width(&format!("{line}…"), size) > max_w {
+                line.pop();
             }
-            last.push('…');
+            line.push('…');
         }
     }
     lines

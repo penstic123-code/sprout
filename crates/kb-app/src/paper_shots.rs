@@ -1,6 +1,6 @@
-//! 纸卡片的离屏截图（`kb-app --paper-shots <目录>`）：一小块自造的白板，各种功能的卡各一张，
-//! 其中一张写着日期（日期章）、一张带链接（回形针），一张选中、一张悬停。四个缩放 × 两种窗口，
-//! 和 docs/design/refs/paper-cards/、shots/sketch/final/d 对照。不碰知识库，快照在内存里造。
+//! 纸卡片的离屏截图（`kb-app --paper-shots <目录>`）：一小块自造的白板，各种功能的卡各一张（构图各不同），
+//! 其中一张写着日期（元信息行的小日期）、一张带链接，一张选中、一张悬停。四个缩放 × 两种窗口，
+//! 和 docs/design/refs/paper-cards/ 对照。不碰知识库，快照在内存里造。
 
 use std::{
     collections::{HashMap, HashSet},

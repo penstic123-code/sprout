@@ -52,20 +52,18 @@ pub struct Theme {
     pub doodle: crate::Doodles,
     /// [frame]：展开的枢纽框（嵌套空间包也读它）。
     pub frame: Frame,
-    /// [journal]：卡片上的手账件（回形针、日期章）。
+    /// [journal]：卡片上的手账件（回形针）。
     #[serde(default)]
     pub journal: Journal,
 }
 
-/// [journal]：卡片内容里认出东西才出现的手账件（kb-scene content.rs 认、skins/clip.rs、stamp.rs 画）。
-/// 带链接 → 上边别一枚回形针；写着日期 → 右下角盖一枚歪着的日期章。尺寸是尺寸单位（跟卡片缩放），doodle 是 [doodle.*] 的名字，空 = 不画。
+/// [journal]：卡片内容里认出东西才出现的手账件（kb-scene content.rs 认、skins/clip.rs 画）。
+/// 带链接 → 上边别一枚回形针。尺寸是尺寸单位（跟卡片缩放），doodle 是 [doodle.*] 的名字，空 = 不画（默认关：纸卡靠排版，不靠贴件）。
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Journal {
     #[serde(default)]
     pub clip: Clip,
-    #[serde(default)]
-    pub stamp: Stamp,
 }
 
 /// 回形针：at 是沿上边的位置（卡宽的比例），rise 是露出上边的比例（针长的比例）。
@@ -77,19 +75,6 @@ pub struct Clip {
     pub at: f32,
     pub rise: f32,
     pub color: Rgba,
-}
-
-/// 日期章：size 是直径，tilt 是歪几度，opacity 是印泥的浓淡；text 是章里"月·日"的字样式（尺寸单位，加载时算好）。
-#[derive(Clone, Debug, Default, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Stamp {
-    pub doodle: crate::Sym,
-    pub size: f32,
-    pub color: Rgba,
-    pub opacity: f32,
-    pub tilt: f32,
-    #[serde(deserialize_with = "crate::style::text_style")]
-    pub text: crate::TextStyle,
 }
 
 /// [frame]：手画虚线圆角框，名字是跨在左上角边线上的彩色胶囊。dash 是 [实, 空]；label.fill 写 "@mid" 之类，取所在区域的色板。
@@ -219,14 +204,34 @@ pub struct Pencil {
     pub doodle_width: f32,
     #[serde(default)]
     pub doodle_ref: f32,
-    /// 马克笔一笔落在一行字的哪里：[从行高的几成起, 占行高几成]。underline 是卡片标题下的细线，marker 是聊天粗体下的宽带。
-    #[serde(default)]
-    pub underline: [f32; 2],
+    /// 马克笔一笔落在一行字的哪里：[从行高的几成起, 占行高几成]，聊天粗体下的宽带。
     #[serde(default)]
     pub marker: [f32; 2],
+    /// [pencil.brush]："画的线"（插画、清单的方框和勾、想法卡标题下那一笔）的笔压。上面那组是几何线
+    /// （纸边、框、控件），干净；两类线分开，框才不会跟着抖（visual-language.md「线」）。
+    #[serde(default)]
+    pub brush: Brushwork,
+}
+
+/// 画的线的笔压：粗细起伏、首尾收细、一点点抖动。几何线那组的其余字段（step、grain、doodle_width）照用。
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Brushwork {
+    pub jitter: f32,
+    pub jitter_wavelength: f32,
+    pub width_var: f32,
+    pub width_wavelength: f32,
+    pub overshoot: f32,
+    pub taper: f32,
 }
 
 impl Pencil {
+    /// 画的线用的笔：几何线这支笔换上 [pencil.brush] 的笔压。
+    pub fn drawn(&self) -> Pencil {
+        let b = self.brush;
+        Pencil { jitter: b.jitter, jitter_wavelength: b.jitter_wavelength, width_var: b.width_var, width_wavelength: b.width_wavelength, overshoot: b.overshoot, taper: b.taper, passes: 1.0, ..*self }
+    }
+
     pub fn is_clean(&self) -> bool {
         self.passes <= 1.0 && self.jitter == 0.0 && self.width_var == 0.0 && self.overshoot == 0.0 && self.taper == 0.0
     }
@@ -279,9 +284,6 @@ impl<T> Levels<T> {
 #[serde(deny_unknown_fields)]
 pub struct Kind {
     pub name: Option<String>,
-    /// 卡片右上角的线描小图标名（[doodle.*]）；加载时并进这个功能的 card 覆盖里的 doodle 字段。
-    #[serde(default)]
-    pub doodle: Option<String>,
     pub skin: String,
     #[serde(default)]
     pub dot: Option<NodePatch>,
@@ -320,18 +322,8 @@ pub enum Decor {
     Band,
     Gutter,
     QuoteMark,
-    /// 标题下一笔荧光笔（@mid）。
-    Highlight,
-    /// 右上角线描小图标（样式 doodle）。
-    Doodle,
-    /// 卡旁边两三颗四角星。
-    Sparkle,
-    /// 每种皮肤都带（样式 tape 颜色透明就看不见），写不写都行。
-    Tape,
-    /// 回形针：正文带链接才出现（[journal] clip）。
+    /// 回形针：正文带链接、且主题 [journal] clip 有图时才出现。每种皮肤都带，写不写都行。
     Clip,
-    /// 日期章：写着日期才出现（[journal] stamp）。
-    Stamp,
 }
 
 /// 内容槽怎么对齐：从左上排起，还是整体居中（胶囊、圆、徽章）。

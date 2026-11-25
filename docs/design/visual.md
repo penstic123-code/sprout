@@ -188,4 +188,4 @@ selection = "#3b6cf633"
 
 ## 8.4 视觉方向
 
-已由 [visual-language.md](visual-language.md) 取代（负责人 2026-11-24：整体黑白线描，可以有色彩）：调色、线宽、圆角、字体、形式和皮肤、封面、界面都以那一份为准。铅笔笔触的参数含义仍是 `[pencil]` 的 `passes`、`jitter`、`width_var`、`overshoot`，种子取元素 id，全为 0 即干净直线；尖角处自动出头，圆角处不出头；新增 `taper`（两端收细）和闭合形状收笔越过起点（见 visual-language.md「线描手账」）。
+已由 [visual-language.md](visual-language.md) 取代（负责人 2026-11-24：整体黑白线描，可以有色彩）：调色、线宽、圆角、字体、形式和皮肤、封面、界面都以那一份为准。铅笔笔触的参数含义仍是 `[pencil]` 的 `passes`、`jitter`、`width_var`、`overshoot`，种子取元素 id，全为 0 即干净直线；尖角处自动出头，圆角处不出头；新增 `taper`（两端收细）和闭合形状收笔越过起点（几何线和画的线分两组，见 visual-language.md「线」）。

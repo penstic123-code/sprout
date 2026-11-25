@@ -4,19 +4,15 @@
 //!
 //! 钩子（都可选；坐标是屏幕像素，b 见 Geo）：
 //!   rect    改主体矩形（给标签页、尾巴、背卡让位置）
-//!   under   主体底色之前画（背卡）；inside 底色之后、边框之前（色带、照片窗、横线）；over 边框之后（胶带、丝带、引号）
+//!   under   主体底色之前画（背卡）；inside 底色之后、边框之前（色带、行号槽）；over 边框之后（引号、回形针）
 //!   area    改内容区；claims 自己画掉的内容槽，排版时跳过
-//!   title_mark  写标题之前、标题最后一行的矩形（荧光笔压在字下面）
 
 mod backs;
 mod band;
 mod clip;
-mod doodle;
 mod gutter;
 pub mod highlight;
 mod quote_mark;
-mod sparkle;
-mod stamp;
 pub mod tape;
 
 use kb_theme::{Decor, Journal, NodeStyle, Part};
@@ -41,8 +37,6 @@ pub struct Info<'a> {
     pub journal: &'a Journal,
 }
 
-pub use doodle::width as doodle_width;
-
 pub trait Decoration: Sync {
     fn rect(&self, r: Rect, _: &Geo) -> Rect {
         r
@@ -50,7 +44,6 @@ pub trait Decoration: Sync {
     fn under(&self, _: &mut Painter, _: &Geo, _: &NodeStyle) {}
     fn inside(&self, _: &mut Painter, _: &Geo, _: &NodeStyle, _: &Info) {}
     fn over(&self, _: &mut Painter, _: &Geo, _: &NodeStyle, _: &Info) {}
-    fn title_mark(&self, _: &mut Painter, _: &Geo, _: &NodeStyle, _line: Rect) {}
     fn area(&self, a: Rect, _: &Geo) -> Rect {
         a
     }
@@ -64,12 +57,7 @@ pub fn of(d: Decor) -> &'static dyn Decoration {
         Decor::Backs => &backs::Backs,
         Decor::Band => &band::Band,
         Decor::Gutter => &gutter::Gutter,
-        Decor::Highlight => &highlight::Highlight,
-        Decor::Doodle => &doodle::Doodle,
-        Decor::Sparkle => &sparkle::Sparkle,
         Decor::QuoteMark => &quote_mark::QuoteMark,
-        Decor::Tape => &tape::Tape,
         Decor::Clip => &clip::Clip,
-        Decor::Stamp => &stamp::Stamp,
     }
 }

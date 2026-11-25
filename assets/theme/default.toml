@@ -1,24 +1,30 @@
-# 默认风格：线描手账（docs/design/visual-language.md）。旧的朴素默认收在 retired/styles/plain.toml。主题格式只有这一份：
+# 默认风格：纸质编辑设计（docs/design/visual-language.md）——白板上是一张张独立的纸，靠构图、材质、秩序，不靠贴纸和彩色。
+# 旧的朴素默认收在 retired/styles/plain.toml。主题格式只有这一份：
 # Rust 把它编进程序，实验室（lab/）直接读它；风格文件 styles/<名>.toml 只写和这里不同的部分，
 # 盖在上面，用户的 theme.toml 再盖在最上面——同一个深合并规则。
 # 尺寸单位：fixed = 1 的级别是屏幕像素，fixed = 0 的级别是世界单位（跟着白板缩放）。
 
 [tokens]
-# 视觉语言（docs/design/visual-language.md「线描手账」）：纸是白的、墨是黑的（参考图是白纸黑墨水笔，不是暖灰）、一种墨线、几块淡彩点缀。颜色只在这里出现一次。
-# 白板是一张偏冷的浅灰白桌面，卡片是放在上面的暖米色真纸（负责人 2026-11-25：边框"廉价、扁平"，参考 refs/paper-cards/）。
-paper      = "#F4F4F1"
-ink        = "#1F1D1B"
-ink2       = "#57524C"
-ink3       = "#9C968F"
+# 视觉语言（docs/design/visual-language.md）：大面积纸白和墨黑，一点朱红点睛，一点蓝黑给来源。颜色只在这里出现一次。
+# 白板是中性偏冷的哑光桌面（paper），卡片是放在上面的纸（card，比桌面亮约 5%），card2 是第二种纸（引用、图位）。
+paper      = "#EEEEEB"
+ink        = "#1A1917"
+ink2       = "#4A4743"
+ink3       = "#8C8882"
+ink4       = "#CFCCC5"
 clear      = "#2A272400"
-card       = "#FDFAF1"
-red        = "#E3222F"
-code_bg    = "#F6F5F2"
-code_side  = "#ECEAE5"
+card       = "#FCFAF4"
+card2      = "#F5F2E8"
+# 纸边：墨色 12%，读作纸的边缘，不是描边。
+paper_edge = "#1A19171F"
+red        = "#D92B21"
+blue       = "#26407A"
+code_bg    = "#F5F2E8"
+code_side  = "#EDEAE0"
 # 圆角只有这几档：小（标签上的小件）、中（卡片、按钮）、大（面板、框）、胶囊。
 r_s        = 6
-# 纸卡片的角：裁好的明信片，几乎是直角。
-r_paper    = 3
+# 纸的角：裁好的纸，直角（1 只是让边不发硬）。
+r_paper    = 1
 r_card     = 12
 r_l        = 18
 r_pill     = 999
@@ -29,6 +35,8 @@ w_line     = 2
 w_bold     = 3
 font_body  = "'Microsoft YaHei UI', 'PingFang SC', 'Noto Sans SC', sans-serif"
 font_title = "'PB Hand', 'LXGW WenKai', 'KaiTi', serif"
+# 正文宋体：自带的 PB Serif（Noto Serif SC 裁出的常用字版，见 visual-language.md「字体」）。
+font_serif = "'PB Serif', 'Source Han Serif SC', 'Noto Serif SC', 'SimSun', serif"
 font_hand  = "$font_title"
 # 手写体也用在批注、标签、连线上的小字、聊天里的工具行（不只标题）。
 font_note  = "$font_title"
@@ -98,27 +106,33 @@ opacity  = 0.8
 tracking = 2
 font     = "$font_title"
 
-# 铅笔笔触：几遍细线叠出来，形状本身不变形。passes = 1 且其余为 0 就是干净的标准线。
-# 墨线：一遍、粗细起伏明显、首尾收笔变细（taper）、闭合形状收笔时越过起点一小段并往外漂（参考图的"出头"）。
-# 几何仍是标准圆角矩形，手感全在笔上（kb-scene/src/pencil.rs；lab/sketch/ink.js 是同一个算法）。
+# 线分两类（visual-language.md「线」）：几何线（纸边、框、控件、细线）干净，没有抖动、出头、粗细起伏；
+# 画的线（插画、清单的方框和勾、想法卡标题下那一笔）在 [pencil.brush]，有笔压、首尾收细。kb-scene/src/pencil.rs 画两者。
 [pencil]
 passes            = 1
 offset            = 0
 fade              = 0
-jitter            = 0.45
+jitter            = 0
 jitter_wavelength = 70
-width_var         = 0.28
+width_var         = 0
 width_wavelength  = 26
-overshoot         = 7
-taper             = 0.6
+overshoot         = 0
+taper             = 0
 step              = 2
 grain             = 0
-# 纸上的画（功能小图标、插画、闪光、标签胶囊）：一笔粗而肯定的墨线，doodle_ref 单位大时这么宽，更大按边长平方根加粗。
-doodle_width      = 2.6
+# 画的线的基准宽（w_brush）：doodle_ref 单位大时这么宽，更大按边长平方根加粗。
+doodle_width      = 2.4
 doodle_ref        = 24
-# 马克笔一笔落在一行字的哪里：[从行高的几成起, 占行高几成]。标题下细线 / 聊天粗体下的宽带。
-underline         = [0.86, 0.11]
+# 马克笔一笔落在一行字的哪里：[从行高的几成起, 占行高几成]（聊天粗体下的宽带）。
 marker            = [0.48, 0.38]
+
+[pencil.brush]
+jitter            = 0.2
+jitter_wavelength = 70
+width_var         = 0.3
+width_wavelength  = 26
+overshoot         = 0
+taper             = 0.6
 
 [motion]
 default = { ms = 160, ease = "out_cubic" }
@@ -129,20 +143,20 @@ focus   = { ms = 420, ease = "out_cubic" }
 # 聊天里嵌入的白板预览取到后淡入。
 reveal  = { ms = 240, ease = "out_cubic" }
 
-# 悬停：纸被拿起来一点——上浮、影子变大变远，不加边框。
+# 悬停：纸被拿起来一点——上浮 1、环境影加深，不变色、不加框。
 [state.hover]
-lift   = 3
-shadow = { blur = 22, dy = 10, color = "#3A2E1A30" }
+lift    = 1
+shadow2 = { blur = 12, dy = 5, color = "#1A19171F" }
 
-# 选中：拿起来（同悬停的影子）再用钢笔圈一圈——平时纸卡没有边框，只有选中的才有一圈手画墨线。框选的框用 [stroke.lasso]。
+# 选中：同悬停的影子，再在四角外加裁切线（印刷品的裁切标记）——不加黑框、不用红。框选的框用 [stroke.lasso]。
 [state.selected]
-lift   = 3
-shadow = { blur = 22, dy = 10, color = "#3A2E1A30" }
-stroke = { color = "$ink", width = 2.2 }
+lift    = 1
+shadow2 = { blur = 12, dy = 5, color = "#1A19171F" }
+mark    = { size = [9, 1.25], color = "$ink" }
 
 # 聚焦时圈外的卡：淡出，不能点。
 [state.faded]
-opacity = 0.08
+opacity = 0.12
 
 # 比"下一层"更深的节点：缩成淡点，不画文字。
 [state.deep]
@@ -206,94 +220,99 @@ opacity   = 1
 fixed     = 0
 size      = [220, 150]
 radius    = "$r_paper"
-padding   = 14
+padding   = 16
 band      = 0
 fill      = "$card"
-fill2     = "@mid"
-accent    = "@line"
+fill2     = "$card2"
+# 一张卡最多一处红：清单的勾、引号、想法卡标题下那一笔都取 accent。
+accent    = "$red"
 fill_mode = "solid"
-# 纸卡片：没有墨线框，边是纸色和桌面的差加一层柔和、往下偏的影子（像真的放在桌上）。stroke 的颜色留给选中时那一圈和纸上的画。
+grain     = "#1A19170B"
+# 纸卡没有描边：一圈纸边细线（edge）+ 两层贴面影（接触影 shadow、环境影 shadow2）+ 扫描纸纹（grain）。stroke 留给草稿的虚线。
 stroke    = { color = "$ink", width = 0, dash = [] }
-shadow    = { blur = 14, dy = 5, color = "#3A2E1A26" }
+edge      = { color = "$paper_edge", width = 0.75 }
+shadow    = { blur = 1.5, dy = 0.8, color = "#1A191733" }
+shadow2   = { blur = 9, dy = 3, color = "#1A191712" }
+# 字号层级（世界单位，五级）：展示 22 / 标题 17（手写）/ 引文 15 / 正文 12.5（宋体）/ 元信息 10（宋体，ink3）。
 title     = { size = 17, weight = 400, color = "$ink", opacity = 1, line_height = 1.35, max_lines = 2, font = "$font_title" }
-body      = { size = 12.5, weight = 400, color = "$ink2", opacity = 1, line_height = 1.6, max_lines = 4, font = "$font_body" }
-tag       = { size = 11.5, weight = 400, color = "$ink", opacity = 1, line_height = 1.3, max_lines = 1, font = "$font_note" }
-tag_pad   = [0.7, 0.3]
-tape      = { size = [48, 14], color = "$clear" }
-# 卡片右上角一枚线描小图标（名字查 [doodle.*]，功能决定画什么：[kind.*] doodle）；tilt 是整张卡最多歪几度（按卡片 id 散在 ±tilt 之间，不闪）。
+body      = { size = 12.5, weight = 400, color = "$ink2", opacity = 1, line_height = 1.7, max_lines = 4, font = "$font_serif" }
+tag       = { size = 10, weight = 400, color = "$ink3", opacity = 1, line_height = 1.3, max_lines = 1, font = "$font_serif" }
+tag_pad   = [0, 0]
+tag_dot   = { size = [4, 4], color = "@line" }
+tape      = { size = [0, 0], color = "$clear" }
 doodle      = ""
-doodle_size = 34
-tilt        = 1.2
+doodle_size = 0
+# 整张卡最多歪几度（按卡片 id 散在 ±tilt 之间，不闪）：一点点，像随手放下的纸，不像排过版也不乱。
+tilt        = 0.4
+mark      = { size = [0, 0], color = "$clear" }
 lift      = 0
 scale     = 1
 opacity   = 1
 
-# ── 皮肤：长什么样（design/visual.md 5.2a）。decor 是装饰（kb-scene/src/skins/、lab/skins/ 里一种一个文件），
+# ── 皮肤：长什么样（design/visual.md 5.2a）。decor 是装饰（kb-scene/src/skins/ 里一种一个文件），
 #    slots 是内容槽的排列顺序（放不下从后往前丢），align 是对齐，dot / label / card 是三级的覆盖。
-#    形式只有四种（卡片、便签、标签、框，docs/design/visual-language.md「形式和皮肤」）；每个皮肤属于其中一种，
-#    只换颜色和一两件装饰。退役的旧皮肤收在 retired/skins.toml，名字对应见下面的 [skin_alias]。
+#    形式只有四种（卡片、便签、标签、框，docs/design/visual-language.md「形式和皮肤」）；每个皮肤属于其中一种。
+#    没有贴纸层：不同功能靠构图分开（引文大留白、图片是主体、清单手画方框），不靠角上的图标和彩色胶囊。
 
-# 形式一：卡片。墨线圆角矩形、淡彩平涂、手写标题。
+# 形式一：卡片。手写标题左上，宋体正文，底部一行元信息（类别色点 + 功能名 + 日期）。
 [skin.card]
 name  = "卡片"
-decor = ["highlight", "doodle"]
+decor = []
 slots = ["title", "sub", "image", "items", "formula", "body", "source", "count", "tag"]
 
 [skin.outline]
 name  = "线框"
-decor = ["doodle"]
+decor = []
 slots = ["title", "sub", "image", "items", "formula", "body", "source", "count", "tag"]
-label = { fill = "$card" }
-card  = { fill = "$card" }
 
+# 栏目条：顶上一条实心墨带，标题反白写在里面（编辑排版的栏目名），下面是释义。
 [skin.header-band]
 name  = "色带"
-decor = ["band", "doodle"]
+decor = ["band"]
 slots = ["sub", "image", "items", "formula", "body", "source", "count", "tag"]
-card  = { size = [220, 160], band = 34, fill = "$card" }
+card  = { size = [220, 160], band = 30, fill2 = "$ink" }
 
+# 引文：没有标题在上；左上一个红色引号（宋体），宋体大字正文从右下排开，四周大留白；出处在下。第二种纸。
 [skin.quote-frame]
 name  = "引文"
 decor = ["quote-mark"]
-slots = ["body", "title", "formula", "items", "source", "count"]
-card  = { size = [230, 150], band = 40, fill = "$card", body = { font = "$font_title", size = 16, color = "$ink", max_lines = 3 } }
+slots = ["body", "source", "formula", "items", "count", "title"]
+card  = { size = [230, 160], band = 34, fill = "$card2", body = { size = 15, line_height = 1.7, color = "$ink", max_lines = 4 } }
 
 [skin.code]
 name  = "代码"
-decor = ["gutter", "doodle"]
+decor = ["gutter"]
 slots = ["title", "formula", "items", "body", "source"]
-card  = { size = [240, 140], band = 26, fill = "$card", fill2 = "$code_side", title = { size = 12, font = "$font_body" }, body = { font = "$font_mono", size = 12 } }
+card  = { size = [240, 140], band = 26, fill2 = "$code_side", title = { size = 12, font = "$font_serif" }, body = { font = "$font_mono", size = 12 } }
 
-# 封面卡：卡片形式的一种皮肤。顶上一块封面图（image 槽排第一，占卡宽 0.62 的高），下面大标题。
-# 封面从哪来不归主题管：用户放的图 / 笔记里第一张图 / AI 画的墨线插画，都填进同一个 image 槽
-# （visual-language.md「封面」）。现在 image 槽还只画占位（山和太阳），真图归图片包。
+# 封面 / 图片卡：图是主体，铺满内容区（内边距 10 就是冲印照片的白边），下面一行展示级手写标题，没有元信息。
+# 图从哪来不归主题管（visual-language.md「封面」）；没有图时是一块 card2 的空图位。
 [skin.cover]
 name  = "封面"
-decor = ["sparkle"]
-slots = ["image", "title", "sub", "body", "source", "count", "tag"]
-card  = { size = [230, 250], fill = "$card", title = { size = 20 }, body = { max_lines = 2 } }
+decor = []
+slots = ["image", "title", "sub", "body", "source", "count"]
+card  = { size = [230, 250], padding = 10, title = { size = 22 }, body = { max_lines = 2 } }
 
-# 形式二：便签。方角、彩纸、没有墨线，顶上一截胶带。
+# 形式二：便签（笔记）。和卡片同一张纸，标题大一点、正文也是手写——随手记下的一页。
 [skin.sticky]
 name  = "便签"
 decor = []
-slots = ["title", "items", "formula", "body", "source", "count"]
-card  = { size = [190, 150], radius = 2, fill = "@mid", stroke = { width = 0 }, tilt = 2.5, tape = { size = [62, 18], color = "#FFFFFFC8", stripe = "@line" }, shadow = { blur = 0, dy = 0, color = "$clear" }, title = { size = 19 } }
+slots = ["title", "items", "formula", "body", "source", "count", "tag"]
+card  = { size = [200, 150], body = { font = "$font_title", size = 14, color = "$ink" } }
 
-# 形式三：标签。胶囊，一行字。
+# 形式三：标签（主题）。不是胶囊：一张直角纸条，展示级手写字。
 [skin.pill]
 name  = "标签"
 decor = []
-align = "center"
-slots = ["title"]
-card  = { size = [170, 46], radius = "$r_pill", padding = 14, fill = "@mid", stroke = { color = "@line", width = 1.8 }, title = { max_lines = 1 } }
+slots = ["title", "count"]
+card  = { size = [170, 52], padding = 16, title = { size = 22, max_lines = 1 } }
 
 # 形式四：框（枢纽展开的样子）由 [frame]（嵌套空间包）画；收起时是一张叠着几张纸的卡。
 [skin.stack]
 name  = "卡组"
 decor = ["backs"]
 slots = ["title", "count", "sub", "items", "formula", "body", "source", "tag"]
-card  = { size = [230, 165], band = 6, fill = "$card" }
+card  = { size = [230, 165], band = 4, fill2 = "$card2" }
 
 # 旧皮肤名 → 现在的皮肤：旧库、旧样式文件里写着已退役的皮肤名时，按这张表换（退役的皮肤定义在 retired/skins.toml）。
 [skin_alias]
@@ -306,40 +325,33 @@ bubble   = "card"
 folder   = "stack"
 polaroid = "cover"
 
-# ── 功能：显示名、默认皮肤；也可以带三级覆盖（问题卡的虚线）。
+# ── 功能：显示名、默认皮肤；也可以带三级覆盖。来源卡的标题是书名：宋体 600、蓝黑；问题卡的标题手写红字（参考图里那行红字）。
 
 [kind.note]
 name = "笔记"
 skin = "sticky"
-doodle = "pencil"
 [kind.concept]
 name = "概念"
 skin = "card"
-doodle = "bulb"
 [kind.question]
 name = "问题"
 skin = "card"
-doodle = "question"
-card = { stroke = { dash = [5, 4] } }
+card = { title = { color = "$red" } }
 [kind.todo]
 name = "待办"
 skin = "card"
-doodle = "checkbox"
 [kind.quote]
 name = "摘录"
 skin = "quote-frame"
-doodle = "quote"
 [kind.definition]
 name = "定义"
 skin = "header-band"
-doodle = "tag"
 [kind.image]
 name = "图片"
 skin = "cover"
 [kind.formula]
 name = "公式"
 skin = "code"
-doodle = "sigma"
 [kind.topic]
 name = "主题"
 skin = "pill"
@@ -350,44 +362,41 @@ skin = "stack"
 [kind.idea]
 name = "想法"
 skin = "card"
-doodle = "bulb"
 [kind.task]
 name = "任务"
 skin = "card"
-doodle = "flag"
 [kind.source]
 name = "来源"
 skin = "card"
-doodle = "book"
+card = { title = { font = "$font_serif", weight = 600, size = 15, color = "$blue" } }
 
 
-# 六色淡彩：浅底（卡片平涂）/ 线色（点、地名、标签小字）/ 中间色（中心主题、分支、便签）。名字沿用旧的：
-# fog = 蓝、sage = 绿、clay = 桃、lilac = 紫、oat = 黄、rose = 粉。浅底、中间色是干净的淡彩（大面积）；
-# 线色是鲜亮的马克笔色（藏青、深青绿、亮橙、洋红、蛋黄、正红），只用在小面积：标题下的一笔、标签胶囊的边、点、星星箭头（visual-language.md「调色」）。
+# 六类：不再有淡彩底。bg / mid 都是纸（卡片、标签不再上色），line 是沉稳的颜料墨色，只出现在元信息行的 4 单位小点、远景的点上
+# （visual-language.md「颜色」）。名字沿用旧的：fog 蓝黑、sage 墨绿、clay 赭、lilac 紫褐、oat 土黄、rose 朱红。
 [palette.fog]
-bg = "#E3EFFC"
-line = "#1E4FB8"
-mid = "#C6DDF7"
+bg = "$card"
+line = "#26407A"
+mid = "$card2"
 [palette.sage]
-bg = "#E0F3E5"
-line = "#0E8A6E"
-mid = "#BFE6CA"
+bg = "$card"
+line = "#2F6B52"
+mid = "$card2"
 [palette.clay]
-bg = "#FFE9DC"
-line = "#F2601A"
-mid = "#FFC9AE"
+bg = "$card"
+line = "#B5562B"
+mid = "$card2"
 [palette.lilac]
-bg = "#EEE8FC"
-line = "#C2268A"
-mid = "#DACFF8"
+bg = "$card"
+line = "#6A3F78"
+mid = "$card2"
 [palette.oat]
-bg = "#FFF4CC"
-line = "#E39B00"
-mid = "#FFE08A"
+bg = "$card"
+line = "#A07A1C"
+mid = "$card2"
 [palette.rose]
-bg = "#FDE6EC"
-line = "#E3222F"
-mid = "#F9CCD8"
+bg = "$card"
+line = "#D92B21"
+mid = "$card2"
 
 # 布局（kb-layout）：两张相邻的卡之间想要的距离，世界单位。整理布局、聚焦一圈都用它。
 [layout]
@@ -401,8 +410,8 @@ tree = [440, 260]
 # 点级只换色板（点用线色，分支和后代颜色一致）；标签级、卡片级中心主题和分支用中间色，后代用浅底。
 [tree]
 tints  = ["sage", "clay", "fog", "oat", "rose", "lilac"]
-root   = { label = { fill = "@mid", stroke = { width = "$w_bold" } }, card = { fill = "$card", stroke = { width = "$w_bold" } } }
-branch = { label = { fill = "@mid" }, card = { fill = "$card" } }
+root   = { card = { title = { size = 22 } } }
+branch = {}
 leaf   = {}
 
 # 连线（design/visual.md「连线和关系」）。四种关系各一段；语义关系先找 [edge.<关系类型>]，没有再用 [edge.semantic]。
@@ -1113,10 +1122,9 @@ body  = { size = 17, weight = 600, color = "$ink", opacity = 1, line_height = 1.
 [ui.page_ink_orphan]
 opacity = 0.32
 
-# 手账件（visual-language.md「纸卡片」）：内容里认出来才出现。正文带链接 → 上边别一枚回形针；写着日期 → 右下角盖一枚歪着的蓝色日期章。
+# 手账件：正文带链接时可以别一枚回形针（[doodle.*] 的名字）；默认关（doodle 空）——纸卡靠排版，不靠贴件。
 [journal]
-clip  = { doodle = "clip", size = 40, at = 0.6, rise = 0.45, color = "$ink" }
-stamp = { doodle = "stamp", size = 52, color = "#1E4FB8", opacity = 0.7, tilt = -12, text = { size = 7.8, weight = 400, color = "#1E4FB8", opacity = 0.7, line_height = 1, max_lines = 1, font = "$font_note" } }
+clip  = { doodle = "", size = 40, at = 0.6, rise = 0.45, color = "$ink" }
 
 # 展开的枢纽框：虚线圆角框（手画虚线，每段一笔），名字是跨在左上角边线上的彩色胶囊。
 # 嵌套空间包里的 [frame] 合并时以那边的字段名为准，这里只给数值。
@@ -1126,47 +1134,11 @@ dash   = [9, 7]
 stroke = { color = "$ink", width = "$w_hair" }
 label  = { fill = "@mid", font = "$font_note", size = 17 }
 
-# ── 线描小图标（新的一类数据）：24 网格的 SVG 路径。ink 是描墨线的路径（走 [pencil]），
-#    paper 是形状里面的白纸（盖住身后的淡彩，参考图的形状里面都是白的），solid 是实心墨块，knock 是在实心墨上挖出的白（纸色），tint 是填所在卡片 @mid 的色块（压在墨线下面）。每个子路径以绝对坐标 M 开头。
-#    卡片的功能图标、界面图标、闪光、回形针都在这里，一支笔画出来所以看着是一个人画的。
-[doodle.bulb]
-ink   = ["M12 2.8C7.6 2.8 5 6 5 9.5C5 12 6.4 13.4 7.9 14.9L8.5 17.6H15.5L16.1 14.9C17.6 13.4 19 12 19 9.5C19 6 16.4 2.8 12 2.8Z", "M9.2 19.8H14.8", "M10.2 21.8H13.8", "M10 11.6L11 13.6L12 11.6L13 13.6L14 11.6"]
-tint  = ["M12 4C8.5 4 6.2 6.6 6.2 9.4C6.2 11.6 7.4 12.8 8.8 14.3H15.2C16.6 12.8 17.8 11.6 17.8 9.4C17.8 6.6 15.5 4 12 4Z"]
-[doodle.question]
-ink   = ["M8.2 8.6C8.2 5.4 10.2 3.6 12.4 3.6C14.8 3.6 16.3 5.3 16.3 7.4C16.3 10.4 12.6 10.9 12.6 14.6"]
-solid = ["M11.1 18.6A1.5 1.5 0 1 0 14.1 18.6A1.5 1.5 0 1 0 11.1 18.6Z"]
+# ── 线描图标：24 网格的 SVG 路径。ink 是描墨线的路径（走 [pencil.brush]），paper 是形状里面的白纸，solid 是实心墨块，
+#    knock 是在实心墨上挖出的白，tint 是填所在框 @mid 的色块。每个子路径以绝对坐标 M 开头。卡片不再用图标（visual-language.md「纸卡片」），这里只剩界面图标。
 [doodle.checkbox]
 ink   = ["M4.3 6.2L16.8 5.6L17.2 19.4L4.6 19.8Z", "M7.6 12.4L10.9 15.8L21 3.6"]
 tint  = ["M5.4 7.2L15.8 6.8L16.1 18.4L5.6 18.7Z"]
-[doodle.flag]
-ink   = ["M5.6 2.6L5.8 21.4", "M5.8 4C8.8 2.6 11.4 5.6 14.4 4.6C16.4 4 18 3.4 19.4 3.8L19.2 12.2C16.6 11.6 14.6 13.2 12 12.8C9.4 12.4 8 11.2 5.8 12.1"]
-solid = ["M5.8 4C8.8 2.6 11.4 5.6 14.4 4.6L14.2 12.8C12 12.6 9.6 12 5.8 12.1Z"]
-[doodle.book]
-ink   = ["M2.8 5.6C6 4.4 9 4.8 12 6.6C15 4.8 18 4.4 21.2 5.6L21 19.2C18 18 15 18.4 12 20.2C9 18.4 6 18 3 19.2Z", "M12 6.6L12 20", "M5.4 9C7 8.6 8.6 8.8 10 9.6", "M5.4 12.2C7 11.8 8.6 12 10 12.8", "M14 9.6C15.4 8.8 17 8.6 18.6 9"]
-tint  = ["M12.6 7.4C15.2 6 17.8 5.7 20.4 6.4L20.2 18.2C17.6 17.4 15.2 17.7 12.6 19Z"]
-[doodle.quote]
-solid = ["M3.6 13.4C3.6 9 5.8 6.6 9.4 5.4L10 7C8.4 7.8 7.4 8.9 7.2 10.4C8.9 10.4 10 11.6 10 13.2C10 15 8.7 16.4 6.9 16.4C5 16.4 3.6 15.2 3.6 13.4Z", "M12.6 13.4C12.6 9 14.8 6.6 18.4 5.4L19 7C17.4 7.8 16.4 8.9 16.2 10.4C17.9 10.4 19 11.6 19 13.2C19 15 17.7 16.4 15.9 16.4C14 16.4 12.6 15.2 12.6 13.4Z"]
-[doodle.tag]
-ink   = ["M3.2 12.4L11 4.2L20.4 3.8L20.2 13.2L12.2 21Z", "M14.8 9.4A1.6 1.6 0 1 0 18 9.4A1.6 1.6 0 1 0 14.8 9.4Z"]
-tint  = ["M4.8 12.4L11.6 5.4L19.2 5L19 12.8L12.2 19.4Z"]
-[doodle.sigma]
-ink   = ["M17.6 5.2L6.4 4.8L12.8 12L6.6 19.4L17.8 19"]
-[doodle.pencil]
-ink   = ["M4 20.2L5.2 15.4L15.8 4.6L19.4 8.2L8.8 18.9Z", "M13.8 6.6L17.4 10.2"]
-solid = ["M4 20.2L5.2 15.4L8.8 18.9Z"]
-[doodle.sparkle]
-ink   = ["M12 2.5C12.5 8.6 13.4 11 21.5 12C13.4 13 12.5 15.4 12 21.5C11.5 15.4 10.6 13 2.5 12C10.6 11 11.5 8.6 12 2.5Z"]
-[doodle.clip]
-ink   = ["M9.4 7L9.4 17.6C9.4 20.6 15.2 20.6 15.2 17.6L15.2 4.6C15.2 2.2 11.8 2.2 11.8 4.6L11.8 15.4"]
-# 杯子是封面占位插画：黑杯套（实心墨）+ 白杯身 + 盖子，身后一团淡彩（贴纸的底）。
-[doodle.cup]
-ink   = ["M5.4 6.4C5.4 5.6 5.8 5.2 6.6 5.2H17.4C18.2 5.2 18.6 5.6 18.6 6.4V7.4C18.6 8 18.2 8.4 17.6 8.4H6.4C5.8 8.4 5.4 8 5.4 7.4Z", "M7.2 5.2C7.6 3.6 9.4 2.8 12 2.8C14.6 2.8 16.4 3.6 16.8 5.2", "M6.4 8.4L7.9 21.2H16.1L17.6 8.4"]
-solid = ["M6.8 11.4H17.2L16.5 17.4H7.5Z", "M10.6 4.2C10.6 3.8 11.2 3.6 12 3.6C12.8 3.6 13.4 3.8 13.4 4.2C13.4 4.6 12.8 4.8 12 4.8C11.2 4.8 10.6 4.6 10.6 4.2Z"]
-paper = ["M5.4 6.4C5.4 5.6 5.8 5.2 6.6 5.2H17.4C18.2 5.2 18.6 5.6 18.6 6.4V7.4C18.6 8 18.2 8.4 17.6 8.4H6.4C5.8 8.4 5.4 8 5.4 7.4Z", "M7.2 5.2C7.6 3.6 9.4 2.8 12 2.8C14.6 2.8 16.4 3.6 16.8 5.2Z", "M6.4 8.4L7.9 21.2H16.1L17.6 8.4Z"]
-tint  = ["M1.6 15.6C0.8 10.4 4.6 6.8 10 7.2C15.8 7.6 21.2 10.6 20.4 16.4C19.6 22 14 24 9 23.4C4.4 22.8 2.2 20 1.6 15.6Z"]
-knock = ["M10.4 13.4C10.4 12.6 11 12.2 11.6 12.6L12 12.9L12.4 12.6C13 12.2 13.6 12.6 13.6 13.4C13.6 14.4 12 15.6 12 15.6C12 15.6 10.4 14.4 10.4 13.4Z"]
-[doodle.stamp]
-ink   = ["M3 12A9 9 0 1 0 21 12A9 9 0 1 0 3 12Z", "M5.2 12A6.8 6.8 0 1 0 18.8 12A6.8 6.8 0 1 0 5.2 12Z"]
 # 界面图标（和 kb-ui 的 Icon 一一对应的名字）
 [doodle.map]
 ink   = ["M3.6 6.2L8.8 4L15.2 6.2L20.4 4.2L20.4 18L15.2 20.2L8.8 18L3.6 20Z", "M8.8 4.2L8.8 17.8", "M15.2 6.4L15.2 20"]

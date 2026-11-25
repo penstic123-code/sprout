@@ -79,6 +79,8 @@ pub enum Tile {
     Lines(f32),
     Fiber,
     Noise,
+    /// 纸卡的纸纹：一张真实扫描的纸面灰度图（assets/texture/paper-fiber.png），纤维和轻微的明暗不匀。
+    Paper,
 }
 
 #[derive(Clone, Debug, Default)]

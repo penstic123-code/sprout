@@ -44,6 +44,7 @@ fn code(t: Tile) -> [u32; 2] {
         Tile::Lines(s) => [5, s.round() as u32],
         Tile::Fiber => [6, 0],
         Tile::Noise => [8, 0],
+        Tile::Paper => [9, 0],
     }
 }
 
@@ -99,6 +100,18 @@ impl Mask {
 /// 0..1 的随机数，同 lab/paper.js 的 rnd。
 fn rnd(i: u32) -> f32 {
     (hash32(i.wrapping_mul(2_654_435_761)) as f64 / 4_294_967_296.0) as f32
+}
+
+/// 纸卡的纸纹：ambientCG 的 Paper001（CC0，ambientcg.com/a/Paper001）彩色图转灰度、缩到 512、拉满对比度，
+/// 本身无缝平铺。浓度 = 1 − 亮度：纸面暗处（纤维、凹处）浓，主题的颜色透明度决定最暗处压暗多少。
+const PAPER: &[u8] = include_bytes!("../../../assets/texture/paper-fiber.png");
+
+fn paper() -> Mask {
+    let mut reader = png::Decoder::new(std::io::Cursor::new(PAPER)).read_info().expect("纸纹图是编进程序的 PNG");
+    let mut buf = vec![0; reader.output_buffer_size().expect("纸纹图尺寸")];
+    let info = reader.next_frame(&mut buf).expect("纸纹图解码");
+    let n = info.width as usize;
+    Mask { n, a: buf[..n * n].iter().map(|v| 1.0 - *v as f32 / 255.0).collect() }
 }
 
 fn mask(t: Tile) -> Mask {
@@ -175,6 +188,7 @@ fn mask(t: Tile) -> Mask {
             }
             m
         }
+        Tile::Paper => paper(),
         Tile::Noise => {
             let n = 256;
             let mut m = Mask::new(n);

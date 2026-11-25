@@ -62,14 +62,6 @@ pub fn from_layers(layers: &[&str]) -> Result<Theme, String> {
     let names = |k: &str| -> Vec<String> { DRAW.parse::<Table>().expect("命令默认设置")["draw"][k].as_array().expect("[draw] 名单").iter().map(|n| n.as_str().expect("名字").to_string()).collect() };
     theme.stroke.brushes = names("brushes");
     theme.stroke.colors = ["ink".to_string()].into_iter().chain(names("colors")).collect();
-    // 功能的小图标并进它的 card 覆盖（最后一层功能字段，盖在皮肤上）：画的时候和别的样式字段走同一条路。
-    for (name, kind) in &mut theme.kind {
-        let Some(d) = kind.doodle.clone() else { continue };
-        if !theme.doodle.contains_key(&d) {
-            return Err(format!("{name} 的小图标 {d} 不存在"));
-        }
-        kind.card.get_or_insert_with(Default::default).doodle.get_or_insert(d);
-    }
     // 皮肤名写错就退回 card，所以 card 必须在；功能的默认皮肤也必须存在。
     for (name, kind) in theme.kind.iter().map(|(n, k)| (n.as_str(), k.skin.as_str())).chain([("card", "card")]) {
         if !theme.skin.contains_key(kind) {

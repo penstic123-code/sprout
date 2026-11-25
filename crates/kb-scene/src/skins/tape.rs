@@ -1,17 +1,14 @@
 //! 胶带：半透明的一截，两端撕成锯齿，横跨上边中间，按卡片 id 定一个小角度（-5° 到 1°）；
-//! 样式 tape.stripe 有颜色时加几道斜纹（和纸胶带）。每种皮肤都带着它，颜色透明就是没有（样式字段 tape）。
-//! 和 lab/sketch/draw.js 的 tape 对应。界面上的框（聊天里的白板预览）也用同一截胶带（kb-ui 的 draw_box 调 strip）。
+//! 样式 tape.stripe 有颜色时加几道斜纹（和纸胶带）。纸卡不贴胶带（visual-language.md「纸卡片」）；
+//! 只有界面上的框（聊天里的白板预览）用它（kb-ui 的 draw_box 调 strip，样式字段 tape）。
 
-use kb_theme::{FillMode, NodeStyle, Rgba, TapeStyle};
+use kb_theme::{FillMode, Rgba, TapeStyle};
 
-use super::{Decoration, Geo, Info};
 use crate::{
     draw::{Point, Rect},
     painter::Painter,
     path::polyline,
 };
-
-pub struct Tape;
 
 /// 撕口的深度、斜纹的间距 / 宽 / 倾斜，都是尺寸单位。
 const TEAR: f32 = 2.5;
@@ -20,12 +17,6 @@ const STRIPE_W: f32 = 2.4;
 const STRIPE_LEAN: f32 = 6.0;
 /// 斜纹比胶带淡多少。
 const STRIPE_ALPHA: f32 = 0.55;
-
-impl Decoration for Tape {
-    fn over(&self, p: &mut Painter, b: &Geo, s: &NodeStyle, _: &Info) {
-        strip(p, b.rect, &s.tape, b.k);
-    }
-}
 
 /// 一截胶带贴在 rect 上边中间；k 是一个尺寸单位的像素数。颜色透明就不画。
 pub fn strip(p: &mut Painter, rect: Rect, tape: &TapeStyle, k: f32) {

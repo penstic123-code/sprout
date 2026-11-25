@@ -1,11 +1,11 @@
 //! 回形针：卡片正文带链接时，上边别一枚（"别着一份资料"）。形状是主题 [doodle.<journal.clip.doodle>]，
 //! 位置、大小、露出多少在 [journal] clip。只在卡片级（正文显示时）出现。和 lab/sketch/editor.js 的回形针对应。
-//! 画在 over 钩子：针是别在纸外面的东西，要压在选中那一圈上面。
+//! 画在 over 钩子：针是别在纸外面的东西，要压在纸上面。
 
 use kb_theme::NodeStyle;
 
-use super::{Decoration, Geo, Info, doodle_width};
-use crate::{painter::Painter, slots::shown};
+use super::{Decoration, Geo, Info};
+use crate::{doodle::width as doodle_width, painter::Painter, slots::shown};
 
 pub struct Clip;
 
