@@ -1,14 +1,14 @@
-//! 色块页眉：顶部一条 band 高的色带（fill2，跟着上边圆角），标题写在色带里。
+//! 色带页眉：顶部一条 band 高的实心带（fill2，跟着上边圆角），标题反白写在带里（字色取卡片底色）——编辑排版里的栏目条。
 
 use std::f32::consts::PI;
 
-use kb_theme::{FillMode, NodeStyle, Part};
+use kb_theme::{FillMode, NodeStyle, Part, TextStyle};
 
 use super::{Decoration, Geo, Info};
 use crate::{
     draw::{Align, Rect},
     painter::Painter,
-    path::{Contour, polyline},
+    path::Contour,
 };
 
 pub struct Band;
@@ -34,8 +34,8 @@ impl Decoration for Band {
         shape.line(x0, y0 + r).arc(x0 + r, y0 + r, r, PI, PI * 1.5);
         shape.line(x1 - r, y0).arc(x1 - r, y0 + r, r, -PI / 2.0, 0.0).line(x1, y);
         p.fill(&shape.close().done(), s.fill2, FillMode::Solid, [0.0, 0.0]);
-        p.line(&polyline(&[[x0, y], [x1, y]], false), s.stroke.color, s.stroke.width * b.k * 0.8, [0.0, 0.0], 120);
         let lh = s.title.size * s.title.line_height * b.k;
-        p.text(&c.content.title, &s.title, x0 + b.pad, y0 + (b.band - lh) / 2.0, x1 - x0 - b.pad * 2.0, Align::Start, 1.0);
+        let ts = TextStyle { color: s.fill, ..s.title };
+        p.text(&c.content.title, &ts, x0 + b.pad, y0 + (b.band - lh) / 2.0, x1 - x0 - b.pad * 2.0, Align::Start, 1.0);
     }
 }

@@ -70,7 +70,7 @@ Knowledge Engine 程序入口。
 | `src/p6_shots.rs` | 110 | P6 的离屏截图（`kb-app --p6-shots <目录>`）：连线样式（七种风格）、预算超出时的聚合线、 |
 | `src/p7b_shots.rs` | 85 | P7b ① 的离屏截图（`kb-app --p7b-shots <目录>`）：建议关系的淡虚线（七种风格）、悬停在建议线上出的确认 / 拒绝按钮、 |
 | `src/p7b2_shots.rs` | 82 | P7b ②③④ 的离屏截图（`kb-app --p7b2-shots <目录>`）： |
-| `src/paper_shots.rs` | 71 | 纸卡片的离屏截图（`kb-app --paper-shots <目录>`）：一小块自造的白板，各种功能的卡各一张， |
+| `src/paper_shots.rs` | 71 | 纸卡片的离屏截图（`kb-app --paper-shots <目录>`）：一小块自造的白板，各种功能的卡各一张（构图各不同）， |
 | `src/rb_shots.rs` | 69 | P6 包 ② 的离屏截图（`kb-app --rb-shots <目录>`）：白板上的关系白板组件（七种风格、几个缩放、两种布局、节点很多时）、 |
 | `src/restore.rs` | 33 | 数据库重建之后的白板：笔记回来了，位置没有。 |
 | `src/search.rs` | 46 | 搜索框的状态（roadmap P6 包 ④）：打的字、发出去的那次、回来的结果。 |
@@ -265,12 +265,12 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 |---|---|---|
 | `src/device.rs` | 22 | wgpu 实例和无窗口设备。只开 Vulkan 和 DX12（plan.md 第 1 节、实验 8.1）： |
 | `src/encode.rs` | 71 | 图元 → vello 场景，一种图元一段。 |
-| `src/fonts.rs` | 19 | 程序自带的字体：编进程序，注册到 parley 的字体库里，主题里按名字（"PB Hand"）就能用。 |
+| `src/fonts.rs` | 24 | 程序自带的字体：编进程序，注册到 parley 的字体库里，主题里按名字（"PB Hand"）就能用。 |
 | `src/lib.rs` | 12 | DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系、主题。 |
 | `src/readback.rs` | 72 | 离屏截图：建一张可读回的纹理，画完后拷回内存存成 PNG。 |
 | `src/renderer.rs` | 39 | 一个 vello 渲染器：把一帧的 DrawList 画到一张存储纹理上（Rgba8Unorm）。 |
 | `src/text.rs` | 125 | 文字：parley 排版，排好的字形交给 vello。排版结果按（文字、字体、字号……）缓存， |
-| `src/tiles.rs` | 195 | 平铺图案：排线、网点、铅笔颗粒、纸面底纹。算法和实验室一样（lab/fills.js、lab/pencil.js、lab/paper.js）， |
+| `src/tiles.rs` | 159 | 平铺图案：排线、网点、铅笔颗粒、桌面底纹（方格、点阵、横线）、纸卡的扫描纸纹。算法和实验室一样（lab/fills.js、lab/pencil.js、lab/paper.js）， |
 
 ## kb-retrieval
 
@@ -306,18 +306,19 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | 文件 | 行数 | 说明 |
 |---|---|---|
 | `src/basis.rs` | 74 | 只随（主题版本、快照版本）变的派生数据：区域和实例的样式覆盖、每个节点的内容槽、层级树、树的配色。 |
-| `src/board.rs` | 630 | 白板这一帧：快照 + 视口 + 主题 → 绘制清单。 |
+| `src/board.rs` | 629 | 白板这一帧：快照 + 视口 + 主题 → 绘制清单。 |
 | `src/budget.rs` | 29 | 连线预算（roadmap P6 包 ⑥）：屏幕上同时画的连线有上限（主题 [edge] budget）。 |
 | `src/components/mod.rs` | 39 | 组件注册表（design/extending.md）：加一种组件 = 新建 `components/<名>.rs` + 在 ALL 里加一行 + 主题加 `[component.<名>]`。 |
 | `src/components/progress.rs` | 66 | 进度组件怎么画（roadmap P5 包 ②）：一张小卡，标题一行；有明确分母时右上角写"2 / 5"、下面一条进度条， |
-| `src/components/relation_board.rs` | 219 | 关系白板组件怎么画（roadmap P6 包 ②）：一组节点（胶囊，复用卡片皮肤 pill）和带类型的连线， |
-| `src/content.rs` | 121 | 一个节点能拿出来的内容槽（design/visual.md 5.2a）：标题、副标题、正文、清单、图片、来源、公式、数量、角标。 |
+| `src/components/relation_board.rs` | 218 | 关系白板组件怎么画（roadmap P6 包 ②）：一组节点（胶囊，复用卡片皮肤 pill）和带类型的连线， |
+| `src/content.rs` | 96 | 一个节点能拿出来的内容槽（design/visual.md 5.2a）：标题、副标题、正文、清单、图片、来源、公式、数量。 |
 | `src/cull.rs` | 42 | 白板的后台缓存（roadmap P8 包 ①、design/space-build.md「两层裁剪」）：嵌套空间（space.rs）和只随快照、主题变的派生数据（basis.rs）。 |
-| `src/doodle.rs` | 49 | 线描小图标（主题 [doodle.*]）怎么画：和卡片边框同一支笔（pencil.rs），所以整个程序看着是一个人画的。 |
+| `src/doodle.rs` | 54 | 线描小图标（主题 [doodle.*]）怎么画：和卡片边框同一支笔（pencil.rs），所以整个程序看着是一个人画的。 |
 | `src/draw.rs` | 88 | 绘制清单：渲染器唯一认识的东西。坐标全是屏幕物理像素，颜色是算好的 sRGB 0–1。 |
 | `src/edge.rs` | 135 | 连线：压在节点下面，从面对面的两个连接点出发，走带圆角的横平竖直折线（走法在 route.rs），终点一个箭头。 |
 | `src/edge_hit.rs` | 58 | 建议关系线的命中：上一帧画出来的建议线（屏幕坐标），鼠标离哪条最近、又在容差内。 |
 | `src/frame.rs` | 111 | 枢纽的两种形态（design/space.md 规则 1、2、7；样子全在主题 [frame]）：展开的框、收起的卡。 |
+| `src/highlight.rs` | 16 | 马克笔一笔：压在一行字下面的一道色块，略斜、两头不齐（手划过去的）。 |
 | `src/hit.rs` | 45 | 命中检测：屏幕点、屏幕框落在哪些节点上。按上一帧画出来的矩形建 R 树， |
 | `src/ink/fit.rs` | 79 | 笔迹的采样、平滑、曲线拟合（规则，不画）。拖动时 `push` 按间距取点；抬笔时 `finish` 平滑再简化（Ramer–Douglas–Peucker）， |
 | `src/ink/follow.rs` | 97 | 语义笔迹（规则，不画）：笔迹首尾够近就是一个圈，圈里的卡记成成员；之后卡移动，圈按成员当前位置重建。 |
@@ -325,30 +326,28 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/ink/mod.rs` | 73 | 手绘（design/ink.md）：快照里的笔迹 + 界面里正在画的那一笔 → 图元。规则在 fit.rs（采样、平滑、拟合）、 |
 | `src/ink/paint.rs` | 111 | 一条笔迹 → 图元（design/ink.md）。控制点先换成屏幕坐标，再用 Catmull-Rom 按屏幕长度细分（放大不出折角）， |
 | `src/ink/snap.rs` | 87 | 形状辅助（规则，不画；design/ink.md「好画」）：抬笔后认形状，认出来就换成 kb-domain shape.rs 的标准形状。 |
-| `src/lib.rs` | 37 | 快照 + 视口 + 主题 → 绘制清单（architecture.md 第 4 节）。这里不出现颜色、尺寸、时长的字面量， |
+| `src/lib.rs` | 39 | 快照 + 视口 + 主题 → 绘制清单（architecture.md 第 4 节）。这里不出现颜色、尺寸、时长的字面量， |
 | `src/lod.rs` | 33 | 语义缩放的级别规则（design/visual.md 5.3）：纯函数，（缩放、阈值、上一级）→ 这一级。 |
 | `src/looks.rs` | 34 | 目标样式的缓存：一万个实例只有几十种（类型、覆盖、树配色、状态、界面状态）组合，合并只做几十次 |
-| `src/measure.rs` | 91 | 折行：按字号估宽度、折行、超出最大行数时末尾加省略号。规则同实验室 lab/text.js |
-| `src/node.rs` | 164 | 一个节点：当前样式（已经过渡好的）+ 皮肤 + 内容 → 图元。点、标签、卡片都走这同一段代码， |
+| `src/measure.rs` | 104 | 折行：按字号估宽度、折行、超出最大行数时末尾加省略号。规则同实验室 lab/text.js |
+| `src/node.rs` | 177 | 一个节点：当前样式（已经过渡好的）+ 皮肤 + 内容 → 图元。点、标签、卡片都走这同一段代码， |
 | `src/noise.rs` | 47 | 一维平滑噪声：整数格点上取随机值，中间用平滑曲线连接。同一个种子永远给出同一条曲线， |
-| `src/painter.rs` | 124 | 画笔：皮肤、装饰、内容槽通过它画东西，它把结果记成图元。和实验室 lab/painter.js 一一对应： |
-| `src/paper.rs` | 32 | 纸面：底色 + 底纹（[global] texture），同实验室 lab/paper.js。 |
+| `src/painter.rs` | 144 | 画笔：皮肤、装饰、内容槽通过它画东西，它把结果记成图元。和实验室 lab/painter.js 一一对应： |
+| `src/paper.rs` | 27 | 纸面：底色 + 底纹（[global] texture），同实验室 lab/paper.js。 |
 | `src/path.rs` | 252 | 标准几何：轮廓 = 一串首尾相接的直线段和圆弧。填充和铅笔描边都从同一份轮廓来， |
 | `src/pencil.rs` | 223 | 铅笔笔触：把一条标准轮廓画成 1–3 遍细线。每遍有固定的小错位和更淡的颜色， |
 | `src/route.rs` | 35 | 连线怎么走（规则，不画；design/visual.md「连线和关系」）。 |
 | `src/skins/backs.rs` | 29 | 叠放卡组：后面露出两张往右上错开的卡（填 fill2），代表一组。错开的距离是 band。 |
-| `src/skins/band.rs` | 41 | 色块页眉：顶部一条 band 高的色带（fill2，跟着上边圆角），标题写在色带里。 |
-| `src/skins/clip.rs` | 23 | 回形针：卡片正文带链接时，上边别一枚（"别着一份资料"）。形状是主题 [doodle.<journal.clip.doodle>]， |
-| `src/skins/doodle.rs` | 29 | 右上角的线描小图标（样式 doodle 名、doodle_size 大小，形状查主题 [doodle.*]）：功能决定画什么（[kind.*] doodle）。 |
+| `src/skins/band.rs` | 41 | 色带页眉：顶部一条 band 高的实心带（fill2，跟着上边圆角），标题反白写在带里（字色取卡片底色）——编辑排版里的栏目条。 |
+| `src/skins/brushline.rs` | 21 | 想法卡标题下的一笔：红色（accent）、有笔压的画的线（[pencil.brush]），长度是标题这一行字宽的 0.6， |
 | `src/skins/gutter.rs` | 49 | 代码卡：左边一条 band 宽的行号栏（fill2），分隔线 + 行号，行距和正文一样。 |
-| `src/skins/highlight.rs` | 38 | 标题下的一笔马克笔：标题最后一行底下一道鲜亮的细线（accent = @line），压在字下面，略斜、两头不齐（手划过去的）。 |
-| `src/skins/mod.rs` | 75 | 皮肤的装饰图元（design/visual.md 5.2a）：一种装饰一个文件，和实验室 lab/skins/ 一一对应。 |
-| `src/skins/quote_mark.rs` | 35 | 引文框：左上角一个大引号（字号 = band），左边一条竖线，内容往右下让开。 |
-| `src/skins/sparkle.rs` | 32 | 闪光：封面插画旁的三颗四角星（一大一小一对，再单独一颗）。形状是主题 [doodle.sparkle]，和插画同一支笔。 |
-| `src/skins/stamp.rs` | 32 | 日期章：卡片里写着日期时，右下角盖一枚歪着的圆章，章里是"月·日"（content.rs 认出来的）。 |
-| `src/skins/tape.rs` | 56 | 胶带：半透明的一截，两端撕成锯齿，横跨上边中间，按卡片 id 定一个小角度（-5° 到 1°）； |
-| `src/slots.rs` | 217 | 内容槽怎么画（design/visual.md 5.2a），和实验室 lab/slots.js 一一对应： |
+| `src/skins/mod.rs` | 66 | 皮肤的装饰图元（design/visual.md 5.2a）：一种装饰一个文件（实验室 lab/skins/ 不再对齐，见 slots.rs）。 |
+| `src/skins/quote_mark.rs` | 32 | 引文：左上角一个大引号（字号 = band，正文的字体、accent 色——一张卡上唯一的一点红），内容往右下让开，四周大留白。 |
+| `src/skins/tally.rs` | 24 | 待办卡右上角的清单进度"做完 / 全部"（元信息字样 tag，宋体小字），和标题同一行顶对齐。 |
+| `src/skins/watermark.rs` | 22 | 问题卡右下角一个大号的"？"：正文的字体（宋体），字号 = band，颜色 = fill2（很淡的墨）， |
+| `src/slots.rs` | 189 | 内容槽怎么画（design/visual.md 5.2a）：按皮肤的 slots 顺序从上往下排，放不下就截断——先少画几行，再丢掉后面的槽，不报错。 |
 | `src/space.rs` | 267 | 嵌套空间（design/space-build.md「两层裁剪」）：快照 → 每个空间的子项、局部 R 树、框的几何、合并连线和纸形。 |
+| `src/tape.rs` | 47 | 胶带：半透明的一截，两端撕成锯齿，横跨上边中间，按卡片 id 定一个小角度（-5° 到 1°）； |
 | `src/tree.rs` | 67 | 层级和分支（design/space.md 规则 7）：按实例的空间父级（`instance.parent`）算，不看包含关系—— |
 | `src/ui.rs` | 65 | 界面传给白板的临时状态（选中、拖动中的偏移、框选框、正在编辑谁），以及白板回给界面的编辑框位置。 |
 | `src/viewport.rs` | 49 | 视口：平移 + 缩放。世界单位 = 100% 缩放下的逻辑像素；屏幕是物理像素。 |
@@ -418,9 +417,9 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/field.rs` | 70 | 样式字段的两个通用操作，所有样式结构都靠它们，字段只在 style.rs 里列一次： |
 | `src/ink.rs` | 144 | [stroke]、[brush.<名>]、[deco.<名>]：手绘的样子和手感（design/ink.md）。笔迹粗细是世界单位，跟着白板缩放（矢量）； |
 | `src/lib.rs` | 20 | 主题：读主题文件，分层合并，算出最终样式（design/visual.md 5.1、5.2）。 |
-| `src/load.rs` | 115 | 加载：内置默认主题在最下面，用户文件一层层盖上去，合并成一棵 TOML 树后再换 token、转类型。 |
-| `src/style.rs` | 269 | 节点样式的字段表。加一个外观字段只改这里（design/visual.md 5.6）： |
-| `src/theme.rs` | 621 | 主题的结构和"算出最终样式"（design/visual.md）。 |
+| `src/load.rs` | 107 | 加载：内置默认主题在最下面，用户文件一层层盖上去，合并成一棵 TOML 树后再换 token、转类型。 |
+| `src/style.rs` | 283 | 节点样式的字段表。加一个外观字段只改这里（design/visual.md 5.6）： |
+| `src/theme.rs` | 592 | 主题的结构和"算出最终样式"（design/visual.md）。 |
 | `src/watch.rs` | 24 | 热重载的"看文件"：后台线程定时比较修改时间，变了就回调（plan.md 5.5）。 |
 | `tests/merge.rs` | 62 | 主题合并：用户层盖内置层、token 替换、色板引用、层顺序（区域 → 类型 → 实例 → 状态）。 |
 

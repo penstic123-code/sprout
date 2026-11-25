@@ -6,7 +6,7 @@ use kb_theme::{EMBEDDED, Lod, Rgba, STYLES, load::from_layers};
 fn user_layer_overrides_only_what_it_writes() {
     let user = r##"
         [tokens]
-        r_card = 20
+        r_paper = 20
         [node.card]
         title = { size = 18 }
     "##;
@@ -23,10 +23,10 @@ fn layers_apply_in_order_and_slots_follow_tint() {
     let region = t.parse_patch(r#"tint = "sage""#).unwrap();
     let inst = t.parse_patch(r#"radius = 2"#).unwrap();
     let s = t.look(Lod::Card, "idea", &[&region], None, None, &[]).style;
-    assert_eq!(s.fill, Rgba::parse("#E0F3E5").unwrap(), "@bg 取区域选的色板");
+    assert_eq!(s.tag_dot.color, Rgba::parse("#2F6B52").unwrap(), "@line 取区域选的色板（元信息行的类别色点）");
     let s = t.look(Lod::Card, "idea", &[&region], Some(&inst), None, &["hover"]).style;
     assert_eq!(s.radius, 2.0, "实例盖区域");
-    assert_eq!(s.lift, 2.0, "状态在最上面");
+    assert_eq!(s.lift, 1.0, "状态在最上面");
 }
 
 #[test]
@@ -36,12 +36,12 @@ fn skin_comes_from_kind_then_region_then_instance() {
     let note = t.parse_patch(r#"skin = "sticky""#).unwrap();
     let typo = t.parse_patch(r#"skin = "nope""#).unwrap();
     let skin = |region: Option<&_>, inst| t.look(Lod::Card, "idea", &region.into_iter().collect::<Vec<_>>(), inst, None, &[]).skin as *const _;
-    assert_eq!(skin(None, None), &t.skin["card"] as *const _, "功能的默认皮肤");
+    assert_eq!(skin(None, None), &t.skin["idea"] as *const _, "功能的默认皮肤");
     assert_eq!(skin(Some(&pill), None), &t.skin["pill"] as *const _, "区域换皮肤");
     assert_eq!(skin(Some(&pill), Some(&note)), &t.skin["sticky"] as *const _, "实例盖区域");
     let s = t.look(Lod::Card, "idea", &[&pill], None, None, &[]).style;
-    assert_eq!(s.size, [170.0, 46.0], "皮肤带来自己的尺寸");
-    assert_eq!(skin(None, Some(&typo)), &t.skin["card"] as *const _, "写错的皮肤名退回默认");
+    assert_eq!(s.size, [170.0, 52.0], "皮肤带来自己的尺寸");
+    assert_eq!(skin(None, Some(&typo)), &t.skin["idea"] as *const _, "写错的皮肤名退回功能的默认皮肤");
     let old = t.parse_patch(r#"skin = "badge""#).unwrap();
     assert_eq!(skin(None, Some(&old)), &t.skin["pill"] as *const _, "退役的旧皮肤名按 skin_alias 换");
 }

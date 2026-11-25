@@ -49,7 +49,7 @@ pub enum Prim {
     Clip { rect: Rect, radius: f32 },
     Unclip,
     /// 转动开始：之后的图元绕 center 转 angle（弧度），直到配对的 `Unturn`。可以嵌套，必须配对。
-    /// 整张卡歪着贴、日期章歪着盖时用：渲染器对整组做一次仿射变换（投影、文字一起转），图元本身不改不展开。
+    /// 整张卡歪着贴时用：渲染器对整组做一次仿射变换（投影、文字一起转），图元本身不改不展开。
     Turn { center: Point, angle: f32 },
     Unturn,
 }
@@ -73,12 +73,12 @@ pub enum Tile {
     Dots,
     /// 颗粒，带浓度 0–1（铅笔线、颗粒填充）。
     Grain(f32),
-    /// 纸面底纹：方格、点阵、横线（带间距，屏幕像素）、纤维、噪点。
+    /// 桌面底纹：方格、点阵、横线（带间距，屏幕像素）。
     Grid(f32),
     DotGrid(f32),
     Lines(f32),
-    Fiber,
-    Noise,
+    /// 纸卡的纸纹：一张真实扫描的纸面灰度图（assets/texture/paper-fiber.png），纤维和轻微的明暗不匀。
+    Paper,
 }
 
 #[derive(Clone, Debug, Default)]

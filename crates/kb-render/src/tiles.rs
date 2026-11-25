@@ -1,6 +1,7 @@
-//! 平铺图案：排线、网点、铅笔颗粒、纸面底纹。算法和实验室一样（lab/fills.js、lab/pencil.js、lab/paper.js），
+//! 平铺图案：排线、网点、铅笔颗粒、桌面底纹（方格、点阵、横线）、纸卡的扫描纸纹。算法和实验室一样（lab/fills.js、lab/pencil.js、lab/paper.js），
 //! 用同一个 hash32，所以图案逐像素对得上。每种图案只有一个颜色，先算一张"浓度"表，再乘颜色出图。
-//! 生成好的图按（种类、颜色）缓存，一帧没用到的丢掉。
+//! 生成好的图按（种类、RGB）缓存，一帧没用到的丢掉。透明度不进缓存键：淡出、级别过渡时透明度每帧都在变，
+//! 带进键就会每档重新生成、重新上传；图按不透明做，透明度在 encode.rs 画的时候用 with_alpha 乘上。
 
 use std::collections::HashMap;
 
@@ -13,7 +14,7 @@ use vello::peniko::{Blob, Extend, ImageAlphaType, ImageBrush, ImageData, ImageFo
 #[derive(PartialEq, Eq, Hash)]
 struct Key {
     tile: [u32; 2],
-    color: [u8; 4],
+    rgb: [u8; 3],
 }
 
 #[derive(Default)]
@@ -23,8 +24,8 @@ pub struct Tiles {
 
 impl Tiles {
     pub fn get(&mut self, tile: Tile, color: Color) -> &ImageBrush {
-        let key = Key { tile: code(tile), color: color.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8) };
-        let entry = self.cache.entry(key).or_insert_with(|| (image(tile, color), true));
+        let rgb = [0, 1, 2].map(|i| (color[i].clamp(0.0, 1.0) * 255.0).round() as u8);
+        let entry = self.cache.entry(Key { tile: code(tile), rgb }).or_insert_with(|| (image(tile, rgb), true));
         entry.1 = true;
         &entry.0
     }
@@ -42,8 +43,7 @@ fn code(t: Tile) -> [u32; 2] {
         Tile::Grid(s) => [3, s.round() as u32],
         Tile::DotGrid(s) => [4, s.round() as u32],
         Tile::Lines(s) => [5, s.round() as u32],
-        Tile::Fiber => [6, 0],
-        Tile::Noise => [8, 0],
+        Tile::Paper => [9, 0],
     }
 }
 
@@ -77,29 +77,20 @@ impl Mask {
             }
         }
     }
-    /// 一笔细线（一串点），同一笔里每个像素只取最大覆盖，不自己叠自己。
-    fn stroke(&mut self, pts: impl Iterator<Item = [f32; 2]>, v: f32) {
-        let mut cov: HashMap<(i32, i32), f32> = HashMap::new();
-        for [px, py] in pts {
-            for y in (py - 1.0).floor() as i32..=(py + 1.0).ceil() as i32 {
-                for x in (px - 1.0).floor() as i32..=(px + 1.0).ceil() as i32 {
-                    let d = (x as f32 + 0.5 - px).hypot(y as f32 + 0.5 - py);
-                    let c = (1.0 - d).clamp(0.0, 1.0);
-                    let e = cov.entry((x, y)).or_default();
-                    *e = e.max(c);
-                }
-            }
-        }
-        for ((x, y), c) in cov {
-            self.over(x, y, v * c);
-        }
-    }
 }
 
-/// 0..1 的随机数，同 lab/paper.js 的 rnd。
-fn rnd(i: u32) -> f32 {
-    (hash32(i.wrapping_mul(2_654_435_761)) as f64 / 4_294_967_296.0) as f32
-}
+/// 纸卡的纸纹：ambientCG 的 Paper001（CC0，ambientcg.com/a/Paper001）彩色图转灰度、缩到 512、拉满对比度，
+/// 本身无缝平铺。浓度 = 1 − 亮度：纸面暗处（纤维、凹处）浓，主题的颜色透明度决定最暗处压暗多少。
+const PAPER: &[u8] = include_bytes!("../../../assets/texture/paper-fiber.png");
+
+/// 只解一次：纸纹在每张卡上用，换颜色也是同一张浓度表。
+static PAPER_MASK: std::sync::LazyLock<Mask> = std::sync::LazyLock::new(|| {
+    let mut reader = png::Decoder::new(std::io::Cursor::new(PAPER)).read_info().expect("纸纹图是编进程序的 PNG");
+    let mut buf = vec![0; reader.output_buffer_size().expect("纸纹图尺寸")];
+    let info = reader.next_frame(&mut buf).expect("纸纹图解码");
+    let n = info.width as usize;
+    Mask { n, a: buf[..n * n].iter().map(|v| 1.0 - *v as f32 / 255.0).collect() }
+});
 
 fn mask(t: Tile) -> Mask {
     match t {
@@ -156,40 +147,13 @@ fn mask(t: Tile) -> Mask {
             }
             m
         }
-        Tile::Fiber => {
-            // 纸纤维：许多短而弯的细线，方向随机。
-            let n = 256;
-            let mut m = Mask::new(n);
-            for i in 0..260u32 {
-                let (x, y) = (rnd(i) * n as f32, rnd(i + 10_000) * n as f32);
-                let (a, l) = (rnd(i + 20_000) * std::f32::consts::PI, 4.0 + rnd(i + 30_000) * 14.0);
-                let alpha = 0.25 + rnd(i + 40_000) * 0.6;
-                let (c, e) = ([x + a.cos() * l * 0.5 + 2.0, y + a.sin() * l * 0.5], [x + a.cos() * l, y + a.sin() * l]);
-                let steps = (l * 3.0) as usize;
-                let pts = (0..=steps).map(|k| {
-                    let t = k as f32 / steps as f32;
-                    let u = 1.0 - t;
-                    [u * u * x + 2.0 * u * t * c[0] + t * t * e[0], u * u * y + 2.0 * u * t * c[1] + t * t * e[1]]
-                });
-                m.stroke(pts, alpha);
-            }
-            m
-        }
-        Tile::Noise => {
-            let n = 256;
-            let mut m = Mask::new(n);
-            for i in 0..2600u32 {
-                m.over((rnd(i) * n as f32) as i32, (rnd(i + 10_000) * n as f32) as i32, rnd(i + 70_000));
-            }
-            m
-        }
+        Tile::Paper => Mask { n: PAPER_MASK.n, a: PAPER_MASK.a.clone() },
     }
 }
 
-fn image(t: Tile, color: Color) -> ImageBrush {
+fn image(t: Tile, rgb: [u8; 3]) -> ImageBrush {
     let m = mask(t);
-    let rgb = [0, 1, 2].map(|i| (color[i].clamp(0.0, 1.0) * 255.0).round() as u8);
-    let data: Vec<u8> = m.a.iter().flat_map(|a| [rgb[0], rgb[1], rgb[2], (a * color[3] * 255.0).round().clamp(0.0, 255.0) as u8]).collect();
+    let data: Vec<u8> = m.a.iter().flat_map(|a| [rgb[0], rgb[1], rgb[2], (a * 255.0).round().clamp(0.0, 255.0) as u8]).collect();
     let image = ImageData { data: Blob::from(data), format: ImageFormat::Rgba8, alpha_type: ImageAlphaType::Alpha, width: m.n as u32, height: m.n as u32 };
     ImageBrush::new(image).with_extend(Extend::Repeat)
 }

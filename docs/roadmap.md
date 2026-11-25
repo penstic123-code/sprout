@@ -17,7 +17,7 @@
 | P7 草稿、每日整理、MCP | 包 ① 已合 cacd81a，包 ② 已合 d0daaed、33a5689，包 ③ 已合 c7700a5 |
 | P7b 自动整理 | 包 ① 已合 e24806d，包 ②③④ 已合 062db16（合并 6afd6d8） |
 | P9 借鉴 MarginNote | 包 ① 聊天栏部分已合 758b96c（白板卡片里的链接待做），其余未开始 |
-| P10 嵌套空间和枢纽 | ① 网页样张已合（含看图后的 5 项修改），多层枢纽算法已合，中心卡枢纽和最上层数量已调（见 review/2026-11-24-pivot-tune.md）；进软件的施工方案已定（design/space-build.md），② 框内坐标已合，③ 两层裁剪和框已做（分支 p10-3，perf-gate 待空闲机器），⑨ 已合，④–⑧ 未开始 |
+| P10 嵌套空间和枢纽 | ① 网页样张已合（含看图后的 5 项修改），多层枢纽算法已合，中心卡枢纽和最上层数量已调（见 review/2026-11-24-pivot-tune.md）；进软件的施工方案已定（design/space-build.md），② 框内坐标已合，③ 两层裁剪和框已合 86d272b（perf-gate 待空闲机器），⑨ 已合，④–⑧ 未开始 |
 | P11 侧边导航和编辑页 | ① 网页样张已合，待负责人看样 |
 | 视觉语言改版 | 已合（分支 vis2，规则见 [design/visual-language.md](design/visual-language.md)）：全线描、白纸墨线淡彩、四种形式、标题字体 PB Hand；旧皮肤和 chalk / kraft / riso 风格已退役留档（`assets/theme/retired/`）。线描手账已是默认（已合 sketchrs）：收笔变细、手画弧线连线、线描小图标、荧光笔、胶带、便签微歪；旧默认留作 `retired/styles/plain.toml` |
 | P11b 目录 + 卡片流页 | 设计已定 |
@@ -30,16 +30,14 @@
 
 ## 下一步（2026-11-25 交接）
 
-1. 视觉统一（负责人 2026-11-25：要质感、不要光滑低幼的卡通感，全应用统一）：美术总监规范（Fable 写的，存在协调者暂存区，要点会写进 `design/visual-language.md`）拆成三路。
-   - 聊天栏和控件（主题 `ui.*`）已合，截图 `shots/chrome2/`。
-   - 卡片和纸（分支 paper2）在做。
-   - 远景的点级、标签级、地名，以及树形连线只画一遍：等 P10 ③ 合进来再做。
-   - paper2 合进来以后的收尾：
-     - `ui.chat_text`、`chat_bubble`、`link_preview`、`page*` 的字体改成 `$font_serif`；
-     - `ui_line`、`ui_soft`、`ui_link` 改成指向 paper2 的 `$ink4`、`$card2`、`$blue`；
-     - 工具行挤成一块（消息间距要按条目类型分开）；
-     - 输入框只画底边，选中项左侧加竖线（NodeStyle 要加新键）；
-     - 把 `visual-language.md` 的界面段改成纸质编辑风。
+1. 视觉统一（负责人 2026-11-25：要质感，不要光滑低幼的卡通感；全应用用同一套视觉语言）：
+   - 已合：
+     - 聊天栏和控件（`shots/chrome2/`）；
+     - 卡片和纸（ed45ced，`shots/paper2/`，规范在 `design/visual-language.md`）。
+   - 在做：
+     - chrome3：工具行收紧、输入框只画底边、选中项竖线，修 `--link-shots` 崩溃；
+     - image：卡片上的真实位图；
+     - far：中景和远景、关系线、框的样子跟卡片级对齐。
 2. P10 嵌套空间正式进软件（最大的一块）：方案在 [design/space-build.md](design/space-build.md)，包和顺序在下面 P10 一节。全景的卡顿（第六批审查条 1、2）由两层裁剪一起解决，做完在空闲机器上跑 `scripts/perf-gate.ps1`。
 3. 然后 P11 编辑页、P11b 目录 + 卡片流、卡片样式自动认和"换样子"按钮，再往后 P12–P16。
 

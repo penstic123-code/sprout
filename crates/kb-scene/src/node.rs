@@ -2,7 +2,7 @@
 //! 区别全在样式数值里（尺寸、圆角、band 从 0 长出来……），所以级别之间的过渡就是原地的数值变化（design/visual.md）。
 //! 主体永远是标准圆角矩形（圆角超过短边一半就是胶囊或圆），装饰在上面加东西。和实验室 lab/node.js 一一对应。
 
-use kb_theme::{Align as SkinAlign, Decor, Doodles, Journal, NodeStyle, Part, Pencil, Skin, TextStyle};
+use kb_theme::{Align as SkinAlign, Doodles, NodeStyle, Part, Pencil, Skin, TextStyle};
 
 use crate::{
     content::Content,
@@ -28,8 +28,6 @@ pub struct NodeView<'a> {
     pub font_mono: &'a str,
     pub pencil: &'a Pencil,
     pub doodles: &'a Doodles,
-    /// 手账件（回形针、日期章）的样子。
-    pub journal: &'a Journal,
     /// 套色错位（屏幕像素）。
     pub misregister: [f32; 2],
     pub seed: u64,
@@ -111,11 +109,7 @@ impl NodeView<'_> {
         let (u, k) = (self.unit(), self.unit() * s.scale);
         let outer = self.rect();
         let mut b = Geo { w: outer[2] - outer[0], h: outer[3] - outer[1], k, pad: s.padding * k, band: (s.band * k).max(0.0), rect: outer, r: 0.0 };
-        // 胶带、回形针、日期章每种皮肤都带：胶带颜色透明就看不见；回形针、日期章由内容认出来才画，
-        // 主题 [journal] 里 doodle 写空就整个关掉（标签级不显示正文，自然也不画）。
-        const ALWAYS: [Decor; 3] = [Decor::Tape, Decor::Clip, Decor::Stamp];
-        let decors: Vec<&dyn skins::Decoration> =
-            ALWAYS.into_iter().chain(self.skin.decor.iter().copied().filter(|d| !ALWAYS.contains(d))).map(skins::of).collect();
+        let decors: Vec<&dyn skins::Decoration> = self.skin.decor.iter().copied().map(skins::of).collect();
         for d in &decors {
             b.rect = d.rect(b.rect, &b);
         }
@@ -124,10 +118,11 @@ impl NodeView<'_> {
         let b = b;
         let body = path::round_rect(x0, y0, x1, y1, b.r);
 
-        if s.shadow.color.0[3] > 0.0 {
-            let [r, g, bl, a] = s.shadow.color.0;
-            let dy = s.shadow.dy * u;
-            out.push(Prim::Shadow { rect: [x0, y0 + dy, x1, y1 + dy], radius: b.r, blur: s.shadow.blur * u, color: [r, g, bl, a * s.opacity] });
+        // 环境影在下、接触影在上：纸贴着桌面，不浮。
+        for sh in [&s.shadow2, &s.shadow].into_iter().filter(|sh| sh.color.0[3] > 0.0) {
+            let [r, g, bl, a] = sh.color.0;
+            let dy = sh.dy * u;
+            out.push(Prim::Shadow { rect: [x0, y0 + dy, x1, y1 + dy], radius: b.r, blur: sh.blur * u, color: [r, g, bl, a * s.opacity] });
         }
         let mut p = Painter {
             out,
@@ -142,12 +137,30 @@ impl NodeView<'_> {
             doodles: self.doodles,
             dry: false,
         };
-        let info = Info { content: self.content, kind_name: self.kind_name, journal: self.journal };
+        let info = Info { content: self.content, kind_name: self.kind_name };
         decors.iter().for_each(|d| d.under(&mut p, &b, s));
         p.fill(&body, s.fill, s.fill_mode, self.misregister);
+        // 纸纹压在底色上、内容下：纸本身的纤维和明暗不匀，字和画都在它上面。
+        p.grain(&body, s.grain);
         decors.iter().for_each(|d| d.inside(&mut p, &b, s, &info));
-        p.line(&body, s.stroke.color, s.stroke.width * k, s.stroke.dash.0, 0);
+        if s.edge.width > 0.0 {
+            p.line(&body, s.edge.color, s.edge.width * k, s.edge.dash.0, 0);
+        }
+        if s.stroke.width > 0.0 {
+            p.line(&body, s.stroke.color, s.stroke.width * k, s.stroke.dash.0, 0);
+        }
         decors.iter().for_each(|d| d.over(&mut p, &b, s, &info));
+        // 选中：印刷品的裁切线——每个角沿两条纸边的延长线各画一短笔，在纸外、离纸角 gap，两笔互不相交；平时长为 0，不画。
+        let ([len, w], gap) = (s.mark.size.map(|v| v * k), s.mark.gap * k);
+        if len > 0.0 && w > 0.0 {
+            let bar = |a: f32, b: f32, c: f32, d: f32| path::rect([a.min(c), b.min(d), a.max(c), b.max(d)], 0.0);
+            for (cx, cy, sx, sy) in [(x0, y0, -1.0, -1.0), (x1, y0, 1.0, -1.0), (x0, y1, -1.0, 1.0), (x1, y1, 1.0, 1.0)] {
+                // 横的一笔压在上 / 下边的延长线上，竖的一笔压在左 / 右边的延长线上。
+                let (h0, v0) = (cx + sx * gap, cy + sy * gap);
+                p.fill(&bar(h0, cy - w / 2.0, h0 + sx * len, cy + w / 2.0), s.mark.color, kb_theme::FillMode::Solid, [0.0, 0.0]);
+                p.fill(&bar(cx - w / 2.0, v0, cx + w / 2.0, v0 + sy * len), s.mark.color, kb_theme::FillMode::Solid, [0.0, 0.0]);
+            }
+        }
         if self.editing {
             return;
         }
@@ -158,7 +171,7 @@ impl NodeView<'_> {
             area = d.area(area, &b);
         }
         let claimed: Vec<Part> = decors.iter().flat_map(|d| d.claims(&b).iter().copied()).collect();
-        let mark = |p: &mut Painter, line: Rect| decors.iter().for_each(|d| d.title_mark(p, &b, s, line));
+        let mark = |p: &mut Painter, line: Rect, room: [f32; 2]| decors.iter().for_each(|d| d.title_mark(p, &b, s, line, room));
         slots::layout(&mut p, s, self.skin, self.content, self.kind_name, area, &claimed, &mark);
     }
 }

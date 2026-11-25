@@ -436,7 +436,6 @@ impl Board {
                 font_mono: &theme.global.font_mono,
                 pencil: &theme.pencil,
                 doodles: &theme.doodle,
-                journal: &theme.journal,
                 misregister: theme.global.misregister,
                 seed: inst.id.seed(),
                 editing: ui.editing == Some(inst.id),

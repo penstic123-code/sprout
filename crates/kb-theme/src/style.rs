@@ -42,13 +42,17 @@ style!(StrokeStyle / StrokePatch {
 
 style!(ShadowStyle / ShadowPatch { blur: f32, dy: f32, color: Rgba });
 
-// 便签顶部的胶带：半透明的一截（两端撕口），横跨上边中间，略斜；颜色透明就是没有。
+// 胶带：半透明的一截（两端撕口），横跨上边中间，略斜；颜色透明就是没有。纸卡不贴，只有界面上的框用（kb-scene tape.rs）。
 style!(TapeStyle / TapePatch {
     size: [f32; 2],
     color: Rgba,
     /// 和纸胶带的斜纹颜色（写 "@line" 取色板的线色）；透明 = 素胶带。
     stripe: Rgba,
 });
+
+// 一个小记号：选中时纸卡四角外的裁切线（size = [每笔长, 线宽]，gap = 离纸角多远），
+// 底部元信息行前的类别色点（size = [直径, 直径]，gap = 点到字的距离）。尺寸单位；size 任一为 0 就是没有。
+style!(MarkStyle / MarkPatch { size: [f32; 2], gap: f32, color: Rgba });
 
 style!(TextStyle / TextPatch {
     size: f32,
@@ -97,20 +101,30 @@ style!(
         accent: Rgba,
         /// 同一个颜色的铺法。
         fill_mode: FillMode,
+        /// 纸纹：底色上再铺一层极淡的纸纤维和明暗不匀（这个颜色 × 纹理浓度）；透明 = 平涂。
+        grain: Rgba,
         stroke: StrokeStyle,
+        /// 纸边：一圈极细的墨色（透明度很低），读作纸的边缘，不是描边；和选中线、草稿虚线（stroke）分开。宽为 0 就是没有。
+        edge: StrokeStyle,
+        /// 两层贴面影：shadow 是紧贴下边的接触影，shadow2 是很淡、很近的环境影（透明 = 只有一层）。
         shadow: ShadowStyle,
+        shadow2: ShadowStyle,
         title: TextStyle,
         body: TextStyle,
         /// 卡片底部的类型标签。
         tag: TextStyle,
-        /// 类型标签胶囊的内边距：[左右, 上下多出的总高]，按 tag 字号的倍数。
-        tag_pad: [f32; 2],
+        /// 元信息行前的类别色点（颜色写 "@line"，取色板的颜料墨色）。
+        tag_dot: MarkStyle,
+        /// 清单里做完的那项划掉的一笔（几何线）。
+        strike: StrokeStyle,
         tape: TapeStyle,
-        /// 卡片右上角的线描小图标，名字查 [doodle.*]；空 = 没有。
+        /// 界面部件的线描图标（kb-ui），名字查 [doodle.*]；空 = 没有。纸卡不画图标。
         doodle: Sym,
         doodle_size: f32,
         /// 整张卡最多歪几度：画的时候按卡片 id 散在 ±tilt 之间。
         tilt: f32,
+        /// 选中的四角裁切线（平时长为 0）。
+        mark: MarkStyle,
         /// 状态字段：上浮（屏幕像素）、缩放、整体透明度。
         lift: f32,
         scale: f32,
@@ -223,18 +237,18 @@ impl Font {
     }
 }
 
-/// 一个名字（线描小图标）；和字体一样不能插值，过渡走到一半时换。
+/// 一个名字（线描图标）；和字体一样不能插值，过渡走到一半时换。
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Sym(pub &'static str);
 
-/// 主题里直接写名字的地方（[journal] 的 doodle）：读的时候就驻留，画的时候不再查表。
+/// 主题里直接写名字的地方：读的时候就驻留，画的时候不再查表。
 impl<'de> Deserialize<'de> for Sym {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         String::deserialize(d).map(|s| Sym(intern(&s)))
     }
 }
 
-/// 主题里写一整段字样式的地方（[journal] stamp 的 text）：读的时候就算成 TextStyle，字段要写全。
+/// 主题里写一整段字样式的地方（[frame] 的 label、count）：读的时候就算成 TextStyle，字段要写全。
 pub fn text_style<'de, D: serde::Deserializer<'de>>(d: D) -> Result<TextStyle, D::Error> {
     let patch = TextPatch::deserialize(d)?;
     let mut t = TextStyle::default();

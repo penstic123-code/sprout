@@ -33,7 +33,7 @@ pub fn prim(scene: &mut Scene, text: &mut TextCache, tiles: &mut Tiles, turns: &
                 }
                 Paint::Tile { tile, color, anchor, scale } => {
                     let brush = Affine::translate((anchor[0] as f64, anchor[1] as f64)) * Affine::scale(*scale as f64);
-                    scene.fill(Fill::NonZero, id, tiles.get(*tile, *color), Some(brush), &shape)
+                    scene.fill(Fill::NonZero, id, &tiles.get(*tile, *color).clone().with_alpha(color[3]), Some(brush), &shape)
                 }
             }
         }
