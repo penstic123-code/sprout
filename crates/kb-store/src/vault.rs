@@ -45,6 +45,7 @@ pub struct Vault {
     retriever: OnceLock<Arc<dyn Retriever>>,
     watch: notify::RecommendedWatcher,
     notes: PathBuf,
+    recovery: Option<crate::Recovery>,
     /// drop 时等它退出：它拿着写连接和 Core，不等的话库关了它还可能在扫、在写。
     writer: Option<JoinHandle<()>>,
 }
@@ -53,6 +54,7 @@ impl Vault {
     pub fn open(dir: &Path) -> Res<Vault> {
         let mut core = Core::open(dir)?;
         let feed = core.published();
+        let recovery = core.recovery().cloned();
         let read = Connection::open_with_flags(db_path(dir), OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(fail)?;
         configure(&read)?;
         let (jobs, rx) = mpsc::channel::<Job>();
@@ -94,7 +96,12 @@ impl Vault {
                 }
             }
         });
-        Ok(Vault { jobs, feed, read: Mutex::new(read), retriever: OnceLock::new(), watch: watcher, notes, writer: Some(writer) })
+        Ok(Vault { jobs, feed, read: Mutex::new(read), retriever: OnceLock::new(), watch: watcher, notes, recovery, writer: Some(writer) })
+    }
+
+    /// 打开时数据库坏了或丢了：Some = 白板位置、笔迹、会话和操作日志没了（笔记和关系已从 Markdown 重建）。
+    pub fn recovery(&self) -> Option<&crate::Recovery> {
+        self.recovery.as_ref()
     }
 
     /// 快照的发布处：订阅它就能在每次更新后收到通知。

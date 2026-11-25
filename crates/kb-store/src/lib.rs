@@ -14,6 +14,7 @@ mod md_relation;
 mod maintain;
 mod names;
 mod op_log;
+mod recover;
 mod schema;
 mod settings;
 mod sql_state;
@@ -22,4 +23,5 @@ mod watch;
 
 pub use core::{Core, Step};
 pub use feed::Feed;
+pub use recover::Recovery;
 pub use vault::Vault;

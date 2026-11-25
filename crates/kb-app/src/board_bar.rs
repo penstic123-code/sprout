@@ -13,6 +13,9 @@ use crate::{
     spotlight::{FILTERS, Spotlight},
 };
 
+/// 状态句显示多久。
+const NOTICE_SHOWN: std::time::Duration = std::time::Duration::from_secs(12);
+
 pub enum Intent {
     /// 跳到这个节点（选中、相机移过去）。
     Pick(Id),
@@ -28,6 +31,8 @@ pub struct Bar {
     pub search: Search,
     pub spot: Spotlight,
     pub ui: UiState,
+    /// 一句安静的状态（例如数据库重建后"白板位置已丢失"）和显示开始的时刻；过一会儿自己消失。
+    pub notice: Option<(String, std::time::Instant)>,
     /// 上一帧控件占的地方：落在这里的鼠标不给白板。
     hits: Vec<Rect>,
 }
@@ -55,6 +60,13 @@ impl Bar {
         let text = [frame[0] + pad, frame[1], frame[2] - pad, frame[3]];
         if self.search.query.is_empty() {
             ui.label(text, "搜索…", "input_hint");
+        }
+        if let Some((text, since)) = &self.notice {
+            if since.elapsed() < NOTICE_SHOWN {
+                ui.label([frame[0], frame[3] + gap / 2.0, frame[2], frame[3] + gap / 2.0 + h], text, "input_hint");
+            } else {
+                self.notice = None;
+            }
         }
         let active = self.spot.active();
         ui.icon_button(id("focus"), fbtn, Icon::Focus, Flags { selected: active, disabled: !active && !can_focus });

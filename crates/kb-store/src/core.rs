@@ -16,7 +16,7 @@ use crate::{
     err::{fail, Res},
     feed::Feed,
     names::{self, Names},
-    board_state, chat_state, embedding, filename, index, maintain, md, op_log, schema, settings::Settings, sql_state,
+    board_state, chat_state, embedding, filename, index, maintain, md, op_log, recover::{self, Recovery}, schema, settings::Settings, sql_state,
 };
 
 mod external;
@@ -42,6 +42,7 @@ pub struct Core {
     declined: HashSet<u64>,
     published: Arc<Feed>,
     settings: Settings,
+    recovery: Option<Recovery>,
 }
 
 pub fn db_path(vault: &Path) -> PathBuf {
@@ -52,7 +53,8 @@ impl Core {
     pub fn open(vault: &Path) -> Res<Core> {
         let notes = vault.join("notes");
         fs::create_dir_all(&notes).and_then(|_| fs::create_dir_all(vault.join(".kb"))).map_err(fail)?;
-        let conn = Connection::open(db_path(vault)).map_err(fail)?;
+        let has_notes = fs::read_dir(&notes).map_err(fail)?.filter_map(|e| e.ok()).any(|e| e.path().extension().is_some_and(|x| x == "md"));
+        let (conn, recovery) = recover::open(&db_path(vault), has_notes)?;
         configure(&conn)?;
         conn.query_row("PRAGMA journal_mode=WAL", [], |_| Ok(())).map_err(fail)?;
         schema::prepare(&conn)?;
@@ -67,6 +69,7 @@ impl Core {
             declined: HashSet::new(),
             published: Arc::new(Feed::new(Snapshot::default())),
             settings: Settings::load(vault)?,
+            recovery,
         };
         core.rebuild()?;
         // 启动时发现 pending 操作：重做第 4、5 步（design/commands.md）。
@@ -76,6 +79,11 @@ impl Core {
         // 软件关着时在别处新建的没有 id 的笔记：收编。其余文件哈希没变，scan 什么都不做。
         core.scan()?;
         Ok(core)
+    }
+
+    /// 这次打开时数据库坏了或丢了（白板位置、笔迹、会话、操作日志没了）。
+    pub fn recovery(&self) -> Option<&Recovery> {
+        self.recovery.as_ref()
     }
 
     /// 写向量表（vault.rs 的写入线程调用）。
