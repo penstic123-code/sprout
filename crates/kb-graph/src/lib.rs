@@ -7,4 +7,4 @@ mod pivots;
 mod topics;
 
 pub use pivots::{pivots, Member, Pivot, PivotRules, Seed};
-pub use topics::{match_topics, Existing, Proposal, TopicRules};
+pub use topics::{jaccard, match_topics, Existing, Proposal, TopicRules};

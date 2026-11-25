@@ -28,7 +28,7 @@ pub enum Intent {
 pub struct InkBar {
     pub ui: UiState,
     /// 上一帧占的地方（含弹出块）：落在这里的鼠标不给白板。
-    hit: Vec<Rect>,
+    pub hit: Vec<Rect>,
     /// 弹出块开着：画笔或贴纸的。
     open: Option<InkTool>,
 }

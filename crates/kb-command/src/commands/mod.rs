@@ -9,6 +9,7 @@ mod chat_session;
 mod confirm_relation;
 mod connect;
 mod create;
+mod decline;
 mod draw;
 mod erase;
 mod list;
@@ -62,6 +63,7 @@ pub const ALL: &[&dyn Command] = &[
     &supersede::Supersede,
     &propose_topic::ProposeTopic,
     &accept::Accept,
+    &decline::Decline,
     &settle::Settle,
     &batch::Batch,
     &undo::Undo,

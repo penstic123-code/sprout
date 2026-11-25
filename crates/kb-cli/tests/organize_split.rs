@@ -20,9 +20,9 @@ struct Run {
     held: Vec<(usize, Value)>,
 }
 
-/// 建一个草稿主题，收下 `clusters` 里每一簇卡（簇内两两确认相连、簇间不连），整理一次。
-fn organize_topic(clusters: &[usize]) -> Run {
-    let dir = common::temp("organize-split");
+/// tag：临时库的名字（测试并行跑，不能同名）。建一个草稿主题，收下 `clusters` 里每一簇卡（簇内两两确认相连、簇间不连），整理一次。
+fn organize_topic(tag: &str, clusters: &[usize]) -> Run {
+    let dir = common::temp(tag);
     let engine = Arc::new(Engine::new(Arc::new(Vault::open(&dir).unwrap()), kb_command::Settings::load(None).unwrap()));
     let user = Ctx::new(Actor::User);
     let mut all = Vec::new();
@@ -51,7 +51,7 @@ fn members(r: &Run, topic: Id) -> usize {
 #[test]
 fn oversized_topic_is_split_only_past_split_at() {
     // 17 + 17 = 34 张，超过 split_at（30）：旧主题收窄、一个新主题，都带 split_of。
-    let r = organize_topic(&[17, 17]);
+    let r = organize_topic("organize-split", &[17, 17]);
     assert_eq!(r.held.len(), 2, "{:?}", r.held);
     assert!(r.held.iter().all(|(_, h)| h["members"].as_array().unwrap().len() <= 20));
     assert!(r.held.iter().filter(|(_, h)| h["topic"].is_null()).all(|(_, h)| h["split_of"] == json!(r.topic)));
@@ -63,15 +63,49 @@ fn oversized_topic_is_split_only_past_split_at() {
     common::remove(r.dir);
 
     // 8 × 4 = 32 张：留旧 id 的那块直接是改成员，不会和新块重复；一共四条。
-    let r = organize_topic(&[8, 8, 8, 8]);
+    let r = organize_topic("organize-split", &[8, 8, 8, 8]);
     assert_eq!(r.held.len(), 4, "{:?}", r.held);
     assert_eq!(r.held.iter().filter(|(_, h)| h["topic"].is_string()).count(), 1);
     drop(r.engine);
     common::remove(r.dir);
 
     // 13 + 12 = 25 张：比一框大、但没到 split_at，不提。
-    let r = organize_topic(&[13, 12]);
+    let r = organize_topic("organize-split", &[13, 12]);
     assert!(r.held.is_empty(), "{:?}", r.held);
     drop(r.engine);
     common::remove(r.dir);
+}
+
+#[test]
+fn declined_proposal_is_not_proposed_again_and_undo_restores_it() {
+    let r = organize_topic("organize-decline", &[17, 17]);
+    let user = Ctx::new(Actor::User);
+    let waiting_before = kb_ai::waiting(&r.engine).len();
+    assert!(waiting_before >= r.held.len());
+    let mut ops = Vec::new();
+    for (i, _) in &r.held {
+        ops.push(r.engine.exec("decline", json!({ "message": r.message, "index": i }), &user).unwrap()["op"].as_str().unwrap().to_string());
+    }
+    assert!(engine_blocks(&r).iter().all(|b| matches!(b, Block::Proposal { declined: true, accepted: false, .. })));
+    assert_eq!(kb_ai::waiting(&r.engine).len(), waiting_before - r.held.len());
+    // 拒绝没有改任何卡；再整理，同样的提议不再出现。
+    assert!(r.engine.exec("accept", json!({ "message": r.message, "index": r.held[0].0 }), &user).is_err());
+    let settings = Settings::load(Some(&r.dir)).unwrap();
+    let again = organize(r.engine.clone(), Arc::new(FakeOrganize), &settings, &std::sync::atomic::AtomicBool::new(false)).unwrap();
+    assert_eq!(again.held, 0, "{}", again.summary);
+    // 撤销拒绝：块回到待确认。
+    for op in ops.iter().rev() {
+        r.engine.exec("undo", json!({ "op": op }), &user).unwrap();
+    }
+    assert!(engine_blocks(&r).iter().all(|b| matches!(b, Block::Proposal { declined: false, accepted: false, .. })));
+    // 两处（白板的框、聊天栏的按钮）读的待确认列表里，这几条又出现了。
+    assert_eq!(kb_ai::waiting(&r.engine).len(), waiting_before, "撤销拒绝后待确认列表应复原");
+    drop(r.engine);
+    common::remove(r.dir);
+}
+
+/// 第一次整理留下的那条消息里的全部块。
+fn engine_blocks(r: &Run) -> Vec<Block> {
+    let s = r.engine.store().sessions().unwrap().into_iter().find(|s| s.title == SESSION_TITLE).unwrap();
+    r.engine.store().messages(s.id).unwrap().into_iter().find(|m| m.id.to_string() == r.message).unwrap().blocks
 }

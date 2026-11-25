@@ -17,7 +17,7 @@ Change（封闭、很少）  Note / Instance / Region（P2 已做）；Stroke / 
 - `batch` 把多个命令的 `Change` 合成一次操作，要么全成要么全不成。
 - `preview` 和 `verify` 只执行 `plan`，不写入。
 
-只读和整理用的命令：`read_canvas { canvas_id, rev }`（历史版本）、`list`（按状态列卡）、`suggest`（写建议关系，AI 对话默认排除，只给整理会话用）、`search`（混合检索，`mode` 可选 text）。整理的大改动：`merge`、`supersede`、`propose_topic`（整理会话里只记成待确认），`accept`（用户确认一条待确认）；做法见 [organize.md](organize.md)。`Engine::preview` 只算 plan 不写入。
+只读和整理用的命令：`read_canvas { canvas_id, rev }`（历史版本）、`list`（按状态列卡）、`suggest`（写建议关系，AI 对话默认排除，只给整理会话用）、`search`（混合检索，`mode` 可选 text）。整理的大改动：`merge`、`supersede`、`propose_topic`（整理会话里只记成待确认），`accept`（用户确认一条待确认）、`decline`（用户拒绝一条：不执行，只把那块记成已拒绝，整理不再重提；撤销还原）；做法见 [organize.md](organize.md)。`Engine::preview` 只算 plan 不写入。
 
 ## 4.2 一次写入的流程
 

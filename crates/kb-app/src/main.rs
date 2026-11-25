@@ -32,6 +32,8 @@ mod chat;
 mod crumbs;
 mod demo;
 mod edge_bar;
+mod proposal_bar;
+mod proposal_shots;
 mod edit;
 mod egui_layer;
 mod fake;
@@ -126,6 +128,9 @@ fn main() {
     }
     if let Some(dir) = arg("--p7b-shots") {
         return p7b_shots::run(&feed.load_full(), &files, dir.as_ref());
+    }
+    if let Some(dir) = arg("--proposal-shots") {
+        return proposal_shots::run(&feed.load_full(), &files, dir.as_ref());
     }
     if let Some(dir) = arg("--paper-shots") {
         return paper_shots::run(&files, dir.as_ref());

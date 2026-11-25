@@ -30,6 +30,7 @@ use crate::{
     painter::Painter,
     paper,
     pencil::Pen,
+    proposal,
     sheet,
     space::{Config, Item, Open, Shown, Spaces},
     tree_lines,
@@ -64,6 +65,8 @@ pub struct Board {
     opened: Vec<Open>,
     /// 上一帧画出来的建议线（悬停出确认 / 拒绝按钮用）。
     suggestions: edge_hit::Lines,
+    /// 上一帧圈出来的提议框（提议的 key、屏幕矩形）：确认 / 拒绝按钮放在上面。
+    proposals: Vec<((Id, usize), Rect)>,
     /// 上一帧组件里引用了卡的地方（屏幕矩形 + 节点 id）：点关系白板里的节点聚焦那张卡用。
     pills: Vec<(Rect, Id)>,
     /// 后台缓存（cull.rs）和它的快照：画的就是这份。
@@ -136,6 +139,7 @@ impl Board {
             space: None,
             index: hit::Index::default(),
             suggestions: edge_hit::Lines::default(),
+            proposals: Vec::new(),
             pills: Vec::new(),
             ink: ink::Layer::default(),
             opened: Vec::new(),
@@ -211,6 +215,11 @@ impl Board {
     /// 上一帧画出来的全部建议线（截图找悬停位置用）。
     pub fn suggestion_lines(&self) -> &[Suggestion] {
         &self.suggestions.lines
+    }
+
+    /// 上一帧圈出来的提议框（按钮用）。
+    pub fn proposal_frames(&self) -> &[((Id, usize), Rect)] {
+        &self.proposals
     }
 
     /// 世界点附近的笔迹（橡皮擦）。
@@ -554,6 +563,12 @@ impl Board {
         }
         // 笔迹压在卡片上面；跟着卡的笔迹按成员现在的矩形重建：画了的卡用这一帧的真矩形，
         // 没画的按它在当前空间的位置和一个槽估（按 id 查，不在界面线程逐个找）。
+        // 没画出来的卡：按它在当前空间的位置和尺寸估的世界矩形（提议框也用）。
+        let estimate = |k: usize| {
+            let (c, z) = (sp.pos_in(snap, k, cur), sp.scale_of(sp.items[k].space) / sp.scale_of(cur));
+            let s = sp.items[k].size;
+            [c[0] - s[0] * z / 2.0, c[1] - s[1] * z / 2.0, c[0] + s[0] * z / 2.0, c[1] + s[1] * z / 2.0]
+        };
         let member_at = |id: Id| {
             let &k = sp.at.get(&id)?;
             if let Some(e) = &drawn[k] {
@@ -561,9 +576,7 @@ impl Board {
                 let (a, b) = (view.to_world([r[0] as f64, r[1] as f64]), view.to_world([r[2] as f64, r[3] as f64]));
                 return Some([a[0], a[1], b[0], b[1]]);
             }
-            let (c, z) = (sp.pos_in(snap, k, cur), sp.scale_of(sp.items[k].space) / sp.scale_of(cur));
-            let s = sp.items[k].size;
-            Some([c[0] - s[0] * z / 2.0, c[1] - s[1] * z / 2.0, c[0] + s[0] * z / 2.0, c[1] + s[1] * z / 2.0])
+            Some(estimate(k))
         };
         self.ink.frame(snap, view, theme, ui.sketch, &shown, &member_at, &mut items);
 
@@ -666,6 +679,24 @@ impl Board {
             tree_lines::paint(&mut lines, snap, sp, &drawn, &t.at, &theme.edge, zf, dpr);
         }
         self.suggestions = edge_hit::Lines { lines: suggestions, tolerance: theme.edge.hover * dpr };
+        // 提议框圈的位置不随视口变：成员往上爬到"所在空间是当前空间或展开的框"那一项（收起的框里的卡就是那个框），
+        // 画出来了用这一帧的矩形，没画（在屏外）按位置估。
+        let rect_of = |node: Id| {
+            let mut x = *sp.owner.get(&node)?;
+            for _ in 0..kb_layout::space::DEPTH {
+                if shown.spaces().chain(tree_spaces.iter().copied()).any(|s| s == sp.items[x].space) {
+                    break;
+                }
+                x = sp.spaces[sp.items[x].space].owner?;
+            }
+            if let Some(e) = &drawn[x] {
+                return Some(e.rect);
+            }
+            let w = estimate(x);
+            let (a, b) = (view.to_screen([w[0], w[1]]), view.to_screen([w[2], w[3]]));
+            Some([a[0] as f32, a[1] as f32, b[0] as f32, b[1] as f32])
+        };
+        proposal::paint(&mut lines, ui.proposals, rect_of, theme, dpr, &mut self.proposals);
         // 框底、连线压在卡片下面：卡画完才知道各占多大，所以后算、插在纸的后面。
         let mut back = bodies;
         back.append(&mut lines);

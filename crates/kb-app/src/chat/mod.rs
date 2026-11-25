@@ -14,7 +14,7 @@ use std::{
 
 use kb_ai::{SessionEvent, Status, TurnHandle};
 use kb_domain::{Id, Message, Session, Snapshot};
-use kb_scene::draw::Rect;
+use kb_scene::{draw::Rect, ui::Proposed};
 use kb_theme::Theme;
 use kb_ui::{Event, Output, Ui, UiState};
 
@@ -114,8 +114,8 @@ impl ChatPane {
         ops
     }
 
-    /// 一帧：画聊天栏，跑 egui 输入框之前先把 kb-ui 的部分画完。art 给嵌入白板的画面。
-    pub fn frame(&mut self, ui: &mut Ui, snap: &Arc<Snapshot>, theme: &Theme, win: [f32; 2], dpr: f32) -> Fields {
+    /// 一帧：画聊天栏，跑 egui 输入框之前先把 kb-ui 的部分画完。art 给嵌入白板的画面；proposals 是还没点的整理提议（App 上那一份），不在里面的就是点过了。
+    pub fn frame(&mut self, ui: &mut Ui, snap: &Arc<Snapshot>, theme: &Theme, win: [f32; 2], dpr: f32, proposals: &[Proposed]) -> Fields {
         // 只取嵌入白板的（区域、版本）（不复制整段消息文字）：art 闭包要在 view::draw 借走 self 时还能用。
         let refs: Vec<Option<(bool, Id, u64)>> = self
             .entries
@@ -137,7 +137,7 @@ impl ChatPane {
             Some(Some((false, comp, rev))) => previews.card(snap, theme, *comp, *rev, size, dpr),
             _ => None,
         };
-        let fields = view::draw(ui, self, theme, win, dpr, snap, &mut art);
+        let fields = view::draw(ui, self, theme, win, dpr, snap, proposals, &mut art);
         previews.sweep();
         self.previews = previews;
         fields
@@ -215,10 +215,8 @@ impl ChatPane {
                         self.latest.insert(i);
                     }
                 } else if id == view::id("list").part("accept") {
-                    // 待确认的确认按钮：发出去执行；按钮先亮起来（撤销后重开会话会再出现）。
-                    if let Some(Entry::Proposal { message, index, accepted: accepted @ false, .. }) = self.entries.get_mut(i) {
-                        *accepted = true;
-                        todo.push(Intent::Send(Request::Accept { message: *message, index: *index }));
+                    if let Some(Entry::Proposal { message, index, .. }) = self.entries.get(i) {
+                        todo.push(Intent::Send(Request::resolve((*message, *index), true)));
                     }
                 } else if let (true, Some(Entry::Canvas { region, .. })) = (id == view::id("list"), self.entries.get(i)) {
                     todo.push(Intent::Focus(*region));

@@ -32,6 +32,7 @@ use crate::{
     camera::Camera,
     crumbs::Crumbs,
     edge_bar::{self, EdgeBar},
+    proposal_bar::ProposalBar,
     chat::{ChatPane, Intent},
     edit::{self, Edit},
     ink_bar::{self, InkBar},
@@ -87,7 +88,7 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
         )
     });
     let close_at = close_after.map(|s| Instant::now() + Duration::from_secs_f64(s));
-    let mut app = App { feed, snap, folder, files, theme, space, proxy, close_at, ops, pending: 0, settle: None, live: None, pane: ChatPane { links, ..ChatPane::default() }, bar: Bar::default(), crumbs: Crumbs::default(), edges: EdgeBar::default(), ink: InkBar::default(), sketch: Sketcher::default() };
+    let mut app = App { feed, snap, folder, files, theme, space, proxy, close_at, ops, pending: 0, settle: None, live: None, pane: ChatPane { links, ..ChatPane::default() }, bar: Bar::default(), crumbs: Crumbs::default(), edges: EdgeBar::default(), props: ProposalBar::default(), proposals: Vec::new(), ink: InkBar::default(), sketch: Sketcher::default() };
     app.bar.notice = notice.map(|n| (n, Instant::now()));
     // 打开时读最近的会话、准备 AI（命令线程上做）。
     app.send(Request::Open(None));
@@ -120,6 +121,10 @@ struct App {
     /// 上一帧白板的当前空间：换了空间就退出聚焦（聚焦的临时位置是旧空间的坐标）。
     /// 建议关系线上的悬停按钮。
     edges: EdgeBar,
+    /// 提议按钮（和建议线的按钮同一份 kb-ui 状态，见 edges）。
+    props: ProposalBar,
+    /// 整理会话里还没点的提议：命令线程每次改完从库里读回来，白板的虚线框和聊天栏的按钮都读这一份。
+    proposals: Vec<kb_scene::ui::Proposed>,
     /// 左下角的手绘工具和正在画的一笔。
     ink: InkBar,
     sketch: Sketcher,
@@ -201,7 +206,10 @@ impl ApplicationHandler<Changed> for App {
             }
             Changed::Data | Changed::Ai => {}
             // 后台整理主动推来的会话列表：不是哪个请求的回复，不占 pending，也不换快照（数据变了 Changed::Data 会来）。
-            Changed::Applied(Reply::Sessions(list)) => self.pane.sessions = list,
+            Changed::Applied(Reply::Sessions(list, proposals)) => {
+                self.pane.sessions = list;
+                self.proposals = proposals;
+            }
             Changed::Applied(reply) => {
                 self.pending -= 1;
                 self.take_snap();
@@ -214,13 +222,17 @@ impl ApplicationHandler<Changed> for App {
                             e.title.clear();
                         }
                     }
-                    Reply::Opened { session, messages, sessions, ai } => self.pane.opened(session, &messages, sessions, ai),
+                    Reply::Opened { session, messages, sessions, ai, proposals } => {
+                        self.pane.opened(session, &messages, sessions, ai);
+                        self.proposals = proposals;
+                    }
+                    Reply::Proposals(list) => self.proposals = list,
                     Reply::Turn { session, turn, canvas } => self.pane.started(session, turn, canvas),
                     Reply::Ai(info) => self.pane.ai = info,
                     Reply::Found(q, hits) => self.bar.search.found(q, hits),
                     Reply::Canvas { region, rev, snap } => self.pane.previews.loaded(region, rev, snap),
                     Reply::Component { id, rev, comp } => self.pane.previews.loaded_card(id, rev, comp),
-                    Reply::Created(None) | Reply::Done | Reply::Sessions(_) => {}
+                    Reply::Created(None) | Reply::Done | Reply::Sessions(..) => {}
                 }
             }
         }
@@ -650,6 +662,7 @@ impl App {
                 editing: l.editing.as_ref().map(|e| e.inst),
                 focus: bar.view(),
                 sketch: self.sketch.live.as_ref(),
+                proposals: &self.proposals,
             };
             l.board.set_reduced_motion(reduced);
             let frame = l.board.frame(&self.snap, &l.view, &self.theme, &ui, now);
@@ -667,7 +680,7 @@ impl App {
             let mut st = std::mem::take(&mut pane.ui);
             st.set_reduced(reduced);
             let mut chat_ui = kb_ui::Ui::new(&self.theme, &mut st, &input, dpr, now);
-            let fields = pane.frame(&mut chat_ui, &self.snap, &self.theme, [l.view.size[0] as f32, l.view.size[1] as f32], dpr);
+            let fields = pane.frame(&mut chat_ui, &self.snap, &self.theme, [l.view.size[0] as f32, l.view.size[1] as f32], dpr, &self.proposals);
             let out = chat_ui.finish();
             pane.ui = st;
 
@@ -688,14 +701,6 @@ impl App {
             let crumb_out = crumb_ui.finish();
             self.crumbs.ui = cst;
 
-            // 建议线上的确认 / 拒绝：又一份 kb-ui 状态，按这一帧画出来的线放。
-            let mut est = std::mem::take(&mut self.edges.ui);
-            est.set_reduced(reduced);
-            let mut edge_ui = kb_ui::Ui::new(&self.theme, &mut est, &input, dpr, now);
-            self.edges.frame(&mut edge_ui, &self.theme, &l.board, free, dpr);
-            let edge_out = edge_ui.finish();
-            self.edges.ui = est;
-
             // 左下角的手绘工具：再一份 kb-ui 状态。
             let mut ist = std::mem::take(&mut self.ink.ui);
             ist.set_reduced(reduced);
@@ -703,6 +708,16 @@ impl App {
             self.ink.frame(&mut ink_ui, &self.theme, side, [l.view.size[0] as f32, l.view.size[1] as f32], dpr, &self.sketch);
             let ink_out = ink_ui.finish();
             self.ink.ui = ist;
+            // 建议线上的确认 / 拒绝：又一份 kb-ui 状态，按这一帧画出来的线放。
+            let mut est = std::mem::take(&mut self.edges.ui);
+            est.set_reduced(reduced);
+            let mut edge_ui = kb_ui::Ui::new(&self.theme, &mut est, &input, dpr, now);
+            self.edges.frame(&mut edge_ui, &self.theme, &l.board, free, dpr);
+            // 提议框的确认 / 拒绝也画在这一份里；不摆在聊天栏、工具条、顶栏上。
+            self.props.frame(&mut edge_ui, &self.theme, &l.board, dpr, side, &[&bar.hits, &self.crumbs.hits, &self.ink.hit], &mut self.edges.hits);
+            let edge_out = edge_ui.finish();
+            self.edges.ui = est;
+
             let mut new_card = None;
             match self.ink.handle(&ink_out.events, &self.theme, &self.sketch) {
                 // 新建卡片：放在白板露出来的部分（聊天栏右边）的正中间。
@@ -746,6 +761,9 @@ impl App {
                     ops.send(Request::Restate { from: s.from, to: s.to, ty: s.ty, confirm });
                     self.pending += 1;
                 }
+            }
+            if let Some((key, accept)) = self.props.handle(&edge_out.events) {
+                self.send(Request::resolve(key, accept));
             }
             (out, send_key, bar_out, new_card, crumb_out)
         };

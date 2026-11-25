@@ -90,6 +90,18 @@ pub struct Frame {
     /// 收起的样子：stack = B 叠纸（默认），name = A 只有名字和数量。
     pub collapsed: Collapsed,
     pub stack: FrameStack,
+    /// 待确认的新主题在白板上圈成员的淡虚线框（[frame.proposal]）。
+    pub proposal: FrameProposal,
+}
+
+/// 提议的虚线框：线（stroke，dash 是 [实, 空]）、圆角，pad 是离成员外沿多远（屏幕像素）。
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FrameProposal {
+    pub stroke: FrameStroke,
+    pub dash: [f32; 2],
+    pub radius: f32,
+    pub pad: f32,
 }
 
 /// 名字的位置（屏幕像素）：pad = [离框左边多远, 离线多远]。展开的框名字在上边线外面，写不下的纸叠名字在纸的下边外面。

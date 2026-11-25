@@ -15,8 +15,8 @@ pub struct EdgeBar {
     pub ui: UiState,
     /// 正在给哪条线出按钮。鼠标移到按钮上时线可能已经不在容差里，所以记住它。
     shown: Option<Suggestion>,
-    /// 上一帧按钮底占的地方：落在这里的鼠标不给白板。
-    hit: Option<Rect>,
+    /// 上一帧按钮占的地方（含提议框的按钮，proposal_bar.rs 往里加）：落在这里的鼠标不给白板。
+    pub hits: Vec<Rect>,
 }
 
 fn id(name: &str) -> UiId {
@@ -26,7 +26,7 @@ fn id(name: &str) -> UiId {
 impl EdgeBar {
     pub fn over(&self, p: [f64; 2]) -> bool {
         let p = [p[0] as f32, p[1] as f32];
-        self.hit.is_some_and(|r| p[0] >= r[0] && p[0] < r[2] && p[1] >= r[1] && p[1] < r[3])
+        self.hits.iter().any(|r| p[0] >= r[0] && p[0] < r[2] && p[1] >= r[1] && p[1] < r[3])
     }
 
     /// cursor：已经排除了聊天栏、工具条、拖动中的鼠标位置。停在卡上时不出按钮（卡优先）。
@@ -35,7 +35,7 @@ impl EdgeBar {
         if !on_buttons {
             self.shown = cursor.filter(|p| board.top(*p).is_none()).and_then(|p| board.suggestion_at(p)).cloned();
         }
-        self.hit = None;
+        self.hits.clear();
         let Some(s) = &self.shown else { return };
         let btn = ui.size("edge_button").map(|v| v * d);
         let pad = theme.ui_style("edge_actions", &[]).padding * d;
@@ -47,7 +47,7 @@ impl EdgeBar {
         let no = [ok[2] + pad, ok[1], ok[2] + pad + btn[0], ok[3]];
         ui.icon_button_as(id("confirm"), ok, Icon::Check, "edge_button", Flags::default());
         ui.icon_button_as(id("reject"), no, Icon::Close, "edge_button", Flags::default());
-        self.hit = Some(back);
+        self.hits.push(back);
     }
 
     /// 这一帧的控件事件 → 意图。点过的线不再出按钮（等快照更新后它要么变实线、要么消失）。
@@ -60,7 +60,7 @@ impl EdgeBar {
         });
         if it.is_some() {
             self.shown = None;
-            self.hit = None;
+            self.hits.clear();
         }
         it
     }

@@ -24,7 +24,7 @@ pub struct Fields {
 }
 
 /// 画整个聊天栏。返回 egui 输入框的位置；pane.hits 记下这一帧聊天栏占的地方（这些地方的鼠标不给白板）。
-pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f32, snap: &kb_domain::Snapshot, art: &mut dyn FnMut(usize, [f32; 2]) -> Option<std::sync::Arc<Vec<kb_scene::draw::Prim>>>) -> Fields {
+pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f32, snap: &kb_domain::Snapshot, proposals: &[kb_scene::ui::Proposed], art: &mut dyn FnMut(usize, [f32; 2]) -> Option<std::sync::Arc<Vec<kb_scene::draw::Prim>>>) -> Fields {
     let part = |n: &str| theme.ui_style(n, &[]);
     let chat = part("chat");
     let side = [0.0, 0.0, chat.size[0] * d, win[1]];
@@ -101,7 +101,7 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
                 Entry::Faint(t) => ChatItem::Faint(t),
                 Entry::Canvas { rev, .. } => ChatItem::Canvas { mark: l, stale: *rev < snap.rev, latest: latest.contains(&i) },
                 Entry::Component { kind, .. } => ChatItem::Component { height: theme.component_style(kind, "").size[1] },
-                Entry::Proposal { label, accepted, .. } => ChatItem::Proposal { text: label, done: *accepted },
+                Entry::Proposal { message, index, label } => ChatItem::Proposal { text: label, done: !proposals.iter().any(|p| p.key == (*message, *index)) },
             })
             .collect();
         // 预览面板先摆：它在最上层，点它时不该落到下面的链接上。

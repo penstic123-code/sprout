@@ -24,6 +24,7 @@ pub mod painter;
 pub mod paper;
 pub mod path;
 pub mod pencil;
+pub mod proposal;
 pub mod route;
 pub mod sheet;
 pub mod skins;

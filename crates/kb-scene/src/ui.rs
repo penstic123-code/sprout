@@ -20,6 +20,15 @@ pub struct Ui<'a> {
     pub focus: Option<&'a Focus>,
     /// 手绘：正在画的那一笔（抬笔前只在这里）。
     pub sketch: Option<&'a Sketch>,
+    /// 待确认的新主题（整理的 propose_topic）：白板在成员外面圈一个淡虚线框。
+    pub proposals: &'a [Proposed],
+}
+
+/// 一条待确认的整理提议：`key` 是（消息 id，第几块），白板回报框的位置时原样带回；`members` 是要圈的卡（没有就不圈）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct Proposed {
+    pub key: (Id, usize),
+    pub members: Vec<Id>,
 }
 
 /// 聚焦、树状图的临时位置：实例 id → 当前空间的坐标。只在内存里，不写库；退出就回到快照里的位置。

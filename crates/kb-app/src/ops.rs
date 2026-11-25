@@ -9,6 +9,7 @@ use std::{path::PathBuf, sync::{Arc, atomic::{AtomicBool, Ordering}, mpsc}, thre
 use kb_ai::TurnHandle;
 use kb_command::{Ctx, Engine};
 use kb_domain::{Actor, Id, Message, Session, Snapshot};
+use kb_scene::ui::Proposed;
 use serde_json::{json, Value};
 
 use crate::ai::{Ai, AiInfo};
@@ -57,17 +58,28 @@ pub enum Request {
     Restate { from: Id, to: Id, ty: String, confirm: bool },
     /// 确认整理留下的一条待确认（消息 id、第几块），记成一次撤销动作。
     Accept { message: Id, index: usize },
+    /// 拒绝整理留下的一条待确认（同 Accept 的参数）。
+    Decline { message: Id, index: usize },
     /// 关窗口时 Ops 的 drop 发的：命令线程退出（不回复）。
     Quit,
+}
+
+impl Request {
+    /// 确认（`accept`）或拒绝整理留下的一条待确认（消息 id、第几块）：聊天栏的按钮和白板的虚线框都发这个。
+    pub fn resolve((message, index): (Id, usize), accept: bool) -> Request {
+        if accept { Request::Accept { message, index } } else { Request::Decline { message, index } }
+    }
 }
 
 pub enum Reply {
     /// 新卡片的实例 id（失败为 None）。
     Created(Option<Id>),
     Done,
-    Opened { session: Option<Session>, messages: Vec<Message>, sessions: Vec<Session>, ai: AiInfo },
-    /// 会话列表变了（后台整理跑完时主动推来的，不是哪个请求的回复，所以不占 pending）。
-    Sessions(Vec<Session>),
+    Opened { session: Option<Session>, messages: Vec<Message>, sessions: Vec<Session>, ai: AiInfo, proposals: Vec<Proposed> },
+    /// 会话列表和待确认的提议变了（后台整理跑完时主动推来的，不是哪个请求的回复，所以不占 pending）。
+    Sessions(Vec<Session>, Vec<Proposed>),
+    /// 确认、拒绝、撤销、重做之后从库里重读的待确认提议（整理会话里还没点的）。
+    Proposals(Vec<Proposed>),
     /// 一轮开始了：界面每帧从 turn.events 取事件（不阻塞）。
     Turn { session: Session, turn: TurnHandle, canvas: Option<Id> },
     Ai(AiInfo),
@@ -157,12 +169,18 @@ impl Worker {
             }
             Request::Create { pos, here } => return Reply::Created(self.create(&snap, pos, here)),
             Request::Patch { node, title, body } => self.patch(node, title, body),
-            Request::Undo => self.undo(),
-            Request::Redo => self.redo(),
+            Request::Undo => {
+                self.undo();
+                return Reply::Proposals(self.ai.proposals());
+            }
+            Request::Redo => {
+                self.redo();
+                return Reply::Proposals(self.ai.proposals());
+            }
             Request::Record(ops) => self.record(ops),
             Request::Open(id) => {
                 let (session, messages) = self.ai.open(id);
-                return Reply::Opened { session, messages, sessions: self.ai.sessions(), ai: self.ai.info() };
+                return Reply::Opened { session, messages, sessions: self.ai.sessions(), ai: self.ai.info(), proposals: self.ai.proposals() };
             }
             Request::Say { session, canvas, text } => match self.ai.say(session, canvas, text) {
                 Ok((session, turn)) => return Reply::Turn { session, turn, canvas },
@@ -174,7 +192,7 @@ impl Worker {
             Request::SetOrganize(t) => return Reply::Ai(self.ai.set_organize(&t)),
             Request::Organized(ops) => {
                 self.record(ops);
-                return Reply::Sessions(self.ai.sessions());
+                return Reply::Sessions(self.ai.sessions(), self.ai.proposals());
             }
             Request::Search(q) => return Reply::Found(q.clone(), self.search(&q)),
             Request::Arrange { space, region, pinned, spacing } => self.arrange(&snap, space, region, &pinned, spacing),
@@ -190,6 +208,11 @@ impl Worker {
             }
             Request::Accept { message, index } => {
                 self.act("accept", json!({ "message": message, "index": index }));
+                return Reply::Proposals(self.ai.proposals());
+            }
+            Request::Decline { message, index } => {
+                self.act("decline", json!({ "message": message, "index": index }));
+                return Reply::Proposals(self.ai.proposals());
             }
             Request::Quit => {}
         }
