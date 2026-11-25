@@ -21,6 +21,7 @@ Knowledge Engine：左边 AI 聊天，右边空间白板知识库。读者：AI 
 | 手动弯线：把手、存法（布局表 bend）、弦上的坐标规则 | [design/line-bend.md](design/line-bend.md) |
 | 画布对象：框的样式和背景（含无背景）、自由文字、照片、音视频 | [design/canvas-objects.md](design/canvas-objects.md) |
 | 嵌套空间和枢纽 | [design/space.md](design/space.md)；施工方案 [design/space-build.md](design/space-build.md) |
+| 递归展开：框够大就一层层摊开、屏幕上卡数上限、连线换代表和绕开纸叠 | [design/recursive-expand.md](design/recursive-expand.md) |
 | 侧边导航和编辑页 | [design/editor.md](design/editor.md) |
 | 闪卡复习：记忆曲线、复习记录、写回进度 | [design/recall.md](design/recall.md) |
 | 阅读和摘录：PDF、EPUB 阅读页，摘录卡的出处和回跳；导入见 inbox.md | [design/reading.md](design/reading.md) |
