@@ -1,0 +1,4 @@
+cup.png
+来源：程序画的，不取任何外部图片。生成脚本 scripts/gen-demo-cup.py（Pillow + numpy，固定随机种子，重跑出同一张图）。
+纸面纹理用的是仓库里已有的 assets/texture/paper-fiber.png（ambientCG "Paper 001"，CC0 1.0，见 assets/texture/SOURCE.txt）。
+用法：kb-app 的 demo.rs 把它写进演示库的 notes/（演示笔记"手冲器具"写着 ![咖啡](cup.png)）；纸卡截图（--paper-shots）的"咖啡喝起来"卡也用它。

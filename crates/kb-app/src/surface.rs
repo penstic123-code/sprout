@@ -1,7 +1,10 @@
 //! 窗口的画布：一个 wgpu 设备、一个 surface。vello 画到中间纹理，再拷到 surface 上屏
 //! （vello 要写存储纹理，surface 格式一般不支持）。egui 的输入框最后叠在最上面。来自实验 8.1。
 
-use std::sync::Arc;
+use std::{
+    path::PathBuf,
+    sync::{Arc, OnceLock},
+};
 
 use kb_render::Renderer;
 use kb_scene::DrawList;
@@ -9,6 +12,10 @@ use vello::util::{RenderContext, RenderSurface};
 use winit::window::Window;
 
 use crate::egui_layer::EguiFrame;
+
+/// 窗口里位图（卡片上的图）相对的知识库文件夹：main 打开知识库后设一次——一个进程只开一个库、一个窗口。
+/// 没设（假数据）就不画位图，图位只有占位。
+pub static IMAGES: OnceLock<PathBuf> = OnceLock::new();
 
 pub struct Surface {
     cx: RenderContext,
@@ -21,9 +28,13 @@ impl Surface {
     pub fn new(window: Arc<Window>) -> Self {
         let mut cx = RenderContext { instance: kb_render::device::instance(), devices: Vec::new() };
         let size = window.inner_size();
-        let surface = pollster::block_on(cx.create_surface(window, size.width.max(1), size.height.max(1), wgpu::PresentMode::AutoVsync))
+        let surface = pollster::block_on(cx.create_surface(window.clone(), size.width.max(1), size.height.max(1), wgpu::PresentMode::AutoVsync))
             .expect("创建 surface 失败");
-        let renderer = Renderer::new(&cx.devices[surface.dev_id].device);
+        let mut renderer = Renderer::new(&cx.devices[surface.dev_id].device);
+        if let Some(root) = IMAGES.get() {
+            // 后台解好一张图就叫窗口重画一帧换上（winit 的 request_redraw 可以在别的线程上调）。
+            renderer.set_images(root.clone(), move || window.request_redraw());
+        }
         let egui = egui_wgpu::Renderer::new(&cx.devices[surface.dev_id].device, surface.format, Default::default());
         Self { cx, surface, renderer, egui }
     }

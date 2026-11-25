@@ -43,6 +43,11 @@ impl<'a> Shooter<'a> {
         v
     }
 
+    /// 位图从 root 读（src 相对它）；不设就只有占位。
+    pub fn images(&mut self, root: std::path::PathBuf) {
+        self.renderer.set_images(root, || {});
+    }
+
     /// 画一帧存盘，用给定的快照（不是 self.snap）：P6 截图要在演示库上改出草稿、确认的混合。
     pub fn shoot_with(&mut self, name: &str, snap: &Arc<Snapshot>, theme: &Theme, steps: &[(Viewport, Ui, f64)]) {
         let mut board = Board::new(theme, steps[0].0.zoom, crate::vault::default_space());
@@ -65,6 +70,10 @@ impl<'a> Shooter<'a> {
         let tex = readback::target(&self.device, w, h, wgpu::TextureFormat::Rgba8Unorm);
         let target = tex.create_view(&Default::default());
         self.renderer.render(&self.device, &self.queue, list, &target, [w, h]);
+        // 位图在后台解：截图不能停在占位上，等解完再画一遍。
+        if self.renderer.wait_images() {
+            self.renderer.render(&self.device, &self.queue, list, &target, [w, h]);
+        }
         let px = readback::read(&self.device, &self.queue, &tex);
         readback::save_png(&self.dir.join(format!("{name}.png")), w, h, &px);
         println!("{name}");

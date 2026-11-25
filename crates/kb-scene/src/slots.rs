@@ -43,7 +43,7 @@ fn has(c: &Content, part: Part) -> bool {
     match part {
         Part::Title => !c.title.is_empty(),
         Part::Sub => !c.sub.is_empty(),
-        Part::Image => c.image,
+        Part::Image => c.image.is_some(),
         Part::Items => !c.items.is_empty(),
         Part::Formula => !c.formula.is_empty(),
         Part::Body => !c.body.is_empty(),
@@ -85,7 +85,7 @@ fn slot(p: &mut Painter, part: Part, s: &NodeStyle, c: &Content, b: Room, al: Al
             text(p, &c.formula, &ts, b, al)
         }
         Part::Items => items(p, s, c, b, al),
-        Part::Image => image(p, s, b, al),
+        Part::Image => image(p, s, c, b, al),
         Part::Tag => 0.0,
     }
 }
@@ -118,15 +118,19 @@ fn items(p: &mut Painter, s: &NodeStyle, c: &Content, mut b: Room, al: Align) ->
     n as f32 * lh
 }
 
-/// 图片槽：图是这张卡的主体，铺满内容区的宽（卡片内边距就是冲印照片的白边）。真图（位图）归图片包；
-/// 现在没有图时是一块 fill2 的空图位——没有画就留白，不拿图标顶替。
-fn image(p: &mut Painter, s: &NodeStyle, b: Room, al: Align) -> f32 {
+/// 图片槽：图是这张卡的主体，铺满内容区的宽（卡片内边距就是冲印照片的白边）。先铺一块 fill2 的图位：
+/// 图在后台解码，解好之前、文件不在时看到的就是它——没有画就留白，不拿图标顶替。远景不到这里（slot 里 detail 为假就不画）。
+fn image(p: &mut Painter, s: &NodeStyle, c: &Content, b: Room, al: Align) -> f32 {
     let h = b.h.min(b.w * 0.62);
     if h < s.padding * p.k {
         return 0.0;
     }
     let x = if al == Align::Center { b.x - b.w / 2.0 } else { b.x };
-    p.fill(&path::rect([x, b.y, x + b.w, b.y + h], 0.0), s.fill2, kb_theme::FillMode::Solid, [0.0, 0.0]);
+    let rect = [x, b.y, x + b.w, b.y + h];
+    p.fill(&path::rect(rect, 0.0), s.fill2, kb_theme::FillMode::Solid, [0.0, 0.0]);
+    if let Some(Some(src)) = &c.image {
+        p.image(rect, src);
+    }
     h
 }
 

@@ -9,7 +9,8 @@ pub struct Content {
     pub sub: String,
     pub body: String,
     pub items: Vec<(String, bool)>,
-    pub image: bool,
+    /// 有图片行就是 Some；里面是知识库里的相对路径（kb_domain::image::path），网址这类不在库里的是 None，只留图位。
+    pub image: Option<Option<String>>,
     pub source: String,
     pub formula: String,
     pub count: String,
@@ -25,7 +26,7 @@ impl Content {
             sub: String::new(),
             body: String::new(),
             items: Vec::new(),
-            image: false,
+            image: None,
             source: String::new(),
             formula: String::new(),
             count: if children > 0 { format!("{children} 张卡") } else { String::new() },
@@ -40,8 +41,8 @@ impl Content {
                 c.items.push((item.to_string(), true));
             } else if t.len() > 4 && t.starts_with("$$") && t.ends_with("$$") {
                 c.formula = t[2..t.len() - 2].trim().to_string();
-            } else if t.starts_with("![") {
-                c.image = true;
+            } else if let Some(target) = kb_domain::image::target(t) {
+                c.image = Some(kb_domain::image::path(target));
             } else if let Some(src) = t.strip_prefix("— ").or_else(|| t.strip_prefix("-- ")) {
                 c.source = src.to_string();
             } else if c.sub.is_empty() && rest.is_empty() && t.len() > 2 && t.starts_with('*') && t.ends_with('*') && !t.starts_with("**") {

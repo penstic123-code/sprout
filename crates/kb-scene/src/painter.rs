@@ -6,7 +6,7 @@ use kb_theme::{Doodles, FillMode, Pencil, Rgba, TextStyle};
 
 use crate::{
     doodle,
-    draw::{Align, Color, Paint, Point, Prim, Text, Tile},
+    draw::{Align, Color, Fit, Paint, Point, Prim, Rect, Text, Tile},
     measure,
     path::Contour,
     pencil::Pen,
@@ -81,6 +81,14 @@ impl Painter<'_> {
     }
 
     /// 几何线（[pencil] 那组，干净）。width 是屏幕像素，dash 是尺寸单位。
+    /// 位图铺满 rect（多出的裁掉），跟着整体透明度。src 是知识库里的相对路径。
+    pub fn image(&mut self, rect: Rect, src: &str) {
+        if self.dry || self.opacity <= 0.0 {
+            return;
+        }
+        self.out.push(Prim::Image { rect, src: src.into(), fit: Fit::Cover, alpha: self.opacity });
+    }
+
     pub fn line(&mut self, c: &Contour, color: Rgba, width: f32, dash: [f32; 2], sub: u32) {
         if self.dry {
             return;

@@ -5,6 +5,7 @@ pub mod change;
 pub mod chat;
 pub mod component;
 pub mod id;
+pub mod image;
 pub mod instance;
 pub mod link;
 pub mod node;

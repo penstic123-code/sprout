@@ -168,7 +168,7 @@ pub fn seed(engine: &Engine) {
 }
 
 /// 演示库的版本：改了演示内容（比如笔记状态）就加一。
-const VERSION: u32 = 4;
+const VERSION: u32 = 5;
 const MARK: &str = ".kb/demo-version";
 
 /// 默认演示库如果是旧版本生成的（没有版本标记，或版本不对），连笔记带派生数据全清掉重新生成。
@@ -182,6 +182,17 @@ pub fn reset_if_stale(folder: &std::path::Path) {
     for e in entries.flatten().filter(|e| e.file_name() != "settings.toml") {
         let p = e.path();
         let _ = if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
+    }
+}
+
+/// 演示笔记里用到的图（出处见 assets/demo/SOURCE.txt），放进笔记文件夹：`![](cup.png)` 按笔记所在的文件夹找。
+const IMAGES: &[(&str, &[u8])] = &[("cup.png", include_bytes!("../../../assets/demo/cup.png"))];
+
+pub fn images(folder: &std::path::Path) {
+    let notes = folder.join(kb_domain::note::NOTES_DIR);
+    std::fs::create_dir_all(&notes).expect("建笔记文件夹");
+    for (name, bytes) in IMAGES {
+        std::fs::write(notes.join(name), bytes).expect("写演示图片");
     }
 }
 

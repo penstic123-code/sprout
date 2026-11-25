@@ -83,6 +83,7 @@ fn main() {
     } else {
         let folder: std::path::PathBuf = folder.unwrap_or_else(vault::default_folder);
         let (v, engine) = vault::open(&folder);
+        surface::IMAGES.set(folder.clone()).expect("只在这里设一次");
         // 离屏的（--bench 和各种 --*shots）不挂检索：不下载模型、不补算向量。名单不再逐个列，新加截图开关不用改这里。
         if !args.iter().any(|a| a == "--bench" || a.ends_with("shots")) {
             vault::attach_retrieval(&v, &folder);
