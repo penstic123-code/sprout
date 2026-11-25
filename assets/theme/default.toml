@@ -850,13 +850,13 @@ opacity = 1
 scale   = 1
 
 # ---- 聊天栏（P4 包 ①）----
-# 侧栏：size[0] 是展开时的宽度；padding 是内容离左右边的距离。
+# 侧栏：size[0] 是展开时的宽度；padding 是内容离左右边的距离；stroke 是贴着白板的那道细竖线（只画右边）。
 [ui.chat]
 size    = [380, 0]
 radius  = 0
 padding = "$s5"
 fill    = "$desk"
-stroke  = { color = "$clear", width = 0 }
+stroke  = { color = "$hair", width = "$w_hair", sides = "right" }
 opacity = 1
 scale   = 1
 # 顶上一行：size[1] 是行高；title 是会话标题。
@@ -881,7 +881,7 @@ tag     = { size = "$u_ctrl", weight = 400, color = "$ink", opacity = 1, line_he
 # 粗体只加字重，不压荧光笔（透明 = 没有）。
 accent  = "$clear"
 opacity = 1
-# 用户的话：一张右对齐的小纸条（无描边、无影）：size[0] 是最大宽度。
+# 用户的话：一张右对齐的小纸条，只有纸外缘（edge）、不加影子：size[0] 是最大宽度。
 [ui.chat_bubble]
 size    = [260, 0]
 radius  = "$r_paper"
@@ -1124,7 +1124,7 @@ ease = "out_cubic"
 size    = [56, 172]
 padding = "$s2"
 fill    = "$desk"
-stroke  = { color = "$hair", width = "$w_hair" }
+stroke  = { color = "$hair", width = "$w_hair", sides = "right" }
 shadow = "$sh_none"
 opacity = 1
 scale   = 1
