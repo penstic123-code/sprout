@@ -27,10 +27,10 @@ pub fn run(s: &mut Shooter, theme: &Theme) {
     let feed = vault.feed();
     let settings = Settings::load(None).expect("默认设置");
     let fake = |p: Box<dyn ModelProvider>| Chat::new(engine.clone(), Arc::from(p), &settings).expect("会话循环");
-    let ai = AiInfo { model: settings.claude.model.clone(), choices: settings.claude.choices.clone(), fake: true, ..AiInfo::default() };
+    let ai = AiInfo { model: settings.claude.task.chat.model.clone(), routine: settings.claude.task.routine.model.clone(), choices: settings.claude.conn.choices.clone(), fake: true, ..AiInfo::default() };
 
     // 一轮之后：假模型建两张卡、连线、嵌入白板。
-    let chat = Arc::new(fake(providers::make("fake", &settings).expect("假模型")));
+    let chat = Arc::new(fake(providers::make("fake", &settings, kb_ai::Task::Chat).expect("假模型")));
     let session = chat.new_session("神经网络怎么学习").expect("建会话");
     let mut done = ChatPane { ai: ai.clone(), ..ChatPane::default() };
     done.session = Some(kb_domain::Session { id: session, title: "神经网络怎么学习".into() });
@@ -50,7 +50,8 @@ pub fn run(s: &mut Shooter, theme: &Theme) {
 
     // 每日整理：放几张草稿，跑一次整理（没有密钥时用的假整理模型），"整理"会话进会话列表，打开能看到摘要。
     crate::demo::drafts(&engine, &["随手记一", "随手记二", "随手记三"]);
-    kb_ai::organize(engine.clone(), Arc::from(providers::make("fake-organize", &settings).expect("整理假模型")), &settings, &std::sync::atomic::AtomicBool::new(false)).expect("整理");
+    let fake_organize = || Arc::from(providers::make("fake-organize", &settings, kb_ai::Task::Routine).expect("整理假模型"));
+    kb_ai::organize(engine.clone(), fake_organize(), fake_organize(), &settings, &std::sync::atomic::AtomicBool::new(false)).expect("整理");
     let sessions = engine.store().sessions().expect("会话");
     let organized = sessions.iter().find(|s| s.title == kb_ai::SESSION_TITLE).cloned().expect("整理会话");
     let messages = engine.store().messages(organized.id).expect("消息");

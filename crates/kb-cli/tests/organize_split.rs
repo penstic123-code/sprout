@@ -23,7 +23,8 @@ struct Run {
 /// tag：临时库的名字（测试并行跑，不能同名）。建一个草稿主题，收下 `clusters` 里每一簇卡（簇内两两确认相连、簇间不连），整理一次。
 fn organize_topic(tag: &str, clusters: &[usize]) -> Run {
     let dir = common::temp(tag);
-    let engine = Arc::new(Engine::new(Arc::new(Vault::open(&dir).unwrap()), kb_command::Settings::load(None).unwrap()));
+    let vault = Arc::new(Vault::open(&dir).unwrap());
+    let engine = Arc::new(Engine::new(vault.clone(), kb_command::Settings::load(None).unwrap()));
     let user = Ctx::new(Actor::User);
     let mut all = Vec::new();
     for (h, n) in clusters.iter().enumerate() {
@@ -37,7 +38,9 @@ fn organize_topic(tag: &str, clusters: &[usize]) -> Run {
     }
     let topic = engine.exec("propose_topic", json!({ "title": "大主题", "summary": "太大", "members": all }), &user).unwrap()["id"].as_str().unwrap().parse().unwrap();
     let settings = Settings::load(Some(&dir)).unwrap();
-    organize(engine.clone(), Arc::new(FakeOrganize), &settings, &std::sync::atomic::AtomicBool::new(false)).unwrap();
+    organize(engine.clone(), Arc::new(FakeOrganize), Arc::new(FakeOrganize), &settings, &std::sync::atomic::AtomicBool::new(false)).unwrap();
+    // 没有草稿，只可能有第二步：用量（有就）记成 hard。
+    assert!(vault.usage(1).unwrap().iter().all(|u| u.task == "hard"));
     let s = engine.store().sessions().unwrap().into_iter().find(|s| s.title == SESSION_TITLE).unwrap();
     // 没有提议时整理不往会话里写，没有最后一条消息。
     let last = engine.store().messages(s.id).unwrap().pop();
@@ -92,7 +95,7 @@ fn declined_proposal_is_not_proposed_again_and_undo_restores_it() {
     // 拒绝没有改任何卡；再整理，同样的提议不再出现。
     assert!(r.engine.exec("accept", json!({ "message": r.message, "index": r.held[0].0 }), &user).is_err());
     let settings = Settings::load(Some(&r.dir)).unwrap();
-    let again = organize(r.engine.clone(), Arc::new(FakeOrganize), &settings, &std::sync::atomic::AtomicBool::new(false)).unwrap();
+    let again = organize(r.engine.clone(), Arc::new(FakeOrganize), Arc::new(FakeOrganize), &settings, &std::sync::atomic::AtomicBool::new(false)).unwrap();
     assert_eq!(again.held, 0, "{}", again.summary);
     // 撤销拒绝：块回到待确认。
     for op in ops.iter().rev() {

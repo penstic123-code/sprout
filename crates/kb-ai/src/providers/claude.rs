@@ -21,33 +21,35 @@ use super::sse;
 use crate::{
     provider::{ModelError, ModelEvent, ModelProvider, Stop, ToolDef, TurnRequest},
     secret,
-    settings::ClaudeSettings,
+    settings::{ClaudeConn, TaskModel},
 };
 
 pub struct Claude {
-    cfg: ClaudeSettings,
+    conn: ClaudeConn,
+    /// 这一个实例负责的那种任务的模型和参数（每种任务一个实例）。
+    task: TaskModel,
     /// 两个缓存断点的 `cache_control`（`[ai.cache] ttl`）。
     cache: Value,
 }
 
 impl Claude {
-    pub fn new(cfg: ClaudeSettings, cache_ttl: String) -> Claude {
-        Claude { cfg, cache: json!({ "type": "ephemeral", "ttl": cache_ttl }) }
+    pub fn new(conn: ClaudeConn, task: TaskModel, cache_ttl: String) -> Claude {
+        Claude { conn, task, cache: json!({ "type": "ephemeral", "ttl": cache_ttl }) }
     }
 
     pub(crate) fn body(&self, req: &TurnRequest) -> Value {
         let mut b = json!({
-            "model": self.cfg.model,
-            "max_tokens": self.cfg.max_output_tokens,
+            "model": self.task.model,
+            "max_tokens": self.task.max_output_tokens,
             "stream": true,
             "cache_control": self.cache,
             "system": [{ "type": "text", "text": req.system, "cache_control": self.cache }],
             "tools": req.tools.iter().map(tool).collect::<Vec<_>>(),
             "messages": messages(&req.history),
             "thinking": { "type": "adaptive" },
-            "output_config": { "effort": self.cfg.effort },
+            "output_config": { "effort": self.task.effort },
         });
-        if self.cfg.fallbacks {
+        if self.task.fallbacks {
             b["fallbacks"] = json!("default");
         }
         b
@@ -213,18 +215,18 @@ impl Claude {
 
     async fn run(&self, key: &str, req: &TurnRequest, cancel: &AtomicBool, emit: &mut dyn FnMut(ModelEvent)) -> Result<Stop, ModelError> {
         let start = Instant::now();
-        let deadline = start + Duration::from_secs(self.cfg.timeout_secs);
-        let poll = Duration::from_secs(self.cfg.cancel_poll_secs);
+        let deadline = start + Duration::from_secs(self.conn.timeout_secs);
+        let poll = Duration::from_secs(self.conn.cancel_poll_secs);
         let client = reqwest::Client::builder().connect_timeout(Duration::from_secs(15)).build().map_err(net_error)?;
         let mut rq = client
-            .post(format!("{}/v1/messages", self.cfg.base_url.trim_end_matches('/')))
+            .post(format!("{}/v1/messages", self.conn.base_url.trim_end_matches('/')))
             .header("x-api-key", key)
-            .header("anthropic-version", &self.cfg.api_version)
+            .header("anthropic-version", &self.conn.api_version)
             .json(&self.body(req));
-        if self.cfg.fallbacks {
+        if self.task.fallbacks {
             rq = rq.header("anthropic-beta", "server-side-fallback-2026-07-01");
         }
-        let header_until = deadline.min(start + Duration::from_secs(self.cfg.header_wait_secs));
+        let header_until = deadline.min(start + Duration::from_secs(self.conn.header_wait_secs));
         let mut resp = wait(rq.send(), cancel, poll, header_until).await?.map_err(net_error)?;
         let status = resp.status();
         if !status.is_success() {
@@ -266,7 +268,7 @@ impl ModelProvider for Claude {
     }
 
     fn model(&self) -> &str {
-        &self.cfg.model
+        &self.task.model
     }
 
     fn stream(&self, req: &TurnRequest, cancel: &AtomicBool, emit: &mut dyn FnMut(ModelEvent)) -> Result<Stop, ModelError> {

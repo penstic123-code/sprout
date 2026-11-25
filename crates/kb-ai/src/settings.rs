@@ -31,19 +31,71 @@ pub struct CacheSettings {
     pub ttl: String,
 }
 
+/// Claude 的连接设置：三种任务共用（见 ai-defaults.toml `[model.claude]`）。
 #[derive(Clone, Debug, Deserialize)]
-pub struct ClaudeSettings {
-    pub model: String,
+pub struct ClaudeConn {
     /// 设置面板里可选的模型。
     pub choices: Vec<String>,
     pub base_url: String,
     pub api_version: String,
-    pub max_output_tokens: u32,
     pub timeout_secs: u64,
     pub header_wait_secs: u64,
     pub cancel_poll_secs: u64,
+}
+
+/// 一种任务用的模型和参数（design/tokens.md 第 5 节）。
+#[derive(Clone, Debug, Deserialize)]
+pub struct TaskModel {
+    pub model: String,
     pub effort: String,
+    pub max_output_tokens: u32,
     pub fallbacks: bool,
+}
+
+/// 任务只有三种，新的活归进其中之一，不新加种类。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Task {
+    /// 聊天。
+    Chat,
+    /// 会改结构的判断（整理第二步）。
+    Hard,
+    /// 例行的活（整理第一步、压缩、要点）。
+    Routine,
+}
+
+impl Task {
+    /// 用量表 `ai_usage.task` 里的名字，也是 settings.toml `[model.claude.task.<名>]` 的键。
+    pub fn name(self) -> &'static str {
+        match self {
+            Task::Chat => "chat",
+            Task::Hard => "hard",
+            Task::Routine => "routine",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct TaskModels {
+    pub chat: TaskModel,
+    pub hard: TaskModel,
+    pub routine: TaskModel,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct ClaudeSettings {
+    #[serde(flatten)]
+    pub conn: ClaudeConn,
+    pub task: TaskModels,
+}
+
+impl ClaudeSettings {
+    pub fn task(&self, task: Task) -> &TaskModel {
+        match task {
+            Task::Chat => &self.task.chat,
+            Task::Hard => &self.task.hard,
+            Task::Routine => &self.task.routine,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -150,9 +202,10 @@ impl Settings {
         Ok(Settings { ai: f.ai, claude: f.model.claude, organize: f.organize, pivot: f.pivot, usage: f.usage })
     }
 
-    /// 把选中的 Claude 模型写进知识库的 `settings.toml`（只改 `[model.claude] model` 这一项，其余原样保留；注释会丢）。
-    pub fn save_model(vault: &Path, model: &str) -> Result<(), String> {
-        kb_settings::set(vault, &["model", "claude", "model"], toml::Value::String(model.into()))
+    /// 把选中的 Claude 模型写进知识库的 `settings.toml`（只改 `[model.claude.task.<任务>] model` 这一项，其余原样保留；注释会丢）。
+    /// 界面只给聊天和例行活两个选择，`hard` 只在文件里改。
+    pub fn save_model(vault: &Path, task: Task, model: &str) -> Result<(), String> {
+        kb_settings::set(vault, &["model", "claude", "task", task.name(), "model"], toml::Value::String(model.into()))
     }
 
     /// 把每日整理的时刻（"HH:MM"，空 = 关）写进知识库的 `settings.toml`。设置的键名只在本文件里，界面不用知道。

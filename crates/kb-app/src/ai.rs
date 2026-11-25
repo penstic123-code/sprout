@@ -4,7 +4,7 @@
 
 use std::{path::PathBuf, sync::Arc};
 
-use kb_ai::{Chat, ModelProvider, Settings, TurnHandle, providers, secret};
+use kb_ai::{Chat, ModelProvider, Settings, Task, TurnHandle, providers, secret};
 
 use crate::settings::Settings as AppSettings;
 use kb_command::Engine;
@@ -14,7 +14,10 @@ use kb_scene::ui::Proposed;
 /// 界面要知道的 AI 状态（设置面板、角上的标记）。
 #[derive(Clone, Debug, Default)]
 pub struct AiInfo {
+    /// 聊天模型。
     pub model: String,
+    /// 例行活模型（整理第一步、压缩、要点）。
+    pub routine: String,
     pub choices: Vec<String>,
     /// 用的是假模型（没有密钥，或设置里写了 fake）。
     pub fake: bool,
@@ -35,16 +38,16 @@ pub fn organize_choices(current: &str) -> Vec<String> {
     v
 }
 
-/// 按设置和密钥造模型。没有密钥时 claude 换成假模型（不联网）；整理会话用会真的转正草稿的假模型。
+/// 按设置和密钥造这种任务用的模型。没有密钥时 claude 换成假模型（不联网）；整理会话（hard / routine）用会真的转正草稿的假模型。
 /// 返回（模型, 是不是假的）。
-pub fn make_provider(settings: &Settings, has_key: bool, for_organize: bool) -> Result<(Arc<dyn ModelProvider>, bool), String> {
+pub fn make_provider(settings: &Settings, has_key: bool, task: Task) -> Result<(Arc<dyn ModelProvider>, bool), String> {
     let fake = settings.ai.provider == "claude" && !has_key;
-    let name = match (fake, for_organize) {
+    let name = match (fake, task != Task::Chat) {
         (true, true) => "fake-organize",
         (true, false) => "fake",
         _ => settings.ai.provider.as_str(),
     };
-    let provider = providers::make(name, settings).ok_or_else(|| format!("没有这个模型接入：{name}"))?;
+    let provider = providers::make(name, settings, task).ok_or_else(|| format!("没有这个模型接入：{name}"))?;
     Ok((Arc::from(provider), fake || name.starts_with("fake")))
 }
 
@@ -104,14 +107,15 @@ impl Ai {
         });
         let key_tail = key.as_deref().map(|k| k.chars().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect());
         let built = self.reload().and_then(|s| {
-            let (provider, fake) = make_provider(&s.ai, key.is_some(), false)?;
+            let (provider, fake) = make_provider(&s.ai, key.is_some(), Task::Chat)?;
             let chat = Chat::new(self.engine.clone(), provider, &s.ai)?;
-            Ok((chat, fake, s.ai.claude.model.clone(), s.ai.claude.choices.clone(), s.ai.organize.time.clone()))
+            let c = &s.ai.claude;
+            Ok((chat, fake, c.task.chat.model.clone(), c.task.routine.model.clone(), c.conn.choices.clone(), s.ai.organize.time.clone()))
         });
         self.info = match built {
-            Ok((chat, fake, model, choices, organize)) => {
+            Ok((chat, fake, model, routine, choices, organize)) => {
                 self.chat = Some(Arc::new(chat));
-                AiInfo { model, choices, fake, key_tail, error: None, organize }
+                AiInfo { model, routine, choices, fake, key_tail, error: None, organize }
             }
             Err(e) => {
                 self.chat = None;
@@ -176,8 +180,9 @@ impl Ai {
         self.info()
     }
 
-    pub fn set_model(&mut self, model: &str) -> AiInfo {
-        if let Err(e) = Settings::save_model(&self.vault, model) {
+    /// 写某种任务的模型（界面只给 chat 和 routine）；写完整个重建，新模型下一句话起生效。
+    pub fn set_model(&mut self, task: Task, model: &str) -> AiInfo {
+        if let Err(e) = Settings::save_model(&self.vault, task, model) {
             eprintln!("存不了模型设置：{e}");
         }
         self.rebuild();

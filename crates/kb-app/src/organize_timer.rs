@@ -17,7 +17,7 @@ use std::{
 };
 
 use chrono::{Datelike, Local, Timelike};
-use kb_ai::secret;
+use kb_ai::{secret, Task};
 use kb_command::Engine;
 
 use crate::{ai::make_provider, settings::Settings};
@@ -93,6 +93,6 @@ impl Timer {
 /// 整理线程上：造模型、跑一轮，返回整轮的操作 id；失败打印原因返回 None。
 fn run(engine: Arc<Engine>, settings: &kb_ai::Settings, cancel: &AtomicBool) -> Option<Vec<String>> {
     let has_key = secret::get().ok().flatten().is_some();
-    let (provider, _) = make_provider(settings, has_key, true).inspect_err(|e| eprintln!("整理造不出模型：{e}")).ok()?;
-    kb_ai::organize(engine, provider, settings, cancel).inspect_err(|e| eprintln!("整理失败：{e}")).ok().map(|r| r.ops)
+    let make = |task| make_provider(settings, has_key, task).map(|(p, _)| p).inspect_err(|e| eprintln!("整理造不出模型：{e}")).ok();
+    kb_ai::organize(engine, make(Task::Routine)?, make(Task::Hard)?, settings, cancel).inspect_err(|e| eprintln!("整理失败：{e}")).ok().map(|r| r.ops)
 }

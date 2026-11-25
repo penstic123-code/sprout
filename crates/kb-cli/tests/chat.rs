@@ -111,7 +111,7 @@ fn request_prefix_only_grows() {
     ];
     let rec = Arc::new(Rec { inner: Fake::new(script), seen: Default::default() });
     let settings = Settings::load(Some(&dir)).unwrap();
-    let chat = Chat::with(engine.clone(), rec.clone(), settings.ai.clone(), "静态提示", "chat").unwrap();
+    let chat = Chat::with(engine.clone(), rec.clone(), settings.ai.clone(), "静态提示", kb_ai::Task::Chat).unwrap();
     let session = chat.new_session("前缀").unwrap();
     let no = AtomicBool::new(false);
     assert_eq!(chat.run(session, None, "建四张卡", &no, &mut |_| {}), Status::Finished);
@@ -135,7 +135,7 @@ fn request_prefix_only_grows() {
     // 窗口只留最近 4 条：挪过以后本轮之前的思考块去掉，本轮第一步的思考块在第二次请求里原样带回。
     let mut ai = settings.ai.clone();
     ai.history_messages = 4;
-    let short = Chat::with(engine.clone(), rec.clone(), ai, "静态提示", "chat").unwrap();
+    let short = Chat::with(engine.clone(), rec.clone(), ai, "静态提示", kb_ai::Task::Chat).unwrap();
     assert_eq!(short.run(session, Some(board), "建一张不摆的", &no, &mut |_| {}), Status::Finished);
     let seen = rec.seen.lock().unwrap().clone();
     let (a, b) = (&seen[6].1, &seen[7].1);

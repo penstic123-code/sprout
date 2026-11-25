@@ -25,7 +25,7 @@ use crate::{
     event::{SessionEvent, Status},
     instant_suggest,
     provider::{ModelError, ModelEvent, ModelProvider, Stop, ToolDef, TurnRequest},
-    settings::{AiSettings, Settings},
+    settings::{AiSettings, Settings, Task},
     tools,
 };
 
@@ -41,8 +41,8 @@ pub struct Chat {
     ai: AiSettings,
     tools: Vec<ToolDef>,
     system: String,
-    /// 用量表里记的活的种类（design/tokens.md 第 7 节）：聊天是 "chat"，整理是 "organize"。
-    task: &'static str,
+    /// 用量表里记的活的种类（design/tokens.md 第 7 节）：chat / hard / routine，和这个会话用的模型是同一种。
+    task: Task,
     /// 请求只带 seq 大于它的消息：聊天是 0（全部），整理设成这次整理开始前的最后一条（只带当天的）。
     since: u64,
     /// 这一轮记下的"待确认"（`ai.hold` 里的工具不执行，只记在这里，由调用方写进摘要）。
@@ -122,11 +122,11 @@ fn status_of(e: ModelError) -> Status {
 
 impl Chat {
     pub fn new(engine: Arc<Engine>, provider: Arc<dyn ModelProvider>, settings: &Settings) -> Result<Chat, String> {
-        Chat::with(engine, provider, settings.ai.clone(), SYSTEM_PROMPT, "chat")
+        Chat::with(engine, provider, settings.ai.clone(), SYSTEM_PROMPT, Task::Chat)
     }
 
     /// 换系统提示、换工具排除表和上限的会话（每日整理用）；其余循环完全一样。`task` 是用量表里的活的种类。
-    pub fn with(engine: Arc<Engine>, provider: Arc<dyn ModelProvider>, ai: AiSettings, system: &str, task: &'static str) -> Result<Chat, String> {
+    pub fn with(engine: Arc<Engine>, provider: Arc<dyn ModelProvider>, ai: AiSettings, system: &str, task: Task) -> Result<Chat, String> {
         let tools = tools::defs(&ai)?;
         let deny = ai.tools_exclude.iter().chain(&ai.hold).cloned().collect();
         Ok(Chat { engine, provider, ai, tools, system: system.into(), task, since: 0, held: Default::default(), deny })
@@ -242,7 +242,7 @@ impl Chat {
                 ModelEvent::Usage(t) => used = Some(t),
             });
             if let Some(tokens) = used {
-                let usage = Usage { session, task: self.task.into(), model: self.provider.model().into(), tokens };
+                let usage = Usage { session, task: self.task.name().into(), model: self.provider.model().into(), tokens };
                 // 用量丢了就丢了（ownership.md），不为它中断整轮。
                 if let Err(e) = self.engine.store().add_usage(usage) {
                     eprintln!("add_usage failed: {e}");

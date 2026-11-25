@@ -36,7 +36,7 @@ pub enum Request {
     /// 存 / 清 API 密钥（Windows 凭据管理器），换模型（写进知识库的 settings.toml）；之后 AI 按新设置重建。
     SetKey(String),
     ClearKey,
-    SetModel(String),
+    SetModel(kb_ai::Task, String),
     /// 每日整理的时刻（"HH:MM"，空 = 关），写进知识库的 settings.toml。
     SetOrganize(String),
     /// 搜索（混合检索，只读）：结果回 Found。
@@ -194,7 +194,7 @@ impl Worker {
             },
             Request::SetKey(key) => return Reply::Ai(self.ai.set_key(Some(&key))),
             Request::ClearKey => return Reply::Ai(self.ai.set_key(None)),
-            Request::SetModel(m) => return Reply::Ai(self.ai.set_model(&m)),
+            Request::SetModel(task, m) => return Reply::Ai(self.ai.set_model(task, &m)),
             Request::SetOrganize(t) => return Reply::Ai(self.ai.set_organize(&t)),
             Request::Search(q) => return Reply::Found(q.clone(), self.search(&q)),
             Request::Arrange { space, region, pinned, spacing } => self.arrange(&snap, space, region, &pinned, spacing),

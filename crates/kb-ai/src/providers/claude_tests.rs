@@ -59,12 +59,13 @@ fn serve(header_delay: u64, gap: u64, n: usize) -> String {
 }
 
 fn claude(url: String, timeout: u64, header_wait: u64, poll: u64) -> Claude {
-    let mut c = Settings::load(None).unwrap().claude;
+    let all = Settings::load(None).unwrap();
+    let (mut c, task) = (all.claude.conn.clone(), all.claude.task.chat.clone());
     c.base_url = url;
     c.timeout_secs = timeout;
     c.header_wait_secs = header_wait;
     c.cancel_poll_secs = poll;
-    Claude::new(c, Settings::load(None).unwrap().ai.cache.ttl)
+    Claude::new(c, task, all.ai.cache.ttl)
 }
 
 fn req() -> TurnRequest {

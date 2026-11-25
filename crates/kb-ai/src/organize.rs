@@ -17,7 +17,7 @@ use crate::{
     organize_agenda::{self, Pending},
     provider::ModelProvider,
     session::Chat,
-    settings::Settings,
+    settings::{Settings, Task},
 };
 
 const PROMPT: &str = include_str!("../../../assets/prompts/organize.md");
@@ -62,9 +62,10 @@ fn count(engine: &Engine, ops: &[String]) -> (usize, usize) {
     (confirmed, suggested)
 }
 
-/// 跑一次整理，阻塞到模型说完。两步都没有材料就不请模型，也不往会话里写（只返回报告里的一句）。
+/// 跑一次整理，阻塞到模型说完。第 ① 步用 `routine` 模型、第 ② 步用 `hard` 模型（design/tokens.md 第 5 节）。
+/// 两步都没有材料就不请模型，也不往会话里写（只返回报告里的一句）。
 /// `cancel` 置位（关窗口）就在当前这一步停下，不再开下一步；已写的改动都在操作日志里，照常返回。
-pub fn organize(engine: Arc<Engine>, provider: Arc<dyn ModelProvider>, settings: &Settings, cancel: &AtomicBool) -> Result<OrganizeReport, String> {
+pub fn organize(engine: Arc<Engine>, routine: Arc<dyn ModelProvider>, hard: Arc<dyn ModelProvider>, settings: &Settings, cancel: &AtomicBool) -> Result<OrganizeReport, String> {
     let s = &settings.organize;
     let mut ai = settings.ai.clone();
     ai.max_tool_calls = s.max_tool_calls;
@@ -78,12 +79,13 @@ pub fn organize(engine: Arc<Engine>, provider: Arc<dyn ModelProvider>, settings:
     let history = engine.store().messages(session).map_err(|e| e.to_string())?;
     let start = history.last().map_or(0, |m| m.seq);
     // 请求只带这次整理的消息：前几天的整理记录对今天没用（design/tokens.md 第 2 节"整理会话"）。
-    let chat = Chat::with(engine.clone(), provider, ai, PROMPT, "organize")?.since(start);
+    let connect = Chat::with(engine.clone(), routine, ai.clone(), PROMPT, Task::Routine)?.since(start);
+    let judge = Chat::with(engine.clone(), hard, ai, PROMPT, Task::Hard)?.since(start);
     let pending = Pending::from_blocks(history.iter().flat_map(|m| &m.blocks));
     let fresh: Vec<Id> = engine.store().snapshot().nodes.values().filter(|n| n.status == NodeStatus::Draft && n.kind != TOPIC_KIND).map(|n| n.id).collect();
 
     let mut ops = Vec::new();
-    let step = |text: &str, ops: &mut Vec<String>| {
+    let step = |chat: &Chat, text: &str, ops: &mut Vec<String>| {
         chat.run(session, None, text, cancel, &mut |e| {
             if let SessionEvent::Action(done) = e {
                 ops.extend(done);
@@ -92,19 +94,20 @@ pub fn organize(engine: Arc<Engine>, provider: Arc<dyn ModelProvider>, settings:
     };
     let (mut status, mut asked) = (Status::Finished, false);
     if !fresh.is_empty() {
-        (status, asked) = (step(KICKOFF, &mut ops), true);
+        (status, asked) = (step(&connect, KICKOFF, &mut ops), true);
     }
     if status == Status::Finished
         && let Some(text) = organize_agenda::build(&engine, &fresh, &pending, s, &settings.pivot)
     {
-        (status, asked) = (step(&text, &mut ops), true);
+        (status, asked) = (step(&judge, &text, &mut ops), true);
     }
     if !asked {
         return Ok(OrganizeReport { status, ops, confirmed: 0, suggested: 0, held: 0, summary: NOTHING.into() });
     }
-    let held = chat.take_held();
+    let mut held = connect.take_held();
+    held.extend(judge.take_held());
     if !held.is_empty() {
-        chat.append(session, &[(Role::Assistant, &held[..])], Actor::Ai)?;
+        judge.append(session, &[(Role::Assistant, &held[..])], Actor::Ai)?;
     }
     let messages = engine.store().messages(session).map_err(|e| e.to_string())?;
     let said = messages.iter().filter(|m| m.seq > start && m.role == Role::Assistant).flat_map(|m| &m.blocks);
