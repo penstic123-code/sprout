@@ -1,0 +1,93 @@
+# 画布对象加强：框的样式、自由文字、照片、音视频（设计，待施工）
+
+主人 2026-11-25 的三条：框能选样式和背景；文字、图片脱离卡片直接放在画布上；音频、视频也能插入画布。施工入口在 [roadmap.md](../roadmap.md)「画布对象加强」。功能和皮肤、分层覆盖、调色盘见 [visual.md](visual.md) 5.2–5.2b；纸的规则见 [visual-language.md](visual-language.md)；框和两层显示见 [space.md](space.md)、[space-build.md](space-build.md)。
+
+## 比较过的做法（新对象算哪一类）
+
+| 做法 | 好处 | 代价 |
+|---|---|---|
+| A. 都是笔记：一篇 Markdown + 一个实例，功能 `text` / `photo` / `audio` / `video`，各配一套皮肤 | 实例已有的全部现成：尺寸、样式覆盖、空间父级（进框、跟框走）、调色盘、LOD、裁剪、命中、撤销；正文进全文和向量检索，AI 照常读到 | 每个对象多一个文件；整理会把它们当普通卡看待 |
+| B. 都是组件（`component` 表加 kind） | 不产生文件 | `Component` 没有尺寸和样式覆盖，要补成第二个 `Instance`；不在检索里，要另开一条索引；调色盘、包含关系都不认组件 |
+| C. 新表、新 `Change` | 字段随意 | 违反"新东西不改表结构、不加 Change"（[extending.md](extending.md)），每条通道都要再接一遍 |
+
+**选 A。** 画布上的对象本来就是"功能 + 皮肤"，而实例是唯一已经会进框、会缩放、会换皮肤的东西；自由文字和照片是主人记下的东西，按"先记录、每天整理"的原则就该是笔记、能被搜到。多出来的文件是普通 Markdown，在别的编辑器里也读得懂。笔迹（[ink.md](ink.md)）不合适：它没有文字和文件引用，也不进检索。
+
+## 数据
+
+- **功能**写在 frontmatter 的 `kind`（[data.md](data.md) 3.2），默认皮肤写在主题 `[kind.<名>] skin`，用户还能在调色盘里换，和别的卡一样。
+- **自由文字** `kind: text`：正文就是那段文字；`title` 取第一行（截短），只为文件名和链接用，皮肤不画标题槽。
+- **照片** `kind: photo`、**音视频** `kind: audio` / `video`：正文一行 Markdown 图片行，目标是 `../media/` 下的文件名，下面可以再写几行字（说明、感想）。音视频也用图片行的写法，路径规则只有 `kb_domain::image::path` 一份（`image.rs` 改名为新模块 media，按扩展名分出图片 / 音频 / 视频）。说明文字就是 Markdown 的替代文字（alt）。
+- **文件夹**：`<vault>/media/`，和 `notes/` 并排。放进来的文件一律**复制**（不动原文件），保留原名，重名加后缀；同一文件（内容哈希相同）再放一次复用已有那份。粘贴来的截图命名 `粘贴 <日期 时分>.png`。撤销只删笔记和实例，`media/` 里的文件留着（原始材料不删）。
+- **实例尺寸**：放进来时写 `instance.size`，照片、视频按画面比例（只读文件头，`image` crate 的尺寸读取 / 系统缩略图的尺寸），自由文字只定宽、高由文字算。
+- **检索和 AI**：都是笔记，正文和说明自动进全文和向量检索，AI 的 `read` 读得到。照片、视频画面的内容由每日整理补一句描述写进替代文字（发给模型看图，见文末问题 3）；录音的转写以后再说，写进正文即可，不加新存储。
+- **派生数据**（视频封面帧、时长、录音波形）可以重建，放 `.kb/cache/media/<内容哈希>.*`，不进 SQLite、不进 Markdown。
+
+## 框的样式和背景
+
+框就是枢纽卡展开的样子（[space.md](space.md) 规则 1），所以框的样式写在**这张枢纽卡的实例覆盖**上，`style` 命令写、调色盘改、一次撤销，和卡片换纸色同一条路。
+
+- **框的皮肤**：主题 `[frame.look.<名>]`，每段只写和 `[frame]` 不同的字段（边线 `stroke` / `dash` / `hand`、名字 `label` 和它的位置 `tab`，加一个 `rule`：名字下或压在名字上的一道几何墨线）。默认几种：细线（现在的样子）、粗栏线（名字压在一道粗墨线上，定稿样张图片卡下沿那种）、纸签（名字写在框角一小块纸上）、无线（只有底色）。实例覆盖新加一个字段 `frame = "<名>"`（`NodePatch` 的唯一新字段），没写用 `[frame]` 本身。
+- **背景 = 纸色、纹理、无背景**：都用已有字段。纸色同卡片：`tint` + `fill = "@bg"`，色板顺序取 `[paint] papers`；纹理是 `grain`（关掉写透明）；**无背景**写 `fill` = 主题的透明 token（如 `$clear`）：框只剩边线和名字，看得见底下的桌面，纸纹、贴面影都不画（没有纸）。它是背景里的一格，不是另一种框。
+- **留白**：框里内容到边的距离。它改框的大小，属于几何：框的外框由 kb-layout `space.rs` 现算，命令层看不到主题，所以留白不能放在样式覆盖里。实例加一列 `pad`（一档的序号，空 = 标准），几档的倍数在命令设置 `[space] pads`；`style` 命令加一个 `pad` 参数一起写。
+- **合并**：kb-theme 加一个 `Theme::frame_for(&NodePatch) -> Frame`（`[frame]` → 皮肤 `[frame.look]` → 实例覆盖），按（主题版本、覆盖哈希）缓存，和节点样式同一套缓存；kb-scene `frame.rs` 从此读合并后的 `Frame`，不再直接读 `theme.frame`。
+- **收起成目录卡跟着变**：索引卡本来就是这张卡自己的纸（`sheet.rs`），纸色、纹理自然一致；名字下那条细墨线换成框皮肤的 `rule`，名字字样取框皮肤的 `label`。**无背景的框收起时**也不出纸：只画和展开时同一道边线，名字、细墨线、子项标题直接写在桌面上，后面不叠纸、不画影子。远看（标签级、纸形）时同样只剩边线和名字，子项照常变淡墨条（`[lod] tiny`）。
+- **调色盘**：选区里只有框时，三排：背景（无背景、纸白、`[paint] papers`）；框皮肤小样（`[paint] frames`，按真实画法缩小，缓存同卡片小样）；纹理两格（有纹 / 平）+ 留白三格。框和卡混选只出纸色一排。现在"框跳过"那条规则（`paint_bar.rs` 开头）随之删除。
+
+## 三种新对象的样子
+
+都遵守纸质编辑设计的七条，数值进主题。
+
+| 功能 | 皮肤 | 卡片级 | 标签级 | 远看 |
+|---|---|---|---|---|
+| 自由文字 | `bare`：没有纸（`fill` 透明、无纸边、无影、不歪），只有正文槽；字体默认宋体正文（问题 1） | 文字直接写在桌面或框里 | 文字太小时原地换淡墨条（同索引卡子项的规则） | 不画 |
+| 照片 | `print`：冲印照片——白边就是内边距，图铺满，不写标题，正文有字才在白边下方写一行宋体小字；按 id 微歪 | 图 | 仍画图（最小的一档解码），比 `[lod]` 里一个屏幕尺寸更小时换成 `card2` 空图位 | 带白边的纸形 |
+| 视频 | `print` 同上，图是封面帧；底部一行元信息"视频 · 03:12"（功能名 + 时长，不画播放图标） | 封面 + 元信息 | 封面 | 纸形 |
+| 录音 | `wave`：一张小纸，手写标题（说明或文件名），中间一条画的线（`[pencil.brush]`）描出波形，元信息"录音 · 03:12"；播放时一个朱红小点沿波形走（这张卡唯一的红） | 全部 | 标题 + 波形缩成一笔 | 纸形 |
+
+只多一个装饰文件：kb-scene 的 skins 下新文件 wave（波形）。`print` 只是皮肤数据（`slots = ["image", "body"]`）。照片在标签级画图是皮肤上的一个数据开关（如 `far_image = true`），不改通用规则。
+
+## 交互
+
+- **插入**：从资源管理器拖进来（winit 的 `DroppedFile`），或粘贴（剪贴板里是图片数据或文件列表）：落在鼠标处，鼠标在框里就进那个框；多个文件依次排开。自由文字用工具条 `[ui.ink_bar]` 新加的"文字"工具：点一下落一个空的自由文字并直接打字（同卡片上的编辑框）。不加文件对话框按钮。
+- **命令**：新命令 `attach { file, pos, region?, parent?, caption? }`：把文件复制进 `media/`、建笔记、放实例，一个 batch、一次撤销；AI、MCP、命令行同样能用。复制文件不是 `Change`：先复制（按哈希，重复做无害），再提交改动，所以崩溃在中间只多一个没人引用的文件。复制经存储接口新加的 `Store::import_file`，命令层仍不直接碰磁盘。自由文字用已有的 `create` + `place`。
+- **选中、移动、进框、跟框走、换皮肤、撤销**：和卡片完全一样（都是实例）。
+- **缩放尺寸**：选中后四角拖动，照片、视频锁比例，自由文字只改宽（字重新折行）。写 `instance.size`：`move` 加一个可选 `size`（现在只有位置）。
+- **播放**：选中后单击（或双击）开始 / 暂停。
+  - 录音在程序里放：**rodio 0.23**（纯 Rust，WASAPI 输出，解码用 symphonia 0.6；mp3、m4a/AAC、wav、flac、ogg），自己一条线程，只把播放进度交给界面；同一时间只放一条。解不开的格式交给系统播放器。
+  - 视频第一版**交给系统默认播放器**：`opener` 0.9（Windows 上就是 ShellExecute），零编解码依赖。
+  - 封面帧和时长取系统现成的：Windows Shell 缩略图 `IShellItemImageFactory` 和属性 `System.Media.Duration`（`windows` crate 0.62），格式支持跟着系统走；录音波形用 symphonia 解一遍算峰值。都在后台线程做，存进 `.kb/cache/media/`。
+  - 以后要在画布里直接播视频：首选 Windows Media Foundation 的 `IMFSourceReader` 解出帧交给已有的位图图元；不选 libmpv（它的渲染接口要 OpenGL，本机不能用 OpenGL）、不选 ffmpeg-next / gstreamer（要随程序带一整套原生库）。
+  - 出处：版本取自 crates.io（2026-11-25 查 `https://crates.io/api/v1/crates/<名字>`）；rodio `github.com/RustAudio/rodio`，symphonia `github.com/pdeljanov/Symphonia`，`IShellItemImageFactory` 和 Media Foundation 在 learn.microsoft.com，mpv 渲染接口 `mpv/render_gl.h`。
+
+## 性能（一万个对象）
+
+- 新对象都是实例，走已有的后台裁剪（`cull.rs`）、样式合并缓存、位图解码线程（kb-render `images.rs`），界面线程上没有新的和数量成正比的活。框的合并样式按覆盖哈希缓存，一万个框也只算不同的那几种。
+- 封面帧、时长、波形：kb-app `background.rs` 加一处"媒体探测"，只为进过视野的文件做，结果存缓存文件并放进 ArcSwap 的一张小表，白板画的时候查表，没好之前画空图位和没有波形的纸。远看时照片只要最小的一档解码，且受 `images.rs` 已有的缓存上限管着。
+- 音频播放、系统播放器调用都不在界面线程。复制大视频在命令线程上做（等同一次写入），界面先画一个空图位占着。
+
+## 碰到的别的系统
+
+| 系统 | 主人 | 怎么碰 | 什么时候 |
+|---|---|---|---|
+| Markdown 和 `media/` | kb-store（写入线程） | 新笔记照旧；`import_file` 复制文件 | 命令执行时 |
+| 实例表 | kb-store | 加 `pad` 一列（迁移：老库为空） | 打开库时迁移 |
+| 主题 | kb-theme | `[frame.look.*]`、`[skin.bare/print/wave]`、`[kind.text/photo/audio/video]`、`[paint] frames / pads`、透明 token；`NodePatch.frame`；`Theme::frame_for` | 热重载 |
+| 框的几何 | kb-layout `space.rs` | 读 `instance.pad` × `[space] pads` | 每次快照重建 |
+| 检索 | kb-retrieval | 不改：都是笔记 | 照旧后台增量 |
+| 每日整理 | kb-ai | 新笔记照常参加；给照片、视频补替代文字描述（问题 3 定了才做） | 每天一次 |
+| 包含关系 | kb-command `nest.rs` | 拖进框照旧写 `children`，照片、文字的标题出现在目录卡的子项里 | 每次规划后 |
+| 解码、缓存 | kb-render `images.rs`、kb-app `background.rs` | 封面帧是缓存目录里的普通图片路径 | 进视野时 |
+
+## 拆包建议
+
+1. **框的样式和背景**（先做，主人最先提）：kb-theme（`NodePatch.frame`、`frame_for`、`[frame.look.*]`、透明 token、`[paint] frames / pads`）、kb-scene `frame.rs` / `sheet.rs`（读合并后的框样式、无背景的画法、收起跟着变）、kb-domain `instance.rs` + kb-store `schema.rs`（`pad` 列）、kb-layout `space.rs`、kb-command `style.rs`（`pad` 参数）、kb-app `paint_bar.rs`、`assets/theme/default.toml`、`assets/commands/defaults.toml`。
+2. **自由文字和照片**：kb-domain 新模块 media（由 `image.rs` 改名扩展）、`store.rs`（`import_file`），kb-store 实现，kb-command 新命令文件 attach、`move_.rs`（`size`），kb-scene 皮肤数据 `bare` / `print` 和照片远看规则（`slots.rs`、`node.rs` 或 `looks.rs`），kb-app 拖入、粘贴、文字工具（`window.rs`、`ink_bar.rs`、`interact.rs`）、四角缩放。剪贴板需要一个新依赖（`arboard`），施工时查版本写进 architecture.md 的选型表。
+3. **音视频**：kb-scene skins 下新文件 wave，kb-app 新文件 media_probe（后台探测、缓存）和 player（rodio 线程、系统播放器），`background.rs` 接线；依赖 rodio、opener、windows（Shell 部分），写进选型表。依赖 2 的 `attach` 和 新模块 media。
+
+包 1 和包 2 可并行（只共用主题文件，各开工作树）；包 3 在 2 之后。照片画面描述进整理，等主人答了问题 3 再单开一个小包。
+
+## 要主人定的（看起来怎样）
+
+1. 自由文字默认用宋体（像排版里的说明文字）还是手写体（像随手写在纸上）？
+2. 框的皮肤先做哪几种：细线、粗栏线、纸签、无线，够不够、要不要别的？
+3. 照片、视频要不要每天发给模型看一眼、写一句描述，好让搜索和 AI 认得画面内容？（会把图片发到 Anthropic；不发就只能按说明文字和文件名找。）
