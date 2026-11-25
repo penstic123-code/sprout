@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>A 白纸浓墨</title>
+<style>
+@font-face{font-family:'PB Hand';src:url('file:///C:/Users/彭诗迪/Desktop/Personal%20Brain/knowledge-engine/assets/fonts/pb-hand.ttf')}
+@font-face{font-family:'PB Serif';font-weight:400;src:url('file:///C:/Users/彭诗迪/Desktop/Personal%20Brain/knowledge-engine/assets/fonts/pb-serif.otf')}
+@font-face{font-family:'PB Serif';font-weight:600;src:url('file:///C:/Users/彭诗迪/Desktop/Personal%20Brain/knowledge-engine/assets/fonts/pb-serif-semibold.otf')}
+
+:root{
+  /* palette */
+  --desk:#EDEBE4;
+  --paper:#FFFFFD;
+  --ink:#141210;
+  --ink-2:#4A423A;          /* secondary text: warm dark, never grey */
+  --red:#E4261C;
+  --red-soft:#F0907F;       /* marker highlight inside drawings */
+  --rule:#141210;
+  --hair:rgba(20,18,16,.16);
+  /* type */
+  --f-hand:'PB Hand','LXGW WenKai','KaiTi',cursive;
+  --f-serif:'PB Serif','Noto Serif SC','Songti SC','SimSun',serif;
+  --f-mono:'JetBrains Mono','Consolas',monospace;
+  --t-title:24px;
+  --t-title-lg:27px;
+  --t-body:15px;
+  --t-small:12px;
+  --t-mono:10.5px;
+  --t-quote:33px;
+  --t-red-line:24px;
+  --lh-body:1.75;
+  /* paper */
+  --radius:1px;
+  --pad:28px;
+  --shadow:0 0 0 .5px rgba(20,18,16,.10),0 1px 1px rgba(20,18,16,.10),0 3px 7px rgba(20,18,16,.05);
+  --tilt:.5deg;
+  /* strokes */
+  --w-draw:4.6px;           /* drawing line */
+  --w-rule:2px;             /* the one heavy rule a card may have */
+  --w-link:1.3px;           /* connecting line */
+  --fibre:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85 .3' numOctaves='2' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .4 0 0 0 0 .34 0 0 0 0 .24 0 0 0 .04 0'/%3E%3C/filter%3E%3Crect width='260' height='260' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--desk);font-family:var(--f-serif);color:var(--ink);-webkit-font-smoothing:antialiased}
+.stage{position:relative;width:1400px;height:840px;background:var(--desk);overflow:hidden}
+.card{position:absolute;background:var(--paper) var(--fibre);border-radius:var(--radius);box-shadow:var(--shadow);padding:var(--pad)}
+.hand{font-family:var(--f-hand)}
+.title{font-family:var(--f-hand);font-size:var(--t-title);line-height:1.3;white-space:nowrap}
+.body{font-size:var(--t-body);line-height:var(--lh-body);color:var(--ink-2)}
+.small{font-size:var(--t-small);color:var(--ink-2)}
+.mono{font-family:var(--f-mono);font-size:var(--t-mono);color:var(--ink-2);letter-spacing:.02em}
+.red{color:var(--red)}
+.draw{fill:none;stroke:var(--ink);stroke-width:var(--w-draw);stroke-linecap:round;stroke-linejoin:round}
+.links{position:absolute;inset:0;pointer-events:none}
+
+/* idea: postcard. hand title, drawing in the middle, one red sentence */
+.idea{left:60px;top:50px;width:260px;height:360px;transform:rotate(calc(var(--tilt)*-1))}
+.idea .title{margin-top:8px;font-size:22px}
+.idea svg{position:absolute;left:34px;top:104px;width:190px}
+.idea .say{position:absolute;left:0;right:0;bottom:58px;text-align:center;font-family:var(--f-hand);font-size:var(--t-red-line);color:var(--red)}
+.idea .mono{position:absolute;left:var(--pad);bottom:22px}
+
+/* image: drawing takes two thirds, title signs it */
+.image{left:360px;top:84px;width:260px;height:340px;transform:rotate(var(--tilt))}
+.image svg{position:absolute;left:16px;top:34px;width:228px}
+.image .title{position:absolute;left:var(--pad);bottom:30px}
+.image .tick{position:absolute;right:var(--pad);bottom:40px;width:26px;height:var(--w-rule);background:var(--red)}
+
+/* question: the mark is the picture */
+.question{left:670px;top:50px;width:330px;height:210px}
+.question .title{font-size:var(--t-title-lg);margin-top:6px}
+.question .body{margin-top:14px;width:190px}
+.question svg{position:absolute;right:26px;top:30px;width:82px}
+
+/* todo: big count top right, list below a heavy rule */
+.todo{left:1050px;top:60px;width:290px;height:240px;transform:rotate(calc(var(--tilt)*.6))}
+.todo .count{position:absolute;right:var(--pad);top:20px;font-weight:600;font-size:15px}
+.todo .count b{font-size:40px;color:var(--red);font-weight:600;line-height:1}
+.todo .title{margin-top:8px}
+.todo hr{border:0;height:var(--w-rule);background:var(--rule);margin:16px 0 14px}
+.todo li{list-style:none;display:flex;align-items:center;gap:12px;font-size:15.5px;line-height:2.5;border-bottom:1px solid var(--hair)}
+.todo li:last-child{border-bottom:0}
+.todo li svg{width:17px;height:17px;flex:none;overflow:visible}
+.todo li.done span{color:var(--ink-2);text-decoration:line-through;text-decoration-color:var(--ink);text-decoration-thickness:1.2px}
+
+/* quote: the sentence itself is big; red only on the mark */
+.quote{left:380px;top:490px;width:460px;height:250px;padding:34px 38px}
+.quote .mark{position:absolute;left:34px;top:14px;font-family:Georgia,serif;font-size:110px;font-weight:700;color:var(--red);line-height:1}
+.quote .en{margin-top:52px;font-size:var(--t-quote);font-weight:600;line-height:1.2;letter-spacing:-.01em}
+.quote .zh{margin-top:14px;font-family:var(--f-hand);font-size:20px}
+.quote .by{position:absolute;right:38px;bottom:28px;font-size:13px;padding-top:8px;border-top:var(--w-rule) solid var(--rule)}
+
+/* source: a book spine on the left edge */
+.source{left:1040px;top:404px;width:300px;height:168px;padding-left:44px}
+.source::before{content:"";position:absolute;left:0;top:0;bottom:0;width:10px;background:var(--ink);border-radius:var(--radius) 0 0 var(--radius)}
+.source .name{font-weight:600;font-size:22px;margin-top:8px;margin-left:-10px}
+.source .small{margin-top:10px;font-size:14px}
+.source .mono{position:absolute;left:44px;bottom:26px;border-bottom:1px solid var(--ink-2);padding-bottom:2px}
+
+/* stack: index card with two sheets under it */
+.stack{left:80px;top:486px;width:240px;height:300px}
+.stack::before,.stack::after{content:"";position:absolute;inset:0;background:var(--paper);box-shadow:var(--shadow);border-radius:var(--radius);z-index:-1}
+.stack::before{transform:rotate(-2.2deg) translate(-3px,4px)}
+.stack::after{transform:rotate(1.4deg) translate(4px,3px)}
+.stack{transform-style:preserve-3d}
+.stack .head{display:flex;align-items:baseline;justify-content:space-between;border-bottom:var(--w-rule) solid var(--rule);padding-bottom:10px}
+.stack .head .title{font-size:34px}
+.stack li{list-style:none;font-size:13.5px;line-height:2.35;border-bottom:1px solid var(--hair);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stack .more{margin-top:10px;font-size:var(--t-small);color:var(--red)}
+</style>
+</head>
+<body>
+<div class="stage">
+
+  <svg class="links" viewBox="0 0 1400 840">
+    <path d="M840 640 C930 650 960 560 1040 520" fill="none" stroke="var(--ink)" stroke-width="1.3" stroke-linecap="round"/>
+    <circle cx="840" cy="640" r="2.6" fill="var(--ink)"/><circle cx="1040" cy="520" r="2.6" fill="var(--ink)"/>
+  </svg>
+
+  <div class="card idea">
+    <div class="title">爱上一个夏天的番茄</div>
+    <svg viewBox="0 0 210 150">
+      <path class="draw" d="M62 40 C30 44 14 70 20 96 C27 126 70 138 112 134 C152 130 184 110 182 78 C180 50 150 36 112 36 C100 36 92 37 84 39"/>
+      <path class="draw" style="stroke-width:6.2px" d="M24 104 C36 128 74 137 108 134"/>
+      <path fill="var(--ink)" d="M78 20 L89 33 L106 24 L99 39 L116 47 L97 50 L93 67 L84 53 L64 58 L75 45 L60 33 L78 36 Z"/>
+      <g fill="none" stroke="var(--red-soft)" stroke-width="4" stroke-linecap="round">
+        <path d="M130 58 q14 6 18 18"/><path d="M124 71 q8 3 10 9"/><path d="M58 112 q20 9 40 6"/>
+        <path d="M198 84 q4 12 -1 24"/><path d="M190 92 q2 5 0 9"/>
+      </g>
+    </svg>
+    <div class="say">· 红色让人放松 ·</div>
+    <div class="mono">2026-11-24　在菜市场想到</div>
+  </div>
+
+  <div class="card image">
+    <svg viewBox="0 0 240 190">
+      <g fill="none" stroke="var(--red)" stroke-width="3.6" stroke-linecap="round">
+        <path d="M100 52 C90 40 110 30 100 14"/><path d="M128 50 C118 34 138 26 128 6"/>
+      </g>
+      <path fill="var(--ink)" d="M70 78 C84 68 154 68 166 78 C152 88 84 88 70 78 Z"/>
+      <path class="draw" d="M58 78 C70 62 166 60 178 78 C166 94 70 94 58 78"/>
+      <path class="draw" d="M59 82 C58 122 76 150 118 150 C160 150 178 122 177 82"/>
+      <path class="draw" style="stroke-width:6px" d="M70 126 C82 146 100 150 120 150"/>
+      <path class="draw" d="M177 96 C206 88 212 122 168 130"/>
+      <path class="draw" d="M24 152 C60 172 176 174 214 150"/>
+      <g fill="none" stroke="var(--ink)" stroke-width="2" stroke-linecap="round"><path d="M70 178 l14 -6"/><path d="M92 181 l14 -6"/><path d="M114 182 l14 -6"/><path d="M136 181 l14 -6"/></g>
+    </svg>
+    <div class="title">咖啡喝起来</div>
+    <div class="tick"></div>
+  </div>
+
+  <div class="card question">
+    <div class="title">要不要背范文？</div>
+    <div class="body">背会了会不会变成套话。</div>
+    <svg viewBox="0 0 90 150">
+      <path class="draw" style="stroke-width:8px" d="M14 44 C12 6 78 4 76 44 C74 74 42 72 44 106"/>
+      <circle cx="45" cy="134" r="7.5" fill="var(--red)"/>
+    </svg>
+  </div>
+
+  <div class="card todo">
+    <div class="count"><b>1</b> / 3</div>
+    <div class="title">本周练习</div>
+    <hr>
+    <ul>
+      <li class="done"><svg viewBox="0 0 17 17"><rect x="1" y="1" width="15" height="15" fill="none" stroke="var(--ink)" stroke-width="1.6"/><path d="M4 8.5 L8 13 L18 -1" fill="none" stroke="var(--red)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span>仿写三段</span></li>
+      <li><svg viewBox="0 0 17 17"><rect x="1" y="1" width="15" height="15" fill="none" stroke="var(--ink)" stroke-width="1.6"/></svg><span>背 20 个连接词</span></li>
+      <li><svg viewBox="0 0 17 17"><rect x="1" y="1" width="15" height="15" fill="none" stroke="var(--ink)" stroke-width="1.6"/></svg><span>改一篇旧文</span></li>
+    </ul>
+  </div>
+
+  <div class="card quote">
+    <div class="mark">“</div>
+    <div class="en">Omit needless words.</div>
+    <div class="zh">删掉多余的词</div>
+    <div class="by">— Strunk</div>
+  </div>
+
+  <div class="card source">
+    <div class="name">《风格的要素》</div>
+    <div class="small">Strunk &amp; White</div>
+    <div class="mono">gutenberg.org/ebooks/37134</div>
+  </div>
+
+  <div class="card stack">
+    <div class="head"><div class="title">写作</div><div class="small">8 张</div></div>
+    <ul>
+      <li>爱上一个夏天的番茄</li><li>要不要背范文？</li><li>本周练习</li><li>《风格的要素》</li><li>咖啡喝起来</li>
+    </ul>
+    <div class="more">还有 3 张</div>
+  </div>
+
+</div>
+</body>
+</html>
