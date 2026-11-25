@@ -62,7 +62,7 @@ fn count(engine: &Engine, ops: &[String]) -> (usize, usize) {
     (confirmed, suggested)
 }
 
-/// 跑一次整理，阻塞到模型说完。两步都没有材料就不请模型，只在会话里记一句。
+/// 跑一次整理，阻塞到模型说完。两步都没有材料就不请模型，也不往会话里写（只返回报告里的一句）。
 /// `cancel` 置位（关窗口）就在当前这一步停下，不再开下一步；已写的改动都在操作日志里，照常返回。
 pub fn organize(engine: Arc<Engine>, provider: Arc<dyn ModelProvider>, settings: &Settings, cancel: &AtomicBool) -> Result<OrganizeReport, String> {
     let s = &settings.organize;
@@ -99,7 +99,6 @@ pub fn organize(engine: Arc<Engine>, provider: Arc<dyn ModelProvider>, settings:
         (status, asked) = (step(&text, &mut ops), true);
     }
     if !asked {
-        chat.append(session, Role::Assistant, &[Block::Text { text: NOTHING.into() }], Actor::Ai)?;
         return Ok(OrganizeReport { status, ops, confirmed: 0, suggested: 0, held: 0, summary: NOTHING.into() });
     }
     let held = chat.take_held();

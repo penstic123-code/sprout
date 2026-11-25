@@ -14,14 +14,12 @@ pub enum RelationKind {
     Semantic(String),
     /// 包含（多父 DAG）。
     Contains,
-    /// 空间父级（树）。
-    SpatialParent,
 }
 
 impl RelationKind {
-    /// 树形结构（包含、空间父级）：线很密、成层，走折线；其余（引用、语义关系）稀疏，可以画成弧线。
+    /// 树形结构（包含）：线很密、成层，走折线；其余（引用、语义关系）稀疏，可以画成弧线。
     pub fn is_structure(&self) -> bool {
-        matches!(self, Self::Contains | Self::SpatialParent)
+        matches!(self, Self::Contains)
     }
 
     /// 主题里 `[edge.<名>]` 用的名字。
@@ -30,7 +28,6 @@ impl RelationKind {
             Self::Reference => "reference",
             Self::Semantic(_) => "semantic",
             Self::Contains => "contains",
-            Self::SpatialParent => "spatial_parent",
         }
     }
 }

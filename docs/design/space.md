@@ -43,7 +43,7 @@
 
 ### 交换格式
 
-`kb <库> pivots --json` 打印，实验室网页读它（样例 `lab/data/pivots-10k.json`，由 `kb <空文件夹> synth cards=10000` 生成的假库导出）：
+`kb <库> pivots --json` 打印，实验室网页读它（样例 `lab/data/pivots-10k.json`，由 `cargo run -p kb-cli --example synth -- <空文件夹> cards=10000` 生成的假库导出）：
 
 ```json
 {"cards":[{"id":"…","title":"…","pivot":"<枢纽 id 或 null>","hub":false}],

@@ -27,10 +27,9 @@ fn live_topic(snap: &Snapshot, id: &Id) -> bool {
     snap.nodes.get(id).is_some_and(|n| n.kind == TOPIC_KIND && !n.status.retired())
 }
 
-/// 一条关系算多亲近：已确认的、把握够的建议；空间父级只是摆放，不算。
+/// 一条关系算多亲近：已确认的、把握够的建议。
 pub fn affinity(r: &Relation, s: &PivotSettings) -> Option<f64> {
     match r.status {
-        _ if r.kind == RelationKind::SpatialParent => None,
         RelationStatus::Confirmed => Some(s.confirmed),
         RelationStatus::Suggested if r.confidence() >= s.suggested_min => Some(s.suggested * r.confidence() as f64),
         _ => None,

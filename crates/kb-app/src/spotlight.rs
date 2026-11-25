@@ -19,8 +19,8 @@ use crate::background::Keyed;
 pub type Here = (Option<Id>, kb_scene::space::Config);
 
 /// 关系筛选：菜单上的字和主题里的关系名（None = 全部）。
-pub const FILTERS: [(&str, Option<&str>); 5] =
-    [("全部", None), ("引用", Some("reference")), ("语义", Some("semantic")), ("包含", Some("contains")), ("空间", Some("spatial_parent"))];
+pub const FILTERS: [(&str, Option<&str>); 4] =
+    [("全部", None), ("引用", Some("reference")), ("语义", Some("semantic")), ("包含", Some("contains"))];
 
 #[derive(Default)]
 pub struct Spotlight {

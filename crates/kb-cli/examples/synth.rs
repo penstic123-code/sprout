@@ -1,4 +1,5 @@
-//! `kb <空文件夹> synth [cards=10000]`：写一个假知识库给多层枢纽量性能、给实验室看样（design/space.md）。
+//! `cargo run --example synth -- <空文件夹> [cards=10000] [dry=true]`：写一个假知识库给多层枢纽量性能、给实验室看样（design/space.md）。
+//! 造测试数据用，直接写库，不走命令层，所以是 example 而不是用户命令。
 //! 结构像真的：大类 → 中类 → 小类一层层套，卡的关系大多连在同一小类里，少数跨到同一中类、同一大类，
 //! 再撒一点随便连的噪声；另有几张"连接多的卡"被一大片卡连着。一部分关系是 AI 的建议（带把握）。
 //! 只写卡和关系（一次写入），不摆白板。同样的参数每次生成同样的库。
@@ -10,8 +11,8 @@ use std::time::Instant;
 use kb_domain::{Actor, Change, Id, Node, Note, Operation, Relation, RelationKind, RelationStatus, Snapshot, Source, Status};
 use kb_ai::{pivot_map, Settings};
 use kb_graph::{Member, Pivot};
-use kb_command::Engine;
-use serde_json::Value;
+use kb_domain::Store;
+use kb_store::Vault;
 
 const AREAS: [&str; 8] = ["读书", "项目", "生活", "研究", "写作", "旅行", "健康", "工具"];
 const WORDS: [&str; 24] = [
@@ -102,8 +103,19 @@ struct Place {
     area: usize,
 }
 
-pub fn run(engine: &Engine, args: Value) -> Result<(), String> {
-    let n = args["cards"].as_u64().unwrap_or(10_000) as usize;
+fn main() {
+    if let Err(e) = run() {
+        eprintln!("{e}");
+        std::process::exit(1);
+    }
+}
+
+fn run() -> Result<(), String> {
+    let argv: Vec<String> = std::env::args().skip(1).collect();
+    let dir = argv.first().ok_or("用法：synth <空文件夹> [cards=10000] [dry=true]")?;
+    let arg = |k: &str| argv[1..].iter().find_map(|a| a.strip_prefix(k)?.strip_prefix('='));
+    let n = arg("cards").map_or(Ok(10_000), str::parse::<usize>).map_err(|e| e.to_string())?;
+    let dry = arg("dry") == Some("true");
     let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
     // 先切小类：一个个小类往下排，排满 n 张为止；小类按顺序归中类、大类。
     let mut place = Vec::with_capacity(n);
@@ -167,7 +179,7 @@ pub fn run(engine: &Engine, args: Value) -> Result<(), String> {
         note.relations.dedup_by(|a, b| a.to == b.to);
     }
     let edges: usize = notes.iter().map(|n| n.relations.len()).sum();
-    if args["dry"] == true {
+    if dry {
         let mut snap = Snapshot::default();
         for note in notes {
             snap.relations.extend(note.relations);
@@ -182,7 +194,7 @@ pub fn run(engine: &Engine, args: Value) -> Result<(), String> {
     }
     let changes = notes.into_iter().map(|note| Change::Note { before: None, after: Some(note) }).collect();
     let op = Operation { id: format!("synth-{n}"), actor: Actor::Cli, session: None, expected_rev: None, undoes: None, changes };
-    engine.store().apply(op).map_err(|e| e.to_string())?;
+    Vault::open(std::path::Path::new(dir)).map_err(|e| e.to_string())?.apply(op).map_err(|e| e.to_string())?;
     println!("写了 {n} 张卡、{edges} 条关系、{hubs} 张连接多的卡；{leaf} 个小类");
     Ok(())
 }
