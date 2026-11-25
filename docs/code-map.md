@@ -14,7 +14,7 @@ AI 后端（chat-ai.md、extending.md）：模型接入注册表、会话循环�
 | `src/instant_suggest.rs` | 48 | 聊天里新建卡当场建议（space.md 枢纽怎么来、organize.md 自动连接）： |
 | `src/lib.rs` | 28 | AI 后端（chat-ai.md、extending.md）：模型接入注册表、会话循环、由命令注册表生成的工具定义、`embed`、密钥存取。 |
 | `src/organize.rs` | 114 | 每日整理（chat-ai.md、design/organize.md）：没有界面的会话，同一个 provider、同一套工具，换一份系统提示。 |
-| `src/organize_agenda.rs` | 133 | 整理第二步的材料（design/organize.md：连接之后是去重、过时、主题）：代码挑候选，AI 只做判断。 |
+| `src/organize_agenda.rs` | 170 | 整理第二步的材料（design/organize.md：连接之后是去重、过时、主题）：代码挑候选，AI 只做判断。 |
 | `src/organize_due.rs` | 41 | 今天该不该整理：纯函数 + 上次整理的日期记在库里（`.kb/organize-last`，一个整数：从 1970-01-01 起的第几天）。 |
 | `src/pivot_map.rs` | 71 | 从快照搭多层枢纽（design/space.md 枢纽怎么来）：哪些卡参加、边怎么算亲近、哪些是旧枢纽，都在这里定， |
 | `src/provider.rs` | 69 | 模型接入的形状（extending.md `ModelProvider`）：一轮请求进，事件流出。 |
@@ -26,7 +26,7 @@ AI 后端（chat-ai.md、extending.md）：模型接入注册表、会话循环�
 | `src/providers/sse.rs` | 47 | Server-Sent Events 的最小解析：只取 `data:` 行，空行结束一个事件。Messages API 的事件类型写在 data 的 JSON 里，不需要 `event:` 行。 |
 | `src/secret.rs` | 30 | API 密钥：存在 Windows 凭据管理器里，不写进任何文件和日志。 |
 | `src/session.rs` | 306 | 会话循环：每一轮 = 系统提示 + 活跃白板概要 + 工具定义 + 最近消息（chat-ai.md）。 |
-| `src/settings.rs` | 139 | AI 设置：默认值在 `assets/prompts/ai-defaults.toml`，知识库文件夹里的 `settings.toml` 逐项覆盖。 |
+| `src/settings.rs` | 140 | AI 设置：默认值在 `assets/prompts/ai-defaults.toml`，知识库文件夹里的 `settings.toml` 逐项覆盖。 |
 | `src/tools.rs` | 19 | AI 的工具定义：命令注册表生成的那一套（kb_command::tool_specs，和 MCP 共用）加一个不是命令的 `embed`。 |
 
 ## kb-app
@@ -104,6 +104,7 @@ Knowledge Engine 程序入口。
 | `tests/instant_suggest.rs` | 100 | 聊天里新建卡当场建议（design/space.md 枢纽怎么来）：假模型一轮建两张卡， |
 | `tests/nest.rs` | 112 | 嵌套空间的数据规则（design/space-build.md 一条不变式）：接受主题后成员换了父级、位置在框里不重叠，撤销一次全回去； |
 | `tests/organize.rs` | 46 | 每日整理：假模型跑一轮，草稿转正、建议关系写进库、整轮倒着撤销回到原样、摘要写进固定的"整理"会话。 |
+| `tests/organize_split.rs` | 54 | 整理时提议拆分过大的框（roadmap P10 ⑨、design/organize.md）：草稿主题的成员超过 `[pivot] split_at` 才提拆分， |
 | `tests/organize_stable.rs` | 91 | P7b 退出条件（roadmap P7b、design/organize.md），假模型跑： |
 | `tests/progress_ink.rs` | 67 | 进度更新、笔迹可撤销（roadmap P5 包 ②③ 的退出条件）。放在 kb-cli 里是因为只有这里同时接着命令层和存储。 |
 | `tests/properties.rs` | 96 | 属性（design/properties.md）：set_property 写进文件、重开读回、别的改动不丢属性、撤销还原；"今天"查询。 |

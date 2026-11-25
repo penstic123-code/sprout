@@ -69,6 +69,7 @@ pub struct TopicSettings {
 #[derive(Clone, Debug, Deserialize)]
 pub struct PivotSettings {
     pub frame: usize,
+    pub split_at: usize,
     pub screen: usize,
     pub min_size: usize,
     pub hub_share: f64,
