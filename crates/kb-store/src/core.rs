@@ -54,7 +54,19 @@ impl Core {
     pub fn open(vault: &Path) -> Res<Core> {
         let notes = vault.join("notes");
         fs::create_dir_all(&notes).and_then(|_| fs::create_dir_all(vault.join(".kb"))).map_err(fail)?;
-        let has_notes = fs::read_dir(&notes).map_err(fail)?.filter_map(|e| e.ok()).any(|e| e.path().extension().is_some_and(|x| x == "md"));
+        // write_atomic 在写和改名之间被强杀会留下 `*.md.tmp`：打开时顺手删掉。只删本进程启动前的（别的进程可能正在写），删不掉（杀毒软件占着）就留着。
+        static STARTED: std::sync::OnceLock<std::time::SystemTime> = std::sync::OnceLock::new();
+        let started = *STARTED.get_or_init(std::time::SystemTime::now);
+        let mut has_notes = false;
+        for e in fs::read_dir(&notes).map_err(fail)?.filter_map(|e| e.ok()) {
+            let path = e.path();
+            if path.to_string_lossy().ends_with(".md.tmp") {
+                if e.metadata().and_then(|m| m.modified()).is_ok_and(|t| t < started) {
+                    let _ = fs::remove_file(&path);
+                }
+            }
+            has_notes |= path.extension().is_some_and(|x| x == "md");
+        }
         let (conn, recovery) = recover::open(&db_path(vault), has_notes)?;
         configure(&conn)?;
         conn.query_row("PRAGMA journal_mode=WAL", [], |_| Ok(())).map_err(fail)?;
@@ -367,6 +379,8 @@ impl Core {
 
     fn drop_notes(&mut self, ids: &HashSet<Id>) -> Res<()> {
         for &id in ids {
+            // put_note 只在有属性时登记，所以这里必须先清掉：属性被删光的笔记不能留着旧属性。
+            self.snap.props.remove(&id);
             if let Some(old) = self.snap.nodes.remove(&id) {
                 self.names.unregister(id, &old.title);
             }
@@ -405,6 +419,9 @@ impl Core {
         let mut rels: Vec<Relation> = links.iter().filter_map(|l| l.1).map(|to| Relation::new(id, to, RelationKind::Reference)).collect();
         rels.extend(note.relations.iter().cloned());
         self.snap.relations.extend(rels);
+        if !note.props.is_empty() {
+            self.snap.props.insert(id, note.props);
+        }
         self.snap.nodes.insert(id, note.node);
         Ok(())
     }

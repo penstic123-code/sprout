@@ -110,7 +110,7 @@ fn verify(dir: &Path) -> Result<usize, String> {
 }
 
 fn note(id: Id, title: String, body: String, relations: Vec<Relation>) -> Note {
-    Note { node: Node { id, kind: "note".into(), status: Status::Draft, title, body, aliases: vec![] }, relations }
+    Note { node: Node { id, kind: "note".into(), status: Status::Draft, title, body, aliases: vec![] }, relations, props: vec![] }
 }
 
 /// 子进程：一直写，直到被杀。

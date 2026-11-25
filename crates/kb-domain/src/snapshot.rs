@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use crate::{link, Change, Component, Id, Stroke, Instance, Node, Region, Relation, RelationKind};
+use crate::{link, Change, Component, Id, Stroke, Instance, Node, Note, Props, Region, Relation, RelationKind};
 
 #[derive(Clone, Debug, Default)]
 pub struct Snapshot {
@@ -16,9 +16,21 @@ pub struct Snapshot {
     /// 组件和笔迹按 id 排（id 按时间递增，所以也是画的先后）。
     pub components: BTreeMap<Id, Component>,
     pub strokes: BTreeMap<Id, Stroke>,
+    /// 笔记的属性（design/properties.md）；没有属性的笔记不在表里。
+    pub props: HashMap<Id, Props>,
 }
 
 impl Snapshot {
+    /// 快照里的整篇笔记：节点、它发出的语义和包含关系（语义在前，包含在后，和文件里一致）、属性。
+    /// 命令层和存储层改一篇笔记前都从这里取"改前"，所以属性不会在别的改动里丢掉。
+    pub fn note(&self, id: Id) -> Option<Note> {
+        let node = self.nodes.get(&id)?.clone();
+        let mine = self.relations.iter().filter(|r| r.from == id);
+        let semantic = mine.clone().filter(|r| matches!(r.kind, RelationKind::Semantic(_)));
+        let contains = mine.filter(|r| r.kind == RelationKind::Contains);
+        Some(Note { node, relations: semantic.chain(contains).cloned().collect(), props: self.props.get(&id).cloned().unwrap_or_default() })
+    }
+
     /// 把一条改动并进快照（纯内存）。命令层的 batch 靠它让后面的命令看到前面的结果；
     /// kb-store 并实例和区域时也走这里，所以两边对"改动落到快照上"只有一种理解。
     /// 双链按标题解析，规则和 kb-store 一样：恰好一篇同名笔记才连上。
@@ -27,6 +39,7 @@ impl Snapshot {
             Change::Note { before, after } => {
                 if let Some(id) = before.as_ref().or(after.as_ref()).map(|n| n.node.id) {
                     self.nodes.remove(&id);
+                    self.props.remove(&id);
                     self.relations.retain(|r| r.from != id);
                 }
                 if let Some(n) = after {
@@ -41,6 +54,9 @@ impl Snapshot {
                     }
                     self.relations.extend(n.relations.iter().cloned());
                     self.nodes.insert(id, n.node.clone());
+                    if !n.props.is_empty() {
+                        self.props.insert(id, n.props.clone());
+                    }
                 }
             }
             Change::Instance { before, after } => {

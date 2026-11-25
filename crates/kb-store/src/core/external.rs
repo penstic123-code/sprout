@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use kb_domain::{link, Actor, Change, Id, Note, Operation, RelationKind};
+use kb_domain::{link, Actor, Change, Id, Note, Operation};
 
 use super::{write_atomic, Core};
 use crate::{err::Res, filename, md, names};
@@ -128,10 +128,8 @@ impl Core {
         }
     }
 
-    /// 快照里的整篇笔记（节点加它发出的语义、包含关系，顺序和文件里一致）。
+    /// 快照里的整篇笔记（规则在 `Snapshot::note`）。
     pub(super) fn note(&self, id: Id) -> Option<Note> {
-        let node = self.snap.nodes.get(&id)?.clone();
-        let relations = self.snap.relations.iter().filter(|r| r.from == id && matches!(r.kind, RelationKind::Semantic(_) | RelationKind::Contains)).cloned().collect();
-        Some(Note { node, relations })
+        self.snap.note(id)
     }
 }

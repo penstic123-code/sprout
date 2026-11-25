@@ -45,3 +45,6 @@ pub struct Node {
     #[serde(default)]
     pub aliases: Vec<String>,
 }
+
+/// frontmatter 里软件自己认的字段（kb-store md.rs 读写），其余都是属性。
+pub const RESERVED_KEYS: &[&str] = &["id", "kind", "status", "merged_into", "superseded_by", "title", "aliases", "relations", "children"];

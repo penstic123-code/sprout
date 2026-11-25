@@ -12,4 +12,12 @@ pub struct Note {
     /// 从这篇笔记出发的 Semantic 和 Contains 关系（`from` 都是本节点）。
     /// 规范顺序：Semantic 在前，Contains 在后；写文件和读文件都按这个顺序。
     pub relations: Vec<Relation>,
+    /// 属性：frontmatter 里不在 `node::RESERVED_KEYS` 的普通字段（design/properties.md）。
+    /// 不画，所以不在 `Node` 里；快照里放在 `Snapshot::props`，和关系一样按笔记 id 存。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub props: Props,
 }
+
+/// (名, 原文)，按文件里的先后。原文是冒号后面的文字连同缩进的续行，写回一字不改；
+/// 类型读的时候认（kb-command `props.rs`）。
+pub type Props = Vec<(String, String)>;

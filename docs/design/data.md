@@ -31,6 +31,8 @@ children: [01JE..., 01JF...]   # 包含（多父 DAG，写入时查环）
 
 `status: merged` 下一行是 `merged_into: <id>`（被并进哪张），`status: superseded` 下一行是 `superseded_by: <id>`（被哪张取代），都由自动整理写（[organize.md](organize.md) 去重、过时），撤销或把 status 改回去即恢复；缺了这一行的读作 confirmed。`kind: topic` 是整理提出的主题卡，`children` 是它的成员；主题卡 `status: confirmed` 就是用户锁定，整理不再改它的名字和成员。
 
+其余的顶层字段（如 `due:`、`done:`）是卡片的属性，原样保留，读写和查询见 [properties.md](properties.md)。
+
 文件名和 id 两个都要：
 
 - 文件名 = 标题，在文件夹和 Obsidian 里一眼认得出；正文里的双链也写标题，别的编辑器能看懂。

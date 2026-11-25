@@ -44,6 +44,6 @@ impl Command for Create {
         }
         let id = new_id();
         let node = Node { id, kind: a.kind, status: a.status, title: a.title, body: a.body, aliases: vec![] };
-        Ok(Plan::write(vec![Change::Note { before: None, after: Some(Note { node, relations: vec![] }) }], json!({ "id": id })))
+        Ok(Plan::write(vec![Change::Note { before: None, after: Some(Note { node, relations: vec![], props: vec![] }) }], json!({ "id": id })))
     }
 }

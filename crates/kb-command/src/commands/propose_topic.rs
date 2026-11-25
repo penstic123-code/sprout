@@ -86,7 +86,7 @@ impl Command for ProposeTopic {
                 let body = a.summary.ok_or("新主题要写 summary")?;
                 let id = new_id();
                 let node = Node { id, kind: KIND.into(), status: Status::Draft, title: title.clone(), body, aliases: vec![] };
-                changes.push(Change::Note { before: None, after: Some(Note { node, relations: contains(id).collect() }) });
+                changes.push(Change::Note { before: None, after: Some(Note { node, relations: contains(id).collect(), props: vec![] }) });
                 changes.extend(place(cx, id, &members));
                 (id, title)
             }
