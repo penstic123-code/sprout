@@ -81,7 +81,7 @@ mid = "#E9C9BD"
 alpha = 0.8
 dash  = [4, 4]
 [edge.bundle]
-color       = "#2B292640"
+color       = "#2B2926D9"
 [edge.reference]
 color = "#2B292666"
 [edge.semantic]

@@ -1,5 +1,6 @@
 //! 类型和纯规则。不依赖任何内部 crate，不碰 GPU、数据库、异步（plan.md 2.1、2.2）。
 
+pub mod bend;
 pub mod block;
 pub mod change;
 pub mod chat;
@@ -31,6 +32,7 @@ pub use relation::{body_version, Relation, RelationKind, RelationStatus, Source}
 pub use retrieval::{text_hits, BlockVec, Hit, Retriever, SearchMode, VectorStore};
 pub use snapshot::Snapshot;
 pub use replay::{region_view, rewind, RegionView};
+pub use bend::Bend;
 pub use block::Block;
 pub use change::{invert_all, Change, Key};
 pub use chat::{Message, Role, Session};

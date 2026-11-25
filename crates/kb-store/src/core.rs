@@ -204,6 +204,7 @@ impl Core {
         self.snap.regions = sql_state::regions(&self.conn)?.into_iter().map(|r| (r.id, r)).collect();
         self.snap.components = board_state::components(&self.conn)?.into_iter().map(|c| (c.id, c)).collect();
         self.snap.strokes = board_state::strokes(&self.conn)?.into_iter().map(|s| (s.id, s)).collect();
+        self.snap.bends = board_state::bends(&self.conn)?.into_iter().map(|b| (b.id(), b)).collect();
         self.publish();
         Ok(unparsed || copies)
     }
@@ -356,8 +357,8 @@ impl Core {
             match ch {
                 Change::Note { after: Some(n), .. } if last.get(&n.node.id) == Some(&i) => self.put_note(n.clone(), &HashMap::new())?,
                 Change::Note { .. } => {}
-                // 实例、区域、组件、笔迹只在快照里，规则在 kb-domain（和命令层的 batch 共用一份）。
-                Change::Instance { .. } | Change::Region { .. } | Change::Component { .. } | Change::Stroke { .. } => self.snap.apply(ch),
+                // 实例、区域、组件、笔迹、弯法只在快照里，规则在 kb-domain（和命令层的 batch 共用一份）。
+                Change::Instance { .. } | Change::Region { .. } | Change::Component { .. } | Change::Stroke { .. } | Change::Bend { .. } => self.snap.apply(ch),
                 // 会话、消息、复习记录不进快照：写库在 log() 里已经做完。
                 Change::Session { .. } | Change::Message { .. } | Change::Review { .. } => {}
             }

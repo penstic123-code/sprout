@@ -58,9 +58,11 @@ pub enum Request {
     Restate { from: Id, to: Id, ty: String, confirm: bool },
     /// 连一条线或改线上的说明（connect）：两头是卡（节点）id；ty 不写用默认类型；note 空串 = 清掉说明。一次动作，可撤销。
     Connect { from: Id, to: Id, ty: Option<String>, note: Option<String> },
-    /// 改这些实例的样式覆盖里的几个键（调色盘：纸色、皮肤；值 None = 删掉这个键），别的键原样留下。
-    /// 按命令线程此刻的快照合并（kb_theme::with_keys），一个 batch 写完：一次动作，撤销一下全回去。
-    Restyle { ids: std::collections::HashSet<Id>, keys: Vec<(&'static str, Option<String>)> },
+    /// 调色盘的一下（纸色或皮肤）落到这些实例上，覆盖里别的键原样留下。按命令线程此刻的快照改（kb_theme::PatchEdit），
+    /// 一个 batch 写完：一次动作，撤销一下全回去。覆盖文本解析不了的实例不改，回 Restyled 报几张没改。
+    Restyle { ids: std::collections::HashSet<Id>, edit: kb_theme::PatchEdit },
+    /// 弯一条线（bend）：at 是弦上的 [沿弦, 离弦]（kb_domain::Bend），None = 回到自动走线。一次动作，可撤销。
+    Bend { from: Id, to: Id, ty: String, at: Option<[f32; 2]> },
     /// 确认整理留下的一条待确认（消息 id、第几块），记成一次撤销动作。
     Accept { message: Id, index: usize },
     /// 拒绝整理留下的一条待确认（同 Accept 的参数）。
@@ -80,6 +82,8 @@ pub enum Reply {
     /// 新卡片的实例 id（失败为 None）。
     Created(Option<Id>),
     Done,
+    /// 调色盘改完：skipped 张卡的覆盖是手写的、解析不了，没有改。
+    Restyled { skipped: usize },
     Opened { session: Option<Session>, messages: Vec<Message>, sessions: Vec<Session>, ai: AiInfo, proposals: Vec<Proposed> },
     /// 会话列表和待确认的提议变了（后台整理跑完时主动推来的，不是哪个请求的回复，所以不占 pending）。
     Sessions(Vec<Session>, Vec<Proposed>),
@@ -202,10 +206,7 @@ impl Worker {
             Request::Search(q) => return Reply::Found(q.clone(), self.search(&q)),
             Request::Arrange { space, region, pinned, spacing } => self.arrange(&snap, space, region, &pinned, spacing),
             Request::Canvas { region, rev } => return Reply::Canvas { region, rev, snap: canvas_at(&self.engine, region, rev) },
-            Request::Component { id, rev } => {
-                let v = self.run("read_component", json!({ "component_id": id, "rev": rev }));
-                return Reply::Component { id, rev, comp: v.and_then(|v| serde_json::from_value(v).ok()) };
-            }
+            Request::Component { id, rev } => return Reply::Component { id, rev, comp: component_at(&self.engine, id, rev) },
             Request::Draw(args) => _ = self.act("draw", args),
             Request::Erase(ids) => _ = self.act("erase", json!({ "strokes": ids })),
             Request::Restate { from, to, ty, confirm } => {
@@ -214,12 +215,14 @@ impl Worker {
             Request::Connect { from, to, ty, note } => {
                 self.act("connect", json!({ "from": from, "to": to, "type": ty, "note": note }));
             }
-            Request::Restyle { ids, keys } => {
-                let steps = restyle_steps(&snap, &ids, &keys);
+            Request::Restyle { ids, edit } => {
+                let (steps, skipped) = restyle_steps(&snap, &ids, &edit);
                 if !steps.is_empty() {
                     self.act("batch", json!({ "commands": steps }));
                 }
+                return Reply::Restyled { skipped };
             }
+            Request::Bend { from, to, ty, at } => _ = self.act("bend", json!({ "from": from, "to": to, "type": ty, "at": at })),
             Request::Accept { message, index } => {
                 self.act("accept", json!({ "message": message, "index": index }));
                 return Reply::Proposals(self.ai.proposals());
@@ -344,24 +347,37 @@ impl Worker {
     }
 }
 
-/// 区域在版本 rev 时的样子（命令层的 read_canvas，走回放缓存）。取不到（那时没有这块白板）就是空白板：
-/// 预览画一块空的，不反复重取。截图也用它，和窗口里取预览是同一条路。
-/// 调色盘的一次涂改 → 每个实例一步 style（覆盖没变的不写）。合并放在这里而不是 style 命令里：命令层只存文本、不认识主题的覆盖格式。
-fn restyle_steps(snap: &Snapshot, ids: &std::collections::HashSet<Id>, keys: &[(&'static str, Option<String>)]) -> Vec<Value> {
-    let keys: Vec<(&str, Option<&str>)> = keys.iter().map(|(k, v)| (*k, v.as_deref())).collect();
-    snap.instances
+/// 调色盘的一下 → 每个实例一步 style（覆盖没变的不写），和解析不了、没改的实例个数。
+/// 合并放在这里而不是 style 命令里：命令层只存文本、不认识主题的覆盖格式。
+fn restyle_steps(snap: &Snapshot, ids: &std::collections::HashSet<Id>, edit: &kb_theme::PatchEdit) -> (Vec<Value>, usize) {
+    let mut skipped = 0;
+    let steps = snap
+        .instances
         .iter()
         .filter(|i| ids.contains(&i.id))
-        .filter_map(|i| {
-            let style = kb_theme::with_keys(i.style.as_deref(), &keys);
-            (style != i.style).then(|| json!({ "name": "style", "args": { "target": i.id, "style": style } }))
+        .filter_map(|i| match edit.apply(i.style.as_deref()) {
+            Ok(style) => (style != i.style).then(|| json!({ "name": "style", "args": { "target": i.id, "style": style } })),
+            Err(e) => {
+                eprintln!("实例 {:?} 的样式覆盖解析不了，调色盘没改它：{e}", i.id);
+                skipped += 1;
+                None
+            }
         })
-        .collect()
+        .collect();
+    (steps, skipped)
 }
 
+/// 区域在版本 rev 时的样子（命令层的 read_canvas，走回放缓存）。取不到（那时没有这块白板）就是空白板：
+/// 预览画一块空的，不反复重取。截图也用它，和窗口里取预览是同一条路。
 pub fn canvas_at(engine: &Engine, region: Id, rev: u64) -> Snapshot {
     let view = engine.exec("read_canvas", json!({ "canvas_id": region, "rev": rev }), &Ctx::new(Actor::User)).inspect_err(|e| eprintln!("read_canvas 失败：{e}")).ok();
     view.and_then(|v| crate::chat::preview::from_view(&v, rev)).unwrap_or(Snapshot { rev, ..Snapshot::default() })
+}
+
+/// 组件在那个版本时的样子（只读，走回放缓存）；那时还没有它就是 None。聊天里的进度卡取历史版本、整窗截图都走这里。
+pub fn component_at(engine: &Engine, id: Id, rev: u64) -> Option<kb_domain::Component> {
+    let v = engine.exec("read_component", json!({ "component_id": id, "rev": rev }), &Ctx::new(Actor::User)).inspect_err(|e| eprintln!("read_component 失败：{e}")).ok()?;
+    serde_json::from_value(v).ok()
 }
 
 /// 选中的实例里真正被拖的那些：祖先（沿 `parent` 往上）也被选中的不算，它跟着框走。

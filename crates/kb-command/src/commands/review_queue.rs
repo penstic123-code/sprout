@@ -27,6 +27,10 @@ impl Command for ReviewQueue {
         "review_queue"
     }
 
+    fn traits(&self) -> Traits {
+        Traits { reads_store: true, ..Traits::default() }
+    }
+
     fn schema(&self) -> Value {
         obj("现在该复习的闪卡：到期的卡和还没复习过的新卡，只给标题。", &[("limit", integer("到期卡最多几张，可省略"))], &[])
     }

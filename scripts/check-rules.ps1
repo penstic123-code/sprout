@@ -43,9 +43,9 @@ $rules += @{ Id = 'R4'; Level = '红'; Baseline = $true; Find = {
     Grep '\.store\(\)\.apply\(|(?<!struct )Operation \{' { param($p) $p -notmatch '^crates/(kb-command|kb-store)/' -and $p -notmatch '/(tests|examples)/' }
 } }
 
-# R5 黄·包 2 合入后转红（查：kb-command 里 matches!(… "undo"/"redo"/"batch"/"settle"/"review" …)；
+# R5 红（查：kb-command 里 matches!(… "undo"/"redo"/"batch"/"settle"/"review" …)；
 # 防：命令能力又写回名字名单，而不是读 Command 上的标记）。
-$rules += @{ Id = 'R5'; Level = '黄'; Find = {
+$rules += @{ Id = 'R5'; Level = '红'; Find = {
     Grep 'matches!\(.*"(undo|redo|batch|settle|review)"' { param($p) $p -like 'crates/kb-command/*' }
 } }
 

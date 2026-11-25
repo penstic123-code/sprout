@@ -9,8 +9,9 @@ max_tool_calls = 30
 history_messages = 40
 # 白板概要里最多列多少张卡、多少条关系。
 summary_max_items = 200
-# 不当作工具交给模型的命令：撤销由用户决定，会话命令是界面用的。
-tools_exclude = ["undo", "redo", "chat_session", "chat_append", "suggest", "review"]
+# 不当作工具交给模型的命令（执行时同一份名单也挡住 batch 里的步骤）：会话命令是界面用的，建议由程序当场提。
+# 只归用户的命令（撤销、重做、确认、拒绝、复习自评……）不列在这里，由命令自己的标记挡掉（design/commands.md 4.3）。
+tools_exclude = ["chat_session", "chat_append", "suggest"]
 # 聊天里 AI 新建一张卡后，当场用本地向量近邻给它提几条建议关系（space.md 枢纽怎么来）；0 = 不提。每日整理不用（它自己提）。
 instant_suggest = 3
 # 当场建议的相似度（余弦）下限，也就是写进关系的把握；和检索扩展的 suggested_min_confidence 各管各的。
@@ -43,9 +44,9 @@ fallbacks = true
 time = ""
 # 一次整理最多调用多少次工具（草稿多时比聊天要的多）。
 max_tool_calls = 80
-# 整理不用的工具：连线只许用 suggest（先提议，等用户确认）；确认、拒绝只归用户。
+# 整理不用的工具：连线只许用 suggest（先提议，等用户确认）。确认、拒绝、撤销这些只归用户的不必列，命令自己的标记挡掉。
 # 进度只凭用户自评或问答、关系白板是对话里的讲解（没人在场的整理都不碰），手绘是用户的笔迹。
-tools_exclude = ["undo", "redo", "chat_session", "chat_append", "connect", "confirm_relation", "reject_relation", "accept", "update_progress", "update_relation_board", "draw", "erase", "review"]
+tools_exclude = ["chat_session", "chat_append", "connect", "update_progress", "update_relation_board", "draw", "erase"]
 # 大改动只记成"待确认"，写进整理摘要，用户点确认才执行（organize.md 结构变化）；别的工具照常立即执行。
 confirm = ["merge", "supersede", "propose_topic"]
 

@@ -4,6 +4,7 @@ use crate::command::Command;
 
 mod accept;
 mod batch;
+mod bend;
 mod chat_append;
 mod chat_session;
 mod confirm_relation;
@@ -47,6 +48,7 @@ pub const ALL: &[&dyn Command] = &[
     &read_component::ReadComponent,
     &search::Search,
     &style::Style,
+    &bend::Bend,
     &list::List,
     &query::Query,
     &set_property::SetProperty,

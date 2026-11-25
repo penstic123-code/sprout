@@ -19,7 +19,7 @@ use std::sync::Arc;
 use kb_domain::{Actor, Operation, Store, StoreError};
 use serde_json::{json, Value};
 
-pub use command::{Command, Cx, Plan};
+pub use command::{Command, Cx, Plan, Traits};
 pub use commands::TOPIC_KIND;
 pub use settings::Settings;
 pub use summary::{board_summary, canvas_summary};
@@ -52,16 +52,29 @@ pub struct Ctx {
     pub session: Option<String>,
     /// 不填就用 plan 时看到的版本：期间有别人写入就算冲突。
     pub expected_rev: Option<u64>,
-    /// 不填就自动生成；重复的 id 直接返回上次结果。
-    pub op_id: Option<String>,
     /// 是 AI 在做时，用的哪个模型（提议关系时记进来源）。
     pub model: Option<String>,
+    /// 这个调用方禁用的命令（kb-ai 的 tools_exclude、kb-mcp 的名单）。顶层和 batch 每一步都查，夹在 batch 里也绕不过。
+    /// "只归用户"不写在这里，读命令自己的标记（`Traits::user_only`）。
+    pub deny: Vec<String>,
 }
 
 impl Ctx {
     pub fn new(actor: Actor) -> Ctx {
-        Ctx { actor, session: None, expected_rev: None, op_id: None, model: None }
+        Ctx { actor, session: None, expected_rev: None, model: None, deny: Vec::new() }
     }
+}
+
+/// 这个调用方能不能用这个命令：只归用户的拒绝 AI / MCP，调用方禁用的（`Ctx::deny`）也拒绝。
+/// 顶层（`Engine::plan`）和 batch 每一步都只过这一道，权限只有这一个入口。
+pub(crate) fn admit(cmd: &dyn Command, ctx: &Ctx) -> Result<(), String> {
+    if cmd.traits().user_only && !matches!(ctx.actor, Actor::User | Actor::Cli) {
+        return Err(format!("{} 只能由用户本人用", cmd.name()));
+    }
+    if ctx.deny.iter().any(|d| d == cmd.name()) {
+        return Err(format!("这里不能用命令：{}", cmd.name()));
+    }
+    Ok(())
 }
 
 pub struct Engine {
@@ -98,7 +111,7 @@ impl Engine {
         let (op, rev) = if plan.changes.is_empty() {
             (None, snap.rev)
         } else {
-            let id = ctx.op_id.clone().unwrap_or_else(ids::new_op_id);
+            let id = ids::new_op_id();
             let op = Operation {
                 id: id.clone(),
                 actor: ctx.actor,
@@ -130,11 +143,11 @@ impl Engine {
 
     fn plan(&self, snap: &kb_domain::Snapshot, name: &str, args: Value, ctx: &Ctx) -> Result<Plan, Error> {
         let cmd = commands::find(name).ok_or_else(|| Error::Unknown(name.into()))?;
+        admit(cmd, ctx).map_err(Error::Plan)?;
         crate::schema::validate(&cmd.schema(), &args).map_err(Error::Plan)?;
         let mut plan = cmd.plan(&Cx { snap, store: &*self.store, replay: &self.replay, settings: &self.settings, ctx }, args).map_err(Error::Plan)?;
-        // 撤销 / 重做是把别的操作原样倒回去，settle 本身就是收拾的结果（它挪的卡不是用户拖动，不能当成改包含关系），
-        // 都不再按规则修；其余每次规划完保持空间父级和包含关系一致。
-        if !matches!(name, "undo" | "redo" | "settle") && !plan.changes.is_empty() {
+        // raw 的命令（撤销 / 重做原样倒回别的操作，settle 本身就是收拾的结果）不再按规则修；其余每次规划完保持空间父级和包含关系一致。
+        if !cmd.traits().raw && !plan.changes.is_empty() {
             nest::follow(snap, &mut plan.changes, &self.settings.space).map_err(Error::Plan)?;
         }
         Ok(plan)

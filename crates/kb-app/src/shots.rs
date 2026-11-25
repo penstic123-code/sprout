@@ -36,10 +36,15 @@ impl<'a> Shooter<'a> {
         Shooter { device, queue, renderer, snap, dir }
     }
 
-    pub fn view(&self, (w, h, dpr): (u32, u32, f64), zoom: f64) -> Viewport {
+    pub fn view(&self, size: (u32, u32, f64), zoom: f64) -> Viewport {
+        self.view_of(self.snap, size, zoom)
+    }
+
+    /// 按给定的快照取景（截图用的快照不是 self.snap 时用，比如聊天截图在临时库上跑）。
+    pub fn view_of(&self, snap: &Snapshot, (w, h, dpr): (u32, u32, f64), zoom: f64) -> Viewport {
         let mut v = Viewport { pan: [0.0, 0.0], zoom, dpr, size: [w as f64, h as f64] };
         // 整块白板放得进窗口就看整块，否则看一个中心主题（focus::frame）。
-        v.center_on(crate::focus::frame(self.snap, zoom, dpr, v.size));
+        v.center_on(crate::focus::frame(snap, zoom, dpr, v.size));
         v
     }
 
@@ -75,15 +80,31 @@ impl<'a> Shooter<'a> {
             self.renderer.render(&self.device, &self.queue, list, &target, [w, h]);
         }
         let px = readback::read(&self.device, &self.queue, &tex);
-        readback::save_png(&self.dir.join(format!("{name}.png")), w, h, &px);
+        // 名字里带目录（full/…）就在截图目录下建子目录。
+        let path = self.dir.join(format!("{name}.png"));
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).expect("建截图子目录");
+        }
+        readback::save_png(&path, w, h, &px);
         println!("{name}");
     }
+}
+
+/// 把一批点（树状图 / 聚焦临时摆的位置）整个放进视口：left 是左边被聊天栏盖住的物理像素，margin 是四周留的逻辑像素。
+/// 窗口里是用户自己平移缩放，截图取"整个放满"这一个镜头（tree_shots、full_shots 共用）。
+pub fn fit_points(view: &mut Viewport, points: impl IntoIterator<Item = [f64; 2]>, margin: f64, left: f64) {
+    let (lo, hi) = points.into_iter().fold(([f64::MAX; 2], [f64::MIN; 2]), |(lo, hi), p| ([lo[0].min(p[0]), lo[1].min(p[1])], [hi[0].max(p[0]), hi[1].max(p[1])]));
+    let room = [(view.size[0] - left) / view.dpr - margin, view.size[1] / view.dpr - margin];
+    view.zoom = (room[0] / (hi[0] - lo[0]).max(1.0)).min(room[1] / (hi[1] - lo[1]).max(1.0));
+    view.center_on([(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0]);
+    // center_on 对准整个窗口的中心：露出来的那块比窗口少了 left，往右挪一半。
+    view.pan[0] += left / 2.0;
 }
 
 /// 没有选中、没有悬停的界面状态。
 pub fn plain(cursor: Option<[f32; 2]>) -> Ui<'static> {
     static NONE: std::sync::LazyLock<HashSet<Id>> = std::sync::LazyLock::new(HashSet::new);
-    Ui { cursor, selected: &NONE, drag: None, marquee: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, ink: false }
+    Ui { cursor, selected: &NONE, drag: None, marquee: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, bend: None, ink: false }
 }
 
 /// engine：开着知识库时有（聊天栏的截图要真的跑一轮假模型，会写进这个知识库，所以截图用临时知识库）。
@@ -123,7 +144,7 @@ pub fn run(feed: &Arc<Feed>, folder: Option<std::path::PathBuf>, files: &Files, 
     let mut near: Vec<_> = s.snap.instances.iter().collect();
     near.sort_by(|x, y| (x.pos[0] - c[0]).hypot(x.pos[1] - c[1]).total_cmp(&(y.pos[0] - c[0]).hypot(y.pos[1] - c[1])));
     let picked: HashSet<Id> = near.iter().skip(2).take(3).map(|i| i.id).collect();
-    let ui = Ui { cursor: None, selected: &picked, drag: Some((&picked, [40.0, 30.0])), marquee: Some([300.0, 200.0, 700.0, 500.0]), editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, ink: false };
+    let ui = Ui { cursor: None, selected: &picked, drag: Some((&picked, [40.0, 30.0])), marquee: Some([300.0, 200.0, 700.0, 500.0]), editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, bend: None, ink: false };
     s.shoot("selected-drag-marquee", &theme, &[(v, ui, 0.0)]);
 
     // 对照：铅笔参数全关，就是干净的标准线。

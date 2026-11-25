@@ -48,6 +48,8 @@ CREATE INDEX IF NOT EXISTS op_log_status ON op_log(status);
 -- 组件、笔迹：整条 JSON（board_state.rs）。
 CREATE TABLE IF NOT EXISTS component(id TEXT PRIMARY KEY, kind TEXT NOT NULL, region TEXT NOT NULL, json TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS stroke(id TEXT PRIMARY KEY, region TEXT NOT NULL, json TEXT NOT NULL);
+-- 线的手动弯法（design/line-bend.md）：id 是 Bend::id()（由关系两头和类型算出），json 是整条 kb_domain::Bend。
+CREATE TABLE IF NOT EXISTS bend(id TEXT PRIMARY KEY, json TEXT NOT NULL);
 -- 归档过的操作只留 id 和版本号：撤销、重做时认得出这条存在过但已归档，而不是找不到。
 -- 完整记录删掉了；检查点的版本号在 meta 的 op_floor。
 CREATE TABLE IF NOT EXISTS op_archive(id TEXT PRIMARY KEY, rev INTEGER NOT NULL);

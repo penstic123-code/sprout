@@ -12,7 +12,7 @@ use std::{
     sync::Arc,
 };
 
-use kb_domain::{Id, Relation, RelationKind, RelationStatus, Snapshot, Status};
+use kb_domain::{Bend, Id, Relation, RelationKind, RelationStatus, Snapshot, Status};
 use kb_motion::{Motion, ease::lerp};
 use kb_theme::{Lod, NodeStyle, Theme};
 
@@ -235,6 +235,11 @@ impl Board {
         self.edge_lines.near(p)
     }
 
+    /// 屏幕点按在哪条线的弯线把手上（按上一帧画的位置）。
+    pub fn handle_at(&self, p: Point) -> Option<&EdgeLine> {
+        self.edge_lines.handle_at(p)
+    }
+
     /// 一条画出来的线对应的关系（类型、批注、状态）。
     pub fn relation(&self, line: &EdgeLine) -> &Relation {
         self.edge_lines.relation(line)
@@ -321,11 +326,11 @@ impl Board {
         let cur = found.flatten().unwrap_or(0);
         let scale = sp.config.geometry.scale;
         let fr = &theme.frame;
-        // 卡片级标题在屏幕上多少像素（逻辑像素）：看得清的门槛（展开和纸形同一个数）。
+        // 卡片级标题在屏幕上多少像素（逻辑像素）：展开看 [frame] readable，换成纸形看 [lod] tiny。
         let title_px = |k: f64| sp.title as f64 * zoom * k;
-        // 纸的尺寸单位（样式单位 → 屏幕像素）：跟着缩放，但不小于"刚好看得清"那一点的值——远看的纸形、纸叠的纸边和影子
+        // 纸的尺寸单位（样式单位 → 屏幕像素）：跟着缩放，但不小于换成纸形（[lod] tiny）那一点的值——远看的纸形、纸叠的纸边和影子
         // 冻在换成纸形的那一刻，换级时纸不跳，远处也不会细到看不见（远看的纸形只按冻住的值画）。
-        let frozen = fr.readable / sp.title * dpr;
+        let frozen = theme.lod.tiny / sp.title * dpr;
         let unit_of = |k: f64| ((zoom * k) as f32 * dpr).max(frozen);
 
         // ── 第一步：挑出这一帧要画的（只和看得见的成正比）。
@@ -445,6 +450,9 @@ impl Board {
         // ── 第二步：画。顺序：纸 | 展开的框底 | 连线 | 卡、收起的框、纸形 | 框的名字 | 悬停的那张。
         let mut bodies = Vec::new();
         let mut tabs = Vec::new();
+        // 索引卡上的子项标题：frame.rs 只为写得下的那几行来取（展开的框不列子项）。
+        let title_of = |c: usize| snap.nodes[&sp.items[c].node].title.as_str();
+        let no_title = |_: usize| "";
         let mut top = Vec::new();
         let mut rects: Vec<(Id, Rect)> = Vec::new();
         let mut drawn = std::mem::take(&mut self.drawn);
@@ -474,7 +482,7 @@ impl Board {
             let rect = to_rect(at, item.size);
             let space = item.frame.expect("展开的是框");
             let paper = &sp.papers[item.paper as usize];
-            let pv = Pivot { rect, name: &snap.nodes[&item.node].title, count: sp.spaces[space].children.len(), tint: tint_of(space), paper, unit: unit_of(1.0), opacity: p, dpr, seed: inst.id.seed() };
+            let pv = Pivot { rect, name: &snap.nodes[&item.node].title, tint: tint_of(space), paper, entries: &[], title: &no_title, unit: unit_of(1.0), opacity: p, dpr, seed: inst.id.seed() };
             frame::open(&mut bodies, &pv, theme);
             frame::tab(&mut tabs, &pv, theme);
             rects.push((inst.id, rect));
@@ -505,16 +513,16 @@ impl Board {
                     continue;
                 }
                 let paper = &sp.papers[item.paper as usize];
-                let pv = Pivot { rect, name: &node.title, count: sp.spaces[space].children.len(), tint: tint_of(space), paper, unit: unit_of(p.k), opacity: p.alpha * fade, dpr, seed: inst.id.seed() };
-                frame::closed(if hovered == Some(inst.id) { &mut top } else { &mut items }, &mut tabs, &pv, theme);
+                let pv = Pivot { rect, name: &node.title, tint: tint_of(space), paper, entries: &sp.spaces[space].children, title: &title_of, unit: unit_of(p.k), opacity: p.alpha * fade, dpr, seed: inst.id.seed() };
+                frame::closed(if hovered == Some(inst.id) { &mut top } else { &mut items }, &pv, theme);
                 if !faded {
                     rects.push((inst.id, rect));
                 }
                 mark(&mut drawn, p.item, End { at: centre(rect), rect, opacity: p.alpha });
                 continue;
             }
-            // 字看不清：只画纸形，不合并样式。
-            if title_px(p.k) < fr.readable as f64 {
+            // 字小到 [lod] tiny 才只画纸形（不合并样式）：在那之前是真的缩小版，字再小也是字。
+            if title_px(p.k) < theme.lod.tiny as f64 {
                 let paper = &sp.papers[item.paper as usize];
                 let rect = to_rect(p.at, paper.size.map(|v| (v * paper.scale) as f64 * p.k));
                 if !overlaps(rect, screen) {
@@ -694,7 +702,7 @@ impl Board {
                     }
                 }
                 if link.top || hot {
-                    edge::bundle(&mut lines, a, b, link.rels.len() as u32, &theme.edge.bundle, dpr);
+                    edge::bundle(&mut lines, a, b, link.rels.len() as u32, &theme.edge, &theme.pencil, zoom as f32, dpr, snap.instances[sp.items[link.a].inst].id.seed() ^ snap.instances[sp.items[link.b].inst].id.seed());
                 }
             }
         }
@@ -726,24 +734,41 @@ impl Board {
             let seed = rel.from.seed() ^ rel.to.seed().rotate_left(17);
             // 树形结构（包含、空间父子）仍走折线，其余稀疏的关系是手画弧线。
             let curve = if rel.kind.is_structure() { 0.0 } else { curve };
-            let Some(path) = edge::paint(&mut lines, a, b, style, &theme.pencil, zf, dpr, seed, Route { corner, stub, curve }) else { continue };
-            // 批注和命中只给语义关系：connect 能改的只有它（包含的批注写不进库，引用来自正文，空间父子来自位置）。
-            if !matches!(rel.kind, RelationKind::Semantic(_)) {
-                continue;
+            // 手动弯法（design/line-bend.md）：正在拖的线经过界面给的点，其余按快照里记在两头中心弦上的弯法。
+            let dragging = ui.bend.filter(|(k, _)| matches!(rel.kind, RelationKind::Semantic(_)) && k.is(rel)).map(|(_, p)| p);
+            let stored = snap.bends.get(&Bend::id_of(rel.from, rel.to, &rel.kind)).map(|bd| Bend::point(a.at, b.at, bd.at));
+            let bend = dragging.or(stored);
+            let route = Route { corner, stub, curve, bend, step: theme.edge.arc_step * dpr, samples: theme.edge.arc_samples };
+            let Some((path, through)) = edge::paint(&mut lines, a, b, style, &theme.pencil, zf, dpr, seed, route) else { continue };
+            // 批注、命中和弯线把手只给语义关系：connect 能改的只有它（包含的批注写不进库，引用来自正文，空间父子来自位置）。
+            // 语义关系不是树形结构，走的一定是弧线，所以一定有曲线中点。
+            let (RelationKind::Semantic(_), Some(through)) = (&rel.kind, through) else { continue };
+            let mut line = EdgeLine { rel: *r, path, ends: [a.at, b.at], through, handle: through, bent: bend.is_some() };
+            let fade = a.opacity.min(b.opacity);
+            let desk = theme.global.background.0;
+            let note = if ui.note_edit.is_some_and(|k| k.is(rel)) {
+                edge::note(&mut lines, None, line.mid(), &theme.edge, desk, fade, zf, dpr)
+            } else {
+                basis.notes.get(r).and_then(|n| edge::note(&mut lines, Some(n), line.mid(), &theme.edge, desk, fade, zf, dpr))
+            };
+            // 批注盖着曲线中点：把手挪到批注外面（连命中范围一起让开），批注那块归写批注（design/line-bend.md）。
+            if let Some(rect) = note {
+                line.handle = line.past(rect, theme.edge.handle_hit * dpr);
             }
-            let line = EdgeLine { rel: *r, path };
-            let note = basis.notes.get(r);
-            if ui.note_edit.is_some_and(|k| k.is(rel)) {
-                edge::note(&mut lines, None, line.mid(), &theme.edge, theme.global.background.0, a.opacity.min(b.opacity), zf, dpr);
-            } else if let Some(n) = note {
-                edge::note(&mut lines, Some(n), line.mid(), &theme.edge, theme.global.background.0, a.opacity.min(b.opacity), zf, dpr);
+            // 把手：卡片级才有，鼠标靠近或正在拖时出一个小墨点，画在最上层；建议线没有（中点放确认 / 拒绝按钮）。
+            let h = line.handle;
+            let near = ui.cursor.is_some_and(|c| (c[0] - h[0]).hypot(c[1] - h[1]) <= theme.edge.handle_hit * dpr);
+            if level == Lod::Card && rel.status != RelationStatus::Suggested && (near || dragging.is_some()) {
+                let k = theme.edge.handle_radius * dpr;
+                let [cr, cg, cb, ca] = theme.edge.handle_color.0;
+                top.push(Prim::Fill { rect: [h[0] - k, h[1] - k, h[0] + k, h[1] + k], radius: k, color: [cr, cg, cb, ca * fade] });
             }
             edge_lines.push(line);
         }
         if let Some(t) = tree {
             tree_lines::paint(&mut lines, snap, sp, &drawn, &t.at, &theme.edge, zf, dpr);
         }
-        self.edge_lines = edge_hit::Lines { lines: edge_lines, tolerance: theme.edge.hover * dpr, snap: Some(cull.snap.clone()) };
+        self.edge_lines = edge_hit::Lines { lines: edge_lines, tolerance: theme.edge.hover * dpr, handle_hit: theme.edge.handle_hit * dpr, snap: Some(cull.snap.clone()) };
         // 提议框圈的位置不随视口变：成员往上爬到"所在空间是当前空间或展开的框"那一项（收起的框里的卡就是那个框），
         // 画出来了用这一帧的矩形，没画（在屏外）按位置估。
         let rect_of = |node: Id| {
@@ -813,8 +838,8 @@ impl Board {
 /// 标签级是同一张纸：纸本身（大小、比例、纸色、圆角、纸边、两层影、纸纹、歪斜）取这张卡在卡片级、同样状态下的样子
 /// （悬停、选中时纸边和影子的变化也跟着），纸上的字按 [node.label]。换级时纸不变，只是字在变（kb-motion 过渡）。
 fn same_paper(t: &mut NodeStyle, card: &NodeStyle) {
-    (t.size, t.scale, t.radius, t.fill, t.fill_mode, t.grain, t.edge, t.shadow, t.shadow2, t.tilt) =
-        (card.size, card.scale, card.radius, card.fill, card.fill_mode, card.grain, card.edge, card.shadow, card.shadow2, card.tilt);
+    (t.size, t.scale, t.radius, t.fill, t.fill_mode, t.grain, t.grain_max, t.edge, t.shadow, t.shadow2, t.tilt) =
+        (card.size, card.scale, card.radius, card.fill, card.fill_mode, card.grain, card.grain_max, card.edge, card.shadow, card.shadow2, card.tilt);
 }
 
 /// 远看的纸形：同一张纸（sheet.rs），尺寸单位是画笔的 k——冻在换成纸形那一刻的值，纸边、两层影、歪斜和刚才的标签级接得上；

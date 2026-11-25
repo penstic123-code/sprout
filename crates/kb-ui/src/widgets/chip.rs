@@ -1,14 +1,14 @@
 //! 调色盘的两种小块（kb-app paint_bar.rs 摆）：纸色块是一小方纸，皮肤小样是一张缩小的卡。
-//! 两种都是白板上的纸，所以都借白板的画法（sheet.rs、miniature.rs），不在这里另画一套；控件只管命中、状态和"当前"的那道下划线。
+//! 两种都是白板上的纸，所以都借白板的画法（sheet.rs；小样由调用方用 miniature.rs 画好、缓存），不在这里另画一套；控件只管命中、状态和"当前"的那道下划线。
 //! 当前的那块：样式 mark 给一道细墨线（长、粗，gap 是离块下沿的距离），平时长为 0 不画。
 
 use kb_scene::{
     draw::{Color, Prim, Rect},
-    miniature, sheet,
+    sheet,
 };
 use kb_theme::{NodeStyle, Rgba};
 
-use crate::{Event, Flags, Id, paint::fade, ui::Ui};
+use crate::{Event, Flags, Id, geom, paint::fade, ui::Ui};
 
 impl Ui<'_> {
     /// 纸色块：颜色 color 的一小方纸（纸边、接触影、圆角取部件 paint_chip）。
@@ -21,11 +21,11 @@ impl Ui<'_> {
         }
     }
 
-    /// 皮肤小样：功能 kind 的卡换成皮肤 skin（None = 功能的默认皮肤）的样子（部件 skin_chip）。
-    pub fn skin_chip(&mut self, id: Id, rect: Rect, kind: &str, skin: Option<&str>, flags: Flags) {
+    /// 皮肤小样（部件 skin_chip）：pic 是按原点、这一块的大小画好的小卡（kb_scene::miniature，调用方缓存），挪到块上。
+    pub fn skin_chip(&mut self, id: Id, rect: Rect, pic: &[Prim], flags: Flags) {
         let (clicked, r, s) = self.chip(id, rect, "skin_chip", flags);
-        let (theme, dpr) = (self.theme, self.dpr);
-        miniature::paint(self.sink(), theme, kind, skin, r, dpr, s.opacity, id.0);
+        let out = self.sink();
+        out.extend(pic.iter().map(|p| geom::offset(p, [r[0], r[1]])));
         self.underline(r, &s);
         if clicked {
             self.emit(Event::Clicked(id));

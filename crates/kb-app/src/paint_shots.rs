@@ -5,11 +5,11 @@ use std::{collections::HashSet, path::Path, sync::Arc};
 
 use kb_domain::{Id, Snapshot};
 use kb_scene::{Board, Ui, Viewport};
-use kb_theme::Theme;
+use kb_theme::{PatchEdit, Theme};
 use kb_ui::Input;
 
 use crate::{
-    paint_bar::{Intent, PaintBar},
+    paint_bar::PaintBar,
     shots::{SIZES, Shooter, plain},
     themes::Files,
 };
@@ -28,8 +28,8 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
     let selected: HashSet<Id> = leaves.iter().map(|&k| base.instances[k].id).collect();
     let center = base.instances[leaves[1]].clone();
     let snap = &Arc::new(base);
-    let painted = restyle(snap, &selected, Intent::Paper(Some("sage".into())));
-    let skinned = restyle(&painted, &selected, Intent::Skin(Some("code".into())));
+    let painted = restyle(snap, &selected, PatchEdit::Paper(Some("sage".into())));
+    let skinned = restyle(&painted, &selected, PatchEdit::Skin(Some("code".into())));
     let mut s = Shooter::new(snap, dir);
     for size in SIZES {
         let tag = format!("{}x{}", size.0, size.1);
@@ -43,13 +43,11 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
     }
 }
 
-/// 和命令线程同一条合并（kb_theme::with_keys），直接改内存里的快照。
-fn restyle(snap: &Arc<Snapshot>, ids: &HashSet<Id>, it: Intent) -> Arc<Snapshot> {
-    let keys = it.keys();
-    let keys: Vec<(&str, Option<&str>)> = keys.iter().map(|(k, v)| (*k, v.as_deref())).collect();
+/// 和命令线程同一条合并（kb_theme::PatchEdit），直接改内存里的快照。
+fn restyle(snap: &Arc<Snapshot>, ids: &HashSet<Id>, edit: PatchEdit) -> Arc<Snapshot> {
     let mut out = Snapshot::clone(snap);
     for i in out.instances.iter_mut().filter(|i| ids.contains(&i.id)) {
-        i.style = kb_theme::with_keys(i.style.as_deref(), &keys);
+        i.style = edit.apply(i.style.as_deref()).expect("演示数据的覆盖都能解析");
     }
     out.rev += 1;
     Arc::new(out)

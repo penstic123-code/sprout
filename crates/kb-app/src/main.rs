@@ -34,6 +34,7 @@ mod chat;
 mod crumbs;
 mod demo;
 mod edge_bar;
+mod bend_shots;
 mod edge_note_shots;
 mod paint_bar;
 mod paint_shots;
@@ -42,6 +43,8 @@ mod proposal_shots;
 mod edit;
 mod egui_layer;
 mod fake;
+mod frame;
+mod full_shots;
 mod focus;
 mod ink_bar;
 mod interact;
@@ -131,6 +134,9 @@ fn main() {
     }
     if let Some(dir) = arg("--p7b2-shots") {
         return p7b2_shots::run(&files, dir.as_ref());
+    }
+    if let Some(dir) = arg("--bend-shots") {
+        return bend_shots::run(&feed.load_full(), &files, dir.as_ref());
     }
     if let Some(dir) = arg("--edge-note-shots") {
         return edge_note_shots::run(&feed.load_full(), &files, dir.as_ref());

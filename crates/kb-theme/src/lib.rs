@@ -16,7 +16,7 @@ pub use doodle::{Doodle, Doodles, Sub};
 pub use field::{Blend, Cx, Field};
 pub use ink::{Brush, Cap, Deco, Ink, Strokes};
 pub use load::{EMBEDDED, STYLES, load, load_styled};
-pub use patch_text::with_keys;
+pub use patch_text::{PatchEdit, painted};
 pub use style::{Dash, FillMode, Font, LabelPatch, LabelStyle, MarkStyle, NodePatch, NodeStyle, ShadowStyle, Sides, StrokeStyle, Name, Sym, TapeStyle, TextStyle};
 pub use theme::{Align, Brushwork, Bundle, Decor, Ease, EdgeStyle, Edges, Frame, FrameStroke, FrameTab, Global, Kind, LayoutRule, Levels, Collapsed, FrameStack, Look, Lod, Paint, Palette, Part, Pencil, Skin, Texture, TextureKind, Theme, Transition, TreeRole};
 pub use watch::watch;

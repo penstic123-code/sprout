@@ -18,6 +18,10 @@ impl Command for Undo {
         "undo"
     }
 
+    fn traits(&self) -> Traits {
+        Traits { raw: true, user_only: true, ..Traits::default() }
+    }
+
     fn schema(&self) -> Value {
         obj("撤销一次操作。", &[("op", string("操作 id"))], &["op"])
     }
