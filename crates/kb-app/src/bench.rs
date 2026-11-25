@@ -106,7 +106,7 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, inline: bool) -> bool {
             spot.poll(None);
             let drag = ui_drag.map(|d| (&picked, d));
             let selected = if ui_drag.is_some() { &picked } else { &none };
-            let ui = Ui { cursor: None, selected, drag, marquee: None, editing: None, focus: spot.view(), sketch: None, proposals: &[], link: None, note_edit: None };
+            let ui = Ui { cursor: None, selected, drag, marquee: None, editing: None, focus: spot.view(), sketch: None, proposals: &[], link: None, note_edit: None, ink: false };
             let list = board.frame(cur, view, &theme, &ui, frame_no as f64 / 60.0).list;
             if let Some(job) = board.take_job() {
                 work.submit(move || job.run());
@@ -239,7 +239,7 @@ fn flat_pan(theme: &kb_theme::Theme, device: &wgpu::Device, queue: &wgpu::Queue,
     for f in 0..130 {
         view.pan = [view.pan[0] - 4.0, view.pan[1] - 3.0];
         let t0 = Instant::now();
-        let ui = Ui { cursor: None, selected: &none, drag: None, marquee: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None };
+        let ui = Ui { cursor: None, selected: &none, drag: None, marquee: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, ink: false };
         let list = board.frame(&snap, &view, theme, &ui, f as f64 / 60.0).list;
         renderer.render(device, queue, &list, &target, [w, h]);
         let t = t0.elapsed();

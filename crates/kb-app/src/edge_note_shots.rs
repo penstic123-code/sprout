@@ -4,7 +4,7 @@
 use std::{path::Path, sync::Arc};
 
 use kb_domain::{Relation, RelationKind, Snapshot};
-use kb_scene::{Board, Viewport, ui::Link};
+use kb_scene::{Board, Viewport, anchor, ui::Link};
 
 use crate::{
     shots::{SIZES, Shooter, plain},
@@ -55,14 +55,9 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
         let list = board.frame(&noted, &v, &theme, &plain(Some(c)), 0.0).list;
         s.save(&format!("{tag}-anchors"), &list, [size.0, size.1]);
         // 从右边的连接点拖出一条线，鼠标在右下方。
-        let Some((_, at)) = board.anchor_at([c[0] + 1000.0, c[1] + 1000.0]).or_else(|| anchor_right(&board, c)) else { continue };
+        let Some(at) = board.anchors().map(|a| anchor::points(a.rect)[1]) else { continue };
         let ui = kb_scene::Ui { link: Some(Link { start: at, to: [at[0] + 220.0 * size.2 as f32, at[1] + 140.0 * size.2 as f32] }), ..plain(None) };
         let list = board.frame(&noted, &v, &theme, &ui, 0.0).list;
         s.save(&format!("{tag}-drag"), &list, [size.0, size.1]);
     }
-}
-
-/// 悬停那张卡右边连接点附近找一个点：从卡中心往右一点点试，第一个落在连接点命中范围里的。
-fn anchor_right(board: &Board, c: [f32; 2]) -> Option<(kb_domain::Id, [f32; 2])> {
-    (0..600).find_map(|d| board.anchor_at([c[0] + d as f32, c[1]]))
 }

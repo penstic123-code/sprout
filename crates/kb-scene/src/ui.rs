@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use kb_domain::Id;
 
-use crate::draw::{Color, Point, Rect};
+use crate::{draw::{Color, Point, Rect}, edge_hit::EdgeKey};
 
 pub struct Ui<'a> {
     /// 鼠标的屏幕位置（不在白板上或在拖动时为 None）。
@@ -24,8 +24,10 @@ pub struct Ui<'a> {
     pub proposals: &'a [Proposed],
     /// 正在从连接点拖线（鼠标按着时 cursor 是空的，终点那张卡的悬停也由它给）。
     pub link: Option<Link>,
-    /// 正在给哪条线（起点卡、终点卡）写批注：那条线只铺衬底，字由输入框打。
-    pub note_edit: Option<(Id, Id)>,
+    /// 正在给哪条线写批注：那条线只铺衬底，字由输入框打。
+    pub note_edit: Option<&'a EdgeKey>,
+    /// 左键现在归手绘（画笔、橡皮……）：不出连接点。
+    pub ink: bool,
 }
 
 /// 从连接点拖出的一条线：起点（连接点）和鼠标现在的位置，屏幕像素。

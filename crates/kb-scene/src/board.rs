@@ -12,7 +12,7 @@ use std::{
     sync::Arc,
 };
 
-use kb_domain::{Id, RelationKind, RelationStatus, Snapshot, Status};
+use kb_domain::{Id, Relation, RelationKind, RelationStatus, Snapshot, Status};
 use kb_motion::{Motion, ease::lerp};
 use kb_theme::{Lod, NodeStyle, Theme};
 
@@ -206,9 +206,14 @@ impl Board {
         self.index.top(p)
     }
 
+    /// 上一帧悬停那张卡的连接点。
+    pub fn anchors(&self) -> Option<&Anchors> {
+        self.anchors.as_ref()
+    }
+
     /// 屏幕点落在悬停那张卡的某个连接点上：（那张卡的实例 id，连接点）。
     pub fn anchor_at(&self, p: Point) -> Option<(Id, Point)> {
-        let a = self.anchors.as_ref()?;
+        let a = self.anchors()?;
         Some((a.inst, a.at(p)?))
     }
 
@@ -220,6 +225,11 @@ impl Board {
     /// 屏幕点附近的线（按上一帧画的位置）。
     pub fn edge_at(&self, p: Point) -> Option<&EdgeLine> {
         self.edge_lines.near(p)
+    }
+
+    /// 一条画出来的线对应的关系（类型、批注、状态）。
+    pub fn relation(&self, line: &EdgeLine) -> &Relation {
+        self.edge_lines.relation(line)
     }
 
     /// 上一帧画出来的全部线（截图找位置用）。
@@ -683,23 +693,23 @@ impl Board {
             // 树形结构（包含、空间父子）仍走折线，其余稀疏的关系是手画弧线。
             let curve = if rel.kind.is_structure() { 0.0 } else { curve };
             let Some(path) = edge::paint(&mut lines, a, b, style, &theme.pencil, zf, dpr, seed, Route { corner, stub, curve }) else { continue };
-            // connect 能改的只有语义关系和包含（引用来自正文，空间父子来自位置）。
-            let ty = match &rel.kind {
-                RelationKind::Semantic(t) => t.clone(),
-                RelationKind::Contains => "child".to_string(),
-                _ => continue,
-            };
-            let line = EdgeLine { from: rel.from, to: rel.to, ty, suggested: rel.status == RelationStatus::Suggested, note: rel.note.clone(), path };
-            let editing = ui.note_edit == Some((line.from, line.to));
-            if line.note.is_some() || editing {
-                edge::note(&mut lines, line.note.as_deref().unwrap_or(""), line.mid(), &theme.edge, theme.global.background.0, a.opacity.min(b.opacity), editing, zf, dpr);
+            // 批注和命中只给语义关系：connect 能改的只有它（包含的批注写不进库，引用来自正文，空间父子来自位置）。
+            if !matches!(rel.kind, RelationKind::Semantic(_)) {
+                continue;
+            }
+            let line = EdgeLine { rel: *r, path };
+            let note = basis.notes.get(r);
+            if ui.note_edit.is_some_and(|k| k.is(rel)) {
+                edge::note(&mut lines, None, line.mid(), &theme.edge, theme.global.background.0, a.opacity.min(b.opacity), zf, dpr);
+            } else if let Some(n) = note {
+                edge::note(&mut lines, Some(n), line.mid(), &theme.edge, theme.global.background.0, a.opacity.min(b.opacity), zf, dpr);
             }
             edge_lines.push(line);
         }
         if let Some(t) = tree {
             tree_lines::paint(&mut lines, snap, sp, &drawn, &t.at, &theme.edge, zf, dpr);
         }
-        self.edge_lines = edge_hit::Lines { lines: edge_lines, tolerance: theme.edge.hover * dpr };
+        self.edge_lines = edge_hit::Lines { lines: edge_lines, tolerance: theme.edge.hover * dpr, snap: Some(cull.snap.clone()) };
         // 提议框圈的位置不随视口变：成员往上爬到"所在空间是当前空间或展开的框"那一项（收起的框里的卡就是那个框），
         // 画出来了用这一帧的矩形，没画（在屏外）按位置估。
         let rect_of = |node: Id| {
@@ -720,7 +730,7 @@ impl Board {
         proposal::paint(&mut lines, ui.proposals, rect_of, theme, dpr, &mut self.proposals);
         // 悬停的卡四边中点的小墨点（树状图、聚焦里位置是临时的，不连；框不连）；拖线时再画一条淡墨预览线。
         self.anchors = hovered
-            .filter(|_| level == Lod::Card && ui.focus.is_none())
+            .filter(|_| level == Lod::Card && ui.focus.is_none() && !ui.ink)
             .and_then(|id| {
                 let k = *sp.at.get(&id)?;
                 (sp.items[k].frame.is_none()).then_some(())?;
@@ -730,7 +740,8 @@ impl Board {
             anchor::paint(&mut top, a.rect, &theme.edge, dpr);
         }
         if let Some(l) = ui.link {
-            top.push(Prim::Line { points: vec![l.start, l.to], color: theme.edge.ghost_color.0, width: theme.edge.ghost_width * dpr });
+            let [r, g, b, a] = theme.edge.anchor_color.0;
+            top.push(Prim::Line { points: vec![l.start, l.to], color: [r, g, b, a * theme.edge.ghost_alpha], width: theme.edge.ghost_width * dpr });
         }
         // 框底、连线压在卡片下面：卡画完才知道各占多大，所以后算、插在纸的后面。
         let mut back = bodies;

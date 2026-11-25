@@ -22,6 +22,12 @@ impl Edit {
     }
 }
 
+/// 正在编辑的东西：一张卡，或一条线的批注（同一时刻只有一个，点外面只结束它）。
+pub enum Editing {
+    Card(Edit),
+    Note(crate::note_edit::NoteEdit),
+}
+
 /// 编辑是否结束（Esc；点到外面由窗口那边判断）。
 pub enum Outcome {
     Keep,

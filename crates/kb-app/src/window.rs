@@ -15,7 +15,7 @@ use std::{
 
 use kb_command::Engine;
 use kb_domain::{Id, Snapshot};
-use kb_scene::{Board, Ui, Viewport, cull::Cull};
+use kb_scene::{Board, Ui, Viewport, cull::Cull, edge_hit::EdgeKey};
 use kb_store::Feed;
 use kb_theme::Theme;
 use winit::{
@@ -34,7 +34,7 @@ use crate::{
     edge_bar::{self, EdgeBar},
     proposal_bar::ProposalBar,
     chat::{ChatPane, Intent},
-    edit::{self, Edit},
+    edit::{self, Edit, Editing},
     ink_bar::{self, InkBar},
     sketch::{Done, Sketcher},
     egui_layer::Egui,
@@ -149,9 +149,8 @@ struct Live {
     shift: bool,
     ctrl: bool,
     gesture: Interact,
-    editing: Option<Edit>,
-    /// 正在写批注的那条线。
-    note: Option<NoteEdit>,
+    /// 正在编辑的卡或线上的批注。
+    editing: Option<Editing>,
     /// egui 要求的下一次重绘时间（光标闪烁）。
     next_repaint: Option<Instant>,
     start: Instant,
@@ -191,7 +190,6 @@ impl ApplicationHandler<Changed> for App {
             ctrl: false,
             gesture: Interact::new(),
             editing: None,
-            note: None,
             next_repaint: None,
             start: Instant::now(),
             uin: UiInput::default(),
@@ -222,7 +220,7 @@ impl ApplicationHandler<Changed> for App {
                     Reply::Created(Some(inst)) => {
                         self.start_edit(inst);
                         // 新卡片的标题留空让用户直接写（命令层不接受空标题，所以先放了占位名；保存时空标题 = 不改名）。
-                        if let Some(e) = self.live.as_mut().and_then(|l| l.editing.as_mut()) {
+                        if let Some(Editing::Card(e)) = self.live.as_mut().and_then(|l| l.editing.as_mut()) {
                             e.title.clear();
                         }
                     }
@@ -307,7 +305,6 @@ impl ApplicationHandler<Changed> for App {
                     (MouseButton::Left, ElementState::Pressed) if !consumed && !over_input && !on_chat => {
                         // 点到输入框外面：先保存当前编辑，再照常处理这一下点击。
                         self.finish_edit();
-                        self.finish_note();
                         self.press();
                     }
                     (MouseButton::Left, ElementState::Released) => self.release(),
@@ -410,7 +407,8 @@ impl App {
             Some(Action::Edit(inst)) if card && !tree => self.start_edit(inst),
             Some(Action::Note(line)) if card && !tree => {
                 if let Some(l) = self.live.as_mut() {
-                    l.note = Some(NoteEdit::new(&line));
+                    let rel = l.board.relation(&line);
+                    l.editing = Some(Editing::Note(NoteEdit::new(EdgeKey::of(rel), rel.note.clone())));
                 }
             }
             _ => {}
@@ -455,11 +453,14 @@ impl App {
         }
     }
 
-    /// 保存并结束写批注：没改就不发；写空 = 清掉说明。
-    fn finish_note(&mut self) {
-        let Some(e) = self.live.as_mut().and_then(|l| l.note.take()) else { return };
+    /// 保存批注：没改就不发；写空 = 清掉说明。线已经不在画出来的线里（被删了）就丢掉，不把它连回来。
+    fn save_note(&mut self, e: NoteEdit) {
+        let Some(l) = self.live.as_ref() else { return };
+        if !l.board.edge_lines().iter().any(|x| e.key.is(l.board.relation(x))) {
+            return;
+        }
         if let Some(note) = e.changed() {
-            self.send(Request::Connect { from: e.from, to: e.to, ty: Some(e.ty), note: Some(note) });
+            self.send(Request::Connect { from: e.key.from, to: e.key.to, ty: Some(e.key.ty), note: Some(note) });
         }
     }
 
@@ -592,12 +593,20 @@ impl App {
         let Some(n) = self.snap.nodes.get(&i.node) else { return };
         let Some(l) = self.live.as_mut() else { return };
         l.gesture.selected = [inst].into();
-        l.editing = Some(Edit::new(inst, i.node, n.title.clone(), n.body.clone()));
+        l.editing = Some(Editing::Card(Edit::new(inst, i.node, n.title.clone(), n.body.clone())));
     }
 
-    /// 保存并结束编辑：只发真的变了的字段；标题清空算没改。
+    /// 保存并结束编辑（卡或批注）。
     fn finish_edit(&mut self) {
-        let Some(e) = self.live.as_mut().and_then(|l| l.editing.take()) else { return };
+        match self.live.as_mut().and_then(|l| l.editing.take()) {
+            Some(Editing::Card(e)) => self.save_card(e),
+            Some(Editing::Note(e)) => self.save_note(e),
+            None => {}
+        }
+    }
+
+    /// 保存卡：只发真的变了的字段；标题清空算没改。
+    fn save_card(&mut self, e: Edit) {
         let Some(n) = self.snap.nodes.get(&e.node) else { return };
         let title = Some(e.title).filter(|t| !t.trim().is_empty() && *t != n.title);
         let body = Some(e.body).filter(|b| *b != n.body);
@@ -693,9 +702,16 @@ impl App {
                     None => self.settle.as_ref().map(|(ids, d)| (ids, *d)),
                 },
                 marquee: l.gesture.marquee(),
-                editing: l.editing.as_ref().map(|e| e.inst),
+                editing: match &l.editing {
+                    Some(Editing::Card(e)) => Some(e.inst),
+                    _ => None,
+                },
                 link: l.gesture.link(),
-                note_edit: l.note.as_ref().map(|n| (n.from, n.to)),
+                note_edit: match &l.editing {
+                    Some(Editing::Note(n)) => Some(&n.key),
+                    _ => None,
+                },
+                ink: self.sketch.active(),
                 focus: bar.view(),
                 sketch: self.sketch.live.as_ref(),
                 proposals: &self.proposals,
@@ -764,16 +780,14 @@ impl App {
             let grab = std::mem::take(&mut bar.search.grab);
 
             let mut done = false;
-            let mut note_done = false;
             let mut send_key = false;
             let theme = &self.theme;
             let (egui, again) = l.egui.run(&l.window, |ctx| {
-                if let Some(e) = l.editing.as_mut() {
-                    done = matches!(edit::show(ctx, e, frame.edit.as_ref(), dpr), edit::Outcome::Done);
-                }
-                if let Some(n) = l.note.as_mut() {
-                    note_done = matches!(note_edit::show(ctx, n, &l.board, theme, l.view.zoom as f32, dpr), edit::Outcome::Done);
-                }
+                done = match l.editing.as_mut() {
+                    Some(Editing::Card(e)) => matches!(edit::show(ctx, e, frame.edit.as_ref(), dpr), edit::Outcome::Done),
+                    Some(Editing::Note(n)) => matches!(note_edit::show(ctx, n, &l.board, theme, l.view.zoom as f32, dpr), edit::Outcome::Done),
+                    None => false,
+                };
                 send_key = pane.fields(ctx, &fields, theme, dpr);
                 board_bar::search_field(ctx, &mut bar.search.query, query_rect, theme, dpr, grab);
             });
@@ -791,9 +805,6 @@ impl App {
             }
             if done {
                 self.finish_edit();
-            }
-            if note_done {
-                self.finish_note();
             }
             if let Some(it) = self.edges.handle(&edge_out.events) {
                 let (s, confirm) = match it {

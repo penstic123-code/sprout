@@ -20,8 +20,12 @@ pub fn points(r: Rect) -> [Point; 4] {
 }
 
 impl Anchors {
-    /// p 在某个连接点的命中范围里：返回离 p 最近的那个点。
+    /// p 在某个连接点的命中范围里：返回离 p 最近的那个点。只算卡片外侧那一半，卡里面按下照常是选中、拖卡、双击编辑。
     pub fn at(&self, p: Point) -> Option<Point> {
+        let r = self.rect;
+        if p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3] {
+            return None;
+        }
         let d = |q: &Point| (q[0] - p[0]).hypot(q[1] - p[1]);
         points(self.rect).into_iter().filter(|q| d(q) <= self.hit).min_by(|a, b| d(a).total_cmp(&d(b)))
     }

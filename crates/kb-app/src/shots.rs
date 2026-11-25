@@ -83,7 +83,7 @@ impl<'a> Shooter<'a> {
 /// 没有选中、没有悬停的界面状态。
 pub fn plain(cursor: Option<[f32; 2]>) -> Ui<'static> {
     static NONE: std::sync::LazyLock<HashSet<Id>> = std::sync::LazyLock::new(HashSet::new);
-    Ui { cursor, selected: &NONE, drag: None, marquee: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None }
+    Ui { cursor, selected: &NONE, drag: None, marquee: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, ink: false }
 }
 
 /// engine：开着知识库时有（聊天栏的截图要真的跑一轮假模型，会写进这个知识库，所以截图用临时知识库）。
@@ -123,7 +123,7 @@ pub fn run(feed: &Arc<Feed>, folder: Option<std::path::PathBuf>, files: &Files, 
     let mut near: Vec<_> = s.snap.instances.iter().collect();
     near.sort_by(|x, y| (x.pos[0] - c[0]).hypot(x.pos[1] - c[1]).total_cmp(&(y.pos[0] - c[0]).hypot(y.pos[1] - c[1])));
     let picked: HashSet<Id> = near.iter().skip(2).take(3).map(|i| i.id).collect();
-    let ui = Ui { cursor: None, selected: &picked, drag: Some((&picked, [40.0, 30.0])), marquee: Some([300.0, 200.0, 700.0, 500.0]), editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None };
+    let ui = Ui { cursor: None, selected: &picked, drag: Some((&picked, [40.0, 30.0])), marquee: Some([300.0, 200.0, 700.0, 500.0]), editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, ink: false };
     s.shoot("selected-drag-marquee", &theme, &[(v, ui, 0.0)]);
 
     // 对照：铅笔参数全关，就是干净的标准线。

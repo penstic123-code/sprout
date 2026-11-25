@@ -4,7 +4,8 @@
 
 use std::{collections::HashSet, time::{Duration, Instant}};
 
-use kb_domain::Id;
+use kb_domain::{Id, RelationStatus};
+use kb_theme::Lod;
 use kb_scene::{Board, Viewport, draw::Rect, edge_hit::EdgeLine, ui::Link};
 
 /// 两次按下算双击的最大间隔（和 Windows 默认的双击时间一致）和最大位移（物理像素）。
@@ -66,7 +67,8 @@ impl Interact {
                     self.selected = HashSet::from([id]);
                     Action::Edit(id)
                 }
-                None => match board.edge_at(pf) {
+                // 只有卡片级才有批注；建议线只走确认 / 拒绝，不写批注。
+                None => match board.edge_at(pf).filter(|l| board.lod() == Lod::Card && board.relation(l).status != RelationStatus::Suggested) {
                     Some(line) => Action::Note(line.clone()),
                     None => Action::Create(view.to_world(p)),
                 },

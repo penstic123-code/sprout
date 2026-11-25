@@ -8,6 +8,7 @@ use kb_theme::{NodePatch, Theme, TreeRole};
 
 use crate::{
     content::Content,
+    measure,
     tree::{Role, Tree},
 };
 
@@ -22,14 +23,34 @@ pub struct Basis {
     pub tree: Tree,
     /// 树的配色（主题 [tree]）。
     pub colors: Colors,
+    /// 带批注的语义关系（按关系下标）：截断好的一行字和它的宽度（世界单位）。
+    pub notes: HashMap<usize, Note>,
+}
+
+pub struct Note {
+    pub text: String,
+    pub width: f32,
 }
 
 impl Basis {
     pub fn new(snap: &Snapshot, theme: &Theme) -> Self {
         let tree = Tree::new(snap);
         let colors = colors(&tree, theme);
-        Basis { key: (theme.version, snap.rev), patches: parse_patches(snap, theme), contents: contents(snap), tree, colors }
+        Basis { key: (theme.version, snap.rev), patches: parse_patches(snap, theme), contents: contents(snap), tree, colors, notes: notes(snap, theme) }
     }
+}
+
+/// 线上的批注：一行，太长截断加省略号（主题 [edge] note_size / note_width）。
+fn notes(snap: &Snapshot, theme: &Theme) -> HashMap<usize, Note> {
+    let s = &theme.edge;
+    let semantic = |k: &RelationKind| matches!(k, RelationKind::Semantic(_));
+    let noted = snap.relations.iter().enumerate().filter(|(_, r)| semantic(&r.kind)).filter_map(|(i, r)| Some((i, r.note.as_deref().filter(|n| !n.trim().is_empty())?)));
+    noted
+        .map(|(i, text)| {
+            let row = measure::wrap(text, s.note_size, s.note_width, 1).swap_remove(0);
+            (i, Note { width: measure::width(&row, s.note_size), text: row })
+        })
+        .collect()
 }
 
 /// 树的配色：每种（位置、色板）一份覆盖，节点只记它的号——样式缓存按号做键，一万个节点仍只合并几十次。
