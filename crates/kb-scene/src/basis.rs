@@ -18,7 +18,7 @@ pub struct Basis {
     pub patches: HashMap<Id, Option<NodePatch>>,
     /// 每个节点的内容槽（从标题、正文、包含关系认出来）。
     pub contents: HashMap<Id, Content>,
-    /// 层级和要标地名的团。
+    /// 层级和分支（按实例的空间父级）。
     pub tree: Tree,
     /// 树的配色（主题 [tree]）。
     pub colors: Colors,
@@ -53,7 +53,7 @@ fn colors(tree: &Tree, theme: &Theme) -> Colors {
     let n = rule.tints.len().max(1);
     let tinted = |r: &TreeRole, k: usize| {
         let one = |p: &NodePatch| NodePatch { tint: rule.tints.get(k).cloned(), ..p.clone() };
-        TreeRole { dot: one(&r.dot), label: one(&r.label), card: one(&r.card) }
+        TreeRole { label: one(&r.label), card: one(&r.card) }
     };
     let roles = std::iter::once(rule.root.clone()).chain((0..n).flat_map(|k| [tinted(&rule.branch, k), tinted(&rule.leaf, k)])).collect();
     let slot = |role: &Role| match *role {

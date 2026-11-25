@@ -17,7 +17,7 @@
 | P7 草稿、每日整理、MCP | 包 ① 已合 cacd81a，包 ② 已合 d0daaed、33a5689，包 ③ 已合 c7700a5 |
 | P7b 自动整理 | 包 ① 已合 e24806d，包 ②③④ 已合 062db16（合并 6afd6d8） |
 | P9 借鉴 MarginNote | 包 ① 聊天栏部分已合 758b96c（白板卡片里的链接待做），其余未开始 |
-| P10 嵌套空间和枢纽 | ① 网页样张已合（含看图后的 5 项修改），多层枢纽算法已合，中心卡枢纽和最上层数量已调（见 review/2026-11-24-pivot-tune.md）；进软件的施工方案已定（design/space-build.md），包 ②–⑨ 未开始 |
+| P10 嵌套空间和枢纽 | ① 网页样张已合（含看图后的 5 项修改），多层枢纽算法已合，中心卡枢纽和最上层数量已调（见 review/2026-11-24-pivot-tune.md）；进软件的施工方案已定（design/space-build.md），② 框内坐标已合，③ 两层裁剪和框已做（分支 p10-3，perf-gate 待空闲机器），⑨ 已合，④–⑧ 未开始 |
 | P11 侧边导航和编辑页 | ① 网页样张已合，待负责人看样 |
 | 视觉语言改版 | 已合（分支 vis2，规则见 [design/visual-language.md](design/visual-language.md)）：全线描、白纸墨线淡彩、四种形式、标题字体 PB Hand；旧皮肤和 chalk / kraft / riso 风格已退役留档（`assets/theme/retired/`）。线描手账已是默认（已合 sketchrs）：收笔变细、手画弧线连线、线描小图标、荧光笔、胶带、便签微歪；旧默认留作 `retired/styles/plain.toml` |
 | P11b 目录 + 卡片流页 | 设计已定 |
@@ -141,7 +141,7 @@
 ## P10 嵌套空间和枢纽
 
 - 规则见 [design/space.md](design/space.md)，施工方案见 [design/space-build.md](design/space-build.md)（为什么、比较过的做法、碰到的别的系统）。收起样子默认 B 叠纸，A 是主题选项。
-- 状态：① 网页样张已做（`lab/space.html`，截图 `shots/space-lab/`）；②–⑨ 未开始。演示库换新（`demo.rs`、`notes.txt`）和线描细节（回形针、日期印章、聊天栏手写体）两个包正在别的工作树里做，P10 的包不改 `demo.rs`、`notes.txt`、`assets/demo/`；主题 `default.toml` 和 `kb-app/src/window.rs` 大家都碰，一律在自己的工作树里做、交分支给协调者合。
+- 状态：① 网页样张已做（`lab/space.html`，截图 `shots/space-lab/`）；② 已合；③ 已做（截图 `shots/p10-3/`，框和收起的卡按 2026-11-25 日式编辑 + 纸质感的方向，样子全在主题 `[frame]`；perf-gate 等空闲机器跑）；⑨ 已合；④–⑧ 未开始。演示库换新（`demo.rs`、`notes.txt`）和线描细节（回形针、日期印章、聊天栏手写体）两个包正在别的工作树里做，P10 的包不改 `demo.rs`、`notes.txt`、`assets/demo/`；主题 `default.toml` 和 `kb-app/src/window.rs` 大家都碰，一律在自己的工作树里做、交分支给协调者合。
 - 顺序：第 1 轮 ②；第 2 轮 ③ ‖ ⑥甲；第 3 轮 ④ ‖ ⑨；第 4 轮 ⑤、⑥乙、⑦、⑧（都要在 `board.rs` / `window.rs` 里加一处接线、在 `kb-scene/src/lib.rs` / `kb-app/src/main.rs` 加 `mod`，逻辑放各自的新文件，工作树里并行，协调者按 ⑤⑥乙⑦⑧ 的顺序合）。‖ 两边没有共用文件。
 - 退出：一万张有层级的假库在空闲机器上过 `scripts/perf-gate.ps1`（门槛见 architecture.md 第 3 节）；两种窗口、各缩放级别、进出框的截图；「负责人确认」收起样子、展开动画的手感、框和标签的样子。
 

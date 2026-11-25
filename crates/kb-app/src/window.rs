@@ -67,6 +67,8 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
         kb_theme::load(&[]).expect("内置主题")
     });
     let links = crate::chat::links::Links::new(engine.as_ref().map(|(_, f)| f.as_path()));
+    // 白板的 `[space]` 设置：和命令层同一份，打开时读一次（改了要重开，design/space-build.md「框的几何」）。
+    let space = engine.as_ref().map_or_else(crate::vault::default_space, |(e, _)| crate::vault::space(e.settings()));
     let ops = engine.map(|(e, folder)| {
         let (p, w) = (proxy.clone(), proxy.clone());
         Ops::spawn(
@@ -81,7 +83,7 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
         )
     });
     let close_at = close_after.map(|s| Instant::now() + Duration::from_secs_f64(s));
-    let mut app = App { feed, snap, files, theme, proxy, close_at, ops, pending: 0, settle: None, live: None, pane: ChatPane { links, ..ChatPane::default() }, bar: Bar::default(), edges: EdgeBar::default(), ink: InkBar::default(), sketch: Sketcher::default() };
+    let mut app = App { feed, snap, files, theme, space, proxy, close_at, ops, pending: 0, settle: None, live: None, pane: ChatPane { links, ..ChatPane::default() }, bar: Bar::default(), edges: EdgeBar::default(), ink: InkBar::default(), sketch: Sketcher::default() };
     app.bar.notice = notice.map(|n| (n, Instant::now()));
     // 打开时读最近的会话、准备 AI（命令线程上做）。
     app.send(Request::Open(None));
@@ -96,6 +98,7 @@ struct App {
     snap: Arc<Snapshot>,
     files: Files,
     theme: Theme,
+    space: kb_scene::space::Config,
     proxy: EventLoopProxy<Changed>,
     close_at: Option<Instant>,
     ops: Option<Ops>,
@@ -151,7 +154,7 @@ impl ApplicationHandler<Changed> for App {
         kb_theme::watch(self.files.layers.clone(), move || {
             let _ = proxy.send_event(Changed::Theme);
         });
-        let board = Board::new(&self.theme, view.zoom).background();
+        let board = Board::new(&self.theme, view.zoom, self.space).background();
         self.live = Some(Live {
             cull: Latest::default(),
             egui: Egui::new(&window),
@@ -176,11 +179,11 @@ impl ApplicationHandler<Changed> for App {
         match event {
             Changed::Theme => {
                 self.files.reload(&mut self.theme);
-                self.bar.spot.refresh(&self.snap, &self.theme);
+                { let h = self.here(); self.bar.spot.refresh(&self.snap, &self.theme, h) };
             }
             Changed::Data if self.pending == 0 => {
                 self.snap = self.feed.load_full();
-                self.bar.spot.refresh(&self.snap, &self.theme);
+                { let h = self.here(); self.bar.spot.refresh(&self.snap, &self.theme, h) };
             }
             Changed::Data | Changed::Ai => {}
             // 后台整理主动推来的会话列表：不是哪个请求的回复，不占 pending，也不换快照（数据变了 Changed::Data 会来）。
@@ -188,7 +191,7 @@ impl ApplicationHandler<Changed> for App {
             Changed::Applied(reply) => {
                 self.pending -= 1;
                 self.snap = self.feed.load_full();
-                self.bar.spot.refresh(&self.snap, &self.theme);
+                { let h = self.here(); self.bar.spot.refresh(&self.snap, &self.theme, h) };
                 // 预览偏移（settle）留到白板真画上新快照为止，在 redraw 里清（缓存在后台重建，晚几帧）。
                 match reply {
                     Reply::Created(Some(inst)) => {
@@ -233,7 +236,7 @@ impl ApplicationHandler<Changed> for App {
             }
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && !l.egui.ctx().egui_wants_keyboard_input() => {
                 if event.logical_key == Key::Named(NamedKey::Escape) {
-                    self.bar.spot.back(&self.snap, &self.theme);
+                    { let h = (l.board.space(), self.space); self.bar.spot.back(&self.snap, &self.theme, h) };
                     l.window.request_redraw();
                     return;
                 }
@@ -321,6 +324,11 @@ impl ApplicationHandler<Changed> for App {
 }
 
 impl App {
+    /// 白板的当前空间和 `[space]` 设置：聚焦的临时位置按它的坐标排（spotlight.rs）。
+    fn here(&self) -> crate::spotlight::Here {
+        (self.live.as_ref().and_then(|l| l.board.space()), self.space)
+    }
+
     /// 发给命令线程；假数据（没有知识库）时什么也不做。返回发出去没有。
     fn send(&mut self, req: Request) -> bool {
         let Some(ops) = &self.ops else { return false };
@@ -344,7 +352,7 @@ impl App {
         if self.bar.spot.active() {
             if let Some(inst) = l.board.top(pf).or_else(from_pill) {
                 l.gesture.selected = [inst].into();
-                self.bar.spot.enter(inst, &self.snap, &self.theme);
+                { let h = self.here(); self.bar.spot.enter(inst, &self.snap, &self.theme, h) };
             }
             return;
         }
@@ -352,7 +360,7 @@ impl App {
             && let Some(inst) = from_pill()
         {
             l.gesture.selected = [inst].into();
-            self.bar.spot.enter(inst, &self.snap, &self.theme);
+            { let h = self.here(); self.bar.spot.enter(inst, &self.snap, &self.theme, h) };
             return;
         }
         let action = l.gesture.press(p, l.shift, &l.board, &l.view, Instant::now());
@@ -388,7 +396,7 @@ impl App {
         if self.bar.spot.active() {
             self.bar.spot.exit();
         } else if let [inst] = l.gesture.selected.iter().copied().collect::<Vec<_>>()[..] {
-            self.bar.spot.enter(inst, &self.snap, &self.theme);
+            { let h = self.here(); self.bar.spot.enter(inst, &self.snap, &self.theme, h) };
         }
     }
 
@@ -605,14 +613,14 @@ impl App {
             match it {
                 board_bar::Intent::Pick(node) => self.jump(node),
                 board_bar::Intent::Focus => self.toggle_focus(),
-                board_bar::Intent::Back => self.bar.spot.back(&self.snap, &self.theme),
+                board_bar::Intent::Back => { let h = self.here(); self.bar.spot.back(&self.snap, &self.theme, h) },
                 board_bar::Intent::Depth(n) => {
                     self.bar.spot.depth = n;
-                    self.bar.spot.refresh(&self.snap, &self.theme);
+                    { let h = self.here(); self.bar.spot.refresh(&self.snap, &self.theme, h) };
                 }
                 board_bar::Intent::Filter(n) => {
                     self.bar.spot.filter = n;
-                    self.bar.spot.refresh(&self.snap, &self.theme);
+                    { let h = self.here(); self.bar.spot.refresh(&self.snap, &self.theme, h) };
                 }
             }
         }

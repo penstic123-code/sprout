@@ -1,18 +1,19 @@
 //! 连线：压在节点下面，从面对面的两个连接点出发，走带圆角的横平竖直折线（走法在 route.rs），终点一个箭头。
-//! 点级别、干净线条时画标准细线。
+//! 干净线条时画标准细线。
 
 use std::f32::consts::FRAC_PI_2;
 
 use kb_theme::{Bundle, EdgeStyle, Pencil};
 
 use crate::{
-    draw::{Align, Point, Prim, Rect, Text},
+    draw::{Point, Prim, Rect},
     path::{Contour, polyline},
     pencil::Pen,
     route,
 };
 
 /// 一端：中心和它在屏幕上占的矩形（不在视野里的节点只有中心，矩形退成一个点），和节点此刻的整体透明度。
+#[derive(Clone, Copy)]
 pub struct End {
     pub at: Point,
     pub rect: Rect,
@@ -31,7 +32,7 @@ pub struct Route {
 
 /// 画一条连线，返回它走的折线（建议线的悬停命中用）；两头叠在一起不画，返回 None。
 #[allow(clippy::too_many_arguments)]
-pub fn paint(out: &mut Vec<Prim>, a: &End, b: &End, style: &EdgeStyle, pencil: &Pencil, zoom: f32, dpr: f32, seed: u64, plain: bool, route: Route) -> Option<Vec<Point>> {
+pub fn paint(out: &mut Vec<Prim>, a: &End, b: &End, style: &EdgeStyle, pencil: &Pencil, zoom: f32, dpr: f32, seed: u64, route: Route) -> Option<Vec<Point>> {
     let width = style.width * dpr;
     // 连向淡下去的节点（例如地图上更深的层级）的线跟着淡。
     let [r, g, bl, al] = style.color.0;
@@ -66,9 +67,9 @@ pub fn paint(out: &mut Vec<Prim>, a: &End, b: &End, style: &EdgeStyle, pencil: &
     } else {
         vec![vec![feather(p1, d, arrow, 1.0), p1, feather(p1, d, arrow, -1.0)]]
     };
-    if plain || (pencil.is_clean() && solid) {
+    if pencil.is_clean() && solid {
         out.push(Prim::Line { points: line.flatten(dpr), color, width });
-        if !plain && arrow > 0.0 {
+        if arrow > 0.0 {
             out.extend(wings.into_iter().map(|points| Prim::Line { points, color, width }));
         }
         return Some(pts);
@@ -116,23 +117,19 @@ fn rounded(pts: &[Point], r: f32) -> Contour {
     c.done()
 }
 
-/// 一条聚合线：count 条超出预算的连线合成一条，粗细随条数变（每翻一倍加 grow），中间写条数。
-pub fn bundle(out: &mut Vec<Prim>, a: Point, b: Point, count: usize, style: &Bundle, font: &str, dpr: f32) {
+/// 一条合并线（design/space.md 规则 4）：一个空间里两个子项之间的 count 条关系合成一条直线，端点落在两个矩形的边上；
+/// 粗细随条数变（每翻一倍加 grow），不写数字。两个矩形叠在一起不画。
+pub fn bundle(out: &mut Vec<Prim>, a: &End, b: &End, count: u32, style: &Bundle, dpr: f32) {
+    let (Some(p), Some(q)) = (border(a.rect, a.at, b.at), border(b.rect, b.at, a.at)) else { return };
     let width = (style.width + style.grow * (count as f32).log2()) * dpr;
-    out.push(Prim::Line { points: vec![a, b], color: style.color.0, width });
-    let size = style.label_size * dpr;
-    let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0 - size * 0.6];
-    out.push(Prim::Text(Text {
-        text: count.to_string(),
-        font: font.to_string(),
-        origin: [mid[0] - size * 2.0, mid[1]],
-        size,
-        weight: style.label_weight,
-        line_height: 1.0,
-        max_width: size * 4.0,
-        max_lines: 1,
-        align: Align::Center,
-        color: style.label_color.0,
-        scale: 1.0,
-    }));
+    let [r, g, bl, al] = style.color.0;
+    out.push(Prim::Line { points: vec![p, q], color: [r, g, bl, al * a.opacity.min(b.opacity)], width });
+}
+
+/// 从 from 往 to 的直线离开矩形 r 的那一点；to 在矩形里面（两个子项叠着）就是 None。
+fn border(r: Rect, from: Point, to: Point) -> Option<Point> {
+    let d = [to[0] - from[0], to[1] - from[1]];
+    let exit = |lo: f32, hi: f32, o: f32, v: f32| if v > 0.0 { (hi - o) / v } else if v < 0.0 { (lo - o) / v } else { f32::INFINITY };
+    let t = exit(r[0], r[2], from[0], d[0]).min(exit(r[1], r[3], from[1], d[1]));
+    (t < 1.0).then(|| [from[0] + d[0] * t, from[1] + d[1] * t])
 }

@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use serde::Deserialize;
 
-use crate::{ColorRef, Cx, Field, LabelPatch, LabelStyle, NodePatch, NodeStyle, Rgba};
+use crate::{ColorRef, Cx, Field, NodePatch, NodeStyle, Rgba};
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -18,7 +18,6 @@ pub struct Theme {
     pub global: Global,
     pub view: View,
     pub lod: LodRule,
-    pub map: MapRule,
     pub pencil: Pencil,
     pub motion: HashMap<String, Transition>,
     pub state: HashMap<String, NodePatch>,
@@ -50,7 +49,7 @@ pub struct Theme {
     /// [doodle.<名>]：线描小图标（卡片的功能图标、界面图标、闪光……），加载时已压平。
     #[serde(default)]
     pub doodle: crate::Doodles,
-    /// [frame]：展开的枢纽框（嵌套空间包也读它）。
+    /// [frame]：枢纽展开的框和收起的卡。
     pub frame: Frame,
     /// [journal]：卡片上的手账件（回形针、日期章）。
     #[serde(default)]
@@ -92,14 +91,74 @@ pub struct Stamp {
     pub text: crate::TextStyle,
 }
 
-/// [frame]：手画虚线圆角框，名字是跨在左上角边线上的彩色胶囊。dash 是 [实, 空]；label.fill 写 "@mid" 之类，取所在区域的色板。
+/// [frame]：枢纽展开的框和收起的卡（design/space.md 规则 1–3、7；样子归这里，几何在设置 `[space]`）。
+/// 展开是一张更大的纸：底色 fill、细线框 stroke（dash 是 [实, 空]，[0, 0] 是实线；hand = false 时框线不抖不出头），
+/// 名字写在左上角边线上（tab）。收起是一张纸盖满框的位置（stack）。fill、tab.fill、stack.back 可以写 "@bg" 之类取分支色板。
+/// 尺寸、字号都是屏幕像素，不随缩放。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Frame {
     pub radius: f32,
     pub dash: [f32; 2],
     pub stroke: FrameStroke,
-    pub label: FrameLabel,
+    pub hand: bool,
+    pub fill: ColorRef,
+    /// 框和收起的卡上名字的字样式（屏幕像素）。
+    #[serde(deserialize_with = "crate::style::text_style")]
+    pub label: crate::TextStyle,
+    pub tab: FrameTab,
+    /// 卡片级标题在屏幕上的像素（标题字号 × 这一层的有效缩放）不小于 readable 就看得清：
+    /// 框里的看得清就展开，卡自己看不清就只画纸形。hysteresis 是展开 / 收起、第二层换级别的回差（像素）。
+    pub readable: f32,
+    pub hysteresis: f32,
+    /// 里面是框的框：最矮的子项在屏幕上不矮于 tall 像素（写得下名字）就展开。
+    pub tall: f32,
+    /// 一个框的屏幕矩形盖满视口、短边是视口的 enter 倍以上 → 报进入；当前框的内容缩到视口的 exit 倍以下 → 报退出。
+    pub enter: f32,
+    pub exit: f32,
+    /// 收起的样子：stack = B 叠纸（默认），name = A 只有名字和数量。
+    pub collapsed: Collapsed,
+    pub stack: FrameStack,
+}
+
+/// 名字标签：垫底 fill（透明 = 只写字），pad 是 [左右, 上下] 内边距。
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FrameTab {
+    pub fill: ColorRef,
+    pub pad: [f32; 2],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Collapsed {
+    Stack,
+    Name,
+}
+
+/// 收起的枢纽卡：一张纸（fill）盖满框的位置，后面露出 backs 张往右上错开 offset 的纸（back）；
+/// pad 是名字、数量离纸边多远；纸小得写不下名字时，名字写在纸的下边外面（垫同框的 tab）。count 是数量的字样式。
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FrameStack {
+    pub fill: Rgba,
+    pub back: ColorRef,
+    /// 张数；主题加载时数字一律读成小数（load.rs），所以和 max_lines 一样是 f32。
+    pub backs: f32,
+    pub offset: f32,
+    pub radius: f32,
+    pub pad: f32,
+    pub shadow: FrameShadow,
+    #[serde(deserialize_with = "crate::style::text_style")]
+    pub count: crate::TextStyle,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FrameShadow {
+    pub blur: f32,
+    pub dy: f32,
+    pub color: Rgba,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -107,14 +166,6 @@ pub struct Frame {
 pub struct FrameStroke {
     pub color: Rgba,
     pub width: f32,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct FrameLabel {
-    pub fill: ColorRef,
-    pub font: String,
-    pub size: f32,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -166,24 +217,9 @@ pub struct View {
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LodRule {
-    pub dot_to_label: f64,
     pub label_to_card: f64,
     /// 防止在阈值附近来回跳：往上要过 阈值+h，往下要低于 阈值-h。
     pub hysteresis: f64,
-}
-
-/// 地图层级（design/visual.md「按层级显示和地图文字」）。层级 = 包含关系的深度，区域是第 0 层。
-/// enter[k] 是第 k+1 层成为"上层"的缩放（迟滞同 [lod]）；同时带文字的层数是 levels，更深的节点盖 [state.deep]。
-/// label["0"] 是退成淡大字的上一层，"1" 是上层，"2" 是下一层……没写的槽不画地名。
-#[derive(Clone, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct MapRule {
-    pub levels: f64,
-    pub enter: Vec<f64>,
-    pub hysteresis: f64,
-    /// 地名之间、地名和带字卡片之间至少空多少屏幕像素。
-    pub gap: f32,
-    pub label: HashMap<String, LabelPatch>,
 }
 
 /// 铅笔笔触（作用于边框和连线）。形状本身严格标准，手绘感只来自线条怎么画。
@@ -250,7 +286,6 @@ pub enum Ease {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Lod {
-    Dot,
     Label,
     Card,
 }
@@ -258,7 +293,6 @@ pub enum Lod {
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Levels<T> {
-    pub dot: T,
     pub label: T,
     pub card: T,
 }
@@ -266,7 +300,6 @@ pub struct Levels<T> {
 impl<T> Levels<T> {
     pub fn get(&self, lod: Lod) -> &T {
         match lod {
-            Lod::Dot => &self.dot,
             Lod::Label => &self.label,
             Lod::Card => &self.card,
         }
@@ -283,8 +316,6 @@ pub struct Kind {
     #[serde(default)]
     pub doodle: Option<String>,
     pub skin: String,
-    #[serde(default)]
-    pub dot: Option<NodePatch>,
     #[serde(default)]
     pub label: Option<NodePatch>,
     #[serde(default)]
@@ -304,8 +335,6 @@ pub struct Skin {
     pub align: Align,
     /// 内容槽从上往下的顺序；放不下从后往前丢。
     pub slots: Vec<Part>,
-    #[serde(default)]
-    pub dot: Option<NodePatch>,
     #[serde(default)]
     pub label: Option<NodePatch>,
     #[serde(default)]
@@ -425,11 +454,10 @@ pub struct TreeRule {
     pub leaf: TreeRole,
 }
 
-/// 一种位置在三级上各自的差异（点级只换色板时什么都不用写）。
+/// 一种位置在两级上各自的差异（只换色板时什么都不用写）。
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct TreeRole {
-    pub dot: NodePatch,
     pub label: NodePatch,
     pub card: NodePatch,
 }
@@ -437,7 +465,6 @@ pub struct TreeRole {
 impl TreeRole {
     pub fn get(&self, lod: Lod) -> &NodePatch {
         match lod {
-            Lod::Dot => &self.dot,
             Lod::Label => &self.label,
             Lod::Card => &self.card,
         }
@@ -461,7 +488,7 @@ pub struct Edges {
     /// 箭头画成两笔张开的线，而不是实心三角的轮廓。
     #[serde(default)]
     pub arrow_open: bool,
-    /// 连线上的小字（聚合条数）的字体；空 = 全局字体。
+    /// 连线上的小字的字体；空 = 全局字体。
     #[serde(default)]
     pub note_font: String,
     pub bundle: Bundle,
@@ -500,7 +527,7 @@ impl Edges {
     }
 }
 
-/// 超出预算的连线：两头落在同一对格子里的合成一条，粗细随条数变，中间写条数。
+/// 合并连线（design/space.md 规则 4）：一个空间里两个子项之间的关系合成一条，只用粗细表示条数，不写数字。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Bundle {
@@ -508,12 +535,6 @@ pub struct Bundle {
     /// 一条时的宽度；条数每翻一倍加 grow（屏幕像素）。
     pub width: f32,
     pub grow: f32,
-    /// 聚合的格子边长（屏幕像素）。
-    pub cell: f32,
-    /// 条数的字号、颜色、字重。
-    pub label_size: f32,
-    pub label_color: Rgba,
-    pub label_weight: f32,
 }
 
 impl Theme {
@@ -530,8 +551,8 @@ impl Theme {
             .flatten()
             .find_map(|n| self.skin.get(self.skin_alias.get(n).map_or(n, String::as_str)))
             .expect("主题里有 card 皮肤");
-        let skin_layer = levels(lod, &skin.dot, &skin.label, &skin.card);
-        let kind_layer = self.kind.get(kind).and_then(|k| levels(lod, &k.dot, &k.label, &k.card));
+        let skin_layer = levels(lod, &skin.label, &skin.card);
+        let kind_layer = self.kind.get(kind).and_then(|k| levels(lod, &k.label, &k.card));
         let status = status.and_then(|s| self.status.get(s));
         let layers = [Some(self.node.get(lod)), skin_layer, kind_layer]
             .into_iter()
@@ -575,12 +596,11 @@ impl Theme {
         self.resolve(self.component.get(kind).into_iter().chain(self.component.get(&own)))
     }
 
-    /// 第 slot 槽的地名样子；tint 是所在区域的色板名（"@line" 之类按它取色）。
-    pub fn map_label(&self, slot: usize, tint: Option<&str>) -> Option<LabelStyle> {
-        let patch = self.map.label.get(&slot.to_string())?;
-        let mut style = LabelStyle::default();
-        style.apply(patch, &Cx { palette: tint.and_then(|t| self.palette.get(t)) });
-        Some(style)
+    /// 主题里的一格颜色：写死的直接用；"@mid" 之类按色板名 tint 取，没有色板是透明。
+    pub fn color(&self, c: &ColorRef, tint: Option<&str>) -> Rgba {
+        let mut v = Rgba::default();
+        v.apply(c, &Cx { palette: tint.and_then(|t| self.palette.get(t)) });
+        v
     }
 
     pub fn transition(&self, name: &str) -> Transition {
@@ -593,9 +613,8 @@ impl Theme {
 }
 
 /// 皮肤、功能里按级别写的覆盖，取这一级的那份。
-fn levels<'a>(lod: Lod, dot: &'a Option<NodePatch>, label: &'a Option<NodePatch>, card: &'a Option<NodePatch>) -> Option<&'a NodePatch> {
+fn levels<'a>(lod: Lod, label: &'a Option<NodePatch>, card: &'a Option<NodePatch>) -> Option<&'a NodePatch> {
     match lod {
-        Lod::Dot => dot.as_ref(),
         Lod::Label => label.as_ref(),
         Lod::Card => card.as_ref(),
     }

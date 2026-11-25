@@ -1,5 +1,5 @@
 //! 目标样式的缓存：一万个实例只有几十种（类型、覆盖、树配色、状态、界面状态）组合，合并只做几十次
-//! （review/2026-11-24-p1p2.md 条 29）。裁剪缓存的重建和白板每帧走完整路径的实例共用这一条规则。
+//! （review/2026-11-24-p1p2.md 条 29）。白板每帧只给画出来的实例合并（数量受两层限制），后台备纸形时也走这一条规则。
 
 use std::collections::HashMap;
 
@@ -8,16 +8,16 @@ use kb_theme::{Lod, NodePatch, NodeStyle, Skin, Theme};
 
 use crate::basis::Basis;
 
-/// 键：（类型、有覆盖的区域、树配色的号、有覆盖的实例、状态、四种界面状态的位）；值带一个按出现先后编的号。
+/// 键：（类型、有覆盖的区域、树配色的号、有覆盖的实例、状态、三种界面状态的位）；值带一个按出现先后编的号。
 /// 级别和主题不在键里：一个缓存只在一个级别、一个主题下用（一帧，或一次重建）。
 pub type Looks<'t> = HashMap<(&'t str, Option<Id>, Option<u32>, Option<Id>, &'static str, u8), (NodeStyle, &'t Skin, u32)>;
 
-/// 四种界面状态，顺序和键里的位一致。
-const STATES: [&str; 4] = ["hover", "selected", "deep", "faded"];
+/// 三种界面状态，顺序和键里的位一致。
+const STATES: [&str; 3] = ["hover", "selected", "faded"];
 
 /// 实例的目标样式、皮肤和样式的号（同号同样式，裁剪缓存按号去重，不用逐个比样式）。
-/// flags：悬停、选中、淡点、淡出（顺序同 STATES）。
-pub fn look<'t>(looks: &mut Looks<'t>, theme: &'t Theme, level: Lod, basis: &'t Basis, inst: &Instance, node: &'t Node, flags: [bool; 4]) -> (NodeStyle, &'t Skin, u32) {
+/// flags：悬停、选中、淡出（顺序同 STATES）。
+pub fn look<'t>(looks: &mut Looks<'t>, theme: &'t Theme, level: Lod, basis: &'t Basis, inst: &Instance, node: &'t Node, flags: [bool; 3]) -> (NodeStyle, &'t Skin, u32) {
     let region = basis.patches.get(&inst.region).and_then(Option::as_ref);
     let own = basis.patches.get(&inst.id).and_then(Option::as_ref);
     let color = basis.colors.of.get(&node.id).copied();
