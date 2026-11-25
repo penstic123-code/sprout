@@ -12,13 +12,17 @@ pub struct Edit {
     pub node: Uid,
     pub title: String,
     pub body: String,
+    /// 开始编辑时的标题和正文：保存只发和它不同的字段，别人在这期间改的不会被旧值盖回去。
+    pub start: (String, String),
+    /// 开始编辑时白板所在的空间：换了空间编辑就结束（输入框跟着的位置不在这个空间里了）。
+    pub space: Option<Uid>,
     /// 刚进入编辑：第一帧把光标放进标题。
     fresh: bool,
 }
 
 impl Edit {
-    pub fn new(inst: Uid, node: Uid, title: String, body: String) -> Self {
-        Self { inst, node, title, body, fresh: true }
+    pub fn new(inst: Uid, node: Uid, title: String, body: String, space: Option<Uid>) -> Self {
+        Self { inst, node, start: (title.clone(), body.clone()), title, body, space, fresh: true }
     }
 }
 

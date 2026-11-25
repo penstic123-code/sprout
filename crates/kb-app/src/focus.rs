@@ -29,5 +29,6 @@ fn middle<'a>(instances: impl Iterator<Item = &'a Instance>) -> [f64; 2] {
 
 /// 实例中心的外接框；没有实例时左边大于右边。
 fn bounds<'a>(instances: impl Iterator<Item = &'a Instance>) -> [f64; 4] {
-    instances.fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, i| [b[0].min(i.pos[0]), b[1].min(i.pos[1]), b[2].max(i.pos[0]), b[3].max(i.pos[1])])
+    // 框里的实例 pos 是框的局部坐标，不能和根空间的混着取外接框；框本身（根空间的实例）已在其中。
+    instances.filter(|i| i.parent.is_none()).fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, i| [b[0].min(i.pos[0]), b[1].min(i.pos[1]), b[2].max(i.pos[0]), b[3].max(i.pos[1])])
 }
