@@ -52,7 +52,7 @@ pub fn db_path(vault: &Path) -> PathBuf {
 
 impl Core {
     pub fn open(vault: &Path) -> Res<Core> {
-        let notes = vault.join("notes");
+        let notes = vault.join(kb_domain::note::NOTES_DIR);
         fs::create_dir_all(&notes).and_then(|_| fs::create_dir_all(vault.join(".kb"))).map_err(fail)?;
         // write_atomic 在写和改名之间被强杀会留下 `*.md.tmp`：打开时顺手删掉。只删本进程启动前的（别的进程可能正在写），删不掉（杀毒软件占着）就留着。
         static STARTED: std::sync::OnceLock<std::time::SystemTime> = std::sync::OnceLock::new();

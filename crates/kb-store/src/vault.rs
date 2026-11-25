@@ -59,7 +59,7 @@ impl Vault {
         configure(&read)?;
         let (jobs, rx) = mpsc::channel::<Job>();
         let on_change = jobs.clone();
-        let notes = dir.join("notes");
+        let notes = dir.join(kb_domain::note::NOTES_DIR);
         let watcher = watch::start(&notes, move || {
             let _ = on_change.send(Job::Scan);
         })?;

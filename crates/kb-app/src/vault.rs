@@ -25,6 +25,7 @@ pub fn open(folder: &std::path::Path) -> (Arc<Vault>, Arc<Engine>) {
     let engine = Arc::new(Engine::new(vault.clone(), settings));
     if vault.snapshot().nodes.is_empty() {
         crate::demo::seed(&engine);
+        crate::demo::images(folder);
         crate::demo::mark(folder);
     }
     if vault.recovery().is_some() {
