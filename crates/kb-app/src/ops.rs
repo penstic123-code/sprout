@@ -17,10 +17,11 @@ use crate::ai::{Ai, AiInfo};
 const NEW_TITLE: &str = "新卡片";
 
 pub enum Request {
-    /// 把这些实例各平移 delta（世界单位），一次操作。
-    Shift(Vec<Id>, [f64; 2]),
-    /// 在世界位置建一张卡。
-    Create([f64; 2]),
+    /// 拖动松手：这些实例各平移 delta（当前空间 here 的单位），落到空间 into（框的实例 id；None = 根空间）里，一次操作。
+    /// into 和实例原来的父级不同就是拖进 / 拖出框（`move` 带 `parent`）。
+    Shift { ids: Vec<Id>, delta: [f64; 2], here: Option<Id>, into: Option<Id> },
+    /// 在当前空间 here（None = 根空间）的位置 pos 建一张卡。
+    Create { pos: [f64; 2], here: Option<Id> },
     /// 保存编辑：只带真的变了的字段。
     Patch { node: Id, title: Option<String>, body: Option<String> },
     Undo,
@@ -41,9 +42,9 @@ pub enum Request {
     Organized(Vec<String>),
     /// 搜索（混合检索，只读）：结果回 Found。
     Search(String),
-    /// 整理布局（力导向）：这块区域的卡按关系重新排，pinned 的不动。按此刻的快照算，带着它的版本号提交，
+    /// 整理布局（力导向）：当前空间 space（None = 根空间）里、这块区域的卡按关系重新排，pinned 的不动。按此刻的快照算，带着它的版本号提交，
     /// 期间库被改过就整次作废（命令层的版本检查），不覆盖别人的改动。
-    Arrange { region: Id, pinned: Vec<Id>, spacing: f64 },
+    Arrange { space: Option<Id>, region: Id, pinned: Vec<Id>, spacing: f64 },
     /// 取嵌入白板在那个版本时的样子（预览卡用，只读，走命令层的回放缓存）：结果回 Canvas。
     Canvas { region: Id, rev: u64 },
     /// 取聊天里进度卡在那个版本时的组件（只读，走回放缓存）：结果回 Component。
@@ -148,8 +149,13 @@ impl Worker {
         // 每个请求都按此刻最新的快照规划，不用界面手里可能过时的那份。
         let snap = self.engine.store().snapshot();
         match req {
-            Request::Shift(ids, delta) => self.shift(&snap, &ids, delta),
-            Request::Create(pos) => return Reply::Created(self.create(&snap, pos)),
+            Request::Shift { ids, delta, here, into } => {
+                let moves = drop_moves(&snap, self.engine.settings().space.geometry(), &ids, delta, here, into);
+                if !moves.is_empty() {
+                    self.act("batch", json!({ "commands": moves }));
+                }
+            }
+            Request::Create { pos, here } => return Reply::Created(self.create(&snap, pos, here)),
             Request::Patch { node, title, body } => self.patch(node, title, body),
             Request::Undo => self.undo(),
             Request::Redo => self.redo(),
@@ -171,7 +177,7 @@ impl Worker {
                 return Reply::Sessions(self.ai.sessions());
             }
             Request::Search(q) => return Reply::Found(q.clone(), self.search(&q)),
-            Request::Arrange { region, pinned, spacing } => self.arrange(&snap, region, &pinned, spacing),
+            Request::Arrange { space, region, pinned, spacing } => self.arrange(&snap, space, region, &pinned, spacing),
             Request::Canvas { region, rev } => return Reply::Canvas { region, rev, snap: canvas_at(&self.engine, region, rev) },
             Request::Component { id, rev } => {
                 let v = self.run("read_component", json!({ "component_id": id, "rev": rev }));
@@ -212,32 +218,26 @@ impl Worker {
         Some(out)
     }
 
-    fn shift(&mut self, snap: &Snapshot, ids: &[Id], delta: [f64; 2]) {
-        let ids: std::collections::HashSet<&Id> = ids.iter().collect();
-        let moves: Vec<Value> = snap
-            .instances
-            .iter()
-            .filter(|i| ids.contains(&i.id))
-            .map(|i| json!({ "name": "move", "args": { "instance": i.id, "pos": [i.pos[0] + delta[0], i.pos[1] + delta[1]] } }))
-            .collect();
-        if !moves.is_empty() {
-            self.act("batch", json!({ "commands": moves }));
-        }
-    }
-
     /// 建卡 + 放到白板是一次操作（batch 里第二步用 "$0" 指第一步新建的节点）。
-    /// 放进离 pos 最近的那张卡所在的区域（没有卡就放 main）。返回新实例。
-    fn create(&mut self, snap: &Snapshot, pos: [f64; 2]) -> Option<Id> {
-        let region = snap
-            .instances
-            .iter()
-            .min_by(|a, b| d2(a.pos, pos).total_cmp(&d2(b.pos, pos)))
-            .map_or_else(|| json!("main"), |i| json!(i.region));
+    /// 在框里就放进这个框（区域跟框）；在根空间放进离 pos 最近的那张根空间的卡所在的区域（没有卡就放 main）。返回新实例。
+    fn create(&mut self, snap: &Snapshot, pos: [f64; 2], here: Option<Id>) -> Option<Id> {
+        let place = match here {
+            Some(f) => json!({ "node": "$0", "pos": pos, "parent": f }),
+            None => {
+                let region = snap
+                    .instances
+                    .iter()
+                    .filter(|i| i.parent.is_none())
+                    .min_by(|a, b| d2(a.pos, pos).total_cmp(&d2(b.pos, pos)))
+                    .map_or_else(|| json!("main"), |i| json!(i.region));
+                json!({ "node": "$0", "region": region, "pos": pos })
+            }
+        };
         let out = self.act(
             "batch",
             json!({ "commands": [
                 { "name": "create", "args": { "title": NEW_TITLE } },
-                { "name": "place", "args": { "node": "$0", "region": region, "pos": pos } },
+                { "name": "place", "args": place },
             ] }),
         )?;
         out["results"][1]["instance"].as_str()?.parse().ok()
@@ -249,9 +249,9 @@ impl Worker {
         hits.iter().filter_map(|h| Some((h["id"].as_str()?.parse().ok()?, h["title"].as_str()?.to_string()))).collect()
     }
 
-    /// 力导向排一块区域。边：两头都在这块区域里的关系，权重 1（主题的权重只管画哪条线，不管排法）。
-    fn arrange(&mut self, snap: &Snapshot, region: Id, pinned: &[Id], spacing: f64) {
-        let here: Vec<_> = snap.instances.iter().filter(|i| i.region == region).collect();
+    /// 力导向排当前空间里的一块区域（坐标都是这个空间的局部坐标）。边：两头都在这里的关系，权重 1（主题的权重只管画哪条线，不管排法）。
+    fn arrange(&mut self, snap: &Snapshot, space: Option<Id>, region: Id, pinned: &[Id], spacing: f64) {
+        let here: Vec<_> = snap.instances.iter().filter(|i| i.parent == space && i.region == region).collect();
         let inst_of: std::collections::HashMap<Id, Id> = here.iter().map(|i| (i.node, i.id)).collect();
         let edges = snap
             .relations
@@ -314,6 +314,145 @@ pub fn canvas_at(engine: &Engine, region: Id, rev: u64) -> Snapshot {
     view.and_then(|v| crate::chat::preview::from_view(&v, rev)).unwrap_or(Snapshot { rev, ..Snapshot::default() })
 }
 
+/// 选中的实例里真正被拖的那些：祖先（沿 `parent` 往上）也被选中的不算，它跟着框走。
+/// 界面画拖动预览、松手发 `Shift` 都用这一份，否则框里的卡会被拽出框、预览里也位移两次。
+pub fn lifted(snap: &Snapshot, ids: &std::collections::HashSet<Id>) -> std::collections::HashSet<Id> {
+    let find = |id: Id| snap.instances.binary_search_by_key(&id, |i| i.id).ok().map(|k| &snap.instances[k]);
+    let held = |id: &Id| {
+        let mut at = find(*id).and_then(|i| i.parent);
+        for _ in 0..kb_layout::space::DEPTH {
+            let Some(p) = at else { return false };
+            if ids.contains(&p) {
+                return true;
+            }
+            at = find(p).and_then(|f| f.parent);
+        }
+        false
+    };
+    ids.iter().filter(|id| !held(id)).copied().collect()
+}
+
+/// 拖动松手的那批 `move`：每个实例先换算到当前空间 here 加上位移（拖着的时候白板就是这么画的），
+/// 再换算进落下的空间 into；into 和原来的父级不同就带 `parent`（拖进 / 拖出框）。
+/// 位移按层换算不另写：第二层的卡换算回自己的框时自然除以比例。几何和命令层同一个函数（kb-layout `space.rs`）。
+fn drop_moves(snap: &Snapshot, geometry: kb_layout::space::Geometry, ids: &[Id], delta: [f64; 2], here: Option<Id>, into: Option<Id>) -> Vec<Value> {
+    let items: Vec<kb_layout::space::Item> = snap.instances.iter().map(|i| kb_layout::space::Item { id: i.id, parent: i.parent, pos: i.pos, size: i.size }).collect();
+    let spaces = kb_layout::space::Spaces::new(&items, geometry);
+    let ids: std::collections::HashSet<&Id> = ids.iter().collect();
+    snap.instances
+        .iter()
+        .filter(|i| ids.contains(&i.id))
+        .map(|i| {
+            let p = spaces.convert(i.parent, here, i.pos);
+            let pos = spaces.convert(here, into, [p[0] + delta[0], p[1] + delta[1]]);
+            let mut args = json!({ "instance": i.id, "pos": pos });
+            if i.parent != into {
+                args["parent"] = into.map_or_else(|| json!("root"), |f| json!(f));
+            }
+            json!({ "name": "move", "args": args })
+        })
+        .collect()
+}
+
 fn d2(a: [f64; 2], b: [f64; 2]) -> f64 {
     (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use kb_command::{Ctx, Engine};
+    use kb_domain::{Actor, Id, Instance, RelationKind, Snapshot, Store};
+    use serde_json::{json, Value};
+
+    fn id(v: &Value, k: &str) -> Id {
+        v[k].as_str().unwrap().parse().unwrap()
+    }
+
+    fn inst(s: &Snapshot, i: Id) -> Instance {
+        s.instances.iter().find(|x| x.id == i).unwrap().clone()
+    }
+
+    /// 拖进框：松手后父级是那个框、位置是落点在框里的局部坐标，包含关系跟着加上；撤销一次全回去。
+    #[test]
+    fn drop_into_frame_then_undo() {
+        let dir = std::env::temp_dir().join(format!("kb-app-test-drop-{}", std::process::id()));
+        if dir.exists() {
+            std::fs::remove_dir_all(&dir).unwrap();
+        }
+        let vault = Arc::new(kb_store::Vault::open(&dir).unwrap());
+        let settings = kb_command::Settings::load(None).unwrap();
+        let geometry = settings.space.geometry();
+        let e = Engine::new(vault.clone(), settings);
+        let u = Ctx::new(Actor::User);
+        let card = |title: &str, at: [f64; 2]| {
+            let n = id(&e.exec("create", json!({ "title": title, "body": title, "status": "confirmed" }), &u).unwrap(), "id");
+            (n, id(&e.exec("place", json!({ "node": n.to_string(), "pos": at }), &u).unwrap(), "instance"))
+        };
+        // 一个框（枢纽卡 + 一个子项）和根空间里一张散卡。
+        let (g, gi) = card("框", [0.0, 0.0]);
+        let (c, _) = card("子项", [0.0, 400.0]);
+        e.exec("connect", json!({ "from": g.to_string(), "to": c.to_string(), "type": "child" }), &u).unwrap();
+        let (x, xi) = card("散卡", [900.0, 0.0]);
+        let before = vault.snapshot();
+        let (frame, loose) = (inst(&before, gi), inst(&before, xi));
+
+        // 拖到框中心右边一点松手（位移是根空间单位）。
+        let at = [frame.pos[0] + 50.0, frame.pos[1]];
+        let delta = [at[0] - loose.pos[0], at[1] - loose.pos[1]];
+        let moves = super::drop_moves(&before, geometry, &[xi], delta, None, Some(gi));
+        let out = e.exec("batch", json!({ "commands": moves }), &u).unwrap();
+        let s = vault.snapshot();
+        let moved = inst(&s, xi);
+        assert_eq!(moved.parent, Some(gi), "拖进了框");
+        let items: Vec<_> = before.instances.iter().map(|i| kb_layout::space::Item { id: i.id, parent: i.parent, pos: i.pos, size: i.size }).collect();
+        let want = kb_layout::space::Spaces::new(&items, geometry).convert(None, Some(gi), at);
+        assert!((moved.pos[0] - want[0]).abs() < 1e-6 && (moved.pos[1] - want[1]).abs() < 1e-6, "局部坐标 {:?}，应为 {want:?}", moved.pos);
+        assert!(s.relations.iter().any(|r| r.from == g && r.to == x && r.kind == RelationKind::Contains), "框包含它");
+
+        e.exec("undo", json!({ "op": out["op"] }), &u).unwrap();
+        let s = vault.snapshot();
+        assert_eq!(format!("{:?}", inst(&s, xi)), format!("{loose:?}"), "撤销后回到根空间原位");
+        assert_eq!(s.relations.len(), before.relations.len());
+        drop(e);
+        drop(vault);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+    /// 框和框里的卡一起选中拖动：只拖框，卡仍在框里、局部坐标不变；框挪到了落点。
+    #[test]
+    fn drag_frame_with_its_child_keeps_child_inside() {
+        let dir = std::env::temp_dir().join(format!("kb-app-test-lift-{}", std::process::id()));
+        if dir.exists() {
+            std::fs::remove_dir_all(&dir).unwrap();
+        }
+        let vault = Arc::new(kb_store::Vault::open(&dir).unwrap());
+        let settings = kb_command::Settings::load(None).unwrap();
+        let geometry = settings.space.geometry();
+        let e = Engine::new(vault.clone(), settings);
+        let u = Ctx::new(Actor::User);
+        let card = |title: &str, at: [f64; 2]| {
+            let n = id(&e.exec("create", json!({ "title": title, "body": title, "status": "confirmed" }), &u).unwrap(), "id");
+            (n, id(&e.exec("place", json!({ "node": n.to_string(), "pos": at }), &u).unwrap(), "instance"))
+        };
+        let (g, gi) = card("框", [0.0, 0.0]);
+        let (c, ci) = card("子项", [0.0, 400.0]);
+        e.exec("connect", json!({ "from": g.to_string(), "to": c.to_string(), "type": "child" }), &u).unwrap();
+        let before = vault.snapshot();
+        let (frame, child) = (inst(&before, gi), inst(&before, ci));
+        assert_eq!(child.parent, Some(gi));
+
+        let picked: std::collections::HashSet<Id> = [gi, ci].into();
+        let ids: Vec<Id> = super::lifted(&before, &picked).into_iter().collect();
+        assert_eq!(ids, vec![gi], "只拖框");
+        let moves = super::drop_moves(&before, geometry, &ids, [500.0, 0.0], None, None);
+        e.exec("batch", json!({ "commands": moves }), &u).unwrap();
+        let s = vault.snapshot();
+        assert_eq!(inst(&s, ci).parent, Some(gi), "卡仍在框里");
+        assert_eq!(inst(&s, ci).pos, child.pos, "框里的局部坐标不变");
+        assert_eq!(inst(&s, gi).pos, [frame.pos[0] + 500.0, frame.pos[1]], "框挪到了落点");
+        drop(e);
+        drop(vault);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

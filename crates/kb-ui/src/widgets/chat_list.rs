@@ -6,7 +6,7 @@
 //!
 //! 外观（全在主题里）：chat_text（body 正文、title 的字重给粗体、tag 给行内代码、size[0] 列表缩进、
 //! size[1] 消息间距、padding 段落间距、accent 粗体下压的荧光笔）、chat_bubble（size[0] 最大宽度）、
-//! chat_tool（body 字样，doodle / doodle_size 行首的小图标，fill2 是图标里的淡彩）、chat_canvas（size[1] 高度、tag 角标、tape 胶带）。
+//! chat_tool（body 字样，size[1] 是连着的工具行之间的距离，lead 是串起它们的竖线，padding 是字离竖线的距离，doodle / doodle_size 行首的小图标，fill2 是图标里的淡彩）、chat_canvas（size[1] 高度、tag 角标、tape 胶带）。
 //! 每段字用自己样式里的字体（没写就是全局字体），所以工具行写成手写体只是主题里一个 font。
 
 use std::{
@@ -109,8 +109,15 @@ impl Ui<'_> {
         let width = (geom::width(rect) / d - 2.0 * thumb.size[0]).max(1.0);
         let right = rect[0] + width * d;
         let laid: Vec<Arc<Laid>> = items.iter().map(|it| self.laid(it, width, &looks, links, m)).collect();
-        let gap = looks.text.size[1];
-        let total = laid.iter().map(|l| l.h).sum::<f32>() + gap * items.len().saturating_sub(1) as f32;
+        // 两条之间的距离按类型分：连着的工具行靠得近（chat_tool.size[1]），其余是消息间距（chat_text.size[1]）。
+        let gap = |a: &ChatItem, b: &ChatItem| if matches!((a, b), (ChatItem::Faint(_), ChatItem::Faint(_))) { looks.tool.size[1] } else { looks.text.size[1] };
+        let mut spans = Vec::with_capacity(items.len());
+        let mut y = 0.0;
+        for (i, l) in laid.iter().enumerate() {
+            spans.push((y, y + l.h));
+            y += l.h + items.get(i + 1).map_or(0.0, |next| gap(&items[i], next));
+        }
+        let total = spans.last().map_or(0.0, |s| s.1);
         let view = geom::height(rect) / d;
         let max = (total - view).max(0.0);
         let hover = self.st.open.is_none() && self.input.pointer.is_some_and(|p| geom::contains(rect, p));
@@ -120,10 +127,18 @@ impl Ui<'_> {
         let top = max - from_bottom;
 
         self.clipped(rect, 0.0, |ui| {
-            let mut y = -top;
+            // 连着的工具行收成一块：左边一条竖线（chat_tool.lead）串起来。
+            let mut i = 0;
+            while i < items.len() {
+                let run = items[i..].iter().take_while(|it| matches!(it, ChatItem::Faint(_))).count();
+                if run > 0 {
+                    let (a, b) = (spans[i].0 - top, spans[i + run - 1].1 - top);
+                    ui.draw_box(id.child(i).part("rule"), [rect[0], rect[1] + a * d, right, rect[1] + b * d], &looks.tool);
+                }
+                i += run.max(1);
+            }
             for (i, (item, l)) in items.iter().zip(&laid).enumerate() {
-                let (y0, y1) = (y, y + l.h);
-                y = y1 + gap;
+                let (y0, y1) = (spans[i].0 - top, spans[i].1 - top);
                 if y1 < 0.0 || y0 > view {
                     continue;
                 }
@@ -140,7 +155,7 @@ impl Ui<'_> {
                         let t = &looks.tool;
                         if !t.doodle.0.is_empty() && t.doodle_size > 0.0 {
                             let size = t.doodle_size * d;
-                            let [x, yy] = at(0.0, y0);
+                            let [x, yy] = at(t.padding, y0);
                             let lh = t.body.size * t.body.line_height * d;
                             let width = kb_scene::doodle::width(&ui.theme.pencil, t.doodle_size) * d;
                             let (ink, paper, tint) = (t.stroke.color, t.fill, t.fill2);
@@ -340,11 +355,11 @@ fn lay(item: &ChatItem, width: f32, looks: &Looks, links: &Links, global: &str, 
             out.h = y;
             out
         }
-        // 行首有小图标时字往右让出图标宽，再空一个 padding（[ui.chat_tool]）。
+        // 字离左边的竖线空一个 padding；行首有小图标时再让出图标宽和一个 padding（[ui.chat_tool]）。
         ChatItem::Faint(text) => {
             let t = &looks.tool;
             let b = &t.body;
-            let indent = if t.doodle.0.is_empty() { 0.0 } else { t.doodle_size + t.padding };
+            let indent = t.padding + if t.doodle.0.is_empty() { 0.0 } else { t.doodle_size + t.padding };
             let tface = |_: Mark| (b.size, b.weight);
             let f = flow::flow(&[(Mark::Plain, text.to_string())], (width - indent).max(1.0), font_of(b, global), &tface, m);
             let lh = line_of(b);

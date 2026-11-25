@@ -1,4 +1,4 @@
-//! 按钮：可带图标；有图标时图标靠左、文字跟在后面，没有图标文字居中。
+//! 按钮：可带图标；有图标时图标靠左、文字跟在后面，没有图标文字居中。外观默认取部件 button，也可以换成别的部件（例如面包屑的纯文字）。
 
 use kb_scene::draw::{Align, Rect};
 
@@ -6,7 +6,11 @@ use crate::{Event, Flags, Icon, Id, paint::fade, ui::Ui};
 
 impl Ui<'_> {
     pub fn button(&mut self, id: Id, rect: Rect, icon: Option<Icon>, label: &str, flags: Flags) {
-        let (r, drawn, s) = self.pressable(id, rect, "button", flags);
+        self.button_as(id, rect, icon, label, "button", flags);
+    }
+
+    pub fn button_as(&mut self, id: Id, rect: Rect, icon: Option<Icon>, label: &str, part: &str, flags: Flags) {
+        let (r, drawn, s) = self.pressable(id, rect, part, flags);
         let pad = s.padding * self.dpr;
         let color = fade(s.title.color.0, s.title.opacity * s.opacity);
         let mut text = drawn;

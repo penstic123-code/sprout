@@ -2430,6 +2430,7 @@ dependencies = [
  "kb-command",
  "kb-domain",
  "kb-layout",
+ "kb-motion",
  "kb-render",
  "kb-retrieval",
  "kb-scene",
