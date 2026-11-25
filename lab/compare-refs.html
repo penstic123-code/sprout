@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>对照参考图</title>
+<style>
+  /* 每一排：左边参考图，右边我们按 styles/sketch.toml 画的同一类东西。页面本身只是灰底的展台。 */
+  @font-face { font-family: 'PB Hand'; src: url('assets/fonts/pb-hand.ttf') format('truetype'); font-display: block; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; background: #E9E8E6; font-family: 'Microsoft YaHei UI', sans-serif; color: #333; }
+  section { display: grid; grid-template-columns: var(--cols, 1fr 1fr); gap: 16px; margin-bottom: 16px; align-items: start; }
+  .ref, .ours { background: #fff; border-radius: 6px; overflow: hidden; }
+  .ref img { display: block; width: 100%; }
+  .crop { aspect-ratio: var(--ar); background-size: var(--bs); background-position: var(--bp); }
+  h2 { grid-column: 1 / -1; margin: 4px 0 -6px; font: 400 15px 'PB Hand', serif; color: #555; }
+  section.solo { grid-template-columns: 1fr; }
+</style>
+</head>
+<body>
+<section id="a" style="--cols: 1fr 1.15fr"><h2>(a) 白板 ↔ ref-excalidraw-diagram</h2>
+  <div class="ref"><img src="docs/design/refs/ref-excalidraw-diagram.png"></div><div class="ours" data-panel="board"></div></section>
+<section id="b" style="--cols: 1.2fr 0.62fr"><h2>(b) 聊天栏 ↔ ref-ink-lineart</h2>
+  <div class="ref crop" style="--ar: 1080/720; background-image: url(docs/design/refs/ref-ink-lineart.png); --bs: 100% auto; --bp: 0 0"></div><div class="ours" data-panel="chat"></div></section>
+<section id="c" style="--cols: 0.8fr 0.95fr"><h2>(c) 编辑页 ↔ ref-travel-journal</h2>
+  <div class="ref"><img src="docs/design/refs/ref-travel-journal.png"></div><div class="ours" data-panel="editor"></div></section>
+<section id="d" style="--cols: 0.55fr 1.3fr"><h2>(d) 一张卡三种大小 ↔ ref-ink-lineart 左列</h2>
+  <div class="ref crop" style="--ar: 540/720; background-image: url(docs/design/refs/ref-ink-lineart.png); --bs: 200% auto; --bp: 0 0"></div><div class="ours" data-panel="closeup"></div></section>
+<script>addEventListener('error', (e) => (window.__err = String(e.message))); addEventListener('unhandledrejection', (e) => (window.__err = String(e.reason?.stack ?? e.reason)));</script>
+<script type="module" src="compare-refs.js"></script>
+</body>
+</html>

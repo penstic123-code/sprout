@@ -5,4 +5,5 @@ export const THEMES = [
   ['blueprint', '蓝图'],
   ['ink', '水墨'],
   ['bauhaus', '包豪斯'],
+  ['sketch', '线描手账（待升默认）'],
 ];
