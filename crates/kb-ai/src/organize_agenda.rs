@@ -8,7 +8,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use kb_command::{Engine, TOPIC_KIND};
 use kb_domain::{Block, Id, RelationKind, Snapshot, Status};
-use kb_graph::{match_topics, Existing, Member, Proposal, TopicRules};
+use kb_graph::{jaccard, match_topics, Existing, Member, Proposal, TopicRules};
 use serde_json::{json, Value};
 
 use crate::pivot_map::{self, active};
@@ -17,23 +17,26 @@ use crate::settings::{OrganizeSettings, PairSettings, PivotSettings, TopicSettin
 /// 第二步开场白的第一行（下一行起是材料 JSON）；假模型靠它认出这是第二步，聊天栏只把这一行显示成淡字。
 pub const HEAD: &str = "第二步：去重、过时、主题";
 
-/// 还没点确认的"待确认"：卡片对（两头的 id）和主题成员集合，用来避免天天重提。
+/// 还没点的"待确认"和点了拒绝的：卡片对（两头的 id）、主题成员集合，用来避免天天重提。
+/// 待确认的主题要成员完全相同才算同一条；拒绝过的按重叠比（不低于 `[topic] keep` 就算同一个），成员稍有变动也不重提。
 #[derive(Default)]
 pub struct Pending {
     pairs: HashSet<BTreeSet<Id>>,
     topics: HashSet<BTreeSet<Id>>,
+    declined: Vec<BTreeSet<Id>>,
 }
 
 impl Pending {
     pub fn from_blocks<'a>(blocks: impl Iterator<Item = &'a Block>) -> Pending {
         let mut p = Pending::default();
         for b in blocks {
-            let Block::Proposal { tool, input, accepted: false, .. } = b else { continue };
+            let Block::Proposal { tool, input, accepted: false, declined, .. } = b else { continue };
             let v: Value = serde_json::from_str(input).unwrap_or_default();
             let ids = |keys: &[&str]| keys.iter().filter_map(|k| v[*k].as_str()?.parse().ok()).collect::<BTreeSet<Id>>();
             match tool.as_str() {
                 "merge" => _ = p.pairs.insert(ids(&["keep", "drop"])),
                 "supersede" => _ = p.pairs.insert(ids(&["old", "new"])),
+                "propose_topic" if *declined => p.declined.push(topic_members(&v)),
                 "propose_topic" => _ = p.topics.insert(topic_members(&v)),
                 _ => {}
             }
@@ -42,9 +45,16 @@ impl Pending {
     }
 }
 
-/// 一条 `propose_topic` 参数里的成员卡（只认 id；整理提的都是 id）。聊天栏、白板圈成员也用它，成员的读法只有这一份。
-pub fn topic_members(args: &Value) -> BTreeSet<Id> {
+/// 一条 `propose_topic` 参数里的成员卡（只认 id；整理提的都是 id）。成员的读法只有这一份。
+fn topic_members(args: &Value) -> BTreeSet<Id> {
     args["members"].as_array().into_iter().flatten().filter_map(|m| m.as_str()?.parse().ok()).collect()
+}
+
+/// 白板给这条提议圈的卡：成员，加上 `topic` 是一张普通卡的情形（中心卡枢纽：这张卡自己收下其余成员，也要圈进去）。
+pub(crate) fn topic_circle(args: &Value, snap: &Snapshot) -> Vec<Id> {
+    let mut out = topic_members(args);
+    out.extend(args["topic"].as_str().and_then(|t| t.parse::<Id>().ok()).filter(|t| snap.nodes.get(t).is_some_and(|n| n.kind != TOPIC_KIND)));
+    out.into_iter().collect()
 }
 
 pub fn build(engine: &Engine, fresh: &[Id], pending: &Pending, s: &OrganizeSettings, p: &PivotSettings) -> Option<String> {
@@ -137,7 +147,8 @@ fn topics(snap: &Snapshot, pending: &Pending, s: &TopicSettings, p: &PivotSettin
             let hub = topic.is_none().then(|| hubs.get(&members.iter().copied().collect()).copied()).flatten();
             // 中心卡自己不算成员（它收下其余的）。
             let members: Vec<Id> = members.into_iter().filter(|m| Some(*m) != hub).collect();
-            if pending.topics.contains(&members.iter().copied().collect()) {
+            let set: BTreeSet<Id> = members.iter().copied().collect();
+            if pending.topics.contains(&set) || pending.declined.iter().any(|d| jaccard(d, &set) >= s.keep) {
                 return None;
             }
             let title = topic.map(|t| snap.nodes[&t].title.clone());

@@ -80,11 +80,14 @@ fn oversized_topic_is_split_only_past_split_at() {
 fn declined_proposal_is_not_proposed_again_and_undo_restores_it() {
     let r = organize_topic("organize-decline", &[17, 17]);
     let user = Ctx::new(Actor::User);
+    let waiting_before = kb_ai::waiting(&r.engine).len();
+    assert!(waiting_before >= r.held.len());
     let mut ops = Vec::new();
     for (i, _) in &r.held {
         ops.push(r.engine.exec("decline", json!({ "message": r.message, "index": i }), &user).unwrap()["op"].as_str().unwrap().to_string());
     }
     assert!(engine_blocks(&r).iter().all(|b| matches!(b, Block::Proposal { declined: true, accepted: false, .. })));
+    assert_eq!(kb_ai::waiting(&r.engine).len(), waiting_before - r.held.len());
     // 拒绝没有改任何卡；再整理，同样的提议不再出现。
     assert!(r.engine.exec("accept", json!({ "message": r.message, "index": r.held[0].0 }), &user).is_err());
     let settings = Settings::load(Some(&r.dir)).unwrap();
@@ -95,6 +98,8 @@ fn declined_proposal_is_not_proposed_again_and_undo_restores_it() {
         r.engine.exec("undo", json!({ "op": op }), &user).unwrap();
     }
     assert!(engine_blocks(&r).iter().all(|b| matches!(b, Block::Proposal { declined: false, accepted: false, .. })));
+    // 两处（白板的框、聊天栏的按钮）读的待确认列表里，这几条又出现了。
+    assert_eq!(kb_ai::waiting(&r.engine).len(), waiting_before, "撤销拒绝后待确认列表应复原");
     drop(r.engine);
     common::remove(r.dir);
 }

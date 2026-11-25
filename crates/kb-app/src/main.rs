@@ -143,7 +143,7 @@ fn main() {
         return shots::map(&feed.load_full(), &files, dir.as_ref());
     }
     match arg("--shots") {
-        Some(dir) => shots::run(&feed, &files, dir.as_ref()),
+        Some(dir) => shots::run(&feed, vault.as_ref().map(|(_, f)| f.clone()), &files, dir.as_ref()),
         None => window::run(feed, vault, files, arg("--close").and_then(|s| s.parse().ok()), notice),
     }
 }

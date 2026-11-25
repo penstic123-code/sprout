@@ -34,7 +34,7 @@ pub struct Bar {
     /// 一句安静的状态（例如数据库重建后"白板位置已丢失"）和显示开始的时刻；过一会儿自己消失。
     pub notice: Option<(String, std::time::Instant)>,
     /// 上一帧控件占的地方：落在这里的鼠标不给白板。
-    hits: Vec<Rect>,
+    pub hits: Vec<Rect>,
 }
 
 fn id(name: &str) -> UiId {

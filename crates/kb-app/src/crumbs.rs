@@ -15,7 +15,7 @@ pub struct Crumbs {
     pub ui: UiState,
     measure: Measure,
     /// 上一帧占的地方：落在这里的鼠标不给白板。
-    hits: Vec<Rect>,
+    pub hits: Vec<Rect>,
 }
 
 fn id(level: usize) -> UiId {

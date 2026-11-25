@@ -116,7 +116,7 @@ pub fn shoot(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, size: (u32, u
         }
         let mut st = std::mem::take(&mut pane.ui);
         let mut ui = Ui::new(theme, &mut st, &input, dpr, k as f64 * 2.0);
-        pane.frame(&mut ui, snap, theme, win, dpr);
+        pane.frame(&mut ui, snap, theme, win, dpr, &[]);
         items = ui.finish().list.items;
         pane.ui = st;
         // 标题匹配规则在后台线程里建：等它到了再往下拍，否则链接没画出来，点开第 0 个链接时规则还是空的。

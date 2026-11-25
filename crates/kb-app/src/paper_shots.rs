@@ -57,6 +57,10 @@ pub fn run(files: &Files, dir: &Path) {
     let theme: Theme = files.load().expect("主题有错");
     let snap = Arc::new(snapshot());
     let mut s = Shooter::new(&snap, dir);
+    // 图片卡的 `![](cup.png)`：和演示库一样把图放进一个临时"知识库"的笔记文件夹。
+    let root = std::env::temp_dir().join("kb-paper-shots");
+    crate::demo::images(&root);
+    s.images(root);
     // 第二张卡选中；悬停的是第六张（指针放在它的中心）。
     let selected: HashSet<Id> = [Id(200_001)].into();
     for size in SIZES {

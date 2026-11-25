@@ -14,8 +14,8 @@ pub enum Entry {
     Canvas { region: Id, rev: u64 },
     /// 组件卡（ComponentRef，进度、关系白板……）：组件 id + 当时的版本 + kind（排版要先知道高度）。
     Component { component: Id, rev: u64, kind: String },
-    /// 整理留下的待确认（消息 id、第几块）：一句话 + 确认按钮。`members` 是新主题的成员卡（只有 propose_topic 有），白板拿它圈虚线框。
-    Proposal { message: Id, index: usize, label: String, accepted: bool, declined: bool, members: Vec<Id> },
+    /// 整理留下的待确认（消息 id、第几块）：一句话 + 确认按钮。点过没有以库为准（`Reply::Proposals`），这里不记。
+    Proposal { message: Id, index: usize, label: String },
 }
 
 /// 存着的消息 → 条目。工具结果、思考块不显示。
@@ -31,10 +31,7 @@ pub fn from_messages(messages: &[Message]) -> Vec<Entry> {
                 (Role::Assistant, Block::ToolUse { name, input, .. }) => out.push(Entry::Faint(tool_line(name, input))),
                 (_, Block::CanvasRef { canvas_id, rev }) => out.push(Entry::Canvas { region: *canvas_id, rev: *rev }),
                 (_, Block::ComponentRef { component_id, rev, kind }) => out.push(Entry::Component { component: *component_id, rev: *rev, kind: kind.clone() }),
-                (_, Block::Proposal { tool, input, label, accepted, declined }) => {
-                    let members = if tool == "propose_topic" { kb_ai::topic_members(&serde_json::from_str(input).unwrap_or_default()).into_iter().collect() } else { Vec::new() };
-                    out.push(Entry::Proposal { message: m.id, index, label: label.clone(), accepted: *accepted, declined: *declined, members });
-                }
+                (_, Block::Proposal { label, .. }) => out.push(Entry::Proposal { message: m.id, index, label: label.clone() }),
                 _ => {}
             }
         }

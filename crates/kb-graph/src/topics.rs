@@ -31,7 +31,8 @@ pub enum Proposal {
     Update { topic: Id, members: Vec<Id> },
 }
 
-fn jaccard(a: &BTreeSet<Id>, b: &BTreeSet<Id>) -> f64 {
+/// 两个成员集合的重叠（交 / 并）；"算不算同一个主题"的度量只有这一份。
+pub fn jaccard(a: &BTreeSet<Id>, b: &BTreeSet<Id>) -> f64 {
     let inter = a.intersection(b).count() as f64;
     let union = (a.len() + b.len()) as f64 - inter;
     if union == 0.0 { 0.0 } else { inter / union }

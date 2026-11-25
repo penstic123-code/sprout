@@ -7,6 +7,7 @@ use std::{path::PathBuf, sync::Arc};
 use kb_ai::{Chat, ModelProvider, Settings, TurnHandle, providers, secret};
 use kb_command::Engine;
 use kb_domain::{Id, Message, Session};
+use kb_scene::ui::Proposed;
 
 /// 界面要知道的 AI 状态（设置面板、角上的标记）。
 #[derive(Clone, Debug, Default)]
@@ -102,6 +103,11 @@ impl Ai {
         let session = self.sessions().into_iter().rev().find(|s| id.is_none_or(|i| s.id == i));
         let messages = session.as_ref().and_then(|s| self.engine.store().messages(s.id).inspect_err(|e| eprintln!("读不了消息：{e}")).ok()).unwrap_or_default();
         (session, messages)
+    }
+
+    /// 整理会话里还没点的提议（读法在 kb_ai::waiting，状态以库为准）：白板和聊天栏共用这一份。
+    pub fn proposals(&self) -> Vec<Proposed> {
+        kb_ai::waiting(&self.engine).into_iter().map(|w| Proposed { key: (w.message, w.index), members: w.circle }).collect()
     }
 
     /// 整理时间写进知识库的 settings.toml；定时器每次检查都重读设置，不用重建。
