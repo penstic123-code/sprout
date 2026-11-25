@@ -53,8 +53,8 @@ fn restyle(snap: &Arc<Snapshot>, ids: &HashSet<Id>, edit: PatchEdit) -> Arc<Snap
     Arc::new(out)
 }
 
-/// 白板画一帧（知道选中的卡画在哪），再画一帧、按它摆调色盘。
-fn shoot(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, v: Viewport, size: (u32, u32, f64), selected: &HashSet<Id>, name: &str) {
+/// 白板画一帧（知道选中的卡画在哪），再画一帧、按它摆调色盘。框样式截图（frame_look_shots.rs）也用它。
+pub fn shoot(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, v: Viewport, size: (u32, u32, f64), selected: &HashSet<Id>, name: &str) {
     let ui = Ui { selected, ..plain(None) };
     let mut board = Board::new(crate::vault::default_space());
     board.frame(snap, &v, None, theme, &ui, 0.0);

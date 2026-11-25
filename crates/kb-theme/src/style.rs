@@ -88,6 +88,8 @@ style!(
         tint: Name,
         /// 皮肤名（design/visual.md 5.2a），区域或实例可以换。
         skin: Name,
+        /// 框的皮肤名（主题 [frame.look.<名>]）：只在枢纽卡的实例覆盖里有用，由 Theme::frame_for 读（design/canvas-objects.md）。
+        frame: Name,
         /// 1 = 尺寸固定在屏幕上（点、标签），0 = 跟着白板缩放（卡片）。可以取中间值，所以也能插值。
         fixed: f32,
         size: [f32; 2],
@@ -141,7 +143,7 @@ style!(
     }
 );
 
-/// 只出现在覆盖层里的"选哪一个"（色板、皮肤）：合并前由 Theme::resolve 先读出来，
+/// 只出现在覆盖层里的"选哪一个"（色板、皮肤、框的皮肤）：合并前由 Theme::resolve 先读出来，
 /// 最终样式里不留值，插值时也没有东西可变。
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Name;

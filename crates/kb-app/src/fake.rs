@@ -139,6 +139,7 @@ pub fn flat(count: usize) -> Snapshot {
                 pos: if j == 0 { p } else { [p[0] + jitter[0], p[1] + jitter[1]] },
                 size: None,
                 style: alt_skin(kind, &mut rng),
+                pad: None,
             });
             grid.insert((x, y), node);
             n += 1;
@@ -235,7 +236,7 @@ pub fn snapshot(count: usize) -> Snapshot {
     let mut leaves: Vec<(usize, Id)> = Vec::new();
     fn walk(t: &Tree, parent: Option<&Tree>, r: usize, pos: &HashMap<Id, [f64; 2]>, snap: &mut Snapshot, leaves: &mut Vec<(usize, Id)>, rng: &mut Rng, group: usize) {
         let kind = snap.nodes[&t.node].kind.clone();
-        snap.instances.push(Instance { id: t.inst, node: t.node, region: id(1, r), parent: parent.map(|p| p.inst), pos: pos[&t.inst], size: None, style: alt_skin(&kind, rng) });
+        snap.instances.push(Instance { id: t.inst, node: t.node, region: id(1, r), parent: parent.map(|p| p.inst), pos: pos[&t.inst], size: None, style: alt_skin(&kind, rng), pad: None });
         if let Some(p) = parent {
             snap.relations.push(Relation::new(p.node, t.node, RelationKind::Contains));
         }

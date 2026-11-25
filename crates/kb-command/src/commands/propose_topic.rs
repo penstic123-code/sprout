@@ -125,5 +125,5 @@ fn place(cx: &Cx, id: Id, members: &[Id]) -> Option<Change> {
     let here: Vec<&&Instance> = on.iter().filter(|i| i.region == region && i.parent == parent).collect();
     let x = here.iter().map(|i| i.pos[0]).sum::<f64>() / here.len() as f64;
     let y = here.iter().map(|i| i.pos[1]).fold(f64::INFINITY, f64::min) - cx.settings.topic.gap;
-    Some(Change::Instance { before: None, after: Some(Instance { id: new_id(), node: id, region, parent, pos: [x, y], size: None, style: None }) })
+    Some(Change::Instance { before: None, after: Some(Instance { id: new_id(), node: id, region, parent, pos: [x, y], size: None, style: None, pad: None }) })
 }

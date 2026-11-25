@@ -58,17 +58,17 @@ fn snapshot() -> Snapshot {
     for (i, (kind, title, body, pos)) in CARDS.iter().enumerate() {
         let id = Id(200_000 + i as u128);
         node(&mut snap, id, kind, title, body);
-        snap.instances.push(Instance { id, node: id, region: Id(0), parent: None, pos: at(*pos), size: None, style: None });
+        snap.instances.push(Instance { id, node: id, region: Id(0), parent: None, pos: at(*pos), size: None, style: None, pad: None });
     }
     // 目录卡：一个分组，框里排着八张卡（框收起时只看得到索引卡上的标题）。
     let group = Id(200_100);
     node(&mut snap, group, "group", GROUP.0, "");
-    snap.instances.push(Instance { id: group, node: group, region: Id(0), parent: None, pos: at(GROUP.1), size: None, style: None });
+    snap.instances.push(Instance { id: group, node: group, region: Id(0), parent: None, pos: at(GROUP.1), size: None, style: None, pad: None });
     for (i, title) in ENTRIES.iter().enumerate() {
         let id = Id(200_200 + i as u128);
         node(&mut snap, id, "note", title, "");
         let pos = [(i % 2) as f64 * 240.0, (i / 2) as f64 * 180.0];
-        snap.instances.push(Instance { id, node: id, region: Id(0), parent: Some(group), pos, size: None, style: None });
+        snap.instances.push(Instance { id, node: id, region: Id(0), parent: Some(group), pos, size: None, style: None, pad: None });
     }
     // 样张那一条连线：引文 → 来源。
     snap.relations.push(Relation::new(Id(200_004), Id(200_005), RelationKind::Reference));

@@ -10,7 +10,7 @@ fn id(s: String) -> rusqlite::Result<Id> {
 }
 
 pub fn instances(c: &Connection) -> Res<Vec<Instance>> {
-    let mut st = c.prepare("SELECT id,node,region,parent,x,y,w,h,style FROM instance ORDER BY id").map_err(fail)?;
+    let mut st = c.prepare("SELECT id,node,region,parent,x,y,w,h,style,pad FROM instance ORDER BY id").map_err(fail)?;
     let rows = st
         .query_map([], |r| {
             let (w, h): (Option<f64>, Option<f64>) = (r.get(6)?, r.get(7)?);
@@ -22,6 +22,7 @@ pub fn instances(c: &Connection) -> Res<Vec<Instance>> {
                 pos: [r.get(4)?, r.get(5)?],
                 size: w.zip(h).map(|(w, h)| [w, h]),
                 style: r.get(8)?,
+                pad: r.get(9)?,
             })
         })
         .map_err(fail)?;

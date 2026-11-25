@@ -19,7 +19,7 @@ fn base(dir: &std::path::Path) -> Core {
 /// 一个操作里什么都有：改名（文件换名）、新建两篇、删一篇、加一个实例。
 fn the_op() -> kb_domain::Operation {
     let renamed = note(1, "新标题", "正文一", vec![]);
-    let inst = Instance { id: Id(70), node: Id(1), region: Id(80), parent: None, pos: [3.0, 4.0], size: None, style: None };
+    let inst = Instance { id: Id(70), node: Id(1), region: Id(80), parent: None, pos: [3.0, 4.0], size: None, style: None, pad: None };
     op(
         "crash-op",
         vec![

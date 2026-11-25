@@ -1,7 +1,7 @@
 //! SQLite 表（design/data.md）。新表只是一句 CREATE。
 //! `node_index` / `edge_index` / `fts` 是从 Markdown 解析出来的派生表，随时可以清空重建；其余是权威表，不能。
 //! 派生表的结构一变就把 `DERIVED_VERSION` 加一：打开旧库时版本不符，派生表整个丢掉重建（`prepare`），权威表不动。
-//! 不做别的迁移：哈希或结构变了就丢那张表（`VERSIONS`）。
+//! 派生的表结构变了就丢那张表（`VERSIONS`）；权威表不能丢，只加列（`COLUMNS`）。
 //! 外键推迟到提交时检查：一次操作里先建实例再建区域、或倒序撤销，中间状态不用排好顺序。
 //! instance.node 指向的笔记在 Markdown 里，不在表里，所以它没有外键。
 
@@ -24,6 +24,14 @@ const VERSIONS: [(&str, i64, &str); 4] = [
 ];
 const EMBEDDING_VERSION: i64 = 1;
 
+/// 权威表加列：(meta 键, 加到第几版, 语句)，同一个键按版本从小到大排，没有键算第 1 版。
+/// 建表语句（SQL）永远是第 1 版的样子，新库、老库都经这里一步步加列：只有一条路，不用判断列在不在。
+/// 每步和它的版本号在同一个事务里写，中途崩了重开时整步重来。
+const COLUMNS: [(&str, i64, &str); 1] = [
+    // 2：实例的留白档（design/canvas-objects.md「框的样式和背景」），老库为空 = 标准。
+    ("instance", 2, "ALTER TABLE instance ADD COLUMN pad INTEGER;"),
+];
+
 /// 建表；派生表版本不符时先丢掉派生表。之后的重建（Core::rebuild）会把内容填回来。
 pub fn prepare(c: &Connection) -> Res<()> {
     c.execute_batch("CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v INTEGER NOT NULL);").map_err(fail)?;
@@ -36,6 +44,12 @@ pub fn prepare(c: &Connection) -> Res<()> {
         }
     }
     c.execute_batch(SQL).map_err(fail)?;
+    for (key, version, sql) in COLUMNS {
+        let have: i64 = c.query_row("SELECT v FROM meta WHERE k=?1", [key], |r| r.get(0)).unwrap_or(1);
+        if have < version {
+            c.execute_batch(&format!("BEGIN; {sql} INSERT OR REPLACE INTO meta VALUES('{key}', {version}); COMMIT;")).map_err(fail)?;
+        }
+    }
     for (key, version, _) in VERSIONS {
         c.execute("INSERT OR REPLACE INTO meta VALUES(?1, ?2)", rusqlite::params![key, version]).map_err(fail)?;
     }

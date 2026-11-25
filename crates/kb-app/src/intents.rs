@@ -17,7 +17,7 @@ use crate::{
 };
 
 impl BoardPage {
-    /// 工具层刚画完、egui 还没画时：调色盘点了一块（选中的卡，不含框，一起改，一次动作），手绘工具条换了工具。
+    /// 工具层刚画完、egui 还没画时：调色盘点了一块（选中的卡和框一起改，一次动作），手绘工具条换了工具。
     /// 返回"新建卡片"要放的位置：白板露出来的部分（聊天栏 side 右边）的正中间。
     pub fn tool_intents(&mut self, out: &mut Outbox, events: &[Event], side: f32, view: &Viewport, theme: &Theme) -> Option<[f64; 2]> {
         if let Some(edit) = self.paint.handle(events, theme) {

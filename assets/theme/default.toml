@@ -408,6 +408,13 @@ papers = ["oat", "fog", "sage", "clay", "rose", "lilac", "red"]
 skins  = ["card", "outline", "idea", "question", "todo", "quote-frame", "code", "cover", "sticky"]
 # 皮肤小样上的字（缩得很小，读作排版的灰度，不是要人读的字）：标题、正文。
 sample = ["卡片", "一行字"]
+# 选区里只有框时：背景一排（无背景、纸白、papers）、框皮肤小样一排（第一块是 [frame] 本身的细线，再按 frames 的顺序）、
+# 纹理两格（有纹 / 平）和留白三格。框皮肤小样缩到 frame_scale 成（框的字、线是屏幕像素）；grain：有纹小样的纸纹色（真纸纹缩到一小块看不出，小样加浓）；
+# pads：留白小样里内容离边占短边几成，第一项是标准，后面依次是命令设置 [space] pads 的紧、松。
+frames = ["rule", "tag", "noline"]
+frame_scale = 0.6
+grain  = "$ring"
+pads   = [0.2, 0.08, 0.32]
 
 # 布局（kb-layout）：两张相邻的卡之间想要的距离，世界单位。整理布局、聚焦一圈都用它。
 [layout]
@@ -1197,8 +1204,10 @@ dash       = [0, 0]
 stroke     = { color = "$hair", width = "$w_hair" }
 hand       = false
 fill       = "$desk"
+grain      = "$clear"
+rule       = { color = "$ink", width = 0 }
 label      = { size = "$t_body", weight = 400, color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_serif" }
-tab        = { pad = [0, 6] }
+tab        = { pad = [0, 6], paper = "$clear", margin = [0, 0], edge = { color = "$clear", width = 0 } }
 readable   = 9
 hysteresis = 1.2
 tall       = 33
@@ -1206,6 +1215,21 @@ enter      = 1.15
 exit       = 0.35
 collapsed  = "stack"
 stack      = { back = "$card", turns = [-2.6, 1.6], offsets = [[-2.3, 3.9], [3.9, 3.1]], sep = { color = "$hair", width = "$w_hair" }, pad = "$s3", name = { size = "$t_display", weight = 400, color = "$ink", opacity = 1, line_height = "$lh_tight", max_lines = 2, font = "$font_title", stroke = 0.43 }, name_min = 13, count = { size = "$t_meta", weight = 600, color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_serif" }, count_text = "{} 张", rule = { color = "$ink", width = "$w_line" }, rule_gap = "$s2", more_text = "还有 {} 张", tiny = 3, entry = { size = "$t_body", weight = 400, color = "$ink", opacity = 1, line_height = "$lh_row", max_lines = 1, font = "$font_serif" }, more = { size = "$t_meta", weight = 600, color = "$red", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_serif" } }
+
+# 框的皮肤（design/canvas-objects.md「框的样式和背景」）：每段只写和 [frame] 不同的字段（加载时盖在一份 [frame] 上），
+# 枢纽卡的实例覆盖写 frame = "<名>" 选用，调色盘按 [paint] frames 列。[frame] 本身就是细线。
+# 背景不是皮肤：纸色、纹理、无背景写在实例覆盖的 tint / fill / grain 上（无背景 = fill 透明：只剩边线和名字，不出纸）。
+# rule 粗栏线：名字压在一道粗墨线上（定稿样张图片卡下沿那种）；收起的索引卡上名字下也换成这道粗线。
+[frame.look.rule]
+rule  = { color = "$ink", width = "$w_rule" }
+tab   = { pad = [0, "$s1"] }
+stack = { rule = { color = "$ink", width = "$w_rule" } }
+# tag 纸签：名字写在框左上角一小块纸上，纸压着上边线。
+[frame.look.tag]
+tab = { pad = ["$s3", 0], paper = "$card", margin = ["$s2", "$s1"], edge = { color = "$hair", width = "$w_hair" } }
+# noline 无线：只有底色，没有框线。
+[frame.look.noline]
+stroke = { color = "$clear", width = 0 }
 
 # 整理提的新主题（待确认）：在成员外面圈一个淡虚线框，不填色；确认 / 拒绝是 [ui.proposal_*] 两个小字按钮。
 [frame.proposal]

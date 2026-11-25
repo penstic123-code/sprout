@@ -42,7 +42,7 @@ fn roundtrip() {
             let size = (i % 2 == 0).then_some([120.0, 80.25]);
             changes.push(Change::Instance {
                 before: None,
-                after: Some(Instance { id: Id(5000 + i), node: Id(i), region, parent: None, pos: [i as f64 * 1.5, -(i as f64)], size, style: None }),
+                after: Some(Instance { id: Id(5000 + i), node: Id(i), region, parent: None, pos: [i as f64 * 1.5, -(i as f64)], size, style: None, pad: (i % 3 == 0).then_some(1) }),
             });
         }
         core.apply(&op(&format!("op{i}"), changes)).unwrap();

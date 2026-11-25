@@ -19,7 +19,7 @@ fn region(r: u128, name: &str) -> Region {
 }
 
 fn inst(r: u128, i: u128, node: u128) -> Instance {
-    Instance { id: Id(5000 + i), node: Id(node), region: Id(r), parent: None, pos: [i as f64, 2.0 * i as f64], size: None, style: None }
+    Instance { id: Id(5000 + i), node: Id(node), region: Id(r), parent: None, pos: [i as f64, 2.0 * i as f64], size: None, style: None, pad: None }
 }
 
 /// 白板 R 在快照里的样子，规范化（关系排序）后可以直接比较。
@@ -140,4 +140,33 @@ fn rewind_100_ops_in_2000_nodes_is_fast() {
     println!("回放 100 条操作（2000 节点）：{cold:?}；缓存命中：{:?}", t.elapsed());
     assert_eq!(got, expected);
     assert!(cold.as_millis() < 500, "太慢：{cold:?}");
+}
+
+/// 框的样式（覆盖文本里的框皮肤、单独一列的留白档）和 move 带的尺寸：一个 batch 一次撤销全回去，
+/// 重做后重开库还在（pad 列走 SQLite 往返，老库经 schema.rs 加列）。
+#[test]
+fn frame_style_pad_and_size_undo() {
+    let dir = temp("frame_style");
+    let vault = Arc::new(Vault::open(&dir).unwrap());
+    vault.apply(op("r", vec![Change::Region { before: None, after: Some(region(9003, "框")) }])).unwrap();
+    vault.apply(op("c", vec![create(note(1, "T1", "", vec![])), Change::Instance { before: None, after: Some(inst(9003, 1, 1)) }])).unwrap();
+    let e = Engine::new(vault.clone(), kb_command::Settings::load(None).unwrap());
+    let ctx = Ctx::new(Actor::Cli);
+    let id = Id(5001);
+    let steps = json!([
+        { "name": "style", "args": { "target": id, "style": "frame = \"rule\"", "pad": 1 } },
+        { "name": "move", "args": { "instance": id, "pos": [1.0, 2.0], "size": [300.0, 200.0] } },
+    ]);
+    let done = e.exec("batch", json!({ "commands": steps }), &ctx).unwrap();
+    let op_id = done["op"].as_str().unwrap().to_string();
+    let changed = |v: &Vault| v.snapshot().instance(id).map(|i| (i.style.clone(), i.pad, i.size)).unwrap();
+    let want = (Some("frame = \"rule\"".to_string()), Some(1), Some([300.0, 200.0]));
+    assert_eq!(changed(&vault), want);
+    e.exec("undo", json!({ "op": op_id }), &ctx).unwrap();
+    assert_eq!(changed(&vault), (None, None, None));
+    e.exec("redo", json!({ "op": op_id }), &ctx).unwrap();
+    drop(e);
+    drop(vault);
+    let reopened = Vault::open(&dir).unwrap();
+    assert_eq!(changed(&reopened), want);
 }

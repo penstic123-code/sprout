@@ -56,9 +56,9 @@ pub enum Request {
     Restate { from: Id, to: Id, ty: String, confirm: bool },
     /// 连一条线或改线上的说明（connect）：两头是卡（节点）id；ty 不写用默认类型；note 空串 = 清掉说明。一次动作，可撤销。
     Connect { from: Id, to: Id, ty: Option<String>, note: Option<String> },
-    /// 调色盘的一下（纸色或皮肤）落到这些实例上，覆盖里别的键原样留下。按命令线程此刻的快照改（kb_theme::PatchEdit），
+    /// 调色盘的一下（纸色、皮肤、框的样式和留白）落到这些实例上，覆盖里别的键原样留下。按命令线程此刻的快照改（Restyle），
     /// 一个 batch 写完：一次动作，撤销一下全回去。覆盖文本解析不了的实例不改，回 Restyled 报几张没改。
-    Restyle { ids: std::collections::HashSet<Id>, edit: kb_theme::PatchEdit },
+    Restyle { ids: std::collections::HashSet<Id>, edit: Restyle },
     /// 弯一条线（bend）：at 是弦上的 [沿弦, 离弦]（kb_domain::Bend），None = 回到自动走线。一次动作，可撤销。
     Bend { from: Id, to: Id, ty: String, at: Option<[f32; 2]> },
     /// 确认整理留下的一条待确认（消息 id、第几块），记成一次撤销动作。
@@ -69,6 +69,13 @@ pub enum Request {
     Organized(Vec<String>),
     /// 关窗口时 Ops 的 drop 发的：命令线程退出（不回复）。
     Quit,
+}
+
+/// 调色盘点的一块：改覆盖文本里的键（纸色、皮肤、框皮肤、纹理），或改框的留白档（实例的 pad 列，不在覆盖文本里）。
+#[derive(Clone, Debug, PartialEq)]
+pub enum Restyle {
+    Style(kb_theme::PatchEdit),
+    Pad(Option<u8>),
 }
 
 impl Request {
@@ -342,20 +349,25 @@ impl Worker {
 
 /// 调色盘的一下 → 每个实例一步 style（覆盖没变的不写），和解析不了、没改的实例个数。
 /// 合并放在这里而不是 style 命令里：命令层只存文本、不认识主题的覆盖格式。
-fn restyle_steps(snap: &Snapshot, ids: &std::collections::HashSet<Id>, edit: &kb_theme::PatchEdit) -> (Vec<Value>, usize) {
+/// style 命令写的是整份覆盖（文本 + 留白档）：改一样时把另一样原样带上。
+fn restyle_steps(snap: &Snapshot, ids: &std::collections::HashSet<Id>, edit: &Restyle) -> (Vec<Value>, usize) {
     let mut skipped = 0;
     let steps = snap
         .instances
         .iter()
         .filter(|i| ids.contains(&i.id))
-        .filter_map(|i| match edit.apply(i.style.as_deref()) {
-            Ok(style) => (style != i.style).then(|| json!({ "name": "style", "args": { "target": i.id, "style": style } })),
-            Err(e) => {
+        .filter_map(|i| match edit {
+            Restyle::Style(e) => e.apply(i.style.as_deref()).map(|style| (style, i.pad)),
+            Restyle::Pad(pad) => Ok((i.style.clone(), *pad)),
+        }
+        .map_or_else(
+            |e| {
                 eprintln!("实例 {:?} 的样式覆盖解析不了，调色盘没改它：{e}", i.id);
                 skipped += 1;
                 None
-            }
-        })
+            },
+            |(style, pad)| (style != i.style || pad != i.pad).then(|| json!({ "name": "style", "args": { "target": i.id, "style": style, "pad": pad } })),
+        ))
         .collect();
     (steps, skipped)
 }

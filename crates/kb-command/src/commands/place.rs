@@ -47,7 +47,7 @@ impl Command for Place {
             r.id
         };
         let id = new_id();
-        changes.push(Change::Instance { before: None, after: Some(Instance { id, node, region, parent: frame.map(|f| f.id), pos: a.pos, size: a.size, style: None }) });
+        changes.push(Change::Instance { before: None, after: Some(Instance { id, node, region, parent: frame.map(|f| f.id), pos: a.pos, size: a.size, style: None, pad: None }) });
         Ok(Plan::write(changes, json!({ "instance": id, "region": region })))
     }
 }

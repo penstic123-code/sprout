@@ -14,6 +14,9 @@ pub struct Geometry {
     pub scale: f64,
     /// 内容外接框到框边的空隙（父级坐标）。
     pub pad: f64,
+    /// 留白的另外几档：实例 `pad` 是这里的下标，空隙 = pad × 这一档的倍数；没写档（或档已不在）就是标准 pad。
+    /// 定长两档（紧、松）：Geometry 要能复制、当缓存键，调色盘也正好是"标准 + 两档"三格。
+    pub pads: [f64; 2],
 }
 
 /// 一个实例：`parent` 是空间父级（枢纽卡的实例），`pos` 是它的中心点，在父级的局部坐标里。
@@ -23,11 +26,13 @@ pub struct Item {
     pub parent: Option<Id>,
     pub pos: [f64; 2],
     pub size: Option<[f64; 2]>,
+    /// 留白档（`Geometry::pads` 的下标），只对框有用。
+    pub pad: Option<u8>,
 }
 
 impl From<&Instance> for Item {
     fn from(i: &Instance) -> Item {
-        Item { id: i.id, parent: i.parent, pos: i.pos, size: i.size }
+        Item { id: i.id, parent: i.parent, pos: i.pos, size: i.size, pad: i.pad }
     }
 }
 
@@ -125,7 +130,8 @@ fn measure(id: Id, by_id: &HashMap<Id, &Item>, kids: &HashMap<Id, Vec<&Item>>, s
     if let Some(&z) = s.sizes.get(&id) {
         return z;
     }
-    let own = by_id.get(&id).and_then(|i| i.size).unwrap_or(s.g.slot);
+    let me = by_id.get(&id);
+    let own = me.and_then(|i| i.size).unwrap_or(s.g.slot);
     let Some(ks) = kids.get(&id).filter(|_| !stack.contains(&id)) else {
         s.sizes.insert(id, own);
         return own;
@@ -140,7 +146,8 @@ fn measure(id: Id, by_id: &HashMap<Id, &Item>, kids: &HashMap<Id, Vec<&Item>>, s
         }
     }
     stack.pop();
-    let size = [0, 1].map(|a| ((hi[a] - lo[a]) * s.g.scale + 2.0 * s.g.pad).max(s.g.slot[a]));
+    let pad = s.g.pad * me.and_then(|i| i.pad).and_then(|k| s.g.pads.get(k as usize)).copied().unwrap_or(1.0);
+    let size = [0, 1].map(|a| ((hi[a] - lo[a]) * s.g.scale + 2.0 * pad).max(s.g.slot[a]));
     s.frames.insert(id, Frame { size, origin: [0, 1].map(|a| (lo[a] + hi[a]) / 2.0) });
     s.sizes.insert(id, size);
     size
@@ -153,10 +160,10 @@ mod tests {
     fn id(n: u8) -> Id {
         Id(n as u128)
     }
-    const G: Geometry = Geometry { slot: [100.0, 80.0], scale: 0.5, pad: 10.0 };
+    const G: Geometry = Geometry { slot: [100.0, 80.0], scale: 0.5, pad: 10.0, pads: [0.5, 2.0] };
 
     fn item(n: u8, parent: Option<u8>, pos: [f64; 2]) -> Item {
-        Item { id: id(n), parent: parent.map(id), pos, size: None }
+        Item { id: id(n), parent: parent.map(id), pos, size: None, pad: None }
     }
 
     #[test]

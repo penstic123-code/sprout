@@ -36,13 +36,15 @@ pub struct SpaceSettings {
     pub slot: [f64; 2],
     pub scale: f64,
     pub pad: f64,
+    /// 留白的另外两档 [紧, 松]：pad 的倍数，实例的 `pad` 列是它的下标（design/canvas-objects.md「框的样式和背景」）。
+    pub pads: [f64; 2],
     /// 每个子项默认只画最粗的几条合并线（白板读，design/space.md 规则 4），悬停显示全部。
     pub lines: usize,
 }
 
 impl SpaceSettings {
     pub fn geometry(&self) -> kb_layout::space::Geometry {
-        kb_layout::space::Geometry { slot: self.slot, scale: self.scale, pad: self.pad }
+        kb_layout::space::Geometry { slot: self.slot, scale: self.scale, pad: self.pad, pads: self.pads }
     }
 }
 
