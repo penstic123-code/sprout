@@ -50,7 +50,7 @@ impl<'a> Shooter<'a> {
 
     /// 画一帧存盘，用给定的快照（不是 self.snap）：P6 截图要在演示库上改出草稿、确认的混合。
     pub fn shoot_with(&mut self, name: &str, snap: &Arc<Snapshot>, theme: &Theme, steps: &[(Viewport, Ui, f64)]) {
-        let mut board = Board::new(theme, steps[0].0.zoom, crate::vault::default_space());
+        let mut board = Board::new(crate::vault::default_space());
         let mut list = None;
         for (view, ui, now) in steps {
             list = Some(board.frame(snap, view, theme, ui, *now).list);
@@ -192,7 +192,7 @@ pub fn map(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
         }
         // 展开动画走到一半：根空间停在路上第一个框的展开门槛下面，放大越过它，取一半处。门槛按白板同一条规则从缓存里算。
         let open_at = {
-            let mut probe = Board::new(&theme, 1.0, space);
+            let mut probe = Board::new(space);
             probe.frame(snap, &local_view(snap, None, path[1], size, 1.0), &theme, &plain(None), 0.0);
             let sp = probe.spaces().expect("离屏当场建好缓存");
             let inner = path[1].and_then(|id| sp.at.get(&id)).and_then(|&k| sp.items[k].frame).map(|f| &sp.spaces[f]);
@@ -224,7 +224,7 @@ pub fn local_view(snap: &Snapshot, here: Option<Id>, at: Option<Id>, (w, h, dpr)
 
 /// 在当前空间 here 里画一串（视口、时间），存最后一帧。
 pub fn shoot_in(s: &mut Shooter, name: &str, theme: &Theme, space: kb_scene::space::Config, here: Option<Id>, steps: &[(Viewport, f64)]) {
-    let mut board = Board::new(theme, steps[0].0.zoom, space);
+    let mut board = Board::new(space);
     board.set_space(here);
     let mut list = None;
     for (view, now) in steps {

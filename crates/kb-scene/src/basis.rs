@@ -13,8 +13,6 @@ use crate::{
 };
 
 pub struct Basis {
-    /// （主题版本、快照版本）：哪个变了都要重建。
-    pub key: (u64, u64),
     /// 区域、实例的样式覆盖解析结果。
     pub patches: HashMap<Id, Option<NodePatch>>,
     /// 每个节点的内容槽（从标题、正文、包含关系认出来）。
@@ -36,7 +34,7 @@ impl Basis {
     pub fn new(snap: &Snapshot, theme: &Theme) -> Self {
         let tree = Tree::new(snap);
         let colors = colors(&tree, theme);
-        Basis { key: (theme.version, snap.rev), patches: parse_patches(snap, theme), contents: contents(snap), tree, colors, notes: notes(snap, theme) }
+        Basis { patches: parse_patches(snap, theme), contents: contents(snap), tree, colors, notes: notes(snap, theme) }
     }
 }
 

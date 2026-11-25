@@ -12,7 +12,8 @@ use rstar::{AABB, RTree, primitives::{GeomWithData, Rectangle}};
 
 use crate::{
     basis::Basis,
-    looks::{Looks, look},
+    components::{self, Component},
+    looks::Looks,
     measure,
     tree::Role,
 };
@@ -39,6 +40,10 @@ pub struct Item {
     pub paper: u32,
     /// 远看时标题的样子：标签级的标题折出的每一行有多宽（世界单位），纸形上画成同样长的淡墨条。
     pub greek: Box<[f32]>,
+    /// 这个子项是 a 端的真实线、合并线（所在空间 `lines` / `links` 的下标）：每帧只从画出来的子项找线，不扫整个空间。
+    /// 只记 a 端：两头都画出来才画，从 a 端找到就不会重复。
+    pub lines: Vec<u32>,
+    pub links: Vec<u32>,
 }
 
 pub struct Space {
@@ -57,7 +62,17 @@ pub struct Space {
     pub links: Vec<Link>,
     /// 框的色板名（分支色）。
     pub tint: Option<String>,
+    /// 放在这个空间里的组件（种类和大小在这里查好，每帧只画看得见的空间里的）。
+    pub components: Vec<Placed>,
     tree: RTree<GeomWithData<Rectangle<[f64; 2]>, usize>>,
+}
+
+/// 空间里的一个组件：快照里的 id 和 parent（取数据、换算位置用），种类和占多大（主题单位）。
+pub struct Placed {
+    pub id: Id,
+    pub parent: Option<Id>,
+    pub kind: &'static dyn Component,
+    pub size: [f32; 2],
 }
 
 pub struct Line {
@@ -101,13 +116,13 @@ impl Spaces {
         let layout = geo::Spaces::new(&geo_items, g);
         // 纸形按卡片级的目标样式（几十种组合，合并一次）；号就是样式缓存的号。
         // 远看的淡墨条按全局 [node.label] 的标题折行——和画的时候（board.rs far）用同一份。
-        let mut looks = Looks::new();
+        let mut looks = Looks::default();
         let label = theme.resolve(std::iter::once(theme.node.get(Lod::Label)));
         let mut papers = Vec::new();
         let (mut items, mut at, mut owner) = (Vec::with_capacity(snap.instances.len()), HashMap::new(), HashMap::new());
         for (i, inst) in snap.instances.iter().enumerate() {
             let Some(node) = snap.nodes.get(&inst.node) else { continue };
-            let (style, _, n) = look(&mut looks, theme, Lod::Card, basis, inst, node, [false; 3]);
+            let (style, _, n) = looks.get(theme, Lod::Card, basis, inst, node, [false; 3]);
             if n as usize == papers.len() {
                 papers.push(style);
             }
@@ -116,7 +131,7 @@ impl Spaces {
             let greek = measure::wrap(&basis.contents[&node.id].title, t.size, room, t.max_lines.round() as usize).iter().map(|l| measure::width(l, t.size).min(room)).collect();
             at.insert(inst.id, items.len());
             owner.entry(node.id).or_insert(items.len());
-            items.push(Item { inst: i, node: node.id, space: 0, size: layout.size_or(inst.id, inst.size), frame: None, paper: n, greek });
+            items.push(Item { inst: i, node: node.id, space: 0, size: layout.size_or(inst.id, inst.size), frame: None, paper: n, greek, lines: Vec::new(), links: Vec::new() });
         }
         drop(looks);
         // 空间：根，加每个有子项的实例一个。父级不在快照里的（坏数据）当根空间的。
@@ -135,6 +150,17 @@ impl Spaces {
             let sp = &mut spaces[items[k].space];
             sp.nested |= items[k].frame.is_some();
             sp.least = sp.least.min(items[k].size[1]);
+        }
+        // 组件按 parent 归到空间（parent 不是框的看不见，不收）。
+        for c in snap.components.values() {
+            let Some(kind) = components::find(&c.kind) else { continue };
+            let space = match c.parent {
+                None => Some(0),
+                Some(p) => at.get(&p).and_then(|&k| items[k].frame),
+            };
+            if let Some(space) = space {
+                spaces[space].components.push(Placed { id: c.id, parent: c.parent, kind, size: kind.size(theme) });
+            }
         }
         let mut s = Spaces { items, spaces, at, owner, papers, title: card_title(theme), label, config, layout };
         s.connect(snap, theme);
@@ -225,6 +251,7 @@ impl Spaces {
             }
         }
         for (s, l) in lines {
+            self.items[l.a].lines.push(self.spaces[s].lines.len() as u32);
             self.spaces[s].lines.push(l);
         }
         let mut by_space: Vec<Vec<Link>> = (0..self.spaces.len()).map(|_| Vec::new()).collect();
@@ -245,13 +272,16 @@ impl Spaces {
                     *used.entry(l.b).or_default() += 1;
                 }
             }
+            for (i, l) in links.iter().enumerate() {
+                self.items[l.a].links.push(i as u32);
+            }
             self.spaces[s].links = links;
         }
     }
 }
 
 fn blank(owner: Option<usize>, origin: [f64; 2], tint: Option<String>) -> Space {
-    Space { owner, origin, children: Vec::new(), nested: false, least: f64::INFINITY, lines: Vec::new(), links: Vec::new(), tint, tree: RTree::new() }
+    Space { owner, origin, children: Vec::new(), nested: false, least: f64::INFINITY, lines: Vec::new(), links: Vec::new(), tint, components: Vec::new(), tree: RTree::new() }
 }
 
 /// 框的色板：分支跟它在主题 [tree] tints 里轮到的那种，根空间的框用所在区域的。
@@ -289,8 +319,8 @@ pub struct Shown<'a> {
     open: Vec<Open>,
 }
 
-/// 缓存键：当前空间的框，加每个展开的框（id、位置、进度）。拖框、展开动画时里面的东西跟着走，所以位置和进度也在键里。
-pub type ShownKey = (Option<Id>, Vec<(Id, [f64; 2], f32)>);
+/// 缓存键：当前空间的框，加每个展开的框。位置和进度不在键里：拖框、展开动画只是换算变了（`Place::affine`），缓存不用重建。
+pub type ShownKey = (Option<Id>, Vec<Id>);
 
 /// 一个看得见的空间到当前空间的换算。
 pub struct Place<'a> {
@@ -315,6 +345,16 @@ impl<'a> Shown<'a> {
         std::iter::once(self.cur).chain(self.open.iter().map(|o| o.space))
     }
 
+    /// 当前空间的框（根空间是 None）。
+    pub fn cur_id(&self) -> Option<Id> {
+        self.cur_id
+    }
+
+    /// 展开的框（实例 id）。
+    pub fn open_frames(&self) -> impl Iterator<Item = Id> + '_ {
+        self.open.iter().map(|o| o.frame)
+    }
+
     /// `parent` 空间这一帧看不看得见；看得见就给它到当前空间的换算。
     pub fn place(&self, parent: Option<Id>) -> Option<Place<'_>> {
         if parent == self.cur_id {
@@ -324,11 +364,11 @@ impl<'a> Shown<'a> {
     }
 
     pub fn key(&self) -> ShownKey {
-        (self.cur_id, self.open.iter().map(|o| (o.frame, o.at, o.p)).collect())
+        (self.cur_id, self.open.iter().map(|o| o.frame).collect())
     }
 
     pub fn is(&self, k: &ShownKey) -> bool {
-        k.0 == self.cur_id && k.1.len() == self.open.len() && k.1.iter().zip(&self.open).all(|(a, o)| *a == (o.frame, o.at, o.p))
+        k.0 == self.cur_id && k.1.len() == self.open.len() && k.1.iter().zip(&self.open).all(|(a, o)| *a == o.frame)
     }
 }
 
@@ -338,6 +378,12 @@ impl Place<'_> {
         let Some(o) = self.open else { return q };
         let u = self.sp.up(o.space, o.at, q);
         [o.at[0] + (u[0] - o.at[0]) * o.p as f64, o.at[1] + (u[1] - o.at[1]) * o.p as f64]
+    }
+
+    /// `map` 是平移加等比缩放：q → q·s + t，返回 (s, t)。从 `map` 本身取两点得出，不另写一份换算公式。
+    pub fn affine(&self) -> (f64, [f64; 2]) {
+        let t = self.map([0.0, 0.0]);
+        (self.map([1.0, 0.0])[0] - t[0], t)
     }
 
     /// 这个空间里一个单位在当前空间里多大。

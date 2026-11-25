@@ -48,7 +48,7 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
         }
         // 悬停中心那张卡：先画一帧知道它在哪，鼠标放在它中间；再画一帧，这一帧里连接点出来了。
         let v = view(1.0);
-        let mut board = Board::new(&theme, v.zoom, crate::vault::default_space());
+        let mut board = Board::new(crate::vault::default_space());
         board.frame(&noted, &v, &theme, &plain(None), 0.0);
         let c = v.to_screen(center.pos).map(|x| x as f32);
         board.frame(&noted, &v, &theme, &plain(Some(c)), 0.0);

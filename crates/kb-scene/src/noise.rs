@@ -19,11 +19,6 @@ pub fn hash32(mut x: u32) -> u32 {
     x ^ (x >> 16)
 }
 
-/// 0..1 的随机数。
-pub fn unit(seed: u32) -> f32 {
-    (hash32(seed) as f64 / 4_294_967_296.0) as f32
-}
-
 /// -1..1 的随机数。
 pub fn signed(seed: u32) -> f32 {
     (hash32(seed) as f64 / 2_147_483_648.0 - 1.0) as f32

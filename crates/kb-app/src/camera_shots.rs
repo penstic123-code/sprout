@@ -88,7 +88,7 @@ struct Run<'a> {
 
 impl<'a> Run<'a> {
     fn new(theme: &'a Theme, cull: &'a Arc<Cull>, (w, h, dpr): (u32, u32, f64)) -> Self {
-        let mut board = Board::new(theme, 1.0, cull.spaces.config).background();
+        let mut board = Board::new(cull.spaces.config).background();
         board.install(cull.clone());
         let view = Viewport { pan: [0.0, 0.0], zoom: 1.0, dpr, size: [w as f64, h as f64] };
         Run { theme, cull, board, camera: Camera::default(), crumbs: Crumbs::default(), view, now: 0.0 }

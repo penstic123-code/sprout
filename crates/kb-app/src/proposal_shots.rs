@@ -16,7 +16,7 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
     for size in SIZES {
         for zoom in [0.4, 0.7, 1.2] {
             let v = s.view(size, zoom);
-            let mut board = Board::new(&theme, zoom, crate::vault::default_space());
+            let mut board = Board::new(crate::vault::default_space());
             board.frame(snap, &v, &theme, &plain(None), 0.0);
             // 画面中间一格格点下看得见的卡（每格取最上面那张，去重），离中心最近的 8 个：前 4 个一条提议，后 4 个一条。
             let (w, h) = (v.size[0] as f32, v.size[1] as f32);
