@@ -30,10 +30,6 @@ pub fn open(folder: &std::path::Path) -> (Arc<Vault>, Arc<Engine>) {
     if vault.recovery().is_some() {
         crate::restore::board(&vault, &engine);
     }
-    // 旧库第一次打开：把有包含关系的卡收进各自的框（一次操作，可撤销）；之后没有要动的就不写。
-    if let Err(e) = engine.exec("settle", serde_json::json!({}), &kb_command::Ctx::new(kb_domain::Actor::User)) {
-        eprintln!("整理空间失败：{e}");
-    }
     (vault, engine)
 }
 

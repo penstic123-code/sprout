@@ -1,6 +1,6 @@
 //! 命令 move：移动白板上的一个实例（拖动松手、整理布局都走它）。
 
-use kb_domain::{Change, Id, Instance};
+use kb_domain::{Change, Id, Instance, Snapshot};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -33,14 +33,30 @@ impl Command for Move {
         let a: Args = parse_args(args)?;
         let before = cx.snap.instances.iter().find(|i| i.id == a.instance).ok_or("找不到实例")?;
         let mut after = Instance { pos: a.pos, ..before.clone() };
-        match a.parent.as_deref() {
-            None => {}
-            Some("root") => after.parent = None,
-            Some(p) => {
-                let frame = p.parse::<Id>().ok().and_then(|p| cx.snap.instances.iter().find(|i| i.id == p)).ok_or("找不到这个框")?;
-                (after.parent, after.region) = (Some(frame.id), frame.region);
-            }
+        if let Some(p) = a.parent.as_deref() {
+            let f = frame(cx.snap, p, Some(a.instance))?;
+            after.parent = f.map(|f| f.id);
+            after.region = f.map_or(after.region, |f| f.region);
         }
         Ok(Plan::write(vec![Change::Instance { before: Some(before.clone()), after: Some(after) }], json!({ "instance": a.instance })))
     }
+}
+
+/// `parent` 参数（move、place 共用）→ 框的实例；`root` = 根空间（None）。
+/// 拒绝框是 `me` 自己或在 `me` 里面：实例的父级不能成环（不管是不是节点的第一个实例，包含关系查不到这种环）。
+pub fn frame<'a>(snap: &'a Snapshot, p: &str, me: Option<Id>) -> Result<Option<&'a Instance>, String> {
+    if p == "root" {
+        return Ok(None);
+    }
+    let find = |id: Id| snap.instances.binary_search_by_key(&id, |i| i.id).ok().map(|k| &snap.instances[k]);
+    let f = p.parse::<Id>().ok().and_then(find).ok_or("找不到这个框")?;
+    let mut at = Some(f);
+    for _ in 0..kb_layout::space::DEPTH {
+        let Some(x) = at else { break };
+        if Some(x.id) == me {
+            return Err("不能放进自己里面的框".into());
+        }
+        at = x.parent.and_then(find);
+    }
+    Ok(Some(f))
 }

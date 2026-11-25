@@ -1,6 +1,6 @@
 //! 命令 place：把一张卡放到白板某个区域的某个位置（区域不存在就新建），返回实例 id。
 
-use kb_domain::{Change, Id, Instance, Region};
+use kb_domain::{Change, Instance, Region};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -35,19 +35,16 @@ impl Command for Place {
         let a: Args = parse_args(args)?;
         let node = node_id(cx.snap, &a.node)?;
         let mut changes = Vec::new();
-        let frame = match a.parent.as_deref() {
-            None | Some("root") => None,
-            Some(p) => Some(p.parse::<Id>().ok().and_then(|p| cx.snap.instances.iter().find(|i| i.id == p)).ok_or("找不到这个框")?),
-        };
-        let found = cx.snap.regions.values().find(|r| r.name == a.region || r.id.to_string() == a.region);
-        let region = match found {
-            _ if frame.is_some() => frame.map_or_else(|| unreachable!(), |f| f.region),
-            Some(r) => r.id,
-            None => {
-                let r = Region { id: new_id(), name: a.region, bounds: [0.0, 0.0, 4000.0, 3000.0], style: None };
-                changes.push(Change::Region { before: None, after: Some(r.clone()) });
-                r.id
-            }
+        let frame = a.parent.as_deref().map(|p| super::frame(cx.snap, p, None)).transpose()?.flatten();
+        // 放进框就跟框在同一块白板上，region 参数不看。
+        let region = if let Some(f) = frame {
+            f.region
+        } else if let Some(r) = cx.snap.regions.values().find(|r| r.name == a.region || r.id.to_string() == a.region) {
+            r.id
+        } else {
+            let r = Region { id: new_id(), name: a.region, bounds: [0.0, 0.0, 4000.0, 3000.0], style: None };
+            changes.push(Change::Region { before: None, after: Some(r.clone()) });
+            r.id
         };
         let id = new_id();
         changes.push(Change::Instance { before: None, after: Some(Instance { id, node, region, parent: frame.map(|f| f.id), pos: a.pos, size: a.size, style: None }) });

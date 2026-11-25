@@ -39,8 +39,8 @@ pub struct Spaces {
     frames: HashMap<Id, Frame>,
 }
 
-/// 空间嵌套深度的上限：万一数据里有环，换算在这里停下。
-const DEPTH: usize = 64;
+/// 空间嵌套深度的上限：万一数据里有环，往上走在这里停下（kb-command 沿父级往上找也用它）。
+pub const DEPTH: usize = 64;
 
 impl Spaces {
     pub fn new(items: &[Item], g: Geometry) -> Spaces {

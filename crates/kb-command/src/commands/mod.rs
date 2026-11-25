@@ -67,6 +67,7 @@ pub const ALL: &[&dyn Command] = &[
 ];
 
 pub use connect::reaches;
+use move_::frame;
 
 pub use propose_topic::KIND as TOPIC_KIND;
 

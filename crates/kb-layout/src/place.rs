@@ -18,17 +18,29 @@ impl Rect {
 }
 
 /// 离 `near` 最近、不压到 `taken` 里任何一个的位置（候选点按卡的大小排成格子，一圈一圈往外找）。
+/// 圈数只到候选点全落在 `taken` 外接框之外为止（再往外一定空）；万一都没找到，就放在外接框右边外面。
 pub fn free_spot(near: [f64; 2], size: [f64; 2], taken: &[Rect], gap: f64) -> [f64; 2] {
+    let Some(first) = taken.first() else { return near };
     let step = [size[0] + gap, size[1] + gap];
+    let (mut lo, mut hi) = (first.c, first.c);
+    for t in taken {
+        for a in 0..2 {
+            lo[a] = lo[a].min(t.c[a] - t.s[a] / 2.0);
+            hi[a] = hi[a].max(t.c[a] + t.s[a] / 2.0);
+        }
+    }
+    let rings = (0..2).map(|a| (((hi[a] - near[a]).max(near[a] - lo[a]).max(0.0) + size[a] + gap) / step[a]).ceil() as i32).max().unwrap_or(0) + 1;
     let free = |c: [f64; 2]| !taken.iter().any(|t| t.overlaps(&Rect { c, s: size }, gap));
-    for r in 0..=(taken.len() as i32 + 1) {
-        let mut ring: Vec<[f64; 2]> = (-r..=r).flat_map(|i| (-r..=r).map(move |j| (i, j))).filter(|&(i, j)| i.abs().max(j.abs()) == r).map(|(i, j)| [near[0] + i as f64 * step[0], near[1] + j as f64 * step[1]]).collect();
-        ring.sort_by(|a, b| dist(*a, near).total_cmp(&dist(*b, near)));
-        if let Some(c) = ring.into_iter().find(|&c| free(c)) {
+    for r in 0..=rings {
+        // 第 r 圈：只取边上的格子（四条边各 2r 个），不枚举整个方块。
+        let mut ring: Vec<(i32, i32)> = if r == 0 { vec![(0, 0)] } else { (-r..r).flat_map(|k| [(k, -r), (r, k), (-k, r), (-r, -k)]).collect() };
+        let at = |(i, j): (i32, i32)| [near[0] + i as f64 * step[0], near[1] + j as f64 * step[1]];
+        ring.sort_by(|a, b| dist(at(*a), near).total_cmp(&dist(at(*b), near)));
+        if let Some(c) = ring.into_iter().map(at).find(|&c| free(c)) {
             return c;
         }
     }
-    [near[0] + (taken.len() as f64 + 2.0) * step[0], near[1]]
+    [hi[0] + gap + size[0] / 2.0, near[1]]
 }
 
 fn dist(a: [f64; 2], b: [f64; 2]) -> f64 {
