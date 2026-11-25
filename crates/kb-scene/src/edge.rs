@@ -1,5 +1,6 @@
-//! 连线：压在节点下面，从面对面的两个连接点出发，走带圆角的横平竖直折线（走法在 route.rs），终点一个箭头。
-//! 折线（树形结构）是几何线，干净；稀疏关系的弧线和合并线是画的线（[pencil.brush]），粗细一档。
+//! 连线：压在节点下面，从面对面的两个连接点出发，走带圆角的横平竖直折线（走法在 route.rs）或一道光滑的弧。
+//! 两头各一个实心小圆点（[edge.*] dot），终点可选一个箭头（arrow，定稿是 0）。
+//! 折线、弧线、合并线都是几何线（主题 [pencil]，干净），不走画的线的笔压（visual-language.md「两类线不混」）。
 
 use std::f32::consts::FRAC_PI_2;
 
@@ -23,7 +24,7 @@ pub struct End {
 
 /// 一条线怎么走和箭头怎么画（屏幕像素，调用方按缩放换算好）：corner、stub 是折线的圆角和拐弯处离终点的距离；
 /// curve > 0 是手画弧线（弯曲程度，0 = 折线）；bend 是手动弯过的线要经过的点（屏幕坐标，design/line-bend.md），
-/// 只对弧线有用，折线（树形结构）不弯。箭头是一个实心小三角。
+/// 只对弧线有用，折线（树形结构）不弯。
 #[derive(Clone, Copy)]
 pub struct Route {
     pub corner: f32,
@@ -51,6 +52,7 @@ pub fn paint(out: &mut Vec<Prim>, a: &End, b: &End, style: &EdgeStyle, pencil: &
         None => route::elbow(a.rect, b.rect, route.stub, gap)?,
     };
     // 弧线：两端取折线的两头，中间一个控制点（自动的按 curve 偏出弦，弯过的由 route::bent 给）；箭头顺着曲线末端的切线。
+    // 圆点的圆心就是线的两头：箭头为 0 时离卡边没有空隙，圆点一半压在纸下（样张同样）。
     let (line, pts, tip, handle) = if route.curve > 0.0 {
         let (p0, p1) = (pts[0], pts[pts.len() - 1]);
         let c = match bent {
@@ -69,10 +71,6 @@ pub fn paint(out: &mut Vec<Prim>, a: &End, b: &End, style: &EdgeStyle, pencil: &
     // 虚线按屏幕像素写；沿线长度按世界单位记（缩放时抖动纹路跟着线走），所以除以缩放。
     let dash = [style.dash[0] / zoom, style.dash[1] / zoom];
     let solid = dash[0] + dash[1] <= 0.0;
-    // 实线的弧线是"画出来的关系"，走画的线 [pencil.brush]（笔压、首尾收细）；折线、合并线是几何线，保持干净。
-    // 点线、虚线（引用、例子、AI 建议）本身就是线型，每一小段再收细就没了，也走干净的笔。
-    let drawn = pencil.drawn();
-    let pencil = if route.curve > 0.0 && solid { &drawn } else { pencil };
     let pen = Pen { pencil, color, width, dpr, seed };
     if pencil.is_clean() && solid {
         out.push(Prim::Line { points: line.flatten(dpr), color, width });
@@ -82,6 +80,12 @@ pub fn paint(out: &mut Vec<Prim>, a: &End, b: &End, style: &EdgeStyle, pencil: &
     }
     if arrow > 0.0 {
         out.push(Prim::Poly { rings: vec![vec![feather(p1, d, arrow, 1.0), p1, feather(p1, d, arrow, -1.0)]], color });
+    }
+    let dot = style.dot * dpr;
+    if dot > 0.0 {
+        for c in [pts[0], p1] {
+            out.push(Prim::Fill { rect: [c[0] - dot, c[1] - dot, c[0] + dot, c[1] + dot], radius: dot, color });
+        }
     }
     Some((pts, handle))
 }
@@ -177,7 +181,7 @@ pub(crate) fn rounded(pts: &[Point], r: f32) -> Contour {
 }
 
 /// 一条合并线（design/space.md 规则 4）：一个空间里两个子项之间的 count 条关系合成一条直线，端点落在两个矩形的边上；
-/// 是钢笔墨线（[pencil.brush]：笔压带来的粗细起伏、起笔收笔收细，微弯 bend），和稀疏关系的弧线同一支笔、同一档细。
+/// 是几何线（主题 [pencil]，干净，微弯 bend），和稀疏关系的弧线同一支笔。
 /// 粗细不随条数变（变粗就成了管子），条数每翻一倍墨深 deepen；不写数字。两个矩形叠在一起不画。
 /// zoom 让笔性的纹路按世界单位走（缩放时线上的起伏跟着线，不在原地变形）；seed 取两头的 id，拖动缩放不闪。
 #[allow(clippy::too_many_arguments)]
@@ -186,8 +190,7 @@ pub fn bundle(out: &mut Vec<Prim>, a: &End, b: &End, count: u32, edges: &Edges, 
     let (Some(p), Some(q)) = (route::border(a.rect, a.at, b.at), route::border(b.rect, b.at, a.at)) else { return };
     let [r, g, bl, al] = style.color.0;
     let ink = (al + style.deepen * (count.max(1) as f32).log2()).min(1.0);
-    let pencil = pencil.drawn();
-    let pen = Pen { pencil: &pencil, color: [r, g, bl, ink * a.opacity.min(b.opacity)], width: style.width * dpr, dpr, seed };
+    let pen = Pen { pencil, color: [r, g, bl, ink * a.opacity.min(b.opacity)], width: style.width * dpr, dpr, seed };
     // 弯的方向按两端排好序再定：同一对子项两个方向各有一条合并线时弯到同一边、叠成一条，不交叉成两道。
     let (p, q) = if (p[0], p[1]) <= (q[0], q[1]) { (p, q) } else { (q, p) };
     let line = polyline(&bow(p, q, style.bend, edges.arc_step * dpr, edges.arc_samples).0, false);

@@ -1,10 +1,10 @@
 //! 枢纽的两种形态（design/space.md 规则 1、2、7；样子全在主题 [frame]）：展开的框、收起的纸叠。
 //! 收起和展开占同一块地（space-build.md「框的几何」）：收起的纸叠画满框的矩形，展开时同一个矩形变成框。
 //! 名字的字号是屏幕像素，不随缩放。展开的框名字写在左上角边线外面（编辑排版里栏目名的位置）。
-//! 收起的纸叠就是这张卡自己的纸（sheet.rs，和卡片同一种纸），纸上是一张索引卡：名字、细墨线、子项标题一行一个。
+//! 收起的纸叠就是这张卡自己的纸（sheet.rs，和卡片同一种纸），纸上是一张索引卡：名字和张数、墨线、子项标题一行一个。
 //! 整张跟着纸缩放（真的缩小版），只有名字有最小屏幕字号。只画，不判断。
 
-use kb_theme::{Collapsed, NodeStyle, Pencil, TextStyle, Theme};
+use kb_theme::{Collapsed, FrameStroke, NodeStyle, Pencil, TextStyle, Theme};
 
 use crate::{
     draw::{Align, Color, Prim, Rect, Text},
@@ -15,7 +15,7 @@ use crate::{
     sheet,
 };
 
-/// 画一个枢纽要的东西：屏幕矩形（物理像素）、名字、分支色板、这张卡在卡片级的样子（纸和标题字）、
+/// 画一个枢纽要的东西：屏幕矩形（物理像素）、名字、分支色板、这张卡在卡片级的纸（纸的样子和尺寸）、
 /// 整体透明度（展开 / 收起的交叉淡入淡出）。
 pub struct Pivot<'a> {
     pub rect: Rect,
@@ -66,7 +66,7 @@ fn outside(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, top: f32) {
 }
 
 /// 收起的纸叠：B 是这张卡的纸盖满框的位置、后面压着几张整张的纸，各自歪着、错开一点；A 只有纸。
-/// 纸上是一张索引卡（名字、细墨线、子项标题、"还有 N 张"），跟着纸一起缩放。
+/// 纸上是一张索引卡（名字和张数、墨线、子项标题、"还有 N 张"），跟着纸一起缩放。
 /// 纸上的字和纸画在同一层（out）：悬停时纸叠挪到上层，字跟着走，不被留在下面。
 pub fn closed(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
     let s = &theme.frame.stack;
@@ -105,47 +105,67 @@ pub fn closed(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
     index(out, p, theme, k, s.pad * k);
 }
 
-/// 索引卡：名字、一条细墨线、子项标题一行一个，放不下的最后一行是"还有 N 张"。k 是样式单位到屏幕像素，pad 是内边距（屏幕像素）。
-/// 子项的字小到 [lod] tiny 就在原地画成淡墨条（同样的行、同样的长短），纸不会空着。
+/// 索引卡：名字和右边的张数、一条墨线、子项标题一行一个（行下一条细线），放不下的最后一行是"还有 N 张"。
+/// k 是样式单位到屏幕像素，pad 是内边距（屏幕像素）。子项的字小到 [lod] tiny 就在原地画成淡墨条（同样的行、同样的长短），
+/// 纸不会空着；这时细线不画，张数小到同样的字号也不画（一团灰点、一片灰线只是噪点）。
 fn index(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, k: f32, pad: f32) {
     let s = &theme.frame.stack;
-    let (t, e, m) = (&p.paper.title, &s.entry, &s.more);
+    let (t, e, m, c) = (&s.name, &s.entry, &s.more, &s.count);
     let r = p.rect;
     let (x, w, bottom) = (r[0] + pad, r[2] - r[0] - pad * 2.0, r[3] - pad);
-    // 名字：比例 k 下的标题字，不小于 name_min；纸里折不下时整个写成一行（从同一个左上角往右写出纸边，像地图上的地名），不截成"英…"。
+    let total = p.entries.len();
+    let bars = e.size * k / p.dpr < s.tiny;
+    // 张数写在名字右边：名字折行时让出它的宽和一个字的空。它的字比条目小，按它自己的字号判断看不看得清。
+    let mut count = (c.size * k / p.dpr >= s.tiny).then(|| s.count_text.replace("{}", &total.to_string()));
+    let cw = count.as_deref().map_or(0.0, |n| (measure::width(n, c.size) + c.size) * k);
+    // 名字：比例 k 下的名字字号，不小于 name_min；纸里折不下时整个写成一行（从同一个左上角往右写出纸边，像地图上的地名），
+    // 不截成"英…"；这时名字已经越过张数的位置，张数不写。
     let kn = k.max(s.name_min * p.dpr / t.size);
     let n = (((bottom - r[1] - pad) / (t.size * t.line_height * kn)).floor() as usize).clamp(1, t.max_lines.max(1.0) as usize);
-    let mut rows = measure::wrap(p.name, t.size, w / kn, n);
-    let mut room = w;
+    let mut rows = measure::wrap(p.name, t.size, (w - cw).max(0.0) / kn, n);
+    let mut room = w - cw;
     if rows.last().is_some_and(|l| l.ends_with('…')) && !p.name.ends_with('…') {
-        (rows, room) = (vec![p.name.to_string()], measure::width(p.name, t.size) * kn);
+        (rows, room, count) = (vec![p.name.to_string()], measure::width(p.name, t.size) * kn, None);
     }
-    let mut y = r[1] + pad + rows.len() as f32 * t.size * t.line_height * kn;
-    text(out, rows, t, p.opacity, [x, r[1] + pad], room, kn);
-    // 细墨线：几何线，屏幕像素宽（远近一样细）。
+    let top = r[1] + pad;
+    let mut y = top + rows.len() as f32 * t.size * t.line_height * kn;
+    text(out, rows, t, p.opacity, [x, top], room, kn);
+    // 张数和名字第一行同一底线：两种字的字身底边对齐（行高里多出的一半在字身上下各一份）。
+    if let Some(n) = count {
+        let base = top + t.size * (t.line_height + 1.0) * kn / 2.0;
+        let cy = base - c.size * (c.line_height + 1.0) * k / 2.0;
+        let nw = measure::width(&n, c.size) * k;
+        text(out, vec![n], c, p.opacity, [r[2] - pad - nw, cy], nw + c.size * k, k);
+    }
+    // 墨线：几何线，屏幕像素宽（远近一样粗）。
     let gap = s.rule_gap * k;
     if y + gap * 2.0 > bottom {
         return;
     }
     y += gap;
-    let [cr, cg, cb, ca] = s.rule.color.0;
-    out.push(Prim::Line { points: vec![[x, y], [x + w, y]], color: [cr, cg, cb, ca * p.opacity], width: s.rule.width * p.dpr });
+    line(out, &s.rule, [x, x + w], y, p);
     y += gap;
     // 子项：一行一个，放得下几行就几行；放不下时最后一行让给"还有 N 张"。
-    let line = e.size * e.line_height * k;
-    let fit = ((bottom - y) / line).floor().max(0.0) as usize;
-    let total = p.entries.len();
+    let row = e.size * e.line_height * k;
+    let fit = ((bottom - y) / row).floor().max(0.0) as usize;
     let shown = if total <= fit { total } else { fit.saturating_sub(1) };
-    let bars = e.size * k / p.dpr < s.tiny;
-    for &c in &p.entries[..shown] {
-        put(out, (p.title)(c), e, [x, y], w, k, p.opacity, bars, theme);
-        y += line;
+    for &i in &p.entries[..shown] {
+        put(out, (p.title)(i), e, [x, y], w, k, p.opacity, bars, theme);
+        y += row;
+        if !bars {
+            line(out, &s.sep, [x, x + w], y, p);
+        }
     }
     if shown < total && fit > 0 {
         let more = s.more_text.replace("{}", &(total - shown).to_string());
         let mw = measure::width(&more, m.size) * k;
         put(out, &more, m, [r[2] - pad - mw.min(w), y], w, k, p.opacity, bars, theme);
     }
+}
+
+/// 纸上一条横的几何线（墨线、细分隔线）：从 xs[0] 到 xs[1]，高 y，宽是屏幕像素。
+fn line(out: &mut Vec<Prim>, st: &FrameStroke, xs: [f32; 2], y: f32, p: &Pivot) {
+    out.push(Prim::Line { points: vec![[xs[0], y], [xs[1], y]], color: fade(st.color.0, p.opacity), width: st.width * p.dpr });
 }
 
 /// 一行字：截断到 w 宽加省略号；bars = 字太小，画一条和那行字一样长的淡墨条（[lod] greek），位置不变。

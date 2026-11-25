@@ -134,8 +134,8 @@ pub enum Collapsed {
 
 /// 收起的枢纽卡是一张索引卡（design/space.md 规则 7）：这张卡自己的纸（卡片级的纸色、纸边、贴面影、纸纹，kb-scene sheet.rs）
 /// 盖满框的位置，后面压着几张整张的干净纸（back，不铺纸纹），每张按 turns 歪、按 offsets 错开。
-/// 纸上：名字（卡片级的标题字）、名字下一条细墨线（rule，离名字和下面各 rule_gap）、子项的标题一行一个（entry），
-/// 放不下的最后一行写 more_text（"{}" 换成还剩几张，more 的字样式，右对齐）。字和内边距都是世界单位、跟着纸缩放（真的缩小版）；
+/// 纸上：名字（name，手写大字）和右边同一底线上的张数（count_text，count 的字样式）、名字下一条墨线（rule，离名字和下面各 rule_gap）、
+/// 子项的标题一行一个（entry，每行下一条 sep 细线），放不下的最后一行写 more_text（"{}" 换成还剩几张，more 的字样式，右对齐）。字和内边距都是世界单位、跟着纸缩放（真的缩小版）；
 /// 名字不小于 name_min 屏幕像素（远看也读得出结构），其余的字小到 [lod] tiny 就在原地换成淡墨条。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -146,7 +146,13 @@ pub struct FrameStack {
     pub turns: Vec<f32>,
     pub offsets: Vec<[f32; 2]>,
     pub pad: f32,
+    #[serde(deserialize_with = "crate::style::text_style")]
+    pub name: crate::TextStyle,
     pub name_min: f32,
+    #[serde(deserialize_with = "crate::style::text_style")]
+    pub count: crate::TextStyle,
+    /// 张数（"{}" 换成子项总数）。
+    pub count_text: String,
     pub rule: FrameStroke,
     pub rule_gap: f32,
     #[serde(deserialize_with = "crate::style::text_style")]
