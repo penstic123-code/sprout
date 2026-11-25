@@ -3,7 +3,8 @@
 //! 静止时不刷新：只有输入、主题变化、数据更新、白板还有过渡在跑、或输入框要闪光标时才画下一帧。
 //! 写入一律发给命令线程（ops.rs），这里不等结果：拖动松手后卡片按预览位置画着，直到那次写入的快照回来。
 //! 左边的聊天栏（chat/）用 kb-ui 画，叠在白板上；落在聊天栏上的鼠标不给白板。AI 每来一个事件就叫醒一次（`Changed::Ai`），重画时取走。
-//! 右上角的工具条（board_bar.rs）：搜索、聚焦。快捷键：F 聚焦选中的卡，Esc 返回上一层聚焦，Ctrl+F 搜索，Ctrl+L 整理布局。
+//! 右上角的工具条（board_bar.rs）：搜索、聚焦。快捷键：F 聚焦选中的卡，Esc 返回上一层聚焦（没在聚焦就飞出一层框），Ctrl+F 搜索，Ctrl+L 整理当前空间的布局。
+//! 进出框、面包屑：camera.rs 管路径和换坐标系，crumbs.rs 画顶部的路径；双击框飞进去，拖到框上松手 = 拖进框。
 
 use std::{
     collections::HashSet,
@@ -28,6 +29,8 @@ use winit::{
 
 use crate::{
     board_bar::{self, Bar},
+    camera::Camera,
+    crumbs::Crumbs,
     edge_bar::{self, EdgeBar},
     chat::{ChatPane, Intent},
     edit::{self, Edit},
@@ -83,7 +86,7 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
         )
     });
     let close_at = close_after.map(|s| Instant::now() + Duration::from_secs_f64(s));
-    let mut app = App { feed, snap, files, theme, space, proxy, close_at, ops, pending: 0, settle: None, live: None, pane: ChatPane { links, ..ChatPane::default() }, bar: Bar::default(), edges: EdgeBar::default(), ink: InkBar::default(), sketch: Sketcher::default() };
+    let mut app = App { feed, snap, files, theme, space, proxy, close_at, ops, pending: 0, settle: None, live: None, pane: ChatPane { links, ..ChatPane::default() }, bar: Bar::default(), crumbs: Crumbs::default(), spot_space: None, edges: EdgeBar::default(), ink: InkBar::default(), sketch: Sketcher::default() };
     app.bar.notice = notice.map(|n| (n, Instant::now()));
     // 打开时读最近的会话、准备 AI（命令线程上做）。
     app.send(Request::Open(None));
@@ -109,6 +112,10 @@ struct App {
     live: Option<Live>,
     pane: ChatPane,
     bar: Bar,
+    /// 顶部的面包屑（进了哪些框）。
+    crumbs: Crumbs,
+    /// 上一帧白板的当前空间：换了空间就退出聚焦（聚焦的临时位置是旧空间的坐标）。
+    spot_space: Option<Id>,
     /// 建议关系线上的悬停按钮。
     edges: EdgeBar,
     /// 左下角的手绘工具和正在画的一笔。
@@ -120,6 +127,10 @@ struct Live {
     window: Arc<Window>,
     surface: Surface,
     board: Board,
+    /// 白板正在画的那份缓存（快照和嵌套空间下标一致）：相机换坐标系、找框都按它，不按可能更新的 App::snap。
+    shown: Option<Arc<Cull>>,
+    /// 进了哪些框、飞相机（camera.rs）；视口是当前空间的局部坐标。
+    camera: Camera,
     /// 白板裁剪缓存的后台重建（换级、换层、聚焦、新快照时，一万节点几十毫秒，不能落在一帧里）。
     cull: Latest<Cull>,
     view: Viewport,
@@ -161,6 +172,8 @@ impl ApplicationHandler<Changed> for App {
             window,
             surface,
             board,
+            shown: None,
+            camera: Camera::default(),
             view,
             cursor: None,
             pan: None,
@@ -222,7 +235,7 @@ impl ApplicationHandler<Changed> for App {
         let typing = l.egui.ctx().egui_wants_keyboard_input();
         l.uin.on_event(&event, l.view.dpr as f32, typing, l.shift);
         // 鼠标在聊天栏或工具条上：按下、滚轮、悬停都不给白板。
-        let on_chat = l.cursor.is_some_and(|p| self.pane.over(p) || self.bar.over(p) || self.edges.over(p) || self.ink.over(p));
+        let on_chat = l.cursor.is_some_and(|p| self.pane.over(p) || self.bar.over(p) || self.crumbs.over(p) || self.edges.over(p) || self.ink.over(p));
         match event {
             WindowEvent::CloseRequested => el.exit(),
             WindowEvent::Resized(s) => {
@@ -236,8 +249,7 @@ impl ApplicationHandler<Changed> for App {
             }
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && !l.egui.ctx().egui_wants_keyboard_input() => {
                 if event.logical_key == Key::Named(NamedKey::Escape) {
-                    { let h = (l.board.space(), self.space); self.bar.spot.back(&self.snap, &self.theme, h) };
-                    l.window.request_redraw();
+                    self.escape();
                     return;
                 }
                 let Key::Character(c) = &event.logical_key else { return };
@@ -253,6 +265,7 @@ impl ApplicationHandler<Changed> for App {
             WindowEvent::CursorMoved { position, .. } => {
                 let p = [position.x, position.y];
                 if let Some(prev) = l.pan {
+                    l.camera.cancel();
                     l.view.pan = [l.view.pan[0] + p[0] - prev[0], l.view.pan[1] + p[1] - prev[1]];
                     l.pan = Some(p);
                 }
@@ -292,6 +305,7 @@ impl ApplicationHandler<Changed> for App {
                 };
                 let v = &self.theme.view;
                 let at = l.cursor.unwrap_or([l.view.size[0] / 2.0, l.view.size[1] / 2.0]);
+                l.camera.cancel();
                 l.view.zoom_at(at, (notches * v.wheel).exp(), [v.zoom_min, v.zoom_max]);
             }
             WindowEvent::MouseWheel { .. } => {}
@@ -341,6 +355,7 @@ impl App {
     /// 聚焦中只能点这一圈里的卡接着聚焦（不拖、不框选、不建卡：聚焦从不改动保存的位置）。
     fn press(&mut self) {
         let Some(l) = self.live.as_mut() else { return };
+        l.camera.cancel();
         let Some(p) = l.cursor else { return };
         if self.sketch.active() && !self.bar.spot.active() {
             self.sketch.press(p, l.pressure, &l.view, &l.board, &self.theme);
@@ -365,8 +380,11 @@ impl App {
         }
         let action = l.gesture.press(p, l.shift, &l.board, &l.view, Instant::now());
         let card = l.board.lod() == kb_theme::Lod::Card;
+        // 双击框（展开的或收起的）= 飞进去，哪一级都行；双击卡片才是编辑。
+        let frame = |id: Id| l.shown.as_ref().and_then(|c| c.spaces.at.get(&id).map(|&k| c.spaces.items[k].frame.is_some())).unwrap_or(false);
         match action {
             Some(Action::Create(pos)) => self.create_at(pos),
+            Some(Action::Edit(inst)) if frame(inst) => self.fly_in(inst),
             Some(Action::Edit(inst)) if card => self.start_edit(inst),
             _ => {}
         }
@@ -383,16 +401,21 @@ impl App {
             }
             return;
         }
-        if let Some(Action::Move(ids, delta)) = l.gesture.release(l.shift, &l.view)
-            && self.send(Request::Shift(ids.iter().copied().collect(), delta))
-        {
-            self.settle = Some((ids, delta));
+        if let Some(Action::Move(ids, delta)) = l.gesture.release(l.shift, &l.view) {
+            // 框和它里面的卡一起选中时只拖框（里面的跟着走），预览和写入用同一份。
+            let ids = l.shown.as_ref().map_or(ids.clone(), |c| crate::ops::lifted(&c.snap, &ids));
+            let here = l.camera.here();
+            let into = self.drop_target(&ids).or(here);
+            if self.send(Request::Shift { ids: ids.iter().copied().collect(), delta, here, into }) {
+                self.settle = Some((ids, delta));
+            }
         }
     }
 
     /// 聚焦按钮 / F 键：没在聚焦就聚焦选中的那一张，在聚焦就退出。
     fn toggle_focus(&mut self) {
-        let Some(l) = self.live.as_ref() else { return };
+        let Some(l) = self.live.as_mut() else { return };
+        l.camera.cancel();
         if self.bar.spot.active() {
             self.bar.spot.exit();
         } else if let [inst] = l.gesture.selected.iter().copied().collect::<Vec<_>>()[..] {
@@ -400,41 +423,114 @@ impl App {
         }
     }
 
-    /// Ctrl+L：整理选中的卡所在的区域（没选就整理视野中心的区域），选中的卡钉住不动。
+    /// Ctrl+L：整理当前空间。在框里整理框里的卡；在根空间整理选中的卡所在的区域（没选就整理视野中心的区域）。选中的卡钉住不动。
     /// 聚焦中不整理：聚焦从不改动保存的位置，淡出的卡在看不见时被挪走也说不清。
     fn arrange(&mut self) {
         let Some(l) = self.live.as_ref() else { return };
         if self.bar.spot.active() {
             return;
         }
+        let space = l.camera.here();
         let pinned: Vec<Id> = l.gesture.selected.iter().copied().collect();
-        let region = self.snap.instances.iter().find(|i| pinned.contains(&i.id)).map(|i| i.region).or_else(|| self.region_here());
-        if let Some(region) = region {
-            self.send(Request::Arrange { region, pinned, spacing: self.theme.layout.spacing });
+        let picked = self.snap.instances.iter().find(|i| pinned.contains(&i.id) && i.parent == space).map(|i| i.region);
+        if let Some(region) = picked.or_else(|| self.region_here()) {
+            self.send(Request::Arrange { space, region, pinned, spacing: self.theme.layout.spacing });
         }
     }
 
-    /// 搜索结果选了一条：选中它的卡，相机移过去，放大到能看清卡片。
+    /// 搜索结果选了一条：选中它的卡，路径设到它所在的框，相机对准它、放大到能看清卡片。
     fn jump(&mut self, node: Id) {
-        let Some(inst) = self.snap.instances.iter().find(|i| i.node == node) else { return };
         let card = self.theme.lod.label_to_card;
         let Some(l) = self.live.as_mut() else { return };
+        // 按白板正在画的那份快照找（路径要和画出来的空间一致）。
+        let Some(c) = l.shown.clone() else { return };
+        let Some(inst) = c.snap.instances.iter().find(|i| i.node == node) else { return };
         l.gesture.selected = [inst.id].into();
-        l.view.zoom = l.view.zoom.max(card * 1.5);
-        l.view.center_on(inst.pos);
+        let zoom = l.view.zoom.max(card * 1.5);
+        l.camera.show(inst.id, zoom, &mut l.view, &c.snap, &mut l.board);
         self.bar.search.close();
+    }
+
+    /// Esc：在聚焦就返回上一层聚焦，否则飞出一层框。
+    fn escape(&mut self) {
+        if self.bar.spot.active() {
+            let h = self.here();
+            self.bar.spot.back(&self.snap, &self.theme, h);
+        } else if let Some(depth) = self.live.as_ref().map(|l| l.camera.path().len()).filter(|&d| d > 0) {
+            self.fly_out(depth - 1);
+        }
+        if let Some(l) = &self.live {
+            l.window.request_redraw();
+        }
+    }
+
+    /// 退到第 level 层（Esc、点面包屑）。
+    fn fly_out(&mut self, level: usize) {
+        let area = self.board_area();
+        let Some(l) = self.live.as_mut() else { return };
+        let Some(c) = l.shown.clone() else { return };
+        let now = l.start.elapsed().as_secs_f64();
+        l.camera.fly_out(level, &mut l.view, &c.snap, &c.spaces, &mut l.board, area, now, &self.theme);
+        l.window.request_redraw();
+    }
+
+    /// 双击框：飞进去。
+    fn fly_in(&mut self, frame: Id) {
+        let area = self.board_area();
+        let Some(l) = self.live.as_mut() else { return };
+        let Some(c) = l.shown.clone() else { return };
+        let now = l.start.elapsed().as_secs_f64();
+        l.camera.fly_in(frame, &l.view, &c.snap, &c.spaces, area, now, &self.theme);
+        l.window.request_redraw();
+    }
+
+    /// 拖动松手时鼠标下面最深的那个框（拖着的卡和它们里面的不算）；没有就是 None（留在当前空间）。
+    /// 按白板上一帧画出来的矩形找，和看到的一致。
+    fn drop_target(&self, ids: &HashSet<Id>) -> Option<Id> {
+        let l = self.live.as_ref()?;
+        let (c, p) = (l.shown.as_ref()?, l.cursor?.map(|v| v as f32));
+        let (snap, sp) = (&c.snap, &c.spaces);
+        let id = |k: usize| snap.instances[sp.items[k].inst].id;
+        let depth = |mut k: usize| {
+            let mut n = 0;
+            for _ in 0..kb_layout::space::DEPTH {
+                if ids.contains(&id(k)) {
+                    return None;
+                }
+                match sp.spaces[sp.items[k].space].owner {
+                    Some(o) => (k, n) = (o, n + 1),
+                    None => break,
+                }
+            }
+            Some(n)
+        };
+        l.board
+            .within([p[0], p[1], p[0], p[1]])
+            .into_iter()
+            .filter_map(|f| sp.at.get(&f).copied().filter(|&k| sp.items[k].frame.is_some()))
+            .filter_map(|k| Some((depth(k)?, id(k))))
+            .max_by_key(|&(n, _)| n)
+            .map(|(_, f)| f)
+    }
+
+    /// 白板露出来的那块（聊天栏右边），屏幕物理像素 [x0, y0, x1, y1]：飞相机按它取景。
+    fn board_area(&self) -> [f64; 4] {
+        let size = self.live.as_ref().map_or([0.0; 2], |l| l.view.size);
+        [self.side_width(), 0.0, size[0], size[1]]
     }
 
     /// 建好后（Created 回来时）进入编辑。不在卡片级别时先把镜头拉近到卡片级、对准新卡，好在上面写字。
     fn create_at(&mut self, pos: [f64; 2]) {
         let card = self.theme.lod.label_to_card;
-        if let Some(l) = self.live.as_mut()
-            && l.board.lod() != kb_theme::Lod::Card
-        {
-            l.view.zoom = card * 1.5;
-            l.view.center_on(pos);
+        if let Some(l) = self.live.as_mut() {
+            l.camera.cancel();
+            if l.board.lod() != kb_theme::Lod::Card {
+                l.view.zoom = card * 1.5;
+                l.view.center_on(pos);
+            }
         }
-        _ = self.send(Request::Create(pos));
+        let here = self.live.as_ref().and_then(|l| l.camera.here());
+        _ = self.send(Request::Create { pos, here });
     }
 
     fn start_edit(&mut self, inst: Id) {
@@ -462,20 +558,24 @@ impl App {
         if self.pane.folded { 0.0 } else { self.theme.ui_style("chat", &[]).size[0] as f64 * dpr }
     }
 
-    /// 当前视口所在的区域：露出来的白板中心最近的那张卡所在的区域（新会话的活跃区域）。
+    /// 当前视口所在的区域：在框里就是框所在的区域；在根空间是露出来的白板中心最近的那张卡所在的区域（新会话的活跃区域）。
     fn region_here(&self) -> Option<Id> {
         let l = self.live.as_ref()?;
+        if let Some(f) = l.camera.here() {
+            return self.snap.instances.iter().find(|i| i.id == f).map(|i| i.region);
+        }
         let x = (self.side_width() + l.view.size[0]) / 2.0;
         let c = l.view.to_world([x, l.view.size[1] / 2.0]);
         let d2 = |p: [f64; 2]| (p[0] - c[0]).powi(2) + (p[1] - c[1]).powi(2);
-        self.snap.instances.iter().min_by(|a, b| d2(a.pos).total_cmp(&d2(b.pos))).map(|i| i.region)
+        self.snap.instances.iter().filter(|i| i.parent.is_none()).min_by(|a, b| d2(a.pos).total_cmp(&d2(b.pos))).map(|i| i.region)
     }
 
-    /// 白板聚焦到一块区域：整块放进聊天栏右边露出来的地方。
+    /// 白板聚焦到一块区域：先回根空间（区域按世界坐标取景），再整块放进聊天栏右边露出来的地方。
     fn focus_region(&mut self, region: Id) {
         let side = self.side_width();
         let margin = self.theme.ui_style("chat", &[]).padding as f64;
         let Some(l) = self.live.as_mut() else { return };
+        l.camera.home(&mut l.board);
         let size = [l.view.size[0] - side, l.view.size[1]];
         let v = crate::chat::preview::fit(&self.snap, &self.theme, region, size, margin * l.view.dpr * 2.0, 0.0, l.view.dpr, f64::INFINITY);
         l.view.zoom = v.zoom;
@@ -489,14 +589,25 @@ impl App {
         }
         let canvas_here = self.region_here();
         let side = self.side_width() as f32;
-        let (out, send_key, bar_out, new_card) = {
+        let crumb_names = self.live.as_ref().map_or_else(Vec::new, |l| crate::crumbs::names(&self.snap, l.camera.path()));
+        let (out, send_key, bar_out, new_card, crumb_out, space_now) = {
             let Some(l) = self.live.as_mut() else { return };
             let now = l.start.elapsed().as_secs_f64();
             // 换上后台做好的白板缓存（旧的送回后台释放）、聚焦排好的一圈。
-            if let Some(c) = l.cull.take()
-                && let Some(old) = l.board.install(c)
-            {
-                l.cull.discard(old);
+            if let Some(c) = l.cull.take() {
+                // 新快照可能改了当前框的祖先（撤销、改挂）：路径按它重算。
+                l.camera.sync(&c.snap);
+                l.board.set_space(l.camera.here());
+                l.shown = Some(c.clone());
+                if let Some(old) = l.board.install(c) {
+                    l.cull.discard(old);
+                }
+            }
+            let reduced = crate::os_motion::reduced();
+            l.camera.set_reduced_motion(reduced);
+            // 相机飞一步（到了就进框），再按新视口画这一帧。
+            if let Some(c) = l.shown.clone() {
+                l.camera.tick(&mut l.view, &c.snap, &c.spaces, &mut l.board, now, &self.theme);
             }
             if self.pending == 0 && l.board.rev() >= Some(self.snap.rev) {
                 self.settle = None;
@@ -508,11 +619,13 @@ impl App {
             let free = l.cursor.filter(|p| !l.gesture.busy() && !pane.over(*p) && !bar.over(*p)).map(|p| p.map(|v| v as f32));
             // 鼠标在建议线的按钮上：白板不算悬停（按钮下面可能压着别的卡）。
             let cursor = free.filter(|p| !self.edges.over([p[0] as f64, p[1] as f64]));
+            // 拖动预览：祖先也选中的卡跟着框走，不再自己加一次位移（和松手时 ops::lifted 同一份规则）。
+            let lifting = l.gesture.drag_offset(&l.view).map(|d| (l.shown.as_ref().map_or_else(|| l.gesture.selected.clone(), |c| crate::ops::lifted(&c.snap, &l.gesture.selected)), d));
             let ui = Ui {
                 cursor,
                 selected: &l.gesture.selected,
-                drag: match l.gesture.drag_offset(&l.view) {
-                    Some(d) => Some((&l.gesture.selected, d)),
+                drag: match &lifting {
+                    Some((ids, d)) => Some((ids, *d)),
                     None => self.settle.as_ref().map(|(ids, d)| (ids, *d)),
                 },
                 marquee: l.gesture.marquee(),
@@ -520,9 +633,13 @@ impl App {
                 focus: bar.spot.view(),
                 sketch: self.sketch.live.as_ref(),
             };
-            let reduced = crate::os_motion::reduced();
             l.board.set_reduced_motion(reduced);
             let frame = l.board.frame(&self.snap, &l.view, &self.theme, &ui, now);
+            // 白板报的进入 / 退出：换坐标系（下一帧画面不动）。
+            if let Some(c) = l.shown.clone() {
+                l.camera.follow(frame.enter, frame.exit, &mut l.view, &c.snap, &c.spaces, &mut l.board);
+            }
+            let space_now = l.board.space();
             if let Some(job) = l.board.take_job() {
                 l.cull.submit(move || job.run());
             }
@@ -545,6 +662,14 @@ impl App {
             let query_rect = bar.frame(&mut bar_ui, &self.theme, [l.view.size[0] as f32, l.view.size[1] as f32], dpr, can_focus);
             let bar_out = bar_ui.finish();
             bar.ui = bst;
+
+            // 顶部的面包屑：又一份 kb-ui 状态。
+            let mut cst = std::mem::take(&mut self.crumbs.ui);
+            cst.set_reduced(reduced);
+            let mut crumb_ui = kb_ui::Ui::new(&self.theme, &mut cst, &input, dpr, now);
+            self.crumbs.frame(&mut crumb_ui, &self.theme, &crumb_names, side, dpr);
+            let crumb_out = crumb_ui.finish();
+            self.crumbs.ui = cst;
 
             // 建议线上的确认 / 拒绝：又一份 kb-ui 状态，按这一帧画出来的线放。
             let mut est = std::mem::take(&mut self.edges.ui);
@@ -583,12 +708,13 @@ impl App {
             let mut list = frame.list;
             list.items.extend(out.list.items.iter().cloned());
             list.items.extend(bar_out.list.items.iter().cloned());
+            list.items.extend(crumb_out.list.items.iter().cloned());
             list.items.extend(edge_out.list.items.iter().cloned());
             list.items.extend(ink_out.list.items.iter().cloned());
             l.surface.present(&list, egui);
             l.next_repaint = again.map(|d| Instant::now() + d);
             // 预览、聚焦在后台算着时也继续画，算好那帧换上。
-            if frame.animating || pane.previews.busy() || pane.links.busy() || self.bar.spot.busy() || out.animating || bar_out.animating || edge_out.animating || ink_out.animating || again.is_some_and(|d| d.is_zero()) {
+            if frame.animating || l.camera.flying() || crumb_out.animating || pane.previews.busy() || pane.links.busy() || self.bar.spot.busy() || out.animating || bar_out.animating || edge_out.animating || ink_out.animating || again.is_some_and(|d| d.is_zero()) {
                 l.window.request_redraw();
             }
             if done {
@@ -604,8 +730,16 @@ impl App {
                     self.pending += 1;
                 }
             }
-            (out, send_key, bar_out, new_card)
+            (out, send_key, bar_out, new_card, crumb_out, space_now)
         };
+        // 换了空间：聚焦的临时位置是旧空间的坐标，直接退出聚焦。
+        if space_now != self.spot_space {
+            self.spot_space = space_now;
+            self.bar.spot.exit();
+        }
+        if let Some(level) = self.crumbs.handle(&crumb_out.events, crumb_names.len().saturating_sub(1)) {
+            self.fly_out(level);
+        }
         if let Some(pos) = new_card {
             self.create_at(pos);
         }

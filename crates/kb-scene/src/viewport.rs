@@ -34,6 +34,13 @@ impl Viewport {
         self.pan = [at[0] - world[0] * s, at[1] - world[1] * s];
     }
 
+    /// 换坐标系，画面不动：新坐标 p 和旧坐标 q 满足 q = at + p·k。
+    /// 进框时 at = 框的位置 − 原点·k、k = 框的比例；出框把同一个换算倒过来（at' = −at/k、k' = 1/k）。
+    pub fn rebase(&self, at: [f64; 2], k: f64) -> Viewport {
+        let s = self.scale();
+        Viewport { pan: [self.pan[0] + at[0] * s, self.pan[1] + at[1] * s], zoom: self.zoom * k, ..*self }
+    }
+
     /// 让世界点 p 出现在屏幕中央。
     pub fn center_on(&mut self, p: [f64; 2]) {
         let s = self.scale();
