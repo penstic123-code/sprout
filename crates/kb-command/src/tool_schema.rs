@@ -4,8 +4,6 @@
 
 use serde_json::Value;
 
-use crate::Engine;
-
 const DESCRIPTIONS: &str = include_str!("../../../assets/prompts/tools.toml");
 
 /// 一个工具：名字、说明、参数的 JSON Schema。
@@ -22,15 +20,16 @@ pub fn describe(name: &str) -> Result<String, String> {
     Ok(desc.get(name).and_then(|v| v.as_str()).unwrap_or(name).to_string())
 }
 
-/// 命令注册表里的命令（去掉 `exclude` 里的名字）变成工具。
-pub fn tool_specs(engine: &Engine, exclude: &[String]) -> Result<Vec<ToolSpec>, String> {
-    engine
-        .commands()
-        .into_iter()
-        .filter(|(name, _)| !exclude.iter().any(|x| x == name))
-        .map(|(name, mut schema)| {
+/// 命令注册表里交给 AI、MCP 的命令变成工具：只归用户的（`Traits::user_only`）一律不给，再去掉调用方禁用的 `exclude`。
+/// 调用方执行时把同一份 `exclude` 放进 `Ctx::deny`，batch 里也就绕不过。
+pub fn tool_specs(exclude: &[String]) -> Vec<ToolSpec> {
+    crate::commands::ALL
+        .iter()
+        .filter(|c| !c.traits().user_only && !exclude.iter().any(|x| x == c.name()))
+        .map(|c| {
+            let (name, mut schema) = (c.name(), c.schema());
             let description = schema.as_object_mut().and_then(|m| m.remove("description")).and_then(|d| d.as_str().map(String::from)).unwrap_or_else(|| name.into());
-            Ok(ToolSpec { name: name.into(), description, schema })
+            ToolSpec { name: name.into(), description, schema }
         })
         .collect()
 }

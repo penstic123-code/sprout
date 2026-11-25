@@ -657,9 +657,9 @@ impl App {
     }
 
     fn redraw(&mut self) {
-        // AI 一轮进行中：取走已经到的事件；这一轮改白板的操作记成一次动作。
-        for ops in self.pane.poll() {
-            self.send(Request::Record(ops));
+        // AI 一轮进行中：取走已经到的事件；这一轮改白板的操作记成一次动作，排队的话随后发出。
+        for r in self.pane.poll() {
+            self.send(r);
         }
         let canvas_here = self.region_here();
         let side = self.side_width() as f32;

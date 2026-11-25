@@ -35,8 +35,32 @@ impl Plan {
     }
 }
 
+/// 命令的能力标记：能不能进 batch / accept、跳不跳 follow、只归用户，都只读这一份（design/commands.md 4.3）。
+#[derive(Clone, Copy, Default)]
+pub struct Traits {
+    /// 原样倒回或本身就是收拾结果（undo、redo、settle）：规划完不再按规则修（follow），也不能和别的命令合成一次。
+    pub raw: bool,
+    /// 读的是存储而不是快照（消息、复习记录）：放进 batch 时看不到前面步骤的改动，所以不许组合。
+    pub reads_store: bool,
+    /// 本身就是几个命令的组合（batch）：不再套进另一个 batch，也不能被 accept 当成一条提议重做。
+    pub compound: bool,
+    /// 只有用户本人（`Actor::User`、`Actor::Cli`）能用；AI、MCP 调用一律拒绝，夹在 batch 里也一样。
+    pub user_only: bool,
+}
+
+impl Traits {
+    /// 能不能作为一步放进 batch，或被 accept 照当前状态重做。
+    pub fn composable(self) -> bool {
+        !self.raw && !self.reads_store && !self.compound
+    }
+}
+
 pub trait Command: Sync {
     fn name(&self) -> &'static str;
+    /// 默认全 false：普通的读写命令。
+    fn traits(&self) -> Traits {
+        Traits::default()
+    }
     /// 参数的 JSON Schema（type 为 object，顶层 description 是命令用途）；CLI 帮助、AI 工具、MCP 工具、执行前校验都读这一份。
     fn schema(&self) -> Value;
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String>;

@@ -18,6 +18,10 @@ impl Command for ReadComponent {
         "read_component"
     }
 
+    fn traits(&self) -> Traits {
+        Traits { reads_store: true, ..Traits::default() }
+    }
+
     fn schema(&self) -> Value {
         obj("读一个组件（如进度）在某个历史版本时的数据。只读。", &[("component_id", string("组件 id")), ("rev", integer("版本号"))], &["component_id", "rev"])
     }

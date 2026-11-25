@@ -20,13 +20,15 @@ use serde_json::{json, Map, Value};
 const BOARD_SUMMARY: &str = "board_summary";
 /// 白板概要的条数上限（超出的概要里会说还有多少）。
 const SUMMARY_MAX_ITEMS: usize = 200;
-/// 聊天会话是 AI 对话自己的存档，不当外部工具暴露。
+/// 聊天会话是 AI 对话自己的存档，不当外部工具暴露。只归用户的命令不在这里列，`tool_specs` 和命令层读命令自己的标记。
 const EXCLUDE: [&str; 2] = ["chat_session", "chat_append"];
 
 #[derive(Clone)]
 pub struct Server {
     engine: Arc<Engine>,
     tools: Arc<Vec<Tool>>,
+    /// 每次调用的 `Ctx::deny`：和工具表同一份名单，batch 里也绕不过。
+    deny: Arc<Vec<String>>,
 }
 
 fn tool(spec: ToolSpec) -> Tool {
@@ -36,14 +38,14 @@ fn tool(spec: ToolSpec) -> Tool {
 
 impl Server {
     pub fn new(engine: Arc<Engine>) -> Result<Server, String> {
-        let exclude: Vec<String> = EXCLUDE.iter().map(|s| s.to_string()).collect();
-        let mut specs = tool_specs(&engine, &exclude)?;
+        let deny: Vec<String> = EXCLUDE.iter().map(|s| s.to_string()).collect();
+        let mut specs = tool_specs(&deny);
         specs.push(ToolSpec {
             name: BOARD_SUMMARY.into(),
             description: describe(BOARD_SUMMARY)?,
             schema: json!({ "type": "object", "properties": { "region": { "type": "string", "description": "白板名字或 id；不填就是最新建的那块" } }, "required": [] }),
         });
-        Ok(Server { engine, tools: Arc::new(specs.into_iter().map(tool).collect()) })
+        Ok(Server { engine, tools: Arc::new(specs.into_iter().map(tool).collect()), deny: Arc::new(deny) })
     }
 
     /// 同步执行一次调用（SQLite 是阻塞的，调用方放进 spawn_blocking）。`Err` 是给客户端看的失败文字。
@@ -52,7 +54,7 @@ impl Server {
             let region = args.get("region").and_then(Value::as_str);
             return board_summary(&self.engine.store().snapshot(), region, SUMMARY_MAX_ITEMS);
         }
-        let out = self.engine.exec(name, Value::Object(args), &Ctx::new(Actor::Mcp)).map_err(|e| e.to_string())?;
+        let out = self.engine.exec(name, Value::Object(args), &Ctx { deny: self.deny.to_vec(), ..Ctx::new(Actor::Mcp) }).map_err(|e| e.to_string())?;
         serde_json::to_string_pretty(&out).map_err(|e| e.to_string())
     }
 }

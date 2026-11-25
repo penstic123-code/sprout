@@ -12,6 +12,10 @@ impl Command for ConfirmRelation {
         "confirm_relation"
     }
 
+    fn traits(&self) -> Traits {
+        Traits { user_only: true, ..Traits::default() }
+    }
+
     fn schema(&self) -> Value {
         obj("确认一条 AI 提议的关系（只在用户明确要求时用）。", &edge_props(), &["from", "to", "type"])
     }
