@@ -13,7 +13,7 @@ use kb_domain::{Id, Instance, RelationKind, Snapshot};
 use kb_scene::ui::Focus;
 use kb_theme::{Edges, Theme};
 
-use crate::background::Latest;
+use crate::background::Keyed;
 
 /// 白板的当前空间（框的实例 id；None = 根空间）和设置 `[space]`：临时位置按这个空间的坐标排，由调用方每次从白板取来。
 pub type Here = (Option<Id>, kb_scene::space::Config);
@@ -31,10 +31,10 @@ pub struct Spotlight {
     /// FILTERS 的下标。
     pub filter: usize,
     temp: Focus,
-    /// 后台排的结果（给哪个中心排的、排好的一圈）；None = 中心的实例没了，退出聚焦。
-    work: Latest<(Id, Option<Focus>)>,
-    /// 交了还没取回的排布数（界面据此继续画，结果到了那帧换上）。
-    waiting: usize,
+    /// 后台排的结果，key = （中心，空间）：排的途中又点了别的、退出了、换了空间的都丢掉；None = 中心的实例没了，退出聚焦。
+    work: Keyed<(Option<Id>, Option<Id>), Option<Focus>>,
+    /// 这一圈是按哪个空间的坐标排的（白板换了空间就退出，临时位置不是同一套坐标）。
+    space: Option<Id>,
 }
 
 impl Spotlight {
@@ -51,31 +51,28 @@ impl Spotlight {
         (self.active() && !self.temp.at.is_empty()).then_some(&self.temp)
     }
 
-    /// 取后台排好的一圈。
-    pub fn poll(&mut self) {
-        if let Some(done) = self.work.take() {
-            self.waiting = 0;
-            // 中心已经换了的（排的途中又点了别的、或退出了）不要。
-            let (center, focus) = Arc::unwrap_or_clone(done);
-            if self.center() == Some(center) {
-                match focus {
-                    Some(f) => self.temp = f,
-                    None => self.exit(),
-                }
-            }
+    /// 取后台排好的一圈。space：白板现在的空间；换了空间就退出聚焦。
+    pub fn poll(&mut self, space: Option<Id>) {
+        if self.active() && self.space != space {
+            self.exit();
+        }
+        match self.work.take(&(self.center(), space)) {
+            Some(Some(f)) => self.temp = f,
+            Some(None) => self.exit(),
+            None => {}
         }
     }
 
     /// 后台还在排。
     pub fn busy(&self) -> bool {
-        self.waiting > 0
+        self.work.busy()
     }
 
     /// 等后台排完（基准量改前的做法用）。
     pub fn wait(&mut self) {
         while self.view().is_none() && self.active() {
             std::thread::yield_now();
-            self.poll();
+            self.poll(self.space);
         }
     }
 
@@ -104,10 +101,10 @@ impl Spotlight {
         let Some(center) = self.center() else { return self.exit() };
         let (snap, edge, spacing, depth, filter) = (snap.clone(), theme.edge.clone(), theme.layout.spacing, self.depth, FILTERS[self.filter].1);
         let (here, geometry) = (here.0, here.1.geometry);
-        self.waiting += 1;
-        self.work.submit(move || {
+        self.space = here;
+        self.work.submit((Some(center), here), move || {
             let c = snap.instances.iter().find(|i| i.id == center);
-            (center, c.map(|c| arrange(c, &snap, &edge, spacing, depth, filter, here, geometry)))
+            c.map(|c| arrange(c, &snap, &edge, spacing, depth, filter, here, geometry))
         });
     }
 }
@@ -162,5 +159,5 @@ fn arrange(center: &Instance, snap: &Snapshot, edge: &Edges, spacing: f64, depth
     let radial = kb_layout::get("radial").expect("radial 布局已注册");
     let mut at: HashMap<Id, [f64; 2]> = radial.run(&input).into_iter().collect();
     at.insert(center.id, pos(center));
-    Focus { at, ..Focus::default() }
+    Focus::new(at, false)
 }

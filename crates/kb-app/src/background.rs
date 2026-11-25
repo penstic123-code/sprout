@@ -59,6 +59,38 @@ impl<T: Send + Sync + 'static> Latest<T> {
     }
 }
 
+/// `Latest` 加"这份活是给哪个状态算的"：交活时带上 key，取回时只收 key 等于现在要的那份，别的丢掉
+/// （算的途中状态又变了：换空间、换中心、换快照）。聚焦和树状图共用。
+pub struct Keyed<K, T> {
+    work: Latest<(K, T)>,
+    waiting: bool,
+}
+
+impl<K, T> Default for Keyed<K, T> {
+    fn default() -> Self {
+        Keyed { work: Latest::default(), waiting: false }
+    }
+}
+
+impl<K: PartialEq + Clone + Send + Sync + 'static, T: Clone + Send + Sync + 'static> Keyed<K, T> {
+    pub fn submit(&mut self, key: K, task: impl FnOnce() -> T + Send + 'static) {
+        self.waiting = true;
+        self.work.submit(move || (key, task()));
+    }
+
+    /// 取回算好的最新一份；不是给 `want` 算的就丢掉。
+    pub fn take(&mut self, want: &K) -> Option<T> {
+        let (key, done) = Arc::unwrap_or_clone(self.work.take()?);
+        self.waiting = false;
+        (key == *want).then_some(done)
+    }
+
+    /// 交了还没取回（界面据此继续画，结果到了那帧换上）。
+    pub fn busy(&self) -> bool {
+        self.waiting
+    }
+}
+
 fn work<T>(rx: Receiver<Msg<T>>, done: Arc<ArcSwapOption<T>>) {
     while let Ok(first) = rx.recv() {
         // 把排着的都收下来：释放的照做，要算的只留最后一份。

@@ -69,9 +69,9 @@ impl<'a> Run<'a> {
     /// 画一帧，和窗口里一样：相机飞一步，画，按白板报的进入 / 退出换坐标系。
     fn step(&mut self) -> kb_scene::DrawList {
         let (snap, sp) = (&self.cull.snap, &self.cull.spaces);
-        self.camera.tick(&mut self.view, snap, sp, &mut self.board, self.now, self.theme);
+        self.camera.tick(&mut self.view, snap, sp, &mut self.board, None, self.now, self.theme);
         let frame = self.board.frame(snap, &self.view, self.theme, &plain(None), self.now);
-        self.camera.follow(frame.enter, frame.exit, &mut self.view, snap, sp, &mut self.board);
+        self.camera.follow(frame.enter, frame.exit, &mut self.view, snap, sp, &mut self.board, None);
         self.now += 1.0 / 60.0;
         frame.list
     }
@@ -86,13 +86,13 @@ impl<'a> Run<'a> {
 
     fn fly_in(&mut self, frame: Id) {
         let area = self.area();
-        self.camera.fly_in(frame, &self.view, &self.cull.snap, &self.cull.spaces, area, self.now, self.theme);
+        self.camera.fly_in(frame, &self.view, &self.cull.snap, &self.cull.spaces, area, None, self.now, self.theme);
         self.settle();
     }
 
     fn escape(&mut self) {
         let (area, level) = (self.area(), self.camera.path().len().saturating_sub(1));
-        self.camera.fly_out(level, &mut self.view, &self.cull.snap, &self.cull.spaces, &mut self.board, area, self.now, self.theme);
+        self.camera.fly_out(level, &mut self.view, &self.cull.snap, &self.cull.spaces, &mut self.board, area, None, self.now, self.theme);
         self.settle();
     }
 

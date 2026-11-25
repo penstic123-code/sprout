@@ -49,6 +49,15 @@ impl<V: Blend + Copy + PartialEq> Motion<V> {
         v
     }
 
+    /// 同 `drive`，但这个 key 还没有轨道时从 `from` 出发走向 target（而不是直接落在 target 上）：
+    /// 元素第一次出现却要从别的位置过渡过来（聚焦、树状图把卡拉到临时位置）用。已有轨道就和 `drive` 一样。
+    pub fn drive_from(&mut self, key: u64, from: V, target: V, spec: Transition, now: f64) -> V {
+        if !self.tracks.contains_key(&key) {
+            self.tracks.insert(key, Track { from, to: from, start: now, spec, seen: true });
+        }
+        self.drive(key, target, spec, now)
+    }
+
     fn value(t: &Track<V>, now: f64, reduced: bool) -> V {
         let ms = if reduced { 0.0 } else { t.spec.ms };
         if ms <= 0.0 {

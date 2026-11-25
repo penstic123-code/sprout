@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use kb_domain::Id;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Geometry {
     /// 一张卡占的格子；没写尺寸的卡按它算，框不小于它。
     pub slot: [f64; 2],

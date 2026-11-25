@@ -32,6 +32,8 @@ pub struct Bar {
     pub search: Search,
     pub spot: Spotlight,
     pub tree: TreeView,
+    /// 白板的当前空间（poll 时记下）。
+    space: Option<Id>,
     pub ui: UiState,
     /// 一句安静的状态（例如数据库重建后"白板位置已丢失"）和显示开始的时刻；过一会儿自己消失。
     pub notice: Option<(String, std::time::Instant)>,
@@ -46,13 +48,19 @@ fn id(name: &str) -> UiId {
 impl Bar {
     /// 每帧一次：取后台排好的聚焦一圈和树状图位置，树状图开着且依据变了就重排。
     pub fn poll(&mut self, snap: &std::sync::Arc<kb_domain::Snapshot>, theme: &Theme, here: Here) {
-        self.spot.poll();
+        self.space = here.0;
+        self.spot.poll(here.0);
         self.tree.sync(snap, theme, here);
     }
 
-    /// 白板这一帧按哪份临时位置画：聚焦压在树状图上面，退出聚焦回到树状图。space 是白板的当前空间。
-    pub fn view(&self, space: Option<Id>) -> Option<&kb_scene::ui::Focus> {
-        self.spot.view().or_else(|| self.tree.view(space))
+    /// 白板这一帧按哪份临时位置画：聚焦压在树状图上面，退出聚焦回到树状图。
+    pub fn view(&self) -> Option<&kb_scene::ui::Focus> {
+        self.spot.view().or_else(|| self.tree.view(self.space))
+    }
+
+    /// 树状图里每个实例画在哪（相机进出框按画出来的位置换坐标系，camera.rs）。
+    pub fn shown(&self) -> Option<&std::collections::HashMap<Id, [f64; 2]>> {
+        self.tree.view(self.space).map(|f| &f.at)
     }
 
     /// 后台还在排：界面继续画，结果到了那帧换上。
@@ -88,7 +96,7 @@ impl Bar {
             }
         }
         let active = self.spot.active();
-        ui.icon_button(id("focus"), fbtn, Icon::Focus, Flags { selected: active, disabled: !active && !can_focus });
+        ui.icon_button(id("focus"), fbtn, Icon::Focus, Flags { selected: active, disabled: self.tree.on || (!active && !can_focus) });
         ui.icon_button(id("tree"), tbtn, Icon::Tree, Flags { selected: self.tree.on, disabled: false });
         self.hits = vec![frame, tbtn, fbtn];
         let mut below = frame[3] + gap;
@@ -126,6 +134,8 @@ impl Bar {
             .filter_map(|e| match *e {
                 Event::Clicked(i) if i == id("focus") => Some(Intent::Focus),
                 Event::Clicked(i) if i == id("tree") => {
+                    // 树状图和聚焦不同时开（临时位置各排各的，不做同步）。
+                    self.spot.exit();
                     self.tree.toggle();
                     None
                 }

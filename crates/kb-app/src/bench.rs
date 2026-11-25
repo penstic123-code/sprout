@@ -103,7 +103,7 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, inline: bool) -> bool {
             {
                 work.discard(old);
             }
-            spot.poll();
+            spot.poll(None);
             let drag = ui_drag.map(|d| (&picked, d));
             let selected = if ui_drag.is_some() { &picked } else { &none };
             let ui = Ui { cursor: None, selected, drag, marquee: None, editing: None, focus: spot.view(), sketch: None };
