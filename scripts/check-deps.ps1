@@ -60,8 +60,8 @@ foreach ($c in 'kb-scene', 'kb-ui') {
 }
 
 # 规则七（查：kb-app 里调用命令层 exec 的地方；防：界面线程直接写库、等写入。写入只经 ops.rs 的命令线程；
-# demo.rs、restore.rs 是开窗口之前往库里写演示笔记、重建后的白板，不在界面线程上）。
-$app = Get-ChildItem "$root\crates\kb-app\src" -Recurse -Filter *.rs -ErrorAction SilentlyContinue | Where-Object { 'ops.rs', 'demo.rs', 'restore.rs' -notcontains $_.Name }
+# demo.rs、restore.rs、vault.rs 是开窗口之前往库里写演示笔记、重建后的白板、第一次打开时收拾空间，不在界面线程上）。
+$app = Get-ChildItem "$root\crates\kb-app\src" -Recurse -Filter *.rs -ErrorAction SilentlyContinue | Where-Object { 'ops.rs', 'demo.rs', 'restore.rs', 'vault.rs' -notcontains $_.Name }
 foreach ($m in $app | Select-String -Pattern '\.exec\(') { $bad += "kb-app 只有 ops.rs 能执行命令：$($m.Filename):$($m.LineNumber)" }
 # 规则八（查：标准描边图元 Prim::Stroke 的出处；防：卡片、控件、框选各写一套边框，铅笔笔触对不齐。边框唯一入口是 Pen::border）。
 # kb-ui 的 geom.rs 只把已经画好的图元整体平移（嵌入的白板预览），kb-scene 的 turn.rs 只把已经画好的图元整体转个角度（歪着贴的便签），都不产生新边框，所以不算。

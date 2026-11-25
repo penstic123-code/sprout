@@ -66,4 +66,18 @@ fn topic_nests_members_undo_restores_and_merge_with_children_works() {
     let s = vault.snapshot();
     let child = inst(&s, ci);
     assert!(child.parent.is_some_and(|p| s.instances.iter().any(|i| i.id == p)), "孩子挂在还在的实例里");
+
+    // 拖出到根空间：两个容器都包含它，拖出后不再属于任何框，settle 也不把它拉回去。
+    let (a, _) = card(&e, "甲", [0.0, 900.0]);
+    let (b, _) = card(&e, "乙", [400.0, 900.0]);
+    let (x, xi) = card(&e, "丙", [0.0, 1300.0]);
+    for f in [a, b] {
+        e.exec("connect", json!({ "from": f.to_string(), "to": x.to_string(), "type": "child" }), &u).unwrap();
+    }
+    assert!(inst(&vault.snapshot(), xi).parent.is_some());
+    e.exec("move", json!({ "instance": xi.to_string(), "pos": [900.0, 900.0], "parent": "root" }), &u).unwrap();
+    e.exec("settle", json!({}), &u).unwrap();
+    let s = vault.snapshot();
+    assert!(inst(&s, xi).parent.is_none(), "拖出去就留在根空间");
+    assert!(!s.relations.iter().any(|r| r.to == x && r.kind == kb_domain::RelationKind::Contains), "出了框不属于任何框");
 }

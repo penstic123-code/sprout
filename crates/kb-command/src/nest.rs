@@ -2,8 +2,9 @@
 //! `settle` = 对全库跑一遍 `reconcile`。界面、AI、CLI、MCP 都走这里，不各写一份。
 //!
 //! 约定：实例的 `pos` 是空间父级里的局部坐标；节点的框 = 它的第一个实例；
-//! 节点的主父 = 它的实例现在所在框的节点（还是它的已确认容器就不动），否则第一个已确认容器。
-//! 这样用户拖动（实例先变）和关系变化（关系先变）都以"现状"为准，不会来回打架。
+//! 节点的主父（"粘性"规则）= 它的实例现在所在框的节点——只要那个节点还是它的已确认容器就留在原框，
+//! 否则换到第一个已确认容器。这样用户拖动（实例先变）和关系变化（关系先变）都以"现状"为准，不会来回打架。
+//! 拖出到根空间 = 删掉它所有已确认容器里指向它的包含关系（出了框就不属于任何框），否则 settle 会把它拉回别的容器。
 
 use std::collections::{HashMap, HashSet};
 
@@ -98,7 +99,9 @@ impl Work<'_> {
                 return Err("不能拖进自己里面的框".into());
             }
             let old_node = old.and_then(|o| self.snap.instances.iter().find(|i| i.id == o)).map(|i| i.node);
-            if let Some(o) = old_node {
+            // 拖出到根空间 = 不属于任何框：所有已确认容器的那一条都删（只删旧框，之后 settle 会把卡拉回别的容器里）。
+            let leave: Vec<Id> = if new_node.is_none() { self.containers(a.node) } else { old_node.into_iter().collect() };
+            for o in leave {
                 self.edit_note(o, |n| n.relations.retain(|r| !(r.kind == RelationKind::Contains && r.to == a.node)));
             }
             if let Some(f) = new_node {
