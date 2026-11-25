@@ -42,7 +42,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 
 | crate | 只做一件事 | 依赖 |
 |---|---|---|
-| `kb-domain` | 类型和纯规则：节点、四种关系、视觉实例、区域、笔迹、组件数据、消息内容块、`Change`（原子改动）及其逆操作、快照类型、存储接口（trait） | serde、aho-corasick（纯算法，标题自动链接用） |
+| `kb-domain` | 类型和纯规则：节点、四种关系、视觉实例、区域、笔迹、组件数据、消息内容块、`Change`（原子改动）及其逆操作、快照类型、存储接口（trait） | serde、aho-corasick（纯算法，标题自动链接用）、pulldown-cmark（Markdown 块模型，无默认特性） |
 | `kb-settings` | 分层设置：编进程序的默认值 + 知识库 `settings.toml` 逐项覆盖；表递归合并的唯一规则（主题分层也用它） | 无内部依赖 |
 | `kb-theme` | 读主题文件，分层合并，算出最终样式 | settings |
 | `kb-store` | Markdown 读写、SQLite、单一写入线程、操作日志、重建索引、文件监听；快照的发布处（`feed.rs`，ArcSwap，写入线程是唯一发布者） | domain、settings |
@@ -142,4 +142,4 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 两条 2026-11-25 的决定，理由见 [decisions.md](decisions.md)；代码还没动，施工入口在 [roadmap.md](roadmap.md)。
 
 - **kb-text（排版和编辑）**：新建叶子 crate，只放 parley 的排版和编辑状态（段落排版、命中测试、光标和选区），纯 CPU，不碰 GPU 和窗口。kb-render 用它出字形和量字（`Measurer` 挪过去），kb-ui 用它画编辑页的光标和选区，egui 只留输入法事件。parley 只许出现在 kb-text，`scripts/check-deps.ps1` 把 kb-text 列为 kb-ui、kb-render 可依赖的叶子。白板卡片的折行仍用 kb-scene 的估宽（每帧要快），编辑页和放大成页面后用真排版。
-- **Markdown 块模型**：kb-domain 新加一个模块，统一解析块（段落、标题、列表、引用、代码、图片行），用 pulldown-cmark（关掉默认特性），并加进 kb-domain 的依赖白名单（届时上面 kb-domain 一行的依赖和 check-deps 同步改）。检索分块、卡片内容槽、聊天、双链、编辑页笔迹的段落锚点都从这个模块取。
+- **Markdown 块模型**：`kb-domain/src/markdown.rs` 是 Markdown 的唯一读法（pulldown-cmark 0.13，无默认特性，开任务项、公式、双链三个扩展）：输出平的块列表（段落、标题、列表项（层级/序号/任务）、引用、代码（语言）、单独成段的图片、分隔线），块里是行内片段（普通、强调、加粗、行内代码、公式、双链（带原文目标范围）、链接），每块带原文字节范围；BOM、CRLF 在入口处理。检索分块（相邻块不隔空行就并成一段、取原文）、卡片内容槽、聊天（经 kb-scene 转出）、双链找和改名、图片路径都从它映射，不再各自解析。只读，不做编辑和回写。

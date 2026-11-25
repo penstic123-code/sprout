@@ -87,8 +87,8 @@ graph BT
 | `Region` | batch、place、style | — |
 | `Session` | batch、chat_session | — |
 | `Message` | accept、batch、chat_append、decline | — |
-| `Component` | update_progress、update_relation_board | `nest.rs`（lib.rs、settle） |
-| `Stroke` | draw、erase | `nest.rs`（lib.rs、settle） |
+| `Component` | batch、update_progress、update_relation_board | `nest.rs`（lib.rs、settle） |
+| `Stroke` | batch、draw、erase | `nest.rs`（lib.rs、settle） |
 | `Review` | batch、review | — |
 | `Bend` | batch、bend | — |
 
@@ -127,7 +127,7 @@ graph BT
 | `accept` | `kb-command/commands/accept.rs` |  | 是 | 是 |  | Message |
 | `decline` | `kb-command/commands/decline.rs` |  | 是 | 是 |  | Message |
 | `settle` | `kb-command/commands/settle.rs` | 是 |  |  |  | — |
-| `batch` | `kb-command/commands/batch.rs` |  |  |  | 是 | Bend、Instance、Message、Note、Region、Review、Session |
+| `batch` | `kb-command/commands/batch.rs` |  |  |  | 是 | Bend、Component、Instance、Message、Note、Region、Review、Session、Stroke |
 | `undo` | `kb-command/commands/undo.rs` | 是 |  | 是 |  | — |
 | `redo` | `kb-command/commands/redo.rs` | 是 |  | 是 |  | — |
 | `chat_session` | `kb-command/commands/chat_session.rs` |  |  |  |  | Session |
@@ -143,8 +143,8 @@ graph BT
 | `bend` | kb-store/persist.rs | kb-store/board_state.rs |
 | `block` | kb-store/persist.rs | kb-store/chat_state.rs |
 | `component` | kb-store/persist.rs | kb-store/board_state.rs |
-| `declined` | kb-store/core/external.rs、kb-store/schema.rs | kb-store/core/external.rs、kb-store/schema.rs |
-| `edge_index` | kb-store/index.rs、kb-store/schema.rs | — |
+| `declined` | kb-store/core/external.rs、kb-store/schema.rs | kb-store/core/external.rs |
+| `edge_index` | kb-store/index.rs、kb-store/schema.rs | kb-store/index.rs |
 | `embedding` | kb-store/embedding.rs、kb-store/schema.rs | kb-store/embedding.rs |
 | `fts` | kb-store/index.rs、kb-store/schema.rs | kb-store/index.rs |
 | `instance` | kb-store/persist.rs | kb-store/sql_state.rs |
@@ -170,8 +170,8 @@ graph BT
 |---|---|---|
 | `tokens` | 1 | kb-theme/load.rs |
 | `global` | 1 | kb-app/chat/view.rs、kb-app/crumbs.rs、kb-app/proposal_bar.rs、kb-scene/board.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs、kb-scene/frame.rs、kb-scene/miniature.rs、kb-ui/paint.rs、kb-ui/ui.rs、kb-ui/widgets/chat_list.rs、kb-ui/widgets/link_preview.rs |
-| `view` | 1 | kb-app/bench.rs、kb-app/chat/preview.rs、kb-app/frame.rs、kb-app/window.rs |
-| `lod` | 1 | kb-app/chat/preview.rs、kb-app/shots.rs、kb-app/ui_shots.rs、kb-app/window.rs、kb-scene/board.rs、kb-scene/frame.rs |
+| `view` | 1 | kb-app/bench.rs、kb-app/board_page.rs、kb-app/chat/preview.rs、kb-app/stage.rs |
+| `lod` | 1 | kb-app/canvas.rs、kb-app/chat/preview.rs、kb-app/nav.rs、kb-app/shots.rs、kb-app/ui_shots.rs、kb-scene/board.rs、kb-scene/frame.rs |
 | `pencil` | 2 | kb-app/shots.rs、kb-scene/board.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs、kb-scene/frame.rs、kb-scene/ink/mod.rs、kb-scene/ink/paint.rs、kb-scene/miniature.rs、kb-scene/proposal.rs、kb-ui/paint.rs、kb-ui/widgets/chat_list.rs |
 | `motion` | 2 | kb-app/camera.rs、kb-app/p6_shots.rs、kb-app/shots.rs、kb-app/ui_shots.rs、kb-scene/board.rs、kb-ui/ui.rs、kb-ui/widgets/chat_list.rs |
 | `camera` | 1 | kb-app/camera.rs |
@@ -182,7 +182,7 @@ graph BT
 | `kind` | 13 | kb-scene/board.rs、kb-scene/components/relation_board.rs、kb-scene/looks.rs、kb-scene/miniature.rs、kb-theme/load.rs |
 | `palette` | 7 | kb-app/ink_bar.rs、kb-app/paint_bar.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |
 | `paint` | 1 | kb-app/paint_bar.rs、kb-scene/miniature.rs、kb-theme/load.rs |
-| `layout` | 1 | kb-app/spotlight.rs、kb-app/window.rs |
+| `layout` | 1 | kb-app/nav.rs、kb-app/spotlight.rs |
 | `tree` | 1 | kb-scene/basis.rs、kb-scene/space.rs |
 | `edge` | 14 | kb-app/note_edit.rs、kb-app/spotlight.rs、kb-app/tree_view.rs、kb-scene/basis.rs、kb-scene/board.rs、kb-scene/components/relation_board.rs、kb-scene/space.rs |
 | `component` | 7 | kb-app/chat/view.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs |
@@ -190,7 +190,7 @@ graph BT
 | `brush` | 7 | kb-app/ink_bar.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |
 | `deco` | 9 | kb-app/ink_bar.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |
 | `status` | 3 | kb-scene/components/relation_board.rs、kb-scene/looks.rs、kb-scene/miniature.rs |
-| `ui` | 73 | kb-app/board_bar.rs、kb-app/chat/input.rs、kb-app/chat/mod.rs、kb-app/chat/view.rs、kb-app/crumbs.rs、kb-app/edge_bar.rs、kb-app/egui_layer.rs、kb-app/frame.rs、kb-app/ink_bar.rs、kb-app/paint_bar.rs、kb-app/proposal_bar.rs、kb-app/window.rs、kb-ui/paint.rs、kb-ui/ui.rs、kb-ui/widgets/chat_list.rs、kb-ui/widgets/divider.rs、kb-ui/widgets/glyph.rs、kb-ui/widgets/link_preview.rs、kb-ui/widgets/list.rs、kb-ui/widgets/menu.rs、kb-ui/widgets/panel.rs、kb-ui/widgets/slider.rs、kb-ui/widgets/surface.rs、kb-ui/widgets/switch.rs、kb-ui/widgets/tabs.rs |
+| `ui` | 73 | kb-app/board_bar.rs、kb-app/chat/input.rs、kb-app/chat/mod.rs、kb-app/chat/view.rs、kb-app/crumbs.rs、kb-app/edge_bar.rs、kb-app/egui_layer.rs、kb-app/ink_bar.rs、kb-app/layers.rs、kb-app/nav.rs、kb-app/paint_bar.rs、kb-app/proposal_bar.rs、kb-ui/paint.rs、kb-ui/ui.rs、kb-ui/widgets/chat_list.rs、kb-ui/widgets/divider.rs、kb-ui/widgets/glyph.rs、kb-ui/widgets/link_preview.rs、kb-ui/widgets/list.rs、kb-ui/widgets/menu.rs、kb-ui/widgets/panel.rs、kb-ui/widgets/slider.rs、kb-ui/widgets/surface.rs、kb-ui/widgets/switch.rs、kb-ui/widgets/tabs.rs |
 | `frame` | 2 | kb-app/camera.rs、kb-app/proposal_bar.rs、kb-app/shots.rs、kb-scene/board.rs、kb-scene/frame.rs、kb-scene/proposal.rs |
 | `doodle` | 28 | kb-scene/board.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs、kb-scene/frame.rs、kb-scene/miniature.rs、kb-ui/paint.rs |
 
@@ -209,7 +209,7 @@ graph BT
 | `kb-mcp/server.rs` | 76：spawn_blocking | — |
 | `kb-render/images.rs` | 76：thread::Builder `kb-images` | 72、73 |
 | `kb-retrieval/worker.rs` | 30：thread::spawn | 25 |
-| `kb-store/vault.rs` | 66：thread::spawn | 60、123、175 |
+| `kb-store/vault.rs` | 66：thread::spawn | 60、133、185 |
 | `kb-theme/watch.rs` | 13：thread::spawn | — |
 
 - 只建通道、不在本文件起线程：—
