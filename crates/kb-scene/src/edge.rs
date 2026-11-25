@@ -21,13 +21,12 @@ pub struct End {
 }
 
 /// 一条线怎么走和箭头怎么画（屏幕像素，调用方按缩放换算好）：corner、stub 是折线的圆角和拐弯处离终点的距离；
-/// curve > 0 是手画弧线（弯曲程度，0 = 折线）；open = 箭头画成两笔张开的线，否则是实心小三角。
+/// curve > 0 是手画弧线（弯曲程度，0 = 折线）。箭头是一个实心小三角。
 #[derive(Clone, Copy)]
 pub struct Route {
     pub corner: f32,
     pub stub: f32,
     pub curve: f32,
-    pub open: bool,
 }
 
 /// 画一条连线，返回它走的折线（建议线的悬停命中用）；两头叠在一起不画，返回 None。
@@ -71,21 +70,8 @@ pub fn paint(out: &mut Vec<Prim>, a: &End, b: &End, style: &EdgeStyle, pencil: &
     } else {
         pen.line(out, &line, zoom * dpr, dash, 0, [0.0, 0.0]);
     }
-    if arrow <= 0.0 {
-        return Some(pts);
-    }
-    // 箭头：一个实心小三角；或张开的两笔（长短略不同，像手点上去的）。
-    if !route.open {
+    if arrow > 0.0 {
         out.push(Prim::Poly { rings: vec![vec![feather(p1, d, arrow, 1.0), p1, feather(p1, d, arrow, -1.0)]], color });
-        return Some(pts);
-    }
-    for (i, &(k, side)) in [(1.0, 1.0), (0.85, -1.0)].iter().enumerate() {
-        let wing = [feather(p1, d, arrow * k, side), p1];
-        if pencil.is_clean() {
-            out.push(Prim::Line { points: wing.to_vec(), color, width });
-        } else {
-            pen.line(out, &polyline(&wing, false), zoom * dpr, [0.0, 0.0], 1 + i as u32, [0.0, 0.0]);
-        }
     }
     Some(pts)
 }
@@ -96,7 +82,7 @@ fn feather(tip: Point, d: Point, len: f32, side: f32) -> Point {
     [tip[0] - (d[0] * c - d[1] * s) * len, tip[1] - (d[1] * c + d[0] * s) * len]
 }
 
-/// 箭头两翼和连线的夹角（弧度），约 29 度（和旧的实心三角翼同一个张角）。
+/// 箭头两翼和连线的夹角（弧度），约 29 度。
 const WING: f32 = 0.5;
 
 /// 横平竖直的折线 → 拐角处换成四分之一圆弧的轮廓。半径不超过相邻两段的一半（两个拐角共用一段时不打架）。

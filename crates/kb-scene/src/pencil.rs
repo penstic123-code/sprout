@@ -24,7 +24,14 @@ pub struct Pen<'a> {
 impl Pen<'_> {
     /// 圆角矩形的边框。sharp：允许在尖角处出头（圆角形状没有尖角，自然不出头）。
     /// unit：形状的尺寸单位换成屏幕像素的倍数（纹路跟着形状缩放）。
+    /// 干净的笔直接出一个圆角矩形描边图元：不采样路径，每帧不分配（远看一屏的纸边都走这里）。
     pub fn border(&self, out: &mut Vec<Prim>, r: Rect, radius: f32, unit: f32, sharp: bool) {
+        if self.pencil.is_clean() {
+            if self.width > 0.05 && self.color[3] > 0.0 {
+                out.push(Prim::Stroke { rect: r, radius, color: self.color, width: self.width });
+            }
+            return;
+        }
         let anchor = [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0];
         let over = if sharp { self.pencil.overshoot } else { 0.0 };
         self.trace(out, &path::rect(r, radius), unit, [0.0, 0.0], 0, anchor, over);

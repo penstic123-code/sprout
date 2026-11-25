@@ -2246,6 +2246,8 @@ dependencies = [
  "num-traits",
  "png",
  "tiff",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -2428,6 +2430,7 @@ dependencies = [
  "kb-command",
  "kb-domain",
  "kb-layout",
+ "kb-motion",
  "kb-render",
  "kb-retrieval",
  "kb-scene",
@@ -2515,6 +2518,7 @@ dependencies = [
 name = "kb-render"
 version = "0.1.0"
 dependencies = [
+ "image",
  "kb-scene",
  "parley",
  "png",

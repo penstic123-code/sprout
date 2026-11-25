@@ -99,8 +99,10 @@ impl Spaces {
         let g = config.geometry;
         let geo_items: Vec<geo::Item> = snap.instances.iter().map(|i| geo::Item { id: i.id, parent: i.parent, pos: i.pos, size: i.size }).collect();
         let layout = geo::Spaces::new(&geo_items, g);
-        // 纸形按卡片级的目标样式（几十种组合，合并一次）；号就是样式缓存的号。标签级的样式只用来折标题。
-        let (mut looks, mut labels) = (Looks::new(), Looks::new());
+        // 纸形按卡片级的目标样式（几十种组合，合并一次）；号就是样式缓存的号。
+        // 远看的淡墨条按全局 [node.label] 的标题折行——和画的时候（board.rs far）用同一份。
+        let mut looks = Looks::new();
+        let label = theme.resolve(std::iter::once(theme.node.get(Lod::Label)));
         let mut papers = Vec::new();
         let (mut items, mut at, mut owner) = (Vec::with_capacity(snap.instances.len()), HashMap::new(), HashMap::new());
         for (i, inst) in snap.instances.iter().enumerate() {
@@ -109,7 +111,6 @@ impl Spaces {
             if n as usize == papers.len() {
                 papers.push(style);
             }
-            let (label, _, _) = look(&mut labels, theme, Lod::Label, basis, inst, node, [false; 3]);
             let t = &label.title;
             let room = style.size[0] - label.padding * 2.0;
             let greek = measure::wrap(&basis.contents[&node.id].title, t.size, room, t.max_lines.round() as usize).iter().map(|l| measure::width(l, t.size).min(room)).collect();
@@ -117,7 +118,7 @@ impl Spaces {
             owner.entry(node.id).or_insert(items.len());
             items.push(Item { inst: i, node: node.id, space: 0, size: layout.size_or(inst.id, inst.size), frame: None, paper: n, greek });
         }
-        drop((looks, labels));
+        drop(looks);
         // 空间：根，加每个有子项的实例一个。父级不在快照里的（坏数据）当根空间的。
         let mut spaces = vec![blank(None, [0.0; 2], None)];
         for k in 0..items.len() {
@@ -135,7 +136,6 @@ impl Spaces {
             sp.nested |= items[k].frame.is_some();
             sp.least = sp.least.min(items[k].size[1]);
         }
-        let label = theme.resolve(std::iter::once(theme.node.get(Lod::Label)));
         let mut s = Spaces { items, spaces, at, owner, papers, title: card_title(theme), label, config, layout };
         s.connect(snap, theme);
         for sp in &mut s.spaces {

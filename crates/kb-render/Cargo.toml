@@ -12,3 +12,5 @@ vello.workspace = true
 parley.workspace = true
 pollster.workspace = true
 png.workspace = true
+# 卡片上的位图（png、jpeg），后台解码、缩小（images.rs）
+image.workspace = true

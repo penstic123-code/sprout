@@ -7,7 +7,9 @@ use kb_theme::{Collapsed, NodeStyle, Pencil, TextStyle, Theme};
 
 use crate::{
     draw::{Align, Color, Prim, Rect, Text},
-    measure, path,
+    measure,
+    painter::Painter,
+    path,
     pencil::Pen,
     sheet,
 };
@@ -20,6 +22,8 @@ pub struct Pivot<'a> {
     pub count: usize,
     pub tint: Option<&'a str>,
     pub paper: &'a NodeStyle,
+    /// 纸的尺寸单位（一个样式单位多少屏幕像素）：纸边、影子按它，和旁边的卡一致；远到看不清时冻在看得清的那一点（board.rs）。
+    pub unit: f32,
     pub opacity: f32,
     pub dpr: f32,
     pub seed: u64,
@@ -51,25 +55,31 @@ pub fn tab(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
     outside(out, p, theme, p.rect[1] - (theme.frame.tab.pad[1] + l.size * l.line_height) * p.dpr);
 }
 
-/// 一行名字写在纸外（[frame] label 的小号宋体，像栏目名、图注），左边对齐纸的左边往里 tab.pad[0]，
-/// 不比纸宽（压不到旁边的纸），太长截断加省略号；窄得连一个字加省略号都放不下就不写（只剩"…"不是名字）。
+/// 一行名字写在纸外（[frame] label 的小号宋体，像栏目名、图注），左边对齐纸的左边往里 tab.pad[0]，不比纸宽（压不到旁边的纸）。
 fn outside(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, top: f32) {
-    let t = &theme.frame.label;
     let x = p.rect[0] + theme.frame.tab.pad[0] * p.dpr;
-    let w = p.rect[2] - x;
-    if w >= measure::width("字…", t.size) * p.dpr {
-        text(out, p.name, t, p.opacity, [x, top], w, 1, p.dpr);
-    }
+    caption(out, p, &theme.frame.label, [x, top], p.rect[2] - x);
 }
 
 /// 收起的纸叠：B 是这张卡的纸盖满框的位置、后面叠着几张往右上错开、微微歪着的第二种纸；A 只有纸。
-/// 名字（卡片级的标题字）、数量写在纸上；写不下就把名字用框名的小号宋体写在纸下面。
+/// 名字（卡片级的标题字）、数量写在纸上；写不下就用框名的小号宋体写一行在纸里，纸太矮才写在纸下面。
 /// names：写在纸外面的名字另放一层（压在所有纸上面，不被旁边后画的纸盖住）。
 pub fn closed(out: &mut Vec<Prim>, names: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
     let s = &theme.frame.stack;
     let r = p.rect;
-    // 纸叠的纸按屏幕像素画（名字、错开的距离也是屏幕像素），纸边和影子不随缩放细到看不见。
-    let unit = p.dpr;
+    let mut pen = Painter {
+        out,
+        k: p.unit,
+        dpr: p.dpr,
+        pencil: &theme.pencil,
+        seed: p.seed,
+        opacity: p.opacity,
+        anchor: [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0],
+        font: &theme.global.font,
+        font_mono: &theme.global.font_mono,
+        doodles: &theme.doodle,
+        dry: false,
+    };
     if theme.frame.collapsed == Collapsed::Stack {
         // 错开的距离不超过短边的 spread 倍：小纸叠也是一叠纸，不会被后面的纸挤成几条竖边。
         let short = (r[2] - r[0]).min(r[3] - r[1]);
@@ -79,37 +89,49 @@ pub fn closed(out: &mut Vec<Prim>, names: &mut Vec<Prim>, p: &Pivot, theme: &The
             let rect = [r[0] + o, r[1] - o, r[2] + o, r[3] - o];
             // 后面的纸一张往左、一张往右歪卡片级的 tilt：真的一叠纸，不是排齐的色块。
             let sign = if i % 2 == 0 { 1.0 } else { -1.0 };
-            out.push(Prim::Turn { center: [(rect[0] + rect[2]) / 2.0, (rect[1] + rect[3]) / 2.0], angle: (p.paper.tilt * sign).to_radians() });
-            sheet::paint(out, rect, p.paper, back, &theme.pencil, unit, p.opacity, p.seed ^ i as u64);
-            out.push(Prim::Unturn);
+            pen.out.push(Prim::Turn { center: [(rect[0] + rect[2]) / 2.0, (rect[1] + rect[3]) / 2.0], angle: (p.paper.tilt * sign).to_radians() });
+            sheet::paint(&mut pen, rect, p.paper, back, [0.0, 0.0], true);
+            pen.out.push(Prim::Unturn);
         }
     }
-    sheet::paint(out, r, p.paper, p.paper.fill, &theme.pencil, unit, p.opacity, p.seed);
+    sheet::paint(&mut pen, r, p.paper, p.paper.fill, [0.0, 0.0], true);
     let (l, c) = (&p.paper.title, &s.count);
     let pad = s.pad * p.dpr;
     let (w, h) = (r[2] - r[0] - pad * 2.0, r[3] - r[1] - pad * 2.0);
     let (line, count_h) = (l.size * l.line_height * p.dpr, c.size * c.line_height * p.dpr);
-    // 写得下：高得下名字一行加数量一行，名字折成纸高放得下的行数（不超过 max_lines）整个放得进纸宽。
-    // 放不全就整个写到纸下面（小号宋体），不在纸里截成"听…"。
-    let name_w = measure::width(p.name, l.size) * p.dpr;
-    let lines = ((h - count_h) / line).floor().clamp(0.0, l.max_lines.max(1.0));
-    if lines >= 1.0 && w >= l.size * p.dpr && w * lines >= name_w {
-        let lines = lines as u32;
-        text(out, p.name, l, p.opacity, [r[0] + pad, r[1] + pad], w, lines, p.dpr);
+    // 写得下：高得下名字一行加数量一行，名字折成纸高放得下的行数（不超过 max_lines）整个放得进纸宽——
+    // 多折一行看会不会溢出，折出来的就是要画的。放不全就整个写到纸下面（小号宋体），不在纸里截成"听…"。
+    let lines = ((h - count_h) / line).floor().clamp(0.0, l.max_lines.max(1.0)) as usize;
+    let rows = (lines >= 1 && w >= l.size * p.dpr).then(|| measure::wrap(p.name, l.size, w / p.dpr, lines + 1)).filter(|rows| rows.len() <= lines);
+    if let Some(rows) = rows {
+        text(out, rows, l, p.opacity, [r[0] + pad, r[1] + pad], w, p.dpr);
         let n = p.count.to_string();
-        text(out, &n, c, p.opacity, [r[2] - pad - measure::width(&n, c.size) * p.dpr, r[3] - pad - count_h], w, 1, p.dpr);
+        let x = r[2] - pad - measure::width(&n, c.size) * p.dpr;
+        text(out, vec![n], c, p.opacity, [x, r[3] - pad - count_h], w, p.dpr);
+        return;
+    }
+    // 标题字写不下：用框名的小号宋体写一行在纸里（离纸边 tab.pad），像贴在纸角的小标签——纸叠排得密时，写在纸外会压到下面的邻居。
+    // 纸矮得连这一行都放不下（很远的时候，邻居也离得远），才写在纸的下边外面。
+    let (t, inset) = (&theme.frame.label, theme.frame.tab.pad[1] * p.dpr);
+    if r[3] - r[1] >= t.size * t.line_height * p.dpr + inset * 2.0 {
+        caption(out, p, t, [r[0] + inset, r[1] + inset], r[2] - r[0] - inset * 2.0);
     } else {
-        // 写不下：名字写在纸的下边外面（上边线留给所在框的名字，贴着框角的卡不会和它撞）。
-        outside(names, p, theme, r[3] + theme.frame.tab.pad[1] * p.dpr);
+        outside(names, p, theme, r[3] + inset);
     }
 }
 
-/// 一段字（屏幕像素）：折成不超过 lines 行放进 max_w，放不下截断加省略号（measure::wrap，和卡片同一条规则）。
-#[allow(clippy::too_many_arguments)]
-fn text(out: &mut Vec<Prim>, s: &str, t: &TextStyle, opacity: f32, origin: [f32; 2], max_w: f32, lines: u32, dpr: f32) {
-    let rows = measure::wrap(s, t.size, max_w / dpr, lines as usize);
+/// 一行名字（小号宋体）从 origin 起、不超过 w 宽，太长截断加省略号；窄得连一个字加省略号都放不下就不写（只剩"…"不是名字）。
+fn caption(out: &mut Vec<Prim>, p: &Pivot, t: &TextStyle, origin: [f32; 2], w: f32) {
+    if w >= measure::width("字…", t.size) * p.dpr {
+        text(out, measure::wrap(p.name, t.size, w / p.dpr, 1), t, p.opacity, origin, w, p.dpr);
+    }
+}
+
+/// 折好的几行字（屏幕像素）。折行、截断加省略号都由调用方用 measure::wrap 做好（和卡片同一条规则）。
+fn text(out: &mut Vec<Prim>, rows: Vec<String>, t: &TextStyle, opacity: f32, origin: [f32; 2], max_w: f32, dpr: f32) {
     out.push(Prim::Text(Text {
-        text: rows.join("\n"),
+        text: rows.join("
+"),
         font: t.font.0.to_string(),
         origin,
         size: t.size,

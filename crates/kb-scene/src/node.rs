@@ -8,7 +8,7 @@ use crate::{
     content::Content,
     draw::{Prim, Rect},
     painter::{Painter, text_color},
-    path,
+    path, sheet,
     skins::{self, Geo, Info},
     slots,
     ui::{EditBox, Slot},
@@ -94,19 +94,15 @@ impl NodeView<'_> {
         if tilt == 0.0 {
             return self.paint_upright(out);
         }
-        // 角度按卡片 id 散在 ±tilt 之间（九档），缩放拖动时不变；张张一样歪反而像排过版。
-        // 先乘一个奇数再取高位，相邻 id 也能落到不同档。
-        let step = (self.seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 60) % 9;
-        let spread = step as f32 / 4.0 - 1.0;
         let [x0, y0, x1, y1] = self.rect();
-        out.push(Prim::Turn { center: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], angle: (tilt * spread).to_radians() });
+        out.push(Prim::Turn { center: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], angle: sheet::turn(self.seed, tilt) });
         self.paint_upright(out);
         out.push(Prim::Unturn);
     }
 
     fn paint_upright(&self, out: &mut Vec<Prim>) {
         let s = self.style;
-        let (u, k) = (self.unit(), self.unit() * s.scale);
+        let k = self.unit() * s.scale;
         let outer = self.rect();
         let mut b = Geo { w: outer[2] - outer[0], h: outer[3] - outer[1], k, pad: s.padding * k, band: (s.band * k).max(0.0), rect: outer, r: 0.0 };
         let decors: Vec<&dyn skins::Decoration> = self.skin.decor.iter().copied().map(skins::of).collect();
@@ -114,16 +110,8 @@ impl NodeView<'_> {
             b.rect = d.rect(b.rect, &b);
         }
         let [x0, y0, x1, y1] = b.rect;
-        b.r = (s.radius * k).min((x1 - x0) / 2.0).min((y1 - y0) / 2.0).max(0.0);
+        b.r = sheet::radius(s, k, b.rect);
         let b = b;
-        let body = path::round_rect(x0, y0, x1, y1, b.r);
-
-        // 环境影在下、接触影在上：纸贴着桌面，不浮。
-        for sh in [&s.shadow2, &s.shadow].into_iter().filter(|sh| sh.color.0[3] > 0.0) {
-            let [r, g, bl, a] = sh.color.0;
-            let dy = sh.dy * u;
-            out.push(Prim::Shadow { rect: [x0, y0 + dy, x1, y1 + dy], radius: b.r, blur: sh.blur * u, color: [r, g, bl, a * s.opacity] });
-        }
         let mut p = Painter {
             out,
             k,
@@ -138,16 +126,12 @@ impl NodeView<'_> {
             dry: false,
         };
         let info = Info { content: self.content, kind_name: self.kind_name };
+        // 背卡垫在纸下面；纸（影、底、纸纹、纸边）和远看的纸、纸叠同一处画（sheet.rs）；栏目条、行号槽压在纸上。
         decors.iter().for_each(|d| d.under(&mut p, &b, s));
-        p.fill(&body, s.fill, s.fill_mode, self.misregister);
-        // 纸纹压在底色上、内容下：纸本身的纤维和明暗不匀，字和画都在它上面。
-        p.grain(&body, s.grain);
+        sheet::paint(&mut p, b.rect, s, s.fill, self.misregister, true);
         decors.iter().for_each(|d| d.inside(&mut p, &b, s, &info));
-        if s.edge.width > 0.0 {
-            p.line(&body, s.edge.color, s.edge.width * k, s.edge.dash.0, 0);
-        }
         if s.stroke.width > 0.0 {
-            p.line(&body, s.stroke.color, s.stroke.width * k, s.stroke.dash.0, 0);
+            p.line(&path::round_rect(x0, y0, x1, y1, b.r), s.stroke.color, s.stroke.width * k, s.stroke.dash.0, 0);
         }
         decors.iter().for_each(|d| d.over(&mut p, &b, s, &info));
         // 选中：印刷品的裁切线——每个角沿两条纸边的延长线各画一短笔，在纸外、离纸角 gap，两笔互不相交；平时长为 0，不画。

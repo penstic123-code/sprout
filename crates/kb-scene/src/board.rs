@@ -14,7 +14,7 @@ use std::{
 
 use kb_domain::{Id, RelationKind, RelationStatus, Snapshot, Status};
 use kb_motion::{Motion, ease::lerp};
-use kb_theme::{Lod, NodeStyle, Rgba, ShadowStyle, Theme};
+use kb_theme::{Lod, NodeStyle, Theme};
 
 use crate::{
     budget::{self, Candidate},
@@ -27,6 +27,7 @@ use crate::{
     hit, ink, lod,
     looks::{Looks, look},
     node::NodeView,
+    painter::Painter,
     paper,
     pencil::Pen,
     sheet,
@@ -256,6 +257,10 @@ impl Board {
         let fr = &theme.frame;
         // 卡片级标题在屏幕上多少像素（逻辑像素）：看得清的门槛（展开和纸形同一个数）。
         let title_px = |k: f64| sp.title as f64 * zoom * k;
+        // 纸的尺寸单位（样式单位 → 屏幕像素）：跟着缩放，但不小于"刚好看得清"那一点的值——远看的纸形、纸叠的纸边和影子
+        // 冻在换成纸形的那一刻，换级时纸不跳，远处也不会细到看不见（远看的纸形只按冻住的值画）。
+        let frozen = fr.readable / sp.title * dpr;
+        let unit_of = |k: f64| ((zoom * k) as f32 * dpr).max(frozen);
 
         // ── 第一步：挑出这一帧要画的（只和看得见的成正比）。
         let focus = ui.focus.map(|f| &f.at);
@@ -372,7 +377,7 @@ impl Board {
             let rect = to_rect(at, item.size);
             let space = item.frame.expect("展开的是框");
             let paper = &sp.papers[item.paper as usize];
-            let pv = Pivot { rect, name: &snap.nodes[&item.node].title, count: sp.spaces[space].children.len(), tint: tint_of(space), paper, opacity: p, dpr, seed: inst.id.seed() };
+            let pv = Pivot { rect, name: &snap.nodes[&item.node].title, count: sp.spaces[space].children.len(), tint: tint_of(space), paper, unit: unit_of(1.0), opacity: p, dpr, seed: inst.id.seed() };
             frame::open(&mut bodies, &pv, theme);
             frame::tab(&mut tabs, &pv, theme);
             rects.push((inst.id, rect));
@@ -398,7 +403,7 @@ impl Board {
                     continue;
                 }
                 let paper = &sp.papers[item.paper as usize];
-                let pv = Pivot { rect, name: &node.title, count: sp.spaces[space].children.len(), tint: tint_of(space), paper, opacity: p.alpha * fade, dpr, seed: inst.id.seed() };
+                let pv = Pivot { rect, name: &node.title, count: sp.spaces[space].children.len(), tint: tint_of(space), paper, unit: unit_of(p.k), opacity: p.alpha * fade, dpr, seed: inst.id.seed() };
                 frame::closed(if hovered == Some(inst.id) { &mut top } else { &mut items }, &mut tabs, &pv, theme);
                 if !faded {
                     rects.push((inst.id, rect));
@@ -407,13 +412,26 @@ impl Board {
                 continue;
             }
             // 字看不清：只画纸形，不合并样式。
-            let paper = &sp.papers[item.paper as usize];
             if title_px(p.k) < fr.readable as f64 {
-                let rect = to_rect(p.at, [paper.size[0] as f64 * p.k, paper.size[1] as f64 * p.k]);
+                let paper = &sp.papers[item.paper as usize];
+                let rect = to_rect(p.at, paper.size.map(|v| (v * paper.scale) as f64 * p.k));
                 if !overlaps(rect, screen) {
                     continue;
                 }
-                far(&mut items, rect, paper, item, sp, theme, (zoom * p.k) as f32 * dpr, dpr, p.alpha * fade);
+                let k = (zoom * p.k) as f32 * dpr;
+                far(&mut Painter {
+                    out: &mut items,
+                    k: frozen,
+                    dpr,
+                    pencil: &theme.pencil,
+                    seed: inst.id.seed(),
+                    opacity: p.alpha * fade,
+                    anchor: centre(rect),
+                    font: &theme.global.font,
+                    font_mono: &theme.global.font_mono,
+                    doodles: &theme.doodle,
+                    dry: false,
+                }, rect, paper, item, sp, theme, k);
                 if !faded {
                     rects.push((inst.id, rect));
                 }
@@ -423,9 +441,10 @@ impl Board {
             let eff = zoom * p.k;
             let lvl = p.lvl;
             let hover = hovered == Some(inst.id);
-            let (mut target, skin, _) = look(&mut looks, theme, lvl, basis, inst, node, [hover, ui.selected.contains(&inst.id), faded]);
+            let flags = [hover, ui.selected.contains(&inst.id), faded];
+            let (mut target, skin, _) = look(&mut looks, theme, lvl, basis, inst, node, flags);
             if lvl == Lod::Label {
-                same_paper(&mut target, paper);
+                same_paper(&mut target, &look(&mut looks, theme, Lod::Card, basis, inst, node, flags).0);
             }
             let center = view.to_screen(p.at).map(|v| v as f32);
             let mut nv = NodeView {
@@ -582,14 +601,14 @@ impl Board {
         // 折线的圆角和拐弯处的距离是世界单位，跟着缩放。
         let zf = zoom as f32;
         let (corner, stub) = (theme.edge.corner * zf * dpr, theme.edge.stub * zf * dpr);
-        let (curve, open) = (theme.edge.curve, theme.edge.arrow_open);
+        let curve = theme.edge.curve;
         for i in keep {
             let (r, a, b, style) = &shown[i];
             let rel = &snap.relations[*r];
             let seed = rel.from.seed() ^ rel.to.seed().rotate_left(17);
             // 树形结构（包含、空间父子）仍走折线，其余稀疏的关系是手画弧线。
             let curve = if rel.kind.is_structure() { 0.0 } else { curve };
-            let path = edge::paint(&mut lines, a, b, style, &theme.pencil, zf, dpr, seed, Route { corner, stub, curve, open });
+            let path = edge::paint(&mut lines, a, b, style, &theme.pencil, zf, dpr, seed, Route { corner, stub, curve });
             if let (Some(path), RelationStatus::Suggested, RelationKind::Semantic(ty)) = (path, rel.status, &rel.kind) {
                 suggestions.push(Suggestion { from: rel.from, to: rel.to, ty: ty.clone(), path });
             }
@@ -624,27 +643,35 @@ impl Board {
     }
 }
 
-/// 标签级是同一张纸：纸本身（大小、纸色、圆角、纸边、接触影、纸纹、歪斜）取这张卡在卡片级的样子，
-/// 纸上的字和状态（悬停、选中的环境影、上浮、裁切线）按 [node.label]。换级时纸不变，只是字在变（kb-motion 过渡）。
+/// 标签级是同一张纸：纸本身（大小、比例、纸色、圆角、纸边、两层影、纸纹、歪斜）取这张卡在卡片级、同样状态下的样子
+/// （悬停、选中时纸边和影子的变化也跟着），纸上的字按 [node.label]。换级时纸不变，只是字在变（kb-motion 过渡）。
 fn same_paper(t: &mut NodeStyle, card: &NodeStyle) {
-    (t.size, t.radius, t.fill, t.fill_mode, t.grain, t.edge, t.shadow, t.tilt) = (card.size, card.radius, card.fill, card.fill_mode, card.grain, card.edge, card.shadow, card.tilt);
+    (t.size, t.scale, t.radius, t.fill, t.fill_mode, t.grain, t.edge, t.shadow, t.shadow2, t.tilt) =
+        (card.size, card.scale, card.radius, card.fill, card.fill_mode, card.grain, card.edge, card.shadow, card.shadow2, card.tilt);
 }
 
-/// 远看的纸形：同一张纸，纸边和接触影按屏幕像素（unit = dpr），不铺纸纹、不要环境影（这么小看不出，只会糊成一圈）；
-/// 标签级标题折出的每一行画成一条淡墨条，长短和那行字一样——远看是写着字的纸，不是色块。k：世界单位到屏幕像素。
+/// 远看的纸形：同一张纸（sheet.rs），尺寸单位是画笔的 k——冻在换成纸形那一刻的值，纸边、两层影、歪斜和刚才的标签级接得上；
+/// 不铺纸纹（这么远看不出，省一层贴图）。标签级标题折出的每一行画成一条淡墨条，长短和那行字一样——
+/// 远看是写着字的纸，不是色块。k：这张纸此刻的世界单位到屏幕像素（纸的大小、墨条跟着它）。
 #[allow(clippy::too_many_arguments)]
-fn far(out: &mut Vec<Prim>, rect: Rect, paper: &NodeStyle, item: &Item, sp: &Spaces, theme: &Theme, k: f32, dpr: f32, opacity: f32) {
-    let bare = NodeStyle { grain: Rgba::default(), shadow2: ShadowStyle::default(), ..*paper };
-    sheet::paint(out, rect, &bare, paper.fill, &theme.pencil, dpr, opacity, 0);
+fn far(p: &mut Painter, rect: Rect, paper: &NodeStyle, item: &Item, sp: &Spaces, theme: &Theme, k: f32) {
+    let tilt = paper.tilt != 0.0;
+    if tilt {
+        p.out.push(Prim::Turn { center: centre(rect), angle: sheet::turn(p.seed, paper.tilt) });
+    }
+    sheet::paint(p, rect, paper, paper.fill, [0.0, 0.0], false);
     let (label, [ink, thick]) = (&sp.label, theme.lod.greek);
     let t = &label.title;
     let [r, g, b, a] = t.color.0;
-    let color = [r, g, b, a * t.opacity * ink * opacity];
+    let color = [r, g, b, a * t.opacity * ink * p.opacity];
     let (line, h) = (t.size * t.line_height * k, t.size * thick * k);
     let (x, y) = (rect[0] + label.padding * k, rect[1] + label.padding * k + (line - h) / 2.0);
     for (i, w) in item.greek.iter().enumerate() {
         let top = y + line * i as f32;
-        out.push(Prim::Fill { rect: [x, top, x + w * k, top + h], radius: 0.0, color });
+        p.out.push(Prim::Fill { rect: [x, top, x + w * k, top + h], radius: 0.0, color });
+    }
+    if tilt {
+        p.out.push(Prim::Unturn);
     }
 }
 

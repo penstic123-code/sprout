@@ -43,6 +43,11 @@ impl<'a> Shooter<'a> {
         v
     }
 
+    /// 位图从 root 读（src 相对它）；不设就只有占位。
+    pub fn images(&mut self, root: std::path::PathBuf) {
+        self.renderer.set_images(root, || {});
+    }
+
     /// 画一帧存盘，用给定的快照（不是 self.snap）：P6 截图要在演示库上改出草稿、确认的混合。
     pub fn shoot_with(&mut self, name: &str, snap: &Arc<Snapshot>, theme: &Theme, steps: &[(Viewport, Ui, f64)]) {
         let mut board = Board::new(theme, steps[0].0.zoom, crate::vault::default_space());
@@ -65,6 +70,10 @@ impl<'a> Shooter<'a> {
         let tex = readback::target(&self.device, w, h, wgpu::TextureFormat::Rgba8Unorm);
         let target = tex.create_view(&Default::default());
         self.renderer.render(&self.device, &self.queue, list, &target, [w, h]);
+        // 位图在后台解：截图不能停在占位上，等解完再画一遍。
+        if self.renderer.wait_images() {
+            self.renderer.render(&self.device, &self.queue, list, &target, [w, h]);
+        }
         let px = readback::read(&self.device, &self.queue, &tex);
         readback::save_png(&self.dir.join(format!("{name}.png")), w, h, &px);
         println!("{name}");
@@ -78,13 +87,17 @@ pub fn plain(cursor: Option<[f32; 2]>) -> Ui<'static> {
 }
 
 /// engine：开着知识库时有（聊天栏的截图要真的跑一轮假模型，会写进这个知识库，所以截图用临时知识库）。
-pub fn run(feed: &Arc<Feed>, files: &Files, dir: &Path) {
+/// folder：知识库文件夹，卡片上的图从这里读（假数据时没有）。
+pub fn run(feed: &Arc<Feed>, folder: Option<std::path::PathBuf>, files: &Files, dir: &Path) {
     let theme = files.load().expect("主题有错");
     let first = feed.load_full();
     let snap: &Arc<Snapshot> = &first;
     let (device, queue) = device::headless();
     let renderer = Renderer::new(&device);
     let mut s = Shooter { device, queue, renderer, snap, dir };
+    if let Some(f) = folder {
+        s.images(f);
+    }
 
     for size in SIZES {
         for zoom in ZOOMS {
@@ -200,7 +213,7 @@ pub fn map(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
 }
 
 /// 当前空间 here 里看：给了 at（路上的下一个框）就看它，否则看内容的中心。
-fn local_view(snap: &Snapshot, here: Option<Id>, at: Option<Id>, (w, h, dpr): (u32, u32, f64), zoom: f64) -> Viewport {
+pub fn local_view(snap: &Snapshot, here: Option<Id>, at: Option<Id>, (w, h, dpr): (u32, u32, f64), zoom: f64) -> Viewport {
     let mut v = Viewport { pan: [0.0, 0.0], zoom, dpr, size: [w as f64, h as f64] };
     let kids: Vec<[f64; 2]> = snap.instances.iter().filter(|i| i.parent == here).map(|i| i.pos).collect();
     let n = kids.len().max(1) as f64;
@@ -210,7 +223,7 @@ fn local_view(snap: &Snapshot, here: Option<Id>, at: Option<Id>, (w, h, dpr): (u
 }
 
 /// 在当前空间 here 里画一串（视口、时间），存最后一帧。
-fn shoot_in(s: &mut Shooter, name: &str, theme: &Theme, space: kb_scene::space::Config, here: Option<Id>, steps: &[(Viewport, f64)]) {
+pub fn shoot_in(s: &mut Shooter, name: &str, theme: &Theme, space: kb_scene::space::Config, here: Option<Id>, steps: &[(Viewport, f64)]) {
     let mut board = Board::new(theme, steps[0].0.zoom, space);
     board.set_space(here);
     let mut list = None;
