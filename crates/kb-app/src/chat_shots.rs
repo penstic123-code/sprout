@@ -50,7 +50,7 @@ pub fn run(s: &mut Shooter, theme: &Theme) {
 
     // 每日整理：放几张草稿，跑一次整理（没有密钥时用的假整理模型），"整理"会话进会话列表，打开能看到摘要。
     crate::demo::drafts(&engine, &["随手记一", "随手记二", "随手记三"]);
-    kb_ai::organize(engine.clone(), Arc::from(providers::make("fake-organize", &settings).expect("整理假模型")), &settings).expect("整理");
+    kb_ai::organize(engine.clone(), Arc::from(providers::make("fake-organize", &settings).expect("整理假模型")), &settings, &std::sync::atomic::AtomicBool::new(false)).expect("整理");
     let sessions = engine.store().sessions().expect("会话");
     let organized = sessions.iter().find(|s| s.title == kb_ai::SESSION_TITLE).cloned().expect("整理会话");
     let messages = engine.store().messages(organized.id).expect("消息");

@@ -31,7 +31,7 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
     let mut fields = Fields::default();
     pane.hits.clear();
 
-    let ChatPane { entries, session, sessions, turn, draft, folded, settings, history, ai, status, measure, latest, links, .. } = pane;
+    let ChatPane { entries, session, sessions, turn, draft, folded, settings, history, ai, status, measure, latest, links, draft_rows, .. } = pane;
     let busy = turn.is_some();
     let shell = ui.sidebar(id("side"), side, *folded, |ui, r| {
         let pad = chat.padding * d;
@@ -60,16 +60,20 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
         let input = part("input");
         let send = ui.size("chat_send");
         let ih = input.size[1] * d;
-        let frame = [r[0] + pad, r[3] - pad - ih, r[2] - pad, r[3] - pad];
+        // 框随行数向上长，到主题给的最多行数为止；发送钮留在最下面一行。
+        let line = part("input").title.size * part("input").title.line_height * d;
+        let rows = (*draft_rows).clamp(1, (part("input_draft").title.max_lines as u32).max(1));
+        let frame = [r[0] + pad, r[3] - pad - ih - (rows - 1) as f32 * line, r[2] - pad, r[3] - pad];
         ui.surface(id("input"), frame, "input");
         let inset = (ih - send[1]) / 2.0;
         let sx = frame[2] - inset - send[0];
-        let sbtn = [sx, frame[1] + inset, frame[2] - inset, frame[3] - inset];
+        let sbtn = [sx, frame[3] - ih + inset, frame[2] - inset, frame[3] - inset];
         let (icon, disabled) = if busy { (Icon::Stop, false) } else { (Icon::ArrowUp, draft.trim().is_empty()) };
         ui.icon_button_as(id("send"), sbtn, icon, "chat_send", Flags { selected: false, disabled });
-        let text = [frame[0] + input.padding * d, frame[1], sx - inset, frame[3]];
+        let top = frame[1] + (ih - line) / 2.0;
+        let text = [frame[0] + input.padding * d, top, sx - inset, top + rows as f32 * line];
         if draft.is_empty() {
-            ui.label(text, if busy { "" } else { "继续问…" }, "input_hint");
+            ui.label([text[0], frame[3] - ih, text[2], frame[3]], if busy { "" } else { "继续问…" }, "input_hint");
         }
         fields.draft = Some(text);
 

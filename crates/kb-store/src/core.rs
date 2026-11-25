@@ -39,7 +39,6 @@ pub struct Core {
     /// 笔记的文件、标题，和双链解析（重名不自动猜，见 names.rs）。
     names: Names,
     /// 撤销收编时还原出来的原文的哈希：scan 看到它们不再收编一遍（只在本次运行里有效）。
-    declined: HashSet<u64>,
     published: Arc<Feed>,
     settings: Settings,
     recovery: Option<Recovery>,
@@ -66,7 +65,6 @@ impl Core {
             rev,
             snap: Snapshot::default(),
             names: Names::default(),
-            declined: HashSet::new(),
             published: Arc::new(Feed::new(Snapshot::default())),
             settings: Settings::load(vault)?,
             recovery,
@@ -253,7 +251,7 @@ impl Core {
             match after {
                 Some(note) => {
                     let id = note.node.id;
-                    let target = filename::pick(&self.notes, id, &note.node.title);
+                    let target = filename::pick(&self.notes, id, &note.node.title, |t| self.is_declined(t));
                     // 磁盘上已经是这篇（外部修改：文件本来就是用户写的）就不动，免得改掉用户的排版。
                     let on_disk = fs::read_to_string(&target).ok().filter(|t| md::parse(t, &stem(&target)).is_ok_and(|n| n == *note));
                     let text = match on_disk {
@@ -276,7 +274,7 @@ impl Core {
                         match original {
                             Some(text) => {
                                 write_atomic(&old.path, &text)?;
-                                self.declined.insert(names::hash(&text));
+                                self.decline(&text)?;
                             }
                             None => {
                                 let _ = fs::remove_file(old.path);

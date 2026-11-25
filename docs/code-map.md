@@ -12,7 +12,7 @@ AI 后端（chat-ai.md、extending.md）：模型接入注册表、会话循环�
 |---|---|---|
 | `src/event.rs` | 56 | 会话事件：界面和命令行都只读这个流。出错、取消、超时、断网、密钥错误也是事件（状态），不 panic、不卡住调用方。 |
 | `src/lib.rs` | 25 | AI 后端（chat-ai.md、extending.md）：模型接入注册表、会话循环、由命令注册表生成的工具定义、`embed`、密钥存取。 |
-| `src/organize.rs` | 109 | 每日整理（chat-ai.md、design/organize.md）：没有界面的会话，同一个 provider、同一套工具，换一份系统提示。 |
+| `src/organize.rs` | 110 | 每日整理（chat-ai.md、design/organize.md）：没有界面的会话，同一个 provider、同一套工具，换一份系统提示。 |
 | `src/organize_agenda.rs` | 135 | 整理第二步的材料（design/organize.md：连接之后是去重、过时、主题）：代码挑候选，AI 只做判断。 |
 | `src/organize_due.rs` | 41 | 今天该不该整理：纯函数 + 上次整理的日期记在库里（`.kb/organize-last`，一个整数：从 1970-01-01 起的第几天）。 |
 | `src/provider.rs` | 69 | 模型接入的形状（extending.md `ModelProvider`）：一轮请求进，事件流出。 |
@@ -38,12 +38,12 @@ Knowledge Engine 程序入口。
 | `src/ai.rs` | 148 | AI 接在命令线程上（ops.rs 调用）：读设置、取密钥、造模型接入和会话循环；读最近的会话； |
 | `src/bench.rs` | 59 | 离屏基准（`kb-app --fake --bench`）：不开窗口，选中 500 张卡一路拖动，量每帧的时间。 |
 | `src/board_bar.rs` | 127 | 白板右上角的工具条（kb-ui 画）：搜索框和聚焦按钮；聚焦时下面多一行：返回、层数、关系筛选。 |
-| `src/chat/input.rs` | 35 | egui 输入框：聊天栏的消息草稿、API 密钥。框由 kb-ui 按主题 [ui.input] 画好了， |
+| `src/chat/input.rs` | 50 | egui 输入框：聊天栏的消息草稿、API 密钥。框由 kb-ui 按主题 [ui.input] 画好了， |
 | `src/chat/links.rs` | 65 | 标题自动链接在聊天栏的接线：从快照建匹配规则（标题集合没变就不重建），给 kb-ui 当 `Links`， |
-| `src/chat/mod.rs` | 230 | 聊天栏的状态和一帧的流程：取流式事件（不阻塞）→ kb-ui 画（view.rs）→ egui 输入框（input.rs）→ 点了什么变成请求。 |
+| `src/chat/mod.rs` | 235 | 聊天栏的状态和一帧的流程：取流式事件（不阻塞）→ kb-ui 画（view.rs）→ egui 输入框（input.rs）→ 点了什么变成请求。 |
 | `src/chat/model.rs` | 72 | 聊天栏显示什么：存着的消息和流式事件都变成同一种条目（用户的话、AI 的文字、工具调用一行、嵌入的白板、状态一行）。 |
 | `src/chat/preview.rs` | 151 | 消息里嵌的白板预览：同一个 kb-scene 换一个视口，把那块区域画进预览卡的大小里。 |
-| `src/chat/view.rs` | 183 | 聊天栏怎么摆（用 kb-ui 画）：顶上一行（会话标题、状态标记、新对话 / 设置 / 收起），中间消息列表， |
+| `src/chat/view.rs` | 187 | 聊天栏怎么摆（用 kb-ui 画）：顶上一行（会话标题、状态标记、新对话 / 设置 / 收起），中间消息列表， |
 | `src/chat_shots.rs` | 126 | 聊天栏的离屏截图（shots.rs 调用）：真的跑一轮假模型（走 kb-ai 的会话循环、命令层、写库）， |
 | `src/demo.rs` | 172 | 第一次打开空知识库时写进一套演示笔记（assets/demo/notes.txt，格式见文件开头）。 |
 | `src/edge_bar.rs` | 67 | 建议关系线上的悬停按钮（kb-ui 画）：鼠标停在一条建议线上，线的中点出一块小底，里面确认、拒绝两个图标。 |
@@ -54,10 +54,11 @@ Knowledge Engine 程序入口。
 | `src/ink_bar.rs` | 64 | 白板底部居中的一排工具（kb-ui 画）：新建卡片，隔一点，再是手绘工具：选择、画笔、荧光笔、橡皮擦、套索。 |
 | `src/interact.rs` | 135 | 画布上的鼠标手势：单击选中、Shift 多选、拖动卡片、空白处框选、双击。 |
 | `src/link_shots.rs` | 35 | 标题自动链接的离屏截图（`kb-app --link-shots <目录>`）：聊天里 AI 和用户的话提到了库里卡片的标题（有的是别名）， |
-| `src/main.rs` | 119 | Knowledge Engine 程序入口。 |
+| `src/main.rs` | 120 | Knowledge Engine 程序入口。 |
 | `src/measure.rs` | 12 | kb-ui 量字宽的接口接到 kb-render 的 Measurer 上：量的和画的是同一套排版。 |
-| `src/ops.rs` | 303 | 界面发出的写入：一个命令线程执行（UI 线程不写盘、不等写入，architecture.md 第 3 节）。 |
-| `src/organize_timer.rs` | 50 | 每日整理的定时器（chat-ai.md「每日整理」）：一个后台线程，每隔一会儿看一眼 settings 的 `[organize] time`， |
+| `src/ops.rs` | 315 | 界面发出的写入：一个命令线程执行（UI 线程不写盘、不等写入，architecture.md 第 3 节）。 |
+| `src/organize_timer.rs` | 54 | 每日整理的定时器（chat-ai.md「每日整理」）：一个后台线程，每隔一会儿看一眼 settings 的 `[organize] time`， |
+| `src/os_motion.rs` | 21 | 系统"减少动态效果"开关：Windows 的"显示动画"设置（设置 > 辅助功能 > 视觉效果 > 动画效果）。 |
 | `src/p5b_shots.rs` | 100 | P5 包 ②③ 的离屏截图（`kb-app --p5b-shots <目录>`）：白板上的进度组件（七种风格）、聊天里的进度卡、 |
 | `src/p6_shots.rs` | 107 | P6 的离屏截图（`kb-app --p6-shots <目录>`）：连线样式（七种风格）、预算超出时的聚合线、 |
 | `src/p7b_shots.rs` | 83 | P7b ① 的离屏截图（`kb-app --p7b-shots <目录>`）：建议关系的淡虚线（七种风格）、悬停在建议线上出的确认 / 拒绝按钮、 |
@@ -74,7 +75,7 @@ Knowledge Engine 程序入口。
 | `src/ui_shots.rs` | 51 | 白板外观大修的离屏截图（`kb-app <临时库> --ui-shots <目录>`）：对准"英语写作"那棵树， |
 | `src/vault.rs` | 45 | 打开知识库：命令行给的文件夹，或默认的演示知识库；空的就写进演示笔记。 |
 | `src/wall.rs` | 82 | "功能 × 皮肤"矩阵的假数据：行 = 功能，列 = 皮肤，每格一张卡，实例覆盖换成这一列的皮肤。 |
-| `src/window.rs` | 619 | 窗口和事件：滚轮以鼠标为中心缩放，右键 / 中键拖动平移，左键手势交给 interact（选中、拖动、框选、双击）， |
+| `src/window.rs` | 625 | 窗口和事件：滚轮以鼠标为中心缩放，右键 / 中键拖动平移，左键手势交给 interact（选中、拖动、框选、双击）， |
 
 ## kb-cli
 
@@ -338,12 +339,12 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `examples/kill_drill.rs` | 210 | 强杀演练（P8 包 ②）：反复让子进程对同一个库连续写（建、改、移、连、删、撤销）， |
 | `src/board_state.rs` | 40 | 组件和笔迹在 SQLite 里的读写（design/data.md 3.3 `component`、`stroke` 表）。 |
 | `src/chat_state.rs` | 79 | 会话、消息、内容块在 SQLite 里的读写（chat-ai.md）。和笔记不同，它们只存在库里，没有 Markdown。 |
-| `src/core.rs` | 415 | 写入核心（design/commands.md）：独占 SQLite 写连接和 Markdown 写入，单线程使用。 |
-| `src/core/external.rs` | 116 | 外部修改（commands.md 4.2 末段）：用户在别的编辑器里改、建、删、改名了 notes/ 下的文件。 |
+| `src/core.rs` | 413 | 写入核心（design/commands.md）：独占 SQLite 写连接和 Markdown 写入，单线程使用。 |
+| `src/core/external.rs` | 126 | 外部修改（commands.md 4.2 末段）：用户在别的编辑器里改、建、删、改名了 notes/ 下的文件。 |
 | `src/embedding.rs` | 43 | 向量表 embedding：每个块一行，向量存成小端 f32 的 blob。派生表：丢了从笔记重算。 |
 | `src/err.rs` | 9 | （缺说明） |
 | `src/feed.rs` | 36 | 快照的发布处（plan.md 4.3）：最新快照放在 ArcSwap 里，读的人不等锁； |
-| `src/filename.rs` | 28 | 笔记文件名 = 标题（plan.md 3.2）：换掉不能用的字符，重名加后缀。 |
+| `src/filename.rs` | 29 | 笔记文件名 = 标题（plan.md 3.2）：换掉不能用的字符，重名加后缀。 |
 | `src/index.rs` | 97 | 从笔记解析出的索引：node_index、edge_index、fts。可清空重建。 |
 | `src/lib.rs` | 27 | Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（plan.md 2.1）。 |
 | `src/maintain.rs` | 47 | 定期维护：操作日志归档、WAL checkpoint、关库前的 VACUUM。都由写入线程在空闲时调用， |
@@ -352,7 +353,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/names.rs` | 86 | 笔记的名字簿：id、文件路径、标题互相查，以及双链 `[[x]]` 指向谁。 |
 | `src/op_log.rs` | 110 | `op_log` 表的读写：操作日志（plan.md 3.3、4.2）。 |
 | `src/recover.rs` | 71 | 打开数据库：文件坏了或丢了就从 Markdown 重建（design/data.md「损坏和丢失」）。 |
-| `src/schema.rs` | 66 | SQLite 表（design/data.md）。新表只是一句 CREATE。 |
+| `src/schema.rs` | 68 | SQLite 表（design/data.md）。新表只是一句 CREATE。 |
 | `src/settings.rs` | 29 | 存储层设置：默认值在 `assets/store/defaults.toml`，知识库文件夹里的 `settings.toml` 的 `[store]` 逐项覆盖（kb-settings）。 |
 | `src/sql_state.rs` | 54 | 实例和区域在 SQLite 里的读写（plan.md 3.3）。笔记不在这里：它们的唯一存放处是 Markdown 文件。 |
 | `src/vault.rs` | 196 | 对外的存储：一个写入线程 + 一条只读连接 + 快照（architecture.md 第 3 节）。 |
@@ -360,7 +361,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `tests/archive.rs` | 47 | 操作日志归档和中文全文检索。 |
 | `tests/common/mod.rs` | 58 | （缺说明） |
 | `tests/crash.rs` | 66 | 崩溃恢复（plan.md 第 10 节）：在写入流程的每一步之间中断，重启后 pending 操作被重做， |
-| `tests/external.rs` | 96 | 外部修改（commands.md 4.2）：别的编辑器改、改名、删文件，软件跟上，进操作日志，自己的写入被忽略。 |
+| `tests/external.rs` | 107 | 外部修改（commands.md 4.2）：别的编辑器改、改名、删文件，软件跟上，进操作日志，自己的写入被忽略。 |
 | `tests/recover.rs` | 76 | 数据库损坏或丢失：打开时识别、坏文件改名留着、从 Markdown 重建，并告诉调用方丢了什么。 |
 | `tests/replay.rs` | 143 | 历史回放（design/data.md 3.4）：倒放后的白板必须和当时记下的逐项相等；100 条操作、2000 节点半秒内算出。 |
 | `tests/roundtrip.rs` | 92 | 数据往返（plan.md 第 10 节）：写入 → 清空索引 → 重建 → 逐项相等；Markdown 写出再读入，字节不变。 |

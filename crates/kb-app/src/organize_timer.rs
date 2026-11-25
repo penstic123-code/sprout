@@ -6,8 +6,8 @@
 
 use std::{
     path::PathBuf,
-    sync::{Arc, Weak, mpsc::Sender},
-    thread,
+    sync::{Arc, Weak, atomic::{AtomicBool, Ordering}, mpsc::Sender},
+    thread::{self, JoinHandle},
     time::Duration,
 };
 
@@ -20,22 +20,26 @@ use crate::{ai::make_provider, ops::Request};
 /// 多久看一次钟。
 const TICK: Duration = Duration::from_secs(30);
 
-pub fn spawn(engine: Weak<Engine>, vault: PathBuf, tx: Sender<Request>) {
+/// `cancel`：关窗口时置位，正在跑的整理在当前一步停下；调用方再 `unpark` 返回的线程，等待中的它马上醒来退出。
+pub fn spawn(engine: Weak<Engine>, vault: PathBuf, tx: Sender<Request>, cancel: Arc<AtomicBool>) -> JoinHandle<()> {
     thread::spawn(move || loop {
         let Some(engine) = engine.upgrade() else { return }; // 知识库已经关了
-        let done = tick(&engine, &vault);
+        let done = tick(&engine, &vault, &cancel);
         drop(engine);
         if let Some(ops) = done {
             if tx.send(Request::Organized(ops)).is_err() {
                 return; // 界面已经关了
             }
         }
-        thread::sleep(TICK);
-    });
+        thread::park_timeout(TICK);
+        if cancel.load(Ordering::Relaxed) {
+            return;
+        }
+    })
 }
 
 /// 到点就整理一次，返回整轮改动的操作 id；没到点或失败返回 None。
-fn tick(engine: &Arc<Engine>, vault: &std::path::Path) -> Option<Vec<String>> {
+fn tick(engine: &Arc<Engine>, vault: &std::path::Path, cancel: &AtomicBool) -> Option<Vec<String>> {
     let settings = Settings::load(Some(vault)).inspect_err(|e| eprintln!("整理读不了设置：{e}")).ok()?;
     let now = Local::now();
     let today = i64::from(now.date_naive().num_days_from_ce());
@@ -46,5 +50,5 @@ fn tick(engine: &Arc<Engine>, vault: &std::path::Path) -> Option<Vec<String>> {
     kb_ai::mark_run(vault, today).inspect_err(|e| eprintln!("记不下整理日期：{e}")).ok()?;
     let has_key = secret::get().ok().flatten().is_some();
     let (provider, _) = make_provider(&settings, has_key, true).inspect_err(|e| eprintln!("整理造不出模型：{e}")).ok()?;
-    kb_ai::organize(engine.clone(), provider, &settings).inspect_err(|e| eprintln!("整理失败：{e}")).ok().map(|r| r.ops)
+    kb_ai::organize(engine.clone(), provider, &settings, cancel).inspect_err(|e| eprintln!("整理失败：{e}")).ok().map(|r| r.ops)
 }

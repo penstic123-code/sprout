@@ -63,7 +63,8 @@ fn count(engine: &Engine, ops: &[String]) -> (usize, usize) {
 }
 
 /// 跑一次整理，阻塞到模型说完。两步都没有材料就不请模型，只在会话里记一句。
-pub fn organize(engine: Arc<Engine>, provider: Arc<dyn ModelProvider>, settings: &Settings) -> Result<OrganizeReport, String> {
+/// `cancel` 置位（关窗口）就在当前这一步停下，不再开下一步；已写的改动都在操作日志里，照常返回。
+pub fn organize(engine: Arc<Engine>, provider: Arc<dyn ModelProvider>, settings: &Settings, cancel: &AtomicBool) -> Result<OrganizeReport, String> {
     let s = &settings.organize;
     let mut ai = settings.ai.clone();
     ai.max_tool_calls = s.max_tool_calls;
@@ -78,7 +79,7 @@ pub fn organize(engine: Arc<Engine>, provider: Arc<dyn ModelProvider>, settings:
 
     let mut ops = Vec::new();
     let step = |text: &str, ops: &mut Vec<String>| {
-        chat.run(session, None, text, &AtomicBool::new(false), &mut |e| {
+        chat.run(session, None, text, cancel, &mut |e| {
             if let SessionEvent::Action(done) = e {
                 ops.extend(done);
             }

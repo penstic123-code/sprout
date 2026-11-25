@@ -49,6 +49,8 @@ pub struct ChatPane {
     pub focus_draft: bool,
     /// 标题自动链接：匹配规则和点开的预览。
     pub links: links::Links,
+    /// 草稿框里现在有几行（egui 排完版才知道，view.rs 下一帧按它留框高）。
+    pub draft_rows: u32,
 }
 
 /// 一帧里点出来的、要窗口去做的事。
@@ -141,7 +143,10 @@ impl ChatPane {
     /// egui 输入框；返回是否按了回车要发送。
     pub fn fields(&mut self, ctx: &egui::Context, f: &Fields, theme: &Theme, dpr: f32) -> bool {
         let focus = std::mem::take(&mut self.focus_draft);
-        let send = f.draft.is_some_and(|r| input::draft(ctx, &mut self.draft, r, theme, dpr, focus));
+        let mut send = false;
+        if let Some(r) = f.draft {
+            (send, self.draft_rows) = input::draft(ctx, &mut self.draft, r, theme, dpr, focus);
+        }
         if let Some(r) = f.key {
             input::key(ctx, &mut self.key_draft, r, theme, dpr, self.ai.key_tail.as_deref());
         }
