@@ -22,6 +22,7 @@ Knowledge Engine：左边 AI 聊天，右边空间白板知识库。读者：AI 
 | 嵌套空间和枢纽 | [design/space.md](design/space.md)；施工方案 [design/space-build.md](design/space-build.md) |
 | 侧边导航和编辑页 | [design/editor.md](design/editor.md) |
 | 闪卡复习：记忆曲线、复习记录、写回进度 | [design/recall.md](design/recall.md) |
+| 阅读和摘录：PDF、EPUB 阅读页，摘录卡的出处和回跳，书的正文进检索 | [design/reading.md](design/reading.md) |
 | 机械规则脚本（依赖方向、文档检查、代码地图、性能门槛、打包） | `scripts/`（用法写在各脚本文件头）；规则入口见根目录 `CLAUDE.md` |
 | 网页实验室（调外观、看枢纽数据）：`node lab/serve.mjs` | `lab/`；和 Rust 共用 `assets/theme/` 的主题文件 |
 | 已定但还没施工的架构（kb-text、Markdown 块模型） | [architecture.md](architecture.md) 第 6 节 |
