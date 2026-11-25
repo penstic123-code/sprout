@@ -259,7 +259,7 @@ impl Chat {
     fn hold(&self, name: &str, args: Value, ctx: &Ctx) -> Result<String, String> {
         let out = self.engine.preview(name, args.clone(), ctx).map_err(|e| e.to_string())?;
         let label = out["summary"].as_str().unwrap_or(name).to_string();
-        let block = Block::Proposal { tool: name.into(), input: args.to_string(), label: label.clone(), accepted: false };
+        let block = Block::Proposal { tool: name.into(), input: args.to_string(), label: label.clone(), accepted: false, declined: false };
         let mut held = self.held.lock().expect("待确认表锁坏了");
         if !held.contains(&block) {
             held.push(block);

@@ -101,7 +101,7 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
                 Entry::Faint(t) => ChatItem::Faint(t),
                 Entry::Canvas { rev, .. } => ChatItem::Canvas { mark: l, stale: *rev < snap.rev, latest: latest.contains(&i) },
                 Entry::Component { kind, .. } => ChatItem::Component { height: theme.component_style(kind, "").size[1] },
-                Entry::Proposal { label, accepted, .. } => ChatItem::Proposal { text: label, done: *accepted },
+                Entry::Proposal { label, accepted, declined, .. } => ChatItem::Proposal { text: label, done: *accepted || *declined },
             })
             .collect();
         // 预览面板先摆：它在最上层，点它时不该落到下面的链接上。

@@ -32,6 +32,7 @@ use crate::{
     camera::Camera,
     crumbs::Crumbs,
     edge_bar::{self, EdgeBar},
+    proposal_bar::{self, ProposalBar},
     chat::{ChatPane, Intent},
     edit::{self, Edit},
     ink_bar::{self, InkBar},
@@ -86,7 +87,7 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
         )
     });
     let close_at = close_after.map(|s| Instant::now() + Duration::from_secs_f64(s));
-    let mut app = App { feed, snap, files, theme, space, proxy, close_at, ops, pending: 0, settle: None, live: None, pane: ChatPane { links, ..ChatPane::default() }, bar: Bar::default(), crumbs: Crumbs::default(), spot_space: None, edges: EdgeBar::default(), ink: InkBar::default(), sketch: Sketcher::default() };
+    let mut app = App { feed, snap, files, theme, space, proxy, close_at, ops, pending: 0, settle: None, live: None, pane: ChatPane { links, ..ChatPane::default() }, bar: Bar::default(), crumbs: Crumbs::default(), spot_space: None, edges: EdgeBar::default(), props: ProposalBar::default(), ink: InkBar::default(), sketch: Sketcher::default() };
     app.bar.notice = notice.map(|n| (n, Instant::now()));
     // 打开时读最近的会话、准备 AI（命令线程上做）。
     app.send(Request::Open(None));
@@ -118,6 +119,7 @@ struct App {
     spot_space: Option<Id>,
     /// 建议关系线上的悬停按钮。
     edges: EdgeBar,
+    props: ProposalBar,
     /// 左下角的手绘工具和正在画的一笔。
     ink: InkBar,
     sketch: Sketcher,
@@ -235,7 +237,7 @@ impl ApplicationHandler<Changed> for App {
         let typing = l.egui.ctx().egui_wants_keyboard_input();
         l.uin.on_event(&event, l.view.dpr as f32, typing, l.shift);
         // 鼠标在聊天栏或工具条上：按下、滚轮、悬停都不给白板。
-        let on_chat = l.cursor.is_some_and(|p| self.pane.over(p) || self.bar.over(p) || self.crumbs.over(p) || self.edges.over(p) || self.ink.over(p));
+        let on_chat = l.cursor.is_some_and(|p| self.pane.over(p) || self.bar.over(p) || self.crumbs.over(p) || self.edges.over(p) || self.props.over(p) || self.ink.over(p));
         match event {
             WindowEvent::CloseRequested => el.exit(),
             WindowEvent::Resized(s) => {
@@ -618,9 +620,10 @@ impl App {
             let bar = &mut self.bar;
             let free = l.cursor.filter(|p| !l.gesture.busy() && !pane.over(*p) && !bar.over(*p)).map(|p| p.map(|v| v as f32));
             // 鼠标在建议线的按钮上：白板不算悬停（按钮下面可能压着别的卡）。
-            let cursor = free.filter(|p| !self.edges.over([p[0] as f64, p[1] as f64]));
+            let cursor = free.filter(|p| !self.edges.over([p[0] as f64, p[1] as f64]) && !self.props.over([p[0] as f64, p[1] as f64]));
             // 拖动预览：祖先也选中的卡跟着框走，不再自己加一次位移（和松手时 ops::lifted 同一份规则）。
             let lifting = l.gesture.drag_offset(&l.view).map(|d| (l.shown.as_ref().map_or_else(|| l.gesture.selected.clone(), |c| crate::ops::lifted(&c.snap, &l.gesture.selected)), d));
+            let proposals = pane.proposed();
             let ui = Ui {
                 cursor,
                 selected: &l.gesture.selected,
@@ -632,6 +635,7 @@ impl App {
                 editing: l.editing.as_ref().map(|e| e.inst),
                 focus: bar.spot.view(),
                 sketch: self.sketch.live.as_ref(),
+                proposals: &proposals,
             };
             l.board.set_reduced_motion(reduced);
             let frame = l.board.frame(&self.snap, &l.view, &self.theme, &ui, now);
@@ -679,6 +683,14 @@ impl App {
             let edge_out = edge_ui.finish();
             self.edges.ui = est;
 
+            // 提议虚线框上的确认 / 拒绝：再一份 kb-ui 状态。
+            let mut pst = std::mem::take(&mut self.props.ui);
+            pst.set_reduced(reduced);
+            let mut prop_ui = kb_ui::Ui::new(&self.theme, &mut pst, &input, dpr, now);
+            self.props.frame(&mut prop_ui, &self.theme, &l.board, dpr);
+            let prop_out = prop_ui.finish();
+            self.props.ui = pst;
+
             // 左下角的手绘工具：再一份 kb-ui 状态。
             let mut ist = std::mem::take(&mut self.ink.ui);
             ist.set_reduced(reduced);
@@ -710,11 +722,12 @@ impl App {
             list.items.extend(bar_out.list.items.iter().cloned());
             list.items.extend(crumb_out.list.items.iter().cloned());
             list.items.extend(edge_out.list.items.iter().cloned());
+            list.items.extend(prop_out.list.items.iter().cloned());
             list.items.extend(ink_out.list.items.iter().cloned());
             l.surface.present(&list, egui);
             l.next_repaint = again.map(|d| Instant::now() + d);
             // 预览、聚焦在后台算着时也继续画，算好那帧换上。
-            if frame.animating || l.camera.flying() || crumb_out.animating || pane.previews.busy() || pane.links.busy() || self.bar.spot.busy() || out.animating || bar_out.animating || edge_out.animating || ink_out.animating || again.is_some_and(|d| d.is_zero()) {
+            if frame.animating || l.camera.flying() || crumb_out.animating || pane.previews.busy() || pane.links.busy() || self.bar.spot.busy() || out.animating || bar_out.animating || edge_out.animating || prop_out.animating || ink_out.animating || again.is_some_and(|d| d.is_zero()) {
                 l.window.request_redraw();
             }
             if done {
@@ -728,6 +741,15 @@ impl App {
                 if let Some(ops) = &self.ops {
                     ops.send(Request::Restate { from: s.from, to: s.to, ty: s.ty, confirm });
                     self.pending += 1;
+                }
+            }
+            if let Some(it) = self.props.handle(&prop_out.events) {
+                let (i, accept) = match it {
+                    proposal_bar::Intent::Accept(i) => (i, true),
+                    proposal_bar::Intent::Decline(i) => (i, false),
+                };
+                if let Some(req) = self.pane.resolve(i, accept) {
+                    self.send(req);
                 }
             }
             (out, send_key, bar_out, new_card, crumb_out, space_now)

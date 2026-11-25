@@ -14,7 +14,7 @@ use std::{
 
 use kb_ai::{SessionEvent, Status, TurnHandle};
 use kb_domain::{Id, Message, Session, Snapshot};
-use kb_scene::draw::Rect;
+use kb_scene::{draw::Rect, ui::Proposed};
 use kb_theme::Theme;
 use kb_ui::{Event, Output, Ui, UiState};
 
@@ -72,6 +72,31 @@ impl ChatPane {
         self.latest.clear();
         self.session = session;
         self.ai = ai;
+    }
+
+    /// 还没处理的新主题提议（白板圈虚线框用）：`id` 是条目序号，`resolve` 认它。
+    pub fn proposed(&self) -> Vec<Proposed<'_>> {
+        let mut out = Vec::new();
+        for (id, e) in self.entries.iter().enumerate() {
+            if let Entry::Proposal { accepted: false, declined: false, members, .. } = e {
+                out.push(Proposed { id, members });
+            }
+        }
+        out
+    }
+
+    /// 确认（`accept`）或拒绝（`decline`）第 i 条待确认：聊天栏的按钮和白板的虚线框共用这一个入口。
+    /// 条目先标成已处理（按钮、虚线框立刻消失；撤销后重开会话会再出现）。
+    pub fn resolve(&mut self, i: usize, accept: bool) -> Option<Request> {
+        let Some(Entry::Proposal { message, index, accepted: accepted @ false, declined: declined @ false, .. }) = self.entries.get_mut(i) else { return None };
+        let (message, index) = (*message, *index);
+        if accept {
+            *accepted = true;
+            Some(Request::Accept { message, index })
+        } else {
+            *declined = true;
+            Some(Request::Decline { message, index })
+        }
     }
 
     pub fn over(&self, p: [f64; 2]) -> bool {
@@ -215,11 +240,7 @@ impl ChatPane {
                         self.latest.insert(i);
                     }
                 } else if id == view::id("list").part("accept") {
-                    // 待确认的确认按钮：发出去执行；按钮先亮起来（撤销后重开会话会再出现）。
-                    if let Some(Entry::Proposal { message, index, accepted: accepted @ false, .. }) = self.entries.get_mut(i) {
-                        *accepted = true;
-                        todo.push(Intent::Send(Request::Accept { message: *message, index: *index }));
-                    }
+                    todo.extend(self.resolve(i, true).map(Intent::Send));
                 } else if let (true, Some(Entry::Canvas { region, .. })) = (id == view::id("list"), self.entries.get(i)) {
                     todo.push(Intent::Focus(*region));
                 }

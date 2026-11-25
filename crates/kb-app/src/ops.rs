@@ -57,6 +57,8 @@ pub enum Request {
     Restate { from: Id, to: Id, ty: String, confirm: bool },
     /// 确认整理留下的一条待确认（消息 id、第几块），记成一次撤销动作。
     Accept { message: Id, index: usize },
+    /// 拒绝整理留下的一条待确认（同 Accept 的参数）。
+    Decline { message: Id, index: usize },
     /// 关窗口时 Ops 的 drop 发的：命令线程退出（不回复）。
     Quit,
 }
@@ -190,6 +192,9 @@ impl Worker {
             }
             Request::Accept { message, index } => {
                 self.act("accept", json!({ "message": message, "index": index }));
+            }
+            Request::Decline { message, index } => {
+                self.act("decline", json!({ "message": message, "index": index }));
             }
             Request::Quit => {}
         }

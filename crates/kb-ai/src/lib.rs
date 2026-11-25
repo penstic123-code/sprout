@@ -20,7 +20,7 @@ mod tools;
 pub use event::{SessionEvent, Status};
 pub use provider::{ModelError, ModelEvent, ModelProvider, Stop, ToolDef, TurnRequest};
 pub use organize::{organize, OrganizeReport, SESSION_TITLE};
-pub use organize_agenda::HEAD as AGENDA_HEAD;
+pub use organize_agenda::{topic_members, HEAD as AGENDA_HEAD};
 pub use organize_due::{due, last_run, mark_run};
 pub use pivot_map::{affinity, build as pivot_map, PivotMap};
 pub use session::{Chat, TurnHandle};

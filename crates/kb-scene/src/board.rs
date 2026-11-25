@@ -29,6 +29,7 @@ use crate::{
     node::NodeView,
     paper,
     pencil::Pen,
+    proposal,
     space::{Config, Spaces},
     ui::{EditBox, Ui},
     viewport::Viewport,
@@ -59,6 +60,8 @@ pub struct Board {
     ink: ink::Layer,
     /// 上一帧画出来的建议线（悬停出确认 / 拒绝按钮用）。
     suggestions: edge_hit::Lines,
+    /// 上一帧圈出来的提议框（调用方的编号、屏幕矩形）：确认 / 拒绝按钮放在上面。
+    proposals: Vec<(usize, Rect)>,
     /// 上一帧组件里引用了卡的地方（屏幕矩形 + 节点 id）：点关系白板里的节点聚焦那张卡用。
     pills: Vec<(Rect, Id)>,
     /// 后台缓存（cull.rs）和它的快照：画的就是这份。
@@ -117,6 +120,7 @@ impl Board {
             space: None,
             index: hit::Index::default(),
             suggestions: edge_hit::Lines::default(),
+            proposals: Vec::new(),
             pills: Vec::new(),
             ink: ink::Layer::default(),
             focus_key: None,
@@ -188,6 +192,11 @@ impl Board {
     /// 上一帧画出来的全部建议线（截图找悬停位置用）。
     pub fn suggestion_lines(&self) -> &[Suggestion] {
         &self.suggestions.lines
+    }
+
+    /// 上一帧圈出来的提议框（按钮用）。
+    pub fn proposal_frames(&self) -> &[(usize, Rect)] {
+        &self.proposals
     }
 
     /// 世界点附近的笔迹（橡皮擦）。
@@ -591,6 +600,7 @@ impl Board {
             }
         }
         self.suggestions = edge_hit::Lines { lines: suggestions, tolerance: theme.edge.hover * dpr };
+        self.proposals = proposal::paint(&mut lines, ui.proposals, |node| sp.owner.get(&node).and_then(|&k| real_of(k)).and_then(|k| drawn[k].as_ref()).map(|e| e.rect), theme, dpr);
         // 框底、连线压在卡片下面：卡画完才知道各占多大，所以后算、插在纸的后面。
         let mut back = bodies;
         back.append(&mut lines);

@@ -21,8 +21,9 @@ pub enum Block {
     /// 工具的结果，放在下一条 user 消息里，`id` 对应 `ToolUse` 的 id。版本冲突也原样放这里（`is_error`）。
     ToolResult { id: String, output: String, is_error: bool },
     /// 整理留给用户确认的大改动（design/organize.md 结构变化）：一条命令和它的参数（JSON 文本），
-    /// `label` 是给人看的一句话。用户点确认时由 `accept` 命令执行，同一次操作里把 `accepted` 记成 true。
-    Proposal { tool: String, input: String, label: String, #[serde(default)] accepted: bool },
+    /// `label` 是给人看的一句话。用户点确认时由 `accept` 命令执行，同一次操作里把 `accepted` 记成 true；
+    /// 点拒绝由 `decline` 命令把 `declined` 记成 true（不执行命令；整理不再提同一条）。
+    Proposal { tool: String, input: String, label: String, #[serde(default)] accepted: bool, #[serde(default)] declined: bool },
 }
 
 fn progress_kind() -> String {

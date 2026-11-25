@@ -9,13 +9,14 @@ use crate::{command::*, commands::find};
 
 pub struct Accept;
 
+/// accept 和 decline 共用：哪条消息的哪一块。
 #[derive(Deserialize)]
-struct Args {
-    message: Id,
-    index: usize,
+pub(super) struct Args {
+    pub(super) message: Id,
+    pub(super) index: usize,
 }
 
-fn message(cx: &Cx, id: Id) -> Result<Message, String> {
+pub(super) fn message(cx: &Cx, id: Id) -> Result<Message, String> {
     for s in cx.store.sessions().map_err(|e| e.to_string())? {
         if let Some(m) = cx.store.messages(s.id).map_err(|e| e.to_string())?.into_iter().find(|m| m.id == id) {
             return Ok(m);
@@ -37,9 +38,9 @@ impl Command for Accept {
         let a: Args = parse_args(args)?;
         let before = message(cx, a.message)?;
         let mut after = before.clone();
-        let Some(Block::Proposal { tool, input, accepted, .. }) = after.blocks.get_mut(a.index) else { return Err("这一块不是待确认的改动".into()) };
-        if *accepted {
-            return Err("已经确认过了".into());
+        let Some(Block::Proposal { tool, input, accepted, declined, .. }) = after.blocks.get_mut(a.index) else { return Err("这一块不是待确认的改动".into()) };
+        if *accepted || *declined {
+            return Err("这一条已经处理过了".into());
         }
         *accepted = true;
         let cmd = find(tool).filter(|c| !matches!(c.name(), "undo" | "redo" | "accept" | "batch")).ok_or_else(|| format!("不能确认的命令：{tool}"))?;

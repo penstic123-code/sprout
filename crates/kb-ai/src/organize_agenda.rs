@@ -2,7 +2,7 @@
 //! - 卡片对：每张新卡（这轮开始时的草稿）取几张最近的卡（向量近邻 + 全文命中），标出标题和向量的相似度；
 //! - 主题：多层枢纽（pivot_map.rs，space.md 枢纽怎么来）里新长出、或者成员变了的枢纽，和已有草稿主题按重叠对上号。
 //! 用户的枢纽（已确认的主题、手建的包含）在分组时就固定，这里不提。
-//! 已经记成"待确认"还没点的，不再重复提。没有材料就返回 None，不请模型。
+//! 已经记成"待确认"还没点的、点了拒绝的，都不再重复提（拒绝的只是 `declined`，仍不是 `accepted`）。没有材料就返回 None，不请模型。
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -34,12 +34,17 @@ impl Pending {
             match tool.as_str() {
                 "merge" => _ = p.pairs.insert(ids(&["keep", "drop"])),
                 "supersede" => _ = p.pairs.insert(ids(&["old", "new"])),
-                "propose_topic" => _ = p.topics.insert(v["members"].as_array().into_iter().flatten().filter_map(|m| m.as_str()?.parse().ok()).collect()),
+                "propose_topic" => _ = p.topics.insert(topic_members(&v)),
                 _ => {}
             }
         }
         p
     }
+}
+
+/// 一条 `propose_topic` 参数里的成员卡（只认 id；整理提的都是 id）。聊天栏、白板圈成员也用它，成员的读法只有这一份。
+pub fn topic_members(args: &Value) -> BTreeSet<Id> {
+    args["members"].as_array().into_iter().flatten().filter_map(|m| m.as_str()?.parse().ok()).collect()
 }
 
 pub fn build(engine: &Engine, fresh: &[Id], pending: &Pending, s: &OrganizeSettings, p: &PivotSettings) -> Option<String> {
