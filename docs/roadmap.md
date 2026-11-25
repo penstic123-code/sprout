@@ -21,7 +21,7 @@
 | P11 侧边导航和编辑页 | ① 网页样张已合，待负责人看样 |
 | 视觉语言改版 | 已合（分支 vis2，规则见 [design/visual-language.md](design/visual-language.md)）：全线描、白纸墨线淡彩、四种形式、标题字体 PB Hand；旧皮肤和 chalk / kraft / riso 风格已退役留档（`assets/theme/retired/`）。线描手账已是默认（已合 sketchrs）：收笔变细、手画弧线连线、线描小图标、荧光笔、胶带、便签微歪；旧默认留作 `retired/styles/plain.toml` |
 | P11b 目录 + 卡片流页 | 设计已定 |
-| P12 闪卡页 | 未开始 |
+| P12 闪卡页 | 后端已合（b3ff35c，design/recall.md）：FSRS-5 排期、`review` / `review_queue`（分数只认用户本人）、复习记录存 SQLite 并写回进度；闪卡页界面和复习时的 AI 提示未开始 |
 | P13 主页看板 | 未开始 |
 | P14 日常管理 | 数据层已合（2eaa570，design/properties.md）：待办 = 带 `due` 的卡，`set_property` 勾掉，"今天" = `query { view: "today" }`；"今天"页面和主页待办界面未开始 |
 | P15 表格组件 | 未开始 |
