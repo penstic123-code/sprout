@@ -26,6 +26,8 @@ pub struct Ui<'a> {
     pub link: Option<Link>,
     /// 正在给哪条线写批注：那条线只铺衬底，字由输入框打。
     pub note_edit: Option<&'a EdgeKey>,
+    /// 正在拖弯哪条线和把手现在的屏幕位置（design/line-bend.md）：松手前只是预览，松手才发 bend。
+    pub bend: Option<(&'a EdgeKey, Point)>,
     /// 左键现在归手绘（画笔、橡皮……）：不出连接点。
     pub ink: bool,
 }

@@ -33,6 +33,7 @@ mod chat;
 mod crumbs;
 mod demo;
 mod edge_bar;
+mod bend_shots;
 mod edge_note_shots;
 mod proposal_bar;
 mod proposal_shots;
@@ -130,6 +131,9 @@ fn main() {
     }
     if let Some(dir) = arg("--p7b2-shots") {
         return p7b2_shots::run(&files, dir.as_ref());
+    }
+    if let Some(dir) = arg("--bend-shots") {
+        return bend_shots::run(&feed.load_full(), &files, dir.as_ref());
     }
     if let Some(dir) = arg("--edge-note-shots") {
         return edge_note_shots::run(&feed.load_full(), &files, dir.as_ref());

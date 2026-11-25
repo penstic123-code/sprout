@@ -86,7 +86,7 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files, dir: &Path) {
 
 /// 选中 picked 的界面状态，focus 是聚焦的临时位置。
 fn pick<'a>(picked: &'a HashSet<Id>, focus: Option<&'a kb_scene::ui::Focus>) -> Ui<'a> {
-    Ui { cursor: None, selected: picked, drag: None, marquee: None, editing: None, focus, sketch: None, proposals: &[], link: None, note_edit: None, ink: false }
+    Ui { cursor: None, selected: picked, drag: None, marquee: None, editing: None, focus, sketch: None, proposals: &[], link: None, note_edit: None, bend: None, ink: false }
 }
 
 /// 搜索框有结果时：结果按标题里含"学习"的卡摆（截图不跑检索模型），打的字直接写在框里（真窗口里是 egui 打的）。
