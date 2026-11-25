@@ -52,6 +52,44 @@ pub struct Theme {
     pub doodle: crate::Doodles,
     /// [frame]：展开的枢纽框（嵌套空间包也读它）。
     pub frame: Frame,
+    /// [journal]：卡片上的手账件（回形针、日期章）。
+    #[serde(default)]
+    pub journal: Journal,
+}
+
+/// [journal]：卡片内容里认出东西才出现的手账件（kb-scene content.rs 认、skins/clip.rs、stamp.rs 画）。
+/// 带链接 → 上边别一枚回形针；写着日期 → 右下角盖一枚歪着的日期章。尺寸是尺寸单位（跟卡片缩放），doodle 是 [doodle.*] 的名字，空 = 不画。
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Journal {
+    #[serde(default)]
+    pub clip: Clip,
+    #[serde(default)]
+    pub stamp: Stamp,
+}
+
+/// 回形针：at 是沿上边的位置（卡宽的比例），rise 是露出上边的比例（针长的比例）。
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Clip {
+    pub doodle: String,
+    pub size: f32,
+    pub at: f32,
+    pub rise: f32,
+    pub color: Rgba,
+}
+
+/// 日期章：size 是直径，tilt 是歪几度，text 是字号占直径的比例，opacity 是印泥的浓淡。
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Stamp {
+    pub doodle: String,
+    pub size: f32,
+    pub color: Rgba,
+    pub opacity: f32,
+    pub tilt: f32,
+    pub text: f32,
+    pub font: String,
 }
 
 /// [frame]：手画虚线圆角框，名字是跨在左上角边线上的彩色胶囊。dash 是 [实, 空]；label.fill 写 "@mid" 之类，取所在区域的色板。
@@ -175,6 +213,10 @@ pub struct Pencil {
     pub taper: f32,
     /// 颗粒：线条透明度乘一张平铺的噪声，0 没有，1 最淡处透明。
     pub grain: f32,
+    /// 线描小图标（卡片图标、插画、闪光）24 单位大时的墨线宽（尺寸单位）；图更大时按边长的平方根加粗。
+    /// 和卡片边框分开：卡片是纸、可以没有边框，纸上的画仍是一笔粗而肯定的墨线。
+    #[serde(default)]
+    pub doodle_width: f32,
 }
 
 impl Pencil {
@@ -279,6 +321,10 @@ pub enum Decor {
     Sparkle,
     /// 每种皮肤都带（样式 tape 颜色透明就看不见），写不写都行。
     Tape,
+    /// 回形针：正文带链接才出现（[journal] clip）。
+    Clip,
+    /// 日期章：写着日期才出现（[journal] stamp）。
+    Stamp,
 }
 
 /// 内容槽怎么对齐：从左上排起，还是整体居中（胶囊、圆、徽章）。

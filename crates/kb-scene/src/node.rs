@@ -2,7 +2,7 @@
 //! 区别全在样式数值里（尺寸、圆角、band 从 0 长出来……），所以级别之间的过渡就是原地的数值变化（design/visual.md）。
 //! 主体永远是标准圆角矩形（圆角超过短边一半就是胶囊或圆），装饰在上面加东西。和实验室 lab/node.js 一一对应。
 
-use kb_theme::{Align as SkinAlign, Decor, Doodles, NodeStyle, Part, Pencil, Skin, TextStyle};
+use kb_theme::{Align as SkinAlign, Decor, Doodles, Journal, NodeStyle, Part, Pencil, Skin, TextStyle};
 
 use crate::{
     content::Content,
@@ -28,6 +28,8 @@ pub struct NodeView<'a> {
     pub font_mono: &'a str,
     pub pencil: &'a Pencil,
     pub doodles: &'a Doodles,
+    /// 手账件（回形针、日期章）的样子。
+    pub journal: &'a Journal,
     /// 套色错位（屏幕像素）。
     pub misregister: [f32; 2],
     pub seed: u64,
@@ -93,10 +95,12 @@ impl NodeView<'_> {
         self.paint_upright(out);
         let tilt = self.style.tilt;
         if tilt != 0.0 {
-            // 正负按卡片 id 定，缩放拖动时不变。
-            let sign = if self.seed & 1 == 1 { 1.0 } else { -1.0 };
+            // 角度按卡片 id 散在 ±tilt 之间（九档），缩放拖动时不变；张张一样歪反而像排过版。
+            // 先乘一个奇数再取高位，相邻 id 也能落到不同档。
+            let step = (self.seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 60) % 9;
+            let spread = step as f32 / 4.0 - 1.0;
             let [x0, y0, x1, y1] = self.rect();
-            crate::turn::rotate(&mut out[start..], [(x0 + x1) / 2.0, (y0 + y1) / 2.0], (tilt * sign).to_radians(), self.dpr);
+            crate::turn::rotate(&mut out[start..], [(x0 + x1) / 2.0, (y0 + y1) / 2.0], (tilt * spread).to_radians(), self.dpr);
         }
     }
 
@@ -134,7 +138,7 @@ impl NodeView<'_> {
             doodles: self.doodles,
             dry: false,
         };
-        let info = Info { content: self.content, kind_name: self.kind_name };
+        let info = Info { content: self.content, kind_name: self.kind_name, journal: self.journal };
         decors.iter().for_each(|d| d.under(&mut p, &b, s));
         p.fill(&body, s.fill, s.fill_mode, self.misregister);
         decors.iter().for_each(|d| d.inside(&mut p, &b, s, &info));

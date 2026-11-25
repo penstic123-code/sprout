@@ -2,6 +2,7 @@
 
 use kb_scene::{
     draw::{Align, Color, Point, Prim, Rect, Text},
+    painter::Painter,
     pencil::Pen,
 };
 use kb_theme::{NodeStyle, TextStyle};
@@ -10,6 +11,12 @@ use crate::{Icon, Id, geom, ui::Ui};
 
 pub(crate) fn fade(c: Color, opacity: f32) -> Color {
     [c[0], c[1], c[2], c[3] * opacity]
+}
+
+/// 文字用哪个字体：样式里写了（主题 font = "$font_note" 之类）就用它，没写用全局字体。和白板 Painter::text 同一条规则，
+/// 所以界面里哪段字是手写体全由主题决定。
+pub(crate) fn font_of<'a>(t: &'a TextStyle, global: &'a str) -> &'a str {
+    if t.font.0.is_empty() { global } else { t.font.0 }
 }
 
 impl Ui<'_> {
@@ -33,7 +40,31 @@ impl Ui<'_> {
         // 边框和白板卡片同一个入口（同一套铅笔笔触）。
         let pen = Pen { pencil: &pencil, color: fade(s.stroke.color.0, s.opacity), width: s.stroke.width * d, dpr: d, seed: id.0 };
         pen.border(out, r, radius, d, false);
+        // 胶带（样式 tape 有颜色时）：和白板便签同一截。
+        if s.tape.color.0[3] > 0.01 {
+            self.with_painter(id.0, s.opacity, |p| kb_scene::skins::tape::strip(p, r, &s.tape, d));
+        }
         r
+    }
+
+    /// 借白板的画笔画一次（胶带、荧光笔、小图标这些和卡片共用的画法）：一个尺寸单位 = 一个逻辑像素。
+    pub(crate) fn with_painter(&mut self, seed: u64, opacity: f32, f: impl FnOnce(&mut Painter)) {
+        let theme = self.theme;
+        let d = self.dpr;
+        let mut p = Painter {
+            out: self.sink(),
+            k: d,
+            dpr: d,
+            pencil: &theme.pencil,
+            seed,
+            opacity,
+            anchor: [0.0, 0.0],
+            font: &theme.global.font,
+            font_mono: &theme.global.font_mono,
+            doodles: &theme.doodle,
+            dry: false,
+        };
+        f(&mut p);
     }
 
     /// 一行文字，垂直居中在 rect 里；左右各留 pad（物理像素）。
@@ -44,7 +75,7 @@ impl Ui<'_> {
         }
         let d = self.dpr;
         let y = geom::center(rect)[1] - t.size * t.line_height * d / 2.0;
-        let font = self.theme.global.font.clone();
+        let font = font_of(t, &self.theme.global.font).to_string();
         self.sink().push(Prim::Text(Text {
             text: text.to_string(),
             font,
