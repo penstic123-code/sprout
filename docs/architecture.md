@@ -47,7 +47,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 | `kb-settings` | 分层设置：编进程序的默认值 + 知识库 `settings.toml` 逐项覆盖；表递归合并的唯一规则（主题分层也用它） | 无内部依赖 |
 | `kb-theme` | 读主题文件，分层合并，算出最终样式 | settings |
 | `kb-store` | Markdown 读写、SQLite、单一写入线程、操作日志、重建索引、文件监听 | domain、settings |
-| `kb-command` | 命令注册表；命令 → 一组 `Change`；版本检查、撤销、发布快照；历史回放缓存（每个 `Engine` 一份） | domain、settings |
+| `kb-command` | 命令注册表；命令 → 一组 `Change`；版本检查、撤销、发布快照；历史回放缓存（每个 `Engine` 一份）；空间父级的一致（`nest.rs`，每次规划后 `follow`） | domain、settings、layout |
 | `kb-layout` | 布局算法注册表（纯函数：节点和边进，坐标出） | domain |
 | `kb-graph` | 图算法：社区发现、多层枢纽、主题匹配（纯函数：id 和带权边进，分组出；用哪些边、阈值多少由 kb-ai 的整理定） | domain |
 | `kb-scene` | 快照 + 视口 + 主题 → 绘制清单（`DrawList`）；LOD 规则；皮肤装饰；铅笔笔触；组件注册表；命中检测 | domain、theme、motion、layout（组件里的布局） |

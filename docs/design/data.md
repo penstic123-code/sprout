@@ -47,7 +47,7 @@ children: [01JE..., 01JF...]   # 包含（多父 DAG，写入时查环）
 | 引用（双链） | 正文里的 `[[id]]` | 任意图 |
 | 语义关系 | frontmatter `relations` | 带类型的有向边 |
 | 包含 | frontmatter `children` | 多父 DAG |
-| 空间父级 | SQLite `instance.parent` | 树 |
+| 空间父级 | SQLite `instance.parent`；`pos` 是父级的局部坐标，空 = 根空间（世界坐标） | 树 |
 
 语义关系有状态 `status: suggested | confirmed | rejected`（AI 提议 / 已确认 / 被拒绝），不写就是 confirmed，用户手建（`connect`）的也是 confirmed。有来源时接着写 `by`（谁提的）、`model`、`confidence`（0–1）、`version`（提议或拒绝时来源笔记正文的 FNV-1a 哈希）、`evidence`（JSON 引号）。被拒绝的留在文件里当记忆，不画、不进概要。读写在 kb-store `md_relation.rs`。P7b 之前提议关系写成类型名加 `suggested_` 前缀，打开知识库时转换成 `status: suggested` 并改写文件一次。
 

@@ -11,6 +11,22 @@ pub struct Settings {
     pub replay: ReplaySettings,
     pub relations: RelationSettings,
     pub topic: TopicSettings,
+    pub space: SpaceSettings,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct SpaceSettings {
+    pub slot: [f64; 2],
+    pub scale: f64,
+    pub pad: f64,
+    /// 每个框显示几条合并线（kb-scene 用，命令层不读）。
+    pub lines: usize,
+}
+
+impl SpaceSettings {
+    pub fn geometry(&self) -> kb_layout::space::Geometry {
+        kb_layout::space::Geometry { slot: self.slot, scale: self.scale, pad: self.pad }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]

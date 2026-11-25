@@ -2460,6 +2460,7 @@ name = "kb-command"
 version = "0.1.0"
 dependencies = [
  "kb-domain",
+ "kb-layout",
  "kb-settings",
  "serde",
  "serde_json",

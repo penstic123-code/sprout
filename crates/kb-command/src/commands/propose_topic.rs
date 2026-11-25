@@ -1,6 +1,6 @@
 //! propose_topic：整理发现的一个稳定集群写成 `topic` 卡（草稿），用包含关系连到成员（design/organize.md 涌现主题）。
 //! 写 `topic` 是改已有的草稿主题：只换成员和概要，名字和 id 不变。用户把主题发布成 confirmed 就是锁定，这里不再动它。
-//! 新主题放在成员最多的那块白板上、成员上方（`[topic] gap`）。整理会话里只记成"待确认"。
+//! 新主题放在成员最多的那个空间里、成员上方（`[topic] gap`）。整理会话里只记成"待确认"。
 //! `topic` 写一张普通卡，是"连接多的卡自己当枢纽"（design/space.md 枢纽怎么来）：只给它加上到成员的包含关系，别的不动。
 
 use std::collections::HashMap;
@@ -95,14 +95,15 @@ impl Command for ProposeTopic {
     }
 }
 
-/// 成员实例最多的那块白板，放在成员的水平中点、最上面那张再往上 `gap`。成员都不在白板上就不放。
+/// 成员实例最多的那个空间（同一块白板、同一个框），放在这些成员的水平中点、最上面那张再往上 `gap`；位置是那个空间的局部坐标。
+/// 成员都不在白板上就不放。
 fn place(cx: &Cx, id: Id, members: &[Id]) -> Option<Change> {
     let on: Vec<&Instance> = cx.snap.instances.iter().filter(|i| members.contains(&i.node)).collect();
-    let mut count: HashMap<Id, usize> = HashMap::new();
-    on.iter().for_each(|i| *count.entry(i.region).or_default() += 1);
-    let region = count.into_iter().max_by_key(|(r, n)| (*n, std::cmp::Reverse(*r)))?.0;
-    let here: Vec<&&Instance> = on.iter().filter(|i| i.region == region).collect();
+    let mut count: HashMap<(Id, Option<Id>), usize> = HashMap::new();
+    on.iter().for_each(|i| *count.entry((i.region, i.parent)).or_default() += 1);
+    let (region, parent) = count.into_iter().max_by_key(|(k, n)| (*n, std::cmp::Reverse(*k)))?.0;
+    let here: Vec<&&Instance> = on.iter().filter(|i| i.region == region && i.parent == parent).collect();
     let x = here.iter().map(|i| i.pos[0]).sum::<f64>() / here.len() as f64;
     let y = here.iter().map(|i| i.pos[1]).fold(f64::INFINITY, f64::min) - cx.settings.topic.gap;
-    Some(Change::Instance { before: None, after: Some(Instance { id: new_id(), node: id, region, parent: None, pos: [x, y], size: None, style: None }) })
+    Some(Change::Instance { before: None, after: Some(Instance { id: new_id(), node: id, region, parent, pos: [x, y], size: None, style: None }) })
 }

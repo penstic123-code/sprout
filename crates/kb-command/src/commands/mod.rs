@@ -23,6 +23,7 @@ mod read_component;
 mod redo;
 mod reject_relation;
 mod search;
+mod settle;
 mod style;
 mod suggest;
 mod supersede;
@@ -53,6 +54,7 @@ pub const ALL: &[&dyn Command] = &[
     &supersede::Supersede,
     &propose_topic::ProposeTopic,
     &accept::Accept,
+    &settle::Settle,
     &batch::Batch,
     &undo::Undo,
     &redo::Redo,
