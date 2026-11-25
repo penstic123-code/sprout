@@ -10,6 +10,10 @@ suggest_cap = 5
 # 用户随手连线（connect 不写 type）的关系类型。
 default_type = "related"
 
+# 给模型看的工具结果（model_text.rs）：最多这么多字符，超出在行边界截断。AI 和 MCP 共用，所以放在命令层。
+[output]
+max_chars = 8000
+
 # 整理提出的主题卡（propose_topic）：放在成员最上面那张再往上多远。
 # draw：能用的画笔和色板名（功能名单，AI 的命令枚举和工具条共用；kb-theme 加载时核对每个名字在主题里都有 [brush.x] / [palette.x]）。
 [draw]

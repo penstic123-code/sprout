@@ -21,13 +21,14 @@ use crate::{
     watch,
     feed::Feed,
     err::{fail, Res},
-    chat_state, embedding, files, index, op_log, recall_state, usage,
+    chat_state, embedding, files, index, op_log, recall_state, short_id, usage,
 };
 
 enum Job {
     Op(Operation, mpsc::Sender<Res<u64>>),
     Vectors(String, Vec<BlockVec>, Vec<(Id, u32)>, mpsc::Sender<Res<()>>),
     Usage(Usage, mpsc::Sender<Res<()>>),
+    ShortIds(Vec<Id>, mpsc::Sender<Res<Vec<u32>>>),
     /// notes/ 里有动静（文件监听发来）：这些路径变了；None = 事件丢了，全扫。
     Scan(Option<Vec<PathBuf>>),
     /// 库关掉了：不再扫，写入线程退出（还没扫的动静留给下次打开时的启动扫描）。
@@ -81,6 +82,9 @@ impl Vault {
                     }
                     Ok(Job::Usage(u, reply)) => {
                         let _ = reply.send(core.add_usage(&u));
+                    }
+                    Ok(Job::ShortIds(ids, reply)) => {
+                        let _ = reply.send(core.short_ids(&ids));
                     }
                     Ok(Job::Scan(Some(paths))) => dirty.extend(paths),
                     Ok(Job::Scan(None)) => full = true,
@@ -195,6 +199,22 @@ impl Store for Vault {
 
     fn import_file(&self, file: Import) -> Res<String> {
         files::import(&self.files, file).map_err(|e| StoreError::Failed(format!("放不进 files/：{e}")))
+    }
+
+    /// 先读：多数调用里的 id 早有号了，不用排进写入线程。
+    fn short_ids(&self, ids: &[Id]) -> Res<Vec<u32>> {
+        let have = self.read(|c| short_id::find(c, ids).map_err(fail))?;
+        if let Some(done) = have.iter().copied().collect::<Option<Vec<u32>>>() {
+            return Ok(done);
+        }
+        let (tx, rx) = mpsc::channel();
+        let gone = || StoreError::Failed("写入线程已退出".into());
+        self.jobs.send(Job::ShortIds(ids.to_vec(), tx)).map_err(|_| gone())?;
+        rx.recv().map_err(|_| gone())?
+    }
+
+    fn long_id(&self, n: u32) -> Res<Option<Id>> {
+        self.read(|c| short_id::long(c, n).map_err(fail))
     }
 }
 

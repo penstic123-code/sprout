@@ -95,6 +95,10 @@ pub trait Store: Send + Sync {
     /// 一律复制、不动原文件；保留原名，重名且内容不同加后缀，内容相同复用已有那份。返回 files/ 里的文件名。
     /// 不是 `Change`、不进操作日志：先复制再提交改动，崩溃在中间只多一个没人引用的文件，重复做无害。
     fn import_file(&self, file: Import) -> Result<String, StoreError>;
+    /// 给模型看的短编号（design/tokens.md 第 4 节）：没有号的 id 由写入线程分配，号码全库唯一、永不变、不复用。按入参顺序返回。
+    fn short_ids(&self, ids: &[Id]) -> Result<Vec<u32>, StoreError>;
+    /// 短编号换回 id；没分配过的号是 None。
+    fn long_id(&self, n: u32) -> Result<Option<Id>, StoreError>;
 }
 
 /// `import_file` 收的东西：库外的文件，或内存里的字节（粘贴来的截图）连同它该叫的名字。
