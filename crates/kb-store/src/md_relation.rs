@@ -4,9 +4,6 @@
 
 use kb_domain::{Actor, Id, Relation, RelationKind, RelationStatus, Source};
 
-/// P7b 之前 `suggest` 的临时写法：类型名加这个前缀表示"提议"。读到就当 status: suggested。
-const LEGACY_PREFIX: &str = "suggested_";
-
 pub fn render(r: &Relation, t: &str) -> String {
     let mut s = format!("  - {{ type: {t}, to: {}", r.to);
     if r.status != RelationStatus::Confirmed || r.source.is_some() {
@@ -38,25 +35,16 @@ fn quote(s: &str) -> String {
     serde_json::to_string(s).expect("字符串必能转 JSON")
 }
 
-/// 旧文件里还有前缀写法：打开时按新格式重写一次。
-pub fn legacy(text: &str) -> bool {
-    text.contains(&format!("- {{ type: {LEGACY_PREFIX}"))
-}
-
 /// `inner` 是 `- { ` 之后、到行尾的部分。
 pub fn parse(from: Id, inner: &str) -> Result<Relation, String> {
     let fields = fields(inner.trim_end().strip_suffix('}').ok_or("坏关系行")?.trim_end())?;
     let get = |k: &str| fields.iter().find(|(n, _)| *n == k).map(|(_, v)| v.as_str());
-    let mut ty = get("type").ok_or("关系行缺 type")?.to_string();
+    let ty = get("type").ok_or("关系行缺 type")?.to_string();
     let to = get("to").ok_or("关系行缺 to")?.trim().parse::<Id>().map_err(|_| "关系行坏 id")?;
-    let mut status = match get("status") {
+    let status = match get("status") {
         Some(w) => RelationStatus::from_word(w).ok_or_else(|| format!("坏关系状态：{w}"))?,
         None => RelationStatus::Confirmed,
     };
-    if let (None, Some(rest)) = (get("status"), ty.strip_prefix(LEGACY_PREFIX)) {
-        ty = rest.to_string();
-        status = RelationStatus::Suggested;
-    }
     let source = match get("by") {
         None => None,
         Some(by) => Some(Source {

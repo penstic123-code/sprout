@@ -1,7 +1,7 @@
 //! SQLite 表（design/data.md）。新表只是一句 CREATE。
 //! `node_index` / `edge_index` / `fts` 是从 Markdown 解析出来的派生表，随时可以清空重建；其余是权威表，不能。
 //! 派生表的结构一变就把 `DERIVED_VERSION` 加一：打开旧库时版本不符，派生表整个丢掉重建（`prepare`），权威表不动。
-//! 不做别的迁移。
+//! 不做别的迁移（declined 加列那次是丢掉旧表，见 `prepare`）。
 //! 外键推迟到提交时检查：一次操作里先建实例再建区域、或倒序撤销，中间状态不用排好顺序。
 //! instance.node 指向的笔记在 Markdown 里，不在表里，所以它没有外键。
 
@@ -20,6 +20,10 @@ pub fn prepare(c: &Connection) -> Res<()> {
     let have: Option<i64> = c.query_row("SELECT v FROM meta WHERE k='derived'", [], |r| r.get(0)).ok();
     if have != Some(DERIVED_VERSION) {
         c.execute_batch(DROP_DERIVED).map_err(fail)?;
+    }
+    // declined 后加了 id 列：旧表没有这一列就整张丢掉，旧行不回填（演示库）。
+    if c.prepare("SELECT id FROM declined").is_err() {
+        c.execute_batch("DROP TABLE IF EXISTS declined").map_err(fail)?;
     }
     c.execute_batch(SQL).map_err(fail)?;
     c.execute("INSERT OR REPLACE INTO meta VALUES('derived', ?1)", [DERIVED_VERSION]).map_err(fail)?;
@@ -47,8 +51,9 @@ CREATE TABLE IF NOT EXISTS stroke(id TEXT PRIMARY KEY, region TEXT NOT NULL, jso
 -- 归档过的操作只留 id 和版本号：撤销、重做时认得出这条存在过但已归档，而不是找不到。
 -- 完整记录删掉了；检查点的版本号在 meta 的 op_floor。
 CREATE TABLE IF NOT EXISTS op_archive(id TEXT PRIMARY KEY, rev INTEGER NOT NULL);
--- 撤销收编后不再收编的文件内容哈希：重启后也记得（external.rs scan）。
-CREATE TABLE IF NOT EXISTS declined(hash INTEGER PRIMARY KEY);
+-- 撤销收编后不再收编的文件内容哈希，和当时补上的 id：重启后也记得（external.rs scan）。
+-- 只有同一个 id 的重做能认领那个文件名（filename::pick 的 claim），别的新卡不会盖掉原文。
+CREATE TABLE IF NOT EXISTS declined(hash INTEGER NOT NULL, id TEXT NOT NULL, PRIMARY KEY(hash, id));
 -- 闪卡复习：一次一行，json 是 kb_domain::recall::Review（含复习后的记忆状态）。权威表（recall_state.rs）。
 CREATE TABLE IF NOT EXISTS review(id TEXT PRIMARY KEY, node TEXT NOT NULL, json TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS review_node ON review(node, id);

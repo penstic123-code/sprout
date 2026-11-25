@@ -4,8 +4,6 @@ use kb_domain::{Id, Node, Note, Relation, RelationKind, Status};
 
 use crate::{md_props, md_relation};
 
-pub use crate::md_relation::legacy;
-
 /// merged / superseded 的指向单独一行，紧跟 status（design/data.md 3.2）。
 fn status_lines(s: Status) -> String {
     match s {
@@ -49,15 +47,34 @@ pub fn render(note: &Note) -> String {
 const NO_HEAD: &str = "缺少 frontmatter";
 const NO_ID: &str = "缺少 id";
 
-/// 切成 frontmatter（不含两条 `---`）和正文。
-fn split(text: &str) -> Result<(&str, &str), String> {
-    let rest = text.strip_prefix("---\n").ok_or(NO_HEAD)?;
-    rest.split_once("\n---\n").or_else(|| rest.strip_suffix("\n---").map(|h| (h, ""))).ok_or_else(|| "frontmatter 没有结束".into())
+/// 切成开头（BOM、`---` 和它的换行）、frontmatter（不含两条 `---`）和正文。
+/// 认 BOM 和 CRLF：Windows 上的编辑器常这样存，认不出就当成没有 frontmatter，同一个文件会被收编出第二个 id。
+fn split(text: &str) -> Result<(&str, &str, &str), String> {
+    let t = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let rest = t.strip_prefix("---\n").or_else(|| t.strip_prefix("---\r\n")).ok_or(NO_HEAD)?;
+    let pre = &text[..text.len() - rest.len()];
+    // 结束行是单独一行 `---`，后面是换行或文件结尾。
+    let mut from = 0;
+    while let Some(i) = rest[from..].find("\n---") {
+        let at = from + i;
+        let after = &rest[at + 4..];
+        if let Some(body) = after.strip_prefix('\n').or_else(|| after.strip_prefix("\r\n")).or(after.is_empty().then_some("")) {
+            let head = &rest[..at];
+            return Ok((pre, head.strip_suffix('\r').unwrap_or(head), body));
+        }
+        from = at + 1;
+    }
+    Err("frontmatter 没有结束".into())
+}
+
+/// 开头那行用的换行：补进去的 id 行跟着它，撤销时按同一个样子认回来。
+fn newline(pre: &str) -> &'static str {
+    if pre.ends_with("\r\n") { "\r\n" } else { "\n" }
 }
 
 /// `stem` 是文件名（无扩展名）：frontmatter 里没写 title 时，文件名就是标题（data.md）。
 pub fn parse(text: &str, stem: &str) -> Result<Note, String> {
-    let (head, body) = split(text)?;
+    let (_, head, body) = split(text)?;
     let (mut id, mut kind, mut status, mut title) = (None, "note".to_string(), Status::Draft, stem.to_string());
     let (mut semantic, mut children, mut target, mut aliases) = (Vec::<&str>::new(), Vec::new(), None, Vec::<String>::new());
     let id_of = |s: &str| s.trim().parse::<Id>().map_err(|_| format!("坏 id：{s}"));
@@ -111,8 +128,9 @@ pub fn adopt(text: &str, id: Id) -> Option<String> {
     match parse(text, "").err()?.as_str() {
         NO_HEAD => Some(format!("---\nid: {id}\nkind: note\nstatus: draft\n---\n{text}")),
         NO_ID => {
-            let at = 4 + split(text).ok()?.0.len();
-            Some(format!("{}\nid: {id}{}", &text[..at], &text[at..]))
+            let (pre, head, _) = split(text).ok()?;
+            let at = pre.len() + head.len();
+            Some(format!("{}{}id: {id}{}", &text[..at], newline(pre), &text[at..]))
         }
         _ => None,
     }
@@ -121,13 +139,27 @@ pub fn adopt(text: &str, id: Id) -> Option<String> {
 /// `adopt` 的逆：文件还是补过 id 的样子就还原成补之前的原文。
 /// 软件自己写的文件总有 title 行，所以不会认错。
 pub fn unadopt(text: &str, id: Id) -> Option<String> {
-    let (head, _) = split(text).ok()?;
+    let (pre, head, _) = split(text).ok()?;
     if head.lines().any(|l| l.starts_with("title: ")) {
         return None;
     }
     if let Some(orig) = text.strip_prefix(&format!("---\nid: {id}\nkind: note\nstatus: draft\n---\n")) {
         return Some(orig.to_string());
     }
-    let h = head.strip_suffix(&format!("\nid: {id}"))?;
-    Some(format!("---\n{h}{}", &text[4 + head.len()..]))
+    let h = head.strip_suffix(&format!("{}id: {id}", newline(pre)))?;
+    Some(format!("{pre}{h}{}", &text[pre.len() + head.len()..]))
+}
+
+/// 把 frontmatter 里的 id 行换成 `id`，别的一个字不动：用户复制出来的同 id 笔记换成新 id（external.rs scan）。
+pub fn reid(text: &str, id: Id) -> Option<String> {
+    let (pre, head, _) = split(text).ok()?;
+    let mut at = pre.len();
+    for line in head.split_inclusive('\n') {
+        if line.starts_with("id:") {
+            let end = at + line.trim_end().len();
+            return Some(format!("{}id: {id}{}", &text[..at], &text[end..]));
+        }
+        at += line.len();
+    }
+    None
 }

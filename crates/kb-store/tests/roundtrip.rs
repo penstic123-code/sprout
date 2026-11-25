@@ -96,3 +96,59 @@ fn yaml_list_aliases() {
     let text = "---\nid: 00000000000000000000000001\ntitle: 甲\naliases:\n  - 乙\n  - \"丙\"\nkind: note\n---\n";
     assert_eq!(md::parse(text, "甲").unwrap().node.aliases, ["乙", "丙"]);
 }
+
+/// Windows 编辑器存的 CRLF、带 BOM 的笔记：认得出 frontmatter，不收编出第二个 id，文件一个字不动；补 id 再撤销还原成原文。
+#[test]
+fn crlf_and_bom() {
+    let dir = temp("crlf-bom");
+    let notes = dir.join("notes");
+    fs::create_dir_all(&notes).unwrap();
+    let crlf = format!("---\r\nid: {}\r\nkind: note\r\ntitle: \"甲\"\r\n---\r\n第一行\r\n第二行\r\n", Id(1));
+    let bom = format!("\u{feff}---\nid: {}\nkind: note\ntitle: \"乙\"\n---\n正文\n", Id(2));
+    fs::write(notes.join("甲.md"), &crlf).unwrap();
+    fs::write(notes.join("乙.md"), &bom).unwrap();
+    for _ in 0..2 {
+        let core = Core::open(&dir).unwrap();
+        let snap = core.published().load_full();
+        assert_eq!(snap.nodes.len(), 2);
+        assert_eq!(snap.nodes[&Id(1)].body, "第一行\r\n第二行\r\n");
+        assert_eq!(snap.nodes[&Id(2)].title, "乙");
+        assert_eq!(fs::read_to_string(notes.join("甲.md")).unwrap(), crlf);
+        assert_eq!(fs::read_to_string(notes.join("乙.md")).unwrap(), bom);
+    }
+    let no_id = "\u{feff}---\r\ntags: x\r\n---\r\n正文\r\n";
+    let adopted = md::adopt(no_id, Id(3)).unwrap();
+    assert_eq!(md::parse(&adopted, "丙").unwrap().node.id, Id(3));
+    assert_eq!(md::unadopt(&adopted, Id(3)).unwrap(), no_id);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// 复制一份同 id 的笔记（副本文件名排在原文前面）：不论软件开着还是关着时复制，原文都是正本、一个字不动，副本换新 id、标题跟文件名。
+#[test]
+fn copied_note() {
+    let dir = temp("copied");
+    let notes = dir.join("notes");
+    let mut core = Core::open(&dir).unwrap();
+    core.apply(&op("c1", vec![create(note(1, "原文", "正文", vec![]))])).unwrap();
+    let original = fs::read_to_string(notes.join("原文.md")).unwrap();
+    let check = |core: &Core, copies: usize| {
+        let snap = core.published().load_full();
+        assert_eq!(snap.nodes.len(), 1 + copies);
+        assert_eq!(snap.nodes[&Id(1)].title, "原文");
+        assert_eq!(fs::read_to_string(notes.join("原文.md")).unwrap(), original);
+        let copy = snap.nodes.values().find(|n| n.title == "原文 1").unwrap();
+        assert_eq!(md::parse(&fs::read_to_string(notes.join("原文 1.md")).unwrap(), "").unwrap().node.id, copy.id);
+    };
+    // 开着时复制。
+    fs::write(notes.join("原文 1.md"), &original).unwrap();
+    core.scan().unwrap();
+    check(&core, 1);
+    drop(core);
+    check(&Core::open(&dir).unwrap(), 1);
+    // 关着时复制：重启后按索引里记的路径认正本。
+    fs::remove_file(notes.join("原文 1.md")).unwrap();
+    Core::open(&dir).unwrap();
+    fs::write(notes.join("原文 1.md"), &original).unwrap();
+    check(&Core::open(&dir).unwrap(), 1);
+    let _ = fs::remove_dir_all(&dir);
+}

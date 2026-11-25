@@ -11,6 +11,11 @@ pub fn stamps(c: &Connection) -> Result<HashMap<String, String>> {
     c.prepare_cached("SELECT id, stamp FROM node_index")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
 }
 
+/// 每篇已索引笔记上次所在的文件（id -> 路径）：同一个 id 出现在几个文件里时，它就是正本（Core::rebuild）。
+pub fn paths(c: &Connection) -> Result<HashMap<String, String>> {
+    c.prepare_cached("SELECT id, path FROM node_index")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
+}
+
 pub fn del(c: &Connection, id: Id) -> Result<()> {
     let id = id.to_string();
     // 先删 fts：它靠 node_index 的 rowid 找到自己那一行。
