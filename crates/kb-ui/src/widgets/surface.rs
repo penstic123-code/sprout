@@ -7,13 +7,13 @@ use crate::{Id, ui::Ui};
 
 impl Ui<'_> {
     pub fn surface(&mut self, id: Id, rect: Rect, part: &str) {
-        let s = self.theme.ui_style(part, &[]);
+        let s = self.look(part, 0);
         self.draw_box(id, rect, &s);
     }
 
     /// 一行字，垂直居中，左边留部件的 padding。
     pub fn label(&mut self, rect: Rect, text: &str, part: &str) {
-        let s = self.theme.ui_style(part, &[]);
+        let s = self.look(part, 0);
         self.draw_text(rect, s.padding * self.dpr, text, &s.title, s.opacity, Align::Start);
     }
 }

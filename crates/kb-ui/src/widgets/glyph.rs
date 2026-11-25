@@ -19,7 +19,7 @@ impl Ui<'_> {
     pub fn swatch(&mut self, id: Id, rect: Rect, color: Color, flags: Flags) {
         let (r, drawn, _) = self.pressable(id, rect, "icon_button", flags);
         let [cx, cy] = geom::center(drawn);
-        let rad = self.theme.ui_style("icon", &[]).size[0] * self.dpr / 2.0;
+        let rad = self.look("icon", 0).size[0] * self.dpr / 2.0;
         let ring: Vec<Point> = (0..24).map(|k| k as f32 / 24.0 * std::f32::consts::TAU).map(|a| [cx + rad * a.cos(), cy + rad * a.sin()]).collect();
         self.sink().push(Prim::Poly { rings: vec![ring], color });
         if r.clicked {

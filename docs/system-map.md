@@ -172,7 +172,7 @@ graph BT
 | `global` | 1 | kb-app/chat/view.rs、kb-app/crumbs.rs、kb-app/proposal_bar.rs、kb-scene/board.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs、kb-scene/frame.rs、kb-scene/miniature.rs、kb-ui/paint.rs、kb-ui/ui.rs、kb-ui/widgets/chat_list.rs、kb-ui/widgets/link_preview.rs |
 | `view` | 1 | kb-app/bench.rs、kb-app/board_page.rs、kb-app/chat/preview.rs、kb-app/stage.rs |
 | `lod` | 1 | kb-app/canvas.rs、kb-app/chat/preview.rs、kb-app/nav.rs、kb-app/shots.rs、kb-app/ui_shots.rs、kb-scene/board.rs、kb-scene/frame.rs |
-| `pencil` | 2 | kb-app/shots.rs、kb-scene/board.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs、kb-scene/frame.rs、kb-scene/ink/mod.rs、kb-scene/ink/paint.rs、kb-scene/miniature.rs、kb-scene/proposal.rs、kb-ui/paint.rs、kb-ui/widgets/chat_list.rs |
+| `pencil` | 2 | kb-app/shots.rs、kb-scene/board.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs、kb-scene/frame.rs、kb-scene/ink/mod.rs、kb-scene/ink/paint.rs、kb-scene/miniature.rs、kb-scene/proposal.rs、kb-ui/paint.rs |
 | `motion` | 2 | kb-app/camera.rs、kb-app/p6_shots.rs、kb-app/shots.rs、kb-app/ui_shots.rs、kb-scene/board.rs、kb-ui/ui.rs、kb-ui/widgets/chat_list.rs |
 | `camera` | 1 | kb-app/camera.rs |
 | `state` | 3 | kb-scene/board.rs、kb-scene/components/relation_board.rs、kb-scene/looks.rs、kb-scene/miniature.rs |
@@ -190,7 +190,7 @@ graph BT
 | `brush` | 7 | kb-app/ink_bar.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |
 | `deco` | 9 | kb-app/ink_bar.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |
 | `status` | 3 | kb-scene/components/relation_board.rs、kb-scene/looks.rs、kb-scene/miniature.rs |
-| `ui` | 67 | kb-app/board_bar.rs、kb-app/chat/input.rs、kb-app/chat/mod.rs、kb-app/chat/view.rs、kb-app/crumbs.rs、kb-app/edge_bar.rs、kb-app/egui_layer.rs、kb-app/ink_bar.rs、kb-app/layers.rs、kb-app/nav.rs、kb-app/paint_bar.rs、kb-app/proposal_bar.rs、kb-ui/paint.rs、kb-ui/ui.rs、kb-ui/widgets/chat_list.rs、kb-ui/widgets/divider.rs、kb-ui/widgets/glyph.rs、kb-ui/widgets/link_preview.rs、kb-ui/widgets/list.rs、kb-ui/widgets/menu.rs、kb-ui/widgets/surface.rs、kb-ui/widgets/tabs.rs |
+| `ui` | 67 | kb-app/board_bar.rs、kb-app/chat/input.rs、kb-app/chat/mod.rs、kb-app/chat/view.rs、kb-app/crumbs.rs、kb-app/edge_bar.rs、kb-app/egui_layer.rs、kb-app/ink_bar.rs、kb-app/layers.rs、kb-app/nav.rs、kb-app/paint_bar.rs、kb-app/proposal_bar.rs、kb-ui/ui.rs |
 | `frame` | 2 | kb-app/camera.rs、kb-app/proposal_bar.rs、kb-app/shots.rs、kb-scene/board.rs、kb-scene/frame.rs、kb-scene/proposal.rs |
 | `doodle` | 28 | kb-scene/board.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs、kb-scene/frame.rs、kb-scene/miniature.rs、kb-ui/paint.rs |
 

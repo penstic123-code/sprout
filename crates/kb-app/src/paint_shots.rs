@@ -63,8 +63,7 @@ fn shoot(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, v: Viewport, size
     let input = Input::default();
     let mut st = kb_ui::UiState::default();
     let mut kui = kb_ui::Ui::new(theme, &mut st, &input, dpr, 0.0);
-    let mut hits = Vec::new();
-    PaintBar::default().frame(&mut kui, theme, &board, snap, selected, dpr, 0.0, [size.0 as f32, size.1 as f32], &[], &mut hits);
+    PaintBar::default().frame(&mut kui, theme, &board, snap, selected, dpr, 0.0, [size.0 as f32, size.1 as f32]);
     list.items.extend(kui.finish().list.items);
     s.save(name, &list, [size.0, size.1]);
 }

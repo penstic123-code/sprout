@@ -852,7 +852,7 @@ stroke  = { color = "$ui_line", width = 0 }
 body    = { size = 14.5, weight = 400, color = "$ink", opacity = 1, line_height = 1.65, max_lines = 1, font = "$font_serif" }
 opacity = 1
 scale   = 1
-# 工具调用：一行安静的无衬线小字，没有图标（doodle 空、大小 0）。
+# 工具调用：一行安静的无衬线小字，没有图标。
 # size[1] 是连着的工具行之间的距离；lead 是左边串起它们的竖线；padding 是字离竖线的距离。
 [ui.chat_tool]
 size    = [0, 2]
@@ -860,8 +860,6 @@ body    = { size = 11.5, weight = 400, color = "$ink3", opacity = 1, line_height
 stroke  = { color = "$ink", width = 0 }
 lead    = { color = "$ink4", width = 0.75 }
 fill    = "$clear"
-doodle  = ""
-doodle_size = 0
 padding = 8
 opacity = 1
 scale   = 1

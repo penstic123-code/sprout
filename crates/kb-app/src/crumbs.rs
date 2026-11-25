@@ -4,18 +4,14 @@
 //! 竖线是 `[ui.divider]`，和字一样高；离窗口边、行高跟 `[ui.board_bar]`（和搜索框在同一行）。
 
 use kb_domain::{Id, Snapshot};
-use kb_scene::draw::Rect;
 use kb_theme::Theme;
-use kb_ui::{Event, Flags, Measure as _, Ui, UiState, font_of, id::Id as UiId};
+use kb_ui::{Event, Flags, Measure as _, Ui, font_of, id::Id as UiId};
 
 use crate::measure::Measure;
 
 #[derive(Default)]
 pub struct Crumbs {
-    pub ui: UiState,
     measure: Measure,
-    /// 上一帧占的地方：落在这里的鼠标不给白板。
-    pub hits: Vec<Rect>,
 }
 
 fn id(level: usize) -> UiId {
@@ -23,14 +19,8 @@ fn id(level: usize) -> UiId {
 }
 
 impl Crumbs {
-    pub fn over(&self, p: [f64; 2]) -> bool {
-        let p = [p[0] as f32, p[1] as f32];
-        self.hits.iter().any(|r| p[0] >= r[0] && p[0] < r[2] && p[1] >= r[1] && p[1] < r[3])
-    }
-
-    /// names：根空间到当前框每层的名字（只有根空间时为空）；left：白板露出来的左边（聊天栏右边，物理像素）。
+    /// names：根空间到当前框每层的名字（只有根空间时为空）；left：白板露出来的左边（聊天栏右边，物理像素）。每格登记进命中表。
     pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, names: &[String], left: f32, d: f32) {
-        self.hits.clear();
         let Some(last) = names.len().checked_sub(1) else { return };
         let bar = theme.ui_style("board_bar", &[]);
         let mut x = left + bar.padding * d;
@@ -51,7 +41,7 @@ impl Crumbs {
             } else {
                 ui.button_as(id(level), cell, None, name, part, Flags::default());
             }
-            self.hits.push(cell);
+            ui.claim(cell);
             x = cell[2];
         }
     }

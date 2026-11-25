@@ -5,6 +5,7 @@
 pub mod event;
 pub mod flow;
 mod geom;
+mod hits;
 pub mod icon;
 pub mod id;
 pub mod input;
@@ -18,6 +19,7 @@ mod widgets;
 
 pub use event::Event;
 pub use geom::Rect;
+pub use hits::Layer;
 pub use icon::Icon;
 pub use id::Id;
 pub use input::{Input, Key};

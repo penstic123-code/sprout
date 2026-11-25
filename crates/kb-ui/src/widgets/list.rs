@@ -8,14 +8,14 @@ use crate::{Event, Flags, Id, geom, ui::Ui};
 impl Ui<'_> {
     /// label 只对看得见的行调用。
     pub fn list(&mut self, id: Id, rect: Rect, count: usize, selected: Option<usize>, label: &dyn Fn(usize) -> String) {
-        let frame = self.theme.ui_style("list", &[]);
+        let frame = self.look("list", 0);
         self.draw_box(id, rect, &frame);
         let d = self.dpr;
         let inner = geom::inset(rect, frame.padding * d);
         let row_h = self.size("list_item")[1];
         let content = count as f32 * row_h;
         let max = (content - geom::height(inner)).max(0.0);
-        let hover = self.st.open.is_none() && self.input.pointer.is_some_and(|p| geom::contains(rect, p));
+        let hover = self.reaches(rect);
         let wheel = if hover { self.input.wheel } else { 0.0 };
         let offset = (self.st.scroll.get(&id).copied().unwrap_or(0.0) + wheel).clamp(0.0, max);
         self.st.scroll.insert(id, offset);
@@ -34,7 +34,7 @@ impl Ui<'_> {
             }
         });
         if max > 0.0 {
-            let thumb = self.theme.ui_style("scroll", &[]);
+            let thumb = self.look("scroll", 0);
             let w = thumb.size[0] * d;
             let h = geom::height(inner) * geom::height(inner) / content;
             let y = inner[1] + (geom::height(inner) - h) * offset / max;

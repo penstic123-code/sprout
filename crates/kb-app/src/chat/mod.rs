@@ -16,7 +16,7 @@ use kb_ai::{SessionEvent, Status, TurnHandle};
 use kb_domain::{Id, Message, Session, Snapshot};
 use kb_scene::{draw::Rect, ui::Proposed};
 use kb_theme::Theme;
-use kb_ui::{Event, Output, Ui, UiState};
+use kb_ui::{Event, Output, Ui};
 
 pub use crate::ai::AiInfo;
 use crate::{ai, measure::Measure, ops::Request};
@@ -26,6 +26,9 @@ pub use view::Fields;
 #[derive(Default)]
 pub struct ChatPane {
     pub entries: Vec<Entry>,
+    /// 条目整体换掉（打开会话、新对话）时加一：kb-ui 的消息排版缓存按它和长度认消息，不逐帧哈希全文（chat_list.rs）。
+    /// 同一 epoch 里条目只在末尾追加、最后一条只会变长（model::apply）。
+    pub epoch: u64,
     /// 当前会话；None = 新对话（发第一句时才建）。
     pub session: Option<Session>,
     /// 每个会话的活跃区域（AI 每轮带它的概要）；新会话默认当前视口所在的区域。
@@ -46,13 +49,10 @@ pub struct ChatPane {
     pub ai: AiInfo,
     /// 上一轮的结束状态（没有密钥、离线……显示在角上）。
     pub status: Option<Status>,
-    pub ui: UiState,
     pub measure: Measure,
     pub previews: preview::Previews,
     /// 改画最新版的嵌入白板（按条目序号）；换会话就清空。
     pub latest: HashSet<usize>,
-    /// 这一帧聊天栏占的地方（物理像素）：落在这里的鼠标不给白板。
-    pub hits: Vec<Rect>,
     /// 下一帧把键盘焦点放进消息输入框。
     pub focus_draft: bool,
     /// 标题自动链接：匹配规则和点开的预览。
@@ -74,14 +74,10 @@ impl ChatPane {
     pub fn opened(&mut self, session: Option<Session>, messages: &[Message], sessions: Vec<Session>, ai: AiInfo) {
         self.sessions = sessions;
         self.entries = model::from_messages(messages);
+        self.epoch += 1;
         self.latest.clear();
         self.session = session;
         self.ai = ai;
-    }
-
-    pub fn over(&self, p: [f64; 2]) -> bool {
-        let p = [p[0] as f32, p[1] as f32];
-        self.hits.iter().any(|r| p[0] >= r[0] && p[0] < r[2] && p[1] >= r[1] && p[1] < r[3])
     }
 
     /// 一轮开始：新会话的标题和活跃区域在这时记下。
@@ -190,8 +186,8 @@ impl ChatPane {
         send
     }
 
-    /// kb-ui 的事件 → 要做的事。canvas_here：新对话时的活跃区域（当前视口所在的区域），只在真发消息时才算。
-    pub fn handle(&mut self, out: &Output, send_key: bool, canvas_here: impl FnOnce() -> Option<Id>) -> Vec<Intent> {
+    /// kb-ui 的事件 → 要做的事。link_at：被点的链接文字的位置（`UiState::link_at`）；canvas_here：新对话时的活跃区域（当前视口所在的区域），只在真发消息时才算。
+    pub fn handle(&mut self, out: &Output, send_key: bool, link_at: Rect, canvas_here: impl FnOnce() -> Option<Id>) -> Vec<Intent> {
         let mut todo = Vec::new();
         let is = |e: &Event, name: &str| matches!(e, Event::Clicked(i) if *i == view::id(name));
         let mut send = send_key && self.turn.is_none();
@@ -209,6 +205,7 @@ impl ChatPane {
                 self.unqueue();
                 self.session = None;
                 self.entries.clear();
+                self.epoch += 1;
                 self.latest.clear();
                 self.status = None;
                 self.focus_draft = true;
@@ -226,7 +223,7 @@ impl ChatPane {
                 todo.push(Intent::Send(Request::ClearKey));
             } else if let Event::Picked(id, i) = *e {
                 if id == view::id("list").part("link") {
-                    self.links.open(i as u32, self.ui.link_at());
+                    self.links.open(i as u32, link_at);
                 } else if id == view::id("link-preview").part("away") {
                     self.links.close();
                 } else if id == view::id("link-preview").part("title") {

@@ -1,5 +1,5 @@
 //! 整窗截图（chat_shots.rs 调用，进 `--shots` 那一组，放 full/）：聊天栏、白板、右上角工具条、顶部面包屑画在同一张图里。
-//! 每一帧的步骤和窗口共用一份（白板这一块 stage.rs、三层 kb-ui layers.rs）：收预览、相机飞一步、白板画、按白板报的进出换坐标系、聊天栏 / 工具条 / 面包屑各画各的，合成一张。
+//! 每一帧的步骤和窗口共用一份（白板这一块 stage.rs、三层 kb-ui layers.rs）：收预览、相机飞一步、白板画、按白板报的进出换坐标系、面包屑 / 工具条 / 聊天栏摆进同一个 kb-ui Ui，合成一张。
 //! 窗口里"要预览的历史版本"是发给命令线程的，这里当场向命令层取。
 //! 四个场景：根空间、进一层框（带面包屑）、树状图、聚焦；每个两种窗口。
 
@@ -9,13 +9,13 @@ use kb_command::Engine;
 use kb_domain::{Id, Snapshot};
 use kb_scene::{Board, DrawList, cull::{Cull, Job}};
 use kb_theme::Theme;
-use kb_ui::Input;
+use kb_ui::{Input, UiState};
 
 use crate::{
     board_bar::Bar,
     chat::ChatPane,
     crumbs::Crumbs,
-    layers::{self, Pass, stack},
+    layers::{self, Pass},
     shots::{SIZES, Shooter, plain},
     stage::{self, Stage},
 };
@@ -29,6 +29,7 @@ struct Win<'a> {
     bar: Bar,
     crumbs: Crumbs,
     pane: ChatPane,
+    ui: UiState,
     selected: HashSet<Id>,
     now: f64,
 }
@@ -70,7 +71,7 @@ impl<'a> Win<'a> {
     fn new(theme: &'a Theme, engine: &'a Engine, cull: &'a Arc<Cull>, pane: ChatPane, (w, h, dpr): (u32, u32, f64)) -> Self {
         let mut stage = Stage::new(Board::new(cull.spaces.config).background(), stage::start_view(theme, &cull.snap, dpr, [w as f64, h as f64]));
         stage.install(cull.clone());
-        Win { theme, engine, cull, stage, bar: Bar::default(), crumbs: Crumbs::default(), pane, selected: HashSet::new(), now: 0.0 }
+        Win { theme, engine, cull, stage, bar: Bar::default(), crumbs: Crumbs::default(), pane, ui: UiState::default(), selected: HashSet::new(), now: 0.0 }
     }
 
     fn side(&self) -> f64 {
@@ -89,7 +90,9 @@ impl<'a> Win<'a> {
         let frame = self.stage.draw(snap, theme, &ui, self.bar.shown(), self.now);
         let input = Input::default();
         let pass = Pass { theme, input: &input, dpr: self.stage.view.dpr as f32, now: self.now, reduced: false };
-        let mut p = layers::panels(&pass, &mut self.pane, &mut self.bar, &mut self.crumbs, snap, &self.stage.view, self.stage.camera.path(), self.selected.len() == 1, &[]);
+        let can_focus = self.selected.len() == 1;
+        let (pane, bar, crumbs, view, path) = (&mut self.pane, &mut self.bar, &mut self.crumbs, &self.stage.view, self.stage.camera.path());
+        let (_, mut out) = layers::run(&pass, &mut self.ui, |ui| layers::panels(ui, theme, pane, bar, crumbs, snap, view, path, can_focus, &[]));
         // 要预览的历史版本：窗口里发给命令线程，这里当场向命令层取（白板预览、组件卡）。
         for (region, rev) in self.pane.previews.take_wanted() {
             self.pane.previews.loaded(region, rev, crate::ops::canvas_at(self.engine, region, rev));
@@ -98,9 +101,7 @@ impl<'a> Win<'a> {
             self.pane.previews.loaded_card(id, rev, crate::ops::component_at(self.engine, id, rev));
         }
         let mut list = frame.list;
-        for out in [&mut p.out, &mut p.bar_out, &mut p.crumb_out] {
-            stack(&mut list, out);
-        }
+        list.items.append(&mut out.list.items);
         self.now += 1.0 / 60.0;
         list
     }

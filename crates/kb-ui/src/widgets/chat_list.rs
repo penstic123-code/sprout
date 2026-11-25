@@ -1,12 +1,13 @@
 //! 聊天消息列表：用户的话是靠右的气泡，AI 的文字直接排（Markdown：段落、列表、粗体、行内代码），
 //! 工具调用和状态是一行淡字，嵌入的白板是一张可点的小预览卡（画面由调用方按尺寸给），
 //! 整理留下的"待确认"是一句话加右边一个确认按钮（chat_accept：没点时是空心的"去点"，点过是 selected 的"已办"）。
-//! 虚拟化：每条消息排好的行按（内容、宽度、主题版本）缓存，只为看得见的消息出图元；
-//! 流式时只有最后一条在变，只重排它。滚动位置记"离底部多远"，停在底部时新内容进来自动跟到底。
+//! 虚拟化：每条消息排好的行按（第几条、内容、宽度、主题版本）缓存，只为看得见的消息出图元；
+//! 流式时只有最后一条在变，只重排它。用户的话和 AI 的文字可能很长，不逐帧哈希全文：调用方给一个 epoch，
+//! 条目整体换掉（换会话、新对话）时变；同一 epoch 里它们只会在末尾变长，按长度认就够。滚动位置记"离底部多远"，停在底部时新内容进来自动跟到底。
 //!
 //! 外观（全在主题里）：chat_text（body 正文、title 的字重给粗体、tag 给行内代码、size[0] 列表缩进、
 //! size[1] 消息间距、padding 段落间距、accent 粗体下压的荧光笔）、chat_bubble（size[0] 最大宽度）、
-//! chat_tool（body 字样，size[1] 是连着的工具行之间的距离，lead 是串起它们的竖线，padding 是字离竖线的距离，doodle / doodle_size 行首的小图标，fill2 是图标里的淡彩）、chat_canvas（size[1] 高度、tag 角标、tape 胶带）。
+//! chat_tool（body 字样，size[1] 是连着的工具行之间的距离，lead 是串起它们的竖线，padding 是字离竖线的距离）、chat_canvas（size[1] 高度、tag 角标、tape 胶带）。
 //! 每段字用自己样式里的字体（没写就是全局字体），所以工具行写成手写体只是主题里一个 font。
 
 use std::{
@@ -93,22 +94,23 @@ impl Ui<'_> {
     /// art(i, 尺寸)：第 i 条（白板）在这个物理像素尺寸下的画面，按原点 (0, 0) 画好；只对看得见的白板调用。
     /// 还没有画面（在取）返回 None：先显示卡片的底，画面到了再淡入。
     /// 点白板发 Picked(id, i)；点角上的"当前"发 Picked(id.part("now"), i)；点待确认的确认按钮发 Picked(id.part("accept"), i)。
-    /// 点标题链接发 Picked(id.part("link"), 卡片序号)，链接的位置在 `UiState::link_at`。
-    pub fn chat_list(&mut self, id: Id, rect: Rect, items: &[ChatItem], links: &Links, m: &mut dyn Measure, art: &mut dyn FnMut(usize, [f32; 2]) -> Option<Arc<Vec<Prim>>>) {
+    /// 点标题链接发 Picked(id.part("link"), 卡片序号)，链接的位置在 `UiState::link_at`。epoch 见文件头。
+    #[allow(clippy::too_many_arguments)]
+    pub fn chat_list(&mut self, id: Id, rect: Rect, items: &[ChatItem], epoch: u64, links: &Links, m: &mut dyn Measure, art: &mut dyn FnMut(usize, [f32; 2]) -> Option<Arc<Vec<Prim>>>) {
         let looks = Looks {
-            text: self.theme.ui_style("chat_text", &[]),
-            bubble: self.theme.ui_style("chat_bubble", &[]),
-            tool: self.theme.ui_style("chat_tool", &[]),
-            canvas: self.theme.ui_style("chat_canvas", &[]),
-            button: self.theme.ui_style("chat_accept", &[]),
-            link: self.theme.ui_style("title_link", &[]),
+            text: self.look("chat_text", 0),
+            bubble: self.look("chat_bubble", 0),
+            tool: self.look("chat_tool", 0),
+            canvas: self.look("chat_canvas", 0),
+            button: self.look("chat_accept", 0),
+            link: self.look("title_link", 0),
         };
         let d = self.dpr;
         // 右边始终让出滑块宽再加同样宽的空：气泡、预览卡不和滑块叠在一起，出现滚动条时也不用重排。
-        let thumb = self.theme.ui_style("scroll", &[]);
+        let thumb = self.look("scroll", 0);
         let width = (geom::width(rect) / d - 2.0 * thumb.size[0]).max(1.0);
         let right = rect[0] + width * d;
-        let laid: Vec<Arc<Laid>> = items.iter().map(|it| self.laid(it, width, &looks, links, m)).collect();
+        let laid: Vec<Arc<Laid>> = items.iter().enumerate().map(|(i, it)| self.laid(i, it, epoch, width, &looks, links, m)).collect();
         // 两条之间的距离按类型分：连着的工具行靠得近（chat_tool.size[1]），其余是消息间距（chat_text.size[1]）。
         let gap = |a: &ChatItem, b: &ChatItem| if matches!((a, b), (ChatItem::Faint(_), ChatItem::Faint(_))) { looks.tool.size[1] } else { looks.text.size[1] };
         let mut spans = Vec::with_capacity(items.len());
@@ -120,7 +122,7 @@ impl Ui<'_> {
         let total = spans.last().map_or(0.0, |s| s.1);
         let view = geom::height(rect) / d;
         let max = (total - view).max(0.0);
-        let hover = self.st.open.is_none() && self.input.pointer.is_some_and(|p| geom::contains(rect, p));
+        let hover = self.reaches(rect);
         let wheel = if hover { self.input.wheel / d } else { 0.0 };
         let from_bottom = (self.st.scroll.get(&id).copied().unwrap_or(0.0) - wheel).clamp(0.0, max);
         self.st.scroll.insert(id, from_bottom);
@@ -148,21 +150,10 @@ impl Ui<'_> {
                         let x0 = width - l.w;
                         let [bx, by] = at(x0, y0);
                         ui.draw_box(id.child(i), [bx, by, right, by + l.h * d], &looks.bubble);
-                        ui.lines(id, l, at(x0, y0), &looks, &looks.bubble.body);
+                        ui.lines(id, i, l, at(x0, y0), &looks, &looks.bubble.body);
                     }
-                    ChatItem::Ai(_) => ui.lines(id, l, at(0.0, y0), &looks, &looks.text.body),
-                    ChatItem::Faint(_) => {
-                        let t = &looks.tool;
-                        if !t.doodle.0.is_empty() && t.doodle_size > 0.0 {
-                            let size = t.doodle_size * d;
-                            let [x, yy] = at(t.padding, y0);
-                            let lh = t.body.size * t.body.line_height * d;
-                            let width = kb_scene::doodle::width(&ui.theme.pencil, t.doodle_size) * d;
-                            let (ink, paper, tint) = (t.stroke.color, t.fill, t.fill2);
-                            ui.with_painter(id.child(i).0, t.opacity, |p| p.doodle(t.doodle.0, [x, yy + (lh - size) / 2.0], size, ink, paper, Some(tint), width));
-                        }
-                        ui.lines(id, l, at(0.0, y0), &looks, &t.body)
-                    }
+                    ChatItem::Ai(_) => ui.lines(id, i, l, at(0.0, y0), &looks, &looks.text.body),
+                    ChatItem::Faint(_) => ui.lines(id, i, l, at(0.0, y0), &looks, &looks.tool.body),
                     ChatItem::Canvas { mark, stale, latest } => {
                         let [x, yy] = at(0.0, y0);
                         let card = [x, yy, right, yy + l.h * d];
@@ -213,7 +204,7 @@ impl Ui<'_> {
                         }
                     }
                     ChatItem::Proposal { done, .. } => {
-                        ui.lines(id, l, at(0.0, y0), &looks, &looks.text.body);
+                        ui.lines(id, i, l, at(0.0, y0), &looks, &looks.text.body);
                         let [bw, bh] = looks.button.size;
                         let [_, yy] = at(0.0, y0);
                         let r = [right - bw * d, yy, right, yy + bh * d];
@@ -234,12 +225,16 @@ impl Ui<'_> {
         }
     }
 
-    /// 一条消息排好的行；内容、宽度、主题都没变就用上一帧的。
-    fn laid(&mut self, item: &ChatItem, width: f32, looks: &Looks, links: &Links, m: &mut dyn Measure) -> Arc<Laid> {
+    /// 第 i 条排好的行；内容、宽度、主题都没变就用上一帧的。
+    #[allow(clippy::too_many_arguments)]
+    fn laid(&mut self, i: usize, item: &ChatItem, epoch: u64, width: f32, looks: &Looks, links: &Links, m: &mut dyn Measure) -> Arc<Laid> {
         let mut h = DefaultHasher::new();
+        (epoch, i).hash(&mut h);
         std::mem::discriminant(item).hash(&mut h);
         match item {
-            ChatItem::User(t) | ChatItem::Ai(t) | ChatItem::Faint(t) | ChatItem::Canvas { mark: t, .. } => t.hash(&mut h),
+            // 长文按长度认（文件头）；其余几种是一行短字，整段算进去。
+            ChatItem::User(t) | ChatItem::Ai(t) => t.len().hash(&mut h),
+            ChatItem::Faint(t) | ChatItem::Canvas { mark: t, .. } => t.hash(&mut h),
             ChatItem::Component { height } => height.to_bits().hash(&mut h),
             ChatItem::Proposal { text, done } => (text, done).hash(&mut h),
         }
@@ -254,8 +249,8 @@ impl Ui<'_> {
         l
     }
 
-    /// 画排好的行；origin 是消息左上角（物理像素）。链接段多画一条下划线，并且可点。
-    fn lines(&mut self, list: Id, l: &Laid, origin: Point, looks: &Looks, body: &TextStyle) {
+    /// 画第 item 条排好的行；origin 是消息左上角（物理像素）。链接段多画一条下划线，并且可点（Id 带消息序号，各条之间不重）。
+    fn lines(&mut self, list: Id, item: usize, l: &Laid, origin: Point, looks: &Looks, body: &TextStyle) {
         let d = self.dpr;
         let global = self.theme.global.font.clone();
         let lh = body.size * body.line_height * d;
@@ -275,7 +270,7 @@ impl Ui<'_> {
                 }
                 if let Mark::Link(card) = seg.mark {
                     let rect = [at[0], at[1], at[0] + seg.w * d, at[1] + lh];
-                    let lid = list.part("link").child(nth);
+                    let lid = list.child(item).part("link").child(nth);
                     nth += 1;
                     let r = self.interact(lid, rect, true);
                     let s = &looks.link.stroke;
@@ -355,11 +350,11 @@ fn lay(item: &ChatItem, width: f32, looks: &Looks, links: &Links, global: &str, 
             out.h = y;
             out
         }
-        // 字离左边的竖线空一个 padding；行首有小图标时再让出图标宽和一个 padding（[ui.chat_tool]）。
+        // 字离左边的竖线空一个 padding（[ui.chat_tool]）。
         ChatItem::Faint(text) => {
             let t = &looks.tool;
             let b = &t.body;
-            let indent = t.padding + if t.doodle.0.is_empty() { 0.0 } else { t.doodle_size + t.padding };
+            let indent = t.padding;
             let tface = |_: Mark| (b.size, b.weight);
             let f = flow::flow(&[(Mark::Plain, text.to_string())], (width - indent).max(1.0), font_of(b, global), &tface, m);
             let lh = line_of(b);

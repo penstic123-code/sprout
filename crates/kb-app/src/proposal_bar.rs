@@ -1,9 +1,9 @@
 //! 白板上提议虚线框的两个小字按钮（kb-ui 画）：框的右上角、压在边线上，"确认""拒绝"两个字，没有底色块。
 //! 只摆控件、把点了什么变成（提议 key, 是否确认）；框在哪由白板给（kb-scene `proposal_frames`），确认 / 拒绝的写入发给命令线程。
-//! 和建议线的按钮（edge_bar.rs）共用同一份 kb-ui 状态和"鼠标在不在按钮上"的格子表（`EdgeBar::hits`）。
+//! 和建议线的按钮（edge_bar.rs）摆在同一层（`layers::LINES`）；被更高的层（工具条、面包屑、聊天栏……）压着的按钮不摆。
 
 use kb_domain::Id;
-use kb_scene::{draw::Rect, Board};
+use kb_scene::Board;
 use kb_theme::Theme;
 use kb_ui::{Event, Flags, Measure as _, Ui, font_of, id::Id as UiId};
 
@@ -23,14 +23,9 @@ fn id(key: Key, part: &str) -> UiId {
     UiId::new("proposal_bar").child(key.0.seed() as usize).child(key.1).part(part)
 }
 
-fn overlap(a: Rect, b: &Rect) -> bool {
-    a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]
-}
-
 impl ProposalBar {
-    /// side：聊天栏占的宽；covered：这一帧已经摆好的工具条、顶栏占的格子。按钮的格子跟它们重叠就不摆（不然一下点中两处）。
-    /// 摆出去的格子记进 hits（落在上面的鼠标不给白板）。
-    pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, board: &Board, d: f32, side: f32, covered: &[&[Rect]], hits: &mut Vec<Rect>) {
+    /// 摆出去的格子登记进命中表（落在上面的鼠标不给白板）。
+    pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, board: &Board, d: f32) {
         self.shown.clear();
         for &(key, r) in board.proposal_frames() {
             // 从右往左排：拒绝在最右，确认在它左边。
@@ -40,11 +35,11 @@ impl ProposalBar {
                 let (h, w) = (s.size[1] * d, self.measure.width(text, font_of(&s.title, &theme.global.font), s.title.size, s.title.weight) * d + s.padding * d * 2.0);
                 let cell = [right - w, r[1] - h / 2.0, right, r[1] + h / 2.0];
                 right = cell[0];
-                if cell[0] < side || covered.iter().any(|rs| rs.iter().any(|c| overlap(cell, c))) {
+                if ui.covered(cell) {
                     continue;
                 }
                 ui.button_as(id(key, part), cell, None, text, style, Flags::default());
-                hits.push(cell);
+                ui.claim(cell);
                 if !self.shown.contains(&key) {
                     self.shown.push(key);
                 }

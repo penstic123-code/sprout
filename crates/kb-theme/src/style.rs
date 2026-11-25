@@ -124,9 +124,6 @@ style!(
         /// 清单里做完的那项划掉的一笔（几何线）。
         strike: StrokeStyle,
         tape: TapeStyle,
-        /// 界面部件的线描图标（kb-ui），名字查 [doodle.*]；空 = 没有。纸卡不画图标。
-        doodle: Sym,
-        doodle_size: f32,
         /// 整张卡最多歪几度：画的时候按卡片 id 散在 ±tilt 之间。
         tilt: f32,
         /// 选中的四角裁切线（平时长为 0）。

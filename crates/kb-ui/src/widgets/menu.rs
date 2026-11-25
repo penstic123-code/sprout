@@ -1,9 +1,10 @@
-//! 菜单：触发器（显示当前项）+ 弹出列表。弹出时只有菜单自己响应指针，点别处或按 Esc 收起，不触发被点的东西。
+//! 菜单：触发器（显示当前项）+ 弹出列表。弹出时整个平面登记在弹出层（hits.rs），只有菜单自己响应指针；
+//! 点别处（包括触发器）或按 Esc 收起，不触发被点的东西，收起的那一帧也一样（命中表用上一帧的）。
 //! 当前项由调用方持有，选中时发 Picked。
 
 use kb_scene::draw::{Align, Rect};
 
-use crate::{Event, Flags, Icon, Id, Key, geom, paint::fade, ui::Ui};
+use crate::{Event, Flags, Icon, Id, Key, Layer, geom, hits::EVERYWHERE, paint::fade, ui::Ui};
 
 impl Ui<'_> {
     pub fn menu(&mut self, id: Id, rect: Rect, items: &[&str], current: Option<usize>, disabled: bool) {
@@ -21,28 +22,29 @@ impl Ui<'_> {
             return;
         }
 
-        let panel = self.theme.ui_style("menu", &[]);
+        let panel = self.look("menu", 0);
         let item_h = self.size("menu_item")[1];
         let m = panel.padding * self.dpr;
         let popup = [rect[0], rect[3] + m, rect[2], rect[3] + m + items.len() as f32 * item_h + 2.0 * m];
-        let outside = self.input.pointer.is_none_or(|p| !geom::contains(popup, p) && !geom::contains(rect, p));
+        let outside = self.input.pointer.is_none_or(|p| !geom::contains(popup, p));
         if self.input.key(Key::Escape) || (self.input.pressed && outside) {
             self.st.open = None;
             return;
         }
-        self.in_popup = true;
-        self.draw_box(id.part("popup"), popup, &panel);
-        for (i, text) in items.iter().enumerate() {
-            let y = popup[1] + m + i as f32 * item_h;
-            let row = [popup[0] + m, y, popup[2] - m, y + item_h];
-            let flags = Flags { selected: current == Some(i), disabled: false };
-            let (rr, rd, rs) = self.pressable(id.child(i), row, "menu_item", flags);
-            self.draw_text(rd, rs.padding * self.dpr, text, &rs.title, rs.opacity, Align::Start);
-            if rr.clicked {
-                self.emit(Event::Picked(id, i));
-                self.st.open = None;
+        self.layer(Layer::POPUP, |ui| {
+            ui.claim(EVERYWHERE);
+            ui.draw_box(id.part("popup"), popup, &panel);
+            for (i, text) in items.iter().enumerate() {
+                let y = popup[1] + m + i as f32 * item_h;
+                let row = [popup[0] + m, y, popup[2] - m, y + item_h];
+                let flags = Flags { selected: current == Some(i), disabled: false };
+                let (rr, rd, rs) = ui.pressable(id.child(i), row, "menu_item", flags);
+                ui.draw_text(rd, rs.padding * ui.dpr, text, &rs.title, rs.opacity, Align::Start);
+                if rr.clicked {
+                    ui.emit(Event::Picked(id, i));
+                    ui.st.open = None;
+                }
             }
-        }
-        self.in_popup = false;
+        });
     }
 }

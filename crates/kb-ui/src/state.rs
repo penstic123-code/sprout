@@ -1,12 +1,14 @@
-//! 跨帧要记住的东西：谁按着、谁有焦点、弹出的菜单、滚动位置、面板收起、过渡状态表。
+//! 跨帧要记住的东西：谁按着、谁有焦点、弹出的菜单、滚动位置、面板收起、过渡状态表、命中表、合好的部件样式。
+//! 一个窗口一份（一帧一个 Ui，各层共用）。
 //! 控件的"值"不在这里（开关开没开、选中哪一行都由调用方持有，见 event.rs）。
 
 use std::{collections::HashMap, sync::Arc};
 
 use kb_motion::Motion;
+use kb_scene::draw::Point;
 use kb_theme::NodeStyle;
 
-use crate::{Id, widgets::chat_list::Laid};
+use crate::{Id, Layer, hits::Hits, widgets::chat_list::Laid};
 
 #[derive(Default)]
 pub struct UiState {
@@ -23,12 +25,22 @@ pub struct UiState {
     pub(crate) laid: HashMap<u64, (Arc<Laid>, bool)>,
     /// 最近被点的那段链接文字的位置（物理像素）；预览面板贴在它旁边。
     pub(crate) link_at: kb_scene::draw::Rect,
+    /// 各层登记的矩形（hits.rs）。
+    pub(crate) hits: Hits,
+    /// 部件在某组状态下合好的样式，按（部件, 状态位）记；主题换了版本就清空（`looks_of` 是记的时候的版本）。
+    pub(crate) looks: HashMap<(Id, u8), NodeStyle>,
+    pub(crate) looks_of: u64,
 }
 
 impl UiState {
     /// 最近被点的链接文字的位置（Picked(列表.part("link"), 卡片序号) 发出的那一帧读）。
     pub fn link_at(&self) -> kb_scene::draw::Rect {
         self.link_at
+    }
+
+    /// p 归哪一层（上一帧的命中表）：调用方按它决定指针给不给自己的东西（kb-app：只有 `Layer::BASE` 的地方归白板）。
+    pub fn top(&self, p: Point) -> Layer {
+        self.hits.top(p)
     }
 
     /// 系统"减少动态效果"打开时传 true，所有时长按 0 处理。

@@ -5,7 +5,7 @@
 use kb_domain::Id;
 use kb_scene::draw::Rect;
 use kb_theme::Theme;
-use kb_ui::{Event, Flags, Icon, Ui, UiState, id::Id as UiId};
+use kb_ui::{Event, Flags, Icon, Ui, id::Id as UiId};
 
 use crate::{
     egui_layer::{bare, line_field},
@@ -34,11 +34,8 @@ pub struct Bar {
     pub tree: TreeView,
     /// 白板的当前空间（poll 时记下）。
     space: Option<Id>,
-    pub ui: UiState,
     /// 一句安静的状态（例如数据库重建后"白板位置已丢失"）和显示开始的时刻；过一会儿自己消失。
     pub notice: Option<(String, std::time::Instant)>,
-    /// 上一帧控件占的地方：落在这里的鼠标不给白板。
-    pub hits: Vec<Rect>,
 }
 
 fn id(name: &str) -> UiId {
@@ -68,12 +65,7 @@ impl Bar {
         self.spot.busy() || self.tree.busy()
     }
 
-    pub fn over(&self, p: [f64; 2]) -> bool {
-        let p = [p[0] as f32, p[1] as f32];
-        self.hits.iter().any(|r| p[0] >= r[0] && p[0] < r[2] && p[1] >= r[1] && p[1] < r[3])
-    }
-
-    /// 摆控件；返回搜索框里打字的位置（交给 egui）。can_focus：有一张选中的卡。
+    /// 摆控件，占的地方登记进命中表（压着的白板拿不到指针）；返回搜索框里打字的位置（交给 egui）。can_focus：有一张选中的卡。
     pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, win: [f32; 2], d: f32, can_focus: bool) -> Rect {
         let bar = theme.ui_style("board_bar", &[]);
         let (gap, [w, h]) = (bar.padding * d, [bar.size[0] * d, bar.size[1] * d]);
@@ -98,7 +90,9 @@ impl Bar {
         let active = self.spot.active();
         ui.icon_button(id("focus"), fbtn, Icon::Focus, Flags { selected: active, disabled: self.tree.on || (!active && !can_focus) });
         ui.icon_button(id("tree"), tbtn, Icon::Tree, Flags { selected: self.tree.on, disabled: false });
-        self.hits = vec![frame, tbtn, fbtn];
+        for r in [frame, tbtn, fbtn] {
+            ui.claim(r);
+        }
         let mut below = frame[3] + gap;
         if active {
             // 返回、层数（1 / 2）、关系筛选，排在搜索框下面一行。
@@ -110,7 +104,7 @@ impl Bar {
             let menu = [tabs[2] + gap, row[1], row[2], row[3]];
             let names: Vec<&str> = FILTERS.iter().map(|(n, _)| *n).collect();
             ui.menu(id("filter"), menu, &names, Some(self.spot.filter), false);
-            self.hits.push(row);
+            ui.claim(row);
             below = row[3] + gap;
         }
         if !self.search.hits.is_empty() {
@@ -122,7 +116,7 @@ impl Bar {
             ui.surface(id("results_bg"), r, "search_results");
             let hits = &self.search.hits;
             ui.list(id("results"), [r[0] + inner, r[1] + inner, r[2] - inner, r[3] - inner], hits.len(), None, &|i| hits[i].1.clone());
-            self.hits.push(r);
+            ui.claim(r);
         }
         text
     }

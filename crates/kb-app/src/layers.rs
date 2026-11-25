@@ -1,16 +1,26 @@
-//! 叠在白板上的 kb-ui 层：每层一份自己的 kb-ui 状态，`run_layer` 是画一层的唯一入口（取出状态、动效开关、画、收尾、放回）；
+//! 叠在白板上的 kb-ui 层：一帧只有一个 kb-ui `Ui`，`run` 是画这一帧的唯一入口（动效开关、建 Ui、画、收尾）；
+//! 各层的 z 序（下面的 `Layer` 常量，数大的在上；谁拿到指针由 kb-ui 的命中表定，只有 `Layer::BASE` 的地方归白板）；
 //! 聊天栏、右上角工具条、顶部面包屑三层的摆放（窗口和整窗截图共用）；聊天栏盖住的宽度。
 
 use std::sync::Arc;
 
 use kb_domain::Snapshot;
-use kb_scene::{DrawList, Viewport, ui::Proposed};
+use kb_scene::{Viewport, ui::Proposed};
 use kb_theme::Theme;
-use kb_ui::{Input, Output, Ui, UiState};
+use kb_ui::{Input, Layer, Output, Ui, UiState};
 
 use crate::{board_bar::Bar, chat::{ChatPane, Fields}, crumbs::{self, Crumbs}};
 
-/// 一帧里每层都一样的那几样。
+/// 白板上的按钮：建议线的确认 / 拒绝、提议框的确认 / 拒绝、选区下方的调色盘。
+pub const LINES: Layer = Layer(1);
+/// 底部的手绘工具条。
+pub const INK: Layer = Layer(2);
+pub const CRUMBS: Layer = Layer(3);
+/// 右上角的工具条（搜索、聚焦、树状图）。
+pub const TOOLBAR: Layer = Layer(4);
+pub const CHAT: Layer = Layer(5);
+
+/// 这一帧 kb-ui 要的那几样。
 pub struct Pass<'a> {
     pub theme: &'a Theme,
     pub input: &'a Input,
@@ -19,20 +29,12 @@ pub struct Pass<'a> {
     pub reduced: bool,
 }
 
-/// 画一层：状态先从 owner 里取出来（画的时候 owner 还要整个借给 draw），画完收尾、放回。
-pub fn run_layer<T, R>(p: &Pass, owner: &mut T, state: fn(&mut T) -> &mut UiState, draw: impl FnOnce(&mut T, &mut Ui) -> R) -> (R, Output) {
-    let mut st = std::mem::take(state(owner));
+/// 画这一帧的 kb-ui：draw 里按层从下往上摆（`Ui::layer`），收尾拿到合成好的绘制清单和全部事件。
+pub fn run<R>(p: &Pass, st: &mut UiState, draw: impl FnOnce(&mut Ui) -> R) -> (R, Output) {
     st.set_reduced(p.reduced);
-    let mut ui = Ui::new(p.theme, &mut st, p.input, p.dpr, p.now);
-    let r = draw(owner, &mut ui);
-    let out = ui.finish();
-    *state(owner) = st;
-    (r, out)
-}
-
-/// 把一层画好的东西挪到合成的清单后面（挪走，不逐项复制：每帧都做）。
-pub fn stack(list: &mut DrawList, out: &mut Output) {
-    list.items.append(&mut out.list.items);
+    let mut ui = Ui::new(p.theme, st, p.input, p.dpr, p.now);
+    let r = draw(&mut ui);
+    (r, ui.finish())
 }
 
 /// 聊天栏此刻盖住的宽度（物理像素）；收起时为 0。
@@ -40,26 +42,23 @@ pub fn side_width(theme: &Theme, folded: bool, dpr: f64) -> f64 {
     if folded { 0.0 } else { theme.ui_style("chat", &[]).size[0] as f64 * dpr }
 }
 
-/// 三层画完的结果。
+/// 三层摆完交给 egui 和意图分发的东西。
 pub struct Panels {
-    pub out: Output,
     pub fields: Fields,
-    pub bar_out: Output,
     /// 搜索框里打字的位置（交给 egui）。
     pub query: kb_scene::draw::Rect,
-    pub crumb_out: Output,
     pub crumb_names: Vec<String>,
 }
 
-/// 聊天栏、右上角工具条、顶部面包屑：各用自己的 kb-ui 状态，互不干扰。path：进了哪些框。
+/// 面包屑、右上角工具条、聊天栏，按 z 序从下往上摆进同一个 Ui。path：进了哪些框。
 #[allow(clippy::too_many_arguments)]
-pub fn panels(p: &Pass, pane: &mut ChatPane, bar: &mut Bar, crumbs_bar: &mut Crumbs, snap: &Arc<Snapshot>, view: &Viewport, path: &[kb_domain::Id], can_focus: bool, proposals: &[Proposed]) -> Panels {
-    let (theme, dpr) = (p.theme, p.dpr);
+pub fn panels(ui: &mut Ui, theme: &Theme, pane: &mut ChatPane, bar: &mut Bar, crumbs_bar: &mut Crumbs, snap: &Arc<Snapshot>, view: &Viewport, path: &[kb_domain::Id], can_focus: bool, proposals: &[Proposed]) -> Panels {
+    let dpr = view.dpr as f32;
     let win = [view.size[0] as f32, view.size[1] as f32];
     let side = side_width(theme, pane.folded, view.dpr) as f32;
-    let (fields, out) = run_layer(p, pane, |o| &mut o.ui, |pane, ui| pane.frame(ui, snap, theme, win, dpr, proposals));
-    let (query, bar_out) = run_layer(p, bar, |o| &mut o.ui, |bar, ui| bar.frame(ui, theme, win, dpr, can_focus));
     let crumb_names = crumbs::names(snap, path);
-    let ((), crumb_out) = run_layer(p, crumbs_bar, |o| &mut o.ui, |c, ui| c.frame(ui, theme, &crumb_names, side, dpr));
-    Panels { out, fields, bar_out, query, crumb_out, crumb_names }
+    ui.layer(CRUMBS, |ui| crumbs_bar.frame(ui, theme, &crumb_names, side, dpr));
+    let query = ui.layer(TOOLBAR, |ui| bar.frame(ui, theme, win, dpr, can_focus));
+    let fields = ui.layer(CHAT, |ui| pane.frame(ui, snap, theme, win, dpr, proposals));
+    Panels { fields, query, crumb_names }
 }
