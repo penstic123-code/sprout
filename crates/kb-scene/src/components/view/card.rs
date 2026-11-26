@@ -1,0 +1,127 @@
+//! 视图里的小卡（看板一列里的卡、四象限的卡；ui-redesign.md「日程规矩」短期卡）：白面 + 目标色细条 + 标题，
+//! 第二行是所属目标的小签和截止时间；没归属也没时间就只剩标题。宽看内容，不超过样式的 size[0]。
+//! 样子是主题 `[component.view_card]`（拖起来盖 `[component.view_lift]`），目标的色板写进 tint，
+//! 细条和小签的 "@solid" "@soft" 就取那个目标的颜色（同区域色）。只管一张卡的版面和画法，摆在哪由画法定。
+
+use kb_domain::view::Row;
+use kb_theme::{NodePatch, NodeStyle, Theme};
+
+use crate::{
+    draw::{Align, Prim, Rect},
+    measure,
+    painter::Painter,
+    sheet,
+};
+
+use super::parts;
+
+/// 卡的样式，按（目标色板、拖没拖起来）各合一次：一帧里同一种只合一回。
+pub struct Looks<'a> {
+    theme: &'a Theme,
+    cache: Vec<(Option<String>, bool, NodeStyle)>,
+}
+
+impl<'a> Looks<'a> {
+    pub fn new(theme: &'a Theme) -> Self {
+        Looks { theme, cache: Vec::new() }
+    }
+
+    pub fn get(&mut self, tint: Option<&str>, lifted: bool) -> &NodeStyle {
+        let at = match self.cache.iter().position(|(t, l, _)| t.as_deref() == tint && *l == lifted) {
+            Some(i) => i,
+            None => {
+                let c = &self.theme.component;
+                let own = NodePatch { tint: tint.map(str::to_string), ..NodePatch::default() };
+                let layers = [c.get(kb_domain::view::KIND), c.get("view_card"), lifted.then(|| c.get("view_lift")).flatten(), Some(&own)];
+                self.cache.push((tint.map(str::to_string), lifted, self.theme.resolve(layers.into_iter().flatten())));
+                self.cache.len() - 1
+            }
+        };
+        &self.cache[at].2
+    }
+}
+
+fn tint(row: &Row) -> Option<&str> {
+    row.goal.as_ref().and_then(|g| g.tint.as_deref())
+}
+
+fn due(row: &Row) -> Option<String> {
+    row.props.iter().find(|(k, _)| k == "due").map(|(_, v)| parts::text_of(v))
+}
+
+/// 版面里的几个数（屏幕像素）：四边、细条、第二行。
+struct Metrics {
+    pad: f32,
+    /// 细条左边离卡左边、字离细条右边都是这么远。
+    inset: f32,
+    strip: f32,
+    title_h: f32,
+    meta_h: f32,
+    gap: f32,
+}
+
+fn metrics(st: &NodeStyle, k: f32) -> Metrics {
+    let pad = st.padding * k;
+    Metrics { pad, inset: pad * 2.0 / 3.0, strip: st.lead.width * k, title_h: st.title.size * st.title.line_height * k, meta_h: st.tag.size * st.tag.line_height * k, gap: pad / 3.0 }
+}
+
+/// 字从哪里起（离卡左边）：有目标色细条时让出细条。
+fn text_x(row: &Row, m: &Metrics) -> f32 {
+    if row.goal.is_some() { m.inset * 2.0 + m.strip } else { m.pad }
+}
+
+fn has_meta(row: &Row) -> bool {
+    row.goal.is_some() || row.props.iter().any(|(k, _)| k == "due")
+}
+
+/// 一张卡多大（屏幕像素）：宽 = 字宽 + 两边，不超过 max_w；高 = 一行或两行。
+pub fn size(row: &Row, st: &NodeStyle, k: f32, max_w: f32) -> [f32; 2] {
+    let m = metrics(st, k);
+    let wide = |s: &str, ts: &kb_theme::TextStyle| measure::width(s, ts.size, ts.tracking) * k;
+    let chip = row.goal.as_ref().map_or(0.0, |g| wide(&g.title, &st.tag) + m.inset * 2.0 + m.gap * 2.0);
+    let meta = chip + due(row).map_or(0.0, |d| wide(&d, &st.minor));
+    let w = (text_x(row, &m) + wide(&row.title, &st.title).max(meta) + m.pad).min(max_w);
+    let h = m.inset * 2.0 + m.title_h + if has_meta(row) { m.gap + m.meta_h } else { 0.0 };
+    [w, h]
+}
+
+/// 在 rect 画一张卡（st 已经按这张卡的目标色合好）。
+pub fn paint(p: &mut Painter, row: &Row, rect: Rect, st: &NodeStyle) {
+    let k = p.k;
+    let m = metrics(st, k);
+    sheet::paint(p, rect, st, st.fill);
+    let [x0, y0, x1, y1] = rect;
+    if row.goal.is_some() && m.strip > 0.0 {
+        let x = x0 + m.inset;
+        pill(p, [x, y0 + m.pad * 0.8, x + m.strip, y1 - m.pad * 0.8], m.strip / 2.0, st.lead.color);
+    }
+    let tx = x0 + text_x(row, &m);
+    let room = (x1 - tx - m.pad).max(0.0);
+    p.text(&row.title, &st.title, tx, y0 + m.inset, room, Align::Start, 1.0);
+    if !has_meta(row) {
+        return;
+    }
+    let y = y0 + m.inset + m.title_h + m.gap;
+    let mut x = tx;
+    if let Some(g) = &row.goal {
+        let w = (measure::width(&g.title, st.tag.size, st.tag.tracking) * k + m.inset * 2.0).min(room);
+        pill(p, [x, y, x + w, y + m.meta_h], st.band * k, st.fill2);
+        p.text(&g.title, &st.tag, x + m.inset, y, w - m.inset * 2.0, Align::Start, 1.0);
+        x += w + m.gap * 2.0;
+    }
+    if let Some(d) = due(row) {
+        p.text(&d, &st.minor, x, y + (m.meta_h - st.minor.size * st.minor.line_height * k) / 2.0, (x1 - x - m.pad).max(0.0), Align::Start, 1.0);
+    }
+}
+
+/// 一块实心圆角矩形（细条、小签底）：直接出图元，不走路径。
+fn pill(p: &mut Painter, rect: Rect, radius: f32, color: kb_theme::Rgba) {
+    if color.0[3] > 0.0 {
+        p.out.push(Prim::Fill { rect, radius, corner: 1.0, color: p.fade(color) });
+    }
+}
+
+/// 这张卡该用的样式：目标色 + 拖没拖起来。
+pub fn style<'s>(looks: &'s mut Looks, row: &Row, lifted: bool) -> &'s NodeStyle {
+    looks.get(tint(row), lifted)
+}

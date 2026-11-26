@@ -287,3 +287,31 @@ pub fn with_views(snap: &mut Snapshot, at: [f64; 2], today: chrono::NaiveDate) -
     }
     out
 }
+
+/// 在 at 左右放看板（按 stage 分列）、画廊（最近更新的）、四象限三个视图，每张卡加上 stage、urgency、importance
+/// （离屏截图看 VW4 的三种画法）。先跑 `with_views`（due、area……），这里只往上加。返回三个组件 id：看板、画廊、四象限。
+pub fn with_plan_views(snap: &mut Snapshot, at: [f64; 2]) -> [Id; 3] {
+    const STAGES: [&str; 3] = ["想做", "在做", "做完"];
+    let mut rng = Rng(0x5eed_4a11);
+    // 按 id 排好再挨个加，每次跑出来一样（props 是散列表，遍历顺序不定）。
+    let mut ids: Vec<Id> = snap.props.keys().copied().collect();
+    ids.sort();
+    for (i, id) in ids.iter().enumerate() {
+        let props = snap.props.get_mut(id).expect("刚从表里取的键");
+        props.push(("stage".into(), STAGES[i % 3].into()));
+        // 不是每张都排过：每七张有一张没写 u、v，落在两根轴的交点。
+        if i % 7 != 3 {
+            props.push(("urgency".into(), format!("{:.2}", rng.unit())));
+            props.push(("importance".into(), format!("{:.2}", rng.unit())));
+        }
+    }
+    let region = snap.regions.keys().next().copied().unwrap_or(Id(0));
+    let board = r#"{"title":"进度","query":{"group":"stage"},"show":"board"}"#;
+    let gallery = r#"{"title":"最近","query":{"sort":[{"key":"updated","desc":true}]},"show":"gallery"}"#;
+    let matrix = r#"{"title":"四象限","query":{"filter":[{"key":"done","op":"ne","value":"true"}]},"show":"matrix"}"#;
+    let out = [id(9, 2), id(9, 3), id(9, 4)];
+    for (k, (data, dx)) in [(board, -820.0), (gallery, 0.0), (matrix, 760.0)].into_iter().enumerate() {
+        snap.components.insert(out[k], kb_domain::Component { id: out[k], kind: kb_domain::view::KIND.into(), region, parent: None, pos: [at[0] + dx, at[1]], size: None, data: data.into() });
+    }
+    out
+}

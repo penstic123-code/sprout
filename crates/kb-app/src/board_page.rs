@@ -421,6 +421,7 @@ impl Page for BoardPage {
             proposals: &self.proposals,
             sound: Sounds { shapes: Some(self.probe.shapes()), playing },
             views: Some(self.views.feeds()),
+            lift: self.gesture.row_lift(),
         };
         // 白板报的进入 / 退出：换坐标系（下一帧画面不动）。
         let frame = l.stage.draw(snap, theme, &ui, self.shown(here), now);

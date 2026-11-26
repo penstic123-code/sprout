@@ -39,6 +39,8 @@ pub enum Action {
     Bend(EdgeKey, Option<[f32; 2]>),
     /// 四角缩放松手：fixed 是没动的那个角在卡中心的哪一侧（x、y 各 ±1），ratio 是新宽 / 原来的宽。
     Resize { id: Id, fixed: [f64; 2], ratio: f64 },
+    /// 视图里的一行（节点 id）：拖过了就是松手时那张卡中心的屏幕位置（交给落点算写什么），没拖就是 None（点开它）。
+    Row(Id, Option<[f64; 2]>),
 }
 
 enum Gesture {
@@ -53,6 +55,8 @@ enum Gesture {
     Bend { key: EdgeKey, ends: [[f64; 2]; 2], grab: [f64; 2], start: [f64; 2], now: [f64; 2], moved: bool },
     /// 按在选中卡的角上：rect 是按下时卡的屏幕矩形，fixed 是对角（不动的那个角）的下标 0–3（左上、右上、右下、左下）。
     Resize { id: Id, rect: [f64; 4], fixed: usize, grip: Grip, start: [f64; 2], now: [f64; 2], moved: bool },
+    /// 按在视图里的一行（卡）上（design/views.md）：grab 是那张卡的中心减按下处，松手时按卡中心算落点，卡不跳。
+    Row { node: Id, grab: [f64; 2], start: [f64; 2], now: [f64; 2], moved: bool },
 }
 
 pub struct Interact {
@@ -161,6 +165,13 @@ impl Interact {
         None
     }
 
+    /// 按在视图里的一行上（rect 是那张卡画出来的屏幕矩形）：可能是点开它，也可能拖到别处（视图的格、列、四象限）。
+    pub fn press_row(&mut self, node: Id, rect: Rect, p: [f64; 2]) {
+        self.last_click = None;
+        let c = [f64::from(rect[0] + rect[2]) / 2.0, f64::from(rect[1] + rect[3]) / 2.0];
+        self.gesture = Gesture::Row { node, grab: [c[0] - p[0], c[1] - p[1]], start: p, now: p, moved: false };
+    }
+
     /// 放掉这一下按下的手势（拖动、框选都不开始）：选中已经记下，树状图里只许点选和双击。
     pub fn hold(&mut self) {
         self.gesture = Gesture::Idle;
@@ -178,7 +189,7 @@ impl Interact {
                 *now = p;
                 *moved |= dist(*start, p) > DRAG_SLOP;
             }
-            Gesture::Bend { start, now, moved, .. } => {
+            Gesture::Bend { start, now, moved, .. } | Gesture::Row { start, now, moved, .. } => {
                 *now = p;
                 *moved |= dist(*start, p) > DRAG_SLOP;
             }
@@ -208,6 +219,7 @@ impl Interact {
                 let s = view.scale();
                 Some(Action::Move(self.selected.clone(), [(now[0] - start[0]) / s, (now[1] - start[1]) / s]))
             }
+            Gesture::Row { node, grab, now, moved, .. } => Some(Action::Row(node, moved.then_some([now[0] + grab[0], now[1] + grab[1]]))),
             Gesture::Drag { id, collapse: true, .. } => {
                 if shift {
                     self.selected.remove(&id);
@@ -227,6 +239,14 @@ impl Interact {
                 let s = view.scale();
                 Some([(now[0] - start[0]) / s, (now[1] - start[1]) / s])
             }
+            _ => None,
+        }
+    }
+
+    /// 正拖着的视图行和它在屏幕上挪了多少（白板把那张卡画在手底下）。
+    pub fn row_lift(&self) -> Option<(Id, Point)> {
+        match self.gesture {
+            Gesture::Row { node, start, now, moved: true, .. } => Some((node, [(now[0] - start[0]) as f32, (now[1] - start[1]) as f32])),
             _ => None,
         }
     }

@@ -22,6 +22,8 @@ pub struct BuildCx<'a> {
     pub seed: u64,
     /// 后台算好的行（视图组件，kb-app views.rs），只读；还没算好、或这种组件不要行时是 None（视图只画纸和标题）。
     pub feed: Option<&'a Feed>,
+    /// 正拖着的视图行（节点 id，屏幕上挪了多少）：画法把那张卡画在挪过去的地方、浮起来（kb-app 的行拖动，design/views.md）。
+    pub lift: Option<(Id, [f32; 2])>,
 }
 
 /// 组件里点得到、放得下的地方（design/views.md「一个组件，两个地方」）。属性名都是卡上真实的名字，值是 frontmatter 的写法。
@@ -33,6 +35,27 @@ pub enum Hit {
     Set(Id, Vec<(String, String)>),
     /// 拖着卡在这里松手，拖着的卡写这些属性（哪一格、哪一天对应什么值由画法报）。
     Drop(Vec<(String, String)>),
+    /// 连续的落点（四象限）：松手处在 area（屏幕矩形）里的横、竖比例（0–1，向右、向上变大）写成这两个属性，
+    /// 连同前面那几个固定的；落在报的矩形里、area 外的收到 area 边上。不吸附。
+    Plane(Vec<(String, String)>, [String; 2], Rect),
+}
+
+impl Hit {
+    /// 拖着卡在 p（屏幕像素）松手要写的属性。不收卡的那几种是 None。
+    pub fn drop_props(&self, p: [f32; 2]) -> Option<Vec<(String, String)>> {
+        match self {
+            Hit::Drop(props) => Some(props.clone()),
+            Hit::Plane(base, [u, v], area) => {
+                let t = |a: f32, lo: f32, hi: f32| if hi > lo { ((a - lo) / (hi - lo)).clamp(0.0, 1.0) } else { 0.5 };
+                let num = |x: f32| format!("{x:.2}");
+                let mut out = base.clone();
+                out.push((u.clone(), num(t(p[0], area[0], area[2]))));
+                out.push((v.clone(), num(1.0 - t(p[1], area[1], area[3]))));
+                Some(out)
+            }
+            Hit::Card(_) | Hit::Set(..) => None,
+        }
+    }
 }
 
 pub trait Component: Sync {

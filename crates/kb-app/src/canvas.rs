@@ -71,11 +71,11 @@ impl BoardPage {
             }
             return;
         }
+        // 组件里引用的卡（视图的行、关系白板的节点）：松手时没拖就聚焦它，拖了就按落点写属性（release）。
         if !tree && board.top(pf).is_none()
-            && let Some(inst) = from_pill()
+            && let Some((rect, node)) = board.pill_rect_at(pf)
         {
-            self.gesture.selected = [inst].into();
-            self.spot.enter(inst, snap, theme, h);
+            self.gesture.press_row(node, rect, p);
             return;
         }
         // 视图里的方框、是非格：点一下就写那张卡的属性（design/views.md）。
@@ -138,7 +138,7 @@ impl BoardPage {
                 // 松在收卡的视图上：拖着的卡写上视图要的属性，卡回原处（不挪位置）。
                 if let Some(props) = l.cursor.and_then(|p| l.stage.board.drop_at(p.map(|v| v as f32))) {
                     let nodes = ids.iter().filter_map(|i| cx.snap.instance(*i)).map(|i| i.node).collect();
-                    cx.out.send(Request::SetProps { nodes, props: props.to_vec() });
+                    cx.out.send(Request::SetProps { nodes, props });
                     return;
                 }
                 let here = l.stage.camera.here();
@@ -150,6 +150,19 @@ impl BoardPage {
             Some(Action::Link(from, at)) => self.link(cx, from, at),
             Some(Action::Resize { id, fixed, ratio }) => Self::resize(cx, id, fixed, ratio),
             Some(Action::Bend(key, at)) => _ = cx.out.send(Request::Bend { from: key.from, to: key.to, ty: key.ty, at }),
+            // 视图的行拖到收卡的地方（别的列、四象限的别处）：写上那里要的属性；落在别处什么也不做。
+            Some(Action::Row(node, Some(at))) => {
+                if let Some(props) = l.stage.board.drop_at(at.map(|v| v as f32)) {
+                    cx.out.send(Request::SetProps { nodes: vec![node], props });
+                }
+            }
+            Some(Action::Row(node, None)) => {
+                if let Some(inst) = cx.snap.instances.iter().find(|i| i.node == node).map(|i| i.id) {
+                    let h = Self::here(cx);
+                    self.gesture.selected = [inst].into();
+                    self.spot.enter(inst, cx.snap, cx.theme, h);
+                }
+            }
             _ => {}
         }
     }
