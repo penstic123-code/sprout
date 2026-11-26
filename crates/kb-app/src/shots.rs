@@ -40,7 +40,7 @@ const GROUPS: [(&str, &[(&str, Scene)]); 5] = [
     ]),
     ("space", &[("camera", crate::camera_shots::run), ("tree", crate::tree_shots::run)]),
     ("line", &[("edge-note", crate::edge_note_shots::run), ("bend", crate::bend_shots::run)]),
-    ("ink", &[("brush", crate::brush_shots::run)]),
+    ("ink", &[("brush", crate::brush_shots::run), ("ink-bar", crate::ink_bar_shots::run)]),
     ("chat", &[("chat", crate::chat_shots::run), ("link", crate::link_shots::run)]),
 ];
 
