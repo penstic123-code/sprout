@@ -17,6 +17,7 @@
 | `kb-layout` | kb-domain | kb-app、kb-command、kb-scene |
 | `kb-mcp` | kb-command、kb-domain、kb-retrieval、kb-store | — |
 | `kb-motion` | kb-theme | kb-app、kb-scene、kb-ui |
+| `kb-reader` | — | — |
 | `kb-render` | kb-scene | kb-app |
 | `kb-retrieval` | kb-domain、kb-settings | kb-app、kb-cli、kb-mcp |
 | `kb-scene` | kb-domain、kb-layout、kb-motion、kb-theme | kb-app、kb-render、kb-ui |
@@ -212,6 +213,7 @@ graph BT
 | `kb-app/organize_timer.rs` | 73：thread::spawn | — |
 | `kb-app/player.rs` | 58：thread::Builder `kb-player` | 57 |
 | `kb-mcp/server.rs` | 82：spawn_blocking | — |
+| `kb-reader/thread.rs` | 45：thread::Builder `kb-reader` | 44、51 |
 | `kb-render/images.rs` | 76：thread::Builder `kb-images` | 72、73 |
 | `kb-retrieval/worker.rs` | 30：thread::spawn | 25 |
 | `kb-store/vault.rs` | 70：thread::spawn | 64、148、190、210、231 |

@@ -118,9 +118,9 @@ $rules += @{ Id = 'R13'; Level = '红'; Find = {
 
 # R14 黄（查：thread::spawn、thread::Builder、spawn_blocking、tokio::spawn、rayon::spawn 出现在下面名单以外的 .rs 里，不含 tests、examples、*_tests.rs；
 # 防：悄悄多出一条线程，没人知道它碰哪份数据、在哪个时点跑。新线程先登记到 docs/architecture.md 第 3 节和 docs/ownership.md，再加进名单；
-# 起线程的地方由 scripts/gen-system-map.ps1 列在 docs/system-map.md 第 6 段。organize_timer.rs：每日整理线程，命令线程起、命令线程收；player.rs：放声音的线程，界面第一次放录音时起，界面发命令、读进度）。
+# 起线程的地方由 scripts/gen-system-map.ps1 列在 docs/system-map.md 第 6 段。organize_timer.rs：每日整理线程，命令线程起、命令线程收；player.rs：放声音的线程，界面第一次放录音时起，界面发命令、读进度；kb-reader thread.rs：文档线程，唯一持有 PDFium，阅读页和导入管线往它的优先队列交活）。
 $threadOwners = 'kb-ai/src/session.rs', 'kb-app/src/background.rs', 'kb-app/src/ops.rs', 'kb-app/src/organize_timer.rs', 'kb-app/src/player.rs', 'kb-mcp/src/server.rs',
-    'kb-render/src/images.rs', 'kb-retrieval/src/worker.rs', 'kb-store/src/vault.rs', 'kb-theme/src/watch.rs' | ForEach-Object { "crates/$_" }
+    'kb-reader/src/thread.rs', 'kb-render/src/images.rs', 'kb-retrieval/src/worker.rs', 'kb-store/src/vault.rs', 'kb-theme/src/watch.rs' | ForEach-Object { "crates/$_" }
 $rules += @{ Id = 'R14'; Level = '黄'; Find = {
     Grep 'thread::spawn|thread::Builder|spawn_blocking|tokio::spawn|rayon::spawn' { param($p) $p -notmatch '/(tests|examples)/|_tests\.rs$|/\w*shots\.rs$|/bench\.rs$' -and $threadOwners -notcontains $p }
 } }

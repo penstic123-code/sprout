@@ -1,0 +1,10 @@
+# RD1 实验：PDFium 对中文 PDF（内嵌字体 / 不内嵌 / 扫描版）的渲染和取字；docs/design/reading.md 第 1 节
+[package]
+name = "spike-pdf"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+pdfium-render = { version = "=0.9.6", default-features = false, features = ["pdfium_8125", "thread_safe"] }
+png = "0.18"

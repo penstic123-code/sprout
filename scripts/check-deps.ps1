@@ -19,6 +19,7 @@ $allowed = @{
     'kb-graph'   = @('kb-domain')
     'kb-store'   = @('kb-domain', 'kb-settings')
     'kb-retrieval' = @('kb-domain', 'kb-settings')
+    'kb-reader'  = @('kb-domain', 'kb-settings')
     'kb-command' = @('kb-domain', 'kb-settings', 'kb-layout')
     'kb-ai'      = @('kb-domain', 'kb-command', 'kb-settings', 'kb-graph')
     'kb-mcp'     = @('kb-domain', 'kb-command', 'kb-store', 'kb-retrieval')
@@ -53,7 +54,6 @@ foreach ($pkg in $meta.packages) {
         foreach ($d in $deps | Where-Object { $heavy -contains $_ }) { $bad += "$($pkg.name) 不该依赖 $d" }
     }
 }
-
 # 规则四（查：kb-render 源码里用到的 kb_scene 路径，包括 use kb_scene::{a::b, c::d} 这样的分组导入；
 # 防：渲染器认识节点、主题，画法和规则缠在一起。只许 draw 和 DrawList）。
 function Get-GroupItems([string]$text, [int]$open) {
@@ -113,6 +113,18 @@ foreach ($row in [regex]::Matches($arch, '(?m)^\| `(kb-[a-z]+)`(?:（bin）)? \|
     $doc = [regex]::Matches($cell, "\b($names)\b") | ForEach-Object { "kb-$($_.Value)" } | Sort-Object -Unique
     $real = $pkg.dependencies | Where-Object { $_.kind -eq $null -and $_.name -like 'kb-*' } | ForEach-Object { $_.name } | Sort-Object -Unique
     if (($doc -join ',') -ne ($real -join ',')) { $bad += "architecture.md 2.1 里 $crate 的依赖是 [$($doc -join ' ')]，cargo metadata 是 [$($real -join ' ')]" }
+}
+
+# 规则十（查：读书用的外部库出现在哪些 crate、kb-reader 有没有拉进重依赖；防：PDFium 被第二处加载——它不能并发，
+# 全程序只有 kb-reader 的文档线程持有它（docs/design/reading.md 第 1、7 节）；文档线程碰 GPU、窗口、数据库）。
+$readerOnly = @('pdfium-render', 'rbook', 'quick-xml')
+foreach ($pkg in $meta.packages) {
+    $deps = $pkg.dependencies | Where-Object { $_.kind -eq $null } | ForEach-Object { $_.name }
+    if ($pkg.name -ne 'kb-reader') {
+        foreach ($d in $deps | Where-Object { $readerOnly -contains $_ }) { $bad += "$d 只许 kb-reader 依赖，$($pkg.name) 经 kb-reader 的文档线程" }
+    } else {
+        foreach ($d in $deps | Where-Object { $heavy -contains $_ }) { $bad += "kb-reader 不该依赖 $d" }
+    }
 }
 
 if ($bad.Count) { $bad | ForEach-Object { Write-Output "X $_" }; exit 1 }

@@ -2,7 +2,7 @@
 # 每个实验仍是独立 crate，不进主代码。
 [workspace]
 resolver = "3"
-members = ["combo", "ime", "text"]
+members = ["combo", "ime", "text", "pdf"]
 
 [workspace.dependencies]
 winit = "=0.30.13"

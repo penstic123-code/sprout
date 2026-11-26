@@ -295,6 +295,21 @@ MCP 服务器：工具层在 `server`，`main.rs` 只管接 stdio。
 | `src/lib.rs` | 7 | 动效：任何样式数值变化都按主题里的时长和缓动过渡（plan.md 5.7）。 |
 | `src/table.rs` | 80 | 小状态表：每个可见元素一个稳定 key，记着它正从哪个值走向哪个值。 |
 
+## kb-reader
+
+读书（design/reading.md）：打开 PDF、取页尺寸、按档渲染页面位图、取逐字的文字层、选字。
+
+内部依赖：无
+
+| 文件 | 行数 | 说明 |
+|---|---|---|
+| `src/lib.rs` | 46 | 读书（design/reading.md）：打开 PDF、取页尺寸、按档渲染页面位图、取逐字的文字层、选字。 |
+| `src/pdf.rs` | 86 | 对 PDFium 的全部调用（只在文档线程上跑）：绑定 dll、开书、页尺寸、渲染、文字层。 |
+| `src/queue.rs` | 81 | 文档线程的优先队列（design/reading.md 第 7 节）：打开书最先（要页尺寸才能排版），其余按 `Tier` 取最急的一件。 |
+| `src/select.rs` | 92 | 选字：纯函数，字框表 + 指针位置进，字的下标区间、行矩形、文字出（design/reading.md 第 7 节）。 |
+| `src/text.rs` | 15 | 一页的文字层：按阅读顺序排的逐字框。原生 PDF 由文档线程现取；扫描版没有字（chars 为空）， |
+| `src/thread.rs` | 163 | 文档线程（全程序一条，唯一持有 PDFium；docs/architecture.md 第 3 节）：从信箱收活，进优先队列（queue.rs）， |
+
 ## kb-render
 
 DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系、主题。
