@@ -41,9 +41,9 @@
 | 卡本身的查询键（`created`、`updated`、`boards`、`topics` 等） | kb-command `query.rs`；登记只在 [design/properties.md](design/properties.md)「卡本身的键」 | 查询、视图出数 | 加键改那张表和 `query.rs`，别的设计只链过去 | 查询时现算 | 不存 |
 | 附件文件 `files/` | kb-store `files.rs` 的 `Store::import_file`（唯一往 `files/` 放文件的代码；先写 `.import-<pid>-<n>.tmp`，再硬链接占正式名字，已存在就失败，正式名字下永远没有半截文件；同名且内容相同就复用那份，同名不同内容加后缀） | 图片解码、文档线程、导入 | `attach`（命令层）、kb-import、`excerpt` 的截图都调它；撤销不删文件 | 命令执行前先复制，再提交改动 | `<vault>/files/` |
 | 文件变卡、文件插进笔记 | kb-command `attach`（唯一的命令；`into` 插进已有笔记，不给 `pos` 就进收集盒） | — | 画布拖入、编辑页 / 记录页插图、导入单张图片和音视频都走它 | 一次写入 | — |
-| 导入（批量）、投递口 | kb-import 导入线程（只读库外文件、复制附件、拼请求；监听 `inbox/` 和 `[import] drop_dirs`） | 收集盒页读进度 | 建卡一律作为请求交给 kb-app 命令线程执行，自己不调 `exec`；一次导入记一组撤销 | 后台，按批 | 卡进 `notes/`，附件进 `files/` |
+| 导入（批量）、投递口 | kb-import 两条线程：导入（`spawn`，kb-import）和投递口（`watch`，kb-import-drop；监听 `inbox/` 和 `[import] drop_dirs`） | 收集盒页读进度（`Event::Progress`） | 建卡拼成 `batch` 经 `Submit` 交给调用方（kb-app 命令线程 / kb-cli 直接调命令层），自己不调 `exec`；`Report::ops` 交回记成一次撤销；投递口每个文件的操作 id = `drop-<fnv64(文件名+内容)>`，经 `Ctx::op` 去重 | 后台，按批 | 卡进 `notes/`，附件进 `files/` |
 | PDFium、PDF / EPUB 渲染、取字、OCR | kb-reader 文档线程，唯一持有 PDFium（不能并发），一个优先队列：看得见的页 > 预取 > 文字层 > 导入取字和 OCR | 渲染器经像素来源取页图；导入线程收取字结果 | 各拿一个 kb_reader::Client，经 open / want 交活（want 整份换掉自己没做完的），不另开 PDFium | 按需；导入的活随时让路 | 内存（页图走位图缓存） |
-| 派生表：附件文字 | 算：kb-reader 文档线程；写：kb-store 写入线程（经存储接口） | 检索、`read`、阅读页文字层（扫描版） | 只有取字结果写入；派生表版本升级时不清（重算贵） | 取完一份写一次 | SQLite `extract` |
+| 派生表：附件文字 | 算：kb-reader 文档线程；写：kb-store 写入线程（经存储接口；`attach_index.rs` 由 `Core::put_extract` 和 `index::put` 调用） | 检索、`read`、阅读页文字层（扫描版）；`Store::attachments` / `attachment_hit` / `take_attachment_dirty`（kb-retrieval 后台线程、`read`、`search`） | 只有取字结果写入；派生表版本升级时不清（重算贵） | 取完一份写一次 | SQLite `extract` |
 | 派生表：摘录位置 | kb-store 写入线程（`index.rs`，从摘录卡的 `source` 字段解析） | 阅读页画书上标记 | 不能直接改；摘录卡变了由写入流程重建 | 写入第 5 步 | SQLite `excerpt_index`（可重建） |
 | 读到哪 | kb-store 写入线程 | 阅读页 | 阅读页翻页停下时经命令线程交存储接口；不进操作日志 | 节流写 | SQLite `reading` |
 | 附件取出的文字 | kb-store `extract.rs`（写入线程，`Store::put_extract` 不等落盘） | `Store::extract` / `has_extract`（IN4 检索、阅读页） | kb-reader `extract::Extractor` 的 done 回调（文档线程最低档）；排队入口只有 `Vault::on_import`（`import_file` 之后）和打开时补取 | 放进文件、打开库 | SQLite `extract`（重算贵） |
