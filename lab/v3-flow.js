@@ -96,5 +96,8 @@ if (PJ) {
   $('side').querySelectorAll('.rb')[1]?.addEventListener('click', () => openSheet(true));
   addEventListener('keydown', (e) => e.key === 'Escape' && closeSheet());
 
+  // 导航换屏；对话栏"待整理"进收集盒
+  $('side').querySelectorAll('.tab[data-s]').forEach((t) => t.addEventListener('click', () => (location.search = `?s=${t.dataset.s}&v=j`)));
+  $('chat').querySelector('.digest')?.addEventListener('click', () => (location.search = '?s=inbox&v=j'));
   document.fonts.ready.then(start);
 }

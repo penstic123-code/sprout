@@ -7,7 +7,8 @@ from fontTools.ttLib import TTFont
 D = r'C:\Users\彭诗迪\AppData\Local\Temp\claude\4028238b9d6e3784\8768f9c4-7329-4f99-b1ac-f3ab9a2c36be\scratchpad\dl'
 LAB = r'c:\Users\彭诗迪\Desktop\Personal Brain\knowledge-engine\lab'
 text = ''
-for f in ('v3.html', 'fonts-compare.html', 'material.html', 'card.html'):
+import glob, os
+for f in ['v3.html', 'fonts-compare.html', 'material.html', 'card.html'] + [os.path.basename(x) for x in glob.glob(LAB + r'\v3-*.*')]:
     try:
         text += open(LAB + '\\' + f, encoding='utf-8').read()
     except FileNotFoundError:
