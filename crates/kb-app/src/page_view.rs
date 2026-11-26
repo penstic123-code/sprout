@@ -4,16 +4,18 @@
 //! 打开时纸从下面浮上来、桌面淡入（[motion.page]），关上（返回钮、Esc）反过来。白板不卸载，关上回到原来的视图。
 //! 页上写什么（解析正文、读照片文件头）在后台取（background.rs，界面线程不读盘）；版面在 kb-scene page/，纸放哪只有 page::layout::paper 一处。
 //! 画在 kb-ui 的 PAGE 层（layers.rs）：整窗登记进命中表，点按、滚轮都不给白板；聊天叫出来时画在它上面一层。
+//! 滚动：滚轮直接到；打字时光标走近纸的上沿或纸底淡出带，页沿 [motion] page_scroll 滑过去（`follow`），光标始终看得见。
+//! 插图（E4）：拖进来、粘贴来、新纸的图片钮选的图片都走 `insert`，落在落点或光标那块后面，发 `Request::Insert`（命令线程用 attach 的 into）。
 
-use std::{path::Path, sync::Arc, time::Duration};
+use std::{path::{Path, PathBuf}, sync::{Arc, mpsc}, time::Duration};
 
-use kb_domain::{Id, Snapshot};
+use kb_domain::{Id, Snapshot, media::{self, Media}};
 use kb_motion::Motion;
-use kb_scene::{draw::{Prim, Rect}, page::{self, Doc, Sheet, layout}};
-use kb_theme::Theme;
+use kb_scene::{draw::{Prim, Rect}, page::{self, Doc, Sheet, Slot, layout}};
+use kb_theme::{Theme, Transition};
 use kb_ui::{Event, Input, Ui};
 
-use crate::{background::Keyed, crumbs, layers::PAGE, ops::Request, page_keys::End, page_shell::{self, PageShell, Shell}, page_typing::Typing};
+use crate::{background::Keyed, crumbs, layers::PAGE, ops::Request, page_keys::End, page_shell::{self, PageShell, Record, Shell}, page_typing::Typing};
 
 /// 页上那份东西是给谁算的：笔记、快照版本、主题版本。
 type Key = (Id, u64, u64);
@@ -32,6 +34,14 @@ pub struct PageView {
     theme: Option<Arc<Theme>>,
     /// 页上打字：换笔记、关页、点到页外先写回再收掉。
     typing: Typing,
+    /// 页往下翻到哪（画出来的值）：目标是 Open::scroll，滚轮直接到，跟光标时滑过去。
+    glide: Motion<f32>,
+    /// 上一帧每张照片在屏幕上的 y（定拖进来的图插在哪）；每帧清空重填。
+    photos: Vec<(usize, [f32; 2])>,
+    /// 插图的请求（排在打字的写回后面发）。
+    out: Vec<Request>,
+    /// 新纸的图片钮开着的选文件框：选完从这里收（框在自己的线程上，界面不等它）。
+    picking: Option<mpsc::Receiver<Vec<PathBuf>>>,
 }
 
 /// 这张纸是从哪儿打开的：路径怎么写、状态行右边放什么。
@@ -92,9 +102,41 @@ impl PageView {
         self.typing.active()
     }
 
-    /// 要发给命令线程的写回。
+    /// 要发给命令线程的写回、插图（写回在前：插图的块序号按写回之后的正文算）。
     pub fn take_requests(&mut self) -> Vec<Request> {
-        self.typing.take_requests()
+        let mut out = self.typing.take_requests();
+        out.append(&mut self.out);
+        out
+    }
+
+    /// 把图片插进开着的这张纸（拖进来的、粘贴来的、选文件框选的；不是图片的跳过）。at：落点（屏幕像素），插在落点所在那块后面；
+    /// 没有落点插在光标那块后面，没在打字就接在最后。正在改的先写回再插：页上的块序号就是写回之后正文里的块序号
+    /// （写出去读得回同样的块，markdown_write 的往返测试守着），命令线程按顺序先写回、再插。
+    pub fn insert(&mut self, files: Vec<PathBuf>, at: Option<[f32; 2]>) {
+        let Some(node) = self.open.as_ref().filter(|o| !o.closing).map(|o| o.node) else { return };
+        let files: Vec<PathBuf> = files.into_iter().filter(|f| f.file_name().and_then(|n| Media::of(&n.to_string_lossy())) == Some(Media::Image)).collect();
+        if files.is_empty() {
+            return;
+        }
+        let after = match at {
+            Some(p) => drop_after(self.typing.slots(), &self.photos, p[1]),
+            None => self.typing.block(),
+        };
+        self.typing.end();
+        self.out.push(Request::Insert { node, files, after });
+    }
+
+    /// 新纸的图片钮：在自己的线程上开系统的选文件框（rfd），选完下一帧插到光标处（`frame` 收）。已经开着就不再开。
+    fn pick(&mut self) {
+        if self.picking.is_some() {
+            return;
+        }
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let files = rfd::FileDialog::new().add_filter("", media::IMAGES).pick_files().unwrap_or_default();
+            let _ = tx.send(files);
+        });
+        self.picking = Some(rx);
     }
 
     /// 关窗口前：没写回的字全交出来。
@@ -119,6 +161,7 @@ impl PageView {
 
     fn show(&mut self, node: Id, origin: Origin) {
         self.typing.forget();
+        self.glide = Motion::default();
         match &mut self.open {
             Some(o) if !o.closing => {
                 (o.node, o.origin, o.scroll, o.doc, o.key) = (node, origin, 0.0, None, None);
@@ -140,12 +183,16 @@ impl PageView {
         }
     }
 
-    /// 外壳上点了什么：返回就关上，别的（"⋯"、记录钮）交给调用方（kb-ui 的事件在这一帧摆完之后才有）。
+    /// 外壳上点了什么：返回就关上，图片钮开选文件框，别的（"⋯"、语音、附件）交给调用方（kb-ui 的事件在这一帧摆完之后才有）。
     pub fn handle(&mut self, events: &[Event]) -> Option<page_shell::Intent> {
         self.typing.handle(events);
         match PageShell::handle(events) {
             Some(page_shell::Intent::Back) => {
                 self.close();
+                None
+            }
+            Some(page_shell::Intent::Record(Record::Image)) => {
+                self.pick();
                 None
             }
             other => other,
@@ -154,6 +201,11 @@ impl PageView {
 
     /// 画这一帧（PAGE 层）；返回还要不要接着画（过渡在走、页还在后台取）。
     pub fn frame(&mut self, ui: &mut Ui, f: &In) -> bool {
+        // 选文件框选完了：插到光标处。
+        if let Some(files) = self.picking.as_ref().and_then(|rx| rx.try_recv().ok()) {
+            self.picking = None;
+            self.insert(files, None);
+        }
         let Some(o) = self.open.as_mut() else { return false };
         // 页上写什么：快照、主题、笔记变了就交后台重取，取回之前照旧画上一份。
         let want = (o.node, f.snap.rev, f.theme.version);
@@ -210,7 +262,13 @@ impl PageView {
         if over.is_some() {
             o.scroll += f.input.wheel;
         }
-        o.scroll = o.scroll.clamp(0.0, (o.height - (rect[3].min(screen_h) - rect[1])).max(0.0));
+        let most = |o: &Open| (o.height - (rect[3].min(screen_h) - rect[1])).max(0.0);
+        o.scroll = o.scroll.clamp(0.0, most(o));
+        // 画出来的滚动：滚轮这一帧直接到；目标是跟光标改的（上一帧末尾）就滑过去。
+        self.glide.reduced = f.reduced;
+        let glide = f.theme.transition("page_scroll");
+        let spec = if f.input.wheel != 0.0 { Transition { ms: 0.0, ..glide } } else { glide };
+        let shown = self.glide.drive(0, o.scroll, spec, f.now);
         let on_link = |p: [f32; 2]| o.links.iter().find(|(r, _)| contains(*r, p)).map(|&(_, n)| n);
         let hit = over.filter(|_| f.input.released).and_then(on_link);
         // 点到页外：写回、收掉这次编辑；纸上除了关系名字都能点字（纸外的钮都不在纸上）。
@@ -226,14 +284,15 @@ impl PageView {
         let saved = !self.typing.dirty();
         let (typing, shell) = (&mut self.typing, &mut self.shell);
 
-        let (closing, scroll, inbox) = (o.closing, o.scroll, o.origin == Origin::Inbox);
+        let (closing, scroll, inbox) = (o.closing, shown, o.origin == Origin::Inbox);
+        let photos = &mut self.photos;
         ui.layer(PAGE, |ui| {
             // 桌面盖住整窗（白板和它的控件都退到下面），跟着纸淡入淡出。
             let desk = f.theme.global.background.0;
             ui.prims([Prim::Fill { rect: window, radius: 0.0, corner: 1.0, color: [desk[0], desk[1], desk[2], desk[3] * alpha] }]);
             if let Some(doc) = &o.doc {
                 let mut items = Vec::new();
-                let drawn = page::paint(&mut items, f.theme, doc, &Sheet { rect, settled, half: false, scroll, alpha, dpr: d, screen_h, edit: overlay.as_ref() }, typing.text());
+                let drawn = page::paint(&mut items, f.theme, doc, &Sheet { rect, settled, half: false, scroll, alpha, dpr: d, screen_h, edit: overlay.as_ref() }, typing.text(), photos);
                 ui.prims(items);
                 (o.height, o.links) = (drawn.height, drawn.links);
                 typing.after(ui, f.theme, drawn.slots, d);
@@ -245,10 +304,31 @@ impl PageView {
             }
             ui.claim(window);
         });
+        // 键盘刚动过光标：光标（按目标滚动算）出了纸上沿或进了纸底淡出带，就把目标挪到刚好看得见，下一帧起滑过去。
+        if let Some(c) = self.typing.follow() {
+            let m = f.theme.ui.page_edit.follow * d;
+            let (top, bottom) = (rect[1] + m, rect[3] - r.fade[0] * d - m);
+            let ahead = o.scroll - shown;
+            let (c0, c1) = (c[1] - ahead, c[3] - ahead);
+            if c1 > bottom {
+                o.scroll += c1 - bottom;
+            } else if c0 < top {
+                o.scroll -= top - c0;
+            }
+            o.scroll = o.scroll.clamp(0.0, most(o));
+        }
+        let gliding = o.scroll != shown;
         if let Some(node) = hit {
             let origin = f.snap.instances.iter().find(|i| i.node == node).map_or(Origin::Note, |i| Origin::Card(i.id));
             self.show(node, origin);
         }
-        self.rect.sweep() | self.alpha.sweep() | self.docs.busy()
+        self.rect.sweep() | self.alpha.sweep() | self.glide.sweep() | gliding | self.docs.busy()
     }
+}
+
+/// 拖进来的图插在页上第几块后面：落点上面开始的最后一块（落在一块中间也插在它后面，落在两块之间就在上面那块后面）；
+/// 落点在第一块上面插在第一块后面；页上没有块是 None（接在最后）。slots 是正文块、photos 是照片块，都是页上的顺序和屏幕 y。
+fn drop_after(slots: &[Slot], photos: &[(usize, [f32; 2])], y: f32) -> Option<usize> {
+    let all = || slots.iter().map(|s| (s.block, s.rows)).chain(photos.iter().copied());
+    all().filter(|(_, r)| r[0] <= y).map(|(b, _)| b).max().or_else(|| all().map(|(b, _)| b).min())
 }

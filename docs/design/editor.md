@@ -28,7 +28,7 @@
 - **打开只有一个入口** kb-app `page_view.rs` 的 `PageView::open(笔记, Origin)`：`Origin::Card(实例)`（白板上双击、聚焦看的"展开"）、`Origin::Note`（关系里点名字，不在白板上）、`Origin::Inbox`（收集盒新纸）。来路只管路径和状态行右边放什么。
 - **退下**：`PageView::zen()` 为真时 board_page.rs 不画导航、面包屑、右上工具条、白板上的按钮和手绘工具条，搜索框不摆；PAGE 层先盖一层桌面色（整窗登记命中表），白板的快捷键除撤销 / 重做外不管。聊天面板打开时收起、关上时还原；收起后左下角的圆钮（`chat_fab`）照常在，点了在纸上面叫出聊天（CHAT 层在 PAGE 上面）。
 - **纸外**（kb-app `page_shell.rs`，摆放 `back` / `more` / `foot` 各一个函数，数在 `[ui.page]`）：左上返回（关上）+ 路径（kb-ui `path.rs`：几段名字、段间小箭头；收集盒新纸前一个黄点），右上"⋯"，纸底状态行（左"已保存"，右字数；新纸换成三颗记录钮）。正文在纸底淡出（kb-scene `page::fade`，线性渐变 `Paint::Linear`）。
-- **新纸**：导航"＋"或 Ctrl+Alt+N（窗口里的快捷键）→ 命令线程 `create`（不 `place`，草稿就在收集盒）→ 回来沉浸打开它。"⋯"和三颗记录钮已接到 `intents.rs` 的 `page_shell_todo`，命令有了再发。
+- **新纸**：导航"＋"或 Ctrl+Alt+N（窗口里的快捷键）→ 命令线程 `create`（不 `place`，草稿就在收集盒）→ 回来沉浸打开它。图片钮开选文件框插图（见「插入图片」）；"⋯"、语音、附件钮接到 `intents.rs` 的 `page_shell_todo`，命令有了再发。
 - **画笔工具条**：主人定放在纸的下面、可以拖动挪位置（restyle-v3.md 第 5 节）。页上画（「在页上画」，E5）还没做，所以 S1 没有摆它；E5 接上画法时在 `page_shell.rs` 加一个摆放函数（纸下居中、拖动的位移记在 PageView）。
 
 ### 版面
@@ -62,7 +62,9 @@
 - **快捷写法**：行首打 `# `、`- `、`1. `、`> `、`[] `、```` ``` ````、`---` 当场变成对应的块（存的就是这几个符号）；Ctrl+B / Ctrl+I 加粗、斜体；`[[` 弹出卡片名补全，选中写成双链。
 - 光标所在的块也不露出 Markdown 符号；只有代码块里打的就是原文。
 - **量字只有一条路**：页上每块正文都不预先折行，交给 kb-text 真排（kb-scene `page::Wrap`，kb-app `crates/kb-app/src/page_text.rs` 实现），和渲染器画字、编辑时点字同一份排版；排版器启动时在后台建好。
-- **写出去读得回来**：段落、标题、引文、列表项的每一行按行首规则转义（行首的 `#` `>` `-` `+` `=` `~`、`1.` 这类前面加反斜杠，前导空白写成字符实体），列表项的缩进按它自己的 `depth`（同层照同层、深一层对齐上一层项的正文起点），所以写出再读回块的种类、层级和字不变（`markdown_write` 的往返测试守着）。
+- **写出去读得回来**：段落、标题、引文、列表项的每一行按行首规则转义（行首的 `#` `>` `-` `+` `=` `~`、`1.` 这类前面加反斜杠，前导空白写成字符实体），列表项的缩进按它自己的 `depth`（同层照同层、深一层对齐上一层项的正文起点），所以写出再读回块的种类、层级和字不变（`markdown_write` 的往返测试守着）。改过的块也保住原来的写法：又粗又斜（`***x***`、`**_x_**`，读法里是单独一种 `StrongEmph`）写回还是又粗又斜；列表项用原来的符号（`*`、`+`、`1)`，`Draft::marker`），不统一成 `- `；HTML（`<!-- 注释 -->` 块、行内 `<br>`，读法里是 `Mark::Html`）原样写、不转义。Ctrl+B / Ctrl+I 在斜体 / 加粗上叠成又粗又斜，再按一次拆回去。
+- **选区**：只在光标那一块里。Shift+方向键、Shift+Home / End、Shift+点击（点在别的块就选到这块的头或尾）、按住拖都是接着选；跨块选还没有。
+- **光标始终看得见**：键盘动过光标（打字、回车、方向键、粘贴）后，光标进了纸底淡出带或出了纸上沿，页就沿 `[motion] page_scroll` 滑到刚好看得见（离边 `[ui.page_edit] follow`）；滚轮直接到、不滑，鼠标点字不带动页（kb-app `page_view.rs`）。
 - **组字**：点字、换块、收掉编辑、关窗口之前先结束组字——组到一半的字（拼音）拿掉、不进正文，并叫系统输入法也收掉。
 - **关窗口**：退出前各页把没写回的字交给命令线程，命令线程按顺序做完再退出，停手写回的那 1.5 秒里打的字不丢。
 
@@ -75,7 +77,7 @@
 
 ### 插入图片
 
-- **怎么放**：从资源管理器拖到页上，或粘贴（剪贴板里的图片数据或文件）。落点在两块之间就插在那里，落在一块中间就插在这块后面；多张依次排下。不加文件对话框按钮。
+- **怎么放**（E4 已做）：从资源管理器拖到页上，或粘贴（剪贴板里的图片数据或文件，Ctrl+V 时字照常由输入框贴、图片和文件交命令线程读），或点收集盒新纸底下的图片钮选文件（系统选文件框，依赖 `rfd`，在自己的线程上开）。拖进来的落点在两块之间就插在那里，落在一块中间就插在这块后面，落在第一块上面插在第一块后面；粘贴和选文件插在光标那块后面，没在打字就接在最后；多张依次排下。正在改的块先写回再插（页上的块序号就是写回后正文里的块序号）。接线：kb-app `page_view.rs` `insert` → `Request::Insert` → 一个 `batch` 的 `attach`（带 `into`）。
 - **数据路径**：和画布上的照片同一套，存放规则以 `docs/design/canvas-objects.md`（画布对象设计，「照片」「插入」两节）为准，这里只写编辑页多出的部分：
   1. 文件复制进知识库的附件文件夹 `files/`（放哪、怎么命名、按内容哈希去重、粘贴截图叫什么，都按 canvas-objects.md；复制走它定的 `Store::import_file`，命令层不碰磁盘）。
   2. 在这篇笔记里插一行 Markdown 图片（`![说明]` 后面括号里写相对路径），独占一个块。相对路径怎么写、怎么读只有 `kb_domain::image::path` 一份（canvas-objects.md 里它会扩成 media 模块），写的时候由它的反函数从"笔记所在文件夹 → 媒体文件"算出相对路径，不手拼字符串。
@@ -142,7 +144,7 @@
 | E1 侧边栏和页面表 | 窄栏、悬停名字、当前项；页面表（白板、会话、搜索、设置；收集盒、回忆先不显示）；extending.md 补"页面"一行 | kb-ui 旧侧栏部件（B3 换成 `widgets/navbar.rs`）；kb-app 新 `pages` + 包 13 拆出的页面切换处；`assets/theme/default.toml` `[ui.sidebar*]`；`docs/design/extending.md` | 13 | Sonnet |
 | E2 编辑页版面（只读） | 打开 / 关上的过渡、纸、页头、`Kind` → 排法、关系小字、照片显示（解码、空图位） | kb-scene 新目录 `page/`（版面、块排法、照片）；kb-app 新 `page_view`（开关、一半、滚动）；`[ui.page*]` `[motion.page]` | 13、14、E1 | Opus |
 | E3 所见即所得 | parley 块内编辑、输入法、只重写改过的块、快捷写法、`[[` 补全、合并撤销 | kb-domain 新 `markdown_write`；kb-scene `page/` 的光标和选区；kb-app `page_view`、`egui_layer.rs`（输入法）；写回用已有 `patch` | E2 | Opus |
-| E4 插入图片 | 拖入、粘贴落点；`attach` 加 `into { note, after_block }` | kb-command `attach` 命令文件；kb-domain media 模块（相对路径反函数）；kb-app `page_view`（拖放、粘贴） | E3、canvas-objects.md CO2（media 模块、`import_file`、`attach`、剪贴板依赖） | Sonnet |
+| E4 插入图片〔已做〕 | 拖入、粘贴落点、新纸图片钮选文件；`attach` 加 `into { note, after_block }` | kb-command `attach` 命令文件；kb-domain media 模块（相对路径反函数）；kb-app `page_view`（拖放、粘贴） | E3、canvas-objects.md CO2（media 模块、`import_file`、`attach`、剪贴板依赖） | Sonnet |
 | E5 页边笔迹 | 页上用同一套画笔；字 / 页边两种挂点、跟着字走、改块时更新挂点、找不到变淡 | kb-domain `stroke.rs`（`page` 挂点）；kb-store 不改表（json 多一个字段）；kb-scene `page/` 画笔迹、复用 `ink/`；kb-app `page_view` | E2（改块时更新挂点要 E3） | Opus |
 | E6 全局搜索浮层 | Ctrl+K、浮层、两组结果、键盘走、打开 / 飞到卡；查会话的只读命令 | kb-app `search.rs`（升级）；kb-ui 浮层画法；kb-command 新命令文件（查会话）；`[ui.search]` | E1 | Sonnet |
 | E7 设置页 | 四个小节；字体列表和示范字；只写 `settings.toml`；`themes.rs` 的设置生成层加上风格、画笔；删掉聊天栏里的旧设置面板 | kb-app 新 `settings_page`、`chat/view.rs`（删旧面板）、`themes.rs`；kb-render `fonts.rs`（系统字体列表）；kb-settings；`[ui.settings]` | E1、包 19（设置单一主人）、restyle-build.md R6（字体层）、tokens.md T4（模型分任务，同改设置面板） | Sonnet |

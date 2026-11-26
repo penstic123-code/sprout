@@ -37,5 +37,6 @@ egui-winit.workspace = true
 chrono.workspace = true
 image.workspace = true
 arboard.workspace = true
+rfd.workspace = true
 rodio.workspace = true
 opener.workspace = true

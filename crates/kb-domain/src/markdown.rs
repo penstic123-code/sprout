@@ -29,6 +29,8 @@ pub enum Mark {
     Plain,
     Emph,
     Strong,
+    /// 又粗又斜（`***x***`、`**_x_**`）：单独一种，写回时两样都还在。
+    StrongEmph,
     Code,
     /// `$…$` 和 `$$…$$`；display 是后一种。
     Math { display: bool },
@@ -37,6 +39,8 @@ pub enum Mark {
     Wiki(Range<usize>),
     /// 普通链接，带目标网址。
     Link(String),
+    /// HTML 原文（`<!-- 注释 -->` 这类 HTML 块、行内的 `<br>`）：显示成字，写回时原样写、不转义。
+    Html,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -150,7 +154,7 @@ impl Reader {
             Event::Code(t) => self.text(&t, Some(Mark::Code)),
             Event::InlineMath(t) => self.text(&t, Some(Mark::Math { display: false })),
             Event::DisplayMath(t) => self.text(&t, Some(Mark::Math { display: true })),
-            Event::Html(t) | Event::InlineHtml(t) => self.text(&t, None),
+            Event::Html(t) | Event::InlineHtml(t) => self.text(&t, Some(Mark::Html)),
             Event::SoftBreak | Event::HardBreak => self.text("\n", None),
             Event::Rule if self.cur.is_none() => self.out.push(Block { kind: Kind::Rule, runs: Vec::new(), src: range }),
             Event::TaskListMarker(done) => {
@@ -285,6 +289,7 @@ impl Reader {
         }
         let mark = mark.unwrap_or_else(|| match self.links.last() {
             Some(m) => m.clone(),
+            None if self.strong > 0 && self.emph > 0 => Mark::StrongEmph,
             None if self.strong > 0 => Mark::Strong,
             None if self.emph > 0 => Mark::Emph,
             None => Mark::Plain,

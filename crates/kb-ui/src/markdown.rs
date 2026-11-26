@@ -66,7 +66,7 @@ pub fn parse(src: &str) -> Vec<Para> {
                 let mut runs = Vec::new();
                 for r in &b.runs {
                     let mark = match r.mark {
-                        md::Mark::Strong => Mark::Bold,
+                        md::Mark::Strong | md::Mark::StrongEmph => Mark::Bold,
                         md::Mark::Code | md::Mark::Math { .. } => Mark::Code,
                         _ => base,
                     };

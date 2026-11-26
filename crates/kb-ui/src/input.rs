@@ -21,6 +21,8 @@ pub struct Input {
     /// 主键此刻是否按着。
     pub down: bool,
     pub pressed: bool,
+    /// 这一帧按下主键时按着 Shift（编辑页 Shift+点击接着选）。
+    pub shift: bool,
     pub released: bool,
     /// 这一帧松开了右键（次要动作，见 Event::Context）。
     pub context: bool,

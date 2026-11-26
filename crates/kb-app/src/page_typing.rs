@@ -39,6 +39,8 @@ pub struct Typing {
     caret: Option<Rect>,
     menu: Option<Rect>,
     now: f64,
+    /// 键盘动过光标或字（打字、回车、方向键）：页画完这一帧看光标还在不在看得见的地方（page_view.rs 滑过去）。鼠标不算。
+    follow: bool,
 }
 
 fn id() -> UiId {
@@ -108,6 +110,21 @@ impl Typing {
         std::mem::take(&mut self.out)
     }
 
+    /// 键盘刚动过光标时，光标此刻的屏幕矩形（上一次 `after` 算的）；问一次就清掉。
+    pub fn follow(&mut self) -> Option<Rect> {
+        std::mem::take(&mut self.follow).then_some(self.caret).flatten()
+    }
+
+    /// 上一帧每块正文那段字的排法和位置。
+    pub fn slots(&self) -> &[Slot] {
+        &self.slots
+    }
+
+    /// 图片插在哪：光标那块（页上的顺序）；没在打字是 None。
+    pub fn block(&self) -> Option<usize> {
+        self.session.as_ref().map(Session::block)
+    }
+
     /// 停手写回的时刻还有多久（没有要写的是 None）。
     pub fn wake(&self, theme: &Theme, now: f64) -> Option<Duration> {
         let s = self.session.as_ref().filter(|s| s.dirty() && !s.composing())?;
@@ -149,6 +166,16 @@ impl Typing {
         }
         let Some(p) = at.filter(|&p| !self.menu.is_some_and(|m| inside(m, p))) else { return };
         let ts = self.text.ts();
+        // Shift+点击：从光标接着选到点的地方（只在光标这块里选；点在别的块就选到这块的头或尾）。
+        if input.pressed
+            && input.shift
+            && let Some(s) = self.session.as_mut()
+            && let Some(slot) = self.slots.iter().find(|x| x.block == s.block())
+        {
+            self.drag = true;
+            s.point(ts, slot.block, local(slot, p), true, false, &self.slots, &mut self.out);
+            return;
+        }
         if self.drag && input.down && !input.pressed {
             if let Some(s) = self.session.as_mut()
                 && let Some(slot) = self.slots.iter().find(|x| x.block == s.block())
@@ -222,6 +249,7 @@ impl Typing {
         let ts = self.text.ts();
         let caret = self.caret.map(|r| egui::Rect::from_min_max(egui::pos2(r[0] / dpr, r[1] / dpr), egui::pos2(r[2] / dpr, r[3] / dpr)));
         let any = ctx.input(|i| !i.events.is_empty());
+        self.follow |= ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Text(_) | egui::Event::Paste(_) | egui::Event::Cut | egui::Event::Ime(_) | egui::Event::Key { pressed: true, .. })));
         let end = page_keys::keys(ctx, s, ts, &self.slots, &self.hits, caret, self.now, &mut self.out);
         if end.is_some() {
             self.end();

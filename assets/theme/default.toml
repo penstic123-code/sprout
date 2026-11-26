@@ -312,6 +312,8 @@ reveal  = { ms = 240, ease = "out_cubic" }
 camera  = { ms = 420, ease = "in_out_cubic" }
 # 编辑页在铺满和一半之间切换（长成整页、缩回卡片是下面的 [motion.page]）。
 page_half = { ms = 260, ease = "out_cubic" }
+# 编辑页打字时跟着光标往下滑（滚轮不走它，直接到）。
+page_scroll = { ms = 180, ease = "out_cubic" }
 
 # 相机取景：飞进框时框占露出来的白板的 fit 倍（四周留白，不贴屏幕边）。
 [camera]
@@ -2433,6 +2435,7 @@ selection     = "$select"
 compose       = 1
 save_idle     = 1500
 complete_rows = 6
+follow        = 24
 # 挂着的那一段被删掉后留在原处的笔迹：淡到多少。
 [ui.page_ink_orphan]
 opacity = "$o_dim"

@@ -113,7 +113,8 @@ pub struct Col<'a> {
     pub slot: Cell<Option<Text>>,
 }
 
-pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mut dyn Wrap) -> Drawn {
+/// photos：每张照片（页上第几块）从上到下占的屏幕 y，调用方拿去定拖进来的图插在哪；传进来的是上一帧那份，清空重填（不每帧分配）。
+pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mut dyn Wrap, photos: &mut Vec<(usize, [f32; 2])>) -> Drawn {
     let d = s.dpr;
     let paper = doc.paper;
     let mut face = theme.ui_style("page_paper", &[]);
@@ -148,6 +149,7 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
     let red = shown.iter().position(|(b, _)| b.kind == Kind::Quote);
     let mut prev = None;
     let mut slots = Vec::new();
+    photos.clear();
     for (i, &(b, src)) in shown.iter().enumerate() {
         y += blocks::gap(r, prev, &b.kind) * d;
         let photo = match src {
@@ -158,6 +160,8 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
         let h = place(&mut p, vis, y, |p, y| blocks::paint(p, &col, b, y, red == Some(i), photo));
         if let Some(text) = col.slot.take() {
             slots.push(Slot { block: i, rows: [y, y + h], text });
+        } else if photo.is_some() {
+            photos.push((i, [y, y + h]));
         }
         y += h;
         prev = Some(&b.kind);

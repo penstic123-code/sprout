@@ -25,6 +25,7 @@ impl UiInput {
                 let down = *state == ElementState::Pressed;
                 i.down = down;
                 i.pressed |= down;
+                i.shift |= down && shift;
                 i.released |= !down;
             }
             WindowEvent::MouseInput { state: ElementState::Released, button: MouseButton::Right, .. } => i.context = true,

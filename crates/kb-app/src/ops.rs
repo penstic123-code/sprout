@@ -38,6 +38,9 @@ pub enum Request {
     /// 拖进来、粘贴来的文件放上白板：每个文件带它认出来的媒体种类，尺寸在这条线程上量（drop_in.rs `size`，要主题）。
     /// 第一个的中心在 at（当前空间 here 的坐标），其余往右依次排开；into 是鼠标下的框（None = 留在 here）。一个 batch，一次撤销。
     Attach { files: Vec<(PathBuf, Media)>, at: [f64; 2], here: Option<Id>, into: Option<Id>, theme: Arc<Theme> },
+    /// 编辑页插图（design/editor.md「插入图片」）：这些图片依次插进笔记 node，第一张在第 after 块后面（None = 接在最后），后面的接着排。
+    /// 每张一步 `attach`（带 into），一个 batch，一次撤销；复制进 files/ 的文件撤销时留着。
+    Insert { node: Id, files: Vec<PathBuf>, after: Option<usize> },
     /// Ctrl+V：在这条线程上读剪贴板（paste.rs），能放的文件回 Pasted，界面再发 Attach。
     Paste,
     Undo,
@@ -289,6 +292,16 @@ impl Worker {
                     (f, s)
                 }).collect();
                 let steps = attach_steps(&snap, self.engine.settings().space.geometry(), &files, at, here, into);
+                if !steps.is_empty() {
+                    self.act("batch", json!({ "commands": steps }));
+                }
+            }
+            Request::Insert { node, files, after } => {
+                let steps: Vec<Value> = files
+                    .iter()
+                    .enumerate()
+                    .map(|(k, file)| json!({ "name": "attach", "args": { "file": file, "into": { "note": node, "after_block": after.map(|a| a + k) } } }))
+                    .collect();
                 if !steps.is_empty() {
                     self.act("batch", json!({ "commands": steps }));
                 }

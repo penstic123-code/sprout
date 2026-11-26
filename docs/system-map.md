@@ -260,9 +260,10 @@ graph BT
 | `kb-ai/session.rs` | 170：thread::spawn | 167 |
 | `kb-app/background.rs` | 61：thread::Builder `kb-background` | 60 |
 | `kb-app/books.rs` | 71：thread::Builder `kb-book-pixels` | — |
-| `kb-app/ops.rs` | 185：thread::spawn | 182、208 |
+| `kb-app/ops.rs` | 188：thread::spawn | 185、211 |
 | `kb-app/organize_timer.rs` | 73：thread::spawn | — |
 | `kb-app/page_text.rs` | 18：thread::spawn | — |
+| `kb-app/page_view.rs` | 135：thread::spawn | 134 |
 | `kb-app/player.rs` | 58：thread::Builder `kb-player` | 57 |
 | `kb-app/vault.rs` | 73：thread::Builder `kb-extract-scan` | — |
 | `kb-bridge/pipe.rs` | 102：thread::Builder `kb-bridge` | — |

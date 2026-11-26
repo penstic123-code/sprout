@@ -144,4 +144,6 @@ pub struct PageEdit {
     pub save_idle: f32,
     /// `[[` 补全一次列几张卡。
     pub complete_rows: f32,
+    /// 打字时光标离纸的上沿、淡出带至少留多远（逻辑像素）：靠近了页就滑过去（[motion] page_scroll）。
+    pub follow: f32,
 }
