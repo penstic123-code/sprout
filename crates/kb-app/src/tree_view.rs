@@ -61,14 +61,7 @@ impl TreeView {
 /// 空间 `here` 的子项为第一层、其中框的子项为第二层，排成树；整棵树的中心对齐第一层原来的中心（用户本来看着的地方）。
 fn arrange(snap: &Snapshot, here: Option<Id>, gap: [f64; 2], geometry: Geometry) -> Focus {
     let spaces = kb_layout::space::Spaces::of(snap, geometry);
-    // 父 → 子表，一趟建好。兄弟的上下顺序：照它们原来的位置（先上后下、先左后右），同位置按 id，同样的数据永远同样的排法。
-    let mut kids: HashMap<Option<Id>, Vec<&Instance>> = HashMap::new();
-    for i in snap.instances.iter().filter(|i| snap.nodes.contains_key(&i.node)) {
-        kids.entry(i.parent).or_default().push(i);
-    }
-    for v in kids.values_mut() {
-        v.sort_by(|a, b| a.pos[1].total_cmp(&b.pos[1]).then(a.pos[0].total_cmp(&b.pos[0])).then(a.id.cmp(&b.id)));
-    }
+    let kids = children(snap);
     let first = kids.get(&here).map_or(&[][..], Vec::as_slice);
     let mut nodes = Vec::new();
     for i in first {
@@ -86,4 +79,17 @@ fn arrange(snap: &Snapshot, here: Option<Id>, gap: [f64; 2], geometry: Geometry)
     };
     let (from, to) = (center(&mut at.iter().map(|(_, p)| *p)), center(&mut first.iter().map(|i| i.pos)));
     Focus::new(at.into_iter().map(|(id, p)| (id, [p[0] - from[0] + to[0], p[1] - from[1] + to[1]])).collect(), true)
+}
+
+/// 父 → 子表（父是框的实例 id，None = 根空间），一趟建好；框 = 在表里有子项的实例。树状图和目录页（list_page/）的层级只有这一份。
+/// 兄弟的上下顺序：照它们原来的位置（先上后下、先左后右），同位置按 id，同样的数据永远同样的排法。
+pub fn children(snap: &Snapshot) -> HashMap<Option<Id>, Vec<&Instance>> {
+    let mut kids: HashMap<Option<Id>, Vec<&Instance>> = HashMap::new();
+    for i in snap.instances.iter().filter(|i| snap.nodes.contains_key(&i.node)) {
+        kids.entry(i.parent).or_default().push(i);
+    }
+    for v in kids.values_mut() {
+        v.sort_by(|a, b| a.pos[1].total_cmp(&b.pos[1]).then(a.pos[0].total_cmp(&b.pos[0])).then(a.id.cmp(&b.id)));
+    }
+    kids
 }

@@ -29,6 +29,8 @@ pub const SETTINGS: Layer = RECALL;
 pub const USER_PAGE: Layer = Layer(5);
 /// 收集盒页（inbox_page/）：也在这一格（闪卡、设置、收集盒同时只开一个）。
 pub const INBOX: Layer = RECALL;
+/// 目录 + 卡片流页（list_page/）：也在这一格（同时只开一个）。
+pub const LIST: Layer = RECALL;
 /// 白板托盘（tray.rs）：只在白板上开（盖住白板的页开着时不出），所以和闪卡页、设置页同一格。
 pub const TRAY: Layer = RECALL;
 /// 沉浸编辑页（page_view.rs）：桌面盖住整窗，白板、闪卡页和它们的控件都在下面；开着时不画导航，聊天叫出来时在它上面一层。
