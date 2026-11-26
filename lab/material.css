@@ -100,6 +100,8 @@ body.vh[data-v=d], .mat, [data-pal=muted] {
 body.vj[data-v=d] {
   --e1: 0 1px 1px rgba(28, 36, 48, .10), 0 10px 22px -8px rgba(28, 36, 48, .30);
   --e2: 0 2px 3px rgba(28, 36, 48, .10), 0 22px 44px -12px rgba(28, 36, 48, .34);
+  --e1-lite: 0 1px 1px rgba(28, 36, 48, .07), 0 4px 10px -4px rgba(28, 36, 48, .18);   /* 面板里的小件（引用卡、输入框）：比卡轻一档 */
+  --inset: #EEF0F3;   /* 冷内嵌色；h/i 的内嵌是卡色压暗加暖，放在冷面板上发黄 */
   --face: #FBFCFD;
   --edge: inset 0 1px 0 #FFF, inset 0 -1px 0 rgba(28, 36, 48, .12);
   --r-card: 16px;

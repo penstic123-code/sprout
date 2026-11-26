@@ -795,6 +795,31 @@ body.vj[data-v=d] .fr .nm i{display:none}
 body.vj[data-v=d] .dk .cd,body.vj[data-v=d] .dk .stk,body.vj[data-v=d] .dk:has(.s2) .cd{background:var(--face);border-radius:var(--r-card);box-shadow:var(--edge),var(--e1)}
 body.vj[data-v=d] .dk.lift .cd{box-shadow:var(--edge),var(--e2)}
 body.vj[data-v=d] .dk .tt{font:var(--t-title)}
+/* 区域色：名字前一枚全彩小页签（同文件夹页签），托盘向区域色偏 3.5% —— 区域之间一眼分得开，又不成色块 */
+body.vj[data-v=d] .fr{background:color-mix(in srgb,var(--tray) 96.5%,var(--rv))}
+body.vj[data-v=d] .fr .nm i{display:block;width:calc(14px * var(--iz));height:calc(7px * var(--iz));border-radius:calc(2px * var(--iz));background:var(--rv)}
+/* 标题：两行时平分（balance）；窄卡（<240）降到 17 */
+body.vj[data-v=d] .dk .tt{text-wrap:balance}
+body.vj[data-v=d] .dk.narrow .tt{font-size:17px}
+/* 聊天栏：冷面板上只有三种东西 —— 自己的话（冷内嵌色气泡）、AI 的话（面板上的字）、引用的小卡 */
+body.vj[data-v=d] #chat .hd{justify-content:flex-start;align-items:baseline;gap:10px}
+body.vj[data-v=d] #chat .hd .t{font:500 15px/1.4 var(--font);color:var(--ink);letter-spacing:.06em}
+body.vj[data-v=d] #chat .sess{font:var(--t-ui-meta);color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.vj[data-v=d] #chat .digest{border:none;margin-top:14px;padding:0;display:flex;align-items:center;gap:6px;font:var(--t-ui-meta);color:var(--ink-3)}
+body.vj[data-v=d] #chat .digest i{width:6px;height:6px;border-radius:50%;background:var(--v-sun);margin-right:4px}
+body.vj[data-v=d] #chat .digest b{font-weight:500;color:var(--ink)}
+body.vj[data-v=d] #chat .digest span{margin-left:auto}
+body.vj[data-v=d] #chat .day{margin:26px 0 10px}
+body.vj[data-v=d] #chat .msgs{gap:18px}
+body.vj[data-v=d] .me-msg{text-wrap:pretty;background:var(--inset);border-radius:var(--r-m);box-shadow:none;max-width:84%;padding:9px 14px;font:var(--t-ui);color:var(--ink)}
+body.vj[data-v=d] .ai-msg{text-wrap:pretty;font:400 14px/1.75 var(--font);color:var(--ink-2);max-width:30em}
+body.vj[data-v=d] .ai-msg .refs{gap:8px;margin-top:12px}
+body.vj[data-v=d] .ref{position:relative;background:#fff;border:none;border-radius:10px;box-shadow:var(--e1-lite);padding:8px 12px 8px 20px;gap:10px}
+body.vj[data-v=d] .ref::before{content:"";position:absolute;left:8px;top:9px;bottom:9px;width:4px;border-radius:2px;background:var(--rv)}
+body.vj[data-v=d] .ref b{font:var(--t-ui-meta);font-size:13px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.vj[data-v=d] .compose{background:#fff;border:none;border-radius:14px;box-shadow:var(--e1-lite);padding:6px 6px 6px 16px;margin-top:12px}
+body.vj[data-v=d] .compose .rb.dark{width:30px;height:30px;border-radius:50%;background:var(--ink);color:#fff;border:none;box-shadow:none}
+body.vj[data-v=d] .compose .rb.dark svg{width:16px;height:16px}
 body.vj[data-v=d] .dk .sh{display:flex;flex-direction:column;padding-bottom:6px}
 body.vj[data-v=d] .dk .bd{font:var(--t-body);flex:0 1 auto;min-height:0;overflow:hidden}
 /* 淡出只落在最后一行、从左往右：竖着淡，只剩一行的小卡整行都看不清 */
@@ -1032,7 +1057,24 @@ function side() {
   const b = (n) => `<div class="b ${n === on ? 'on' : ''}">${ic(n)}</div>`;
   $('side').innerHTML = `<div class="logo hand">b.</div>${b('chat')}${b('board')}${b('plan')}${b('search')}<div class="sp"></div>${b('set')}<div class="me">我</div>`;
 }
+// j 的聊天栏：同一段对话，换一套结构 —— 标题 + 会话名、一行状态、引用是带区域页签的小卡
+function chatJ() {
+  const ref = (t, r, c) => `<div class="ref" style="--rv:var(${c})"><b>${t}</b><span>${r}</span></div>`;
+  $('chat').innerHTML = `
+  <div class="hd"><div class="t">对话</div><div class="sess">这周的读书笔记</div></div>
+  <div class="digest"><i></i><b>7</b> 条待整理<span>今晚 23:00</span></div>
+  <div class="day">今天 · 11月25日</div>
+  <div class="msgs">
+    <div class="me-msg">把这周读《置身事内》的笔记理一下</div>
+    <div class="ai-msg">理好了。4 张归到「读书」，和「年终长文」连了 2 条线。
+      <div class="refs">${ref('土地财政是发动机', '读书', '--v-violet')}${ref('开头：从一张旧车票写起', '写作', '--v-lime')}</div></div>
+    <div class="me-msg">年终长文的转折放哪儿好</div>
+    <div class="ai-msg">放在搬家那天：前两段都在走，这一天第一次停下。</div>
+  </div>
+  <div class="compose"><div class="ph">记点什么…</div><div class="ib">${ic('clip')}</div><div class="ib">${ic('mic')}</div><div class="rb dark">${ic('send')}</div></div>`;
+}
 function chat() {
+  if (PJ) return chatJ();
   $('chat').innerHTML = `
   <div class="hd"><div class="t hand">对话</div><div class="rb">${ic('plus')}</div></div>
   <div class="digest"><div class="n">7</div><div class="l"><b>今晚 23:00 整理</b>待整理 · 读书 4 · 随手 3</div></div>
@@ -1220,8 +1262,11 @@ function applyI(m) {
 const VIVID = { '--p1': '--v-lime', '--p2': '--v-teal', '--p3': '--v-coral', '--p4': '--v-violet', '--p5': '--v-sun', '--p6': '--v-sky' };
 const STICKY = '发布 0.3 版本';   // 样张里挑一张已有的小笔记，不加卡
 function applyJ(m, world, items, keep) {
+  const frames = F.filter((f) => f.y < 780);
+  world.querySelectorAll(':scope > .fr').forEach((el, i) => el.style.setProperty('--rv', `var(${VIVID[MUTED[frames[i].c]]})`));
   world.querySelectorAll(':scope > .dk').forEach((el, i) => {
     const n = items[i], c = n.c || F.find((f) => f.id === n.f)?.c || '--lav';
+    if (n.w < 240) el.classList.add('narrow');   // 窄卡标题降一档，免得两行标题末尾挂一个字
     if (keep.has(el)) el.classList.add('lift');
     if (n.k === 'dir' || n.k === 'mini') { el.classList.add('folder'); el.style.setProperty('--rv', `var(${VIVID[MUTED[c]]})`); }
     if (n.tt === STICKY) el.classList.add('sticky');
