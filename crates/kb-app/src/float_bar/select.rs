@@ -35,6 +35,8 @@ pub struct Sel {
     pub text: Value,
     pub frame: Value,
     pub glyph: Value,
+    /// 留白档：选中的都一样就是 Some(档，None = 标准)，不一样就是 None。
+    pub pad: Option<Option<u8>>,
     /// 选中的卡都锁着 / 都是闪卡。
     pub locked: bool,
     pub flash: bool,
@@ -77,6 +79,7 @@ impl Sel {
         self.text = pick(|p| &p.text);
         self.frame = pick(|p| &p.frame);
         self.glyph = pick(|p| &p.glyph);
+        self.pad = same(picked.iter().map(|i| i.pad));
         self.locked = !picked.is_empty() && picked.iter().all(|i| prop::flag(snap, i.node, prop::LOCKED));
         self.flash = !picked.is_empty() && picked.iter().all(|i| snap.nodes.get(&i.node).is_some_and(|n| deck::mark(snap, n) == Some(deck::Mark::Card)));
         self.single = (picked.len() == 1).then(|| picked[0].id);

@@ -16,6 +16,8 @@ pub enum Group {
     Style,
     Cover,
     More,
+    /// "⋯"里的"留白"点开的几档（不是一级钮，不在 `groups`）。
+    Pad,
 }
 
 impl Group {
@@ -29,6 +31,7 @@ impl Group {
             Group::Style => "style",
             Group::Cover => "cover",
             Group::More => "more",
+            Group::Pad => "pad",
         }
     }
 }
@@ -63,7 +66,7 @@ fn spec<'a>(g: Group, theme: &'a Theme, sel: &'a Sel) -> Option<(&'a Value, Make
         Group::Size => (&sel.text, PatchEdit::Text, &b.sizes),
         Group::Style => (&sel.frame, PatchEdit::Frame, &b.region_styles),
         Group::Cover => (&sel.glyph, PatchEdit::Glyph, &theme.frame.cover.glyphs),
-        Group::Color | Group::More => return None,
+        Group::Color | Group::More | Group::Pad => return None,
     })
 }
 

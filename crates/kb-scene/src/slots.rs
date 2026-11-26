@@ -1,7 +1,7 @@
 //! 内容槽怎么画（design/visual.md 5.2a）：按皮肤的 slots 顺序从上往下排，放不下就截断——先少画几行，再丢掉后面的槽，不报错。
 //! 粗墨横线（rule）也是一个槽：排在哪两槽之间，卡就从哪里分成上下两块，位置是皮肤数据，不是装饰代码。
 //! 页脚（foot）钉在纸底一行（样张 j）：皮肤 foot 写排哪几样——卡是"出处 · 链接图标 + 数 …… ⋯"，照片是"名字 …… 日期"；
-//! 有内容的一样都没有就不占地方，"⋯"不单独出。没有分隔线。
+//! 有内容的一样都没有就不占地方，"⋯"不单独出。没有分隔线。"⋯"的命中框 `more_rect`（node.rs 登记进白板，kb-app 点它开右键菜单）和画共用 `foot_places` 一份排法。
 //! 实验室（lab/archive/old-canvas/slots.js 等）停在上一版"线描手账"，不再和这里对齐；纸卡的样子以这里和主题为准。
 
 use kb_theme::{Align as SkinAlign, FootPart, HeadingStyle, NodeStyle, Part, Skin, TextStyle};
@@ -241,10 +241,17 @@ fn in_foot(skin: &Skin, c: &Content, part: Part) -> bool {
     skin.foot.contains(&f) && !foot_str(c, f).is_empty()
 }
 
+/// 页脚里的一样排在哪：左边 x、字最多写到 x + room。
+struct Place {
+    part: FootPart,
+    x: f32,
+    room: f32,
+}
+
 /// 页脚一行：钉在纸底、高 row，左右离纸边 inset；spring 之前的从左排，之后的从右排，相邻两样空 gap。
-/// 左边的字最后排，挤不下就截断（省略号），右边的图标和数不截。字和图标同一个颜色（tag）。
-fn foot(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, paper: Rect) {
-    let (k, f, ts) = (p.k, &s.foot, &s.tag);
+/// 左边的字最后排，挤不下就截断（省略号），右边的图标和数不截。返回各样的位置和这一行的竖直中线。画和"⋯"的命中框共用。
+fn foot_places(s: &NodeStyle, skin: &Skin, c: &Content, paper: Rect, k: f32) -> (Vec<Place>, f32) {
+    let (f, ts) = (&s.foot, &s.tag);
     let (icon, gap) = (f.icon * k, f.gap * k);
     let mid = paper[3] - f.row * k / 2.0;
     let (left, right) = (paper[0] + f.inset * k, paper[2] - f.inset * k);
@@ -258,11 +265,12 @@ fn foot(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, paper: Rect) {
     };
     let split = skin.foot.iter().position(|x| *x == FootPart::Spring).unwrap_or(skin.foot.len());
     let shows = |x: &FootPart| *x != FootPart::Spring && (*x == FootPart::More || !foot_str(c, *x).is_empty());
+    let mut places = Vec::new();
     // 右边一组从右往左排，记下它占到哪里，左边的字截到那里为止。
     let mut x = right;
     for &part in skin.foot[split..].iter().rev().filter(|x| shows(x)) {
         let w = width(part);
-        foot_item(p, s, c, part, x - w, mid, right - (x - w));
+        places.push(Place { part, x: x - w, room: right - (x - w) });
         x -= w + gap;
     }
     let limit = x;
@@ -271,9 +279,29 @@ fn foot(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, paper: Rect) {
         if x >= limit {
             break;
         }
-        foot_item(p, s, c, part, x, mid, limit - x);
+        places.push(Place { part, x, room: limit - x });
         x += width(part) + gap;
     }
+    (places, mid)
+}
+
+/// 画页脚一行。字和图标同一个颜色（tag）。
+fn foot(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, paper: Rect) {
+    let (places, mid) = foot_places(s, skin, c, paper, p.k);
+    for pl in places {
+        foot_item(p, s, c, pl.part, pl.x, mid, pl.room);
+    }
+}
+
+/// 页脚"⋯"的命中框（屏幕像素）：图标左右各让半个 gap、占满页脚一行的高。没画页脚或页脚里没有"⋯"时是 None。
+pub fn more_rect(s: &NodeStyle, skin: &Skin, c: &Content, paper: Rect, claimed: &[Part], k: f32) -> Option<Rect> {
+    if !footed(s, skin, c, claimed) {
+        return None;
+    }
+    let (places, mid) = foot_places(s, skin, c, paper, k);
+    let x = places.iter().find(|p| p.part == FootPart::More)?.x;
+    let (icon, half_gap, half_row) = (s.foot.icon * k, s.foot.gap * k / 2.0, s.foot.row * k / 2.0);
+    Some([x - half_gap, mid - half_row, x + icon + half_gap, mid + half_row])
 }
 
 /// 页脚里的一样，左边在 x、竖直居中在 mid；字最多写到 x + room（量宽是估的，给它的是到边为止的地方，不是量出来的宽，免得自己被省略号截掉）。

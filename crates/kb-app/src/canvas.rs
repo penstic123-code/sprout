@@ -69,7 +69,7 @@ pub fn grab(theme: &Theme, snap: &Snapshot, board: &Board, view: &Viewport, sele
 }
 
 impl BoardPage {
-    /// 左键按下：连线中点了第二张卡就连上；否则交给手势；双击卡片（打开编辑页、自由文字原地编辑）只在卡片级别有效（点和标签太小，没法在上面写字），双击空白处哪一级都能建卡。
+    /// 左键按下：连线中点了第二张卡就连上；点卡页脚的"⋯"开右键菜单；否则交给手势；双击卡片（打开编辑页、自由文字原地编辑）只在卡片级别有效（点和标签太小，没法在上面写字），双击空白处哪一级都能建卡。
     /// 聚焦中只能点这一圈里的卡接着聚焦（不拖、不框选、不建卡：聚焦从不改动保存的位置）。
     pub fn press(&mut self, cx: &mut Cx) {
         let h = Self::here(cx);
@@ -107,10 +107,24 @@ impl BoardPage {
             return;
         }
         // 视图里的方框、是非格：点一下就写那张卡的属性（design/views.md）。
-        if !tree && board.top(pf).is_none()
-            && let Some(Hit::Set(node, props)) = board.hit_at(pf)
-        {
-            cx.out.send(Request::SetProps { nodes: vec![*node], props: props.clone() });
+        if !tree && board.top(pf).is_none() {
+            match board.hit_at(pf) {
+                Some(Hit::Set(node, props)) => {
+                    cx.out.send(Request::SetProps { nodes: vec![*node], props: props.clone() });
+                    return;
+                }
+                // 待确认视图里的 ✓ / ✗（和主页同一条路：user_page/mod.rs）。
+                Some(&Hit::Answer(message, index, accept)) => {
+                    cx.out.send(Request::resolve((message, index), accept));
+                    return;
+                }
+                _ => {}
+            }
+        }
+        // 页脚的"⋯"：点它开右键菜单（真控件，PX4 画的点）。
+        if !tree && let Some(inst) = board.more_at(pf) {
+            let [x, y] = board.index().rect(inst).map_or(pf, |r| [pf[0], r[3]]);
+            self.open_menu(cx, inst, [x, y]);
             return;
         }
         let grab = grab(theme, snap, &l.stage.board, &l.stage.view, &self.gesture.selected).filter(|_| !tree);
@@ -293,6 +307,12 @@ impl BoardPage {
         self.create_at(cx, pos, None, sticky.ok().flatten());
     }
 
+    /// 删除、换页之后：右键菜单和连线起点指着的东西可能没了，一起收掉。
+    pub fn drop_targets(&mut self) {
+        self.menu.close();
+        self.linking = None;
+    }
+
     /// Delete / Backspace：删选中的（命令 `delete`，连线一起删，删区域卡留下）。
     pub fn delete_selected(&mut self, cx: &mut Cx) {
         let mut ids: Vec<Id> = self.gesture.selected.iter().copied().collect();
@@ -312,6 +332,13 @@ impl BoardPage {
             self.menu.close();
             return;
         };
+        self.open_menu(cx, hit, at);
+    }
+
+    /// 在 at 处给 hit 开菜单（右键和页脚"⋯"同一条路）：hit 没选中就先单选它。
+    fn open_menu(&mut self, cx: &mut Cx, hit: Id, at: [f32; 2]) {
+        let Some(l) = cx.live.as_deref() else { return };
+        let board = &l.stage.board;
         if !self.gesture.selected.contains(&hit) {
             self.gesture.selected = [hit].into();
         }

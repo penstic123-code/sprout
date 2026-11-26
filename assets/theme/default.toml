@@ -715,7 +715,7 @@ butter = "sun"
 
 # 浮条（kb-app float_bar/）：选中物上方两级浮条每颗钮展开后列的选项（名字，顺序 = 屏上顺序；加载时核对都在对应的表里）。
 # colors：区域七色（卡多一格"跟框走"，再加自选色）；faces / borders / headings / sizes：[face.*] [border.*] [heading.*] [text.*]；
-# region_styles：[frame.look.*]（第一格"托盘"是 [frame] 本身）；sample：选项胶囊里的样字；dup_offset：复制错开多少（世界单位）。
+# region_styles：[frame.look.*]（第一格"托盘"是 [frame] 本身）；pads：框的留白几档（"⋯"里的"留白"，tier = 命令设置 [space] pads 的下标，不写 = 标准）；sample：选项胶囊里的样字；dup_offset：复制错开多少（世界单位）。
 [float_bar]
 colors        = ["coral", "sun", "lime", "green", "teal", "sky", "violet"]
 faces         = ["plain", "tint", "sticky", "stock", "dark"]
@@ -723,6 +723,7 @@ borders       = ["none", "thin", "thick"]
 headings      = ["none", "mark", "line", "tab"]
 sizes         = ["s", "m", "l"]
 region_styles = ["outline", "none"]
+pads          = [{ label = "紧", tier = 0 }, { label = "标准" }, { label = "松", tier = 1 }]
 sample        = "Aa"
 dup_offset    = 24
 

@@ -417,6 +417,7 @@ impl Page for BoardPage {
     fn open(&mut self, what: Opens) -> bool {
         // 盖在白板上的几页同时只开一个：去哪一页（或回白板）先把别的都收起，搜索、＋只是动作，不动它们。
         if what.is_place() {
+            self.drop_targets();
             self.recall.close();
             self.settings.close();
             self.home.close();
@@ -483,8 +484,7 @@ impl Page for BoardPage {
             self.probe.tick(snap, root, theme.wave.points as usize, &l.window);
         }
         let w = l.window.clone();
-        let waiting: Vec<_> = cx.chat.proposals.iter().map(|p| kb_domain::view::Pending { message: p.key.0, index: p.key.1, label: p.label.clone() }).collect();
-        self.views.tick(snap, cx.cmd, &waiting, move || w.request_redraw());
+        self.views.tick(snap, cx.cmd, &cx.chat.pending, move || w.request_redraw());
         let today = self.views.today();
         // 正在放的录音放到哪：按探测到的时长折成 0–1（还没探测好就不画小点）。
         let track = self.player.now();
@@ -498,8 +498,6 @@ impl Page for BoardPage {
         self.cursor_icon(l, grab, theme);
         let marks = self.gesture.marks(&l.stage.view, grab, l.cursor);
         let sizing = self.gesture.sizing(&l.stage.view);
-        // 浮条指着的选项（上一帧摆出来的）：白板这一帧按它画；拷一份，免得 Ui 借着 self.float 挡住后面摆浮条。
-        let preview = self.float.preview().cloned();
         let ui = Ui {
             cursor,
             selected: &self.gesture.selected,
@@ -527,7 +525,7 @@ impl Page for BoardPage {
             sound: Sounds { shapes: Some(self.probe.shapes()), playing },
             views: Some(self.views.feeds()),
             lift: self.gesture.row_lift(),
-            preview: preview.as_ref(),
+            preview: self.float.preview(),
         };
         // 白板报的进入 / 退出：换坐标系（下一帧画面不动）。
         let frame = l.stage.draw(snap, theme, &ui, self.shown(here), now);

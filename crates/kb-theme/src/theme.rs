@@ -116,10 +116,27 @@ pub struct FloatBar {
     pub headings: Vec<String>,
     pub sizes: Vec<String>,
     pub region_styles: Vec<String>,
+    /// 框的留白几档（"⋯"里的"留白"点开）：屏上顺序，tier 是命令设置 `[space] pads` 的下标，不写 = 标准。
+    pub pads: Vec<PadStep>,
     /// 选项胶囊里的样字。
     pub sample: String,
     /// 复制出来错开多少（世界单位，ui-redesign.md「更多 / 右键」）。
     pub dup_offset: f64,
+}
+
+/// 留白的一档：名字和它写进实例的档序号（None = 标准）。
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PadStep {
+    pub label: String,
+    /// 主题读数都是小数，档序号在 `tier()` 里取整。
+    tier: Option<f32>,
+}
+
+impl PadStep {
+    pub fn tier(&self) -> Option<u8> {
+        self.tier.map(|t| t as u8)
+    }
 }
 
 /// [camera]：飞进框时框占露出来的白板的 fit 倍（小于 1 = 四周留白）。

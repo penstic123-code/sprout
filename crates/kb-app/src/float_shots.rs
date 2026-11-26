@@ -22,6 +22,8 @@ struct Case {
     expand: Option<Group>,
     point: Option<PatchEdit>,
     menu: bool,
+    /// 右键菜单开在页脚"⋯"处（点它的那条路），不是卡中心。
+    foot: bool,
     /// 镜头对准谁、缩放。
     focus: (Id, f64),
 }
@@ -37,19 +39,26 @@ pub fn run(c: &Env) {
         base.instances[k].pos = [right + (n as f64 - 1.0) * 300.0, 0.0];
     }
     let card = base.instances[leaves[1]].id;
+    // 选中的卡写一行出处，页脚（出处 … ⋯）才有内容可画，"⋯"的命中框才有。
+    let node = base.instances[leaves[1]].node;
+    base.nodes.get_mut(&node).expect("实例的节点在库里").body.push_str("
+— 出处");
     // 区域：根空间里第一个有孩子的实例。
     let region = base.instances.iter().find(|i| i.parent.is_none() && base.instances.iter().any(|j| j.parent == Some(i.id))).map(|i| i.id).expect("演示库里有区域");
     let snap = &Arc::new(base);
     let sticky = PatchEdit::Face(Some("sticky".into()));
     let cases = [
-        Case { name: "card", selected: [card].into(), expand: None, point: None, menu: false, focus: (card, 1.0) },
-        Case { name: "color", selected: [card].into(), expand: Some(Group::Color), point: None, menu: false, focus: (card, 1.0) },
-        Case { name: "face", selected: [card].into(), expand: Some(Group::Face), point: Some(sticky), menu: false, focus: (card, 1.0) },
-        Case { name: "more", selected: [card].into(), expand: Some(Group::More), point: None, menu: false, focus: (card, 1.0) },
-        Case { name: "region", selected: [region].into(), expand: None, point: None, menu: false, focus: (region, 0.25) },
-        Case { name: "region-style", selected: [region].into(), expand: Some(Group::Style), point: Some(PatchEdit::Frame(Some("outline".into()))), menu: false, focus: (region, 0.25) },
-        Case { name: "mixed", selected: [card, region].into(), expand: None, point: None, menu: false, focus: (card, 0.6) },
-        Case { name: "menu", selected: [card].into(), expand: None, point: None, menu: true, focus: (card, 1.0) },
+        Case { name: "card", selected: [card].into(), expand: None, point: None, menu: false, foot: false, focus: (card, 1.0) },
+        Case { name: "color", selected: [card].into(), expand: Some(Group::Color), point: None, menu: false, foot: false, focus: (card, 1.0) },
+        Case { name: "face", selected: [card].into(), expand: Some(Group::Face), point: Some(sticky), menu: false, foot: false, focus: (card, 1.0) },
+        Case { name: "more", selected: [card].into(), expand: Some(Group::More), point: None, menu: false, foot: false, focus: (card, 1.0) },
+        Case { name: "region", selected: [region].into(), expand: None, point: None, menu: false, foot: false, focus: (region, 0.25) },
+        Case { name: "region-style", selected: [region].into(), expand: Some(Group::Style), point: Some(PatchEdit::Frame(Some("outline".into()))), menu: false, foot: false, focus: (region, 0.25) },
+        Case { name: "mixed", selected: [card, region].into(), expand: None, point: None, menu: false, foot: false, focus: (card, 0.6) },
+        Case { name: "region-more", selected: [region].into(), expand: Some(Group::More), point: None, menu: false, foot: false, focus: (region, 0.25) },
+        Case { name: "pad", selected: [region].into(), expand: Some(Group::Pad), point: None, menu: false, foot: false, focus: (region, 0.25) },
+        Case { name: "menu-foot", selected: [card].into(), expand: None, point: None, menu: true, foot: true, focus: (card, 1.0) },
+        Case { name: "menu", selected: [card].into(), expand: None, point: None, menu: true, foot: false, focus: (card, 1.0) },
     ];
     let mut s = Shooter::new(snap, dir);
     for size in SIZES {
@@ -91,7 +100,12 @@ fn shoot(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, v: Viewport, size
     if case.menu {
         let mut sel = Sel::default();
         sel.refresh(snap, theme, &stage.board, &case.selected);
-        let at = stage.board.bounds(&case.selected).map_or([win[0] / 2.0, win[1] / 2.0], |r| [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]);
+        let centre = |r: kb_scene::draw::Rect| [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0];
+        let dot = stage.board.more_rect(case.focus.0).zip(stage.board.index().rect(case.focus.0));
+        let at = match dot.filter(|_| case.foot) {
+            Some((m, card)) => [centre(m)[0], card[3]],
+            None => stage.board.bounds(&case.selected).map_or([win[0] / 2.0, win[1] / 2.0], centre),
+        };
         let mut targets: Vec<Id> = sel.targets.iter().copied().collect();
         targets.sort();
         menu.open(at, board_act::menu(&sel, false), targets, sel.single);

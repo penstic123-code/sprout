@@ -1,4 +1,4 @@
-//! 白板上对选中物的操作（浮条"⋯"和右键菜单共用这一份清单和这一处执行）：连线、复制、锁定、闪卡、聚焦、树状图、删除，卡多"打开"，区域和文件夹多"进入"。
+//! 白板上对选中物的操作（浮条"⋯"和右键菜单共用这一份清单和这一处执行）：连线、复制、锁定、闪卡、聚焦、树状图、删除，卡多"打开"，区域和文件夹多"进入"；留白档（`Act::Pad`）只有浮条"⋯"里有。
 //! 清单只看选区（`Sel`）：区域没有连线和闪卡，连线和聚焦只给单张卡。删卡连线一起删、删区域卡留下，在命令 `delete` 里（kb-command）。
 
 use kb_domain::Id;
@@ -23,6 +23,8 @@ pub enum Act {
     Focus,
     Tree,
     Delete,
+    /// 框的留白档（浮条"⋯"里的"留白"，右键菜单没有）：None = 标准。
+    Pad(Option<u8>),
 }
 
 pub struct Item {
@@ -81,12 +83,21 @@ impl BoardPage {
             }
             (Act::Lock(on), _) => {
                 // 锁定写属性 locked: true，解锁是删掉这个属性（不留 locked: false）。
-                let step = |n: &Id| json!({ "name": "set_property", "args": if on { json!({ "node": n, "key": "locked", "value": "true" }) } else { json!({ "node": n, "key": "locked" }) } });
+                let step = |n: &Id| json!({ "name": "set_property", "args": if on { json!({ "node": n, "key": kb_domain::prop::LOCKED, "value": "true" }) } else { json!({ "node": n, "key": kb_domain::prop::LOCKED }) } });
                 _ = cx.out.send(Request::Act("batch", json!({ "commands": nodes.iter().map(step).collect::<Vec<_>>() })));
+            }
+            (Act::Pad(tier), _) => {
+                // style 命令写整份覆盖（样式文本 + 留白档）：样式原样带上，只换档。
+                let step = |i: &kb_domain::Instance| json!({ "name": "style", "args": { "target": i.id, "style": i.style, "pad": tier } });
+                let steps: Vec<_> = targets.iter().filter_map(|&i| cx.snap.instance(i)).filter(|i| i.pad != tier).map(step).collect();
+                if !steps.is_empty() {
+                    _ = cx.out.send(Request::Act("batch", json!({ "commands": steps })));
+                }
             }
             (Act::Flashcard(on), _) => _ = cx.out.send(Request::Act("flashcard", json!({ "nodes": nodes, "on": on }))),
             (Act::Delete, _) => {
                 self.gesture.selected.clear();
+                self.drop_targets();
                 _ = cx.out.send(Request::Act("delete", json!({ "instances": targets })));
             }
             _ => {}

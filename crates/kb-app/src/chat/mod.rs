@@ -67,6 +67,8 @@ pub struct ChatPane {
     pub inbox_count: Option<u32>,
     /// 整理会话里还没点的提议：命令线程每次改完从库里读回来，白板的虚线框和聊天栏的按钮都读这一份。
     pub proposals: Vec<Proposed>,
+    /// 同一份提议给视图出数用（`proposals` 每次换都要同步，所以只经 `set_proposals` 改）。
+    pub pending: crate::views::Waiting,
 }
 
 /// 选中的几轮送到哪。
@@ -138,6 +140,12 @@ impl ChatPane {
         }
     }
 
+    /// 提议换了（命令线程回复）：白板的虚线框读 `proposals`，视图出数读 `pending`，两份一起换。
+    pub fn set_proposals(&mut self, list: Vec<Proposed>) {
+        self.pending.set(&list);
+        self.proposals = list;
+    }
+
     /// 命令线程的回复里属于聊天的那部分：外壳按种类分发到这里，不管此刻开着哪一页（聊天面板归外壳，window.rs）。
     /// 不是聊天的原样还回去给当前页面；`Opened` 两边都要（设置给白板），聊天只取自己的几样。
     pub fn reply(&mut self, mut r: Reply) -> Option<Reply> {
@@ -145,7 +153,7 @@ impl ChatPane {
             Reply::Opened { session, messages, sessions, ai, proposals, settings } => {
                 self.links.set(&settings.link);
                 self.opened(session.take(), messages, std::mem::take(sessions), ai.clone());
-                self.proposals = std::mem::take(proposals);
+                self.set_proposals(std::mem::take(proposals));
                 return Some(r);
             }
             Reply::Sessions(..) | Reply::Proposals(_) | Reply::Turn { .. } | Reply::Ai(_) | Reply::Canvas { .. } | Reply::Component { .. } => {}
@@ -154,9 +162,9 @@ impl ChatPane {
         match r {
             Reply::Sessions(list, proposals) => {
                 self.sessions = list;
-                self.proposals = proposals;
+                self.set_proposals(proposals);
             }
-            Reply::Proposals(list) => self.proposals = list,
+            Reply::Proposals(list) => self.set_proposals(list),
             Reply::Turn { session, turn, canvas } => self.started(session, turn, canvas),
             Reply::Ai(info) => self.ai = info,
             Reply::Canvas { region, rev, snap } => self.previews.loaded(region, rev, snap),
