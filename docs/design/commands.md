@@ -49,7 +49,7 @@ Change（封闭、很少）  Note / Instance / Region / Session / Message / Comp
 ## 4.4 样式和移动的字段
 
 - `style { target, style?, pad? }`：style 和 pad 合起来是整份覆盖，不填就清除；pad 只对实例有效。
-- `delete { instances?, pages? }`（命令层唯一的删除规则是 `notes::remove`，delete、deck_delete、reject_card 共用；`Snapshot::removal` 只给 kb-store 的外部删除用，check-rules R16）、`duplicate { instances, offset }`；`place` 带 `style`，输出多 `id`（新实例）。`update_view` 的 `limit` 写 0 = 不限。`draw` 加 `page`（画在笔记编辑页上，见 data.md stroke 表）。`excerpt` 加可选 `board`（读书白板的名字，不写 pos 时放它离已有卡最近的空位，没有就建，见 reading.md）。
+- `delete { instances?, pages? }`（命令层唯一的删除规则是 `notes::remove`，delete、deck_delete、reject_card 共用；`Snapshot::removal` 只给 kb-store 的外部删除用，check-rules R18）、`duplicate { instances, offset }`；`place` 带 `style`，输出多 `id`（新实例）。`update_view` 的 `limit` 写 0 = 不限。`draw` 加 `page`（画在笔记编辑页上，见 data.md stroke 表）。`excerpt` 加可选 `board`（读书白板的名字，不写 pos 时放它离已有卡最近的空位，没有就建，见 reading.md）。
 - `move { instance, pos, parent?, size? }`：size 不填不改；`move` 也收组件 id（参数名仍是 `instance`）。
 - `connect` 加 `remove`；新命令 `update_view`、`update_page { page?, name?, template?, add?, drop? }`（自建页面，删页面走 `delete { pages }`，[views.md](views.md)「页面」）。
 - `reparent { node, to, from? }`：换父，断开旧的目标父级（或只断 `from`）、挂到 `to` 下，一次操作（[views.md](views.md)「目标层级」）。
