@@ -12,7 +12,8 @@ use crate::{
     chat::ChatPane,
     layers::{self, Pass},
     page::{Nav, Opens},
-    recall_page::{Card, Deck, DeckKey, Decks, In, Recall},
+    overlays::{Overlay, PageIn},
+    recall_page::{Card, Deck, DeckKey, Decks, Recall},
     shots::{Env, SIZES, Shooter},
 };
 
@@ -50,7 +51,7 @@ pub(crate) struct Shot<'a> {
 impl<'a> Shot<'a> {
     pub(crate) fn new(theme: &'a Theme, size: (u32, u32, f64)) -> Self {
         let mut nav = Nav::new();
-        nav.current = nav.rows.iter().position(|r| matches!(r.opens, Opens::Cards)).expect("页面表里有闪卡");
+        nav.mark(Opens::Cards);
         let (decks, cards) = fake();
         let mut recall = Recall::default();
         recall.fill(decks, cards, 0);
@@ -69,25 +70,24 @@ impl<'a> Shot<'a> {
 
     /// 画一帧（窗口里同一条路）；复习页开着时同窗口一样沉浸：导航、聊天退下。
     pub(crate) fn frame(&mut self, input: &Input) -> (kb_scene::DrawList, bool) {
-        let pointer = input.pointer;
         let theme = self.theme;
         let (w, h, dpr) = self.size;
         let win = [w as f32, h as f32];
         let d = dpr as f32;
         let zen = self.recall.studying();
         let pass = Pass { theme, input, dpr: d, now: self.now, reduced: false, win, search: None, zen };
-        let f = In { theme, area: layers::board_area(theme, false, win, d), win, input, pointer, dpr: d, now: self.now, unix: NOW, rev: 0 };
+        let snap = std::sync::Arc::new(kb_domain::Snapshot::default());
+        let f = PageIn { now: self.now, unix: NOW, ..crate::shots::page_in(theme, &snap, input, win, d) };
         let (pane, recall) = (&mut self.pane, &mut self.recall);
         let mut busy = false;
-        let snap = std::sync::Arc::new(kb_domain::Snapshot::default());
         let (_, out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| {
             if !zen {
                 ui.layer(layers::CHAT, |ui| pane.frame(ui, &snap, theme, win, d));
             }
-            busy = ui.layer(layers::RECALL, |ui| recall.frame(ui, &f));
+            busy = ui.layer(layers::COVER, |ui| recall.frame(ui, &f));
         });
-        self.recall.handle(&out.events);
-        self.recall.take_requests();
+        self.recall.handle(&out.events, &f);
+        self.recall.take();
         self.now += 1.0 / 60.0;
         (out.list, busy || out.animating)
     }

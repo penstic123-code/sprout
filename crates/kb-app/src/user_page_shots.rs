@@ -13,9 +13,10 @@ use kb_ui::{Input, UiState};
 use crate::{
     chat::ChatPane,
     layers::{self, Pass},
+    overlays::{Overlay, PageIn},
     page::{Nav, Opens},
     shots::{Env, SIZES, Shooter},
-    user_page::{In, UserPages},
+    user_page::UserPages,
 };
 
 pub fn run(c: &Env) {
@@ -111,7 +112,7 @@ struct Shot<'a> {
 impl<'a> Shot<'a> {
     fn new(theme: &'a Theme, snap: &'a Arc<Snapshot>, feeds: &'a Feeds, cfg: &'a kb_command::PageSettings, day: &'a str, size: (u32, u32, f64)) -> Self {
         let mut nav = Nav::new();
-        nav.current = nav.rows.iter().position(|r| matches!(r.opens, Opens::Home)).expect("页面表里有主页");
+        nav.mark(Opens::Home);
         let mut pages = UserPages::default();
         pages.show_home();
         let mut sh = Shot { theme, snap, feeds, cfg, day, size, ui: UiState::default(), nav, pane: ChatPane::default(), pages, now: 0.0 };
@@ -137,14 +138,14 @@ impl<'a> Shot<'a> {
         let win = [w as f32, h as f32];
         let d = dpr as f32;
         let pass = Pass { theme, input: &input, dpr: d, now: self.now, reduced: false, win, search: None, zen: false };
-        let f = In { theme, snap: self.snap, area: layers::board_area(theme, false, win, d), input: &input, dpr: d, feeds: self.feeds, cfg: self.cfg, today: self.day, now: self.now, reduced: false };
+        let f = PageIn { feeds: self.feeds, cfg: self.cfg, today: self.day, now: self.now, ..crate::shots::page_in(theme, self.snap, &input, win, d) };
         let (pane, pages, snap) = (&mut self.pane, &mut self.pages, self.snap);
         let (_, out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| {
             ui.layer(layers::CHAT, |ui| pane.frame(ui, snap, theme, win, d));
-            ui.layer(layers::USER_PAGE, |ui| pages.frame(ui, &f));
+            ui.layer(layers::COVER, |ui| pages.frame(ui, &f));
         });
-        self.pages.handle(&out.events, self.snap);
-        self.pages.take_requests();
+        self.pages.handle(&out.events, &f);
+        self.pages.take();
         self.now += 1.0 / 60.0;
         out.list
     }

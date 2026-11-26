@@ -13,7 +13,8 @@ use crate::{
     chat::ChatPane,
     layers::{self, Pass},
     page::{Nav, Opens},
-    plan_page::{In, PlanPage},
+    overlays::{Effect, Overlay, PageIn},
+    plan_page::PlanPage,
     shots::{Env, Shooter, SIZES},
 };
 
@@ -144,7 +145,7 @@ struct Shot<'a> {
 impl<'a> Shot<'a> {
     fn new(theme: &'a Theme, snap: &'a Arc<Snapshot>, feeds: &Feeds, cfg: &'a kb_command::PageSettings, size: (u32, u32, f64)) -> Self {
         let mut nav = Nav::new();
-        nav.current = nav.rows.iter().position(|r| matches!(r.opens, Opens::Plan)).expect("页面表里有日程");
+        nav.mark(Opens::Plan);
         let mut page = PlanPage::default();
         page.show();
         let mut sh = Shot { theme, snap, feeds: feeds.clone(), cfg, size, ui: UiState::default(), nav, pane: ChatPane::default(), page, now: 0.0 };
@@ -165,16 +166,17 @@ impl<'a> Shot<'a> {
         let win = [w as f32, h as f32];
         let d = dpr as f32;
         let pass = Pass { theme, input: &input, dpr: d, now: self.now, reduced: false, win, search: None, zen: false };
-        let f = In { theme, snap: self.snap, area: layers::board_area(theme, false, win, d), input: &input, dpr: d, feeds: &self.feeds, cfg: self.cfg, today: "2026-11-26", now: 0.0, reduced: false };
+        let f = PageIn { feeds: &self.feeds, cfg: self.cfg, today: "2026-11-26", ..crate::shots::page_in(theme, self.snap, &input, win, d) };
         let (pane, page, snap) = (&mut self.pane, &mut self.page, self.snap);
         let (_, out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| {
             ui.layer(layers::CHAT, |ui| pane.frame(ui, snap, theme, win, d));
-            ui.layer(layers::USER_PAGE, |ui| page.frame(ui, &f));
+            ui.layer(layers::COVER, |ui| page.frame(ui, &f));
         });
-        self.page.handle(&out.events);
-        self.page.take_requests();
-        for (view, goal) in self.page.take_focus() {
-            if let Some(feed) = self.feeds.get_mut(&view) {
+        self.page.handle(&out.events, &f);
+        for e in self.page.take() {
+            if let Effect::Light(view, goal) = e
+                && let Some(feed) = self.feeds.get_mut(&view)
+            {
                 Arc::make_mut(feed).focus = goal;
             }
         }

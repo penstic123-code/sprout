@@ -10,7 +10,8 @@ use kb_ui::{Input, UiState};
 use crate::{
     chat::ChatPane,
     layers::{self, Pass},
-    list_page::{In, ListPage},
+    list_page::ListPage,
+    overlays::Overlay,
     page::Nav,
     shots::{Env, SIZES, Shooter},
 };
@@ -51,11 +52,11 @@ impl<'a> Shot<'a> {
         let d = dpr as f32;
         let input = Input::default();
         let pass = Pass { theme, input: &input, dpr: d, now: 0.0, reduced: false, win, search: None, zen: false };
-        let f = In { theme, area: layers::board_area(theme, false, win, d), pointer: None, dpr: d, snap: &self.snap };
+        let f = crate::shots::page_in(theme, &self.snap, &input, win, d);
         let (pane, page, snap) = (&mut self.pane, &mut self.page, self.snap.clone());
         let (_, out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| {
             ui.layer(layers::CHAT, |ui| pane.frame(ui, &snap, theme, win, d));
-            ui.layer(layers::LIST, |ui| page.frame(ui, &f));
+            ui.layer(layers::COVER, |ui| page.frame(ui, &f));
         });
         s.save(name, &out.list, [self.size.0, self.size.1]);
     }

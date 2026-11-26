@@ -11,7 +11,8 @@ use kb_ui::{Input, UiState};
 
 use crate::{
     chat::ChatPane,
-    inbox_page::{Board, Dest, Group, In, Inbox, InboxPage, Item, Last, Placed},
+    inbox_page::{Board, Dest, Group, Inbox, InboxPage, Item, Last, Placed},
+    overlays::{Overlay, PageIn},
     layers::{self, Pass},
     page::{Nav, Opens},
     shots::{Env, SIZES, Shooter},
@@ -46,7 +47,7 @@ struct Shot<'a> {
 impl<'a> Shot<'a> {
     fn new(theme: &'a Theme, size: (u32, u32, f64), snap: Arc<Snapshot>, group: Group) -> Self {
         let mut nav = Nav::new();
-        nav.current = nav.rows.iter().position(|r| matches!(r.opens, Opens::Inbox)).expect("页面表里有收集盒");
+        nav.mark(Opens::Inbox);
         let mut inbox = InboxPage::default();
         inbox.show();
         inbox.group = group;
@@ -63,16 +64,16 @@ impl<'a> Shot<'a> {
         let d = dpr as f32;
         let input = Input::default();
         let pass = Pass { theme, input: &input, dpr: d, now: self.now, reduced: false, win, search: None, zen: false };
-        let f = In { theme, area: layers::board_area(theme, false, win, d), pointer: None, dpr: d, now: self.now, unix: now(), snap: &self.snap };
+        let f = PageIn { now: self.now, unix: now(), ..crate::shots::page_in(theme, &self.snap, &input, win, d) };
         let (pane, inbox) = (&mut self.pane, &mut self.inbox);
         let mut busy = false;
         let snap = self.snap.clone();
         let (_, out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| {
             ui.layer(layers::CHAT, |ui| pane.frame(ui, &snap, theme, win, d));
-            busy = ui.layer(layers::INBOX, |ui| inbox.frame(ui, &f));
+            busy = ui.layer(layers::COVER, |ui| inbox.frame(ui, &f));
         });
-        self.inbox.handle(&out.events);
-        self.inbox.take_requests();
+        self.inbox.handle(&out.events, &f);
+        self.inbox.take();
         self.now += 1.0 / 60.0;
         (out.list, busy || out.animating)
     }

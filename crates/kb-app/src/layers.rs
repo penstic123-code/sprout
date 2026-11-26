@@ -17,24 +17,11 @@ pub const LINES: Layer = Layer(1);
 /// 白板底部的工具条（toolbar.rs，连同它弹出的画笔小纸、"⋯"菜单）。
 pub const INK: Layer = Layer(2);
 pub const CRUMBS: Layer = Layer(3);
-/// 白板的右键菜单：盖在浮条、底部工具条上面（和右上角工具条同一格高度，两者不重叠）。
-pub const MENU: Layer = TOOLBAR;
-/// 右上角的工具条（搜索、聚焦、树状图）。
+/// 右上角的工具条（搜索、聚焦、树状图）；白板的右键菜单也在这一格（盖在浮条、底部工具条上面，和右上角工具条不重叠）。
 pub const TOOLBAR: Layer = Layer(4);
-/// 闪卡页（recall_page/）：和编辑页一样只盖白板露出来的那块（白板上的各层都在它下面），不和聊天面板、导航重叠。
-pub const RECALL: Layer = Layer(5);
-/// 设置页（settings_page/）：和闪卡页同一格（两者同时只开一个），只盖白板露出来的那块。
-pub const SETTINGS: Layer = RECALL;
-/// 自建页面（主页，user_page/）：同闪卡页只盖白板露出来的那块；两者不会同时开，共用这一档高度。
-pub const USER_PAGE: Layer = Layer(5);
-/// 收集盒页（inbox_page/）：也在这一格（闪卡、设置、收集盒同时只开一个）。
-pub const INBOX: Layer = RECALL;
-/// 目录 + 卡片流页（list_page/）：也在这一格（同时只开一个）。
-pub const LIST: Layer = RECALL;
-/// 白板托盘（tray.rs）：只在白板上开（盖住白板的页开着时不出），所以和闪卡页、设置页同一格。
-pub const TRAY: Layer = RECALL;
-/// 聚焦看（focus_view.rs）：墨色罩和放大的卡只盖白板露出来的那块，白板上的各层都在它下面；只在白板上开，和托盘同一格。
-pub const FOCUS: Layer = RECALL;
+/// 只盖白板露出来的那块的一格（白板上的各层都在它下面，不和聊天面板、导航重叠）：盖层页（overlays.rs 的表，同时只开一个）、
+/// 白板托盘、聚焦看（这两样只在白板上开，盖层页开着时收起）都在这里。
+pub const COVER: Layer = Layer(5);
 /// 沉浸编辑页（page_view.rs）：桌面盖住整窗，白板、闪卡页和它们的控件都在下面；开着时不画导航，聊天叫出来时在它上面一层。
 pub const PAGE: Layer = Layer(6);
 pub const CHAT: Layer = Layer(7);

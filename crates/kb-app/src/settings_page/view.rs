@@ -9,12 +9,13 @@ use kb_scene::{
 use kb_theme::Theme;
 use kb_ui::{Flags, Icon, Ui};
 
-use super::{BRUSH_NAMES, Block, Ctl, Export, In, SIZES, Section, id, place::{Placed, Places}};
+use crate::overlays::PageIn;
+use super::{BRUSH_NAMES, Block, Ctl, Export, SIZES, Section, id, place::{Placed, Places}};
 use crate::{ai, settings::Look};
 
 /// 画整页；返回密钥输入框的位置（开着时）。
 #[allow(clippy::too_many_arguments)]
-pub fn draw(ui: &mut Ui, p: &In, look: &Look, secs: &[Section], places: &Places, desks: &[[Color; 3]], key_open: bool, export: &Export) -> Option<Rect> {
+pub fn draw(ui: &mut Ui, p: &PageIn, look: &Look, secs: &[Section], places: &Places, desks: &[[Color; 3]], key_open: bool, export: &Export) -> Option<Rect> {
     let seen = |r: Rect| r[3] > p.area[1] && r[1] < p.area[3];
     let mut key = None;
     if seen(places.title) {
@@ -47,7 +48,7 @@ pub fn draw(ui: &mut Ui, p: &In, look: &Look, secs: &[Section], places: &Places,
 }
 
 /// 一块样张块：第 k 项。
-fn tile(ui: &mut Ui, p: &In, look: &Look, desks: &[[Color; 3]], ctl: Ctl, k: usize, r: Rect) {
+fn tile(ui: &mut Ui, p: &PageIn, look: &Look, desks: &[[Color; 3]], ctl: Ctl, k: usize, r: Rect) {
     let theme = p.theme;
     let d = p.dpr;
     let tid = id(&format!("{}:{k}", ctl.name()));
@@ -78,7 +79,7 @@ fn tile(ui: &mut Ui, p: &In, look: &Look, desks: &[[Color; 3]], ctl: Ctl, k: usi
 }
 
 /// 一行右边的控件（右对齐，宽取 `[ui.settings_row]` size[0]）；密钥那一行开着时返回输入框的位置。
-fn row(ui: &mut Ui, p: &In, look: &Look, ctl: Ctl, r: Rect, key_open: bool, export: &Export) -> Option<Rect> {
+fn row(ui: &mut Ui, p: &PageIn, look: &Look, ctl: Ctl, r: Rect, key_open: bool, export: &Export) -> Option<Rect> {
     let d = p.dpr;
     let rs = p.theme.ui_style("settings_row", &[]);
     let (w, gap) = (rs.size[0] * d, rs.padding * d);

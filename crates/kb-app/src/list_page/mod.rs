@@ -16,7 +16,7 @@ use kb_scene::draw::{Align, Prim, Rect};
 use kb_theme::{TextStyle, Theme};
 use kb_ui::{Event, Flags, Icon, Ui};
 
-use crate::{inbox_page::card, layers::LIST, measure::Measure};
+use crate::{inbox_page::card, layers::COVER, measure::Measure, overlays::{Effect, Overlay, PageIn}, page_view::Origin};
 use data::{Entry, Model, Sel};
 
 /// 目录页里控件的 id。
@@ -24,21 +24,11 @@ fn id(name: &str) -> kb_ui::Id {
     kb_ui::Id::new("list").part(name)
 }
 
-/// 每帧借给目录页的东西。
-pub struct In<'a> {
-    pub theme: &'a Theme,
-    /// 白板露出来的那块（物理像素）。
-    pub area: Rect,
-    pub pointer: Option<[f32; 2]>,
-    pub dpr: f32,
-    pub snap: &'a Snapshot,
-}
-
 #[derive(Default)]
 pub struct ListPage {
     pub open: bool,
-    /// 点了一张卡（它的实例）：白板页面取走，沉浸打开。
-    pub opened: Option<Id>,
+    /// 点了一张卡：交给白板页面沉浸打开。
+    out: Vec<Effect>,
     /// 选中的一层（None = 最近）。
     sel: Option<Sel>,
     /// 换一层就换一个滚动位置（卡栏的滚动 id 带它），新的一层从顶上看起。
@@ -81,10 +71,6 @@ impl ListPage {
         self.rebuild(snap);
     }
 
-    pub fn close(&mut self) {
-        self.open = false;
-    }
-
     fn sel(&self) -> Sel {
         self.sel.unwrap_or(Sel::Recent)
     }
@@ -98,33 +84,6 @@ impl ListPage {
         }
         self.rows = self.model.visible(&self.open_rows);
         self.cards = self.model.cards(snap, self.sel());
-    }
-
-    /// 画一帧；没有过渡在跑，总是 false。
-    pub fn frame(&mut self, ui: &mut Ui, f: &In) -> bool {
-        if self.rev != Some(f.snap.rev) {
-            self.rebuild(f.snap);
-        }
-        let (theme, d) = (f.theme, f.dpr);
-        let p = place::places(theme, f.area, d);
-        let page = card::style(theme, &["list_page"], None);
-        ui.claim(p.page);
-        ui.prims([Prim::Fill { rect: p.page, radius: 0.0, corner: 1.0, color: page.fill.0 }]);
-        let over = f.pointer.filter(|q| ui.top(*q) == LIST);
-        let sel = self.sel();
-        // 顶行：选中那层的名字、张数、关闭。
-        let name = self.model.find(sel).map_or("", label);
-        let count = self.cards.len().to_string();
-        let name_w = card::width(&mut self.measure, theme, name, &page.title, d).min(p.name[2] - p.name[0]);
-        let gap = card::style(theme, &["list_dir"], None).band * d / 2.0;
-        let mut out = Vec::new();
-        card::text(&mut out, theme, [p.name[0], mid(p.name, &page.title, d)], name_w + d, name, &page.title, d, Align::Start);
-        card::text(&mut out, theme, [p.name[0] + name_w + gap, mid(p.name, &page.minor, d)], p.name[2] - p.name[0], &count, &page.minor, d, Align::Start);
-        ui.prims(out);
-        ui.icon_button(id("close"), p.close, Icon::Close, Flags::default());
-        self.dir(ui, theme, &p, d, sel);
-        self.stream(ui, f, &p, over);
-        false
     }
 
     /// 左栏：一行一个目录项（缩进、展开钮、名字、张数），选中那行垫一块。只摆屏上看得到的行。
@@ -160,7 +119,7 @@ impl ListPage {
     }
 
     /// 右栏：卡一张张排下来。只画屏上看得到的卡，每张是纸面 + 角注行（日期、在哪一层）+ 标题 + 正文头几行。
-    fn stream(&mut self, ui: &mut Ui, f: &In, p: &place::Places, over: Option<[f32; 2]>) {
+    fn stream(&mut self, ui: &mut Ui, f: &PageIn, p: &place::Places, over: Option<[f32; 2]>) {
         let (theme, d, snap) = (f.theme, f.dpr, f.snap);
         let meta = card::style(theme, &["list_meta"], None);
         let chars = theme.ui_style("list_stream", &[]).lift as usize;
@@ -196,8 +155,47 @@ impl ListPage {
         });
     }
 
+}
+
+impl Overlay for ListPage {
+    fn is_open(&self) -> bool {
+        self.open
+    }
+
+    fn close(&mut self) {
+        self.open = false;
+    }
+
+    /// 画一帧；没有过渡在跑，总是 false。
+    fn frame(&mut self, ui: &mut Ui, f: &PageIn) -> bool {
+        if self.rev != Some(f.snap.rev) {
+            self.rebuild(f.snap);
+        }
+        let (theme, d) = (f.theme, f.dpr);
+        let p = place::places(theme, f.area, d);
+        let page = card::style(theme, &["list_page"], None);
+        ui.claim(p.page);
+        ui.prims([Prim::Fill { rect: p.page, radius: 0.0, corner: 1.0, color: page.fill.0 }]);
+        let over = f.pointer.filter(|q| ui.top(*q) == COVER);
+        let sel = self.sel();
+        // 顶行：选中那层的名字、张数、关闭。
+        let name = self.model.find(sel).map_or("", label);
+        let count = self.cards.len().to_string();
+        let name_w = card::width(&mut self.measure, theme, name, &page.title, d).min(p.name[2] - p.name[0]);
+        let gap = card::style(theme, &["list_dir"], None).band * d / 2.0;
+        let mut out = Vec::new();
+        card::text(&mut out, theme, [p.name[0], mid(p.name, &page.title, d)], name_w + d, name, &page.title, d, Align::Start);
+        card::text(&mut out, theme, [p.name[0] + name_w + gap, mid(p.name, &page.minor, d)], p.name[2] - p.name[0], &count, &page.minor, d, Align::Start);
+        ui.prims(out);
+        ui.icon_button(id("close"), p.close, Icon::Close, Flags::default());
+        self.dir(ui, theme, &p, d, sel);
+        self.stream(ui, f, &p, over);
+        false
+    }
+
     /// 这一帧的点击：关闭、换一层、展开 / 收起、点开一张卡。
-    pub fn handle(&mut self, events: &[Event], snap: &Snapshot) {
+    fn handle(&mut self, events: &[Event], f: &PageIn) {
+        let snap = f.snap;
         let hit = |e: &Event, name: &str, n: usize| (0..n).find(|k| matches!(e, Event::Clicked(i) if *i == id(name).child(*k)));
         // 展开钮压在行上：同一下点到它就不算选行。
         let mut taken = false;
@@ -226,9 +224,19 @@ impl ListPage {
                     self.cards = self.model.cards(snap, at);
                 }
             }
-            if let Some(k) = hit(e, "card", self.cards.len()) {
-                self.opened = Some(self.cards[k]);
+            if let Some(i) = hit(e, "card", self.cards.len()).and_then(|k| snap.instance(self.cards[k])) {
+                self.out.push(Effect::Open(i.node, Origin::Card(i.id)));
             }
         }
     }
+
+    fn take(&mut self) -> Vec<Effect> {
+        std::mem::take(&mut self.out)
+    }
+
+    /// Esc 关上目录页（它不在导航上，关了就是白板）。
+    fn back(&mut self) {
+        self.close();
+    }
 }
+

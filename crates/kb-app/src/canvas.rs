@@ -193,7 +193,7 @@ impl BoardPage {
             _ => {
                 // 读着书时打开这本书的摘录卡 = 回跳到原文（read_page/）；别的从板上它画着的地方飞出来聚焦看。
                 if let Some(i) = cx.snap.instance(inst)
-                    && !self.read.goto(cx.snap, i.node)
+                    && !self.overlays.read.goto(cx.snap, i.node)
                     && let Some(from) = cx.live.as_ref().and_then(|l| l.stage.board.index().rect(inst))
                 {
                     self.focus.open(inst, i.node, from);

@@ -146,6 +146,28 @@ $rules += @{ Id = 'R14'; Level = '黄'; Find = {
     Grep 'thread::spawn|thread::Builder|spawn_blocking|tokio::spawn|rayon::spawn' { param($p) $p -notmatch '/(tests|examples)/|_tests\.rs$|/\w*shots\.rs$|/bench\.rs$' -and $threadOwners -notcontains $p }
 } }
 
+# R16 红（查：nav.current = 和 rows.iter().position( 出现在 kb-app page.rs 以外；防：导航亮哪一行又多出一个写者，
+# 页面亮的和画面对不上（审查 2026-11-26-topdown2-A A3/A4）。亮哪一行只由外壳 route 调 Nav::mark，截图也用 Nav::mark）。
+$rules += @{ Id = 'R16'; Level = '红'; Find = {
+    Grep 'nav\.current\s*=[^=]|rows\.iter\(\)\.position\(' { param($p) $p -like 'crates/kb-app/src/*' -and $p -ne 'crates/kb-app/src/page.rs' }
+} }
+
+# R17 红（查：board_page.rs 里的 _page::In { 和 .open || 串起几页开没开；防：盖层页又绕开 overlays.rs 的表，
+# 每加一页要改白板页面好几处，漏一处就是 A1 那种键盘落到被盖住的白板上）。
+$rules += @{ Id = 'R17'; Level = '红'; Find = {
+    Grep '_page::In \{|\.open \|\|' { param($p) $p -eq 'crates/kb-app/src/board_page.rs' }
+} }
+
+# R18 红（查：kb-app layers.rs 里两个 pub const 取同一个 Layer(n)；防：同一档写成几个别名，读的人以为有好几档。
+# 同一档就用同一个名字，注释写清哪些东西在这一档）。
+$rules += @{ Id = 'R18'; Level = '红'; Find = {
+    $seen = @{}
+    foreach ($h in Grep '^pub const \w+: Layer = Layer\(\d+\)' { param($p) $p -eq 'crates/kb-app/src/layers.rs' }) {
+        $n = [regex]::Match($h.Text, 'Layer\((\d+)\)').Groups[1].Value
+        if ($seen.ContainsKey($n)) { $h } else { $seen[$n] = 1 }
+    }
+} }
+
 # ---- 运行 ----
 if (Test-Path $baselineFile) { $base = [IO.File]::ReadAllLines($baselineFile, $utf8) | Where-Object { $_ } } else { $base = @() }
 $fail = 0; $freeze = @()

@@ -11,7 +11,8 @@ use crate::{
     layers::{self, Pass},
     page::{Nav, Opens},
     settings::Look,
-    settings_page::{In, SettingsPage},
+    overlays::{Overlay, PageIn},
+    settings_page::SettingsPage,
     shots::{Env, SIZES, Shooter},
     themes::Files,
 };
@@ -34,7 +35,7 @@ pub(crate) fn shoot(s: &mut Shooter, theme: &Theme, style: &str, size: (u32, u32
     let (w, h, dpr) = size;
     let (win, d) = ([w as f32, h as f32], dpr as f32);
     let mut nav = Nav::new();
-    nav.current = nav.rows.iter().position(|r| matches!(r.opens, Opens::Settings)).expect("页面表里有设置");
+    nav.mark(Opens::Settings);
     let mut look = Look::load(None).expect("默认外观设置");
     look.style = style.into();
     let mut page = SettingsPage::default();
@@ -49,14 +50,14 @@ pub(crate) fn shoot(s: &mut Shooter, theme: &Theme, style: &str, size: (u32, u32
     let snap = std::sync::Arc::new(kb_domain::Snapshot::default());
     let input = Input::default();
     let pass = Pass { theme, input: &input, dpr: d, now: 0.0, reduced: true, win, search: None, zen: false };
-    let f = In { theme, area: layers::board_area(theme, false, win, d), input: &input, dpr: d, ai: &ai };
+    let f = PageIn { ai: &ai, ..crate::shots::page_in(theme, &snap, &input, win, d) };
     let mut ui = UiState::default();
     // 两帧：第一帧量出内容高、把翻页夹到底，第二帧照样画（样张块的拿起也走完）。
     let mut list = None;
     for _ in 0..2 {
         let (_, out) = layers::run(&pass, &mut ui, &mut nav, |ui| {
             ui.layer(layers::CHAT, |ui| pane.frame(ui, &snap, theme, win, d));
-            ui.layer(layers::SETTINGS, |ui| page.frame(ui, &f));
+            ui.layer(layers::COVER, |ui| page.frame(ui, &f));
         });
         list = Some(out.list);
     }

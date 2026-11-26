@@ -132,7 +132,7 @@ impl<'a> Win<'a> {
         stage.install(cull.clone());
         // 拍的是白板：导航亮"白板"（Nav::new 亮的是开机页"主页"，真窗口里点哪页 Nav::clicked 就亮哪页，路由没错，是取景没设）。
         let mut nav = crate::page::Nav::new();
-        nav.show("白板");
+        nav.mark(crate::page::Opens::Page(crate::page::BOARD));
         Win { theme, engine, cull, stage, bar: Bar::default(), search: Search::default(), spot: Spotlight::default(), tree: TreeView::default(), crumbs: Crumbs::default(), pane, ui: UiState::default(), nav, selected: HashSet::new(), pointer: None, now: 0.0 }
     }
 

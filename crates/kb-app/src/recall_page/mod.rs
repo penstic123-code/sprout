@@ -31,7 +31,7 @@ use grid::{FILTERS, Filter, SORTS};
 pub use study::{Grade, Reveal, Study};
 pub use study_data::{Ask, Face, Kind, rich};
 
-use crate::{layers::RECALL, measure::Measure, ops::Request};
+use crate::{layers::COVER, measure::Measure, ops::Request, overlays::{Effect, Overlay, PageIn}};
 
 /// 闪卡页里控件的 id。
 fn id(name: &str) -> kb_ui::Id {
@@ -39,7 +39,7 @@ fn id(name: &str) -> kb_ui::Id {
 }
 
 /// 复习页的输入框和键盘（egui 那一趟）：作答、填空的框，空格、1 / 2 / 3、← / →。
-pub fn study_input(ctx: &egui::Context, r: &mut Recall, theme: &Theme, dpr: f32) {
+fn study_input(ctx: &egui::Context, r: &mut Recall, theme: &Theme, dpr: f32) {
     if let Some(s) = r.session.as_mut() {
         s.fields(ctx, theme, dpr, r.now);
         s.keys(ctx, r.now);
@@ -47,7 +47,7 @@ pub fn study_input(ctx: &egui::Context, r: &mut Recall, theme: &Theme, dpr: f32)
 }
 
 /// 搜索框里打字（egui，打在这一帧摆好的框上；字的内边距取 `[ui.recall_search]`）。Esc 清空。
-pub fn search_field(ctx: &egui::Context, r: &mut Recall, theme: &Theme, dpr: f32) {
+fn search_field(ctx: &egui::Context, r: &mut Recall, theme: &Theme, dpr: f32) {
     // 卡包页没有搜卡框：抓键盘的请求也作废，免得回首页时才抢焦点。
     if r.inside.is_some() {
         r.grab = false;
@@ -69,24 +69,6 @@ pub fn search_field(ctx: &egui::Context, r: &mut Recall, theme: &Theme, dpr: f32
 /// 首页 n 个文件夹各在哪（截图按它把指针放到某一包上）。
 pub fn folder_rects(theme: &Theme, area: Rect, dpr: f32, n: usize) -> Vec<Rect> {
     place::places(theme, area, dpr, n, 0).folders
-}
-
-/// 每帧借给闪卡页的东西。
-pub struct In<'a> {
-    pub theme: &'a Theme,
-    /// 白板露出来的那块（物理像素）。
-    pub area: Rect,
-    /// 整窗（物理像素）：复习页沉浸，铺满整窗。
-    pub win: [f32; 2],
-    /// 这一帧的指针和按键（复习页拖卡评分要按下、松开）。
-    pub input: &'a kb_ui::Input,
-    pub pointer: Option<[f32; 2]>,
-    pub dpr: f32,
-    /// 动画时钟（秒）和现在的 Unix 秒（到期按它算）。
-    pub now: f64,
-    pub unix: i64,
-    /// 快照版本：变了才重取数据。
-    pub rev: u64,
 }
 
 #[derive(Default)]
@@ -127,10 +109,6 @@ impl Recall {
         self.inside = None;
     }
 
-    pub fn close(&mut self) {
-        self.open = false;
-    }
-
     /// 开始复习：deck = None 是全部到期，Some(包) 是这一包（含子卡包）。复习页取 `review_queue { deck }`，返回时回到现在这页（首页或卡包页）。
     pub fn study(&mut self, deck: Option<DeckKey>) {
         let named = deck.and_then(|k| self.decks.get(k));
@@ -159,31 +137,6 @@ impl Recall {
     pub fn enter(&mut self, key: DeckKey) {
         self.inside = Some(key);
         self.filter = Filter::All;
-    }
-
-    /// 命令线程回来的只读回答。
-    pub fn reply(&mut self, name: &str, v: &Value) {
-        match name {
-            "review_queue" | "card" | "review" => {
-                if let Some(s) = self.session.as_mut() {
-                    s.reply(name, v);
-                }
-            }
-            "decks" => self.decks = Decks::read(v),
-            "deck_cards" => {
-                if let Some(at) = self.waiting.pop_front() {
-                    self.cards.insert(at, data::cards(v));
-                }
-            }
-            _ => {}
-        }
-    }
-
-    /// 这一帧要发给命令线程的请求。
-    pub fn take_requests(&mut self) -> Vec<Request> {
-        let mut out = std::mem::take(&mut self.asks);
-        out.extend(self.session.as_mut().map(Study::take_requests).unwrap_or_default());
-        out
     }
 
     /// 截图用：直接装上数据（没有知识库时命令发不出去）。
@@ -216,9 +169,20 @@ impl Recall {
         self.decks.top().filter(|d| q.is_empty() || d.title.to_lowercase().contains(&q)).cloned().collect()
     }
 
+}
+
+impl Overlay for Recall {
+    fn is_open(&self) -> bool {
+        self.open
+    }
+
+    fn close(&mut self) {
+        self.open = false;
+    }
+
     /// 画一帧；返回还有没有过渡在跑。
-    pub fn frame(&mut self, ui: &mut Ui, f: &In) -> bool {
-        self.sync(f.rev);
+    fn frame(&mut self, ui: &mut Ui, f: &PageIn) -> bool {
+        self.sync(f.snap.rev);
         self.now = f.now;
         if let Some(s) = self.session.as_mut() {
             return s.frame(ui, &study::Frame { theme: f.theme, win: f.win, input: f.input, dpr: f.dpr, now: f.now });
@@ -257,7 +221,7 @@ impl Recall {
         ui.prims(out);
         today::draw(ui, theme, &mut self.measure, &self.decks, &p, d);
         // 文件夹：先摆看不见的点按块（文件夹压在它上面画），悬停自己按指针算（命中表归这一层才算）。
-        let over = f.pointer.filter(|q| ui.top(*q) == RECALL);
+        let over = f.pointer.filter(|q| ui.top(*q) == COVER);
         self.hover = shown.iter().zip(&p.folders).find(|(_, r)| over.is_some_and(|q| q[0] >= r[0] && q[0] <= r[2] && q[1] >= r[1] && q[1] <= r[3])).map(|(k, _)| k.key);
         let spec = theme.transition("hover");
         let mut out = Vec::new();
@@ -288,7 +252,7 @@ impl Recall {
     }
 
     /// 这一帧的点击：开始、文件夹、进卡包、返回、筛选、排序。
-    pub fn handle(&mut self, events: &[Event]) {
+    fn handle(&mut self, events: &[Event], _: &PageIn) {
         if let Some(s) = self.session.as_mut() {
             s.handle(events, self.now);
             if s.leave {
@@ -315,6 +279,44 @@ impl Recall {
                 }
                 _ => {}
             }
+        }
+    }
+
+    /// 搜卡框、复习页的输入（egui 的字画在 kb-ui 上面）。
+    fn field(&mut self, ctx: &egui::Context, f: &PageIn) {
+        search_field(ctx, self, f.theme, f.dpr);
+        study_input(ctx, self, f.theme, f.dpr);
+    }
+
+    fn take(&mut self) -> Vec<Effect> {
+        let session = self.session.as_mut().map(Study::take_requests).unwrap_or_default();
+        self.asks.drain(..).chain(session).map(Effect::Send).collect()
+    }
+
+    /// 命令线程回来的只读回答。
+    fn reply(&mut self, name: &str, v: &Value) {
+        match name {
+            "review_queue" | "card" | "review" => {
+                if let Some(s) = self.session.as_mut() {
+                    s.reply(name, v);
+                }
+            }
+            "decks" => self.decks = Decks::read(v),
+            "deck_cards" => {
+                if let Some(at) = self.waiting.pop_front() {
+                    self.cards.insert(at, data::cards(v));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// 复习页开着：回到进来的那页；否则从卡包退回首页。
+    fn back(&mut self) {
+        if self.studying() {
+            self.leave_study();
+        } else {
+            self.inside = None;
         }
     }
 }

@@ -1,8 +1,9 @@
 //! 页面接口：窗口外壳（window.rs）把事件和每一帧交给当前页面；`rows` 是那张页面表：顶部导航的入口只从这张表来，
 //! 每行 = 名字、图标、打开什么（`Row`）。导航由外壳持有（`Nav`），画在每个页面的那一个 Ui 里（layers.rs `run`），
 //! 点击由页面从事件里取出（`Nav::clicked`）放进 `Cx::open`，外壳路由：`Opens::Page` 切页面，其余交给当前页面的 `Page::open`。
+//! 导航亮哪一行只有一个写者：外壳 `route` 按要去的地方 `Nav::mark`；页面要去哪只写 `Cx::open`，不碰亮的那一行。
 //! 页面只说自己能打开什么，不画导航、不管别的页面。现在的页面有白板（board_page.rs）和个人页"我"（me_page.rs）；
-//! 闪卡（recall_page/）、主页（user_page/）、日程（plan_page/）、收集盒（inbox_page/）、阅读（read_page/）盖在白板页面里（`Opens::Cards`、`Opens::Home`、`Opens::Plan`、`Opens::Inbox`、`Opens::Read`），
+//! 闪卡（recall_page/）、主页（user_page/）、日程（plan_page/）、收集盒（inbox_page/）、阅读（read_page/）盖在白板页面里（`Opens::Cards`、`Opens::Home`、`Opens::Plan`、`Opens::Inbox`、`Opens::Read`，表在 overlays.rs），
 //! 它们和白板共用白板露出来的那块地方（阅读页的一半还要露出活的白板）；
 //! 聊天面板已归外壳（chatroute），以后可改成 `Opens::Page`。搜索、设置先打开白板页面里已有的搜索框、设置面板；＋ 开一张沉浸空白纸（收集盒里的草稿，page_view.rs）。
 //! 用户自建页面从主页最下面一行"我的页面"进，不加行（restyle-v3.md 第 5 节主人定）。
@@ -70,8 +71,8 @@ pub trait Page {
     fn quit(&mut self) -> Vec<Request>;
 }
 
-/// 导航的一行点了之后打开什么。
-#[derive(Clone, Copy)]
+/// 导航的一行点了之后打开什么（也是页面要去哪里的那句话）。
+#[derive(Clone, Copy, PartialEq)]
 pub enum Opens {
     /// `pages` 返回的页面列表里的第几个。
     Page(usize),
@@ -95,12 +96,14 @@ pub enum Opens {
     Focus(Id),
     /// 书架（read_page/）：同收集盒盖在白板露出来的那块上；打开一本书是沉浸的阅读页。
     Read,
+    /// 直接打开这本书的阅读页（收集盒里点了读书白板）：导航亮"阅读"。
+    Book(Id),
 }
 
 impl Opens {
     /// 去一个地方（页面，或盖在白板上的闪卡页、设置页、收集盒页）：导航上亮这一行。搜索、＋只是动作，不换亮的那一行。
     pub fn is_place(self) -> bool {
-        matches!(self, Opens::Page(_) | Opens::Cards | Opens::Settings | Opens::Home | Opens::Inbox | Opens::Plan | Opens::Read | Opens::Jump(_) | Opens::Focus(_))
+        !matches!(self, Opens::Search | Opens::New)
     }
 }
 
@@ -137,31 +140,24 @@ impl Nav {
         self.rows[self.current].opens
     }
 
-    /// 亮起名为 name 的那一行（截图取景：整窗截图拍的是白板，导航要亮"白板"，不是开机页的"主页"）。
-    pub fn show(&mut self, name: &str) {
-        self.current = self.rows.iter().position(|r| r.name == name).expect("页面表里有这一行");
+    /// 去 what 那里：亮它那一行（白板上的卡、区域亮"白板"，一本书亮"阅读"）。搜索、＋只是动作，不换亮的那一行。
+    /// 只有外壳 `route` 调它（截图取景也用：整窗截图拍的是白板，导航要亮"白板"）。
+    pub fn mark(&mut self, what: Opens) {
+        let row = match what {
+            Opens::Jump(_) | Opens::Focus(_) => Opens::Page(BOARD),
+            Opens::Book(_) => Opens::Read,
+            w if w.is_place() => w,
+            _ => return,
+        };
+        self.current = self.rows.iter().position(|r| r.opens == row).expect("每个去处在页面表里有一行");
     }
 
-    /// 回开机页：亮回 START 那一行，返回它的页面（当前页面没有要打开的东西时，外壳换到这一页再交给它）。
-    pub fn back_to_start(&mut self) -> usize {
-        self.current = self.rows.iter().position(|r| r.name == START).expect("START 是页面表里的一行");
-        match self.start() {
-            Opens::Page(i) => i,
-            _ => 0,
-        }
-    }
-
-    /// 这一帧事件里点了页面表的哪一行，打开什么；打开页面的行记成亮着的那一行。
-    pub fn clicked(&mut self, events: &[kb_ui::Event]) -> Option<Opens> {
-        let row = events.iter().find_map(|e| match *e {
-            kb_ui::Event::Picked(id, i) if id == crate::layers::nav_id() => Some(i),
+    /// 这一帧事件里点了页面表的哪一行，打开什么。
+    pub fn clicked(&self, events: &[kb_ui::Event]) -> Option<Opens> {
+        events.iter().find_map(|e| match *e {
+            kb_ui::Event::Picked(id, i) if id == crate::layers::nav_id() => Some(self.rows[i].opens),
             _ => None,
-        })?;
-        let opens = self.rows[row].opens;
-        if opens.is_place() {
-            self.current = row;
-        }
-        Some(opens)
+        })
     }
 }
 
@@ -170,7 +166,7 @@ pub fn rows() -> Vec<Row> {
     let row = |name, icon, opens, corner| Row { name, icon, opens, corner };
     vec![
         row("主页", Some(Icon::Home), Opens::Home, false),
-        row("白板", Some(Icon::Board), Opens::Page(0), false),
+        row("白板", Some(Icon::Board), Opens::Page(BOARD), false),
         row("日程", Some(Icon::Plan), Opens::Plan, false),
         row("闪卡", Some(Icon::Cards), Opens::Cards, false),
         row("阅读", Some(Icon::Book), Opens::Read, false),
@@ -182,7 +178,10 @@ pub fn rows() -> Vec<Row> {
     ]
 }
 
-/// 页面列表（`Opens::Page(i)` 指的就是它）：打开时建好；打开时的页面由 `Nav::start_page` 定。notice：打开时的一句状态。
+/// 白板页面在页面列表里的下标：盖层页、搜索、＋都住在它里面，别的页面没有的东西外壳换到它再交给它。
+pub const BOARD: usize = 0;
+
+/// 页面列表（`Opens::Page(i)` 指的就是它）：打开时建好。notice：打开时的一句状态。
 /// read：阅读页（要文档线程的口子，外壳从 `Books::reading` 拿了交进来）。
 pub fn pages(notice: Option<String>, read: ReadPage) -> Vec<Box<dyn Page>> {
     vec![Box::new(BoardPage::new(notice, read)), Box::new(MePage::default())]

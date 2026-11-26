@@ -168,3 +168,13 @@ pub fn plain(cursor: Option<[f32; 2]>) -> Ui<'static> {
     static NONE: std::sync::LazyLock<HashSet<Id>> = std::sync::LazyLock::new(HashSet::new);
     Ui { cursor, selected: &NONE, drag: None, marks: Default::default(), size: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, bend: None, ink: false, sound: Default::default(), views: None, lift: None, preview: None, hidden: None }
 }
+
+/// 盖层页截图的共用输入（overlays.rs `PageIn`）：白板露出来的那块按聊天展开算，页没用到的几样给空的；
+/// 调用方用 `PageIn { now, unix, .. }` 改自己要的。
+pub fn page_in<'a>(theme: &'a Theme, snap: &'a Arc<Snapshot>, input: &'a kb_ui::Input, win: [f32; 2], d: f32) -> crate::overlays::PageIn<'a> {
+    static FEEDS: std::sync::LazyLock<kb_domain::view::Feeds> = std::sync::LazyLock::new(Default::default);
+    static CMD: std::sync::LazyLock<kb_command::Settings> = std::sync::LazyLock::new(crate::vault::default_settings);
+    static AI: std::sync::LazyLock<crate::ai::AiInfo> = std::sync::LazyLock::new(Default::default);
+    let area = crate::layers::board_area(theme, false, win, d);
+    crate::overlays::PageIn { theme, snap, area, win, input, pointer: input.pointer, dpr: d, now: 0.0, unix: 0, reduced: false, root: None, feeds: &FEEDS, cfg: &CMD.page, today: "", ai: &AI }
+}

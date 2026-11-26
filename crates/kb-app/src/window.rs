@@ -27,7 +27,7 @@ use crate::{
     chat::ChatPane,
     egui_layer::Egui,
     ops::{Ops, Reply, Request},
-    page::{self, Cx, Event, Nav, Opens, Outbox, Page},
+    page::{self, BOARD, Cx, Event, Nav, Opens, Outbox, Page},
     stage::{self, Stage},
     surface::Surface,
     themes::Files,
@@ -303,24 +303,21 @@ impl App {
         self.route(open);
     }
 
-    /// 页面报上来的"打开什么"：另一个页面由外壳切，页面里的东西交给当前页面；当前页面没有它就回开机页交给那一页。
+    /// 页面报上来的"打开什么"：导航亮它那一行（唯一写亮哪一行的地方）；另一个页面由外壳切，页面里的东西交给当前页面，
+    /// 当前页面没有它就换到白板页面交给它。
     fn route(&mut self, open: Option<Opens>) {
-        match open {
-            Some(what @ Opens::Page(i)) => {
+        let Some(what) = open else { return };
+        self.nav.mark(what);
+        match what {
+            Opens::Page(i) => {
                 self.page = i;
                 self.pages[i].open(what);
             }
-            Some(what) => {
-                // 聊天里点的白板内容：导航亮回"白板"，再由下面回开机页交给白板页面。
-                if matches!(what, Opens::Jump(_) | Opens::Focus(_)) {
-                    self.nav.show("白板");
-                }
-                if !self.pages[self.page].open(what) {
-                    self.page = self.nav.back_to_start();
-                    self.pages[self.page].open(what);
-                }
+            _ if self.pages[self.page].open(what) => {}
+            _ => {
+                self.page = BOARD;
+                self.pages[BOARD].open(what);
             }
-            None => {}
         }
     }
 }
