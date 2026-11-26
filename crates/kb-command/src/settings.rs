@@ -26,6 +26,16 @@ pub struct Settings {
     pub import: ImportSettings,
     pub usage: UsageSettings,
     pub stats: StatsSettings,
+    pub inbox: InboxSettings,
+}
+
+/// `[inbox]`：收集盒页的命令（inbox、last_organize）。
+#[derive(Clone, Debug, Deserialize)]
+pub struct InboxSettings {
+    /// 每张卡给多少字的正文头。
+    pub text_chars: usize,
+    /// 整理的两个操作隔得超过这么多秒就算两轮。
+    pub run_gap: i64,
 }
 
 /// `[stats]`：note_stats 不写 days 时按天给多少天。

@@ -22,7 +22,7 @@ use crate::{
 
 const PROMPT: &str = include_str!("../../../assets/prompts/organize.md");
 /// 固定的会话标题：每次整理都写进同一个会话。
-pub const SESSION_TITLE: &str = "整理";
+pub const SESSION_TITLE: &str = kb_domain::ORGANIZE_SESSION;
 const KICKOFF: &str = "开始今天的整理。";
 const NOTHING: &str = "没有要整理的。";
 

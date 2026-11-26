@@ -41,6 +41,8 @@ mod redo;
 mod reject_relation;
 mod review;
 mod review_queue;
+mod inbox;
+mod last_organize;
 mod note_stats;
 mod usage_days;
 mod search;
@@ -80,6 +82,8 @@ pub const ALL: &[&dyn Command] = &[
     &review::Review,
     &review_queue::ReviewQueue,
     &note_stats::NoteStats,
+    &inbox::Inbox,
+    &last_organize::LastOrganize,
     &usage_days::UsageDays,
     &card::CardCmd,
     &flashcard::Flashcard,

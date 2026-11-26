@@ -1,0 +1,93 @@
+//! inbox：收集盒页要的一份（只读，design/inbox.md 第 1、2 节，ui-redesign.md「收集盒规矩」）。
+//! 卡 = 存好的查询 `views.inbox` 按 `group`（created 时间 / topics 主题）分好组；每张带角注要的种类、记录时间、正文头几行、
+//! 附件名，和建议的去处（卡上的属性 `dest`，写区域名或 id；整理拿不准时写，界面画成空心色签，点一下按 `at` 照办 `place`）。
+//! 白板也能在收集盒里（主人 2026-11-26）：一块区域上全是草稿卡 = 还没整理过的材料（聊天"做成白板"、读书白板），算在收集盒；
+//! 里面有一张转正了（整理看过或用户确认）就离开。不加状态字段：认法只看卡已有的 `status`。
+
+use std::collections::{HashMap, HashSet};
+
+use kb_domain::{Id, Snapshot, Status};
+use kb_layout::place::{free_spot, Rect};
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+use crate::{command::*, query};
+
+pub struct Inbox;
+
+/// 建议去处的属性名（登记在 design/inbox.md 第 1 节）。
+pub const DEST: &str = "dest";
+
+#[derive(Deserialize)]
+struct Args {
+    /// created（默认）或 topics。
+    group: Option<String>,
+}
+
+impl Command for Inbox {
+    fn name(&self) -> &'static str {
+        "inbox"
+    }
+
+    fn schema(&self) -> Value {
+        obj(
+            "收集盒：没摆上白板的卡按天（created）或按主题（topics）分组，每张带种类、记录时间、正文头几行、附件名、建议去处；另列还在收集盒里的白板（区域上全是草稿）。",
+            &[("group", one_of("分组：created 按天（默认），topics 按主题", &["created", "topics"]))],
+            &[],
+        )
+    }
+
+    fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
+        let a: Args = parse_args(args)?;
+        let group = a.group.unwrap_or_else(|| "created".into());
+        let over = kb_domain::prop::Query { group: Some(group), ..Default::default() };
+        let q = query::resolve(cx.settings, Some("inbox"), over)?;
+        let rows = query::run(cx.snap, &q, &crate::clock::today())?;
+        let chars = cx.settings.inbox.text_chars;
+        let items: Vec<Value> = rows.cards.iter().map(|id| item(cx, *id, chars)).collect();
+        let groups: Vec<Value> = rows.groups.unwrap_or_default().into_iter().map(|(v, ids)| json!({ "value": v, "items": ids })).collect();
+        Ok(Plan::read(json!({ "waiting": rows.cards.len(), "items": items, "groups": groups, "boards": boards(cx.snap) })))
+    }
+}
+
+/// 一张卡：id、标题、种类、记录时间（Unix 秒，ULID 里的）、正文头几行（去掉附件那一行）、附件名、建议去处。
+fn item(cx: &Cx, id: Id, chars: usize) -> Value {
+    let n = &cx.snap.nodes[&id];
+    let text: String = n.body.lines().map(str::trim).filter(|l| !l.is_empty() && !l.contains("../files/")).collect::<Vec<_>>().join(" ").chars().take(chars).collect();
+    let file = n.body.split("../files/").nth(1).and_then(|s| s.split([')', ' ', '\n']).next()).filter(|s| !s.is_empty());
+    let prop = |k: &str| cx.snap.props.get(&id)?.iter().find(|(key, _)| key == k).map(|(_, raw)| raw.trim().trim_matches('"').to_string());
+    let dest = prop(DEST).and_then(|d| d.parse::<Id>().ok().and_then(|i| cx.snap.regions.get(&i)).or_else(|| cx.snap.region_named(&d))).map(|r| json!({ "region": r.id, "name": r.name, "at": spot(cx, r.id) }));
+    json!({ "id": id, "title": n.title, "kind": n.kind, "status": n.status.word(), "ts": ts(id), "text": text, "file": file, "dest": dest, "sticky": prop("sticky").is_some() })
+}
+
+/// 照建议放过去时的落点：区域根空间里离已有卡的中心最近的空位（同 nest.rs 进框找空位，`[space] slot` 当卡的大小）。
+fn spot(cx: &Cx, region: Id) -> [f64; 2] {
+    let s = &cx.settings.space;
+    let taken: Vec<Rect> = cx.snap.instances.iter().filter(|i| i.region == region && i.parent.is_none()).map(|i| Rect { c: i.pos, s: i.size.unwrap_or(s.slot) }).collect();
+    let centre = if taken.is_empty() { [0.0; 2] } else { [0, 1].map(|a| taken.iter().map(|r| r.c[a]).sum::<f64>() / taken.len() as f64) };
+    free_spot(centre, s.slot, &taken, s.pad)
+}
+
+/// 收集盒里的白板：区域上有卡、而且全是草稿。新的在前（区域 id 里的时间）。first：开它时镜头对准的那张。
+fn boards(snap: &Snapshot) -> Vec<Value> {
+    let mut on: HashMap<Id, Vec<Id>> = HashMap::new();
+    for i in &snap.instances {
+        on.entry(i.region).or_default().push(i.node);
+    }
+    let mut out: Vec<(Id, Value)> = on
+        .into_iter()
+        .filter_map(|(r, nodes)| {
+            let region = snap.regions.get(&r)?;
+            let notes: HashSet<Id> = nodes.iter().copied().filter(|n| snap.nodes.contains_key(n)).collect();
+            let draft = !notes.is_empty() && notes.iter().all(|n| snap.nodes[n].status == Status::Draft);
+            draft.then(|| (r, json!({ "region": r, "name": region.name, "count": notes.len(), "first": nodes[0], "ts": ts(r) })))
+        })
+        .collect();
+    out.sort_by(|a, b| b.0.cmp(&a.0));
+    out.into_iter().map(|(_, v)| v).collect()
+}
+
+/// ULID 里的毫秒时间换成 Unix 秒。
+fn ts(id: Id) -> i64 {
+    ((id.0 >> 80) / 1000) as i64
+}
