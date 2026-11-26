@@ -10,7 +10,7 @@ use kb_scene::{Viewport, draw::Rect};
 use kb_theme::Theme;
 use kb_ui::{Icon, Input, Layer, NavItem, Output, Ui, UiState};
 
-use crate::{board_bar::{Bar, Tools}, board_status, chat::{ChatPane, Fields}, crumbs::{self, Crumbs}, page::Nav, search::Search, search_overlay};
+use crate::{board_bar::{Bar, Tools}, chat::{ChatPane, Fields}, crumbs::Crumbs, page::Nav, search::Search, search_overlay};
 
 /// 白板上的按钮：建议线的确认 / 拒绝、提议框的确认 / 拒绝、选中物上方的浮条。
 pub const LINES: Layer = Layer(1);
@@ -52,10 +52,11 @@ pub fn run<R>(p: &Pass, st: &mut UiState, nav: &mut Nav, draw: impl FnOnce(&mut 
     st.set_reduced(p.reduced);
     let mut ui = Ui::new(p.theme, st, p.input, p.dpr, p.now);
     let r = draw(&mut ui);
-    let items: Vec<NavItem> = nav.rows.iter().enumerate().map(|(i, r)| NavItem { name: r.name, icon: r.icon, current: i == nav.current, corner: r.corner }).collect();
+    nav.items.clear();
+    nav.items.extend(nav.rows.iter().enumerate().map(|(i, r)| NavItem { name: r.name, icon: r.icon, current: i == nav.current, corner: r.corner }));
     if !p.zen {
         ui.layer(NAV, |ui| {
-            ui.navbar(nav_id(), nav_strip(p.theme, p.win, p.dpr), &items, &mut nav.measure);
+            ui.navbar(nav_id(), nav_strip(p.theme, p.win, p.dpr), &nav.items, &mut nav.measure);
             let (icon, text) = logo(p.theme, p.win, p.dpr);
             ui.icon_as(icon, Icon::Sprout, "logo_icon");
             ui.label(text, "brain.", "logo");
@@ -150,28 +151,20 @@ pub fn nav_id() -> kb_ui::Id {
     kb_ui::Id::new("nav")
 }
 
-/// 三层摆完交给 egui 和意图分发的东西。
-pub struct Panels {
-    pub fields: Fields,
-    pub crumb_names: Vec<String>,
-}
-
 /// 面包屑、右上角工具条、（page）沉浸编辑页、聊天栏，按 z 序从下往上摆进同一个 Ui（导航在 `run` 里压最上）。path：进了哪些框。
 /// zen：编辑页开着或别的页盖住白板，面包屑和工具条退下（搜索框没有矩形，egui 那边也就不摆）；聊天照样画在编辑页上面（收起时是左下角叫出它的圆钮）。
 #[allow(clippy::too_many_arguments)]
-pub fn panels(ui: &mut Ui, theme: &Theme, pane: &mut ChatPane, bar: &mut Bar, tools: &Tools, crumbs_bar: &mut Crumbs, snap: &Arc<Snapshot>, view: &Viewport, path: &[kb_domain::Id], zen: bool, page: impl FnOnce(&mut Ui)) -> Panels {
+pub fn panels(ui: &mut Ui, theme: &Theme, pane: &mut ChatPane, bar: &mut Bar, tools: &Tools, crumbs_bar: &mut Crumbs, snap: &Arc<Snapshot>, view: &Viewport, path: &[kb_domain::Id], zen: bool, page: impl FnOnce(&mut Ui)) -> Fields {
     let dpr = view.dpr as f32;
     let win = [view.size[0] as f32, view.size[1] as f32];
     let area = board_area(theme, pane.folded, win, dpr);
-    let crumb_names = crumbs::names(snap, path);
     if !zen {
-        ui.layer(CRUMBS, |ui| crumbs_bar.frame(ui, theme, &crumb_names, area, dpr));
+        ui.layer(CRUMBS, |ui| crumbs_bar.frame(ui, theme, snap, path, area, dpr));
         ui.layer(TOOLBAR, |ui| bar.frame(ui, theme, area, dpr, tools));
         // 左下的张数在聊天收起后让开左下角的圆钮。
         let left = if pane.folded { chat_fab(theme, win, dpr)[2] } else { area[0] };
-        ui.layer(CRUMBS, |ui| bar.status.frame(ui, theme, view.zoom, board_status::count(snap, path), area, left, dpr));
+        ui.layer(CRUMBS, |ui| bar.status.frame(ui, theme, snap, path, view.zoom, area, left, dpr));
     }
     page(ui);
-    let fields = chat(ui, pane, snap, theme, win, dpr);
-    Panels { fields, crumb_names }
+    chat(ui, pane, snap, theme, win, dpr)
 }

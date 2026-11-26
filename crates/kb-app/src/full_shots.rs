@@ -88,7 +88,7 @@ pub fn run(s: &mut Shooter, theme: &Theme, engine: &Engine, snap: &Arc<Snapshot>
         w.shoot(s, &format!("full/{tag}-chat-pick"));
 
         let mut w = new();
-        (w.pane.folded, w.pane.inbox_waiting) = (true, true);
+        (w.pane.folded, w.pane.inbox_count) = (true, Some(1));
         w.settle();
         w.shoot(s, &format!("full/{tag}-chat-folded"));
 

@@ -203,6 +203,12 @@ $rules += @{ Id = 'R24'; Level = '红'; Find = {
     Grep '"main"|kind: "note"' { param($p) $p -like 'crates/kb-command/*' }
 } }
 
+# R25 黄（查：kb-app ops.rs 里出现 "name": "place" / "name": "move" 这种步骤 JSON；防：白板操作的步骤拼装又长回命令线程的文件，
+# 界面线程要用的规则（lifted）住进命令线程。步骤一律在 board_steps.rs 拼，ops.rs 只 `batch` 发出去。审查 2026-11-26-topdown2-A S3）。
+$rules += @{ Id = 'R25'; Level = '黄'; Find = {
+    Grep '"name":\s*"(place|move)"' { param($p) $p -eq 'crates/kb-app/src/ops.rs' }
+} }
+
 # ---- 运行 ----
 if (Test-Path $baselineFile) { $base = [IO.File]::ReadAllLines($baselineFile, $utf8) | Where-Object { $_ } } else { $base = @() }
 $fail = 0; $freeze = @()

@@ -34,7 +34,7 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
     // 每条在不在选中的轮里（选取模式才有）。
     let pick: Option<Vec<bool>> = pane.picking.then(|| (0..pane.entries.len()).map(|i| pane.picked.contains(&pane.turn_of(i))).collect());
 
-    let ChatPane { entries, epoch, session, sessions, turn, draft, folded, history, picking, picked, ai, status, measure, latest, links, draft_rows, inbox_waiting, inbox_count, .. } = pane;
+    let ChatPane { entries, epoch, session, sessions, turn, draft, folded, history, picking, picked, ai, status, measure, latest, links, draft_rows, inbox_count, .. } = pane;
     let busy = turn.is_some();
     let shell = ui.panel(id("side"), side, "chat", *folded, |ui, r| {
         let pad = chat.padding * d;
@@ -144,7 +144,7 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
         // 收起后：左下角一枚圆钮叫回；收集盒有待整理时角上一个黄点。
         let fab = layers::chat_fab(theme, win, d);
         ui.icon_button_as(id("unfold"), fab, Icon::Chat, "chat_fab", Flags::default());
-        if *inbox_waiting {
+        if inbox_count.is_some() {
             let (dot, s) = (part("chat_fab_dot"), ui.size("chat_fab_dot"));
             let m = dot.padding * d;
             ui.surface(id("unfold-dot"), [fab[2] - m - s[0], fab[1] + m, fab[2] - m, fab[1] + m + s[1]], "chat_fab_dot");

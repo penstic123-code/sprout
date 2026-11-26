@@ -120,6 +120,8 @@ pub struct Nav {
     pub rows: Vec<Row>,
     pub current: usize,
     pub measure: Measure,
+    /// 导航每帧交给 kb-ui 的那串项：留着复用，不每帧分配。
+    pub items: Vec<kb_ui::NavItem<'static>>,
 }
 
 /// 收集盒的名字：导航那一行、收集盒新纸的路径共用。
@@ -132,7 +134,7 @@ impl Nav {
     pub fn new() -> Self {
         let rows = rows();
         let current = rows.iter().position(|r| r.name == START).expect("START 是页面表里的一行");
-        Nav { rows, current, measure: Measure::default() }
+        Nav { rows, current, measure: Measure::default(), items: Vec::new() }
     }
 
     /// 打开程序时打开什么（START 那一行）：外壳从第 0 个页面起，照常路由它（`App::route`）。

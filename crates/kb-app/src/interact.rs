@@ -8,7 +8,7 @@
 
 use std::{collections::HashSet, time::{Duration, Instant}};
 
-use kb_domain::{Bend, Id, RelationStatus};
+use kb_domain::{Bend, Id, RelationStatus, Snapshot};
 use kb_theme::{EditRule, Lod};
 use kb_scene::{
     Board, Viewport,
@@ -105,6 +105,8 @@ pub struct Interact {
     snapped: Snapped,
     /// 改大小的那张自己（预览走 drag 的偏移，要一个集合）。
     one: HashSet<Id>,
+    /// 这一下拖动里真正被拖的卡（`board_steps::lifted`）：拖动中选中集合不变，算一次，每帧读这一份。按下时作废。
+    lift: Option<HashSet<Id>>,
 }
 
 /// 拖弯时曲线中点此刻的世界位置：鼠标换到世界坐标再加上按下时的 grab。
@@ -147,6 +149,7 @@ impl Interact {
             others: Vec::new(),
             snapped: Snapped::default(),
             one: HashSet::new(),
+            lift: None,
         }
     }
 
@@ -221,6 +224,7 @@ impl Interact {
                 }
                 let from = board.bounds(&self.selected).map(|r| world(view, r));
                 let still = self.selected.iter().any(|&i| locked(i));
+                self.lift = None;
                 Gesture::Drag { start: p, now: p, id, collapse, moved: false, from, still }
             }
             None if handle.is_some() => {
@@ -328,6 +332,20 @@ impl Interact {
             }
             _ => None,
         }
+    }
+
+    /// 拖动预览要用的 `lifted`：第一帧算（drawn：白板此刻画的那份快照），之后读缓存。
+    pub fn lift(&mut self, drawn: Option<&Snapshot>) {
+        if self.lift.is_none()
+            && let Some(snap) = drawn
+        {
+            self.lift = Some(crate::board_steps::lifted(snap, &self.selected));
+        }
+    }
+
+    /// 拖动预览里真正被拖的卡；没有快照可算时就是整个选中。
+    pub fn lifted(&self) -> &HashSet<Id> {
+        self.lift.as_ref().unwrap_or(&self.selected)
     }
 
     /// 拖动中选中卡片的预览偏移（世界单位，已吸好）；没在拖就是 None。

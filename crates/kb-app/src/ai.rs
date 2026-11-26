@@ -61,7 +61,7 @@ pub struct Ai {
     /// 最近一次读盘失败的原因：这时手里那份不是库里的设置，不能拿去整理（`organize_settings` 返回 None）。
     unread: Option<String>,
     chat: Option<Arc<Chat>>,
-    info: AiInfo,
+    info: Arc<AiInfo>,
 }
 
 /// 新会话的标题取第一句话的前这么多个字。
@@ -70,12 +70,12 @@ const TITLE_CHARS: usize = 20;
 impl Ai {
     pub fn new(engine: Arc<Engine>, vault: PathBuf, wake: Arc<dyn Fn() + Send + Sync>) -> Self {
         let settings = Arc::new(AppSettings::load(None).expect("默认设置"));
-        let mut ai = Self { engine, wake, vault, settings, unread: None, chat: None, info: AiInfo::default() };
+        let mut ai = Self { engine, wake, vault, settings, unread: None, chat: None, info: Arc::default() };
         ai.rebuild();
         ai
     }
 
-    pub fn info(&self) -> AiInfo {
+    pub fn info(&self) -> Arc<AiInfo> {
         self.info.clone()
     }
 
@@ -113,7 +113,7 @@ impl Ai {
             let c = &s.ai.claude;
             Ok((chat, fake, c.task.chat.model.clone(), c.task.routine.model.clone(), c.conn.choices.clone(), s.ai.organize.time.clone()))
         });
-        self.info = match built {
+        self.info = Arc::new(match built {
             Ok((chat, fake, model, routine, choices, organize)) => {
                 self.chat = Some(Arc::new(chat));
                 AiInfo { model, routine, choices, fake, key_tail, error: None, organize }
@@ -122,7 +122,7 @@ impl Ai {
                 self.chat = None;
                 AiInfo { key_tail, error: Some(e), ..AiInfo::default() }
             }
-        };
+        });
     }
 
     /// 所有会话，从旧到新。
@@ -143,15 +143,15 @@ impl Ai {
     }
 
     /// 整理时间写进知识库的 settings.toml 后重读；定时器用的就是这份，不用重建聊天。
-    pub fn set_organize(&mut self, time: &str) -> AiInfo {
+    pub fn set_organize(&mut self, time: &str) -> Arc<AiInfo> {
         if let Err(e) = Settings::save_organize(&self.vault, time) {
             eprintln!("存不了整理时间：{e}");
         }
         match self.reload() {
-            Ok(s) if self.chat.is_some() => self.info.organize = s.ai.organize.time.clone(),
+            Ok(s) if self.chat.is_some() => Arc::make_mut(&mut self.info).organize = s.ai.organize.time.clone(),
             // 之前没建起来（比如设置读不了）：这次读到了就整个重建，界面上的报错跟着消失。
             Ok(_) => self.rebuild(),
-            Err(e) => self.info.error = Some(e),
+            Err(e) => Arc::make_mut(&mut self.info).error = Some(e),
         }
         self.info()
     }
@@ -162,7 +162,7 @@ impl Ai {
             eprintln!("存不了设置 {}：{e}", path.join("."));
         }
         if let Err(e) = self.reload() {
-            self.info.error = Some(e);
+            Arc::make_mut(&mut self.info).error = Some(e);
         }
         self.settings()
     }
@@ -180,7 +180,7 @@ impl Ai {
         Ok((session, turn))
     }
 
-    pub fn set_key(&mut self, key: Option<&str>) -> AiInfo {
+    pub fn set_key(&mut self, key: Option<&str>) -> Arc<AiInfo> {
         let done = match key {
             Some(k) => secret::set(k),
             None => secret::clear(),
@@ -193,7 +193,7 @@ impl Ai {
     }
 
     /// 写某种任务的模型（界面只给 chat 和 routine）；写完整个重建，新模型下一句话起生效。
-    pub fn set_model(&mut self, task: Task, model: &str) -> AiInfo {
+    pub fn set_model(&mut self, task: Task, model: &str) -> Arc<AiInfo> {
         if let Err(e) = Settings::save_model(&self.vault, task, model) {
             eprintln!("存不了模型设置：{e}");
         }

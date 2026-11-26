@@ -45,7 +45,7 @@ pub(crate) fn shoot(s: &mut Shooter, theme: &Theme, style: &str, size: (u32, u32
     fill(&mut page);
     let ai_settings = kb_ai::Settings::load(None).expect("默认 AI 设置");
     let c = &ai_settings.claude;
-    let ai = AiInfo { model: c.task.chat.model.clone(), routine: c.task.routine.model.clone(), choices: c.conn.choices.clone(), key_tail: Some("a1b2".into()), organize: ai_settings.organize.time.clone(), ..AiInfo::default() };
+    let ai = std::sync::Arc::new(AiInfo { model: c.task.chat.model.clone(), routine: c.task.routine.model.clone(), choices: c.conn.choices.clone(), key_tail: Some("a1b2".into()), organize: ai_settings.organize.time.clone(), ..AiInfo::default() });
     let mut pane = ChatPane { ai: ai.clone(), ..ChatPane::default() };
     let snap = std::sync::Arc::new(kb_domain::Snapshot::default());
     let input = Input::default();

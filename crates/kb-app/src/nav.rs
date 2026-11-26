@@ -78,7 +78,7 @@ impl BoardPage {
     /// Ctrl+L：整理当前空间。在框里整理框里的卡；在根空间整理选中的卡所在的区域（没选就整理视野中心的区域）。选中的卡钉住不动。
     /// 聚焦、树状图中不整理：它们从不改动保存的位置，看不见的卡被挪走也说不清。
     pub fn arrange(&mut self, cx: &mut Cx) {
-        let side = self.side_width(cx);
+        let side = self.board_area(cx)[0];
         let Some(l) = cx.live.as_deref() else { return };
         if self.spot.active() || self.tree.on {
             return;
@@ -93,7 +93,7 @@ impl BoardPage {
 
     /// 白板聚焦到一块区域：先回根空间（区域按世界坐标取景），再整块放进聊天栏右边露出来的地方。
     pub fn focus_region(&mut self, cx: &mut Cx, region: Id) {
-        let side = self.side_width(cx);
+        let side = self.board_area(cx)[0];
         let theme = cx.theme;
         let margin = theme.ui_style("chat", &[]).padding as f64;
         let Some(l) = cx.live.as_deref_mut() else { return };

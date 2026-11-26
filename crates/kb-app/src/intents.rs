@@ -57,8 +57,8 @@ impl BoardPage {
         }
     }
 
-    /// 这一帧画完后：建议线、提议、面包屑、新建卡、工具条、搜索、要预览的历史版本、聊天栏。crumbs：面包屑有几段。
-    pub fn intents(&mut self, cx: &mut Cx, out: &Output, send_key: bool, crumbs: usize, tool: Option<toolbar::Act>) {
+    /// 这一帧画完后：建议线、提议、面包屑、新建卡、工具条、搜索、要预览的历史版本、聊天栏。depth：进了几层框。
+    pub fn intents(&mut self, cx: &mut Cx, out: &Output, send_key: bool, depth: usize, tool: Option<toolbar::Act>) {
         if let Some(files) = self.images.take() {
             self.drop_files(cx, files, false);
         }
@@ -72,7 +72,7 @@ impl BoardPage {
         if let Some((key, accept)) = self.props.handle(&out.events) {
             cx.out.send(Request::resolve(key, accept));
         }
-        if let Some(level) = self.crumbs.handle(&out.events, crumbs.saturating_sub(1)) {
+        if let Some(level) = self.crumbs.handle(&out.events, depth) {
             self.fly_out(cx, level);
         }
         if self.crumbs.list_clicked(&out.events) {
@@ -120,7 +120,7 @@ impl BoardPage {
             cx.out.send(Request::Search(q));
         }
         // 新对话的活跃区域只在真发消息时算（扫全部根实例）；聊天栏宽度按点之前的算。
-        let (side, snap) = (self.side_width(cx), cx.snap);
+        let (side, snap) = (self.board_area(cx)[0], cx.snap);
         let stage = cx.live.as_deref().map(|l| &l.stage);
         let intents = cx.chat.finish(cx.out, out, send_key, self.ui.link_at(), || stage.and_then(|s| region_here(snap, s, side)));
         let any = !intents.is_empty() || !out.events.is_empty();
@@ -137,8 +137,3 @@ impl BoardPage {
         }
     }
 }
-
-/// TODO（S1 留下）：沉浸编辑页的"⋯"和收集盒新纸的语音、附件钮（图片钮 E4 已接：page_view.rs 开选文件框插进纸里）。
-/// "⋯"里放什么还没定（删除、移到、导出……要先有菜单项和命令）；附件要先定"非媒体文件进笔记"怎么写（attach 只收图片音视频），
-/// 语音要录音（还没有采集）。有了就在这里发 Request，钮已经接到这条路上。
-pub fn page_shell_todo(_it: crate::page_shell::Intent) {}

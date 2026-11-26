@@ -32,7 +32,7 @@ pub fn run(c: &crate::shots::Env) {
     let feed = vault.feed();
     let settings = Settings::load(None).expect("默认设置");
     let fake = |p: Box<dyn ModelProvider>| Chat::new(engine.clone(), Arc::from(p), Arc::new(providers::Fake::new(vec![])), &settings).expect("会话循环");
-    let ai = AiInfo { model: settings.claude.task.chat.model.clone(), routine: settings.claude.task.routine.model.clone(), choices: settings.claude.conn.choices.clone(), fake: true, organize: "23:00".into(), ..AiInfo::default() };
+    let ai = Arc::new(AiInfo { model: settings.claude.task.chat.model.clone(), routine: settings.claude.task.routine.model.clone(), choices: settings.claude.conn.choices.clone(), fake: true, organize: "23:00".into(), ..AiInfo::default() });
 
     // 一轮之后：假模型建两张卡、连线、嵌入白板。
     let chat = Arc::new(fake(providers::make("fake", &settings, kb_ai::Task::Chat).expect("假模型")));
@@ -97,13 +97,13 @@ pub fn run(c: &crate::shots::Env) {
         mid.started(kb_domain::Session { id: session, title: String::new() }, turn, None);
         shoot(s, &snap, theme, size, &format!("chat-streaming-{tag}"), &mut mid, &[]);
 
-        let mut nokey = ChatPane { ai: AiInfo { fake: false, ..ai.clone() }, status: Some(Status::NoKey), ..ChatPane::default() };
+        let mut nokey = ChatPane { ai: Arc::new(AiInfo { fake: false, ..(*ai).clone() }), status: Some(Status::NoKey), ..ChatPane::default() };
         shoot(s, &snap, theme, size, &format!("chat-no-key-{tag}"), &mut nokey, &[]);
 
         let mut folded = ChatPane { ai: ai.clone(), entries: pane.entries.clone(), ..ChatPane::default() };
         shoot(s, &snap, theme, size, &format!("chat-folded-{tag}"), &mut folded, &[|p: &mut ChatPane| p.folded = true]);
 
-        let ai_on = AiInfo { organize: "07:00".into(), ..ai.clone() };
+        let ai_on = Arc::new(AiInfo { organize: "07:00".into(), ..(*ai).clone() });
         let mut list = ChatPane::default();
         list.opened(Some(organized.clone()), &messages, sessions.clone(), ai_on.clone());
         list.history = true;

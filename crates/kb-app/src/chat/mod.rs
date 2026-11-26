@@ -45,7 +45,7 @@ pub struct ChatPane {
     /// 会话列表（从旧到新）和它的面板开没开。
     pub sessions: Vec<Session>,
     pub history: bool,
-    pub ai: AiInfo,
+    pub ai: Arc<AiInfo>,
     /// 上一轮的结束状态（没有密钥、离线……显示在角上）。
     pub status: Option<Status>,
     pub measure: Measure,
@@ -61,9 +61,7 @@ pub struct ChatPane {
     /// 选取模式开着没有，选中了哪几轮（每轮开头那句用户的话在 entries 里的下标）。
     pub picking: bool,
     pub picked: BTreeSet<usize>,
-    /// 收集盒里有待整理的：收起后圆钮角上亮黄点。收集盒还没有数据层（S2a），现在没人置它，截图里手动置。
-    pub inbox_waiting: bool,
-    /// 收集盒待整理的条数：状态行左边"● N 条待整理"。None = 还没有这份数据（S2a 接上收集盒后由窗口置），状态行就不显示这一项，不造数。
+    /// 收集盒待整理的条数：状态行左边"● N 条待整理"，收起后圆钮角上亮黄点。None = 没有待整理的（不造数）。
     pub inbox_count: Option<u32>,
     /// 整理会话里还没点的提议：命令线程每次改完从库里读回来，白板的虚线框和聊天栏的按钮都读这一份。
     pub proposals: Vec<Proposed>,
@@ -197,7 +195,7 @@ impl ChatPane {
         }
     }
 
-    pub fn opened(&mut self, session: Option<Session>, messages: &[Message], sessions: Vec<Session>, ai: AiInfo) {
+    pub fn opened(&mut self, session: Option<Session>, messages: &[Message], sessions: Vec<Session>, ai: Arc<AiInfo>) {
         self.sessions = sessions;
         self.entries = model::from_messages(messages);
         self.epoch += 1;

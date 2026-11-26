@@ -49,7 +49,7 @@ fn inbox(s: &mut Shooter, theme: &Theme, size: (u32, u32, f64), snap: &Arc<kb_do
     let (data, last) = fake(Group::Created);
     page.fill(data, last, 0);
     page.import = import;
-    let mut pane = ChatPane { inbox_waiting: true, ..ChatPane::default() };
+    let mut pane = ChatPane { inbox_count: Some(1), ..ChatPane::default() };
     let input = Input::default();
     let pass = Pass { theme, input: &input, dpr: d, now: 0.0, reduced: true, win, search: None, zen: false };
     let f = PageIn { unix: now(), ..crate::shots::page_in(theme, snap, &input, win, d) };

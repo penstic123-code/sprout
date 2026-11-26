@@ -9,7 +9,7 @@ use kb_scene::{Board, Viewport, cull::{Cull, Job}};
 use kb_theme::Theme;
 
 use crate::{
-    crumbs::{self, Crumbs},
+    crumbs::Crumbs,
     shots::{SIZES, Shooter, plain, Env},
     stage::Stage,
     };
@@ -129,7 +129,7 @@ impl<'a> Run<'a> {
         let (mut st, input) = (kb_ui::UiState::default(), kb_ui::Input::default());
         let mut ui = kb_ui::Ui::new(self.theme, &mut st, &input, dpr, self.now);
         let area = self.area().map(|v| v as f32);
-        self.crumbs.frame(&mut ui, self.theme, &crumbs::names(&self.cull.snap, self.stage.camera.path()), area, dpr);
+        self.crumbs.frame(&mut ui, self.theme, &self.cull.snap, self.stage.camera.path(), area, dpr);
         list.items.extend(ui.finish().list.items);
         s.save(name, &list, [self.stage.view.size[0] as u32, self.stage.view.size[1] as u32]);
     }

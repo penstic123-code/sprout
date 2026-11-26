@@ -17,7 +17,7 @@ use kb_scene::{draw::{Prim, Rect}, page::{self, Mode, Sheet, Slot, layout}, ui::
 use kb_theme::{Theme, Transition};
 use kb_ui::{Event, Input, Ui};
 
-use crate::{image_pick::ImagePick, page_doc::DocFetch, ink_pop::Pick, layers::PAGE, ops::Request, page_ink::{self, PageInk}, page_keys::End, page_pen::PagePen, page_shell::{self, PageShell, Record, Shell}, page_typing::Typing, sketch::Sketcher};
+use crate::{image_pick::ImagePick, page_doc::DocFetch, ink_pop::Pick, layers::PAGE, ops::Request, page_ink::{self, PageInk}, page_keys::End, page_pen::PagePen, page_shell::{self, PageShell, Shell}, page_typing::Typing, sketch::Sketcher};
 
 #[derive(Default)]
 pub struct PageView {
@@ -171,9 +171,9 @@ impl PageView {
         }
     }
 
-    /// 外壳上点了什么：返回就关上，图片钮开选文件框，别的（"⋯"、语音、附件）交给调用方（kb-ui 的事件在这一帧摆完之后才有）。
+    /// 外壳上点了什么：返回就关上，图片钮开选文件框（kb-ui 的事件在这一帧摆完之后才有）。
     /// 画笔条上换工具记在页上；小纸里改的画笔、颜色、粗细交给 Sketcher，要存的设置排进请求。
-    pub fn handle(&mut self, events: &[Event], theme: &Theme, sk: &mut Sketcher) -> Option<page_shell::Intent> {
+    pub fn handle(&mut self, events: &[Event], theme: &Theme, sk: &mut Sketcher) {
         self.typing.handle(events);
         match self.pen.handle(events, theme, self.tool, sk) {
             Some(Pick::Tool(t)) => self.tool = t,
@@ -190,15 +190,9 @@ impl PageView {
             None => {}
         }
         match PageShell::handle(events) {
-            Some(page_shell::Intent::Back) => {
-                self.close();
-                None
-            }
-            Some(page_shell::Intent::Record(Record::Image)) => {
-                self.picking.open();
-                None
-            }
-            other => other,
+            Some(page_shell::Intent::Back) => _ = self.close(),
+            Some(page_shell::Intent::Image) => self.picking.open(),
+            None => {}
         }
     }
 

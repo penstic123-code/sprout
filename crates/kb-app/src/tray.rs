@@ -23,7 +23,7 @@ use crate::{
     },
     layers::{self, COVER},
     measure::Measure,
-    ops::{self, Request},
+    ops::Request,
     overlays::PageIn,
 };
 
@@ -75,7 +75,7 @@ impl Tray {
     pub fn take_drop(&mut self, snap: &Snapshot, view: &Viewport, here: Option<Id>) -> Option<Request> {
         let (node, at) = self.dropped.take()?;
         let pos = view.to_world([at[0] as f64, at[1] as f64]);
-        Some(Request::Act("place", ops::place_args(snap, json!(node), pos, here, None)))
+        Some(Request::Act("place", crate::board_steps::place_args(snap, json!(node), pos, here, None)))
     }
 
     /// 这一帧点了什么：把手收起，小圆钮去收集盒页。

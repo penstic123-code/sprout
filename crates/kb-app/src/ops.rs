@@ -15,12 +15,8 @@ use kb_scene::ui::Proposed;
 use kb_theme::Theme;
 use serde_json::{json, Value};
 
-use crate::{ai::{Ai, AiInfo}, organize_timer, settings::Settings, transfer::{self, Kind, Phase}};
+use crate::{ai::{Ai, AiInfo}, board_steps::{self as steps, NEW_TITLE}, organize_timer, settings::Settings, transfer::{self, Kind, Phase}};
 
-/// 新建卡片的标题；用户马上会改，留空的话命令层不接受。
-const NEW_TITLE: &str = "新卡片";
-/// 工具条"框"新建的框的名字。
-const NEW_FRAME: &str = "新区域";
 
 pub enum Request {
     /// 拖动松手：这些实例各平移 delta（当前空间 here 的单位），落到空间 into（框的实例 id；None = 根空间）里，一次操作。
@@ -146,14 +142,14 @@ pub enum Reply {
     Rewrote { node: Id, ok: bool },
     /// 浮条改完：skipped 张卡的覆盖是手写的、解析不了，没有改。
     Restyled { skipped: usize },
-    Opened { session: Option<Session>, messages: Vec<Message>, sessions: Vec<Session>, ai: AiInfo, proposals: Vec<Proposed>, settings: Arc<Settings> },
+    Opened { session: Option<Session>, messages: Vec<Message>, sessions: Vec<Session>, ai: Arc<AiInfo>, proposals: Vec<Proposed>, settings: Arc<Settings> },
     /// 会话列表和待确认的提议变了（后台整理跑完时主动推来的，不是哪个请求的回复，所以不占 pending）。
     Sessions(Vec<Session>, Vec<Proposed>),
     /// 确认、拒绝、撤销、重做之后从库里重读的待确认提议（整理会话里还没点的）。
     Proposals(Vec<Proposed>),
     /// 一轮开始了：界面每帧从 turn.events 取事件（不阻塞）。
     Turn { session: Session, turn: TurnHandle, canvas: Option<Id> },
-    Ai(AiInfo),
+    Ai(Arc<AiInfo>),
     /// 导入或导出的进度和结果（后台线程主动推来的，不是哪个请求的回复，所以不占 pending）。
     Transfer(Kind, Phase),
     /// SetLook 写完重读的设置：外壳按它换主题层（window.rs），设置页、白板的笔按它显示。
@@ -300,31 +296,17 @@ impl Worker {
         let snap = self.engine.store().snapshot();
         match req {
             Request::Shift { ids, delta, here, into } => {
-                let moves = drop_moves(&snap, self.engine.settings().space.geometry(), &ids, delta, here, into);
-                if !moves.is_empty() {
-                    self.act("batch", json!({ "commands": moves }));
-                }
+                self.batch(steps::drop_moves(&snap, self.engine.settings().space.geometry(), &ids, delta, here, into));
             }
             Request::SetProps { nodes, props } => {
-                let steps: Vec<Value> = nodes
-                    .iter()
-                    .flat_map(|n| props.iter().map(move |(k, v)| json!({ "name": "set_property", "args": { "node": n, "key": k, "value": v } })))
-                    .collect();
-                if !steps.is_empty() {
-                    self.act("batch", json!({ "commands": steps }));
-                }
+                self.batch(steps::set_props(&nodes, &props));
             }
             Request::Reparent { nodes, to } => {
-                let steps: Vec<Value> = nodes.iter().filter(|&&n| n != to).map(|n| json!({ "name": "reparent", "args": { "node": n, "to": to } })).collect();
-                if !steps.is_empty() {
-                    self.act("batch", json!({ "commands": steps }));
-                }
+                self.batch(steps::reparent(&nodes, to));
             }
             Request::Create { pos, here, kind, style } => return Reply::Created(self.create(&snap, pos, here, kind, style)),
             Request::Frame { ids, here } => {
-                if let Some(steps) = frame_steps(&snap, self.engine.settings().space.geometry(), &ids, here) {
-                    self.act("batch", json!({ "commands": steps }));
-                }
+                self.batch(steps::frame_steps(&snap, self.engine.settings().space.geometry(), &ids, here));
             }
             Request::Draft => return Reply::Drafted(self.act("create", json!({ "title": NEW_TITLE })).and_then(|o| o["id"].as_str()?.parse().ok())),
             Request::Patch { node, title, body, resize } => self.patch(&snap, node, title, body, resize),
@@ -335,20 +317,10 @@ impl Worker {
                     let s = crate::drop_in::size(&theme, &f, m);
                     (f, s)
                 }).collect();
-                let steps = attach_steps(&snap, self.engine.settings().space.geometry(), &files, at, here, into);
-                if !steps.is_empty() {
-                    self.act("batch", json!({ "commands": steps }));
-                }
+                self.batch(steps::attach_steps(&snap, self.engine.settings().space.geometry(), &files, at, here, into));
             }
             Request::Insert { node, files, after } => {
-                let steps: Vec<Value> = files
-                    .iter()
-                    .enumerate()
-                    .map(|(k, file)| json!({ "name": "attach", "args": { "file": file, "into": { "note": node, "after_block": after.map(|a| a + k) } } }))
-                    .collect();
-                if !steps.is_empty() {
-                    self.act("batch", json!({ "commands": steps }));
-                }
+                self.batch(steps::insert(node, &files, after));
             }
             Request::Paste => match crate::paste::take(self.engine.store(), &self.vault) {
                 Ok(files) => return Reply::Pasted(files),
@@ -389,16 +361,11 @@ impl Worker {
             Request::Draw(args) => _ = self.act("draw", args),
             Request::Pen(path, value) => {
                 let path: Vec<&str> = std::iter::once("pen").chain(path.iter().map(String::as_str)).collect();
-                if let Err(e) = kb_settings::set(&self.vault, &path, value) {
-                    eprintln!("画笔设置写不了：{e}");
-                }
+                _ = self.ai.set_look(&path, value);
             }
             Request::Page(args) => _ = self.act("update_page", args),
             Request::Blocks(moves) => {
-                let steps: Vec<Value> = moves.iter().map(|(id, pos, size)| json!({ "name": "move", "args": { "instance": id, "pos": pos, "size": size } })).collect();
-                if !steps.is_empty() {
-                    self.act("batch", json!({ "commands": steps }));
-                }
+                self.batch(steps::blocks(&moves));
             }
             Request::Erase(ids) => _ = self.act("erase", json!({ "strokes": ids })),
             Request::Restate { from, to, ty, confirm } => {
@@ -408,10 +375,8 @@ impl Worker {
                 self.act("connect", json!({ "from": from, "to": to, "type": ty, "note": note }));
             }
             Request::Restyle { ids, edit } => {
-                let (steps, skipped) = restyle_steps(&snap, &ids, &edit);
-                if !steps.is_empty() {
-                    self.act("batch", json!({ "commands": steps }));
-                }
+                let (list, skipped) = steps::restyle_steps(&snap, &ids, &edit);
+                self.batch(list);
                 return Reply::Restyled { skipped };
             }
             Request::Bend { from, to, ty, at } => _ = self.act("bend", json!({ "from": from, "to": to, "type": ty, "at": at })),
@@ -511,6 +476,11 @@ impl Worker {
         self.engine.exec(name, args, &Ctx::new(Actor::User)).inspect_err(|e| eprintln!("{name} 失败：{e}")).ok()
     }
 
+    /// 一批步骤合成一次写入；没有步骤就不发（空 batch 命令层不收）。
+    fn batch(&mut self, steps: Vec<Value>) -> Option<Value> {
+        if steps.is_empty() { None } else { self.act("batch", json!({ "commands": steps })) }
+    }
+
     /// 执行一次写入，成功就记成一次新动作（新动作让"重做"作废）。
     fn act(&mut self, name: &str, args: Value) -> Option<Value> {
         let out = self.run(name, args)?;
@@ -523,13 +493,7 @@ impl Worker {
     /// 建卡 + 放到白板是一次操作（batch 里第二步用 "$0" 指第一步新建的节点）。
     /// 在框里就放进这个框（区域跟框）；在根空间放进 pos 落在的区域（`Snapshot::region_at`；库里一块区域都没有就放 main）。返回新实例。
     fn create(&mut self, snap: &Snapshot, pos: [f64; 2], here: Option<Id>, kind: Option<&str>, style: Option<String>) -> Option<Id> {
-        let out = self.act(
-            "batch",
-            json!({ "commands": [
-                { "name": "create", "args": { "title": NEW_TITLE, "kind": kind } },
-                { "name": "place", "args": place_args(snap, json!("$0"), pos, here, style) },
-            ] }),
-        )?;
+        let out = self.batch(steps::create(snap, pos, here, kind, style))?;
         out["results"][1]["instance"].as_str()?.parse().ok()
     }
 
@@ -564,11 +528,7 @@ impl Worker {
             .collect();
         let nodes = here.iter().map(|i| kb_layout::Node { id: i.id, pos: i.pos, pinned: pinned.contains(&i.id) }).collect();
         let force = kb_layout::get("force").expect("force 布局已注册");
-        let moves: Vec<Value> = force
-            .run(&kb_layout::Input { nodes, edges, spacing })
-            .into_iter()
-            .map(|(inst, pos)| json!({ "name": "move", "args": { "instance": inst, "pos": pos } }))
-            .collect();
+        let moves = steps::moves(force.run(&kb_layout::Input { nodes, edges, spacing }));
         if moves.is_empty() {
             return;
         }
@@ -585,16 +545,7 @@ impl Worker {
 
     /// 改字；带 resize 时和改尺寸（move 到原位、带 size）合成一个 batch。
     fn patch(&mut self, snap: &Snapshot, node: Id, title: Option<String>, body: Option<String>, resize: Option<(Id, [f64; 2])>) {
-        let mut steps = Vec::new();
-        if title.is_some() || body.is_some() {
-            steps.push(json!({ "name": "patch", "args": { "node": node, "title": title, "body": body } }));
-        }
-        if let Some(i) = resize.and_then(|(id, size)| snap.instance(id).filter(|i| i.size != Some(size)).map(|i| (i, size))) {
-            steps.push(json!({ "name": "move", "args": { "instance": i.0.id, "pos": i.0.pos, "size": i.1 } }));
-        }
-        if !steps.is_empty() {
-            self.act("batch", json!({ "commands": steps }));
-        }
+        self.batch(steps::patch(snap, node, title, body, resize));
     }
 
     /// 编辑页写回一段（Request::Rewrite），返回写进去没有。落点按 kb_domain::rewrite::splice：原处、整块出现的最近处，
@@ -632,29 +583,6 @@ impl Worker {
     }
 }
 
-/// 浮条的一下 → 每个实例一步 style（覆盖没变的不写），和解析不了、没改的实例个数。
-/// 合并放在这里而不是 style 命令里：命令层只存文本、不认识主题的覆盖格式。
-/// style 命令写的是整份覆盖（文本 + 留白档）：留白档原样带上。
-fn restyle_steps(snap: &Snapshot, ids: &std::collections::HashSet<Id>, edit: &kb_theme::PatchEdit) -> (Vec<Value>, usize) {
-    let mut skipped = 0;
-    let steps = snap
-        .instances
-        .iter()
-        .filter(|i| ids.contains(&i.id))
-        .filter_map(|i| {
-            edit.apply(i.style.as_deref()).map_or_else(
-                |e| {
-                    eprintln!("实例 {:?} 的样式覆盖解析不了，浮条没改它：{e}", i.id);
-                    skipped += 1;
-                    None
-                },
-                |style| (style != i.style).then(|| json!({ "name": "style", "args": { "target": i.id, "style": style, "pad": i.pad } })),
-            )
-        })
-        .collect();
-    (steps, skipped)
-}
-
 /// 区域在版本 rev 时的样子（命令层的 read_canvas，走回放缓存）。取不到（那时没有这块白板）就是空白板：
 /// 预览画一块空的，不反复重取。截图也用它，和窗口里取预览是同一条路。
 pub fn canvas_at(engine: &Engine, region: Id, rev: u64) -> Snapshot {
@@ -666,83 +594,6 @@ pub fn canvas_at(engine: &Engine, region: Id, rev: u64) -> Snapshot {
 pub fn component_at(engine: &Engine, id: Id, rev: u64) -> Option<kb_domain::Component> {
     let v = engine.exec("read_component", json!({ "component_id": id, "rev": rev }), &Ctx::new(Actor::User)).inspect_err(|e| eprintln!("read_component 失败：{e}")).ok()?;
     serde_json::from_value(v).ok()
-}
-
-/// 放文件的那批 `attach`：落点先换算进鼠标下的框 into（和拖动松手同一份几何，kb-layout `space.rs`），
-/// 在那个空间里从落点起往右排，前后两个之间空 `[space] pad`。根空间里按落点所在的区域放（同建卡）。
-fn attach_steps(snap: &Snapshot, geometry: kb_layout::space::Geometry, files: &[(PathBuf, [f64; 2])], at: [f64; 2], here: Option<Id>, into: Option<Id>) -> Vec<Value> {
-    let spaces = kb_layout::space::Spaces::of(snap, geometry);
-    let start = spaces.convert(here, into, at);
-    let mut x = start[0];
-    let mut prev = None::<f64>;
-    files
-        .iter()
-        .map(|(file, size)| {
-            let w = size[0];
-            if let Some(pw) = prev {
-                x += pw / 2.0 + geometry.pad + w / 2.0;
-            }
-            prev = Some(w);
-            let pos = [x, start[1]];
-            let mut args = json!({ "file": file, "pos": pos, "size": size });
-            match into {
-                Some(f) => args["parent"] = json!(f),
-                None => args["region"] = snap.region_at(None, pos).map_or_else(|| json!("main"), |r| json!(r)),
-            }
-            json!({ "name": "attach", "args": args })
-        })
-        .collect()
-}
-
-/// 选中的实例里真正被拖的那些：祖先（沿 `parent` 往上）也被选中的不算，它跟着框走。
-/// 界面画拖动预览、松手发 `Shift` 都用这一份，否则框里的卡会被拽出框、预览里也位移两次。
-pub fn lifted(snap: &Snapshot, ids: &std::collections::HashSet<Id>) -> std::collections::HashSet<Id> {
-    let held = |id: &Id| kb_layout::space::ancestors(snap, *id).skip(1).any(|a| ids.contains(&a.id));
-    ids.iter().filter(|id| !held(id)).copied().collect()
-}
-
-/// 拖动松手的那批 `move`：每个实例先换算到当前空间 here 加上位移（拖着的时候白板就是这么画的），
-/// 再换算进落下的空间 into；into 和原来的父级不同就带 `parent`（拖进 / 拖出框）。
-/// 位移按层换算不另写：第二层的卡换算回自己的框时自然除以比例。几何和命令层同一个函数（kb-layout `space.rs`）。
-/// 卡 node（新建的是 batch 第 0 步的 "$0"，托盘拖上白板的是已有的卡 id）放在 here 空间的 pos：在框里就放进那个框，在根空间就放进 pos 落在的区域。
-pub fn place_args(snap: &Snapshot, node: Value, pos: [f64; 2], here: Option<Id>, style: Option<String>) -> Value {
-    match here {
-        Some(f) => json!({ "node": node, "pos": pos, "parent": f, "style": style }),
-        None => {
-            let region = snap.region_at(None, pos).map_or_else(|| json!("main"), |r| json!(r));
-            json!({ "node": node, "region": region, "pos": pos, "style": style })
-        }
-    }
-}
-
-/// "框"的 batch：建框（"$0"）、放在 ids 的正中（"$1" 是放好的实例）、ids 各自挪进去。
-/// 挪进去的局部坐标就用它们在 here 空间里的位置：框的局部原点由排版按子项算（kb-layout），彼此的位置不变。
-fn frame_steps(snap: &Snapshot, geometry: kb_layout::space::Geometry, ids: &[Id], here: Option<Id>) -> Option<Vec<Value>> {
-    let spaces = kb_layout::space::Spaces::of(snap, geometry);
-    let at: Vec<(Id, [f64; 2])> = snap.instances.iter().filter(|i| ids.contains(&i.id)).map(|i| (i.id, spaces.convert(i.parent, here, i.pos))).collect();
-    let n = at.len() as f64;
-    let mid = at.iter().fold([0.0, 0.0], |c, (_, p)| [c[0] + p[0] / n, c[1] + p[1] / n]);
-    let moves = at.iter().map(|(id, p)| json!({ "name": "move", "args": { "instance": id, "pos": p, "parent": "$1" } }));
-    let head = [json!({ "name": "create", "args": { "title": NEW_FRAME } }), json!({ "name": "place", "args": place_args(snap, json!("$0"), mid, here, None) })];
-    (!at.is_empty()).then(|| head.into_iter().chain(moves).collect())
-}
-
-fn drop_moves(snap: &Snapshot, geometry: kb_layout::space::Geometry, ids: &[Id], delta: [f64; 2], here: Option<Id>, into: Option<Id>) -> Vec<Value> {
-    let spaces = kb_layout::space::Spaces::of(snap, geometry);
-    let ids: std::collections::HashSet<&Id> = ids.iter().collect();
-    snap.instances
-        .iter()
-        .filter(|i| ids.contains(&i.id))
-        .map(|i| {
-            let p = spaces.convert(i.parent, here, i.pos);
-            let pos = spaces.convert(here, into, [p[0] + delta[0], p[1] + delta[1]]);
-            let mut args = json!({ "instance": i.id, "pos": pos });
-            if i.parent != into {
-                args["parent"] = into.map_or_else(|| json!("root"), |f| json!(f));
-            }
-            json!({ "name": "move", "args": args })
-        })
-        .collect()
 }
 
 #[cfg(test)]
@@ -802,7 +653,7 @@ mod tests {
         // 拖到框中心右边一点松手（位移是根空间单位）。
         let at = [frame.pos[0] + 50.0, frame.pos[1]];
         let delta = [at[0] - loose.pos[0], at[1] - loose.pos[1]];
-        let moves = super::drop_moves(&before, geometry, &[xi], delta, None, Some(gi));
+        let moves = crate::board_steps::drop_moves(&before, geometry, &[xi], delta, None, Some(gi));
         let out = e.exec("batch", json!({ "commands": moves }), &u).unwrap();
         let s = vault.snapshot();
         let moved = inst(&s, xi);
@@ -843,9 +694,9 @@ mod tests {
         assert_eq!(child.parent, Some(gi));
 
         let picked: std::collections::HashSet<Id> = [gi, ci].into();
-        let ids: Vec<Id> = super::lifted(&before, &picked).into_iter().collect();
+        let ids: Vec<Id> = crate::board_steps::lifted(&before, &picked).into_iter().collect();
         assert_eq!(ids, vec![gi], "只拖框");
-        let moves = super::drop_moves(&before, geometry, &ids, [500.0, 0.0], None, None);
+        let moves = crate::board_steps::drop_moves(&before, geometry, &ids, [500.0, 0.0], None, None);
         e.exec("batch", json!({ "commands": moves }), &u).unwrap();
         let s = vault.snapshot();
         assert_eq!(inst(&s, ci).parent, Some(gi), "卡仍在框里");

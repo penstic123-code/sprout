@@ -11,11 +11,22 @@ use crate::measure::Measure;
 #[derive(Default)]
 pub struct Status {
     measure: Measure,
+    /// 张数：按（快照版本，父级）记住，不每帧扫一遍实例。
+    count: Option<(u64, Option<Id>, usize)>,
 }
 
 impl Status {
-    /// zoom：白板缩放（1.0 = 100%）；count：这一层的卡数；area：白板露出来的那块；left：左下字的左边界（聊天收起时在圆钮右边，layers.rs 定）。
-    pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, zoom: f64, count: usize, area: Rect, left: f32, d: f32) {
+    /// zoom：白板缩放（1.0 = 100%）；path：进了哪些框（这一层的张数）；area：白板露出来的那块；left：左下字的左边界（聊天收起时在圆钮右边，layers.rs 定）。
+    pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, snap: &Snapshot, path: &[Id], zoom: f64, area: Rect, left: f32, d: f32) {
+        let parent = path.last().copied();
+        let count = match self.count {
+            Some((rev, at, n)) if rev == snap.rev && at == parent => n,
+            _ => {
+                let n = children_count(snap, parent);
+                self.count = Some((snap.rev, parent, n));
+                n
+            }
+        };
         let bar = theme.ui_style("board_bar", &[]);
         let zs = theme.ui_style("board_zoom", &[]);
         let text = format!("{}%", (zoom * 100.0).round());
@@ -32,8 +43,7 @@ impl Status {
     }
 }
 
-/// 这一层的卡数：根空间是没有上层的实例，进了框是那个框的子项（path 的最后一个）。
-pub fn count(snap: &Snapshot, path: &[Id]) -> usize {
-    let parent = path.last().copied();
+/// 父级是 parent 的实例有几张（None = 根空间）：这一层的卡数，工具条上"区域名 · n 张"也数它。扫一遍实例，调用方按快照版本缓存。
+pub fn children_count(snap: &Snapshot, parent: Option<Id>) -> usize {
     snap.instances.iter().filter(|i| i.parent == parent).count()
 }
