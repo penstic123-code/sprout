@@ -80,8 +80,9 @@ impl Retriever for Retrieval {
     fn hidden_pairs(&self, sources: &[Id], q: &HiddenQuery) -> Result<Vec<HiddenPair>, StoreError> {
         let (Some(e), Some(store)) = (self.embedder.get(), self.store.upgrade()) else { return Ok(Vec::new()) };
         let concepts = store.concepts(e.model())?;
-        let index = self.index.read().expect("索引锁坏了");
-        Ok(concepts::pairs(concepts, &store.snapshot(), &**index, sources, q))
+        // 每取一张卡的向量才拿一下读锁：不能整段占着，否则后台写锁排队会连带挡住搜索。
+        let body_vecs = |id| self.index.read().expect("索引锁坏了").vectors_of(id);
+        Ok(concepts::pairs(concepts, &store.snapshot(), &body_vecs, sources, q))
     }
 }
 

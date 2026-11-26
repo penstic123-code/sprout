@@ -1,16 +1,19 @@
 //! 隐藏联系的找卡对（design/organize.md「找卡对」）：只从这轮写了概念的卡出发，找"概念近、正文远"的跨区域卡。
-//! 概念比对和正文比对都走 `nearest`（每张别的卡只留最像的一对），不另写排序。纯函数：索引、快照、参数都由调用方给。
+//! 概念比对走 `nearest`；正文只对过了概念关的候选卡直接算最大点积，不对全库排序。纯函数：索引、快照、参数都由调用方给。
 
 use std::collections::{HashMap, HashSet};
 
 use kb_domain::{Concept, HiddenPair, HiddenQuery, Id, Snapshot};
 
-use crate::{
-    flat::Flat,
-    nearest::{nearest, Nearest},
-};
+use crate::{flat::Flat, nearest::{nearest, Nearest}};
 
-pub fn pairs(concepts: Vec<Concept>, snap: &Snapshot, body: &dyn Nearest, sources: &[Id], q: &HiddenQuery) -> Vec<HiddenPair> {
+/// 两张卡正文块之间最大的点积（向量已归一）；有一张没有向量就当 0（不算像）。
+fn body_sim(a: &[Vec<f32>], b: &[Vec<f32>]) -> f32 {
+    a.iter().flat_map(|x| b.iter().map(move |y| x.iter().zip(y).map(|(p, q)| p * q).sum::<f32>())).reduce(f32::max).unwrap_or(0.0)
+}
+
+/// `body_vecs`：取一张卡的正文块向量。由调用方给，每次只在取的那一下拿索引锁，找卡对的全程不占锁。
+pub fn pairs(concepts: Vec<Concept>, snap: &Snapshot, body_vecs: &dyn Fn(Id) -> Vec<Vec<f32>>, sources: &[Id], q: &HiddenQuery) -> Vec<HiddenPair> {
     let mut index = Flat::default();
     let mut vecs: HashMap<Id, Vec<Vec<f32>>> = HashMap::new();
     let mut texts: HashMap<Id, Vec<String>> = HashMap::new();
@@ -40,12 +43,12 @@ pub fn pairs(concepts: Vec<Concept>, snap: &Snapshot, body: &dyn Nearest, source
         let Some(mine) = vecs.get(&from) else { continue };
         // k 取全部有概念的卡：不在这里截断，过滤完再留 per_card。
         let near = nearest(&index, mine, vecs.len(), from);
-        let body_sim: HashMap<Id, f32> = nearest(body, &body.vectors_of(from), snap.nodes.len(), from).into_iter().collect();
+        let my_body = body_vecs(from);
         let mut cand: Vec<(Id, f32)> = near
             .into_iter()
             .filter(|&(to, c)| c >= q.concept_min && live(to) && !linked.contains(&(from, to)) && cross(from, to))
             .filter_map(|(to, c)| {
-                let b = body_sim.get(&to).copied().unwrap_or(0.0);
+                let b = body_sim(&my_body, &body_vecs(to));
                 (b <= q.body_max).then_some((to, c - b))
             })
             .collect();

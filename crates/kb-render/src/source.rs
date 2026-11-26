@@ -72,6 +72,8 @@ pub struct Files {
     queue: Shared,
     /// 已经交给线程、这一帧还在要的；不重复交。
     sent: HashSet<(Arc<str>, u32)>,
+    /// 上一帧的清单：这一帧一样就什么都不用做（每帧都建集合没必要）。
+    last: Vec<(Arc<str>, u32)>,
 }
 
 impl Files {
@@ -101,7 +103,7 @@ impl Files {
                 }
             })
             .expect("起解码线程");
-        Self { queue, sent: HashSet::new() }
+        Self { queue, sent: HashSet::new(), last: Vec::new() }
     }
 }
 
@@ -114,6 +116,10 @@ impl Drop for Files {
 
 impl PixelSource for Files {
     fn want(&mut self, list: &[(Arc<str>, u32)]) {
+        if self.last == list {
+            return;
+        }
+        self.last = list.to_vec();
         let now: HashSet<&(Arc<str>, u32)> = list.iter().collect();
         self.sent.retain(|k| now.contains(k));
         let mut q = self.queue.0.lock().expect("queue");
