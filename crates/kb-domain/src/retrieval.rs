@@ -35,6 +35,31 @@ pub trait Retriever: Send + Sync {
     fn embed_concepts(&self) -> Result<(), StoreError> {
         Ok(())
     }
+    /// 隐藏联系的候选卡对（design/organize.md「找卡对」）：从 `sources` 出发，概念近、正文远、跨区域、还没有关系的卡。
+    /// 概念向量或模型没准备好时为空。
+    fn hidden_pairs(&self, _sources: &[Id], _q: &HiddenQuery) -> Result<Vec<HiddenPair>, StoreError> {
+        Ok(Vec::new())
+    }
+}
+
+/// 找隐藏联系卡对的三个数（设置 `[organize.hidden]`）。
+#[derive(Clone, Copy, Debug)]
+pub struct HiddenQuery {
+    /// 概念相似度不低于它。
+    pub concept_min: f32,
+    /// 正文相似度不高于它。
+    pub body_max: f32,
+    /// 每张出发卡最多留几对。
+    pub per_card: usize,
+}
+
+/// 一对候选：从 `from` 指向 `to`，已按"概念相似度 − 正文相似度"排好。带两张卡的概念文字只为让整理的判断请求看，不写进任何地方。
+#[derive(Clone, Debug)]
+pub struct HiddenPair {
+    pub from: Id,
+    pub to: Id,
+    pub from_concepts: Vec<String>,
+    pub to_concepts: Vec<String>,
 }
 
 /// 只用全文的检索：没有装向量检索时 `Store::retrieve` 的默认做法。
@@ -94,6 +119,8 @@ pub trait VectorStore: Store {
     fn put_vectors(&self, model: &str, put: Vec<BlockVec>, remove: Vec<(Id, u32)>) -> Result<(), StoreError>;
     /// 全部概念；`vec` 只在算它的模型是 `model` 时给。
     fn concepts(&self, model: &str) -> Result<Vec<Concept>, StoreError>;
+    /// 还没有 `model` 向量的概念（`vec` 都是 None）；算向量只读这些，不把整张表读出来。
+    fn concepts_unembedded(&self, model: &str) -> Result<Vec<Concept>, StoreError>;
     /// 给概念写向量（模型 `model`）：别的模型算的向量先清掉，文字留着。
     fn put_concept_vecs(&self, model: &str, put: Vec<(Id, u8, Vec<f32>)>) -> Result<(), StoreError>;
     /// 每次快照更新后调用 `f`（在写入线程上，要快）。块变没变由订阅者按哈希自己比。

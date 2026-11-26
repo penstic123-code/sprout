@@ -6,11 +6,12 @@
 use std::{collections::{HashMap, HashSet}, sync::atomic::AtomicBool};
 
 use kb_command::{Engine, TOPIC_KIND};
-use kb_domain::{fnv64, Block, Id, Node, Role, Usage};
+use kb_domain::{fnv64, Id, Node};
 
 use crate::{
-    provider::{ModelError, ModelEvent, ModelProvider, TurnRequest},
-    settings::{HiddenSettings, Task},
+    organize_ask::ask,
+    provider::{ModelError, ModelProvider},
+    settings::HiddenSettings,
 };
 
 const PROMPT: &str = include_str!("../../../assets/prompts/organize_concepts.md");
@@ -44,53 +45,50 @@ fn parse(reply: &str, max: usize) -> HashMap<usize, Vec<String>> {
         .collect()
 }
 
-/// 找出哈希和表里不同的卡，分批请模型写概念；表里已不是活卡的行顺手删。写完让检索补上缺的向量。
-/// 取消（关窗口）就把已写好的存下、停在这里。
-pub(crate) fn write(engine: &Engine, provider: &dyn ModelProvider, s: &HiddenSettings, session: Id, cancel: &AtomicBool) -> Result<(), String> {
+/// 给新卡和改过的卡分批请模型写概念，返回这一轮写了概念的卡；表里已不是活卡的行顺手删。写完让检索补上缺的向量。
+/// 候选 = 哈希和表里不同、而且是新卡（`fresh`，整理议程用的同一份草稿）或表里本来就有它的概念（改过的）：
+/// 旧笔记不补写（表空时不会把全库都送出去）。取消（关窗口）就把已写好的存下、停在这里。
+pub(crate) fn write(engine: &Engine, provider: &dyn ModelProvider, s: &HiddenSettings, session: Id, fresh: &[Id], cancel: &AtomicBool) -> Vec<Id> {
     if !s.enabled {
-        return Ok(());
+        return Vec::new();
     }
     let store = engine.store();
     let snap = store.snapshot();
-    let have = store.concept_hashes().map_err(|e| e.to_string())?;
+    let have = store.concept_hashes().unwrap_or_else(|e| {
+        eprintln!("概念表读不了，这轮不写概念：{e}");
+        // 读不了就当表是空的：只有新卡会写。
+        HashMap::new()
+    });
     // 主题卡是整理自己写的概要，已合并、已取代的卡不再参与；排序让每次分批一样。
     let mut live: Vec<&Node> = snap.nodes.values().filter(|n| n.kind != TOPIC_KIND && !n.status.retired()).collect();
     live.sort_by_key(|n| n.id);
-    let stale: Vec<&Node> = live.iter().copied().filter(|n| have.get(&n.id) != Some(&hash(n))).collect();
+    let stale: Vec<&Node> = live.iter().copied().filter(|n| have.get(&n.id) != Some(&hash(n)) && (have.contains_key(&n.id) || fresh.contains(&n.id))).collect();
     let alive: HashSet<Id> = live.iter().map(|n| n.id).collect();
     let remove: Vec<Id> = have.keys().filter(|id| !alive.contains(id)).copied().collect();
     let mut put = Vec::new();
-    let mut failed = None;
     for batch in stale.chunks(s.batch) {
-        let req = TurnRequest { system: PROMPT.into(), tools: Vec::new(), history: vec![(Role::User, vec![Block::Text { text: material(batch, s.body_chars) }])] };
-        let (mut reply, mut used) = (String::new(), None);
-        let done = provider.stream(&req, cancel, &mut |ev| match ev {
-            ModelEvent::Text(t) => reply.push_str(&t),
-            ModelEvent::Usage(t) => used = Some(t),
-            ModelEvent::Block(_) => {}
-        });
-        if let Some(tokens) = used {
-            // 用量丢了就丢了（ownership.md），不为它中断。
-            let usage = Usage { session, task: Task::Routine.name().into(), model: provider.model().into(), tokens };
-            if let Err(e) = store.add_usage(usage) {
-                eprintln!("add_usage failed: {e}");
-            }
-        }
-        match done {
-            Ok(_) => {}
+        let reply = match ask(store, provider, PROMPT, material(batch, s.body_chars), session, cancel) {
+            Ok(r) => r,
             Err(ModelError::Cancelled) => break,
             Err(e) => {
-                failed = Some(e.to_string());
+                eprintln!("写概念出错，这一批和后面的留给下次：{e}");
                 break;
             }
-        }
+        };
         let mut got = parse(&reply, s.concepts);
         put.extend(batch.iter().enumerate().filter_map(|(i, n)| Some((n.id, hash(n), provider.model().to_string(), got.remove(&(i + 1))?))));
     }
+    let written: Vec<Id> = put.iter().map(|p| p.0).collect();
     // 出错前写好的批次照样存：花过的钱不白费。
-    store.put_concepts(put, remove).map_err(|e| e.to_string())?;
-    store.embed_concepts().map_err(|e| e.to_string())?;
-    failed.map_or(Ok(()), Err)
+    if let Err(e) = store.put_concepts(put, remove) {
+        eprintln!("概念存不进表：{e}");
+        return Vec::new();
+    }
+    // 概念是附加功能：向量算不出来（模型没加载好等）不挡整理，缺的向量下次整理再补。
+    if let Err(e) = store.embed_concepts() {
+        eprintln!("概念向量没算成：{e}");
+    }
+    written
 }
 
 #[cfg(test)]
