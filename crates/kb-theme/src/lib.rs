@@ -15,7 +15,7 @@ pub use color::{ColorRef, Rgba, Slot};
 pub use doodle::{Doodle, Doodles, Sub};
 pub use field::{Blend, Cx, Field};
 pub use ink::{Brush, Cap, Deco, Ink, Strokes};
-pub use load::{EMBEDDED, load};
+pub use load::{EMBEDDED, load, load_with};
 pub use patch_text::{PatchEdit, bare, grained, painted};
 pub use style::{Dash, FillMode, Font, LabelPatch, LabelStyle, MarkStyle, NodePatch, NodeStyle, ShadowStyle, Sides, StrokeStyle, Name, Sym, TextStyle};
 pub use theme::{Align, Brushwork, Bundle, Decor, Ease, EdgeStyle, Edges, Frame, FrameStroke, FrameTab, Global, Kind, LayoutRule, Levels, Collapsed, FrameStack, Look, Lod, Paint, Palette, Part, Pencil, Skin, Texture, TextureKind, Theme, Transition, TreeRole, WaveRule};

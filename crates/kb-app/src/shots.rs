@@ -69,7 +69,7 @@ impl<'a> Shooter<'a> {
     /// 无窗口的 GPU 设备 + 渲染器；截图存进 dir。
     pub fn new(snap: &'a Arc<Snapshot>, dir: &'a Path) -> Self {
         let (device, queue) = device::headless();
-        let renderer = Renderer::new(&device);
+        let renderer = Renderer::new(&device, &[]);
         Shooter { device, queue, renderer, snap, dir }
     }
 

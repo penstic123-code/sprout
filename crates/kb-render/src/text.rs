@@ -30,13 +30,12 @@ pub struct TextCache {
     cache: HashMap<u64, (Layout<()>, bool)>,
 }
 
-impl Default for TextCache {
-    fn default() -> Self {
-        Self { fonts: crate::fonts::context(), layouts: LayoutContext::new(), cache: HashMap::new() }
-    }
-}
-
 impl TextCache {
+    /// extra：用户加的字体文件（见 fonts::context）；必须和 Measurer 拿同一份。
+    pub fn new(extra: &[Vec<u8>]) -> Self {
+        Self { fonts: crate::fonts::context(extra), layouts: LayoutContext::new(), cache: HashMap::new() }
+    }
+
     /// base 是外面一组图元的变换（歪着贴的卡），字形跟着整组转。
     pub fn draw(&mut self, scene: &mut Scene, t: &Text, base: Affine) {
         let key = digest(&t.text, &t.font, &[t.size, t.weight, t.line_height, t.max_width].map(f32::to_bits), t.align == Align::Center);
@@ -70,7 +69,7 @@ impl TextCache {
 
 /// 量字宽：和画字同一个排版函数，所以量出来的宽度和画出来的一致。界面控件自己断行（kb-ui 的 flow）时用。
 /// 结果按（文字、字体、字号、字重）缓存；满了整张清掉重来（聊天里的词不封顶，不清会一直涨）。
-/// 量字缓存的条数上限。清掉重来只多量几个词；接主题设置要等 kb-app 的三处 Measure 改成带参数构造（见交回）。
+/// 量字缓存的条数上限。清掉重来只多量几个词。
 const WIDTH_CACHE_CAP: usize = 8192;
 
 pub struct Measurer {
@@ -79,13 +78,11 @@ pub struct Measurer {
     widths: HashMap<u64, f32>,
 }
 
-impl Default for Measurer {
-    fn default() -> Self {
-        Self { fonts: crate::fonts::context(), layouts: LayoutContext::new(), widths: HashMap::new() }
-    }
-}
-
 impl Measurer {
+    pub fn new(extra: &[Vec<u8>]) -> Self {
+        Self { fonts: crate::fonts::context(extra), layouts: LayoutContext::new(), widths: HashMap::new() }
+    }
+
     /// 一行不断行时的宽度（排版单位，含末尾空格）。
     pub fn width(&mut self, text: &str, font: &str, size: f32, weight: f32) -> f32 {
         let key = digest(text, font, &[size.to_bits(), weight.to_bits()], false);

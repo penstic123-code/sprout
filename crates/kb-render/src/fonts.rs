@@ -15,10 +15,12 @@ const FONTS: &[&[u8]] = &[
 ];
 
 /// 一个带自带字体的字体上下文。画字和量字各有一个，两边注册同一批字体，量的和画的才一致。
-pub fn context() -> FontContext {
+/// extra：用户自己加的字体文件的字节（设置 `[fonts] files`，kb-app 读好交进来），和自带的一起注册。
+pub fn context(extra: &[Vec<u8>]) -> FontContext {
     let mut fonts = FontContext::default();
-    for data in FONTS {
-        fonts.collection.register_fonts(Blob::new(Arc::new(*data)), None);
+    let own = FONTS.iter().map(|d| Blob::new(Arc::new(*d)));
+    for blob in own.chain(extra.iter().map(|d| Blob::new(Arc::new(d.clone())))) {
+        fonts.collection.register_fonts(blob, None);
     }
     fonts
 }

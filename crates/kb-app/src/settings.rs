@@ -5,12 +5,40 @@
 use std::path::Path;
 
 const LINK_DEFAULTS: &str = include_str!("../../../assets/link/defaults.toml");
+const FONT_DEFAULTS: &str = include_str!("../../../assets/fonts/defaults.toml");
 
 /// 标题自动链接 `[link]`（chat/links.rs 用）。
 #[derive(Clone, Debug)]
 pub struct LinkSettings {
     pub min_chars: usize,
     pub preview_lines: usize,
+}
+
+/// 字体设置 `[fonts]`（themes.rs 生成主题覆盖、surface 注册用户字体用）。
+#[derive(Clone, Debug)]
+pub struct FontSettings {
+    pub title: String,
+    pub body: String,
+    pub files: Vec<String>,
+    pub size: f64,
+}
+
+impl FontSettings {
+    pub fn load(vault: Option<&Path>) -> Result<Self, String> {
+        let all = kb_settings::load(FONT_DEFAULTS, vault)?;
+        let f = all.get("fonts").and_then(|t| t.as_table()).ok_or("缺 [fonts]")?;
+        let text = |k: &str| f.get(k).and_then(|v| v.as_str()).map(str::to_string).ok_or(format!("[fonts] {k} 要写文字"));
+        let files = f.get("files").and_then(|v| v.as_array()).ok_or("[fonts] files 要写列表")?;
+        let files = files.iter().map(|v| v.as_str().map(str::to_string).ok_or("[fonts] files 里要写文件名")).collect::<Result<_, _>>()?;
+        let size = f.get("size").and_then(|v| v.as_float().or(v.as_integer().map(|i| i as f64))).filter(|s| *s > 0.0).ok_or("[fonts] size 要写大于 0 的数")?;
+        Ok(Self { title: text("title")?, body: text("body")?, files, size })
+    }
+
+    /// 读用户加的字体文件（`<知识库>/.kb/fonts/` 下）。读不了的跳过并写日志：文件是用户手放的，不能因为一个坏文件起不来。
+    pub fn read_files(&self, vault: &Path) -> Vec<Vec<u8>> {
+        let dir = vault.join(".kb/fonts");
+        self.files.iter().filter_map(|f| std::fs::read(dir.join(f)).map_err(|e| eprintln!("字体文件 {f} 读不了：{e}")).ok()).collect()
+    }
 }
 
 #[derive(Clone, Debug)]

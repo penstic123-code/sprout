@@ -2542,6 +2542,7 @@ dependencies = [
  "pollster",
  "rodio",
  "serde_json",
+ "toml",
  "vello",
  "wgpu",
  "winit",
