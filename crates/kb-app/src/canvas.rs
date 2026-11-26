@@ -146,7 +146,10 @@ impl BoardPage {
         match size_of(cx.theme, cx.snap, inst) {
             Some((_, kind)) if kind == TEXT => self.start_edit(cx, inst),
             _ => {
-                if let Some(i) = cx.snap.instance(inst) {
+                // 读着书时打开这本书的摘录卡 = 回跳到原文（read_page/）；别的照常开编辑页。
+                if let Some(i) = cx.snap.instance(inst)
+                    && !self.read.goto(cx.snap, i.node)
+                {
                     self.page.open(i.node, crate::page_view::Origin::Card(inst));
                 }
             }

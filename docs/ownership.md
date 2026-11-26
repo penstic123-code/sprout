@@ -47,11 +47,11 @@
 | 导出 | kb-import `export` 模块（kb-export 线程）一处写目标文件夹 | 设置页读进度（`Event::Progress`）、`Report::dir` 给"打开文件夹" | 只读快照和 `files/`，不写知识库、不调 `exec`；目标须不存在或为空、且不在库里 | 用户点导出 | 库外的目标文件夹 |
 | PDFium、PDF / EPUB 渲染、取字、OCR | kb-reader 文档线程，唯一持有 PDFium（不能并发），一个优先队列：看得见的页 > 预取 > 文字层 > 导入取字和 OCR | 渲染器经像素来源取页图；导入线程收取字结果 | 各拿一个 kb_reader::Client，经 open / want 交活（want 整份换掉自己没做完的），不另开 PDFium | 按需；导入的活随时让路 | 内存（页图走位图缓存） |
 | 派生表：附件文字 | 算：kb-reader 文档线程；写：kb-store 写入线程（经存储接口；`attach_index.rs` 由 `Core::put_extract` 和 `index::put` 调用） | 检索、`read`、阅读页文字层（扫描版）；`Store::attachments` / `attachment_hit` / `take_attachment_dirty`（kb-retrieval 后台线程、`read`、`search`） | 只有取字结果写入；派生表版本升级时不清（重算贵） | 取完一份写一次 | SQLite `extract` |
-| 派生表：摘录位置 | kb-store 写入线程（`index.rs`，从摘录卡的 `source` 字段解析） | 阅读页画书上标记 | 不能直接改；摘录卡变了由写入流程重建 | 写入第 5 步 | SQLite `excerpt_index`（可重建） |
+| 派生表：摘录位置 | kb-store 写入线程（`index.rs`，从摘录卡的 `source` 字段解析） | `Store::excerpts` | 不能直接改；摘录卡变了由写入流程重建 | 写入第 5 步 | SQLite `excerpt_index`（可重建） |
 | 读到哪 | kb-store 写入线程 | 阅读页 | 阅读页翻页停下时经命令线程交存储接口；不进操作日志 | 节流写 | SQLite `reading` |
 | 附件取出的文字、名字→哈希 | kb-store `extract.rs`（写入线程，`Store::put_extract(name, stamp, hash, pages)` 不等落盘） | `Store::extract` / `has_extract` / `extract_stamps`（IN4 检索、阅读页、打开时补取） | kb-reader `extract::Extractor` 的 done 回调（文档线程最低档，文件哈希只在这里算）；排队入口只有 `Vault::on_import`（`import_file` 之后）和打开时的后台扫描（只排 `extract_file` 里没有或大小、修改时间变了的） | 放进文件、打开库 | SQLite `extract`、`extract_file`（重算贵） |
 | 短编号 `#n` | kb-store `short_id.rs`（R13 名单）写入线程（AUTOINCREMENT 保证唯一） | 命令层 `model_text.rs`（唯一的换算处） | `render` 第一次给模型看某个 id 时经 `Store::short_ids` 分配；永不改 | 工具调用时 | SQLite `short_id`（不可重建） |
-| 摘录位置索引 | kb-store `excerpt_index.rs`（写入线程，随 `index::put` / `del`） | `Store::excerpts`（阅读页画标记） | 笔记写入时由 Markdown 解析 | 每次写笔记 | SQLite `excerpt_index`（可重建） |
+| 摘录位置索引 | kb-store `excerpt_index.rs`（写入线程，随 `index::put` / `del`） | `Store::excerpts`（检索、导出按书查摘录用；阅读页画标记不读它，从快照的 `excerpt_at` 属性和 `excerpt_of` 关系现算，kb-app `read_page/data.rs`） | 笔记写入时由 Markdown 解析 | 每次写笔记 | SQLite `excerpt_index`（可重建） |
 | 卡的 `updated` 键 | kb-store `updated_index.rs`（写入线程，`absorb` 里随改动写；派生表重建后从 op_log 重算一次，meta `updated_filled` 记着；启动重建时外部删掉的卡连这一行删） | query 键 `updated`（只排序、比大小），经 `Snapshot::updated` | 不能直接改；撤销是新操作，值前进 | 写入第 5 步 | SQLite `updated_index`（可重建） |
 | 读到哪 | kb-store `reading.rs`（写入线程） | `Store::reading`（阅读页） | 翻页停下时经命令线程 `Store::set_reading` | 翻页停下 | SQLite `reading`（不可重建） |
 | 要点、组摘要 | 算：kb-ai `gist.rs`（每日整理开头一步）；写：kb-store 写入线程 | 只经 `Store::gist(id, 当前 hash)` 读，hash 不符返回空 | `put_gists`，只有整理调 | 每日整理 | SQLite `gist`（重算花钱，不随索引重建清） |

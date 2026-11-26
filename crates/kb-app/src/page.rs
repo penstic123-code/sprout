@@ -1,9 +1,10 @@
 //! 页面接口：窗口外壳（window.rs）把事件和每一帧交给当前页面；`rows` 是那张页面表：顶部导航的入口只从这张表来，
 //! 每行 = 名字、图标、打开什么（`Row`）。导航由外壳持有（`Nav`），画在每个页面的那一个 Ui 里（layers.rs `run`），
 //! 点击由页面从事件里取出（`Nav::clicked`）放进 `Cx::open`，外壳路由：`Opens::Page` 切页面，其余交给当前页面的 `Page::open`。
-//! 页面只说自己能打开什么，不画导航、不管别的页面。现在的页面有白板（board_page.rs）和个人页"我"（me_page.rs）：阅读
-//! 还没有自己的页面，先打开白板（导航上亮的是点的那一项），各自的页面做出来时把那一行改成 `Opens::Page(它的下标)`；
-//! 闪卡（recall_page/）、主页（user_page/）、日程（plan_page/）、收集盒（inbox_page/）盖在白板页面里（`Opens::Cards`、`Opens::Home`、`Opens::Plan`、`Opens::Inbox`），它们和白板共用的是白板那块地方，不是聊天面板：聊天面板归外壳（`Cx::chat`），任何页面都能画它，回复也由外壳按种类送到它。搜索、设置先打开白板页面里已有的搜索框、设置面板；＋ 开一张沉浸空白纸（收集盒里的草稿，page_view.rs）。
+//! 页面只说自己能打开什么，不画导航、不管别的页面。现在的页面有白板（board_page.rs）和个人页"我"（me_page.rs）；
+//! 闪卡（recall_page/）、主页（user_page/）、日程（plan_page/）、收集盒（inbox_page/）、阅读（read_page/）盖在白板页面里（`Opens::Cards`、`Opens::Home`、`Opens::Plan`、`Opens::Inbox`、`Opens::Read`），
+//! 它们和白板共用白板露出来的那块地方（阅读页的一半还要露出活的白板）；
+//! 聊天面板已归外壳（chatroute），以后可改成 `Opens::Page`。搜索、设置先打开白板页面里已有的搜索框、设置面板；＋ 开一张沉浸空白纸（收集盒里的草稿，page_view.rs）。
 //! 用户自建页面从主页最下面一行"我的页面"进，不加行（restyle-v3.md 第 5 节主人定）。
 //! 页面拿到的共用部分（快照、主题、发给命令线程的口子、窗口那一份）由外壳持有，每次调用借给页面（`Cx`）。
 
@@ -20,6 +21,7 @@ use crate::{
     chat::ChatPane,
     me_page::MePage,
     measure::Measure,
+    read_page::ReadPage,
     ops::{Ops, Reply, Request},
     window::Live,
 };
@@ -91,12 +93,14 @@ pub enum Opens {
     Jump(Id),
     /// 聊天里点的嵌入白板（一块区域）：回白板、镜头对准它。
     Focus(Id),
+    /// 书架（read_page/）：同收集盒盖在白板露出来的那块上；打开一本书是沉浸的阅读页。
+    Read,
 }
 
 impl Opens {
     /// 去一个地方（页面，或盖在白板上的闪卡页、设置页、收集盒页）：导航上亮这一行。搜索、＋只是动作，不换亮的那一行。
     pub fn is_place(self) -> bool {
-        matches!(self, Opens::Page(_) | Opens::Cards | Opens::Settings | Opens::Home | Opens::Inbox | Opens::Plan | Opens::Jump(_) | Opens::Focus(_))
+        matches!(self, Opens::Page(_) | Opens::Cards | Opens::Settings | Opens::Home | Opens::Inbox | Opens::Plan | Opens::Read | Opens::Jump(_) | Opens::Focus(_))
     }
 }
 
@@ -169,7 +173,7 @@ pub fn rows() -> Vec<Row> {
         row("白板", Some(Icon::Board), Opens::Page(0), false),
         row("日程", Some(Icon::Plan), Opens::Plan, false),
         row("闪卡", Some(Icon::Cards), Opens::Cards, false),
-        row("阅读", Some(Icon::Book), Opens::Page(0), false),
+        row("阅读", Some(Icon::Book), Opens::Read, false),
         row(INBOX, Some(Icon::Inbox), Opens::Inbox, false),
         row("搜索", Some(Icon::Search), Opens::Search, true),
         row("新建", Some(Icon::Plus), Opens::New, true),
@@ -179,8 +183,9 @@ pub fn rows() -> Vec<Row> {
 }
 
 /// 页面列表（`Opens::Page(i)` 指的就是它）：打开时建好；打开时的页面由 `Nav::start_page` 定。notice：打开时的一句状态。
-pub fn pages(notice: Option<String>) -> Vec<Box<dyn Page>> {
-    vec![Box::new(BoardPage::new(notice)), Box::new(MePage::default())]
+/// read：阅读页（要文档线程的口子，外壳从 `Books::reading` 拿了交进来）。
+pub fn pages(notice: Option<String>, read: ReadPage) -> Vec<Box<dyn Page>> {
+    vec![Box::new(BoardPage::new(notice, read)), Box::new(MePage::default())]
 }
 
 /// 发给命令线程的口子；假数据（没有知识库）时 ops 是 None，什么也不发。

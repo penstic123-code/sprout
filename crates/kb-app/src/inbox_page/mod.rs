@@ -55,9 +55,11 @@ pub struct InboxPage {
     pub last_open: bool,
     /// 待整理几张：页开着时是 `inbox` 的 waiting，没开时是 `query` 的 total。聊天面板的黄点读它。
     pub waiting: usize,
-    /// 点了一块白板（它的 first 节点）/ 一张卡：白板页面取走，前者关掉这一页、白板跳过去，后者沉浸打开。
+    /// 点了一块白板（它的 first 节点）/ 一张卡 / 一块读书白板（它的书卡）：白板页面取走，第一种关掉这一页、白板跳过去，
+    /// 第二种沉浸打开，第三种打开这本书的阅读页。
     pub jump: Option<Id>,
     pub opened: Option<Id>,
+    pub book: Option<Id>,
     /// 照建议放过去、正在飞走的卡（数据回来、卡不在了就移掉）。
     flying: HashSet<Id>,
     fly: Motion<f32>,
@@ -296,7 +298,10 @@ impl InboxPage {
             if let Some(k) = hit(e, "card", n) {
                 match self.entry(k) {
                     Some(card::What::Card(it)) => self.opened = Some(it.id),
-                    Some(card::What::Board(b)) => self.jump = Some(b.first),
+                    Some(card::What::Board(b)) => match b.book {
+                        Some(book) => self.book = Some(book),
+                        None => self.jump = Some(b.first),
+                    },
                     None => {}
                 }
             }
