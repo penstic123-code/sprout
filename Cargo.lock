@@ -2623,11 +2623,13 @@ version = "0.1.0"
 dependencies = [
  "kb-command",
  "kb-domain",
+ "kb-layout",
  "kb-settings",
  "kb-store",
  "notify",
  "serde",
  "serde_json",
+ "toml",
  "ulid",
 ]
 
