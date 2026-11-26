@@ -27,7 +27,7 @@
 **对人隐形**：概念不进 Markdown、不进快照、不显示在卡上，`search` / `read` / 白板概要都不给，聊天里的 AI 也看不到；只存在派生表 `concept` 里。用户看到的只是一条建议线和一句理由。
 
 **数据和主人**
-- 表 `concept(node, slot, text, hash, model, embed_model, vec)`：一条概念一行（slot 0–2）；`hash` = 写概念时卡的"标题 + 正文"`fnv64`（和 tokens.md 第 6 节要点同一算法），`model` 是写它的模型，`vec` 是本地向量（bge，同 `embedding` 的模型）。归 kb-store `concept.rs`，写入线程落盘；不进操作日志、不可撤销。派生但重算要花钱，所以像 `gist` 一样不跟 `derived` 一起重建，自己一把版本键 `concept`（1）；换向量模型只清 `vec` 和 `embed_model`，文字留着，下次整理本地重算，不再调模型。表结构登记进 data.md。
+- 表 `concept(node, slot, text, hash, model, embed_model, vec)`：一条概念一行（slot 0–2）；`hash` = 写概念时卡的"标题 + 正文"`fnv64`（和 tokens.md 第 6 节要点同一算法），`model` 是写它的模型，`vec` 是本地向量（bge，同 `embedding` 的模型）。归 kb-store 新文件 concept.rs，写入线程落盘；不进操作日志、不可撤销。派生但重算要花钱，所以像 `gist` 一样不跟 `derived` 一起重建，自己一把版本键 `concept`（1）；换向量模型只清 `vec` 和 `embed_model`，文字留着，下次整理本地重算，不再调模型。表结构登记进 data.md。
 - 读：只有 kb-retrieval 读（`Retriever` 加一个方法 `hidden_pairs`，见下），内存里一份概念索引（和正文索引同一个 `Flat`，键是 (卡, slot)），第一次调用时从表里读入，之后随写入更新。kb-ai 只写概念文字、只拿卡对，不碰向量。
 - 线程：全部在整理线程上（模型请求、调 `hidden_pairs`、算缺的概念向量——和 `similar` 一样在调用方线程算）；写表经存储接口交写入线程；界面线程不碰，连线照现有路径画。
 
@@ -47,8 +47,4 @@
 
 **找近邻逐段查（顺带改，协调者定）**：`hybrid.rs similar` 现在只拿标题 + 第一段算一个查询向量，长卡后面的话题找不到。改成：这张卡的每一块（直接用表里已算好的块向量，不再现算）各去索引里查，每张别的卡只留最像的一对块，合起来按相似度排前 k。这个"多个查询 → 每张卡取最好的一对 → 排前 k"写成 kb-retrieval 里一个函数（`nearest.rs`），`similar`、隐藏联系的概念比对和正文比对都用它，不写两份。
 
-**拆包**（协调者搬进 roadmap）
-1. **SIMP 找近邻逐段查**：kb-retrieval `nearest.rs`（新函数）、`hybrid.rs`（`similar` 改用它）。先做，独立。
-2. **HC1 概念表和写概念**（要 SIMP 之后、和 T6 同改整理开头那一步，二者谁先谁后都行，后做的并进同一个请求）：kb-store `concept.rs`、`schema.rs`（表、版本键）、kb-domain 存储接口加读写概念；kb-ai 新文件 `organize_concepts.rs` + 提示词、`organize.rs` 接一行；设置 `[organize.hidden]`；data.md 加一行。
-3. **HC2 找卡对和提议**（HC1 后）：kb-domain `Retriever::hidden_pairs`；kb-retrieval 新文件 `concepts.rs`（概念索引、找卡对，用 SIMP 的函数）；kb-ai 新文件 `organize_hidden.rs`（判断请求、`suggest`）+ 提示词，`organize.rs` 接一行；测试只加一条：同一批数据整理两次，第二次不再提同样的卡对、被拒绝的不再出现。
-4. **HC3 理由显示**（小，可和 HC2 并行）：kb-app `edge_bar.rs` 在建议线小底里显示 `evidence`；不加新皮肤。
+**拆包**：见 [roadmap.md](../roadmap.md)「第十批」隐藏联系那段（SIMP → HC1 → HC2 ∥ HC3）。
