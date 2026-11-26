@@ -100,7 +100,7 @@ Knowledge Engine 程序入口。
 | `src/page_view.rs` | 254 | 编辑页的开关、滚动（design/editor.md「打开、关上、占多大」）：沉浸——打开时导航、对话栏、白板都退下（board_page.rs 按 `zen` 收起它们）， |
 | `src/paint_bar.rs` | 276 | 调色盘（kb-ui 画）：选中卡片时，选区下方跟着一小块。只有卡：两排，上排纸色（纸白 = 清掉颜色，再是主题 [paint] papers）， |
 | `src/paint_shots.rs` | 68 | 调色盘的离屏截图（`kb-app --paint-shots <目录>`）：选中并排的三张卡，选区下方出调色盘； |
-| `src/paper_shots.rs` | 102 | 纸卡片的离屏截图（`kb-app --paper-shots <目录>`）：定稿样张（docs/design/refs/directions/chosen.html）那一块白板—— |
+| `src/paper_shots.rs` | 122 | 样张 j 那块白板的离屏截图（`--shots board` 的 paper 场景，对照 lab/out/v3/*-j-board.png）：几块区域（浅槽 + 区域名小签）、 |
 | `src/paste.rs` | 23 | 粘贴（Ctrl+V）读剪贴板：在命令线程上调（读剪贴板、编 PNG、复制文件都可能慢，不卡界面）。 |
 | `src/peek_shots.rs` | 84 | 收起的框三档的离屏截图（`kb-app --fake --shots space <目录>` 里的 peek，design/space.md 规则 7）： |
 | `src/pen.rs` | 115 | 画笔小纸里用户调过的东西（设置 `[pen]`，design/editor.md「画笔种类和颜色」）：每种画笔的粗细、透明度，橡皮擦大小， |
@@ -109,7 +109,7 @@ Knowledge Engine 程序入口。
 | `src/proposal_shots.rs` | 48 | 提议虚线框的离屏截图（`kb-app --proposal-shots <目录>`）：演示库里没有整理提议，这里在内存里挑画面中间看得见的几张卡当两条提议 |
 | `src/recall_page/data.rs` | 110 | 闪卡页的数据：只从命令的回答里读（`decks`、`deck_cards`，design/recall.md「卡包命令」），页面不碰存储。 |
 | `src/recall_page/floats.rs` | 100 | 首页右栏：当前那一包（悬停的，没悬停就是到期最多的）的名字和数，下面它的卡散开浮着、各歪一点。 |
-| `src/recall_page/folder.rs` | 83 | 一包画成文件夹（ui-redesign.md「闪卡规矩」文件夹，主人 2026-11-26 选定）：后片卡包色带页签，夹口露出几张卡（张数多露得多）， |
+| `src/recall_page/folder.rs` | 86 | 一包画成文件夹（ui-redesign.md「闪卡规矩」文件夹，主人 2026-11-26 选定）：后片卡包色带页签，夹口露出几张卡（张数多露得多）， |
 | `src/recall_page/grid.rs` | 116 | 卡包里：顶上返回钮 + 卡包名；一排状态片（全部 / 新 / 学习中 / 记住了 / 到期，各带数）+ 两档排序（到期先后 / 新建）；下面卡的网格， |
 | `src/recall_page/look.rs` | 58 | 闪卡页的画法小件：按卡包色取部件样式（`tinted`）、画一块面（`sheet`，同 kb-ui 控件和白板的纸：两层影 + 面）、画一段字（`text`）。 |
 | `src/recall_page/mod.rs` | 250 | 闪卡首页（restyle-v3.md P12b，ui-redesign.md「闪卡规矩」）：盖住白板露出来的那块（和编辑页一样在白板页面里，聊天面板留着）。 |
@@ -466,8 +466,8 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | 文件 | 行数 | 说明 |
 |---|---|---|
 | `src/anchor.rs` | 40 | 连接点：悬停的卡四边中点（route.rs 的走线就从这四个点出发）各一个小墨点；从点上按下、拖到另一张卡上就连线。 |
-| `src/basis.rs` | 96 | 只随（主题版本、快照版本）变的派生数据：区域和实例的样式覆盖、每个节点的内容槽、层级树、树的配色。 |
-| `src/board.rs` | 864 | 白板这一帧：快照 + 视口 + 主题 → 绘制清单。 |
+| `src/basis.rs` | 103 | 只随（主题版本、快照版本）变的派生数据：区域和实例的样式覆盖、每个节点的内容槽、层级树、树的配色。 |
+| `src/board.rs` | 866 | 白板这一帧：快照 + 视口 + 主题 → 绘制清单。 |
 | `src/budget.rs` | 29 | 连线预算（roadmap P6 包 ⑥）：屏幕上同时画的连线有上限（主题 [edge] budget）。 |
 | `src/channel.rs` | 406 | 关系线、合并线在同一空间的兄弟之间怎么绕开别的纸（规则，不画；design/space.md 规则 4、design/recursive-expand.md 第 4 节）。 |
 | `src/components/mod.rs` | 77 | 组件注册表（design/extending.md）：加一种组件 = 新建 `components/<名>.rs` + 在 ALL 里加一行 + 主题加 `[component.<名>]`。 |
@@ -481,14 +481,14 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/components/view/mod.rs` | 114 | 视图组件（design/views.md）：一条查询 × 一种画法。这里是骨架：一张纸、标题一行、按 `show` 分派给画法。 |
 | `src/components/view/parts.rs` | 75 | 画法共用的小块：一行多高、放得下几行、方框、格子里的字。只有版面和几何，颜色字号都取视图的样式。 |
 | `src/components/view/table.rs` | 123 | 表格画法（design/views.md）：一行一张卡，第一列标题，其余列是属性（视图的 `columns`，不写就是行里出现过的全部）。 |
-| `src/content.rs` | 174 | 一个节点能拿出来的内容槽（design/visual.md 5.2a）：标题、副标题、正文、清单、图片、来源、公式、数量。 |
+| `src/content.rs` | 177 | 一个节点能拿出来的内容槽（design/visual.md 5.2a）：标题、副标题、正文、清单、图片、来源、公式、数量。 |
 | `src/cull.rs` | 42 | 白板的后台缓存（roadmap P8 包 ①、design/space-build.md「递归裁剪」）：嵌套空间（space.rs）和只随快照、主题变的派生数据（basis.rs）。 |
 | `src/doodle.rs` | 45 | 线描小图标（主题 [doodle.*]）怎么画：单色墨线，圆头圆角（restyle-v3.md 2.6，ui-redesign.md「图标」）。 |
 | `src/draw.rs` | 144 | 绘制清单：渲染器唯一认识的东西。坐标全是屏幕物理像素，颜色是算好的 sRGB 0–1。 |
 | `src/edge.rs` | 139 | 连线：压在节点下面，走带圆角的横平竖直折线（怎么走在 channel.rs、route.rs，这里只画）。 |
 | `src/edge_hit.rs` | 112 | 连线的命中：上一帧画出来的、能用 connect 改的线（语义关系，屏幕坐标），鼠标离哪条最近、又在容差内。 |
 | `src/fit.rs` | 39 | 放进画布的对象该多大（design/canvas-objects.md「数据」实例尺寸）：自由文字定了宽、高由文字算； |
-| `src/frame.rs` | 301 | 枢纽的形态（design/space.md 规则 1、2、7；样子全在主题 [frame]）：展开的框、收起的纸叠（目录卡），和两者之间的微缩 |
+| `src/frame.rs` | 328 | 枢纽的形态（design/space.md 规则 1、2、7；样子全在主题 [frame]）：展开的框、收起的纸叠（目录卡），和两者之间的微缩 |
 | `src/highlight.rs` | 16 | 马克笔一笔：压在一行字下面的一道色块，略斜、两头不齐（手划过去的）。 |
 | `src/hit.rs` | 40 | 命中检测：屏幕点、屏幕框落在哪些节点上。按上一帧画出来的矩形查，重叠时后画的在上面（排在后面的赢）。 |
 | `src/ink/fit.rs` | 79 | 笔迹的采样、平滑、曲线拟合（规则，不画）。拖动时 `push` 按间距取点；抬笔时 `finish` 平滑再简化（Ramer–Douglas–Peucker）， |
@@ -500,10 +500,10 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/lib.rs` | 50 | 快照 + 视口 + 主题 → 绘制清单（architecture.md 第 4 节）。这里不出现颜色、尺寸、时长的字面量， |
 | `src/lift.rs` | 178 | 换代表（design/recursive-expand.md 第 4 节）：一条关系画在两头各自"往上找到的第一个这一帧摊开可见的东西"之间。 |
 | `src/lod.rs` | 33 | 语义缩放的级别规则（design/visual.md 5.3）：纯函数，（缩放、阈值、上一级）→ 这一级。 |
-| `src/looks.rs` | 66 | 目标样式的缓存：一万个实例只有几十种（类型、覆盖、树配色、状态、界面状态）组合，合并只做几十次 |
+| `src/looks.rs` | 69 | 目标样式的缓存：一万个实例只有几十种（类型、覆盖、树配色、状态、界面状态）组合，合并只做几十次 |
 | `src/measure.rs` | 119 | 折行：按字号估宽度、折行、超出最大行数时末尾加省略号。规则同实验室 lab/archive/old-canvas/text.js |
 | `src/miniature.rs` | 106 | 调色盘的小样，都按真实画法缩进给定的块里（kb-app paint_bar.rs 画一次缓存起来，kb-ui chip.rs 摆），所以小样和白板上是同一个样子： |
-| `src/node.rs` | 150 | 一个节点：当前样式（已经过渡好的）+ 皮肤 + 内容 → 图元。点、标签、卡片都走这同一段代码， |
+| `src/node.rs` | 173 | 一个节点：当前样式（已经过渡好的）+ 皮肤 + 内容 → 图元。点、标签、卡片都走这同一段代码， |
 | `src/noise.rs` | 42 | 一维平滑噪声：整数格点上取随机值，中间用平滑曲线连接。同一个种子永远给出同一条曲线， |
 | `src/page/blocks.rs` | 129 | 块的排法：每种 `Kind` 一种（design/editor.md「排版块」表）。块的正文走 mod.rs `body`：加粗、斜体、双链下划线，都交 kb-text 真排。 |
 | `src/page/doc.rs` | 100 | 编辑页上写什么（规则，不画）：一篇笔记从快照里取出标题、路径、元信息、块列表、照片的画面比例、关系的几行，和它的纸。 |
@@ -522,15 +522,12 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/skins/backs.rs` | 27 | 叠放卡组（皮肤 stack）：后面压着两张同样的纸，每张都是整张纸（sheet::paint：影子、面、棱、纸外缘，纸色 fill2）， |
 | `src/skins/band.rs` | 41 | 色带页眉：顶部一条 band 高的实心带（fill2，跟着上边圆角），标题反白写在带里（字色取卡片底色）——编辑排版里的栏目条。 |
 | `src/skins/gutter.rs` | 49 | 代码卡：左边一条 band 宽的行号栏（fill2 桌面色：纸上挖了个洞看见桌面），分隔线 + 行号，行距和正文一样。 |
-| `src/skins/mod.rs` | 77 | 皮肤的装饰图元（design/visual.md 5.2a）：一种装饰一个文件（实验室 lab/archive/old-canvas/skins/ 不再对齐，见 slots.rs）。 |
+| `src/skins/mod.rs` | 68 | 皮肤的装饰图元（design/visual.md 5.2a）：一种装饰一个文件（实验室 lab/archive/old-canvas/skins/ 不再对齐，见 slots.rs）。 |
 | `src/skins/numeral.rs` | 29 | 待办卡右上角的大数字（visual-language.md「纸卡片」）：做完的数用宋体 600、字号 band、红（accent）——这张卡唯一的红； |
-| `src/skins/qmark.rs` | 41 | 问题卡的问号（visual-language.md「纸卡片」）：一笔粗墨问号占右边一栏，是这张卡的画——画的线（[pencil.brush]，有笔压）， |
 | `src/skins/quote_mark.rs` | 62 | 引文（visual-language.md「纸卡片」摘录）：左上角一个大引号（字号 = band，正文的字体和字重，accent 色——一张卡上唯一的红）， |
-| `src/skins/rule.rs` | 40 | 粗墨横线的两段短横（visual-language.md「纸卡片」）；整道横线是内容槽 rule（slots.rs），这里只有不占整行的两种： |
-| `src/skins/say.rs` | 53 | 想法卡的那一处红（visual-language.md「纸卡片」）：正文只有一句、按标题字号一行放得下时，这一句就是卡上"想说的话"—— |
 | `src/skins/wave.rs` | 119 | 录音卡的波形（design/canvas-objects.md「三种新对象的样子」）：内容区下面一条画的线（[pencil.brush]）描出波形，高 band； |
-| `src/slots.rs` | 263 | 内容槽怎么画（design/visual.md 5.2a）：按皮肤的 slots 顺序从上往下排，放不下就截断——先少画几行，再丢掉后面的槽，不报错。 |
-| `src/space.rs` | 439 | 嵌套空间（design/space-build.md、design/recursive-expand.md）：快照 → 每个空间的子项、局部 R 树、框的几何、合并连线和纸形。 |
+| `src/slots.rs` | 310 | 内容槽怎么画（design/visual.md 5.2a）：按皮肤的 slots 顺序从上往下排，放不下就截断——先少画几行，再丢掉后面的槽，不报错。 |
+| `src/space.rs` | 444 | 嵌套空间（design/space-build.md、design/recursive-expand.md）：快照 → 每个空间的子项、局部 R 树、框的几何、合并连线和纸形。 |
 | `src/tree.rs` | 61 | 层级和分支（design/space.md 规则 7）：按实例的空间父级（`instance.parent`）算，不看包含关系—— |
 | `src/tree_lines.rs` | 29 | 树状图的父子线（design/space.md 规则 5）：从父卡右边的连接点出发，拐弯接到子卡左边，干净的细墨线（不抖、没有箭头）。 |
 | `src/ui.rs` | 109 | 界面传给白板的临时状态（选中、拖动中的偏移、框选框、正在编辑谁），以及白板回给界面的编辑框位置。 |
@@ -636,10 +633,10 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/me.rs` | 49 | [ui.me]：个人页的版面数（design/ui-redesign.md「个人页规矩」，样张 v3-me.js 的 ME）。 |
 | `src/oklab.rs` | 110 | sRGB ↔ OKLab / OKLCH 的换算，公式照 CSS Color 4（Björn Ottosson 的矩阵）。 |
 | `src/page.rs` | 147 | [ui.page]、[ui.page_text]、[ui.page_print]、[ui.page_edit]：编辑页的版面、字、照片、编辑（design/editor.md「编辑页」「主题段」）。 |
-| `src/patch_text.rs` | 108 | 调色盘对样式覆盖文本的改法（区域、实例的 `style`，主题 NodePatch 的 TOML）：只动自己的键，别的键原样留下。 |
+| `src/patch_text.rs` | 115 | 调色盘对样式覆盖文本的改法（区域、实例的 `style`，主题 NodePatch 的 TOML）：只动自己的键，别的键原样留下。 |
 | `src/region.rs` | 92 | 区域色：一个色源，一个推导函数（restyle-v3.md 1.6、ui-redesign.md「材质系统」）。 |
-| `src/style.rs` | 356 | 节点样式的字段表。加一个外观字段只改这里（design/visual.md 5.6）： |
-| `src/theme.rs` | 808 | 主题的结构和"算出最终样式"（design/visual.md）。 |
+| `src/style.rs` | 375 | 节点样式的字段表。加一个外观字段只改这里（design/visual.md 5.6）： |
+| `src/theme.rs` | 842 | 主题的结构和"算出最终样式"（design/visual.md）。 |
 | `src/type_rule.rs` | 27 | 字的规矩（restyle-v3.md 1.4）：字距按字号取档。汉字小字要松、大字要紧。 |
 | `src/watch.rs` | 24 | 热重载的"看文件"：后台线程定时比较修改时间，变了就回调（plan.md 5.5）。 |
 | `tests/merge.rs` | 70 | 主题合并：用户层盖内置层、token 替换、色板引用、层顺序（区域 → 类型 → 实例 → 状态）。 |

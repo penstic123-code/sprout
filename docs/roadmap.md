@@ -471,12 +471,13 @@
 | S8 个人页 | 已合（da34f26）：记录卡（总数、连续、本月、一年墨色格子、各区域分段条）、AI 卡（本月花费、按天的柱）；新只读命令 `note_stats`、`usage_days`；价目只留一份在 `assets/commands/defaults.toml [usage] prices`。备份卡按主人去掉。欠：个人页开着时白板页的回复会丢（外壳只给当前页送回复）；格子悬停不出日期 |
 | S5 设置页 | 已合（82e2572）：字体、外观（暖白 / 冷灰 / 深色三张小桌面，换了立即生效）、画笔（默认笔和颜色 `[pen] default_brush / default_color`）、AI（从聊天栏挪过来，聊天栏的设置面板删了）；见 restyle-v3.md 1.17。欠：导出一节缺选文件夹界面；便签色、拨钮类设置没有对应功能未做；值选项用胶囊菜单不是样张的纯文字 + 小箭头 |
 | VW4 看板、画廊、四象限 | 已合（d698120）：三种画法；四象限是浅槽、按 urgency / importance 摆、撞上让开，支持点亮一个目标和色签（`Feed.focus`、`Row.goal`）；视图里的行能拖（`Gesture::Row`），拖到别列 / 别象限写属性；perf-gate 过（1280 P99 6.2 / 最大 9.2）。见 views.md。VW6 要补：从子找父、沿 children 展开和完成数、出数填 `Row.goal`、换父的落点 |
+| B1 白板样子 | 已合（7ca70fb）：卡（标题 19/500 均衡分行、窄卡降档、边框往里收、闪卡露边）、五种卡面 / 三档边框 / 四种标题装饰（实例覆盖字段 `face` `border` `heading`，给 B4b）、区域三种样式（浅槽 / outline / none，圆角 `$r_region` 24）、区域名 + 色签 + 张数、满版照片卡、文件夹卡、连线统一；旧皮肤退役走 skin_alias；深色两处修了；perf-gate 过（1280 P99 5.5 / 最大 6.2）。见 restyle-v3.md 1.18。欠：区域里的卡比散卡小（`[space] scale`，样张是原大）；文件夹按屏上大小自动收起；卡纸齿纹没做 |
 | C 控件 | 已合（bee11d8）：状态按部件高度在 `[ui.state.*]` 只写一次，见 restyle-v3.md 1.10；旧部件写上 elev 才换新手感（各屏包做） |
 | IN3 导入 | 已合（24476d8）：kb-import（来源、Obsidian 映射、判重、分批、取消、进度、投递口），`kb <库> import <路径>`；app 接线（导入按钮、拖进窗口、进度行、投递口启动）归 S2a / S3 |
 | IN4 附件文字进检索 | 已合（41e19d5）：fts_file、向量按页分块、`read` 的 `files` / `pages`、`search` 带 `page`；derived 版本 9。欠：一卡多附件时页码不带文件名；PDF 来源皮肤归 B1 |
 | vpen 画笔小纸 | 已合（b64d28c）：粗细、透明度滑杆（按画笔各记一份）、橡皮擦大小、收藏（右键删）、调色板（kb-ui `widgets/palette.rs`：墨 + 七色、三档明度、最近用色、自选色，B4b 复用）；设置在 `[pen]`。`[draw] colors` 换成七个区域色，AI 写旧色名会被拒（旧笔迹照常显示） |
 | V4 暖白、浅槽、连续曲率角 | 已合（069033f）：暖白九个 token、三套桌面 `assets/theme/styles/{warm,cool,dark}.toml`（`[look] style`）、纸上一套 token（`paper*`，深色时纸仍是象牙色）、区域改成不描边的浅槽、所有圆角面连续曲率角 k=2（`corner_path`）；perf-gate 1280 P99 7.0 / 最大 10.1，1920 P99 4.3 / 最大 5.7。欠：深色下区域槽几乎看不出、深色卡上分隔线发亮；区域圆角待 B1 定；闪卡首页的面和小块合并时先按圆弧（corner 1.0），B1 时改 |
-| B1 白板样子 · B2 远看三档 · B4a 手势 · B4b 两级浮条和菜单 · B4c 子白板和聚焦看 | 未开始 |
+| B2 远看三档 · B4a 手势 · B4b 两级浮条和菜单 · B4c 子白板和聚焦看 | 未开始 |
 | S1 沉浸编辑页 · S2a 收集盒 · S2b 托盘 · S3 导入导出 · S4 搜索（E6） · S5 设置（E7） · S6 主页 · S7 阅读 · S8 个人页 · S10a 四象限 · S10b 周历 · P12b / c 闪卡 | 未开始 |
 | P12a 闪卡数据 | 已合（4831ca1）：卡包 / 子卡包 / 颜色 / 闪卡标记 / AI 待收卡都在属性里；命令 deck_create / deck_edit / deck_delete / deck_move / flashcard / propose_card / accept_card / reject_card，只读 decks / deck_cards；review 只收三档；复习要先做成闪卡；收集盒查询排除卡包和闪卡。欠：拒过的 AI 卡没记，可能再出 |
 

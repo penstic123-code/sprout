@@ -34,6 +34,14 @@ pub struct Theme {
     /// [elev.<名>]：成对的高度（棱 + 两层影 + 凹槽），样式里 `elev = "名"` 选一档（restyle-v3.md 1.2）。
     #[serde(default, deserialize_with = "elevs")]
     pub elev: HashMap<String, Elev>,
+    /// [face.<名>] [border.<名>] [heading.<名>]：卡面五种、边框三档、标题装饰四种（ui-redesign.md「白板编辑规矩」）。
+    /// 每份是一层普通覆盖；样式里 `face = "sticky"` 选一份（Theme::resolve 在那一层先盖上），实例覆盖就靠这三个名字换样子。
+    #[serde(default)]
+    pub face: HashMap<String, NodePatch>,
+    #[serde(default)]
+    pub border: HashMap<String, NodePatch>,
+    #[serde(default)]
+    pub heading: HashMap<String, NodePatch>,
     /// [type]：字距按字号取档（type_rule.rs）。
     #[serde(rename = "type", default)]
     pub type_rule: TypeRule,
@@ -118,9 +126,11 @@ pub struct CameraRule {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Frame {
+    /// 展开的框的圆角（世界单位，跟着白板缩放，同卡）。
     pub radius: f32,
     pub dash: [f32; 2],
-    pub stroke: FrameStroke,
+    /// 框线：颜色可以写 "@line"（取框的区域色，没有色板取 [global] tint）；宽是屏幕像素，0 = 没有（浅槽不描边）。
+    pub stroke: FrameLine,
     pub hand: bool,
     /// 底色：纸色写 "@bg"（取色板），无背景写透明（框只剩边线和名字，展开、收起、远看都不出纸）。
     pub fill: ColorRef,
@@ -137,6 +147,9 @@ pub struct Frame {
     /// 展开的框的名字（屏幕像素）：编辑排版里的小号宋体栏目名；收起的纸叠写不下名字时，纸下的名字也用它（纸上写得下用卡片级的标题字）。
     #[serde(deserialize_with = "crate::style::text_style")]
     pub label: crate::TextStyle,
+    /// 区域名后面的张数（世界单位，同 label）。
+    #[serde(deserialize_with = "crate::style::text_style")]
+    pub count: crate::TextStyle,
     pub tab: FrameTab,
     /// 框的短边在屏幕上不小于 open 像素（逻辑像素）就摊开，一层层往里（design/recursive-expand.md）；hysteresis 是展开 / 收起的回差（像素）。
     pub open: f32,
@@ -166,15 +179,23 @@ pub struct FrameProposal {
     pub pad: f32,
 }
 
-/// 名字的位置（屏幕像素）：pad = [离框左边多远, 字的底边离上边线多远]。展开的框名字在上边线外面。
-/// paper 不透明时名字写在一小块纸上（纸签）：纸比字四周多出 margin，纸边 edge。
+/// 区域名（ui-redesign.md「白板编辑规矩」，样张 j）：写在框上边外面，前面一枚区域实色的小签，后面淡墨的张数。
+/// 都是世界单位（跟着白板缩放，名字另有最小屏幕字号 [frame] stack.name_min）：pad = [离框左边, 字的底边离上边]，
+/// chip = 小签 [宽, 高]（圆角取高的三分之一），gap = 小签、名字、张数之间的空。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FrameTab {
     pub pad: [f32; 2],
-    pub paper: Rgba,
-    pub margin: [f32; 2],
-    pub edge: FrameStroke,
+    pub chip: [f32; 2],
+    pub gap: f32,
+}
+
+/// 框线：颜色可以引区域色（画的时候按框的色板取）。
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FrameLine {
+    pub color: ColorRef,
+    pub width: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -214,12 +235,17 @@ pub struct FrameStack {
     /// 条目之间的细分隔线。
     pub sep: FrameStroke,
     pub more_text: String,
+    /// 目录每行前面的记号（样张 j 是"– "）。
+    pub bullet: String,
     /// 子项的字（entry、more 的字号）小到这么多屏幕像素（逻辑像素）就换成淡墨条：量的是正文小字，和卡片标题的 [lod] tiny 分开。
     pub tiny: f32,
     /// 框里有图（照片、图片卡）时目录卡名字下的一张封面照：高 = photo × 文字栏宽（跟着纸缩放，居中裁满）；0 = 不放封面。
     pub photo: f32,
     /// 封面照的占位色：图还在后台解、没到手时先铺这一块（同照片卡的空图位）。
     pub photo_fill: Rgba,
+    /// 文件夹的页签（样张 j）：纸顶探出一枚区域实色签 [离纸左边, 宽, 露出的高]（纸的样式单位），颜色 tab_color（可写 "@solid"）。
+    pub tab: [f32; 3],
+    pub tab_color: ColorRef,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -240,6 +266,9 @@ pub struct Global {
     pub texture: Texture,
     /// 所有圆角面默认的角形（超椭圆 k，NodeStyle.corner 没写时取它）。
     pub corner: f32,
+    /// 不在区域里的卡取哪个色板（便利贴的实色、荧光笔）：区域色没有来源时的那一个。
+    #[serde(default)]
+    pub tint: Option<String>,
 }
 
 /// 桌面底纹：钉在世界坐标上。方格、点阵随缩放在一倍到两倍间循环。
@@ -456,6 +485,9 @@ pub struct Skin {
     /// 标签级也画图（照片在远一点时仍是照片，design/canvas-objects.md「三种新对象的样子」）；默认只有卡片级画图。
     #[serde(default)]
     pub far_image: bool,
+    /// 满版照片（restyle-v3.md 2.4）：图片槽不留内边距，铺满卡的上部、裁进卡的圆角，下面的槽照常留边。
+    #[serde(default)]
+    pub bleed: bool,
     #[serde(default)]
     pub label: Option<NodePatch>,
     #[serde(default)]
@@ -470,16 +502,8 @@ pub enum Decor {
     Band,
     Gutter,
     QuoteMark,
-    /// 想法卡：正文一句、一行放得下时手写红字居中写在下方，否则标题下一笔红色笔刷线。
-    Say,
-    /// 问题卡右边一笔粗墨问号（画的线，[doodle.question]），问号的点是红的。
-    Qmark,
-    /// 待办卡右上角的大数字：做完的数（红）+ "/ 全部"。
+    /// 待办卡右上角的大数字：做完的数 + "/ 全部"。
     Numeral,
-    /// 左下一小段粗墨短横，长 band（问题卡）。
-    RuleStub,
-    /// 标题这一行右端一小段红色短横，长 band（封面）。
-    RuleTick,
     /// 录音卡：内容区下面一条画的线描出波形（高 band），下面一行元信息"录音 · 时长"；播放时一颗朱红小点沿波形走。
     Wave,
 }
@@ -704,7 +728,9 @@ impl Theme {
         let skin_layer = levels(lod, &skin.label, &skin.card);
         let kind_layer = self.kind.get(kind).and_then(|k| levels(lod, &k.label, &k.card));
         let status = status.and_then(|s| self.status.get(s));
-        let layers = [Some(self.node.get(lod)), skin_layer, kind_layer]
+        // 最底下垫一层 [global] tint：不在区域里的卡（没有一层写色板）的便利贴、荧光笔仍有一个区域色可取。只给白板的节点，控件不垫。
+        let fallback = NodePatch { tint: self.global.tint.clone(), ..NodePatch::default() };
+        let layers = [Some(&fallback), Some(self.node.get(lod)), skin_layer, kind_layer]
             .into_iter()
             .flatten()
             .chain(base.iter().copied())
@@ -719,11 +745,7 @@ impl Theme {
         let cx = Cx { palette: tint.and_then(|t| self.palette.get(t)) };
         let mut style = NodeStyle { corner: self.global.corner, ..NodeStyle::default() };
         for layer in layers.clone() {
-            // 选了一档高度：先整组盖上，这一层自己写的棱、影再盖在它上面。
-            if let Some(e) = layer.elev.as_deref().and_then(|n| self.elev.get(n)) {
-                (style.bevel, style.shadow, style.shadow2, style.well) = (e.bevel, e.shadow, e.shadow2, e.well);
-            }
-            style.apply(layer, &cx);
+            self.layer(&mut style, layer, &cx);
         }
         // 字距：哪一层都没写的，按最终字号取 [type] 的档。
         let written = |pick: fn(&NodePatch) -> &Option<TextPatch>| layers.clone().any(|l| pick(l).as_ref().is_some_and(|t| t.tracking.is_some()));
@@ -739,6 +761,18 @@ impl Theme {
         // 画的地方只读 color：淡掉的比例在这里乘进去一次，不用每种皮肤各乘一遍。
         style.stroke.color.0[3] *= 1.0 - style.stroke.fade;
         style
+    }
+
+    /// 盖一层：先盖它选的那一档高度、那一份标题装饰 / 边框 / 卡面（顺序固定，卡面最后：便利贴要能去掉荧光笔），再盖这一层自己写的字段。
+    fn layer(&self, style: &mut NodeStyle, layer: &NodePatch, cx: &Cx) {
+        if let Some(e) = layer.elev.as_deref().and_then(|n| self.elev.get(n)) {
+            (style.bevel, style.shadow, style.shadow2, style.well) = (e.bevel, e.shadow, e.shadow2, e.well);
+        }
+        let picked = [(&layer.heading, &self.heading), (&layer.border, &self.border), (&layer.face, &self.face)];
+        for p in picked.into_iter().filter_map(|(name, map)| map.get(name.as_deref()?)) {
+            self.layer(style, p, cx);
+        }
+        style.apply(layer, cx);
     }
 
     /// 某个控件部件在若干状态下的样子。层的顺序：部件 → 通用状态 → 这个部件自己的状态 [ui.<部件>_<s>]；

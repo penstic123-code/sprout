@@ -215,6 +215,18 @@ event = { into = "$face", t = 0.07 }      # 周历事件块的底
 - **和样张不同**：备份与同步、导出两节没画（等 B 包、EX1 的界面；导出后端在，缺选文件夹）；便签色三颗没做（没有这项设置）；"没有手写笔时按住哪个键画"没做（白板没有这个功能）；"+ 字体文件"没做（缺选文件，且用户字体只在开窗前装一次）；"建卡时连线"开关没做（AI 设置里没有这一项），所以这几节现在没有拨钮；画笔块不写名字（主题配方没有中文名，样条就是它）；值的触发器是胶囊钮（`menu`），不是样张的纯字 + 小箭头；密钥只能换不能清。R6 说的三处 `Measure` 已由 `kb_text::fonts::install` 解决，没再动。
 - **截图**：`--fake --shots settings` 的 `settings/<尺寸>-top.png`、`-bottom.png`、`1280x800-dark.png`。
 
+### 1.18 B1 落地（2026-11-26）
+
+- **三组可选的覆盖**（给 B4b 的浮条）：`NodeStyle` 加 `face` `border` `heading` 三个"选哪一份"的名字，主题 `[face.plain|tint|sticky|stock|dark]`、`[border.none|thin|thick]`、`[heading.none|mark|line|tab]`，每份是一层普通覆盖；`Theme::resolve` 在写了名字的那一层先盖上那一份（同 `elev`，顺序标题装饰 → 边框 → 卡面，便利贴去掉荧光笔靠这个）。实例覆盖只写名字；`PatchEdit::{Face, Border, Heading}` 改覆盖文本（命令层 `style` 只存文本，不用加命令字段）。颜色仍是 `tint`，区域样式仍是 `frame`（`outline` / `none`，[frame] 本身是浅槽）。字号三档没做（浮条的"字号"另要一组 `[size.*]`，B4b 定）。
+- **画法**：标题装饰是 `NodeStyle.hl`（`HeadingStyle`：荧光笔色 + 行框里的位置 band + 左右伸出 pad、下划线宽、页签 [宽, 露出高] + 离左边、色），荧光笔和下划线一行一条（kb-scene `slots.rs`），页签垫在纸下（`node.rs`）。边框是 `stroke` 往卡里收半个线宽。标题均衡分行（行数不变时二分到最窄，按估宽，不碰字体）；窄卡（宽 < `narrow[0]`）标题换 `narrow[1]`。闪卡（属性 `flashcard: true`，`Content.flashcard`）底下多垫一张同样的纸（`peek = [往下, 两边收]`）。满版照片是皮肤 `bleed`：图片槽从卡顶铺到两边、裁进卡的圆角和角形。
+- **区域**：圆角改世界单位 `$r_region = 24`（样张 22–30，卡 16 往上一档；屏上像素的一点几在大槽上像没剪齐）；区域名跟着白板缩放（21 / 500，最小 `name_min` 13 屏幕像素），前面区域实色小签（18 × 9）、后面张数（`Pivot.count`）。框的色板先取框自己实例覆盖的 `tint`（主人挑的），卡没选色时跟所在框的色（`looks.rs`，只借 `tint`）；不在区域里的卡取新 `[global] tint = "sun"`（只垫在白板节点的最底层，控件不垫）。`[frame] stroke` 改 `FrameLine`（颜色可写 `@line`），`FrameTab` 换成 `pad` `chip` `gap`（纸签 tag 退役）。
+- **文件夹**（收起的框）：纸顶区域色页签（`stack.tab` + `tab_color`）、封面照满版铺在上部（裁进纸的角）、名字 + 张数大字、目录"– 标题"（`stack.bullet`）、不画墨线和行间线；两张背纸几乎不歪。
+- **连线**：所有关系同一种：`$ink4`、`$w_link`（1.3 屏上像素）、两头点 3；引用线不再是虚线，矛盾不再单独上色。
+- **旧皮肤**（冲突 15）：退役 `say` `qmark` `rule-stub` `rule-tick`（文件删了，`Decor` 去掉），皮肤 `idea` `question` 删，`[skin_alias]` 指回 `card`；`kind.note` 默认穿 `card`（便签是卡面，不再是默认），`skin.sticky` 留着 = `face = "sticky"`；`numeral` `band` `quote-mark` `gutter` `backs` `wave` 留构图、换 j 的字和墨；`skin.cover` 改成满版照片 + 一行角注。`[paint] skins` `frames` 跟着改名。
+- **深色**：区域浅槽 `[region] tray` 从 l 0.19（和桌面一样，看不见）降到 0.145；卡上分隔线改引新 token `paper_hair`（= 纸上的墨 10%），不再随外壳的 `$hair` 变亮。
+- **闪卡首页**：文件夹页签、封面裁剪改用主题角形（`sheet::corner`），小块和点仍是 1。
+- **和表里不同 / 没做**：区域里的卡按框的内缩比例（设置 `[space] scale`）画得比散卡小——样张的区域里卡是原大，这是几何设置不是样子，没动；文件夹靠屏上大小自动收起（`walk.rs`），近看会摊开，"文件夹一直收着、双击进子白板"要一条按实例的规矩（B4c）；卡纸的淡齿纹没做（不铺纸纹）；区域名垫桌面色、远看放大归 B2；`Part::Rule` 槽和 `rule` 字段还在（现在没有皮肤用）。截图：`--shots board` 的 `paper/`（样张那块白板，五个缩放 × 两种窗口）。
+
 ## 2. 渲染要补的能力
 
 性能门槛不变：一万张卡的白板，`scripts/perf-gate.ps1` 在 1280 和 1920 两种窗口都要 P99 ≤ 8 ms、最大 ≤ 16 ms。**不用任何模糊滤镜**（毛玻璃、背景模糊都不做）。
@@ -329,7 +341,7 @@ CSS 的 `inset 0 1px 0 #FFF, inset 0 -1px 0 墨12%` 在面里面画一道顶亮�
 
 | 包 | 做什么 | 文件范围 | `default.toml` 段 | 先后 | 模型 |
 |---|---|---|---|---|---|
-| B1 `vboard` | 白板的样子（画法；选哪种由 B4b 的浮条写进实例覆盖）：卡（面 + 棱 + e1，V4 的连续曲率角，标题均衡分行、窄卡降一档）、卡面五种（纯白 / 淡色底 / 便利贴 / 卡纸 / 深色）、边框三档、标题装饰四种（无 / 荧光笔 / 下划线 / 页签）、区域样式三种（浅槽，无边线，见 1.12 / 只有边线 / 无）和区域名（前面彩色小签）、做成闪卡的卡底下多露一张卡边、满版照片卡、文件夹卡（收起的框：照片 + 名字 + 页签）、连线（屏上粗细、两头点）；数都在 ui-redesign.md「白板编辑规矩」；旧皮肤（numeral、qmark、rule、say、backs…）按 j 重画或退役，见冲突第 15 条 | kb-scene `node.rs` `frame.rs` `edge.rs` `slots.rs` `skins/*`、`space.rs`（托盘）；kb-app `paper_shots.rs`（演示白板换成样张那块） | `[node.*]` `[skin.*]` `[kind.*]` `[frame*]` `[edge*]` | V4 后 | Opus |
+| B1 `vboard`（已做，见 1.18） | 白板的样子（画法；选哪种由 B4b 的浮条写进实例覆盖）：卡（面 + 棱 + e1，V4 的连续曲率角，标题均衡分行、窄卡降一档）、卡面五种（纯白 / 淡色底 / 便利贴 / 卡纸 / 深色）、边框三档、标题装饰四种（无 / 荧光笔 / 下划线 / 页签）、区域样式三种（浅槽，无边线，见 1.12 / 只有边线 / 无）和区域名（前面彩色小签）、做成闪卡的卡底下多露一张卡边、满版照片卡、文件夹卡（收起的框：照片 + 名字 + 页签）、连线（屏上粗细、两头点）；数都在 ui-redesign.md「白板编辑规矩」；旧皮肤（numeral、qmark、rule、say、backs…）按 j 重画或退役，见冲突第 15 条 | kb-scene `node.rs` `frame.rs` `edge.rs` `slots.rs` `skins/*`、`space.rs`（托盘）；kb-app `paper_shots.rs`（演示白板换成样张那块） | `[node.*]` `[skin.*]` `[kind.*]` `[frame*]` `[edge*]` | V4 后 | Opus |
 | B2 `vfar` | 远看三档（2.8 和 ui-redesign.md「远看规矩」）：切档按屏上大小；中间档居中标题；地图档区域一叠 + 封面（第一张照片铺上 56%，否则 `@tint` 底 + 线图）+ 区域名放大到方框宽；区域名小于 13 px 放大并垫桌面色；线从叠之间走、加深一档；删 `[lod] greek / tiny` 的淡墨条 | kb-scene `lod.rs` `board.rs` `space.rs` `frame.rs` `cull.rs`，新 `cover`（封面一个文件） | `[lod]` `[frame.stack]` 新 `[frame.cover]` | B1 后 | Opus |
 | B3 `vchrome`（已做，见 1.11） | 顶部胶囊导航（六项 + 右上四枚，当前项浅底，"我"只在个人页凸起）替换左侧窄栏；聊天面板（面板色 + e2、会话名当标题 + 小箭头、两枚小圆钮、过去的对话盖住消息、收起到左下圆钮 + 黄点、选取模式 + 操作条）；每层摆放一个函数 | kb-ui 旧侧栏部件 → 新 `widgets/navbar.rs`，`widgets/chat_list.rs`；kb-app `layers.rs`（摆放）、`page.rs`（`Nav` 项）、`chat/view.rs` `chat/mod.rs` | `[ui.sidebar*]` → `[ui.nav*]`，`[ui.chat*]` | C 后 | Opus |
 | B4a `vgesture` | 手势缺口：普通拖空白 = 平移、Shift 拖空白 = 框选（卡碰到就选、区域要整块进来）；近看点区域名选中区域（远看仍飞过去）；按下的卡到最上层；8 个手柄（照片只 4 角）、抓取范围两倍；最小尺寸；改大小时动的边吸 8 格，Shift 锁比例、Alt 从中心往两边长，正文边拉边重排、截在整行，指针旁一枚"宽 × 高"小签；移动吸 8 格 + 只拖一张时先吸别的卡的边 / 中线并画对齐细线；选中抬一点、按住再抬一点（只动位移和影）；框选框一根细线 + 淡底；选中框（屏上粗细不变，圆角和角形跟着卡走，调 V4 的 `corner_path`；锁住的淡墨 + 小锁）取代四角裁切线；手柄角压边、边太短只留四角、指针随手柄方向。数见 ui-redesign.md「白板编辑规矩」 | kb-app `interact.rs` `canvas.rs`；kb-scene `highlight.rs` `hit.rs`，新 `snap`（吸附规则一个文件，纯函数） | `[state.selected]` 新 `[edit]`（ED 表的数） | B1 后，可和 B2、B3 并行 | Opus |

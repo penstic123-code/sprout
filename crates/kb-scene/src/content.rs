@@ -29,6 +29,8 @@ pub struct Content {
     pub count: String,
     /// 写着的第一个日期，排成"月.日"（底部元信息行的小日期）；空就是没有。
     pub date: String,
+    /// 做成了闪卡（笔记属性 `flashcard: true`，kb_domain::deck）：卡底下多露一张卡边（NodeStyle.peek）。
+    pub flashcard: bool,
 }
 
 impl Content {
@@ -47,6 +49,7 @@ impl Content {
             formula: String::new(),
             count: if children > 0 { format!("{children} 张卡") } else { String::new() },
             date: date(title).or_else(|| date(body)).unwrap_or_default(),
+            flashcard: false,
         };
         let blocks = markdown::parse(body);
         let mut rest: Vec<(&Block, String, Vec<Span>)> = Vec::new();

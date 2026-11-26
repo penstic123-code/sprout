@@ -2,7 +2,7 @@
 //! 皮肤小样是一张小卡（字是主题 [paint] sample，缩得只剩排版的灰度，node.rs → sheet.rs）；
 //! 选区里只有框时还有框皮肤（frame.rs）、纹理、留白三种。
 
-use kb_theme::{Frame, FrameStroke, Lod, NodePatch, Theme};
+use kb_theme::{Frame, FrameLine, Lod, NodePatch, Theme};
 
 use crate::{
     content::Content,
@@ -65,7 +65,7 @@ pub fn frame(out: &mut Vec<Prim>, theme: &Theme, look: &Frame, name: &str, rect:
     let top = if name.is_empty() { 0.0 } else { (look.tab.pad[1] + l.size * l.line_height) * d };
     let paper = theme.look(Lod::Card, "card", &[], None, None, &[]).style;
     let none = |_: usize| "";
-    let pv = Pivot { rect: [rect[0], rect[1] + top, rect[2], rect[3]], look, name, tint: None, paper: &paper, entries: &[], title: &none, cover: None, small: false, unit: d, opacity: 1.0, dpr: d, seed };
+    let pv = Pivot { rect: [rect[0], rect[1] + top, rect[2], rect[3]], look, name, tint: None, paper: &paper, entries: &[], count: 0, title: &none, cover: None, small: false, unit: d, opacity: 1.0, dpr: d, seed };
     frame::open(out, &pv, theme);
     if !name.is_empty() {
         frame::tab(out, &pv, theme);
@@ -95,8 +95,8 @@ pub fn grain(out: &mut Vec<Prim>, theme: &Theme, rect: Rect, dpr: f32, seed: u64
 /// 留白小样：框的边线（[frame] 的线），里面一块纸色（[paint] blank）离边 inset × 短边。
 pub fn pad(out: &mut Vec<Prim>, theme: &Theme, inset: f32, rect: Rect, dpr: f32, seed: u64) {
     let f = &theme.frame;
-    let line = |out: &mut Vec<Prim>, r: Rect, st: &FrameStroke| {
-        Pen { pencil: &theme.pencil, color: st.color.0, width: st.width * dpr, dpr, seed }.border(out, r, f.radius * dpr, dpr, false, f.dash);
+    let line = |out: &mut Vec<Prim>, r: Rect, st: &FrameLine| {
+        Pen { pencil: &theme.pencil, color: theme.color(&st.color, None).0, width: st.width * dpr, dpr, seed }.border(out, r, f.radius * dpr, dpr, false, f.dash);
     };
     line(out, rect, &f.stroke);
     let m = inset * (rect[2] - rect[0]).min(rect[3] - rect[1]);

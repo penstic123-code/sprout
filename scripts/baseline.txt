@@ -25,7 +25,6 @@ R9	crates/kb-scene/src/components/relation_board.rs	let f = (aw / (bw * gx + pw)
 R9	crates/kb-scene/src/components/relation_board.rs	let r = (n as f64).sqrt() * 0.6;
 R9	crates/kb-scene/src/components/relation_board.rs	painter(out, cx).text(&l.kind, &st.tag, mid[0], mid[1] - st.tag.size * st.tag.line_height * k, 120.0 * k, Align::Center, 1.0);
 R9	crates/kb-scene/src/components/relation_board.rs	pt.text(&rb.title, &st.title, r[0] + pad, r[1] + pad * 0.6, r[2] - r[0] - 2.0 * pad, Align::Start, st.title.max_lines);
-R9	crates/kb-scene/src/edge.rs	let gap = arrow * 0.4;
 R9	crates/kb-scene/src/highlight.rs	let pts = [[x - 3.0 * k, y + (2.0 + skew) * k], [x + w + 4.0 * k, y - k], [x + w + 2.0 * k, y + h - k], [x - 2.0 * k, y + h + k]];
 R9	crates/kb-scene/src/highlight.rs	let skew = (hash32(p.seed as u32) % 7) as f32 * 0.2;
 R9	crates/kb-scene/src/ink/fit.rs	let c = |j: usize| 0.5 * (2.0 * p1[j] + (p2[j] - p0[j]) * t + (2.0 * p0[j] - 5.0 * p1[j] + 4.0 * p2[j] - p3[j]) * t2 + (3.0 * p1[j] - p0[j] - 3.0 * p2[j] + p3[j]) * t3);
@@ -62,7 +61,6 @@ R9	crates/kb-scene/src/measure.rs	'A'..='Z' | '0'..='9' => 0.64,
 R9	crates/kb-scene/src/measure.rs	'a'..='z' => 0.55,
 R9	crates/kb-scene/src/measure.rs	'i' | 'l' | 'j' | 't' | 'f' | 'r' | '.' | ',' | ';' | ':' | '!' | '\'' | '|' => 0.34,
 R9	crates/kb-scene/src/measure.rs	'm' | 'w' | 'M' | 'W' => 0.86,
-R9	crates/kb-scene/src/node.rs	let inset = b.r * 0.29;
 R9	crates/kb-scene/src/noise.rs	a + (b - a) * f * f * (3.0 - 2.0 * f)
 R9	crates/kb-scene/src/painter.rs	let center = [(x0 + x1) / 2.0, (y0 + y1) / 2.0 - (y1 - y0) * 0.1];
 R9	crates/kb-scene/src/painter.rs	Paint::Radial { center, radius: (x1 - x0).hypot(y1 - y0) / 2.0, stops: [(0.0, at(0.45)), (0.75, at(0.8)), (1.0, at(1.0))] }
@@ -78,7 +76,6 @@ R9	crates/kb-scene/src/skins/band.rs	shape.line(x0, y0 + r).arc(x0 + r, y0 + r, 
 R9	crates/kb-scene/src/skins/gutter.rs	let mut y = y0 + b.r * 0.29 + b.pad;
 R9	crates/kb-scene/src/skins/gutter.rs	p.line(&polyline(&[[x, y0], [x, y1]], false), s.stroke.color, s.stroke.width * b.k * 0.6, [0.0, 0.0], 130);
 R9	crates/kb-scene/src/skins/gutter.rs	strip.line(x0, y0 + r).arc(x0 + r, y0 + r, r, PI, PI * 1.5);
-R9	crates/kb-scene/src/slots.rs	let h = b.h.min(b.w * 0.62);
 R9	crates/kb-scene/src/slots.rs	let ts = TextStyle { font: kb_theme::Font::intern(p.font_mono), size: s.body.size * 1.12, ..s.body };
 R9	crates/kb-scene/src/slots.rs	ts.opacity > 0.01 && ts.max_lines.round() >= 1.0
 R9	crates/kb-ui/src/widgets/chat_list.rs	if seg.mark == Mark::Bold && looks.text.accent.0[3] > 0.01 {

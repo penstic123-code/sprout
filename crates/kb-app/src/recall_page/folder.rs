@@ -28,7 +28,9 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Deck, r:
     // 后片：页签从后片上沿往上长，后片本身在页签下面。
     let th = tab.size[1] * d;
     let back = [r[0], r[1] + th, r[2], r[3]];
-    out.push(Prim::Fill { rect: [r[0], r[1], r[0] + tab.size[0] * d, back[1] + tab.radius * d * 2.0], radius: tab.radius * d, corner: 1.0, color: tab.fill.0 });
+    let tab_rect = [r[0], r[1], r[0] + tab.size[0] * d, back[1] + tab.radius * d * 2.0];
+    let tab_r = tab.radius * d;
+    out.push(Prim::Fill { rect: tab_rect, radius: tab_r, corner: kb_scene::sheet::corner(tab.corner, tab_r, tab_rect, 0.0), color: tab.fill.0 });
     sheet(out, back, &f, d);
     // 夹口露出的卡：每 rule.band 张露一张，最多 rule.lift 张；越靠后的越往上、往里缩。悬停时一起往上抽。
     let fr_rect = front(theme, [r[0], r[1] + up, r[2], r[3] + up], lift, d);
@@ -43,7 +45,8 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Deck, r:
     // 前片：面 + 封面（顶上两角跟着前片圆，裁在前片里）。
     sheet(out, fr_rect, &fr, d);
     let cover = [fr_rect[0], fr_rect[1], fr_rect[2], fr_rect[1] + fr.band * d];
-    cover_art(out, theme, c, cover, fr.radius * d, d);
+    let fr_r = fr.radius * d;
+    cover_art(out, theme, c, cover, [fr_r, kb_scene::sheet::corner(fr.corner, fr_r, fr_rect, 0.0)], d);
     // 名字、到期 / 总数、记住比例条。
     let pad = fr.padding * d;
     let (x0, x1) = (fr_rect[0] + pad, fr_rect[2] - pad);
@@ -66,11 +69,11 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Deck, r:
     }
 }
 
-/// 没有照片的封面：卡包色从中间往外淡的径向渐变，正中一枚线图（闪卡那枚）。
-pub fn cover_art(out: &mut Vec<Prim>, theme: &Theme, color: &str, r: Rect, radius: f32, d: f32) {
+/// 没有照片的封面：卡包色从中间往外淡的径向渐变，正中一枚线图（闪卡那枚）。shape = 前片的 [圆角, 角形 k]：封面顶上两角跟着前片裁。
+pub fn cover_art(out: &mut Vec<Prim>, theme: &Theme, color: &str, r: Rect, [radius, corner]: [f32; 2], d: f32) {
     let s = tinted(theme, "recall_cover", color);
     let [cx, cy] = [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0];
-    out.push(Prim::Clip { rect: [r[0], r[1], r[2], r[3] + radius], radius, corner: 1.0 });
+    out.push(Prim::Clip { rect: [r[0], r[1], r[2], r[3] + radius], radius, corner });
     let ring = vec![[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]];
     let mid = s.fill.mix(s.fill2, 0.5).0;
     out.push(Prim::Area { rings: vec![ring], paint: Paint::Radial { center: [cx, cy], radius: (r[2] - r[0]) / 2.0, stops: [(0.0, s.fill.0), (0.6, mid), (1.0, s.fill2.0)] } });

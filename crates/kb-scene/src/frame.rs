@@ -31,6 +31,8 @@ pub struct Pivot<'a, 'l> {
     pub paper: &'a NodeStyle,
     /// 收起时索引卡上列的子项标题（框里的顺序）；展开的框不用，给空。
     pub entries: &'a [usize],
+    /// 框里有几张（区域名后面的张数；0 不写）。
+    pub count: usize,
     /// 子项（entries 里的下标）→ 它的标题：只为画得下的那几行去取，不为整个框建表。
     pub title: &'a dyn Fn(usize) -> &'a str,
     /// 目录卡名字下的封面照（框里第一张图的 src，board.rs 找好）；没有图、展开的框给 None。
@@ -67,7 +69,7 @@ fn bare(p: &Pivot, theme: &Theme) -> bool {
 pub fn open(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
     let f = p.look;
     if !bare(p, theme) {
-        let (r, radius) = (p.rect, (f.radius * p.dpr).min((p.rect[2] - p.rect[0]) / 2.0).min((p.rect[3] - p.rect[1]) / 2.0));
+        let (r, radius) = (p.rect, (f.radius * p.unit).min((p.rect[2] - p.rect[0]) / 2.0).min((p.rect[3] - p.rect[1]) / 2.0));
         let well = theme.elev.get(&f.elev).map(|e| e.well).unwrap_or_default();
         let shape = [radius, sheet::corner(f.corner, radius, r, theme.lod.corner * p.dpr)];
         sheet::face(out, r, shape, fill(p, theme), &BevelStyle::default(), &well, p.dpr, p.opacity);
@@ -81,40 +83,52 @@ pub fn open(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
     }
 }
 
-/// 框的边线：展开的框、无背景收起的目录卡画的是同一道。
+/// 框的边线：展开的框、无背景收起的目录卡画的是同一道（"只有边线"的区域：区域色深一档，往框里收半个线宽）。
 fn edge(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
     let f = p.look;
-    // hand = false：框线不抖不出头（纸边是裁出来的）；仍走 Pen 这一个边框入口。
-    let still = Pencil { jitter: 0.0, width_var: 0.0, overshoot: 0.0, ..theme.pencil };
-    border(out, p, if f.hand { &theme.pencil } else { &still }, p.rect, f.radius * p.dpr, &f.stroke, f.dash);
-}
-
-/// 一圈几何边框（屏幕像素宽）：框线、纸签的纸边。
-fn border(out: &mut Vec<Prim>, p: &Pivot, pencil: &Pencil, rect: Rect, radius: f32, st: &FrameStroke, dash: [f32; 2]) {
-    let pen = Pen { pencil, color: fade(st.color.0, p.opacity), width: st.width * p.dpr, dpr: p.dpr, seed: p.seed };
-    pen.border(out, rect, radius, p.dpr, false, dash);
-}
-
-/// 框的名字写在左上角、上边线外面（[frame] label 的小号宋体，像栏目名、图注），不压着框里的卡；
-/// 左边对齐框的左边往里 tab.pad[0]，不比框宽（压不到旁边的纸）。纸签：名字下垫一小块纸（tab.paper），纸压着上边线。
-pub fn tab(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
-    let (l, t) = (&p.look.label, &p.look.tab);
-    let top = p.rect[1] - (t.pad[1] + l.size * l.line_height) * p.dpr;
-    let x = p.rect[0] + t.pad[0] * p.dpr;
-    let w = p.rect[2] - x;
-    if w < measure::width("字…", l.size, l.tracking) * p.dpr {
+    let width = f.stroke.width * p.dpr;
+    if width <= 0.0 {
         return;
     }
-    let rows = measure::wrap(p.name, l.size, l.tracking, w / p.dpr, 1);
-    if t.paper.0[3] > 0.0 {
-        let [mx, my] = t.margin.map(|v| v * p.dpr);
-        let tw = rows.first().map_or(0.0, |r| measure::width(r, l.size, l.tracking)) * p.dpr;
-        let paper = [x - mx, top - my, x + tw + mx, top + l.size * l.line_height * p.dpr + my];
-        out.push(Prim::Fill { rect: paper, radius: 0.0, corner: 1.0, color: fade(t.paper.0, p.opacity) });
-        let still = Pencil { jitter: 0.0, width_var: 0.0, overshoot: 0.0, ..theme.pencil };
-        border(out, p, &still, paper, 0.0, &t.edge, [0.0, 0.0]);
+    // hand = false：框线不抖不出头（纸边是裁出来的）；仍走 Pen 这一个边框入口。
+    let still = Pencil { jitter: 0.0, width_var: 0.0, overshoot: 0.0, ..theme.pencil };
+    let color = theme.color(&f.stroke.color, p.tint.or(theme.global.tint.as_deref()));
+    let pen = Pen { pencil: if f.hand { &theme.pencil } else { &still }, color: fade(color.0, p.opacity), width, dpr: p.dpr, seed: p.seed };
+    let h = width / 2.0;
+    let r = p.rect;
+    pen.border(out, [r[0] + h, r[1] + h, r[2] - h, r[3] - h], (f.radius * p.unit - h).max(0.0), p.dpr, false, f.dash);
+}
+
+/// 区域名（样张 j）：写在框上边外面，字的底边离上边 tab.pad[1]；前面一枚区域实色的小签，后面淡墨的张数，同一条中线。
+/// 跟着白板缩放（世界单位），但名字不小于 stack.name_min 屏幕像素；不比框宽（压不到旁边的纸），写不下截成"…"。
+/// 没有区域色的框不出小签。名字压到别的东西上时垫一块桌面色是远看的事（B2）。
+pub fn tab(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
+    let (l, t, c) = (&p.look.label, &p.look.tab, &p.look.count);
+    let k = p.unit.max(p.look.stack.name_min * p.dpr / l.size);
+    let lh = l.size * l.line_height * k;
+    let top = p.rect[1] - t.pad[1] * k - lh;
+    let mut x = p.rect[0] + t.pad[0] * k;
+    let gap = t.gap * k;
+    if let Some(color) = p.tint.map(|tint| theme.color(&ColorRef::Slot(kb_theme::Slot("solid")), Some(tint))) {
+        let [w, h] = t.chip.map(|v| v * k);
+        let y = top + (lh - h) / 2.0;
+        out.push(Prim::Fill { rect: [x, y, x + w, y + h], radius: h / 3.0, corner: 1.0, color: fade(color.0, p.opacity) });
+        x += w + gap;
     }
-    text(out, rows, l, p.opacity, [x, top], p.dpr);
+    let count = (p.count > 0).then(|| p.count.to_string());
+    let cw = count.as_deref().map_or(0.0, |n| measure::width(n, c.size, c.tracking) * k + gap);
+    let w = p.rect[2] - x - cw;
+    if w < measure::width("字…", l.size, l.tracking) * k {
+        return;
+    }
+    let rows = measure::wrap(p.name, l.size, l.tracking, w / k, 1);
+    let nw = rows.first().map_or(0.0, |r| measure::width(r, l.size, l.tracking)) * k;
+    text(out, rows, l, p.opacity, [x, top], k);
+    if let Some(n) = count {
+        // 张数和名字同一条底线：两种字的字身底边对齐。
+        let cy = top + (l.size * (l.line_height + 1.0) - c.size * (c.line_height + 1.0)) * k / 2.0;
+        text(out, vec![n], c, p.opacity, [x + nw + gap, cy], k);
+    }
 }
 
 /// 画纸、纸纹用的画笔：尺寸单位是纸的单位，锚在框中心。
@@ -177,6 +191,12 @@ pub fn peek(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
             pen.out.push(Prim::Unturn);
         }
     }
+    // 文件夹的页签垫在最上面那张纸下面，只露出顶上一截。
+    let [tx, tw, th] = s.tab.map(|v| v * p.unit);
+    if tw > 0.0 && th > 0.0 {
+        let color = theme.color(&s.tab_color, p.tint.or(theme.global.tint.as_deref()));
+        pen.out.push(Prim::Fill { rect: [r[0] + tx, r[1] - th, r[0] + tx + tw, r[1] + th], radius: th, corner: 1.0, color: fade(color.0, p.opacity) });
+    }
     sheet::paint(&mut pen, r, p.paper, p.paper.fill);
 }
 
@@ -188,6 +208,22 @@ fn index(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, k: f32, pad: f32) {
     let (t, e, m, c) = (&s.name, &s.entry, &s.more, &s.count);
     let r = p.rect;
     let (x, w, bottom) = (r[0] + pad, r[2] - r[0] - pad * 2.0, r[3] - pad);
+    // 封面照（样张 j 的文件夹）：框里有图就满版铺在纸的上部，裁进纸的圆角和角形；名字和目录接在它下面。纸矮到一半放不下就不放。
+    // 图走和照片卡同一个 Prim::Image（后台解码、同一份缓存，界面线程不解）；没解好时是 photo_fill 的空图位。
+    let mut head = r[1];
+    if let Some(src) = p.cover.filter(|_| s.photo > 0.0) {
+        let ph = (r[2] - r[0]) * s.photo;
+        if ph < (r[3] - r[1]) / 2.0 {
+            let radius = sheet::radius(p.paper, p.unit, r);
+            let corner = sheet::corner(p.paper.corner, radius, r, theme.lod.corner * p.dpr);
+            let rect = [r[0], r[1], r[2], r[1] + ph];
+            out.push(Prim::Clip { rect: r, radius, corner });
+            out.push(Prim::Fill { rect, radius: 0.0, corner: 1.0, color: fade(s.photo_fill.0, p.opacity) });
+            out.push(Prim::Image { rect, src: src.clone(), alpha: p.opacity });
+            out.push(Prim::Unclip);
+            head += ph;
+        }
+    }
     let total = p.entries.len();
     let bars = e.size * k / p.dpr < s.tiny;
     // 张数写在名字右边：名字折行时让出它的宽和一个字的空。它的字比条目小，按它自己的字号判断看不看得清。
@@ -197,12 +233,12 @@ fn index(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, k: f32, pad: f32) {
     // 不截成"英…"；这时名字已经越过张数的位置，张数不写。
     // 没摊开的框里（small）名字和子项一样只跟着纸：不放大、截在纸里，小到 tiny 画成淡墨条。
     let kn = if p.small { k } else { k.max(s.name_min * p.dpr / t.size) };
-    let n = (((bottom - r[1] - pad) / (t.size * t.line_height * kn)).floor() as usize).clamp(1, t.max_lines.max(1.0) as usize);
+    let n = (((bottom - head - pad) / (t.size * t.line_height * kn)).floor() as usize).clamp(1, t.max_lines.max(1.0) as usize);
     let mut rows = measure::wrap(p.name, t.size, t.tracking, (w - cw).max(0.0) / kn, n);
     if !p.small && rows.last().is_some_and(|l| l.ends_with('…')) && !p.name.ends_with('…') {
         (rows, count) = (vec![p.name.to_string()], None);
     }
-    let top = r[1] + pad;
+    let top = head + pad;
     let lh = t.size * t.line_height * kn;
     let mut y = top + rows.len() as f32 * lh;
     if p.small && t.size * kn / p.dpr < s.tiny {
@@ -219,33 +255,24 @@ fn index(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, k: f32, pad: f32) {
         let nw = measure::width(&n, c.size, c.tracking) * k;
         text(out, vec![n], c, p.opacity, [r[2] - pad - nw, cy], k);
     }
-    // 墨线：几何线，屏幕像素宽（远近一样粗）。
+    // 墨线（stack.rule，宽 0 = 没有：样张 j 的文件夹没有）：几何线，屏幕像素宽（远近一样粗）。
     let gap = s.rule_gap * k;
     if y + gap * 2.0 > bottom {
         return;
     }
-    y += gap;
-    line(out, &s.rule, [x, x + w], y, p);
-    y += gap;
-    // 封面照：框里有图就在墨线下放一张（文字栏宽、photo 倍高，居中裁满），目录接在它下面；纸矮就压扁成剩下的高（裁得更窄），连一行目录高都没有才不放。
-    // 图走和照片卡同一个 Prim::Image（后台解码、同一份缓存，界面线程不解）；没解好时是 photo_fill 的空图位。
-    if let Some(src) = p.cover.filter(|_| s.photo > 0.0) {
-        let ph = (w * s.photo).min(bottom - y - gap);
-        if ph >= e.size * e.line_height * k {
-            let rect = [x, y, x + w, y + ph];
-            out.push(Prim::Fill { rect, radius: 0.0, corner: 1.0, color: fade(s.photo_fill.0, p.opacity) });
-            out.push(Prim::Image { rect, src: src.clone(), alpha: p.opacity });
-            y += ph + gap;
-        }
+    if s.rule.width > 0.0 {
+        y += gap;
+        line(out, &s.rule, [x, x + w], y, p);
     }
+    y += gap;
     // 子项：一行一个，放得下几行就几行；放不下时最后一行让给"还有 N 张"。
     let row = e.size * e.line_height * k;
     let fit = ((bottom - y) / row).floor().max(0.0) as usize;
     let shown = if total <= fit { total } else { fit.saturating_sub(1) };
     for &i in &p.entries[..shown] {
-        put(out, (p.title)(i), e, [x, y], w, k, p.opacity, bars, theme);
+        put(out, &format!("{}{}", s.bullet, (p.title)(i)), e, [x, y], w, k, p.opacity, bars, theme);
         y += row;
-        if !bars {
+        if !bars && s.sep.width > 0.0 {
             line(out, &s.sep, [x, x + w], y, p);
         }
     }
