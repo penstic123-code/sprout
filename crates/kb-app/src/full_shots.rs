@@ -2,7 +2,7 @@
 //! 每一帧的步骤和窗口共用一份（白板这一块 stage.rs、三层 kb-ui layers.rs）：收预览、相机飞一步、白板画、按白板报的进出换坐标系、面包屑 / 工具条 / 聊天栏摆进同一个 kb-ui Ui，合成一张。
 //! 窗口里"要预览的历史版本"是发给命令线程的，这里当场向命令层取。
 //! 场景：根空间、进一层框（带面包屑）、树状图、聚焦，聊天面板的过去的对话、选取模式（选了最后一轮）、收起（角上黄点），
-//! 指针停在导航右上的搜索上（悬停垫底）；每个两种窗口。
+//! 指针停在导航右上的搜索上（悬停垫底）、搜索浮层；每个两种窗口。
 
 use std::{collections::HashSet, sync::Arc, time::Duration};
 
@@ -17,7 +17,7 @@ use crate::{
     chat::ChatPane,
     crumbs::Crumbs,
     layers::{self, Pass},
-    search::Search,
+    search::{Hit, Search},
     shots::{SIZES, Shooter, plain},
     spotlight::{self, Spotlight},
     stage::{self, Stage},
@@ -92,6 +92,29 @@ pub fn run(s: &mut Shooter, theme: &Theme, engine: &Engine, snap: &Arc<Snapshot>
         w.settle();
         w.shoot(s, &format!("full/{tag}-chat-folded"));
 
+        // 搜索浮层：用库里第一张卡标题的头两个字当查询，命中标题或正文的卡（摘要从命中处起一行；egui 的输入行截图里没有，字不显示）。
+        let mut w = new();
+        let query: String = snap.nodes.values().map(|n| n.title.chars().take(2).collect::<String>()).find(|q| !q.is_empty()).unwrap_or_default();
+        // 命中的排前面，不够 6 条用别的卡补满（只为看版面）。
+        let hit = |n: &&kb_domain::Node| n.title.contains(&query) || n.body.contains(&query);
+        let hits = snap
+            .nodes
+            .values()
+            .filter(hit)
+            .chain(snap.nodes.values().filter(|n| !hit(n)))
+            .take(6)
+            .map(|n| {
+                let at = n.body.find(&query).unwrap_or(0);
+                let snippet: String = n.body[at..].split_whitespace().collect::<Vec<_>>().join(" ").chars().take(60).collect();
+                Hit { id: n.id, title: n.title.clone(), snippet }
+            })
+            .collect();
+        w.search.query = query.clone();
+        w.search.show();
+        w.search.found(query, hits);
+        w.settle();
+        w.shoot(s, &format!("full/{tag}-search"));
+
         // 指针停在导航右上第一枚（搜索）中间：它垫上悬停的底。
         let mut w = new();
         let (strip, corner, d) = (theme.ui_style("nav_strip", &[]), theme.ui_style("nav_corner", &[]), size.2 as f32);
@@ -129,8 +152,8 @@ impl<'a> Win<'a> {
         let frame = self.stage.draw(snap, theme, &ui, self.tree.view(here).map(|f| &f.at), self.now);
         let input = Input { pointer: self.pointer, ..Input::default() };
         let win = [self.stage.view.size[0] as f32, self.stage.view.size[1] as f32];
-        let pass = Pass { theme, input: &input, dpr: self.stage.view.dpr as f32, now: self.now, reduced: false, win };
-        let tools = Tools { search: &self.search, spot: &self.spot, tree_on: self.tree.on, can_focus: self.selected.len() == 1 };
+        let pass = Pass { theme, input: &input, dpr: self.stage.view.dpr as f32, now: self.now, reduced: false, win, search: self.search.open.then_some(&self.search) };
+        let tools = Tools { spot: &self.spot, tree_on: self.tree.on, can_focus: self.selected.len() == 1 };
         let (pane, bar, crumbs, view, path) = (&mut self.pane, &mut self.bar, &mut self.crumbs, &self.stage.view, self.stage.camera.path());
         let (_, mut out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, path, &[]));
         // 要预览的历史版本：窗口里发给命令线程，这里当场向命令层取（白板预览、组件卡）。

@@ -19,6 +19,7 @@ ink        = "#282A2E"
 ink2       = "#3D4046"
 ink3       = "#80858C"
 select     = "mix($ink2, $clear, 0.84)"   # 编辑页的选区底：ink2 16%
+veil       = "mix($desk, $clear, 0.38)"   # 桌面色 62%：搜索蒙层
 ink4       = "mix($ink, $clear, 0.66)"   # 墨 34%：线、波形、把手
 ink_sticky = "mix($ink, $clear, 0.38)"   # 便签上的浅墨（墨 62%）
 focus      = "mix($ink, $clear, 0.5)"    # 键盘焦点圈
@@ -97,6 +98,7 @@ t_sub     = 14.5
 t_title   = 19
 t_region  = 21
 t_page    = 26
+t_query   = 22
 t_num     = 64
 tr_tight  = 0.02
 
@@ -1478,13 +1480,72 @@ opacity = 1
 scale   = 1
 [ui.ink_dot_selected]
 stroke  = { color = "$ink", width = "$w_line" }
-[ui.search_results]
-size    = [300, 260]
-radius  = "$r_ui"
-padding = "$s4"
-fill    = "$face"
-stroke  = { color = "$hair", width = "$w_hair" }
-shadow = "$sh_float"
+# 搜索浮层（design/ui-redesign.md「搜索规矩」，kb-app search_overlay.rs）。蒙层 = 桌面色 62%；
+# search 是面板：size[0] 宽、size[1] 最高、padding 是离窗口顶；search_input 是输入行（size[1] 行高，下面一条细线）；
+# search_group 组名行；search_row 一条结果（size[1] 行高，padding 是行内左右和图块到字的空），当前条 = 卡面 + 棱 + e1；search_swatch 行首内嵌色小块；search_snippet 摘要。
+[ui.search_veil]
+size    = [0, 0]
+radius  = 0
+padding = 0
+fill    = "$veil"
+stroke  = { color = "$clear", width = 0 }
+opacity = 1
+scale   = 1
+[ui.search]
+size    = [640, 576]
+radius  = "$r_l"
+padding = "$s64"
+fill    = "$panel"
+elev    = "float"
+stroke  = { color = "$clear", width = 0 }
+opacity = 1
+scale   = 1
+[ui.search_input]
+size    = [0, 68]
+radius  = 0
+padding = "$s24"
+fill    = "$clear"
+stroke  = { color = "$hair", width = "$w_hair", sides = "bottom" }
+title   = { size = "$t_query", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+[ui.search_group]
+size    = [0, 32]
+radius  = 0
+padding = "$s14"
+fill    = "$clear"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+[ui.search_row]
+size    = [0, 62]
+radius  = "$r_m"
+padding = "$s14"
+fill    = "$clear"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_sub", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+[ui.search_row_selected]
+fill = "$face"
+elev = "card"
+[ui.search_snippet]
+size    = [0, 0]
+radius  = 0
+padding = 0
+fill    = "$clear"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+[ui.search_swatch]
+size    = [38, 38]
+radius  = "$r_s"
+padding = 0
+fill    = "$inset"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
 scale   = 1
 [ui.input]

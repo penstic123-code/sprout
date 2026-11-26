@@ -10,7 +10,7 @@ use kb_scene::{Viewport, draw::Rect, ui::Proposed};
 use kb_theme::Theme;
 use kb_ui::{Input, Layer, NavItem, Output, Ui, UiState};
 
-use crate::{board_bar::{Bar, Tools}, chat::{ChatPane, Fields}, crumbs::{self, Crumbs}, page::Nav};
+use crate::{board_bar::{Bar, Tools}, chat::{ChatPane, Fields}, crumbs::{self, Crumbs}, page::Nav, search::Search, search_overlay};
 
 /// 白板上的按钮：建议线的确认 / 拒绝、提议框的确认 / 拒绝、选区下方的调色盘。
 pub const LINES: Layer = Layer(1);
@@ -24,6 +24,8 @@ pub const CHAT: Layer = Layer(5);
 pub const NAV: Layer = Layer(6);
 /// 编辑页（page_view.rs）：盖住白板这一侧的一切（工具条、面包屑、手绘工具）；它只在白板露出来的那块里，和聊天面板、导航不重叠。
 pub const PAGE: Layer = Layer(7);
+/// 搜索浮层：蒙层盖住包括导航在内的整窗。
+pub const SEARCH: Layer = Layer(8);
 
 /// 这一帧 kb-ui 要的那几样。
 pub struct Pass<'a> {
@@ -34,6 +36,8 @@ pub struct Pass<'a> {
     pub reduced: bool,
     /// 窗口大小（物理像素）：导航按它定宽。
     pub win: [f32; 2],
+    /// 搜索浮层开着时的状态；None 不画。
+    pub search: Option<&'a Search>,
 }
 
 /// 画这一帧的 kb-ui：draw 里按层从下往上摆（`Ui::layer`），最后外壳的导航压在最上面，收尾拿到合成好的绘制清单和全部事件。
@@ -43,6 +47,9 @@ pub fn run<R>(p: &Pass, st: &mut UiState, nav: &mut Nav, draw: impl FnOnce(&mut 
     let r = draw(&mut ui);
     let items: Vec<NavItem> = nav.rows.iter().enumerate().map(|(i, r)| NavItem { name: r.name, icon: r.icon, current: i == nav.current, corner: r.corner }).collect();
     ui.layer(NAV, |ui| ui.navbar(nav_id(), nav_strip(p.theme, p.win, p.dpr), &items, &mut nav.measure));
+    if let Some(s) = p.search {
+        ui.layer(SEARCH, |ui| search_overlay::frame(ui, p, s));
+    }
     (r, ui.finish())
 }
 
@@ -79,8 +86,6 @@ pub fn nav_id() -> kb_ui::Id {
 /// 三层摆完交给 egui 和意图分发的东西。
 pub struct Panels {
     pub fields: Fields,
-    /// 搜索框里打字的位置（交给 egui）。
-    pub query: kb_scene::draw::Rect,
     pub crumb_names: Vec<String>,
 }
 
@@ -92,7 +97,7 @@ pub fn panels(ui: &mut Ui, theme: &Theme, pane: &mut ChatPane, bar: &mut Bar, to
     let area = board_area(theme, pane.folded, win, dpr);
     let crumb_names = crumbs::names(snap, path);
     ui.layer(CRUMBS, |ui| crumbs_bar.frame(ui, theme, &crumb_names, area, dpr));
-    let query = ui.layer(TOOLBAR, |ui| bar.frame(ui, theme, area, dpr, tools));
+    ui.layer(TOOLBAR, |ui| bar.frame(ui, theme, area, dpr, tools));
     let fields = ui.layer(CHAT, |ui| pane.frame(ui, snap, theme, win, dpr, proposals));
-    Panels { fields, query, crumb_names }
+    Panels { fields, crumb_names }
 }

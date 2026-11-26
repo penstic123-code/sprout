@@ -1,25 +1,17 @@
-//! 白板右上角的工具条（kb-ui 画）：搜索框、树状图切换和聚焦按钮；聚焦时下面多一行：返回、层数、关系筛选。
-//! 搜索有结果时框下面列出来。只摆控件、把点了什么变成意图；搜索、聚焦、树状图的状态归白板页面（board_page.rs），
-//! 这里每帧只读（`Tools`），不存当前空间。
-//! 搜索框里打字走 egui 输入框（search_field：框由 kb-ui 画，egui 只打字）。
+//! 白板右上角的工具条（kb-ui 画）：树状图切换和聚焦按钮；聚焦时下面多一行：返回、层数、关系筛选。
+//! 只摆控件、把点了什么变成意图；聚焦、树状图的状态归白板页面（board_page.rs），这里每帧只读（`Tools`），不存当前空间。
+//! 搜索不在这里：导航上的放大镜叫出整窗浮层（search_overlay.rs）。
 
-use kb_domain::Id;
 use kb_scene::draw::Rect;
 use kb_theme::Theme;
 use kb_ui::{Event, Flags, Icon, Ui, id::Id as UiId};
 
-use crate::{
-    egui_layer::{bare, line_field},
-    search::Search,
-    spotlight::{FILTERS, Spotlight},
-};
+use crate::spotlight::{FILTERS, Spotlight};
 
 /// 状态句显示多久。
 const NOTICE_SHOWN: std::time::Duration = std::time::Duration::from_secs(12);
 
 pub enum Intent {
-    /// 跳到这个节点（选中、相机移过去）。
-    Pick(Id),
     /// 聚焦按钮：没在聚焦就聚焦选中的卡，在聚焦就退出。
     Focus,
     /// 树状图开关。
@@ -31,7 +23,6 @@ pub enum Intent {
 
 /// 工具条这一帧画什么：状态都归白板页面，工具条只读。can_focus：有一张选中的卡。
 pub struct Tools<'a> {
-    pub search: &'a Search,
     pub spot: &'a Spotlight,
     pub tree_on: bool,
     pub can_focus: bool,
@@ -48,9 +39,9 @@ fn id(name: &str) -> UiId {
 }
 
 impl Bar {
-    /// 摆控件，占的地方登记进命中表（压着的白板拿不到指针）；返回搜索框里打字的位置（交给 egui）。
+    /// 摆控件，占的地方登记进命中表（压着的白板拿不到指针）。
     /// area：白板露出来的那块（layers.rs `board_area`），工具条贴它的右上角。
-    pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, area: Rect, d: f32, t: &Tools) -> Rect {
+    pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, area: Rect, d: f32, t: &Tools) {
         let bar = theme.ui_style("board_bar", &[]);
         let (gap, [w, h]) = (bar.padding * d, [bar.size[0] * d, bar.size[1] * d]);
         // ui.size 已经是物理像素，不再乘 dpr。
@@ -58,13 +49,8 @@ impl Bar {
         let (right, top) = (area[2] - gap, area[1] + gap);
         let fbtn = [right - btn[0], top + (h - btn[1]) / 2.0, right, top + (h + btn[1]) / 2.0];
         let tbtn = [fbtn[0] - gap - btn[0], fbtn[1], fbtn[0] - gap, fbtn[3]];
+        // 按钮左边留一块 w 宽的空（状态句和聚焦那一行从它的左边起）。
         let frame = [tbtn[0] - gap - w, top, tbtn[0] - gap, top + h];
-        ui.surface(id("search"), frame, "input");
-        let pad = theme.ui_style("input", &[]).padding * d;
-        let text = [frame[0] + pad, frame[1], frame[2] - pad, frame[3]];
-        if t.search.query.is_empty() {
-            ui.label(text, "搜索…", "input_hint");
-        }
         if let Some((text, since)) = &self.notice {
             if since.elapsed() < NOTICE_SHOWN {
                 ui.label([frame[0], frame[3] + gap / 2.0, frame[2], frame[3] + gap / 2.0 + h], text, "input_hint");
@@ -75,12 +61,12 @@ impl Bar {
         let active = t.spot.active();
         ui.icon_button(id("focus"), fbtn, Icon::Focus, Flags { selected: active, disabled: t.tree_on || (!active && !t.can_focus) });
         ui.icon_button(id("tree"), tbtn, Icon::Tree, Flags { selected: t.tree_on, disabled: false });
-        for r in [frame, tbtn, fbtn] {
+        for r in [tbtn, fbtn] {
             ui.claim(r);
         }
-        let mut below = frame[3] + gap;
+        let below = frame[3] + gap;
         if active {
-            // 返回、层数（1 / 2）、关系筛选，排在搜索框下面一行。
+            // 返回、层数（1 / 2）、关系筛选，排在按钮下面一行。
             let row = [frame[0], below, right, below + btn[1]];
             let back = [row[0], row[1], row[0] + btn[0], row[3]];
             ui.icon_button(id("back"), back, Icon::ChevronLeft, Flags::default());
@@ -90,24 +76,11 @@ impl Bar {
             let names: Vec<&str> = FILTERS.iter().map(|(n, _)| *n).collect();
             ui.menu(id("filter"), menu, &names, Some(t.spot.filter), false);
             ui.claim(row);
-            below = row[3] + gap;
         }
-        if !t.search.hits.is_empty() {
-            let list = theme.ui_style("search_results", &[]);
-            let row_h = theme.ui_style("list_item", &[]).size[1] * d;
-            let inner = list.padding * d;
-            let height = (row_h * t.search.hits.len() as f32 + inner * 2.0).min(list.size[1] * d);
-            let r = [frame[0], below, frame[2], below + height];
-            ui.surface(id("results_bg"), r, "search_results");
-            let hits = &t.search.hits;
-            ui.list(id("results"), [r[0] + inner, r[1] + inner, r[2] - inner, r[3] - inner], hits.len(), None, &|i| hits[i].1.clone());
-            ui.claim(r);
-        }
-        text
     }
 
-    /// 这一帧的控件事件 → 意图。hits：搜索结果（选了第几条 → 跳到哪个节点）。
-    pub fn handle(&self, events: &[Event], hits: &[(Id, String)]) -> Vec<Intent> {
+    /// 这一帧的控件事件 → 意图。
+    pub fn handle(&self, events: &[Event]) -> Vec<Intent> {
         events
             .iter()
             .filter_map(|e| match *e {
@@ -116,20 +89,8 @@ impl Bar {
                 Event::Clicked(i) if i == id("back") => Some(Intent::Back),
                 Event::Picked(i, n) if i == id("depth") => Some(Intent::Depth(n + 1)),
                 Event::Picked(i, n) if i == id("filter") => Some(Intent::Filter(n)),
-                Event::Picked(i, n) if i == id("results") => hits.get(n).map(|h| Intent::Pick(h.0)),
                 _ => None,
             })
             .collect()
-    }
-}
-
-/// 搜索框里打字的那一行（egui）：rect 是 frame 返回的位置。grab：这一帧把键盘焦点给它（Ctrl+F）。按 Esc 清空。
-pub fn search_field(ctx: &egui::Context, text: &mut String, rect: Rect, theme: &Theme, dpr: f32, grab: bool) {
-    let resp = line_field(ctx, "board-search-area", rect, theme, dpr, |ui, size| ui.add_sized(size, bare(egui::TextEdit::singleline(text)).id(egui::Id::unique("board-search"))));
-    if grab {
-        resp.request_focus();
-    }
-    if resp.has_focus() && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-        text.clear();
     }
 }

@@ -96,10 +96,10 @@ pub fn field(ctx: &egui::Context, name: &str, pos: [f32; 2], ink: [f32; 4], size
         .inner
 }
 
-/// 在 kb-ui 画好的框 rect（物理像素）里垂直居中放一行高的输入区域；字号和颜色取主题 [ui.input] 的 title。
-/// 聊天栏（chat/input.rs）和白板工具条的搜索框（board_bar.rs）共用。
-pub fn line_field(ctx: &egui::Context, name: &str, rect: kb_scene::draw::Rect, theme: &kb_theme::Theme, dpr: f32, add: impl FnOnce(&mut egui::Ui, [f32; 2]) -> egui::Response) -> egui::Response {
-    let t = theme.ui_style("input", &[]).title;
+/// 在 kb-ui 画好的框 rect（物理像素）里垂直居中放一行高的输入区域；字号和颜色取主题部件 part（聊天栏 "input"、搜索浮层 "search_input"）的 title。
+/// 聊天栏（chat/input.rs）和搜索浮层（search_overlay.rs）共用。
+pub fn line_field(ctx: &egui::Context, name: &str, rect: kb_scene::draw::Rect, theme: &kb_theme::Theme, dpr: f32, part: &str, add: impl FnOnce(&mut egui::Ui, [f32; 2]) -> egui::Response) -> egui::Response {
+    let t = theme.ui_style(part, &[]).title;
     let line = t.size * t.line_height;
     let r = rect.map(|v| v / dpr);
     let y = (r[1] + r[3] - line) / 2.0;

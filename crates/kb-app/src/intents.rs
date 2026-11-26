@@ -1,4 +1,4 @@
-//! 白板页面各层画完后的意图分发：调色盘、手绘工具条、建议线按钮、提议按钮、面包屑、右上角工具条（搜索、聚焦、树状图）、聊天栏。
+//! 白板页面各层画完后的意图分发：调色盘、手绘工具条、建议线按钮、提议按钮、面包屑、搜索浮层、右上角工具条（聚焦、树状图）、聊天栏。
 //! 一帧只有一个 kb-ui `Ui`，事件都在同一份 `Output` 里；每层只认自己 id 的事件、报"点了什么"（各自的 handle），
 //! 这里把它变成命令、镜头动作或页面状态的改动。
 
@@ -14,6 +14,7 @@ use crate::{
     nav::region_here,
     ops::Request,
     page::{Cx, Outbox},
+    search_overlay,
 };
 
 /// 工具条要新建的东西：放在哪（世界坐标）和功能名（None 是普通卡）。
@@ -57,9 +58,13 @@ impl BoardPage {
         if let Some((pos, kind)) = new_card {
             self.create_at(cx, pos, kind);
         }
-        for it in self.bar.handle(&out.events, &self.search.hits) {
+        search_overlay::handle(&out.events, &mut self.search);
+        if let Some(node) = self.search.picked.take() {
+            self.jump(cx, node);
+            self.search.close();
+        }
+        for it in self.bar.handle(&out.events) {
             match it {
-                board_bar::Intent::Pick(node) => self.jump(cx, node),
                 board_bar::Intent::Focus => self.toggle_focus(cx),
                 board_bar::Intent::Tree => {
                     // 树状图和聚焦不同时开（临时位置各排各的，不做同步）。

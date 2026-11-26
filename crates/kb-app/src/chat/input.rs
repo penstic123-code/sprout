@@ -40,7 +40,7 @@ pub fn draft(ctx: &egui::Context, text: &mut String, rect: Rect, theme: &Theme, 
 /// API 密钥：密码样式（不回显）；没打字时提示已存密钥的末四位。
 pub fn key(ctx: &egui::Context, text: &mut String, rect: Rect, theme: &Theme, dpr: f32, tail: Option<&str>) {
     let hint = theme.ui_style("input_hint", &[]).title;
-    line_field(ctx, "chat-key-area", rect, theme, dpr, |ui, size| {
+    line_field(ctx, "chat-key-area", rect, theme, dpr, "input", |ui, size| {
         let mut edit = bare(TextEdit::singleline(text)).password(true).id(Id::unique("chat-key"));
         if let Some(t) = tail {
             edit = edit.hint_text(egui::RichText::new(format!("••••{t}")).color(color32(hint.color.0).gamma_multiply(hint.opacity)));

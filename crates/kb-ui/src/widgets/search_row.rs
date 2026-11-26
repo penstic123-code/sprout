@@ -1,0 +1,44 @@
+//! 搜索结果的一条：行首内嵌色小块（里面一枚种类图标）+ 标题 + 一行摘要。命中的字只加重（标题），摘要里再加下划线；
+//! 当前条 = 卡面 + 棱 + e1（部件 search_row 的 selected 状态）。点了发 Clicked(id)。
+
+use std::ops::Range;
+
+use kb_scene::draw::{Align, Span};
+
+use crate::{Event, Flags, Icon, Id, geom, paint::fade, ui::Ui};
+
+/// 一条结果的内容；marks 是命中的字节范围（标题里的、摘要里的）。
+pub struct Found<'a> {
+    pub title: &'a str,
+    pub snippet: &'a str,
+    pub title_marks: &'a [Range<usize>],
+    pub snippet_marks: &'a [Range<usize>],
+}
+
+fn spans(marks: &[Range<usize>], underline: bool) -> Vec<Span> {
+    marks.iter().map(|r| Span { range: r.clone(), bold: true, italic: false, underline }).collect()
+}
+
+impl Ui<'_> {
+    pub fn search_row(&mut self, id: Id, rect: crate::Rect, icon: Icon, f: &Found, selected: bool) {
+        let (r, drawn, s) = self.pressable(id, rect, "search_row", Flags { selected, disabled: false });
+        let (d, pad) = (self.dpr, s.padding * self.dpr);
+        let swatch = self.look("search_swatch", 0);
+        let side = swatch.size[0] * d;
+        let cy = geom::center(drawn)[1];
+        let lead = [drawn[0] + pad, cy - side / 2.0, drawn[0] + pad + side, cy + side / 2.0];
+        self.draw_box(id.part("swatch"), lead, &swatch);
+        self.draw_icon(icon, lead, fade(swatch.title.color.0, swatch.title.opacity));
+        let x = lead[2] + pad;
+        // 两行字（标题、摘要）作为一块，在行里垂直居中；两行高度之外剩下的空，上、中、下各一份（中间半份）。
+        let snippet = self.look("search_snippet", 0);
+        let (h1, h2) = (s.title.size * s.title.line_height * d, snippet.title.size * snippet.title.line_height * d);
+        let gap = ((geom::height(drawn) - h1 - h2) / 3.0).max(0.0);
+        let y = drawn[1] + gap;
+        self.draw_spans([x, y, drawn[2], y + h1], 0.0, f.title, &s.title, s.opacity, Align::Start, spans(f.title_marks, false));
+        self.draw_spans([x, y + h1 + gap * 0.5, drawn[2], y + h1 + gap * 0.5 + h2], 0.0, f.snippet, &snippet.title, s.opacity, Align::Start, spans(f.snippet_marks, true));
+        if r.clicked {
+            self.emit(Event::Clicked(id));
+        }
+    }
+}
