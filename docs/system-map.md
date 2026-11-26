@@ -9,21 +9,22 @@
 | crate | 依赖 | 被谁依赖 |
 |---|---|---|
 | `kb-ai` | kb-command、kb-domain、kb-graph、kb-settings | kb-app、kb-cli |
-| `kb-app` | kb-ai、kb-command、kb-domain、kb-layout、kb-motion、kb-reader、kb-render、kb-retrieval、kb-scene、kb-settings、kb-store、kb-text、kb-theme、kb-ui | — |
-| `kb-cli` | kb-ai、kb-command、kb-domain、kb-graph、kb-import、kb-retrieval、kb-store | — |
-| `kb-command` | kb-domain、kb-layout、kb-settings | kb-ai、kb-app、kb-cli、kb-mcp |
-| `kb-domain` | — | kb-ai、kb-app、kb-cli、kb-command、kb-graph、kb-import、kb-layout、kb-mcp、kb-reader、kb-retrieval、kb-scene、kb-store |
+| `kb-app` | kb-ai、kb-bridge、kb-command、kb-domain、kb-layout、kb-motion、kb-reader、kb-render、kb-retrieval、kb-scene、kb-settings、kb-store、kb-text、kb-theme、kb-ui | — |
+| `kb-bridge` | kb-command、kb-domain、kb-store | kb-app、kb-cli、kb-mcp |
+| `kb-cli` | kb-ai、kb-bridge、kb-command、kb-domain、kb-graph、kb-import、kb-retrieval、kb-store | — |
+| `kb-command` | kb-domain、kb-layout、kb-settings | kb-ai、kb-app、kb-bridge、kb-cli、kb-mcp |
+| `kb-domain` | — | kb-ai、kb-app、kb-bridge、kb-cli、kb-command、kb-graph、kb-import、kb-layout、kb-mcp、kb-reader、kb-retrieval、kb-scene、kb-store |
 | `kb-graph` | kb-domain | kb-ai、kb-cli |
 | `kb-import` | kb-domain、kb-layout、kb-settings | kb-cli |
 | `kb-layout` | kb-domain | kb-app、kb-command、kb-import、kb-scene |
-| `kb-mcp` | kb-command、kb-domain、kb-retrieval、kb-store | — |
+| `kb-mcp` | kb-bridge、kb-command、kb-domain、kb-retrieval | — |
 | `kb-motion` | kb-theme | kb-app、kb-scene、kb-ui |
 | `kb-reader` | kb-domain、kb-settings | kb-app |
 | `kb-render` | kb-scene、kb-text | kb-app |
 | `kb-retrieval` | kb-domain、kb-settings | kb-app、kb-cli、kb-mcp |
 | `kb-scene` | kb-domain、kb-layout、kb-motion、kb-theme | kb-app、kb-render、kb-ui |
 | `kb-settings` | — | kb-ai、kb-app、kb-command、kb-import、kb-reader、kb-retrieval、kb-store、kb-theme |
-| `kb-store` | kb-domain、kb-settings | kb-app、kb-cli、kb-mcp |
+| `kb-store` | kb-domain、kb-settings | kb-app、kb-bridge、kb-cli |
 | `kb-text` | — | kb-app、kb-render |
 | `kb-theme` | kb-settings | kb-app、kb-motion、kb-scene、kb-ui |
 | `kb-ui` | kb-motion、kb-scene、kb-theme | kb-app |
@@ -35,6 +36,7 @@ graph BT
   kb_ai[kb-ai] --> kb_graph[kb-graph]
   kb_ai[kb-ai] --> kb_settings[kb-settings]
   kb_app[kb-app] --> kb_ai[kb-ai]
+  kb_app[kb-app] --> kb_bridge[kb-bridge]
   kb_app[kb-app] --> kb_command[kb-command]
   kb_app[kb-app] --> kb_domain[kb-domain]
   kb_app[kb-app] --> kb_layout[kb-layout]
@@ -48,7 +50,11 @@ graph BT
   kb_app[kb-app] --> kb_text[kb-text]
   kb_app[kb-app] --> kb_theme[kb-theme]
   kb_app[kb-app] --> kb_ui[kb-ui]
+  kb_bridge[kb-bridge] --> kb_command[kb-command]
+  kb_bridge[kb-bridge] --> kb_domain[kb-domain]
+  kb_bridge[kb-bridge] --> kb_store[kb-store]
   kb_cli[kb-cli] --> kb_ai[kb-ai]
+  kb_cli[kb-cli] --> kb_bridge[kb-bridge]
   kb_cli[kb-cli] --> kb_command[kb-command]
   kb_cli[kb-cli] --> kb_domain[kb-domain]
   kb_cli[kb-cli] --> kb_graph[kb-graph]
@@ -63,10 +69,10 @@ graph BT
   kb_import[kb-import] --> kb_layout[kb-layout]
   kb_import[kb-import] --> kb_settings[kb-settings]
   kb_layout[kb-layout] --> kb_domain[kb-domain]
+  kb_mcp[kb-mcp] --> kb_bridge[kb-bridge]
   kb_mcp[kb-mcp] --> kb_command[kb-command]
   kb_mcp[kb-mcp] --> kb_domain[kb-domain]
   kb_mcp[kb-mcp] --> kb_retrieval[kb-retrieval]
-  kb_mcp[kb-mcp] --> kb_store[kb-store]
   kb_motion[kb-motion] --> kb_theme[kb-theme]
   kb_reader[kb-reader] --> kb_domain[kb-domain]
   kb_reader[kb-reader] --> kb_settings[kb-settings]
@@ -245,19 +251,20 @@ graph BT
 | `kb-ai/session.rs` | 170：thread::spawn | 167 |
 | `kb-app/background.rs` | 61：thread::Builder `kb-background` | 60 |
 | `kb-app/books.rs` | 71：thread::Builder `kb-book-pixels` | — |
-| `kb-app/ops.rs` | 148：thread::spawn | 146 |
+| `kb-app/ops.rs` | 158：thread::spawn | 155、181 |
 | `kb-app/organize_timer.rs` | 73：thread::spawn | — |
 | `kb-app/page_text.rs` | 18：thread::spawn | — |
 | `kb-app/player.rs` | 58：thread::Builder `kb-player` | 57 |
-| `kb-app/vault.rs` | 72：thread::Builder `kb-extract-scan` | — |
+| `kb-app/vault.rs` | 73：thread::Builder `kb-extract-scan` | — |
+| `kb-bridge/pipe.rs` | 102：thread::Builder `kb-bridge` | — |
 | `kb-import/drop_box.rs` | 71：thread::Builder `kb-import-drop` | 58 |
 | `kb-import/export/mod.rs` | 135：thread::Builder `kb-export` | — |
 | `kb-import/run.rs` | 131：thread::Builder `kb-import` | — |
-| `kb-mcp/server.rs` | 82：spawn_blocking | — |
+| `kb-mcp/server.rs` | 74：spawn_blocking | — |
 | `kb-reader/thread.rs` | 51：thread::Builder `kb-reader` | 50、57 |
 | `kb-render/source.rs` | 84：thread::Builder `kb-images` | — |
 | `kb-retrieval/worker.rs` | 30：thread::spawn | 25 |
-| `kb-store/vault.rs` | 80：thread::spawn | 74、174、216、235、247、266、311 |
+| `kb-store/vault.rs` | 84：thread::spawn | 78、178、220、239、251、270、315 |
 | `kb-theme/watch.rs` | 13：thread::spawn | — |
 
 - 只建通道、不在本文件起线程：kb-reader/extract/feed.rs、kb-render/images.rs

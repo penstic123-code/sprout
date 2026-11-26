@@ -3,6 +3,8 @@
 //! 结果经快照回来：每个请求做完都回一个 `Reply`，此时快照已经发布，界面据此丢掉乐观的临时状态。
 //! 撤销 / 重做的历史也在这个线程里，按"一次动作"为单位；AI 的一整轮（`Record`）也作为一组记进来。
 //! 聊天的读写（读历史、建会话、存密钥、换模型）也在这里做，界面线程不碰磁盘；AI 怎么接在 ai.rs。
+//! kb-cli、kb-mcp 经本机管道转发来的命令调用（kb-bridge）也排进这个线程：和界面的动作一个队列、进同一份撤销历史，
+//! 写完快照照常发布，界面马上看到。
 
 use std::{path::PathBuf, sync::{Arc, mpsc::{self, RecvTimeoutError}}, thread};
 
@@ -78,6 +80,9 @@ pub enum Request {
     Decline { message: Id, index: usize },
     /// 整理线程跑完送回来的整轮操作 id（内部请求，界面不发）：记成一次动作，回 Sessions。
     Organized(Vec<String>),
+    /// kb-cli、kb-mcp 经管道转发来的一次命令调用（管道线程发的，界面不发）：执行后把回答交回管道线程，写入记成一次动作。
+    /// 不回 Reply（不是界面的请求，不占 pending）；快照经 feed 照常通知界面。
+    Remote(kb_bridge::Call, mpsc::Sender<Result<Value, String>>),
     /// 关窗口时 Ops 的 drop 发的：命令线程退出（不回复）。
     Quit,
 }
@@ -126,12 +131,16 @@ pub enum Reply {
 pub struct Ops {
     tx: mpsc::Sender<Request>,
     worker: Option<thread::JoinHandle<()>>,
+    /// 本机管道（kb-bridge）：开着时 kb-cli、kb-mcp 的调用转发到这里。
+    bridge: Option<kb_bridge::Listener>,
 }
 
 impl Drop for Ops {
     /// 关窗口：命令线程做完手上的请求，让正在跑的整理在当前一步停下并等它，再退出；这里等命令线程。
     /// 已发出的拖动、编辑都会写完，知识库随之正常关掉，不靠进程退出时被硬杀。
     fn drop(&mut self) {
+        // 先关管道（等它答完手上那句），之后不会再有转发来的调用排在 Quit 后面；管道没了再放库，下一个主人才能建同名管道。
+        self.bridge.take();
         let _ = self.tx.send(Request::Quit);
         if let Some(w) = self.worker.take() {
             let _ = w.join();
@@ -145,6 +154,7 @@ impl Ops {
     pub fn spawn(engine: Arc<Engine>, vault: PathBuf, reply: impl Fn(Reply) + Send + 'static, wake: Arc<dyn Fn() + Send + Sync>) -> Self {
         let (tx, rx) = mpsc::channel();
         let back = tx.clone();
+        let vault_dir = vault.clone();
         let worker = thread::spawn(move || {
             let ai = Ai::new(engine.clone(), vault.clone(), wake);
             let mut w = Worker { engine, ai, vault, history: History::default(), timer: organize_timer::Timer::new() };
@@ -156,6 +166,7 @@ impl Ops {
             loop {
                 match rx.recv_timeout(w.timer.wait()) {
                     Ok(Request::Quit) | Err(RecvTimeoutError::Disconnected) => break,
+                    Ok(Request::Remote(call, back)) => w.remote(&call, back),
                     Ok(req) => reply(w.handle(req)),
                     Err(RecvTimeoutError::Timeout) => {}
                 }
@@ -165,7 +176,15 @@ impl Ops {
             w.timer.stop();
             // w 在这里释放：手里是命令层的最后一个强引用时，知识库就在这个线程上关掉（停监听、等写入线程）。
         });
-        Self { tx, worker: Some(worker) }
+        let pipe = tx.clone();
+        let bridge = kb_bridge::serve(&vault_dir, move |call| {
+            let (back, answer) = mpsc::channel();
+            pipe.send(Request::Remote(call, back)).map_err(|_| "程序正在关闭".to_string())?;
+            answer.recv().map_err(|_| "程序正在关闭".to_string())?
+        })
+        .inspect_err(|e| eprintln!("开不了本机管道，kb 命令和 MCP 要等程序关掉才能用这个库：{e}"))
+        .ok();
+        Self { tx, worker: Some(worker), bridge }
     }
 
     pub fn send(&self, req: Request) {
@@ -295,13 +314,22 @@ impl Worker {
                 self.record(ops);
                 return Reply::Sessions(self.ai.sessions(), self.ai.proposals());
             }
-            Request::Quit => {}
+            Request::Quit | Request::Remote(..) => {}
         }
         Reply::Done
     }
 
     fn record(&mut self, ops: Vec<String>) {
         self.history.record(ops);
+    }
+
+    /// 转发来的调用：和直接开库时同一个 `kb_bridge::answer`，actor 照旧是 mcp / cli；写入记成一次动作（Ctrl+Z 撤得掉）。
+    fn remote(&mut self, call: &kb_bridge::Call, back: mpsc::Sender<Result<Value, String>>) {
+        let answer = kb_bridge::answer(&self.engine, call);
+        if let Some(op) = answer.op {
+            self.record(vec![op]);
+        }
+        let _ = back.send(answer.reply);
     }
 
     /// 执行一个命令，返回它的结果；失败打印原因（界面还没有错误位置）。

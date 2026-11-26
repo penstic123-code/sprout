@@ -2549,6 +2549,7 @@ dependencies = [
  "egui-winit",
  "image",
  "kb-ai",
+ "kb-bridge",
  "kb-command",
  "kb-domain",
  "kb-layout",
@@ -2573,10 +2574,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "kb-bridge"
+version = "0.1.0"
+dependencies = [
+ "kb-command",
+ "kb-domain",
+ "kb-store",
+ "serde",
+ "serde_json",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "kb-cli"
 version = "0.1.0"
 dependencies = [
  "kb-ai",
+ "kb-bridge",
  "kb-command",
  "kb-domain",
  "kb-graph",
@@ -2644,6 +2658,7 @@ dependencies = [
 name = "kb-mcp"
 version = "0.1.0"
 dependencies = [
+ "kb-bridge",
  "kb-command",
  "kb-domain",
  "kb-retrieval",

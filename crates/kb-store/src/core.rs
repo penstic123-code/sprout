@@ -175,7 +175,8 @@ impl Core {
         self.published.clone()
     }
 
-    /// 别的进程（kb-cli、另一个窗口）写过这个库：全局序号以 meta 表为准，落后了就重读全部状态。
+    /// 别处写过这个库：全局序号以 meta 表为准，落后了就重读全部状态。经 `Vault` 打开的库一个时刻只有一个进程（主人锁，owner.rs），
+    /// 所以这里只接得到直接开 `Core` 的工具（崩溃演练、测试）的写入。
     /// 写入线程空闲时定期调用，写入前也调用一次。
     pub fn sync(&mut self) -> Res<()> {
         let rev = meta_rev(&self.conn)?;

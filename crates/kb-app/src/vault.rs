@@ -17,7 +17,8 @@ pub fn open(folder: &std::path::Path) -> (Arc<Vault>, Arc<Engine>) {
     if folder == default_folder() {
         crate::demo::reset_if_stale(folder);
     }
-    let vault = Arc::new(Vault::open(folder).unwrap_or_else(|e| panic!("打不开知识库 {}：{e}", folder.display())));
+    // 一个库一个主人：kb-mcp 开着这个库就请它让出来，一次性的 kb 命令就等它做完（kb-bridge claim）；另一个程序窗口开着就打不开。
+    let vault = Arc::new(kb_bridge::claim(folder).unwrap_or_else(|e| panic!("打不开知识库 {}：{e}", folder.display())));
     let settings = kb_command::Settings::load(Some(folder)).unwrap_or_else(|e| {
         eprintln!("命令层设置有错，用默认值：{e}");
         kb_command::Settings::load(None).expect("默认命令层设置")

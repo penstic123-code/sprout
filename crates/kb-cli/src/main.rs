@@ -6,8 +6,10 @@
 //! `import <路径> ...` 导入库外的文件、文件夹、Obsidian 库（kb-import）。
 //! `export <目录> [--notes] [--boards]` 导出成库外的 Markdown 文件夹和 JSON Canvas（kb-import 的 export）。
 //! `kb key set` / `kb key clear`：存 / 清 API 密钥（Windows 凭据管理器，不属于某个知识库，所以不写文件夹）。
+//! 程序开着这个库时，命令调用经本机管道转发给程序执行（kb-bridge，界面马上看到、进同一份撤销）；
+//! chat、organize、pivots、import、export、usage 要本进程拿着库，程序开着时请在程序里做或先关掉程序。
 
-use std::{path::Path, process::ExitCode, sync::Arc};
+use std::{path::Path, process::ExitCode};
 
 mod chat;
 mod export;
@@ -18,9 +20,8 @@ mod organize;
 mod pivots;
 mod usage;
 
-use kb_command::{Ctx, Engine};
+use kb_bridge::{Call, Link};
 use kb_domain::Actor;
-use kb_store::Vault;
 use serde_json::{json, Map, Value};
 
 fn parse_args(raw: &[String]) -> Result<Value, String> {
@@ -44,35 +45,37 @@ fn run() -> Result<(), String> {
     }
     let vault = argv.first().ok_or("用法：kb <知识库文件夹> [命令 [名=值 ...]]")?;
     let dir = Path::new(vault);
-    let store = Arc::new(Vault::open(dir).map_err(|e| e.to_string())?);
-    let command = argv.get(1).map(String::as_str);
-    // 用量表不经命令层（不是命令，只读汇总）。
-    if command == Some("usage") {
-        return usage::run(dir, &store, &argv[2..]);
-    }
+    let Some(command) = argv.get(1).map(String::as_str) else {
+        print!("{}", help::text(&kb_command::commands()));
+        return Ok(());
+    };
     // 混合检索只接给用得上它的 chat 和 search：别的一次性命令不必去加载模型、补算向量（进程马上就退出）。
-    // 模型在后台加载，没好之前只用全文。
-    let real_organize = command == Some("organize") && argv.iter().any(|a| a == "claude");
-    if matches!(command, Some("chat" | "search")) || real_organize {
-        kb_retrieval::attach(store.clone(), dir);
-    }
-    let engine = Arc::new(Engine::new(store.clone(), kb_command::Settings::load(Some(dir))?));
-    match command {
-        Some("chat") => chat::run(dir, engine, &argv[2..]),
-        Some("organize") => organize::run(dir, engine, &argv[2..]),
-        Some("pivots") => pivots::run(dir, engine, &argv[2..]),
-        Some("import") => import::run(dir, store, &engine, &argv[2..]),
-        Some("export") => export::run(dir, store, &engine, &argv[2..]),
-        None => {
-            print!("{}", help::text(&engine.commands()));
-            Ok(())
+    // 模型在后台加载，没好之前只用全文。转发给程序时用程序自己接好的检索。
+    let real_organize = command == "organize" && argv.iter().any(|a| a == "claude");
+    let retrieve = matches!(command, "chat" | "search") || real_organize;
+    let folder = dir.to_path_buf();
+    let link = Link::new(dir, false, move |v| {
+        if retrieve {
+            kb_retrieval::attach(v.clone(), &folder);
         }
-        Some(name) => {
-            let out = engine.exec(name, parse_args(&argv[2..])?, &Ctx::new(Actor::Cli)).map_err(|e| e.to_string())?;
-            println!("{}", serde_json::to_string_pretty(&out).map_err(|e| e.to_string())?);
-            Ok(())
-        }
+    })?;
+    let rest = &argv[2..];
+    if matches!(command, "usage" | "chat" | "organize" | "pivots" | "import" | "export") {
+        let own = link.local()?.ok_or_else(|| format!("程序开着这个知识库：{command} 请在程序里做，或者先关掉程序"))?;
+        let (store, engine) = (own.vault, own.engine);
+        return match command {
+            // 用量表不经命令层（不是命令，只读汇总）。
+            "usage" => usage::run(dir, &store, rest),
+            "chat" => chat::run(dir, engine, rest),
+            "organize" => organize::run(dir, engine, rest),
+            "pivots" => pivots::run(dir, engine, rest),
+            "import" => import::run(dir, store, &engine, rest),
+            _ => export::run(dir, store, &engine, rest),
+        };
     }
+    let out = link.call(&Call { name: command.into(), args: parse_args(rest)?, actor: Actor::Cli, deny: Vec::new(), text: false })?;
+    println!("{}", serde_json::to_string_pretty(&out).map_err(|e| e.to_string())?);
+    Ok(())
 }
 
 fn main() -> ExitCode {

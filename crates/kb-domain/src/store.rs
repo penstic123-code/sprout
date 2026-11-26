@@ -49,6 +49,8 @@ pub struct OpRecord {
 pub enum StoreError {
     /// 版本过期；带当前版本，调用方重新读再改。
     Conflict { current: u64 },
+    /// 知识库正被另一个进程打开（它拿着 `.kb/owner.lock`）：同一时刻只有一个进程拥有一个库，别的经它转发（kb-bridge）。
+    Busy,
     Failed(String),
 }
 
@@ -56,6 +58,7 @@ impl fmt::Display for StoreError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Conflict { current } => write!(f, "版本过期，当前版本 {current}"),
+            Self::Busy => f.write_str("知识库正被另一个程序打开"),
             Self::Failed(m) => f.write_str(m),
         }
     }

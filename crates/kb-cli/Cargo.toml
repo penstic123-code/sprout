@@ -13,6 +13,7 @@ kb-domain.workspace = true
 kb-store.workspace = true
 kb-retrieval.workspace = true
 kb-command.workspace = true
+kb-bridge.workspace = true
 kb-ai.workspace = true
 kb-graph.workspace = true
 kb-import.workspace = true

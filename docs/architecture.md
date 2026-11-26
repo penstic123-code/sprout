@@ -63,8 +63,9 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 | `kb-ai` | 模型接入注册表、会话循环、`embed`。工具定义和白板概要的唯一入口在 kb-command（`tool_schema.rs` 的 `tool_specs`、`summary.rs` 的 `board_summary`），AI 和 MCP 共用；多层枢纽从快照搭图（`pivot_map.rs`），算法交给 kb-graph | domain、command、settings、graph |
 | `kb-app`（bin） | 窗口、事件循环、egui 输入框、把以上各部分接起来 | 全部 |
 | `kb-import` | 导入：库外文件、文件夹、Obsidian 库 → 收集盒里的卡（来源、链接映射、判重、分批、取消、进度），投递口监听；建卡拼成 `batch` 交给调用方，不认识命令层和存储实现。导出（`export` 模块，design/export.md）：快照 → 库外的 Markdown 文件夹和 JSON Canvas，框的大小用 kb-layout | domain、layout、settings |
-| `kb-cli`（bin） | 命令行 → 命令层；`kb import`、`kb export` 经 kb-import | ai、command、domain、graph、import、retrieval、store |
-| `kb-mcp`（bin） | MCP 工具 → 命令层 | command、domain、store、retrieval（只在启动时经 `kb_retrieval::attach` 接线） |
+| `kb-cli`（bin） | 命令行 → 命令层；`kb import`、`kb export` 经 kb-import；命令调用经 kb-bridge（程序开着就转发） | ai、bridge、command、domain、graph、import、retrieval、store |
+| `kb-mcp`（bin） | MCP 工具 → 命令层，经 kb-bridge（程序开着就转发） | bridge、command、domain、retrieval（只在自己开库时经 `kb_retrieval::attach` 接线） |
+| `kb-bridge` | 一个库一个主人（3.1）：本机命名管道（一问一断、只许当前用户）、转发的调用 `Call` 和主人的回答 `answer`、`Link`（kb-cli / kb-mcp 连上主人或自己当主人）、`claim` / `serve`（kb-app 拿库、开管道）；主人锁本身在 `kb-store/src/owner.rs` | domain、command、store |
 | `kb-retrieval` | 本地向量（candle）+ 全文，RRF 混合检索；后台线程按块哈希增量算向量；模型首次使用时下载到 `%APPDATA%\knowledge-engine\models\`。接线只有 `attach(存储, 文件夹)` 一个入口；存储持有检索，检索只弱引用存储 | domain、settings（存储经 `VectorStore` trait） |
 
 ### 2.2 依赖方向
@@ -106,6 +107,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 | 导出线程（kb-import 的 `export::spawn`，一次导出一条，线程名 kb-export） | 读快照和 `files/`，往库外的目标文件夹写笔记、附件、`.canvas`；每 `[export] chunk` 个单元报进度、看取消标志 | 写知识库、调 `exec`、碰窗口 |
 | 投递口线程（kb-import `drop_box.rs`，一条，线程名 kb-import-drop） | 一个 notify 监听 `inbox/` 和 `[import] drop_dirs`，启动时先扫一遍；每个文件一个 batch（操作 id 由文件名和内容哈希算，重收去重），交给命令线程，写成了删掉投递口里的那份 | 调 `exec`、碰窗口；监听 notes/（归 kb-store） |
 | 写入线程（一个） | 独占 SQLite 写连接和 Markdown 写入，从通道收操作；存储关掉时先停文件监听、再等它退出，之后库的文件没人拿着。空闲时分批归档 op_log；WAL 超过 `[store] wal_limit` 时 checkpoint；关库前空闲页超过 `vacuum_free_percent` 才 VACUUM（`kb-store/src/maintain.rs`） | — |
+| 管道线程（`kb-bridge/src/pipe.rs`，主人进程一条，线程名 kb-bridge） | 守着本库的命名管道，一次服务一个连接：读一句、答一句、断开。程序里把调用经 `Request::Remote` 排进命令线程并等回答；kb-mcp 当主人时直接调命令层，收到程序的「让出」就关管道、放库 | 碰窗口；程序里自己调 `exec`（只经命令线程） |
 | Tokio | 模型流式请求、MCP | 直接写库 |
 | Rayon | 布局、索引重建、历史回放；输入是不可变快照 | 直接写库 |
 
@@ -122,6 +124,17 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 - kb-store 备份线程（[design/sync.md](design/sync.md)）：慢的复制在这里，一致点由写入线程的 `Job::Backup` 给。不许写库。
 - kb-sync 同步线程（[design/sync.md](design/sync.md)）：读写中转文件夹、加解密；远端操作交给命令线程。不许调 `exec`、碰写入线程。
 - 视图出数、媒体探测不是新线程：各是 kb-app `background.rs` 里的一处。
+
+### 3.1 一个库一个主人
+
+同一时刻只有一个进程拥有一个知识库：`Vault::open` 先拿 `.kb/owner.lock` 上的系统文件锁（`kb-store/src/owner.rs`，进程退出或崩溃时系统自动放开），拿不到回 `StoreError::Busy`。别的进程不再自己开库，而是经本机命名管道把命令调用（名字 + JSON 参数 + actor + 禁用名单）转发给主人，在主人那边执行。为什么：两个进程各有写入线程和快照时，界面只靠每秒比一次版本号发现对方写过、然后整库重读（十万篇时是卡顿），撤销历史各记各的，并发写还会互相撞成版本冲突；归一个主人后写入只有一条队列，界面实时看到，撤销和操作日志只有一份。
+
+- 管道名 = `\.\pipe\knowledge-engine-<规范路径小写的 fnv64>`；一条连接一问一答就断，帧是 4 字节小端长度 + JSON。请求 `{"call": Call}` 或 `"yield"`，回答 `{"Ok": 值}` / `{"Err": 文字}`。
+- 安全：只收本机连接（PIPE_REJECT_REMOTE_CLIENTS），DACL 只有当前用户；FILE_FLAG_FIRST_PIPE_INSTANCE 防别人先占名字；客户端只给识别级身份。没有网络端口。
+- 程序（kb-app）：`kb_bridge::claim` 拿库——kb-mcp 开着就请它让（它先关管道再放锁），一次性的 kb 命令开着就等它做完，另一个程序窗口开着就报错退出；拿到后 `Ops::spawn` 用 `kb_bridge::serve` 开管道，调用排进命令线程（`Request::Remote`），写入记进撤销历史，Ctrl+Z 撤得掉。关窗口时先关管道再放库。
+- kb-cli、kb-mcp：`kb_bridge::Link`。有管道就转发；没有就自己开库（kb-mcp 同时开管道，别人转发给它、程序来了就让）；库被拿着又没管道（程序正在打开、一次性命令在跑）就等。kb-cli 的 chat、organize、pivots、import、export、usage 要本进程拿着库，程序开着时报一句请在程序里做。
+- 两条路回答出自同一个 `kb_bridge::answer`（MCP 要文字、CLI 要 JSON），工具表、禁用名单一样，actor 照旧是 mcp / cli；管道那头自称 user 一律不收。
+- 直接开 `Core` 的工具（崩溃演练、测试）不拿锁，`Core::sync` 的"每秒比一次版本号"留给它们。
 
 - 附件：`Store::import_file` 在调用方线程上跑（`attach` 在命令线程，导入的附件在导入线程；kb-store `files.rs`），先写临时文件再硬链接占名字，所以两处同时放同名文件也不互相覆盖。
 
