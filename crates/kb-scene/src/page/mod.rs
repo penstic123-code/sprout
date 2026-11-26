@@ -2,7 +2,6 @@
 //! 版面引擎不知道页在屏幕哪儿：给它纸此刻的矩形和停下来的矩形（版心宽按后者算，长成整页的过渡里字不重排），它排版、画、报内容多高和关系名字的位置。
 //! 纸放哪由 layout.rs `paper` 一处决定；纸是 [ui.page_paper]（sheet.rs 画），纸上的墨线、桌面色仍取这张卡的卡片级样式。
 //! 从上往下：标题、元信息（head.rs）→ 正文块（blocks.rs，照片在 photo.rs）→ 关系（relations.rs）；沉浸时正文在纸底淡出（`fade`，状态行坐在这条带里，kb-app 画）。
-//! 红只有一处：页里第一个引文的大引号（paint 里定一次），其余引号、待办的勾都是墨。
 //! 正文不预先折行：每块的字交给调用方的 `Wrap`（kb-app 用 kb-text 真排，和渲染器画字、编辑时点字同一份排版）定高、取每行，页里不估宽。
 //! 编辑（design/editor.md「所见即所得的编辑」）：调用方给一份 `Overlay`——正在改的几块盖在原来那几块上；
 //! 选区、光标、组字下划线是调用方用 kb-text 算好的矩形，这里只画。每块正文那段字的排法记进 `Drawn::slots`，调用方点字、放光标按它排，和画的一致。
@@ -16,7 +15,7 @@ pub mod relations;
 
 use std::{cell::{Cell, RefCell}, sync::Arc};
 
-use kb_domain::{Id, markdown::{Block, Kind}};
+use kb_domain::{Id, markdown::Block};
 use kb_theme::{NodeStyle, PageEdit, PagePrint, PageRule, PageText, Rgba, TextStyle, Theme};
 
 use crate::{
@@ -100,6 +99,8 @@ pub struct Col<'a> {
     pub r: &'a PageRule,
     pub print: &'a PagePrint,
     pub paper: &'a NodeStyle,
+    /// 引文竖条的色：区域色，卡没摆在有色板的区域里就是墨。
+    pub bar: Rgba,
     pub x: f32,
     pub w: f32,
     pub d: f32,
@@ -130,7 +131,7 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
 
     let r = &theme.ui.page;
     let (left, w) = layout::column(r, s.settled[2] - s.settled[0], s.half, d);
-    let mut col = Col { t: &theme.ui.page_text, r, print: &theme.ui.page_print, paper: &paper, x: s.rect[0] + left, w, d, screen_h: s.screen_h, edit: &theme.ui.page_edit, wrap: RefCell::new(wrap), field: None, slot: Cell::new(None) };
+    let mut col = Col { t: &theme.ui.page_text, r, print: &theme.ui.page_print, paper: &paper, bar: doc.region.as_ref().and_then(|r| r.1).unwrap_or(paper.rule.color), x: s.rect[0] + left, w, d, screen_h: s.screen_h, edit: &theme.ui.page_edit, wrap: RefCell::new(wrap), field: None, slot: Cell::new(None) };
     let top = s.rect[1] - s.scroll;
     let vis = [s.rect[1].max(0.0), s.rect[3].min(s.screen_h)];
     let mut y = top + if s.half { r.half_top } else { r.pad[1] } * d;
@@ -146,7 +147,6 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
             before.chain(edit).chain(after).collect()
         }
     };
-    let red = shown.iter().position(|(b, _)| b.kind == Kind::Quote);
     let mut prev = None;
     let mut slots = Vec::new();
     photos.clear();
@@ -157,7 +157,7 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
             Source::Edit(_) => None,
         };
         col.field = s.edit.filter(|o| src == Source::Edit(o.at)).map(|o| &o.caret);
-        let h = place(&mut p, vis, y, |p, y| blocks::paint(p, &col, b, y, red == Some(i), photo));
+        let h = place(&mut p, vis, y, |p, y| blocks::paint(p, &col, b, y, photo));
         if let Some(text) = col.slot.take() {
             slots.push(Slot { block: i, rows: [y, y + h], text });
         } else if photo.is_some() {

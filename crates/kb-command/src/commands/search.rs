@@ -45,6 +45,9 @@ impl Command for Search {
                 // 卡摆在哪块白板：第一个实例所在区域的名字；没摆（收集盒里的）不写
                 if let Some(r) = cx.snap.instances.iter().find(|i| i.node == n.id).and_then(|i| cx.snap.regions.get(&i.region)) {
                     hit["region"] = r.name.clone().into();
+                    if let Some(style) = &r.style {
+                        hit["region_style"] = style.clone().into();
+                    }
                 }
                 // 命中在附件文字里才有文件和页（从 0 数）；正文命中不写这两项。一张卡几个附件时页码会撞，所以总带着文件
                 if let Some(at) = &h.page {

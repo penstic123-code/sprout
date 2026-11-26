@@ -67,6 +67,8 @@ pub enum Icon {
     Wave,
     /// 实心三角（开始）。
     Play,
+    /// 一页纸折一个角、里面几行字（笔记卡，搜索结果的行首）。
+    Doc,
 }
 
 impl Icon {
@@ -113,6 +115,7 @@ impl Icon {
             Icon::Clip => "clip",
             Icon::Wave => "wave",
             Icon::Play => "play",
+            Icon::Doc => "doc",
         }
     }
 }

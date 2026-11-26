@@ -87,6 +87,7 @@ r_s    = 6
 r_ctl  = 10
 r_m    = 12
 r_card = 16
+r_photo = 14   # 编辑页正文里的照片
 r_l    = 20
 r_pill = 999
 r_region = 24   # 区域（平纸）：世界单位，跟着白板缩放；比卡（16）大一档，大块的槽配小圆角像没剪齐（样张 22–30）
@@ -183,7 +184,6 @@ u_display      = 46
 u_display_half = 38
 u_read         = 16
 u_lead         = 21
-u_mark         = 72
 lh_tight = 1.15
 lh_title = 1.25
 lh_meta  = 1.3
@@ -1823,7 +1823,7 @@ opacity = 1
 scale   = 1
 
 # 搜索浮层（design/ui-redesign.md「搜索规矩」，kb-app search_overlay.rs）。蒙层 = 桌面色 62%；
-# search 是面板：size[0] 宽、size[1] 最高、padding 是离窗口顶；search_input 是输入行（size[1] 行高，下面一条细线）；
+# search 是面板：size[0] 宽、size[1] 最高、padding 是窗口窄时两边至少留的空（离窗口顶见 [ui.search_at]）；search_input 是输入行（size[1] 行高，下面一条细线）；
 # search_group 组名行；search_row 一条结果（size[1] 行高，padding 是行内左右和图块到字的空），当前条 = 卡面 + 棱 + e1；search_swatch 行首内嵌色小块；search_snippet 摘要。
 [ui.search_veil]
 size    = [0, 0]
@@ -1842,6 +1842,8 @@ elev    = "float"
 stroke  = { color = "$clear", width = 0 }
 opacity = 1
 scale   = 1
+[ui.search_at]
+top = 0.12
 [ui.search_input]
 size    = [0, 68]
 radius  = 0
@@ -1888,6 +1890,15 @@ padding = 0
 fill    = "$clear"
 stroke  = { color = "$clear", width = 0 }
 title   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+# 区域色签：行尾区域名前面的色块（size 宽高，radius 圆角），到区域名的空取 padding。
+[ui.search_chip]
+size    = ["$s14", "$s8"]
+radius  = "$r_ui"
+padding = "$s6"
+fill    = "$clear"
+stroke  = { color = "$clear", width = 0 }
 opacity = 1
 scale   = 1
 [ui.search_swatch]
@@ -2793,6 +2804,9 @@ bottom         = 120
 title_half     = "$u_display_half"
 meta_gap       = "$s12"
 meta_space     = "$s16"
+chip           = [14, 7]
+chip_radius    = 2
+chip_gap       = 6
 body_gap       = 34
 block_gap      = 16
 heading_gap    = 38
@@ -2809,8 +2823,8 @@ box_width      = 1.8
 check_width    = 2
 todo_gap       = 12
 todo_line      = 2.3
-quote_indent   = 54
-quote_lift     = 14
+quote_indent   = 20
+quote_bar      = 2
 by_gap         = 6
 code_pad       = [18, 12]
 dot            = 4
@@ -2825,7 +2839,6 @@ title   = { size = "$t_doc", weight = "$w_medium", color = "$paper_ink", opacity
 heading = { size = "$u_head", weight = "$w_medium", color = "$paper_ink", opacity = 1, line_height = 1.5, font = "$font_body" }
 body    = { size = "$t_read", weight = "$w_regular", color = "$paper_ink2", opacity = 1, line_height = 1.95, font = "$font_body" }
 quote   = { size = "$t_quote", weight = "$w_regular", color = "$paper_ink", opacity = 1, line_height = 1.8, font = "$font_body" }
-mark    = { size = "$u_mark", weight = "$w_medium", color = "$paper_ink", opacity = 1, line_height = 1, font = "$font_body" }
 small   = { size = "$t_meta", weight = "$w_regular", color = "$paper_ink3", opacity = 1, line_height = 1.6, font = "$font_body" }
 rel     = { size = "$t_meta", weight = "$w_regular", color = "$paper_ink2", opacity = 1, line_height = 2.1, font = "$font_body" }
 code    = { size = "$u_ctrl", weight = "$w_regular", color = "$paper_ink2", opacity = 1, line_height = 1.9, font = "$font_mono" }
@@ -2874,7 +2887,7 @@ opacity = 1
 # 满版照片（restyle-v3.md 2.4）：左右各出血 bleed、圆角、竖图高不超过窗口高几成、读不出尺寸时空图位的宽高比、说明文字的位置。
 [ui.page_print]
 bleed       = "$s24"
-radius      = "$r_m"
+radius      = "$r_photo"
 max_h       = 0.6
 blank       = 1.6
 caption_gap = 12
@@ -3093,9 +3106,11 @@ ink   = ["M9 3.5H17A2.5 2.5 0 0 1 19.5 6V17A2.5 2.5 0 0 1 17 19.5H9A2.5 2.5 0 0 
 [doodle.book]
 ink   = ["M5 5.5C5 4.4 5.9 3.5 7 3.5H18V18.5H7C5.9 18.5 5 19.4 5 20.5Z", "M5 20.5C5 19.4 5.9 18.5 7 18.5H18V20.5"]
 [doodle.more]
-solid = ["M5.1 12A0.9 0.9 0 1 0 6.9 12A0.9 0.9 0 1 0 5.1 12Z", "M11.1 12A0.9 0.9 0 1 0 12.9 12A0.9 0.9 0 1 0 11.1 12Z", "M17.1 12A0.9 0.9 0 1 0 18.9 12A0.9 0.9 0 1 0 17.1 12Z"]
+solid = ["M4.4 12A1.6 1.6 0 1 0 7.6 12A1.6 1.6 0 1 0 4.4 12Z", "M10.4 12A1.6 1.6 0 1 0 13.6 12A1.6 1.6 0 1 0 10.4 12Z", "M16.4 12A1.6 1.6 0 1 0 19.6 12A1.6 1.6 0 1 0 16.4 12Z"]
 [doodle.mic]
 ink   = ["M12 3.5A3 3 0 0 1 15 6.5V11.5A3 3 0 0 1 9 11.5V6.5A3 3 0 0 1 12 3.5Z", "M5.5 11A6.5 6.5 0 0 0 18.5 11", "M12 17.5V21"]
+[doodle.doc]
+ink   = ["M6.5 3.5H13.5L18.5 8.5V19A1.5 1.5 0 0 1 17 20.5H7A1.5 1.5 0 0 1 5.5 19V4.5A1 1 0 0 1 6.5 3.5Z", "M13.5 3.5V8.5H18.5", "M8.8 12.8H15.2", "M8.8 16.2H13.4"]
 [doodle.wave]
 ink   = ["M3.8 13.4C6.4 9.2 8.8 9.2 11.6 12S17.4 14.8 20.2 10.6"]
 [doodle.clip]
