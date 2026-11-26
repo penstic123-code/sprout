@@ -28,10 +28,11 @@ impl Edit {
     }
 }
 
-/// 正在编辑的东西：一张卡，或一条线的批注（同一时刻只有一个，点外面只结束它）。
+/// 正在编辑的东西：一张卡、一条线的批注，或表格的一个格子（同一时刻只有一个，点外面只结束它）。
 pub enum Editing {
     Card(Edit),
     Note(crate::note_edit::NoteEdit),
+    Sheet(crate::sheet_edit::SheetEdit),
 }
 
 /// 编辑是否结束（Esc；点到外面由窗口那边判断）。

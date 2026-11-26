@@ -59,6 +59,7 @@ mod undo;
 mod update_page;
 mod update_progress;
 mod update_relation_board;
+mod update_sheet;
 mod update_view;
 
 pub const ALL: &[&dyn Command] = &[
@@ -102,6 +103,7 @@ pub const ALL: &[&dyn Command] = &[
     &accept_card::AcceptCard,
     &reject_card::RejectCard,
     &update_relation_board::UpdateRelationBoard,
+    &update_sheet::UpdateSheet,
     &update_view::UpdateView,
     &update_page::UpdatePage,
     &draw::Draw,

@@ -25,7 +25,7 @@ mod month;
 mod nav;
 mod parts;
 mod proposals;
-mod table;
+pub mod table;
 mod timeline;
 mod todo;
 mod tree;
@@ -66,7 +66,7 @@ fn drawing(v: &View) -> Option<&'static dyn Drawing> {
 }
 
 /// 时间线和日历是同一套日程的样子（桌面上直接躺着、日期行、今天列），共用 `[component.view_calendar]`。
-fn style(theme: &Theme, show: Show) -> NodeStyle {
+pub(crate) fn style(theme: &Theme, show: Show) -> NodeStyle {
     theme.component_style(view::KIND, if show == Show::Timeline { Show::Calendar } else { show }.key())
 }
 
@@ -76,13 +76,13 @@ fn title_h(st: &NodeStyle, k: f32) -> f32 {
 }
 
 /// 纸里标题下面那块：四边留 padding，标题和行之间再留半个。
-fn body(r: Rect, st: &NodeStyle, k: f32) -> Rect {
+pub(crate) fn body(r: Rect, st: &NodeStyle, k: f32) -> Rect {
     let pad = st.padding * k;
     [r[0] + pad, r[1] + pad + title_h(st, k) + pad / 2.0, r[2] - pad, r[3] - pad]
 }
 
 /// 行里的字在屏上小过中间档的门槛（主题 `[lod] middle`，同卡片：正文看不清了只剩标题）就只留纸和标题。
-fn readable(st: &NodeStyle, cx: &BuildCx) -> bool {
+pub(crate) fn readable(st: &NodeStyle, cx: &BuildCx) -> bool {
     st.body.size * cx.k / cx.dpr >= cx.theme.lod.middle
 }
 
@@ -91,6 +91,13 @@ pub fn painter<'a>(out: &'a mut Vec<Prim>, cx: &'a BuildCx, st: &NodeStyle) -> P
     let g = &cx.theme.global;
     let anchor = [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0];
     Painter { out, k: cx.k, dpr: cx.dpr, corner_min: cx.theme.lod.corner * cx.dpr, pencil: &cx.theme.pencil, seed: cx.seed, opacity: st.opacity, anchor, font: &g.font, font_mono: &g.font_mono, doodles: &cx.theme.doodle, dry: false }
+}
+
+/// 一张纸加标题一行：视图和表格组件的外框，只有这一份。
+pub(crate) fn paper(p: &mut Painter, st: &NodeStyle, r: Rect, k: f32, title: &str) {
+    sheet::paint(p, r, st, st.fill);
+    let pad = st.padding * k;
+    p.text(title, &st.title, r[0] + pad, r[1] + pad, r[2] - r[0] - pad * 2.0, Align::Start, 1.0);
 }
 
 impl Component for ViewCard {
@@ -109,9 +116,8 @@ impl Component for ViewCard {
         let st = style(cx.theme, v.show);
         let (r, k) = (cx.rect, cx.k);
         let mut p = painter(out, cx, &st);
-        sheet::paint(&mut p, r, &st, st.fill);
+        paper(&mut p, &st, r, k, &v.title);
         let pad = st.padding * k;
-        p.text(&v.title, &st.title, r[0] + pad, r[1] + pad, r[2] - r[0] - pad * 2.0, Align::Start, 1.0);
         if readable(&st, cx)
             && let (Some(feed), Some(d)) = (cx.feed, drawing(&v))
         {

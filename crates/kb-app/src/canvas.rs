@@ -12,6 +12,7 @@ use crate::{
     edit::{Edit, Editing},
     interact::{Action, Grab, Mods},
     note_edit::NoteEdit,
+    sheet_edit::{self, SheetEdit},
     ops::Request,
     page::Cx,
     sketch::Done,
@@ -123,6 +124,19 @@ impl BoardPage {
                 // 待确认视图里的 ✓ / ✗（和主页同一条路：user_page/mod.rs）。
                 Some(&Hit::Answer(message, index, accept)) => {
                     cx.out.send(Request::resolve((message, index), accept));
+                    return;
+                }
+                // 表格组件：点格子就在那一格上打字（一次只有一个编辑，上一个已在按下前保存），边上的＋加行、加列。
+                Some(Hit::Cell(comp, row, col)) => {
+                    self.editing = SheetEdit::open(snap, *comp, row.clone(), col.clone()).map(Editing::Sheet);
+                    return;
+                }
+                Some(&Hit::AddRow(comp)) => {
+                    cx.out.send(sheet_edit::grow(comp, false));
+                    return;
+                }
+                Some(&Hit::AddCol(comp)) => {
+                    cx.out.send(sheet_edit::grow(comp, true));
                     return;
                 }
                 _ => {}
@@ -382,6 +396,7 @@ impl BoardPage {
         match self.editing.take() {
             Some(Editing::Card(e)) => Self::save_card(cx, e),
             Some(Editing::Note(e)) => Self::save_note(cx, e),
+            Some(Editing::Sheet(e)) => e.save().into_iter().for_each(|r| _ = cx.out.send(r)),
             None => {}
         }
     }

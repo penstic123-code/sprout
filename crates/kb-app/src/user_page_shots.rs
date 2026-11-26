@@ -34,6 +34,12 @@ pub fn run(c: &Env) {
     // 待确认的提议在库里的聊天消息里，快照里没有：照样张手写四条。
     let waiting: Vec<_> = ["周六去旧书市 → 灵感", "雨后的梧桐 + 梧桐叶的颜色", "债务与风险 — 土地财政是发动机", "可供性与意图 → 课程"].into_iter().enumerate().map(|(i, label)| kb_domain::view::Pending { message: Id(7), index: i, label: label.into() }).collect();
     let feeds = crate::views::run(&snap, &settings, &day, &waiting, &Default::default());
+    // 表格组件（design/views.md「表格组件」）：一张只有手填表的页面，格子里数字、日期、是非各按值认。
+    let sheet = r#"{ "kind": "sheet", "at": [0, 0], "size": [15, 8], "data": { "title": "采购", "cols": [{ "key": "a", "label": "名称" }, { "key": "b", "label": "数量" }, { "key": "c", "label": "日期" }, { "key": "d", "label": "买了" }], "rows": [{ "key": "r1", "cells": { "a": "稿纸", "b": "12", "c": "2026-11-30", "d": "true" } }, { "key": "r2", "cells": { "a": "墨水", "b": "3", "c": "2026-12-02", "d": "false" } }, { "key": "r3" }] } }"#;
+    // 只有这一块的页面，id 比主页小：`page_from("home")` 取最小的，所以它顶替主页出现在导航的"主页"上。
+    let mut with_sheet = (*snap).clone();
+    add_page(&mut with_sheet, &settings.page, 0x9a9e_0000, "表格", "home", Some(sheet));
+    let with_sheet = Arc::new(with_sheet);
     let mut s = Shooter::new(&snap, c.dir);
     for size in SIZES {
         let tag = format!("{}x{}", size.0, size.1);
@@ -50,6 +56,7 @@ pub fn run(c: &Env) {
         let mut sh = new();
         let g = sh.grip(0);
         sh.drag(&mut s, &format!("{tag}-resize"), g, [g[0] + (second[2] - second[0]) * 0.6, g[1] + (first[3] - first[1]) * 0.3]);
+        Shot::new(&theme, &with_sheet, &feeds, &settings.page, &day, size).shoot(&mut s, &format!("{tag}-sheet"), Input::default());
         let mut sh = new();
         sh.click_add();
         sh.shoot(&mut s, &format!("{tag}-adding"), Input::default());

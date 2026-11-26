@@ -30,7 +30,7 @@ use menu::BlockMenu;
 use place::Places;
 use rename::Rename;
 
-use crate::{layers::USER_PAGE, measure::Measure, ops::Request};
+use crate::{layers::USER_PAGE, measure::Measure, ops::Request, sheet_edit};
 
 /// 页面里控件的 id。
 fn id(name: &str) -> kb_ui::Id {
@@ -116,6 +116,8 @@ pub struct UserPages {
     paged: Vec<(Id, Nav)>,
     /// 点了组件里的一张卡：白板页面沉浸打开它。
     opened: Option<Id>,
+    /// 点了表格组件的一个格子：（组件、行、列）。
+    cell: Option<(Id, String, String)>,
     /// 点了进度行：那个组件所在的白板（区域 id），白板页面镜头去它。
     focus: Option<Id>,
     menu: BlockMenu,
@@ -191,6 +193,16 @@ impl UserPages {
     /// 固定页里点了哪块里的哪张卡。
     pub fn take_clicked(&mut self) -> Option<(Id, Id)> {
         self.clicked.take()
+    }
+
+    /// 点了表格组件的哪个格子（组件、行、列）：外壳照它开输入框。
+    pub fn take_cell(&mut self) -> Option<(Id, String, String)> {
+        self.cell.take()
+    }
+
+    /// 上一帧组件报的落点（屏幕像素）。
+    pub fn pills(&self) -> &[(Rect, Hit)] {
+        &self.pills
     }
 
     /// 点了组件里的哪张卡（节点 id）。
@@ -390,6 +402,9 @@ impl UserPages {
                     Some(Hit::Answer(message, index, accept)) if !self.leaving.iter().any(|l| (l.message, l.index) == (message, index)) => self.leaving.push(Leaving { message, index, accept, sent: false }),
                     Some(Hit::Focus(node)) => self.focus = f.snap.components.get(&node).map(|c| c.region),
                     Some(Hit::Nav(nav)) => self.paged.push((dr.block, nav)),
+                    Some(Hit::Cell(comp, row, col)) => self.cell = Some((comp, row, col)),
+                    Some(Hit::AddRow(comp)) => self.asks.push(sheet_edit::grow(comp, false)),
+                    Some(Hit::AddCol(comp)) => self.asks.push(sheet_edit::grow(comp, true)),
                     _ => {}
                 },
                 _ => {}
@@ -488,7 +503,7 @@ impl UserPages {
                 continue;
             }
             let feed = f.feeds.get(bid).map(|x| &**x);
-            let cx = BuildCx { theme, rect: r, k: p.k, dpr: d, seed: bid.seed(), feed, lift: lift.map(|(n, by, _)| (n, by)), grip: lift.is_some_and(|l| l.2), leave };
+            let cx = BuildCx { theme, rect: r, k: p.k, dpr: d, seed: bid.seed(), id: *bid, feed, lift: lift.map(|(n, by, _)| (n, by)), grip: lift.is_some_and(|l| l.2), leave };
             kind.build(&c.data, &cx, &mut out);
             self.pills.extend(kind.hits(&c.data, &cx));
         }

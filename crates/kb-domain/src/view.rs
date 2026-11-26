@@ -226,6 +226,8 @@ pub struct Feed {
     pub rows: Vec<Row>,
     /// 表格的列（属性名，标题不算）：视图写了 `columns` 就是它，否则是行里出现过的全部，按第一次出现的顺序。
     pub columns: Vec<String>,
+    /// 表格各列的显示名，标题列在前（表格组件的 `Sheet::feed` 给）；空 = 视图的表格：列头就是属性名，标题列没有列头。
+    pub heads: Vec<String>,
     /// 规范名 → 卡上的属性名（视图自己的 `fields` 盖在设置 `[view.fields]` 上）：画法写回时用，例如勾方框写 done。
     pub fields: Vec<(String, String)>,
     /// 拖一张卡进这个视图要写上的属性（属性名，frontmatter 写法的值）：查询里能写回的 `eq` 条件。空 = 这个视图不收卡。

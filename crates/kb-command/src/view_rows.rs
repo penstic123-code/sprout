@@ -72,7 +72,7 @@ pub fn feed(snap: &Snapshot, view: &View, settings: &Settings, today: &str, wait
         view.columns.clone()
     };
     let fields = settings.view.fields.iter().map(|(name, default)| (name.clone(), view.fields.get(name).unwrap_or(default).clone())).collect();
-    Ok(Feed { rows, columns, fields, drop: drop_values(&q, today), group: q.group.clone(), focus: None, clock })
+    Ok(Feed { rows, columns, heads: Vec::new(), fields, drop: drop_values(&q, today), group: q.group.clone(), focus: None, clock })
 }
 
 /// 拖进视图 = 让这张卡符合查询：只有 `eq` 条件说得出"该写成什么"（`ne`、`le` 这类有无数个值），卡本身的键（kind、title……）不能写。

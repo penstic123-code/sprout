@@ -10,6 +10,7 @@ use crate::draw::{Prim, Rect};
 
 pub mod progress;
 pub mod relation_board;
+pub mod sheet;
 pub mod view;
 
 /// 画一个组件需要知道的：主题、在屏幕上的矩形、尺寸单位（一个主题单位是几个屏幕像素）。
@@ -20,6 +21,8 @@ pub struct BuildCx<'a> {
     pub dpr: f32,
     /// 铅笔纹路的种子（取组件 id），缩放、拖动时不闪。
     pub seed: u64,
+    /// 这个组件的 id：表格组件的落点要带它（点格子 = 改它的格子）。
+    pub id: Id,
     /// 后台算好的行（视图组件，kb-app views.rs），只读；还没算好、或这种组件不要行时是 None（视图只画纸和标题）。
     pub feed: Option<&'a Feed>,
     /// 正拖着的视图行（节点 id，屏幕上挪了多少）：画法把那张卡画在挪过去的地方、浮起来（kb-app 的行拖动，design/views.md）。
@@ -54,6 +57,11 @@ pub enum Hit {
     Slots(view::Slots),
     /// 日历、时间线标题行的翻页钮：点它翻日期窗口（界面状态，kb-app `Views::step`，不写库）。
     Nav(kb_domain::view::Nav),
+    /// 表格组件的一个格子（组件 id、行 key、列 key）：点它就在格子上打字。
+    Cell(Id, String, String),
+    /// 表格组件边上的加行、加列（组件 id）。
+    AddRow(Id),
+    AddCol(Id),
 }
 
 impl Hit {
@@ -70,7 +78,7 @@ impl Hit {
                 Some(out)
             }
             Hit::Slots(s) => Some(s.props(p)),
-            Hit::Card(_) | Hit::Set(..) | Hit::Parent(_) | Hit::Answer(..) | Hit::Grip(_) | Hit::Focus(_) | Hit::Nav(_) => None,
+            Hit::Card(_) | Hit::Set(..) | Hit::Parent(_) | Hit::Answer(..) | Hit::Grip(_) | Hit::Focus(_) | Hit::Nav(_) | Hit::Cell(..) | Hit::AddRow(_) | Hit::AddCol(_) => None,
         }
     }
 }
@@ -105,7 +113,7 @@ pub trait Component: Sync {
     }
 }
 
-pub const ALL: &[&dyn Component] = &[&progress::ProgressCard, &relation_board::RelationBoardCard, &view::ViewCard];
+pub const ALL: &[&dyn Component] = &[&progress::ProgressCard, &relation_board::RelationBoardCard, &sheet::SheetCard, &view::ViewCard];
 
 pub fn find(kind: &str) -> Option<&'static dyn Component> {
     ALL.iter().copied().find(|c| c.kind() == kind)

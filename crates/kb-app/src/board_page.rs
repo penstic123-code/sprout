@@ -32,6 +32,7 @@ use crate::{
     interact::Interact,
     layers::{self, INK, LINES, Pass, Panels},
     note_edit,
+    sheet_edit,
     ops::{Reply, Request},
     page::{Cx, Event, Opens, Page},
     page_keys::End,
@@ -672,6 +673,9 @@ impl Page for BoardPage {
         if let Some(region) = self.home.take_focus() {
             self.open(Opens::Focus(region));
         }
+        if let Some((comp, row, col)) = self.home.take_cell() {
+            self.editing = sheet_edit::SheetEdit::open(snap, comp, row, col).map(Editing::Sheet);
+        }
         if self.plan.open {
             self.plan.handle(&out.events);
         }
@@ -721,6 +725,7 @@ impl Page for BoardPage {
             done = match editing.as_mut() {
                 Some(Editing::Card(e)) => matches!(edit::show(ctx, e, frame.edit.as_ref(), dpr), edit::Outcome::Done),
                 Some(Editing::Note(n)) => matches!(note_edit::show(ctx, n, &l.stage.board, theme, l.stage.view.zoom as f32, dpr), edit::Outcome::Done),
+                Some(Editing::Sheet(s)) => matches!(sheet_edit::show(ctx, s, if home.open { home.pills() } else { l.stage.board.pills() }, theme, dpr), edit::Outcome::Done),
                 None => false,
             };
             send_key = pane.fields(ctx, &fields, theme, dpr);

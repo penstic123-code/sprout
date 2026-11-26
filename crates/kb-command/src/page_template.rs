@@ -2,7 +2,7 @@
 //! 模板、加块写的位置和大小是格子数，建的时候乘设置 `[page] grid` 换成页面坐标（组件存中心 + 大小，和白板上一样）。
 //! 命令 update_page 建组件、界面列"加一块"的按钮都从这里取，模板怎么读只有一份。
 
-use kb_domain::{progress, relation_board, view, Component, Id};
+use kb_domain::{progress, relation_board, sheet, view, Component, Id};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -73,8 +73,12 @@ pub fn component(b: &Block, at: [f64; 2], region: Id, page: &PageSettings) -> Re
             let v: view::View = serde_json::from_value(b.data.clone()).map_err(|e| format!("视图数据不对：{e}"))?;
             serde_json::to_string(&v).map_err(|e| e.to_string())?
         }
+        sheet::KIND => {
+            let t: sheet::Sheet = serde_json::from_value(b.data.clone()).map_err(|e| format!("表格数据不对：{e}"))?;
+            serde_json::to_string(&t).map_err(|e| e.to_string())?
+        }
         progress::KIND | relation_board::KIND => b.data.to_string(),
-        k => return Err(format!("页面上放不了这种组件：{k}（可放 {}、{}、{}）", view::KIND, progress::KIND, relation_board::KIND)),
+        k => return Err(format!("页面上放不了这种组件：{k}（可放 {}、{}、{}、{}）", view::KIND, sheet::KIND, progress::KIND, relation_board::KIND)),
     };
     let g = page.grid;
     let cells = [0, 1].map(|a| b.size[a].round().max(page.min[a]));
