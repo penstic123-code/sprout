@@ -8,11 +8,56 @@ const LINK_DEFAULTS: &str = include_str!("../../../assets/link/defaults.toml");
 const RENDER_DEFAULTS: &str = include_str!("../../../assets/render/defaults.toml");
 const FONT_DEFAULTS: &str = include_str!("../../../assets/fonts/defaults.toml");
 const LOOK_DEFAULTS: &str = include_str!("../../../assets/theme/look.toml");
+const PEN_DEFAULTS: &str = include_str!("../../../assets/pen/defaults.toml");
 
-/// 外观设置 `[look] style`：选哪张桌面（kb_theme::STYLES 的名字，themes.rs 盖成一层）。
-pub fn look_style(vault: Option<&Path>) -> Result<String, String> {
-    let all = kb_settings::load(LOOK_DEFAULTS, vault)?;
-    all.get("look").and_then(|t| t.get("style")).and_then(|v| v.as_str()).map(str::to_string).ok_or("[look] style 要写文字".into())
+/// 设置页写的几项（字体、桌面、画笔）：themes.rs 按 style、fonts 盖主题层，白板的笔开机取 pen。
+#[derive(Clone, Debug)]
+pub struct Look {
+    /// `[look] style`：选哪张桌面（kb_theme::STYLES 的名字）。
+    pub style: String,
+    /// `[look] choices`：设置页列的桌面，[风格名, 名字]。
+    pub styles: Vec<[String; 2]>,
+    pub fonts: FontSettings,
+    pub pen: PenSettings,
+}
+
+impl Look {
+    pub fn load(vault: Option<&Path>) -> Result<Self, String> {
+        let all = kb_settings::load(LOOK_DEFAULTS, vault)?;
+        let style = all.get("look").and_then(|t| t.get("style")).and_then(|v| v.as_str()).map(str::to_string).ok_or("[look] style 要写文字")?;
+        let styles = pairs(all.get("look").and_then(|t| t.get("choices")), "[look] choices")?;
+        Ok(Self { style, styles, fonts: FontSettings::load(vault)?, pen: PenSettings::load(vault)? })
+    }
+
+    /// 坏的用户设置退回默认并写日志：样子不能因为一个写错的名字起不来。
+    pub fn load_or_default(vault: Option<&Path>) -> Self {
+        Self::load(vault).unwrap_or_else(|e| {
+            eprintln!("外观设置有错，用默认: {e}");
+            Self::load(None).expect("默认外观设置")
+        })
+    }
+}
+
+/// 画笔设置 `[pen]`：白板开机时的笔和颜色（设置页"画笔"一节写；笔的弹出小纸里临时换的不写回）。
+#[derive(Clone, Debug)]
+pub struct PenSettings {
+    /// `default_brush`：[draw] brushes 里的名字。
+    pub brush: String,
+    /// `default_color`：色板名；"ink" = 画笔自己的墨色。
+    pub color: String,
+}
+
+impl PenSettings {
+    fn load(vault: Option<&Path>) -> Result<Self, String> {
+        let all = kb_settings::load(PEN_DEFAULTS, vault)?;
+        let text = |k: &str| all.get("pen").and_then(|t| t.get(k)).and_then(|v| v.as_str()).map(str::to_string).ok_or(format!("[pen] {k} 要写文字"));
+        Ok(Self { brush: text("default_brush")?, color: text("default_color")? })
+    }
+
+    /// 白板的笔用的颜色：墨色写成 None（画笔自己的颜色）。
+    pub fn color(&self) -> Option<String> {
+        Some(self.color.clone()).filter(|c| c != "ink")
+    }
 }
 
 /// 标题自动链接 `[link]`（chat/links.rs 用）。
@@ -23,12 +68,23 @@ pub struct LinkSettings {
 }
 
 /// 字体设置 `[fonts]`（themes.rs 生成主题覆盖、surface 注册用户字体用）。
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct FontSettings {
     pub title: String,
     pub body: String,
     pub files: Vec<String>,
     pub size: f64,
+    /// 设置页列的字体：[族名, 名字]；第一项当"没选"。
+    pub choices: Vec<[String; 2]>,
+}
+
+/// 设置里的 `[[名, 显示名], ...]` 列表（设置页的选项）。
+fn pairs(v: Option<&toml::Value>, what: &str) -> Result<Vec<[String; 2]>, String> {
+    let bad = || format!("{what} 要写 [[名字, 显示名], ...]");
+    v.and_then(|v| v.as_array()).ok_or_else(bad)?.iter().map(|p| match p.as_array().map(|a| a.iter().map(|x| x.as_str()).collect::<Vec<_>>()).as_deref() {
+        Some([Some(a), Some(b)]) => Ok([a.to_string(), b.to_string()]),
+        _ => Err(bad()),
+    }).collect()
 }
 
 impl FontSettings {
@@ -39,7 +95,7 @@ impl FontSettings {
         let files = f.get("files").and_then(|v| v.as_array()).ok_or("[fonts] files 要写列表")?;
         let files = files.iter().map(|v| v.as_str().map(str::to_string).ok_or("[fonts] files 里要写文件名")).collect::<Result<_, _>>()?;
         let size = f.get("size").and_then(|v| v.as_float().or(v.as_integer().map(|i| i as f64))).filter(|s| *s > 0.0).ok_or("[fonts] size 要写大于 0 的数")?;
-        Ok(Self { title: text("title")?, body: text("body")?, files, size })
+        Ok(Self { title: text("title")?, body: text("body")?, files, size, choices: pairs(f.get("choices"), "[fonts] choices")? })
     }
 
     /// 读用户加的字体文件（`<知识库>/.kb/fonts/` 下）。读不了的跳过并写日志：文件是用户手放的，不能因为一个坏文件起不来。
@@ -80,6 +136,8 @@ pub struct Settings {
     pub link: LinkSettings,
     /// 画笔小纸里调过的（`[pen]`，pen.rs）。
     pub pen: crate::pen::Pen,
+    /// 设置页写的字体、桌面、画笔（读不懂时退回默认，不拖垮 AI 设置）。
+    pub look: Look,
 }
 
 impl Settings {
@@ -88,6 +146,6 @@ impl Settings {
         let all = kb_settings::load(LINK_DEFAULTS, vault)?;
         let get = |k: &str| all.get("link").and_then(|t| t.get(k)).and_then(|v| v.as_integer()).unwrap_or(1).max(1) as usize;
         let link = LinkSettings { min_chars: get("min_chars"), preview_lines: get("preview_lines") };
-        Ok(Self { ai: kb_ai::Settings::load(vault)?, link, pen: crate::pen::Pen::read(&all) })
+        Ok(Self { ai: kb_ai::Settings::load(vault)?, link, pen: crate::pen::Pen::read(&all), look: Look::load_or_default(vault) })
     }
 }

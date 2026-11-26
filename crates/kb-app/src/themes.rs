@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use kb_theme::Theme;
 use toml::{Table, Value};
 
-use crate::settings::FontSettings;
+use crate::settings::{FontSettings, Look};
 
 /// 磁盘上的 assets/：先找 exe 旁边的（便携版），没有再找编译时的仓库里的（开发时）。
 /// 默认值本来就编进了三个程序（include_str!），所以只有"磁盘上改了立即生效"这一层要找它；找不到就不加这一层。
@@ -62,6 +62,15 @@ impl Files {
         Ok(Table::from_iter([("tokens".to_string(), Value::Table(tokens))]).to_string())
     }
 
+    /// 设置页改了字体或桌面（命令线程写完 settings.toml 发回的那一份）：换上新值，返回要不要重新加载。
+    /// 用户字体文件只在开窗前装一次（kb_text::fonts::install），`files` 的变化下次启动才生效。
+    pub fn set_look(&mut self, look: &Look) -> bool {
+        let changed = self.style != look.style || self.fonts != look.fonts;
+        self.style.clone_from(&look.style);
+        self.fonts.clone_from(&look.fonts);
+        changed
+    }
+
     /// 重新加载：成功就换上（版本号加一），失败继续用旧的，错误写到日志（plan.md 5.5）。
     pub fn reload(&self, current: &mut Theme) {
         match self.load() {
@@ -80,7 +89,7 @@ mod tests {
     use super::*;
 
     fn fonts(title: &str, size: f64) -> FontSettings {
-        FontSettings { title: title.into(), body: String::new(), files: vec![], size }
+        FontSettings { title: title.into(), body: String::new(), files: vec![], size, choices: vec![] }
     }
 
     #[test]

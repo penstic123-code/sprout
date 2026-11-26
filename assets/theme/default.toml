@@ -2081,6 +2081,98 @@ fill    = "$inset"
 stroke  = { color = "$clear", width = 0 }
 opacity = 1
 scale   = 1
+# 设置页（kb-app settings_page/，ui-redesign.md「设置规矩」）：盖住白板露出来的那块，一列居中、左小节名右选项，不随窗口变宽。逻辑像素。
+# 摆放只在 settings_page/place.rs 一个函数里读这些数。控件只四种：样张块、分段、拨钮、"名字 …… 值"。
+# [ui.settings]：页底（桌面色）；size = [这一列宽, 一行高]，padding = 页顶和两边留的白，band = 页名那一行高；页名的字是 [ui.settings_title]。
+[ui.settings]
+size    = [760, 44]
+padding = "$s32"
+band    = 48
+fill    = "$desk"
+elev    = "flat"
+stroke  = { color = "$clear", width = 0 }
+# 页名。
+[ui.settings_title]
+title   = { size = "$t_read", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+# 小节：size = [左边小节名那一栏宽, 到右边选项的距离]，padding = 小节上沿留白，band = 下沿留白；节名的字是 [ui.settings_name]；节间的细线是 [ui.divider]。
+[ui.settings_section]
+size    = [120, 24]
+padding = "$s24"
+band    = 22
+# 节名。
+[ui.settings_name]
+title   = { size = "$t_sub", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+# "名字 …… 值"一行：padding = 控件之间、样张块到下一行的距离；值选项的触发器是 [ui.button]，宽取 size[0]；名字的字是 [ui.settings_label]。
+[ui.settings_row]
+size    = [196, 44]
+padding = "$s12"
+# 一行的名字。
+[ui.settings_label]
+title   = { size = "$t_body", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+# 值是一行字时（密钥"已存在本机"）。
+[ui.settings_value]
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+# 一排样张块上面的小字（标题 / 正文）：size[1] = 那一行高，padding = 上一排样张块到它的距离。
+[ui.settings_sub]
+size    = [0, 30]
+padding = "$s18"
+# 样张块上面的小字。
+[ui.settings_caption]
+title   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+# 样张块：平放 = 淡卡面底；当前 = 卡面 + e1，上浮 2。padding = 块内边距（块之间的距离取 [ui.settings_row] padding）；minor = 块底的名字。
+[ui.settings_tile]
+size    = [112, 84]
+radius  = "$r_m"
+padding = "$s10"
+fill    = "mix($face, $clear, 0.6)"
+elev    = "flat"
+stroke  = { color = "$clear", width = 0 }
+minor   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+[ui.settings_tile_selected]
+fill    = "$face"
+elev    = "card"
+lift    = 2
+# 字体块里的示范字：标题用大字、正文用正文字（字体换成那一项自己的）。
+[ui.settings_font_title]
+title   = { size = "$t_query", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_title", max_lines = 1 }
+opacity = 1
+scale   = 1
+[ui.settings_font_body]
+title   = { size = "$t_sub", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_title", max_lines = 1 }
+opacity = 1
+scale   = 1
+# 小桌面：每张取那一套桌面自己的颜色（设置页按 styles/ 各合一份主题读这三段）。desk：桌面；card：一张白卡；sticky：一张便签，padding = 离桌面边 / 卡和便签之间。
+[ui.settings_desk]
+size    = [92, 58]
+band    = 96   # 桌面那一排样张块的高（比字体块高，放得下小桌面和名字）
+radius  = "$r_s"
+fill    = "$desk"
+[ui.settings_desk_card]
+size    = [38, 34]
+radius  = "$r_s"
+padding = "$s12"
+fill    = "$paper"
+[ui.settings_desk_sticky]
+size    = [24, 34]
+radius  = "$r_s"
+padding = "$s6"
+fill    = "$sticky"
+# 画笔块里的样条框（用那支笔自己的配方画，同手绘工具条的小纸）。
+[ui.settings_stroke]
+size    = [96, 30]
+
 
 # 编辑页（沉浸，design/ui-redesign.md「编辑页规矩」，kb-scene page/）：打开时导航、对话栏、白板都退下，桌面上只剩一张纸。逻辑像素，不随白板缩放。
 # 纸宽 paper_w（窗口窄时两边至少 side），顶离窗口 paper_top，底出画面 past；版心在纸里留 pad = [左右, 上]；正文离纸底 fade[0] 开始淡、fade[1] 淡没。

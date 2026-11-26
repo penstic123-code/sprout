@@ -21,6 +21,8 @@ pub const CRUMBS: Layer = Layer(3);
 pub const TOOLBAR: Layer = Layer(4);
 /// 闪卡页（recall_page/）：和编辑页一样只盖白板露出来的那块（白板上的各层都在它下面），不和聊天面板、导航重叠。
 pub const RECALL: Layer = Layer(5);
+/// 设置页（settings_page/）：和闪卡页同一格（两者同时只开一个），只盖白板露出来的那块。
+pub const SETTINGS: Layer = RECALL;
 /// 沉浸编辑页（page_view.rs）：桌面盖住整窗，白板、闪卡页和它们的控件都在下面；开着时不画导航，聊天叫出来时在它上面一层。
 pub const PAGE: Layer = Layer(6);
 pub const CHAT: Layer = Layer(7);

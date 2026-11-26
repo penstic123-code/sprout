@@ -40,6 +40,7 @@ use crate::{
     recall_page::{self, Recall},
     search::Search,
     search_overlay,
+    settings_page::{self, SettingsPage},
     sketch::Sketcher,
     spotlight::{self, Here, Spotlight},
     tree_view::TreeView,
@@ -92,6 +93,8 @@ pub struct BoardPage {
     pub page: PageView,
     /// 闪卡首页（导航的"闪卡"，recall_page/）：开着时盖住白板露出来的那块，白板不收键盘。
     pub recall: Recall,
+    /// 设置页（导航的"设置"，settings_page/）：同闪卡页盖住白板露出来的那块，两者同时只开一个。
+    pub settings: SettingsPage,
 }
 
 impl BoardPage {
@@ -124,6 +127,7 @@ impl BoardPage {
             views: Views::default(),
             page: PageView::default(),
             recall: Recall::default(),
+            settings: SettingsPage::default(),
         }
     }
 
@@ -135,6 +139,13 @@ impl BoardPage {
     /// 树状图里每个实例画在哪（相机进出框按画出来的位置换坐标系，camera.rs）。
     pub fn shown(&self, here: Option<Id>) -> crate::camera::Shown<'_> {
         self.tree.view(here).map(|f| &f.at)
+    }
+
+    /// 命令线程发来的设置（开机、设置页改完）：设置页显示它，白板的笔换成默认笔和颜色。
+    fn look(&mut self, s: &crate::settings::Settings) {
+        self.settings.set_look(&s.look);
+        self.sketch.brush.clone_from(&s.look.pen.brush);
+        self.sketch.color = s.look.pen.color();
     }
 
     /// 白板露出来的那块（layers.rs `board_area`：导航条下面、聊天面板右边），屏幕物理像素。窗口建好之前是空的。
@@ -167,6 +178,8 @@ impl BoardPage {
                     self.recall.inside = None;
                 }
             }
+            // 设置页开着：白板的快捷键都不管（页上只有点按和密钥框）。
+            WindowEvent::KeyboardInput { .. } if self.settings.open => {}
             // 正在页上打字：键盘全归编辑页（egui 那一趟交给 page_keys.rs），白板的快捷键一个都不管。
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && !l.egui.ctx().egui_wants_keyboard_input() && !self.page.typing() => {
                 if event.logical_key == Key::Named(NamedKey::Escape) {
@@ -264,6 +277,7 @@ impl BoardPage {
             Reply::Opened { session, messages, sessions, ai, proposals, settings } => {
                 self.pane.links.set(&settings.link);
                 self.sketch.pen = settings.pen.clone();
+                self.look(&settings);
                 self.pane.opened(session, &messages, sessions, ai);
                 self.proposals = proposals;
             }
@@ -275,6 +289,7 @@ impl BoardPage {
             Reply::Proposals(list) => self.proposals = list,
             Reply::Turn { session, turn, canvas } => self.pane.started(session, turn, canvas),
             Reply::Ai(info) => self.pane.ai = info,
+            Reply::Look(settings) => self.look(&settings),
             Reply::Found(q, hits, chats) => self.search.found(q, hits, chats),
             Reply::Read(name, v) => self.recall.reply(name, &v),
             Reply::Canvas { region, rev, snap } => self.pane.previews.loaded(region, rev, snap),
@@ -310,17 +325,23 @@ impl Page for BoardPage {
         self.page.quit()
     }
 
-    /// 搜索叫出整窗搜索浮层，设置开 / 关聊天面板里的设置（各自的页面做出来后改成 `Opens::Page`）；＋ 开一张沉浸空白纸。
-    /// 切到白板页面（导航上别的行）收起闪卡页。
+    /// 搜索叫出整窗搜索浮层；闪卡、设置盖住白板露出来的那块（同时只开一个）；＋ 开一张沉浸空白纸。
+    /// 切到白板页面（导航上别的行）收起闪卡页和设置页。
     fn open(&mut self, what: Opens) -> bool {
         match what {
-            Opens::Page(_) => self.recall.close(),
-            Opens::Cards => self.recall.show(),
-            Opens::Search => self.search.show(),
-            Opens::Settings => {
-                self.pane.unfold();
-                self.pane.set_settings(!self.pane.settings);
+            Opens::Page(_) => {
+                self.recall.close();
+                self.settings.close();
             }
+            Opens::Cards => {
+                self.settings.close();
+                self.recall.show();
+            }
+            Opens::Settings => {
+                self.recall.close();
+                self.settings.show();
+            }
+            Opens::Search => self.search.show(),
             Opens::New => self.new_paper = true,
         }
         true
@@ -415,12 +436,15 @@ impl Page for BoardPage {
         // kb-ui 这一帧：从下往上摆。线上的按钮（按这一帧画出来的线放）、提议框的按钮、调色盘 → 手绘工具 → 面包屑、工具条、聊天栏。
         let (board, view, path) = (&l.stage.board, &l.stage.view, l.stage.camera.path());
         let tools = Tools { spot: &self.spot, tree_on: self.tree.on, can_focus };
+        let ai_info = self.pane.ai.clone();
         let Self { edges, props, paint, ink, sketch, pane, bar, crumbs, proposals, ui: st, page, .. } = self;
         let mut page_busy = false;
         let mut recall_busy = false;
         let recall = &mut self.recall;
         let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.as_secs() as i64);
         let recall_in = recall_page::In { theme, area, pointer, dpr, now, unix, rev: snap.rev };
+        let settings = &mut self.settings;
+        let settings_in = settings_page::In { theme, area, input: &input, dpr, ai: &ai_info };
         let root = l.surface.root.as_deref();
         let (Panels { fields, crumb_names }, mut out) = layers::run(&pass, st, cx.nav, |ui| {
             // 沉浸时白板上的按钮、手绘工具条都退下（桌面盖着，也不该再接指针）。
@@ -435,6 +459,9 @@ impl Page for BoardPage {
             if recall.open {
                 recall_busy = ui.layer(layers::RECALL, |ui| recall.frame(ui, &recall_in));
             }
+            if settings.open {
+                ui.layer(layers::SETTINGS, |ui| settings.frame(ui, &settings_in));
+            }
             layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, path, proposals, zen, |ui| {
                 page_busy = page.frame(ui, &page_view::In { theme, snap, win, input: &input, root, now, reduced, dpr });
             })
@@ -446,12 +473,13 @@ impl Page for BoardPage {
         for r in self.recall.take_requests() {
             cx.out.send(r);
         }
+        self.settings.handle(&out.events, theme, &self.pane.ai);
         cx.open = cx.nav.clicked(&out.events);
         let new_card = self.tool_intents(cx.out, &out.events, side, &l.stage.view, theme);
 
         let mut done = false;
         let mut send_key = false;
-        let (pane, search, editing, page, recall) = (&mut self.pane, &mut self.search, &mut self.editing, &mut self.page, &mut self.recall);
+        let (pane, search, editing, page, recall, settings) = (&mut self.pane, &mut self.search, &mut self.editing, &mut self.page, &mut self.recall, &mut self.settings);
         let mut typed = (false, None);
         let (egui, again) = l.egui.run(&l.window, |ctx| {
             typed = page.keys(ctx, dpr);
@@ -465,8 +493,12 @@ impl Page for BoardPage {
             if recall.open {
                 recall_page::search_field(ctx, recall, theme, dpr);
             }
+            settings.key_field(ctx, theme, dpr, pane.ai.key_tail.as_deref());
             search_overlay::field(ctx, search, theme, win, dpr);
         });
+        for r in self.settings.take_requests() {
+            cx.out.send(r);
+        }
         let mut list = frame.list;
         list.items.append(&mut out.list.items);
         l.surface.present(&list, egui);

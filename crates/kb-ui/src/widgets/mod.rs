@@ -20,4 +20,5 @@ mod scroll;
 mod segmented;
 mod slider;
 mod surface;
+mod tile;
 mod toggle;

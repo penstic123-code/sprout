@@ -1,7 +1,7 @@
 //! 聊天面板怎么摆（用 kb-ui 画）：浮在导航条下面、贴窗口左边的一块面板（layers.rs `chat_panel`）。顶上一行：会话名就是标题，
 //! 后面一枚小箭头（点了打开过去的对话，盖住消息和输入框），右边两枚小圆钮（选取、收起），中间状态标记；中间消息列表；
 //! 底下输入框（框由 kb-ui 画，字由 egui 打在框里）和发送 / 停止按钮，选取模式时换成操作条（已选 N 轮、做成白板、放进收集盒）；
-//! 设置开着时消息列表上面盖一块小面板。收起后只剩左下角一枚圆钮（layers.rs `chat_fab`，收集盒有待整理时角上一个黄点）。
+//! 收起后只剩左下角一枚圆钮（layers.rs `chat_fab`，收集盒有待整理时角上一个黄点）。
 //! 尺寸全取主题 [ui.chat*]、[ui.input]；这里只做摆放，点了什么由 mod.rs 处理。
 
 use kb_scene::draw::Rect;
@@ -19,11 +19,10 @@ pub fn id(name: &str) -> Id {
     Id::new(name).part("chat")
 }
 
-/// egui 输入框该放在哪（物理像素）：消息草稿、密钥。
+/// egui 输入框该放在哪（物理像素）：消息草稿。
 #[derive(Default)]
 pub struct Fields {
     pub draft: Option<Rect>,
-    pub key: Option<Rect>,
 }
 
 /// 画整个聊天面板。返回 egui 输入框的位置；面板占的地方登记进命中表（这些地方的鼠标不给白板）。
@@ -35,7 +34,7 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
     // 每条在不在选中的轮里（选取模式才有）。
     let pick: Option<Vec<bool>> = pane.picking.then(|| (0..pane.entries.len()).map(|i| pane.picked.contains(&pane.turn_of(i))).collect());
 
-    let ChatPane { entries, epoch, session, sessions, turn, draft, folded, settings, history, picking, picked, ai, status, measure, latest, links, draft_rows, inbox_waiting, .. } = pane;
+    let ChatPane { entries, epoch, session, sessions, turn, draft, folded, history, picking, picked, ai, status, measure, latest, links, draft_rows, inbox_waiting, .. } = pane;
     let busy = turn.is_some();
     let shell = ui.panel(id("side"), side, "chat", *folded, |ui, r| {
         let pad = chat.padding * d;
@@ -95,13 +94,8 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
             frame[1]
         };
 
-        // 中间：消息列表。设置开着时面板在上面，列表从面板下面开始（不叠着，下面的预览卡点不到）。
-        let mut list = [body[0], body[1], body[2], bottom_top - pad];
-        if *settings {
-            let (key, bottom) = settings_panel(ui, theme, list, d, ai);
-            fields.key = Some(key);
-            list[1] = bottom + pad;
-        }
+        // 中间：消息列表。
+        let list = [body[0], body[1], body[2], bottom_top - pad];
         // 角标：嵌入时的版本；改画最新版时写最新的版本号。
         let shown = |i: usize, rev: u64| if latest.contains(&i) { snap.rev } else { rev };
         let labels: Vec<String> = entries.iter().enumerate().map(|(i, e)| if let Entry::Canvas { rev, .. } = e { format!("第 {} 版", shown(i, *rev)) } else { String::new() }).collect();
@@ -171,49 +165,6 @@ fn status_mark(ai: &super::AiInfo, status: Option<&kb_ai::Status>) -> Option<Str
         _ => {}
     }
     ai.fake.then(|| "假模型".into())
-}
-
-/// 设置面板：一行密钥（框里是 egui 的密码输入，旁边存 / 清），两行模型（聊天、例行活，菜单），一行每日整理的时间（菜单）。返回密钥输入框的位置和面板下边。
-fn settings_panel(ui: &mut Ui, theme: &Theme, area: Rect, d: f32, ai: &super::AiInfo) -> (Rect, f32) {
-    let menu = theme.ui_style("menu", &[]);
-    let input = theme.ui_style("input", &[]);
-    let m = menu.padding * d * 2.0;
-    let row = input.size[1] * d;
-    let rect = [area[0], area[1], area[2], area[1] + 4.0 * row + 5.0 * m];
-    ui.surface(id("settings-panel"), rect, "menu");
-    let btn = ui.size("chat_tool_button");
-    let rows = layout::stack(rect, Stack { axis: Axis::Column, gap: m, padding: m }, &[Item::Fixed(row); 4]);
-
-    let cells = layout::stack(rows[0], Stack { axis: Axis::Row, gap: m / 2.0, padding: 0.0 }, &[Item::Grow(1.0), Item::Fixed(btn[0]), Item::Fixed(btn[0])]);
-    ui.surface(id("key-frame"), cells[0], "input");
-    let key = [cells[0][0] + input.padding * d, cells[0][1], cells[0][2] - input.padding * d, cells[0][3]];
-    let centered = |c: Rect| {
-        let y = (c[1] + c[3] - btn[1]) / 2.0;
-        [c[0], y, c[2], y + btn[1]]
-    };
-    ui.icon_button_as(id("key-save"), centered(cells[1]), Icon::Check, "chat_tool_button", Flags::default());
-    ui.icon_button_as(id("key-clear"), centered(cells[2]), Icon::Close, "chat_tool_button", Flags { selected: false, disabled: ai.key_tail.is_none() });
-
-    let h = ui.size("button")[1];
-    let shown: Vec<String> = ai.choices.iter().map(|c| format!("聊天 {c}")).collect();
-    let names: Vec<&str> = shown.iter().map(String::as_str).collect();
-    let current = ai.choices.iter().position(|c| *c == ai.model);
-    let y = (rows[1][1] + rows[1][3] - h) / 2.0;
-    ui.menu(id("model"), [rows[1][0], y, rows[1][2], y + h], &names, current, false);
-
-    let shown: Vec<String> = ai.choices.iter().map(|c| format!("例行 {c}")).collect();
-    let names: Vec<&str> = shown.iter().map(String::as_str).collect();
-    let current = ai.choices.iter().position(|c| *c == ai.routine);
-    let y = (rows[2][1] + rows[2][3] - h) / 2.0;
-    ui.menu(id("routine-model"), [rows[2][0], y, rows[2][2], y + h], &names, current, false);
-
-    let times = crate::ai::organize_choices(&ai.organize);
-    let shown: Vec<String> = times.iter().map(|t| if t.is_empty() { "整理 关闭".to_string() } else { format!("整理 {t}") }).collect();
-    let names: Vec<&str> = shown.iter().map(String::as_str).collect();
-    let current = times.iter().position(|t| *t == ai.organize);
-    let y = (rows[3][1] + rows[3][3] - h) / 2.0;
-    ui.menu(id("organize"), [rows[3][0], y, rows[3][2], y + h], &names, current, false);
-    (key, rect[3])
 }
 
 /// 过去的对话：盖住 area（消息和输入框的地方）。顶上一颗"新对话"，下面会话列表，新的在上，当前打开的高亮（列表自己滚）。

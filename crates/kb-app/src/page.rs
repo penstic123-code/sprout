@@ -72,7 +72,7 @@ pub enum Opens {
     Page(usize),
     /// 白板页面里的搜索框：抓住键盘（Ctrl+F 做的事）。
     Search,
-    /// 聊天面板里的设置面板：展开聊天面板并打开它，再点收起。
+    /// 设置页：盖在白板露出来的那块上（同闪卡页），聊天面板留着。
     Settings,
     /// 新建一张空纸（＋、Ctrl+Alt+N）：建一张不摆上白板的草稿（就在收集盒里），沉浸打开它。
     New,
@@ -81,9 +81,9 @@ pub enum Opens {
 }
 
 impl Opens {
-    /// 去一个地方（页面，或盖在白板上的闪卡页）：导航上亮这一行。搜索、设置、＋只是动作，不换亮的那一行。
+    /// 去一个地方（页面，或盖在白板上的闪卡页、设置页）：导航上亮这一行。搜索、＋只是动作，不换亮的那一行。
     pub fn is_place(self) -> bool {
-        matches!(self, Opens::Page(_) | Opens::Cards)
+        matches!(self, Opens::Page(_) | Opens::Cards | Opens::Settings)
     }
 }
 

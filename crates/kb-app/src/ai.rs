@@ -156,6 +156,17 @@ impl Ai {
         self.info()
     }
 
+    /// 设置页的一项写进知识库的 settings.toml 后重读；字体、桌面、画笔不碰 AI，不用重建聊天。读不了时手里那份不变。
+    pub fn set_look(&mut self, path: &[&str], value: toml::Value) -> Arc<AppSettings> {
+        if let Err(e) = kb_settings::set(&self.vault, path, value) {
+            eprintln!("存不了设置 {}：{e}", path.join("."));
+        }
+        if let Err(e) = self.reload() {
+            self.info.error = Some(e);
+        }
+        self.settings()
+    }
+
     pub fn say(&mut self, session: Option<Id>, canvas: Option<Id>, text: String) -> Result<(Session, TurnHandle), String> {
         let chat = self.chat.clone().ok_or_else(|| self.info.error.clone().unwrap_or_default())?;
         let session = match session {

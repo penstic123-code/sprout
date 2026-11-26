@@ -20,7 +20,7 @@ use kb_theme::Theme;
 use kb_ui::{Event, Output, Ui};
 
 pub use crate::ai::AiInfo;
-use crate::{ai, measure::Measure, ops::Request};
+use crate::{measure::Measure, ops::Request};
 pub use model::Entry;
 pub use view::Fields;
 
@@ -41,9 +41,7 @@ pub struct ChatPane {
     /// 这样同一会话里不会两轮同时写消息，撤销历史也按先后记。
     pub waiting: Option<Request>,
     pub draft: String,
-    pub key_draft: String,
     pub folded: bool,
-    pub settings: bool,
     /// 会话列表（从旧到新）和它的面板开没开。
     pub sessions: Vec<Session>,
     pub history: bool,
@@ -105,20 +103,14 @@ impl ChatPane {
         Request::Open(Some(s))
     }
 
-    /// keep 命令的参数：选中的几轮（每轮开头的条目下标）各一问一答，去向 to。
-    pub fn keep_args(&self, to: Keep, starts: &[usize]) -> serde_json::Value {
-        serde_json::json!({ "to": to.word(), "turns": model::turns(&self.entries, starts) })
-    }
-
-    /// 展开聊天面板（导航的"设置"也用）。
+    /// 展开聊天面板（搜索浮层里点了一个会话时用）。
     pub fn unfold(&mut self) {
         self.folded = false;
     }
 
-    /// 设置面板和会话列表同一时刻只开一个。
-    pub fn set_settings(&mut self, on: bool) {
-        self.settings = on;
-        self.history &= !on;
+    /// keep 命令的参数：选中的几轮（每轮开头的条目下标）各一问一答，去向 to。
+    pub fn keep_args(&self, to: Keep, starts: &[usize]) -> serde_json::Value {
+        serde_json::json!({ "to": to.word(), "turns": model::turns(&self.entries, starts) })
     }
 
     /// 第 i 条属于哪一轮：它前面（含它）最近的一句用户的话；开头没有用户的话的条目算第 0 轮。
@@ -126,19 +118,17 @@ impl ChatPane {
         self.entries[..=i].iter().rposition(|e| matches!(e, Entry::User(_))).unwrap_or(0)
     }
 
-    /// 开 / 关选取模式；关的时候清掉选中的，开的时候收起过去的对话和设置。
+    /// 开 / 关选取模式；关的时候清掉选中的，开的时候收起过去的对话。
     fn set_picking(&mut self, on: bool) {
         self.picking = on;
         self.picked.clear();
         if on {
             self.history = false;
-            self.settings = false;
         }
     }
 
     pub fn set_history(&mut self, on: bool) {
         self.history = on;
-        self.settings &= !on;
         if on {
             self.set_picking(false);
         }
@@ -253,9 +243,6 @@ impl ChatPane {
         if let Some(r) = f.draft {
             (send, self.draft_rows) = input::draft(ctx, &mut self.draft, r, theme, dpr, focus);
         }
-        if let Some(r) = f.key {
-            input::key(ctx, &mut self.key_draft, r, theme, dpr, self.ai.key_tail.as_deref());
-        }
         send
     }
 
@@ -293,10 +280,6 @@ impl ChatPane {
                 self.set_picking(false);
             } else if is(e, "history") {
                 self.set_history(!self.history);
-            } else if is(e, "key-save") && !self.key_draft.trim().is_empty() {
-                todo.push(Intent::Send(Request::SetKey(std::mem::take(&mut self.key_draft))));
-            } else if is(e, "key-clear") {
-                todo.push(Intent::Send(Request::ClearKey));
             } else if let Event::Picked(id, i) = *e {
                 if id == view::id("list").part("link") {
                     self.links.open(i as u32, link_at);
@@ -309,15 +292,6 @@ impl ChatPane {
                     self.links.close();
                 } else if id == view::id("link-preview").part("title") {
                     todo.extend(self.links.close().map(Intent::Jump));
-                } else if id == view::id("model") || id == view::id("routine-model") {
-                    let task = if id == view::id("model") { kb_ai::Task::Chat } else { kb_ai::Task::Routine };
-                    if let Some(m) = self.ai.choices.get(i) {
-                        todo.push(Intent::Send(Request::SetModel(task, m.clone())));
-                    }
-                } else if id == view::id("organize") {
-                    if let Some(t) = ai::organize_choices(&self.ai.organize).get(i) {
-                        todo.push(Intent::Send(Request::SetOrganize(t.clone())));
-                    }
                 } else if id == view::id("sessions") {
                     // 列表是新的在上；点一个就打开它，面板收起。
                     if let Some(s) = self.sessions.iter().rev().nth(i).map(|s| s.id) {

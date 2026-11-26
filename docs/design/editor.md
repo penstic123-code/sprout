@@ -15,7 +15,7 @@
 
 - 导航是顶部胶囊条（主页 / 白板 / 日程 / 闪卡 / 阅读 / 收集盒）加右上四枚平放圆钮（搜索、＋、设置、我），样子见 [ui-redesign.md](ui-redesign.md)「导航和对话栏」。没有"会话"入口（对话栏自己就是）。自建页面从主页最下面一行"我的页面"进，导航不加项（主人 2026-11-26）。
 - 一个入口 = 页面表里一行（名字、图标、打开什么）+ 一个页面文件（[extending.md](extending.md)"页面"一行）。页面表只有一份，在 kb-app `page.rs` 的 `rows()`；画法是 kb-ui `navbar.rs`，摆放是 kb-app `layers.rs` 的 `nav_strip`。
-- 现在只有白板一个页面：主页、日程、闪卡、阅读、收集盒、"我"先都打开白板（亮的是点的那一项），各自的页面做出来时把那一行改成 `Opens::Page`；搜索叫出整窗搜索浮层（S4 已做，见 restyle-v3.md 1.13），设置开 / 关聊天面板里的设置，＋ 开一张沉浸空白纸（见「编辑页」）。
+- 现在只有白板一个页面：主页、日程、闪卡、阅读、收集盒、"我"先都打开白板（亮的是点的那一项），各自的页面做出来时把那一行改成 `Opens::Page`；搜索叫出整窗搜索浮层（S4 已做，见 restyle-v3.md 1.13），设置打开设置页（S5 已做，见下面「设置页」），＋ 开一张沉浸空白纸（见「编辑页」）。
 - 打开程序先看哪一页由 `page.rs` 的 `START` 定：主人定先看主页，主页页面做出来后把它从"白板"改成"主页"。
 - 聊天栏是浮动面板，可收起到左下一枚圆钮，样子见 [ui-redesign.md](ui-redesign.md)「导航和对话栏」，摆放是 `layers.rs` 的 `chat_panel` / `chat_fab`。
 
@@ -104,17 +104,17 @@
 
 ## 设置页
 
-一个普通页面（侧边栏最下面），样子见 [ui-redesign.md](ui-redesign.md)「设置规矩」。现在聊天栏里的设置面板挪到这里，旧入口删掉，只留一处。
+导航右上的设置打开，盖住白板露出来的那块（同闪卡页，聊天面板留着），样子见 [ui-redesign.md](ui-redesign.md)「设置规矩」，落地见 [restyle-v3.md](restyle-v3.md) 1.16。聊天栏里原来的设置面板已删，只留这一处。
 
 | 小节 | 内容 | 存在哪 |
 |---|---|---|
-| 字体 | 霞鹜文楷 400 / 500 两档，字号小 / 中 / 大三档 | `settings.toml` 的 `[fonts]`（接法见 [restyle-build.md](restyle-build.md) 第 5 节） |
+| 字体 | 标题、正文各一排字体块（`[fonts] choices` 列的几种），字号小 / 中 / 大三档 | `settings.toml` 的 `[fonts]`（接法见 [restyle-build.md](restyle-build.md) 第 5 节） |
 | 外观 | 三张小桌面（暖白 / 冷灰 / 深色）+ 便签色 | `settings.toml` 的 `[look] style`（`warm` / `cool` / `dark`，选哪份 `assets/theme/styles/*.toml`，V4 出的三份） |
-| 画笔 | 画笔样条、墨色点；没有手写笔时按住哪个键画 | 默认画笔、颜色和按键写 `settings.toml` |
+| 画笔 | 画笔样条、墨色点；没有手写笔时按住哪个键画（未做） | `settings.toml` 的 `[pen] default_brush`、`default_color`（默认值 `assets/pen/defaults.toml`；白板开机取它） |
 | AI | 聊天用哪个模型（`task.chat.model`）、例行活用哪个模型（`task.routine.model`；分法见 [tokens.md](tokens.md) 第 5 节，`hard` 只在文件里改）、每日整理时间、聊天里建卡时当场连线（开关）、密钥（"已存在本机 · 更换"，密钥在 Windows 凭据管理器） | 知识库 `settings.toml`（kb-settings，[chat-ai.md](chat-ai.md)） |
 | 备份与同步、导出 | 见 [ui-redesign.md](ui-redesign.md)「设置规矩」「导入导出规矩」；数据设计见 [sync.md](sync.md) | 同上 |
 
-- 改了立即生效，没有"保存"按钮。设置页**只写 `settings.toml`**（经命令线程持有的那一份设置，[ownership.md](../ownership.md)「设置」），程序不写任何主题文件：字体、风格这几项由 kb-app `themes.rs` 从设置生成一层小覆盖，插在风格层和用户 `theme.toml` 之间（[restyle-build.md](restyle-build.md) 第 5 节同一层），设置变了重新合并、主题版本加一。
+- 改了立即生效，没有"保存"按钮。设置页**只写 `settings.toml`**（发 `Request::SetLook` 给命令线程，它写完重读、回 `Reply::Look`；经命令线程持有的那一份设置，[ownership.md](../ownership.md)「设置」），程序不写任何主题文件：字体、风格这几项由 kb-app `themes.rs` 从设置生成一层小覆盖，插在风格层和用户 `theme.toml` 之间（[restyle-build.md](restyle-build.md) 第 5 节同一层），设置变了重新合并、主题版本加一。
 
 ## 画笔种类和颜色
 
