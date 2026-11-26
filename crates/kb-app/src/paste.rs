@@ -1,7 +1,7 @@
 //! 粘贴（Ctrl+V）读剪贴板：在命令线程上调（读剪贴板、编 PNG、复制文件都可能慢，不卡界面）。
 //! 剪贴板里是文件列表就交出其中的图片、音视频；是图片数据就编成 PNG，经 `Store::import_file` 放进 files/，
 //! 名字 `粘贴 <日期 时分>.png`（design/canvas-objects.md「数据」）。交出的是磁盘上的路径，之后和拖进来的文件走同一条路
-//! （界面量尺寸、发 attach；attach 再导入同一份时按内容哈希复用，不会多一份）。
+//! （界面量尺寸、发 attach；attach 再导入同名同内容的文件时复用那份，不会多一份）。
 
 use std::{io::Cursor, path::{Path, PathBuf}};
 
