@@ -32,7 +32,7 @@ pub struct Job {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
-    /// 做完了 done 个单元（卡或主题卡），一共 total 个。开始时报一次 0。
+    /// 做完了 done 个单元（一张卡，主题卡跟着它的成员），一共 total 个。开始时报一次 0。
     Progress { done: usize, total: usize },
     /// `spawn` 起的线程跑完了（`run` 直接返回结果，不发这个）。
     Finished(Result<Report, String>),
@@ -69,7 +69,7 @@ impl Cancel {
 pub fn run(job: &Job, submit: &mut dyn Submit, cancel: &Cancel, on: &mut dyn FnMut(Event)) -> Result<Report, String> {
     let snap = job.store.snapshot();
     let mut shared = Shared::new(&snap, &job.vault);
-    let mut pipes = job.sources.iter().map(|s| Pipeline::new(s, job.status, &snap, &mut shared)).collect::<Result<Vec<_>, _>>()?;
+    let mut pipes = job.sources.iter().map(|s| Pipeline::new(s, job.status, &snap, &mut shared, None)).collect::<Result<Vec<_>, _>>()?;
     let total: usize = pipes.iter().map(|p| p.units().len()).sum();
     let chunk = job.settings.chunk.max(1);
     let mut report = Report::default();
@@ -87,10 +87,10 @@ pub fn run(job: &Job, submit: &mut dyn Submit, cancel: &Cancel, on: &mut dyn FnM
                 let s = p.steps(u, &*job.store);
                 if s.is_empty() {
                     report.skipped += 1;
-                } else {
-                    report.created += 1;
-                    steps.extend(s);
                 }
+                // 只数真正新建的卡（含这一批里新建的主题卡）；只补连线的不算。
+                report.created += s.iter().filter(|x| x["name"] == "create").count();
+                steps.extend(s);
             }
             if !steps.is_empty() {
                 match submit.batch(json!({ "commands": steps }), None) {

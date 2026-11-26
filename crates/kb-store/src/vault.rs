@@ -29,6 +29,8 @@ enum Job {
     Vectors(String, Vec<BlockVec>, Vec<(Id, u32)>, mpsc::Sender<Res<()>>),
     Usage(Usage, mpsc::Sender<Res<()>>),
     ShortIds(Vec<Id>, mpsc::Sender<Res<Vec<u32>>>),
+    /// 名字簿里每篇笔记的文件名：只有写入线程拿得到。
+    FileStems(mpsc::Sender<HashMap<Id, String>>),
     Reading(Id, String, mpsc::Sender<Res<()>>),
     /// 取出的文字：不回信（Store::put_extract 不等落盘），出错只记一句，下次打开时补取。
     Extract(u64, Vec<kb_domain::extract::Page>),
@@ -93,6 +95,9 @@ impl Vault {
                     }
                     Ok(Job::ShortIds(ids, reply)) => {
                         let _ = reply.send(core.short_ids(&ids));
+                    }
+                    Ok(Job::FileStems(reply)) => {
+                        let _ = reply.send(core.file_stems());
                     }
                     Ok(Job::Reading(book, position, reply)) => {
                         let _ = reply.send(core.set_reading(book, &position));
@@ -224,6 +229,13 @@ impl Store for Vault {
             f(&self.files.join(&name));
         }
         Ok(name)
+    }
+
+    fn file_stems(&self) -> Res<HashMap<Id, String>> {
+        let (tx, rx) = mpsc::channel();
+        let gone = || StoreError::Failed("写入线程已退出".into());
+        self.jobs.send(Job::FileStems(tx)).map_err(|_| gone())?;
+        rx.recv().map_err(|_| gone())
     }
 
     /// 先读：多数调用里的 id 早有号了，不用排进写入线程。

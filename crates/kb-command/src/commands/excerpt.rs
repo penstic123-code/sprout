@@ -1,10 +1,9 @@
 //! 命令 excerpt：摘一段书里的字或一块区域，建成一张草稿卡（design/reading.md 第 3 节）。
 //! 一次改动：建卡 + `excerpt_of` 关系指向书卡 + 出处字段 `excerpt_at`，给了 pos 就同时摆上白板，不给进收集盒。
-//! 框选的截图先经 `Store::import_file` 以新卡 id 命名写进 files/，再出改动；撤销不删文件（原始材料不删）。
+//! 框选的截图由调用方先经 `Store::import_file` 放进 files/（命令只收 files/ 里的文件名，不碰任意路径，也不在规划时写文件），
+//! 所以和别的写命令一样能进 batch、能被预览；撤销不删文件（原始材料不删）。
 
-use std::path::Path;
-
-use kb_domain::{excerpt, media, Change, Excerpt, Import, Node, Note, Relation, RelationKind, Status};
+use kb_domain::{excerpt, media::{self, Media}, Change, Excerpt, Node, Note, Relation, RelationKind, Status};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -50,7 +49,7 @@ impl Command for ExcerptCmd {
                 ("rects", array("PDF 的矩形 [x, y, w, h]（页面坐标，点）", array("一个矩形", number("数值")))),
                 ("quote", string("选中文字和前后一小段，书换版本时用来找回位置")),
                 ("text", string("摘下的原文；和 image 二选一")),
-                ("image", string("框选截图（png）的完整路径；和 text 二选一")),
+                ("image", string("框选截图在 files/ 里的文件名（调用方先放好）；和 text 二选一")),
                 ("pos", pair("中心位置 [x, y]；不写就只建卡、进收集盒")),
                 ("region", id("区域 id 或名字，默认 main")),
                 ("parent", id("放进哪个框（框的实例 id），pos 是框里的局部坐标")),
@@ -68,11 +67,11 @@ impl Command for ExcerptCmd {
         let id = new_id();
         let body = match (&a.text, &a.image) {
             (Some(t), None) if !t.trim().is_empty() => t.trim().lines().map(|l| format!("> {l}")).collect::<Vec<_>>().join("\n") + "\n",
-            (None, Some(path)) => {
-                let data = std::fs::read(path).map_err(|e| format!("读不了截图：{e}"))?;
-                let ext = Path::new(path).extension().map_or("png".into(), |e| e.to_string_lossy().to_ascii_lowercase());
-                let name = cx.store.import_file(Import::Bytes { name: &format!("{id}.{ext}"), data: &data }).map_err(|e| e.to_string())?;
-                media::line(&name, "") + "\n"
+            (None, Some(name)) => {
+                if name.contains(['/', '\\']) || Media::of(name) != Some(Media::Image) {
+                    return Err("image 是 files/ 里的图片文件名".into());
+                }
+                media::line(name, "") + "\n"
             }
             _ => return Err("text 和 image 要给一个、且只给一个".into()),
         };

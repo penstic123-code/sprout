@@ -15,10 +15,8 @@ use crate::{command::Cx, notes::node_id};
 /// 参数里的卡包（id 或名字）。
 pub fn deck_id(snap: &Snapshot, s: &str) -> Result<Id, String> {
     let id = node_id(snap, s)?;
-    if snap.nodes[&id].kind != deck::KIND {
-        return Err(format!("不是卡包：{s}"));
-    }
-    Ok(id)
+    // 退场（已合并）的卡包不认：认了，卡会悄悄落回收集盒。
+    Decks::read(snap).get(id).map(|_| id).ok_or_else(|| format!("不是卡包：{s}"))
 }
 
 /// 参数里的闪卡（含待收卡），和它的标记。

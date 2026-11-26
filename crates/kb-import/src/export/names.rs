@@ -1,30 +1,31 @@
 //! 导出后每张卡的文件名，和按它改写双链（design/export.md 第 3 节）。
-//! 文件名按存储同一条规则：`file_stem(标题)`，重名按 id 先后依次加 ` 2`、` 3`（不分大小写）。对全库算一次，和这次导哪些卡无关，
-//! 所以只导一部分时双链也指得对。
+//! 文件名就是库里真实的文件名（`Store::file_stems`）：谁先写下谁占 `名.md`，不是按 id 重排，所以按旧 id 导入的同名卡导出后双链也指得对；
+//! 解析规则同存储（`link::resolve`）。对全库算一次，和这次导哪些卡无关，所以只导一部分时双链也指得对。
 
 use std::collections::{HashMap, HashSet};
 
-use kb_domain::{link, note::file_stem, Id, Snapshot};
+use kb_domain::{link, Id, Snapshot};
 
 pub struct Names {
     file: HashMap<Id, String>,
-    /// 小写的文件名 → 卡（本库的双链先按文件名解析）。
+    /// 文件名 → 卡（本库的双链先按文件名解析，大小写照存储：区分）。
     by_file: HashMap<String, Id>,
     /// 标题 → 这个标题的卡（文件名没对上时按唯一标题解析）。
     by_title: HashMap<String, Vec<Id>>,
 }
 
 impl Names {
-    pub fn new(snap: &Snapshot) -> Names {
-        let mut live: Vec<_> = snap.nodes.values().filter(|n| !n.status.retired()).collect();
-        live.sort_by_key(|n| n.id);
-        let mut taken = HashSet::new();
+    /// `stems`：库里每篇笔记真实的文件名；已合并、已取代的卡不导。
+    pub fn new(snap: &Snapshot, stems: HashMap<Id, String>) -> Names {
         let mut names = Names { file: HashMap::new(), by_file: HashMap::new(), by_title: HashMap::new() };
-        for n in live {
-            let f = claim(&mut taken, &file_stem(&n.title));
-            names.by_file.insert(f.to_lowercase(), n.id);
-            names.file.insert(n.id, f);
+        for n in snap.nodes.values() {
             names.by_title.entry(n.title.clone()).or_default().push(n.id);
+        }
+        for (id, f) in stems {
+            names.by_file.insert(f.clone(), id);
+            if snap.nodes.get(&id).is_some_and(|n| !n.status.retired()) {
+                names.file.insert(id, f);
+            }
         }
         names
     }
@@ -36,10 +37,7 @@ impl Names {
 
     /// 本库的解析规则：文件名 → 唯一标题 → 不解析。
     fn resolve(&self, target: &str) -> Option<Id> {
-        self.by_file.get(&target.to_lowercase()).copied().or_else(|| match self.by_title.get(target)?.as_slice() {
-            [one] => Some(*one),
-            _ => None,
-        })
+        link::resolve(self.by_file.get(target).copied(), self.by_title.get(target).map_or(&[], Vec::as_slice))
     }
 
     /// 正文里解析得到、且导出后的文件名和写的不一样的双链，只改目标那一段（`#小节`、`|别名` 不动）；其余原样。

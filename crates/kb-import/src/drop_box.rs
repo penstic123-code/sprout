@@ -13,7 +13,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use kb_domain::{fnv64_bytes, Status, Store};
+use kb_domain::{fnv64_bytes, Snapshot, Status, Store};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use serde_json::json;
 
@@ -87,8 +87,12 @@ pub fn watch(store: Arc<dyn Store>, vault: &Path, settings: &Settings, submit: i
 }
 
 /// 收一遍所有投递口；有文件还太新（可能没写完）就返回 true，过一会儿再来。
+/// 一轮扫描共用的：快照和判重索引。收下一个文件写进了库才作废（下一个文件的判重要看得到它）。
+type Round = Option<(Arc<Snapshot>, Shared)>;
+
 fn sweep(store: &dyn Store, vault: &Path, dirs: &[PathBuf], submit: &mut dyn Submit) -> bool {
     let mut again = false;
+    let mut round: Round = None;
     for d in dirs {
         let Ok(items) = fs::read_dir(d) else { continue };
         for item in items.flatten() {
@@ -102,7 +106,7 @@ fn sweep(store: &dyn Store, vault: &Path, dirs: &[PathBuf], submit: &mut dyn Sub
                 again = true;
                 continue;
             }
-            if let Err(e) = take(store, vault, &path, &name, submit) {
+            if let Err(e) = take(store, vault, &path, &name, submit, &mut round) {
                 eprintln!("投递口收不了 {name}：{e}");
             }
         }
@@ -110,15 +114,21 @@ fn sweep(store: &dyn Store, vault: &Path, dirs: &[PathBuf], submit: &mut dyn Sub
     again
 }
 
-/// 一个文件：建成草稿卡（同一条管线），写成了再删掉投递口里的那份。
-fn take(store: &dyn Store, vault: &Path, path: &Path, name: &str, submit: &mut dyn Submit) -> Result<(), String> {
+/// 一个文件：建成草稿卡（同一条管线），写成了再删掉投递口里的那份。读进来的字节算操作 id，也交给管线用，不读第二遍。
+fn take(store: &dyn Store, vault: &Path, path: &Path, name: &str, submit: &mut dyn Submit, round: &mut Round) -> Result<(), String> {
     let data = fs::read(path).map_err(|e| e.to_string())?;
     let op = format!("drop-{:016x}", fnv64_bytes(&[name.as_bytes(), &[0], &data].concat()));
-    let snap = store.snapshot();
-    let mut pipe = Pipeline::new(path, Status::Draft, &snap, &mut Shared::new(&snap, vault))?;
+    let (snap, shared) = round.get_or_insert_with(|| {
+        let snap = store.snapshot();
+        let shared = Shared::new(&snap, vault);
+        (snap, shared)
+    });
+    let mut pipe = Pipeline::new(path, Status::Draft, snap, shared, Some(data))?;
     let steps: Vec<_> = pipe.units().to_vec().into_iter().flat_map(|u| pipe.steps(u, store)).collect();
     if !steps.is_empty() {
-        submit.batch(json!({ "commands": steps }), Some(op))?;
+        let done = submit.batch(json!({ "commands": steps }), Some(op));
+        *round = None; // 成败都作废：写进去了要看得到新卡，没写成预定的名字和 id 也不能留着
+        done?;
     }
     fs::remove_file(path).map_err(|e| e.to_string())
 }

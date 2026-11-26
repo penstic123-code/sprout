@@ -63,7 +63,7 @@ excerpt_at: {"page":12,"rects":[[72.0,410.5,380.2,14.0]],"quote":"原文前后�
 - PDF 的 `rects` 用页面自己的坐标（点，PDF 用户空间），和缩放、渲染分辨率无关。
 - EPUB 用标准 CFI（转块时记下元素路径，偶数下标规则照 CFI 规范），别的阅读器也认。
 - `quote`（选中文字和前后一小段）是兜底：书换了版本、CFI 解不开时按原文找回位置（W3C Web Annotation 的 TextQuoteSelector 同一个思路）。
-- 摘录走命令层：新命令 `excerpt { book, page | cfi, rects?, quote?, text | image, pos? }`，一次改动（建卡 + 关系 + 可选的放到白板），一次撤销；`at` 日期由命令盖。`image` 是截图文件的路径：命令先经 `Store::import_file` 以新卡 id 命名写进 `files/` 再出改动（撤销后成孤儿文件，留给备份清理，不影响数据）。卡标题是"书名 p.页码"（EPUB 只有书名）。
+- 摘录走命令层：新命令 `excerpt { book, page | cfi, rects?, quote?, text | image, pos? }`，一次改动（建卡 + 关系 + 可选的放到白板），一次撤销；`at` 日期由命令盖。`image` 是截图在 `files/` 里的文件名：调用方先经 `Store::import_file` 放好，命令只校验是图片文件名（不收路径，规划时不写文件，所以能进 batch、能预览；撤销后文件留着，不影响数据）。卡标题是"书名 p.页码"（EPUB 只有书名）。
 - 书卡被多张摘录指着，按 [space.md](space.md) 规则 1 自然成为一个枢纽：一本书的摘录收在书卡下面。
 
 ## 4. 回跳

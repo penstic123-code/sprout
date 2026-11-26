@@ -56,8 +56,8 @@
 
 - 收集盒页右上角一个"导入"按钮（选文件或文件夹）；把文件或文件夹拖到窗口上（winit `DroppedFile`）。
 - 命令行 `kb <库> import <路径>`（kb-cli 子命令），同一个函数。
-- **外部来源写进收集盒**：投递口是几个文件夹：知识库里的 `inbox/`，加设置 `[import] drop_dirs` 里列的（P18 手机收件就是把同步盘中转文件夹的 `inbox/` 列进来，[sync.md](sync.md) 第 3 节）。任何东西（`.md`、`.txt`、图片、PDF）出现在那里，就被同一条管线导入，然后移走（Markdown、文本变成 `notes/` 里的卡，图片和 PDF 移进 `files/`）。监听投递口归 kb-import 自己（一个 `notify` 监听加启动时扫一遍），kb-store 的监听仍只管 `notes/`。一个投递文件的 `operation_id` 由文件名和内容哈希算出：崩溃在"建好卡、还没移走"之间，或两台电脑都看到同一个文件，再收一遍时 id 相同，直接去重。做法（kb-import `drop_box.rs`）：每个文件一个 batch，操作 id 经 `Ctx::op` 交给命令层；写成了才删投递口里的那份；修改时间不到 0.5 秒的（可能没写完）等下一轮；不认识的文件留在原处不动。
-- 导入不是工具命令：它读写库外的文件、复制附件，不是对快照的一组 `Change`。它在新 crate `kb-import` 里，建卡这一步才调命令层。建卡只用已有的命令：`create`（可带 `id`、`aliases`、原样的属性行 `props`）、`attach`（可带 `id`、`status`）、`connect`（主题卡的成员），拼成 `batch` 交给调用方的 `Submit`（界面接命令线程，命令行接 `Engine::exec`）；kb-import 只依赖 kb-domain、kb-settings。
+- **外部来源写进收集盒**：投递口是几个文件夹：知识库里的 `inbox/`，加设置 `[import] drop_dirs` 里列的（P18 手机收件就是把同步盘中转文件夹的 `inbox/` 列进来，[sync.md](sync.md) 第 3 节）。任何东西（`.md`、`.txt`、图片、PDF）出现在那里，就被同一条管线导入，然后移走（Markdown、文本变成 `notes/` 里的卡，图片和 PDF 移进 `files/`）。监听投递口归 kb-import 自己（一个 `notify` 监听加启动时扫一遍），kb-store 的监听仍只管 `notes/`。一个投递文件的 `operation_id` 由文件名和内容哈希算出：崩溃在"建好卡、还没移走"之间，或两台电脑都看到同一个文件，再收一遍时 id 相同，直接去重。做法（kb-import `drop_box.rs`）：每个文件一个 batch，操作 id 经 `Ctx::op` 交给命令层；文件只读一遍（算操作 id 的字节也拿去读文字、复制附件），一轮扫描共用一份快照和判重索引（收下一个文件写进了库才重建）；写成了才删投递口里的那份；修改时间不到 0.5 秒的（可能没写完）等下一轮；不认识的文件留在原处不动。
+- 导入不是工具命令：它读写库外的文件、复制附件，不是对快照的一组 `Change`。它在新 crate `kb-import` 里，建卡这一步才调命令层。建卡只用已有的命令：`create`（可带 `id`、`kind`、`aliases`、原样的属性行 `props`；照片 / 录音 / 视频卡也是它，附件由导入线程先经 `Store::import_file` 放进 `files/`，命令线程上不复制大文件）、`connect`（主题卡的成员）。主题卡不是单独的一步：成员那一步带着"主题卡还没交就先建、再连成员"（上级文件夹的主题卡更先），所以每批里的成员都连着它们的主题卡，中途取消文件夹结构也是全的；`created` 只数真正新建的卡，拼成 `batch` 交给调用方的 `Submit`（界面接命令线程，命令行接 `Engine::exec`）；kb-import 只依赖 kb-domain、kb-settings。
 
 ### 5.2 文件放哪
 
@@ -71,7 +71,7 @@
 |---|---|---|
 | Markdown 文件（库外） | 一个文件一张；标题 = 文件名；frontmatter 照收（规则同下） | confirmed |
 | Obsidian 库 | 同上，加下表的映射 | confirmed |
-| 单张图片、音频、视频 | 就是不带位置的 `attach`（[canvas-objects.md](canvas-objects.md)）：`kind: photo` / `audio` / `video`，正文一行指向 `../files/` 的图片行；标题 = 文件名；导入只是批量调它，不另写一套建卡 | 库外导入 confirmed |
+| 单张图片、音频、视频 | `kind: photo` / `audio` / `video`，正文一行指向 `../files/` 的图片行，标题 = 文件名，和不带位置的 `attach`（[canvas-objects.md](canvas-objects.md)）建出来的一样；导入先在自己的线程上把文件放进 `files/` 再交 `create`，不调 `attach` | 库外导入 confirmed |
 | PDF | 正文一行指向 `../files/书.pdf` 的 Markdown 链接（文字是书名）；标题 = 文件名（元数据里的书名、`author`、`pages` 要 PDFium，只有 kb-reader 文档线程能读，IN3 没做，以后由取文字顺带补）；皮肤是来源卡 | 同上 |
 | 记录页、`inbox/` 投递口 | 同上各行 | **draft**（新记录，每日整理会看） |
 

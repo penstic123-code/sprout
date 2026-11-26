@@ -6,7 +6,7 @@ use std::{fs, sync::Arc};
 
 use common::*;
 use kb_command::{Ctx, Engine, Settings};
-use kb_domain::{Actor, Id, Store};
+use kb_domain::{Actor, Id, Import, Store};
 use kb_store::Vault;
 use serde_json::{json, Value};
 
@@ -25,9 +25,8 @@ fn excerpt_round_trips_and_undoes() {
     let (vault, e) = engine(&dir);
     let cli = Ctx::new(Actor::Cli);
     let book = id(&e.exec("create", json!({ "title": "书", "kind": "source" }), &cli).unwrap());
-    let shot = temp("excerpt-shot");
-    fs::create_dir_all(&shot).unwrap();
-    fs::write(shot.join("框.png"), b"png").unwrap();
+    // 截图由调用方先放进 files/，命令只收那里的文件名。
+    let shot = vault.import_file(Import::Bytes { name: "框.png", data: b"png" }).unwrap();
 
     let args = |extra: Value| {
         let mut a = json!({ "book": book.to_string(), "page": 12, "rects": [[72.0, 410.5, 380.2, 14.0]], "quote": "前后 \"各\" 一小段" });
@@ -35,15 +34,15 @@ fn excerpt_round_trips_and_undoes() {
         a
     };
     let text = e.exec("excerpt", args(json!({ "text": "原文一\n原文二", "pos": [5.0, 6.0] })), &cli).unwrap();
-    let img = e.exec("excerpt", json!({ "book": book.to_string(), "page": 3, "rects": [[0.0, 0.0, 9.0, 9.0]], "image": shot.join("框.png") }), &cli).unwrap();
+    let img = e.exec("excerpt", json!({ "book": book.to_string(), "page": 3, "rects": [[0.0, 0.0, 9.0, 9.0]], "image": shot }), &cli).unwrap();
+    assert!(e.exec("excerpt", json!({ "book": book.to_string(), "page": 3, "image": "../x.png" }), &cli).is_err(), "只收文件名，不收路径");
 
     let (t, i) = (id(&text), id(&img));
     let s = vault.snapshot();
     assert_eq!(s.nodes[&t].body, "> 原文一\n> 原文二\n");
     assert_eq!(s.nodes[&t].title, "书 p.12");
     assert_eq!(s.instances.len(), 1, "只有给了 pos 的上板");
-    assert_eq!(fs::read(dir.join(format!("files/{i}.png"))).unwrap(), b"png", "截图以卡 id 命名写进 files/");
-    assert!(s.nodes[&i].body.contains(&format!("../files/{i}.png")));
+    assert!(s.nodes[&i].body.contains("../files/框.png"));
     let marks = vault.excerpts(book).unwrap();
     assert_eq!(marks.iter().map(|(n, m)| (*n, m.page)).collect::<Vec<_>>(), [(i, Some(3)), (t, Some(12))], "按页排");
     assert_eq!(marks[1].1.rects, [[72.0, 410.5, 380.2, 14.0]]);
@@ -52,7 +51,7 @@ fn excerpt_round_trips_and_undoes() {
     e.exec("undo", json!({ "op": img["op"] }), &cli).unwrap();
     assert!(!vault.snapshot().nodes.contains_key(&i));
     assert_eq!(vault.excerpts(book).unwrap().iter().map(|(n, _)| *n).collect::<Vec<_>>(), [t]);
-    assert!(dir.join(format!("files/{i}.png")).exists());
+    assert!(dir.join("files/框.png").exists());
 
     // 往返：关库、丢掉整个 SQLite，只靠 Markdown 重建，笔记、关系、文件、索引都一样。
     let shape = |s: &kb_domain::Snapshot| (canon(s).lines().skip(1).take(2).map(String::from).collect::<Vec<_>>(), s.relations.len());
