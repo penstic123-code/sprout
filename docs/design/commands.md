@@ -40,7 +40,7 @@ Change（封闭、很少）  Note / Instance / Region / Session / Message / Comp
 - 命令的能力只看 `Command::traits()` 这一处，四个标记：
   - `user_only`：上面七个。AI、MCP 的工具表里没有它们（`tool_specs` 直接滤掉），调用时命令层也拒绝。
   - `raw`：`undo`、`redo`、`settle`。规划完不再按包含规则修（follow）。
-  - `reads_store`：`accept`、`decline`、`review`、`chat_append`、`search`、`review_queue`、`read_canvas`、`read_component`。它们读存储或历史回放，而不是工作快照。
+  - `reads_store`：`accept`、`decline`、`review`、`chat_append`、`search`、`review_queue`、`read_canvas`、`read_component`、`usage_days`。它们读存储或历史回放，而不是工作快照。
   - `compound`：`batch` 自己。
 - `batch` 和 `accept` 只收三样都不是的命令，收进来的命令也要过同一道权限检查。
 - 调用方自己的禁用名单放进 `Ctx::deny`：kb-ai 是 `tools_exclude`（执行时再加上要确认的 `hold`），kb-mcp 是两个聊天命令。名单里不必写只归用户的命令。
@@ -51,6 +51,11 @@ Change（封闭、很少）  Note / Instance / Region / Session / Message / Comp
 - `style { target, style?, pad? }`：style 和 pad 合起来是整份覆盖，不填就清除；pad 只对实例有效。
 - `move { instance, pos, parent?, size? }`：size 不填不改；`move` 也收组件 id（参数名仍是 `instance`）。
 - `connect` 加 `remove`；新命令 `update_view`。
+
+## 4.4b 只读的统计（个人页，restyle-v3 S8）
+
+- `note_stats { days? }`：全部卡片数（没合并、没取代的笔记）、本月新建、连续记录天数（今天还没记从昨天数起）、最近 `days` 天每天新建几张（默认 `[stats] days`）、各区域张数。按天用创建时间（ULID），本机日期。
+- `usage_days { days? }`：最近几天的模型用量，每天、每种活、每个模型一行，带花费（美元）。价目和倍率在命令层设置 `[usage]`（原来在 ai-defaults.toml，`kb usage` 也改读这一份）。
 
 ## 4.5 外部程序：命令行、MCP（已施工，2026-11-26）
 

@@ -36,6 +36,13 @@ mark = "#FFE36E"
 # ── 有事等着的小黄点（收集盒有待整理：聊天收起后那枚圆钮的角上）
 notice = "$palette.sun"
 wash = "#C6DDF7"
+# ── 个人页：格子按天张数的四档、AI 柱的两种，只用墨色深浅（颜色留给区域，主人 2026-11-26 定）
+ink12 = "mix($ink, $clear, 0.88)"   # 墨 12%：格子第 1 档
+ink20 = "mix($ink, $clear, 0.8)"    # 墨 20%：AI 柱"整理"
+ink24 = "mix($ink, $clear, 0.76)"   # 墨 24%：格子第 2 档
+ink40 = "mix($ink, $clear, 0.6)"    # 墨 40%：格子第 3 档
+ink58 = "mix($ink, $clear, 0.42)"   # 墨 58%：AI 柱"对话"
+ink60 = "mix($ink, $clear, 0.4)"    # 墨 60%：格子第 4 档
 
 # ── 影：接触影（near）+ 环境影（far），y 向下。屏里不直接引，只用 [elev.*] 成对的高度（check-look V12）。
 sh_none     = { blur = 0,  dy = 0,  spread = 0,   color = "$clear" }
@@ -1610,6 +1617,167 @@ fill    = "$clear"
 elev    = "flat"
 stroke  = { color = "$clear", width = 0 }
 title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+
+# 个人页（design/ui-redesign.md「个人页规矩」，kb-app me_page.rs）：版面数在 [ui.me]，样子是下面的 me_* 部件。逻辑像素。
+[ui.me]
+col         = 340
+gap         = "$s28"
+top         = 30
+bottom      = 56
+head        = 34
+head_gap    = 34
+pad         = "$s24"
+rec_gap     = 26
+card_gap    = 18
+nums_gap    = 48
+label_gap   = 6
+unit_gap    = 4
+weeks       = 52
+levels      = [1, 3, 5, 7]
+cell_gap    = 3
+month_gap   = 8
+split_h     = 6
+split_gap   = 3
+legend_cols = 3
+legend_row  = 28
+legend_gap  = 28
+tab         = [14, 7]
+tab_gap     = 8
+bar_gap     = 3
+bar_min     = 64
+bar_stub    = 2
+bar_seam    = 1
+row         = 22
+dot         = 8
+row_gap     = 10
+
+# 整页的底（个人页不画白板，自己铺桌面色）。
+[ui.me_page]
+size    = [0, 0]
+radius  = 0
+padding = 0
+fill    = "$desk"
+stroke  = { color = "$clear", width = 0 }
+opacity = 1
+scale   = 1
+
+# 卡：同白板的纸（纸 + 棱 + e1，圆角 card）。
+[ui.me_card]
+size    = [0, 0]
+radius  = "$r_card"
+padding = 0
+fill    = "$face"
+elev    = "card"
+stroke  = { color = "$clear", width = 0 }
+opacity = 1
+scale   = 1
+
+# 字：顶行名字、卡标题、大数字（全部卡片）、次一档的数、角注（单位、名字、月份、状态）、图例、行。
+[ui.me_name]
+size    = [0, 0]
+padding = 0
+fill    = "$clear"
+title   = { size = "$t_title", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_tight", max_lines = 1 }
+opacity = 1
+[ui.me_head]
+size    = [0, 0]
+padding = 0
+fill    = "$clear"
+title   = { size = "$t_sub", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_tight", max_lines = 1 }
+opacity = 1
+[ui.me_big]
+size    = [0, 0]
+padding = 0
+fill    = "$clear"
+title   = { size = "$t_num", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_tight", max_lines = 1 }
+opacity = 1
+[ui.me_num]
+size    = [0, 0]
+padding = 0
+fill    = "$clear"
+title   = { size = "$t_page", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_tight", max_lines = 1 }
+opacity = 1
+[ui.me_meta]
+size    = [0, 0]
+padding = 0
+fill    = "$clear"
+title   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+[ui.me_legend]
+size    = [0, 0]
+padding = 0
+fill    = "$clear"
+title   = { size = "$t_meta", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+[ui.me_row]
+size    = [0, 0]
+padding = 0
+fill    = "$clear"
+title   = { size = "$t_body", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+
+# 一年格子：0 张 = 内嵌色，1–4 档 = 墨 12 / 24 / 40 / 60%；今天描一圈墨。
+[ui.me_cell]
+size    = [0, 0]
+radius  = "$r_ui"
+padding = 0
+fill    = "$inset"
+stroke  = { color = "$clear", width = 0 }
+opacity = 1
+scale   = 1
+[ui.me_cell_1]
+fill = "$ink12"
+[ui.me_cell_2]
+fill = "$ink24"
+[ui.me_cell_3]
+fill = "$ink40"
+[ui.me_cell_4]
+fill = "$ink60"
+[ui.me_cell_now]
+ring     = { color = "$ink", width = "$w_sel" }
+ring_gap = 1
+
+# 各区域：分段条和图例页签的圆角（颜色是各区域色板的 solid）。没有色板的区域取这里的 fill。
+[ui.me_split]
+size    = [0, 0]
+radius  = "$r_pill"
+padding = 0
+fill    = "$ink4"
+stroke  = { color = "$clear", width = 0 }
+opacity = 1
+scale   = 1
+[ui.me_split_tab]
+radius = "$r_ui"
+
+# AI 按天的柱：整理（浅）垫底、对话（深）叠上；还没到的天一道内嵌色。行首的点同色。
+[ui.me_chat]
+size    = [0, 0]
+radius  = "$r_ui"
+padding = 0
+fill    = "$ink58"
+stroke  = { color = "$clear", width = 0 }
+opacity = 1
+scale   = 1
+[ui.me_routine]
+size    = [0, 0]
+radius  = "$r_ui"
+padding = 0
+fill    = "$ink20"
+stroke  = { color = "$clear", width = 0 }
+opacity = 1
+scale   = 1
+[ui.me_chat_dot]
+radius = "$r_pill"
+[ui.me_routine_dot]
+radius = "$r_pill"
+[ui.me_stub]
+size    = [0, 0]
+radius  = "$r_ui"
+padding = 0
+fill    = "$inset"
+stroke  = { color = "$clear", width = 0 }
 opacity = 1
 scale   = 1
 

@@ -20,6 +20,20 @@ max_chars = 8000
 brushes = ["pen", "pencil", "marker", "highlighter", "watercolor", "crayon", "dashed"]
 colors  = ["fog", "sage", "clay", "lilac", "oat", "rose"]
 
+# 模型用量的折算（design/tokens.md 第 7 节）：`kb <库> usage` 的"等价全价输入"、`usage_days` 的花费（个人页 AI 卡）都用这一份。
+# 倍率相对全价输入，出处：官方 prompt-caching 文档（2026-11-25）。写入缓存 5 分钟档 1.25 倍（[ai.cache] 换成 1h 时改成 2.0）。
+# 读取缓存默认 0.1 倍；read_rates 列出不同的模型。
+# prices：每百万 token 的美元价 [输入, 输出]，出处：官方 models overview（2026-11-25）。没列的模型不算花费（usage_days 记成 null）。
+[usage]
+write_rate = 1.25
+read_rate = 0.1
+read_rates = { "claude-opus-5-5" = 0.05, "claude-sonnet-5-5" = 0.05, "claude-fable-5-2" = 0.025 }
+prices = { "claude-opus-5-5" = [4.0, 20.0], "claude-sonnet-5-5" = [2.0, 10.0], "claude-haiku-5-5" = [0.10, 0.50] }
+
+# note_stats（个人页的记录卡）：不写 days 时按天给最近多少天（一年格子 53 列 × 7 天放得下）。
+[stats]
+days = 371
+
 [topic]
 gap = 160.0
 

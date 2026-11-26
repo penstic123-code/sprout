@@ -271,11 +271,16 @@ impl App {
         self.route(open);
     }
 
-    /// 页面报上来的"打开什么"：另一个页面由外壳切，页面里的东西交给当前页面。
+    /// 页面报上来的"打开什么"：另一个页面由外壳切，页面里的东西交给当前页面；当前页面没有它就回开机页交给那一页。
     fn route(&mut self, open: Option<Opens>) {
         match open {
             Some(Opens::Page(i)) => self.page = i,
-            Some(what) => self.pages[self.page].open(what),
+            Some(what) => {
+                if !self.pages[self.page].open(what) {
+                    self.page = self.nav.back_to_start();
+                    self.pages[self.page].open(what);
+                }
+            }
             None => {}
         }
     }

@@ -23,6 +23,42 @@ pub struct Settings {
     pub output: crate::OutputSettings,
     /// `[import]` 表和取文字（kb-reader）、导入（kb-import）共用，这里只认 read 要的那一项。
     pub import: ImportSettings,
+    pub usage: UsageSettings,
+    pub stats: StatsSettings,
+}
+
+/// `[stats]`：note_stats 不写 days 时按天给多少天。
+#[derive(Clone, Debug, Deserialize)]
+pub struct StatsSettings {
+    pub days: u32,
+}
+
+/// `[usage]`：模型用量怎么折算（`kb <库> usage` 的等价全价输入、`usage_days` 的花费）。
+#[derive(Clone, Debug, Deserialize)]
+pub struct UsageSettings {
+    pub write_rate: f64,
+    pub read_rate: f64,
+    /// 读取倍率和默认不同的模型。
+    pub read_rates: HashMap<String, f64>,
+    /// 每百万 token 的美元价 [输入, 输出]；没列的模型不算花费。
+    pub prices: HashMap<String, [f64; 2]>,
+}
+
+impl UsageSettings {
+    pub fn read_rate(&self, model: &str) -> f64 {
+        self.read_rates.get(model).copied().unwrap_or(self.read_rate)
+    }
+
+    /// 等价全价输入：三项输入按倍率折成全价输入的 token 数。
+    pub fn full_input(&self, model: &str, t: &kb_domain::Tokens) -> f64 {
+        t.input as f64 + self.write_rate * t.cache_write as f64 + self.read_rate(model) * t.cache_read as f64
+    }
+
+    /// 花费（美元）；价目里没有这个模型就是 None（不猜）。
+    pub fn cost(&self, model: &str, t: &kb_domain::Tokens) -> Option<f64> {
+        let [i, o] = self.prices.get(model)?;
+        Some((self.full_input(model, t) * i + t.output as f64 * o) / 1e6)
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]

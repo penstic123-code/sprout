@@ -54,6 +54,8 @@ pub enum Request {
     SetOrganize(String),
     /// 搜索（混合检索，只读）：结果回 Found。
     Search(String),
+    /// 个人页的数（只读）：`note_stats` 和 `usage_days` 两个命令的回答，回 Stats。
+    Stats,
     /// 整理布局（力导向）：当前空间 space（None = 根空间）里、这块区域的卡按关系重新排，pinned 的不动。按此刻的快照算，带着它的版本号提交，
     /// 期间库被改过就整次作废（命令层的版本检查），不覆盖别人的改动。
     Arrange { space: Option<Id>, region: Id, pinned: Vec<Id>, spacing: f64 },
@@ -121,6 +123,8 @@ pub enum Reply {
     Ai(AiInfo),
     /// 搜索结果：查询和各条（节点 id、标题、摘要）。
     Found(String, Vec<crate::search::Hit>),
+    /// 个人页的数：`note_stats`、`usage_days` 的原样回答（读不到是 Null），由 me_data.rs 读成页面要的样子。
+    Stats { notes: Value, usage: Value },
     /// 历史版本的白板（只含这一块）。
     Canvas { region: Id, rev: u64, snap: Snapshot },
     /// 历史版本的组件（那时还没有就是 None）。
@@ -282,6 +286,10 @@ impl Worker {
             Request::SetModel(task, m) => return Reply::Ai(self.ai.set_model(task, &m)),
             Request::SetOrganize(t) => return Reply::Ai(self.ai.set_organize(&t)),
             Request::Search(q) => return Reply::Found(q.clone(), self.search(&q)),
+            Request::Stats => {
+                let ask = |name| self.run(name, json!({})).unwrap_or(Value::Null);
+                return Reply::Stats { notes: ask("note_stats"), usage: ask("usage_days") };
+            }
             Request::Arrange { space, region, pinned, spacing } => self.arrange(&snap, space, region, &pinned, spacing),
             Request::Canvas { region, rev } => return Reply::Canvas { region, rev, snap: canvas_at(&self.engine, region, rev) },
             Request::Component { id, rev } => return Reply::Component { id, rev, comp: component_at(&self.engine, id, rev) },

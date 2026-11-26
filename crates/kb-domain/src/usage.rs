@@ -23,3 +23,14 @@ pub struct Usage {
     pub model: String,
     pub tokens: Tokens,
 }
+
+/// 一天里一种活、一个模型的用量合计（`Store::usage_days`）：个人页按天的柱、`usage_days` 命令都读它。
+/// day 是本机日期 `YYYY-MM-DD`（库里存的是 UTC，按本机时区折成天，和"今天"同一个口径）。
+#[derive(Clone, PartialEq, Debug)]
+pub struct UsageDay {
+    pub day: String,
+    pub task: String,
+    pub model: String,
+    pub requests: u64,
+    pub tokens: Tokens,
+}

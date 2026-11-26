@@ -62,7 +62,7 @@ impl<'a> Fields<'a> {
 }
 
 /// 创建那天（本机时区）：ULID 前 48 位是毫秒时间戳，不另存。
-fn created(id: Id) -> Option<String> {
+pub(crate) fn created(id: Id) -> Option<String> {
     let at = chrono::DateTime::from_timestamp_millis((id.0 >> 80) as i64)?;
     Some(at.with_timezone(&chrono::Local).format("%Y-%m-%d").to_string())
 }

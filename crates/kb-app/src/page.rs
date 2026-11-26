@@ -1,7 +1,7 @@
 //! 页面接口：窗口外壳（window.rs）把事件和每一帧交给当前页面；`rows` 是那张页面表：顶部导航的入口只从这张表来，
 //! 每行 = 名字、图标、打开什么（`Row`）。导航由外壳持有（`Nav`），画在每个页面的那一个 Ui 里（layers.rs `run`），
 //! 点击由页面从事件里取出（`Nav::clicked`）放进 `Cx::open`，外壳路由：`Opens::Page` 切页面，其余交给当前页面的 `Page::open`。
-//! 页面只说自己能打开什么，不画导航、不管别的页面。现在的页面只有白板（board_page.rs）：主页、日程、闪卡、阅读、收集盒、"我"
+//! 页面只说自己能打开什么，不画导航、不管别的页面。现在的页面有白板（board_page.rs）和个人页"我"（me_page.rs）：主页、日程、闪卡、阅读、收集盒
 //! 还没有自己的页面，先都打开白板（导航上亮的是点的那一项），各自的页面做出来时把那一行改成 `Opens::Page(它的下标)`；
 //! 搜索、设置先打开白板页面里已有的搜索框、设置面板，＋ 先在白板正中建一张卡。用户自建页面从主页进，不加行。
 //! 页面拿到的共用部分（快照、主题、发给命令线程的口子、窗口那一份）由外壳持有，每次调用借给页面（`Cx`）。
@@ -16,6 +16,7 @@ use winit::event::WindowEvent;
 
 use crate::{
     board_page::BoardPage,
+    me_page::MePage,
     measure::Measure,
     ops::{Ops, Reply, Request},
     window::Live,
@@ -54,8 +55,9 @@ pub trait Page {
     fn frame(&mut self, cx: &mut Cx);
     /// 底下要不要白板：要的页面，外壳每帧先给白板换上后台做好的缓存。
     fn wants_board(&self) -> bool;
-    /// 打开自己里面的东西（`Opens::Page` 外壳自己处理，不会来）。
-    fn open(&mut self, what: Opens);
+    /// 打开自己里面的东西（`Opens::Page` 外壳自己处理，不会来）；返回 false = 这页没有它，外壳换回开机页再交给那一页
+    /// （搜索、设置、＋现在都住在白板页面里，个人页上点它们就回白板做）。
+    fn open(&mut self, what: Opens) -> bool;
     /// 关窗口前收尾：还没发出去的写入（编辑页没写回的字）交出来，外壳发给命令线程、等它做完再退出。
     fn quit(&mut self) -> Vec<Request>;
 }
@@ -106,6 +108,12 @@ impl Nav {
         }
     }
 
+    /// 回开机页：亮回 START 那一行，返回它的页面（当前页面没有要打开的东西时，外壳换到这一页再交给它）。
+    pub fn back_to_start(&mut self) -> usize {
+        self.current = self.rows.iter().position(|r| r.name == START).expect("START 是页面表里的一行");
+        self.start_page()
+    }
+
     /// 这一帧事件里点了页面表的哪一行，打开什么；打开页面的行记成亮着的那一行。
     pub fn clicked(&mut self, events: &[kb_ui::Event]) -> Option<Opens> {
         let row = events.iter().find_map(|e| match *e {
@@ -133,13 +141,13 @@ pub fn rows() -> Vec<Row> {
         row("搜索", Some(Icon::Search), Opens::Search, true),
         row("新建", Some(Icon::Plus), Opens::New, true),
         row("设置", Some(Icon::Settings), Opens::Settings, true),
-        row("我", None, Opens::Page(0), true),
+        row("我", None, Opens::Page(1), true),
     ]
 }
 
 /// 页面列表（`Opens::Page(i)` 指的就是它）：打开时建好；打开时的页面由 `Nav::start_page` 定。notice：打开时的一句状态。
 pub fn pages(notice: Option<String>) -> Vec<Box<dyn Page>> {
-    vec![Box::new(BoardPage::new(notice))]
+    vec![Box::new(BoardPage::new(notice)), Box::new(MePage::default())]
 }
 
 /// 发给命令线程的口子；假数据（没有知识库）时 ops 是 None，什么也不发。

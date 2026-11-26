@@ -25,3 +25,10 @@ impl Ui<'_> {
         self.draw_icon(icon, rect, fade(s.title.color.0, s.title.opacity * s.opacity));
     }
 }
+
+impl Ui<'_> {
+    /// 一块底，样子由调用方合好（`Theme::ui_style(部件, 状态)` 取一档，或换上数据里的颜色，例如区域色），不可点。
+    pub fn styled(&mut self, id: Id, rect: Rect, s: &kb_theme::NodeStyle) {
+        self.draw_box(id, rect, s);
+    }
+}

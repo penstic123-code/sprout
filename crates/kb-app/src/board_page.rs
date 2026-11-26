@@ -259,7 +259,7 @@ impl BoardPage {
             // 调色盘跳过了手写的、解析不了的覆盖：一句安静的状态告诉用户这几张没改。
             Reply::Restyled { skipped } if skipped > 0 => self.bar.notice = Some((format!("{skipped} 张卡的样式是手写的，没有改"), Instant::now())),
             Reply::Rewrote { node, ok } => self.page.rewrote(node, ok),
-            Reply::Restyled { .. } | Reply::Created(None) | Reply::Done => {}
+            Reply::Restyled { .. } | Reply::Created(None) | Reply::Done | Reply::Stats { .. } => {}
         }
     }
 }
@@ -287,7 +287,7 @@ impl Page for BoardPage {
     }
 
     /// 搜索、设置、＋是白板页面里已有的东西（搜索框、聊天面板的设置、新建卡），各自的页面做出来后改成 `Opens::Page`。
-    fn open(&mut self, what: Opens) {
+    fn open(&mut self, what: Opens) -> bool {
         match what {
             Opens::Page(_) => {}
             Opens::Search => self.search.show(),
@@ -297,6 +297,7 @@ impl Page for BoardPage {
             }
             Opens::New => self.new_paper = true,
         }
+        true
     }
 
     fn frame(&mut self, cx: &mut Cx) {
