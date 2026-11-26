@@ -11,3 +11,27 @@ name = "表格"
 kind = "view"
 size = [15, 7]
 data = { title = "待办", show = "table", query = { filter = [{ key = "due", op = "exists" }], sort = [{ key = "due" }] }, columns = ["due", "done"] }
+
+[[block]]
+name = "待办"
+kind = "view"
+size = [15, 9]
+data = { title = "今天", show = "todo", query = { filter = [{ key = "due", op = "eq", value = "today" }], sort = [{ key = "due" }] } }
+
+[[block]]
+name = "待确认"
+kind = "view"
+size = [15, 8]
+data = { title = "待确认", source = "waiting", show = "proposals" }
+
+[[block]]
+name = "进度"
+kind = "view"
+size = [15, 8]
+data = { title = "学习进度", source = "progress", show = "bars" }
+
+[[block]]
+name = "最近"
+kind = "view"
+size = [15, 6]
+data = { title = "最近", show = "gallery", limit = 2, query = { sort = [{ key = "updated", desc = true }] } }

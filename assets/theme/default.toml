@@ -136,6 +136,7 @@ t_meta    = 11.5
 t_btn     = 13
 t_body    = 14
 t_sub     = 14.5
+t_block   = 15   # 主页块名（样张 15 / 500）
 t_title   = 19
 t_title_s = 17   # 窄卡的标题（降一档）
 t_region  = 21
@@ -861,12 +862,13 @@ opacity = 1
 [component.view]
 size    = [320, 280]
 radius  = "$r_card"
+corner  = "$corner_card"
 padding = "$s16"
 band    = "$s28"
 fill    = "$face"
 edge    = { color = "$ring", width = "$w_hair", dash = [] }
 elev    = "card"
-title   = { size = "$t_body", weight = 500, color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_body" }
+title   = { size = "$t_block", weight = 500, color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_body" }
 body    = { size = "$t_body", weight = 400, color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_body" }
 tag     = { size = "$t_meta", weight = 400, color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_body" }
 minor   = { size = "$s14", weight = 400, color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_body" }
@@ -924,12 +926,46 @@ elev    = "float"
 [component.view_tile]
 size    = [184, 160]
 radius  = "$r_card"
+corner  = "$corner_card"
 padding = "$s12"
 band    = "$s84"
 fill    = "$face"
 fill2   = "$inset"
 elev    = "card"
 title   = { size = "$t_body", weight = 500, color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_body" }
+# 主页三种画法（ui-redesign.md「主页规矩」）：band 是一行的高，padding 是圈 / 色签和字之间的空。
+# 待办：圈在 [component.view_ring]，色签在 [component.view_chip]。
+[component.view_todo]
+band    = 42
+padding = "$s12"
+# 待确认：右边两颗圆钮在 [component.view_round]。
+[component.view_proposals]
+band    = 52
+padding = "$s12"
+# 学习进度：rule.width 是细条的粗细，fill2 是条底；色签在 [component.view_chip]。
+[component.view_bars]
+band    = 54
+padding = "$s12"
+fill2   = "$track"
+rule    = { color = "$ink4", width = "$w_rule" }
+# 待办的圈：size 是直径，fill 是做完涂实的墨色，edge 是没做完的一圈线（也是勾的线宽）。
+[component.view_ring]
+size    = [18, 18]
+fill    = "$ink"
+edge    = { color = "$ink4", width = "$w_line", dash = [] }
+# 区域色签：一小条，颜色取行的色板。
+[component.view_chip]
+size    = [14, 6]
+radius  = "$r_pill"
+# 待确认右边的圆钮：size 直径，band 里面图标的边长，strike 图标的线。
+[component.view_round]
+size    = [30, 30]
+radius  = "$r_pill"
+band    = 12
+fill    = "$face"
+elev    = "ctl"
+edge    = { width = 0 }
+strike  = { color = "$ink2", width = "$w_line" }
 # 规划页点亮筛选时没亮的行（Feed::focus）。
 [component.view_dim]
 opacity = "$o_dim"

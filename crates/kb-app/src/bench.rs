@@ -363,7 +363,7 @@ fn views_pan(snap: &Snapshot, theme: &kb_theme::Theme, device: &wgpu::Device, qu
     let mut frame = |stage: &mut Stage, views: &mut crate::views::Views, cur: &Arc<Snapshot>, f: usize, count: bool| {
         let t0 = Instant::now();
         stage.take_built();
-        views.tick(cur, &settings, || {});
+        views.tick(cur, &settings, &[], || {});
         let ui = Ui { cursor: None, selected: &none, drag: None, marks: Default::default(), size: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, bend: None, ink: false, sound: Default::default(), views: Some(views.feeds()), lift: None };
         let list = stage.draw(cur, theme, &ui, None, f as f64 / 60.0).list;
         let tb = Instant::now();

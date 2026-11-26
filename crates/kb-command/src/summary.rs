@@ -53,7 +53,7 @@ pub fn canvas_summary(snap: &Snapshot, settings: &Settings, canvas: Option<Id>, 
     let today = crate::clock::today();
     for c in snap.components.values().filter(|c| c.region == region.id && c.kind == view::KIND).take(max_items) {
         if let Ok(v) = serde_json::from_str::<view::View>(&c.data) {
-            let cards = view_rows::rows(snap, &v, settings, &today).map_or(0, |r| r.len());
+            let cards = view_rows::rows(snap, &v, settings, &today, &[]).map_or(0, |r| r.len());
             out.push(format!("- 视图 {} {}", c.id, v.summary(cards)));
         }
     }

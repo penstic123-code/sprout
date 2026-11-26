@@ -57,7 +57,7 @@ pub fn run(c: &Env) {
     crate::user_page_shots::add_page(&mut snap, &settings.page, 0x9a9e_0003, "日程", "plan", None);
     snap.rev = 1;
     let snap = Arc::new(snap);
-    let feeds = crate::views::run(&snap, &settings, day);
+    let feeds = crate::views::run(&snap, &settings, day, &[]);
     let mut s = Shooter::new(&snap, c.dir);
     for size in SIZES {
         let tag = format!("{}x{}", size.0, size.1);

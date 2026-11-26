@@ -25,6 +25,7 @@ struct Args {
     span: Option<Span>,
     fields: Option<BTreeMap<String, String>>,
     columns: Option<Vec<String>>,
+    limit: Option<usize>,
     region: Option<String>,
     pos: Option<[f64; 2]>,
 }
@@ -36,6 +37,7 @@ impl Command for UpdateView {
 
     fn schema(&self) -> Value {
         let shows: Vec<&str> = view::SHOWS.iter().map(|s| s.key()).collect();
+        let source_keys: Vec<&str> = view::SOURCES.iter().map(|s| s.key()).collect();
         let cond = json!({ "type": "object", "required": ["key", "op"], "properties": {
             "key": string("属性名"), "op": one_of("比较方式", prop::OPS), "value": string("和 frontmatter 一样的写法；today 是今天"),
         } });
@@ -50,12 +52,13 @@ impl Command for UpdateView {
             &[
                 ("component", id("要改的视图组件 id；不填就新建")),
                 ("title", string("视图的标题；新建时必填")),
-                ("source", one_of("行从哪来，现在只有 cards（卡），不写就是它", &["cards"])),
+                ("source", one_of("行从哪来：cards 卡（不写就是它）、progress 所有进度组件、waiting 待确认的整理提议；后两种配 bars / proposals 画法", &source_keys)),
                 ("query", query),
                 ("show", one_of("画法；新建时必填", &shows)),
                 ("span", one_of("日历的月 / 周 / 日、时间线的默认跨度", &view::SPANS)),
                 ("fields", json!({ "type": "object", "description": "这个视图自己的字段名：规范名（due、start、done、important、urgent、horizon）→ 卡上的属性名，如 { due: deadline }", "additionalProperties": { "type": "string" } })),
                 ("columns", array("表格显示哪些列（属性名）；空数组 = 结果里出现的全部", string("属性名"))),
+                ("limit", json!({ "type": "integer", "minimum": 1, "description": "排好序后只留前几行" })),
                 ("region", id("新建时：放在哪块白板（区域 id 或名字）")),
                 ("pos", pair("新建时：中心位置 [x, y]，可省略")),
             ],
@@ -74,7 +77,7 @@ impl Command for UpdateView {
             None => {
                 let want = a.region.as_deref().ok_or("新建视图要给 region")?;
                 let region = cx.snap.region_named(want).ok_or_else(|| format!("找不到白板：{want}"))?;
-                let v = View { title: a.title.clone().ok_or("新建视图要给 title")?, source: Source::Cards, query: Selector::default(), show: a.show.ok_or("新建视图要给 show")?, span: None, fields: BTreeMap::new(), columns: Vec::new() };
+                let v = View { title: a.title.clone().ok_or("新建视图要给 title")?, source: Source::Cards, query: Selector::default(), show: a.show.ok_or("新建视图要给 show")?, span: None, fields: BTreeMap::new(), columns: Vec::new(), limit: None };
                 // 没给位置就放在区域的左上角：用户之后自己拖。
                 let pos = a.pos.unwrap_or([region.bounds[0], region.bounds[1]]);
                 (Component { id: new_id(), kind: view::KIND.into(), region: region.id, parent: None, pos, size: None, data: String::new() }, v)
@@ -99,6 +102,7 @@ impl Command for UpdateView {
             v.fields = f;
         }
         v.columns = a.columns.unwrap_or(v.columns);
+        v.limit = a.limit.or(v.limit);
         comp.data = serde_json::to_string(&v).map_err(|e| e.to_string())?;
         let id = comp.id;
         Ok(Plan::write(vec![Change::Component { before, after: Some(comp) }], json!({ "component": id, "show": v.show.key() })))

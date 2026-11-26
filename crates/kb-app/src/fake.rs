@@ -358,3 +358,27 @@ pub fn with_goal_tree(snap: &mut Snapshot, at: [f64; 2]) -> Id {
     snap.components.insert(view, kb_domain::Component { id: view, kind: kb_domain::view::KIND.into(), region, parent: None, pos: at, size: None, data: data.into() });
     view
 }
+
+/// 主页的假数据（`--shots home`，样张 `?s=home&v=j`）：今天要做的前几张带上时刻、其中一张做完，再在第一块白板上放四个进度组件。
+/// 先跑 `with_views`（due、done 已经写好）。
+pub fn with_home(snap: &mut Snapshot, today: chrono::NaiveDate) {
+    let day = today.format("%Y-%m-%d").to_string();
+    let mut ids: Vec<Id> = snap.props.keys().copied().collect();
+    ids.sort();
+    let mut times = ["09:30", "14:00"].into_iter();
+    for id in ids {
+        let props = snap.props.get_mut(&id).expect("刚从表里取的键");
+        if let Some((_, due)) = props.iter_mut().find(|(k, v)| k == "due" && *v == day) {
+            if let Some(t) = times.next() {
+                *due = format!("{day}T{t}");
+            }
+        }
+    }
+    let region = snap.regions.keys().min().copied().unwrap_or(Id(0));
+    let bars = [("置身事内", 4, 9), ("设计心理学", 6, 12), ("年终长文", 1, 3), ("11 月跑量", 38, 60)];
+    for (i, (title, done, total)) in bars.into_iter().enumerate() {
+        let data = format!(r#"{{"title":"{title}","track":"learning","state":"practicing","done":{done},"total":{total}}}"#);
+        let cid = id(9, 10 + i);
+        snap.components.insert(cid, kb_domain::Component { id: cid, kind: kb_domain::progress::KIND.into(), region, parent: None, pos: [0.0, 0.0], size: None, data });
+    }
+}

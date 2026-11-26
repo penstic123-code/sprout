@@ -22,6 +22,11 @@ pub struct Goals<'a> {
     pub colors: &'a [String],
 }
 
+/// 按 id 从色板名里取一个：同一个 id 每次取到同一个（目标、白板的颜色都这样取，不写回库里）。
+pub fn pick(colors: &[String], id: Id) -> Option<String> {
+    (!colors.is_empty()).then(|| colors[(id.0 % colors.len() as u128) as usize].clone())
+}
+
 impl Goals<'_> {
     fn prop(&self, id: Id, key: &str) -> Option<Value> {
         self.snap.props.get(&id)?.iter().find(|(k, _)| k == key).map(|(_, raw)| value(raw))
@@ -69,7 +74,7 @@ impl Goals<'_> {
             seen.insert(at);
             match self.goal_parents(at).find(|p| !seen.contains(p)) {
                 Some(p) => at = p,
-                None => return (!self.colors.is_empty()).then(|| self.colors[(at.0 % self.colors.len() as u128) as usize].clone()),
+                None => return pick(self.colors, at),
             }
         }
     }
