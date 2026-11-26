@@ -72,6 +72,8 @@ pub struct ImportSettings {
 pub struct ViewSettings {
     /// 视图用的字段：规范名 → 默认的属性名（design/views.md）。有序，行里的键按这个顺序。
     pub fields: std::collections::BTreeMap<String, String>,
+    /// 没写 `color` 的顶层目标按 id 从这里取一个颜色（区域色名，design/views.md「目标层级」）。
+    pub goal_colors: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]

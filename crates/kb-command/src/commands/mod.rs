@@ -37,6 +37,7 @@ mod read;
 mod read_canvas;
 mod read_component;
 mod reject_card;
+mod reparent;
 mod redo;
 mod reject_relation;
 mod review;
@@ -62,6 +63,7 @@ pub const ALL: &[&dyn Command] = &[
     &attach::Attach,
     &move_::Move,
     &connect::Connect,
+    &reparent::Reparent,
     &read::Read,
     &read_canvas::ReadCanvas,
     &read_component::ReadComponent,

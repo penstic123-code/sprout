@@ -5,7 +5,7 @@ use kb_domain::prop::{key_ok, value, Op, Query};
 use kb_domain::view::{Feed, Row, Show, View};
 use kb_domain::Snapshot;
 
-use crate::{query, Settings};
+use crate::{goals::Goals, query, Settings};
 
 /// `today` 同 `query::run`：调用方给，规则里不读时钟。
 pub fn rows(snap: &Snapshot, view: &View, settings: &Settings, today: &str) -> Result<Vec<Row>, String> {
@@ -45,11 +45,17 @@ fn rows_of(snap: &Snapshot, view: &View, settings: &Settings, q: &Query, today: 
     let found = query::run(snap, q, today)?;
     // 分组用的键一定要在行里，看板才分得出列。
     let extra = q.group.iter().chain(&view.columns);
-    Ok(found
-        .cards
-        .iter()
-        .map(|id| {
-            let mine = snap.props.get(id).map(Vec::as_slice).unwrap_or_default();
+    let named = |name: &str| view.fields.get(name).or_else(|| settings.view.fields.get(name)).map_or(name.to_string(), Clone::clone);
+    let (horizon_key, done_key) = (named("horizon"), named("done"));
+    let tree = query::Containment::of(snap);
+    let goals = Goals { snap, tree: &tree, horizon_key: &horizon_key, colors: &settings.view.goal_colors };
+    // 目标树沿包含关系展开（展开到的卡不过筛选），别的画法就是查询结果本身。
+    let list = if view.show == Show::Tree { query::expand(&tree, &found.cards) } else { found.cards.iter().map(|&id| (id, None)).collect() };
+    Ok(list
+        .into_iter()
+        .filter_map(|(id, parent)| {
+            let node = snap.nodes.get(&id)?;
+            let mine = snap.props.get(&id).map(Vec::as_slice).unwrap_or_default();
             let mut props = Vec::new();
             // 已经按规范名放进来的属性（due 叫 deadline 时就是 deadline），列里不再出一次。
             let mut mapped = Vec::new();
@@ -68,9 +74,8 @@ fn rows_of(snap: &Snapshot, view: &View, settings: &Settings, q: &Query, today: 
                     }
                 }
             }
-            let node = &snap.nodes[id];
             let cover = (view.show == Show::Gallery).then(|| cover(&node.body)).flatten();
-            Row { id: *id, title: node.title.clone(), props, cover, goal: None }
+            Some(Row { id, title: node.title.clone(), props, cover, goal: goals.goal(id), parent, level: goals.level(id, &done_key) })
         })
         .collect())
 }

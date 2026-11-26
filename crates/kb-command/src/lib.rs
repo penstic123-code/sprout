@@ -4,6 +4,7 @@ mod clock;
 mod command;
 mod commands;
 mod flashcards;
+mod goals;
 mod ids;
 mod model_text;
 mod nest;

@@ -135,10 +135,14 @@ impl BoardPage {
             Some(Action::Move(ids, delta)) => {
                 // 框和它里面的卡一起选中时只拖框（里面的跟着走），预览和写入用同一份。
                 let ids = l.stage.board.drawn().map_or(ids.clone(), |c| crate::ops::lifted(&c.snap, &ids));
-                // 松在收卡的视图上：拖着的卡写上视图要的属性，卡回原处（不挪位置）。
+                // 松在视图里的一张目标卡上：挂到它下面；松在收卡的视图上：写上视图要的属性。两种都是卡回原处（不挪位置）。
+                let nodes = || ids.iter().filter_map(|i| cx.snap.instance(*i)).map(|i| i.node).collect();
+                if let Some(to) = l.cursor.and_then(|p| l.stage.board.parent_at(p.map(|v| v as f32))) {
+                    cx.out.send(Request::Reparent { nodes: nodes(), to });
+                    return;
+                }
                 if let Some(props) = l.cursor.and_then(|p| l.stage.board.drop_at(p.map(|v| v as f32))) {
-                    let nodes = ids.iter().filter_map(|i| cx.snap.instance(*i)).map(|i| i.node).collect();
-                    cx.out.send(Request::SetProps { nodes, props });
+                    cx.out.send(Request::SetProps { nodes: nodes(), props });
                     return;
                 }
                 let here = l.stage.camera.here();
@@ -150,9 +154,12 @@ impl BoardPage {
             Some(Action::Link(from, at)) => self.link(cx, from, at),
             Some(Action::Resize { id, fixed, ratio }) => Self::resize(cx, id, fixed, ratio),
             Some(Action::Bend(key, at)) => _ = cx.out.send(Request::Bend { from: key.from, to: key.to, ty: key.ty, at }),
-            // 视图的行拖到收卡的地方（别的列、四象限的别处）：写上那里要的属性；落在别处什么也不做。
+            // 视图的行拖到另一张目标卡上：挂到它下面；拖到收卡的地方（别的列、四象限的别处）：写上那里要的属性；落在别处什么也不做。
             Some(Action::Row(node, Some(at))) => {
-                if let Some(props) = l.stage.board.drop_at(at.map(|v| v as f32)) {
+                let at = at.map(|v| v as f32);
+                if let Some(to) = l.stage.board.parent_at(at).filter(|&to| to != node) {
+                    cx.out.send(Request::Reparent { nodes: vec![node], to });
+                } else if let Some(props) = l.stage.board.drop_at(at) {
                     cx.out.send(Request::SetProps { nodes: vec![node], props });
                 }
             }

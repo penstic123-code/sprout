@@ -1,5 +1,6 @@
-//! 视图里的小卡（看板一列里的卡、四象限的卡；ui-redesign.md「日程规矩」短期卡）：白面 + 目标色细条 + 标题，
-//! 第二行是所属目标的小签和截止时间；没归属也没时间就只剩标题。宽看内容，不超过样式的 size[0]。
+//! 视图里的小卡（看板一列里的卡、四象限的卡、目标树的一个节点；ui-redesign.md「日程规矩」短期卡）：白面 + 目标色细条 + 标题，
+//! 第二行是所属目标的小签（目标树里不要：父子已经由线连着）、截止时间、目标自己的进度"3/5"；都没有就只剩标题。
+//! 宽看内容，不超过样式的 size[0]。细条的颜色：卡本身是目标就用它自己的颜色，否则用所属目标的。
 //! 样子是主题 `[component.view_card]`（拖起来盖 `[component.view_lift]`），目标的色板写进 tint，
 //! 细条和小签的 "@solid" "@soft" 就取那个目标的颜色（同区域色）。只管一张卡的版面和画法，摆在哪由画法定。
 
@@ -42,7 +43,17 @@ impl<'a> Looks<'a> {
 }
 
 fn tint(row: &Row) -> Option<&str> {
-    row.goal.as_ref().and_then(|g| g.tint.as_deref())
+    row.level.as_ref().and_then(|l| l.tint.as_deref()).or_else(|| row.goal.as_ref().and_then(|g| g.tint.as_deref()))
+}
+
+/// 目标的进度"做完 / 一共"；下面没有带 done 的卡就不写。
+fn tally(row: &Row) -> Option<String> {
+    row.level.as_ref().filter(|l| l.total > 0).map(|l| format!("{}/{}", l.done, l.total))
+}
+
+/// 第二行的小签：chip = false 时不画（目标树）。
+fn chip(row: &Row, chip: bool) -> Option<&kb_domain::view::Goal> {
+    row.goal.as_ref().filter(|_| chip)
 }
 
 fn due(row: &Row) -> Option<String> {
@@ -67,49 +78,52 @@ fn metrics(st: &NodeStyle, k: f32) -> Metrics {
 
 /// 字从哪里起（离卡左边）：有目标色细条时让出细条。
 fn text_x(row: &Row, m: &Metrics) -> f32 {
-    if row.goal.is_some() { m.inset * 2.0 + m.strip } else { m.pad }
+    if tint(row).is_some() { m.inset * 2.0 + m.strip } else { m.pad }
 }
 
-fn has_meta(row: &Row) -> bool {
-    row.goal.is_some() || row.props.iter().any(|(k, _)| k == "due")
+/// 第二行要写的：小签、截止时间、进度。
+fn meta(row: &Row, with_chip: bool) -> (Option<&kb_domain::view::Goal>, Option<String>) {
+    let tail = [due(row), tally(row)].into_iter().flatten().collect::<Vec<_>>();
+    (chip(row, with_chip), (!tail.is_empty()).then(|| tail.join("  ")))
 }
 
-/// 一张卡多大（屏幕像素）：宽 = 字宽 + 两边，不超过 max_w；高 = 一行或两行。
-pub fn size(row: &Row, st: &NodeStyle, k: f32, max_w: f32) -> [f32; 2] {
+/// 一张卡多大（屏幕像素）：宽 = 字宽 + 两边，不超过 max_w；高 = 一行或两行。with_chip 同 `paint`。
+pub fn size(row: &Row, st: &NodeStyle, k: f32, max_w: f32, with_chip: bool) -> [f32; 2] {
     let m = metrics(st, k);
     let wide = |s: &str, ts: &kb_theme::TextStyle| measure::width(s, ts.size, ts.tracking) * k;
-    let chip = row.goal.as_ref().map_or(0.0, |g| wide(&g.title, &st.tag) + m.inset * 2.0 + m.gap * 2.0);
-    let meta = chip + due(row).map_or(0.0, |d| wide(&d, &st.minor));
-    let w = (text_x(row, &m) + wide(&row.title, &st.title).max(meta) + m.pad).min(max_w);
-    let h = m.inset * 2.0 + m.title_h + if has_meta(row) { m.gap + m.meta_h } else { 0.0 };
+    let (chip, tail) = meta(row, with_chip);
+    let line = chip.map_or(0.0, |g| wide(&g.title, &st.tag) + m.inset * 2.0 + m.gap * 2.0) + tail.as_deref().map_or(0.0, |t| wide(t, &st.minor));
+    let w = (text_x(row, &m) + wide(&row.title, &st.title).max(line) + m.pad).min(max_w);
+    let h = m.inset * 2.0 + m.title_h + if chip.is_some() || tail.is_some() { m.gap + m.meta_h } else { 0.0 };
     [w, h]
 }
 
-/// 在 rect 画一张卡（st 已经按这张卡的目标色合好）。
-pub fn paint(p: &mut Painter, row: &Row, rect: Rect, st: &NodeStyle) {
+/// 在 rect 画一张卡（st 已经按这张卡的颜色合好）。with_chip = 第二行画不画所属目标的小签。
+pub fn paint(p: &mut Painter, row: &Row, rect: Rect, st: &NodeStyle, with_chip: bool) {
     let k = p.k;
     let m = metrics(st, k);
     sheet::paint(p, rect, st, st.fill);
     let [x0, y0, x1, y1] = rect;
-    if row.goal.is_some() && m.strip > 0.0 {
+    if tint(row).is_some() && m.strip > 0.0 {
         let x = x0 + m.inset;
         pill(p, [x, y0 + m.pad * 0.8, x + m.strip, y1 - m.pad * 0.8], m.strip / 2.0, st.lead.color);
     }
     let tx = x0 + text_x(row, &m);
     let room = (x1 - tx - m.pad).max(0.0);
     p.text(&row.title, &st.title, tx, y0 + m.inset, room, Align::Start, 1.0);
-    if !has_meta(row) {
+    let (chip, tail) = meta(row, with_chip);
+    if chip.is_none() && tail.is_none() {
         return;
     }
     let y = y0 + m.inset + m.title_h + m.gap;
     let mut x = tx;
-    if let Some(g) = &row.goal {
+    if let Some(g) = chip {
         let w = (measure::width(&g.title, st.tag.size, st.tag.tracking) * k + m.inset * 2.0).min(room);
         pill(p, [x, y, x + w, y + m.meta_h], st.band * k, st.fill2);
         p.text(&g.title, &st.tag, x + m.inset, y, w - m.inset * 2.0, Align::Start, 1.0);
         x += w + m.gap * 2.0;
     }
-    if let Some(d) = due(row) {
+    if let Some(d) = tail {
         p.text(&d, &st.minor, x, y + (m.meta_h - st.minor.size * st.minor.line_height * k) / 2.0, (x1 - x - m.pad).max(0.0), Align::Start, 1.0);
     }
 }

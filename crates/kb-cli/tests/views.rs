@@ -89,3 +89,33 @@ fn inbox_is_unplaced_cards_and_timed_due_is_today() {
     drop(e);
     remove(dir);
 }
+
+#[test]
+fn reparent_is_one_undo() {
+    let dir = temp("reparent");
+    let e = open(&dir);
+    let ctx = Ctx::new(Actor::Ai);
+    let run = |name: &str, args: Value| e.exec(name, args, &ctx);
+    for (t, h) in [("长甲", "long"), ("长乙", "long"), ("中", "mid"), ("主题", "")] {
+        run("create", json!({ "title": t })).unwrap();
+        if !h.is_empty() {
+            run("set_property", json!({ "node": t, "key": "horizon", "value": h })).unwrap();
+        }
+    }
+    run("connect", json!({ "from": "长甲", "to": "中", "type": "child" })).unwrap();
+    // 主题也收着它：不是目标层级，换父时不断。
+    run("connect", json!({ "from": "主题", "to": "中", "type": "child" })).unwrap();
+    let within = |p: &str| e.exec("query", json!({ "within": p }), &ctx).unwrap()["total"].as_u64().unwrap();
+    assert!(run("reparent", json!({ "node": "长甲", "to": "中" })).is_err());
+    let op = run("reparent", json!({ "node": "中", "to": "长乙" })).unwrap();
+    assert_eq!([within("长甲"), within("长乙"), within("主题")], [0, 1, 1]);
+    // 所属目标跟着换：中期那行的色签是新的长期。
+    let goals = View { title: "目标".into(), source: Default::default(), query: serde_json::from_value(json!({ "view": "goals" })).unwrap(), show: kb_domain::view::Show::Tree, span: None, fields: Default::default(), columns: vec![] };
+    let rows = kb_command::view_rows(&e.store().snapshot(), &goals, e.settings(), "2026-11-26").unwrap();
+    let mid = rows.iter().find(|r| r.title == "中").unwrap();
+    assert_eq!(mid.goal.as_ref().map(|g| g.title.as_str()), Some("长乙"));
+    e.exec("undo", json!({ "op": op["op"] }), &Ctx::new(Actor::User)).unwrap();
+    assert_eq!([within("长甲"), within("长乙"), within("主题")], [1, 0, 1]);
+    drop(e);
+    remove(dir);
+}

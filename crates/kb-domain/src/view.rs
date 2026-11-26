@@ -105,6 +105,47 @@ pub struct Row {
     pub cover: Option<std::sync::Arc<str>>,
     /// 这张卡挂在哪个目标下（规划页：四象限的卡带它所属中期的色签；中期那栏的卡带它的长期）。谁来填见 design/views.md VW6。
     pub goal: Option<Goal>,
+    /// 目标树里它挂在哪一行下（只给 `tree` 出；根是 None）。行按先根后子的顺序排。
+    pub parent: Option<Id>,
+    /// 这张卡本身是目标（有 `horizon`）时：哪一级、自己的颜色、下面做完了几张。
+    pub level: Option<Level>,
+}
+
+/// 目标的远近（属性 `horizon`）：长期收中期，中期收短期和待办。谁收谁只看包含关系，这里只说是哪一级。
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Horizon {
+    Long,
+    Mid,
+    Short,
+}
+
+impl Horizon {
+    pub fn parse(v: &Value) -> Option<Horizon> {
+        match v {
+            Value::Text(s) => match s.as_str() {
+                "long" => Some(Horizon::Long),
+                "mid" => Some(Horizon::Mid),
+                "short" => Some(Horizon::Short),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// 长期、中期收得下别的卡（拖卡挂上去、规划页的色签都认它们）；短期只是被挂的一层。
+    pub fn owns(self) -> bool {
+        self != Horizon::Short
+    }
+}
+
+/// 目标行自己的那份：`tint` 是它的颜色（自己写了 `color` 就用，否则沿上层找，见 design/views.md），
+/// `done` / `total` 是它下面（沿包含关系，所有层）带 `done` 的卡做完了几张、一共几张。
+#[derive(Clone, PartialEq, Debug)]
+pub struct Level {
+    pub horizon: Horizon,
+    pub tint: Option<String>,
+    pub done: usize,
+    pub total: usize,
 }
 
 /// 一行所属的目标：点亮筛选比的是 `id`，色签写 `title`、颜色取色板 `tint`（同区域色，"@src" "@soft" 按它取）。

@@ -60,7 +60,7 @@ kb-command `query.rs`：一组卡 → 筛选 → 排序 → 可选分组，纯�
 
 ### 登记的普通属性
 
-存在 frontmatter、用 `set_property` 写（可撤销）的键，视图用到的在 [views.md](views.md)「存什么」的字段表里登记，这里只记新增的三个：`urgency`、`importance`（0–1 小数，位置就是优先级，拖卡写回）和 `end`（结束时刻，日期带时刻，同 `due`）。闪卡用的 `flashcard`、`deck`、`color` 三个键在 [recall.md](recall.md)「卡包」登记。
+存在 frontmatter、用 `set_property` 写（可撤销）的键，视图用到的在 [views.md](views.md)「存什么」的字段表里登记，这里只记新增的三个：`urgency`、`importance`（0–1 小数，位置就是优先级，拖卡写回）和 `end`（结束时刻，日期带时刻，同 `due`）。目标的 `horizon`（`long` / `mid` / `short`，哪一级）在 views.md 字段表；目标也认 `color`（同卡包那个键，区域色名，没写沿上层目标取），规则在 views.md「目标层级」。闪卡用的 `flashcard`、`deck`、`color` 三个键在 [recall.md](recall.md)「卡包」登记。
 
 日期带时刻（`YYYY-MM-DDTHH:MM`，周、日视图要）由 views.md 包 VW1 加进上面"类型按值认"的 date 一行，比较照旧按字面。
 

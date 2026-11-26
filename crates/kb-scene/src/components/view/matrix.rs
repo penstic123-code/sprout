@@ -95,7 +95,7 @@ fn lay<'a>(vx: &Vx<'a>, cs: &NodeStyle) -> Lay<'a> {
     // 重要的先放；撞上已放好的就竖着让开（中心在下就挪到它下面，否则上面），让几次还撞、或让出了内区就不画。
     let mut cards: Vec<Placed> = Vec::new();
     for &&(row, [u, v]) in &order {
-        let [w, h] = card::size(row, cs, k, max_w);
+        let [w, h] = card::size(row, cs, k, max_w, true);
         let c = [inner[0] + u * iw, inner[1] + (1.0 - v) * ih];
         let mut r = [c[0] - w / 2.0, c[1] - h / 2.0, c[0] + w / 2.0, c[1] + h / 2.0];
         let mut free = false;
@@ -168,11 +168,11 @@ impl Drawing for Matrix {
         let lifted = vx.cx.lift.and_then(|(id, d)| l.cards.iter().find(|c| c.row.id == id).map(|c| (c, d)));
         for c in l.cards.iter().filter(|c| lifted.is_none_or(|(x, _)| x.row.id != c.row.id)) {
             p.opacity = if vx.feed.lit(c.row) { base } else { base * dim };
-            card::paint(p, c.row, c.rect, card::style(&mut looks, c.row, false));
+            card::paint(p, c.row, c.rect, card::style(&mut looks, c.row, false), true);
         }
         p.opacity = base;
         if let Some((c, [dx, dy])) = lifted {
-            card::paint(p, c.row, [c.rect[0] + dx, c.rect[1] + dy, c.rect[2] + dx, c.rect[3] + dy], card::style(&mut looks, c.row, true));
+            card::paint(p, c.row, [c.rect[0] + dx, c.rect[1] + dy, c.rect[2] + dx, c.rect[3] + dy], card::style(&mut looks, c.row, true), true);
         }
         if l.more > 0 {
             let s = parts::more(l.more);
