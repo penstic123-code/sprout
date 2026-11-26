@@ -226,32 +226,27 @@ Knowledge Engine 程序入口。
 | `src/organize.rs` | 20 | `kb <知识库> organize [--model claude]`：立刻跑一次每日整理，打印摘要和统计。 |
 | `src/pivots.rs` | 78 | `kb <知识库> pivots [--json]`：算一遍多层枢纽（kb-ai 的 pivot_map，和整理用的同一份）， |
 | `src/usage.rs` | 26 | `kb <知识库> usage [--days N]`：按任务、模型汇总模型用量（design/tokens.md 第 7 节），默认最近 7 天。 |
-| `tests/bend.rs` | 61 | 手动弯线（design/line-bend.md）：bend 写进 SQLite 的布局表，重开知识库还在（往返），不写进 Markdown；撤销回到自动走线。 |
-| `tests/chat.rs` | 180 | AI 后端集成测试：假模型跑一轮“建两张卡、放到白板、连一条线、embed”。 |
-| `tests/common/mod.rs` | 18 | 测试共用：每个测试一个临时知识库文件夹，用完必须删掉。 |
-| `tests/concurrent.rs` | 80 | 并发写（plan.md 第 10 节）：8 个线程同时发带 expected_revision 的命令， |
-| `tests/delete_duplicate.rs` | 102 | 删除和复制（浮条"⋯"、右键菜单、Delete 键）：删卡连线一起删、删区域卡留下、复制区域连里面的卡、都能一次撤销。 |
-| `tests/draw.rs` | 50 | AI 画画（design/ink.md）：假模型用 draw 画框、带手写字的箭头、贴纸；三笔都是普通笔迹，跟着卡（fit）， |
-| `tests/inbox.rs` | 61 | 收集盒页的两个读命令：inbox（分组、建议去处、收集盒里的白板）和 last_organize（最近一轮整理摆了哪些、逐张撤回）。 |
-| `tests/instant_suggest.rs` | 100 | 聊天里新建卡当场建议（design/space.md 枢纽怎么来）：假模型一轮建两张卡， |
-| `tests/keep.rs` | 65 | 聊天选中的几轮留成卡（keep）和搜对话（search_chat）：放进收集盒只建卡、做成白板多一块区域和摆好的实例， |
-| `tests/nest.rs` | 212 | 嵌套空间的数据规则（design/space-build.md 一条不变式）：接受主题后成员换了父级、位置在框里不重叠，撤销一次全回去； |
-| `tests/note_clear.rs` | 35 | connect 的 note 写空字符串 = 清掉线上的说明；撤销后说明回来。 |
-| `tests/organize.rs` | 89 | 每日整理：假模型跑一轮，草稿转正、建议关系写进库、整轮倒着撤销回到原样、摘要写进固定的"整理"会话。 |
-| `tests/organize_concepts.rs` | 67 | 隐藏联系 HC1（design/organize.md）：整理开头给新卡写概念，表里一张卡一组； |
-| `tests/organize_hidden.rs` | 62 | 隐藏联系 HC2（design/organize.md）：整理给新卡写概念，找出"概念近、正文远"的一对，判断后写成 `parallels` 建议，理由进证据； |
-| `tests/organize_split.rs` | 115 | 整理时提议拆分过大的框（roadmap P10 ⑨、design/organize.md）：草稿主题的成员超过 `[pivot] split_at` 才拆， |
-| `tests/organize_stable.rs` | 91 | P7b 退出条件（roadmap P7b、design/organize.md），假模型跑： |
-| `tests/page_ink.rs` | 52 | 编辑页上的笔迹（design/editor.md「在页上画」）往返：存下重开还在；改正文时挂点跟着块走、和改字同一次撤销；挂的块删了就认不出（画淡）。 |
-| `tests/progress_ink.rs` | 69 | 进度更新、笔迹可撤销（roadmap P5 包 ②③ 的退出条件）。放在 kb-cli 里是因为只有这里同时接着命令层和存储。 |
-| `tests/properties.rs` | 96 | 属性（design/properties.md）：set_property 写进文件、重开读回、别的改动不丢属性、撤销还原；"今天"查询。 |
-| `tests/recall.rs` | 140 | 闪卡复习（roadmap P12）：记一次复习能读回来，连着的进度一起撤销；卡包树从 Markdown 重建不丢，删卡包往上一层走、撤销全回来。 |
-| `tests/relation_board.rs` | 86 | 关系白板组件（roadmap P6 包 ②）：命令更新可撤销；假模型建一块关系白板、加两个节点一条关系， |
-| `tests/sheet.rs` | 40 | 表格组件（design/views.md「表格组件」）：update_sheet 建 / 填 / 加减行列、重开库读回、一次调用一次撤销。 |
-| `tests/short_id.rs` | 37 | 工具出口的短编号（design/tokens.md 第 3、4 节）：结果里是 `#n`，传 `#n` 回去能找到同一张卡； |
-| `tests/suggest.rs` | 74 | 建议关系（design/organize.md 自动连接）：建议 → 确认 → 撤销；建议 → 拒绝 → 正文没变不再提 → 改正文后可以再提； |
-| `tests/undo.rs` | 195 | 撤销（architecture.md 第 5 节）：随机命令序列逐条执行再逐条撤销，最终状态等于初始状态； |
-| `tests/views.rs` | 121 | 视图的数据层（design/views.md 包 VW1）：update_view 建 / 改 / 撤销、组件的 size 随 move 存进库并读回、 |
+| `tests/all/bend.rs` | 61 | 手动弯线（design/line-bend.md）：bend 写进 SQLite 的布局表，重开知识库还在（往返），不写进 Markdown；撤销回到自动走线。 |
+| `tests/all/chat.rs` | 180 | AI 后端集成测试：假模型跑一轮“建两张卡、放到白板、连一条线、embed”。 |
+| `tests/all/common/mod.rs` | 18 | 测试共用：每个测试一个临时知识库文件夹，用完必须删掉。 |
+| `tests/all/concurrent.rs` | 80 | 并发写（plan.md 第 10 节）：8 个线程同时发带 expected_revision 的命令， |
+| `tests/all/delete_duplicate.rs` | 102 | 删除和复制（浮条"⋯"、右键菜单、Delete 键）：删卡连线一起删、删区域卡留下、复制区域连里面的卡、都能一次撤销。 |
+| `tests/all/instant_suggest.rs` | 100 | 聊天里新建卡当场建议（design/space.md 枢纽怎么来）：假模型一轮建两张卡， |
+| `tests/all/main.rs` | 22 | kb-cli 的全部集成测试合成一个二进制（只链接一次）。只留往返、撤销、并发、崩溃恢复，外加修 bug 真需要的几条（docs/review E19）。 |
+| `tests/all/nest.rs` | 212 | 嵌套空间的数据规则（design/space-build.md 一条不变式）：接受主题后成员换了父级、位置在框里不重叠，撤销一次全回去； |
+| `tests/all/note_clear.rs` | 35 | connect 的 note 写空字符串 = 清掉线上的说明；撤销后说明回来。 |
+| `tests/all/organize.rs` | 89 | 每日整理：假模型跑一轮，草稿转正、建议关系写进库、整轮倒着撤销回到原样、摘要写进固定的"整理"会话。 |
+| `tests/all/organize_hidden.rs` | 79 | 隐藏联系 HC2（design/organize.md）：整理给新卡写概念，找出"概念近、正文远"的一对，判断后写成 `parallels` 建议，理由进证据； |
+| `tests/all/page_ink.rs` | 52 | 编辑页上的笔迹（design/editor.md「在页上画」）往返：存下重开还在；改正文时挂点跟着块走、和改字同一次撤销；挂的块删了就认不出（画淡）。 |
+| `tests/all/progress_ink.rs` | 69 | 进度更新、笔迹可撤销（roadmap P5 包 ②③ 的退出条件）。放在 kb-cli 里是因为只有这里同时接着命令层和存储。 |
+| `tests/all/properties.rs` | 96 | 属性（design/properties.md）：set_property 写进文件、重开读回、别的改动不丢属性、撤销还原；"今天"查询。 |
+| `tests/all/recall.rs` | 140 | 闪卡复习（roadmap P12）：记一次复习能读回来，连着的进度一起撤销；卡包树从 Markdown 重建不丢，删卡包往上一层走、撤销全回来。 |
+| `tests/all/relation_board.rs` | 46 | 关系白板组件：命令更新可撤销。 |
+| `tests/all/sheet.rs` | 40 | 表格组件（design/views.md「表格组件」）：update_sheet 建 / 填 / 加减行列、重开库读回、一次调用一次撤销。 |
+| `tests/all/short_id.rs` | 37 | 工具出口的短编号（design/tokens.md 第 3、4 节）：结果里是 `#n`，传 `#n` 回去能找到同一张卡； |
+| `tests/all/suggest.rs` | 74 | 建议关系（design/organize.md 自动连接）：建议 → 确认 → 撤销；建议 → 拒绝 → 正文没变不再提 → 改正文后可以再提； |
+| `tests/all/undo.rs` | 195 | 撤销（architecture.md 第 5 节）：随机命令序列逐条执行再逐条撤销，最终状态等于初始状态； |
+| `tests/all/views.rs` | 51 | 视图的数据层（design/views.md 包 VW1）：update_view 建 / 改 / 撤销、组件的 size 随 move 存进库并读回、 |
 
 ## kb-command
 
@@ -733,7 +728,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/type_rule.rs` | 27 | 字的规矩（restyle-v3.md 1.4）：字距按字号取档。汉字小字要松、大字要紧。 |
 | `src/watch.rs` | 24 | 热重载的"看文件"：后台线程定时比较修改时间，变了就回调（plan.md 5.5）。 |
 | `src/week.rs` | 30 | [week]：周历（连带月、日视图和时间线）的数（ui-redesign.md「日程规矩」周历、拖事件；样张 v3-plan.js 的 PL）。 |
-| `tests/merge.rs` | 70 | 主题合并：用户层盖内置层、token 替换、色板引用、层顺序（区域 → 类型 → 实例 → 状态）。 |
+| `tests/merge.rs` | 31 | 主题合并：用户层盖内置层、token 替换；token 成环报错不崩。 |
 
 ## kb-ui
 
@@ -781,5 +776,4 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/widgets/surface.rs` | 40 | 不可点的静态块：一块底（某个部件的样子），或一行字（某个部件的 title 样式）。 |
 | `src/widgets/tile.rs` | 29 | 样张块（设置页的字体、桌面、画笔，ui-redesign.md「设置规矩」）：平放时一块淡底，当前那块拿起来（部件 `<part>_selected`：卡面 + e1 + 上浮）。 |
 | `src/widgets/toggle.rs` | 28 | 拨钮：凹下去的槽（部件 toggle，开时 toggle_selected 换成墨色）里一颗凸起的纸头（toggle_knob）。 |
-| `tests/interact.rs` | 87 | 点击、焦点的状态机：按下和松开都在同一个控件上才算点击；禁用的不响应；Tab 走焦点、回车激活； |
-| `tests/layout.rs` | 20 | 排版：固定长度和按比例分剩余空间。 |
+| `tests/interact.rs` | 50 | 点击的状态机：按下和松开都在同一个控件上才算点击；菜单收起的那一帧也挡住下面的控件（命中表，#21）。 |

@@ -3,7 +3,7 @@
 
 use std::{sync::Arc, thread};
 
-mod common;
+use crate::common;
 
 use kb_command::{Ctx, Engine, Error};
 use kb_domain::{Actor, StoreError};

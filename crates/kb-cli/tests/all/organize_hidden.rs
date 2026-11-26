@@ -7,11 +7,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-mod common;
+use crate::common;
 
 use kb_ai::{organize, providers::FakeOrganize, Settings};
 use kb_command::{Ctx, Engine};
-use kb_domain::{Actor, Id, Relation, RelationKind, RelationStatus, VectorStore};
+use kb_domain::{Actor, Id, Relation, RelationKind, RelationStatus, Store, VectorStore};
 use kb_store::Vault;
 use serde_json::json;
 
@@ -59,4 +59,21 @@ fn hidden_pair_is_proposed_once_and_rejection_sticks() {
     let found = parallels(&engine);
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].status, RelationStatus::Rejected);
+}
+
+/// 隐藏联系关着，要点照写（要点给 search / list 用），概念不写、不找卡对。
+#[test]
+fn gist_is_written_with_hidden_connections_off() {
+    let dir = common::temp("organize-gist-only");
+    let vault = Arc::new(Vault::open(&dir).unwrap());
+    std::fs::write(dir.join("settings.toml"), "[organize.hidden]\nenabled = false\n").unwrap();
+    let engine = Arc::new(Engine::new(vault.clone(), kb_command::Settings::load(None).unwrap()));
+    let user = Ctx::new(Actor::User);
+    let a = engine.exec("create", json!({ "title": "复利", "body": "利息再生利息。" }), &user).unwrap()["id"].as_str().unwrap().parse::<kb_domain::Id>().unwrap();
+    let settings = Settings::load(Some(&dir)).unwrap();
+    organize(engine.clone(), Arc::new(FakeOrganize), Arc::new(FakeOrganize), &settings, &dir, &AtomicBool::new(false)).unwrap();
+    assert!(vault.concept_hashes().unwrap().is_empty());
+    assert_eq!(vault.gist(a, engine.store().snapshot().nodes[&a].text_hash()).unwrap().as_deref(), Some("要点：复利"));
+    drop((engine, vault));
+    common::remove(dir);
 }

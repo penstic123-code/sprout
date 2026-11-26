@@ -43,7 +43,6 @@ R15	crates/kb-app/src/user_page/mod.rs	let gap = st.padding * d / 4.0;
 R15	crates/kb-app/src/user_page/place.rs	let widths: Vec<f32> = labels.iter().map(|(l, with_icon)| measure.width(l, kb_ui::font_of(t, &theme.global.font), t.size, t.weight, t.tracking) * dpr + pad * 2.5 + if *with_icon { icon + pad / 2.0 } else { 0.0 }).collect();
 R2	assets/retrieval/defaults.toml	CRLF 入库
 R2	crates/kb-app/src/egui_layer.rs	CRLF 入库
-R2	crates/kb-cli/tests/organize.rs	CRLF 入库
 R2	lab/archive/old-canvas/camera.js	CRLF 入库
 R2	lab/archive/old-canvas/kinds.js	CRLF 入库
 R2	lab/archive/old-canvas/painter.js	CRLF 入库

@@ -8,7 +8,7 @@ use kb_domain::{Actor, Bend, RelationKind};
 use kb_store::Vault;
 use serde_json::json;
 
-mod common;
+use crate::common;
 use common::{remove, temp};
 
 fn engine(dir: &Path) -> Engine {

@@ -1,7 +1,7 @@
 //! 工具出口的短编号（design/tokens.md 第 3、4 节）：结果里是 `#n`，传 `#n` 回去能找到同一张卡；
 //! 另一个 Engine（另一个会话、MCP）和重开库以后，同一张卡还是同一个号。
 
-mod common;
+use crate::common;
 
 use std::sync::Arc;
 

@@ -4,7 +4,7 @@
 
 use std::sync::{atomic::AtomicBool, Arc};
 
-mod common;
+use crate::common;
 
 use kb_ai::{providers::{call, text, Fake}, Chat, ModelError, ModelEvent, ModelProvider, Settings, Status, Stop, TurnRequest};
 use kb_command::{Ctx, Engine};

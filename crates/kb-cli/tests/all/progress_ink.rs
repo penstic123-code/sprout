@@ -7,7 +7,7 @@ use kb_domain::{progress::Progress, Actor, Id};
 use kb_store::Vault;
 use serde_json::{json, Value};
 
-mod common;
+use crate::common;
 use common::{remove, temp};
 
 #[test]

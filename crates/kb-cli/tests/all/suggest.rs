@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-mod common;
+use crate::common;
 
 use kb_command::{Ctx, Engine};
 use kb_domain::{Actor, Id, RelationKind, RelationStatus, Snapshot};

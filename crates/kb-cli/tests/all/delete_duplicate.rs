@@ -8,7 +8,7 @@ use kb_domain::{Actor, Id, RelationKind, RelationStatus};
 use kb_store::Vault;
 use serde_json::{json, Value};
 
-mod common;
+use crate::common;
 use common::{remove, temp};
 
 fn id(v: &Value, key: &str) -> Id {

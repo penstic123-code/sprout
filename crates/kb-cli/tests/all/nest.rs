@@ -8,7 +8,7 @@ use kb_domain::{Actor, Id, Snapshot, Store};
 use kb_store::Vault;
 use serde_json::{json, Value};
 
-mod common;
+use crate::common;
 
 fn id(v: &Value, k: &str) -> Id {
     v[k].as_str().unwrap().parse().unwrap()

@@ -7,7 +7,7 @@ use kb_domain::{markdown, page_anchor::{self, At, BlockKey, PageAnchor}, Actor, 
 use kb_store::Vault;
 use serde_json::{json, Value};
 
-mod common;
+use crate::common;
 use common::{remove, temp};
 
 #[test]

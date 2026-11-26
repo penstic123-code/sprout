@@ -7,7 +7,7 @@ use kb_command::{Ctx, Engine, Error};
 use kb_domain::{Actor, Snapshot};
 use kb_store::Vault;
 
-mod common;
+use crate::common;
 use common::{remove, temp};
 use serde_json::{json, Value};
 
