@@ -1,0 +1,9 @@
+PB Kai (pb-kai.ttf, pb-kai-medium.ttf)
+
+Source: LXGW WenKai v1.530, official release Regular and Medium
+        https://github.com/lxgw/LxgwWenKai/releases/tag/v1.530
+Licence: SIL Open Font License 1.1, text in OFL-LXGWWenKai.txt.
+Changes: subset to common characters (GB2312 hanzi, ASCII, Latin, CJK and general punctuation, symbols; see scripts/subset-font.py)
+         and renamed to "PB Kai", because the OFL reserves the name "LXGW" / "霞鹜" for the original.
+Reproduce: python scripts/subset-font.py <LXGWWenKai-Regular.ttf> assets/fonts/pb-kai.ttf "PB Kai" Regular
+           python scripts/subset-font.py <LXGWWenKai-Medium.ttf>  assets/fonts/pb-kai-medium.ttf "PB Kai" Medium

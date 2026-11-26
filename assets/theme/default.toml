@@ -83,7 +83,7 @@ w_edge     = 1
 w_ring     = 2   # 键盘焦点圈
 
 # ── 字：只有一种字体、两档字重；字号一档一个；字距按字号在 [type] 取档，tr_tight 是手写的例外（周历事件块）
-font_ui   = "'PB Kai', 'PB Hand', 'Microsoft YaHei UI', sans-serif"
+font_ui   = "'PB Kai', 'Microsoft YaHei UI', sans-serif"
 font_mono = "'JetBrains Mono', Consolas, 'Microsoft YaHei UI', monospace"
 w_regular = 400
 w_medium  = 500
