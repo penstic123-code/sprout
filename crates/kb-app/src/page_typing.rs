@@ -16,6 +16,7 @@ use crate::{
     page_edit::{Session, editable},
     page_keys::{self, End},
     page_text::PageText,
+    pop_menu::place,
 };
 
 #[derive(Default)]
@@ -221,7 +222,7 @@ impl Typing {
     }
 
     /// 页画完：记下这一帧的字在哪、光标在哪，补全开着就在光标下面摆菜单。
-    pub fn after(&mut self, ui: &mut Ui, theme: &Theme, slots: Vec<Slot>, d: f32) {
+    pub fn after(&mut self, ui: &mut Ui, theme: &Theme, slots: Vec<Slot>, win: Rect, d: f32) {
         self.slots = slots;
         self.caret = self.session.as_ref().and_then(|s| {
             let slot = self.slots.iter().find(|x| x.block == s.block())?;
@@ -233,7 +234,7 @@ impl Typing {
         if self.hits.is_empty() {
             return;
         }
-        let r = menu_rect(ui, theme, caret, self.hits.len(), d);
+        let r = menu_rect(ui, theme, caret, self.hits.len(), win, d);
         let pad = theme.ui_style("menu", &[]).padding * d;
         ui.surface(id().part("bg"), r, "menu");
         let hits = &self.hits;
@@ -286,11 +287,11 @@ fn gap(s: &Slot, p: [f32; 2]) -> f32 {
     (s.rows[0] - p[1]).max(p[1] - s.rows[1]).max(0.0)
 }
 
-/// 补全菜单：光标正下方，宽是菜单的宽，高按行数（换版面只改这里）。
-fn menu_rect(ui: &Ui, theme: &Theme, caret: Rect, n: usize, d: f32) -> Rect {
+/// 补全菜单：光标正下方（隔一圈内边距），宽是菜单的宽，高按行数；放法同别的菜单（pop_menu::place：放不下翻到光标上方 / 左边）。
+fn menu_rect(ui: &Ui, theme: &Theme, caret: Rect, n: usize, win: Rect, d: f32) -> Rect {
     let pad = (theme.ui_style("menu", &[]).padding + theme.ui_style("list", &[]).padding) * d;
     let h = n as f32 * ui.size("list_item")[1] + pad * 2.0;
-    [caret[0], caret[3] + pad, caret[0] + ui.size("menu")[0], caret[3] + pad + h]
+    place([caret[0], caret[1], caret[2], caret[3] + pad], [ui.size("menu")[0], h], win)
 }
 
 #[cfg(test)]

@@ -281,7 +281,7 @@ impl PageView {
                 ink.paint(&mut items, f.theme, f.snap, &frame, typing.text().ts(), rect, alpha, f.win);
                 ui.prims(items);
                 (o.height, o.links) = (drawn.height, drawn.links);
-                typing.after(ui, f.theme, drawn.slots, d);
+                typing.after(ui, f.theme, drawn.slots, [0.0, 0.0, f.win[0], f.win[1]], d);
                 if !closing {
                     let count = r.count.replace("{}", &doc.chars.to_string());
                     let status = if saved { r.saved.as_str() } else { "" };
