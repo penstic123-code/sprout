@@ -1,5 +1,5 @@
 //! 个人页的摆放（design/ui-redesign.md「个人页规矩」）：唯一的摆放函数 `place`，输入窗口里能用的那块、主题、区域数，输出各块的矩形。
-//! 版面宽 = 两列 + 中间的缝（[ui.me] col、gap），在那块里居中、不随窗口变宽；窗口窄了就收窄。上面一张记录卡占满，下面两张半宽卡等高。
+//! 版面宽 = 两列 + 中间的缝（[ui.me] col、gap），在那块里居中、不随窗口变宽；窗口窄了就收窄。上面记录卡、下面 AI 卡，都占满版面宽。
 //! 高度由内容定（字的行高取各自部件的字号 × 行高，格子按列宽平分成正方）；内容比窗口高时由页面整体滚动（me_page.rs）。
 //! 全部是物理像素；area 的顶就是内容的顶（滚动时调用方把它往上挪）。
 
@@ -12,7 +12,6 @@ pub struct Geo {
     pub settings: Rect,
     pub rec: Card,
     pub ai: Card,
-    pub sync: Card,
     /// 内容总高（含上下留白）。
     pub height: f32,
 }
@@ -33,7 +32,7 @@ pub mod rec {
     pub const LEGEND: usize = 4;
 }
 
-/// AI 卡、备份卡里各行的下标：标题、大数字（AI）、柱（AI）、两行合计（AI）。
+/// AI 卡里各行的下标：标题、大数字（AI）、柱（AI）、两行合计（AI）。
 pub mod side {
     pub const HEAD: usize = 0;
     pub const NUM: usize = 1;
@@ -75,15 +74,13 @@ pub fn place(theme: &Theme, area: Rect, regions: usize, d: f32) -> Geo {
     let rec = stack([x0, y, x1], pad, &heights);
     y = rec.frame[3] + px(m.gap);
 
-    // 下面两张半宽卡等高：AI 卡按柱最矮时的高，备份卡跟它一样高（只有标题）。
-    let half = (width - px(m.gap)) / 2.0;
+    // AI 卡占满一行，柱区按最矮的高（备份与同步主人先不做，卡也不摆）。
     let head = line(theme, "me_head", d);
     let num = line(theme, "me_num", d) + px(m.label_gap) + meta;
     let gap = px(m.card_gap);
-    let ai = stack([x0, y, x0 + half], pad, &[(head, 0.0), (num, gap), (px(m.bar_min), gap), (2.0 * px(m.row) + px(m.row_gap), gap)]);
-    let sync = Card { frame: [x1 - half, y, x1, ai.frame[3]], rows: vec![[x1 - half + pad, y + pad, x1 - pad, y + pad + head]] };
+    let ai = stack([x0, y, x1], pad, &[(head, 0.0), (num, gap), (px(m.bar_min), gap), (2.0 * px(m.row) + px(m.row_gap), gap)]);
     let height = ai.frame[3] + px(m.bottom) - area[1];
-    Geo { name, settings, rec, ai, sync, height }
+    Geo { name, settings, rec, ai, height }
 }
 
 /// 一张卡：从顶往下排各行（高, 和上一行的距离），四周留 pad。x：[左, 顶, 右]。

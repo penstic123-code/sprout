@@ -7,7 +7,7 @@ use serde::Deserialize;
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MeRule {
-    /// 版面宽 = 两列 col + 中间 gap（同收集盒），居中；窗口窄了就收窄。
+    /// 版面宽 = 两列 col + 中间 gap（同收集盒），居中；窗口窄了就收窄。gap 也是两张卡之间的距离。
     pub col: f32,
     pub gap: f32,
     /// 版面离导航条下沿、离窗口底多远。
@@ -16,7 +16,7 @@ pub struct MeRule {
     /// 顶行（名字 + "设置"）的高，和它到记录卡的距离。
     pub head: f32,
     pub head_gap: f32,
-    /// 卡内边距；记录卡里各块之间、两张半宽卡里各块之间的距离。
+    /// 卡内边距；记录卡里各块之间、AI 卡里各块之间的距离。
     pub pad: f32,
     pub rec_gap: f32,
     pub card_gap: f32,
@@ -42,7 +42,7 @@ pub struct MeRule {
     pub bar_min: f32,
     pub bar_stub: f32,
     pub bar_seam: f32,
-    /// 卡里的一行（AI 两项、备份）：行高、点的直径、点 / 图标到名字。
+    /// AI 卡里的一行（两种活）：行高、点的直径、点到名字。
     pub row: f32,
     pub dot: f32,
     pub row_gap: f32,

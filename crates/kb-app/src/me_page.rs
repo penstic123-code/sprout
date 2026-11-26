@@ -1,6 +1,6 @@
-//! 个人页"我"（design/ui-redesign.md「个人页规矩」，restyle-v3 S8）：右上圆钮"我"进。只摆状态，三张卡：
+//! 个人页"我"（design/ui-redesign.md「个人页规矩」，restyle-v3 S8）：右上圆钮"我"进。只摆状态，两张卡：
 //! 记录（全部卡片、连续记录、本月；近一年按天的格子只用墨色深浅；各区域分段条 + 图例）、AI（本月花费、按天的柱、两种活的合计）、
-//! 备份与同步（备份还没做，只有卡和标题，不放假数据）。唯一的按钮是顶行的"设置"。
+//! 备份与同步主人先不做，不摆这张卡。唯一的按钮是顶行的"设置"。
 //! 数据只走命令：快照一变就向命令线程要 `note_stats`、`usage_days`（ops.rs `Request::Stats`），回来读成 `MeData`（me_data.rs）。
 //! 摆放在 me_layout.rs 一个函数；颜色、尺寸都取主题（[ui.me] 和 me_* 部件，区域色取各区域色板的 solid）。
 //! 和样张不同：聊天面板住在白板页面里，这一页不画它，版面在整个窗口里居中。
@@ -103,7 +103,6 @@ pub fn draw(ui: &mut Ui, theme: &Theme, snap: &Snapshot, data: &MeData, win: [f3
             let mut pen = Pen { theme, d, m };
             pen.record(ui, &g.rec, snap, data);
             pen.ai(ui, &g.ai, data);
-            pen.sync(ui, &g.sync);
         });
     });
 }
@@ -126,10 +125,10 @@ impl Pen<'_> {
         self.m.width(text, kb_ui::font_of(&t, &self.theme.global.font), t.size, t.weight, t.tracking) * self.d
     }
 
-    /// 一行字靠右放在 r 里。
+    /// 一行字靠右放在 r 里。框往右多给一个字宽：量出来的宽和排出来的差一点时，排版会把末尾的字挤掉（截图里"11 月"只剩"11"）。
     fn right(&mut self, ui: &mut Ui, r: Rect, text: &str, part: &str) {
         let w = self.width(text, part);
-        ui.label([r[2] - w, r[1], r[2], r[3]], text, part);
+        ui.label([r[2] - w, r[1], r[2] + w, r[3]], text, part);
     }
 
     /// 一组数：数字 + 单位（角注，和数字的字身底对齐），下面一行名字；左下角在 (x, bottom)。返回占的宽。
@@ -265,12 +264,6 @@ impl Pen<'_> {
             ui.label([sx, y, r[2], y + row], &format!("{} 次 · {} token", t.requests, me_data::short(t.tokens)), "me_meta");
             self.right(ui, r, &format!("${:.2}", t.cost), "me_meta");
         }
-    }
-
-    /// 备份与同步：备份还没做，只有卡和标题（不放假数据、不放说明）。
-    fn sync(&mut self, ui: &mut Ui, c: &Card) {
-        ui.surface(id("sync"), c.frame, "me_card");
-        ui.label(c.rows[side::HEAD], "备份与同步", "me_head");
     }
 }
 
