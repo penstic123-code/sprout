@@ -484,6 +484,12 @@
 | S1 沉浸编辑页 · S2a 收集盒 · S2b 托盘 · S3 导入导出 · S4 搜索（E6） · S5 设置（E7） · S6 主页 · S7 阅读 · S8 个人页 · S10a 四象限 · S10b 周历 · P12b / c 闪卡 | 未开始 |
 | P12a 闪卡数据 | 已合（4831ca1）：卡包 / 子卡包 / 颜色 / 闪卡标记 / AI 待收卡都在属性里；命令 deck_create / deck_edit / deck_delete / deck_move / flashcard / propose_card / accept_card / reject_card，只读 decks / deck_cards；review 只收三档；复习要先做成闪卡；收集盒查询排除卡包和闪卡。欠：拒过的 AI 卡没记，可能再出 |
 
+### 第十二批（2026-11-26 夜派）
+
+第十一批全部合完（main e791899）：HC2、HC3、PX2 底部工具条、chatroute、S10b 周历（含日程页并回 `UserPages::fixed`）、S7 书架和阅读页（部分：框区域摘、右边换白板、读到哪、目录、问这本书没做）。协调者顺手修：主页 / 日程 / 闪卡 / 设置 / 收集盒 / 书架盖住白板时，白板的面包屑、工具条、浮条、张数都退下（`covered`）；面包屑相邻同名只留一格。worktree 从 main e791899 开：`regioncolor`、`boardwire`（含留白入口收进 ⋯）、`cleanup10`（含 kb-app 摆放文件字面量的脚本规则）、S2b `vtray`、S3 `vimport`、E5 `vpageink`（纸不加宽，页边笔迹用纸现有的边距；纸宽是主题数，以后可改）。
+
+之后的队列（主人 2026-11-26：全部自动做完，再做一次自上而下的全库审查——精简、屎山、散落、解耦、bug、性能）：B4c 子白板和聚焦看（boardwire 后）、P11b 目录 + 卡片流页、VW5 月 / 日视图和时间线、P15 表格组件、P16 视图页面和存法、S7 余下、VW8 余下（块的 ⋯ 菜单选来源画法、页面改名）、T6 每卡一行要点（和写概念并成一个请求）、欠账清单里能顺手的；然后全库审查（按 crate 并行只读）→ 修复包 → 全套测试 + perf-gate。
+
 ### 第十一批（2026-11-26 夜派）
 
 第十批全部合完（main cd5bbbb），全部测试 180 过 0 败；批审在做（review/2026-11-26-batch10.md），chatroute 已合：聊天面板 `ChatPane` 归外壳 `App`，借给各页（`Cx::chat`），回复在 `App::reply` 一处按种类分派，个人页带聊天面板，别的页点链接回白板（`Opens::Jump` / `Focus`）；欠：个人页上新对话没有当前区域，待整理张数只由白板页刷新。批审已做（19aa395）：红 R2 / R3（写概念第一次会给全库写、出错停掉整次整理）连同 Y1 / Y6 并进 HC2；Y8（日程页另一套页面循环、拖动中旧下标）并进 S10b，先把日程页并回 UserPages（`fixed`）。排在本批之后：`regioncolor`（R1 区域色两条规则对不上 + Y4 搜索结果带 TOML 原文、每帧解析）、`boardwire`（Y2 卡页脚 ⋯ 点不了、Y3 白板上待确认点钮没反应、Y5 每帧分配、Y10 `prop::LOCKED`、Y11 删除 / 换页后菜单和连线不关；留白档（pad）入口：主人 2026-11-26 定"留一个，但收起来"——放进浮条"⋯"里一项"留白"，点开原地展开几档，不进一级钮；等 PX2、chatroute 合了再开）、`cleanup10`（Y7 字面量进主题并补 check-rules、Y9 grain / pad 死数据和过期文档）。worktree 从 main fc88667 开：HC2 `hc2`（编译目录 `px1`）、HC3 `hc3`（`vwrite`）、PX2 `px2`（`vfar`，新建便签钮挪进底部工具条，手绘工具条并进来）、`chatroute`（`vreview`：聊天面板一个主人，回复不丢，个人页带聊天面板）、S10b `vweek`（`vw6`，日程页"本周"）、S7 `vread`（`px3`，书架和阅读页）。
