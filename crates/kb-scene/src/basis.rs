@@ -28,6 +28,8 @@ pub struct Basis {
 pub struct Note {
     pub text: String,
     pub width: f32,
+    /// 字距（em）：批注的字号按 [type] 取档，量和画用同一个。
+    pub tracking: f32,
 }
 
 impl Basis {
@@ -45,8 +47,9 @@ fn notes(snap: &Snapshot, theme: &Theme) -> HashMap<usize, Note> {
     let noted = snap.relations.iter().enumerate().filter(|(_, r)| semantic(&r.kind)).filter_map(|(i, r)| Some((i, r.note.as_deref().filter(|n| !n.trim().is_empty())?)));
     noted
         .map(|(i, text)| {
-            let row = measure::wrap(text, s.note_size, s.note_width, 1).swap_remove(0);
-            (i, Note { width: measure::width(&row, s.note_size), text: row })
+            let tr = theme.type_rule.tracking(s.note_size);
+            let row = measure::wrap(text, s.note_size, tr, s.note_width, 1).swap_remove(0);
+            (i, Note { width: measure::width(&row, s.note_size, tr), text: row, tracking: tr })
         })
         .collect()
 }

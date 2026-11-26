@@ -34,7 +34,7 @@ impl Crumbs {
                 let line = s.title.size * s.title.line_height * d;
                 ui.divider([x, top + (h - line) / 2.0, x, top + (h + line) / 2.0]);
             }
-            let w = self.measure.width(name, font_of(&s.title, &theme.global.font), s.title.size, s.title.weight) * d + s.padding * d * 2.0;
+            let w = self.measure.width(name, font_of(&s.title, &theme.global.font), s.title.size, s.title.weight, s.title.tracking) * d + s.padding * d * 2.0;
             let cell = [x, top, x + w, top + h];
             if level == last {
                 ui.label(cell, name, part);

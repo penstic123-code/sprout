@@ -159,7 +159,7 @@ impl FrameMinis {
         let name = &theme.paint.sample[0];
         let looks = std::iter::once(&theme.frame).chain(theme.paint.frames.iter().map(|n| &theme.frame_looks[n]));
         self.looks = looks.enumerate().map(|(k, f)| pic(|o| miniature::frame(o, theme, f, name, m, d, k as u64))).collect();
-        self.grain = [true, false].map(|on| pic(|o| miniature::grain(o, theme, on, c, d, 0)));
+        self.grain = [true, false].map(|_| pic(|o| miniature::grain(o, theme, c, d, 0)));
         self.pads = theme.paint.pads.iter().map(|&k| pic(|o| miniature::pad(o, theme, k, c, d, 0))).collect();
     }
 }

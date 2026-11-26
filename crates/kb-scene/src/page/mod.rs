@@ -98,7 +98,6 @@ pub struct Col<'a> {
     pub w: f32,
     pub d: f32,
     pub screen_h: f32,
-    pub seed: u64,
     pub edit: &'a PageEdit,
     /// 正在画的这块有光标：它的正文按原文真排、画光标选区。
     pub field: Option<&'a Caret>,
@@ -114,14 +113,14 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet) -> Drawn 
     }
     let g = &theme.global;
     let mut p = Painter { out, k: d, dpr: d, pencil: &theme.pencil, seed: doc.seed, opacity: 1.0, anchor: [s.rect[0], s.rect[1]], font: &g.font, font_mono: &g.font_mono, doodles: &theme.doodle, dry: false };
-    sheet::paint(&mut p, s.rect, &paper, paper.fill, true);
+    sheet::paint(&mut p, s.rect, &paper, paper.fill);
     let radius = sheet::radius(&paper, d, s.rect);
     p.out.push(Prim::Clip { rect: s.rect, radius });
     p.opacity = s.alpha;
 
     let r = &theme.ui.page;
     let (left, w) = layout::column(r, s.settled[2] - s.settled[0], s.half, d);
-    let mut col = Col { t: &theme.ui.page_text, r, print: &theme.ui.page_print, paper: &paper, x: s.rect[0] + left, w, d, screen_h: s.screen_h, seed: doc.seed, edit: &theme.ui.page_edit, field: None, slot: Cell::new(None) };
+    let mut col = Col { t: &theme.ui.page_text, r, print: &theme.ui.page_print, paper: &paper, x: s.rect[0] + left, w, d, screen_h: s.screen_h, edit: &theme.ui.page_edit, field: None, slot: Cell::new(None) };
     let top = s.rect[1] - s.scroll;
     let vis = [s.rect[1].max(0.0), s.rect[3].min(s.screen_h)];
     let mut y = top + if s.half { r.half_top } else { r.top } * d;
@@ -147,7 +146,7 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet) -> Drawn 
             Source::Edit(_) => None,
         };
         col.field = s.edit.filter(|o| src == Source::Edit(o.at)).map(|o| &o.caret);
-        let h = place(&mut p, vis, y, |p, y| blocks::paint(p, &col, b, y, red == Some(i), photo, i));
+        let h = place(&mut p, vis, y, |p, y| blocks::paint(p, &col, b, y, red == Some(i), photo));
         if let Some(text) = col.slot.take() {
             slots.push(Slot { block: i, rows: [y, y + h], text });
         }
@@ -220,6 +219,7 @@ fn raw(p: &Painter, s: &str, spans: &[Span], ts: &TextStyle, x: f32, y: f32, w: 
         color: p.fade(crate::painter::text_color(ts)),
         scale: p.k,
         stroke: ts.stroke,
+        tracking: ts.tracking,
         spans: spans.to_vec(),
     }
 }

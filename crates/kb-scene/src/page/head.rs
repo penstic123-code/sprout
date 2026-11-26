@@ -18,7 +18,7 @@ pub fn paint(p: &mut Painter, c: &Col, doc: &Doc, half: bool, y0: f32) -> f32 {
         let mut x = c.x;
         for m in &doc.meta {
             text(p, m, &t.small, x, y, c.x + c.w - x);
-            x += (measure::width(m, t.small.size) + r.meta_space) * d;
+            x += (measure::width(m, t.small.size, t.small.tracking) + r.meta_space) * d;
         }
         y += line_h(&t.small, d);
     }

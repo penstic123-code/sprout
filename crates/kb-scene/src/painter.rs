@@ -8,7 +8,7 @@ use kb_theme::{Doodles, FillMode, Pencil, Rgba, TextStyle};
 
 use crate::{
     doodle,
-    draw::{Align, Color, PAPER_EDGE, Paint, Point, Prim, Rect, Span, Text, Tile},
+    draw::{Align, Color, Paint, Point, Prim, Rect, Span, Text},
     measure,
     path::Contour,
     pencil::Pen,
@@ -67,17 +67,6 @@ impl Painter<'_> {
         });
     }
 
-    /// 纸纹：在 c 里铺一层扫描纸纹（color × 纹理浓度，极淡），钉在节点中心，一块占 size 个尺寸单位
-    /// （一个纹理像素最多放大到 max_scale 个屏幕像素，近看不糊成灰斑）：拖动、缩放都跟着纸走。透明就不铺。
-    pub fn grain(&mut self, c: &Contour, color: Rgba, size: f32, max_scale: f32) {
-        let color = self.fade(color);
-        if self.dry || color[3] <= 0.0 {
-            return;
-        }
-        let ring = c.flatten(self.dpr);
-        self.out.push(Prim::Area { rings: vec![ring], paint: Paint::Tile { tile: Tile::Paper, color, anchor: self.anchor, scale: (self.k * size / PAPER_EDGE as f32).min(max_scale) } });
-    }
-
     /// 位图铺满 rect（多出的裁掉），跟着整体透明度。src 是知识库里的相对路径（Arc：内容缓存里那份，逐帧只加引用计数）。
     pub fn image(&mut self, rect: Rect, src: &Arc<str>) {
         if self.dry || self.opacity <= 0.0 {
@@ -105,7 +94,7 @@ impl Painter<'_> {
         pen.line(self.out, c, self.k, [0.0, 0.0], sub, self.anchor);
     }
 
-    /// 一枚线描图标（画的线），左上角 at、边长 size（屏幕像素）；tint 是淡彩层的颜色（没有就不画）。名字不在主题里就不画。
+    /// 一枚线描图标（干净的墨线，doodle.rs），左上角 at、边长 size、线宽 width（都是屏幕像素）；tint 是淡彩层的颜色（没有就不画）。名字不在主题里就不画。
     #[allow(clippy::too_many_arguments)]
     pub fn doodle(&mut self, name: &str, at: Point, size: f32, ink: Rgba, paper: Rgba, tint: Option<Rgba>, width: f32) {
         let Some(d) = self.doodles.get(name) else { return };
@@ -113,8 +102,7 @@ impl Painter<'_> {
             return;
         }
         let ink = doodle::Ink { ink: self.fade(ink), paper: self.fade(paper), tint: tint.map(|t| self.fade(t)), width };
-        let seed = name.bytes().fold(self.seed, |h, b| crate::noise::hash(h ^ b as u64));
-        doodle::paint(self.out, d, at, size, &ink, &self.pencil.drawn(), self.dpr, self.k, seed);
+        doodle::paint(self.out, d, at, size, &ink);
     }
 
     /// 文字：x, y 是左上角（居中时 x 是中线），max_w 是像素。返回占用的高度（像素）。
@@ -131,7 +119,7 @@ impl Painter<'_> {
             return 0.0;
         }
         let width = max_w / self.k;
-        let lines = measure::wrap(s, ts.size, width, n as usize);
+        let lines = measure::wrap(s, ts.size, ts.tracking, width, n as usize);
         let lh = ts.size * ts.line_height * self.k;
         let color = self.fade(text_color(ts));
         if !self.dry && color[3] > 0.0 {
@@ -150,6 +138,7 @@ impl Painter<'_> {
                 color,
                 scale: self.k,
                 stroke: ts.stroke,
+                tracking: ts.tracking,
                 spans: if spans.is_empty() { Vec::new() } else { rewrap(s, &lines, spans) },
             }));
         }

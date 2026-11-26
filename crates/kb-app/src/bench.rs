@@ -88,7 +88,7 @@ const SCRIPT: [Step; 11] = [
 pub fn run(snap: &Arc<Snapshot>, files: &Files) -> bool {
     let theme = files.load().expect("主题有错");
     let (device, queue) = device::headless();
-    let mut renderer = Renderer::new(&device, &[]);
+    let mut renderer = Renderer::new(&device);
     let home = crate::focus::home(snap);
     let mut near: Vec<_> = snap.instances.iter().collect();
     near.sort_by(|a, b| (a.pos[0] - home[0]).hypot(a.pos[1] - home[1]).total_cmp(&(b.pos[0] - home[0]).hypot(b.pos[1] - home[1])));

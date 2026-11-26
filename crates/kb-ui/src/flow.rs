@@ -23,16 +23,16 @@ pub struct Lines {
     pub width: f32,
 }
 
-/// 每种记号的（字号, 字重）。
-pub type Faces<'a> = dyn Fn(Mark) -> (f32, f32) + 'a;
+/// 每种记号的（字号, 字重, 字距 em）。字距和画的时候同一个值，量的宽才对得上。
+pub type Faces<'a> = dyn Fn(Mark) -> (f32, f32, f32) + 'a;
 
 pub fn flow(runs: &[(Mark, String)], max: f32, font: &str, face: &Faces<'_>, m: &mut dyn Measure) -> Lines {
     let mut out = Lines { lines: vec![Vec::new()], width: 0.0 };
     let mut x = 0.0;
     for (mark, text) in runs {
-        let (size, weight) = face(*mark);
+        let (size, weight, tracking) = face(*mark);
         for tok in tokens(text) {
-            let mut w = m.width(tok, font, size, weight);
+            let mut w = m.width(tok, font, size, weight, tracking);
             // 放不下就换行（句号逗号这类不放行首，宁可这一行略超）；换行后行首的空格不要。
             if x > 0.0 && x + w > max && !tok.starts_with(closing) {
                 out.width = out.width.max(x);
@@ -46,7 +46,7 @@ pub fn flow(runs: &[(Mark, String)], max: f32, font: &str, face: &Faces<'_>, m: 
                 // 一个词比一行还宽：逐字放。
                 for (i, c) in tok.char_indices() {
                     let s = &tok[i..i + c.len_utf8()];
-                    let cw = m.width(s, font, size, weight);
+                    let cw = m.width(s, font, size, weight, tracking);
                     if x > 0.0 && x + cw > max {
                         out.width = out.width.max(x);
                         out.lines.push(Vec::new());

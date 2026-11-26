@@ -26,22 +26,27 @@ pub struct Style<'a> {
     pub size: f32,
     pub weight: f32,
     pub line_height: f32,
+    /// 字距（em）：每个字后多出 tracking × size（restyle-v3.md 2.5）。
+    pub tracking: f32,
     pub max_width: f32,
     pub center: bool,
     pub spans: &'a [Span],
 }
 
 /// 字体库 + parley 的排版上下文。字体库注册一次很贵，所以画字、量字、编辑各持有一个、反复用。
+/// 字体都从 fonts::context 来（自带的 + fonts::install 装好的用户字体），画字、量字、编辑拿到的是同一批，排出来才一致。
 pub struct Typesetter {
     fonts: FontContext,
     layouts: LayoutContext<()>,
 }
 
-impl Typesetter {
-    /// extra：用户加的字体文件（fonts::context）；画字、量字、编辑必须拿同一份，排出来才一致。
-    pub fn new(extra: &[Vec<u8>]) -> Self {
-        Self { fonts: crate::fonts::context(extra), layouts: LayoutContext::new() }
+impl Default for Typesetter {
+    fn default() -> Self {
+        Self { fonts: crate::fonts::context(), layouts: LayoutContext::new() }
     }
+}
+
+impl Typesetter {
 
     pub fn layout(&mut self, s: &Style) -> Layout<()> {
         let mut b = self.layouts.ranged_builder(&mut self.fonts, s.text, 1.0, true);
@@ -49,6 +54,9 @@ impl Typesetter {
         b.push_default(StyleProperty::FontSize(s.size));
         b.push_default(StyleProperty::FontWeight(FontWeight::new(s.weight)));
         b.push_default(StyleProperty::LineHeight(LineHeight::FontSizeRelative(s.line_height)));
+        if s.tracking != 0.0 {
+            b.push_default(StyleProperty::LetterSpacing(s.tracking * s.size));
+        }
         for sp in s.spans {
             if sp.bold {
                 b.push(StyleProperty::FontWeight(FontWeight::BOLD), sp.range.clone());
@@ -70,22 +78,19 @@ impl Typesetter {
 /// 量字缓存的条数上限。满了整张清掉重来（聊天里的词不封顶，不清会一直涨），只多量几个词。
 const WIDTH_CACHE_CAP: usize = 8192;
 
-/// 量字宽：和画字同一个排版函数，所以量出来的宽度和画出来的一致。界面控件自己断行（kb-ui 的 flow）时用。
+/// 量字宽：和画字同一个排版函数、同一批字体，所以量出来的宽度和画出来的一致。界面控件自己断行（kb-ui 的 flow）时用。
+#[derive(Default)]
 pub struct Measurer {
     set: Typesetter,
-    /// 键是（文字、字体、字号、字重）预先哈希成的 u64，查表不用为键拷字符串。64 位撞上的概率可以忽略。
+    /// 键是（文字、字体、字号、字重、字距）预先哈希成的 u64，查表不用为键拷字符串。64 位撞上的概率可以忽略。
     widths: HashMap<u64, f32>,
 }
 
 impl Measurer {
-    pub fn new(extra: &[Vec<u8>]) -> Self {
-        Self { set: Typesetter::new(extra), widths: HashMap::new() }
-    }
-
-    /// 一行不断行时的宽度（排版单位，含末尾空格）。
-    pub fn width(&mut self, text: &str, font: &str, size: f32, weight: f32) -> f32 {
+    /// 一行不断行时的宽度（排版单位，含末尾空格和字距）。
+    pub fn width(&mut self, text: &str, font: &str, size: f32, weight: f32, tracking: f32) -> f32 {
         let mut h = DefaultHasher::new();
-        (text, font, size.to_bits(), weight.to_bits()).hash(&mut h);
+        (text, font, [size, weight, tracking].map(f32::to_bits)).hash(&mut h);
         let key = h.finish();
         if let Some(w) = self.widths.get(&key) {
             return *w;
@@ -93,7 +98,7 @@ impl Measurer {
         if self.widths.len() >= WIDTH_CACHE_CAP {
             self.widths.clear();
         }
-        let s = Style { text, font, size, weight, line_height: 1.0, max_width: f32::INFINITY, center: false, spans: &[] };
+        let s = Style { text, font, size, weight, line_height: 1.0, tracking, max_width: f32::INFINITY, center: false, spans: &[] };
         let w = self.set.layout(&s).full_width();
         self.widths.insert(key, w);
         w

@@ -1,9 +1,11 @@
-//! 画法：一块样式 → 阴影、底色、边框；文字和图标。主题里的尺寸是逻辑像素，这里统一乘 dpr。
+//! 画法：一块样式 → 两层落影、面（棱、凹槽）、边框；文字和图标。主题里的尺寸是逻辑像素，这里统一乘 dpr。
+//! 影和面和白板的纸同一个函数（kb-scene sheet.rs），控件和卡片是同一种材质。
 
 use kb_scene::{
     draw::{Align, Color, Point, Prim, Rect, Text},
     painter::Painter,
     pencil::Pen,
+    sheet,
 };
 use kb_theme::{NodeStyle, Sides, TextStyle};
 
@@ -27,12 +29,12 @@ impl Ui<'_> {
         let radius = s.radius * d;
         let pencil = self.theme.pencil;
         let out = self.sink();
-        if s.shadow.color.0[3] > 0.0 {
-            let dy = s.shadow.dy * d;
-            out.push(Prim::Shadow { rect: [r[0], r[1] + dy, r[2], r[3] + dy], radius, blur: s.shadow.blur * d, color: fade(s.shadow.color.0, s.opacity) });
-        }
+        // 一档成对的高度（[elev.*]）：环境影、接触影在下，面和棱、凹槽在上。底色透明（平放的行）就什么都不垫。
         if s.fill.0[3] > 0.0 {
-            out.push(Prim::Fill { rect: r, radius, color: fade(s.fill.0, s.opacity) });
+            for sh in [&s.shadow2, &s.shadow] {
+                sheet::under(out, r, radius, sh, d, fade(sh.color.0, s.opacity));
+            }
+            sheet::face(out, r, radius, s.fill, &s.bevel, &s.well, d, s.opacity);
         }
         // 纸外缘：浮在界面上的纸（用户的消息气泡）和白板卡片同一个字段、同一支笔，只有一圈细边、不加影子。
         if s.edge.width > 0.0 {
@@ -106,11 +108,12 @@ impl Ui<'_> {
             color,
             scale: d,
             stroke: t.stroke,
+            tracking: t.tracking,
             spans: Vec::new(),
         }));
     }
 
-    /// 图标画在 rect 正中：主题 [doodle.<名>] 里的线描小图标，和卡片同一支笔；大小和线宽取主题 [ui.icon]，颜色由所属控件给（跟着文字色走，
+    /// 图标画在 rect 正中：主题 [doodle.<名>] 里的线描小图标，和卡片同一个画法（kb-scene doodle.rs）；大小和线宽取主题 [ui.icon]，颜色由所属控件给（跟着文字色走，
     /// 实心墨块上就是挖白的图标）。名字不在主题里就不画。
     pub(crate) fn draw_icon(&mut self, icon: Icon, rect: Rect, color: Color) {
         let name = icon.doodle();
@@ -119,10 +122,9 @@ impl Ui<'_> {
         let d = self.dpr;
         let [cx, cy] = geom::center(rect);
         let size = spec.size[0] * d;
+        // 线宽是屏上逻辑像素（[ui.icon] stroke = $w_ico），只乘 dpr、不随图标大小变。
         let ink = kb_scene::doodle::Ink { ink: color, paper: color, tint: None, width: spec.stroke.width * d };
-        let seed = name.bytes().fold(0, |h, b| kb_scene::noise::hash(h ^ b as u64));
-        let theme = self.theme;
-        kb_scene::doodle::paint(self.sink(), doodle, [cx - size / 2.0, cy - size / 2.0], size, &ink, &theme.pencil, d, d, seed);
+        kb_scene::doodle::paint(self.sink(), doodle, [cx - size / 2.0, cy - size / 2.0], size, &ink);
     }
 
     /// 和 draw_icon 一样摆在图标框里，只是折线来自数据（主题里画笔、贴纸自带的图标）。

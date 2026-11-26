@@ -26,8 +26,8 @@ pub fn gap(r: &PageRule, prev: Option<&Kind>, kind: &Kind) -> f32 {
     if *prev == Kind::Rule { before.max(r.dots_gap) } else { before }
 }
 
-/// 从 y 起画一块（p.dry 时只量），返回高度。i 是块的下标（照片微歪的种子）。
-pub fn paint(p: &mut Painter, c: &Col, b: &Block, y: f32, red: bool, photo: Option<&Photo>, i: usize) -> f32 {
+/// 从 y 起画一块（p.dry 时只量），返回高度。
+pub fn paint(p: &mut Painter, c: &Col, b: &Block, y: f32, red: bool, photo: Option<&Photo>) -> f32 {
     let (t, r, d) = (c.t, c.r, c.d);
     let (s, spans) = styled(&b.runs);
     match &b.kind {
@@ -44,7 +44,7 @@ pub fn paint(p: &mut Painter, c: &Col, b: &Block, y: f32, red: bool, photo: Opti
         Kind::Item { depth, task: Some(done), .. } => todo(p, c, &s, &spans, *depth, *done, y),
         Kind::Quote => quote(p, c, b, y, red),
         Kind::Code { .. } => code(p, c, &s, y),
-        Kind::Image { .. } => photo.map_or(0.0, |ph| photo::paint(p, c, ph, &b.plain(), y, i)),
+        Kind::Image { .. } => photo.map_or(0.0, |ph| photo::paint(p, c, ph, &b.plain(), y)),
         Kind::Rule => {
             let (dot, step) = (r.dot * d, (r.dot + r.dot_gap) * d);
             let x0 = c.x + c.w / 2.0 - step - dot / 2.0;
@@ -81,9 +81,9 @@ fn todo(p: &mut Painter, c: &Col, s: &str, spans: &[crate::draw::Span], depth: u
     if done && c.field.is_none() {
         // 划线压在每一行字的中间：断行和 painter.text 用同一份 measure::wrap。
         let st = c.paper.strike;
-        for (k, l) in measure::wrap(s, ts.size, w / d, usize::MAX).iter().enumerate() {
+        for (k, l) in measure::wrap(s, ts.size, ts.tracking, w / d, usize::MAX).iter().enumerate() {
             let mid = y + (k as f32 + 0.5) * lh;
-            line(p, vec![[x, mid], [x + (measure::width(l, ts.size) * d).min(w), mid]], st.color, st.width * d);
+            line(p, vec![[x, mid], [x + (measure::width(l, ts.size, ts.tracking) * d).min(w), mid]], st.color, st.width * d);
         }
     }
     h

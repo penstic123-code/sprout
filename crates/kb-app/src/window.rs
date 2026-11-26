@@ -58,6 +58,8 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
         kb_theme::load(&[]).expect("内置主题")
     });
     let folder = engine.as_ref().map(|(_, f)| f.clone());
+    // 用户字体在建页面之前装上：页面里量字的、编辑页排字的、渲染器画字的都从 kb-text 取同一批字体。
+    kb_text::fonts::install(folder.as_deref().map(|f| files.fonts.read_files(f)).unwrap_or_default());
     let pages = page::pages(notice);
     // 白板的 `[space]` 设置：和命令层同一份，打开时读一次（改了要重开，design/space-build.md「框的几何」）。
     let space = engine.as_ref().map_or_else(crate::vault::default_space, |(e, _)| crate::vault::space(e.settings()));
@@ -127,7 +129,7 @@ impl ApplicationHandler<Changed> for App {
         }
         let attrs = Window::default_attributes().with_title("Knowledge Engine").with_inner_size(LogicalSize::new(1280.0, 800.0));
         let window = Arc::new(el.create_window(attrs).expect("建窗口"));
-        let surface = Surface::new(window.clone(), self.folder.clone(), &self.folder.as_deref().map(|f| self.files.fonts.read_files(f)).unwrap_or_default(), &mut self.books);
+        let surface = Surface::new(window.clone(), self.folder.clone(), &mut self.books);
         let [w, h] = surface.size();
         let view = stage::start_view(&self.theme, &self.snap, window.scale_factor(), [w as f64, h as f64]);
         let proxy = self.proxy.clone();

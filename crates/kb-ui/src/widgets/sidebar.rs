@@ -59,7 +59,7 @@ impl Ui<'_> {
         if let Some((name, row)) = tip {
             let s = self.look("sidebar_tip", 0);
             let (pad, gap) = (s.padding * d, item.padding * d);
-            let w = m.width(name, font_of(&s.title, &self.theme.global.font), s.title.size, s.title.weight) * d + 2.0 * pad;
+            let w = m.width(name, font_of(&s.title, &self.theme.global.font), s.title.size, s.title.weight, s.title.tracking) * d + 2.0 * pad;
             let h = s.size[1] * d;
             let mid = (row[1] + row[3]) / 2.0;
             let slip = [row[2] + gap, mid - h / 2.0, row[2] + gap + w, mid + h / 2.0];

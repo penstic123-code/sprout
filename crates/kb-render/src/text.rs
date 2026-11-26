@@ -20,16 +20,16 @@ use vello::{
 /// 字体没有粗体、斜体时 parley 报"合成"：粗体把轮廓往外扩，总共加粗 1/24 em（FreeType FT_GlyphSlot_Embolden 的量），每边一半。
 const SYNTH_BOLD: f64 = 1.0 / 48.0;
 
-/// 缓存键：（文字、字体、数字、对齐、行内样式）预先哈希成一个 u64，查表不用为键拷字符串。64 位撞上的概率可以忽略。
+/// 缓存键：（文字、字体、数字（含字距）、对齐、行内样式）预先哈希成一个 u64，查表不用为键拷字符串。64 位撞上的概率可以忽略。
 fn digest(t: &Text) -> u64 {
     let mut h = DefaultHasher::new();
-    (&t.text, &t.font, [t.size, t.weight, t.line_height, t.max_width].map(f32::to_bits), t.align == Align::Center, &t.spans).hash(&mut h);
+    (&t.text, &t.font, [t.size, t.weight, t.line_height, t.tracking, t.max_width].map(f32::to_bits), t.align == Align::Center, &t.spans).hash(&mut h);
     h.finish()
 }
 
 /// draw::Text 的排版参数。编辑页（kb-app）点字、放光标也按这一份排，和画出来的一致。
 pub fn style<'a>(t: &'a Text, spans: &'a [Span]) -> Style<'a> {
-    Style { text: &t.text, font: &t.font, size: t.size, weight: t.weight, line_height: t.line_height, max_width: t.max_width, center: t.align == Align::Center, spans }
+    Style { text: &t.text, font: &t.font, size: t.size, weight: t.weight, line_height: t.line_height, tracking: t.tracking, max_width: t.max_width, center: t.align == Align::Center, spans }
 }
 
 /// draw 的行内样式换成 kb-text 的（两边各在自己的层，字段一样）。
@@ -37,17 +37,14 @@ pub fn spans(t: &Text) -> Vec<Span> {
     t.spans.iter().map(|s| Span { range: s.range.clone(), bold: s.bold, italic: s.italic, underline: s.underline }).collect()
 }
 
+/// 字体和量字、编辑是同一批（kb-text fonts::context）。
+#[derive(Default)]
 pub struct TextCache {
     set: Typesetter,
     cache: HashMap<u64, (Layout<()>, bool)>,
 }
 
 impl TextCache {
-    /// extra：用户加的字体文件（kb-text fonts::context）；必须和量字、编辑拿同一份。
-    pub fn new(extra: &[Vec<u8>]) -> Self {
-        Self { set: Typesetter::new(extra), cache: HashMap::new() }
-    }
-
     /// base 是外面一组图元的变换（歪着贴的卡），字形跟着整组转。
     pub fn draw(&mut self, scene: &mut Scene, t: &Text, base: Affine) {
         let set = &mut self.set;

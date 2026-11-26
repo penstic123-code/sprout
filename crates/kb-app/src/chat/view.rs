@@ -50,7 +50,7 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
         }
         let mark = status_mark(ai, status.as_ref());
         let st = part("chat_status");
-        let mark_w = mark.as_deref().map_or(0.0, |m| measure.width(m, &theme.global.font, st.title.size, st.title.weight) * d);
+        let mark_w = mark.as_deref().map_or(0.0, |m| measure.width(m, &theme.global.font, st.title.size, st.title.weight, st.title.tracking) * d);
         let title_end = x - mark_w - pad / 2.0;
         ui.label([head[0] + pad, head[1], title_end, head[3]], session.as_ref().map_or("", |s| s.title.as_str()), "chat_head");
         if let Some(m) = &mark {

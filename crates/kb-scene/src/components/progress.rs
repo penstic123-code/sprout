@@ -44,7 +44,7 @@ impl Component for ProgressCard {
             (Some(d), Some(t)) => format!("{d} / {t}"),
             _ => p.state.word().to_string(),
         };
-        let cw = measure::width(&corner, st.body.size) * k;
+        let cw = measure::width(&corner, st.body.size, st.body.tracking) * k;
         pt.text(&corner, &st.body, x1 - cw, y, cw + pad, Align::Start, st.body.max_lines);
         let title_h = pt.text(&p.title, &st.title, x0, y, (x1 - x0 - cw - pad).max(0.0), Align::Start, st.title.max_lines);
         y += title_h + pad / 2.0;

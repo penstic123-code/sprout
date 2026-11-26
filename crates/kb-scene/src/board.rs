@@ -782,25 +782,20 @@ impl Board {
     }
 }
 
-/// 标签级是同一张纸：纸本身（大小、比例、纸色、圆角、纸边、厚度、两层影、纸纹、歪斜）取这张卡在卡片级、同样状态下的样子
+/// 标签级是同一张纸：纸本身（大小、比例、纸色、圆角、纸边、棱、两层影）取这张卡在卡片级、同样状态下的样子
 /// （悬停、选中时纸边和影子的变化也跟着），纸上的字按 [node.label]。换级时纸不变，只是字在变（kb-motion 过渡）。
 fn same_paper(t: &mut NodeStyle, card: &NodeStyle) {
-    (t.size, t.scale, t.radius, t.fill, t.fill_mode, t.grain, t.grain_size, t.grain_max, t.edge, t.thick, t.shadow, t.shadow2, t.tilt) = (
-        card.size, card.scale, card.radius, card.fill, card.fill_mode, card.grain, card.grain_size, card.grain_max, card.edge, card.thick, card.shadow, card.shadow2, card.tilt,
-    );
+    (t.size, t.scale, t.radius, t.fill, t.fill_mode, t.edge, t.bevel, t.shadow, t.shadow2) =
+        (card.size, card.scale, card.radius, card.fill, card.fill_mode, card.edge, card.bevel, card.shadow, card.shadow2);
 }
 
-/// 远看的纸形：同一张纸（sheet.rs），尺寸单位是画笔的 k——冻在换成纸形那一刻的值，纸边、两层影、歪斜和刚才的标签级接得上；
-/// 不铺纸纹（这么远看不出，省一层贴图）。标签级标题折出的每一行画成一条淡墨条，长短和那行字一样——
+/// 远看的纸形：同一张纸（sheet.rs），尺寸单位是画笔的 k——冻在换成纸形那一刻的值，纸边、棱、两层影和刚才的标签级接得上
+/// （小到半像素以下的棱和影由 sheet 自己省掉）。标签级标题折出的每一行画成一条淡墨条，长短和那行字一样——
 /// 远看是写着字的纸，不是色块。k：这张纸此刻的世界单位到屏幕像素（纸的大小、墨条跟着它）。
 /// image：皮肤要远看留图的（照片，far_image），图铺满纸的内边距以内、墨条让到纸底，和标签级的样子（图在上、标题在下）接得上。
 #[allow(clippy::too_many_arguments)]
 fn far(p: &mut Painter, rect: Rect, paper: &NodeStyle, item: &Item, image: Option<&Arc<str>>, sp: &SpaceView, theme: &Theme, k: f32) {
-    let tilt = paper.tilt != 0.0;
-    if tilt {
-        p.out.push(Prim::Turn { center: centre(rect), angle: sheet::turn(p.seed, paper.tilt) });
-    }
-    sheet::paint(p, rect, paper, paper.fill, false);
+    sheet::paint(p, rect, paper, paper.fill);
     let (label, [ink, thick]) = (&sp.label, theme.lod.greek);
     let t = &label.title;
     let [r, g, b, a] = t.color.0;
@@ -819,9 +814,6 @@ fn far(p: &mut Painter, rect: Rect, paper: &NodeStyle, item: &Item, image: Optio
     for (i, w) in item.greek.iter().enumerate() {
         let top = y + line * i as f32;
         p.out.push(Prim::Fill { rect: [x, top, x + w * k, top + h], radius: 0.0, color });
-    }
-    if tilt {
-        p.out.push(Prim::Unturn);
     }
 }
 

@@ -20,7 +20,7 @@ impl Decoration for Numeral {
         // 行高 1：两段的字框就是字号那么高，底边对齐就近似是基线对齐（差的只是两种字号的下伸部分）。
         let small = TextStyle { line_height: 1.0, ..s.minor };
         let big = TextStyle { size: b.band / b.k, color: s.accent, line_height: 1.0, ..s.minor };
-        let (dw, tw) = (measure::width(&done, big.size) * b.k, measure::width(&tail, small.size) * b.k);
+        let (dw, tw) = (measure::width(&done, big.size, big.tracking) * b.k, measure::width(&tail, small.size, small.tracking) * b.k);
         let bottom = b.rect[1] + b.pad + s.title.size * s.title.line_height * b.k;
         let right = b.rect[2] - b.pad;
         p.text(&tail, &small, right - tw, bottom - small.size * b.k, tw + small.size * b.k, Align::Start, 1.0);

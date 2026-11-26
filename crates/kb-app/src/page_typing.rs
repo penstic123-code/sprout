@@ -96,7 +96,7 @@ impl Typing {
             self.session = Some(Session::new(doc.clone(), first));
         }
         let Some(s) = self.session.as_mut() else { return };
-        let ts = self.ts.get_or_insert_with(|| Typesetter::new(&[]));
+        let ts = self.ts.get_or_insert_with(|| Typesetter::default());
         if !s.sync(ts, doc, &self.slots) {
             // 正文在别处改得对不上了：这次编辑作废（不写回，免得盖掉别人的改动）。
             self.session = None;
@@ -123,7 +123,7 @@ impl Typing {
             self.drag = false;
         }
         let Some(p) = at.filter(|&p| !self.menu.is_some_and(|m| inside(m, p))) else { return };
-        let ts = self.ts.get_or_insert_with(|| Typesetter::new(&[]));
+        let ts = self.ts.get_or_insert_with(|| Typesetter::default());
         if self.drag && input.down && !input.pressed {
             if let Some(s) = self.session.as_mut()
                 && let Some(slot) = self.slots.iter().find(|x| x.block == s.block())
@@ -186,7 +186,7 @@ impl Typing {
                 && i == id()
                 && let (Some(s), Some(title)) = (self.session.as_mut(), self.hits.get(n))
             {
-                let ts = self.ts.get_or_insert_with(|| Typesetter::new(&[]));
+                let ts = self.ts.get_or_insert_with(|| Typesetter::default());
                 s.choose(ts, title, self.now);
             }
         }
@@ -195,7 +195,7 @@ impl Typing {
     /// egui 那一趟：这一帧的键盘、输入法交给 Session。返回有没有事件（要重画）和让编辑结束的那个键；结束时已经写回。
     pub fn keys(&mut self, ctx: &egui::Context, dpr: f32) -> (bool, Option<End>) {
         let Some(s) = self.session.as_mut() else { return (false, None) };
-        let ts = self.ts.get_or_insert_with(|| Typesetter::new(&[]));
+        let ts = self.ts.get_or_insert_with(|| Typesetter::default());
         let caret = self.caret.map(|r| egui::Rect::from_min_max(egui::pos2(r[0] / dpr, r[1] / dpr), egui::pos2(r[2] / dpr, r[3] / dpr)));
         let any = ctx.input(|i| !i.events.is_empty());
         let end = page_keys::keys(ctx, s, ts, &self.slots, &self.hits, caret, self.now, &mut self.out);

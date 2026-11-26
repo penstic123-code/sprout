@@ -195,6 +195,17 @@ CSS 的 `inset 0 1px 0 #FFF, inset 0 -1px 0 墨12%` 在面里面画一道顶亮�
 - 切档按屏上大小（正文屏上字号、区域短边屏上像素），不按缩放倍数；带回差。样张的 0.5 / 0.3 在默认字号下就是"正文屏上 7 px"和"再小一档"，数写进 `[lod]`，见第 3 节 B2。
 - 门槛：V2、B1、B2 各跑一次 perf-gate（V2 是棱多两个填充，B1 是区域托盘和照片，B2 是三档切换）。
 
+### 2.9 V2 落地（2026-11-26）
+
+- **已画**：2.1–2.7 都接上了，画法只有 `kb-scene/src/sheet.rs` 一处（`paint` 整个面、`face` 面 + 棱 + 凹槽、`under` 落影、`photo` 满版照片），kb-ui `draw_box` 也调 `under` + `face`，控件和卡是同一种材质。`[node.card]` 改成 `elev = "card"`、圆角 `$r_card`；`[ui.icon]` 线宽 `$w_ico`。
+- **棱、凹槽**按 2.2、2.3 原样：底沿 / 顶沿色先叠在面色上算成不透明色；凹槽是"收边法画底沿亮线 + 槽里裁一块放槽顶外的模糊矩形"。凹槽现在只有样式写了 `elev = "well"` 才出（C 的分段槽、B1 的托盘接）。
+- **满版照片**：编辑页照片改成左右各出血 `[ui.page_print] bleed`（`$s24`）、圆角 `radius`（`$r_m`），竖图收窄后居中；相纸、白边、歪斜、两层影的字段删了（旧 token `print` `sh_print*` 一起删）。白板的照片卡、文件夹卡、远看封面换成满版由 B1 / B2 调 `sheet::photo`。
+- **字距**：`draw::Text.tracking` → parley `LetterSpacing(tracking × size)`，排版缓存键带上它。量字没有并成"一个函数"：白板卡片每帧要快，仍用 kb-scene 的估宽（每个字加 `tracking` 个字号）；界面的 `kb_ui::Measure` / `kb_text::Measurer` 多一个 `tracking` 参数。并掉的是**字体来源**：`kb_text::fonts::install` 开窗前装一次用户字体，渲染器、四处 `Measure`（聊天栏、面包屑、提案条、导航栏）、编辑页的 `Typesetter` 都从 `fonts::context()` 取同一批，`Renderer::new` / `Surface::new` 不再收字体列表。R6 留下的"三处量字没拿用户字体"就此解决。
+- **图标**：`Prim::Line` 本来就是圆头圆角，没加 `cap` / `join` 字段。`doodle.rs` 不再走画笔（笔压、抖动），墨线直接出 `Prim::Line`，宽是调用方给的屏幕像素。卡片里的装饰图（大问号、清单的勾）仍跟着卡缩放（调用方乘 k），只有界面图标固定 `$w_ico`。14 px 以下的勾用 `w_ico_tick` 没接（现在没有那么小的勾图标）。
+- **`Prim::Layer { clip, alpha, transform }` / `Unlayer`** 加了（vello `push_layer`），`Turn` 保留（纸叠和背卡的歪斜还用它）。还没有出图元的人，B 包的子白板交叉淡化、拖起幽灵接上。
+- **删了**：`NodeStyle.{thick, grain_size, grain_max, tilt}`、`sheet::turn`、`Painter::grain`、卡和框的纸纹画法、`check-look.ps1` 的 V10（纸面亮度，算的是纸纹）。**没删**：`NodeStyle.grain`、`[frame] grain`、调色盘纹理格（`miniature::grain` 现在两格一样）留给 B4b；`mark` 留给 B4a；`Tile::Paper` 和 `paper-fiber.png` 留给闪卡封纸。
+- `[frame]` 的 label / count 还没按 `[type]` 取字距（框的字样式整段读，没有"写没写"的信息），留给改框的包。
+
 ## 3. 字体
 
 - **默认字体只有一种：霞鹜文楷**（LXGW WenKai v1.530，OFL 1.1）。界面、白板、编辑页、聊天都用它，字重 400 / 500。
@@ -217,7 +228,7 @@ CSS 的 `inset 0 1px 0 #FFF, inset 0 -1px 0 墨12%` 在面里面画一道顶亮�
 |---|---|---|---|---|---|
 | V0 `vdocs` | 按第 5 节改各设计文档（主人回答待定项后） | `docs/design/{editor,inbox,views,reading,recall,visual,space,ink,visual-language,restyle-build}.md` | 不改 | 随时，和代码包并行 | Sonnet |
 | V1 `vtokens` | 1.1–1.8 全部：新类型、`oklch()` / `mix()`、`region`、`[elev.*]`、`[type]`、`[ease]`、`[palette*]` 和别名、`[tokens]` 重写；`Ease::Bezier`；`check-theme.ps1` 新规矩（偶数格、只引成对高度、字重两档、区域色只从 `[palette]` 来）、删红色相关规矩；三份风格文件跟着改名 | kb-theme `color.rs` `style.rs` `theme.rs` `load.rs` 新 `region` `type_rule`；kb-motion `ease.rs`；`assets/theme/default.toml`、`styles/*.toml`；`scripts/check-theme.ps1` | `[tokens]` `[palette*]` `[region]` `[elev.*]` `[type]` `[ease]` `[motion]` `[ui.state.*]` | 第一个，单独 | Opus |
-| V2 `vdraw` | 第 2 节：`sheet.rs` 新层次、棱、凹槽、满版照片的裁法、`draw::Text.tracking` + kb-render 字距、量字并成一个入口（含 R6 三处）、`Prim::Line` 圆头、图标线宽按屏上像素、`Prim::Layer`；perf-gate | kb-scene `sheet.rs` `draw.rs` `painter.rs` `measure.rs` `doodle.rs`；kb-render `encode.rs` `text.rs`；kb-ui `paint.rs` `measure.rs` `icon.rs`；kb-app `measure.rs` | `[node.card]` `[node.label]` `[ui.icon]` | V1 后 | Opus |
+| V2 `vdraw`（已做，见 2.9） | 第 2 节：`sheet.rs` 新层次、棱、凹槽、满版照片的裁法、`draw::Text.tracking` + kb-render 字距、量字并成一个入口（含 R6 三处）、`Prim::Line` 圆头、图标线宽按屏上像素、`Prim::Layer`；perf-gate | kb-scene `sheet.rs` `draw.rs` `painter.rs` `measure.rs` `doodle.rs`；kb-render `encode.rs` `text.rs`；kb-ui `paint.rs` `measure.rs` `icon.rs`；kb-app `measure.rs` | `[node.card]` `[node.label]` `[ui.icon]` | V1 后 | Opus |
 | V3 `vfont` | 第 3 节：裁 PB Kai 两份、`fonts.rs`、删 pb-hand、`subset-font.py` 字表、许可证说明、量数字宽 | `assets/fonts/*`、kb-render `fonts.rs`、`scripts/subset-font.py` | 不改（字体 token 由 V1 写成 PB Kai） | 和 V2 并行 | Sonnet |
 | C `vctl` | 控件：胶囊钮、圆钮、方钮、墨色实心钮、分段（槽 + 凸起当前档）、片、拨钮、勾选、菜单 / 小纸条（行悬停垫 `inset`）、焦点圈；状态只在 `[ui.state.*]` 写一次 | kb-ui `widgets/{button,icon_button,chip,menu,tabs}.rs`，新 `widgets/{segmented,toggle,check}.rs`（`tabs.rs` 若就是分段则改名不新建），`paint.rs`（焦点圈） | `[ui.button*]` `[ui.icon_button*]` `[ui.menu*]` `[ui.tab*]` 新 `[ui.segmented*]` `[ui.toggle*]` `[ui.check*]` `[ui.chip*]` | V2 后 | Opus |
 

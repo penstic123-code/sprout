@@ -2,6 +2,8 @@
 //! （中文逐字可断、西文按词断、句号逗号不放行首）。
 //! 场景层不碰字体文件，所以宽度按字符类别估（中日韩全角 1 个字号宽，西文按常见字体的平均宽度），
 //! 估得略宽，渲染器拿到折好的行不会再折。排出的行数决定内容槽的高度，所以槽的排版在这里就定了。
+//! 字距（tr，em）和画的时候同一个值（draw::Text.tracking）：每个字多 tr 个字号宽，不加的话中文字正好一字号宽，
+//! 估的就比画的窄，渲染器会多折一行、被行数截掉。
 
 /// 一个字符大约多宽，单位是字号。
 fn em(c: char) -> f32 {
@@ -19,8 +21,8 @@ fn em(c: char) -> f32 {
     }
 }
 
-pub fn width(s: &str, size: f32) -> f32 {
-    s.chars().map(em).sum::<f32>() * size
+pub fn width(s: &str, size: f32, tr: f32) -> f32 {
+    s.chars().map(|c| em(c) + tr).sum::<f32>() * size
 }
 
 /// 宽字（中日韩、全角）：一个字就是一个可断开的单位。
@@ -65,8 +67,8 @@ pub fn tokens(para: &str) -> Vec<&str> {
 /// 折成最多 max_lines 行，max_w 和 size 同一单位。
 /// 宽度按字逐个累加（字号单位，乘 size 再比），每个词不拼字符串；行数一超过 max_lines 就停。
 /// 累加的顺序和 `width` 对整串求和一样（从左到右），所以断在哪和整串算宽度时一致。
-pub fn wrap(text: &str, size: f32, max_w: f32, max_lines: usize) -> Vec<String> {
-    let ems = |s: &str, from: f32| s.chars().fold(from, |w, c| w + em(c));
+pub fn wrap(text: &str, size: f32, tr: f32, max_w: f32, max_lines: usize) -> Vec<String> {
+    let ems = |s: &str, from: f32| s.chars().fold(from, |w, c| w + em(c) + tr);
     let mut lines: Vec<String> = Vec::new();
     let mut line: Vec<&str> = Vec::new();
     // 开头结尾的空行不占行：标签级只有一行，标题以换行开头时整张纸条会是空白的。
@@ -102,12 +104,12 @@ pub fn wrap(text: &str, size: f32, max_w: f32, max_lines: usize) -> Vec<String> 
     // 截掉了后面的行，或者一行本身比宽度长（没有断点的长词、网址）：截到放得下，补省略号。
     let n = lines.len();
     for (i, line) in lines.iter_mut().enumerate() {
-        if (cut && i + 1 == n) || width(line, size) > max_w {
+        if (cut && i + 1 == n) || width(line, size, tr) > max_w {
             // 留下最长的、连省略号一起放得下的开头。
             let mut w = 0.0;
             let keep = line.char_indices().find(|&(_, c)| {
-                w += em(c);
-                (w + em('…')) * size > max_w
+                w += em(c) + tr;
+                (w + em('…') + tr) * size > max_w
             });
             line.truncate(keep.map_or(line.len(), |(i, _)| i));
             line.push('…');
