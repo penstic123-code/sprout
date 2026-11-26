@@ -449,7 +449,7 @@
 
 ### 交接（2026-11-25 晚，给接手的协调者窗口）
 
-- **分工**：新窗口只管代码（地基和功能）；旧窗口只做网页样张 `lab/v3.html`（视觉重做，主人一屏一屏看着改，见记忆 visual-redesign-mockup-first 和 [design/refs/owner-2026-11-25/README.md](design/refs/owner-2026-11-25/README.md)）。**程序的外观（主题颜色、字体、卡片样子、导航样子）冻结**，等主人定稿样张后再一次性搬；功能包照常做，画法走主题数据，以后换皮不改代码。
+- **分工**：代码窗口只管代码（地基和功能）；界面窗口只做网页样张（交接见 [design/ui-redesign.md](design/ui-redesign.md)） `lab/v3.html`（视觉重做，主人一屏一屏看着改，见记忆 visual-redesign-mockup-first 和 [design/refs/owner-2026-11-25/README.md](design/refs/owner-2026-11-25/README.md)）。**程序的外观（主题颜色、字体、卡片样子、导航样子）冻结**，等主人定稿样张后再一次性搬；功能包照常做，画法走主题数据，以后换皮不改代码。
 - **刚合完**：E1、E8、CO3、fixb、stack2、elbow（都已合，worktree 已清）。全套测试过了。
 - **马上要做**：
   1. perf-gate：elbow 合入后 bench 在"按键缩放"崩过（route.rs `line` 接两头后缩成一个点越界），已修（同一提交）。重量：1920 过（P99 5.9 / 最大 6.6），1280 没过（P99 11.4 / 最大 16.1），量时样张代理在截图、负载不低；1280 的"缩小到全景"上一次最大 14.4、GPU P99 30，疑 stack2 微缩或 elbow 合并线。先在低负载下重量，再查。
