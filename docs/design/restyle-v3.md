@@ -328,6 +328,15 @@ event = { into = "$face", t = 0.07 }      # 周历事件块的底
 
 - **样子**：卡页脚的 ⋯ 是真控件；框的 ⋯ 里"留白"三档（紧 / 标准 / 松，没有悬停预览，见 ui-redesign.md「白板编辑规矩」）。
 
+### 1.33 B4c 落地（2026-11-26）
+
+- **聚焦看**（kb-app 新 `crates/kb-app/src/focus_view.rs`）：双击卡、回车、右键"打开"（canvas.rs `open_card`；录音视频照旧是放、自由文字照旧原地编辑）。卡从板上画着的矩形飞到露出来的白板正中（`place` 一处：宽 `[ui.focus] card_w` 640、窄窗两边留 `side`，高随内容、最高 `max_h` 0.8 倍白板高，再多在卡里滚）。纸按停下来的位置排好，飞的途中整块套一层 `Prim::Layer`（只有位移和缩放），`[motion] focus_view` 280；墨色罩 `[ui.focus] veil`（墨 24%）跟着淡入淡出，层 `layers::FOCUS`（闪卡页那一格，只盖白板露出来的那块）。板上那张空着：kb-scene `Ui::hidden`（不画、命中框照记，飞回时按它）。
+- **字和编辑**：同一份页面排版，kb-scene `page::Sheet` 的 `half: bool` 换成 `mode: Mode { Full, Half, Focus }`；Focus 的纸取这张卡在卡片级的样子（`Doc.paper`），字取新 `[ui.focus_text]`（标题 26、正文 16.5），不画元信息、关系、纸底淡出，标题下空 `meta_gap` 就接正文。打字就是编辑页的 `page_typing.rs`（停手写回，板上的卡跟着变）；页的后台取法从 page_view.rs 抽成 `page_doc.rs`（`DocFetch`），两边各拿一份。打字时 Esc 也直接飞回（样张）。
+- **展开**：卡右上角里面一颗圆钮（`float_bar/enter.rs` 的同一个摆法，加了图标参数；新图标 `Icon::Expand` / `[doodle.expand]`）→ `PageView::open(node, Origin::Card(inst))`；聚焦看留在下面，关纸回到它。
+- **子白板**：`[camera] fit` 换成 `fill = [92, 84, 48]`（上、下、两边留白）和 `push = 1.14`；`[motion] camera` 换成 `subboard_fly` 320、`subboard_fade` 260。进 = 飞到铺满再换层，交叉淡化；退 = 换层后交叉淡化，镜头同时飞回（两段相加）。camera.rs 换层时记 `Switch`，stage.rs 收去做淡化（新 `subboard.rs`）：旧白板是窗口每帧画完交回 `Stage::keep` 的上一帧图元（挪进挪出，不复制），在下面放大（退时缩小）淡出，新白板在上面从缩小（退时放大）长回原大淡入。缩放越过门槛自己进出的不淡化；不交回 `keep` 的截图、bench 也不淡化。
+- **Esc 顺序**（nav.rs `escape` 一个函数）：关纸 → 聚焦看飞回 → 收托盘 → 聚焦退一层 → 关树状图 → 取消连线 / 收右键菜单 / 浮条回一级 → 清选中 → 退出一层框。聚焦看开着时白板的快捷键（删除、F、N、I、缩放……）都不管，撤销重做照旧。
+- **没做 / 和表里不同**：标题不能在聚焦看里改——E3 的编辑器只改正文块，标题不是块（编辑页也改不了），要改标题得先给 Session 加一种标题块；没有画笔条（只打字）。深色卡面的卡聚焦看时字仍是纸墨色（`[ui.focus_text]` 一份，不跟卡面换色）。截图 `--shots focus`（飞到四分之一、停稳、打字、进子白板淡化一半、退回淡化一半 × 两种窗口）。
+
 ## 2. 渲染要补的能力
 
 性能门槛不变：一万张卡的白板，`scripts/perf-gate.ps1` 在 1280 和 1920 两种窗口都要 P99 ≤ 8 ms、最大 ≤ 16 ms。**不用任何模糊滤镜**（毛玻璃、背景模糊都不做）。

@@ -84,7 +84,7 @@ impl Run<'_> {
         while self.now < end {
             let here = (self.stage.camera.here(), self.cull.spaces.config);
             self.tree.sync(snap, self.theme, here);
-            self.stage.begin(self.tree.view(here.0).map(|f| &f.at), self.now, false, self.theme);
+            self.stage.begin(self.tree.view(here.0).map(|f| &f.at), self.now, false);
             let focus = self.tree.view(self.stage.camera.here());
             let ui = Ui { focus, ..plain(None) };
             let frame = self.stage.draw(snap, self.theme, &ui, focus.map(|f| &f.at), self.now);

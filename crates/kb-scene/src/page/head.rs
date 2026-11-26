@@ -1,17 +1,21 @@
-//! 页头：大标题（一半时字号 title_half）→ 元信息一行（日期、功能名，行末区域色签；几项之间空 meta_space）→ 空 body_gap 接正文。
+//! 页头：大标题（一半时字号 title_half）→ 元信息一行（聚焦看只有标题，空 meta_gap 就接正文）（日期、功能名，行末区域色签；几项之间空 meta_space）→ 空 body_gap 接正文。
 //! 路径不在纸上：沉浸页把它放在纸外左上（kb-app page_shell.rs）。
 
 use kb_theme::TextStyle;
 
-use super::{Col, Doc, fill, line_h, text};
+use super::{Col, Doc, Mode, fill, line_h, text};
 use crate::{measure, painter::Painter};
 
 /// 从 y 起画页头，返回占的高度（含到正文的空）。
-pub fn paint(p: &mut Painter, c: &Col, doc: &Doc, half: bool, y0: f32) -> f32 {
+pub fn paint(p: &mut Painter, c: &Col, doc: &Doc, mode: Mode, y0: f32) -> f32 {
     let (r, t, d) = (c.r, c.t, c.d);
     let mut y = y0;
-    let title = TextStyle { size: if half { r.title_half } else { t.title.size }, ..t.title };
+    let title = TextStyle { size: if mode == Mode::Half { r.title_half } else { t.title.size }, ..t.title };
     y += text(p, &doc.title, &title, c.x, y, c.w) + r.meta_gap * d;
+    // 聚焦看是一张放大的卡：标题下面直接接正文。
+    if mode == Mode::Focus {
+        return y - y0;
+    }
     if !doc.meta.is_empty() || doc.region.is_some() {
         let mut x = c.x;
         for m in &doc.meta {

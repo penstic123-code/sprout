@@ -33,6 +33,8 @@ pub const INBOX: Layer = RECALL;
 pub const LIST: Layer = RECALL;
 /// 白板托盘（tray.rs）：只在白板上开（盖住白板的页开着时不出），所以和闪卡页、设置页同一格。
 pub const TRAY: Layer = RECALL;
+/// 聚焦看（focus_view.rs）：墨色罩和放大的卡只盖白板露出来的那块，白板上的各层都在它下面；只在白板上开，和托盘同一格。
+pub const FOCUS: Layer = RECALL;
 /// 沉浸编辑页（page_view.rs）：桌面盖住整窗，白板、闪卡页和它们的控件都在下面；开着时不画导航，聊天叫出来时在它上面一层。
 pub const PAGE: Layer = Layer(6);
 pub const CHAT: Layer = Layer(7);

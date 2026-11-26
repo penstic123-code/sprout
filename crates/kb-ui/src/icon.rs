@@ -85,6 +85,8 @@ pub enum Icon {
     Deco,
     /// 左边一条窄栏、右边几张叠着的卡（目录 + 卡片流页的入口）。
     Rows,
+    /// 两角往外的箭头：聚焦看的"展开"（进沉浸编辑页）。
+    Expand,
 }
 
 impl Icon {
@@ -143,6 +145,7 @@ impl Icon {
             Icon::Undo => "undo",
             Icon::Deco => "deco",
             Icon::Rows => "rows",
+            Icon::Expand => "expand",
         }
     }
 }

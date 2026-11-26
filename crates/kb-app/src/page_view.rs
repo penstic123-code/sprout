@@ -13,14 +13,11 @@ use std::{path::{Path, PathBuf}, sync::Arc, time::Duration};
 
 use kb_domain::{Id, Snapshot, media::Media};
 use kb_motion::Motion;
-use kb_scene::{draw::{Prim, Rect}, page::{self, Doc, Sheet, Slot, layout}, ui::InkTool};
+use kb_scene::{draw::{Prim, Rect}, page::{self, Mode, Sheet, Slot, layout}, ui::InkTool};
 use kb_theme::{Theme, Transition};
 use kb_ui::{Event, Input, Ui};
 
-use crate::{background::Keyed, crumbs, image_pick::ImagePick, ink_pop::Pick, layers::PAGE, ops::Request, page_ink::{self, PageInk}, page_keys::End, page_pen::PagePen, page_shell::{self, PageShell, Record, Shell}, page_typing::Typing, sketch::Sketcher};
-
-/// 页上那份东西是给谁算的：笔记、快照版本、主题版本。
-type Key = (Id, u64, u64);
+use crate::{image_pick::ImagePick, page_doc::DocFetch, ink_pop::Pick, layers::PAGE, ops::Request, page_ink::{self, PageInk}, page_keys::End, page_pen::PagePen, page_shell::{self, PageShell, Record, Shell}, page_typing::Typing, sketch::Sketcher};
 
 #[derive(Default)]
 pub struct PageView {
@@ -30,10 +27,8 @@ pub struct PageView {
     alpha: Motion<f32>,
     /// 纸外的返回、路径、"⋯"、状态行。
     shell: PageShell,
-    /// 后台取的页（笔记不在了是 None）。
-    docs: Keyed<Key, Option<Arc<Doc>>>,
-    /// 交给后台用的主题（主题版本变了才再拷一份）。
-    theme: Option<Arc<Theme>>,
+    /// 后台取的页（page_doc.rs）。
+    fetch: DocFetch,
     /// 页上打字：换笔记、关页、点到页外先写回再收掉。
     typing: Typing,
     /// 页往下翻到哪（画出来的值）：目标是 Open::scroll，滚轮直接到，跟光标时滑过去。
@@ -67,10 +62,6 @@ struct Open {
     origin: Origin,
     closing: bool,
     scroll: f32,
-    doc: Option<Arc<Doc>>,
-    /// doc 是给哪个 key 算的；asked 是交出去还没回来的。
-    key: Option<Key>,
-    asked: Option<Key>,
     /// 上一帧画出来的内容高度、关系名字的位置（滚动上限、点名字）。
     height: f32,
     links: Vec<(Rect, Id)>,
@@ -158,12 +149,13 @@ impl PageView {
     fn show(&mut self, node: Id, origin: Origin) {
         self.typing.forget();
         self.glide = Motion::default();
+        self.fetch.clear();
         match &mut self.open {
             Some(o) if !o.closing => {
-                (o.node, o.origin, o.scroll, o.doc, o.key) = (node, origin, 0.0, None, None);
+                (o.node, o.origin, o.scroll) = (node, origin, 0.0);
                 o.links.clear();
             }
-            _ => self.open = Some(Open { node, origin, closing: false, scroll: 0.0, doc: None, key: None, asked: None, height: 0.0, links: Vec::new() }),
+            _ => self.open = Some(Open { node, origin, closing: false, scroll: 0.0, height: 0.0, links: Vec::new() }),
         }
     }
 
@@ -217,37 +209,11 @@ impl PageView {
             self.insert(files, None);
         }
         let Some(o) = self.open.as_mut() else { return false };
-        // 页上写什么：快照、主题、笔记变了就交后台重取，取回之前照旧画上一份。
-        let want = (o.node, f.snap.rev, f.theme.version);
-        if o.key != Some(want) && o.asked != Some(want) {
-            if self.theme.as_ref().is_none_or(|t| t.version != f.theme.version) {
-                self.theme = Some(Arc::new(f.theme.clone()));
-            }
-            let (snap, theme, root) = (f.snap.clone(), self.theme.clone().expect("刚拷过"), f.root.map(Path::to_path_buf));
-            let (node, origin) = (o.node, o.origin);
-            let inst = match origin {
-                Origin::Card(i) => Some(i),
-                _ => None,
-            };
-            o.asked = Some(want);
-            self.docs.submit(want, move || {
-                // 路径小字：从这张卡往上找它的各层框，名字和嵌套空间的面包屑同一份（crumbs::names）。
-                let mut path: Vec<Id> = std::iter::successors(inst.and_then(|i| snap.instance(i)), |i| i.parent.and_then(|p| snap.instance(p))).map(|i| i.id).collect();
-                path.reverse();
-                let crumbs = if origin == Origin::Inbox { vec![crate::page::INBOX.to_string()] } else { crumbs::names(&snap, &path) };
-                // 照片的画面比例只读文件头（几 KB），比例先定，后台解码完版面不跳。
-                let mut aspect = |src: &str| root.as_ref().and_then(|r| image::image_dimensions(r.join(src)).ok()).map(|(w, h)| w as f32 / h as f32);
-                Doc::build(&snap, &theme, node, inst, crumbs, &mut aspect).map(Arc::new)
-            });
-        }
-        if let Some(doc) = self.docs.take(&want) {
-            let Some(doc) = doc else {
-                // 笔记被删了：页直接收掉。
-                self.typing.forget();
-                self.open = None;
-                return true;
-            };
-            (o.doc, o.key, o.asked) = (Some(doc), Some(want), None);
+        // 页上写什么：快照、主题、笔记变了就交后台重取（page_doc.rs）；笔记被删了页直接收掉。
+        if !self.fetch.poll(o.node, o.origin, f.snap, f.theme, f.root) {
+            self.typing.forget();
+            self.open = None;
+            return true;
         }
 
         // 纸在哪：停下来的位置只有 layout::paper 一处算；打开时从下面 rise 处浮上来，关上沉回去，桌面跟着淡入淡出。
@@ -291,9 +257,9 @@ impl PageView {
         if drawing && f.input.pressed && canvas.is_some() {
             self.typing.end();
         }
-        let (left, width) = layout::column(r, settled[2] - settled[0], false, d);
+        let (left, width) = layout::column(f.theme, settled[2] - settled[0], Mode::Full, d);
         let col = [rect[0] + left, width];
-        if let Some(doc) = o.doc.as_ref().filter(|_| !o.closing) {
+        if let Some(doc) = self.fetch.doc().filter(|_| !o.closing) {
             self.typing.before(doc, f.snap, f.theme, f.now);
             let text = canvas.filter(|&p| !drawing && on_link(p).is_none());
             self.typing.pointer(doc, f.input, text);
@@ -305,7 +271,7 @@ impl PageView {
         }
         let overlay = self.typing.overlay();
         let saved = !self.typing.dirty();
-        let (typing, shell, ink, pen, pen_at, tool) = (&mut self.typing, &mut self.shell, &mut self.ink, &mut self.pen, &mut self.pen_at, self.tool);
+        let (typing, shell, ink, pen, pen_at, tool, fetch) = (&mut self.typing, &mut self.shell, &mut self.ink, &mut self.pen, &mut self.pen_at, self.tool, &self.fetch);
 
         let (closing, scroll, inbox) = (o.closing, shown, o.origin == Origin::Inbox);
         let photos = &mut self.photos;
@@ -313,9 +279,9 @@ impl PageView {
             // 桌面盖住整窗（白板和它的控件都退到下面），跟着纸淡入淡出。
             let desk = f.theme.global.background.0;
             ui.prims([Prim::Fill { rect: window, radius: 0.0, corner: 1.0, color: [desk[0], desk[1], desk[2], desk[3] * alpha] }]);
-            if let Some(doc) = &o.doc {
+            if let Some(doc) = fetch.doc() {
                 let mut items = Vec::new();
-                let drawn = page::paint(&mut items, f.theme, doc, &Sheet { rect, settled, half: false, scroll, alpha, dpr: d, screen_h, edit: overlay.as_ref() }, typing.text(), photos);
+                let drawn = page::paint(&mut items, f.theme, doc, &Sheet { rect, settled, mode: Mode::Full, scroll, alpha, dpr: d, screen_h, edit: overlay.as_ref() }, typing.text(), photos);
                 // 页上的笔迹压在字上面：挂点按这一帧刚排的块算。
                 let frame = page_ink::Frame { doc, edit: overlay.as_ref(), slots: &drawn.slots, photos: photos.as_slice(), col, top: rect[1] - scroll, d };
                 ink.paint(&mut items, f.theme, f.snap, &frame, typing.text().ts(), rect, alpha, f.win);
@@ -349,7 +315,7 @@ impl PageView {
             let origin = f.snap.instances.iter().find(|i| i.node == node).map_or(Origin::Note, |i| Origin::Card(i.id));
             self.show(node, origin);
         }
-        self.rect.sweep() | self.alpha.sweep() | self.glide.sweep() | gliding | self.docs.busy()
+        self.rect.sweep() | self.alpha.sweep() | self.glide.sweep() | gliding | self.fetch.busy()
     }
 }
 

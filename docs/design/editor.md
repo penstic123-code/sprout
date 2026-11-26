@@ -25,7 +25,7 @@
 
 - 沉浸：从卡点开，导航、对话栏、白板都退下，桌面上只剩一张纸；样子和进出过渡见 [ui-redesign.md](ui-redesign.md)「编辑页规矩」。"铺满 / 一半"只留给阅读页，编辑页没有。
 - 编辑页打开时白板不卸载，关掉回到原来的视图。
-- **打开只有一个入口** kb-app `page_view.rs` 的 `PageView::open(笔记, Origin)`：`Origin::Card(实例)`（白板上双击、聚焦看的"展开"）、`Origin::Note`（关系里点名字，不在白板上）、`Origin::Inbox`（收集盒新纸）。来路只管路径和状态行右边放什么。
+- **打开只有一个入口** kb-app `page_view.rs` 的 `PageView::open(笔记, Origin)`：`Origin::Card(实例)`（聚焦看的"展开"；白板上双击卡先进聚焦看 focus_view.rs，见 restyle-v3.md 1.33）、`Origin::Note`（关系里点名字，不在白板上）、`Origin::Inbox`（收集盒新纸）。来路只管路径和状态行右边放什么。
 - **退下**：`PageView::zen()` 为真时 board_page.rs 不画导航、面包屑、右上工具条、白板上的按钮和手绘工具条，搜索框不摆；PAGE 层先盖一层桌面色（整窗登记命中表），白板的快捷键除撤销 / 重做外不管。聊天面板打开时收起、关上时还原；收起后左下角的圆钮（`chat_fab`）照常在，点了在纸上面叫出聊天（CHAT 层在 PAGE 上面）。
 - **纸外**（kb-app `page_shell.rs`，摆放 `back` / `more` / `foot` 各一个函数，数在 `[ui.page]`）：左上返回（关上）+ 路径（kb-ui `path.rs`：几段名字、段间小箭头；收集盒新纸前一个黄点），右上"⋯"，纸底状态行（左"已保存"，右字数；新纸换成三颗记录钮）。正文在纸底淡出（kb-scene `page::fade`，线性渐变 `Paint::Linear`）。
 - **新纸**：导航"＋"或 Ctrl+Alt+N（窗口里的快捷键）→ 命令线程 `create`（不 `place`，草稿就在收集盒）→ 回来沉浸打开它。图片钮开选文件框插图（见「插入图片」）；"⋯"、语音、附件钮接到 `intents.rs` 的 `page_shell_todo`，命令有了再发。

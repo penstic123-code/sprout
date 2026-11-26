@@ -139,11 +139,13 @@ impl PadStep {
     }
 }
 
-/// [camera]：飞进框时框占露出来的白板的 fit 倍（小于 1 = 四周留白）。
+/// [camera]：进子白板时镜头先飞到框铺满露出来的白板，四周留白 fill = [上, 下, 两边]（逻辑像素）；
+/// 再交叉淡化，旧白板放大 push 倍淡出（退回时反过来缩小同样倍数）。
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CameraRule {
-    pub fit: f64,
+    pub fill: [f64; 3],
+    pub push: f32,
 }
 
 /// [frame]：枢纽展开的框和收起的卡（design/space.md 规则 1–3、7；样子归这里，几何在设置 `[space]`）。
@@ -641,7 +643,7 @@ pub enum FootPart {
 /// 状态（hover、press、selected、focus、disabled）写在 [ui.state.*]，盖在部件上面；
 /// 某个部件对某个状态有不同的样子，就写 [ui.<部件>_<状态>]（例如 tab_selected）。
 /// 不直接用 [state.*]：那组是给画布节点的（悬停上浮、投影），按钮不该跟着浮起来。
-/// [ui.page]、[ui.page_text]、[ui.page_print]、[ui.page_edit] 不是控件部件，是编辑页的版面（page.rs），单独成字段；[ui.me] 同样是个人页的版面（me.rs），[ui.read] 是书架和阅读页的（read.rs）。
+/// [ui.page]、[ui.page_text]、[ui.page_print]、[ui.page_edit] 不是控件部件，是编辑页的版面（page.rs），单独成字段，[ui.focus]、[ui.focus_text] 同样（聚焦看）；[ui.me] 同样是个人页的版面（me.rs），[ui.read] 是书架和阅读页的（read.rs）。
 #[derive(Clone, Debug, Deserialize)]
 pub struct UiTheme {
     pub state: HashMap<String, NodePatch>,
@@ -649,6 +651,9 @@ pub struct UiTheme {
     pub page_text: crate::PageText,
     pub page_print: crate::PagePrint,
     pub page_edit: crate::PageEdit,
+    /// [ui.focus]、[ui.focus_text]：聚焦看（page.rs）。
+    pub focus: crate::FocusRule,
+    pub focus_text: crate::PageText,
     /// [ui.search_at]：搜索面板摆在哪（离窗口顶占窗口高的几分之几）。
     pub search_at: crate::SearchAt,
     /// [ui.me]：个人页的版面数（me.rs）。

@@ -40,6 +40,8 @@ pub struct Ui<'a> {
     pub lift: Option<(Id, Point)>,
     /// 浮条里指着的选项（ui-redesign.md「预览」）：这些实例此刻按这份覆盖画，不写库；None = 没在预览。
     pub preview: Option<&'a Preview>,
+    /// 聚焦看拿起来的那张卡（kb-app focus_view.rs）：板上它的位置先空着，只记命中框（飞回原位按它）。
+    pub hidden: Option<Id>,
 }
 
 /// 浮条的预览：实例 id → 预览时它的整份样式覆盖。`serial` 每换一份预览（含取消）加一，白板据此清样式缓存，不用每帧比内容。

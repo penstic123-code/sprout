@@ -173,7 +173,17 @@ impl BoardPage {
         }
     }
 
-    /// 打开一张卡（双击、右键"打开"）：录音、视频卡是放 / 打开，自由文字原地编辑，别的卡开编辑页（page_view.rs）。
+    /// 回车：只选中一张时打开它，和双击同一件事——文件夹、区域飞进子白板，卡走 `open_card`。
+    pub fn open_selected(&mut self, cx: &mut Cx) {
+        let (Some(&inst), 1) = (self.gesture.selected.iter().next(), self.gesture.selected.len()) else { return };
+        if cx.live.as_ref().is_some_and(|l| l.stage.board.is_frame(inst)) {
+            self.fly_in(cx, inst);
+        } else {
+            self.open_card(cx, inst);
+        }
+    }
+
+    /// 打开一张卡（双击、回车、右键"打开"）：录音、视频卡是放 / 打开，自由文字原地编辑，别的卡聚焦看（focus_view.rs，"展开"再进编辑页）。
     pub fn open_card(&mut self, cx: &mut Cx, inst: Id) {
         if self.play(cx, inst) {
             return;
@@ -181,11 +191,12 @@ impl BoardPage {
         match size_of(cx.theme, cx.snap, inst) {
             Some((_, kind)) if kind == TEXT => self.start_edit(cx, inst),
             _ => {
-                // 读着书时打开这本书的摘录卡 = 回跳到原文（read_page/）；别的照常开编辑页。
+                // 读着书时打开这本书的摘录卡 = 回跳到原文（read_page/）；别的从板上它画着的地方飞出来聚焦看。
                 if let Some(i) = cx.snap.instance(inst)
                     && !self.read.goto(cx.snap, i.node)
+                    && let Some(from) = cx.live.as_ref().and_then(|l| l.stage.board.index().rect(inst))
                 {
-                    self.page.open(i.node, crate::page_view::Origin::Card(inst));
+                    self.focus.open(inst, i.node, from);
                 }
             }
         }
