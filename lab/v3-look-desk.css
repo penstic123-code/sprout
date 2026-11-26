@@ -1,1 +1,176 @@
-/* 风格试样：材质桌面（&look=desk），只在 body.vj.look-desk 下生效 */
+/* 风格试样：材质桌面（&look=desk），只在 body.vj.look-desk 下生效。
+   思路：一张浅亚麻桌面，上面放牛皮纸文件夹和米白卡纸。灯在左上，所以影短、往右下落、带一点暖褐。
+   颜色只留在小处（页签上的色标、进度、状态点）；大面积全是材料本色。
+   字：标题和数字用宋（Noto Serif SC），界面字用黑（Noto Sans SC）。楷体圆润像手写，正是"卡通感"的主因，这里全部换掉。
+   纹理全部是内联 SVG 噪声（feTurbulence），不引图片；对比压得很低，远看是一块平静的面，近看才有纤维。 */
+
+/* 系统装的 Noto Serif SC 是可变字体，浏览器按家族名有时匹配不到，用 local() 登记成一个确定的名字；华文宋体兜底 */
+@font-face { font-family: 'Desk Serif'; font-weight: 200 900; src: local('Noto Serif SC'), local('NotoSerifSC-VF'), local('Noto Serif SC Regular'), local('NotoSerifSC-Regular'); }
+
+body.vj.look-desk {
+  /* 纹理三种：亚麻（横竖两向细纹叠出织纹）、牛皮纸纤维（横向长纤维）、卡纸齿面（细颗粒） */
+  --tx-linen: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='a'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9 .035' numOctaves='2' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .36 0 0 0 0 .29 0 0 0 0 .2 0 0 0 .24 -.08'/%3E%3C/filter%3E%3Cfilter id='b'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.035 .9' numOctaves='2' seed='8' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .36 0 0 0 0 .29 0 0 0 0 .2 0 0 0 .2 -.07'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23a)'/%3E%3Crect width='300' height='300' filter='url(%23b)'/%3E%3C/svg%3E");
+  --tx-fibre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.12 .7' numOctaves='3' seed='5' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .32 0 0 0 0 .22 0 0 0 0 .1 0 0 0 .38 -.14'/%3E%3C/filter%3E%3Crect width='260' height='260' filter='url(%23f)'/%3E%3C/svg%3E");
+  --tx-tooth: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='t'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.4' numOctaves='2' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .4 0 0 0 0 .34 0 0 0 0 .26 0 0 0 .22 -.06'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23t)'/%3E%3C/svg%3E");
+
+  /* 面：桌面（亚麻）< 托盘 < 内嵌 < 面板 < 卡纸。卡纸是米白，不是纯白 */
+  --page-paper: #E9E4DA; --page-cool: #E9E4DA; --page-warm: #E9E4DA; --page: #E9E4DA;
+  --face: #FBF9F4;
+  --inset: #F2EEE6;
+  --tray: #DFD8CB;
+  --panel-j: #F7F4EE;
+  --kraft: #CDB592;        /* 文件夹后片：牛皮纸 */
+  --manila: #E6D6B8;       /* 文件夹前片：浅一档的马尼拉纸 */
+  --kraft-ink: #4A3E2E;    /* 印在牛皮纸上的字 */
+
+  /* 影：灯在左上，两层 —— 贴地的接触影（紧、深，卡和桌面相接处）+ 往右下散开的环境影（宽、淡）。
+     再加 1px 纸芯：卡下沿外侧一线实色，像看到卡纸的厚度。没有单层均匀的雾。 */
+  --core: 0 1px 0 #D3C9B8;
+  --contact: 0 1px 1.5px rgba(50, 36, 18, .30), 0 0 0 .5px rgba(50, 36, 18, .10);
+  --amb-1: 2px 4px 6px -2px rgba(50, 36, 18, .16), 8px 18px 34px -12px rgba(50, 36, 18, .42);
+  --amb-2: 3px 6px 10px -3px rgba(50, 36, 18, .18), 14px 30px 56px -16px rgba(50, 36, 18, .50);
+  --e1-lite: var(--core), var(--contact), 2px 4px 9px -3px rgba(50, 36, 18, .26);
+  --e1: var(--core), var(--contact), var(--amb-1);
+  --e2: var(--core), 0 2px 3px rgba(50, 36, 18, .24), 0 0 0 .5px rgba(50, 36, 18, .10), var(--amb-2);
+  /* 棱：上沿一线亮（受光），下沿一线暗（背光） */
+  --edge: inset 0 1px 0 rgba(255, 255, 255, .9), inset 0 -1px 0 rgba(70, 52, 30, .14);
+  --edge-ink: inset 0 1px 0 rgba(255, 255, 255, .12), inset 0 -1px 0 rgba(0, 0, 0, .35);
+  --s-press: var(--edge), 0 1px 1px rgba(70, 52, 30, .14);
+  --well: inset 1px 1px 2px rgba(70, 52, 30, .12), inset 0 -1px 0 rgba(255, 255, 255, .55);
+  --hair-c: rgba(70, 52, 30, .12);
+  --track: rgba(70, 52, 30, .09);
+
+  /* 圆角：厚卡纸裁切后的圆角，8–12px；不要胶囊 */
+  --r-s: 4px; --r-ctl: 7px; --r-m: 8px; --r-card: 10px; --r-l: 12px; --r-pill: 8px;
+
+  /* 墨：暖一点的近黑，和亚麻同温 */
+  --ink: #2A2621;
+  --ink-2: #4A443C;
+  --ink-3: #8C8478;
+  --ink-4: color-mix(in srgb, var(--ink) 30%, transparent);
+  --focus: color-mix(in srgb, var(--ink) 50%, transparent);
+
+  /* 字：界面黑体，标题和数字宋体 */
+  --font: 'Noto Sans SC', sans-serif;
+  --serif: 'Desk Serif', 'Noto Serif SC', 'PB Serif', 'STSong', serif;
+  --t-title: 500 17px/1.35 var(--serif);
+  --t-body: 400 14px/1.7 var(--font);
+  --t-btn: 400 13px/1 var(--font);
+  --t-ui: 400 13.5px/1.8 var(--font);
+  --t-ui-meta: 400 12px/1.5 var(--font);
+  --t-ui-s: 400 11px/1.5 var(--font);
+  --t-meta: 400 11.5px/1.5 var(--font);
+  --t-sub: 500 14px/1.5 var(--font);
+  --t-region: 500 20px/1.3 var(--serif);
+  --t-page: 500 26px/1.25 var(--serif);
+  --t-num: 300 64px/1 var(--serif);
+  /* 黑体不需要楷体那么松的字距 */
+  --tr-s: .02em; --tr-m: .04em; --tr-l: .02em; --tr-xl: 0em; --tr-tight: 0em;
+
+  /* 区域色：深而饱满的颜料色（不是粉彩）。只用在内容上：封面色块、色标、进度；界面本身仍是材料本色 */
+  --v-coral: oklch(.60 .15 36);
+  --v-sun: oklch(.78 .15 80);
+  --v-lime: oklch(.68 .14 128);
+  --v-teal: oklch(.54 .09 182);
+  --v-sky: oklch(.50 .12 248);
+  --v-violet: oklch(.48 .13 298);
+  --v-green: oklch(.58 .12 150);
+  --sticky: oklch(.92 .06 90);
+
+  background: var(--tx-linen), radial-gradient(120% 90% at 15% 0%, #F1EDE5 0%, transparent 60%), var(--page);
+  background-attachment: fixed;
+}
+body.vj.look-desk [style*="--rv"] { --rv-soft: color-mix(in oklab, var(--rv) 14%, var(--face)); --rv-tray: oklch(from var(--rv) .88 .014 h); }
+
+/* v3.html 有一条 body.vh * { font-family: var(--font) !important }，字族只能通过就地改 --font 换掉：
+   要用宋体的元素在自己身上把 --font 指向 --serif（上面各条末尾的 --font: var(--serif) 就是这个原因）。 */
+/* 让桌面透出来：外壳各层不再自己铺平色 */
+body.vj.look-desk :is(#main, #side, #chat) { background: transparent; }
+body.vj.look-desk .zen { background: var(--tx-linen), radial-gradient(120% 90% at 15% 0%, #F1EDE5 0%, transparent 60%), var(--page); }
+
+/* 卡纸齿面：只给真正是"一张卡纸"的面 */
+body.vj.look-desk :is(.fof, .ftf, .fcz .fcard, .fcz .under, .fpk i, .card) { background-image: var(--tx-tooth); }
+
+/* 胶囊钮和圆钮：方一点；实心墨钮压成一块小墨块 */
+body.vj.look-desk :is(.fch .go, .fdone .go, .fcz .fok) { border-radius: 8px; font-family: var(--font); font-weight: 500; letter-spacing: .06em; }
+body.vj.look-desk :is(.fzb, .fsr) { border-radius: 8px; }
+
+/* ───────── 闪卡首页 ───────── */
+body.vj.look-desk .fch h2 { font: 500 18px/34px var(--serif); letter-spacing: .08em; --font: var(--serif); }
+/* 唯一的主角：今天的到期数，宋体细笔画，比别的字大一大截 */
+body.vj.look-desk .fch .big b { font: 300 76px/.9 var(--serif); letter-spacing: -.02em; --font: var(--serif); }
+body.vj.look-desk .fch .big { gap: 10px; }
+body.vj.look-desk .fch .big span { letter-spacing: .12em; }
+body.vj.look-desk .fch .split { height: 3px; gap: 2px; }
+body.vj.look-desk .fch .split i { border-radius: 0; }
+body.vj.look-desk .fch .legend i { width: 8px; height: 8px; border-radius: 1px; }
+
+/* 文件夹：后片牛皮纸 + 纤维纹 + 上沿折痕；前片浅马尼拉；卡包色只剩页签上的一枚色标 */
+body.vj.look-desk .fbk {
+  border-radius: 4px 12px 12px 12px;
+  background: var(--tx-fibre), linear-gradient(180deg, color-mix(in oklab, var(--kraft) 88%, #fff) 0%, var(--kraft) 30%);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 238, .5), inset 0 -1px 0 rgba(70, 52, 30, .2), 0 1px 0 #A68B64, var(--contact), var(--amb-1);
+}
+body.vj.look-desk .fbk::before {
+  top: -12px; height: 16px; width: 40%; border-radius: 8px 10px 0 0;
+  background: var(--tx-fibre), color-mix(in oklab, var(--kraft) 88%, #fff);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 238, .5);
+}
+/* 页签上的色标：一小条卡包色，像贴上去的分类签 */
+body.vj.look-desk .fbk::after { content: ""; position: absolute; left: 12px; top: -7px; width: 22px; height: 4px; border-radius: 1px; background: var(--rv); }
+body.vj.look-desk .fpk i { border-radius: 6px; box-shadow: var(--edge), var(--core), 0 1px 1px rgba(50, 36, 18, .22); }
+body.vj.look-desk .fpk i::before, body.vj.look-desk .fpk i::after { background: var(--ink-4); opacity: .35; height: 2px; border-radius: 0; }
+body.vj.look-desk .ffr {
+  border-radius: 10px 10px 12px 12px;
+  background: var(--tx-fibre), var(--manila);
+  /* 前片上沿一道深一点的折口 + 亮线，前片压在卡上落一道短影 */
+  box-shadow: inset 0 1px 0 rgba(255, 252, 244, .7), inset 0 2px 0 rgba(70, 52, 30, .08), inset 0 -1px 0 rgba(70, 52, 30, .16), 0 -1px 3px rgba(70, 52, 30, .12);
+}
+/* 封面图像是贴上去的一张小相片：四边留出马尼拉纸边 */
+body.vj.look-desk .fcv { box-shadow: inset 0 -1px 0 rgba(40, 28, 12, .25); }
+body.vj.look-desk .fcv.gl { background: var(--tx-fibre), linear-gradient(165deg, oklch(from var(--rv) calc(l + .05) c h), oklch(from var(--rv) calc(l - .07) calc(c * 1.05) h)); }
+body.vj.look-desk .fcv.gl svg { stroke: rgba(255, 252, 244, .9); opacity: 1; stroke-width: 1.4; }
+body.vj.look-desk .fnm { padding: 8px 16px 12px; }
+body.vj.look-desk .fp .dt { font: 500 17px/1.35 var(--serif); color: var(--kraft-ink); letter-spacing: .04em; --font: var(--serif); }
+body.vj.look-desk .fp .df b { font: 400 20px/1 var(--serif); color: var(--kraft-ink); --font: var(--serif); }
+body.vj.look-desk .fp .df small { color: color-mix(in srgb, var(--kraft-ink) 60%, transparent); }
+body.vj.look-desk .fp .keep { height: 2px; border-radius: 0; background: rgba(70, 52, 30, .14); }
+body.vj.look-desk .fp .keep i { border-radius: 0; background: var(--kraft-ink); opacity: .7; }
+body.vj.look-desk .fp:hover .fbk { box-shadow: inset 0 1px 0 rgba(255, 250, 238, .5), inset 0 -1px 0 rgba(70, 52, 30, .2), 0 1px 0 #A68B64, 0 2px 3px rgba(50, 36, 18, .24), var(--amb-2); }
+
+/* 右边浮着的卡：米白卡纸，宋体题面，影往右下 */
+body.vj.look-desk .fsh b { font: 500 22px/1 var(--serif); letter-spacing: .06em; --font: var(--serif); }
+body.vj.look-desk .fsh .tab { width: 4px; height: 16px; border-radius: 0; }
+body.vj.look-desk :is(.fof, .fob) { border-radius: 10px; box-shadow: var(--edge), var(--e1); }
+body.vj.look-desk .fo:hover :is(.fof, .fob) { box-shadow: var(--edge), var(--e2); }
+body.vj.look-desk .fof b { font: 500 17px/1.5 var(--serif); --font: var(--serif); }
+body.vj.look-desk .fof b.big { font-size: 23px; }
+body.vj.look-desk .fof em { width: 6px; height: 6px; }
+body.vj.look-desk .fob { background-color: color-mix(in oklab, var(--face) 94%, var(--rv)); }
+
+/* 卡包内网格 */
+body.vj.look-desk :is(.ftf, .ftb) { border-radius: 10px; box-shadow: var(--edge), var(--e1-lite); }
+body.vj.look-desk .ftf::before { width: 3px; height: 18px; left: 0; top: 16px; border-radius: 0; }
+body.vj.look-desk .tq { font-family: var(--serif); --font: var(--serif); }
+
+/* ───────── 复习卡 ───────── */
+body.vj.look-desk .fcz :is(.fcard, .under) { border-radius: 12px; }
+body.vj.look-desk .fcz .fcard { box-shadow: var(--edge), var(--core), var(--contact), 4px 10px 22px -8px rgba(50, 36, 18, .34); }
+body.vj.look-desk .fcz .u2 { box-shadow: var(--edge), var(--e1); }
+body.vj.look-desk .fcz .q { font: 500 46px/1.3 var(--serif); letter-spacing: .02em; --font: var(--serif); }
+body.vj.look-desk .fcz .q.long { font-size: 28px; }
+body.vj.look-desk .fcz .cm { letter-spacing: .1em; }
+body.vj.look-desk .fcz .cm i { width: 3px; height: 12px; border-radius: 0; }
+body.vj.look-desk .fcz .az p { font: 400 18px/1.85 var(--font); }
+/* 选项：平放在卡纸上的细框格子，不是一块块填色 */
+body.vj.look-desk .fcz .opt { border-radius: 7px; background: transparent !important; box-shadow: inset 0 0 0 1px var(--hair-c); font-family: var(--font) !important; font-size: 15px !important; }
+body.vj.look-desk .fcz .fcard:not(.judged) .opt:hover { background: var(--inset) !important; box-shadow: inset 0 0 0 1px rgba(70, 52, 30, .2); }
+body.vj.look-desk .fcz .opt.sel { background: var(--inset) !important; box-shadow: inset 0 0 0 1px var(--ink-3); }
+body.vj.look-desk .fcz .multi .ob { border-radius: 2px; }
+body.vj.look-desk .fcz .opt.right { background: color-mix(in oklab, var(--face) 90%, var(--v-green)) !important; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--v-green) 55%, transparent); }
+body.vj.look-desk .fcz .opt.miss { background: transparent !important; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--v-green) 55%, transparent); }
+body.vj.look-desk .fcz .opt.wrong { background: color-mix(in oklab, var(--face) 90%, var(--v-coral)) !important; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--v-coral) 55%, transparent); }
+body.vj.look-desk .fcz .fty { border-radius: 7px; }
+body.vj.look-desk .fcz .prog > i { height: 2px; border-radius: 0; }
+body.vj.look-desk .fcz .stamp { border-radius: 7px; }
+body.vj.look-desk #world .fr .nm { --font: var(--serif); }
