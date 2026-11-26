@@ -49,7 +49,7 @@ Knowledge Engine 程序入口。
 | `src/bend_shots.rs` | 76 | bend 包的离屏截图（`kb-app --bend-shots <目录>`，design/line-bend.md）：一条线弯之前（鼠标在中点出把手）、 |
 | `src/board_act.rs` | 106 | 白板上对选中物的操作（浮条"⋯"和右键菜单共用这一份清单和这一处执行）：连线、复制、锁定、闪卡、聚焦、树状图、删除，卡多"打开"，区域和文件夹多"进入"；留白档（`Act::Pad`）只有浮条"⋯"里有。 |
 | `src/board_bar.rs` | 83 | 白板右上角的状态句，聚焦时下面多一行：返回、层数、关系筛选（新建便签在底部工具条，toolbar.rs）。 |
-| `src/board_menu.rs` | 72 | 白板上的右键菜单（kb-ui 画，ui-redesign.md「更多 / 右键」）：在指针处出一张浮起的小纸，只放操作（图标 + 名字）： |
+| `src/board_menu.rs` | 47 | 白板上的右键菜单（kb-ui 画，ui-redesign.md「更多 / 右键」）：在指针处出一张浮起的小纸，只放操作（图标 + 名字）： |
 | `src/board_page.rs` | 722 | 白板页面：白板专属的状态（手势、编辑、拖动预览、工具条、面包屑、线按钮、提议、调色盘、手绘）和它的 `Page` 实现： |
 | `src/board_shots.rs` | 85 | 白板本体的离屏截图（`--shots board` 的 board、style 两个场景）：几个缩放级别 × 两种窗口、级别过渡的中间帧、悬停、选中拖动框选、 |
 | `src/board_status.rs` | 49 | 白板上的两行安静的字（kb-ui 画）：右上缩放百分比，左下这一层的张数。只读状态，不可点，不登记命中表（指针照样给白板）。 |
@@ -103,7 +103,7 @@ Knowledge Engine 程序入口。
 | `src/list_page/mod.rs` | 242 | 目录 + 卡片流页（design/space.md「第三种视图：目录 + 卡片流」）：和白板、树状图是同一份数据的第三种看法。 |
 | `src/list_page/place.rs` | 100 | 目录页的摆放：唯一的函数 `places`，输入白板露出来的那块和主题，输出每一块的矩形（物理像素，没滚动时的位置）。 |
 | `src/list_shots.rs` | 102 | 目录 + 卡片流页的离屏截图（`kb-app --fake --shots list <目录>`）：自己搭一份快照（两块白板、框套框、几十张卡）， |
-| `src/main.rs` | 186 | Knowledge Engine 程序入口。 |
+| `src/main.rs` | 187 | Knowledge Engine 程序入口。 |
 | `src/me_data.rs` | 142 | 个人页的数（design/ui-redesign.md「个人页规矩」）：把 `note_stats`、`usage_days` 两个命令的回答读成页面要的样子。 |
 | `src/me_layout.rs` | 99 | 个人页的摆放（design/ui-redesign.md「个人页规矩」）：唯一的摆放函数 `place`，输入窗口里能用的那块、主题、区域数，输出各块的矩形。 |
 | `src/me_page.rs` | 279 | 个人页"我"（design/ui-redesign.md「个人页规矩」，restyle-v3 S8）：右上圆钮"我"进。只摆状态，两张卡： |
@@ -125,7 +125,7 @@ Knowledge Engine 程序入口。
 | `src/page_shell.rs` | 95 | 沉浸编辑页纸外的外壳（design/ui-redesign.md「编辑页规矩」）：左上返回 + 路径、纸底一行状态（已保存、字数； |
 | `src/page_shots.rs` | 294 | 编辑页的离屏截图（`kb-app <库> --shots page <目录>`，design/editor.md「编辑页」）：白板上关系最多的那张卡换上一篇样文 |
 | `src/page_text.rs` | 40 | 编辑页的排版器：建它要注册字体、扫系统字体，一次要一会儿，所以程序起来时就在后台建好，界面线程第一次要用时取走 |
-| `src/page_typing.rs` | 362 | 编辑页上打字的接线（design/editor.md「所见即所得的编辑」）：点字、拖选、双击选词交给 page_edit.rs 的 Session， |
+| `src/page_typing.rs` | 363 | 编辑页上打字的接线（design/editor.md「所见即所得的编辑」）：点字、拖选、双击选词交给 page_edit.rs 的 Session， |
 | `src/page_view.rs` | 321 | 编辑页的开关、滚动（design/editor.md「打开、关上、占多大」）：沉浸——打开时导航、对话栏、白板都退下（board_page.rs 按 `zen` 收起它们）， |
 | `src/paper_shots.rs` | 139 | 样张 j 那块白板的离屏截图（`--shots board` 的 paper 场景，对照 lab/out/v3/*-j-board.png）：几块区域（浅槽 + 区域名小签）、 |
 | `src/paste.rs` | 23 | 粘贴（Ctrl+V）读剪贴板：在命令线程上调（读剪贴板、编 PNG、复制文件都可能慢，不卡界面）。 |
@@ -134,6 +134,7 @@ Knowledge Engine 程序入口。
 | `src/plan_page/mod.rs` | 142 | 日程页（导航的"日程"，design/views.md「目标层级」、restyle-v3.md 第 5 节主人定的摆法）：上面两栏长期目标 \| 中期目标， |
 | `src/plan_shots.rs` | 233 | 日程页的离屏截图（`kb-app --fake --shots plan <目录>`，design/views.md「目标层级」，restyle-v3.md 第 5 节主人定的摆法）： |
 | `src/player.rs` | 121 | 放声音、开视频（design/canvas-objects.md「交互」播放）：全程序唯一的音频输出，自己一条线程（第一次用时才起，architecture.md 第 3 节）。 |
+| `src/pop_menu.rs` | 147 | 浮起的菜单（白板右键 / 页脚 ⋯、块 ⋯、工具条 ⋯ 共用）：状态、放的规则、画行、点了哪一行。 |
 | `src/progress_row.rs` | 54 | 导入、导出的进度行（ui-redesign.md「导入导出规矩」进度行）：字（"导入 n / 总数"）、细进度条、× 取消，一行。 |
 | `src/proposal_bar.rs` | 57 | 白板上提议虚线框的两个小字按钮（kb-ui 画）：框的右上角、压在边线上，"确认""拒绝"两个字，没有底色块。 |
 | `src/proposal_shots.rs` | 48 | 提议虚线框的离屏截图（`kb-app --proposal-shots <目录>`）：演示库里没有整理提议，这里在内存里挑画面中间看得见的几张卡当两条提议 |
@@ -185,7 +186,7 @@ Knowledge Engine 程序入口。
 | `src/tree_view.rs` | 95 | 树状图（design/space.md 规则 5，roadmap P10 包 ⑤）：把当前空间的两层（空间里的子项，加框里的子项）临时排成从左往右的树， |
 | `src/ui_input.rs` | 59 | winit 的窗口事件 → kb-ui 的一帧输入。按下 / 松开 / 滚轮 / 按键在两帧之间累积，画一帧时取走。 |
 | `src/user_page/arrange.rs` | 51 | 页面上拖一块、拉角改大小的规则（design/views.md「排版」）：纯函数，只看页面坐标的矩形。 |
-| `src/user_page/menu.rs` | 139 | 块的 ⋯ 菜单（design/views.md「页面」、restyle-v3.md 5 节"每块显示什么点开改"）：指着一块时右上的 ⋯ 点开一张浮起的纸， |
+| `src/user_page/menu.rs` | 90 | 块的 ⋯ 菜单（design/views.md「页面」、restyle-v3.md 5 节"每块显示什么点开改"）：指着一块时右上的 ⋯ 点开一张浮起的纸， |
 | `src/user_page/mod.rs` | 645 | 自建页面（design/views.md「页面」，restyle-v3.md 第 5 节主人定）：主页就是第一张；盖住白板露出来的那块（同闪卡页，聊天面板留着）。 |
 | `src/user_page/place.rs` | 68 | 自建页面的摆放：唯一的函数 `places`，输入白板露出来的那块、主题、页面的格子设置、内容多高、滚到哪，输出页底、顶行、 |
 | `src/user_page/rename.rs` | 45 | 页名就地改名（非主页、非固定页）：点顶行的页名，名字变成一行输入框（egui 只打字，字和线由 kb-ui 铺在下面，同搜索框的做法）。 |

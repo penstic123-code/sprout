@@ -32,6 +32,7 @@ mod subboard;
 mod page_shots;
 mod page_text;
 mod page_typing;
+mod pop_menu;
 mod inbox_page;
 mod list_page;
 mod list_shots;
