@@ -62,7 +62,7 @@ impl EdgeBar {
         let pad = theme.ui_style("edge_actions", &[]).padding * d;
         let lines = wrap(&mut self.measure, theme, reason);
         let rs = theme.ui_style("edge_reason", &[]);
-        let line_h = rs.title.size * rs.title.line_height * d;
+        let line_h = rs.title.line(d);
         let text = if lines.is_empty() { [0.0, 0.0] } else { [rs.size[0] * d, line_h * lines.len() as f32] };
         // 字块左边留 edge_reason 的 padding，和按钮之间也隔这么多。
         let gap = if lines.is_empty() { 0.0 } else { rs.padding * d };

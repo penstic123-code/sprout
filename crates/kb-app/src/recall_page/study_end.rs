@@ -6,8 +6,8 @@ use kb_scene::draw::{Align, Prim};
 use kb_theme::Theme;
 use kb_ui::Ui;
 
-use super::{look, study::{GRADES, Item}, study_place::Places};
-use crate::measure::Measure;
+use super::{study::{GRADES, Item}, study_place::Places};
+use crate::{measure::Measure, paint};
 
 /// 进度点：评过的、当前的（长一点）、没到的三种颜色，从右往左贴着右边；超过 dots_max 张换成一道细条（评过的比例）。
 pub fn dots(out: &mut Vec<Prim>, theme: &Theme, p: &Places, items: &[Item], at: usize, d: f32) {
@@ -40,11 +40,11 @@ pub fn pile(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, p: &Places, don
         return;
     }
     let s = theme.ui_style("study_pile", &[]);
-    look::sheet(out, p.pile, &s, d);
+    paint::sheet(out, p.pile, &s, d);
     let n = done.to_string();
-    let w = look::width(m, theme, &n, &s.minor) * d;
-    let lh = look::line(&s.minor, d);
-    look::text(out, theme, [p.pile[0] - w - lh, p.pile[3] - lh * 1.5], w + 1.0, &n, &s.minor, d, Align::Start);
+    let w = paint::width(m, theme, &n, &s.minor) * d;
+    let lh = s.minor.line(d);
+    paint::text(out, theme, [p.pile[0] - w - lh, p.pile[3] - lh * 1.5], w + 1.0, &n, &s.minor, d, Align::Start);
 }
 
 /// 结束页：三堆从上面落下（kb-motion，堆间错开一点：后面的堆起点高一点），下面图标 + 名字 + 张数；再下面张数 / 分钟一行。
@@ -62,19 +62,19 @@ pub fn end(ui: &mut Ui, theme: &Theme, motion: &mut Motion<f32>, p: &Places, cou
         let layers = (n as f32).min(r.end_layers) as usize;
         for k in (0..layers.max(1)).rev() {
             let dy = k as f32 * layer;
-            look::sheet(&mut out, [base[0], base[1] - dy + drop, base[2], base[3] - dy + drop], &s, d);
+            paint::sheet(&mut out, [base[0], base[1] - dy + drop, base[2], base[3] - dy + drop], &s, d);
         }
         let top = (layers.max(1) - 1) as f32 * layer;
-        let ic = look::line(&s.title, d) * 0.8;
+        let ic = s.title.line(d) * 0.8;
         let (cx, cy) = ((base[0] + base[2]) / 2.0, (base[1] + base[3]) / 2.0 - top + drop);
         icons.push(([cx - ic / 2.0, cy - ic / 2.0, cx + ic / 2.0, cy + ic / 2.0], GRADES[i].3));
         // 堆下：图标 + 名字 + 大数字，居中。
         let label = format!("{}  {}", GRADES[i].2, n);
-        look::text(&mut out, theme, [base[0], base[3] + r.end_row * d / 2.0], base[2] - base[0], &label, &s.title, d, Align::Center);
+        paint::text(&mut out, theme, [base[0], base[3] + r.end_row * d / 2.0], base[2] - base[0], &label, &s.title, d, Align::Center);
     }
     let total: usize = counts.iter().sum();
     let line = format!("{total} 张      {minutes} 分钟");
-    look::text(&mut out, theme, [p.stats[0], p.stats[1]], p.stats[2] - p.stats[0], &line, &s.body, d, Align::Center);
+    paint::text(&mut out, theme, [p.stats[0], p.stats[1]], p.stats[2] - p.stats[0], &line, &s.body, d, Align::Center);
     ui.prims(out);
     for (rect, icon) in icons {
         ui.icon(rect, icon, "study_pile");

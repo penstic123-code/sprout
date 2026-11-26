@@ -100,7 +100,7 @@ pub fn field(ctx: &egui::Context, name: &str, pos: [f32; 2], ink: [f32; 4], size
 /// 聊天栏（chat/input.rs）和搜索浮层（search_overlay.rs）共用。
 pub fn line_field(ctx: &egui::Context, name: &str, rect: kb_scene::draw::Rect, theme: &kb_theme::Theme, dpr: f32, part: &str, add: impl FnOnce(&mut egui::Ui, [f32; 2]) -> egui::Response) -> egui::Response {
     let t = theme.ui_style(part, &[]).title;
-    let line = t.size * t.line_height;
+    let line = t.line(1.0);
     let r = rect.map(|v| v / dpr);
     let y = (r[1] + r[3] - line) / 2.0;
     field(ctx, name, [r[0], y], t.color.0, t.size, |ui| add(ui, [(r[2] - r[0]).max(1.0), line]))

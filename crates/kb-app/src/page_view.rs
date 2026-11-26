@@ -9,6 +9,7 @@
 //! 页上画（E5）：纸下的画笔条（page_pen.rs）选了画笔、橡皮擦，纸上的指针就归页上的笔（page_ink.rs），不点字；选"打字"回到打字。
 //! 页上的工具只在页上（白板的工具不跟着变），画笔、颜色、粗细和白板同一份 Sketcher。条拖开的位移记在这里（`pen_at`）。
 
+use kb_ui::geom::contains;
 use std::{path::{Path, PathBuf}, sync::Arc, time::Duration};
 
 use kb_domain::{Id, Snapshot, media::Media};
@@ -79,10 +80,6 @@ pub struct In<'a> {
     pub dpr: f32,
     /// 画笔、颜色、粗细（白板那一份）。
     pub sk: &'a Sketcher,
-}
-
-fn contains(r: Rect, p: [f32; 2]) -> bool {
-    p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3]
 }
 
 impl PageView {

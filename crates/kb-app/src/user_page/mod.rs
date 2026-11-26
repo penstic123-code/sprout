@@ -14,13 +14,14 @@ mod menu;
 pub(crate) mod place;
 mod rename;
 
+use kb_ui::geom::contains;
 use std::collections::HashMap;
 
 use kb_command::page_template;
 use kb_domain::{Component, Id, Region, Snapshot, view::{Show, View}};
 use kb_scene::{
     components::{self, BuildCx, Hit},
-    draw::{Align, Prim, Rect, Text},
+    draw::{Prim, Rect},
 };
 use kb_motion::Motion;
 use kb_theme::Theme;
@@ -32,7 +33,7 @@ use menu::BlockMenu;
 use place::Places;
 use rename::Rename;
 
-use crate::{comps::Parsed, layers::COVER, measure::Measure, ops::Request, overlays::{Effect, Overlay, PageIn}};
+use crate::{comps::Parsed, layers::COVER, measure::Measure, ops::Request, overlays::{Effect, Overlay, PageIn}, paint};
 
 /// 页面里控件的 id。
 fn id(name: &str) -> kb_ui::Id {
@@ -212,7 +213,7 @@ impl UserPages {
         let geo = |scroll: f32, content: f64| place::places(theme, f.area, d, f.cfg.width, content, scroll);
         let content = rects.iter().map(|(_, b)| b[3]).fold(0.0, f64::max);
         let mut p = geo(self.scroll, content);
-        let over = f.input.pointer.filter(|q| ui.top(*q) == COVER && inside(f.area, *q));
+        let over = f.input.pointer.filter(|q| ui.top(*q) == COVER && contains(f.area, *q));
         self.pointer(f, &p, over, &rects);
         // 拖着：手里那块跟着手，落点吸格子，压到的往下推（预览和松手是同一个函数）；固定页拖的是卡，块不动。
         let mut ghost = None;
@@ -273,7 +274,7 @@ impl UserPages {
     fn pointer(&mut self, f: &PageIn, p: &Places, over: Option<[f32; 2]>, rects: &[(Id, Box4)]) {
         let input = f.input;
         // 改名时点输入框外面 = 写下去；块菜单开着时按下归它（点纸外 = 收起，不再开始拖块）。
-        if input.pressed && self.rename.is_some() && over.is_some_and(|q| self.title.is_none_or(|t| !inside(t, q))) {
+        if input.pressed && self.rename.is_some() && over.is_some_and(|q| self.title.is_none_or(|t| !contains(t, q))) {
             self.end_rename(true);
         }
         if input.pressed
@@ -282,19 +283,19 @@ impl UserPages {
         {
             if self.fixed.is_some() {
                 // 固定页：按在哪一块、哪处（卡、方框）上；只有卡拖得动。
-                if let Some(&(b, _)) = self.blocks.iter().rev().find(|(_, r)| inside(*r, q)) {
+                if let Some(&(b, _)) = self.blocks.iter().rev().find(|(_, r)| contains(*r, q)) {
                     let hit = components::hits_at(&self.pills, q).next().map(|(_, h)| h.clone());
                     self.press(b, Mode::Move, q, rects, hit);
                 }
             } else {
             let close = self.hover.and_then(|h| self.blocks.iter().find(|(b, _)| *b == h)).map(|(_, r)| corner_button(f.theme, *r, f.dpr));
             let grip = self.hover.and_then(|h| self.blocks.iter().find(|(b, _)| *b == h)).map(|(b, r)| (*b, grip_rect(f.theme, *r, f.dpr)));
-            if close.is_some_and(|c| inside(c, q)) {
+            if close.is_some_and(|c| contains(c, q)) {
                 // 拿掉钮自己收点击（handle）。
-            } else if let Some((b, _)) = grip.filter(|(_, g)| inside(*g, q)) {
+            } else if let Some((b, _)) = grip.filter(|(_, g)| contains(*g, q)) {
                 self.press(b, Mode::Resize, q, rects, None);
-            } else if let Some(&(b, _)) = self.blocks.iter().rev().find(|(_, r)| inside(*r, q)) {
-                let hit = self.pills.iter().rev().find(|(r, _)| inside(*r, q)).map(|(_, h)| h.clone());
+            } else if let Some(&(b, _)) = self.blocks.iter().rev().find(|(_, r)| contains(*r, q)) {
+                let hit = self.pills.iter().rev().find(|(r, _)| contains(*r, q)).map(|(_, h)| h.clone());
                 self.press(b, Mode::Move, q, rects, hit);
             }
             }
@@ -348,7 +349,7 @@ impl UserPages {
     fn drop_card(&mut self, node: Id, block: Id, q: [f32; 2]) {
         if let Some(to) = components::parent_in(&self.pills, q).filter(|&to| to != node) {
             self.asks.push(Request::Reparent { nodes: vec![node], to });
-        } else if self.blocks.iter().any(|(b, r)| *b == block && inside(*r, q))
+        } else if self.blocks.iter().any(|(b, r)| *b == block && contains(*r, q))
             && let Some(props) = components::drop_in(&self.pills, q)
         {
             self.asks.push(Request::SetProps { nodes: vec![node], props });
@@ -371,18 +372,18 @@ impl UserPages {
         let (theme, d) = (f.theme, f.dpr);
         let st = theme.ui_style("user_page", &[]);
         let mut out = Vec::new();
-        let line = |t: &kb_theme::TextStyle| t.size * t.line_height * d;
+        let line = |t: &kb_theme::TextStyle| t.line(d);
         let base = (p.head[1] + p.head[3]) / 2.0;
         let title = match (home, &self.rename) {
             (true, _) => date_words(f.today).0,
             (false, Some(r)) => r.text.clone(),
             (false, None) => region.name.clone(),
         };
-        let w = text_line(&mut out, theme, &mut self.measure, [p.head[0], base - line(&st.title) / 2.0], p.head[2] - p.head[0], &title, &st.title, d);
+        let w = paint::text_line(&mut out, theme, &mut self.measure, [p.head[0], base - line(&st.title) / 2.0], p.head[2] - p.head[0], &title, &st.title, d);
         if home {
             let day = date_words(f.today).1;
             let gap = st.padding * d / 4.0;
-            text_line(&mut out, theme, &mut self.measure, [p.head[0] + w + gap, base - line(&st.minor) / 2.0], p.head[2] - p.head[0] - w - gap, &day, &st.minor, d);
+            paint::text_line(&mut out, theme, &mut self.measure, [p.head[0] + w + gap, base - line(&st.minor) / 2.0], p.head[2] - p.head[0] - w - gap, &day, &st.minor, d);
         }
         ui.prims(out);
         self.title = None;
@@ -440,7 +441,7 @@ impl UserPages {
         }
         ui.prims(out);
         // 指着哪块（拖着时就是手里那块）：只有它露出两样小东西，平时页面上什么钮都没有。
-        self.hover = self.drag.as_ref().map(|dr| dr.block).or_else(|| over.and_then(|q| self.blocks.iter().rev().find(|(_, r)| inside(*r, q)).map(|(b, _)| *b)));
+        self.hover = self.drag.as_ref().map(|dr| dr.block).or_else(|| over.and_then(|q| self.blocks.iter().rev().find(|(_, r)| contains(*r, q)).map(|(b, _)| *b)));
         if self.fixed.is_some() {
             self.hover = None;
         }
@@ -466,8 +467,8 @@ impl UserPages {
         if home {
             let st = theme.ui_style("user_page_row", &[]);
             let mut out = Vec::new();
-            let line = st.title.size * st.title.line_height * d;
-            let w = text_line(&mut out, theme, &mut self.measure, [row[0], (row[1] + row[3] - line) / 2.0], row[2] - row[0], "我的页面", &st.title, d);
+            let line = st.title.line(d);
+            let w = paint::text_line(&mut out, theme, &mut self.measure, [row[0], (row[1] + row[3] - line) / 2.0], row[2] - row[0], "我的页面", &st.title, d);
             ui.prims(out);
             let others: Vec<&&Region> = pages.iter().filter(|r| r.id != region.id).collect();
             self.chips = others.iter().map(|r| r.id).collect();
@@ -600,10 +601,6 @@ pub(crate) fn extent(c: &Component, theme: &Theme, parsed: &Parsed) -> Box4 {
     [c.pos[0] - s[0] / 2.0, c.pos[1] - s[1] / 2.0, c.pos[0] + s[0] / 2.0, c.pos[1] + s[1] / 2.0]
 }
 
-pub(crate) fn inside(r: Rect, q: [f32; 2]) -> bool {
-    q[0] >= r[0] && q[0] <= r[2] && q[1] >= r[1] && q[1] <= r[3]
-}
-
 /// 指着的块右上角的拿掉钮。
 pub(crate) fn corner_button(theme: &Theme, r: Rect, d: f32) -> Rect {
     let s = theme.ui_style("user_page_close", &[]);
@@ -630,15 +627,3 @@ fn date_words(today: &str) -> (String, String) {
     }
 }
 
-/// 一行字，左上角在 at，最多宽 w（物理像素）；返回画出来多宽（物理像素），后面的字接着排。
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn text_line(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, at: [f32; 2], w: f32, text: &str, t: &kb_theme::TextStyle, d: f32) -> f32 {
-    if text.is_empty() {
-        return 0.0;
-    }
-    let font = kb_ui::font_of(t, &theme.global.font).to_string();
-    let width = kb_ui::Measure::width(m, text, &font, t.size, t.weight, t.tracking) * d;
-    let color = [t.color.0[0], t.color.0[1], t.color.0[2], t.color.0[3] * t.opacity];
-    out.push(Prim::Text(Text { text: text.to_string(), font, origin: at, size: t.size, weight: t.weight, line_height: t.line_height, max_width: (w / d).max(0.0), max_lines: 1, align: Align::Start, color, scale: d, stroke: t.stroke, tracking: t.tracking, spans: Vec::new() }));
-    width.min(w)
-}

@@ -4,6 +4,7 @@
 //! 数据只读收集盒页那一份（`InboxPage::data`，托盘开着时它照样跟快照重取，不另起查询）；卡的版面和画法是收集盒页的同一个文件（`card`，托盘版）。
 //! 位置只在 layers.rs `tray`；数在 `[ui.tray*]`、`[ui.inbox_card_tray]`。开着时底部工具条和它的小签不摆（board_page.rs）。
 
+use kb_ui::geom::contains;
 use std::{cmp::Reverse, collections::HashSet};
 
 
@@ -23,6 +24,7 @@ use crate::{
         pick, what,
     },
     layers::{self, COVER},
+    paint,
     measure::Measure,
     ops::Request,
     overlays::PageIn,
@@ -60,10 +62,6 @@ struct RowKey {
     theme: u64,
     dpr: u32,
     placed: usize,
-}
-
-fn inside(r: Rect, p: [f32; 2]) -> bool {
-    p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3]
 }
 
 fn id(name: &str) -> kb_ui::Id {
@@ -110,11 +108,11 @@ impl Tray {
             return self.motion.sweep();
         }
         let r = layers::tray(theme, f.area, rise, d);
-        let t = card::style(theme, &["tray"], None);
+        let t = paint::style(theme, &["tray"], None);
         ui.surface(id("bg"), r.panel, "tray");
         ui.claim(r.panel);
         // 把手：一条短横线，整行是点按块。
-        let handle = card::style(theme, &["tray_handle"], None);
+        let handle = paint::style(theme, &["tray_handle"], None);
         ui.button_as(id("handle"), r.handle, None, "", "inbox_hit", Flags::default());
         let (hw, hh, cy) = (handle.size[0] * d / 3.0, handle.band * d, r.panel[1] + (t.padding * d + handle.size[1] * d) / 2.0);
         let mid = (r.panel[0] + r.panel[2]) / 2.0;
@@ -126,7 +124,7 @@ impl Tray {
         let data = &inbox.data;
         self.placed.retain(|p| data.items.iter().any(|i| i.id == *p));
         let key = RowKey { serial: inbox.serial(), theme: theme.version, dpr: d.to_bits(), placed: self.placed.len() };
-        let spec = card::style(theme, &["inbox_card_tray"], None);
+        let spec = paint::style(theme, &["inbox_card_tray"], None);
         let cw = spec.size[0] * d;
         if self.row.as_ref().is_none_or(|(k, ..)| *k != key) {
             let mut order: Vec<Entry> = (0..data.items.len()).map(Entry::Card).chain((0..data.boards.len()).map(Entry::Board)).collect();
@@ -141,7 +139,7 @@ impl Tray {
         let content = (whats.len() as f32 * (cw + gap) - gap).max(0.0);
         let view_w = r.row[2] - r.row[0];
         // 竖滚轮转横滚；拖着的时候不滚。
-        let over = pointer.is_some_and(|p| inside(r.panel, p));
+        let over = pointer.is_some_and(|p| contains(r.panel, p));
         if over && self.press.is_none() {
             self.scroll += f.input.wheel;
         }
@@ -152,13 +150,13 @@ impl Tray {
         }).collect();
 
         // 按下 / 拖 / 松手。
-        let hit = pointer.filter(|p| inside(r.row, *p) && ui.top(*p) == COVER).and_then(|p| rects.iter().position(|c| inside(*c, p)));
+        let hit = pointer.filter(|p| contains(r.row, *p) && ui.top(*p) == COVER).and_then(|p| rects.iter().position(|c| contains(*c, p)));
         if f.input.pressed
             && let (Some(i), Some(p)) = (hit, pointer)
         {
             self.press = Some(Press { id: whats[i].id(), from: p, grab: [p[0] - rects[i][0], p[1] - rects[i][1]], dragging: false });
         }
-        let threshold = card::style(theme, &["tray_ghost"], None).padding * d;
+        let threshold = paint::style(theme, &["tray_ghost"], None).padding * d;
         if let (Some(pr), Some(p)) = (&mut self.press, pointer)
             && f.input.down
             && !pr.dragging
@@ -171,7 +169,7 @@ impl Tray {
             && let Some(pr) = self.press.take()
         {
             match (pr.dragging, pointer) {
-                (true, Some(p)) if p[1] < r.panel[1] && inside(f.area, p) => {
+                (true, Some(p)) if p[1] < r.panel[1] && contains(f.area, p) => {
                     self.dropped = Some((pr.id, p));
                     self.placed.insert(pr.id);
                 }
@@ -181,7 +179,7 @@ impl Tray {
         }
 
         // 画：卡在托盘里裁；拖着的那张原处留淡影，幽灵单独画在最上面。
-        let ghost = card::style(theme, &["tray_ghost"], None);
+        let ghost = paint::style(theme, &["tray_ghost"], None);
         let mut out = vec![Prim::Clip { rect: r.panel, radius: t.radius * d, corner: t.corner }];
         let lifted = self.press.as_ref().filter(|p| p.dragging).map(|p| p.id);
         for ((w, at), l) in whats.iter().zip(&rects).zip(layouts) {
@@ -193,7 +191,7 @@ impl Tray {
                 What::Card(it) => it.tint.as_deref(),
                 What::Board(_) => None,
             };
-            let hover = lifted.is_none() && pointer.is_some_and(|p| inside(at, p) && ui.top(p) == COVER);
+            let hover = lifted.is_none() && pointer.is_some_and(|p| contains(at, p) && ui.top(p) == COVER);
             let paint = card::Paint { l, hover, tint: region, now: f.unix, tray: true };
             let faint = lifted == Some(w.id());
             if faint {

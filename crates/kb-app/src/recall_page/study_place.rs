@@ -65,7 +65,7 @@ pub fn places(theme: &Theme, win: [f32; 2], d: f32, s: &Shape) -> Places {
     let card_r = [cx, cy, cx + cw, cy + ch];
     let pad = card.padding * d;
     let inner = [card_r[0] + pad, card_r[1] + pad, card_r[2] - pad, card_r[3] - pad];
-    let tag_h = card.minor.size * card.minor.line_height * d;
+    let tag_h = card.minor.line(d);
     let tag = [inner[0], card_r[1] + pad / 2.0, inner[2], card_r[1] + pad / 2.0 + tag_h];
     // 上问下答：问题区占卡高一个比例（选择题小一点，带图大一点），细线下面是答案区。
     let share = match (s.kind, s.image) {

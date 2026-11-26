@@ -4,6 +4,7 @@
 //! 途中整本书按转到哪儿错切一点（`Prim::Layer` 的仿射）近似透视，不上三维。
 //! 摆放只有 `layout` 一处（纯函数，输入每本此刻的宽高），画法在 `paint`；数全在主题 [ui.read]。
 
+use kb_ui::geom::contains;
 use kb_domain::Id;
 use kb_motion::Motion;
 use kb_scene::draw::{Paint, Prim, Rect};
@@ -51,10 +52,6 @@ pub fn layout(r: &ReadRule, area: Rect, sizes: &[[f32; 3]], d: f32) -> Vec<Rect>
             rect
         })
         .collect()
-}
-
-fn contains(r: Rect, p: [f32; 2]) -> bool {
-    p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3]
 }
 
 /// 底色够亮就配深字（书脊、封面上的字挑 *_dark / *_light 部件）。

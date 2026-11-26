@@ -42,8 +42,7 @@ pub mod side {
 
 /// 一个部件的字占多高（物理像素）。
 pub fn line(theme: &Theme, part: &str, d: f32) -> f32 {
-    let t = theme.ui_style(part, &[]).title;
-    t.size * t.line_height * d
+    theme.ui_style(part, &[]).title.line(d)
 }
 
 /// area：页面能用的那块（导航条下面整宽）；regions：记录卡里要列几个区域（0 就不画分段条和图例）。

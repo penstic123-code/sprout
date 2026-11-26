@@ -9,12 +9,11 @@ use kb_theme::{NodeStyle, TextStyle, Theme};
 use kb_ui::Ui;
 
 use super::{
-    look,
     study::{GRADES, Item, Reveal},
     study_data::{Kind, Rich},
     study_place::Places,
 };
-use crate::measure::Measure;
+use crate::{measure::Measure, paint};
 
 /// 这一帧这张卡的状态（study.rs 算好）。
 pub struct View<'a> {
@@ -38,7 +37,7 @@ pub struct View<'a> {
 
 fn style(theme: &Theme, part: &str, color: Option<&str>) -> NodeStyle {
     match color {
-        Some(c) => look::tinted(theme, part, c),
+        Some(c) => paint::style(theme, &[part], Some(c)),
         None => theme.ui_style(part, &[]),
     }
 }
@@ -52,11 +51,11 @@ pub fn draw(ui: &mut Ui, theme: &Theme, m: &mut Measure, p: &Places, v: &View, d
     if v.under {
         for k in [2.0, 1.0] {
             let (dy, dx) = (r.peek[0] * d * k, r.peek[1] * d * k);
-            look::sheet(&mut out, [c[0] + dx, c[1] + dy, c[2] - dx, c[3] + dy], &under, d);
+            paint::sheet(&mut out, [c[0] + dx, c[1] + dy, c[2] - dx, c[3] + dy], &under, d);
         }
     }
     let Some(face) = &v.item.face else {
-        look::sheet(&mut out, c, &card, d);
+        paint::sheet(&mut out, c, &card, d);
         ui.prims(out);
         return Vec::new();
     };
@@ -69,13 +68,13 @@ pub fn draw(ui: &mut Ui, theme: &Theme, m: &mut Measure, p: &Places, v: &View, d
     let screen = [-1e5, -1e5, 1e5, 1e5];
     out.push(Prim::Layer { clip: screen, alpha: 1.0, transform: [sx, 0.0, 0.0, v.scale, center[0] - sx * center[0] + v.off[0], center[1] - v.scale * center[1] + v.off[1]] });
     out.push(Prim::Turn { center: [center[0], c[3]], angle: v.tilt });
-    look::sheet(&mut out, c, &card, d);
+    paint::sheet(&mut out, c, &card, d);
     // 左上卡包签：一小段卡包色条 + 名字。
     let t = &card.minor;
-    let bh = look::line(t, d) * 0.45;
+    let bh = t.line(d) * 0.45;
     let mid = (p.tag[1] + p.tag[3]) / 2.0;
     out.push(Prim::Fill { rect: [p.tag[0], mid - bh / 2.0, p.tag[0] + card.band * d, mid + bh / 2.0], radius: bh / 2.0, corner: 1.0, color: card.fill2.0 });
-    look::text(&mut out, theme, [p.tag[0] + card.band * d + bh * 2.0, p.tag[1]], p.tag[2] - p.tag[0], v.tag, t, d, Align::Start);
+    paint::text(&mut out, theme, [p.tag[0] + card.band * d + bh * 2.0, p.tag[1]], p.tag[2] - p.tag[0], v.tag, t, d, Align::Start);
     let mut fields = Vec::new();
     // 翻面前的问答只有问题、占满整张卡，右下一道小折角。
     let whole = face.kind == Kind::Qa && flips && !back;
@@ -113,7 +112,7 @@ pub fn draw(ui: &mut Ui, theme: &Theme, m: &mut Measure, p: &Places, v: &View, d
                     columns(&mut out, theme, &v.item.typed, &face.answer, p.answer, &a, &under, d);
                 } else {
                     let f = theme.ui_style("study_field", &[]);
-                    look::sheet(&mut out, p.field, &f, d);
+                    paint::sheet(&mut out, p.field, &f, d);
                     fields.push(p.field);
                     if v.reveal == Reveal::Tear {
                         answer(&mut out, theme, &face.answer, [p.answer[0], p.field[3] + card.padding * d / 2.0, p.answer[2], p.answer[3]], &a.title, d);
@@ -132,7 +131,7 @@ pub fn draw(ui: &mut Ui, theme: &Theme, m: &mut Measure, p: &Places, v: &View, d
     // 拖着：卡顶浮出被拖向的那一档。
     if let Some(g) = v.hint {
         let h = theme.ui_style("study_hint", &[]);
-        look::text(&mut out, theme, [c[0], c[1] + card.padding * d / 4.0], c[2] - c[0], GRADES[g].2, &h.title, d, Align::Center);
+        paint::text(&mut out, theme, [c[0], c[1] + card.padding * d / 4.0], c[2] - c[0], GRADES[g].2, &h.title, d, Align::Center);
     }
     out.push(Prim::Unturn);
     out.push(Prim::Unlayer);
@@ -155,7 +154,7 @@ fn question(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, q: &Rich, area:
     let t = if q.text.chars().count() as f32 <= short { &card.title } else { &card.body };
     let h = height(m, theme, &q.text, t, area[2] - area[0], d);
     let align = if img.is_some() { Align::Start } else { Align::Center };
-    look::text(out, theme, [area[0], (area[1] + area[3] - h) / 2.0], area[2] - area[0], &q.text, t, d, align);
+    paint::text(out, theme, [area[0], (area[1] + area[3] - h) / 2.0], area[2] - area[0], &q.text, t, d, align);
 }
 
 /// 答案区的字和图（图在字上面，3:2）。
@@ -165,9 +164,9 @@ fn answer(out: &mut Vec<Prim>, theme: &Theme, a: &Rich, area: Rect, t: &TextStyl
         let w = (area[2] - area[0]) * theme.recall.study.img_w;
         let h = (w * 2.0 / 3.0).min((area[3] - y) * 0.6);
         image(out, [area[0], y, area[0] + w, y + h], src, theme.ui_style("study_option", &[]).radius * d, theme);
-        y += h + look::line(t, d) / 2.0;
+        y += h + t.line(d) / 2.0;
     }
-    look::text(out, theme, [area[0], y], area[2] - area[0], &a.text, t, d, Align::Start);
+    paint::text(out, theme, [area[0], y], area[2] - area[0], &a.text, t, d, Align::Start);
 }
 
 /// 一张图：先铺内嵌底（解好之前、文件不在时露它），再在圆角里铺图。
@@ -192,12 +191,12 @@ fn choices(out: &mut Vec<Prim>, theme: &Theme, p: &Places, options: &[(String, b
             (true, true, false) => (with_state(theme, "study_option", "on", Some("coral")), Some(kb_ui::Icon::Close)),
             (true, false, false) => (theme.ui_style("study_option", &["off"]), None),
         };
-        look::sheet(out, *r, &s, d);
+        paint::sheet(out, *r, &s, d);
         let pad = s.padding * d;
-        let lh = look::line(&s.title, d);
+        let lh = s.title.line(d);
         let mut t = s.title.clone();
         t.opacity *= s.opacity;
-        look::text(out, theme, [r[0] + pad, (r[1] + r[3] - lh) / 2.0], r[2] - r[0] - 2.0 * pad - lh, text, &t, d, Align::Start);
+        paint::text(out, theme, [r[0] + pad, (r[1] + r[3] - lh) / 2.0], r[2] - r[0] - 2.0 * pad - lh, text, &t, d, Align::Start);
         // 判完的钩 / 叉在行尾，一行字高。
         if let Some(icon) = mark {
             let at = [r[2] - pad - lh, (r[1] + r[3] - lh) / 2.0];
@@ -219,9 +218,9 @@ fn columns(out: &mut Vec<Prim>, theme: &Theme, mine: &str, a: &Rich, area: Rect,
     let gap = theme.ui_style("study_card", &[]).padding * d / 2.0;
     let mid = (area[0] + area[2]) / 2.0;
     out.push(Prim::Fill { rect: [mid, area[1], mid + line.stroke.width * d, area[3]], radius: 0.0, corner: 1.0, color: line.stroke.color.0 });
-    let head = look::line(&s.minor, d) * 1.6;
+    let head = s.minor.line(d) * 1.6;
     for (x0, x1, name, body) in [(area[0], mid - gap, "你写的", Rich { text: mine.to_string(), images: Vec::new() }), (mid + gap, area[2], "答案", a.clone())] {
-        look::text(out, theme, [x0, area[1]], x1 - x0, name, &s.minor, d, Align::Start);
+        paint::text(out, theme, [x0, area[1]], x1 - x0, name, &s.minor, d, Align::Start);
         answer(out, theme, &body, [x0, area[1] + head, x1, area[3]], &s.title, d);
     }
 }
@@ -237,7 +236,7 @@ fn blanks(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, p: &Places, answe
         let rect = [row[0], row[1], row[0] + w, row[3]];
         let mine = v.item.blanks.get(k).map_or("", String::as_str);
         if !back {
-            look::sheet(out, rect, &f, d);
+            paint::sheet(out, rect, &f, d);
             let lw = f.band * d;
             out.push(Prim::Fill { rect: [rect[0], rect[3] - lw, rect[2], rect[3]], radius: 0.0, corner: 1.0, color: f.accent.0 });
             fields.push(rect);
@@ -247,20 +246,20 @@ fn blanks(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, p: &Places, answe
         let ok = super::study::same_answer(ans, mine);
         let s = with_state(theme, "study_field", "judged", Some(if ok { "green" } else { "coral" }));
         let pad = s.padding * d;
-        let lh = look::line(&s.title, d);
+        let lh = s.title.line(d);
         let y = (row[1] + row[3] - lh) / 2.0;
         let mut x = row[0] + pad;
         if !ok && !mine.trim().is_empty() {
             let mut t = theme.ui_style("study_answer", &[]).minor;
             t.size = s.title.size * 0.85;
-            let mw = look::width(m, theme, mine, &t) * d;
-            look::text(out, theme, [x, y], mw + 1.0, mine, &t, d, Align::Start);
+            let mw = paint::width(m, theme, mine, &t) * d;
+            paint::text(out, theme, [x, y], mw + 1.0, mine, &t, d, Align::Start);
             let sy = y + lh / 2.0;
             out.push(Prim::Fill { rect: [x, sy, x + mw, sy + s.band * d / 2.0], radius: 0.0, corner: 1.0, color: t.color.0 });
             x += mw + pad;
         }
-        let aw = look::width(m, theme, ans, &s.title) * d;
-        look::text(out, theme, [x, y], row[2] - x, ans, &s.title, d, Align::Start);
+        let aw = paint::width(m, theme, ans, &s.title) * d;
+        paint::text(out, theme, [x, y], row[2] - x, ans, &s.title, d, Align::Start);
         out.push(Prim::Fill { rect: [x, row[3] - s.band * d, x + aw, row[3]], radius: 0.0, corner: 1.0, color: s.accent.0 });
     }
     fields
@@ -297,7 +296,7 @@ fn seal(out: &mut Vec<Prim>, theme: &Theme, r: Rect, radius: f32, t: f32, d: f32
 
 /// 一段字排在宽 w 里大约多高（按量出的宽折行；硬换行各算一行），竖着居中用。
 fn height(m: &mut Measure, theme: &Theme, text: &str, t: &TextStyle, w: f32, d: f32) -> f32 {
-    let lines: f32 = text.lines().map(|l| ((look::width(m, theme, l, t) * d / w.max(1.0)).ceil()).max(1.0)).sum();
+    let lines: f32 = text.lines().map(|l| ((paint::width(m, theme, l, t) * d / w.max(1.0)).ceil()).max(1.0)).sum();
     let max = if t.max_lines > 0.0 { t.max_lines as f32 } else { f32::MAX };
-    lines.clamp(1.0, max) * look::line(t, d)
+    lines.clamp(1.0, max) * t.line(d)
 }

@@ -7,17 +7,16 @@ use kb_ui::{Flags, Icon, Ui};
 use super::{
     data::Decks,
     id,
-    look::{line, text, tinted, width},
     place::Places,
 };
-use crate::measure::Measure;
+use crate::{measure::Measure, paint::{self, text, width}};
 
 pub fn draw(ui: &mut Ui, theme: &Theme, m: &mut Measure, decks: &Decks, p: &Places, d: f32) {
     let today = theme.ui_style("recall_today", &[]);
     let mut out = Vec::new();
     let n = decks.due_total.to_string();
-    let label_h = line(&today.minor, d);
-    let num_h = line(&today.title, d);
+    let label_h = today.minor.line(d);
+    let num_h = today.title.line(d);
     let y = (p.num[1] + p.num[3] - num_h - label_h) / 2.0;
     text(&mut out, theme, [p.num[0], y], p.num[2] - p.num[0], &n, &today.title, d, Align::Start);
     text(&mut out, theme, [p.num[0], y + num_h], p.num[2] - p.num[0], "今天", &today.minor, d, Align::Start);
@@ -30,11 +29,11 @@ pub fn draw(ui: &mut Ui, theme: &Theme, m: &mut Measure, decks: &Decks, p: &Plac
     let (mut x, mut lx) = (p.bar[0], p.bar[0]);
     let ly = p.bar[3] + bar.band * d - label_h / 2.0;
     for k in &due {
-        let s = tinted(theme, "recall_bar", &k.color);
+        let s = paint::style(theme, &["recall_bar"], Some(&k.color));
         let w = free * k.due as f32 / total;
         out.push(Prim::Fill { rect: [x, p.bar[1], x + w, p.bar[3]], radius: s.radius * d, corner: 1.0, color: s.fill.0 });
         x += w + gap;
-        let key = tinted(theme, "recall_key", &k.color);
+        let key = paint::style(theme, &["recall_key"], Some(&k.color));
         let [kw, kh] = key.size.map(|v| v * d);
         let mid = ly + label_h / 2.0;
         out.push(Prim::Fill { rect: [lx, mid - kh / 2.0, lx + kw, mid + kh / 2.0], radius: key.radius * d, corner: 1.0, color: key.fill.0 });

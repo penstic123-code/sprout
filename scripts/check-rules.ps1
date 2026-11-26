@@ -240,6 +240,16 @@ $rules += @{ Id = 'R30'; Level = '红'; Find = {
     @(Grep 'serde_json::from_str' { param($p) $p -like 'crates/kb-scene/src/components/*' }) | Group-Object Path | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Group }
 } }
 
+# R31 红（查：kb-app 里自己定义"点在矩形里"的函数（`fn inside(` / `fn contains(`，参数是矩形和点）；防：点在矩形里又抄一份、边界各不同——只用 `kb_ui::geom::contains`。审查 2026-11-26-topdown2-B B8）。
+$rules += @{ Id = 'R31'; Level = '红'; Find = {
+    Grep 'fn (inside|contains)\(\w+: Rect' { param($p) $p -like 'crates/kb-app/src/*' }
+} }
+
+# R32 红（查：kb-app 里 `Prim::Text(Text {` 出现在 paint.rs、page_*.rs、chat/ 以外；防：第四份"画一段字"函数，各页画字走 `paint::text`。审查 B9）。
+$rules += @{ Id = 'R32'; Level = '红'; Find = {
+    Grep 'Prim::Text\(Text \{' { param($p) $p -like 'crates/kb-app/src/*' -and $p -notmatch '/(paint\.rs|page_[^/]*\.rs)$' -and $p -notlike 'crates/kb-app/src/chat/*' }
+} }
+
 # ---- 运行 ----
 if (Test-Path $baselineFile) { $base = [IO.File]::ReadAllLines($baselineFile, $utf8) | Where-Object { $_ } } else { $base = @() }
 $fail = 0; $freeze = @()

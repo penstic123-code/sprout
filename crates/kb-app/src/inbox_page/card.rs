@@ -1,75 +1,14 @@
 //! 收集盒里一张卡的版面和画法（ui-redesign.md「收集盒规矩」卡、角注行、去处色签、语音 / 照片 / 附件、便签、白板几行）。
 //! 版面只有一个函数 `layout`：卡高和卡里每一块的矩形一起算，摆放（place.rs 排列要卡高）和画（`draw`）都用它，量的和画的不会对不上。
-//! 也放这一页的画法小件：按部件 + 色板合样式（`style`）、画一块面（`sheet`）、画一段字（`text`）——recall_page 的 look.rs 是私有的，
-//! 这几行在这里自己写（两页各管各的，不互相引）。
+//! 画法小件（样式、面、字、量宽）在 paint.rs，各页共用。
 
 use kb_domain::Id;
-use kb_scene::{
-    draw::{Align, Prim, Rect, Text},
-    sheet,
-};
-use kb_theme::{NodePatch, NodeStyle, TextStyle, Theme};
+use kb_scene::draw::{Align, Prim, Rect};
+use kb_theme::{TextStyle, Theme};
 use kb_ui::Icon;
 
 use super::data::{Board, Item};
-use crate::measure::Measure;
-
-/// 部件 parts 依次叠起来（后者盖前者）、再按色板 tint 取 "@solid" "@line" 之类的颜色合出来的样子。
-/// 不走 `Theme::ui_style` 的通用状态：卡悬停只换高度，不垫 [ui.state.hover] 的半层纸色。
-pub fn style(theme: &Theme, parts: &[&str], tint: Option<&str>) -> NodeStyle {
-    let tint = NodePatch { tint: tint.map(str::to_string), ..NodePatch::default() };
-    theme.resolve(parts.iter().filter_map(|p| theme.ui.parts.get(*p)).chain(std::iter::once(&tint)))
-}
-
-/// 一块面：两层影在下，面和棱在上（kb-scene sheet.rs，和白板的卡、控件同一种材质）。lift：往上浮多少（物理像素）。
-pub fn sheet(out: &mut Vec<Prim>, r: Rect, s: &NodeStyle, d: f32) {
-    let r = [r[0], r[1] - s.lift * d, r[2], r[3] - s.lift * d];
-    let radius = (s.radius * d).min((r[2] - r[0]).min(r[3] - r[1]) / 2.0);
-    for sh in [&s.shadow2, &s.shadow] {
-        sheet::under(out, r, radius, sh, d, sh.color.0);
-    }
-    sheet::face(out, r, [radius, sheet::corner(s.corner, radius, r, 0.0)], s.fill, &s.bevel, &s.well, d, 1.0);
-}
-
-#[allow(clippy::too_many_arguments)]
-/// 一段字，左上角在 at，最多宽 w（物理像素）；行数取样式的 max_lines。
-pub fn text(out: &mut Vec<Prim>, theme: &Theme, at: [f32; 2], w: f32, s: &str, t: &TextStyle, d: f32, align: Align) {
-    if s.is_empty() {
-        return;
-    }
-    out.push(Prim::Text(Text {
-        text: s.to_string(),
-        font: kb_ui::font_of(t, &theme.global.font).to_string(),
-        origin: at,
-        size: t.size,
-        weight: t.weight,
-        line_height: t.line_height,
-        max_width: (w / d).max(0.0),
-        max_lines: (t.max_lines as u32).max(1),
-        align,
-        color: [t.color.0[0], t.color.0[1], t.color.0[2], t.color.0[3] * t.opacity],
-        scale: d,
-        stroke: t.stroke,
-        tracking: t.tracking,
-        spans: Vec::new(),
-    }));
-}
-
-/// 一圈细边：样式 s 的 stroke（色、宽）和圆角，走白板卡和控件共用的那支笔（kb-scene `Pen::border`，边框只有这一个入口）。
-pub fn outline(out: &mut Vec<Prim>, theme: &Theme, r: Rect, s: &NodeStyle, d: f32) {
-    let pen = kb_scene::pencil::Pen { pencil: &theme.pencil, color: s.stroke.color.0, width: s.stroke.width * d, dpr: d, seed: 0 };
-    pen.border(out, r, s.radius * d, d, false, [0.0, 0.0]);
-}
-
-/// 一行字的高（物理像素）。
-pub fn line(t: &TextStyle, d: f32) -> f32 {
-    t.size * t.line_height * d
-}
-
-/// 一行字不断行的宽（物理像素）。
-pub fn width(m: &mut Measure, theme: &Theme, s: &str, t: &TextStyle, d: f32) -> f32 {
-    kb_ui::Measure::width(m, s, kb_ui::font_of(t, &theme.global.font), t.size, t.weight, t.tracking) * d
-}
+use crate::{measure::Measure, paint::{outline, raised, sheet, style, text, width}};
 
 /// 一段字在宽 w 里大约占几行（不超过 max_lines，空串 0 行）：整段宽除以行宽向上取整。
 /// 中文按字断行，这样估和真排出来的行数几乎一致；差一行只是卡底多一点或少一点留白。
@@ -77,7 +16,7 @@ fn lines(m: &mut Measure, theme: &Theme, s: &str, t: &TextStyle, w: f32, d: f32)
     if s.is_empty() || w <= 0.0 {
         return 0.0;
     }
-    (width(m, theme, s, t, d) / w).ceil().clamp(1.0, t.max_lines.max(1.0))
+    (width(m, theme, s, t) * d / w).ceil().clamp(1.0, t.max_lines.max(1.0))
 }
 
 /// 一张卡画什么：收集盒里的卡，或一块白板。
@@ -209,10 +148,10 @@ pub fn layout(theme: &Theme, m: &mut Measure, w: &What, cw: f32, d: f32, tray: b
     let ic = meta.size[0] * d;
     let mid = |h: f32| pad + (row - h) / 2.0;
     l.icon = [x0, mid(ic), x0 + ic, mid(ic) + ic];
-    let tl = line(&meta.title, d);
+    let tl = meta.title.line(d);
     l.time = [l.icon[2] + meta.padding * d, mid(tl)];
     if let What::Card(Item { dest: Some(to), .. }) = w {
-        let nw = width(m, theme, &to.name, &meta.minor, d);
+        let nw = width(m, theme, &to.name, &meta.minor) * d;
         let [chw, chh] = dest.size.map(|v| v * d);
         let gap = dest.padding * d;
         let left = x1 - nw - gap - chw;
@@ -226,7 +165,7 @@ pub fn layout(theme: &Theme, m: &mut Measure, w: &What, cw: f32, d: f32, tray: b
         let n = lines(m, theme, s, &ts, inner, d);
         if n > 0.0 {
             l.title = [x0, *y, inner];
-            *y += n * line(&ts, d) + card.band * d;
+            *y += n * ts.line(d) + card.band * d;
         }
     };
     match shape(w) {
@@ -243,8 +182,8 @@ pub fn layout(theme: &Theme, m: &mut Measure, w: &What, cw: f32, d: f32, tray: b
             title(m, &mut l, &mut y, name);
             if let What::Board(_) = w {
                 let minor = style(theme, &["inbox_board"], None).minor;
-                let nx = x0 + width(m, theme, name, &card.title, d).min(inner) + card.band * d;
-                l.count = [nx, top + (line(&card.title, d) - line(&minor, d)) / 2.0];
+                let nx = x0 + (width(m, theme, name, &card.title) * d).min(inner) + card.band * d;
+                l.count = [nx, top + (card.title.line(d) - minor.line(d)) / 2.0];
             }
         }
         Shape::Audio => {
@@ -262,7 +201,7 @@ pub fn layout(theme: &Theme, m: &mut Measure, w: &What, cw: f32, d: f32, tray: b
             let [tw, thh] = th.size.map(|v| v * d);
             l.thumb = [x0, y, x0 + tw, y + thh];
             // 文件名在缩略右边，竖着居中（借正文那一格画）。
-            let bl = line(&bs, d);
+            let bl = bs.line(d);
             l.body = [l.thumb[2] + th.padding * d, y + (thh - bl) / 2.0, x1 - l.thumb[2] - th.padding * d];
             y += thh + card.band * d;
         }
@@ -279,7 +218,7 @@ pub fn layout(theme: &Theme, m: &mut Measure, w: &What, cw: f32, d: f32, tray: b
         let n = lines(m, theme, &i.text, &bs, inner, d);
         if n > 0.0 {
             l.body = [x0, y, inner];
-            y += n * line(&bs, d) + card.band * d;
+            y += n * bs.line(d) + card.band * d;
         }
     }
     // 最后一块下面多加的那个 band 换成内边距；出血下面没有字时，出血下留一个内边距就收。
@@ -320,10 +259,9 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, w: &What, p: &Paint, d: f32) {
     let l = p.l;
     let parts: Vec<&str> = skin("inbox_card", p.tray).into_iter().chain(p.hover.then_some("inbox_card_hover")).collect();
     let card = style(theme, &parts, None);
-    sheet(out, l.rect, &card, d);
     // 悬停时整张往上浮（影随高度变），里面的东西一起挪。
-    let lift = card.lift * d;
-    let l = &l.at([l.rect[0], l.rect[1] - lift, l.rect[2], l.rect[3] - lift]);
+    let l = &l.at(raised(l.rect, &card, d));
+    sheet(out, l.rect, &card, d);
     let meta = style(theme, &["inbox_meta"], None);
     icon_prims(out, theme, icon(w), l.icon, meta.title.color.0, d);
     text(out, theme, l.time, l.rect[2] - l.time[0], &when(w.ts(), p.now), &meta.title, d, Align::Start);
