@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>Paper Study</title>
+<!--
+  纸张质感研究：左边是参考图（TypingMind 贺卡截图，605×973），右边是代码复刻，同尺寸。
+  只复刻"卡纸"本身（齿纹、纤维、厚度边、两层投影、圆角）和卡片下方的控件；
+  最右是 .paper-torn 撕边样品（以后闪卡"撕开封纸看答案"用）。
+
+  可复用的材质（以后搬到 v3.html 方向 e，再搬到 vello）：
+    .paper       卡纸：背景色 + 程序生成的齿纹层（SVG 滤镜 #paper-tooth）+ 厚度内阴影 + 两层外投影
+    .paper-torn  撕开的纸：#torn-edge 位移出毛边，#torn-fibre 再细抖一次露出白色纸芯
+    .pill        黑色药丸按钮，手写白字
+    .tilebar     浮起的白色圆角工具条，里面的小纸片 .tile，选中的抬高一层
+
+  统一光源：左上方。SVG 里 azimuth=225°（屏幕 y 向下，225° 指向左上），elevation 见各滤镜。
+  所有"凸起"都只改亮度、不改色相：结果 = 纸色 + k ×（光照 − 平面光照），平面处正好等于纸色，
+  所以纸色只由 CSS 变量 --stock 决定，滤镜不带颜色。vello 里同样做法：噪声高度图 → 法线 · 光向 → 加到底色上。
+-->
+<style>
+  @font-face { font-family: 'Gochi Hand'; src: url(fonts/GochiHand-Regular.ttf); }
+  @font-face { font-family: 'Caveat Brush'; src: url(fonts/CaveatBrush-Regular.ttf); }
+
+  :root {
+    --page: #ffffff;
+    --stock: #f4eeeb;          /* 冷压棉纸的暖白，参考图卡面中心实测 #F3EEEB，亮处 #F7F2EF */
+    --ink: #17161a;
+    --ink-soft: #9c9a99;       /* 卡下手写灰字，参考图 #A8A8A8（视频压缩偏亮一点） */
+    --red: #c4503f;
+    --shadow-rgb: 52, 40, 32;  /* 投影用的暖黑：白纸上的影子带一点棕，纯黑会显脏 */
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); font-family: 'Gochi Hand', cursive; }
+  .row { display: flex; gap: 40px; padding: 0 20px; align-items: flex-start; }
+  .frame { position: relative; width: 605px; height: 973px; flex: none; }
+  .frame > img { display: block; }
+
+  /* ---------- .paper 卡纸 ---------- */
+  .paper {
+    position: absolute;
+    background: var(--stock);
+    border-radius: var(--r, 34px);   /* 参考图 559px 宽的卡，圆角约 34px（放大角部量出来的） */
+    overflow: hidden;
+    /*
+      投影两层（实测参考图卡片底边往下的灰度：边上 −58，+5px −38，+10px −26，+15px −15，+25px −4，+35px 0；
+      左右两侧只有约 6px 的淡影，上方没有影子 → 光从上偏左，卡片离纸面很近）：
+        1. 接触影：紧、暗，偏下 1px，模糊 2px —— 卡和桌面的贴合线，让它"落地"
+        2. 中影：偏下 4px，模糊 7px，收缩 1px —— 卡的厚度挡住的光
+        3. 环境影：偏下 12px，模糊 24px，收缩 8px —— 大而极淡，只在下方，表现悬空高度
+      厚度（内阴影）：
+        4. 整圈 1px 极淡暗线 —— 纸的切边在斜看时露出的那一圈
+        5. 左上 1–2px 亮边 —— 切边的上棱迎光
+        6. 右下 2–3px 暗带 —— 切边背光的一侧，纸越厚越宽
+    */
+    box-shadow:
+      0 1px 2px rgba(var(--shadow-rgb), .26),
+      0 5px 8px -2px rgba(var(--shadow-rgb), .18),
+      0 16px 28px -10px rgba(var(--shadow-rgb), .24);
+  }
+  /* 厚度边（4–6）放在 ::after 上：inset 阴影画在背景层，会被齿纹 svg 盖住，所以单独叠一层在最上面 */
+  .paper::after {
+    content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    box-shadow:
+      inset 0 0 0 1px rgba(var(--shadow-rgb), .07),
+      inset 1.5px 2.5px 1px -1px rgba(255, 255, 255, .9),
+      inset -2px -2.5px 3px -1px rgba(var(--shadow-rgb), .08);
+  }
+  /* 齿纹层：JS 给每个 .paper 塞一个 svg，rect 用 --stock 填色，经 #paper-tooth 滤镜变成有凹凸的纸面 */
+  .paper > svg.tex { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .paper > svg.tex rect { fill: var(--stock); }
+  .paper > .content { position: relative; }
+
+  /* 小纸片（工具条里的贴纸格）：同一种纸，影子按尺寸缩小 */
+  .paper.small {
+    --r: 3px;
+    box-shadow:
+      0 0.5px 1px rgba(var(--shadow-rgb), .22),
+      0 2px 4px -1px rgba(var(--shadow-rgb), .12),
+      inset 0 0 0 0.5px rgba(var(--shadow-rgb), .06);
+  }
+  .paper.small::after { box-shadow: inset 0 0 0 0.5px rgba(var(--shadow-rgb), .05), inset 0.5px 1px 0.5px -0.5px rgba(255,255,255,.8); }
+  .paper.small.raised {
+    box-shadow:
+      0 1px 2px rgba(var(--shadow-rgb), .22),
+      0 6px 12px -3px rgba(var(--shadow-rgb), .22),
+      inset 0 0 0 0.5px rgba(var(--shadow-rgb), .06);
+  }
+
+  /* ---------- 卡片上的手写字 ---------- */
+  .card-text { position: absolute; left: 0; right: 0; text-align: center; color: var(--ink); font-size: 46px; line-height: 1.12; }
+  .card-script { position: absolute; font-family: 'Caveat Brush', cursive; color: var(--red); font-size: 22px; }
+
+  /* ---------- 卡下控件 ---------- */
+  .hint { position: absolute; left: 0; right: 0; text-align: center; color: var(--ink-soft); font-size: 21px; letter-spacing: .8px; word-spacing: 2px; }
+  .pill {
+    position: absolute; height: 43px; padding: 0 24px; border-radius: 999px;
+    background: var(--ink); color: #fff; font: 20px 'Gochi Hand', cursive;
+    display: flex; align-items: center; justify-content: center;
+    /* 药丸本身也是一片厚纸：顶部 1px 微亮、下方贴一层淡影 */
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 4px 10px -2px rgba(0,0,0,.22);
+  }
+  .link { position: absolute; color: #6e6c6c; font-size: 20px; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+
+  .tilebar {
+    position: absolute; background: #fff; border-radius: 18px;
+    display: flex; align-items: center; padding: 0 15px; gap: 0;
+    /* 白条浮在白页上：靠一圈极淡描边 + 宽而淡的环境影才看得出边界 */
+    box-shadow: 0 0 0 1px rgba(0,0,0,.035), 0 1px 2px rgba(0,0,0,.04), 0 8px 24px -6px rgba(0,0,0,.10);
+  }
+  .tilebar .tile { position: relative; width: 36px; height: 41px; margin-right: 27px; flex: none; }
+  .tilebar .tile.raised { width: 44px; height: 50px; margin: 0 22px 0 -4px; }
+  .tilebar .tile svg.fruit { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+  .tilebar .sel { position: relative; padding: 4px; margin: 0 18px 0 -6px; border-radius: 4px; background: #fff;
+    box-shadow: 0 0 0 1px rgba(0,0,0,.04); }   /* 选中格外的淡框 */
+  .tilebar .sel .tile { margin: 0; }
+  .tilebar .divider { flex: none; width: 1px; height: 36px; background: #e8e6e4; margin: 0 26px 0 2px; }
+  .tilebar .glyph { color: #2a2a2a; margin-right: 36px; display: flex; }
+
+  /* ---------- .paper-torn 撕边样品 ---------- */
+  .torn-demo { position: relative; width: 300px; margin-top: 90px; }
+  .torn-demo svg { display: block; overflow: visible; }
+</style>
+</head>
+<body>
+
+<!--
+  滤镜集。都用 sRGB 插值，这样 arithmetic 合成里的系数就是直观的 0–1 灰度。
+-->
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <!--
+      #paper-tooth  卡纸齿纹 + 纤维 + 大块斑驳。输入：任意填了纸色的形状。
+      1. 齿纹：fractalNoise baseFrequency 0.07×0.14（颗粒横约 7px、纵约 3.5px，略扁），3 octaves —— 软鼓包
+      2. 纤维：baseFrequency 0.05×0.22，2 octaves —— 横向短划（长 10–20px、高 2px），冷压纸的抄纸纹
+      3. 两者按 0.6 : 0.45 混成高度图（alpha 通道），
+         feDiffuseLighting surfaceScale 1.6，光 azimuth 225°（左上）elevation 58° —— 鼓包左上亮右下暗
+      4. 结果 = 纸色 + 0.10 × 光照 − 0.072（≈ 0.10 × 平均光照，凹凸让平均光照略低于 sin58°）：
+         整体亮度等于纸色，齿纹标准差约 1.7 级灰（参考图 1.3，视频压缩糊掉了一些，这里略强一点）
+      5. 斑驳：baseFrequency 0.005，2 octaves，±2 级灰 —— 手工纸不均匀的厚薄，去掉"数码平涂"感
+    -->
+    <filter id="paper-tooth" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.07 0.14" numOctaves="3" seed="7" result="toothN"/>
+      <feColorMatrix in="toothN" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1 0 0 0 0" result="toothH"/>
+      <feTurbulence type="fractalNoise" baseFrequency="0.05 0.22" numOctaves="2" seed="3" result="fibN"/>
+      <feColorMatrix in="fibN" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1 0 0 0 0" result="fibH"/>
+      <feComposite in="toothH" in2="fibH" operator="arithmetic" k2="0.6" k3="0.45" k4="-0.05" result="H"/>
+      <feDiffuseLighting in="H" surfaceScale="1.6" diffuseConstant="1" lighting-color="#fff" result="L">
+        <feDistantLight azimuth="225" elevation="58"/>
+      </feDiffuseLighting>
+      <feComposite in="L" in2="SourceGraphic" operator="arithmetic" k2="0.10" k3="1" k4="-0.072" result="lit"/>
+      <feTurbulence type="fractalNoise" baseFrequency="0.005" numOctaves="2" seed="21" result="mN"/>
+      <feColorMatrix in="mN" type="matrix" values="1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1" result="M"/>
+      <feComposite in="lit" in2="M" operator="arithmetic" k2="1" k3="0.035" k4="-0.0175" result="mottled"/>
+      <feComposite in="mottled" in2="SourceGraphic" operator="in"/>
+    </filter>
+
+    <!--
+      #torn-edge  撕开的主轮廓：fractalNoise 0.045，5 octaves → 大的起伏 + 小的锯齿；位移 scale 14。
+      #torn-fibre 纸芯毛边：同一主噪声之后，先叠一层 0.02 低频位移 scale 9（白芯宽窄不一，1–9px，有的地方没有），
+                  再叠高频 0.55 噪声位移 scale 3.5，再 0.35 模糊 —— 白色纤维丝。
+      两个滤镜主噪声参数和 seed 相同，所以表层边和纸芯边走势一致，纸芯只是更毛、更靠外。
+    -->
+    <filter id="torn-edge" x="-10%" y="-20%" width="120%" height="140%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="5" seed="5" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="14" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <filter id="torn-fibre" x="-10%" y="-20%" width="120%" height="140%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="5" seed="5" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="14" xChannelSelector="R" yChannelSelector="G" result="d1"/>
+      <feTurbulence type="fractalNoise" baseFrequency="0.02" numOctaves="2" seed="13" result="w"/>
+      <feDisplacementMap in="d1" in2="w" scale="9" xChannelSelector="R" yChannelSelector="G" result="d1w"/>
+      <feTurbulence type="fractalNoise" baseFrequency="0.55" numOctaves="2" seed="9" result="f"/>
+      <feDisplacementMap in="d1w" in2="f" scale="3.5" xChannelSelector="R" yChannelSelector="G" result="d2"/>
+      <feGaussianBlur in="d2" stdDeviation="0.35"/>
+    </filter>
+    <!--
+      #lift  纸片在纸面上的投影（SVG 版的 .paper 外影，给不是盒子的形状用）：
+      接触影 偏移 (0.6, 1.2) 模糊 1.1 不透明 .30；环境影 偏移 (1.5, 6) 模糊 7 不透明 .14。
+    -->
+    <filter id="lift" x="-20%" y="-20%" width="140%" height="160%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="7" result="b2"/>
+      <feOffset in="b2" dx="1.5" dy="6" result="o2"/>
+      <feFlood flood-color="rgb(52,40,32)" flood-opacity=".14"/>
+      <feComposite in2="o2" operator="in" result="amb"/>
+      <feGaussianBlur in="SourceAlpha" stdDeviation="1.1" result="b1"/>
+      <feOffset in="b1" dx="0.6" dy="1.2" result="o1"/>
+      <feFlood flood-color="rgb(52,40,32)" flood-opacity=".30"/>
+      <feComposite in2="o1" operator="in" result="contact"/>
+      <feMerge><feMergeNode in="amb"/><feMergeNode in="contact"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+</svg>
+
+<div class="row">
+  <div class="frame"><img src="paper-ref.png" width="605" height="973" alt=""></div>
+
+  <div class="frame" id="replica">
+    <!-- 卡片位置与参考图实测一致：x 24–583，y 16–720 -->
+    <div class="paper" style="left:24px; top:16px; width:559px; height:704px;">
+      <div class="content">
+        <div class="card-text" style="top:250px;">we make<br>the perfect<br>pair</div>
+        <div class="card-script" style="left:330px; top:440px; transform: rotate(-6deg);">Merry Christmas</div>
+      </div>
+    </div>
+
+    <div class="hint" style="top:762px;">keep peeling there's a note inside</div>
+    <div class="pill" style="left:148px; top:795px; width:166px;">a fresh pear</div>
+    <div class="link" style="left:336px; top:805px;">peel it for me</div>
+
+    <div class="tilebar" style="left:113px; top:872px; width:380px; height:78px;">
+      <div class="tile paper small" data-fruit="apple"></div>
+      <div class="sel"><div class="tile paper small raised" data-fruit="pear"></div></div>
+      <div class="tile paper small" data-fruit="lime"></div>
+      <div class="tile paper small" data-fruit="dragon"></div>
+      <div class="divider"></div>
+      <div class="glyph"><svg width="17" height="17" viewBox="0 0 14 14"><path d="M7 1 L13 13 H1 Z M7 4 V13" fill="currentColor" stroke="#fff" stroke-width="1"/></svg></div>
+      <div class="glyph"><svg width="15" height="14" viewBox="0 0 13 12"><path d="M1 4 H4 L8 1 V11 L4 8 H1 Z" fill="currentColor"/><path d="M10 3.5 Q12 6 10 8.5" stroke="currentColor" stroke-width="1.3" fill="none"/></svg></div>
+    </div>
+  </div>
+
+  <!-- .paper-torn 样品：一条卡纸横着被撕开，下面露出另一张卡上的答案 -->
+  <div class="torn-demo">
+    <div class="paper" style="position:relative; width:300px; height:190px; --r:14px;">
+      <div class="content" style="padding-top:118px; text-align:center; font-size:34px; color:var(--ink);">the answer</div>
+    </div>
+    <svg class="paper-torn" width="300" height="190" style="position:absolute; left:0; top:0;">
+      <defs>
+        <!-- 撕口形状：上方完整，底边一条略斜的线；位移只让底边变毛，左右上三边落在可见区外 -->
+        <mask id="torn-surface" maskUnits="userSpaceOnUse" x="-40" y="-40" width="380" height="270">
+          <path d="M-30 -30 H330 V96 L-30 112 Z" fill="#fff" filter="url(#torn-edge)"/>
+        </mask>
+        <mask id="torn-core" maskUnits="userSpaceOnUse" x="-40" y="-40" width="380" height="270">
+          <path d="M-30 -30 H330 V101 L-30 118 Z" fill="#fff" filter="url(#torn-fibre)"/>
+        </mask>
+        <clipPath id="strip"><rect x="0" y="0" width="300" height="190" rx="14"/></clipPath>
+      </defs>
+      <g clip-path="url(#strip)">
+        <g filter="url(#lift)">
+          <!-- 纸芯：撕开处露出的白色纤维，比表层多出 2–4px，毛边 -->
+          <rect width="300" height="190" fill="#fdfcfa" mask="url(#torn-core)"/>
+          <!-- 表层：封面纸（比卡纸深一点的暖灰，好让白芯显出来），同一个齿纹滤镜 -->
+          <g mask="url(#torn-surface)">
+            <rect width="300" height="190" style="fill:#e6ddcf" filter="url(#paper-tooth)"/>
+          </g>
+        </g>
+      </g>
+    </svg>
+  </div>
+</div>
+
+<script>
+  // 给每个 .paper 塞齿纹层：一个铺满的 rect，填 --stock，套 #paper-tooth。
+  // 用 JS 而不是写死在 HTML 里，是为了 .paper 这个类拿去别的页面直接能用。
+  for (const el of document.querySelectorAll('.paper')) {
+    el.insertAdjacentHTML('afterbegin',
+      '<svg class="tex" aria-hidden="true"><rect width="100%" height="100%" filter="url(#paper-tooth)"/></svg>');
+  }
+  // 工具条贴纸格里的小水果：只是占位的简单形状，不是本次研究重点。
+  const fruit = {
+    apple: '<circle cx="9" cy="11" r="7" fill="#c8362d"/><path d="M9 4 q2-3 4-2" stroke="#6a3" stroke-width="1.5" fill="none"/>',
+    pear: '<path d="M10 3 C13 3 13 8 15 11 C18 16 15 20 10 20 C5 20 2 16 5 11 C7 8 7 3 10 3Z" fill="#e8c43a"/><path d="M10 3 l1 -3" stroke="#7a4a2a" stroke-width="1.5"/><path d="M9 4 q-5-2-7 1 q4 2 7-1" fill="#7cb342"/>',
+    lime: '<circle cx="9" cy="11" r="7" fill="#9ccc3c"/><circle cx="9" cy="11" r="5.5" fill="none" stroke="#c5e17a" stroke-width=".8"/>',
+    dragon: '<ellipse cx="9" cy="11" rx="6" ry="8" fill="#d9478a"/><path d="M5 6 l-2-3 M9 4 l0-3 M13 6 l2-3" stroke="#6a3" stroke-width="1.4"/>',
+  };
+  for (const t of document.querySelectorAll('[data-fruit]')) {
+    const s = t.classList.contains('raised') ? 34 : 30;
+    t.insertAdjacentHTML('beforeend', `<svg class="fruit" width="${s}" height="${s + 2}" viewBox="0 -1 20 22">${fruit[t.dataset.fruit]}</svg>`);
+  }
+  document.fonts.ready.then(() => requestAnimationFrame(() => { document.body.dataset.ready = 1; }));
+</script>
+</body>
+</html>
