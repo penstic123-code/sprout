@@ -1,0 +1,82 @@
+//! [recall.*]：闪卡复习页的版面和动作的数（design/ui-redesign.md「闪卡规矩」复习那几行，样张 v3-cards.js 的 FC）。
+//! 卡、钮、字的样子是普通部件（[ui.study_*]）；这里只放摆放、手势门槛、动作距离这些规矩用的数。
+//! 尺寸是逻辑像素（乘系统缩放成屏幕像素），角度是度；时长不在这里，在 [motion] 的 flip / tear / fly / rise / pile。
+
+use serde::Deserialize;
+
+use crate::color::Rgba;
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RecallRule {
+    pub study: StudyRule,
+    pub seal: SealRule,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StudyRule {
+    /// 卡宽；卡高按窗口取、夹在 [最矮, 最高]；卡离顶（返回钮那一行下面）多远、卡底到评分钮多远、评分钮到窗口底至少多远。
+    pub card_w: f32,
+    pub card_h: [f32; 2],
+    pub top: f32,
+    pub grade_gap: f32,
+    pub bottom: f32,
+    /// 问题区占卡高：一般、选择题（选项要地方）、带图（左图右字）；图占问题区宽多少。
+    pub ask: f32,
+    pub ask_choice: f32,
+    pub ask_img: f32,
+    pub img_w: f32,
+    /// 问题不超过这么多字用大字（部件 title），否则用 body。
+    pub short: f32,
+    /// 后面露出的两张卡底：每张往下露多少、每张两边各缩多少。
+    pub peek: [f32; 2],
+    /// 卡两边 ‹ › 离卡多远。
+    pub side: f32,
+    /// 进度点：点的直径、当前那一个的长、点距；超过 dots_max 张换成细条（高 = 点的直径的一半）。
+    pub dot: f32,
+    pub dot_on: f32,
+    pub dot_gap: f32,
+    pub dots_max: f32,
+    /// 右下已做堆：[宽, 高]、离窗口右下多远、落进去时缩到多小。
+    pub pile: [f32; 2],
+    pub pile_gap: f32,
+    pub pile_scale: f32,
+    /// 拖卡评分：横、往上过多远松手才算；每像素转多少度、最多转多少度。
+    pub drag: [f32; 2],
+    pub tilt: f32,
+    pub tilt_max: f32,
+    /// 飞走先朝评分方向飞多远；判完（选择、填空）停多久才飞（秒）。
+    pub fly: f32,
+    pub judged: f32,
+    /// 翻面前右下的小折角。
+    pub fold: f32,
+    /// 选项一行高、行距；作答框高；填空框按答案字数算宽：每字多少 em，另加多少 em。
+    pub option_h: f32,
+    pub option_gap: f32,
+    pub field_h: f32,
+    pub blank_em: [f32; 2],
+    /// 结束页：一堆 [宽, 高]、堆距、每张卡在堆里露多厚、一堆最多画几层、堆到下面字的距离、各行之间。
+    pub end_pile: [f32; 2],
+    pub end_gap: f32,
+    pub end_layer: f32,
+    pub end_layers: f32,
+    pub end_row: f32,
+}
+
+/// 撕纸那种揭开的封纸：全屏唯一带纸纹的面、比卡面暗一点（restyle-v3.md 1.6，不进通用令牌）。
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SealRule {
+    pub color: Rgba,
+    /// 纸纹（Tile::Paper）的浓度和放大倍数。
+    pub grain: f32,
+    pub grain_scale: f32,
+    /// 上沿的齿孔：孔距、孔径、离上沿多远。
+    pub hole_gap: f32,
+    pub hole: f32,
+    pub hole_top: f32,
+    /// 撕开后落下多远、转多少度。
+    pub fall: f32,
+    pub turn: f32,
+}

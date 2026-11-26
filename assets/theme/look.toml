@@ -3,3 +3,7 @@
 style = "warm"   # 桌面：warm 暖白 / cool 冷灰 / dark 深色，一份一个文件在 assets/theme/styles/
 # 设置页三张小桌面：[风格名, 块上的名字]，从左到右。
 choices = [["warm", "暖白"], ["cool", "冷灰"], ["dark", "深色"]]
+
+# 闪卡复习怎么揭开答案（ui-redesign.md「闪卡规矩」揭开）："flip" 翻面（默认，安静、快），"tear" 撕封纸。
+[recall]
+reveal = "flip"

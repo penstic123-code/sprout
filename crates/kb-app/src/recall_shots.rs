@@ -36,18 +36,19 @@ pub fn run(c: &Env) {
     }
 }
 
-struct Shot<'a> {
+/// 闪卡页的离屏一帧（study_shots.rs 也用它画复习页）。
+pub(crate) struct Shot<'a> {
     theme: &'a Theme,
     size: (u32, u32, f64),
     ui: UiState,
     nav: Nav,
     pane: ChatPane,
-    recall: Recall,
+    pub(crate) recall: Recall,
     now: f64,
 }
 
 impl<'a> Shot<'a> {
-    fn new(theme: &'a Theme, size: (u32, u32, f64)) -> Self {
+    pub(crate) fn new(theme: &'a Theme, size: (u32, u32, f64)) -> Self {
         let mut nav = Nav::new();
         nav.current = nav.rows.iter().position(|r| matches!(r.opens, Opens::Cards)).expect("页面表里有闪卡");
         let (decks, cards) = fake();
@@ -66,19 +67,23 @@ impl<'a> Shot<'a> {
         Some([(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0])
     }
 
-    fn step(&mut self, pointer: Option<[f32; 2]>) -> (kb_scene::DrawList, bool) {
+    /// 画一帧（窗口里同一条路）；复习页开着时同窗口一样沉浸：导航、聊天退下。
+    pub(crate) fn frame(&mut self, input: &Input) -> (kb_scene::DrawList, bool) {
+        let pointer = input.pointer;
         let theme = self.theme;
         let (w, h, dpr) = self.size;
         let win = [w as f32, h as f32];
         let d = dpr as f32;
-        let input = Input { pointer, ..Input::default() };
-        let pass = Pass { theme, input: &input, dpr: d, now: self.now, reduced: false, win, search: None, zen: false };
-        let f = In { theme, area: layers::board_area(theme, false, win, d), pointer, dpr: d, now: self.now, unix: NOW, rev: 0 };
+        let zen = self.recall.studying();
+        let pass = Pass { theme, input, dpr: d, now: self.now, reduced: false, win, search: None, zen };
+        let f = In { theme, area: layers::board_area(theme, false, win, d), win, input, pointer, dpr: d, now: self.now, unix: NOW, rev: 0 };
         let (pane, recall) = (&mut self.pane, &mut self.recall);
         let mut busy = false;
         let snap = std::sync::Arc::new(kb_domain::Snapshot::default());
         let (_, out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| {
-            ui.layer(layers::CHAT, |ui| pane.frame(ui, &snap, theme, win, d, &[]));
+            if !zen {
+                ui.layer(layers::CHAT, |ui| pane.frame(ui, &snap, theme, win, d, &[]));
+            }
             busy = ui.layer(layers::RECALL, |ui| recall.frame(ui, &f));
         });
         self.recall.handle(&out.events);
@@ -88,15 +93,19 @@ impl<'a> Shot<'a> {
     }
 
     /// 画到过渡走完（悬停抬起）。
-    fn settle(&mut self, pointer: Option<[f32; 2]>) {
-        for _ in 0..120 {
+    fn step(&mut self, pointer: Option<[f32; 2]>) -> (kb_scene::DrawList, bool) {
+        self.frame(&Input { pointer, ..Input::default() })
+    }
+
+    pub(crate) fn settle(&mut self, pointer: Option<[f32; 2]>) {
+        for _ in 0..240 {
             if !self.step(pointer).1 {
                 break;
             }
         }
     }
 
-    fn shoot(&mut self, s: &mut Shooter, name: &str, pointer: Option<[f32; 2]>) {
+    pub(crate) fn shoot(&mut self, s: &mut Shooter, name: &str, pointer: Option<[f32; 2]>) {
         self.settle(pointer);
         let (list, _) = self.step(pointer);
         s.save(name, &list, [self.size.0, self.size.1]);
@@ -153,4 +162,25 @@ fn fake() -> (Decks, HashMap<(DeckKey, usize), Vec<Card>>) {
         cards.insert((k.key, 0), made);
     }
     (Decks { list, due_total: 24 }, cards)
+}
+
+impl Shot<'_> {
+    /// 往前走 n 帧（每帧 1/60 秒）不等停下，存这一帧：翻面、撕纸的半路。
+    pub(crate) fn shoot_after(&mut self, s: &mut Shooter, name: &str, input: &Input, n: usize) {
+        for _ in 0..n {
+            self.frame(input);
+        }
+        let (list, _) = self.frame(input);
+        s.save(name, &list, [self.size.0, self.size.1]);
+    }
+
+    /// 截图的动画时钟（秒）：判完、揭开的时刻按它记。
+    pub(crate) fn now(&self) -> f64 {
+        self.now
+    }
+
+    /// 窗口大小（物理像素）。
+    pub(crate) fn win(&self) -> [f32; 2] {
+        [self.size.0 as f32, self.size.1 as f32]
+    }
 }

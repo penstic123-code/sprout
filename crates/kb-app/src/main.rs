@@ -25,6 +25,7 @@ mod recall_page;
 mod recall_shots;
 mod user_page;
 mod user_page_shots;
+mod study_shots;
 mod stage;
 mod ai;
 mod background;

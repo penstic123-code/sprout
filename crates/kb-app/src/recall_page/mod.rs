@@ -1,7 +1,8 @@
 //! 闪卡首页（restyle-v3.md P12b，ui-redesign.md「闪卡规矩」）：盖住白板露出来的那块（和编辑页一样在白板页面里，聊天面板留着）。
 //! 首页：顶上今天（到期总数、分段条、开始），左栏卡包画成文件夹，右栏浮着当前那一包的卡（悬停换包）；点文件夹 = 开始复习这一包
 //! （没到期就打开它），封面左上小圆钮 = 进卡包；卡包里是网格 + 筛选 / 排序。
-//! 数据只经命令拿（`decks`、`deck_cards`，ops.rs 的 Read），快照换了版本才重取；复习本身是 P12c，这里只交出意图（`Recall::study`）。
+//! 数据只经命令拿（`decks`、`deck_cards`，ops.rs 的 Read），快照换了版本才重取。`Recall::study` 打开复习页（study.rs，P12c），
+//! 它开着时整窗是复习（沉浸），返回 / 完成回到进来的那页。
 //! 摆放在 place.rs（唯一的函数），文件夹、今天、浮卡、网格各一个文件画。
 
 mod data;
@@ -10,6 +11,11 @@ mod folder;
 mod grid;
 mod look;
 mod place;
+mod study;
+mod study_card;
+mod study_data;
+mod study_end;
+mod study_place;
 mod today;
 
 use std::collections::{HashMap, VecDeque};
@@ -22,12 +28,22 @@ use serde_json::{Value, json};
 
 pub use data::{Card, Deck, DeckKey, Decks};
 use grid::{FILTERS, Filter, SORTS};
+pub use study::{Grade, Reveal, Study};
+pub use study_data::{Ask, Face, Kind, rich};
 
 use crate::{layers::RECALL, measure::Measure, ops::Request};
 
 /// 闪卡页里控件的 id。
 fn id(name: &str) -> kb_ui::Id {
     kb_ui::Id::new("recall").part(name)
+}
+
+/// 复习页的输入框和键盘（egui 那一趟）：作答、填空的框，空格、1 / 2 / 3、← / →。
+pub fn study_input(ctx: &egui::Context, r: &mut Recall, theme: &Theme, dpr: f32) {
+    if let Some(s) = r.session.as_mut() {
+        s.fields(ctx, theme, dpr, r.now);
+        s.keys(ctx, r.now);
+    }
 }
 
 /// 搜索框里打字（egui，打在这一帧摆好的框上；字的内边距取 `[ui.recall_search]`）。Esc 清空。
@@ -54,6 +70,10 @@ pub struct In<'a> {
     pub theme: &'a Theme,
     /// 白板露出来的那块（物理像素）。
     pub area: Rect,
+    /// 整窗（物理像素）：复习页沉浸，铺满整窗。
+    pub win: [f32; 2],
+    /// 这一帧的指针和按键（复习页拖卡评分要按下、松开）。
+    pub input: &'a kb_ui::Input,
     pub pointer: Option<[f32; 2]>,
     pub dpr: f32,
     /// 动画时钟（秒）和现在的 Unix 秒（到期按它算）。
@@ -80,8 +100,12 @@ pub struct Recall {
     pub search_rect: Rect,
     /// 导航的搜索点了：下一帧搜索框抓住键盘。
     pub grab: bool,
-    /// 最近一次"开始复习"：Some(None) = 全部到期，Some(Some(包))。P12c 的复习页从这里接手。
-    pub study: Option<Option<DeckKey>>,
+    /// 开着的复习页（沉浸，整窗）；None = 首页或卡包页。
+    pub session: Option<Study>,
+    /// 揭开答案的方式（设置 `[recall] reveal`，外壳在设置读到 / 改了时写进来）。
+    pub reveal: Reveal,
+    /// 上一帧的动画时钟：点击、键盘在帧外处理时用它当"现在"。
+    now: f64,
     hover: Option<DeckKey>,
     lift: Motion<f32>,
     measure: Measure,
@@ -101,9 +125,28 @@ impl Recall {
         self.open = false;
     }
 
-    /// 开始复习：deck = None 是全部到期，Some(包) 是这一包（含子卡包）。复习页是 P12c：它按这里记下的意图取 `review_queue { deck }`。
+    /// 开始复习：deck = None 是全部到期，Some(包) 是这一包（含子卡包）。复习页取 `review_queue { deck }`，返回时回到现在这页（首页或卡包页）。
     pub fn study(&mut self, deck: Option<DeckKey>) {
-        self.study = Some(deck);
+        let named = deck.and_then(|k| self.decks.get(k));
+        let mut path = vec!["闪卡".to_string()];
+        if let Some(parent) = named.and_then(|d| d.parent).and_then(|p| self.decks.get(Some(p))) {
+            path.push(parent.title.clone());
+        }
+        path.push(named.map_or_else(|| "今天".to_string(), |d| d.title.clone()));
+        let color = named.map(|d| d.color.clone());
+        self.session = Some(Study::new(deck, self.inside, path, color, self.reveal));
+    }
+
+    /// 复习页开着（外壳按它让导航、聊天退下，Esc 交给它）。
+    pub fn studying(&self) -> bool {
+        self.session.is_some()
+    }
+
+    /// 离开复习页，回到进来的那页。
+    pub fn leave_study(&mut self) {
+        if let Some(s) = self.session.take() {
+            self.inside = s.from;
+        }
     }
 
     /// 进一包（卡包里的网格）。
@@ -115,6 +158,11 @@ impl Recall {
     /// 命令线程回来的只读回答。
     pub fn reply(&mut self, name: &str, v: &Value) {
         match name {
+            "review_queue" | "card" | "review" => {
+                if let Some(s) = self.session.as_mut() {
+                    s.reply(name, v);
+                }
+            }
             "decks" => self.decks = Decks::read(v),
             "deck_cards" => {
                 if let Some(at) = self.waiting.pop_front() {
@@ -127,7 +175,9 @@ impl Recall {
 
     /// 这一帧要发给命令线程的请求。
     pub fn take_requests(&mut self) -> Vec<Request> {
-        std::mem::take(&mut self.asks)
+        let mut out = std::mem::take(&mut self.asks);
+        out.extend(self.session.as_mut().map(Study::take_requests).unwrap_or_default());
+        out
     }
 
     /// 截图用：直接装上数据（没有知识库时命令发不出去）。
@@ -163,6 +213,10 @@ impl Recall {
     /// 画一帧；返回还有没有过渡在跑。
     pub fn frame(&mut self, ui: &mut Ui, f: &In) -> bool {
         self.sync(f.rev);
+        self.now = f.now;
+        if let Some(s) = self.session.as_mut() {
+            return s.frame(ui, &study::Frame { theme: f.theme, win: f.win, input: f.input, dpr: f.dpr, now: f.now });
+        }
         let (theme, d) = (f.theme, f.dpr);
         let shown = self.shown();
         let inside = self.inside.and_then(|k| self.decks.get(k).cloned());
@@ -226,6 +280,13 @@ impl Recall {
 
     /// 这一帧的点击：开始、文件夹、进卡包、返回、筛选、排序。
     pub fn handle(&mut self, events: &[Event]) {
+        if let Some(s) = self.session.as_mut() {
+            s.handle(events, self.now);
+            if s.leave {
+                self.leave_study();
+            }
+            return;
+        }
         let shown = self.shown();
         for e in events {
             match *e {
