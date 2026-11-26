@@ -11,15 +11,15 @@ mod place;
 
 use std::{collections::HashSet, path::PathBuf};
 
-use kb_domain::{Id, Snapshot};
+use kb_domain::Id;
 use kb_motion::Motion;
 use kb_scene::draw::{Align, Prim, Rect};
 use kb_theme::Theme;
 use kb_ui::{Event, Flags, Icon, Ui};
 use serde_json::{Value, json};
 
-pub use data::{Board, Dest, Group, Inbox, Item, Last, Placed};
-use data::{Drawer, Entry};
+pub use data::{Board, Dest, Entry, Group, Inbox, Item, Last, Placed};
+use data::Drawer;
 
 use crate::{image_pick::Pick, layers::COVER, measure::Measure, ops::Request, overlays::{Effect, Overlay, PageIn}, page::Opens, page_view::Origin, progress_row, transfer::{Kind, Phase}};
 
@@ -48,8 +48,12 @@ pub struct InboxPage {
     /// 照建议放过去、正在飞走的卡（数据回来、卡不在了就移掉）。
     flying: HashSet<Id>,
     fly: Motion<f32>,
-    /// 这一帧的抽屉（点击按它认是哪一张）。
+    /// 抽屉（点击按它认是哪一张）和卡的版面：数据、快照、主题、分组、日期、宽度变了才重算（`refresh`、`frame`），不再每帧排一遍。
     drawers: Vec<Drawer>,
+    stamp: Option<Stamp>,
+    layouts: Option<(LayoutKey, Vec<card::Layout>)>,
+    /// 数据换一份（回答到了、截图装上）加一。
+    serial: u64,
     measure: Measure,
     asks: Vec<Request>,
     rev: Option<u64>,
@@ -57,6 +61,26 @@ pub struct InboxPage {
     pub import: Phase,
     /// "导入"钮开着的选文件框（选完发 `Request::Import`）。
     pick: Pick<Vec<PathBuf>>,
+}
+
+/// 抽屉和区域色依赖的东西：同一份戳，派生数据就不重算。
+#[derive(Clone, Copy, PartialEq)]
+struct Stamp {
+    serial: u64,
+    rev: u64,
+    theme: u64,
+    group: Group,
+    day: chrono::NaiveDate,
+}
+
+/// 拉开那格的卡版面依赖的东西：数据、主题、像素比、开的哪格、列宽（物理像素）。
+#[derive(Clone, Copy, PartialEq)]
+struct LayoutKey {
+    serial: u64,
+    theme: u64,
+    dpr: u32,
+    drawer: usize,
+    col: u32,
 }
 
 /// 点开一样（收集盒页、托盘共用）：卡沉浸打开；白板关掉这一页、白板跳到它的 first 节点；读书白板打开那本书的阅读页。
@@ -70,13 +94,8 @@ pub fn pick(w: &card::What) -> Effect {
     }
 }
 
-/// 区域的色板名：区域样式覆盖里写的 tint（同 me_page.rs 的取法），没写用 `[global] tint`。
-pub fn tint(theme: &Theme, snap: &Snapshot, region: Id) -> Option<String> {
-    snap.regions.get(&region).and_then(|r| r.style.as_deref()).and_then(|s| theme.parse_patch(s).ok()?.tint).or_else(|| theme.global.tint.clone())
-}
-
 /// 抽屉里的一样东西对上回答里的那张卡 / 那块白板。
-fn what(data: &Inbox, e: Entry) -> Option<card::What<'_>> {
+pub(crate) fn what(data: &Inbox, e: Entry) -> Option<card::What<'_>> {
     Some(match e {
         Entry::Card(n) => card::What::Card(data.items.get(n)?),
         Entry::Board(n) => card::What::Board(data.boards.get(n)?),
@@ -120,6 +139,29 @@ impl InboxPage {
     pub fn fill(&mut self, data: Inbox, last: Last, rev: u64) {
         self.waiting = data.waiting;
         (self.data, self.last, self.rev) = (data, last, Some(rev));
+        self.serial += 1;
+    }
+
+    /// 数据到了 / 快照、主题、分组、日期变了：区域色和抽屉重算一次（页和托盘都在帧首调；戳没变就什么也不做）。
+    /// 数据换了几次（托盘按它认版面过期没有）。
+    pub(crate) fn serial(&self) -> u64 {
+        self.serial
+    }
+
+    pub(crate) fn refresh(&mut self, f: &PageIn) {
+        let stamp = Stamp { serial: self.serial, rev: f.snap.rev, theme: f.theme.version, group: self.group, day: data::day(f.unix) };
+        if self.stamp == Some(stamp) {
+            return;
+        }
+        let tint = |r: Id| f.theme.region_tint(f.snap.regions.get(&r)?.style.as_deref());
+        for it in &mut self.data.items {
+            it.tint = it.dest.as_ref().and_then(|d| tint(d.region));
+        }
+        for p in &mut self.last.placed {
+            p.tint = tint(p.region);
+        }
+        self.drawers = data::drawers(&self.data, self.group, f.unix);
+        self.stamp = Some(stamp);
     }
 
     /// 拉开那格里的第 i 样。
@@ -147,7 +189,7 @@ impl Overlay for InboxPage {
     /// 画一帧；返回还有没有过渡在跑。
     fn frame(&mut self, ui: &mut Ui, f: &PageIn) -> bool {
         let (theme, d) = (f.theme, f.dpr);
-        self.drawers = data::drawers(&self.data, self.group, f.unix);
+        self.refresh(f);
         self.drawer = self.drawer.min(self.drawers.len().saturating_sub(1));
         let page = card::style(theme, &["inbox"], None);
         let name_w = card::width(&mut self.measure, theme, "收集盒", &page.title, d);
@@ -155,13 +197,16 @@ impl Overlay for InboxPage {
         let count_w = card::width(&mut self.measure, theme, &count, &page.minor, d);
         let n = place::Counts { name_w, count_w, last: !self.last.placed.is_empty(), last_rows: if self.last_open { self.last.placed.len() } else { 0 }, drawers: self.drawers.len(), progress: self.import != Phase::Idle };
         let (open, group, last_open) = (self.drawer, self.group, self.last_open);
-        let Self { data, last, drawers, measure, flying, fly: motion, import, .. } = self;
+        let Self { data, last, drawers, measure, flying, fly: motion, import, layouts, serial, .. } = self;
         let entries: Vec<card::What> = drawers.get(open).map_or_else(Vec::new, |dr| dr.entries.iter().filter_map(|e| what(data, *e)).collect());
-        let mut layouts = Vec::new();
         let mut p = place::places(theme, f.area, d, &n, |cw| {
-            layouts = entries.iter().map(|w| card::layout(theme, measure, w, cw, d, false)).collect();
-            layouts.iter().map(card::Layout::height).collect()
+            let key = LayoutKey { serial: *serial, theme: theme.version, dpr: d.to_bits(), drawer: open, col: cw.to_bits() };
+            if layouts.as_ref().is_none_or(|(k, _)| *k != key) {
+                *layouts = Some((key, entries.iter().map(|w| card::layout(theme, measure, w, cw, d, false)).collect()));
+            }
+            layouts.iter().flat_map(|(_, l)| l).map(card::Layout::height).collect()
         });
+        let layouts = layouts.as_ref().map_or(&[][..], |(_, l)| l.as_slice());
         // 页底挡住下面的白板，指针也归这一层。
         ui.claim(p.page);
         ui.prims([Prim::Fill { rect: p.page, radius: 0.0, corner: 1.0, color: page.fill.0 }]);
@@ -209,18 +254,19 @@ impl Overlay for InboxPage {
             ui.prims(std::mem::take(&mut out));
             // 卡列。
             let fly_to = card::style(theme, &["inbox_fly"], None);
-            for (i, ((w, l), r)) in entries.iter().zip(&layouts).zip(&p.cards).enumerate() {
+            for (i, ((w, l), r)) in entries.iter().zip(layouts).zip(&p.cards).enumerate() {
                 let l = l.at(*r);
                 // 飞走：0 → 1，走完就不画（数据回来时它本来就不在了）。
                 let k = if flying.contains(&w.id()) { motion.drive_from(w.id().0 as u64, 0.0, 1.0, fly, f.now) } else { 0.0 };
-                if k >= 1.0 {
+                // 屏外的不画（一千张卡不是每帧都摆上去）。
+                if k >= 1.0 || r[3] < p.page[1] || r[1] > p.page[3] {
                     continue;
                 }
                 let hover = k == 0.0 && over.is_some_and(|q| inside(*r, q));
                 ui.button_as(id("card").child(i), *r, None, "", "inbox_hit", Flags::default());
                 let region = match w {
-                    card::What::Card(Item { dest: Some(to), .. }) => tint(theme, f.snap, to.region),
-                    _ => None,
+                    card::What::Card(it) => it.tint.as_deref(),
+                    card::What::Board(_) => None,
                 };
                 if k > 0.0 {
                     // 绕卡中心缩到 scale、再往右上挪 size（kurbo 仿射：x' = s·x + (1 - s)·cx + dx）。
@@ -229,7 +275,7 @@ impl Overlay for InboxPage {
                     let [dx, dy] = fly_to.size.map(|v| v * d * k);
                     out.push(Prim::Layer { clip: p.page, alpha: 1.0 - k, transform: [s, 0.0, 0.0, s, (1.0 - s) * c[0] + dx, (1.0 - s) * c[1] + dy] });
                 }
-                card::draw(&mut out, theme, w, &card::Paint { l: &l, hover, tint: region.as_deref(), now: f.unix, tray: false }, d);
+                card::draw(&mut out, theme, w, &card::Paint { l: &l, hover, tint: region, now: f.unix, tray: false }, d);
                 if k > 0.0 {
                     out.push(Prim::Unlayer);
                 }
@@ -326,11 +372,15 @@ impl Overlay for InboxPage {
         match name {
             "inbox" => {
                 self.data = Inbox::read(v);
+                self.serial += 1;
                 self.waiting = self.data.waiting;
                 let items = &self.data.items;
                 self.flying.retain(|f| items.iter().any(|i| i.id == *f));
             }
-            "last_organize" => self.last = Last::read(v),
+            "last_organize" => {
+                self.last = Last::read(v);
+                self.serial += 1;
+            }
             "query" => self.waiting = v["total"].as_u64().unwrap_or(0) as usize,
             _ => {}
         }
@@ -400,22 +450,22 @@ fn draw_last(ui: &mut Ui, theme: &Theme, m: &mut Measure, f: &PageIn, last: &Las
     card::text(&mut out, theme, [x, y], p.last[2] - x, &head, &st.minor, d, Align::Start);
     x += card::width(m, theme, &head, &st.minor, d) + pad;
     // 每块区域几张（按第一次出现的顺序）。
-    let mut regions: Vec<(Id, &str, usize)> = Vec::new();
+    let mut regions: Vec<(Id, &str, Option<&str>, usize)> = Vec::new();
     for pl in &last.placed {
         match regions.iter_mut().find(|r| r.0 == pl.region) {
-            Some(r) => r.2 += 1,
-            None => regions.push((pl.region, &pl.name, 1)),
+            Some(r) => r.3 += 1,
+            None => regions.push((pl.region, &pl.name, pl.tint.as_deref(), 1)),
         }
     }
     let [tw, th] = tag.size.map(|v| v * d);
     let gap = tag.padding * d;
-    let chip = |out: &mut Vec<Prim>, region: Id, x: f32, cy: f32| {
-        let t = card::style(theme, &["inbox_tag"], tint(theme, f.snap, region).as_deref());
+    let chip = |out: &mut Vec<Prim>, tint: Option<&str>, x: f32, cy: f32| {
+        let t = card::style(theme, &["inbox_tag"], tint);
         out.push(Prim::Fill { rect: [x, cy - th / 2.0, x + tw, cy + th / 2.0], radius: th / 2.0, corner: 1.0, color: t.fill.0 });
     };
     let cy = (p.last[1] + p.last[3]) / 2.0;
-    for (region, name, n) in &regions {
-        chip(&mut out, *region, x, cy);
+    for (_, name, tint, n) in &regions {
+        chip(&mut out, *tint, x, cy);
         let s = format!("{name} {n}");
         card::text(&mut out, theme, [x + tw + gap, y], p.last[2] - x, &s, &st.minor, d, Align::Start);
         x += tw + gap + card::width(m, theme, &s, &st.minor, d) + pad;
@@ -430,7 +480,7 @@ fn draw_last(ui: &mut Ui, theme: &Theme, m: &mut Measure, f: &PageIn, last: &Las
         let undo = [r[2] - side, (r[1] + r[3] - side) / 2.0, r[2], (r[1] + r[3] + side) / 2.0];
         let nw = card::width(m, theme, &pl.name, &st.minor, d);
         let nx = undo[0] - pad - nw;
-        chip(&mut out, pl.region, nx - gap - tw, (r[1] + r[3]) / 2.0);
+        chip(&mut out, pl.tint.as_deref(), nx - gap - tw, (r[1] + r[3]) / 2.0);
         card::text(&mut out, theme, [nx, my(*r, &st.minor)], nw + d, &pl.name, &st.minor, d, Align::Start);
         card::text(&mut out, theme, [r[0], my(*r, &st.title)], nx - gap - tw - pad - r[0], &pl.title, &st.title, d, Align::Start);
         ui.prims(std::mem::take(&mut out));

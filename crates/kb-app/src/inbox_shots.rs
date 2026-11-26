@@ -121,6 +121,7 @@ pub fn fake(group: Group) -> (Inbox, Last) {
         text: text.into(),
         file: file.map(str::to_string),
         dest,
+        tint: None,
     };
     let items = vec![
         item(10, "周六去旧书市", "note", now() - 60, "文庙那边每周六早上有旧书摊，七点开始，九点以后好书就没了。", None, dest(1, "读书")),
@@ -139,6 +140,6 @@ pub fn fake(group: Group) -> (Inbox, Last) {
     };
     let boards = vec![Board { region: id(9), name: "置身事内".into(), count: 3, first: id(90), ts: at(25, 15, 20), book: None }];
     let placed = [("土地财政是发动机", 1, "读书"), ("图书馆三楼", 1, "读书"), ("结构：三段一转折", 2, "写作"), ("访谈 5 位用户", 3, "工作")];
-    let last = Last { at: Some(at(24, 23, 2)), placed: placed.iter().enumerate().map(|(i, (t, r, n))| Placed { op: format!("op{i}"), title: (*t).into(), region: id(*r), name: (*n).into() }).collect() };
+    let last = Last { at: Some(at(24, 23, 2)), placed: placed.iter().enumerate().map(|(i, (t, r, n))| Placed { op: format!("op{i}"), title: (*t).into(), region: id(*r), name: (*n).into(), tint: None }).collect() };
     (Inbox { waiting: items.len(), items, groups, boards }, last)
 }

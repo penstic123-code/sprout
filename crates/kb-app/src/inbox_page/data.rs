@@ -2,7 +2,7 @@
 //! 这里管两件事：把回答读成页面用的样子（字段名只在这个文件里出现），和把卡分进抽屉（`drawers`：按天或按主题，规矩见
 //! ui-redesign.md「收集盒规矩」的时间 / 主题两行）。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use chrono::{Datelike, Local, NaiveDate, TimeZone};
 use kb_domain::Id;
@@ -29,6 +29,8 @@ pub struct Item {
     pub text: String,
     pub file: Option<String>,
     pub dest: Option<Dest>,
+    /// 去处区域的色板名（`Theme::region_tint`）：数据到了按快照和主题算一次（`InboxPage::refresh`），画的时候直接用。
+    pub tint: Option<String>,
 }
 
 /// 还在收集盒里的一块白板（区域上全是草稿）。
@@ -61,6 +63,8 @@ pub struct Placed {
     pub title: String,
     pub region: Id,
     pub name: String,
+    /// 区域色板名，同 `Item::tint`。
+    pub tint: Option<String>,
 }
 
 /// `last_organize` 的回答。
@@ -84,7 +88,7 @@ impl Inbox {
         let items = list("items")
             .filter_map(|i| {
                 let dest = (|| Some(Dest { region: id(&i["dest"]["region"])?, name: text(&i["dest"]["name"]), at: [i["dest"]["at"][0].as_f64()?, i["dest"]["at"][1].as_f64()?] }))();
-                Some(Item { id: id(&i["id"])?, title: text(&i["title"]), kind: text(&i["kind"]), ts: i["ts"].as_i64().unwrap_or(0), text: text(&i["text"]), file: i["file"].as_str().map(str::to_string), dest })
+                Some(Item { id: id(&i["id"])?, title: text(&i["title"]), kind: text(&i["kind"]), ts: i["ts"].as_i64().unwrap_or(0), text: text(&i["text"]), file: i["file"].as_str().map(str::to_string), dest, tint: None })
             })
             .collect();
         let groups = list("groups").map(|g| (g["value"].as_str().map(str::to_string), g["items"].as_array().into_iter().flatten().filter_map(id).collect())).collect();
@@ -101,7 +105,7 @@ impl Last {
             .as_array()
             .into_iter()
             .flatten()
-            .filter_map(|p| Some(Placed { op: p["op"].as_str()?.to_string(), title: text(&p["title"]), region: id(&p["region"])?, name: text(&p["name"]) }))
+            .filter_map(|p| Some(Placed { op: p["op"].as_str()?.to_string(), title: text(&p["title"]), region: id(&p["region"])?, name: text(&p["name"]), tint: None }))
             .collect();
         Last { at: v["at"].as_i64(), placed }
     }
@@ -144,7 +148,7 @@ impl Group {
 /// 单独成格的天数：更早的几天合成一格"更早"（ui-redesign.md「收集盒规矩」时间那一行）。
 const OWN_DAYS: usize = 3;
 
-fn day(ts: i64) -> NaiveDate {
+pub fn day(ts: i64) -> NaiveDate {
     Local.timestamp_opt(ts, 0).single().map_or_else(NaiveDate::default, |t| t.date_naive())
 }
 
@@ -161,7 +165,9 @@ pub fn drawers(inbox: &Inbox, group: Group, now: i64) -> Vec<Drawer> {
         Entry::Card(i) => inbox.items[i].ts,
         Entry::Board(i) => inbox.boards[i].ts,
     };
-    let card = |cid: &Id| inbox.items.iter().position(|i| i.id == *cid).map(Entry::Card);
+    // 命令给的组只带 id：先建一份 id → 下标，免得每张卡线性找（一千张就是一百万次比较）。
+    let index: HashMap<Id, usize> = inbox.items.iter().enumerate().map(|(n, i)| (i.id, n)).collect();
+    let card = |cid: &Id| index.get(cid).copied().map(Entry::Card);
     let make = |name: String, date: String, mut entries: Vec<Entry>| {
         entries.sort_by_key(|e| std::cmp::Reverse(at(e)));
         let fresh = entries.iter().any(|e| day(at(e)) == today);

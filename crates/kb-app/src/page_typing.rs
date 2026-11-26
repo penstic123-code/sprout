@@ -35,6 +35,8 @@ pub struct Typing {
     /// `[[` 补全此刻列出的卡名，和它是按哪个查询词、哪个快照版本算的（没变就不重算）。
     hits: Vec<String>,
     asked: Option<(String, u64)>,
+    /// 全部笔记标题（小写、原样），按快照版本存一份：每打一个字只比较，不再把一万个标题各转一遍小写。
+    titles: Option<(u64, Vec<(String, String)>)>,
     /// 上一帧光标的屏幕矩形（输入法候选框跟着它）、补全菜单的矩形（点在菜单上不算点字）。
     caret: Option<Rect>,
     menu: Option<Rect>,
@@ -154,7 +156,11 @@ impl Typing {
         let key = s.query().map(|q| (q.to_lowercase(), snap.rev));
         if key != self.asked {
             let rows = theme.ui.page_edit.complete_rows as usize;
-            self.hits = key.as_ref().map_or_else(Vec::new, |(q, _)| complete(snap, q, rows));
+            if self.titles.as_ref().is_none_or(|(rev, _)| *rev != snap.rev) {
+                self.titles = Some((snap.rev, snap.nodes.values().filter(|n| !n.title.is_empty()).map(|n| (n.title.to_lowercase(), n.title.clone())).collect()));
+            }
+            let titles = self.titles.iter().flat_map(|(_, t)| t);
+            self.hits = key.as_ref().map_or_else(Vec::new, |(q, _)| complete(titles, q, rows));
             self.asked = key;
         }
     }
@@ -268,15 +274,8 @@ fn idle(theme: &Theme) -> f64 {
 }
 
 /// `[[` 补全列哪些卡：标题里有查询词的，以它开头的在前、短的在前、再按字排（顺序稳定，不随快照里的存放顺序跳）。
-fn complete(snap: &Snapshot, q: &str, rows: usize) -> Vec<String> {
-    let mut hits: Vec<(bool, usize, &str)> = snap
-        .nodes
-        .values()
-        .filter_map(|n| {
-            let low = n.title.to_lowercase();
-            (!n.title.is_empty() && low.contains(q)).then(|| (!low.starts_with(q), n.title.chars().count(), n.title.as_str()))
-        })
-        .collect();
+fn complete<'a>(titles: impl Iterator<Item = &'a (String, String)>, q: &str, rows: usize) -> Vec<String> {
+    let mut hits: Vec<(bool, usize, &str)> = titles.filter(|(low, _)| low.contains(q)).map(|(low, t)| (!low.starts_with(q), t.chars().count(), t.as_str())).collect();
     hits.sort_unstable();
     hits.dedup_by_key(|h| h.2);
     hits.into_iter().take(rows).map(|h| h.2.to_string()).collect()

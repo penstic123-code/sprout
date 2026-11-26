@@ -101,6 +101,20 @@ pub struct Recall {
     asks: Vec<Request>,
     waiting: VecDeque<(DeckKey, usize)>,
     rev: Option<u64>,
+    /// 卡包页上筛过的卡：（包、排序、筛选、数据换了几次、分钟）不变就不重筛重复制（两千张的卡包每帧几千次分配）。
+    kept: Option<(KeptKey, Vec<Card>)>,
+    /// `cards` 换了几次（回答到了、快照换版本清空、截图装上）。
+    serial: u64,
+}
+
+/// 筛过的卡依赖的东西；分钟：到期按现在算，一分钟内不会变。
+#[derive(Clone, Copy, PartialEq)]
+struct KeptKey {
+    deck: DeckKey,
+    sort: usize,
+    filter: Filter,
+    serial: u64,
+    minute: i64,
 }
 
 impl Recall {
@@ -142,6 +156,7 @@ impl Recall {
     /// 截图用：直接装上数据（没有知识库时命令发不出去）。
     pub fn fill(&mut self, decks: Decks, cards: HashMap<(DeckKey, usize), Vec<Card>>, rev: u64) {
         (self.decks, self.cards, self.rev) = (decks, cards, Some(rev));
+        self.serial += 1;
     }
 
     /// 要这一包这一档排序的卡（还没有、也没在等就发 `deck_cards`）。
@@ -159,6 +174,7 @@ impl Recall {
         if self.rev != Some(rev) {
             self.rev = Some(rev);
             self.cards.clear();
+            self.serial += 1;
             self.asks.push(Request::Read("decks", json!({})));
         }
     }
@@ -190,13 +206,16 @@ impl Overlay for Recall {
         let (theme, d) = (f.theme, f.dpr);
         let shown = self.shown();
         let inside = self.inside.and_then(|k| self.decks.get(k).cloned());
-        let mine: Vec<Card> = match &inside {
-            Some(deck) => {
+        if let Some(deck) = &inside {
+            let key = KeptKey { deck: deck.key, sort: self.sort, filter: self.filter, serial: self.serial, minute: f.unix / 60 };
+            if self.kept.as_ref().is_none_or(|(k, _)| *k != key) {
                 let keep = self.filter;
-                self.want(deck.key, self.sort).map_or_else(Vec::new, |c| c.iter().filter(|c| keep.keeps(c, f.unix)).cloned().collect())
+                let cards = self.want(deck.key, self.sort).map_or_else(Vec::new, |c| c.iter().filter(|c| keep.keeps(c, f.unix)).cloned().collect());
+                // 答案还没回来时存的是空的；回来时 serial 变了，下一帧重筛。
+                self.kept = Some((key, cards));
             }
-            None => Vec::new(),
-        };
+        }
+        let mine: &[Card] = self.kept.as_ref().filter(|_| inside.is_some()).map_or(&[], |(_, c)| c.as_slice());
         let p = place::places(theme, f.area, d, shown.len(), mine.len());
         // 页底挡住下面的白板，指针也归这一层。
         let page = theme.ui_style("recall", &[]);
@@ -204,7 +223,7 @@ impl Overlay for Recall {
         ui.prims([Prim::Fill { rect: p.page, radius: 0.0, corner: 1.0, color: page.fill.0 }]);
         ui.icon_button_as(id("plus"), p.plus, Icon::Plus, "recall_plus", Flags::default());
         if let Some(deck) = &inside {
-            let view = grid::View { deck, cards: &mine, filter: self.filter, sort: self.sort, now: f.unix };
+            let view = grid::View { deck, cards: mine, filter: self.filter, sort: self.sort, now: f.unix };
             grid::draw(ui, theme, &mut self.measure, &view, &p, d);
             return false;
         }
@@ -243,9 +262,10 @@ impl Overlay for Recall {
         // 右栏：悬停的那包，没悬停就是到期最多的。
         let float = self.hover.and_then(|k| shown.iter().find(|d| d.key == k)).or_else(|| shown.iter().max_by_key(|d| d.due)).cloned();
         if let Some(deck) = float {
-            let cards = self.want(deck.key, 0).cloned().unwrap_or_default();
+            self.want(deck.key, 0);
+            let cards = self.cards.get(&(deck.key, 0)).map_or(&[][..], Vec::as_slice);
             let mut out = Vec::new();
-            floats::draw(&mut out, theme, &mut self.measure, &deck, &cards, p.side, f.unix, d);
+            floats::draw(&mut out, theme, &mut self.measure, &deck, cards, p.side, f.unix, d);
             ui.prims(out);
         }
         self.lift.sweep()
@@ -305,6 +325,7 @@ impl Overlay for Recall {
             "deck_cards" => {
                 if let Some(at) = self.waiting.pop_front() {
                     self.cards.insert(at, data::cards(v));
+                    self.serial += 1;
                 }
             }
             _ => {}
