@@ -45,6 +45,7 @@ use crate::{
     settings_page::{self, SettingsPage},
     sketch::Sketcher,
     toolbar::{self, Toolbar},
+    tray::{self, Tray},
     image_pick::ImagePick,
     user_page::{self, UserPages},
     spotlight::{self, Here, Spotlight},
@@ -114,6 +115,8 @@ pub struct BoardPage {
     pub plan: PlanPage,
     /// 收集盒页（导航的"收集盒"，inbox_page/）：同闪卡页盖住白板露出来的那块，三者同时只开一个。页没开也数待整理几张（聊天面板的黄点）。
     pub inbox: InboxPage,
+    /// 白板托盘（按 I / 点对话栏"n 条待整理"，tray.rs）：底部升起，拖卡上白板。
+    pub tray: Tray,
     /// 阅读（导航的"阅读"，read_page/）：书架同收集盒盖住白板露出来的那块；打开一本书沉浸，一半时右边露出这块白板。
     pub read: ReadPage,
 }
@@ -156,6 +159,7 @@ impl BoardPage {
             home: UserPages::default(),
             plan: PlanPage::default(),
             inbox: InboxPage::default(),
+            tray: Tray::default(),
             read,
         }
     }
@@ -269,6 +273,7 @@ impl BoardPage {
                     ("v", true, _) => _ = cx.out.send(Request::Paste),
                     ("f", false, _) => self.toggle_focus(cx),
                     ("n", false, _) if !l.alt => self.new_sticky(cx),
+                    ("i", false, _) => self.tray.toggle(),
                     ("-", false, _) => self.zoom_key(cx, -1.0),
                     ("=" | "+", false, _) => self.zoom_key(cx, 1.0),
                     _ => return false,
@@ -561,6 +566,10 @@ impl Page for BoardPage {
         let inbox = &mut self.inbox;
         let mut inbox_busy = false;
         let inbox_in = inbox_page::In { theme, area, pointer, dpr, now, unix, snap };
+        let tray = &mut self.tray;
+        let mut tray_busy = false;
+        let mut covered = false;
+        let tray_in = tray::In { theme, area, input: &input, dpr, now, unix, reduced, snap };
         let read = &mut self.read;
         let mut read_busy = false;
         let read_in = read_page::In { theme, snap, area, win, input: &input, dpr, now, reduced, root: l.surface.root.as_deref() };
@@ -569,7 +578,7 @@ impl Page for BoardPage {
         let root = l.surface.root.as_deref();
         let (Panels { fields, crumb_names }, mut out) = layers::run(&pass, st, cx.nav, |ui| {
             // 沉浸时、或主页 / 日程 / 闪卡 / 设置 / 收集盒盖住白板时，白板自己的按钮、浮条、工具条、面包屑、张数都退下（桌面盖着，也不该再接指针）。
-            let covered = zen || recall.open || settings.open || home.open || plan.open || inbox.open || read.open;
+            covered = zen || recall.open || settings.open || home.open || plan.open || inbox.open || read.open;
             if !covered {
                 ui.layer(LINES, |ui| {
                     edges.frame(ui, theme, board, pointer, dpr);
@@ -577,7 +586,11 @@ impl Page for BoardPage {
                     float.frame(ui, &float_bar::In { theme, board, snap, selected: picked, d: dpr, side, win, pointer });
                 });
                 ui.layer(layers::MENU, |ui| menu.frame(ui, theme, dpr, [side, 0.0, win[0], win[1]]));
-                ui.layer(INK, |ui| toolbar.frame(ui, &toolbar::In { theme, area, d: dpr, sk: sketch, selected: !picked.is_empty(), far, note: note.as_deref() }));
+                // 托盘升起时底部工具条和它的小签退下。
+                if !tray.open {
+                    ui.layer(INK, |ui| toolbar.frame(ui, &toolbar::In { theme, area, d: dpr, sk: sketch, selected: !picked.is_empty(), far, note: note.as_deref() }));
+                }
+                tray_busy = ui.layer(layers::TRAY, |ui| tray.frame(ui, inbox, &tray_in));
             }
             if recall.open {
                 recall_busy = ui.layer(layers::RECALL, |ui| recall.frame(ui, &recall_in));
@@ -632,6 +645,15 @@ impl Page for BoardPage {
             self.page.open(node, Origin::Note);
         }
         self.inbox.handle(&out.events);
+        self.tray.handle(&out.events);
+        // 盖住白板的页开着时托盘不出（托盘开着去别的页，回来不该还开着）。
+        if covered {
+            self.tray.close();
+        }
+        self.inbox.set_tray(self.tray.open);
+        if let Some(r) = self.tray.take_drop(snap, &l.stage.view, l.stage.camera.here()) {
+            cx.out.send(r);
+        }
         // 页没开时也要数待整理几张：快照换了版本就问一次（开着时重取整份）。
         self.inbox.sync(snap.rev);
         for r in self.inbox.take_requests() {
@@ -692,6 +714,14 @@ impl Page for BoardPage {
             }
             self.jump(cx, node);
         }
+        // 托盘右上的小圆钮：去收集盒页（导航亮收集盒）。
+        if std::mem::take(&mut self.tray.to_page) {
+            self.tray.close();
+            if let Some(row) = cx.nav.rows.iter().position(|r| matches!(r.opens, Opens::Inbox)) {
+                cx.nav.current = row;
+            }
+            self.open(Opens::Inbox);
+        }
         if let Some(node) = self.inbox.opened.take() {
             self.page.open(node, Origin::Inbox);
         }
@@ -708,7 +738,7 @@ impl Page for BoardPage {
             self.show_beside(cx, node);
         }
         let Some(l) = cx.live.as_deref_mut() else { return };
-        if frame.animating || page_busy || recall_busy || home_busy || inbox_busy || read_busy || typed.0 || l.stage.camera.flying() || out.animating || self.spot.busy() || self.tree.busy() || again.is_some_and(|d| d.is_zero()) {
+        if frame.animating || page_busy || recall_busy || home_busy || inbox_busy || tray_busy || read_busy || typed.0 || l.stage.camera.flying() || out.animating || self.spot.busy() || self.tree.busy() || again.is_some_and(|d| d.is_zero()) {
             l.window.request_redraw();
         }
         // 换了空间（进出框）：输入框的位置属于旧空间，保存并结束。

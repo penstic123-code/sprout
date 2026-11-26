@@ -95,6 +95,8 @@ pub enum Intent {
     Jump(Id),
     /// 选取模式里选好的几轮（每轮开头的条目下标，从前到后）送去做成白板 / 放进收集盒。
     Keep(Keep, Vec<usize>),
+    /// 点了状态行的"n 条待整理"：叫出 / 收起白板托盘。
+    Tray,
 }
 
 impl ChatPane {
@@ -339,6 +341,8 @@ impl ChatPane {
                 self.focus_draft = true;
             } else if is(e, "fold") || is(e, "unfold") {
                 self.folded = !self.folded;
+            } else if is(e, "tray") {
+                todo.push(Intent::Tray);
             } else if is(e, "pick") {
                 self.set_picking(!self.picking);
             } else if is(e, "keep-board") || is(e, "keep-inbox") {

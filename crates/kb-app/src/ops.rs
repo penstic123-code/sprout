@@ -436,7 +436,7 @@ impl Worker {
             "batch",
             json!({ "commands": [
                 { "name": "create", "args": { "title": NEW_TITLE, "kind": kind } },
-                { "name": "place", "args": place_args(snap, pos, here, style) },
+                { "name": "place", "args": place_args(snap, json!("$0"), pos, here, style) },
             ] }),
         )?;
         out["results"][1]["instance"].as_str()?.parse().ok()
@@ -613,13 +613,13 @@ pub fn lifted(snap: &Snapshot, ids: &std::collections::HashSet<Id>) -> std::coll
 /// 拖动松手的那批 `move`：每个实例先换算到当前空间 here 加上位移（拖着的时候白板就是这么画的），
 /// 再换算进落下的空间 into；into 和原来的父级不同就带 `parent`（拖进 / 拖出框）。
 /// 位移按层换算不另写：第二层的卡换算回自己的框时自然除以比例。几何和命令层同一个函数（kb-layout `space.rs`）。
-/// 新卡（batch 第 0 步建的 "$0"）放在 here 空间的 pos：在框里就放进那个框，在根空间就放进 pos 落在的区域。
-fn place_args(snap: &Snapshot, pos: [f64; 2], here: Option<Id>, style: Option<String>) -> Value {
+/// 卡 node（新建的是 batch 第 0 步的 "$0"，托盘拖上白板的是已有的卡 id）放在 here 空间的 pos：在框里就放进那个框，在根空间就放进 pos 落在的区域。
+pub fn place_args(snap: &Snapshot, node: Value, pos: [f64; 2], here: Option<Id>, style: Option<String>) -> Value {
     match here {
-        Some(f) => json!({ "node": "$0", "pos": pos, "parent": f, "style": style }),
+        Some(f) => json!({ "node": node, "pos": pos, "parent": f, "style": style }),
         None => {
             let region = snap.region_at(None, pos).map_or_else(|| json!("main"), |r| json!(r));
-            json!({ "node": "$0", "region": region, "pos": pos, "style": style })
+            json!({ "node": node, "region": region, "pos": pos, "style": style })
         }
     }
 }
@@ -632,7 +632,7 @@ fn frame_steps(snap: &Snapshot, geometry: kb_layout::space::Geometry, ids: &[Id]
     let n = at.len() as f64;
     let mid = at.iter().fold([0.0, 0.0], |c, (_, p)| [c[0] + p[0] / n, c[1] + p[1] / n]);
     let moves = at.iter().map(|(id, p)| json!({ "name": "move", "args": { "instance": id, "pos": p, "parent": "$1" } }));
-    let head = [json!({ "name": "create", "args": { "title": NEW_FRAME } }), json!({ "name": "place", "args": place_args(snap, mid, here, None) })];
+    let head = [json!({ "name": "create", "args": { "title": NEW_FRAME } }), json!({ "name": "place", "args": place_args(snap, json!("$0"), mid, here, None) })];
     (!at.is_empty()).then(|| head.into_iter().chain(moves).collect())
 }
 

@@ -29,6 +29,8 @@ pub const SETTINGS: Layer = RECALL;
 pub const USER_PAGE: Layer = Layer(5);
 /// 收集盒页（inbox_page/）：也在这一格（闪卡、设置、收集盒同时只开一个）。
 pub const INBOX: Layer = RECALL;
+/// 白板托盘（tray.rs）：只在白板上开（盖住白板的页开着时不出），所以和闪卡页、设置页同一格。
+pub const TRAY: Layer = RECALL;
 /// 沉浸编辑页（page_view.rs）：桌面盖住整窗，白板、闪卡页和它们的控件都在下面；开着时不画导航，聊天叫出来时在它上面一层。
 pub const PAGE: Layer = Layer(6);
 pub const CHAT: Layer = Layer(7);
@@ -112,6 +114,36 @@ pub fn toolbar(theme: &Theme, area: Rect, size: [f32; 2], dpr: f32) -> Rect {
     let bottom = area[3] - theme.ui_style("toolbar", &[]).padding * dpr;
     let x = (area[0] + area[2] - size[0]) / 2.0;
     [x, bottom - size[1], x + size[0], bottom]
+}
+
+/// 白板托盘各块的位置（物理像素）。
+pub struct TrayRects {
+    pub panel: Rect,
+    /// 顶上一行的把手（点按区）、右上去收集盒页的小圆钮。
+    pub handle: Rect,
+    pub inbox: Rect,
+    /// 一行卡所在的那条（卡左右滚动、在它里面裁）。
+    pub row: Rect,
+}
+
+/// 白板托盘（物理像素）：在白板露出来的那块（area）里，左右、底边各留 `[ui.tray]` size；高 = 内边距 + 把手行 + 最高的卡 + 内边距。
+/// rise：升起了几成（0 在屏外、1 到位）。托盘所有的位置只在这里定。
+pub fn tray(theme: &Theme, area: Rect, rise: f32, dpr: f32) -> TrayRects {
+    let (t, handle, card) = (theme.ui_style("tray", &[]), theme.ui_style("tray_handle", &[]), theme.ui_style("inbox_card_tray", &[]));
+    let (side, gap, pad) = (t.size[0] * dpr, t.size[1] * dpr, t.padding * dpr);
+    let head = handle.size[1] * dpr;
+    let h = pad + head + card.size[1] * dpr + pad;
+    let bottom = area[3] - gap + (1.0 - rise) * (h + gap);
+    let panel = [area[0] + side, bottom - h, area[2] - side, bottom];
+    let mid = (panel[0] + panel[2]) / 2.0;
+    let btn = theme.ui_style("toolbar_glyph", &[]).size.map(|v| v * dpr);
+    let top = panel[1] + pad;
+    TrayRects {
+        panel,
+        handle: [mid - handle.size[0] * dpr / 2.0, panel[1], mid + handle.size[0] * dpr / 2.0, top + head],
+        inbox: [panel[2] - pad - btn[0], panel[1] + (pad + head - btn[1]) / 2.0, panel[2] - pad, panel[1] + (pad + head + btn[1]) / 2.0],
+        row: [panel[0] + pad, top + head, panel[2] - pad, panel[3] - pad],
+    }
 }
 
 /// 白板露出来的那块（物理像素）：导航条下面；聊天面板展开时在它右边，收起时整宽。

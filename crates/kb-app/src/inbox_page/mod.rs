@@ -5,7 +5,7 @@
 //! （`query` 的 total），聊天面板的黄点按它亮。
 //! 摆放在 place.rs（唯一的函数），一张卡的版面和画法在 card.rs，读回答和分抽屉在 data.rs。
 
-mod card;
+pub mod card;
 mod data;
 mod place;
 
@@ -46,6 +46,8 @@ pub struct In<'a> {
 pub struct InboxPage {
     /// 开着（导航点了"收集盒"）。
     pub open: bool,
+    /// 白板托盘开着（tray.rs）：页没开也要整份数据，快照换版本照样重取。
+    pub tray: bool,
     pub data: Inbox,
     pub last: Last,
     pub group: Group,
@@ -71,7 +73,7 @@ pub struct InboxPage {
 }
 
 /// 区域的色板名：区域样式覆盖里写的 tint（同 me_page.rs 的取法），没写用 `[global] tint`。
-fn tint(theme: &Theme, snap: &Snapshot, region: Id) -> Option<String> {
+pub fn tint(theme: &Theme, snap: &Snapshot, region: Id) -> Option<String> {
     snap.regions.get(&region).and_then(|r| r.style.as_deref()).and_then(|s| theme.parse_patch(s).ok()?.tint).or_else(|| theme.global.tint.clone())
 }
 
@@ -98,13 +100,21 @@ impl InboxPage {
         self.open = false;
     }
 
-    /// 快照换了版本：页开着重取卡和昨晚整理，没开只数待整理几张。白板页面每帧都调（页没开也要给黄点数）。
+    /// 白板托盘开 / 关：开的那一下重取整份。
+    pub fn set_tray(&mut self, on: bool) {
+        if on && !self.tray {
+            self.rev = None;
+        }
+        self.tray = on;
+    }
+
+    /// 快照换了版本：页（或托盘）开着重取卡和昨晚整理，都没开只数待整理几张。白板页面每帧都调（页没开也要给黄点数）。
     pub fn sync(&mut self, rev: u64) {
         if self.rev == Some(rev) {
             return;
         }
         self.rev = Some(rev);
-        if self.open {
+        if self.open || self.tray {
             self.asks.push(Request::Read("inbox", json!({ "group": self.group.arg() })));
             self.asks.push(Request::Read("last_organize", json!({})));
         } else {
@@ -164,7 +174,7 @@ impl InboxPage {
         let entries: Vec<card::What> = drawers.get(open).map_or_else(Vec::new, |dr| dr.entries.iter().filter_map(|e| what(data, *e)).collect());
         let mut layouts = Vec::new();
         let mut p = place::places(theme, f.area, d, &n, |cw| {
-            layouts = entries.iter().map(|w| card::layout(theme, measure, w, cw, d)).collect();
+            layouts = entries.iter().map(|w| card::layout(theme, measure, w, cw, d, false)).collect();
             layouts.iter().map(card::Layout::height).collect()
         });
         // 页底挡住下面的白板，指针也归这一层。
@@ -230,7 +240,7 @@ impl InboxPage {
                     let [dx, dy] = fly_to.size.map(|v| v * d * k);
                     out.push(Prim::Layer { clip: p.page, alpha: 1.0 - k, transform: [s, 0.0, 0.0, s, (1.0 - s) * c[0] + dx, (1.0 - s) * c[1] + dy] });
                 }
-                card::draw(&mut out, theme, w, &card::Paint { l: &l, hover, tint: region.as_deref(), now: f.unix }, d);
+                card::draw(&mut out, theme, w, &card::Paint { l: &l, hover, tint: region.as_deref(), now: f.unix, tray: false }, d);
                 if k > 0.0 {
                     out.push(Prim::Unlayer);
                 }
