@@ -1819,6 +1819,16 @@ stroke  = { color = "$hair", width = "$w_hair" }
 shadow = "$sh_float"
 opacity = 1
 scale   = 1
+# 小底里的理由（鼠标停在有证据的建议线上才有）：size[0] 是字块宽，最多 title.max_lines 行，写不下的末尾 …；padding 是字块离小底左边、离按钮的空隙。
+[ui.edge_reason]
+size    = [200, 0]
+radius  = 0
+padding = "$s8"
+fill    = "$clear"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$u_ctrl", weight = 400, color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 2 }
+opacity = 1
+scale   = 1
 [ui.edge_button]
 size    = [24, 24]
 radius  = "$r_ui"

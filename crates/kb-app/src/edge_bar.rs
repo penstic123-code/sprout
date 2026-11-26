@@ -1,13 +1,14 @@
-//! 建议关系线上的悬停按钮（kb-ui 画）：鼠标停在一条建议线上，线的中点出一块小底，里面确认、拒绝两个图标。
+//! 建议关系线上的悬停按钮（kb-ui 画）：鼠标停在一条建议线上，线的中点出一块小底，里面确认、拒绝两个图标；
+//! 这条关系有给人看的理由（`Relation::reason`）时，理由写在按钮左边，最多 `[ui.edge_reason]` 的行数，写不下末尾 …。
 //! 只摆控件、把点了什么变成意图；线在哪由白板给（kb-scene edge_hit），写库交给命令线程。
 //! 摆在 `layers::LINES` 这一层（和提议框按钮、调色盘同层）。
 
 use kb_domain::RelationStatus;
 use kb_scene::{edge_hit::EdgeKey, Board};
 use kb_theme::Theme;
-use kb_ui::{Event, Flags, Icon, Layer, Ui, id::Id as UiId};
+use kb_ui::{Event, Flags, Icon, Layer, Ui, flow::flow, font_of, id::Id as UiId, markdown::Mark};
 
-use crate::layers::LINES;
+use crate::{layers::LINES, measure::Measure};
 
 pub enum Intent {
     Confirm(EdgeKey),
@@ -16,12 +17,34 @@ pub enum Intent {
 
 #[derive(Default)]
 pub struct EdgeBar {
-    /// 正在给哪条线出按钮。鼠标移到按钮上时线可能已经不在容差里，所以记住它。
-    shown: Option<(EdgeKey, [f32; 2])>,
+    /// 正在给哪条线出按钮（连同中点、理由）。鼠标移到按钮上时线可能已经不在容差里，所以记住它。
+    shown: Option<(EdgeKey, [f32; 2], String)>,
+    measure: Measure,
 }
 
 fn id(name: &str) -> UiId {
     UiId::new("edge_bar").part(name)
+}
+
+/// 理由按字块宽排成行，最多 max_lines 行；放不下时最后一行裁到加得下 …。
+fn wrap(m: &mut Measure, theme: &Theme, reason: &str) -> Vec<String> {
+    if reason.is_empty() {
+        return Vec::new();
+    }
+    let rs = theme.ui_style("edge_reason", &[]);
+    let (t, width, rows) = (&rs.title, rs.size[0], (rs.title.max_lines.round() as usize).max(1));
+    let font = font_of(t, &theme.global.font);
+    let all = flow(&[(Mark::Plain, reason.to_string())], width, font, &|_| (t.size, t.weight, t.tracking), m);
+    let mut lines: Vec<String> = all.lines.iter().map(|l| l.iter().map(|s| s.text.as_str()).collect::<String>().trim_end().to_string()).filter(|l| !l.is_empty()).collect();
+    if lines.len() > rows {
+        lines.truncate(rows);
+        let last = lines.last_mut().expect("至少一行");
+        while !last.is_empty() && kb_ui::Measure::width(m, &format!("{last}…"), font, t.size, t.weight, t.tracking) > width {
+            last.pop();
+        }
+        last.push('…');
+    }
+    lines
 }
 
 impl EdgeBar {
@@ -31,15 +54,29 @@ impl EdgeBar {
         let top = cursor.map(|p| ui.top(p));
         if top != Some(LINES) {
             let on_board = cursor.filter(|_| top == Some(Layer::BASE));
-            self.shown = on_board.filter(|p| board.top(*p).is_none()).and_then(|p| board.edge_at(p)).filter(|l| board.relation(l).status == RelationStatus::Suggested).map(|l| (EdgeKey::of(board.relation(l)), l.mid()));
+            self.shown = on_board.filter(|p| board.top(*p).is_none()).and_then(|p| board.edge_at(p)).filter(|l| board.relation(l).status == RelationStatus::Suggested).map(|l| (EdgeKey::of(board.relation(l)), l.mid(), board.relation(l).reason().unwrap_or_default().to_string()));
         }
-        let Some((_, m)) = self.shown else { return };
+        let Some((_, m, reason)) = &self.shown else { return };
+        let m = *m;
         let btn = ui.size("edge_button").map(|v| v * d);
         let pad = theme.ui_style("edge_actions", &[]).padding * d;
-        let (w, h) = (btn[0] * 2.0 + pad * 3.0, btn[1] + pad * 2.0);
+        let lines = wrap(&mut self.measure, theme, reason);
+        let rs = theme.ui_style("edge_reason", &[]);
+        let line_h = rs.title.size * rs.title.line_height * d;
+        let text = if lines.is_empty() { [0.0, 0.0] } else { [rs.size[0] * d, line_h * lines.len() as f32] };
+        // 字块左边留 edge_reason 的 padding，和按钮之间也隔这么多。
+        let gap = if lines.is_empty() { 0.0 } else { rs.padding * d };
+        let (w, h) = (gap + text[0] + gap + btn[0] * 2.0 + pad * 3.0, btn[1].max(text[1]) + pad * 2.0);
         let back = [m[0] - w / 2.0, m[1] - h / 2.0, m[0] + w / 2.0, m[1] + h / 2.0];
         ui.surface(id("back"), back, "edge_actions");
-        let ok = [back[0] + pad, back[1] + pad, back[0] + pad + btn[0], back[1] + pad + btn[1]];
+        for (i, line) in lines.iter().enumerate() {
+            let top = back[1] + (h - text[1]) / 2.0 + line_h * i as f32;
+            // label 自己在左右各留 padding（= gap），所以格子连两边的空隙一起给。
+            ui.label([back[0], top, back[0] + gap + text[0] + gap, top + line_h], line, "edge_reason");
+        }
+        let ok_x = back[0] + gap + text[0] + gap + pad;
+        let ok_y = m[1] - btn[1] / 2.0;
+        let ok = [ok_x, ok_y, ok_x + btn[0], ok_y + btn[1]];
         let no = [ok[2] + pad, ok[1], ok[2] + pad + btn[0], ok[3]];
         ui.icon_button_as(id("confirm"), ok, Icon::Check, "edge_button", Flags::default());
         ui.icon_button_as(id("reject"), no, Icon::Close, "edge_button", Flags::default());
@@ -48,7 +85,7 @@ impl EdgeBar {
 
     /// 这一帧的控件事件 → 意图。点过的线不再出按钮（等快照更新后它要么变实线、要么消失）。
     pub fn handle(&mut self, events: &[Event]) -> Option<Intent> {
-        let (s, _) = self.shown.clone()?;
+        let (s, _, _) = self.shown.clone()?;
         let it = events.iter().find_map(|e| match *e {
             Event::Clicked(i) if i == id("confirm") => Some(Intent::Confirm(s.clone())),
             Event::Clicked(i) if i == id("reject") => Some(Intent::Reject(s.clone())),
