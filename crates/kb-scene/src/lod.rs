@@ -1,10 +1,29 @@
 //! 语义缩放的级别规则（design/visual.md 5.3）：纯函数，（缩放、阈值、上一级）→ 这一级。
 //! 级别之间的过渡不在这里：级别一变，目标样式就变，kb-motion 负责把它过渡过去。
-//! 白板上只有标签级和卡片级（点级退出白板，design/space.md 规则 3）：字看不清的卡画纸形（space.rs），不缩成点。
+//! 白板上只有标签级和卡片级（点级退出白板，design/space.md 规则 3）。
+//! 远看三档（restyle-v3.md 2.8）另按卡片正文的屏上像素切：近看 → 中间档（居中标题）→ 地图档（区域一叠，cover.rs）。
 
 use kb_theme::{Lod, theme::LodRule};
 
 const LEVELS: [Lod; 2] = [Lod::Label, Lod::Card];
+
+/// 远看三档：近看原样缩小；中间档每张卡只剩面 + 居中标题；地图档每个区域合成一叠。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Far {
+    Map,
+    Middle,
+    #[default]
+    Near,
+}
+
+const FARS: [Far; 3] = [Far::Map, Far::Middle, Far::Near];
+
+/// 正文在屏上 `body_px` 逻辑像素时是哪一档（两道门槛 [lod] map < middle，各带回差 band）。
+/// 按屏上大小不按缩放倍数：换了正文字号，切换点跟着走（ui-redesign.md「远看规矩」）。
+pub fn far(body_px: f64, rule: &LodRule, prev: Far) -> Far {
+    let prev = FARS.iter().position(|l| *l == prev).unwrap_or(2);
+    FARS[step(body_px, &[rule.map as f64, rule.middle as f64], rule.band as f64, prev)]
+}
 
 pub fn level(zoom: f64, rule: &LodRule, prev: Lod) -> Lod {
     let prev = LEVELS.iter().position(|l| *l == prev).unwrap_or(0);
@@ -21,7 +40,7 @@ pub fn step(zoom: f64, bounds: &[f64], hysteresis: f64, prev: usize) -> usize {
 mod tests {
     use super::*;
 
-    const RULE: LodRule = LodRule { label_to_card: 0.6, hysteresis: 0.05, greek: [0.3, 0.4], tiny: 3.5, flat: 12.0, corner: 4.0 };
+    const RULE: LodRule = LodRule { label_to_card: 0.6, hysteresis: 0.05, middle: 7.0, map: 4.2, band: 0.2, title_px: 12.0, title_chars: 3.0, title_room: [0.84, 0.8], flat: 12.0, corner: 4.0 };
 
     #[test]
     fn two_levels_with_hysteresis() {

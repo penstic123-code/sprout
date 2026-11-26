@@ -33,6 +33,8 @@ pub struct Pick {
 }
 
 /// 一帧的输入。`level` 是当前空间那一层的级别（白板定的）；`skip` 是聚焦拉走的成员（另画）；`drag` 是拖动预览。
+/// `map`：地图档（[lod] map，白板定的）——框一个都不摊开、不微缩，全收成一叠（cover.rs），里面的卡一张都不挑，
+/// 这一档的开销只看框数（restyle-v3.md 2.8）。
 pub struct Input<'a> {
     pub sp: &'a SpaceView,
     pub snap: &'a Snapshot,
@@ -40,6 +42,7 @@ pub struct Input<'a> {
     pub view: &'a Viewport,
     pub theme: &'a Theme,
     pub level: Lod,
+    pub map: bool,
     pub now: f64,
     pub skip: &'a HashSet<usize>,
     pub drag: Option<(&'a HashSet<Id>, [f64; 2])>,
@@ -144,7 +147,7 @@ impl Walk {
             let px = item.size[0].min(item.size[1]) * parent.size * zoom;
             let mut queried = false;
             let (mut shown, mut open) = (false, false);
-            if parent.open && !full && px >= fr.peek as f64 + h(c.was_shown) {
+            if parent.open && !full && !i.map && px >= fr.peek as f64 + h(c.was_shown) {
                 query(&mut kids);
                 queried = true;
                 if used - 1 + kids.len() <= fr.budget as usize {

@@ -106,6 +106,9 @@ pub fn from_layers(layers: &[&str]) -> Result<Theme, String> {
     if let Some(f) = theme.paint.frames.iter().find(|f| !theme.frame_looks.contains_key(*f)) {
         return Err(format!("调色盘的框皮肤 {f} 不存在"));
     }
+    if let Some(g) = theme.frame.cover.glyphs.iter().find(|g| !theme.doodle.contains_key(*g)) {
+        return Err(format!("[frame.cover] glyphs 里的线图 {g} 不在 [doodle] 里"));
+    }
     let names = |k: &str| -> Vec<String> { DRAW.parse::<Table>().expect("命令默认设置")["draw"][k].as_array().expect("[draw] 名单").iter().map(|n| n.as_str().expect("名字").to_string()).collect() };
     theme.stroke.brushes = names("brushes");
     theme.stroke.colors = ["ink".to_string()].into_iter().chain(names("colors")).collect();

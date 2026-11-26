@@ -9,7 +9,7 @@
 
 use std::sync::Arc;
 
-use kb_theme::{BevelStyle, Collapsed, ColorRef, Frame, FrameStroke, NodeStyle, Pencil, Rgba, TextStyle, Theme};
+use kb_theme::{Collapsed, ColorRef, Frame, FrameStroke, NodeStyle, Pencil, Rgba, TextStyle, Theme};
 
 use crate::{
     draw::{Align, Color, Prim, Rect, Text},
@@ -37,7 +37,7 @@ pub struct Pivot<'a, 'l> {
     pub title: &'a dyn Fn(usize) -> &'a str,
     /// 目录卡名字下的封面照（框里第一张图的 src，board.rs 找好）；没有图、展开的框给 None。
     pub cover: Option<&'l Arc<str>>,
-    /// 在没摊开的框里（walk.rs `Pick::small`）：名字跟着纸缩，不按 name_min 放大、不往纸外写，小到看不清画成淡墨条。
+    /// 在没摊开的框里（walk.rs `Pick::small`）：名字跟着纸缩，不按 name_min 放大、不往纸外写，小到看不清就不写。
     pub small: bool,
     /// 纸的尺寸单位（一个样式单位多少屏幕像素）：纸边、影子按它，和旁边的卡一致；远到看不清时冻在看得清的那一点（board.rs）。
     pub unit: f32,
@@ -50,7 +50,7 @@ fn fade(c: [f32; 4], k: f32) -> Color {
     [c[0], c[1], c[2], c[3] * k]
 }
 
-/// 框的底色：写的是区域色（"@tray"）而框没有色板时，取中性的 plain（没选颜色的区域仍是一块浅槽）。
+/// 框的底色：写的是区域色（"@tray"）而框没有色板时，取中性的 plain（没选颜色的区域仍是一张纸）。
 fn fill(p: &Pivot, theme: &Theme) -> Rgba {
     match (p.tint, &p.look.fill) {
         (None, ColorRef::Slot(_)) => p.look.plain,
@@ -63,16 +63,20 @@ fn bare(p: &Pivot, theme: &Theme) -> bool {
     fill(p, theme).0[3] <= 0.0
 }
 
-/// 展开的框：垫在下面的一块浅槽（底色、凹槽、线框、粗栏线都在框的样子里；名字另画，压在框里的卡上面：`tab`）。
-/// 凹槽取 [elev.<f.elev>] 的 well（restyle-v3.md 1.12），和控件的分段槽同一个画法（sheet::face）。
+/// 展开的框：垫在卡下面的一张大纸（底色、高度、线框、粗栏线都在框的样子里；名字另画，压在框里的卡上面：`tab`）。
+/// 高度取 [elev.<f.elev>] 整组（主人 2026-11-26：区域是比卡低一档、微微凸起的平纸，[elev.tray]：两层很淡的落影，
+/// 没有内影和亮边；写成凹槽的 elev 也照画），落影和卡一样按纸的尺寸单位缩放，面和控件同一个画法（sheet::under / face）。
 /// 框样子里的 grain 已经不画（j 没有纸纹），只留给调色盘的纹理格读，B4b 一起删。
 pub fn open(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
     let f = p.look;
     if !bare(p, theme) {
         let (r, radius) = (p.rect, (f.radius * p.unit).min((p.rect[2] - p.rect[0]) / 2.0).min((p.rect[3] - p.rect[1]) / 2.0));
-        let well = theme.elev.get(&f.elev).map(|e| e.well).unwrap_or_default();
+        let e = theme.elev.get(&f.elev).cloned().unwrap_or_default();
+        for sh in [&e.shadow2, &e.shadow] {
+            sheet::under(out, r, radius, sh, p.unit, sheet::fade(sh.color, p.opacity));
+        }
         let shape = [radius, sheet::corner(f.corner, radius, r, theme.lod.corner * p.dpr)];
-        sheet::face(out, r, shape, fill(p, theme), &BevelStyle::default(), &well, p.dpr, p.opacity);
+        sheet::face(out, r, shape, fill(p, theme), &e.bevel, &e.well, p.dpr, p.opacity);
     }
     edge(out, p, theme);
     // 粗栏线贴着上边线画在框里（线的上沿就是框的上沿，两头不出框），名字压在它上面。
@@ -101,20 +105,22 @@ fn edge(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
 
 /// 区域名（样张 j）：写在框上边外面，字的底边离上边 tab.pad[1]；前面一枚区域实色的小签，后面淡墨的张数，同一条中线。
 /// 跟着白板缩放（世界单位），但名字不小于 stack.name_min 屏幕像素；不比框宽（压不到旁边的纸），写不下截成"…"。
-/// 没有区域色的框不出小签。名字压到别的东西上时垫一块桌面色是远看的事（B2）。
+/// 没有区域色的框不出小签。底下垫一块 tab.back（桌面色，样张 j）：放大了的名字压到线、旁边的卡上时还读得出；
+/// 平时它落在桌面上，看不出来，所以不分档、一直垫。
 pub fn tab(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
     let (l, t, c) = (&p.look.label, &p.look.tab, &p.look.count);
     let k = p.unit.max(p.look.stack.name_min * p.dpr / l.size);
     let lh = l.size * l.line_height * k;
     let top = p.rect[1] - t.pad[1] * k - lh;
-    let mut x = p.rect[0] + t.pad[0] * k;
+    let left = p.rect[0] + t.pad[0] * k;
     let gap = t.gap * k;
-    if let Some(color) = p.tint.map(|tint| theme.color(&ColorRef::Slot(kb_theme::Slot("solid")), Some(tint))) {
+    let chip = p.tint.map(|tint| {
+        let color = theme.color(&ColorRef::Slot(kb_theme::Slot("solid")), Some(tint));
         let [w, h] = t.chip.map(|v| v * k);
         let y = top + (lh - h) / 2.0;
-        out.push(Prim::Fill { rect: [x, y, x + w, y + h], radius: h / 3.0, corner: 1.0, color: fade(color.0, p.opacity) });
-        x += w + gap;
-    }
+        Prim::Fill { rect: [left, y, left + w, y + h], radius: h / 3.0, corner: 1.0, color: fade(color.0, p.opacity) }
+    });
+    let x = left + chip.as_ref().map_or(0.0, |_| t.chip[0] * k + gap);
     let count = (p.count > 0).then(|| p.count.to_string());
     let cw = count.as_deref().map_or(0.0, |n| measure::width(n, c.size, c.tracking) * k + gap);
     let w = p.rect[2] - x - cw;
@@ -123,6 +129,9 @@ pub fn tab(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
     }
     let rows = measure::wrap(p.name, l.size, l.tracking, w / k, 1);
     let nw = rows.first().map_or(0.0, |r| measure::width(r, l.size, l.tracking)) * k;
+    let [bx, by] = t.back_pad.map(|v| v * k);
+    out.push(Prim::Fill { rect: [left - bx, top - by, x + nw + cw + bx, top + lh + by], radius: t.back_radius * k, corner: 1.0, color: fade(t.back.0, p.opacity) });
+    out.extend(chip);
     text(out, rows, l, p.opacity, [x, top], k);
     if let Some(n) = count {
         // 张数和名字同一条底线：两种字的字身底边对齐。
@@ -201,8 +210,8 @@ pub fn peek(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
 }
 
 /// 索引卡：名字和右边的张数、一条墨线、子项标题一行一个（行下一条细线），放不下的最后一行是"还有 N 张"。
-/// k 是样式单位到屏幕像素，pad 是内边距（屏幕像素）。子项的字小到 [lod] tiny 就在原地画成淡墨条（同样的行、同样的长短），
-/// 纸不会空着；这时细线不画，张数小到同样的字号也不画（一团灰点、一片灰线只是噪点）。
+/// k 是样式单位到屏幕像素，pad 是内边距（屏幕像素）。子项的字小到 stack.tiny 就不写，张数小到同样的字号也不写
+/// （一团灰点、一片灰线只是噪点；远看认路靠名字、封面和区域色）。
 fn index(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, k: f32, pad: f32) {
     let s = &p.look.stack;
     let (t, e, m, c) = (&s.name, &s.entry, &s.more, &s.count);
@@ -225,13 +234,13 @@ fn index(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, k: f32, pad: f32) {
         }
     }
     let total = p.entries.len();
-    let bars = e.size * k / p.dpr < s.tiny;
+    let legible = e.size * k / p.dpr >= s.tiny;
     // 张数写在名字右边：名字折行时让出它的宽和一个字的空。它的字比条目小，按它自己的字号判断看不看得清。
     let mut count = (c.size * k / p.dpr >= s.tiny).then(|| s.count_text.replace("{}", &total.to_string()));
     let cw = count.as_deref().map_or(0.0, |n| (measure::width(n, c.size, c.tracking) + c.size) * k);
     // 名字：比例 k 下的名字字号，不小于 name_min；纸里折不下时整个写成一行（从同一个左上角往右写出纸边，像地图上的地名），
     // 不截成"英…"；这时名字已经越过张数的位置，张数不写。
-    // 没摊开的框里（small）名字和子项一样只跟着纸：不放大、截在纸里，小到 tiny 画成淡墨条。
+    // 没摊开的框里（small）名字和子项一样只跟着纸：不放大、截在纸里，小到 tiny 就不写。
     let kn = if p.small { k } else { k.max(s.name_min * p.dpr / t.size) };
     let n = (((bottom - head - pad) / (t.size * t.line_height * kn)).floor() as usize).clamp(1, t.max_lines.max(1.0) as usize);
     let mut rows = measure::wrap(p.name, t.size, t.tracking, (w - cw).max(0.0) / kn, n);
@@ -241,11 +250,7 @@ fn index(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, k: f32, pad: f32) {
     let top = head + pad;
     let lh = t.size * t.line_height * kn;
     let mut y = top + rows.len() as f32 * lh;
-    if p.small && t.size * kn / p.dpr < s.tiny {
-        for (i, row) in rows.iter().enumerate() {
-            put(out, row, t, [x, top + i as f32 * lh], w, kn, p.opacity, true, theme);
-        }
-    } else {
+    if !(p.small && t.size * kn / p.dpr < s.tiny) {
         text(out, rows, t, p.opacity, [x, top], kn);
     }
     // 张数和名字第一行同一底线：两种字的字身底边对齐（行高里多出的一半在字身上下各一份）。
@@ -257,7 +262,7 @@ fn index(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, k: f32, pad: f32) {
     }
     // 墨线（stack.rule，宽 0 = 没有：样张 j 的文件夹没有）：几何线，屏幕像素宽（远近一样粗）。
     let gap = s.rule_gap * k;
-    if y + gap * 2.0 > bottom {
+    if !legible || y + gap * 2.0 > bottom {
         return;
     }
     if s.rule.width > 0.0 {
@@ -270,16 +275,16 @@ fn index(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, k: f32, pad: f32) {
     let fit = ((bottom - y) / row).floor().max(0.0) as usize;
     let shown = if total <= fit { total } else { fit.saturating_sub(1) };
     for &i in &p.entries[..shown] {
-        put(out, &format!("{}{}", s.bullet, (p.title)(i)), e, [x, y], w, k, p.opacity, bars, theme);
+        put(out, &format!("{}{}", s.bullet, (p.title)(i)), e, [x, y], w, k, p.opacity);
         y += row;
-        if !bars && s.sep.width > 0.0 {
+        if s.sep.width > 0.0 {
             line(out, &s.sep, [x, x + w], y, p);
         }
     }
     if shown < total && fit > 0 {
         let more = s.more_text.replace("{}", &(total - shown).to_string());
         let mw = measure::width(&more, m.size, m.tracking) * k;
-        put(out, &more, m, [r[2] - pad - mw.min(w), y], w, k, p.opacity, bars, theme);
+        put(out, &more, m, [r[2] - pad - mw.min(w), y], w, k, p.opacity);
     }
 }
 
@@ -288,26 +293,17 @@ fn line(out: &mut Vec<Prim>, st: &FrameStroke, xs: [f32; 2], y: f32, p: &Pivot) 
     out.push(Prim::Line { points: vec![[xs[0], y], [xs[1], y]], color: fade(st.color.0, p.opacity), width: st.width * p.dpr });
 }
 
-/// 一行字：截断到 w 宽加省略号；bars = 字太小，画一条和那行字一样长的淡墨条（[lod] greek），位置不变。
+/// 一行字：截断到 w 宽加省略号。
 #[allow(clippy::too_many_arguments)]
-fn put(out: &mut Vec<Prim>, s: &str, t: &TextStyle, origin: [f32; 2], w: f32, k: f32, opacity: f32, bars: bool, theme: &Theme) {
-    let rows = measure::wrap(s, t.size, t.tracking, w / k, 1);
-    if !bars {
-        text(out, rows, t, opacity, origin, k);
-        return;
-    }
-    let [ink, thick] = theme.lod.greek;
-    let [r, g, b, a] = t.color.0;
-    let (len, h) = (rows.first().map_or(0.0, |l| measure::width(l, t.size, t.tracking) * k).min(w), t.size * thick * k);
-    let top = origin[1] + (t.size * t.line_height * k - h) / 2.0;
-    out.push(Prim::Fill { rect: [origin[0], top, origin[0] + len, top + h], radius: 0.0, corner: 1.0, color: [r, g, b, a * t.opacity * ink * opacity] });
+fn put(out: &mut Vec<Prim>, s: &str, t: &TextStyle, origin: [f32; 2], w: f32, k: f32, opacity: f32) {
+    text(out, measure::wrap(s, t.size, t.tracking, w / k, 1), t, opacity, origin, k);
 }
 
 /// 折好的几行字（屏幕像素）。折行、截断加省略号都由调用方用 measure::wrap 做好（和卡片同一条规则）。
 /// scale：字样式的一个单位多少屏幕像素（dpr；纸叠的名字再乘它跟着纸缩的比例）。
 /// 行已经折好、截好，渲染器不再折：不给宽度上限（无穷）。给的话宽度随缩放每帧差一点浮点误差，
 /// 渲染器的排版缓存（按宽度分）就每帧都不中，进框、缩放时每帧重排上百段字。
-fn text(out: &mut Vec<Prim>, rows: Vec<String>, t: &TextStyle, opacity: f32, origin: [f32; 2], scale: f32) {
+pub(crate) fn text(out: &mut Vec<Prim>, rows: Vec<String>, t: &TextStyle, opacity: f32, origin: [f32; 2], scale: f32) {
     out.push(Prim::Text(Text {
         text: rows.join("
 "),

@@ -4,7 +4,7 @@
 
 use std::f32::consts::FRAC_PI_2;
 
-use kb_theme::{EdgeStyle, Edges, Pencil};
+use kb_theme::{Bundle, EdgeStyle, Edges, Pencil};
 
 use crate::{
     draw::{Align, Color, Point, Prim, Rect, Text},
@@ -129,8 +129,7 @@ pub(crate) fn rounded(pts: &[Point], r: f32) -> Contour {
 /// 粗细不随条数变（变粗就成了管子），条数每翻一倍墨深 deepen；不写数字。
 /// zoom 让笔性的纹路按世界单位走（缩放时线上的起伏跟着线，不在原地变形）；seed 取两头的 id，拖动缩放不闪。
 #[allow(clippy::too_many_arguments)]
-pub fn bundle(out: &mut Vec<Prim>, a: &End, b: &End, pts: &[Point], count: u32, edges: &Edges, pencil: &Pencil, zoom: f32, dpr: f32, seed: u64, corner: f32) {
-    let style = &edges.bundle;
+pub fn bundle(out: &mut Vec<Prim>, a: &End, b: &End, pts: &[Point], count: u32, style: &Bundle, pencil: &Pencil, zoom: f32, dpr: f32, seed: u64, corner: f32) {
     let [r, g, bl, al] = style.color.0;
     let ink = (al + style.deepen * (count.max(1) as f32).log2()).min(1.0);
     let pen = Pen { pencil, color: [r, g, bl, ink * a.opacity.min(b.opacity)], width: style.width * dpr, dpr, seed };
