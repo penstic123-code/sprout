@@ -500,7 +500,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/lib.rs` | 13 | DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系、主题。 |
 | `src/readback.rs` | 72 | 离屏截图：建一张可读回的纹理，画完后拷回内存存成 PNG。 |
 | `src/renderer.rs` | 81 | 一个 vello 渲染器：把一帧的 DrawList 画到一张存储纹理上（Rgba8Unorm）。 |
-| `src/source.rs` | 145 | 像素来源：`Images`（images.rs）不管像素从哪来，只按 src 的前缀把"还缺的"交给对应的来源，做好的经 `Sink` 送回。 |
+| `src/source.rs` | 151 | 像素来源：`Images`（images.rs）不管像素从哪来，只按 src 的前缀把"还缺的"交给对应的来源，做好的经 `Sink` 送回。 |
 | `src/text.rs` | 86 | 文字：kb-text 排版（parley），排好的字形交给 vello。排版结果按（文字、字体、字号……、行内样式）缓存， |
 | `src/tiles.rs` | 135 | 平铺图案：铅笔颗粒、桌面底纹（方格、点阵）、纸卡的扫描纸纹。算法和实验室一样（lab/archive/old-canvas/pencil.js、lab/archive/old-canvas/paper.js）， |
 
@@ -513,15 +513,15 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | 文件 | 行数 | 说明 |
 |---|---|---|
 | `src/blocks.rs` | 76 | 把一张卡切成块：标题一块，正文按 Markdown 块（kb_domain::markdown）切，中间没隔空行的相邻块并成一段 |
-| `src/concepts.rs` | 58 | 隐藏联系的找卡对（design/organize.md「找卡对」）：只从这轮写了概念的卡出发，找"概念近、正文远"的跨区域卡。 |
+| `src/concepts.rs` | 61 | 隐藏联系的找卡对（design/organize.md「找卡对」）：只从这轮写了概念的卡出发，找"概念近、正文远"的跨区域卡。 |
 | `src/download.rs` | 44 | 把模型文件从官方地址下到本机：`%APPDATA%\knowledge-engine\models\<model>\`。已有的不再下。 |
 | `src/embedder.rs` | 21 | 向量模型的接口。一个实现一个文件，在 embedders/ 里；登记在 registry.rs。 |
 | `src/embedders/bge.rs` | 67 | 本地 bge-small-zh：candle 跑 BERT，取 CLS 向量再归一。数据不出电脑。 |
 | `src/embedders/fake.rs` | 27 | 测试用：按字符哈希进 64 维再归一，不用下载模型。共用字越多越近，没有语义。 |
 | `src/embedders/mod.rs` | 4 | 向量模型的实现：bge（真模型）和 fake（测试用）。 |
-| `src/flat.rs` | 39 | 暴力余弦：逐块算点积，rayon 并行，部分排序取前 k。 |
+| `src/flat.rs` | 66 | 暴力余弦：逐块算点积，rayon 并行，部分排序取前 k。 |
 | `src/fusion.rs` | 23 | RRF（倒数排名融合）：每个榜单里排第 r 的得 1/(k + r)，各榜相加。不用比较不同榜单的分数。 |
-| `src/hybrid.rs` | 178 | 混合检索：全文和向量各取 top-k，RRF 合并，沿关系扩展一层，按 token 预算截断。 |
+| `src/hybrid.rs` | 179 | 混合检索：全文和向量各取 top-k，RRF 合并，沿关系扩展一层，按 token 预算截断。 |
 | `src/lib.rs` | 23 | 检索（P6b，design/retrieval.md）：本地向量 + 全文，RRF 合并。 |
 | `src/nearest.rs` | 55 | 近邻检索的接口。现在是暴力余弦（flat.rs，一万节点以内够用）；以后换 HNSW 只加一个实现。 |
 | `src/registry.rs` | 17 | 向量模型的登记处：设置里的名字 -> 实现。加一个实现 = 加一个文件和这里一行。 |
