@@ -25,7 +25,7 @@ impl Command for SetProperty {
         obj(
             "改一张卡的一个属性（frontmatter 普通字段，如 due、done、tags）。value 和 items 都不写就是删掉这个属性。",
             &[
-                ("node", string("卡片 id 或标题")),
+                ("node", id("卡片 id 或标题")),
                 ("key", string("属性名，如 due；不能是 id、kind、status、title、aliases、relations、children")),
                 ("value", string("值，和 frontmatter 一样的写法：2026-11-30 是日期，true / false 是真假，3 是数字，其余是文字")),
                 ("items", array("列表值（如 tags），写了就不看 value", string("一项"))),

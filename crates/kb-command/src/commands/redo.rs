@@ -24,7 +24,7 @@ impl Command for Redo {
     }
 
     fn schema(&self) -> Value {
-        obj("重做一次已撤销的操作。", &[("op", string("已撤销的操作 id"))], &["op"])
+        obj("重做一次已撤销的操作。", &[("op", id("已撤销的操作 id"))], &["op"])
     }
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {

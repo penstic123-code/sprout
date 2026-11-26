@@ -34,9 +34,9 @@ impl Command for Review {
         obj(
             "记一次闪卡复习：用户看了标题、回想、揭开后自己评的分。按记忆曲线排下次复习。分数只能来自用户本人，不要替用户评。",
             &[
-                ("node", string("卡片 id 或标题")),
+                ("node", id("卡片 id 或标题")),
                 ("grade", one_of("用户自评：again 忘了，hard 想起来但吃力，good 想起来了，easy 很轻松", &["again", "hard", "good", "easy"])),
-                ("progress", string("要一起更新的学习进度组件 id，可省略")),
+                ("progress", id("要一起更新的学习进度组件 id，可省略")),
             ],
             &["node", "grade"],
         )

@@ -48,7 +48,7 @@ impl Command for Connect {
     }
 
     fn schema(&self) -> Value {
-        obj("在两张卡之间连一条关系。type 写 child 表示包含，其他名字是语义关系，不写用默认类型。note 是线上的说明，已有的边会改它的说明；note 写空字符串 \"\" 清掉说明。", &[("from", string("起点卡片 id 或标题")), ("to", string("终点卡片 id 或标题")), ("type", string("child（包含）或关系名，如 supports、contradicts；可不写")), ("note", string("线上的说明，可不写；空字符串清掉说明"))], &["from", "to"])
+        obj("在两张卡之间连一条关系。type 写 child 表示包含，其他名字是语义关系，不写用默认类型。note 是线上的说明，已有的边会改它的说明；note 写空字符串 \"\" 清掉说明。", &[("from", id("起点卡片 id 或标题")), ("to", id("终点卡片 id 或标题")), ("type", string("child（包含）或关系名，如 supports、contradicts；可不写")), ("note", string("线上的说明，可不写；空字符串清掉说明"))], &["from", "to"])
     }
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {

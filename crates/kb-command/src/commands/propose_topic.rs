@@ -35,11 +35,11 @@ impl Command for ProposeTopic {
         obj(
             "把一组相关的卡归成一个主题（topic 卡，草稿），主题包含这些卡。不写 topic 是新建（要写 title 和 summary）；写 topic 是改已有草稿主题的成员和概要，名字不变；topic 写一张普通卡，是让它自己当枢纽、收下这些卡。已确认的主题是用户锁定的，不能改。",
             &[
-                ("topic", string("已有主题的 id，或当枢纽的那张卡；新建时不写")),
+                ("topic", id("已有主题的 id，或当枢纽的那张卡；新建时不写")),
                 ("title", string("新主题的名字，几个字")),
                 ("summary", string("一段概要，写进主题卡正文")),
-                ("members", array("成员卡片 id 或标题", string("卡片 id 或标题"))),
-                ("split_of", string("拆分时：成员原来所在的草稿主题的 id；这些成员会从它那里拿出来")),
+                ("members", ids("成员卡片 id 或标题")),
+                ("split_of", id("拆分时：成员原来所在的草稿主题的 id；这些成员会从它那里拿出来")),
             ],
             &["members"],
         )

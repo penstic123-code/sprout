@@ -16,7 +16,6 @@ use crate::{
     chat::ChatPane,
     crumbs::Crumbs,
     layers::{self, Pass},
-    page,
     search::Search,
     shots::{SIZES, Shooter, plain},
     spotlight::{self, Spotlight},
@@ -37,6 +36,7 @@ struct Win<'a> {
     crumbs: Crumbs,
     pane: ChatPane,
     ui: UiState,
+    nav: crate::page::Nav,
     selected: HashSet<Id>,
     /// 指针位置（物理像素）；None 是不在窗口里。
     pointer: Option<[f32; 2]>,
@@ -87,7 +87,7 @@ impl<'a> Win<'a> {
     fn new(theme: &'a Theme, engine: &'a Engine, cull: &'a Arc<Cull>, pane: ChatPane, (w, h, dpr): (u32, u32, f64)) -> Self {
         let mut stage = Stage::new(Board::new(cull.spaces.config).background(), stage::start_view(theme, &cull.snap, dpr, [w as f64, h as f64]));
         stage.install(cull.clone());
-        Win { theme, engine, cull, stage, bar: Bar::default(), search: Search::default(), spot: Spotlight::default(), tree: TreeView::default(), crumbs: Crumbs::default(), pane, ui: UiState::default(), selected: HashSet::new(), pointer: None, now: 0.0 }
+        Win { theme, engine, cull, stage, bar: Bar::default(), search: Search::default(), spot: Spotlight::default(), tree: TreeView::default(), crumbs: Crumbs::default(), pane, ui: UiState::default(), nav: crate::page::Nav::new(), selected: HashSet::new(), pointer: None, now: 0.0 }
     }
 
     fn side(&self) -> f64 {
@@ -107,11 +107,11 @@ impl<'a> Win<'a> {
         let ui = kb_scene::Ui { selected: &self.selected, focus: spotlight::arranged(&self.spot, &self.tree, here), ..plain(None) };
         let frame = self.stage.draw(snap, theme, &ui, self.tree.view(here).map(|f| &f.at), self.now);
         let input = Input { pointer: self.pointer, ..Input::default() };
-        let pass = Pass { theme, input: &input, dpr: self.stage.view.dpr as f32, now: self.now, reduced: false };
+        let win = [self.stage.view.size[0] as f32, self.stage.view.size[1] as f32];
+        let pass = Pass { theme, input: &input, dpr: self.stage.view.dpr as f32, now: self.now, reduced: false, win };
         let tools = Tools { search: &self.search, spot: &self.spot, tree_on: self.tree.on, can_focus: self.selected.len() == 1 };
-        let rows = page::rows();
         let (pane, bar, crumbs, view, path) = (&mut self.pane, &mut self.bar, &mut self.crumbs, &self.stage.view, self.stage.camera.path());
-        let (_, mut out) = layers::run(&pass, &mut self.ui, |ui| layers::panels(ui, theme, &rows, 0, pane, bar, &tools, crumbs, snap, view, path, &[]));
+        let (_, mut out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, path, &[]));
         // 要预览的历史版本：窗口里发给命令线程，这里当场向命令层取（白板预览、组件卡）。
         for (region, rev) in self.pane.previews.take_wanted() {
             self.pane.previews.loaded(region, rev, crate::ops::canvas_at(self.engine, region, rev));

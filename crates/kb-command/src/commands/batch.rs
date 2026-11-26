@@ -80,7 +80,7 @@ impl Command for Batch {
     }
 
     fn schema(&self) -> Value {
-        obj("把多个命令合成一次操作，要么全成要么全不成；按顺序执行，后面的步骤看得到前面新建的卡。args 里写 \"$N\" 表示第 N 步（从 0 起）结果里的 id。", &[("commands", array("步骤列表，每步 { name, args }", obj("一步", &[("name", string("命令名")), ("args", json!({ "type": "object", "description": "该命令的参数" }))], &["name"])))], &["commands"])
+        obj("把多个命令合成一次操作，要么全成要么全不成；按顺序执行，后面的步骤看得到前面新建的卡。args 里写 \"$N\" 表示第 N 步（从 0 起）结果里的 id。", &[("commands", array("步骤列表，每步 { name, args }", obj("一步", &[("name", string("命令名")), ("args", json!({ "type": "object", "description": "该命令的参数", crate::schema::ARGS_MARK: true }))], &["name"])))], &["commands"])
     }
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {

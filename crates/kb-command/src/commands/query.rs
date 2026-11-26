@@ -44,7 +44,7 @@ impl Command for Query {
             "按 frontmatter 属性筛选、排序、分组一组卡，返回卡（带属性）、列（属性名和类型）、分组。view 取存好的查询（如 today：到期不晚于今天且没做完），其余参数加在它上面。",
             &[
                 ("view", string("存好的查询名，如 today")),
-                ("within", string("只看这张枢纽卡的成员（id 或标题）；不写就是所有卡")),
+                ("within", id("只看这张枢纽卡的成员（id 或标题）；不写就是所有卡")),
                 ("filter", array("条件，都满足才留下", cond)),
                 ("sort", array("排序，依次比较；缺属性的排最后", order)),
                 ("group", string("按这个属性分组（看板的列）")),

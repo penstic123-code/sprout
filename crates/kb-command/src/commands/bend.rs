@@ -25,7 +25,7 @@ impl Command for Bend {
     fn schema(&self) -> Value {
         obj(
             "让一条关系的线弯过一点，或回到自动走线。点按两头卡片中心连成的弦记：[沿弦比例, 离弦比例]，[0.5, 0.2] 是从中点往弦的一侧偏出弦长的五分之一。",
-            &[("from", string("起点卡片 id 或标题")), ("to", string("终点卡片 id 或标题")), ("type", string("语义关系的类型，如 supports")), ("at", pair(&format!("[沿弦, 离弦]，每项绝对值不超过 {}；不写就是回到自动走线", kb_domain::bend::REACH)))],
+            &[("from", id("起点卡片 id 或标题")), ("to", id("终点卡片 id 或标题")), ("type", string("语义关系的类型，如 supports")), ("at", pair(&format!("[沿弦, 离弦]，每项绝对值不超过 {}；不写就是回到自动走线", kb_domain::bend::REACH)))],
             &["from", "to", "type"],
         )
     }

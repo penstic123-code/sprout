@@ -19,7 +19,7 @@ impl Command for Erase {
     }
 
     fn schema(&self) -> Value {
-        obj("抹掉白板上的几条笔迹。", &[("strokes", array("笔迹 id", json!({ "type": "string", "description": "笔迹 id" })))], &["strokes"])
+        obj("抹掉白板上的几条笔迹。", &[("strokes", ids("笔迹 id"))], &["strokes"])
     }
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {

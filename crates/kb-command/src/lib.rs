@@ -22,6 +22,7 @@ use serde_json::{json, Value};
 
 pub use command::{Command, Cx, Plan, Traits};
 pub use commands::TOPIC_KIND;
+pub use schema::id as id_param;
 pub use settings::Settings;
 pub use model_text::{compact, decode, render, shorten, shorten_lines, tool_call, OutputSettings, ShortIds, ToolOut};
 pub use summary::{board_summary, canvas_summary, summary_delta};
@@ -98,6 +99,11 @@ impl Engine {
 
     pub fn store(&self) -> &dyn Store {
         &*self.store
+    }
+
+    /// 一个命令的参数格式（decode 按它把 `#n` 换回长 id）。
+    pub fn schema(&self, name: &str) -> Result<Value, Error> {
+        Ok(commands::find(name).ok_or_else(|| Error::Unknown(name.into()))?.schema())
     }
 
     /// 所有命令的名字和参数格式。

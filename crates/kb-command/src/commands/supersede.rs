@@ -21,7 +21,7 @@ impl Command for Supersede {
     }
 
     fn schema(&self) -> Value {
-        obj("新卡和旧卡矛盾或明显取代了旧卡时，把旧卡标成 superseded（不删，白板上淡化，可撤销）。", &[("old", string("被取代的旧卡 id 或标题")), ("new", string("取代它的新卡 id 或标题"))], &["old", "new"])
+        obj("新卡和旧卡矛盾或明显取代了旧卡时，把旧卡标成 superseded（不删，白板上淡化，可撤销）。", &[("old", id("被取代的旧卡 id 或标题")), ("new", id("取代它的新卡 id 或标题"))], &["old", "new"])
     }
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {

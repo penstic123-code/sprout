@@ -23,7 +23,7 @@ impl Command for ReadCanvas {
     }
 
     fn schema(&self) -> Value {
-        obj("读一块白板在某个历史版本时的样子（区域、卡片的标题和正文、位置、关系）。只读。", &[("canvas_id", string("区域 id")), ("rev", integer("版本号"))], &["canvas_id", "rev"])
+        obj("读一块白板在某个历史版本时的样子（区域、卡片的标题和正文、位置、关系）。只读。", &[("canvas_id", id("区域 id")), ("rev", integer("版本号"))], &["canvas_id", "rev"])
     }
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {

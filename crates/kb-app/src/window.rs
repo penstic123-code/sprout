@@ -25,7 +25,7 @@ use winit::{
 use crate::{
     egui_layer::Egui,
     ops::{Ops, Reply, Request},
-    page::{self, Cx, Event, Outbox, Page},
+    page::{self, Cx, Event, Nav, Opens, Outbox, Page},
     stage::{self, Stage},
     surface::Surface,
     themes::Files,
@@ -57,7 +57,7 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
         kb_theme::load(&[]).expect("内置主题")
     });
     let folder = engine.as_ref().map(|(_, f)| f.clone());
-    let (rows, pages) = (page::rows(), page::pages(notice));
+    let pages = page::pages(notice);
     // 白板的 `[space]` 设置：和命令层同一份，打开时读一次（改了要重开，design/space-build.md「框的几何」）。
     let space = engine.as_ref().map_or_else(crate::vault::default_space, |(e, _)| crate::vault::space(e.settings()));
     let ops = engine.map(|(e, folder)| {
@@ -74,7 +74,7 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
         )
     });
     let close_at = close_after.map(|s| Instant::now() + Duration::from_secs_f64(s));
-    let mut app = App { feed, snap, folder, files, theme, space, proxy, close_at, out: Outbox { ops, pending: 0 }, live: None, rows, pages, page: 0 };
+    let mut app = App { feed, snap, folder, files, theme, space, proxy, close_at, out: Outbox { ops, pending: 0 }, live: None, nav: Nav::new(), pages, page: 0 };
     // 打开时读最近的会话、准备 AI（命令线程上做）。
     app.out.send(Request::Open(None));
     el.run_app(&mut app).expect("运行失败");
@@ -95,8 +95,8 @@ struct App {
     close_at: Option<Instant>,
     out: Outbox,
     live: Option<Live>,
-    /// 页面表（page.rs）：导航栏的行、页面列表、当前页面在列表里的下标。
-    rows: Vec<page::Row>,
+    /// 页面表（page.rs）：导航栏、页面列表、当前页面在列表里的下标（`nav.page` 同步）。
+    nav: Nav,
     pages: Vec<Box<dyn Page>>,
     page: usize,
 }
@@ -228,9 +228,10 @@ impl ApplicationHandler<Changed> for App {
 impl App {
     /// 借出页面要的共用部分，交给当前页面一个事件；返回页面要不要再画一帧。
     fn to_page(&mut self, e: Event) -> bool {
-        let mut cx = Cx { snap: &self.snap, theme: &self.theme, space: self.space, out: &mut self.out, live: self.live.as_mut(), rows: &self.rows, page: self.page, go: None };
+        let mut cx = Cx { snap: &self.snap, theme: &self.theme, space: self.space, out: &mut self.out, live: self.live.as_mut(), nav: &mut self.nav, open: None };
         let redraw = self.pages[self.page].event(&mut cx, e);
-        self.page = cx.go.unwrap_or(self.page);
+        let open = cx.open;
+        self.route(open);
         redraw
     }
 
@@ -250,8 +251,18 @@ impl App {
         if page.wants_board() {
             l.stage.take_built();
         }
-        let mut cx = Cx { snap: &self.snap, theme: &self.theme, space: self.space, out: &mut self.out, live: Some(l), rows: &self.rows, page: self.page, go: None };
+        let mut cx = Cx { snap: &self.snap, theme: &self.theme, space: self.space, out: &mut self.out, live: Some(l), nav: &mut self.nav, open: None };
         page.frame(&mut cx);
-        self.page = cx.go.unwrap_or(self.page);
+        let open = cx.open;
+        self.route(open);
+    }
+
+    /// 页面报上来的"打开什么"：另一个页面由外壳切，页面里的东西交给当前页面。
+    fn route(&mut self, open: Option<Opens>) {
+        match open {
+            Some(Opens::Page(i)) => (self.page, self.nav.page) = (i, i),
+            Some(what) => self.pages[self.page].open(what),
+            None => {}
+        }
     }
 }
