@@ -230,7 +230,7 @@ $rules += @{ Id = 'R28'; Level = '黄'; Find = {
 
 # R29 黄（查：kb-app 里 `.request_focus()` 出现在 egui_layer.rs、page_keys.rs 以外；防：单行框的焦点和键规则又各抄一份。
 # 单行框一律走 egui_layer 的 focus_once / grab / ending。审查 2026-11-26-topdown2-B B10）。
-$rules += @{ Id = 'R29'; Level = '黄'; Find = {
+$rules += @{ Id = 'R29'; Level = '红'; Find = {
     Grep '\.request_focus\(\)' { param($p) $p -like 'crates/kb-app/src/*' -and $p -notmatch '/(egui_layer|page_keys)\.rs$' }
 } }
 
