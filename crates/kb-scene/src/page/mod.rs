@@ -135,8 +135,7 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
     if s.mode == Mode::Half {
         face.shadow2 = theme.ui.page.half_shadow;
     }
-    let g = &theme.global;
-    let mut p = Painter { out, k: d, dpr: d, corner_min: theme.lod.corner * d, pencil: &theme.pencil, seed: doc.seed, opacity: 1.0, anchor: [s.rect[0], s.rect[1]], font: &g.font, font_mono: &g.font_mono, doodles: &theme.doodle, dry: false };
+    let mut p = Painter::new(out, theme, d, d, doc.seed, 1.0, [s.rect[0], s.rect[1]]);
     sheet::paint(&mut p, s.rect, &face, face.fill);
     let radius = sheet::radius(&face, d, s.rect);
     p.out.push(Prim::Clip { rect: s.rect, radius, corner: sheet::corner(face.corner, radius, s.rect, p.corner_min) });
@@ -190,14 +189,14 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
         y += place(&mut p, vis, y, |p, y| relations::paint(p, &col, &doc.relations, y, &mut links));
     }
     if s.mode == Mode::Full {
-        fade(p.out, s.rect, r, d, face.fill.0);
+        edge_fade(p.out, s.rect, r, d, face.fill.0);
     }
     p.out.push(Prim::Unclip);
     Drawn { height: y - top + pad_bottom * d, links, slots }
 }
 
 /// 纸底的淡出带：离纸底 fade[0] 到 fade[1] 从透明渐到纸色，再往下整块纸色盖住正文（纸是实色，盖一层纸色就是正文淡没）。
-fn fade(out: &mut Vec<Prim>, rect: Rect, r: &PageRule, d: f32, face: Color) {
+fn edge_fade(out: &mut Vec<Prim>, rect: Rect, r: &PageRule, d: f32, face: Color) {
     let [from, to] = [rect[3] - r.fade[0] * d, rect[3] - r.fade[1] * d];
     let clear = [face[0], face[1], face[2], 0.0];
     let ring = vec![[rect[0], from], [rect[2], from], [rect[2], to], [rect[0], to]];
@@ -270,32 +269,21 @@ pub(crate) fn text(p: &mut Painter, s: &str, ts: &TextStyle, x: f32, y: f32, w: 
     p.text(s, ts, x, y, w, Align::Start, f32::INFINITY)
 }
 
-/// 一行字的高（屏幕像素）。
-pub(crate) fn line_h(ts: &TextStyle, d: f32) -> f32 {
-    ts.size * ts.line_height * d
-}
-
-/// 颜色乘上整体透明度（纸上内容淡入）。
-pub(crate) fn faded(c: Rgba, o: f32) -> Color {
-    let [r, g, b, a] = c.0;
-    [r, g, b, a * o]
-}
-
 pub(crate) fn fill(p: &mut Painter, rect: Rect, radius: f32, c: Rgba) {
     if !p.dry {
-        p.out.push(Prim::Fill { rect, radius, corner: 1.0, color: faded(c, p.opacity) });
+        p.out.push(Prim::Fill { rect, radius, corner: 1.0, color: c.alpha(p.opacity) });
     }
 }
 
 /// 一圈几何线框（干净的纸边、方框，走 Pen::border 那一处）。
 pub(crate) fn frame(p: &mut Painter, rect: Rect, c: Rgba, width: f32) {
     if !p.dry {
-        Pen { pencil: p.pencil, color: faded(c, p.opacity), width, dpr: p.dpr, seed: p.seed }.border(p.out, rect, 0.0, p.k, false, [0.0, 0.0]);
+        Pen { pencil: p.pencil, color: c.alpha(p.opacity), width, dpr: p.dpr, seed: p.seed }.border(p.out, rect, 0.0, p.k, false, [0.0, 0.0]);
     }
 }
 
 pub(crate) fn line(p: &mut Painter, points: Vec<Point>, c: Rgba, width: f32) {
     if !p.dry {
-        p.out.push(Prim::Line { points, color: faded(c, p.opacity), width });
+        p.out.push(Prim::Line { points, color: c.alpha(p.opacity), width });
     }
 }

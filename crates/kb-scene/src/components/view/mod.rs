@@ -89,9 +89,8 @@ pub(crate) fn readable(st: &NodeStyle, cx: &BuildCx) -> bool {
 
 pub fn painter<'a>(out: &'a mut Vec<Prim>, cx: &'a BuildCx, st: &NodeStyle) -> Painter<'a> {
     let r = cx.rect;
-    let g = &cx.theme.global;
     let anchor = [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0];
-    Painter { out, k: cx.k, dpr: cx.dpr, corner_min: cx.theme.lod.corner * cx.dpr, pencil: &cx.theme.pencil, seed: cx.seed, opacity: st.opacity, anchor, font: &g.font, font_mono: &g.font_mono, doodles: &cx.theme.doodle, dry: false }
+    Painter::new(out, cx.theme, cx.k, cx.dpr, cx.seed, st.opacity, anchor)
 }
 
 /// 一张纸加标题一行：视图和表格组件的外框，只有这一份。

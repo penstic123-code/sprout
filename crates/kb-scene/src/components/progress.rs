@@ -7,7 +7,7 @@ use kb_theme::Theme;
 
 use crate::{
     components::{BuildCx, Component},
-    draw::{Align, Prim},
+    draw::{Align, Prim, centre},
     measure,
     painter::Painter,
     path,
@@ -29,9 +29,8 @@ impl Component for ProgressCard {
         let Ok(p) = serde_json::from_str::<Progress>(data) else { return };
         let st = cx.theme.component_style(progress::KIND, p.state.key());
         let (r, k) = (cx.rect, cx.k);
-        let center = [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0];
-        let g = &cx.theme.global;
-        let mut pt = Painter { out, k, dpr: cx.dpr, corner_min: cx.theme.lod.corner * cx.dpr, pencil: &cx.theme.pencil, seed: cx.seed, opacity: st.opacity, anchor: center, font: &g.font, font_mono: &g.font_mono, doodles: &cx.theme.doodle, dry: false };
+        let center = centre(r);
+        let mut pt = Painter::new(out, cx.theme, k, cx.dpr, cx.seed, st.opacity, center);
         let card = path::rect(r, st.radius * k);
         pt.fill(&card, st.fill, st.fill_mode);
         pt.line(&card, st.stroke.color, st.stroke.width * cx.dpr, st.stroke.dash.0, 0);

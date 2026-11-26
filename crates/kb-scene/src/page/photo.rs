@@ -2,7 +2,7 @@
 //! 裁成圆角（sheet::photo），竖图按高不超过窗口高 × max_h 收窄、居中。照片下一行小字是说明（Markdown 的 alt）。
 //! 图位先铺纸的桌面色 fill2：图在后台解码（kb-render images.rs），解好之前、文件不在时就是这一块；比例在 doc.rs 按文件头先定，解好时版面不跳。
 
-use super::{Col, doc::Photo, faded, text};
+use super::{Col, doc::Photo, text};
 use crate::{draw::Prim, painter::Painter, sheet};
 
 /// 从 y 起放一张照片，返回高度（含说明）。
@@ -21,7 +21,7 @@ pub fn paint(p: &mut Painter, c: &Col, ph: &Photo, alt: &str, y: f32) -> f32 {
     // 图位的底和照片同一个角形（纸的 corner）。
     let shape = [r, sheet::corner(c.paper.corner, r, rect, p.corner_min)];
     if !p.dry {
-        p.out.push(Prim::Fill { rect, radius: r, corner: shape[1], color: faded(c.paper.fill2, p.opacity) });
+        p.out.push(Prim::Fill { rect, radius: r, corner: shape[1], color: c.paper.fill2.alpha(p.opacity) });
     }
     if let Some(src) = ph.src.as_ref().filter(|_| !p.dry) {
         sheet::photo(p.out, rect, shape, src, p.opacity);

@@ -21,7 +21,7 @@ use crate::{
     budget::{self, Candidate},
     components::{self, BuildCx, Hit},
     cull::{Cull, Job, Key},
-    draw::{DrawList, Point, Prim, Rect, centre},
+    draw::{DrawList, Point, Prim, Rect, centre, contains, overlaps},
     edge::{self, End},
     edge_hit::{self, EdgeLine},
     cover,
@@ -34,7 +34,6 @@ use crate::{
     painter::Painter,
     paper,
     proposal, route,
-    sheet,
     space::{Config, Open, Shown, style_of},
     walk::{self, Pick, Walk},
     tree_lines,
@@ -221,7 +220,7 @@ impl Board {
     /// 屏幕点落在最上面那张卡的页脚"⋯"上：那张卡的实例 id。
     pub fn more_at(&self, p: Point) -> Option<Id> {
         let top = self.index.top(p)?;
-        self.mores.iter().find(|(id, r)| *id == top && hit::inside(p, r)).map(|(id, _)| *id)
+        self.mores.iter().find(|(id, r)| *id == top && contains(*r, p)).map(|(id, _)| *id)
     }
 
     /// 上一帧的命中表（区域名、框选、对齐吸附用，hit.rs）。
@@ -546,7 +545,7 @@ impl Board {
             if let Some(space) = item.frame {
                 let node = &snap.nodes[&item.node];
                 let rect = to_rect(p.at, item.size.map(|v| v * p.k));
-                if !overlaps(rect, screen) {
+                if !overlaps(rect, screen, 0.0) {
                     continue;
                 }
                 let paper = &sp.papers[item.paper as usize];
@@ -574,7 +573,7 @@ impl Board {
                 let paper = &sp.papers[item.paper as usize];
                 let rect = to_rect(p.at, inst.size.unwrap_or(paper.size.map(|v| (v * paper.scale) as f64)).map(|v| v * p.k));
                 // 底色全透明就是没有纸（自由文字 bare，同 sheet::paint）：远看整个不画、不占命中。
-                if paper.fill.0[3] <= 0.0 || !overlaps(rect, screen) {
+                if paper.fill.0[3] <= 0.0 || !overlaps(rect, screen, 0.0) {
                     continue;
                 }
                 if !faded {
@@ -584,7 +583,7 @@ impl Board {
                 // 短边屏上不到 [lod] flat（逻辑像素）：只剩一块平涂的直角面。影、棱、圆角（不到一像素）、字、图在这么小时分辨不出，
                 // 一屏几千张时却是开销的大头；这里不查节点、不查皮肤，一张卡一个填充，渲染器再把连着的同色直角填充并成一条路径（restyle-v3.md 2.11）。
                 if (rect[2] - rect[0]).min(rect[3] - rect[1]) < theme.lod.flat * dpr {
-                    items.push(Prim::Fill { rect, radius: 0.0, corner: 1.0, color: sheet::fade(paper.fill, p.alpha * fade) });
+                    items.push(Prim::Fill { rect, radius: 0.0, corner: 1.0, color: paper.fill.alpha(p.alpha * fade) });
                     continue;
                 }
                 let node = &snap.nodes[&item.node];
@@ -593,26 +592,13 @@ impl Board {
                 let image = content.image_src.as_ref().filter(|_| looks.get(theme, Lod::Label, basis, inst, node, [false, false, faded]).1.far_image);
                 // 没有标题的卡（引文）写正文第一行：中间档不留空白的纸（样张同）。
                 let title = (far == Far::Middle).then(|| if content.title.is_empty() { content.body.lines().next().unwrap_or("") } else { content.title.as_str() });
-                let mut pen = Painter {
-                    out: &mut items,
-                    k: unit_of(p.k),
-                    dpr,
-                    pencil: &theme.pencil,
-                    seed: inst.id.seed(),
-                    opacity: p.alpha * fade,
-                    anchor: centre(rect),
-                    font: &theme.global.font,
-                    font_mono: &theme.global.font_mono,
-                    doodles: &theme.doodle,
-                    corner_min: theme.lod.corner * dpr,
-                    dry: false,
-                };
+                let mut pen = Painter::new(&mut items, theme, unit_of(p.k), dpr, inst.id.seed(), p.alpha * fade, centre(rect));
                 glance::paint(&mut pen, rect, paper, image, title, &theme.lod);
                 continue;
             }
             // 屏外的先不查样式（按卡的尺寸留一圈边）。
             let half = [item.size[0].max(sp.papers[item.paper as usize].size[0] as f64), item.size[1].max(sp.papers[item.paper as usize].size[1] as f64)];
-            if !overlaps(to_rect(p.at, [half[0] * p.k + 2.0 * pad, half[1] * p.k + 2.0 * pad]), screen) {
+            if !overlaps(to_rect(p.at, [half[0] * p.k + 2.0 * pad, half[1] * p.k + 2.0 * pad]), screen, 0.0) {
                 continue;
             }
             let node = &snap.nodes[&item.node];
@@ -643,17 +629,12 @@ impl Board {
                 content: &basis.contents[&node.id],
                 kind_name: theme.kind_name(&node.kind),
                 sound: ui.sound.of(&basis.contents[&node.id]),
-                wave: &theme.wave,
-                font: &theme.global.font,
-                font_mono: &theme.global.font_mono,
-                pencil: &theme.pencil,
-                doodles: &theme.doodle,
-                corner_min: theme.lod.corner * dpr,
+                theme,
                 seed: inst.id.seed(),
                 editing: ui.editing == Some(inst.id),
             };
             // 按目标样式落在屏外的不过渡、不画（kb-motion 在 sweep 时丢掉它，回到画面直接是目标值）。
-            if !overlaps(nv.rect(), screen) {
+            if !overlaps(nv.rect(), screen, 0.0) {
                 continue;
             }
             let cause = if lod_changed {
@@ -694,7 +675,7 @@ impl Board {
             let [w, h] = c.size.map(|v| v * k / 2.0);
             let at = view.to_screen(pos).map(|v| v as f32);
             let rect = [at[0] - w, at[1] - h, at[0] + w, at[1] + h];
-            if overlaps(rect, screen) {
+            if overlaps(rect, screen, 0.0) {
                 let feed = ui.views.and_then(|f| f.get(&c.id)).map(|f| &**f);
                 let cx = BuildCx { theme, rect, k, dpr, seed: c.id.seed(), id: c.id, feed, lift: ui.lift, grip: false, leave: &[] };
                 kind.build(&comp.data, &cx, &mut items);
@@ -818,7 +799,7 @@ impl Board {
             let RelationKind::Semantic(_) = &rel.kind else { continue };
             let mut line = EdgeLine { rel: *r, path: pts, ends: [a.at, b.at], through, handle: through, bent: bend.is_some() };
             let fade = a.opacity.min(b.opacity);
-            let desk = theme.global.background.0;
+            let desk = theme.global.background;
             let note = if ui.note_edit.is_some_and(|k| k.is(rel)) {
                 edge::note(&mut lines, None, line.mid(), &theme.edge, desk, fade, zf, dpr)
             } else {
@@ -833,8 +814,7 @@ impl Board {
             let near = ui.cursor.is_some_and(|c| (c[0] - h[0]).hypot(c[1] - h[1]) <= theme.edge.handle_hit * dpr);
             if level == Lod::Card && rel.status != RelationStatus::Suggested && (near || dragging.is_some()) {
                 let k = theme.edge.handle_radius * dpr;
-                let [cr, cg, cb, ca] = theme.edge.handle_color.0;
-                top.push(Prim::Fill { rect: [h[0] - k, h[1] - k, h[0] + k, h[1] + k], radius: k, corner: 1.0, color: [cr, cg, cb, ca * fade] });
+                top.push(Prim::Fill { rect: [h[0] - k, h[1] - k, h[0] + k, h[1] + k], radius: k, corner: 1.0, color: theme.edge.handle_color.alpha(fade) });
             }
             edge_lines.push(line);
         }
@@ -909,6 +889,3 @@ fn same_paper(t: &mut NodeStyle, card: &NodeStyle) {
     (t.stroke, t.peek, t.hl.tab, t.hl.tab_x, t.hl.color) = (card.stroke, card.peek, card.hl.tab, card.hl.tab_x, card.hl.color);
 }
 
-fn overlaps(a: Rect, b: Rect) -> bool {
-    a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1]
-}

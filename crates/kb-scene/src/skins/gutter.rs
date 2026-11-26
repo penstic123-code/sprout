@@ -36,7 +36,7 @@ impl Decoration for Gutter {
         if !shown(&s.body) {
             return;
         }
-        let lh = s.body.size * s.body.line_height * b.k;
+        let lh = s.body.line(b.k);
         let ts = TextStyle { line_height: s.body.size * s.body.line_height / s.tag.size, ..s.tag };
         let mut y = y0 + b.r * 0.29 + b.pad;
         let mut i = 1;

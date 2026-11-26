@@ -29,12 +29,8 @@ struct Room {
     h: f32,
 }
 
-fn line_h(p: &Painter, ts: &TextStyle) -> f32 {
-    ts.size * ts.line_height * p.k
-}
-
 fn fit(p: &Painter, ts: &TextStyle, h: f32) -> f32 {
-    ts.max_lines.round().min(((h + 0.5) / line_h(p, ts)).floor())
+    ts.max_lines.round().min(((h + 0.5) / ts.line(p.k)).floor())
 }
 
 fn text(p: &mut Painter, s: &str, ts: &TextStyle, b: Room, al: Align) -> f32 {
@@ -87,7 +83,7 @@ fn title(p: &mut Painter, s: &NodeStyle, c: &Content, b: Room, al: Align) -> f32
 /// 标题装饰压在字下面，一行一条（荧光笔像 CSS 的 box-decoration-break: clone）：荧光笔从行框的 band[0] 到 band[1]、
 /// 左右各伸出 pad；下划线在行框的 band[0] 处、宽 line。
 fn heading(p: &mut Painter, h: &HeadingStyle, ts: &TextStyle, lines: &[String], b: Room, al: Align) {
-    let (k, lh) = (p.k, line_h(p, ts));
+    let (k, lh) = (p.k, ts.line(p.k));
     for (i, l) in lines.iter().enumerate() {
         let w = (measure::width(l, ts.size, ts.tracking) * k).min(b.w);
         let x = if al == Align::Center { b.x - w / 2.0 } else { b.x };
@@ -135,7 +131,7 @@ fn items(p: &mut Painter, s: &NodeStyle, c: &Content, mut b: Room, al: Align) ->
     if al == Align::Center {
         b.x -= b.w / 2.0;
     }
-    let lh = line_h(p, &s.body);
+    let lh = s.body.line(p.k);
     let n = (c.items.len() as f32).min(fit(p, &s.body, b.h)).max(0.0) as usize;
     let k = p.k;
     let (bx, sw) = (s.minor.size * k, s.strike.width * k);
@@ -307,7 +303,7 @@ pub fn more_rect(s: &NodeStyle, skin: &Skin, c: &Content, paper: Rect, claimed: 
 /// 页脚里的一样，左边在 x、竖直居中在 mid；字最多写到 x + room（量宽是估的，给它的是到边为止的地方，不是量出来的宽，免得自己被省略号截掉）。
 fn foot_item(p: &mut Painter, s: &NodeStyle, c: &Content, part: FootPart, x: f32, mid: f32, room: f32) {
     let (k, ts) = (p.k, &s.tag);
-    let (icon, lh) = (s.foot.icon * k, line_h(p, ts));
+    let (icon, lh) = (s.foot.icon * k, ts.line(p.k));
     let glyph = |p: &mut Painter, name: &str, at: f32| {
         if let Some(d) = p.doodles.get(name) {
             let ink = p.fade(text_color(ts));
@@ -343,7 +339,7 @@ pub fn layout(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, paper: R
     let w = area[2] - area[0] - pad * 2.0;
     let x = if al == Align::Center { (area[0] + area[2]) / 2.0 } else { area[0] + pad };
     // 上下留白不超过"一行标题正好居中"所需，标签那么矮的形状里标题也放得下。
-    let pv = pad.min(((area[3] - area[1] - line_h(p, &s.title)) / 2.0).max(0.0));
+    let pv = pad.min(((area[3] - area[1] - s.title.line(p.k)) / 2.0).max(0.0));
     let mut bottom = area[3] - pv;
     let footed = footed(s, skin, c, claimed);
     if footed {

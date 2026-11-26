@@ -203,6 +203,19 @@ $rules += @{ Id = 'R24'; Level = '红'; Find = {
     Grep '"main"|kind: "note"' { param($p) $p -like 'crates/kb-command/*' }
 } }
 
+# R25 红·基线（查：`Painter {` 出现在 kb-scene painter.rs 以外；防：画笔又被手抄字段构造，加一个字段要改多处。只许 Painter::new。
+# 老账：components/view/mod.rs（chipview / viewfix 包改完删）。
+$rules += @{ Id = 'R25'; Level = '红'; Baseline = $true; Find = {
+    Grep '\bPainter \{' { param($p) $p -ne 'crates/kb-scene/src/painter.rs' }
+} }
+
+# R26 红·基线（查：`fn fade` / `fn line_h` / `fn overlaps` 在同一个 crate 里定义了不止一次；防："颜色乘透明度"、"一行多高"、"矩形相交"各写一份。
+# 它们的唯一一份是 Rgba::alpha、TextStyle::line（kb-theme）和 draw::overlaps（kb-scene），crate 里不该再有同名的函数。老账：components/view/ 的 line_h 两处）。
+$rules += @{ Id = 'R26'; Level = '红'; Baseline = $true; Find = {
+    $all = @(Grep '\bfn (fade|line_h|overlaps)\b' { param($p) $true })
+    $all | Group-Object { ($_.Path -split '/')[1] + ' ' + ($_.Text -replace '^\d+:\s*(pub(\([a-z]+\))?\s+)?fn (\w+).*$', '$3') } | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Group }
+} }
+
 # ---- 运行 ----
 if (Test-Path $baselineFile) { $base = [IO.File]::ReadAllLines($baselineFile, $utf8) | Where-Object { $_ } } else { $base = @() }
 $fail = 0; $freeze = @()

@@ -9,7 +9,7 @@ use kb_scene::{
 };
 use kb_theme::NodeStyle;
 
-use crate::{Event, Flags, Id, geom, paint::fade, ui::Ui};
+use crate::{Event, Flags, Id, geom, ui::Ui};
 
 impl Ui<'_> {
     /// text_scale：字号相对部件字号的倍数（"字号"那组选项用，其余传 1）。
@@ -23,28 +23,28 @@ impl Ui<'_> {
         let inner_radius = (radius - s.padding * d).max(0.0);
         // 底色透明（卡面"无色"的那几种）就不盖，露出胶囊自己的底。
         if look.fill.0[3] > 0.0 {
-            self.sink().push(Prim::Fill { rect: inner, radius: inner_radius, corner: 1.0, color: fade(look.fill.0, op) });
+            self.sink().push(Prim::Fill { rect: inner, radius: inner_radius, corner: 1.0, color: look.fill.alpha(op) });
         }
-        pencil::ring(self.sink(), inner, inner_radius, 1.0, fade(look.stroke.color.0, op), look.stroke.width * d);
+        pencil::ring(self.sink(), inner, inner_radius, 1.0, look.stroke.color.alpha(op), look.stroke.width * d);
         let mut t = s.title;
         t.size *= text_scale;
         t.color = look.title.color;
         // 标题装饰按字的位置画（行框 = 字号 × 行高，band 是行框里的上下位置）。
-        let line = t.size * t.line_height * d;
+        let line = t.line(d);
         let mid = geom::center(inner);
         let (w, top) = (label.chars().count() as f32 * t.size * em * d, mid[1] - line / 2.0);
         let hl = &look.hl;
         let x0 = mid[0] - w / 2.0;
         if hl.mark.0[3] > 0.0 {
-            self.sink().push(Prim::Fill { rect: [x0 - hl.pad * d, top + line * hl.band[0], x0 + w + hl.pad * d, top + line * hl.band[1]], radius: 0.0, corner: 1.0, color: fade(hl.mark.0, op) });
+            self.sink().push(Prim::Fill { rect: [x0 - hl.pad * d, top + line * hl.band[0], x0 + w + hl.pad * d, top + line * hl.band[1]], radius: 0.0, corner: 1.0, color: hl.mark.alpha(op) });
         }
         if hl.line > 0.0 {
             let y = top + line * hl.band[0];
-            self.sink().push(Prim::Fill { rect: [x0, y, x0 + w, y + hl.line * d], radius: 0.0, corner: 1.0, color: fade(hl.color.0, op) });
+            self.sink().push(Prim::Fill { rect: [x0, y, x0 + w, y + hl.line * d], radius: 0.0, corner: 1.0, color: hl.color.alpha(op) });
         }
         if hl.tab[0] > 0.0 && hl.tab[1] > 0.0 {
             let (tw, th) = (hl.tab[0] * d * tab_k, hl.tab[1] * d * tab_k);
-            self.sink().push(Prim::Fill { rect: [inner[0] + hl.tab_x * d * tab_k, inner[1] - th / 2.0, inner[0] + hl.tab_x * d * tab_k + tw, inner[1] + th / 2.0], radius: th / 2.0, corner: 1.0, color: fade(hl.color.0, op) });
+            self.sink().push(Prim::Fill { rect: [inner[0] + hl.tab_x * d * tab_k, inner[1] - th / 2.0, inner[0] + hl.tab_x * d * tab_k + tw, inner[1] + th / 2.0], radius: th / 2.0, corner: 1.0, color: hl.color.alpha(op) });
         }
         self.draw_text(inner, 0.0, label, &t, op, Align::Center);
         if r.clicked {

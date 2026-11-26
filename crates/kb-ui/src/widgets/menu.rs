@@ -4,7 +4,7 @@
 
 use kb_scene::draw::{Align, Rect};
 
-use crate::{Event, Flags, Icon, Id, Key, Layer, geom, hits::EVERYWHERE, paint::fade, ui::Ui};
+use crate::{Event, Flags, Icon, Id, Key, Layer, geom, hits::EVERYWHERE, ui::Ui};
 
 impl Ui<'_> {
     pub fn menu(&mut self, id: Id, rect: Rect, items: &[&str], current: Option<usize>, disabled: bool) {
@@ -14,7 +14,7 @@ impl Ui<'_> {
         self.draw_text(drawn, pad, label, &s.title, s.opacity, Align::Start);
         let side = self.size("icon")[0];
         let chevron = [drawn[2] - pad - side, drawn[1], drawn[2] - pad, drawn[3]];
-        self.draw_icon(Icon::ChevronDown, chevron, fade(s.title.color.0, s.title.opacity * s.opacity));
+        self.draw_icon(Icon::ChevronDown, chevron, s.title.color.alpha(s.title.opacity * s.opacity));
         if r.clicked {
             self.st.open = if self.st.open == Some(id) { None } else { Some(id) };
         }
@@ -44,7 +44,7 @@ impl Ui<'_> {
                 // 当前项右边一个勾（和触发器的下拉箭头同一列）。
                 if flags.selected {
                     let side = ui.size("icon")[0];
-                    ui.draw_icon(Icon::Check, [rd[2] - pad - side, rd[1], rd[2] - pad, rd[3]], fade(rs.title.color.0, rs.title.opacity * rs.opacity));
+                    ui.draw_icon(Icon::Check, [rd[2] - pad - side, rd[1], rd[2] - pad, rd[3]], rs.title.color.alpha(rs.title.opacity * rs.opacity));
                 }
                 if rr.clicked {
                     ui.emit(Event::Picked(id, i));

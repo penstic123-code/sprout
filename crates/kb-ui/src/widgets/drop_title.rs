@@ -4,7 +4,7 @@
 
 use kb_scene::draw::{Align, Rect};
 
-use crate::{Event, Flags, Icon, Id, measure::Measure, paint::{fade, font_of}, ui::Ui};
+use crate::{Event, Flags, Icon, Id, measure::Measure, paint::font_of, ui::Ui};
 
 impl Ui<'_> {
     pub fn drop_title(&mut self, id: Id, rect: Rect, text: &str, part: &str, open: bool, m: &mut dyn Measure) {
@@ -20,7 +20,7 @@ impl Ui<'_> {
         self.draw_text([rect[0], rect[1], rect[0] + room, rect[3]], 0.0, text, &s.title, s.opacity, Align::Start);
         let x = rect[0] + w + gap;
         let icon = if open { Icon::ChevronUp } else { Icon::ChevronDown };
-        self.draw_icon_as(icon, [x, rect[1], x + size, rect[3]], fade(arrow.title.color.0, arrow.title.opacity), &arrow_part);
+        self.draw_icon_as(icon, [x, rect[1], x + size, rect[3]], arrow.title.color.alpha(arrow.title.opacity), &arrow_part);
         if r.clicked {
             self.emit(Event::Clicked(id));
         }

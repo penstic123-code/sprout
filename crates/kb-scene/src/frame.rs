@@ -12,7 +12,7 @@ use std::sync::Arc;
 use kb_theme::{Collapsed, ColorRef, Frame, FrameStroke, NodeStyle, Pencil, Rgba, TextStyle, Theme};
 
 use crate::{
-    draw::{Align, Color, Prim, Rect, Text},
+    draw::{Align, Prim, Rect, Text, centre},
     measure,
     painter::Painter,
     pencil::Pen,
@@ -46,10 +46,6 @@ pub struct Pivot<'a, 'l> {
     pub seed: u64,
 }
 
-fn fade(c: [f32; 4], k: f32) -> Color {
-    [c[0], c[1], c[2], c[3] * k]
-}
-
 /// 框的底色：写的是区域色（"@tray"）而框没有色板时，取中性的 plain（没选颜色的区域仍是一张纸）。
 fn fill(p: &Pivot, theme: &Theme) -> Rgba {
     match (p.tint, &p.look.fill) {
@@ -72,7 +68,7 @@ pub fn open(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
         let (r, radius) = (p.rect, (f.radius * p.unit).min((p.rect[2] - p.rect[0]) / 2.0).min((p.rect[3] - p.rect[1]) / 2.0));
         let e = theme.elev.get(&f.elev).cloned().unwrap_or_default();
         for sh in [&e.shadow2, &e.shadow] {
-            sheet::under(out, r, radius, sh, p.unit, sheet::fade(sh.color, p.opacity));
+            sheet::under(out, r, radius, sh, p.unit, sh.color.alpha(p.opacity));
         }
         let shape = [radius, sheet::corner(f.corner, radius, r, theme.lod.corner * p.dpr)];
         sheet::face(out, r, shape, fill(p, theme), &e.bevel, &e.well, p.dpr, p.opacity);
@@ -96,7 +92,7 @@ fn edge(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
     // hand = false：框线不抖不出头（纸边是裁出来的）；仍走 Pen 这一个边框入口。
     let still = Pencil { jitter: 0.0, width_var: 0.0, overshoot: 0.0, ..theme.pencil };
     let color = theme.color(&f.stroke.color, p.tint.or(theme.global.tint.as_deref()));
-    let pen = Pen { pencil: if f.hand { &theme.pencil } else { &still }, color: fade(color.0, p.opacity), width, dpr: p.dpr, seed: p.seed };
+    let pen = Pen { pencil: if f.hand { &theme.pencil } else { &still }, color: color.alpha(p.opacity), width, dpr: p.dpr, seed: p.seed };
     let h = width / 2.0;
     let r = p.rect;
     pen.border(out, [r[0] + h, r[1] + h, r[2] - h, r[3] - h], (f.radius * p.unit - h).max(0.0), p.dpr, false, f.dash);
@@ -110,7 +106,7 @@ fn edge(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
 pub fn tab(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) -> Rect {
     let (l, t, c) = (&p.look.label, &p.look.tab, &p.look.count);
     let k = p.unit.max(p.look.stack.name_min * p.dpr / l.size);
-    let lh = l.size * l.line_height * k;
+    let lh = l.line(k);
     let top = p.rect[1] - t.pad[1] * k - lh;
     let left = p.rect[0] + t.pad[0] * k;
     let gap = t.gap * k;
@@ -118,7 +114,7 @@ pub fn tab(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) -> Rect {
         let color = theme.color(&ColorRef::Slot(kb_theme::Slot("solid")), Some(tint));
         let [w, h] = t.chip.map(|v| v * k);
         let y = top + (lh - h) / 2.0;
-        Prim::Fill { rect: [left, y, left + w, y + h], radius: h / 3.0, corner: 1.0, color: fade(color.0, p.opacity) }
+        Prim::Fill { rect: [left, y, left + w, y + h], radius: h / 3.0, corner: 1.0, color: color.alpha(p.opacity) }
     });
     let x = left + chip.as_ref().map_or(0.0, |_| t.chip[0] * k + gap);
     let count = (p.count > 0).then(|| p.count.to_string());
@@ -130,7 +126,7 @@ pub fn tab(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) -> Rect {
     let rows = measure::wrap(p.name, l.size, l.tracking, w / k, 1);
     let nw = rows.first().map_or(0.0, |r| measure::width(r, l.size, l.tracking)) * k;
     let [bx, by] = t.back_pad.map(|v| v * k);
-    out.push(Prim::Fill { rect: [left - bx, top - by, x + nw + cw + bx, top + lh + by], radius: t.back_radius * k, corner: 1.0, color: fade(t.back.0, p.opacity) });
+    out.push(Prim::Fill { rect: [left - bx, top - by, x + nw + cw + bx, top + lh + by], radius: t.back_radius * k, corner: 1.0, color: t.back.alpha(p.opacity) });
     out.extend(chip);
     text(out, rows, l, p.opacity, [x, top], k);
     if let Some(n) = count {
@@ -143,21 +139,7 @@ pub fn tab(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) -> Rect {
 
 /// 画纸、纸纹用的画笔：尺寸单位是纸的单位，锚在框中心。
 fn painter<'a>(out: &'a mut Vec<Prim>, p: &Pivot, theme: &'a Theme) -> Painter<'a> {
-    let r = p.rect;
-    Painter {
-        out,
-        k: p.unit,
-        dpr: p.dpr,
-        pencil: &theme.pencil,
-        seed: p.seed,
-        opacity: p.opacity,
-        anchor: [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0],
-        font: &theme.global.font,
-        font_mono: &theme.global.font_mono,
-        doodles: &theme.doodle,
-        corner_min: theme.lod.corner * p.dpr,
-        dry: false,
-    }
+    Painter::new(out, theme, p.unit, p.dpr, p.seed, p.opacity, centre(p.rect))
 }
 
 /// 收起的纸叠：B 是这张卡的纸盖满框的位置、后面压着几张整张的纸，各自歪着、错开一点；A 只有纸。
@@ -205,7 +187,7 @@ pub fn peek(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
     let [tx, tw, th] = s.tab.map(|v| v * p.unit);
     if tw > 0.0 && th > 0.0 {
         let color = theme.color(&s.tab_color, p.tint.or(theme.global.tint.as_deref()));
-        pen.out.push(Prim::Fill { rect: [r[0] + tx, r[1] - th, r[0] + tx + tw, r[1] + th], radius: th, corner: 1.0, color: fade(color.0, p.opacity) });
+        pen.out.push(Prim::Fill { rect: [r[0] + tx, r[1] - th, r[0] + tx + tw, r[1] + th], radius: th, corner: 1.0, color: color.alpha(p.opacity) });
     }
     sheet::paint(&mut pen, r, p.paper, p.paper.fill);
 }
@@ -228,7 +210,7 @@ fn index(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, k: f32, pad: f32) {
             let corner = sheet::corner(p.paper.corner, radius, r, theme.lod.corner * p.dpr);
             let rect = [r[0], r[1], r[2], r[1] + ph];
             out.push(Prim::Clip { rect: r, radius, corner });
-            out.push(Prim::Fill { rect, radius: 0.0, corner: 1.0, color: fade(s.photo_fill.0, p.opacity) });
+            out.push(Prim::Fill { rect, radius: 0.0, corner: 1.0, color: s.photo_fill.alpha(p.opacity) });
             out.push(Prim::Image { rect, src: src.clone(), alpha: p.opacity });
             out.push(Prim::Unclip);
             head += ph;
@@ -243,13 +225,13 @@ fn index(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, k: f32, pad: f32) {
     // 不截成"英…"；这时名字已经越过张数的位置，张数不写。
     // 没摊开的框里（small）名字和子项一样只跟着纸：不放大、截在纸里，小到 tiny 就不写。
     let kn = if p.small { k } else { k.max(s.name_min * p.dpr / t.size) };
-    let n = (((bottom - head - pad) / (t.size * t.line_height * kn)).floor() as usize).clamp(1, t.max_lines.max(1.0) as usize);
+    let n = (((bottom - head - pad) / (t.line(kn))).floor() as usize).clamp(1, t.max_lines.max(1.0) as usize);
     let mut rows = measure::wrap(p.name, t.size, t.tracking, (w - cw).max(0.0) / kn, n);
     if !p.small && rows.last().is_some_and(|l| l.ends_with('…')) && !p.name.ends_with('…') {
         (rows, count) = (vec![p.name.to_string()], None);
     }
     let top = head + pad;
-    let lh = t.size * t.line_height * kn;
+    let lh = t.line(kn);
     let mut y = top + rows.len() as f32 * lh;
     if !(p.small && t.size * kn / p.dpr < s.tiny) {
         text(out, rows, t, p.opacity, [x, top], kn);
@@ -272,7 +254,7 @@ fn index(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, k: f32, pad: f32) {
     }
     y += gap;
     // 子项：一行一个，放得下几行就几行；放不下时最后一行让给"还有 N 张"。
-    let row = e.size * e.line_height * k;
+    let row = e.line(k);
     let fit = ((bottom - y) / row).floor().max(0.0) as usize;
     let shown = if total <= fit { total } else { fit.saturating_sub(1) };
     for &i in &p.entries[..shown] {
@@ -291,7 +273,7 @@ fn index(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, k: f32, pad: f32) {
 
 /// 纸上一条横的几何线（墨线、细分隔线）：从 xs[0] 到 xs[1]，高 y，宽是屏幕像素。
 fn line(out: &mut Vec<Prim>, st: &FrameStroke, xs: [f32; 2], y: f32, p: &Pivot) {
-    out.push(Prim::Line { points: vec![[xs[0], y], [xs[1], y]], color: fade(st.color.0, p.opacity), width: st.width * p.dpr });
+    out.push(Prim::Line { points: vec![[xs[0], y], [xs[1], y]], color: st.color.alpha(p.opacity), width: st.width * p.dpr });
 }
 
 /// 一行字：截断到 w 宽加省略号。
@@ -316,7 +298,7 @@ pub(crate) fn text(out: &mut Vec<Prim>, rows: Vec<String>, t: &TextStyle, opacit
         max_width: f32::INFINITY,
         max_lines: rows.len() as u32,
         align: Align::Start,
-        color: fade(t.color.0, t.opacity * opacity),
+        color: t.color.alpha(t.opacity * opacity),
         scale,
         stroke: t.stroke,
         tracking: t.tracking,

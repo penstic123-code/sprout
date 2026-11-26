@@ -6,7 +6,7 @@ use std::ops::Range;
 use kb_scene::draw::{Align, Span};
 use kb_theme::NodeStyle;
 
-use crate::{Event, Flags, Icon, Id, geom, paint::fade, ui::Ui};
+use crate::{Event, Flags, Icon, Id, geom, ui::Ui};
 
 /// 一条结果的内容；marks 是命中的字节范围（标题里的、摘要里的）。
 pub struct Found<'a> {
@@ -33,7 +33,7 @@ impl Ui<'_> {
         let cy = geom::center(drawn)[1];
         let lead = [drawn[0] + pad, cy - side / 2.0, drawn[0] + pad + side, cy + side / 2.0];
         self.draw_box(id.part("swatch"), lead, &swatch);
-        self.draw_icon(icon, lead, fade(swatch.title.color.0, swatch.title.opacity));
+        self.draw_icon(icon, lead, swatch.title.color.alpha(swatch.title.opacity));
         let x = lead[2] + pad;
         // 小签占行尾一列（宽取 [ui.search_tag] size[0]），标题和摘要让出这一列。
         let tag = self.look("search_tag", 0);
@@ -48,7 +48,7 @@ impl Ui<'_> {
         }
         // 两行字（标题、摘要）作为一块，在行里垂直居中；两行高度之外剩下的空，上、中、下各一份（中间半份）。
         let snippet = self.look("search_snippet", 0);
-        let (h1, h2) = (s.title.size * s.title.line_height * d, snippet.title.size * snippet.title.line_height * d);
+        let (h1, h2) = (s.title.line(d), snippet.title.line(d));
         let gap = ((geom::height(drawn) - h1 - h2) / 3.0).max(0.0);
         let y = drawn[1] + gap;
         self.draw_spans([x, y, right, y + h1], 0.0, f.title, &s.title, s.opacity, Align::Start, spans(f.title_marks, false));

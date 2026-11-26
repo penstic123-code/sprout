@@ -43,6 +43,12 @@ impl Rgba {
         Rgba([r, g, b, alpha as f32])
     }
 
+    /// 透明度乘 o（过渡、淡出）。画图元的颜色都走它。
+    pub fn alpha(self, o: f32) -> [f32; 4] {
+        let [r, g, b, a] = self.0;
+        [r, g, b, a * o]
+    }
+
     /// 同一个颜色换透明度（区域色配方 `alpha`）。
     pub fn with_alpha(self, a: f32) -> Rgba {
         Rgba([self.0[0], self.0[1], self.0[2], a])

@@ -40,7 +40,7 @@ impl Hits {
 
     /// rect 有没有被比 layer 高的常驻层压着。弹出层不算：它是临时的，排版不躲它。
     pub fn covered(&self, layer: Layer, rect: Rect) -> bool {
-        self.last.iter().any(|(l, r)| *l > layer && *l < Layer::POPUP && geom::overlap(*r, rect))
+        self.last.iter().any(|(l, r)| *l > layer && *l < Layer::POPUP && geom::overlaps(*r, rect, 0.0))
     }
 
     /// 一帧收尾：这一帧登记的成为下一帧判断用的表。

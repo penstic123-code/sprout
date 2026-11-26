@@ -3,13 +3,13 @@
 
 use kb_scene::draw::{Color, Point, Prim, Rect};
 
-use crate::{Event, Flags, Id, geom, paint::fade, ui::Ui};
+use crate::{Event, Flags, Id, geom, ui::Ui};
 
 impl Ui<'_> {
     /// lines：单位方块（0–1）里的折线。
     pub fn glyph_button(&mut self, id: Id, rect: Rect, lines: &[Vec<Point>], flags: Flags) {
         let (r, drawn, s) = self.pressable(id, rect, "icon_button", flags);
-        self.draw_lines(lines, drawn, fade(s.title.color.0, s.title.opacity * s.opacity));
+        self.draw_lines(lines, drawn, s.title.color.alpha(s.title.opacity * s.opacity));
         if r.clicked {
             self.emit(Event::Clicked(id));
         }

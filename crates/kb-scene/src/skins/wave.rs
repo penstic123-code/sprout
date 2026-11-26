@@ -5,7 +5,7 @@
 
 use std::{collections::HashMap, sync::Arc};
 
-use kb_theme::{FillMode, NodeStyle, TextStyle};
+use kb_theme::{FillMode, NodeStyle};
 
 use super::{Decoration, Geo, Info};
 use crate::{
@@ -61,11 +61,7 @@ fn meta(template: &str, kind: &str, s: Option<&Shape>) -> String {
 
 /// 元信息那一行的高（像素）；不显示是 0。
 fn meta_h(s: &NodeStyle, k: f32) -> f32 {
-    if shown(&s.tag) { line(&s.tag, k) } else { 0.0 }
-}
-
-fn line(ts: &TextStyle, k: f32) -> f32 {
-    ts.size * ts.line_height * k
+    if shown(&s.tag) { s.tag.line(k) } else { 0.0 }
 }
 
 /// 波形那一条的上沿（像素）：纸底减内边距、元信息行、一道槽间空、band。
@@ -111,7 +107,7 @@ impl Decoration for Wave {
             p.fill(&path::round_rect(x - r, y - r, x + r, y + r, r), s.accent, FillMode::Solid);
         }
         if shown(&s.tag) {
-            let y = b.rect[3] - b.pad - line(&s.tag, b.k);
+            let y = b.rect[3] - b.pad - s.tag.line(b.k);
             p.text(&meta(&i.wave.meta, i.kind, i.sound.shape),&s.tag, x0, y, x1 - x0, Align::Start, 1.0);
         }
     }

@@ -3,7 +3,7 @@
 
 use kb_theme::TextStyle;
 
-use super::{Col, Doc, Mode, fill, line_h, text};
+use super::{Col, Doc, Mode, fill, text};
 use crate::{measure, painter::Painter};
 
 /// 从 y 起画页头，返回占的高度（含到正文的空）。
@@ -26,13 +26,13 @@ pub fn paint(p: &mut Painter, c: &Col, doc: &Doc, mode: Mode, y0: f32) -> f32 {
         if let Some((name, color)) = &doc.region {
             if let Some(color) = color {
                 let [w, h] = r.chip.map(|v| v * d);
-                let top = y + (line_h(&t.small, d) - h) / 2.0;
+                let top = y + (t.small.line(d) - h) / 2.0;
                 fill(p, [x, top, x + w, top + h], r.chip_radius * d, *color);
                 x += w + r.chip_gap * d;
             }
             text(p, name, &t.small, x, y, c.x + c.w - x);
         }
-        y += line_h(&t.small, d);
+        y += t.small.line(d);
     }
     y += r.body_gap * d;
     y - y0

@@ -56,7 +56,7 @@ impl Decoration for QuoteMark {
         if !c.source.is_empty() {
             let by = format!("— {}", c.source);
             let bw = (measure::width(&by, s.tag.size, s.tag.tracking) * b.k).min(w);
-            p.text(&by, &s.tag, x1 - b.pad - bw, y1 - b.pad - s.tag.size * s.tag.line_height * b.k, bw + s.tag.size * b.k, Align::Start, 1.0);
+            p.text(&by, &s.tag, x1 - b.pad - bw, y1 - b.pad - s.tag.line(b.k), bw + s.tag.size * b.k, Align::Start, 1.0);
         }
     }
 }

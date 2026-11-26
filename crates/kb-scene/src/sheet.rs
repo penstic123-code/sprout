@@ -40,7 +40,7 @@ pub fn paint(p: &mut Painter, rect: Rect, s: &NodeStyle, fill: Rgba) {
     let c = corner(s.corner, r, rect, p.corner_min);
     // 环境影在下、接触影在上：两层一起读作这张纸离桌面多高（[elev.*] 成对给）。
     for sh in [&s.shadow2, &s.shadow] {
-        under(p.out, rect, r, sh, k, fade(sh.color, o));
+        under(p.out, rect, r, sh, k, sh.color.alpha(o));
     }
     if s.fill_mode == FillMode::Solid {
         face(p.out, rect, [r, c], fill, &s.bevel, &s.well, k, o);
@@ -49,7 +49,7 @@ pub fn paint(p: &mut Painter, rect: Rect, s: &NodeStyle, fill: Rgba) {
         p.fill(&path::round_rect(x0, y0, x1, y1, r), fill, s.fill_mode);
     }
     if s.edge.width > 0.0 {
-        Pen { pencil: p.pencil, color: fade(s.edge.color, o), width: s.edge.width * k, dpr: p.dpr, seed: p.seed }.border(p.out, rect, r, k, false, s.edge.dash.0);
+        Pen { pencil: p.pencil, color: s.edge.color.alpha(o), width: s.edge.width * k, dpr: p.dpr, seed: p.seed }.border(p.out, rect, r, k, false, s.edge.dash.0);
     }
 }
 
@@ -70,20 +70,20 @@ pub fn face(out: &mut Vec<Prim>, rect: Rect, [r, c]: [f32; 2], fill: Rgba, bevel
     let sunk = ww >= 0.5 && well.bottom.0[3] > 0.0 && y1 - y0 > ww;
     let mut fill_at = |rect: Rect, color: Color| out.push(Prim::Fill { rect, radius: r, corner: c, color });
     if ww >= 0.5 && well.lip.0[3] > 0.0 {
-        fill_at([x0, y0 + ww, x1, y1 + ww], fade(well.lip, o));
+        fill_at([x0, y0 + ww, x1, y1 + ww], well.lip.alpha(o));
     }
     if raised {
-        fill_at(rect, fade(over(bevel.bottom, fill), o));
-        fill_at([x0, y0, x1, y1 - bw], fade(over(bevel.top, fill), o));
-        fill_at([x0, y0 + bw, x1, y1 - bw], fade(fill, o));
+        fill_at(rect, over(bevel.bottom, fill).alpha(o));
+        fill_at([x0, y0, x1, y1 - bw], over(bevel.top, fill).alpha(o));
+        fill_at([x0, y0 + bw, x1, y1 - bw], fill.alpha(o));
     } else if sunk {
-        fill_at(rect, fade(over(well.bottom, fill), o));
-        fill_at([x0, y0, x1, y1 - ww], fade(fill, o));
+        fill_at(rect, over(well.bottom, fill).alpha(o));
+        fill_at([x0, y0, x1, y1 - ww], fill.alpha(o));
     } else {
-        fill_at(rect, fade(fill, o));
+        fill_at(rect, fill.alpha(o));
     }
     for sh in [&well.shadow, &well.shadow2] {
-        inner_shadow(out, rect, [r, c], sh, k, fade(sh.color, o));
+        inner_shadow(out, rect, [r, c], sh, k, sh.color.alpha(o));
     }
 }
 
@@ -123,11 +123,6 @@ pub fn under(out: &mut Vec<Prim>, rect: Rect, r: f32, sh: &ShadowStyle, k: f32, 
     let rect = [rect[0] - grow, rect[1] - grow + dy, rect[2] + grow, rect[3] + grow + dy];
     let radius = (r + grow).max(0.0);
     out.push(if blur < 0.5 { Prim::Fill { rect, radius, corner: 1.0, color } } else { Prim::Shadow { rect, radius, blur, color } });
-}
-
-/// 颜色乘整体透明度。
-pub fn fade(c: Rgba, o: f32) -> Color {
-    [c.0[0], c.0[1], c.0[2], c.0[3] * o]
 }
 
 /// top 按自己的透明度叠在 base 上（sRGB 里的普通"盖上去"，和 CSS 的 inset 阴影叠在背景上一样），透明度取 base 的。

@@ -12,6 +12,16 @@ pub fn centre(r: Rect) -> Point {
     [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]
 }
 
+/// 点在不在矩形里（右、下边不算）。点选、悬停、命中都用它。
+pub fn contains(r: Rect, p: Point) -> bool {
+    p[0] >= r[0] && p[0] < r[2] && p[1] >= r[1] && p[1] < r[3]
+}
+
+/// 两个矩形有没有叠在一起（只碰边不算）；gap 是各自往外多算的一圈，视口裁剪留边用。
+pub fn overlaps(a: Rect, b: Rect, gap: f32) -> bool {
+    a[0] < b[2] + gap && a[2] > b[0] - gap && a[1] < b[3] + gap && a[3] > b[1] - gap
+}
+
 /// 盖住两个矩形的最小矩形。
 pub fn union(a: Rect, b: Rect) -> Rect {
     [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]
