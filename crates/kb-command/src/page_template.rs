@@ -44,13 +44,25 @@ pub fn template(name: &str) -> Result<Template, String> {
     toml::from_str(text).map_err(|e| format!("页面模板 {name} 坏了：{e}"))
 }
 
+#[derive(Deserialize)]
+struct File {
+    block: Vec<Preset>,
+    /// 画法的界面名（块的 ⋯ 菜单"怎么排"）：每种 `view::Show` 一行。
+    shows: std::collections::BTreeMap<String, String>,
+}
+
+fn blocks_file() -> File {
+    toml::from_str(BLOCKS).expect("assets/pages/blocks.toml 坏了")
+}
+
 /// "加一块"能选的几种（文件编进程序，坏了是开发时的错）。
 pub fn presets() -> Vec<Preset> {
-    #[derive(Deserialize)]
-    struct File {
-        block: Vec<Preset>,
-    }
-    toml::from_str::<File>(BLOCKS).expect("assets/pages/blocks.toml 坏了").block
+    blocks_file().block
+}
+
+/// 一种画法在菜单里叫什么（blocks.toml `[shows]`；少一行是开发时的错，有测试守着）。
+pub fn show_name(show: view::Show) -> String {
+    blocks_file().shows.remove(show.key()).expect("blocks.toml [shows] 缺这种画法")
 }
 
 /// 一块 → 页面 `region` 上的组件：`at`（格子）换成中心、`size`（格子）换成页面单位，最小 `[page] min` 格。
@@ -79,4 +91,18 @@ pub fn component(b: &Block, at: [f64; 2], region: Id, page: &PageSettings) -> Re
 /// 页面上已有组件的最下沿（格子数，向上取整）：不写 at 的块放在这里。
 pub fn bottom<'a>(comps: impl Iterator<Item = &'a Component>, page: &PageSettings) -> f64 {
     (comps.map(|c| c.pos[1] + c.size.map_or(0.0, |s| s[1]) / 2.0).fold(0.0, f64::max) / page.grid).ceil()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 菜单里每种画法都有名字、每种画法至少配一种来源（vcal 等加新画法时这里先红）。
+    #[test]
+    fn every_show_is_named_and_fits_a_source() {
+        for s in view::SHOWS {
+            assert!(!show_name(s).is_empty());
+            assert!(view::SOURCES.iter().any(|src| src.fits(s)), "{} 没有来源能用", s.key());
+        }
+    }
 }

@@ -581,8 +581,8 @@ impl Page for BoardPage {
         let recall = &mut self.recall;
         let home = &mut self.home;
         let plan = &mut self.plan;
-        let plan_in = plan_page::In { theme, snap, area, input: &input, dpr, feeds: self.views.feeds(), cfg: &cx.cmd.page, today: &today };
-        let home_in = user_page::In { theme, snap, area, input: &input, dpr, feeds: self.views.feeds(), cfg: &cx.cmd.page, today: &today };
+        let plan_in = plan_page::In { theme, snap, area, input: &input, dpr, feeds: self.views.feeds(), cfg: &cx.cmd.page, today: &today, now, reduced };
+        let home_in = user_page::In { theme, snap, area, input: &input, dpr, feeds: self.views.feeds(), cfg: &cx.cmd.page, today: &today, now, reduced };
         let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.as_secs() as i64);
         let recall_in = recall_page::In { theme, area, win, input: &input, pointer, dpr, now, unix, rev: snap.rev };
         let inbox = &mut self.inbox;
@@ -658,6 +658,9 @@ impl Page for BoardPage {
         if let Some(node) = self.home.take_opened() {
             self.page.open(node, Origin::Note);
         }
+        if let Some(region) = self.home.take_focus() {
+            self.open(Opens::Focus(region));
+        }
         if self.plan.open {
             self.plan.handle(&out.events);
         }
@@ -696,7 +699,7 @@ impl Page for BoardPage {
 
         let mut done = false;
         let mut send_key = false;
-        let (pane, search, editing, page, recall, settings) = (&mut *cx.chat, &mut self.search, &mut self.editing, &mut self.page, &mut self.recall, &mut self.settings);
+        let (pane, search, editing, page, recall, settings, home) = (&mut *cx.chat, &mut self.search, &mut self.editing, &mut self.page, &mut self.recall, &mut self.settings, &mut self.home);
         let mut typed = (false, None);
         let (egui, again) = l.egui.run(&l.window, |ctx| {
             typed = page.keys(ctx, dpr);
@@ -711,10 +714,13 @@ impl Page for BoardPage {
                 recall_page::search_field(ctx, recall, theme, dpr);
                 recall_page::study_input(ctx, recall, theme, dpr);
             }
+            if home.open {
+                home.field(ctx, theme, dpr);
+            }
             settings.key_field(ctx, theme, dpr, pane.ai.key_tail.as_deref());
             search_overlay::field(ctx, search, theme, win, dpr);
         });
-        for r in self.settings.take_requests() {
+        for r in self.settings.take_requests().into_iter().chain(self.home.take_requests()) {
             cx.out.send(r);
         }
         let mut list = frame.list;
