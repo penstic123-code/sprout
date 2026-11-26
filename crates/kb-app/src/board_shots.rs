@@ -53,7 +53,7 @@ pub fn board(c: &Env) {
     let mut near: Vec<_> = c.snap.instances.iter().collect();
     near.sort_by(|x, y| (x.pos[0] - home[0]).hypot(x.pos[1] - home[1]).total_cmp(&(y.pos[0] - home[0]).hypot(y.pos[1] - home[1])));
     let picked: HashSet<Id> = near.iter().skip(2).take(3).map(|i| i.id).collect();
-    let ui = Ui { selected: &picked, drag: Some((&picked, [40.0, 30.0])), marquee: Some([300.0, 200.0, 700.0, 500.0]), ..plain(None) };
+    let ui = Ui { selected: &picked, drag: Some((&picked, [40.0, 30.0])), marks: kb_scene::marks::Marks { marquee: Some([300.0, 200.0, 700.0, 500.0]), ..Default::default() }, ..plain(None) };
     s.shoot("selected-drag-marquee", &theme, &[(v, ui, 0.0)]);
 
     // 对照：铅笔参数全关，就是干净的标准线。

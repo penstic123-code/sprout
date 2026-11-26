@@ -17,7 +17,7 @@
 | 闪卡里的卡（题型、问题、答案） | 不存，从正文现算 | 所有人读快照，读法只在 kb-domain `card.rs`（`cards`） | 只有 `review` 第一次评一张没 id 的卡时，同一次操作里加 `Change::Note` 给那段补 ` ^id`；读的时候从不写；复习记录的身份是（笔记 id、卡片 id），卡片 id 存在 review json 的 `card` | — | `notes/*.md` 正文 |
 | 四种关系里的引用、语义关系、包含 | 同上（frontmatter 读写在 `md_relation.rs`） | 快照 | `connect`、`suggest`、`confirm_relation`、`reject_relation`、`propose_topic` → `Change::Note` | 同上 | 正文的 `[[…]]`、frontmatter `relations`、`children` |
 | 空间父级、坐标、尺寸、样式覆盖（实例、区域） | kb-store 写入线程（`persist.rs`） | 快照 | `place`、`move`、`style`、`merge`、`propose_topic` → `Change::Instance` / `Region`；每次规划后 `nest.rs` 的 `follow` 补齐父级 | 一次写入的第 3 步（同一 SQLite 事务） | SQLite `instance`、`region` 框的几何和往上走只有 kb-layout `space.rs` 一份（`up` / `down` / `chain` / `Spaces::of`）；点落在哪块区域只有 `Snapshot::region_at` 一份。 |
-| 拖动中的位置、弯线预览 | 界面线程（`interact.rs` 的手势状态） | 只有界面自己画 | 松手才发一次 `move`（四角缩放时带 `size`）/ `bend`（经命令线程）；写入的快照回来前按预览画 | 一帧的输入处理 | 内存，不存盘 |
+| 拖动中的位置、弯线预览 | 界面线程（`interact.rs` 的手势状态） | 只有界面自己画 | 松手才发一次 `move`（改大小时带 `size`）/ `bend`（经命令线程）；写入的快照回来前按预览画 | 一帧的输入处理 | 内存，不存盘 |
 | 编辑页开着哪张、一半与否、滚动 | 界面线程 kb-app `page_view.rs` | 只有界面自己画 | 双击卡片 `open`、工具条 / Esc `close`、`toggle_half` | 每帧 | 内存 |
 | 笔迹 | kb-store 写入线程（`persist.rs`） | 快照 `strokes` | `draw`、`erase` → `Change::Stroke`；框改了父级时 `nest.rs` 跟着改；编辑页笔迹的 `page` 挂点在改块的同一个 `batch` 里跟着改（[design/editor.md](design/editor.md)） | 写入第 3 步 | SQLite `stroke` |
 | 组件数据（进度、关系白板） | kb-store 写入线程（`persist.rs`）；数据结构的规则归 kb-domain（`progress.rs`、`relation_board.rs`） | 快照 `components` | `update_progress`、`update_relation_board` → `Change::Component` | 写入第 3 步 | SQLite `component` |

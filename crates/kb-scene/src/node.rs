@@ -136,17 +136,9 @@ impl NodeView<'_> {
             p.line(&path::round_rect(x0 + h, y0 + h, x1 - h, y1 - h, (b.r - h).max(0.0)), s.stroke.color, w, s.stroke.dash.0, 0);
         }
         decors.iter().for_each(|d| d.over(&mut p, &b, s, &info));
-        // 选中：印刷品的裁切线——每个角沿两条纸边的延长线各画一短笔，在纸外、离纸角 gap，两笔互不相交；平时长为 0，不画。
-        let ([len, w], gap) = (s.mark.size.map(|v| v * k), s.mark.gap * k);
-        if len > 0.0 && w > 0.0 {
-            let bar = |a: f32, b: f32, c: f32, d: f32| path::rect([a.min(c), b.min(d), a.max(c), b.max(d)], 0.0);
-            for (cx, cy, sx, sy) in [(x0, y0, -1.0, -1.0), (x1, y0, 1.0, -1.0), (x0, y1, -1.0, 1.0), (x1, y1, 1.0, 1.0)] {
-                // 横的一笔压在上 / 下边的延长线上，竖的一笔压在左 / 右边的延长线上。
-                let (h0, v0) = (cx + sx * gap, cy + sy * gap);
-                p.fill(&bar(h0, cy - w / 2.0, h0 + sx * len, cy + w / 2.0), s.mark.color, kb_theme::FillMode::Solid);
-                p.fill(&bar(cx - w / 2.0, v0, cx + w / 2.0, v0 + sy * len), s.mark.color, kb_theme::FillMode::Solid);
-            }
-        }
+        // 选中框：离纸边一圈墨线，圆角和角形跟着这张纸（marks.rs，ui-redesign.md「白板编辑规矩」选中框）；平时透明，不画。
+        let corner = sheet::corner(s.corner, b.r, b.rect, self.corner_min);
+        crate::marks::outline(&mut *p.out, b.rect, b.r, corner, &s.outline, self.content.locked, self.doodles, self.dpr, s.opacity);
         if self.editing {
             return;
         }

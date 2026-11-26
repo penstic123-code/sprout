@@ -13,8 +13,10 @@ pub struct Ui<'a> {
     pub selected: &'a HashSet<Id>,
     /// 拖动预览：这些实例按（世界单位）偏移画。拖动中是选中的卡；松手后、快照更新前是刚发出 move 的那些。
     pub drag: Option<(&'a HashSet<Id>, [f64; 2])>,
-    /// 框选的框，屏幕像素。
-    pub marquee: Option<Rect>,
+    /// 编辑记号：框选框、手柄、对齐线、尺寸小签（marks.rs），屏幕像素。
+    pub marks: crate::marks::Marks,
+    /// 改大小的预览：这张卡按这个尺寸（它自己的局部单位）画；位置的挪动走 drag。
+    pub size: Option<(Id, [f64; 2])>,
     pub editing: Option<Id>,
     /// 聚焦（roadmap P6 包 ⑤）：这一圈实例临时摆到给定的世界坐标，其余淡出，连线只画这一圈。
     pub focus: Option<&'a Focus>,

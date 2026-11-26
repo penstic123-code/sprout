@@ -107,7 +107,8 @@ fn edge(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
 /// 跟着白板缩放（世界单位），但名字不小于 stack.name_min 屏幕像素；不比框宽（压不到旁边的纸），写不下截成"…"。
 /// 没有区域色的框不出小签。底下垫一块 tab.back（桌面色，样张 j）：放大了的名字压到线、旁边的卡上时还读得出；
 /// 平时它落在桌面上，看不出来，所以不分档、一直垫。
-pub fn tab(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
+/// 返回名字这一行占的屏幕矩形（小签 + 名字 + 张数；写不下名字时只有小签那一段）：点区域名的命中范围（hit.rs `name_at`）。
+pub fn tab(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) -> Rect {
     let (l, t, c) = (&p.look.label, &p.look.tab, &p.look.count);
     let k = p.unit.max(p.look.stack.name_min * p.dpr / l.size);
     let lh = l.size * l.line_height * k;
@@ -125,7 +126,7 @@ pub fn tab(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
     let cw = count.as_deref().map_or(0.0, |n| measure::width(n, c.size, c.tracking) * k + gap);
     let w = p.rect[2] - x - cw;
     if w < measure::width("字…", l.size, l.tracking) * k {
-        return;
+        return [p.rect[0], top, x, top + lh];
     }
     let rows = measure::wrap(p.name, l.size, l.tracking, w / k, 1);
     let nw = rows.first().map_or(0.0, |r| measure::width(r, l.size, l.tracking)) * k;
@@ -138,6 +139,7 @@ pub fn tab(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
         let cy = top + (l.size * (l.line_height + 1.0) - c.size * (c.line_height + 1.0)) * k / 2.0;
         text(out, vec![n], c, p.opacity, [x + nw + gap, cy], k);
     }
+    [p.rect[0], top, x + nw + cw, top + lh]
 }
 
 /// 画纸、纸纹用的画笔：尺寸单位是纸的单位，锚在框中心。

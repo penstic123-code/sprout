@@ -3,6 +3,7 @@
 
 pub mod color;
 pub mod doodle;
+pub mod edit;
 pub mod field;
 pub mod ink;
 pub mod load;
@@ -19,6 +20,7 @@ pub mod watch;
 
 pub use color::{ColorRef, Rgba, Slot};
 pub use doodle::{Doodle, Doodles, Sub};
+pub use edit::EditRule;
 pub use field::{Blend, Cx, Field};
 pub use ink::{Brush, Cap, Deco, Ink, Strokes};
 pub use load::{EMBEDDED, STYLES, load, load_with, style_layer};
@@ -28,6 +30,6 @@ pub use page::{PageEdit, PagePrint, PageRule, PageText};
 pub use region::{Family, Recipe};
 pub use type_rule::TypeRule;
 pub use patch_text::{PatchEdit, bare, grained, painted};
-pub use style::{BevelStyle, Elev, WellStyle, Dash, FillMode, Font, LabelPatch, LabelStyle, MarkStyle, HeadingStyle, NodePatch, NodeStyle, ShadowStyle, Sides, StrokeStyle, Name, Sym, TextStyle};
+pub use style::{BevelStyle, Elev, WellStyle, Dash, FillMode, Font, LabelPatch, LabelStyle, MarkStyle, OutlineStyle, HeadingStyle, NodePatch, NodeStyle, ShadowStyle, Sides, StrokeStyle, Name, Sym, TextStyle};
 pub use theme::{Align, Brushwork, Bundle, Decor, Ease, EdgeStyle, Edges, Frame, FrameLine, FrameStroke, FrameTab, Global, Kind, LayoutRule, Levels, Collapsed, FrameStack, Look, Lod, Paint, Part, Pencil, Skin, Texture, TextureKind, Theme, Transition, TreeRole, WaveRule};
 pub use watch::watch;

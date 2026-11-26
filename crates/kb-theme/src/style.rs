@@ -76,8 +76,15 @@ style!(
     HeadingStyle / HeadingPatch { mark: Rgba, band: [f32; 2], pad: f32, line: f32, tab: [f32; 2], tab_x: f32, color: Rgba }
 );
 
-// 一个小记号：选中时纸卡四角外的裁切线（size = [每笔长, 线宽]，gap = 离纸角多远）。尺寸单位；size 任一为 0 就是没有。
+// 一个小记号：控件选中时的短横（kb-ui 的色片、图标钮；size = [每笔长, 线宽]，gap = 离边多远）。尺寸单位；size 任一为 0 就是没有。
 style!(MarkStyle / MarkPatch { size: [f32; 2], gap: f32, color: Rgba });
+
+style!(
+    /// 选中框（ui-redesign.md「白板编辑规矩」选中框）：离纸边 off 画一圈 width 宽的墨线，圆角 = 纸的圆角 + off、角形跟纸一样。
+    /// width、off、lock 是屏幕逻辑像素（乘 dpr，不随缩放变）。锁住的卡换 faint 色，右上角外一枚 lock 大的小锁（doodle `lock`）。
+    /// 平时全是 0 / 透明，[state.selected] 写上；状态过渡时跟着淡入。画在 kb-scene marks.rs `outline`。
+    OutlineStyle / OutlinePatch { width: f32, off: f32, color: Rgba, faint: Rgba, lock: f32 }
+);
 
 style!(TextStyle / TextPatch {
     size: f32,
@@ -170,8 +177,10 @@ style!(
         strike: StrokeStyle,
         /// 粗墨横线（几何线）：标题下、页脚上那一道，版面的骨架（visual-language.md「纸卡片」）。
         rule: StrokeStyle,
-        /// 选中的四角裁切线（平时长为 0）。
+        /// 控件选中时的短横（kb-ui 用；白板的卡不画它，选中看 outline）。
         mark: MarkStyle,
+        /// 选中框（平时透明）。
+        outline: OutlineStyle,
         /// 标题装饰（[heading.<名>] 写它）。
         hl: HeadingStyle,
         /// 窄卡：卡宽（样式单位）小于 narrow[0] 时标题字号换成 narrow[1]（两行标题末尾不挂一个字）；narrow[0] 为 0 = 不换。

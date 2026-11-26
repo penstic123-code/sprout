@@ -81,7 +81,8 @@ pub enum Prim {
     Fill { rect: Rect, radius: f32, corner: f32, color: Color },
     /// 圆角矩形的标准描边（干净线条时用）。dash 是 [实, 空]（屏幕像素），[0, 0] 是实线：
     /// 虚线也是一个图元（渲染器交给 vello 的描边虚线），不拆成几十段各自一条折线。
-    Stroke { rect: Rect, radius: f32, color: Color, width: f32, dash: [f32; 2] },
+    /// corner 同 Fill（选中框跟着卡的角形，marks.rs）；虚线只按圆弧走。
+    Stroke { rect: Rect, radius: f32, corner: f32, color: Color, width: f32, dash: [f32; 2] },
     /// 一条折线的标准描边。
     Line { points: Vec<Point>, color: Color, width: f32 },
     /// 实心多边形，可以有多个环（非零环绕规则，反向的环是洞）。铅笔笔触用它画。

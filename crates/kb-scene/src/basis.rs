@@ -97,6 +97,7 @@ fn contents(snap: &Snapshot) -> HashMap<Id, Content> {
         .map(|n| {
             let mut c = Content::parse(&n.title, &n.body, children.get(&n.id).copied().unwrap_or(0));
             c.flashcard = kb_domain::deck::mark(snap, n) == Some(kb_domain::deck::Mark::Card);
+            c.locked = kb_domain::prop::flag(snap, n.id, kb_domain::prop::LOCKED);
             (n.id, c)
         })
         .collect()

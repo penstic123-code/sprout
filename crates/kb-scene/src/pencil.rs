@@ -30,7 +30,7 @@ impl Pen<'_> {
     pub fn border(&self, out: &mut Vec<Prim>, r: Rect, radius: f32, unit: f32, sharp: bool, dash: [f32; 2]) {
         if self.pencil.is_clean() {
             if self.width > 0.05 && self.color[3] > 0.0 {
-                out.push(Prim::Stroke { rect: r, radius, color: self.color, width: self.width, dash: dash.map(|v| v * unit) });
+                out.push(Prim::Stroke { rect: r, radius, corner: 1.0, color: self.color, width: self.width, dash: dash.map(|v| v * unit) });
             }
             return;
         }
@@ -257,4 +257,12 @@ pub fn sample(out: &mut Vec<Prim>, r: Rect, b: &kb_theme::Brush, color: Color, d
         .map(|t| [(r[0] + (r[2] - r[0]) * t) as f64, (cy - amp * (t * std::f32::consts::TAU).sin()) as f64, 1.0])
         .collect();
     brush(out, &line, b, color, scale, dpr, seed);
+}
+
+/// 界面线的圆角矩形边框（选中框、手柄、框选框，marks.rs）：屏上的干净实线，不按铅笔抖；corner 是角形（同 Prim::Fill），
+/// 选中框跟着卡的连续曲率角。和 `Pen::border` 同在这一个文件（check-deps 规则八：边框只有这里出）。
+pub fn ring(out: &mut Vec<Prim>, r: Rect, radius: f32, corner: f32, color: Color, width: f32) {
+    if width > 0.05 && color[3] > 0.0 {
+        out.push(Prim::Stroke { rect: r, radius, corner, color, width, dash: [0.0, 0.0] });
+    }
 }

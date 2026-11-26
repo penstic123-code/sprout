@@ -20,7 +20,7 @@ use serde_json::json;
 use arrange::{Box4, Mode};
 use place::Places;
 
-use crate::{interact::DRAG_SLOP, layers::USER_PAGE, measure::Measure, ops::Request};
+use crate::{layers::USER_PAGE, measure::Measure, ops::Request};
 
 /// 页面里控件的 id。
 fn id(name: &str) -> kb_ui::Id {
@@ -49,7 +49,7 @@ struct Drag {
     /// 按下时的指针（物理像素）和那块的页面矩形。
     from: [f32; 2],
     start: Box4,
-    /// 动过 DRAG_SLOP 才算拖，否则松手是一下点击。
+    /// 动过 [edit] slop 才算拖，否则松手是一下点击。
     moved: bool,
     /// 按下时指着的组件里的地方（列表的方框、一行卡）：没拖就当点了它。
     hit: Option<Hit>,
@@ -212,7 +212,7 @@ impl UserPages {
             }
         }
         if let (Some(dr), Some(q)) = (self.drag.as_mut(), input.pointer) {
-            dr.moved |= ((q[0] - dr.from[0]).hypot(q[1] - dr.from[1]) as f64) > DRAG_SLOP;
+            dr.moved |= ((q[0] - dr.from[0]).hypot(q[1] - dr.from[1]) as f64) > f.theme.edit.slop * f.dpr as f64;
         }
         if input.released
             && let Some(dr) = self.drag.take()
