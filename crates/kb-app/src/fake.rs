@@ -154,6 +154,8 @@ pub fn flat(count: usize) -> Snapshot {
             }
         }
     }
+    // Snapshot::instance 按 id 二分查找：实例必须按 id 排好（真库由 kb-store 排）。
+    snap.instances.sort_by_key(|i| i.id);
     snap
 }
 
@@ -264,6 +266,8 @@ pub fn snapshot(count: usize) -> Snapshot {
             }
         }
     }
+    // Snapshot::instance 按 id 二分查找：实例必须按 id 排好（真库由 kb-store 排）。
+    snap.instances.sort_by_key(|i| i.id);
     snap
 }
 
