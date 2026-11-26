@@ -40,8 +40,21 @@ const FC = {
   riseMs: 340,         // 下一张从后面那叠升上来
   navMs: 260,          // ‹ › 换卡
   dotsMax: 30,         // 进度点最多这么多个，再多换成细条
-  // 卡包（一叠卡）
-  packW: 210, packH: 140,  // 卡包顶上那张的大小（同网格卡 3:2）
+  // 首页卡包 = 文件夹（主人 2026-11-26 选定）：后片带页签，卡从夹口露出一截，前片上是封面
+  folderW: 224, folderH: 200,   // 整个文件夹
+  frontK: 0.74,        // 前片占高
+  coverK: 0.52,        // 封面占前片高
+  peekMax: 3,          // 夹口最多露几张卡（每 4 张露一张）
+  openDeg: 16,         // 悬停时前片往前翻的角度
+  peekRise: 10,        // 悬停时露出的卡往上抽
+  // 右边浮着的卡（悬停哪个卡包就浮出它的卡；默认是到期最多的那包）
+  stageMax: 6,         // 最多浮几张
+  stageCard: 216,      // 浮卡宽，高 = 宽 × 2/3
+  stageAt: [[4, 4, -4], [50, 0, 3], [24, 29, -1.5], [62, 33, 4.5], [2, 58, 2.5], [44, 63, -3]],   // 左 % / 上 % / 转角
+  peekMs: 90,          // 悬停停这么久才换（扫过不闪）
+  bobPx: 4, bobS: [4.2, 6.4],   // 浮着的上下漂：幅度、一圈秒数（每张不同）
+  // 一叠（复习的已做堆、结束的三堆、拖卡时的目标）
+  packW: 210, packH: 140,
   layerPx: 3,          // 一叠里每层露出的厚度
   packPer: 2,          // 每层代表几张卡：厚度 = ⌈张数 / 2⌉ 层
   packMax: 12,         // 最多这么多层（再厚不画）
@@ -66,9 +79,10 @@ const FC_RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fcAnim = (el, kf, ms, o = {}) => el.animate(kf, { duration: FC_RM ? 1 : ms, easing: FC.spring, fill: 'backwards', ...o, delay: FC_RM ? 0 : o.delay || 0 });
 
 // ── 样例数据：卡包是用户自己的（这里恰好和白板区域同名）；一行一张卡：问题|答案|状态（n 新 l 学习中 k 记住了，! 今天到期）──
+// cov：封面 = 一张照片（photo 的种类）；没有就用线图（GLYPH，按 id）
 const FC_DECKS = [
-  { id: 'read', name: '读书', c: '--v-violet', kids: [{ id: 'zsns', name: '置身事内' }, { id: 'yz', name: '原则' }] },
-  { id: 'course', name: '设计心理学', c: '--v-sky', kids: [] },
+  { id: 'read', name: '读书', c: '--v-violet', cov: 'lake', kids: [{ id: 'zsns', name: '置身事内' }, { id: 'yz', name: '原则' }] },
+  { id: 'course', name: '设计心理学', c: '--v-sky', cov: 'room', kids: [] },
   { id: 'jp', name: '日语', c: '--v-coral', kids: [{ id: 'n3g', name: 'N3 语法' }, { id: 'n3w', name: 'N3 单词' }] },
   { id: 'write', name: '写作', c: '--v-lime', kids: [] },
   { id: 'inbox', name: '收集盒', c: '--v-sun', kids: [], fixed: true },
@@ -143,6 +157,7 @@ function fcIcons() {
     tick: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
     trash: '<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/>',
     move: '<path d="M4 8.5h7l2 2h7V18c0 .8-.7 1.5-1.5 1.5h-13c-.8 0-1.5-.7-1.5-1.5z"/><path d="M4 8.5V6.5c0-.8.7-1.5 1.5-1.5H10l2 2"/>',
+    enter: '<path d="M10 5H6.5C5.7 5 5 5.7 5 6.5v11c0 .8.7 1.5 1.5 1.5H10"/><path d="M13 8l4 4-4 4M9 12h8"/>',
     pack: '<rect x="4" y="8" width="16" height="11" rx="2.5"/><path d="M6 5.5h12"/>',
   });
 }
@@ -241,16 +256,19 @@ function fcRender(opts = {}) {
   else fcHome(P);
 }
 
-/* ───────── 首页：今天 + 卡包 + 搜索 ───────── */
+/* ───────── 首页：左边今天 + 文件夹卡包 + 搜索，右边浮着当前卡包的卡 ─────────
+   点文件夹 = 开始复习这一包（没有到期的就打开它）；左上角钮 = 进卡包；右上 "⋯" = 改。悬停 = 右边换成它的卡。 */
 function fcHome(P = fcUrl()) {
   const main = $('main');
-  main.innerHTML = `<div class="fch"><header class="fhd"><h2>闪卡</h2><span class="fsp"></span>
+  main.innerHTML = `<div class="fch fhome"><header class="fhd"><h2>闪卡</h2><span class="fsp"></span>
       <label class="fsr">${ic('search')}<input placeholder="搜卡" value="${P.get('q') || ''}"></label><button class="fzb fadd">${ic('plus')}</button></header>
-    <section class="today"></section><section class="fps"></section><section class="fhits"></section></div>`;
-  const root = main.firstChild, input = root.querySelector('input');
+    <section class="today"></section><div class="fcols"><div class="fleft"><section class="fps"></section><section class="fhits"></section></div><section class="fstage"></section></div></div>`;
+  const root = main.firstChild, input = root.querySelector('input'), stage = root.querySelector('.fstage');
+  let peek = null, peekT = 0;
+  const shown = () => FC_DECKS.filter((p) => !p.fixed || fcIn(p).length);
+  const dueOf = (p) => fcIn(p).filter((c) => c.due).length;
   const draw = (anim) => {
-    const shown = FC_DECKS.filter((p) => !p.fixed || fcIn(p).length);
-    const due = shown.map((p) => ({ p, n: fcIn(p).filter((c) => c.due).length })).filter((d) => d.n);
+    const due = shown().map((p) => ({ p, n: dueOf(p) })).filter((d) => d.n);
     const total = due.reduce((s, d) => s + d.n, 0);
     root.querySelector('.today').innerHTML = `<div class="big"><b>${total}</b><span>今天</span></div>
       <div class="mix"><div class="split">${due.map((d) => `<i style="flex:${d.n};background:var(${d.p.c})"></i>`).join('')}</div>
@@ -259,39 +277,68 @@ function fcHome(P = fcUrl()) {
     // 搜索：卡包名、子卡包名或卡里的字对上就留下；对上的卡列在下面
     const q = input.value.trim().toLowerCase(), hit = (s) => s.toLowerCase().includes(q);
     const cards = q ? FC_CARDS.filter((c) => hit(c.q) || hit(c.a)) : [];
-    const packs = shown.filter((p) => !q || hit(p.name) || p.kids.some((k) => hit(k.name)) || cards.some((c) => fcPack(c.deck) === p));
+    const packs = shown().filter((p) => !q || hit(p.name) || p.kids.some((k) => hit(k.name)) || cards.some((c) => fcPack(c.deck) === p));
     const ps = root.querySelector('.fps');
-    const paint = () => (ps.innerHTML = packs.map(fcPackHtml).join(''));
+    const paint = () => (ps.innerHTML = packs.map(fcFolderHtml).join(''));
     anim ? fcFlip(ps, paint) : paint();
     const mark = (s) => q ? s.replace(new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), (x) => `<mark>${x}</mark>`) : s;
     root.querySelector('.fhits').innerHTML = cards.slice(0, FC.hits).map((c) => `<button class="fhit" data-c="${c.id}" style="--rv:var(${fcPack(c.deck).c})">
       <i></i><b>${mark(c.q)}</b><span>${mark(c.a)}</span><small>${fcPath(c.deck).join(' · ')}</small><em class="st-${c.st}${c.due ? ' due' : ''}"></em></button>`).join('');
+    if (!packs.includes(peek)) peek = null;
+    show(peek || (P.get('peek') && fcPack(P.get('peek'))) || packs.slice().sort((a, b) => dueOf(b) - dueOf(a))[0], false);
   };
+  // 右边：卡包名 + 到期 / 总数，下面它的卡散开浮着（到期的在前）；换卡包时卡从那个文件夹里飞出来
+  function show(p, fly = true) {
+    peek = p;
+    root.querySelectorAll('.fp').forEach((e) => e.classList.toggle('on', e.dataset.id === `p:${p?.id}`));
+    if (!p) return (stage.innerHTML = '');
+    const all = fcIn(p), cs = all.slice().sort((a, b) => b.due - a.due).slice(0, FC.stageMax);
+    stage.style.setProperty('--rv', `var(${p.c})`);
+    stage.innerHTML = `<div class="fsh"><i class="tab"></i><b>${p.name}</b><span>${dueOf(p) ? `${dueOf(p)} 张到期 · ` : ''}共 ${all.length} 张</span></div>
+      <div class="fsky">${cs.map((c, k) => { const [x, y, r] = FC.stageAt[k]; return `<div class="fo" style="left:${x}%;top:${y}%;--r:${r}deg;--bob:${(FC.bobS[0] + ((k * 0.37) % 1) * (FC.bobS[1] - FC.bobS[0])).toFixed(2)}s;--bd:${-k * 0.9}s" data-c="${c.id}">
+        <div class="fo3"><div class="fof"><em class="st-${c.st}${c.due ? ' due' : ''}"></em><b class="${[...c.q].length <= FC.tileBig ? 'big' : ''}">${c.q}</b><small>${fcNext(c)}</small></div><div class="fob">${c.a}</div></div></div>`; }).join('')}</div>`;
+    const from = fly && root.querySelector(`[data-id="p:${p.id}"]`)?.getBoundingClientRect();
+    if (from) stage.querySelectorAll('.fo').forEach((e, k) => {
+      const b = e.getBoundingClientRect(), dx = from.left + from.width / 2 - b.left - b.width / 2, dy = from.top + from.height * 0.3 - b.top - b.height / 2;
+      fcAnim(e.firstElementChild, [{ opacity: 0, transform: `translate(${dx}px,${dy}px) rotate(0deg) scale(.35)` }, {}], FC.moveMs, { delay: k * FC.stagger * 1.5 });
+    });
+  }
   draw();
   input.addEventListener('input', () => { history.replaceState(null, '', '?' + new URLSearchParams({ s: 'cards', v: 'j', ...(input.value ? { q: input.value } : {}) })); draw(); });
+  root.addEventListener('pointerover', (e) => {
+    const f = e.target.closest('.fp'), p = f && fcPack(f.dataset.id.slice(2));
+    clearTimeout(peekT);
+    if (p && p !== peek) peekT = setTimeout(() => show(p), FC.peekMs);
+  });
   root.addEventListener('click', (e) => {
     const t = e.target;
-    if (t.closest('.go')) return fcGo({ m: 'study' }, { live: 1 });
+    if (t.closest('.today .go')) return fcGo({ m: 'study' }, { live: 1 });
     if (t.closest('.fadd')) return fcMenu(t.closest('.fadd'), [
       { i: 'edit', t: '新卡', act: () => fcEdit(null, (q, a) => { if (q) { FC_CARDS.push({ id: `c${++FC_N}`, deck: 'inbox', q, a, st: 'new', due: false, made: FC_N }); draw(true); } }) },
       { i: 'pack', t: '新卡包', act: () => fcNewPack(draw) },
     ]);
     const hitRow = t.closest('.fhit');
     if (hitRow) { const c = FC_CARDS.find((c) => c.id === hitRow.dataset.c); return fcGo({ m: 'deck', d: fcPack(c.deck).id, flip: c.id }); }
+    const fo = t.closest('.fo');
+    if (fo) return fo.classList.toggle('flip');
     const pack = t.closest('.fp');
     if (!pack || t.isContentEditable) return;
     const p = fcPack(pack.dataset.id.slice(2));
     if (t.closest('.fmb')) return fcPackMenu(p, t.closest('.fmb'), () => draw(true));
-    fcGo({ m: 'deck', d: p.id }, { from: pack.querySelector('.ftop').getBoundingClientRect() });
+    if (t.closest('.fin') || !dueOf(p)) return fcGo({ m: 'deck', d: p.id }, { from: pack.querySelector('.ffr').getBoundingClientRect() });
+    fcGo({ m: 'study', d: p.id }, { live: 1 });
   });
   if (P.get('menu')) root.querySelector(`[data-id="p:${P.get('menu')}"] .fmb`)?.click();
 }
-function fcPackHtml(p) {
-  const cs = fcIn(p), due = cs.filter((c) => c.due).length, { L, html } = fcStack(cs.length);
-  return `<div class="fp" data-id="p:${p.id}" style="--rv:var(${p.c});--th:${L * FC.layerPx}px">${html}<i class="ff f3"></i><i class="ff f2"></i>
-    <div class="ftop"><div class="dt" data-name="${p.id}">${p.name}</div><div class="dq">${p.kids.map((k) => k.name).join(' · ') || `${cs.length} 张`}</div>
-      <div class="df">${due ? `<b>${due}</b>` : cs.length ? `<b class="done">${ic('tick')}</b>` : ''}<small>/ ${cs.length}</small><span class="keep"><i style="width:${fcKeep(cs)}%"></i></span></div>
-      ${p.fixed ? '' : `<button class="fmb">${ic('more')}</button>`}</div></div>`;
+// 文件夹：后片（卡包色，带页签）→ 夹口露出的卡 → 前片（封面 + 名字 + 到期 / 总数 + 记住比例）
+function fcFolderHtml(p) {
+  const cs = fcIn(p), due = cs.filter((c) => c.due).length, peek = Math.max(1, Math.min(FC.peekMax, Math.ceil(cs.length / 4)));
+  const cover = p.cov ? `<div class="fcv">${photo(p.cov)}</div>` : `<div class="fcv gl"><svg viewBox="0 0 24 24">${GLYPH[p.id] || I[p.fixed ? 'inbox' : 'pack']}</svg></div>`;
+  return `<div class="fp" data-id="p:${p.id}" style="--rv:var(${p.c})"><i class="fbk"></i>
+    <div class="fpk">${Array.from({ length: peek }, (_, k) => `<i style="--k:${k}"></i>`).join('')}</div>
+    <div class="ffr">${cover}<div class="fnm"><div class="dt" data-name="${p.id}">${p.name}</div>
+      <div class="df">${due ? `<b>${due}</b>` : cs.length ? `<b class="done">${ic('tick')}</b>` : ''}<small>/ ${cs.length}</small><span class="keep"><i style="width:${fcKeep(cs)}%"></i></span></div></div>
+      <button class="fin">${ic('enter')}</button>${p.fixed ? '' : `<button class="fmb">${ic('more')}</button>`}</div></div>`;
 }
 // 新卡包：空的一叠落进来，名字直接可写，颜色取还没用过的第一个；名字留空就收回去
 function fcNewPack(draw) {
@@ -357,7 +404,7 @@ function fcDeck(p, P, from) {
     const t = e.target, b = (s) => t.closest(s);
     if (FC_DRAGGED) return;
     if (b('.back')) return fcGo({});
-    if (b('.go')) return fcGo({ m: 'study', d: p.id }, { live: 1 });
+    if (b('.go')) return fcGo({ m: 'study', d: p.id, from: 'deck' }, { live: 1 });
     if (b('.fhd .fmb')) return fcPackMenu(p, b('.fmb'), (gone) => gone ? fcGo({}) : head(), [{ i: 'plus', t: '新子卡包', act: () => fcNewKid() }]);
     if (b('.fchips button')) { st.f = b('.fchips button').dataset.f; return redraw(); }
     if (b('.fsw button')) { st.sort = b('.fsw button').dataset.s; return redraw(); }
@@ -502,7 +549,7 @@ function fcStudy(P, opts) {
   root.style.setProperty('--cover-tex', toothTile(FC.cover, FC.coverK));
   root.innerHTML = `<div class="zbar"><span class="zb back">${ic('chev')}</span><span class="zpath"></span><span class="sp"></span><span class="prog"></span></div>
     <div class="desk"></div><div class="fpile"></div>`;
-  root.querySelector('.back').addEventListener('click', () => fcGo(d ? { m: 'deck', d } : {}));
+  root.querySelector('.back').addEventListener('click', () => fcGo(P.get('from') === 'deck' ? { m: 'deck', d } : {}));   // 从哪儿来回哪儿去：卡包页进来的回卡包，其余回首页
   if (!queue.length) return fcFinish();
   fcShow(P.get('m') === 'open', 'none');
   if (P.get('drag')) { const c = root.querySelector('.fcard'); c.style.transform = fcPose(c, FC.rateX * 0.8, -12); }
@@ -719,7 +766,8 @@ function fcTearable(peel, onOpen) {
 
 // CSS 要用的数从 FC 写进变量（只此一份）
 function fcVars() {
-  const v = { '--fc-pw': FC.packW + 'px', '--fc-ph': FC.packH + 'px', '--fc-layer': FC.layerPx + 'px', '--fc-fan': FC.fanDeg + 'deg', '--fc-lift': FC.fanLift + 'px',
+  const v = { '--fc-fw': FC.folderW + 'px', '--fc-fh': FC.folderH + 'px', '--fc-front': FC.frontK * 100 + '%', '--fc-cover': FC.coverK * 100 + '%', '--fc-open': FC.openDeg + 'deg', '--fc-rise': FC.peekRise + 'px', '--fc-sw': FC.stageCard + 'px', '--fc-bob': FC.bobPx + 'px',
+    '--fc-pw': FC.packW + 'px', '--fc-ph': FC.packH + 'px', '--fc-layer': FC.layerPx + 'px', '--fc-fan': FC.fanDeg + 'deg', '--fc-lift': FC.fanLift + 'px',
     '--fc-tile': FC.tileW + 'px', '--fc-pile': FC.cardW * FC.pileS + 'px', '--fc-flip': FC.flipMs + 'ms', '--fc-spring': FC.spring };
   Object.entries(v).forEach(([k, x]) => document.body.style.setProperty(k, x));
 }

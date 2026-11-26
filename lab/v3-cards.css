@@ -50,25 +50,62 @@ body.vj .fch .go svg,body.vj .fdone .go svg{width:16px;height:16px}
 body.vj .fch .go svg{fill:currentColor;stroke:none}
 body.vj .fch .go small{font:400 13px/1 var(--font);opacity:.6;letter-spacing:var(--tr-s)}
 /* 卡包 = 一叠卡：厚度跟张数走（--th 留出底下露出的层），顶上一张带卡包色页签；悬停时上面三张散开 */
-body.vj .fps{display:flex;flex-wrap:wrap;gap:44px 36px;margin-top:48px}
-body.vj .fp{position:relative;width:var(--fc-pw);height:var(--fc-ph);margin-bottom:var(--th);cursor:pointer}
-body.vj .fp .ff,body.vj .ftop{position:absolute;inset:0;border-radius:var(--r-card);background:var(--face);box-shadow:var(--edge),0 1px 2px rgba(28,36,48,.08);transform-origin:30% 180%;transition:transform .38s var(--fc-spring)}
-body.vj .ftop{display:flex;flex-direction:column;padding:20px 18px 14px}
-body.vj .ftop::before{content:"";position:absolute;left:18px;top:-9px;width:56px;height:9px;border-radius:6px 6px 0 0;background:var(--rv)}
-body.vj .fp:hover .ftop{transform:translateY(calc(var(--fc-lift) * -1)) rotate(calc(var(--fc-fan) * -.6))}
-body.vj .fp:hover .f2{transform:rotate(calc(var(--fc-fan) * .2))}
-body.vj .fp:hover .f3{transform:rotate(calc(var(--fc-fan) * 1.4))}
-body.vj .fp:hover .fmb{opacity:1}
-body.vj .ftop .fmb{position:absolute;right:10px;top:10px}
-body.vj .fp .dt{font:var(--t-title);color:var(--ink);min-width:2em;padding-right:22px}
-body.vj .fp .dq{margin-top:4px;font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:var(--tr-s);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-body.vj .fp .df{margin-top:auto;display:flex;align-items:baseline;gap:6px}
-body.vj .fp .df b{font:500 26px/1 var(--font);color:var(--ink)}
+/* 两栏：左边今天 + 文件夹 + 搜索结果，右边浮着当前卡包的卡（贴着窗口不跟着滚） */
+body.vj .fcols{display:grid;grid-template-columns:minmax(484px,1fr) minmax(380px,44%);gap:48px;align-items:start}
+body.vj .fstage{position:sticky;top:0;height:calc(100vh - 290px);min-height:480px;margin-top:44px;container-type:size}
+body.vj .fps{display:flex;flex-wrap:wrap;gap:40px 36px;margin-top:56px}
+body.vj .fhome .today{flex-wrap:wrap;row-gap:20px}
+/* 文件夹：后片带页签（卡包色），夹口露出几张卡，前片是封面 */
+body.vj .fp{position:relative;width:var(--fc-fw);height:var(--fc-fh);cursor:pointer;perspective:900px;transition:transform var(--d-3) var(--ease-spring)}
+body.vj .fbk{position:absolute;inset:0;border-radius:4px var(--r-card) var(--r-card) var(--r-card);background:color-mix(in oklab,var(--rv) 62%,var(--face));box-shadow:var(--s-card);transition:box-shadow var(--d-3) var(--ease)}
+body.vj .fbk::before{content:"";position:absolute;left:0;top:-11px;width:44%;height:16px;border-radius:10px 10px 0 0;background:inherit}
+body.vj .fpk{position:absolute;left:12px;right:12px;top:14px;bottom:20%}
+body.vj .fpk i{position:absolute;inset:0;border-radius:10px;background:var(--face);box-shadow:var(--edge),0 1px 2px rgba(28,36,48,.10);transform:translate(calc(var(--k) * 7px),calc(var(--k) * 9px)) rotate(calc(var(--k) * 1.6deg - 1.6deg));transition:transform var(--d-3) var(--ease-spring)}
+body.vj .fpk i::before,body.vj .fpk i::after{content:"";position:absolute;left:12px;top:12px;width:46%;height:4px;border-radius:2px;background:var(--ink-4);opacity:.5}
+body.vj .fpk i::after{top:22px;width:30%}
+body.vj .ffr{position:absolute;left:0;right:0;bottom:0;height:var(--fc-front);border-radius:var(--r-card);background:var(--face);overflow:hidden;box-shadow:var(--edge),0 -1px 0 rgba(255,255,255,.7) inset,0 -2px 8px rgba(28,36,48,.10);transform-origin:50% 100%;transition:transform var(--d-3) var(--ease-spring);display:flex;flex-direction:column}
+body.vj .fcv{flex:none;height:var(--fc-cover);overflow:hidden}
+body.vj .fcv svg{display:block;width:100%;height:100%}
+body.vj .fcv.gl{display:grid;place-items:center;background:linear-gradient(160deg,color-mix(in oklab,var(--face) 72%,var(--rv)),color-mix(in oklab,var(--face) 90%,var(--rv)))}
+body.vj .fcv.gl svg{width:34px;height:34px;fill:none;stroke:var(--rv-line);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;opacity:.85}
+body.vj .fnm{flex:1;display:flex;flex-direction:column;justify-content:space-between;padding:10px 16px 12px}
+body.vj .fp .dt{font:var(--t-title);color:var(--ink);min-width:2em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.vj .fp .df{display:flex;align-items:baseline;gap:6px}
+body.vj .fp .df b{font:500 20px/1 var(--font);color:var(--ink)}
 body.vj .fp .df b.done{align-self:center;color:var(--ink-3)}
-body.vj .fp .df b.done svg{width:22px;height:22px;display:block}
+body.vj .fp .df b.done svg{width:18px;height:18px;display:block}
 body.vj .fp .df small{font:var(--t-ui-meta);color:var(--ink-3)}
-body.vj .fp .keep{margin-left:auto;align-self:center;width:56px;height:4px;border-radius:2px;background:var(--inset);overflow:hidden}
+body.vj .fp .keep{margin-left:auto;align-self:center;width:52px;height:4px;border-radius:2px;background:var(--inset);overflow:hidden}
 body.vj .fp .keep i{display:block;height:100%;border-radius:2px;background:var(--rv)}
+/* 封面上两颗小圆钮：左上进卡包、右上改；悬停才出 */
+body.vj .ffr :is(.fin,.fmb){position:absolute;top:8px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--face) 88%,transparent)!important;box-shadow:var(--s-ctl);opacity:0;transition:opacity var(--d-2) var(--ease)}
+body.vj .ffr .fin{left:8px}
+body.vj .ffr .fmb{right:8px}
+body.vj .ffr :is(.fin,.fmb) svg{width:15px;height:15px}
+/* 悬停 / 当前：前片往前翻开一点，夹里的卡往上抽，整包抬起 */
+body.vj .fp:hover{transform:translateY(-4px)}
+body.vj .fp:hover .fbk{box-shadow:var(--s-float)}
+body.vj .fp:hover .ffr{transform:rotateX(calc(var(--fc-open) * -1))}
+body.vj :is(.fp:hover,.fp.on) .fpk i{transform:translate(calc(var(--k) * 7px),calc(var(--k) * 9px - var(--fc-rise))) rotate(calc(var(--k) * 2.4deg - 2.4deg))}
+body.vj .fp:hover :is(.fin,.fmb){opacity:1}
+/* 右边：卡包名一行，下面的卡散开浮着，轻轻上下漂；点一张翻面看答案 */
+body.vj .fsh{display:flex;align-items:center;gap:10px;height:44px}
+body.vj .fsh .tab{width:14px;height:7px;border-radius:2px;background:var(--rv)}
+body.vj .fsh b{font:500 22px/1 var(--font);letter-spacing:var(--tr-m)}
+body.vj .fsh span{font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:var(--tr-s)}
+body.vj .fsky{position:absolute;inset:64px 0 0}
+body.vj .fo{position:absolute;width:min(var(--fc-sw),44cqw);aspect-ratio:3/2;animation:fcbob var(--bob) ease-in-out var(--bd) infinite alternate;cursor:pointer}
+body.vj .fo3{position:absolute;inset:0;transform-style:preserve-3d;transform:rotate(var(--r));transition:transform var(--fc-flip) var(--fc-spring)}
+body.vj .fo.flip .fo3{transform:rotate(var(--r)) rotateY(180deg)}
+body.vj .fo:hover{z-index:2}
+body.vj :is(.fof,.fob){position:absolute;inset:0;border-radius:var(--r-card);backface-visibility:hidden;padding:16px 18px;display:flex;flex-direction:column;box-shadow:var(--s-float)}
+body.vj .fof{background:var(--face)}
+body.vj .fof b{margin:auto 0;font:500 16px/1.5 var(--font);color:var(--ink);letter-spacing:var(--tr-tight);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+body.vj .fof b.big{font-size:22px}
+body.vj .fof small{font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:var(--tr-s)}
+body.vj .fof em{position:absolute;right:16px;top:16px}
+body.vj .fob{transform:rotateY(180deg);background:color-mix(in oklab,var(--face) 90%,var(--rv));font:400 14px/1.7 var(--font);color:var(--ink-2);justify-content:center}
+@keyframes fcbob{from{transform:translateY(0)}to{transform:translateY(calc(var(--fc-bob) * -1))}}
 /* 搜索结果：一张卡一行 */
 body.vj .fhits{display:flex;flex-direction:column;gap:8px;margin-top:36px;max-width:920px}
 body.vj .fhits:empty{display:none}
