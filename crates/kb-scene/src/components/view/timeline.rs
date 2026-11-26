@@ -52,7 +52,7 @@ fn pos(date: &str, c: &Clock) -> Option<f32> {
 
 /// 窗口里的条：先按开始排，每条放进第一条空着的道（道里上一条结束 + 间距 ≤ 这条的开始）。
 fn items<'a>(vx: &'a Vx, c: &Clock, g: &Grid) -> Vec<Item<'a>> {
-    let (k, w, es) = (vx.cx.k, &vx.cx.theme.week, vx.cx.theme.component_style(kb_domain::view::KIND, "view_event"));
+    let (k, w, es) = (vx.cx.k, &vx.cx.theme.week, vx.cx.theme.component_style(kb_domain::view::KIND, "event"));
     let mut out: Vec<Item> = vx
         .feed
         .rows
@@ -118,7 +118,7 @@ impl Drawing for Timeline {
         }
         let its = items(vx, c, &g);
         let (shown, more) = fit(vx, &g, &its);
-        let mut looks = card::Looks::of(theme, "view_event");
+        let mut looks = card::Looks::of(theme, "event");
         let (dim, base) = (parts::dim(theme), p.opacity);
         let rect = |it: &Item| {
             let y = lane(&g, w, k, it.lane);
@@ -127,7 +127,7 @@ impl Drawing for Timeline {
         let held = vx.cx.lift.and_then(|(id, by)| its.iter().find(|i| i.row.id == id).map(|i| (i, by)));
         for it in its.iter().filter(|i| i.lane < shown && held.is_none_or(|(h, _)| h.row.id != i.row.id)) {
             p.opacity = if vx.feed.lit(it.row) { base } else { base * dim };
-            card::line(p, looks.get(card::chip_tint(theme, it.row).as_deref(), false), it.row, rect(it), true);
+            card::line(p, looks.get(card::chip_tint(it.row), false), it.row, rect(it), true);
         }
         p.opacity = base;
         if more {
@@ -142,7 +142,7 @@ impl Drawing for Timeline {
         }
         if let Some((it, by)) = held {
             let r = rect(it);
-            card::line(p, looks.get(card::chip_tint(theme, it.row).as_deref(), true), it.row, [r[0] + by[0], r[1] + by[1], r[2] + by[0], r[3] + by[1]], true);
+            card::line(p, looks.get(card::chip_tint(it.row), true), it.row, [r[0] + by[0], r[1] + by[1], r[2] + by[0], r[3] + by[1]], true);
         }
     }
 

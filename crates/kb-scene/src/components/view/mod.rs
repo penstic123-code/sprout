@@ -25,6 +25,7 @@ mod month;
 mod nav;
 mod parts;
 mod proposals;
+mod rows;
 pub mod table;
 mod timeline;
 mod todo;
@@ -72,7 +73,7 @@ pub(crate) fn style(theme: &Theme, show: Show) -> NodeStyle {
 
 /// 标题一行（字号 × 行高）占的高；标题只许一行，版面才是确定的。
 fn title_h(st: &NodeStyle, k: f32) -> f32 {
-    st.title.size * st.title.line_height * k
+    parts::line_h(&st.title, k)
 }
 
 /// 纸里标题下面那块：四边留 padding，标题和行之间再留半个。

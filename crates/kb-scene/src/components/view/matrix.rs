@@ -14,7 +14,6 @@ use kb_theme::NodeStyle;
 use crate::{
     components::Hit,
     draw::{Align, Rect},
-    measure,
     painter::Painter,
     path::polyline,
 };
@@ -45,8 +44,8 @@ struct Lay<'a> {
 
 /// 0–1 的那个属性；没写的放在正中（两根轴的交点），一眼看得出还没排。
 fn axis(row: &Row, name: &str) -> f32 {
-    match row.props.iter().find(|(k, _)| k == name) {
-        Some((_, Value::Number(s))) => s.parse::<f32>().map_or(0.5, |x| x.clamp(0.0, 1.0)),
+    match row.prop(name) {
+        Some(Value::Number(s)) => s.parse::<f32>().map_or(0.5, |x| x.clamp(0.0, 1.0)),
         _ => 0.5,
     }
 }
@@ -119,15 +118,6 @@ fn lay<'a>(vx: &Vx<'a>, cs: &NodeStyle) -> Lay<'a> {
     Lay { inner, cards, more, counts }
 }
 
-/// 一行字的高。
-fn line_h(ts: &kb_theme::TextStyle, k: f32) -> f32 {
-    ts.size * ts.line_height * k
-}
-
-fn width(s: &str, ts: &kb_theme::TextStyle, k: f32) -> f32 {
-    measure::width(s, ts.size, ts.tracking) * k
-}
-
 impl Drawing for Matrix {
     fn show(&self) -> Show {
         Show::Matrix
@@ -145,18 +135,18 @@ impl Drawing for Matrix {
         p.line(&polyline(&[[mx, b[3]], [mx, b[1]]], false), ink, w, [0.0, 0.0], 2);
         p.line(&polyline(&[[b[2] - a, my - a], [b[2], my], [b[2] - a, my + a]], false), ink, w, [0.0, 0.0], 3);
         p.line(&polyline(&[[mx - a, b[1] + a], [mx, b[1]], [mx + a, b[1] + a]], false), ink, w, [0.0, 0.0], 4);
-        let (tag, th) = (&st.tag, line_h(&st.tag, k));
+        let (tag, th) = (&st.tag, parts::line_h(&st.tag, k));
         let gap = st.padding * k / 2.0;
         p.text(AXES[0], tag, b[0], my + gap / 2.0, b[2] - b[0], Align::Start, 1.0);
-        p.text(AXES[1], tag, b[2] - width(AXES[1], tag, k), my + gap / 2.0, b[2] - b[0], Align::Start, 1.0);
+        p.text(AXES[1], tag, b[2] - parts::width(AXES[1], tag, k), my + gap / 2.0, b[2] - b[0], Align::Start, 1.0);
         p.text(AXES[2], tag, mx + gap, b[1], b[2] - mx, Align::Start, 1.0);
         p.text(AXES[3], tag, mx + gap, b[3] - th, b[2] - mx, Align::Start, 1.0);
         // 象限名坐在外角（右上、左上、右下、左下），后面跟张数。
         let name = &st.minor;
-        let nh = line_h(name, k);
+        let nh = parts::line_h(name, k);
         for (q, label) in QUADS.iter().enumerate() {
             let count = l.counts[q].to_string();
-            let (nw, cw) = (width(label, name, k), width(&count, tag, k));
+            let (nw, cw) = (parts::width(label, name, k), parts::width(&count, tag, k));
             let right = q % 2 == 0;
             let x = if right { b[2] - nw - gap - cw } else { b[0] };
             let y = if q < 2 { b[1] } else { b[3] - nh };
@@ -176,7 +166,7 @@ impl Drawing for Matrix {
         }
         if l.more > 0 {
             let s = parts::more(l.more);
-            p.text(&s, tag, mx - width(&s, tag, k) - gap, b[3] - th, b[2] - b[0], Align::Start, 1.0);
+            p.text(&s, tag, mx - parts::width(&s, tag, k) - gap, b[3] - th, b[2] - b[0], Align::Start, 1.0);
         }
     }
 

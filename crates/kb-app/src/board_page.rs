@@ -533,7 +533,7 @@ impl Page for BoardPage {
             self.probe.tick(snap, root, theme.wave.points as usize, &l.window);
         }
         let w = l.window.clone();
-        self.views.tick(snap, cx.cmd, &cx.chat.pending, move || w.request_redraw());
+        self.views.tick(snap, cx.cmd, theme, &cx.chat.pending, move || w.request_redraw());
         let today = self.views.today();
         // 正在放的录音放到哪：按探测到的时长折成 0–1（还没探测好就不画小点）。
         let track = self.player.now();

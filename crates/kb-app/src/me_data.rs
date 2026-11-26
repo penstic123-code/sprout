@@ -4,9 +4,9 @@
 
 use serde_json::Value;
 
-/// 一个区域：id 用来取区域色（快照里的样式覆盖），名字和张数照命令。
+/// 一个区域：色是数据到达时按 `Theme::region_solid` 算好的（每帧不再解析样式），名字和张数照命令。
 pub struct RegionCount {
-    pub id: Option<kb_domain::Id>,
+    pub color: Option<kb_theme::Rgba>,
     pub name: String,
     pub count: u64,
 }
@@ -41,14 +41,14 @@ fn kind(task: &str) -> usize {
 }
 
 impl MeData {
-    pub fn read(notes: &Value, usage: &Value) -> MeData {
+    pub fn read(notes: &Value, usage: &Value, theme: &kb_theme::Theme, snap: &kb_domain::Snapshot) -> MeData {
         let n = |v: &Value| v.as_u64().unwrap_or(0);
         let today = notes["today"].as_str().unwrap_or_default().to_string();
         let regions = notes["regions"]
             .as_array()
             .into_iter()
             .flatten()
-            .map(|r| RegionCount { id: r["id"].as_str().and_then(|s| s.parse().ok()), name: r["name"].as_str().unwrap_or_default().to_string(), count: n(&r["count"]) })
+            .map(|r| RegionCount { color: r["id"].as_str().and_then(|s| s.parse().ok()).and_then(|id| theme.region_solid(snap.regions.get(&id)?.style.as_deref())), name: r["name"].as_str().unwrap_or_default().to_string(), count: n(&r["count"]) })
             .collect();
         let (spend, tasks) = month_usage(&today, usage);
         MeData {

@@ -32,10 +32,6 @@ struct Lay<'a> {
     more: Option<(f32, usize)>,
 }
 
-fn cell<'a>(row: &'a Row, key: &str) -> Option<&'a Value> {
-    row.props.iter().find(|(k, _)| k == key).map(|(_, v)| v)
-}
-
 fn lay<'a>(feed: &'a Feed, b: Rect, st: &NodeStyle, k: f32) -> Lay<'a> {
     let pitch = parts::pitch(st, k);
     let all = &feed.rows;
@@ -52,7 +48,7 @@ fn lay<'a>(feed: &'a Feed, b: Rect, st: &NodeStyle, k: f32) -> Lay<'a> {
         let head = feed.heads.get(j + 1).unwrap_or(key);
         let w = rows
             .iter()
-            .map(|(r, _)| match cell(r, key) {
+            .map(|(r, _)| match r.prop(key) {
                 Some(Value::Bool(_)) => parts::box_side(st, k),
                 Some(v) => wide(&parts::text_of(v), &st.body),
                 None => 0.0,
@@ -89,7 +85,7 @@ pub fn paint(feed: &Feed, b: Rect, st: &NodeStyle, p: &mut Painter) {
         let sub = i as u32 * 8;
         parts::sep(p, st, b[0], b[2], *y, sub);
         for (j, c) in l.cols.iter().enumerate() {
-            match c.key.map(|key| cell(row, key)) {
+            match c.key.map(|key| row.prop(key)) {
                 None => _ = p.text(&row.title, &st.body, c.x, parts::text_top(&st.body, k, *y, pitch), c.w, Align::Start, 1.0),
                 Some(Some(Value::Bool(on))) => parts::check(p, st, [c.x, y + (pitch - parts::box_side(st, k)) / 2.0], *on, sub + j as u32 + 1),
                 Some(Some(v)) => _ = p.text(&parts::text_of(v), &st.body, c.x, parts::text_top(&st.body, k, *y, pitch), c.w, Align::Start, 1.0),
@@ -126,7 +122,7 @@ impl Drawing for Table {
             out.push(([b[0], *y, b[2], y + pitch], Hit::Card(row.id)));
             for c in &l.cols {
                 if let Some(key) = c.key
-                    && let Some(Value::Bool(on)) = cell(row, key)
+                    && let Some(Value::Bool(on)) = row.prop(key)
                 {
                     out.push(([c.x, *y, c.x + c.w, y + pitch], Hit::Set(row.id, vec![(vx.feed.field(key).to_string(), (!on).to_string())])));
                 }

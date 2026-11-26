@@ -106,7 +106,7 @@ impl Drawing for Month {
         for r in 0..c.days.len() / WEEK {
             parts::sep(p, st, g.area[0], g.area[2], g.area[1] + r as f32 * g.row, r as u32);
         }
-        let mut looks = card::Looks::of(theme, "view_event");
+        let mut looks = card::Looks::of(theme, "event");
         let (dim, base) = (parts::dim(theme), p.opacity);
         let all = cells(vx, c, &g);
         let held = vx.cx.lift.and_then(|(id, by)| all.iter().flat_map(|c| &c.shown).find(|(r, _)| r.id == id).map(|&(r, rect)| (r, rect, by)));
@@ -127,7 +127,7 @@ impl Drawing for Month {
             p.text(num, &ts, rect[0] + gap + (side - w) / 2.0, rect[1] + gap + (side - line_h(&ts, k)) / 2.0, w + 1.0, Align::Start, 1.0);
             for (row, r) in cell.shown.iter().filter(|(row, _)| held.is_none_or(|(h, ..)| h.id != row.id)) {
                 p.opacity = if vx.feed.lit(row) { base } else { base * dim };
-                card::line(p, looks.get(card::chip_tint(theme, row).as_deref(), false), row, *r, false);
+                card::line(p, looks.get(card::chip_tint(row), false), row, *r, false);
             }
             p.opacity = base;
             if cell.hidden > 0 {
@@ -136,7 +136,7 @@ impl Drawing for Month {
         }
         // 拖着的那张最后画、浮起，跟着手走。
         if let Some((row, r, by)) = held {
-            card::line(p, looks.get(card::chip_tint(theme, row).as_deref(), true), row, [r[0] + by[0], r[1] + by[1], r[2] + by[0], r[3] + by[1]], true);
+            card::line(p, looks.get(card::chip_tint(row), true), row, [r[0] + by[0], r[1] + by[1], r[2] + by[0], r[3] + by[1]], true);
         }
     }
 

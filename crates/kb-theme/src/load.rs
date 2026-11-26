@@ -246,10 +246,10 @@ impl Theme {
         self.parse_patch(style?).ok()?.tint
     }
 
-    /// 区域色（全应用唯一一条规则，restyle-v3.md 1.6）：区域样式里的色板，取它那一家的 solid；没写色板是 None。
+    /// 区域色（全应用唯一一条规则，restyle-v3.md 1.6）：区域样式里的色板（含自选的 "#rrggbb"，走 `family`），取它那一家的 solid；没写色板是 None。
     /// 页、搜索、聊天、视图色签都调它。
     pub fn region_solid(&self, style: Option<&str>) -> Option<crate::Rgba> {
-        self.palette.get(&self.region_tint(style)?)?.get("solid")
+        self.family(&self.region_tint(style)?)?.get("solid")
     }
 }
 

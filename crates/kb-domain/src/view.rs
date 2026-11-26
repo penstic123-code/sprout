@@ -161,18 +161,21 @@ pub struct Row {
     pub index: Option<usize>,
 }
 
-/// 色签：`title` 是白板名（可以空），`color` 说颜色从哪来。
+impl Row {
+    /// 按名字取一行的属性值（规范字段或列）。
+    pub fn prop(&self, name: &str) -> Option<&Value> {
+        self.props.iter().find(|(k, _)| k == name).map(|(_, v)| v)
+    }
+}
+
+/// 色签：`title` 是白板名（可以空），`tint` 是色板名（"#rrggbb" 也认，同 `Theme::family`）。
+/// 区域色签出数时（命令层没有主题）只带 `region`，`tint` 在 feed 落地时由 kb-app `views.rs` 按 `Theme::region_tint` 填一次；
+/// 目标色（进度条）出数时就是 `tint`。画的一方只认 `tint`。
 #[derive(Clone, PartialEq, Debug)]
 pub struct Chip {
     pub title: String,
-    pub color: ChipColor,
-}
-
-/// 区域的颜色只有一条规则（`Theme::region_solid`），所以行里带区域的样式文本，画的时候按主题取；目标色（进度条）是色板名。
-#[derive(Clone, PartialEq, Debug)]
-pub enum ChipColor {
-    Region(Option<String>),
-    Goal(Option<String>),
+    pub region: Option<Id>,
+    pub tint: Option<String>,
 }
 
 /// 目标的远近（属性 `horizon`）：长期收中期，中期收短期和待办。谁收谁只看包含关系，这里只说是哪一级。

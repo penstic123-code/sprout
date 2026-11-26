@@ -4,7 +4,7 @@
 //! 样子是主题 `[component.view_card]`（拖起来盖 `[component.view_lift]`），目标的色板写进 tint，
 //! 细条和小签的 "@solid" "@soft" 就取那个目标的颜色（同区域色）。只管一张卡的版面和画法，摆在哪由画法定。
 
-use kb_domain::view::{Chip, ChipColor, Row};
+use kb_domain::view::{Chip, Row};
 use kb_theme::{NodePatch, NodeStyle, Theme};
 
 use crate::{
@@ -19,18 +19,18 @@ use super::parts;
 /// 卡的样式，按（目标色板、拖没拖起来）各合一次：一帧里同一种只合一回。
 pub struct Looks<'a> {
     theme: &'a Theme,
-    /// 在 `[component.view]` 上盖哪一份（小卡 "view_card"，周历事件 "view_event"）。
-    name: &'static str,
+    /// 在 `[component.view]` 上盖哪一份：`component_style` 同一套后缀（小卡 "card"，周历事件 "event"），全名是 `view_<后缀>`。
+    name: String,
     cache: Vec<(Option<String>, bool, NodeStyle)>,
 }
 
 impl<'a> Looks<'a> {
     pub fn new(theme: &'a Theme) -> Self {
-        Self::of(theme, "view_card")
+        Self::of(theme, "card")
     }
 
-    pub fn of(theme: &'a Theme, name: &'static str) -> Self {
-        Looks { theme, name, cache: Vec::new() }
+    pub fn of(theme: &'a Theme, suffix: &str) -> Self {
+        Looks { theme, name: format!("{}_{suffix}", kb_domain::view::KIND), cache: Vec::new() }
     }
 
     pub fn get(&mut self, tint: Option<&str>, lifted: bool) -> &NodeStyle {
@@ -39,7 +39,7 @@ impl<'a> Looks<'a> {
             None => {
                 let c = &self.theme.component;
                 let own = NodePatch { tint: tint.map(str::to_string), ..NodePatch::default() };
-                let layers = [c.get(kb_domain::view::KIND), c.get(self.name), lifted.then(|| c.get("view_lift")).flatten(), Some(&own)];
+                let layers = [c.get(kb_domain::view::KIND), c.get(&self.name), lifted.then(|| c.get("view_lift")).flatten(), Some(&own)];
                 self.cache.push((tint.map(str::to_string), lifted, self.theme.resolve(layers.into_iter().flatten())));
                 self.cache.len() - 1
             }
@@ -63,7 +63,7 @@ fn chip(row: &Row, chip: bool) -> Option<&kb_domain::view::Goal> {
 }
 
 fn due(row: &Row) -> Option<String> {
-    row.props.iter().find(|(k, _)| k == "due").map(|(_, v)| parts::text_of(v))
+    row.prop("due").map(parts::text_of)
 }
 
 /// 版面里的几个数（屏幕像素）：四边、细条、第二行。
@@ -153,20 +153,14 @@ pub fn pill(p: &mut Painter, rect: Rect, radius: f32, color: kb_theme::Rgba) {
     }
 }
 
-/// 色签的实心色：区域走 `Theme::region_solid`（唯一一条区域色规则），目标色（进度条）取色板名在卡样式里的实心色；没有颜色是 None。
-pub fn chip_solid(theme: &Theme, looks: &mut Looks, chip: &Chip) -> Option<kb_theme::Rgba> {
-    match &chip.color {
-        ChipColor::Region(style) => theme.region_solid(style.as_deref()),
-        ChipColor::Goal(tint) => tint.as_deref().map(|t| looks.get(Some(t), false).lead.color),
-    }
+/// 色签的实心色：色板名那一家的 solid（区域色和目标色同一条规则，`Theme::family`）；没有颜色是 None。
+pub fn chip_solid(theme: &Theme, chip: &Chip) -> Option<kb_theme::Rgba> {
+    theme.family(chip.tint.as_deref()?)?.get("solid")
 }
 
-/// 色签的色板名（日程块按它取卡样式）：区域从样式里读，目标色本身就是名字。
-pub fn chip_tint(theme: &Theme, row: &Row) -> Option<String> {
-    match &row.chip.as_ref()?.color {
-        ChipColor::Region(style) => theme.region_tint(style.as_deref()),
-        ChipColor::Goal(tint) => tint.clone(),
-    }
+/// 色签的色板名（日程块按它取卡样式）。
+pub fn chip_tint(row: &Row) -> Option<&str> {
+    row.chip.as_ref()?.tint.as_deref()
 }
 
 /// 这张卡该用的样式：目标色 + 拖没拖起来。

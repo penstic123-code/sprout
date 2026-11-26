@@ -16,7 +16,7 @@ use super::{card, parts, Drawing, Vx};
 pub struct Bars;
 
 fn num(row: &Row, key: &str) -> Option<f32> {
-    row.props.iter().find(|(k, _)| k == key).and_then(|(_, v)| parts::text_of(v).parse().ok())
+    row.prop(key).and_then(|v| parts::text_of(v).parse().ok())
 }
 
 /// 做完的比例；分母不明确就没有。
@@ -31,7 +31,7 @@ fn fraction(row: &Row) -> Option<f32> {
 fn tail(row: &Row) -> Option<String> {
     match (num(row, "done"), num(row, "total")) {
         (Some(d), Some(t)) => Some(format!("{d} / {t}")),
-        _ => row.props.iter().find(|(k, _)| k == "state").map(|(_, v)| parts::text_of(v)),
+        _ => row.prop("state").map(parts::text_of),
     }
 }
 
@@ -43,7 +43,6 @@ impl Drawing for Bars {
     fn build(&self, vx: &Vx, p: &mut Painter) {
         let (st, k, theme) = (vx.st, p.k, vx.cx.theme);
         let chip = theme.component_style(kb_domain::view::KIND, "chip");
-        let mut looks = card::Looks::new(theme);
         let (b, pitch) = (vx.body, parts::pitch(st, k));
         let (n, more) = parts::fit(b, pitch, vx.feed.rows.len());
         let (gap, bar_h) = (st.padding * k / 2.0, st.rule.width * k);
@@ -52,7 +51,7 @@ impl Drawing for Bars {
         for (i, row) in vx.feed.rows[..n].iter().enumerate() {
             let y = b[1] + i as f32 * pitch;
             let top = y + (pitch - line_h - gap - bar_h) / 2.0;
-            let color = row.chip.as_ref().and_then(|c| card::chip_solid(theme, &mut looks, c));
+            let color = row.chip.as_ref().and_then(|c| card::chip_solid(theme, c));
             let mut x = b[0];
             if let Some(c) = color {
                 card::pill(p, [x, top + (line_h - ch) / 2.0, x + cw, top + (line_h + ch) / 2.0], chip.radius * k, c);

@@ -237,14 +237,14 @@ impl Drawing for Calendar {
                 p.text(&label, &st.minor, g.area[0] - w.gap * k * 4.0 - lw, y - th / 2.0, lw + 1.0, Align::Start, 1.0);
             }
         }
-        let mut looks = card::Looks::of(theme, "view_event");
+        let mut looks = card::Looks::of(theme, "event");
         let evs = events(&vx.feed.rows, c, &g, w);
         let held = held(vx, &evs);
         let dim = super::parts::dim(theme);
         let base = p.opacity;
         for ev in evs.iter().filter(|e| held.is_none_or(|(h, _)| h.row.id != e.row.id)) {
             p.opacity = if vx.feed.lit(ev.row) { base } else { base * dim };
-            let es = looks.get(card::chip_tint(theme, ev.row).as_deref(), false);
+            let es = looks.get(card::chip_tint(ev.row), false);
             Self::event(p, es, ev.row, rect(&g, w, k, (ev.day, ev.s, ev.e), ev.lane, ev.lanes), (ev.s, ev.e), w.short);
         }
         p.opacity = base;
@@ -263,7 +263,7 @@ impl Drawing for Calendar {
         // 拖着的那块最后画、浮起，按落下的样子（吸好的分钟、列）。
         if let Some((ev, by)) = held {
             let to = shifted(ev, by, vx.cx.grip, &g, w);
-            let es = looks.get(card::chip_tint(theme, ev.row).as_deref(), true);
+            let es = looks.get(card::chip_tint(ev.row), true);
             Self::event(p, es, ev.row, rect(&g, w, k, to, 0, 1), (to.1, to.2), w.short);
         }
     }

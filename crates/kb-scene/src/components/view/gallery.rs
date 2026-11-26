@@ -54,7 +54,6 @@ impl Drawing for Gallery {
         let (dim, base) = (parts::dim(vx.cx.theme), p.opacity);
         let pad = ts.padding * k;
         let chip = vx.cx.theme.component_style(kb_domain::view::KIND, "chip");
-        let mut looks = card::Looks::new(vx.cx.theme);
         let (title_h, tag_h) = (ts.title.size * ts.title.line_height * k, ts.tag.size * ts.tag.line_height * k);
         for &(row, r) in &l.tiles {
             p.opacity = if vx.feed.lit(row) { base } else { base * dim };
@@ -70,14 +69,14 @@ impl Drawing for Gallery {
                 p.out.push(Prim::Unclip);
                 y = photo[3] + pad;
             }
-            let stamp = row.props.iter().find(|(key, _)| key == "due").map(|(_, v)| parts::text_of(v));
+            let stamp = row.prop("due").map(parts::text_of);
             let bottom = r[3] - pad - if stamp.is_some() || row.chip.is_some() { tag_h } else { 0.0 };
             let lines = ((bottom - y) / title_h).floor().max(1.0);
             p.text(&row.title, &ts.title, r[0] + pad, y, r[2] - r[0] - pad * 2.0, Align::Start, lines);
             let foot = r[3] - pad - tag_h;
             let mut x = r[0] + pad;
             if let Some(c) = &row.chip {
-                if let Some(color) = card::chip_solid(vx.cx.theme, &mut looks, c) {
+                if let Some(color) = card::chip_solid(vx.cx.theme, c) {
                     let (cw, ch) = (chip.size[0] * k, chip.size[1] * k);
                     card::pill(p, [x, foot + (tag_h - ch) / 2.0, x + cw, foot + (tag_h + ch) / 2.0], chip.radius * k, color);
                     x += cw + pad / 2.0;

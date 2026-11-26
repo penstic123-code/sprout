@@ -29,7 +29,7 @@ struct Column<'a> {
 
 /// 卡在这个属性上落在哪几列：列表值每一项一列，别的就是自己那一个值。
 fn values(row: &Row, key: &str) -> Vec<String> {
-    match row.props.iter().find(|(k, _)| k == key).map(|(_, v)| v) {
+    match row.prop(key) {
         Some(Value::List(items)) => items.clone(),
         Some(Value::Bool(b)) => vec![b.to_string()],
         Some(Value::Text(s) | Value::Number(s) | Value::Date(s)) => vec![s.clone()],

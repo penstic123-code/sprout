@@ -5,7 +5,7 @@ use kb_domain::prop::{key_ok, value, Cond, Op, Query};
 use std::collections::HashMap;
 
 use kb_domain::progress::{self, Progress};
-use kb_domain::view::{Chip, ChipColor, Clock, Day, Feed, Pending, Row, Show, Source, View};
+use kb_domain::view::{Chip, Clock, Day, Feed, Pending, Row, Show, Source, View};
 use kb_domain::{Id, Snapshot};
 
 use crate::{goals::{pick, Goals}, query, view_window, Settings};
@@ -46,7 +46,7 @@ fn progress_rows(snap: &Snapshot, view: &View, settings: &Settings) -> Vec<Row> 
         .filter(|c| c.kind == progress::KIND)
         .filter_map(|c| {
             let mut row = serde_json::from_str::<Progress>(&c.data).ok()?.row(c.id);
-            row.chip = Some(Chip { title: String::new(), color: ChipColor::Goal(pick(&settings.view.goal_colors, c.id)) });
+            row.chip = Some(Chip { title: String::new(), region: None, tint: pick(&settings.view.goal_colors, c.id) });
             Some(row)
         })
         .collect();
@@ -127,12 +127,12 @@ fn rows_of(snap: &Snapshot, view: &View, settings: &Settings, q: &Query, today: 
     Ok(limit(rows, view))
 }
 
-/// 每张卡的区域色签：卡在哪块白板上（第一处，实例按存的顺序），白板名 + 白板的样式（颜色由画的一方按主题取）。
+/// 每张卡的区域色签：卡在哪块白板上（第一处，实例按存的顺序），白板名 + 白板 id（颜色 feed 落地时按主题填）。
 fn chips(snap: &Snapshot) -> HashMap<Id, Chip> {
     let mut out = HashMap::new();
     for i in &snap.instances {
         if let (false, Some(r)) = (out.contains_key(&i.node), snap.regions.get(&i.region)) {
-            out.insert(i.node, Chip { title: r.name.clone(), color: ChipColor::Region(r.style.clone()) });
+            out.insert(i.node, Chip { title: r.name.clone(), region: Some(i.region), tint: None });
         }
     }
     out
