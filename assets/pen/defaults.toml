@@ -1,0 +1,4 @@
+# 画笔设置的默认值；知识库的 settings.toml 的 [pen] 逐项覆盖（设置页"画笔"一节写，白板的笔开机时取它）。
+[pen]
+default_brush = "pen"   # 默认画笔：[draw] brushes 里的名字（配方在主题 [brush.*]）
+default_color = "ink"   # 默认颜色：ink = 画笔自己的墨色，其余是 [draw] colors 里的色板名

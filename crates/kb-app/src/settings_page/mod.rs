@@ -1,0 +1,234 @@
+//! 设置页（restyle-v3.md S5，ui-redesign.md「设置规矩」，editor.md「设置页」）：导航右上的设置进来，盖住白板露出来的那块（同闪卡页，聊天面板留着）。
+//! 小节：字体、外观、画笔、AI。控件只四种：样张块、分段、拨钮、"名字 …… 值"。改了立即生效，没有保存钮：
+//! 每一下都发给命令线程（ops.rs `SetLook` / `SetModel` / `SetOrganize` / `SetKey`），由它写知识库的 settings.toml，写完回新的一份；
+//! 字体、桌面由外壳换主题层（window.rs → themes.rs）。这里先按点的那一下显示（`look` 是本地一份），回来的那份再盖上。
+//! 备份与同步、导出两节等各自的包（B 系列、EX1 的界面）有了再出，现在不画（不放假数据）。
+//! 摆放在 place.rs（唯一的函数），画在 view.rs。
+
+mod place;
+mod view;
+
+use kb_scene::draw::{Color, Rect};
+use kb_theme::Theme;
+use kb_ui::{Event, Input, Ui};
+use toml::Value;
+
+use crate::{ai::{self, AiInfo}, ops::Request, settings::Look};
+
+/// 设置页里控件的 id。
+fn id(name: &str) -> kb_ui::Id {
+    kb_ui::Id::new("settings").part(name)
+}
+
+/// 页上的几样控件（小节表里认是哪一个，事件按它的名字回来）。
+#[derive(Clone, Copy, PartialEq)]
+enum Ctl {
+    FontTitle,
+    FontBody,
+    Size,
+    Desk,
+    Brush,
+    Ink,
+    Chat,
+    Routine,
+    Organize,
+    Key,
+}
+
+impl Ctl {
+    fn name(self) -> &'static str {
+        match self {
+            Ctl::FontTitle => "font_title",
+            Ctl::FontBody => "font_body",
+            Ctl::Size => "size",
+            Ctl::Desk => "desk",
+            Ctl::Brush => "brush",
+            Ctl::Ink => "ink",
+            Ctl::Chat => "chat",
+            Ctl::Routine => "routine",
+            Ctl::Organize => "organize",
+            Ctl::Key => "key",
+        }
+    }
+}
+
+/// 小节里的一块：小字、一排样张块（几块）、一行"名字 …… 值"。
+enum Block {
+    Sub(&'static str),
+    Tiles(Ctl, usize),
+    Row(&'static str, Ctl),
+}
+
+struct Section {
+    name: &'static str,
+    blocks: Vec<Block>,
+}
+
+/// 字号三档：分段上的字和写进 `[fonts] size` 的倍数。
+const SIZES: [(&str, f64); 3] = [("小", 0.9), ("中", 1.0), ("大", 1.15)];
+
+/// 小节表：摆放和画都按它走，加一项只改这里。
+fn sections(look: &Look, theme: &Theme) -> Vec<Section> {
+    let fonts = look.fonts.choices.len();
+    vec![
+        Section { name: "字体", blocks: vec![Block::Sub("标题"), Block::Tiles(Ctl::FontTitle, fonts), Block::Sub("正文"), Block::Tiles(Ctl::FontBody, fonts), Block::Row("字号", Ctl::Size)] },
+        Section { name: "外观", blocks: vec![Block::Tiles(Ctl::Desk, look.styles.len())] },
+        Section { name: "画笔", blocks: vec![Block::Tiles(Ctl::Brush, theme.stroke.brushes.len()), Block::Row("墨色", Ctl::Ink)] },
+        Section { name: "AI", blocks: vec![Block::Row("聊天", Ctl::Chat), Block::Row("每日整理", Ctl::Routine), Block::Row("整理时间", Ctl::Organize), Block::Row("密钥", Ctl::Key)] },
+    ]
+}
+
+/// 每帧借给设置页的东西。
+pub struct In<'a> {
+    pub theme: &'a Theme,
+    /// 白板露出来的那块（物理像素）。
+    pub area: Rect,
+    pub input: &'a Input,
+    pub dpr: f32,
+    pub ai: &'a AiInfo,
+}
+
+#[derive(Default)]
+pub struct SettingsPage {
+    /// 开着（导航点了"设置"）。
+    pub open: bool,
+    /// 设置页写的几项，此刻显示的那一份：点了先改这里，命令线程写完回来的再盖上（`set_look`）。没收到之前是 None，页上不画。
+    pub look: Option<Look>,
+    /// 往下翻了多少（物理像素）。
+    scroll: f32,
+    /// 三张小桌面各自的颜色（桌面、卡、便签），按 styles/ 各合一份主题读出来；主题版本变了重算。
+    desks: Option<(u64, Vec<[Color; 3]>)>,
+    /// 密钥：在换（输入框开着）、打的字、框在哪（egui 打在上面）。
+    pub key_open: bool,
+    key_draft: String,
+    key_rect: Option<Rect>,
+    requests: Vec<Request>,
+}
+
+impl SettingsPage {
+    pub fn show(&mut self) {
+        self.open = true;
+    }
+
+    pub fn close(&mut self) {
+        self.open = false;
+        self.key_open = false;
+    }
+
+    /// 命令线程写完设置回来的那一份（启动时 `Reply::Opened` 也带一份）。
+    pub fn set_look(&mut self, look: &Look) {
+        self.look = Some(look.clone());
+    }
+
+    /// 截图用：翻到哪。
+    pub fn scroll_to(&mut self, y: f32) {
+        self.scroll = y;
+    }
+
+    /// 页上点了什么，发给命令线程的请求。
+    pub fn take_requests(&mut self) -> Vec<Request> {
+        std::mem::take(&mut self.requests)
+    }
+
+    /// 画一帧（滚动跟着滚轮一帧到位，没有动画）。
+    pub fn frame(&mut self, ui: &mut Ui, p: &In) {
+        ui.surface(id("page"), p.area, "settings");
+        ui.claim(p.area);
+        let Some(look) = &self.look else { return };
+        let secs = sections(look, p.theme);
+        let over = p.input.pointer.is_some_and(|q| q[0] >= p.area[0] && q[0] < p.area[2] && q[1] >= p.area[1] && q[1] < p.area[3]);
+        let height = place::places(p.theme, p.area, p.dpr, 0.0, &secs).height;
+        self.scroll = (self.scroll + if over { p.input.wheel } else { 0.0 }).clamp(0.0, (height - (p.area[3] - p.area[1])).max(0.0));
+        let places = place::places(p.theme, p.area, p.dpr, self.scroll, &secs);
+        let version = p.theme.version;
+        if self.desks.as_ref().is_none_or(|(v, _)| *v != version) {
+            self.desks = Some((version, desk_colors(look)));
+        }
+        let desks = self.desks.as_ref().map(|(_, c)| c.as_slice()).unwrap_or_default();
+        self.key_rect = view::draw(ui, p, look, &secs, &places, desks, self.key_open);
+    }
+
+    /// 这一帧的事件 → 改本地那一份、发请求。
+    pub fn handle(&mut self, events: &[Event], theme: &Theme, ai: &AiInfo) {
+        let Some(look) = self.look.as_mut() else { return };
+        let mut out = Vec::new();
+        let text = |path: &'static [&'static str], v: &str| Request::SetLook(path, Value::String(v.to_string()));
+        for e in events {
+            match *e {
+                Event::Clicked(i) => {
+                    let picked = |ctl: Ctl, n: usize| (0..n).find(|k| i == id(&format!("{}:{k}", ctl.name())));
+                    let fonts = &look.fonts.choices;
+                    if let Some(k) = picked(Ctl::FontTitle, fonts.len()) {
+                        look.fonts.title = fonts[k][0].clone();
+                        out.push(text(&["fonts", "title"], &look.fonts.title));
+                    } else if let Some(k) = picked(Ctl::FontBody, fonts.len()) {
+                        look.fonts.body = fonts[k][0].clone();
+                        out.push(text(&["fonts", "body"], &look.fonts.body));
+                    } else if let Some(k) = picked(Ctl::Desk, look.styles.len()) {
+                        look.style = look.styles[k][0].clone();
+                        out.push(text(&["look", "style"], &look.style));
+                    } else if let Some(k) = picked(Ctl::Brush, theme.stroke.brushes.len()) {
+                        look.pen.brush = theme.stroke.brushes[k].clone();
+                        out.push(text(&["pen", "default_brush"], &look.pen.brush));
+                    } else if let Some(c) = theme.stroke.colors.iter().find(|c| i == id(&format!("ink:{c}"))) {
+                        look.pen.color = c.clone();
+                        out.push(text(&["pen", "default_color"], c));
+                    } else if i == id("key-change") {
+                        self.key_open = true;
+                    } else if i == id("key-cancel") {
+                        self.key_open = false;
+                        self.key_draft.clear();
+                    } else if i == id("key-save") && !self.key_draft.trim().is_empty() {
+                        out.push(Request::SetKey(std::mem::take(&mut self.key_draft)));
+                        self.key_open = false;
+                    }
+                }
+                Event::Picked(i, k) if i == id(Ctl::Size.name()) => {
+                    if let Some((_, f)) = SIZES.get(k) {
+                        look.fonts.size = *f;
+                        out.push(Request::SetLook(&["fonts", "size"], Value::Float(*f)));
+                    }
+                }
+                Event::Picked(i, k) if i == id(Ctl::Chat.name()) || i == id(Ctl::Routine.name()) => {
+                    let task = if i == id(Ctl::Chat.name()) { kb_ai::Task::Chat } else { kb_ai::Task::Routine };
+                    out.extend(ai.choices.get(k).map(|m| Request::SetModel(task, m.clone())));
+                }
+                Event::Picked(i, k) if i == id(Ctl::Organize.name()) => {
+                    out.extend(ai::organize_choices(&ai.organize).get(k).map(|t| Request::SetOrganize(t.clone())));
+                }
+                _ => {}
+            }
+        }
+        self.requests.extend(out);
+    }
+
+    /// 密钥输入框（egui，打在这一帧摆好的框上）：密码样式不回显，没打字时提示已存密钥的末四位；回车 = 存。
+    pub fn key_field(&mut self, ctx: &egui::Context, theme: &Theme, dpr: f32, tail: Option<&str>) {
+        let Some(rect) = self.key_rect.filter(|_| self.key_open && self.open) else { return };
+        let pad = theme.ui_style("input", &[]).padding * dpr;
+        let rect = [rect[0] + pad, rect[1], rect[2] - pad, rect[3]];
+        let hint = theme.ui_style("input_hint", &[]).title;
+        let text = &mut self.key_draft;
+        let resp = crate::egui_layer::line_field(ctx, "settings-key-area", rect, theme, dpr, "input", |ui, size| {
+            let mut edit = crate::egui_layer::bare(egui::TextEdit::singleline(text)).password(true).id(egui::Id::unique("settings-key"));
+            if let Some(t) = tail {
+                edit = edit.hint_text(egui::RichText::new(format!("••••{t}")).color(crate::egui_layer::color32(hint.color.0).gamma_multiply(hint.opacity)));
+            }
+            ui.add_sized(size, edit)
+        });
+        if resp.lost_focus() && ctx.input(|i| i.key_pressed(egui::Key::Enter)) && !self.key_draft.trim().is_empty() {
+            self.requests.push(Request::SetKey(std::mem::take(&mut self.key_draft)));
+            self.key_open = false;
+        }
+    }
+}
+
+/// 三张小桌面各自的颜色：每种风格按内置主题 + 那一份 styles/ 合一份，读 `[ui.settings_desk*]` 三段的底色。
+/// 只在主题版本变时算（三份合并）；合不出来的那张画成透明并写日志。
+fn desk_colors(look: &Look) -> Vec<[Color; 3]> {
+    look.styles.iter().map(|[name, _]| {
+        let t = kb_theme::load_with(&[], &[kb_theme::style_layer(name)], &[]).inspect_err(|e| eprintln!("小桌面 {name} 合不出主题：{e}")).ok();
+        let fill = |part: &str| t.as_ref().map_or([0.0; 4], |t| t.ui_style(part, &[]).fill.0);
+        [fill("settings_desk"), fill("settings_desk_card"), fill("settings_desk_sticky")]
+    }).collect()
+}

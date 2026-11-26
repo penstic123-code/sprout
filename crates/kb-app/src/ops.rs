@@ -48,12 +48,13 @@ pub enum Request {
     Open(Option<Id>),
     /// 发一句话；session 为 None（新对话）时先建会话，标题取这句话的开头。
     Say { session: Option<Id>, canvas: Option<Id>, text: String },
-    /// 存 / 清 API 密钥（Windows 凭据管理器），换模型（写进知识库的 settings.toml）；之后 AI 按新设置重建。
+    /// 存 API 密钥（Windows 凭据管理器），换模型（写进知识库的 settings.toml）；之后 AI 按新设置重建。
     SetKey(String),
-    ClearKey,
     SetModel(kb_ai::Task, String),
     /// 每日整理的时刻（"HH:MM"，空 = 关），写进知识库的 settings.toml。
     SetOrganize(String),
+    /// 设置页的一项（字体、桌面、画笔；path 是表名一路下去到键，如 ["look", "style"]）写进知识库的 settings.toml，回 Look（重读后的设置）。
+    SetLook(&'static [&'static str], toml::Value),
     /// 搜索（混合检索，只读）：结果回 Found。
     Search(String),
     /// 页面要的一个只读命令（闪卡页的 decks、deck_cards）：结果原样回 Read（命令名、回答；失败是 Null）。
@@ -126,6 +127,8 @@ pub enum Reply {
     /// 一轮开始了：界面每帧从 turn.events 取事件（不阻塞）。
     Turn { session: Session, turn: TurnHandle, canvas: Option<Id> },
     Ai(AiInfo),
+    /// SetLook 写完重读的设置：外壳按它换主题层（window.rs），设置页、白板的笔按它显示。
+    Look(Arc<Settings>),
     /// 搜索结果：查询和各条（节点 id、标题、摘要）。
     Found(String, Vec<crate::search::Hit>),
     /// 只读命令 Read 的回答：命令名、回答（失败是 Null）。
@@ -288,9 +291,9 @@ impl Worker {
                 Err(e) => eprintln!("发不出去：{e}"),
             },
             Request::SetKey(key) => return Reply::Ai(self.ai.set_key(Some(&key))),
-            Request::ClearKey => return Reply::Ai(self.ai.set_key(None)),
             Request::SetModel(task, m) => return Reply::Ai(self.ai.set_model(task, &m)),
             Request::SetOrganize(t) => return Reply::Ai(self.ai.set_organize(&t)),
+            Request::SetLook(path, v) => return Reply::Look(self.ai.set_look(path, v)),
             Request::Search(q) => return Reply::Found(q.clone(), self.search(&q)),
             Request::Read(name, args) => return Reply::Read(name, self.run(name, args).unwrap_or_default()),
             Request::Arrange { space, region, pinned, spacing } => self.arrange(&snap, space, region, &pinned, spacing),

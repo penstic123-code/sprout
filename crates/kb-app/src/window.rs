@@ -174,6 +174,13 @@ impl ApplicationHandler<Changed> for App {
             Changed::Applied(r) => {
                 self.out.pending -= 1;
                 self.take_snap();
+                // 设置页改了字体或桌面：命令线程写完设置发回新的一份，这里换主题层、重新合并（themes.rs 是唯一生成这层的地方）。
+                if let Reply::Look(s) = &r
+                    && self.files.set_look(&s.look)
+                {
+                    self.files.reload(&mut self.theme);
+                    self.to_page(Event::Theme);
+                }
                 self.to_page(Event::Reply(r));
             }
         }

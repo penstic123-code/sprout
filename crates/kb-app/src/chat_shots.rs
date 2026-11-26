@@ -97,7 +97,7 @@ pub fn run(c: &crate::shots::Env) {
         mid.started(kb_domain::Session { id: session, title: String::new() }, turn, None);
         shoot(s, &snap, theme, size, &format!("chat-streaming-{tag}"), &mut mid, &[]);
 
-        let mut nokey = ChatPane { ai: AiInfo { fake: false, ..ai.clone() }, status: Some(Status::NoKey), settings: true, ..ChatPane::default() };
+        let mut nokey = ChatPane { ai: AiInfo { fake: false, ..ai.clone() }, status: Some(Status::NoKey), ..ChatPane::default() };
         shoot(s, &snap, theme, size, &format!("chat-no-key-{tag}"), &mut nokey, &[]);
 
         let mut folded = ChatPane { ai: ai.clone(), entries: pane.entries.clone(), ..ChatPane::default() };
@@ -110,8 +110,6 @@ pub fn run(c: &crate::shots::Env) {
         shoot(s, &after_organize, theme, size, &format!("chat-organize-sessions-{tag}"), &mut list, &[]);
         list.history = false;
         shoot(s, &after_organize, theme, size, &format!("chat-organize-summary-{tag}"), &mut list, &[]);
-        list.settings = true;
-        shoot(s, &after_organize, theme, size, &format!("chat-settings-organize-{tag}"), &mut list, &[]);
     }
 
     // 整窗：聊天栏 + 白板 + 工具条 + 面包屑，用一轮之后的快照。

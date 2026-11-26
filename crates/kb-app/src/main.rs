@@ -69,6 +69,8 @@ mod search;
 mod search_overlay;
 mod books;
 mod settings;
+mod settings_page;
+mod settings_shots;
 mod shot_seed;
 mod shots;
 mod sketch;
@@ -106,17 +108,10 @@ fn main() {
     let arg = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1).cloned());
     let folder = folder_arg(&args);
 
-    let fonts = settings::FontSettings::load(folder.as_deref()).unwrap_or_else(|e| {
-        eprintln!("字体设置有错，用默认: {e}");
-        settings::FontSettings::load(None).expect("默认字体设置")
-    });
+    let look = settings::Look::load_or_default(folder.as_deref());
     // 桌面风格：--style 给了就用它（离屏截图看深色、冷灰），否则读设置 [look] style。
-    let style = arg("--style").unwrap_or_else(|| {
-        settings::look_style(folder.as_deref()).unwrap_or_else(|e| {
-            eprintln!("外观设置有错，用暖白: {e}");
-            "warm".into()
-        })
-    });
+    let style = arg("--style").unwrap_or(look.style);
+    let fonts = look.fonts;
     let files = themes::Files::new(arg("--theme").map(Into::into), fonts, style);
     // 假数据和知识库都通过 Feed 给画面：画面只管"拿最新快照、有更新就重画"。
     // 文档线程全程序只在这里起一条（离屏的 --bench 不要，--shots 自己在 shots.rs 起）；书页位图和取文字各取自己的客户端。

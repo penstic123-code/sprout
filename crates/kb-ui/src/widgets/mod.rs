@@ -17,4 +17,5 @@ mod panel;
 pub mod search_row;
 mod segmented;
 mod surface;
+mod tile;
 mod toggle;
