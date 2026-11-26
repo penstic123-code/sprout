@@ -97,13 +97,13 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 
 | 线程 | 做什么 | 不许做什么 |
 |---|---|---|
-| UI / 渲染线程 | 事件、egui、组装 `DrawList`、提交 GPU。外壳 `window.rs` 把事件和每帧交给当前页面（`page.rs`）；白板的每帧步骤只在 `stage.rs`（take_built → begin → 页面造 Ui → draw），窗口、截图、bench 共用；叠在白板上的 kb-ui 一帧只有一个 `Ui`，走 `layers::run`；层序常量在 layers.rs，指针给不给白板只看 `top(p) == Layer::BASE` | 读写磁盘、等锁、等网络、做和数据量成正比的活 |
+| UI / 渲染线程 | 事件、egui、组装 `DrawList`、提交 GPU。外壳 `window.rs` 把事件和每帧交给当前页面（`page.rs`）；白板的每帧步骤只在 `stage.rs`（take_built → begin → 页面造 Ui → draw），窗口、截图、bench 共用；叠在白板上的 kb-ui 一帧只有一个 `Ui`，走 `layers::run`；自建页面（主页、日程页等）走 `UserPages`，日程页没有自己的页面循环，用 `UserPages::fixed`；层序常量在 layers.rs，指针给不给白板只看 `top(p) == Layer::BASE` | 读写磁盘、等锁、等网络、做和数据量成正比的活 |
 | 位图解码（kb-render `images.rs`，一条） | 读图片文件、按 EXIF 摆正、短边缩到显示尺寸那一档（2 的幂，长边不超过 2048）；解好交回渲染器，叫窗口重画一帧；解码 panic 接住当解不开 | 碰 GPU、碰界面状态 |
 | 后台计算（kb-app `background.rs`，每处一条） | 白板裁剪缓存重建（kb-scene `cull.rs` 的 `Job::run`）、聚焦排布、聊天里的白板预览；只算最新交来的一份，结果放 ArcSwap 给界面取；界面换下来的大块旧数据也送回这里释放 | 写库、碰窗口 |
 | 命令线程（kb-app 一个） | 收界面的请求（拖动、建卡、编辑、撤销），在命令层规划后交给写入线程并等结果；做完回一个事件，界面换快照。关窗口时界面先停 AI 一轮，再发 `Quit` 并等它做完手上的请求退出，知识库随之关掉；按截止时刻看钟（每处理完一个请求或等到时刻都看），到点起整理线程跑每日整理（kb-app `organize_timer.rs`），期间照常处理请求；整理线程跑完经 `Request::Organized` 把整轮操作 id 交回，记成一次撤销；读不了设置不整理；持有唯一一份设置 | 碰窗口和 GPU |
 | 整理线程（kb-app `organize_timer.rs`，同时只有一条） | 跑 `kb_ai::organize`：写入和 AI 聊天一轮一样经命令层交给写入线程，结果 id 交回命令线程 | 碰窗口；kb-app 自己调 `exec` |
 | 文档线程（kb-reader `thread.rs`，一条，线程名 kb-reader） | 唯一持有 PDFium（由 kb-app `main.rs` 起，`Reader` 归 main；书页位图 `Books` 和取文字 `Extractor` 各取一个客户端）（绑 dll 约 0.5 秒也在这里）；一个优先队列：开书 > 看得见的页 > 预取 > 文字层 > 导入取字（最低档，一次一页）；每个客户端（阅读页、导入管线）交“现在还缺的全部活”，新的一份换掉旧的；回信寄给提活的客户端并调它的 wake；取文字的客户端（kb-reader extract 模块的 `Extractor`）没有自己的线程，就在这个 wake 里收信、排下一件，整份取完经 `Store::put_extract` 交给写入线程（不等落盘） | 碰 GPU、界面状态；直接写库（取字结果经存储接口） |
-| 导入线程（kb-import `run.rs` 的 `spawn`，一次导入一条，线程名 kb-import） | 读库外文件、解析 Obsidian 链接、经 `Store::import_file` 复制附件、拼每批的 `batch`；批次交给命令线程执行（`Submit`），每批后报进度、看取消标志（停在当前批之后）；所有批次的操作 id 交回，记成一次撤销 | 调 `exec`、碰窗口 |
+| 导入线程（kb-import `run.rs` 的 `spawn`，一次导入一条，线程名 kb-import） | 读库外文件、解析 Obsidian 链接、经 `Store::import_file` 复制附件、拼每批的 `batch`；批次由导入线程在 `ops.rs` 里直接调命令层 `exec`（同整理线程），写入仍只有一个写入线程；每批后报进度、看取消标志（停在当前批之后）；所有批次的操作 id 经 `Request::Transfer` 回命令线程，记成一次撤销 | 碰窗口、直接写库 |
 | 导出线程（kb-import 的 `export::spawn`，一次导出一条，线程名 kb-export） | 读快照和 `files/`，往库外的目标文件夹写笔记、附件、`.canvas`；每 `[export] chunk` 个单元报进度、看取消标志 | 写知识库、调 `exec`、碰窗口 |
 | 投递口线程（kb-import `drop_box.rs`，一条，线程名 kb-import-drop） | 一个 notify 监听 `inbox/` 和 `[import] drop_dirs`，启动时先扫一遍；每个文件一个 batch（操作 id 由文件名和内容哈希算，重收去重），交给命令线程，写成了删掉投递口里的那份 | 调 `exec`、碰窗口；监听 notes/（归 kb-store） |
 | 写入线程（一个） | 独占 SQLite 写连接和 Markdown 写入，从通道收操作；存储关掉时先停文件监听、再等它退出，之后库的文件没人拿着。空闲时分批归档 op_log；WAL 超过 `[store] wal_limit` 时 checkpoint；关库前空闲页超过 `vacuum_free_percent` 才 VACUUM（`kb-store/src/maintain.rs`） | — |

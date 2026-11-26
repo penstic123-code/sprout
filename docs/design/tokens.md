@@ -114,12 +114,12 @@ fallbacks = false             # Haiku 5.5 没有服务器端备用模型
 
 ## 6. 只给 AI 看的数据：要点和组摘要
 
-- 一张表 `gist(id TEXT PRIMARY KEY, hash INTEGER NOT NULL, model TEXT NOT NULL, text TEXT NOT NULL)`。id 是卡片或区域，hash 用 `kb_domain::fnv64` 算：卡片算"标题 + 正文"，区域算"成员 id 排好序以后"。属于派生表，丢了可以重算，但重算要花钱，所以不跟着重建索引一起清空。
-- 谁生成，什么时候：每日整理开头加一步（不调工具，不进会话），排在整理前的自动备份（[sync.md](sync.md) 第 1 节）之后、第一步之前；步骤顺序的主人见 [ownership.md](../ownership.md)。找出 hash 和表里不同的卡和白板，用 routine 模型批量写，每次请求几十张，每张一行要点（卡）或一段摘要（白板）。这样合"只记录、每天整理一次"的规矩，平时改卡不花钱。主题卡（`topic`）本来就有 AI 写的概要正文，它的"组摘要"直接取正文第一段，不进这张表。
+- 一张表 `gist(id TEXT PRIMARY KEY, hash INTEGER NOT NULL, model TEXT NOT NULL, text TEXT NOT NULL)`。id 是卡片，hash 用 `kb_domain::fnv64` 算"标题 + 正文"；不写区域 / 白板要点。属于派生表，丢了可以重算，但重算要花钱，所以不跟着重建索引一起清空。
+- 谁生成，什么时候：每日整理里，和概念同一个整理请求里写（`organize_concepts.rs`），不另起一遍，不调工具，不进会话；步骤顺序的主人见 [ownership.md](../ownership.md)。找出 hash 和表里不同的卡，用 routine 模型批量写，每张一行要点。这样合"只记录、每天整理一次"的规矩，平时改卡不花钱。主题卡（`topic`）本来就有 AI 写的概要正文，它的"组摘要"直接取正文第一段，不进这张表；组摘要都这样取。
 - 怎么防止和正文不一致：读要点只有一个入口 `Store::gist(id, 当前 hash) -> Option<String>`，hash 不一致就返回 None，不存在过期要点被拿出来用的情况。没有要点时用确定的替代：正文第一句（search 已有 snippet）。卡改了以后，到下次整理之前用的是第一句。
 - 谁用：
-  - `search`、`list` 的结果有 `gist` 就给 gist，不给 snippet；`read` 照旧给全文。
-  - 白板概要的卡超过 `summary_max_items` 时，不再截断成"另有 N 张"，改成按主题分组列出：每组一行，写组名、成员数和组摘要；不在任何组里的卡照常一行一张。AI 要往下看，用 `list` 加白板或主题过滤。
+  - `search`、`list` 的结果里 `gist` 键总在，没有要点就是空，此时 `snippet` 才有内容；`read` 照旧给全文。
+  - 白板概要的卡超过 `summary_max_items` 时，不再截断成"另有 N 张"，改成每个主题一行（组名、成员数、主题卡正文第一段），组员不再单列；不在任何主题里的卡照常一行一张。AI 要往下看，用 `list` 加白板或主题过滤。
 - 界面不显示，不写进 Markdown。
 
 ## 7. 怎么量效果
@@ -163,6 +163,6 @@ fallbacks = false             # Haiku 5.5 没有服务器端备用模型
 3. **T3 统一出口和短编号**（在 T2 之后，两个包都改 `summary.rs`）。文件：新文件 kb-command/src/model_text.rs、`lib.rs` 导出、kb-domain `store.rs`、kb-store（`short_id` 表）、`session.rs` 的 `call`、kb-mcp `server.rs`、`organize_agenda.rs`、`summary.rs`、`ai-defaults.toml`（`[ai.output]`）、data.md。
 4. **T4 按任务选模型**（可以和 T3 并行，只碰 `claude.rs`：T2 合入以后再开）。文件：`settings.rs`、`ai-defaults.toml`、`claude.rs`（拆出 `TaskModel`）、`providers/mod.rs`、`organize.rs`（两步分用两个实例）、kb-app 设置面板和 `save_model`、kb-cli 的 `--model`。设置面板要被 editor.md 的 E7 搬进设置页：T4 先合就改旧面板、E7 搬过去；E7 先合就直接改设置页，两包不并行。
 5. **T5 压缩**（要 T1 的用量和 T4 的 routine）。文件：`session.rs`（触发、组装请求）、新文件 kb-ai/src/compact.rs、`block.rs`（`Compact`）、`compact.md`、`ai-defaults.toml`（`[ai.compact]`，删 `history_messages`）、kb-app 聊天绘制分隔线、fake 支持、chat-ai.md。测试只加一条：压缩以后再开一轮，请求的字节和回放出来的一致。
-6. **T6 要点和组摘要**（要 T3、T4）。文件：kb-store（`gist` 表）、kb-domain `store.rs`、`organize.rs` 开头一步、新文件 kb-ai/src/gist.rs、`search.rs`、`list.rs`、`summary.rs`（超出上限时按组列）、organize.md、data.md。
+6. **T6 要点和组摘要**（已做；要 T3、T4）。文件：kb-store（`gist` 表）、kb-domain `store.rs`、`organize.rs` 开头一步、`search.rs`、`list.rs`、`summary.rs`（超出上限时按组列）、organize.md、data.md。
 
 每个包合入后用第 7 节第 2 条的脚本跑一遍，记下数字。T2、T4、T5 合入后各跑一次第 3 条（不能出现 400）。

@@ -77,6 +77,7 @@ children: [01JE..., 01JF...]   # 包含（多父 DAG，写入时查环）
 | `op_log` | 操作日志：operation_id、谁、哪个会话、正向改动、逆向改动、状态。只保留最近 `[store] keep_ops` 条（默认 10000）完整记录，更早的归档成检查点（`meta.op_floor`），`op_archive` 只留 id 和版本号；撤销、重做、回放碰到检查点之前报"太久以前的操作，已归档" | 否 |
 | `node_index` / `edge_index` / `fts` | 从 Markdown 解析出的索引。fts 把连续汉字切成单字加相邻双字一起索引，长查询只用双字（英文数字紧挨汉字时先隔开再分词；派生表的版本键见下表后） | 是 |
 | `embedding` | 每块的向量（node_id、块、内容哈希、模型、维度、向量），模型一换整表重建 | 是 |
+| `gist` | 卡的要点：`gist(id PK, hash, model, text)`，hash 是写时"标题 + 正文"的 fnv64，text 一句话；只给 AI 看；自己一把版本键 `gist`，不跟 `derived` 丢（重写要花钱）；读只经 `Store::gist(id, 当前 hash)`（[tokens.md](tokens.md) 第 6 节） | 否 |
 | `concept` | 隐藏联系的概念（node、slot 0–2、文字、写时那张卡"标题 + 正文"的 fnv64、写它的模型、向量模型、向量），对人隐形；自己一把版本键 `concept`，不跟 `derived` 重建（重写要花钱），换向量模型只清向量；见 organize.md「隐藏联系」 | 是 |
 
 派生表每组有一把版本键（`derived`、`embedding`、`declined`）。向量表单独版本：换索引结构不丢向量，只在换模型时删旧模型的行。`declined`（被拒绝的建议）的哈希改用 kb_domain `fnv64`，升级时旧行清掉，不回填。
@@ -84,7 +85,7 @@ children: [01JE..., 01JF...]   # 包含（多父 DAG，写入时查环）
 `component` 用通用表，新加组件不改表结构。
 
 - `component(id, kind, region, json)`：json 是整个 kb-domain `Component`（kind、所在区域、中心位置、`data`）。`data` 是那种组件自己的 JSON：进度（kind `progress`，规则在 kb-domain `progress.rs`）是 `{ title, track: learning|task, state, done?, total?, evidence: [{ kind: self_report|quiz|message, note, message?, state }] }`。学习的状态 not_started、introduced、questioning、practicing、verified；任务的 todo、doing、blocked、done、cancelled。只有 done、total 都有、total 大于 0 才算比例；verified 必须凭 self_report 或 quiz。改动是 `Change::Component`，命令 `update_progress`。关系白板（kind `relation_board`，规则在 `relation_board.rs`）是 `{ title, layout: force|radial, nodes: [{ key, label, card? }], links: [{ from, to, kind }] }`：节点引用已有的卡（`card`）或只有标签，`label` 写入时就存好（画的时候不查快照，卡之后改名不跟）；`from` / `to` 是节点的 `key`；位置不存，画的时候由 kb-layout 按布局名算。命令 `update_relation_board`（加节点、加关系、删除、换布局，节点和关系写 `key` 或标签都认）。
-- `stroke(id, region, json)`：json 是整个 kb-domain `Stroke`：`tool`（pen | highlighter）、`points`（拟合后的控制点 [x, y, 压力]，所在空间的局部坐标）、`parent`（画在哪个框的实例里，空 = 根空间）、`members`（圈住的实例 id，空就是空间笔迹）、`anchor`（画下时成员中心的外接框）。改动是 `Change::Stroke`，命令 `draw`、`erase`。
+- `stroke(id, region, json)`：json 是整个 kb-domain `Stroke`：`tool`（pen | highlighter）、`points`（拟合后的控制点 [x, y, 压力]，所在空间的局部坐标）、`parent`（画在哪个框的实例里，空 = 根空间）、`members`（圈住的实例 id，空就是空间笔迹）、`anchor`（画下时成员中心的外接框）。`json` 可带 `page`（编辑页上的笔迹，kb-domain `page_anchor.rs`），这时 `region` 列是 Id(0)。改动是 `Change::Stroke`，命令 `draw`、`erase`。
 - 组件和笔迹也在快照里（`Snapshot::components`、`strokes`，按 id 排），所以历史回放、`read_canvas` 一并倒回；`read_component { component_id, rev }` 取一个组件当时的数据。
 
 `instance` 的版本键现在是 2（新加 `pad`），`region` 的也是 2（新加 `page`）。权威表不丢表，只按 `schema.rs` 的 `COLUMNS` 加列，新库也走同一步。

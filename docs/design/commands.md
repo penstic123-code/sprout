@@ -49,7 +49,7 @@ Change（封闭、很少）  Note / Instance / Region / Session / Message / Comp
 ## 4.4 样式和移动的字段
 
 - `style { target, style?, pad? }`：style 和 pad 合起来是整份覆盖，不填就清除；pad 只对实例有效。
-- `delete { instances }`、`duplicate { instances, offset }`；`place` 带 `style`。
+- `delete { instances }`、`duplicate { instances, offset }`；`place` 带 `style`，输出多 `id`（新实例）。`update_view` 的 `limit` 写 0 = 不限。`draw` 加 `page`（画在笔记编辑页上，见 data.md stroke 表）。`excerpt` 加可选 `board`（读书白板的名字，不写 pos 时放它离已有卡最近的空位，没有就建，见 reading.md）。
 - `move { instance, pos, parent?, size? }`：size 不填不改；`move` 也收组件 id（参数名仍是 `instance`）。
 - `connect` 加 `remove`；新命令 `update_view`、`update_page { page?, name?, template?, remove?, add?, drop? }`（自建页面，[views.md](views.md)「页面」）。
 - `reparent { node, to, from? }`：换父，断开旧的目标父级（或只断 `from`）、挂到 `to` 下，一次操作（[views.md](views.md)「目标层级」）。
@@ -76,4 +76,4 @@ kb-cli 和 kb-mcp 走和界面、AI 同一套命令。一个库同一时刻只�
 
 - `keep { turns: [{ask, answer}], to: inbox|board, name? }`：每轮一张草稿卡（标题 = 问的第一行，最多 `[keep] title_chars` 字；正文 = 问 + 空行 + 答）。`inbox` 只建卡，没摆在任何白板上就在收集盒里（[inbox.md](inbox.md) 第 1 节）；`board` 再新建一块白板（名字 `name`，缺省取第一张卡的标题，重名加序号），卡按网格摆（`[keep]` 的 columns、origin、step）。一次操作，一次撤销。文字由界面带来：聊天条目和库里的消息块不是一一对应。
 - `search_chat { query, limit? }`：搜会话标题和消息文字，空白分词、每个词都要出现、不分大小写，每个会话一条（`session`、`title`、`snippet`），新的在前。会话和消息不进全文索引，所以直接扫（个人库毫秒级；慢了再建消息的 fts 表）。
-- `search` 的每条结果多 `kind`，摆在白板上的多 `region`（第一个实例所在白板的名字；收集盒里没摆的没有）。
+- `search` 的每条结果多 `kind`，摆在白板上的多 `region`（第一个实例所在白板的名字）和 `region_id`（收集盒里没摆的都没有）；还有 `gist`（卡的要点，没有就空，空时 `snippet` 才有内容）。`list` 的行也带 `gist`。
