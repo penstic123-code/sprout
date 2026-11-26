@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use kb_domain::{link, Change, RelationKind, Status};
+use kb_domain::{link, page_anchor, Change, RelationKind, Status};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -71,6 +71,16 @@ impl Command for Patch {
         if changes.is_empty() {
             return Err("没有要改的内容".into());
         }
+        // 正文变了的笔记：编辑页上的笔迹跟着块搬挂点，同一次操作（一次撤销）。
+        let follow: Vec<Change> = changes
+            .iter()
+            .filter_map(|c| match c {
+                Change::Note { before: Some(b), after: Some(a) } if b.node.body != a.node.body => Some(page_anchor::follow(cx.snap.strokes.values(), a.node.id, &b.node.body, &a.node.body)),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        changes.extend(follow);
         Ok(Plan::write(changes, json!({ "id": id })))
     }
 }

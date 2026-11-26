@@ -5,7 +5,7 @@
 
 use std::sync::OnceLock;
 
-use kb_domain::{shape, Change, Id, Instance, Snapshot, Stroke};
+use kb_domain::{page_anchor::PageAnchor, shape, Change, Id, Instance, Snapshot, Stroke};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -57,6 +57,8 @@ struct Args {
     pos: Option<[f64; 2]>,
     #[serde(default)]
     arrow: bool,
+    /// 画在编辑页上的挂点（kb_domain::page_anchor）：points 是相对挂点的页面单位，不进任何白板。
+    page: Option<PageAnchor>,
 }
 
 impl Command for Draw {
@@ -88,6 +90,7 @@ impl Command for Draw {
                 ("region", id("区域 id 或名字；可省略，取卡所在的区域")),
                 ("members", array("跟着的实例 id（手画的圈）", json!({ "type": "string", "description": "实例 id" }))),
                 ("arrow", json!({ "type": "boolean", "description": "末端画箭头" })),
+                ("page", json!({ "type": "object", "description": "画在笔记编辑页上（编辑页手画落库用）：{ note, at, home }，points 相对挂点；给了就不画进白板" })),
             ],
             &[],
         )
@@ -214,6 +217,15 @@ impl Command for Draw {
             _ => None,
         };
         s.parent = frame.map_or(s.parent, |f| Some(f.id));
+        if let Some(page) = a.page {
+            // 编辑页上的笔迹：不在任何白板上，挂在笔记上（region 用 Id(0)，stroke 表不改）。
+            if !snap.nodes.contains_key(&page.note) {
+                return Err("找不到这篇笔记".into());
+            }
+            s.page = Some(page);
+            let id = s.id;
+            return Ok(Plan::write(vec![Change::Stroke { before: None, after: Some(s) }], json!({ "stroke": id })));
+        }
         s.region = match (a.region.as_deref(), cards.first(), frame) {
             (Some(r), _, _) => snap.region_named(r).map(|x| x.id).ok_or("找不到这块白板")?,
             (None, Some(i), _) => i.region,

@@ -3147,6 +3147,16 @@ stroke  = { color = "$clear", width = 0 }
 title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 scale   = 1
 opacity = 1
+# 页上的画笔条（kb-app page_pen.rs，editor.md E5）：纸下居中一条浮起的小纸，钮同白板工具条 [ui.toolbar_tool]；
+# padding 是钮和钮、钮和纸边的空，也是条离状态行的空。能拖开，位置只在 page_shell.rs `pen`。
+[ui.page_pen]
+radius  = "$r_m"
+padding = "$s6"
+fill    = "$face"
+elev    = "float"
+stroke  = { color = "$clear", width = 0 }
+opacity = 1
+scale   = 1
 # 满版照片（restyle-v3.md 2.4）：左右各出血 bleed、圆角、竖图高不超过窗口高几成、读不出尺寸时空图位的宽高比、说明文字的位置。
 [ui.page_print]
 bleed       = "$s24"
