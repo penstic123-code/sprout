@@ -19,12 +19,18 @@ use super::parts;
 /// 卡的样式，按（目标色板、拖没拖起来）各合一次：一帧里同一种只合一回。
 pub struct Looks<'a> {
     theme: &'a Theme,
+    /// 在 `[component.view]` 上盖哪一份（小卡 "view_card"，周历事件 "view_event"）。
+    name: &'static str,
     cache: Vec<(Option<String>, bool, NodeStyle)>,
 }
 
 impl<'a> Looks<'a> {
     pub fn new(theme: &'a Theme) -> Self {
-        Looks { theme, cache: Vec::new() }
+        Self::of(theme, "view_card")
+    }
+
+    pub fn of(theme: &'a Theme, name: &'static str) -> Self {
+        Looks { theme, name, cache: Vec::new() }
     }
 
     pub fn get(&mut self, tint: Option<&str>, lifted: bool) -> &NodeStyle {
@@ -33,7 +39,7 @@ impl<'a> Looks<'a> {
             None => {
                 let c = &self.theme.component;
                 let own = NodePatch { tint: tint.map(str::to_string), ..NodePatch::default() };
-                let layers = [c.get(kb_domain::view::KIND), c.get("view_card"), lifted.then(|| c.get("view_lift")).flatten(), Some(&own)];
+                let layers = [c.get(kb_domain::view::KIND), c.get(self.name), lifted.then(|| c.get("view_lift")).flatten(), Some(&own)];
                 self.cache.push((tint.map(str::to_string), lifted, self.theme.resolve(layers.into_iter().flatten())));
                 self.cache.len() - 1
             }

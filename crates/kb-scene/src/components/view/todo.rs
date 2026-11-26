@@ -69,7 +69,8 @@ impl Drawing for Todo {
         let pitch = parts::pitch(st, k);
         let (side, gap) = (ring.size[0] * k, st.padding * k);
         let (cw, ch) = (chip.size[0] * k, chip.size[1] * k);
-        for (i, l) in lines.iter().enumerate() {
+        let lifted = vx.cx.lift.and_then(|(id, d)| lines.iter().find(|l| l.row.id == id).map(|l| (l, d)));
+        for (i, l) in lines.iter().enumerate().filter(|(_, l)| lifted.is_none_or(|(x, _)| x.row.id != l.row.id)) {
             let [x0, y, x1, _] = l.rect;
             let sub = i as u32 * 4;
             if i > 0 {
@@ -96,6 +97,13 @@ impl Drawing for Todo {
                 let mid = y + pitch / 2.0;
                 p.line(&polyline(&[[l.text_x, mid], [l.text_x + w, mid]], false), st.strike.color, st.strike.width * k, [0.0, 0.0], sub + 2);
             }
+        }
+        // 拖着的行（待安排拖进周历）：浮起的一张小卡跟手，原处留空。
+        if let Some((l, [dx, dy])) = lifted {
+            let st = card::style(&mut looks, l.row, true);
+            let [w, h] = card::size(l.row, st, k, (l.rect[2] - l.rect[0]).min(st.size[0] * k), true);
+            let (x, y) = (l.rect[0] + dx, l.rect[1] + (pitch - h) / 2.0 + dy);
+            card::paint(p, l.row, [x, y, x + w, y + h], st, true);
         }
         if let Some((r, n)) = more {
             p.text(&parts::more(n), &st.tag, r[0], parts::text_top(&st.tag, k, r[1], pitch), r[2] - r[0], Align::Start, 1.0);

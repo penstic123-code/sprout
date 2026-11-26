@@ -216,6 +216,24 @@ pub struct Feed {
     pub group: Option<String>,
     /// 点亮筛选（规划页点了一个目标）：只亮这个目标本身和挂在它下面的行，其余变淡。None = 全亮。
     pub focus: Option<Id>,
+    /// 日历要读的钟（只给 `calendar` 出）：kb-scene 不读本机钟，本周的七天由出数时给，现在的时刻由 kb-app 每分钟盖一次。
+    pub clock: Option<Clock>,
+}
+
+/// 本周的七天（按设置 `[view] week_start` 排）和现在。
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct Clock {
+    pub days: Vec<Day>,
+    /// 现在，`YYYY-MM-DDTHH:MM`（同 `Value::Date` 带时刻的写法）。
+    pub now: String,
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct Day {
+    /// `YYYY-MM-DD`。
+    pub date: String,
+    /// 周几（"周一"）。
+    pub name: &'static str,
 }
 
 impl Feed {

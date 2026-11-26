@@ -86,6 +86,8 @@ pub struct ViewSettings {
     pub fields: std::collections::BTreeMap<String, String>,
     /// 没写 `color` 的顶层目标按 id 从这里取一个颜色（区域色名，design/views.md「目标层级」）。
     pub goal_colors: Vec<String>,
+    /// 一周从周几开始（0 = 周一 … 6 = 周日；周历用）。
+    pub week_start: u32,
 }
 
 /// 自建页面的格子：页面坐标整宽 `width`，一格 `grid`（页面单位），一块至少 `min` 格。

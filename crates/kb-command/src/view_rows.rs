@@ -5,7 +5,7 @@ use kb_domain::prop::{key_ok, value, Op, Query};
 use std::collections::HashMap;
 
 use kb_domain::progress::{self, Progress};
-use kb_domain::view::{Chip, Feed, Pending, Row, Show, Source, View};
+use kb_domain::view::{Chip, Clock, Day, Feed, Pending, Row, Show, Source, View};
 use kb_domain::{Id, Snapshot};
 
 use crate::{goals::{pick, Goals}, query, Settings};
@@ -59,7 +59,25 @@ pub fn feed(snap: &Snapshot, view: &View, settings: &Settings, today: &str, wait
         view.columns.clone()
     };
     let fields = settings.view.fields.iter().map(|(name, default)| (name.clone(), view.fields.get(name).unwrap_or(default).clone())).collect();
-    Ok(Feed { rows, columns, fields, drop: drop_values(&q, today), group: q.group.clone(), focus: None })
+    let clock = (view.show == Show::Calendar).then(|| week_clock(today, settings.view.week_start));
+    Ok(Feed { rows, columns, fields, drop: drop_values(&q, today), group: q.group.clone(), focus: None, clock })
+}
+
+/// 今天所在的那一周（从 week_start 起七天）；`now` 先填今天零点，kb-app 每分钟换成真的（kb-scene 不读钟）。
+fn week_clock(today: &str, week_start: u32) -> Clock {
+    use chrono::{Datelike, Days, NaiveDate};
+    const NAMES: [&str; 7] = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
+    // today 来自本机钟或测试写死的合法日期。
+    let day = NaiveDate::parse_from_str(today, "%Y-%m-%d").expect("today 是 YYYY-MM-DD");
+    let back = (day.weekday().num_days_from_monday() + 7 - week_start) % 7;
+    let first = day - Days::new(u64::from(back));
+    let days = (0..7u64)
+        .map(|i| {
+            let d = first + Days::new(i);
+            Day { date: d.format("%Y-%m-%d").to_string(), name: NAMES[d.weekday().num_days_from_monday() as usize] }
+        })
+        .collect();
+    Clock { days, now: format!("{today}T00:00") }
 }
 
 /// 拖进视图 = 让这张卡符合查询：只有 `eq` 条件说得出"该写成什么"（`ne`、`le` 这类有无数个值），卡本身的键（kind、title……）不能写。
@@ -73,8 +91,8 @@ fn drop_values(q: &Query, today: &str) -> Vec<(String, String)> {
 
 fn rows_of(snap: &Snapshot, view: &View, settings: &Settings, q: &Query, today: &str) -> Result<Vec<Row>, String> {
     let found = query::run(snap, q, today)?;
-    // 区域色签只有待办和最近的小卡画：别的画法不查，省一遍实例扫描。
-    let chips = matches!(view.show, Show::Todo | Show::Gallery).then(|| chips(snap, settings));
+    // 区域色签只有待办、最近的小卡和周历事件画：别的画法不查，省一遍实例扫描。
+    let chips = matches!(view.show, Show::Todo | Show::Gallery | Show::Calendar).then(|| chips(snap, settings));
     // 分组用的键一定要在行里，看板才分得出列。
     let extra = q.group.iter().chain(&view.columns);
     let named = |name: &str| view.fields.get(name).or_else(|| settings.view.fields.get(name)).map_or(name.to_string(), Clone::clone);

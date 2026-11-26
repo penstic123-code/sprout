@@ -664,7 +664,7 @@ impl Board {
             let rect = [at[0] - w, at[1] - h, at[0] + w, at[1] + h];
             if overlaps(rect, screen) {
                 let feed = ui.views.and_then(|f| f.get(&c.id)).map(|f| &**f);
-                let cx = BuildCx { theme, rect, k, dpr, seed: c.id.seed(), feed, lift: ui.lift };
+                let cx = BuildCx { theme, rect, k, dpr, seed: c.id.seed(), feed, lift: ui.lift, grip: false };
                 kind.build(&comp.data, &cx, &mut items);
                 self.pills.extend(kind.hits(&comp.data, &cx));
             }
