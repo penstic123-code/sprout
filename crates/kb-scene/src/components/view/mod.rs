@@ -16,6 +16,7 @@ use crate::{
 
 mod bars;
 mod board;
+mod calendar;
 mod card;
 mod gallery;
 mod list;
@@ -25,6 +26,8 @@ mod proposals;
 mod table;
 mod todo;
 mod tree;
+
+pub use calendar::Slots;
 
 pub struct ViewCard;
 
@@ -48,7 +51,7 @@ pub trait Drawing: Sync {
     }
 }
 
-const DRAWINGS: &[&dyn Drawing] = &[&list::List, &table::Table, &board::Board, &gallery::Gallery, &matrix::Matrix, &tree::Tree, &todo::Todo, &proposals::Proposals, &bars::Bars];
+const DRAWINGS: &[&dyn Drawing] = &[&list::List, &table::Table, &board::Board, &calendar::Calendar, &gallery::Gallery, &matrix::Matrix, &tree::Tree, &todo::Todo, &proposals::Proposals, &bars::Bars];
 
 fn drawing(show: Show) -> Option<&'static dyn Drawing> {
     DRAWINGS.iter().copied().find(|d| d.show() == show)

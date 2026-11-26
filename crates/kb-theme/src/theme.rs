@@ -74,6 +74,8 @@ pub struct Theme {
     pub frame: Frame,
     /// [edit]：白板编辑手势的数（吸附、手柄、最小尺寸、框选框、对齐线、尺寸小签；ui-redesign.md「白板编辑规矩」）。
     pub edit: crate::EditRule,
+    /// [week]：周历的时段、吸附、版面数（kb-scene components/view/calendar.rs）。
+    pub week: crate::WeekRule,
     /// [frame.look.<名>]：框的皮肤，加载时已和 [frame] 合好（load.rs）；实例覆盖的 `frame` 选哪一套（Theme::frame_for）。
     #[serde(skip)]
     pub frame_looks: HashMap<String, Frame>,

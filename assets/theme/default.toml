@@ -173,6 +173,7 @@ r_ui    = 2
 r_round = "$r_pill"
 w_hair  = 0.75
 w_rule  = 4
+w_now   = 2   # 周历的现在线
 t_lead    = 16
 t_display = 32
 t_ask     = 44   # 闪卡复习：短问题（≤ 6 字）、长问题、答案（ui-redesign.md「闪卡规矩」复习卡）
@@ -992,6 +993,30 @@ strike  = { color = "$ink2", width = "$w_line" }
 # 规划页点亮筛选时没亮的行（Feed::focus）。
 [component.view_dim]
 opacity = "$o_dim"
+# 周历（ui-redesign.md「日程规矩」；数在 [week]）：一屏一周，直接躺在桌面上（没有纸，今天那一列才比桌面亮）；band 是日期行的高，sep 是整点横线，fill2 垫今天那一列，
+# accent 是今天的日期圆和现在的时间签（edge 宽 0 不画，它的颜色借来当墨底上的字色），rule 是现在线；body 是日子（大）、tag 是周几、minor 是左栏的钟点。
+[component.view_calendar]
+size    = [1200, 640]
+fill    = "$clear"
+elev    = "flat"
+edge    = { color = "$face", width = 0 }
+band    = "$s48"
+fill2   = "$desk_hi"
+accent  = "$ink"
+rule    = { color = "$ink", width = "$w_now" }
+body    = { size = "$t_title_s", weight = 500, color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_body" }
+tag     = { size = "$t_ui_s", weight = 400, color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_body" }
+minor   = { size = "$t_ui_s", weight = 400, color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_body" }
+# 周历事件块：同卡的材质，底是区域色 7% 进卡面（"@event"），左边一条区域色细条 lead；标题字距收紧（列窄）。没有区域色的事件就是卡面。
+[component.view_event]
+radius  = "$r_ctl"
+padding = "$s8"
+fill    = "@event"
+edge    = { width = 0 }
+elev    = "ctl"
+lead    = { color = "@solid", width = "$w_rule" }
+title   = { size = "$t_btn", weight = 500, color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_body", tracking = "$tr_tight" }
+tag     = { size = "$t_ui_s", weight = 400, color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_body" }
 
 # 手绘（design/ink.md）。笔迹粗细是世界单位；采样、容差、抖动、橡皮擦、套索是屏幕像素。
 [stroke]
@@ -1018,6 +1043,17 @@ recent       = 8
 [stroke.eraser]
 color = "$hair"
 width = 10
+# 周历（ui-redesign.md「日程规矩」，样张 v3-plan.js 的 PL）：字段见 kb-theme week.rs。
+[week]
+hours      = [8, 22]
+snap       = 15
+len        = 60
+gutter     = 52
+gap        = "$s4"
+grip       = 8
+short      = 38
+col_radius = 12
+
 # 白板编辑（ui-redesign.md「白板编辑规矩」，样张 ED）：屏上的是逻辑像素，grid、min_* 是世界单位。字段见 kb-theme edit.rs。
 [edit]
 slop         = 4

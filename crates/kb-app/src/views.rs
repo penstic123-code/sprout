@@ -25,7 +25,7 @@ pub struct Views {
     work: Keyed<Key, Arc<Feeds>>,
     feeds: Arc<Feeds>,
     asked: Option<Key>,
-    /// 上次读到的日期和读的时刻。
+    /// 上次读到的现在（YYYY-MM-DDTHH:MM）和读的时刻。
     day: Option<(String, Instant)>,
     /// 点亮筛选（规划页点了一个目标，design/views.md「目标层级」）：视图组件 id → 点亮的目标。界面状态，不存库；
     /// 每份新算好的行和每次改点亮都把它盖进 `Feed::focus`，画法只认 feed。
@@ -39,8 +39,8 @@ impl Views {
         let key = (snap.rev, self.today(), waiting.to_vec());
         if let Some(done) = self.work.take(&key) {
             self.feeds = done;
-            self.lit();
         }
+        self.lit();
         if self.asked.as_ref() == Some(&key) {
             return;
         }
@@ -64,26 +64,37 @@ impl Views {
         }
     }
 
-    /// 把点亮筛选盖进当前这份行：只动 focus 变了的视图（别的视图那份 Arc 不复制）。
+    /// 把界面状态盖进当前这份行：点亮筛选、日历的现在（每分钟换一次）。只动变了的视图（别的视图那份 Arc 不复制）。
     fn lit(&mut self) {
-        let stale: Vec<kb_domain::Id> = self.feeds.iter().filter(|(id, f)| f.focus != self.focus.get(id).copied()).map(|(id, _)| *id).collect();
-        if stale.is_empty() {
+        let now = self.now();
+        let stale = |id: &kb_domain::Id, f: &view::Feed| f.focus != self.focus.get(id).copied() || f.clock.as_ref().is_some_and(|c| c.now != now);
+        let ids: Vec<kb_domain::Id> = self.feeds.iter().filter(|(id, f)| stale(id, f)).map(|(id, _)| *id).collect();
+        if ids.is_empty() {
             return;
         }
         let feeds = Arc::make_mut(&mut self.feeds);
-        for id in stale {
+        for id in ids {
             if let Some(f) = feeds.get_mut(&id) {
-                Arc::make_mut(f).focus = self.focus.get(&id).copied();
+                let f = Arc::make_mut(f);
+                f.focus = self.focus.get(&id).copied();
+                if let Some(c) = f.clock.as_mut() {
+                    c.now = now.clone();
+                }
             }
         }
     }
 
     /// 今天（YYYY-MM-DD）：出数的 key 用它，主页顶行的日期也读这一份（不另读本机钟）。
     pub fn today(&mut self) -> String {
+        self.now()[..10].to_string()
+    }
+
+    /// 现在（YYYY-MM-DDTHH:MM），隔一分钟才读一次本机钟：周历的现在线读这一份。
+    fn now(&mut self) -> String {
         match &self.day {
             Some((d, at)) if at.elapsed() < CLOCK => d.clone(),
             _ => {
-                let d = chrono::Local::now().format("%Y-%m-%d").to_string();
+                let d = chrono::Local::now().format("%Y-%m-%dT%H:%M").to_string();
                 self.day = Some((d.clone(), Instant::now()));
                 d
             }

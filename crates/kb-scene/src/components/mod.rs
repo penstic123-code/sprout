@@ -46,6 +46,8 @@ pub enum Hit {
     Answer(Id, usize, bool),
     /// 行的底边把手（周历事件，节点 id）：按住拖 = 改这张卡的结束时间，松手的落点同 `Slots`。
     Grip(Id),
+    /// 时间格子（周历）：拖着没有时间的卡在这里松手，写成指针处的日期和时刻（开始、结束两个属性）。
+    Slots(view::Slots),
 }
 
 impl Hit {
@@ -61,6 +63,7 @@ impl Hit {
                 out.push((v.clone(), num(1.0 - t(p[1], area[1], area[3]))));
                 Some(out)
             }
+            Hit::Slots(s) => Some(s.props(p)),
             Hit::Card(_) | Hit::Set(..) | Hit::Parent(_) | Hit::Answer(..) | Hit::Grip(_) => None,
         }
     }
