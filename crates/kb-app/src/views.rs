@@ -1,5 +1,5 @@
 //! 视图出数（design/views.md「性能」）：视图组件的查询在后台线程上跑（background.rs `Keyed`），界面每帧只取一张算好的表。
-//! key = （快照版本、今天、待确认的提议）：快照换了、过了零点、提议多了少了才重算；算好前照旧画上一份（第一次只有纸和标题）。
+//! key = （快照版本、今天、待确认提议的代号）：快照换了、过了零点、提议多了少了才重算；算好前照旧画上一份（第一次只有纸和标题）。
 //! 一万张卡时一条查询是一遍线性扫描（kb_command::view_feed），不落在界面线程上。
 //! "今天"在这里读本机钟（命令层之外唯一的一处，design/views.md「时点」），隔一会儿才读一次，不每帧读。
 
@@ -18,7 +18,21 @@ use crate::background::Keyed;
 /// 多久看一次日期：只为了过零点换 key，晚一分钟换上不碍事。
 const CLOCK: Duration = Duration::from_secs(60);
 
-type Key = (u64, String, Vec<Pending>);
+/// 还没点的提议的一份只读拷贝：回复到达时建一次（chat/mod.rs），换了就换代号；每帧只比代号，不复制标签。
+#[derive(Default)]
+pub struct Waiting {
+    serial: u64,
+    list: Arc<[Pending]>,
+}
+
+impl Waiting {
+    pub fn set(&mut self, proposals: &[kb_scene::ui::Proposed]) {
+        self.serial += 1;
+        self.list = proposals.iter().map(|p| Pending { message: p.key.0, index: p.key.1, label: p.label.clone() }).collect();
+    }
+}
+
+type Key = (u64, String, u64);
 
 #[derive(Default)]
 pub struct Views {
@@ -35,8 +49,8 @@ pub struct Views {
 impl Views {
     /// 每帧调：快照或日期换了就交一份活，算好了就换上；wake 在算好后叫界面重画。
     /// `waiting`：还没点的整理提议（`waiting` 来源的原料，库在命令线程那边，由调用方递来）。
-    pub fn tick(&mut self, snap: &Arc<Snapshot>, settings: &Arc<kb_command::Settings>, waiting: &[Pending], wake: impl FnOnce() + Send + 'static) {
-        let key = (snap.rev, self.today(), waiting.to_vec());
+    pub fn tick(&mut self, snap: &Arc<Snapshot>, settings: &Arc<kb_command::Settings>, waiting: &Waiting, wake: impl FnOnce() + Send + 'static) {
+        let key = (snap.rev, self.today(), waiting.serial);
         if let Some(done) = self.work.take(&key) {
             self.feeds = done;
         }
@@ -45,7 +59,7 @@ impl Views {
             return;
         }
         self.asked = Some(key.clone());
-        let (snap, settings, today, waiting) = (snap.clone(), settings.clone(), key.1.clone(), key.2.clone());
+        let (snap, settings, today, waiting) = (snap.clone(), settings.clone(), key.1.clone(), waiting.list.clone());
         self.work.submit_waking(key, move || Arc::new(run(&snap, &settings, &today, &waiting)), wake);
     }
 
