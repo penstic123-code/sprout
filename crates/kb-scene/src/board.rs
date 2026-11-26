@@ -336,11 +336,13 @@ impl Board {
             None => None,
         };
         if self.pulled.key != want {
-            let items: Vec<_> = match focus {
+            let mut items: Vec<_> = match focus {
                 Some(f) => f.iter().filter_map(|(id, &t)| sp.at.get(id).map(|&k| (k, t))).collect(),
                 None if want.is_some() => self.ring.iter().filter_map(|id| sp.at.get(id)).map(|&k| (k, [0.0, 0.0])).collect(),
                 None => Vec::new(),
             };
+            // focus / ring 是 HashMap / HashSet：按下标排定，这一圈叠在一起时谁压谁才不会每次运行都变。
+            items.sort_unstable_by_key(|&(k, _)| k);
             self.pulled = Pulled { key: want, set: items.iter().map(|&(k, _)| k).collect(), items };
         }
         let pulled = std::mem::take(&mut self.pulled);
