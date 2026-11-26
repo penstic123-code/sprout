@@ -21,6 +21,10 @@ impl Nearest for Flat {
         self.rows.remove(&(id, block));
     }
 
+    fn vectors_of(&self, id: Id) -> Vec<Vec<f32>> {
+        self.rows.iter().filter(|((n, _), _)| *n == id).map(|(_, v)| v.clone()).collect()
+    }
+
     fn top(&self, query: &[f32], k: usize) -> Vec<(Id, u32, f32)> {
         let mut all: Vec<_> = self.rows.par_iter().map(|(&(id, b), v)| (id, b, v.iter().zip(query).map(|(a, b)| a * b).sum::<f32>())).collect();
         let order = |a: &(Id, u32, f32), b: &(Id, u32, f32)| b.2.total_cmp(&a.2).then(a.0.cmp(&b.0)).then(a.1.cmp(&b.1));
