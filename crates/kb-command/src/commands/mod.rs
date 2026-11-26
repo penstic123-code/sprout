@@ -7,6 +7,7 @@ mod accept_card;
 mod attach;
 mod batch;
 mod bend;
+mod card;
 mod chat_append;
 mod chat_session;
 mod confirm_relation;
@@ -72,6 +73,7 @@ pub const ALL: &[&dyn Command] = &[
     &update_progress::UpdateProgress,
     &review::Review,
     &review_queue::ReviewQueue,
+    &card::CardCmd,
     &flashcard::Flashcard,
     &decks::DecksCmd,
     &deck_cards::DeckCards,

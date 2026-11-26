@@ -1,6 +1,7 @@
 //! 类型和纯规则。不依赖任何内部 crate，不碰 GPU、数据库、异步（plan.md 2.1、2.2）。
 
 pub mod bend;
+pub mod card;
 pub mod block;
 pub mod change;
 pub mod chat;

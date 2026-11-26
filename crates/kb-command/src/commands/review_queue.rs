@@ -1,4 +1,4 @@
-//! review_queue：现在该复习哪些卡（只读，roadmap P12，design/recall.md）。只给标题：闪卡页先只露标题，揭开时再 `read`。
+//! review_queue：现在该复习哪些卡（只读，roadmap P12，design/recall.md）。一篇笔记可以有几张卡（kb-domain card.rs），每张给笔记、卡键、题型和问题；揭开时用 `card` 取答案。
 //! 哪些算闪卡：`flashcard: true`（待收卡不算，kb-domain deck.rs）；写了卡包只出这一包和它下面各层。到期的按到期先后，新卡按建卡先后（id 是 ULID）。
 
 use kb_domain::deck::{Decks, Mark};
@@ -26,7 +26,7 @@ impl Command for ReviewQueue {
 
     fn schema(&self) -> Value {
         obj(
-            "现在该复习的闪卡：到期的卡和还没复习过的新卡，只给标题。",
+            "现在该复习的闪卡：到期的卡和还没复习过的新卡，每张给笔记、卡键、题型和问题（答案用 card 取）。",
             &[("limit", integer("到期卡最多几张，可省略")), ("deck", id("只复习这个卡包（含子卡包），可省略"))],
             &[],
         )
@@ -42,13 +42,13 @@ impl Command for ReviewQueue {
             .filter(|c| c.mark == Mark::Card && set.as_ref().is_none_or(|s| c.home.is_some_and(|h| s.contains(&h))))
             .collect();
         let t = now();
-        let mut due: Vec<_> = mine.iter().filter_map(|c| c.due.filter(|&d| d <= t).map(|d| (d, c.id))).collect();
-        due.sort();
-        let fresh: Vec<_> = mine.iter().filter(|c| c.due.is_none()).map(|c| c.id).collect();
-        let card = |id| json!({ "node": id, "title": cx.snap.nodes[&id].title });
+        let mut due: Vec<_> = mine.iter().filter_map(|c| c.due.filter(|&d| d <= t).map(|d| (d, c))).collect();
+        due.sort_by_key(|&(d, c)| (d, c.id));
+        let fresh: Vec<_> = mine.iter().filter(|c| c.due.is_none()).collect();
+        let card = |c: &flashcards::Card| json!({ "node": c.id, "card": c.card, "type": c.kind, "question": c.question });
         Ok(Plan::read(json!({
-            "due": due.iter().take(a.limit.unwrap_or(s.queue)).map(|&(_, id)| card(id)).collect::<Vec<_>>(),
-            "new": fresh.iter().take(s.new_per_queue).map(|&id| card(id)).collect::<Vec<_>>(),
+            "due": due.iter().take(a.limit.unwrap_or(s.queue)).map(|&(_, c)| card(c)).collect::<Vec<_>>(),
+            "new": fresh.iter().take(s.new_per_queue).map(|c| card(c)).collect::<Vec<_>>(),
             "due_total": due.len(),
             "new_total": fresh.len(),
         })))

@@ -15,14 +15,14 @@ pub enum Change {
     Message { before: Option<Message>, after: Option<Message> },
     Component { before: Option<Component>, after: Option<Component> },
     Stroke { before: Option<Stroke>, after: Option<Stroke> },
-    /// 一次闪卡复习（recall.rs）。身份是卡片 id，不是这条记录的 id：同一张卡后来又复习过，前一次就不能单独撤销（它的状态是后一次的起点）。
+    /// 一次闪卡复习（recall.rs）。身份是卡（笔记 id + 卡片 id），不是这条记录的 id：同一张卡后来又复习过，前一次就不能单独撤销（它的状态是后一次的起点）。
     Review { before: Option<Review>, after: Option<Review> },
     /// 一条线的手动弯法（bend.rs）。身份是 `Bend::id()`，由关系的两头和类型算出。
     Bend { before: Option<Bend>, after: Option<Bend> },
 }
 
-/// 被改对象的身份：撤销时用它判断后来有没有人动过。
-pub type Key = (&'static str, Id);
+/// 被改对象的身份：撤销时用它判断后来有没有人动过。第三项只有复习用（笔记里的哪张卡），别的都是空串。
+pub type Key = (&'static str, Id, String);
 
 impl Change {
     pub fn inverse(&self) -> Change {
@@ -41,15 +41,18 @@ impl Change {
 
     pub fn key(&self) -> Key {
         match self {
-            Change::Note { before, after } => ("note", before.as_ref().or(after.as_ref()).map(|n| n.node.id).expect("改前改后至少有一个")),
-            Change::Instance { before, after } => ("instance", before.as_ref().or(after.as_ref()).map(|i| i.id).expect("改前改后至少有一个")),
-            Change::Region { before, after } => ("region", before.as_ref().or(after.as_ref()).map(|r| r.id).expect("改前改后至少有一个")),
-            Change::Session { before, after } => ("session", before.as_ref().or(after.as_ref()).map(|r| r.id).expect("改前改后至少有一个")),
-            Change::Message { before, after } => ("message", before.as_ref().or(after.as_ref()).map(|r| r.id).expect("改前改后至少有一个")),
-            Change::Component { before, after } => ("component", before.as_ref().or(after.as_ref()).map(|r| r.id).expect("改前改后至少有一个")),
-            Change::Stroke { before, after } => ("stroke", before.as_ref().or(after.as_ref()).map(|r| r.id).expect("改前改后至少有一个")),
-            Change::Review { before, after } => ("review", before.as_ref().or(after.as_ref()).map(|r| r.node).expect("改前改后至少有一个")),
-            Change::Bend { before, after } => ("bend", before.as_ref().or(after.as_ref()).map(Bend::id).expect("改前改后至少有一个")),
+            Change::Note { before, after } => ("note", before.as_ref().or(after.as_ref()).map(|n| n.node.id).expect("改前改后至少有一个"), String::new()),
+            Change::Instance { before, after } => ("instance", before.as_ref().or(after.as_ref()).map(|i| i.id).expect("改前改后至少有一个"), String::new()),
+            Change::Region { before, after } => ("region", before.as_ref().or(after.as_ref()).map(|r| r.id).expect("改前改后至少有一个"), String::new()),
+            Change::Session { before, after } => ("session", before.as_ref().or(after.as_ref()).map(|r| r.id).expect("改前改后至少有一个"), String::new()),
+            Change::Message { before, after } => ("message", before.as_ref().or(after.as_ref()).map(|r| r.id).expect("改前改后至少有一个"), String::new()),
+            Change::Component { before, after } => ("component", before.as_ref().or(after.as_ref()).map(|r| r.id).expect("改前改后至少有一个"), String::new()),
+            Change::Stroke { before, after } => ("stroke", before.as_ref().or(after.as_ref()).map(|r| r.id).expect("改前改后至少有一个"), String::new()),
+            Change::Review { before, after } => {
+                let r = before.as_ref().or(after.as_ref()).expect("改前改后至少有一个");
+                ("review", r.node, r.card.clone())
+            }
+            Change::Bend { before, after } => ("bend", before.as_ref().or(after.as_ref()).map(Bend::id).expect("改前改后至少有一个"), String::new()),
         }
     }
 }
