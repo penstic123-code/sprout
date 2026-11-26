@@ -83,7 +83,7 @@ impl Bar {
             let back = [row[0], row[1], row[0] + btn[0], row[3]];
             ui.icon_button(id("back"), back, Icon::ChevronLeft, Flags::default());
             let tabs = [back[2] + gap, row[1], back[2] + gap + btn[0] * 2.0, row[3]];
-            ui.tabs(id("depth"), tabs, &["1", "2"], t.spot.depth.saturating_sub(1));
+            ui.segmented(id("depth"), tabs, &["1", "2"], t.spot.depth.saturating_sub(1));
             let menu = [tabs[2] + gap, row[1], row[2], row[3]];
             let names: Vec<&str> = FILTERS.iter().map(|(n, _)| *n).collect();
             ui.menu(id("filter"), menu, &names, Some(t.spot.filter), false);

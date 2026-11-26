@@ -2,6 +2,7 @@
 
 mod button;
 pub mod chat_list;
+mod check;
 mod chip;
 mod divider;
 mod glyph;
@@ -9,6 +10,7 @@ mod icon_button;
 mod link_preview;
 mod list;
 mod menu;
+mod segmented;
 pub mod sidebar;
 mod surface;
-mod tabs;
+mod toggle;

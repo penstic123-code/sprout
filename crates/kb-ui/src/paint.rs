@@ -1,4 +1,4 @@
-//! 画法：一块样式 → 两层落影、面（棱、凹槽）、边框；文字和图标。主题里的尺寸是逻辑像素，这里统一乘 dpr。
+//! 画法：一块样式 → 两层落影、面（棱、凹槽）、边框、键盘焦点圈；文字和图标。主题里的尺寸是逻辑像素，这里统一乘 dpr。
 //! 影和面和白板的纸同一个函数（kb-scene sheet.rs），控件和卡片是同一种材质。
 
 use kb_scene::{
@@ -26,7 +26,8 @@ impl Ui<'_> {
     pub(crate) fn draw_box(&mut self, id: Id, rect: Rect, s: &NodeStyle) -> Rect {
         let d = self.dpr;
         let r = self.placed(rect, s);
-        let radius = s.radius * d;
+        // 圆角最多到短边的一半：r_pill（999）就读作胶囊，圆钮就是圆。
+        let radius = (s.radius * d).min(geom::width(r).min(geom::height(r)) / 2.0);
         let pencil = self.theme.pencil;
         let out = self.sink();
         // 一档成对的高度（[elev.*]）：环境影、接触影在下，面和棱、凹槽在上。底色透明（平放的行）就什么都不垫。
@@ -54,6 +55,13 @@ impl Ui<'_> {
         let lead = s.lead.width * d;
         if lead > 0.0 {
             out.push(Prim::Line { points: vec![[r[0] + lead / 2.0, r[1]], [r[0] + lead / 2.0, r[3]]], color: fade(s.lead.color.0, s.opacity), width: lead });
+        }
+        // 键盘焦点圈：离面 ring_gap 的一圈，圆角跟着往外长（[ui.state.focus]，平时宽 0）。平放的行没有面也照样画。
+        let ring = s.ring.width * d;
+        if ring > 0.0 {
+            let g = s.ring_gap * d + ring / 2.0;
+            let rect = [r[0] - g, r[1] - g, r[2] + g, r[3] + g];
+            Pen { pencil: &pencil, color: fade(s.ring.color.0, s.opacity), width: ring, dpr: d, seed: id.0 }.border(out, rect, radius + g, d, false, [0.0, 0.0]);
         }
         r
     }
@@ -116,9 +124,14 @@ impl Ui<'_> {
     /// 图标画在 rect 正中：主题 [doodle.<名>] 里的线描小图标，和卡片同一个画法（kb-scene doodle.rs）；大小和线宽取主题 [ui.icon]，颜色由所属控件给（跟着文字色走，
     /// 实心墨块上就是挖白的图标）。名字不在主题里就不画。
     pub(crate) fn draw_icon(&mut self, icon: Icon, rect: Rect, color: Color) {
+        self.draw_icon_as(icon, rect, color, "icon");
+    }
+
+    /// 同 draw_icon，大小和线宽取部件 part（勾选里的小勾比界面图标小、线粗一点：[ui.check_mark]）。
+    pub(crate) fn draw_icon_as(&mut self, icon: Icon, rect: Rect, color: Color, part: &str) {
         let name = icon.doodle();
         let Some(doodle) = self.theme.doodle.get(name) else { return };
-        let spec = self.look("icon", 0);
+        let spec = self.look(part, 0);
         let d = self.dpr;
         let [cx, cy] = geom::center(rect);
         let size = spec.size[0] * d;

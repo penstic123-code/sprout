@@ -169,12 +169,13 @@ impl<'a> Ui<'a> {
         Response { hover, pressed: mine && hover && self.input.down, clicked: enabled && ((self.input.released && mine && hover) || by_key), focused }
     }
 
-    /// 样式过渡后的当前值：每帧给出目标样式，kb-motion 把当前值推向目标。
+    /// 样式过渡后的当前值：每帧给出目标样式，kb-motion 把当前值推向目标。按着时走 [motion] press（短），别的走 hover。
     pub(crate) fn style(&mut self, id: Id, part: &str, r: &Response, flags: Flags) -> NodeStyle {
         let on = [r.hover, r.focused, flags.selected, r.pressed, flags.disabled];
         let bits = on.iter().enumerate().fold(0, |b, (k, v)| b | (*v as u8) << k);
         let target = self.look(part, bits);
-        self.st.styles.drive(id.part(part).0, target, self.theme.transition("hover"), self.now)
+        let motion = self.theme.transition(if r.pressed { "press" } else { "hover" });
+        self.st.styles.drive(id.part(part).0, target, motion, self.now)
     }
 
     /// 部件在一组状态下（状态位见 STATES）合好的样式。合一次要叠好几层覆盖，所以按（部件, 状态位）记住，

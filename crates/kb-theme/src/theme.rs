@@ -727,16 +727,20 @@ impl Theme {
         style
     }
 
-    /// 某个控件部件在若干状态下的样子。层的顺序：部件 → 通用状态 [ui.state.<s>] → 这个部件自己的状态 [ui.<部件>_<s>]；
+    /// 某个控件部件在若干状态下的样子。层的顺序：部件 → 通用状态 → 这个部件自己的状态 [ui.<部件>_<s>]；
     /// states 里靠后的状态盖前面的。
+    ///
+    /// 通用状态按部件自己写的高度（elev）挑一份：有 [ui.state.<s>_<高度>] 就用它，没有用 [ui.state.<s>]。
+    /// 所以凸起的小件（elev = "ctl"）悬停抬一档、按下贴回，墨色钮（"ink"）按下只剩棱，平放的行照旧只垫一层，
+    /// 每种只在主题里写一次，部件不用各写一遍（restyle-v3.md 1.7）。
     pub fn ui_style(&self, part: &str, states: &[&str]) -> NodeStyle {
+        let base = self.ui.parts.get(part);
+        let family = base.and_then(|p| p.elev.as_deref());
+        let common = |s: &str| family.and_then(|f| self.ui.state.get(&format!("{s}_{f}"))).or_else(|| self.ui.state.get(s));
         let own: Vec<String> = states.iter().map(|s| format!("{part}_{s}")).collect();
-        let layers = self
-            .ui
-            .parts
-            .get(part)
+        let layers = base
             .into_iter()
-            .chain(states.iter().filter_map(|s| self.ui.state.get(*s)))
+            .chain(states.iter().filter_map(|s| common(s)))
             .chain(own.iter().filter_map(|k| self.ui.parts.get(k)));
         self.resolve(layers)
     }
