@@ -7,6 +7,9 @@
 
 // ── 数（搬进主题当设置）──
 const FC = {
+  // 揭开答案：flip 翻面（默认，主人 2026-11-26：天天几十张，翻面安静、快）/ tear 撕封纸（设置里可换；样张 &reveal=tear）
+  reveal: 'flip',
+  turnMs: 460,         // 翻面一整圈（前一半转到侧面换内容，后一半转回来）
   // 复习卡与封纸（撕纸）
   cardW: 640,          // 卡宽，不随窗口变（同编辑页纸宽的规矩）
   cardH: [420, 540],   // 卡高：在这个范围里按窗口高取
@@ -677,6 +680,7 @@ function fcFinish() {
 function fcCard(root, c, revealed) {
   const h = Math.max(FC.cardH[0], Math.min(FC.cardH[1], innerHeight - FC.top - FC.rateRoom));
   const top = Math.max(FC.top, (innerHeight - h - FC.rateRoom) / 2);
+  const tear = (fcUrl().get('reveal') || FC.reveal) === 'tear';
   const kind = fcKind(c), ans = FCS?.ans.get(c.id), zone = FC.qZoneKind[kind === 'multi' ? 'choice' : kind] || FC.qZone;
   const qh = Math.round(h * zone), pk = fcPack(c.deck), long = [...c.q.replace(/==/g, '')].length > FC.qBig || kind === 'img';
   root.classList.toggle('open', revealed);
@@ -684,10 +688,10 @@ function fcCard(root, c, revealed) {
   const desk = root.querySelector('.desk');
   Object.entries({ top, width: FC.cardW, '--ch': h, '--qh': qh, '--stub': FC.stubH }).forEach(([k, v]) => desk.style.setProperty(k, v + 'px'));
   desk.innerHTML = `<div class="under u2"></div><div class="under u1"></div>
-    <article class="fcard k-${kind}${kind === 'multi' ? ' k-choice' : ''}${ans ? ' judged' : ''}" style="--rv:var(${pk.c})">
+    <article class="fcard k-${kind}${kind === 'multi' ? ' k-choice' : ''}${ans ? ' judged' : ''}${tear || c.t === 'choice' ? '' : ' flipm'}" style="--rv:var(${pk.c})">
       <div class="qz"><div class="cm"><i></i>${fcPath(c.deck).slice(-1)[0]}</div>${c.img ? `<div class="qimg">${photo(c.img)}</div>` : ''}<div class="q ${long ? 'long' : ''}"><span>${c.t === 'cloze' ? fcCloze(c.q, ans) : c.q}</span></div>${c.t === 'type' ? `<input class="fty" placeholder="写下你的答案" value="${ans?.mine || ''}">` : ''}</div>
       <div class="az">${fcAnswer(c, ans)}</div>
-      ${c.t === 'choice' ? '' : `<div class="cover"><div class="core"></div><div class="stub"></div>${revealed ? '' : '<div class="peel"><div class="shade"></div><div class="paper"><div class="gloss"></div></div></div>'}</div>`}
+      ${c.t === 'choice' || !tear ? '' : `<div class="cover"><div class="core"></div><div class="stub"></div>${revealed ? '' : '<div class="peel"><div class="shade"></div><div class="paper"><div class="gloss"></div></div></div>'}</div>`}
       <button class="zb fed">${ic('edit')}</button>
       ${FC_RATES.map(([g, t]) => `<span class="stamp s-${g}" data-g="${g}">${ic(g)}${t}</span>`).join('')}
     </article>
@@ -695,13 +699,23 @@ function fcCard(root, c, revealed) {
     <div class="rate">${FC_RATES.map(([g, t, s]) => `<button data-g="${g}">${ic(g)}<span>${t}</span><small>${s}</small></button>`).join('')}</div>`;
   const card = desk.querySelector('.fcard'), peel = desk.querySelector('.peel');
   if (desk.querySelector('.cover')) fcShape(desk.querySelector('.cover'));
-  // 撕开：作答题把写的字抄进对照栏
-  if (peel) fcTearable(peel, () => {
+  // 揭开（撕开或翻过来）：作答题把写的字抄进对照栏
+  const onOpen = () => {
     root.classList.add('open');
     const ty = card.querySelector('.fty');
     if (ty) { const mine = ty.value.trim(); FCS.ans.set(c.id, { mine }); card.querySelector('.mine').textContent = mine || '—'; ty.blur(); }
-  });
-  if (!ans) fcAsk(card, c, peel);
+  };
+  if (peel) fcTearable(peel, onOpen);
+  // 空格、作答回车、填空空着回车都走这里；翻面模式下点卡也是
+  FCS.reveal = () => {
+    if (root.classList.contains('open') || c.t === 'choice') return;
+    if (peel) return peel.dispatchEvent(new Event('tear'));
+    if (FC_RM) return onOpen();
+    const turn = (a, b, ease) => card.animate([{ transform: `perspective(1600px) rotateY(${a}deg)` }, { transform: `perspective(1600px) rotateY(${b}deg)` }], { duration: FC.turnMs / 2, easing: ease });
+    turn(0, 90, 'cubic-bezier(.5,0,1,.6)').finished.then(() => { onOpen(); turn(-90, 0, 'cubic-bezier(0,.4,.3,1)'); });
+  };
+  if (!tear) card.addEventListener('click', (e) => !e.target.closest('button, input, .opt') && FCS.reveal());
+  if (!ans) fcAsk(card, c);
 }
 // 答案区：问答 = 答案；选择 = 选项列表（不盖纸）；填空 = 整句、答案描线；作答 = 你写的 | 答案 并排
 function fcAnswer(c, ans) {
@@ -725,7 +739,7 @@ function fcCloze(q, ans) {
   });
 }
 // 作答：选择点一个就判（多个对的：点选后按"确定"）；填空回车判（一个都没填 = 撕开自评）；作答回车 = 撕开
-function fcAsk(card, c, peel) {
+function fcAsk(card, c) {
   if (c.t === 'choice') {
     const multi = fcMulti(c), picked = new Set(), ok = card.querySelector('.fok');
     const judge = () => fcJudged(c, { picked: [...picked] }, c.opts.every(([, r], i) => !!r === picked.has(i)));
@@ -746,7 +760,7 @@ function fcAsk(card, c, peel) {
       if (e.key !== 'Enter') return;
       e.preventDefault();
       const v = ins.map((x) => x.value.trim());
-      if (!v.some(Boolean)) return peel?.dispatchEvent(new Event('tear'));
+      if (!v.some(Boolean)) return FCS.reveal();
       if (!el.value.trim() && k < ins.length - 1) return ins[k + 1].focus();
       fcJudged(c, { v }, v.every((x, i) => x === words[i]));
     }));
@@ -754,7 +768,7 @@ function fcAsk(card, c, peel) {
   }
   if (c.t === 'type') {
     const ty = card.querySelector('.fty');
-    ty.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); peel?.dispatchEvent(new Event('tear')); } });
+    ty.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); FCS.reveal(); } });
   }
 }
 
@@ -867,7 +881,7 @@ SCREENS.cards = () => {
   addEventListener('popstate', () => fcRender());
   addEventListener('keydown', (e) => {
     if (!FCS || FC_EDITING || e.target.closest?.('input, [contenteditable="plaintext-only"]')) return;
-    if (e.key === ' ') { e.preventDefault(); FCS.root.querySelector('.peel')?.dispatchEvent(new Event('tear')); }
+    if (e.key === ' ') { e.preventDefault(); FCS.reveal?.(); }
     if (e.key === 'ArrowLeft') fcNav(-1);
     if (e.key === 'ArrowRight') fcNav(1);
     if (['1', '2', '3'].includes(e.key)) fcRate(FC_RATES[e.key - 1][0]);

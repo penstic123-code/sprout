@@ -290,10 +290,17 @@ body.vj .fcz .fty::placeholder{color:var(--ink-3)}
 body.vj .fcz .fty:focus{background:var(--face);box-shadow:var(--edge),0 0 0 1.5px var(--rv-line)}
 body.vj .fcz .k-type .q{padding-bottom:12px}
 body.vj .fcz .cmp{display:grid;grid-template-columns:1fr 1fr;gap:32px}
-body.vj .fcz .cmp>div+div{padding-left:32px;box-shadow:-1px 0 0 var(--line, rgba(28,36,48,.08))}
+body.vj .fcz .cmp>div+div{padding-left:32px;box-shadow:-1px 0 0 rgba(28,36,48,.08)}
 body.vj .fcz .cmp small{display:block;margin-bottom:10px;font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:var(--tr-s)}
 body.vj .fcz .cmp p{font-size:17px}
 body.vj .fcz .cmp .mine{color:var(--ink-2)}
+/* 翻面模式：没翻之前问题占满整张卡，答案区收起；翻到侧面时换成上问下答（看不见换的那一下）。右下角一道折角，示意背面有字 */
+body.vj .fcz:not(.open) .fcard.flipm{grid-template-rows:1fr 0;cursor:pointer}
+body.vj .fcz:not(.open) .flipm .az{visibility:hidden;padding:0;overflow:hidden}
+body.vj .fcz:not(.open) .flipm .q{padding-bottom:var(--stub)}
+body.vj .fcz .flipm::after{content:"";position:absolute;right:0;bottom:0;width:22px;height:22px;border-radius:0 0 var(--r-l) 0;background:linear-gradient(135deg,transparent 50%,var(--inset) 50%);box-shadow:-1px -1px 2px rgba(28,36,48,.06);transition:opacity var(--d-2)}
+body.vj .fcz.open .flipm::after{opacity:0}
+body.vj .fcz.open .flipm .qz{box-shadow:0 1px 0 rgba(28,36,48,.07)}
 /* 已做堆：右下角，评过的卡缩小落在这里 */
 body.vj .fpile{position:absolute;right:48px;bottom:44px;width:var(--fc-pile);height:calc(var(--fc-pile) * .66)}
 body.vj .fpile .fsk i{border-radius:8px}
