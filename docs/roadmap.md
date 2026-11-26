@@ -484,6 +484,10 @@
 | S1 沉浸编辑页 · S2a 收集盒 · S2b 托盘 · S3 导入导出 · S4 搜索（E6） · S5 设置（E7） · S6 主页 · S7 阅读 · S8 个人页 · S10a 四象限 · S10b 周历 · P12b / c 闪卡 | 未开始 |
 | P12a 闪卡数据 | 已合（4831ca1）：卡包 / 子卡包 / 颜色 / 闪卡标记 / AI 待收卡都在属性里；命令 deck_create / deck_edit / deck_delete / deck_move / flashcard / propose_card / accept_card / reject_card，只读 decks / deck_cards；review 只收三档；复习要先做成闪卡；收集盒查询排除卡包和闪卡。欠：拒过的 AI 卡没记，可能再出 |
 
+### 第十三批（2026-11-26 夜派）
+
+第十二批全部合完（main f9c9c34）：regioncolor、cleanup10（R9 转红、新规则 R15 黄）、S2b 托盘、S3 导入导出界面（欠：取文字墨点、卡落入动画、蒙层不盖导航、数字不等宽）、E5 页上画（纸没加宽，页边 84 写长批注会被截——纸宽待主人定）、boardwire（欠：留白没有悬停预览，要重排整块白板）。在跑：P11b `vlist`、VW5 `vcal`、T6 `t6gist`（和写概念并成一个请求）、VW8b `vw8b`、B4c `vsubboard`、VW7 `vtable`。P16"视图怎么存"已由 VW2 / VW3（component、region.page）覆盖，不另开。欠账记一条：`--fake --shots float` 会 panic（截图挑的卡不在假数据里）。
+
 ### 第十二批（2026-11-26 夜派）
 
 第十一批全部合完（main e791899）：HC2、HC3、PX2 底部工具条、chatroute、S10b 周历（含日程页并回 `UserPages::fixed`）、S7 书架和阅读页（部分：框区域摘、右边换白板、读到哪、目录、问这本书没做）。协调者顺手修：主页 / 日程 / 闪卡 / 设置 / 收集盒 / 书架盖住白板时，白板的面包屑、工具条、浮条、张数都退下（`covered`）；面包屑相邻同名只留一格。worktree 从 main e791899 开：`regioncolor`、`boardwire`（含留白入口收进 ⋯）、`cleanup10`（含 kb-app 摆放文件字面量的脚本规则）、S2b `vtray`、S3 `vimport`、E5 `vpageink`（纸不加宽，页边笔迹用纸现有的边距；纸宽是主题数，以后可改）。
