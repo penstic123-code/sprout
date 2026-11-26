@@ -342,6 +342,8 @@ press   = { ms = 120, ease = "std" }
 hover   = { ms = 180, ease = "std" }
 panel   = { ms = 240, ease = "std" }
 lod     = { ms = 220, ease = "out_cubic" }
+# 待确认行点了之后往右淡出（user_page/）。
+row_leave = { ms = 200, ease = "out_cubic" }
 focus   = { ms = 420, ease = "out_cubic" }
 # 枢纽展开 / 收起：叠着的纸从卡后散开、落到框里各自的位置（反过来收回成一叠）。
 unfold  = { ms = 480, ease = "out_cubic" }
@@ -1001,6 +1003,9 @@ edge    = { color = "$ink4", width = "$w_line", dash = [] }
 [component.view_chip]
 size    = [14, 6]
 radius  = "$r_pill"
+# 点了确认 / 不要的待确认行往右淡出：size[0] 是走多远（过渡时长是 [motion] row_leave）。
+[component.view_leave]
+size    = [48, 0]
 # 待确认右边的圆钮：size 直径，band 里面图标的边长，strike 图标的线。
 [component.view_round]
 size    = [30, 30]
@@ -1855,6 +1860,12 @@ opacity = 1
 scale   = 1
 [ui.board_item_hover]
 fill  = "$inset"
+# 自建页块的 ⋯ 菜单（kb-app user_page/menu.rs）：纸和项同上；两列顶上的小标题。
+[ui.user_page_menu_head]
+size    = [0, 32]
+padding = "$s8"
+title   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
 # 建议关系线上的悬停按钮：一块小底（edge_actions，padding 是底边到按钮、两个按钮之间的空隙），里面确认、拒绝两个图标。
 [ui.edge_actions]
 size    = [0, 0]
@@ -3086,6 +3097,19 @@ stroke  = { color = "$clear", width = 0 }
 title   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 scale   = 1
 opacity = 1
+# 自建页顶行的页名（非主页、非固定页）：点它就地改名。padding = 名字左右各让出的空（悬停的底从这里伸出去）；改名时名字下面一条线（stroke）。
+# 悬停垫 [ui.user_page_title_hover] 的底。
+[ui.user_page_title]
+size    = [0, 0]
+radius  = "$r_s"
+padding = "$s8"
+fill    = "$clear"
+elev    = "flat"
+stroke  = { color = "$ink3", width = "$w_hair" }
+opacity = 1
+scale   = 1
+[ui.user_page_title_hover]
+fill  = "$inset"
 # 指着一块时右下角拖着改大小的角标：size = 两条短线的长，padding = 离块的角；线色 stroke。
 [ui.user_page_grip]
 size    = [12, 12]

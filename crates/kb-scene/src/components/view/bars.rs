@@ -1,5 +1,5 @@
 //! 进度条画法（ui-redesign.md「主页规矩」进度；主页的"学习进度"，配 `progress` 来源）：一行 = 区域色签 + 名字，数在右，下面一根细条。
-//! 行里的 done / total 都明确才画数和细条，没有就在右边写状态词（未知进度不猜，同进度组件）。只读，不报点得到的地方。
+//! 行里的 done / total 都明确才画数和细条，没有就在右边写状态词（未知进度不猜，同进度组件）。点一行报 `Hit::Focus`（聚焦那个进度组件）。
 //! 细条粗细是样式 `rule.width`，条底 fill2，条的颜色取行的色板；色签在 `[component.view_chip]`。
 
 use kb_domain::view::{Row, Show};
@@ -78,7 +78,9 @@ impl Drawing for Bars {
         }
     }
 
-    fn hits(&self, _vx: &Vx) -> Vec<(Rect, Hit)> {
-        Vec::new()
+    fn hits(&self, vx: &Vx) -> Vec<(Rect, Hit)> {
+        let (b, pitch) = (vx.body, parts::pitch(vx.st, vx.cx.k));
+        let (n, _) = parts::fit(b, pitch, vx.feed.rows.len());
+        vx.feed.rows[..n].iter().enumerate().map(|(i, row)| ([b[0], b[1] + i as f32 * pitch, b[2], b[1] + (i + 1) as f32 * pitch], Hit::Focus(row.id))).collect()
     }
 }

@@ -58,7 +58,7 @@ impl Command for UpdateView {
                 ("span", one_of("日历的月 / 周 / 日、时间线的默认跨度", &view::SPANS)),
                 ("fields", json!({ "type": "object", "description": "这个视图自己的字段名：规范名（due、start、done、important、urgent、horizon）→ 卡上的属性名，如 { due: deadline }", "additionalProperties": { "type": "string" } })),
                 ("columns", array("表格显示哪些列（属性名）；空数组 = 结果里出现的全部", string("属性名"))),
-                ("limit", json!({ "type": "integer", "minimum": 1, "description": "排好序后只留前几行" })),
+                ("limit", json!({ "type": "integer", "minimum": 0, "description": "排好序后只留前几行；0 = 不限" })),
                 ("region", id("新建时：放在哪块白板（区域 id 或名字）")),
                 ("pos", pair("新建时：中心位置 [x, y]，可省略")),
             ],
@@ -102,7 +102,7 @@ impl Command for UpdateView {
             v.fields = f;
         }
         v.columns = a.columns.unwrap_or(v.columns);
-        v.limit = a.limit.or(v.limit);
+        v.limit = a.limit.map_or(v.limit, |n| (n > 0).then_some(n));
         comp.data = serde_json::to_string(&v).map_err(|e| e.to_string())?;
         let id = comp.id;
         Ok(Plan::write(vec![Change::Component { before, after: Some(comp) }], json!({ "component": id, "show": v.show.key() })))

@@ -6,9 +6,13 @@
 //! 版面固定的系统页（日程 `plan`，`UserPages::fixed`）走同一个循环：块不拖不改大小不加不删、没有页底一行，
 //! 改成按住一块里的卡拖（卡跟手浮起，松手落在别的卡的目标上 = 挂到它下面，落在自己那块里 = 那块的落点，落点的认法同白板）；
 //! 点卡不直接打开，交给页面自己的规则（`take_clicked`，日程的点亮一串在 plan_page/）。
+//! 自建页（非固定）：指着一块右上的 ⋯ 开块菜单（menu.rs：显示什么、怎么排、拿掉）；非主页的页名点一下就地改名（rename.rs）；
+//! 点进度行 = 聚焦那个组件（`take_focus`，白板镜头去它所在的区域）；点待确认行的确认 / 不要 = 那行先往右淡出（theme `[motion] row_leave`）、淡完才发命令。
 
 mod arrange;
+mod menu;
 pub(crate) mod place;
+mod rename;
 
 use kb_command::{page_template, PageSettings};
 use kb_domain::{Component, Id, Region, Snapshot, view::{Feeds, Show, View}};
@@ -16,12 +20,15 @@ use kb_scene::{
     components::{self, BuildCx, Hit},
     draw::{Align, Prim, Rect, Text},
 };
+use kb_motion::Motion;
 use kb_theme::Theme;
 use kb_ui::{Event, Flags, Icon, Input, Ui};
 use serde_json::json;
 
 use arrange::{Box4, Mode};
+use menu::BlockMenu;
 use place::Places;
+use rename::Rename;
 
 use crate::{layers::USER_PAGE, measure::Measure, ops::Request};
 
@@ -43,6 +50,24 @@ pub struct In<'a> {
     pub cfg: &'a PageSettings,
     /// 今天（YYYY-MM-DD，views.rs 读的那一份）：主页顶行的日期。
     pub today: &'a str,
+    /// 动画时钟（秒）；系统"减少动态效果"开着时过渡一步到位。
+    pub now: f64,
+    pub reduced: bool,
+}
+
+/// 点了确认 / 不要、正往右淡出的待确认行：淡完（`sent`）才发 accept / decline，命令回来后行不在来源里了就收掉。
+struct Leaving {
+    message: Id,
+    index: usize,
+    accept: bool,
+    sent: bool,
+}
+
+impl Leaving {
+    /// 过渡表里的 key（消息 id + 第几块）。
+    fn key(&self) -> u64 {
+        (self.message.0 as u64) ^ ((self.message.0 >> 64) as u64) ^ (self.index as u64).rotate_left(32)
+    }
 }
 
 /// 按住的那一块。
@@ -89,6 +114,16 @@ pub struct UserPages {
     asks: Vec<Request>,
     /// 点了组件里的一张卡：白板页面沉浸打开它。
     opened: Option<Id>,
+    /// 点了进度行：那个组件所在的白板（区域 id），白板页面镜头去它。
+    focus: Option<Id>,
+    menu: BlockMenu,
+    /// 正在改名的页名；`title` 是上一帧页名的矩形（改名时是输入框，egui 那一趟用；主页和固定页没有）。
+    rename: Option<Rename>,
+    title: Option<Rect>,
+    /// 指着的那块右上 ⋯ 钮的左下角（菜单开在那里）。
+    more_at: [f32; 2],
+    leaving: Vec<Leaving>,
+    fade: Motion<f32>,
     measure: Measure,
 }
 
@@ -110,6 +145,35 @@ impl UserPages {
         self.open = false;
         self.drag = None;
         self.adding = false;
+        self.dismiss();
+    }
+
+    /// Esc：收起块菜单、放弃改名；返回原来有没有开着。
+    pub fn dismiss(&mut self) -> bool {
+        let (menu, rename) = (self.menu.close(), self.rename.take().is_some());
+        menu || rename
+    }
+
+    /// egui 那一趟：改名的输入框。
+    pub fn field(&mut self, ctx: &egui::Context, theme: &Theme, dpr: f32) {
+        let (Some(r), Some(rect)) = (self.rename.as_mut(), self.title) else { return };
+        if let Some(commit) = rename::show(ctx, r, rect, theme, dpr) {
+            self.end_rename(commit);
+        }
+    }
+
+    fn end_rename(&mut self, commit: bool) {
+        if let Some(r) = self.rename.take()
+            && commit
+            && let Some(req) = r.commit()
+        {
+            self.asks.push(req);
+        }
+    }
+
+    /// 点了进度行：那个组件所在的白板。
+    pub fn take_focus(&mut self) -> Option<Id> {
+        self.focus.take()
     }
 
     /// 这一帧要发给命令线程的请求。
@@ -135,6 +199,11 @@ impl UserPages {
     /// 上一帧画出来的卡 node 的屏幕矩形。
     pub fn card(&self, node: Id) -> Option<Rect> {
         self.pills.iter().find_map(|(r, h)| (*h == Hit::Card(node)).then_some(*r))
+    }
+
+    /// 上一帧页名（点它改名）的矩形。
+    pub fn title_rect(&self) -> Option<Rect> {
+        self.title
     }
 
     /// 上一帧页底叫 name 的钮（"add"、"new"、"page" 是第一张别的页面）。
@@ -219,23 +288,46 @@ impl UserPages {
         self.scroll = self.scroll.clamp(0.0, p.max_scroll);
         p = geo(self.scroll, content);
 
+        let leave = self.leave(f);
         let pages = f.snap.pages();
         ui.clipped(f.area, 0.0, |ui| {
             self.head(ui, f, &p, region, home);
             head(ui, p.head);
-            self.draw_blocks(ui, f, &p, &comps, &rects, ghost, over);
+            self.draw_blocks(ui, f, &p, &comps, &rects, ghost, over, &leave);
             if self.fixed.is_none() {
                 self.row(ui, f, &p, region, home, &pages);
             }
         });
-        self.drag.is_some()
+        self.menu.frame(ui, theme, d, f.area);
+        self.drag.is_some() || self.fade.sweep()
+    }
+
+    /// 往右淡出的待确认行此刻走了多少；走完的这一帧发命令；行已经不在来源里（命令回来了）的收掉。
+    fn leave(&mut self, f: &In) -> Vec<(Id, usize, f32)> {
+        self.fade.reduced = f.reduced;
+        let spec = f.theme.transition("row_leave");
+        let mut out = Vec::new();
+        for l in &mut self.leaving {
+            let t = self.fade.drive_from(l.key(), 0.0, 1.0, spec, f.now);
+            if t >= 1.0 && !std::mem::replace(&mut l.sent, true) {
+                self.asks.push(Request::resolve((l.message, l.index), l.accept));
+            }
+            out.push((l.message, l.index, t));
+        }
+        self.leaving.retain(|l| f.feeds.values().any(|feed| feed.rows.iter().any(|r| r.id == l.message && r.index == Some(l.index))));
+        out
     }
 
     /// 这一帧的按下、拖动、松手（按上一帧画出来的块和组件里的点按处认）。
     fn pointer(&mut self, f: &In, p: &Places, over: Option<[f32; 2]>, rects: &[(Id, Box4)]) {
         let input = f.input;
+        // 改名时点输入框外面 = 写下去；块菜单开着时按下归它（点纸外 = 收起，不再开始拖块）。
+        if input.pressed && self.rename.is_some() && over.is_some_and(|q| self.title.is_none_or(|t| !inside(t, q))) {
+            self.end_rename(true);
+        }
         if input.pressed
             && let Some(q) = over
+            && !self.menu.eat(q)
         {
             if self.fixed.is_some() {
                 // 固定页：按在哪一块、哪处（卡、方框）上；只有卡拖得动。
@@ -288,7 +380,8 @@ impl UserPages {
                     Some(Hit::Set(node, props)) => self.asks.push(Request::SetProps { nodes: vec![node], props }),
                     Some(Hit::Card(node)) if self.fixed.is_some() => self.clicked = Some((dr.block, node)),
                     Some(Hit::Card(node)) => self.opened = Some(node),
-                    Some(Hit::Answer(message, index, accept)) => self.asks.push(Request::resolve((message, index), accept)),
+                    Some(Hit::Answer(message, index, accept)) if !self.leaving.iter().any(|l| (l.message, l.index) == (message, index)) => self.leaving.push(Leaving { message, index, accept, sent: false }),
+                    Some(Hit::Focus(node)) => self.focus = f.snap.components.get(&node).map(|c| c.region),
                     _ => {}
                 },
                 _ => {}
@@ -326,7 +419,11 @@ impl UserPages {
         let mut out = Vec::new();
         let line = |t: &kb_theme::TextStyle| t.size * t.line_height * d;
         let base = (p.head[1] + p.head[3]) / 2.0;
-        let title = if home { date_words(f.today).0 } else { region.name.clone() };
+        let title = match (home, &self.rename) {
+            (true, _) => date_words(f.today).0,
+            (false, Some(r)) => r.text.clone(),
+            (false, None) => region.name.clone(),
+        };
         let w = text_line(&mut out, theme, &mut self.measure, [p.head[0], base - line(&st.title) / 2.0], p.head[2] - p.head[0], &title, &st.title, d);
         if home {
             let day = date_words(f.today).1;
@@ -334,16 +431,30 @@ impl UserPages {
             text_line(&mut out, theme, &mut self.measure, [p.head[0] + w + gap, base - line(&st.minor) / 2.0], p.head[2] - p.head[0] - w - gap, &day, &st.minor, d);
         }
         ui.prims(out);
+        self.title = None;
         if !home && self.fixed.is_none() {
             let s = theme.ui_style("user_page_close", &[]).size.map(|v| v * d);
             let r = [p.head[2] - s[0], base - s[1] / 2.0, p.head[2], base + s[1] / 2.0];
             ui.icon_button_as(id("delete"), r, Icon::Close, "user_page_close", Flags::default());
+            // 页名：点它改名（悬停垫一块底）；改名时名字下面一条线，输入框占到删页钮左边。
+            let tp = theme.ui_style("user_page_title", &[]);
+            let pad = tp.padding * d;
+            let (top, bottom) = (base - line(&st.title) / 2.0 - pad / 2.0, base + line(&st.title) / 2.0 + pad / 2.0);
+            if self.rename.is_some() {
+                let right = r[0] - pad;
+                ui.prims([Prim::Line { points: vec![[p.head[0], bottom], [right, bottom]], color: tp.stroke.color.0, width: tp.stroke.width * d }]);
+                self.title = Some([p.head[0], top, right, bottom]);
+            } else {
+                let btn = [p.head[0] - pad, top, (p.head[0] + w + pad).min(r[0] - pad), bottom];
+                ui.button_as(id("title"), btn, None, "", "user_page_title", Flags::default());
+                self.title = Some(btn);
+            }
         }
     }
 
     /// 各块：组件照白板上的画法画进格子里；指着的那块右上一颗拿掉钮、右下一个改大小的角标；拖着时落点垫一块淡底。
     #[allow(clippy::too_many_arguments)]
-    fn draw_blocks(&mut self, ui: &mut Ui, f: &In, p: &Places, comps: &[&Component], rects: &[(Id, Box4)], ghost: Option<Box4>, over: Option<[f32; 2]>) {
+    fn draw_blocks(&mut self, ui: &mut Ui, f: &In, p: &Places, comps: &[&Component], rects: &[(Id, Box4)], ghost: Option<Box4>, over: Option<[f32; 2]>, leave: &[(Id, usize, f32)]) {
         let (theme, d) = (f.theme, f.dpr);
         if let Some(g) = ghost {
             let s = theme.ui_style("user_page_ghost", &[]);
@@ -369,7 +480,7 @@ impl UserPages {
                 continue;
             }
             let feed = f.feeds.get(bid).map(|x| &**x);
-            let cx = BuildCx { theme, rect: r, k: p.k, dpr: d, seed: bid.seed(), feed, lift: lift.map(|(n, by, _)| (n, by)), grip: lift.is_some_and(|l| l.2) };
+            let cx = BuildCx { theme, rect: r, k: p.k, dpr: d, seed: bid.seed(), feed, lift: lift.map(|(n, by, _)| (n, by)), grip: lift.is_some_and(|l| l.2), leave };
             kind.build(&c.data, &cx, &mut out);
             self.pills.extend(kind.hits(&c.data, &cx));
         }
@@ -381,7 +492,9 @@ impl UserPages {
         }
         if let Some((_, r)) = self.hover.and_then(|h| self.blocks.iter().find(|(b, _)| *b == h)).copied() {
             if self.drag.is_none() {
-                ui.icon_button_as(id("drop"), corner_button(theme, r, d), Icon::Close, "user_page_close", Flags::default());
+                let more = corner_button(theme, r, d);
+                self.more_at = [more[0], more[3]];
+                ui.icon_button_as(id("more"), more, Icon::More, "user_page_close", Flags::default());
             }
             let g = grip_rect(theme, r, d);
             let s = theme.ui_style("user_page_grip", &[]);
@@ -446,9 +559,15 @@ impl UserPages {
                 }
                 Event::Clicked(i) if i == id("add") => self.adding = true,
                 Event::Clicked(i) if i == id("cancel") => self.adding = false,
-                Event::Clicked(i) if i == id("drop") => {
+                Event::Clicked(i) if i == id("more") => {
                     if let Some(b) = self.hover {
-                        self.asks.push(Request::Page(json!({ "page": region, "drop": [b] })));
+                        let view = snap.components.get(&b).and_then(|c| serde_json::from_str::<View>(&c.data).ok());
+                        self.menu.show(b, view.as_ref(), self.more_at);
+                    }
+                }
+                Event::Clicked(i) if i == id("title") => {
+                    if let Some(r) = snap.regions.get(&region) {
+                        self.rename = Some(Rename::new(region, &r.name));
                     }
                 }
                 Event::Clicked(i) if i == id("delete") => {
@@ -469,6 +588,9 @@ impl UserPages {
                 _ => {}
             }
         }
+        if let Some(r) = self.menu.handle(events, region) {
+            self.asks.push(r);
+        }
     }
 }
 
@@ -483,7 +605,7 @@ pub(crate) fn inside(r: Rect, q: [f32; 2]) -> bool {
 }
 
 /// 指着的块右上角的拿掉钮。
-fn corner_button(theme: &Theme, r: Rect, d: f32) -> Rect {
+pub(crate) fn corner_button(theme: &Theme, r: Rect, d: f32) -> Rect {
     let s = theme.ui_style("user_page_close", &[]);
     let ([w, h], m) = (s.size.map(|v| v * d), s.padding * d);
     [r[2] - m - w, r[1] + m, r[2] - m, r[1] + m + h]
