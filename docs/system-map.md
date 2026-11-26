@@ -101,15 +101,15 @@ graph BT
 
 | 变体 | 命令（直接构造） | 辅助文件（括号里是引用它的文件，未必都走到构造那一支） |
 |---|---|---|
-| `Note` | attach、batch、connect、create、deck_create、delete、duplicate、excerpt、keep、merge、patch、propose_card、propose_topic、reparent、review、set_property、suggest、supersede | `flashcards.rs`（accept_card、card、deck_cards、deck_create、deck_delete、deck_edit、deck_move、decks、flashcard、propose_card、review、review_queue）、`nest.rs`（lib.rs、settle）、`notes.rs`（attach、bend、confirm_relation、connect、delete、draw、duplicate、excerpt、flashcard、flashcards.rs、merge、nest.rs、patch、place、propose_card、propose_topic、query.rs、read、reject_relation、reparent、set_property、suggest、supersede） |
-| `Instance` | batch、delete、duplicate、keep、merge、move、place、propose_topic、style | `nest.rs`（lib.rs、settle） |
-| `Region` | batch、keep、place、style、update_page | — |
+| `Note` | attach、batch、connect、create、deck_create、duplicate、excerpt、keep、merge、patch、propose_card、propose_topic、reparent、review、set_property、suggest、supersede | `flashcards.rs`（accept_card、card、deck_cards、deck_create、deck_delete、deck_edit、deck_move、decks、flashcard、propose_card、review、review_queue）、`nest.rs`（lib.rs、settle）、`notes.rs`（attach、bend、confirm_relation、connect、deck_delete、delete、draw、duplicate、excerpt、flashcard、flashcards.rs、merge、nest.rs、patch、place、propose_card、propose_topic、query.rs、read、reject_card、reject_relation、reparent、set_property、suggest、supersede） |
+| `Instance` | batch、duplicate、keep、merge、move、place、propose_topic、style | `nest.rs`（lib.rs、settle）、`notes.rs`（attach、bend、confirm_relation、connect、deck_delete、delete、draw、duplicate、excerpt、flashcard、flashcards.rs、merge、nest.rs、patch、place、propose_card、propose_topic、query.rs、read、reject_card、reject_relation、reparent、set_property、suggest、supersede） |
+| `Region` | batch、delete、keep、place、style、update_page | — |
 | `Session` | batch、chat_session | — |
 | `Message` | accept、batch、chat_append、decline | — |
-| `Component` | batch、move、update_page、update_progress、update_relation_board、update_sheet、update_view | `nest.rs`（lib.rs、settle） |
-| `Stroke` | batch、delete、draw、erase、update_page | `nest.rs`（lib.rs、settle） |
+| `Component` | batch、delete、move、update_page、update_progress、update_relation_board、update_sheet、update_view | `nest.rs`（lib.rs、settle） |
+| `Stroke` | batch、delete、draw、erase | `nest.rs`（lib.rs、settle）、`notes.rs`（attach、bend、confirm_relation、connect、deck_delete、delete、draw、duplicate、excerpt、flashcard、flashcards.rs、merge、nest.rs、patch、place、propose_card、propose_topic、query.rs、read、reject_card、reject_relation、reparent、set_property、suggest、supersede） |
 | `Review` | batch、review | — |
-| `Bend` | batch、bend | — |
+| `Bend` | batch、bend | `notes.rs`（attach、bend、confirm_relation、connect、deck_delete、delete、draw、duplicate、excerpt、flashcard、flashcards.rs、merge、nest.rs、patch、place、propose_card、propose_topic、query.rs、read、reject_card、reject_relation、reparent、set_property、suggest、supersede） |
 
 ## 3. 命令注册表
 
@@ -151,7 +151,7 @@ graph BT
 | `deck_cards` | `kb-command/commands/deck_cards.rs` |  | 是 |  |  | — |
 | `deck_create` | `kb-command/commands/deck_create.rs` |  |  |  |  | Note |
 | `deck_edit` | `kb-command/commands/deck_edit.rs` |  |  |  |  | — |
-| `deck_delete` | `kb-command/commands/deck_delete.rs` |  |  |  |  | — |
+| `deck_delete` | `kb-command/commands/deck_delete.rs` |  |  | 是 |  | — |
 | `deck_move` | `kb-command/commands/deck_move.rs` |  |  |  |  | — |
 | `propose_card` | `kb-command/commands/propose_card.rs` |  |  |  |  | Note |
 | `accept_card` | `kb-command/commands/accept_card.rs` |  |  | 是 |  | — |
@@ -159,10 +159,10 @@ graph BT
 | `update_relation_board` | `kb-command/commands/update_relation_board.rs` |  |  |  |  | Component |
 | `update_sheet` | `kb-command/commands/update_sheet.rs` |  |  |  |  | Component |
 | `update_view` | `kb-command/commands/update_view.rs` |  |  |  |  | Component |
-| `update_page` | `kb-command/commands/update_page.rs` |  |  |  |  | Component、Region、Stroke |
+| `update_page` | `kb-command/commands/update_page.rs` |  |  |  |  | Component、Region |
 | `draw` | `kb-command/commands/draw.rs` |  |  |  |  | Stroke |
 | `erase` | `kb-command/commands/erase.rs` |  |  |  |  | Stroke |
-| `delete` | `kb-command/commands/delete.rs` |  |  | 是 |  | Instance、Note、Stroke |
+| `delete` | `kb-command/commands/delete.rs` |  |  | 是 |  | Component、Region、Stroke |
 | `duplicate` | `kb-command/commands/duplicate.rs` |  |  |  |  | Instance、Note |
 | `excerpt` | `kb-command/commands/excerpt.rs` |  |  |  |  | Note |
 | `merge` | `kb-command/commands/merge.rs` |  |  |  |  | Instance、Note |

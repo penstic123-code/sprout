@@ -1,4 +1,4 @@
-//! update_page：建、改名、删一张自建页面，往上加块、拿掉块（design/views.md「页面」）。
+//! update_page：建、改名一张自建页面（删页面是 `delete`，只归用户），往上加块、拿掉块（design/views.md「页面」）。
 //! 页面是带 `page` 标记的区域，上面的块是组件表里的行（`pos` 是页面坐标）：不加表、不加 Change，一次调用 = 一次撤销。
 //! 照模板建（`template`）：模板和"加一块"的几种是数据，读法在 page_template.rs。挪块、改大小走 move（拖卡、拖组件只有一个入口）。
 
@@ -20,8 +20,6 @@ struct Args {
     name: Option<String>,
     template: Option<String>,
     #[serde(default)]
-    remove: bool,
-    #[serde(default)]
     add: Vec<Block>,
     #[serde(default)]
     drop: Vec<Id>,
@@ -39,12 +37,11 @@ impl Command for UpdatePage {
             &["kind", "size", "data"],
         );
         obj(
-            "建一张自建页面（不写 page），或改已有的一张：改名、删掉（连同上面的块）、加块、拿掉块。页面上只放组件（视图、进度……），卡经视图出现在页面上。",
+            "建一张自建页面（不写 page），或改已有的一张：改名、加块、拿掉块。页面上只放组件（视图、进度……），卡经视图出现在页面上。",
             &[
                 ("page", id("要改的页面（区域 id 或名字）；不写就新建")),
                 ("name", string("页面名；新建时不写就用模板名或「页面」")),
                 ("template", string("新建时照这个模板建（如 home）")),
-                ("remove", boolean("删掉这张页面和上面的块")),
                 ("add", array("加的块", block)),
                 ("drop", ids("拿掉的块（组件 id）")),
             ],
@@ -73,13 +70,6 @@ impl Command for UpdatePage {
             }
         };
         let on_page = |id: &Id| cx.snap.components.get(id).filter(|c| c.region == region.id);
-        if a.remove {
-            // 删页面：上面的组件、笔迹一起删，一次撤销全回来。
-            changes.extend(cx.snap.components.values().filter(|c| c.region == region.id).map(|c| Change::Component { before: Some(c.clone()), after: None }));
-            changes.extend(cx.snap.strokes.values().filter(|s| s.region == region.id).map(|s| Change::Stroke { before: Some(s.clone()), after: None }));
-            changes.push(Change::Region { before: Some(region.clone()), after: None });
-            return Ok(Plan::write(changes, json!({ "page": region.id, "removed": true })));
-        }
         if let (Some(name), true) = (a.name, a.page.is_some()) {
             let name = name.trim();
             if name.is_empty() {

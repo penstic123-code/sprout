@@ -1,6 +1,8 @@
 //! 命令共用的小查找：按 id 或标题找节点，取出整篇笔记，往笔记里加关系、改关系状态。
 
-use kb_domain::{body_version, Change, Id, Note, Relation, RelationKind, RelationStatus, Snapshot};
+use std::collections::BTreeSet;
+
+use kb_domain::{body_version, Change, Id, Note, Relation, RelationKind, RelationStatus, Snapshot, Stroke};
 use serde_json::{json, Value};
 
 use crate::command::{Cx, Plan};
@@ -69,4 +71,34 @@ pub fn restate(cx: &Cx, args: &Value, status: RelationStatus) -> Result<Plan, St
 pub fn edge_props() -> [(&'static str, Value); 3] {
     use crate::command::{id, string};
     [("from", id("起点卡片 id 或标题")), ("to", id("终点卡片 id 或标题")), ("type", string("关系名"))]
+}
+
+/// 删掉这些笔记要的全部改动（delete、deck_delete、reject_card 共用，命令层只有这一条删除规则）：
+/// 笔记和它的全部实例、编辑页上的笔迹、别的笔记里指向它的关系、两头有它的弯法、跟着它的 fit 笔迹
+/// （成员全被删的笔迹一起删，只删了一部分的把成员去掉）。被删实例里的子实例、笔迹、组件不在这里改：
+/// 交给 `nest::follow` 第 4 条挂到上一层并换算坐标。
+pub fn remove(snap: &Snapshot, nodes: &BTreeSet<Id>) -> Vec<Change> {
+    let mut changes: Vec<Change> = Vec::new();
+    let dead: BTreeSet<Id> = snap.instances.iter().filter(|i| nodes.contains(&i.node)).map(|i| i.id).collect();
+    for &n in nodes {
+        changes.push(Change::Note { before: Some(note_of(snap, n)), after: None });
+    }
+    changes.extend(snap.instances.iter().filter(|i| dead.contains(&i.id)).map(|i| Change::Instance { before: Some(i.clone()), after: None }));
+    // 编辑页上画的笔迹跟着笔记走（撤销删除时一起回来）。
+    changes.extend(snap.strokes.values().filter(|s| s.page.as_ref().is_some_and(|p| nodes.contains(&p.note))).map(|s| Change::Stroke { before: Some(s.clone()), after: None }));
+    for s in snap.strokes.values().filter(|s| s.members.iter().any(|m| dead.contains(m))) {
+        let members: Vec<Id> = s.members.iter().copied().filter(|m| !dead.contains(m)).collect();
+        let after = (!members.is_empty()).then(|| Stroke { members, ..s.clone() });
+        changes.push(Change::Stroke { before: Some(s.clone()), after });
+    }
+    changes.extend(snap.bends.values().filter(|b| nodes.contains(&b.from) || nodes.contains(&b.to)).map(|b| Change::Bend { before: Some(b.clone()), after: None }));
+    // 别的笔记里指向被删卡的线：从那些笔记里拿掉。
+    let sources: BTreeSet<Id> = snap.relations.iter().filter(|r| nodes.contains(&r.to) && !nodes.contains(&r.from)).map(|r| r.from).collect();
+    for s in sources {
+        let before = note_of(snap, s);
+        let mut after = before.clone();
+        after.relations.retain(|r| !nodes.contains(&r.to));
+        changes.push(Change::Note { before: Some(before), after: Some(after) });
+    }
+    changes
 }

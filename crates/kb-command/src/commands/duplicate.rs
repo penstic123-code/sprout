@@ -66,7 +66,7 @@ impl Command for Duplicate {
             props.retain(|(k, _)| k != deck::MARK && k != deck::DECK);
             let node = Node { id: new, title: format!("{}{COPY}", src.node.title), aliases: vec![], ..src.node.clone() };
             // 包含关系只留复制出来的这几张之间的。
-            let relations = src.relations.iter().filter(|r| r.kind == RelationKind::Contains).filter_map(|r| Some(Relation::new(new, *nodes.get(&r.to)?, RelationKind::Contains))).collect();
+            let relations = src.relations.iter().filter(|r| r.kind == RelationKind::Contains).filter_map(|r| Some(Relation { from: new, to: *nodes.get(&r.to)?, ..r.clone() })).collect();
             changes.push(Change::Note { before: None, after: Some(Note { node, relations, props }) });
         }
         for i in &todo {

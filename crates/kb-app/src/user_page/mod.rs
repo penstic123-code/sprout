@@ -594,7 +594,7 @@ impl UserPages {
                     }
                 }
                 Event::Clicked(i) if i == id("delete") => {
-                    self.asks.push(Request::Page(json!({ "page": region, "remove": true })));
+                    self.asks.push(Request::Act("delete", json!({ "pages": [region] })));
                     (self.current, self.scroll) = (None, 0.0);
                 }
                 Event::Clicked(i) => {
