@@ -15,6 +15,8 @@ pub struct Settings {
     pub suggested_min_confidence: f32,
     pub budget_tokens: usize,
     pub snippet_chars: usize,
+    /// 附件文字一块最多多少字（模型一次只看 `bge.max_tokens` 个词，超出的会被悄悄截掉，所以长页要拆）。
+    pub chunk_chars: usize,
     pub batch: usize,
     pub tokens: TokenSettings,
     pub bge: BgeSettings,

@@ -7,7 +7,7 @@ use std::{
 
 use kb_domain::{Hit, Id, Node, Retriever, SearchMode, Snapshot, Status, StoreError, VectorStore};
 
-use crate::{blocks, embedder::Embedder, fusion::rrf, nearest::Nearest, settings::Settings, tokens};
+use crate::{blocks, embedder::Embedder, fusion::rrf, nearest::Nearest, settings::Settings, sync, tokens};
 
 pub struct Retrieval {
     /// 弱引用：存储持有检索（`set_retriever`），检索反过来只借用存储，不成环，知识库关掉时能正常释放。
@@ -16,6 +16,8 @@ pub struct Retrieval {
     /// 模型准备好（下载、加载完）才有；之前检索只用全文。
     pub(crate) embedder: OnceLock<Arc<dyn Embedder>>,
     pub(crate) index: RwLock<Box<dyn Nearest>>,
+    /// 每张卡引用的附件文字（后台线程按存储里的变动更新）：算块、挑片段都用它。
+    pub(crate) files: RwLock<sync::Pages>,
 }
 
 impl Retriever for Retrieval {
@@ -43,9 +45,12 @@ impl Retriever for Retrieval {
             .filter(|n| findable(n))
             // 先滤后截：被合并的卡占了名额再被滤掉，结果会少于 limit。
             .take(limit)
-            .map(|n| Hit { id: n.id, snippet: self.snippet(n, query, best.get(&n.id).copied()), related: false })
+            .map(|n| {
+                let (snippet, page) = self.snippet(&*store, n, query, best.get(&n.id).copied());
+                Hit { id: n.id, snippet, related: false, page }
+            })
             .collect();
-        hits.extend(self.neighbors(&snap, &hits));
+        hits.extend(self.neighbors(&*store, &snap, &hits));
         Ok(self.within_budget(hits))
     }
 
@@ -54,7 +59,7 @@ impl Retriever for Retrieval {
         let (Some(store), Some(e)) = (self.store.upgrade(), self.embedder.get()) else { return Ok(Vec::new()) };
         let snap = store.snapshot();
         let Some(n) = snap.nodes.get(&id) else { return Ok(Vec::new()) };
-        let text = blocks::split(n).iter().take(2).map(|b| b.text.as_str()).collect::<Vec<_>>().join("\n");
+        let text = blocks::split(n, &[], 0).iter().take(2).map(|b| b.text.as_str()).collect::<Vec<_>>().join("\n");
         let q = e.embed(&[text]).map_err(StoreError::Failed)?.remove(0);
         let mut seen = HashSet::from([id]);
         let near = self.index.read().expect("索引锁坏了").top(&q, k * 3);
@@ -84,21 +89,33 @@ fn expand(snap: &Snapshot, seeds: &[Id], limit: usize, min_confidence: f32) -> V
 }
 
 impl Retrieval {
-    /// 片段：向量命中的那一块；否则含有问句原文的段落；再否则正文第一段。
-    fn snippet(&self, n: &Node, query: &str, block: Option<u32>) -> String {
-        let bs = blocks::split(n);
-        let pick = bs.iter().find(|b| Some(b.key) == block).or_else(|| bs.iter().find(|b| !b.title && b.text.contains(query))).or_else(|| bs.iter().find(|b| !b.title)).or(bs.first());
-        pick.map(|b| b.text.chars().take(self.settings.snippet_chars).collect()).unwrap_or_default()
+    /// 片段和页：向量命中的那一块；否则含有问句原文的正文段落；否则全文在附件里命中的那一页（正文里没有问句，命中只能在附件）；
+    /// 再否则正文第一段。页只有取自附件文字时才有。
+    fn snippet(&self, store: &dyn VectorStore, n: &Node, query: &str, block: Option<u32>) -> (String, Option<u32>) {
+        let files = self.files.read().expect("附件文字锁坏了");
+        let bs = blocks::split(n, files.get(&n.id).map_or(&[], Vec::as_slice), self.settings.chunk_chars);
+        let chars = self.settings.snippet_chars;
+        let cut = |b: &blocks::Block| (b.text.chars().take(chars).collect(), b.page);
+        if let Some(b) = bs.iter().find(|b| Some(b.key) == block) {
+            return cut(b);
+        }
+        if let Some(b) = bs.iter().find(|b| b.page.is_none() && !b.title && b.text.contains(query)) {
+            return cut(b);
+        }
+        if let Some((text, page)) = kb_domain::attached_snippet(store, n, query, chars) {
+            return (text, page);
+        }
+        bs.iter().find(|b| !b.title).or(bs.first()).map(cut).unwrap_or_default()
     }
 
     /// 命中节点的直接邻居（两个方向），最多 `related` 个，片段取开头。
-    fn neighbors(&self, snap: &Snapshot, hits: &[Hit]) -> Vec<Hit> {
+    fn neighbors(&self, store: &dyn VectorStore, snap: &Snapshot, hits: &[Hit]) -> Vec<Hit> {
         let s = &self.settings;
         let seeds: Vec<Id> = hits.iter().map(|h| h.id).collect();
         expand(snap, &seeds, s.related, s.suggested_min_confidence)
             .into_iter()
             .filter_map(|id| snap.nodes.get(&id))
-            .map(|n| Hit { id: n.id, snippet: self.snippet(n, "", None), related: true })
+            .map(|n| Hit { id: n.id, snippet: self.snippet(store, n, "", None).0, related: true, page: None })
             .collect()
     }
 

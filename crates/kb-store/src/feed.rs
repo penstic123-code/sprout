@@ -29,6 +29,11 @@ impl Feed {
 
     pub(crate) fn publish(&self, snap: Snapshot) {
         self.snap.store(Arc::new(snap));
+        self.notify();
+    }
+
+    /// 只通知订阅者、不换快照（附件文字变了，快照里的卡没变）。
+    pub(crate) fn notify(&self) {
         for f in self.listeners.lock().expect("订阅表锁坏了").iter() {
             f();
         }

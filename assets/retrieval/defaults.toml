@@ -14,6 +14,8 @@ suggested_min_confidence = 0.7
 budget_tokens = 2000
 # 命中片段最长多少字。
 snippet_chars = 120
+# 附件文字（PDF 一页、图片识别出的字）切块时一块最多多少字；一行就超过的不拆。
+chunk_chars = 300
 # 一次算多少个块的向量，每批写一次库。
 batch = 16
 

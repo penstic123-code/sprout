@@ -14,6 +14,10 @@ default_type = "related"
 [output]
 max_chars = 8000
 
+# read 读一个附件时最多返回多少字的取出文字（超出的用 pages 一段段读）。
+[import]
+read_chars = 6000
+
 # 整理提出的主题卡（propose_topic）：放在成员最上面那张再往上多远。
 # draw：能用的画笔和色板名（功能名单，AI 的命令枚举和工具条共用；kb-theme 加载时核对每个名字在主题里都有 [brush.x] / [palette.x]）。
 [draw]

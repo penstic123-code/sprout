@@ -192,7 +192,7 @@ Knowledge Engine 程序入口。
 | `src/commands/propose_card.rs` | 52 | propose_card：AI 出一张闪卡，等用户收下（design/recall.md「AI 出的卡」）。 |
 | `src/commands/propose_topic.rs` | 129 | propose_topic：整理发现的一个稳定集群写成 `topic` 卡（草稿），用包含关系连到成员（design/organize.md 涌现主题）。 |
 | `src/commands/query.rs` | 80 | 命令 query：按属性筛选、排序、分组一组卡（design/properties.md）。只读。 |
-| `src/commands/read.rs` | 33 | 命令 read：读一张卡的完整内容和它的关系（只读）。 |
+| `src/commands/read.rs` | 86 | 命令 read：读一张卡的完整内容和它的关系（只读）；卡引用的附件带上取出的文字，可以按页读（design/inbox.md 5.6）。 |
 | `src/commands/read_canvas.rs` | 33 | 命令 read_canvas：读一块白板在某个历史版本时的样子（只读，回放走 replay_cache.rs）。 |
 | `src/commands/read_component.rs` | 33 | read_component：读一个组件在某个历史版本时的数据（聊天里的 ProgressRef 按版本画进度卡）。只读，走回放缓存。 |
 | `src/commands/redo.rs` | 46 | 命令 redo：把被撤销操作的改动作为一次新操作再执行一遍。 |
@@ -200,7 +200,7 @@ Knowledge Engine 程序入口。
 | `src/commands/reject_relation.rs` | 26 | reject_relation：用户拒绝一条建议关系（suggested → rejected）。留在 frontmatter 里不画，正文没变就不再提议。可撤销。 |
 | `src/commands/review.rs` | 65 | review：记一次闪卡自评，按 FSRS 排下次复习（roadmap P12，design/recall.md）。 |
 | `src/commands/review_queue.rs` | 56 | review_queue：现在该复习哪些卡（只读，roadmap P12，design/recall.md）。只给标题：闪卡页先只露标题，揭开时再 `read`。 |
-| `src/commands/search.rs` | 46 | 命令 search：搜索卡片（全文或混合检索），结果带状态，按相关度排。 |
+| `src/commands/search.rs` | 54 | 命令 search：搜索卡片（全文或混合检索），结果带状态，按相关度排。 |
 | `src/commands/set_property.rs` | 55 | 命令 set_property：改一张卡的一个 frontmatter 属性（design/properties.md）。 |
 | `src/commands/settle.rs` | 26 | settle：全库收拾一遍，让包含关系和空间父级对上（design/space-build.md 一条不变式）。 |
 | `src/commands/style.rs` | 51 | 命令 style：给实例或区域写样式覆盖。 |
@@ -220,7 +220,7 @@ Knowledge Engine 程序入口。
 | `src/query.rs` | 167 | 属性查询（design/properties.md）：一组卡 → 筛选 → 排序 → 可选分组。纯函数，只读快照。 |
 | `src/replay_cache.rs` | 67 | 历史回放：按（区域，版本）算出那块白板当时的样子，结果放在内存 LRU 里。 |
 | `src/schema.rs` | 119 | 命令参数的 JSON Schema：写法的小助手和执行前的校验。 |
-| `src/settings.rs` | 94 | 命令层设置：默认值在 `assets/commands/defaults.toml`，知识库文件夹里的 `settings.toml` 逐项覆盖（kb-settings）。 |
+| `src/settings.rs` | 102 | 命令层设置：默认值在 `assets/commands/defaults.toml`，知识库文件夹里的 `settings.toml` 逐项覆盖（kb-settings）。 |
 | `src/summary.rs` | 80 | 活跃白板概要：区域内卡片的 id、标题、状态，以及它们之间的关系，跟着当时的快照走。 |
 | `src/tool_schema.rs` | 35 | 工具定义：从命令注册表自动生成，AI（kb-ai）和 MCP（kb-mcp）共用这一个入口。 |
 | `src/view_rows.rs` | 39 | 视图出行（design/views.md）：视图的查询跑一遍，每张卡出一行。纯函数，只读快照；后台出数和概要都读它。 |
@@ -240,14 +240,14 @@ Knowledge Engine 程序入口。
 | `src/component.rs` | 24 | 组件：白板上不是笔记的东西（进度、关系白板）。数据放通用 `component` 表：kind + JSON（design/data.md 3.3）， |
 | `src/deck.rs` | 152 | 卡包和闪卡标记的键与读法（design/recall.md「卡包」）。全在笔记属性里，不加表： |
 | `src/excerpt.rs` | 55 | 摘录的出处（design/reading.md 第 3 节）：frontmatter 字段 `excerpt_at`，单行 JSON，只记**位置**； |
-| `src/extract.rs` | 22 | 从附件里取出的文字（design/inbox.md 5.5）：一页一份，按文件内容哈希（`fnv64_bytes`）存进 `extract` 表。 |
+| `src/extract.rs` | 32 | 从附件里取出的文字（design/inbox.md 5.5）：一页一份，按文件内容哈希（`fnv64_bytes`）存进 `extract` 表。 |
 | `src/id.rs` | 59 | 身份：ULID（128 位）。节点、实例、区域都用它；文本形式是 26 位 Crockford base32， |
 | `src/instance.rs` | 24 | 视觉实例：一个节点在白板上的一次出现（plan.md 3.3 `instance` 表）。 |
 | `src/lib.rs` | 53 | 类型和纯规则。不依赖任何内部 crate，不碰 GPU、数据库、异步（plan.md 2.1、2.2）。 |
 | `src/link.rs` | 41 | 正文里的双链 `[[标题]]`（plan.md 3.2）：找出来、改名时改写。 |
 | `src/markdown.rs` | 300 | Markdown 的唯一读法：正文 → 块列表，块里是行内片段。检索切块、卡片内容槽、聊天、双链都从这里取， |
 | `src/markdown_write.rs` | 312 | 编辑页的一块 → Markdown（design/editor.md「所见即所得的编辑」）。markdown.rs 只读；往回写只有这里。 |
-| `src/media.rs` | 131 | 笔记里的媒体文件写在哪、是什么（design/canvas-objects.md「数据」）：Markdown 图片行的目标 ↔ 知识库里的相对路径， |
+| `src/media.rs` | 159 | 笔记里的媒体文件写在哪、是什么（design/canvas-objects.md「数据」）：Markdown 图片行的目标 ↔ 知识库里的相对路径， |
 | `src/node.rs` | 50 | 节点：一篇 Markdown 笔记在内存里的样子（plan.md 3.2）。 |
 | `src/note.rs` | 26 | 笔记：一个 Markdown 文件的完整内容（plan.md 3.2）。 |
 | `src/progress.rs` | 140 | 进度组件的数据和纯规则（roadmap P5 包 ②）：学习或任务的状态、可选的明确分母、每次更新的证据。 |
@@ -257,10 +257,10 @@ Knowledge Engine 程序入口。
 | `src/relation.rs` | 133 | 四种关系（design/data.md 3.2）。各存一处：引用在正文，语义和包含在 frontmatter，空间父级在 SQLite。 |
 | `src/relation_board.rs` | 60 | 关系白板组件的数据和纯规则（roadmap P6 包 ②）：AI 讲几个概念之间的联系时用的一小块结构化白板。 |
 | `src/replay.rs` | 49 | 历史回放的纯规则：从当前快照出发，沿操作日志倒着应用逆向改动，得到旧版本的快照； |
-| `src/retrieval.rs` | 70 | 检索的接口（design/retrieval.md）：命令层只认 `Hit` 和 `SearchMode`， |
+| `src/retrieval.rs` | 84 | 检索的接口（design/retrieval.md）：命令层只认 `Hit` 和 `SearchMode`， |
 | `src/shape.rs` | 23 | 标准形状的控制点（design/ink.md「好画」）：直线、矩形、椭圆。形状几何准确，手绘感只来自画笔的笔触。 |
 | `src/snapshot.rs` | 169 | 快照：某个版本的完整只读状态，画面只读它（architecture.md 第 4 节）。 |
-| `src/store.rs` | 121 | 存储接口（plan.md 2.2）：命令层只认这个 trait，由 kb-app / kb-cli 在启动时接上 kb-store。 |
+| `src/store.rs` | 127 | 存储接口（plan.md 2.2）：命令层只认这个 trait，由 kb-app / kb-cli 在启动时接上 kb-store。 |
 | `src/stroke.rs` | 63 | 手绘笔迹（design/ink.md，design/data.md `stroke` 表）。点已经在 kb-scene 采样、平滑过，这里只存结果。 |
 | `src/title_link.rs` | 164 | 标题自动链接的匹配规则（design/chat-ai.md「标题自动链接」）：一段文字里出现已有卡片的标题 |
 | `src/usage.rs` | 25 | 模型用量（design/tokens.md 第 7 节）：每次请求结束记一行，用来量省 token 的效果。 |
@@ -366,7 +366,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 
 | 文件 | 行数 | 说明 |
 |---|---|---|
-| `src/blocks.rs` | 41 | 把一张卡切成块：标题一块，正文按 Markdown 块（kb_domain::markdown）切，中间没隔空行的相邻块并成一段 |
+| `src/blocks.rs` | 61 | 把一张卡切成块：标题一块，正文按 Markdown 块（kb_domain::markdown）切，中间没隔空行的相邻块并成一段 |
 | `src/download.rs` | 44 | 把模型文件从官方地址下到本机：`%APPDATA%\knowledge-engine\models\<model>\`。已有的不再下。 |
 | `src/embedder.rs` | 21 | 向量模型的接口。一个实现一个文件，在 embedders/ 里；登记在 registry.rs。 |
 | `src/embedders/bge.rs` | 67 | 本地 bge-small-zh：candle 跑 BERT，取 CLS 向量再归一。数据不出电脑。 |
@@ -374,14 +374,14 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/embedders/mod.rs` | 4 | 向量模型的实现：bge（真模型）和 fake（测试用）。 |
 | `src/flat.rs` | 35 | 暴力余弦：逐块算点积，rayon 并行，部分排序取前 k。 |
 | `src/fusion.rs` | 23 | RRF（倒数排名融合）：每个榜单里排第 r 的得 1/(k + r)，各榜相加。不用比较不同榜单的分数。 |
-| `src/hybrid.rs` | 143 | 混合检索：全文和向量各取 top-k，RRF 合并，沿关系扩展一层，按 token 预算截断。 |
+| `src/hybrid.rs` | 160 | 混合检索：全文和向量各取 top-k，RRF 合并，沿关系扩展一层，按 token 预算截断。 |
 | `src/lib.rs` | 22 | 检索（P6b，design/retrieval.md）：本地向量 + 全文，RRF 合并。 |
 | `src/nearest.rs` | 11 | 近邻检索的接口。现在是暴力余弦（flat.rs，一万节点以内够用）；以后换 HNSW 只加一个实现。 |
 | `src/registry.rs` | 17 | 向量模型的登记处：设置里的名字 -> 实现。加一个实现 = 加一个文件和这里一行。 |
-| `src/settings.rs` | 48 | 检索设置：默认值在 `assets/retrieval/defaults.toml`，知识库文件夹里的 `settings.toml` 的 `[retrieval]` 逐项覆盖。 |
-| `src/sync.rs` | 93 | 增量：快照里的块和表里的块比哈希，只给变了的块算向量。 |
+| `src/settings.rs` | 50 | 检索设置：默认值在 `assets/retrieval/defaults.toml`，知识库文件夹里的 `settings.toml` 的 `[retrieval]` 逐项覆盖。 |
+| `src/sync.rs` | 100 | 增量：快照里的块和表里的块比哈希，只给变了的块算向量。 |
 | `src/tokens.rs` | 19 | token 数的粗估：中日韩等非 ASCII 字母数字一字一个，英文数字按"词"（连续的 ASCII 字母数字）算，系数在设置里。 |
-| `src/worker.rs` | 90 | 后台线程：收"快照变了"的通知，合并成一次，只给变了的块算向量。 |
+| `src/worker.rs` | 112 | 后台线程：收"快照变了"的通知，合并成一次，只给变了的块算向量。 |
 
 ## kb-scene
 
@@ -476,20 +476,21 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 |---|---|---|
 | `examples/bench.rs` | 68 | 十万节点基准（不是测试）：生成十万张卡、二十万条关系，量批量写入、打开（含增量索引）、全文搜索、库文件大小。 |
 | `examples/kill_drill.rs` | 210 | 强杀演练（P8 包 ②）：反复让子进程对同一个库连续写（建、改、移、连、删、撤销）， |
+| `src/attach_index.rs` | 124 | 附件文字进检索（design/inbox.md 5.6）：卡引用的 `files/` 文件 → 内容哈希 → `extract` 表的文字 → `fts_file`（一页一行）。 |
 | `src/board_state.rs` | 25 | 从 SQLite 读组件、笔迹和线的弯法（写在 persist.rs；design/data.md 3.3 `component`、`stroke` 表）。 |
 | `src/chat_state.rs` | 40 | 从 SQLite 读会话、消息、内容块（chat-ai.md；写在 persist.rs）。和笔记不同，它们只存在库里，没有 Markdown。 |
-| `src/core.rs` | 530 | 写入核心（design/commands.md）：独占 SQLite 写连接和 Markdown 写入，单线程使用。 |
+| `src/core.rs` | 551 | 写入核心（design/commands.md）：独占 SQLite 写连接和 Markdown 写入，单线程使用。 |
 | `src/core/external.rs` | 161 | 外部修改（commands.md 4.2 末段）：用户在别的编辑器里改、建、删、改名了 notes/ 下的文件。 |
 | `src/core/write.rs` | 58 | 把一次操作里改后的笔记写成 Markdown 文件（core.rs 第 4 步的写文件部分）。 |
 | `src/embedding.rs` | 48 | 向量表 embedding：每个块一行，向量存成小端 f32 的 blob。派生表：丢了从笔记重算。 |
 | `src/err.rs` | 11 | 把底层错误（SQLite、文件）统一成 kb_domain::StoreError。 |
 | `src/excerpt_index.rs` | 30 | 摘录索引 excerpt_index（design/reading.md 第 3 节）：书上画标记时按书查"这本书摘过哪些位置"。 |
 | `src/extract.rs` | 31 | 取出的文字 extract（design/inbox.md 5.5）：一份文件（内容哈希）一页一行，lines 是每行框的 JSON。 |
-| `src/feed.rs` | 36 | 快照的发布处（plan.md 4.3）：最新快照放在 ArcSwap 里，读的人不等锁； |
+| `src/feed.rs` | 41 | 快照的发布处（plan.md 4.3）：最新快照放在 ArcSwap 里，读的人不等锁； |
 | `src/filename.rs` | 29 | 笔记文件名 = 标题（plan.md 3.2）：换掉不能用的字符，重名加后缀。 |
 | `src/files.rs` | 63 | 往 `files/` 放文件（`Store::import_file` 的实现，design/canvas-objects.md「数据」、inbox.md 5.2）： |
-| `src/index.rs` | 117 | 从笔记解析出的索引：node_index、edge_index、fts。可清空重建。 |
-| `src/lib.rs` | 38 | Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（plan.md 2.1）。 |
+| `src/index.rs` | 140 | 从笔记解析出的索引：node_index、edge_index、fts（附件文字的 attach_index、fts_file 在 attach_index.rs）。可清空重建。 |
+| `src/lib.rs` | 39 | Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（plan.md 2.1）。 |
 | `src/maintain.rs` | 47 | 定期维护：操作日志归档、WAL checkpoint、关库前的 VACUUM。都由写入线程在空闲时调用， |
 | `src/md.rs` | 165 | Markdown 文件和 `Note` 互转（design/data.md 3.2）。格式固定，写出再读入、再写出，字节不变。 |
 | `src/md_props.rs` | 36 | frontmatter 切成顶层字段（design/properties.md）。md.rs 认的字段和属性都从这一个切法来， |
@@ -500,16 +501,17 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/reading.rs` | 15 | 读到哪 reading（design/reading.md 第 3 节）：一本书一行，position 是页码或 CFI 的文本。 |
 | `src/recall_state.rs` | 13 | 从 SQLite 读复习记录（design/recall.md；写在 persist.rs）。一次复习一行，整条存成 JSON；和会话一样只在库里，没有 Markdown。 |
 | `src/recover.rs` | 125 | 打开数据库：文件坏了或丢了就从 Markdown 重建（design/data.md「损坏和丢失」）。 |
-| `src/schema.rs` | 122 | SQLite 表（design/data.md）。新表只是一句 CREATE。 |
+| `src/schema.rs` | 128 | SQLite 表（design/data.md）。新表只是一句 CREATE。 |
 | `src/settings.rs` | 29 | 存储层设置：默认值在 `assets/store/defaults.toml`，知识库文件夹里的 `settings.toml` 的 `[store]` 逐项覆盖（kb-settings）。 |
 | `src/short_id.rs` | 26 | 短编号表 short_id（design/tokens.md 第 4 节）：全库一张，同一个 id 永远是同一个号。 |
 | `src/sql_state.rs` | 38 | 从 SQLite 读实例和区域（plan.md 3.3；写在 persist.rs）。笔记不在这里：它们的唯一存放处是 Markdown 文件。 |
 | `src/updated_index.rs` | 47 | 卡的 `updated` 键（design/properties.md「卡本身的键」）：卡 → 最后一次改它的操作的版本号。 |
 | `src/usage.rs` | 42 | 模型用量表 ai_usage（design/tokens.md 第 7 节）：写在写入线程上（`Core::add_usage`），读走只读连接（`Vault::usage`）。 |
-| `src/vault.rs` | 305 | 对外的存储：一个写入线程 + 一条只读连接 + 快照（architecture.md 第 3 节）。 |
+| `src/vault.rs` | 320 | 对外的存储：一个写入线程 + 一条只读连接 + 快照（architecture.md 第 3 节）。 |
 | `src/watch.rs` | 18 | 监听 notes/：把动静报给 `on_change`。只管报，合并突发事件、认出哪些是自己写的，都在写入线程那边做。 |
 | `tests/archive.rs` | 47 | 操作日志归档和中文全文检索。 |
 | `tests/attach.rs` | 70 | attach（design/canvas-objects.md「交互」）：复制文件 → 建笔记 → 摆实例是一次撤销；撤销不删 files/ 里的文件； |
+| `tests/attach_text.rs` | 51 | 附件文字进检索（design/inbox.md 5.6）：取完字后引用它的卡搜得到、带页；派生表重建后仍然搜得到（文字在权威表 extract 里）。 |
 | `tests/common/mod.rs` | 58 | 两个存储测试共用的小工具。 |
 | `tests/crash.rs` | 66 | 崩溃恢复（plan.md 第 10 节）：在写入流程的每一步之间中断，重启后 pending 操作被重做， |
 | `tests/excerpt.rs` | 90 | 摘录（design/reading.md 第 3 节）：Markdown ↔ 索引重建结果一致；`excerpt` 一次撤销；旧库升级后表补齐、索引重新填好。 |

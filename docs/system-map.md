@@ -111,7 +111,7 @@ graph BT
 | `attach` | `kb-command/commands/attach.rs` |  |  |  |  | Note |
 | `move` | `kb-command/commands/move_.rs` |  |  |  |  | Component、Instance |
 | `connect` | `kb-command/commands/connect.rs` |  |  |  |  | Note |
-| `read` | `kb-command/commands/read.rs` |  |  |  |  | — |
+| `read` | `kb-command/commands/read.rs` |  | 是 |  |  | — |
 | `read_canvas` | `kb-command/commands/read_canvas.rs` |  | 是 |  |  | — |
 | `read_component` | `kb-command/commands/read_component.rs` |  | 是 |  |  | — |
 | `search` | `kb-command/commands/search.rs` |  | 是 |  |  | — |
@@ -161,6 +161,7 @@ graph BT
 | 表 | 写 | 读 |
 |---|---|---|
 | `ai_usage` | kb-store/schema.rs、kb-store/usage.rs | kb-store/usage.rs |
+| `attach_index` | kb-store/attach_index.rs、kb-store/schema.rs | kb-store/attach_index.rs |
 | `bend` | kb-store/persist.rs | kb-store/board_state.rs |
 | `block` | kb-store/persist.rs | kb-store/chat_state.rs |
 | `component` | kb-store/persist.rs | kb-store/board_state.rs |
@@ -168,8 +169,10 @@ graph BT
 | `edge_index` | kb-store/index.rs、kb-store/schema.rs | kb-store/index.rs |
 | `embedding` | kb-store/embedding.rs、kb-store/schema.rs | kb-store/embedding.rs |
 | `excerpt_index` | kb-store/excerpt_index.rs、kb-store/schema.rs | kb-store/excerpt_index.rs |
-| `extract` | kb-store/extract.rs | kb-store/extract.rs |
+| `extract` | kb-store/extract.rs | kb-store/attach_index.rs、kb-store/extract.rs |
+| `file_hash` | kb-store/attach_index.rs、kb-store/schema.rs | kb-store/attach_index.rs |
 | `fts` | kb-store/index.rs、kb-store/schema.rs | kb-store/index.rs |
+| `fts_file` | kb-store/attach_index.rs、kb-store/schema.rs | kb-store/attach_index.rs |
 | `instance` | kb-store/persist.rs | kb-store/sql_state.rs |
 | `message` | kb-store/persist.rs | kb-store/chat_state.rs |
 | `meta` | kb-store/core.rs、kb-store/op_log.rs、kb-store/recover.rs、kb-store/schema.rs | kb-store/core.rs、kb-store/op_log.rs、kb-store/recover.rs、kb-store/schema.rs |
@@ -244,7 +247,7 @@ graph BT
 | `kb-reader/thread.rs` | 49：thread::Builder `kb-reader` | 48、55 |
 | `kb-render/source.rs` | 74：thread::Builder `kb-images` | 71 |
 | `kb-retrieval/worker.rs` | 30：thread::spawn | 25 |
-| `kb-store/vault.rs` | 75：thread::spawn | 69、166、208、232、251、280 |
+| `kb-store/vault.rs` | 78：thread::spawn | 72、169、211、235、254、295 |
 | `kb-theme/watch.rs` | 13：thread::spawn | — |
 
 - 只建通道、不在本文件起线程：kb-reader/extract/feed.rs、kb-render/images.rs

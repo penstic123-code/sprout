@@ -21,7 +21,7 @@ pub fn attach(store: Arc<dyn VectorStore>, vault: &Path) {
         eprintln!("检索设置有错，用默认值：{e}");
         Settings::load(None).expect("默认检索设置")
     });
-    let r = Arc::new(Retrieval { store: Arc::downgrade(&store), settings, embedder: OnceLock::new(), index: RwLock::new(Box::new(Flat::default())) });
+    let r = Arc::new(Retrieval { store: Arc::downgrade(&store), settings, embedder: OnceLock::new(), index: RwLock::new(Box::new(Flat::default())), files: RwLock::default() });
     let (tx, rx) = mpsc::channel::<()>();
     store.on_change(Box::new(move || {
         let _ = tx.send(());
@@ -69,10 +69,13 @@ fn run(r: &Retrieval, rx: mpsc::Receiver<()>) -> Result<(), String> {
         }
     }
     let _ = r.embedder.set(embedder.clone());
+    // 附件文字：先取走脏表再读全库（顺序反了会漏掉读的间隙里的变动），之后每次只重读脏表里的卡
+    r.store.upgrade().ok_or_else(gone)?.take_attachment_dirty();
+    refresh_files(r, None)?;
     // 启动时先对一遍；之后每批通知合并成一次。
     loop {
         let Some(store) = r.store.upgrade() else { return Ok(()) };
-        let todo = sync::plan(&store.snapshot().nodes, &have);
+        let todo = sync::plan(&store.snapshot().nodes, &r.files.read().expect("附件文字锁坏了"), r.settings.chunk_chars, &have);
         let mut sink = |put: Vec<BlockVec>, remove: Vec<(Id, u32)>| -> Result<(), String> {
             let mut idx = r.index.write().expect("索引锁坏了");
             remove.iter().for_each(|&(id, b)| idx.remove(id, b));
@@ -86,5 +89,24 @@ fn run(r: &Retrieval, rx: mpsc::Receiver<()>) -> Result<(), String> {
             return Ok(());
         }
         rx.try_iter().for_each(drop);
+        let Some(store) = r.store.upgrade() else { return Ok(()) };
+        for id in store.take_attachment_dirty() {
+            refresh_files(r, Some(id))?;
+        }
     }
+}
+
+/// 从存储重读附件文字（`node` 为 None = 全库）：读到的整个替换，那张卡不再有附件就清掉。
+fn refresh_files(r: &Retrieval, node: Option<Id>) -> Result<(), String> {
+    let store = r.store.upgrade().ok_or("知识库已关闭")?;
+    let found = store.attachments(node).map_err(|e| e.to_string())?;
+    let mut files = r.files.write().expect("附件文字锁坏了");
+    match node {
+        Some(id) => drop(files.remove(&id)),
+        None => files.clear(),
+    }
+    for a in found {
+        files.entry(a.node).or_default().extend(a.pages.into_iter().enumerate().map(|(i, t)| (i as u32, t)));
+    }
+    Ok(())
 }
