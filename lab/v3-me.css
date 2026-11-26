@@ -1,0 +1,70 @@
+/* j 的个人页，只在 body.vj 下生效。前缀 me-（注意 .me-msg 是聊天气泡、#side .me 是圆钮，这里都不碰它们的样子，只加"当前"态）。
+   版面宽同收集盒：上面一张记录卡占满，下面两张半宽卡（AI、备份与同步）等高。卡同白板的纸（face + edge + e1，圆角 16）。
+   界面本身无色：颜色只来自区域色（分段条、页签）；格子和 AI 用量只用墨色深浅。 */
+body.vj .me-pg{--col:340px;--gap:28px;--pad:26px;position:absolute;inset:0;overflow:auto;padding:30px 32px 56px;font-family:var(--font);color:var(--ink)}
+body.vj .me-pg>*{width:calc(var(--col) * 2 + var(--gap));max-width:100%;margin:0 auto}
+/* 当前在个人页：圆钮"我"同导航当前项一样垫浅底 */
+body.vj[data-s=me] #side .me{background:var(--face);box-shadow:var(--e1-lite);color:var(--ink)}
+
+/* 顶行：名字 + 唯一的入口"设置"（按钮同收集盒"现在整理"） */
+body.vj .me-hd{display:flex;align-items:center;gap:10px}
+body.vj .me-hd h2{font:500 17px/1 var(--font);letter-spacing:.08em}
+body.vj .me-sp{flex:1}
+body.vj .me-btn{display:flex;align-items:center;gap:6px;height:34px;padding:0 14px 0 11px;border:none;border-radius:999px;background:var(--face);box-shadow:var(--e1-lite);font:400 13px/1 var(--font);color:var(--ink-2);letter-spacing:.06em;cursor:pointer}
+body.vj .me-btn svg{width:16px;height:16px}
+body.vj .me-btn:hover{box-shadow:var(--e1)}
+
+/* 卡 */
+body.vj .me-c{display:flex;flex-direction:column;gap:18px;padding:var(--pad);background:var(--face);border-radius:var(--r-card);box-shadow:var(--edge),var(--e1)}
+body.vj .me-rec{margin-top:34px;gap:26px}
+body.vj .me-two{display:grid;grid-template-columns:1fr 1fr;gap:var(--gap);margin-top:var(--gap)}
+body.vj .me-c h3{display:flex;align-items:baseline;gap:10px;font:500 15px/1 var(--font);letter-spacing:.08em}
+body.vj .me-c h3 small,body.vj .me-c em{margin-left:auto;font:var(--t-ui-meta);font-style:normal;color:var(--ink-3);letter-spacing:.04em}
+
+/* 数：大数字 64（同闪卡"今天"），其余 26（同 --t-page）；单位和名字是角注 */
+body.vj .me-nums{display:flex;align-items:flex-end;gap:48px}
+body.vj .me-num{display:flex;flex-direction:column;gap:6px}
+body.vj .me-num b{font:var(--t-page);font-weight:500;letter-spacing:.02em}
+body.vj .me-num.me-big b{font:500 64px/1 var(--font)}
+body.vj .me-num small{margin-left:4px;font:var(--t-ui-meta);color:var(--ink-3)}
+body.vj .me-num span{font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.12em}
+
+/* 格子：一列一周，周一在上；列宽平分卡宽，格子正方；0 张 = 内嵌色，1–4 档 = 墨色 12 / 24 / 40 / 60%；今天描一圈 */
+body.vj .me-heat{--cg:3px;display:flex;flex-direction:column;gap:8px}
+body.vj .me-mo,body.vj .me-grid{display:grid;grid-template-columns:repeat(var(--wk),1fr);column-gap:var(--cg)}
+body.vj .me-mo span{font:var(--t-ui-meta);color:var(--ink-3);white-space:nowrap}
+body.vj .me-grid{grid-template-rows:repeat(7,auto);grid-auto-flow:column;row-gap:var(--cg)}
+body.vj .me-grid i{aspect-ratio:1;border-radius:2px;background:var(--inset)}
+body.vj .me-grid i[data-l="1"]{background:color-mix(in srgb,var(--ink) 12%,var(--face))}
+body.vj .me-grid i[data-l="2"]{background:color-mix(in srgb,var(--ink) 24%,var(--face))}
+body.vj .me-grid i[data-l="3"]{background:color-mix(in srgb,var(--ink) 40%,var(--face))}
+body.vj .me-grid i[data-l="4"]{background:color-mix(in srgb,var(--ink) 60%,var(--face))}
+body.vj .me-grid i.me-now{box-shadow:0 0 0 1px var(--face),0 0 0 2.5px var(--ink)}
+body.vj .me-grid i.me-fu{background:none}
+
+/* 各区域：分段条（同闪卡）+ 三列图例：页签 + 名字 + 张数 */
+body.vj .me-split{display:flex;gap:3px;height:6px}
+body.vj .me-split i{border-radius:3px}
+body.vj .me-legend{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 28px;margin-top:-12px;font:var(--t-ui-meta);color:var(--ink-2);letter-spacing:.06em}
+body.vj .me-legend span{display:flex;align-items:center;gap:8px}
+body.vj .me-legend small{margin-left:auto;font-size:inherit;color:var(--ink-3)}
+body.vj .me-tab{flex:none;width:14px;height:7px;border-radius:2px}
+
+/* 行：图标或点 + 名字，右边是状态（角注）；AI 两项用墨色深浅区分 */
+body.vj .me-row{display:flex;align-items:center;gap:10px;font:var(--t-ui);color:var(--ink-2)}
+body.vj .me-row>svg{flex:none;width:16px;height:16px;color:var(--ink-3)}
+body.vj .me-row b{font-weight:400;color:var(--ink)}
+body.vj .me-row span{font:var(--t-ui-meta);color:var(--ink-3)}
+body.vj .me-row.me-sub{margin-top:-14px;padding-left:26px}
+body.vj .me-row.me-sub b{color:var(--ink-3);font:var(--t-ui-meta)}
+body.vj .me-dot{flex:none;width:8px;height:8px;margin:0 4px;border-radius:50%}
+body.vj .me-c .d0{background:color-mix(in srgb,var(--ink) 58%,var(--face))}
+body.vj .me-c .d1{background:color-mix(in srgb,var(--ink) 20%,var(--face))}
+/* AI 按天的柱：一月一排，柱宽平分；柱区吃掉卡里剩下的高度（两张半宽卡等高），至少 64 */
+body.vj .me-bars{flex:1;min-height:64px;display:grid;grid-template-columns:repeat(30,1fr);gap:3px}
+body.vj .me-bars span{display:flex;flex-direction:column;gap:1px}
+body.vj .me-bars i{border-radius:2px}
+body.vj .me-bars i:first-child{border-radius:0}
+body.vj .me-bars .me-fu{align-self:end;height:2px;border-radius:1px;background:var(--inset)}
+body.vj .me-hr{height:1px;background:color-mix(in srgb,var(--ink) 8%,transparent)}
+body.vj .me-bk{align-self:flex-start;margin-top:auto}

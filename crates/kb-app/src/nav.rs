@@ -20,9 +20,11 @@ impl BoardPage {
         self.search.close();
     }
 
-    /// Esc：在聚焦就返回上一层聚焦，否则飞出一层框。
+    /// Esc：编辑页开着就关上它；否则在聚焦就返回上一层聚焦，再否则飞出一层框。
     pub fn escape(&mut self, cx: &mut Cx) {
-        if self.spot.active() {
+        // 编辑页开着时 Esc 先关它。
+        if self.page.close() {
+        } else if self.spot.active() {
             let h = Self::here(cx);
             self.spot.back(cx.snap, cx.theme, h);
         } else if let Some(depth) = cx.live.as_deref().map(|l| l.stage.camera.path().len()).filter(|&d| d > 0) {

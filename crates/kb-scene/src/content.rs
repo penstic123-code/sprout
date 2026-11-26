@@ -100,7 +100,7 @@ fn line(b: &Block) -> String {
 }
 
 /// 文字里第一个日期 → "月.日"。认 2026-11-24、2026/11/24、2026.11.24、11月24日 四种写法；月日不合理的不算。
-fn date(text: &str) -> Option<String> {
+pub fn date(text: &str) -> Option<String> {
     let cs: Vec<char> = text.chars().collect();
     let num = |i: usize| -> (u32, usize) {
         let mut j = i;

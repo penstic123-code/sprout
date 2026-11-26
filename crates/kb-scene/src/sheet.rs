@@ -58,7 +58,7 @@ pub fn paint(p: &mut Painter, rect: Rect, s: &NodeStyle, fill: Rgba, grain: bool
 /// 纸下面的一层（影子或厚度）：纸的矩形往外扩 spread、往下移 dy，再模糊 blur（都乘 k，屏幕像素）。
 /// 远看省掉看不见的：偏移和模糊都不到半个像素的层不出；模糊不到半个像素的出实心矩形（厚度本来就不模糊）。
 /// 这不是另设的门槛，只是不画屏幕上分辨不出的东西（远看一屏上百张纸，每张少两层模糊）。
-fn under(out: &mut Vec<Prim>, rect: Rect, r: f32, sh: &ShadowStyle, k: f32, color: [f32; 4]) {
+pub(crate) fn under(out: &mut Vec<Prim>, rect: Rect, r: f32, sh: &ShadowStyle, k: f32, color: [f32; 4]) {
     let (dy, blur, grow) = (sh.dy * k, sh.blur * k, sh.spread * k);
     if color[3] <= 0.0 || (dy < 0.5 && blur < 0.5) {
         return;

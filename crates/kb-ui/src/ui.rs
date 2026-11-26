@@ -115,6 +115,11 @@ impl<'a> Ui<'a> {
         self.st.hits.top(p)
     }
 
+    /// 调用方自己画好的图元（编辑页的纸和版面，kb-scene page/）：按摆的顺序画进当前层。
+    pub fn prims(&mut self, items: impl IntoIterator<Item = Prim>) {
+        self.sink().extend(items);
+    }
+
     pub fn emit(&mut self, e: Event) {
         self.events.push(e);
     }

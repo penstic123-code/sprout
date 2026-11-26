@@ -1,0 +1,170 @@
+//! 编辑页的离屏截图（`kb-app <库> --shots page <目录>`，design/editor.md「编辑页」）：白板上关系最多的那张卡换上一篇样文
+//! （各种块都有：小节标题、列表、待办、引文两段、代码、照片、分隔），双击打开 → 铺满、铺满翻到底、一半、一半往下翻，两种窗口；
+//! 再一张长成整页途中的一帧。每帧的步骤和窗口一样：白板（stage.rs）→ kb-ui 一帧里编辑页那一层（page_view.rs）和导航栏 → 合成。
+
+use std::{collections::HashSet, sync::Arc, time::Duration};
+
+use kb_domain::{Id, Snapshot};
+use kb_scene::{DrawList, cull::Job};
+use kb_theme::Theme;
+use kb_ui::{Input, UiState};
+
+use crate::{
+    layers::{self, Pass},
+    page::Nav,
+    page_view::{In, PageView},
+    shots::{Env, SIZES, Shooter, plain},
+    stage::{self, Stage},
+};
+
+/// 样文：每种块至少一个；照片是演示库自带的 cup.png（笔记文件夹里，相对写法）。
+const BODY: &str = "并列的几项用同一种语法形式写，读起来有节奏，意思也更清楚。[[排比]]是它在修辞上的近亲。
+
+## 为什么好用
+
+- 读者一眼看出几项是同一级的
+- 省掉重复的连接词
+- 长句不散，停顿落在同样的位置
+
+> Omit needless words.
+> — Strunk & White，《风格的要素》
+
+![图书馆窗边，抄例句的那个下午](cup.png)
+
+## 例句
+
+```
+She likes reading, writing, and to swim.
+She likes reading, writing, and swimming.
+```
+
+- [x] 找三个例句
+- [ ] 仿写两段
+- [ ] 改一篇旧文
+
+---
+
+下次和对偶放在一起比：一个管语法，一个管字数。
+
+> 第二个引文：引号是墨色的，红只给第一个。
+";
+
+/// 每次静下来至少画这么久（模拟时间，秒）：白板的级别过渡、后台缓存都走完。
+const SETTLE: f64 = 1.5;
+
+struct Shot<'a> {
+    theme: &'a Theme,
+    snap: &'a Arc<Snapshot>,
+    root: &'a std::path::Path,
+    stage: Stage,
+    ui: UiState,
+    nav: Nav,
+    page: PageView,
+    selected: HashSet<Id>,
+    now: f64,
+}
+
+pub fn run(c: &Env) {
+    let theme: Theme = c.files.load().expect("主题有错");
+    let root = std::env::temp_dir().join("kb-page-shots");
+    crate::demo::images(&root);
+    // 框里关系最多的卡（关系那几行有字）换上样文；镜头先飞进它所在的框，再以缩放 1 对着它（局部坐标）。
+    let degree = |n: Id| c.snap.relations.iter().filter(|r| r.from == n || r.to == n).count();
+    let inst = c.snap.instances.iter().filter(|i| i.parent.is_some()).max_by_key(|i| degree(i.node)).expect("演示库里有卡").clone();
+    let mut snap = (*c.snap).clone();
+    snap.nodes.get_mut(&inst.node).expect("卡的笔记").body = BODY.to_string();
+    let snap = Arc::new(snap);
+    let mut s = Shooter::new(&snap, c.dir);
+    s.images(root.clone());
+    let cull = Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space() }.run());
+    for (w, h, dpr) in SIZES {
+        let tag = format!("{w}x{h}");
+        let mut sh = Shot::new(&theme, &snap, &root, &cull, &inst, (w, h, dpr));
+        sh.settle(None);
+        sh.page.open(inst.id, &snap);
+        sh.settle(None);
+        sh.shoot(&mut s, &format!("{tag}-full"));
+        // 翻到底（滚动有上限）：关系那几行。
+        sh.scroll(h as f32 * 10.0);
+        sh.shoot(&mut s, &format!("{tag}-full-end"));
+        sh.page.toggle_half();
+        sh.scroll(-(h as f32) * 10.0);
+        sh.shoot(&mut s, &format!("{tag}-half"));
+        sh.scroll(h as f32 * 0.5);
+        sh.shoot(&mut s, &format!("{tag}-half-lower"));
+    }
+    // 长成整页途中：过渡时长一半处。
+    let (w, h, _) = SIZES[0];
+    let mut sh = Shot::new(&theme, &snap, &root, &cull, &inst, SIZES[0]);
+    sh.settle(None);
+    sh.page.open(inst.id, &snap);
+    let half = theme.transition("page").ms as f64 / 2000.0;
+    let end = sh.now + half;
+    // 每帧停一下：页在后台取，真窗口里两帧之间也有这么久。
+    while sh.now < end {
+        sh.step(None);
+        std::thread::sleep(Duration::from_millis(16));
+    }
+    sh.shoot(&mut s, &format!("{w}x{h}-opening"));
+}
+
+impl<'a> Shot<'a> {
+    /// 白板以卡片级（缩放 1）对着这张卡、选中它。
+    fn new(theme: &'a Theme, snap: &'a Arc<Snapshot>, root: &'a std::path::Path, cull: &Arc<kb_scene::cull::Cull>, inst: &kb_domain::Instance, (w, h, dpr): (u32, u32, f64)) -> Self {
+        let view = stage::start_view(theme, snap, dpr, [w as f64, h as f64]);
+        let mut stage = Stage::new(kb_scene::Board::new(cull.spaces.config).background(), view);
+        stage.install(cull.clone());
+        let mut sh = Shot { theme, snap, root, stage, ui: UiState::default(), nav: Nav::new(), page: PageView::default(), selected: [inst.id].into(), now: 0.0 };
+        sh.settle(None);
+        let parent = inst.parent.expect("框里的卡");
+        sh.stage.fly_in(parent, [0.0, 0.0, w as f64, h as f64], None, sh.now, theme);
+        sh.settle(None);
+        sh.stage.view.zoom = 1.0;
+        sh.stage.view.center_on(inst.pos);
+        sh
+    }
+
+    /// 一帧：白板 + 编辑页那一层；wheel 是这一帧的滚轮（指针放在纸中间）。返回合成好的清单和编辑页还忙不忙。
+    fn step(&mut self, wheel: Option<f32>) -> (DrawList, bool) {
+        let theme = self.theme;
+        self.stage.take_built();
+        self.stage.begin(None, self.now, false, theme);
+        let frame = self.stage.draw(self.snap, theme, &kb_scene::Ui { selected: &self.selected, ..plain(None) }, None, self.now);
+        let [w, h] = [self.stage.view.size[0] as f32, self.stage.view.size[1] as f32];
+        let input = Input { pointer: Some([w * 0.75, h * 0.5]), wheel: wheel.unwrap_or(0.0), ..Input::default() };
+        let dpr = self.stage.view.dpr as f32;
+        let pass = Pass { theme, input: &input, dpr, now: self.now, reduced: false, win: [w, h] };
+        let mut busy = false;
+        let (page, board) = (&mut self.page, &self.stage.board);
+        let f = In { theme, snap: self.snap, board, area: [layers::nav_width(theme, dpr as f64) as f32, 0.0, w, h], input: &input, selected: &self.selected, root: Some(self.root), now: self.now, reduced: false, dpr };
+        let (_, mut out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| busy = page.frame(ui, &f));
+        self.page.handle(&out.events);
+        let mut list = frame.list;
+        list.items.append(&mut out.list.items);
+        self.now += 1.0 / 60.0;
+        (list, busy)
+    }
+
+    /// 画到编辑页静下来（页在后台取好、过渡走完），白板的过渡也至少走够 SETTLE 秒（同 full_shots 的做法）。
+    fn settle(&mut self, wheel: Option<f32>) {
+        let mut first = wheel;
+        let end = self.now + SETTLE;
+        loop {
+            let (_, busy) = self.step(first.take());
+            if !busy && self.now >= end {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    /// 往下翻 px（负数往上），再画到静下来。
+    fn scroll(&mut self, px: f32) {
+        self.settle(Some(px));
+    }
+
+    fn shoot(&mut self, s: &mut Shooter, name: &str) {
+        let (list, _) = self.step(None);
+        s.save(name, &list, [self.stage.view.size[0] as u32, self.stage.view.size[1] as u32]);
+    }
+}

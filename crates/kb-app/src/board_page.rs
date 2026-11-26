@@ -31,6 +31,7 @@ use crate::{
     note_edit,
     ops::{Reply, Request},
     page::{Cx, Event, Opens, Page},
+    page_view::{self, PageView},
     paint_bar::PaintBar,
     player::Player,
     proposal_bar::ProposalBar,
@@ -77,6 +78,8 @@ pub struct BoardPage {
     /// 录音的波形和时长（后台探测）、放声音的线程。
     pub probe: Probe,
     pub player: Player,
+    /// 双击卡片打开的编辑页（盖在白板上）。
+    pub page: PageView,
 }
 
 impl BoardPage {
@@ -104,6 +107,7 @@ impl BoardPage {
             dropped: Vec::new(),
             probe: Probe::default(),
             player: Player::default(),
+            page: PageView::default(),
         }
     }
 
@@ -353,7 +357,10 @@ impl Page for BoardPage {
         // kb-ui 这一帧：从下往上摆。线上的按钮（按这一帧画出来的线放）、提议框的按钮、调色盘 → 手绘工具 → 面包屑、工具条、聊天栏。
         let (board, view, path) = (&l.stage.board, &l.stage.view, l.stage.camera.path());
         let tools = Tools { search: &self.search, spot: &self.spot, tree_on: self.tree.on, can_focus };
-        let Self { edges, props, paint, ink, sketch, pane, bar, crumbs, proposals, ui: st, .. } = self;
+        let Self { edges, props, paint, ink, sketch, pane, bar, crumbs, proposals, ui: st, page, .. } = self;
+        let selected = &self.gesture.selected;
+        let mut page_busy = false;
+        let root = l.surface.root.as_deref();
         let (Panels { fields, query: query_rect, crumb_names }, mut out) = layers::run(&pass, st, cx.nav, |ui| {
             ui.layer(LINES, |ui| {
                 edges.frame(ui, theme, board, pointer, dpr);
@@ -361,8 +368,12 @@ impl Page for BoardPage {
                 paint.frame(ui, theme, board, snap, picked, dpr, side, win);
             });
             ui.layer(INK, |ui| ink.frame(ui, theme, side, win, dpr, sketch));
-            layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, path, proposals)
+            let panels = layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, path, proposals);
+            let area = [side, 0.0, win[0], win[1]];
+            page_busy = page.frame(ui, &page_view::In { theme, snap, board, area, input: &input, selected, root, now, reduced, dpr });
+            panels
         });
+        self.page.handle(&out.events);
         cx.open = cx.nav.clicked(&out.events);
         let new_card = self.tool_intents(cx.out, &out.events, side, &l.stage.view, theme);
         let grab = std::mem::take(&mut self.search.grab);
@@ -384,7 +395,7 @@ impl Page for BoardPage {
         l.surface.present(&list, egui);
         l.next_repaint = [again, hop].into_iter().flatten().min().map(|d| Instant::now() + d);
         // 预览、聚焦在后台算着时也继续画，算好那帧换上。
-        if frame.animating || l.stage.camera.flying() || out.animating || self.pane.previews.busy() || self.pane.links.busy() || self.spot.busy() || self.tree.busy() || again.is_some_and(|d| d.is_zero()) {
+        if frame.animating || page_busy || l.stage.camera.flying() || out.animating || self.pane.previews.busy() || self.pane.links.busy() || self.spot.busy() || self.tree.busy() || again.is_some_and(|d| d.is_zero()) {
             l.window.request_redraw();
         }
         // 换了空间（进出框）：输入框的位置属于旧空间，保存并结束。

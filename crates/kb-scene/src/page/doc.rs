@@ -1,0 +1,95 @@
+//! 编辑页上写什么（规则，不画）：一篇笔记从快照里取出标题、路径、元信息、块列表、照片的画面比例、关系的几行，和它的纸。
+//! 块就是 kb-domain markdown.rs 的 `Block` 列表，这里只解析一次存着；纸是这张卡在白板上那份纸（卡片级样式，含实例覆盖）。
+//! 关系分三组、按这个顺序：属于（被谁包含）→ 语义关系（两个方向都算）→ 被提到（谁的正文链到它）；类别词在主题 [ui.page] relation，没写词的组不列。
+
+use std::{collections::HashMap, sync::Arc};
+
+use kb_domain::{Id, RelationKind, RelationStatus, Snapshot, markdown::{self, Block, Kind}};
+use kb_theme::{Lod, NodeStyle, Theme};
+
+use crate::content;
+
+pub struct Doc {
+    pub node: Id,
+    pub title: String,
+    /// 路径小字：从根空间到这张卡每层的名字（调用方按嵌套空间的面包屑算好传进来）。
+    pub crumbs: Vec<String>,
+    /// 元信息一行的几项：日期（标题或正文里写着的）、功能名。
+    pub meta: Vec<String>,
+    pub blocks: Vec<Block>,
+    /// 图片块（下标 → 照片）：文件在库里的路径和画面比例（宽 / 高，按文件头先定，解好时版面不跳）。
+    pub photos: HashMap<usize, Photo>,
+    pub relations: Vec<Group>,
+    /// 这张卡的纸（卡片级样式）：编辑页的纸、代码块的桌面色、红、细线都从它取。
+    pub paper: NodeStyle,
+    /// 照片微歪的种子。
+    pub seed: u64,
+}
+
+pub struct Photo {
+    /// 库里的相对路径；网址这类不在库里的是 None，只画空图位。
+    pub src: Option<Arc<str>>,
+    pub aspect: f32,
+}
+
+/// 关系的一行：类别词 + 几个名字。
+pub struct Group {
+    pub word: String,
+    pub items: Vec<Item>,
+}
+
+pub struct Item {
+    pub node: Id,
+    pub title: String,
+    /// AI 提议、还没确认：字更淡。
+    pub suggested: bool,
+}
+
+impl Doc {
+    /// node 的页；inst 是它在白板上的那张卡（纸的样式带实例覆盖；没有就是功能的默认纸）。
+    /// aspect：库里的相对路径 → 画面比例（读不出是 None，按主题 [ui.page_print] blank）。节点不在快照里是 None。
+    pub fn build(snap: &Snapshot, theme: &Theme, node: Id, inst: Option<Id>, crumbs: Vec<String>, aspect: &mut dyn FnMut(&str) -> Option<f32>) -> Option<Doc> {
+        let n = snap.nodes.get(&node)?;
+        let own = inst.and_then(|i| snap.instance(i)).and_then(|i| i.style.as_deref()).and_then(|t| theme.parse_patch(t).ok());
+        let paper = theme.look(Lod::Card, &n.kind, &[], own.as_ref(), None, &[]).style;
+        let date = content::date(&n.title).or_else(|| content::date(&n.body));
+        let meta = date.into_iter().chain([theme.kind_name(&n.kind).to_string()]).filter(|m| !m.is_empty()).collect();
+        let blocks = markdown::parse(&n.body);
+        let blank = theme.ui.page_print.blank;
+        let photos = blocks
+            .iter()
+            .enumerate()
+            .filter_map(|(i, b)| match &b.kind {
+                Kind::Image { dest } => {
+                    let src = kb_domain::media::path(dest).map(Arc::<str>::from);
+                    let aspect = src.as_deref().and_then(&mut *aspect).unwrap_or(blank);
+                    Some((i, Photo { src, aspect }))
+                }
+                _ => None,
+            })
+            .collect();
+        Some(Doc { node, title: n.title.clone(), crumbs, meta, blocks, photos, relations: relations(snap, theme, node), paper, seed: node.seed() })
+    }
+}
+
+/// 三组关系，组内按出现顺序、同一张卡只列一次。被拒绝的不算。
+fn relations(snap: &Snapshot, theme: &Theme, node: Id) -> Vec<Group> {
+    let words = &theme.ui.page.relation;
+    let live = || snap.relations.iter().filter(|r| r.live());
+    let contains = live().filter(|r| r.kind == RelationKind::Contains && r.to == node).map(|r| (r.from, r.status));
+    let semantic = live().filter(|r| matches!(r.kind, RelationKind::Semantic(_)) && (r.from == node || r.to == node)).map(|r| (if r.from == node { r.to } else { r.from }, r.status));
+    let reference = live().filter(|r| r.kind == RelationKind::Reference && r.to == node).map(|r| (r.from, r.status));
+    let groups: [(&str, Vec<(Id, RelationStatus)>); 3] = [("contains", contains.collect()), ("semantic", semantic.collect()), ("reference", reference.collect())];
+    groups
+        .into_iter()
+        .filter_map(|(key, ends)| {
+            let word = words.get(key)?.clone();
+            let mut items: Vec<Item> = Vec::new();
+            for (other, status) in ends {
+                let Some(n) = snap.nodes.get(&other).filter(|_| other != node && !items.iter().any(|i| i.node == other)) else { continue };
+                items.push(Item { node: other, title: n.title.clone(), suggested: status == RelationStatus::Suggested });
+            }
+            (!items.is_empty()).then_some(Group { word, items })
+        })
+        .collect()
+}

@@ -47,7 +47,7 @@ fn grip(snap: &Snapshot, board: &Board, selected: &HashSet<Id>) -> Option<(Id, R
 }
 
 impl BoardPage {
-    /// 左键按下：交给手势；双击卡片编辑只在卡片级别有效（点和标签太小，没法在上面写字），双击空白处哪一级都能建卡。
+    /// 左键按下：交给手势；双击卡片（打开编辑页、自由文字原地编辑）只在卡片级别有效（点和标签太小，没法在上面写字），双击空白处哪一级都能建卡。
     /// 聚焦中只能点这一圈里的卡接着聚焦（不拖、不框选、不建卡：聚焦从不改动保存的位置）。
     pub fn press(&mut self, cx: &mut Cx) {
         let h = Self::here(cx);
@@ -91,10 +91,13 @@ impl BoardPage {
         match action {
             Some(Action::Create(pos)) if !tree => self.create_at(cx, pos, None),
             Some(Action::Edit(inst)) if frame(inst) => self.fly_in(cx, inst),
-            // 双击录音、视频卡是放 / 打开（design/canvas-objects.md「交互」播放），别的卡是编辑。
+            // 双击录音、视频卡是放 / 打开（design/canvas-objects.md「交互」播放），自由文字是原地编辑，别的卡打开编辑页（page_view.rs）。
             Some(Action::Edit(inst)) if card && !tree => {
                 if !self.play(cx, inst) {
-                    self.start_edit(cx, inst);
+                    match size_of(cx.theme, cx.snap, inst) {
+                        Some((_, kind)) if kind == TEXT => self.start_edit(cx, inst),
+                        _ => self.page.open(inst, cx.snap),
+                    }
                 }
             }
             Some(Action::Bend(key, None)) if card && !tree => _ = cx.out.send(Request::Bend { from: key.from, to: key.to, ty: key.ty, at: None }),

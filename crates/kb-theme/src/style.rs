@@ -284,6 +284,14 @@ pub fn text_style<'de, D: serde::Deserializer<'de>>(d: D) -> Result<TextStyle, D
     Ok(t)
 }
 
+/// 主题里写一整组影子的地方（[ui.page] half_shadow、[ui.page_print] 的两层）：读的时候就算成 ShadowStyle，字段要写全。
+pub fn shadow_style<'de, D: serde::Deserializer<'de>>(d: D) -> Result<ShadowStyle, D::Error> {
+    let patch = ShadowPatch::deserialize(d)?;
+    let mut s = ShadowStyle::default();
+    s.apply(&patch, &Cx { palette: None });
+    Ok(s)
+}
+
 /// 覆盖层里的名字在读的时候就驻留好（见 Deserialize），盖样式时不再查表。
 impl Field for Sym {
     type Patch = Sym;

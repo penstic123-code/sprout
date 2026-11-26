@@ -25,6 +25,7 @@ pub mod measure;
 pub mod miniature;
 pub mod noise;
 pub mod node;
+pub mod page;
 pub mod painter;
 pub mod paper;
 pub mod path;
