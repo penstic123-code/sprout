@@ -11,16 +11,17 @@ path = "src/main.rs"
 [lib]
 path = "src/lib.rs"
 
-# 只依赖 command、store，以及启动时接上的 retrieval（architecture.md 2.2）。
+# 只依赖 command、bridge（够到库：转发或自己开），以及自己开库时接上的 retrieval（architecture.md 2.2、3.1）。
 [dependencies]
 kb-domain.workspace = true
-kb-store.workspace = true
 kb-command.workspace = true
+kb-bridge.workspace = true
 kb-retrieval.workspace = true
 serde_json.workspace = true
 rmcp = { workspace = true, features = ["server", "macros", "transport-io"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "io-std"] }
 
 [dev-dependencies]
+kb-store.workspace = true
 rmcp = { workspace = true, features = ["client"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }

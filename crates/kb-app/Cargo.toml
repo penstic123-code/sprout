@@ -28,6 +28,7 @@ pollster.workspace = true
 kb-store.workspace = true
 kb-retrieval.workspace = true
 kb-command.workspace = true
+kb-bridge.workspace = true
 toml.workspace = true
 serde_json.workspace = true
 egui.workspace = true

@@ -114,7 +114,7 @@ impl Engine {
 
     /// 所有命令的名字和参数格式。
     pub fn commands(&self) -> Vec<(&'static str, Value)> {
-        commands::ALL.iter().map(|c| (c.name(), c.schema())).collect()
+        self::commands()
     }
 
     /// 执行一个命令。写入类的结果里带 `op`（操作 id，撤销用）和 `rev`。
@@ -166,6 +166,11 @@ impl Engine {
         }
         Ok(plan)
     }
+}
+
+/// 全部命令和参数格式（`kb <库>` 不写命令时列出来）：注册表是静态的，不用先打开知识库。
+pub fn commands() -> Vec<(&'static str, Value)> {
+    commands::ALL.iter().map(|c| (c.name(), c.schema())).collect()
 }
 
 #[cfg(test)]

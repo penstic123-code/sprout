@@ -3,10 +3,9 @@
 
 use std::{fs, sync::Arc};
 
-use kb_command::Engine;
+use kb_bridge::Link;
 use kb_domain::Actor;
 use kb_mcp::Server;
-use kb_store::Vault;
 use rmcp::{
     model::{CallToolRequestParams, CallToolResult, ContentBlock},
     service::serve_client,
@@ -27,9 +26,11 @@ async fn create_connect_summary() {
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
 
-    let engine = Arc::new(Engine::new(Arc::new(Vault::open(&dir).unwrap()), kb_command::Settings::load(None).unwrap()));
+    // 没有程序开着这个库：第一次调用时 kb-mcp 自己开库（不开管道，测试里不需要别人转发进来）。
+    let link = Arc::new(Link::new(&dir, false, |_| {}).unwrap());
+    let server = Server::new(link.clone()).unwrap();
     let (to_server, to_client) = tokio::io::duplex(1 << 16);
-    tokio::spawn(async move { Server::new(engine).unwrap().serve(to_server).await.unwrap().waiting().await });
+    tokio::spawn(async move { server.serve(to_server).await.unwrap().waiting().await });
     let client = serve_client((), to_client).await.unwrap();
 
     let names: Vec<String> = client.list_all_tools().await.unwrap().into_iter().map(|t| t.name.to_string()).collect();
@@ -57,7 +58,7 @@ async fn create_connect_summary() {
     client.cancel().await.unwrap();
 
     // 库里：每个写入操作的 actor 都是 mcp。
-    let vault = Vault::open(&dir).unwrap();
-    let ops = kb_domain::Store::ops_after(&vault, 0).unwrap();
+    let own = link.local().unwrap().expect("kb-mcp 自己开着库");
+    let ops = kb_domain::Store::ops_after(&*own.vault, 0).unwrap();
     assert!(!ops.is_empty() && ops.iter().all(|o| o.op.actor == Actor::Mcp));
 }

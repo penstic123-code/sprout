@@ -22,6 +22,7 @@ members = [
     "crates/kb-graph",
     "crates/kb-reader",
     "crates/kb-import",
+    "crates/kb-bridge",
 ]
 
 [workspace.package]
@@ -47,6 +48,7 @@ kb-command = { path = "crates/kb-command" }
 kb-ai = { path = "crates/kb-ai" }
 kb-retrieval = { path = "crates/kb-retrieval" }
 kb-settings = { path = "crates/kb-settings" }
+kb-bridge = { path = "crates/kb-bridge" }
 # 外部（P0 实验 8.1 实测锁定）
 aho-corasick = "=1.1.5"
 pulldown-cmark = { version = "=0.13.6", default-features = false }
@@ -96,6 +98,10 @@ chrono = { version = "=0.4.45", default-features = false, features = ["clock"] }
 # MCP 服务器（P7 包 ③）：stdio；tokio 只在 kb-mcp 里用，命令层照旧同步。2026-11-24 查 crates.io 最新稳定版
 rmcp = { version = "=3.11.0", default-features = false }
 tokio = { version = "=1.54.1", default-features = false }
+
+# 一个库一个主人（kb-bridge）：命名管道服务端的 Win32 接口。0.61.2 已在依赖树里（tokio、notify 等带进来），不多编译一份；
+# 只开管道、文件标志、安全描述符和取当前用户 SID 用到的几块。2026-11-26 查 crates.io
+windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_System_Pipes", "Win32_Storage_FileSystem", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Threading", "Win32_System_IO"] }
 
 # 检索（P6b）：本地向量模型用 candle（纯 Rust，不带 DLL）；tokenizers 不用默认特性，免得编 onig（C）。2026-11-24 查 crates.io
 candle-core = "=0.11.1"

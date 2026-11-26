@@ -51,3 +51,16 @@ Change（封闭、很少）  Note / Instance / Region / Session / Message / Comp
 - `style { target, style?, pad? }`：style 和 pad 合起来是整份覆盖，不填就清除；pad 只对实例有效。
 - `move { instance, pos, parent?, size? }`：size 不填不改；`move` 也收组件 id（参数名仍是 `instance`）。
 - `connect` 加 `remove`；新命令 `update_view`。
+
+## 4.5 外部程序：命令行、MCP（已施工，2026-11-26）
+
+kb-cli 和 kb-mcp 走和界面、AI 同一套命令。一个库同一时刻只归一个进程（[architecture.md](../architecture.md) 3.1）：程序开着这个库时，它们的调用经本机管道转发进程序的命令线程执行，界面马上看到、能 Ctrl+Z；程序没开时它们自己开库。两种情况结果一样，操作日志里的 actor 都是 cli / mcp。
+
+### 怎么接任何 AI
+
+- **MCP 客户端**（Claude Code、Claude Desktop 及别的支持 stdio MCP 的客户端）：把 `kb-mcp <知识库文件夹>` 配成一个 stdio 服务器。
+  - Claude Code：`claude mcp add knowledge -- <程序目录>\kb-mcp.exe <知识库文件夹>`。
+  - Claude Desktop 等用 JSON 配置的：`{"mcpServers": {"knowledge": {"command": "<程序目录>\kb-mcp.exe", "args": ["<知识库文件夹>"]}}}`。
+  - 工具 = 命令注册表里的命令（去掉只归用户的和两个聊天命令）+ 只读的 `board_summary`；结果是排好的文字，id 写成 `#n`。
+- **会跑命令行的 AI 代理**：`kb <库> <命令> 名=值 ...`，例如 `kb D:\笔记 create title=甲 body=第一张`；值能当 JSON 读就当 JSON，整个参数也可以是一个 JSON 对象；`kb <库>` 不写命令列出全部命令和参数。结果是 JSON。
+

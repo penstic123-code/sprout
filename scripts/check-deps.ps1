@@ -23,8 +23,9 @@ $allowed = @{
     'kb-import'  = @('kb-domain', 'kb-settings', 'kb-layout')
     'kb-command' = @('kb-domain', 'kb-settings', 'kb-layout')
     'kb-ai'      = @('kb-domain', 'kb-command', 'kb-settings', 'kb-graph')
-    'kb-mcp'     = @('kb-domain', 'kb-command', 'kb-store', 'kb-retrieval')
-    'kb-cli'     = @('kb-domain', 'kb-command', 'kb-store', 'kb-retrieval', 'kb-ai', 'kb-graph', 'kb-import')
+    'kb-bridge'  = @('kb-domain', 'kb-command', 'kb-store')
+    'kb-mcp'     = @('kb-domain', 'kb-command', 'kb-store', 'kb-retrieval', 'kb-bridge')
+    'kb-cli'     = @('kb-domain', 'kb-command', 'kb-store', 'kb-retrieval', 'kb-ai', 'kb-graph', 'kb-import', 'kb-bridge')
 }
 # 规则二（查：kb-command 的依赖里有没有 kb-store；防：命令层绕过 kb_domain::Store 接口直接写库，
 # 那样 CLI、AI、界面就会各有一条写入路径）。规则一的表已经不允许，这里单独写出来，挡住"顺手加进白名单"。
@@ -105,7 +106,7 @@ foreach ($m in $scene | Select-String -Pattern 'Prim::Stroke') { $bad += "边框
 # 规则九（查：docs/architecture.md 2.1 依赖表里每个 crate 的内部依赖列，和 cargo metadata 是否一致；
 # 防：改了依赖忘了改文档，读的人按过期的表做设计。kb-app 写"全部"，不比）。
 $arch = [IO.File]::ReadAllText((Join-Path $root "docs/architecture.md"), [Text.Encoding]::UTF8)
-$names = 'domain|settings|theme|store|command|layout|graph|scene|ui|motion|render|ai|retrieval|text|import'
+$names = 'domain|settings|theme|store|command|layout|graph|scene|ui|motion|render|ai|retrieval|text|import|bridge'
 foreach ($row in [regex]::Matches($arch, '(?m)^\| `(kb-[a-z]+)`(?:（bin）)? \|.*\| ([^|]*) \|\s*$')) {
     $crate = $row.Groups[1].Value; $cell = $row.Groups[2].Value
     if ($cell -match '全部') { continue }

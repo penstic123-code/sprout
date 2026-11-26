@@ -1,0 +1,71 @@
+//! 管道上说的话，和主人怎么回答一次转发来的调用。直接开库的路（自己就是主人）也走这里的 `answer`，
+//! 所以 CLI / MCP 不管是不是转发，结果都出自同一段代码，一字不差。
+
+use kb_command::{board_summary, decode, id_param, shorten, tool_call, Ctx, Engine};
+use kb_domain::Actor;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+/// MCP 多出来的只读工具（不是命令）：白板的文字概要。在主人那边读快照，所以也要能转发。
+pub const BOARD_SUMMARY: &str = "board_summary";
+/// 白板概要的条数上限（超出的概要里会说还有多少）。
+const SUMMARY_MAX_ITEMS: usize = 200;
+
+/// board_summary 的参数；`region` 标成装 id 的，`#n` 才会换回长 id。
+pub fn board_summary_schema() -> Value {
+    json!({ "type": "object", "properties": { "region": id_param("白板名字或 id；不填就是最新建的那块") }, "required": [] })
+}
+
+/// 发给主人的一句。
+#[derive(Serialize, Deserialize, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum Msg {
+    Call(Call),
+    /// 程序启动时对正开着库的 kb-mcp 说：把库让给我。程序自己收到这句一律不让。
+    Yield,
+}
+
+/// 一次命令调用：和 `Engine::exec` 同一层（名字 + JSON 参数 + 身份）。
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct Call {
+    pub name: String,
+    pub args: Value,
+    /// 只收 mcp、cli：管道那头说自己是 user 也不认（只归用户的命令不能这样绕过去）。
+    pub actor: Actor,
+    /// 调用方禁用的命令（kb-mcp 的名单），原样放进 `Ctx::deny`。
+    pub deny: Vec<String>,
+    /// true = 回给模型看的文字（MCP，`tool_call` 排好的，`#n` 换回长 id）；false = 原样的 JSON（CLI）。
+    pub text: bool,
+}
+
+/// 主人的回答：回给调用方的（文字或 JSON，失败是给人看的一句话），和这次写入的操作 id（程序把它记进撤销历史）。
+pub struct Answer {
+    pub reply: Result<Value, String>,
+    pub op: Option<String>,
+}
+
+/// 在主人这边执行一次调用。
+pub fn answer(engine: &Engine, call: &Call) -> Answer {
+    if !matches!(call.actor, Actor::Mcp | Actor::Cli) {
+        return Answer { reply: Err(format!("管道只接 mcp、cli 的调用，不接 {:?}", call.actor)), op: None };
+    }
+    let ctx = Ctx { deny: call.deny.clone(), ..Ctx::new(call.actor) };
+    let op = |raw: &Value| raw["op"].as_str().map(String::from);
+    let done = if !call.text {
+        engine.exec(&call.name, call.args.clone(), &ctx).map_err(|e| e.to_string()).map(|v| (op(&v), v))
+    } else if call.name == BOARD_SUMMARY {
+        summary(engine, call.args.clone()).map(|t| (None, Value::String(t)))
+    } else {
+        tool_call(engine, &call.name, call.args.clone(), &ctx).map(|out| (op(&out.raw), Value::String(out.text)))
+    };
+    match done {
+        Ok((op, reply)) => Answer { reply: Ok(reply), op },
+        Err(e) => Answer { reply: Err(e), op: None },
+    }
+}
+
+fn summary(engine: &Engine, mut args: Value) -> Result<String, String> {
+    decode(&board_summary_schema(), &mut args, engine.store())?;
+    let text = board_summary(&engine.store().snapshot(), engine.settings(), args["region"].as_str(), SUMMARY_MAX_ITEMS)?;
+    shorten(&text, engine.store())
+}

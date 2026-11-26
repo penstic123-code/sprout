@@ -1,7 +1,8 @@
 //! 对外的存储：一个写入线程 + 一条只读连接 + 快照（architecture.md 第 3 节）。
 //! 所有写入排队进同一个线程，所以"核对版本 → 写入"之间不会插进别人的写入。
-//! 写入线程空闲时每秒看一眼别的进程有没有写过（`Core::sync`），有就重读并发布，界面跟着更新。
-//! 关掉（drop）时先停监听、再等写入线程退出：drop 返回后这个库的文件没人再拿着、也没人再写。
+//! 打开时先拿库的主人锁（owner.rs）：别的进程开着就回 `StoreError::Busy`，调用方经 kb-bridge 转发给那个进程。
+//! 写入线程空闲时每秒看一眼库有没有被别处写过（`Core::sync`，现在只剩直接开 `Core` 的工具会这样写），有就重读并发布。
+//! 关掉（drop）时先停监听、再等写入线程退出、最后放开主人锁：放开时这个库的文件没人再拿着、也没人再写。
 
 use std::{
     path::{Path, PathBuf},
@@ -61,10 +62,13 @@ pub struct Vault {
     recovery: Option<crate::Recovery>,
     /// drop 时等它退出：它拿着写连接和 Core，不等的话库关了它还可能在扫、在写。
     writer: Option<JoinHandle<()>>,
+    /// 主人锁：字段在 drop 函数体（等写入线程）之后才释放，所以别的进程拿到锁时这里已经不写了。
+    _owner: std::fs::File,
 }
 
 impl Vault {
     pub fn open(dir: &Path) -> Res<Vault> {
+        let owner = crate::owner::take(dir)?;
         let mut core = Core::open(dir)?;
         let feed = core.published();
         let attach_dirty = core.attach_dirty();
@@ -137,7 +141,7 @@ impl Vault {
                 }
             }
         });
-        Ok(Vault { jobs, feed, read: Mutex::new(read), retriever: OnceLock::new(), imported: OnceLock::new(), attach_dirty, watch: watcher, notes, files: dir.join(kb_domain::media::FILES_DIR), recovery, writer: Some(writer) })
+        Ok(Vault { jobs, feed, read: Mutex::new(read), retriever: OnceLock::new(), imported: OnceLock::new(), attach_dirty, watch: watcher, notes, files: dir.join(kb_domain::media::FILES_DIR), recovery, writer: Some(writer), _owner: owner })
     }
 
     /// 每往 files/ 放进一个文件就调一次 `f`（`import_file` 是放文件的唯一入口，attach、粘贴、导入、摘录截图都经它）。只能装一次。
