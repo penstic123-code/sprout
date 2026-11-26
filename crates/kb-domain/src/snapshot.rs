@@ -56,6 +56,11 @@ impl Snapshot {
         self.pages().into_iter().find(|r| r.page.as_deref() == Some(template))
     }
 
+    /// 直接包含它的卡（`members` 反过来；目标层级往上找所属目标、换父时断开旧父都用它）。
+    pub fn parents(&self, id: Id) -> impl Iterator<Item = Id> + '_ {
+        self.member_edges().filter(move |e| e.1 == id).map(|e| e.0)
+    }
+
     /// 按名字或 id 字符串找白板：先认 id，再认名字。
     pub fn region_named(&self, s: &str) -> Option<&Region> {
         s.parse::<Id>().ok().and_then(|id| self.regions.get(&id)).or_else(|| self.regions.values().find(|r| r.name == s))

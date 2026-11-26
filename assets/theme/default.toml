@@ -866,6 +866,11 @@ band    = "$s24"
 rule    = { color = "$ink4", width = "$w_edge" }
 minor   = { size = "$t_sub", weight = 500, color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_body" }
 tag     = { size = "$t_ui_s", weight = 400, color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_body" }
+# 目标树：从左往右一层一列，band 是列和列之间的空（父子折线拐在正中），rule 是那道折线；节点是 [component.view_card]。
+[component.view_tree]
+size    = [760, 480]
+band    = "$s28"
+rule    = { color = "$ink4", width = "$w_edge" }
 # 看板、四象限里的小卡（短期卡）：size[0] 是最宽；目标色细条 lead 和小签底 fill2 取那个目标的色板（"@solid" "@soft"），
 # band 是小签的圆角；时间 minor。拖起来盖 [component.view_lift]。
 [component.view_card]

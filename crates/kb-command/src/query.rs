@@ -151,6 +151,74 @@ pub fn run(snap: &Snapshot, q: &Query, today: &str) -> Result<Rows, String> {
     Ok(Rows { cards: ids, groups })
 }
 
+/// 包含关系两个方向的邻接表，一次扫完关系建好（目标树展开、合计、往上找所属目标共用），不在每张卡上各扫一遍。
+/// 只收已确认的边、没退场的子卡（同 `Snapshot::member_edges`）；子卡的先后 = 父卡 `children` 里写的先后。
+#[derive(Default)]
+pub struct Containment {
+    pub kids: HashMap<Id, Vec<Id>>,
+    pub parents: HashMap<Id, Vec<Id>>,
+}
+
+impl Containment {
+    pub fn of(snap: &Snapshot) -> Self {
+        let mut c = Containment::default();
+        for (parent, child) in snap.member_edges() {
+            c.kids.entry(parent).or_default().push(child);
+            c.parents.entry(child).or_default().push(parent);
+        }
+        c
+    }
+
+    pub fn kids(&self, id: Id) -> &[Id] {
+        self.kids.get(&id).map_or(&[], Vec::as_slice)
+    }
+
+    pub fn parents(&self, id: Id) -> &[Id] {
+        self.parents.get(&id).map_or(&[], Vec::as_slice)
+    }
+
+    /// 它下面所有层的卡（不含自己），每张一次；包含成了圈也停得下。
+    pub fn below(&self, id: Id) -> Vec<Id> {
+        let mut seen = std::collections::HashSet::from([id]);
+        let mut out = Vec::new();
+        let mut todo = vec![id];
+        while let Some(at) = todo.pop() {
+            for &k in self.kids(at) {
+                if seen.insert(k) {
+                    out.push(k);
+                    todo.push(k);
+                }
+            }
+        }
+        out
+    }
+}
+
+/// 目标树（design/views.md「目标层级」）：根 = 结果里没有父级也在结果里的卡（按结果的先后），往下沿包含关系展开，
+/// 展开到的卡不再过筛选（待办自然挂在目标下面）。先根后子，每张卡只出一次（挂在两个父下的跟第一个），返回（卡，树里的父）。
+pub fn expand(c: &Containment, cards: &[Id]) -> Vec<(Id, Option<Id>)> {
+    let found: std::collections::HashSet<Id> = cards.iter().copied().collect();
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for &root in cards.iter().filter(|id| !c.parents(**id).iter().any(|p| found.contains(p))) {
+        let mut todo = vec![(root, None)];
+        while let Some((id, parent)) = todo.pop() {
+            if !seen.insert(id) {
+                continue;
+            }
+            out.push((id, parent));
+            // 倒着压栈，弹出来的先后才是 children 里写的先后。
+            todo.extend(c.kids(id).iter().rev().map(|&k| (k, Some(id))));
+        }
+    }
+    out
+}
+
+/// 目标进度：它下面所有层里带 `done`（卡上叫 done_key）的卡，做完了几张、一共几张。
+pub fn tally(snap: &Snapshot, c: &Containment, id: Id, done_key: &str) -> (usize, usize) {
+    c.below(id).into_iter().filter_map(|k| snap.props.get(&k)?.iter().find(|(key, _)| key == done_key).map(|(_, raw)| value(raw) == Value::Bool(true))).fold((0, 0), |(d, t), yes| (d + yes as usize, t + 1))
+}
+
 /// 存好的查询（`views.<名>`）加上调用时写的条件：`filter` 追加，`within`、`sort`、`group` 覆盖。命令 `query` 和视图出行共用。
 pub fn resolve(settings: &crate::Settings, view: Option<&str>, over: Query) -> Result<Query, String> {
     let mut q = match view {

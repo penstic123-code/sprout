@@ -1,7 +1,8 @@
 //! 视图组件的离屏截图（`kb-app --fake --shots board <目录>` 的 views 场景，design/views.md）：一块平铺的假白板，
 //! 上方放两个视图——今天的待办（列表）、工作（表格，列 due / est / done）；行由 views.rs 同一个出数函数当场算好。
 //! 再往上一排是 VW4 的三种画法：看板（按 stage 分列）、画廊、四象限；四象限和看板的行挂上假的目标（色签），
-//! 另有一张四象限点亮了一个目标（`plan-lit`）。目标本该由 VW6 出数时填，这里直接写进 feed。
+//! 另有一张四象限点亮了一个目标（`plan-lit`）。四象限、看板的卡不是真目标的子卡，色签直接写进 feed。
+//! 最上面一排是 VW6 的目标树（`tree`）：真的目标卡和包含关系，所属目标、颜色、进度都由出数算；另一张点亮了第一个长期目标（`tree-lit`）。
 //! 卡片级、标签级、远看、更远四档缩放，两种窗口。不碰知识库。
 
 use std::sync::Arc;
@@ -23,6 +24,8 @@ pub fn run(c: &Env) {
     crate::fake::with_views(&mut snap, at, today);
     let plan_at = [at[0], at[1] - 620.0];
     let [board, _, matrix] = crate::fake::with_plan_views(&mut snap, plan_at);
+    let tree_at = [plan_at[0], plan_at[1] - 560.0];
+    let tree = crate::fake::with_goal_tree(&mut snap, tree_at);
     snap.rev = 1;
     let snap = Arc::new(snap);
     let mut feeds = crate::views::run(&snap, &crate::vault::default_settings(), &today.format("%Y-%m-%d").to_string());
@@ -35,6 +38,11 @@ pub fn run(c: &Env) {
     if let Some(f) = lit.get_mut(&matrix) {
         Arc::make_mut(f).focus = Some(goal_id(1));
     }
+    // 点亮第一个长期目标：树里第一行就是它（行先根后子）。
+    if let Some(f) = lit.get_mut(&tree) {
+        let first = f.rows.first().map(|r| r.id);
+        Arc::make_mut(f).focus = first;
+    }
     let ui = || Ui { views: Some(&feeds), ..plain(None) };
     let mut s = Shooter::new(&snap, c.dir);
     for size in SIZES {
@@ -42,6 +50,9 @@ pub fn run(c: &Env) {
             let mut v = s.view(size, zoom);
             v.center_on([at[0] + 30.0, at[1] + 120.0]);
             s.shoot(&format!("{}x{}-{name}", size.0, size.1), &theme, &[(v, ui(), 0.0)]);
+            let mut v = s.view(size, zoom);
+            v.center_on(tree_at);
+            s.shoot(&format!("{}x{}-tree-{name}", size.0, size.1), &theme, &[(v, ui(), 0.0)]);
             for (tag, dx) in [("board", -820.0), ("gallery", 0.0), ("matrix", 760.0)] {
                 let mut v = s.view(size, zoom);
                 v.center_on([plan_at[0] + dx, plan_at[1]]);
@@ -51,6 +62,9 @@ pub fn run(c: &Env) {
         let mut v = s.view(size, ZOOMS[0].1);
         v.center_on([plan_at[0] + 760.0, plan_at[1]]);
         s.shoot(&format!("{}x{}-plan-lit", size.0, size.1), &theme, &[(v, Ui { views: Some(&lit), ..plain(None) }, 0.0)]);
+        let mut v = s.view(size, ZOOMS[0].1);
+        v.center_on(tree_at);
+        s.shoot(&format!("{}x{}-tree-lit", size.0, size.1), &theme, &[(v, Ui { views: Some(&lit), ..plain(None) }, 0.0)]);
     }
 }
 

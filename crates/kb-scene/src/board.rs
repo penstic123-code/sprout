@@ -243,6 +243,14 @@ impl Board {
         self.hits_at(p).find_map(|h| h.drop_props(p))
     }
 
+    /// 拖着卡在屏幕点松手要挂到哪张卡下面（`Hit::Parent`）；压在上面的卡、方框不挡。
+    pub fn parent_at(&self, p: Point) -> Option<Id> {
+        self.hits_at(p).find_map(|h| match h {
+            Hit::Parent(id) => Some(*id),
+            _ => None,
+        })
+    }
+
     fn hits_at(&self, p: Point) -> impl Iterator<Item = &Hit> {
         self.hits_rect_at(p).map(|(_, h)| h)
     }

@@ -3,7 +3,7 @@
 //! 一种画法一个文件，加一种 = 新文件 + `DRAWINGS` 加一行（同组件注册表）。样子来自主题 `[component.view]`，
 //! `[component.view_<画法>]` 盖在上面（默认大小、一行多高）。白板和以后的页面都走这里，只是 k 不同。
 
-use kb_domain::view::{self, Feed, Show, View};
+use kb_domain::{view::{self, Feed, Show, View}, Id};
 use kb_theme::{NodeStyle, Theme};
 
 use crate::{
@@ -20,6 +20,7 @@ mod list;
 mod matrix;
 mod parts;
 mod table;
+mod tree;
 
 pub struct ViewCard;
 
@@ -39,7 +40,7 @@ pub trait Drawing: Sync {
     fn hits(&self, vx: &Vx) -> Vec<(Rect, Hit)>;
 }
 
-const DRAWINGS: &[&dyn Drawing] = &[&list::List, &table::Table, &board::Board, &gallery::Gallery, &matrix::Matrix];
+const DRAWINGS: &[&dyn Drawing] = &[&list::List, &table::Table, &board::Board, &gallery::Gallery, &matrix::Matrix, &tree::Tree];
 
 fn drawing(show: Show) -> Option<&'static dyn Drawing> {
     DRAWINGS.iter().copied().find(|d| d.show() == show)
@@ -107,7 +108,17 @@ impl Component for ViewCard {
             out.push((cx.rect, Hit::Drop(feed.drop.clone())));
         }
         if let Some(d) = drawing(v.show).filter(|_| readable(&st, cx)) {
-            out.extend(d.hits(&Vx { view: &v, feed, body: body(cx.rect, &st, cx.k), st: &st, cx }));
+            // 拖卡挂到别的卡下面（design/views.md「目标层级」）：目标树里每个节点、别的画法里长期和中期目标的卡都收；
+            // 垫在那张卡的 `Card` 下面，点它照旧是聚焦。
+            let owns = |id: Id| v.show == Show::Tree || feed.rows.iter().any(|r| r.id == id && r.level.as_ref().is_some_and(|l| l.horizon.owns()));
+            for (r, h) in d.hits(&Vx { view: &v, feed, body: body(cx.rect, &st, cx.k), st: &st, cx }) {
+                if let Hit::Card(id) = h
+                    && owns(id)
+                {
+                    out.push((r, Hit::Parent(id)));
+                }
+                out.push((r, h));
+            }
         }
         out
     }

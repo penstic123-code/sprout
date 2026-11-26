@@ -27,6 +27,9 @@ pub struct Views {
     asked: Option<Key>,
     /// 上次读到的日期和读的时刻。
     day: Option<(String, Instant)>,
+    /// 点亮筛选（规划页点了一个目标，design/views.md「目标层级」）：视图组件 id → 点亮的目标。界面状态，不存库；
+    /// 每份新算好的行和每次改点亮都把它盖进 `Feed::focus`，画法只认 feed。
+    focus: std::collections::HashMap<kb_domain::Id, kb_domain::Id>,
 }
 
 impl Views {
@@ -35,6 +38,7 @@ impl Views {
         let key = (snap.rev, self.today());
         if let Some(done) = self.work.take(&key) {
             self.feeds = done;
+            self.lit();
         }
         if self.asked.as_ref() == Some(&key) {
             return;
@@ -46,6 +50,32 @@ impl Views {
 
     pub fn feeds(&self) -> &Feeds {
         &self.feeds
+    }
+
+    /// 给视图 `view` 点亮一个目标（None = 全亮）：长期→中期那栏、中期→四象限都调它（S10a 规划页）。
+    #[allow(dead_code)] // 规划页（S10a）点目标时调
+    pub fn set_focus(&mut self, view: kb_domain::Id, goal: Option<kb_domain::Id>) {
+        let was = match goal {
+            Some(g) => self.focus.insert(view, g),
+            None => self.focus.remove(&view),
+        };
+        if was != goal {
+            self.lit();
+        }
+    }
+
+    /// 把点亮筛选盖进当前这份行：只动 focus 变了的视图（别的视图那份 Arc 不复制）。
+    fn lit(&mut self) {
+        let stale: Vec<kb_domain::Id> = self.feeds.iter().filter(|(id, f)| f.focus != self.focus.get(id).copied()).map(|(id, _)| *id).collect();
+        if stale.is_empty() {
+            return;
+        }
+        let feeds = Arc::make_mut(&mut self.feeds);
+        for id in stale {
+            if let Some(f) = feeds.get_mut(&id) {
+                Arc::make_mut(f).focus = self.focus.get(&id).copied();
+            }
+        }
     }
 
     /// 今天（YYYY-MM-DD）：出数的 key 用它，主页顶行的日期也读这一份（不另读本机钟）。

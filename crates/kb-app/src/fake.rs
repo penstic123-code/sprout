@@ -317,3 +317,44 @@ pub fn with_plan_views(snap: &mut Snapshot, at: [f64; 2]) -> [Id; 3] {
     }
     out
 }
+
+/// 在 at 放一个目标树视图（离屏截图看 VW6）：两个长期、四个中期、几个短期和待办，层级用包含关系，第一个长期写了颜色，
+/// 第二个没写（按 id 取设置里的颜色）；待办有的做完了，目标卡就有进度。返回视图组件 id。
+pub fn with_goal_tree(snap: &mut Snapshot, at: [f64; 2]) -> Id {
+    // (标题, horizon, 父的下标, 属性)：horizon 空 = 待办。
+    const GOALS: [(&str, &str, Option<usize>, &[(&str, &str)]); 14] = [
+        ("成为能独立出书的作者", "long", None, &[("color", "violet")]),
+        ("身体比去年好", "long", None, &[]),
+        ("读完 24 本书", "mid", Some(0), &[]),
+        ("年终长文 6,000 字", "mid", Some(0), &[]),
+        ("每周跑 3 次", "mid", Some(1), &[]),
+        ("体重回到 65", "mid", Some(1), &[]),
+        ("本月读完《百年孤独》", "short", Some(2), &[]),
+        ("列出长文提纲", "short", Some(3), &[]),
+        ("写第一节", "", Some(7), &[("done", "true")]),
+        ("写第二节", "", Some(7), &[("done", "false")]),
+        ("周二跑 5 公里", "", Some(4), &[("done", "true")]),
+        ("周四跑 5 公里", "", Some(4), &[("done", "true")]),
+        ("周六跑 8 公里", "", Some(4), &[]),
+        ("记一周饮食", "short", Some(5), &[]),
+    ];
+    let ids: Vec<Id> = (0..GOALS.len()).map(|i| id(10, i)).collect();
+    for (i, (title, horizon, parent, props)) in GOALS.iter().enumerate() {
+        snap.nodes.insert(ids[i], Node { id: ids[i], kind: "note".into(), status: Status::Draft, title: (*title).into(), body: String::new(), aliases: vec![] });
+        let mut list: Vec<(String, String)> = props.iter().map(|(k, v)| ((*k).into(), (*v).into())).collect();
+        if !horizon.is_empty() {
+            list.push(("horizon".into(), (*horizon).into()));
+        }
+        if !list.is_empty() {
+            snap.props.insert(ids[i], list);
+        }
+        if let Some(p) = parent {
+            snap.relations.push(Relation::new(ids[*p], ids[i], RelationKind::Contains));
+        }
+    }
+    let region = snap.regions.keys().next().copied().unwrap_or(Id(0));
+    let view = id(9, 5);
+    let data = r#"{"title":"目标","query":{"view":"goals"},"show":"tree"}"#;
+    snap.components.insert(view, kb_domain::Component { id: view, kind: kb_domain::view::KIND.into(), region, parent: None, pos: at, size: None, data: data.into() });
+    view
+}

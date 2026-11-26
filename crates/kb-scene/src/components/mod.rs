@@ -38,6 +38,8 @@ pub enum Hit {
     /// 连续的落点（四象限）：松手处在 area（屏幕矩形）里的横、竖比例（0–1，向右、向上变大）写成这两个属性，
     /// 连同前面那几个固定的；落在报的矩形里、area 外的收到 area 边上。不吸附。
     Plane(Vec<(String, String)>, [String; 2], Rect),
+    /// 拖着卡在这里松手 = 挂到这张卡（节点 id）下面（目标树、规划页的中期目标；kb-app 发 reparent）。
+    Parent(Id),
 }
 
 impl Hit {
@@ -53,7 +55,7 @@ impl Hit {
                 out.push((v.clone(), num(1.0 - t(p[1], area[1], area[3]))));
                 Some(out)
             }
-            Hit::Card(_) | Hit::Set(..) => None,
+            Hit::Card(_) | Hit::Set(..) | Hit::Parent(_) => None,
         }
     }
 }

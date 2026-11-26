@@ -91,6 +91,8 @@ pub enum Request {
     /// 视图里点了方框、或把卡拖进视图松手（design/views.md）：这些卡（节点 id）各写这些属性（属性名，frontmatter 写法的值）。
     /// 一个 batch 的 set_property，一次动作，可撤销。
     SetProps { nodes: Vec<Id>, props: Vec<(String, String)> },
+    /// 把卡拖到视图里的一张卡上（目标树的节点、规划页的中期目标）：挂到它下面、断开旧的目标父级（reparent）。一次动作，可撤销。
+    Reparent { nodes: Vec<Id>, to: Id },
     /// 弯一条线（bend）：at 是弦上的 [沿弦, 离弦]（kb_domain::Bend），None = 回到自动走线。一次动作，可撤销。
     Bend { from: Id, to: Id, ty: String, at: Option<[f32; 2]> },
     /// 确认整理留下的一条待确认（消息 id、第几块），记成一次撤销动作。
@@ -274,6 +276,12 @@ impl Worker {
                     .iter()
                     .flat_map(|n| props.iter().map(move |(k, v)| json!({ "name": "set_property", "args": { "node": n, "key": k, "value": v } })))
                     .collect();
+                if !steps.is_empty() {
+                    self.act("batch", json!({ "commands": steps }));
+                }
+            }
+            Request::Reparent { nodes, to } => {
+                let steps: Vec<Value> = nodes.iter().filter(|&&n| n != to).map(|n| json!({ "name": "reparent", "args": { "node": n, "to": to } })).collect();
                 if !steps.is_empty() {
                     self.act("batch", json!({ "commands": steps }));
                 }

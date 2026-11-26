@@ -51,6 +51,7 @@ Change（封闭、很少）  Note / Instance / Region / Session / Message / Comp
 - `style { target, style?, pad? }`：style 和 pad 合起来是整份覆盖，不填就清除；pad 只对实例有效。
 - `move { instance, pos, parent?, size? }`：size 不填不改；`move` 也收组件 id（参数名仍是 `instance`）。
 - `connect` 加 `remove`；新命令 `update_view`、`update_page { page?, name?, template?, remove?, add?, drop? }`（自建页面，[views.md](views.md)「页面」）。
+- `reparent { node, to, from? }`：换父，断开旧的目标父级（或只断 `from`）、挂到 `to` 下，一次操作（[views.md](views.md)「目标层级」）。
 
 ## 4.4b 只读的统计（个人页，restyle-v3 S8）
 

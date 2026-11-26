@@ -31,6 +31,11 @@
 
 - **待办**就是 properties.md 说的有 `due` 的卡；**目标**是有 `horizon` 的卡。两者都只是存好的查询（`[views.today]` 已有，加 `[views.goals]` = `horizon exists`），不是新的卡种类。
 - **目标层级复用包含关系**：长期目标 `children` 里放中期，中期里放短期和待办。`horizon` 只说"这是哪一级"，谁收谁只看 `children`，不另造层级。目标树的根 = 查询结果里没有父级也在结果里的卡，往下沿 `children` 展开（展开到的卡不再过筛选，所以待办自然挂在目标下面）；每个目标旁边的"3/5"是它下面所有带 `done` 的卡做完了几张，在出数时一起算。
+  - **哪一级 = 属性 `horizon`，不按包含的深度算**（VW6 定）：深度会因为主题、枢纽也收着这张卡而变，换父后还得重算；属性在 Obsidian 里看得见、改得了，换父也不丢。没写 `horizon` 的父级（主题、枢纽）不算目标层级。
+  - **所属目标**（`Row::goal`，色签和点亮筛选用）：沿目标父级往上最近的长期或中期目标，短期那层跳过——四象限里挂在短期下的待办带的是中期的色签，中期带长期的，长期没有。
+  - **颜色**：目标自己写了 `color`（区域色名，同卡包）就用；没写用上层目标的，一路往下传；到顶都没写，按顶层那张的 id 从命令层设置 `[view] goal_colors` 取一个（不写回卡上）。目标行自己的那份（哪一级、颜色、进度）在 `Row::level`。
+  - **换父** = 命令 `reparent { node, to, from? }`：断开旧的目标父级（写了 `horizon` 的直接父级；写了 `from` 就只断那一条）、挂到 `to` 下，一次操作一次撤销；主题、枢纽收它的那条不动。不能挂到自己或自己下面的卡下面。
+  - 出数在 kb-command：`query.rs` 的 `Containment`（两个方向的邻接表，一次扫完关系）、`expand`、`tally`；`crates/kb-command/src/goals.rs` 认级、找所属目标、取颜色；`view_rows.rs` 每行填 `goal`、`level`，`tree` 画法再填 `parent`。
 - **另外两种来源**，产出同样的行，所以八种画法都能用：`progress`（所有进度组件：标题、轨道、状态、done/total，只读，点它聚焦那个组件）、`waiting`（待确认的整理提议：命令线程已经在维护的 `kb_ai::waiting` 那一份，点确认 / 拒绝走 `accept` / `decline`，只有用户本人能点）。视图数据里 `source` 不写就是卡。
 
 ## 存什么
@@ -89,7 +94,7 @@ data = { title = "本周", show = "calendar", span = "week", query = { filter = 
 
 - `size(data, theme)`：大小可以看数据（不同画法默认大小不同，主题 `[component.view.<画法>] size`）。
 - `BuildCx` 多一个 `feed`：后台算好的行（见「性能」），只读；没有 feed 的组件照旧。
-- `hits` 报的不只是"这里是哪张卡"，还有"放到这里改成什么"：`Hit::Card(id)`、`Hit::Set(id, Vec<(字段, 值)>)`（点它就写那张卡，列表的方框）和 `Hit::Drop(Vec<(字段, 值)>)`（kb-scene `components/mod.rs`）。哪一格、哪一天、哪一列对应什么值，由画法按自己的版面报出来；kb-app 把落点翻译成 `batch(set_property…)` 或换父（`connect` 的 `child` + 断开旧的一条：给 `connect` 加 `remove`，删掉一条关系）。拖动时卡跟着手，松手到新快照回来前按落点画（同白板拖卡的乐观状态，[architecture.md](../architecture.md) 第 3 节）。
+- `hits` 报的不只是"这里是哪张卡"，还有"放到这里改成什么"：`Hit::Card(id)`、`Hit::Set(id, Vec<(字段, 值)>)`（点它就写那张卡，列表的方框）和 `Hit::Drop(Vec<(字段, 值)>)`（kb-scene `components/mod.rs`）。哪一格、哪一天、哪一列对应什么值，由画法按自己的版面报出来；kb-app 把落点翻译成 `batch(set_property…)` 或换父（`Hit::Parent(卡)` → `reparent`，见「目标层级」）。拖动时卡跟着手，松手到新快照回来前按落点画（同白板拖卡的乐观状态，[architecture.md](../architecture.md) 第 3 节）。
 
 画法放 kb-scene 新目录 `components/view/`，一种画法一个文件，目录的 `mod` 里一张表按 `show` 分派（同组件注册表的做法）。
 
@@ -133,7 +138,7 @@ data = { title = "本周", show = "calendar", span = "week", query = { filter = 
 | VW3 页面 | `Region` 的 `page` 标记（region 表加一列）；`update_page` 和模板；侧边栏的页面行；页面相机（固定比例、竖滚）；吸格、往下推、拖角改大小；地图滤掉页面。已做：`region.page` 列（版本键 region 2），存的是模板名（空串 = 空白页），第一次点"主页"按它认出"还没有照 home 建的页"；`update_page { page?, name?, template?, remove?, add?, drop? }`（加块、拿掉块也归它，挪块、改大小仍走 `move`，页面松手是一个 batch 的 move）；模板和"加一块"的几种是 `assets/pages/home.toml`、`blocks.toml`，换算在 `crates/kb-command/src/page_template.rs`；页面在 kb-app `user_page/`（摆放 `place.rs` 一个函数，吸格和往下推 `crates/kb-app/src/user_page/arrange.rs`，推的规则 kb-layout `place.rs` 的 `push_down`）；`Snapshot::region_at` 和 kb-scene `space.rs` 跳过页面，`place` 拒绝把卡放上页面，`board_summary` 不挑页面；离屏截图 `--fake --shots home`。和上面不同：没有侧边栏页面行（主人定导航不加项，主页最下面一行"我的页面"进别的页，导航的"主页"开主页，开机先看主页，`page::START`）；页面盖在白板页面里（`Opens::Home`，同闪卡页，聊天面板留着），不是单独的 `Page`；格子 `[page] width / grid / min` 在命令层设置（`assets/commands/defaults.toml`）不在主题，因为命令要把模板的格子换成页面坐标；`update_view` 没加 `page`（`region` 本来就认页面，页面上加块走 `update_page add`）；视图出数没按"当前页面看得见的"收窄（仍是快照里全部视图）。未做：页面改名的界面、"每块显示什么点开改"（S6 / VW8）、页面上的笔迹 | 新：kb-command `commands/update_page`，kb-app `user_page`，`assets/pages/`；改：kb-domain `region.rs`，kb-store `schema.rs`，kb-layout `place.rs`，kb-scene `space.rs`，kb-app `pages`（页面表） |
 | VW4 看板、画廊、四象限 | 三种画法。已做：`board`（按查询 `group` 分列，列先后 = 值第一次出现的先后，列表值每项一列，没写的在最后一列"—"且不收卡；拖到别的列 → `Hit::Drop` 写那一列的值）、`gallery`（最窄 `[component.view_tile] size[0]` 排几列，有图铺 band 高的图）、`matrix`（整张是浅槽 `$sink` + `[elev.sink]`；卡中心 = 内区 + (u, 1−v) × 内区，内区四边让出半张最宽的卡，没写 u / v 的落在轴交点；相撞的卡按重要从高到低竖着推开；放不下的按面积截，写"还有 N 张"）；小卡一份（`card.rs`：目标色细条 + 标题 + 目标小签 + 时间），看板、四象限共用。**和上面不同**：`Hit` 加一种 `Plane(固定属性, [u 键, v 键], 内区)`，落点按比例算成两位小数（四象限连续、不吸附），`Board::drop_at` 改成按落点出值；视图里的行能拖了（kb-app `interact.rs` 的 `Gesture::Row`：按在组件里引用的卡上，拖过 4 像素就是拖，松手按卡中心算落点写属性，没拖就是原来的点开聚焦；拖动中经 `Ui::lift` → `BuildCx::lift` 画法把那张卡画在手底下、浮起 `[component.view_lift]`；松手到新快照回来之间卡回原处，不做乐观位置）；`Row` 加 `cover`（只给画廊出）、`goal`（所属目标：id、标题、色板），`Feed` 加 `group`、`focus`（点亮筛选：只亮那个目标本身和 `goal` 是它的行，其余乘 `[component.view_dim] opacity`；长期→中期、中期→四象限同一条规则）；`[view.fields]` 的 `important` / `urgent` 换成 `urgency` / `importance`，加 `end`。`goal`、`focus` 现在没人填（VW6 / S10a），离屏截图里手写。 | 新：kb-scene `components/view/` 下 board、gallery、matrix；主题 |
 | VW5 日历、时间线 | 月 / 周 / 日、时间线；远近规则；日期窗口 | 新：kb-scene `components/view/` 下 calendar、timeline；改：kb-app `views`，主题 `[component.view.lod]` |
-| VW6 目标树 | 沿 `children` 展开、目标进度；排布复用 `kb-layout/src/tree.rs`；拖动换父 | 新：kb-scene `components/view/` 下 tree；改：kb-command `query.rs`（展开、合计） |
+| VW6 目标树 | 沿 `children` 展开、目标进度；排布复用 `kb-layout/src/tree.rs`；拖动换父。已做：级别用 `horizon` 属性、所属目标 / 颜色 / 进度的规则见上文「目标层级」；`Snapshot::parents`；`reparent` 命令；`Row` 加 `parent`、`level`（`Horizon`、颜色、done/total）；`tree` 画法（`crates/kb-scene/src/components/view/tree.rs`：一层一列、父子折线、节点用 card.rs 的小卡，不画所属目标的小签、第二行写进度；主题 `[component.view_tree]`）；小卡的细条改成"卡是目标用自己的颜色，否则用所属目标的"，第二行多进度；`Hit::Parent(卡)`：视图骨架给目标树的每个节点、别的画法里长期和中期目标的卡都垫一个（短期不收，免得四象限里拖卡撞上别的卡就挂上去），kb-app 松手先认它（`Board::parent_at`）→ `Request::Reparent` → `reparent`（行拖动和白板上拖卡都认）；点亮筛选的入口 kb-app `Views::set_focus(视图, 目标)`，界面状态不存库，盖进 `Feed::focus`。**和上文不同**：换父是专门的 `reparent`，不是界面拼 `connect` + `remove`（一次撤销、旧父由命令按快照认）。未做：目标树里拖卡不知道自己在树里挂在哪个父下，只断目标父级——树里查的是非目标卡时换父会多一个父（目标树之外少见，`from` 留给知道来处的调用方） | 新：kb-scene `components/view/` 下 tree，kb-command `goals`、`commands/reparent`；改：kb-command `query.rs`（展开、合计） |
 | VW7 表格组件（P15） | 表格数据、`update_sheet`、复用 `table` 画法 | 新：kb-domain `sheet`，kb-command `commands/update_sheet`，kb-scene `components/` 下 sheet |
 | VW8 主页和规划页 | `progress`、`waiting` 两种来源；`home.toml`、`plan.toml` 定稿 | 改：kb-app `views`，kb-domain `progress.rs`（出行），`assets/pages/` |
 
