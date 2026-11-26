@@ -1,6 +1,6 @@
 # 闪卡复习
 
-roadmap P12（P9 包 ② 回忆模式、包 ④ 复习时 AI 只提示并进这里）。这里只写后端；闪卡页的样子等界面包。
+roadmap P12（P9 包 ② 回忆模式、包 ④ 复习时 AI 只提示并进这里）。这里只写后端；闪卡页的样子和交互以 [ui-redesign.md](ui-redesign.md)「闪卡规矩」为准。
 
 ## 怎么排下次复习
 
@@ -24,8 +24,12 @@ roadmap P12（P9 包 ② 回忆模式、包 ④ 复习时 AI 只提示并进这�
 
 都在 `kb-command/src/commands/`，自带 JSON Schema，所以自动成为 AI 工具、MCP 工具和 `kb <库> <命令>`。
 
-- `review { node, grade: again|hard|good|easy, progress? }`：记一次自评，返回下次到期时间。分数只能来自用户本人（schema 里写明）。
+- `review { node, grade: again|hard|good|easy, progress? }`：记一次自评，返回下次到期时间。分数只能来自用户本人（schema 里写明）。命令仍收四档；闪卡页只给三颗钮（忘了 / 模糊 / 记得），对成 again / hard / good，不给 easy（技术取舍，restyle-v3.md 第 5 节）。
 - `review_queue { limit? }`（只读）：到期的卡（按到期先后）和还没复习过的新卡（按建卡先后），只给 id 和标题——闪卡页先只露标题，揭开时用 `read` 取正文。算闪卡的笔记：有正文、不是主题卡、没被合并或取代。
+
+## 卡包
+
+闪卡页有卡包、子卡包、"做成闪卡"、AI 出的待收卡（[ui-redesign.md](ui-redesign.md)「闪卡规矩」），这里还没有数据设计，由 P12a 补；补之前不要在别处另写。
 
 ## 写回进度
 
