@@ -953,23 +953,37 @@ body.vj #chat .digest b{display:inline-block}
    界面字（区域名、标题）按屏上大小写（× --iz），线不随缩放变细；卡的形状、阴影、照片、便利贴和页签照常缩。
    卡上的字跟卡一起缩；区域名、线按屏上大小。切换点在 boardFarJ 上方的 FAR_BODY_Z / FAR_TITLE_Z。 */
 body.vj #world .fr{z-index:auto;background:color-mix(in srgb,var(--tray) 94%,var(--rv))}
-body.vj #world .fr .nm{top:auto;bottom:100%;left:4px;margin-bottom:6px;font:500 21px/1 var(--font);letter-spacing:.08em;color:var(--ink);gap:10px;flex-direction:row;align-items:center;z-index:3;left:-8px;padding:4px 10px;border-radius:10px;background:var(--page)}   /* 名字压到别的东西上时，靠一块桌面色的底保持可读 */
-body.vj #world .fr .nm i{flex:none;display:block;width:18px;height:9px;border-radius:3px;background:var(--rv)}
+body.vj #world .fr .nm{top:auto;bottom:100%;left:4px;margin-bottom:.3em;font:500 clamp(21px,calc(13px * var(--iz)),var(--fmax2))/1 var(--font);letter-spacing:.08em;color:var(--ink);gap:.48em;flex-direction:row;align-items:center;z-index:3;left:-.4em;padding:.2em .5em;border-radius:.48em;background:var(--page)}   /* 名字压到别的东西上时，靠一块桌面色的底保持可读 */
+body.vj #world .fr .nm i{flex:none;display:block;width:.86em;height:.43em;border-radius:.14em;background:var(--rv)}
 body.vj #world .fr .nm{max-width:calc(100% + 8px);box-sizing:border-box;overflow:hidden}
 body.vj #world .fr .nm b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:inherit;min-width:0}
 body.vj #world .fr .nm small{flex:none}
-body.vj #world .fr .nm small{font:400 15px/1 var(--font);color:var(--ink-3);letter-spacing:.04em}
+body.vj #world .fr .nm small{font:400 .71em/1 var(--font);color:var(--ink-3);letter-spacing:.04em}
 body.vj #world .ln{vector-effect:non-scaling-stroke;stroke-width:1.3;stroke:color-mix(in srgb,var(--ink) 34%,var(--page))}
 body.vj #world .dt{fill:color-mix(in srgb,var(--ink) 45%,var(--page));r:calc(3px * var(--iz))}
 body.vj .fr{transition:background-color .25s}
 body.vj .fr .nm b{font-weight:inherit}
 /* 卡上的字跟着卡一起缩（和近看同一个排版），不另排；只在字小到看不清时换成灰条：
-   lod1 = 近看原样缩小；lod2 = 标题照缩，正文和角注换成灰条；lod3 = 标题也换成灰条。 */
-body.vj .far:not(.lod1) .dk .row,body.vj .far:not(.lod1) .dk .cap,body.vj .far:not(.lod1) .dk .tg2,body.vj .far:not(.lod1) .dk .dd,body.vj .far:not(.lod1) .dk ul,body.vj .far:not(.lod1) .dk .more,body.vj .far:not(.lod1) .dk .num small{visibility:hidden}
-body.vj .far:not(.lod1) .dk .bd,body.vj .far:not(.lod1) .dk .q{flex:none;margin-top:8px;height:22px;font-size:0;color:transparent;--b:6px;--g:color-mix(in srgb,var(--ink) 11%,transparent);background:linear-gradient(var(--g),var(--g)) 0 0/86% var(--b) no-repeat,linear-gradient(var(--g),var(--g)) 0 14px/52% var(--b) no-repeat}
-body.vj .far:not(.lod1) .dk.sticky .bd{--ink:#2B2824}
-body.vj .far.lod3 .dk .tt,body.vj .far.lod3 .dk .ct,body.vj .far.lod3 .dk .num{color:transparent;width:62%;height:12px;font-size:0;border-radius:3px;background:color-mix(in srgb,var(--ink) 22%,transparent)}
-body.vj .far.lod3 .dk .tt>span{background:none}
+   远看分三档（主人：缩远了不能只剩装饰品，字太小就把标题放到卡中间）：
+   lod1 = 近看原样缩小（字跟卡一起缩）；
+   lod2 = 每张卡只剩一个居中的标题，按屏上最小字号放大、最大撑满卡（--tmax）；照片卡只留照片，文件夹卡留照片 + 名字；
+          放大到撑满卡都还不够屏上最小字号的卡，变成无字的色块（.tile，按卡算）；
+   lod3 = 区域名移到方框正中、只写"·"前那段、放大到方框宽（--fmax），里面的卡淡下去成色块。
+   区域名平时在托盘上方，跟白板一起缩；小到屏上 13px 以下就放大到 13px，最大到托盘宽（--fmax2）。卡标题同理（--floor / --tmax）。 */
+body.vj .dk .lbl{display:none}
+body.vj #world.far:not(.lod1) .dk .cd>:not(.lbl):not(.ph2){display:none !important}   /* 有几种卡的内层写了行内 display */
+body.vj #world.far:not(.lod1) .dk .cd{padding:0;overflow:hidden}
+body.vj #world.far:not(.lod1) .dk .ph2{margin:0;flex:1;border-radius:0}
+body.vj #world.far:not(.lod1) .dk.folder .ph2{flex:none;height:52%}
+body.vj #world.far.lod2 .dk .lbl{display:flex;flex:1;min-height:0;align-items:center;justify-content:center;padding:0 8%;text-align:center}
+body.vj #world.far.lod2 .dk .lbl span{font:500 clamp(19px,calc(var(--floor) * var(--iz)),var(--tmax))/1.25 var(--font);letter-spacing:.04em;color:var(--ink);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+body.vj #world.far.lod2 .dk.tile .lbl span{visibility:hidden}
+body.vj #world.far.lod3 .dk{opacity:.5}
+body.vj #world.far.lod3 .fr .nm{top:50%;left:50%;bottom:auto;transform:translate(-50%,-50%);margin:0;max-width:none;font-size:clamp(21px,calc(16px * var(--iz)),var(--fmax));padding:.2em .5em;border-radius:.4em;gap:.4em;background:color-mix(in srgb,var(--page) 82%,transparent)}
+body.vj #world.far.lod3 .fr .nm i{width:.8em;height:.4em;border-radius:.12em}
+body.vj #world.far.lod3 .fr .nm small{font-size:.65em}
+body.vj #world.far.lod3 .fr .nm .fc{display:none}
+body.vj #world .fr .nm{transition:font-size .2s}
 .tlabel{position:absolute;left:50%;transform:translateX(-50%);bottom:76px;display:flex;flex-direction:column;align-items:center;gap:6px;z-index:5}
 .tlabel small{font-size:11.5px;color:var(--ink-3);letter-spacing:.14em}
 .tlabel b{font-weight:400;font-size:12px;letter-spacing:.12em;color:#fff;background:var(--ink);padding:5px 14px;border-radius:999px;box-shadow:0 4px 10px -4px rgba(0,0,0,.45)}
@@ -1437,16 +1451,17 @@ function board(far, zArg) {
 }
 // j 远看：整块白板缩进窗口。看字的距离过了，就让区域名、照片、颜色来认路。
 // 三档细节按缩放切（不按窗口）。卡上的字跟卡一起缩，排版不变；区域名是界面字，按屏上大小画。
-//   lod1 近看原样缩小；lod2 标题照缩，正文变浅灰条；lod3 卡上不放字，只留形状、照片和颜色。
+//   lod1 近看原样缩小；lod2 每张卡只剩居中放大的标题（照片卡留照片）；lod3 区域名到方框正中放大，卡淡成色块。
 // 切换点由"屏上最小可读字号"推出来：正文 14px（--t-body）缩到 7px 以下换灰条，标题 19px（--t-title）缩到 6.5px 以下换灰条
-const FAR_BODY_Z = 7 / 14, FAR_TITLE_Z = 6.5 / 19;
+const FAR_BODY_Z = 7 / 14, FAR_TITLE_Z = .3;
+const FAR_FLOOR = 12;   // lod2 居中标题在屏上至少多大（px）；卡放不下这么大的字就成色块
 // 一个世界 + 一台镜头：卡只画一次，缩放 / 平移只改镜头（v3-flow.js 的无缝缩放用它）。
 // 近看和远看是同一张白板的不同缩放：低于 NEAR_Z 时界面换成远看的写法（区域名到托盘上方、线不随缩放变粗细、标题栏换成"首页"）。
 const NEAR_Z = .62;
 function worldJ(m) {
   addFarRegions();
   delete m.dataset.far;   // 重画后界面字要按新镜头重写一次
-  const frames = F.map((f) => `<div class="fr" style="left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px;--rv:var(${VIVID[MUTED[f.c]]});--rc:var(${MUTED[f.c]})"><div class="nm"><i></i><b>${f.name}</b><small>${f.n}</small></div></div>`).join('');
+  const frames = F.map((f) => `<div class="fr" style="left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px;--rv:var(${VIVID[MUTED[f.c]]});--rc:var(${MUTED[f.c]})"><div class="nm"><i></i><b><span>${f.name.split(' · ')[0]}</span><span class="fc">${f.name.includes(' · ') ? ' · ' + f.name.split(' · ')[1] : ''}</span></b><small>${f.n}</small></div></div>`).join('');
   const lines = [...L, ...farLinks()].map((p) => { const e = p[p.length - 1]; return `<path class="ln" d="${orth(p, 14)}"/><circle class="dt" cx="${p[0][0]}" cy="${p[0][1]}" r="3.6"/><circle class="dt" cx="${e[0]}" cy="${e[1]}" r="3.6"/>`; }).join('');
   const ink = `<svg id="ink" width="1700" height="1150"><path stroke-width="3.4" d="M456 566 C462 512 330 494 236 497 C120 500 46 516 46 560 C46 608 168 618 262 616 C366 614 462 604 458 570 C456 546 430 530 392 524"/></svg>`;
   m.innerHTML = `<div id="world">
@@ -1459,6 +1474,13 @@ function worldJ(m) {
   world.querySelectorAll(':scope > .dk').forEach((el, i) => {
     const n = N[i], c = n.c || F.find((f) => f.id === n.f)?.c || '--lav';
     el.dataset.i = i;
+    const t = n.tt || n.name || (n.k === 'quote' ? n.q.split('，')[0] : n.k === 'prog' ? '3,200' : '');
+    if (t && n.k !== 'photo') {   // 两行内放下：宽 ≈ 字数一半 × 字号，高 ≈ 两行
+      const h = n.k === 'dir' ? n.h * .48 : n.h, tmax = Math.min((n.w * .84) / Math.ceil(t.length / (t.length > 6 ? 2 : 1)), (h * .8) / (t.length > 6 ? 2.5 : 1.25));
+      el.querySelector('.cd').insertAdjacentHTML('beforeend', `<div class="lbl"><span>${t}</span></div>`);
+      el.style.setProperty('--tmax', `${tmax.toFixed(1)}px`);
+      el.dataset.tz = (FAR_FLOOR / tmax).toFixed(3);   // 低于这个缩放，标题撑满卡也不到最小字号
+    }
     el.style.setProperty('--rc', `var(${MUTED[c]})`);
     el.querySelectorAll('.tt').forEach((t) => (t.innerHTML = `<span>${t.innerHTML}</span>`));
     if (n.k === 'dir' || n.k === 'mini') { el.classList.add('folder'); el.style.setProperty('--rv', `var(${VIVID[MUTED[c]]})`); }
@@ -1467,6 +1489,12 @@ function worldJ(m) {
     if (n.f === FOCUS) el.classList.add('lift');
   });
   // 正文截在整行上（同 applyJ 的量法）；字跟卡一起缩，所以在 1 倍下量一次，任何缩放都对
+  world.querySelectorAll(':scope > .fr').forEach((el, i) => {
+    const f = F[i], len = f.name.split(' · ')[0].length + 2;   // 最远一档只写"·"前面那段
+    el.style.setProperty('--fmax', `${Math.min((f.w * .85) / len, f.h * .3).toFixed(1)}px`);
+    el.style.setProperty('--fmax2', `${Math.max(21, (f.w * .9) / (f.name.length + 2)).toFixed(1)}px`);   // 托盘上方的名字：读不清时放大到最小字号，最大到托盘宽
+  });
+  world.style.setProperty('--floor', FAR_FLOOR + 'px');
   world.querySelectorAll('.dk .bd').forEach((bd) => {
     if (bd.scrollHeight <= bd.clientHeight + 1) return;
     const lh = parseFloat(getComputedStyle(bd).lineHeight), k = Math.floor(bd.clientHeight / lh);
@@ -1483,6 +1511,7 @@ function camJ(m, z, ox, oy) {
   world.style.setProperty('--iz', (1 / z).toFixed(3));
   const lod = z >= FAR_BODY_Z ? 'lod1' : z >= FAR_TITLE_Z ? 'lod2' : 'lod3';
   world.className = far ? `far ${lod}` : '';
+  if (lod === 'lod2') world.querySelectorAll(':scope > .dk[data-tz]').forEach((el) => el.classList.toggle('tile', z < +el.dataset.tz));
   if (m.dataset.far !== String(far)) {
     m.dataset.far = far;
     m.querySelector('.topbar').innerHTML = (far ? '<div class="ptitle"><h2>首页</h2></div>' : `<div class="ptitle"><div class="crumbs"><span>首页</span>${ic('chev')}<span>读书</span>${ic('chev')}</div><h2>置身事内</h2></div>`) + '<div class="sp"></div><div class="zoom"></div>';

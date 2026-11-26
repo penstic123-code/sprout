@@ -38,6 +38,7 @@ states['j-inbox'] = 's=inbox&v=j';
 states['j-new'] = 's=new&v=j';
 states['j-far'] = 's=far&v=j';
 states['j-far-z40'] = 's=far&v=j&z=.4';
+states['j-far-z30'] = 's=far&v=j&z=.32';
 states['j-far-z20'] = 's=far&v=j&z=.2';
 const PORT = 8662;
 const DBG = 9300 + Math.floor(Math.random() * 600);
