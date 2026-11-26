@@ -62,6 +62,9 @@ pub enum Request {
     /// 页面要的一个只读命令（闪卡页的 decks、deck_cards）：结果原样回 Read（命令名、回答；失败是 Null）。
     /// 页面只经命令拿数据、自己解读回答（recall_page/data.rs），不在这里给每个只读命令各加一种请求。
     Read(&'static str, Value),
+    /// 页面要的一次写入（收集盒的 place、undo、batch）：命令名、参数，记成一次动作（Ctrl+Z 撤得掉）。
+    /// 同 Read：页面自己拼参数，不在这里给每个写命令各加一种请求。
+    Act(&'static str, Value),
     /// 个人页的数（只读）：`note_stats` 和 `usage_days` 两个命令的回答，回 Stats。
     Stats,
     /// 整理布局（力导向）：当前空间 space（None = 根空间）里、这块区域的卡按关系重新排，pinned 的不动。按此刻的快照算，带着它的版本号提交，
@@ -316,6 +319,7 @@ impl Worker {
             Request::SetLook(path, v) => return Reply::Look(self.ai.set_look(path, v)),
             Request::Search(q) => return Reply::Found(q.clone(), self.search(&q), self.search_chats(&q)),
             Request::Read(name, args) => return Reply::Read(name, self.run(name, args).unwrap_or_default()),
+            Request::Act(name, args) => _ = self.act(name, args),
             Request::Stats => {
                 let ask = |name| self.run(name, json!({})).unwrap_or(Value::Null);
                 return Reply::Stats { notes: ask("note_stats"), usage: ask("usage_days") };

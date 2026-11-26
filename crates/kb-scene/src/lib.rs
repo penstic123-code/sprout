@@ -5,6 +5,7 @@ pub mod anchor;
 pub mod basis;
 pub mod board;
 pub mod budget;
+pub mod card_columns;
 pub mod channel;
 pub mod components;
 pub mod content;

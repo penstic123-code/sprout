@@ -6,7 +6,7 @@
 //!   kb-app --close 5          5 秒后自动关
 //!   kb-app --fake --bench     不开窗口，按一段写好的使用过程量界面线程每帧的时间（P50 / P99 / 最大，门槛不过以 1 退出）
 //!   kb-app --theme <文件>     用户主题文件（默认是程序旁边的 theme.toml）
-//!   kb-app [--fake] --shots <组> <目录>  不开窗口，把一组场景画成 PNG（shots.rs 一张表；组：board / space / line / ink / chat / page / cards / me）
+//!   kb-app [--fake] --shots <组> <目录>  不开窗口，把一组场景画成 PNG（shots.rs 一张表；组：board / space / line / ink / chat / page / cards / inbox / me）
 
 mod board_page;
 mod canvas;
@@ -21,6 +21,8 @@ mod page_view;
 mod page_shots;
 mod page_text;
 mod page_typing;
+mod inbox_page;
+mod inbox_shots;
 mod recall_page;
 mod recall_shots;
 mod stage;

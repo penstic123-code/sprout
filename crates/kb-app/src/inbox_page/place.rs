@@ -1,0 +1,133 @@
+//! 收集盒页的摆放：唯一的函数 `places`，输入白板露出来的那块、主题和要摆几样东西，输出每一块的矩形（物理像素，没滚动时的位置）。
+//! 从上往下：顶行（名字、张数、时间 / 主题切换）→ 昨晚整理一行（展开时下面逐张一行）→ 柜子（浅槽：一排排抽屉面、细线、
+//! 拉开那格的头一行、卡列）。数全在主题 `[ui.inbox*]`；主人改布局只改这里（ui-layout-may-change：每页一个摆放函数）。
+
+use kb_scene::{
+    card_columns::{self, Spec},
+    draw::Rect,
+};
+use kb_theme::Theme;
+
+#[derive(Clone, Default)]
+pub struct Places {
+    /// 整页（铺桌面色，挡住下面的白板）和内容总高（滚动用）。
+    pub page: Rect,
+    pub content: f32,
+    /// 顶行：名字、张数、切换。
+    pub name: Rect,
+    pub count: Rect,
+    pub switch: Rect,
+    /// 昨晚整理：那一行、展开后整块（铺浅底）、清单的每一行。没有就是零矩形。
+    pub last: Rect,
+    pub last_block: Rect,
+    pub last_rows: Vec<Rect>,
+    /// 柜身、抽屉面（按抽屉顺序）、面下面那道细线的 y。
+    pub cab: Rect,
+    pub faces: Vec<Rect>,
+    pub sep: f32,
+    /// 拉开那格：头一行、右边"都照建议放好"、卡（按抽屉里的顺序）。
+    pub head: Rect,
+    pub all: Rect,
+    pub cards: Vec<Rect>,
+}
+
+impl Places {
+    /// 整页内容往上挪 dy（滚动）：除了整页本身，每一块都挪。
+    pub fn shift(&mut self, dy: f32) {
+        let mv = |r: &mut Rect| {
+            if *r != [0.0; 4] {
+                r[1] -= dy;
+                r[3] -= dy;
+            }
+        };
+        for r in [&mut self.name, &mut self.count, &mut self.switch, &mut self.last, &mut self.last_block, &mut self.cab, &mut self.head, &mut self.all] {
+            mv(r);
+        }
+        for r in self.last_rows.iter_mut().chain(self.faces.iter_mut()).chain(self.cards.iter_mut()) {
+            mv(r);
+        }
+        self.sep -= dy;
+    }
+}
+
+/// 要摆的东西有多少。
+pub struct Counts {
+    /// 名字、张数这两段字的宽（物理像素，调用方量好）。
+    pub name_w: f32,
+    pub count_w: f32,
+    /// 有没有昨晚整理那一行；展开时清单几行（收起是 0）。
+    pub last: bool,
+    pub last_rows: usize,
+    pub drawers: usize,
+}
+
+/// area：白板露出来的那块。heights：拉开那格的卡在给定列宽下各多高（卡高按列宽断行，所以列宽由这里定好再问）。
+pub fn places(theme: &Theme, area: Rect, d: f32, n: &Counts, heights: impl FnOnce(f32) -> Vec<f32>) -> Places {
+    let part = |p: &str| theme.ui_style(p, &[]);
+    let (page, switch, last, row, cab, face, drawer, all, cols) =
+        (part("inbox"), part("inbox_switch"), part("inbox_last"), part("inbox_last_row"), part("inbox_cab"), part("inbox_face"), part("inbox_drawer"), part("inbox_all"), part("inbox_cols"));
+    let m = page.padding * d;
+    let band = page.band * d;
+    // 内容一栏：最宽 size[0]，在露出来的那块里居中。
+    let w = (area[2] - area[0] - 2.0 * m).min(page.size[0] * d).max(0.0);
+    let x0 = (area[0] + area[2] - w) / 2.0;
+    let x1 = x0 + w;
+    let mut y = area[1] + m / 2.0;
+    let mut p = Places { page: area, ..Places::default() };
+    // 顶行：名字、张数、切换从左往右，都在这一行里竖着居中（字的高由画的人按这一格居中）。
+    let head = page.size[1] * d;
+    p.name = [x0, y, x0 + n.name_w, y + head];
+    let gap = switch.padding * d / 2.0;
+    p.count = [p.name[2] + gap, y, p.name[2] + gap + n.count_w, y + head];
+    let [sw, sh] = switch.size.map(|v| v * d);
+    let sx = p.count[2] + switch.padding * d;
+    p.switch = [sx, y + (head - sh) / 2.0, sx + sw, y + (head + sh) / 2.0];
+    y += head + band;
+    // 昨晚整理：一行，展开时下面逐张一行，整块铺浅底。
+    if n.last {
+        let lh = last.size[1] * d;
+        p.last = [x0, y, x1, y + lh];
+        let rh = row.size[1] * d;
+        p.last_rows = (0..n.last_rows).map(|i| [x0 + last.padding * d, y + lh + i as f32 * rh, x1 - last.padding * d, y + lh + (i + 1) as f32 * rh]).collect();
+        let bottom = y + lh + n.last_rows as f32 * rh + if n.last_rows > 0 { last.padding * d / 2.0 } else { 0.0 };
+        p.last_block = [x0, y, x1, bottom];
+        y = bottom + band;
+    }
+    // 柜子：浅槽里一排排抽屉面。一排最多放几格放几格，排数定了以后每排一样多（5 格排 3 + 2）。
+    let pad = cab.padding * d;
+    p.cab = [x0, y, x1, y];
+    let (ix0, ix1) = (x0 + pad, x1 - pad);
+    let iw = ix1 - ix0;
+    let mut y = y + pad;
+    if n.drawers > 0 {
+        let fg = face.padding * d;
+        let [fw, fh] = face.size.map(|v| v * d);
+        let most = (((iw + fg) / (fw + fg)).floor() as usize).clamp(1, n.drawers);
+        let rows = n.drawers.div_ceil(most);
+        let per = n.drawers.div_ceil(rows);
+        let cw = (iw - fg * (per - 1) as f32) / per as f32;
+        p.faces = (0..n.drawers)
+            .map(|i| {
+                let (c, r) = ((i % per) as f32, (i / per) as f32);
+                let (fx, fy) = (ix0 + c * (cw + fg), y + r * (fh + fg));
+                [fx, fy, fx + cw, fy + fh]
+            })
+            .collect();
+        y += rows as f32 * fh + (rows - 1) as f32 * fg + pad;
+        p.sep = y;
+        // 拉开那格：头一行（右边"都照建议放好"），下面卡列。
+        let hh = drawer.size[1] * d;
+        p.head = [ix0, y, ix1, y + hh];
+        let [aw, ah] = all.size.map(|v| v * d);
+        p.all = [ix1 - aw, y + (hh - ah) / 2.0, ix1, y + (hh + ah) / 2.0];
+        y += hh;
+        let spec = Spec { col: cols.size[0] * d, gap: cols.padding * d, row_gap: cols.band * d, max: cols.lift.max(1.0) as usize };
+        let (_, cw) = card_columns::fit(iw, spec);
+        let laid = card_columns::columns(ix0, y, iw, spec, &heights(cw));
+        p.cards = laid.rects;
+        y += laid.height;
+    }
+    p.cab[3] = y + pad;
+    p.content = p.cab[3] + m - area[1];
+    p
+}

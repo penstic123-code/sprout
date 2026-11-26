@@ -312,6 +312,8 @@ reveal  = { ms = 240, ease = "out_cubic" }
 camera  = { ms = 420, ease = "in_out_cubic" }
 # 编辑页在铺满和一半之间切换（长成整页、缩回卡片是下面的 [motion.page]）。
 page_half = { ms = 260, ease = "out_cubic" }
+# 收集盒：照建议放过去时卡朝右上飞走淡出（inbox_page/）。
+fly       = { ms = 340, ease = "out_cubic" }
 
 # 相机取景：飞进框时框占露出来的白板的 fit 倍（四周留白，不贴屏幕边）。
 [camera]
@@ -2016,6 +2018,185 @@ stroke  = { color = "$clear", width = 0 }
 # 卡包里那一行筛选片和排序：size = [片之间, 片那一行高]。
 [ui.recall_filter]
 size    = [8, 32]
+
+# 收集盒页（design/ui-redesign.md「收集盒规矩」，kb-app inbox_page/）：卡片目录柜。逻辑像素；摆放只在 inbox_page/place.rs。
+# 整页：size = [内容最宽, 顶行高]，padding = 离白板露出来那块的左右边，band = 块和块之间（顶行、昨晚整理、柜子）；
+# title = "收集盒"，minor = 张数。
+[ui.inbox]
+size    = [750, 56]
+padding = "$s32"
+band    = "$s14"
+fill    = "$desk"
+elev    = "flat"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_title_s", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+minor   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+# 时间 / 主题切换（kb-ui 分段）：size = 宽高，padding = 离张数。
+[ui.inbox_switch]
+size    = [120, 30]
+padding = "$s16"
+# 昨晚整理那一行：size[1] = 行高，padding = 左右内边距；展开后整块铺 fill（浅底）；title = 清单行的标题，minor = 时间、张数、区域名。
+[ui.inbox_last]
+size    = [0, 40]
+radius  = "$r_l"
+padding = "$s14"
+fill    = "$sink"
+elev    = "flat"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_body", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+minor   = { size = "$u_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+sep     = { color = "$hair", width = "$w_hair" }
+# 清单的一行：size[1] = 行高。
+[ui.inbox_last_row]
+size    = [0, 38]
+# 区域实色小签（昨晚整理）：size = 宽高，padding = 签和字的间距。
+[ui.inbox_tag]
+size    = [16, 6]
+radius  = "$r_pill"
+padding = "$s6"
+fill    = "@solid"
+# 撤回钮（清单行右边，Icon::Reset）。
+[ui.inbox_undo]
+size    = [28, 28]
+radius  = "$r_pill"
+padding = "$s6"
+fill    = "$clear"
+elev    = "flat"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+scale   = 1
+opacity = 1
+# 柜身：浅槽；padding = 内边距；sep = 抽屉面和拉开的那格之间的细线。
+[ui.inbox_cab]
+radius  = "$r_l"
+padding = "$s24"
+fill    = "$sink"
+elev    = "sink"
+stroke  = { color = "$clear", width = 0 }
+sep     = { color = "$hair", width = "$w_hair" }
+# 抽屉面：size = [最窄, 高]，padding = 面距，band = 标签槽离面边；title = 名字，body = 张数，minor = 日期；fill2 = 标签槽。
+[ui.inbox_face]
+size    = [150, 106]
+radius  = "$r_m"
+padding = "$s14"
+band    = "$s10"
+fill    = "$face"
+fill2   = "$sink"
+elev    = "card"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$u_body", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+body    = { size = "$u_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+minor   = { size = "$u_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+# 开着的那格：面抬起、影深一档。
+[ui.inbox_face_selected]
+elev    = "float"
+lift    = 3
+# 标签：插在槽里的小卡；size = [离槽左右, 高]，下面的指扣 = [ui.inbox_pull]。
+[ui.inbox_label]
+size    = [12, 52]
+radius  = "$r_s"
+fill    = "$face"
+elev    = "flat"
+stroke  = { color = "$hair", width = "$w_hair" }
+[ui.inbox_pull]
+size    = [40, 8]
+radius  = "$r_pill"
+fill    = "$sink"
+# 有今天新卡的那格：标签角上的黄点。
+[ui.inbox_dot]
+size    = [8, 8]
+radius  = "$r_pill"
+fill    = "$notice"
+# 抽屉里的头一行：size[1] = 行高，padding = 名字和后面小字的间距；title = 名字，minor = 日期 · 张数。
+[ui.inbox_drawer]
+size    = [0, 52]
+padding = "$s12"
+title   = { size = "$u_body", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+minor   = { size = "$u_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+# "都照建议放好"（胶囊钮，同 [ui.button]）。
+[ui.inbox_all]
+size    = [146, 34]
+radius  = "$r_pill"
+padding = "$s16"
+fill    = "$face"
+elev    = "ctl"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+scale   = 1
+opacity = 1
+# 卡列：size[0] = 列宽，padding = 列距，band = 卡距，lift = 最多几列（只是个数）。
+[ui.inbox_cols]
+size    = [340, 0]
+padding = "$s28"
+band    = "$s14"
+lift    = 3
+# 卡：和白板同一种纸，无描边；padding = 内边距，band = 角注行到正文；title = 标题（2 行），body = 正文（3 行）。
+[ui.inbox_card]
+radius  = "$r_card"
+padding = "$s20"
+band    = "$s12"
+fill    = "$face"
+elev    = "card"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_title_s", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_head", max_lines = 2 }
+body    = { size = "$t_body", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_text", max_lines = 3 }
+minor   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+[ui.inbox_card_hover]
+elev    = "float"
+[ui.inbox_card_sticky]
+fill    = "$sticky"
+# 角注行：size = [图标边长, 行高]，padding = 图标和字的间距；minor = 时间、去处名（12px ink3）。
+[ui.inbox_meta]
+size    = [14, 20]
+padding = "$s6"
+title   = { size = "$u_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+minor   = { size = "$u_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+# 去处色签：size = 空心签宽高，radius = 签的圆角，padding = 签和名字的间距；stroke = 区域色 @line 描边。
+[ui.inbox_dest]
+size    = [14, 8]
+radius  = "$r_ui"
+padding = "$s6"
+stroke  = { color = "@line", width = "$w_line" }
+# 语音：播放钮（墨色圆，fill2 = 三角）；padding = 钮和波形的间距，band = 三角的高。
+[ui.inbox_play]
+size    = [30, 30]
+radius  = "$r_pill"
+padding = "$s12"
+band    = 10
+fill    = "$ink"
+fill2   = "$face"
+# 波形：size = [每根宽, 最高]，padding = 根距，band = 几根，lift = 最矮一根占最高的比例。
+[ui.inbox_wave]
+size    = [2, 22]
+padding = "$s4"
+band    = 34
+lift    = 0.2
+radius  = "$r_pill"
+fill    = "$ink4"
+# 照片：卡顶出血的一块（真图片以后接，先是凹槽色）。
+[ui.inbox_photo]
+size    = [0, 190]
+fill    = "$sink"
+# 附件缩略：size = 宽高，padding = 缩略和文件名的间距。
+[ui.inbox_thumb]
+size    = [64, 48]
+radius  = "$r_s"
+padding = "$s12"
+fill    = "$sink"
+# 收集盒里的白板：卡顶出血的缩略（凹槽色）；minor = "n 张"。
+[ui.inbox_board]
+size    = [0, 120]
+fill    = "$sink"
+minor   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+# 照建议放过去时卡飞走：size = 飞到哪（相对原处，往右、往下为正），scale = 缩到多大；时长在 [motion] fly。
+[ui.inbox_fly]
+size    = [60, -40]
+scale   = 0.86
+# 看不见的点按块（卡、抽屉面、色签、昨晚整理那一行画在它上面）：同 [ui.recall_hit]。
+[ui.inbox_hit]
+fill    = "$clear"
+elev    = "ink"
+stroke  = { color = "$clear", width = 0 }
 
 # 个人页（design/ui-redesign.md「个人页规矩」，kb-app me_page.rs）：版面数在 [ui.me]，样子是下面的 me_* 部件。逻辑像素。
 [ui.me]
