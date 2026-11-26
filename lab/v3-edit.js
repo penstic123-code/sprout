@@ -1,13 +1,13 @@
 // j 白板编辑（?s=board&v=j）：选中、移动、改大小、换色换卡面、"⋯"里的其余操作、进出子白板。样式在 v3-edit.css。
 // 镜头和缩放归 v3-flow.js（window.flowJ）；卡和框照旧由 v3.html 的 worldJ 画，这里只改数据（F / N / L）和元素的位置样式。
 // 规矩：
-//   单击选中，Shift 单击加减选，Shift 拖空白处框选（普通拖空白处仍是平移）；双击或回车打开卡的纸，文件夹卡和区域则进去。
-//   选中一个：选中框 + 8 个手柄（照片锁比例只给 4 角）；拖卡移动，吸 8px 网格，碰到别的卡的边 / 中线就吸过去并画一条细线。
-//   浮条只放最常用的：选卡时七个区域色 + "跟框走" + "⋯"；选区域时七色 + 框样式 + "⋯"。
-//   卡的"⋯"：标题装饰（一行小样）、卡面五种、边框、字号，再是连线、复制、锁定、闪卡、删除；区域的"⋯"另一份（封面…）。右键同一份菜单。
-//   浮条和菜单里的选项，指着就先在卡上预览，点了才算；移开还原。
+//   单击选中，Shift 单击加减选，Shift 拖空白处框选（普通拖空白处仍是平移）。
+//   打开分三级：单击选中 → 双击或回车聚焦看（卡飞到中间放大、可直接改字）→ 聚焦看右上"展开"进沉浸编辑页；文件夹卡和区域双击进子白板。
+//   选中一个：选中框 + 手柄；拖卡移动，吸 8px 网格，碰到别的卡的边 / 中线就吸过去并画一条细线。
+//   浮条两级：一级几颗图标钮（颜色 / 卡面 / 边框 / 标题 / 字号 / 更多；区域是颜色 / 样式 / 封面 / 更多），点开在原地换成这一类的选项。
+//   选项指着就先在卡上预览，点了才算；右键菜单只放操作。
 //   进子白板：镜头先飞进这张卡 / 这块区域，再淡出旧白板、淡入里面的白板；左上路径点"首页"、Esc 或 Backspace 退回，动画反过来。
-// 截图：&sel=<卡名或区域 id> 选中，&more=1 展开"⋯"，&sub=hut 直接在小屋改造里面。
+// 截图：&sel=<卡名或区域 id> 选中，&bar=c 浮条展开某一类（&more=1 = 更多），&focus=<卡名> 聚焦看，&sub=hut 直接在小屋改造里面。
 addEventListener('pb-board', () => window.edJ || edInit(), { once: true });
 
 // 所有手感数字在这一处（搬进程序时进设置）
@@ -24,6 +24,10 @@ const ED = {
   FRAME_PAD: 24,      // 改框大小时框边离里面的卡至少多远
   DUP: 24,            // 复制件错开多少
   BAR_GAP: 12,        // 浮条离选中物
+  BAR_MS: 200,        // 浮条一级 ↔ 二级换宽度、淡入（ms）
+  FOCUS_W: 640,       // 聚焦看：卡放大到多宽（屏上 px，窗口窄时两边各留 24）
+  FOCUS_H: 0.8,       // 聚焦看：卡最高占白板高度的多少，再多正文在卡里滚
+  FOCUS_MS: 280,      // 聚焦看：卡从板上飞到中间 / 飞回去（ms）
   BAR_TOP: 64,        // 浮条不进顶上这一条（路径和缩放读数）；放不下就放到下面
   FLY: 320,           // 进子白板：镜头飞进去（ms）
   FADE: 260,          // 新旧白板交叉淡入淡出（ms）
@@ -36,6 +40,10 @@ const ED_SKINS = { n: ['plain', 'tint', 'sticky', 'stock', 'dark'], f: ['tray', 
 const ED_SKIN_NAME = { plain: '纯白', tint: '淡色底', sticky: '便利贴', stock: '卡纸', dark: '深色' };
 const ED_DECO = { none: '无', mark: '荧光笔', line: '下划线', tab: '页签' };
 const ED_BD = ['none', 'thin', 'thick'];
+const ED_BD_NAME = { none: '无', thin: '细线', thick: '粗线' };
+const ED_FSK_NAME = { tray: '浅槽', outline: '边线', none: '无' };
+// 浮条一级的几类（顺序就是钮的顺序）：卡 / 区域 / 卡和区域混选
+const ED_TABS = { n: ['c', 'sk', 'bd', 'deco', 'fs', 'more'], f: ['c', 'sk', 'cov', 'more'], mix: ['c', 'more'] };
 const ED_FS = ['s', 'm', 'l'];
 // 选项 → 数据里的哪一格（c 是卡自己的颜色，'' = 跟框走）
 const ED_KEY = { sk: 'skin', deco: 'deco', bd: 'bd', fs: 'fs' };
@@ -70,6 +78,7 @@ const ED_IC = {
   cov: '<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 15l4-4 4 4 3-3 5 5"/>',
   del: '<path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/>',
   none: '<circle cx="12" cy="12" r="7"/><path d="M7 17L17 7"/>',
+  open: '<path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/>',
   more: '<circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/>',
 };
 const edIc = (k) => `<svg viewBox="0 0 24 24">${ED_IC[k]}</svg>`;
@@ -79,7 +88,7 @@ function edInit() {
   const main = $('main'), fl = window.flowJ;
   const ui = Object.assign(document.createElement('div'), { className: 'ed-ui' });
   const path = Object.assign(document.createElement('div'), { className: 'ed-path' });
-  let sel = [], menu = null, g = null, linking = null, busy = false, pv = null;   // pv：正在预览的选项和预览前的数据
+  let sel = [], menu = null, g = null, linking = null, busy = false, pv = null, tab = null, fx = null;   // pv：正在预览的选项和预览前的数据；tab：浮条展开的那一类（null = 一级）；fx：聚焦看
   const stack = [], subs = new Map();   // stack：进去时把外面那层的数据和镜头存下；subs：每个入口一份里面的白板（改动留着）
   window.edJ = { sel: () => sel };
 
@@ -182,6 +191,7 @@ function edInit() {
   function draw() {
     if (!cam()) return;
     const z = cam().z, gp = ED.RING_GAP, one = sel.length === 1 ? sel[0] : null, quiet = g?.moved || busy;
+    if (fx) { ui.innerHTML = ''; return; }   // 聚焦看开着：板上的选中框、浮条都先收起
     // 选中框的圆角跟着卡（实验台会改 --r-card），再加上离边的距离，外圈才和卡边平行
     const css = getComputedStyle(document.body), rad = { n: parseFloat(css.getPropertyValue('--r-card')) || 16, f: parseFloat(css.getPropertyValue('--r-l')) || 20 };
     world().querySelectorAll(':scope > .ed-sel').forEach((el) => el.classList.remove('ed-sel'));
@@ -202,48 +212,75 @@ function edInit() {
     if (g?.kind === 'marq' && g.r) h += `<div class="ed-marq" style="left:${g.r.x}px;top:${g.r.y}px;width:${g.r.w}px;height:${g.r.h}px"></div>`;
     for (const d of g?.guides || []) { const a = scr(d); h += `<div class="ed-gd" style="left:${a.x}px;top:${a.y}px;width:${Math.max(1, a.w)}px;height:${Math.max(1, a.h)}px"></div>`; }
     if (linking?.p) { const r = scr(linking.o); h += `<svg class="ed-tmp"><path d="M${r.x + r.w / 2} ${r.y + r.h / 2} L${linking.p[0]} ${linking.p[1]}"/></svg>`; }
-    if (sel.length && !quiet && !linking && !menu?.xy) h += bar();
+    const old = ui.querySelector('.ed-bar'), ow = old?.offsetWidth, otab = old?.dataset.tab;
+    if (sel.length && !quiet && !linking && !menu) h += bar(!old);
     if (menu && sel.length && !quiet) h += `<div class="ed-menu">${menuHtml()}</div>`;
     ui.innerHTML = h;
     placeBar();
+    // 浮条换一级：宽度从旧的长到新的（浮条以中心定位，所以向两边长），里面的钮淡入
+    const nb = ui.querySelector('.ed-bar');
+    if (nb && old && otab !== nb.dataset.tab) {
+      nb.animate([{ width: `${ow}px` }, { width: `${nb.offsetWidth}px` }], { duration: ED.BAR_MS, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      nb.querySelector('.ed-in').animate([{ opacity: 0, transform: 'translateX(4px)' }, { opacity: 1, transform: 'none' }], { duration: ED.BAR_MS, easing: 'ease-out' });
+    }
   }
-  // 浮条：七色；全是卡时多一颗"跟框走"（空心圈，圈色 = 所在区域的色）；全是区域时多框样式三种
-  function bar() {
-    const allN = sel.every((s) => s.t === 'n'), allF = sel.every((s) => s.t === 'f'), o = sel[0].o;
-    const dots = ED_COLORS.map((c) => `<b class="ed-dot${o.c === c ? ' on' : ''}" data-c="${c}" style="--d:var(${c})"></b>`).join('');
-    const follow = allN ? `<b class="ed-dot ed-follow${o.c ? '' : ' on'}" data-c="" title="跟框走" style="--d:var(${F.find((f) => f.id === o.f)?.c || '--lav'})"></b>` : '';
-    const cur = o.ed?.skin || 'tray';
-    const skins = allF ? `<i class="ed-sep"></i>${ED_SKINS.f.map((k) => `<b class="ed-sk${k === cur ? ' on' : ''}" data-sk="${k}" style="--d:var(${o.c})"><i class="${k}"></i></b>`).join('')}` : '';
-    return `<div class="ed-bar">${dots}${follow}${skins}<i class="ed-sep"></i><b class="ed-more${menu ? ' on' : ''}" data-a="more">${edIc('more')}</b></div>`;
+  // 浮条两级：一级是几颗图标钮（每颗画出当前的值）；点一颗，浮条在原地换成这一类的选项，左边一个返回小箭头。
+  // 选了选项浮条不收（好接着试）；Esc、返回箭头、点别处回一级。卡 / 区域 / 混选各有自己那几类。
+  function bar(fresh) {
+    const allN = sel.every((s) => s.t === 'n'), allF = sel.every((s) => s.t === 'f'), o = sel[0].o, ed = o.ed || {};
+    const tabs = allN ? ED_TABS.n : allF ? ED_TABS.f : ED_TABS.mix;
+    if (!tabs.includes(tab)) tab = null;   // 换了选中物（卡 ↔ 区域），它没有这一类就回一级
+    const c = `var(${colorOf(o)})`, own = `style="--rv:${c};--rc:${c}"`, on = (v, cur) => (v === cur ? ' on' : '');
+    const skin = ed.skin || (allF ? 'tray' : 'plain'), deco = ed.deco || 'mark', bd = ed.bd || 'none', fs = ed.fs || 'm';
+    const t1 = {   // 一级：每类一颗钮，钮上就是当前的样子
+      c: `<i class="ed-cdot${o.c ? '' : ' follow'}" style="--d:${c}"></i>`,
+      sk: allF ? `<i class="ed-fsk ${skin}" style="--d:${c}"></i>` : `<i class="ed-swatch fc-${skin}" ${own}></i>`,
+      bd: `<i class="ed-bdi ${bd}"></i>`,
+      deco: `<span class="ed-smp dc-${deco}" ${own}><span class="tt"><span>标</span></span></span>`,
+      fs: `<span class="ed-fsi fs-${fs}">A</span>`,
+      cov: edIc('cov'),
+      more: edIc('more'),
+    };
+    const name = { c: '颜色', sk: allF ? '样式' : '卡面', bd: '边框', deco: '标题', fs: '字号', cov: '封面', more: '更多' };
+    let inner;
+    if (!tab) inner = tabs.map((k) => `<b class="ed-tab" data-tab="${k}" title="${name[k]}">${t1[k]}</b>`).join('');
+    else {
+      const act = (a, label, ic = a) => `<b class="ed-act" data-a="${a}">${edIc(ic)}<span>${label}</span></b>`;
+      const opts = {
+        c: () => ED_COLORS.map((k) => `<b class="ed-dot${on(k, o.c)}" data-c="${k}" style="--d:var(${k})"></b>`).join('') + (allN ? `<b class="ed-dot ed-follow${o.c ? '' : ' on'}" data-c="" title="跟框走" style="--d:var(${F.find((f) => f.id === o.f)?.c || '--lav'})"></b>` : ''),
+        sk: () => allF ? ED_SKINS.f.map((k) => `<b class="ed-pill${on(k, skin)}" data-sk="${k}"><i class="ed-fsk ${k}" style="--d:${c}"></i>${ED_FSK_NAME[k]}</b>`).join('')
+          : ED_SKINS.n.map((k) => `<b class="ed-pill fc-${k}${on(k, skin)}" data-sk="${k}" ${own}>${ED_SKIN_NAME[k]}</b>`).join(''),
+        bd: () => ED_BD.map((k) => `<b class="ed-sq${on(k, bd)}" data-bd="${k}" title="${ED_BD_NAME[k]}"><i class="ed-bdi ${k}"></i></b>`).join(''),
+        deco: () => Object.entries(ED_DECO).map(([k, nm]) => `<b class="ed-pill${on(k, deco)}" data-deco="${k}"><span class="ed-smp dc-${k}" ${own}><span class="tt"><span>${nm}</span></span></span></b>`).join(''),
+        fs: () => ED_FS.map((k) => `<b class="ed-sq${on(k, fs)}" data-fs="${k}"><span class="ed-fsi fs-${k}">A</span></b>`).join(''),
+        cov: () => {   // 封面只在最远一档看得见：自动 / 区域里的照片 / 线图 / 不要
+          const v = ed.cover ?? 'auto', cv = (k, html, x) => `<b class="ed-cv${v === x ? ' on' : ''}" data-cov="${k}">${html}</b>`;
+          return cv('auto', '自动', 'auto') + kids(o).filter((n) => n.k === 'photo').map((p) => cv(N.indexOf(p), photo(p.ph), p)).join('')
+            + cv('glyph', `<svg class="g" viewBox="0 0 24 24">${GLYPH[o.id] || ED_IC.cov}</svg>`, 'glyph') + cv('none', `<svg class="g" viewBox="0 0 24 24">${ED_IC.none}</svg>`, 'none');
+        },
+        more: () => (sel.length === 1 && sel[0].t === 'n' ? act('link', '连线') : '') + act('dup', '复制') + act('lock', ed.lock ? '解锁' : '锁定')
+          + (allN ? act('fc', ed.fc ? '取消闪卡' : '闪卡') : '') + `<i class="ed-sep"></i>` + act('del', '删除'),
+      };
+      inner = `<b class="ed-back" data-a="back" title="返回"><svg viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></svg></b><i class="ed-sep"></i>${opts[tab]()}`;
+    }
+    return `<div class="ed-bar${fresh ? ' pop' : ''}" data-tab="${tab || ''}"><div class="ed-in">${inner}</div></div>`;
   }
+  // 右键菜单：只放操作（样子都在浮条里），出在指针处
   function menuHtml() {
-    const allN = sel.every((s) => s.t === 'n'), one = sel.length === 1 ? sel[0] : null, o = sel[0].o, ed = o.ed || {};
+    const allN = sel.every((s) => s.t === 'n'), one = sel.length === 1 ? sel[0] : null, ed = sel[0].o.ed || {};
     const row = (a, label, ic = a) => `<div class="ed-row" data-a="${a}">${edIc(ic)}<span>${label}</span></div>`;
     let h = '';
-    if (allN) {   // 卡的样子：标题装饰（每种一行，用这张卡自己的标题当小样）、卡面五种小样、边框、字号
-      const c = `var(${colorOf(o)})`, t = (nameOf(o) || '标题').slice(0, 9), on = (k, v, d) => ((ed[k] || d) === v ? ' on' : '');
-      h += `<div class="ed-sec">标题</div>${Object.entries(ED_DECO).map(([k, nm]) => `<div class="ed-row ed-opt${on('deco', k, 'mark')}" data-deco="${k}"><span class="ed-smp" data-deco="${k}" style="--rv:${c};--rc:${c}"><span class="tt"><span>${t}</span></span></span><small>${nm}</small></div>`).join('')}`;
-      h += `<div class="ed-sec">卡面</div><div class="ed-faces">${ED_SKINS.n.map((k) => `<b class="ed-face${on('skin', k, 'plain')}" data-sk="${k}" style="--rv:${c};--rc:${c}"><i></i><small>${ED_SKIN_NAME[k]}</small></b>`).join('')}</div>`;
-      h += `<div class="ed-row ed-nohover"><span>边框</span><em>${ED_BD.map((k) => `<b data-bd="${k}" class="ed-bdo${on('bd', k, 'none')}"><i class="${k}"></i></b>`).join('')}</em></div>`;
-      h += `<div class="ed-row ed-nohover"><span>字号</span><em>${ED_FS.map((k) => `<b data-fs="${k}" class="${on('fs', k, 'm')}">A</b>`).join('')}</em></div><i class="ed-hr"></i>`;
-    }
-    if (one?.t === 'f') {   // 封面只在最远一档看得见：自动 / 区域里的照片 / 线图 / 不要
-      const v = ed.cover ?? 'auto', phs = kids(o).filter((n) => n.k === 'photo');
-      h += `<div class="ed-row ed-nohover">${edIc('cov')}<span>封面</span></div><div class="ed-covs">
-        <b class="ed-cv${v === 'auto' ? ' on' : ''}" data-cov="auto">自动</b>${phs.map((p) => `<b class="ed-cv${v === p ? ' on' : ''}" data-cov="${N.indexOf(p)}">${photo(p.ph)}</b>`).join('')}
-        <b class="ed-cv${v === 'glyph' ? ' on' : ''}" data-cov="glyph"><svg class="g" viewBox="0 0 24 24">${GLYPH[o.id] || ED_IC.cov}</svg></b><b class="ed-cv${v === 'none' ? ' on' : ''}" data-cov="none"><svg class="g" viewBox="0 0 24 24">${ED_IC.none}</svg></b></div>`;
-    }
-    if (menu?.xy && one && enterable(one)) h += row('go', '进入');
+    if (one && enterable(one)) h += row('go', '进入');
+    else if (one) h += row('focus', '打开', 'open');
     if (one?.t === 'n') h += row('link', '连线');
     h += row('dup', '复制') + row('lock', ed.lock ? '解锁' : '锁定');
     if (allN) h += row('fc', ed.fc ? '取消闪卡' : '做成闪卡');
     return h + `<i class="ed-hr"></i>` + row('del', '删除');
   }
-  // 浮条在选中物上方居中，顶上放不下就到下面；"⋯"菜单挂在浮条右端下面，右键菜单在指针处
+  // 浮条在选中物上方居中（left 是中心，CSS 往左挪半个自己），顶上放不下就到下面；右键菜单在指针处
   function placeBar() {
     const b = ui.querySelector('.ed-bar'), m = ui.querySelector('.ed-menu'), W = main.clientWidth, H = main.clientHeight;
     const clampX = (x, w) => Math.max(8, Math.min(W - w - 8, x));
-    let br = null;
     if (b) {
       // 区域的名字在托盘上方，算进选中物的外框，浮条不压住名字
       const mt = main.getBoundingClientRect().top;
@@ -251,15 +288,11 @@ function edInit() {
       const y0 = Math.min(...rs.map((r) => r.y)), y1 = Math.max(...rs.map((r) => r.y + r.h)), bw = b.offsetWidth, bh = b.offsetHeight;
       let top = y0 - ED.RING_GAP - ED.BAR_GAP - bh;
       if (top < ED.BAR_TOP) top = Math.min(H - bh - 8, y1 + ED.RING_GAP + ED.BAR_GAP);
-      b.style.left = `${clampX((x0 + x1) / 2 - bw / 2, bw)}px`;
+      b.style.left = `${clampX((x0 + x1) / 2 - bw / 2, bw) + bw / 2}px`;
       b.style.top = `${Math.max(ED.BAR_TOP, top)}px`;
-      br = { x: parseFloat(b.style.left), y: parseFloat(b.style.top), w: bw, h: bh };
     }
     if (m) {
-      const mw = m.offsetWidth, mh = m.offsetHeight;
-      let x, y;
-      if (menu.xy) [x, y] = menu.xy;
-      else if (br) { x = br.x + br.w - mw; y = br.y + br.h + 6; if (y + mh > H - 8) y = br.y - mh - 6; }
+      const mw = m.offsetWidth, mh = m.offsetHeight, [x, y] = menu.xy;
       m.style.left = `${clampX(x, mw)}px`;
       m.style.top = `${Math.max(8, Math.min(H - mh - 8, y))}px`;
     }
@@ -287,17 +320,19 @@ function edInit() {
     const objs = sel.map((s) => s.o), ed = (o) => (o.ed ||= {});
     if (a in ED_KEY || a === 'c') { pv = null; restyle(a, v); }   // 点下去：预览变成真的
     else if (a === 'cov') { ed(sel[0].o).cover = v; paint(sel[0]); }
-    else if (a === 'more') menu = menu ? null : 'bar';
+    else if (a === 'tab') tab = v;
+    else if (a === 'back') tab = null;
     else if (a === 'go') return enter(sel[0]);
-    else if (a === 'lock') { const on = !objs[0].ed?.lock; objs.forEach((o) => (ed(o).lock = on)); menu = null; }
-    else if (a === 'fc') { const on = !objs[0].ed?.fc; sel.forEach((s) => { ed(s.o).fc = on; paint(s); elOf(s)?.animate([{ transform: 'scale(1)' }, { transform: 'scale(.96)' }, { transform: 'scale(1)' }], 240); }); menu = null; }
-    else if (a === 'link') { linking = { o: objs[0] }; main.classList.add('ed-linking'); menu = null; }
+    else if (a === 'focus') { menu = null; return focus(sel[0]); }
+    else if (a === 'lock') { const on = !objs[0].ed?.lock; objs.forEach((o) => (ed(o).lock = on)); menu = null; tab = null; }
+    else if (a === 'fc') { const on = !objs[0].ed?.fc; sel.forEach((s) => { ed(s.o).fc = on; paint(s); elOf(s)?.animate([{ transform: 'scale(1)' }, { transform: 'scale(.96)' }, { transform: 'scale(1)' }], 240); }); menu = null; tab = null; }
+    else if (a === 'link') { linking = { o: objs[0] }; main.classList.add('ed-linking'); menu = null; tab = null; }
     else if (a === 'dup') {   // 复制：选中的卡和选中框里的卡一起错开放，框带上它的卡
       const out = [], map = new Map();
       for (const s of sel) if (s.t === 'f') { const f = { ...s.o, id: s.o.id + '+' + F.length, ed: { ...s.o.ed }, x: s.o.x + ED.DUP, y: s.o.y + ED.DUP }; F.push(f); map.set(s.o.id, f.id); out.push({ t: 'f', o: f }); }
       const cards = new Set([...sel.filter((s) => s.t === 'n').map((s) => s.o), ...sel.filter((s) => s.t === 'f').flatMap((s) => kids(s.o))]);
       for (const n of cards) { const c = { ...n, ed: { ...n.ed }, x: n.x + ED.DUP, y: n.y + ED.DUP, f: map.get(n.f) || n.f }; N.push(c); if (sel.some((s) => s.o === n)) out.push({ t: 'n', o: c }); }
-      sel = out; menu = null; return rerender();
+      sel = out; menu = null; tab = null; return rerender();
     }
     else if (a === 'del') {   // 删框只删框，里面的卡留在原处（原始材料不丢）；删卡连它的线一起删
       for (const o of objs) {
@@ -307,15 +342,16 @@ function edInit() {
         for (let i = FAR_LINKS.length; i--;) if (FAR_LINKS[i].includes(nameOf(o))) FAR_LINKS.splice(i, 1);
         N.splice(N.indexOf(o), 1);
       }
-      sel = []; menu = null; return rerender();
+      sel = []; menu = null; tab = null; return rerender();
     }
     draw();
   }
   ui.addEventListener('click', (e) => {
-    const b = e.target.closest(`${OPT},[data-cov],[data-a]`);
+    const b = e.target.closest(`${OPT},[data-cov],[data-tab],[data-a]`);
     if (!b) return;
     const d = b.dataset;
     if (b.matches(OPT)) act(...optOf(b));
+    else if (d.tab) act('tab', d.tab);
     else if (d.cov) act('cov', /^\d+$/.test(d.cov) ? N[d.cov] : d.cov);
     else act(d.a);
   });
@@ -349,7 +385,7 @@ function edInit() {
       if (hit && hit.t === 'n' && hit.o !== linking.o) { L.push(route(linking.o, hit.o)); drawLines(); }
       linking = null; main.classList.remove('ed-linking'); return draw();
     }
-    menu = null;
+    menu = null; tab = null;   // 点别处：浮条收回一级
     if (hit) {
       const i = sel.findIndex((s) => s.o === hit.o);
       if (e.shiftKey) { if (i < 0) sel.push(hit); else sel.splice(i, 1); return draw(); }
@@ -452,7 +488,7 @@ function edInit() {
   main.addEventListener('dblclick', (e) => {
     const hit = !busy && pick(e.target);
     if (!hit) return;
-    if (enterable(hit)) enter(hit); else fl.openSheet(false, hit.o);
+    if (enterable(hit)) enter(hit); else focus(hit);
   });
   main.addEventListener('contextmenu', (e) => {
     const hit = pick(e.target);
@@ -463,17 +499,79 @@ function edInit() {
     draw();
   });
   addEventListener('keydown', (e) => {
-    if (document.querySelector('.zen') || e.target.closest?.('[contenteditable],input,textarea') || busy) return;   // 纸开着时 Esc 归 v3-flow
+    // Esc 顺序：关纸（归 v3-flow）→ 关聚焦看 → 取消连线 → 关右键菜单 / 浮条回一级 → 清选中 → 退回上一层
+    if (document.querySelector('.zen:not(.out)') || busy) return;   // 正在退场的纸不算
+    if (fx) { if (e.key === 'Escape') unfocus(); return; }   // 聚焦看开着：正在打字也能 Esc 关；别的键归卡里的字
+    if (e.target.closest?.('[contenteditable],input,textarea')) return;
     unpreview();
     if (e.key === 'Escape') {
-      if (linking) { linking = null; main.classList.remove('ed-linking'); } else if (menu) menu = null; else if (sel.length) sel = []; else if (stack.length) return exit();
+      if (linking) { linking = null; main.classList.remove('ed-linking'); } else if (menu) menu = null; else if (tab) tab = null; else if (sel.length) sel = []; else if (stack.length) return exit();
       draw();
     } else if (e.key === 'Backspace' || e.key === 'Delete') {
       if (sel.length) act('del'); else if (e.key === 'Backspace' && stack.length) exit();
     } else if (e.key === 'Enter' && sel.length === 1) {
-      if (enterable(sel[0])) enter(sel[0]); else fl.openSheet(false, sel[0].o);
+      if (enterable(sel[0])) enter(sel[0]); else focus(sel[0]);
     }
-  });
+  }, true);   // 抢在 v3-flow 关纸之前看：按下时纸还开着，这一下只归纸（关了纸回到聚焦看）
+
+  /* ── 聚焦看：双击 / 回车打开卡的第二级（第一级是选中，第三级是沉浸编辑页） ── */
+  // 复制板上那张卡放进一层压暗的罩子里，从它在板上的位置飞到中间放大（FLIP，只动 transform）；标题、正文直接可改，改动随打随写回板上的卡。
+  // 右上角"展开"进沉浸编辑页（v3-flow 的纸），关掉纸回到这里；点罩子或 Esc 飞回板上原位。
+  function focus(s) {
+    const n = s.o, src = elOf(s);
+    if (fx || !src) return;
+    sel = [s]; menu = null; tab = null;
+    const wrap = Object.assign(document.createElement('div'), { className: 'ed-fwrap' }), card = src.cloneNode(true);
+    card.classList.remove('ed-sel', 'ed-lift', 'narrow');
+    card.removeAttribute('data-z');
+    card.removeAttribute('style');
+    for (const p of ['--rv', '--rc']) card.style.setProperty(p, src.style.getPropertyValue(p));
+    card.querySelectorAll('.bd').forEach((b) => { b.removeAttribute('style'); b.classList.remove('fade'); });   // 板上按小卡截过的正文放开
+    const edits = [['.tt>span', 'tt'], ['.bd', 'bd']].map(([q, k]) => [card.querySelector(q), k]).filter(([el, k]) => el && typeof n[k] === 'string');
+    for (const [el, k] of edits) {
+      el.contentEditable = 'plaintext-only';
+      el.addEventListener('input', () => {   // 写回数据和板上那张卡（重排正文，下次聚焦也是新的字）
+        n[k] = el.textContent;
+        const b = src.querySelector(k === 'tt' ? '.tt>span' : '.bd');
+        if (b) b.textContent = el.textContent;
+        refit(src, n);
+      });
+    }
+    wrap.append(card);
+    wrap.insertAdjacentHTML('beforeend', `<b class="ed-fopen" title="展开">${edIc('open')}</b>`);
+    const root = Object.assign(document.createElement('div'), { className: 'ed-fx' });
+    root.innerHTML = '<div class="ed-dim"></div>';
+    root.append(wrap);
+    main.append(root);
+    const W = main.clientWidth, H = main.clientHeight, w = Math.min(ED.FOCUS_W, W - 48);
+    Object.assign(wrap.style, { width: `${w}px` });
+    wrap.style.setProperty('--fh', `${H * ED.FOCUS_H}px`);   // 卡最高多少，CSS 里给 .cd
+    const h = wrap.offsetHeight, end = { x: (W - w) / 2, y: (H - h) / 2, w, h };
+    Object.assign(wrap.style, { left: `${end.x}px`, top: `${end.y}px` });
+    fx = { s, root, wrap, src, end };
+    draw();
+    src.style.opacity = 0;   // 板上那张"被拿起来了"
+    flyCard(fx, scr(n), end);
+    root.querySelector('.ed-dim').animate([{ opacity: 0 }, { opacity: 1 }], { duration: ED.FOCUS_MS, easing: 'ease-out' });
+    root.addEventListener('pointerdown', (e) => e.stopPropagation());   // 罩子上的按下不算白板的（不平移、不清选中）
+    root.addEventListener('wheel', (e) => e.stopPropagation());   // 罩子上滚轮不缩放后面的白板
+    root.querySelector('.ed-dim').addEventListener('click', unfocus);
+    root.querySelector('.ed-fopen').addEventListener('click', () => fl.openSheet(false, n));
+  }
+  // 从 a 飞到 b（都是白板里的屏上外框）；wrap 摆在终点 f.end，动画只给 transform
+  function flyCard(f, a, b, done) {
+    const e = f.end, t = (r) => `translate(${r.x - e.x}px,${r.y - e.y}px) scale(${r.w / e.w},${r.h / e.h})`;
+    const an = f.wrap.animate([{ transform: t(a) }, { transform: t(b) }], { duration: ED.FOCUS_MS, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' });
+    if (done) an.onfinish = done;
+  }
+  function unfocus() {
+    if (!fx) return;
+    const f = fx;
+    fx = null;
+    f.wrap.querySelectorAll('[contenteditable]').forEach((el) => el.blur());
+    f.root.querySelector('.ed-dim').animate([{ opacity: 1 }, { opacity: 0 }], { duration: ED.FOCUS_MS, easing: 'ease-in', fill: 'forwards' });
+    flyCard(f, f.end, scr(f.s.o), () => { f.src.style.opacity = ''; f.root.remove(); draw(); });
+  }
   addEventListener('pb-cam', draw);
 
   /* ── 子白板：进去、退回 ── */
@@ -572,7 +670,9 @@ function edInit() {
   if (want) {
     const f = F.find((f) => f.id === want), n = N.find((n) => nameOf(n) === want);
     sel = f ? [{ t: 'f', o: f }] : n ? [{ t: 'n', o: n }] : [];
-    if (Q.get('more')) menu = 'bar';
+    tab = Q.get('more') ? 'more' : Q.get('bar');   // &bar=c 等：浮条直接展开那一类
   }
   draw();
+  const fq = Q.get('focus'), fn = fq && N.find((n) => nameOf(n) === fq);
+  if (fn) focus({ t: 'n', o: fn });   // &focus=<卡名>：截图用，直接聚焦看
 }
