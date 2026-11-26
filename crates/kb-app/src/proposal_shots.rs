@@ -24,7 +24,7 @@ pub fn run(c: &Env) {
             let mut pts: Vec<[f32; 2]> = (1..20).flat_map(|i| (1..20).map(move |j| [w * i as f32 / 20.0, h * j as f32 / 20.0])).collect();
             pts.sort_by(|a, b| (a[0] - w / 2.0).hypot(a[1] - h / 2.0).total_cmp(&(b[0] - w / 2.0).hypot(b[1] - h / 2.0)));
             for p in pts {
-                let node = board.top(p).and_then(|inst| snap.instances.iter().find(|i| i.id == inst)).map(|i| i.node);
+                let node = board.index().top(p).and_then(|inst| snap.instances.iter().find(|i| i.id == inst)).map(|i| i.node);
                 if let Some(n) = node.filter(|n| !seen.contains(n)) {
                     seen.push(n);
                 }

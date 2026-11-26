@@ -82,7 +82,7 @@ impl NodeView<'_> {
         }
     }
 
-    /// 主体的几何和装饰（画和页脚"⋯"的命中框共用）。
+    /// 主体的几何和装饰。
     fn geometry(&self, s: &NodeStyle, k: f32) -> (Geo, Vec<&'static dyn skins::Decoration>) {
         let outer = self.rect();
         let mut b = Geo { w: outer[2] - outer[0], h: outer[3] - outer[1], k, pad: s.padding * k, band: (s.band * k).max(0.0), rect: outer, r: 0.0 };
@@ -94,19 +94,8 @@ impl NodeView<'_> {
         (b, decors)
     }
 
-    /// 页脚"⋯"的命中框（屏幕像素）：这张卡没画页脚或页脚里没有"⋯"时是 None。排法在 slots.rs 一份。
-    pub fn more_rect(&self) -> Option<Rect> {
-        let (s, k) = (self.style, self.unit() * self.style.scale);
-        let (b, decors) = self.geometry(s, k);
-        let inset = slots::inset(b.r);
-        let paper = [b.rect[0] + inset, b.rect[1] + inset, b.rect[2] - inset, b.rect[3] - inset];
-        let info = Info { content: self.content, doodles: &self.theme.doodle, kind: self.kind_name, sound: self.sound, wave: &self.theme.wave };
-        let claimed: Vec<Part> = decors.iter().flat_map(|d| d.claims(&b, s, &info).iter().copied()).collect();
-        slots::more_rect(s, self.skin, self.content, paper, &claimed, k)
-    }
-
-    /// 画出来。
-    pub fn paint(&self, out: &mut Vec<Prim>) {
+    /// 画出来；返回页脚"⋯"的命中框（屏幕像素，排法和画同一份，slots.rs）：没画页脚、页脚里没有"⋯"或正在编辑（文字归输入框，页脚不画）时是 None。
+    pub fn paint(&self, out: &mut Vec<Prim>) -> Option<Rect> {
         let k = self.unit() * self.style.scale;
         // 窄卡标题降一档（ui-redesign.md「白板编辑规矩」改大小）：卡宽按样式单位比，换的只是这一回画的字号。
         let mut narrow = *self.style;
@@ -138,7 +127,7 @@ impl NodeView<'_> {
         let corner = sheet::corner(s.corner, b.r, b.rect, self.theme.lod.corner * self.dpr);
         crate::marks::outline(&mut *p.out, b.rect, b.r, corner, &s.outline, self.content.locked, &self.theme.doodle, self.dpr, s.opacity);
         if self.editing {
-            return;
+            return None;
         }
         let inset = slots::inset(b.r);
         let mut area = [x0 + inset, y0 + inset, x1 - inset, y1 - inset];
@@ -148,7 +137,7 @@ impl NodeView<'_> {
         }
         let claimed: Vec<Part> = decors.iter().flat_map(|d| d.claims(&b, s, &info).iter().copied()).collect();
         let card = slots::Card { rect: b.rect, shape: [b.r, sheet::corner(s.corner, b.r, b.rect, self.theme.lod.corner * self.dpr)] };
-        slots::layout(&mut p, s, self.skin, self.content, paper, area, &claimed, &card);
+        slots::layout(&mut p, s, self.skin, self.content, paper, area, &claimed, &card)
     }
 }
 

@@ -666,7 +666,7 @@ impl Page for BoardPage {
             done = match editing.as_mut() {
                 Some(Editing::Card(e)) => matches!(edit::show(ctx, e, frame.edit.as_ref(), dpr), edit::Outcome::Done),
                 Some(Editing::Note(n)) => matches!(note_edit::show(ctx, n, &l.stage.board, theme, l.stage.view.zoom as f32, dpr), edit::Outcome::Done),
-                Some(Editing::Sheet(s)) => matches!(sheet_edit::show(ctx, s, if overlays.home.open { overlays.home.pills() } else { l.stage.board.pills() }, theme, dpr), edit::Outcome::Done),
+                Some(Editing::Sheet(s)) => matches!(sheet_edit::show(ctx, s, if overlays.home.open { overlays.home.pills() } else { &l.stage.board.hits().pills }, theme, dpr), edit::Outcome::Done),
                 None => false,
             };
             send_key = pane.fields(ctx, &fields, theme, dpr);

@@ -54,7 +54,7 @@ impl EdgeBar {
         let top = cursor.map(|p| ui.top(p));
         if top != Some(LINES) {
             let on_board = cursor.filter(|_| top == Some(Layer::BASE));
-            self.shown = on_board.filter(|p| board.top(*p).is_none()).and_then(|p| board.edge_at(p)).filter(|l| board.relation(l).status == RelationStatus::Suggested).map(|l| (EdgeKey::of(board.relation(l)), l.mid(), board.relation(l).reason().unwrap_or_default().to_string()));
+            self.shown = on_board.filter(|p| board.index().top(*p).is_none()).and_then(|p| board.hits().edges.near(p)).filter(|l| board.hits().edges.relation(l).status == RelationStatus::Suggested).map(|l| (EdgeKey::of(board.hits().edges.relation(l)), l.mid(), board.hits().edges.relation(l).reason().unwrap_or_default().to_string()));
         }
         let Some((_, m, reason)) = &self.shown else { return };
         let m = *m;

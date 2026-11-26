@@ -1,7 +1,7 @@
 //! 内容槽怎么画（design/visual.md 5.2a）：按皮肤的 slots 顺序从上往下排，放不下就截断——先少画几行，再丢掉后面的槽，不报错。
 //! 粗墨横线（rule）也是一个槽：排在哪两槽之间，卡就从哪里分成上下两块，位置是皮肤数据，不是装饰代码。
 //! 页脚（foot）钉在纸底一行（样张 j）：皮肤 foot 写排哪几样——卡是"出处 · 链接图标 + 数 …… ⋯"，照片是"名字 …… 日期"；
-//! 有内容的一样都没有就不占地方，"⋯"不单独出。没有分隔线。"⋯"的命中框 `more_rect`（node.rs 登记进白板，kb-app 点它开右键菜单）和画共用 `foot_places` 一份排法。
+//! 有内容的一样都没有就不占地方，"⋯"不单独出。没有分隔线。"⋯"的命中框由画页脚的那一回顺手给出（`layout` 返回，node.rs 交给白板登记，kb-app 点它开右键菜单）。
 //! 实验室（lab/archive/old-canvas/slots.js 等）停在上一版"线描手账"，不再和这里对齐；纸卡的样子以这里和主题为准。
 
 use kb_theme::{Align as SkinAlign, FootPart, HeadingStyle, NodeStyle, Part, Skin, TextStyle};
@@ -236,7 +236,7 @@ struct Place {
 }
 
 /// 页脚一行：钉在纸底、高 row，左右离纸边 inset；spring 之前的从左排，之后的从右排，相邻两样空 gap。
-/// 左边的字最后排，挤不下就截断（省略号），右边的图标和数不截。返回各样的位置和这一行的竖直中线。画和"⋯"的命中框共用。
+/// 左边的字最后排，挤不下就截断（省略号），右边的图标和数不截。返回各样的位置和这一行的竖直中线。
 fn foot_places(s: &NodeStyle, skin: &Skin, c: &Content, paper: Rect, k: f32) -> (Vec<Place>, f32) {
     let (f, ts) = (&s.foot, &s.tag);
     let (icon, gap) = (f.icon * k, f.gap * k);
@@ -272,23 +272,18 @@ fn foot_places(s: &NodeStyle, skin: &Skin, c: &Content, paper: Rect, k: f32) -> 
     (places, mid)
 }
 
-/// 画页脚一行。字和图标同一个颜色（tag）。
-fn foot(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, paper: Rect) {
+/// 画页脚一行。字和图标同一个颜色（tag）。返回"⋯"的命中框（屏幕像素）：图标左右各让半个 gap、占满页脚一行的高；没有"⋯"时是 None。
+fn foot(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, paper: Rect) -> Option<Rect> {
     let (places, mid) = foot_places(s, skin, c, paper, p.k);
+    let mut more = None;
     for pl in places {
         foot_item(p, s, c, pl.part, pl.x, mid, pl.room);
+        if pl.part == FootPart::More {
+            let (icon, half_gap, half_row) = (s.foot.icon * p.k, s.foot.gap * p.k / 2.0, s.foot.row * p.k / 2.0);
+            more = Some([pl.x - half_gap, mid - half_row, pl.x + icon + half_gap, mid + half_row]);
+        }
     }
-}
-
-/// 页脚"⋯"的命中框（屏幕像素）：图标左右各让半个 gap、占满页脚一行的高。没画页脚或页脚里没有"⋯"时是 None。
-pub fn more_rect(s: &NodeStyle, skin: &Skin, c: &Content, paper: Rect, claimed: &[Part], k: f32) -> Option<Rect> {
-    if !footed(s, skin, c, claimed) {
-        return None;
-    }
-    let (places, mid) = foot_places(s, skin, c, paper, k);
-    let x = places.iter().find(|p| p.part == FootPart::More)?.x;
-    let (icon, half_gap, half_row) = (s.foot.icon * k, s.foot.gap * k / 2.0, s.foot.row * k / 2.0);
-    Some([x - half_gap, mid - half_row, x + icon + half_gap, mid + half_row])
+    more
 }
 
 /// 页脚里的一样，左边在 x、竖直居中在 mid；字最多写到 x + room（量宽是估的，给它的是到边为止的地方，不是量出来的宽，免得自己被省略号截掉）。
@@ -321,9 +316,9 @@ pub fn gap(pad: f32) -> f32 {
 }
 
 /// 在 area（像素矩形）里按皮肤的 slots 顺序排内容。paper 是纸本身（页脚钉在它的底边上，装饰挪内容区时页脚不跟着挪）。
-/// claimed 是被装饰拿去自己画的槽。
+/// claimed 是被装饰拿去自己画的槽。返回页脚"⋯"的命中框（没画页脚或页脚里没有"⋯"时是 None）。
 #[allow(clippy::too_many_arguments)]
-pub fn layout(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, paper: Rect, area: Rect, claimed: &[Part], card: &Card) {
+pub fn layout(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, paper: Rect, area: Rect, claimed: &[Part], card: &Card) -> Option<Rect> {
     let al = if skin.align == SkinAlign::Center { Align::Center } else { Align::Start };
     let pad = s.padding * p.k;
     let gap = gap(pad);
@@ -333,10 +328,11 @@ pub fn layout(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, paper: R
     let pv = pad.min(((area[3] - area[1] - s.title.line(p.k)) / 2.0).max(0.0));
     let mut bottom = area[3] - pv;
     let footed = footed(s, skin, c, claimed);
+    let mut more = None;
     if footed {
         // 页脚按纸本身排（不随居中、不随装饰挪内容区），内容排到这一行的上沿为止。
         if !p.dry {
-            foot(p, s, skin, c, paper);
+            more = foot(p, s, skin, c, paper);
         }
         bottom = bottom.min(paper[3] - s.foot.row * p.k);
     }
@@ -345,6 +341,7 @@ pub fn layout(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, paper: R
     let free = area[3] - area[1] - col.stack(p, &names, area[1] + pv, bottom, true);
     let top = if al == Align::Center { area[1] + free / 2.0 } else { area[1] + pv.min(free / 2.0) };
     col.stack(p, &names, top, bottom, false);
+    more
 }
 
 /// 一栏内容槽：从 top 往下排到 bottom 为止。

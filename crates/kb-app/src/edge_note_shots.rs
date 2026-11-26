@@ -59,7 +59,7 @@ pub fn run(c: &Env) {
         let v = view(1.0);
         let mut stage = Shooter::stage(v);
         stage.draw(&noted, &theme, &plain(None), None, 0.0);
-        let mids: Vec<[f32; 2]> = stage.board.edge_lines().iter().filter(|l| stage.board.relation(l).status == RelationStatus::Suggested).map(|l| l.mid()).collect();
+        let mids: Vec<[f32; 2]> = stage.board.hits().edges.lines.iter().filter(|l| stage.board.hits().edges.relation(l).status == RelationStatus::Suggested).map(|l| l.mid()).collect();
         for (k, mid) in mids.into_iter().enumerate() {
             let mut list = stage.draw(&noted, &theme, &plain(Some(mid)), None, 0.0).list;
             let (input, dpr) = (Input::default(), size.2 as f32);
@@ -78,7 +78,7 @@ pub fn run(c: &Env) {
         let list = stage.draw(&noted, &theme, &plain(Some(c)), None, 0.0).list;
         s.save(&format!("{tag}-anchors"), &list, [size.0, size.1]);
         // 从右边的连接点拖出一条线，鼠标在右下方。
-        let Some(at) = stage.board.anchors().map(|a| anchor::points(a.rect)[1]) else { continue };
+        let Some(at) = stage.board.hits().anchors.as_ref().map(|a| anchor::points(a.rect)[1]) else { continue };
         let ui = kb_scene::Ui { link: Some(Link { start: at, to: [at[0] + 220.0 * size.2 as f32, at[1] + 140.0 * size.2 as f32] }), ..plain(None) };
         let list = stage.draw(&noted, &theme, &ui, None, 0.0).list;
         s.save(&format!("{tag}-drag"), &list, [size.0, size.1]);

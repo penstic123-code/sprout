@@ -92,30 +92,30 @@ impl BoardPage {
         // 关系白板里引用了卡的节点：点它就聚焦那张卡（卡在别的白板上也行，取它的第一个实例）。
         let pf = p.map(|v| v as f32);
         let board = &l.stage.board;
-        let from_pill = || board.pill_at(pf).and_then(|n| snap.instances.iter().find(|i| i.node == n)).map(|i| i.id);
+        let from_pill = || board.hits().pill_at(pf).and_then(|n| snap.instances.iter().find(|i| i.node == n)).map(|i| i.id);
         if self.spot.active() {
-            if let Some(inst) = board.top(pf).or_else(from_pill) {
+            if let Some(inst) = board.index().top(pf).or_else(from_pill) {
                 self.gesture.selected = [inst].into();
                 self.spot.enter(inst, snap, theme, h);
             }
             return;
         }
         // 组件里引用的卡（视图的行、关系白板的节点）：松手时没拖就聚焦它，拖了就按落点写属性（release）。
-        if !tree && board.top(pf).is_none()
-            && let Some((rect, node)) = board.pill_rect_at(pf)
+        if !tree && board.index().top(pf).is_none()
+            && let Some((rect, node)) = board.hits().pill_rect_at(pf)
         {
             self.gesture.press_row(node, rect, p);
             return;
         }
         // 组件里别的点按处（方框、是非格、✓ / ✗、翻页钮、表格的格子和＋）：和页面同一份（`Effect::of_hit`）。
-        if !tree && board.top(pf).is_none()
-            && let Some(e) = board.hit_at(pf).and_then(|h| Effect::of_hit(h, snap))
+        if !tree && board.index().top(pf).is_none()
+            && let Some(e) = board.hits().hit_at(pf).and_then(|h| Effect::of_hit(h, snap))
         {
             self.apply(cx, e);
             return;
         }
         // 页脚的"⋯"：点它开右键菜单（真控件，PX4 画的点）。
-        if !tree && let Some(inst) = board.more_at(pf) {
+        if !tree && let Some(inst) = board.hits().more_at(pf) {
             let [x, y] = board.index().rect(inst).map_or(pf, |r| [pf[0], r[3]]);
             self.open_menu(cx, inst, [x, y]);
             return;
@@ -138,7 +138,7 @@ impl BoardPage {
             Some(Action::Edit(inst)) if card && !tree => self.open_card(cx, inst),
             Some(Action::Bend(key, None)) if card && !tree => _ = cx.out.send(Request::Bend { from: key.from, to: key.to, ty: key.ty, at: None }),
             Some(Action::Note(line)) if card && !tree => {
-                let rel = l.stage.board.relation(&line);
+                let rel = l.stage.board.hits().edges.relation(&line);
                 self.editing = Some(Editing::Note(NoteEdit::new(EdgeKey::of(rel), rel.note.clone())));
             }
             _ => {}
@@ -191,11 +191,11 @@ impl BoardPage {
                 let ids = l.stage.board.drawn().map_or(ids.clone(), |c| crate::board_steps::lifted(&c.snap, &ids));
                 // 松在视图里的一张目标卡上：挂到它下面；松在收卡的视图上：写上视图要的属性。两种都是卡回原处（不挪位置）。
                 let nodes = || ids.iter().filter_map(|i| cx.snap.instance(*i)).map(|i| i.node).collect();
-                if let Some(to) = l.cursor.and_then(|p| l.stage.board.parent_at(p.map(|v| v as f32))) {
+                if let Some(to) = l.cursor.and_then(|p| l.stage.board.hits().parent_at(p.map(|v| v as f32))) {
                     cx.out.send(Request::Reparent { nodes: nodes(), to });
                     return;
                 }
-                if let Some(props) = l.cursor.and_then(|p| l.stage.board.drop_at(p.map(|v| v as f32))) {
+                if let Some(props) = l.cursor.and_then(|p| l.stage.board.hits().drop_at(p.map(|v| v as f32))) {
                     cx.out.send(Request::SetProps { nodes: nodes(), props });
                     return;
                 }
@@ -211,9 +211,9 @@ impl BoardPage {
             // 视图的行拖到另一张目标卡上：挂到它下面；拖到收卡的地方（别的列、四象限的别处）：写上那里要的属性；落在别处什么也不做。
             Some(Action::Row(node, Some(at))) => {
                 let at = at.map(|v| v as f32);
-                if let Some(to) = l.stage.board.parent_at(at).filter(|&to| to != node) {
+                if let Some(to) = l.stage.board.hits().parent_at(at).filter(|&to| to != node) {
                     cx.out.send(Request::Reparent { nodes: vec![node], to });
-                } else if let Some(props) = l.stage.board.drop_at(at) {
+                } else if let Some(props) = l.stage.board.hits().drop_at(at) {
                     cx.out.send(Request::SetProps { nodes: vec![node], props });
                 }
             }
@@ -231,7 +231,7 @@ impl BoardPage {
     /// 从 from 卡的连接点拖线、在 at 松手：松在同一个空间里的另一张卡上才连（跨空间的卡、框都不让连，松手没有任何动静）。
     fn link(&mut self, cx: &mut Cx, from: Id, at: [f64; 2]) {
         let Some(l) = cx.live.as_deref() else { return };
-        let Some(to) = l.stage.board.top(at.map(|v| v as f32)).filter(|t| *t != from) else { return };
+        let Some(to) = l.stage.board.index().top(at.map(|v| v as f32)).filter(|t| *t != from) else { return };
         let Some(sp) = l.stage.board.drawn().map(|c| &c.spaces) else { return };
         let (Some(&a), Some(&b)) = (sp.at.get(&from), sp.at.get(&to)) else { return };
         if sp.items[a].space == sp.items[b].space && sp.items[b].frame.is_none() {
@@ -266,6 +266,7 @@ impl BoardPage {
         let depth = |k: usize| sp.ancestors(k).try_fold(0usize, |n, x| (!ids.contains(&id(x))).then_some(n + 1));
         l.stage
             .board
+            .index()
             .within([p[0], p[1], p[0], p[1]])
             .into_iter()
             .filter_map(|f| sp.at.get(&f).copied().filter(|&k| sp.items[k].frame.is_some()))
@@ -332,7 +333,7 @@ impl BoardPage {
         let Some(p) = l.cursor else { return };
         let at = p.map(|v| v as f32);
         let board = &l.stage.board;
-        let Some(hit) = board.top(at).or_else(|| board.index().name_at(at)) else {
+        let Some(hit) = board.index().top(at).or_else(|| board.index().name_at(at)) else {
             self.menu.close();
             return;
         };
@@ -408,7 +409,7 @@ impl BoardPage {
     /// 保存批注：没改就不发；写空 = 清掉说明。线已经不在画出来的线里（被删了）就丢掉，不把它连回来。
     fn save_note(cx: &mut Cx, e: NoteEdit) {
         let Some(l) = cx.live.as_deref() else { return };
-        if !l.stage.board.edge_lines().iter().any(|x| e.key.is(l.stage.board.relation(x))) {
+        if !l.stage.board.hits().edges.lines.iter().any(|x| e.key.is(l.stage.board.hits().edges.relation(x))) {
             return;
         }
         if let Some(note) = e.changed() {

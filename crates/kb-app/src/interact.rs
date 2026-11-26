@@ -174,21 +174,21 @@ impl Interact {
             return None;
         }
         // 按在连接点上：开始拖线（不选中、不算点击）。
-        if let Some((from, at)) = board.anchor_at(pf) {
+        if let Some((from, at)) = board.hits().anchor_at(pf) {
             self.last_click = None;
             self.gesture = Gesture::Link { from, start: at.map(|v| v as f64), now: p };
             return None;
         }
         // 区域名压在卡上面（名字最后画）：点到名字就是区域。
         let name = board.index().name_at(pf);
-        let hit = name.or_else(|| board.top(pf));
+        let hit = name.or_else(|| board.index().top(pf));
         // 线的把手在卡外才算（线压在卡下面）。
-        let handle = board.handle_at(pf).filter(|_| hit.is_none() && board.lod() == Lod::Card);
+        let handle = board.hits().edges.handle_at(pf).filter(|_| hit.is_none() && board.lod() == Lod::Card);
         if self.last_click.take().is_some_and(|(t, q)| at - t <= DOUBLE_CLICK && dist(p, q) <= DOUBLE_SLOP) {
             self.gesture = Gesture::Idle;
             // 双击弯过的线的把手：回到自动走线。没弯过的线上双击照旧写批注。
             if let Some(line) = handle.filter(|l| l.bent) {
-                return Some(Action::Bend(EdgeKey::of(board.relation(line)), None));
+                return Some(Action::Bend(EdgeKey::of(board.hits().edges.relation(line)), None));
             }
             return Some(match hit {
                 Some(id) => {
@@ -196,7 +196,7 @@ impl Interact {
                     Action::Edit(id)
                 }
                 // 只有卡片级才有批注；建议线只走确认 / 拒绝，不写批注。
-                None => match board.edge_at(pf).filter(|l| board.lod() == Lod::Card && board.relation(l).status != RelationStatus::Suggested) {
+                None => match board.hits().edges.near(pf).filter(|l| board.lod() == Lod::Card && board.hits().edges.relation(l).status != RelationStatus::Suggested) {
                     Some(line) => Action::Note(line.clone()),
                     None => Action::Create(view.to_world(p)),
                 },
@@ -222,7 +222,7 @@ impl Interact {
                 if self.selected.len() == 1 {
                     self.others.extend(board.index().cards().filter(|(o, _)| *o != id).map(|(_, r)| world(view, r)));
                 }
-                let from = board.bounds(&self.selected).map(|r| world(view, r));
+                let from = board.index().bounds(&self.selected).map(|r| world(view, r));
                 let still = self.selected.iter().any(|&i| locked(i));
                 self.lift = None;
                 Gesture::Drag { start: p, now: p, id, collapse, moved: false, from, still }
@@ -231,7 +231,7 @@ impl Interact {
                 let line = handle.expect("刚判断过");
                 let world = |q: Point| view.to_world(q.map(f64::from));
                 let (through, at) = (world(line.through), view.to_world(p));
-                Gesture::Bend { key: EdgeKey::of(board.relation(line)), ends: line.ends.map(world), grab: [through[0] - at[0], through[1] - at[1]], start: p, now: p, moved: false }
+                Gesture::Bend { key: EdgeKey::of(board.hits().edges.relation(line)), ends: line.ends.map(world), grab: [through[0] - at[0], through[1] - at[1]], start: p, now: p, moved: false }
             }
             None if mods.shift => Gesture::Marquee { start: p, now: p, base: self.selected.clone() },
             None => Gesture::Pan { start: p, last: p, moved: false },

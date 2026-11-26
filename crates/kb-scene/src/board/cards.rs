@@ -1,0 +1,268 @@
+//! 框和卡这一遍：先画展开的框（框底 / 微缩的纸交叉淡入淡出、框的名字），再画挑出来的每一项，三条路：
+//! 收起的框（目录卡、叠纸、地图档的一叠）、远看的卡（中间档、地图档只剩纸和一样认路的东西，glance.rs）、
+//! 近看的卡（目标样式交给 kb-motion 过渡，node.rs）。画的同时记下每项画在哪（drawn.rs）和命中框。
+//! 跨帧留着样式过渡和几样缓存（样式、封面照、远看标题），主题、后台缓存或预览换了一起清。
+
+use std::{collections::HashMap, sync::Arc};
+
+use kb_domain::Id;
+use kb_motion::Motion;
+use kb_theme::{Lod, NodeStyle};
+
+use super::{Cx, Layers, drawn::Drawn};
+use crate::{
+    cover,
+    cull::Key,
+    draw::{Prim, Rect, centre, overlaps},
+    edge::End,
+    frame::{self, Pivot},
+    glance,
+    lod::Far,
+    looks::Looks,
+    node::NodeView,
+    painter::Painter,
+    space::Shown,
+    ui::EditBox,
+    walk::Pick,
+};
+
+#[derive(Default)]
+pub struct Cards {
+    motion: Motion<NodeStyle>,
+    /// 目标样式的缓存（looks.rs）；键 =（主题版本、后台缓存的 key）和预览的 `serial`（0 = 没有），变了才清。
+    looks: Looks,
+    key: Option<(u64, Key)>,
+    preview: u64,
+    /// 每个空间目录卡上的封面照（框里第一张图的 src，没有是 None）：画到这张目录卡时才找一次。
+    covers: HashMap<usize, Option<Arc<str>>>,
+    /// 中间档标题折好的行（glance.rs）。
+    titles: glance::Titles,
+}
+
+/// 这一遍报给白板的：命中框（实例、展开的区域的名字那一行）、正在编辑的卡的位置、该进去的框。
+pub struct Laid {
+    pub rects: Vec<(Id, Rect)>,
+    pub names: Vec<(Id, Rect)>,
+    pub edit: Option<EditBox>,
+    pub enter: Option<Id>,
+}
+
+impl Cards {
+    pub fn set_reduced_motion(&mut self, on: bool) {
+        self.motion.reduced = on;
+    }
+
+    /// 帧末丢掉走完的样式过渡；还有在走的返回 true。
+    pub fn sweep(&mut self) -> bool {
+        self.motion.sweep()
+    }
+
+    /// body：每个展开的框的框身摊开了几成（walk.rs `body`，和 `shown.opened()` 一一对应）。mores：卡页脚"⋯"的命中框，这里重填。
+    #[allow(clippy::too_many_arguments)]
+    pub fn paint(&mut self, cx: &Cx, cull: Key, shown: &Shown, body: &[f32], picks: &[Pick], drawn: &mut Drawn, layers: &mut Layers, mores: &mut Vec<(Id, Rect)>) -> Laid {
+        // 样式缓存只认这一份主题和这一份后台缓存（区域覆盖、树配色来自它）。框的样子也在里面。
+        let preview = cx.ui.preview.map_or(0, |p| p.serial);
+        if self.key != Some((cx.theme.version, cull)) || self.preview != preview {
+            self.looks.clear();
+            self.looks.preview = cx.ui.preview.map(|p| p.patches.clone()).unwrap_or_default();
+            self.covers.clear();
+            self.titles.clear();
+            self.key = Some((cx.theme.version, cull));
+            self.preview = preview;
+        }
+        let mut laid = Laid { rects: Vec::new(), names: Vec::new(), edit: None, enter: None };
+        self.opened(cx, shown, body, drawn, layers, &mut laid);
+        mores.clear();
+        let faded_k = cx.theme.state.get("faded").and_then(|s| s.opacity).unwrap_or(1.0);
+        for p in picks {
+            let item = &cx.sp.items[p.item];
+            let inst = &cx.snap.instances[item.inst];
+            let faded = cx.ui.focus.is_some_and(|f| !f.at.contains_key(&inst.id));
+            let fade = if faded { faded_k } else { 1.0 };
+            let at = if item.frame.is_some() {
+                self.closed(cx, p, fade, drawn, layers)
+            } else if cx.far != Far::Near {
+                self.far(cx, p, faded, fade, &mut layers.items)
+            } else {
+                self.near(cx, p, faded, layers, mores, &mut laid.edit)
+            };
+            let Some((rect, end)) = at else { continue };
+            if !faded {
+                laid.rects.push((inst.id, rect));
+            }
+            drawn.mark(p.item, end);
+        }
+        laid
+    }
+
+    /// 展开的框：框身、名字；当前空间里直接展开的框盖满视口、短边够大时报进入（再往里的框等进去以后成了第一层再说）。
+    fn opened(&mut self, cx: &Cx, shown: &Shown, body: &[f32], drawn: &mut Drawn, layers: &mut Layers, laid: &mut Laid) {
+        let (sp, snap, theme, screen) = (cx.sp, cx.snap, cx.theme, cx.screen);
+        let opened = shown.opened();
+        let no_title = |_: usize| "";
+        for (o, &q) in opened.iter().zip(body) {
+            let (c, xf) = (o.item, &o.xf);
+            let item = &sp.items[c];
+            let inst = &snap.instances[item.inst];
+            // 框的中心和大小在外面那一层：外层的比例（不含它自己的展开插值）。
+            let k = o.parent.map_or(1.0, |q| opened[q].xf.size);
+            let rect = cx.to_rect(xf.map(sp.spaces[o.space].origin), item.size.map(|v| v * k));
+            let p = xf.alpha;
+            let space = item.frame.expect("展开的是框");
+            let look = self.looks.frame(theme, cx.basis, inst);
+            let tint = sp.spaces[space].tint.as_deref();
+            let paper = &sp.papers[item.paper as usize];
+            let count = sp.spaces[space].children.len();
+            let mut pv = Pivot { rect, look, name: &snap.nodes[&item.node].title, tint, paper, entries: &[], count, title: &no_title, cover: None, small: false, unit: cx.unit_of(k), opacity: p * q, dpr: cx.dpr, seed: inst.id.seed() };
+            // 框身：摊开的框底和微缩的纸按 walk.rs 的进度交叉淡入淡出；名字两档在同一处，照总进度画一回。
+            // 微缩的纸就是目录卡那张纸：不跟着"露出里面"的进度淡（只按外层），目录卡和微缩之间纸一直在，只换纸上的东西；
+            // 两张半透明的纸叠着会透出底下的影子、发灰。
+            if q > 0.0 {
+                frame::open(&mut layers.bodies, &pv, theme);
+            }
+            if q < 1.0 {
+                pv.opacity = o.parent.map_or(1.0, |i| opened[i].xf.alpha) * (1.0 - q);
+                frame::peek(&mut layers.bodies, &pv, theme);
+            }
+            pv.opacity = p;
+            laid.names.push((inst.id, frame::tab(&mut layers.tabs, &pv, theme)));
+            laid.rects.push((inst.id, rect));
+            drawn.mark(c, End { at: centre(rect), rect, opacity: p });
+            let k = ((rect[2] - rect[0]) / screen[2]).min((rect[3] - rect[1]) / screen[3]);
+            if o.parent.is_none() && xf.alpha >= 1.0 && rect[0] <= 0.0 && rect[1] <= 0.0 && rect[2] >= screen[2] && rect[3] >= screen[3] && k >= theme.frame.enter {
+                laid.enter = Some(inst.id);
+            }
+        }
+    }
+
+    /// 收起的框：叠纸盖满框的位置。正在目录卡和微缩之间过渡的框，纸已经由展开的那一段画了（drawn 里有它）：
+    /// 这里只写目录，不再叠一张半透明的纸。
+    fn closed(&mut self, cx: &Cx, p: &Pick, fade: f32, drawn: &Drawn, layers: &mut Layers) -> Option<(Rect, End)> {
+        let (sp, snap, basis, theme) = (cx.sp, cx.snap, cx.basis, cx.theme);
+        let item = &sp.items[p.item];
+        let space = item.frame?;
+        let inst = &snap.instances[item.inst];
+        let rect = cx.to_rect(p.at, item.size.map(|v| v * p.k));
+        if !overlaps(rect, cx.screen, 0.0) {
+            return None;
+        }
+        let look = self.looks.frame(theme, basis, inst);
+        let children = &sp.spaces[space].children;
+        let cover = self.covers.entry(space).or_insert_with(|| children.iter().find_map(|&c| basis.contents.get(&sp.items[c].node)?.image_src.clone())).as_ref();
+        // 索引卡上的子项标题：frame.rs 只为写得下的那几行来取。
+        let title_of = |c: usize| snap.nodes[&sp.items[c].node].title.as_str();
+        let paper = &sp.papers[item.paper as usize];
+        let tint = sp.spaces[space].tint.as_deref();
+        let pv = Pivot { rect, look, name: &snap.nodes[&item.node].title, tint, paper, entries: children, count: children.len(), title: &title_of, cover, small: p.small, unit: cx.unit_of(p.k), opacity: p.alpha * fade, dpr: cx.dpr, seed: inst.id.seed() };
+        let out = if cx.hovered == Some(inst.id) { &mut layers.top } else { &mut layers.items };
+        if cx.far == Far::Map {
+            cover::stack(out, &pv, theme);
+        } else if drawn.get(p.item).is_some() {
+            frame::index_card(out, &pv, theme);
+        } else {
+            frame::closed(out, &pv, theme);
+        }
+        Some((rect, End { at: centre(rect), rect, opacity: p.alpha }))
+    }
+
+    /// 中间档、地图档（[lod] middle / map）不走皮肤：同一张纸，纸上只剩一样认路的东西（glance.rs）。
+    fn far(&mut self, cx: &Cx, p: &Pick, faded: bool, fade: f32, out: &mut Vec<Prim>) -> Option<(Rect, End)> {
+        let (sp, snap, basis, theme, dpr) = (cx.sp, cx.snap, cx.basis, cx.theme, cx.dpr);
+        let item = &sp.items[p.item];
+        let inst = &snap.instances[item.inst];
+        let paper = &sp.papers[item.paper as usize];
+        let rect = cx.to_rect(p.at, inst.size.unwrap_or(paper.size.map(|v| (v * paper.scale) as f64)).map(|v| v * p.k));
+        // 底色全透明就是没有纸（自由文字 bare，同 sheet::paint）：远看整个不画、不占命中。
+        if paper.fill.0[3] <= 0.0 || !overlaps(rect, cx.screen, 0.0) {
+            return None;
+        }
+        let end = End { at: centre(rect), rect, opacity: p.alpha };
+        // 短边屏上不到 [lod] flat（逻辑像素）：只剩一块平涂的直角面。影、棱、圆角（不到一像素）、字、图在这么小时分辨不出，
+        // 一屏几千张时却是开销的大头；这里不查节点、不查皮肤，一张卡一个填充，渲染器再把连着的同色直角填充并成一条路径（restyle-v3.md 2.11）。
+        if (rect[2] - rect[0]).min(rect[3] - rect[1]) < theme.lod.flat * dpr {
+            out.push(Prim::Fill { rect, radius: 0.0, corner: 1.0, color: paper.fill.alpha(p.alpha * fade) });
+            return Some((rect, end));
+        }
+        let node = &snap.nodes[&item.node];
+        let content = &basis.contents[&node.id];
+        // 皮肤写了 far_image 的（照片）远看只剩照片：只有带图的卡才去查皮肤（样式缓存里有），其余的不合并样式。
+        let image = content.image_src.as_ref().filter(|_| self.looks.get(theme, Lod::Label, basis, inst, node, [false, false, faded]).1.far_image);
+        // 没有标题的卡（引文）写正文第一行：中间档不留空白的纸（样张同）。
+        let title = (cx.far == Far::Middle).then(|| if content.title.is_empty() { content.body.lines().next().unwrap_or("") } else { content.title.as_str() });
+        let mut pen = Painter::new(out, theme, cx.unit_of(p.k), dpr, inst.id.seed(), p.alpha * fade, centre(rect));
+        glance::paint(&mut pen, rect, paper, image, title.map(|t| (inst.id, t)), &theme.lod, &mut self.titles);
+        Some((rect, end))
+    }
+
+    /// 近看的卡：目标样式（级别、类型、区域、状态合并出来的）交给 kb-motion 过渡后画；页脚的"⋯"画的时候一并给出命中框。
+    fn near(&mut self, cx: &Cx, p: &Pick, faded: bool, layers: &mut Layers, mores: &mut Vec<(Id, Rect)>, edit: &mut Option<EditBox>) -> Option<(Rect, End)> {
+        let (sp, snap, basis, theme, ui) = (cx.sp, cx.snap, cx.basis, cx.theme, cx.ui);
+        let item = &sp.items[p.item];
+        let inst = &snap.instances[item.inst];
+        // 屏外的先不查样式（按卡的尺寸留一圈边）。
+        let pad = sp.config.geometry.slot[0].max(sp.config.geometry.slot[1]);
+        let paper = sp.papers[item.paper as usize].size;
+        let half = [item.size[0].max(paper[0] as f64), item.size[1].max(paper[1] as f64)];
+        if !overlaps(cx.to_rect(p.at, [half[0] * p.k + 2.0 * pad, half[1] * p.k + 2.0 * pad]), cx.screen, 0.0) {
+            return None;
+        }
+        let node = &snap.nodes[&item.node];
+        let hover = cx.hovered == Some(inst.id);
+        let flags = [hover, ui.selected.contains(&inst.id), faded];
+        let card = (p.lvl == Lod::Label).then(|| self.looks.get(theme, Lod::Card, basis, inst, node, flags).0);
+        let (mut target, skin, _) = self.looks.get(theme, p.lvl, basis, inst, node, flags);
+        if let Some(card) = &card {
+            same_paper(&mut target, card);
+        }
+        // 实例写了尺寸（放进来的照片按比例、自由文字按字、四角缩放）就按它画，否则是皮肤的大小。
+        if let Some(z) = inst.size {
+            target.size = z.map(|v| v as f32);
+        }
+        // 正在改大小的那张按预览尺寸画（正文跟着重排），松手、快照回来前也是。
+        if let Some((_, z)) = ui.size.filter(|(id, _)| *id == inst.id) {
+            target.size = z.map(|v| v as f32);
+        }
+        let content = &basis.contents[&node.id];
+        let mut nv = NodeView {
+            style: &target,
+            skin,
+            center: cx.view.to_screen(p.at).map(|v| v as f32),
+            zoom: (cx.zoom * p.k) as f32,
+            dpr: cx.dpr,
+            content,
+            kind_name: theme.kind_name(&node.kind),
+            sound: ui.sound.of(content),
+            theme,
+            seed: inst.id.seed(),
+            editing: ui.editing == Some(inst.id),
+        };
+        // 按目标样式落在屏外的不过渡、不画（kb-motion 在 sweep 时丢掉它，回到画面直接是目标值）。
+        if !overlaps(nv.rect(), cx.screen, 0.0) {
+            return None;
+        }
+        let mut style = self.motion.drive(inst.id.seed(), target, theme.transition(cx.cause(inst.id)), cx.now);
+        style.opacity *= p.alpha;
+        nv.style = &style;
+        let rect = nv.rect();
+        if nv.editing {
+            *edit = Some(nv.edit_box());
+        }
+        // 悬停的、选中的卡画在最上层（按过的卡到最上层，ui-redesign.md「白板编辑规矩」移动）。聚焦看拿起来的那张不画（也就没有"⋯"），命中框照记。
+        if ui.hidden != Some(inst.id) {
+            let more = nv.paint(if hover || flags[1] { &mut layers.top } else { &mut layers.items });
+            if !faded {
+                mores.extend(more.map(|r| (inst.id, r)));
+            }
+        }
+        Some((rect, End { at: nv.center, rect, opacity: style.opacity }))
+    }
+}
+
+/// 标签级是同一张纸：纸本身（大小、比例、纸色、圆角、纸边、棱、两层影）取这张卡在卡片级、同样状态下的样子
+/// （悬停、选中时纸边和影子的变化也跟着），纸上的字按 [node.label]。换级时纸不变，只是字在变（kb-motion 过渡）。
+fn same_paper(t: &mut NodeStyle, card: &NodeStyle) {
+    (t.size, t.scale, t.radius, t.fill, t.fill_mode, t.edge, t.bevel, t.shadow, t.shadow2) =
+        (card.size, card.scale, card.radius, card.fill, card.fill_mode, card.edge, card.bevel, card.shadow, card.shadow2);
+    // 边框、闪卡露出的卡边、页签也是纸的一部分（[border.*] [heading.tab]）。
+    (t.stroke, t.peek, t.hl.tab, t.hl.tab_x, t.hl.color) = (card.stroke, card.peek, card.hl.tab, card.hl.tab_x, card.hl.color);
+}
