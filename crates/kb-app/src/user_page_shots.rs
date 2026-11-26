@@ -25,12 +25,15 @@ pub fn run(c: &Env) {
     let settings = crate::vault::default_settings();
     let mut snap = crate::fake::flat(60);
     crate::fake::with_views(&mut snap, [0.0, 0.0], today);
+    crate::fake::with_home(&mut snap, today);
     add_page(&mut snap, &settings.page, 0x9a9e_0001, "主页", "home", None);
     let plan = r#"{ "kind": "view", "at": [0, 0], "size": [12, 8], "data": { "title": "目标", "show": "table", "query": { "filter": [{ "key": "due", "op": "exists" }] }, "columns": ["due", "area"] } }"#;
     add_page(&mut snap, &settings.page, 0x9a9e_0002, "规划", "", Some(plan));
     snap.rev = 1;
     let snap = Arc::new(snap);
-    let feeds = crate::views::run(&snap, &settings, &day);
+    // 待确认的提议在库里的聊天消息里，快照里没有：照样张手写四条。
+    let waiting: Vec<_> = ["周六去旧书市 → 灵感", "雨后的梧桐 + 梧桐叶的颜色", "债务与风险 — 土地财政是发动机", "可供性与意图 → 课程"].into_iter().enumerate().map(|(i, label)| kb_domain::view::Pending { message: Id(7), index: i, label: label.into() }).collect();
+    let feeds = crate::views::run(&snap, &settings, &day, &waiting);
     let mut s = Shooter::new(&snap, c.dir);
     for size in SIZES {
         let tag = format!("{}x{}", size.0, size.1);

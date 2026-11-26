@@ -237,6 +237,7 @@ impl UserPages {
                 (false, _) => match dr.hit {
                     Some(Hit::Set(node, props)) => self.asks.push(Request::SetProps { nodes: vec![node], props }),
                     Some(Hit::Card(node)) => self.opened = Some(node),
+                    Some(Hit::Answer(message, index, accept)) => self.asks.push(Request::resolve((message, index), accept)),
                     _ => {}
                 },
                 _ => {}

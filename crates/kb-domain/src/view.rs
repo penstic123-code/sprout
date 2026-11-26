@@ -21,9 +21,15 @@ pub enum Show {
     Timeline,
     Calendar,
     Tree,
+    /// 圈着做的待办（时间、区域色签）：主页的"今天"。
+    Todo,
+    /// 待确认的提议，右边两颗圆钮：主页的"待确认"（配 `waiting` 来源）。
+    Proposals,
+    /// 名字 + 数 + 一根细条：主页的"学习进度"（配 `progress` 来源）。
+    Bars,
 }
 
-pub const SHOWS: [Show; 8] = [Show::List, Show::Table, Show::Board, Show::Gallery, Show::Matrix, Show::Timeline, Show::Calendar, Show::Tree];
+pub const SHOWS: [Show; 11] = [Show::List, Show::Table, Show::Board, Show::Gallery, Show::Matrix, Show::Timeline, Show::Calendar, Show::Tree, Show::Todo, Show::Proposals, Show::Bars];
 
 impl Show {
     /// 序列化名，也是命令参数的取值。
@@ -37,6 +43,9 @@ impl Show {
             Show::Timeline => "timeline",
             Show::Calendar => "calendar",
             Show::Tree => "tree",
+            Show::Todo => "todo",
+            Show::Proposals => "proposals",
+            Show::Bars => "bars",
         }
     }
 }
@@ -52,12 +61,35 @@ pub enum Span {
 
 pub const SPANS: [&str; 3] = ["month", "week", "day"];
 
-/// 行从哪来。现在只有卡；进度组件、待确认提议（design/views.md「另外两种来源」）由 VW8 加。
+/// 行从哪来（design/views.md「另外两种来源」）：卡、进度组件、待确认的整理提议。后两种不走查询，行的字段见各自的出行函数。
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Source {
     #[default]
     Cards,
+    Progress,
+    Waiting,
+}
+
+pub const SOURCES: [Source; 3] = [Source::Cards, Source::Progress, Source::Waiting];
+
+impl Source {
+    /// 序列化名，也是命令参数的取值。
+    pub fn key(self) -> &'static str {
+        match self {
+            Source::Cards => "cards",
+            Source::Progress => "progress",
+            Source::Waiting => "waiting",
+        }
+    }
+}
+
+/// 一条还没点的整理提议（`waiting` 来源的原料）：在哪条消息的第几块、给人看的一句话。库在命令线程那边，快照里没有，由 kb-app 递来。
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+pub struct Pending {
+    pub message: Id,
+    pub index: usize,
+    pub label: String,
 }
 
 /// 查什么：存好的名字（`view`，如 today）加上直接写的条件，规则同命令 `query`。
@@ -85,6 +117,9 @@ pub struct View {
     /// 表格显示哪些列；不写就是结果里出现的全部。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub columns: Vec<String>,
+    /// 排好序后只留前几行（主页"最近"）；不写就全留。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<usize>,
 }
 
 impl View {
@@ -109,6 +144,17 @@ pub struct Row {
     pub parent: Option<Id>,
     /// 这张卡本身是目标（有 `horizon`）时：哪一级、自己的颜色、下面做完了几张。
     pub level: Option<Level>,
+    /// 区域色签：卡在哪块白板上（待办、最近）；进度行只带颜色。
+    pub chip: Option<Chip>,
+    /// 待确认提议在消息里是第几块（只给 `waiting` 来源出；`id` 是那条消息）。
+    pub index: Option<usize>,
+}
+
+/// 区域色签：`title` 是白板名（可以空），`tint` 取色板（同 `Goal::tint`，"@src" "@soft" 按它取）。
+#[derive(Clone, PartialEq, Debug)]
+pub struct Chip {
+    pub title: String,
+    pub tint: Option<String>,
 }
 
 /// 目标的远近（属性 `horizon`）：长期收中期，中期收短期和待办。谁收谁只看包含关系，这里只说是哪一级。

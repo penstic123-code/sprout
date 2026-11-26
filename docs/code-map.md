@@ -18,7 +18,7 @@ AI 后端（chat-ai.md、extending.md）：模型接入注册表、会话循环�
 | `src/organize.rs` | 120 | 每日整理（chat-ai.md、design/organize.md）：没有界面的会话，同一个 provider、同一套工具，换一份系统提示。 |
 | `src/organize_agenda.rs` | 158 | 整理第二步的材料（design/organize.md：连接之后是去重、过时、主题）：代码挑候选，AI 只做判断。 |
 | `src/organize_due.rs` | 41 | 今天该不该整理：纯函数 + 上次整理的日期记在库里（`.kb/organize-last`，一个整数：从 1970-01-01 起的第几天）。 |
-| `src/organize_waiting.rs` | 32 | 整理留在"整理"会话里、还没点的提议（确认、拒绝都没做过）：白板的虚线框和聊天栏的按钮读的就是这一份。 |
+| `src/organize_waiting.rs` | 34 | 整理留在"整理"会话里、还没点的提议（确认、拒绝都没做过）：白板的虚线框和聊天栏的按钮读的就是这一份。 |
 | `src/pivot_map.rs` | 70 | 从快照搭多层枢纽（design/space.md 枢纽怎么来）：哪些卡参加、边怎么算亲近、哪些是旧枢纽，都在这里定， |
 | `src/provider.rs` | 71 | 模型接入的形状（extending.md `ModelProvider`）：一轮请求进，事件流出。 |
 | `src/providers/claude.rs` | 278 | Claude Messages API：reqwest 直接调，SSE 流式 + 工具调用，不用第三方 SDK。 |
@@ -45,7 +45,7 @@ Knowledge Engine 程序入口。
 | `src/bench.rs` | 413 | 离屏基准（`kb-app --fake --bench --nodes 10000`）：不开窗口，按一段写好的使用过程一帧一帧量界面线程。 |
 | `src/bend_shots.rs` | 76 | bend 包的离屏截图（`kb-app --bend-shots <目录>`，design/line-bend.md）：一条线弯之前（鼠标在中点出把手）、 |
 | `src/board_bar.rs` | 103 | 白板右上角的工具条（kb-ui 画）：树状图切换和聚焦按钮（现在只藏起来，B4b 的"⋯"菜单接手前代码和意图都留着）；聚焦时下面多一行：返回、层数、关系筛选。 |
-| `src/board_page.rs` | 662 | 白板页面：白板专属的状态（手势、编辑、拖动预览、工具条、面包屑、线按钮、提议、调色盘、手绘）和它的 `Page` 实现： |
+| `src/board_page.rs` | 663 | 白板页面：白板专属的状态（手势、编辑、拖动预览、工具条、面包屑、线按钮、提议、调色盘、手绘）和它的 `Page` 实现： |
 | `src/board_shots.rs` | 85 | 白板本体的离屏截图（`--shots board` 的 board、style 两个场景）：几个缩放级别 × 两种窗口、级别过渡的中间帧、悬停、选中拖动框选、 |
 | `src/board_status.rs` | 39 | 白板上的两行安静的字（kb-ui 画）：右上缩放百分比，左下这一层的张数。只读状态，不可点，不登记命中表（指针照样给白板）。 |
 | `src/books.rs` | 222 | 书页位图的来源（design/reading.md 第 1、7 节）：kb-render 的位图缓存遇到 `page:` 开头的 src 就交给这里， |
@@ -67,9 +67,9 @@ Knowledge Engine 程序入口。
 | `src/edge_bar.rs` | 62 | 建议关系线上的悬停按钮（kb-ui 画）：鼠标停在一条建议线上，线的中点出一块小底，里面确认、拒绝两个图标。 |
 | `src/edge_note_shots.rs` | 62 | P10 ⑥乙的离屏截图（`kb-app --edge-note-shots <目录>`）：悬停的卡出四个连接点、从连接点拖线（淡墨预览）、 |
 | `src/edit.rs` | 68 | 卡片上的编辑：egui 输入框盖在标题和正文的位置上，跟着平移缩放走。 |
-| `src/edit_shots.rs` | 75 | 白板编辑记号的离屏截图（`--shots edit`，ui-redesign.md「白板编辑规矩」）：选中一张（选中框 + 八个手柄）、 |
+| `src/edit_shots.rs` | 88 | 白板编辑记号的离屏截图（`--shots edit`，ui-redesign.md「白板编辑规矩」）：选中一张（选中框 + 八个手柄）、 |
 | `src/egui_layer.rs` | 117 | egui 只做文字输入（architecture.md 第 1 节第 2 条决定）：这里管 egui-winit 的状态（键盘、输入法）、 |
-| `src/fake.rs` | 360 | 假数据，只给性能测试用（`kb-app --fake`）：平时画的是知识库里的真实数据。默认 2000 个节点（`--nodes N` 改数量）分在六个区域（六种色板）。 |
+| `src/fake.rs` | 384 | 假数据，只给性能测试用（`kb-app --fake`）：平时画的是知识库里的真实数据。默认 2000 个节点（`--nodes N` 改数量）分在六个区域（六种色板）。 |
 | `src/focus.rs` | 34 | 视口一开始对准哪里：规则，不画东西。 |
 | `src/frame_look_shots.rs` | 79 | 框的样式和背景的离屏截图（`kb-app --frame-look-shots <目录>`，design/canvas-objects.md「框的样式和背景」）： |
 | `src/full_shots.rs` | 212 | 整窗截图（chat_shots.rs 调用，进 `--shots` 那一组，放 full/）：聊天栏、白板、右上角工具条、顶部面包屑画在同一张图里。 |
@@ -148,11 +148,11 @@ Knowledge Engine 程序入口。
 | `src/tree_view.rs` | 89 | 树状图（design/space.md 规则 5，roadmap P10 包 ⑤）：把当前空间的两层（空间里的子项，加框里的子项）临时排成从左往右的树， |
 | `src/ui_input.rs` | 59 | winit 的窗口事件 → kb-ui 的一帧输入。按下 / 松开 / 滚轮 / 按键在两帧之间累积，画一帧时取走。 |
 | `src/user_page/arrange.rs` | 51 | 页面上拖一块、拉角改大小的规则（design/views.md「排版」）：纯函数，只看页面坐标的矩形。 |
-| `src/user_page/mod.rs` | 444 | 自建页面（design/views.md「页面」，restyle-v3.md 第 5 节主人定）：主页就是第一张；盖住白板露出来的那块（同闪卡页，聊天面板留着）。 |
+| `src/user_page/mod.rs` | 445 | 自建页面（design/views.md「页面」，restyle-v3.md 第 5 节主人定）：主页就是第一张；盖住白板露出来的那块（同闪卡页，聊天面板留着）。 |
 | `src/user_page/place.rs` | 68 | 自建页面的摆放：唯一的函数 `places`，输入白板露出来的那块、主题、页面的格子设置、内容多高、滚到哪，输出页底、顶行、 |
-| `src/user_page_shots.rs` | 172 | 自建页面的离屏截图（`kb-app --fake --shots home <目录>`，design/views.md「页面」，对照样张 `?s=home&v=j`）： |
+| `src/user_page_shots.rs` | 175 | 自建页面的离屏截图（`kb-app --fake --shots home <目录>`，design/views.md「页面」，对照样张 `?s=home&v=j`）： |
 | `src/vault.rs` | 110 | 打开知识库：命令行给的文件夹，或默认的演示知识库；空的就写进演示笔记。 |
-| `src/views.rs` | 105 | 视图出数（design/views.md「性能」）：视图组件的查询在后台线程上跑（background.rs `Keyed`），界面每帧只取一张算好的表。 |
+| `src/views.rs` | 106 | 视图出数（design/views.md「性能」）：视图组件的查询在后台线程上跑（background.rs `Keyed`），界面每帧只取一张算好的表。 |
 | `src/views_shots.rs` | 86 | 视图组件的离屏截图（`kb-app --fake --shots board <目录>` 的 views 场景，design/views.md）：一块平铺的假白板， |
 | `src/wall.rs` | 82 | "功能 × 皮肤"矩阵的假数据：行 = 功能，列 = 皮肤，每格一张卡，实例覆盖换成这一列的皮肤。 |
 | `src/window.rs` | 306 | 窗口外壳：winit 回调和事件路由。窗口自己的事（建窗口、改大小、缩放比、修饰键、鼠标离开、关窗、主题变了重读、换快照）在这里做， |
@@ -276,10 +276,10 @@ Knowledge Engine 程序入口。
 | `src/commands/update_page.rs` | 111 | update_page：建、改名、删一张自建页面，往上加块、拿掉块（design/views.md「页面」）。 |
 | `src/commands/update_progress.rs` | 92 | update_progress：建一个进度组件，或更新它的状态和分子分母（roadmap P5 包 ②）。每次都带一条证据。 |
 | `src/commands/update_relation_board.rs` | 137 | update_relation_board：建一块关系白板组件，或在已有的上面加节点、加关系、删除、换布局（roadmap P6 包 ②）。 |
-| `src/commands/update_view.rs` | 106 | update_view：建一个视图组件，或改它查什么、怎么画（design/views.md）。视图只存"一条查询 × 一种画法"， |
+| `src/commands/update_view.rs` | 110 | update_view：建一个视图组件，或改它查什么、怎么画（design/views.md）。视图只存"一条查询 × 一种画法"， |
 | `src/commands/usage_days.rs` | 55 | usage_days：最近几天的模型用量（只读，个人页的 AI 卡，design/tokens.md 第 7 节）。 |
 | `src/flashcards.rs` | 103 | 卡包命令共用的小查找（design/recall.md「卡包」）：认卡包、认闪卡、改属性成一条 Change，以及读命令共用的"每张卡现在怎样"。 |
-| `src/goals.rs` | 89 | 目标层级的读法（design/views.md「目标层级」）：哪一级看属性 `horizon`，谁收谁只看包含关系。 |
+| `src/goals.rs` | 94 | 目标层级的读法（design/views.md「目标层级」）：哪一级看属性 `horizon`，谁收谁只看包含关系。 |
 | `src/ids.rs` | 21 | 新对象的 id：ULID，按时间有序。 |
 | `src/lib.rs` | 209 | 命令层（plan.md 4）：命令注册表、操作的组装与提交。只通过 `kb_domain::Store` 读写，不认识 kb-store。 |
 | `src/model_text.rs` | 345 | 工具结果的统一出口（design/tokens.md 第 3、4 节）：给模型看的文字只在这里排。AI（kb-ai）和 MCP（kb-mcp）共用，命令自己不管格式。 |
@@ -293,7 +293,7 @@ Knowledge Engine 程序入口。
 | `src/settings.rs` | 172 | 命令层设置：默认值在 `assets/commands/defaults.toml`，`[import]` 在取文字、导入共用的 `assets/import/defaults.toml`， |
 | `src/summary.rs` | 81 | 活跃白板概要：区域内卡片的 id、标题、状态，以及它们之间的关系，跟着当时的快照走。 |
 | `src/tool_schema.rs` | 35 | 工具定义：从命令注册表自动生成，AI（kb-ai）和 MCP（kb-mcp）共用这一个入口。 |
-| `src/view_rows.rs` | 90 | 视图出行（design/views.md）：视图的查询跑一遍，每张卡出一行。纯函数，只读快照；后台出数（kb-app views.rs）和概要都读它。 |
+| `src/view_rows.rs` | 135 | 视图出行（design/views.md）：视图的查询跑一遍，每张卡出一行。纯函数，只读快照；后台出数（kb-app views.rs）和概要都读它。 |
 
 ## kb-domain
 
@@ -322,7 +322,7 @@ Knowledge Engine 程序入口。
 | `src/media.rs` | 162 | 笔记里的媒体文件写在哪、是什么（design/canvas-objects.md「数据」）：Markdown 图片行的目标 ↔ 知识库里的相对路径， |
 | `src/node.rs` | 50 | 节点：一篇 Markdown 笔记在内存里的样子（plan.md 3.2）。 |
 | `src/note.rs` | 36 | 笔记：一个 Markdown 文件的完整内容（plan.md 3.2）。 |
-| `src/progress.rs` | 140 | 进度组件的数据和纯规则（roadmap P5 包 ②）：学习或任务的状态、可选的明确分母、每次更新的证据。 |
+| `src/progress.rs` | 150 | 进度组件的数据和纯规则（roadmap P5 包 ②）：学习或任务的状态、可选的明确分母、每次更新的证据。 |
 | `src/prop.rs` | 220 | 卡片属性的值和查询的写法（design/properties.md）。属性原文存在 `Note::props`，类型不存，读的时候按值的样子认； |
 | `src/recall.rs` | 130 | 闪卡复习的数据和记忆曲线（roadmap P12，design/recall.md）。 |
 | `src/region.rs` | 20 | 区域：全局空间里的一块，一块白板就是一个区域（design/data.md）。 |
@@ -337,7 +337,7 @@ Knowledge Engine 程序入口。
 | `src/stroke.rs` | 69 | 手绘笔迹（design/ink.md，design/data.md `stroke` 表）。点已经在 kb-scene 采样、平滑过，这里只存结果。 |
 | `src/title_link.rs` | 164 | 标题自动链接的匹配规则（design/chat-ai.md「标题自动链接」）：一段文字里出现已有卡片的标题 |
 | `src/usage.rs` | 36 | 模型用量（design/tokens.md 第 7 节）：每次请求结束记一行，用来量省 token 的效果。 |
-| `src/view.rs` | 188 | 视图组件的数据和纯规则（design/views.md）：一条查询 × 一种画法。存在 Component::data 里（kind = "view"）。 |
+| `src/view.rs` | 234 | 视图组件的数据和纯规则（design/views.md）：一条查询 × 一种画法。存在 Component::data 里（kind = "view"）。 |
 
 ## kb-graph
 
@@ -495,17 +495,20 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/budget.rs` | 29 | 连线预算（roadmap P6 包 ⑥）：屏幕上同时画的连线有上限（主题 [edge] budget）。 |
 | `src/card_columns.rs` | 48 | 卡列（瀑布流）的纯排法：给出左边、可用宽、列宽、列距、卡距、最多几列和每张卡的高，算出每张卡的矩形和总高。 |
 | `src/channel.rs` | 406 | 关系线、合并线在同一空间的兄弟之间怎么绕开别的纸（规则，不画；design/space.md 规则 4、design/recursive-expand.md 第 4 节）。 |
-| `src/components/mod.rs` | 79 | 组件注册表（design/extending.md）：加一种组件 = 新建 `components/<名>.rs` + 在 ALL 里加一行 + 主题加 `[component.<名>]`。 |
+| `src/components/mod.rs` | 81 | 组件注册表（design/extending.md）：加一种组件 = 新建 `components/<名>.rs` + 在 ALL 里加一行 + 主题加 `[component.<名>]`。 |
 | `src/components/progress.rs` | 66 | 进度组件怎么画（roadmap P5 包 ②）：一张小卡，标题一行；有明确分母时右上角写"2 / 5"、下面一条进度条， |
 | `src/components/relation_board.rs` | 221 | 关系白板组件怎么画（roadmap P6 包 ②）：一组节点（胶囊，复用卡片皮肤 pill）和带类型的连线， |
+| `src/components/view/bars.rs` | 84 | 进度条画法（ui-redesign.md「主页规矩」进度；主页的"学习进度"，配 `progress` 来源）：一行 = 区域色签 + 名字，数在右，下面一根细条。 |
 | `src/components/view/board.rs` | 158 | 看板画法（design/views.md）：按查询的 `group` 那个属性分列，列的先后 = 值在结果里第一次出现的先后； |
-| `src/components/view/card.rs` | 141 | 视图里的小卡（看板一列里的卡、四象限的卡、目标树的一个节点；ui-redesign.md「日程规矩」短期卡）：白面 + 目标色细条 + 标题， |
-| `src/components/view/gallery.rs` | 88 | 画廊画法（design/views.md、ui-redesign.md「主页规矩」最近）：按查询的排序一格一张小卡，从左到右、从上到下。 |
+| `src/components/view/card.rs` | 146 | 视图里的小卡（看板一列里的卡、四象限的卡、目标树的一个节点；ui-redesign.md「日程规矩」短期卡）：白面 + 目标色细条 + 标题， |
+| `src/components/view/gallery.rs` | 102 | 画廊画法（design/views.md、ui-redesign.md「主页规矩」最近）：按查询的排序一格一张小卡，从左到右、从上到下。 |
 | `src/components/view/list.rs` | 98 | 列表画法（design/views.md）：按查询的排序一行一张卡。左边一个方框（勾 → done），标题，右边截止日期。 |
 | `src/components/view/matrix.rs` | 191 | 四象限画法（design/views.md、ui-redesign.md「日程规矩」坐标面）：一块浅槽，两根轴在中间相交——横轴紧急（左不急 → 右急）， |
-| `src/components/view/mod.rs` | 125 | 视图组件（design/views.md）：一条查询 × 一种画法。这里是骨架：一张纸、标题一行、按 `show` 分派给画法。 |
-| `src/components/view/parts.rs` | 75 | 画法共用的小块：一行多高、放得下几行、方框、格子里的字。只有版面和几何，颜色字号都取视图的样式。 |
+| `src/components/view/mod.rs` | 137 | 视图组件（design/views.md）：一条查询 × 一种画法。这里是骨架：一张纸、标题一行、按 `show` 分派给画法。 |
+| `src/components/view/parts.rs` | 88 | 画法共用的小块：一行多高、放得下几行、方框、格子里的字。只有版面和几何，颜色字号都取视图的样式。 |
+| `src/components/view/proposals.rs` | 81 | 待确认画法（ui-redesign.md「主页规矩」提议；主页的"待确认"，配 `waiting` 来源）：一行 = 提议那句话 + 右边两颗圆钮（确认、不要）。 |
 | `src/components/view/table.rs` | 123 | 表格画法（design/views.md）：一行一张卡，第一列标题，其余列是属性（视图的 `columns`，不写就是行里出现过的全部）。 |
+| `src/components/view/todo.rs` | 113 | 待办画法（ui-redesign.md「主页规矩」待办；主页的"今天"）：一行 = 圈 + 标题 + 时间 + 区域色签。 |
 | `src/components/view/tree.rs` | 107 | 目标树画法（design/views.md「目标层级」）：行由出数沿包含关系展开好（`Row::parent`，先根后子），这里只摆和画。 |
 | `src/content.rs` | 180 | 一个节点能拿出来的内容槽（design/visual.md 5.2a）：标题、副标题、正文、清单、图片、来源、公式、数量。 |
 | `src/cover.rs` | 103 | 地图档的一叠（ui-redesign.md「远看规矩」细节档，restyle-v3.md 2.8；样子在主题 [frame.cover]）： |
@@ -560,7 +563,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/space.rs` | 436 | 嵌套空间（design/space-build.md、design/recursive-expand.md）：快照 → 每个空间的子项、局部 R 树、框的几何、合并连线和纸形。 |
 | `src/tree.rs` | 61 | 层级和分支（design/space.md 规则 7）：按实例的空间父级（`instance.parent`）算，不看包含关系—— |
 | `src/tree_lines.rs` | 29 | 树状图的父子线（design/space.md 规则 5）：从父卡右边的连接点出发，拐弯接到子卡左边，干净的细墨线（不抖、没有箭头）。 |
-| `src/ui.rs` | 111 | 界面传给白板的临时状态（选中、拖动中的偏移、框选框、正在编辑谁），以及白板回给界面的编辑框位置。 |
+| `src/ui.rs` | 113 | 界面传给白板的临时状态（选中、拖动中的偏移、框选框、正在编辑谁），以及白板回给界面的编辑框位置。 |
 | `src/viewport.rs` | 49 | 视口：平移 + 缩放。世界单位 = 100% 缩放下的逻辑像素；屏幕是物理像素。 |
 | `src/walk.rs` | 210 | 这一帧画什么（design/recursive-expand.md 第 1 节）：从当前空间出发一次遍历，框在屏幕上够大就摊开、一层层往里， |
 

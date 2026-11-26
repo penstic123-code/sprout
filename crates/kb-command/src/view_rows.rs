@@ -2,21 +2,51 @@
 //! 行里先放规范字段（用户把 due 叫成 deadline，行里仍是 due），再放列，所以画法不用管用户起的名字。
 
 use kb_domain::prop::{key_ok, value, Op, Query};
-use kb_domain::view::{Feed, Row, Show, View};
-use kb_domain::Snapshot;
+use std::collections::HashMap;
 
-use crate::{goals::Goals, query, Settings};
+use kb_domain::progress::{self, Progress};
+use kb_domain::view::{Chip, Feed, Pending, Row, Show, Source, View};
+use kb_domain::{Id, Snapshot};
 
-/// `today` 同 `query::run`：调用方给，规则里不读时钟。
-pub fn rows(snap: &Snapshot, view: &View, settings: &Settings, today: &str) -> Result<Vec<Row>, String> {
-    let q = query::resolve(settings, view.query.view.as_deref(), view.query.query.clone())?;
-    rows_of(snap, view, settings, &q, today)
+use crate::{goals::{pick, Goals}, query, Settings};
+
+/// `today` 同 `query::run`：调用方给，规则里不读时钟。`waiting` 是还没点的整理提议（库在命令线程那边，快照里没有，调用方递来），只有 `waiting` 来源读它。
+pub fn rows(snap: &Snapshot, view: &View, settings: &Settings, today: &str, waiting: &[Pending]) -> Result<Vec<Row>, String> {
+    match view.source {
+        Source::Cards => {
+            let q = query::resolve(settings, view.query.view.as_deref(), view.query.query.clone())?;
+            rows_of(snap, view, settings, &q, today)
+        }
+        Source::Progress => Ok(progress_rows(snap, view, settings)),
+        Source::Waiting => Ok(limit(waiting.iter().map(|w| Row { id: w.message, title: w.label.clone(), index: Some(w.index), ..Row::default() }).collect(), view)),
+    }
+}
+
+fn limit(mut rows: Vec<Row>, view: &View) -> Vec<Row> {
+    rows.truncate(view.limit.unwrap_or(usize::MAX));
+    rows
+}
+
+/// 所有进度组件，按标题排；颜色按组件 id 取（同目标色）。
+fn progress_rows(snap: &Snapshot, view: &View, settings: &Settings) -> Vec<Row> {
+    let mut rows: Vec<Row> = snap
+        .components
+        .values()
+        .filter(|c| c.kind == progress::KIND)
+        .filter_map(|c| {
+            let mut row = serde_json::from_str::<Progress>(&c.data).ok()?.row(c.id);
+            row.chip = Some(Chip { title: String::new(), tint: pick(&settings.view.goal_colors, c.id) });
+            Some(row)
+        })
+        .collect();
+    rows.sort_by(|a, b| a.title.cmp(&b.title).then(a.id.cmp(&b.id)));
+    limit(rows, view)
 }
 
 /// 后台出数的一整份：行、表格的列、字段名对照、拖进来要写的属性。
-pub fn feed(snap: &Snapshot, view: &View, settings: &Settings, today: &str) -> Result<Feed, String> {
+pub fn feed(snap: &Snapshot, view: &View, settings: &Settings, today: &str, waiting: &[Pending]) -> Result<Feed, String> {
     let q = query::resolve(settings, view.query.view.as_deref(), view.query.query.clone())?;
-    let rows = rows_of(snap, view, settings, &q, today)?;
+    let rows = rows(snap, view, settings, today, waiting)?;
     let columns = if view.columns.is_empty() {
         let mut seen: Vec<String> = Vec::new();
         for (k, _) in rows.iter().flat_map(|r| &r.props) {
@@ -43,6 +73,8 @@ fn drop_values(q: &Query, today: &str) -> Vec<(String, String)> {
 
 fn rows_of(snap: &Snapshot, view: &View, settings: &Settings, q: &Query, today: &str) -> Result<Vec<Row>, String> {
     let found = query::run(snap, q, today)?;
+    // 区域色签只有待办和最近的小卡画：别的画法不查，省一遍实例扫描。
+    let chips = matches!(view.show, Show::Todo | Show::Gallery).then(|| chips(snap, settings));
     // 分组用的键一定要在行里，看板才分得出列。
     let extra = q.group.iter().chain(&view.columns);
     let named = |name: &str| view.fields.get(name).or_else(|| settings.view.fields.get(name)).map_or(name.to_string(), Clone::clone);
@@ -51,7 +83,7 @@ fn rows_of(snap: &Snapshot, view: &View, settings: &Settings, q: &Query, today: 
     let goals = Goals { snap, tree: &tree, horizon_key: &horizon_key, colors: &settings.view.goal_colors };
     // 目标树沿包含关系展开（展开到的卡不过筛选），别的画法就是查询结果本身。
     let list = if view.show == Show::Tree { query::expand(&tree, &found.cards) } else { found.cards.iter().map(|&id| (id, None)).collect() };
-    Ok(list
+    let rows = list
         .into_iter()
         .filter_map(|(id, parent)| {
             let node = snap.nodes.get(&id)?;
@@ -75,9 +107,22 @@ fn rows_of(snap: &Snapshot, view: &View, settings: &Settings, q: &Query, today: 
                 }
             }
             let cover = (view.show == Show::Gallery).then(|| cover(&node.body)).flatten();
-            Some(Row { id, title: node.title.clone(), props, cover, goal: goals.goal(id), parent, level: goals.level(id, &done_key) })
+            let chip = chips.as_ref().and_then(|c| c.get(&id).cloned());
+            Some(Row { id, title: node.title.clone(), props, cover, goal: goals.goal(id), parent, level: goals.level(id, &done_key), chip, index: None })
         })
-        .collect())
+        .collect();
+    Ok(limit(rows, view))
+}
+
+/// 每张卡的区域色签：卡在哪块白板上（第一处，实例按存的顺序），白板名 + 按白板 id 取的颜色。
+fn chips(snap: &Snapshot, settings: &Settings) -> HashMap<Id, Chip> {
+    let mut out = HashMap::new();
+    for i in &snap.instances {
+        if let (false, Some(r)) = (out.contains_key(&i.node), snap.regions.get(&i.region)) {
+            out.insert(i.node, Chip { title: r.name.clone(), tint: pick(&settings.view.goal_colors, r.id) });
+        }
+    }
+    out
 }
 
 /// 正文里第一张库内图片（同卡片的图片槽认法：单独成段的图片，录音、视频不算）。

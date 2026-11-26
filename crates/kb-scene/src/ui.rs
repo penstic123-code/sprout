@@ -52,6 +52,8 @@ pub struct Link {
 pub struct Proposed {
     pub key: (Id, usize),
     pub members: Vec<Id>,
+    /// 给人看的一句话（主页的待确认读它）。
+    pub label: String,
 }
 
 /// 聚焦、树状图的临时位置：实例 id → 当前空间的坐标。只在内存里，不写库；退出就回到快照里的位置。

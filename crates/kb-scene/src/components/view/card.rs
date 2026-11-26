@@ -129,10 +129,15 @@ pub fn paint(p: &mut Painter, row: &Row, rect: Rect, st: &NodeStyle, with_chip: 
 }
 
 /// 一块实心圆角矩形（细条、小签底）：直接出图元，不走路径。
-fn pill(p: &mut Painter, rect: Rect, radius: f32, color: kb_theme::Rgba) {
+pub fn pill(p: &mut Painter, rect: Rect, radius: f32, color: kb_theme::Rgba) {
     if color.0[3] > 0.0 {
         p.out.push(Prim::Fill { rect, radius, corner: 1.0, color: p.fade(color) });
     }
+}
+
+/// 区域色（色签、进度条用）：同一个色板名在卡样式里的实心色（"@solid"）；没有色板名就没有颜色。
+pub fn solid(looks: &mut Looks, tint: Option<&str>) -> Option<kb_theme::Rgba> {
+    tint.map(|t| looks.get(Some(t), false).lead.color)
 }
 
 /// 这张卡该用的样式：目标色 + 拖没拖起来。

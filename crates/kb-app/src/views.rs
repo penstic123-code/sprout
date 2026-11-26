@@ -1,5 +1,5 @@
 //! 视图出数（design/views.md「性能」）：视图组件的查询在后台线程上跑（background.rs `Keyed`），界面每帧只取一张算好的表。
-//! key = （快照版本、今天）：快照换了、过了零点才重算；算好前照旧画上一份（第一次只有纸和标题）。
+//! key = （快照版本、今天、待确认的提议）：快照换了、过了零点、提议多了少了才重算；算好前照旧画上一份（第一次只有纸和标题）。
 //! 一万张卡时一条查询是一遍线性扫描（kb_command::view_feed），不落在界面线程上。
 //! "今天"在这里读本机钟（命令层之外唯一的一处，design/views.md「时点」），隔一会儿才读一次，不每帧读。
 
@@ -9,7 +9,7 @@ use std::{
 };
 
 use kb_domain::{
-    view::{self, Feeds, View},
+    view::{self, Feeds, Pending, View},
     Snapshot,
 };
 
@@ -18,7 +18,7 @@ use crate::background::Keyed;
 /// 多久看一次日期：只为了过零点换 key，晚一分钟换上不碍事。
 const CLOCK: Duration = Duration::from_secs(60);
 
-type Key = (u64, String);
+type Key = (u64, String, Vec<Pending>);
 
 #[derive(Default)]
 pub struct Views {
@@ -34,8 +34,9 @@ pub struct Views {
 
 impl Views {
     /// 每帧调：快照或日期换了就交一份活，算好了就换上；wake 在算好后叫界面重画。
-    pub fn tick(&mut self, snap: &Arc<Snapshot>, settings: &Arc<kb_command::Settings>, wake: impl FnOnce() + Send + 'static) {
-        let key = (snap.rev, self.today());
+    /// `waiting`：还没点的整理提议（`waiting` 来源的原料，库在命令线程那边，由调用方递来）。
+    pub fn tick(&mut self, snap: &Arc<Snapshot>, settings: &Arc<kb_command::Settings>, waiting: &[Pending], wake: impl FnOnce() + Send + 'static) {
+        let key = (snap.rev, self.today(), waiting.to_vec());
         if let Some(done) = self.work.take(&key) {
             self.feeds = done;
             self.lit();
@@ -44,8 +45,8 @@ impl Views {
             return;
         }
         self.asked = Some(key.clone());
-        let (snap, settings, today) = (snap.clone(), settings.clone(), key.1.clone());
-        self.work.submit_waking(key, move || Arc::new(run(&snap, &settings, &today)), wake);
+        let (snap, settings, today, waiting) = (snap.clone(), settings.clone(), key.1.clone(), key.2.clone());
+        self.work.submit_waking(key, move || Arc::new(run(&snap, &settings, &today, &waiting)), wake);
     }
 
     pub fn feeds(&self) -> &Feeds {
@@ -92,13 +93,13 @@ impl Views {
 }
 
 /// 后台：快照里每个视图组件出一份。查询有错（存好的名字没了）的视图不出，只画纸和标题。
-pub fn run(snap: &Snapshot, settings: &kb_command::Settings, today: &str) -> Feeds {
+pub fn run(snap: &Snapshot, settings: &kb_command::Settings, today: &str, waiting: &[Pending]) -> Feeds {
     snap.components
         .values()
         .filter(|c| c.kind == view::KIND)
         .filter_map(|c| {
             let v: View = serde_json::from_str(&c.data).ok()?;
-            let feed = kb_command::view_feed(snap, &v, settings, today).inspect_err(|e| eprintln!("视图「{}」出不了数：{e}", v.title)).ok()?;
+            let feed = kb_command::view_feed(snap, &v, settings, today, waiting).inspect_err(|e| eprintln!("视图「{}」出不了数：{e}", v.title)).ok()?;
             Some((c.id, Arc::new(feed)))
         })
         .collect()

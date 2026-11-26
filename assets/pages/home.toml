@@ -1,29 +1,33 @@
 # 主页（design/views.md「页面」，restyle-v3.md 第 5 节主人定：主页就是第一张自建页面）：第一次点导航的"主页"时照这里建出来，
 # 之后它就是用户的普通页面，随便改、删；删了再点"主页"就再建一次（= 恢复默认）。
 # at、size 是格子数（格子多大见 assets/commands/defaults.toml 的 [page]），data 是那种组件自己的数据（视图见 views.md「存什么」）。
-# 这是先用的最小一份：待确认的提议、学习进度两种来源和画廊画法还没做，VW8 定稿时换成样张那四块。
+# 照样张 `?s=home&v=j` 摆四张纸：左列今天、待确认，右列学习进度、最近；每块的 `show` / `source` 点开可以换。
 name = "主页"
 
+# 今天：约好今天的待办（带时刻的也算），圈 + 时间 + 区域色签。
 [[component]]
 kind = "view"
 at = [0, 0]
-size = [10, 7]
-data = { title = "今天", show = "list", query = { view = "today" } }
+size = [15, 9]
+data = { title = "今天", show = "todo", query = { filter = [{ key = "due", op = "eq", value = "today" }], sort = [{ key = "due" }] } }
 
+# 待确认：整理留下还没点的提议，点右边的钮确认或不要。
 [[component]]
 kind = "view"
-at = [10, 0]
-size = [10, 7]
-data = { title = "收集盒", show = "list", query = { view = "inbox" } }
+at = [0, 9]
+size = [15, 8]
+data = { title = "待确认", source = "waiting", show = "proposals" }
 
+# 学习进度：所有进度组件。
 [[component]]
 kind = "view"
-at = [20, 0]
-size = [10, 7]
-data = { title = "最近", show = "list", query = { sort = [{ key = "updated", desc = true }] } }
+at = [15, 0]
+size = [15, 8]
+data = { title = "学习进度", source = "progress", show = "bars" }
 
+# 最近：最近改过的两张卡（一行放不下三张，多了也看不见，所以只取两张）。
 [[component]]
 kind = "view"
-at = [0, 7]
-size = [30, 7]
-data = { title = "待办", show = "table", query = { filter = [{ key = "due", op = "exists" }, { key = "done", op = "ne", value = "true" }], sort = [{ key = "due" }] }, columns = ["due", "tags"] }
+at = [15, 8]
+size = [15, 6]
+data = { title = "最近", show = "gallery", limit = 2, query = { sort = [{ key = "updated", desc = true }] } }

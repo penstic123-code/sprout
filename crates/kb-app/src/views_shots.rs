@@ -28,7 +28,7 @@ pub fn run(c: &Env) {
     let tree = crate::fake::with_goal_tree(&mut snap, tree_at);
     snap.rev = 1;
     let snap = Arc::new(snap);
-    let mut feeds = crate::views::run(&snap, &crate::vault::default_settings(), &today.format("%Y-%m-%d").to_string());
+    let mut feeds = crate::views::run(&snap, &crate::vault::default_settings(), &today.format("%Y-%m-%d").to_string(), &[]);
     for id in [board, matrix] {
         if let Some(f) = feeds.get_mut(&id) {
             with_goals(Arc::make_mut(f));

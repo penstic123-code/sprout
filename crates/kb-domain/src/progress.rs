@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::Id;
+use crate::{prop::Value, view::Row, Id};
 
 pub const KIND: &str = "progress";
 
@@ -116,6 +116,16 @@ impl Progress {
             (Some(d), Some(t)) if t > 0 => Some(d.min(t) as f32 / t as f32),
             _ => None,
         }
+    }
+
+    /// 视图里的一行（`progress` 来源，design/views.md）：`id` 是进度组件的 id；props 里 state（界面词）、track（键），有明确分子分母才有 done、total。
+    pub fn row(&self, id: Id) -> Row {
+        let mut props = vec![("state".to_string(), Value::Text(self.state.word().into())), ("track".to_string(), Value::Text(if self.track == Track::Learning { "learning" } else { "task" }.into()))];
+        if let (Some(d), Some(t)) = (self.done, self.total) {
+            props.push(("done".into(), Value::Number(d.to_string())));
+            props.push(("total".into(), Value::Number(t.to_string())));
+        }
+        Row { id, title: self.title.clone(), props, ..Row::default() }
     }
 
     /// AI 每轮读的一行概要。

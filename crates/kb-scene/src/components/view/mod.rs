@@ -9,17 +9,21 @@ use kb_theme::{NodeStyle, Theme};
 use crate::{
     components::{BuildCx, Component, Hit},
     draw::{Align, Prim, Rect},
+    measure,
     painter::Painter,
     sheet,
 };
 
+mod bars;
 mod board;
 mod card;
 mod gallery;
 mod list;
 mod matrix;
 mod parts;
+mod proposals;
 mod table;
+mod todo;
 mod tree;
 
 pub struct ViewCard;
@@ -38,9 +42,13 @@ pub trait Drawing: Sync {
     fn show(&self) -> Show;
     fn build(&self, vx: &Vx, p: &mut Painter);
     fn hits(&self, vx: &Vx) -> Vec<(Rect, Hit)>;
+    /// 块名旁边的张数：默认是行数，待办只数没做完的。
+    fn count(&self, feed: &Feed) -> usize {
+        feed.rows.len()
+    }
 }
 
-const DRAWINGS: &[&dyn Drawing] = &[&list::List, &table::Table, &board::Board, &gallery::Gallery, &matrix::Matrix, &tree::Tree];
+const DRAWINGS: &[&dyn Drawing] = &[&list::List, &table::Table, &board::Board, &gallery::Gallery, &matrix::Matrix, &tree::Tree, &todo::Todo, &proposals::Proposals, &bars::Bars];
 
 fn drawing(show: Show) -> Option<&'static dyn Drawing> {
     DRAWINGS.iter().copied().find(|d| d.show() == show)
@@ -95,6 +103,10 @@ impl Component for ViewCard {
         if readable(&st, cx)
             && let (Some(feed), Some(d)) = (cx.feed, drawing(v.show))
         {
+            // 块名后面的张数（tag 色小字，和标题同一条基线）。
+            let x = r[0] + pad + measure::width(&v.title, st.title.size, st.title.tracking) * k + pad / 2.0;
+            let dy = (st.title.size * st.title.line_height - st.tag.size * st.tag.line_height) * k / 2.0;
+            p.text(&d.count(feed).to_string(), &st.tag, x, r[1] + pad + dy, (r[2] - x - pad).max(0.0), Align::Start, 1.0);
             d.build(&Vx { view: &v, feed, body: body(r, &st, k), st: &st, cx }, &mut p);
         }
     }

@@ -473,7 +473,8 @@ impl Page for BoardPage {
             self.probe.tick(snap, root, theme.wave.points as usize, &l.window);
         }
         let w = l.window.clone();
-        self.views.tick(snap, cx.cmd, move || w.request_redraw());
+        let waiting: Vec<_> = self.proposals.iter().map(|p| kb_domain::view::Pending { message: p.key.0, index: p.key.1, label: p.label.clone() }).collect();
+        self.views.tick(snap, cx.cmd, &waiting, move || w.request_redraw());
         let today = self.views.today();
         // 正在放的录音放到哪：按探测到的时长折成 0–1（还没探测好就不画小点）。
         let track = self.player.now();

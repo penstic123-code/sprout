@@ -40,6 +40,8 @@ pub enum Hit {
     Plane(Vec<(String, String)>, [String; 2], Rect),
     /// 拖着卡在这里松手 = 挂到这张卡（节点 id）下面（目标树、规划页的中期目标；kb-app 发 reparent）。
     Parent(Id),
+    /// 点它就确认（true）或拒绝（false）一条待确认的整理提议（消息 id、第几块）：主页的待确认（kb-app 发 accept / decline，只有用户本人点得到）。
+    Answer(Id, usize, bool),
 }
 
 impl Hit {
@@ -55,7 +57,7 @@ impl Hit {
                 out.push((v.clone(), num(1.0 - t(p[1], area[1], area[3]))));
                 Some(out)
             }
-            Hit::Card(_) | Hit::Set(..) | Hit::Parent(_) => None,
+            Hit::Card(_) | Hit::Set(..) | Hit::Parent(_) | Hit::Answer(..) => None,
         }
     }
 }

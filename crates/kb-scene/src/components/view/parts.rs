@@ -73,3 +73,16 @@ pub fn text_of(v: &Value) -> String {
         Value::List(l) => l.join("、"),
     }
 }
+
+/// 一个圆圈，左上角 at、边长 side（圆圈样式 `[component.view_ring]`）：做完的涂实、里面一个纸色的勾（[doodle.checkbox]），没做完的一圈墨线。
+pub fn ring(p: &mut Painter, ring: &NodeStyle, paper: kb_theme::Rgba, at: [f32; 2], side: f32, done: bool, sub: u32) {
+    let [x, y] = at;
+    let disc = [x, y, x + side, y + side];
+    if done {
+        p.fill(&path::rect(disc, side / 2.0), ring.fill, FillMode::Solid);
+        p.doodle("checkbox", [x, y], side, paper, paper, None, ring.edge.width * p.k);
+    } else {
+        let h = ring.edge.width * p.k / 2.0;
+        p.line(&path::rect([x + h, y + h, x + side - h, y + side - h], side / 2.0), ring.edge.color, ring.edge.width * p.k, [0.0, 0.0], sub);
+    }
+}

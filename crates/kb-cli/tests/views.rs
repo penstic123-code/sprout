@@ -110,8 +110,8 @@ fn reparent_is_one_undo() {
     let op = run("reparent", json!({ "node": "中", "to": "长乙" })).unwrap();
     assert_eq!([within("长甲"), within("长乙"), within("主题")], [0, 1, 1]);
     // 所属目标跟着换：中期那行的色签是新的长期。
-    let goals = View { title: "目标".into(), source: Default::default(), query: serde_json::from_value(json!({ "view": "goals" })).unwrap(), show: kb_domain::view::Show::Tree, span: None, fields: Default::default(), columns: vec![] };
-    let rows = kb_command::view_rows(&e.store().snapshot(), &goals, e.settings(), "2026-11-26").unwrap();
+    let goals = View { title: "目标".into(), source: Default::default(), query: serde_json::from_value(json!({ "view": "goals" })).unwrap(), show: kb_domain::view::Show::Tree, span: None, fields: Default::default(), columns: vec![], limit: None };
+    let rows = kb_command::view_rows(&e.store().snapshot(), &goals, e.settings(), "2026-11-26", &[]).unwrap();
     let mid = rows.iter().find(|r| r.title == "中").unwrap();
     assert_eq!(mid.goal.as_ref().map(|g| g.title.as_str()), Some("长乙"));
     e.exec("undo", json!({ "op": op["op"] }), &Ctx::new(Actor::User)).unwrap();
