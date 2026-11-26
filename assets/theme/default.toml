@@ -115,6 +115,7 @@ w_link     = 1.3
 w_link_far = 1.6
 w_edge     = 1
 w_ring     = 2   # 键盘焦点圈
+w_lead     = 3   # 聊天卡片条左边的区域色条
 w_border       = 1     # 卡的边框：细线、粗线（世界单位，往卡里收）
 w_border_thick = 2.5
 
@@ -326,7 +327,7 @@ shadow2 = "$sh_lift"
 [state.selected]
 lift    = 1
 shadow2 = "$sh_lift"
-mark    = { size = [9, "$w_hair"], gap = 4, color = "$ink" }
+mark    = { size = [9, "$w_hair"], gap = "$s4", color = "$ink" }
 
 # 聚焦时圈外的卡：淡出，不能点。
 [state.faded]
@@ -1454,7 +1455,7 @@ band    = "$s6"
 fill    = "$face"
 elev    = "ctl"
 stroke  = { color = "$clear", width = 0 }
-lead    = { color = "$ink3", width = 3 }
+lead    = { color = "$ink3", width = "$w_lead" }
 title   = { size = "$t_btn", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 tag     = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
