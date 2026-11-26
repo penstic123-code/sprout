@@ -12,7 +12,7 @@ use crate::err::{fail, Res};
 /// 每组表一个版本键，各丢各的：版本不符就丢掉那组表，之后的重建（Core::rebuild）或重算填回来。
 /// 向量算一次要调模型，所以单独一把键，不跟着可以便宜重建的索引表丢。
 /// (meta 键, 版本, 丢表语句)。
-const VERSIONS: [(&str, i64, &str); 5] = [
+const VERSIONS: [(&str, i64, &str); 6] = [
     // 2：node_index 加 stamp 列（按戳增量索引）。4：fts 改成单字加相邻双字一起索引。6：英文数字和汉字相连时先隔开再分词。7：加 excerpt_index（摘录位置）。8：加 updated_index（卡的 updated 键）。9：加 attach_index、fts_file（附件文字进检索）。
     // 10：attach_index 只记名字（文件不在也记），名字到哈希改由权威表 extract_file 记；派生表 file_hash 退场（这里顺手丢掉旧库里的）。
     // updated_index 跟着丢时也清掉"已从 op_log 重算过"的标记（updated_index.rs）。
@@ -25,6 +25,8 @@ const VERSIONS: [(&str, i64, &str); 5] = [
     ("ai_usage", 1, "DROP TABLE IF EXISTS ai_usage;"),
     // 隐藏联系的概念（design/organize.md）：重写要花钱，不跟 derived 丢。1：新表。
     ("concept", 1, "DROP TABLE IF EXISTS concept;"),
+    // 卡的要点（design/tokens.md 第 6 节）：同样重写要花钱。1：新表。
+    ("gist", 1, "DROP TABLE IF EXISTS gist;"),
 ];
 const EMBEDDING_VERSION: i64 = 1;
 
@@ -133,6 +135,8 @@ CREATE TABLE IF NOT EXISTS extract(hash INTEGER NOT NULL, page INTEGER NOT NULL,
 CREATE TABLE IF NOT EXISTS extract_file(name TEXT PRIMARY KEY, size INTEGER NOT NULL, mtime INTEGER NOT NULL, hash INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS extract_file_hash ON extract_file(hash);
 -- 隐藏联系的概念（concept.rs）：一条一行；hash 是写它时那张卡「标题 + 正文」的 fnv64，model 是写它的模型，vec 是本地向量（embed_model 算的，换模型只清这两列）。
+-- 卡的要点（gist.rs）：一张卡一行；hash 是写它时「标题 + 正文」的 fnv64，读时对不上就当没有。
+CREATE TABLE IF NOT EXISTS gist(id TEXT PRIMARY KEY, hash INTEGER NOT NULL, model TEXT NOT NULL, text TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS concept(node TEXT NOT NULL, slot INTEGER NOT NULL, text TEXT NOT NULL, hash INTEGER NOT NULL, model TEXT NOT NULL, embed_model TEXT, vec BLOB, PRIMARY KEY(node, slot));
 CREATE TABLE IF NOT EXISTS embedding(node_id TEXT NOT NULL, block INTEGER NOT NULL, hash TEXT NOT NULL, model TEXT NOT NULL, dim INTEGER NOT NULL, vec BLOB NOT NULL, PRIMARY KEY(node_id, block));
 ";

@@ -94,7 +94,7 @@ impl Previews {
         }?;
         let kind = components::find(&comp.kind)?;
         let mut out = Vec::new();
-        kind.build(&comp.data, &BuildCx { theme, rect: [0.0, 0.0, size[0], size[1]], k: dpr, dpr, seed: id.seed(), id, feed: None, lift: None, grip: false }, &mut out);
+        kind.build(&comp.data, &BuildCx { theme, rect: [0.0, 0.0, size[0], size[1]], k: dpr, dpr, seed: id.seed(), id, feed: None, lift: None, grip: false, leave: &[] }, &mut out);
         Some(Arc::new(out))
     }
 

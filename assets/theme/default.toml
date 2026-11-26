@@ -342,6 +342,8 @@ press   = { ms = 120, ease = "std" }
 hover   = { ms = 180, ease = "std" }
 panel   = { ms = 240, ease = "std" }
 lod     = { ms = 220, ease = "out_cubic" }
+# 待确认行点了之后往右淡出（user_page/）。
+row_leave = { ms = 200, ease = "out_cubic" }
 focus   = { ms = 420, ease = "out_cubic" }
 # 枢纽展开 / 收起：叠着的纸从卡后散开、落到框里各自的位置（反过来收回成一叠）。
 unfold  = { ms = 480, ease = "out_cubic" }
@@ -1001,6 +1003,9 @@ edge    = { color = "$ink4", width = "$w_line", dash = [] }
 [component.view_chip]
 size    = [14, 6]
 radius  = "$r_pill"
+# 点了确认 / 不要的待确认行往右淡出：size[0] 是走多远（过渡时长是 [motion] row_leave）。
+[component.view_leave]
+size    = [48, 0]
 # 待确认右边的圆钮：size 直径，band 里面图标的边长，strike 图标的线。
 [component.view_round]
 size    = [30, 30]
@@ -1855,6 +1860,12 @@ opacity = 1
 scale   = 1
 [ui.board_item_hover]
 fill  = "$inset"
+# 自建页块的 ⋯ 菜单（kb-app user_page/menu.rs）：纸和项同上；两列顶上的小标题。
+[ui.user_page_menu_head]
+size    = [0, 32]
+padding = "$s8"
+title   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
 # 建议关系线上的悬停按钮：一块小底（edge_actions，padding 是底边到按钮、两个按钮之间的空隙），里面确认、拒绝两个图标。
 [ui.edge_actions]
 size    = [0, 0]
@@ -2742,6 +2753,63 @@ size    = [0, 64]
 [ui.inbox_board_tray]
 size    = [0, 56]
 
+# 目录 + 卡片流页（design/space.md「第三种视图」，kb-app list_page/）：左目录右卡流。逻辑像素；摆放只在 list_page/place.rs。
+# 整页：size = [内容最宽, 顶行高]，padding = 离白板露出来那块的边，band = 顶行到两栏；
+# title = 选中那层的名字，minor = 张数。
+[ui.list_page]
+size    = [1040, 56]
+padding = "$s32"
+band    = "$s8"
+fill    = "$desk"
+elev    = "flat"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_title_s", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+minor   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+# 目录栏：size = [栏宽, 一行高]，padding = 每深一层缩进 / 行里左右边距，band = 目录栏和卡栏的间距；title = 名字，minor = 张数。
+[ui.list_dir]
+size    = [250, 36]
+padding = "$s16"
+band    = "$s24"
+title   = { size = "$u_body", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+minor   = { size = "$u_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+# 展开钮（Icon::ChevronRight / Down）：size = 边长，stroke = 线。
+[ui.list_chev]
+size    = [14, 14]
+stroke  = { color = "$ink3", width = "$w_ico" }
+title   = { color = "$ink3", opacity = 1 }
+opacity = 1
+# 选中的那一行垫的一块。
+[ui.list_row_selected]
+radius  = "$r_ui"
+fill    = "$face"
+# 看不见的点按块（行、展开钮、卡）：同 [ui.inbox_hit]。
+[ui.list_hit]
+fill    = "$clear"
+elev    = "ink"
+stroke  = { color = "$clear", width = 0 }
+# 卡栏：size[0] = 卡最宽，band = 卡距，padding = 栏上下留白（悬停浮起的影不被切掉），lift = 卡里正文最多取多少字（只是个数，再多不拿去排版）。
+[ui.list_stream]
+size    = [640, 0]
+lift    = 240
+band    = "$s14"
+padding = "$s8"
+# 卡：和白板同一种纸，无描边；高 = 内边距 + 角注行 + 标题 1 行 + 正文 3 行（定值，多的截掉）；padding = 内边距，band = 行间。
+[ui.list_card]
+radius  = "$r_card"
+padding = "$s16"
+band    = "$s8"
+fill    = "$face"
+elev    = "card"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_title_s", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_head", max_lines = 1 }
+body    = { size = "$t_body", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_text", max_lines = 3 }
+[ui.list_card_hover]
+elev    = "float"
+# 角注行：title = 日期，minor = 在哪一层。
+[ui.list_meta]
+title   = { size = "$u_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+minor   = { size = "$u_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+
 # 个人页（design/ui-redesign.md「个人页规矩」，kb-app me_page.rs）：版面数在 [ui.me]，样子是下面的 me_* 部件。逻辑像素。
 [ui.me]
 col         = 340
@@ -3029,6 +3097,19 @@ stroke  = { color = "$clear", width = 0 }
 title   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 scale   = 1
 opacity = 1
+# 自建页顶行的页名（非主页、非固定页）：点它就地改名。padding = 名字左右各让出的空（悬停的底从这里伸出去）；改名时名字下面一条线（stroke）。
+# 悬停垫 [ui.user_page_title_hover] 的底。
+[ui.user_page_title]
+size    = [0, 0]
+radius  = "$r_s"
+padding = "$s8"
+fill    = "$clear"
+elev    = "flat"
+stroke  = { color = "$ink3", width = "$w_hair" }
+opacity = 1
+scale   = 1
+[ui.user_page_title_hover]
+fill  = "$inset"
 # 指着一块时右下角拖着改大小的角标：size = 两条短线的长，padding = 离块的角；线色 stroke。
 [ui.user_page_grip]
 size    = [12, 12]
@@ -3400,6 +3481,8 @@ ink   = ["M4.5 4.5H19.5V19.5H4.5Z", "M8.5 15.5L15.5 8.5", "M10 8.5H15.5V14"]
 ink   = ["M5 4.6H19V14.6L14.6 19.4H5Z", "M14.6 19.4V14.6H19"]
 [doodle.frame]
 ink   = ["M4 9V5.5Q4 4 5.5 4H9", "M15 4H18.5Q20 4 20 5.5V9", "M20 15V18.5Q20 20 18.5 20H15", "M9 20H5.5Q4 20 4 18.5V15"]
+[doodle.rows]
+ink   = ["M4.5 5H19.5V19H4.5Z", "M9.5 5V19", "M12.5 9H16.5", "M12.5 15H16.5"]
 [doodle.undo]
 ink   = ["M8.5 8.5L5 12L8.5 15.5", "M5 12H14Q18.4 12 18.4 16.6V19"]
 [doodle.deco]

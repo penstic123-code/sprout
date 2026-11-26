@@ -46,5 +46,12 @@ pub struct Node {
     pub aliases: Vec<String>,
 }
 
+impl Node {
+    /// "标题 + 正文"的哈希：概念表和要点表（design/tokens.md 第 6 节）都用它判断卡有没有改过，只此一份。
+    pub fn text_hash(&self) -> u64 {
+        crate::fnv64(&format!("{}\n{}", self.title, self.body))
+    }
+}
+
 /// frontmatter 里软件自己认的字段（kb-store md.rs 读写），其余都是属性。
 pub const RESERVED_KEYS: &[&str] = &["id", "kind", "status", "merged_into", "superseded_by", "title", "aliases", "relations", "children"];

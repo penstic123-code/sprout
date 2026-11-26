@@ -41,7 +41,10 @@ impl Command for Search {
             .iter()
             .filter_map(|h| {
                 let n = cx.snap.nodes.get(&h.id)?;
-                let mut hit = json!({ "id": n.id, "title": n.title, "kind": n.kind, "status": n.status.word(), "snippet": h.snippet, "related": h.related });
+                // 有要点就给要点，没有（新卡、刚改过）才给命中处的片段（design/tokens.md 第 6 节）。两个键总在、另一个留空：空的不渲染，行的键一致才排成表。
+                let gist = cx.store.gist(n.id, n.text_hash()).ok().flatten().unwrap_or_default();
+                let snippet = if gist.is_empty() { h.snippet.as_str() } else { "" };
+                let mut hit = json!({ "id": n.id, "title": n.title, "kind": n.kind, "status": n.status.word(), "gist": gist, "snippet": snippet, "related": h.related });
                 // 卡摆在哪块白板：第一个实例所在区域的名字；没摆（收集盒里的）不写
                 if let Some(r) = cx.snap.instances.iter().find(|i| i.node == n.id).and_then(|i| cx.snap.regions.get(&i.region)) {
                     hit["region"] = r.name.clone().into();

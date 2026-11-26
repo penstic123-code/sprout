@@ -83,6 +83,8 @@ pub enum Icon {
     Frame,
     Undo,
     Deco,
+    /// 左边一条窄栏、右边几张叠着的卡（目录 + 卡片流页的入口）。
+    Rows,
 }
 
 impl Icon {
@@ -140,6 +142,7 @@ impl Icon {
             Icon::Frame => "frame",
             Icon::Undo => "undo",
             Icon::Deco => "deco",
+            Icon::Rows => "rows",
         }
     }
 }

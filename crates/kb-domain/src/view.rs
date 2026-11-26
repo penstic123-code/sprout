@@ -84,6 +84,17 @@ impl Source {
     }
 }
 
+impl Source {
+    /// 这种来源的行能用哪些画法画（块的 ⋯ 菜单只列这些）：卡来源不出 bars / proposals 的行，进度只配列表、表格、条，待确认只配列表、提议。
+    pub fn fits(self, show: Show) -> bool {
+        match self {
+            Source::Cards => !matches!(show, Show::Bars | Show::Proposals),
+            Source::Progress => matches!(show, Show::List | Show::Table | Show::Bars),
+            Source::Waiting => matches!(show, Show::List | Show::Proposals),
+        }
+    }
+}
+
 /// 一条还没点的整理提议（`waiting` 来源的原料）：在哪条消息的第几块、给人看的一句话。库在命令线程那边，快照里没有，由 kb-app 递来。
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub struct Pending {

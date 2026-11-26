@@ -41,3 +41,17 @@ name = "填表"
 kind = "sheet"
 size = [15, 7]
 data = { title = "表格", cols = [{ key = "a", label = "名称" }, { key = "b", label = "数量" }, { key = "c", label = "日期" }], rows = [{ key = "r1" }, { key = "r2" }, { key = "r3" }] }
+
+# 画法的名字（块的 ⋯ 菜单"怎么排"）：每种 view::Show 一行，加一种画法就在这里加一行。
+[shows]
+list = "列表"
+table = "表格"
+board = "看板"
+gallery = "画廊"
+matrix = "四象限"
+timeline = "时间线"
+calendar = "日历"
+tree = "目标树"
+todo = "待办"
+proposals = "提议"
+bars = "进度条"
