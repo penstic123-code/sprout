@@ -1,7 +1,8 @@
-//! 读书（design/reading.md）：打开 PDF、取页尺寸、按档渲染页面位图、取逐字的文字层、选字。
+//! 读书（design/reading.md）：打开 PDF、取页尺寸、按档渲染页面位图、取逐字的文字层、选字；附件取文字（`extract`，design/inbox.md 5.5）。
 //! PDFium 不能并发，全程序只有一条文档线程持有它（`Reader`）；阅读页和导入管线各拿一个 `Client` 往同一个优先队列里交活。
 //! 坐标一律是页面自己的 PDF 用户空间（点，原点在左下），和缩放、渲染分辨率无关——摘录的 `source.rects` 存的就是它。
 
+pub mod extract;
 mod pdf;
 mod queue;
 mod select;
@@ -34,6 +35,10 @@ pub enum Job {
     Render { side: u32 },
     /// 逐字的文字层。
     Text,
+    /// 取文字第一步：文件的内容哈希和页数（extract 模块）。
+    Hash,
+    /// 取文字：这一页的文字和行框，扫描页走 OCR（extract 模块）。
+    Extract(extract::Settings),
 }
 
 /// 一件要文档线程做的活。做完原样放在回信里，调用方靠它对上号。

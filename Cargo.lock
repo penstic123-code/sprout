@@ -2553,6 +2553,7 @@ dependencies = [
  "kb-domain",
  "kb-layout",
  "kb-motion",
+ "kb-reader",
  "kb-render",
  "kb-retrieval",
  "kb-scene",
@@ -2645,7 +2646,12 @@ dependencies = [
 name = "kb-reader"
 version = "0.1.0"
 dependencies = [
+ "kb-domain",
+ "kb-settings",
  "pdfium-render",
+ "serde",
+ "toml",
+ "windows",
 ]
 
 [[package]]

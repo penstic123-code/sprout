@@ -114,5 +114,7 @@ CREATE INDEX IF NOT EXISTS ai_usage_at ON ai_usage(at);
 CREATE TABLE IF NOT EXISTS short_id(n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL);
 -- 读到哪（reading.rs）：一本书一行，权威表，不进 VERSIONS。
 CREATE TABLE IF NOT EXISTS reading(book TEXT PRIMARY KEY, position TEXT NOT NULL, at TEXT NOT NULL);
+-- 附件取出的文字（extract.rs）：hash 是文件内容的 fnv64，page 从 0 数，lines 是每行框的 JSON。权威表，不进 VERSIONS（重算要 OCR，贵）。
+CREATE TABLE IF NOT EXISTS extract(hash INTEGER NOT NULL, page INTEGER NOT NULL, text TEXT NOT NULL, lines TEXT NOT NULL, engine TEXT NOT NULL, PRIMARY KEY(hash, page));
 CREATE TABLE IF NOT EXISTS embedding(node_id TEXT NOT NULL, block INTEGER NOT NULL, hash TEXT NOT NULL, model TEXT NOT NULL, dim INTEGER NOT NULL, vec BLOB NOT NULL, PRIMARY KEY(node_id, block));
 ";

@@ -16,7 +16,7 @@ use crate::{
     err::{fail, Res},
     feed::Feed,
     names::Names,
-    board_state, embedding, filename, index, maintain, md, op_log, persist, recover::{self, Recovery}, reading, schema, settings::Settings, short_id, sql_state, usage,
+    board_state, embedding, extract, filename, index, maintain, md, op_log, persist, recover::{self, Recovery}, reading, schema, settings::Settings, short_id, sql_state, usage,
 };
 
 mod external;
@@ -126,6 +126,11 @@ impl Core {
     /// 记读到哪（vault.rs 的写入线程调用）：单条写入，不进操作日志。
     pub fn set_reading(&mut self, book: Id, position: &str) -> Res<()> {
         reading::set(&self.conn, book, position).map_err(fail)
+    }
+
+    /// 存一份文件取出的文字（vault.rs 的写入线程调用）：整份替换，一个事务。
+    pub fn put_extract(&mut self, hash: u64, pages: &[kb_domain::extract::Page]) -> Res<()> {
+        self.txn(|s| extract::put(&s.conn, hash, pages).map_err(fail))
     }
 
     /// 写入线程空闲时调用：归档旧操作、必要时 checkpoint。返回 true = 还有活。

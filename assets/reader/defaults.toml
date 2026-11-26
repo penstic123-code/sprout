@@ -1,0 +1,6 @@
+# kb-reader 取文字的默认设置（design/inbox.md 5.5）；知识库文件夹里的 settings.toml 的 [import] 表逐项覆盖。
+[import]
+# PDF 一页的文字层少于这么多个字（不算空白）就当扫描页，画成位图交给 OCR。
+pdf_min_chars = 20
+# 扫描页画成位图的分辨率（每英寸像素），再大也不超过 OCR 收的最大边。
+ocr_dpi = 300

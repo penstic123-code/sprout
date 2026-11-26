@@ -117,7 +117,8 @@ foreach ($row in [regex]::Matches($arch, '(?m)^\| `(kb-[a-z]+)`(?:（bin）)? \|
 
 # 规则十（查：读书用的外部库出现在哪些 crate、kb-reader 有没有拉进重依赖；防：PDFium 被第二处加载——它不能并发，
 # 全程序只有 kb-reader 的文档线程持有它（docs/design/reading.md 第 1、7 节）；文档线程碰 GPU、窗口、数据库）。
-$readerOnly = @('pdfium-render', 'rbook', 'quick-xml')
+# windows（Windows.Media.Ocr）也只在这里：OCR 和 PDFium 排在同一条文档线程的队列里（design/inbox.md 5.5），别处要 Windows API 先在决定记录里写理由。
+$readerOnly = @('pdfium-render', 'rbook', 'quick-xml', 'windows')
 foreach ($pkg in $meta.packages) {
     $deps = $pkg.dependencies | Where-Object { $_.kind -eq $null } | ForEach-Object { $_.name }
     if ($pkg.name -ne 'kb-reader') {
