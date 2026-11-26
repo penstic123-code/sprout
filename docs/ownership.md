@@ -54,7 +54,7 @@
 | 摘录位置索引 | kb-store `excerpt_index.rs`（写入线程，随 `index::put` / `del`） | `Store::excerpts`（检索、导出按书查摘录用；阅读页画标记不读它，从快照的 `excerpt_at` 属性和 `excerpt_of` 关系现算，kb-app `read_page/data.rs`） | 笔记写入时由 Markdown 解析 | 每次写笔记 | SQLite `excerpt_index`（可重建） |
 | 卡的 `updated` 键 | kb-store `updated_index.rs`（写入线程，`absorb` 里随改动写；派生表重建后从 op_log 重算一次，meta `updated_filled` 记着；启动重建时外部删掉的卡连这一行删） | query 键 `updated`（只排序、比大小），经 `Snapshot::updated` | 不能直接改；撤销是新操作，值前进 | 写入第 5 步 | SQLite `updated_index`（可重建） |
 | 读到哪 | kb-store `reading.rs`（写入线程） | `Store::reading`（阅读页） | 翻页停下时经命令线程 `Store::set_reading` | 翻页停下 | SQLite `reading`（不可重建） |
-| 要点、组摘要 | 算：kb-ai `gist.rs`（每日整理开头一步）；写：kb-store 写入线程 | 只经 `Store::gist(id, 当前 hash)` 读，hash 不符返回空 | `put_gists`，只有整理调 | 每日整理 | SQLite `gist`（重算花钱，不随索引重建清） |
+| 要点、组摘要 | 算：kb-ai `organize_concepts.rs`（每日整理开头那一个请求，和概念一起写）；写：kb-store 写入线程（`gist.rs`） | 只经 `Store::gist(id, 当前 hash)` 读，hash 不符返回空 | `put_gists`（`remove` 顺手删已不是活卡的行），只有整理调 | 每日整理 | SQLite `gist`（重算花钱，不随索引重建清） |
 | 模型用量 | kb-store 写入线程 | kb-cli `usage` | kb-ai 轮次线程每次请求结束经 `Store::add_usage` 写；不进操作日志 | 每次请求结束 | SQLite `ai_usage` |
 | 每日整理的步骤顺序 | kb-ai `organize.rs` | — | 别的设计要在整理里加步骤，改这一处的顺序：备份（[design/sync.md](design/sync.md)）→ 要点（[design/tokens.md](design/tokens.md)）→ 第一步 → 第二步 | 整理到点 | — |
 | 视图、表格组件、自建页面 | 同"组件数据"和"实例、区域"两行（`view`、`sheet` 是组件种类，规则在 kb-domain `view.rs`、`sheet.rs`；自建页面是带 `page` 标记的区域，`region.page` 列，模板和加块的换算只在 `crates/kb-command/src/page_template.rs`） | 快照；视图的行由 kb-app 后台出数；页面上拖着的那块、滚到哪是 kb-app `user_page/` 的界面状态（日程页是系统页：模板 `plan`，`Snapshot::pages()` 不列它，点亮的目标、拖着的卡是 kb-app `plan_page/` 的界面状态，点亮筛选盖在 `Views` 里的行上） | `update_view`、`update_sheet`、`update_page`、`move`（也收组件 id 和 `size`；页面松手是一个 batch 的 move） | 写入第 3 步 | SQLite `component`、`region` |

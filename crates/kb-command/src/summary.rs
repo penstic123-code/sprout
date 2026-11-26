@@ -1,8 +1,8 @@
 //! 活跃白板概要：区域内卡片的 id、标题、状态，以及它们之间的关系，跟着当时的快照走。
-//! 条数上限是 settings 里的一个数；超出的只说还有多少。区域里的进度组件、关系白板、视图各一行（kb-domain 各自的 summary）。
+//! 条数上限是 settings 里的一个数；卡超出时按主题分组列（design/tokens.md 第 6 节），剩下没进组的卡超出的只说还有多少。区域里的进度组件、关系白板、视图各一行（kb-domain 各自的 summary）。
 //! 每一项都是写法固定的一行，第一行写是哪块白板：AI 那边只发变化（design/tokens.md 第 1 节），按行比较、叠加（`summary_delta`）。
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use kb_domain::{progress, relation_board, view, Id, RelationKind, RelationStatus, Snapshot};
 
@@ -16,6 +16,9 @@ pub fn canvas_summary(snap: &Snapshot, settings: &Settings, canvas: Option<Id>, 
     let mut seen: HashSet<Id> = HashSet::new();
     let nodes: Vec<Id> = snap.instances.iter().filter(|i| i.region == region.id).map(|i| i.node).filter(|n| seen.insert(*n)).collect();
     let mut out = vec![format!("当前白板：{}（id {}）", region.name, region.id), format!("共 {} 张卡。", nodes.len())];
+    let total = nodes.len();
+    // 超过上限：白板上的卡按所属主题成组，每组一行（组名、成员数、主题卡正文第一段当组摘要）；组员不再单列，不在任何组里的卡照常一行一张。
+    let nodes = if total > max_items { group_lines(snap, &nodes, &mut out) } else { nodes };
     for id in nodes.iter().take(max_items) {
         if let Some(n) = snap.nodes.get(id) {
             let status = n.status.word();
@@ -23,7 +26,7 @@ pub fn canvas_summary(snap: &Snapshot, settings: &Settings, canvas: Option<Id>, 
         }
     }
     if nodes.len() > max_items {
-        out.push(format!("（另有 {} 张没列出，用 search 找）", nodes.len() - max_items));
+        out.push(format!("（另有 {} 张没列出，用 search 找；list 加白板或主题过滤往下看）", nodes.len() - max_items));
     }
     let title = |id: &Id| snap.nodes.get(id).map_or_else(|| id.to_string(), |n| n.title.clone());
     let shown: HashSet<Id> = nodes.iter().take(max_items).copied().collect();
@@ -58,6 +61,26 @@ pub fn canvas_summary(snap: &Snapshot, settings: &Settings, canvas: Option<Id>, 
         }
     }
     out
+}
+
+/// 白板上的卡按主题成组：往 `out` 写每组一行，返回没进任何组的卡（按原来的顺序）。一张卡属于几个主题就算在第一个（id 小的）里。
+/// 组摘要取主题卡正文的第一段，不进要点表（design/tokens.md 第 6 节）。
+fn group_lines(snap: &Snapshot, nodes: &[Id], out: &mut Vec<String>) -> Vec<Id> {
+    let mut members: BTreeMap<Id, Vec<Id>> = BTreeMap::new();
+    let mut grouped: HashSet<Id> = HashSet::new();
+    let mut edges: Vec<(Id, Id)> = snap.member_edges().filter(|(p, c)| nodes.contains(c) && snap.nodes.get(p).is_some_and(|t| t.kind == crate::commands::TOPIC_KIND && !t.status.retired())).collect();
+    edges.sort();
+    for (parent, child) in edges {
+        if grouped.insert(child) {
+            members.entry(parent).or_default().push(child);
+        }
+    }
+    for (id, kids) in &members {
+        let topic = &snap.nodes[id];
+        let first = topic.body.split("\n\n").map(str::trim).find(|p| !p.is_empty()).unwrap_or("");
+        out.push(format!("- 组 {id} 「{}」 {} 张：{}", topic.title, kids.len(), first.split_whitespace().collect::<Vec<_>>().join(" ")));
+    }
+    nodes.iter().filter(|n| !grouped.contains(n)).copied().collect()
 }
 
 /// 从模型已知的那份到现在的变化：去掉的行写 `- 行`，新增的写 `+ 行`（先去后加）。一样就是空的。

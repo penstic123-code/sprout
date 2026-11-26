@@ -22,7 +22,7 @@ use crate::{
     watch,
     feed::Feed,
     err::{fail, Res},
-    attach_index, chat_state, concept, embedding, excerpt_index, extract, files, index, op_log, reading, recall_state, short_id, usage,
+    attach_index, chat_state, concept, embedding, excerpt_index, extract, files, gist, index, op_log, reading, recall_state, short_id, usage,
 };
 
 enum Job {
@@ -30,6 +30,7 @@ enum Job {
     Vectors(String, Vec<BlockVec>, Vec<(Id, u32)>, mpsc::Sender<Res<()>>),
     Usage(Usage, mpsc::Sender<Res<()>>),
     Concepts(Vec<(Id, u64, String, Vec<String>)>, Vec<Id>, mpsc::Sender<Res<()>>),
+    Gists(Vec<(Id, u64, String, String)>, Vec<Id>, mpsc::Sender<Res<()>>),
     ConceptVecs(String, Vec<(Id, u8, Vec<f32>)>, mpsc::Sender<Res<()>>),
     ShortIds(Vec<Id>, mpsc::Sender<Res<Vec<u32>>>),
     /// 名字簿里每篇笔记的文件名：只有写入线程拿得到。
@@ -98,6 +99,9 @@ impl Vault {
                     }
                     Ok(Job::Concepts(put, remove, reply)) => {
                         let _ = reply.send(core.put_concepts(&put, &remove));
+                    }
+                    Ok(Job::Gists(put, remove, reply)) => {
+                        let _ = reply.send(core.put_gists(&put, &remove));
                     }
                     Ok(Job::ConceptVecs(model, put, reply)) => {
                         let _ = reply.send(core.put_concept_vecs(&model, &put));
@@ -220,6 +224,17 @@ impl Store for Vault {
         let (tx, rx) = mpsc::channel();
         let gone = || StoreError::Failed("写入线程已退出".into());
         self.jobs.send(Job::Concepts(put, remove, tx)).map_err(|_| gone())?;
+        rx.recv().map_err(|_| gone())?
+    }
+
+    fn gist(&self, id: Id, hash: u64) -> Res<Option<String>> {
+        self.read(|c| gist::get(c, id, hash).map_err(fail))
+    }
+
+    fn put_gists(&self, put: Vec<(Id, u64, String, String)>, remove: Vec<Id>) -> Res<()> {
+        let (tx, rx) = mpsc::channel();
+        let gone = || StoreError::Failed("写入线程已退出".into());
+        self.jobs.send(Job::Gists(put, remove, tx)).map_err(|_| gone())?;
         rx.recv().map_err(|_| gone())?
     }
 
