@@ -9,6 +9,8 @@ use kb_scene::{Ui, Viewport};
 use crate::shots::{Env, SIZES, Shooter, plain};
 
 const ZOOMS: [f64; 6] = [0.06, 0.25, 0.5, 0.8, 1.6, 3.0];
+/// 平铺一万张的远看：最远（zoom_min）、平涂面和纸形交界两边、刚换成纸形。
+const FLAT_ZOOMS: [f64; 4] = [0.04, 0.07, 0.1, 0.14];
 
 pub fn board(c: &Env) {
     let theme = c.files.load().expect("主题有错");
@@ -21,6 +23,16 @@ pub fn board(c: &Env) {
         for zoom in ZOOMS {
             let v = s.view(size, zoom);
             s.shoot(&format!("{}x{}-z{zoom}", size.0, size.1), &theme, &[(v, plain(None), 0.0)]);
+        }
+    }
+
+    // 没整理过的平铺一万张（bench 的「平铺一万张全景平移」同一份数据）：远看的纸形、平涂的面（[lod] flat）两档和它们的交界。
+    let flat = std::sync::Arc::new(crate::fake::flat(10_000));
+    for size in SIZES {
+        for zoom in FLAT_ZOOMS {
+            let mut v = s.view_of(&flat, size, zoom);
+            v.center_on(crate::focus::home(&flat));
+            s.shoot_with(&format!("flat-{}x{}-z{zoom}", size.0, size.1), &flat, &theme, &[(v, plain(None), 0.0)]);
         }
     }
 

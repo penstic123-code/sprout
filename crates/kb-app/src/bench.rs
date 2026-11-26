@@ -2,8 +2,8 @@
 //! 过程：打开 → 卡片级平移 → 从卡片一路缩到全景再放回来（三级、地图各层都过）→ 点级平移 → 选中 500 张卡拖动、
 //! 松手（发布一份新快照）→ 聚焦一张卡、再退出 → 跳到搜索结果（远处的一张卡）→ 进一个框放大、再退回根空间放大
 //! （进出框的相机归界面，这里直接换当前空间）→ 一下一下按键缩到全景再放回来 → 深层摊开：从最里层的卡片级按键一路缩到根空间全景
-//! （进出框按白板报的走）、再放回来，然后在挑出来画的最多的那一级平移（design/recursive-expand.md「性能」）。另量一段没整理过的平铺一万张（`fake::flat`）的全景平移，单独报，不算进门槛
-//! （design/space-build.md「递归裁剪」第 6 条：过不了就报回来，真正的解是整理长出枢纽）。和真窗口一样走后台重建（background.rs）。
+//! （进出框按白板报的走）、再放回来，然后在挑出来画的最多的那一级平移（design/recursive-expand.md「性能」）。另量一段没整理过的平铺一万张（`fake::flat`）的全景平移，单独一行，也算进门槛
+//! （restyle-v3.md 2.10：远看小到几像素的卡只画一块平涂的面，开销只看屏上几千个矩形）。和真窗口一样走后台重建（background.rs）。
 //! 一帧 = 白板出绘制清单 + 渲染提交（界面线程的活）；报整段的 P50 / P99 / 最大毫秒，两种窗口尺寸。另报提交后 GPU 还要画多久（不算门槛；每帧等 GPU 画完再下一帧，CPU 和 GPU 串行，真窗口里两者是重叠的）。
 //! 门槛（负责人：整体使用时不能有一丝卡顿和停帧）：最大 ≤ 16 ms，P99 ≤ 8 ms；不过就以 1 退出（scripts/perf-gate.ps1）。
 
@@ -298,16 +298,17 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files) -> bool {
         let ok = max <= MAX_MS && p99 <= P99_MS;
         let (g50, g99, gmax) = stats(&mut times.borrow().iter().map(|t| t[3]).collect::<Vec<_>>());
         println!("  GPU 全段 P50 {g50:.1} P99 {g99:.1} 最大 {gmax:.1}");
-        flat_pan(&theme, &device, &queue, &mut renderer, (w, h, dpr));
+        let flat_ok = flat_pan(&theme, &device, &queue, &mut renderer, (w, h, dpr));
         println!("{w}x{h}@{dpr}：{} 帧  P50 {p50:.1}  P99 {p99:.1}  最大 {max:.1}  {}", times.borrow().len(), if ok { "过" } else { "没过" });
-        pass &= ok;
+        pass &= ok && flat_ok;
     }
     println!("门槛 最大 ≤ {MAX_MS} ms、P99 ≤ {P99_MS} ms：{}", if pass { "过" } else { "没过" });
     pass
 }
 
-/// 没整理过的平铺一万张：全景（字都看不清，每张一个纸形）平移 120 帧，单独报一行，不算进门槛。
-fn flat_pan(theme: &kb_theme::Theme, device: &wgpu::Device, queue: &wgpu::Queue, renderer: &mut Renderer, (w, h, dpr): (u32, u32, f64)) {
+/// 没整理过的平铺一万张：全景（字都看不清，卡只剩平涂的面或纸形）平移 120 帧，单独一行，算进门槛（restyle-v3.md 2.10）。
+/// 返回过没过门槛。
+fn flat_pan(theme: &kb_theme::Theme, device: &wgpu::Device, queue: &wgpu::Queue, renderer: &mut Renderer, (w, h, dpr): (u32, u32, f64)) -> bool {
     let snap = Arc::new(crate::fake::flat(10_000));
     let tex = readback::target(device, w, h, wgpu::TextureFormat::Rgba8Unorm);
     let target = tex.create_view(&Default::default());
@@ -315,23 +316,28 @@ fn flat_pan(theme: &kb_theme::Theme, device: &wgpu::Device, queue: &wgpu::Queue,
     view.center_on(crate::focus::home(&snap));
     let mut stage = Stage::new(Board::new(crate::vault::default_space()), view);
     let none = HashSet::new();
-    let mut times = Vec::new();
+    // 每帧（总、白板、渲染提交）。
+    let mut times: Vec<[Duration; 3]> = Vec::new();
     for f in 0..130 {
         stage.view.pan = [stage.view.pan[0] - 4.0, stage.view.pan[1] - 3.0];
         let t0 = Instant::now();
         let ui = Ui { cursor: None, selected: &none, drag: None, marquee: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, bend: None, ink: false, sound: Default::default() };
         let list = stage.draw(&snap, theme, &ui, None, f as f64 / 60.0).list;
+        let tb = Instant::now();
         renderer.render(device, queue, &list, &target, [w, h]);
-        let t = t0.elapsed();
+        let t1 = Instant::now();
         readback::read(device, queue, &tex);
         // 头几帧是当场建缓存（离屏模式），不计。
         if f >= 10 {
-            times.push(t);
+            times.push([t1 - t0, tb - t0, t1 - tb]);
         }
     }
-    let (p50, p99, max) = stats(&mut times);
+    let worst = *times.iter().max_by_key(|t| t[0]).expect("至少一帧");
+    let (p50, p99, max) = stats(&mut times.iter().map(|t| t[0]).collect::<Vec<_>>());
     let ok = max <= MAX_MS && p99 <= P99_MS;
-    println!("  平铺一万张全景平移  P50 {p50:.1}  P99 {p99:.1}  最大 {max:.1}  {}（单独报，不算门槛）", if ok { "过" } else { "没过" });
+    let ms = |d: Duration| d.as_secs_f64() * 1e3;
+    println!("  平铺一万张全景平移  P50 {p50:.1}  P99 {p99:.1}  最大 {max:.1}（白板 {:.1} + 渲染 {:.1}）  {}", ms(worst[1]), ms(worst[2]), if ok { "过" } else { "没过" });
+    ok
 }
 
 /// P50 / P99 / 最大，毫秒。

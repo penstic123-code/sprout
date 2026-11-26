@@ -89,6 +89,48 @@ pub fn prim(scene: &mut Scene, text: &mut TextCache, tiles: &mut Tiles, images: 
     }
 }
 
+/// 连在一起、同一种不透明色、直角、不变换的填充并成一条路径，编码一次（远看平铺几千张平涂的卡，restyle-v3.md 2.10）。
+/// 不透明的同色矩形合起来画（非零环绕，重叠处只涂一次）和一个个画像素上一样；vello 每个绘制对象有固定的编码开销，
+/// 几千个几像素的矩形时比路径本身还贵（量过：每个约 0.45 µs）。半透明的不并：重叠处叠两遍和一遍颜色不同。
+#[derive(Default)]
+pub struct Batch {
+    path: BezPath,
+    color: Option<[f32; 4]>,
+}
+
+impl Batch {
+    /// p 能并进来就并、返回 true；不能并的，先把手上并好的画掉、返回 false（调用方照常编码 p，先后不变）。
+    pub fn add(&mut self, scene: &mut Scene, turned: bool, p: &Prim) -> bool {
+        match p {
+            Prim::Fill { rect, radius, color } if !turned && color[3] >= 1.0 && *radius < SHARP_BELOW => {
+                if self.color != Some(*color) {
+                    self.flush(scene);
+                    self.color = Some(*color);
+                }
+                let [x0, y0, x1, y1] = rect.map(f64::from);
+                self.path.move_to((x0, y0));
+                self.path.line_to((x1, y0));
+                self.path.line_to((x1, y1));
+                self.path.line_to((x0, y1));
+                self.path.close_path();
+                true
+            }
+            _ => {
+                self.flush(scene);
+                false
+            }
+        }
+    }
+
+    /// 把并好的画掉（一帧结束、或遇到不能并的图元时）。
+    pub fn flush(&mut self, scene: &mut Scene) {
+        if let Some(c) = self.color.take() {
+            scene.fill(Fill::NonZero, Affine::IDENTITY, Color::new(c), None, &self.path);
+            self.path.truncate(0);
+        }
+    }
+}
+
 /// 虚线一个周期至少这么多屏幕像素才切段；再短就是一条实线（远看分辨不出，也免得一圈切出成千上万段）。
 const DASH_MIN: f32 = 2.0;
 

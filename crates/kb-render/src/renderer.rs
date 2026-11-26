@@ -19,6 +19,7 @@ pub struct Renderer {
     scene: Scene,
     text: TextCache,
     tiles: Tiles,
+    batch: encode::Batch,
     /// 位图：接上知识库（set_images）之前没有，Prim::Image 不画。
     images: Option<Images>,
 }
@@ -27,7 +28,7 @@ impl Renderer {
     pub fn new(device: &wgpu::Device) -> Self {
         let opts = RendererOptions { antialiasing_support: AaSupport::area_only(), ..Default::default() };
         let vello = vello::Renderer::new(device, opts).expect("vello 初始化失败");
-        Self { vello, scene: Scene::new(), text: TextCache::default(), tiles: Tiles::default(), images: None }
+        Self { vello, scene: Scene::new(), text: TextCache::default(), tiles: Tiles::default(), batch: encode::Batch::default(), images: None }
     }
 
     /// 接上知识库：Prim::Image 的 src 相对 root 读。budget 是位图缓存的字节上限。wake 在后台好一张图时调用（后台线程上），叫窗口重画。
@@ -59,8 +60,11 @@ impl Renderer {
             i.begin(&mut self.scene);
         }
         for p in &list.items {
-            encode::prim(&mut self.scene, &mut self.text, &mut self.tiles, self.images.as_mut(), &mut turns, p);
+            if !self.batch.add(&mut self.scene, !turns.is_empty(), p) {
+                encode::prim(&mut self.scene, &mut self.text, &mut self.tiles, self.images.as_mut(), &mut turns, p);
+            }
         }
+        self.batch.flush(&mut self.scene);
         if let Some(i) = &mut self.images {
             i.end();
         }

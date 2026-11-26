@@ -462,6 +462,7 @@
 | P12d 题型和闪卡写法（后台） | 已合（28bb4e7）：一篇笔记可装多张卡（问答 `::` / `?`、作答 `:::` / `??`、选择 `(x)`、填空 `==`），认卡在 kb-domain `card.rs`；卡片 id 第一次复习时写进笔记，一次撤销和记录一起回去；新命令 `card`；review_queue / deck_cards 按卡给（输出键 `node`）。复习页四种题型样张 f66dff1 待主人看，定了另开界面包 |
 | 外接 AI（bridge） | 已合：一个库一个主人（`.kb/owner.lock`），程序开着时 kb-cli / kb-mcp 经命名管道（只本机、只当前用户）把调用转给程序执行，写入进撤销历史；kb-mcp 常驻时程序请它让出。接法见 commands.md 4.5。欠：没做真多进程测试；程序开着时 kb-cli 的 chat / organize / import / export 不转发，提示在程序里做 |
 | B3 导航和聊天 | 已合（7164cf3）：顶部胶囊导航 + 浮动聊天面板（会话名作标题、过去的对话、选取几轮、收起圆钮带黄点），摆放在 layers.rs 每层一个函数，见 restyle-v3.md 1.11；board_bar dpr 重复已修。开机页 `page::START` 等主页做好改成“主页”。欠：做成白板 / 放进收集盒的命令（`keep_turns_todo`）；黄点等收集盒数据；聊天面板只一档宽 272 |
+| perftile 远看平移 | 已合（a487cfe）：平铺一万张全景平移 P99 约 4 ms（原 14–22），已纳入 perf-gate；`[lod] flat` 以下只画平涂直角块，渲染器并同色直角填充，命中去掉 R 树，见 restyle-v3.md 2.11 |
 | C 控件 | 已合（bee11d8）：状态按部件高度在 `[ui.state.*]` 只写一次，见 restyle-v3.md 1.10；旧部件写上 elev 才换新手感（各屏包做） |
 | IN3 导入 | 已合（24476d8）：kb-import（来源、Obsidian 映射、判重、分批、取消、进度、投递口），`kb <库> import <路径>`；app 接线（导入按钮、拖进窗口、进度行、投递口启动）归 S2a / S3 |
 | IN4 附件文字进检索 | 已合（41e19d5）：fts_file、向量按页分块、`read` 的 `files` / `pages`、`search` 带 `page`；derived 版本 9。欠：一卡多附件时页码不带文件名；PDF 来源皮肤归 B1 |

@@ -459,11 +459,11 @@ impl Board {
         for p in &picks {
             let item = &sp.items[p.item];
             let inst = &snap.instances[item.inst];
-            let node = &snap.nodes[&item.node];
             let faded = focus.is_some_and(|f| !f.contains_key(&inst.id));
             let fade = if faded { faded_k } else { 1.0 };
             // 收起的框：叠纸盖满框的位置。
             if let Some(space) = item.frame {
+                let node = &snap.nodes[&item.node];
                 let rect = to_rect(p.at, item.size.map(|v| v * p.k));
                 if !overlaps(rect, screen) {
                     continue;
@@ -491,6 +491,17 @@ impl Board {
                     continue;
                 }
                 let k = (zoom * p.k) as f32 * dpr;
+                if !faded {
+                    rects.push((inst.id, rect));
+                }
+                mark(&mut drawn, p.item, End { at: centre(rect), rect, opacity: p.alpha });
+                // 短边屏上不到 [lod] flat（逻辑像素）：只剩一块平涂的直角面。影、棱、圆角（不到一像素）、淡墨条、远看的图在这么小时分辨不出，
+                // 一屏几千张时却是开销的大头；这里不查节点、不查皮肤，一张卡一个填充，渲染器再把连着的同色直角填充并成一条路径（restyle-v3.md 2.10）。
+                if (rect[2] - rect[0]).min(rect[3] - rect[1]) < theme.lod.flat * dpr {
+                    items.push(Prim::Fill { rect, radius: 0.0, color: sheet::fade(paper.fill, p.alpha * fade) });
+                    continue;
+                }
+                let node = &snap.nodes[&item.node];
                 // 皮肤写了 far_image 的（照片）远看也留着图：只有带图的卡才去查皮肤（样式缓存里有），其余的纸形不合并样式。
                 let image = basis.contents[&node.id].image_src.as_ref().filter(|_| looks.get(theme, Lod::Label, basis, inst, node, [false, false, faded]).1.far_image);
                 far(&mut Painter {
@@ -506,10 +517,6 @@ impl Board {
                     doodles: &theme.doodle,
                     dry: false,
                 }, rect, paper, item, image, sp, theme, k);
-                if !faded {
-                    rects.push((inst.id, rect));
-                }
-                mark(&mut drawn, p.item, End { at: centre(rect), rect, opacity: p.alpha });
                 continue;
             }
             // 屏外的先不查样式（按卡的尺寸留一圈边）。
@@ -517,6 +524,7 @@ impl Board {
             if !overlaps(to_rect(p.at, [half[0] * p.k + 2.0 * pad, half[1] * p.k + 2.0 * pad]), screen) {
                 continue;
             }
+            let node = &snap.nodes[&item.node];
             let eff = zoom * p.k;
             let lvl = p.lvl;
             let hover = hovered == Some(inst.id);
@@ -636,7 +644,6 @@ impl Board {
         let (corner, stub) = (theme.edge.corner * zf * dpr, theme.edge.stub * zf * dpr);
         for l in self.touched.iter().flat_map(|&k| self.lift.from(k)) {
             let (Some(a), Some(b)) = (&drawn[l.a], &drawn[l.b]) else { continue };
-            let path = path_of(l);
             match &l.kind {
                 Kind::Real { rel: r, style } => {
                     let rel = &snap.relations[*r];
@@ -648,7 +655,7 @@ impl Board {
                         confirmed: confirmed(&rel.from) && confirmed(&rel.to),
                         weight: style.weight,
                     });
-                    real.push((*r, a, b, *style, path));
+                    real.push((*r, a, b, *style, l));
                 }
                 Kind::Bundle { rels, top } => {
                     let rels = self.lift.rels(rels);
@@ -666,7 +673,7 @@ impl Board {
                                 && let (Some(ea), Some(eb)) = (&drawn[x], &drawn[y])
                             {
                                 candidates.push(Candidate { a: ea.at, b: eb.at, near: true, suggested: false, confirmed: true, weight: style.weight });
-                                real.push((r, ea, eb, style, path.clone()));
+                                real.push((r, ea, eb, style, l));
                                 split = true;
                             }
                         }
@@ -675,7 +682,7 @@ impl Board {
                         }
                     }
                     if (*top || hot)
-                        && let Some((pts, _)) = route::line(path.as_deref(), a.rect, b.rect, stub, None)
+                        && let Some((pts, _)) = route::line(path_of(l).as_deref(), a.rect, b.rect, stub, None)
                     {
                         edge::bundle(&mut lines, a, b, &pts, rels.len() as u32, &theme.edge, &theme.pencil, zf, dpr, snap.instances[sp.items[l.a].inst].id.seed() ^ snap.instances[sp.items[l.b].inst].id.seed(), corner);
                     }
@@ -685,7 +692,9 @@ impl Board {
         let keep = budget::pick(&candidates, theme.edge.budget as usize);
         let mut edge_lines = Vec::new();
         for i in keep {
-            let (r, a, b, style, path) = &real[i];
+            let (r, a, b, style, l) = &real[i];
+            // 走法只给留下的线换到屏幕：候选是看得见的卡上所有的线（远看几千条），预算只留几百条。
+            let path = path_of(l);
             let rel = &snap.relations[*r];
             let seed = rel.from.seed() ^ rel.to.seed().rotate_left(17);
             // 手动弯法（design/line-bend.md）：正在拖的线挪到界面给的点，其余按快照里记在两头中心弦上的弯法；没弯过的照后台走法。
@@ -760,7 +769,7 @@ impl Board {
             let r = rects.remove(i);
             rects.push(r);
         }
-        self.index = hit::Index::new(&rects);
+        self.index = hit::Index::new(rects);
         if let Some(m) = ui.marquee {
             // 框选的框和套索同一种线（[stroke.lasso]）：卡片是纸、选中不再靠描边，框选的框不能借卡片的样子。
             let sel = &theme.stroke.lasso;
