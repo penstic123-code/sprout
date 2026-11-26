@@ -25,6 +25,8 @@ states['h-board'] = 's=board&v=h';
 states['i-board'] = 's=board&v=i';
 states['i-board-warm'] = 's=board&v=i&page=warm';
 states['j-board'] = 's=board&v=j';
+states['j-page'] = 's=page&v=j';
+states['j-new'] = 's=new&v=j';
 states['j-far'] = 's=far&v=j';
 states['j-far-z40'] = 's=far&v=j&z=.4';
 states['j-far-z20'] = 's=far&v=j&z=.2';
