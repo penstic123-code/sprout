@@ -7,15 +7,15 @@
 //! 滚动：滚轮直接到；打字时光标走近纸的上沿或纸底淡出带，页沿 [motion] page_scroll 滑过去（`follow`），光标始终看得见。
 //! 插图（E4）：拖进来、粘贴来、新纸的图片钮选的图片都走 `insert`，落在落点或光标那块后面，发 `Request::Insert`（命令线程用 attach 的 into）。
 
-use std::{path::{Path, PathBuf}, sync::{Arc, mpsc}, time::Duration};
+use std::{path::{Path, PathBuf}, sync::Arc, time::Duration};
 
-use kb_domain::{Id, Snapshot, media::{self, Media}};
+use kb_domain::{Id, Snapshot, media::Media};
 use kb_motion::Motion;
 use kb_scene::{draw::{Prim, Rect}, page::{self, Doc, Sheet, Slot, layout}};
 use kb_theme::{Theme, Transition};
 use kb_ui::{Event, Input, Ui};
 
-use crate::{background::Keyed, crumbs, layers::PAGE, ops::Request, page_keys::End, page_shell::{self, PageShell, Record, Shell}, page_typing::Typing};
+use crate::{background::Keyed, crumbs, image_pick::ImagePick, layers::PAGE, ops::Request, page_keys::End, page_shell::{self, PageShell, Record, Shell}, page_typing::Typing};
 
 /// 页上那份东西是给谁算的：笔记、快照版本、主题版本。
 type Key = (Id, u64, u64);
@@ -41,7 +41,7 @@ pub struct PageView {
     /// 插图的请求（排在打字的写回后面发）。
     out: Vec<Request>,
     /// 新纸的图片钮开着的选文件框：选完从这里收（框在自己的线程上，界面不等它）。
-    picking: Option<mpsc::Receiver<Vec<PathBuf>>>,
+    picking: ImagePick,
 }
 
 /// 这张纸是从哪儿打开的：路径怎么写、状态行右边放什么。
@@ -126,19 +126,6 @@ impl PageView {
         self.out.push(Request::Insert { node, files, after });
     }
 
-    /// 新纸的图片钮：在自己的线程上开系统的选文件框（rfd），选完下一帧插到光标处（`frame` 收）。已经开着就不再开。
-    fn pick(&mut self) {
-        if self.picking.is_some() {
-            return;
-        }
-        let (tx, rx) = mpsc::channel();
-        std::thread::spawn(move || {
-            let files = rfd::FileDialog::new().add_filter("", media::IMAGES).pick_files().unwrap_or_default();
-            let _ = tx.send(files);
-        });
-        self.picking = Some(rx);
-    }
-
     /// 关窗口前：没写回的字全交出来。
     pub fn quit(&mut self) -> Vec<Request> {
         self.typing.quit()
@@ -192,7 +179,7 @@ impl PageView {
                 None
             }
             Some(page_shell::Intent::Record(Record::Image)) => {
-                self.pick();
+                self.picking.open();
                 None
             }
             other => other,
@@ -202,8 +189,7 @@ impl PageView {
     /// 画这一帧（PAGE 层）；返回还要不要接着画（过渡在走、页还在后台取）。
     pub fn frame(&mut self, ui: &mut Ui, f: &In) -> bool {
         // 选文件框选完了：插到光标处。
-        if let Some(files) = self.picking.as_ref().and_then(|rx| rx.try_recv().ok()) {
-            self.picking = None;
+        if let Some(files) = self.picking.take() {
             self.insert(files, None);
         }
         let Some(o) = self.open.as_mut() else { return false };

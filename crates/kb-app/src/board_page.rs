@@ -26,7 +26,6 @@ use crate::{
     edit::{self, Editing},
     float_bar::{self, FloatBar},
     inbox_page::{self, InboxPage},
-    ink_bar::InkBar,
     media_probe::Probe,
     views::Views,
     interact::Interact,
@@ -44,6 +43,8 @@ use crate::{
     search_overlay,
     settings_page::{self, SettingsPage},
     sketch::Sketcher,
+    toolbar::{self, Toolbar},
+    image_pick::ImagePick,
     user_page::{self, UserPages},
     spotlight::{self, Here, Spotlight},
     tree_view::TreeView,
@@ -73,9 +74,11 @@ pub struct BoardPage {
     pub todo: Vec<(crate::board_act::Act, Vec<Id>, Option<Id>)>,
     /// 白板上各层 kb-ui 共用的一份状态（一帧一个 Ui，含命中表）。
     pub ui: UiState,
-    /// 左下角的手绘工具和正在画的一笔。
-    pub ink: InkBar,
+    /// 白板底部的工具条和正在画的一笔。
+    pub toolbar: Toolbar,
     pub sketch: Sketcher,
+    /// 工具条的图片钮开着的选文件框（选完在 intents.rs 放上白板）。
+    pub images: ImagePick,
     /// 右键 / 中键拖动平移时上一个鼠标位置。
     pub pan: Option<[f64; 2]>,
     pub gesture: Interact,
@@ -130,7 +133,8 @@ impl BoardPage {
             todo: Vec::new(),
             ui: UiState::default(),
             goto: None,
-            ink: InkBar::default(),
+            toolbar: Toolbar::default(),
+            images: ImagePick::default(),
             sketch: Sketcher::default(),
             pan: None,
             gesture: Interact::new(),
@@ -522,8 +526,11 @@ impl Page for BoardPage {
         let (board, view, path) = (&l.stage.board, &l.stage.view, l.stage.camera.path());
         let tools = Tools { spot: &self.spot };
         let ai_info = cx.chat.ai.clone();
+        // 工具条上方那行"区域名 · n 张"：白板露出来那块的正中落在哪块展开的区域。
+        let far = board.lod() != kb_theme::Lod::Card;
+        let note = self.toolbar.note(snap, board.index().region_at([(area[0] + area[2]) / 2.0, (area[1] + area[3]) / 2.0]));
         let pane = &mut *cx.chat;
-        let Self { edges, props, float, menu, ink, sketch, bar, crumbs, ui: st, page, .. } = self;
+        let Self { edges, props, float, menu, toolbar, sketch, bar, crumbs, ui: st, page, .. } = self;
         let mut page_busy = false;
         let mut recall_busy = false;
         let mut home_busy = false;
@@ -541,15 +548,16 @@ impl Page for BoardPage {
         let settings_in = settings_page::In { theme, area, input: &input, dpr, ai: &ai_info };
         let root = l.surface.root.as_deref();
         let (Panels { fields, crumb_names }, mut out) = layers::run(&pass, st, cx.nav, |ui| {
-            // 沉浸时白板上的按钮、手绘工具条都退下（桌面盖着，也不该再接指针）。
-            if !zen {
+            // 沉浸时、或主页 / 日程 / 闪卡 / 设置 / 收集盒盖住白板时，白板自己的按钮、浮条、工具条、面包屑、张数都退下（桌面盖着，也不该再接指针）。
+            let covered = zen || recall.open || settings.open || home.open || plan.open || inbox.open;
+            if !covered {
                 ui.layer(LINES, |ui| {
                     edges.frame(ui, theme, board, pointer, dpr);
                     props.frame(ui, theme, board, dpr);
                     float.frame(ui, &float_bar::In { theme, board, snap, selected: picked, d: dpr, side, win, pointer });
                 });
                 ui.layer(layers::MENU, |ui| menu.frame(ui, theme, dpr, [side, 0.0, win[0], win[1]]));
-                ui.layer(INK, |ui| ink.frame(ui, theme, side, win, dpr, sketch));
+                ui.layer(INK, |ui| toolbar.frame(ui, &toolbar::In { theme, area, d: dpr, sk: sketch, selected: !picked.is_empty(), far, note: note.as_deref() }));
             }
             if recall.open {
                 recall_busy = ui.layer(layers::RECALL, |ui| recall.frame(ui, &recall_in));
@@ -566,8 +574,6 @@ impl Page for BoardPage {
             if inbox.open {
                 inbox_busy = ui.layer(layers::INBOX, |ui| inbox.frame(ui, &inbox_in));
             }
-            // 主页、日程、闪卡、设置、收集盒盖住白板时，白板自己的面包屑、工具条、张数也退下。
-            let covered = zen || recall.open || settings.open || home.open || plan.open || inbox.open;
             layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, path, covered, |ui| {
                 page_busy = page.frame(ui, &page_view::In { theme, snap, win, input: &input, root, now, reduced, dpr });
             })
@@ -610,7 +616,7 @@ impl Page for BoardPage {
         cx.chat.inbox_waiting = self.inbox.waiting > 0;
         cx.chat.inbox_count = (self.inbox.waiting > 0).then_some(self.inbox.waiting as u32);
         cx.open = cx.nav.clicked(&out.events);
-        let new_card = self.tool_intents(cx.out, &out.events, side, &l.stage.view, theme, snap.rev);
+        let tool = self.tool_intents(cx.out, &out.events, theme, snap.rev);
 
         let mut done = false;
         let mut send_key = false;
@@ -670,6 +676,6 @@ impl Page for BoardPage {
         if done || left {
             self.finish_edit(cx);
         }
-        self.intents(cx, &out, send_key, crumb_names.len(), new_card);
+        self.intents(cx, &out, send_key, crumb_names.len(), tool);
     }
 }

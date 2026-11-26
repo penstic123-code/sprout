@@ -1,8 +1,7 @@
-//! 白板页面各层画完后的意图分发：浮条、右键菜单、手绘工具条、建议线按钮、提议按钮、面包屑、搜索浮层、右上角工具条（聚焦、树状图）、聊天栏。
+//! 白板页面各层画完后的意图分发：浮条、右键菜单、底部工具条、建议线按钮、提议按钮、面包屑、搜索浮层、右上角工具条（聚焦、树状图）、聊天栏。
 //! 一帧只有一个 kb-ui `Ui`，事件都在同一份 `Output` 里；每层只认自己 id 的事件、报"点了什么"（各自的 handle），
 //! 这里把它变成命令、镜头动作或页面状态的改动。
 
-use kb_scene::Viewport;
 use kb_theme::Theme;
 use kb_ui::{Event, Output};
 
@@ -10,20 +9,17 @@ use crate::{
     board_bar,
     board_page::BoardPage,
     chat::Intent,
-    edge_bar, float_bar, ink_bar,
+    edge_bar, float_bar, toolbar,
     nav::region_here,
     ops::Request,
     page::{Cx, Outbox},
     search_overlay,
 };
 
-/// 工具条要新建的东西：放在哪（世界坐标）和功能名（None 是普通卡）。
-pub type NewAt = ([f64; 2], Option<&'static str>);
-
 impl BoardPage {
-    /// 工具层刚画完、egui 还没画时：调色盘点了一块（选中的卡和框一起改，一次动作），手绘工具条换了工具。
-    /// 返回"新建卡片 / 自由文字"要放的位置（白板露出来的部分、聊天栏 side 右边的正中间）和功能名（None 是普通卡）。
-    pub fn tool_intents(&mut self, out: &mut Outbox, events: &[Event], side: f32, view: &Viewport, theme: &Theme, rev: u64) -> Option<NewAt> {
+    /// 工具层刚画完、egui 还没画时：调色盘点了一块（选中的卡和框一起改，一次动作），底部工具条换了工具、调了画笔。
+    /// 工具条上要整个 Cx 的事（建文字、便签、框，选图片，撤销）原样返回，留到 `intents` 里做。
+    pub fn tool_intents(&mut self, out: &mut Outbox, events: &[Event], theme: &Theme, rev: u64) -> Option<toolbar::Act> {
         // 浮条：选项写进样式（一次命令）；操作（连线、删除……）留到 intents 里做（要整个 Cx）。
         for it in self.float.handle(events, theme, rev) {
             match it {
@@ -34,22 +30,38 @@ impl BoardPage {
         if let Some(it) = self.menu.handle(events) {
             self.todo.push(it);
         }
-        let mid = || view.to_world([(side as f64 + view.size[0]) / 2.0, view.size[1] / 2.0]);
-        match self.ink.handle(events, theme, &self.sketch) {
-            Some(ink_bar::Intent::NewCard) => return Some((mid(), None)),
-            Some(ink_bar::Intent::NewText) => return Some((mid(), Some(crate::canvas::TEXT))),
-            Some(pick) => {
+        match self.toolbar.handle(events, theme, &self.sketch)? {
+            toolbar::Intent::Pen(pick) => {
                 for (path, value) in self.sketch.pick(pick, theme) {
                     out.send(Request::Pen(path, value));
                 }
+                None
             }
-            None => {}
+            toolbar::Intent::Board(act) => Some(act),
         }
-        None
+    }
+
+    /// 工具条上点的建东西 / 撤销：文字落在白板露出来的正中，便签同快捷键 N，框收起选中的卡，图片先开选文件框（选完在 `intents` 开头放上去）。
+    fn tool(&mut self, cx: &mut Cx, it: toolbar::Act) {
+        match it {
+            toolbar::Act::NewText => {
+                let a = self.board_area(cx);
+                let Some(l) = cx.live.as_deref() else { return };
+                let pos = l.stage.view.to_world([(a[0] + a[2]) / 2.0, (a[1] + a[3]) / 2.0]);
+                self.create_at(cx, pos, Some(crate::canvas::TEXT), None);
+            }
+            toolbar::Act::Sticky => self.new_sticky(cx),
+            toolbar::Act::Frame => self.frame_selected(cx),
+            toolbar::Act::Image => self.images.open(),
+            toolbar::Act::Undo => _ = cx.out.send(Request::Undo),
+        }
     }
 
     /// 这一帧画完后：建议线、提议、面包屑、新建卡、工具条、搜索、要预览的历史版本、聊天栏。crumbs：面包屑有几段。
-    pub fn intents(&mut self, cx: &mut Cx, out: &Output, send_key: bool, crumbs: usize, new_card: Option<NewAt>) {
+    pub fn intents(&mut self, cx: &mut Cx, out: &Output, send_key: bool, crumbs: usize, tool: Option<toolbar::Act>) {
+        if let Some(files) = self.images.take() {
+            self.drop_files(cx, files, false);
+        }
         if let Some(it) = self.edges.handle(&out.events) {
             let (s, confirm) = match it {
                 edge_bar::Intent::Confirm(s) => (s, true),
@@ -63,8 +75,8 @@ impl BoardPage {
         if let Some(level) = self.crumbs.handle(&out.events, crumbs.saturating_sub(1)) {
             self.fly_out(cx, level);
         }
-        if let Some((pos, kind)) = new_card {
-            self.create_at(cx, pos, kind, None);
+        if let Some(it) = tool {
+            self.tool(cx, it);
         }
         for (act, targets, single) in std::mem::take(&mut self.todo) {
             self.act(cx, act, &targets, single);
@@ -85,7 +97,6 @@ impl BoardPage {
         }
         for it in self.bar.handle(&out.events) {
             match it {
-                board_bar::Intent::Sticky => self.new_sticky(cx),
                 board_bar::Intent::Back => {
                     let h = Self::here(cx);
                     self.spot.back(cx.snap, cx.theme, h);

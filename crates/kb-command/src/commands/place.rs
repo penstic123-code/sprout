@@ -1,4 +1,5 @@
 //! 命令 place：把一张卡放到白板某个区域的某个位置（区域不存在就新建），返回实例 id。
+//! 结果里实例 id 也写在 `id` 下：batch 后面的步骤用 "$N" 引用它（例如建框再把卡挪进去，kb-app ops.rs `frame_steps`）。
 
 use kb_domain::{Change, Id, Instance, Region, Snapshot};
 use serde::Deserialize;
@@ -37,7 +38,7 @@ impl Command for Place {
         let a: Args = parse_args(args)?;
         let node = node_id(cx.snap, &a.node)?;
         let (changes, id, region) = put(cx.snap, node, &a.region, a.pos, a.size, a.parent.as_deref(), a.style)?;
-        Ok(Plan::write(changes, json!({ "instance": id, "region": region })))
+        Ok(Plan::write(changes, json!({ "id": id, "instance": id, "region": region })))
     }
 }
 

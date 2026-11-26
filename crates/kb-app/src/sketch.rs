@@ -14,8 +14,7 @@ use kb_theme::Theme;
 use serde_json::{Value, json};
 
 use crate::{
-    ink_bar::Intent,
-    ink_pop::favorite_of,
+    ink_pop::{Pick, favorite_of},
     pen::{Pen, Save},
 };
 
@@ -53,40 +52,39 @@ impl Sketcher {
 
     /// 工具条上点了工具、画笔、贴纸、颜色，拖了滑杆，点了收藏。选画笔就切到画笔工具，选贴纸就切到贴纸工具。
     /// 返回要写回设置的几项（滑杆只在松手那一帧写，拖动中只改这里的值）。
-    pub fn pick(&mut self, i: Intent, theme: &Theme) -> Vec<Save> {
+    pub fn pick(&mut self, i: Pick, theme: &Theme) -> Vec<Save> {
         let done = |d: bool, s: Save| if d { vec![s] } else { Vec::new() };
         match i {
-            Intent::Tool(t) => self.tool = t,
-            Intent::Brush(b) => (self.brush, self.tool) = (b, InkTool::Brush),
-            Intent::Deco(d) => (self.deco, self.tool) = (d, InkTool::Deco),
-            Intent::Color(c, d) => {
+            Pick::Tool(t) => self.tool = t,
+            Pick::Brush(b) => (self.brush, self.tool) = (b, InkTool::Brush),
+            Pick::Deco(d) => (self.deco, self.tool) = (d, InkTool::Deco),
+            Pick::Color(c, d) => {
                 let save = c.as_deref().filter(|_| d).and_then(|c| self.pen.used(c, theme.stroke.recent as usize));
                 self.color = c;
                 return save.into_iter().collect();
             }
-            Intent::Size(v, d) => return done(d, self.pen.set_size(&self.brush.clone(), v)),
-            Intent::Alpha(v, d) => return done(d, self.pen.set_alpha(&self.brush.clone(), v)),
-            Intent::Eraser(v, d) => return done(d, self.pen.set_eraser(v)),
-            Intent::Favorite(k) => {
+            Pick::Size(v, d) => return done(d, self.pen.set_size(&self.brush.clone(), v)),
+            Pick::Alpha(v, d) => return done(d, self.pen.set_alpha(&self.brush.clone(), v)),
+            Pick::Eraser(v, d) => return done(d, self.pen.set_eraser(v)),
+            Pick::Favorite(k) => {
                 let Some(f) = self.pen.favorites.get(k).cloned() else { return Vec::new() };
                 // 换成收藏的笔：这支画笔的粗细、透明度也一起回到收藏时的值（写回设置，下次选这支画笔还是这样）。
                 (self.brush, self.color, self.tool) = (f.brush.clone(), f.color, InkTool::Brush);
                 return vec![self.pen.set_size(&f.brush, f.size), self.pen.set_alpha(&f.brush, f.alpha)];
             }
-            Intent::AddFavorite => {
+            Pick::AddFavorite => {
                 let f = favorite_of(theme, self);
                 if self.pen.favorites.len() < theme.stroke.favorites as usize && !self.pen.favorites.contains(&f) {
                     self.pen.favorites.push(f);
                     return vec![self.pen.save_favorites()];
                 }
             }
-            Intent::Unfavorite(k) => {
+            Pick::Unfavorite(k) => {
                 if k < self.pen.favorites.len() {
                     self.pen.favorites.remove(k);
                     return vec![self.pen.save_favorites()];
                 }
             }
-            Intent::NewCard | Intent::NewText => {}
         }
         Vec::new()
     }

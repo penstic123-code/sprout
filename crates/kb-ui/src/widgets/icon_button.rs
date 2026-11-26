@@ -17,4 +17,15 @@ impl Ui<'_> {
             self.emit(Event::Clicked(id));
         }
     }
+
+    /// 同 icon_button_as，选中时图标的淡彩层（主题 [doodle.<名>] 的 tint）垫上部件 tint 的字色：白板工具条的当前工具是黄的。
+    pub fn tool_button(&mut self, id: Id, rect: Rect, icon: Icon, part: &str, tint: &str, flags: Flags) {
+        let (r, drawn, s) = self.pressable(id, rect, part, flags);
+        let t = self.look(tint, 0);
+        let fill = flags.selected.then(|| fade(t.title.color.0, t.title.opacity * t.opacity));
+        self.draw_icon_tinted(icon, drawn, fade(s.title.color.0, s.title.opacity * s.opacity), fill, "icon");
+        if r.clicked {
+            self.emit(Event::Clicked(id));
+        }
+    }
 }
