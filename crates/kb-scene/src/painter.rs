@@ -8,7 +8,7 @@ use kb_theme::{Doodles, FillMode, Pencil, Rgba, TextStyle};
 
 use crate::{
     doodle,
-    draw::{Align, Color, PAPER_EDGE, Paint, Point, Prim, Rect, Text, Tile},
+    draw::{Align, Color, PAPER_EDGE, Paint, Point, Prim, Rect, Span, Text, Tile},
     measure,
     path::Contour,
     pencil::Pen,
@@ -39,7 +39,7 @@ pub fn text_color(ts: &TextStyle) -> Rgba {
 }
 
 impl Painter<'_> {
-    fn fade(&self, c: Rgba) -> Color {
+    pub(crate) fn fade(&self, c: Rgba) -> Color {
         let [r, g, b, a] = c.0;
         [r, g, b, a * self.opacity]
     }
@@ -120,6 +120,12 @@ impl Painter<'_> {
     /// 文字：x, y 是左上角（居中时 x 是中线），max_w 是像素。返回占用的高度（像素）。
     #[allow(clippy::too_many_arguments)]
     pub fn text(&mut self, s: &str, ts: &TextStyle, x: f32, y: f32, max_w: f32, align: Align, max_lines: f32) -> f32 {
+        self.styled(s, &[], ts, x, y, max_w, align, max_lines)
+    }
+
+    /// 带行内样式的文字：spans 是 s 里的字节范围，折行后换算到折好的字上。
+    #[allow(clippy::too_many_arguments)]
+    pub fn styled(&mut self, s: &str, spans: &[Span], ts: &TextStyle, x: f32, y: f32, max_w: f32, align: Align, max_lines: f32) -> f32 {
         let n = max_lines.round();
         if s.is_empty() || n <= 0.0 || max_w <= 0.0 {
             return 0.0;
@@ -144,8 +150,26 @@ impl Painter<'_> {
                 color,
                 scale: self.k,
                 stroke: ts.stroke,
+                spans: if spans.is_empty() { Vec::new() } else { rewrap(s, &lines, spans) },
             }));
         }
         lines.len() as f32 * lh
     }
+}
+
+/// 折行把原文切成几行（行尾空格去掉、可能截断补省略号）再用换行接起来：行内样式的字节范围跟着换算到接好的字上。
+/// 每行是原文里按顺序的一截；落在被去掉的空格里的位置归到下一行的开头。
+fn rewrap(s: &str, lines: &[String], spans: &[Span]) -> Vec<Span> {
+    // 每行：原文里从哪开始、多长，接好的字里从哪开始。
+    let mut at = Vec::with_capacity(lines.len());
+    let (mut from, mut joined) = (0, 0);
+    for l in lines {
+        let core = if s[from..].contains(l.as_str()) { l.as_str() } else { l.strip_suffix('…').unwrap_or(l) };
+        let start = s[from..].find(core).map_or(from, |i| from + i);
+        at.push((start, core.len(), joined));
+        from = start + core.len();
+        joined += l.len() + 1;
+    }
+    let map = |b: usize| at.iter().find(|&&(st, len, _)| b <= st + len).map_or(joined.saturating_sub(1), |&(st, len, j)| j + b.saturating_sub(st).min(len));
+    spans.iter().map(|sp| Span { range: map(sp.range.start)..map(sp.range.end), ..sp.clone() }).filter(|sp| !sp.range.is_empty()).collect()
 }

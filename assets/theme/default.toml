@@ -1343,6 +1343,14 @@ shadow      = "$sh_print"
 shadow2     = "$sh_print_far"
 caption_gap = 12
 caption_x   = 4
+# 在页上打字：光标宽和颜色、选区底色、输入法组字的下划线、停手多久写回文件（毫秒）、[[ 补全列几张卡。
+[ui.page_edit]
+caret         = 1.5
+ink           = "$ink"
+selection     = "#2F282129"
+compose       = 1
+save_idle     = 1500
+complete_rows = 6
 # 挂着的那一段被删掉后留在原处的笔迹：淡到多少。
 [ui.page_ink_orphan]
 opacity = "$o_dim"

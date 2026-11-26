@@ -26,6 +26,9 @@ pub enum Request {
     Create { pos: [f64; 2], here: Option<Id>, kind: Option<&'static str> },
     /// 保存编辑：只带真的变了的字段。resize：同时把这个实例改成这么大（自由文字按新正文重算的高），和改字一个 batch、一次撤销。
     Patch { node: Id, title: Option<String>, body: Option<String>, resize: Option<(Id, [f64; 2])> },
+    /// 编辑页写回改过的块：正文里 range 这段（应当还是 old）换成 new，走 patch。别处在这期间改了正文、range 对不上时按 old 找它（只出现一次才换）。
+    /// join：接着上一次写回算同一次撤销（同一块里连续打字）。
+    Rewrite { node: Id, range: std::ops::Range<usize>, old: String, new: String, join: bool },
     /// 四角缩放松手：实例的新中心和新尺寸（它所在空间的局部坐标）。一次动作。
     Resize { inst: Id, pos: [f64; 2], size: [f64; 2] },
     /// 拖进来、粘贴来的文件放上白板：每个文件带它认出来的媒体种类，尺寸在这条线程上量（drop_in.rs `size`，要主题）。
@@ -142,7 +145,7 @@ impl Ops {
         let back = tx.clone();
         let worker = thread::spawn(move || {
             let ai = Ai::new(engine.clone(), vault.clone(), wake);
-            let mut w = Worker { engine, ai, vault, undo: Vec::new(), redo: Vec::new(), timer: organize_timer::Timer::new() };
+            let mut w = Worker { engine, ai, vault, undo: Vec::new(), redo: Vec::new(), typing: false, timer: organize_timer::Timer::new() };
             // 第一件事：收拾空间（旧库第一次打开是把有包含关系的卡收进各自的框，一次可撤销的动作；之后没有要动的就不写）。
             // 放在命令线程上，打开知识库不用等它。
             w.act("settle", json!({}));
@@ -175,6 +178,8 @@ struct Worker {
     /// 每一项是一次动作的操作 id（按发生顺序）。
     undo: Vec<Vec<String>>,
     redo: Vec<Vec<String>>,
+    /// 最上面那组撤销是编辑页的写回，下一次带 join 的写回并进这组。别的动作、撤销都让它失效。
+    typing: bool,
     /// 每日整理：下次看钟的时刻、正在跑的整理线程。
     timer: organize_timer::Timer,
 }
@@ -192,6 +197,7 @@ impl Worker {
             }
             Request::Create { pos, here, kind } => return Reply::Created(self.create(&snap, pos, here, kind)),
             Request::Patch { node, title, body, resize } => self.patch(&snap, node, title, body, resize),
+            Request::Rewrite { node, range, old, new, join } => self.rewrite(&snap, node, range, &old, &new, join),
             Request::Resize { inst, pos, size } => _ = self.act("move", json!({ "instance": inst, "pos": pos, "size": size })),
             Request::Attach { files, at, here, into, theme } => {
                 let files: Vec<_> = files.into_iter().map(|(f, m)| {
@@ -268,6 +274,7 @@ impl Worker {
 
     /// 一组操作记成一次动作（新动作让"重做"作废）；空组不记。
     fn record(&mut self, ops: Vec<String>) {
+        self.typing = false;
         if !ops.is_empty() {
             self.undo.push(ops);
             self.redo.clear();
@@ -359,9 +366,33 @@ impl Worker {
         }
     }
 
+    /// 编辑页写回一段（Request::Rewrite）。
+    fn rewrite(&mut self, snap: &Snapshot, node: Id, range: std::ops::Range<usize>, old: &str, new: &str, join: bool) {
+        let Some(body) = snap.nodes.get(&node).map(|n| &n.body) else { return };
+        let at = if body.get(range.clone()) == Some(old) {
+            range.start
+        } else {
+            match body.match_indices(old).map(|(i, _)| i).collect::<Vec<_>>()[..] {
+                [i] => i,
+                _ => return eprintln!("写不回：笔记在别处改过，找不到原来那段"),
+            }
+        };
+        let mut next = body.clone();
+        next.replace_range(at..at + old.len(), new);
+        let joined = join && self.typing;
+        let Some(op) = self.run("patch", json!({ "node": node, "body": next })).and_then(|o| o["op"].as_str().map(String::from)) else { return };
+        match self.undo.last_mut() {
+            Some(group) if joined => group.push(op),
+            _ => self.record(vec![op]),
+        }
+        self.redo.clear();
+        self.typing = true;
+    }
+
     /// 撤销最近一次动作：组里的操作倒着撤。中途撤不动（冲突，或最早的几条已归档）就停在那里，
     /// 已经撤掉的那几条照样能重做——不然整轮 AI 撤了一半，剩下的既撤不动也做不回。
     fn undo(&mut self) {
+        self.typing = false;
         let Some(group) = self.undo.pop() else { return };
         let mut undone: Vec<String> = group.iter().rev().take_while(|op| self.run("undo", json!({ "op": op })).is_some()).cloned().collect();
         if !undone.is_empty() {

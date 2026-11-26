@@ -1,6 +1,6 @@
-//! kb-ui 量字宽的接口接到 kb-render 的 Measurer 上：量的和画的是同一套排版。
+//! kb-ui 量字宽的接口接到 kb-text 的 Measurer 上：量的和画的是同一套排版。
 
-use kb_render::Measurer;
+use kb_text::Measurer;
 
 pub struct Measure(Measurer);
 

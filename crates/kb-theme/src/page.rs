@@ -1,4 +1,4 @@
-//! [ui.page]、[ui.page_text]、[ui.page_print]：编辑页的版面、字、照片（design/editor.md「编辑页」「主题段」）。
+//! [ui.page]、[ui.page_text]、[ui.page_print]、[ui.page_edit]：编辑页的版面、字、照片、编辑（design/editor.md「编辑页」「主题段」）。
 //! 纸本身就是卡片那份纸（[node.card] 一路合出来的样式：纸色、纸纹、厚度、影子；代码块和空图位的桌面色 fill2、红 accent、细线 sep、划线 strike、纸外缘 edge），这里不另写。
 //! 尺寸全是逻辑像素（乘系统缩放成屏幕像素），编辑页不随白板缩放。
 
@@ -136,4 +136,19 @@ pub struct PagePrint {
     /// 说明文字离照片下沿、离左边。
     pub caption_gap: f32,
     pub caption_x: f32,
+}
+
+/// [ui.page_edit]：在页上打字（design/editor.md「所见即所得的编辑」）。宽度是逻辑像素。
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PageEdit {
+    /// 光标的宽、颜色；选区的底色；输入法组字下划线的粗。
+    pub caret: f32,
+    pub ink: Rgba,
+    pub selection: Rgba,
+    pub compose: f32,
+    /// 停手多久（毫秒）把改过的块写回文件。
+    pub save_idle: f32,
+    /// `[[` 补全一次列几张卡。
+    pub complete_rows: usize,
 }

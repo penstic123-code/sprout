@@ -192,7 +192,7 @@ impl PageView {
         ui.layer(PAGE, |ui| {
             if let Some(doc) = &o.doc {
                 let mut items = Vec::new();
-                let drawn = page::paint(&mut items, f.theme, doc, &Sheet { rect, settled, half, scroll, alpha, dpr: d, screen_h });
+                let drawn = page::paint(&mut items, f.theme, doc, &Sheet { rect, settled, half, scroll, alpha, dpr: d, screen_h, edit: None });
                 ui.prims(items);
                 (o.height, o.links) = (drawn.height, drawn.links);
             }

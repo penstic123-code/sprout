@@ -57,6 +57,7 @@ impl Ui<'_> {
                     color: fade(b.color.0, b.opacity * base.opacity),
                     scale: d,
                     stroke: b.stroke,
+                    spans: Vec::new(),
                 }));
             }
             top += line_h;

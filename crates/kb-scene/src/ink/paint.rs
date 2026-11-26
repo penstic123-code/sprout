@@ -65,6 +65,7 @@ pub fn stroke(out: &mut Vec<Prim>, s: &Stroke, pts: &[[f64; 3]], theme: &Theme, 
             color: c,
             scale: 1.0,
             stroke: 0.0,
+            spans: Vec::new(),
         }));
     }
 }

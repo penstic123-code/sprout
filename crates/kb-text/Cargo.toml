@@ -1,0 +1,9 @@
+[package]
+name = "kb-text"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+# 排版和编辑状态（architecture.md 第 6 节、decisions.md 2026-11-25）：整个程序只有这里碰 parley。纯 CPU，不碰 GPU 和窗口。
+[dependencies]
+parley.workspace = true

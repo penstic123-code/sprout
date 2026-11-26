@@ -14,6 +14,8 @@ mod intents;
 mod layers;
 mod nav;
 mod page;
+mod page_edit;
+mod page_keys;
 mod page_view;
 mod page_shots;
 mod stage;

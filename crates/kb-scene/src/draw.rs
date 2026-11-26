@@ -41,6 +41,17 @@ pub struct Text {
     /// 字形外再用同色描一圈的宽（排版单位，和 size 一样乘 scale）：手写标题加粗。0 = 不描。不改排版宽度。
     /// kb-render 把字形轮廓往外扩这一半宽（圆角）后只填一遍，外形和描一圈相同。
     pub stroke: f32,
+    /// 行内样式（加粗、斜体、双链的下划线）：text 里的字节范围。编辑页和卡片的字共用这一个机制；空 = 整段一个样。
+    pub spans: Vec<Span>,
+}
+
+/// 一段行内样式。下划线用字的颜色、字体自己的下划线位置和粗细。
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Span {
+    pub range: std::ops::Range<usize>,
+    pub bold: bool,
+    pub italic: bool,
+    pub underline: bool,
 }
 
 #[derive(Clone, Debug)]
