@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use kb_command::{Ctx, Engine};
-use kb_domain::{Actor, Id};
+use kb_domain::{Actor, Id, RelationKind, RelationStatus};
 use kb_store::Vault;
 use serde_json::{json, Value};
 
@@ -72,6 +72,31 @@ fn duplicate_region_copies_its_cards() {
     assert_ne!(inside[0].id, a);
     run("undo", json!({ "op": done["op"] })).unwrap();
     assert_eq!(e.store().snapshot().instances.len(), before);
+    drop(e);
+    remove(dir);
+}
+
+/// 删卡包：卡挂到上一层时，在别的主题下的包含关系原样留着（不当成用户拖动）；AI、MCP 不能删。
+#[test]
+fn deck_delete_keeps_other_containment_and_is_user_only() {
+    let dir = temp("deck-delete");
+    let e = Engine::new(Arc::new(Vault::open(&dir).unwrap()), kb_command::Settings::load(None).unwrap());
+    let user = Ctx::new(Actor::User);
+    let run = |name: &str, args: Value| e.exec(name, args, &user).unwrap();
+    run("deck_create", json!({ "title": "包" }));
+    for t in ["主题", "甲"] {
+        run("create", json!({ "title": t }));
+    }
+    let deck = id(&run("place", json!({ "node": "包", "region": "板", "pos": [0.0, 0.0] })), "instance");
+    run("place", json!({ "node": "甲", "region": "板", "pos": [5.0, 5.0], "parent": deck }));
+    run("connect", json!({ "from": "主题", "to": "甲", "type": "child" }));
+    assert!(e.exec("deck_delete", json!({ "deck": "包" }), &Ctx::new(Actor::Ai)).is_err());
+    run("deck_delete", json!({ "deck": "包" }));
+    let snap = e.store().snapshot();
+    let theme = snap.nodes.values().find(|n| n.title == "主题").unwrap().id;
+    let card = snap.nodes.values().find(|n| n.title == "甲").unwrap().id;
+    assert!(snap.relations.iter().any(|r| r.from == theme && r.to == card && r.kind == RelationKind::Contains && r.status == RelationStatus::Confirmed), "别的主题下的包含关系还在");
+    assert!(snap.instances.iter().any(|i| i.node == card && i.parent.is_none()), "卡挂到上一层");
     drop(e);
     remove(dir);
 }

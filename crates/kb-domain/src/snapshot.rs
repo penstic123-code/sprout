@@ -103,7 +103,7 @@ impl Snapshot {
     }
 
     /// 删掉一篇笔记要的全部改动：笔记本身、它在白板上的实例；被删实例里的子实例、笔迹、组件挂到被删实例的父级，
-    /// 位置用被删实例的位置（kb-domain 不依赖 kb-layout，不换算坐标）。在软件外删文件（kb-store）和删卡包 / 不要 AI 出的卡共用。
+    /// 位置用被删实例的位置（kb-domain 不依赖 kb-layout，不换算坐标）。只给 kb-store 在软件外删文件用；命令层的删除走 kb-command `notes::remove`（交 `nest::follow` 换算坐标，check-rules R16）。
     pub fn removal(&self, id: Id) -> Vec<Change> {
         let mut changes = vec![Change::Note { before: self.note(id), after: None }];
         let (dead, alive): (Vec<_>, Vec<_>) = self.instances.iter().cloned().partition(|i| i.node == id);

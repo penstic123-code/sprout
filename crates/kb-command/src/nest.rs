@@ -74,7 +74,14 @@ impl<'a> Work<'a> {
                 _ => {}
             }
         }
-        Work { snap, changes, cfg, inst_at, note_at, base: None, kids: None, old_kids: None, firsts: None, holders: None, adj: None, rehomed: HashSet::new() }
+        // 已经被删的笔迹、组件不再挂到上一层（同一个对象一次操作只出一条改动）。
+        let rehomed = changes.iter().filter_map(|c| match c {
+            Change::Stroke { before: Some(s), after: None } => Some(s.id),
+            Change::Component { before: Some(c), after: None } => Some(c.id),
+            _ => None,
+        });
+        let rehomed = rehomed.collect();
+        Work { snap, changes, cfg, inst_at, note_at, base: None, kids: None, old_kids: None, firsts: None, holders: None, adj: None, rehomed }
     }
 
     fn follow(&mut self) -> Result<(), String> {

@@ -2,6 +2,8 @@
 //! 卡和子卡包改指向它的上一层；顶层卡包删掉时卡回收集盒，子卡包成顶层并继承被删包的颜色（自己写了颜色的不动）。
 //! 一次操作，撤销一次全回来。
 
+use std::collections::BTreeSet;
+
 use kb_domain::{
     deck::{self, Decks},
     prop,
@@ -9,7 +11,7 @@ use kb_domain::{
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::{command::*, flashcards::*};
+use crate::{command::*, flashcards::*, notes::remove};
 
 pub struct DeckDelete;
 
@@ -21,6 +23,11 @@ struct Args {
 impl Command for DeckDelete {
     fn name(&self) -> &'static str {
         "deck_delete"
+    }
+
+    /// 卡包笔记是用户建的，AI、MCP 不能删（同 delete）。
+    fn traits(&self) -> Traits {
+        Traits { user_only: true, ..Traits::default() }
     }
 
     fn schema(&self) -> Value {
@@ -48,7 +55,7 @@ impl Command for DeckDelete {
                 }
             });
         }
-        changes.extend(cx.snap.removal(id));
+        changes.extend(remove(cx.snap, &BTreeSet::from([id])));
         Ok(Plan::write(changes, json!({ "deck": id, "moved": cards.len(), "to": up })))
     }
 }

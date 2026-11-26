@@ -36,11 +36,11 @@ Change（封闭、很少）  Note / Instance / Region / Session / Message / Comp
 
 负责人 2026-11-25 定，理由见 [decisions.md](../decisions.md)。
 
-- `accept`、`decline`、`review`、`confirm_relation`、`reject_relation`、`undo`、`redo`、`delete` 只有用户本人能用（`Actor::User` 或 `Actor::Cli`）；聊天 AI、整理 AI、MCP 都不能调，夹在 `batch` 里调也不行。
+- 一切删除（`delete`：卡、区域、自建页面；`deck_delete`；`reject_card`）和 `accept`、`decline`、`review`、`confirm_relation`、`reject_relation`、`undo`、`redo` 只有用户本人能用（`Actor::User` 或 `Actor::Cli`）；聊天 AI、整理 AI、MCP 都不能调，夹在 `batch` 里调也不行。
 - 命令的能力只看 `Command::traits()` 这一处，四个标记：
-  - `user_only`：上面八个。AI、MCP 的工具表里没有它们（`tool_specs` 直接滤掉），调用时命令层也拒绝。
+  - `user_only`：上面这些，以各命令的 `Traits` 为准。AI、MCP 的工具表里没有它们（`tool_specs` 直接滤掉），调用时命令层也拒绝。
   - `raw`：`undo`、`redo`、`settle`。规划完不再按包含规则修（follow）。
-  - `reads_store`：`accept`、`decline`、`review`、`chat_append`、`search`、`search_chat`、`review_queue`、`read_canvas`、`read_component`、`usage_days`。它们读存储或历史回放，而不是工作快照。
+  - `reads_store`：读存储或历史回放、不读工作快照的命令，以各命令的 `Traits` 为准。
   - `compound`：`batch` 自己。
 - `batch` 和 `accept` 只收三样都不是的命令，收进来的命令也要过同一道权限检查。
 - 调用方自己的禁用名单放进 `Ctx::deny`：kb-ai 是 `tools_exclude`（执行时再加上要确认的 `hold`），kb-mcp 是两个聊天命令。名单里不必写只归用户的命令。
@@ -49,9 +49,9 @@ Change（封闭、很少）  Note / Instance / Region / Session / Message / Comp
 ## 4.4 样式和移动的字段
 
 - `style { target, style?, pad? }`：style 和 pad 合起来是整份覆盖，不填就清除；pad 只对实例有效。
-- `delete { instances }`、`duplicate { instances, offset }`；`place` 带 `style`，输出多 `id`（新实例）。`update_view` 的 `limit` 写 0 = 不限。`draw` 加 `page`（画在笔记编辑页上，见 data.md stroke 表）。`excerpt` 加可选 `board`（读书白板的名字，不写 pos 时放它离已有卡最近的空位，没有就建，见 reading.md）。
+- `delete { instances?, pages? }`（命令层唯一的删除规则是 `notes::remove`，delete、deck_delete、reject_card 共用；`Snapshot::removal` 只给 kb-store 的外部删除用，check-rules R16）、`duplicate { instances, offset }`；`place` 带 `style`，输出多 `id`（新实例）。`update_view` 的 `limit` 写 0 = 不限。`draw` 加 `page`（画在笔记编辑页上，见 data.md stroke 表）。`excerpt` 加可选 `board`（读书白板的名字，不写 pos 时放它离已有卡最近的空位，没有就建，见 reading.md）。
 - `move { instance, pos, parent?, size? }`：size 不填不改；`move` 也收组件 id（参数名仍是 `instance`）。
-- `connect` 加 `remove`；新命令 `update_view`、`update_page { page?, name?, template?, remove?, add?, drop? }`（自建页面，[views.md](views.md)「页面」）。
+- `connect` 加 `remove`；新命令 `update_view`、`update_page { page?, name?, template?, add?, drop? }`（自建页面，删页面走 `delete { pages }`，[views.md](views.md)「页面」）。
 - `reparent { node, to, from? }`：换父，断开旧的目标父级（或只断 `from`）、挂到 `to` 下，一次操作（[views.md](views.md)「目标层级」）。
 
 ## 4.4b 只读的统计（个人页，restyle-v3 S8）

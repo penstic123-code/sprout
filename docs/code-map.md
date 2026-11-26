@@ -230,7 +230,7 @@ Knowledge Engine 程序入口。
 | `tests/chat.rs` | 180 | AI 后端集成测试：假模型跑一轮“建两张卡、放到白板、连一条线、embed”。 |
 | `tests/common/mod.rs` | 18 | 测试共用：每个测试一个临时知识库文件夹，用完必须删掉。 |
 | `tests/concurrent.rs` | 80 | 并发写（plan.md 第 10 节）：8 个线程同时发带 expected_revision 的命令， |
-| `tests/delete_duplicate.rs` | 77 | 删除和复制（浮条"⋯"、右键菜单、Delete 键）：删卡连线一起删、删区域卡留下、复制区域连里面的卡、都能一次撤销。 |
+| `tests/delete_duplicate.rs` | 102 | 删除和复制（浮条"⋯"、右键菜单、Delete 键）：删卡连线一起删、删区域卡留下、复制区域连里面的卡、都能一次撤销。 |
 | `tests/draw.rs` | 50 | AI 画画（design/ink.md）：假模型用 draw 画框、带手写字的箭头、贴纸；三笔都是普通笔迹，跟着卡（fit）， |
 | `tests/inbox.rs` | 61 | 收集盒页的两个读命令：inbox（分组、建议去处、收集盒里的白板）和 last_organize（最近一轮整理摆了哪些、逐张撤回）。 |
 | `tests/instant_suggest.rs` | 100 | 聊天里新建卡当场建议（design/space.md 枢纽怎么来）：假模型一轮建两张卡， |
@@ -276,12 +276,12 @@ Knowledge Engine 程序入口。
 | `src/commands/create.rs` | 72 | 命令 create：新建一张卡片（默认草稿），返回新卡的 id。 |
 | `src/commands/deck_cards.rs` | 66 | deck_cards（只读）：打开一个卡包时的网格（design/recall.md「卡包命令」）。卡包和它下面各层的卡（一篇笔记可以有几张，kb-domain card.rs），各带所在的包， |
 | `src/commands/deck_create.rs` | 55 | deck_create：建一个卡包（design/recall.md「卡包」）。卡包是一篇 `kind: deck` 的笔记，颜色、上一层都是它的属性。 |
-| `src/commands/deck_delete.rs` | 54 | deck_delete：删一个卡包，里面的东西往上一层走（design/recall.md「卡包」）： |
+| `src/commands/deck_delete.rs` | 61 | deck_delete：删一个卡包，里面的东西往上一层走（design/recall.md「卡包」）： |
 | `src/commands/deck_edit.rs` | 46 | deck_edit：卡包改名、换色（design/recall.md「卡包」）。改名就是 `patch` 改标题（文件改名、双链跟着改），不另写一套。 |
 | `src/commands/deck_move.rs` | 36 | deck_move：把闪卡搬进一个卡包，不写卡包就是搬回收集盒（design/recall.md「卡包」）。一张卡只有一个 `deck`，所以搬就是改这一个属性。 |
 | `src/commands/decks.rs` | 98 | decks（只读）：闪卡首页和卡包一叠要的数（design/recall.md「卡包命令」）。 |
 | `src/commands/decline.rs` | 36 | decline：用户拒绝整理留下的一条"待确认"（照 accept 的写法）：不执行那条命令，只在同一次操作里把这块记成已拒绝， |
-| `src/commands/delete.rs` | 57 | delete：删白板上的卡或区域（浮条"⋯"和右键菜单的"删除"）。一次操作，撤销一下全回来。 |
+| `src/commands/delete.rs` | 53 | delete：删白板上的卡或区域、自建页面（浮条"⋯"、右键菜单、页面的关闭钮）。一次操作，撤销一下全回来。 |
 | `src/commands/draw.rs` | 303 | draw：在白板上画一条笔迹（design/ink.md「AI 画画」）。手画抬笔后落库走它（直接给 points），AI 用高层的 shape： |
 | `src/commands/duplicate.rs` | 81 | duplicate：复制白板上的卡或区域（浮条"⋯"和右键菜单的"复制"）。一次操作，撤销一下全回来。 |
 | `src/commands/erase.rs` | 33 | erase：橡皮擦抹掉的笔迹。一次抬笔抹掉的合成一个操作，一次撤销全回来。 |
@@ -304,7 +304,7 @@ Knowledge Engine 程序入口。
 | `src/commands/read_canvas.rs` | 33 | 命令 read_canvas：读一块白板在某个历史版本时的样子（只读，回放走 replay_cache.rs）。 |
 | `src/commands/read_component.rs` | 33 | read_component：读一个组件在某个历史版本时的数据（聊天里的 ProgressRef 按版本画进度卡）。只读，走回放缓存。 |
 | `src/commands/redo.rs` | 46 | 命令 redo：把被撤销操作的改动作为一次新操作再执行一遍。 |
-| `src/commands/reject_card.rs` | 30 | reject_card：不要 AI 出的卡——删掉这篇笔记（design/recall.md「AI 出的卡」）。它是 AI 专为这张卡写的，留着只会进收集盒占地方； |
+| `src/commands/reject_card.rs` | 32 | reject_card：不要 AI 出的卡——删掉这篇笔记（design/recall.md「AI 出的卡」）。它是 AI 专为这张卡写的，留着只会进收集盒占地方； |
 | `src/commands/reject_relation.rs` | 26 | reject_relation：用户拒绝一条建议关系（suggested → rejected）。留在 frontmatter 里不画，正文没变就不再提议。可撤销。 |
 | `src/commands/reparent.rs` | 77 | 命令 reparent：把一张卡换到另一张卡下面（design/views.md「目标层级」）。目标树、规划页里拖卡挂到别的目标上就是它。 |
 | `src/commands/review.rs` | 87 | review：记一次闪卡自评，按 FSRS 排下次复习（roadmap P12，design/recall.md）。 |
@@ -317,7 +317,7 @@ Knowledge Engine 程序入口。
 | `src/commands/suggest.rs` | 85 | suggest：提议一条语义关系，写成 `status: suggested`，带来源（谁、模型、把握、证据、正文版本）。 |
 | `src/commands/supersede.rs` | 39 | supersede：新卡和旧卡矛盾、或明显取代了旧卡时，旧卡标 `status: superseded` + `superseded_by`（design/organize.md 过时）。 |
 | `src/commands/undo.rs` | 45 | 命令 undo：撤销一次操作（写入它的逆改动）。 |
-| `src/commands/update_page.rs` | 111 | update_page：建、改名、删一张自建页面，往上加块、拿掉块（design/views.md「页面」）。 |
+| `src/commands/update_page.rs` | 101 | update_page：建、改名一张自建页面（删页面是 `delete`，只归用户），往上加块、拿掉块（design/views.md「页面」）。 |
 | `src/commands/update_progress.rs` | 92 | update_progress：建一个进度组件，或更新它的状态和分子分母（roadmap P5 包 ②）。每次都带一条证据。 |
 | `src/commands/update_relation_board.rs` | 137 | update_relation_board：建一块关系白板组件，或在已有的上面加节点、加关系、删除、换布局（roadmap P6 包 ②）。 |
 | `src/commands/update_sheet.rs` | 73 | update_sheet：建一个表格组件，或填 / 改它的格子、加减行列（design/views.md「表格组件」）。格子是组件自己的数据，不是卡； |
@@ -328,8 +328,8 @@ Knowledge Engine 程序入口。
 | `src/ids.rs` | 21 | 新对象的 id：ULID，按时间有序。 |
 | `src/lib.rs` | 215 | 命令层（plan.md 4）：命令注册表、操作的组装与提交。只通过 `kb_domain::Store` 读写，不认识 kb-store。 |
 | `src/model_text.rs` | 345 | 工具结果的统一出口（design/tokens.md 第 3、4 节）：给模型看的文字只在这里排。AI（kb-ai）和 MCP（kb-mcp）共用，命令自己不管格式。 |
-| `src/nest.rs` | 500 | 空间父级和包含关系保持一致（design/space-build.md「一条不变式」）：`Engine::plan` 规划完调 `follow`， |
-| `src/notes.rs` | 72 | 命令共用的小查找：按 id 或标题找节点，取出整篇笔记，往笔记里加关系、改关系状态。 |
+| `src/nest.rs` | 507 | 空间父级和包含关系保持一致（design/space-build.md「一条不变式」）：`Engine::plan` 规划完调 `follow`， |
+| `src/notes.rs` | 104 | 命令共用的小查找：按 id 或标题找节点，取出整篇笔记，往笔记里加关系、改关系状态。 |
 | `src/page_template.rs` | 112 | 自建页面的模板和"加一块"的几种（design/views.md「页面」）：都是数据（`assets/pages/`），这里只读、只换算。 |
 | `src/props.rs` | 6 | 卡片属性的读出（design/properties.md）：值的认法在 kb-domain prop.rs；这里只把一张卡的属性认好类型给命令的输出。 |
 | `src/query.rs` | 235 | 属性查询（design/properties.md）：一组卡 → 筛选 → 排序 → 可选分组。纯函数，只读快照。 |
