@@ -125,6 +125,7 @@ impl BoardPage {
             match it {
                 Intent::Focus(region) => self.focus_region(cx, region),
                 Intent::Jump(node) => self.jump(cx, node),
+                Intent::Tray => self.tray.toggle(),
                 Intent::Send(_) | Intent::Keep(..) => unreachable!("finish 已经发走"),
             }
         }

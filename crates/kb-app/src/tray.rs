@@ -1,0 +1,229 @@
+//! 白板托盘（restyle-v3.md 4.3 S2b、ui-redesign.md「白板托盘规矩」）：按 I 或点对话栏"n 条待整理"，从白板露出来那块的底下升起一块纸，
+//! 里面一行横滚的收集盒小卡（笔记；读书白板等白板项只能点开，没有命令把整块白板放成文件夹卡）。按住一张卡移动 4 px 起算拖，
+//! 幽灵（`Prim::Layer` 歪一点）跟手，原卡留淡影；松在托盘上方 = `place` 到松手处（一次撤销），托盘不收，可以接着拖；松在托盘里 = 没动。
+//! 数据只读收集盒页那一份（`InboxPage::data`，托盘开着时它照样跟快照重取，不另起查询）；卡的版面和画法是收集盒页的同一个文件（`card`，托盘版）。
+//! 位置只在 layers.rs `tray`；数在 `[ui.tray*]`、`[ui.inbox_card_tray]`。开着时底部工具条和它的小签不摆（board_page.rs）。
+
+use std::{cmp::Reverse, collections::HashSet};
+
+use kb_domain::{Id, Snapshot};
+use kb_motion::Motion;
+use kb_scene::{
+    Viewport,
+    draw::{Prim, Rect},
+};
+use kb_theme::Theme;
+use kb_ui::{Event, Flags, Icon, Input, Ui};
+use serde_json::json;
+
+use crate::{
+    inbox_page::{
+        InboxPage,
+        card::{self, What},
+        tint,
+    },
+    layers::{self, TRAY},
+    measure::Measure,
+    ops::{self, Request},
+};
+
+/// 每帧借给托盘的东西。
+pub struct In<'a> {
+    pub theme: &'a Theme,
+    /// 白板露出来的那块（物理像素）。
+    pub area: Rect,
+    pub input: &'a Input,
+    pub dpr: f32,
+    pub now: f64,
+    pub unix: i64,
+    pub reduced: bool,
+    pub snap: &'a Snapshot,
+}
+
+/// 按下的那张卡：按下时指针的位置、指针在卡里的位置（幽灵抓在卡的哪儿）；起算拖了没有。
+struct Press {
+    id: Id,
+    from: [f32; 2],
+    grab: [f32; 2],
+    dragging: bool,
+}
+
+#[derive(Default)]
+pub struct Tray {
+    pub open: bool,
+    /// 点了右上的小圆钮：白板页面取走，切到收集盒页。
+    pub to_page: bool,
+    /// 一行卡往左滚了多少（物理像素）。
+    scroll: f32,
+    press: Option<Press>,
+    /// 松手落在白板上、还没发出去的那张：（卡 id，松手处）。
+    dropped: Option<(Id, [f32; 2])>,
+    /// 已放上白板、数据还没回来的卡（先藏起来，回来后收集盒里没有它就移掉）。
+    placed: HashSet<Id>,
+    motion: Motion<f32>,
+    measure: Measure,
+}
+
+fn inside(r: Rect, p: [f32; 2]) -> bool {
+    p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3]
+}
+
+fn id(name: &str) -> kb_ui::Id {
+    kb_ui::Id::new("tray").part(name)
+}
+
+impl Tray {
+    pub fn toggle(&mut self) {
+        self.open = !self.open;
+        self.press = None;
+    }
+
+    /// Esc：开着就收起，返回是不是收了。
+    pub fn close(&mut self) -> bool {
+        self.press = None;
+        std::mem::take(&mut self.open)
+    }
+
+    /// 松手落在白板上的那张卡：发 `place`（和收集盒页的照建议放同一条命令，一次撤销），位置换成当前空间里的坐标。
+    pub fn take_drop(&mut self, snap: &Snapshot, view: &Viewport, here: Option<Id>) -> Option<Request> {
+        let (node, at) = self.dropped.take()?;
+        let pos = view.to_world([at[0] as f64, at[1] as f64]);
+        Some(Request::Act("place", ops::place_args(snap, json!(node), pos, here, None)))
+    }
+
+    /// 这一帧点了什么：把手收起，小圆钮去收集盒页。
+    pub fn handle(&mut self, events: &[Event]) {
+        for e in events {
+            match *e {
+                Event::Clicked(i) if i == id("handle") => _ = self.close(),
+                Event::Clicked(i) if i == id("inbox") => self.to_page = true,
+                _ => {}
+            }
+        }
+    }
+
+    /// 画一帧（调用方包在 `layers::TRAY` 层里）；返回还有没有过渡在跑。
+    pub fn frame(&mut self, ui: &mut Ui, inbox: &mut InboxPage, f: &In) -> bool {
+        let (theme, d, pointer) = (f.theme, f.dpr, f.input.pointer);
+        self.motion.reduced = f.reduced;
+        // 收起以后每帧也问一次，轨道才不被 sweep 丢掉（下次升起才有过渡）。
+        let rise = self.motion.drive(0, f32::from(self.open), theme.transition(if self.open { "tray_up" } else { "tray_down" }), f.now);
+        if rise <= 0.0 {
+            return self.motion.sweep();
+        }
+        let r = layers::tray(theme, f.area, rise, d);
+        let t = card::style(theme, &["tray"], None);
+        ui.surface(id("bg"), r.panel, "tray");
+        ui.claim(r.panel);
+        // 把手：一条短横线，整行是点按块。
+        let handle = card::style(theme, &["tray_handle"], None);
+        ui.button_as(id("handle"), r.handle, None, "", "inbox_hit", Flags::default());
+        let (hw, hh, cy) = (handle.size[0] * d / 3.0, handle.band * d, r.panel[1] + (t.padding * d + handle.size[1] * d) / 2.0);
+        let mid = (r.panel[0] + r.panel[2]) / 2.0;
+        ui.prims([Prim::Fill { rect: [mid - hw / 2.0, cy - hh / 2.0, mid + hw / 2.0, cy + hh / 2.0], radius: hh / 2.0, corner: 1.0, color: handle.fill.0 }]);
+        ui.icon_button_as(id("inbox"), r.inbox, Icon::Inbox, "toolbar_glyph", Flags::default());
+
+        // 卡：收集盒页那份数据，新的在前；放上白板还没回数据的先藏。
+        let data = &inbox.data;
+        self.placed.retain(|p| data.items.iter().any(|i| i.id == *p));
+        let mut whats: Vec<What> = data.items.iter().map(What::Card).chain(data.boards.iter().map(What::Board)).filter(|w| !self.placed.contains(&w.id())).collect();
+        whats.sort_by_key(|w| Reverse(w.ts()));
+        let spec = card::style(theme, &["inbox_card_tray"], None);
+        let (cw, gap) = (spec.size[0] * d, t.band * d);
+        let content = (whats.len() as f32 * (cw + gap) - gap).max(0.0);
+        let view_w = r.row[2] - r.row[0];
+        // 竖滚轮转横滚；拖着的时候不滚。
+        let over = pointer.is_some_and(|p| inside(r.panel, p));
+        if over && self.press.is_none() {
+            self.scroll += f.input.wheel;
+        }
+        self.scroll = self.scroll.clamp(0.0, (content - view_w).max(0.0));
+        let rects: Vec<(Rect, card::Layout)> = whats
+            .iter()
+            .enumerate()
+            .map(|(i, w)| {
+                let l = card::layout(theme, &mut self.measure, w, cw, d, true);
+                let x = r.row[0] - self.scroll + i as f32 * (cw + gap);
+                let at = [x, r.row[1], x + cw, r.row[1] + l.height()];
+                (at, l.at(at))
+            })
+            .collect();
+
+        // 按下 / 拖 / 松手。
+        let hit = pointer.filter(|p| inside(r.row, *p) && ui.top(*p) == TRAY).and_then(|p| rects.iter().position(|(c, _)| inside(*c, p)));
+        if f.input.pressed
+            && let (Some(i), Some(p)) = (hit, pointer)
+        {
+            self.press = Some(Press { id: whats[i].id(), from: p, grab: [p[0] - rects[i].0[0], p[1] - rects[i].0[1]], dragging: false });
+        }
+        let threshold = card::style(theme, &["tray_ghost"], None).padding * d;
+        if let (Some(pr), Some(p)) = (&mut self.press, pointer)
+            && f.input.down
+            && !pr.dragging
+            && matches!(whats.iter().find(|w| w.id() == pr.id), Some(What::Card(_)))
+            && (p[0] - pr.from[0]).hypot(p[1] - pr.from[1]) > threshold
+        {
+            pr.dragging = true;
+        }
+        if f.input.released
+            && let Some(pr) = self.press.take()
+        {
+            match (pr.dragging, pointer) {
+                (true, Some(p)) if p[1] < r.panel[1] && inside(f.area, p) => {
+                    self.dropped = Some((pr.id, p));
+                    self.placed.insert(pr.id);
+                }
+                (false, _) => match whats.iter().find(|w| w.id() == pr.id) {
+                    Some(What::Card(it)) => inbox.opened = Some(it.id),
+                    Some(What::Board(b)) => match b.book {
+                        Some(book) => inbox.book = Some(book),
+                        None => inbox.jump = Some(b.first),
+                    },
+                    None => {}
+                },
+                _ => {}
+            }
+        }
+
+        // 画：卡在托盘里裁；拖着的那张原处留淡影，幽灵单独画在最上面。
+        let ghost = card::style(theme, &["tray_ghost"], None);
+        let mut out = vec![Prim::Clip { rect: r.panel, radius: t.radius * d, corner: t.corner }];
+        let lifted = self.press.as_ref().filter(|p| p.dragging).map(|p| p.id);
+        for (w, (at, l)) in whats.iter().zip(&rects) {
+            if at[2] < r.row[0] - gap || at[0] > r.row[2] + gap {
+                continue;
+            }
+            let region = match w {
+                What::Card(it) => it.dest.as_ref().and_then(|to| tint(theme, f.snap, to.region)),
+                What::Board(_) => None,
+            };
+            let hover = lifted.is_none() && pointer.is_some_and(|p| inside(*at, p) && ui.top(p) == TRAY);
+            let paint = card::Paint { l, hover, tint: region.as_deref(), now: f.unix, tray: true };
+            let faint = lifted == Some(w.id());
+            if faint {
+                out.push(Prim::Layer { clip: *at, alpha: ghost.opacity, transform: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0] });
+            }
+            card::draw(&mut out, theme, w, &paint, d);
+            if faint {
+                out.push(Prim::Unlayer);
+            }
+        }
+        out.push(Prim::Unclip);
+        ui.prims(out);
+        let held = self.press.as_ref().filter(|p| p.dragging);
+        if let (Some(pr), Some(p)) = (held, pointer)
+            && let Some((w, (at, l))) = whats.iter().zip(&rects).find(|(w, _)| Some(w.id()) == lifted)
+        {
+            // 绕抓住的那一点歪 ghost.lift 度，再把那一点挪到指针上。
+            let (s, c) = ghost.lift.to_radians().sin_cos();
+            let g = [at[0] + pr.grab[0], at[1] + pr.grab[1]];
+            let (e, y) = (p[0] - (c * g[0] - s * g[1]), p[1] - (s * g[0] + c * g[1]));
+            let m = 48.0 * d;
+            let mut out = vec![Prim::Layer { clip: [at[0] - m, at[1] - m, at[2] + m, at[3] + m], alpha: 1.0, transform: [c, s, -s, c, e, y] }];
+            card::draw(&mut out, theme, w, &card::Paint { l, hover: true, tint: None, now: f.unix, tray: true }, d);
+            out.push(Prim::Unlayer);
+            ui.prims(out);
+        }
+        self.motion.sweep() | held.is_some()
+    }
+}

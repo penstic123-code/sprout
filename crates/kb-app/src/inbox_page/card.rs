@@ -95,7 +95,7 @@ impl What<'_> {
         }
     }
 
-    fn ts(&self) -> i64 {
+    pub fn ts(&self) -> i64 {
         match self {
             What::Card(i) => i.ts,
             What::Board(b) => b.ts,
@@ -187,9 +187,19 @@ impl Layout {
     }
 }
 
-/// 宽 w 的一张卡的版面（卡左上角在原点）。
-pub fn layout(theme: &Theme, m: &mut Measure, w: &What, cw: f32, d: f32) -> Layout {
-    let (card, meta, dest) = (style(theme, &["inbox_card"], None), style(theme, &["inbox_meta"], None), style(theme, &["inbox_dest"], None));
+/// 部件 base；托盘里的小卡再叠上它的 `_tray` 变体（卡 2 行正文 + 最高、照片 / 白板缩略矮一截，ui-redesign.md「白板托盘规矩」）。
+fn skin(base: &'static str, tray: bool) -> Vec<&'static str> {
+    let variant = match base {
+        "inbox_card" => "inbox_card_tray",
+        "inbox_photo" => "inbox_photo_tray",
+        _ => "inbox_board_tray",
+    };
+    if tray { vec![base, variant] } else { vec![base] }
+}
+
+/// 宽 cw 的一张卡的版面（卡左上角在原点）。tray：白板托盘里的小卡，卡高不超过 `[ui.inbox_card_tray]` size[1]。
+pub fn layout(theme: &Theme, m: &mut Measure, w: &What, cw: f32, d: f32, tray: bool) -> Layout {
+    let (card, meta, dest) = (style(theme, &skin("inbox_card", tray), None), style(theme, &["inbox_meta"], None), style(theme, &["inbox_dest"], None));
     let pad = card.padding * d;
     let inner = cw - 2.0 * pad;
     let (x0, x1) = (pad, cw - pad);
@@ -222,7 +232,7 @@ pub fn layout(theme: &Theme, m: &mut Measure, w: &What, cw: f32, d: f32) -> Layo
     match shape(w) {
         Shape::Board | Shape::Photo => {
             let part = if shape(w) == Shape::Board { "inbox_board" } else { "inbox_photo" };
-            let h = style(theme, &[part], None).size[1] * d;
+            let h = style(theme, &skin(part, tray), None).size[1] * d;
             l.bleed = [0.0, y, cw, y + h];
             y += h + pad;
             let name = match w {
@@ -274,6 +284,7 @@ pub fn layout(theme: &Theme, m: &mut Measure, w: &What, cw: f32, d: f32) -> Layo
     }
     // 最后一块下面多加的那个 band 换成内边距；出血下面没有字时，出血下留一个内边距就收。
     let bottom = if l.bleed != [0.0; 4] && l.title == [0.0; 3] { l.bleed[3] + pad } else { y - card.band * d + pad };
+    let bottom = if tray { bottom.min(card.size[1] * d) } else { bottom };
     l.rect = [0.0, 0.0, cw, bottom];
     l
 }
@@ -301,13 +312,14 @@ pub struct Paint<'a> {
     pub hover: bool,
     pub tint: Option<&'a str>,
     pub now: i64,
+    pub tray: bool,
 }
 
 /// 画一张卡。
 pub fn draw(out: &mut Vec<Prim>, theme: &Theme, w: &What, p: &Paint, d: f32) {
     let l = p.l;
     let sticky = matches!(w, What::Card(i) if i.sticky);
-    let parts: Vec<&str> = ["inbox_card"].into_iter().chain(sticky.then_some("inbox_card_sticky")).chain(p.hover.then_some("inbox_card_hover")).collect();
+    let parts: Vec<&str> = skin("inbox_card", p.tray).into_iter().chain(sticky.then_some("inbox_card_sticky")).chain(p.hover.then_some("inbox_card_hover")).collect();
     let card = style(theme, &parts, None);
     sheet(out, l.rect, &card, d);
     // 悬停时整张往上浮（影随高度变），里面的东西一起挪。

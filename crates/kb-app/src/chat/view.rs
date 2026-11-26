@@ -195,8 +195,11 @@ fn status_line(ui: &mut Ui, theme: &Theme, row: Rect, d: f32, ai: &super::AiInfo
         ui.surface(id("status-dot"), [x, cy - h / 2.0, x + w, cy + h / 2.0], "chat_status_dot");
         x += w + dot.padding * d;
         let text = format!("{n} 条待整理");
+        let tw = width(&mut *measure, &text);
         ui.label([x, row[1], row[2], row[3]], &text, "chat_status");
-        x += width(&mut *measure, &text) + 2.0 * dot.padding * d;
+        // 点这一段叫出白板托盘（点按块盖在字上）。
+        ui.button_as(id("tray"), [x - w - dot.padding * d, row[1], x + tw, row[3]], None, "", "inbox_hit", Flags::default());
+        x += tw + 2.0 * dot.padding * d;
     }
     if ai.fake {
         ui.label([x, row[1], row[2], row[3]], "假模型", "chat_status");

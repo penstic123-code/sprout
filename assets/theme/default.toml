@@ -361,6 +361,9 @@ spring  = { ms = 300, ease = "spring" }
 settle  = { ms = 420, ease = "spring" }
 # 收集盒：照建议放过去时卡朝右上飞走淡出（inbox_page/；闪卡的 fly 是另一种飞法）。
 inbox_fly = { ms = 340, ease = "out_cubic" }
+# 白板托盘升起 / 收起（kb-app tray.rs）。
+tray_up   = { ms = 240, ease = "out_cubic" }
+tray_down = { ms = 180, ease = "std" }
 # 阅读（ui-redesign.md「阅读规矩」）：书架上一本书绕书脊转身 / 让位；阅读页一半 ↔ 铺满；回跳时书上那一笔从头写到尾。
 read_turn     = { ms = 420, ease = "out_cubic" }
 read_half     = { ms = 300, ease = "std" }
@@ -2701,6 +2704,40 @@ scale   = 0.86
 fill    = "$clear"
 elev    = "ink"
 stroke  = { color = "$clear", width = 0 }
+
+# 白板托盘（ui-redesign.md「白板托盘规矩」，kb-app tray.rs，位置 layers.rs `tray`）：从白板底下升起的一块纸，一行横滚的收集盒小卡。
+# size = 离白板露出来那块的左右、底边；padding = 内边距；band = 卡距；颜色同聊天面板。
+[ui.tray]
+size    = [24, 16]
+radius  = "$r_l"
+padding = "$s16"
+band    = "$s14"
+fill    = "$panel"
+elev    = "float"
+stroke  = { color = "$clear", width = 0 }
+opacity = 1
+scale   = 1
+# 顶上的把手（点一下收起）：size = [把手点按区宽, 一行高]，band = 把手那条的粗，fill = 把手色。
+[ui.tray_handle]
+size    = [120, 20]
+band    = 4
+radius  = "$r_pill"
+fill    = "$ink4"
+# 拖起：lift = 幽灵歪几度（负 = 逆时针），opacity = 原卡留下的淡影，padding = 按住移动几像素起算拖。
+[ui.tray_ghost]
+lift    = -2
+opacity = "$o_dim"
+padding = "$s4"
+# 托盘里的小卡：size = [卡宽, 卡最高]；正文 2 行；照片、白板缩略矮一截（样张照片 84，带标题的卡放不进 150，照片取 64）。
+[ui.inbox_card_tray]
+size    = [228, 150]
+padding = "$s14"
+band    = "$s8"
+body    = { max_lines = 2 }
+[ui.inbox_photo_tray]
+size    = [0, 64]
+[ui.inbox_board_tray]
+size    = [0, 56]
 
 # 个人页（design/ui-redesign.md「个人页规矩」，kb-app me_page.rs）：版面数在 [ui.me]，样子是下面的 me_* 部件。逻辑像素。
 [ui.me]
