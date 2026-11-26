@@ -1,6 +1,6 @@
 # 视觉语言
 
-> **2026-11-25 起外观在重做**：本页的颜色、字体、纸卡样子已被网页样张取代（见 [ui-redesign.md](ui-redesign.md)），定稿前程序外观冻结；本页里的结构规则（层级、缩放档、线和框的行为）仍然有效。
+> **2026-11-25 起外观在重做**：本页的颜色、字体、纸卡样子已被网页样张取代（"每屏一处红"、手写标题 + 宋体 + 雅黑三套字都作废；现在是近乎无色，字体全部霞鹜文楷 400 / 500，红只剩书上的摘录线；"字体"一节整节作废）（见 [ui-redesign.md](ui-redesign.md)），定稿前程序外观冻结；本页里的结构规则（层级、缩放档、线和框的行为）仍然有效。
 
 整个程序长什么样的唯一说明。本页写**定稿**（主人 2026-11-25 定，样张 `refs/directions/chosen.html`）；从现状换过去的施工方案在 [restyle-build.md](restyle-build.md)，进度看 [roadmap.md](../roadmap.md)。数值在 `assets/theme/default.toml`（这里只写规则、token 名和从样张量出来的数），主题文件的结构、分层、皮肤机制见 [visual.md](visual.md)。
 
@@ -62,6 +62,8 @@
 - 纸纹的实现：`assets/texture/paper-fiber.png`，ambientCG 的 Paper001（CC0）转灰度、缩到 512、拉满对比度，无缝平铺；kb-render `tiles.rs` 解码成浓度表（1 − 亮度），钉在卡片中心、按尺寸单位缩放，跟着纸走；浓度表只解一次，透明度画的时候再乘。来源说明在 `assets/texture/SOURCE.txt`。
 
 ## 字体
+
+> **本节已被取代**：字体改为全部霞鹜文楷 400 / 500，见 [ui-redesign.md](ui-redesign.md)「材质系统」。下表仅作旧样张记录。
 
 | 角色 | token | 字体 | 用在 |
 |---|---|---|---|

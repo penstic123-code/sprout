@@ -36,11 +36,10 @@ PDFium 不能多线程并发（绑定层串行），所以**kb-reader 的一条�
 
 ## 2. 阅读页
 
-- 是 [extending.md](extending.md) 说的一个页面：侧边栏加一行"阅读"（书架：书卡按最近读的排，纸卡平铺），点一本进阅读页。页面文件在 kb-app（和编辑页同级），版面在 kb-ui。
-- **主方案：左书右白板，并排**。沿用编辑页的两种占法（[editor.md](editor.md)）：默认"一半"——书在白板那一侧的左半边，右半边是活的白板，可以平移、缩放、往上拖卡；按同一个键切成书铺满。摘录时眼睛不离开书，拖到右边就上板，这是 MarginNote 的核心手感，切换做不到。
-- **样子**（定稿纸质风格，[visual-language.md](visual-language.md)）：每一页是一张纸，放在桌面上，纸边、两层贴面影，**不歪**（读书要正）；PDF 页本身就是纸面，EPUB 页用 `card` 纸 + 宋体正文 + 手写章名。页与页竖着叠下去，中间露一点桌面。顶部一行元信息小字：书名、页码；工具只有几样安静的墨色小图形（目录、缩放），没有说明文字。
+- 是 [extending.md](extending.md) 说的一个页面：导航里的"阅读"（书架），点一本进阅读页。页面文件在 kb-app（和编辑页同级），版面在 kb-ui。
+- **样子**以 [ui-redesign.md](ui-redesign.md)「阅读规矩」为准：书架是书脊一排加转身；读书时沉浸（其余都退下），默认一半——书在左、右边是活的白板，一个钮切铺满（"一半"只留给阅读页）；一页一张纸，竖着连续滚，不歪。摘录时眼睛不离开书，拖到右边就上板，这是 MarginNote 的核心手感。
 - **摘的手势，不切模式**：在字上拖 = 选字；在空白处或按住一个键拖 = 框区域（键在设置里）。松手后选区旁出一个小按钮"摘"，点它（或回车）进收集盒；直接把选区拖到右边白板 = 摘录并放在落点。
-- **书上的摘录标记**：摘过的字下面一笔朱红的画的线（`[pencil.brush]`，首尾收细）；框过的区域四角是选中那种裁切线（实心细条）。不用荧光底色（规则 3、6）。标记取主题 `[reader.mark]`。
+- **书上的摘录标记**：摘过的字下面一笔朱红细线（几何线，首尾收细，`#D4472A`，不走画笔）；框过的区域四角是朱红裁切线。不用荧光底色（规则 3、6）。数见 ui-redesign.md「阅读规矩」。标记取主题 `[reader.mark]`。
 
 ## 3. 数据
 
@@ -104,7 +103,7 @@ excerpt_at: {"page":12,"rects":[[72.0,410.5,380.2,14.0]],"quote":"原文前后�
 | kb-store | `excerpt_index` / `reading` 表（`excerpt_at` 字段随属性写回） | 写入线程；派生表重建时一起重建 |
 | kb-command | `excerpt` | 命令线程，可撤销 |
 | kb-scene / kb-ui | 书页图元、摘录标记、出处的点击区；阅读页版面；主题 `[reader.*]`、`[ui.reader]` | 界面线程，只出图元 |
-| kb-app | 阅读页、侧边栏一行、注册像素来源、拖到白板 | — |
+| kb-app | 阅读页、导航一项、注册像素来源、拖到白板 | — |
 | 收集盒和导入（P11c，inbox.md） | 摘录按收集盒的规矩入盒；书怎么进库归它 | — |
 | 每日整理（P7b） | 不加新规则，摘录就是草稿 | 每日 |
 | 编辑页（P11） | EPUB 一章复用它的只读排版；摘录卡在编辑页里出处同样可点 | — |
@@ -116,7 +115,7 @@ excerpt_at: {"page":12,"rects":[[72.0,410.5,380.2,14.0]],"quote":"原文前后�
 | RD1 PDFium 打底（已合 ecc154e；kb-reader 测试和打包前要先跑 `scripts/fetch-pdfium.ps1`） | 先做一个小实验：中文 PDF（内嵌字体 / 不内嵌 / 扫描版各一份）渲染和取字对不对、dll 加载和打包；再建 kb-reader：打开、页尺寸、文档线程和优先队列（留好最低一档给导入取字）、按档渲染、文字层、选字模块 | `crates/kb-reader/`、根 `Cargo.toml`、`scripts/check-deps.ps1`、`scripts/package.ps1`（`pdfium.dll` 进便携包和安装包）、`NOTICE` | 第一 |
 | RD2 位图来源 | `images.rs` 按前缀分发像素来源；分块渲染。已合（b4a9904）；`[reader] cache_mb / tile_from / tile_side` 在 `assets/reader/defaults.toml`；`prefetch`、视野中心优先、`Books::paths` 登记归 RD4 | `crates/kb-render/src/images.rs`、kb-app 注册处 | RD1 后，和 RD3 并行 |
 | RD3 数据和命令 | `excerpt_at` 字段、`excerpt_index` 和 `reading` 两张表、`excerpt`；截图写文件 | `crates/kb-store/`（md.rs、schema、索引）、kb-command 新增 `excerpt` 命令、`crates/kb-domain/`（Excerpt 类型） | RD1 后，和 RD2 并行 |
-| RD4 阅读页 | 侧边栏一行、书架、阅读页（一半 / 铺满）、滚动缩放、选字、框区域、"摘"按钮、书上标记、回跳和闪一下；主题 `[reader.*]`、`[ui.reader]`、`[motion] excerpt_flash` | kb-app 页面文件、`crates/kb-ui/` 版面、`crates/kb-scene/` 书页和标记、`assets/theme/default.toml`、`settings.toml` 默认 | RD2、RD3 后；施工前先出离屏样张给负责人看 |
+| RD4 阅读页 | 导航一项、书架、阅读页（一半 / 铺满）、滚动缩放、选字、框区域、"摘"按钮、书上标记、回跳和闪一下；主题 `[reader.*]`、`[ui.reader]`、`[motion] excerpt_flash` | kb-app 页面文件、`crates/kb-ui/` 版面、`crates/kb-scene/` 书页和标记、`assets/theme/default.toml`、`settings.toml` 默认 | RD2、RD3 后；施工前先出离屏样张给负责人看 |
 | RD5 EPUB | rbook + XHTML → 块、CFI 生成和解析、复用编辑页只读排版 | kb-reader `epub/`、kb-app 阅读页接 EPUB | RD4 后，并且要等编辑页（P11）和块模型合入 |
 | RD6 拖上板 | 选区拖到右边白板、收集盒里的摘录拖上板 | kb-app 拖放 | P11c 收集盒（inbox.md IN5）之后 |
 
