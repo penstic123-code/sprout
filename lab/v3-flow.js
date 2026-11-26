@@ -12,7 +12,7 @@ if (PJ) {
     if (S !== 'board' && S !== 'far') return;
     const box = worldJ(main), bw = main.clientWidth, bh = main.clientHeight;
     if (S === 'far') {
-      const z = Math.min((bw - 80) / (box.x1 - box.x0), (bh - 176) / (box.y1 - box.y0));
+      const z = +Q.get('z') || Math.min((bw - 80) / (box.x1 - box.x0), (bh - 176) / (box.y1 - box.y0));
       cam = { z, x: (bw - (box.x1 - box.x0) * z) / 2 - box.x0 * z, y: 92 - box.y0 * z + ((bh - 176) - (box.y1 - box.y0) * z) / 2 };
     } else {   // 和静态近看截图同一个起始镜头
       const z = Math.min(1.1, bw / 1200, (bh - 236) / 745);
@@ -97,10 +97,28 @@ if (PJ) {
   addEventListener('keydown', (e) => e.key === 'Escape' && closeSheet());
 
   // 对话栏收起 / 展开；记在本地，换屏后照旧
+  const setChat = (off) => { document.body.classList.toggle('chat-off', off); localStorage.setItem('pb-chat-off', off ? '1' : '0'); };
   document.body.classList.toggle('chat-off', Q.get('chat') === 'off' || localStorage.getItem('pb-chat-off') === '1');   // &chat=off 给截图用
-  $('side').querySelector('.chat-tg')?.addEventListener('click', () => {
-    localStorage.setItem('pb-chat-off', document.body.classList.toggle('chat-off') ? '1' : '0');
+  document.body.insertAdjacentHTML('beforeend', `<div class="chat-fab">${ic('chat')}</div>`);
+  document.querySelector('.chat-fab').addEventListener('click', () => setChat(false));
+  const chatEl = $('chat');
+  chatEl.querySelector('[data-a="hide"]')?.addEventListener('click', () => setChat(true));
+  // 选取对话：点头上的圈进入 / 退出；点一轮（我说的或 AI 答的都行）选中这一整轮
+  const pickBtn = chatEl.querySelector('[data-a="pick"]');
+  const picked = () => (chatEl.querySelector('.pickbar b').textContent = new Set([...chatEl.querySelectorAll('.sel[data-r]')].map((e) => e.dataset.r)).size);
+  pickBtn?.addEventListener('click', () => {
+    const on = chatEl.classList.toggle('picking');
+    pickBtn.classList.toggle('on', on);
+    if (!on) chatEl.querySelectorAll('.sel').forEach((e) => e.classList.remove('sel'));
+    picked();
   });
+  chatEl.addEventListener('click', (e) => {
+    const m = chatEl.classList.contains('picking') && e.target.closest('[data-r]');
+    if (!m) return;
+    chatEl.querySelectorAll(`[data-r="${m.dataset.r}"]`).forEach((x) => x.classList.toggle('sel'));
+    picked();
+  });
+  if (Q.get('pick')) { pickBtn?.click(); chatEl.querySelectorAll('[data-r="1"]').forEach((x) => x.classList.add('sel')); picked(); }   // &pick=1 给截图用
   // 导航换屏；对话栏"待整理"进收集盒
   $('side').querySelectorAll('.tab[data-s]').forEach((t) => t.addEventListener('click', () => (location.search = `?s=${t.dataset.s}&v=j`)));
   $('chat').querySelector('.digest')?.addEventListener('click', () => (location.search = '?s=inbox&v=j'));

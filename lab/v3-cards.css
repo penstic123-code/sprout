@@ -1,1 +1,82 @@
-/* j 的闪卡屏，只在 body.vj 下生效 */
+/* j 的闪卡屏，只在 body.vj 下生效。.fch = 默认屏（#main 里），.fcz = 复习（沉浸，外壳复用编辑页的 .zen / .zbar / .zb / .zpath / .ref）。
+   颜色只来自内容：区域色（托盘偏色、页签、进度条、今天的分段条、卡上的小页签和引用条）；封纸是全屏唯一带纹理的面。 */
+
+/* ───────── 默认屏 ───────── */
+body.vj .fch{position:absolute;inset:0;overflow:auto;padding:22px 44px 48px;font-family:var(--font);color:var(--ink)}
+body.vj .fch h2{font:500 17px/34px var(--font);letter-spacing:.08em}
+/* 今天：大数字 + 分段条（每区域一段）+ 一行角注 + 唯一的实色按钮 */
+body.vj .fch .today{display:flex;align-items:flex-end;gap:44px;margin-top:30px}
+body.vj .fch .big{display:flex;flex-direction:column;gap:4px}
+body.vj .fch .big b{font:500 64px/1 var(--font);letter-spacing:.02em}
+body.vj .fch .big span{font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.12em}
+body.vj .fch .mix{display:flex;flex-direction:column;gap:12px;padding-bottom:4px}
+body.vj .fch .split{display:flex;gap:3px;width:260px;height:6px}
+body.vj .fch .split i{border-radius:3px}
+body.vj .fch .legend{display:flex;gap:18px;font:var(--t-ui-meta);color:var(--ink-2);letter-spacing:.06em}
+body.vj .fch .legend span{display:flex;align-items:center;gap:6px}
+body.vj .fch .legend i{width:12px;height:6px;border-radius:2px}
+body.vj .fch .legend small{color:var(--ink-3);font-size:inherit}
+body.vj .fch .meta{font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.06em;padding-bottom:2px}
+body.vj .fch .go{margin-left:-8px;display:flex;align-items:center;gap:8px;height:44px;padding:0 24px 0 18px;border:none;border-radius:999px;background:var(--ink);color:#fff;font:500 15px/1 var(--font);letter-spacing:.12em;box-shadow:var(--e1);cursor:pointer}
+body.vj .fch .go svg{width:16px;height:16px;fill:currentColor;stroke:none}
+/* 托盘 = 白板区域（同白板的托盘色和名字），里面的牌组是带页签的卡；还有到期的牌组底下多露一张（一叠） */
+body.vj .fch .trays{display:flex;flex-wrap:wrap;align-items:flex-start;gap:26px 24px;margin-top:44px}
+body.vj .fch .tray{position:relative;padding:50px 18px 22px;border-radius:var(--r-l);background:color-mix(in srgb,var(--tray) 94%,var(--rv))}
+body.vj .fch .tray .nm{position:absolute;left:18px;top:15px;display:flex;align-items:center;gap:8px;font:500 15px/1 var(--font);letter-spacing:.08em}
+body.vj .fch .tray .nm i{width:14px;height:7px;border-radius:2px;background:var(--rv)}
+body.vj .fch .tray .nm small{font:400 12px/1 var(--font);color:var(--ink-3)}
+body.vj .fch .decks{display:flex;gap:16px}
+body.vj .fch .deck{position:relative;display:flex;flex-direction:column;width:200px;height:156px;padding:22px 18px 16px;background:var(--face);border-radius:var(--r-card);box-shadow:var(--edge),var(--e1)}
+body.vj .fch .deck::before{content:"";position:absolute;left:18px;top:-9px;width:56px;height:9px;border-radius:6px 6px 0 0;background:var(--rv)}
+body.vj .fch .deck.due{cursor:pointer;box-shadow:var(--edge),0 6px 0 -3px var(--face),0 7px 2px -3px rgba(28,36,48,.16),var(--e1)}
+body.vj .fch .deck.due:hover{box-shadow:var(--edge),0 6px 0 -3px var(--face),0 7px 2px -3px rgba(28,36,48,.16),var(--e2)}
+body.vj .fch .dt{font:var(--t-title);color:var(--ink)}
+body.vj .fch .dq{margin-top:6px;font:var(--t-body);color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.vj .fch .df{margin-top:auto;display:flex;align-items:baseline;gap:6px}
+body.vj .fch .df b{font:500 26px/1 var(--font);color:var(--ink)}
+body.vj .fch .df b.done{align-self:center;color:var(--ink-3)}
+body.vj .fch .df b.done svg{width:22px;height:22px;display:block}
+body.vj .fch .df small{font:var(--t-ui-meta);color:var(--ink-3)}
+body.vj .fch .keep{margin-left:auto;align-self:center;width:56px;height:4px;border-radius:2px;background:var(--inset);overflow:hidden}
+body.vj .fch .keep i{display:block;height:100%;border-radius:2px;background:var(--rv)}
+
+/* ───────── 复习（沉浸） ───────── */
+body.vj .fcz .prog{display:flex;align-items:center;gap:10px;font:400 13px/1 var(--font);color:var(--ink-2);letter-spacing:.08em}
+body.vj .fcz .prog i{width:72px;height:3px;border-radius:2px;background:var(--tray);overflow:hidden}
+body.vj .fcz .prog b{display:block;height:100%;background:var(--ink-3)}
+body.vj .fcz .desk{position:absolute;left:50%;transform:translateX(-50%)}
+/* 后面还有的卡：两张露出卡底（同一张卡面，各低 8px、缩一点）。整叠只有最底下那张带 e1 影；
+   当前卡也只用卡边 + 一道贴近的接触影 —— 用 e2 的话长影落在下面两张上，露出来的卡边成了一条灰带 */
+body.vj .fcz .under{position:absolute;left:0;right:0;top:0;height:var(--ch);background:var(--face);border-radius:var(--r-l);box-shadow:var(--edge);transform-origin:50% 100%}
+body.vj .fcz .u1{transform:translateY(8px) scale(.97)}
+body.vj .fcz .u2{transform:translateY(16px) scale(.94);box-shadow:var(--edge),var(--e1)}
+body.vj .fcz .fcard{position:relative;height:var(--ch);display:grid;grid-template-rows:var(--qh) 1fr;background:var(--face);border-radius:var(--r-l);box-shadow:var(--edge),0 1px 2px rgba(28,36,48,.10);animation:fc-in .26s cubic-bezier(.2,.8,.2,1)}
+@keyframes fc-in{from{transform:translateY(12px) scale(.97)}}
+body.vj .fcz .qz{display:flex;flex-direction:column;padding:26px 40px 0}
+body.vj .fcz .cm{display:flex;align-items:center;gap:8px;font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.08em}
+body.vj .fcz .cm i{width:14px;height:7px;border-radius:2px;background:var(--rv)}
+body.vj .fcz .q{flex:1;display:grid;place-items:center;padding-bottom:var(--stub);text-align:center;font:500 44px/1.3 var(--font);color:var(--ink);letter-spacing:.06em;text-wrap:balance}
+body.vj .fcz .q.long{font-size:28px;letter-spacing:.04em}
+body.vj .fcz .az{padding:calc(var(--stub) + 34px) 56px 0}
+body.vj .fcz .az p{font:400 19px/1.85 var(--font);color:var(--ink-2);text-wrap:pretty}
+body.vj .fcz .az .ref{margin-top:24px;width:fit-content;flex:none}
+/* 封纸：纸芯 → 纸根 → 封纸，三层叠在答案区上；形状（齿孔、撕口、底角）由 JS 写成 clip-path */
+body.vj .fcz .cover{position:absolute;left:0;right:0;bottom:0;top:calc(var(--qh) - var(--stub))}
+body.vj .fcz .core,body.vj .fcz .stub{position:absolute;left:0;right:0;top:0;pointer-events:none}
+body.vj .fcz .core{background:#FBFAF7}
+body.vj .fcz .stub{background:var(--cover-tex)}
+body.vj .fcz .peel{position:absolute;left:0;right:0;bottom:0;cursor:grab;touch-action:none;will-change:transform;transition:transform .32s cubic-bezier(.3,1.5,.5,1);z-index:2}
+body.vj .fcz .peel:not(.drag):hover{transform:translateY(-2px) rotate(-.4deg)}
+body.vj .fcz .peel.drag{transition:none;cursor:grabbing}
+body.vj .fcz .paper{position:absolute;inset:0;background:var(--cover-tex)}
+body.vj .fcz .shade{position:absolute;left:0;right:0;bottom:0;border-radius:0 0 var(--r-l) var(--r-l);box-shadow:var(--e2);opacity:.25;transition:opacity .15s}
+body.vj .fcz .peel:hover .shade,body.vj .fcz .peel.drag .shade{opacity:1}
+/* 纸被掀起时的一道亮面：只改透明度 */
+body.vj .fcz .gloss{position:absolute;inset:0;opacity:0;background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.5) 72%,rgba(28,36,48,.08))}
+/* 评分：答案出来后浮上来；三颗同样的安静按钮，图标 + 字 + 下次间隔 */
+body.vj .fcz .rate{display:flex;justify-content:center;gap:12px;margin-top:40px;opacity:0;transform:translateY(8px);pointer-events:none;transition:opacity .2s,transform .26s cubic-bezier(.2,.8,.2,1)}
+body.vj .fcz.open .rate{opacity:1;transform:none;pointer-events:auto;transition-delay:.12s}
+body.vj .fcz .rate button{display:flex;align-items:center;gap:8px;height:44px;padding:0 20px 0 16px;border:none;border-radius:999px;background:var(--face);box-shadow:var(--edge),var(--e1-lite);font:400 15px/1 var(--font);color:var(--ink);letter-spacing:.08em;cursor:pointer;transition:box-shadow .15s}
+body.vj .fcz .rate button:hover{box-shadow:var(--edge),var(--e1)}
+body.vj .fcz .rate svg{width:18px;height:18px;color:var(--ink-2)}
+body.vj .fcz .rate small{margin-left:4px;font:var(--t-ui-meta);color:var(--ink-3)}

@@ -1,1 +1,59 @@
-/* j 的日程屏，只在 body.vj 下生效 */
+/* j 的日程屏，只在 body.vj 下生效。位置全由 CSS 变量算：--d 周几、--s/--e 开始/结束分钟、--mpx 每分钟像素（JS 按窗口高度给）。
+   材质同白板的卡：事件块 = 冷白面 + 区域色细条 + 7% 区域色底，静置 e1-lite，拖起来 e2。界面本身无色，颜色只来自区域。 */
+body.vj .sch{position:absolute;inset:0;display:flex;flex-direction:column;padding:18px 28px 20px 32px;font-family:var(--font);color:var(--ink)}
+/* 顶行：周标题 + 前后翻 + 今天 …… 待安排 + 新建 */
+body.vj .sch .sch-hd{display:flex;align-items:center;gap:14px;height:36px;margin-bottom:22px}
+body.vj .sch .sch-hd h2{font:500 17px/1 var(--font);letter-spacing:.08em;color:var(--ink);margin-right:6px}
+body.vj .sch .sch-nav{display:flex;gap:8px}
+body.vj .sch .sch-sp{flex:1}
+body.vj .sch .sch-btn{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--face);box-shadow:var(--e1-lite);color:var(--ink-2);cursor:pointer}
+body.vj .sch .sch-btn svg{width:16px;height:16px}
+body.vj .sch .sch-btn.sch-prev svg{transform:scaleX(-1)}
+body.vj .sch .sch-btn.sch-txt{width:auto;padding:0 14px;border-radius:999px;font:400 13px/1 var(--font);letter-spacing:.06em}
+body.vj .sch .sch-todo{display:flex;align-items:center;gap:8px;min-width:0}
+body.vj .sch .sch-todo small{font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.06em;margin-right:2px;white-space:nowrap}
+body.vj .sch .sch-chip{position:relative;display:flex;align-items:baseline;gap:8px;padding:6px 11px 6px 20px;border-radius:10px;background:var(--face);box-shadow:var(--edge),var(--e1-lite);cursor:grab;user-select:none;touch-action:none;white-space:nowrap}
+body.vj .sch .sch-chip::before{content:"";position:absolute;left:8px;top:8px;bottom:8px;width:4px;border-radius:2px;background:var(--rv)}
+body.vj .sch .sch-chip b{font:400 13px/1.4 var(--font);color:var(--ink)}
+body.vj .sch .sch-chip span{font:var(--t-ui-meta);font-size:11px;color:var(--ink-3)}
+body.vj .sch .sch-chip.sch-gone{visibility:hidden}
+/* 日期行：日子大、周几小；今天的日子是一枚墨色圆（全屏唯一的深色块，同导航"只有当前项有颜色"） */
+body.vj .sch .sch-days{display:grid;grid-template-columns:52px repeat(7,minmax(0,1fr));margin-bottom:6px}
+body.vj .sch .sch-day{display:flex;align-items:center;gap:7px;padding:0 6px 8px}
+body.vj .sch .sch-day b{font:500 19px/30px var(--font);color:var(--ink);min-width:30px;text-align:center}
+body.vj .sch .sch-day span{font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.06em}
+body.vj .sch .sch-day.sch-today b{border-radius:50%;background:var(--ink);color:var(--face);font-size:16px}
+body.vj .sch .sch-day.sch-today span{color:var(--ink)}
+/* 格子：只有小时横线一种细线，没有竖线（列靠留白分开）；今天这一列垫一块更亮的桌面 */
+body.vj .sch .sch-grid{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden}
+body.vj .sch .sch-inner{display:grid;grid-template-columns:52px minmax(0,1fr);padding:var(--pad) 0}
+body.vj .sch .sch-gut,body.vj .sch .sch-lay{position:relative;height:calc((var(--h1) - var(--h0)) * var(--mpx))}
+body.vj .sch .sch-gut span{position:absolute;right:12px;top:calc((var(--s) - var(--h0)) * var(--mpx));transform:translateY(-50%);font:var(--t-ui-meta);font-size:11px;color:var(--ink-3);letter-spacing:.04em}
+body.vj .sch .sch-gut span.sch-hide{visibility:hidden}
+body.vj .sch .sch-gut .sch-nt{right:6px;padding:2px 7px;border-radius:999px;background:var(--ink);color:var(--face);line-height:1.3}
+body.vj .sch .sch-hl{position:absolute;left:0;right:0;top:calc((var(--s) - var(--h0)) * var(--mpx));height:1px;background:color-mix(in srgb,var(--ink) 8%,transparent)}
+body.vj .sch .sch-col-today{position:absolute;top:calc(-1 * var(--pad));bottom:calc(-1 * var(--pad));left:calc(var(--d) * 100% / 7);width:calc(100% / 7);border-radius:var(--r-m);background:color-mix(in srgb,var(--page) 55%,#fff)}
+body.vj .sch .sch-now{position:absolute;z-index:3;left:calc(var(--d) * 100% / 7);width:calc(100% / 7);top:calc((var(--s) - var(--h0)) * var(--mpx) - 1px);height:2px;border-radius:1px;background:var(--ink);pointer-events:none}
+body.vj .sch .sch-now::before{content:"";position:absolute;left:-4px;top:-3px;width:8px;height:8px;border-radius:50%;background:var(--ink)}
+/* 事件块：四周各让 3px；重叠时错开叠放（见 plLanes）；时间字在标题下，矮块并成一行，放不下的时间整个换到看不见的第二行 */
+body.vj .sch .sch-ev{position:absolute;box-sizing:border-box;
+  top:calc((var(--s) - var(--h0)) * var(--mpx) + 1.5px);height:calc((var(--e) - var(--s)) * var(--mpx) - 3px);
+  left:calc((var(--d) + var(--lane) / (var(--lanes) + 1)) * 100% / 7 + 3px);width:calc((1 - var(--lane) / (var(--lanes) + 1)) * 100% / 7 - 6px);z-index:calc(1 + var(--lane));
+  --hpx:calc((var(--e) - var(--s)) * var(--mpx) - 3px);
+  padding:4px 8px 0 17px;border-radius:10px;overflow:hidden;
+  background:color-mix(in srgb,var(--face) 93%,var(--rv));box-shadow:var(--edge),var(--e1-lite);
+  cursor:grab;user-select:none;touch-action:none;transition:box-shadow .15s}
+body.vj .sch .sch-ev::before{content:"";position:absolute;left:7px;top:6px;bottom:6px;width:4px;border-radius:2px;background:var(--rv)}
+body.vj .sch .sch-ev b{display:block;font:500 13px/1.35 var(--font);color:var(--ink);letter-spacing:.02em}
+body.vj .sch .sch-ev span{display:block;margin-top:1px;font:var(--t-ui-meta);font-size:11px;line-height:1.3;color:var(--ink-3);font-variant-numeric:tabular-nums}
+body.vj .sch .sch-ev.sch-short{display:flex;flex-wrap:wrap;column-gap:6px;padding-top:0;padding-bottom:0}
+body.vj .sch .sch-ev.sch-short::before{top:4px;bottom:4px}
+body.vj .sch .sch-ev.sch-short b,body.vj .sch .sch-ev.sch-short span{line-height:var(--hpx);margin:0;white-space:nowrap}   /* 行高 = 块高：一行时自然居中 */
+body.vj .sch .sch-ev.sch-short b{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+body.vj .sch .sch-ev:hover{box-shadow:var(--edge),var(--e1)}
+body.vj .sch .sch-ev.sch-lift{z-index:20;cursor:grabbing;box-shadow:var(--edge),var(--e2);transition:none}
+body.vj .sch.sch-dragging{cursor:grabbing}
+/* 底边把手：8px 高的拉长区；悬停时露出一道短横 */
+body.vj .sch .sch-grip{position:absolute;left:0;right:0;bottom:0;height:8px;cursor:ns-resize}
+body.vj .sch .sch-grip::after{content:"";position:absolute;left:50%;bottom:2px;width:18px;height:3px;margin-left:-9px;border-radius:2px;background:color-mix(in srgb,var(--ink) 22%,transparent);opacity:0;transition:opacity .15s}
+body.vj .sch .sch-ev:hover .sch-grip::after,body.vj .sch .sch-ev.sch-lift .sch-grip::after{opacity:1}
