@@ -54,10 +54,10 @@ Knowledge Engine 程序入口。
 | `src/canvas.rs` | 283 | 白板上的点按和编辑：左键按下 / 松开交给手势、拖线连卡、拖进框、拖线弯把手、四角缩放、建卡、卡片和批注的编辑开始与保存。 |
 | `src/chat/input.rs` | 38 | egui 输入框：聊天栏的消息草稿（密钥框在设置页，settings_page/）。框由 kb-ui 按主题 [ui.input] 画好了， |
 | `src/chat/links.rs` | 85 | 标题自动链接在聊天栏的接线：从快照建匹配规则（标题集合没变就不重建；指纹和建自动机都在后台，不占界面线程），给 kb-ui 当 `Links`， |
-| `src/chat/mod.rs` | 329 | 聊天栏的状态和一帧的流程：取流式事件（不阻塞）→ kb-ui 画（view.rs）→ egui 输入框（input.rs）→ 点了什么变成请求。 |
-| `src/chat/model.rs` | 93 | 聊天栏显示什么：存着的消息和流式事件都变成同一种条目（用户的话、AI 的文字、工具调用一行、嵌入的白板、状态一行）。 |
+| `src/chat/mod.rs` | 336 | 聊天栏的状态和一帧的流程：取流式事件（不阻塞）→ kb-ui 画（view.rs）→ egui 输入框（input.rs）→ 点了什么变成请求。 |
+| `src/chat/model.rs` | 101 | 聊天栏显示什么：存着的消息和流式事件都变成同一种条目（用户的话、AI 的文字、工具调用、嵌入的白板、状态一行、日期分隔）。 |
 | `src/chat/preview.rs` | 198 | 消息里嵌的白板预览：同一个 kb-scene 换一个视口，把那块区域画进预览卡的大小里。 |
-| `src/chat/view.rs` | 179 | 聊天面板怎么摆（用 kb-ui 画）：浮在导航条下面、贴窗口左边的一块面板（layers.rs `chat_panel`）。顶上一行：会话名就是标题， |
+| `src/chat/view.rs` | 220 | 聊天面板怎么摆（用 kb-ui 画）：浮在导航条下面、贴窗口左边的一块面板（layers.rs `chat_panel`）。顶上一行：会话名就是标题， |
 | `src/chat_shots.rs` | 153 | 聊天栏的离屏截图（`--shots chat`）：真的跑一轮假模型（走 kb-ai 的会话循环、命令层、写库）， |
 | `src/co2_shots.rs` | 90 | 画布对象的离屏截图（`kb-app <库> --shots board <目录>` 的 co2 场景，design/canvas-objects.md「三种新对象的样子」）： |
 | `src/crumbs.rs` | 65 | 面包屑（kb-ui 画，白板露出来那块的左上角：导航条下面、聊天面板右边）：进了哪些框，从根空间到当前框一行小字，层级之间一条细竖线。 |
@@ -671,7 +671,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/state.rs` | 51 | 跨帧要记住的东西：谁按着、谁有焦点、弹出的菜单、滚动位置、面板收起、过渡状态表、命中表、合好的部件样式。 |
 | `src/ui.rs` | 220 | 一帧的界面：立即模式。调用方每帧一个 Ui：Ui::new → 按层从下往上摆控件（`layer`）→ finish，拿到 DrawList 和事件。 |
 | `src/widgets/button.rs` | 31 | 按钮：可带图标；有图标时图标靠左、文字跟在后面，没有图标文字居中。外观默认取部件 button（胶囊钮），也可以换成别的部件： |
-| `src/widgets/chat_list.rs` | 416 | 聊天消息列表：用户的话是靠右的气泡，AI 的文字直接排（Markdown：段落、列表、粗体、行内代码）， |
+| `src/widgets/chat_list.rs` | 462 | 聊天消息列表：用户的话是靠右的气泡，AI 的文字直接排（Markdown：段落、列表、粗体、行内代码）， |
 | `src/widgets/check.rs` | 18 | 勾选：淡墨细框的小方块（部件 check），勾上变成墨块（check_selected），中间一个勾（颜色取 title， |
 | `src/widgets/chip.rs` | 51 | 调色盘的两种小块（kb-app paint_bar.rs 摆）：纸色块是一小方纸，皮肤小样是一张缩小的卡。 |
 | `src/widgets/divider.rs` | 15 | 分隔线：宽大于高画横线，否则画竖线，穿过矩形正中。 |

@@ -268,7 +268,7 @@ impl Pen<'_> {
 }
 
 /// 区域色：区域样式覆盖里写的色板，取它那一家的 solid；没写色板就是 None（用 [ui.me_split] 的底色）。
-fn region_color(theme: &Theme, snap: &Snapshot, region: Id) -> Option<Rgba> {
+pub(crate) fn region_color(theme: &Theme, snap: &Snapshot, region: Id) -> Option<Rgba> {
     let style = snap.regions.get(&region)?.style.as_deref()?;
     let tint = theme.parse_patch(style).ok()?.tint?;
     theme.palette.get(&tint)?.get("solid")

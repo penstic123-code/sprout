@@ -1,5 +1,5 @@
 //! 聊天面板怎么摆（用 kb-ui 画）：浮在导航条下面、贴窗口左边的一块面板（layers.rs `chat_panel`）。顶上一行：会话名就是标题，
-//! 后面一枚小箭头（点了打开过去的对话，盖住消息和输入框），右边两枚小圆钮（选取、收起），中间状态标记；中间消息列表；
+//! 后面一枚小箭头（点了打开过去的对话，盖住消息和输入框），右边两枚小圆钮（选取、收起），中间错误标记（离线、密钥无效）；头下一行状态行（待整理数、假模型、整理时间）；中间消息列表；
 //! 底下输入框（框由 kb-ui 画，字由 egui 打在框里）和发送 / 停止按钮，选取模式时换成操作条（已选 N 轮、做成白板、放进收集盒）；
 //! 收起后只剩左下角一枚圆钮（layers.rs `chat_fab`，收集盒有待整理时角上一个黄点）。
 //! 尺寸全取主题 [ui.chat*]、[ui.input]；这里只做摆放，点了什么由 mod.rs 处理。
@@ -34,7 +34,7 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
     // 每条在不在选中的轮里（选取模式才有）。
     let pick: Option<Vec<bool>> = pane.picking.then(|| (0..pane.entries.len()).map(|i| pane.picked.contains(&pane.turn_of(i))).collect());
 
-    let ChatPane { entries, epoch, session, sessions, turn, draft, folded, history, picking, picked, ai, status, measure, latest, links, draft_rows, inbox_waiting, .. } = pane;
+    let ChatPane { entries, epoch, session, sessions, turn, draft, folded, history, picking, picked, ai, status, measure, latest, links, draft_rows, inbox_waiting, inbox_count, .. } = pane;
     let busy = turn.is_some();
     let shell = ui.panel(id("side"), side, "chat", *folded, |ui, r| {
         let pad = chat.padding * d;
@@ -59,7 +59,10 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
         if let Some(m) = &mark {
             ui.label([title_end, head[1], x, head[3]], m, "chat_status");
         }
-        let body = [head[0], head[3] + pad / 2.0, head[2], r[3] - pad];
+        // 头下面的状态行：左边待整理数 / 假模型，右边整理时间。
+        let status_row = [head[0], head[3], head[2], head[3] + part("chat_status").size[1] * d];
+        status_line(ui, theme, status_row, d, ai, *inbox_count, &mut *measure as &mut dyn Measure);
+        let body = [head[0], status_row[3] + pad / 2.0, head[2], r[3] - pad];
 
         // 过去的对话：盖住消息和输入框。
         if *history {
@@ -99,16 +102,29 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
         // 角标：嵌入时的版本；改画最新版时写最新的版本号。
         let shown = |i: usize, rev: u64| if latest.contains(&i) { snap.rev } else { rev };
         let labels: Vec<String> = entries.iter().enumerate().map(|(i, e)| if let Entry::Canvas { rev, .. } = e { format!("第 {} 版", shown(i, *rev)) } else { String::new() }).collect();
-        let tools: Vec<String> = entries.iter().map(|e| if let Entry::Tool { name, brief } = e { model::tool_line(name, brief.as_deref(), snap) } else { String::new() }).collect();
+        // AI 建的卡 → 小条（卡名、区域名、区域色）；别的工具调用收起，不显示原始日志。
+        let cards: Vec<(String, String, Option<[f32; 4]>)> = entries
+            .iter()
+            .map(|e| match e {
+                Entry::Tool { name, brief } if name == "create" => {
+                    let (title, region) = model::card_ref(brief.as_deref(), snap);
+                    let name = region.and_then(|r| snap.regions.get(&r)).map(|r| r.name.clone()).unwrap_or_default();
+                    (title, name, region.and_then(|r| crate::me_page::region_color(theme, snap, r)).map(|c| c.0))
+                }
+                _ => Default::default(),
+            })
+            .collect();
         let items: Vec<ChatItem> = entries
             .iter()
             .enumerate()
-            .zip(labels.iter().zip(&tools))
-            .map(|((i, e), (l, tool))| match e {
+            .zip(labels.iter().zip(&cards))
+            .map(|((i, e), (l, (title, region, color)))| match e {
                 Entry::User(t) => ChatItem::User(t),
                 Entry::Ai(t) => ChatItem::Ai(t),
                 Entry::Faint(t) => ChatItem::Faint(t),
-                Entry::Tool { .. } => ChatItem::Faint(tool),
+                Entry::Tool { name, .. } if name == "create" => ChatItem::Card { title, region, color: *color },
+                Entry::Tool { .. } => ChatItem::Hidden,
+                Entry::Day(t) => ChatItem::Day(t),
                 Entry::Canvas { rev, .. } => ChatItem::Canvas { mark: l, stale: *rev < snap.rev, latest: latest.contains(&i) },
                 Entry::Component { kind, .. } => ChatItem::Component { height: theme.component_style(kind, "").size[1] },
                 Entry::Proposal { message, index, label } => ChatItem::Proposal { text: label, done: !proposals.iter().any(|p| p.key == (*message, *index)) },
@@ -164,7 +180,32 @@ fn status_mark(ai: &super::AiInfo, status: Option<&kb_ai::Status>) -> Option<Str
         Some(s @ (NoKey | BadKey | Offline | Timeout)) => return Some(s.to_string()),
         _ => {}
     }
-    ai.fake.then(|| "假模型".into())
+    None
+}
+
+/// 状态行：左边"● N 条待整理"（有数据才画）和假模型标记，右边每日整理的时刻（设置里关了就没有）。
+fn status_line(ui: &mut Ui, theme: &Theme, row: Rect, d: f32, ai: &super::AiInfo, waiting: Option<u32>, measure: &mut dyn Measure) {
+    let st = theme.ui_style("chat_status", &[]);
+    let dot = theme.ui_style("chat_status_dot", &[]);
+    let width = |m: &mut dyn Measure, t: &str| m.width(t, &theme.global.font, st.title.size, st.title.weight, st.title.tracking) * d;
+    let mut x = row[0];
+    if let Some(n) = waiting.filter(|&n| n > 0) {
+        let (w, h) = (dot.size[0] * d, dot.size[1] * d);
+        let cy = (row[1] + row[3]) / 2.0;
+        ui.surface(id("status-dot"), [x, cy - h / 2.0, x + w, cy + h / 2.0], "chat_status_dot");
+        x += w + dot.padding * d;
+        let text = format!("{n} 条待整理");
+        ui.label([x, row[1], row[2], row[3]], &text, "chat_status");
+        x += width(&mut *measure, &text) + 2.0 * dot.padding * d;
+    }
+    if ai.fake {
+        ui.label([x, row[1], row[2], row[3]], "假模型", "chat_status");
+    }
+    if !ai.organize.is_empty() {
+        let text = format!("整理 {}", ai.organize);
+        let w = width(&mut *measure, &text);
+        ui.label([row[2] - w, row[1], row[2], row[3]], &text, "chat_status");
+    }
 }
 
 /// 过去的对话：盖住 area（消息和输入框的地方）。顶上一颗"新对话"，下面会话列表，新的在上，当前打开的高亮（列表自己滚）。

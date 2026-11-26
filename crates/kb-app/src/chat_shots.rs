@@ -32,14 +32,14 @@ pub fn run(c: &crate::shots::Env) {
     let feed = vault.feed();
     let settings = Settings::load(None).expect("默认设置");
     let fake = |p: Box<dyn ModelProvider>| Chat::new(engine.clone(), Arc::from(p), Arc::new(providers::Fake::new(vec![])), &settings).expect("会话循环");
-    let ai = AiInfo { model: settings.claude.task.chat.model.clone(), routine: settings.claude.task.routine.model.clone(), choices: settings.claude.conn.choices.clone(), fake: true, ..AiInfo::default() };
+    let ai = AiInfo { model: settings.claude.task.chat.model.clone(), routine: settings.claude.task.routine.model.clone(), choices: settings.claude.conn.choices.clone(), fake: true, organize: "23:00".into(), ..AiInfo::default() };
 
     // 一轮之后：假模型建两张卡、连线、嵌入白板。
     let chat = Arc::new(fake(providers::make("fake", &settings, kb_ai::Task::Chat).expect("假模型")));
     let session = chat.new_session("神经网络怎么学习").expect("建会话");
     let mut done = ChatPane { ai: ai.clone(), ..ChatPane::default() };
     done.session = Some(kb_domain::Session { id: session, title: "神经网络怎么学习".into() });
-    done.entries = vec![Entry::User(ASK.into()), Entry::Ai(ANSWER.into()), Entry::User("把这两个想法连起来".into())];
+    done.entries = vec![Entry::Day("今天 · 11月26日".into()), Entry::User(ASK.into()), Entry::Ai(ANSWER.into()), Entry::User("把这两个想法连起来".into())];
     let mut events = Vec::new();
     chat.run(session, None, "把这两个想法连起来", &AtomicBool::new(false), &mut |e| events.push(e));
     let pane_events = events;
@@ -67,7 +67,7 @@ pub fn run(c: &crate::shots::Env) {
 
     // 一轮之后的聊天栏：存着的几条 + 这一轮的流式事件。
     let after_turn = || {
-        let mut pane = ChatPane { ai: ai.clone(), session: done.session.clone(), entries: done.entries.clone(), ..ChatPane::default() };
+        let mut pane = ChatPane { ai: ai.clone(), session: done.session.clone(), entries: done.entries.clone(), inbox_count: Some(12), ..ChatPane::default() };
         for e in pane_events.iter().cloned() {
             pane.apply(e);
         }

@@ -23,4 +23,4 @@
 - 分工：规则在 kb-domain；kb-ui 只认"文字里哪几段是链接、点了第几个"（`Links`、`Mark::Link`、`link_preview`），不认识卡片；接线在 `kb-app/src/chat/links.rs`。`aliases` 是 `Node` 的字段，frontmatter 写 `aliases: ["甲", "乙"]`（手写 `[甲, 乙]` 也读）。
 - 白板上卡片正文里的链接还没做：卡片正文由渲染器整段排版，没有逐段的文字图元，要先在 kb-scene 里自己断行；等白板外观和裁剪两个分支合入后再做。
 - 截图：`kb-app <库> --shots chat <目录>`（图在 `chat/link/`）。
-
+- 聊天栏显示（PX3）：头下一行状态行，左边"● N 条待整理"（`ChatPane.inbox_count`，没有数据就不显示）和假模型标记，右边"整理 HH:MM"（`AiInfo.organize`，关了就没有）。换了一天的第一句话前插日期分隔（`Entry::Day`；消息没存时间，所以只对这次打开期间发的话有）。AI 的 `create` 工具调用画成卡片小条（区域色竖条 + 卡名 + 区域名，`[ui.chat_ref]`），其余工具调用不显示。发送钮是墨色实心圆。
