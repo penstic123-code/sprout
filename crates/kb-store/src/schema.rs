@@ -13,8 +13,8 @@ use crate::err::{fail, Res};
 /// 向量算一次要调模型，所以单独一把键，不跟着可以便宜重建的索引表丢。
 /// (meta 键, 版本, 丢表语句)。
 const VERSIONS: [(&str, i64, &str); 4] = [
-    // 2：node_index 加 stamp 列（按戳增量索引）。4：fts 改成单字加相邻双字一起索引。6：英文数字和汉字相连时先隔开再分词。
-    ("derived", 6, "DROP TABLE IF EXISTS node_index; DROP TABLE IF EXISTS edge_index; DROP TABLE IF EXISTS fts;"),
+    // 2：node_index 加 stamp 列（按戳增量索引）。4：fts 改成单字加相邻双字一起索引。6：英文数字和汉字相连时先隔开再分词。7：加 excerpt_index（摘录位置）。
+    ("derived", 7, "DROP TABLE IF EXISTS node_index; DROP TABLE IF EXISTS edge_index; DROP TABLE IF EXISTS fts; DROP TABLE IF EXISTS excerpt_index;"),
     // embedding 表的结构。换模型不丢表（embedding::put 只删别的模型的行）。
     ("embedding", EMBEDDING_VERSION, "DROP TABLE IF EXISTS embedding;"),
     // 2：哈希从 DefaultHasher 换成 fnv64，旧行对不上了（更早加过 id 列，也是丢表）。旧行不回填（演示库）。
@@ -101,6 +101,9 @@ CREATE INDEX IF NOT EXISTS edge_index_src ON edge_index(src);
 CREATE INDEX IF NOT EXISTS edge_index_dst ON edge_index(dst);
 CREATE INDEX IF NOT EXISTS edge_index_ty ON edge_index(ty);
 -- fts 的 rowid 和 node_index 的 rowid 相同：按 rowid 删，不用扫全表（id 列不建索引）。
+-- 摘录在哪本书的哪一页或 CFI（excerpt_index.rs）：派生表，随上面几张一起重建。
+CREATE TABLE IF NOT EXISTS excerpt_index(node TEXT PRIMARY KEY, book TEXT NOT NULL, page INTEGER, cfi TEXT, rects TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS excerpt_index_book ON excerpt_index(book);
 CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(id UNINDEXED, title, body);
 -- 向量：一个块一行（design/retrieval.md）。
 -- 模型用量：一次请求一行（usage.rs），不进操作日志，不可重建。at 是 UTC 文本（datetime('now')）。
@@ -109,5 +112,7 @@ CREATE TABLE IF NOT EXISTS ai_usage(at TEXT NOT NULL, session TEXT NOT NULL, tas
 CREATE INDEX IF NOT EXISTS ai_usage_at ON ai_usage(at);
 -- 短编号（short_id.rs）：给模型看的 #n。权威表，不进 VERSIONS（丢了号码会重排，已存的工具结果就对不上）。
 CREATE TABLE IF NOT EXISTS short_id(n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL);
+-- 读到哪（reading.rs）：一本书一行，权威表，不进 VERSIONS。
+CREATE TABLE IF NOT EXISTS reading(book TEXT PRIMARY KEY, position TEXT NOT NULL, at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS embedding(node_id TEXT NOT NULL, block INTEGER NOT NULL, hash TEXT NOT NULL, model TEXT NOT NULL, dim INTEGER NOT NULL, vec BLOB NOT NULL, PRIMARY KEY(node_id, block));
 ";

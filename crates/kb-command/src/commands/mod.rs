@@ -14,6 +14,7 @@ mod create;
 mod decline;
 mod draw;
 mod erase;
+mod excerpt;
 mod list;
 mod merge;
 mod move_;
@@ -65,6 +66,7 @@ pub const ALL: &[&dyn Command] = &[
     &update_view::UpdateView,
     &draw::Draw,
     &erase::Erase,
+    &excerpt::ExcerptCmd,
     &merge::Merge,
     &supersede::Supersede,
     &propose_topic::ProposeTopic,
