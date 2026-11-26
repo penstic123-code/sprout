@@ -27,7 +27,7 @@ pub struct Env<'a> {
 
 type Scene = fn(&Env);
 
-/// 组 → 场景。白板：卡片、风格、纸卡片、框、画布对象、调色盘、提议；空间：进出框、树状图；线：批注、弯线；手绘；聊天：聊天栏、整窗、标题链接。
+/// 组 → 场景。白板：卡片、风格、纸卡片、框、画布对象、调色盘、提议；空间：进出框、树状图、收起的框三档；线：批注、弯线；手绘；聊天：聊天栏、整窗、标题链接。
 const GROUPS: [(&str, &[(&str, Scene)]); 5] = [
     ("board", &[
         ("board", crate::board_shots::board),
@@ -38,7 +38,7 @@ const GROUPS: [(&str, &[(&str, Scene)]); 5] = [
         ("paint", crate::paint_shots::run),
         ("proposal", crate::proposal_shots::run),
     ]),
-    ("space", &[("camera", crate::camera_shots::run), ("tree", crate::tree_shots::run)]),
+    ("space", &[("camera", crate::camera_shots::run), ("tree", crate::tree_shots::run), ("peek", crate::peek_shots::run)]),
     ("line", &[("edge-note", crate::edge_note_shots::run), ("bend", crate::bend_shots::run)]),
     ("ink", &[("brush", crate::brush_shots::run), ("ink-bar", crate::ink_bar_shots::run)]),
     ("chat", &[("chat", crate::chat_shots::run), ("link", crate::link_shots::run)]),

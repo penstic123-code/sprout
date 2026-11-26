@@ -1,10 +1,13 @@
-//! 枢纽的两种形态（design/space.md 规则 1、2、7；样子全在主题 [frame]）：展开的框、收起的纸叠。
+//! 枢纽的形态（design/space.md 规则 1、2、7；样子全在主题 [frame]）：展开的框、收起的纸叠（目录卡），和两者之间的微缩
+//! （`peek`：同一张纸，纸上不写目录，里面的子项由 board.rs 照框里的位置画在上面）。哪一档由 walk.rs 定。
 //! 收起和展开占同一块地（space-build.md「框的几何」）：收起的纸叠画满框的矩形，展开时同一个矩形变成框。
 //! 名字的字号是屏幕像素，不随缩放。展开的框名字写在左上角边线外面（编辑排版里栏目名的位置）。
-//! 收起的纸叠就是这张卡自己的纸（sheet.rs，和卡片同一种纸），纸上是一张索引卡：名字和张数、墨线、子项标题一行一个。
+//! 收起的纸叠就是这张卡自己的纸（sheet.rs，和卡片同一种纸），纸上是一张索引卡：名字和张数、墨线、封面照（框里有图时）、子项标题一行一个。
 //! 整张跟着纸缩放（真的缩小版），只有名字有最小屏幕字号。只画，不判断。
 //! 框的样子是合并好的 `Pivot::look`（[frame] → 框皮肤 → 实例覆盖，design/canvas-objects.md），这里不读 `theme.frame`。
 //! 底色透明（无背景）时不出纸：展开、收起、远看都只画同一道边线和名字，字直接写在桌面上。
+
+use std::sync::Arc;
 
 use kb_theme::{Collapsed, Frame, FrameStroke, NodeStyle, Pencil, TextStyle, Theme};
 
@@ -31,6 +34,10 @@ pub struct Pivot<'a, 'l> {
     pub entries: &'a [usize],
     /// 子项（entries 里的下标）→ 它的标题：只为画得下的那几行去取，不为整个框建表。
     pub title: &'a dyn Fn(usize) -> &'a str,
+    /// 目录卡名字下的封面照（框里第一张图的 src，board.rs 找好）；没有图、展开的框给 None。
+    pub cover: Option<&'l Arc<str>>,
+    /// 在没摊开的框里（walk.rs `Pick::small`）：名字跟着纸缩，不按 name_min 放大、不往纸外写，小到看不清画成淡墨条。
+    pub small: bool,
     /// 纸的尺寸单位（一个样式单位多少屏幕像素）：纸边、影子按它，和旁边的卡一致；远到看不清时冻在看得清的那一点（board.rs）。
     pub unit: f32,
     pub opacity: f32,
@@ -125,12 +132,27 @@ fn painter<'a>(out: &'a mut Vec<Prim>, p: &Pivot, theme: &'a Theme) -> Painter<'
 /// 纸上的字和纸画在同一层（out）：悬停时纸叠挪到上层，字跟着走，不被留在下面。
 /// 无背景的框收起时也不出纸：只画和展开时同一道边线，索引卡的字直接写在桌面上，后面不叠纸、不画影子。
 pub fn closed(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
+    peek(out, p, theme);
+    index_card(out, p, theme);
+}
+
+/// 只写纸上的索引卡，不画纸：目录卡和微缩之间过渡时纸由 `peek` 画（board.rs），这里只淡入淡出纸上的目录。
+pub fn index_card(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
+    let r = p.rect;
+    // 纸上是一张索引卡，整张一起跟着纸缩放（真的缩小版），所以缩放时每样东西的位置都是连续的、不搬家：
+    // 放得下几行就写几行，放不下的从下往上丢。名字不小于 name_min 屏幕像素：远看也读得出结构。
+    // 比例 k 按纸本身：这张纸此刻比卡片级的纸（paper.size）大小几倍——框在世界里比卡大，但收起后这张纸就是一张卡。
+    let k = ((r[2] - r[0]) / p.paper.size[0]).min((r[3] - r[1]) / p.paper.size[1]);
+    index(out, p, theme, k, p.look.stack.pad * k);
+}
+
+/// 微缩的框身：和目录卡同一张纸（同一叠），纸上不写目录——里面的子项由 board.rs 照框里的位置画在上面，名字是框的 `tab`。
+/// 目录卡和摊开的框之间那一档；目录卡也先画它再写目录。无背景时只有同一道边线。
+pub fn peek(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
     let s = &p.look.stack;
     let r = p.rect;
-    let k = ((r[2] - r[0]) / p.paper.size[0]).min((r[3] - r[1]) / p.paper.size[1]);
     if bare(p, theme) {
         edge(out, p, theme);
-        index(out, p, theme, k, s.pad * k);
         return;
     }
     let mut pen = painter(out, p, theme);
@@ -148,10 +170,6 @@ pub fn closed(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
         }
     }
     sheet::paint(&mut pen, r, p.paper, p.paper.fill, true);
-    // 纸上是一张索引卡，整张一起跟着纸缩放（真的缩小版），所以缩放时每样东西的位置都是连续的、不搬家：
-    // 放得下几行就写几行，放不下的从下往上丢。名字不小于 name_min 屏幕像素：远看也读得出结构。
-    // 比例 k 按纸本身：这张纸此刻比卡片级的纸（paper.size）大小几倍——框在世界里比卡大，但收起后这张纸就是一张卡。
-    index(out, p, theme, k, s.pad * k);
 }
 
 /// 索引卡：名字和右边的张数、一条墨线、子项标题一行一个（行下一条细线），放不下的最后一行是"还有 N 张"。
@@ -169,15 +187,23 @@ fn index(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, k: f32, pad: f32) {
     let cw = count.as_deref().map_or(0.0, |n| (measure::width(n, c.size) + c.size) * k);
     // 名字：比例 k 下的名字字号，不小于 name_min；纸里折不下时整个写成一行（从同一个左上角往右写出纸边，像地图上的地名），
     // 不截成"英…"；这时名字已经越过张数的位置，张数不写。
-    let kn = k.max(s.name_min * p.dpr / t.size);
+    // 没摊开的框里（small）名字和子项一样只跟着纸：不放大、截在纸里，小到 tiny 画成淡墨条。
+    let kn = if p.small { k } else { k.max(s.name_min * p.dpr / t.size) };
     let n = (((bottom - r[1] - pad) / (t.size * t.line_height * kn)).floor() as usize).clamp(1, t.max_lines.max(1.0) as usize);
     let mut rows = measure::wrap(p.name, t.size, (w - cw).max(0.0) / kn, n);
-    if rows.last().is_some_and(|l| l.ends_with('…')) && !p.name.ends_with('…') {
+    if !p.small && rows.last().is_some_and(|l| l.ends_with('…')) && !p.name.ends_with('…') {
         (rows, count) = (vec![p.name.to_string()], None);
     }
     let top = r[1] + pad;
-    let mut y = top + rows.len() as f32 * t.size * t.line_height * kn;
-    text(out, rows, t, p.opacity, [x, top], kn);
+    let lh = t.size * t.line_height * kn;
+    let mut y = top + rows.len() as f32 * lh;
+    if p.small && t.size * kn / p.dpr < s.tiny {
+        for (i, row) in rows.iter().enumerate() {
+            put(out, row, t, [x, top + i as f32 * lh], w, kn, p.opacity, true, theme);
+        }
+    } else {
+        text(out, rows, t, p.opacity, [x, top], kn);
+    }
     // 张数和名字第一行同一底线：两种字的字身底边对齐（行高里多出的一半在字身上下各一份）。
     if let Some(n) = count {
         let base = top + t.size * (t.line_height + 1.0) * kn / 2.0;
@@ -193,6 +219,17 @@ fn index(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, k: f32, pad: f32) {
     y += gap;
     line(out, &s.rule, [x, x + w], y, p);
     y += gap;
+    // 封面照：框里有图就在墨线下放一张（文字栏宽、photo 倍高，居中裁满），目录接在它下面；纸矮就压扁成剩下的高（裁得更窄），连一行目录高都没有才不放。
+    // 图走和照片卡同一个 Prim::Image（后台解码、同一份缓存，界面线程不解）；没解好时是 photo_fill 的空图位。
+    if let Some(src) = p.cover.filter(|_| s.photo > 0.0) {
+        let ph = (w * s.photo).min(bottom - y - gap);
+        if ph >= e.size * e.line_height * k {
+            let rect = [x, y, x + w, y + ph];
+            out.push(Prim::Fill { rect, radius: 0.0, color: fade(s.photo_fill.0, p.opacity) });
+            out.push(Prim::Image { rect, src: src.clone(), alpha: p.opacity });
+            y += ph + gap;
+        }
+    }
     // 子项：一行一个，放得下几行就几行；放不下时最后一行让给"还有 N 张"。
     let row = e.size * e.line_height * k;
     let fit = ((bottom - y) / row).floor().max(0.0) as usize;

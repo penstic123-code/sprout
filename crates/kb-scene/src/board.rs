@@ -8,7 +8,7 @@
 //! 没做好之前照旧画上一份缓存和它的快照。
 
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     sync::Arc,
 };
 
@@ -98,6 +98,8 @@ pub struct Board {
     /// 目标样式的缓存（looks.rs），跨帧留着；键 =（主题版本、后台缓存的 key），变了才清。
     looks: Looks,
     looks_key: Option<(u64, Key)>,
+    /// 每个空间目录卡上的封面照（框里第一张图的 src，没有是 None）：画到这张目录卡时才找一次，和样式缓存同一把钥匙、一起清。
+    covers: HashMap<usize, Option<Arc<str>>>,
 }
 
 /// 临时位置里的成员：（缓存里的下标、目标位置）和下标的集合。
@@ -148,6 +150,7 @@ impl Board {
             pulled: Pulled::default(),
             looks: Looks::default(),
             looks_key: None,
+            covers: HashMap::new(),
             cull: None,
             asked: None,
             job: None,
@@ -356,7 +359,7 @@ impl Board {
         for &(k, t) in &pulled.items {
             if busy || inside(t) {
                 let size = if focus.is_some() { 1.0 } else { natural(k) };
-                picks.push(Pick { item: k, at: sp.pos_in(snap, k, cur), k: size, alpha: 1.0, lvl: level });
+                picks.push(Pick { item: k, at: sp.pos_in(snap, k, cur), k: size, alpha: 1.0, lvl: level, small: false });
             }
         }
         // 聚焦进出时这一圈平滑移到临时位置 / 回位（位置和大小各一条过渡）；走完且不聚焦时不逐个问 kb-motion。
@@ -412,10 +415,12 @@ impl Board {
         // 样式缓存只认这一份主题和这一份后台缓存（区域覆盖、树配色来自它）。框的样子也在里面。
         if self.looks_key != Some((theme.version, cull.key)) {
             self.looks.clear();
+            self.covers.clear();
             self.looks_key = Some((theme.version, cull.key));
         }
         let looks = &mut self.looks;
-        for o in &opened {
+        let covers = &mut self.covers;
+        for (o, &q) in opened.iter().zip(self.walk.body()) {
             let (c, xf) = (o.item, &o.xf);
             let item = &sp.items[c];
             let inst = &snap.instances[item.inst];
@@ -427,8 +432,18 @@ impl Board {
             let space = item.frame.expect("展开的是框");
             let paper = &sp.papers[item.paper as usize];
             let look = looks.frame(theme, basis, inst);
-            let pv = Pivot { rect, look, name: &snap.nodes[&item.node].title, tint: tint_of(space), paper, entries: &[], title: &no_title, unit: unit_of(k), opacity: p, dpr, seed: inst.id.seed() };
-            frame::open(&mut bodies, &pv, theme);
+            let mut pv = Pivot { rect, look, name: &snap.nodes[&item.node].title, tint: tint_of(space), paper, entries: &[], title: &no_title, cover: None, small: false, unit: unit_of(k), opacity: p * q, dpr, seed: inst.id.seed() };
+            // 框身：摊开的框底和微缩的纸按 walk.rs 的进度交叉淡入淡出；名字两档在同一处，照总进度画一回。
+            // 微缩的纸就是目录卡那张纸：不跟着"露出里面"的进度淡（只按外层），目录卡和微缩之间纸一直在，只换纸上的东西；
+            // 两张半透明的纸叠着会透出底下的影子、发灰。
+            if q > 0.0 {
+                frame::open(&mut bodies, &pv, theme);
+            }
+            if q < 1.0 {
+                pv.opacity = o.parent.map_or(1.0, |i| opened[i].xf.alpha) * (1.0 - q);
+                frame::peek(&mut bodies, &pv, theme);
+            }
+            pv.opacity = p;
             frame::tab(&mut tabs, &pv, theme);
             rects.push((inst.id, rect));
             mark(&mut drawn, c, End { at: centre(rect), rect, opacity: p });
@@ -453,8 +468,12 @@ impl Board {
                 }
                 let paper = &sp.papers[item.paper as usize];
                 let look = looks.frame(theme, basis, inst);
-                let pv = Pivot { rect, look, name: &node.title, tint: tint_of(space), paper, entries: &sp.spaces[space].children, title: &title_of, unit: unit_of(p.k), opacity: p.alpha * fade, dpr, seed: inst.id.seed() };
-                frame::closed(if hovered == Some(inst.id) { &mut top } else { &mut items }, &pv, theme);
+                let children = &sp.spaces[space].children;
+                let cover = covers.entry(space).or_insert_with(|| children.iter().find_map(|&c| basis.contents.get(&sp.items[c].node)?.image_src.clone())).as_ref();
+                let pv = Pivot { rect, look, name: &node.title, tint: tint_of(space), paper, entries: children, title: &title_of, cover, small: p.small, unit: unit_of(p.k), opacity: p.alpha * fade, dpr, seed: inst.id.seed() };
+                // 正在目录卡和微缩之间过渡的框，纸已经由上面展开的那一段画了（drawn 里有它）：这里只写目录，不再叠一张半透明的纸。
+                let out = if hovered == Some(inst.id) { &mut top } else { &mut items };
+                if drawn[p.item].is_some() { frame::index_card(out, &pv, theme) } else { frame::closed(out, &pv, theme) }
                 if !faded {
                     rects.push((inst.id, rect));
                 }
@@ -470,6 +489,8 @@ impl Board {
                     continue;
                 }
                 let k = (zoom * p.k) as f32 * dpr;
+                // 皮肤写了 far_image 的（照片）远看也留着图：只有带图的卡才去查皮肤（样式缓存里有），其余的纸形不合并样式。
+                let image = basis.contents[&node.id].image_src.as_ref().filter(|_| looks.get(theme, Lod::Label, basis, inst, node, [false, false, faded]).1.far_image);
                 far(&mut Painter {
                     out: &mut items,
                     k: frozen,
@@ -482,7 +503,7 @@ impl Board {
                     font_mono: &theme.global.font_mono,
                     doodles: &theme.doodle,
                     dry: false,
-                }, rect, paper, item, sp, theme, k);
+                }, rect, paper, item, image, sp, theme, k);
                 if !faded {
                     rects.push((inst.id, rect));
                 }
@@ -768,8 +789,9 @@ fn same_paper(t: &mut NodeStyle, card: &NodeStyle) {
 /// 远看的纸形：同一张纸（sheet.rs），尺寸单位是画笔的 k——冻在换成纸形那一刻的值，纸边、两层影、歪斜和刚才的标签级接得上；
 /// 不铺纸纹（这么远看不出，省一层贴图）。标签级标题折出的每一行画成一条淡墨条，长短和那行字一样——
 /// 远看是写着字的纸，不是色块。k：这张纸此刻的世界单位到屏幕像素（纸的大小、墨条跟着它）。
+/// image：皮肤要远看留图的（照片，far_image），图铺满纸的内边距以内、墨条让到纸底，和标签级的样子（图在上、标题在下）接得上。
 #[allow(clippy::too_many_arguments)]
-fn far(p: &mut Painter, rect: Rect, paper: &NodeStyle, item: &Item, sp: &SpaceView, theme: &Theme, k: f32) {
+fn far(p: &mut Painter, rect: Rect, paper: &NodeStyle, item: &Item, image: Option<&Arc<str>>, sp: &SpaceView, theme: &Theme, k: f32) {
     let tilt = paper.tilt != 0.0;
     if tilt {
         p.out.push(Prim::Turn { center: centre(rect), angle: sheet::turn(p.seed, paper.tilt) });
@@ -780,7 +802,16 @@ fn far(p: &mut Painter, rect: Rect, paper: &NodeStyle, item: &Item, sp: &SpaceVi
     let [r, g, b, a] = t.color.0;
     let color = [r, g, b, a * t.opacity * ink * p.opacity];
     let (line, h) = (t.size * t.line_height * k, t.size * thick * k);
-    let (x, y) = (rect[0] + label.padding * k, rect[1] + label.padding * k + (line - h) / 2.0);
+    let pad = label.padding * k;
+    let mut y = rect[1] + pad;
+    if let Some(src) = image {
+        let bottom = rect[3] - pad - line * item.greek.len() as f32;
+        if bottom > y {
+            p.image([rect[0] + pad, y, rect[2] - pad, bottom], src);
+            y = bottom;
+        }
+    }
+    let (x, y) = (rect[0] + pad, y + (line - h) / 2.0);
     for (i, w) in item.greek.iter().enumerate() {
         let top = y + line * i as f32;
         p.out.push(Prim::Fill { rect: [x, top, x + w * k, top + h], radius: 0.0, color });

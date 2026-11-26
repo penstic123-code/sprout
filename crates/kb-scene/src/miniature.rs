@@ -64,7 +64,7 @@ pub fn frame(out: &mut Vec<Prim>, theme: &Theme, look: &Frame, name: &str, rect:
     let top = if name.is_empty() { 0.0 } else { (look.tab.pad[1] + l.size * l.line_height) * d };
     let paper = theme.look(Lod::Card, "card", &[], None, None, &[]).style;
     let none = |_: usize| "";
-    let pv = Pivot { rect: [rect[0], rect[1] + top, rect[2], rect[3]], look, name, tint: None, paper: &paper, entries: &[], title: &none, unit: d, opacity: 1.0, dpr: d, seed };
+    let pv = Pivot { rect: [rect[0], rect[1] + top, rect[2], rect[3]], look, name, tint: None, paper: &paper, entries: &[], title: &none, cover: None, small: false, unit: d, opacity: 1.0, dpr: d, seed };
     frame::open(out, &pv, theme);
     if !name.is_empty() {
         frame::tab(out, &pv, theme);

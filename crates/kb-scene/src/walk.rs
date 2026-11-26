@@ -1,5 +1,7 @@
 //! 这一帧画什么（design/recursive-expand.md 第 1 节）：从当前空间出发一次遍历，框在屏幕上够大就摊开、一层层往里，
 //! 屏幕上同时画的东西不超过主题 `[frame] budget`。只是规则，不画（board.rs 照结果画）。
+//! 收起的框按短边屏幕像素分三档（design/space.md 规则 7）：小于 `[frame] peek` 是目录卡；peek 到 `[frame] open` 是真微缩
+//! ——和摊开走同一条路（里面的子项按同一个换算摆、连线照画），只是框身还是那张纸、里面的框不再往里开；open 以上摊开。
 //! 一个按"上一帧展开过、屏幕面积"排的优先队列：大的先摊开，已展开的排前面；卡数压到上限时收起的总是最小、最新的那几个，不来回闪。
 //! 超过上限后不再展开任何框（不跳过一个去试更小的），结果只随缩放单调变。
 //! 做法同地形 ROAM（Duchaineau 等，1997）和 Cesium 3D Tiles 的 maximumScreenSpaceError + 上限：按屏幕误差往下细化，带一个总量上限。
@@ -20,12 +22,14 @@ use crate::{
 };
 
 /// 这一帧要画的一样东西：第几个实例、中心在当前空间的哪（含拖动、展开的散开）、所在那一层的比例、各层展开进度乘出来的透明度、那一层的级别。
+/// `small`：在一个没摊开的框里（微缩、或正在收起）：收起的框的名字跟着纸缩、小到看不清画成淡墨条，不按最小屏幕字号往外写（小框挤在一起会互相压）。
 pub struct Pick {
     pub item: usize,
     pub at: [f64; 2],
     pub k: f64,
     pub alpha: f32,
     pub lvl: Lod,
+    pub small: bool,
 }
 
 /// 一帧的输入。`level` 是当前空间那一层的级别（白板定的）；`skip` 是聚焦拉走的成员（另画）；`drag` 是拖动预览。
@@ -41,21 +45,26 @@ pub struct Input<'a> {
     pub drag: Option<(&'a HashSet<Id>, [f64; 2])>,
 }
 
-/// 跨帧记着的：哪些框算展开（回差要上一帧的）、每个展开的框的级别（换级别要回差）、每个框的展开进度（kb-motion [motion] unfold）。
+/// 跨帧记着的：哪些框摊开、哪些框露出里面（摊开或微缩；回差要上一帧的）、每个展开的框的级别（换级别要回差）、
+/// 每个框的两道进度（kb-motion [motion] unfold，一条轨道两个分量）：[目录卡 → 里面的内容, 微缩的纸 → 摊开的框身]。
+/// `body` 和 `run` 的 `opened` 一一对应：每个框的框身摊开了几成（0 = 微缩的纸，1 = 摊开的框底），board.rs 照它交叉淡入淡出。
 #[derive(Default)]
 pub struct Walk {
     open: HashSet<Id>,
     open_next: HashSet<Id>,
+    shown: HashSet<Id>,
+    shown_next: HashSet<Id>,
     levels: HashMap<Id, Lod>,
     levels_next: HashMap<Id, Lod>,
-    pub unfold: Motion<f32>,
+    pub unfold: Motion<[f32; 2]>,
+    body: Vec<f32>,
     heap: BinaryHeap<Cand>,
     kids: Vec<usize>,
 }
 
-/// 队列里一个待定的框：外面那个展开的框（`opened` 下标，None 是当前空间）。
+/// 队列里一个待定的框：外面那个展开的框（`opened` 下标，None 是当前空间）。`was_shown`：上一帧露出了里面（摊开或微缩）。
 struct Cand {
-    was_open: bool,
+    was_shown: bool,
     area: f64,
     item: usize,
     parent: Option<usize>,
@@ -63,7 +72,7 @@ struct Cand {
 
 impl Ord for Cand {
     fn cmp(&self, o: &Self) -> Ordering {
-        self.was_open.cmp(&o.was_open).then(self.area.total_cmp(&o.area)).then(o.item.cmp(&self.item))
+        self.was_shown.cmp(&o.was_shown).then(self.area.total_cmp(&o.area)).then(o.item.cmp(&self.item))
     }
 }
 impl PartialOrd for Cand {
@@ -79,8 +88,14 @@ impl PartialEq for Cand {
 impl Eq for Cand {}
 
 impl Walk {
-    /// 挑出这一帧要画的：`picks`（卡、收起的框、纸形）和 `opened`（展开或正在展开 / 收起的框，从外往里）。两张表由调用方复用。
+    /// `run` 的 `opened` 里每个框的框身摊开了几成（同下标）。
+    pub fn body(&self) -> &[f32] {
+        &self.body
+    }
+
+    /// 挑出这一帧要画的：`picks`（卡、收起的框、纸形）和 `opened`（摊开、微缩或正在过渡的框，从外往里）。两张表由调用方复用。
     pub fn run(&mut self, i: &Input, picks: &mut Vec<Pick>, opened: &mut Vec<Open>) {
+        self.body.clear();
         let (sp, fr) = (i.sp, &i.theme.frame);
         let (zoom, scale) = (i.view.zoom, sp.config.geometry.scale);
         let spec = i.theme.transition("unfold");
@@ -123,25 +138,30 @@ impl Walk {
                 kids.extend(sp.within(space, [a[0] - pad, a[1] - pad], [b[0] + pad, b[1] + pad]).filter(|k| !i.skip.contains(k)));
                 kids.sort_unstable();
             };
-            // 框的短边在屏幕上够大（带回差）、外面那层是展开的、还没超上限，再看装不装得下。
-            let h = if c.was_open { -fr.hysteresis } else { fr.hysteresis };
+            // 外面那层摊开着、还没超上限时，按框的短边定档（每道门槛各带回差）：够 open 摊开，够 peek 微缩；
+            // 两档都把里面看得见的子项算进上限，装不下就收成目录卡、之后不再展开别的框。
+            let h = |was: bool| f64::from(if was { -fr.hysteresis } else { fr.hysteresis });
             let px = item.size[0].min(item.size[1]) * parent.size * zoom;
             let mut queried = false;
-            let mut open = false;
-            if parent.open && !full && px >= (fr.open + h) as f64 {
+            let (mut shown, mut open) = (false, false);
+            if parent.open && !full && px >= fr.peek as f64 + h(c.was_shown) {
                 query(&mut kids);
                 queried = true;
                 if used - 1 + kids.len() <= fr.budget as usize {
                     used = used - 1 + kids.len();
-                    open = true;
-                    self.open_next.insert(inst.id);
+                    shown = true;
+                    open = px >= fr.open as f64 + h(self.open.contains(&inst.id));
+                    self.shown_next.insert(inst.id);
+                    if open {
+                        self.open_next.insert(inst.id);
+                    }
                 } else {
                     full = true;
                 }
             }
-            let p = self.unfold.drive(inst.id.seed(), f32::from(u8::from(open)), spec, i.now);
+            let [p, q] = self.unfold.drive(inst.id.seed(), [f32::from(u8::from(shown)), f32::from(u8::from(open))], spec, i.now);
             if p < 1.0 {
-                picks.push(Pick { item: c.item, at, k: parent.size, alpha: parent.alpha * (1.0 - p), lvl: plvl });
+                picks.push(Pick { item: c.item, at, k: parent.size, alpha: parent.alpha * (1.0 - p), lvl: plvl, small: !parent.open });
             }
             if p > 0.0 {
                 if !queried {
@@ -154,12 +174,15 @@ impl Walk {
                 let s = size * p as f64;
                 let xf = Xf { s, t: [at[0] - s * origin[0], at[1] - s * origin[1]], size, alpha: parent.alpha * p, open };
                 opened.push(Open { item: c.item, frame: inst.id, space, parent: c.parent, lvl, xf });
+                self.body.push(q);
                 self.place(i, &kids, &xf, lvl, Some(opened.len() - 1), picks, &drag);
             }
         }
         self.kids = kids;
         std::mem::swap(&mut self.open, &mut self.open_next);
         self.open_next.clear();
+        std::mem::swap(&mut self.shown, &mut self.shown_next);
+        self.shown_next.clear();
         std::mem::swap(&mut self.levels, &mut self.levels_next);
         self.levels_next.clear();
     }
@@ -174,11 +197,11 @@ impl Walk {
             let inst = &i.snap.instances[item.inst];
             if item.frame.is_some() {
                 let area = item.size[0] * item.size[1] * z * z;
-                self.heap.push(Cand { was_open: self.open.contains(&inst.id), area, item: k, parent: at });
+                self.heap.push(Cand { was_shown: self.shown.contains(&inst.id), area, item: k, parent: at });
                 continue;
             }
             let (q, d) = (xf.map(inst.pos), drag(&inst.id));
-            picks.push(Pick { item: k, at: [q[0] + d[0], q[1] + d[1]], k: xf.size, alpha: xf.alpha, lvl });
+            picks.push(Pick { item: k, at: [q[0] + d[0], q[1] + d[1]], k: xf.size, alpha: xf.alpha, lvl, small: !xf.open });
         }
     }
 }

@@ -1280,7 +1280,9 @@ opacity = "$o_dim"
 # 放不下的最后一行是右对齐的宋体 600 朱红小字"还有 N 张"。字、pad、rule_gap 是世界单位，跟着纸缩放；名字不小于 name_min 屏幕像素，
 # 其余的字小到 [lod] tiny 换成淡墨条。后面的纸一张一项：歪 turns 度、往 [右, 下] 错开 offsets（纸的尺寸单位；样张 (−3,5)、(5,4) × 0.775），
 # 不铺纸纹（露出的窄条是干净的纸边）。
-# open：框的短边在屏幕上有这么多像素就摊开，一层层往里递归；hysteresis 是展开 / 收起的回差。
+# 三档按框的短边在屏幕上多少像素（design/space.md 规则 7）：小于 peek 是目录卡；peek 到 open 是里面内容的真微缩
+# （纸还是这张纸，子项照框里的位置摆成小纸、带线，字看得清才写）；open 以上摊开，一层层往里递归。hysteresis 是每道门槛的回差。
+# 目录卡上的封面照：框里有图时，名字下放框里第一张图（photo × 文字栏宽那么高，居中裁满；photo_fill 是图没解好时的占位）。
 # budget：屏幕上同时画的卡、目录卡、纸形最多几样，再展开就超的框收起（大的、已展开的先占）。
 # enter / exit：框盖满视口且短边是视口的 enter 倍 → 进入；当前框缩到视口的 exit 倍以下 → 退出（相机换算归界面）。
 [frame]
@@ -1294,12 +1296,13 @@ rule       = { color = "$ink", width = 0 }
 label      = { size = "$t_body", weight = 400, color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_serif" }
 tab        = { pad = [0, 6], paper = "$clear", margin = [0, 0], edge = { color = "$clear", width = 0 } }
 open       = 160
+peek       = 80
 hysteresis = 12
 budget     = 400
 enter      = 1.15
 exit       = 0.35
 collapsed  = "stack"
-stack      = { back = "$card", turns = [-2.6, 1.6], offsets = [[-2.3, 3.9], [3.9, 3.1]], sep = { color = "$hair", width = "$w_hair" }, pad = "$s3", name = { size = "$t_display", weight = 400, color = "$ink", opacity = 1, line_height = "$lh_tight", max_lines = 2, font = "$font_title", stroke = 0.43 }, name_min = 13, count = { size = "$t_meta", weight = 600, color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_serif" }, count_text = "{} 张", rule = { color = "$ink", width = "$w_line" }, rule_gap = "$s2", more_text = "还有 {} 张", tiny = 3, entry = { size = "$t_body", weight = 400, color = "$ink", opacity = 1, line_height = "$lh_row", max_lines = 1, font = "$font_serif" }, more = { size = "$t_meta", weight = 600, color = "$red", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_serif" } }
+stack      = { back = "$card", turns = [-2.6, 1.6], offsets = [[-2.3, 3.9], [3.9, 3.1]], sep = { color = "$hair", width = "$w_hair" }, pad = "$s3", name = { size = "$t_display", weight = 400, color = "$ink", opacity = 1, line_height = "$lh_tight", max_lines = 2, font = "$font_title", stroke = 0.43 }, name_min = 13, count = { size = "$t_meta", weight = 600, color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_serif" }, count_text = "{} 张", rule = { color = "$ink", width = "$w_line" }, rule_gap = "$s2", more_text = "还有 {} 张", tiny = 3, entry = { size = "$t_body", weight = 400, color = "$ink", opacity = 1, line_height = "$lh_row", max_lines = 1, font = "$font_serif" }, more = { size = "$t_meta", weight = 600, color = "$red", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_serif" }, photo = 0.56, photo_fill = "$desk" }
 
 # 框的皮肤（design/canvas-objects.md「框的样式和背景」）：每段只写和 [frame] 不同的字段（加载时盖在一份 [frame] 上），
 # 枢纽卡的实例覆盖写 frame = "<名>" 选用，调色盘按 [paint] frames 列。[frame] 本身就是细线。
