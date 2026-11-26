@@ -22,6 +22,7 @@ pub fn height(theme: &Theme, kind: &str, title: &str, body: &str, w: f64, aspect
         font: &theme.global.font,
         font_mono: &theme.global.font_mono,
         doodles: &theme.doodle,
+        corner_min: theme.lod.corner,
         dry: true,
     };
     let c = Content::parse(title, body, 0);

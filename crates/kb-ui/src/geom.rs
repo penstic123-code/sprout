@@ -38,7 +38,7 @@ pub fn offset(p: &Prim, d: Point) -> Prim {
     let r = |r: &Rect| [r[0] + d[0], r[1] + d[1], r[2] + d[0], r[3] + d[1]];
     let pts = |v: &[Point]| v.iter().map(|p| [p[0] + d[0], p[1] + d[1]]).collect();
     match p {
-        Prim::Fill { rect, radius, color } => Prim::Fill { rect: r(rect), radius: *radius, color: *color },
+        Prim::Fill { rect, radius, corner, color } => Prim::Fill { rect: r(rect), radius: *radius, corner: *corner, color: *color },
         Prim::Stroke { rect, radius, color, width, dash } => Prim::Stroke { rect: r(rect), radius: *radius, color: *color, width: *width, dash: *dash },
         Prim::Line { points, color, width } => Prim::Line { points: pts(points), color: *color, width: *width },
         Prim::Poly { rings, color } => Prim::Poly { rings: rings.iter().map(|g| pts(g)).collect(), color: *color },
@@ -58,7 +58,7 @@ pub fn offset(p: &Prim, d: Point) -> Prim {
             Prim::Text(t)
         }
         Prim::Image { rect, src, alpha } => Prim::Image { rect: r(rect), src: src.clone(), alpha: *alpha },
-        Prim::Clip { rect, radius } => Prim::Clip { rect: r(rect), radius: *radius },
+        Prim::Clip { rect, radius, corner } => Prim::Clip { rect: r(rect), radius: *radius, corner: *corner },
         Prim::Unclip => Prim::Unclip,
         Prim::Turn { center, angle } => Prim::Turn { center: [center[0] + d[0], center[1] + d[1]], angle: *angle },
         Prim::Unturn => Prim::Unturn,

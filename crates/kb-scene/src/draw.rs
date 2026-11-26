@@ -17,6 +17,25 @@ pub fn union(a: Rect, b: Rect) -> Rect {
     [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]
 }
 
+/// 连续曲率角的圆角矩形（restyle-v3.md 2.10；放在这里是因为它是 Prim::Fill / Clip 的 corner 的定义，渲染器只认 draw）：四个角各一段三次贝塞尔，顺时针从右上角起，每项 [起点, 控制点 1, 控制点 2, 终点]；
+/// 相邻两项之间是直边（上一项的终点连到下一项的起点，最后一项连回第一项）。
+///
+/// 每个角逼近超椭圆 |x|ⁿ + |y|ⁿ = 1（n = 2^k，和 CSS `corner-shape: superellipse(k)` 同一个参数）：两头的切线顺着边，
+/// 控制点离起点 a·r，a 取让曲线中点正落在超椭圆 45° 那一点上（a = (8·2^(-1/n) − 4) / 3）。k = 1 时 a = 0.5523，
+/// 就是通常的圆弧逼近；k = 2 时 a ≈ 0.91，进弯的地方曲率从接近 0 起，直边接弯角不突变。
+pub fn corner_path(rect: Rect, radius: f32, k: f32) -> [[Point; 4]; 4] {
+    let [x0, y0, x1, y1] = rect;
+    let r = radius.min((x1 - x0) / 2.0).min((y1 - y0) / 2.0).max(0.0);
+    let n = 2f32.powf(k.max(1.0));
+    let a = ((8.0 * 2f32.powf(-1.0 / n) - 4.0) / 3.0).min(1.0);
+    // 每个角：角点、沿边走进来的方向 u、拐出去的方向 v。
+    let corners = [([x1, y0], [1.0, 0.0], [0.0, 1.0]), ([x1, y1], [0.0, 1.0], [-1.0, 0.0]), ([x0, y1], [-1.0, 0.0], [0.0, -1.0]), ([x0, y0], [0.0, -1.0], [1.0, 0.0])];
+    corners.map(|(c, u, v): (Point, Point, Point)| {
+        let at = |du: f32, dv: f32| [c[0] + u[0] * du + v[0] * dv, c[1] + u[1] * du + v[1] * dv];
+        [at(-r, 0.0), at(-r * (1.0 - a), 0.0), at(0.0, r * (1.0 - a)), at(0.0, r)]
+    })
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Align {
     Start,
@@ -58,8 +77,8 @@ pub struct Span {
 
 #[derive(Clone, Debug)]
 pub enum Prim {
-    /// 实心圆角矩形。
-    Fill { rect: Rect, radius: f32, color: Color },
+    /// 实心圆角矩形。corner 是角形（超椭圆 k，restyle-v3.md 2.10）：1 = 圆弧，大于 1 渲染器按 corner_path 画连续曲率角。
+    Fill { rect: Rect, radius: f32, corner: f32, color: Color },
     /// 圆角矩形的标准描边（干净线条时用）。dash 是 [实, 空]（屏幕像素），[0, 0] 是实线：
     /// 虚线也是一个图元（渲染器交给 vello 的描边虚线），不拆成几十段各自一条折线。
     Stroke { rect: Rect, radius: f32, color: Color, width: f32, dash: [f32; 2] },
@@ -76,7 +95,7 @@ pub enum Prim {
     /// 按显示尺寸缩小后缓存，解好之前、文件不在时什么也不画——图位的底色由出图元的人自己先铺。alpha 乘在整张图上（淡入淡出）。
     Image { rect: Rect, src: std::sync::Arc<str>, alpha: f32 },
     /// 裁剪开始：之后的图元只画在这个圆角矩形里，直到配对的 `Unclip`。可以嵌套，必须配对。
-    Clip { rect: Rect, radius: f32 },
+    Clip { rect: Rect, radius: f32, corner: f32 },
     Unclip,
     /// 转动开始：之后的图元绕 center 转 angle（弧度），直到配对的 `Unturn`。可以嵌套，必须配对。
     /// 整张卡歪着贴时用：渲染器对整组做一次仿射变换（投影、文字一起转），图元本身不改不展开。

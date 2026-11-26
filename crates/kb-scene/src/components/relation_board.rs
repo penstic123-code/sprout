@@ -127,7 +127,7 @@ fn place(rb: &RelationBoard, cx: &BuildCx, pill: [f32; 2], scale: f32) -> (Vec<P
 fn painter<'a>(out: &'a mut Vec<Prim>, cx: &'a BuildCx) -> Painter<'a> {
     let (r, g) = (cx.rect, &cx.theme.global);
     let opacity = cx.theme.component_style(relation_board::KIND, "").opacity;
-    Painter { out, k: cx.k, dpr: cx.dpr, pencil: &cx.theme.pencil, seed: cx.seed, opacity, anchor: [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0], font: &g.font, font_mono: &g.font_mono, doodles: &cx.theme.doodle, dry: false }
+    Painter { out, k: cx.k, dpr: cx.dpr, corner_min: cx.theme.lod.corner * cx.dpr, pencil: &cx.theme.pencil, seed: cx.seed, opacity, anchor: [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0], font: &g.font, font_mono: &g.font_mono, doodles: &cx.theme.doodle, dry: false }
 }
 
 /// 胶囊的皮肤覆盖：复用卡片皮肤 pill。
@@ -193,6 +193,7 @@ impl Component for RelationBoardCard {
                 font_mono: &g.font_mono,
                 pencil: &theme.pencil,
                 doodles: &theme.doodle,
+                corner_min: theme.lod.corner * cx.dpr,
                 seed: cx.seed.wrapping_add(i as u64 + 1),
                 editing: false,
             }

@@ -29,13 +29,15 @@ impl Ui<'_> {
         // 圆角最多到短边的一半：r_pill（999）就读作胶囊，圆钮就是圆。
         let radius = (s.radius * d).min(geom::width(r).min(geom::height(r)) / 2.0);
         let pencil = self.theme.pencil;
+        let corner_min = self.theme.lod.corner * d;
         let out = self.sink();
         // 一档成对的高度（[elev.*]）：环境影、接触影在下，面和棱、凹槽在上。底色透明（平放的行）就什么都不垫。
         if s.fill.0[3] > 0.0 {
             for sh in [&s.shadow2, &s.shadow] {
                 sheet::under(out, r, radius, sh, d, fade(sh.color.0, s.opacity));
             }
-            sheet::face(out, r, radius, s.fill, &s.bevel, &s.well, d, s.opacity);
+            let shape = [radius, sheet::corner(s.corner, radius, r, corner_min)];
+            sheet::face(out, r, shape, s.fill, &s.bevel, &s.well, d, s.opacity);
         }
         // 纸外缘：浮在界面上的纸（用户的消息气泡）和白板卡片同一个字段、同一支笔，只有一圈细边、不加影子。
         if s.edge.width > 0.0 {
@@ -89,6 +91,7 @@ impl Ui<'_> {
             font: &theme.global.font,
             font_mono: &theme.global.font_mono,
             doodles: &theme.doodle,
+            corner_min: theme.lod.corner * d,
             dry: false,
         };
         f(&mut p);

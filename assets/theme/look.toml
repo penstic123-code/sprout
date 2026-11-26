@@ -1,0 +1,3 @@
+# 外观设置的默认值；知识库的 settings.toml 的 [look] 逐项覆盖（选择界面归 S5）。
+[look]
+style = "warm"   # 桌面：warm 暖白 / cool 冷灰 / dark 深色，一份一个文件在 assets/theme/styles/

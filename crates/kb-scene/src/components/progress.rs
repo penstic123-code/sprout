@@ -31,7 +31,7 @@ impl Component for ProgressCard {
         let (r, k) = (cx.rect, cx.k);
         let center = [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0];
         let g = &cx.theme.global;
-        let mut pt = Painter { out, k, dpr: cx.dpr, pencil: &cx.theme.pencil, seed: cx.seed, opacity: st.opacity, anchor: center, font: &g.font, font_mono: &g.font_mono, doodles: &cx.theme.doodle, dry: false };
+        let mut pt = Painter { out, k, dpr: cx.dpr, corner_min: cx.theme.lod.corner * cx.dpr, pencil: &cx.theme.pencil, seed: cx.seed, opacity: st.opacity, anchor: center, font: &g.font, font_mono: &g.font_mono, doodles: &cx.theme.doodle, dry: false };
         let card = path::rect(r, st.radius * k);
         pt.fill(&card, st.fill, st.fill_mode);
         pt.line(&card, st.stroke.color, st.stroke.width * cx.dpr, st.stroke.dash.0, 0);

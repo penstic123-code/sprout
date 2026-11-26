@@ -1,0 +1,16 @@
+# 冷灰：V1 按冷色搬的那一套（lab/material.css 在 89ec3a5 之前的 body.vj 段）。只换桌面一套颜色，别的颜色由 mix() 跟着推。
+[tokens]
+desk  = "#E6E8EB"
+tray  = "#DDE0E4"
+inset = "#EEF0F3"
+panel = "#F6F7F8"
+face  = "#FBFCFD"
+ink   = "#282A2E"
+ink2  = "#3D4046"
+ink3  = "#80858C"
+shade = "#1C2430"   # 影的冷黑 (28, 36, 48)
+sink  = "#EFF1F4"   # oklch(0.958 0.005 250)：冷一点的浅槽底
+
+# 区域浅槽：冷灰桌上色相收一点，不然发脏
+[region]
+tray = { l = 0.90, c = 0.012 }

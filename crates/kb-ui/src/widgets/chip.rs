@@ -45,7 +45,7 @@ impl Ui<'_> {
         if len > 0.0 && w > 0.0 {
             let x = (r[0] + r[2]) / 2.0;
             let y = r[3] + gap;
-            self.sink().push(Prim::Fill { rect: [x - len / 2.0, y, x + len / 2.0, y + w], radius: 0.0, color: fade(s.mark.color.0, s.opacity) });
+            self.sink().push(Prim::Fill { rect: [x - len / 2.0, y, x + len / 2.0, y + w], radius: 0.0, corner: 1.0, color: fade(s.mark.color.0, s.opacity) });
         }
     }
 }

@@ -9,7 +9,7 @@
 
 use std::sync::Arc;
 
-use kb_theme::{Collapsed, Frame, FrameStroke, NodeStyle, Pencil, TextStyle, Theme};
+use kb_theme::{BevelStyle, Collapsed, ColorRef, Frame, FrameStroke, NodeStyle, Pencil, Rgba, TextStyle, Theme};
 
 use crate::{
     draw::{Align, Color, Prim, Rect, Text},
@@ -48,18 +48,29 @@ fn fade(c: [f32; 4], k: f32) -> Color {
     [c[0], c[1], c[2], c[3] * k]
 }
 
-/// 底色透明 = 无背景：没有纸，只剩边线和名字。
-fn bare(p: &Pivot, theme: &Theme) -> bool {
-    theme.color(&p.look.fill, p.tint).0[3] <= 0.0
+/// 框的底色：写的是区域色（"@tray"）而框没有色板时，取中性的 plain（没选颜色的区域仍是一块浅槽）。
+fn fill(p: &Pivot, theme: &Theme) -> Rgba {
+    match (p.tint, &p.look.fill) {
+        (None, ColorRef::Slot(_)) => p.look.plain,
+        (tint, c) => theme.color(c, tint),
+    }
 }
 
-/// 展开的框：一张垫在下面的大纸（底色、线框、粗栏线都在框的样子里；名字另画，压在框里的卡上面：`tab`）。
+/// 底色透明 = 无背景：没有纸，只剩边线和名字。
+fn bare(p: &Pivot, theme: &Theme) -> bool {
+    fill(p, theme).0[3] <= 0.0
+}
+
+/// 展开的框：垫在下面的一块浅槽（底色、凹槽、线框、粗栏线都在框的样子里；名字另画，压在框里的卡上面：`tab`）。
+/// 凹槽取 [elev.<f.elev>] 的 well（restyle-v3.md 1.12），和控件的分段槽同一个画法（sheet::face）。
 /// 框样子里的 grain 已经不画（j 没有纸纹），只留给调色盘的纹理格读，B4b 一起删。
 pub fn open(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
     let f = p.look;
     if !bare(p, theme) {
-        let (r, radius) = (p.rect, f.radius * p.dpr);
-        out.push(Prim::Fill { rect: r, radius, color: fade(theme.color(&f.fill, p.tint).0, p.opacity) });
+        let (r, radius) = (p.rect, (f.radius * p.dpr).min((p.rect[2] - p.rect[0]) / 2.0).min((p.rect[3] - p.rect[1]) / 2.0));
+        let well = theme.elev.get(&f.elev).map(|e| e.well).unwrap_or_default();
+        let shape = [radius, sheet::corner(f.corner, radius, r, theme.lod.corner * p.dpr)];
+        sheet::face(out, r, shape, fill(p, theme), &BevelStyle::default(), &well, p.dpr, p.opacity);
     }
     edge(out, p, theme);
     // 粗栏线贴着上边线画在框里（线的上沿就是框的上沿，两头不出框），名字压在它上面。
@@ -99,7 +110,7 @@ pub fn tab(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
         let [mx, my] = t.margin.map(|v| v * p.dpr);
         let tw = rows.first().map_or(0.0, |r| measure::width(r, l.size, l.tracking)) * p.dpr;
         let paper = [x - mx, top - my, x + tw + mx, top + l.size * l.line_height * p.dpr + my];
-        out.push(Prim::Fill { rect: paper, radius: 0.0, color: fade(t.paper.0, p.opacity) });
+        out.push(Prim::Fill { rect: paper, radius: 0.0, corner: 1.0, color: fade(t.paper.0, p.opacity) });
         let still = Pencil { jitter: 0.0, width_var: 0.0, overshoot: 0.0, ..theme.pencil };
         border(out, p, &still, paper, 0.0, &t.edge, [0.0, 0.0]);
     }
@@ -120,6 +131,7 @@ fn painter<'a>(out: &'a mut Vec<Prim>, p: &Pivot, theme: &'a Theme) -> Painter<'
         font: &theme.global.font,
         font_mono: &theme.global.font_mono,
         doodles: &theme.doodle,
+        corner_min: theme.lod.corner * p.dpr,
         dry: false,
     }
 }
@@ -221,7 +233,7 @@ fn index(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, k: f32, pad: f32) {
         let ph = (w * s.photo).min(bottom - y - gap);
         if ph >= e.size * e.line_height * k {
             let rect = [x, y, x + w, y + ph];
-            out.push(Prim::Fill { rect, radius: 0.0, color: fade(s.photo_fill.0, p.opacity) });
+            out.push(Prim::Fill { rect, radius: 0.0, corner: 1.0, color: fade(s.photo_fill.0, p.opacity) });
             out.push(Prim::Image { rect, src: src.clone(), alpha: p.opacity });
             y += ph + gap;
         }
@@ -261,7 +273,7 @@ fn put(out: &mut Vec<Prim>, s: &str, t: &TextStyle, origin: [f32; 2], w: f32, k:
     let [r, g, b, a] = t.color.0;
     let (len, h) = (rows.first().map_or(0.0, |l| measure::width(l, t.size, t.tracking) * k).min(w), t.size * thick * k);
     let top = origin[1] + (t.size * t.line_height * k - h) / 2.0;
-    out.push(Prim::Fill { rect: [origin[0], top, origin[0] + len, top + h], radius: 0.0, color: [r, g, b, a * t.opacity * ink * opacity] });
+    out.push(Prim::Fill { rect: [origin[0], top, origin[0] + len, top + h], radius: 0.0, corner: 1.0, color: [r, g, b, a * t.opacity * ink * opacity] });
 }
 
 /// 折好的几行字（屏幕像素）。折行、截断加省略号都由调用方用 measure::wrap 做好（和卡片同一条规则）。

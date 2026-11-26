@@ -119,10 +119,10 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
         paper.shadow2 = theme.ui.page.half_shadow;
     }
     let g = &theme.global;
-    let mut p = Painter { out, k: d, dpr: d, pencil: &theme.pencil, seed: doc.seed, opacity: 1.0, anchor: [s.rect[0], s.rect[1]], font: &g.font, font_mono: &g.font_mono, doodles: &theme.doodle, dry: false };
+    let mut p = Painter { out, k: d, dpr: d, corner_min: theme.lod.corner * d, pencil: &theme.pencil, seed: doc.seed, opacity: 1.0, anchor: [s.rect[0], s.rect[1]], font: &g.font, font_mono: &g.font_mono, doodles: &theme.doodle, dry: false };
     sheet::paint(&mut p, s.rect, &paper, paper.fill);
     let radius = sheet::radius(&paper, d, s.rect);
-    p.out.push(Prim::Clip { rect: s.rect, radius });
+    p.out.push(Prim::Clip { rect: s.rect, radius, corner: sheet::corner(paper.corner, radius, s.rect, p.corner_min) });
     p.opacity = s.alpha;
 
     let r = &theme.ui.page;
@@ -244,7 +244,7 @@ pub(crate) fn faded(c: Rgba, o: f32) -> Color {
 
 pub(crate) fn fill(p: &mut Painter, rect: Rect, radius: f32, c: Rgba) {
     if !p.dry {
-        p.out.push(Prim::Fill { rect, radius, color: faded(c, p.opacity) });
+        p.out.push(Prim::Fill { rect, radius, corner: 1.0, color: faded(c, p.opacity) });
     }
 }
 

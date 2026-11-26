@@ -13,14 +13,30 @@ pub const EMBEDDED: &str = include_str!("../../../assets/theme/default.toml");
 /// 画笔、色板的名单在命令层默认设置的 `[draw]`（功能名单，AI 命令和工具条共用的唯一来源）。
 const DRAW: &str = include_str!("../../../assets/commands/defaults.toml");
 
-/// 内置主题 + 按顺序盖上的文件（不存在的跳过）：磁盘上的 default.toml、用户 theme.toml。
-/// 退役的风格在 assets/theme/retired/styles/，不加载。
-pub fn load(files: &[&Path]) -> Result<Theme, String> {
-    load_with(files, "", &[])
+/// 三张桌面（设置 `[look] style`，restyle-v3.md「定稿后补答」）：每份只写和 default.toml 不同的部分，整套换桌面、面、墨、影色。
+/// 暖白就是 default.toml 本身，它那份是空的。退役的旧风格在 assets/theme/retired/styles/，不加载。
+pub const STYLES: [(&str, &str); 3] = [
+    ("warm", include_str!("../../../assets/theme/styles/warm.toml")),
+    ("cool", include_str!("../../../assets/theme/styles/cool.toml")),
+    ("dark", include_str!("../../../assets/theme/styles/dark.toml")),
+];
+
+/// 风格名 → 那份覆盖的 TOML 文本。不认识的名字当暖白（不加层），只在日志里说一声：设置写错不该让程序起不来。
+pub fn style_layer(name: &str) -> &'static str {
+    STYLES.iter().find(|(n, _)| *n == name).map(|(_, t)| *t).unwrap_or_else(|| {
+        eprintln!("没有这个风格 {name}，用暖白");
+        ""
+    })
 }
 
-/// 同上，但在 before 和 after 两批文件之间插一层 TOML 文本（由设置生成的覆盖，kb-app themes.rs），用户文件放 after 仍能盖过它。
-pub fn load_with(before: &[&Path], overlay: &str, after: &[&Path]) -> Result<Theme, String> {
+/// 内置主题 + 按顺序盖上的文件（不存在的跳过）：磁盘上的 default.toml、用户 theme.toml。
+pub fn load(files: &[&Path]) -> Result<Theme, String> {
+    load_with(files, &[], &[])
+}
+
+/// 同上，但在 before 和 after 两批文件之间按顺序插几层 TOML 文本（风格、由设置生成的覆盖，kb-app themes.rs），
+/// 用户文件放 after 仍能盖过它们。
+pub fn load_with(before: &[&Path], overlays: &[&str], after: &[&Path]) -> Result<Theme, String> {
     let mut texts = vec![EMBEDDED.to_string()];
     let read = |files: &[&Path], texts: &mut Vec<String>| -> Result<(), String> {
         for f in files.iter().filter(|f| f.exists()) {
@@ -29,7 +45,7 @@ pub fn load_with(before: &[&Path], overlay: &str, after: &[&Path]) -> Result<The
         Ok(())
     };
     read(before, &mut texts)?;
-    texts.push(overlay.to_string());
+    texts.extend(overlays.iter().map(|o| o.to_string()));
     read(after, &mut texts)?;
     from_layers(&texts.iter().map(String::as_str).collect::<Vec<_>>())
 }

@@ -170,6 +170,10 @@ event = { into = "$face", t = 0.07 }      # 周历事件块的底
   - 区域配方 `[region] tray` 改成 material.css 区域那行的明度、彩度（比现在亮、色相更足）。
   - 用的人：区域（B1：`[frame]` 去掉 `stroke`，`elev = "sink"`，底 `@tray`）、坐标面（S10a：`elev = "sink"`，底 `$sink`）。
 - **连续曲率角**：渲染能力，见 2.10；角形系数是主题值（`[tokens] corner_card`），同归 V4。
+- **V4 落地（2026-11-26）**：九个 token 换暖白值，加 `sink`（`#F4F1EA`）、`well_sink`、`[elev.sink]`、`WellStyle.{shadow2, lip}`，`[region] tray = { l = 0.905, c = 0.022 }`，`[elev.well]` 只剩分段槽、拨钮槽。和上面不同的：
+  - **区域现在就是浅槽**（原归 B1 的那三行先做了，简报要的）：`[frame]` 去掉描边、底 `@tray`、`elev = "sink"`（`Frame.elev` 只取那一档的 `well`，`sheet::face` 画）；没选区域色的框底取新字段 `[frame] plain = "$sink"`（"@tray" 没有色板时原来是透明，框会整个不见）。`[frame] radius` 从 `$r_paper` 改成 `$r_l`（屏上像素，不描边的槽配一点几的圆角像没剪齐）；样张是世界单位 22–30，B1 定。框皮肤 rule / tag / noline 没按浅槽重排，归 B1。
+  - **坐标面**还没有人画（S10a），只备好 `[elev.sink]` + `$sink`。
+  - **三张桌面**：`assets/theme/styles/{warm,cool,dark}.toml`，设置 `[look] style`（默认值 `assets/theme/look.toml`，`kb-app settings::look_style`），themes.rs 盖在磁盘 default.toml 和字体层之间；`kb_theme::STYLES` 编进程序，`load_with` 的覆盖层改成一串。暖白就是 default.toml，`warm.toml` 是空的。离屏截图加了 `--style <名>`。深色：外壳一套暗色 token + 外壳的影和棱重写；新加"纸上的一套" token `paper` `paper_ink` `paper_ink2` `paper_ink3`（default.toml 里 = `$face` `$ink` `$ink2` `$ink3`），纸类的段（`[node.*]` `[skin.*]` `[component.*]` `[ui.page_text]`、纸叠、区域淡底配方）只引它们，深色只换这四个值，卡另用只在深色里有的 `[elev.paper]`；区域淡底往 `$paper` 里淡、浅槽 `l 0.19 c 0.008`；七个源色降明度。样张的衬线展示字、纸齿、桌面中心柔光、外壳的一圈发丝描边没搬（字体只有一种、不铺纸纹、桌面不做渐变）。
 - 为什么单开 V4 不塞进 B1：换色是全应用的（每个面、每屏），改的是 V 系列管的 `[tokens]` `[elev.*]` 和 `sheet.rs`；B1 只管白板的段。先合 V4，B1 和各屏包直接拿到新令牌和新角。
 
 ## 2. 渲染要补的能力
@@ -244,6 +248,7 @@ CSS 的 `inset 0 1px 0 #FFF, inset 0 -1px 0 墨12%` 在面里面画一道顶亮�
   - 落影仍走 `draw_blurred_rounded_rect`（解析式，只认圆角矩形）：影是模糊的，角形差别看不出，不为它改。
   - 主题：`NodeStyle.corner`，`[node.card]` 引 `$corner_card`。别的面（钮、面板、纸）先留 1，见第 5 节待主人定。
   - 省：屏上圆角小于一个阈值（进 `[lod]`）时退回圆角矩形；远看本来就小。V4 跑一次 perf-gate。
+  - **V4 落地（2026-11-26）**：`corner_path` 放在 kb-scene `draw.rs` 不在 `sheet.rs`（它是 `Prim::Fill / Clip` 的 `corner` 的定义，check-deps 只许 kb-render 用 `kb_scene::draw`）；每个角一段三次贝塞尔（控制点让曲线中点落在超椭圆 45° 那点上，n = 2^k，同 CSS `superellipse(k)`；k = 1 正好是通常的圆弧逼近）。kb-render `encode::smooth` 把它编成路径，k = 1 仍走 kurbo 圆角矩形，直角平涂的 `encode::Batch` 不变。**和上面不同**：角形不是只给卡——主人补答说所有圆角面都要，所以 `NodeStyle.corner` 没写的取 `[global] corner`（`Theme::resolve` 先盖它），`[node.card]` 引 `$corner_card`（= `$corner` = 2）。胶囊和圆不靠数据，`sheet::corner` 看到圆角到了短边一半就退回 1；屏上圆角小于 `[lod] corner`（4 逻辑像素）也退回 1，阈值经 `Painter.corner_min`（= `[lod] corner × dpr`）传进 `sheet::paint`。焦点圈、选中框、描边（`Prim::Stroke`）还是圆弧（选中框归 B4a）。
 
 ### 2.11 远看平涂一档（perftile，2026-11-26）
 
@@ -277,7 +282,7 @@ CSS 的 `inset 0 1px 0 #FFF, inset 0 -1px 0 墨12%` 在面里面画一道顶亮�
 | V2 `vdraw`（已做，见 2.9） | 第 2 节：`sheet.rs` 新层次、棱、凹槽、满版照片的裁法、`draw::Text.tracking` + kb-render 字距、量字并成一个入口（含 R6 三处）、`Prim::Line` 圆头、图标线宽按屏上像素、`Prim::Layer`；perf-gate | kb-scene `sheet.rs` `draw.rs` `painter.rs` `measure.rs` `doodle.rs`；kb-render `encode.rs` `text.rs`；kb-ui `paint.rs` `measure.rs` `icon.rs`；kb-app `measure.rs` | `[node.card]` `[node.label]` `[ui.icon]` | V1 后 | Opus |
 | V3 `vfont` | 第 3 节：裁 PB Kai 两份、`fonts.rs`、删 pb-hand、`subset-font.py` 字表、许可证说明、量数字宽 | `assets/fonts/*`、kb-render `fonts.rs`、`scripts/subset-font.py` | 不改（字体 token 由 V1 写成 PB Kai） | 和 V2 并行 | Sonnet |
 | C `vctl`（已做，见 1.10） | 控件：胶囊钮、圆钮、方钮、墨色实心钮、分段（槽 + 凸起当前档）、片、拨钮、勾选、菜单 / 小纸条（行悬停垫 `inset`）、焦点圈；状态只在 `[ui.state.*]` 写一次 | kb-ui `widgets/{button,icon_button,chip,menu,tabs}.rs`，新 `widgets/{segmented,toggle,check}.rs`（旧 tabs 部件已改名为 segmented），`paint.rs`（焦点圈） | `[ui.button*]` `[ui.icon_button*]` `[ui.menu*]` `[ui.tab*]` 新 `[ui.segmented*]` `[ui.toggle*]` `[ui.check*]` `[ui.chip*]` | V2 后 | Opus |
-| V4 `vwarm` | 1.12 + 2.10：暖白九个 token、`sink` + `[elev.sink]`（`WellStyle.{shadow2, lip}`）、`[region] tray`、连续曲率角（`corner_path`、`Prim::Fill/Clip.corner`、`NodeStyle.corner`、`$corner_card`）；perf-gate；离屏截图对样张 | kb-theme `style.rs` `load.rs`；kb-scene `sheet.rs` `draw.rs`；kb-render `encode.rs`；kb-ui `paint.rs` | `[tokens]` `[elev.*]` `[region]` `[node.card]`（只加 `corner`） | C 后、B1 前 | Opus |
+| V4 `vwarm`（已做，见 1.12、2.10） | 1.12 + 2.10：暖白九个 token、`sink` + `[elev.sink]`（`WellStyle.{shadow2, lip}`）、`[region] tray`、连续曲率角（`corner_path`、`Prim::Fill/Clip.corner`、`NodeStyle.corner`、`$corner_card`）；perf-gate；离屏截图对样张 | kb-theme `style.rs` `load.rs`；kb-scene `sheet.rs` `draw.rs`；kb-render `encode.rs`；kb-ui `paint.rs` | `[tokens]` `[elev.*]` `[region]` `[node.card]`（只加 `corner`） | C 后、B1 前 | Opus |
 
 ### 4.2 白板（里子为主）
 

@@ -106,7 +106,14 @@ fn main() {
         eprintln!("字体设置有错，用默认: {e}");
         settings::FontSettings::load(None).expect("默认字体设置")
     });
-    let files = themes::Files::new(arg("--theme").map(Into::into), fonts);
+    // 桌面风格：--style 给了就用它（离屏截图看深色、冷灰），否则读设置 [look] style。
+    let style = arg("--style").unwrap_or_else(|| {
+        settings::look_style(folder.as_deref()).unwrap_or_else(|e| {
+            eprintln!("外观设置有错，用暖白: {e}");
+            "warm".into()
+        })
+    });
+    let files = themes::Files::new(arg("--theme").map(Into::into), fonts, style);
     // 假数据和知识库都通过 Feed 给画面：画面只管"拿最新快照、有更新就重画"。
     // 文档线程全程序只在这里起一条（离屏的 --bench 不要，--shots 自己在 shots.rs 起）；书页位图和取文字各取自己的客户端。
     let offscreen = args.iter().any(|a| a == "--bench" || a == "--shots");
