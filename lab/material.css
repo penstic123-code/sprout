@@ -46,4 +46,15 @@ body.vh[data-v=d], .mat {   /* 和 v3 里 e–g 的 body.xx[data-v=d] 同权重�
   --t-ui: 400 14px/1.8 var(--font);        /* 聊天、导航标签（界面字，不缩放） · ink-2 / 当前项 ink */
   --t-ui-meta: 400 12px/1.5 var(--font);   /* 界面角注 · ink-3 */
   --title-gap: 6px;   /* 卡的高度是数据定的，8px 时两行标题的卡装不下正文 */
+  --t-sub: 500 14.5px/1.5 var(--font);     /* 卡片正文里的小标题（## / ###）：正文和标题之间 · ink */
+  --indent: 16px;     /* 卡片正文里列表、引用、勾选项共用的左缩进 */
+
+  /* 区域色：六种，都压低了彩度、带一点灰和暖，放在暖纸上不跳。只用在小面积（圆点、细条、标签底、荧光笔、4% 整卡底）。 */
+  --c-sage: #8FA68A;
+  --c-blue: #7F9BB3;
+  --c-clay: #C08A6E;
+  --c-lilac: #A394B8;
+  --c-ochre: #C9A55A;
+  --c-rose: #C48A92;
+  --mark: color-mix(in srgb, var(--c-ochre) 30%, transparent);   /* ==荧光笔== 默认赭黄，30% 透明叠在纸上 */
 }
