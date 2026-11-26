@@ -103,6 +103,16 @@ if (PJ) {
   document.querySelector('.chat-fab').addEventListener('click', () => setChat(false));
   const chatEl = $('chat');
   chatEl.querySelector('[data-a="hide"]')?.addEventListener('click', () => setChat(true));
+  // 过去的对话：点会话名打开 / 收起；点一场就切过去（样张里只换名字）
+  const sessEl = chatEl.querySelector('.pick-sess');
+  sessEl?.addEventListener('click', () => chatEl.classList.toggle('histing'));
+  chatEl.querySelectorAll('.hrow, .hnew').forEach((r) => r.addEventListener('click', () => {
+    chatEl.querySelectorAll('.hrow.on').forEach((x) => x.classList.remove('on'));
+    r.classList.add('on');
+    sessEl.querySelector('span').textContent = r.querySelector('.ht')?.textContent || '新对话';
+    chatEl.classList.remove('histing');
+  }));
+  if (Q.get('hist')) chatEl.classList.add('histing');   // &hist=1 给截图用
   // 选取对话：点头上的圈进入 / 退出；点一轮（我说的或 AI 答的都行）选中这一整轮
   const pickBtn = chatEl.querySelector('[data-a="pick"]');
   const picked = () => (chatEl.querySelector('.pickbar b').textContent = new Set([...chatEl.querySelectorAll('.sel[data-r]')].map((e) => e.dataset.r)).size);

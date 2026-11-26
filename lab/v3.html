@@ -847,6 +847,26 @@ body.vj[data-v=d]{transition:grid-template-columns .28s cubic-bezier(.2,.8,.2,1)
 body.vj.chat-off[data-v=d]{grid-template-columns:0 minmax(0,1fr)}
 body.vj.chat-off #chat{visibility:hidden;opacity:0}
 body.vj #chat{transition:opacity .2s}
+/* 过去的对话：会话名后一个小箭头，点开时箭头转下、列表盖住消息和输入框 */
+body.vj #chat .hd .t{flex:none;white-space:nowrap}
+body.vj[data-v=d] #chat .pick-sess{display:flex;align-items:center;gap:6px;cursor:pointer;min-width:0;flex:0 1 auto;font:500 15px/1.4 var(--font);color:var(--ink);letter-spacing:.04em}   /* 会话名就是标题，不另写"对话" */
+body.vj #chat .pick-sess span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.vj #chat .pick-sess svg{flex:none;width:12px;height:12px;color:var(--ink-3);transform:rotate(90deg);transition:transform .2s}
+body.vj #chat.histing .pick-sess svg{transform:rotate(-90deg)}
+body.vj #chat .pick-sess:hover{color:var(--ink)}
+body.vj #chat .hist{display:none;flex:1;flex-direction:column;overflow:hidden;margin-top:18px}
+body.vj #chat.histing .hist{display:flex}
+body.vj #chat.histing .day,body.vj #chat.histing .msgs,body.vj #chat.histing .compose,body.vj #chat.histing .pickbar{display:none}
+body.vj #chat .hnew{display:flex;align-items:center;gap:8px;height:38px;padding:0 12px;border-radius:12px;background:#fff;box-shadow:var(--e1-lite);font:var(--t-ui);color:var(--ink);cursor:pointer}
+body.vj #chat .hnew svg{width:16px;height:16px}
+body.vj #chat .hg{font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.12em;margin:20px 12px 6px}
+body.vj #chat .hrow{display:flex;align-items:center;gap:8px;height:38px;padding:0 12px;border-radius:10px;cursor:pointer}
+body.vj #chat .hrow:hover{background:var(--inset)}
+body.vj #chat .hrow.on{background:#fff;box-shadow:var(--e1-lite)}
+body.vj #chat .ht{flex:1;min-width:0;font:400 14px/1.4 var(--font);color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.vj #chat .hb2{display:flex;align-items:center;gap:3px;font:var(--t-ui-meta);font-size:11px;color:var(--ink-3);flex:none}
+body.vj #chat .hb2 svg{width:12px;height:12px}
+body.vj #chat .hd2{font:var(--t-ui-meta);font-size:11px;color:var(--ink-3);flex:none}
 /* 对话栏头的两枚小圆钮：平时墨色浅，选中的那枚是浅底深墨 */
 body.vj #chat .hd .hsp,body.vj #chat .hsp{flex:1}
 body.vj #chat .hb{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:var(--ink-3);cursor:pointer;flex:none}
@@ -1180,8 +1200,16 @@ function side() {
 function chatJ() {
   const ref = (t, r, c) => `<div class="ref" style="--rv:var(${c})"><b>${t}</b><span>${r}</span></div>`;
   $('chat').innerHTML = `
-  <div class="hd"><div class="t">对话</div><div class="sess">这周的读书笔记</div><span class="hsp"></span><span class="hb" data-a="pick">${ic('pick')}</span><span class="hb" data-a="hide">${ic('panel')}</span></div>
+  <div class="hd"><div class="sess pick-sess"><span>这周的读书笔记</span>${ic('chev')}</div><span class="hsp"></span><span class="hb" data-a="pick">${ic('pick')}</span><span class="hb" data-a="hide">${ic('panel')}</span></div>
   <div class="digest"><i></i><b>7</b> 条待整理<span>今晚 23:00</span></div>
+  <div class="hist">
+    <div class="hnew">${ic('plus')}新对话</div>
+    ${[['今天', [['这周的读书笔记', '23:05', '读书'], ['年终长文的转折', '21:40', '']]],
+       ['昨天', [['京都路线怎么排', '20:12', '旅行'], ['设计心理学第 1 章', '09:30', '课程']]],
+       ['本周', [['0.3 版本要不要做区域折叠', '周一', '工作'], ['膝盖疼怎么跑', '周一', '']]],
+       ['更早', [['小屋改造预算', '11 月 18 日', '小屋'], ['日语 て形整理', '11 月 15 日', '']]]]
+      .map(([g, rows]) => `<div class="hg">${g}</div>` + rows.map(([t, d, b], i) => `<div class="hrow${g === '今天' && !i ? ' on' : ''}"><span class="ht">${t}</span>${b ? `<span class="hb2">${ic('board')}${b}</span>` : ''}<span class="hd2">${d}</span></div>`).join('')).join('')}
+  </div>
   <div class="day">今天 · 11月25日</div>
   <div class="msgs">
     <div class="me-msg" data-r="1">把这周读《置身事内》的笔记理一下</div>
