@@ -4,7 +4,7 @@
 use std::{collections::HashSet, time::Instant};
 
 use kb_domain::{Id, Snapshot, media::Media};
-use kb_scene::{Board, draw::Rect, edge_hit::EdgeKey, fit};
+use kb_scene::{Board, components::Hit, draw::Rect, edge_hit::EdgeKey, fit};
 use kb_theme::{Lod, Theme};
 
 use crate::{
@@ -78,6 +78,13 @@ impl BoardPage {
             self.spot.enter(inst, snap, theme, h);
             return;
         }
+        // 视图里的方框、是非格：点一下就写那张卡的属性（design/views.md）。
+        if !tree && board.top(pf).is_none()
+            && let Some(Hit::Set(node, props)) = board.hit_at(pf)
+        {
+            cx.out.send(Request::SetProps { nodes: vec![*node], props: props.clone() });
+            return;
+        }
         let grip = grip(snap, &l.stage.board, &self.gesture.selected).filter(|_| !tree);
         let action = self.gesture.press(p, l.shift, &l.stage.board, &l.stage.view, Instant::now(), grip);
         // 树状图里的位置是临时的：只能点选、双击进框，不拖、不框选、不建卡（和聚焦一样，不改库）。
@@ -124,6 +131,12 @@ impl BoardPage {
             Some(Action::Move(ids, delta)) => {
                 // 框和它里面的卡一起选中时只拖框（里面的跟着走），预览和写入用同一份。
                 let ids = l.stage.board.drawn().map_or(ids.clone(), |c| crate::ops::lifted(&c.snap, &ids));
+                // 松在收卡的视图上：拖着的卡写上视图要的属性，卡回原处（不挪位置）。
+                if let Some(props) = l.cursor.and_then(|p| l.stage.board.drop_at(p.map(|v| v as f32))) {
+                    let nodes = ids.iter().filter_map(|i| cx.snap.instance(*i)).map(|i| i.node).collect();
+                    cx.out.send(Request::SetProps { nodes, props: props.to_vec() });
+                    return;
+                }
                 let here = l.stage.camera.here();
                 let into = Self::drop_target(cx, &ids).or(here);
                 if cx.out.send(Request::Shift { ids: ids.iter().copied().collect(), delta, here, into }) {

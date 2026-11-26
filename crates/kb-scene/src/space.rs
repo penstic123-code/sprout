@@ -163,7 +163,9 @@ impl SpaceView {
                 Some(p) => at.get(&p).and_then(|&k| items[k].frame),
             };
             if let Some(space) = space {
-                spaces[space].components.push(Placed { id: c.id, parent: c.parent, kind, size: kind.size(theme) });
+                // 组件自己存了大小就用存的，否则按数据取主题里的默认大小。
+                let size = c.size.map_or_else(|| kind.size(&c.data, theme), |s| s.map(|v| v as f32));
+                spaces[space].components.push(Placed { id: c.id, parent: c.parent, kind, size });
             }
         }
         let mut s = SpaceView { items, spaces, at, owner, papers, title: card_title(theme), label, config, layout };

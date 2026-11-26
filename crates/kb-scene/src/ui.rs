@@ -32,6 +32,8 @@ pub struct Ui<'a> {
     pub ink: bool,
     /// 录音卡的波形和正在放的那一条（kb-app media_probe.rs、player.rs）。
     pub sound: crate::skins::Sounds<'a>,
+    /// 视图组件的行（kb-app views.rs 后台出好的），按组件 id 取；None 或表里没有的视图只画纸和标题。
+    pub views: Option<&'a kb_domain::view::Feeds>,
 }
 
 /// 从连接点拖出的一条线：起点（连接点）和鼠标现在的位置，屏幕像素。

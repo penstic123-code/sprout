@@ -27,7 +27,7 @@ pub struct Env<'a> {
 
 type Scene = fn(&Env);
 
-/// 组 → 场景。白板：卡片、风格、纸卡片、框、画布对象、调色盘、提议；空间：进出框、树状图、收起的框三档；线：批注、弯线；手绘；聊天：聊天栏、整窗、标题链接；编辑页。
+/// 组 → 场景。白板：卡片、风格、纸卡片、框、画布对象、调色盘、提议、视图；空间：进出框、树状图、收起的框三档；线：批注、弯线；手绘；聊天：聊天栏、整窗、标题链接；编辑页。
 const GROUPS: [(&str, &[(&str, Scene)]); 6] = [
     ("board", &[
         ("board", crate::board_shots::board),
@@ -37,6 +37,7 @@ const GROUPS: [(&str, &[(&str, Scene)]); 6] = [
         ("co2", crate::co2_shots::run),
         ("paint", crate::paint_shots::run),
         ("proposal", crate::proposal_shots::run),
+        ("views", crate::views_shots::run),
     ]),
     ("space", &[("camera", crate::camera_shots::run), ("tree", crate::tree_shots::run), ("peek", crate::peek_shots::run)]),
     ("line", &[("edge-note", crate::edge_note_shots::run), ("bend", crate::bend_shots::run)]),
@@ -150,5 +151,5 @@ pub fn fit_points(view: &mut Viewport, points: impl IntoIterator<Item = [f64; 2]
 /// 没有选中、没有悬停的界面状态。
 pub fn plain(cursor: Option<[f32; 2]>) -> Ui<'static> {
     static NONE: std::sync::LazyLock<HashSet<Id>> = std::sync::LazyLock::new(HashSet::new);
-    Ui { cursor, selected: &NONE, drag: None, marquee: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, bend: None, ink: false, sound: Default::default() }
+    Ui { cursor, selected: &NONE, drag: None, marquee: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, bend: None, ink: false, sound: Default::default(), views: None }
 }

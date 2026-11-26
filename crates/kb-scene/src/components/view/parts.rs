@@ -1,0 +1,70 @@
+//! 画法共用的小块：一行多高、放得下几行、方框、格子里的字。只有版面和几何，颜色字号都取视图的样式。
+
+use kb_domain::prop::Value;
+use kb_theme::{FillMode, NodeStyle, TextStyle};
+
+use crate::{
+    doodle,
+    draw::Rect,
+    painter::Painter,
+    path::{self, polyline},
+};
+
+/// 一行的高（主题 band，世界单位 × k）。
+pub fn pitch(st: &NodeStyle, k: f32) -> f32 {
+    st.band * k
+}
+
+/// body 里放得下几行、要不要在最后一行写"还有 N 张"：放不下全部时让出最后一行。
+pub fn fit(body: Rect, pitch: f32, total: usize) -> (usize, bool) {
+    let room = if pitch > 0.0 { ((body[3] - body[1]) / pitch).floor().max(0.0) as usize } else { 0 };
+    if total <= room { (total, false) } else { (room.saturating_sub(1), room > 0) }
+}
+
+pub fn more(n: usize) -> String {
+    format!("还有 {n} 张")
+}
+
+/// 一行文字竖着居中的顶边。
+pub fn text_top(ts: &TextStyle, k: f32, y: f32, pitch: f32) -> f32 {
+    y + (pitch - ts.size * ts.line_height * k) / 2.0
+}
+
+/// 方框的边长（第二档字号 minor.size，同卡片上的清单）。
+pub fn box_side(st: &NodeStyle, k: f32) -> f32 {
+    st.minor.size * k
+}
+
+/// 一个方框，左上角 at：做完的涂实、里面一个纸色的勾（[doodle.checkbox]），没做完的一圈干净的墨线。同卡片上的清单（slots.rs items）。
+pub fn check(p: &mut Painter, st: &NodeStyle, at: [f32; 2], done: bool, sub: u32) {
+    let (side, sw) = (box_side(st, p.k), st.strike.width * p.k);
+    let [x, y] = at;
+    if done {
+        p.fill(&path::rect([x, y, x + side, y + side], 0.0), st.strike.color, FillMode::Solid);
+        if let Some(d) = p.doodles.get("checkbox") {
+            let [r, g, b, a] = st.fill.0;
+            let paper = [r, g, b, a * p.opacity];
+            doodle::paint(p.out, d, [x, y], side, &doodle::Ink { ink: paper, paper, tint: None, width: sw });
+        }
+    } else {
+        let h = sw / 2.0;
+        p.line(&path::rect([x + h, y + h, x + side - h, y + side - h], 0.0), st.strike.color, sw, [0.0, 0.0], sub);
+    }
+}
+
+/// 行和行之间一道细线（sep）。
+pub fn sep(p: &mut Painter, st: &NodeStyle, x0: f32, x1: f32, y: f32, sub: u32) {
+    if st.sep.width > 0.0 {
+        p.line(&polyline(&[[x0, y], [x1, y]], false), st.sep.color, st.sep.width * p.k, [0.0, 0.0], sub);
+    }
+}
+
+/// 格子里写的字：日期的 T 换成空格，列表用顿号连起来；是非不写字（画方框）。
+pub fn text_of(v: &Value) -> String {
+    match v {
+        Value::Text(s) | Value::Number(s) => s.clone(),
+        Value::Date(s) => s.replacen('T', " ", 1),
+        Value::Bool(_) => String::new(),
+        Value::List(l) => l.join("、"),
+    }
+}

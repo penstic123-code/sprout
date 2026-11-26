@@ -19,7 +19,7 @@ use kb_theme::{Lod, NodeStyle, Theme};
 use crate::{
     anchor::{self, Anchors},
     budget::{self, Candidate},
-    components::BuildCx,
+    components::{BuildCx, Hit},
     cull::{Cull, Job, Key},
     draw::{DrawList, Point, Prim, Rect, centre},
     edge::{self, End},
@@ -71,7 +71,8 @@ pub struct Board {
     /// 上一帧圈出来的提议框（提议的 key、屏幕矩形）：确认 / 拒绝按钮放在上面。
     proposals: Vec<((Id, usize), Rect)>,
     /// 上一帧组件里引用了卡的地方（屏幕矩形 + 节点 id）：点关系白板里的节点聚焦那张卡用。
-    pills: Vec<(Rect, Id)>,
+    /// 这一帧画出来的组件里点得到、放得下的地方（后报的在上面）。
+    pills: Vec<(Rect, Hit)>,
     /// 后台缓存（cull.rs）和它的快照：画的就是这份。
     cull: Option<Arc<Cull>>,
     /// 最近要过的缓存键：和它一样就不再要。
@@ -216,9 +217,29 @@ impl Board {
         Some((a.inst, a.at(p)?))
     }
 
-    /// 屏幕点下组件里引用的那张卡的节点 id（按上一帧画的位置，后画的在上面）。
+    /// 屏幕点下组件里最上面那处（按上一帧画的位置，后画的在上面）。
+    pub fn hit_at(&self, p: Point) -> Option<&Hit> {
+        self.hits_at(p).next()
+    }
+
+    /// 屏幕点下组件里引用的那张卡的节点 id（最上面那处是卡时）。
     pub fn pill_at(&self, p: Point) -> Option<Id> {
-        self.pills.iter().rev().find(|(r, _)| p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3]).map(|(_, id)| *id)
+        match self.hit_at(p) {
+            Some(Hit::Card(id)) => Some(*id),
+            _ => None,
+        }
+    }
+
+    /// 拖着卡在屏幕点松手要写的属性：点下最上面那处收卡的地方（压在上面的行、方框不挡）。
+    pub fn drop_at(&self, p: Point) -> Option<&[(String, String)]> {
+        self.hits_at(p).find_map(|h| match h {
+            Hit::Drop(props) => Some(props.as_slice()),
+            _ => None,
+        })
+    }
+
+    fn hits_at(&self, p: Point) -> impl Iterator<Item = &Hit> {
+        self.pills.iter().rev().filter(move |(r, _)| p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3]).map(|(_, h)| h)
     }
 
     /// 屏幕点附近的线（按上一帧画的位置）。
@@ -594,7 +615,8 @@ impl Board {
             let at = view.to_screen(pos).map(|v| v as f32);
             let rect = [at[0] - w, at[1] - h, at[0] + w, at[1] + h];
             if overlaps(rect, screen) {
-                let cx = BuildCx { theme, rect, k, dpr, seed: c.id.seed() };
+                let feed = ui.views.and_then(|f| f.get(&c.id)).map(|f| &**f);
+                let cx = BuildCx { theme, rect, k, dpr, seed: c.id.seed(), feed };
                 kind.build(&comp.data, &cx, &mut items);
                 self.pills.extend(kind.hits(&comp.data, &cx));
             }

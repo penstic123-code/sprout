@@ -3,7 +3,8 @@
 //! 松手（发布一份新快照）→ 聚焦一张卡、再退出 → 跳到搜索结果（远处的一张卡）→ 进一个框放大、再退回根空间放大
 //! （进出框的相机归界面，这里直接换当前空间）→ 一下一下按键缩到全景再放回来 → 深层摊开：从最里层的卡片级按键一路缩到根空间全景
 //! （进出框按白板报的走）、再放回来，然后在挑出来画的最多的那一级平移（design/recursive-expand.md「性能」）。另量一段没整理过的平铺一万张（`fake::flat`）的全景平移，单独一行，也算进门槛
-//! （restyle-v3.md 2.10：远看小到几像素的卡只画一块平涂的面，开销只看屏上几千个矩形）。和真窗口一样走后台重建（background.rs）。
+//! （restyle-v3.md 2.10：远看小到几像素的卡只画一块平涂的面，开销只看屏上几千个矩形）。再量一段视图（`views_pan`：列表 + 表格，行在后台出），也单独一行、算进门槛。
+//! 和真窗口一样走后台重建（background.rs）。
 //! 一帧 = 白板出绘制清单 + 渲染提交（界面线程的活）；报整段的 P50 / P99 / 最大毫秒，两种窗口尺寸。另报提交后 GPU 还要画多久（不算门槛；每帧等 GPU 画完再下一帧，CPU 和 GPU 串行，真窗口里两者是重叠的）。
 //! 门槛（负责人：整体使用时不能有一丝卡顿和停帧）：最大 ≤ 16 ms，P99 ≤ 8 ms；不过就以 1 退出（scripts/perf-gate.ps1）。
 
@@ -115,7 +116,7 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files) -> bool {
             spot.poll(stage.camera.here());
             let drag = ui_drag.map(|d| (&picked, d));
             let selected = if ui_drag.is_some() { &picked } else { &none };
-            let ui = Ui { cursor: None, selected, drag, marquee: None, editing: None, focus: spot.view(), sketch: None, proposals: &[], link: None, note_edit: None, bend: None, ink: false, sound: Default::default() };
+            let ui = Ui { cursor: None, selected, drag, marquee: None, editing: None, focus: spot.view(), sketch: None, proposals: &[], link: None, note_edit: None, bend: None, ink: false, sound: Default::default(), views: None };
             let list = stage.draw(cur, &theme, &ui, None, frame_no as f64 / 60.0).list;
             let tb = Instant::now();
             renderer.render(&device, &queue, &list, &target, [w, h]);
@@ -299,8 +300,9 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files) -> bool {
         let (g50, g99, gmax) = stats(&mut times.borrow().iter().map(|t| t[3]).collect::<Vec<_>>());
         println!("  GPU 全段 P50 {g50:.1} P99 {g99:.1} 最大 {gmax:.1}");
         let flat_ok = flat_pan(&theme, &device, &queue, &mut renderer, (w, h, dpr));
+        let views_ok = views_pan(snap, &theme, &device, &queue, &mut renderer, (w, h, dpr));
         println!("{w}x{h}@{dpr}：{} 帧  P50 {p50:.1}  P99 {p99:.1}  最大 {max:.1}  {}", times.borrow().len(), if ok { "过" } else { "没过" });
-        pass &= ok && flat_ok;
+        pass &= ok && flat_ok && views_ok;
     }
     println!("门槛 最大 ≤ {MAX_MS} ms、P99 ≤ {P99_MS} ms：{}", if pass { "过" } else { "没过" });
     pass
@@ -321,7 +323,7 @@ fn flat_pan(theme: &kb_theme::Theme, device: &wgpu::Device, queue: &wgpu::Queue,
     for f in 0..130 {
         stage.view.pan = [stage.view.pan[0] - 4.0, stage.view.pan[1] - 3.0];
         let t0 = Instant::now();
-        let ui = Ui { cursor: None, selected: &none, drag: None, marquee: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, bend: None, ink: false, sound: Default::default() };
+        let ui = Ui { cursor: None, selected: &none, drag: None, marquee: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, bend: None, ink: false, sound: Default::default(), views: None };
         let list = stage.draw(&snap, theme, &ui, None, f as f64 / 60.0).list;
         let tb = Instant::now();
         renderer.render(device, queue, &list, &target, [w, h]);
@@ -337,6 +339,68 @@ fn flat_pan(theme: &kb_theme::Theme, device: &wgpu::Device, queue: &wgpu::Queue,
     let ok = max <= MAX_MS && p99 <= P99_MS;
     let ms = |d: Duration| d.as_secs_f64() * 1e3;
     println!("  平铺一万张全景平移  P50 {p50:.1}  P99 {p99:.1}  最大 {max:.1}（白板 {:.1} + 渲染 {:.1}）  {}", ms(worst[1]), ms(worst[2]), if ok { "过" } else { "没过" });
+    ok
+}
+
+/// 视图（design/views.md「性能」）：同一个一万张卡的库，每张卡写上属性，上面放一个列表、一个表格；行在后台出（views.rs，和窗口同一份）。
+/// 卡片级在两个视图上来回平移 120 帧，中途一张卡改了截止日期（命令层写回一份新快照，计时外做），视图在后台重出、界面照常画。单独一行，算进门槛。
+fn views_pan(snap: &Snapshot, theme: &kb_theme::Theme, device: &wgpu::Device, queue: &wgpu::Queue, renderer: &mut Renderer, (w, h, dpr): (u32, u32, f64)) -> bool {
+    let today = chrono::Local::now().date_naive();
+    let mut base = snap.clone();
+    let home = crate::focus::home(&base);
+    let at = [home[0], home[1] - 600.0];
+    crate::fake::with_views(&mut base, at, today);
+    let mut cur = Arc::new(base);
+    let settings = Arc::new(crate::vault::default_settings());
+    let tex = readback::target(device, w, h, wgpu::TextureFormat::Rgba8Unorm);
+    let target = tex.create_view(&Default::default());
+    let mut view = Viewport { pan: [0.0, 0.0], zoom: 1.0, dpr, size: [w as f64, h as f64] };
+    view.center_on([at[0] + 30.0, at[1]]);
+    let mut stage = Stage::new(Board::new(crate::vault::default_space()).background(), view);
+    let mut views = crate::views::Views::default();
+    let none = HashSet::new();
+    let mut times: Vec<[Duration; 3]> = Vec::new();
+    let mut frame = |stage: &mut Stage, views: &mut crate::views::Views, cur: &Arc<Snapshot>, f: usize, count: bool| {
+        let t0 = Instant::now();
+        stage.take_built();
+        views.tick(cur, &settings, || {});
+        let ui = Ui { cursor: None, selected: &none, drag: None, marquee: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, bend: None, ink: false, sound: Default::default(), views: Some(views.feeds()) };
+        let list = stage.draw(cur, theme, &ui, None, f as f64 / 60.0).list;
+        let tb = Instant::now();
+        renderer.render(device, queue, &list, &target, [w, h]);
+        let t1 = Instant::now();
+        readback::read(device, queue, &tex);
+        if count {
+            times.push([t1 - t0, tb - t0, t1 - tb]);
+        }
+    };
+    // 打开：等白板的第一份缓存和视图的第一份行（不计）。
+    let mut f = 0;
+    while stage.board.rev().is_none() || views.feeds().is_empty() {
+        frame(&mut stage, &mut views, &cur, f, false);
+        f += 1;
+    }
+    for i in 0..120 {
+        let k = if i / 30 % 2 == 0 { 1.0 } else { -1.0 };
+        stage.view.pan = [stage.view.pan[0] - 4.0 * k, stage.view.pan[1] - 2.0 * k];
+        if i == 60 {
+            // 拖一张卡换一天：写回的快照里只有它的 due 变了。
+            let mut next = Snapshot::clone(&cur);
+            next.rev += 1;
+            if let Some(props) = next.props.values_mut().next() {
+                props.retain(|(k, _)| k != "due");
+                props.push(("due".into(), (today + chrono::Days::new(1)).format("%Y-%m-%d").to_string()));
+            }
+            cur = Arc::new(next);
+        }
+        frame(&mut stage, &mut views, &cur, f, true);
+        f += 1;
+    }
+    let worst = *times.iter().max_by_key(|t| t[0]).expect("至少一帧");
+    let (p50, p99, max) = stats(&mut times.iter().map(|t| t[0]).collect::<Vec<_>>());
+    let ok = max <= MAX_MS && p99 <= P99_MS;
+    let ms = |d: Duration| d.as_secs_f64() * 1e3;
+    println!("  视图（列表 + 表格）平移、改一天  P50 {p50:.1}  P99 {p99:.1}  最大 {max:.1}（白板 {:.1} + 渲染 {:.1}）  {}", ms(worst[1]), ms(worst[2]), if ok { "过" } else { "没过" });
     ok
 }
 

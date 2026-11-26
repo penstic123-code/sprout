@@ -63,7 +63,8 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
     let pages = page::pages(notice);
     let nav = Nav::new();
     // 白板的 `[space]` 设置：和命令层同一份，打开时读一次（改了要重开，design/space-build.md「框的几何」）。
-    let space = engine.as_ref().map_or_else(crate::vault::default_space, |(e, _)| crate::vault::space(e.settings()));
+    let cmd = Arc::new(engine.as_ref().map_or_else(crate::vault::default_settings, |(e, _)| e.settings().clone()));
+    let space = crate::vault::space(&cmd);
     let ops = engine.map(|(e, folder)| {
         let (p, w) = (proxy.clone(), proxy.clone());
         Ops::spawn(
@@ -79,7 +80,7 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
     });
     let close_at = close_after.map(|s| Instant::now() + Duration::from_secs_f64(s));
     let books = Books::start(folder.as_deref(), reader);
-    let mut app = App { feed, snap, folder, files, books, theme, space, proxy, close_at, out: Outbox { ops, pending: 0 }, live: None, pages, page: nav.start_page(), nav };
+    let mut app = App { feed, snap, folder, files, books, theme, space, cmd, proxy, close_at, out: Outbox { ops, pending: 0 }, live: None, pages, page: nav.start_page(), nav };
     // 打开时读最近的会话、准备 AI（命令线程上做）。
     app.out.send(Request::Open(None));
     el.run_app(&mut app).expect("运行失败");
@@ -105,6 +106,8 @@ struct App {
     books: Books,
     theme: Theme,
     space: kb_scene::space::Config,
+    /// 命令层的设置（打开时读一次，同 space）：页面经 Cx 拿去给视图出数。
+    cmd: Arc<kb_command::Settings>,
     proxy: EventLoopProxy<Changed>,
     close_at: Option<Instant>,
     out: Outbox,
@@ -242,7 +245,7 @@ impl ApplicationHandler<Changed> for App {
 impl App {
     /// 借出页面要的共用部分，交给当前页面一个事件；返回页面要不要再画一帧。
     fn to_page(&mut self, e: Event) -> bool {
-        let mut cx = Cx { snap: &self.snap, theme: &self.theme, space: self.space, out: &mut self.out, live: self.live.as_mut(), nav: &mut self.nav, open: None };
+        let mut cx = Cx { snap: &self.snap, theme: &self.theme, space: self.space, cmd: &self.cmd, out: &mut self.out, live: self.live.as_mut(), nav: &mut self.nav, open: None };
         let redraw = self.pages[self.page].event(&mut cx, e);
         let open = cx.open;
         self.route(open);
@@ -265,7 +268,7 @@ impl App {
         if page.wants_board() {
             l.stage.take_built();
         }
-        let mut cx = Cx { snap: &self.snap, theme: &self.theme, space: self.space, out: &mut self.out, live: Some(l), nav: &mut self.nav, open: None };
+        let mut cx = Cx { snap: &self.snap, theme: &self.theme, space: self.space, cmd: &self.cmd, out: &mut self.out, live: Some(l), nav: &mut self.nav, open: None };
         page.frame(&mut cx);
         let open = cx.open;
         self.route(open);

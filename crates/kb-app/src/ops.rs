@@ -72,6 +72,9 @@ pub enum Request {
     /// 调色盘的一下（纸色、皮肤、框的样式和留白）落到这些实例上，覆盖里别的键原样留下。按命令线程此刻的快照改（Restyle），
     /// 一个 batch 写完：一次动作，撤销一下全回去。覆盖文本解析不了的实例不改，回 Restyled 报几张没改。
     Restyle { ids: std::collections::HashSet<Id>, edit: Restyle },
+    /// 视图里点了方框、或把卡拖进视图松手（design/views.md）：这些卡（节点 id）各写这些属性（属性名，frontmatter 写法的值）。
+    /// 一个 batch 的 set_property，一次动作，可撤销。
+    SetProps { nodes: Vec<Id>, props: Vec<(String, String)> },
     /// 弯一条线（bend）：at 是弦上的 [沿弦, 离弦]（kb_domain::Bend），None = 回到自动走线。一次动作，可撤销。
     Bend { from: Id, to: Id, ty: String, at: Option<[f32; 2]> },
     /// 确认整理留下的一条待确认（消息 id、第几块），记成一次撤销动作。
@@ -240,6 +243,15 @@ impl Worker {
                 let moves = drop_moves(&snap, self.engine.settings().space.geometry(), &ids, delta, here, into);
                 if !moves.is_empty() {
                     self.act("batch", json!({ "commands": moves }));
+                }
+            }
+            Request::SetProps { nodes, props } => {
+                let steps: Vec<Value> = nodes
+                    .iter()
+                    .flat_map(|n| props.iter().map(move |(k, v)| json!({ "name": "set_property", "args": { "node": n, "key": k, "value": v } })))
+                    .collect();
+                if !steps.is_empty() {
+                    self.act("batch", json!({ "commands": steps }));
                 }
             }
             Request::Create { pos, here, kind } => return Reply::Created(self.create(&snap, pos, here, kind)),

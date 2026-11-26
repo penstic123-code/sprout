@@ -39,6 +39,8 @@ pub struct Cx<'a> {
     pub theme: &'a Theme,
     /// 白板的 `[space]` 设置。
     pub space: Config,
+    /// 命令层的设置（打开时读的那一份）：视图后台出数要存好的查询和字段名（views.rs）。
+    pub cmd: &'a Arc<kb_command::Settings>,
     pub out: &'a mut Outbox,
     pub live: Option<&'a mut Live>,
     /// 导航（页面表 + 当前项）；页面把它交给 `layers::run`。

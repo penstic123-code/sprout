@@ -54,6 +54,8 @@ mod ops;
 mod paste;
 mod drop_in;
 mod media_probe;
+mod views;
+mod views_shots;
 mod player;
 mod organize_timer;
 mod os_motion;

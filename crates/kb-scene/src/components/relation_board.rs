@@ -18,7 +18,7 @@ use kb_layout::{Edge, Input, Node};
 use kb_theme::{Lod, NodePatch, Theme};
 
 use crate::{
-    components::{BuildCx, Component},
+    components::{BuildCx, Component, Hit},
     content::Content,
     draw::{Align, Prim, Rect},
     edge::{self, End},
@@ -140,7 +140,7 @@ impl Component for RelationBoardCard {
         relation_board::KIND
     }
 
-    fn size(&self, theme: &Theme) -> [f32; 2] {
+    fn size(&self, _data: &str, theme: &Theme) -> [f32; 2] {
         theme.component_style(relation_board::KIND, "").size
     }
 
@@ -200,12 +200,12 @@ impl Component for RelationBoardCard {
         }
     }
 
-    fn hits(&self, data: &str, cx: &BuildCx) -> Vec<(Rect, Id)> {
+    fn hits(&self, data: &str, cx: &BuildCx) -> Vec<(Rect, Hit)> {
         let Ok(rb) = serde_json::from_str::<RelationBoard>(data) else { return Vec::new() };
         let patch = pill_patch();
         let base = cx.theme.look(Lod::Card, "note", &[&patch], None, None, &[]).style.size;
         let (placed, _) = place(&rb, cx, base, cx.theme.component_style(relation_board::KIND, "").scale);
-        rb.nodes.iter().zip(placed).filter_map(|(n, p)| Some((p.rect, n.card?))).collect()
+        rb.nodes.iter().zip(placed).filter_map(|(n, p)| Some((p.rect, Hit::Card(n.card?)))).collect()
     }
 }
 

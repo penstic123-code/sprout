@@ -102,3 +102,25 @@ pub struct Row {
     pub title: String,
     pub props: Vec<(String, Value)>,
 }
+
+/// 后台出好的一份（design/views.md「性能」）：kb-app 在后台线程上跑查询，界面只取、只画看得见的部分。
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct Feed {
+    pub rows: Vec<Row>,
+    /// 表格的列（属性名，标题不算）：视图写了 `columns` 就是它，否则是行里出现过的全部，按第一次出现的顺序。
+    pub columns: Vec<String>,
+    /// 规范名 → 卡上的属性名（视图自己的 `fields` 盖在设置 `[view.fields]` 上）：画法写回时用，例如勾方框写 done。
+    pub fields: Vec<(String, String)>,
+    /// 拖一张卡进这个视图要写上的属性（属性名，frontmatter 写法的值）：查询里能写回的 `eq` 条件。空 = 这个视图不收卡。
+    pub drop: Vec<(String, String)>,
+}
+
+impl Feed {
+    /// 规范名在卡上叫什么；没登记的规范名就用它自己。
+    pub fn field<'a>(&'a self, name: &'a str) -> &'a str {
+        self.fields.iter().find(|(k, _)| k == name).map_or(name, |(_, v)| v)
+    }
+}
+
+/// 一帧里看得见的视图组件各自的那一份：组件 id → 行。kb-app 后台出好整张表，白板按组件 id 取。
+pub type Feeds = std::collections::HashMap<Id, std::sync::Arc<Feed>>;

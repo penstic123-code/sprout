@@ -744,6 +744,29 @@ title   = { size = "$t_body", weight = 500, color = "$ink2", opacity = 1, line_h
 tag     = { size = "$t_meta", weight = 400, color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_body" }
 opacity = 1
 
+# 视图（design/views.md）：每个视图一张纸，标题一行，下面是画法；[component.view_<画法>] 盖在上面（默认大小等）。
+# 尺寸是世界单位，跟着白板缩放。band 是一行的高；方框边长取 minor 的字号，划线和方框的墨取 strike，行间细线 sep。
+[component.view]
+size    = [320, 280]
+radius  = "$r_card"
+padding = "$s16"
+band    = "$s28"
+fill    = "$face"
+edge    = { color = "$ring", width = "$w_hair", dash = [] }
+elev    = "card"
+title   = { size = "$t_body", weight = 500, color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_body" }
+body    = { size = "$t_body", weight = 400, color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_body" }
+tag     = { size = "$t_meta", weight = 400, color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_body" }
+minor   = { size = "$s14", weight = 400, color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_body" }
+sep     = { color = "$hair", width = "$w_hair", dash = [] }
+strike  = { color = "$ink2", width = "$w_line" }
+opacity = 1
+scale   = 1
+[component.view_list]
+size    = [300, 300]
+[component.view_table]
+size    = [520, 300]
+
 # 手绘（design/ink.md）。笔迹粗细是世界单位；采样、容差、抖动、橡皮擦、套索是屏幕像素。
 [stroke]
 sample    = 2
