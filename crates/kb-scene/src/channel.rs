@@ -5,9 +5,8 @@
 //! 2. A*：代价 = 长度 + 每拐一次 turn（libavoid 的拐弯罚分），不许掉头，从面向另一头那条边的中点出发；
 //! 3. 并排（libavoid 的 nudging 简化）：每段先挪到它所在空隙的正中，同一空隙里重叠的几段再按 lane 并排排开，
 //!    先后看这段两头各从哪一侧拐进来（`order`）。
-//! 换了代表的线在展开的框里那一小段也在这里算（`enter`）：从框边上的接点出发，绕开框里别的纸到代表那张卡。
 //!
-//! 没做 libavoid 的：按交叉最少全局排并排的先后（这里只看每段两头，稳定就够）、一端多个候选出线点、框里那一小段的并排。
+//! 没做 libavoid 的：按交叉最少全局排并排的先后（这里只看每段两头，稳定就够）、一端多个候选出线点。
 //! shortcut: 快照一变所有空间全部重算（A* 暂存共用一份，不再每条线分配）；只重算矩形变了的空间要先有"哪些空间变了"，
 //! 后台重建慢到看得出时再做。
 
@@ -34,25 +33,6 @@ pub fn route(a: Rect, b: Rect, e: &Avoid, scratch: &mut Scratch, near: impl Fn(R
         return direct();
     }
     around((a, pa, na), (b, pb, nb), e, scratch, near).or_else(direct)
-}
-
-/// 换了代表的线在展开的框里那一小段（框里的局部坐标）：从框边上的接点 p 出发，先朝 n（往框里）走，
-/// 绕开框里别的纸到 b 面向 p 的那条边的中点。`near` 同 `route`（不含 b）。返回 None 时画的时候从框边拐两下接到卡上
-/// （route.rs `dock`，压在纸下），同没有这一段时一样：两头离得太近、太挤、被围死，或者出发、到达前那一点离别的纸不到 clear——
-/// 框里的卡排得比两份 clear 还紧（同 `route` 两张纸挨得太近时直连），硬绕会兜着卡转一圈从背面进去，比压在纸下还乱。
-pub fn enter(p: Point, n: Point, b: Rect, e: &Avoid, scratch: &mut Scratch, near: impl Fn(Rect) -> Vec<Rect>) -> Option<Vec<Point>> {
-    let a = [p[0], p[1], p[0], p[1]];
-    let k = route::facing(a, b)? as usize;
-    let mut nb = [0.0; 2];
-    nb[k] = (p[k] - centre(b)[k]).signum();
-    let pb = port(b, nb);
-    let (s, t) = (step(p, n, e.clear), step(pb, nb, e.clear));
-    let inside = |r: Rect, q: Point| r[0] < q[0] && q[0] < r[2] && r[1] < q[1] && q[1] < r[3];
-    let crowded = |q: Point| !near(grow([q[0], q[1], q[0], q[1]], e.clear)).is_empty();
-    if inside(grow(b, e.clear), s) || inside(grow(a, e.clear), t) || crowded(s) || crowded(t) {
-        return None;
-    }
-    around((a, p, n), (b, pb, nb), e, scratch, near)
 }
 
 /// 绕开别的纸的那几项主题数（`[edge]` 的 clear、turn、crowd）。

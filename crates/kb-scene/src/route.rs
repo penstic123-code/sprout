@@ -1,7 +1,6 @@
 //! 连线怎么走（规则，不画）：横平竖直的折线，圆角在画的时候加（edge.rs）。只认矩形，不认节点、关系，嵌套布局、组件里的连线都能用。
 //! 绕开别的纸在后台算（channel.rs，存成局部坐标的折线）；这里是画的那一帧的事：把存下的走法接到这一帧画出来的两头上（`line`），
 //! 没有存下走法的按两头直接走（`elbow`），手动弯过的挪中间那段（design/line-bend.md）。
-//! 换了代表的线的走法由几段接成（共用的那对兄弟的走法 + 框里各层那一小段，lift.rs），`join` 把它们接上。
 //! 每个矩形四个连接点：四条边的中点；两个矩形在哪个方向上隔得开（空隙大的那个）就用那个方向上面对面的一对（`facing`）。
 
 use crate::draw::{Point, Rect};
@@ -84,8 +83,8 @@ pub fn facing(a: Rect, b: Rect) -> Option<bool> {
 }
 
 /// 走法的起点接到这一帧画出来的矩形 r 上：头一段的走向不变，线头挪到 r 面向下一点的那条边上。
-/// r 不在头一段的高度上（换了代表、框里那一小段没算出来：走法停在框边上）就在框外 stub 处（头一段不够长就在它的半路）
-/// 拐两下接过去，这一小段不另绕。
+/// r 不在头一段的高度上（换了代表：线连的是展开的框里的卡，走法是按那个框算的）就在框外 stub 处（头一段不够长就在它的半路）
+/// 拐两下接过去，框里这一小段不另绕。
 fn dock(path: &[Point], r: Rect, stub: f32) -> Vec<Point> {
     let (p0, p1) = (path[0], path[1]);
     let k = if (p1[0] - p0[0]).abs() >= (p1[1] - p0[1]).abs() { 0 } else { 1 };
@@ -131,20 +130,6 @@ fn shift(mut path: Vec<Point>, p: Point) -> (Vec<Point>, Point) {
     let mut h = p;
     h[k] = p[k].clamp(path[j][k].min(path[j + 1][k]), path[j][k].max(path[j + 1][k]));
     (path, h)
-}
-
-/// 把下一段（别的空间里的那一小段，已换到同一坐标系）接在 out 后面。接缝两侧走向相同、位置重合（半像素内当同一点）；
-/// 展开动画中途框里的东西还在缩放，接缝对不上时沿最后一段的走向接过去再拐，仍然横竖。
-pub fn join(out: &mut Vec<Point>, next: impl IntoIterator<Item = Point>) {
-    let mut next = next.into_iter().peekable();
-    if let (&[.., a, b], Some(&q)) = (&out[..], next.peek()) {
-        if (b[0] - q[0]).abs() < 0.5 && (b[1] - q[1]).abs() < 0.5 {
-            next.next();
-        } else if b[0] != q[0] && b[1] != q[1] {
-            out.push(if a[1] == b[1] { [q[0], b[1]] } else { [b[0], q[1]] });
-        }
-    }
-    out.extend(next);
 }
 
 /// 去掉重复的点和三点一线的中间点（画圆角的拐点必须真拐弯）。
