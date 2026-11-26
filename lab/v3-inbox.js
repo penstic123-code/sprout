@@ -6,6 +6,8 @@
 // 顶上一行小记录"昨晚整理"：AI 昨晚摆了几张、去了哪几块，点开能逐张撤回（撤回的卡回到收集盒）。
 // 导入（inbox.md 第 5 节）：右上"导入"选文件，或把文件拖到窗口上；进度行 + 卡一张张出现在今天顶上，还在取文字的写"取文字"。
 // 截图：&g=topic 主题，&last=1 展开昨晚整理，&m=drop 拖进来的蒙层，&m=importing 导入中。
+// 收集盒里也可以有白板（主人 2026-11-26）：读书页右边那块摘录白板一建就在这里（一本书一块），整理时整块挪到某个区域、成一张文件夹卡；
+//   卡面 = 一张小白板缩略（摘录卡的位置）+ 书名 + 张数，点开回到那本书的阅读页。
 // 白板底部托盘（v3-tray.js）用同一份数据和同一个卡面：window.inboxJ。
 (() => {
   const ORGANIZE_AT = '23:00';
@@ -31,6 +33,7 @@
   const TOPICS = [['city', '城市与财政'], ['essay', '年终长文'], ['run', '跑步'], ['design', '设计与工具']];
   // 演示数据：k = 种类，t = 记录时间，to = AI 猜的去处，tp = AI 给的主题（空 = 未归类）
   const ITEMS = [
+    { d: 0, k: 'board', t: '15:20', to: 'read', tp: ['city'], tt: '置身事内', n: 3, kids: ['土地财政是发动机', '城投债为什么最难算', '土地出让金 2010–2020'], go: '?s=read&v=j&m=book' },
     { d: 0, k: 'note', t: '刚才', to: 'read', tp: [], tt: '周六去旧书市', bd: '文庙那边每周六早上有旧书摊，七点开始，九点以后好书就没了。', isNew: true },
     { d: 0, k: 'voice', t: '18:40', to: 'write', tp: ['essay'], len: '0:42', bd: '转折那段，也许不写搬家，写把钥匙交出去的那一下。' },
     { d: 0, k: 'chat', t: '14:05', to: 'work', tp: [], bd: '访谈加一问：你上次整理笔记是什么时候？' },
@@ -56,7 +59,7 @@
     { d: 0, k: 'note', t: '刚才', tp: [], tt: '读书摘录 · 第五章', bd: '标签、双链、图片都跟着进来了。' },
     { d: 0, k: 'file', t: '刚才', tp: [], tt: '城投债规模.png', size: '196 KB' },
   ];
-  const KIND_ICON = { note: 'note', voice: 'mic', chat: 'chat', todo: 'edit', photo: 'img', link: 'clip', file: 'img', pdf: 'note' };
+  const KIND_ICON = { note: 'note', voice: 'mic', chat: 'chat', todo: 'edit', photo: 'img', link: 'clip', file: 'img', pdf: 'note', board: 'board' };
   const svg = (d) => `<svg class="ico" viewBox="0 0 24 24">${d}</svg>`;
   const I_IN = svg('<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 14v4.5c0 .8.7 1.5 1.5 1.5h11c.8 0 1.5-.7 1.5-1.5V14"/>');
   const I_UNDO = svg('<path d="M9 7L5 11l4 4"/><path d="M5 11h9a5 5 0 0 1 0 10h-2"/>');
@@ -77,6 +80,9 @@
   const chartThumb = () => `<svg viewBox="0 0 64 48"><rect width="64" height="48" fill="var(--inset)"/>${[14, 20, 26, 31, 24, 34, 40].map((h, i) => `<rect x="${7 + i * 7.4}" y="${42 - h}" width="4.4" height="${h}" rx="1" fill="${i === 6 ? 'var(--v-violet)' : 'var(--ink-4)'}"/>`).join('')}</svg>`;
   const pageThumb = () => `<svg viewBox="0 0 64 48"><rect width="64" height="48" fill="var(--inset)"/><rect x="18" y="5" width="28" height="38" rx="2" fill="var(--face)"/>${[11, 16, 21, 26, 31].map((y, i) => `<rect x="22" y="${y}" width="${i === 4 ? 12 : 20}" height="2" rx="1" fill="var(--ink-4)"/>`).join('')}</svg>`;
 
+  // 小白板：桌面色底上几张白卡（第一张带书的颜色细条），像从远处看那块白板
+  const boardThumb = () => `<svg viewBox="0 0 300 120" preserveAspectRatio="xMidYMid slice"><rect width="300" height="120" fill="var(--inset)"/>${[[24, 22, 92, 44, 1], [130, 16, 76, 58], [220, 30, 58, 40], [40, 76, 70, 30], [124, 84, 88, 24]].map(([x, y, w, h, c]) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" fill="var(--face)"/>${c ? `<rect x="${x + 8}" y="${y + 9}" width="22" height="4" rx="2" fill="var(--v-violet)"/>` : `<rect x="${x + 8}" y="${y + 9}" width="${w * .5}" height="3" rx="1.5" fill="var(--ink-4)"/>`}`).join('')}</svg>`;
+
   // 卡面：每种一个画法，外壳（卡纸、角注、点开）共用
   const BODY = {
     note: (n) => `<div class="tt">${n.tt}</div><div class="bd">${n.bd}</div>`,
@@ -86,6 +92,7 @@
     photo: (n) => `<div class="ph">${photo(n.ph)}</div><div class="cap">${n.cap}</div>`,
     link: (n) => `<div class="tt sm">${n.tt}</div><div class="src">${n.src}</div>`,
     file: (n) => `<div class="fl"><span class="th">${chartThumb()}</span><span><b>${n.tt}</b><small>${n.size}</small></span></div>`,
+    board: (n) => `<div class="bdv">${boardThumb()}</div><div class="tt">${n.tt}<span class="bn">${n.n} 张</span></div>`,
     pdf: (n) => `<div class="fl"><span class="th">${pageThumb()}</span><span><b>${n.tt}</b><small>${n.size}</small></span></div>`,
   };
   const card = (n) => `<div class="ic k-${n.k}${n.fresh ? ' im-new' : ''}" data-i="${ITEMS.indexOf(n)}">${n.k === 'photo' ? BODY.photo(n) + meta(n) : meta(n) + BODY[n.k](n)}</div>`;
@@ -119,6 +126,7 @@
 
   // 点开：同白板的卡，进沉浸编辑页；路径一律是"收集盒"（还没归位）
   function open(n) {
+    if (n.go) return (location.search = n.go);   // 白板：回到它所在的那一页
     const sheet = n.isNew ? pageJ(true) : pageJ(false, { tt: n.tt || n.cap || n.bd, bd: n.tt ? n.bd || n.src || '' : '', ph: n.ph, cap: n.cap, d: n.d2 });
     sheet.querySelector('.zpath').innerHTML = '<span class="inbox"><i></i>收集盒</span>';
     const close = () => {

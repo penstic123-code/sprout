@@ -18,7 +18,9 @@
   function place(n, p) {
     const fr = F.find((f) => f.id === n.to);
     const tt = n.tt || n.cap || n.bd;
-    const c = n.k === 'photo'
+    const c = n.k === 'board'   // 白板 → 文件夹卡（双击进去就是那块白板）
+      ? { k: 'dir', f: fr?.id, x: p.x, y: p.y, w: 240, h: 300, ph: 'lake', name: n.tt, ct: n.n, kids: n.kids.slice(0, 2), more: n.n - 2 }
+      : n.k === 'photo'
       ? { k: 'photo', f: fr?.id, x: p.x, y: p.y, w: CARD_W, h: PHOTO_H, ph: n.ph, cap: n.cap, d: n.d2 }
       : { k: 'note', f: fr?.id, x: p.x, y: p.y, w: CARD_W, h: NOTE_H, tt, bd: n.tt ? n.bd || n.src || '' : '' };
     const world = main.querySelector('#world');

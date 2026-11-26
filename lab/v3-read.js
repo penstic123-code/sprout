@@ -130,7 +130,7 @@
     Object.entries({ '--rd-mark': RD.mark, '--rd-ul': ul, '--split': RD.split, '--pw-half': RD.pageW + 'px', '--pw-fill': RD.fillW + 'px', '--zm': 1, '--rd-write': RD.writeMs + 'ms' })
       .forEach(([k, v]) => root.style.setProperty(k, v));
     root.innerHTML = `<div class="rd-book"><div class="rd-pages">${PAGES.map(page).join('')}</div></div>
-      <div class="rd-board"><div class="rd-world"><div class="rd-tray" style="left:40px;top:64px;width:552px;height:520px"><div class="rd-rn"><i></i>读书 · 置身事内<small>3</small></div></div>
+      <div class="rd-board"><div class="rd-world"><div class="rd-tray" style="left:40px;top:64px;width:552px;height:520px"><div class="rd-rn"><i></i>置身事内<small>3 · 在收集盒</small></div></div>
         <div class="rd-c" style="left:64px;top:96px"><div class="rd-tt">土地财政是发动机</div><div class="rd-bd">地方靠卖地融资，投进基建，地价上涨又回到财政。</div></div></div></div>
       <div class="zbar"><span class="zb back">${ic('chev')}</span><span class="zpath"><span>阅读</span>${ic('chev')}<span>置身事内</span></span><span class="rd-now">37 / 312</span>
         <span class="rd-tools"><span class="rd-tw"><span class="zb rd-tocb">${ic('toc')}</span></span><span class="zb rd-zb">${ic('zin')}</span><span class="zb rd-fb">${ic('exp')}</span></span>

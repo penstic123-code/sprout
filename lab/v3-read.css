@@ -105,7 +105,7 @@ body.vj .rd-z.fill .rd-board{transform:translateX(100%);opacity:0;pointer-events
 body.vj .rd-world{position:absolute;left:0;top:0}
 body.vj .rd-tray{position:absolute;border-radius:var(--r-l);background:oklch(from var(--v-violet) .9 .012 h)}
 body.vj .rd-rn{position:absolute;left:4px;bottom:100%;margin-bottom:10px;display:flex;align-items:center;gap:8px;font:500 17px/1 var(--font);color:var(--ink);letter-spacing:var(--tr-m);white-space:nowrap}
-body.vj .rd-rn i{width:14px;height:7px;border-radius:2px;background:var(--v-violet)}
+body.vj .rd-rn i{width:14px;height:7px;border-radius:2px;background:var(--v-sun)}
 body.vj .rd-rn small{font:400 12px/1 var(--font);color:var(--ink-3)}
 /* 卡：同白板的卡纸；摘录卡 = 引文 + 出处，或者框下来的那一块（出血到卡边）+ 出处 */
 body.vj .rd-c{position:absolute;width:240px;padding:14px 18px;background:var(--face);border-radius:var(--r-card);box-shadow:var(--s-card);font-family:var(--font);user-select:none}
