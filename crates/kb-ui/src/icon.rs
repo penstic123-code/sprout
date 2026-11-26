@@ -65,6 +65,8 @@ pub enum Icon {
     Clip,
     /// 闪卡的"模糊"那一档（一道波浪）。
     Wave,
+    /// 一页纸折一个角、里面几行字（笔记卡，搜索结果的行首）。
+    Doc,
 }
 
 impl Icon {
@@ -110,6 +112,7 @@ impl Icon {
             Icon::Mic => "mic",
             Icon::Clip => "clip",
             Icon::Wave => "wave",
+            Icon::Doc => "doc",
         }
     }
 }

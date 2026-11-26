@@ -1,6 +1,6 @@
 //! 块的排法：每种 `Kind` 一种（design/editor.md「排版块」表）。块的正文走 mod.rs `body`：加粗、斜体、双链下划线，都交 kb-text 真排。
 //! 颜色都取纸的样式：墨（rule 色）画列表短线、方框、墨点；桌面色 fill2 是代码块的底；纸外缘 edge 是代码块那圈极淡的边；
-//! 划线 strike 压在做完的待办上；红 accent 只给 `red` 的那个引号（页里哪个块拿红由 mod.rs 一处定）。
+//! 划线 strike 压在做完的待办上；引文左边是一条区域色竖条（`Col::bar`）。
 
 use kb_domain::markdown::{Block, Kind, Mark, Run};
 use kb_theme::{PageRule, TextStyle};
@@ -23,7 +23,7 @@ pub fn gap(r: &PageRule, prev: Option<&Kind>, kind: &Kind) -> f32 {
 }
 
 /// 从 y 起画一块（p.dry 时只量），返回高度。
-pub fn paint(p: &mut Painter, c: &Col, b: &Block, y: f32, red: bool, photo: Option<&Photo>) -> f32 {
+pub fn paint(p: &mut Painter, c: &Col, b: &Block, y: f32, photo: Option<&Photo>) -> f32 {
     let (t, r, d) = (c.t, c.r, c.d);
     let (s, spans) = styled(&b.runs);
     match &b.kind {
@@ -38,7 +38,7 @@ pub fn paint(p: &mut Painter, c: &Col, b: &Block, y: f32, red: bool, photo: Opti
             body(p, c, &s, &spans, &t.body, x, y, c.x + c.w - x).0
         }
         Kind::Item { depth, task: Some(done), .. } => todo(p, c, &s, &spans, *depth, *done, y),
-        Kind::Quote => quote(p, c, b, y, red),
+        Kind::Quote => quote(p, c, b, y),
         Kind::Code { .. } => code(p, c, &s, y),
         Kind::Image { .. } => photo.map_or(0.0, |ph| photo::paint(p, c, ph, &b.plain(), y)),
         Kind::Rule => {
@@ -84,9 +84,9 @@ fn todo(p: &mut Painter, c: &Col, s: &str, spans: &[crate::draw::Span], depth: u
     h
 }
 
-/// 引文：左边一个大引号（red 时是纸的红 accent，否则是墨），引文从 quote_indent 起；`— ` 开头的行是出处，小字排在下面（同卡片的认法）。
+/// 引文：左边一条竖条（区域色，没有就是墨）和引文等高，引文从 quote_indent 起；`— ` 开头的行是出处，小字排在下面（同卡片的认法）。
 /// 有光标时整段（连出处那行）当一段字改。
-fn quote(p: &mut Painter, c: &Col, b: &Block, y: f32, red: bool) -> f32 {
+fn quote(p: &mut Painter, c: &Col, b: &Block, y: f32) -> f32 {
     let (t, r, d) = (c.t, c.r, c.d);
     let mut said: Vec<Run> = Vec::new();
     let mut by = None;
@@ -103,14 +103,13 @@ fn quote(p: &mut Painter, c: &Col, b: &Block, y: f32, red: bool) -> f32 {
         }
     }
     let (said, spans) = styled(&said);
-    let mark = TextStyle { color: if red { c.paper.accent } else { c.paper.rule.color }, ..t.mark };
-    text(p, "\u{201C}", &mark, c.x, y - r.quote_lift * d, r.quote_indent * d);
     let x = c.x + r.quote_indent * d;
     let w = c.w - r.quote_indent * d;
     let mut h = body(p, c, &said, &spans, &t.quote, x, y, w).0;
     if let Some(by) = by {
         h += r.by_gap * d + text(p, &by, &t.small, x, y + h + r.by_gap * d, w);
     }
+    fill(p, [c.x, y, c.x + r.quote_bar * d, y + h], r.quote_bar * d / 2.0, c.bar);
     h
 }
 

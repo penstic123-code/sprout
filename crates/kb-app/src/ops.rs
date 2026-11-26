@@ -451,7 +451,7 @@ impl Worker {
         let hits = out["hits"].as_array().cloned().unwrap_or_default();
         let one_line = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
         hits.iter()
-            .filter_map(|h| Some(crate::search::Hit { id: h["id"].as_str()?.parse().ok()?, title: h["title"].as_str()?.to_string(), snippet: one_line(h["snippet"].as_str().unwrap_or("")), kind: h["kind"].as_str().unwrap_or("note").to_string(), region: h["region"].as_str().map(String::from) }))
+            .filter_map(|h| Some(crate::search::Hit { id: h["id"].as_str()?.parse().ok()?, title: h["title"].as_str()?.to_string(), snippet: one_line(h["snippet"].as_str().unwrap_or("")), kind: h["kind"].as_str().unwrap_or("note").to_string(), region: h["region"].as_str().map(String::from), region_style: h["region_style"].as_str().map(String::from) }))
             .collect()
     }
 

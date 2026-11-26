@@ -49,6 +49,10 @@ pub struct PageRule {
     /// 大标题 → 元信息的空；元信息几项之间的空；页头到正文的空。
     pub meta_gap: f32,
     pub meta_space: f32,
+    /// 元信息行末的区域色签：色块 [宽, 高]、圆角，色块到区域名的空。
+    pub chip: [f32; 2],
+    pub chip_radius: f32,
+    pub chip_gap: f32,
     pub body_gap: f32,
     /// 块之间的空；小节标题、引文、照片、三个墨点、关系前面换成各自更大的空。相邻的列表项之间不留。
     pub block_gap: f32,
@@ -69,9 +73,9 @@ pub struct PageRule {
     pub check_width: f32,
     pub todo_gap: f32,
     pub todo_line: f32,
-    /// 引文：字从 quote_indent 起，大引号往上提 quote_lift，出处离引文 by_gap。
+    /// 引文：左边一条区域色竖条（宽 quote_bar，没有区域色就是墨），字从 quote_indent 起，出处离引文 by_gap。
     pub quote_indent: f32,
-    pub quote_lift: f32,
+    pub quote_bar: f32,
     pub by_gap: f32,
     /// 代码块的内边距 [左右, 上下]。
     pub code_pad: [f32; 2],
@@ -100,9 +104,6 @@ pub struct PageText {
     pub body: TextStyle,
     #[serde(deserialize_with = "crate::style::text_style")]
     pub quote: TextStyle,
-    /// 大引号（颜色不用：第一个引文的是红 accent，其余是墨 rule 色）。
-    #[serde(deserialize_with = "crate::style::text_style")]
-    pub mark: TextStyle,
     /// 小字：路径、元信息、引文出处、照片说明、关系的类别词。
     #[serde(deserialize_with = "crate::style::text_style")]
     pub small: TextStyle,

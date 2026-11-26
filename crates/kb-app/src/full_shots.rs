@@ -106,8 +106,8 @@ pub fn run(s: &mut Shooter, theme: &Theme, engine: &Engine, snap: &Arc<Snapshot>
             .map(|n| {
                 let at = n.body.find(&query).unwrap_or(0);
                 let snippet: String = n.body[at..].split_whitespace().collect::<Vec<_>>().join(" ").chars().take(60).collect();
-                let region = snap.instances.iter().find(|i| i.node == n.id).and_then(|i| snap.regions.get(&i.region)).map(|r| r.name.clone());
-                Hit { id: n.id, title: n.title.clone(), snippet, kind: n.kind.clone(), region }
+                let region = snap.instances.iter().find(|i| i.node == n.id).and_then(|i| snap.regions.get(&i.region));
+                Hit { id: n.id, title: n.title.clone(), snippet, kind: n.kind.clone(), region: region.map(|r| r.name.clone()), region_style: region.and_then(|r| r.style.clone()) }
             })
             .collect();
         w.search.query = query.clone();

@@ -13,6 +13,8 @@ pub struct Hit {
     /// 卡的种类（行首图标）；摆在哪块白板（右边小签，没摆的 None）。
     pub kind: String,
     pub region: Option<String>,
+    /// 那块区域的样式覆盖（取区域色签的颜色）。
+    pub region_style: Option<String>,
 }
 
 /// 一个搜到的对话：id、标题、命中处的摘要。

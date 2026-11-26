@@ -602,6 +602,8 @@ pub struct UiTheme {
     pub page_text: crate::PageText,
     pub page_print: crate::PagePrint,
     pub page_edit: crate::PageEdit,
+    /// [ui.search_at]：搜索面板摆在哪（离窗口顶占窗口高的几分之几）。
+    pub search_at: crate::SearchAt,
     /// [ui.me]：个人页的版面数（me.rs）。
     pub me: crate::MeRule,
     #[serde(flatten)]

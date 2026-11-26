@@ -4,6 +4,7 @@
 use std::ops::Range;
 
 use kb_scene::draw::{Align, Span};
+use kb_theme::NodeStyle;
 
 use crate::{Event, Flags, Icon, Id, geom, paint::fade, ui::Ui};
 
@@ -15,6 +16,8 @@ pub struct Found<'a> {
     pub snippet_marks: &'a [Range<usize>],
     /// 右边的区域小签；空 = 不画（没摆在白板上的卡、会话）。
     pub tag: &'a str,
+    /// 区域名前面的色签颜色；None = 区域没写色板，只写名字。
+    pub tag_color: Option<[f32; 4]>,
 }
 
 fn spans(marks: &[Range<usize>], underline: bool) -> Vec<Span> {
@@ -37,6 +40,12 @@ impl Ui<'_> {
         let tag_w = if f.tag.is_empty() { 0.0 } else { tag.size[0] * d };
         let right = drawn[2] - pad - tag_w;
         self.draw_text([right, drawn[1], drawn[2] - pad, drawn[3]], 0.0, f.tag, &tag.title, tag.opacity, Align::Start);
+        if let (false, Some(color)) = (f.tag.is_empty(), f.tag_color) {
+            let chip = self.look("search_chip", 0);
+            let [w, h] = chip.size.map(|v| v * d);
+            let x1 = right - chip.padding * d;
+            self.draw_box(id.part("chip"), [x1 - w, cy - h / 2.0, x1, cy + h / 2.0], &NodeStyle { fill: kb_theme::Rgba(color), ..chip });
+        }
         // 两行字（标题、摘要）作为一块，在行里垂直居中；两行高度之外剩下的空，上、中、下各一份（中间半份）。
         let snippet = self.look("search_snippet", 0);
         let (h1, h2) = (s.title.size * s.title.line_height * d, snippet.title.size * snippet.title.line_height * d);

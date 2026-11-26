@@ -5,7 +5,7 @@
 use std::{collections::HashMap, sync::Arc};
 
 use kb_domain::{Id, RelationKind, RelationStatus, Snapshot, markdown::{self, Block, Kind}};
-use kb_theme::{Lod, NodeStyle, Theme};
+use kb_theme::{Lod, NodeStyle, Rgba, Theme};
 
 use crate::content;
 
@@ -16,6 +16,8 @@ pub struct Doc {
     pub crumbs: Vec<String>,
     /// 元信息一行的几项：日期（标题或正文里写着的）、功能名。
     pub meta: Vec<String>,
+    /// 这张卡摆在哪块区域：名字和区域色（元信息行末的色签、引文竖条）；没摆在白板上是 None，区域没写色板时色是 None。
+    pub region: Option<(String, Option<Rgba>)>,
     pub blocks: Vec<Block>,
     /// 正文多少字（去掉标记和空白）：状态行的字数。
     pub chars: usize,
@@ -58,6 +60,8 @@ impl Doc {
         let paper = theme.look(Lod::Card, &n.kind, &[], own.as_ref(), None, &[]).style;
         let date = content::date(&n.title).or_else(|| content::date(&n.body));
         let meta = date.into_iter().chain([theme.kind_name(&n.kind).to_string()]).filter(|m| !m.is_empty()).collect();
+        let at = inst.and_then(|i| snap.instance(i)).or_else(|| snap.instances.iter().find(|i| i.node == node));
+        let region = at.and_then(|i| snap.regions.get(&i.region)).map(|r| (r.name.clone(), theme.region_solid(r.style.as_deref())));
         let blocks = markdown::parse(&n.body);
         let blank = theme.ui.page_print.blank;
         let photos = blocks
@@ -73,7 +77,7 @@ impl Doc {
             })
             .collect();
         let chars = blocks.iter().map(|b| b.plain().chars().filter(|c| !c.is_whitespace()).count()).sum();
-        Some(Doc { node, title: n.title.clone(), crumbs, meta, blocks, chars, body: n.body.clone(), photos, relations: relations(snap, theme, node), paper, seed: node.seed() })
+        Some(Doc { node, title: n.title.clone(), crumbs, meta, blocks, chars, region, body: n.body.clone(), photos, relations: relations(snap, theme, node), paper, seed: node.seed() })
     }
 }
 

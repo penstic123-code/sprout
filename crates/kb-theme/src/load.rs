@@ -235,6 +235,12 @@ impl Theme {
         resolve(&mut value, &self.tokens)?;
         value.try_into().map_err(|e: toml::de::Error| e.to_string())
     }
+
+    /// 区域色：区域样式覆盖里写的色板，取它那一家的 solid；没写色板是 None（页和搜索里区域的色签、引文竖条用它）。
+    pub fn region_solid(&self, style: Option<&str>) -> Option<crate::Rgba> {
+        let tint = self.parse_patch(style?).ok()?.tint?;
+        self.palette.get(&tint)?.get("solid")
+    }
 }
 
 #[cfg(test)]
