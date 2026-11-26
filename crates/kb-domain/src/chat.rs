@@ -4,6 +4,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Block, Id};
 
+/// 每日整理固定写进的会话标题：整理（kb-ai）写它，收集盒的"昨晚整理"（命令 last_organize）按它认整理做的操作。
+pub const ORGANIZE_SESSION: &str = "整理";
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Role {

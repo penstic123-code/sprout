@@ -25,6 +25,8 @@ pub const RECALL: Layer = Layer(5);
 pub const SETTINGS: Layer = RECALL;
 /// 自建页面（主页，user_page/）：同闪卡页只盖白板露出来的那块；两者不会同时开，共用这一档高度。
 pub const USER_PAGE: Layer = Layer(5);
+/// 收集盒页（inbox_page/）：也在这一格（闪卡、设置、收集盒同时只开一个）。
+pub const INBOX: Layer = RECALL;
 /// 沉浸编辑页（page_view.rs）：桌面盖住整窗，白板、闪卡页和它们的控件都在下面；开着时不画导航，聊天叫出来时在它上面一层。
 pub const PAGE: Layer = Layer(6);
 pub const CHAT: Layer = Layer(7);

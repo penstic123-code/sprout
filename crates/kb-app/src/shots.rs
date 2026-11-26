@@ -27,8 +27,8 @@ pub struct Env<'a> {
 
 type Scene = fn(&Env);
 
-/// 组 → 场景。白板：卡片、风格、纸卡片、框、画布对象、调色盘、提议、视图；编辑记号（选中、框选、改大小、锁住）；空间：进出框、树状图、收起的框三档；线：批注、弯线；手绘；聊天：聊天栏、整窗、标题链接；编辑页；闪卡首页；个人页；设置页；自建页面。
-const GROUPS: [(&str, &[(&str, Scene)]); 11] = [
+/// 组 → 场景。白板：卡片、风格、纸卡片、框、画布对象、调色盘、提议、视图；编辑记号（选中、框选、改大小、锁住）；空间：进出框、树状图、收起的框三档；线：批注、弯线；手绘；聊天：聊天栏、整窗、标题链接；编辑页；闪卡首页；收集盒页；个人页；设置页；自建页面。
+const GROUPS: [(&str, &[(&str, Scene)]); 12] = [
     ("board", &[
         ("board", crate::board_shots::board),
         ("style", crate::board_shots::style),
@@ -46,6 +46,7 @@ const GROUPS: [(&str, &[(&str, Scene)]); 11] = [
     ("chat", &[("chat", crate::chat_shots::run), ("link", crate::link_shots::run)]),
     ("page", &[("page", crate::page_shots::run)]),
     ("cards", &[("cards", crate::recall_shots::run), ("study", crate::study_shots::run)]),
+    ("inbox", &[("inbox", crate::inbox_shots::run)]),
     ("me", &[("me", crate::me_shots::run)]),
     ("settings", &[("settings", crate::settings_shots::run)]),
     ("home", &[("home", crate::user_page_shots::run)]),

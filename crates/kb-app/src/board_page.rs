@@ -24,6 +24,7 @@ use crate::{
     crumbs::Crumbs,
     edge_bar::EdgeBar,
     edit::{self, Editing},
+    inbox_page::{self, InboxPage},
     ink_bar::InkBar,
     media_probe::Probe,
     views::Views,
@@ -100,6 +101,8 @@ pub struct BoardPage {
     pub settings: SettingsPage,
     /// 主页和别的自建页面（导航的"主页"，user_page/）：同闪卡页盖住白板露出来的那块。
     pub home: UserPages,
+    /// 收集盒页（导航的"收集盒"，inbox_page/）：同闪卡页盖住白板露出来的那块，三者同时只开一个。页没开也数待整理几张（聊天面板的黄点）。
+    pub inbox: InboxPage,
 }
 
 impl BoardPage {
@@ -135,6 +138,7 @@ impl BoardPage {
             recall: Recall::default(),
             settings: SettingsPage::default(),
             home: UserPages::default(),
+            inbox: InboxPage::default(),
         }
     }
 
@@ -191,8 +195,8 @@ impl BoardPage {
                     }
                 }
             }
-            // 设置页开着：白板的快捷键都不管（页上只有点按和密钥框）。
-            WindowEvent::KeyboardInput { .. } if self.settings.open => {}
+            // 设置页、收集盒页开着：白板的快捷键都不管（页上只有点按和密钥框）。
+            WindowEvent::KeyboardInput { .. } if self.settings.open || self.inbox.open => {}
             // 自建页面开着：白板的快捷键都不管，只留撤销 / 重做（挪块、加块都能撤）。
             WindowEvent::KeyboardInput { event, .. } if self.home.open && !self.page.zen() => {
                 if event.state == ElementState::Pressed && !l.egui.ctx().egui_wants_keyboard_input()
@@ -344,7 +348,10 @@ impl BoardPage {
             Reply::Ai(info) => self.pane.ai = info,
             Reply::Look(settings) => self.look(&settings),
             Reply::Found(q, hits, chats) => self.search.found(q, hits, chats),
-            Reply::Read(name, v) => self.recall.reply(name, &v),
+            Reply::Read(name, v) => {
+                self.recall.reply(name, &v);
+                self.inbox.reply(name, &v);
+            }
             Reply::Canvas { region, rev, snap } => self.pane.previews.loaded(region, rev, snap),
             Reply::Component { id, rev, comp } => self.pane.previews.loaded_card(id, rev, comp),
             // 调色盘跳过了手写的、解析不了的覆盖：一句安静的状态告诉用户这几张没改。
@@ -378,29 +385,44 @@ impl Page for BoardPage {
         self.page.quit()
     }
 
-    /// 搜索叫出整窗搜索浮层；闪卡、设置盖住白板露出来的那块（同时只开一个）；＋ 开一张沉浸空白纸。
-    /// 切到白板页面（导航上别的行）收起闪卡页和设置页。
+    /// 搜索叫出整窗搜索浮层；闪卡、设置、收集盒盖住白板露出来的那块（同时只开一个）；＋ 开一张沉浸空白纸。
+    /// 切到白板页面（导航上别的行）收起这三页。
     fn open(&mut self, what: Opens) -> bool {
+        if what.is_place() {
+            self.recall.close();
+            self.settings.close();
+            self.inbox.close();
+        }
         match what {
             Opens::Page(_) => {
                 self.recall.close();
                 self.settings.close();
                 self.home.close();
+                self.inbox.close();
             }
             Opens::Home => {
                 self.recall.close();
                 self.settings.close();
+                self.inbox.close();
                 self.home.show_home();
             }
             Opens::Cards => {
                 self.settings.close();
                 self.home.close();
+                self.inbox.close();
                 self.recall.show();
             }
             Opens::Settings => {
                 self.recall.close();
                 self.home.close();
+                self.inbox.close();
                 self.settings.show();
+            }
+            Opens::Inbox => {
+                self.recall.close();
+                self.settings.close();
+                self.home.close();
+                self.inbox.show();
             }
             Opens::Search => self.search.show(),
             Opens::New => self.new_paper = true,
@@ -517,6 +539,9 @@ impl Page for BoardPage {
         let home_in = user_page::In { theme, snap, area, input: &input, dpr, feeds: self.views.feeds(), cfg: &cx.cmd.page, today: &today };
         let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.as_secs() as i64);
         let recall_in = recall_page::In { theme, area, win, input: &input, pointer, dpr, now, unix, rev: snap.rev };
+        let inbox = &mut self.inbox;
+        let mut inbox_busy = false;
+        let inbox_in = inbox_page::In { theme, area, pointer, dpr, now, unix, snap };
         let settings = &mut self.settings;
         let settings_in = settings_page::In { theme, area, input: &input, dpr, ai: &ai_info };
         let root = l.surface.root.as_deref();
@@ -539,6 +564,9 @@ impl Page for BoardPage {
             if home.open {
                 home_busy = ui.layer(layers::USER_PAGE, |ui| home.frame(ui, &home_in));
             }
+            if inbox.open {
+                inbox_busy = ui.layer(layers::INBOX, |ui| inbox.frame(ui, &inbox_in));
+            }
             layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, path, proposals, zen, |ui| {
                 page_busy = page.frame(ui, &page_view::In { theme, snap, win, input: &input, root, now, reduced, dpr });
             })
@@ -560,6 +588,14 @@ impl Page for BoardPage {
         if let Some(node) = self.home.take_opened() {
             self.page.open(node, Origin::Note);
         }
+        self.inbox.handle(&out.events);
+        // 页没开时也要数待整理几张：快照换了版本就问一次（开着时重取整份）。
+        self.inbox.sync(snap.rev);
+        for r in self.inbox.take_requests() {
+            cx.out.send(r);
+        }
+        self.pane.inbox_waiting = self.inbox.waiting > 0;
+        self.pane.inbox_count = (self.inbox.waiting > 0).then_some(self.inbox.waiting as u32);
         cx.open = cx.nav.clicked(&out.events);
         let new_card = self.tool_intents(cx.out, &out.events, side, &l.stage.view, theme);
 
@@ -601,7 +637,19 @@ impl Page for BoardPage {
         let save = self.page.wake(theme, now);
         l.next_repaint = [again, hop, save].into_iter().flatten().min().map(|d| Instant::now() + d);
         // 预览、聚焦在后台算着时也继续画，算好那帧换上。
-        if frame.animating || page_busy || recall_busy || home_busy || typed.0 || l.stage.camera.flying() || out.animating || self.pane.previews.busy() || self.pane.links.busy() || self.spot.busy() || self.tree.busy() || again.is_some_and(|d| d.is_zero()) {
+        // 收集盒里点了一块白板：关掉这一页、导航亮回"白板"、镜头跳到它；点了一张卡：沉浸打开。
+        if let Some(node) = self.inbox.jump.take() {
+            self.inbox.close();
+            if let Some(row) = cx.nav.rows.iter().position(|r| r.name == "白板") {
+                cx.nav.current = row;
+            }
+            self.jump(cx, node);
+        }
+        if let Some(node) = self.inbox.opened.take() {
+            self.page.open(node, Origin::Inbox);
+        }
+        let Some(l) = cx.live.as_deref_mut() else { return };
+        if frame.animating || page_busy || recall_busy || home_busy || inbox_busy || typed.0 || l.stage.camera.flying() || out.animating || self.pane.previews.busy() || self.pane.links.busy() || self.spot.busy() || self.tree.busy() || again.is_some_and(|d| d.is_zero()) {
             l.window.request_redraw();
         }
         // 换了空间（进出框）：输入框的位置属于旧空间，保存并结束。

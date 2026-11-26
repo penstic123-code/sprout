@@ -65,7 +65,7 @@ pub enum Request {
     /// 页面要的一个只读命令（闪卡页的 decks、deck_cards）：结果原样回 Read（命令名、回答；失败是 Null）。
     /// 页面只经命令拿数据、自己解读回答（recall_page/data.rs），不在这里给每个只读命令各加一种请求。
     Read(&'static str, Value),
-    /// 页面要的一个写命令（闪卡复习的 review、改评前的 undo）：记成一次动作（可撤销），回答原样回 Read（失败是 Null）。
+    /// 页面要的一个写命令（闪卡复习的 review、改评前的 undo，收集盒的 place、undo、batch）：记成一次动作（可撤销），回答原样回 Read（失败是 Null）。
     Act(&'static str, Value),
     /// 个人页的数（只读）：`note_stats` 和 `usage_days` 两个命令的回答，回 Stats。
     Stats,

@@ -3,7 +3,7 @@
 //! 点击由页面从事件里取出（`Nav::clicked`）放进 `Cx::open`，外壳路由：`Opens::Page` 切页面，其余交给当前页面的 `Page::open`。
 //! 页面只说自己能打开什么，不画导航、不管别的页面。现在的页面有白板（board_page.rs）和个人页"我"（me_page.rs）：日程、阅读、收集盒
 //! 还没有自己的页面，先都打开白板（导航上亮的是点的那一项），各自的页面做出来时把那一行改成 `Opens::Page(它的下标)`；
-//! 闪卡（recall_page/）、主页（user_page/）盖在白板页面里（`Opens::Cards`、`Opens::Home`），因为聊天面板归白板页面、它们要留着它；
+//! 闪卡（recall_page/）、主页（user_page/）、收集盒（inbox_page/）盖在白板页面里（`Opens::Cards`、`Opens::Home`、`Opens::Inbox`），因为聊天面板归白板页面、它们要留着它；
 //! 聊天面板归外壳之后改成 `Opens::Page`。搜索、设置先打开白板页面里已有的搜索框、设置面板；＋ 开一张沉浸空白纸（收集盒里的草稿，page_view.rs）。
 //! 用户自建页面从主页最下面一行"我的页面"进，不加行（restyle-v3.md 第 5 节主人定）。
 //! 页面拿到的共用部分（快照、主题、发给命令线程的口子、窗口那一份）由外壳持有，每次调用借给页面（`Cx`）。
@@ -81,12 +81,14 @@ pub enum Opens {
     Cards,
     /// 主页（第一张自建页面，user_page/）：同闪卡页盖在白板露出来的那块上。
     Home,
+    /// 收集盒页：同闪卡页盖在白板露出来的那块上，三者（闪卡、设置、收集盒）同时只开一个。
+    Inbox,
 }
 
 impl Opens {
-    /// 去一个地方（页面，或盖在白板上的闪卡页、设置页）：导航上亮这一行。搜索、＋只是动作，不换亮的那一行。
+    /// 去一个地方（页面，或盖在白板上的闪卡页、设置页、收集盒页）：导航上亮这一行。搜索、＋只是动作，不换亮的那一行。
     pub fn is_place(self) -> bool {
-        matches!(self, Opens::Page(_) | Opens::Cards | Opens::Settings | Opens::Home)
+        matches!(self, Opens::Page(_) | Opens::Cards | Opens::Settings | Opens::Home | Opens::Inbox)
     }
 }
 
@@ -160,7 +162,7 @@ pub fn rows() -> Vec<Row> {
         row("日程", Some(Icon::Plan), Opens::Page(0), false),
         row("闪卡", Some(Icon::Cards), Opens::Cards, false),
         row("阅读", Some(Icon::Book), Opens::Page(0), false),
-        row(INBOX, Some(Icon::Inbox), Opens::Page(0), false),
+        row(INBOX, Some(Icon::Inbox), Opens::Inbox, false),
         row("搜索", Some(Icon::Search), Opens::Search, true),
         row("新建", Some(Icon::Plus), Opens::New, true),
         row("设置", Some(Icon::Settings), Opens::Settings, true),

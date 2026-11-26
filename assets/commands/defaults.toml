@@ -41,6 +41,11 @@ prices = { "claude-opus-5-5" = [4.0, 20.0], "claude-sonnet-5-5" = [2.0, 10.0], "
 [stats]
 days = 371
 
+# 收集盒页（design/inbox.md）：inbox 每张卡给的正文头字数；last_organize 认"同一轮整理"的间隔（秒，整理一天一次、一轮几分钟）。
+[inbox]
+text_chars = 120
+run_gap = 3600
+
 [topic]
 gap = 160.0
 
