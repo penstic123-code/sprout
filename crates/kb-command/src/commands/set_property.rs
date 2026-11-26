@@ -47,13 +47,7 @@ impl Command for SetProperty {
         };
         let before = notes::note_of(cx.snap, id);
         let mut after = before.clone();
-        let at = after.props.iter().position(|(k, _)| *k == a.key);
-        match (at, raw.clone()) {
-            (Some(i), Some(r)) => after.props[i].1 = r,
-            (None, Some(r)) => after.props.push((a.key.clone(), r)),
-            (Some(i), None) => drop(after.props.remove(i)),
-            (None, None) => {}
-        }
+        kb_domain::prop::set(&mut after.props, &a.key, raw.clone());
         let shown = raw.as_deref().map_or(Value::Null, |r| kb_domain::prop::value(r).json());
         let out = json!({ "node": id, "key": a.key, "value": shown });
         Ok(if after == before { Plan::read(out) } else { Plan::write(vec![kb_domain::Change::Note { before: Some(before), after: Some(after) }], out) })

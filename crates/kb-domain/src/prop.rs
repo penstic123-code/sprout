@@ -121,6 +121,17 @@ pub fn list_raw(items: &[String]) -> String {
     format!(" {}", serde_json::to_string(items).expect("字符串列表必能转 JSON"))
 }
 
+/// 改一个属性：已有的原地改，新的加在最后，`None` 删掉。改属性只走这一处（set_property、卡包命令）。
+pub fn set(props: &mut crate::Props, key: &str, raw: Option<String>) {
+    let at = props.iter().position(|(k, _)| k == key);
+    match (at, raw) {
+        (Some(i), Some(r)) => props[i].1 = r,
+        (None, Some(r)) => props.push((key.to_string(), r)),
+        (Some(i), None) => drop(props.remove(i)),
+        (None, None) => {}
+    }
+}
+
 /// 属性名能不能用：非空、不以空白或 `-` `#` 开头、不含冒号和换行、不是保留字段。
 pub fn key_ok(k: &str) -> bool {
     !k.is_empty() && k == k.trim() && !k.starts_with(['-', '#']) && !k.contains([':', '\n']) && !crate::node::RESERVED_KEYS.contains(&k)

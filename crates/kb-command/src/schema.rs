@@ -42,6 +42,10 @@ pub fn number(desc: &str) -> Value {
     typed("number", desc)
 }
 
+pub fn boolean(desc: &str) -> Value {
+    typed("boolean", desc)
+}
+
 pub fn one_of(desc: &str, options: &[&str]) -> Value {
     json!({ "type": "string", "enum": options, "description": desc })
 }

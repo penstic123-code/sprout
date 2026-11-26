@@ -89,7 +89,7 @@ graph BT
 
 | 变体 | 命令（直接构造） | 辅助文件（括号里是引用它的文件，未必都走到构造那一支） |
 |---|---|---|
-| `Note` | attach、batch、connect、create、excerpt、merge、patch、propose_topic、set_property、suggest、supersede | `nest.rs`（lib.rs、settle）、`notes.rs`（attach、bend、confirm_relation、connect、draw、excerpt、merge、nest.rs、patch、place、propose_topic、query.rs、read、reject_relation、review、set_property、suggest、supersede） |
+| `Note` | attach、batch、connect、create、deck_create、excerpt、merge、patch、propose_card、propose_topic、set_property、suggest、supersede | `flashcards.rs`（accept_card、deck_cards、deck_create、deck_delete、deck_edit、deck_move、decks、flashcard、propose_card、review、review_queue）、`nest.rs`（lib.rs、settle）、`notes.rs`（attach、bend、confirm_relation、connect、draw、excerpt、flashcard、flashcards.rs、merge、nest.rs、patch、place、propose_card、propose_topic、query.rs、read、reject_relation、set_property、suggest、supersede） |
 | `Instance` | batch、merge、move、place、propose_topic、style | `nest.rs`（lib.rs、settle） |
 | `Region` | batch、place、style | — |
 | `Session` | batch、chat_session | — |
@@ -126,6 +126,16 @@ graph BT
 | `update_progress` | `kb-command/commands/update_progress.rs` |  |  |  |  | Component |
 | `review` | `kb-command/commands/review.rs` |  | 是 | 是 |  | Review |
 | `review_queue` | `kb-command/commands/review_queue.rs` |  | 是 |  |  | — |
+| `flashcard` | `kb-command/commands/flashcard.rs` |  |  |  |  | — |
+| `decks` | `kb-command/commands/decks.rs` |  | 是 |  |  | — |
+| `deck_cards` | `kb-command/commands/deck_cards.rs` |  | 是 |  |  | — |
+| `deck_create` | `kb-command/commands/deck_create.rs` |  |  |  |  | Note |
+| `deck_edit` | `kb-command/commands/deck_edit.rs` |  |  |  |  | — |
+| `deck_delete` | `kb-command/commands/deck_delete.rs` |  |  |  |  | — |
+| `deck_move` | `kb-command/commands/deck_move.rs` |  |  |  |  | — |
+| `propose_card` | `kb-command/commands/propose_card.rs` |  |  |  |  | Note |
+| `accept_card` | `kb-command/commands/accept_card.rs` |  |  | 是 |  | — |
+| `reject_card` | `kb-command/commands/reject_card.rs` |  |  | 是 |  | — |
 | `update_relation_board` | `kb-command/commands/update_relation_board.rs` |  |  |  |  | Component |
 | `update_view` | `kb-command/commands/update_view.rs` |  |  |  |  | Component |
 | `draw` | `kb-command/commands/draw.rs` |  |  |  |  | Stroke |
@@ -250,7 +260,7 @@ graph BT
 
 | 注册表 | 特征 | 条目 |
 |---|---|---|
-| `kb-command/commands/mod.rs` `ALL` | `Command` | `create`、`patch`、`place`、`attach`、`move`、`connect`、`read`、`read_canvas`、`read_component`、`search`、`style`、`bend`、`list`、`query`、`set_property`、`suggest`、`confirm_relation`、`reject_relation`、`update_progress`、`review`、`review_queue`、`update_relation_board`、`update_view`、`draw`、`erase`、`excerpt`、`merge`、`supersede`、`propose_topic`、`accept`、`decline`、`settle`、`batch`、`undo`、`redo`、`chat_session`、`chat_append` |
+| `kb-command/commands/mod.rs` `ALL` | `Command` | `create`、`patch`、`place`、`attach`、`move`、`connect`、`read`、`read_canvas`、`read_component`、`search`、`style`、`bend`、`list`、`query`、`set_property`、`suggest`、`confirm_relation`、`reject_relation`、`update_progress`、`review`、`review_queue`、`flashcard`、`decks`、`deck_cards`、`deck_create`、`deck_edit`、`deck_delete`、`deck_move`、`propose_card`、`accept_card`、`reject_card`、`update_relation_board`、`update_view`、`draw`、`erase`、`excerpt`、`merge`、`supersede`、`propose_topic`、`accept`、`decline`、`settle`、`batch`、`undo`、`redo`、`chat_session`、`chat_append` |
 | `kb-layout/lib.rs` `LAYOUTS` | `Layout` | `force`、`radial` |
 | `kb-scene/components/mod.rs` `ALL` | `Component` | `ProgressCard`、`RelationBoardCard` |
 | `kb-ai/providers/mod.rs` `make` | `ModelProvider` | `claude`、`fake`、`fake-draw`、`fake-organize` |

@@ -32,8 +32,11 @@ max_interval_days = 36500.0
 # 复习队列一次最多给几张到期卡、几张新卡。
 queue = 50
 new_per_queue = 20
-# 复习后稳定度达到这么多天，连着的学习进度推到 verified。
+# 复习后稳定度达到这么多天算"记住了"，连着的学习进度推到 verified。
 verified_days = 21.0
+# 卡包可选的颜色（区域色名）；收集盒那一包固定用 inbox_color，不在可选里。
+deck_colors = ["violet", "sky", "coral", "lime", "teal"]
+inbox_color = "sun"
 
 # 框的几何（design/space-build.md「框的几何」；kb-layout 的 space.rs 现算）。改了要重开知识库才生效。
 # slot：一张卡占的格子 [宽, 高]（世界坐标），没写尺寸的卡按它算，框不小于它；主题保证卡片级的卡不大于它。
@@ -53,9 +56,9 @@ lines = 3
 filter = [{ key = "due", op = "le", value = "today" }, { key = "done", op = "ne", value = "true" }]
 sort = [{ key = "due" }]
 
-# 收集盒（design/inbox.md）：没摆到任何白板上的卡（主题卡除外），新的在前。
+# 收集盒（design/inbox.md）：没摆到任何白板上的卡（主题卡、卡包、已进卡包的闪卡、AI 出的待收卡除外，design/recall.md「卡包」），新的在前。
 [views.inbox]
-filter = [{ key = "boards", op = "missing" }, { key = "kind", op = "ne", value = "topic" }]
+filter = [{ key = "boards", op = "missing" }, { key = "kind", op = "ne", value = "topic" }, { key = "kind", op = "ne", value = "deck" }, { key = "deck", op = "missing" }, { key = "flashcard", op = "ne", value = "suggested" }]
 sort = [{ key = "created", desc = true }]
 
 # 目标（design/views.md）：有 horizon 的卡。层级只看 children，horizon 只说是哪一级。
