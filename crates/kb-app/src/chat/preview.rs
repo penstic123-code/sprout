@@ -191,7 +191,7 @@ fn draw(snap: &Arc<Snapshot>, theme: &Theme, space: kb_scene::space::Config, reg
     let cap = theme.lod.label_to_card - theme.lod.hysteresis;
     let view = fit(snap, theme, space.geometry, region, size.map(f64::from), margin as f64, bottom as f64, dpr, cap);
     let none = HashSet::new();
-    let ui = Ui { cursor: None, selected: &none, drag: None, marquee: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, bend: None, ink: false };
+    let ui = Ui { cursor: None, selected: &none, drag: None, marquee: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, bend: None, ink: false, sound: Default::default() };
     let mut board = Board::new(space);
     board.frame(snap, &view, None, theme, &ui, 0.0).list.items
 }

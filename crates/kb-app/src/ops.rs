@@ -8,8 +8,9 @@ use std::{path::PathBuf, sync::{Arc, mpsc::{self, RecvTimeoutError}}, thread};
 
 use kb_ai::TurnHandle;
 use kb_command::{Ctx, Engine};
-use kb_domain::{Actor, Id, Message, Session, Snapshot};
+use kb_domain::{Actor, Id, Message, Session, Snapshot, media::Media};
 use kb_scene::ui::Proposed;
+use kb_theme::Theme;
 use serde_json::{json, Value};
 
 use crate::{ai::{Ai, AiInfo}, organize_timer, settings::Settings};
@@ -27,10 +28,10 @@ pub enum Request {
     Patch { node: Id, title: Option<String>, body: Option<String>, resize: Option<(Id, [f64; 2])> },
     /// 四角缩放松手：实例的新中心和新尺寸（它所在空间的局部坐标）。一次动作。
     Resize { inst: Id, pos: [f64; 2], size: [f64; 2] },
-    /// 拖进来、粘贴来的文件放上白板：每个文件带界面量好的尺寸（读不出画面比例的是 None，用皮肤默认）。
+    /// 拖进来、粘贴来的文件放上白板：每个文件带它认出来的媒体种类，尺寸在这条线程上量（drop_in.rs `size`，要主题）。
     /// 第一个的中心在 at（当前空间 here 的坐标），其余往右依次排开；into 是鼠标下的框（None = 留在 here）。一个 batch，一次撤销。
-    Attach { files: Vec<(PathBuf, Option<[f64; 2]>)>, at: [f64; 2], here: Option<Id>, into: Option<Id> },
-    /// Ctrl+V：在这条线程上读剪贴板（paste.rs），能放的文件回 Pasted，界面量好尺寸再发 Attach。
+    Attach { files: Vec<(PathBuf, Media)>, at: [f64; 2], here: Option<Id>, into: Option<Id>, theme: Arc<Theme> },
+    /// Ctrl+V：在这条线程上读剪贴板（paste.rs），能放的文件回 Pasted，界面再发 Attach。
     Paste,
     Undo,
     Redo,
@@ -192,7 +193,11 @@ impl Worker {
             Request::Create { pos, here, kind } => return Reply::Created(self.create(&snap, pos, here, kind)),
             Request::Patch { node, title, body, resize } => self.patch(&snap, node, title, body, resize),
             Request::Resize { inst, pos, size } => _ = self.act("move", json!({ "instance": inst, "pos": pos, "size": size })),
-            Request::Attach { files, at, here, into } => {
+            Request::Attach { files, at, here, into, theme } => {
+                let files: Vec<_> = files.into_iter().map(|(f, m)| {
+                    let s = crate::drop_in::size(&theme, &f, m);
+                    (f, s)
+                }).collect();
                 let steps = attach_steps(&snap, self.engine.settings().space.geometry(), &files, at, here, into);
                 if !steps.is_empty() {
                     self.act("batch", json!({ "commands": steps }));
@@ -415,7 +420,7 @@ pub fn component_at(engine: &Engine, id: Id, rev: u64) -> Option<kb_domain::Comp
 
 /// 放文件的那批 `attach`：落点先换算进鼠标下的框 into（和拖动松手同一份几何，kb-layout `space.rs`），
 /// 在那个空间里从落点起往右排，前后两个之间空 `[space] pad`。根空间里按落点所在的区域放（同建卡）。
-fn attach_steps(snap: &Snapshot, geometry: kb_layout::space::Geometry, files: &[(PathBuf, Option<[f64; 2]>)], at: [f64; 2], here: Option<Id>, into: Option<Id>) -> Vec<Value> {
+fn attach_steps(snap: &Snapshot, geometry: kb_layout::space::Geometry, files: &[(PathBuf, [f64; 2])], at: [f64; 2], here: Option<Id>, into: Option<Id>) -> Vec<Value> {
     let spaces = kb_layout::space::Spaces::of(snap, geometry);
     let start = spaces.convert(here, into, at);
     let mut x = start[0];
@@ -423,7 +428,7 @@ fn attach_steps(snap: &Snapshot, geometry: kb_layout::space::Geometry, files: &[
     files
         .iter()
         .map(|(file, size)| {
-            let w = size.map_or(0.0, |s| s[0]);
+            let w = size[0];
             if let Some(pw) = prev {
                 x += pw / 2.0 + geometry.pad + w / 2.0;
             }

@@ -186,6 +186,7 @@ impl Component for RelationBoardCard {
                 dpr: cx.dpr,
                 content: &content,
                 kind_name: "",
+                sound: Default::default(),
                 font: &g.font,
                 font_mono: &g.font_mono,
                 pencil: &theme.pencil,

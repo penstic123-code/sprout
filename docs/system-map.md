@@ -176,13 +176,14 @@ graph BT
 | `view` | 1 | kb-app/bench.rs、kb-app/board_page.rs、kb-app/chat/preview.rs、kb-app/stage.rs |
 | `lod` | 1 | kb-app/board_shots.rs、kb-app/canvas.rs、kb-app/chat/preview.rs、kb-app/nav.rs、kb-scene/board.rs、kb-scene/frame.rs、kb-scene/walk.rs |
 | `pencil` | 2 | kb-app/board_shots.rs、kb-scene/board.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/frame.rs、kb-scene/ink/mod.rs、kb-scene/ink/paint.rs、kb-scene/miniature.rs、kb-scene/proposal.rs、kb-ui/paint.rs |
+| `wave` | 1 | kb-app/board_page.rs、kb-app/co2_shots.rs、kb-scene/board.rs |
 | `motion` | 2 | kb-app/board_shots.rs、kb-app/camera.rs、kb-scene/board.rs、kb-scene/walk.rs、kb-ui/ui.rs、kb-ui/widgets/chat_list.rs |
 | `camera` | 1 | kb-app/camera.rs |
-| `state` | 3 | kb-app/canvas.rs、kb-scene/board.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/miniature.rs |
-| `node` | 2 | kb-app/canvas.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/miniature.rs、kb-scene/space.rs |
-| `skin` | 14 | kb-app/canvas.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/miniature.rs、kb-theme/load.rs |
+| `state` | 3 | kb-app/canvas.rs、kb-app/co2_shots.rs、kb-app/drop_in.rs、kb-scene/board.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/miniature.rs |
+| `node` | 2 | kb-app/canvas.rs、kb-app/co2_shots.rs、kb-app/drop_in.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/miniature.rs、kb-scene/space.rs |
+| `skin` | 15 | kb-app/canvas.rs、kb-app/co2_shots.rs、kb-app/drop_in.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/miniature.rs、kb-theme/load.rs |
 | `skin_alias` | 1 | （没认出） |
-| `kind` | 15 | kb-app/canvas.rs、kb-scene/board.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/miniature.rs、kb-theme/load.rs |
+| `kind` | 17 | kb-app/canvas.rs、kb-app/co2_shots.rs、kb-app/drop_in.rs、kb-scene/board.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/miniature.rs、kb-theme/load.rs |
 | `palette` | 7 | kb-app/ink_bar.rs、kb-app/paint_bar.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |
 | `paint` | 1 | kb-app/frame_look_shots.rs、kb-app/paint_bar.rs、kb-scene/miniature.rs、kb-theme/load.rs |
 | `layout` | 1 | kb-app/nav.rs、kb-app/spotlight.rs |
@@ -192,7 +193,7 @@ graph BT
 | `stroke` | 3 | kb-app/brush_shots.rs、kb-app/ink_bar.rs、kb-app/sketch.rs、kb-scene/board.rs、kb-scene/ink/mod.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |
 | `brush` | 7 | kb-app/ink_bar.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |
 | `deco` | 9 | kb-app/ink_bar.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |
-| `status` | 3 | kb-app/canvas.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/miniature.rs |
+| `status` | 3 | kb-app/canvas.rs、kb-app/co2_shots.rs、kb-app/drop_in.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/miniature.rs |
 | `ui` | 74 | kb-app/board_bar.rs、kb-app/chat/input.rs、kb-app/chat/mod.rs、kb-app/chat/view.rs、kb-app/crumbs.rs、kb-app/edge_bar.rs、kb-app/egui_layer.rs、kb-app/full_shots.rs、kb-app/ink_bar.rs、kb-app/layers.rs、kb-app/nav.rs、kb-app/paint_bar.rs、kb-app/proposal_bar.rs、kb-ui/ui.rs |
 | `frame` | 5 | kb-app/camera.rs、kb-app/paint_bar.rs、kb-app/proposal_bar.rs、kb-scene/board.rs、kb-scene/miniature.rs、kb-scene/proposal.rs、kb-scene/walk.rs |
 | `doodle` | 30 | kb-scene/board.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/frame.rs、kb-scene/miniature.rs、kb-ui/paint.rs |
@@ -207,8 +208,9 @@ graph BT
 |---|---|---|
 | `kb-ai/session.rs` | 170：thread::spawn | 167 |
 | `kb-app/background.rs` | 54：thread::Builder `kb-background` | 53 |
-| `kb-app/ops.rs` | 142：thread::spawn | 140 |
+| `kb-app/ops.rs` | 143：thread::spawn | 141 |
 | `kb-app/organize_timer.rs` | 73：thread::spawn | — |
+| `kb-app/player.rs` | 58：thread::Builder `kb-player` | 57 |
 | `kb-mcp/server.rs` | 77：spawn_blocking | — |
 | `kb-render/images.rs` | 76：thread::Builder `kb-images` | 72、73 |
 | `kb-retrieval/worker.rs` | 30：thread::spawn | 25 |

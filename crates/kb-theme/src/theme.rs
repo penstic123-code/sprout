@@ -58,6 +58,18 @@ pub struct Theme {
     pub camera: CameraRule,
     /// [paint]：调色盘上列哪些纸色、哪些皮肤。
     pub paint: Paint,
+    /// [wave]：录音卡的波形（kb-scene skins/wave.rs）和探测时压成几个峰值（kb-app media_probe.rs）。
+    pub wave: WaveRule,
+}
+
+/// [wave]：录音卡的波形。
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WaveRule {
+    /// 一段录音压成几个峰值（探测时算一次，存进缓存；波形就画这么多个点）。
+    pub points: f32,
+    /// 播放时沿波形走的朱红小点的半径（单位，跟着缩放）。
+    pub dot: f32,
 }
 
 /// [paint]：选中卡片时的调色盘（kb-app paint_bar.rs）。纸色按 papers 的顺序取色板的 bg，前面是纸白 blank（清掉颜色）；
@@ -407,6 +419,8 @@ pub enum Decor {
     RuleStub,
     /// 标题这一行右端一小段红色短横，长 band（封面）。
     RuleTick,
+    /// 录音卡：内容区下面一条画的线描出波形（高 band），下面一行元信息"录音 · 时长"；播放时一颗朱红小点沿波形走。
+    Wave,
 }
 
 /// 内容槽怎么对齐：从左上排起，还是整体居中（胶囊、圆、徽章）。

@@ -30,6 +30,8 @@ pub struct Ui<'a> {
     pub bend: Option<(&'a EdgeKey, Point)>,
     /// 左键现在归手绘（画笔、橡皮……）：不出连接点。
     pub ink: bool,
+    /// 录音卡的波形和正在放的那一条（kb-app media_probe.rs、player.rs）。
+    pub sound: crate::skins::Sounds<'a>,
 }
 
 /// 从连接点拖出的一条线：起点（连接点）和鼠标现在的位置，屏幕像素。

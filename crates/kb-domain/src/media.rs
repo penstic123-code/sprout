@@ -43,6 +43,16 @@ pub fn line(file: &str, alt: &str) -> String {
     format!("![{}](<../{FILES_DIR}/{file}>)", alt.trim())
 }
 
+/// 正文里第一行图片指向的库内路径和它的种类（照片、录音、视频卡的那个文件：`attach` 写的就是这一行）；没有就是 None。
+pub fn first(body: &str) -> Option<(String, Media)> {
+    let p = crate::markdown::parse(body).into_iter().find_map(|b| match b.kind {
+        crate::markdown::Kind::Image { dest } => path(&dest),
+        _ => None,
+    })?;
+    let m = Media::of(&p)?;
+    Some((p, m))
+}
+
 /// 图片目标（markdown.rs 读出来的 `Kind::Image` 的 dest：尖括号、标题已去掉）→ 知识库里的相对路径（`/` 分隔），
 /// 照 Markdown 相对链接的读法：相对写法按笔记所在的文件夹（notes/）解析，`/` 开头按知识库根；`..` 可以走到 notes 外，
 /// 但不能走出知识库。认 `%20` 这类转义。网址（http:、data: ……）不是知识库里的文件，Windows 保留设备名不是文件，都是 None。

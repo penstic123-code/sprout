@@ -47,6 +47,8 @@ mod note_edit;
 mod ops;
 mod paste;
 mod drop_in;
+mod media_probe;
+mod player;
 mod organize_timer;
 mod os_motion;
 mod brush_shots;

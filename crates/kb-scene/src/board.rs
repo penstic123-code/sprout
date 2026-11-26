@@ -516,6 +516,7 @@ impl Board {
                 dpr,
                 content: &basis.contents[&node.id],
                 kind_name: theme.kind_name(&node.kind),
+                sound: ui.sound.of(&basis.contents[&node.id], theme.wave.dot),
                 font: &theme.global.font,
                 font_mono: &theme.global.font_mono,
                 pencil: &theme.pencil,

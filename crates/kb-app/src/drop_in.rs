@@ -1,25 +1,31 @@
 //! 文件放上白板：从资源管理器拖进来（winit `DroppedFile`），或粘贴回来的文件（ops.rs `Reply::Pasted`），都走这一个入口。
 //! 落在鼠标处，鼠标在框里就进那个框（和拖卡进框同一个判断，canvas.rs `drop_target`）；几个文件往右依次排开（命令线程排，ops.rs）。
-//! 照片的尺寸在这里定：`image::image_dimensions` 只读文件头得出画面比例，宽取皮肤默认、高用 kb-scene `fit::height` 算，
-//! 和画的时候同一份量法（design/canvas-objects.md「数据」实例尺寸）。音视频读不出比例，用皮肤默认大小。
+//! 每个文件的实例尺寸由 `size` 定，在命令线程上调（读文件头是磁盘活，不落在界面线程上；ops.rs `attach_steps`）：
+//! 照片 `image::image_dimensions` 只读文件头得出画面比例，宽取皮肤默认、高用 kb-scene `fit::height` 算，
+//! 和画的时候同一份量法（design/canvas-objects.md「数据」实例尺寸）；音视频（和读不出文件头的图）用皮肤卡片级的默认大小。
+//! 每个文件都有尺寸，往右排开时才不会叠在一起。
 
-use std::path::PathBuf;
+use std::{path::{Path, PathBuf}, sync::Arc};
 
 use kb_domain::media::{self, Media};
 use kb_scene::fit;
-use kb_theme::Theme;
+use kb_theme::{Lod, Theme};
 
 use crate::{board_page::BoardPage, ops::Request, page::Cx};
 
-/// 一个文件放上白板时的实例尺寸；不是图片、或文件头读不出来就是 None（皮肤默认）。
-fn size(theme: &Theme, file: &std::path::Path) -> Option<[f64; 2]> {
-    let name = file.file_name()?.to_string_lossy();
-    let m = Media::of(&name).filter(|m| *m == Media::Image)?;
-    let (w, h) = image::image_dimensions(file).inspect_err(|e| eprintln!("读不出 {name} 的尺寸：{e}")).ok()?;
+/// 一个媒体文件放上白板时的实例尺寸（世界单位）。
+pub fn size(theme: &Theme, file: &Path, m: Media) -> [f64; 2] {
     let kind = m.kind();
-    let width = fit::width(theme, kind);
-    let stem = file.file_stem().map(|s| s.to_string_lossy()).unwrap_or_default();
-    Some([width, fit::height(theme, kind, &stem, &media::line(&name, ""), width, Some(w as f64 / h.max(1) as f64))])
+    let name = file.file_name().map(|n| n.to_string_lossy()).unwrap_or_default();
+    let aspect = (m == Media::Image).then(|| image::image_dimensions(file).inspect_err(|e| eprintln!("读不出 {name} 的尺寸：{e}")).ok()).flatten();
+    match aspect {
+        Some((w, h)) => {
+            let width = fit::width(theme, kind);
+            let stem = file.file_stem().map(|s| s.to_string_lossy()).unwrap_or_default();
+            [width, fit::height(theme, kind, &stem, &media::line(&name, ""), width, Some(w as f64 / h.max(1) as f64))]
+        }
+        None => theme.look(Lod::Card, kind, &[], None, None, &[]).style.size.map(f64::from),
+    }
 }
 
 impl BoardPage {
@@ -28,15 +34,16 @@ impl BoardPage {
         let area = self.board_area(cx);
         let into = Self::drop_target(cx, &Default::default());
         let Some(l) = cx.live.as_deref() else { return };
-        let files: Vec<_> = files.into_iter().filter(|f| f.file_name().and_then(|n| Media::of(&n.to_string_lossy())).is_some()).map(|f| {
-            let s = size(cx.theme, &f);
-            (f, s)
+        let files: Vec<_> = files.into_iter().filter_map(|f| {
+            let m = Media::of(&f.file_name()?.to_string_lossy())?;
+            Some((f, m))
         }).collect();
         if files.is_empty() {
             return;
         }
         let at = l.stage.view.to_world(l.cursor.unwrap_or([(area[0] + area[2]) / 2.0, (area[1] + area[3]) / 2.0]));
         let here = l.stage.camera.here();
-        cx.out.send(Request::Attach { files, at, here, into: into.or(here) });
+        // 量尺寸要主题：带一份过去（放文件很少，复制一份不贵）。
+        cx.out.send(Request::Attach { files, at, here, into: into.or(here), theme: Arc::new(cx.theme.clone()) });
     }
 }
