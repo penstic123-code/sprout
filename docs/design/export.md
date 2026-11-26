@@ -63,7 +63,7 @@
 
 ## 6. 设置
 
-`assets/reader/defaults.toml` 的 `[export]`（和 `[import]` 同一个文件），知识库 `settings.toml` 逐项覆盖：`chunk`（几个单元报一次进度）、`colors`（色板名 → Canvas 预设色）。框的几何（`slot`、`scale`、`pad`、`pads`）不另存，调用方把命令设置 `[space]` 的 `Geometry` 交进来。
+`assets/import/defaults.toml` 的 `[export]`（和 `[import]` 同一个文件），知识库 `settings.toml` 逐项覆盖：`chunk`（几个单元报一次进度）、`colors`（色板名 → Canvas 预设色）。框的几何（`slot`、`scale`、`pad`、`pads`）不另存，调用方把命令设置 `[space]` 的 `Geometry` 交进来。
 
 ## 7. 碰到的别的系统
 

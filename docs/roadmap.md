@@ -457,9 +457,9 @@
 | V0 文档同步（已定的冲突） | 已合（41cc054） |
 | V3 字体 | 已合（15789a3）：PB Kai（霞鹜文楷 v1.530 Regular + Medium，GB2312 子集，约 7.4 MB），pb-hand 已删；中粗要等第一处 500 字重上屏再核 |
 | V2 渲染 | 已合（83d0c1d）：成对影、棱、凹槽、满版照片、字距、干净图标线、`Prim::Layer`，字体一个来源（`kb_text::fonts::install`）；perf-gate 1280 P99 6.3 / 最大 9.6，1920 P99 3.9 / 最大 6.0。欠：不算门槛的"平铺一万张全景平移"1280 P50 12.7 / P99 15.0（无旧基线可比），B2 远看三档时一起查 |
-| 第九批批审 | [review/2026-11-26-batch9.md](review/2026-11-26-batch9.md)；fix9i（c60d0a6）、fix9r（6cf1417，位图缓存上限改到 `[render] image_cache_mb`，`assets/render/defaults.toml`）已合；fix9e（编辑页写回）· fix9x（附件文字管线）进行中 |
+| 第九批批审 | [review/2026-11-26-batch9.md](review/2026-11-26-batch9.md)；fix9i（c60d0a6）、fix9r（6cf1417，位图缓存上限改到 `[render] image_cache_mb`，`assets/render/defaults.toml`）已合；fix9e（c9f74a3：写回永不丢字，规则见 editor.md「写回对不上时」；页上正文一条量字路）、fix9x（ea449c3：格式表一处、哈希只在文档线程、`extract_file` 权威表、derived 10、`[import]`/`[export]` 默认值进 assets/import/defaults.toml）都已合。欠：附件块文字仍常驻检索线程内存 |
 | P12d 题型和闪卡写法 | 方案中（recall.md 末节）：问答 / 选择 / 填空 / 作答、图片、简单不冲突的写法，先给主人看 |
-| C 控件 | 进行中 |
+| C 控件 | 已合（bee11d8）：状态按部件高度在 `[ui.state.*]` 只写一次，见 restyle-v3.md 1.10；旧部件写上 elev 才换新手感（各屏包做）。欠：board_bar.rs:55 尺寸多乘一次 dpr（B3 修） |
 | IN3 导入 | 已合（24476d8）：kb-import（来源、Obsidian 映射、判重、分批、取消、进度、投递口），`kb <库> import <路径>`；app 接线（导入按钮、拖进窗口、进度行、投递口启动）归 S2a / S3 |
 | IN4 附件文字进检索 | 已合（41e19d5）：fts_file、向量按页分块、`read` 的 `files` / `pages`、`search` 带 `page`；derived 版本 9。欠：一卡多附件时页码不带文件名；PDF 来源皮肤归 B1 |
 | B1 白板样子 · B2 远看三档 · B3 导航和聊天 · B4a 手势 · B4b 浮条和菜单 · B4c 子白板 | 未开始 |
@@ -487,7 +487,7 @@ ust	arget<名>`），固定规矩见 anti-mess-workflow；每包简报附上 [pa
 各设计的拆包表在设计文档里，包名：restyle R1–R7（design/restyle-build.md）、RX1–3（recursive-expand.md）、CO1–3（canvas-objects.md）、E1–8（editor.md）、IN0–5（inbox.md）、RD1–6（reading.md）、VW1–8（views.md）、T1–6（tokens.md）、B1–2 / S1–3 / M0–1（sync.md）。撞车判据见 [ownership.md](ownership.md) 末节；下面的先后已经按设计交叉审查排开。
 
 - 硬顺序（同一文件，必须一个接一个）：
-  - 升 schema 的包：T1（已合）→ CO1（已合）→ T3（已合）→ RD3（已合）→ upd（已合，derived 版本 8）→ IN2（已合，extract 表不进 VERSIONS）→ IN4（已合，derived 9）→ VW3 → T6 → S2。
+  - 升 schema 的包：T1（已合）→ CO1（已合）→ T3（已合）→ RD3（已合）→ upd（已合，derived 版本 8）→ IN2（已合，extract 表不进 VERSIONS）→ IN4（已合）→ fix9x（已合，derived 10）→ VW3 → T6 → S2。
   - 主题：R1（已合）→ R2（新字段一次加齐，已合）→ R3、R4、R5、R7（已合）→ 之后才是 CO1（已合）、RX1（已合）、RX2、E2、VW2、RD4。
   - board.rs：包 18（已合）→ RX1（已合）→ RX2；RX2 在 R4 之后（共用 edge.rs）。
   - 设置：包 19（已合）→ R6 → E7；T4（已合）不和 E7 并行。
