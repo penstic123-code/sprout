@@ -7,6 +7,7 @@
      右上两个切换（样张用）：标题装饰、调色板；也可写在网址里 ?td=mark&pal=vivid。
      排：内容（各种 Markdown）/ 标题装饰 / 颜色装饰 + 两套调色板对照 / 状态。 -->
 <link rel="stylesheet" href="material.css">
+<script src="tooth.js"></script>
 <style>
   body { margin: 0; }
   .mat { min-height: 100vh; background: var(--page); color: var(--ink); font-family: var(--font); padding: 34px 48px 56px; position: relative; }
@@ -37,7 +38,7 @@
   .td-line .tt > span::after { content: ''; position: absolute; left: -2px; right: -4px; bottom: -6px; height: 5px; background: var(--rc);
     -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 6' preserveAspectRatio='none'%3E%3Cpath d='M1 4 C 18 2.2, 34 4.6, 52 3.2 S 84 2.4, 99 3.6' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") 0 0 / 100% 100%;
             mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 6' preserveAspectRatio='none'%3E%3Cpath d='M1 4 C 18 2.2, 34 4.6, 52 3.2 S 84 2.4, 99 3.6' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") 0 0 / 100% 100%; }
-  .td-mark .tt > span::before, .td-dotmark .tt > span::before { content: ''; position: absolute; z-index: -1; left: -5px; right: -6px; top: 48%; bottom: -2px; background: color-mix(in srgb, var(--rc) 35%, transparent);
+  .td-mark .tt > span::before, .td-dotmark .tt > span::before { content: ''; position: absolute; z-index: -1; left: -5px; right: -6px; top: 48%; bottom: -2px; background: color-mix(in srgb, var(--rc) var(--mark-a), transparent);
     -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 10' preserveAspectRatio='none'%3E%3Cpath d='M2 1.5 L97 0.6 L99.4 3 L98 5.5 L99.6 8.4 L3 9.6 L0.4 7 L1.8 4.6 L0.6 2.6Z'/%3E%3C/svg%3E") 0 0 / 100% 100%;
             mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 10' preserveAspectRatio='none'%3E%3Cpath d='M2 1.5 L97 0.6 L99.4 3 L98 5.5 L99.6 8.4 L3 9.6 L0.4 7 L1.8 4.6 L0.6 2.6Z'/%3E%3C/svg%3E") 0 0 / 100% 100%; }
 
@@ -82,13 +83,22 @@
   .pal div { font: var(--t-ui-meta); color: var(--ink-3); text-align: center; }
   .pal i { display: block; width: 40px; height: 40px; border-radius: var(--r-s); margin-bottom: 6px; }
 
+  /* ---------- 卡面"样式"：四种，只换面和墨，圆角 / e1 / 字阶不动（令牌见 material.css 的卡面段） ---------- */
+  .face-stock { --card-tex: var(--stock-tex); }
+  .face-tint { background: color-mix(in srgb, var(--card) calc(100% - var(--tint-amt)), var(--rc)); }
+  /* 深色：把墨色令牌在卡上重定义，标题 / 正文 / 角注 / 描边 / 内嵌 / 荧光笔都跟着变，不用逐个元素改 */
+  .face-dark { background: var(--face-dark); --ink: var(--ink-dk); --ink-2: var(--ink-2-dk); --ink-3: var(--ink-3-dk);
+    --hair-c: rgba(242, 238, 231, .14); --inset: rgba(242, 238, 231, .07); --mark-a: var(--mark-a-dk);
+    --mark: color-mix(in srgb, var(--p5) 28%, transparent); }
+  .face-dark .md, .face-dark .md p, .face-dark .md li { color: var(--ink-2); }
+
   /* ---------- 状态 ----------
      悬停：仍是 e1，只加一圈描边 —— 不抬；选中：e2 + 一圈 1.5px 区域色；拖动：e2，放大 2%、转 1.5°（唯一会歪的时候，松手就正） */
   .hover { box-shadow: var(--e1), 0 0 0 1px var(--hair-c); }
   .selected { box-shadow: var(--e2), 0 0 0 1.5px var(--rc); }
   .dragging { box-shadow: var(--e2); transform: rotate(1.5deg) scale(1.02); }
 
-  /* ---------- 单卡自选：点卡 → 小浮层（e2、r-m）：上排标题装饰，下排当前调色板的 6 色 ---------- */
+  /* ---------- 单卡自选：点卡 → 小浮层（e2、r-m）：上排标题装饰，中排当前调色板的 6 色，下排卡面样式 ---------- */
   .nc { cursor: pointer; }
   .pop { position: absolute; z-index: 5; background: var(--card); border-radius: var(--r-m); box-shadow: var(--e2); padding: 6px; display: flex; flex-direction: column; gap: 4px; }
   .pop .r { display: flex; gap: 2px; align-items: center; }
@@ -100,6 +110,11 @@
   .pop .cd { width: 34px; height: 24px; display: grid; place-items: center; border-radius: var(--r-s); cursor: pointer; }
   .pop .cd i { width: 12px; height: 12px; border-radius: 50%; }
   .pop .cd.on { background: var(--inset); }
+  .pop .fc { width: 34px; height: 24px; display: grid; place-items: center; border-radius: var(--r-s); cursor: pointer; }
+  .pop .fc.on { background: var(--inset); }
+  /* 小样只给形状和一圈描边，面色由 .face-* 自己给（纯白、卡纸没有面规则，这里补上） */
+  .pop .fc i { width: 18px; height: 13px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--hair-c); }
+  .pop .fc i.face-white, .pop .fc i.face-stock { background: var(--card-tex), var(--card); }
 </style>
 </head>
 <body>
@@ -110,6 +125,7 @@
   const PALS = [['muted', '柔和'], ['vivid', '鲜艳']];
   const TD = TDS.some(([k]) => k === Q.get('td')) ? Q.get('td') : 'dot';
   const PAL = Q.get('pal') === 'vivid' ? 'vivid' : 'muted';
+  const FACES = [['white', '纯白'], ['stock', '卡纸'], ['tint', '淡色底'], ['dark', '深色']];
 
   const img = `<svg class="img" viewBox="0 0 220 96" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="s" x2="0" y2="1"><stop offset="0" stop-color="#D9E2E6"/><stop offset="1" stop-color="#F1EBE2"/></linearGradient></defs>
     <rect width="220" height="96" fill="url(#s)"/><circle cx="160" cy="32" r="11" fill="#FBF4E6"/><path d="M0 70 L40 48 L70 60 L110 36 L150 62 L190 50 L220 60 V96 H0z" fill="#9AAAA6"/><path d="M0 80 L60 66 L120 78 L180 68 L220 76 V96 H0z" fill="#6E7F76"/></svg>`;
@@ -153,7 +169,13 @@
   const mixFree = mixT.map((t, i) => card('', t, base, `${TDS.find(([k]) => k === mixTd[i])[1]} · 第 ${[1, 3, 5, 2, 6, 4][i]} 色`, decoMeta, mixTd[i], [1, 3, 5, 2, 6, 4][i])).join('');
   const mixCalm = mixT.map((t, i) => card('', t, base, `${TDS.find(([k]) => k === mixTd[i])[1]} · 区域 ${i < 3 ? '读书' : '课程'}`, decoMeta, mixTd[i], i < 3 ? 2 : 1)).join('');
 
+  // 样式排：同一张卡的四种卡面；混排：几张卡卡面各异，颜色跟区域（读书 雾蓝 / 课程 鼠尾草 / 灵感 陶土）
+  const faceRow = FACES.map(([k, n]) => card(`face-${k}`, '土地财政是发动机', base, n, decoMeta, 'mark', 2)).join('');
+  const faceMix = [['土地财政是发动机', 'white', 'mark', 2], ['债务与风险', 'stock', 'dot', 2], ['示能', 'tint', 'mark', 1], ['映射', 'dark', 'dotmark', 1], ['雨天的声音', 'white', 'line', 3], ['小屋改造', 'tint', 'dot', 3]]
+    .map(([t, f, td, rc]) => card(`face-${f}`, t, base, `${FACES.find(([k]) => k === f)[1]} · ${['', '课程', '读书', '灵感'][rc]}`, decoMeta, td, rc)).join('');
   const m = document.getElementById('m');
+  // 卡纸的齿纹：纯白微暖的纸色 + 很淡的光照起伏（k 0.05，同 v3 里带色卡的强度）
+  m.style.setProperty('--stock-tex', toothTile('#FCFBF8', 0.05));
   m.dataset.pal = PAL;
   m.innerHTML = `<div class="switches">${seg('td', TDS, TD)}${seg('pal', PALS, PAL)}</div>
     <h2 class="sec">内容</h2><div class="grid">${content.map(([t, b, l, mm]) => card('', t, b, l, mm)).join('')}${long}</div>
@@ -162,6 +184,8 @@
     <div class="grid tight">${swatches('muted')}${swatches('vivid')}${card('', '荧光笔', marks, '荧光笔的颜色', meta('示能', '11月21日'))}</div>
     <h3 class="sub">卡面装饰 × 柔和</h3><div class="grid tight" data-pal="muted">${decoRow(1)}</div>
     <h3 class="sub">卡面装饰 × 鲜艳</h3><div class="grid" data-pal="vivid">${decoRow(1)}</div>
+    <h2 class="sec">样式</h2><div class="grid tight">${faceRow}</div>
+    <h3 class="sub">卡面各异，颜色跟区域</h3><div class="grid">${faceMix}</div>
     <h2 class="sec">混排</h2>
     <h3 class="sub">每张卡自选装饰和颜色</h3><div class="grid tight" id="mix">${mixFree}</div>
     <h3 class="sub">颜色跟区域（同一区域一种色），装饰每张自选</h3><div class="grid">${mixCalm}</div>
@@ -170,15 +194,18 @@
   function openPop(c) {
     m.querySelector('.pop')?.remove();
     const td = [...c.classList].find((x) => x.startsWith('td-')).slice(3);
+    const face = ([...c.classList].find((x) => x.startsWith('face-')) || 'face-white').slice(5);
     const rc = (c.style.getPropertyValue('--rc').match(/p(\d)/) || [, '1'])[1];
     const r = c.getBoundingClientRect(), mr = m.getBoundingClientRect();
     m.insertAdjacentHTML('beforeend', `<div class="pop" style="left:${r.left - mr.left}px;top:${r.bottom - mr.top + 8}px;--rc:var(--p${rc})">
       <div class="r">${TDS.map(([k, n]) => `<div class="pi td-${k} ${k === td ? 'on' : ''}" data-td="${k}" title="${n}"><span class="tt"><span>字</span></span></div>`).join('')}</div>
-      <div class="r">${[1, 2, 3, 4, 5, 6].map((i) => `<div class="cd ${String(i) === rc ? 'on' : ''}" data-rc="${i}"><i style="background:var(--p${i})"></i></div>`).join('')}</div></div>`);
+      <div class="r">${[1, 2, 3, 4, 5, 6].map((i) => `<div class="cd ${String(i) === rc ? 'on' : ''}" data-rc="${i}"><i style="background:var(--p${i})"></i></div>`).join('')}</div>
+      <div class="r">${FACES.map(([k, n]) => `<div class="fc ${k === face ? 'on' : ''}" data-face="${k}" title="${n}"><i class="face-${k}"></i></div>`).join('')}</div></div>`);
     const pop = m.querySelector('.pop');
     pop.addEventListener('click', (e) => {
       e.stopPropagation();
-      const t = e.target.closest('[data-td]'), k = e.target.closest('[data-rc]');
+      const t = e.target.closest('[data-td]'), k = e.target.closest('[data-rc]'), f = e.target.closest('[data-face]');
+      if (f) { c.classList.remove(`face-${face}`); c.classList.add(`face-${f.dataset.face}`); }
       if (t) { c.classList.replace(`td-${td}`, `td-${t.dataset.td}`); }
       if (k) c.style.setProperty('--rc', `var(--p${k.dataset.rc})`);
       openPop(c);

@@ -787,6 +787,7 @@ body.vi .tlabel b{font-size:11px;padding:3px 12px;background:var(--card);color:v
 <section id="chat"></section>
 <main id="main"></main>
 
+<script src="tooth.js"></script>
 <script>
 const Q = new URLSearchParams(location.search);
 // e 是 d 的加法：内部按 d 走（V='d'），E 打开第三轮的纸片和剪纸图标
@@ -1260,23 +1261,7 @@ function plan() {
 if (E && !PF) document.body.insertAdjacentHTML('beforeend', '<svg width="0" height="0" style="position:absolute"><filter id="pc" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy=".9" stdDeviation=".55" flood-color="#46321a" flood-opacity=".38"/></filter></svg>');
 // f：图标做成贴纸 —— 外扩 1.3 格（24 格图标里）一圈白边当模切边，白边下面再落一层浅影，像参考图里的水果贴纸
 if (PF) document.body.insertAdjacentHTML('beforeend', '<svg width="0" height="0" style="position:absolute"><filter id="pc" x="-30%" y="-30%" width="160%" height="170%"><feMorphology in="SourceAlpha" operator="dilate" radius="1.3" result="d"/><feFlood flood-color="#fff"/><feComposite in2="d" operator="in" result="rim"/><feGaussianBlur in="d" stdDeviation=".7"/><feOffset dy=".8" result="ds"/><feFlood flood-color="#46321a" flood-opacity=".30"/><feComposite in2="ds" operator="in" result="sh"/><feMerge><feMergeNode in="sh"/><feMergeNode in="rim"/><feMergeNode in="SourceGraphic"/></feMerge></filter></svg>');
-// f：卡纸齿纹烘成一块 320px 可平铺的图，当 CSS 背景用。参数和 paper.html 的 #paper-tooth 一致（含义见那里的注释）；
-// 噪声都加 stitchTiles 才能无缝平铺；斑驳频率取 1/160，让它在 320 里正好两个周期；
-// 斑驳振幅比 paper.html 减半 —— 这里的卡和气泡比贺卡小得多，原振幅在小气泡上成了一块块灰斑。
-function toothTile(fill, k) {
-  const cm = "values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1 0 0 0 0'";
-  const tile = "<svg xmlns='http://www.w3.org/2000/svg' width='320' height='320'><filter id='t' x='0' y='0' width='100%' height='100%' color-interpolation-filters='sRGB'>"
-    + "<feTurbulence type='fractalNoise' baseFrequency='0.07 0.14' numOctaves='3' seed='7' stitchTiles='stitch'/><feColorMatrix " + cm + " result='a'/>"
-    + "<feTurbulence type='fractalNoise' baseFrequency='0.05 0.22' numOctaves='2' seed='3' stitchTiles='stitch'/><feColorMatrix " + cm + " result='b'/>"
-    + "<feComposite in='a' in2='b' operator='arithmetic' k2='0.6' k3='0.45' k4='-0.05' result='h'/>"
-    + "<feDiffuseLighting in='h' surfaceScale='1.6' lighting-color='#fff' result='l'><feDistantLight azimuth='225' elevation='58'/></feDiffuseLighting>"
-    + "<feComposite in='l' in2='SourceGraphic' operator='arithmetic' k2='" + k + "' k3='1' k4='" + (-k * 0.72).toFixed(4) + "' result='lit'/>"
-    + "<feTurbulence type='fractalNoise' baseFrequency='0.00625' numOctaves='2' seed='21' stitchTiles='stitch'/>"
-    + "<feColorMatrix values='1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1' result='m'/>"
-    + "<feComposite in='lit' in2='m' operator='arithmetic' k2='1' k3='0.018' k4='-0.009'/></filter>"
-    + "<rect width='320' height='320' fill='" + fill + "' filter='url(#t)'/></svg>";
-  return 'url("data:image/svg+xml,' + encodeURIComponent(tile) + '")';
-}
+// f：卡纸齿纹 toothTile 在 lab/tooth.js（card.html 的"卡纸"卡面也用它）
 // k 是齿纹强度：光照起伏乘 k 加到纸色上（0.72 ≈ 凹凸面上的平均光照，减掉它让整体亮度等于纸色）
 if (PF) document.body.style.setProperty('--tooth', toothTile('#F4EEEB', 0.10));
 // g：卡色可选（&paper=），只在样张里。纯白不加纹理，其余加一层很淡的（k 0.05，f 的一半）
