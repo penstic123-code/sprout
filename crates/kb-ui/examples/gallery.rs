@@ -44,7 +44,7 @@ fn timeline(look: Look, at: [f32; 2]) -> Vec<(f64, Input)> {
         Look::Hover => vec![over.clone()],
         Look::Press => vec![Input { down: true, pressed: true, ..over.clone() }, Input { down: true, ..over }],
         Look::Focus => vec![Input { keys: vec![Key::Tab], ..rest.clone() }, rest.clone()],
-        Look::Clicked => vec![Input { pressed: true, released: true, ..over.clone() }, over],
+        Look::Clicked => vec![Input { down: true, pressed: true, ..over.clone() }, Input { released: true, ..over.clone() }, over],
         _ => vec![rest.clone()],
     };
     let mut out = vec![(0.0, rest)];
@@ -75,9 +75,14 @@ fn rows() -> Vec<Row> {
     vec![
         row("button", &LOOKS, Box::new(move |ui, r, f| ui.button(id, r, None, "按钮", f))),
         row("button", &LOOKS, Box::new(move |ui, r, f| ui.button(id, r, Some(Icon::Plus), "新建", f))),
-        row("icon_button", &LOOKS, Box::new(move |ui, r, f| ui.icon_button(id, r, Icon::Reset, f))),
-        row("icon_button", &LOOKS, Box::new(move |ui, r, f| ui.icon_button(id, r, Icon::Send, f))),
-        row("tab", &[Look::Rest, Look::Hover, Look::Press, Look::Focus], Box::new(move |ui, r, _| ui.tabs(id, r, &["笔记", "链接", "历史"], 0))),
+        row("ink_button", &LOOKS, Box::new(move |ui, r, f| ui.button_as(id, r, None, "开始", "ink_button", f))),
+        row("round_button", &LOOKS, Box::new(move |ui, r, f| ui.icon_button_as(id, r, Icon::Plus, "round_button", f))),
+        row("square_button", &LOOKS, Box::new(move |ui, r, f| ui.icon_button_as(id, r, Icon::Search, "square_button", f))),
+        row("icon_button", &LOOKS, Box::new(move |ui, r, f| ui.icon_button(id, r, Icon::Settings, f))),
+        row("chip", &LOOKS, Box::new(move |ui, r, f| ui.button_as(id, r, None, "读书", "chip", f))),
+        row("segmented", &[Look::Rest, Look::Hover, Look::Press, Look::Focus], Box::new(move |ui, r, _| ui.segmented(id, r, &["四象限", "本周"], 0))),
+        row("toggle", &LOOKS, Box::new(move |ui, r, f| ui.toggle(id, r, f.selected, f.disabled))),
+        row("check", &LOOKS, Box::new(move |ui, r, f| ui.check(id, r, f.selected, f.disabled))),
         row("button", &[Look::Rest, Look::Hover, Look::Clicked, Look::Disabled], Box::new(move |ui, r, f| ui.menu(id, r, &["最近", "最早", "标题"], Some(0), f.disabled))),
     ]
 }
@@ -89,18 +94,19 @@ fn main() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shots/ui");
     std::fs::create_dir_all(&dir).unwrap();
 
-    for (name, dpr) in [("gallery", 1.0_f32), ("gallery@2x", 2.0)] {
+    for (name, dpr) in [("gallery", 1.0_f32), ("gallery@1.5x", 1.5)] {
         let s = |v: f32| v * dpr;
         let sizes = |part: &str| theme.ui.parts[part].size.unwrap().map(|v| v * dpr);
-        let (margin, col_w, row_h) = (s(32.0), s(200.0), s(72.0));
+        let (margin, col_w, row_h) = (s(32.0), s(200.0), s(64.0));
         let rows = rows();
         let mut items: Vec<Prim> = Vec::new();
 
         for (ri, row) in rows.iter().enumerate() {
-            let [w, h] = match row.part {
-                "tab" => [s(210.0), sizes("tab")[1]],
-                "slider" => sizes("slider"),
-                p => sizes(p),
+            // 宽由调用方按内容给的部件（主题里宽写 0）：分段、片给一个示例宽。
+            let [w, h] = match (row.part, sizes(row.part)) {
+                ("segmented", [_, h]) => [s(150.0), h],
+                (_, [w, h]) if w == 0.0 => [s(64.0), h],
+                (_, size) => size,
             };
             // 菜单弹出时要往下伸，给它的触发器宽一点。
             let w = if ri == rows.len() - 1 { s(140.0) } else { w };
@@ -114,7 +120,7 @@ fn main() {
         }
 
         // 列表（滚动过一点）在下面一排。
-        let top = margin + rows.len() as f32 * row_h + s(150.0);
+        let top = margin + rows.len() as f32 * row_h + s(130.0);
         let list_size = sizes("list");
         let list_rect = [margin, top, margin + list_size[0], top + list_size[1]];
         let wheel_at = center(list_rect);

@@ -861,77 +861,196 @@ opacity = "$o_dim"
 
 # 自绘控件（kb-ui）。部件 = 一份节点同款样式字段：size 是默认大小，title 是文字，stroke.width 是线宽。
 # 状态写在 [ui.state.*]，只列要变的字段，盖在部件上。
-# 控件状态只在这里写一次（restyle-v3.md 1.7）。现在的部件都是平放的，所以 hover 先写成平放的样子（垫半层纸色）；
-# 凸起的部件悬停抬一档（elev = "card"）、按下贴回（elev = "press"）由 C 包按部件分 hover / hover_flat 时接上。
+# 控件状态只在这里写一次（restyle-v3.md 1.7）。通用状态按部件写的高度挑一份（Theme::ui_style）：
+# 部件写了 elev = "<名>" 且有 [ui.state.<状态>_<名>] 就用它，否则用 [ui.state.<状态>]。
+# 所以不带后缀的是平放的行、图标钮（只垫半层纸色）；_ctl 是凸起的小件（悬停抬一档、按下贴回、缩一点）；
+# _ink 是墨色实心钮（悬停不变、按下只剩棱）；_flat 是写了 elev = "flat" 的平放控件（分段的档、片、图标钮）的"当前"：拿起来成纸 + s-ctl。
+# 没写 elev 的旧部件只走不带后缀的那份，样子不变，等各屏的包换上高度。
 [ui.state.hover]
 fill   = "$hover"
 title  = { color = "$ink" }
-[ui.state.hover_flat]
-fill   = "$hover"
+[ui.state.hover_ctl]
+elev   = "card"
+title  = { color = "$ink" }
+[ui.state.hover_ink]
+# 按下：缩一点（底色还是悬停的那层，按着时一定悬停着）。
 [ui.state.press]
-fill   = "$hover"
 scale  = 0.97
+[ui.state.press_ctl]
+elev   = "press"
+lift   = -1
+scale  = 0.97
+[ui.state.press_ink]
+shadow  = "$sh_none"
+shadow2 = "$sh_none"
+lift    = -1
+scale   = 0.97
 [ui.state.selected]
-fill   = "$clear"
 stroke = { color = "$ink" }
 title  = { color = "$ink", weight = 500 }
-# 键盘焦点：2 px 墨 50% 的圈、离边 2（ring 由 C 包画；画上之前先留着原来的描边）。
+# 墨色钮"选中"不换字色（墨底墨字就没了）。
+[ui.state.selected_ink]
+[ui.state.selected_flat]
+fill   = "$face"
+elev   = "ctl"
+title  = { color = "$ink" }
+# 键盘焦点：离边 2、2 px 墨 50% 的一圈（paint.rs draw_box 画），只键盘焦点出（点鼠标就收起，ui.rs）。
 [ui.state.focus]
-stroke   = { color = "$ink", width = "$w_line" }
 ring     = { color = "$focus", width = "$w_ring" }
 ring_gap = "$s2"
 [ui.state.disabled]
 opacity = "$o_dim"
 
+# 胶囊钮：纸 + s-ctl，高 34。圆钮、方钮只有图标（icon_button_as 换部件），墨色实心钮是 button_as(.., "ink_button")。
 [ui.button]
-size    = [96, 32]
-radius  = "$r_ui"
-padding = "$s12"
-fill    = "$clear"
-stroke  = { color = "$hair", width = "$w_hair" }
-title   = { size = "$u_ctrl", weight = 500, color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+size    = [96, 34]
+radius  = "$r_pill"
+padding = "$s16"
+fill    = "$face"
+elev    = "ctl"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+scale   = 1
+opacity = 1
+[ui.ink_button]
+size    = [96, 34]
+radius  = "$r_pill"
+padding = "$s16"
+fill    = "$ink"
+elev    = "ink"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$face", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+scale   = 1
+opacity = 1
+[ui.round_button]
+size    = [34, 34]
+radius  = "$r_pill"
+padding = "$s8"
+fill    = "$face"
+elev    = "ctl"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+scale   = 1
+opacity = 1
+[ui.square_button]
+size    = [34, 34]
+radius  = "$r_ctl"
+padding = "$s8"
+fill    = "$face"
+elev    = "ctl"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 scale   = 1
 opacity = 1
 
+# 平放的图标钮（导航、工具条）：悬停垫半层纸色，当前的拿起来（selected_flat）。
 [ui.icon_button]
 size    = [28, 28]
-radius  = "$r_ui"
+radius  = "$r_ctl"
 padding = "$s8"
 fill    = "$clear"
-stroke  = { color = "$hair", width = 0 }
-title   = { size = "$u_ctrl", weight = 500, color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+elev    = "flat"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 scale   = 1
 opacity = 1
 
-# 界面图标：和卡片同一支笔（走 [pencil]），形状在 [doodle.*]；线宽取 stroke.width，大小取 size。
+# 片：平放的字，当前片拿起来（selected_flat）。宽由调用方按字给（button_as(.., "chip")）。
+[ui.chip]
+size    = [0, 28]
+radius  = "$r_pill"
+padding = "$s12"
+fill    = "$clear"
+elev    = "flat"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+scale   = 1
+opacity = 1
+
+# 分段：一条凹槽（托盘色 + well），padding 是槽边到档的距离；档平放，当前档拿起来（selected_flat）。
+[ui.segmented]
+size    = [0, 34]
+radius  = "$r_pill"
+padding = "$s2"
+fill    = "$tray"
+elev    = "well"
+stroke  = { color = "$clear", width = 0 }
+opacity = 1
+scale   = 1
+[ui.segmented_item]
+radius  = "$r_pill"
+padding = "$s12"
+fill    = "$clear"
+elev    = "flat"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+
+# 拨钮：凹槽（关 = 墨 16% 进纸色，开 = 墨），里面一颗凸起的纸头；头离槽边 = (槽高 - 头高) / 2。
+[ui.toggle]
+size    = [38, 22]
+radius  = "$r_pill"
+fill    = "mix($ink, $face, 0.84)"
+elev    = "well"
+stroke  = { color = "$clear", width = 0 }
+opacity = 1
+scale   = 1
+[ui.toggle_selected]
+fill    = "$ink"
+[ui.toggle_knob]
+size    = [16, 16]
+radius  = "$r_pill"
+fill    = "$face"
+elev    = "ctl"
+stroke  = { color = "$clear", width = 0 }
+opacity = 1
+scale   = 1
+
+# 勾选：淡墨细框的小方块，勾上变墨块、中间一个纸色的勾（title.color 是勾的颜色，[ui.check_mark] 是勾的大小和线宽）。
+[ui.check]
+size    = [20, 20]
+radius  = "$r_s"
+fill    = "$clear"
+stroke  = { color = "$ink3", width = "$w_line" }
+title   = { color = "$face", opacity = 1 }
+opacity = 1
+scale   = 1
+[ui.check_selected]
+fill    = "$ink"
+stroke  = { width = 0 }
+title   = { color = "$face" }
+[ui.check_mark]
+size    = [12, 12]
+stroke  = { color = "$face", width = "$w_ico_tick" }
+
 [ui.icon]
 size   = [18, 18]
 stroke = { color = "$ink", width = "$w_ico" }
 
+# 菜单 / 小纸条：纸 + s-float，圆角 m；行平放，悬停垫内嵌色；当前行字重一档、右边一个勾。
 [ui.menu]
-size    = [180, 0]
-radius  = "$r_ui"
-padding = "$s4"
+size    = [196, 0]
+radius  = "$r_m"
+padding = "$s6"
 fill    = "$face"
-stroke  = { color = "$hair", width = "$w_hair" }
-shadow = "$sh_float"
+elev    = "float"
+stroke  = { color = "$clear", width = 0 }
 opacity = 1
 scale   = 1
 [ui.menu_item]
-size    = [0, 30]
-radius  = "$r_ui"
+size    = [0, 32]
+radius  = "$r_s"
 padding = "$s12"
 fill    = "$clear"
 stroke  = { color = "$clear", width = 0 }
-title   = { size = "$u_ctrl", weight = 400, color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
 scale   = 1
-
+[ui.menu_item_hover]
+fill  = "$inset"
 [ui.menu_item_selected]
-fill  = "$clear"
-lead  = { color = "$ink", width = "$w_line" }
-title = { color = "$ink", weight = 500 }
-stroke = { color = "$clear" }
+title = { weight = "$w_medium" }
 
 [ui.list]
 size    = [240, 200]
@@ -998,27 +1117,6 @@ size    = [0, 22]
 padding = "$s8"
 fill    = "$desk"
 title   = { size = "$u_meta", weight = 400, color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
-opacity = 1
-scale   = 1
-
-[ui.tab]
-size    = [0, 32]
-radius  = "$r_ui"
-padding = "$s12"
-fill    = "$clear"
-stroke  = { color = "$clear", width = 0 }
-title   = { size = "$u_ctrl", weight = 500, color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
-opacity = 1
-scale   = 1
-[ui.tab_selected]
-title = { color = "$ink" }
-fill  = "$clear"
-stroke = { color = "$clear" }
-# 选中标签下面的那条线：size[1] 是粗细。
-[ui.tab_mark]
-size    = [0, 2]
-radius  = "$r_paper"
-fill    = "$ink"
 opacity = 1
 scale   = 1
 

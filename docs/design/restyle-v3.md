@@ -142,6 +142,13 @@ event = { into = "$face", t = 0.07 }      # 周历事件块的底
 - `font_ui` 是 `'PB Kai', 'Microsoft YaHei UI', sans-serif`：PB Kai 由 V3 裁出（`scripts/subset-font.py`，Regular 400 + Medium 500），pb-hand 已删。字体设置（kb-app `themes.rs`）顺着 `$` 引用取字体列表。
 - `[ui.state.hover]` 先写成平放的样子（垫 `$hover`）：现在的部件都是平放的，直接写 `elev = "card"` 会给每个悬停的行底下加影。凸起部件的 hover / press 用哪一档由 C 包分部件接上；`ring` 已写进 `[ui.state.focus]`，画它也是 C。
 
+### 1.10 C 落地（2026-11-26）
+
+- **状态按部件的高度挑一份**（kb-theme `Theme::ui_style`）：部件写了 `elev = "<名>"`、又有 `[ui.state.<状态>_<名>]` 就用它，否则用 `[ui.state.<状态>]`。和 1.7 的名字反过来：不带后缀的是平放的（`hover` 垫 `$hover`、`press` 只缩 0.97、`selected` 字墨 500），凸起的小件是 `hover_ctl`（`elev = "card"`）/ `press_ctl`（`elev = "press"`、下沉 1、缩 0.97），墨色钮是 `hover_ink`（空）/ `press_ink`（去掉两层影，只剩棱），写了 `elev = "flat"` 的平放控件的当前是 `selected_flat`（纸 + `elev = "ctl"`）。这样没写 elev 的旧部件（聊天栏、侧栏、调色盘……）样子一点不变，等各屏的包给它们写上高度；`hover_flat` 删了。按着时的过渡取 `[motion] press`。
+- **部件**：`[ui.button]` 胶囊钮（34 高，纸 + ctl）、`[ui.ink_button]`、`[ui.round_button]`、`[ui.square_button]`（`icon_button_as` / `button_as` 换部件，没加新函数）、`[ui.icon_button]` 平放（`elev = "flat"`，当前凸起）、`[ui.chip]` 片（`button_as(.., "chip")`，chip.rs 是调色盘的块，没动）、`[ui.segmented]` + `[ui.segmented_item]`（`tabs.rs` 改名 `segmented.rs`，`Ui::tabs` → `Ui::segmented`，下划线和 `[ui.tab*]` 删了）、`[ui.toggle]` `[ui.toggle_selected]` `[ui.toggle_knob]`（新 `toggle.rs`：槽只认焦点和开关，悬停、按下落在头上）、`[ui.check]` `[ui.check_selected]` `[ui.check_mark]`（新 `check.rs`）、`[ui.menu]`（纸 + float、圆角 m）+ `[ui.menu_item_hover]` 垫 `$inset`，当前行字重 500、右边一个勾（不再用左竖线）。
+- **焦点圈**：`draw_box` 最后画，离面 `ring_gap`、圆角跟着长；`[ui.state.focus]` 里原来顶替的描边删了。圆角在 `draw_box` 里最多到短边一半（`r_pill` 读作胶囊）。
+- 菜单触发器仍是 `button` 部件（凸起胶囊）。
+
 ## 2. 渲染要补的能力
 
 性能门槛不变：一万张卡的白板，`scripts/perf-gate.ps1` 在 1280 和 1920 两种窗口都要 P99 ≤ 8 ms、最大 ≤ 16 ms。**不用任何模糊滤镜**（毛玻璃、背景模糊都不做）。
@@ -230,7 +237,7 @@ CSS 的 `inset 0 1px 0 #FFF, inset 0 -1px 0 墨12%` 在面里面画一道顶亮�
 | V1 `vtokens` | 1.1–1.8 全部：新类型、`oklch()` / `mix()`、`region`、`[elev.*]`、`[type]`、`[ease]`、`[palette*]` 和别名、`[tokens]` 重写；`Ease::Bezier`；`check-theme.ps1` 新规矩（偶数格、只引成对高度、字重两档、区域色只从 `[palette]` 来）、删红色相关规矩；三份风格文件跟着改名 | kb-theme `color.rs` `style.rs` `theme.rs` `load.rs` 新 `region` `type_rule`；kb-motion `ease.rs`；`assets/theme/default.toml`、`styles/*.toml`；`scripts/check-theme.ps1` | `[tokens]` `[palette*]` `[region]` `[elev.*]` `[type]` `[ease]` `[motion]` `[ui.state.*]` | 第一个，单独 | Opus |
 | V2 `vdraw`（已做，见 2.9） | 第 2 节：`sheet.rs` 新层次、棱、凹槽、满版照片的裁法、`draw::Text.tracking` + kb-render 字距、量字并成一个入口（含 R6 三处）、`Prim::Line` 圆头、图标线宽按屏上像素、`Prim::Layer`；perf-gate | kb-scene `sheet.rs` `draw.rs` `painter.rs` `measure.rs` `doodle.rs`；kb-render `encode.rs` `text.rs`；kb-ui `paint.rs` `measure.rs` `icon.rs`；kb-app `measure.rs` | `[node.card]` `[node.label]` `[ui.icon]` | V1 后 | Opus |
 | V3 `vfont` | 第 3 节：裁 PB Kai 两份、`fonts.rs`、删 pb-hand、`subset-font.py` 字表、许可证说明、量数字宽 | `assets/fonts/*`、kb-render `fonts.rs`、`scripts/subset-font.py` | 不改（字体 token 由 V1 写成 PB Kai） | 和 V2 并行 | Sonnet |
-| C `vctl` | 控件：胶囊钮、圆钮、方钮、墨色实心钮、分段（槽 + 凸起当前档）、片、拨钮、勾选、菜单 / 小纸条（行悬停垫 `inset`）、焦点圈；状态只在 `[ui.state.*]` 写一次 | kb-ui `widgets/{button,icon_button,chip,menu,tabs}.rs`，新 `widgets/{segmented,toggle,check}.rs`（`tabs.rs` 若就是分段则改名不新建），`paint.rs`（焦点圈） | `[ui.button*]` `[ui.icon_button*]` `[ui.menu*]` `[ui.tab*]` 新 `[ui.segmented*]` `[ui.toggle*]` `[ui.check*]` `[ui.chip*]` | V2 后 | Opus |
+| C `vctl`（已做，见 1.10） | 控件：胶囊钮、圆钮、方钮、墨色实心钮、分段（槽 + 凸起当前档）、片、拨钮、勾选、菜单 / 小纸条（行悬停垫 `inset`）、焦点圈；状态只在 `[ui.state.*]` 写一次 | kb-ui `widgets/{button,icon_button,chip,menu,tabs}.rs`，新 `widgets/{segmented,toggle,check}.rs`（`tabs.rs` 若就是分段则改名不新建），`paint.rs`（焦点圈） | `[ui.button*]` `[ui.icon_button*]` `[ui.menu*]` `[ui.tab*]` 新 `[ui.segmented*]` `[ui.toggle*]` `[ui.check*]` `[ui.chip*]` | V2 后 | Opus |
 
 ### 4.2 白板（里子为主）
 

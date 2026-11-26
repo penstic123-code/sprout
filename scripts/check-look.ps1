@@ -51,9 +51,9 @@ function Hit($file, $pair, $rule) {
 
 # 每条规则：Id、级别、Test(pair) → $true 表示违例。"查什么 / 防什么"写在每条上面。
 $rules = @(
-    # V1 红（查：文字样式表 title/body/tag/label/entry/more 的 size 和 note_size 不是 "$t_*"（白板段）/"$u_*"（[ui.*] 段）；防：散数字号让一张卡里出现第四种字号）
+    # V1 红（查：文字样式表 title/body/tag/label/entry/more 的 size 和 note_size 不是 "$t_*"（白板段）/"$t_*" 或旧的 "$u_*"（[ui.*] 段，j 的控件字阶是 $t_btn 等，restyle-v3.md 1.4）；防：散数字号让一张卡里出现第四种字号）
     @{ Id = 'V1'; Level = '红'; Test = { param($p)
-        $ui = $p.Section -like 'ui*'; $want = if ($ui) { '$u_\w+' } else { '$t_\w+' }
+        $ui = $p.Section -like 'ui*'; $want = if ($ui) { '$[tu]_\w+' } else { '$t_\w+' }
         $isStyle = ($p.Key -eq 'size' -and (($textStyles -contains $p.Parent) -or ($textStyles | Where-Object { $p.Section -like "*.$_" }))) -or $p.Key -eq 'note_size'
         $isStyle -and $p.Value -notmatch "^`"\$want`"$" } }
     # V2 红（查：padding/gap/pad/rule_gap 的值（数组里每项同样）不是间距令牌 "$s<n>" 或 0；防：同类处的空白差 1–2 像素，对不齐）

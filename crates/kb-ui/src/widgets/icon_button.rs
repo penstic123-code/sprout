@@ -1,4 +1,5 @@
-//! 图标按钮：只有图标的方按钮。外观默认取部件 icon_button，也可以换成别的部件（例如聊天的发送按钮）。
+//! 图标按钮：只有图标。外观默认取部件 icon_button（平放的导航、工具钮），也可以换成别的部件：
+//! round_button 圆钮、square_button 方钮（凸起的纸 + s-ctl）、聊天的发送按钮……
 
 use kb_scene::draw::Rect;
 
