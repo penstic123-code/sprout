@@ -39,7 +39,7 @@
 
 **设置**（`[organize.hidden]`，数是起点，拿实验室副本量过再定）：`enabled = true`、`concepts = 3`（每张最多几条）、`concept_min = 0.75`、`body_max = 0.55`、`per_card = 2`、`reason_chars = 40`、`body_chars = 800`（写概念时每张卡最多送多少字）。不设每天总数上限：出发卡只有当天改过的，自然有限，满了还有 `suggest_cap` 兜着。
 
-**样子是主题皮肤**：`parallels` 就是一种语义关系类型，线走 `[edge.parallels]`。现在 `[edge.status.suggested]` 会把所有建议线换成同一种虚线，所以状态皮肤改成先找 `[edge.status.suggested.<类型>]`、没有再用 `[edge.status.suggested]`（kb-theme `styled` 一处，任何类型都能有自己的建议样），默认主题给 `parallels` 配一种不同的虚线（比如点线）。鼠标移到建议线上出的那块小底（`edge_bar.rs`）在确认、拒绝旁边显示 `evidence` 这一句。确认后它就是一条普通的 confirmed `parallels` 线。
+**样子和普通建议一样**（主人 2026-11-26：不区分）：`parallels` 是一种语义关系类型，建议时走现有的 `[edge.status.suggested]` 虚线，不另加皮肤、不改 `styled`。鼠标移到建议线上出的那块小底（`edge_bar.rs`）在确认、拒绝旁边显示 `evidence` 这一句（普通建议有证据时同样显示）。确认后它就是一条普通的 confirmed `parallels` 线。
 
 **卡改了、删了**：改了 → hash 变了，表里旧概念当天还在但不再当出发卡；下次整理重写它的概念，再从它出发找一遍。被别的卡当候选时用的是旧概念，到当晚重写为止，可以接受（只是建议，人还要确认）。删了 → 不出现在快照里就不参与；行在下次整理时删。已确认的 `parallels` 线和别的关系一样随卡走。
 
@@ -51,4 +51,4 @@
 1. **SIMP 找近邻逐段查**：kb-retrieval `nearest.rs`（新函数）、`hybrid.rs`（`similar` 改用它）。先做，独立。
 2. **HC1 概念表和写概念**（要 SIMP 之后、和 T6 同改整理开头那一步，二者谁先谁后都行，后做的并进同一个请求）：kb-store `concept.rs`、`schema.rs`（表、版本键）、kb-domain 存储接口加读写概念；kb-ai 新文件 `organize_concepts.rs` + 提示词、`organize.rs` 接一行；设置 `[organize.hidden]`；data.md 加一行。
 3. **HC2 找卡对和提议**（HC1 后）：kb-domain `Retriever::hidden_pairs`；kb-retrieval 新文件 `concepts.rs`（概念索引、找卡对，用 SIMP 的函数）；kb-ai 新文件 `organize_hidden.rs`（判断请求、`suggest`）+ 提示词，`organize.rs` 接一行；测试只加一条：同一批数据整理两次，第二次不再提同样的卡对、被拒绝的不再出现。
-4. **HC3 样子**（可和 HC2 并行）：kb-theme `styled` 按类型找建议皮肤、默认主题 `[edge.parallels]` 和 `[edge.status.suggested.parallels]`、kb-app `edge_bar.rs` 显示理由；visual.md「关系状态」改一句。
+4. **HC3 理由显示**（小，可和 HC2 并行）：kb-app `edge_bar.rs` 在建议线小底里显示 `evidence`；不加新皮肤。
