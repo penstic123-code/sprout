@@ -2,7 +2,9 @@
 //! 交给视图的 `table` 画法（view/table.rs），外框和样式也取视图 `table` 的那一份，所以主题里没有 `[component.sheet]`。
 //! 自己只多两样：格子的落点（点它就打字）和右上、左下两颗"＋"（加列、加行）。
 
-use kb_domain::{sheet as data, view::Show};
+use std::sync::Arc;
+
+use kb_domain::{sheet as data, view::{Feed, Show}};
 use kb_theme::Theme;
 
 use crate::{
@@ -14,7 +16,17 @@ use crate::{
     measure,
 };
 
-pub struct SheetCard;
+/// 解析好的表格：数据和由它转成的行（解析时转一次，每帧只画）。
+struct SheetCard {
+    sheet: data::Sheet,
+    feed: Feed,
+}
+
+pub fn parse(d: &str) -> Option<Arc<dyn Component>> {
+    let sheet: data::Sheet = serde_json::from_str(d).ok()?;
+    let feed = sheet.feed();
+    Some(Arc::new(SheetCard { sheet, feed }))
+}
 
 /// 表格右边留给"加列"的一列、下面接着最后一行的"加行"：都是一行高（`band`）见方。
 fn grid(body: Rect, pitch: f32) -> Rect {
@@ -22,17 +34,12 @@ fn grid(body: Rect, pitch: f32) -> Rect {
 }
 
 impl Component for SheetCard {
-    fn kind(&self) -> &'static str {
-        data::KIND
-    }
-
-    fn size(&self, _data: &str, theme: &Theme) -> [f32; 2] {
+    fn size(&self, theme: &Theme) -> [f32; 2] {
         view::style(theme, Show::Table).size
     }
 
-    fn build(&self, d: &str, cx: &BuildCx, out: &mut Vec<Prim>) {
-        // 数据坏了就不画：命令层写进去的总是合法的，坏数据只可能来自手改的库。
-        let Ok(s) = serde_json::from_str::<data::Sheet>(d) else { return };
+    fn paint(&self, cx: &BuildCx, out: &mut Vec<Prim>, hits: &mut Vec<(Rect, Hit)>) {
+        let (s, feed) = (&self.sheet, &self.feed);
         let st = view::style(cx.theme, Show::Table);
         let (r, k) = (cx.rect, cx.k);
         let mut p = view::painter(out, cx, &st);
@@ -41,40 +48,16 @@ impl Component for SheetCard {
             return;
         }
         let (b, pitch) = (view::body(r, &st, k), st.band * k);
-        let feed = s.feed();
         let g = grid(b, pitch);
-        table::paint(&feed, g, &st, &mut p);
-        for (at, _) in plus(&feed, g, b, k, &st) {
-            let w = measure::width("+", st.tag.size, st.tag.tracking) * k;
+        let l = table::paint(feed, g, &st, &mut p);
+        hits.extend(l.cells().map(|(rect, i, j)| (rect, Hit::Cell(cx.id, s.rows[i].key.clone(), s.cols[j].key.clone()))));
+        // 两颗"＋"：加列在列头那行的最右，加行在最后一行下面、放得下才有。
+        let y = l.cells().map(|c| c.0[3]).fold(g[1] + pitch, f32::max);
+        let plus = std::iter::once(([b[2] - pitch, b[1]], true)).chain((y + pitch <= b[3]).then_some(([b[0], y], false)));
+        let w = measure::width("+", st.tag.size, st.tag.tracking) * k;
+        for (at, col) in plus {
             p.text("+", &st.tag, at[0] + (pitch - w) / 2.0, at[1] + (pitch - st.tag.line(k)) / 2.0, pitch, Align::Start, 1.0);
+            hits.push(([at[0], at[1], at[0] + pitch, at[1] + pitch], Hit::Add(cx.id, col)));
         }
     }
-
-    fn hits(&self, d: &str, cx: &BuildCx) -> Vec<(Rect, Hit)> {
-        let Ok(s) = serde_json::from_str::<data::Sheet>(d) else { return Vec::new() };
-        let st = view::style(cx.theme, Show::Table);
-        if !view::readable(&st, cx) {
-            return Vec::new();
-        }
-        let (b, pitch) = (view::body(cx.rect, &st, cx.k), st.band * cx.k);
-        let feed = s.feed();
-        let g = grid(b, pitch);
-        let mut out: Vec<(Rect, Hit)> = table::cells(&feed, g, &st, cx.k)
-            .into_iter()
-            .map(|(rect, i, j)| (rect, Hit::Cell(cx.id, s.rows[i].key.clone(), s.cols[j].key.clone())))
-            .collect();
-        out.extend(plus(&feed, g, b, cx.k, &st).into_iter().map(|(at, col)| ([at[0], at[1], at[0] + pitch, at[1] + pitch], if col { Hit::AddCol(cx.id) } else { Hit::AddRow(cx.id) })));
-        out
-    }
-}
-
-/// 两颗"＋"的左上角（是不是加列）：加列在列头那行的最右，加行在最后一行下面、放得下才有。
-fn plus(feed: &kb_domain::view::Feed, g: Rect, b: Rect, k: f32, st: &kb_theme::NodeStyle) -> Vec<([f32; 2], bool)> {
-    let pitch = st.band * k;
-    let y = table::cells(feed, g, st, k).iter().map(|c| c.0[3]).fold(g[1] + pitch, f32::max);
-    let mut out = vec![([b[2] - pitch, b[1]], true)];
-    if y + pitch <= b[3] {
-        out.push(([b[0], y], false));
-    }
-    out
 }

@@ -2,31 +2,30 @@
 //! 没有分母就不画条（未知进度不猜百分比），只写状态。样子全部来自主题 [component.progress] 和 [component.progress_<状态>]。
 //! 白板上的组件和聊天里的进度卡都走这里，只是尺寸单位不同。
 
+use std::sync::Arc;
+
 use kb_domain::progress::{self, Progress};
 use kb_theme::Theme;
 
 use crate::{
-    components::{BuildCx, Component},
-    draw::{Align, Prim, centre},
+    components::{BuildCx, Component, Hit},
+    draw::{Align, Prim, Rect, centre},
     measure,
     painter::Painter,
     path,
 };
 
-pub struct ProgressCard;
+pub fn parse(data: &str) -> Option<Arc<dyn Component>> {
+    Some(Arc::new(serde_json::from_str::<Progress>(data).ok()?))
+}
 
-impl Component for ProgressCard {
-    fn kind(&self) -> &'static str {
-        progress::KIND
-    }
-
-    fn size(&self, _data: &str, theme: &Theme) -> [f32; 2] {
+impl Component for Progress {
+    fn size(&self, theme: &Theme) -> [f32; 2] {
         theme.component_style(progress::KIND, "").size
     }
 
-    fn build(&self, data: &str, cx: &BuildCx, out: &mut Vec<Prim>) {
-        // 数据坏了就不画：命令层写进去的总是合法的，坏数据只可能来自手改的库。
-        let Ok(p) = serde_json::from_str::<Progress>(data) else { return };
+    fn paint(&self, cx: &BuildCx, out: &mut Vec<Prim>, _hits: &mut Vec<(Rect, Hit)>) {
+        let p = self;
         let st = cx.theme.component_style(progress::KIND, p.state.key());
         let (r, k) = (cx.rect, cx.k);
         let center = centre(r);

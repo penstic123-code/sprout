@@ -47,7 +47,7 @@ impl Drawing for Gallery {
         Show::Gallery
     }
 
-    fn build(&self, vx: &Vx, p: &mut Painter) {
+    fn paint(&self, vx: &Vx, p: &mut Painter, hits: &mut Vec<(Rect, Hit)>) {
         let k = p.k;
         let ts = vx.cx.theme.component_style(kb_domain::view::KIND, "tile");
         let l = lay(vx, &ts);
@@ -56,6 +56,7 @@ impl Drawing for Gallery {
         let chip = vx.cx.theme.component_style(kb_domain::view::KIND, "chip");
         let (title_h, tag_h) = (ts.title.size * ts.title.line_height * k, ts.tag.size * ts.tag.line_height * k);
         for &(row, r) in &l.tiles {
+            vx.card(hits, r, row.id);
             p.opacity = if vx.feed.lit(row) { base } else { base * dim };
             sheet::paint(p, r, &ts, ts.fill);
             let mut y = r[1] + pad;
@@ -92,10 +93,5 @@ impl Drawing for Gallery {
         if let Some((r, n)) = l.more {
             p.text(&parts::more(n), &vx.st.tag, r[0] + pad, r[1] + pad, r[2] - r[0], Align::Start, 1.0);
         }
-    }
-
-    fn hits(&self, vx: &Vx) -> Vec<(Rect, Hit)> {
-        let ts = vx.cx.theme.component_style(kb_domain::view::KIND, "tile");
-        lay(vx, &ts).tiles.into_iter().map(|(r, rect)| (rect, Hit::Card(r.id))).collect()
     }
 }

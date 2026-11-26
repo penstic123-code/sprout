@@ -9,7 +9,7 @@
 //! 和白板走同一个渲染器，结果一样，少一次拷贝。
 //!
 //! 组件卡（ComponentRef）同一套做法：按（组件、版本）取，不是最新版就让命令线程取 `read_component`；
-//! 画法是 kb-scene 的组件注册表，和白板上的组件同一段代码。
+//! 画法是 kb-scene 的组件注册表，和白板上的组件同一段代码，也在后台画、按同一把钥匙缓存（解析和关系白板的布局都不落在界面线程上）。
 
 use std::{collections::{HashMap, HashSet}, sync::Arc};
 
@@ -21,6 +21,7 @@ use serde_json::Value;
 
 use crate::background::Latest;
 
+/// （区域或组件、版本、主题版本、尺寸）。
 type Key = (Id, u64, u64, [u32; 2]);
 
 #[derive(Default)]
@@ -32,7 +33,7 @@ pub struct Previews {
     asked: HashSet<(Id, u64)>,
     wanted: Vec<(Id, u64)>,
     /// 组件卡：取回来的历史版本（那时还没有这个组件就是 None）、已经发出的、这一帧新想要的。
-    cards: HashMap<(Id, u64), Option<Component>>,
+    cards: HashMap<(Id, u64), Option<Arc<Component>>>,
     cards_asked: HashSet<(Id, u64)>,
     cards_wanted: Vec<(Id, u64)>,
     /// 后台在画的那张（一次一张）和画好的结果。
@@ -60,6 +61,32 @@ impl Previews {
         };
         let snap = past.unwrap_or_else(|| live.clone());
         let key = (region, snap.rev, theme.version, size.map(|v| v as u32));
+        let space = self.space.unwrap_or_else(crate::vault::default_space);
+        self.cached(key, theme, || move |theme: &Theme| draw(&snap, theme, space, region, size, margin, bottom, dpr))
+    }
+
+    /// 组件卡的画面（原点在左上角）。rev 是嵌入时的版本；已是最新版就用界面手里的快照，否则等命令线程取回来。
+    pub fn card(&mut self, live: &Snapshot, theme: &Theme, id: Id, rev: u64, size: [f32; 2], dpr: f32) -> Option<Arc<Vec<Prim>>> {
+        let past;
+        let (comp, at) = if rev >= live.rev {
+            (live.components.get(&id)?, live.rev)
+        } else if let Some(c) = self.cards.get(&(id, rev)) {
+            past = c.clone()?;
+            (&*past, rev)
+        } else {
+            if self.cards_asked.insert((id, rev)) {
+                self.cards_wanted.push((id, rev));
+            }
+            return None;
+        };
+        self.cached((id, at, theme.version, size.map(|v| v as u32)), theme, || {
+            let comp = comp.clone();
+            move |theme: &Theme| draw_card(&comp, theme, size, dpr)
+        })
+    }
+
+    /// 缓存里有就用；没有就交给后台画（一次一张，`job` 只在真要画时才做出画法），画好之前先给同一个东西、同一尺寸上一次的画面。
+    fn cached<F: FnOnce(&Theme) -> Vec<Prim> + Send + 'static>(&mut self, key: Key, theme: &Theme, job: impl FnOnce() -> F) -> Option<Arc<Vec<Prim>>> {
         if let Some((art, used)) = self.cache.get_mut(&key) {
             *used = true;
             return Some(art.clone());
@@ -70,32 +97,12 @@ impl Previews {
                 _ => self.theme.insert(Arc::new(theme.clone())).clone(),
             };
             self.drawing = Some(key);
-            let space = self.space.unwrap_or_else(crate::vault::default_space);
-            self.work.submit(move || (key, Arc::new(draw(&snap, &theme, space, region, size, margin, bottom, dpr))));
+            let paint = job();
+            self.work.submit(move || (key, Arc::new(paint(&theme))));
         }
-        // 画好之前：同一区域、同一尺寸上一次的画面。
-        let (_, (art, used)) = self.cache.iter_mut().find(|(k, _)| k.0 == region && k.3 == key.3)?;
+        let (_, (art, used)) = self.cache.iter_mut().find(|(k, _)| k.0 == key.0 && k.3 == key.3)?;
         *used = true;
         Some(art.clone())
-    }
-
-    /// 组件卡的画面（原点在左上角）。rev 是嵌入时的版本；已是最新版就用界面手里的快照，否则等命令线程取回来。
-    /// 卡本来就小，每帧重画，不缓存图元。
-    pub fn card(&mut self, live: &Snapshot, theme: &Theme, id: Id, rev: u64, size: [f32; 2], dpr: f32) -> Option<Arc<Vec<Prim>>> {
-        let comp = if rev >= live.rev {
-            live.components.get(&id)
-        } else if let Some(c) = self.cards.get(&(id, rev)) {
-            c.as_ref()
-        } else {
-            if self.cards_asked.insert((id, rev)) {
-                self.cards_wanted.push((id, rev));
-            }
-            return None;
-        }?;
-        let kind = components::find(&comp.kind)?;
-        let mut out = Vec::new();
-        kind.build(&comp.data, &BuildCx { theme, rect: [0.0, 0.0, size[0], size[1]], k: dpr, dpr, seed: id.seed(), id, feed: None, lift: None, grip: false, leave: &[] }, &mut out);
-        Some(Arc::new(out))
     }
 
     pub fn take_wanted_cards(&mut self) -> Vec<(Id, u64)> {
@@ -103,7 +110,7 @@ impl Previews {
     }
 
     pub fn loaded_card(&mut self, id: Id, rev: u64, comp: Option<Component>) {
-        self.cards.insert((id, rev), comp);
+        self.cards.insert((id, rev), comp.map(Arc::new));
     }
 
     /// 这一帧新想要的历史版本（取走；窗口把它们发给命令线程）。
@@ -185,6 +192,16 @@ pub fn fit(snap: &Snapshot, theme: &Theme, geometry: Geometry, region: Id, size:
     // 下边让出角标的位置：内容整体往上挪一半。
     v.pan[1] -= bottom / 2.0;
     v
+}
+
+/// 一张组件卡：解析、画（聊天里不点，落点不要）。
+fn draw_card(comp: &Component, theme: &Theme, size: [f32; 2], dpr: f32) -> Vec<Prim> {
+    let mut out = Vec::new();
+    if let Some(c) = components::parse(&comp.kind, &comp.data) {
+        let cx = BuildCx { theme, rect: [0.0, 0.0, size[0], size[1]], k: dpr, dpr, seed: comp.id.seed(), id: comp.id, feed: None, lift: None, grip: false, leave: &[] };
+        c.paint(&cx, &mut out, &mut Vec::new());
+    }
+    out
 }
 
 fn draw(snap: &Arc<Snapshot>, theme: &Theme, space: kb_scene::space::Config, region: Id, size: [f32; 2], margin: f32, bottom: f32, dpr: f64) -> Vec<Prim> {

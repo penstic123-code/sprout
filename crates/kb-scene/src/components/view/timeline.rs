@@ -94,11 +94,14 @@ impl Drawing for Timeline {
         Show::Timeline
     }
 
-    fn build(&self, vx: &Vx, p: &mut Painter) {
+    fn paint(&self, vx: &Vx, p: &mut Painter, hits: &mut Vec<(Rect, Hit)>) {
         let Some(c) = vx.feed.clock.as_ref() else { return };
         let (st, k, theme) = (vx.st, p.k, vx.cx.theme);
         let (w, g) = (&theme.week, Grid::of(vx, c));
-        nav::build(vx, c, p);
+        // 每一天的整列收卡（拖进来 = due 写成那一天），条压在上面。
+        let due = vx.feed.field("due");
+        hits.extend(c.days.iter().enumerate().map(|(i, d)| ([g.x(i as f32), g.area[1], g.x(i as f32 + 1.0), g.area[3]], Hit::Drop(vec![(due.to_string(), d.date.clone())]))));
+        nav::paint(vx, c, p, hits);
         let today = c.days.iter().position(|d| d.date == c.now[..10]);
         if let Some(i) = today {
             card::pill(p, [g.x(i as f32), vx.body[1], g.x(i as f32 + 1.0), vx.body[3]], w.col_radius * k, st.fill2);
@@ -124,6 +127,9 @@ impl Drawing for Timeline {
             let y = lane(&g, w, k, it.lane);
             [it.x[0], y[0], it.x[1], y[1]]
         };
+        for it in its.iter().filter(|i| i.lane < shown) {
+            vx.card(hits, rect(it), it.row.id);
+        }
         let held = vx.cx.lift.and_then(|(id, by)| its.iter().find(|i| i.row.id == id).map(|i| (i, by)));
         for it in its.iter().filter(|i| i.lane < shown && held.is_none_or(|(h, _)| h.row.id != i.row.id)) {
             p.opacity = if vx.feed.lit(it.row) { base } else { base * dim };
@@ -144,21 +150,5 @@ impl Drawing for Timeline {
             let r = rect(it);
             card::line(p, looks.get(card::chip_tint(it.row), true), it.row, [r[0] + by[0], r[1] + by[1], r[2] + by[0], r[3] + by[1]], true);
         }
-    }
-
-    fn hits(&self, vx: &Vx) -> Vec<(Rect, Hit)> {
-        let Some(c) = vx.feed.clock.as_ref() else { return Vec::new() };
-        let (k, w, g) = (vx.cx.k, &vx.cx.theme.week, Grid::of(vx, c));
-        let due = vx.feed.field("due");
-        // 每一天的整列收卡（拖进来 = due 写成那一天），条压在上面。
-        let mut out: Vec<(Rect, Hit)> = c.days.iter().enumerate().map(|(i, d)| ([g.x(i as f32), g.area[1], g.x(i as f32 + 1.0), g.area[3]], Hit::Drop(vec![(due.to_string(), d.date.clone())]))).collect();
-        let its = items(vx, c, &g);
-        let (shown, _) = fit(vx, &g, &its);
-        out.extend(its.iter().filter(|i| i.lane < shown).map(|it| {
-            let y = lane(&g, w, k, it.lane);
-            ([it.x[0], y[0], it.x[1], y[1]], Hit::Card(it.row.id))
-        }));
-        out.extend(nav::hits(vx));
-        out
     }
 }

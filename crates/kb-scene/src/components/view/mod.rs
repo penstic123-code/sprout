@@ -1,7 +1,10 @@
 //! 视图组件（design/views.md）：一条查询 × 一种画法。这里是骨架：一张纸、标题一行、按 `show` 分派给画法。
+//! 数据解析一次（`parse`），每帧按画法画一遍、同时报点按处（`Drawing::paint`）。
 //! 行由 kb-app 在后台出好（`BuildCx::feed`），这里只取、只画看得见的；还没出好时只有纸和标题。
 //! 一种画法一个文件，加一种 = 新文件 + `DRAWINGS` 加一行（同组件注册表）。样子来自主题 `[component.view]`，
 //! `[component.view_<画法>]` 盖在上面（默认大小、一行多高）。白板和以后的页面都走这里，只是 k 不同。
+
+use std::sync::Arc;
 
 use kb_domain::{view::{self, Feed, Show, Span, View}, Id};
 use kb_theme::{NodeStyle, Theme};
@@ -33,7 +36,9 @@ mod tree;
 
 pub use calendar::Slots;
 
-pub struct ViewCard;
+pub fn parse(data: &str) -> Option<Arc<dyn Component>> {
+    Some(Arc::new(serde_json::from_str::<View>(data).ok()?))
+}
 
 /// 画法拿到的：视图、行、纸里标题下面那块（屏幕像素）、样式。
 pub struct Vx<'a> {
@@ -44,11 +49,21 @@ pub struct Vx<'a> {
     pub cx: &'a BuildCx<'a>,
 }
 
-/// 一种画法：按自己的版面画行，报点得到、放得下的地方。两者用同一份版面函数，画的和点的一致。
+impl Vx<'_> {
+    /// 报一张卡（点它聚焦）。能挂子卡的（目标树里每个节点、别的画法里长期和中期目标的卡，design/views.md「目标层级」）
+    /// 先垫一处 `Parent`：拖卡松在上面 = 挂到它下面，点它照旧是聚焦。
+    pub fn card(&self, hits: &mut Vec<(Rect, Hit)>, r: Rect, id: Id) {
+        if self.view.show == Show::Tree || self.feed.rows.iter().any(|row| row.id == id && row.level.as_ref().is_some_and(|l| l.horizon.owns())) {
+            hits.push((r, Hit::Parent(id)));
+        }
+        hits.push((r, Hit::Card(id)));
+    }
+}
+
+/// 一种画法：按自己的版面画行，同时报点得到、放得下的地方（卡用 `Vx::card` 报）。只有一份版面，画的就是点的。
 pub trait Drawing: Sync {
     fn show(&self) -> Show;
-    fn build(&self, vx: &Vx, p: &mut Painter);
-    fn hits(&self, vx: &Vx) -> Vec<(Rect, Hit)>;
+    fn paint(&self, vx: &Vx, p: &mut Painter, hits: &mut Vec<(Rect, Hit)>);
     /// 同一种 `show` 有几种跨度（日历的周 / 日 / 月）时各占一行，写它管哪一种；不分跨度的是 None。
     fn span(&self) -> Option<Span> {
         None
@@ -100,56 +115,31 @@ pub(crate) fn paper(p: &mut Painter, st: &NodeStyle, r: Rect, k: f32, title: &st
     p.text(title, &st.title, r[0] + pad, r[1] + pad, r[2] - r[0] - pad * 2.0, Align::Start, 1.0);
 }
 
-impl Component for ViewCard {
-    fn kind(&self) -> &'static str {
-        view::KIND
+impl Component for View {
+    fn size(&self, theme: &Theme) -> [f32; 2] {
+        style(theme, self.show).size
     }
 
-    fn size(&self, data: &str, theme: &Theme) -> [f32; 2] {
-        let show = serde_json::from_str::<View>(data).map_or(Show::List, |v| v.show);
-        style(theme, show).size
-    }
-
-    fn build(&self, data: &str, cx: &BuildCx, out: &mut Vec<Prim>) {
-        // 数据坏了就不画：命令层写进去的总是合法的，坏数据只可能来自手改的库。
-        let Ok(v) = serde_json::from_str::<View>(data) else { return };
+    fn paint(&self, cx: &BuildCx, out: &mut Vec<Prim>, hits: &mut Vec<(Rect, Hit)>) {
+        let v = self;
         let st = style(cx.theme, v.show);
         let (r, k) = (cx.rect, cx.k);
         let mut p = painter(out, cx, &st);
         paper(&mut p, &st, r, k, &v.title);
-        let pad = st.padding * k;
+        let Some(feed) = cx.feed else { return };
+        // 整张纸收卡（查询里有能写回的条件时）；画法报的格子、行压在上面。
+        if !feed.drop.is_empty() {
+            hits.push((r, Hit::Drop(feed.drop.clone())));
+        }
         if readable(&st, cx)
-            && let (Some(feed), Some(d)) = (cx.feed, drawing(&v))
+            && let Some(d) = drawing(v)
         {
             // 块名后面的张数（tag 色小字，和标题同一条基线）。
+            let pad = st.padding * k;
             let x = r[0] + pad + measure::width(&v.title, st.title.size, st.title.tracking) * k + pad / 2.0;
             let dy = (st.title.size * st.title.line_height - st.tag.size * st.tag.line_height) * k / 2.0;
             p.text(&d.count(feed).to_string(), &st.tag, x, r[1] + pad + dy, (r[2] - x - pad).max(0.0), Align::Start, 1.0);
-            d.build(&Vx { view: &v, feed, body: body(r, &st, k), st: &st, cx }, &mut p);
+            d.paint(&Vx { view: v, feed, body: body(r, &st, k), st: &st, cx }, &mut p, hits);
         }
-    }
-
-    fn hits(&self, data: &str, cx: &BuildCx) -> Vec<(Rect, Hit)> {
-        let (Ok(v), Some(feed)) = (serde_json::from_str::<View>(data), cx.feed) else { return Vec::new() };
-        let st = style(cx.theme, v.show);
-        let mut out = Vec::new();
-        // 整张纸收卡（查询里有能写回的条件时）；画法报的格子、行压在上面。
-        if !feed.drop.is_empty() {
-            out.push((cx.rect, Hit::Drop(feed.drop.clone())));
-        }
-        if let Some(d) = drawing(&v).filter(|_| readable(&st, cx)) {
-            // 拖卡挂到别的卡下面（design/views.md「目标层级」）：目标树里每个节点、别的画法里长期和中期目标的卡都收；
-            // 垫在那张卡的 `Card` 下面，点它照旧是聚焦。
-            let owns = |id: Id| v.show == Show::Tree || feed.rows.iter().any(|r| r.id == id && r.level.as_ref().is_some_and(|l| l.horizon.owns()));
-            for (r, h) in d.hits(&Vx { view: &v, feed, body: body(cx.rect, &st, cx.k), st: &st, cx }) {
-                if let Hit::Card(id) = h
-                    && owns(id)
-                {
-                    out.push((r, Hit::Parent(id)));
-                }
-                out.push((r, h));
-            }
-        }
-        out
     }
 }

@@ -2,7 +2,7 @@
 //! 从左往右一层一列（长期 → 中期 → 短期和待办），排布用 kb-layout `tree::run`（同白板的树状图），父在子的中间，
 //! 父子之间一道折线。每个节点是一张小卡（card.rs，不画所属目标的小签：线已经说了属于谁），目标卡第二行写进度"3/5"。
 //! 列宽 = 一张小卡的最宽，层数多了就平分纸宽；纸底放不下的节点不画，最后写"还有 N 张"。
-//! 拖一张卡到另一张卡上 = 挂到它下面：每个节点都报 `Hit::Parent`（在 mod.rs 统一加），kb-app 发 reparent。
+//! 拖一张卡到另一张卡上 = 挂到它下面：每个节点都报 `Hit::Parent`（`Vx::card` 统一垫），kb-app 发 reparent。
 
 use std::collections::HashMap;
 
@@ -63,7 +63,7 @@ impl Drawing for Tree {
         Show::Tree
     }
 
-    fn build(&self, vx: &Vx, p: &mut Painter) {
+    fn paint(&self, vx: &Vx, p: &mut Painter, hits: &mut Vec<(Rect, Hit)>) {
         let (st, k) = (vx.st, p.k);
         let mut looks = card::Looks::new(vx.cx.theme);
         let l = lay(vx, looks.get(None, false));
@@ -81,6 +81,7 @@ impl Drawing for Tree {
         let (dim, base) = (parts::dim(vx.cx.theme), p.opacity);
         let mut lifted = None;
         for &(row, rc) in &l.nodes {
+            vx.card(hits, rc, row.id);
             if lift == Some(row.id) {
                 lifted = Some((row, rc));
                 continue;
@@ -98,10 +99,5 @@ impl Drawing for Tree {
             let pitch = parts::pitch(st, k);
             p.text(&s, &st.tag, b[0], parts::text_top(&st.tag, k, b[3] - pitch, pitch), measure::width(&s, st.tag.size, st.tag.tracking) * k + 1.0, Align::Start, 1.0);
         }
-    }
-
-    fn hits(&self, vx: &Vx) -> Vec<(Rect, Hit)> {
-        let mut looks = card::Looks::new(vx.cx.theme);
-        lay(vx, looks.get(None, false)).nodes.into_iter().map(|(r, rc)| (rc, Hit::Card(r.id))).collect()
     }
 }

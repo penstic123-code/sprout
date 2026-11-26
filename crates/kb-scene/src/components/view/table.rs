@@ -24,12 +24,21 @@ struct Col<'a> {
     w: f32,
 }
 
-struct Lay<'a> {
+/// 表格的版面：画和报点用同一份（`paint` 交回它）。
+pub struct Lay<'a> {
     cols: Vec<Col<'a>>,
-    /// 列头那一行的顶边、行的顶边。
+    /// 列头那一行的顶边、行的顶边、一行多高。
     head: f32,
     rows: Vec<(&'a Row, f32)>,
+    pitch: f32,
     more: Option<(f32, usize)>,
+}
+
+impl Lay<'_> {
+    /// 每个看得见的格子：矩形、第几行（`feed.rows` 里）、第几列（0 = 标题列，其余是 `feed.columns` 的下标加一）。表格组件按它报点击。
+    pub fn cells(&self) -> impl Iterator<Item = (Rect, usize, usize)> + '_ {
+        self.rows.iter().enumerate().flat_map(move |(i, (_, y))| self.cols.iter().enumerate().map(move |(j, c)| ([c.x, *y, c.x + c.w, y + self.pitch], i, j)))
+    }
 }
 
 fn lay<'a>(feed: &'a Feed, b: Rect, st: &NodeStyle, k: f32) -> Lay<'a> {
@@ -68,11 +77,11 @@ fn lay<'a>(feed: &'a Feed, b: Rect, st: &NodeStyle, k: f32) -> Lay<'a> {
         x += c.w + gap;
     }
     let shown = rows.len();
-    Lay { cols, head: b[1], rows, more: more.then(|| (below[1] + shown as f32 * pitch, all.len() - shown)) }
+    Lay { cols, head: b[1], rows, pitch, more: more.then(|| (below[1] + shown as f32 * pitch, all.len() - shown)) }
 }
 
-/// 画表格：列头、每行的格子。`feed.heads` 非空时列头取它（含标题列），否则列头就是属性名、标题列没有列头。
-pub fn paint(feed: &Feed, b: Rect, st: &NodeStyle, p: &mut Painter) {
+/// 画表格：列头、每行的格子。`feed.heads` 非空时列头取它（含标题列），否则列头就是属性名、标题列没有列头。交回版面（报点用）。
+pub fn paint<'a>(feed: &'a Feed, b: Rect, st: &NodeStyle, p: &mut Painter) -> Lay<'a> {
     let k = p.k;
     let pitch = parts::pitch(st, k);
     let l = lay(feed, b, st, k);
@@ -96,13 +105,7 @@ pub fn paint(feed: &Feed, b: Rect, st: &NodeStyle, p: &mut Painter) {
     if let Some((y, n)) = l.more {
         p.text(&parts::more(n), &st.tag, b[0], parts::text_top(&st.tag, k, y, pitch), b[2] - b[0], Align::Start, 1.0);
     }
-}
-
-/// 每个看得见的格子：矩形、第几行（`feed.rows` 里）、第几列（0 = 标题列，其余是 `feed.columns` 的下标加一）。表格组件按它报点击。
-pub fn cells(feed: &Feed, b: Rect, st: &NodeStyle, k: f32) -> Vec<(Rect, usize, usize)> {
-    let pitch = parts::pitch(st, k);
-    let l = lay(feed, b, st, k);
-    l.rows.iter().enumerate().flat_map(|(i, (_, y))| l.cols.iter().enumerate().map(move |(j, c)| ([c.x, *y, c.x + c.w, y + pitch], i, j))).collect()
+    l
 }
 
 impl Drawing for Table {
@@ -110,24 +113,19 @@ impl Drawing for Table {
         Show::Table
     }
 
-    fn build(&self, vx: &Vx, p: &mut Painter) {
-        paint(vx.feed, vx.body, vx.st, p);
-    }
-
-    fn hits(&self, vx: &Vx) -> Vec<(Rect, Hit)> {
-        let (b, pitch) = (vx.body, parts::pitch(vx.st, vx.cx.k));
-        let l = lay(vx.feed, b, vx.st, vx.cx.k);
-        let mut out = Vec::new();
+    fn paint(&self, vx: &Vx, p: &mut Painter, hits: &mut Vec<(Rect, Hit)>) {
+        let b = vx.body;
+        let l = paint(vx.feed, b, vx.st, p);
+        let pitch = l.pitch;
         for (row, y) in &l.rows {
-            out.push(([b[0], *y, b[2], y + pitch], Hit::Card(row.id)));
+            vx.card(hits, [b[0], *y, b[2], y + pitch], row.id);
             for c in &l.cols {
                 if let Some(key) = c.key
                     && let Some(Value::Bool(on)) = row.prop(key)
                 {
-                    out.push(([c.x, *y, c.x + c.w, y + pitch], Hit::Set(row.id, vec![(vx.feed.field(key).to_string(), (!on).to_string())])));
+                    hits.push(([c.x, *y, c.x + c.w, y + pitch], Hit::Set(row.id, vec![(vx.feed.field(key).to_string(), (!on).to_string())])));
                 }
             }
         }
-        out
     }
 }

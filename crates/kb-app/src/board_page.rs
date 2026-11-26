@@ -105,6 +105,8 @@ pub struct BoardPage {
     pub player: Player,
     /// 视图组件的行（后台出数，views.rs）。
     pub views: Views,
+    /// 页面上的组件（快照换了才在后台解析，comps.rs）。
+    comps: crate::comps::Comps,
     /// 双击 / 回车 / 右键"打开"的聚焦看（卡放大到中间，focus_view.rs）；它的"展开"再开下面的编辑页。
     pub focus: FocusView,
     /// 沉浸编辑页（盖在白板上）。
@@ -149,6 +151,7 @@ impl BoardPage {
             probe: Probe::default(),
             player: Player::default(),
             views: Views::default(),
+            comps: Default::default(),
             focus: FocusView::default(),
             page: PageView::default(),
             overlays: Overlays::new(read),
@@ -334,7 +337,7 @@ impl BoardPage {
     }
 
     /// 盖层页交回的事（overlays.rs `Effect`）：只在这里路由；要去哪里交给外壳 `route`（导航跟着亮）。
-    fn apply(&mut self, cx: &mut Cx, e: Effect) {
+    pub(crate) fn apply(&mut self, cx: &mut Cx, e: Effect) {
         match e {
             Effect::Send(r) => _ = cx.out.send(r),
             Effect::Open(node, from) => self.page.open(node, from),
@@ -508,6 +511,8 @@ impl Page for BoardPage {
         }
         let w = l.window.clone();
         self.views.tick(snap, cx.cmd, theme, &cx.chat.pending, move || w.request_redraw());
+        let w = l.window.clone();
+        self.comps.tick(snap, move || w.request_redraw());
         // 正在放的录音放到哪：按探测到的时长折成 0–1（还没探测好就不画小点）。
         let track = self.player.now();
         let playing = track.as_ref().and_then(|t| self.probe.shapes().get(&t.src).map(|s| (&*t.src, t.pos.as_secs_f32() / s.secs)));
@@ -579,7 +584,7 @@ impl Page for BoardPage {
         let mut cover_busy = false;
         let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.as_secs() as i64);
         let root = l.surface.root.as_deref();
-        let pin = PageIn { theme, snap, area, win, input: &input, pointer, dpr, now, unix, reduced, root, feeds: self.views.feeds(), cfg: &cx.cmd.page, today: self.views.today(), ai: &ai };
+        let pin = PageIn { theme, snap, area, win, input: &input, pointer, dpr, now, unix, reduced, root, feeds: self.views.feeds(), comps: self.comps.parsed(), cfg: &cx.cmd.page, today: self.views.today(), ai: &ai };
         let overlays = &mut self.overlays;
         let tray = &mut self.tray;
         let mut tray_busy = false;
