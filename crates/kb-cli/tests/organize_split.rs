@@ -39,8 +39,8 @@ fn organize_topic(tag: &str, clusters: &[usize]) -> Run {
     let topic = engine.exec("propose_topic", json!({ "title": "大主题", "summary": "太大", "members": all }), &user).unwrap()["id"].as_str().unwrap().parse().unwrap();
     let settings = Settings::load(Some(&dir)).unwrap();
     organize(engine.clone(), Arc::new(FakeOrganize), Arc::new(FakeOrganize), &settings, &std::sync::atomic::AtomicBool::new(false)).unwrap();
-    // 没有草稿，只可能有第二步：用量（有就）记成 hard。
-    assert!(vault.usage(1).unwrap().iter().all(|u| u.task == "hard"));
+    // 没有草稿，没有第 ① 步：routine 的用量只可能来自开头写概念那一个请求（按天、活、模型合计成一行）。
+    assert!(vault.usage(1).unwrap().iter().filter(|u| u.task != "hard").count() <= 1);
     let s = engine.store().sessions().unwrap().into_iter().find(|s| s.title == SESSION_TITLE).unwrap();
     // 没有提议时整理不往会话里写，没有最后一条消息。
     let last = engine.store().messages(s.id).unwrap().pop();

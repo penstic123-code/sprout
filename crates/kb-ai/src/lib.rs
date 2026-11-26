@@ -10,6 +10,7 @@ mod event;
 pub mod instant_suggest;
 mod organize;
 mod organize_agenda;
+mod organize_concepts;
 mod organize_waiting;
 mod organize_due;
 mod pivot_map;

@@ -1,0 +1,45 @@
+//! 隐藏联系 HC1（design/organize.md）：整理开头给新卡写概念，表里一张卡一组；
+//! 卡没改不重写，正文改了哈希变了就重写；概念不进快照和 Markdown。假模型，不联网。
+
+use std::{
+    collections::HashSet,
+    sync::{atomic::AtomicBool, Arc},
+};
+
+mod common;
+
+use kb_ai::{organize, providers::FakeOrganize, Settings};
+use kb_command::{Ctx, Engine};
+use kb_domain::{Actor, Store, VectorStore};
+use kb_store::Vault;
+use serde_json::json;
+
+#[test]
+fn concepts_follow_card_hash() {
+    let dir = common::temp("organize-concepts");
+    let vault = Arc::new(Vault::open(&dir).unwrap());
+    let engine = Arc::new(Engine::new(vault.clone(), kb_command::Settings::load(None).unwrap()));
+    let user = Ctx::new(Actor::User);
+    let mk = |title: &str, body: &str| engine.exec("create", json!({ "title": title, "body": body }), &user).unwrap()["id"].as_str().unwrap().parse::<kb_domain::Id>().unwrap();
+    let (a, b) = (mk("复利", "利息再生利息。"), mk("习惯养成", "每天一点点。"));
+    let settings = Settings::load(Some(&dir)).unwrap();
+    let run = || organize(engine.clone(), Arc::new(FakeOrganize), Arc::new(FakeOrganize), &settings, &AtomicBool::new(false)).unwrap();
+    let texts = |id| vault.concepts("m").unwrap().into_iter().filter(|c| c.node == id).map(|c| c.text).collect::<Vec<_>>();
+
+    run();
+    let first = vault.concept_hashes().unwrap();
+    assert_eq!(first.keys().copied().collect::<HashSet<_>>(), HashSet::from([a, b]));
+    assert_eq!(texts(a), ["道理一：复利", "道理二：复利"]);
+
+    // 没改：一行不动。正文改了：只有这张卡的哈希变、概念重写。
+    run();
+    assert_eq!(vault.concept_hashes().unwrap(), first);
+    engine.exec("patch", json!({ "node": a.to_string(), "body": "利息再生利息，越滚越大。" }), &user).unwrap();
+    run();
+    let second = vault.concept_hashes().unwrap();
+    assert_ne!(second[&a], first[&a]);
+    assert_eq!(second[&b], first[&b]);
+
+    // 概念不进快照里的卡（对人隐形）。
+    assert!(!engine.store().snapshot().nodes[&a].body.contains("道理"));
+}

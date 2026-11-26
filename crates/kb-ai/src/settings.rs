@@ -119,6 +119,20 @@ pub struct OrganizeSettings {
     pub confirm: Vec<String>,
     pub pairs: PairSettings,
     pub topics: TopicSettings,
+    pub hidden: HiddenSettings,
+}
+
+/// 隐藏联系：见 ai-defaults.toml `[organize.hidden]`。
+#[derive(Clone, Debug, Deserialize)]
+pub struct HiddenSettings {
+    pub enabled: bool,
+    pub concepts: usize,
+    pub concept_min: f32,
+    pub body_max: f32,
+    pub per_card: usize,
+    pub reason_chars: usize,
+    pub body_chars: usize,
+    pub batch: usize,
 }
 
 /// 去重、过时的候选：见 ai-defaults.toml `[organize.pairs]`。

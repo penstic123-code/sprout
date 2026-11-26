@@ -31,6 +31,10 @@ pub trait Retriever: Send + Sync {
     /// 和某张卡向量最近的卡（不含它自己）与余弦相似度，从近到远（design/organize.md 去重的候选）。
     /// 向量没准备好时为空。
     fn similar(&self, id: Id, k: usize) -> Result<Vec<(Id, f32)>, StoreError>;
+    /// 给表里还没有向量的概念算本地向量并写回（隐藏联系，design/organize.md）；模型没准备好时什么也不做。
+    fn embed_concepts(&self) -> Result<(), StoreError> {
+        Ok(())
+    }
 }
 
 /// 只用全文的检索：没有装向量检索时 `Store::retrieve` 的默认做法。
@@ -68,6 +72,18 @@ pub struct BlockVec {
     pub vec: Vec<f32>,
 }
 
+/// 隐藏联系的一条概念（表 `concept` 的一行）：一句短话，说这张卡背后的道理。对人隐形，只有整理读它。
+#[derive(Clone, Debug)]
+pub struct Concept {
+    pub node: Id,
+    pub slot: u8,
+    pub text: String,
+    /// 写它时这张卡"标题 + 正文"的 `fnv64`；和现在的不同就是该重写了。
+    pub hash: u64,
+    /// 本地向量；还没算（或换过向量模型）是 None。
+    pub vec: Option<Vec<f32>>,
+}
+
 /// 向量表 `embedding`（派生表，随时可以清空重建）。
 pub trait VectorStore: Store {
     /// 某个模型已算好的块：(节点, 块序号) -> 内容哈希。
@@ -76,6 +92,10 @@ pub trait VectorStore: Store {
     fn all_vectors(&self, model: &str) -> Result<Vec<BlockVec>, StoreError>;
     /// 一次写入：先删掉别的模型的旧行（换模型 = 整表重建），再删 `remove`，再写 `put`。
     fn put_vectors(&self, model: &str, put: Vec<BlockVec>, remove: Vec<(Id, u32)>) -> Result<(), StoreError>;
+    /// 全部概念；`vec` 只在算它的模型是 `model` 时给。
+    fn concepts(&self, model: &str) -> Result<Vec<Concept>, StoreError>;
+    /// 给概念写向量（模型 `model`）：别的模型算的向量先清掉，文字留着。
+    fn put_concept_vecs(&self, model: &str, put: Vec<(Id, u8, Vec<f32>)>) -> Result<(), StoreError>;
     /// 每次快照更新后调用 `f`（在写入线程上，要快）。块变没变由订阅者按哈希自己比。
     fn on_change(&self, f: Box<dyn Fn() + Send>);
     /// 装上向量检索，之后 `Store::retrieve` 走它。只装一次；由 `kb_retrieval::attach` 调用。

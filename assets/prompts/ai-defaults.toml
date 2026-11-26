@@ -89,6 +89,20 @@ per_card = 3
 dup_title = 0.6
 dup_vector = 0.9
 
+# 隐藏联系（organize.md「隐藏联系」）：表面不相干、背后同一个道理的卡。数是起点，拿实验室副本量过再定。
+[organize.hidden]
+enabled = true
+# 每张卡最多写几条概念。
+concepts = 3
+# 找卡对（HC2）：概念相似度不低于它、正文相似度不高于 body_max；每张出发卡留 per_card 对；理由不超过 reason_chars 个字。
+concept_min = 0.75
+body_max = 0.55
+per_card = 2
+reason_chars = 40
+# 写概念时每张卡最多送多少字；一个请求最多几张卡（积压多时分批）。
+body_chars = 800
+batch = 30
+
 # 主题和旧主题对上号（organize.md）：重叠不低于 keep 算同一个，低于 rewrite 才改成员（迟滞）。
 [organize.topics]
 keep = 0.3

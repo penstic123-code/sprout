@@ -59,6 +59,17 @@ impl Retriever for Retrieval {
         let index = self.index.read().expect("索引锁坏了");
         Ok(nearest(&**index, &index.vectors_of(id), k, id))
     }
+
+    /// 表里没有向量的概念在调用方线程算（整理线程）：几十条短句，毫秒级。模型没准备好就不算，下次再来。
+    fn embed_concepts(&self) -> Result<(), StoreError> {
+        let (Some(e), Some(store)) = (self.embedder.get(), self.store.upgrade()) else { return Ok(()) };
+        let todo: Vec<_> = store.concepts(e.model())?.into_iter().filter(|c| c.vec.is_none()).collect();
+        if todo.is_empty() {
+            return Ok(());
+        }
+        let vecs = e.embed(&todo.iter().map(|c| c.text.clone()).collect::<Vec<_>>()).map_err(StoreError::Failed)?;
+        store.put_concept_vecs(e.model(), todo.iter().zip(vecs).map(|(c, v)| (c.node, c.slot, v)).collect())
+    }
 }
 
 /// 被合并的卡不进检索：正文已经并进主卡，白板上也没有它了（design/organize.md 去重）。
