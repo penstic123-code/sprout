@@ -9,7 +9,7 @@
 | crate | 依赖 | 被谁依赖 |
 |---|---|---|
 | `kb-ai` | kb-command、kb-domain、kb-graph、kb-settings | kb-app、kb-cli |
-| `kb-app` | kb-ai、kb-command、kb-domain、kb-layout、kb-motion、kb-reader、kb-render、kb-retrieval、kb-scene、kb-settings、kb-store、kb-theme、kb-ui | — |
+| `kb-app` | kb-ai、kb-command、kb-domain、kb-layout、kb-motion、kb-reader、kb-render、kb-retrieval、kb-scene、kb-settings、kb-store、kb-text、kb-theme、kb-ui | — |
 | `kb-cli` | kb-ai、kb-command、kb-domain、kb-graph、kb-retrieval、kb-store | — |
 | `kb-command` | kb-domain、kb-layout、kb-settings | kb-ai、kb-app、kb-cli、kb-mcp |
 | `kb-domain` | — | kb-ai、kb-app、kb-cli、kb-command、kb-graph、kb-layout、kb-mcp、kb-retrieval、kb-scene、kb-store |
@@ -18,11 +18,12 @@
 | `kb-mcp` | kb-command、kb-domain、kb-retrieval、kb-store | — |
 | `kb-motion` | kb-theme | kb-app、kb-scene、kb-ui |
 | `kb-reader` | — | kb-app |
-| `kb-render` | kb-scene | kb-app |
+| `kb-render` | kb-scene、kb-text | kb-app |
 | `kb-retrieval` | kb-domain、kb-settings | kb-app、kb-cli、kb-mcp |
 | `kb-scene` | kb-domain、kb-layout、kb-motion、kb-theme | kb-app、kb-render、kb-ui |
 | `kb-settings` | — | kb-ai、kb-app、kb-command、kb-retrieval、kb-store、kb-theme |
 | `kb-store` | kb-domain、kb-settings | kb-app、kb-cli、kb-mcp |
+| `kb-text` | — | kb-app、kb-render |
 | `kb-theme` | kb-settings | kb-app、kb-motion、kb-scene、kb-ui |
 | `kb-ui` | kb-motion、kb-scene、kb-theme | kb-app |
 
@@ -43,6 +44,7 @@ graph BT
   kb_app[kb-app] --> kb_scene[kb-scene]
   kb_app[kb-app] --> kb_settings[kb-settings]
   kb_app[kb-app] --> kb_store[kb-store]
+  kb_app[kb-app] --> kb_text[kb-text]
   kb_app[kb-app] --> kb_theme[kb-theme]
   kb_app[kb-app] --> kb_ui[kb-ui]
   kb_cli[kb-cli] --> kb_ai[kb-ai]
@@ -62,6 +64,7 @@ graph BT
   kb_mcp[kb-mcp] --> kb_store[kb-store]
   kb_motion[kb-motion] --> kb_theme[kb-theme]
   kb_render[kb-render] --> kb_scene[kb-scene]
+  kb_render[kb-render] --> kb_text[kb-text]
   kb_retrieval[kb-retrieval] --> kb_domain[kb-domain]
   kb_retrieval[kb-retrieval] --> kb_settings[kb-settings]
   kb_scene[kb-scene] --> kb_domain[kb-domain]
@@ -201,7 +204,7 @@ graph BT
 | `brush` | 7 | kb-app/ink_bar.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |
 | `deco` | 9 | kb-app/ink_bar.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |
 | `status` | 3 | kb-app/canvas.rs、kb-app/co2_shots.rs、kb-app/drop_in.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/miniature.rs、kb-scene/page/doc.rs |
-| `ui` | 75 | kb-app/board_bar.rs、kb-app/chat/input.rs、kb-app/chat/mod.rs、kb-app/chat/view.rs、kb-app/crumbs.rs、kb-app/edge_bar.rs、kb-app/egui_layer.rs、kb-app/full_shots.rs、kb-app/ink_bar.rs、kb-app/layers.rs、kb-app/nav.rs、kb-app/page_view.rs、kb-app/paint_bar.rs、kb-app/proposal_bar.rs、kb-scene/page/doc.rs、kb-scene/page/mod.rs、kb-ui/ui.rs |
+| `ui` | 76 | kb-app/board_bar.rs、kb-app/chat/input.rs、kb-app/chat/mod.rs、kb-app/chat/view.rs、kb-app/crumbs.rs、kb-app/edge_bar.rs、kb-app/egui_layer.rs、kb-app/full_shots.rs、kb-app/ink_bar.rs、kb-app/layers.rs、kb-app/nav.rs、kb-app/page_typing.rs、kb-app/page_view.rs、kb-app/paint_bar.rs、kb-app/proposal_bar.rs、kb-scene/page/doc.rs、kb-scene/page/mod.rs、kb-ui/ui.rs |
 | `frame` | 5 | kb-app/camera.rs、kb-app/paint_bar.rs、kb-app/proposal_bar.rs、kb-scene/board.rs、kb-scene/miniature.rs、kb-scene/proposal.rs、kb-scene/walk.rs |
 | `doodle` | 31 | kb-scene/board.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/frame.rs、kb-scene/miniature.rs、kb-scene/page/mod.rs、kb-ui/paint.rs |
 
@@ -216,7 +219,7 @@ graph BT
 | `kb-ai/session.rs` | 170：thread::spawn | 167 |
 | `kb-app/background.rs` | 61：thread::Builder `kb-background` | 60 |
 | `kb-app/books.rs` | 70：thread::Builder `kb-book-pixels` | — |
-| `kb-app/ops.rs` | 143：thread::spawn | 141 |
+| `kb-app/ops.rs` | 146：thread::spawn | 144 |
 | `kb-app/organize_timer.rs` | 73：thread::spawn | — |
 | `kb-app/player.rs` | 58：thread::Builder `kb-player` | 57 |
 | `kb-mcp/server.rs` | 82：spawn_blocking | — |

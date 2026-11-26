@@ -156,7 +156,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 
 ## 6. 已定、待施工
 
-两条 2026-11-25 的决定，理由见 [decisions.md](decisions.md)；代码还没动，施工入口在 [roadmap.md](roadmap.md)。
+两条 2026-11-25 的决定，理由见 [decisions.md](decisions.md)；两条都已施工，施工记录在 [roadmap.md](roadmap.md)。
 
-- **kb-text（排版和编辑）**：新建叶子 crate，只放 parley 的排版和编辑状态（段落排版、命中测试、光标和选区），纯 CPU，不碰 GPU 和窗口。kb-render 用它出字形和量字（`Measurer` 挪过去），kb-ui 用它画编辑页的光标和选区，egui 只留输入法事件。parley 只许出现在 kb-text，`scripts/check-deps.ps1` 把 kb-text 列为 kb-ui、kb-render 可依赖的叶子。白板卡片的折行仍用 kb-scene 的估宽（每帧要快），编辑页和放大成页面后用真排版。
+- **kb-text（排版和编辑）**（已施工，E3）：叶子 crate，只放 parley 的排版和编辑状态：`Typesetter`（段落排版，画字、量字、编辑共用这一个排版函数）、`Measurer`（量字宽）、`Field`（一段字的光标、选区、输入法组字范围，命中测试和移动直接在 parley 的排版上走），纯 CPU，不碰 GPU 和窗口。kb-render 用它出字形（经 `kb_text::parley` 认识排版结果的类型），kb-app 用它量字和管编辑页的光标；光标、选区、组字下划线的矩形由 kb-app 算好交给 kb-scene 的编辑页版面画。egui 只交来键盘和输入法事件（kb-app `page_keys.rs`），并按光标位置放系统输入法的候选框。parley 只许 kb-text 依赖、源码里只有 kb-text 和 kb-render 写 `parley::`（`scripts/check-deps.ps1` 规则十一）。白板卡片的折行仍用 kb-scene 的估宽（每帧要快），编辑页里光标所在的块用真排版。
 - **Markdown 块模型**（已施工，包 14）：`kb-domain/src/markdown.rs` 是 Markdown 的唯一读法（pulldown-cmark 0.13，无默认特性，开任务项、公式、双链三个扩展）：输出平的块列表（段落、标题、列表项（层级/序号/任务）、引用、代码（语言）、单独成段的图片、分隔线），块里是行内片段（普通、强调、加粗、行内代码、公式、双链（带原文目标范围）、链接），每块带原文字节范围；BOM、CRLF 在入口处理。检索分块（相邻块不隔空行就并成一段、取原文）、卡片内容槽、聊天（经 kb-scene 转出）、双链找和改名、图片路径都从它映射，不再各自解析。只读，不做编辑和回写。
