@@ -1,0 +1,766 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>视觉方向 v3</title>
+<!--
+  新视觉方向样张：卡片 + 粗黑手写字 + 轻盈。静态页，网址参数摆状态：
+    ?s=board|far|page|search|settings|plan   &v=a|b|c   （c 另有 &l=curve 看曲线束连线）
+  a 色块：CRM 式粉彩色块；b 纸桌：白卡 + 粉彩渐变桌面 + 胶带涂鸦；c 线描：白底黑线手绘、浅灰瓦片、每处只一种点缀色。
+  三个方向共用同一份 DOM 和数据，只换下面 body[data-v] 里的 token —— 为的是让主人比较的只是"样子"，内容和版面完全相同。
+  截图：node lab/shoot-v3.mjs。字体在 lab/fonts/（OFL，许可证同目录）。
+-->
+<style>
+@font-face{font-family:'KuaiLe';src:url('fonts/ZCOOLKuaiLe-Regular.ttf')}
+@font-face{font-family:'QingKe';src:url('fonts/ZCOOLQingKeHuangYou-Regular.ttf')}
+@font-face{font-family:'Caveat Brush';src:url('fonts/CaveatBrush-Regular.ttf')}
+@font-face{font-family:'Gochi';src:url('fonts/GochiHand-Regular.ttf')}
+@font-face{font-family:'Jost';font-weight:100 900;src:url('fonts/Jost-VF.ttf')}
+@font-face{font-family:'PB Serif';font-weight:400;src:url('/assets/fonts/pb-serif.otf')}
+@font-face{font-family:'PB Serif';font-weight:600;src:url('/assets/fonts/pb-serif-semibold.otf')}
+
+/* ───────── 共用 token（各方向覆盖） ───────── */
+:root{
+  --lav:#B7B5E8;--lime:#D4F25A;--teal:#4FD8CF;--coral:#F4978A;--mint:#BDEBCD;--butter:#F8E08A;--sky:#A9D3F5;
+  --ink:#141414;--ink-2:#3A3A3A;--ink-3:#8A8A8A;--ink-4:#E6E6E6;
+  --f-sans:'Jost','Microsoft YaHei UI','Microsoft YaHei',sans-serif;
+  --f-serif:'PB Serif','Noto Serif SC','SimSun',serif;
+  --side-w:64px;--chat-w:300px;--pad:12px;--gap:12px;
+}
+@media (min-width:1600px){:root{--chat-w:360px}}
+
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{font-family:var(--f-sans);color:var(--ink);-webkit-font-smoothing:antialiased;display:flex;gap:var(--gap);padding:var(--pad);background:var(--desk)}
+svg{display:block}
+.hand{font-family:var(--f-hand);-webkit-text-stroke:var(--hand-stroke) currentColor;font-weight:400;letter-spacing:.01em;line-height:1.15}
+.ico{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.doodle{fill:none;stroke:var(--ink);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.doodle .acc{fill:var(--acc,var(--butter));stroke:none}
+
+/* ───────── a 色块 ───────── */
+body[data-v=a]{
+  --desk:linear-gradient(135deg,#ECEBF0 0%,#F4E9EC 45%,#EEF0F4 100%);
+  --f-hand:'Caveat Brush','KuaiLe',cursive;--hand-stroke:1.1px;
+  --f-body:var(--f-sans);
+  --panel:#FFFFFF;--panel-r:28px;--panel-line:none;
+  --card:#FFFFFF;--card-r:20px;--card-shadow:none;--card-line:none;
+  --tile:#F3F2F5;
+  --frame-r:30px;
+  --line:#141414;--line-w:1.6;--dot:#141414;
+  --stroke:#141414;
+  --pill-on-bg:#141414;--pill-on-fg:#fff;--pill-bg:#fff;--pill-line:rgba(20,20,20,.12);
+  --tag-bg:rgba(255,255,255,.7);--tag-line:rgba(20,20,20,.18);
+}
+/* ───────── b 纸桌 ───────── */
+body[data-v=b]{
+  --desk:linear-gradient(160deg,#FCEFE6 0%,#F3EDF8 48%,#E7F1F6 100%);
+  --f-hand:'Caveat Brush','KuaiLe',cursive;--hand-stroke:.8px;
+  --f-body:var(--f-serif);
+  --panel:rgba(255,255,255,.62);--panel-r:22px;--panel-line:1px solid rgba(255,255,255,.9);
+  --card:#FFFFFF;--card-r:14px;--card-shadow:0 1px 2px rgba(60,40,70,.06),0 10px 26px -10px rgba(70,45,90,.22);--card-line:none;
+  --tile:#F6F3F0;
+  --frame-r:24px;
+  --line:#2A2530;--line-w:1.4;--dot:#2A2530;
+  --stroke:#E2574C;
+  --pill-on-bg:#2A2530;--pill-on-fg:#fff;--pill-bg:rgba(255,255,255,.85);--pill-line:rgba(42,37,48,.10);
+}
+/* ───────── c 线描（最轻） ───────── */
+body[data-v=c]{
+  --desk:#FFFFFF;--pad:0px;--gap:0px;
+  --lav:#C9C4EE;--lime:#DDF07A;--teal:#9ED9D2;--coral:#F5AE9C;--mint:#B9D9B5;--butter:#F6DD84;--sky:#A8CDEB;
+  --f-hand:'Gochi','KuaiLe',cursive;--hand-stroke:0px;
+  --f-body:var(--f-sans);
+  --panel:#FFFFFF;--panel-r:0px;--panel-line:none;
+  --card:#FFFFFF;--card-r:14px;--card-shadow:none;--card-line:none;
+  --tile:#F4F4F2;
+  --frame-r:22px;
+  --line:#BDBDB8;--line-w:1.25;--dot:#141414;
+  --stroke:#141414;
+  --pill-on-bg:#141414;--pill-on-fg:#fff;--pill-bg:#fff;--pill-line:#E7E7E4;
+}
+
+/* ───────── 窄图标栏 ───────── */
+#side{flex:none;width:var(--side-w);display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 0}
+body[data-v=a] #side{background:var(--panel);border-radius:var(--panel-r)}
+body[data-v=b] #side{background:var(--panel);border-radius:var(--panel-r);border:var(--panel-line);backdrop-filter:blur(12px)}
+body[data-v=c] #side{border-right:1px solid var(--ink-4)}
+#side .logo{font-size:30px;margin-bottom:14px;line-height:1}
+#side .b{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;color:var(--ink-2)}
+#side .b svg{width:21px;height:21px}
+body[data-v=a] #side .b{border:1.5px solid rgba(20,20,20,.14)}
+#side .b.on{background:var(--pill-on-bg);color:var(--pill-on-fg);border-color:transparent}
+body[data-v=c] #side .b.on{background:none;color:var(--ink);position:relative}
+body[data-v=c] #side .b.on::after{content:"";position:absolute;left:9px;right:9px;bottom:2px;height:6px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 6'%3E%3Cpath d='M1 4 Q6 1 12 3.5 T23 2.5' fill='none' stroke='%23F2C94C' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E") center/100% 100% no-repeat}
+#side .sp{flex:1}
+#side .me{width:34px;height:34px;border-radius:50%;background:var(--butter);display:grid;place-items:center;font-size:13px;font-weight:600}
+
+/* ───────── 聊天栏 ───────── */
+#chat{flex:none;width:var(--chat-w);display:flex;flex-direction:column;padding:20px 20px 16px;position:relative;overflow:hidden}
+body[data-v=a] #chat,body[data-v=b] #chat{background:var(--panel);border-radius:var(--panel-r);border:var(--panel-line)}
+body[data-v=b] #chat{backdrop-filter:blur(12px)}
+body[data-v=c] #chat{border-right:1px solid var(--ink-4);padding:24px 24px 18px}
+#chat .hd{display:flex;align-items:center;justify-content:space-between}
+#chat .hd .t{font-size:30px}
+.rb{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:var(--ink-2);border:1.5px solid var(--pill-line);background:var(--pill-bg);flex:none}
+.rb svg{width:18px;height:18px}
+.rb.dark{background:var(--ink);color:#fff;border-color:var(--ink)}
+#chat .digest{margin-top:16px;border-radius:18px;padding:14px 16px;display:flex;align-items:center;gap:12px}
+body[data-v=a] #chat .digest{background:var(--lime)}
+body[data-v=b] #chat .digest{background:#fff;box-shadow:var(--card-shadow)}
+body[data-v=c] #chat .digest{background:var(--tile)}
+#chat .digest .n{font-size:34px;line-height:1;font-weight:300;font-family:var(--f-sans)}
+#chat .digest .l{font-size:13px;line-height:1.45;color:var(--ink-2)}
+#chat .digest .l b{display:block;font-weight:600;color:var(--ink);font-size:14px}
+#chat .day{font-size:12px;color:var(--ink-3);text-align:center;margin:20px 0 4px;letter-spacing:.08em}
+body[data-v=c] #chat .day{text-transform:uppercase;letter-spacing:.16em;font-size:11px}
+#chat .msgs{flex:1;display:flex;flex-direction:column;gap:14px;font-size:14px;line-height:1.7;overflow:hidden}
+.me-msg{align-self:flex-end;max-width:84%;padding:10px 14px;border-radius:18px 18px 4px 18px;color:var(--ink)}
+body[data-v=a] .me-msg{background:var(--lav)}
+body[data-v=b] .me-msg{background:#fff;box-shadow:var(--card-shadow)}
+body[data-v=c] .me-msg{background:var(--tile)}
+.ai-msg{color:var(--ink-2);max-width:96%}
+.ai-msg .refs{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.ref{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink);padding:8px 12px;border-radius:12px;border:1.5px solid var(--pill-line);background:var(--pill-bg)}
+.ref i{width:8px;height:8px;border-radius:50%;flex:none}
+.ref span{margin-left:auto;color:var(--ink-3);font-size:12px}
+.compose{margin-top:12px;display:flex;align-items:center;gap:8px;padding:6px 6px 6px 16px;border-radius:999px;border:1.5px solid var(--pill-line);background:var(--pill-bg)}
+body[data-v=a] .compose{background:var(--tile);border-color:transparent}
+.compose .ph{flex:1;font-size:14px;color:var(--ink-3)}
+.compose .ib{width:32px;height:32px;display:grid;place-items:center;color:var(--ink-3)}
+.compose .ib svg{width:18px;height:18px}
+#chat .chat-doodle{position:absolute;right:18px;bottom:78px;width:96px;opacity:1}
+
+/* ───────── 主区 ───────── */
+#main{flex:1;position:relative;overflow:hidden;min-width:0}
+body[data-v=a] #main{border-radius:var(--panel-r)}
+body[data-v=b] #main{border-radius:var(--panel-r)}
+#world{position:absolute;left:0;top:0;transform-origin:0 0}
+#lines,#ink{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+#ink path{fill:none;stroke:var(--stroke);stroke-linecap:round;stroke-linejoin:round}
+.ln{fill:none;stroke:var(--line);stroke-width:var(--line-w)}
+.dt{fill:var(--dot)}
+body[data-v=b] .dt{fill:#fff;stroke:var(--dot);stroke-width:1.4}
+
+/* 区域（frame） */
+.fr{position:absolute;border-radius:var(--frame-r)}
+.fr .nm{position:absolute;left:24px;top:16px;font-size:28px;white-space:nowrap;display:flex;align-items:baseline;gap:10px}
+.fr .nm small em{font-style:normal;display:none}
+body[data-v=c] .fr .nm small em{display:inline}
+.fr .nm small{font-family:var(--f-sans);-webkit-text-stroke:0;font-size:12px;font-weight:600;padding:2px 9px;border-radius:999px;transform:translateY(-4px)}
+body[data-v=a] .fr{background:var(--fc)}
+body[data-v=a] .fr .nm small{background:var(--ink);color:#fff}
+body[data-v=b] .fr{background:color-mix(in srgb,var(--fc) 30%,transparent);border:1.5px solid color-mix(in srgb,var(--fc) 70%,transparent)}
+body[data-v=b] .fr .nm::after{content:"";position:absolute;left:-2px;right:18%;bottom:-6px;height:9px;background:var(--fc);border-radius:9px;z-index:-1;opacity:.85;transform:rotate(-1deg)}
+body[data-v=b] .fr .nm small{background:#fff;color:var(--ink-2)}
+body[data-v=c] .fr{background:var(--tile)}
+body[data-v=c] .fr .nm{flex-direction:column;align-items:flex-start;gap:6px;top:16px}
+body[data-v=c] .fr .nm small{order:-1;background:none;padding:0;color:var(--ink-3);font-weight:500;letter-spacing:.16em;font-size:11px;line-height:1;text-transform:uppercase;transform:none;display:flex;align-items:center;gap:6px}
+body[data-v=c] .fr .nm small::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--fc)}
+
+/* 卡片共用 */
+.it{position:absolute;border-radius:var(--card-r);background:var(--card);box-shadow:var(--card-shadow);overflow:hidden}
+.note{padding:16px 18px}
+.note .tt{font-size:17px;font-weight:600;line-height:1.35;letter-spacing:.01em}
+body[data-v=b] .note .tt{font-family:var(--f-serif);font-weight:600}
+body[data-v=c] .note .tt{font-family:var(--f-hand);font-weight:400;font-size:19px;letter-spacing:.02em}
+.note .bd{margin-top:8px;font-family:var(--f-body);font-size:14px;line-height:1.7;color:var(--ink-2)}
+.tags{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+.tag{font-size:11.5px;padding:2px 10px;border-radius:999px;font-family:var(--f-sans)}
+body[data-v=a] .tag{border:1.3px solid var(--tag-line);color:var(--ink-2)}
+body[data-v=b] .tag{background:color-mix(in srgb,var(--tc) 45%,#fff);color:var(--ink)}
+body[data-v=c] .tags{gap:0}
+body[data-v=c] .tag{padding:0;color:var(--ink-3);font-size:11.5px}
+body[data-v=c] .tag+.tag::before{content:"·";margin:0 7px}
+/* 引文卡：a 用黑卡做对比；b 白纸 + 粗引号；c 白瓦片 */
+.quote{padding:18px 20px;display:flex;flex-direction:column}
+.quote .q{font-size:21px;line-height:1.4;flex:1}
+.quote .by{font-size:12.5px;color:var(--ink-3);font-family:var(--f-sans)}
+body[data-v=a] .quote{background:var(--ink);color:#fff}
+body[data-v=a] .quote .by{color:rgba(255,255,255,.6)}
+body[data-v=c] .quote .q::before{content:"“";display:block;font-size:40px;line-height:.6;color:var(--fc,var(--coral));font-family:Georgia,serif}
+body[data-v=b] .quote .q::before{content:"“";display:block;font-size:44px;line-height:.6;color:var(--coral);font-family:Georgia,serif}
+/* 照片卡 */
+.photo{padding:8px 8px 0}
+.photo .ph{border-radius:calc(var(--card-r) - 6px);overflow:hidden}
+.photo .ph svg{width:100%;height:100%}
+.photo .cap{font-size:12.5px;color:var(--ink-3);padding:9px 6px;display:flex;justify-content:space-between}
+body[data-v=b] .photo{border-radius:4px;padding:10px 10px 0;transform:rotate(-2.2deg)}
+body[data-v=b] .photo .ph{border-radius:2px;filter:grayscale(1) contrast(1.06)}
+body[data-v=b] .photo .cap{font-family:var(--f-hand);font-size:17px;color:var(--ink-2);-webkit-text-stroke:.3px currentColor}
+.tape{position:absolute;width:74px;height:22px;background:color-mix(in srgb,var(--tc,var(--butter)) 75%,transparent);top:-8px;left:50%;margin-left:-37px;transform:rotate(-4deg);clip-path:polygon(0 8%,4% 0,9% 10%,14% 0,100% 4%,96% 50%,100% 100%,6% 94%,0 100%,3% 50%);z-index:3}
+body:not([data-v=b]) .tape{display:none}
+/* 进度卡 */
+.prog{padding:14px 20px;display:flex;align-items:center;gap:18px}
+.prog .num{font-size:30px;font-weight:300;line-height:1}
+.prog .num small{font-size:14px;color:var(--ink-3);margin-left:4px}
+.prog .bar{flex:1;height:10px;border-radius:9px;background:var(--tile);overflow:hidden}
+.prog .bar i{display:block;height:100%;width:53%;border-radius:9px;background:var(--ink)}
+body[data-v=b] .prog .bar i{background:var(--coral)}
+body[data-v=c] .prog .bar{height:4px}
+.prog .lab{font-size:12.5px;color:var(--ink-3)}
+/* 自由文字：不带纸 */
+.free{position:absolute;font-size:44px;white-space:nowrap;color:var(--ink)}
+/* 目录卡（关上的区域） */
+.dir{display:flex;flex-direction:column}
+.dir .cv{height:112px;margin:8px 8px 0;border-radius:calc(var(--card-r) - 6px);overflow:hidden;position:relative}
+.dir .cv svg{width:100%;height:100%}
+body[data-v=b] .dir .cv{filter:grayscale(1) contrast(1.05)}
+.dir .bx{padding:12px 18px 14px;flex:1;display:flex;flex-direction:column}
+.dir .nm{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.dir .nm .hand{font-size:26px}
+.dir .nm .ct{font-size:28px;font-weight:300;line-height:1}
+.dir ul{list-style:none;margin-top:8px;font-size:13.5px;line-height:1.9;color:var(--ink-2)}
+.dir li::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--fc);margin-right:9px;transform:translateY(-2px)}
+.dir .more{margin-top:auto;align-self:flex-start;font-size:12px;padding:2px 10px;border-radius:999px;background:var(--tile);color:var(--ink-2)}
+body[data-v=a] .dir{background:var(--fcl,#fff)}
+body[data-v=c] .dir{background:var(--tile)}
+body[data-v=c] .dir .more{background:#fff}
+/* 缩略区域 */
+.mini{padding:14px 16px}
+.mini .mh{display:flex;justify-content:space-between;align-items:baseline}
+.mini .mh .hand{font-size:22px}
+.mini .mh span{font-size:12px;color:var(--ink-3)}
+.mini svg{margin-top:10px;width:100%}
+body[data-v=c] .mini{background:var(--tile)}
+/* 远看：卡片换成骨架，名字放大 */
+.sk{display:none}
+.far .it.in-fr{display:none}
+.far .it > :not(.sk):not(.keep){display:none}
+.far .it .sk{display:block;padding:12%}
+.far .sk i{display:block;height:calc(10px * var(--iz));border-radius:99px;background:color-mix(in srgb,var(--ink) 14%,transparent);margin-bottom:calc(8px * var(--iz))}
+.far .quote .sk i{background:rgba(255,255,255,.35)}
+body:not([data-v=a]) .far .quote .sk i{background:color-mix(in srgb,var(--ink) 14%,transparent)}
+.far .fr .nm{font-size:calc(34px * var(--iz));top:calc(16px*var(--iz));left:calc(20px*var(--iz));flex-direction:column;align-items:flex-start;gap:calc(4px*var(--iz))}
+.far .fr .nm small{font-size:calc(13px * var(--iz));transform:none;padding:calc(2px*var(--iz)) calc(10px*var(--iz))}
+.far #lines{z-index:1}
+.far .fr{z-index:0}
+.far .dir .bx .hand{font-size:calc(17px*var(--iz));white-space:nowrap}
+.far .dir .bx .ct{font-size:calc(19px*var(--iz))}
+.far .dir ul,.far .dir .more{display:none}
+.far .dir .cv{flex:1;height:auto}
+.far .dir .bx{flex:none}
+body[data-v=b] .far .fr{background:color-mix(in srgb,var(--fc) 55%,transparent)}
+.far .free{display:none}
+body[data-v=c] .far .fr{background:color-mix(in srgb,var(--fc) 26%,#fff)}
+body[data-v=c] .far .fr .nm small{font-size:calc(12px*var(--iz));gap:calc(6px*var(--iz))}
+body[data-v=c] .far .fr .nm small::before{width:calc(7px*var(--iz));height:calc(7px*var(--iz))}
+body[data-v=a] .far .fr .nm{-webkit-text-stroke:calc(1.1px*var(--iz)) currentColor}
+
+/* 顶栏、工具条 */
+.topbar{position:absolute;left:16px;right:16px;top:14px;display:flex;align-items:center;gap:10px;z-index:5}
+.crumbs{display:flex;align-items:center;gap:4px;padding:4px;border-radius:999px;background:var(--pill-bg);border:1.5px solid var(--pill-line);font-size:13.5px}
+.crumbs span{padding:6px 12px;border-radius:999px;color:var(--ink-3)}
+.crumbs span.on{background:var(--pill-on-bg);color:var(--pill-on-fg)}
+.crumbs svg{width:12px;height:12px;color:var(--ink-3)}
+body[data-v=c] .crumbs{border:none;background:none;padding:0}
+body[data-v=c] .crumbs span{padding:4px 2px;font-size:13px}
+body[data-v=c] .crumbs span.on{background:none;color:var(--ink);font-weight:600}
+.topbar .sp{flex:1}
+.zoom{font-size:13px;color:var(--ink-2);padding:8px 14px;border-radius:999px;background:var(--pill-bg);border:1.5px solid var(--pill-line)}
+.tools{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:4px;padding:6px;border-radius:999px;background:var(--pill-bg);border:1.5px solid var(--pill-line);z-index:5;box-shadow:0 8px 24px -12px rgba(0,0,0,.25)}
+body[data-v=c] .tools{box-shadow:none}
+.tools .b{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:var(--ink-2)}
+.tools .b svg{width:20px;height:20px}
+.tools .b.on{background:var(--pill-on-bg);color:var(--pill-on-fg)}
+.tools .dv{width:1px;background:var(--pill-line);margin:8px 4px}
+
+/* 世界里的涂鸦 */
+.wd{position:absolute}
+.anno{position:absolute;font-family:var(--f-hand);font-size:22px;color:var(--ink);white-space:nowrap}
+
+/* ───────── 编辑页 ───────── */
+.veil{position:absolute;inset:0;z-index:6}
+body[data-v=a] .veil{background:rgba(236,235,240,.55);backdrop-filter:blur(3px)}
+body[data-v=b] .veil{background:rgba(250,244,246,.5);backdrop-filter:blur(3px)}
+body[data-v=c] .veil{background:rgba(255,255,255,.7)}
+.pg{position:absolute;right:14px;top:14px;bottom:14px;width:min(calc(50vw - 30px),calc(100% - 28px));z-index:7;background:#fff;border-radius:calc(var(--card-r) + 8px);overflow:hidden;display:flex;flex-direction:column}
+body[data-v=a] .pg{box-shadow:0 30px 60px -24px rgba(40,30,60,.3)}
+body[data-v=b] .pg{box-shadow:0 2px 4px rgba(60,40,70,.06),0 30px 60px -20px rgba(70,45,90,.35)}
+body[data-v=c] .pg{border:1px solid var(--ink-4);box-shadow:0 30px 60px -30px rgba(0,0,0,.18)}
+.pg .bar{display:flex;align-items:center;gap:8px;padding:14px 16px 0 32px}
+.pg .bar .path{flex:1;font-size:13px;color:var(--ink-3)}
+.pg .scroll{flex:1;overflow:hidden;padding:18px 0 0 calc(32px + 2%);display:grid;grid-template-columns:minmax(0,1fr) 150px;column-gap:26px}
+.pg .col{max-width:560px}
+.pg h1{font-size:46px;line-height:1.12;position:relative;display:inline-block}
+body[data-v=b] .pg h1::after,body[data-v=c] .pg h1::after{content:"";position:absolute;left:0;right:6%;bottom:-8px;height:12px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 12' preserveAspectRatio='none'%3E%3Cpath d='M2 8 Q30 2 60 7 T120 6 T198 5' fill='none' stroke='%23F2C94C' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E") 0 0/100% 100% no-repeat}
+body[data-v=a] .pg .hdr{background:var(--lav);margin:-18px 0 0 calc(-32px - 2%);padding:22px 0 22px calc(32px + 2%);border-radius:0 0 28px 0;margin-right:-176px}
+.pg .meta{display:flex;align-items:center;gap:10px;margin-top:16px;font-size:13px;color:var(--ink-3);flex-wrap:wrap}
+.pg .meta .tags{margin:0}
+.pg .body{font-family:var(--f-body);font-size:15.5px;line-height:1.9;color:var(--ink-2);margin-top:20px}
+body[data-v=b] .pg .body{font-size:16px}
+.pg .body p+p{margin-top:12px}
+.pg .body h2{font-family:var(--f-hand);-webkit-text-stroke:calc(var(--hand-stroke)*.7) currentColor;font-weight:400;font-size:26px;color:var(--ink);margin:22px 0 6px}
+.pg .body blockquote{margin:16px 0;padding:12px 18px;border-radius:14px;font-size:17px;color:var(--ink)}
+body[data-v=a] .pg .body blockquote{background:var(--lime)}
+body[data-v=b] .pg .body blockquote{border-left:3px solid var(--coral);border-radius:0;padding:4px 18px}
+body[data-v=c] .pg .body blockquote{background:var(--tile)}
+.pg .fig{margin:16px 0 4px;border-radius:14px;overflow:hidden;height:190px}
+.pg .fig svg{width:100%;height:100%}
+body[data-v=b] .pg .fig{filter:grayscale(1);border-radius:3px;transform:rotate(-1deg);box-shadow:0 0 0 8px #fff,0 10px 26px -8px rgba(70,45,90,.3);margin:24px 8px 10px}
+.pg .figcap{font-size:12.5px;color:var(--ink-3);font-family:var(--f-sans)}
+.pg .margin{position:relative;font-family:var(--f-hand);font-size:21px;line-height:1.25;color:var(--mn,var(--ink))}
+body[data-v=b] .pg .margin{--mn:#D24A3E}
+.pg .margin svg{width:64px;margin:6px 0 0 -14px}
+.pg .rel{margin-top:22px;display:flex;gap:10px}
+.pg .rel .ref{flex:1}
+
+/* ───────── 搜索 ───────── */
+.sx{position:absolute;left:50%;top:9vh;transform:translateX(-50%);width:min(680px,calc(100vw - 80px));z-index:20;background:#fff;border-radius:26px;overflow:hidden}
+body[data-v=a] .sx{box-shadow:0 40px 80px -30px rgba(40,30,60,.4)}
+body[data-v=b] .sx{box-shadow:0 2px 4px rgba(60,40,70,.06),0 40px 80px -24px rgba(70,45,90,.4)}
+body[data-v=c] .sx{border:1px solid var(--ink-4);box-shadow:0 40px 80px -40px rgba(0,0,0,.25)}
+.sx .in{display:flex;align-items:center;gap:12px;padding:18px 22px;border-bottom:1px solid var(--ink-4)}
+.sx .in svg{width:22px;height:22px}
+.sx .in .q{flex:1;font-size:20px}
+.sx .in .q::after{content:"";display:inline-block;width:2px;height:22px;background:var(--ink);vertical-align:-4px;margin-left:2px}
+.key{font-size:11.5px;padding:2px 8px;border-radius:6px;border:1px solid var(--ink-4);color:var(--ink-3)}
+.sx .flt{display:flex;gap:6px;padding:12px 22px 4px}
+.sx .flt span{font-size:13px;padding:5px 13px;border-radius:999px;color:var(--ink-2);border:1.5px solid var(--pill-line)}
+.sx .flt span.on{background:var(--pill-on-bg);color:var(--pill-on-fg);border-color:transparent}
+.sx .grp{padding:6px 12px 10px}
+.sx .gl{font-size:11.5px;color:var(--ink-3);letter-spacing:.12em;padding:10px 12px 6px}
+.sx .row{display:flex;align-items:center;gap:14px;padding:10px 12px;border-radius:16px}
+.sx .row.on{background:var(--tile)}
+body[data-v=a] .sx .row.on{background:var(--lav)}
+.sx .row .ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;flex:none}
+.sx .row .ic svg{width:18px;height:18px}
+.sx .row .tx{flex:1;min-width:0}
+.sx .row .tx b{font-weight:600;font-size:14.5px}
+.sx .row .tx p{font-size:12.5px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.sx mark{background:none;color:inherit;box-shadow:inset 0 -7px 0 var(--butter)}
+.sx .row .pth{font-size:12px;color:var(--ink-3);white-space:nowrap}
+.sx .thumb{width:38px;height:38px;border-radius:10px;overflow:hidden;flex:none}
+
+/* ───────── 设置 ───────── */
+.st{position:absolute;inset:0;display:flex;gap:28px;padding:30px 36px;overflow:hidden}
+body[data-v=c] .st{padding:34px 44px}
+.st nav{flex:none;width:170px;display:flex;flex-direction:column;gap:4px}
+.st nav .ttl{font-size:40px;margin-bottom:18px}
+.st nav a{font-size:14px;padding:10px 16px;border-radius:999px;color:var(--ink-2);display:flex;align-items:center;gap:10px}
+.st nav a svg{width:17px;height:17px}
+.st nav a.on{background:var(--pill-on-bg);color:var(--pill-on-fg)}
+body[data-v=c] .st nav a.on{background:var(--tile);color:var(--ink)}
+.st .cnt{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:16px;align-content:start;max-width:980px}
+.box{background:var(--card);border-radius:calc(var(--card-r) + 4px);padding:20px 22px;box-shadow:var(--card-shadow)}
+body[data-v=a] .box{background:#fff}
+body[data-v=c] .box{background:var(--tile)}
+.box.wide{grid-column:1/-1}
+.box .bh{font-size:11.5px;letter-spacing:.14em;color:var(--ink-3);margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.box .bh .hand{font-size:24px;letter-spacing:0;color:var(--ink)}
+.srow{display:flex;align-items:center;justify-content:space-between;padding:11px 0;font-size:14px;gap:12px}
+.srow+.srow{border-top:1px solid var(--ink-4)}
+body[data-v=c] .srow+.srow{border-top-color:#E9E9E6}
+.srow .v{color:var(--ink-3);font-size:13.5px;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.srow .v svg{width:14px;height:14px}
+.tg{width:42px;height:24px;border-radius:99px;background:#DADAD6;position:relative;flex:none}
+.tg::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff}
+.tg.on{background:var(--ink)}
+.tg.on::after{left:21px}
+.seg{display:flex;padding:3px;border-radius:999px;background:var(--tile);font-size:12.5px}
+body[data-v=c] .seg{background:#fff}
+.seg span{padding:4px 12px;border-radius:999px;color:var(--ink-3)}
+.seg span.on{background:var(--ink);color:#fff}
+.sw{display:flex;gap:12px}
+.sw .o{flex:1;border-radius:16px;padding:10px;border:2px solid transparent;text-align:center;font-size:13px;color:var(--ink-2)}
+.sw .o.on{border-color:var(--ink)}
+.sw .o .pv{height:70px;border-radius:10px;margin-bottom:8px;position:relative;overflow:hidden}
+.slider{flex:1;max-width:220px;height:4px;border-radius:9px;background:var(--ink-4);position:relative}
+.slider i{position:absolute;left:0;top:0;bottom:0;width:45%;background:var(--ink);border-radius:9px}
+.slider i::after{content:"";position:absolute;right:-8px;top:-6px;width:16px;height:16px;border-radius:50%;background:#fff;border:2px solid var(--ink)}
+.store{height:10px;border-radius:9px;background:var(--ink-4);overflow:hidden;display:flex;margin:6px 0}
+.store i{display:block;height:100%}
+
+/* ───────── 计划 ───────── */
+.pl{position:absolute;inset:0;padding:24px 28px;display:grid;grid-template-columns:1fr 1fr .85fr;grid-template-rows:auto auto 1fr;gap:14px;overflow:hidden}
+body[data-v=c] .pl{padding:30px 40px;gap:16px}
+.pl .ph{grid-column:1/-1;display:flex;align-items:flex-end;gap:16px}
+.pl .ph .hand{font-size:44px}
+.pl .ph .dw{font-size:14px;color:var(--ink-3);padding-bottom:8px}
+.pl .ph .sp{flex:1}
+.card{border-radius:calc(var(--card-r) + 4px);padding:18px 20px;background:var(--card);box-shadow:var(--card-shadow);position:relative;overflow:hidden}
+body[data-v=c] .card{background:var(--tile)}
+.card .ch{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:12px}
+.card .ch .hand{font-size:26px}
+.card .ch span:not(.hand){font-size:12.5px;color:var(--ink-3)}
+.goals{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.goal{border-radius:16px;padding:12px 14px;background:var(--gc)}
+body[data-v=b] .goal{background:color-mix(in srgb,var(--gc) 35%,#fff)}
+body[data-v=c] .goal{background:#fff}
+.goal .gk{font-size:11.5px;letter-spacing:.12em;color:var(--ink-2);display:flex;justify-content:space-between}
+.goal .gt{font-size:15px;font-weight:600;margin:6px 0 10px;line-height:1.4}
+.goal .gb{height:6px;border-radius:9px;background:rgba(20,20,20,.12);overflow:hidden}
+body[data-v=c] .goal .gb{height:3px;background:#ECECEA}
+.goal .gb i{display:block;height:100%;background:var(--ink);border-radius:9px}
+body[data-v=c] .goal .gb i{background:var(--gcd,var(--ink))}
+.goal .gp{font-size:12px;color:var(--ink-2);margin-top:6px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center;font-size:12.5px}
+.cal .wd{font-size:11px;color:var(--ink-3);padding-bottom:4px;position:static}
+.cal .d{aspect-ratio:1.25;display:grid;place-items:center;border-radius:10px;position:relative;color:var(--ink-2)}
+.cal .d.o{color:#C9C9C5}
+.cal .d.e::after{content:"";position:absolute;bottom:3px;width:4px;height:4px;border-radius:50%;background:var(--ec,var(--coral))}
+.cal .d.t{background:var(--ink);color:#fff;font-weight:600}
+.mx{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:8px;height:calc(100% - 44px)}
+.q4{border-radius:16px;padding:10px 12px;background:var(--qc);display:flex;flex-direction:column;gap:6px;overflow:hidden}
+body[data-v=b] .q4{background:color-mix(in srgb,var(--qc) 32%,#fff)}
+body[data-v=c] .q4{background:#fff}
+.q4 .qh{font-size:12px;font-weight:600;letter-spacing:.06em;display:flex;align-items:center;gap:6px}
+body[data-v=c] .q4 .qh::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--qc)}
+.q4 .tk{font-size:13px;display:flex;align-items:center;gap:8px;color:var(--ink)}
+.q4 .tk i{width:14px;height:14px;border-radius:5px;border:1.6px solid var(--ink);flex:none}
+.q4 .tk.dn{color:var(--ink-3);text-decoration:line-through}
+.q4 .tk.dn i{background:var(--ink)}
+.tl{position:relative;margin-top:8px;height:calc(100% - 44px);overflow:hidden}
+.tl .hr{position:absolute;left:0;right:0;height:1px;background:var(--ink-4);font-size:11px;color:var(--ink-3)}
+body[data-v=c] .tl .hr{background:#E6E6E3}
+.tl .hr span{position:absolute;left:0;top:-8px;background:inherit;padding-right:6px;background:var(--card)}
+body[data-v=c] .tl .hr span{background:var(--tile)}
+.tl .ev{position:absolute;left:46px;right:4px;border-radius:12px;padding:6px 12px;font-size:13px;background:var(--evc);overflow:hidden}
+body[data-v=b] .tl .ev{background:color-mix(in srgb,var(--evc) 40%,#fff);border-left:3px solid var(--evc)}
+body[data-v=c] .tl .ev{background:#fff;border-left:3px solid var(--evc);border-radius:4px 12px 12px 4px}
+.tl .ev small{display:block;font-size:11px;color:var(--ink-2);opacity:.8}
+.tl .now{position:absolute;left:40px;right:0;height:2px;background:var(--coral)}
+body[data-v=a] .tl .now{background:var(--ink)}
+.tl .now::before{content:"";position:absolute;left:-4px;top:-4px;width:10px;height:10px;border-radius:50%;background:inherit}
+</style>
+</head>
+<body>
+<aside id="side"></aside>
+<section id="chat"></section>
+<main id="main"></main>
+
+<script>
+const Q = new URLSearchParams(location.search);
+const S = Q.get('s') || 'board', V = Q.get('v') || 'a', CURVE = Q.get('l') === 'curve';
+document.body.dataset.v = V; document.body.dataset.s = S;
+const $ = (id) => document.getElementById(id);
+
+/* ───── 图标：24 格，圆头描边 ───── */
+const I = {
+  chat:'<path d="M4.5 6.5c0-1.1.9-2 2-2h11c1.1 0 2 .9 2 2v8c0 1.1-.9 2-2 2H10l-4.5 3.5V6.5z"/>',
+  board:'<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="5" rx="2"/><rect x="13" y="11" width="7" height="9" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/>',
+  plan:'<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4M16 3v4M4 10h16"/><path d="M8.5 14h3"/>',
+  search:'<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.6-4.6"/>',
+  set:'<path d="M5 7h9M18 7h1M5 17h3M12 17h7"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+  ptr:'<path d="M6 4.5l5.5 15 2.2-6.2 6.3-2.3z"/>',
+  pen:'<path d="M15.5 4.5l4 4L9 19H5v-4z"/><path d="M13 7l4 4"/>',
+  text:'<path d="M6 7V5h12v2M12 5v14M9.5 19h5"/>',
+  frame:'<path d="M4 9V5.5C4 4.7 4.7 4 5.5 4H9M15 4h3.5c.8 0 1.5.7 1.5 1.5V9M20 15v3.5c0 .8-.7 1.5-1.5 1.5H15M9 20H5.5C4.7 20 4 19.3 4 18.5V15"/>',
+  img:'<rect x="3.5" y="5" width="17" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M20 16l-5-5-8.5 8"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  send:'<path d="M12 19V6M6.5 11.5L12 6l5.5 5.5"/>',
+  mic:'<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
+  clip:'<path d="M19 11.5l-7.2 7.2a4.5 4.5 0 0 1-6.4-6.4l7.6-7.6a3 3 0 0 1 4.2 4.2l-7.4 7.4a1.5 1.5 0 0 1-2.1-2.1l6.8-6.8"/>',
+  x:'<path d="M6 6l12 12M18 6L6 18"/>',
+  more:'<circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/>',
+  exp:'<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>',
+  chev:'<path d="M9 6l6 6-6 6"/>',
+  note:'<path d="M6 4h9l4 4v12H6z"/><path d="M14 4v5h5M9 13h7M9 16.5h5"/>',
+  edit:'<path d="M5 19h4L19 9l-4-4L5 15z"/>',
+  bolt:'<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
+  key:'<rect x="3" y="7" width="18" height="11" rx="3"/><path d="M7 11h.01M11 11h.01M15 11h.01M8 14.5h8"/>',
+  db:'<ellipse cx="12" cy="6" rx="7" ry="2.5"/><path d="M5 6v12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V6M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/>',
+  eye:'<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
+  info:'<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/>',
+};
+const ic = (n, cls = 'ico') => `<svg class="${cls}" viewBox="0 0 24 24">${I[n]}</svg>`;
+
+/* ───── 涂鸦：故意不规整的单线，c 方向里带一块点缀色 ───── */
+const D = {
+  cup:`<svg class="doodle" viewBox="0 0 100 100"><path class="acc" d="M24 52 Q40 44 68 50 L66 80 Q46 88 28 82z" opacity=".9"/>
+    <path d="M22 44 Q46 40 72 44 L68 84 Q60 90 46 89 Q32 89 26 84 Z"/><path d="M71 52 Q86 52 84 64 Q82 74 68 72"/>
+    <path d="M38 34 Q34 28 39 22 Q44 16 40 10M52 34 Q48 27 53 21 Q57 15 54 9"/><path d="M14 93 Q50 89 88 93"/></svg>`,
+  book:`<svg class="doodle" viewBox="0 0 120 90"><path class="acc" d="M62 22 Q86 14 108 20 L106 70 Q84 64 62 72z"/>
+    <path d="M60 18 Q36 8 12 16 L12 74 Q36 66 60 76 Q84 66 108 74 L108 16 Q84 8 60 18 Z M60 18 L60 76"/>
+    <path d="M22 30 Q36 27 50 31M22 40 Q36 37 50 41M22 50 Q34 48 44 51"/></svg>`,
+  sprout:`<svg class="doodle" viewBox="0 0 100 110"><path class="acc" d="M30 70 L70 70 L64 102 L36 102z"/>
+    <path d="M26 68 Q50 64 74 68 L67 104 Q50 107 33 104 Z"/><path d="M50 66 Q49 44 52 30"/>
+    <path d="M51 44 Q30 46 22 28 Q42 22 51 42"/><path d="M52 32 Q60 12 82 12 Q80 34 53 36"/></svg>`,
+  hut:`<svg class="doodle" viewBox="0 0 140 100"><path class="acc" d="M34 50 L70 22 L106 50 L102 86 L38 86z"/>
+    <path d="M24 54 L70 16 L116 54"/><path d="M36 46 L36 88 L104 88 L104 46"/><path d="M62 88 L62 64 Q70 60 78 64 L78 88"/>
+    <path d="M86 58 h12 v10 h-12z"/><path d="M8 90 Q70 85 132 90"/><path d="M122 88 Q120 70 126 60 Q132 70 128 88"/></svg>`,
+  arrow:`<svg class="doodle" viewBox="0 0 120 70"><path d="M8 14 Q40 4 70 22 Q96 38 104 58"/><path d="M90 52 L105 60 L108 43"/></svg>`,
+  arrowL:`<svg class="doodle" viewBox="0 0 80 60"><path d="M72 8 Q38 6 24 30 Q18 42 20 52"/><path d="M10 42 L20 54 L30 43"/></svg>`,
+  star:`<svg class="doodle" viewBox="0 0 40 40"><path d="M20 4 Q22 17 36 20 Q22 23 20 36 Q18 23 4 20 Q18 17 20 4z"/></svg>`,
+  lamp:`<svg class="doodle" viewBox="0 0 90 120"><path class="acc" d="M22 40 L68 40 L58 14 L32 14z"/><path d="M30 12 L60 12 L72 42 L18 42 Z"/>
+    <path d="M45 42 L45 100"/><path d="M26 104 Q45 98 64 104 L64 110 L26 110 Z"/><path d="M52 52 Q60 60 56 70"/></svg>`,
+};
+
+/* ───── 假照片：渐变画的景，做"有照片"的样子 ───── */
+let pid = 0;
+function photo(kind) {
+  const p = 'p' + (++pid);
+  const grain = `<filter id="${p}g"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2"/><feColorMatrix values="0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 .5  0 0 0 .18 0"/></filter>`;
+  const blur = `<filter id="${p}b"><feGaussianBlur stdDeviation="1.2"/></filter>`;
+  if (kind === 'lake') return `<svg viewBox="0 0 300 200" preserveAspectRatio="xMidYMid slice"><defs>${grain}${blur}
+    <linearGradient id="${p}s" x2="0" y2="1"><stop offset="0" stop-color="#C9DCE8"/><stop offset=".7" stop-color="#F2E9DC"/></linearGradient>
+    <linearGradient id="${p}w" x2="0" y2="1"><stop offset="0" stop-color="#9DB4C0"/><stop offset="1" stop-color="#5E7480"/></linearGradient></defs>
+    <rect width="300" height="200" fill="url(#${p}s)"/><circle cx="212" cy="62" r="16" fill="#FFF6E4" opacity=".9"/>
+    <g filter="url(#${p}b)"><path d="M0 112 L40 80 L72 96 L118 58 L160 92 L196 74 L240 98 L300 70 L300 130 L0 130z" fill="#8FA3AE" opacity=".75"/>
+    <path d="M0 124 L50 100 L96 116 L150 94 L210 118 L260 104 L300 116 L300 140 L0 140z" fill="#5B6E66"/></g>
+    <rect y="132" width="300" height="68" fill="url(#${p}w)"/><path d="M0 132 L300 132" stroke="#E8EEF0" stroke-width="1.5" opacity=".7"/>
+    <path d="M40 150h60M150 160h80M90 176h50" stroke="#D8E3E8" stroke-width="1.2" opacity=".55"/>
+    <rect width="300" height="200" filter="url(#${p}g)"/></svg>`;
+  if (kind === 'room') return `<svg viewBox="0 0 300 200" preserveAspectRatio="xMidYMid slice"><defs>${grain}${blur}
+    <linearGradient id="${p}l" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#FFF6E2" stop-opacity=".9"/><stop offset="1" stop-color="#FFF6E2" stop-opacity="0"/></linearGradient></defs>
+    <rect width="300" height="200" fill="#D8CBB8"/><rect x="0" y="0" width="300" height="200" fill="#C9B99F" opacity=".35"/>
+    <rect x="160" y="22" width="96" height="100" fill="#F7F2E8"/><path d="M208 22v100M160 72h96" stroke="#B9A88E" stroke-width="5"/>
+    <path d="M160 122 L256 122 L190 200 L60 200z" fill="url(#${p}l)" opacity=".7"/>
+    <rect x="0" y="136" width="300" height="64" fill="#7A6450"/><rect x="0" y="136" width="300" height="5" fill="#94806B"/>
+    <g filter="url(#${p}b)"><rect x="34" y="104" width="16" height="34" fill="#4F5F58"/><rect x="52" y="98" width="12" height="40" fill="#B5674E"/><rect x="66" y="108" width="20" height="30" fill="#E2D6BE"/><rect x="88" y="112" width="10" height="26" fill="#3D3A36"/>
+    <path d="M118 136 q-4-28 6-34 q2 18 -2 34z M124 136 q8-30 22-30 q-8 20 -18 30z" fill="#5E7A5A"/><rect x="112" y="128" width="20" height="10" fill="#A0806A"/></g>
+    <rect width="300" height="200" filter="url(#${p}g)"/></svg>`;
+  return `<svg viewBox="0 0 300 200" preserveAspectRatio="xMidYMid slice"><defs>${grain}${blur}
+    <linearGradient id="${p}s" x2="0" y2="1"><stop offset="0" stop-color="#DCE4E6"/><stop offset="1" stop-color="#EEE8E0"/></linearGradient></defs>
+    <rect width="300" height="200" fill="url(#${p}s)"/>
+    <rect x="0" y="40" width="70" height="130" fill="#B9B2A8"/><rect x="70" y="64" width="54" height="106" fill="#CFC6B9"/><rect x="214" y="30" width="86" height="140" fill="#A9A39B"/>
+    <g fill="#E9E3D8" opacity=".8"><rect x="10" y="56" width="14" height="18"/><rect x="36" y="56" width="14" height="18"/><rect x="10" y="90" width="14" height="18"/><rect x="36" y="90" width="14" height="18"/><rect x="228" y="50" width="16" height="20"/><rect x="262" y="50" width="16" height="20"/><rect x="228" y="88" width="16" height="20"/></g>
+    <g filter="url(#${p}b)" fill="#6F8466"><circle cx="150" cy="86" r="34"/><circle cx="178" cy="100" r="28"/><circle cx="128" cy="106" r="24"/><circle cx="196" cy="70" r="20"/></g>
+    <rect x="160" y="110" width="6" height="60" fill="#4E4A44"/><rect y="170" width="300" height="30" fill="#8E8A84"/><path d="M0 184h300" stroke="#C9C4BC" stroke-dasharray="18 14" stroke-width="2"/>
+    <rect width="300" height="200" filter="url(#${p}g)"/></svg>`;
+}
+
+/* ───── 侧栏 + 聊天：所有屏都在 ───── */
+function side() {
+  const on = S === 'settings' ? 'set' : S === 'plan' ? 'plan' : S === 'search' ? 'search' : 'board';
+  const b = (n) => `<div class="b ${n === on ? 'on' : ''}">${ic(n)}</div>`;
+  $('side').innerHTML = `<div class="logo hand">b.</div>${b('chat')}${b('board')}${b('plan')}${b('search')}<div class="sp"></div>${b('set')}<div class="me">我</div>`;
+}
+function chat() {
+  $('chat').innerHTML = `
+  <div class="hd"><div class="t hand">对话</div><div class="rb">${ic('plus')}</div></div>
+  <div class="digest"><div class="n">7</div><div class="l"><b>今晚 23:00 整理</b>待整理 · 读书 4 · 随手 3</div></div>
+  <div class="day">今天 · 11月25日</div>
+  <div class="msgs">
+    <div class="me-msg">把这周读《置身事内》的笔记理一下</div>
+    <div class="ai-msg">理好了。4 张归到「读书」，和「年终长文」连了 2 条线。
+      <div class="refs"><div class="ref"><i style="background:var(--lav)"></i>土地财政是发动机<span>读书</span></div>
+      <div class="ref"><i style="background:var(--lime)"></i>开头：从一张旧车票写起<span>写作</span></div></div></div>
+    <div class="me-msg">年终长文的转折放哪儿好</div>
+    <div class="ai-msg">放在搬家那天：前两段都在走，这一天第一次停下。</div>
+  </div>
+  <div class="compose"><div class="ph">记点什么…</div><div class="ib">${ic('clip')}</div><div class="ib">${ic('mic')}</div><div class="rb dark">${ic('send')}</div></div>`;
+}
+
+/* ───── 白板数据（世界坐标，缩放 1） ───── */
+const F = [
+  { id:'read', name:'读书 · 置身事内', n:6, x:40, y:60, w:600, h:420, c:'--lav' },
+  { id:'write', name:'写作 · 年终长文', n:3, x:690, y:60, w:470, h:330, c:'--lime' },
+  { id:'work', name:'工作 · 第四季度', n:3, x:1210, y:60, w:440, h:330, c:'--teal' },
+  { id:'idea', name:'灵感', n:2, x:1210, y:470, w:440, h:270, c:'--coral' },
+  { id:'run', name:'健康 · 跑步', n:2, x:40, y:800, w:420, h:300, c:'--mint' },
+  { id:'course', name:'课程 · 设计心理学', n:3, x:790, y:800, w:520, h:300, c:'--sky' },
+];
+const T = (s) => s.split(' ').map((t) => `<span class="tag" style="--tc:var(--butter)">${t}</span>`).join('');
+const sk = (n = 3) => `<div class="sk">${Array.from({ length: n }, (_, i) => `<i style="width:${[78, 92, 60, 84][i % 4]}%"></i>`).join('')}</div>`;
+const N = [
+  { k:'note', f:'read', x:64, y:128, w:254, h:152, tt:'土地财政是发动机', bd:'地方靠卖地融资，投进基建，地价上涨又回到财政。', tags:'经济 第3章', tape:1 },
+  { k:'quote', f:'read', x:64, y:298, w:254, h:158, q:'政府不是市场的对立面，而是市场的一部分。', by:'兰小欢' },
+  { k:'photo', f:'read', x:342, y:128, w:274, h:210, ph:'lake', cap:'图书馆三楼', d:'11.20' },
+  { k:'note', f:'read', x:342, y:358, w:274, h:98, tt:'债务与风险', bd:'城投债为什么最难算。' },
+  { k:'note', f:'write', x:714, y:128, w:206, h:150, tt:'开头：从一张旧车票写起', bd:'2019 年的硬座票，站名褪了色。' },
+  { k:'note', f:'write', x:936, y:128, w:200, h:150, tt:'结构：三段一转折', bd:'离开、停下、回来。转折在搬家那天。' },
+  { k:'prog', f:'write', x:714, y:296, w:422, h:70 },
+  { k:'dir', f:'home', x:690, y:470, w:250, h:270, name:'小屋改造', ct:12, kids:['厨房吊柜尺寸', '旧木地板翻新', '灯具清单'], more:9, ph:'room', c:'--butter' },
+  { k:'mini', x:965, y:470, w:195, h:270, name:'十一月', ct:8, c:'--mint' },
+  { k:'note', f:'work', x:1234, y:128, w:190, h:120, tt:'发布 0.3 版本', bd:'白板缩放、区域折叠。' },
+  { k:'note', f:'work', x:1440, y:128, w:186, h:120, tt:'访谈 5 位用户', bd:'已约 3 位，周五前。' },
+  { k:'note', f:'work', x:1234, y:266, w:392, h:100, tt:'整理竞品笔记', bd:'Heptabase · Tana · Muse 各写一页。', tags:'调研' },
+  { k:'photo', f:'idea', x:1234, y:530, w:190, h:186, ph:'street', cap:'雨后的梧桐', d:'11.18' },
+  { k:'note', f:'idea', x:1440, y:530, w:186, h:120, tt:'雨天的声音', bd:'录了三段，屋檐、车站、伞。', tape:1 },
+  { k:'note', f:'run', x:64, y:868, w:180, h:120, tt:'十月 82 公里', bd:'比九月多 20。' },
+  { k:'note', f:'run', x:258, y:868, w:180, h:120, tt:'膝盖', bd:'下坡放慢，换双鞋。' },
+  { k:'dir', x:500, y:800, w:250, h:270, name:'旅行 · 京都', ct:24, kids:['哲学之道', '旧书店清单', '雨天路线'], more:21, ph:'street', c:'--coral' },
+  { k:'note', f:'course', x:814, y:868, w:150, h:120, tt:'示能', bd:'门把手告诉你怎么开。' },
+  { k:'note', f:'course', x:978, y:868, w:150, h:120, tt:'映射', bd:'开关和灯的位置。' },
+  { k:'note', f:'course', x:1142, y:868, w:146, h:120, tt:'反馈', bd:'按下去要有回应。' },
+  { k:'dir', x:1350, y:800, w:250, h:270, name:'旧物 · 2019', ct:16, kids:['硬座票', '宿舍合照', '第一台相机'], more:13, ph:'lake', c:'--sky' },
+];
+// 关系线：直角折线，路点都在卡片之间的空隙里（手排，样张不做自动布线）
+const L = [
+  [[616, 232], [653, 232], [653, 203], [714, 203]],
+  [[925, 366], [925, 428], [815, 428], [815, 470]],
+  [[479, 456], [479, 505], [690, 505]],
+  [[466, 572], [690, 572]],
+  [[1136, 203], [1173, 203], [1173, 188], [1234, 188]],
+  [[815, 740], [815, 770], [625, 770], [625, 800]],
+  [[1330, 650], [1330, 770], [1050, 770], [1050, 800]],
+];
+
+function item(n) {
+  const fc = n.c ? `var(${n.c})` : n.f ? `var(${F.find((f) => f.id === n.f)?.c || '--lav'})` : 'var(--lav)';
+  const cls = n.f ? ' in-fr' : '';
+  const st = `left:${n.x}px;top:${n.y}px;width:${n.w}px;height:${n.h}px;--fc:${fc}`;
+  const tape = n.tape ? `<i class="tape" style="--tc:${fc}"></i>` : '';
+  if (n.k === 'note') return `<div class="it note${cls}" style="${st}">${tape}<div class="tt">${n.tt}</div><div class="bd">${n.bd}</div>${n.tags ? `<div class="tags">${T(n.tags)}</div>` : ''}${sk()}</div>`;
+  if (n.k === 'quote') return `<div class="it quote${cls}" style="${st}"><div class="q hand">${n.q}</div><div class="by">— ${n.by}</div>${sk(4)}</div>`;
+  if (n.k === 'photo') return `<div class="it photo${cls}" style="${st}"><div class="ph keep" style="height:${n.h - 46}px">${photo(n.ph)}</div><div class="cap"><span>${n.cap}</span><span>${n.d}</span></div></div>`;
+  if (n.k === 'prog') return `<div class="it prog${cls}" style="${st}"><div class="num">3,200<small>/ 6,000 字</small></div><div class="bar"><i></i></div><div class="lab">初稿 53%</div>${sk(2)}</div>`;
+  if (n.k === 'dir') return `<div class="it dir" style="${st}"><div class="cv keep">${photo(n.ph)}</div><div class="bx keep"><div class="nm"><span class="hand">${n.name}</span><span class="ct">${n.ct}</span></div><ul>${n.kids.map((k) => `<li>${k}</li>`).join('')}</ul><span class="more">+${n.more}</span></div></div>`;
+  if (n.k === 'mini') return `<div class="it mini" style="${st}"><div class="mh keep"><span class="hand">${n.name}</span><span>${n.ct}</span></div>${miniSvg()}</div>`;
+  return '';
+}
+// 缩略区域：子卡片按原比例缩成小块，看得出"里面有什么"，看不清字
+function miniSvg() {
+  const fill = V === 'c' ? '#fff' : 'var(--tile)';
+  const r = (x, y, w, h, extra = '') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" fill="${fill}"/>${extra}`;
+  const bars = (x, y, w) => `<rect x="${x + 6}" y="${y + 7}" width="${w * .7}" height="4" rx="2" fill="var(--ink)" opacity=".55"/><rect x="${x + 6}" y="${y + 15}" width="${w * .5}" height="3" rx="1.5" fill="var(--ink)" opacity=".2"/>`;
+  return `<svg class="keep" viewBox="0 0 163 200"><rect width="163" height="200" rx="12" fill="var(--mint)" opacity="${V === 'c' ? 0 : .55}"/>
+    ${r(8, 8, 70, 46, bars(8, 8, 70))}${r(86, 8, 69, 62, '<rect x="90" y="12" width="61" height="44" rx="3" fill="#9FB3A8"/>')}
+    ${r(8, 62, 70, 58, bars(8, 62, 70))}${r(86, 78, 69, 42, bars(86, 78, 69))}${r(8, 128, 147, 34, bars(8, 128, 147))}
+    ${r(8, 168, 70, 24, '')}${r(86, 168, 69, 24, '')}
+    <path d="M78 34 H82 V100 H86" fill="none" stroke="var(--ink)" stroke-width="1" opacity=".5"/></svg>`;
+}
+// 圆角直角折线：每个拐角用二次曲线收一个小圆角
+function orth(pts, r = 9) {
+  let d = `M${pts[0][0]} ${pts[0][1]}`;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [px, py] = pts[i - 1], [x, y] = pts[i], [nx, ny] = pts[i + 1];
+    const a = Math.min(r, Math.hypot(x - px, y - py) / 2, Math.hypot(nx - x, ny - y) / 2);
+    const ux = Math.sign(x - px), uy = Math.sign(y - py), vx = Math.sign(nx - x), vy = Math.sign(ny - y);
+    d += ` L${x - ux * a} ${y - uy * a} Q${x} ${y} ${x + vx * a} ${y + vy * a}`;
+  }
+  const e = pts[pts.length - 1];
+  return d + ` L${e[0]} ${e[1]}`;
+}
+// 曲线束（c 方向对照用）：起止方向沿用折线首尾段，中间一条三次曲线
+function curve(pts) {
+  const a = pts[0], b = pts[1], z = pts[pts.length - 1], y = pts[pts.length - 2];
+  const k = Math.max(40, Math.hypot(z[0] - a[0], z[1] - a[1]) * .45);
+  // 方向取主轴：首尾段只差几像素的斜度时，仍按水平或竖直出线
+  const ax = (p, q) => Math.abs(q[0] - p[0]) >= Math.abs(q[1] - p[1]) ? [Math.sign(q[0] - p[0]), 0] : [0, Math.sign(q[1] - p[1])];
+  const u = ax(a, b), w = ax(y, z);
+  return `M${a[0]} ${a[1]} C${a[0] + u[0] * k} ${a[1] + u[1] * k} ${z[0] - w[0] * k} ${z[1] - w[1] * k} ${z[0]} ${z[1]}`;
+}
+
+function board(far) {
+  const m = $('main');
+  const bw = m.clientWidth, bh = m.clientHeight;
+  const z = far ? Math.min(.62, bw / 1720, (bh - 90) / 1120) : Math.min(1.2, bw / 1200, (bh - 80) / 770);
+  const ox = far ? (bw - 1660 * z) / 2 : 14 * z, oy = far ? 64 + (bh - 90 - 1100 * z) / 2 : 54;
+  const frames = F.filter((f) => far || f.y < 780).map((f) => `<div class="fr" style="left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px;--fc:var(${f.c})"><div class="nm hand">${f.name}<small>${f.n}<em> 张</em></small></div></div>`).join('');
+  const lines = L.filter((p, i) => far ? i !== 3 : p[p.length - 1][1] < 790).map((p, i) => {
+    // 曲线模式：第 3、4 条（债务卡、自由文字 → 目录卡）收进同一个点，看汇聚
+    if (CURVE && (i === 2 || i === 3)) p = [...p.slice(0, -1), [690, 566]];
+    const e = p[p.length - 1];
+    return `<path class="ln" d="${CURVE ? curve(p) : orth(p)}"/><circle class="dt" cx="${p[0][0]}" cy="${p[0][1]}" r="3.6"/><circle class="dt" cx="${e[0]}" cy="${e[1]}" r="3.6"/>`;
+  }).join('');
+  const free = `<div class="free hand" style="left:74px;top:530px">慢一点，想清楚。</div>`;
+  const ink = `<svg id="ink" width="1700" height="1150"><path stroke-width="3.4" d="M456 566 C462 512 330 494 236 497 C120 500 46 516 46 560 C46 608 168 618 262 616 C366 614 462 604 458 570 C456 546 430 530 392 524"/></svg>`;
+  // 涂鸦按方向挑：a 几乎不放（色块已经够热闹），b 放桌面小物，c 放带点缀色的线描 + 手写批注
+  const deco = V === 'b' ? `<div class="wd" style="left:300px;top:640px;width:84px">${D.cup}</div><div class="wd" style="left:1060px;top:404px;width:28px">${D.star}</div>`
+    : V === 'c' ? `<div class="wd" style="left:946px;top:410px;width:84px;transform:scaleX(-1)">${D.arrowL}</div><div class="anno" style="left:1030px;top:404px">昨晚新整理 3 张</div><div class="wd" style="left:300px;top:640px;width:80px;--acc:var(--coral)">${D.cup}</div>` : '';
+  m.innerHTML = `<div id="world" class="${far ? 'far' : ''}" style="transform:translate(${ox}px,${oy}px) scale(${z});--iz:${(1 / z).toFixed(3)}">
+      ${frames}<svg id="lines" width="1700" height="1150">${lines}</svg>${N.filter((n) => far || n.y < 780).map(item).join('')}${far ? '' : free + ink + deco}</div>
+    <div class="topbar"><div class="crumbs"><span>首页</span>${far ? '' : `${ic('chev')}<span class="on">读书 · 置身事内</span>`}${far ? '' : ''}</div><div class="sp"></div><div class="zoom">${Math.round(z * 100)}%</div><div class="rb">${ic('search')}</div></div>
+    <div class="tools"><div class="b on">${ic('ptr')}</div><div class="b">${ic('pen')}</div><div class="b">${ic('text')}</div><div class="b">${ic('frame')}</div><div class="b">${ic('img')}</div></div>`;
+  if (far) m.querySelector('.crumbs span').classList.add('on');
+}
+
+/* ───── 编辑页：半宽压在白板上 ───── */
+function page() {
+  board(false);
+  $('main').insertAdjacentHTML('beforeend', `<div class="veil"></div><div class="pg">
+    <div class="bar"><div class="path">读书 › 置身事内</div><div class="rb">${ic('exp')}</div><div class="rb">${ic('more')}</div><div class="rb">${ic('x')}</div></div>
+    <div class="scroll"><div class="col">
+      <div class="hdr"><h1 class="hand">土地财政是发动机</h1>
+      <div class="meta"><span>11月20日 · 图书馆三楼</span><div class="tags">${T('经济 第3章 置身事内')}</div></div></div>
+      <div class="body">
+        <p>地方政府的收入，很大一块来自卖地。卖地的钱投进道路、园区和地铁，周边地价随之上涨，下一轮卖地又更值钱。</p>
+        <h2>循环怎么转起来</h2>
+        <p>2008 年后，融资平台以土地作抵押借钱，银行愿意放贷，因为地价一直在涨。</p>
+        <blockquote>土地是一切的起点。</blockquote>
+        <div class="fig">${photo('lake')}</div><div class="figcap">第 3 章的批注页</div>
+        <p>停下来的那一刻，债务就露出来了。</p>
+      </div>
+      <div class="rel"><div class="ref"><i style="background:var(--lav)"></i>债务与风险<span>读书</span></div><div class="ref"><i style="background:var(--lime)"></i>结构：三段一转折<span>写作</span></div></div>
+    </div>
+    <div class="side-col"><div style="height:250px"></div><div class="margin">和长文<br>第二段呼应？${D.arrowL}</div></div></div></div>`);
+}
+
+/* ───── 搜索 ───── */
+function search() {
+  board(false);
+  const icb = (n, c) => `<div class="ic" style="background:var(${c})">${ic(n)}</div>`;
+  document.body.insertAdjacentHTML('beforeend', `<div class="veil" style="position:fixed;z-index:19"></div><div class="sx">
+    <div class="in">${ic('search')}<div class="q">土地</div><span class="key">Esc</span></div>
+    <div class="flt"><span class="on">全部 9</span><span>笔记 5</span><span>区域 1</span><span>图片 2</span><span>对话 1</span></div>
+    <div class="grp"><div class="gl">笔记</div>
+      <div class="row on">${icb('note', '--lav')}<div class="tx"><b><mark>土地</mark>财政是发动机</b><p>地方靠卖地融资，投进基建，地价上涨又回到财政。</p></div><span class="pth">读书 › 置身事内</span></div>
+      <div class="row">${icb('note', '--lav')}<div class="tx"><b>债务与风险</b><p>城投以<mark>土地</mark>作抵押，为什么最难算。</p></div><span class="pth">读书 › 置身事内</span></div>
+      <div class="row">${icb('note', '--butter')}<div class="tx"><b>旧木地板翻新</b><p>老房<mark>土地</mark>证和产权年限先查清。</p></div><span class="pth">小屋改造</span></div>
+      <div class="gl">区域</div>
+      <div class="row">${icb('frame', '--lime')}<div class="tx"><b>读书 · 置身事内</b><p>6 张 · 11月20日更新</p></div><span class="pth">首页</span></div>
+      <div class="gl">图片</div>
+      <div class="row"><div class="thumb">${photo('lake')}</div><div class="tx"><b>图书馆三楼</b><p>《置身事内》第 3 章 · <mark>土地</mark>与融资</p></div><span class="pth">读书</span></div>
+    </div></div>`);
+}
+
+/* ───── 设置 ───── */
+function settings() {
+  const pv = (v) => v === 'a'
+    ? '<div class="pv" style="background:linear-gradient(135deg,#ECEBF0,#F4E9EC)"><i style="position:absolute;left:8px;top:8px;width:46%;height:54px;border-radius:12px;background:#B7B5E8"></i><i style="position:absolute;right:8px;top:8px;width:38%;height:26px;border-radius:10px;background:#D4F25A"></i><i style="position:absolute;right:8px;bottom:8px;width:38%;height:22px;border-radius:10px;background:#141414"></i></div>'
+    : v === 'b' ? '<div class="pv" style="background:linear-gradient(160deg,#FCEFE6,#E7F1F6)"><i style="position:absolute;left:10px;top:10px;width:44%;height:48px;border-radius:6px;background:#fff;box-shadow:0 4px 10px -4px rgba(0,0,0,.2);transform:rotate(-3deg)"></i><i style="position:absolute;right:10px;top:14px;width:36%;height:40px;border-radius:6px;background:#fff;box-shadow:0 4px 10px -4px rgba(0,0,0,.2)"></i></div>'
+    : '<div class="pv" style="background:#fff;border:1px solid #EEE"><i style="position:absolute;left:8px;top:8px;width:46%;height:54px;border-radius:10px;background:#F4F4F2"></i><svg viewBox="0 0 40 30" style="position:absolute;right:10px;top:12px;width:40%" class="doodle"><path d="M4 26 L20 8 L36 26 M10 20 v8 h20 v-8"/></svg></div>';
+  const cur = V;
+  $('main').innerHTML = `<div class="st"><nav><div class="ttl hand">设置</div>
+      <a class="on">${ic('eye')}外观</a><a>${ic('bolt')}每日整理</a><a>${ic('chat')}AI</a><a>${ic('key')}快捷键</a><a>${ic('db')}数据</a><a>${ic('info')}关于</a></nav>
+    <div class="cnt">
+      <div class="box wide"><div class="bh"><span class="hand">外观</span></div>
+        <div class="sw">${['a', 'b', 'c'].map((v) => `<div class="o ${v === cur ? 'on' : ''}">${pv(v)}${{ a: '色块', b: '纸桌', c: '线描' }[v]}</div>`).join('')}</div>
+        <div class="srow" style="margin-top:8px"><span>正文字号</span><div class="slider"><i></i></div><span class="v">16</span></div>
+        <div class="srow"><span>卡片圆角</span><div class="seg"><span>小</span><span class="on">中</span><span>大</span></div></div>
+        <div class="srow"><span>动效</span><div class="tg on"></div></div></div>
+      <div class="box"><div class="bh"><span class="hand">每日整理</span></div>
+        <div class="srow"><span>整理时间</span><span class="v">每天 23:00</span></div>
+        <div class="srow"><span>保留原始记录</span><div class="tg on"></div></div>
+        <div class="srow"><span>整理前提醒</span><div class="tg"></div></div>
+        <div class="srow"><span>上次整理</span><span class="v">昨天 23:02 · 9 条</span></div></div>
+      <div class="box"><div class="bh"><span class="hand">数据</span></div>
+        <div class="srow"><span>笔记位置</span><span class="v">D:\\笔记\\Brain</span></div>
+        <div class="srow" style="display:block"><div style="display:flex;justify-content:space-between"><span>本地占用</span><span class="v">1,284 条 · 186 MB</span></div>
+          <div class="store"><i style="width:38%;background:var(--lav)"></i><i style="width:22%;background:var(--coral)"></i><i style="width:8%;background:var(--lime)"></i></div>
+          <div class="v" style="gap:14px;font-size:12px"><span>● 图片</span><span>● 笔记</span><span>● 索引</span></div></div>
+        <div class="srow"><span>AI 模型</span><span class="v">自动 ${ic('chev')}</span></div></div>
+    </div></div>`;
+  document.querySelectorAll('.store + .v span').forEach((s, i) => (s.style.color = ['var(--lav)', 'var(--coral)', 'var(--lime)'][i]));
+}
+
+/* ───── 计划 ───── */
+function plan() {
+  const days = ['一', '二', '三', '四', '五', '六', '日'];
+  const ev = { 3: '--lav', 7: '--coral', 12: '--lime', 18: '--teal', 20: '--lav', 25: '--coral', 28: '--butter' };
+  let cal = days.map((d) => `<div class="wd">${d}</div>`).join('');
+  [26, 27, 28, 29, 30, 31].forEach((d) => (cal += `<div class="d o">${d}</div>`));
+  for (let d = 1; d <= 30; d++) cal += `<div class="d ${d === 25 ? 't' : ''} ${ev[d] && d !== 25 ? 'e' : ''}" style="${ev[d] ? `--ec:var(${ev[d]})` : ''}">${d}</div>`;
+  for (let d = 1; d <= 6; d++) cal += `<div class="d o">${d}</div>`;
+  const goal = (k, n, t, p, c) => `<div class="goal" style="--gc:var(${c});--gcd:var(${c})"><div class="gk"><span>${k}</span><span>${n}</span></div><div class="gt">${t}</div><div class="gb"><i style="width:${p}%"></i></div><div class="gp">${p}%</div></div>`;
+  const tk = (t, dn) => `<div class="tk ${dn ? 'dn' : ''}"><i></i>${t}</div>`;
+  const H0 = 8, H1 = 21;
+  const hrs = Array.from({ length: H1 - H0 + 1 }, (_, i) => `<div class="hr" style="top:${(i / (H1 - H0)) * 100}%"><span>${String(H0 + i).padStart(2, '0')}:00</span></div>`).join('');
+  const evb = (a, b, t, s, c) => `<div class="ev" style="top:calc(${((a - H0) / (H1 - H0)) * 100}% + 2px);height:calc(${((b - a) / (H1 - H0)) * 100}% - 4px);--evc:var(${c})">${t}<small>${s}</small></div>`;
+  $('main').innerHTML = `<div class="pl">
+    <div class="ph"><span class="hand">11月25日</span><span class="dw">周三 · 晴</span><div class="sp"></div>${V !== 'a' ? `<div style="width:62px">${D.sprout}</div>` : ''}<div class="rb">${ic('plus')}</div></div>
+    <div class="card" style="grid-column:1/3"><div class="ch"><span class="hand">目标</span><span>2026</span></div><div class="goals">
+      ${goal('长期', '01', '写完一本关于城市的小书', 22, '--lav')}${goal('中期', '02', '年终长文 6,000 字', 53, '--lime')}${goal('短期', '03', '本周读完第 3–5 章', 70, '--coral')}</div></div>
+    <div class="card" style="grid-row:2/4;grid-column:3;display:flex;flex-direction:column"><div class="ch"><span class="hand">今天</span><span>5 件</span></div><div class="tl" style="flex:1;height:auto">${hrs}
+      ${evb(8.5, 10, '读《置身事内》第 4 章', '08:30–10:00', '--lav')}${evb(10.5, 12, '写长文 · 第二段', '10:30–12:00', '--lime')}${evb(14, 15, '用户访谈 · 小林', '14:00–15:00', '--teal')}${evb(16, 17.5, '小屋：量厨房吊柜', '16:00–17:30', '--butter')}${evb(19, 20, '跑步 6 公里', '19:00–20:00', '--mint')}
+      <div class="now" style="top:${((15.4 - H0) / (H1 - H0)) * 100}%"></div></div></div>
+    <div class="card"><div class="ch"><span class="hand">四象限</span><span>本周</span></div><div class="mx">
+      <div class="q4" style="--qc:var(--coral)"><div class="qh">重要 · 紧急</div>${tk('访谈提纲定稿')}${tk('交房租', 1)}${tk('长文第二段')}</div>
+      <div class="q4" style="--qc:var(--lav)"><div class="qh">重要 · 不急</div>${tk('读完第 3–5 章')}${tk('跑步三次')}${tk('小书目录')}</div>
+      <div class="q4" style="--qc:var(--butter)"><div class="qh">紧急 · 不重要</div>${tk('回复物业', 1)}${tk('快递改地址')}</div>
+      <div class="q4" style="--qc:var(--mint)"><div class="qh">不急 · 不重要</div>${tk('整理相册')}${tk('换桌面壁纸')}</div></div></div>
+    <div class="card"><div class="ch"><span class="hand">十一月</span><span>2026</span></div><div class="cal">${cal}</div></div>
+  </div>`;
+}
+
+side(); chat();
+document.fonts.ready.then(() => {
+  ({ board: () => board(false), far: () => board(true), page, search, settings, plan })[S]?.();
+  document.fonts.ready.then(() => requestAnimationFrame(() => (document.body.dataset.ready = 1)));
+});
+</script>
+</body>
+</html>
