@@ -7,14 +7,14 @@
 | 做法 | 好处 | 代价 |
 |---|---|---|
 | A. 都是笔记：一篇 Markdown + 一个实例，功能 `text` / `photo` / `audio` / `video`，各配一套皮肤 | 实例已有的全部现成：尺寸、样式覆盖、空间父级（进框、跟框走）、调色盘、LOD、裁剪、命中、撤销；正文进全文和向量检索，AI 照常读到 | 每个对象多一个文件；整理会把它们当普通卡看待 |
-| B. 都是组件（`component` 表加 kind） | 不产生文件 | `Component` 没有尺寸和样式覆盖，要补成第二个 `Instance`；不在检索里，要另开一条索引；调色盘、包含关系都不认组件 |
+| B. 都是组件（`component` 表加 kind） | 不产生文件 | `Component` 没有尺寸和样式覆盖，要补成第二个 `Instance`；不在检索里，要另开一条索引；浮条、包含关系都不认组件 |
 | C. 新表、新 `Change` | 字段随意 | 违反"新东西不改表结构、不加 Change"（[extending.md](extending.md)），每条通道都要再接一遍 |
 
 **选 A。** 画布上的对象本来就是"功能 + 皮肤"，而实例是唯一已经会进框、会缩放、会换皮肤的东西；自由文字和照片是主人记下的东西，按"先记录、每天整理"的原则就该是笔记、能被搜到。多出来的文件是普通 Markdown，在别的编辑器里也读得懂。笔迹（[ink.md](ink.md)）不合适：它没有文字和文件引用，也不进检索。
 
 ## 数据
 
-- **功能**写在 frontmatter 的 `kind`（[data.md](data.md) 3.2），默认皮肤写在主题 `[kind.<名>] skin`，用户还能在调色盘里换，和别的卡一样。
+- **功能**写在 frontmatter 的 `kind`（[data.md](data.md) 3.2），默认皮肤写在主题 `[kind.<名>] skin`，用户还能在浮条里换，和别的卡一样。
 - **自由文字** `kind: text`：正文就是那段文字；`title` 取第一行（截短），只为文件名和链接用，皮肤不画标题槽。
 - **照片** `kind: photo`、**音视频** `kind: audio` / `video`：正文一行 Markdown 图片行，目标是 `../files/` 下的文件名，下面可以再写几行字（说明、感想）。音视频也用图片行的写法，路径规则只有 `kb_domain::image::path` 一份（`image.rs` 改名为新模块 media，按扩展名分出图片 / 音频 / 视频）。说明文字就是 Markdown 的替代文字（alt）。
 - **文件夹**：`<vault>/files/`，和 `notes/` 并排，和导入管线同一个附件文件夹（[inbox.md](inbox.md) 5.2）。放进来的文件一律**复制**（不动原文件），保留原名，重名加后缀；同一文件（内容哈希相同）再放一次复用已有那份。粘贴来的截图命名 `粘贴 <日期 时分>.png`。撤销只删笔记和实例，`files/` 里的文件留着（原始材料不删）。
@@ -26,11 +26,11 @@
 
 ## 框的样式和背景
 
-框就是枢纽卡展开的样子（[space.md](space.md) 规则 1），所以框的样式写在**这张枢纽卡的实例覆盖**上，`style` 命令写、调色盘改、一次撤销，和卡片换纸色同一条路。
+框就是枢纽卡展开的样子（[space.md](space.md) 规则 1），所以框的样式写在**这张枢纽卡的实例覆盖**上，`style` 命令写、浮条改、一次撤销，和卡片换纸色同一条路。
 
 - **框的皮肤**：主题 `[frame.look.<名>]`，每段只写和 `[frame]` 不同的字段（边线 `stroke` / `dash` / `hand`、名字 `label` 和它的位置 `tab`，加一个 `rule`：名字下或压在名字上的一道几何墨线）。默认几种：细线（现在的样子）、粗栏线（名字压在一道粗墨线上，定稿样张图片卡下沿那种）、纸签（名字写在框角一小块纸上）、无线（只有底色）。实例覆盖新加一个字段 `frame = "<名>"`（`NodePatch` 的唯一新字段），没写用 `[frame]` 本身。
-- **背景 = 纸色、纹理、无背景**：都用已有字段。纸色同卡片：`tint` + `fill = "@bg"`，色板顺序取 `[paint] papers`；纹理是 `grain`（关掉写透明）；**无背景**写 `fill` = 主题的透明 token（如 `$clear`）：框只剩边线和名字，看得见底下的桌面，纸纹、贴面影都不画（没有纸）。它是背景里的一格，不是另一种框。
-- **留白**：框里内容到边的距离。它改框的大小，属于几何：框的外框由 kb-layout `space.rs` 现算，命令层看不到主题，所以留白不能放在样式覆盖里。实例加一列 `pad`（一档的序号，空 = 标准），几档的倍数在命令设置 `[space] pads`；`style` 命令加一个 `pad` 参数一起写。
+- **背景 = 纸色、无背景**：都用已有字段。纸色同卡片：`tint` + `fill = "@bg"`，**无背景**写 `fill` = 主题的透明 token（如 `$clear`）：框只剩边线和名字，看得见底下的桌面，贴面影不画（没有纸）。它是背景里的一格，不是另一种框。
+- **留白**：框里内容到边的距离。它改框的大小，属于几何：框的外框由 kb-layout `space.rs` 现算，命令层看不到主题，所以留白不能放在样式覆盖里。实例加一列 `pad`（一档的序号，空 = 标准），几档的倍数在命令设置 `[space] pads`；`style` 命令加一个 `pad` 参数一起写。浮条的留白格已删，界面上现在没有入口，只有 AI / MCP 的 `style` 命令能改。
 - **合并**：kb-theme 加一个 `Theme::frame_for(&NodePatch) -> Frame`（`[frame]` → 皮肤 `[frame.look]` → 实例覆盖），按（主题版本、覆盖哈希）缓存，和节点样式同一套缓存；kb-scene `frame.rs` 从此读合并后的 `Frame`，不再直接读 `theme.frame`。
 - **收起成目录卡跟着变**：索引卡本来就是这张卡自己的纸（`sheet.rs`），纸色、纹理自然一致；名字下那条细墨线换成框皮肤的 `rule`，名字字样取框皮肤的 `label`。**无背景的框收起时**也不出纸：只画和展开时同一道边线，名字、细墨线、子项标题直接写在桌面上，后面不叠纸、不画影子。远看（标签级、纸形）时同样只剩边线和名字，子项照常变淡墨条（`[lod] tiny`）。
 - **实例覆盖新增键**：`text`（字号档）、`glyph`（封面线图）；`tint` 可写 "#rrggbb"。
@@ -76,7 +76,7 @@
 |---|---|---|---|
 | Markdown 和 `files/` | kb-store（写入线程） | 新笔记照旧；`import_file` 复制文件 | 命令执行时 |
 | 实例表 | kb-store | 加 `pad` 一列（迁移：老库为空） | 打开库时迁移 |
-| 主题 | kb-theme | `[frame.look.*]`、`[skin.bare/print/wave]`、`[kind.text/photo/audio/video]`、`[paint] frames / pads`、透明 token；`NodePatch.frame`；`Theme::frame_for` | 热重载 |
+| 主题 | kb-theme | `[frame.look.*]`、`[skin.bare/print/wave]`、`[kind.text/photo/audio/video]`、透明 token；`NodePatch.frame`；`Theme::frame_for` | 热重载 |
 | 框的几何 | kb-layout `space.rs` | 读 `instance.pad` × `[space] pads` | 每次快照重建 |
 | 检索 | kb-retrieval | 不改：都是笔记 | 照旧后台增量 |
 | 每日整理 | kb-ai | 新笔记照常参加；给照片、视频补替代文字描述（问题 3 定了才做） | 每天一次 |
@@ -87,7 +87,7 @@
 
 包名带 `CO` 前缀，免得和别的设计的包撞名。
 
-1. **CO1 框的样式和背景**（先做，主人最先提）：kb-theme（`NodePatch.frame`、`frame_for`、`[frame.look.*]`、透明 token、`[paint] frames / pads`）、kb-scene `frame.rs` / `sheet.rs`（读合并后的框样式、无背景的画法、收起跟着变）、kb-domain `instance.rs` + kb-store `schema.rs`（`pad` 列）、kb-layout `space.rs`、kb-command `style.rs`（`pad` 参数）、kb-app `paint_bar`（已拆成 float_bar/）、`assets/theme/default.toml`、`assets/commands/defaults.toml`。
+1. **CO1 框的样式和背景**（先做，主人最先提）：kb-theme（`NodePatch.frame`、`frame_for`、`[frame.look.*]`、透明 token、`[paint] frames / pads`）、kb-scene `frame.rs` / `sheet.rs`（读合并后的框样式、无背景的画法、收起跟着变）、kb-domain `instance.rs` + kb-store `schema.rs`（`pad` 列）、kb-layout `space.rs`、kb-command `style.rs`（`pad` 参数）、kb-app `float_bar/`（原 paint_bar）、`assets/theme/default.toml`、`assets/commands/defaults.toml`。
 2. **CO2 自由文字和照片**：kb-domain 新模块 media（由 `image.rs` 改名扩展）、`store.rs`（`import_file`），kb-store 实现，kb-command 新命令文件 attach、`move_.rs`（`size`），kb-scene 皮肤数据 `bare` / `print` 和照片远看规则（`slots.rs`、`node.rs` 或 `looks.rs`），kb-app 拖入、粘贴、文字工具（`window.rs`、`toolbar.rs`（原 ink_bar.rs）、`interact.rs`）、四角缩放。剪贴板需要一个新依赖（`arboard`），施工时查版本写进 architecture.md 的选型表。
 3. **CO3 音视频**：kb-scene skins 下新文件 wave，kb-app 新文件 media_probe（后台探测、缓存）和 player（rodio 线程、系统播放器），`background.rs` 接线；依赖 rodio、opener、windows（Shell 部分），写进选型表。依赖 CO2 的 `attach` 和新模块 media。 已做（CO3）：视频第一版只交系统播放器，不做封面帧、时长；探测范围是快照里所有录音笔记（后台、有缓存，键是 files/ 下的相对路径）；双击录音卡放 / 暂停，双击视频卡打开。
 

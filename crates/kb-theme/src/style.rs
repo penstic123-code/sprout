@@ -148,6 +148,8 @@ style!(
         padding: f32,
         /// 皮肤特征尺寸：色带高、标签页高、丝带长、存根宽……每种装饰自己解释；0 就是没有。
         band: f32,
+        /// 字宽 ÷ 字号的估算：只给不接排版库、按字数估宽的小样字用（kb-ui capsule）；0 = 不用。
+        em: f32,
         fill: Rgba,
         /// 第二填充色：色带、背卡、照片窗、内圈。
         fill2: Rgba,
@@ -155,9 +157,6 @@ style!(
         accent: Rgba,
         /// 同一个颜色的铺法。
         fill_mode: FillMode,
-        /// 旧的纸纹色：j 没有纸纹，已经不画（restyle-v3.md 1.2）。字段只留给调色盘的纹理格和知识库里存着的覆盖能读进来，
-        /// B4b 拿掉纹理格时一起删。
-        grain: Rgba,
         stroke: StrokeStyle,
         /// 左边一条竖线（贴着框的左沿，全高）：选中的列表项、菜单项，工具行的串线。宽为 0 就是没有。
         lead: StrokeStyle,

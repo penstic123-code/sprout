@@ -150,8 +150,6 @@ pub struct Frame {
     pub elev: String,
     /// 展开的框的角形（同 NodeStyle.corner）。
     pub corner: f32,
-    /// 展开的框底上的纸纹（同卡片的 grain 语义，透明 = 平涂）；收起的纸用卡片自己的纸纹。
-    pub grain: Rgba,
     /// 一道几何墨线压在展开的框上边，名字写在它上面（粗栏线）；宽 0 = 没有。收起的索引卡上那道线是 stack.rule，皮肤自己一起写。
     pub rule: FrameStroke,
     /// 展开的框的名字（屏幕像素）：编辑排版里的小号宋体栏目名；收起的纸叠写不下名字时，纸下的名字也用它（纸上写得下用卡片级的标题字）。
@@ -910,7 +908,7 @@ impl Theme {
         self.motion.get(name).or_else(|| self.motion.get("default")).copied().unwrap_or(Transition { ms: 0.0, ease: Ease::Linear })
     }
 
-    /// 枢纽卡的框此刻的样子：[frame] → 框皮肤 [frame.look.<名>]（加载时已合好）→ 实例覆盖里的背景（fill、tint、grain）。
+    /// 枢纽卡的框此刻的样子：[frame] → 框皮肤 [frame.look.<名>]（加载时已合好）→ 实例覆盖里的背景（fill、tint）。
     /// 写错的皮肤名退回 [frame]。覆盖写了色板就在这里按它取好色；没写色板的 "@bg" 仍按所在分支的色板（画的时候）。
     /// 结果由调用方缓存（kb-scene looks.rs，同节点样式一起清）。
     pub fn frame_for(&self, own: Option<&NodePatch>) -> Frame {
@@ -922,9 +920,6 @@ impl Theme {
                 Some(t) => ColorRef::Rgba(self.color(c, Some(t))),
                 None => *c,
             };
-        }
-        if let Some(g) = &p.grain {
-            f.grain = self.color(g, p.tint.as_deref());
         }
         f
     }

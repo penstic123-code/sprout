@@ -174,7 +174,6 @@ font_hand  = "$font_ui"
 font_text  = "$font_ui"
 red      = "$ink"        # j 没有红：原来取红的点缀先取墨
 ring     = "$clear"      # j 的卡不描边，靠棱
-grain    = "$clear"      # j 没有纸纹；实例覆盖里存着 "$grain"，名字要在。闪卡封纸的纹理另放 [recall.seal]
 sh_contact   = "$sh_e1_near"
 sh_ambient   = "$sh_e1_far"
 sh_lift      = "$sh_e2_far"
@@ -415,7 +414,6 @@ fill      = "$paper"
 fill2     = "$desk"
 accent    = "$paper_ink"
 fill_mode = "solid"
-grain     = "$grain"
 # 纸卡没有描边，靠一档成对的高度（elev = "card"：棱 + 接触影 + 环境影）。stroke 是边框（[border.*]）和草稿的虚线，往卡里收、不改尺寸。
 stroke    = { color = "$paper_ink", width = 0, dash = [] }
 edge      = { color = "$clear", width = 0, dash = [] }
@@ -1796,6 +1794,8 @@ radius  = "$r_pill"
 padding = "$s2"
 fill    = "$inset"
 elev    = "flat"
+band    = 0.6     # 样字上页签装饰相对卡上的缩小倍数
+em      = 0.62    # 样字字宽 ÷ 字号的估算（不接排版库）
 stroke  = { color = "$clear", width = 0 }
 title   = { size = "$t_btn", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
@@ -3154,7 +3154,6 @@ fill       = "@tray"
 plain      = "$plate"
 elev       = "tray"
 corner     = "$corner"
-grain      = "$clear"
 rule       = { color = "$ink", width = 0 }
 # 区域名（世界单位，跟着白板缩放，最小 stack.name_min 屏幕像素）：21 / 500，前面一枚区域实色小签 18 × 9，后面淡墨张数；字底离槽顶 6。
 # 名字底下垫一块桌面色（back，四周多 back_pad）：放大到最小字号、压到线或卡上时还读得出（ui-redesign.md「远看规矩」区域名）。
