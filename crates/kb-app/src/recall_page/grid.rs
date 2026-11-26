@@ -6,13 +6,12 @@ use kb_scene::draw::{Align, Prim, Rect};
 use kb_theme::Theme;
 use kb_ui::{Flags, Icon, Ui};
 
-use crate::measure::Measure;
+use crate::{measure::Measure, paint::{self, sheet, text, width}};
 
 use super::{
     data::{Card, Deck},
     floats::{dot, state_word},
     id,
-    look::{line, sheet, text, tinted, width},
     place::Places,
 };
 
@@ -70,16 +69,16 @@ pub fn draw(ui: &mut Ui, theme: &Theme, m: &mut Measure, v: &View, p: &Places, d
     let mid = (p.title[1] + p.title[3]) / 2.0;
     ui.icon_button_as(id("back"), [p.title[0], mid - back[1] / 2.0, p.title[0] + back[0], mid + back[1] / 2.0], Icon::ChevronLeft, "recall_plus", Flags::default());
     let gap = theme.ui_style("recall_filter", &[]).size[0] * d * 2.0;
-    let key = tinted(theme, "recall_key", &v.deck.color);
+    let key = paint::style(theme, &["recall_key"], Some(&v.deck.color));
     let [kw, kh] = [key.size[0] * d * 1.6, key.size[1] * d * 2.0];
     let kx = p.title[0] + back[0] + gap;
     let mut out = Vec::new();
     out.push(Prim::Fill { rect: [kx, mid - kh / 2.0, kx + kw, mid + kh / 2.0], radius: key.radius * d, corner: 1.0, color: key.fill.0 });
     let x = kx + kw + gap / 2.0;
-    text(&mut out, theme, [x, mid - line(&page.title, d) / 2.0], p.title[2] - x, &v.deck.title, &page.title, d, Align::Start);
+    text(&mut out, theme, [x, mid - page.title.line(d) / 2.0], p.title[2] - x, &v.deck.title, &page.title, d, Align::Start);
     let side = theme.ui_style("recall_side", &[]);
     let nx = x + width(m, theme, &v.deck.title, &page.title) * d + gap / 2.0;
-    text(&mut out, theme, [nx, mid + line(&page.title, d) / 2.0 - line(&side.minor, d)], p.title[2] - nx, &v.deck.total.to_string(), &side.minor, d, Align::Start);
+    text(&mut out, theme, [nx, mid + page.title.line(d) / 2.0 - side.minor.line(d)], p.title[2] - nx, &v.deck.total.to_string(), &side.minor, d, Align::Start);
     ui.prims(out);
     let flags = Flags { disabled: v.deck.due == 0, ..Flags::default() };
     ui.button_as(id("start"), p.deck_start, Some(Icon::Play), &format!("开始 {}", v.deck.due), "recall_start", flags);
@@ -113,15 +112,15 @@ pub fn draw(ui: &mut Ui, theme: &Theme, m: &mut Measure, v: &View, p: &Places, d
 /// 一张卡：顶上一截卡包色页签；问题居中（短问题大字，长的小一号）；左下状态点 + 下次同一行。
 #[allow(clippy::too_many_arguments)]
 fn card(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Deck, c: &Card, r: Rect, now: i64, d: f32) {
-    let s = tinted(theme, "recall_card", &deck.color);
+    let s = paint::style(theme, &["recall_card"], Some(&deck.color));
     sheet(out, r, &s, d);
     let pad = s.padding * d;
-    let tab = tinted(theme, "recall_card_tab", &deck.color);
+    let tab = paint::style(theme, &["recall_card_tab"], Some(&deck.color));
     let [tw, th] = tab.size.map(|v| v * d);
     let tx = r[0] + tab.padding * d;
     out.push(Prim::Fill { rect: [tx, r[1], tx + tw, r[1] + th], radius: tab.radius * d, corner: 1.0, color: tab.fill.0 });
     // 底下一行：状态点 + 下次。
-    let row_h = line(&s.minor, d);
+    let row_h = s.minor.line(d);
     let row_y = r[3] - pad - row_h;
     let dot_size = theme.ui_style("recall_dot", &[]).size[0] * d;
     dot(out, theme, &deck.color, c, [r[0] + pad + dot_size, row_y + (row_h - dot_size) / 2.0], now, s.fill.0, d);
@@ -131,7 +130,7 @@ fn card(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Deck, c: &Ca
     let t = if c.question.chars().count() <= 6 { &s.title } else { &s.body };
     let avail = r[2] - r[0] - pad * 2.0;
     let lines = ((width(m, theme, &c.question, t) * d / avail).ceil() as usize).clamp(1, t.max_lines.max(1.0) as usize);
-    let h = lines as f32 * line(t, d);
+    let h = lines as f32 * t.line(d);
     let (top, bottom) = (r[1] + th, row_y);
     text(out, theme, [r[0] + pad, (top + bottom - h) / 2.0], avail, &c.question, t, d, Align::Center);
 }

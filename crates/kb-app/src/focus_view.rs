@@ -5,6 +5,7 @@
 //! 同一份打字（page_typing.rs，停手就写回，板上的卡跟着变），页从后台取（page_doc.rs）。点罩子或 Esc 飞回原位（Esc 顺序在 nav.rs `escape`）。
 //! 卡放哪只有 `place` 一处，数在 [ui.focus]；时长 [motion] focus_view，插值只在 kb-motion。
 
+use kb_ui::geom::contains;
 use std::{path::Path, sync::Arc, time::Duration};
 
 use kb_domain::{Id, Snapshot};
@@ -55,10 +56,6 @@ pub struct In<'a> {
 
 fn id() -> UiId {
     UiId::new("focus_view")
-}
-
-fn contains(r: Rect, p: [f32; 2]) -> bool {
-    p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3]
 }
 
 /// 卡停下来在哪：宽 card_w（窄时两边留 side），高随内容、最高 max_h 倍白板高，放在露出来的白板正中。

@@ -3,6 +3,7 @@
 //! 按住条上空着的地方能拖开挪位置：位移由 page_view.rs 记着，条放在哪只有 page_shell.rs `pen` 一处算。
 //! 只摆控件、把点了什么变成意图；页上怎么画在 page_ink.rs。样子在 [ui.page_pen]，钮同白板工具条 [ui.toolbar_tool]。
 
+use kb_ui::geom::contains;
 use kb_scene::{draw::Rect, ui::InkTool};
 use kb_theme::Theme;
 use kb_ui::{Event, Flags, Icon, Input, Ui, id::Id as UiId};
@@ -18,10 +19,6 @@ const TOOLS: [InkTool; 3] = [InkTool::Select, InkTool::Brush, InkTool::Eraser];
 
 fn id(part: &str) -> UiId {
     UiId::new("page_pen").part(part)
-}
-
-fn inside(r: Rect, p: [f32; 2]) -> bool {
-    p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3]
 }
 
 #[derive(Default)]
@@ -40,7 +37,7 @@ pub struct PagePen {
 impl PagePen {
     /// 指针在条或小纸上（页上的笔、点字都不接）。
     pub fn covers(&self, p: [f32; 2]) -> bool {
-        self.bar.iter().chain(&self.pop_rect).any(|&r| inside(r, p))
+        self.bar.iter().chain(&self.pop_rect).any(|&r| contains(r, p))
     }
 
     /// 摆条（和开着的小纸）。paper：纸此刻的矩形；tool：页上当前的工具；offset：拖开的位移（屏幕像素，这里拖动时改，夹在窗口里）。
@@ -48,7 +45,7 @@ impl PagePen {
     pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, paper: Rect, win: [f32; 2], d: f32, input: &Input, tool: InkTool, sk: &Sketcher, offset: &mut [f32; 2]) {
         // 拖条：按在条上、不在钮上就拖起来，按着跟着走，松手放下。
         if let Some(p) = input.pointer {
-            if input.pressed && self.bar.is_some_and(|b| inside(b, p)) && !self.cells.iter().any(|&c| inside(c, p)) {
+            if input.pressed && self.bar.is_some_and(|b| contains(b, p)) && !self.cells.iter().any(|&c| contains(c, p)) {
                 self.grab = Some([p[0] - offset[0], p[1] - offset[1]]);
             }
             if let Some(g) = self.grab.filter(|_| input.down) {

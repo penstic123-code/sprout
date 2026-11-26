@@ -4,6 +4,7 @@
 //! 回跳（`goto`）：书滚到那一页、标记落在视野上三分之一，那一笔从头写到尾（[motion] excerpt_flash）。
 //! 摆放只有 `column`、`pages` 两处（纯函数）；页面坐标（PDF 用户空间，点，原点左下）和屏幕的换算只在 `to_screen` / `to_page`。
 
+use kb_ui::geom::contains;
 use std::collections::HashMap;
 
 use kb_domain::Id;
@@ -63,10 +64,6 @@ fn rect_on(rc: Rect, size: [f32; 2], r: [f32; 4]) -> Rect {
     let [x0, y0] = to_screen(rc, size, [r[0], r[1] + r[3]]);
     let [x1, y1] = to_screen(rc, size, [r[0] + r[2], r[1]]);
     [x0, y0, x1, y1]
-}
-
-fn contains(r: Rect, p: [f32; 2]) -> bool {
-    p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3]
 }
 
 /// 正在拖的选字：在第几页、从页面上哪一点起、按下时的屏幕位置、拖过门槛没有。

@@ -79,7 +79,7 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
             let send = ui.size("chat_send");
             let ih = frame_s.size[1] * d;
             // 框随行数向上长，到主题给的最多行数为止；发送钮留在最下面一行。
-            let line = input.title.size * input.title.line_height * d;
+            let line = input.title.line(d);
             let rows = (*draft_rows).clamp(1, (part("input_draft").title.max_lines as u32).max(1));
             let frame = [body[0], body[3] - ih - (rows - 1) as f32 * line, body[2], body[3]];
             ui.surface(id("input"), frame, "chat_input");

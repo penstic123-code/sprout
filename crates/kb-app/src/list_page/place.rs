@@ -8,7 +8,6 @@ use std::ops::Range;
 use kb_scene::draw::Rect;
 use kb_theme::Theme;
 
-use crate::inbox_page::card::line;
 
 #[derive(Clone, Default)]
 pub struct Places {
@@ -33,7 +32,7 @@ pub struct Places {
 fn card_height(theme: &Theme, d: f32) -> f32 {
     let card = theme.ui_style("list_card", &[]);
     let meta = theme.ui_style("list_meta", &[]);
-    2.0 * card.padding * d + line(&meta.title, d) + 2.0 * card.band * d + line(&card.title, d) + card.body.max_lines * line(&card.body, d)
+    2.0 * card.padding * d + meta.title.line(d) + 2.0 * card.band * d + card.title.line(d) + card.body.max_lines * card.body.line(d)
 }
 
 pub fn places(theme: &Theme, area: Rect, d: f32) -> Places {

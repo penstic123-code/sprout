@@ -4,7 +4,7 @@
 
 pub mod event;
 pub mod flow;
-mod geom;
+pub mod geom;
 mod hits;
 pub mod icon;
 pub mod id;

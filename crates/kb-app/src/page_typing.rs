@@ -3,6 +3,7 @@
 //! 正文在别处改得对不上时也不丢改动：把没写回的照样发出去（落点规则在 kb_domain::rewrite），再收掉这次编辑。
 //! 字在屏幕哪儿只读上一帧画出来的 slots（kb-scene page::Drawn），这里不排版面。补全菜单放哪只有 `menu_rect` 一处（版面以后要重做）。
 
+use kb_ui::geom::contains;
 use std::{sync::Arc, time::Duration};
 
 use kb_domain::{Id, Snapshot};
@@ -48,10 +49,6 @@ pub struct Typing {
 
 fn id() -> UiId {
     UiId::new("page").part("complete")
-}
-
-fn inside(r: Rect, p: [f32; 2]) -> bool {
-    p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3]
 }
 
 /// 屏幕上的点 → 这段字里的排版坐标。
@@ -176,7 +173,7 @@ impl Typing {
         if !input.down {
             self.drag = false;
         }
-        let Some(p) = at.filter(|&p| !self.menu.is_some_and(|m| inside(m, p))) else { return };
+        let Some(p) = at.filter(|&p| !self.menu.is_some_and(|m| contains(m, p))) else { return };
         let ts = self.text.ts();
         // Shift+点击：从光标接着选到点的地方（只在光标这块里选；点在别的块就选到这块的头或尾）。
         if input.pressed

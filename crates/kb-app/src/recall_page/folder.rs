@@ -5,11 +5,10 @@
 use kb_scene::draw::{Align, Paint, Prim, Rect};
 use kb_theme::Theme;
 
-use crate::measure::Measure;
+use crate::{measure::Measure, paint::{self, sheet, text, width}};
 
 use super::{
     data::Deck,
-    look::{line, sheet, text, tinted, width},
 };
 
 /// 前片的矩形（封面左上的小圆钮按它摆）。lift：悬停的程度 0–1（kb-motion 推过来的）。
@@ -22,7 +21,7 @@ pub fn front(theme: &Theme, r: Rect, lift: f32, d: f32) -> Rect {
 
 pub fn draw(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Deck, r: Rect, lift: f32, d: f32) {
     let c = deck.color.as_str();
-    let (f, tab, peek, rule, fr) = (tinted(theme, "recall_folder", c), tinted(theme, "recall_tab", c), theme.ui_style("recall_peek", &[]), theme.ui_style("recall_peek_rule", &[]), theme.ui_style("recall_front", &[]));
+    let (f, tab, peek, rule, fr) = (paint::style(theme, &["recall_folder"], Some(c)), paint::style(theme, &["recall_tab"], Some(c)), theme.ui_style("recall_peek", &[]), theme.ui_style("recall_peek_rule", &[]), theme.ui_style("recall_front", &[]));
     let up = f.lift * lift * d;
     let r = [r[0], r[1] - up, r[2], r[3] - up];
     // 后片：页签从后片上沿往上长，后片本身在页签下面。
@@ -64,15 +63,15 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Deck, r:
     let (x0, x1) = (fr_rect[0] + pad, fr_rect[2] - pad);
     let name_y = cover[3] + pad * 0.75;
     text(out, theme, [x0, name_y], x1 - x0, &deck.title, &f.title, d, Align::Start);
-    let num_y = name_y + line(&f.title, d);
+    let num_y = name_y + f.title.line(d);
     let due = deck.due.to_string();
     text(out, theme, [x0, num_y], x1 - x0, &due, &f.body, d, Align::Start);
     let due_w = width(m, theme, &due, &f.body) * d;
-    let minor_y = num_y + line(&f.body, d) - line(&f.minor, d);
+    let minor_y = num_y + f.body.line(d) - f.minor.line(d);
     text(out, theme, [x0 + due_w + pad / 4.0, minor_y], x1 - x0, &format!("/ {}", deck.total), &f.minor, d, Align::Start);
-    let meter = tinted(theme, "recall_meter", c);
+    let meter = paint::style(theme, &["recall_meter"], Some(c));
     let [mw, mh] = meter.size.map(|v| v * d);
-    let my = num_y + line(&f.body, d) / 2.0 - mh / 2.0;
+    let my = num_y + f.body.line(d) / 2.0 - mh / 2.0;
     let bar = [x1 - mw, my, x1, my + mh];
     let share = if deck.total == 0 { 0.0 } else { deck.remembered as f32 / deck.total as f32 };
     out.push(Prim::Fill { rect: bar, radius: meter.radius * d, corner: 1.0, color: meter.fill2.0 });
@@ -83,7 +82,7 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Deck, r:
 
 /// 没有照片的封面：卡包色从中间往外淡的径向渐变，正中一枚线图（闪卡那枚）。shape = 前片的 [圆角, 角形 k]：封面顶上两角跟着前片裁。
 pub fn cover_art(out: &mut Vec<Prim>, theme: &Theme, color: &str, r: Rect, [radius, corner]: [f32; 2], d: f32) {
-    let s = tinted(theme, "recall_cover", color);
+    let s = paint::style(theme, &["recall_cover"], Some(color));
     let [cx, cy] = [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0];
     out.push(Prim::Clip { rect: [r[0], r[1], r[2], r[3] + radius], radius, corner });
     let ring = vec![[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]];

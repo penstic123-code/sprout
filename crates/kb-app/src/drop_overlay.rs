@@ -5,7 +5,7 @@ use kb_scene::{draw::{Align, Prim, Rect}, pencil::Pen};
 use kb_theme::Theme;
 use kb_ui::{Icon, Id, Ui};
 
-use crate::{inbox_page::card, layers::DROP};
+use crate::{layers::DROP, paint};
 
 /// 画一帧（DROP 层）：win 是窗口物理像素，files 是悬着几个文件。
 pub fn frame(ui: &mut Ui, theme: &Theme, win: [f32; 2], d: f32, files: usize) {
@@ -26,7 +26,7 @@ pub fn frame(ui: &mut Ui, theme: &Theme, win: [f32; 2], d: f32, files: usize) {
     ui.prims(edge);
         // 竖排整块在托盘里居中：圆钮、（间距）、标题、（间距）、提示。
         let (diameter, gap, small) = (orb.size[0] * d, orb.padding * d, title.padding * d);
-        let (tl, hl) = (card::line(&title.title, d), card::line(&hint.title, d));
+        let (tl, hl) = (title.title.line(d), hint.title.line(d));
         let total = diameter + gap + tl + small + hl;
         let top = cy - total / 2.0;
         let orb_r = [cx - diameter / 2.0, top, cx + diameter / 2.0, top + diameter];
@@ -37,8 +37,8 @@ pub fn frame(ui: &mut Ui, theme: &Theme, win: [f32; 2], d: f32, files: usize) {
         let w = line[2] - line[0];
         let at = |y: f32| [line[0], y];
         let ty = top + diameter + gap;
-        card::text(&mut out, theme, at(ty), w, "放进收集盒", &title.title, d, Align::Center);
-        card::text(&mut out, theme, at(ty + tl + small), w, &format!("{files} 个文件"), &hint.title, d, Align::Center);
+        paint::text(&mut out, theme, at(ty), w, "放进收集盒", &title.title, d, Align::Center);
+        paint::text(&mut out, theme, at(ty + tl + small), w, &format!("{files} 个文件"), &hint.title, d, Align::Center);
         ui.prims(out);
     });
 }

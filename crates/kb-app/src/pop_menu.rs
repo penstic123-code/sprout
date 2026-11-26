@@ -77,7 +77,7 @@ impl<A, T> PopMenu<A, T> {
         if self.open.is_none() {
             return false;
         }
-        if self.rect.is_none_or(|r| !crate::user_page::inside(r, q)) {
+        if self.rect.is_none_or(|r| !kb_ui::geom::contains(r, q)) {
             self.close();
         }
         true

@@ -5,11 +5,10 @@ use kb_domain::recall::State;
 use kb_scene::draw::{Align, Prim, Rect};
 use kb_theme::Theme;
 
-use crate::measure::Measure;
+use crate::{measure::Measure, paint::{self, sheet, text, width}};
 
 use super::{
     data::{Card, Deck},
-    look::{line, sheet, text, tinted, width},
 };
 
 /// 两列三行：最多浮几张就是格子数。
@@ -18,10 +17,10 @@ const ROWS: usize = 3;
 
 pub fn draw(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Deck, cards: &[Card], side: Rect, now: i64, d: f32) {
     let s = theme.ui_style("recall_side", &[]);
-    let key = tinted(theme, "recall_key", &deck.color);
+    let key = paint::style(theme, &["recall_key"], Some(&deck.color));
     // 名字那一行：卡包色小块 + 名字 + "n 张到期 · 共 m 张"。
     let band = s.band * d;
-    let name_h = line(&s.title, d);
+    let name_h = s.title.line(d);
     let y = side[1] + (band - name_h) / 2.0;
     let [kw, kh] = [key.size[0] * d * 1.6, key.size[1] * d * 2.0];
     out.push(Prim::Fill { rect: [side[0], y + name_h / 2.0 - kh / 2.0, side[0] + kw, y + name_h / 2.0 + kh / 2.0], radius: key.radius * d, corner: 1.0, color: key.fill.0 });
@@ -30,9 +29,9 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Deck, ca
     let minor = format!("{} 张到期 · 共 {} 张", deck.due, deck.total);
     // 数跟在名字后面，底对齐。
     let mx = x + width(m, theme, &deck.title, &s.title) * d + kw;
-    text(out, theme, [mx, y + name_h - line(&s.minor, d)], side[2] - mx, &minor, &s.minor, d, Align::Start);
+    text(out, theme, [mx, y + name_h - s.minor.line(d)], side[2] - mx, &minor, &s.minor, d, Align::Start);
     // 格子：名字那一行下面的整块均分；卡宽按格子收窄，宽高比不变。
-    let f = tinted(theme, "recall_float", &deck.color);
+    let f = paint::style(theme, &["recall_float"], Some(&deck.color));
     let top = side[1] + band;
     let (gw, gh) = ((side[2] - side[0]) / COLS as f32, ((side[3] - top) / ROWS as f32).max(0.0));
     // 卡比格子窄 lift（比例），留出错开的余地。
@@ -49,7 +48,7 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Deck, ca
         sheet(out, r, &f, d);
         let pad = f.padding * d;
         text(out, theme, [r[0] + pad, r[1] + pad], w - pad * 2.0, &c.question, &f.title, d, Align::Start);
-        text(out, theme, [r[0] + pad, r[3] - pad - line(&f.minor, d)], w - pad * 2.0, state_word(c, now), &f.minor, d, Align::Start);
+        text(out, theme, [r[0] + pad, r[3] - pad - f.minor.line(d)], w - pad * 2.0, state_word(c, now), &f.minor, d, Align::Start);
         dot(out, theme, &deck.color, c, [r[2] - pad, r[1] + pad], now, f.fill.0, d);
         out.push(Prim::Unturn);
     }
@@ -68,7 +67,7 @@ pub fn state_word(c: &Card, now: i64) -> &'static str {
 /// 状态点（右上角，at 是点的右上）：新 = 空圈，学习中 = 半满，记住了 = 实心，到期 = 卡包色。
 /// 圈是实心圆里再垫一个卡面色的小圆（不是描边：描边只走 Pen::border 那支铅笔，这里要的是干净的几何圈）；bg 是卡面色。
 pub fn dot(out: &mut Vec<Prim>, theme: &Theme, color: &str, c: &Card, at: [f32; 2], now: i64, bg: [f32; 4], d: f32) {
-    let s = tinted(theme, "recall_dot", color);
+    let s = paint::style(theme, &["recall_dot"], Some(color));
     let size = s.size[0] * d;
     let r = [at[0] - size, at[1], at[0], at[1] + size];
     let w = s.stroke.width * d;

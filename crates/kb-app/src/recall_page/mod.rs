@@ -9,7 +9,6 @@ mod data;
 mod floats;
 mod folder;
 mod grid;
-mod look;
 mod place;
 mod study;
 mod study_card;
@@ -31,7 +30,7 @@ use grid::{FILTERS, Filter, SORTS};
 pub use study::{Grade, Reveal, Study};
 pub use study_data::{Ask, Face, Kind, rich};
 
-use crate::{layers::COVER, measure::Measure, ops::Request, overlays::{Effect, Overlay, PageIn}};
+use crate::{layers::COVER, measure::Measure, ops::Request, overlays::{Effect, Overlay, PageIn}, paint};
 
 /// 闪卡页里控件的 id。
 fn id(name: &str) -> kb_ui::Id {
@@ -234,7 +233,7 @@ impl Overlay for Recall {
             ui.label([p.search[0] + s.band * d, p.search[1], p.search[2], p.search[3]], "搜卡", "recall_search");
         }
         let mut out = Vec::new();
-        look::text(&mut out, theme, [p.title[0], (p.title[1] + p.title[3] - look::line(&page.title, d)) / 2.0], p.title[2] - p.title[0], "闪卡", &page.title, d, Align::Start);
+        paint::text(&mut out, theme, [p.title[0], (p.title[1] + p.title[3] - page.title.line(d)) / 2.0], p.title[2] - p.title[0], "闪卡", &page.title, d, Align::Start);
         ui.prims(out);
         today::draw(ui, theme, &mut self.measure, &self.decks, &p, d);
         // 文件夹：先摆看不见的点按块（文件夹压在它上面画），悬停自己按指针算（命中表归这一层才算）。
