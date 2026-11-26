@@ -37,6 +37,7 @@ mod supersede;
 mod undo;
 mod update_progress;
 mod update_relation_board;
+mod update_view;
 
 pub const ALL: &[&dyn Command] = &[
     &create::Create,
@@ -61,6 +62,7 @@ pub const ALL: &[&dyn Command] = &[
     &review::Review,
     &review_queue::ReviewQueue,
     &update_relation_board::UpdateRelationBoard,
+    &update_view::UpdateView,
     &draw::Draw,
     &erase::Erase,
     &merge::Merge,

@@ -1,6 +1,6 @@
-//! 命令 move：移动白板上的一个实例（拖动松手、整理布局、四角缩放都走它）。
+//! 命令 move：移动白板上的一个实例或组件（拖动松手、整理布局、四角缩放、页面上改组件大小都走它）。
 
-use kb_domain::{Change, Id, Instance, Snapshot};
+use kb_domain::{Change, Component, Id, Instance, Snapshot};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -10,6 +10,7 @@ pub struct Move;
 
 #[derive(Deserialize)]
 struct Args {
+    /// 实例 id 或组件 id（都是 ULID，不会重）。
     instance: Id,
     pos: [f64; 2],
     /// 换到哪个框（框的实例 id）；`root` = 根空间；不写 = 不换。pos 是新空间的局部坐标。
@@ -26,9 +27,9 @@ impl Command for Move {
 
     fn schema(&self) -> Value {
         obj(
-            "移动白板上的一个实例；带 parent 就是拖进或拖出框（包含关系跟着变），带 size 同时改大小。",
+            "移动白板上的一个实例或组件；带 parent 就是拖进或拖出框（包含关系跟着变），带 size 同时改大小。",
             &[
-                ("instance", id("实例 id")),
+                ("instance", id("实例 id 或组件 id")),
                 ("pos", pair("中心位置 [x, y]，是所在空间的局部坐标")),
                 ("parent", id("换到哪个框（框的实例 id）；root 是根空间；不写不换")),
                 ("size", pair("新的尺寸 [宽, 高]；不写不改")),
@@ -39,7 +40,16 @@ impl Command for Move {
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
         let a: Args = parse_args(args)?;
-        let before = cx.snap.instance(a.instance).ok_or("找不到实例")?;
+        if let Some(before) = cx.snap.components.get(&a.instance) {
+            let mut after = Component { pos: a.pos, size: a.size.or(before.size), ..before.clone() };
+            if let Some(p) = a.parent.as_deref() {
+                let f = frame(cx.snap, p, None)?;
+                after.parent = f.map(|f| f.id);
+                after.region = f.map_or(after.region, |f| f.region);
+            }
+            return Ok(Plan::write(vec![Change::Component { before: Some(before.clone()), after: Some(after) }], json!({ "instance": a.instance })));
+        }
+        let before = cx.snap.instance(a.instance).ok_or("找不到实例或组件")?;
         let mut after = Instance { pos: a.pos, size: a.size.or(before.size), ..before.clone() };
         if let Some(p) = a.parent.as_deref() {
             let f = frame(cx.snap, p, Some(a.instance))?;

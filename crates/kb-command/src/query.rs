@@ -2,61 +2,10 @@
 //! 表格、看板、画廊（P16）和"今天"（P14）都是它的结果换个画法；"今天"只是 settings 里一条存好的查询。
 
 use std::cmp::Ordering;
+use std::collections::HashMap;
 
+use kb_domain::prop::{value, Cond, Op, Query, Value};
 use kb_domain::{Id, Node, Snapshot};
-use serde::Deserialize;
-
-use crate::props::{value, Value};
-
-#[derive(Clone, Debug, Default, Deserialize)]
-pub struct Query {
-    /// 只看这张枢纽卡的成员（`children`）；不写就是所有没退场的卡。
-    #[serde(default)]
-    pub within: Option<String>,
-    /// 都满足才留下。
-    #[serde(default)]
-    pub filter: Vec<Cond>,
-    /// 依次比较；缺这个属性的排最后。最后按标题。
-    #[serde(default)]
-    pub sort: Vec<Order>,
-    /// 看板：按这个属性的值分列（列表值的卡在每一项的列里都出现）。
-    #[serde(default)]
-    pub group: Option<String>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-pub struct Cond {
-    pub key: String,
-    pub op: Op,
-    /// 写法和 frontmatter 一样，按同样的规则认类型；`today` 是今天的日期。
-    #[serde(default)]
-    pub value: Option<String>,
-}
-
-#[derive(Clone, Copy, Debug, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Op {
-    Eq,
-    /// 不等于；缺这个属性也算（"没做完" = `done ne true`）。
-    Ne,
-    Lt,
-    Le,
-    Gt,
-    Ge,
-    /// 列表里有这一项，或文字里含这段。
-    Has,
-    Exists,
-    Missing,
-}
-
-pub const OPS: &[&str] = &["eq", "ne", "lt", "le", "gt", "ge", "has", "exists", "missing"];
-
-#[derive(Clone, Debug, Deserialize)]
-pub struct Order {
-    pub key: String,
-    #[serde(default)]
-    pub desc: bool,
-}
 
 /// 查询结果：卡按顺序排好；分组时每组是 (值, 卡)，组按值排，缺值的组（None）在最后。
 pub struct Rows {
@@ -64,14 +13,56 @@ pub struct Rows {
     pub groups: Option<Vec<(Option<String>, Vec<Id>)>>,
 }
 
-/// 一张卡的一个字段：title、kind、status 是卡本身的，其余查属性。
-pub fn field(snap: &Snapshot, n: &Node, key: &str) -> Option<Value> {
-    match key {
-        "title" => Some(Value::Text(n.title.clone())),
-        "kind" => Some(Value::Text(n.kind.clone())),
-        "status" => Some(Value::Text(n.status.word().into())),
-        _ => snap.props.get(&n.id)?.iter().find(|(k, _)| k == key).map(|(_, raw)| value(raw)),
+/// 一张卡的字段：卡本身的键（登记在 design/properties.md「卡本身的键」）现算，其余查属性。
+/// 要扫全部实例和关系的键（boards、topics）只在查询用到它时建一次表，不在每张卡上各扫一遍。
+struct Fields<'a> {
+    snap: &'a Snapshot,
+    boards: HashMap<Id, Vec<String>>,
+    topics: HashMap<Id, Vec<String>>,
+}
+
+impl<'a> Fields<'a> {
+    fn new(snap: &'a Snapshot, q: &Query) -> Self {
+        let uses = |key: &str| q.filter.iter().map(|c| &c.key).chain(q.sort.iter().map(|o| &o.key)).chain(&q.group).any(|k| k == key);
+        let mut boards: HashMap<Id, Vec<String>> = HashMap::new();
+        if uses("boards") {
+            for i in &snap.instances {
+                let name = snap.regions.get(&i.region).map_or("", |r| r.name.as_str());
+                let list = boards.entry(i.node).or_default();
+                if !list.iter().any(|n| n == name) {
+                    list.push(name.to_string());
+                }
+            }
+        }
+        let mut topics: HashMap<Id, Vec<String>> = HashMap::new();
+        if uses("topics") {
+            for (parent, child) in snap.member_edges() {
+                if let Some(t) = snap.nodes.get(&parent).filter(|n| n.kind == crate::commands::TOPIC_KIND) {
+                    topics.entry(child).or_default().push(t.title.clone());
+                }
+            }
+        }
+        Fields { snap, boards, topics }
     }
+
+    fn get(&self, n: &Node, key: &str) -> Option<Value> {
+        let list = |m: &HashMap<Id, Vec<String>>| m.get(&n.id).cloned().map(Value::List);
+        match key {
+            "title" => Some(Value::Text(n.title.clone())),
+            "kind" => Some(Value::Text(n.kind.clone())),
+            "status" => Some(Value::Text(n.status.word().into())),
+            "created" => created(n.id).map(Value::Date),
+            "boards" => list(&self.boards),
+            "topics" => list(&self.topics),
+            _ => self.snap.props.get(&n.id)?.iter().find(|(k, _)| k == key).map(|(_, raw)| value(raw)),
+        }
+    }
+}
+
+/// 创建那天（本机时区）：ULID 前 48 位是毫秒时间戳，不另存。
+fn created(id: Id) -> Option<String> {
+    let at = chrono::DateTime::from_timestamp_millis((id.0 >> 80) as i64)?;
+    Some(at.with_timezone(&chrono::Local).format("%Y-%m-%d").to_string())
 }
 
 /// 同类才比；日期和文字都按字面比（ISO 日期字面序就是时间序）。
@@ -86,6 +77,12 @@ fn compare(a: &Value, b: &Value) -> Option<Ordering> {
 }
 
 fn keep(c: &Cond, v: Option<&Value>, want: Option<&Value>) -> bool {
+    // 条件只写了日期（如 today）就按"那一天"比：`due le today` 要把今天有时刻的卡也算进来。
+    let day = match (v, want) {
+        (Some(Value::Date(d)), Some(Value::Date(w))) if w.len() == 10 => Some(Value::Date(d[..10].into())),
+        _ => None,
+    };
+    let v = day.as_ref().or(v);
     let ord = || v.zip(want).and_then(|(v, w)| compare(v, w));
     match c.op {
         Op::Exists => v.is_some(),
@@ -114,8 +111,9 @@ pub fn run(snap: &Snapshot, q: &Query, today: &str) -> Result<Rows, String> {
         None => snap.nodes.values().filter(|n| !n.status.retired()).map(|n| n.id).collect(),
     };
     let wants: Vec<Option<Value>> = q.filter.iter().map(|c| c.value.as_deref().map(|v| value(&format!(" {}", if v == "today" { today } else { v })))).collect();
-    ids.retain(|id| q.filter.iter().zip(&wants).all(|(c, w)| keep(c, field(snap, &snap.nodes[id], &c.key).as_ref(), w.as_ref())));
-    let key = |id: &Id, k: &str| field(snap, &snap.nodes[id], k);
+    let fields = Fields::new(snap, q);
+    let key = |id: &Id, k: &str| fields.get(&snap.nodes[id], k);
+    ids.retain(|id| q.filter.iter().zip(&wants).all(|(c, w)| keep(c, key(id, &c.key).as_ref(), w.as_ref())));
     // 每张卡的排序键先算好一次，比较时不再反复认类型。
     let mut rows: Vec<(Id, Vec<Option<Value>>)> = ids.iter().map(|id| (*id, q.sort.iter().map(|o| key(id, &o.key)).collect())).collect();
     rows.sort_by(|(a, ka), (b, kb)| {
@@ -149,4 +147,19 @@ pub fn run(snap: &Snapshot, q: &Query, today: &str) -> Result<Rows, String> {
         out
     });
     Ok(Rows { cards: ids, groups })
+}
+
+/// 存好的查询（`views.<名>`）加上调用时写的条件：`filter` 追加，`within`、`sort`、`group` 覆盖。命令 `query` 和视图出行共用。
+pub fn resolve(settings: &crate::Settings, view: Option<&str>, over: Query) -> Result<Query, String> {
+    let mut q = match view {
+        Some(v) => settings.views.get(v).cloned().ok_or_else(|| format!("没有这个存好的查询：{v}"))?,
+        None => Query::default(),
+    };
+    q.within = over.within.or(q.within);
+    q.filter.extend(over.filter);
+    if !over.sort.is_empty() {
+        q.sort = over.sort;
+    }
+    q.group = over.group.or(q.group);
+    Ok(q)
 }

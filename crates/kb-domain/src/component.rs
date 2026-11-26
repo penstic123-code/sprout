@@ -17,5 +17,8 @@ pub struct Component {
     pub parent: Option<Id>,
     /// 中心点，所在空间的局部坐标（同 Instance::pos）。
     pub pos: [f64; 2],
+    /// 宽、高（同 Instance::size）；没有 = 主题里这种组件的默认大小。旧数据没有这个字段。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<[f64; 2]>,
     pub data: String,
 }

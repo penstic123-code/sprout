@@ -52,3 +52,22 @@ lines = 3
 [views.today]
 filter = [{ key = "due", op = "le", value = "today" }, { key = "done", op = "ne", value = "true" }]
 sort = [{ key = "due" }]
+
+# 收集盒（design/inbox.md）：没摆到任何白板上的卡（主题卡除外），新的在前。
+[views.inbox]
+filter = [{ key = "boards", op = "missing" }, { key = "kind", op = "ne", value = "topic" }]
+sort = [{ key = "created", desc = true }]
+
+# 目标（design/views.md）：有 horizon 的卡。层级只看 children，horizon 只说是哪一级。
+[views.goals]
+filter = [{ key = "horizon", op = "exists" }]
+
+# 视图（design/views.md）：默认字段名一套，每个视图可以在自己的 fields 里改成别的名字（如 due = "deadline"）。
+# 行里这些键的值取卡上叫这个名字的属性。
+[view.fields]
+due = "due"
+start = "start"
+done = "done"
+important = "important"
+urgent = "urgent"
+horizon = "horizon"

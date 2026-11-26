@@ -2581,6 +2581,7 @@ dependencies = [
  "aho-corasick",
  "pulldown-cmark",
  "serde",
+ "serde_json",
 ]
 
 [[package]]
