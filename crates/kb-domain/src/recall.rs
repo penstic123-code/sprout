@@ -33,6 +33,9 @@ impl Grade {
 pub struct Review {
     pub id: Id,
     pub node: Id,
+    /// 笔记里的哪张卡（card.rs 的卡片 id）；空 = 整篇一张卡，老记录也读成这个。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub card: String,
     pub at: i64,
     pub grade: Grade,
     /// 复习后的稳定度（天）：记忆率掉到 90% 要多少天。
@@ -63,7 +66,7 @@ pub fn retrievability(days: f64, stability: f64) -> f64 {
 }
 
 /// 新的一次复习：`last` 是这张卡上一次（没有就是新卡）。
-pub fn schedule(p: &Params, last: Option<&Review>, id: Id, node: Id, grade: Grade, now: i64) -> Review {
+pub fn schedule(p: &Params, last: Option<&Review>, id: Id, node: Id, card: String, grade: Grade, now: i64) -> Review {
     let w = &p.weights;
     let g = grade.g();
     let init_d = |g: f64| (w[4] - (w[5] * (g - 1.0)).exp() + 1.0).clamp(1.0, 10.0);
@@ -94,7 +97,7 @@ pub fn schedule(p: &Params, last: Option<&Review>, id: Id, node: Id, grade: Grad
     let stability = stability.max(0.01);
     // 到期时记忆率正好掉到目标值的那天；按整天排，至少一天。
     let days = (stability / FACTOR * (p.retention.powf(1.0 / DECAY) - 1.0)).round().clamp(1.0, p.max_interval_days);
-    Review { id, node, at: now, grade, stability, difficulty, due: now + (days * DAY) as i64 }
+    Review { id, node, card, at: now, grade, stability, difficulty, due: now + (days * DAY) as i64 }
 }
 
 /// 复习结果写回学习进度时的状态：忘了是"存在疑问"；稳定度够长（设置 verified_days）才算"已验证"；其余是"练习中"。

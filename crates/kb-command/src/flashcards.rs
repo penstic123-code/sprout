@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 
 use kb_domain::{
+    card,
     deck::{self, Decks, Mark},
     prop,
     recall::{self, Review},
@@ -53,9 +54,15 @@ pub fn edit_props(snap: &Snapshot, changes: &mut Vec<Change>, id: Id, f: impl Fn
     }
 }
 
-/// 一张闪卡现在的样子，读命令（decks、deck_cards）共用。
+/// 一张闪卡现在的样子，读命令（decks、deck_cards、review_queue）共用。一篇笔记可以有几张卡（kb-domain card.rs），
+/// 标记和卡包跟着笔记走。
 pub struct Card {
+    /// 所在笔记。
     pub id: Id,
+    /// 笔记里的哪张卡：card.rs 的键（卡片 id、没 id 时的临时键，整篇一张卡是空串）。
+    pub card: String,
+    pub kind: card::Type,
+    pub question: String,
     pub mark: Mark,
     /// 所在的包；None = 收集盒。
     pub home: Option<Id>,
@@ -64,15 +71,33 @@ pub struct Card {
     pub due: Option<i64>,
 }
 
-/// 全部闪卡（含待收卡），按 id 排。复习记录从存储读，所以调用的命令要标 `reads_store`。
+/// 全部闪卡（含待收卡），按笔记 id、再按卡在笔记里的先后排。复习记录从存储读，所以调用的命令要标 `reads_store`。
 pub fn all(cx: &Cx, decks: &Decks) -> Result<Vec<Card>, String> {
-    let last: HashMap<Id, Review> = cx.store.last_reviews().map_err(|e| e.to_string())?.into_iter().map(|r| (r.node, r)).collect();
+    let last: HashMap<(Id, String), Review> = cx.store.last_reviews().map_err(|e| e.to_string())?.into_iter().map(|r| ((r.node, r.card.clone()), r)).collect();
     let days = cx.settings.recall.verified_days;
     Ok(deck::cards(cx.snap)
         .into_iter()
-        .map(|(id, mark)| {
-            let r = last.get(&id);
-            Card { id, mark, home: decks.home(cx.snap, id), state: recall::state(r, days), due: r.map(|r| r.due) }
+        .flat_map(|(id, mark)| {
+            let n = &cx.snap.nodes[&id];
+            let home = decks.home(cx.snap, id);
+            card::cards(&n.title, &n.body).into_iter().map(move |c| (id, mark, home, c))
+        })
+        .map(|(id, mark, home, c)| {
+            // 被删掉 `^id` 的卡，旧记录对不上任何键，自然不再出现。
+            let r = last.get(&(id, c.key.clone()));
+            Card { id, card: c.key, kind: c.kind, question: c.question, mark, home, state: recall::state(r, days), due: r.map(|r| r.due) }
         })
         .collect())
+}
+
+/// 参数里的一张卡：笔记和卡键（不写 = 整篇一张卡）。临时键对不上 = 卡的字改过了，页面要重新取。
+pub fn find_card(snap: &Snapshot, node: Id, key: &str) -> Result<card::Card, String> {
+    let n = &snap.nodes[&node];
+    let cards = card::cards(&n.title, &n.body);
+    match cards.into_iter().find(|c| c.key == key) {
+        Some(c) => Ok(c),
+        None if key.starts_with('#') => Err("卡已改动".into()),
+        None if key.is_empty() => Err("这篇笔记里有好几张卡，要写明是哪张".into()),
+        None => Err(format!("没有这张卡：{key}")),
+    }
 }

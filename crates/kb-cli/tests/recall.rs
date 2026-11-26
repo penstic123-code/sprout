@@ -91,3 +91,50 @@ fn decks_survive_rebuild_and_delete_undo() {
     drop(e);
     remove(dir);
 }
+
+/// 一篇笔记装几张卡：第一次复习在同一次操作里给那段补 `^id`，一次撤销 id 和记录一起回去；
+/// 再评一次后在软件外改这篇、重开库，复习记录按 (笔记, 卡片 id) 还对得上。
+#[test]
+fn card_id_written_with_review_and_kept() {
+    let dir = temp("cards");
+    let open = |d: &std::path::Path| Engine::new(Arc::new(Vault::open(d).unwrap()), kb_command::Settings::load(None).unwrap());
+    let ctx = Ctx::new(Actor::User);
+    let run = |e: &Engine, name: &str, args: Value| e.exec(name, args, &ctx);
+    let e = open(&dir);
+    let body = "首都::北京\n\n哪些是质数？\n- (x) 2\n- 4";
+    run(&e, "create", json!({ "title": "杂记", "body": body })).unwrap();
+    run(&e, "flashcard", json!({ "nodes": ["杂记"], "on": true })).unwrap();
+    let q = run(&e, "review_queue", json!({})).unwrap();
+    assert_eq!(q["new_total"], 2);
+    assert_eq!((q["new"][1]["type"].as_str(), q["new"][1]["question"].as_str()), (Some("choice"), Some("哪些是质数？")));
+    let key = q["new"][0]["card"].as_str().unwrap().to_string();
+    assert!(key.starts_with('#'));
+    let text = |e: &Engine| e.store().snapshot().nodes.values().find(|n| n.title == "杂记").unwrap().body.clone();
+
+    let done = run(&e, "review", json!({ "node": "杂记", "card": key, "grade": "good" })).unwrap();
+    let id = done["card"].as_str().unwrap().to_string();
+    assert_eq!(text(&e), format!("首都::北京 ^{id}\n\n哪些是质数？\n- (x) 2\n- 4"));
+    assert_eq!(run(&e, "card", json!({ "node": "杂记", "card": id })).unwrap()["answer"], "北京");
+    run(&e, "undo", json!({ "op": done["op"] })).unwrap();
+    assert_eq!(text(&e), body, "一次撤销 id 也回去");
+    assert!(e.store().last_reviews().unwrap().is_empty());
+
+    let done = run(&e, "review", json!({ "node": "杂记", "card": key, "grade": "good" })).unwrap();
+    let id = done["card"].as_str().unwrap().to_string();
+    // 另一张评过后有了 id，旧的临时键就对不上了，页面要重新取。
+    let other = json!({ "node": "杂记", "card": q["new"][1]["card"], "grade": "good" });
+    run(&e, "review", other.clone()).unwrap();
+    assert_eq!(run(&e, "review", other).unwrap_err().to_string(), "卡已改动");
+    drop(e);
+    let file = std::fs::read_dir(dir.join("notes")).unwrap().map(|f| f.unwrap().path()).find(|p| p.to_string_lossy().contains("杂记")).unwrap();
+    let md = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, md.replace(&format!("首都::北京 ^{id}"), &format!("新加的::一张\n\n首都::北京（改了字） ^{id}"))).unwrap();
+    let e = open(&dir);
+    let cards = run(&e, "deck_cards", json!({})).unwrap()["cards"].clone();
+    let mine = cards.as_array().unwrap().iter().find(|c| c["card"] == id.as_str()).unwrap();
+    assert_eq!((mine["state"].as_str(), mine["question"].as_str()), (Some("learning"), Some("首都")));
+    assert_eq!(cards.as_array().unwrap().len(), 3);
+    assert_eq!(run(&e, "decks", json!({})).unwrap()["inbox"]["total"], 3, "数卡，不数笔记");
+    drop(e);
+    remove(dir);
+}
