@@ -27,8 +27,8 @@
 - 编辑页打开时白板不卸载，关掉回到原来的视图。
 - **打开只有一个入口** kb-app `page_view.rs` 的 `PageView::open(笔记, Origin)`：`Origin::Card(实例)`（聚焦看的"展开"；白板上双击卡先进聚焦看 focus_view.rs，见 restyle-v3.md 1.33）、`Origin::Note`（关系里点名字，不在白板上）、`Origin::Inbox`（收集盒新纸）。来路只管路径和状态行右边放什么。
 - **退下**：`PageView::zen()` 为真时 board_page.rs 不画导航、面包屑、右上工具条、白板上的按钮和手绘工具条，搜索框不摆；PAGE 层先盖一层桌面色（整窗登记命中表），白板的快捷键除撤销 / 重做外不管。聊天面板打开时收起、关上时还原；收起后左下角的圆钮（`chat_fab`）照常在，点了在纸上面叫出聊天（CHAT 层在 PAGE 上面）。
-- **纸外**（kb-app `page_shell.rs`，摆放 `back` / `more` / `foot` 各一个函数，数在 `[ui.page]`）：左上返回（关上）+ 路径（kb-ui `path.rs`：几段名字、段间小箭头；收集盒新纸前一个黄点），右上"⋯"，纸底状态行（左"已保存"，右字数；新纸换成三颗记录钮）。正文在纸底淡出（kb-scene `page::fade`，线性渐变 `Paint::Linear`）。
-- **新纸**：导航"＋"或 Ctrl+Alt+N（窗口里的快捷键）→ 命令线程 `create`（不 `place`，草稿就在收集盒）→ 回来沉浸打开它。图片钮开选文件框插图（见「插入图片」）；"⋯"、语音、附件钮接到 `intents.rs` 的 `page_shell_todo`，命令有了再发。
+- **纸外**（kb-app `page_shell.rs`，摆放 `back` / `foot` / `pen` 各一个函数，数在 `[ui.page]`）：左上返回（关上）+ 路径（kb-ui `path.rs`：几段名字、段间小箭头；收集盒新纸前一个黄点），纸底状态行（左"已保存"，右字数；新纸只剩图片钮）。正文在纸底淡出（kb-scene `page::fade`，线性渐变 `Paint::Linear`）。
+- **新纸**：导航"＋"或 Ctrl+Alt+N（窗口里的快捷键）→ 命令线程 `create`（不 `place`，草稿就在收集盒）→ 回来沉浸打开它。图片钮开选文件框插图（见「插入图片」）；语音、附件、"⋯"没做，做出来再加。
 - **画笔工具条**：主人定放在纸的下面、可以拖动挪位置（restyle-v3.md 第 5 节）。E5 已做：kb-app `page_pen.rs`，纸下居中、坐在状态行上面（`[ui.page_pen]`），打字 · 画笔 · 橡皮擦三颗，画笔、橡皮擦再点一次弹出白板同一张小纸（`ink_pop.rs`）；按住条上空处拖开，位移记在 PageView，摆放只在 `page_shell.rs` `pen`。
 
 ### 版面
@@ -121,8 +121,8 @@
 
 ## 画笔种类和颜色
 
-- **颜色和调色盘是一份数据**：画笔能选的颜色是墨 + 七个区域色（[ui-redesign.md](ui-redesign.md)「材质系统」，名单见 [ink.md](ink.md)）；和卡片元信息的小点、框的样式、调色盘用同一份。名单仍在 `assets/commands/defaults.toml` 的 `[draw] colors`（AI 的 `draw` 命令和工具条共用）。
-- **种类**：仍是 [ink.md](ink.md) 的 `[brush.*]` 配方和 `[draw] brushes` 名单。工具条弹出的那块里，每种画笔不再画图标，而是**用它自己的配方画一小段样条**（kb-scene `pencil.rs` 的 `brush` 照常出图元），所以加画笔不用画图标，`[brush.*] icon` 字段可以删掉。
+- **颜色和调色盘是一份数据**：画笔能选的颜色是墨 + 七个区域色（[ui-redesign.md](ui-redesign.md)「材质系统」，名单见 [ink.md](ink.md)）；和卡片元信息的小点、框的样式、调色盘用同一份。名单在 `assets/draw.toml`（kb-theme 和 kb-command 共读，唯一来源）。
+- **种类**：仍是 [ink.md](ink.md) 的 `[brush.*]` 配方和 `assets/draw.toml` 的画笔名单。工具条弹出的那块里，每种画笔不再画图标，而是**用它自己的配方画一小段样条**（kb-scene `pencil.rs` 的 `brush` 照常出图元），所以加画笔不用画图标，`[brush.*] icon` 字段可以删掉。
 - 弹出块（vpen 做完整，样子和控件见 [ink.md](ink.md)「工具条」）：画笔样条一排；当前颜色一格 + 粗细滑杆；透明度滑杆；点颜色格就地展开调色板（墨 + 七色的线色一排，下面 `[stroke] shades` 几档明度，最近用色，自选色方块 + 色相带）；收藏的笔一排 + "＋"（右键删）。橡皮擦再点一次是大小滑杆。用户调过的存设置 `[pen]`（`size` / `opacity` 按画笔、`eraser`、`favorites`、`recent`，kb-app `pen.rs`）；`[pen] default_brush / default_color` 和设置页"画笔"小节归 S5。
 
 ## 主题段
@@ -149,7 +149,7 @@
 | E5 页边笔迹 | 页上用同一套画笔；字 / 页边两种挂点、跟着字走、改块时更新挂点、找不到变淡 | kb-domain `stroke.rs`（`page` 挂点）；kb-store 不改表（json 多一个字段）；kb-scene `page/` 画笔迹、复用 `ink/`；kb-app `page_view` | E2（改块时更新挂点要 E3） | Opus |
 | E6 全局搜索浮层 | Ctrl+K、浮层、两组结果、键盘走、打开 / 飞到卡；查会话的只读命令 | kb-app `search.rs`（升级）；kb-ui 浮层画法；kb-command 新命令文件（查会话）；`[ui.search]` | E1 | Sonnet |
 | E7 设置页 | 四个小节；字体列表和示范字；只写 `settings.toml`；`themes.rs` 的设置生成层加上风格、画笔；删掉聊天栏里的旧设置面板 | kb-app 新 `settings_page`、`chat/view.rs`（删旧面板）、`themes.rs`；kb-render `fonts.rs`（系统字体列表）；kb-settings；`[ui.settings]` | E1、包 19（设置单一主人）、restyle-build.md R6（字体层）、tokens.md T4（模型分任务，同改设置面板） | Sonnet |
-| E8 画笔样条和颜色 | 弹出块画样条代替图标、删 `[brush.*] icon`；`[draw] colors` 对齐六类色板墨色 | kb-app `toolbar.rs`（原 ink_bar.rs）；kb-scene `pencil.rs`（只加画样条的入口）；`assets/theme/default.toml`；`assets/commands/defaults.toml`；`docs/design/ink.md` | 无 | Sonnet |
+| E8 画笔样条和颜色 | 弹出块画样条代替图标、删 `[brush.*] icon`；`assets/draw.toml` 色板名单对齐六类色板墨色 | kb-app `toolbar.rs`（原 ink_bar.rs）；kb-scene `pencil.rs`（只加画样条的入口）；`assets/theme/default.toml`；`assets/commands/defaults.toml`；`docs/design/ink.md` | 无 | Sonnet |
 
 先后：E1、E8 先开（E8 不依赖别的）；E1 合完 E2、E6、E7 并行；E2 合完 E3；E3 合完 E4、E5 并行。每批合完对照 `shots/editor-lab2/` 截两种窗口。
 

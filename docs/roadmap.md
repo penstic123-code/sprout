@@ -489,10 +489,12 @@
 五份报告：review/2026-11-26-topdown2-{A,B,C,D,E}.md（A 红 5 黄 12、B 红 4 黄 17、C 红 2 黄 14、D 红 2 黄 15、E 红 3 黄 17）。协调者已修 B5（假数据实例没按 id 排，646f847；`--fake --shots float` 不再 panic，之前 perf-gate 量的快照不合规，修完重跑）。
 - 第一波（先修红，文件不重叠，从 main 646f847 开）：`overlays`（A1–A7、A11、A13、B1、B6、B7、B14：盖层页一张表 + 导航只有一个写者，A / B 两份报告同一结论）、`cmdremove`（D1–D3、D15、D16）、`eorg`（E1–E3：整理出发集合只留"上次整理后变过的卡"，要点独立开关）、`eret`（E4、E18：检索索引按卡分组、不长拿读锁）、`chipview`（C1–C3、C5、C9、C11、C13、B12）、`eimp`（E6–E8）。
 - 第一波已合（main a8a0640a 前）：overlays、cmdremove、eorg、eret、chipview、eimp；第二波已合 esmall、etests（64 → 42 条、28 个测试程序 → 3 个）、dataslim（只差 notes::Edits 累加器，改 nest 风险大没做）；全部测试 175 过 0 败。规则编号撞了三次，现在 R16 视图样式、R17 / R18 删除只归用户、R19–R21 导航单写者 / 盖层页 / 层常量、R22–R24 属性查找 / id 位移 / 命令字面量。在跑：prims、boardslim（A8–A10、A12、A14–A17）、pageperf（B2、B4、B12 收集盒、B13、B19、B20）、themeslim（E10–E16、B3）。
-- 再合（main 14fcf9e7 前）：prims、pageperf、boardslim、themeslim、fields（Esc 统一"保存后关掉"，开关 `ESC_SAVES` 在 egui_layer.rs，主人没答前协调者按推荐定）、popmenu、paintonce；全部测试 177 过 0 败。规则编号又撞三次，加了编号查重（红）。在跑：shotkit、boardsplit、pagekit。之后：perf-gate"深层摊开"一段几次跑都卡住（paintonce 前就卡过，不是它引起的），开 `perfhang` 查；脚本规则收尾（R9 跳过测试代码、R10 / R12 转红、R14 登记线程、CRLF、各黄规则清完转红）；文档句子统一补；全套测试 + perf-gate。
+- 再合（main 14fcf9e7 前）：prims、pageperf、boardslim、themeslim、fields（Esc 统一"保存后关掉"，开关 `ESC_SAVES` 在 egui_layer.rs，主人没答前协调者按推荐定）、popmenu、paintonce；全部测试 177 过 0 败。规则编号又撞三次，加了编号查重（红）。shotkit、pagekit、boardsplit 也已合（main e5725a4e）。之后：perf-gate"深层摊开"一段几次跑都卡住（paintonce 前就卡过，不是它引起的），开 `perfhang` 查；脚本规则收尾（R9 跳过测试代码、R10 / R12 转红、R14 登记线程、CRLF、各黄规则清完转红）；文档句子统一补；全套测试 + perf-gate。
 - 第二波原排（等第一波）：`boardperf`（A8–A10）、`shellslim`（A12、A14–A17，拆 ops.rs）、`inboxperf` + `pageperf`（B2–B4、B13、B19、B20）、`pagekit`（B8、B9、B16 共用画法小件）、`popmenu`（B11 一个浮起菜单）、`fields`（B10 一个单行输入框，Esc 意思等主人定）、`paintonce`（C4、C12 组件画一遍同时出命中）、`prims`（C7–C10）、`domain-props`、`cmd-dedupe`、`store-trim`（D4–D14、D17）、`E-theme`、`E-ui`、`E-load`、`E-small`。
 - 第三波：`boardsplit`（C14、C6、C15 拆 Board::frame）、`shotkit`（B17、B18 截图工具箱、bench 加盖层页一段）、`E-tests`（kb-cli 测试合一、删超出规矩的）、脚本规则合一包（各报告建议的规则 + R9 跳过测试代码 + R10 / R12 转红 + R14 登记线程 + CRLF）。最后全套测试 + perf-gate。
-- 待主人定：编辑时按 Esc 统一成"保存后关掉"还是"放弃修改"（现在卡片 / 批注是保存，格子 / 改名是放弃）。
+- 又合：shotkit（截图两遍一样、bench 加盖层页一段）、pagekit（页面画法小件 `paint.rs`）。
+- 欠账：dataslim 没做 `notes::Edits` 累加器；fields 表格格子 Tab 不跳下一格；popmenu 底部工具条"⋯"小菜单是第四份行画法，没并；pagekit 的 B16（导航亮哪一行）已由 overlays 的 `Nav::mark` 单写者覆盖；pageperf 的 B20 只做了 places 一次；paintonce 周历 Slots 每帧克隆 days；cmdremove 部分成员的 fit 笔迹挂在同次被删的框里时会多出一条挂靠改动（罕见，已知问题）；shotkit 闪卡包两千张每帧 26 ms 超门槛，perf-gate"深层摊开"一段卡住，待 perfhang。
+- 已按推荐定：编辑时按 Esc = 保存后关掉（`ESC_SAVES` 在 egui_layer.rs，一处可改）。
 
 ### 全库审查（2026-11-26 深夜）
 
@@ -621,7 +623,7 @@
 ## P5 历史回放、进度、手绘
 
 - 包：① 操作日志倒放 + 缓存，聊天里的旧白板显示当时的样子；② `progress` 组件 + `update_progress` + `ProgressRef`；③ `draw` 命令 + 笔迹绘制。
-- 退出：翻到 100 条操作之前的嵌入白板，半秒内显示且内容正确；笔迹可撤销（已满足：`kb-cli/tests/progress_ink.rs`）。
+- 退出：翻到 100 条操作之前的嵌入白板，半秒内显示且内容正确；笔迹可撤销（已满足：`kb-cli/tests/all/progress_ink.rs`）。
 - 状态：包 ① 后端已合（b73223d）：只读命令 `read_canvas { canvas_id, rev }`，2000 节点的库里回放 100 条约 30 ms，命中缓存约 3 ms；缓存大小是知识库设置 `[replay] cache_size`（默认在 `assets/commands/defaults.toml`）。界面已接：预览卡画嵌入时那个版本（命令线程取 `read_canvas`，取到前安静的底、取到后淡入），不是最新版时角上有"当前"小按钮切到最新版（再点切回）；截图在 `shots/p5/`。已知局限：删掉的节点，其他笔记指向它的双链关系回放后不会恢复。包 ②③ 已合（960f366）：`progress` 组件（Component trait 的第一个实现，kb-scene `components/`）+ 命令 `update_progress`（verified 只凭用户自评或问答）+ 聊天里的 `ProgressRef` 进度卡（按版本取 `read_component`）；手绘工具条（画笔、荧光笔、橡皮擦、套索）、命令 `draw` / `erase`、语义笔迹跟着成员走，设计在 [design/visual.md](design/visual.md)「组件和手绘」、[design/data.md](design/data.md) 3.3；截图在 `shots/p5b/`，第五批总览在 `shots/batch5/`。待负责人看进度卡和笔迹的样子；触笔压感没有真机试过（winit Touch 的 force）。
 - 包 ④ 画笔和 AI 画画（分支 brush）：画笔是主题数据 `[brush.*]`、贴纸 `[deco.*]`（按视觉语言：墨线、淡彩只在平涂里），形状辅助（`kb-scene/src/ink/snap.rs`、`kb-domain/src/shape.rs`），AI 用 `draw` 的形状原语画批注、跟着卡走，工具条弹出画笔 / 色点；设计在 [design/ink.md](design/ink.md)，截图 `shots/brush/`。缺口：在卡里给一段文字画下划线、圈一个词，要 kb-scene 报出文字子串的位置，还没做。
 
@@ -653,7 +655,7 @@
 - 设计见 [design/organize.md](design/organize.md)（原则、四类整理、结构变化）。
 - 包：① 候选生成 + `suggested` 关系与确认交互；② 社区发现 + 主题命名 + 稳定匹配；③ 去重合并和过时标记（新 status 值和重定向）；④ 每日整理把以上串起来，出预览和摘要。
 - 退出：整理一轮可以一次撤销；同一批数据连续整理两次，第二次几乎没有改动（结构稳定）；被拒绝的建议不再出现。
-- 状态：① 完成（关系 status 和来源、建议上限、确认 / 拒绝命令、淡虚线和悬停按钮）；②③④ 完成（分支 p7b2）：`kb-graph` 社区发现 + 主题匹配（迟滞），`merge` / `supersede` / `propose_topic` / `accept` 命令，status 加 merged、superseded，整理分两步、大改动记成待确认（聊天栏里一句话一个确认按钮），退出条件测试 `kb-cli/tests/organize_stable.rs`。截图 `shots/p7b2/`。第五批审查后：夹在 `batch` 里的待确认命令退回，整理不碰进度和手绘，检索不出被合并的卡。真模型没试过。
+- 状态：① 完成（关系 status 和来源、建议上限、确认 / 拒绝命令、淡虚线和悬停按钮）；②③④ 完成（分支 p7b2）：`kb-graph` 社区发现 + 主题匹配（迟滞），`merge` / `supersede` / `propose_topic` / `accept` 命令，status 加 merged、superseded，整理分两步、大改动记成待确认（聊天栏里一句话一个确认按钮），退出条件测试 `kb-cli/tests/all/organize.rs`。截图 `shots/p7b2/`。第五批审查后：夹在 `batch` 里的待确认命令退回，整理不碰进度和手绘，检索不出被合并的卡。真模型没试过。
 
 ## P8 打磨和打包
 
@@ -684,7 +686,7 @@
 - 退出：一万张有层级的假库在空闲机器上过 `scripts/perf-gate.ps1`（门槛见 architecture.md 第 3 节）；两种窗口、各缩放级别、进出框的截图；「负责人确认」收起样子、展开动画的手感、框和标签的样子。
 
 - 多层枢纽算法已合（分支 pivot）：`kb-graph` 一层社区发现改成多层（space.md 枢纽怎么来），设置 `[pivot]`；整理按它提议新枢纽（含中心卡枢纽）；`kb <库> pivots --json` 按交换格式导出，`kb <空文件夹> synth cards=N` 写假库；样例 `lab/archive/old-canvas/data/pivots-10k.json`。中心卡枢纽偏多、十万张最上层合过头已调（34011d2，见 [review/2026-11-24-pivot-tune.md](review/2026-11-24-pivot-tune.md)）；建议关系 version 为空时写坏 frontmatter 已修（cba55d0）。
-- 聊天里新建卡当场建议已做（分支 suggest）：一轮说完后按本地向量近邻写 `suggested` 关系，设置 `[ai] instant_suggest` / `instant_suggest_min`，见 design/organize.md 自动连接；测试 `kb-cli/tests/instant_suggest.rs`。`batch` 里的 `create` 也算（84f710b）；打分只用向量近邻，向量没准备好时不写，留给每日整理。
+- 聊天里新建卡当场建议已做（分支 suggest）：一轮说完后按本地向量近邻写 `suggested` 关系，设置 `[ai] instant_suggest` / `instant_suggest_min`，见 design/organize.md 自动连接；测试 `kb-cli/tests/all/instant_suggest.rs`。`batch` 里的 `create` 也算（84f710b）；打分只用向量近邻，向量没准备好时不写，留给每日整理。
 
 ## P11 侧边导航和编辑页
 

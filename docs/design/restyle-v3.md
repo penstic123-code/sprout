@@ -116,8 +116,8 @@ event = { into = "$face", t = 0.07 }      # 周历事件块的底
 - **取色只有一条规则**：区域色 = `Theme::region_solid(区域样式)`；视图行带区域样式文本，kb-scene 画时取色，不另存色。目标的颜色是另一条（kb-command `goal_colors`，设置 `[view] goal_colors`，没写颜色的顶层目标按 id 取）。
 - `Rgba::parse` 认 `oklch(l c h)` 和 `mix(a, b, t)` 两种写法（换算公式照 CSS Color 4，放 `color.rs`）；超出 sRGB 的按 CSS 的做法压彩度。
 - 便签：`sticky = "$palette.sun"`（实色）、`sticky_pink = "mix(<coral>, $face, 0.6)"`（珊瑚 40% 进纸色）；写在 `[tokens]`，用的是同一个 `mix`。
-- **旧名字**：白板数据（实例覆盖的 `tint`）里存的是旧色板名，不改数据，加 `[palette_alias]`：`fog → sky`、`sage → green`、`clay → coral`、`lilac → violet`、`oat → sun`、`rose → coral`、`red → coral`。样张数据里的 `--lav` `--mint` `--butter` 同理（`lav → violet`、`mint → green`、`butter → sun`）。旧的 `bg` / `line` / `mid` 三格不再存在：`@bg` 读作 `@soft`，`@line` 不变，`@mid` 读作 `$face`，由 `ColorRef` 反序列化时换名，旧风格文件不用逐个改。
-- 画笔墨色（`[draw] colors`）和调色盘都从这七个源色取（样张设置页的 INKS = 墨 + 七色），见冲突第 13 条。
+- **旧名字**：白板数据（实例覆盖的 `tint`）里存的是旧色板名，不改数据，加 `[palette_alias]`：`fog → sky`、`sage → green`、`clay → coral`、`lilac → violet`、`oat → sun`、`rose → coral`、`red → coral`。样张数据里的 `--lav` `--mint` `--butter` 同理（`lav → violet`、`mint → green`、`butter → sun`）。旧的 `bg` / `line` / `mid` 三格不再存在：面色写 `@soft`，`@line` 不变。
+- 画笔墨色（`assets/draw.toml` 色板名单）和调色盘都从这七个源色取（样张设置页的 INKS = 墨 + 七色），见冲突第 13 条。
 - 闪卡封纸（`#EBE6DE`、纹理 0.10、齿孔）不进通用令牌，放 `[recall.seal]`，P12c 用。阅读的朱红 `#D4472A` 放 `[reader.mark]`。这两处是全应用仅有的不从区域色来的颜色。
 
 ### 1.7 控件状态
@@ -138,7 +138,7 @@ event = { into = "$face", t = 0.07 }      # 周历事件块的底
 - **配方的 `t` 和 `mix()` 同一个意思**：`into + t` = 在 oklab 里从源色往 into 走 t。所以"源色 16% 进纸色"写 `soft = { into = "$face", t = 0.84 }`（tint 0.84、goal 0.82、event 0.93）。上面 1.6 的代码块是旧写法，以 `default.toml` 为准。
 - 换算公式放 kb-theme 新文件 `crates/kb-theme/src/oklab.rs`（sRGB ↔ OKLab / OKLCH，CSS Color 4 色域映射），`color.rs` 只管写法；`mix()` 是 `Rgba::mix` 一个函数，区域推导也用它。
 - `$palette.<名>` 可以在 `[tokens]` 里引源色（加载时把源色当 token 塞进去），便签色就这样写。
-- `"@bg"` → `"@soft"`、`"@mid"` → `"$face"` 的换名放在 `load.rs` 的 `expand`（主题文件和实例覆盖都过这一处），不在 `ColorRef` 反序列化里（那里拿不到 token）。旧色板名在加载时复制成别名条目，读的人不认别名。
+- 区域色名和 `@soft` 之类写法放在 `load.rs` 的 `expand`（主题文件和实例覆盖都过这一处），不在 `ColorRef` 反序列化里（那里拿不到 token）。旧色板名在加载时复制成别名条目，读的人不认别名。
 - 字距例外是 token `tr_tight`（各段要能引），`[type]` 只有 `tracking`。没写 tracking 的字在 `Theme::resolve` 按最终字号取档；`[frame]` 的 label / count（`text_style` 整段读）还没走这条，留给 V2。
 - 新规矩写进现有的 `scripts/check-look.ps1`（V11 偶数格、V12 只引成对高度、V13 字重两档、V14 `oklch(` 只在 `[palette.*]`），没有另开 `check-theme.ps1`；`check-shots.ps1` 的红色两条（V9a、V9d）删了。现在没有风格文件（都在 `retired/`），"三份风格文件跟着改名"不用做。
 - **没删的字段**：`NodeStyle.{thick, grain, grain_size, grain_max, tilt, mark}` 当时还在，后来 V2、B4a、B4b 陆续删完，`grain` 最后在 cleanup10 删（连同 `Frame.grain` 和主题里的 `grain` 键）。`LabelStyle.tracking` 删了。
@@ -198,7 +198,7 @@ event = { into = "$face", t = 0.07 }      # 周历事件块的底
 
 - 接线、入口、退下的做法写在 editor.md「打开、关上、占多大」（单一来源）。摆放：纸 kb-scene `page/layout.rs` `paper`；纸外 kb-app `page_shell.rs` 的 `back` / `more` / `foot`；数 `[ui.page]`（`paper_w` `side` `paper_top` `past` `pad` `fade` `rise` `bar` `bar_gap` `foot` `foot_gap`）、`[ui.page_paper]`（面色、`r_l`、float）、`[ui.page_text]`（30 / 20 / 17 · 1.95，一种字体）、`[ui.page_path*]`、`[ui.page_status]`、`[ui.page_record]`；新图标 more / mic / clip / image。层序改成 PAGE 5 < CHAT 6 < NAV 7。
 - **和表里不同**：进出过渡照样张（纸从下面 14 浮上、桌面淡入，240），不再从卡的矩形长出来；纸上的路径小字、标题下短粗墨线删了（路径挪到纸外）；B4c 的聚焦看展开时直接调 `PageView::open(node, Origin::Card(inst))`。
-- **没做**：画笔工具条（E5 没有页上画，见 editor.md）；"⋯"菜单和三颗记录钮只接到 `page_shell_todo`；新纸开就建卡（空纸不建卡没做到）、系统级热键，见 inbox.md §3；页头的"改于"、~~引文竖条换区域色~~（PX5 已做成 2px 竖条）、标签色条；元信息行末区域色签已做（PX5），地点和标签色签缺数据；连线卡片（样张纸底两张引用卡）、第一个引文的红引号仍是旧画法——这些是块的画法，不在外壳里。
+- **没做**：画笔工具条（E5 没有页上画，见 editor.md）；"⋯"菜单和语音、附件钮没做（新纸只有图片钮）；新纸开就建卡（空纸不建卡没做到）、系统级热键，见 inbox.md §3；页头的"改于"、~~引文竖条换区域色~~（PX5 已做成 2px 竖条）、标签色条；元信息行末区域色签已做（PX5），地点和标签色签缺数据；连线卡片（样张纸底两张引用卡）、第一个引文的红引号仍是旧画法——这些是块的画法，不在外壳里。
 
 ### 1.16 S8 落地（2026-11-26）
 
@@ -262,7 +262,7 @@ event = { into = "$face", t = 0.07 }      # 周历事件块的底
 ### 1.19 S2a 落地（2026-11-26）
 
 - **在哪**：kb-app `inbox_page/`（mod 管状态、点击和读回答，place 是唯一的摆放函数，data 读命令回答、分格，card 一张卡的版面和画法同一个函数）；卡列的纯排法在 kb-scene `card_columns.rs`。层 `INBOX` 和闪卡页、设置页同一格（同时只开一个），盖白板露出来的那块，聊天面板留着；导航"收集盒"= 新 `Opens::Inbox`。数全在 `[ui.inbox*]`，飞走的时长 `[motion] fly`。
-- **数据**：命令 `inbox`、`last_organize`（inbox.md 第 1 节）；写入经新 `Request::Act(命令, 参数)`（照建议 `place`、逐张撤回 `undo { op }`、"都照建议放好"一个 batch），记成一次动作。黄点：页没开时也按快照版本发 `query { view: "inbox", limit: 0 }`，置 `ChatPane::inbox_waiting`。
+- **数据**：命令 `inbox`、`last_organize`（inbox.md 第 1 节）；写入经新 `Request::Act(命令, 参数)`（照建议 `place`、逐张撤回 `undo { op }`、"都照建议放好"一个 batch），记成一次动作。黄点：页没开时也按快照版本发 `query { view: "inbox", limit: 0 }`，置 `inbox_count`。
 - **点开**：普通卡沉浸打开（`Origin::Inbox`）；白板项关页、导航亮回"白板"、镜头跳到它的第一张卡。
 - **和样张不同 / 没做**：时间 / 主题是分段槽（样张是字 + 短线）；撤回图标借 `Reset`；导入、整理时间、"现在整理"没画（没有可接的请求）；抽屉面露头的卡、铆钉、拉开滑出没做；都照建议放好是同时飞走，没有错开 70ms；照片和白板缩略是凹槽占位（真图以后接），附件不写大小，语音没时长（波形按 id 定）；卡列按可用宽均分列宽；标题、正文行数按字宽估，卡底偶尔多一行空。整理提示还没写 `place` / `dest`，真库里昨晚整理一行和色签要等整理补上。
 - **截图**：`--fake --shots inbox` 的 `inbox/<尺寸>-inbox.png`、`-last.png`、`1280x800-topics.png`。
@@ -464,7 +464,7 @@ CSS 的 `inset 0 1px 0 #FFF, inset 0 -1px 0 墨12%` 在面里面画一道顶亮�
 
 | 包 | 对应 roadmap 原包 | 改什么 | 文件范围 | 先后 |
 |---|---|---|---|---|
-| S1 `vpage` 沉浸编辑页外壳 〔已做，见 1.15〕 | E2（已合）的外壳；E3 进行中不动 | 打开笔记时导航、聊天、白板退下，只剩纸（宽 720，顶 64，圆角 l，e2，正文 17 / 1.95、小标题 20、标题 30，底部淡出带 + 状态行）；左上返回 + 路径、右上"⋯"；右上"＋"开空白纸，路径"收集盒"，纸底三个记录钮（图片、语音、附件）；inbox.md 的记录页并进这里（Ctrl+Alt+N 打开同一张空白纸）。"一半"只留给阅读页 | kb-scene `page/layout.rs`（`paper` 一处）`page/head.rs`；kb-app `page_view.rs` `layers.rs`（退下） | E3 合后、B3 后 |
+| S1 `vpage` 沉浸编辑页外壳 〔已做，见 1.15〕 | E2（已合）的外壳；E3 进行中不动 | 打开笔记时导航、聊天、白板退下，只剩纸（宽 720，顶 64，圆角 l，e2，正文 17 / 1.95、小标题 20、标题 30，底部淡出带 + 状态行）；左上返回 + 路径；右上"＋"开空白纸，路径"收集盒"，纸底图片钮（语音、附件没做）；inbox.md 的记录页并进这里（Ctrl+Alt+N 打开同一张空白纸）。"一半"只留给阅读页 | kb-scene `page/layout.rs`（`paper` 一处）`page/head.rs`；kb-app `page_view.rs` `layers.rs`（退下） | E3 合后、B3 后 |
 | S2a `vinbox` 收集盒页（已做，见 1.19） | IN5 的收集盒页部分 | 收集盒的一项可以是笔记也可以是白板（第 5 节主人定）；顶行、时间 / 主题切换、卡列（340 / 28 / 14，1–3 列）、角注行、去处色签即按钮（飞走）、"昨晚整理"一行 + 逐张撤回、语音 / 照片 / 附件卡 | kb-app 新 `inbox_page`；kb-scene 卡列排法新文件；`[ui.inbox*]` | B1、C 后；"撤回"先核整理日志有没有按批撤销 |
 | S2b `vtray` 白板托盘（已做，见 1.27） | IN5 的"拖到白板"部分（取代 inbox.md §4 的半页滑动） | I 键 / 点"n 条待整理"叫出；底部升起；一行横滚；拖起幽灵（`Prim::Layer`）、放下 = `place`；连续拖 | kb-app 新 `tray`；`[ui.tray*]` | S2a 后 |
 | S3 `vimport` 导入导出界面（已做，见 1.28） | IN5 的导入进度 + 待设计的"导出" | 拖文件进窗的蒙层和虚线托盘、进度行（n / 总数、细条、×）、卡逐张落入、"取文字"慢跳墨点；设置页"导出"三态。后端缺口：导出还没有设计和命令（roadmap 待办"导出"），先开一个 EX1 后端包（Markdown + 附件、JSON Canvas）再做界面 | kb-app `drop_in.rs`、导入进度处；设置页导出一节 | IN3、EX1 后 |
