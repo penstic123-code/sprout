@@ -3,22 +3,26 @@
 //! 是（后台缓存、看得见的空间）的函数：只在展开集合变了时重算，平移、缩放不重算；只扫看得见的空间里的线。
 //! 只是规则，不画（画在 board.rs）。
 
-use std::{collections::{BTreeMap, HashMap}, ops::Range};
+use std::{collections::{BTreeMap, HashMap}, ops::Range, sync::Arc};
 
 use kb_domain::Snapshot;
 use kb_theme::{EdgeStyle, Theme};
 
 use crate::{
     cull::Key,
+    draw::Point,
     space::{SpaceView, style_of},
 };
 
-/// 这一组展开状态下的一条线：两头的代表（`SpaceView::items` 下标），绕开点在哪个空间（`via` 的局部坐标系）。
+/// 这一组展开状态下的一条线：两头的代表（`SpaceView::items` 下标），走法在哪个空间（`route` 的局部坐标系）。
 pub struct Lifted {
     pub a: usize,
     pub b: usize,
     pub space: usize,
-    pub via: Option<[f64; 2]>,
+    /// 后台算好的直角走法（`Line::route` / `Link::route`，共用不复制）。
+    pub route: Arc<[Point]>,
+    /// 同一条走法被几条线共用时（换了代表的线都用那对兄弟的走法）这条排第几，以正中为 0：画的时候整条平移 lane 个 `[edge] lane`，并排不压。
+    pub lane: f32,
     pub kind: Kind,
 }
 
@@ -52,24 +56,24 @@ impl Lift {
         let open = |k: usize| sp.items[k].frame.is_some_and(shown);
         // 代表：自己和往外的框里，第一个所在空间看得见的。
         let rep = |k: usize| sp.ancestors(k).find(|&x| shown(sp.items[x].space));
-        // 拆开后重新分组的合并线：键是两头代表（小的在前），值是所在空间、那对兄弟的绕开点、合进来的关系。BTreeMap 让顺序固定。
-        let mut groups: BTreeMap<(usize, usize), (usize, Option<[f64; 2]>, Vec<usize>)> = BTreeMap::new();
+        // 拆开后重新分组的合并线：键是两头代表（小的在前），值是所在空间、那对兄弟的走法、合进来的关系。BTreeMap 让顺序固定。
+        let mut groups: BTreeMap<(usize, usize), (usize, Arc<[Point]>, Vec<usize>)> = BTreeMap::new();
         for (i, &s) in spaces.iter().enumerate() {
             if spaces[..i].contains(&s) {
                 continue;
             }
             for l in &sp.spaces[s].lines {
-                out.push(Lifted { a: l.a, b: l.b, space: s, via: l.via, kind: Kind::Real { rel: l.rel, style: l.style } });
+                out.push(Lifted { a: l.a, b: l.b, space: s, route: l.route.clone(), lane: 0.0, kind: Kind::Real { rel: l.rel, style: l.style } });
             }
             for link in &sp.spaces[s].links {
                 // 两头都没展开：照旧是后台合好的那条。
                 if !open(link.a) && !open(link.b) {
                     let start = pool.len() as u32;
                     pool.extend(&link.rels);
-                    out.push(Lifted { a: link.a, b: link.b, space: s, via: link.via, kind: Kind::Bundle { rels: start..pool.len() as u32, top: false } });
+                    out.push(Lifted { a: link.a, b: link.b, space: s, route: link.route.clone(), lane: 0.0, kind: Kind::Bundle { rels: start..pool.len() as u32, top: false } });
                     continue;
                 }
-                // 一头或两头展开了：按两头的代表重新分组；换了代表的线用这对兄弟的绕开点，框里那一小段不另绕。
+                // 一头或两头展开了：按两头的代表重新分组；换了代表的线用这对兄弟的走法，画的时候线头接到框里的卡上（route::line），框里那一小段不另绕。
                 for &r in &link.rels {
                     let rel = &snap.relations[r];
                     let (Some(&fa), Some(&fb)) = (sp.owner.get(&rel.from), sp.owner.get(&rel.to)) else { continue };
@@ -78,17 +82,18 @@ impl Lift {
                         continue;
                     }
                     match style_of(theme, rel) {
-                        Some(style) if x == fa && y == fb => out.push(Lifted { a: x, b: y, space: s, via: link.via, kind: Kind::Real { rel: r, style } }),
-                        _ => groups.entry((x.min(y), x.max(y))).or_insert((s, link.via, Vec::new())).2.push(r),
+                        Some(style) if x == fa && y == fb => out.push(Lifted { a: x, b: y, space: s, route: link.route.clone(), lane: 0.0, kind: Kind::Real { rel: r, style } }),
+                        _ => groups.entry((x.min(y), x.max(y))).or_insert_with(|| (s, link.route.clone(), Vec::new())).2.push(r),
                     }
                 }
             }
         }
-        for ((a, b), (space, via, rels)) in groups {
+        for ((a, b), (space, route, rels)) in groups {
             let start = pool.len() as u32;
             pool.extend(rels);
-            out.push(Lifted { a, b, space, via, kind: Kind::Bundle { rels: start..pool.len() as u32, top: false } });
+            out.push(Lifted { a, b, space, route, lane: 0.0, kind: Kind::Bundle { rels: start..pool.len() as u32, top: false } });
         }
+        lanes(out);
         rank(out, sp.config.lines);
         out.sort_by_key(|l| l.a);
     }
@@ -103,6 +108,20 @@ impl Lift {
     /// 一条合并线合进来的关系（`snap.relations` 下标）。
     pub fn rels(&self, r: &Range<u32>) -> &[usize] {
         &self.rels[r.start as usize..r.end as usize]
+    }
+}
+
+/// 共用一条走法的几条线按出现的先后排开（先后固定：空间、线、分组都是定序的）。
+fn lanes(out: &mut [Lifted]) {
+    let mut by: HashMap<*const Point, Vec<usize>> = HashMap::new();
+    for (i, l) in out.iter().enumerate().filter(|(_, l)| !l.route.is_empty()) {
+        by.entry(l.route.as_ptr()).or_default().push(i);
+    }
+    for v in by.values() {
+        let mid = (v.len() - 1) as f32 / 2.0;
+        for (m, &i) in v.iter().enumerate() {
+            out[i].lane = m as f32 - mid;
+        }
     }
 }
 

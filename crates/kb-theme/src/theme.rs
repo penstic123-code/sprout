@@ -530,12 +530,15 @@ pub struct Edges {
     pub budget: f32,
     /// 鼠标离建议线多近（屏幕像素）算悬停在线上，出确认 / 拒绝按钮。
     pub hover: f32,
-    /// 折线拐角的圆角半径、拐弯处离终点多远（世界单位，跟着缩放）。
+    /// 折线拐角的圆角半径、没有后台走法时拐弯处离终点多远（世界单位，跟着缩放）。
     pub corner: f32,
     pub stub: f32,
-    /// 稀疏的连线走手画弧线：弯曲程度（0 = 折线）。树形结构（contains）仍走折线。
-    #[serde(default)]
-    pub curve: f32,
+    /// 直角线绕开同空间别的纸（kb-scene channel.rs，局部单位）：离纸边空多少、每拐一次弯折合多长、同一段空隙里几条线并排的间距；
+    /// 一条线的范围里多过 crowd 张纸就不绕（后台算不起），直连压在纸下。
+    pub clear: f32,
+    pub turn: f32,
+    pub lane: f32,
+    pub crowd: f32,
     /// 线上的批注（小号宋体，画在线的中点，底下垫一块桌面色盖住线）：字体、字号（世界单位，跟着缩放）、字重、行高、颜色；
     /// 折算到屏幕上小于 note_min（屏幕像素）就不画；最宽 note_width、衬底四周多出的边是行高多出的那半。
     pub note_font: String,
@@ -562,9 +565,6 @@ pub struct Edges {
     pub tree_width: f32,
     pub tree_color: Rgba,
     pub bundle: Bundle,
-    /// 弧线（关系弧线、合并线）细分：每段多长（屏幕像素）、段数的 [下限, 上限]。
-    pub arc_step: f32,
-    pub arc_samples: [f32; 2],
     /// [edge.status.<名>]：关系状态（suggested……）盖在类型样式上的差异；confirmed 不用写。
     #[serde(default)]
     pub status: HashMap<String, EdgeStatus>,
@@ -611,10 +611,6 @@ pub struct Bundle {
     pub width: f32,
     /// 条数每翻一倍，墨的透明度加多少（到 1 为止）。
     pub deepen: f32,
-    /// 弯一点：和关系线的 curve 同一个意思，手画的线不是尺子比出来的。
-    pub bend: f32,
-    /// 绕开挡路的纸时离纸边空多少（局部单位，design/recursive-expand.md 第 4 节）：合并线和同空间的关系线共用。
-    pub clear: f32,
 }
 
 impl Theme {

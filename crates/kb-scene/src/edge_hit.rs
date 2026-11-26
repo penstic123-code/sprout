@@ -15,7 +15,7 @@ pub struct EdgeLine {
     pub path: Vec<Point>,
     /// 两头卡片的中心（屏幕坐标）：弯法的弦（kb_domain::Bend），拖把手松手时用它把屏幕点换成弯法。
     pub ends: [Point; 2],
-    /// 弧线在参数 0.5 处的点：弯法记的就是它（kb_domain::Bend）。
+    /// 把手本来的位置：折线中间那段上的一点（kb-scene `route::line`）；弯法记的就是它（kb_domain::Bend）。
     pub through: Point,
     /// 把手画在哪、按哪算命中：平时就是 through；线上有批注时挪到批注外面（`past`）。
     pub handle: Point,

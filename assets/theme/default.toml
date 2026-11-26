@@ -460,14 +460,18 @@ leaf   = {}
 budget = 150
 # 鼠标离建议线多近（屏幕像素）算悬停，出确认 / 拒绝按钮。
 hover = 6
-# 连线走横平竖直的折线（kb-scene route.rs）：拐角圆角半径、拐弯处离终点多远，世界单位。
+# 所有连线都走横平竖直的折线（几何线，干净；kb-scene channel.rs、route.rs）：拐角圆角半径、没有后台走法时拐弯处离终点多远，世界单位。
 corner = 3
 stub   = 36
-# 稀疏的连线（reference、语义关系）是一道光滑的弧（几何线，干净）：curve = 弯曲程度，0 = 折线；
+# 绕开同空间别的纸（局部单位）：离纸边空 clear，每拐一次弯折合 turn 长（越大越少拐弯），同一段空隙里几条线并排的间距 lane（空隙窄就均分）；
+# 一条线两头之间（连同外面一圈）的纸多过 crowd 张就不绕（后台网格太大），直连压在纸下。
+clear = 24
+turn  = 60
+lane  = 8
+crowd = 150
 # 两头各一个实心小圆点（dot，半径屏幕像素）；arrow 是终点实心小三角的翼长，定稿不画（0），要箭头只改这个数。
-# 连线上的小字是元信息级的宋体。树形结构（contains）走上面的折线，也是几何线。
+# 连线上的小字是元信息级的宋体。
 # 颜色只用墨色几档：确认的关系同一种墨线，靠线上的字区分类型；只有矛盾是朱红（全图唯一红色的线）。
-curve      = 0.22
 note_font  = "$font_serif"
 note_size  = "$t_meta"
 note_weight = 400
@@ -491,22 +495,16 @@ tree_space  = [150, 44]
 tree_gap    = 3
 tree_width  = "$w_hair"
 tree_color  = "$ink2"
-# 弧线（关系弧线、合并线）细分：每段 arc_step 屏幕像素，段数夹在 arc_samples 之间（短线也够圆、长线不费）。
-arc_step    = 6
-arc_samples = [8, 64]
 # AI 提议、等用户确认的关系：同类型的颜色更淡、换成虚线。被拒绝的不画。
 [edge.status.suggested]
 alpha = "$o_half"
 dash  = [4, 4]
-# 跨框的关系在两个子项之间合成一条线（design/space.md 规则 4）：深墨的几何线（干净），微弯（bend）；
+# 跨框的关系在两个子项之间合成一条线（design/space.md 规则 4）：深墨的几何线（干净），走法同关系线；
 # 粗细不随条数变，条数每翻一倍墨的透明度加 deepen；不写数字。
-# 被同空间别的纸挡住时过一个拐点绕开，离纸边空 clear（局部单位；同空间的关系线也用它）。
 [edge.bundle]
 color  = "$ink"
 width  = "$w_hair"
 deepen = 0.04
-bend   = 0.06
-clear  = 24
 [edge.reference]
 color  = "$ink2"
 width  = "$w_hair"
