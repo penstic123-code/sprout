@@ -688,7 +688,8 @@ body.vg .tlabel small{font-size:14px;color:var(--ink-2)}
 /* 卡色切换（只在样张里）：右下角一排小圆点 */
 .tones{position:fixed;right:14px;bottom:12px;display:flex;gap:6px;z-index:9}
 .tones a{width:11px;height:11px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(31,29,26,.18)}
-.tones a.on{box-shadow:inset 0 0 0 1px rgba(31,29,26,.18),0 0 0 2px #F7F5F1,0 0 0 3px rgba(31,29,26,.45)}
+.tones a.on{box-shadow:inset 0 0 0 1px rgba(31,29,26,.18),0 0 0 2px var(--page,#F7F5F1),0 0 0 3px rgba(31,29,26,.45)}
+.tones i{width:1px;margin:0 4px;background:rgba(31,29,26,.18)}
 /* 聚焦的那张（目录卡）跟着卡色走，只多保留厚度边和两层影 */
 body.vg[data-v=d] .dk:has(.s2) .cd{background:var(--card-tex),var(--card);box-shadow:var(--pf-md)}
 /* ───────── h 一套材质（第四轮 c）─────────
@@ -743,6 +744,37 @@ body.vh[data-v=d] #side .me{border-radius:var(--r-m);box-shadow:inset 0 0 0 1px 
 /* 工具条上方：提示行是界面角注那一档（g 里 14px 的手写字放大后压到了卡上），药丸 = e2 + r-m */
 body.vh .tlabel small{font:var(--t-ui-meta);color:var(--ink-2);letter-spacing:.1em}
 body.vh .tlabel b{font:var(--t-ui-meta);border-radius:var(--r-m);box-shadow:var(--e2);padding:5px 14px}
+/* ───────── i：同一套材质，只改系统管的几样（第五轮）─────────
+   主人的规矩：卡的位置、大小、内容归用户，样张里一张都不挪。i 只动系统决定的东西：
+   - 桌面和卡拉开：桌面冷灰（material.css 的 --page-cool），卡纯白，是全屏最亮的。
+   - 景深：面包屑指着的区域（读书 · 置身事内）清楚，其余区域和它们的卡退到 55%、稍去色。
+   - 安静的编排字：区域名改成角上一行小字距的小字；右下"创建于"，右边竖排张数。
+   - 界面条（导航、工具条、药丸、页面标题）小一号，样式同 h。
+   - 卡标题用 card.html 的默认装饰 —— 柔和色的荧光笔，颜色跟区域走（--rc，见 board 里的 applyI）。 */
+/* 区域名是编排字，不随缩放变小：按 --iz（1/缩放）放回屏上 11.5px，1280 宽 66% 时也读得清 */
+body.vi[data-v=d] .fr .nm{font:400 calc(11.5px * var(--iz))/1 var(--font);letter-spacing:.32em;color:var(--ink-2);top:16px;left:20px;gap:8px}
+body.vi[data-v=d] .fr .nm i{background:var(--rc);width:5px;height:5px;align-self:center}
+body.vi[data-v=d] .fr .nm small{font:400 calc(10.5px * var(--iz))/1 var(--font);letter-spacing:.1em;color:var(--ink-3)}
+/* 景深：只用透明度和一点去色，不模糊（模糊会让字发虚，像没对上焦的截图） */
+body.vi[data-v=d] .far-off{opacity:.55;filter:saturate(.55)}
+/* 荧光笔：按行切（box-decoration-break），两行的标题每行各涂一笔；只涂字的下半截 */
+body.vi[data-v=d] .dk .tt>span{background:linear-gradient(transparent 54%,color-mix(in srgb,var(--rc) 35%,transparent) 54%,color-mix(in srgb,var(--rc) 35%,transparent) 94%,transparent 94%);padding:0 4px;margin:0 -4px;-webkit-box-decoration-break:clone;box-decoration-break:clone;border-radius:2px}
+/* 编排字：贴着白板的右下和右边，最浅的墨色，不抢卡 */
+.ed-date,.ed-count{position:absolute;z-index:4;font:400 11px/1 var(--font);letter-spacing:.18em;color:var(--ink-3);pointer-events:none}
+.ed-date{right:30px;bottom:38px}
+.ed-count{right:12px;top:50%;transform:translateY(-50%);writing-mode:vertical-rl}
+.ed-count b{font-weight:400;text-combine-upright:all}   /* 竖排里数字横着站成一格，不躺倒 */
+/* 界面条小一号 */
+body.vi[data-v=d] .ptitle h2{font-size:22px}
+body.vi[data-v=d] #side .tabs{padding:3px}
+body.vi[data-v=d] #side .tab,body.vi[data-v=d] #side .tab.on{font:var(--t-ui-meta);padding:4px 14px 4px 4px}
+body.vi[data-v=d] .tools{padding:3px;bottom:14px}
+body.vi[data-v=d] .tools .b,body.vi[data-v=d] .tools .b.on{width:30px;height:30px}
+body.vi[data-v=d] .tools .b svg{width:16px;height:16px}
+body.vi[data-v=d] .tools .b.on svg.pico{width:18px;height:18px}
+body.vi .tlabel{bottom:58px;gap:5px}
+body.vi .tlabel small{font-size:11px;color:var(--ink-3)}
+body.vi .tlabel b{font-size:11px;padding:3px 12px;background:var(--card);color:var(--ink)}
 .tlabel{position:absolute;left:50%;transform:translateX(-50%);bottom:76px;display:flex;flex-direction:column;align-items:center;gap:6px;z-index:5}
 .tlabel small{font-size:11.5px;color:var(--ink-3);letter-spacing:.14em}
 .tlabel b{font-weight:400;font-size:12px;letter-spacing:.12em;color:#fff;background:var(--ink);padding:5px 14px;border-radius:999px;box-shadow:0 4px 10px -4px rgba(0,0,0,.45)}
@@ -761,7 +793,9 @@ const Q = new URLSearchParams(location.search);
 // f 又是 e 的加法：body 同时带 pe + pf，pf 的规则排在最后覆盖 e 的纸感（卡纸来自 paper.html）
 // g 又是 f 的加法（body 再带 vg；不叫 pg —— .pg 已是编辑页面板的类）：材质只留在少数表面
 // h 又是 g 的加法（body 再带 vh）：一套材质令牌，见 lab/material.css
-const PH = Q.get('v') === 'h';
+// i 又是 h 的加法（body 再带 vi）：桌面 / 景深 / 编排字 / 小界面条 / 荧光笔标题，卡的摆放一张不动
+const PI = Q.get('v') === 'i';
+const PH = Q.get('v') === 'h' || PI;
 const PG = Q.get('v') === 'g' || PH;
 const PF = Q.get('v') === 'f' || PG;
 const E = Q.get('v') === 'e' || PF;
@@ -771,6 +805,7 @@ if (E) document.body.classList.add('pe');
 if (PF) document.body.classList.add('pf');
 if (PG) document.body.classList.add('vg');
 if (PH) document.body.classList.add('vh');
+if (PI) document.body.classList.add('vi');
 const $ = (id) => document.getElementById(id);
 
 /* ───── 图标：24 格，圆头描边 ───── */
@@ -1101,6 +1136,27 @@ function board(far) {
     <div class="topbar">${V === 'd' ? `<div class="ptitle"><div class="crumbs"><span>首页</span>${ic('chev')}<span>读书</span></div><h2>置身事内</h2></div><div class="sp"></div><div class="zoom">${Math.round(z * 100)}%</div></div>` : `<div class="crumbs"><span>首页</span>${far ? '' : `${ic('chev')}<span class="on">读书 · 置身事内</span>`}</div><div class="sp"></div><div class="zoom">${Math.round(z * 100)}%</div><div class="rb">${ic('search')}</div>`}</div>
     ${E ? '<div class="tlabel"><small>置身事内 · 6 张</small><b>选取</b></div>' : ''}<div class="tools"><div class="b on">${PG ? pic('ptr') : ic('ptr')}</div><div class="b">${ic('pen')}</div><div class="b">${ic('text')}</div><div class="b">${ic('frame')}</div><div class="b">${ic('img')}</div>${E ? `<div class="dv"></div><div class="gl">${hic('undo')}</div><div class="gl">${hic('more')}</div>` : ''}</div>`;
   if (far) m.querySelector('.crumbs span').classList.add('on');
+  if (PI && !far) applyI(m);
+}
+// i：在 h 画好的白板上加系统层，不改任何卡的位置和内容。
+// 区域色（v3 的鲜色名）→ 柔和调色板的角色；卡标题的荧光笔和区域名前的小点都用它。
+const MUTED = { '--lav': '--p4', '--lime': '--p1', '--mint': '--p1', '--teal': '--p2', '--sky': '--p2', '--coral': '--p3', '--butter': '--p5' };
+const FOCUS = 'read';   // 面包屑指着的区域：读书 · 置身事内
+function applyI(m) {
+  const world = m.querySelector('#world');
+  const frames = F.filter((f) => f.y < 780), items = N.filter((n) => n.y < 780);
+  // .fr 和 .dk 都按数据顺序画出来，下标一一对应
+  world.querySelectorAll(':scope > .fr').forEach((el, i) => el.style.setProperty('--rc', `var(${MUTED[frames[i].c]})`));
+  world.querySelectorAll(':scope > .dk').forEach((el, i) => {
+    const n = items[i], c = n.c || F.find((f) => f.id === n.f)?.c || '--lav';
+    el.style.setProperty('--rc', `var(${MUTED[c]})`);
+    el.querySelectorAll('.tt').forEach((t) => (t.innerHTML = `<span>${t.innerHTML}</span>`));
+  });
+  // 景深：除了聚焦区域的框和它里面的卡，白板上的东西都退后
+  const keep = new Set([...world.querySelectorAll(':scope > .fr')].filter((_, i) => frames[i].id === FOCUS));
+  world.querySelectorAll(':scope > .dk').forEach((el, i) => items[i].f === FOCUS && keep.add(el));
+  [...world.children].forEach((el) => keep.has(el) || el.classList.add('far-off'));
+  m.insertAdjacentHTML('beforeend', `<div class="ed-date">创建于 11 月 17 日</div><div class="ed-count"><b>17</b> 张</div>`);
 }
 
 /* ───── 编辑页：半宽压在白板上 ───── */
@@ -1230,7 +1286,12 @@ if (PG) {
   document.body.style.setProperty('--card', TONES[TONE][1]);
   document.body.style.setProperty('--card-tex', TONE === 'white' ? 'none' : toothTile(TONES[TONE][1], 0.05));
   const href = (t) => `?${new URLSearchParams({ ...Object.fromEntries(Q), paper: t })}`;
-  document.body.insertAdjacentHTML('beforeend', `<div class="tones">${Object.entries(TONES).map(([t, [n, c]]) => `<a href="${href(t)}" title="${n}" class="${t === TONE ? 'on' : ''}" style="background:${c}"></a>`).join('')}</div>`);
+  // i 多一组：桌面色（&page=），值取 material.css 的三个 --page-*
+  const PAGES = { cool: '冷灰', warm: '暖灰', paper: '暖纸' };
+  const PAGE = PAGES[Q.get('page')] ? Q.get('page') : 'cool';
+  if (PI) document.body.style.setProperty('--page', `var(--page-${PAGE})`);
+  const pageDots = PI ? `<i></i>${Object.entries(PAGES).map(([t, n]) => `<a href="?${new URLSearchParams({ ...Object.fromEntries(Q), page: t })}" title="${n}" class="${t === PAGE ? 'on' : ''}" style="background:var(--page-${t})"></a>`).join('')}` : '';
+  document.body.insertAdjacentHTML('beforeend', `<div class="tones">${Object.entries(TONES).map(([t, [n, c]]) => `<a href="${href(t)}" title="${n}" class="${t === TONE ? 'on' : ''}" style="background:${c}"></a>`).join('')}${pageDots}</div>`);
 }
 side(); chat();
 document.fonts.ready.then(() => {

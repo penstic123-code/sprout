@@ -17,7 +17,12 @@
 @font-face { font-family: 'Lab Kai'; font-weight: 500; src: url(fonts/LabKai-Medium.ttf); }
 
 body.vh[data-v=d], .mat {   /* 和 v3 里 e–g 的 body.xx[data-v=d] 同权重，本文件在 v3 里排在内联样式之后，所以这里的值赢 */
-  --page: #F7F5F1;
+  /* 桌面三种：暖纸（h 一直用的）、冷灰（i 默认）、暖灰。卡永远是全屏最亮的那块，所以桌面要比卡暗一截 ——
+     主人发现 #F7F5F1 和白卡几乎分不出来，参考图 21/22 的分量感正来自"白纸放在灰桌上"。 */
+  --page-paper: #F7F5F1;
+  --page-cool: #E6E8EB;
+  --page-warm: #ECE9E4;
+  --page: var(--page-paper);
   --card: #FFFFFF;
   --card-tex: none;
   --inset: color-mix(in srgb, var(--card) 97%, #3A2E22);
@@ -64,6 +69,8 @@ body.vh[data-v=d], .mat {   /* 和 v3 里 e–g 的 body.xx[data-v=d] 同权重�
   --v-sun: #FFC93E;
   --v-sky: #5DB7F2;
 }
+/* i：桌面换成冷灰（v3 里 &page= 还能切三种，切换写在 body 的内联样式上，比这里优先） */
+body.vi[data-v=d] { --page: var(--page-cool); }
 /* 调色板角色 --p1..--p6：卡片装饰和荧光笔只认角色，换调色板 = 换这六个值。
    --mark 必须和角色写在同一处 —— 自定义属性在声明处就把 var() 算掉，只在外层写一次的话，换调色板后孩子拿到的还是旧色。 */
 body.vh[data-v=d], .mat, [data-pal=muted] {
