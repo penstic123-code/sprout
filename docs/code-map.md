@@ -76,8 +76,8 @@ Knowledge Engine 程序入口。
 | `src/interact.rs` | 278 | 画布上的鼠标手势：单击选中、Shift 多选、拖动卡片、空白处框选、双击、拖线的把手弯线、四角缩放。 |
 | `src/layers.rs` | 86 | 叠在白板上的 kb-ui 层：一帧只有一个 kb-ui `Ui`，`run` 是画这一帧的唯一入口（动效开关、建 Ui、画、收尾）； |
 | `src/link_shots.rs` | 34 | 标题自动链接的离屏截图（`kb-app --link-shots <目录>`）：聊天里 AI 和用户的话提到了库里卡片的标题（有的是别名）， |
-| `src/main.rs` | 125 | Knowledge Engine 程序入口。 |
-| `src/measure.rs` | 12 | kb-ui 量字宽的接口接到 kb-render 的 Measurer 上：量的和画的是同一套排版。 |
+| `src/main.rs` | 129 | Knowledge Engine 程序入口。 |
+| `src/measure.rs` | 18 | kb-ui 量字宽的接口接到 kb-render 的 Measurer 上：量的和画的是同一套排版。 |
 | `src/media_probe.rs` | 127 | 录音的波形和时长（design/canvas-objects.md「性能」）：后台线程探测（background.rs `Latest`），界面每帧只查表。 |
 | `src/nav.rs` | 105 | 白板上的镜头和跳转：搜索跳到一张卡、Esc、飞进 / 飞出框（camera.rs 管路径和换坐标系）、聚焦开关、 |
 | `src/note_edit.rs` | 46 | 线上的批注输入框：egui 输入框盖在线的中点上（衬底由白板铺），跟着平移缩放走，照卡片编辑（edit.rs）的做法。 |
@@ -95,14 +95,14 @@ Knowledge Engine 程序入口。
 | `src/proposal_shots.rs` | 48 | 提议虚线框的离屏截图（`kb-app --proposal-shots <目录>`）：演示库里没有整理提议，这里在内存里挑画面中间看得见的几张卡当两条提议 |
 | `src/restore.rs` | 33 | 数据库重建之后的白板：笔记回来了，位置没有。 |
 | `src/search.rs` | 46 | 搜索框的状态（roadmap P6 包 ④）：打的字、发出去的那次、回来的结果。 |
-| `src/settings.rs` | 30 | kb-app 的设置：命令线程（ops.rs 的 Worker，经 `Ai`）读一次、持有一份，改了再读一次； |
+| `src/settings.rs` | 58 | kb-app 的设置：命令线程（ops.rs 的 Worker，经 `Ai`）读一次、持有一份，改了再读一次； |
 | `src/shot_seed.rs` | 20 | 截图往知识库里造素材的命令：以用户身份走命令层（和用户、AI 用的是同一条路）。只给 `--shots chat` 用； |
 | `src/shots.rs` | 151 | 离屏截图的唯一入口：`kb-app --shots <组> <目录>`，不开窗口，各组各场景画成 PNG（检查外观用，不进正式流程）。 |
 | `src/sketch.rs` | 123 | 白板上的手绘手势（design/ink.md）：画笔、贴纸、橡皮擦、套索。拖动过程只在这里（ui::Sketch），每帧不写库； |
 | `src/spotlight.rs` | 159 | 聚焦（roadmap P6 包 ⑤）：选中一张卡按聚焦，相关的卡（一层或两层，可按关系类型筛选）临时排到它周围， |
 | `src/stage.rs` | 88 | 白板这一块的每帧步骤：白板、相机、视口、后台重建的裁剪缓存和正在画的那份；窗口、整窗截图、各组截图、bench 共用这一份。 |
 | `src/surface.rs` | 105 | 窗口的画布：一个 wgpu 设备、一个 surface。vello 画到中间纹理，再拷到 surface 上屏 |
-| `src/themes.rs` | 42 | 主题文件在哪、怎么重新加载。层：内置默认 → 磁盘上的 default.toml（开发时改它也立即生效）→ 用户 theme.toml。 |
+| `src/themes.rs` | 87 | 主题文件在哪、怎么重新加载。层：内置默认 → 磁盘上的 default.toml（开发时改它也立即生效）→ 字体设置生成的覆盖 → 用户 theme.toml。 |
 | `src/tree_shots.rs` | 99 | 树状图的离屏截图（`kb-app --fake --tree-shots <目录>`，design/space.md 规则 5）： |
 | `src/tree_view.rs` | 89 | 树状图（design/space.md 规则 5，roadmap P10 包 ⑤）：把当前空间的两层（空间里的子项，加框里的子项）临时排成从左往右的树， |
 | `src/ui_input.rs` | 57 | winit 的窗口事件 → kb-ui 的一帧输入。按下 / 松开 / 滚轮 / 按键在两帧之间累积，画一帧时取走。 |
@@ -303,13 +303,13 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 |---|---|---|
 | `src/device.rs` | 26 | wgpu 实例和无窗口设备。只开 Vulkan 和 DX12（plan.md 第 1 节、实验 8.1）： |
 | `src/encode.rs` | 161 | 图元 → vello 场景，一种图元一段。 |
-| `src/fonts.rs` | 24 | 程序自带的字体：编进程序，注册到 parley 的字体库里，主题里按名字（"PB Hand"）就能用。 |
+| `src/fonts.rs` | 26 | 程序自带的字体：编进程序，注册到 parley 的字体库里，主题里按名字（"PB Hand"）就能用。 |
 | `src/images.rs` | 204 | 位图（`Prim::Image`）：后台线程解码、按显示尺寸缩小、有上限的缓存。 |
 | `src/lib.rs` | 13 | DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系、主题。 |
 | `src/readback.rs` | 72 | 离屏截图：建一张可读回的纹理，画完后拷回内存存成 PNG。 |
 | `src/renderer.rs` | 66 | 一个 vello 渲染器：把一帧的 DrawList 画到一张存储纹理上（Rgba8Unorm）。 |
-| `src/text.rs` | 129 | 文字：parley 排版，排好的字形交给 vello。排版结果按（文字、字体、字号……）缓存， |
-| `src/tiles.rs` | 135 | 平铺图案：铅笔颗粒、桌面底纹（方格、点阵）、纸卡的扫描纸纹。算法和实验室一样（lab/archive/old-canvas/pencil.js、lab/archive/old-canvas/paper.js）， |
+| `src/text.rs` | 126 | 文字：parley 排版，排好的字形交给 vello。排版结果按（文字、字体、字号……）缓存， |
+| `src/tiles.rs` | 135 | 平铺图案：铅笔颗粒、桌面底纹（方格、点阵）、纸卡的扫描纸纹。算法和实验室一样（lab/pencil.js、lab/paper.js）， |
 
 ## kb-retrieval
 
@@ -372,12 +372,12 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/lift.rs` | 148 | 换代表（design/recursive-expand.md 第 4 节）：一条关系画在两头各自"往上找到的第一个这一帧摊开可见的东西"之间。 |
 | `src/lod.rs` | 33 | 语义缩放的级别规则（design/visual.md 5.3）：纯函数，（缩放、阈值、上一级）→ 这一级。 |
 | `src/looks.rs` | 66 | 目标样式的缓存：一万个实例只有几十种（类型、覆盖、树配色、状态、界面状态）组合，合并只做几十次 |
-| `src/measure.rs` | 117 | 折行：按字号估宽度、折行、超出最大行数时末尾加省略号。规则同实验室 lab/archive/old-canvas/text.js |
+| `src/measure.rs` | 117 | 折行：按字号估宽度、折行、超出最大行数时末尾加省略号。规则同实验室 lab/text.js |
 | `src/miniature.rs` | 105 | 调色盘的小样，都按真实画法缩进给定的块里（kb-app paint_bar.rs 画一次缓存起来，kb-ui chip.rs 摆），所以小样和白板上是同一个样子： |
 | `src/node.rs` | 157 | 一个节点：当前样式（已经过渡好的）+ 皮肤 + 内容 → 图元。点、标签、卡片都走这同一段代码， |
 | `src/noise.rs` | 42 | 一维平滑噪声：整数格点上取随机值，中间用平滑曲线连接。同一个种子永远给出同一条曲线， |
-| `src/painter.rs` | 151 | 画笔：皮肤、装饰、内容槽通过它画东西，它把结果记成图元。和实验室 lab/archive/old-canvas/painter.js 一一对应： |
-| `src/paper.rs` | 26 | 纸面：底色 + 底纹（[global] texture），同实验室 lab/archive/old-canvas/paper.js。 |
+| `src/painter.rs` | 151 | 画笔：皮肤、装饰、内容槽通过它画东西，它把结果记成图元。和实验室 lab/painter.js 一一对应： |
+| `src/paper.rs` | 26 | 纸面：底色 + 底纹（[global] texture），同实验室 lab/paper.js。 |
 | `src/path.rs` | 252 | 标准几何：轮廓 = 一串首尾相接的直线段和圆弧。填充和铅笔描边都从同一份轮廓来， |
 | `src/pencil.rs` | 260 | 铅笔笔触：把一条标准轮廓画成 1–3 遍细线。每遍有固定的小错位和更淡的颜色， |
 | `src/proposal.rs` | 31 | 待确认的新主题在白板上的样子：成员外面一圈淡虚线（主题 [frame.proposal]）。 |
@@ -386,7 +386,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/skins/backs.rs` | 27 | 叠放卡组（皮肤 stack）：后面压着两张同样的纸，每张都是整张纸（sheet::paint：厚度、影子、纸外缘，不铺纸纹，纸色 fill2）， |
 | `src/skins/band.rs` | 41 | 色带页眉：顶部一条 band 高的实心带（fill2，跟着上边圆角），标题反白写在带里（字色取卡片底色）——编辑排版里的栏目条。 |
 | `src/skins/gutter.rs` | 49 | 代码卡：左边一条 band 宽的行号栏（fill2 桌面色：纸上挖了个洞看见桌面），分隔线 + 行号，行距和正文一样。 |
-| `src/skins/mod.rs` | 75 | 皮肤的装饰图元（design/visual.md 5.2a）：一种装饰一个文件（实验室 lab/archive/old-canvas/skins/ 不再对齐，见 slots.rs）。 |
+| `src/skins/mod.rs` | 75 | 皮肤的装饰图元（design/visual.md 5.2a）：一种装饰一个文件（实验室 lab/skins/ 不再对齐，见 slots.rs）。 |
 | `src/skins/numeral.rs` | 29 | 待办卡右上角的大数字（visual-language.md「纸卡片」）：做完的数用宋体 600、字号 band、红（accent）——这张卡唯一的红； |
 | `src/skins/qmark.rs` | 41 | 问题卡的问号（visual-language.md「纸卡片」）：一笔粗墨问号占右边一栏，是这张卡的画——画的线（[pencil.brush]，有笔压）， |
 | `src/skins/quote_mark.rs` | 62 | 引文（visual-language.md「纸卡片」摘录）：左上角一个大引号（字号 = band，正文的字体和字重，accent 色——一张卡上唯一的红）， |
@@ -473,7 +473,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/field.rs` | 70 | 样式字段的两个通用操作，所有样式结构都靠它们，字段只在 style.rs 里列一次： |
 | `src/ink.rs` | 141 | [stroke]、[brush.<名>]、[deco.<名>]：手绘的样子和手感（design/ink.md）。笔迹粗细是世界单位，跟着白板缩放（矢量）； |
 | `src/lib.rs` | 22 | 主题：读主题文件，分层合并，算出最终样式（design/visual.md 5.1、5.2）。 |
-| `src/load.rs` | 116 | 加载：内置默认主题在最下面，用户文件一层层盖上去，合并成一棵 TOML 树后再换 token、转类型。 |
+| `src/load.rs` | 127 | 加载：内置默认主题在最下面，用户文件一层层盖上去，合并成一棵 TOML 树后再换 token、转类型。 |
 | `src/patch_text.rs` | 108 | 调色盘对样式覆盖文本的改法（区域、实例的 `style`，主题 NodePatch 的 TOML）：只动自己的键，别的键原样留下。 |
 | `src/style.rs` | 318 | 节点样式的字段表。加一个外观字段只改这里（design/visual.md 5.6）： |
 | `src/theme.rs` | 736 | 主题的结构和"算出最终样式"（design/visual.md）。 |

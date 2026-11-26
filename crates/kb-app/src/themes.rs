@@ -1,8 +1,12 @@
-//! 主题文件在哪、怎么重新加载。层：内置默认 → 磁盘上的 default.toml（开发时改它也立即生效）→ 用户 theme.toml。
+//! 主题文件在哪、怎么重新加载。层：内置默认 → 磁盘上的 default.toml（开发时改它也立即生效）→ 字体设置生成的覆盖 → 用户 theme.toml。
+//! 字体设置那一层是"由设置生成的主题覆盖"的唯一一处，程序不写主题文件；设置变了（设置页改 `fonts` 后调 `reload`）就重新合并、版本加一。
 
 use std::path::PathBuf;
 
 use kb_theme::Theme;
+use toml::{Table, Value};
+
+use crate::settings::FontSettings;
 
 /// 磁盘上的 assets/：先找 exe 旁边的（便携版），没有再找编译时的仓库里的（开发时）。
 /// 默认值本来就编进了三个程序（include_str!），所以只有"磁盘上改了立即生效"这一层要找它；找不到就不加这一层。
@@ -14,18 +18,41 @@ fn assets_dir() -> PathBuf {
 pub struct Files {
     /// [磁盘上的 default.toml, 用户 theme.toml]
     pub layers: Vec<PathBuf>,
+    pub fonts: FontSettings,
 }
 
 impl Files {
-    pub fn new(user: Option<PathBuf>) -> Self {
+    pub fn new(user: Option<PathBuf>, fonts: FontSettings) -> Self {
         let exe_dir: PathBuf = std::env::current_exe().ok().and_then(|p| p.parent().map(Into::into)).unwrap_or_default();
         let default = assets_dir().join("theme/default.toml");
-        Self { layers: vec![default, user.unwrap_or_else(|| exe_dir.join("theme.toml"))] }
+        Self { layers: vec![default, user.unwrap_or_else(|| exe_dir.join("theme.toml"))], fonts }
     }
 
     pub fn load(&self) -> Result<Theme, String> {
-        let paths: Vec<_> = self.layers.iter().map(PathBuf::as_path).collect();
-        kb_theme::load(&paths)
+        let [default, user] = &self.layers[..] else { unreachable!("两层：default.toml、用户 theme.toml") };
+        kb_theme::load_with(&[default], &self.overlay(default)?, &[user])
+    }
+
+    /// 字体设置生成的覆盖层（TOML 文本）。默认设置生成空层，所以默认外观和没有这一层时完全一样。
+    /// 选的字体放最前、主题原来的列表留在后面补缺字；字号倍数乘在字号阶 `t_*` 上（原值取磁盘 default.toml 合出来的）。
+    fn overlay(&self, default: &PathBuf) -> Result<String, String> {
+        let f = &self.fonts;
+        if f.size == 1.0 && f.title.is_empty() && f.body.is_empty() {
+            return Ok(String::new());
+        }
+        let base = kb_theme::load(&[default.as_path()])?.tokens;
+        let mut tokens = Table::new();
+        for (token, name) in [("font_title", &f.title), ("font_serif", &f.body)].into_iter().filter(|(_, n)| !n.is_empty()) {
+            let list = base.get(token).and_then(Value::as_str).ok_or(format!("主题没有字体 token {token}"))?;
+            tokens.insert(token.into(), Value::String(format!("'{name}', {list}")));
+        }
+        if f.size != 1.0 {
+            for (k, v) in base.iter().filter(|(k, _)| k.starts_with("t_")) {
+                let n = v.as_float().or(v.as_integer().map(|i| i as f64)).ok_or(format!("字号 token {k} 不是数"))?;
+                tokens.insert(k.clone(), Value::Float(n * f.size));
+            }
+        }
+        Ok(Table::from_iter([("tokens".to_string(), Value::Table(tokens))]).to_string())
     }
 
     /// 重新加载：成功就换上（版本号加一），失败继续用旧的，错误写到日志（plan.md 5.5）。
@@ -38,5 +65,23 @@ impl Files {
             }
             Err(e) => eprintln!("主题有错，继续用旧的: {e}"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fonts(title: &str, size: f64) -> FontSettings {
+        FontSettings { title: title.into(), body: String::new(), files: vec![], size }
+    }
+
+    #[test]
+    fn font_settings_layer_overrides_tokens_and_default_adds_nothing() {
+        let base = Files::new(None, fonts("", 1.0)).load().unwrap();
+        let set = Files::new(None, fonts("Foo", 2.0)).load().unwrap();
+        assert!(set.tokens["font_title"].as_str().unwrap().starts_with("'Foo', 'PB Hand'"));
+        assert_eq!(set.tokens["t_body"].as_float().unwrap(), 2.0 * base.tokens["t_body"].as_float().unwrap());
+        assert_eq!(base.tokens["font_title"], kb_theme::load(&[]).unwrap().tokens["font_title"]);
     }
 }

@@ -16,10 +16,21 @@ const DRAW: &str = include_str!("../../../assets/commands/defaults.toml");
 /// 内置主题 + 按顺序盖上的文件（不存在的跳过）：磁盘上的 default.toml、用户 theme.toml。
 /// 退役的风格在 assets/theme/retired/styles/，不加载。
 pub fn load(files: &[&Path]) -> Result<Theme, String> {
+    load_with(files, "", &[])
+}
+
+/// 同上，但在 before 和 after 两批文件之间插一层 TOML 文本（由设置生成的覆盖，kb-app themes.rs），用户文件放 after 仍能盖过它。
+pub fn load_with(before: &[&Path], overlay: &str, after: &[&Path]) -> Result<Theme, String> {
     let mut texts = vec![EMBEDDED.to_string()];
-    for f in files.iter().filter(|f| f.exists()) {
-        texts.push(std::fs::read_to_string(f).map_err(|e| format!("{}: {e}", f.display()))?);
-    }
+    let read = |files: &[&Path], texts: &mut Vec<String>| -> Result<(), String> {
+        for f in files.iter().filter(|f| f.exists()) {
+            texts.push(std::fs::read_to_string(f).map_err(|e| format!("{}: {e}", f.display()))?);
+        }
+        Ok(())
+    };
+    read(before, &mut texts)?;
+    texts.push(overlay.to_string());
+    read(after, &mut texts)?;
     from_layers(&texts.iter().map(String::as_str).collect::<Vec<_>>())
 }
 

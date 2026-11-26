@@ -123,7 +123,7 @@ impl ApplicationHandler<Changed> for App {
         }
         let attrs = Window::default_attributes().with_title("Knowledge Engine").with_inner_size(LogicalSize::new(1280.0, 800.0));
         let window = Arc::new(el.create_window(attrs).expect("建窗口"));
-        let surface = Surface::new(window.clone(), self.folder.clone());
+        let surface = Surface::new(window.clone(), self.folder.clone(), &self.folder.as_deref().map(|f| self.files.fonts.read_files(f)).unwrap_or_default());
         let [w, h] = surface.size();
         let view = stage::start_view(&self.theme, &self.snap, window.scale_factor(), [w as f64, h as f64]);
         let proxy = self.proxy.clone();

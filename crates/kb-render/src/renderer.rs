@@ -18,10 +18,10 @@ pub struct Renderer {
 }
 
 impl Renderer {
-    pub fn new(device: &wgpu::Device) -> Self {
+    pub fn new(device: &wgpu::Device, extra_fonts: &[Vec<u8>]) -> Self {
         let opts = RendererOptions { antialiasing_support: AaSupport::area_only(), ..Default::default() };
         let vello = vello::Renderer::new(device, opts).expect("vello 初始化失败");
-        Self { vello, scene: Scene::new(), text: TextCache::default(), tiles: Tiles::default(), images: None }
+        Self { vello, scene: Scene::new(), text: TextCache::new(extra_fonts), tiles: Tiles::default(), images: None }
     }
 
     /// 接上知识库：Prim::Image 的 src 相对 root 读。wake 在后台解好一张图时调用（后台线程上），叫窗口重画。

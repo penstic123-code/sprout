@@ -95,7 +95,11 @@ fn main() {
     let arg = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1).cloned());
     let folder = folder_arg(&args);
 
-    let files = themes::Files::new(arg("--theme").map(Into::into));
+    let fonts = settings::FontSettings::load(folder.as_deref()).unwrap_or_else(|e| {
+        eprintln!("字体设置有错，用默认: {e}");
+        settings::FontSettings::load(None).expect("默认字体设置")
+    });
+    let files = themes::Files::new(arg("--theme").map(Into::into), fonts);
     // 假数据和知识库都通过 Feed 给画面：画面只管"拿最新快照、有更新就重画"。
     let (feed, vault, notice) = if args.iter().any(|a| a == "--fake") {
         let count = arg("--nodes").and_then(|n| n.parse().ok()).unwrap_or(fake::COUNT);

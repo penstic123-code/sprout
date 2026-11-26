@@ -1,0 +1,6 @@
+# 字体设置的默认值；知识库的 settings.toml 的 [fonts] 逐项覆盖（design/restyle-build.md 第 5 节）。
+[fonts]
+title = ""    # 标题字体的族名；空 = 用主题的 font_title
+body  = ""    # 正文字体的族名；空 = 用主题的 font_serif
+files = []    # 自己加的字体文件，相对 <知识库>/.kb/fonts/
+size  = 1.0   # 字号倍数，乘在主题的字号阶 t_* 上（小 / 中 / 大 = 0.9 / 1.0 / 1.15，设置页给三档）
