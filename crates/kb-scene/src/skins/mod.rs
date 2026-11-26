@@ -1,4 +1,4 @@
-//! 皮肤的装饰图元（design/visual.md 5.2a）：一种装饰一个文件（实验室 lab/skins/ 不再对齐，见 slots.rs）。
+//! 皮肤的装饰图元（design/visual.md 5.2a）：一种装饰一个文件（实验室 lab/archive/old-canvas/skins/ 不再对齐，见 slots.rs）。
 //! 皮肤本身（尺寸、颜色、内容槽顺序、三级缩放）全是主题数据；只有出现一种新装饰时才在这里加文件，
 //! 并在 kb_theme::Decor 里加一项。装饰的尺寸都从样式字段 band 来，band 为 0 时装饰不出现。
 //!

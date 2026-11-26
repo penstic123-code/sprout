@@ -61,7 +61,7 @@ pub fn style(c: &Env) {
     let theme = kb_theme::load(&[]).expect("内置主题有错");
     let v = s.view(SIZES[0], 0.8);
     s.shoot("default-board", &theme, &[(v, plain(None), 0.0)]);
-    // 矩阵永远是卡片级（同实验室样式墙），镜头框住整张矩阵，留 60 像素边（同 lab/camera.js 的 fit）。
+    // 矩阵永远是卡片级（同实验室样式墙），镜头框住整张矩阵，留 60 像素边（同 lab/archive/old-canvas/camera.js 的 fit）。
     let mut card = theme.clone();
     card.lod.label_to_card = 0.0;
     card.lod.hysteresis = 0.0;

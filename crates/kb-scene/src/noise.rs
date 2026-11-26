@@ -1,6 +1,6 @@
 //! 一维平滑噪声：整数格点上取随机值，中间用平滑曲线连接。同一个种子永远给出同一条曲线，
 //! 所以拿元素 id 当种子，拖动、缩放时笔触不闪。
-//! 笔触用的哈希和实验室 lab/pencil.js 的 hash32 逐位相同（32 位、回绕运算），两边像素一致。
+//! 笔触用的哈希和实验室 lab/archive/old-canvas/pencil.js 的 hash32 逐位相同（32 位、回绕运算），两边像素一致。
 
 /// 把 64 位整数打散（splitmix64）。界面控件 id 用它；笔触用下面的 hash32。
 pub fn hash(mut x: u64) -> u64 {
@@ -10,7 +10,7 @@ pub fn hash(mut x: u64) -> u64 {
     x ^ (x >> 31)
 }
 
-/// 32 位整数哈希，同 lab/pencil.js 的 hash。
+/// 32 位整数哈希，同 lab/archive/old-canvas/pencil.js 的 hash。
 pub fn hash32(mut x: u32) -> u32 {
     x ^= x >> 16;
     x = x.wrapping_mul(0x7feb_352d);
