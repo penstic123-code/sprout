@@ -3,14 +3,17 @@
 //! 做法是正交连线避障（Wybrow、Marriott、Stuckey，"Orthogonal Connector Routing"，Graph Drawing 2009；libavoid）的简化版：
 //! 1. 稀疏网格：障碍（同空间别的纸和两头自己，各向外让出 clear）的四条边、两头出线点所在的横竖线交出网格；
 //! 2. A*：代价 = 长度 + 每拐一次 turn（libavoid 的拐弯罚分），不许掉头，从面向另一头那条边的中点出发；
-//! 3. 并排（libavoid 的 nudging 简化）：每段先挪到它所在空隙的正中，同一空隙里重叠的几段再按 lane 并排排开。
+//! 3. 并排（libavoid 的 nudging 简化）：每段先挪到它所在空隙的正中，同一空隙里重叠的几段再按 lane 并排排开，
+//!    先后看这段两头各从哪一侧拐进来（`order`）。
 //!
-//! 没做 libavoid 的：按交叉最少排并排的先后（这里按线的先后，稳定就够）、一端多个候选出线点。
+//! 没做 libavoid 的：按交叉最少全局排并排的先后（这里只看每段两头，稳定就够）、一端多个候选出线点。
+//! shortcut: 快照一变所有空间全部重算（A* 暂存共用一份，不再每条线分配）；只重算矩形变了的空间要先有"哪些空间变了"，
+//! 后台重建慢到看得出时再做。
 
 use std::{cmp::Reverse, collections::BinaryHeap};
 
 use crate::{
-    draw::{Point, Rect},
+    draw::{Point, Rect, centre, union},
     route,
 };
 
@@ -18,30 +21,45 @@ use crate::{
 /// `near(r)` 给落在矩形 r 里的同空间别的纸（不含 a、b）。主题 `[edge]` 的 clear、turn、crowd（见 default.toml）。
 /// 两张纸挨得比两份 clear 还近、范围里的纸多过 crowd 张（网格太大，后台算不起）、或被围死找不到路时，
 /// 直接走 `route::elbow`（压在纸下，同没有障碍时一样）。
-pub fn route(a: Rect, b: Rect, clear: f32, turn: f32, crowd: f32, near: impl Fn(Rect) -> Vec<Rect>) -> Option<Vec<Point>> {
+/// `scratch` 是 A* 的暂存，一次重建里所有线共用。
+pub fn route(a: Rect, b: Rect, e: &Avoid, scratch: &mut Scratch, near: impl Fn(Rect) -> Vec<Rect>) -> Option<Vec<Point>> {
     let k = route::facing(a, b)? as usize;
     let mut na = [0.0; 2];
     na[k] = (centre(b)[k] - centre(a)[k]).signum();
     let nb = [-na[0], -na[1]];
     let (pa, pb) = (port(a, na), port(b, nb));
-    let direct = || route::elbow(a, b, clear, 0.0);
-    if (pb[k] - pa[k]) * na[k] <= 2.0 * clear {
+    let direct = || route::elbow(a, b, e.clear, 0.0);
+    if (pb[k] - pa[k]) * na[k] <= 2.0 * e.clear {
         return direct();
     }
-    let (s, t) = ([pa[0] + na[0] * clear, pa[1] + na[1] * clear], [pb[0] + nb[0] * clear, pb[1] + nb[1] * clear]);
+    around((a, pa, na), (b, pb, nb), e, scratch, near).or_else(direct)
+}
+
+/// 绕开别的纸的那几项主题数（`[edge]` 的 clear、turn、crowd）。
+pub struct Avoid {
+    pub clear: f32,
+    pub turn: f32,
+    pub crowd: f32,
+}
+
+/// 从 a 的出线点 pa（往外法向 na）到 b 的出线点 pb（往外法向 nb）绕开障碍的折线；太挤（范围里的纸多过 crowd 张）或被围死是 None。
+fn around((a, pa, na): (Rect, Point, Point), (b, pb, nb): (Rect, Point, Point), e: &Avoid, scratch: &mut Scratch, near: impl Fn(Rect) -> Vec<Rect>) -> Option<Vec<Point>> {
+    let (s, t) = (step(pa, na, e.clear), step(pb, nb, e.clear));
     // 查两次：先找夹在两头之间的纸，再把范围扩到这些纸外面一圈（路可能从它们外侧绕），范围里的纸都算障碍。
-    let ends = hull(a, b);
-    let reach = grow(near(grow(ends, clear)).into_iter().fold(ends, hull), 2.0 * clear);
-    let mut walls: Vec<Rect> = near(reach).into_iter().map(|r| grow(r, clear)).collect();
-    if walls.len() as f32 > crowd {
-        return direct();
+    let ends = union(a, b);
+    let reach = grow(near(grow(ends, e.clear)).into_iter().fold(ends, union), 2.0 * e.clear);
+    let mut walls: Vec<Rect> = near(reach).into_iter().map(|r| grow(r, e.clear)).collect();
+    if walls.len() as f32 > e.crowd {
+        return None;
     }
-    walls.extend([grow(a, clear), grow(b, clear)]);
+    walls.extend([grow(a, e.clear), grow(b, e.clear)]);
     let grid = Grid::new(reach, &walls, [s, t]);
-    match grid.search(s, t, dir(na), dir([-nb[0], -nb[1]]), turn) {
-        Some(mid) => Some(route::simplify(std::iter::once(pa).chain(mid).chain([pb]))),
-        None => direct(),
-    }
+    let mid = grid.search(s, t, dir(na), dir([-nb[0], -nb[1]]), e.turn, scratch)?;
+    Some(route::simplify(std::iter::once(pa).chain(mid).chain([pb])))
+}
+
+fn step(p: Point, n: Point, d: f32) -> Point {
+    [p[0] + n[0] * d, p[1] + n[1] * d]
 }
 
 /// 一个空间的线都算完后一起排：先横段（挪 y）再竖段（挪 x）。`ends` 是每条线两头的矩形，接在卡边上的头尾两段只在那条边的范围里挪；
@@ -50,17 +68,26 @@ pub fn nudge(routes: &mut [Vec<Point>], ends: &[(Rect, Rect)], lane: f32, near: 
     for k in [0, 1] {
         let o = 1 - k;
         // 先各段挪到空隙正中，再拉直：隔一段的两段平行（中间夹一小段拐弯），一段挪到另一段的位置还在自己的空隙里，就挪过去，中间那一小段没了。
+        // 一次拉直成功就跳过下一对：它的前一段刚挪过，再拿它去对齐后一段会把这次对好的又打歪。
         let mut segs = segments(routes, ends, k, lane, &near, true);
-        for i in 1..segs.len() {
+        let mut i = 1;
+        while i < segs.len() {
             let (x, y) = (&segs[i - 1], &segs[i]);
-            if x.r == y.r && x.j + 2 == y.j {
-                let inside = |s: &Seg, v: f32| s.room[0] <= v && v <= s.room[1];
-                if inside(x, y.at) {
-                    segs[i - 1].at = y.at;
-                } else if inside(y, x.at) {
-                    segs[i].at = x.at;
-                }
+            let inside = |s: &Seg, v: f32| s.room[0] <= v && v <= s.room[1];
+            let to = if x.r != y.r || x.j + 2 != y.j {
+                None
+            } else if inside(x, y.at) {
+                Some((i - 1, y.at))
+            } else if inside(y, x.at) {
+                Some((i, x.at))
+            } else {
+                None
+            };
+            if let Some((m, at)) = to {
+                segs[m].at = at;
+                i += 1;
             }
+            i += 1;
         }
         place(routes, &segs, o);
         // 拉直后合成一段的重新取，再并排。
@@ -68,15 +95,22 @@ pub fn nudge(routes: &mut [Vec<Point>], ends: &[(Rect, Rect)], lane: f32, near: 
         segs.sort_by(|x, y| x.at.total_cmp(&y.at));
         let mut i = 0;
         while i < segs.len() {
-            // 一组：位置差不到一条 lane、范围又重叠的几段。
-            let (mut e, mut span) = (i + 1, segs[i].span);
-            while e < segs.len() && segs[e].at - segs[i].at < lane && segs[e].span[0] < span[1] && segs[e].span[1] > span[0] {
+            // 一组：位置差不到一条 lane、范围重叠、能挪的空隙也有公共部分的几段。空隙不相交的（比如各夹在两张不重叠的卡边上的端段）
+            // 排不进同一个空隙，不并成一组，否则公共空隙是反的，整组会被压到一处、甚至挪出卡边。
+            let (mut e, mut span, mut room) = (i + 1, segs[i].span, segs[i].room);
+            while e < segs.len()
+                && segs[e].at - segs[i].at < lane
+                && segs[e].span[0] < span[1]
+                && segs[e].span[1] > span[0]
+                && segs[e].room[0] <= room[1]
+                && segs[e].room[1] >= room[0]
+            {
                 span = [span[0].min(segs[e].span[0]), span[1].max(segs[e].span[1])];
+                room = [room[0].max(segs[e].room[0]), room[1].min(segs[e].room[1])];
                 e += 1;
             }
             let group = &mut segs[i..e];
             group.sort_by(|x, y| x.key[0].total_cmp(&y.key[0]).then(x.key[1].total_cmp(&y.key[1])).then((x.r, x.j).cmp(&(y.r, y.j))));
-            let room = group.iter().fold([f32::NEG_INFINITY, f32::INFINITY], |a, s| [a[0].max(s.room[0]), a[1].min(s.room[1])]);
             let n = group.len() as f32;
             let step = lane.min((room[1] - room[0]).max(0.0) / (n + 1.0));
             // 以各段的平均为中排开，整组还得在共同的空隙里。
@@ -139,19 +173,22 @@ struct Seg {
     key: [f32; 2],
 }
 
-/// 并排时第 r 条线第 j 段（沿轴 k）排在哪：看它从哪段拐过来（头一段看后一段，倒着看）。
-/// 先按那一段在哪一侧：从上面拐进来的排上面（各自分开的线不交叉）；同一侧拐进来的几条，拐弯外侧的排外侧
-/// （两条线一起右拐向下：上面那条的竖段在右边），拐角也不交叉。只有一段的线不分先后。
+/// 并排时第 r 条线第 j 段（沿轴 k）排在哪：两头各看从哪一侧拐进来，两头的分数相加（接在卡上的线头那一端没有拐弯，不算）。
+/// 先按侧：两头都从上面拐进来的排最上，一头从上面、一头是线头的其次，一上一下的居中（各自分开的线不交叉）；
+/// 同一侧拐进来的几条，拐弯外侧的排外侧（两条线一起右拐向下：上面那条的竖段在右边），拐角也不交叉。
+/// 两头的要求相反（一上一下、互相套着）时怎么排都要交叉一次，按和排，稳定就够。
 fn order(pts: &[Point], j: usize, k: usize) -> [f32; 2] {
     let o = 1 - k;
     let sign = |v: f32| if v > 0.0 { 1.0 } else if v < 0.0 { -1.0 } else { 0.0 };
-    let (a, b, c) = match (j.checked_sub(1), pts.get(j + 2)) {
-        (Some(i), _) => (pts[i], pts[j], pts[j + 1]),
-        (None, Some(&d)) => (d, pts[j + 1], pts[j]),
-        (None, None) => return [0.0; 2],
+    // 一端：拐过来的那一点 a、拐点 b、这段的另一头 c。
+    let end = |a: Option<&Point>, b: Point, c: Point| {
+        a.map_or([0.0; 2], |a| {
+            let side = sign(a[o] - b[o]);
+            [side, side * sign(c[k] - b[k]) * b[k]]
+        })
     };
-    let side = sign(a[o] - b[o]);
-    [side, side * sign(c[k] - b[k]) * b[k]]
+    let (x, y) = (end(j.checked_sub(1).map(|i| &pts[i]), pts[j], pts[j + 1]), end(pts.get(j + 2), pts[j + 1], pts[j]));
+    [x[0] + y[0], x[1] + y[1]]
 }
 
 /// 沿轴 k 走、垂直坐标 at、从 lo 到 hi 的一段两侧最近的纸之间的空隙；哪侧在 reach 以内没有纸就是无穷。
@@ -242,34 +279,33 @@ impl Grid {
 
     /// s 出发时朝 d0、到 t 时朝 d1（再往前就是终点那条边）的最便宜的路，返回经过的网格点（含 s、t）。
     /// 状态是（网格点，来的方向）；到 t 之后再进一个虚的终点，方向不对加一次拐弯，这样到达方向也算进最优。
-    fn search(&self, s: Point, t: Point, d0: usize, d1: usize, turn: f32) -> Option<Vec<Point>> {
+    fn search(&self, s: Point, t: Point, d0: usize, d1: usize, turn: f32, scratch: &mut Scratch) -> Option<Vec<Point>> {
         let nx = self.xs.len();
         let at = |p: Point| self.ys.partition_point(|&y| y < p[1]) * nx + self.xs.partition_point(|&x| x < p[0]);
         let (start, goal) = (at(s), at(t));
         let end = nx * self.ys.len() * 4;
-        let mut cost = vec![f32::INFINITY; end + 1];
-        let mut prev = vec![usize::MAX; end + 1];
-        let mut done = vec![false; end + 1];
+        scratch.reset(end + 1);
+        let Scratch { cost, prev, seen, shut, epoch, heap } = scratch;
+        let epoch = *epoch;
         // 曼哈顿距离：不会高估，A* 第一次取出的就是最优。非负 f32 的位模式和大小同序，直接当堆的键。
         let h = |v: usize| {
             let p = self.point(v);
             (p[0] - t[0]).abs() + (p[1] - t[1]).abs()
         };
-        let mut heap = BinaryHeap::new();
-        cost[start * 4 + d0] = 0.0;
-        heap.push(Reverse((h(start).to_bits(), start * 4 + d0)));
+        let first = start * 4 + d0;
+        (cost[first], prev[first], seen[first]) = (0.0, usize::MAX, epoch);
+        heap.push(Reverse((h(start).to_bits(), first)));
         while let Some(Reverse((_, st))) = heap.pop() {
             if st == end {
                 break;
             }
-            if std::mem::replace(&mut done[st], true) {
+            if std::mem::replace(&mut shut[st], epoch) == epoch {
                 continue;
             }
             let (v, d, g) = (st / 4, st % 4, cost[st]);
             let mut relax = |to: usize, c: f32, f: f32| {
-                if c < cost[to] {
-                    cost[to] = c;
-                    prev[to] = st;
+                if seen[to] != epoch || c < cost[to] {
+                    (cost[to], prev[to], seen[to]) = (c, st, epoch);
                     heap.push(Reverse((f.to_bits(), to)));
                 }
             };
@@ -284,7 +320,7 @@ impl Grid {
                 relax(u * 4 + nd, c, c + h(u));
             }
         }
-        if prev[end] == usize::MAX {
+        if seen[end] != epoch {
             return None;
         }
         let mut path = Vec::new();
@@ -295,6 +331,38 @@ impl Grid {
         }
         path.reverse();
         Some(path)
+    }
+}
+
+/// A* 的暂存：一次后台重建里所有线共用，不每条线分配几 MB。
+/// 不每次清零：按轮次记哪些格子这一轮碰过（seen）、取出过（shut），别的轮次留下的值当作没有。
+#[derive(Default)]
+pub struct Scratch {
+    cost: Vec<f32>,
+    prev: Vec<usize>,
+    seen: Vec<u32>,
+    shut: Vec<u32>,
+    epoch: u32,
+    heap: BinaryHeap<Reverse<(u32, usize)>>,
+}
+
+impl Scratch {
+    /// 开新的一轮，状态数 n。
+    fn reset(&mut self, n: usize) {
+        if self.epoch == u32::MAX {
+            // 轮次号用完一圈：清零重来，旧值不会被认成这一轮的。
+            self.epoch = 0;
+            self.seen.fill(0);
+            self.shut.fill(0);
+        }
+        self.epoch += 1;
+        if self.cost.len() < n {
+            self.cost.resize(n, 0.0);
+            self.prev.resize(n, 0);
+            self.seen.resize(n, 0);
+            self.shut.resize(n, 0);
+        }
+        self.heap.clear();
     }
 }
 
@@ -314,16 +382,8 @@ fn port(r: Rect, n: Point) -> Point {
     [c[0] + n[0] * (r[2] - r[0]) / 2.0, c[1] + n[1] * (r[3] - r[1]) / 2.0]
 }
 
-fn centre(r: Rect) -> Point {
-    [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]
-}
-
 fn grow(r: Rect, d: f32) -> Rect {
     [r[0] - d, r[1] - d, r[2] + d, r[3] + d]
-}
-
-fn hull(a: Rect, b: Rect) -> Rect {
-    [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]
 }
 
 #[cfg(test)]
@@ -334,7 +394,8 @@ mod tests {
     #[test]
     fn goes_around() {
         let (a, b, wall) = ([0., 0., 100., 60.], [400., 0., 500., 60.], [200., -40., 300., 100.]);
-        let pts = route(a, b, 10.0, 40.0, 100.0, |r| if r[0] < wall[2] && r[2] > wall[0] && r[1] < wall[3] && r[3] > wall[1] { vec![wall] } else { vec![] }).unwrap();
+        let e = Avoid { clear: 10.0, turn: 40.0, crowd: 100.0 };
+        let pts = route(a, b, &e, &mut Scratch::default(), |r| if r[0] < wall[2] && r[2] > wall[0] && r[1] < wall[3] && r[3] > wall[1] { vec![wall] } else { vec![] }).unwrap();
         assert_eq!((pts[0], pts[pts.len() - 1]), ([100.0, 30.0], [400.0, 30.0]));
         for w in pts.windows(2) {
             assert!(w[0][0] == w[1][0] || w[0][1] == w[1][1]);

@@ -2,7 +2,7 @@
 //! 区别全在样式数值里（尺寸、圆角、band 从 0 长出来……），所以级别之间的过渡就是原地的数值变化（design/visual.md）。
 //! 主体永远是标准圆角矩形（圆角超过短边一半就是胶囊或圆），装饰在上面加东西。和实验室 lab/node.js 一一对应。
 
-use kb_theme::{Align as SkinAlign, Doodles, NodeStyle, Part, Pencil, Skin, TextStyle};
+use kb_theme::{Align as SkinAlign, Doodles, NodeStyle, Part, Pencil, Skin, TextStyle, WaveRule};
 
 use crate::{
     content::Content,
@@ -30,6 +30,8 @@ pub struct NodeView<'a> {
     pub font_mono: &'a str,
     pub pencil: &'a Pencil,
     pub doodles: &'a Doodles,
+    /// 主题 [wave]（录音卡的波形）。
+    pub wave: &'a WaveRule,
     pub seed: u64,
     /// 正在编辑：文字交给输入框画，这里不画。
     pub editing: bool,
@@ -121,7 +123,7 @@ impl NodeView<'_> {
             doodles: self.doodles,
             dry: false,
         };
-        let info = Info { content: self.content, doodles: self.doodles, kind: self.kind_name, sound: self.sound };
+        let info = Info { content: self.content, doodles: self.doodles, kind: self.kind_name, sound: self.sound, wave: self.wave };
         // 背卡垫在纸下面；纸（影、底、纸纹、纸边）和远看的纸、纸叠同一处画（sheet.rs）；栏目条、行号槽压在纸上。
         decors.iter().for_each(|d| d.under(&mut p, &b, s));
         sheet::paint(&mut p, b.rect, s, s.fill, true);

@@ -251,13 +251,16 @@ impl SpaceView {
         for ((s, a, b), rels) in merged {
             self.spaces[s].links.push(Link { a, b, rels, route: Arc::from([]) });
         }
+        let e = &theme.edge;
+        let avoid = channel::Avoid { clear: e.clear, turn: e.turn, crowd: e.crowd };
+        let mut scratch = channel::Scratch::default();
         for s in 0..self.spaces.len() {
-            self.route(snap, theme, s);
+            self.route(snap, &avoid, e.lane, &mut scratch, s);
         }
     }
 
     /// 空间 s 里的线（先真实的线、再合并线，这个先后也是并排的先后）各自绕开别的纸，再一起并排（channel.rs）。
-    fn route(&mut self, snap: &Snapshot, theme: &Theme, s: usize) {
+    fn route(&mut self, snap: &Snapshot, avoid: &channel::Avoid, lane: f32, scratch: &mut channel::Scratch, s: usize) {
         let sp = &self.spaces[s];
         let pairs: Vec<(usize, usize)> = sp.lines.iter().map(|l| (l.a, l.b)).chain(sp.links.iter().map(|l| (l.a, l.b))).collect();
         if pairs.is_empty() {
@@ -268,13 +271,12 @@ impl SpaceView {
             let lo = [r[0] as f64, r[1] as f64];
             self.within(s, lo, [r[2] as f64, r[3] as f64]).filter(|k| !skip.contains(k)).map(at).collect()
         };
-        let e = &theme.edge;
-        let routes: Vec<Option<Vec<Point>>> = pairs.iter().map(|&(a, b)| channel::route(at(a), at(b), e.clear, e.turn, e.crowd, |r| near(r, [a, b]))).collect();
+        let routes: Vec<Option<Vec<Point>>> = pairs.iter().map(|&(a, b)| channel::route(at(a), at(b), avoid, scratch, |r| near(r, [a, b]))).collect();
         // 两头叠着的没有走法，不参加并排。
         let kept: Vec<usize> = (0..pairs.len()).filter(|&i| routes[i].is_some()).collect();
         let mut drawn: Vec<Vec<Point>> = routes.into_iter().flatten().collect();
         let ends: Vec<(Rect, Rect)> = kept.iter().map(|&i| (at(pairs[i].0), at(pairs[i].1))).collect();
-        channel::nudge(&mut drawn, &ends, e.lane, |r| near(r, [usize::MAX; 2]));
+        channel::nudge(&mut drawn, &ends, lane, |r| near(r, [usize::MAX; 2]));
         let mut out: Vec<Arc<[Point]>> = vec![Arc::from([]); pairs.len()];
         for (i, r) in kept.into_iter().zip(drawn) {
             out[i] = Arc::from(r);

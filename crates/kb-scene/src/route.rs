@@ -105,14 +105,23 @@ fn dock(path: &[Point], r: Rect, stub: f32) -> Vec<Point> {
     out
 }
 
-/// 手动弯法：中间那段（段数是单数，正中那段）横着挪到过 p，相邻两段跟着伸缩；把手是 p 落在这段上的那一点。
-/// 只有一段（两头正对）时先在正中凸出一段（两头各让出四分之一），再挪它。
+/// 手动弯法：中间那段横着挪到过 p，相邻两段跟着伸缩；把手是 p 落在这段上的那一点。
+/// 挪的只能是内段：头尾两段接在卡边上，挪了线头就离开了卡。三段以上时 (n-1)/2 那段总是内段；
+/// 没有内段时先劈出一段：只有一段（两头正对）在正中凸出一段（两头各让出四分之一），两段（L 形，接上两头后三段 Z 也会缩成这样）
+/// 把头一段从正中劈开，后半截成为可挪的内段。
 fn shift(mut path: Vec<Point>, p: Point) -> (Vec<Point>, Point) {
-    if path.len() == 2 {
-        let (a, b) = (path[0], path[1]);
-        let at = |t: f32| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-        let (q, r) = (at(0.25), at(0.75));
-        path = vec![a, q, q, r, r, b];
+    let at = |a: Point, b: Point, t: f32| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    match path.len() {
+        2 => {
+            let (a, b) = (path[0], path[1]);
+            let (q, r) = (at(a, b, 0.25), at(a, b, 0.75));
+            path = vec![a, q, q, r, r, b];
+        }
+        3 => {
+            let m = at(path[0], path[1], 0.5);
+            path.splice(1..1, [m, m]);
+        }
+        _ => {}
     }
     let j = (path.len() - 1) / 2;
     let k = if path[j][1] == path[j + 1][1] { 0 } else { 1 };
@@ -138,4 +147,18 @@ pub(crate) fn simplify(pts: impl IntoIterator<Item = Point>) -> Vec<Point> {
         out.push(p);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 两段的 L 形弯过以后两头还在原处（只挪内段），仍然横竖。
+    #[test]
+    fn bend_keeps_ends() {
+        let (path, _) = shift(vec![[0.0, 0.0], [100.0, 0.0], [100.0, 80.0]], [50.0, 30.0]);
+        assert_eq!((path[0], path[path.len() - 1]), ([0.0, 0.0], [100.0, 80.0]));
+        assert_eq!((path[1][1], path[path.len() - 2][0]), (0.0, 100.0));
+        assert!(path.windows(2).all(|w| w[0][0] == w[1][0] || w[0][1] == w[1][1]));
+    }
 }

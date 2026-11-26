@@ -188,6 +188,7 @@ impl Component for RelationBoardCard {
                 content: &content,
                 kind_name: "",
                 sound: Default::default(),
+                wave: &theme.wave,
                 font: &g.font,
                 font_mono: &g.font_mono,
                 pencil: &theme.pencil,

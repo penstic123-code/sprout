@@ -63,13 +63,17 @@ pub struct Theme {
 }
 
 /// [wave]：录音卡的波形。
-#[derive(Clone, Copy, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WaveRule {
     /// 一段录音压成几个峰值（探测时算一次，存进缓存；波形就画这么多个点）。
     pub points: f32,
     /// 播放时沿波形走的朱红小点的半径（单位，跟着缩放）。
     pub dot: f32,
+    /// 画波形那支笔的宽（单位，跟着缩放；同 [pencil] doodle_width 是笔性）。
+    pub pen: f32,
+    /// 元信息一行探测到时长时的写法：{kind} 是功能名，{time} 是时长（03:12，满一小时 1:03:12）。没探测到只写功能名。
+    pub meta: String,
 }
 
 /// [paint]：选中卡片时的调色盘（kb-app paint_bar.rs）。纸色按 papers 的顺序取色板的 bg，前面是纸白 blank（清掉颜色）；

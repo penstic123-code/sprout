@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use kb_domain::Id;
 use rstar::{AABB, RTree, RTreeObject};
 
-use crate::draw::{Point, Rect};
+use crate::draw::{Point, Rect, union};
 
 struct Entry {
     id: Id,
@@ -55,8 +55,4 @@ impl Index {
     pub fn bounds(&self, ids: &HashSet<Id>) -> Option<Rect> {
         ids.iter().filter_map(|id| self.by_id.get(id).copied()).reduce(union)
     }
-}
-
-fn union(a: Rect, b: Rect) -> Rect {
-    [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]
 }
