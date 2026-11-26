@@ -476,7 +476,7 @@
 - **主人 2026-11-25：整体布局之后可能大改**。派包把"里子"（数据、命令、排版引擎、命中、状态）和"外壳"（摆在屏幕哪儿）分开：里子做好，外壳每页一个小函数、数在主题里、不抠细节。画面为主的包（E6 搜索浮层、E7 设置页、闪卡页、主页看板）等主人定布局，先做跟布局无关的。
 - **E2 留下的**：建议关系的确认 / 拒绝没做；元信息"改于"等 `updated`（decisions.md 2026-11-25）；面包屑区域名和框名相同时重复；长笔记每帧重排，卡了再缓存。
 - **R6 留下的**：三处 `Measure` 没拿用户字体，随 E7。
-- **然后按波次**：P11 E3 所见即所得已合（8bb6e9a：kb-text、行内样式、写回只换改过的块、`[[` 补全；限制：粗斜体写回成粗体、HTML 注释块会被转义、列表记号统一成 "- "、打字到屏底不自动滚、Shift+点不扩选）→ E4、E5；E6 全局搜索、E7 设置页（E1 已留 `Opens::Search` / `Opens::Settings` 待换成页面）。再 RD2（已合）、RD3（已合）、upd 卡的 `updated` 键（已合，959738e；页头"改于"归 S1）→ IN2 取文字已合（f011550：kb-reader `extract/`、Windows OCR、`extract` 表、`Vault::on_import` 排队、打开时补取；OCR 实测见 review/2026-11-26-in2-ocr.md；欠：每次打开都给附件算哈希，多了再缓存；阅读和取字共用一个 `Reader` 已由 onereader 修好）→ IN3、IN4（已合）/ RD4–6；导出（待设计，见待办）；VW1–8；P12 闪卡（揭示 = 撕开盖着的纸）；B / S / M 同步备份。
+- **然后按波次**：P11 E3 所见即所得已合（8bb6e9a：kb-text、行内样式、写回只换改过的块、`[[` 补全；限制：粗斜体写回成粗体、HTML 注释块会被转义、列表记号统一成 "- "、打字到屏底不自动滚、Shift+点不扩选）→ E4、E5；E6 全局搜索、E7 设置页（E1 已留 `Opens::Search` / `Opens::Settings` 待换成页面）。再 RD2（已合）、RD3（已合）、upd 卡的 `updated` 键（已合，959738e；页头"改于"归 S1）→ IN2 取文字已合（f011550：kb-reader `extract/`、Windows OCR、`extract` 表、`Vault::on_import` 排队、打开时补取；OCR 实测见 review/2026-11-26-in2-ocr.md；欠：每次打开都给附件算哈希，多了再缓存；阅读和取字共用一个 `Reader` 已由 onereader 修好）→ IN3、IN4（已合）/ RD4–6；导出（已做，见待办）；VW1–8；P12 闪卡（揭示 = 撕开盖着的纸）；B / S / M 同步备份。
 - **流程**：每包一个 worktree（`C:\rust\wt\<名>`，`Z:\rust\target\<名>`），固定规矩见 anti-mess-workflow；每包简报附上 [package-rules.md](package-rules.md)（先核现状、文件范围、不做什么、交回清单）。多个包同时从零编译会把 CPU 打满，perf-gate 要等负载 < 25%。
 ustwt<名>`，`Z:
 ust	arget<名>`），固定规矩见 anti-mess-workflow；每包简报附上 [package-rules.md](package-rules.md)（每包：先核现状、文件范围、不做什么、交回清单）。多个包同时从零编译会把 CPU 打满，perf-gate 要等负载 < 25%。
@@ -696,7 +696,7 @@ ust	arget<名>`），固定规矩见 anti-mess-workflow；每包简报附上 [pa
 ## 待办和欠账
 
 - **直角线、目录卡三档、封面照片（主人 2026-11-25 定，见 decisions.md）**：包 elbow（线）、stack2（目录卡微缩档 + 封面照片）在做。
-- **导出（待设计，2026-11-25 主人问）**：导出干净的 Markdown 文件夹（附件跟着走、双链不断）+ 每块白板存成 JSON Canvas（jsoncanvas.org，Obsidian 能开：卡位置、框、连线）。设计并进 inbox.md 第 5 节旁，和 IN 包同一波做。
+- **导出已做**（10a8f06）：[design/export.md](design/export.md)；kb-import `export` 模块（run / spawn / Cancel / Event / Report 同导入），`kb <库> export <目录> [--notes] [--boards]`；设置页 S3 接 `export::spawn` 待做。欠：Obsidian 认不认 `../files/` 相对链接和 group 标签位置没实开验证。
 - **移植 macOS / Linux（待设计）**：wgpu 加 Metal 后端、各系统默认字体、opener / 剪贴板 / 打包逐个验；先做到 Mac 上能编译，真机验证等有 Mac。手机端另议，全部做完后主人定。
 审查（[review/2026-11-24-p1p2.md](review/2026-11-24-p1p2.md)）里暂缓的项：
 

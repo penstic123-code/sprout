@@ -42,6 +42,7 @@
 | 附件文件 `files/` | kb-store `files.rs` 的 `Store::import_file`（唯一往 `files/` 放文件的代码；先写 `.import-<pid>-<n>.tmp`，再硬链接占正式名字，已存在就失败，正式名字下永远没有半截文件；同名且内容相同就复用那份，同名不同内容加后缀） | 图片解码、文档线程、导入 | `attach`（命令层）、kb-import、`excerpt` 的截图都调它；撤销不删文件 | 命令执行前先复制，再提交改动 | `<vault>/files/` |
 | 文件变卡、文件插进笔记 | kb-command `attach`（唯一的命令；`into` 插进已有笔记，不给 `pos` 就进收集盒） | — | 画布拖入、编辑页 / 记录页插图、导入单张图片和音视频都走它 | 一次写入 | — |
 | 导入（批量）、投递口 | kb-import 两条线程：导入（`spawn`，kb-import）和投递口（`watch`，kb-import-drop；监听 `inbox/` 和 `[import] drop_dirs`） | 收集盒页读进度（`Event::Progress`） | 建卡拼成 `batch` 经 `Submit` 交给调用方（kb-app 命令线程 / kb-cli 直接调命令层），自己不调 `exec`；`Report::ops` 交回记成一次撤销；投递口每个文件的操作 id = `drop-<fnv64(文件名+内容)>`，经 `Ctx::op` 去重 | 后台，按批 | 卡进 `notes/`，附件进 `files/` |
+| 导出 | kb-import `export` 模块（kb-export 线程）一处写目标文件夹 | 设置页读进度（`Event::Progress`）、`Report::dir` 给"打开文件夹" | 只读快照和 `files/`，不写知识库、不调 `exec`；目标须不存在或为空、且不在库里 | 用户点导出 | 库外的目标文件夹 |
 | PDFium、PDF / EPUB 渲染、取字、OCR | kb-reader 文档线程，唯一持有 PDFium（不能并发），一个优先队列：看得见的页 > 预取 > 文字层 > 导入取字和 OCR | 渲染器经像素来源取页图；导入线程收取字结果 | 各拿一个 kb_reader::Client，经 open / want 交活（want 整份换掉自己没做完的），不另开 PDFium | 按需；导入的活随时让路 | 内存（页图走位图缓存） |
 | 派生表：附件文字 | 算：kb-reader 文档线程；写：kb-store 写入线程（经存储接口；`attach_index.rs` 由 `Core::put_extract` 和 `index::put` 调用） | 检索、`read`、阅读页文字层（扫描版）；`Store::attachments` / `attachment_hit` / `take_attachment_dirty`（kb-retrieval 后台线程、`read`、`search`） | 只有取字结果写入；派生表版本升级时不清（重算贵） | 取完一份写一次 | SQLite `extract` |
 | 派生表：摘录位置 | kb-store 写入线程（`index.rs`，从摘录卡的 `source` 字段解析） | 阅读页画书上标记 | 不能直接改；摘录卡变了由写入流程重建 | 写入第 5 步 | SQLite `excerpt_index`（可重建） |
