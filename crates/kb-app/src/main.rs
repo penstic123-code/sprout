@@ -50,6 +50,7 @@ mod drop_in;
 mod organize_timer;
 mod os_motion;
 mod brush_shots;
+mod ink_bar_shots;
 mod link_shots;
 mod paper_shots;
 mod search;

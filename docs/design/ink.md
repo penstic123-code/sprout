@@ -20,11 +20,11 @@
 
 ## 画笔是主题数据（`[brush.<名>]`）
 
-加一种画笔 = 主题里加一段，不改代码。字段：`color`、`width`（世界单位）、`alpha`、`pressure`（压感对粗细 0–1）、`passes`（叠几遍）、`spread`（后几遍错开多少屏幕像素）、`fade`（每遍透明度倍数）、`jitter`（沿法线抖动，屏幕像素）、`width_var`（粗细起伏）、`grain`（颗粒 0–1）、`dash`（[实, 空]，世界单位）、`cap`（`round` / `flat`）、`under`（压在别的笔迹下面，荧光笔、水彩）、`icon`（工具条上的图标，单位方块里的折线）。
+加一种画笔 = 主题里加一段，不改代码。字段：`color`、`width`（世界单位）、`alpha`、`pressure`（压感对粗细 0–1）、`passes`（叠几遍）、`spread`（后几遍错开多少屏幕像素）、`fade`（每遍透明度倍数）、`jitter`（沿法线抖动，屏幕像素）、`width_var`（粗细起伏）、`grain`（颗粒 0–1）、`dash`（[实, 空]，世界单位）、`cap`（`round` / `flat`）、`under`（压在别的笔迹下面，荧光笔、水彩）。没有图标字段：工具条上每种画笔画的是它自己的配方画出的一小段样条（`pencil.rs` 的 `sample`：一条固定的平缓 S 形，走和手画同一个 `brush`），加画笔不用画图标。
 
 一份配方变成图元只在 kb-scene `pencil.rs`（`brush`）：每遍一条带子，干净时是实心多边形，有颗粒时铺 `Grain`。卡片边框用的铅笔笔触（`[pencil]`）不变。
 
-默认一套：`pen` 细笔、`pencil` 铅笔、`marker` 马克笔、`highlighter` 荧光笔、`watercolor` 水彩、`crayon` 蜡笔、`dashed` 虚线。颜色都写 token（`$ink`、`$mark`、`$wash`）或色板，换调色板跟着变。按[视觉语言](visual-language.md)：线都是墨色，钢笔、铅笔、马克笔、虚线干净（铅笔和 `[pencil]` 一样一遍、轻抖动），只有蜡笔、水彩带一点纹理；颜色只在荧光笔和水彩的平涂里。画笔、色板的名单不在主题里：写在 `assets/commands/defaults.toml` 的 `[draw] brushes / colors`（AI 的 draw 命令枚举和工具条共用，唯一来源），主题加载时核对每个名字都有 `[brush.名]` / `[palette.名]`；工具条的顺序就是名单顺序，颜色前面加 `ink`（画笔自己的颜色）。贴纸顺序是 `[stroke] decos`。
+默认一套：`pen` 细笔、`pencil` 铅笔、`marker` 马克笔、`highlighter` 荧光笔、`watercolor` 水彩、`crayon` 蜡笔、`dashed` 虚线。颜色都写 token（`$ink`、`$mark`、`$wash`）或色板，换调色板跟着变。按[视觉语言](visual-language.md)：线都是墨色，钢笔、铅笔、马克笔、虚线干净（铅笔和 `[pencil]` 一样一遍、轻抖动），只有蜡笔、水彩带一点纹理；颜色只在荧光笔和水彩的平涂里。画笔、色板的名单不在主题里：写在 `assets/commands/defaults.toml` 的 `[draw] brushes / colors`（AI 的 draw 命令枚举和工具条共用，唯一来源），主题加载时核对每个名字都有 `[brush.名]` / `[palette.名]`；工具条的顺序就是名单顺序，颜色前面加 `ink`（画笔自己的颜色），后面是六类色板的名字（`fog`、`sage`、`clay`、`lilac`、`oat`、`rose`，取各自的 `line` 墨色）：名单写的是色板名不是色值，所以和色板是同一份、不会各走各的。贴纸顺序是 `[stroke] decos`。
 
 ## 好画（kb-scene `ink/snap.rs`）
 
@@ -51,7 +51,7 @@
 
 ## 工具条
 
-`[ui.ink_bar]`：新建卡片｜选择、画笔、贴纸、橡皮擦、套索。画笔、贴纸按钮的图标是当前选中的那一种；已选中时再点一次，上方弹出一小块：一排画笔（或贴纸）图标、一排色点。没有文字。贴纸工具：在白板上拖一下，从按下处到松手处就是贴纸的横轴；只点一下用 `[stroke] deco_size`。
+`[ui.ink_bar]`：新建卡片｜选择、画笔、贴纸、橡皮擦、套索。画笔按钮画的是当前画笔的样条，贴纸按钮是当前贴纸的折线；已选中时再点一次，上方弹出一张浮起的小纸（`[ui.ink_pop]`）：一排画笔样条（或贴纸）、一排色点。当前画笔下一条短墨线（`[ui.ink_pick_selected] mark`），当前色点外一圈墨线（`[ui.ink_dot_selected]`）。没有文字。贴纸工具：在白板上拖一下，从按下处到松手处就是贴纸的横轴；只点一下用 `[stroke] deco_size`。
 
 ## 其余
 

@@ -91,9 +91,6 @@ pub struct Brush {
     /// 压在别的笔迹下面（荧光笔、水彩）。
     #[serde(default)]
     pub under: bool,
-    /// 工具条图标：单位方块里的折线。
-    #[serde(default)]
-    pub icon: Vec<Vec<[f32; 2]>>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]

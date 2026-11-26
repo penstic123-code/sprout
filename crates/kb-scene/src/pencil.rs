@@ -2,7 +2,7 @@
 //! 沿法线有细小抖动，线宽平滑变化，尖角处出头，颗粒乘在透明度上。和实验室 lab/pencil.js 同一个算法、同一个哈希。
 //! 偏移、抖动、出头都是屏幕像素；种子取元素 id，所以缩放、拖动时不闪。
 //! 圆角矩形的边框（卡片和界面控件共用）入口是 `Pen::border`，任意轮廓是 `Pen::line`：笔触参数全关时就是标准描边。
-//! 手绘笔迹按画笔配方画，入口是 `brush`（design/ink.md）。
+//! 手绘笔迹按画笔配方画，入口是 `brush`（design/ink.md）；工具条里每种画笔的样条走 `sample`。
 
 use kb_theme::Pencil;
 
@@ -230,4 +230,22 @@ pub fn brush(out: &mut Vec<Prim>, line: &[[f64; 3]], b: &kb_theme::Brush, color:
             });
         }
     }
+}
+
+/// 样条取样的点数：一条完整的 S 形，够平滑、够便宜。
+const SAMPLE_POINTS: usize = 32;
+/// 样条的线最粗占盒子高度的几分之几：荧光笔、水彩这种宽笔缩到这个粗细，免得糊满格子。
+const SAMPLE_MAX_FILL: f32 = 0.5;
+
+/// 工具条里一种画笔的样子：用它自己的配方在 r 里画一条固定的、平缓的 S 形线（压力满），走的是和手画同一个 `brush`。
+/// 线宽按 1 世界单位 = 1 逻辑像素（dpr 倍），宽笔按 `SAMPLE_MAX_FILL` 缩细；S 形的振幅是盒子高度减去线宽，所以整条线都在盒子里。
+pub fn sample(out: &mut Vec<Prim>, r: Rect, b: &kb_theme::Brush, color: Color, dpr: f32, seed: u64) {
+    let (cy, h) = ((r[1] + r[3]) / 2.0, r[3] - r[1]);
+    let scale = dpr.min(h * SAMPLE_MAX_FILL / b.width.max(1e-6));
+    let amp = (h - b.width * scale) / 2.0;
+    let line: Vec<[f64; 3]> = (0..=SAMPLE_POINTS)
+        .map(|k| k as f32 / SAMPLE_POINTS as f32)
+        .map(|t| [(r[0] + (r[2] - r[0]) * t) as f64, (cy - amp * (t * std::f32::consts::TAU).sin()) as f64, 1.0])
+        .collect();
+    brush(out, &line, b, color, scale, dpr, seed);
 }
