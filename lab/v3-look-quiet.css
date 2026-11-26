@@ -1,0 +1,129 @@
+/* 风格试样：安静（&look=quiet），只在 body.vj.look-quiet 下生效；卡的位置、大小、内容一张不动。
+   对照 Spatial（Tobias Renström）学来的五件事，都只改系统管的东西：
+   1. 界面本身无色：区域托盘回到桌面的明度，只带一丝色相；颜色留给内容（照片、便签）和区域名前的小页签。
+   2. 影收短收紧：静置的卡贴着托盘（接触影 + 很短的环境影 + 一圈发丝边），只有选中、拖起、面板才真的浮起来。
+   3. 重量靠反差锚点，不靠影：墨更黑、次字更浅；底部工具条做成墨色实心条（全屏唯一的深色块）。
+   4. 字收紧：字距接近 0，标题和角注拉开差距。
+   5. 平时不出控件和装饰：卡底的小图标指着或选中才出；标题荧光笔不再是默认；选中只留四角手柄；导航条不垫白底。
+   另一档 &look=quiet.sans：界面字（导航、对话栏、路径、浮条）换无衬线，楷体只留给内容。 */
+
+body.vj.look-quiet[data-v=d] {
+  --e1-lite: 0 1px 1px rgba(40, 33, 26, .06), 0 3px 8px -3px rgba(40, 33, 26, .12);
+  --e1: 0 1px 1px rgba(40, 33, 26, .07), 0 6px 16px -8px rgba(40, 33, 26, .18);
+  --e2: 0 2px 4px rgba(40, 33, 26, .08), 0 24px 48px -16px rgba(40, 33, 26, .26);
+  --edge: inset 0 1px 0 #FFF, inset 0 -1px 0 rgba(40, 33, 26, .08), 0 0 0 .5px rgba(40, 33, 26, .09);
+  --sink-sh: inset 0 1px 3px rgba(40, 33, 26, .06), 0 1px 0 rgba(255, 255, 255, .7);
+
+  /* 字（字距、字号、墨的深浅）不改，同 j（主人 2026-11-26：字退回改之前的） */
+}
+/* 托盘：比桌面亮一点的浅槽，彩度只剩一丝（原 .905 / .022） */
+body.vj.look-quiet [style*="--rv"] { --rv-tray: oklch(from var(--rv) .955 .024 h); }   /* 主人：要有色彩。比桌面亮、带区域色：往亮里淡，不往灰里混（j 是 .905 / .022，偏暗所以发闷） */
+
+/* 连线：发丝 */
+body.vj.look-quiet #world .ln { stroke-width: 1.1; stroke: color-mix(in srgb, var(--ink) 26%, var(--page)); }
+
+/* 卡底小图标：指着或选中才出 */
+body.vj.look-quiet #world .dk .row { opacity: 0; transition: opacity var(--d-2); }
+body.vj.look-quiet #world .dk:is(:hover, .ed-sel) .row { opacity: 1; }
+
+/* 选中：只留四角，圆手柄 */
+body.vj.look-quiet .ed-h:is([data-h=n], [data-h=s], [data-h=e], [data-h=w])::after { opacity: 0; }
+body.vj.look-quiet .ed-h::after { border-radius: 50%; box-shadow: 0 0 0 1px var(--ink), 0 1px 2px rgba(40, 33, 26, .18); }
+
+/* 导航：不垫白底，只有当前项是一张纸 */
+body.vj.look-quiet[data-v=d] #side .tabs { background: transparent; box-shadow: none; }
+body.vj.look-quiet[data-v=d] #side .tab.on { background: var(--face); box-shadow: var(--s-ctl); }
+
+/* 工具条：墨色实心条 */
+body.vj.look-quiet[data-v=d] .tools { background: var(--ink); box-shadow: var(--edge-ink), var(--e2); }
+body.vj.look-quiet[data-v=d] .tools .b { color: rgba(255, 255, 255, .7); }
+body.vj.look-quiet[data-v=d] .tools .b.on { background: rgba(255, 255, 255, .14); color: #FFF; }
+
+/* quiet.sans：界面字换无衬线。字的令牌在 body 上已经算好，所以在界面容器上重新声明一遍 */
+body.vj.look-quiet.look-sans :is(#side, #chat, .topbar, .tools, .ed-bar, .ed-menu) {
+  --font: 'Jost', 'Soft Sans', 'Noto SC', 'Noto Sans SC', sans-serif;
+  --t-btn: 400 13px/1 var(--font);
+  --t-ui: 400 13.5px/1.8 var(--font);
+  --t-ui-meta: 400 12px/1.5 var(--font);
+  --t-ui-s: 400 11px/1.5 var(--font);
+  --t-meta: 400 11.5px/1.5 var(--font);
+  --tr-s: .01em; --tr-m: .01em; --tr-l: 0em;
+  font-family: var(--font);
+}
+body.vj.look-quiet.look-sans[data-v=d] :is(#side .tab, #chat .hd .t, .ai-msg, .me-msg, .ref b, .ptitle h2, .crumbs span, .zoom) { font-family: var(--font); }
+
+/* ───────── 材质：东西像物件，不像色块 ───────── */
+/* 角：连续曲率（superellipse），半径放大一档补回视觉大小 */
+body.vj.look-quiet[data-v=d] { --corner-k: 1.7; --r-card: 20px; }
+/* 所有卡同一层：同一种棱和影（--s-card），卡面只换填色，不各自带影、不各自改角（主人 2026-11-26：渐变面 + 便签自己的影让卡不在一个图层） */
+/* 便签：淡一档的纸色（不是荧光色） */
+body.vj.look-quiet[data-v=d] :is(#world, .ed-fx) .dk[data-skin=sticky] .cd { background: oklch(from var(--rv) .94 .06 h); }
+/* 照片：真实照片，边上一圈发丝压住亮部 */
+body.vj.look-quiet :is(.ph2, .cov) img { width: 100%; height: 100%; object-fit: cover; display: block; }
+body.vj.look-quiet #world .dk .ph2 { position: relative; }
+body.vj.look-quiet #world .dk .ph2::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 .5px rgba(40, 33, 26, .14); pointer-events: none; }
+
+/* ───────── 新卡（v3-quiet.js 的 QK.item）：只管里面放什么，卡面仍是皮肤 ───────── */
+body.vj.look-quiet .dk .qk { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; padding: 13px 13px 20px; }
+body.vj.look-quiet .dk .qk .sp { flex: 1; }
+body.vj.look-quiet .dk .qk p { font: 400 15px/1.7 var(--font); letter-spacing: var(--tr-m); color: var(--ink); text-wrap: pretty; }
+body.vj.look-quiet .dk .qk h3 { font: 500 26px/1.3 var(--font); letter-spacing: var(--tr-xl); color: var(--ink); text-wrap: balance; }
+body.vj.look-quiet .dk .qk small { font: var(--t-meta); letter-spacing: var(--tr-s); color: var(--ink-3); margin-top: 10px; display: flex; align-items: center; gap: 6px; }
+body.vj.look-quiet .dk .qk small i { width: 6px; height: 6px; border-radius: 50%; background: var(--ink-3); }
+body.vj.look-quiet .dk .qk blockquote { font: 400 16px/1.7 var(--font); letter-spacing: var(--tr-m); color: var(--ink); padding-left: 14px; box-shadow: inset 2px 0 0 var(--rv); text-wrap: pretty; }
+body.vj.look-quiet .dk .qk ul { list-style: none; margin-top: 10px; display: flex; flex-direction: column; gap: 8px; font: var(--t-body); color: var(--ink-2); }
+body.vj.look-quiet .dk .qk li { display: flex; align-items: center; gap: 10px; }
+body.vj.look-quiet .dk .qk li::before { content: none; }
+body.vj.look-quiet .dk .qk li i { flex: none; width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1.4px var(--ink-3); display: grid; place-items: center; }
+body.vj.look-quiet .dk .qk li.done { color: var(--ink-3); text-decoration: line-through; }
+body.vj.look-quiet .dk .qk li.done i { background: var(--ink); box-shadow: none; }
+body.vj.look-quiet .dk .qk li svg { width: 11px; height: 11px; fill: none; stroke: #FFF; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+/* 便签上的字大一档；一句话的大字卡贴着底 */
+body.vj.look-quiet .dk[data-skin=sticky] .qk p { font-size: 17px; line-height: 1.5; }
+/* 纯图片：满版，没有边、没有说明 */
+body.vj.look-quiet[data-v=d] #world .dk.k-image .cd { padding: 0; }
+body.vj.look-quiet[data-v=d] #world .dk.k-image .ph2 { margin: 0; flex: 1; border-radius: var(--r-card); }
+/* 链接：上面一截缩略图 */
+body.vj.look-quiet[data-v=d] #world .dk.k-link .ph2 { flex: none; height: 46%; }
+body.vj.look-quiet .dk.k-link .qk small { margin-top: 0; margin-bottom: 4px; }
+
+/* 卡片样式一览：演示白板上不放主人的手写字和小景 */
+body.kinds :is(.dfree, #ink, .doodle, .tlabel) { display: none !important; }
+
+/* 审查后的小修（2026-11-26）：区域名的字距也收紧（原来写死 .08em，没跟令牌）；路径三段同一个字号，当前段只加深 */
+
+/* quiet.clean（待主人看，2026-11-26）：主人问暗、脏、闷从哪来 —— 桌面中灰且偏暖、卡是米白（明暗挤在一起），影和墨偏棕，托盘是颜色混进灰里。
+   这一档：中性更亮的桌面、纯白的卡、中性淡影、近黑的墨；托盘是比桌面亮的近白块，不带色。不加纹理。 */
+body.vj.look-quiet.look-clean[data-v=d] {
+  --page-paper: #F1F1F0; --page-cool: #F1F1F0; --page-warm: #F1F1F0; --page: #F1F1F0;
+  --face: #FFFFFF; --inset: #F4F4F3; --panel-j: #FAFAFA; --tray: #E8E8E7;
+  --e1-lite: 0 1px 1px rgba(20, 22, 26, .04), 0 3px 8px -3px rgba(20, 22, 26, .08);
+  --e1: 0 1px 1px rgba(20, 22, 26, .05), 0 6px 16px -8px rgba(20, 22, 26, .12);
+  --e2: 0 2px 4px rgba(20, 22, 26, .06), 0 24px 48px -16px rgba(20, 22, 26, .18);
+  --edge: inset 0 1px 0 #FFF, 0 0 0 .5px rgba(20, 22, 26, .11);
+  --sink-sh: 0 0 0 .5px rgba(20, 22, 26, .05);
+  --hair-c: rgba(20, 22, 26, .09); --track: rgba(20, 22, 26, .07);
+  --ink: #242528; --ink-2: #3C3E42; --ink-3: #808388;   /* 同 j 的深浅，只把暖棕换成中性 */
+  background: var(--page);
+}
+body.vj.look-quiet.look-clean #world .ln { stroke: color-mix(in srgb, var(--ink) 22%, var(--page)); }
+
+/* 文件夹（主人 2026-11-26：顶上的彩色页签像儿童手账）：去掉页签。学 Spatial —— 夹子本身是一张普通的卡，
+   里面的纸从右边探出来：一张白纸、再后面一张区域色的纸（全卡唯一的颜色）。纸是直的，不歪。 */
+body.vj.look-quiet[data-v=d] #world .dk.folder .cd::before { content: none; }
+body.vj.look-quiet[data-v=d] #world .dk.folder .stk { inset: 16px 0; transform: translateX(8px); box-shadow: var(--edge), var(--e1-lite); }
+body.vj.look-quiet[data-v=d] #world .dk.folder .stk.s2 { inset: 32px 0; transform: translateX(15px); background: oklch(from var(--rv) .86 .09 h); }
+
+/* quiet.clean 的卡（学 Spatial 的卡）：不是纯白平片，是一块有厚度的浅色料 ——
+   面比白暗一点、上亮下暗，里圈一道 1.5px 白边（像模压出来的棱），外圈发丝，影宽而淡。
+   所有卡面（白、便签、淡色底、深色）用同一层光和同一种棱、同一个影，所以仍在一个图层。 */
+body.vj.look-quiet.look-clean[data-v=d] {
+  --page-paper: #ECECEB; --page-cool: #ECECEB; --page-warm: #ECECEB; --page: #ECECEB;
+  --face: #F8F8F7;
+  /* 主人 2026-11-26：上亮下暗的面 + 白边让卡像 3D 的鼓包，别的东西又是平的，不在一个图层 —— 卡面改回平涂，只留一圈发丝和一层淡影 */
+  --face: #FFFFFF;
+  --edge: 0 0 0 .5px rgba(20, 22, 26, .12);
+  /* 重量找回来：加深贴地的那一道（接触影），环境影不加宽 */
+  --e1: 0 1px 2px rgba(20, 22, 26, .14), 0 8px 18px -10px rgba(20, 22, 26, .22);
+  --edge: 0 0 0 .5px rgba(20, 22, 26, .16);
+}

@@ -138,7 +138,7 @@ function edInit() {
     el.style.setProperty('--rv', `var(${c})`);
     el.classList.remove('sticky');   // 便利贴只是卡面的一种（data-skin），不再按卡名
     el.dataset.skin = ed.skin || 'plain';
-    el.dataset.deco = ed.deco || 'mark';
+    el.dataset.deco = ed.deco || (document.body.classList.contains('look-quiet') ? 'none' : 'mark');   // 安静风格：荧光笔不是默认
     el.dataset.bd = ed.bd || 'none';
     el.dataset.fs = ed.fs || 'm';
     el.classList.toggle('ed-fc', !!ed.fc);
@@ -177,7 +177,7 @@ function edInit() {
       q[0] = nx; q[1] = ny;
     }
   }
-  const drawLines = () => (world().querySelector('#lines').innerHTML = [...L, ...farLinks()].map((p) => { const e = p[p.length - 1]; return `<path class="ln" d="${orth(p, 14)}"/><circle class="dt" cx="${p[0][0]}" cy="${p[0][1]}" r="3.6"/><circle class="dt" cx="${e[0]}" cy="${e[1]}" r="3.6"/>`; }).join(''));
+  const drawLines = () => (world().querySelector('#lines').innerHTML = [...L, ...farLinks()].map((p) => { const e = p[p.length - 1]; return `<path class="ln" d="${orth(p, QK.LINE_R || 14)}"/><circle class="dt" cx="${p[0][0]}" cy="${p[0][1]}" r="3.6"/><circle class="dt" cx="${e[0]}" cy="${e[1]}" r="3.6"/>`; }).join(''));
   // 两张卡之间的直角折线：左右排就右边中点 → 左边中点，否则底边中点 → 顶边中点（同 farLinks）
   function route(a, b) {
     if (b.x + b.w < a.x || (b.y + b.h < a.y && !(b.x > a.x + a.w))) [a, b] = [b, a];
@@ -332,8 +332,9 @@ function edInit() {
       for (const s of sel) if (s.t === 'f') { const f = { ...s.o, id: s.o.id + '+' + F.length, ed: { ...s.o.ed }, x: s.o.x + ED.DUP, y: s.o.y + ED.DUP }; F.push(f); map.set(s.o.id, f.id); out.push({ t: 'f', o: f }); }
       const cards = new Set([...sel.filter((s) => s.t === 'n').map((s) => s.o), ...sel.filter((s) => s.t === 'f').flatMap((s) => kids(s.o))]);
       for (const n of cards) { const c = { ...n, ed: { ...n.ed }, x: n.x + ED.DUP, y: n.y + ED.DUP, f: map.get(n.f) || n.f }; N.push(c); if (sel.some((s) => s.o === n)) out.push({ t: 'n', o: c }); }
-      sel = out; menu = null; tab = null; return rerender();
+      sel = out; menu = null; tab = null; rerender(); QK.grow?.(out.map(elOf)); return;
     }
+    else if (a === 'del' && QK.gone && v !== 'now') return QK.gone(sel.map(elOf), () => act('del', 'now'));   // 先缩回去再删
     else if (a === 'del') {   // 删框只删框，里面的卡留在原处（原始材料不丢）；删卡连它的线一起删
       for (const o of objs) {
         if (F.includes(o)) { F.splice(F.indexOf(o), 1); kids(o).forEach((n) => delete n.f); continue; }
@@ -382,7 +383,7 @@ function edInit() {
     }
     const hit = pick(e.target);
     if (linking) {   // 连线：点第二张卡连上；点别处取消
-      if (hit && hit.t === 'n' && hit.o !== linking.o) { L.push(route(linking.o, hit.o)); drawLines(); }
+      if (hit && hit.t === 'n' && hit.o !== linking.o) { L.push(route(linking.o, hit.o)); drawLines(); QK.drawLine?.(world().querySelectorAll('#lines .ln')[L.length - 1]); }
       linking = null; main.classList.remove('ed-linking'); return draw();
     }
     menu = null; tab = null;   // 点别处：浮条收回一级

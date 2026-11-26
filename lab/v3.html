@@ -1027,6 +1027,7 @@ body.vj #world .fr .nm{transition:font-size var(--d-2)}
 <link rel="stylesheet" href="v3-look-dark.css">
 <link rel="stylesheet" href="v3-look-desk.css">
 <link rel="stylesheet" href="v3-look-soft.css">
+<link rel="stylesheet" href="v3-look-quiet.css">
 <link rel="stylesheet" href="v3-look-sketch.css"><script src="v3-look-sketch.js" defer></script>
 <link rel="stylesheet" href="v3-bench.css">
 </head>
@@ -1037,6 +1038,7 @@ body.vj #world .fr .nm{transition:font-size var(--d-2)}
 
 <script src="tooth.js"></script>
 <script>window.SCREENS = {};</script>
+<script src="v3-quiet.js"></script>
 <script src="v3-plan.js"></script>
 <script src="v3-cards.js"></script>
 <script src="v3-inbox.js"></script>
@@ -1069,7 +1071,7 @@ if (PG) document.body.classList.add('vg');
 if (PH) document.body.classList.add('vh');
 if (PI) document.body.classList.add('vi');
 if (PJ) document.body.classList.add('vj');
-if (PJ && Q.get('look')) document.body.classList.add('look-' + Q.get('look'));
+if (PJ && Q.get('look')) for (const k of Q.get('look').split('.')) document.body.classList.add('look-' + k);   // quiet.sans = 两个类
 const LOOK = Q.get('look') ? '&look=' + Q.get('look') : '';   // 换屏时带着风格   // 风格试样：&look=paper 纸本编辑 / dark 深色画廊 / desk 材质桌面（v3-look-*.css）
 const $ = (id) => document.getElementById(id);
 
@@ -1243,6 +1245,7 @@ const RICH = {
   '#6F8466': '#2F7440', '#4E4A44': '#352820', '#8E8A84': '#45474B', '#C9C4BC': '#EDE6D6',
 };
 if (PJ) { const base = photo; photo = (k) => base(k).replace(/#[0-9A-F]{6}/g, (h) => RICH[h] || h); }
+if (QK.on) photo = QK.photo;   // 安静风格：真实照片（lab/img）
 
 /* ───── 侧栏 + 聊天：所有屏都在 ───── */
 function sideD() {
@@ -1377,7 +1380,9 @@ function farLinks() {
     return [[x0, a.y + a.h], [x0, my], [x1, my], [x1, b.y]];
   });
 }
-let farAdded = false;   // 交互里会反复进出远看，区域只加一次
+if (QK.kinds) { F.splice(0, F.length, ...QK.DATA.F); N.splice(0, N.length, ...QK.DATA.N); L.splice(0, L.length, ...QK.DATA.L); FAR_LINKS.length = 0; document.body.classList.add('kinds'); }   // 卡片样式一览（&look=quiet&kinds=1）
+window.QK_N = N; window.QK_F = F;
+let farAdded = QK.kinds;   // 交互里会反复进出远看，区域只加一次
 function addFarRegions() {
   if (farAdded) return;
   farAdded = true;
@@ -1404,11 +1409,13 @@ function itemD(n) {
   const wrap = (inner, stack) => `<div class="dk" style="${st}">${stack === 1 ? '<div class="stk s2"></div>' : ''}${stack !== 0 ? '<div class="stk"></div>' : ''}<div class="cd">${inner}</div></div>`;
   // 矮卡（<110）只留纸，不放图标行；有标签的卡把标签放进底行，纸面只留标题和正文
   const foot = n.h < 110 ? '<div style="height:9px"></div>' : n.tags ? `<div class="row"><span style="font-family:var(--f-sans);letter-spacing:.14em">${n.tags.split(' ').join(' · ')}</span><span class="sp"></span>${ic('link')}${ic('more')}</div>` : row('2', '1');
+  if (QK.item && n.k === 'quote') return QK.item({ ...n, k: 'cite', tx: n.q }, wrap);   // 安静风格：引用只有一种样子（竖条 + 出处）
   if (n.k === 'note') return wrap(`<div class="sh">${n.tape ? '<i class="tp"></i>' : ''}<div class="tt">${n.tt}</div><div class="bd">${n.bd}</div></div>${foot}`, n.tape ? undefined : 0);
   if (n.k === 'quote') return wrap(`<div class="sh"><i class="tp"></i><div class="q">政府不是市场的对立面，<br>而是市场的一部分。</div><div class="tg2">兰小欢</div><div class="dd" style="width:50px">${D.book}</div></div>${row()}`);
   if (n.k === 'photo') return wrap(`<i class="tp" style="top:-6px;z-index:2"></i><div class="ph2">${photo(n.ph)}</div><div class="cap"><span>${n.cap}</span><span style="font-family:Jost">${n.d}</span></div><div style="height:9px"></div>`, 0);
   if (n.k === 'prog') return wrap(`<div class="sh" style="padding:14px 18px;display:flex;flex-direction:column;justify-content:center"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="num">3,200<small>/ 6,000</small></span><span class="tg2" style="margin:0">初稿 53%</span></div><div class="bar2"><i></i></div></div><div style="height:9px"></div>`, 0);
   if (n.k === 'dir') return wrap(`<div class="ph2" style="flex:none;height:96px;position:relative">${photo(n.ph)}</div><div style="padding:12px 8px 0;flex:1;display:flex;flex-direction:column"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="tt">${n.name}</span><span class="ct">${n.ct}</span></div><ul>${n.kids.map((k) => `<li>${k}</li>`).join('')}</ul></div>${row(`<span class="more">+${n.more}</span>`)}`, 1);
+  if (QK.item && 'text big image cite link todo'.includes(n.k)) return QK.item(n, wrap);
   if (n.k === 'mini') return wrap(`<div class="sh" style="padding:14px 12px 10px"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="tt">${n.name}</span><span class="more">${n.ct}</span></div>${miniSvg()}</div><div style="height:9px"></div>`, 0);
   return '';
 }
@@ -1529,7 +1536,7 @@ function worldJ(m) {
   addFarRegions();
   delete m.dataset.far;   // 重画后界面字要按新镜头重写一次
   const frames = F.map((f) => `<div class="fr" style="left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px;--rv:var(${VIVID[MUTED[f.c]]});--rc:var(${MUTED[f.c]})"><div class="nm"><i></i><b><span>${f.name.split(' · ')[0]}</span><span class="fc">${f.name.includes(' · ') ? ' · ' + f.name.split(' · ')[1] : ''}</span></b><small>${f.n}</small></div>${coverJ(f)}</div>`).join('');
-  const lines = [...L, ...farLinks()].map((p) => { const e = p[p.length - 1]; return `<path class="ln" d="${orth(p, 14)}"/><circle class="dt" cx="${p[0][0]}" cy="${p[0][1]}" r="3.6"/><circle class="dt" cx="${e[0]}" cy="${e[1]}" r="3.6"/>`; }).join('');
+  const lines = [...L, ...farLinks()].map((p) => { const e = p[p.length - 1]; return `<path class="ln" d="${orth(p, QK.LINE_R || 14)}"/><circle class="dt" cx="${p[0][0]}" cy="${p[0][1]}" r="3.6"/><circle class="dt" cx="${e[0]}" cy="${e[1]}" r="3.6"/>`; }).join('');
   const ink = `<svg id="ink" width="1700" height="1150"><path stroke-width="3.4" d="M456 566 C462 512 330 494 236 497 C120 500 46 516 46 560 C46 608 168 618 262 616 C366 614 462 604 458 570 C456 546 430 530 392 524"/></svg>`;
   m.innerHTML = `<div id="world">
       ${frames}<svg id="lines" width="3000" height="1600">${lines}</svg>${N.map(item).join('')}<div class="dfree" style="left:84px;top:536px">慢一点，想清楚。</div>${ink}${landD()}</div>
@@ -1541,8 +1548,9 @@ function worldJ(m) {
   world.querySelectorAll(':scope > .dk').forEach((el, i) => {
     const n = N[i], c = n.c || F.find((f) => f.id === n.f)?.c || '--lav';
     el.dataset.i = i;
-    const t = n.tt || n.name || (n.k === 'quote' ? n.q.split('，')[0] : n.k === 'prog' ? '3,200' : '');
-    if (t && n.k !== 'photo') {   // 两行内放下：宽 ≈ 字数一半 × 字号，高 ≈ 两行
+    el.classList.add('k-' + n.k);
+    const t = n.tt || n.name || n.tx || (n.k === 'quote' ? n.q.split('，')[0] : n.k === 'prog' ? '3,200' : '');
+    if (t && n.k !== 'photo' && n.k !== 'image') {   // 两行内放下：宽 ≈ 字数一半 × 字号，高 ≈ 两行
       const h = n.k === 'dir' ? n.h * .48 : n.h, tmax = Math.min((n.w * .84) / 3, (h * .8) / 2.5);   // 一行至少 3 个字、两行
       el.querySelector('.cd').insertAdjacentHTML('beforeend', `<div class="lbl"><span>${t}</span></div>`);
       el.style.setProperty('--tmax', `${tmax.toFixed(1)}px`);
@@ -1576,7 +1584,9 @@ function camJ(m, z, ox, oy) {
   world.style.transform = `translate(${ox}px,${oy}px) scale(${z})`;
   world.style.setProperty('--iz', (1 / z).toFixed(3));
   const lod = z >= FAR_BODY_Z ? 'lod1' : z >= FAR_TITLE_Z ? 'lod2' : 'lod3';
+  const was = world.className;
   world.className = far ? `far ${lod}` : '';
+  if (QK.lod && was !== world.className && m.dataset.far !== undefined) QK.lod(world);   // 换细节档时淡一下
   if (m.dataset.far !== String(far)) {
     m.dataset.far = far;
     m.querySelector('.topbar').innerHTML = (far ? '<div class="ptitle"><h2>首页</h2></div>' : `<div class="ptitle"><div class="crumbs"><span>首页</span>${ic('chev')}<span>读书</span>${ic('chev')}</div><h2>置身事内</h2></div>`) + '<div class="sp"></div><div class="zoom"></div>';
