@@ -219,6 +219,8 @@ $rules += @{ Id = 'R26'; Level = '红'; Baseline = $true; Find = {
 # ---- 运行 ----
 if (Test-Path $baselineFile) { $base = [IO.File]::ReadAllLines($baselineFile, $utf8) | Where-Object { $_ } } else { $base = @() }
 $fail = 0; $freeze = @()
+# 规则编号查重（查：两条规则用了同一个 Id；防：并行包各自往这张表加规则时撞号，基线按 Id 认，撞号会冻错条目——2026-11-26 撞过四次）。
+foreach ($d in $rules | Group-Object { $_.Id } | Where-Object { $_.Count -gt 1 }) { Write-Output "X [ID] 规则编号重复：$($d.Name)（新规则取下一个空号）"; $fail = 1 }
 foreach ($r in $rules) {
     $hits = @(& $r.Find)
     $keys = $hits | ForEach-Object { "$($r.Id)`t$($_.Path)`t$($_.Text)" }
