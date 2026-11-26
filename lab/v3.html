@@ -16,6 +16,8 @@
 @font-face{font-family:'QingKe';src:url('fonts/ZCOOLQingKeHuangYou-Regular.ttf')}
 @font-face{font-family:'Caveat Brush';src:url('fonts/CaveatBrush-Regular.ttf')}
 @font-face{font-family:'Gochi';src:url('fonts/GochiHand-Regular.ttf')}
+/* 小赖（lxgw/kose-font v3.126，OFL）子集：g 的中文手写，配 Gochi Hand 的西文和数字 */
+@font-face{font-family:'Xiaolai';src:url('fonts/Xiaolai-subset.ttf')}
 @font-face{font-family:'Jost';font-weight:100 900;src:url('fonts/Jost-VF.ttf')}
 @font-face{font-family:'PB Serif';font-weight:400;src:url('/assets/fonts/pb-serif.otf')}
 @font-face{font-family:'PB Serif';font-weight:600;src:url('/assets/fonts/pb-serif-semibold.otf')}
@@ -617,6 +619,78 @@ body.pf[data-v=d] .tools .dv{height:30px;margin:0 2px;align-self:center}
 body.pf .tlabel{bottom:88px}
 body.pf .tlabel small{font-family:'Gochi','Noto SC',sans-serif;font-size:13px;letter-spacing:.06em}
 body.pf .tlabel b{font-family:'Gochi','Noto SC',sans-serif;font-size:13px;padding:6px 16px;box-shadow:var(--pf-pill)}
+/* ───────── g 少处用材质（第四轮 b）─────────
+   主人：f 卡一多就脏、字丑。原因：f 的卡纸 #F4EEEB 比纯白页面暗，二十张卡读成一片灰米色；
+   每张卡都叠齿纹 + 厚度边 + 两层影 + 后面一张，噪声和影子成倍叠成污渍；浅灰细字压在米色上对比不够。
+   g = f + 下面这些（body 带 pe + pf + vg）：
+   - 页面是一层很淡的暖纸色 #F7F5F1（不加纹理），卡片是纯白 —— 卡成为画面里最亮的东西；
+   - 普通卡只有一层软影，没有厚度边、没有齿纹；
+   - 卡纸材质只留给导航的格子和"当前选中/聚焦"的那一张卡（这里是目录卡，工具条提示正指着它）；
+   - 后面叠卡只留给目录卡（关着的区域）；
+   - 字：标题墨色 500，正文深一档 400，灰字少用。 */
+body.vg[data-v=d]{
+  --desk:#F7F5F1;
+  --ink:#1F1D1A;--ink-2:#4A4640;--ink-3:#8A847B;
+  --g-card:0 5px 16px -7px rgba(52,40,32,.20);   /* 唯一一层影：偏下 5px、模糊 16px、收缩 7px，不留接触线 */
+  font-weight:400;
+}
+body.vg[data-v=d] #side,body.vg[data-v=d] #chat,body.vg[data-v=d] #main{background:var(--desk)}
+body.vg[data-v=d] .dk .cd,body.vg[data-v=d] .dk .stk{background:#fff;box-shadow:var(--g-card);filter:none}
+body.vg[data-v=d] .dk:not(:has(.s2)) .stk{display:none}
+/* 聚焦的一张（目录卡）：f 的整套卡纸 —— 齿纹、厚度边、两层影 */
+body.vg[data-v=d] .dk:has(.s2) .cd{background:var(--pf-bg);box-shadow:var(--pf-md)}
+body.vg[data-v=d] .dk .bd,body.vg[data-v=d] .dk ul{font-weight:400}
+/* 聊天、输入框、缩放读数：白纸 + 同一层软影，不带纹理 */
+body.vg[data-v=d] #chat .digest,body.vg[data-v=d] .me-msg,body.vg[data-v=d] .ref,body.vg[data-v=d] .compose,body.vg[data-v=d] .zoom{background:#fff;box-shadow:var(--g-card)}
+body.vg[data-v=d] .me-msg,body.vg[data-v=d] .ai-msg,body.vg[data-v=d] .ref{font-weight:400}
+body.vg[data-v=d] .fr{border-color:#E3DDD2}
+/* g 第二轮（主人）：
+   1. 字：复刻卡上 "we make the perfect pair" 的手写 —— 西文数字 Gochi Hand，中文小赖；用在卡片标题、正文和导航标签；字号放大，墨色。
+   2. 卡纸不能到处都是：聊天栏不要纸 —— 纯文字落在页面上，自己的话只是一层极淡的底色，没有影子；"7" 卡改成一行字；输入框是一条发丝下划线。
+   3. 导航和工具条太抢眼：图标单色墨线（#4A4640 约 70%），只有当前项显示小的彩色贴纸；格子平的、没有各自的影；
+      条子只有一圈发丝线 + 一层极淡的影；当前项是一层淡底色，不抬起；右上按钮就是墨线图标，不要格子；条高约 44px。
+   4. 卡色可选：--card（JS 按 &paper= 设，默认纯白），--card-tex 是对应的淡齿纹（纯白时为 none）。 */
+body.vg[data-v=d]{--hand:'Gochi','Xiaolai','Noto SC',sans-serif;--g-icon:rgba(74,70,64,.7);--card:#fff;--card-tex:none}
+body.vg[data-v=d] .dk .cd,body.vg[data-v=d] .dk .stk{background:var(--card-tex),var(--card)}
+body.vg[data-v=d] .dk .tt,body.vg[data-v=d] .dk .bd,body.vg[data-v=d] .dk ul,body.vg[data-v=d] .dk .q,body.vg[data-v=d] #side .tab,body.vg[data-v=d] .tlabel{font-family:var(--hand);font-synthesis:none;font-weight:400}
+body.vg[data-v=d] .dk .tt{font-size:15.5px;color:var(--ink);letter-spacing:.02em}
+/* 13px × 白板缩放 1.08（1920 宽）≈ 14px；再大小卡就装不下 */
+body.vg[data-v=d] .dk .bd,body.vg[data-v=d] .dk ul{font-size:13px;color:var(--ink-2);letter-spacing:.02em}
+body.vg[data-v=d] .dk .q{font-size:17px}
+/* 聊天栏：没有纸 */
+body.vg[data-v=d] #chat .digest{background:none;box-shadow:none;border:none;border-radius:0;padding:0;margin-top:18px;align-items:baseline;gap:8px}
+body.vg[data-v=d] #chat .digest .n{font-size:15px;font-weight:500}
+body.vg[data-v=d] #chat .digest .n::after{display:none}
+body.vg[data-v=d] #chat .digest .l{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+body.vg[data-v=d] .me-msg{background:rgba(31,29,26,.045);box-shadow:none}
+body.vg[data-v=d] .ref{background:none;box-shadow:none;border:none;padding:4px 0}
+body.vg[data-v=d] .compose{background:none;box-shadow:none;border:none;border-bottom:1px solid #D9D3C8;border-radius:0;padding:6px 0}
+body.vg[data-v=d] .compose .rb.dark{background:none;box-shadow:none;color:var(--ink)}
+/* 导航：平、小、安静 */
+body.vg[data-v=d] #side .tabs{background:#fff;box-shadow:0 0 0 1px rgba(31,29,26,.07),0 4px 14px -10px rgba(31,29,26,.18);border-radius:13px;padding:4px;gap:2px}
+body.vg[data-v=d] #side .tab,body.vg[data-v=d] #side .tab.on{padding:3px 12px 3px 4px;border-radius:9px;font-size:15px;color:var(--ink-2)}
+body.vg[data-v=d] #side .tab.on{background:rgba(31,29,26,.05);color:var(--ink)}
+body.vg[data-v=d] #side .tab .tile,body.vg[data-v=d] #side .tab.on .tile{background:none;box-shadow:none;width:30px;height:30px;color:var(--g-icon)}
+body.vg[data-v=d] #side .tab svg{width:18px;height:18px}
+body.vg[data-v=d] #side .tab.on svg.pico{width:20px;height:20px}
+body.vg[data-v=d] #side .rb{background:none;box-shadow:none;color:var(--g-icon)}
+body.vg[data-v=d] #side .me{background:none;box-shadow:inset 0 0 0 1px rgba(31,29,26,.14);color:var(--ink-2)}
+body.vg[data-v=d] .crumbs{background:none;box-shadow:none;padding:0}
+body.vg[data-v=d] .zoom{background:none;box-shadow:none}
+body.vg[data-v=d] .tools{box-shadow:0 0 0 1px rgba(31,29,26,.07),0 4px 14px -10px rgba(31,29,26,.18);border-radius:13px;padding:4px;gap:2px}
+body.vg[data-v=d] .tools .b,body.vg[data-v=d] .tools .b.on{width:36px;height:36px;margin:0;border-radius:9px;background:none;box-shadow:none;transform:none;color:var(--g-icon)}
+body.vg[data-v=d] .tools .b.on{background:rgba(31,29,26,.05)}
+body.vg[data-v=d] .tools .b svg{width:19px;height:19px}
+body.vg[data-v=d] .tools .b.on svg.pico{width:22px;height:22px}
+body.vg[data-v=d] .tools .dv{height:20px}
+body.vg .tlabel{bottom:70px}
+body.vg .tlabel small{font-size:14px;color:var(--ink-2)}
+/* 卡色切换（只在样张里）：右下角一排小圆点 */
+.tones{position:fixed;right:14px;bottom:12px;display:flex;gap:6px;z-index:9}
+.tones a{width:11px;height:11px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(31,29,26,.18)}
+.tones a.on{box-shadow:inset 0 0 0 1px rgba(31,29,26,.18),0 0 0 2px #F7F5F1,0 0 0 3px rgba(31,29,26,.45)}
+/* 聚焦的那张（目录卡）跟着卡色走，只多保留厚度边和两层影 */
+body.vg[data-v=d] .dk:has(.s2) .cd{background:var(--card-tex),var(--card);box-shadow:var(--pf-md)}
 .tlabel{position:absolute;left:50%;transform:translateX(-50%);bottom:76px;display:flex;flex-direction:column;align-items:center;gap:6px;z-index:5}
 .tlabel small{font-size:11.5px;color:var(--ink-3);letter-spacing:.14em}
 .tlabel b{font-weight:400;font-size:12px;letter-spacing:.12em;color:#fff;background:var(--ink);padding:5px 14px;border-radius:999px;box-shadow:0 4px 10px -4px rgba(0,0,0,.45)}
@@ -631,12 +705,15 @@ body.pf .tlabel b{font-family:'Gochi','Noto SC',sans-serif;font-size:13px;paddin
 const Q = new URLSearchParams(location.search);
 // e 是 d 的加法：内部按 d 走（V='d'），E 打开第三轮的纸片和剪纸图标
 // f 又是 e 的加法：body 同时带 pe + pf，pf 的规则排在最后覆盖 e 的纸感（卡纸来自 paper.html）
-const PF = Q.get('v') === 'f';
+// g 又是 f 的加法（body 再带 vg；不叫 pg —— .pg 已是编辑页面板的类）：材质只留在少数表面
+const PG = Q.get('v') === 'g';
+const PF = Q.get('v') === 'f' || PG;
 const E = Q.get('v') === 'e' || PF;
 const S = Q.get('s') || 'board', V = E ? 'd' : Q.get('v') || 'a', CURVE = Q.get('l') === 'curve';
 document.body.dataset.v = V; document.body.dataset.s = S;
 if (E) document.body.classList.add('pe');
 if (PF) document.body.classList.add('pf');
+if (PG) document.body.classList.add('vg');
 const $ = (id) => document.getElementById(id);
 
 /* ───── 图标：24 格，圆头描边 ───── */
@@ -737,7 +814,7 @@ const P = {
   mic: '<rect x="9" y="3.5" width="6" height="11" rx="3" fill="#F28B9B"/><path d="M6 11a6 6 0 0 0 12 0" stroke="#A8A49A" stroke-width="1.5" fill="none" stroke-linecap="round"/><rect x="11.2" y="17" width="1.6" height="3.5" rx=".8" fill="#A8A49A"/>',
 };
 const pic = (n) => `<svg class="pico" viewBox="0 0 24 24"><g filter="url(#pc)">${P[n]}</g></svg>`;
-const ic = (n, cls = 'ico') => E && P[n] ? pic(n) : V === 'd' && H[n] ? hic(n) : `<svg class="${cls}" viewBox="0 0 24 24">${I[n]}</svg>`;
+const ic = (n, cls = 'ico') => E && !PG && P[n] ? pic(n) : V === 'd' && H[n] ? hic(n) : `<svg class="${cls}" viewBox="0 0 24 24">${I[n]}</svg>`;
 
 /* ───── 涂鸦：故意不规整的单线，c 方向里带一块点缀色 ───── */
 const D = {
@@ -796,7 +873,7 @@ function photo(kind) {
 
 /* ───── 侧栏 + 聊天：所有屏都在 ───── */
 function sideD() {
-  const tab = (n, t, on) => `<div class="tab ${on ? 'on' : ''}">${E ? `<span class="tile">${ic(n)}</span>` : ic(n)}<span>${t}</span></div>`;
+  const tab = (n, t, on) => `<div class="tab ${on ? 'on' : ''}">${E ? `<span class="tile">${PG && on && P[n] ? pic(n) : ic(n)}</span>` : ic(n)}<span>${t}</span></div>`;
   $('side').innerHTML = `<div class="logo">${ic('sprout')}brain.</div>
     <div class="tabs">${tab('board', '白板', 1)}${tab('plan', '计划')}${tab('chat', '整理')}</div>
     <div class="sp"></div><div class="rb">${ic('search')}</div><div class="rb">${ic('plus')}</div><div class="rb">${ic('set')}</div><div class="me">我</div>`;
@@ -948,7 +1025,7 @@ function landD() {
 function board(far) {
   const m = $('main');
   const bw = m.clientWidth, bh = m.clientHeight;
-  const z = far ? Math.min(.62, bw / 1720, (bh - 90) / 1120) : V === 'd' ? Math.min(1.1, bw / 1200, (bh - (PF ? 222 : E ? 200 : 150)) / 745) : Math.min(1.2, bw / 1200, (bh - 80) / 770);
+  const z = far ? Math.min(.62, bw / 1720, (bh - 90) / 1120) : V === 'd' ? Math.min(1.1, bw / 1200, (bh - (PF && !PG ? 222 : E ? 200 : 150)) / 745) : Math.min(1.2, bw / 1200, (bh - 80) / 770);
   const ox = far ? (bw - 1660 * z) / 2 : 14 * z, oy = far ? 64 + (bh - 90 - 1100 * z) / 2 : V === 'd' ? 70 : 54;
   const frames = F.filter((f) => far || f.y < 780).map((f) => `<div class="fr" style="left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px;--fc:var(${f.c})"><div class="nm ${V === 'd' ? '' : 'hand'}">${V === 'd' ? '<i></i>' : ''}${f.name}<small>${f.n}<em> 张</em></small></div></div>`).join('');
   const lines = L.filter((p, i) => far ? i !== 3 : p[p.length - 1][1] < 790).map((p, i) => {
@@ -965,7 +1042,7 @@ function board(far) {
   m.innerHTML = `<div id="world" class="${far ? 'far' : ''}" style="transform:translate(${ox}px,${oy}px) scale(${z});--iz:${(1 / z).toFixed(3)}">
       ${frames}<svg id="lines" width="1700" height="1150">${lines}</svg>${N.filter((n) => far || n.y < 780).map(item).join('')}${far ? '' : free + ink + deco}</div>
     <div class="topbar">${V === 'd' ? `<div class="ptitle"><div class="crumbs"><span>首页</span>${ic('chev')}<span>读书</span></div><h2>置身事内</h2></div><div class="sp"></div><div class="zoom">${Math.round(z * 100)}%</div></div>` : `<div class="crumbs"><span>首页</span>${far ? '' : `${ic('chev')}<span class="on">读书 · 置身事内</span>`}</div><div class="sp"></div><div class="zoom">${Math.round(z * 100)}%</div><div class="rb">${ic('search')}</div>`}</div>
-    ${E ? '<div class="tlabel"><small>置身事内 · 6 张</small><b>选取</b></div>' : ''}<div class="tools"><div class="b on">${ic('ptr')}</div><div class="b">${ic('pen')}</div><div class="b">${ic('text')}</div><div class="b">${ic('frame')}</div><div class="b">${ic('img')}</div>${E ? `<div class="dv"></div><div class="gl">${hic('undo')}</div><div class="gl">${hic('more')}</div>` : ''}</div>`;
+    ${E ? '<div class="tlabel"><small>置身事内 · 6 张</small><b>选取</b></div>' : ''}<div class="tools"><div class="b on">${PG ? pic('ptr') : ic('ptr')}</div><div class="b">${ic('pen')}</div><div class="b">${ic('text')}</div><div class="b">${ic('frame')}</div><div class="b">${ic('img')}</div>${E ? `<div class="dv"></div><div class="gl">${hic('undo')}</div><div class="gl">${hic('more')}</div>` : ''}</div>`;
   if (far) m.querySelector('.crumbs span').classList.add('on');
 }
 
@@ -1073,19 +1150,30 @@ if (PF) document.body.insertAdjacentHTML('beforeend', '<svg width="0" height="0"
 // f：卡纸齿纹烘成一块 320px 可平铺的图，当 CSS 背景用。参数和 paper.html 的 #paper-tooth 一致（含义见那里的注释）；
 // 噪声都加 stitchTiles 才能无缝平铺；斑驳频率取 1/160，让它在 320 里正好两个周期；
 // 斑驳振幅比 paper.html 减半 —— 这里的卡和气泡比贺卡小得多，原振幅在小气泡上成了一块块灰斑。
-if (PF) {
+function toothTile(fill, k) {
   const cm = "values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1 0 0 0 0'";
   const tile = "<svg xmlns='http://www.w3.org/2000/svg' width='320' height='320'><filter id='t' x='0' y='0' width='100%' height='100%' color-interpolation-filters='sRGB'>"
     + "<feTurbulence type='fractalNoise' baseFrequency='0.07 0.14' numOctaves='3' seed='7' stitchTiles='stitch'/><feColorMatrix " + cm + " result='a'/>"
     + "<feTurbulence type='fractalNoise' baseFrequency='0.05 0.22' numOctaves='2' seed='3' stitchTiles='stitch'/><feColorMatrix " + cm + " result='b'/>"
     + "<feComposite in='a' in2='b' operator='arithmetic' k2='0.6' k3='0.45' k4='-0.05' result='h'/>"
     + "<feDiffuseLighting in='h' surfaceScale='1.6' lighting-color='#fff' result='l'><feDistantLight azimuth='225' elevation='58'/></feDiffuseLighting>"
-    + "<feComposite in='l' in2='SourceGraphic' operator='arithmetic' k2='0.10' k3='1' k4='-0.072' result='lit'/>"
+    + "<feComposite in='l' in2='SourceGraphic' operator='arithmetic' k2='" + k + "' k3='1' k4='" + (-k * 0.72).toFixed(4) + "' result='lit'/>"
     + "<feTurbulence type='fractalNoise' baseFrequency='0.00625' numOctaves='2' seed='21' stitchTiles='stitch'/>"
     + "<feColorMatrix values='1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1' result='m'/>"
     + "<feComposite in='lit' in2='m' operator='arithmetic' k2='1' k3='0.018' k4='-0.009'/></filter>"
-    + "<rect width='320' height='320' fill='#F4EEEB' filter='url(#t)'/></svg>";
-  document.body.style.setProperty('--tooth', 'url("data:image/svg+xml,' + encodeURIComponent(tile) + '")');
+    + "<rect width='320' height='320' fill='" + fill + "' filter='url(#t)'/></svg>";
+  return 'url("data:image/svg+xml,' + encodeURIComponent(tile) + '")';
+}
+// k 是齿纹强度：光照起伏乘 k 加到纸色上（0.72 ≈ 凹凸面上的平均光照，减掉它让整体亮度等于纸色）
+if (PF) document.body.style.setProperty('--tooth', toothTile('#F4EEEB', 0.10));
+// g：卡色可选（&paper=），只在样张里。纯白不加纹理，其余加一层很淡的（k 0.05，f 的一半）
+const TONES = { white: ['纯白', '#FFFFFF'], warm: ['暖白', '#FBF9F5'], cream: ['米白', '#F6F1EA'], grey: ['淡灰', '#F4F4F2'], blue: ['淡蓝', '#F3F6F8'] };
+const TONE = TONES[Q.get('paper')] ? Q.get('paper') : 'white';
+if (PG) {
+  document.body.style.setProperty('--card', TONES[TONE][1]);
+  document.body.style.setProperty('--card-tex', TONE === 'white' ? 'none' : toothTile(TONES[TONE][1], 0.05));
+  const href = (t) => `?${new URLSearchParams({ ...Object.fromEntries(Q), paper: t })}`;
+  document.body.insertAdjacentHTML('beforeend', `<div class="tones">${Object.entries(TONES).map(([t, [n, c]]) => `<a href="${href(t)}" title="${n}" class="${t === TONE ? 'on' : ''}" style="background:${c}"></a>`).join('')}</div>`);
 }
 side(); chat();
 document.fonts.ready.then(() => {

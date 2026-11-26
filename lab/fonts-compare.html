@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>Font Compare</title>
+<!-- 字体对照：同一张笔记卡、一条聊天气泡、工具条上方的提示行和药丸，四种字体并排。
+     底色和卡片用 g 方向的设定（浅暖纸底、白卡、单层软影），只比字。
+     霞鹜文楷用 assets/fonts/pb-hand.ttf —— 它就是文楷 Regular 的子集（name 表版权写着 LXGW），所以不另下载；
+     仓库里没有文楷 Medium，标题的"粗"一列先用 Regular，要 Medium 得从 lxgw/LxgwWenKai 的 release 下载再子集化。 -->
+<style>
+  @font-face { font-family: 'Noto SC'; font-weight: 300 500; src: url(fonts/NotoSansSC-subset.ttf); }
+  @font-face { font-family: 'PB Serif'; font-weight: 400; src: url(/assets/fonts/pb-serif.otf); }
+  @font-face { font-family: 'PB Serif'; font-weight: 600; src: url(/assets/fonts/pb-serif-semibold.otf); }
+  @font-face { font-family: 'WenKai'; font-weight: 400; src: url(/assets/fonts/pb-hand.ttf); }
+  @font-face { font-family: 'Gochi'; src: url(fonts/GochiHand-Regular.ttf); }
+  /* 小赖（lxgw/kose-font v3.126，OFL，源自 Klee One）：圆润随手的中文手写，和 Gochi Hand 搭；只留页面用到的字 */
+  @font-face { font-family: 'Xiaolai'; src: url(fonts/Xiaolai-subset.ttf); }
+  @font-face { font-family: 'Jost'; font-weight: 100 900; src: url(fonts/Jost-VF.ttf); }
+  body { margin: 0; background: #F7F5F1; color: #1F1D1A; }
+  .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 28px; padding: 36px 40px; }
+  .name { font: 400 13px 'Jost', sans-serif; letter-spacing: .08em; color: #8A847B; margin-bottom: 18px; }
+  .card { background: #fff; border-radius: 14px; padding: 20px 20px 14px; box-shadow: 0 1px 2px rgba(52,40,32,.06), 0 8px 20px -10px rgba(52,40,32,.18); }
+  .tt { font-size: 15px; line-height: 1.5; color: #1F1D1A; }
+  .bd { font-size: 13px; line-height: 1.8; color: #4A4640; margin-top: 6px; }
+  .meta { font: 400 11.5px var(--f); color: #8A847B; margin-top: 14px; letter-spacing: .1em; }
+  .bubble { margin: 26px 0 0 auto; width: fit-content; max-width: 90%; background: #fff; border-radius: 16px 16px 4px 16px; padding: 10px 14px; font-size: 13.5px; line-height: 1.8; color: #1F1D1A; box-shadow: 0 1px 2px rgba(52,40,32,.06), 0 6px 14px -8px rgba(52,40,32,.16); }
+  .ai { margin-top: 14px; font-size: 13.5px; line-height: 1.85; color: #4A4640; }
+  .lab { margin-top: 30px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .lab small { font-size: 12.5px; color: #6E685F; letter-spacing: .1em; }
+  .lab b { font-weight: 400; font-size: 13px; letter-spacing: .12em; color: #fff; background: #1F1D1A; padding: 6px 16px; border-radius: 999px; box-shadow: 0 4px 10px -2px rgba(0,0,0,.22); }
+  /* 四种设定：--ft 标题字体/字重，--f 正文字体 */
+  /* 第一列：西文和数字用 Gochi Hand，中文落到小赖 —— 就是复刻卡上 "we make the perfect pair" 那种手写 */
+  .c0 { --f: 'Gochi', 'Xiaolai'; } .c0 .tt { font: 400 17px 'Gochi', 'Xiaolai'; } .c0 .bd, .c0 .bubble, .c0 .ai, .c0 .lab { font-family: 'Gochi', 'Xiaolai'; font-size: 15px; } .c0 .meta { font-size: 13px; }
+  .c1 { --f: 'Noto SC'; } .c1 .tt { font: 500 15px 'Noto SC'; } .c1 .bd, .c1 .bubble, .c1 .ai, .c1 .lab { font-family: 'Noto SC'; font-weight: 400; }
+  .c2 { --f: 'PB Serif'; } .c2 .tt { font: 600 15px 'PB Serif'; } .c2 .bd, .c2 .bubble, .c2 .ai, .c2 .lab { font-family: 'PB Serif'; font-weight: 400; }
+  .c3 { --f: 'WenKai'; } .c3 .tt { font: 400 16px 'WenKai'; } .c3 .bd, .c3 .bubble, .c3 .ai, .c3 .lab { font-family: 'WenKai'; font-size: 14px; }
+  .c4 { --f: 'Noto SC'; } .c4 .tt { font: 500 15px 'Noto SC'; } .c4 .bd, .c4 .bubble, .c4 .ai, .c4 .lab { font-family: 'WenKai'; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="grid" id="g"></div>
+<script>
+  const cols = [['c0', 'Xiaolai + Gochi Hand'], ['c1', 'Noto Sans SC'], ['c2', 'Noto Serif CJK (PB Serif)'], ['c3', 'LXGW WenKai'], ['c4', 'Noto Sans SC + LXGW WenKai']];
+  document.getElementById('g').innerHTML = cols.map(([c, n]) => `<div class="${c}"><div class="name">${n}</div>
+    <div class="card"><div class="tt">土地财政是发动机</div><div class="bd">地方靠卖地融资，投进基建，<br>地价上涨又回到财政。</div><div class="meta">经济 · 第3章 · 11月20日</div></div>
+    <div class="bubble">把这周读《置身事内》的笔记理一下</div>
+    <div class="ai">理好了。4 张归到「读书」，和「年终长文」连了 2 条线。</div>
+    <div class="lab"><small>置身事内 · 6 张</small><b>选取</b></div></div>`).join('');
+  document.fonts.ready.then(() => requestAnimationFrame(() => { document.body.dataset.ready = 1; }));
+</script>
+</body>
+</html>
