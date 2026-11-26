@@ -1022,6 +1022,10 @@ body.vj #world .fr .nm{transition:font-size var(--d-2)}
 <link rel="stylesheet" href="v3-search.css">
 <link rel="stylesheet" href="v3-settings.css">
 <link rel="stylesheet" href="v3-tray.css">
+<!-- 风格试样排最后 -->
+<link rel="stylesheet" href="v3-look-paper.css">
+<link rel="stylesheet" href="v3-look-dark.css">
+<link rel="stylesheet" href="v3-look-desk.css">
 </head>
 <body>
 <aside id="side"></aside>
@@ -1062,6 +1066,8 @@ if (PG) document.body.classList.add('vg');
 if (PH) document.body.classList.add('vh');
 if (PI) document.body.classList.add('vi');
 if (PJ) document.body.classList.add('vj');
+if (PJ && Q.get('look')) document.body.classList.add('look-' + Q.get('look'));
+const LOOK = Q.get('look') ? '&look=' + Q.get('look') : '';   // 换屏时带着风格   // 风格试样：&look=paper 纸本编辑 / dark 深色画廊 / desk 材质桌面（v3-look-*.css）
 const $ = (id) => document.getElementById(id);
 
 /* ───── 图标：24 格，圆头描边 ───── */

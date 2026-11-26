@@ -132,8 +132,8 @@ if (PJ) {
   });
   if (Q.get('pick')) { pickBtn?.click(); chatEl.querySelectorAll('[data-r="1"]').forEach((x) => x.classList.add('sel')); picked(); }   // &pick=1 给截图用
   // 导航换屏；对话栏"待整理"进收集盒
-  $('side').querySelector('.me')?.addEventListener('click', () => (location.search = '?s=me&v=j'));
-  $('side').querySelectorAll('.tab[data-s]').forEach((t) => t.addEventListener('click', () => (location.search = `?s=${t.dataset.s}&v=j`)));
-  $('chat').querySelector('.digest')?.addEventListener('click', () => (location.search = '?s=inbox&v=j'));
+  $('side').querySelector('.me')?.addEventListener('click', () => (location.search = '?s=me&v=j' + LOOK));
+  $('side').querySelectorAll('.tab[data-s]').forEach((t) => t.addEventListener('click', () => (location.search = `?s=${t.dataset.s}&v=j` + LOOK)));
+  $('chat').querySelector('.digest')?.addEventListener('click', () => (location.search = '?s=inbox&v=j' + LOOK));
   document.fonts.ready.then(() => { start(); if (S === 'board') window.trayJ?.(main); });
 }
