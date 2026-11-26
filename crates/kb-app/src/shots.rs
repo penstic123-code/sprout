@@ -27,8 +27,8 @@ pub struct Env<'a> {
 
 type Scene = fn(&Env);
 
-/// 组 → 场景。白板：卡片、风格、纸卡片、框、画布对象、提议、视图、日程；编辑记号（选中、框选、改大小、锁住）；浮条和右键菜单（float）；空间：进出框、树状图、收起的框三档；线：批注、弯线；手绘；聊天：聊天栏、整窗、标题链接；编辑页；闪卡首页；收集盒页；个人页；设置页；自建页面。
-const GROUPS: [(&str, &[(&str, Scene)]); 14] = [
+/// 组 → 场景。白板：卡片、风格、纸卡片、框、画布对象、提议、视图、日程；编辑记号（选中、框选、改大小、锁住）；浮条和右键菜单（float）；空间：进出框、树状图、收起的框三档；线：批注、弯线；手绘；聊天：聊天栏、整窗、标题链接；编辑页；闪卡首页；收集盒页；个人页；设置页；自建页面；日程；书架和阅读页。
+const GROUPS: [(&str, &[(&str, Scene)]); 15] = [
     ("board", &[
         ("board", crate::board_shots::board),
         ("style", crate::board_shots::style),
@@ -51,6 +51,7 @@ const GROUPS: [(&str, &[(&str, Scene)]); 14] = [
     ("settings", &[("settings", crate::settings_shots::run)]),
     ("home", &[("home", crate::user_page_shots::run)]),
     ("plan", &[("plan", crate::plan_shots::run)]),
+    ("read", &[("read", crate::read_shots::run)]),
 ];
 
 /// 跑一组；组名不对就列出有哪些。
@@ -94,11 +95,12 @@ impl<'a> Shooter<'a> {
         v
     }
 
-    /// 位图从 root 读（src 相对它）；不设就只有占位。
-    pub fn images(&mut self, root: std::path::PathBuf) {
+    /// 位图从 root 读（src 相对它）；不设就只有占位。返回书页来源的那份 `Books`（阅读页的截图从它拿文档线程的口子，登记的书和渲染器共用）。
+    pub fn images(&mut self, root: std::path::PathBuf) -> Books {
         let mut books = Books::start(Some(&root), crate::books::start_reader());
         self.renderer.set_images(root.clone(), crate::settings::RenderSettings::load(Some(&root)).image_cache_bytes(), || {});
         self.renderer.add_source("page:", books.source());
+        books
     }
 
     /// 一个当场建缓存的舞台（离屏不挂后台线程）：画帧、相机、进出框都走 Stage，和窗口同一份步骤。

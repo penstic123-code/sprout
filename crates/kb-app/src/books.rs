@@ -8,7 +8,7 @@
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, mpsc::Receiver},
     thread,
 };
 
@@ -58,6 +58,13 @@ impl Books {
             ReaderSettings::load(None).expect("默认读书设置")
         });
         Self { reader, settings, paths: Paths::default() }
+    }
+
+    /// 阅读页的口子：文档线程上一个客户端（打开书取页尺寸、取文字层）和书 id → 路径的登记表（位图来源按它找文件）。
+    /// 回信不叫醒窗口：阅读页等回信时自己接着画（read_page/）。
+    pub fn reading(&mut self) -> (Client, Receiver<Reply>, Paths) {
+        let (client, replies) = self.reader.client(|| {});
+        (client, replies, self.paths.clone())
     }
 
     /// 交给 `Renderer::add_source("page:", …)` 的工厂。
@@ -169,8 +176,7 @@ fn parse(src: &str) -> Option<(&str, u32, Tile)> {
     Some((id, page.parse().ok()?, tile))
 }
 
-/// `parse` 的反面：书页图元（RD4）按它写 src，写法只在这一个文件里。
-#[allow(dead_code)] // 阅读页（RD4）用
+/// `parse` 的反面：书页图元（阅读页）按它写 src，写法只在这一个文件里。
 pub fn page_src(id: &str, page: u32, tile: Tile) -> Arc<str> {
     if tile == Tile::WHOLE { format!("page:{id}/{page}") } else { format!("page:{id}/{page}#{}:{},{}", tile.k, tile.col, tile.row) }.into()
 }

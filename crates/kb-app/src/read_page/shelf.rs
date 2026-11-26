@@ -1,0 +1,173 @@
+//! 书架（ui-redesign.md「阅读规矩」书架、书脊、转身、打开的那本）：书脊立成一排站在一道软影上，最近读的在最左、默认封面朝前；
+//! 书名竖排（作者、封面纹理没画：书卡上还没有作者，导入只有文件名）；
+//! 悬停往上抽出，点一本绕书脊转成封面朝前、别的书让位。vello 是二维的：转身 = 宽从书脊走到封面（kb-motion），
+//! 途中整本书按转到哪儿错切一点（`Prim::Layer` 的仿射）近似透视，不上三维。
+//! 摆放只有 `layout` 一处（纯函数，输入每本此刻的宽高），画法在 `paint`；数全在主题 [ui.read]。
+
+use kb_domain::Id;
+use kb_motion::Motion;
+use kb_scene::draw::{Paint, Prim, Rect};
+use kb_theme::{ReadRule, Rgba, Theme};
+use kb_ui::{Event, Flags, Ui, id::Id as UiId};
+
+use super::{Book, In};
+
+fn id(part: &str) -> UiId {
+    UiId::new("read_shelf").part(part)
+}
+
+#[derive(Default)]
+pub struct Shelf {
+    /// 封面朝前的那本（None = 最近读的那本）。
+    pub front: Option<Id>,
+    /// 每本书此刻的 [宽, 抽出, 0, 0]（逻辑像素）：转身和悬停只在这里过渡。
+    motion: Motion<[f32; 4]>,
+    /// 上一帧每本书的矩形（点哪本按它认）。
+    rects: Vec<(Id, Rect)>,
+    /// 这一帧封面下的钮打开的是哪本。
+    button: Option<Id>,
+}
+
+/// 一本书的书脊宽、书高、封面宽（逻辑像素）：宽按页数，高按书 id 在 tall 里定一个（同一本书总是同样高）。
+pub fn dims(r: &ReadRule, id: Id, pages: usize) -> (f32, f32, f32) {
+    let spine = (pages as f32 / 100.0 * r.per100).clamp(r.spine[0], r.spine[1]);
+    let k = (id.0 % 997) as f32 / 996.0;
+    let tall = r.tall[0] + (r.tall[1] - r.tall[0]) * k;
+    (spine, tall, tall * r.cover)
+}
+
+/// 一排书的屏幕矩形：整排在 area 里水平居中，底站在 area 高度的 floor 处。sizes：每本此刻的 [宽, 高, 抽出]（屏幕像素）。
+pub fn layout(r: &ReadRule, area: Rect, sizes: &[[f32; 3]], d: f32) -> Vec<Rect> {
+    let gap = r.gap * d;
+    let total: f32 = sizes.iter().map(|s| s[0]).sum::<f32>() + gap * sizes.len().saturating_sub(1) as f32;
+    let floor = area[1] + (area[3] - area[1]) * r.floor;
+    let mut x = (area[0] + area[2] - total) / 2.0;
+    sizes
+        .iter()
+        .map(|&[w, h, lift]| {
+            let rect = [x, floor - h - lift, x + w, floor - lift];
+            x += w + gap;
+            rect
+        })
+        .collect()
+}
+
+fn contains(r: Rect, p: [f32; 2]) -> bool {
+    p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3]
+}
+
+/// 底色够亮就配深字（书脊、封面上的字挑 *_dark / *_light 部件）。
+fn light(c: Rgba) -> bool {
+    0.2126 * c.0[0] + 0.7152 * c.0[1] + 0.0722 * c.0[2] > 0.55
+}
+
+impl Shelf {
+    /// 摆、画书架；返回还要不要接着画。counts：每本的页数（还没打开是 0，书脊取最窄）。
+    pub fn frame(&mut self, ui: &mut Ui, f: &In, books: &[Book], counts: &[usize]) -> bool {
+        let (r, d, theme) = (&f.theme.ui.read, f.dpr, f.theme);
+        let front = self.front.filter(|id| books.iter().any(|b| b.id == *id)).or(books.first().map(|b| b.id));
+        self.motion.reduced = f.reduced;
+        let (turn, hover) = (theme.transition("read_turn"), theme.transition("hover"));
+        let pointer = f.input.pointer;
+        // 悬停按上一帧的矩形认（这一帧的位置要等抽出算完才有）。
+        let over = pointer.and_then(|p| self.rects.iter().find(|(_, rc)| contains(*rc, p)).map(|(id, _)| *id));
+        let mut sizes = Vec::new();
+        let mut turns = Vec::new();
+        for (b, &n) in books.iter().zip(counts) {
+            let (spine, tall, cover) = dims(r, b.id, n);
+            let open = Some(b.id) == front;
+            let target = [if open { cover } else { spine }, if over == Some(b.id) && !open { r.lift } else { 0.0 }, 0.0, 0.0];
+            let spec = if self.motion.rest(f.now, target) { hover } else { turn };
+            let [w, lift, ..] = self.motion.drive(b.id.0 as u64, target, spec, f.now);
+            // 转到哪儿了（0 = 书脊，1 = 封面）：错切和换画法按它。
+            turns.push(((w - spine) / (cover - spine)).clamp(0.0, 1.0));
+            sizes.push([w * d, tall * d, lift * d]);
+        }
+        let rects = layout(r, f.area, &sizes, d);
+        self.rects = books.iter().map(|b| b.id).zip(rects.iter().copied()).collect();
+
+        // 顶行：名字 + 本数（名字宽按字数和字号估，本数紧跟）。
+        let head = theme.ui_style("read_head", &[]);
+        let (hx, hy, [hw, hh]) = (f.area[0] + r.head[0] * d, f.area[1] + r.head[1] * d, head.size.map(|v| v * d));
+        ui.label([hx, hy, hx + hw, hy + hh], &r.title, "read_head");
+        let tx = hx + (head.title.size * r.title.chars().count() as f32 + r.tool_gap) * d;
+        ui.label([tx, hy, tx + hw, hy + hh], &r.count.replace("{}", &books.len().to_string()), "read_count");
+
+        // 书站的那道软影：整排底下一条模糊的淡影。
+        if let (Some(a), Some(z)) = (rects.first(), rects.last()) {
+            let fl = theme.ui_style("read_floor", &[]);
+            let (y, h) = (f.area[1] + (f.area[3] - f.area[1]) * r.floor, fl.size[1] * d);
+            ui.prims([Prim::Shadow { rect: [a[0] - h, y - h / 4.0, z[2] + h, y + h / 4.0], radius: h / 2.0, blur: h, color: fl.fill.0 }]);
+        }
+        for (k, b) in books.iter().enumerate() {
+            let bg = r.spines[k % r.spines.len()];
+            paint(ui, theme, b, rects[k], turns[k], bg, d);
+        }
+
+        // 封面下：页数 + 唯一的钮，转身过 60% 才出。
+        self.button = None;
+        if let Some(k) = books.iter().position(|b| Some(b.id) == front).filter(|&k| turns[k] > 0.6) {
+            let c = rects[k];
+            let [bw, bh] = theme.ui_style("read_open", &[]).size.map(|v| v * d);
+            let y = c[3] + r.bar_gap * d;
+            ui.label([c[0], y, c[0] + bw, y + bh], &r.total.replace("{}", &counts[k].to_string()), "read_count");
+            ui.button_as(id("open"), [c[2] - bw, y, c[2], y + bh], Some(kb_ui::Icon::Book), &r.start, "read_open", Flags::default());
+            self.button = Some(books[k].id);
+        }
+        ui.claim(f.area);
+        // 点一本：转成封面朝前（松手时还在同一本上）。
+        if f.input.released
+            && let Some(id) = over.filter(|_| pointer.is_some_and(|p| ui.top(p) == crate::layers::INBOX))
+        {
+            self.front = Some(id);
+        }
+        self.motion.sweep()
+    }
+
+    /// 封面下的钮点了：返回要打开的书。
+    pub fn handle(&mut self, events: &[Event]) -> Option<Id> {
+        events.iter().any(|e| matches!(*e, Event::Clicked(i) if i == id("open"))).then_some(self.button).flatten()
+    }
+}
+
+/// 画一本书：t < 0.5 画书脊（竖排书名、作者），之后画封面（书名、作者横排）；途中整本错切一点，左边（书脊那边）不动。
+fn paint(ui: &mut Ui, theme: &Theme, b: &Book, rc: Rect, t: f32, bg: Rgba, d: f32) {
+    let r = &theme.ui.read;
+    let skew = -r.skew * (t * std::f32::consts::PI).sin();
+    let turning = skew.abs() > 1e-3;
+    if turning {
+        // y' = skew·x + y + f：以左边为轴，右边往上翘一点。
+        let pad = (rc[2] - rc[0]) * r.skew;
+        ui.prims([Prim::Layer { clip: [rc[0], rc[1] - pad, rc[2], rc[3] + pad], alpha: 1.0, transform: [1.0, skew, 0.0, 1.0, 0.0, -skew * rc[0]] }]);
+    }
+    let w = rc[2] - rc[0];
+    ui.prims([Prim::Fill { rect: rc, radius: 2.0 * d, corner: 1.0, color: bg.0 }]);
+    // 圆脊：书脊整宽左亮右暗；封面只在靠书脊那一条。
+    let edge = if t < 0.5 { w } else { r.spine[0] * d };
+    let half = rc[0] + edge / 2.0;
+    let band = |x0: f32, x1: f32, from: [f32; 4], to: [f32; 4]| Prim::Area { rings: vec![vec![[x0, rc[1]], [x1, rc[1]], [x1, rc[3]], [x0, rc[3]]]], paint: Paint::Linear { from: [x0, rc[1]], to: [x1, rc[1]], stops: [(0.0, from), (1.0, to)] } };
+    let (white, black) = ([1.0, 1.0, 1.0, r.round[0]], [0.0, 0.0, 0.0, r.round[1]]);
+    ui.prims([band(rc[0], half, white, [1.0, 1.0, 1.0, 0.0]), band(half, rc[0] + edge, [0.0, 0.0, 0.0, 0.0], black)]);
+    let tone = if light(bg) { "dark" } else { "light" };
+    if t < 0.5 {
+        let part = format!("read_spine_{tone}");
+        let s = theme.ui_style(&part, &[]);
+        let (size, cell, top) = (s.title.size * d, s.size[0] * d, s.padding * d);
+        let cx = (rc[0] + rc[2]) / 2.0;
+        // 竖排：一字一格，从书顶往下，到书底留 top 为止。
+        for (i, ch) in b.title.chars().take(((rc[3] - rc[1] - 2.0 * top) / cell) as usize).enumerate() {
+            let y = rc[1] + top + i as f32 * cell;
+            // label 左边自己留 padding：框往左让出它，字落在书脊正中。
+            ui.label([cx - size / 2.0 - top, y, cx + size, y + cell], &ch.to_string(), &part);
+        }
+    } else {
+        let part = format!("read_cover_{tone}");
+        let s = theme.ui_style(&part, &[]);
+        let p = s.padding * d;
+        // label 左边自己留 padding，框从封面左边起。
+        ui.label([rc[0], rc[1] + p, rc[2] - p, rc[1] + p + s.size[1] * d], &b.title, &part);
+    }
+    if turning {
+        ui.prims([Prim::Unlayer]);
+    }
+}

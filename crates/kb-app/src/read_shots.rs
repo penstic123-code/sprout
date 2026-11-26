@@ -1,0 +1,199 @@
+//! 书架和阅读页的离屏截图（`kb-app --fake --shots read <目录>`，ui-redesign.md「阅读规矩」，对照样张 `?s=read&v=j`、`&m=book`、`&m=excerpt`）：
+//! 临时库里放六本书（都是 kb-reader 的测试 PDF，先跑 scripts/fetch-pdfium.ps1），第一本带两张摘录（一段字、一块框）摆在它的读书白板上。
+//! 每种窗口：书架、悬停抽出一本、点了转身的中途、转好；打开第一本（一半，右边是读书白板）、拖选一段（"摘"钮）、铺满。
+//! 每帧和窗口里同一条路：白板（stage.rs）→ kb-ui 一帧里阅读那一层（书架在收集盒那一格，阅读页在编辑页那一层）→ 合成。
+
+use std::{path::Path, sync::Arc, time::Duration};
+
+use kb_domain::{Excerpt, Id, Instance, Node, Relation, RelationKind, Snapshot, Status, excerpt, region::Region};
+use kb_reader::{Job, Reply, Tier, Want};
+use kb_scene::{DrawList, Viewport};
+use kb_theme::Theme;
+use kb_ui::{Input, UiState};
+
+use crate::{
+    books::Books,
+    layers::{self, Pass},
+    page::Nav,
+    read_page::{self, In, ReadPage},
+    shots::{Env, SIZES, Shooter, plain},
+};
+
+const TITLES: [&str; 6] = ["置身事内", "设计心理学", "城市的胜利", "原则", "长安的荔枝", "乡土中国"];
+
+fn id(n: u64) -> Id {
+    Id(0x1c0d_0000 + n as u128)
+}
+
+pub fn run(c: &Env) {
+    let theme: Theme = c.files.load().expect("主题有错");
+    let root = std::env::temp_dir().join("kb-read-shots");
+    let files = root.join("files");
+    std::fs::create_dir_all(&files).expect("建临时库");
+    let pdf = Path::new(env!("CARGO_MANIFEST_DIR")).join("../kb-reader/testdata/zh.pdf");
+    for k in 0..TITLES.len() {
+        std::fs::copy(&pdf, files.join(format!("book{k}.pdf"))).expect("放书");
+    }
+    let mut s = Shooter::new(&c.snap, c.dir);
+    let mut books = s.images(root.clone());
+    // 第一页的文字层：摘录的矩形、拖选的起止点都按真字框算。
+    let (probe, replies, _) = books.reading();
+    probe.open(Arc::from(files.join("book0.pdf")));
+    let size = replies.iter().find_map(|r| match r {
+        Reply::Opened { sizes, .. } => Some(sizes.expect("测试 PDF 打得开")[0]),
+        _ => None,
+    });
+    let page = size.expect("页尺寸");
+    probe.want(vec![Want { book: Arc::from(files.join("book0.pdf")), page: 0, job: Job::Text, tier: Tier::Visible }]);
+    let layer = replies.iter().find_map(|r| match r {
+        Reply::Text { layer, .. } => Some(layer.expect("测试 PDF 有字")),
+        _ => None,
+    });
+    let layer = layer.expect("文字层");
+    let snap = Arc::new(fake(&layer));
+    for size in SIZES {
+        let tag = format!("{}x{}", size.0, size.1);
+        let mut sh = Shot::new(&theme, size, snap.clone(), &root, &mut books);
+        sh.settle(None);
+        sh.shoot(&mut s, &format!("{tag}-shelf"));
+        // 悬停第二本：抽出来。
+        let second = sh.spine(1);
+        sh.settle(Some(second));
+        sh.shoot(&mut s, &format!("{tag}-hover"));
+        // 点它：转身到一半拍一张，转好再拍一张。
+        sh.input(Input { pointer: Some(second), pressed: true, down: true, ..Input::default() });
+        sh.input(Input { pointer: Some(second), released: true, ..Input::default() });
+        for _ in 0..12 {
+            sh.input(Input { pointer: Some(second), ..Input::default() });
+        }
+        sh.shoot(&mut s, &format!("{tag}-turn"));
+        sh.settle(Some(second));
+        sh.shoot(&mut s, &format!("{tag}-turned"));
+        // 打开第一本：一半，右边是它的读书白板。
+        sh.read.open_book(&snap, id(0));
+        sh.settle(None);
+        sh.shoot(&mut s, &format!("{tag}-book"));
+        // 在第一页上拖选第 15–25 个字：选区 + "摘"钮。
+        let (a, b) = (sh.char_at(&layer, page, 15, 0.25), sh.char_at(&layer, page, 25, 0.75));
+        sh.input(Input { pointer: Some(a), pressed: true, down: true, ..Input::default() });
+        sh.input(Input { pointer: Some(b), down: true, ..Input::default() });
+        sh.input(Input { pointer: Some(b), released: true, ..Input::default() });
+        sh.settle(Some(b));
+        sh.shoot(&mut s, &format!("{tag}-excerpt"));
+        sh.read.set_full(true);
+        sh.settle(None);
+        sh.shoot(&mut s, &format!("{tag}-full"));
+    }
+}
+
+/// 六本书 + 第一本的两张摘录（一段字：第 2–12 个字；一块框：页下半的一块），摆在名为书名的读书白板上。
+fn fake(layer: &kb_reader::TextLayer) -> Snapshot {
+    let mut snap = Snapshot::default();
+    let node = |n: u64, title: &str, body: String, status| Node { id: id(n), kind: "note".into(), status, title: title.into(), body, aliases: vec![] };
+    for (k, t) in TITLES.iter().enumerate() {
+        snap.nodes.insert(id(k as u64), node(k as u64, t, format!("[{t}](../files/book{k}.pdf)\n"), Status::Confirmed));
+    }
+    let rects = kb_reader::rects(layer, 2..12);
+    let text = kb_reader::quote(layer, 2..12);
+    let box_ = [72.0, 120.0, 300.0, 180.0];
+    let marks = [(20, format!("> {}\n", text.trim()), rects), (21, "![](<../files/shot.png>)\n".to_string(), vec![box_])];
+    let region = id(30);
+    snap.regions.insert(region, Region { id: region, name: TITLES[0].into(), bounds: [0.0, 0.0, 4000.0, 3000.0], style: Some("tint = \"violet\"".into()), page: None });
+    for (k, (n, body, rects)) in marks.into_iter().enumerate() {
+        snap.nodes.insert(id(n), node(n, &format!("{} p.1", TITLES[0]), body, Status::Draft));
+        snap.relations.push(Relation::new(id(n), id(0), RelationKind::Semantic(excerpt::RELATION.into())));
+        let at = Excerpt { page: Some(1), cfi: None, rects, quote: String::new(), at: "2026-11-26".into() };
+        snap.props.insert(id(n), vec![(excerpt::KEY.into(), at.raw())]);
+        snap.instances.push(Instance { id: id(40 + n), node: id(n), region, parent: None, pos: [k as f64 * 300.0, 0.0], size: None, style: None, pad: None });
+    }
+    snap.instances.sort_by_key(|i| i.id);
+    snap
+}
+
+struct Shot<'a> {
+    theme: &'a Theme,
+    size: (u32, u32, f64),
+    ui: UiState,
+    nav: Nav,
+    read: ReadPage,
+    snap: Arc<Snapshot>,
+    root: &'a Path,
+    now: f64,
+}
+
+impl<'a> Shot<'a> {
+    fn new(theme: &'a Theme, size: (u32, u32, f64), snap: Arc<Snapshot>, root: &'a Path, books: &mut Books) -> Self {
+        let mut read = ReadPage::new(books.reading());
+        read.show();
+        let mut nav = Nav::new();
+        nav.show("阅读");
+        Shot { theme, size, ui: UiState::default(), nav, read, snap, root, now: 0.0 }
+    }
+
+    fn win(&self) -> ([f32; 2], f32) {
+        ([self.size.0 as f32, self.size.1 as f32], self.size.2 as f32)
+    }
+
+    /// 书架上第 k 本书脊的中间（按书架的摆法算，页数取测试 PDF 的 1 页）。
+    fn spine(&self, k: usize) -> [f32; 2] {
+        let (win, d) = self.win();
+        let r = &self.theme.ui.read;
+        let area = layers::board_area(self.theme, true, win, d);
+        let sizes: Vec<[f32; 3]> = (0..TITLES.len())
+            .map(|i| {
+                let (spine, tall, cover) = read_page::dims(r, id(i as u64), 1);
+                [if i == 0 { cover } else { spine } * d, tall * d, 0.0]
+            })
+            .collect();
+        let rc = read_page::layout(r, area, &sizes, d)[k];
+        [(rc[0] + rc[2]) / 2.0, (rc[1] + rc[3]) / 2.0]
+    }
+
+    /// 第一页上第 i 个字的屏幕位置（at = 字宽里的比例）：一半、缩放 1、没滚动。
+    fn char_at(&self, layer: &kb_reader::TextLayer, size: [f32; 2], i: usize, at: f32) -> [f32; 2] {
+        let (win, d) = self.win();
+        let r = &self.theme.ui.read;
+        let rc = read_page::pages(r, read_page::column(r, win, false), &[size], r.zoom[0], false, d)[0];
+        let c = layer.chars[i].rect;
+        read_page::to_screen(rc, size, [c[0] + c[2] * at, c[1] + c[3] / 2.0])
+    }
+
+    /// 一帧：读书白板（一半时右边露出来）+ 阅读那一层。
+    fn input(&mut self, input: Input) -> (DrawList, bool) {
+        let theme = self.theme;
+        let (win, d) = self.win();
+        // 白板：镜头对着两张摘录，挪到右半边中间（同 BoardPage::show_beside）。
+        let mut view = Viewport { pan: [0.0, 0.0], zoom: 1.0, dpr: self.size.2, size: [win[0] as f64, win[1] as f64] };
+        view.center_on([150.0, 0.0]);
+        view.pan[0] += view.size[0] * f64::from(theme.ui.read.split) / 2.0;
+        let mut stage = Shooter::stage(view);
+        let board = stage.draw(&self.snap, theme, &plain(None), None, self.now).list;
+        let zen = self.read.zen();
+        let pass = Pass { theme, input: &input, dpr: d, now: self.now, reduced: false, win, search: None, zen };
+        let f = In { theme, snap: &self.snap, area: layers::board_area(theme, true, win, d), win, input: &input, dpr: d, now: self.now, reduced: false, root: Some(self.root) };
+        let read = &mut self.read;
+        let mut busy = false;
+        let (_, out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| busy = ui.layer(if zen { layers::PAGE } else { layers::INBOX }, |ui| read.frame(ui, &f)));
+        self.read.handle(&out.events, &self.snap);
+        self.read.take_requests();
+        self.now += 1.0 / 60.0;
+        let mut list = if zen { board } else { DrawList { background: board.background, items: Vec::new() } };
+        list.items.extend(out.list.items);
+        (list, busy || out.animating)
+    }
+
+    /// 画到静下来（文档线程的活回来、过渡走完）；pointer：指针停在哪。
+    fn settle(&mut self, pointer: Option<[f32; 2]>) {
+        for _ in 0..600 {
+            if !self.input(Input { pointer, ..Input::default() }).1 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    fn shoot(&mut self, s: &mut Shooter, name: &str) {
+        let (list, _) = self.input(Input::default());
+        s.save(name, &list, [self.size.0, self.size.1]);
+    }
+}

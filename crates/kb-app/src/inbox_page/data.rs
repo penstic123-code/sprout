@@ -41,6 +41,8 @@ pub struct Board {
     /// 点开时白板跳到的那张卡。
     pub first: Id,
     pub ts: i64,
+    /// 读书白板的书卡：点开回这本书的阅读页，不跳白板。
+    pub book: Option<Id>,
 }
 
 /// `inbox` 的回答。
@@ -88,7 +90,7 @@ impl Inbox {
             .collect();
         let groups = list("groups").map(|g| (g["value"].as_str().map(str::to_string), g["items"].as_array().into_iter().flatten().filter_map(id).collect())).collect();
         let boards = list("boards")
-            .filter_map(|b| Some(Board { region: id(&b["region"])?, name: text(&b["name"]), count: b["count"].as_u64().unwrap_or(0) as usize, first: id(&b["first"])?, ts: b["ts"].as_i64().unwrap_or(0) }))
+            .filter_map(|b| Some(Board { region: id(&b["region"])?, name: text(&b["name"]), count: b["count"].as_u64().unwrap_or(0) as usize, first: id(&b["first"])?, ts: b["ts"].as_i64().unwrap_or(0), book: id(&b["book"]) }))
             .collect();
         Inbox { waiting: v["waiting"].as_u64().unwrap_or(0) as usize, items, groups, boards }
     }

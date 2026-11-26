@@ -624,7 +624,7 @@ pub enum FootPart {
 /// 状态（hover、press、selected、focus、disabled）写在 [ui.state.*]，盖在部件上面；
 /// 某个部件对某个状态有不同的样子，就写 [ui.<部件>_<状态>]（例如 tab_selected）。
 /// 不直接用 [state.*]：那组是给画布节点的（悬停上浮、投影），按钮不该跟着浮起来。
-/// [ui.page]、[ui.page_text]、[ui.page_print]、[ui.page_edit] 不是控件部件，是编辑页的版面（page.rs），单独成字段；[ui.me] 同样是个人页的版面（me.rs）。
+/// [ui.page]、[ui.page_text]、[ui.page_print]、[ui.page_edit] 不是控件部件，是编辑页的版面（page.rs），单独成字段；[ui.me] 同样是个人页的版面（me.rs），[ui.read] 是书架和阅读页的（read.rs）。
 #[derive(Clone, Debug, Deserialize)]
 pub struct UiTheme {
     pub state: HashMap<String, NodePatch>,
@@ -636,6 +636,8 @@ pub struct UiTheme {
     pub search_at: crate::SearchAt,
     /// [ui.me]：个人页的版面数（me.rs）。
     pub me: crate::MeRule,
+    /// [ui.read]：书架和阅读页的版面数、书上标记（read.rs）。
+    pub read: crate::ReadRule,
     #[serde(flatten)]
     pub parts: HashMap<String, NodePatch>,
 }

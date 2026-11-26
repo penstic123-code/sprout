@@ -40,6 +40,7 @@ use crate::{
     plan_page::{self, PlanPage},
     player::Player,
     proposal_bar::ProposalBar,
+    read_page::{self, ReadPage},
     recall_page::{self, Recall},
     search::Search,
     search_overlay,
@@ -113,10 +114,12 @@ pub struct BoardPage {
     pub plan: PlanPage,
     /// 收集盒页（导航的"收集盒"，inbox_page/）：同闪卡页盖住白板露出来的那块，三者同时只开一个。页没开也数待整理几张（聊天面板的黄点）。
     pub inbox: InboxPage,
+    /// 阅读（导航的"阅读"，read_page/）：书架同收集盒盖住白板露出来的那块；打开一本书沉浸，一半时右边露出这块白板。
+    pub read: ReadPage,
 }
 
 impl BoardPage {
-    pub fn new(notice: Option<String>) -> Self {
+    pub fn new(notice: Option<String>, read: ReadPage) -> Self {
         let mut bar = Bar::default();
         bar.notice = notice.map(|n| (n, Instant::now()));
         BoardPage {
@@ -153,6 +156,7 @@ impl BoardPage {
             home: UserPages::default(),
             plan: PlanPage::default(),
             inbox: InboxPage::default(),
+            read,
         }
     }
 
@@ -191,6 +195,16 @@ impl BoardPage {
         self.open_area(cx).map(f64::from)
     }
 
+    /// 阅读页右边的白板对到这张卡：镜头跳过去（不留选中），一半时再挪到右半边的中间。
+    fn show_beside(&mut self, cx: &mut Cx, node: Id) {
+        self.jump(cx, node);
+        self.gesture.selected.clear();
+        let shift = self.read.half().then(|| f64::from(cx.theme.ui.read.split) / 2.0);
+        if let (Some(l), Some(k)) = (cx.live.as_deref_mut(), shift) {
+            l.stage.view.pan[0] += l.stage.view.size[0] * k;
+        }
+    }
+
     /// 输入路由：返回要不要再画一帧。
     fn input(&mut self, cx: &mut Cx, event: &WindowEvent, consumed: bool) -> bool {
         let Some(l) = cx.live.as_deref_mut() else { return false };
@@ -210,7 +224,7 @@ impl BoardPage {
                 }
             }
             // 设置页、收集盒页开着：白板的快捷键都不管（页上只有点按和密钥框）。
-            WindowEvent::KeyboardInput { .. } if self.settings.open || self.inbox.open => {}
+            WindowEvent::KeyboardInput { .. } if self.settings.open || self.inbox.open || self.read.open => {}
             // 自建页面开着：白板的快捷键都不管，只留撤销 / 重做（挪块、加块都能撤）。
             WindowEvent::KeyboardInput { event, .. } if (self.home.open || self.plan.open) && !self.page.zen() => {
                 if event.state == ElementState::Pressed && !l.egui.ctx().egui_wants_keyboard_input()
@@ -375,6 +389,7 @@ impl BoardPage {
             Reply::Read(name, v) => {
                 self.recall.reply(name, &v);
                 self.inbox.reply(name, &v);
+                self.read.reply(name, &v);
             }
             Reply::Canvas { region, rev, snap } => self.pane.previews.loaded(region, rev, snap),
             Reply::Component { id, rev, comp } => self.pane.previews.loaded_card(id, rev, comp),
@@ -419,6 +434,7 @@ impl Page for BoardPage {
             self.home.close();
             self.plan.close();
             self.inbox.close();
+            self.read.close();
         }
         match what {
             Opens::Page(_) => {}
@@ -427,6 +443,7 @@ impl Page for BoardPage {
             Opens::Cards => self.recall.show(),
             Opens::Settings => self.settings.show(),
             Opens::Inbox => self.inbox.show(),
+            Opens::Read => self.read.show(),
             Opens::Search => self.search.show(),
             Opens::New => self.new_paper = true,
         }
@@ -443,8 +460,8 @@ impl Page for BoardPage {
             self.drop_files(cx, files, true);
         }
         // 沉浸编辑页开着：聊天面板先收起（左下角的圆钮还在，点了照常叫出来），关上时还原。
-        // 闪卡复习页同样沉浸（restyle-v3.md P12c）：导航退下、聊天收起。
-        let zen = self.page.zen() || self.recall.studying();
+        // 闪卡复习页、阅读页同样沉浸（restyle-v3.md P12c、S7）：导航退下、聊天收起。
+        let zen = self.page.zen() || self.recall.studying() || self.read.zen();
         match (zen, self.zen_fold) {
             (true, None) => self.zen_fold = Some(std::mem::replace(&mut self.pane.folded, true)),
             (false, Some(folded)) => {
@@ -550,6 +567,9 @@ impl Page for BoardPage {
         let inbox = &mut self.inbox;
         let mut inbox_busy = false;
         let inbox_in = inbox_page::In { theme, area, pointer, dpr, now, unix, snap };
+        let read = &mut self.read;
+        let mut read_busy = false;
+        let read_in = read_page::In { theme, snap, area, win, input: &input, dpr, now, reduced, root: l.surface.root.as_deref() };
         let settings = &mut self.settings;
         let settings_in = settings_page::In { theme, area, input: &input, dpr, ai: &ai_info };
         let root = l.surface.root.as_deref();
@@ -578,6 +598,10 @@ impl Page for BoardPage {
             }
             if inbox.open {
                 inbox_busy = ui.layer(layers::INBOX, |ui| inbox.frame(ui, &inbox_in));
+            }
+            // 书架在收集盒那一格；读书时沉浸，在编辑页那一层（聊天叫出来时仍在它上面）。
+            if read.open {
+                read_busy = ui.layer(if read.zen() { layers::PAGE } else { layers::INBOX }, |ui| read.frame(ui, &read_in));
             }
             layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, path, proposals, zen, |ui| {
                 page_busy = page.frame(ui, &page_view::In { theme, snap, win, input: &input, root, now, reduced, dpr });
@@ -616,6 +640,10 @@ impl Page for BoardPage {
         // 页没开时也要数待整理几张：快照换了版本就问一次（开着时重取整份）。
         self.inbox.sync(snap.rev);
         for r in self.inbox.take_requests() {
+            cx.out.send(r);
+        }
+        self.read.handle(&out.events, snap);
+        for r in self.read.take_requests() {
             cx.out.send(r);
         }
         self.pane.inbox_waiting = self.inbox.waiting > 0;
@@ -672,8 +700,20 @@ impl Page for BoardPage {
         if let Some(node) = self.inbox.opened.take() {
             self.page.open(node, Origin::Inbox);
         }
+        // 收集盒里点了读书白板：打开这本书的阅读页。阅读页要白板对到哪张卡（读书白板的第一张、刚摘上去的那张）就对过去。
+        if let Some(book) = self.inbox.book.take() {
+            self.inbox.close();
+            if let Some(row) = cx.nav.rows.iter().position(|r| matches!(r.opens, Opens::Read)) {
+                cx.nav.current = row;
+            }
+            self.read.open_book(snap, book);
+        }
+        let drawn = cx.live.as_ref().and_then(|l| l.stage.board.drawn()).map(|c| c.snap.clone());
+        if let Some(node) = self.read.board.take().or_else(|| drawn.and_then(|s| self.read.take_placed(&s))) {
+            self.show_beside(cx, node);
+        }
         let Some(l) = cx.live.as_deref_mut() else { return };
-        if frame.animating || page_busy || recall_busy || home_busy || inbox_busy || typed.0 || l.stage.camera.flying() || out.animating || self.pane.previews.busy() || self.pane.links.busy() || self.spot.busy() || self.tree.busy() || again.is_some_and(|d| d.is_zero()) {
+        if frame.animating || page_busy || recall_busy || home_busy || inbox_busy || read_busy || typed.0 || l.stage.camera.flying() || out.animating || self.pane.previews.busy() || self.pane.links.busy() || self.spot.busy() || self.tree.busy() || again.is_some_and(|d| d.is_zero()) {
             l.window.request_redraw();
         }
         // 换了空间（进出框）：输入框的位置属于旧空间，保存并结束。

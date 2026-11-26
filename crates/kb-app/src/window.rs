@@ -60,7 +60,8 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
     let folder = engine.as_ref().map(|(_, f)| f.clone());
     // 用户字体在建页面之前装上：页面里量字的、编辑页排字的、渲染器画字的都从 kb-text 取同一批字体。
     kb_text::fonts::install(folder.as_deref().map(|f| files.fonts.read_files(f)).unwrap_or_default());
-    let pages = page::pages(notice);
+    let mut books = Books::start(folder.as_deref(), reader);
+    let pages = page::pages(notice, crate::read_page::ReadPage::new(books.reading()));
     let nav = Nav::new();
     // 白板的 `[space]` 设置：和命令层同一份，打开时读一次（改了要重开，design/space-build.md「框的几何」）。
     let cmd = Arc::new(engine.as_ref().map_or_else(crate::vault::default_settings, |(e, _)| e.settings().clone()));
@@ -79,7 +80,6 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
         )
     });
     let close_at = close_after.map(|s| Instant::now() + Duration::from_secs_f64(s));
-    let books = Books::start(folder.as_deref(), reader);
     let mut app = App { feed, snap, folder, files, books, theme, space, cmd, proxy, close_at, out: Outbox { ops, pending: 0 }, live: None, pages, page: 0, nav };
     let start = app.nav.start();
     app.route(Some(start));

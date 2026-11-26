@@ -1,0 +1,289 @@
+//! 阅读页（design/reading.md 第 2、4 节，ui-redesign.md「阅读规矩」）：沉浸，书在左（一半）或铺满；一页一张纸竖着叠、不歪，
+//! 缩放 = 整页等比放大。在字上拖 = 选字（不切模式），松手后选区末尾一枚方钮"摘"，点它或回车 = 命令 `excerpt`
+//! （放进这本书的读书白板）。摘过的字下面一笔朱红细线（几何线、首尾收细，不走画笔），框过的区域四角朱红裁切线。
+//! 回跳（`goto`）：书滚到那一页、标记落在视野上三分之一，那一笔从头写到尾（[motion] excerpt_flash）。
+//! 摆放只有 `column`、`pages` 两处（纯函数）；页面坐标（PDF 用户空间，点，原点左下）和屏幕的换算只在 `to_screen` / `to_page`。
+
+use std::collections::HashMap;
+
+use kb_domain::Id;
+use kb_motion::Motion;
+use kb_reader::{TextLayer, Tile};
+use kb_scene::draw::{Prim, Rect};
+use kb_theme::ReadRule;
+use kb_ui::{Event, Flags, Icon, Key, Ui, id::Id as UiId};
+use serde_json::json;
+
+use super::{Book, In, data::Mark};
+use crate::{layers::PAGE, measure::Measure, ops::Request, page_shell};
+
+/// 摘录的 `quote` 在选中文字前后各多带几个字（书换版本时按原文找回位置，reading.md 第 3 节）。
+const CONTEXT: usize = 20;
+
+fn id(part: &str) -> UiId {
+    UiId::new("read_book").part(part)
+}
+
+/// 书占的那块（屏幕像素）：一半 = 窗口左边 split 宽，铺满 = 整窗。
+pub fn column(r: &ReadRule, win: [f32; 2], full: bool) -> Rect {
+    [0.0, 0.0, if full { win[0] } else { win[0] * r.split }, win[1]]
+}
+
+/// 每页没滚动时的屏幕矩形：纸宽 = min(一半 page_w / 铺满 fill_w, 那块宽 − 2·side) × 缩放，在那块里水平居中；
+/// 第一页顶离窗口 top，纸距 page_gap，纸高按页的长宽比。sizes：每页尺寸（点）。
+pub fn pages(r: &ReadRule, area: Rect, sizes: &[[f32; 2]], zoom: f32, full: bool, d: f32) -> Vec<Rect> {
+    let width = ((if full { r.fill_w } else { r.page_w }) * d).min(area[2] - area[0] - 2.0 * r.side * d) * zoom;
+    let x = (area[0] + area[2] - width) / 2.0;
+    let mut y = r.top * d;
+    sizes
+        .iter()
+        .map(|s| {
+            let h = width * s[1] / s[0];
+            let rect = [x, y, x + width, y + h];
+            y += h + r.page_gap * d;
+            rect
+        })
+        .collect()
+}
+
+/// 页面坐标 → 屏幕：rc 是这页纸的屏幕矩形，size 是页尺寸（点）。离屏截图也按它算拖选的起止点。
+pub fn to_screen(rc: Rect, size: [f32; 2], p: [f32; 2]) -> [f32; 2] {
+    let s = (rc[2] - rc[0]) / size[0];
+    [rc[0] + p[0] * s, rc[1] + (size[1] - p[1]) * s]
+}
+
+fn to_page(rc: Rect, size: [f32; 2], q: [f32; 2]) -> [f32; 2] {
+    let s = (rc[2] - rc[0]) / size[0];
+    [(q[0] - rc[0]) / s, size[1] - (q[1] - rc[1]) / s]
+}
+
+/// 页面上的矩形 [左, 下, 宽, 高] → 屏幕矩形。
+fn rect_on(rc: Rect, size: [f32; 2], r: [f32; 4]) -> Rect {
+    let [x0, y0] = to_screen(rc, size, [r[0], r[1] + r[3]]);
+    let [x1, y1] = to_screen(rc, size, [r[0] + r[2], r[1]]);
+    [x0, y0, x1, y1]
+}
+
+fn contains(r: Rect, p: [f32; 2]) -> bool {
+    p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3]
+}
+
+/// 正在拖的选字：在第几页、从页面上哪一点起、按下时的屏幕位置、拖过门槛没有。
+struct Drag {
+    page: u32,
+    from: [f32; 2],
+    start: [f32; 2],
+}
+
+/// 选中的字：页、行矩形（页面坐标）、文字、带前后文的原文。
+struct Sel {
+    page: u32,
+    rects: Vec<[f32; 4]>,
+    text: String,
+    quote: String,
+}
+
+pub struct Reading {
+    pub book: Book,
+    pub full: bool,
+    zoom: usize,
+    /// 往下翻了多少（屏幕像素）。
+    scroll: f32,
+    /// 书占的那块：一半 ↔ 铺满只在这里过渡。
+    area: Motion<[f32; 4]>,
+    drag: Option<Drag>,
+    sel: Option<Sel>,
+    /// 上一帧"摘"钮的矩形（按在它上面不算重新选字）。
+    take: Option<Rect>,
+    /// 回跳：等页尺寸到了再滚过去；那一笔重写一遍。
+    goto: Option<(u32, Vec<[f32; 4]>)>,
+    flash: Option<Id>,
+    flashing: Motion<f32>,
+    measure: Measure,
+}
+
+/// 这一帧画完的结果：还要不要接着画、看得见的页（要文字层）、回车摘下的。
+pub struct Drawn {
+    pub busy: bool,
+    pub visible: Vec<u32>,
+    pub excerpt: Option<Request>,
+}
+
+impl Reading {
+    pub fn new(book: Book) -> Self {
+        Self { book, full: false, zoom: 0, scroll: 0.0, area: Motion::default(), drag: None, sel: None, take: None, goto: None, flash: None, flashing: Motion::default(), measure: Measure::default() }
+    }
+
+    /// 回跳到这张摘录：滚到那一页、那几个矩形，标记重写一遍。
+    pub fn goto(&mut self, node: Id, page: u32, rects: Vec<[f32; 4]>) {
+        self.goto = Some((page, rects));
+        self.flash = Some(node);
+        self.flashing = Motion::default();
+    }
+
+    /// 选区摘成一张卡：放进这本书的读书白板（名字 = 书名，没有就建）的空位。
+    fn excerpt(&mut self) -> Option<Request> {
+        let s = self.sel.take()?;
+        let args = json!({ "book": self.book.id.to_string(), "page": s.page + 1, "rects": s.rects, "quote": s.quote, "text": s.text, "board": self.book.title });
+        Some(Request::Act("excerpt", args))
+    }
+
+    /// 画这一帧（PAGE 层）。sizes：每页尺寸（还没打开是空）；layers：取回来的文字层；marks：书上的摘录标记。
+    pub fn frame(&mut self, ui: &mut Ui, f: &In, sizes: &[[f32; 2]], layers: &HashMap<u32, TextLayer>, marks: &[Mark]) -> Drawn {
+        let (r, d, theme) = (&f.theme.ui.read, f.dpr, f.theme);
+        self.area.reduced = f.reduced;
+        self.flashing.reduced = f.reduced;
+        let area = self.area.drive(0, column(r, f.win, self.full), theme.transition("read_half"), f.now);
+        let zoom = r.zoom[self.zoom % r.zoom.len()];
+        let laid = pages(r, area, sizes, zoom, self.full, d);
+        let height = laid.last().map_or(0.0, |l| l[3] + r.top * d);
+        let most = (height - f.win[1]).max(0.0);
+        // 回跳：那几个矩形的顶落在视野上三分之一。
+        if let Some((page, rects)) = self.goto.take_if(|(p, _)| (*p as usize) < laid.len()) {
+            let k = page as usize;
+            let top = rects.iter().map(|x| rect_on(laid[k], sizes[k], *x)[1]).fold(f32::INFINITY, f32::min);
+            let top = if top.is_finite() { top } else { laid[k][1] };
+            self.scroll = top - f.win[1] / 3.0;
+        }
+        let over = f.input.pointer.filter(|&p| contains(area, p) && ui.top(p) == PAGE);
+        if over.is_some() {
+            self.scroll += f.input.wheel;
+        }
+        self.scroll = self.scroll.clamp(0.0, most);
+        let shown: Vec<Rect> = laid.iter().map(|l| [l[0], l[1] - self.scroll, l[2], l[3] - self.scroll]).collect();
+        let visible: Vec<u32> = (0..shown.len() as u32).filter(|&k| shown[k as usize][3] > 0.0 && shown[k as usize][1] < f.win[1]).collect();
+
+        // 选字：按在有字的地方开始拖，拖过门槛按字选；按在别处清掉选区。
+        let page_at = |p: [f32; 2]| visible.iter().copied().find(|&k| contains(shown[k as usize], p));
+        if f.input.pressed && let Some(p) = over.filter(|p| !self.take.is_some_and(|t| contains(t, *p))) {
+            self.sel = None;
+            self.drag = page_at(p).and_then(|k| {
+                let from = to_page(shown[k as usize], sizes[k as usize], p);
+                layers.get(&k).and_then(|l| kb_reader::hit(l, from, r.slop)).map(|_| Drag { page: k, from, start: p })
+            });
+        }
+        if let (Some(g), Some(p)) = (&self.drag, f.input.pointer.filter(|_| f.input.down)) {
+            let far = (p[0] - g.start[0]).hypot(p[1] - g.start[1]) > r.drag * d;
+            let k = g.page as usize;
+            if far && let Some(layer) = layers.get(&g.page) {
+                let to = to_page(shown[k], sizes[k], p);
+                self.sel = kb_reader::span(layer, g.from, to).map(|range| {
+                    let wide = range.start.saturating_sub(CONTEXT)..(range.end + CONTEXT).min(layer.chars.len());
+                    Sel { page: g.page, rects: kb_reader::rects(layer, range.clone()), text: kb_reader::quote(layer, range).trim().to_string(), quote: kb_reader::quote(layer, wide) }
+                });
+            }
+        }
+        if f.input.released {
+            self.drag = None;
+        }
+        let excerpt = if f.input.key(Key::Enter) { self.excerpt() } else { None };
+
+        // 回跳的那一笔写到哪了（0 → 1）。
+        let flash = self.flash.map(|n| (n, self.flashing.drive_from(0, 0.0, 1.0, theme.transition("excerpt_flash"), f.now)));
+        let take = self.sel.as_ref().and_then(|s| s.rects.last().map(|x| (s.page as usize, *x))).filter(|(k, _)| *k < shown.len()).map(|(k, x)| {
+            let e = rect_on(shown[k], sizes[k], x);
+            let [w, h] = theme.ui_style("square_button", &[]).size.map(|v| v * d);
+            // 贴纸的右边、和选区最后一行齐：不压字。
+            let (x1, mid) = (shown[k][2] - r.take_gap * d, (e[1] + e[3]) / 2.0);
+            [x1 - w, mid - h / 2.0, x1, mid + h / 2.0]
+        });
+        self.take = take;
+        let window = [0.0, 0.0, f.win[0], f.win[1]];
+        let desk = theme.global.background.0;
+        ui.prims([Prim::Fill { rect: area, radius: 0.0, corner: 1.0, color: desk }, Prim::Clip { rect: area, radius: 0.0, corner: 1.0 }]);
+        let src_id = self.book.id.to_string();
+        for &k in &visible {
+            let (rc, size) = (shown[k as usize], sizes[k as usize]);
+            ui.surface(id("paper").child(k as usize), rc, "page_paper");
+            ui.prims([Prim::Image { rect: rc, src: crate::books::page_src(&src_id, k, Tile::WHOLE), alpha: 1.0 }]);
+            let mut items = Vec::new();
+            for m in marks.iter().filter(|m| m.page == k) {
+                let screen: Vec<Rect> = m.rects.iter().map(|x| rect_on(rc, size, *x)).collect();
+                let p = flash.filter(|(n, _)| *n == m.node).map_or(1.0, |(_, p)| p);
+                if m.framed {
+                    screen.iter().for_each(|s| crops(&mut items, r, *s, d));
+                } else {
+                    underline(&mut items, r, &screen, p, d);
+                }
+            }
+            if let Some(s) = self.sel.as_ref().filter(|s| s.page == k) {
+                items.extend(s.rects.iter().map(|x| Prim::Fill { rect: rect_on(rc, size, *x), radius: d * 2.0, corner: 1.0, color: r.select.0 }));
+            }
+            ui.prims(items);
+        }
+        ui.prims([Prim::Unclip]);
+
+        // 顶栏：返回 + 路径 + 当前页 / 总页，两枚圆钮（缩放、一半 / 铺满）。目录没有数据来源，先不出钮。
+        let b = page_shell::back(theme, d);
+        ui.icon_button_as(id("back"), b, Icon::ChevronLeft, "round_button", Flags::default());
+        let mid = (b[1] + b[3]) / 2.0;
+        let x = ui.path([b[2] + theme.ui.page.bar_gap * d, mid], &[&r.title, &self.book.title], false, &mut self.measure);
+        let current = visible.iter().find(|&&k| shown[k as usize][3] > f.win[1] / 3.0).map_or(0, |k| k + 1);
+        let [pw, ph] = theme.ui_style("read_pages", &[]).size.map(|v| v * d);
+        let px = x + r.tool_gap * d;
+        ui.label([px, mid - ph / 2.0, px + pw, mid + ph / 2.0], &r.pages.replacen("{}", &current.to_string(), 1).replacen("{}", &sizes.len().to_string(), 1), "read_pages");
+        let w = b[2] - b[0];
+        for (i, (name, icon)) in [("zoom", Icon::Search), ("half", Icon::Half)].into_iter().enumerate() {
+            let x0 = px + pw + i as f32 * (w + r.tool_gap * d);
+            ui.icon_button_as(id(name), [x0, b[1], x0 + w, b[3]], icon, "round_button", Flags::default());
+        }
+        if let Some(t) = take {
+            ui.button_as(id("take"), t, None, &r.take, "square_button", Flags::default());
+        }
+        ui.claim(if self.full { window } else { area });
+        let busy = self.area.sweep() | self.flashing.sweep();
+        if flash.is_some_and(|(_, p)| p >= 1.0) {
+            self.flash = None;
+        }
+        Drawn { busy, visible, excerpt }
+    }
+
+    /// 顶栏、"摘"钮点了什么：返回要不要回书架、摘下的那张。
+    pub fn handle(&mut self, events: &[Event]) -> (bool, Option<Request>) {
+        let mut out = (false, None);
+        for e in events {
+            let Event::Clicked(i) = *e else { continue };
+            if i == id("back") {
+                out.0 = true;
+            } else if i == id("zoom") {
+                self.zoom += 1;
+            } else if i == id("half") {
+                self.full = !self.full;
+            } else if i == id("take") {
+                out.1 = self.excerpt();
+            }
+        }
+        out
+    }
+}
+
+/// 摘过的字下面一笔朱红细线：贴着每行底下 line[1]，中间最粗 line[0]、首尾收细；p < 1 时只写到全长的 p（回跳那一下）。
+fn underline(items: &mut Vec<Prim>, r: &ReadRule, rows: &[Rect], p: f32, d: f32) {
+    let total: f32 = rows.iter().map(|s| s[2] - s[0]).sum();
+    let mut left = total * p;
+    // 一行分几段描出两条边：粗细按 sin 收到两头为 0。
+    const STEPS: usize = 12;
+    for s in rows {
+        if left <= 0.0 {
+            break;
+        }
+        let (x0, len) = (s[0], (s[2] - s[0]).min(left));
+        left -= len;
+        let y = s[3] + r.line[1] * d;
+        let t = r.line[0] * d;
+        let edge = |sign: f32| (0..=STEPS).map(move |i| {
+            let u = i as f32 / STEPS as f32;
+            [x0 + len * u, y + sign * t / 2.0 * (u * std::f32::consts::PI).sin()]
+        });
+        let ring: Vec<[f32; 2]> = edge(-1.0).chain(edge(1.0).collect::<Vec<_>>().into_iter().rev()).collect();
+        items.push(Prim::Poly { rings: vec![ring], color: r.mark.0 });
+    }
+}
+
+/// 框过的区域四角朱红裁切线：每角两笔，长 crop[0]、粗 crop[1]。
+fn crops(items: &mut Vec<Prim>, r: &ReadRule, s: Rect, d: f32) {
+    let (len, w) = (r.crop[0] * d, r.crop[1] * d);
+    for (x, y, dx, dy) in [(s[0], s[1], 1.0, 1.0), (s[2], s[1], -1.0, 1.0), (s[0], s[3], 1.0, -1.0), (s[2], s[3], -1.0, -1.0)] {
+        items.push(Prim::Line { points: vec![[x + dx * len, y], [x, y], [x, y + dy * len]], color: r.mark.0, width: w });
+    }
+}
