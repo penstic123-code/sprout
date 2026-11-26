@@ -46,6 +46,8 @@
 | 派生表：摘录位置 | kb-store 写入线程（`index.rs`，从摘录卡的 `source` 字段解析） | 阅读页画书上标记 | 不能直接改；摘录卡变了由写入流程重建 | 写入第 5 步 | SQLite `excerpt_index`（可重建） |
 | 读到哪 | kb-store 写入线程 | 阅读页 | 阅读页翻页停下时经命令线程交存储接口；不进操作日志 | 节流写 | SQLite `reading` |
 | 短编号 `#n` | kb-store `short_id.rs`（R13 名单）写入线程（AUTOINCREMENT 保证唯一） | 命令层 `model_text.rs`（唯一的换算处） | `render` 第一次给模型看某个 id 时经 `Store::short_ids` 分配；永不改 | 工具调用时 | SQLite `short_id`（不可重建） |
+| 摘录位置索引 | kb-store `excerpt_index.rs`（写入线程，随 `index::put` / `del`） | `Store::excerpts`（阅读页画标记） | 笔记写入时由 Markdown 解析 | 每次写笔记 | SQLite `excerpt_index`（可重建） |
+| 读到哪 | kb-store `reading.rs`（写入线程） | `Store::reading`（阅读页） | 翻页停下时经命令线程 `Store::set_reading` | 翻页停下 | SQLite `reading`（不可重建） |
 | 要点、组摘要 | 算：kb-ai `gist.rs`（每日整理开头一步）；写：kb-store 写入线程 | 只经 `Store::gist(id, 当前 hash)` 读，hash 不符返回空 | `put_gists`，只有整理调 | 每日整理 | SQLite `gist`（重算花钱，不随索引重建清） |
 | 模型用量 | kb-store 写入线程 | kb-cli `usage` | kb-ai 轮次线程每次请求结束经 `Store::add_usage` 写；不进操作日志 | 每次请求结束 | SQLite `ai_usage` |
 | 每日整理的步骤顺序 | kb-ai `organize.rs` | — | 别的设计要在整理里加步骤，改这一处的顺序：备份（[design/sync.md](design/sync.md)）→ 要点（[design/tokens.md](design/tokens.md)）→ 第一步 → 第二步 | 整理到点 | — |
