@@ -42,7 +42,7 @@
        ${row('字号', seg(['小', '中', '大'], 1))}`);
     const look = sec('外观',
       `${tiles('page', PAGES.map(([p, n]) => [p, `${desk(p)}<small>${n}</small>`]), 0)}
-       ${row('便签', `<span class="st-inks" data-k="sticky">${['var(--v-sun)', 'var(--v-lime)', '#F7D3DC'].map((c, i) => `<button class="${i ? '' : 'on'}" style="background:${c}"></button>`).join('')}</span>`)}`);
+       ${row('便签', `<span class="st-inks" data-k="sticky">${['var(--v-sun)', 'var(--v-lime)', 'var(--sticky-pink)'].map((c, i) => `<button class="${i ? '' : 'on'}" style="background:${c}"></button>`).join('')}</span>`)}`);
     const pen = sec('画笔',
       `${tiles('brush', BRUSHES.map((b) => [b[0], `${stroke(b)}<small>${b[0]}</small>`]), 0)}
        ${row('墨色', `<span class="st-inks">${INKS.map((c, i) => `<button class="${i ? '' : 'on'}" style="background:${c}"></button>`).join('')}</span>`)}

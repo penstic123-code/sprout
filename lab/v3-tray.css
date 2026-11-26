@@ -14,7 +14,7 @@ body.vj .tr .tr-hd i{display:block;width:36px;height:4px;margin:8px auto 0;borde
 body.vj .tr .tr-hd:hover i{background:var(--ink-4)}
 /* 名字 + 张数；右边一枚小圆钮去收集盒页 */
 body.vj .tr-top{display:flex;align-items:center;gap:10px;height:30px;padding:0 18px 0 24px}
-body.vj .tr-top b{font:500 15px/1 var(--font);letter-spacing:.08em;color:var(--ink)}
+body.vj .tr-top b{font:500 15px/1 var(--font);letter-spacing:var(--tr-m);color:var(--ink)}
 body.vj .tr-n{font:var(--t-ui-meta);color:var(--ink-3)}
 body.vj .tr .tr-all{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:var(--ink-3)}
 body.vj .tr .tr-all:hover{background:var(--face);color:var(--ink)}
@@ -23,8 +23,8 @@ body.vj .tr-all svg{width:15px;height:15px}
 /* 一行横滚：卡宽固定、顶对齐，最高 150，超出的正文截掉 */
 body.vj .tr-row{display:flex;align-items:flex-start;gap:14px;overflow-x:auto;overflow-y:hidden;padding:8px 24px 12px;scrollbar-width:none}
 body.vj .tr-row::-webkit-scrollbar{display:none}
-body.vj .tr .ic{flex:none;width:228px;max-height:150px;padding:11px 14px 12px;cursor:grab;touch-action:none;user-select:none;transition:box-shadow var(--d-2),opacity var(--d-2),width var(--d-3),margin var(--d-3),padding var(--d-3)}
-body.vj .tr .tt{margin-top:7px;font-size:15px;line-height:1.4}
+body.vj .tr .ic{flex:none;width:228px;max-height:150px;padding:12px 14px;cursor:grab;touch-action:none;user-select:none;transition:box-shadow var(--d-2),opacity var(--d-2),width var(--d-3),margin var(--d-3),padding var(--d-3)}
+body.vj .tr .tt{margin-top:8px;font-size:15px;line-height:1.4}
 body.vj .tr .tt.sm{font-size:14px}
 body.vj .tr .bd{font-size:13px;line-height:1.55;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 body.vj .tr .bd.big{font-size:14px}

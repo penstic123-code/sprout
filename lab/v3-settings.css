@@ -3,14 +3,14 @@
    界面本身无色：颜色只来自样张（桌面色、便签色、墨色点）和两处状态点。 */
 body.vj .st-pg{--w:760px;position:absolute;inset:0;overflow:auto;padding:30px 32px 72px;font-family:var(--font)}
 body.vj .st-pg>*{width:var(--w);max-width:100%;margin:0 auto}
-body.vj .st-hd h2{font:500 17px/1 var(--font);letter-spacing:.08em;color:var(--ink)}   /* 同收集盒顶行 */
+body.vj .st-hd h2{font:500 17px/1 var(--font);letter-spacing:var(--tr-m);color:var(--ink)}   /* 同收集盒顶行 */
 
 /* 小节：左名右项，上沿一条细线 */
 body.vj .st-s{display:grid;grid-template-columns:120px 1fr;gap:0 24px;padding:26px 0 22px;border-top:1px solid var(--hair-c)}
 body.vj .st-hd+.st-s{border-top:none;margin-top:18px}
-body.vj .st-s h3{margin:6px 0 0;font:500 15px/1.4 var(--font);letter-spacing:.08em;color:var(--ink)}
+body.vj .st-s h3{margin:6px 0 0;font:500 15px/1.4 var(--font);letter-spacing:var(--tr-m);color:var(--ink)}
 body.vj .st-c{min-width:0;display:flex;flex-direction:column}
-body.vj .st-sub{margin:6px 0 10px;font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.06em}
+body.vj .st-sub{margin:6px 0 10px;font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:var(--tr-s)}
 body.vj .st-tiles+.st-sub{margin-top:18px}
 body.vj .st-gap{height:14px}
 
@@ -19,7 +19,7 @@ body.vj .st-r{display:flex;align-items:center;gap:12px;min-height:44px}
 body.vj .st-tiles+.st-r{margin-top:12px}
 body.vj .st-n{font:var(--t-ui);color:var(--ink-2)}
 body.vj .st-r .sp{flex:1}
-body.vj .st-v{display:flex;align-items:center;gap:7px;font:var(--t-ui-meta);font-size:13px;color:var(--ink-3);letter-spacing:.04em}
+body.vj .st-v{display:flex;align-items:center;gap:8px;font:var(--t-ui-meta);font-size:13px;color:var(--ink-3);letter-spacing:var(--tr-s)}
 body.vj .st-v i{width:6px;height:6px;border-radius:50%}
 body.vj .st-pg button{font-family:var(--font);border:none;background:none;padding:0;cursor:pointer;color:inherit}
 
@@ -30,7 +30,7 @@ body.vj .st-pg .st-tile:hover{background:var(--hover)}
 body.vj .st-pg .st-tile.on{background:var(--face);box-shadow:var(--s-card);transform:translateY(-2px)}
 body.vj .st-tile b{font-weight:400;font-size:22px;line-height:1.3}
 body.vj .st-tile>span:first-child{font-size:15px;line-height:1.5}
-body.vj .st-tile small{font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.04em}
+body.vj .st-tile small{font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:var(--tr-s)}
 body.vj .st-tile>svg:not(.st-stroke){width:22px;height:22px;color:var(--ink-3);margin-top:6px}
 /* 桌面样张：桌面色上一张白卡 + 一张便签 */
 body.vj .st-desk{position:relative;width:92px;height:58px;border-radius:var(--r-s)}
@@ -70,7 +70,7 @@ body.vj .st-menu button.on{color:var(--ink);font-weight:500}
 body.vj .st-pg .st-link{font-size:13px;color:var(--ink);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--hair-c)}
 
 /* 按钮：同收集盒"现在整理"那颗胶囊 */
-body.vj .st-pg .st-btn{display:flex;align-items:center;gap:6px;height:34px;padding:0 14px 0 11px;border-radius:var(--r-pill);background:var(--face);font-size:13px;color:var(--ink-2);letter-spacing:.06em}
+body.vj .st-pg .st-btn{display:flex;align-items:center;gap:6px;height:34px;padding:0 14px 0 12px;border-radius:var(--r-pill);background:var(--face);font-size:13px;color:var(--ink-2);letter-spacing:var(--tr-s)}
 
 body.vj .st-btn .ico{width:16px;height:16px}
 

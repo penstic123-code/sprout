@@ -6,7 +6,7 @@ body.vj #main{user-select:none;-webkit-user-select:none}
 /* 选中框 + 手柄：墨色细线，白底小方块 */
 .ed-ring{position:absolute;box-shadow:0 0 0 1.5px var(--ink)}
 .ed-ring.lock{box-shadow:0 0 0 1.5px var(--ink-3)}
-.ed-ring svg{position:absolute;left:-10px;top:-10px;width:20px;height:20px;padding:4px;border-radius:50%;background:var(--ink-2);fill:none;stroke:var(--face);stroke-width:2}
+.ed-ring svg{position:absolute;left:-10px;top:-10px;width:20px;height:20px;padding:4px;border-radius:50%;background:var(--ink-2);fill:none;stroke:var(--face)}
 .ed-h{position:absolute;width:calc(var(--hs) * 2);height:calc(var(--hs) * 2);transform:translate(-50%,-50%);pointer-events:auto;display:grid;place-items:center}
 .ed-h::after{content:"";width:var(--hs);height:var(--hs);border-radius:2px;background:var(--face);box-shadow:0 0 0 1.5px var(--ink)}
 .ed-h[data-h=n],.ed-h[data-h=s]{cursor:ns-resize}
@@ -15,12 +15,12 @@ body.vj #main{user-select:none;-webkit-user-select:none}
 .ed-h[data-h=ne],.ed-h[data-h=sw]{cursor:nesw-resize}
 /* 进入：文件夹卡 / 区域选中时，右上角里面一颗圆钮 */
 .ed-go{transition:box-shadow var(--d-2) var(--ease),transform var(--d-1) var(--ease);position:absolute;width:30px;height:30px;border-radius:50%;background:var(--face);box-shadow:var(--s-card);display:grid;place-items:center;pointer-events:auto;cursor:pointer;color:var(--ink);animation:ed-pop var(--d-2) var(--ease)}
-.ed-go svg,.ed-more svg,.ed-row svg{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.ed-go svg,.ed-more svg,.ed-row svg{fill:none;stroke:currentColor}
 .ed-go svg{width:16px;height:16px}
 .ed-go:hover{box-shadow:var(--s-float)}
 
 /* 浮条：色点 · 卡面 · ⋯ */
-.ed-bar{position:absolute;display:flex;align-items:center;gap:2px;padding:5px 6px;border-radius:var(--r-pill);background:var(--face);box-shadow:var(--s-float);pointer-events:auto;animation:ed-pop var(--d-2) var(--ease)}
+.ed-bar{position:absolute;display:flex;align-items:center;gap:2px;padding:6px;border-radius:var(--r-pill);background:var(--face);box-shadow:var(--s-float);pointer-events:auto;animation:ed-pop var(--d-2) var(--ease)}
 .ed-bar b{cursor:pointer;display:grid;place-items:center}
 .ed-dot{width:28px;height:28px;border-radius:50%}
 .ed-dot::after{content:"";width:16px;height:16px;border-radius:50%;background:var(--d);transition:transform var(--d-1) var(--ease)}
@@ -59,7 +59,7 @@ body.vj #main{user-select:none;-webkit-user-select:none}
 .ed-cv{width:32px;height:32px;border-radius:8px;overflow:hidden;cursor:pointer;display:grid;place-items:center;background:var(--inset);font:400 11px/1 var(--font);color:var(--ink-2)}
 .ed-cv.on{box-shadow:0 0 0 1.5px var(--ink)}
 .ed-cv>svg{width:100%;height:100%}
-.ed-cv>svg.g{width:18px;height:18px;fill:none;stroke:var(--ink-2);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.ed-cv>svg.g{width:18px;height:18px;fill:none;stroke:var(--ink-2)}
 
 /* 框选、对齐线、连线中的虚线 */
 .ed-marq{position:absolute;border:1px solid color-mix(in srgb,var(--ink) 45%,transparent);background:color-mix(in srgb,var(--ink) 4%,transparent);border-radius:4px}

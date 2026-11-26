@@ -8,9 +8,9 @@ body.vj[data-s=me] #side .me{background:var(--face);box-shadow:var(--s-ctl);colo
 
 /* 顶行：名字 + 唯一的入口"设置"（按钮同收集盒"现在整理"） */
 body.vj .me-hd{display:flex;align-items:center;gap:10px}
-body.vj .me-hd h2{font:500 17px/1 var(--font);letter-spacing:.08em}
+body.vj .me-hd h2{font:500 17px/1 var(--font);letter-spacing:var(--tr-m)}
 body.vj .me-sp{flex:1}
-body.vj .me-btn{display:flex;align-items:center;gap:6px;height:34px;padding:0 14px 0 11px;border:none;border-radius:var(--r-pill);background:var(--face);font:400 13px/1 var(--font);color:var(--ink-2);letter-spacing:.06em;cursor:pointer}
+body.vj .me-btn{display:flex;align-items:center;gap:6px;height:34px;padding:0 14px 0 12px;border:none;border-radius:var(--r-pill);background:var(--face);font:400 13px/1 var(--font);color:var(--ink-2);letter-spacing:var(--tr-s);cursor:pointer}
 body.vj .me-btn svg{width:16px;height:16px}
 
 
@@ -18,16 +18,16 @@ body.vj .me-btn svg{width:16px;height:16px}
 body.vj .me-c{display:flex;flex-direction:column;gap:18px;padding:var(--pad);background:var(--face);border-radius:var(--r-card);box-shadow:var(--s-card)}
 body.vj .me-rec{margin-top:34px;gap:26px}
 body.vj .me-two{display:grid;grid-template-columns:1fr 1fr;gap:var(--gap);margin-top:var(--gap)}
-body.vj .me-c h3{display:flex;align-items:baseline;gap:10px;font:500 15px/1 var(--font);letter-spacing:.08em}
-body.vj .me-c h3 small,body.vj .me-c em{margin-left:auto;font:var(--t-ui-meta);font-style:normal;color:var(--ink-3);letter-spacing:.04em}
+body.vj .me-c h3{display:flex;align-items:baseline;gap:10px;font:500 15px/1 var(--font);letter-spacing:var(--tr-m)}
+body.vj .me-c h3 small,body.vj .me-c em{margin-left:auto;font:var(--t-ui-meta);font-style:normal;color:var(--ink-3);letter-spacing:var(--tr-s)}
 
 /* 数：大数字 64（同闪卡"今天"），其余 26（同 --t-page）；单位和名字是角注 */
 body.vj .me-nums{display:flex;align-items:flex-end;gap:48px}
 body.vj .me-num{display:flex;flex-direction:column;gap:6px}
-body.vj .me-num b{font:var(--t-page);font-weight:500;letter-spacing:.02em}
+body.vj .me-num b{font:var(--t-page);font-weight:500;letter-spacing:var(--tr-xl)}
 body.vj .me-num.me-big b{font:500 64px/1 var(--font)}
 body.vj .me-num small{margin-left:4px;font:var(--t-ui-meta);color:var(--ink-3)}
-body.vj .me-num span{font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.12em}
+body.vj .me-num span{font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:var(--tr-s)}
 
 /* 格子：一列一周，周一在上；列宽平分卡宽，格子正方；0 张 = 内嵌色，1–4 档 = 墨色 12 / 24 / 40 / 60%；今天描一圈 */
 body.vj .me-heat{--cg:3px;display:flex;flex-direction:column;gap:8px}
@@ -45,7 +45,7 @@ body.vj .me-grid i.me-fu{background:none}
 /* 各区域：分段条（同闪卡）+ 三列图例：页签 + 名字 + 张数 */
 body.vj .me-split{display:flex;gap:3px;height:6px}
 body.vj .me-split i{border-radius:3px}
-body.vj .me-legend{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 28px;margin-top:-12px;font:var(--t-ui-meta);color:var(--ink-2);letter-spacing:.06em}
+body.vj .me-legend{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 28px;margin-top:-12px;font:var(--t-ui-meta);color:var(--ink-2);letter-spacing:var(--tr-s)}
 body.vj .me-legend span{display:flex;align-items:center;gap:8px}
 body.vj .me-legend small{margin-left:auto;font-size:inherit;color:var(--ink-3)}
 body.vj .me-tab{flex:none;width:14px;height:7px;border-radius:2px}

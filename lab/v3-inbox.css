@@ -8,24 +8,24 @@ body.vj .ibx button{font-family:var(--font)}
 
 /* 顶上一行：名字 + 张数 + 时间 / 主题切换；右边导入、整理时间、现在整理 */
 body.vj .ibx .hd{display:flex;align-items:center;gap:10px}
-body.vj .ibx .hd h2{font:500 17px/1 var(--font);letter-spacing:.08em;color:var(--ink)}
+body.vj .ibx .hd h2{font:500 17px/1 var(--font);letter-spacing:var(--tr-m);color:var(--ink)}
 body.vj .ibx .hd .n{font:var(--t-ui-meta);color:var(--ink-3)}
 body.vj :is(.ibx,.tr) .sp{flex:1}
-body.vj .ibx .when{display:flex;align-items:center;gap:7px;font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.06em}
+body.vj .ibx .when{display:flex;align-items:center;gap:8px;font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:var(--tr-s)}
 body.vj .ibx .when i{width:6px;height:6px;border-radius:50%;background:var(--v-sun)}   /* 同对话栏"待整理"的点 */
-body.vj .ibx .go{display:flex;align-items:center;gap:6px;height:34px;padding:0 14px 0 11px;margin-left:8px;border:none;border-radius:var(--r-pill);background:var(--face);font:400 13px/1 var(--font);color:var(--ink-2);letter-spacing:.06em;cursor:pointer}
+body.vj .ibx .go{display:flex;align-items:center;gap:6px;height:34px;padding:0 14px 0 12px;margin-left:8px;border:none;border-radius:var(--r-pill);background:var(--face);font:400 13px/1 var(--font);color:var(--ink-2);letter-spacing:var(--tr-s);cursor:pointer}
 body.vj .ibx .go svg{width:16px;height:16px}
 
 /* 时间 / 主题：安静的两段切换，只是两个字，当前的墨色深 + 下面一条短线 */
 body.vj .ibx .vw{display:flex;gap:4px;margin-left:14px}
-body.vj .ibx .vw button{position:relative;height:28px;padding:0 8px;border:none;background:none;font:400 13px/1 var(--font);color:var(--ink-3);letter-spacing:.08em;cursor:pointer}
+body.vj .ibx .vw button{position:relative;height:28px;padding:0 8px;border:none;background:none;font:400 13px/1 var(--font);color:var(--ink-3);letter-spacing:var(--tr-s);cursor:pointer}
 body.vj .ibx .vw button.on{color:var(--ink)}
 body.vj .ibx .vw button.on::after{content:"";position:absolute;left:8px;right:8px;bottom:2px;height:1.5px;border-radius:1px;background:var(--ink)}
 
 /* 昨晚整理：一行小记录，点开是逐张的清单（每行一个撤回钮） */
 body.vj .ibx .lst{margin-top:22px;border-radius:var(--r-m);transition:background var(--d-2)}
 body.vj .ibx .lst.on{background:color-mix(in srgb,var(--face) 45%,transparent)}
-body.vj .ibx .lst-h{width:100%;display:flex;align-items:center;gap:10px;height:40px;padding:0 12px;border:none;background:none;border-radius:var(--r-m);font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.04em;cursor:pointer}
+body.vj .ibx .lst-h{width:100%;display:flex;align-items:center;gap:10px;height:40px;padding:0 12px;border:none;background:none;border-radius:var(--r-m);font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:var(--tr-s);cursor:pointer}
 body.vj .ibx .lst-h:hover{background:var(--hover)}
 body.vj .ibx .lst-h>svg{width:15px;height:15px;flex:none}
 body.vj .ibx .lst-h b{font-weight:400;color:var(--ink-2)}
@@ -42,12 +42,12 @@ body.vj .ibx .lst-u svg{width:15px;height:15px}
 
 /* 组：组名 15（同远看区域名那一档），日期是角注；组里的卡排成 --n 列 */
 body.vj .ibx .grp{margin-top:30px}
-body.vj .ibx .grp h3{display:flex;align-items:baseline;gap:10px;margin:0 0 14px 4px;font:500 15px/1 var(--font);letter-spacing:.08em;color:var(--ink)}
-body.vj .ibx .grp h3 span{font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.04em}
+body.vj .ibx .grp h3{display:flex;align-items:baseline;gap:10px;margin:0 0 14px 4px;font:500 15px/1 var(--font);letter-spacing:var(--tr-m);color:var(--ink)}
+body.vj .ibx .grp h3 span{font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:var(--tr-s)}
 body.vj .ibx .cards{columns:var(--n);column-gap:var(--gap)}
 body.vj .ibx .cards .ic{break-inside:avoid;margin-bottom:14px}
 /* 更早：收成一行，点开接着往下排 */
-body.vj .ibx .more{display:flex;align-items:center;gap:10px;margin-top:26px;height:36px;padding:0 4px;border:none;background:none;font:500 15px/1 var(--font);letter-spacing:.08em;color:var(--ink-2);cursor:pointer}
+body.vj .ibx .more{display:flex;align-items:center;gap:10px;margin-top:26px;height:36px;padding:0 4px;border:none;background:none;font:500 15px/1 var(--font);letter-spacing:var(--tr-m);color:var(--ink-2);cursor:pointer}
 body.vj .ibx .more span{font:var(--t-ui-meta);color:var(--ink-3)}
 body.vj .ibx .more svg{width:16px;height:16px;color:var(--ink-3)}
 body.vj .ibx .more.on svg{transform:rotate(180deg)}
@@ -57,7 +57,7 @@ body.vj :is(.ibx,.tr) .ic{position:relative;background:var(--face);border-radius
 body.vj :is(.ibx,.tr) .ic:hover{box-shadow:var(--s-float)}
 body.vj :is(.ibx,.tr) .ic svg{display:block}
 /* 角注一行：种类图标 + 时间，右边是今晚的去处 */
-body.vj :is(.ibx,.tr) .mt{display:flex;align-items:center;gap:6px;font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.04em}
+body.vj :is(.ibx,.tr) .mt{display:flex;align-items:center;gap:6px;font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:var(--tr-s)}
 body.vj :is(.ibx,.tr) .mt>svg{width:14px;height:14px}
 /* 去处（还没定）：空心色签 + 浅墨字；定了以后才是白板上的实心页签 + 深墨字 */
 body.vj :is(.ibx,.tr) .guess{display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -90,7 +90,7 @@ body.vj :is(.ibx,.tr) .ph svg{width:100%;height:190px}
 body.vj :is(.ibx,.tr) .cap{margin:12px 0 6px;font:500 16px/1.4 var(--font);color:var(--ink)}
 
 /* 链接：标题 + 来源 */
-body.vj :is(.ibx,.tr) .src{margin-top:4px;font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.04em}
+body.vj :is(.ibx,.tr) .src{margin-top:4px;font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:var(--tr-s)}
 
 /* 附件：小缩略图 + 文件名 + 大小 */
 body.vj :is(.ibx,.tr) .fl{display:flex;align-items:center;gap:12px;margin-top:12px}
@@ -110,7 +110,7 @@ body.vj .ibx .ic.im-go{animation:im-go .34s ease-in forwards;pointer-events:none
 /* 导入：按钮同"现在整理"那颗胶囊，排在整理时间左边，和它隔开一点 */
 body.vj .ibx .im-btn{margin:0 10px 0 0}
 /* 进度行：只显示状态 —— 导入 n / 总数、细进度条、× */
-body.vj .ibx .im-pg{display:flex;align-items:center;gap:12px;margin-top:22px;height:28px;font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.04em}
+body.vj .ibx .im-pg{display:flex;align-items:center;gap:12px;margin-top:22px;height:28px;font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:var(--tr-s)}
 body.vj .ibx .im-num{font-variant-numeric:tabular-nums}
 body.vj .ibx .im-num b{font-weight:500;color:var(--ink)}
 body.vj .ibx .im-track{flex:1;height:4px;border-radius:2px;background:color-mix(in srgb,var(--ink) 12%,transparent);overflow:hidden}
@@ -131,5 +131,5 @@ body.vj .im-drop{position:fixed;inset:0;z-index:45;display:grid;padding:24px;bac
 body.vj .im-zone{border-radius:var(--r-l);background:color-mix(in srgb,var(--tray) 40%,transparent);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;outline:2px dashed color-mix(in srgb,var(--ink) 30%,transparent);outline-offset:-10px}
 body.vj .im-ring{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;background:var(--face);box-shadow:var(--s-float);color:var(--ink);margin-bottom:8px}
 body.vj .im-ring svg{width:28px;height:28px}
-body.vj .im-zone b{font:500 21px/1.3 var(--font);color:var(--ink);letter-spacing:.08em}
-body.vj .im-zone small{font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.06em}
+body.vj .im-zone b{font:500 21px/1.3 var(--font);color:var(--ink);letter-spacing:var(--tr-l)}
+body.vj .im-zone small{font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:var(--tr-s)}

@@ -22,7 +22,7 @@
     write: ['写作 · 年终长文', '--v-lime'],
     work: ['工作 · 第四季度', '--v-teal'],
     idea: ['灵感', '--v-coral'],
-    run: ['健康 · 跑步', '--v-lime'],
+    run: ['健康 · 跑步', '--v-green'],
     course: ['课程 · 设计心理学', '--v-sky'],
     home: ['小屋改造', '--v-sun'],
   };
@@ -74,8 +74,8 @@
     return Array.from({ length: WAVE_BARS }, (_, i) => `<i style="height:${Math.round(18 + 70 * r() * Math.sin(Math.PI * (i + 1) / (WAVE_BARS + 1)))}%"></i>`).join('');
   }
   // 附件缩略图：图片 = 一张小柱状图；PDF = 一页纸上几行字
-  const chartThumb = () => `<svg viewBox="0 0 64 48"><rect width="64" height="48" fill="#EEF0F3"/>${[14, 20, 26, 31, 24, 34, 40].map((h, i) => `<rect x="${7 + i * 7.4}" y="${42 - h}" width="4.4" height="${h}" rx="1" fill="${i === 6 ? 'var(--v-violet)' : '#B9BEC6'}"/>`).join('')}</svg>`;
-  const pageThumb = () => `<svg viewBox="0 0 64 48"><rect width="64" height="48" fill="#EEF0F3"/><rect x="18" y="5" width="28" height="38" rx="2" fill="#FBFCFD"/>${[11, 16, 21, 26, 31].map((y, i) => `<rect x="22" y="${y}" width="${i === 4 ? 12 : 20}" height="2" rx="1" fill="#B9BEC6"/>`).join('')}</svg>`;
+  const chartThumb = () => `<svg viewBox="0 0 64 48"><rect width="64" height="48" fill="var(--inset)"/>${[14, 20, 26, 31, 24, 34, 40].map((h, i) => `<rect x="${7 + i * 7.4}" y="${42 - h}" width="4.4" height="${h}" rx="1" fill="${i === 6 ? 'var(--v-violet)' : 'var(--ink-4)'}"/>`).join('')}</svg>`;
+  const pageThumb = () => `<svg viewBox="0 0 64 48"><rect width="64" height="48" fill="var(--inset)"/><rect x="18" y="5" width="28" height="38" rx="2" fill="var(--face)"/>${[11, 16, 21, 26, 31].map((y, i) => `<rect x="22" y="${y}" width="${i === 4 ? 12 : 20}" height="2" rx="1" fill="var(--ink-4)"/>`).join('')}</svg>`;
 
   // 卡面：每种一个画法，外壳（卡纸、角注、点开）共用
   const BODY = {

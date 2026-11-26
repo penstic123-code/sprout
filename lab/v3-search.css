@@ -7,12 +7,12 @@ body.vj .sr{--w:640px;position:fixed;left:50%;top:12vh;z-index:41;width:min(var(
 /* 打的字：一行大字，下面一条细线 */
 body.vj .sr-in{flex:none;display:flex;align-items:center;gap:14px;height:68px;padding:0 24px;border-bottom:1px solid var(--hair-c);cursor:text}
 body.vj .sr-in svg{flex:none;width:20px;height:20px;color:var(--ink-3)}
-body.vj .sr-in input{flex:1;min-width:0;border:none;outline:none;background:none;font:500 22px/1 var(--font);color:var(--ink);letter-spacing:.04em;caret-color:var(--ink)}
+body.vj .sr-in input{flex:1;min-width:0;border:none;outline:none;background:none;font:500 22px/1 var(--font);color:var(--ink);letter-spacing:var(--tr-l);caret-color:var(--ink)}
 
 /* 结果：组名小字 + 条数；条与条之间不画线，靠留白 */
 body.vj .sr-list{overflow:auto;padding:4px 10px 12px}
 body.vj .sr-list:empty{display:none}
-body.vj .sr-g{display:flex;gap:8px;padding:16px 14px 6px;font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.08em}
+body.vj .sr-g{display:flex;gap:8px;padding:16px 14px 6px;font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:var(--tr-s)}
 body.vj .sr-row{display:flex;align-items:center;gap:14px;padding:10px 14px;border-radius:var(--r-m);cursor:pointer;transition:box-shadow var(--d-2),transform var(--d-2),background var(--d-2)}
 body.vj .sr-row:hover{background:var(--hover)}
 body.vj .sr-row.on{background:var(--face);box-shadow:var(--s-card);transform:translateY(-1px)}
@@ -30,5 +30,5 @@ body.vj .sr-tx b b,body.vj .sr-tx small b{font-weight:500;color:var(--ink)}
 body.vj .sr-tx small b{text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--ink) 35%,transparent);text-underline-offset:3px}
 
 /* 右边：卡在哪块区域（实心页签 = 已归位）/ 会话的日期 */
-body.vj .sr-at{flex:none;display:flex;align-items:center;gap:6px;font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.04em}
+body.vj .sr-at{flex:none;display:flex;align-items:center;gap:6px;font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:var(--tr-s)}
 body.vj .sr-at i{width:14px;height:7px;border-radius:2px}

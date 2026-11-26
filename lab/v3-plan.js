@@ -15,8 +15,8 @@ const PL = {
   NOW_CLEAR: 25,          // 现在的时间签前后 25 分钟内的钟点字让开
   WEEK: { y: 2026, m: 11, d0: 23 },
 };
-// 区域色 = 白板区域的色。健康取青柠和青绿的中间色：纯青柠已给了写作，旧的 --mint 在白面上太淡、细条看不见
-const PL_REGION = { 读书: 'var(--v-violet)', 写作: 'var(--v-lime)', 工作: 'var(--v-teal)', 灵感: 'var(--v-coral)', 健康: 'color-mix(in srgb,var(--v-lime),var(--v-teal))', 课程: 'var(--v-sky)', 日语: 'var(--v-sky)', 小屋: 'var(--v-sun)' };
+// 区域色 = 白板区域的色，都取 material.css 的 --v-*（健康 = --v-green）
+const PL_REGION = { 读书: 'var(--v-violet)', 写作: 'var(--v-lime)', 工作: 'var(--v-teal)', 灵感: 'var(--v-coral)', 健康: 'var(--v-green)', 课程: 'var(--v-sky)', 日语: 'var(--v-sky)', 小屋: 'var(--v-sun)' };
 const plH = (h, m = 0) => h * 60 + m;
 // 事件：d = 周几（0 = 周一），s / e = 分钟。标题都是白板上已有的卡。
 const PL_EVENTS = [

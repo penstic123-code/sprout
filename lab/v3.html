@@ -802,14 +802,14 @@ body.vj[data-v=d] .dk .cd,body.vj[data-v=d] .dk .stk,body.vj[data-v=d] .dk:has(.
 body.vj[data-v=d] .dk.lift .cd{box-shadow:var(--s-float)}
 body.vj[data-v=d] .dk .tt{font:var(--t-title)}
 /* 区域色：名字前一枚全彩小页签（同文件夹页签），托盘向区域色偏 3.5% —— 区域之间一眼分得开，又不成色块 */
-body.vj[data-v=d] .fr{background:color-mix(in oklab,var(--tray) 96.5%,var(--rv))}
+body.vj[data-v=d] .fr{background:var(--rv-tray)}
 body.vj[data-v=d] .fr .nm i{display:block;width:calc(14px * var(--iz));height:calc(7px * var(--iz));border-radius:calc(2px * var(--iz));background:var(--rv)}
 /* 标题：两行时平分（balance）；窄卡（<240）降到 17 */
 body.vj[data-v=d] .dk .tt{text-wrap:balance}
 body.vj[data-v=d] .dk.narrow .tt{font-size:17px}
 /* 聊天栏：冷面板上只有三种东西 —— 自己的话（冷内嵌色气泡）、AI 的话（面板上的字）、引用的小卡 */
 body.vj[data-v=d] #chat .hd{justify-content:flex-start;align-items:baseline;gap:10px}
-body.vj[data-v=d] #chat .hd .t{font:500 15px/1.4 var(--font);color:var(--ink);letter-spacing:.06em}
+body.vj[data-v=d] #chat .hd .t{font:500 15px/1.4 var(--font);color:var(--ink);letter-spacing:var(--tr-m)}
 body.vj[data-v=d] #chat .sess{font:var(--t-ui-meta);color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body.vj[data-v=d] #chat .digest{border:none;margin-top:14px;padding:0;display:flex;align-items:center;gap:6px;font:var(--t-ui-meta);color:var(--ink-3)}
 body.vj[data-v=d] #chat .digest i{width:6px;height:6px;border-radius:50%;background:var(--v-sun);margin-right:4px}
@@ -817,7 +817,7 @@ body.vj[data-v=d] #chat .digest b{font-weight:500;color:var(--ink)}
 body.vj[data-v=d] #chat .digest span{margin-left:auto}
 body.vj[data-v=d] #chat .day{margin:26px 0 10px}
 body.vj[data-v=d] #chat .msgs{gap:18px}
-body.vj[data-v=d] .me-msg{text-wrap:pretty;background:var(--inset);border-radius:var(--r-m);box-shadow:none;max-width:84%;padding:9px 14px;font:var(--t-ui);color:var(--ink)}
+body.vj[data-v=d] .me-msg{text-wrap:balance;background:var(--inset);border-radius:var(--r-m);box-shadow:none;max-width:84%;padding:9px 14px;font:var(--t-ui);color:var(--ink)}
 body.vj[data-v=d] .ai-msg{text-wrap:pretty;font:400 14px/1.75 var(--font);color:var(--ink-2);max-width:30em}
 body.vj[data-v=d] .ai-msg .refs{gap:8px;margin-top:12px}
 body.vj[data-v=d] .ref{position:relative;background:var(--face);border:none;border-radius:var(--r-ctl);box-shadow:var(--s-ctl);padding:8px 12px 8px 20px;gap:10px}
@@ -843,7 +843,7 @@ body.vj[data-v=d] .dk.folder{z-index:1}   /* 自成一层，页签的 -1 才落�
 /* 界面：一行面包屑 + 标题，角上 11px */
 body.vj[data-v=d] .topbar{top:18px;align-items:center}
 body.vj[data-v=d] .ptitle{flex-direction:row;align-items:center;gap:8px}
-body.vj[data-v=d] .ptitle h2{font:500 17px/1 var(--font);letter-spacing:.08em}
+body.vj[data-v=d] .ptitle h2{font:500 17px/1 var(--font);letter-spacing:var(--tr-m)}
 body.vj[data-v=d] .crumbs,body.vj[data-v=d] .crumbs span,body.vj[data-v=d] .zoom{font-size:11px}
 body.vj[data-v=d] .crumbs span.on{color:var(--ink-3);font-weight:400}
 body.vj[data-v=d] .ed-date{bottom:42px;right:24px}   /* 让开右下角样张用的色点 */
@@ -855,7 +855,7 @@ body.vj.chat-off #chat{visibility:hidden;opacity:0}
 body.vj #chat{transition:opacity var(--d-2)}
 /* 过去的对话：会话名后一个小箭头，点开时箭头转下、列表盖住消息和输入框 */
 body.vj #chat .hd .t{flex:none;white-space:nowrap}
-body.vj[data-v=d] #chat .pick-sess{display:flex;align-items:center;gap:6px;cursor:pointer;min-width:0;flex:0 1 auto;font:500 15px/1.4 var(--font);color:var(--ink);letter-spacing:.04em}   /* 会话名就是标题，不另写"对话" */
+body.vj[data-v=d] #chat .pick-sess{display:flex;align-items:center;gap:6px;cursor:pointer;min-width:0;flex:0 1 auto;font:500 15px/1.4 var(--font);color:var(--ink);letter-spacing:var(--tr-m)}   /* 会话名就是标题，不另写"对话" */
 body.vj #chat .pick-sess span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 body.vj #chat .pick-sess svg{flex:none;width:12px;height:12px;color:var(--ink-3);transform:rotate(90deg);transition:transform var(--d-2)}
 body.vj #chat.histing .pick-sess svg{transform:rotate(-90deg)}
@@ -865,7 +865,7 @@ body.vj #chat.histing .hist{display:flex}
 body.vj #chat.histing .day,body.vj #chat.histing .msgs,body.vj #chat.histing .compose,body.vj #chat.histing .pickbar{display:none}
 body.vj #chat .hnew{display:flex;align-items:center;gap:8px;height:38px;padding:0 12px;border-radius:var(--r-m);background:var(--face);font:var(--t-ui);color:var(--ink);cursor:pointer}
 body.vj #chat .hnew svg{width:16px;height:16px}
-body.vj #chat .hg{font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.12em;margin:20px 12px 6px}
+body.vj #chat .hg{font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:var(--tr-s);margin:20px 12px 6px}
 body.vj #chat .hrow{display:flex;align-items:center;gap:8px;height:38px;padding:0 12px;border-radius:var(--r-ctl);cursor:pointer}
 body.vj #chat .hrow:hover{background:var(--inset)}
 body.vj #chat .hrow.on{background:var(--face);box-shadow:var(--s-ctl)}
@@ -897,7 +897,7 @@ body.vj #chat.picking .compose{display:none}
 body.vj #chat.picking [data-r]{cursor:pointer;position:relative}
 body.vj #chat.picking .me-msg[data-r]::before{content:"";position:absolute;left:-30px;top:10px;width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--ink-3)}
 body.vj #chat.picking .me-msg[data-r].sel::before{background:var(--ink);box-shadow:none}
-body.vj #chat.picking .me-msg[data-r].sel::after{content:"";position:absolute;left:-25px;top:14px;width:5px;height:8px;border:solid #fff;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+body.vj #chat.picking .me-msg[data-r].sel::after{content:"";position:absolute;left:-25px;top:14px;width:5px;height:8px;border:solid var(--face);border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
 body.vj #chat.picking [data-r]:not(.sel){opacity:.55}
 body.vj #chat.picking .ai-msg[data-r].sel{opacity:1}
 /* ───────── j 编辑页（沉浸）─────────
@@ -958,7 +958,7 @@ body.vj #chat .digest b{display:inline-block}
 /* ───────── j 远看 ─────────
    界面字（区域名、标题）按屏上大小写（× --iz），线不随缩放变细；卡的形状、阴影、照片、便利贴和页签照常缩。
    卡上的字跟卡一起缩；区域名、线按屏上大小。切换点在 boardFarJ 上方的 FAR_BODY_Z / FAR_TITLE_Z。 */
-body.vj #world .fr{z-index:auto;background:color-mix(in oklab,var(--tray) 94%,var(--rv))}
+body.vj #world .fr{z-index:auto;background:var(--rv-tray)}
 body.vj #world .fr .nm{top:auto;bottom:100%;left:4px;margin-bottom:.3em;font:500 clamp(21px,calc(13px * var(--iz)),var(--fmax2))/1 var(--font);letter-spacing:.08em;color:var(--ink);gap:.48em;flex-direction:row;align-items:center;z-index:3;left:-.4em;padding:.2em .5em;border-radius:.48em;background:var(--page)}   /* 名字压到别的东西上时，靠一块桌面色的底保持可读 */
 body.vj #world .fr .nm i{flex:none;display:block;width:.86em;height:.43em;border-radius:.14em;background:var(--rv)}
 body.vj #world .fr .nm{max-width:calc(100% + 8px);box-sizing:border-box;overflow:hidden}
@@ -1587,6 +1587,7 @@ function boardFarJ(m, bw, bh, zArg) {
 // i：在 h 画好的白板上加系统层，不改任何卡的位置和内容。
 // 区域色（v3 的鲜色名）→ 柔和调色板的角色；卡标题的荧光笔和区域名前的小点都用它。
 const MUTED = { '--lav': '--p4', '--lime': '--p1', '--mint': '--p1', '--teal': '--p2', '--sky': '--p2', '--coral': '--p3', '--butter': '--p5' };
+if (PJ) Object.assign(MUTED, { '--sky': '--p6', '--mint': '--p7' });   // j：七个区域色各走各的角色（h / i 的柔和板只有六色，天蓝、薄荷并进邻色）
 const FOCUS = 'read';   // 面包屑指着的区域：读书 · 置身事内
 function applyI(m) {
   const world = m.querySelector('#world');
@@ -1607,7 +1608,7 @@ function applyI(m) {
 }
 
 // j：聚焦靠抬高（e2）不靠压暗；目录卡和缩略区域是文件夹；一张小笔记是便利贴；正文按卡高填满
-const VIVID = { '--p1': '--v-lime', '--p2': '--v-teal', '--p3': '--v-coral', '--p4': '--v-violet', '--p5': '--v-sun', '--p6': '--v-sky' };
+const VIVID = { '--p1': '--v-lime', '--p2': '--v-teal', '--p3': '--v-coral', '--p4': '--v-violet', '--p5': '--v-sun', '--p6': '--v-sky', '--p7': '--v-green' };
 const STICKY = '发布 0.3 版本';   // 样张里挑一张已有的小笔记，不加卡
 function applyJ(m, world, items, keep) {
   const frames = F.filter((f) => f.y < 780);
