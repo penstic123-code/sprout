@@ -18,7 +18,7 @@ pub fn brush<'t>(theme: &'t Theme, name: &str) -> &'t Brush {
 
 /// 笔迹的颜色：色板名取它的线色；"ink" 或不写就用 fallback（画笔或贴纸自己的颜色）。
 fn color(theme: &Theme, name: Option<&str>, fallback: Rgba, alpha: f32) -> Color {
-    let [r, g, b, a] = name.and_then(|n| theme.palette.get(n)).map_or(fallback, |p| p.line).0;
+    let [r, g, b, a] = name.and_then(|n| theme.palette.get(n)).and_then(|p| p.get("line")).unwrap_or(fallback).0;
     [r, g, b, a * alpha]
 }
 
@@ -74,12 +74,12 @@ pub fn stroke(out: &mut Vec<Prim>, s: &Stroke, pts: &[[f64; 3]], theme: &Theme, 
 #[allow(clippy::too_many_arguments)]
 fn deco(out: &mut Vec<Prim>, d: &Deco, s: &Stroke, p0: [f64; 2], p1: [f64; 2], theme: &Theme, view: &Viewport, k: f64, fade: f32) {
     let b = brush(theme, &d.brush);
-    // 视觉语言：颜色只在墨线里面。有底的贴纸墨线描边、选的颜色（或贴纸自带的色板）平涂成中间色；
+    // 视觉语言：颜色只在墨线里面。有底的贴纸墨线描边、选的颜色（或贴纸自带的色板）平涂成那一家的淡底（@soft）；
     // 只有线的贴纸才把选的颜色给线。
     let chosen = if d.fills.is_empty() { s.color.as_deref() } else { None };
     let line_c = color(theme, chosen, b.color, b.alpha.max(0.85) * fade);
     let tint = |n: Option<&str>| n.and_then(|n| theme.palette.get(n));
-    let fill = tint(s.color.as_deref()).or_else(|| tint(d.palette.as_deref())).map(|p| p.mid).or(d.fill);
+    let fill = tint(s.color.as_deref()).or_else(|| tint(d.palette.as_deref())).and_then(|p| p.get("soft")).or(d.fill);
     let (scale, dpr) = ((view.scale() * k) as f32, view.dpr as f32);
     let (ax, ay) = (p1[0] - p0[0], p1[1] - p0[1]);
     let asp = d.aspect as f64;

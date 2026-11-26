@@ -43,7 +43,11 @@ impl Files {
         let base = kb_theme::load(&[default.as_path()])?.tokens;
         let mut tokens = Table::new();
         for (token, name) in [("font_title", &f.title), ("font_serif", &f.body)].into_iter().filter(|(_, n)| !n.is_empty()) {
-            let list = base.get(token).and_then(Value::as_str).ok_or(format!("主题没有字体 token {token}"))?;
+            // 字体 token 可以引别的 token（font_title = "$font_ui"），顺着引用取到真正的字体列表。
+            let mut list = base.get(token).and_then(Value::as_str).ok_or(format!("主题没有字体 token {token}"))?;
+            while let Some(next) = list.strip_prefix('$') {
+                list = base.get(next).and_then(Value::as_str).ok_or(format!("主题没有字体 token {next}"))?;
+            }
             tokens.insert(token.into(), Value::String(format!("'{name}', {list}")));
         }
         if f.size != 1.0 {
@@ -80,8 +84,9 @@ mod tests {
     fn font_settings_layer_overrides_tokens_and_default_adds_nothing() {
         let base = Files::new(None, fonts("", 1.0)).load().unwrap();
         let set = Files::new(None, fonts("Foo", 2.0)).load().unwrap();
-        assert!(set.tokens["font_title"].as_str().unwrap().starts_with("'Foo', 'PB Hand'"));
-        assert_eq!(set.tokens["t_body"].as_float().unwrap(), 2.0 * base.tokens["t_body"].as_float().unwrap());
+        assert!(set.tokens["font_title"].as_str().unwrap().starts_with("'Foo', 'PB Kai'"));
+        let num = |v: &Value| v.as_float().or(v.as_integer().map(|i| i as f64)).unwrap();
+        assert_eq!(num(&set.tokens["t_body"]), 2.0 * num(&base.tokens["t_body"]));
         assert_eq!(base.tokens["font_title"], kb_theme::load(&[]).unwrap().tokens["font_title"]);
     }
 }

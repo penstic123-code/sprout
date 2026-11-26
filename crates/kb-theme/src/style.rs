@@ -50,6 +50,22 @@ style!(ShadowStyle / ShadowPatch {
     color: Rgba,
 });
 
+style!(
+    /// 棱（restyle-v3.md 1.2）：面里面顶上一道亮、底下一道暗，各 width 宽。凸起的面都有，读作有厚度的纸。
+    BevelStyle / BevelPatch { top: Rgba, bottom: Rgba, width: f32 }
+);
+
+style!(
+    /// 凹槽：槽里上沿一道内影（shadow），底沿一道 width 宽的亮线（bottom）。托盘、分段槽、拨钮槽、坐标面。
+    WellStyle / WellPatch { shadow: ShadowStyle, bottom: Rgba, width: f32 }
+);
+
+style!(
+    /// 一档成对的高度（主题 [elev.<名>]）：一个面的棱、两层落影、凹槽四项一起换。
+    /// 样式里写 `elev = "card"` 就整组盖上（Theme::resolve），屏里不单独引 `$sh_e*`（check-look V12）。
+    Elev / ElevPatch { bevel: BevelStyle, shadow: ShadowStyle, shadow2: ShadowStyle, well: WellStyle }
+);
+
 // 一个小记号：选中时纸卡四角外的裁切线（size = [每笔长, 线宽]，gap = 离纸角多远）。尺寸单位；size 任一为 0 就是没有。
 style!(MarkStyle / MarkPatch { size: [f32; 2], gap: f32, color: Rgba });
 
@@ -65,6 +81,8 @@ style!(TextStyle / TextPatch {
     font: Font,
     /// 字形外再用同色描一圈（尺寸单位）：手写标题读作用笔写的、不是细的电脑字。不改排版宽度。
     stroke: f32,
+    /// 字距（em）。没写时由 [type] 按字号取档（Theme::resolve，type_rule.rs）；写了就是手写的例外（书页 0、周历事件块 $tr_tight）。
+    tracking: f32,
 });
 
 style!(
@@ -75,8 +93,6 @@ style!(
         weight: f32,
         color: Rgba,
         opacity: f32,
-        /// 字距：相邻两个字之间多空出的屏幕像素。
-        tracking: f32,
         font: Font,
     }
 );
@@ -120,6 +136,15 @@ style!(
         /// 两层贴面影：shadow 是紧贴下边的接触影，shadow2 是很淡、往下偏的环境影（透明 = 只有一层）。
         shadow: ShadowStyle,
         shadow2: ShadowStyle,
+        /// 棱、凹槽：和 shadow / shadow2 一起就是一个面的全部（restyle-v3.md 1.2）。
+        bevel: BevelStyle,
+        well: WellStyle,
+        /// 选哪一档成对的高度（[elev.<名>]）：像 tint / skin 一样只在覆盖层里，Theme::resolve 先把那一档的
+        /// bevel、shadow、shadow2、well 盖上，再盖这一层自己写的字段。
+        elev: Name,
+        /// 键盘焦点圈：离边 ring_gap 的一圈线（宽为 0 就没有）。
+        ring: StrokeStyle,
+        ring_gap: f32,
         title: TextStyle,
         body: TextStyle,
         /// 页脚的一行（日期、出处、网址，等宽小字）。
@@ -240,7 +265,7 @@ impl Blend for Dash {
 }
 
 /// 字体、小图标名这类文字：样式要能复制、插值，所以驻留成 'static 字符串。主题里出现的只有几十种，驻留表不会长。
-fn intern(name: &str) -> &'static str {
+pub(crate) fn intern(name: &str) -> &'static str {
     use std::{collections::HashSet, sync::Mutex};
     static TABLE: Mutex<Option<HashSet<&'static str>>> = Mutex::new(None);
     let mut table = TABLE.lock().unwrap_or_else(|e| e.into_inner());
@@ -282,6 +307,13 @@ pub fn text_style<'de, D: serde::Deserializer<'de>>(d: D) -> Result<TextStyle, D
     let mut t = TextStyle::default();
     t.apply(&patch, &Cx { palette: None });
     Ok(t)
+}
+
+/// 一整份样式从覆盖层算出来（没写的字段取默认值）：[elev.*] 在加载时这样转成 Elev。
+pub fn full<T: Field + Default>(p: &T::Patch) -> T {
+    let mut t = T::default();
+    t.apply(p, &Cx { palette: None });
+    t
 }
 
 /// 主题里写一整组影子的地方（[ui.page] half_shadow、[ui.page_print] 的两层）：读的时候就算成 ShadowStyle，字段要写全。

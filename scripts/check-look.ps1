@@ -56,18 +56,18 @@ $rules = @(
         $ui = $p.Section -like 'ui*'; $want = if ($ui) { '$u_\w+' } else { '$t_\w+' }
         $isStyle = ($p.Key -eq 'size' -and (($textStyles -contains $p.Parent) -or ($textStyles | Where-Object { $p.Section -like "*.$_" }))) -or $p.Key -eq 'note_size'
         $isStyle -and $p.Value -notmatch "^`"\$want`"$" } }
-    # V2 红（查：padding/gap/pad/rule_gap 的值（数组里每项同样）不是 "$s1"–"$s8" 或 0；防：同类处的空白差 1–2 像素，对不齐）
+    # V2 红（查：padding/gap/pad/rule_gap 的值（数组里每项同样）不是间距令牌 "$s<n>" 或 0；防：同类处的空白差 1–2 像素，对不齐）
     @{ Id = 'V2'; Level = '红'; Test = { param($p)
         if ($p.Key -notin 'padding', 'gap', 'pad', 'rule_gap') { return $false }
         $items = $p.Value.Trim('[', ']') -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' }
-        [bool]($items | Where-Object { $_ -notmatch '^("\$s[1-8]"|0)$' }) } }
+        [bool]($items | Where-Object { $_ -notmatch '^("\$s\d+"|0)$' }) } }
     # V3 红（查：# 开头的十六进制颜色出现在 [tokens]、[palette.*] 以外的段；防：颜色散在各皮肤里，改色要翻全文件）
     @{ Id = 'V3'; Level = '红'; Test = { param($p)
         $p.Value -match '#[0-9A-Fa-f]{3,8}' -and $p.Section -ne 'tokens' -and $p.Section -notlike 'palette.*' } }
     # V4 红（查：opacity/alpha/ghost_alpha 的值不是 0、1 或 "$o_*"；防：透明度散数让字出现中灰、线深浅有三四种。
-    #       [brush.*] [stroke.*] 是用户画笔的笔性，不在纸面的阶上，不查）
+    #       [brush.*] [stroke.*] 是用户画笔的笔性，[region] 是区域色配方（荧光笔的颜色本身），都不在纸面的阶上，不查）
     @{ Id = 'V4'; Level = '红'; Test = { param($p)
-        $p.Section -notmatch '^(brush|stroke)(\.|$)' -and $p.Key -in 'opacity', 'alpha', 'ghost_alpha' -and $p.Value -notmatch '^(0|1|"\$o_\w+")$' } }
+        $p.Section -notmatch '^(brush|stroke|region)(\.|$)' -and $p.Key -in 'opacity', 'alpha', 'ghost_alpha' -and $p.Value -notmatch '^(0|1|"\$o_\w+")$' } }
     # V5 红（查：shadow/shadow2/thick 的值不是 "$sh_*"（[tokens] 里定义 thick 颜色的那一条除外）；防：影子各卡各写一套，纸的材质不统一）
     @{ Id = 'V5'; Level = '红'; Test = { param($p)
         $p.Key -in 'shadow', 'shadow2', 'thick' -and $p.Section -ne 'tokens' -and $p.Value -notmatch '^"\$sh_\w+"$' } }
@@ -79,6 +79,19 @@ $rules = @(
     @{ Id = 'V7'; Level = '黄'; Test = { param($p)
         if ($p.Section -notlike 'ui*' -or $p.Key -ne 'size' -or $p.Value -notlike '[[]*') { return $false }
         [bool]($p.Value.Trim('[', ']') -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^[0-9.]+$' -and $_ -ne '0' -and ([double]$_ % 4) -ne 0 }) } }
+    # V11 红（查：[ui.*] 段里的尺寸 size/padding/gap/pad/rule_gap/height（数组里每项同样）不是 "$s<n>"、别的 "$令牌"或偶数；
+    #       防：控件尺寸脱离 2 一格的偶数网格，并排时差 1 像素）
+    @{ Id = 'V11'; Level = '红'; Test = { param($p)
+        if ($p.Section -notlike 'ui*' -or $p.Key -notin 'size', 'padding', 'gap', 'pad', 'rule_gap', 'height') { return $false }
+        $items = $p.Value.Trim('[', ']') -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' }
+        [bool]($items | Where-Object { $_ -notmatch '^"\$\w+"$' -and -not ($_ -match '^-?\d+(\.0+)?$' -and ([double]$_ % 2) -eq 0) }) } }
+    # V12 红（查：[tokens]、[elev.*] 以外的段引 "$sh_e…"；防：屏里直接用单层影，凸起的面少了棱或另一层影，成了"塑料片"）
+    @{ Id = 'V12'; Level = '红'; Test = { param($p) $p.Value -match '\$sh_e' -and $p.Section -ne 'tokens' -and $p.Section -notlike 'elev.*' } }
+    # V13 红（查：字重 weight（≥ 100 的，画笔笔重是小数不算）不是 400、500、"$w_regular"、"$w_medium"；防：字重出现第三档，标题靠加粗不靠字号）
+    @{ Id = 'V13'; Level = '红'; Test = { param($p)
+        $p.Key -eq 'weight' -and $p.Value -notmatch '^("\$w_(regular|medium)"|400(\.0+)?|500(\.0+)?)$' -and -not ($p.Value -match '^[\d.]+$' -and [double]$p.Value -lt 100) } }
+    # V14 红（查：oklch( 出现在 [palette.*] 以外的段；防：区域色在别处另写一份，不再是一个色源推出来的一家）
+    @{ Id = 'V14'; Level = '红'; Test = { param($p) $p.Value -match 'oklch\(' -and $p.Section -notlike 'palette.*' } }
     # V8 黄（查：line_height 不是 "$lh_*"；防：行高散数，同层文字行距不一致）
     @{ Id = 'V8'; Level = '黄'; Test = { param($p) $p.Key -eq 'line_height' -and $p.Value -notmatch '^"\$lh_\w+"$' } }
 )
@@ -154,7 +167,7 @@ foreach ($f in $themeFiles) {
     $fiber = Join-Path $root 'assets/texture/paper-fiber.png'
     $bmpSize = [Drawing.Image]::FromFile($fiber); $tw = $bmpSize.Width; $th = $bmpSize.Height; $bmpSize.Dispose()
     $m = [FiberDensity]::Measure($fiber, $paper[0] * $tw / $grainSize, $paper[1] * $th / $grainSize)
-    $lc = Lum $tokens['card']; $li = Lum $tokens['ink']; $ld = Lum $tokens['desk']
+    $lc = Lum $tokens['face']; $li = Lum $tokens['ink']; $ld = Lum $tokens['desk']
     $paperL = $lc - $alpha * $m[1] * ($lc - $li)
     Write-Output ("i [V10] {0}：纸面亮度 {1:F1}，桌面 {2:F1}，差 {3:F1}（要求 ≥ 2）" -f $rel, $paperL, $ld, ($paperL - $ld))
     if ($paperL -lt $ld + 2) {
