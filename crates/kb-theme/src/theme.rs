@@ -110,6 +110,9 @@ pub struct Frame {
     pub tab: FrameTab,
     /// 框的短边在屏幕上不小于 open 像素（逻辑像素）就摊开，一层层往里（design/recursive-expand.md）；hysteresis 是展开 / 收起的回差（像素）。
     pub open: f32,
+    /// 短边不小于 peek 像素（比 open 小）、还没到 open：收起的框换成里面内容的真微缩（子项照框里的位置摆、带线），再小才是目录卡。
+    /// 同样带 hysteresis 回差，微缩也算进 budget。
+    pub peek: f32,
     pub hysteresis: f32,
     /// 屏幕上同时画的卡、目录卡、纸形最多几样：再展开就超的框收起，之后不再展开别的框。
     pub budget: f32,
@@ -183,6 +186,10 @@ pub struct FrameStack {
     pub more_text: String,
     /// 子项的字（entry、more 的字号）小到这么多屏幕像素（逻辑像素）就换成淡墨条：量的是正文小字，和卡片标题的 [lod] tiny 分开。
     pub tiny: f32,
+    /// 框里有图（照片、图片卡）时目录卡名字下的一张封面照：高 = photo × 文字栏宽（跟着纸缩放，居中裁满）；0 = 不放封面。
+    pub photo: f32,
+    /// 封面照的占位色：图还在后台解、没到手时先铺这一块（同照片卡的空图位）。
+    pub photo_fill: Rgba,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]

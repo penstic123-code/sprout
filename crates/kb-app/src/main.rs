@@ -52,6 +52,7 @@ mod os_motion;
 mod brush_shots;
 mod link_shots;
 mod paper_shots;
+mod peek_shots;
 mod search;
 mod settings;
 mod shot_seed;
