@@ -468,6 +468,7 @@
 | S1 沉浸编辑页 | 已合（c3911dd）：打开笔记时导航、聊天、白板退下只剩纸（720 宽），左上返回 + 路径、右上⋯、状态行；＋ / Ctrl+Alt+N 开收集盒里的空白纸，纸底三颗记录钮；统一入口 `PageView::open(node, Origin)`，见 restyle-v3.md 1.15。欠：⋯菜单和记录钮只到 `page_shell_todo`；空纸关掉卡也留着；纸下的笔工具条等页上画（E5）；引文竖条等块画法未换 |
 | chatkeep 聊天收纳 | 已合（e2a1b49）：新命令 `keep`（聊天几轮 → 一轮一张草稿卡，进收集盒，或另建一块白板排成网格，一次撤销）、`search_chat`（扫会话标题和消息）；search 结果带 kind 和 region |
 | VW2 视图出数和骨架 | 已合（3728cec）：后台出数（kb-app `views.rs`，`kb_command::view_feed`），组件画法分派（kb-scene `components/view/`，加画法 = 新文件 + 表里一行），列表、表格两种；点格子 / 拖卡进视图写属性，一次撤销。见 views.md。欠：性能一段 `views_pan` 未跑（机器忙）；行拖起来、表格滚动归 VW4 起 |
+| S8 个人页 | 已合（da34f26）：记录卡（总数、连续、本月、一年墨色格子、各区域分段条）、AI 卡（本月花费、按天的柱）；新只读命令 `note_stats`、`usage_days`；价目只留一份在 `assets/commands/defaults.toml [usage] prices`。备份卡按主人去掉。欠：个人页开着时白板页的回复会丢（外壳只给当前页送回复）；格子悬停不出日期 |
 | C 控件 | 已合（bee11d8）：状态按部件高度在 `[ui.state.*]` 只写一次，见 restyle-v3.md 1.10；旧部件写上 elev 才换新手感（各屏包做） |
 | IN3 导入 | 已合（24476d8）：kb-import（来源、Obsidian 映射、判重、分批、取消、进度、投递口），`kb <库> import <路径>`；app 接线（导入按钮、拖进窗口、进度行、投递口启动）归 S2a / S3 |
 | IN4 附件文字进检索 | 已合（41e19d5）：fts_file、向量按页分块、`read` 的 `files` / `pages`、`search` 带 `page`；derived 版本 9。欠：一卡多附件时页码不带文件名；PDF 来源皮肤归 B1 |

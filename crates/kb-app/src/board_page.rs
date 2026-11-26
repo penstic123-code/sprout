@@ -282,7 +282,7 @@ impl BoardPage {
             Reply::Restyled { skipped } if skipped > 0 => self.bar.notice = Some((format!("{skipped} 张卡的样式是手写的，没有改"), Instant::now())),
             Reply::Rewrote { node, ok } => self.page.rewrote(node, ok),
             Reply::Drafted(Some(node)) => self.page.open(node, Origin::Inbox),
-            Reply::Restyled { .. } | Reply::Created(None) | Reply::Drafted(None) | Reply::Done => {}
+            Reply::Restyled { .. } | Reply::Created(None) | Reply::Drafted(None) | Reply::Done | Reply::Stats { .. } => {}
         }
     }
 }
@@ -311,7 +311,7 @@ impl Page for BoardPage {
 
     /// 搜索叫出整窗搜索浮层，设置开 / 关聊天面板里的设置（各自的页面做出来后改成 `Opens::Page`）；＋ 开一张沉浸空白纸。
     /// 切到白板页面（导航上别的行）收起闪卡页。
-    fn open(&mut self, what: Opens) {
+    fn open(&mut self, what: Opens) -> bool {
         match what {
             Opens::Page(_) => self.recall.close(),
             Opens::Cards => self.recall.show(),
@@ -322,6 +322,7 @@ impl Page for BoardPage {
             }
             Opens::New => self.new_paper = true,
         }
+        true
     }
 
     fn frame(&mut self, cx: &mut Cx) {

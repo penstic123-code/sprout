@@ -15,6 +15,7 @@ pub mod navbar;
 mod path;
 mod panel;
 pub mod search_row;
+mod scroll;
 mod segmented;
 mod surface;
 mod toggle;

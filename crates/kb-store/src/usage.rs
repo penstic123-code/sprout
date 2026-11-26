@@ -1,7 +1,7 @@
 //! 模型用量表 ai_usage（design/tokens.md 第 7 节）：写在写入线程上（`Core::add_usage`），读走只读连接（`Vault::usage`）。
 //! 一次请求一行，不进操作日志；不可重建，丢了就丢了。时间用 SQLite 的 UTC 文本，写入时盖，查询按它筛天数。
 
-use kb_domain::{Id, Tokens, Usage};
+use kb_domain::{Id, Tokens, Usage, UsageDay};
 use rusqlite::{params, Connection, OptionalExtension, Result};
 
 pub fn put(c: &Connection, u: &Usage) -> Result<()> {
@@ -37,6 +37,19 @@ pub fn sums(c: &Connection, days: u32) -> Result<Vec<UsageSum>> {
     let n = |r: &rusqlite::Row, i| r.get::<_, i64>(i).map(|v| v as u64);
     let rows = st.query_map([format!("-{days} days")], |r| {
         Ok(UsageSum { task: r.get(0)?, model: r.get(1)?, requests: n(r, 2)?, tokens: Tokens { input: n(r, 3)?, cache_write: n(r, 4)?, cache_read: n(r, 5)?, output: n(r, 6)? } })
+    })?;
+    rows.collect()
+}
+
+/// 最近 `days` 天（含今天，本机日期）按天、任务、模型合计，天从旧到新。`at` 是 UTC 文本，用 SQLite 的 'localtime' 折成本机日期。
+pub fn days(c: &Connection, days: u32) -> Result<Vec<UsageDay>> {
+    let mut st = c.prepare(
+        "SELECT date(at, 'localtime') AS d, task, model, COUNT(*), SUM(input), SUM(cache_write), SUM(cache_read), SUM(output) FROM ai_usage
+         WHERE d >= date('now', 'localtime', ?1) GROUP BY d, task, model ORDER BY d, task, model",
+    )?;
+    let n = |r: &rusqlite::Row, i| r.get::<_, i64>(i).map(|v| v as u64);
+    let rows = st.query_map([format!("-{} days", days.saturating_sub(1))], |r| {
+        Ok(UsageDay { day: r.get(0)?, task: r.get(1)?, model: r.get(2)?, requests: n(r, 3)?, tokens: Tokens { input: n(r, 4)?, cache_write: n(r, 5)?, cache_read: n(r, 6)?, output: n(r, 7)? } })
     })?;
     rows.collect()
 }

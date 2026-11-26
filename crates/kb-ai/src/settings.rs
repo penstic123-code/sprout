@@ -1,7 +1,7 @@
 //! AI 设置：默认值在 `assets/prompts/ai-defaults.toml`，知识库文件夹里的 `settings.toml` 逐项覆盖。
 //! 模型名、接口地址、每轮最大输出都在这里，代码里不写死（extending.md）。
 
-use std::{collections::HashMap, path::Path};
+use std::path::Path;
 
 use serde::Deserialize;
 
@@ -136,21 +136,6 @@ pub struct TopicSettings {
     pub rewrite: f64,
 }
 
-/// 用量汇总的价格倍率（相对全价输入）：见 ai-defaults.toml `[usage]`。`kb <库> usage` 用来折算"等价全价输入"。
-#[derive(Clone, Debug, Deserialize)]
-pub struct UsageSettings {
-    pub write_rate: f64,
-    pub read_rate: f64,
-    /// 读取倍率和默认不同的模型。
-    pub read_rates: HashMap<String, f64>,
-}
-
-impl UsageSettings {
-    pub fn read_rate(&self, model: &str) -> f64 {
-        self.read_rates.get(model).copied().unwrap_or(self.read_rate)
-    }
-}
-
 /// 多层枢纽：见 ai-defaults.toml `[pivot]`。
 #[derive(Clone, Debug, Deserialize)]
 pub struct PivotSettings {
@@ -187,7 +172,6 @@ pub struct Settings {
     pub claude: ClaudeSettings,
     pub organize: OrganizeSettings,
     pub pivot: PivotSettings,
-    pub usage: UsageSettings,
 }
 
 impl Settings {
@@ -204,13 +188,12 @@ impl Settings {
             model: Models,
             organize: OrganizeSettings,
             pivot: PivotSettings,
-            usage: UsageSettings,
         }
         let f: File = toml::Value::Table(all).try_into().map_err(|e| format!("settings.toml 的 AI 设置不对：{e}"))?;
         if !f.organize.time.is_empty() && f.organize.minute().is_none() {
             return Err(format!("settings.toml 的 [organize] time 要写成 HH:MM：{}", f.organize.time));
         }
-        Ok(Settings { ai: f.ai, claude: f.model.claude, organize: f.organize, pivot: f.pivot, usage: f.usage })
+        Ok(Settings { ai: f.ai, claude: f.model.claude, organize: f.organize, pivot: f.pivot })
     }
 
     /// 把选中的 Claude 模型写进知识库的 `settings.toml`（只改 `[model.claude.task.<任务>] model` 这一项，其余原样保留；注释会丢）。

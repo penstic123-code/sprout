@@ -4,7 +4,7 @@ use std::{collections::HashMap, fmt, sync::Arc};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{recall::Review, retrieval::text_hits, Change, Excerpt, Hit, Id, Message, SearchMode, Session, Snapshot, Tokens, Usage};
+use crate::{recall::Review, retrieval::text_hits, Change, Excerpt, Hit, Id, Message, SearchMode, Session, Snapshot, Tokens, Usage, UsageDay};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -94,6 +94,8 @@ pub trait Store: Send + Sync {
     fn add_usage(&self, usage: Usage) -> Result<(), StoreError>;
     /// 这个会话里这种活最近一次请求的用量；没有就是 None。长对话压缩按它判断要不要压（design/tokens.md 第 2 节）。
     fn last_usage(&self, session: Id, task: &str) -> Result<Option<Tokens>, StoreError>;
+    /// 最近 `days` 天（含今天，按本机日期）的用量，按天、活、模型合计，天从旧到新。
+    fn usage_days(&self, days: u32) -> Result<Vec<UsageDay>, StoreError>;
     /// 往 `files/` 放一个文件（design/canvas-objects.md「交互」）：全程序唯一的入口，`attach`、导入、摘录截图都调它。
     /// 一律复制、不动原文件；保留原名，重名且内容不同加后缀，内容相同复用已有那份。返回 files/ 里的文件名。
     /// 不是 `Change`、不进操作日志：先复制再提交改动，崩溃在中间只多一个没人引用的文件，重复做无害。

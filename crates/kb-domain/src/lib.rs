@@ -52,5 +52,5 @@ pub use component::Component;
 pub use excerpt::Excerpt;
 pub use stroke::Stroke;
 pub use title_link::TitleLinks;
-pub use usage::{Tokens, Usage};
+pub use usage::{Tokens, Usage, UsageDay};
 pub use store::{Actor, Import, OpRecord, OpStatus, Operation, Store, StoreError};

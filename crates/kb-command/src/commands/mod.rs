@@ -41,6 +41,8 @@ mod redo;
 mod reject_relation;
 mod review;
 mod review_queue;
+mod note_stats;
+mod usage_days;
 mod search;
 mod search_chat;
 mod set_property;
@@ -77,6 +79,8 @@ pub const ALL: &[&dyn Command] = &[
     &update_progress::UpdateProgress,
     &review::Review,
     &review_queue::ReviewQueue,
+    &note_stats::NoteStats,
+    &usage_days::UsageDays,
     &card::CardCmd,
     &flashcard::Flashcard,
     &decks::DecksCmd,

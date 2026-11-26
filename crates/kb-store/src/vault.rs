@@ -14,7 +14,7 @@ use std::{
 
 use notify::Watcher;
 
-use kb_domain::{recall::Review, BlockVec, Excerpt, Hit, Id, Import, Message, OpRecord, Operation, Retriever, SearchMode, Session, Snapshot, Store, StoreError, Tokens, Usage, VectorStore};
+use kb_domain::{recall::Review, BlockVec, Excerpt, Hit, Id, Import, Message, OpRecord, Operation, Retriever, SearchMode, Session, Snapshot, Store, StoreError, Tokens, Usage, UsageDay, VectorStore};
 use rusqlite::{Connection, OpenFlags};
 
 use crate::{
@@ -225,6 +225,10 @@ impl Store for Vault {
 
     fn last_usage(&self, session: Id, task: &str) -> Res<Option<Tokens>> {
         self.read(|c| usage::last(c, session, task).map_err(fail))
+    }
+
+    fn usage_days(&self, days: u32) -> Res<Vec<UsageDay>> {
+        self.read(|c| usage::days(c, days).map_err(fail))
     }
 
     fn import_file(&self, file: Import) -> Res<String> {
