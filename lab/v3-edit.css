@@ -3,12 +3,19 @@
 body.vj #main{user-select:none;-webkit-user-select:none}
 .ed-ui{position:absolute;inset:0;pointer-events:none;z-index:6;overflow:hidden}
 
-/* 选中框 + 手柄：墨色细线，白底小方块 */
-.ed-ring{position:absolute;box-shadow:0 0 0 1.5px var(--ink)}
+/* 选中框 + 手柄：墨色细线（屏上粗细不变，圆角和角形跟着卡）；角是白底小方块、边是白底短条，都带一圈墨线 */
+.ed-ring{position:absolute;box-shadow:0 0 0 1.5px var(--ink);corner-shape:superellipse(var(--corner-k,1))}
 .ed-ring.lock{box-shadow:0 0 0 1.5px var(--ink-3)}
 .ed-ring svg{position:absolute;left:-10px;top:-10px;width:20px;height:20px;padding:4px;border-radius:50%;background:var(--ink-2);fill:none;stroke:var(--face)}
 .ed-h{position:absolute;width:calc(var(--hs) * 2);height:calc(var(--hs) * 2);transform:translate(-50%,-50%);pointer-events:auto;display:grid;place-items:center}
-.ed-h::after{content:"";width:var(--hs);height:var(--hs);border-radius:2px;background:var(--face);box-shadow:0 0 0 1.5px var(--ink)}
+.ed-h::after{content:"";width:var(--hs);height:var(--hs);border-radius:2px;background:#fff;box-shadow:0 0 0 1.5px var(--ink),0 1px 2px rgba(28,36,48,.18)}
+.ed-h:is([data-h=n],[data-h=s])::after{width:var(--hl);height:var(--hw);border-radius:calc(var(--hw) / 2)}
+.ed-h:is([data-h=e],[data-h=w])::after{width:var(--hw);height:var(--hl);border-radius:calc(var(--hw) / 2)}
+#main.ed-sizing,#main.ed-sizing *{cursor:var(--ed-cur)!important}
+/* 改大小时指针旁的"宽 × 高"小签；跳到下一格时轻轻一跳（只动 transform） */
+.ed-size{position:absolute;padding:3px 7px;border-radius:var(--r-pill);background:var(--ink);color:var(--face);font:400 11px/1.3 var(--font);letter-spacing:.02em;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ed-size.tk{animation:ed-tick .14s var(--ease)}
+@keyframes ed-tick{from{transform:scale(1.08)}}
 .ed-h[data-h=n],.ed-h[data-h=s]{cursor:ns-resize}
 .ed-h[data-h=e],.ed-h[data-h=w]{cursor:ew-resize}
 .ed-h[data-h=nw],.ed-h[data-h=se]{cursor:nwse-resize}
@@ -26,6 +33,8 @@ body.vj #main{user-select:none;-webkit-user-select:none}
 .ed-dot::after{content:"";width:16px;height:16px;border-radius:50%;background:var(--d);transition:transform var(--d-1) var(--ease)}
 .ed-dot:hover::after{transform:scale(1.12)}
 .ed-dot.on{box-shadow:inset 0 0 0 1.5px var(--ink)}
+/* 跟框走：空心圈，圈色是所在区域的色 */
+.ed-follow::after{background:none;box-shadow:inset 0 0 0 2.5px var(--d)}
 .ed-sep{width:1px;height:18px;background:var(--ink-4);margin:0 6px;flex:none}
 .ed-sk{width:32px;height:28px;border-radius:var(--r-ctl)}
 .ed-sk.on{background:var(--inset)}
@@ -42,7 +51,7 @@ body.vj #main{user-select:none;-webkit-user-select:none}
 .ed-more.on,.ed-more:hover{background:var(--inset);color:var(--ink)}
 
 /* "⋯"菜单 / 右键菜单：同一份，一行一个图标 + 名字 */
-.ed-menu{position:absolute;min-width:196px;padding:6px;border-radius:var(--r-m);background:var(--face);box-shadow:var(--s-float);pointer-events:auto;font:400 13.5px/1 var(--font);color:var(--ink);animation:ed-pop var(--d-2) var(--ease)}
+.ed-menu{position:absolute;min-width:224px;padding:6px;border-radius:var(--r-m);background:var(--face);box-shadow:var(--s-float);pointer-events:auto;font:400 13.5px/1 var(--font);color:var(--ink);animation:ed-pop var(--d-2) var(--ease)}
 .ed-row{display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border-radius:var(--r-ctl);cursor:pointer;white-space:nowrap}
 .ed-row:hover{background:var(--inset)}
 .ed-row.ed-nohover{cursor:default;background:none}
@@ -55,6 +64,28 @@ body.vj #main{user-select:none;-webkit-user-select:none}
 .ed-row em b:hover{background:var(--inset)}
 .ed-row em b.on{background:var(--inset);color:var(--ink)}
 .ed-hr{display:block;height:1px;background:var(--ink-4);margin:4px 8px}
+.ed-row>span:first-child:not(.ed-smp){color:var(--ink-2)}
+/* 卡的样子：小节名、标题装饰一行一个小样（右边浅字是名字）、卡面五个小样、边框三档 */
+.ed-sec{font:var(--t-ui-s);color:var(--ink-3);padding:8px 10px 2px}
+.ed-opt{height:32px}
+.ed-opt small{margin-left:auto;font:var(--t-ui-s);color:var(--ink-3)}
+.ed-opt.on{background:var(--inset)}
+.ed-smp{position:relative;max-width:150px;overflow:hidden;font:500 14px/1.5 var(--font);color:var(--ink);letter-spacing:.02em}
+.ed-smp .tt>span{padding:0 3px;margin:0 -3px}
+.ed-faces{display:flex;gap:4px;padding:4px 6px 6px}
+.ed-face{flex:1;display:grid;justify-items:center;gap:4px;padding:6px 0 4px;border-radius:var(--r-ctl);cursor:pointer;font-weight:400}
+.ed-face:hover,.ed-face.on{background:var(--inset)}
+.ed-face small{font:var(--t-ui-s);color:var(--ink-3)}
+.ed-face.on small{color:var(--ink)}
+.ed-face i{width:30px;height:21px;border-radius:5px;box-shadow:var(--s-ctl);background:var(--face)}
+.ed-face[data-sk=tint] i{background:color-mix(in srgb,var(--face) 84%,var(--rc))}
+.ed-face[data-sk=sticky] i{background:var(--rv)}
+.ed-face[data-sk=stock] i{background:var(--stock-tex),var(--stock)}
+.ed-face[data-sk=dark] i{background:var(--face-dark);box-shadow:var(--edge-ink),var(--e1-lite)}
+.ed-bdo i{width:16px;height:12px;border-radius:3px;background:var(--face);box-shadow:inset 0 0 0 1px var(--ink-4)}
+.ed-bdo i.thin{box-shadow:inset 0 0 0 1px var(--ink-2)}
+.ed-bdo i.thick{box-shadow:inset 0 0 0 2px var(--ink-2)}
+.ed-bdo i.none{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 12%,transparent)}
 .ed-covs{display:flex;flex-wrap:wrap;gap:6px;padding:0 10px 8px 36px;max-width:240px}
 .ed-cv{width:32px;height:32px;border-radius:8px;overflow:hidden;cursor:pointer;display:grid;place-items:center;background:var(--inset);font:400 11px/1 var(--font);color:var(--ink-2)}
 .ed-cv.on{box-shadow:0 0 0 1.5px var(--ink)}
@@ -62,7 +93,7 @@ body.vj #main{user-select:none;-webkit-user-select:none}
 .ed-cv>svg.g{width:18px;height:18px;fill:none;stroke:var(--ink-2)}
 
 /* 框选、对齐线、连线中的虚线 */
-.ed-marq{position:absolute;border:1px solid color-mix(in srgb,var(--ink) 45%,transparent);background:color-mix(in srgb,var(--ink) 4%,transparent);border-radius:4px}
+.ed-marq{position:absolute;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 40%,transparent);background:color-mix(in srgb,var(--ink) 3.5%,transparent);border-radius:2px}
 .ed-gd{position:absolute;background:var(--v-coral)}
 .ed-tmp{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible}
 .ed-tmp path{fill:none;stroke:var(--ink-2);stroke-width:1.3;stroke-dasharray:4 4}
@@ -77,11 +108,29 @@ body.vj #main{user-select:none;-webkit-user-select:none}
 #main.ed-in #world>.dfree,#main.ed-in #world>#ink,#main.ed-in #world>.doodle,#main.ed-in .tlabel{display:none}
 .ed-ghost{pointer-events:none;transition:transform var(--ed-t) var(--ease),opacity var(--ed-t) ease}
 
-/* 卡面三种（数据 ed.skin）：纯白 / 区域色淡底（柔和色 --rc）/ 实色便利贴（鲜色 --rv，同原来的 --sticky） */
-body.vj[data-v=d] #world .dk .cd{transition:box-shadow var(--d-2) var(--ease),background-color var(--d-2)}
+/* 卡面五种（数据 ed.skin）：纯白 / 区域色淡底（--rc）/ 实色便利贴（--rv）/ 卡纸（暖一点的厚纸 + 淡齿纹）/ 深色（软黑底 + 一套浅墨，令牌在 material.css） */
+body.vj[data-v=d] #world .dk .cd{transition:box-shadow var(--d-2) var(--ease),background-color var(--d-2),color var(--d-2),transform var(--d-3) var(--ease);corner-shape:superellipse(var(--corner-k,1))}
+body.vj[data-v=d] #world .dk :is(.stk,.ph2){corner-shape:superellipse(var(--corner-k,1))}
 body.vj[data-v=d] #world .dk[data-skin=tint] .cd{background:color-mix(in srgb,var(--face) 84%,var(--rc))}
 body.vj[data-v=d] #world .dk[data-skin=sticky] .cd{background:var(--rv);--ink-2:var(--ink);--ink-3:var(--ink-sticky)}
-body.vj[data-v=d] #world .dk[data-skin=sticky] .tt>span{background:none}
+body.vj[data-v=d] #world .dk[data-skin=stock] .cd{background:var(--stock-tex),var(--stock)}
+body.vj[data-v=d] #world .dk[data-skin=dark] .cd{background:var(--face-dark);box-shadow:var(--edge-ink),var(--e1);--ink:var(--ink-dk);--ink-2:var(--ink-2-dk);--ink-3:var(--ink-3-dk)}
+body.vj[data-v=d] { --stock: color-mix(in oklab, var(--face) 80%, #E2CFA8); --stock-tex: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .3 0 0 0 0 .22 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E"); }
+/* 标题装饰（数据 ed.deco；"⋯"里的小样 .ed-smp 用同一套）：无 / 荧光笔（默认）/ 下划线 / 页签（卡顶探出一枚色签，同文件夹） */
+body.vj :is(#world .dk, .ed-smp) .tt>span{transition:background-color var(--d-2)}
+body.vj :is(#world .dk, .ed-smp):is([data-deco=none],[data-deco=line],[data-deco=tab]) .tt>span,body.vj[data-v=d] #world .dk[data-skin=sticky] .tt>span{background:none}
+body.vj .ed-smp[data-deco=mark] .tt>span{background:linear-gradient(transparent 54%,color-mix(in srgb,var(--rc) 35%,transparent) 54%,color-mix(in srgb,var(--rc) 35%,transparent) 94%,transparent 94%)}
+body.vj :is(#world .dk, .ed-smp)[data-deco=line] .tt>span{text-decoration:underline 2px var(--rv);text-underline-offset:.28em}
+body.vj[data-v=d] #world .dk[data-deco=tab]{z-index:1}
+body.vj[data-v=d] #world .dk[data-deco=tab] .cd::before{content:"";position:absolute;left:18px;top:-8px;width:44px;height:12px;border-radius:6px 6px 0 0;background:var(--rv);z-index:-1}
+body.vj .ed-smp[data-deco=tab]{padding-left:12px}
+body.vj .ed-smp[data-deco=tab]::before{content:"";position:absolute;left:0;top:.45em;width:6px;height:.75em;border-radius:2px;background:var(--rv)}
+/* 边框（数据 ed.bd）：无 / 细线 / 粗线，颜色取区域色深一档；用 outline 往里收，不动卡的尺寸 */
+body.vj[data-v=d] #world .dk[data-bd=thin] .cd{outline:1px solid var(--rv-line);outline-offset:-1px}
+body.vj[data-v=d] #world .dk[data-bd=thick] .cd{outline:2.5px solid var(--rv-line);outline-offset:-2.5px}
+/* 选中、按住：卡抬起一点，影深一档（只动 transform 和影，不弹） */
+body.vj[data-v=d] #world .dk.ed-sel .cd{transform:translateY(-1px);box-shadow:var(--s-float)}
+body.vj[data-v=d] #world .dk.ed-lift .cd{transform:translateY(-3px);box-shadow:var(--s-float)}
 /* 框样式三种：托盘 / 只有边线 / 无（只剩名字） */
 body.vj #world .fr{transition:background-color var(--d-2),box-shadow var(--d-2)}
 body.vj #world:not(.lod3) .fr[data-skin=outline]{background:transparent;box-shadow:inset 0 0 0 1.5px var(--rv-line)}
