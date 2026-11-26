@@ -101,7 +101,7 @@ pub fn frame(ui: &mut Ui, p: &Pass, s: &Search) {
     for (i, r) in g.rows.iter().enumerate() {
         let (title, snippet, tag, tag_color, icon) = if i < cards {
             let h = &s.hits[i];
-            (h.title.as_str(), h.snippet.as_str(), h.region.as_deref().unwrap_or(""), theme.region_solid(h.region_style.as_deref()).map(|c| c.0), kind_icon(&h.kind))
+            (h.title.as_str(), h.snippet.as_str(), h.region.as_deref().unwrap_or(""), h.tag_color, kind_icon(&h.kind))
         } else {
             let c = &s.chats[i - cards];
             (if c.title.is_empty() { "对话" } else { c.title.as_str() }, c.snippet.as_str(), "", None, Icon::Chat)

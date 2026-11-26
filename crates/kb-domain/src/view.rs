@@ -150,11 +150,18 @@ pub struct Row {
     pub index: Option<usize>,
 }
 
-/// 区域色签：`title` 是白板名（可以空），`tint` 取色板（同 `Goal::tint`，"@src" "@soft" 按它取）。
+/// 色签：`title` 是白板名（可以空），`color` 说颜色从哪来。
 #[derive(Clone, PartialEq, Debug)]
 pub struct Chip {
     pub title: String,
-    pub tint: Option<String>,
+    pub color: ChipColor,
+}
+
+/// 区域的颜色只有一条规则（`Theme::region_solid`），所以行里带区域的样式文本，画的时候按主题取；目标色（进度条）是色板名。
+#[derive(Clone, PartialEq, Debug)]
+pub enum ChipColor {
+    Region(Option<String>),
+    Goal(Option<String>),
 }
 
 /// 目标的远近（属性 `horizon`）：长期收中期，中期收短期和待办。谁收谁只看包含关系，这里只说是哪一级。

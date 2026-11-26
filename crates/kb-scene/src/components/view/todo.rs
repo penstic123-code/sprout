@@ -80,7 +80,7 @@ impl Drawing for Todo {
             parts::ring(p, &ring, st.fill, [x0, y + (pitch - side) / 2.0], side, finished, sub + 1);
             // 右边：色签贴边，时间在它左边；标题让出这两块。
             let mut right = x1;
-            if let Some(c) = card::solid(&mut looks, l.row.chip.as_ref().and_then(|c| c.tint.as_deref())) {
+            if let Some(c) = l.row.chip.as_ref().and_then(|c| card::chip_solid(theme, &mut looks, c)) {
                 card::pill(p, [x1 - cw, y + (pitch - ch) / 2.0, x1, y + (pitch + ch) / 2.0], chip.radius * k, kb_theme::Rgba(c.0));
                 right = x1 - cw - gap;
             }

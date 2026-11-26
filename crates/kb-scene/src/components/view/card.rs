@@ -4,7 +4,7 @@
 //! 样子是主题 `[component.view_card]`（拖起来盖 `[component.view_lift]`），目标的色板写进 tint，
 //! 细条和小签的 "@solid" "@soft" 就取那个目标的颜色（同区域色）。只管一张卡的版面和画法，摆在哪由画法定。
 
-use kb_domain::view::Row;
+use kb_domain::view::{Chip, ChipColor, Row};
 use kb_theme::{NodePatch, NodeStyle, Theme};
 
 use crate::{
@@ -141,9 +141,20 @@ pub fn pill(p: &mut Painter, rect: Rect, radius: f32, color: kb_theme::Rgba) {
     }
 }
 
-/// 区域色（色签、进度条用）：同一个色板名在卡样式里的实心色（"@solid"）；没有色板名就没有颜色。
-pub fn solid(looks: &mut Looks, tint: Option<&str>) -> Option<kb_theme::Rgba> {
-    tint.map(|t| looks.get(Some(t), false).lead.color)
+/// 色签的实心色：区域走 `Theme::region_solid`（唯一一条区域色规则），目标色（进度条）取色板名在卡样式里的实心色；没有颜色是 None。
+pub fn chip_solid(theme: &Theme, looks: &mut Looks, chip: &Chip) -> Option<kb_theme::Rgba> {
+    match &chip.color {
+        ChipColor::Region(style) => theme.region_solid(style.as_deref()),
+        ChipColor::Goal(tint) => tint.as_deref().map(|t| looks.get(Some(t), false).lead.color),
+    }
+}
+
+/// 色签的色板名（日程块按它取卡样式）：区域从样式里读，目标色本身就是名字。
+pub fn chip_tint(theme: &Theme, row: &Row) -> Option<String> {
+    match &row.chip.as_ref()?.color {
+        ChipColor::Region(style) => theme.region_tint(style.as_deref()),
+        ChipColor::Goal(tint) => tint.clone(),
+    }
 }
 
 /// 这张卡该用的样式：目标色 + 拖没拖起来。

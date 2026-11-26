@@ -5,9 +5,9 @@
 //! 摆放在 me_layout.rs 一个函数；颜色、尺寸都取主题（[ui.me] 和 me_* 部件，区域色取各区域色板的 solid）。
 //! 聊天面板和样张一样画在左边（状态归外壳，`Cx::chat`，画它用 layers.rs `chat`）；版面在它右边那块里居中，面板收起时在整个窗口里居中。
 
-use kb_domain::{Id, Snapshot};
+use kb_domain::Snapshot;
 use kb_scene::draw::Rect;
-use kb_theme::{NodeStyle, Rgba, Theme};
+use kb_theme::{NodeStyle, Theme};
 use kb_ui::{Flags, Icon, Measure as _, Ui, UiState};
 use winit::event::WindowEvent;
 
@@ -214,7 +214,7 @@ impl Pen<'_> {
         let row = self.px(me.legend_row);
         let mut x = split[0];
         for (i, r) in data.regions.iter().enumerate() {
-            let color = r.id.and_then(|id| region_color(self.theme, snap, id));
+            let color = r.id.and_then(|id| self.theme.region_solid(snap.regions.get(&id).and_then(|r| r.style.as_deref())));
             let paint = |s: &NodeStyle| NodeStyle { fill: color.unwrap_or(s.fill), ..s.clone() };
             let w = room * r.count as f32 / sum as f32;
             ui.styled(id("seg").child(i), [x, split[1], x + w, split[3]], &paint(&bar));
@@ -279,9 +279,3 @@ impl Pen<'_> {
     }
 }
 
-/// 区域色：区域样式覆盖里写的色板，取它那一家的 solid；没写色板就是 None（用 [ui.me_split] 的底色）。
-pub(crate) fn region_color(theme: &Theme, snap: &Snapshot, region: Id) -> Option<Rgba> {
-    let style = snap.regions.get(&region)?.style.as_deref()?;
-    let tint = theme.parse_patch(style).ok()?.tint?;
-    theme.palette.get(&tint)?.get("solid")
-}

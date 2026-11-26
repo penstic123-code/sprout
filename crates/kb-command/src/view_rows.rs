@@ -5,7 +5,7 @@ use kb_domain::prop::{key_ok, value, Op, Query};
 use std::collections::HashMap;
 
 use kb_domain::progress::{self, Progress};
-use kb_domain::view::{Chip, Clock, Day, Feed, Pending, Row, Show, Source, View};
+use kb_domain::view::{Chip, ChipColor, Clock, Day, Feed, Pending, Row, Show, Source, View};
 use kb_domain::{Id, Snapshot};
 
 use crate::{goals::{pick, Goals}, query, Settings};
@@ -35,7 +35,7 @@ fn progress_rows(snap: &Snapshot, view: &View, settings: &Settings) -> Vec<Row> 
         .filter(|c| c.kind == progress::KIND)
         .filter_map(|c| {
             let mut row = serde_json::from_str::<Progress>(&c.data).ok()?.row(c.id);
-            row.chip = Some(Chip { title: String::new(), tint: pick(&settings.view.goal_colors, c.id) });
+            row.chip = Some(Chip { title: String::new(), color: ChipColor::Goal(pick(&settings.view.goal_colors, c.id)) });
             Some(row)
         })
         .collect();
@@ -92,7 +92,7 @@ fn drop_values(q: &Query, today: &str) -> Vec<(String, String)> {
 fn rows_of(snap: &Snapshot, view: &View, settings: &Settings, q: &Query, today: &str) -> Result<Vec<Row>, String> {
     let found = query::run(snap, q, today)?;
     // 区域色签只有待办、最近的小卡和周历事件画：别的画法不查，省一遍实例扫描。
-    let chips = matches!(view.show, Show::Todo | Show::Gallery | Show::Calendar).then(|| chips(snap, settings));
+    let chips = matches!(view.show, Show::Todo | Show::Gallery | Show::Calendar).then(|| chips(snap));
     // 分组用的键一定要在行里，看板才分得出列。
     let extra = q.group.iter().chain(&view.columns);
     let named = |name: &str| view.fields.get(name).or_else(|| settings.view.fields.get(name)).map_or(name.to_string(), Clone::clone);
@@ -132,12 +132,12 @@ fn rows_of(snap: &Snapshot, view: &View, settings: &Settings, q: &Query, today: 
     Ok(limit(rows, view))
 }
 
-/// 每张卡的区域色签：卡在哪块白板上（第一处，实例按存的顺序），白板名 + 按白板 id 取的颜色。
-fn chips(snap: &Snapshot, settings: &Settings) -> HashMap<Id, Chip> {
+/// 每张卡的区域色签：卡在哪块白板上（第一处，实例按存的顺序），白板名 + 白板的样式（颜色由画的一方按主题取）。
+fn chips(snap: &Snapshot) -> HashMap<Id, Chip> {
     let mut out = HashMap::new();
     for i in &snap.instances {
         if let (false, Some(r)) = (out.contains_key(&i.node), snap.regions.get(&i.region)) {
-            out.insert(i.node, Chip { title: r.name.clone(), tint: pick(&settings.view.goal_colors, r.id) });
+            out.insert(i.node, Chip { title: r.name.clone(), color: ChipColor::Region(r.style.clone()) });
         }
     }
     out
