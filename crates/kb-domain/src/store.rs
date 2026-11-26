@@ -81,6 +81,15 @@ pub trait Store: Send + Sync {
     fn similar(&self, _id: Id, _k: usize) -> Result<Vec<(Id, f32)>, StoreError> {
         Ok(Vec::new())
     }
+    /// 给表里还没有向量的概念算向量（`Retriever::embed_concepts`）；没装向量检索就什么也不做。
+    fn embed_concepts(&self) -> Result<(), StoreError> {
+        Ok(())
+    }
+    /// 每张写过概念的卡当时的"标题 + 正文"哈希（`fnv64`）；整理拿它找出新卡和改过的卡。
+    fn concept_hashes(&self) -> Result<HashMap<Id, u64>, StoreError>;
+    /// 概念一次写入：`put` 里每张卡的旧概念整批换成新的（卡 id、哈希、模型名、概念文字，向量待算），再删 `remove` 的全部概念。
+    /// 由写入线程落盘，不进操作日志、不可撤销。
+    fn put_concepts(&self, put: Vec<(Id, u64, String, Vec<String>)>, remove: Vec<Id>) -> Result<(), StoreError>;
     fn op(&self, id: &str) -> Result<Option<OpRecord>, StoreError>;
     /// 版本号大于 `rev` 的操作，从旧到新。
     fn ops_after(&self, rev: u64) -> Result<Vec<OpRecord>, StoreError>;

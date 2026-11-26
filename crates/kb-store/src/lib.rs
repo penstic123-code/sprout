@@ -5,6 +5,7 @@ mod attach_index;
 mod board_state;
 mod chat_state;
 mod core;
+mod concept;
 mod embedding;
 mod err;
 mod excerpt_index;

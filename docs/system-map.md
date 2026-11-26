@@ -185,6 +185,7 @@ graph BT
 | `bend` | kb-store/persist.rs | kb-store/board_state.rs |
 | `block` | kb-store/persist.rs | kb-store/chat_state.rs |
 | `component` | kb-store/persist.rs | kb-store/board_state.rs |
+| `concept` | kb-store/concept.rs、kb-store/schema.rs | kb-store/concept.rs |
 | `declined` | kb-store/core/external.rs、kb-store/schema.rs | kb-store/core/external.rs |
 | `edge_index` | kb-store/index.rs、kb-store/schema.rs | kb-store/index.rs |
 | `embedding` | kb-store/embedding.rs、kb-store/schema.rs | kb-store/embedding.rs |
@@ -207,7 +208,7 @@ graph BT
 | `stroke` | kb-store/persist.rs | kb-store/board_state.rs |
 | `updated_index` | kb-store/schema.rs、kb-store/updated_index.rs | kb-store/updated_index.rs |
 
-拼出来的表名：`kb-store/op_log.rs:65`、`kb-store/persist.rs:62`、`kb-store/schema.rs:54`。
+拼出来的表名：`kb-store/op_log.rs:65`、`kb-store/persist.rs:62`、`kb-store/schema.rs:56`。
 
 ## 5. 主题段 → 谁读
 
@@ -279,7 +280,7 @@ graph BT
 | `kb-reader/thread.rs` | 51：thread::Builder `kb-reader` | 50、57 |
 | `kb-render/source.rs` | 84：thread::Builder `kb-images` | — |
 | `kb-retrieval/worker.rs` | 30：thread::spawn | 25 |
-| `kb-store/vault.rs` | 84：thread::spawn | 78、178、220、243、255、274、319 |
+| `kb-store/vault.rs` | 86：thread::spawn | 80、186、216、243、266、278、297、342、353 |
 | `kb-theme/watch.rs` | 13：thread::spawn | — |
 
 - 只建通道、不在本文件起线程：kb-reader/extract/feed.rs、kb-render/images.rs

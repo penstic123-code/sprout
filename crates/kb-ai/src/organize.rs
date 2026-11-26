@@ -1,5 +1,5 @@
 //! 每日整理（chat-ai.md、design/organize.md）：没有界面的会话，同一个 provider、同一套工具，换一份系统提示。
-//! 两步，顺序照 organize.md：
+//! 开头先写概念（organize_concepts.rs，隐藏联系）。然后两步，顺序照 organize.md：
 //! 1. 连接：草稿转正、提议关系（`suggest`）、放进区域（这轮开始时有草稿才做）；
 //! 2. 去重、过时、主题：代码挑出候选（organize_agenda.rs），AI 判断后调 merge / supersede / propose_topic。
 //! 低风险的（草稿转正、建议、放置）立即执行；`[organize] confirm` 里的大改动只记成"待确认"，
@@ -15,6 +15,7 @@ use serde_json::json;
 use crate::{
     event::{SessionEvent, Status},
     organize_agenda::{self, Pending},
+    organize_concepts,
     provider::ModelProvider,
     session::Chat,
     settings::{Settings, Task},
@@ -76,6 +77,8 @@ pub fn organize(engine: Arc<Engine>, routine: Arc<dyn ModelProvider>, hard: Arc<
     // 第 ① 步：先把包含关系和空间父级收拾一致（没有要动的就不写）。
     engine.exec("settle", json!({}), &Ctx::new(Actor::Ai)).map_err(|e| e.to_string())?;
     let session = session(&engine)?;
+    // 隐藏联系：先给新卡和改过的卡写概念（organize.md「每日整理里的位置」）。
+    organize_concepts::write(&engine, &*routine, &s.hidden, session, cancel)?;
     let history = engine.store().messages(session).map_err(|e| e.to_string())?;
     let start = history.last().map_or(0, |m| m.seq);
     // 请求只带这次整理的消息：前几天的整理记录对今天没用（design/tokens.md 第 2 节"整理会话"）。

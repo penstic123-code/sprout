@@ -10,6 +10,7 @@ use serde_json::json;
 
 use crate::{
     organize_agenda::HEAD,
+    organize_concepts,
     provider::{ModelError, ModelEvent, ModelProvider, Stop, TurnRequest},
     providers::{call, fake::estimate, text},
 };
@@ -82,6 +83,16 @@ impl ModelProvider for FakeOrganize {
         // 只看这一步（最后一句开场白之后）的工具结果："整理"会话天天续写，历史里还有前几天的和上一步的。
         let at = req.history.iter().rposition(|(role, bs)| *role == Role::User && !bs.iter().any(|b| matches!(b, Block::ToolResult { .. })));
         let opener: String = at.map(|i| &req.history[i].1).into_iter().flatten().filter_map(|b| if let Block::Text { text } = b { Some(text.as_str()) } else { None }).collect();
+        // 写概念：每张卡回两条由标题定的概念（序号后的第一行是标题），测试里能认出写进了表。
+        if let Some(cards) = opener.strip_prefix(organize_concepts::HEAD) {
+            let reply: String = cards.split("
+
+#").skip(1).filter_map(|c| c.split_once(' ')).map(|(n, rest)| format!("#{n} | 道理一：{0} | 道理二：{0}
+", rest.lines().next().unwrap_or(""))).collect();
+            emit(text(&reply));
+            emit(ModelEvent::Usage(estimate(req, reply.len())));
+            return Ok(Stop::EndTurn);
+        }
         let kickoff = at.map_or(0, |i| i + 1);
         let results: Vec<&str> = req.history[kickoff..].iter().flat_map(|(_, bs)| bs).filter_map(|b| if let Block::ToolResult { output, .. } = b { Some(output.as_str()) } else { None }).collect();
         let events = match (opener.strip_prefix(HEAD), results.first()) {

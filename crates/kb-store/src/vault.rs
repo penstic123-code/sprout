@@ -22,13 +22,15 @@ use crate::{
     watch,
     feed::Feed,
     err::{fail, Res},
-    attach_index, chat_state, embedding, excerpt_index, extract, files, index, op_log, reading, recall_state, short_id, usage,
+    attach_index, chat_state, concept, embedding, excerpt_index, extract, files, index, op_log, reading, recall_state, short_id, usage,
 };
 
 enum Job {
     Op(Operation, mpsc::Sender<Res<u64>>),
     Vectors(String, Vec<BlockVec>, Vec<(Id, u32)>, mpsc::Sender<Res<()>>),
     Usage(Usage, mpsc::Sender<Res<()>>),
+    Concepts(Vec<(Id, u64, String, Vec<String>)>, Vec<Id>, mpsc::Sender<Res<()>>),
+    ConceptVecs(String, Vec<(Id, u8, Vec<f32>)>, mpsc::Sender<Res<()>>),
     ShortIds(Vec<Id>, mpsc::Sender<Res<Vec<u32>>>),
     /// 名字簿里每篇笔记的文件名：只有写入线程拿得到。
     FileStems(mpsc::Sender<HashMap<Id, String>>),
@@ -93,6 +95,12 @@ impl Vault {
                     }
                     Ok(Job::Vectors(model, put, remove, reply)) => {
                         let _ = reply.send(core.put_vectors(&model, &put, &remove));
+                    }
+                    Ok(Job::Concepts(put, remove, reply)) => {
+                        let _ = reply.send(core.put_concepts(&put, &remove));
+                    }
+                    Ok(Job::ConceptVecs(model, put, reply)) => {
+                        let _ = reply.send(core.put_concept_vecs(&model, &put));
                     }
                     Ok(Job::Usage(u, reply)) => {
                         let _ = reply.send(core.add_usage(&u));
@@ -194,6 +202,21 @@ impl Store for Vault {
 
     fn similar(&self, id: Id, k: usize) -> Res<Vec<(Id, f32)>> {
         self.retriever.get().map_or(Ok(Vec::new()), |r| r.similar(id, k))
+    }
+
+    fn embed_concepts(&self) -> Res<()> {
+        self.retriever.get().map_or(Ok(()), |r| r.embed_concepts())
+    }
+
+    fn concept_hashes(&self) -> Res<HashMap<Id, u64>> {
+        self.read(|c| concept::hashes(c).map_err(fail))
+    }
+
+    fn put_concepts(&self, put: Vec<(Id, u64, String, Vec<String>)>, remove: Vec<Id>) -> Res<()> {
+        let (tx, rx) = mpsc::channel();
+        let gone = || StoreError::Failed("写入线程已退出".into());
+        self.jobs.send(Job::Concepts(put, remove, tx)).map_err(|_| gone())?;
+        rx.recv().map_err(|_| gone())?
     }
 
     fn op(&self, id: &str) -> Res<Option<OpRecord>> {
@@ -319,6 +342,17 @@ impl VectorStore for Vault {
         let (tx, rx) = mpsc::channel();
         let gone = || StoreError::Failed("写入线程已退出".into());
         self.jobs.send(Job::Vectors(model.into(), put, remove, tx)).map_err(|_| gone())?;
+        rx.recv().map_err(|_| gone())?
+    }
+
+    fn concepts(&self, model: &str) -> Res<Vec<kb_domain::Concept>> {
+        self.read(|c| concept::all(c, model).map_err(fail))
+    }
+
+    fn put_concept_vecs(&self, model: &str, put: Vec<(Id, u8, Vec<f32>)>) -> Res<()> {
+        let (tx, rx) = mpsc::channel();
+        let gone = || StoreError::Failed("写入线程已退出".into());
+        self.jobs.send(Job::ConceptVecs(model.into(), put, tx)).map_err(|_| gone())?;
         rx.recv().map_err(|_| gone())?
     }
 

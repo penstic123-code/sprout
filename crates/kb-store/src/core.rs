@@ -16,7 +16,7 @@ use crate::{
     err::{fail, Res},
     feed::Feed,
     names::Names,
-    attach_index, board_state, embedding, extract, index, maintain, md, op_log, persist, recover::{self, Recovery}, reading, schema, settings::Settings, short_id, sql_state, updated_index, usage,
+    attach_index, board_state, concept, embedding, extract, index, maintain, md, op_log, persist, recover::{self, Recovery}, reading, schema, settings::Settings, short_id, sql_state, updated_index, usage,
 };
 
 mod external;
@@ -118,6 +118,16 @@ impl Core {
         })?;
         self.vector_model = Some(model.into());
         Ok(())
+    }
+
+    /// 写概念文字（vault.rs 的写入线程调用）：一个事务，不进操作日志。
+    pub fn put_concepts(&mut self, put: &[(Id, u64, String, Vec<String>)], remove: &[Id]) -> Res<()> {
+        self.txn(|s| concept::put(&s.conn, put, remove).map_err(fail))
+    }
+
+    /// 写概念向量（vault.rs 的写入线程调用）。
+    pub fn put_concept_vecs(&mut self, model: &str, put: &[(Id, u8, Vec<f32>)]) -> Res<()> {
+        self.txn(|s| concept::put_vecs(&s.conn, model, put).map_err(fail))
     }
 
     /// 记一次模型请求的用量（vault.rs 的写入线程调用）。单条插入，不进操作日志，不另开事务。
