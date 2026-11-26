@@ -3,7 +3,7 @@
 //! 框的几何是 kb-layout `space.rs` 的同一个函数（命令层放卡也调它），这里不另算一份。
 //! 只是数据，不画东西（画在 board.rs、frame.rs）。
 
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 
 use kb_domain::{Id, Relation, RelationKind, Snapshot};
 use kb_layout::space::{self as geo, Geometry};
@@ -12,10 +12,11 @@ use rstar::{AABB, RTree, primitives::{GeomWithData, Rectangle}};
 
 use crate::{
     basis::Basis,
+    channel,
     components::{self, Component},
-    draw::Rect,
+    draw::{Point, Rect},
     looks::Looks,
-    measure, route,
+    measure,
     tree::Role,
 };
 
@@ -76,8 +77,8 @@ pub struct Line {
     pub a: usize,
     pub b: usize,
     pub style: EdgeStyle,
-    /// 绕开同空间别的纸的拐点（局部坐标，`route::detour`）；没挡住或绕不开是 None。只语义关系有（树形结构走折线）。
-    pub via: Option<[f64; 2]>,
+    /// 绕开同空间别的纸的直角折线（局部坐标，`channel::route`，并排挪过）；两头叠着画不出来是空的。
+    pub route: Arc<[Point]>,
 }
 
 pub struct Link {
@@ -85,8 +86,8 @@ pub struct Link {
     pub b: usize,
     /// 合进来的关系（`snap.relations` 下标）：条数就是它的长度；悬停时按它画真实的线。
     pub rels: Vec<usize>,
-    /// 绕开同空间别的纸的拐点（局部坐标，同 `Line::via`）。
-    pub via: Option<[f64; 2]>,
+    /// 绕开同空间别的纸的直角折线（局部坐标，同 `Line::route`）。
+    pub route: Arc<[Point]>,
 }
 
 pub struct SpaceView {
@@ -220,7 +221,7 @@ impl SpaceView {
     /// 合并连线和真实的线：每条关系两头取节点的第一个实例，往上找两边最近的共同空间；
     /// 两头都是那个空间的直接子项就是真实的线（两头都是框的除外：都收起时并进框间的合并线，一头展开时 lift.rs 把它拆回真实的线），
     /// 否则在那里合成（子项, 子项）一条。一头是另一头的祖先（框和它里面的卡）不画：放进框就表示属于。
-    /// 每条合并线和语义关系的真实线顺便算好绕开别的纸的拐点（`via`）：只随快照变，界面每帧零开销。
+    /// 每条合并线和真实的线顺便算好绕开别的纸的直角走法（`route`）：只随快照变，界面每帧零开销。
     /// 每个子项画最粗的前几条（`[space] lines`）不在这里排：展开集合一变代表就变，在 lift.rs 排。
     fn connect(&mut self, snap: &Snapshot, theme: &Theme) {
         let chain = |x: usize| self.ancestors(x).map(|x| (self.items[x].space, x)).collect::<Vec<_>>();
@@ -236,8 +237,7 @@ impl SpaceView {
                 continue;
             }
             if x == a && y == b && !(self.items[a].frame.is_some() && self.items[b].frame.is_some()) {
-                let via = (!r.kind.is_structure()).then(|| self.detour(snap, theme, a, b)).flatten();
-                lines.push((s, Line { rel, a, b, style, via }));
+                lines.push((s, Line { rel, a, b, style, route: Arc::from([]) }));
             } else {
                 merged.entry((s, x.min(y), x.max(y))).or_default().push(rel);
             }
@@ -249,17 +249,44 @@ impl SpaceView {
         // 顺序固定（HashMap 每次不同）。
         merged.sort_unstable_by_key(|&(k, _)| k);
         for ((s, a, b), rels) in merged {
-            let via = self.detour(snap, theme, a, b);
-            self.spaces[s].links.push(Link { a, b, rels, via });
+            self.spaces[s].links.push(Link { a, b, rels, route: Arc::from([]) });
+        }
+        for s in 0..self.spaces.len() {
+            self.route(snap, theme, s);
         }
     }
 
-    /// 同空间两个兄弟 a、b 之间的线绕开别的纸的拐点（局部坐标；`route::detour`，空隙 `[edge.bundle] clear`）。
-    fn detour(&self, snap: &Snapshot, theme: &Theme, a: usize, b: usize) -> Option<[f64; 2]> {
-        let space = self.items[a].space;
-        let f = |r: [f64; 4]| r.map(|v| v as f32);
-        let near = |r: Rect| self.within(space, [r[0] as f64, r[1] as f64], [r[2] as f64, r[3] as f64]).filter(|&k| k != a && k != b).map(|k| f(rect(snap, &self.items[k]))).collect();
-        route::detour(f(rect(snap, &self.items[a])), f(rect(snap, &self.items[b])), theme.edge.bundle.clear, near).map(|p| p.map(|v| v as f64))
+    /// 空间 s 里的线（先真实的线、再合并线，这个先后也是并排的先后）各自绕开别的纸，再一起并排（channel.rs）。
+    fn route(&mut self, snap: &Snapshot, theme: &Theme, s: usize) {
+        let sp = &self.spaces[s];
+        let pairs: Vec<(usize, usize)> = sp.lines.iter().map(|l| (l.a, l.b)).chain(sp.links.iter().map(|l| (l.a, l.b))).collect();
+        if pairs.is_empty() {
+            return;
+        }
+        let at = |k: usize| rect(snap, &self.items[k]).map(|v| v as f32);
+        let near = |r: Rect, skip: [usize; 2]| -> Vec<Rect> {
+            let lo = [r[0] as f64, r[1] as f64];
+            self.within(s, lo, [r[2] as f64, r[3] as f64]).filter(|k| !skip.contains(k)).map(at).collect()
+        };
+        let e = &theme.edge;
+        let routes: Vec<Option<Vec<Point>>> = pairs.iter().map(|&(a, b)| channel::route(at(a), at(b), e.clear, e.turn, e.crowd, |r| near(r, [a, b]))).collect();
+        // 两头叠着的没有走法，不参加并排。
+        let kept: Vec<usize> = (0..pairs.len()).filter(|&i| routes[i].is_some()).collect();
+        let mut drawn: Vec<Vec<Point>> = routes.into_iter().flatten().collect();
+        let ends: Vec<(Rect, Rect)> = kept.iter().map(|&i| (at(pairs[i].0), at(pairs[i].1))).collect();
+        channel::nudge(&mut drawn, &ends, e.lane, |r| near(r, [usize::MAX; 2]));
+        let mut out: Vec<Arc<[Point]>> = vec![Arc::from([]); pairs.len()];
+        for (i, r) in kept.into_iter().zip(drawn) {
+            out[i] = Arc::from(r);
+        }
+        let sp = &mut self.spaces[s];
+        let n = sp.lines.len();
+        for (l, r) in sp.lines.iter_mut().zip(&out) {
+            l.route = r.clone();
+        }
+        for (l, r) in sp.links.iter_mut().zip(&out[n..]) {
+            l.route = r.clone();
+        }
     }
 }
 

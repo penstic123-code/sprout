@@ -1,23 +1,15 @@
-//! 连线怎么走（规则，不画；design/visual.md「连线和关系」）。
-//! 每个矩形四个连接点：上下左右四条边的中点。上下隔得开（一个整个在另一个上面）就用上下面对面的一对点，
-//! 否则用左右的一对——树是一层层往下长的，按上下优先，斜着隔开的两张卡也从下边出发、从上边进入；
-//! 中间走横平竖直的折线，拐弯处离终点近（stub）：从同一个矩形连出去的几条线共用一段主干，到终点前才分岔。
-//! 只认矩形，不认节点、关系：嵌套布局、组件里的连线都能用。圆角在画的时候加（edge.rs）。
-//! 手动弯过的线不走折线（`bent`）：两头从卡片中心朝弯过的那一点走出卡边，中间一个控制点（design/line-bend.md）。
+//! 连线怎么走（规则，不画）：横平竖直的折线，圆角在画的时候加（edge.rs）。只认矩形，不认节点、关系，嵌套布局、组件里的连线都能用。
+//! 绕开别的纸在后台算（channel.rs，存成局部坐标的折线）；这里是画的那一帧的事：把存下的走法接到这一帧画出来的两头上（`line`），
+//! 没有存下走法的按两头直接走（`elbow`），手动弯过的挪中间那段（design/line-bend.md）。
+//! 每个矩形四个连接点：四条边的中点；两个矩形在哪个方向上隔得开（空隙大的那个）就用那个方向上面对面的一对（`facing`）。
 
 use crate::draw::{Point, Rect};
 
-/// 两个矩形之间的折线：起点、拐点、终点（屏幕坐标）。gap 是线头离边的空隙。
+/// 两个矩形之间的折线：起点、拐点、终点（坐标系随调用方）。gap 是线头离边的空隙。
 /// 两个矩形在两个方向上都叠在一起时没有面对面的点，返回 None。
 pub fn elbow(a: Rect, b: Rect, stub: f32, gap: f32) -> Option<Vec<Point>> {
-    // 两个方向上的空隙（负数 = 这个方向上叠着）。
-    let gx = (b[0] - a[2]).max(a[0] - b[2]);
-    let gy = (b[1] - a[3]).max(a[1] - b[3]);
-    if gx.max(gy) <= gap * 2.0 {
-        return None;
-    }
     // 按横向写；竖向时把坐标轴对调，算完再换回来。
-    if gy > gap * 2.0 {
+    if facing(a, b)? {
         let flip = |r: Rect| [r[1], r[0], r[3], r[2]];
         Some(across(flip(a), flip(b), stub, gap).into_iter().map(|p| [p[1], p[0]]).collect())
     } else {
@@ -41,96 +33,105 @@ pub fn across(a: Rect, b: Rect, stub: f32, gap: f32) -> Vec<Point> {
     pts
 }
 
-/// 弯过的线：线在参数 0.5 处经过 p（屏幕坐标），返回起点、控制点、终点。
-/// 两端从各自中心朝 p 走出矩形，再空出 gap；p 落在矩形里时朝另一头的中心走。两个矩形叠着（朝哪都走不出去）返回 None。
-pub fn bent(a: Rect, ac: Point, b: Rect, bc: Point, p: Point, gap: f32) -> Option<[Point; 3]> {
-    let end = |r: Rect, c: Point, other: Point| {
-        let (q, to) = border(r, c, p).map(|q| (q, p)).or_else(|| border(r, c, other).map(|q| (q, other)))?;
-        let (dx, dy) = (to[0] - c[0], to[1] - c[1]);
-        let l = dx.hypot(dy);
-        Some([q[0] + dx / l * gap, q[1] + dy / l * gap])
+/// 一条线这一帧画成什么样（屏幕坐标）：后台算好的走法（已换到屏幕；没有是 None：树状图里临时拉出来的空间、组件里的小图）
+/// 接到两头这一帧的矩形上，没有的按两头直接走 `elbow`（stub 是拐弯处离终点多远，接到展开的框里的卡时也是在框外多远拐）；
+/// bend 是手动弯法的点（design/line-bend.md）。
+/// 返回折线和把手（中间那段上的一点）；两头叠着画不出来返回 None。
+pub fn line(path: Option<&[Point]>, a: Rect, b: Rect, stub: f32, bend: Option<Point>) -> Option<(Vec<Point>, Point)> {
+    let path = match path {
+        Some(p) => simplify(dock(&dock(p, a, stub).into_iter().rev().collect::<Vec<_>>(), b, stub).into_iter().rev()),
+        None => elbow(a, b, stub, 0.0)?,
     };
-    let (p0, p1) = (end(a, ac, bc)?, end(b, bc, ac)?);
-    // 二次曲线 B(0.5) = (p0 + 2c + p1) / 4：要它正好过 p，控制点就是 2p − (p0 + p1) / 2。
-    Some([p0, [2.0 * p[0] - (p0[0] + p1[0]) / 2.0, 2.0 * p[1] - (p0[1] + p1[1]) / 2.0], p1])
-}
-
-/// 从 from 往 to 的直线离开矩形 r 的那一点；to 在矩形里面就是 None。
-pub fn border(r: Rect, from: Point, to: Point) -> Option<Point> {
-    let d = [to[0] - from[0], to[1] - from[1]];
-    let exit = |lo: f32, hi: f32, o: f32, v: f32| if v > 0.0 { (hi - o) / v } else if v < 0.0 { (lo - o) / v } else { f32::INFINITY };
-    let t = exit(r[0], r[2], from[0], d[0]).min(exit(r[1], r[3], from[1], d[1]));
-    (t < 1.0).then(|| [from[0] + d[0] * t, from[1] + d[1] * t])
-}
-
-/// 绕开纸叠（design/recursive-expand.md 第 4 节）：a、b 两头中心的连线被别的纸挡住时，给线一个拐点。
-/// 弦的中点沿法向推到挡路的纸外面再空出 gap，两侧各试一次，取推得少、而且过这一点的二次曲线（就是 `bent` 那条）
-/// 不碰任何纸的那侧。没挡住、两头叠着、或两侧都绕不开都返回 None：照旧压在纸下。
-/// `near(r)` 给落在矩形 r 里的纸（调用方按自己的索引查，不含 a、b 自己）：只认矩形，坐标系随调用方。
-/// 只用一个拐点（不建可见图、不找最短路）：连的总是同一空间的两个兄弟，障碍只随快照变，算一次存下来。
-pub fn detour(a: Rect, b: Rect, gap: f32, near: impl Fn(Rect) -> Vec<Rect>) -> Option<Point> {
-    let (ac, bc) = (centre(a), centre(b));
-    let (p0, p1) = (border(a, ac, bc)?, border(b, bc, ac)?);
-    let blocked: Vec<Rect> = near(hull(&[p0, p1])).into_iter().filter(|r| crosses(p0, p1, *r)).collect();
-    if blocked.is_empty() {
-        return None;
-    }
-    let (dx, dy) = (bc[0] - ac[0], bc[1] - ac[1]);
-    let l = dx.hypot(dy);
-    let (m, n) = ([(ac[0] + bc[0]) / 2.0, (ac[1] + bc[1]) / 2.0], [-dy / l, dx / l]);
-    // 一侧：推到挡路的纸都在这一侧的外面；推完的曲线又碰到新的纸就把它也算进来再推，碰到已经算过的就是这侧绕不开。
-    let side = |s: f32| {
-        let mut walls = blocked.clone();
-        loop {
-            let d = walls.iter().flat_map(|r| [[r[0], r[1]], [r[2], r[1]], [r[0], r[3]], [r[2], r[3]]]).map(|c| s * ((c[0] - m[0]) * n[0] + (c[1] - m[1]) * n[1])).fold(0.0f32, f32::max) + gap;
-            let p = [m[0] + s * n[0] * d, m[1] + s * n[1] * d];
-            let [q0, c, q1] = bent(a, ac, b, bc, p, 0.0)?;
-            let pts: Vec<Point> = (0..=SAMPLES).map(|i| quad(q0, c, q1, i as f32 / SAMPLES as f32)).collect();
-            match near(hull(&[q0, c, q1])).into_iter().find(|r| pts.windows(2).any(|w| crosses(w[0], w[1], *r))) {
-                None => return Some((d, p)),
-                Some(r) if walls.contains(&r) => return None,
-                Some(r) => walls.push(r),
-            }
+    Some(match bend {
+        Some(p) => shift(path, p),
+        None => {
+            let j = (path.len() - 1) / 2;
+            let h = [(path[j][0] + path[j + 1][0]) / 2.0, (path[j][1] + path[j + 1][1]) / 2.0];
+            (path, h)
         }
-    };
-    match (side(1.0), side(-1.0)) {
-        (Some(x), Some(y)) => Some(if x.0 <= y.0 { x.1 } else { y.1 }),
-        (x, y) => x.or(y).map(|v| v.1),
+    })
+}
+
+/// 横竖折线整条往一侧平移 d（每段沿自己的法向挪 d）：几条线共用一条走法时（换了代表的线）并排画开。
+pub fn offset(path: &[Point], d: f32) -> Vec<Point> {
+    let sign = |v: f32| if v > 0.0 { 1.0 } else if v < 0.0 { -1.0 } else { 0.0 };
+    let ns: Vec<Point> = path.windows(2).map(|w| [sign(w[1][1] - w[0][1]), -sign(w[1][0] - w[0][0])]).collect();
+    path.iter()
+        .enumerate()
+        .map(|(i, p)| {
+            // 两头只有一段；拐点的两段互相垂直，两个法向相加正好落在平移后两段的交点上。
+            let m = match (i.checked_sub(1).map(|j| ns[j]), ns.get(i)) {
+                (Some(a), Some(b)) => [a[0] + b[0], a[1] + b[1]],
+                (Some(a), None) => a,
+                (None, Some(&b)) => b,
+                (None, None) => [0.0; 2],
+            };
+            [p[0] + m[0] * d, p[1] + m[1] * d]
+        })
+        .collect()
+}
+
+/// 两个矩形面对面的方向：true = 上下，false = 左右，取隔得开的（空隙大的）那个方向；两个方向上都叠着是 None。
+pub fn facing(a: Rect, b: Rect) -> Option<bool> {
+    let gx = (b[0] - a[2]).max(a[0] - b[2]);
+    let gy = (b[1] - a[3]).max(a[1] - b[3]);
+    (gx.max(gy) > 0.0).then_some(gy > gx)
+}
+
+/// 走法的起点接到这一帧画出来的矩形 r 上：头一段的走向不变，线头挪到 r 面向下一点的那条边上。
+/// r 不在头一段的高度上（换了代表：线连的是展开的框里的卡，走法是按那个框算的）就在框外 stub 处（头一段不够长就在它的半路）
+/// 拐两下接过去，框里这一小段不另绕。
+fn dock(path: &[Point], r: Rect, stub: f32) -> Vec<Point> {
+    let (p0, p1) = (path[0], path[1]);
+    let k = if (p1[0] - p0[0]).abs() >= (p1[1] - p0[1]).abs() { 0 } else { 1 };
+    let o = 1 - k;
+    let mut start = [0.0; 2];
+    start[k] = if p1[k] >= (r[k] + r[k + 2]) / 2.0 { r[k + 2] } else { r[k] };
+    let on = (r[o]..=r[o + 2]).contains(&p0[o]);
+    start[o] = if on { p0[o] } else { (r[o] + r[o + 2]) / 2.0 };
+    let mut out = vec![start];
+    if !on {
+        let mut q = start;
+        q[k] = p0[k] + (p1[k] - p0[k]).signum() * stub.min((p1[k] - p0[k]).abs() / 2.0);
+        out.push(q);
+        q[o] = p0[o];
+        out.push(q);
     }
+    out.extend_from_slice(&path[1..]);
+    out
 }
 
-/// 碰撞检查时曲线取几段：拐点只有一个、曲线很平，十几段足够贴住。
-const SAMPLES: usize = 16;
-
-fn centre(r: Rect) -> Point {
-    [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]
+/// 手动弯法：中间那段（段数是单数，正中那段）横着挪到过 p，相邻两段跟着伸缩；把手是 p 落在这段上的那一点。
+/// 只有一段（两头正对）时先在正中凸出一段（两头各让出四分之一），再挪它。
+fn shift(mut path: Vec<Point>, p: Point) -> (Vec<Point>, Point) {
+    if path.len() == 2 {
+        let (a, b) = (path[0], path[1]);
+        let at = |t: f32| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+        let (q, r) = (at(0.25), at(0.75));
+        path = vec![a, q, q, r, r, b];
+    }
+    let j = (path.len() - 1) / 2;
+    let k = if path[j][1] == path[j + 1][1] { 0 } else { 1 };
+    let o = 1 - k;
+    (path[j][o], path[j + 1][o]) = (p[o], p[o]);
+    let mut h = p;
+    h[k] = p[k].clamp(path[j][k].min(path[j + 1][k]), path[j][k].max(path[j + 1][k]));
+    (path, h)
 }
 
-/// 几个点的外接矩形（二次曲线整个落在控制点的凸包里，查这一块就够）。
-fn hull(pts: &[Point]) -> Rect {
-    pts.iter().fold([f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY], |r, p| [r[0].min(p[0]), r[1].min(p[1]), r[2].max(p[0]), r[3].max(p[1])])
-}
-
-/// 二次曲线 p0 → p1（控制点 c）在参数 t 处的点。
-pub(crate) fn quad(p0: Point, c: Point, p1: Point, t: f32) -> Point {
-    let (u, v, w) = ((1.0 - t) * (1.0 - t), 2.0 * (1.0 - t) * t, t * t);
-    [u * p0[0] + v * c[0] + w * p1[0], u * p0[1] + v * c[1] + w * p1[1]]
-}
-
-/// 线段 p → q 穿不穿过矩形 r（Liang–Barsky 裁剪：留下的参数区间不空就是穿过）。
-fn crosses(p: Point, q: Point, r: Rect) -> bool {
-    let d = [q[0] - p[0], q[1] - p[1]];
-    let (mut lo, mut hi) = (0.0f32, 1.0f32);
-    for (v, a, b) in [(d[0], r[0] - p[0], r[2] - p[0]), (d[1], r[1] - p[1], r[3] - p[1])] {
-        if v == 0.0 {
-            if a > 0.0 || b < 0.0 {
-                return false;
-            }
+/// 去掉重复的点和三点一线的中间点（画圆角的拐点必须真拐弯）。
+pub(crate) fn simplify(pts: impl IntoIterator<Item = Point>) -> Vec<Point> {
+    let mut out: Vec<Point> = Vec::new();
+    for p in pts {
+        if out.last() == Some(&p) {
             continue;
         }
-        let (t0, t1) = (a / v, b / v);
-        lo = lo.max(t0.min(t1));
-        hi = hi.min(t0.max(t1));
+        if let [.., a, b] = out[..]
+            && ((a[0] == b[0] && b[0] == p[0]) || (a[1] == b[1] && b[1] == p[1]))
+        {
+            out.pop();
+        }
+        out.push(p);
     }
-    lo < hi
+    out
 }

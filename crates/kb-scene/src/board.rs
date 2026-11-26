@@ -22,18 +22,18 @@ use crate::{
     components::BuildCx,
     cull::{Cull, Job, Key},
     draw::{DrawList, Point, Prim, Rect},
-    edge::{self, End, Route},
+    edge::{self, End},
     edge_hit::{self, EdgeLine},
     frame::{self, Pivot},
     hit, ink,
-    lift::{Kind, Lift},
+    lift::{Kind, Lift, Lifted},
     lod,
     looks::Looks,
     node::NodeView,
     painter::Painter,
     paper,
     pencil::Pen,
-    proposal,
+    proposal, route,
     sheet,
     space::{Config, Item, Open, Shown, SpaceView, style_of},
     walk::{self, Pick, Walk},
@@ -622,11 +622,18 @@ impl Board {
         // 线画在两头的代表之间（lift.rs，展开集合变了才重算）；只从这一帧画出来的子项找它是 a 端的线，不扫全部。
         let lit: Vec<usize> = shown.spaces().chain(tree_spaces.iter().copied()).collect();
         self.lift.update(cull.key, sp, snap, theme, &lit);
-        // 绕开点存的是线所在空间的局部坐标：换到当前空间再到屏幕。树状图里被拉出来的空间位置是临时的，不绕。
-        let via_of = |space: usize, v: Option<[f64; 2]>| Some(view.to_screen(shown.place_in(space)?.map(v?)).map(|x| x as f32));
+        // 走法存的是线所在空间的局部坐标：换到当前空间再到屏幕。树状图里被拉出来的空间位置是临时的，没有走法（route::line 按两头直接走）。
+        // 几条线共用一条走法（换了代表的）时先整条平移开（lift.rs 排好的 lane）。
+        let path_of = |l: &Lifted| -> Option<Vec<Point>> {
+            let place = shown.place_in(l.space).filter(|_| !l.route.is_empty())?;
+            Some(route::offset(&l.route, l.lane * theme.edge.lane).iter().map(|p| view.to_screen(place.map([p[0] as f64, p[1] as f64])).map(|x| x as f32)).collect())
+        };
+        // 折线的圆角和没有走法时拐弯处的距离是世界单位，跟着缩放。
+        let zf = zoom as f32;
+        let (corner, stub) = (theme.edge.corner * zf * dpr, theme.edge.stub * zf * dpr);
         for l in self.touched.iter().flat_map(|&k| self.lift.from(k)) {
             let (Some(a), Some(b)) = (&drawn[l.a], &drawn[l.b]) else { continue };
-            let via = via_of(l.space, l.via);
+            let path = path_of(l);
             match &l.kind {
                 Kind::Real { rel: r, style } => {
                     let rel = &snap.relations[*r];
@@ -638,7 +645,7 @@ impl Board {
                         confirmed: confirmed(&rel.from) && confirmed(&rel.to),
                         weight: style.weight,
                     });
-                    real.push((*r, a, b, *style, via));
+                    real.push((*r, a, b, *style, path));
                 }
                 Kind::Bundle { rels, top } => {
                     let rels = self.lift.rels(rels);
@@ -656,7 +663,7 @@ impl Board {
                                 && let (Some(ea), Some(eb)) = (&drawn[x], &drawn[y])
                             {
                                 candidates.push(Candidate { a: ea.at, b: eb.at, near: true, suggested: false, confirmed: true, weight: style.weight });
-                                real.push((r, ea, eb, style, via));
+                                real.push((r, ea, eb, style, path.clone()));
                                 split = true;
                             }
                         }
@@ -664,35 +671,29 @@ impl Board {
                             continue;
                         }
                     }
-                    if *top || hot {
-                        edge::bundle(&mut lines, a, b, rels.len() as u32, via, &theme.edge, &theme.pencil, zoom as f32, dpr, snap.instances[sp.items[l.a].inst].id.seed() ^ snap.instances[sp.items[l.b].inst].id.seed());
+                    if (*top || hot)
+                        && let Some((pts, _)) = route::line(path.as_deref(), a.rect, b.rect, stub, None)
+                    {
+                        edge::bundle(&mut lines, a, b, &pts, rels.len() as u32, &theme.edge, &theme.pencil, zf, dpr, snap.instances[sp.items[l.a].inst].id.seed() ^ snap.instances[sp.items[l.b].inst].id.seed(), corner);
                     }
                 }
             }
         }
         let keep = budget::pick(&candidates, theme.edge.budget as usize);
         let mut edge_lines = Vec::new();
-        // 折线的圆角和拐弯处的距离是世界单位，跟着缩放。
-        let zf = zoom as f32;
-        let (corner, stub) = (theme.edge.corner * zf * dpr, theme.edge.stub * zf * dpr);
-        let curve = theme.edge.curve;
         for i in keep {
-            let (r, a, b, style, via) = &real[i];
+            let (r, a, b, style, path) = &real[i];
             let rel = &snap.relations[*r];
             let seed = rel.from.seed() ^ rel.to.seed().rotate_left(17);
-            // 树形结构（包含、空间父子）仍走折线，其余稀疏的关系是手画弧线。
-            let curve = if rel.kind.is_structure() { 0.0 } else { curve };
-            // 手动弯法（design/line-bend.md）：正在拖的线经过界面给的点，其余按快照里记在两头中心弦上的弯法。
-            // 手动弯过的为准；没弯过的过后台算好的绕开点（没被挡住就是 None，照旧是自动弧线）。
+            // 手动弯法（design/line-bend.md）：正在拖的线挪到界面给的点，其余按快照里记在两头中心弦上的弯法；没弯过的照后台走法。
             let dragging = ui.bend.filter(|(k, _)| matches!(rel.kind, RelationKind::Semantic(_)) && k.is(rel)).map(|(_, p)| p);
             let stored = snap.bends.get(&Bend::id_of(rel.from, rel.to, &rel.kind)).map(|bd| Bend::point(a.at, b.at, bd.at));
             let bend = dragging.or(stored);
-            let route = Route { corner, stub, curve, bend: bend.or(*via), step: theme.edge.arc_step * dpr, samples: theme.edge.arc_samples };
-            let Some((path, through)) = edge::paint(&mut lines, a, b, style, &theme.pencil, zf, dpr, seed, route) else { continue };
+            let Some((pts, through)) = route::line(path.as_deref(), a.rect, b.rect, stub, bend) else { continue };
+            edge::paint(&mut lines, a, b, &pts, style, &theme.pencil, zf, dpr, seed, corner);
             // 批注、命中和弯线把手只给语义关系：connect 能改的只有它（包含的批注写不进库，引用来自正文，空间父子来自位置）。
-            // 语义关系不是树形结构，走的一定是弧线，所以一定有曲线中点。
-            let (RelationKind::Semantic(_), Some(through)) = (&rel.kind, through) else { continue };
-            let mut line = EdgeLine { rel: *r, path, ends: [a.at, b.at], through, handle: through, bent: bend.is_some() };
+            let RelationKind::Semantic(_) = &rel.kind else { continue };
+            let mut line = EdgeLine { rel: *r, path: pts, ends: [a.at, b.at], through, handle: through, bent: bend.is_some() };
             let fade = a.opacity.min(b.opacity);
             let desk = theme.global.background.0;
             let note = if ui.note_edit.is_some_and(|k| k.is(rel)) {

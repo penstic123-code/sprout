@@ -62,12 +62,14 @@
 - 成熟做法查过两类：
   - 正交连线避障：libavoid（Wybrow、Marriott、Stuckey，"Orthogonal Connector Routing"，Graph Drawing 2009；Inkscape 和 Dunnart 在用），在障碍的可见图上找最短路。
   - 样条避障：MSAGL（Dwyer、Nachmanson，"Fast Edge-Routing for Large Graphs"，Graph Drawing 2009）。
-  - 两者都要建可见图、跑最短路，对我们太重。
-- 我们的条件更简单：合并线和稀疏关系线只连同一空间的两个兄弟；障碍就是同一空间的其余兄弟，而且收起、展开占同一块地，障碍位置只随快照变。所以取最简单的一种，**一个拐点**：
-  - `route.rs` 加纯函数 `detour(a, b, 障碍, gap) -> Option<Point>`。两头中心连线被某个兄弟挡住时，把弦的中点沿法向推到障碍外面再空出 gap，两侧各试一次，取推得少、而且过这一点的二次曲线不碰任何障碍的那侧（曲线就是 `route::bent` 用的那条）。两侧都不行就不绕，照旧压在纸下。
-  - 在后台 `connect` 里给每条 `Link` 和同空间的语义 `Line` 算一次，存成局部坐标的 `via`。查障碍用这个空间已有的 R 树。gap 放主题 `[edge.bundle] clear`（局部单位）。每帧零开销。
-  - 画的时候，`via` 经 `Place::map` 换到当前空间，当作 bend 点交给 `edge::bundle` / `edge::paint`：合并线把现在的固定弯 `bow` 换成过这一点的曲线。手动弯过的线以手动为准，不用 `via`。
-  - 换了代表的线（一头在展开的框里）用它所在那对兄弟的 `via`；框里面那一小段不另绕。
+- 第一版（RX2）嫌可见图太重，只给弧线一个拐点。负责人 2026-11-25 定关系线、合并线都改成直角线（[decisions.md](../decisions.md)「直角线、目录卡三档、封面照片」），所以照 libavoid 的正交走线做一个简化版（`kb-scene/src/channel.rs`）：
+  - 条件：合并线和关系线只连同一空间的两个兄弟；障碍就是同一空间的其余兄弟（纸和框），收起、展开占同一块地，障碍位置只随快照变，所以在后台 `connect` 里每条线算一次，界面每帧零开销。
+  - 出线点：两头各用面向另一头的那条边的中点（按隔得开的那个方向，上下或左右）。
+  - 稀疏网格 + A*：障碍和两头各向外让出 `[edge] clear`（局部单位），它们的边和出线点所在的横竖线交出网格；A* 的代价是长度加每拐一次 `[edge] turn`，不许掉头。范围是两头和夹在中间的纸外面一圈，查障碍用这个空间已有的 R 树。两张纸挨得比两份 clear 还近、或被围死时直连（`route::elbow`），压在纸下。
+  - 并排：一个空间的线都算完后，每段先挪到它所在空隙的正中，同一空隙里重叠的几段再按 `[edge] lane` 排开（空隙窄就均分）；先后按线的先后，稳定就够。接在卡边上的头尾两段只在那条边的范围里挪。
+  - 存成局部坐标的折线（`Line::route`、`Link::route`）。画的时候经 `Place::map` 换到当前空间再到屏幕，`route::line` 把两头接到这一帧画出来的矩形上（头一段的走向不变）。
+  - 换了代表的线（一头在展开的框里）用它所在那对兄弟的走法：线头接到框里的那张卡上，先拐两下接到框外的走法上；框里面那一小段不另绕（框里的卡之间的走法照算，只是不为换了代表的线重算）。
+  - 手动弯过的线以手动为准：弯法挪的是中间那段（[line-bend.md](line-bend.md)）。
 
 ### 5. 门槛和动画
 
@@ -93,7 +95,7 @@
 
 | 数据 | 谁写、什么时候 | 谁读、什么时候 | 存哪 |
 |---|---|---|---|
-| `SpaceView`：加每个空间的 `strokes`，`Link` / `Line` 加 `via`；删 `nested`、`least` | 后台线程，换快照或主题时 | 界面线程每帧只读 | 不存 |
+| `SpaceView`：加每个空间的 `strokes`，`Link` / `Line` 加 `route`（局部坐标的折线）；删 `nested`、`least` | 后台线程，换快照或主题时 | 界面线程每帧只读 | 不存 |
 | 展开集合、展开进度、各框级别 | 界面线程每帧（walk.rs） | 同一帧的画、笔迹、`lift` | 不存 |
 | `lift` 的线 | 界面线程，展开集合或后台缓存变了时 | 每帧画线 | 不存 |
 | 笔迹组 | 界面线程，有新空间看得见时 | 每帧画笔迹、橡皮擦 | 不存 |
@@ -116,7 +118,7 @@
 - 这一包里连线先保持现状：只对 `shown` 里的空间画，代表照旧按 `real_of`。
 
 **RX2 换代表和绕开**（Opus）
-- 内容：lift.rs；`board.rs` 连线段改读它；`route::detour`；后台 `connect` 算 `via`；`edge::bundle` / `paint` 接 `via`；`[edge.bundle] clear`；roadmap 里两条遗留小事划掉。
+- 内容：lift.rs；`board.rs` 连线段改读它；后台 `connect` 算走法（后来换成直角线：`channel.rs` 的 `route`、`nudge`，见第 4 节「绕开纸叠」）；`edge::bundle` / `paint` 画它；`[edge] clear`、`lane`、`turn`；roadmap 里两条遗留小事划掉。
 - 文件：`kb-scene/src/{lift.rs（新）, space.rs（connect）, route.rs, edge.rs, board.rs（连线段）}`；`kb-theme`（`[edge.bundle]`）；`assets/theme/*`。
 
 **RX3 便宜纸形**（Sonnet，量过不达标才开）
