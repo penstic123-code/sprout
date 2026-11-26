@@ -15,6 +15,8 @@ pub struct Surface {
     surface: RenderSurface<'static>,
     renderer: Renderer,
     egui: egui_wgpu::Renderer,
+    /// 卡片指向的文件相对的知识库文件夹（假数据时没有）：录音的探测、播放也按它找文件（media_probe.rs、player.rs）。
+    pub root: Option<PathBuf>,
 }
 
 impl Surface {
@@ -25,12 +27,12 @@ impl Surface {
         let surface = pollster::block_on(cx.create_surface(window.clone(), size.width.max(1), size.height.max(1), wgpu::PresentMode::AutoVsync))
             .expect("创建 surface 失败");
         let mut renderer = Renderer::new(&cx.devices[surface.dev_id].device);
-        if let Some(root) = images {
+        if let Some(root) = images.clone() {
             // 后台解好一张图就叫窗口重画一帧换上（winit 的 request_redraw 可以在别的线程上调）。
             renderer.set_images(root, move || window.request_redraw());
         }
         let egui = egui_wgpu::Renderer::new(&cx.devices[surface.dev_id].device, surface.format, Default::default());
-        Self { cx, surface, renderer, egui }
+        Self { cx, surface, renderer, egui, root: images }
     }
 
     /// 换了快照：之前解不开的图下次画到时再试（笔记里可能刚放进那张图）。

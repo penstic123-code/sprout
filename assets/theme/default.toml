@@ -135,6 +135,12 @@ width_wavelength  = 26
 overshoot         = 0
 taper             = 0.6
 
+# 录音卡的波形（kb-scene skins/wave.rs）：探测时整段压成 points 个峰值（kb-app media_probe.rs，存进 .kb/cache/media/），
+# 画成一条一上一下的画的线；dot 是播放时沿波形走的朱红小点的半径（单位）。
+[wave]
+points = 48
+dot    = 4
+
 [motion]
 default = { ms = 160, ease = "out_cubic" }
 lod     = { ms = 220, ease = "out_cubic" }
@@ -327,6 +333,15 @@ card  = { size = [280, 40], padding = "$s1", fill = "$clear", tilt = 0, body = {
 # 标签级内边距同卡片级：实例的高是按卡片级的内边距量的（fit.rs），换到标签级若用全局的大内边距，字就只剩一行加省略号。
 label = { padding = "$s1", body = { font = "$font_text", size = "$t_lead", color = "$ink", max_lines = 99, opacity = 1 } }
 
+# 录音：一张小纸，手写标题（说明或文件名），下面一条画的线描出波形（高 band），再下面一行元信息"录音 · 03:12"（tag）；
+# 播放时一颗朱红小点沿波形走（[wave] dot），是这张卡唯一的红（kb-scene skins/wave.rs）。标签级 band 改小，波形缩成一笔。
+[skin.wave]
+name  = "录音"
+decor = ["wave"]
+slots = ["title", "body"]
+card  = { size = [240, 156], padding = "$s4", band = "$s6", title = { max_lines = 2 }, body = { max_lines = 1 } }
+label = { band = "$s1" }
+
 # 旧皮肤名 → 现在的皮肤：旧库、旧样式文件里写着已退役的皮肤名时，按这张表换（退役的皮肤定义在 retired/skins.toml）。
 [skin_alias]
 circle   = "pill"
@@ -368,6 +383,13 @@ skin = "cover"
 [kind.text]
 name = "文字"
 skin = "bare"
+# 录音在程序里放，视频交给系统播放器（双击，kb-app player.rs）。视频先用封面皮肤：封面帧还没有，图位是空的桌面色。
+[kind.audio]
+name = "录音"
+skin = "wave"
+[kind.video]
+name = "视频"
+skin = "cover"
 [kind.formula]
 name = "公式"
 skin = "code"

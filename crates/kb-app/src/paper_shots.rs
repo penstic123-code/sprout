@@ -95,7 +95,7 @@ pub fn run(c: &Env) {
         for zoom in ZOOMS {
             let v = view(size, zoom);
             // Ui 不可复制（带借用字段），两帧各造一份。
-            let ui = || Ui { cursor: None, selected: &selected, drag: None, marquee: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, bend: None, ink: false };
+            let ui = || Ui { cursor: None, selected: &selected, drag: None, marquee: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, bend: None, ink: false, sound: Default::default() };
             s.shoot_with(&format!("{}x{}-z{zoom}", size.0, size.1), &snap, &theme, &[(v, ui(), 0.0), (v, ui(), 1.0)]);
         }
     }

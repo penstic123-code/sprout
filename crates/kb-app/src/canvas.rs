@@ -91,7 +91,12 @@ impl BoardPage {
         match action {
             Some(Action::Create(pos)) if !tree => self.create_at(cx, pos, None),
             Some(Action::Edit(inst)) if frame(inst) => self.fly_in(cx, inst),
-            Some(Action::Edit(inst)) if card && !tree => self.start_edit(cx, inst),
+            // 双击录音、视频卡是放 / 打开（design/canvas-objects.md「交互」播放），别的卡是编辑。
+            Some(Action::Edit(inst)) if card && !tree => {
+                if !self.play(cx, inst) {
+                    self.start_edit(cx, inst);
+                }
+            }
             Some(Action::Bend(key, None)) if card && !tree => _ = cx.out.send(Request::Bend { from: key.from, to: key.to, ty: key.ty, at: None }),
             Some(Action::Note(line)) if card && !tree => {
                 let rel = l.stage.board.relation(&line);

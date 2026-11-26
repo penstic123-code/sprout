@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use kb_domain::markdown::{self, Block, Kind, Mark, Run};
+use kb_domain::{markdown::{self, Block, Kind, Mark, Run}, media::Media};
 
 pub struct Content {
     pub title: String,
@@ -17,6 +17,9 @@ pub struct Content {
     pub image: bool,
     /// 图片在知识库里的相对路径（kb_domain::media::path）；网址这类不在库里的是 None，只留图位。
     pub image_src: Option<Arc<str>>,
+    /// 录音、视频文件在知识库里的相对路径：不当图片解码。视频照样排图片槽（封面帧还没有，画空图位），录音不排；
+    /// 录音卡的波形、播放进度按它查（skins/wave.rs），双击放 / 打开也按它找文件。
+    pub media: Option<Arc<str>>,
     pub source: String,
     pub formula: String,
     pub count: String,
@@ -34,6 +37,7 @@ impl Content {
             items: Vec::new(),
             image: false,
             image_src: None,
+            media: None,
             source: String::new(),
             formula: String::new(),
             count: if children > 0 { format!("{children} 张卡") } else { String::new() },
@@ -45,8 +49,12 @@ impl Content {
             match &b.kind {
                 Kind::Item { task: Some(done), .. } => c.items.push((b.plain(), *done)),
                 Kind::Image { dest } => {
-                    c.image = true;
-                    c.image_src = kb_domain::media::path(dest).map(Arc::from);
+                    let src = kb_domain::media::path(dest).map(Arc::<str>::from);
+                    match src.as_deref().and_then(Media::of) {
+                        Some(Media::Audio) => c.media = src,
+                        Some(Media::Video) => (c.image, c.media) = (true, src),
+                        _ => (c.image, c.image_src) = (true, src),
+                    }
                 }
                 Kind::Rule => {}
                 // 段落里按行认：副标题、来源、公式各占一行，常和正文写在同一段（`*label*\n正文`、`引文\n— 出处`）。

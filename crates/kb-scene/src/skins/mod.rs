@@ -16,6 +16,9 @@ mod qmark;
 mod quote_mark;
 mod rule;
 mod say;
+mod wave;
+
+pub use wave::{Shape, Shapes, Sound, Sounds};
 
 use kb_theme::{Decor, Doodles, NodeStyle, Part};
 
@@ -32,10 +35,12 @@ pub struct Geo {
     pub r: f32,
 }
 
-/// 装饰要的内容：卡上的字、主题里的线描图（问号）。
+/// 装饰要的内容：卡上的字、主题里的线描图（问号）、功能的显示名和声音（录音卡的元信息、波形、播放进度）。
 pub struct Info<'a> {
     pub content: &'a Content,
     pub doodles: &'a Doodles,
+    pub kind: &'a str,
+    pub sound: Sound<'a>,
 }
 
 pub trait Decoration: Sync {
@@ -65,5 +70,6 @@ pub fn of(d: Decor) -> &'static dyn Decoration {
         Decor::Numeral => &numeral::Numeral,
         Decor::RuleStub => &rule::Stub,
         Decor::RuleTick => &rule::Tick,
+        Decor::Wave => &wave::Wave,
     }
 }

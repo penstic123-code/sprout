@@ -11,7 +11,7 @@ use std::{
 };
 
 use kb_domain::Id;
-use kb_scene::Ui;
+use kb_scene::{Ui, skins::Sounds};
 use kb_ui::{Layer, UiState};
 use winit::{
     event::{ElementState, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent},
@@ -25,12 +25,14 @@ use crate::{
     edge_bar::EdgeBar,
     edit::{self, Editing},
     ink_bar::InkBar,
+    media_probe::Probe,
     interact::Interact,
     layers::{self, INK, LINES, Pass, Panels},
     note_edit,
     ops::{Reply, Request},
     page::{Cx, Event, Page},
     paint_bar::PaintBar,
+    player::Player,
     proposal_bar::ProposalBar,
     search::Search,
     sketch::Sketcher,
@@ -72,6 +74,9 @@ pub struct BoardPage {
     pub pressure: f64,
     /// 这一批拖进来的文件：winit 一个文件来一个事件，攒到下一帧一起放（横向排开、一次撤销）。
     pub dropped: Vec<PathBuf>,
+    /// 录音的波形和时长（后台探测）、放声音的线程。
+    pub probe: Probe,
+    pub player: Player,
 }
 
 impl BoardPage {
@@ -97,6 +102,8 @@ impl BoardPage {
             editing: None,
             pressure: 1.0,
             dropped: Vec::new(),
+            probe: Probe::default(),
+            player: Player::default(),
         }
     }
 
@@ -285,6 +292,13 @@ impl Page for BoardPage {
         // 拖动、框选时不算悬停，免得一路掠过的卡片都闪一下；鼠标落在 kb-ui 哪一层上（按钮下面可能压着别的卡）也不算。
         let pointer = l.cursor.filter(|_| !self.gesture.busy()).map(|p| p.map(|v| v as f32));
         let cursor = pointer.filter(|p| self.ui.top(*p) == Layer::BASE);
+        if let Some(root) = l.surface.root.as_deref() {
+            self.probe.tick(snap, root, theme.wave.points as usize);
+        }
+        // 正在放的录音放到哪：按探测到的时长折成 0–1（还没探测好就不画小点）。
+        let track = self.player.now();
+        let playing = track.as_ref().and_then(|t| self.probe.shapes().get(&t.src).map(|s| (&*t.src, t.pos.as_secs_f32() / s.secs)));
+        let sounding = track.as_ref().is_some_and(|t| !t.paused) || self.probe.busy();
         // 拖动预览：祖先也选中的卡跟着框走，不再自己加一次位移（和松手时 ops::lifted 同一份规则）。
         let lifting = self.gesture.drag_offset(&l.stage.view).map(|d| (l.stage.board.drawn().map_or_else(|| self.gesture.selected.clone(), |c| crate::ops::lifted(&c.snap, &self.gesture.selected)), d));
         let ui = Ui {
@@ -309,6 +323,7 @@ impl Page for BoardPage {
             focus: spotlight::arranged(&self.spot, &self.tree, here),
             sketch: self.sketch.live.as_ref(),
             proposals: &self.proposals,
+            sound: Sounds { shapes: Some(self.probe.shapes()), playing },
         };
         // 白板报的进入 / 退出：换坐标系（下一帧画面不动）。
         let frame = l.stage.draw(snap, theme, &ui, self.shown(here), now);
@@ -354,7 +369,7 @@ impl Page for BoardPage {
         l.surface.present(&list, egui);
         l.next_repaint = again.map(|d| Instant::now() + d);
         // 预览、聚焦在后台算着时也继续画，算好那帧换上。
-        if frame.animating || l.stage.camera.flying() || out.animating || self.pane.previews.busy() || self.pane.links.busy() || self.spot.busy() || self.tree.busy() || again.is_some_and(|d| d.is_zero()) {
+        if frame.animating || sounding || l.stage.camera.flying() || out.animating || self.pane.previews.busy() || self.pane.links.busy() || self.spot.busy() || self.tree.busy() || again.is_some_and(|d| d.is_zero()) {
             l.window.request_redraw();
         }
         // 换了空间（进出框）：输入框的位置属于旧空间，保存并结束。

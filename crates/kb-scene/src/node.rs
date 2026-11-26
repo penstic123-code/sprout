@@ -22,8 +22,10 @@ pub struct NodeView<'a> {
     pub zoom: f32,
     pub dpr: f32,
     pub content: &'a Content,
-    /// 功能的显示名。卡上不再写功能名（visual-language.md 总则 7），这里没人读了；调用方（board.rs、miniature.rs）改到时一起删。
+    /// 功能的显示名：卡上不写功能名（visual-language.md 总则 7），只有录音卡的元信息行"录音 · 03:12"用它（skins/wave.rs）。
     pub kind_name: &'a str,
+    /// 录音卡的波形和播放进度（别的卡是空的）。
+    pub sound: skins::Sound<'a>,
     pub font: &'a str,
     pub font_mono: &'a str,
     pub pencil: &'a Pencil,
@@ -119,7 +121,7 @@ impl NodeView<'_> {
             doodles: self.doodles,
             dry: false,
         };
-        let info = Info { content: self.content, doodles: self.doodles };
+        let info = Info { content: self.content, doodles: self.doodles, kind: self.kind_name, sound: self.sound };
         // 背卡垫在纸下面；纸（影、底、纸纹、纸边）和远看的纸、纸叠同一处画（sheet.rs）；栏目条、行号槽压在纸上。
         decors.iter().for_each(|d| d.under(&mut p, &b, s));
         sheet::paint(&mut p, b.rect, s, s.fill, true);

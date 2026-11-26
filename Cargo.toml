@@ -69,6 +69,11 @@ png = "=0.18.1"
 image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg"] }
 # 粘贴图片、文件列表（kb-app paste.rs，命令线程上读）；egui-winit 已经带着同一版（2026-11-25 查 crates.io，3.7.0 发布于 2026-10-15）
 arboard = "=3.7.0"
+# 录音在程序里放（kb-app player.rs，自己一条线程），波形探测（media_probe.rs）用它带的同一个解码器（symphonia）；
+# 只开放音和这几种格式，不要录音、抖动（2026-11-25 查 crates.io）
+rodio = { version = "=0.23.0", default-features = false, features = ["playback", "mp3", "mp4", "flac", "vorbis", "wav"] }
+# 视频交给系统默认播放器（Windows 上是 ShellExecute），零编解码依赖
+opener = "=0.9.0"
 serde_json = "=1.0.154"
 rusqlite = { version = "=0.43.0", features = ["bundled"] }
 arc-swap = "=1.9.5"
