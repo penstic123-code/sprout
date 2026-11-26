@@ -139,7 +139,7 @@ event = { into = "$face", t = 0.07 }      # 周历事件块的底
 - 新规矩写进现有的 `scripts/check-look.ps1`（V11 偶数格、V12 只引成对高度、V13 字重两档、V14 `oklch(` 只在 `[palette.*]`），没有另开 `check-theme.ps1`；`check-shots.ps1` 的红色两条（V9a、V9d）删了。现在没有风格文件（都在 `retired/`），"三份风格文件跟着改名"不用做。
 - **没删的字段**：`NodeStyle.{thick, grain, grain_size, grain_max, tilt, mark}` 还在，画法在 kb-scene / kb-ui / 调色盘里，删掉就是改画法，归 V2（`sheet.rs` 换层次时一起删）、B4a（`mark` → 选中框）、B4b（调色盘的纹理格）。值已经让它们不出东西：`sh_thick` → 无、`grain` → 透明、`ring` → 透明。`LabelStyle.tracking` 删了。
 - **旧 token 留了一段"旧名（过渡）"**（`[tokens]` 末尾）：别的段还在引的 `font_title` `font_serif` `font_body` `font_hand` `font_text`（都指 `font_ui`）、`red`（→ 墨）、`ring` `print` `grain`、旧影子名（指到 e1 / e2 各层）、`r_paper` `r_ui` `w_hair` `w_rule` `t_lead` `t_display` `t_numeral` `u_*` `lh_*` `o_*`。各段的包换成新令牌后删对应的行。`$card` → `$face`、旧间距 `$s1…$s8` → `$s4 $s8 $s12 $s16 $s24 $s32 $s48 $s64`（值不变）、`weight = 600` → `500` 已在全文件机械换掉。
-- `font_ui` 暂时是 `'PB Kai', 'PB Hand', …`：PB Kai 由 V3 裁出来，之前先落到同一个字体的旧子集；V3 删 pb-hand 时去掉这一项。字体设置（kb-app `themes.rs`）顺着 `$` 引用取字体列表。
+- `font_ui` 是 `'PB Kai', 'Microsoft YaHei UI', sans-serif`：PB Kai 由 V3 裁出（`scripts/subset-font.py`，Regular 400 + Medium 500），pb-hand 已删。字体设置（kb-app `themes.rs`）顺着 `$` 引用取字体列表。
 - `[ui.state.hover]` 先写成平放的样子（垫 `$hover`）：现在的部件都是平放的，直接写 `elev = "card"` 会给每个悬停的行底下加影。凸起部件的 hover / press 用哪一档由 C 包分部件接上；`ring` 已写进 `[ui.state.focus]`，画它也是 C。
 
 ## 2. 渲染要补的能力
