@@ -6,7 +6,7 @@ use kb_theme::{EMBEDDED, Lod, Rgba, load::from_layers};
 fn user_layer_overrides_only_what_it_writes() {
     let user = r##"
         [tokens]
-        r_paper = 20
+        r_card = 20
         [node.card]
         title = { size = 18 }
     "##;
