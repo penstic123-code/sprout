@@ -566,7 +566,9 @@ impl Page for BoardPage {
             if inbox.open {
                 inbox_busy = ui.layer(layers::INBOX, |ui| inbox.frame(ui, &inbox_in));
             }
-            layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, path, zen, |ui| {
+            // 主页、日程、闪卡、设置、收集盒盖住白板时，白板自己的面包屑、工具条、张数也退下。
+            let covered = zen || recall.open || settings.open || home.open || plan.open || inbox.open;
+            layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, path, covered, |ui| {
                 page_busy = page.frame(ui, &page_view::In { theme, snap, win, input: &input, root, now, reduced, dpr });
             })
         });

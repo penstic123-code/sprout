@@ -125,7 +125,7 @@ pub struct Panels {
 }
 
 /// 面包屑、右上角工具条、（page）沉浸编辑页、聊天栏，按 z 序从下往上摆进同一个 Ui（导航在 `run` 里压最上）。path：进了哪些框。
-/// zen：编辑页开着，面包屑和工具条退下（搜索框没有矩形，egui 那边也就不摆）；聊天照样画在编辑页上面（收起时是左下角叫出它的圆钮）。
+/// zen：编辑页开着或别的页盖住白板，面包屑和工具条退下（搜索框没有矩形，egui 那边也就不摆）；聊天照样画在编辑页上面（收起时是左下角叫出它的圆钮）。
 #[allow(clippy::too_many_arguments)]
 pub fn panels(ui: &mut Ui, theme: &Theme, pane: &mut ChatPane, bar: &mut Bar, tools: &Tools, crumbs_bar: &mut Crumbs, snap: &Arc<Snapshot>, view: &Viewport, path: &[kb_domain::Id], zen: bool, page: impl FnOnce(&mut Ui)) -> Panels {
     let dpr = view.dpr as f32;
