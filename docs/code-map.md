@@ -15,7 +15,7 @@ AI 后端（chat-ai.md、extending.md）：模型接入注册表、会话循环�
 | `src/event.rs` | 56 | 会话事件：界面和命令行都只读这个流。出错、取消、超时、断网、密钥错误也是事件（状态），不 panic、不卡住调用方。 |
 | `src/instant_suggest.rs` | 48 | 聊天里新建卡当场建议（space.md 枢纽怎么来、organize.md 自动连接）： |
 | `src/lib.rs` | 32 | AI 后端（chat-ai.md、extending.md）：模型接入注册表、会话循环、由命令注册表生成的工具定义、`embed`、密钥存取。 |
-| `src/organize.rs` | 117 | 每日整理（chat-ai.md、design/organize.md）：没有界面的会话，同一个 provider、同一套工具，换一份系统提示。 |
+| `src/organize.rs` | 120 | 每日整理（chat-ai.md、design/organize.md）：没有界面的会话，同一个 provider、同一套工具，换一份系统提示。 |
 | `src/organize_agenda.rs` | 158 | 整理第二步的材料（design/organize.md：连接之后是去重、过时、主题）：代码挑候选，AI 只做判断。 |
 | `src/organize_due.rs` | 41 | 今天该不该整理：纯函数 + 上次整理的日期记在库里（`.kb/organize-last`，一个整数：从 1970-01-01 起的第几天）。 |
 | `src/organize_waiting.rs` | 32 | 整理留在"整理"会话里、还没点的提议（确认、拒绝都没做过）：白板的虚线框和聊天栏的按钮读的就是这一份。 |
@@ -72,7 +72,7 @@ Knowledge Engine 程序入口。
 | `src/full_shots.rs` | 153 | 整窗截图（chat_shots.rs 调用，进 `--shots` 那一组，放 full/）：聊天栏、白板、右上角工具条、顶部面包屑画在同一张图里。 |
 | `src/ink_bar.rs` | 136 | 白板底部居中的一排工具（kb-ui 画）：新建卡片、自由文字，隔一点，再是手绘工具：选择、画笔、贴纸、橡皮擦、套索。 |
 | `src/intents.rs` | 107 | 白板页面各层画完后的意图分发：调色盘、手绘工具条、建议线按钮、提议按钮、面包屑、右上角工具条（搜索、聚焦、树状图）、聊天栏。 |
-| `src/interact.rs` | 274 | 画布上的鼠标手势：单击选中、Shift 多选、拖动卡片、空白处框选、双击、拖线的把手弯线、四角缩放。 |
+| `src/interact.rs` | 278 | 画布上的鼠标手势：单击选中、Shift 多选、拖动卡片、空白处框选、双击、拖线的把手弯线、四角缩放。 |
 | `src/layers.rs` | 64 | 叠在白板上的 kb-ui 层：一帧只有一个 kb-ui `Ui`，`run` 是画这一帧的唯一入口（动效开关、建 Ui、画、收尾）； |
 | `src/link_shots.rs` | 34 | 标题自动链接的离屏截图（`kb-app --link-shots <目录>`）：聊天里 AI 和用户的话提到了库里卡片的标题（有的是别名）， |
 | `src/main.rs` | 121 | Knowledge Engine 程序入口。 |
@@ -189,13 +189,13 @@ Knowledge Engine 程序入口。
 | `src/commands/update_relation_board.rs` | 137 | update_relation_board：建一块关系白板组件，或在已有的上面加节点、加关系、删除、换布局（roadmap P6 包 ②）。 |
 | `src/ids.rs` | 11 | 新对象的 id：ULID，按时间有序。 |
 | `src/lib.rs` | 190 | 命令层（plan.md 4）：命令注册表、操作的组装与提交。只通过 `kb_domain::Store` 读写，不认识 kb-store。 |
-| `src/model_text.rs` | 328 | 工具结果的统一出口（design/tokens.md 第 3、4 节）：给模型看的文字只在这里排。AI（kb-ai）和 MCP（kb-mcp）共用，命令自己不管格式。 |
+| `src/model_text.rs` | 343 | 工具结果的统一出口（design/tokens.md 第 3、4 节）：给模型看的文字只在这里排。AI（kb-ai）和 MCP（kb-mcp）共用，命令自己不管格式。 |
 | `src/nest.rs` | 500 | 空间父级和包含关系保持一致（design/space-build.md「一条不变式」）：`Engine::plan` 规划完调 `follow`， |
 | `src/notes.rs` | 72 | 命令共用的小查找：按 id 或标题找节点，取出整篇笔记，往笔记里加关系、改关系状态。 |
 | `src/props.rs` | 146 | 卡片属性（design/properties.md）：frontmatter 里软件不认识的普通字段，如 `due: 2026-11-30`、`done: true`。 |
 | `src/query.rs` | 152 | 属性查询（design/properties.md）：一组卡 → 筛选 → 排序 → 可选分组。纯函数，只读快照。 |
 | `src/replay_cache.rs` | 67 | 历史回放：按（区域，版本）算出那块白板当时的样子，结果放在内存 LRU 里。 |
-| `src/schema.rs` | 99 | 命令参数的 JSON Schema：写法的小助手和执行前的校验。 |
+| `src/schema.rs` | 100 | 命令参数的 JSON Schema：写法的小助手和执行前的校验。 |
 | `src/settings.rs` | 83 | 命令层设置：默认值在 `assets/commands/defaults.toml`，知识库文件夹里的 `settings.toml` 逐项覆盖（kb-settings）。 |
 | `src/summary.rs` | 71 | 活跃白板概要：区域内卡片的 id、标题、状态，以及它们之间的关系，跟着当时的快照走。 |
 | `src/tool_schema.rs` | 35 | 工具定义：从命令注册表自动生成，AI（kb-ai）和 MCP（kb-mcp）共用这一个入口。 |

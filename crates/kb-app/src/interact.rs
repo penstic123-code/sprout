@@ -52,7 +52,7 @@ enum Gesture {
     /// 拖动中滚轮缩放、相机移动都不影响结果。曲线中点跟着鼠标平移（把手可能让开了批注，不在中点上）。start、now 是鼠标的屏幕位置。
     Bend { key: EdgeKey, ends: [[f64; 2]; 2], grab: [f64; 2], start: [f64; 2], now: [f64; 2], moved: bool },
     /// 按在选中卡的角上：rect 是按下时卡的屏幕矩形，fixed 是对角（不动的那个角）的下标 0–3（左上、右上、右下、左下）。
-    Resize { id: Id, rect: [f64; 4], fixed: usize, grip: Grip, now: [f64; 2] },
+    Resize { id: Id, rect: [f64; 4], fixed: usize, grip: Grip, start: [f64; 2], now: [f64; 2], moved: bool },
 }
 
 pub struct Interact {
@@ -103,7 +103,7 @@ impl Interact {
             let rect = r.map(f64::from);
             if let Some(k) = corners(rect).iter().position(|c| dist(*c, p) <= GRIP) {
                 self.last_click = None;
-                self.gesture = Gesture::Resize { id, rect, fixed: (k + 2) % 4, grip: g, now: p };
+                self.gesture = Gesture::Resize { id, rect, fixed: (k + 2) % 4, grip: g, start: p, now: p, moved: false };
                 return None;
             }
         }
@@ -173,7 +173,11 @@ impl Interact {
                 *now = p;
                 *moved |= dist(*start, p) > DRAG_SLOP;
             }
-            Gesture::Link { now, .. } | Gesture::Resize { now, .. } => *now = p,
+            Gesture::Link { now, .. } => *now = p,
+            Gesture::Resize { start, now, moved, .. } => {
+                *now = p;
+                *moved |= dist(*start, p) > DRAG_SLOP;
+            }
             Gesture::Bend { start, now, moved, .. } => {
                 *now = p;
                 *moved |= dist(*start, p) > DRAG_SLOP;
@@ -189,7 +193,7 @@ impl Interact {
     pub fn release(&mut self, shift: bool, view: &Viewport) -> Option<Action> {
         match std::mem::replace(&mut self.gesture, Gesture::Idle) {
             Gesture::Link { from, now, .. } => Some(Action::Link(from, now)),
-            Gesture::Resize { id, rect, fixed, grip, now } => {
+            Gesture::Resize { id, rect, fixed, grip, now, moved: true, .. } => {
                 let r = resized(rect, fixed, grip, now);
                 let f = corners(rect)[fixed];
                 let side = |v: f64, c: f64| if v < c { -1.0 } else { 1.0 };

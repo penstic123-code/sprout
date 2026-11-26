@@ -80,7 +80,6 @@ pub fn organize(engine: Arc<Engine>, routine: Arc<dyn ModelProvider>, hard: Arc<
     let start = history.last().map_or(0, |m| m.seq);
     // 请求只带这次整理的消息：前几天的整理记录对今天没用（design/tokens.md 第 2 节"整理会话"）。
     let connect = Chat::with(engine.clone(), routine, ai.clone(), PROMPT, Task::Routine)?.since(start);
-    let judge = Chat::with(engine.clone(), hard, ai, PROMPT, Task::Hard)?.since(start);
     let pending = Pending::from_blocks(history.iter().flat_map(|m| &m.blocks));
     let fresh: Vec<Id> = engine.store().snapshot().nodes.values().filter(|n| n.status == NodeStatus::Draft && n.kind != TOPIC_KIND).map(|n| n.id).collect();
 
@@ -93,21 +92,25 @@ pub fn organize(engine: Arc<Engine>, routine: Arc<dyn ModelProvider>, hard: Arc<
         })
     };
     let (mut status, mut asked) = (Status::Finished, false);
+    let mut judge = None;
     if !fresh.is_empty() {
         (status, asked) = (step(&connect, KICKOFF, &mut ops), true);
     }
     if status == Status::Finished
         && let Some(text) = organize_agenda::build(&engine, &fresh, &pending, s, &settings.pivot)
     {
-        (status, asked) = (step(&judge, &text, &mut ops), true);
+        // ② 步只看自己的开场白（材料全在里面）：不带 ① 步的消息，那里有 routine 模型签名的 Thinking，换模型重放会被拒（session.rs 头注释）。
+        let seen = engine.store().messages(session).map_err(|e| e.to_string())?.last().map_or(start, |m| m.seq);
+        judge = Some(Chat::with(engine.clone(), hard, ai, PROMPT, Task::Hard)?.since(seen));
+        (status, asked) = (step(judge.as_ref().unwrap(), &text, &mut ops), true);
     }
     if !asked {
         return Ok(OrganizeReport { status, ops, confirmed: 0, suggested: 0, held: 0, summary: NOTHING.into() });
     }
     let mut held = connect.take_held();
-    held.extend(judge.take_held());
+    held.extend(judge.iter().flat_map(|j| j.take_held()));
     if !held.is_empty() {
-        judge.append(session, &[(Role::Assistant, &held[..])], Actor::Ai)?;
+        connect.append(session, &[(Role::Assistant, &held[..])], Actor::Ai)?;
     }
     let messages = engine.store().messages(session).map_err(|e| e.to_string())?;
     let said = messages.iter().filter(|m| m.seq > start && m.role == Role::Assistant).flat_map(|m| &m.blocks);

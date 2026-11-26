@@ -75,18 +75,33 @@ pub fn shorten_lines(lines: &[String], ids: &(impl ShortIds + ?Sized)) -> Result
     Ok(shorten(&lines.join("\n"), ids)?.split('\n').map(String::from).collect())
 }
 
-/// 模型传来的参数：整个字符串是 `#n` 的换回长 id。文字里夹着的 `#n` 不动（笔记正文里的 # 是它自己的意思）。
+/// 装 id 的参数名（命令参数里按卡片 / 实例 / 区域 / 消息等 id 取值的那些；数组参数的每一项同名）。
+/// title、body、query、value 这类文字参数不在里面，写 "#1" 就是 "#1"。
+/// `into.note` 是 attach 的笔记 id，而 connect / bend 的 `note` 是线上的说明文字，所以按"父键.键"单列。
+const ID_KEYS: &[&str] = &[
+    "node", "from", "to", "keep", "drop", "old", "new", "topic", "within", "members", "split_of", "instance", "parent", "region", "target", "component", "progress", "message",
+    "op", "session", "canvas_id", "component_id", "card", "id", "into.note",
+];
+
+/// 模型传来的参数：装 id 的参数（`ID_KEYS`）里整个字符串是 `#n` 的，换回长 id。其他文字不动（笔记正文里的 # 是它自己的意思）。
 pub fn decode(v: &mut Value, ids: &(impl ShortIds + ?Sized)) -> Result<(), String> {
+    walk(v, "", false, ids)
+}
+
+/// `key` 是当前值所在的参数名；`id` 表示这个值（或它所在数组）是装 id 的参数。
+fn walk(v: &mut Value, key: &str, id: bool, ids: &(impl ShortIds + ?Sized)) -> Result<(), String> {
     match v {
-        Value::String(s) => {
+        Value::String(s) if id => {
             if let Some(n) = s.strip_prefix('#').and_then(|d| d.parse::<u32>().ok())
-                && let Some(id) = ids.long(n)?
+                && let Some(long) = ids.long(n)?
             {
-                *s = id.to_string();
+                *s = long.to_string();
             }
         }
-        Value::Array(a) => a.iter_mut().try_for_each(|x| decode(x, ids))?,
-        Value::Object(m) => m.values_mut().try_for_each(|x| decode(x, ids))?,
+        Value::Array(a) => a.iter_mut().try_for_each(|x| walk(x, key, id, ids))?,
+        Value::Object(m) => {
+            m.iter_mut().try_for_each(|(k, x)| walk(x, k, ID_KEYS.contains(&k.as_str()) || ID_KEYS.contains(&format!("{key}.{k}").as_str()), ids))?
+        }
         _ => {}
     }
     Ok(())
@@ -306,9 +321,9 @@ mod tests {
         // Mem 按排序后的 id 给号：a 先于 b。
         let out = render(&json!({ "id": a.to_string(), "text": format!("见 {b} 和 {a}。") }), &mem, &S).unwrap();
         assert_eq!(out, "id: #1\ntext: 见 #2 和 #1。");
-        let mut args = json!({ "node": "#2", "members": ["#1", "#9"], "body": "# 标题 #1" });
+        let mut args = json!({ "node": "#2", "members": ["#1", "#9"], "body": "# 标题 #1", "title": "#1", "note": "#2", "into": { "note": "#1" } });
         decode(&mut args, &mem).unwrap();
-        assert_eq!(args, json!({ "node": b.to_string(), "members": [a.to_string(), "#9"], "body": "# 标题 #1" }));
+        assert_eq!(args, json!({ "node": b.to_string(), "members": [a.to_string(), "#9"], "body": "# 标题 #1", "title": "#1", "note": "#2", "into": { "note": a.to_string() } }));
         // 再看到同一个 id，号码不变。
         assert_eq!(shorten(&b.to_string(), &mem).unwrap(), "#2");
     }

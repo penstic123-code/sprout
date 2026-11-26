@@ -37,7 +37,7 @@
 | API 密钥 | kb-ai（命令线程上调） | 命令线程 | 存密钥的请求经命令线程 | 请求时 | Windows 凭据管理器，不进文件 |
 | 收集盒（P11c，[design/inbox.md](design/inbox.md)） | 没有自己的数据：= 存好的查询 `[views.inbox]`（没摆到白板上的非主题卡），主人是 kb-command `query.rs` | 任何人 `query { view: "inbox" }` | 进盒 = 建一张不摆的卡（`create`、不带位置的 `attach`、导入）；出盒 = `place` | 每次查询现算 | 不存 |
 | 卡本身的查询键（`created`、`updated`、`boards`、`topics` 等） | kb-command `query.rs`；登记只在 [design/properties.md](design/properties.md)「卡本身的键」 | 查询、视图出数 | 加键改那张表和 `query.rs`，别的设计只链过去 | 查询时现算 | 不存 |
-| 附件文件 `files/` | kb-store `files.rs` 的 `Store::import_file`（唯一往 `files/` 放文件的代码；先写 `.import-<pid>-<n>.tmp`，再硬链接占正式名字，已存在就失败，正式名字下永远没有半截文件；按内容哈希复用） | 图片解码、文档线程、导入 | `attach`（命令层）、kb-import、`excerpt` 的截图都调它；撤销不删文件 | 命令执行前先复制，再提交改动 | `<vault>/files/` |
+| 附件文件 `files/` | kb-store `files.rs` 的 `Store::import_file`（唯一往 `files/` 放文件的代码；先写 `.import-<pid>-<n>.tmp`，再硬链接占正式名字，已存在就失败，正式名字下永远没有半截文件；同名且内容相同就复用那份，同名不同内容加后缀） | 图片解码、文档线程、导入 | `attach`（命令层）、kb-import、`excerpt` 的截图都调它；撤销不删文件 | 命令执行前先复制，再提交改动 | `<vault>/files/` |
 | 文件变卡、文件插进笔记 | kb-command `attach`（唯一的命令；`into` 插进已有笔记，不给 `pos` 就进收集盒） | — | 画布拖入、编辑页 / 记录页插图、导入单张图片和音视频都走它 | 一次写入 | — |
 | 导入（批量）、投递口 | kb-import 导入线程（只读库外文件、复制附件、拼请求；监听 `inbox/` 和 `[import] drop_dirs`） | 收集盒页读进度 | 建卡一律作为请求交给 kb-app 命令线程执行，自己不调 `exec`；一次导入记一组撤销 | 后台，按批 | 卡进 `notes/`，附件进 `files/` |
 | PDFium、PDF / EPUB 渲染、取字、OCR | kb-reader 文档线程，唯一持有 PDFium（不能并发），一个优先队列：看得见的页 > 预取 > 文字层 > 导入取字和 OCR | 渲染器经像素来源取页图；导入线程收取字结果 | 往队列里交请求，不另开 PDFium | 按需；导入的活随时让路 | 内存（页图走位图缓存） |
