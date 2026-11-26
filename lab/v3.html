@@ -775,6 +775,48 @@ body.vi[data-v=d] .tools .b.on svg.pico{width:18px;height:18px}
 body.vi .tlabel{bottom:58px;gap:5px}
 body.vi .tlabel small{font-size:11px;color:var(--ink-3)}
 body.vi .tlabel b{font-size:11px;padding:3px 12px;background:var(--card);color:var(--ink)}
+/* ───────── j：i + 设计诊断（第六轮）─────────
+   卡的位置、大小、内容仍一张不动；只换系统管的材质和界面。令牌在 material.css 的 body.vj 段。
+   - 没有景深压暗：透明度 / 去色当层级会让整块白板像蒙了灰；聚焦区域的卡改抬到 e2。
+   - 卡：冷白面 + 顶高光 + 底暗边，圆角 16；正文填满卡，放不下时最后一行淡出（行数由 applyJ 量）。
+   - 照片出血到卡边，不加白边、不去色；说明是卡里照片下的一行小字。
+   - 便利贴是唯一的实色卡面。区域是托盘；折叠的区域 / 目录卡是文件夹（顶上一枚区域全彩色的页签）。
+   - 聊天栏浮在桌上（桌面从它底下穿过去），顶栏 52，面包屑和页面标题并成一行，角上的计数和编排字都是 11px。 */
+body.vj[data-v=d]{grid-template-rows:52px minmax(0,1fr)}
+body.vj[data-v=d] #side{border-bottom:none}
+body.vj[data-v=d] #chat{border-right:none;position:relative;background:var(--page)}
+body.vj[data-v=d] #chat::before{content:"";position:absolute;inset:0 0 12px 12px;background:var(--panel-j);border-radius:var(--r-card);box-shadow:var(--e2);z-index:-1}
+body.vj[data-v=d] #chat{isolation:isolate;padding:26px 22px 32px 38px}
+/* 区域：托盘，实色、无描边；区域名 11px，不再用小圆点挂颜色 */
+body.vj[data-v=d] .fr{border:none;background:var(--tray)}
+body.vj[data-v=d] .fr .nm{font-size:calc(11px * var(--iz));color:var(--ink-2)}
+body.vj[data-v=d] .fr .nm i{display:none}
+/* 卡面 */
+body.vj[data-v=d] .dk .cd,body.vj[data-v=d] .dk .stk,body.vj[data-v=d] .dk:has(.s2) .cd{background:var(--face);border-radius:var(--r-card);box-shadow:var(--edge),var(--e1)}
+body.vj[data-v=d] .dk.lift .cd{box-shadow:var(--edge),var(--e2)}
+body.vj[data-v=d] .dk .tt{font:var(--t-title)}
+body.vj[data-v=d] .dk .sh{display:flex;flex-direction:column;padding-bottom:6px}
+body.vj[data-v=d] .dk .bd{font:var(--t-body);flex:0 1 auto;min-height:0;overflow:hidden}
+/* 淡出只落在最后一行、从左往右：竖着淡，只剩一行的小卡整行都看不清 */
+body.vj[data-v=d] .dk .bd.fade{--fm:linear-gradient(#000,#000) top/100% calc(100% - 1.65em) no-repeat,linear-gradient(90deg,#000 35%,transparent 92%) bottom/100% 1.65em no-repeat;-webkit-mask:var(--fm);mask:var(--fm)}
+/* 照片出血：抵掉卡的 9px 内边距，上两角跟卡的圆角走 */
+body.vj[data-v=d] .dk .ph2{filter:none;margin:-9px -9px 0;border-radius:var(--r-card) var(--r-card) 0 0}
+body.vj[data-v=d] .dk .tp{display:none}
+body.vj[data-v=d] .dk .cap{padding:9px 6px 0}
+/* 便利贴：满版鲜色 + 软黑墨；标题不再涂荧光笔（色块上再涂一笔就脏了） */
+body.vj[data-v=d] .dk.sticky .cd{background:var(--sticky);--ink-2:var(--ink);--ink-3:rgba(43,40,36,.62)}
+body.vj[data-v=d] .dk.sticky .tt>span{background:none}
+/* 文件夹：页签高 10px，探出卡顶，颜色是区域的全彩那一版（--rv） */
+body.vj[data-v=d] .dk.folder .cd::before{content:"";position:absolute;left:18px;top:-10px;width:68px;height:14px;border-radius:7px 7px 0 0;background:var(--rv);z-index:-1}
+body.vj[data-v=d] .dk.folder{z-index:1}   /* 自成一层，页签的 -1 才落在卡后、托盘前 */
+/* 界面：一行面包屑 + 标题，角上 11px */
+body.vj[data-v=d] .topbar{top:18px;align-items:center}
+body.vj[data-v=d] .ptitle{flex-direction:row;align-items:center;gap:8px}
+body.vj[data-v=d] .ptitle h2{font:500 17px/1 var(--font);letter-spacing:.08em}
+body.vj[data-v=d] .crumbs,body.vj[data-v=d] .crumbs span,body.vj[data-v=d] .zoom{font-size:11px}
+body.vj[data-v=d] .crumbs span.on{color:var(--ink-3);font-weight:400}
+body.vj[data-v=d] .ed-date{bottom:42px;right:24px}   /* 让开右下角样张用的色点 */
+body.vj[data-v=d] .ed-count{writing-mode:horizontal-tb;top:auto;transform:none;left:24px;right:auto;bottom:18px}
 .tlabel{position:absolute;left:50%;transform:translateX(-50%);bottom:76px;display:flex;flex-direction:column;align-items:center;gap:6px;z-index:5}
 .tlabel small{font-size:11.5px;color:var(--ink-3);letter-spacing:.14em}
 .tlabel b{font-weight:400;font-size:12px;letter-spacing:.12em;color:#fff;background:var(--ink);padding:5px 14px;border-radius:999px;box-shadow:0 4px 10px -4px rgba(0,0,0,.45)}
@@ -795,7 +837,9 @@ const Q = new URLSearchParams(location.search);
 // g 又是 f 的加法（body 再带 vg；不叫 pg —— .pg 已是编辑页面板的类）：材质只留在少数表面
 // h 又是 g 的加法（body 再带 vh）：一套材质令牌，见 lab/material.css
 // i 又是 h 的加法（body 再带 vi）：桌面 / 景深 / 编排字 / 小界面条 / 荧光笔标题，卡的摆放一张不动
-const PI = Q.get('v') === 'i';
+// j 又是 i 的加法（body 再带 vj）：一次设计诊断 —— 冷影、无压暗、卡边、正文填满、照片出血、便利贴、托盘、浮动聊天栏
+const PJ = Q.get('v') === 'j';
+const PI = Q.get('v') === 'i' || PJ;
 const PH = Q.get('v') === 'h' || PI;
 const PG = Q.get('v') === 'g' || PH;
 const PF = Q.get('v') === 'f' || PG;
@@ -807,6 +851,7 @@ if (PF) document.body.classList.add('pf');
 if (PG) document.body.classList.add('vg');
 if (PH) document.body.classList.add('vh');
 if (PI) document.body.classList.add('vi');
+if (PJ) document.body.classList.add('vj');
 const $ = (id) => document.getElementById(id);
 
 /* ───── 图标：24 格，圆头描边 ───── */
@@ -963,6 +1008,16 @@ function photo(kind) {
     <rect x="160" y="110" width="6" height="60" fill="#4E4A44"/><rect y="170" width="300" height="30" fill="#8E8A84"/><path d="M0 184h300" stroke="#C9C4BC" stroke-dasharray="18 14" stroke-width="2"/>
     <rect width="300" height="200" filter="url(#${p}g)"/></svg>`;
 }
+
+// j：假照片换成全色域的一套（暗部更深、饱和更足），只换颜色不换构图；按原色一一对应
+const RICH = {
+  '#C9DCE8': '#78ADD6', '#F2E9DC': '#F4D2A6', '#FFF6E4': '#FFF0C8', '#9DB4C0': '#3F7FA3', '#5E7480': '#173A50', '#8FA3AE': '#6886A3', '#5B6E66': '#244536',
+  '#D8CBB8': '#E0BE8E', '#C9B99F': '#B98450', '#F7F2E8': '#FFF3D6', '#B9A88E': '#7E5A36', '#7A6450': '#4E2F1C', '#94806B': '#6E4A2E',
+  '#4F5F58': '#22524A', '#B5674E': '#C2462A', '#E2D6BE': '#EAD3A2', '#3D3A36': '#1F1B18', '#5E7A5A': '#337A35', '#A0806A': '#B05A34',
+  '#DCE4E6': '#9CC6E2', '#EEE8E0': '#EAD9C2', '#B9B2A8': '#8F8274', '#CFC6B9': '#C4A986', '#A9A39B': '#6C6258', '#E9E3D8': '#F5E4C0',
+  '#6F8466': '#2F7440', '#4E4A44': '#352820', '#8E8A84': '#45474B', '#C9C4BC': '#EDE6D6',
+};
+if (PJ) { const base = photo; photo = (k) => base(k).replace(/#[0-9A-F]{6}/g, (h) => RICH[h] || h); }
 
 /* ───── 侧栏 + 聊天：所有屏都在 ───── */
 function sideD() {
@@ -1156,8 +1211,30 @@ function applyI(m) {
   // 景深：除了聚焦区域的框和它里面的卡，白板上的东西都退后
   const keep = new Set([...world.querySelectorAll(':scope > .fr')].filter((_, i) => frames[i].id === FOCUS));
   world.querySelectorAll(':scope > .dk').forEach((el, i) => items[i].f === FOCUS && keep.add(el));
-  [...world.children].forEach((el) => keep.has(el) || el.classList.add('far-off'));
+  if (PJ) applyJ(m, world, items, keep);
+  else [...world.children].forEach((el) => keep.has(el) || el.classList.add('far-off'));
   m.insertAdjacentHTML('beforeend', `<div class="ed-date">创建于 11 月 17 日</div><div class="ed-count"><b>17</b> 张</div>`);
+}
+
+// j：聚焦靠抬高（e2）不靠压暗；目录卡和缩略区域是文件夹；一张小笔记是便利贴；正文按卡高填满
+const VIVID = { '--p1': '--v-lime', '--p2': '--v-teal', '--p3': '--v-coral', '--p4': '--v-violet', '--p5': '--v-sun', '--p6': '--v-sky' };
+const STICKY = '发布 0.3 版本';   // 样张里挑一张已有的小笔记，不加卡
+function applyJ(m, world, items, keep) {
+  world.querySelectorAll(':scope > .dk').forEach((el, i) => {
+    const n = items[i], c = n.c || F.find((f) => f.id === n.f)?.c || '--lav';
+    if (keep.has(el)) el.classList.add('lift');
+    if (n.k === 'dir' || n.k === 'mini') { el.classList.add('folder'); el.style.setProperty('--rv', `var(${VIVID[MUTED[c]]})`); }
+    if (n.tt === STICKY) el.classList.add('sticky');
+    // 正文放不下时：量出能放几整行，截在整行上，最后一行淡出（不量的话会切在半行字上）
+    const bd = el.querySelector('.bd');
+    if (bd && bd.scrollHeight > bd.clientHeight + 1) {
+      const lh = parseFloat(getComputedStyle(bd).lineHeight), k = Math.floor(bd.clientHeight / lh);
+      if (k < 1) bd.style.display = 'none';
+      else { bd.style.flex = 'none'; bd.style.height = `${k * lh}px`; bd.classList.add('fade'); }
+    }
+  });
+  // 面包屑和页面标题并成一行：面包屑末尾补一个箭头接到标题
+  m.querySelector('.ptitle .crumbs')?.insertAdjacentHTML('beforeend', ic('chev'));
 }
 
 /* ───── 编辑页：半宽压在白板上 ───── */

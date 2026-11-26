@@ -57,7 +57,7 @@ body.vh[data-v=d], .mat {   /* 和 v3 里 e–g 的 body.xx[data-v=d] 同权重�
   /* 卡面（card.html 每张卡自选的"样式"）：纯白是默认；卡纸 = 纯白上一层很淡的齿纹（JS 用 tooth.js 烘，填进 --stock-tex）；
      淡色底 = 区域色叠 --tint-amt；深色 = 软黑底 + 一套浅墨。四种共用同一圆角、e1、字阶，只换面和墨。 */
   --stock-tex: none;
-  --tint-amt: 8%;
+  --tint-amt: 22%;
   --face-dark: #2B2824;
   --ink-dk: #F2EEE7;      /* 深色卡上的标题 */
   --ink-2-dk: #CBC5BB;    /* 深色卡上的正文 */
@@ -91,4 +91,24 @@ body.vh[data-v=d], .mat, [data-pal=muted] {
 [data-pal=vivid] {
   --p1: var(--v-lime); --p2: var(--v-teal); --p3: var(--v-coral); --p4: var(--v-violet); --p5: var(--v-sun); --p6: var(--v-sky);
   --mark: color-mix(in srgb, var(--p5) 38%, transparent);
+}
+/* j = i + 一次设计诊断（卡和桌面的反差已经对，不动桌面）。只在 body.vj 上重定义令牌，i 一个值都不变：
+   - 影子换成冷中性、更深更长 —— 灰桌上的暖棕影发脏，卡"浮"不起来；
+   - 卡面略冷的白 + 顶上 1px 高光 + 底下 1px 暗边，像一张有厚度的纸，不靠描边；
+   - 墨色加深一档，字号大一档：原来的 ink-2 / ink-3 在冷灰桌上发虚；
+   - 区域是托盘（实色面，无描边），聊天栏是浮在桌上的面板。 */
+body.vj[data-v=d] {
+  --e1: 0 1px 1px rgba(28, 36, 48, .10), 0 10px 22px -8px rgba(28, 36, 48, .30);
+  --e2: 0 2px 3px rgba(28, 36, 48, .10), 0 22px 44px -12px rgba(28, 36, 48, .34);
+  --face: #FBFCFD;
+  --edge: inset 0 1px 0 #FFF, inset 0 -1px 0 rgba(28, 36, 48, .12);
+  --r-card: 16px;
+  --tray: #DDE0E4;
+  --panel-j: #F6F7F8;
+  --ink: #2B2824;
+  --ink-2: #3F3B36;
+  --ink-3: #857E75;
+  --t-title: 500 19px/1.35 var(--font);
+  --t-body: 400 14px/1.65 var(--font);
+  --sticky: var(--v-sun);   /* 唯一的实色卡面：便利贴，可换 --v-lime 或 #F7D3DC */
 }
