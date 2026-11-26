@@ -52,6 +52,8 @@ impl<'a> Fields<'a> {
             "kind" => Some(Value::Text(n.kind.clone())),
             "status" => Some(Value::Text(n.status.word().into())),
             "created" => created(n.id).map(Value::Date),
+            // 版本号，不是时间：只拿来排序、比大小，不和日期比。
+            "updated" => self.snap.updated.get(&n.id).map(|v| Value::Number(v.to_string())),
             "boards" => list(&self.boards),
             "topics" => list(&self.topics),
             _ => self.snap.props.get(&n.id)?.iter().find(|(k, _)| k == key).map(|(_, raw)| value(raw)),

@@ -13,8 +13,8 @@ use crate::err::{fail, Res};
 /// 向量算一次要调模型，所以单独一把键，不跟着可以便宜重建的索引表丢。
 /// (meta 键, 版本, 丢表语句)。
 const VERSIONS: [(&str, i64, &str); 4] = [
-    // 2：node_index 加 stamp 列（按戳增量索引）。4：fts 改成单字加相邻双字一起索引。6：英文数字和汉字相连时先隔开再分词。7：加 excerpt_index（摘录位置）。
-    ("derived", 7, "DROP TABLE IF EXISTS node_index; DROP TABLE IF EXISTS edge_index; DROP TABLE IF EXISTS fts; DROP TABLE IF EXISTS excerpt_index;"),
+    // 2：node_index 加 stamp 列（按戳增量索引）。4：fts 改成单字加相邻双字一起索引。6：英文数字和汉字相连时先隔开再分词。7：加 excerpt_index（摘录位置）。8：加 updated_index（卡的 updated 键）。
+    ("derived", 8, "DROP TABLE IF EXISTS node_index; DROP TABLE IF EXISTS edge_index; DROP TABLE IF EXISTS fts; DROP TABLE IF EXISTS excerpt_index; DROP TABLE IF EXISTS updated_index;"),
     // embedding 表的结构。换模型不丢表（embedding::put 只删别的模型的行）。
     ("embedding", EMBEDDING_VERSION, "DROP TABLE IF EXISTS embedding;"),
     // 2：哈希从 DefaultHasher 换成 fnv64，旧行对不上了（更早加过 id 列，也是丢表）。旧行不回填（演示库）。
@@ -104,6 +104,8 @@ CREATE INDEX IF NOT EXISTS edge_index_ty ON edge_index(ty);
 -- 摘录在哪本书的哪一页或 CFI（excerpt_index.rs）：派生表，随上面几张一起重建。
 CREATE TABLE IF NOT EXISTS excerpt_index(node TEXT PRIMARY KEY, book TEXT NOT NULL, page INTEGER, cfi TEXT, rects TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS excerpt_index_book ON excerpt_index(book);
+-- 卡最后一次被哪个操作改（updated_index.rs）：派生表，丢了从 op_log 重算。
+CREATE TABLE IF NOT EXISTS updated_index(node TEXT PRIMARY KEY, rev INTEGER NOT NULL);
 CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(id UNINDEXED, title, body);
 -- 向量：一个块一行（design/retrieval.md）。
 -- 模型用量：一次请求一行（usage.rs），不进操作日志，不可重建。at 是 UTC 文本（datetime('now')）。

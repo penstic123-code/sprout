@@ -159,13 +159,14 @@ graph BT
 | `meta` | kb-store/core.rs、kb-store/op_log.rs、kb-store/recover.rs、kb-store/schema.rs | kb-store/core.rs、kb-store/op_log.rs、kb-store/recover.rs、kb-store/schema.rs |
 | `node_index` | kb-store/index.rs、kb-store/schema.rs | kb-store/index.rs |
 | `op_archive` | kb-store/op_log.rs | kb-store/op_log.rs |
-| `op_log` | kb-store/op_log.rs | kb-store/op_log.rs |
+| `op_log` | kb-store/op_log.rs | kb-store/op_log.rs、kb-store/updated_index.rs |
 | `reading` | kb-store/reading.rs | kb-store/reading.rs |
 | `region` | kb-store/persist.rs | kb-store/sql_state.rs |
 | `review` | kb-store/persist.rs | kb-store/recall_state.rs |
 | `session` | kb-store/persist.rs | kb-store/chat_state.rs |
 | `short_id` | kb-store/short_id.rs | kb-store/short_id.rs |
 | `stroke` | kb-store/persist.rs | kb-store/board_state.rs |
+| `updated_index` | kb-store/schema.rs、kb-store/updated_index.rs | kb-store/updated_index.rs |
 
 拼出来的表名：`kb-store/op_log.rs:65`、`kb-store/persist.rs:62`、`kb-store/schema.rs:50`。
 
