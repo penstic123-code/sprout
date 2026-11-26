@@ -189,10 +189,10 @@ body.vj[data-v=d] {
   --mark: color-mix(in oklab, var(--v-sun) 38%, transparent);
   --sticky-pink: color-mix(in oklab, var(--v-coral) 40%, var(--face));   /* 便签第三色：珊瑚往纸色里淡 */
 }
-body.vj [style*="--rv"] { --rv-soft: color-mix(in oklab, var(--rv) 16%, var(--face)); --rv-line: oklch(from var(--rv) .55 c h); --rv-tray: oklch(from var(--rv) .9 .012 h); }
+body.vj [style*="--rv"] { --rv-soft: color-mix(in oklab, var(--rv) 16%, var(--face)); --rv-line: oklch(from var(--rv) .55 c h); --rv-tray: oklch(from var(--rv) .905 .022 h); }
 /* 区域托盘（主人 2026-11-26 在 浅槽 / 无框 / 纸垫 / 角标 里选了浅槽，颜色由用户给区域挑）：不画描边，做成压进桌面的一块浅槽 —— 比桌面暗一点、带一丝区域色，
    上沿内侧一道很软的暗影、下沿外侧一道亮线，像桌面被压下去；卡片是浮起来的纸，托盘是凹下去的槽，一凸一凹才配得上 */
-body.vj #world .fr:not(.tile) { border: none; background: oklch(from var(--rv) .905 .022 h); box-shadow: var(--sink-sh); }
+body.vj #world .fr:not(.tile) { border: none; background: var(--rv-tray); box-shadow: var(--sink-sh); }
 /* 图标（j）：全屏一种线 —— 屏上 --ico-w、圆头圆角、不随图标大小变粗细。名单 = 通用的 .ico / 导航手绘 .hico + 各屏自带的小图标。 */
 body.vj :is(svg.ico, svg.hico, .hm-btn svg, .hm-none svg, .ed-go svg, .ed-row svg, .ed-cv > svg.g) { stroke-width: var(--ico-w); stroke-linecap: round; stroke-linejoin: round; }
 body.vj :is(.hm-tick svg, .fck svg, .ed-ring svg) { stroke-width: var(--ico-w-tick); stroke-linecap: round; stroke-linejoin: round; }
