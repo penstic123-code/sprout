@@ -60,6 +60,24 @@ impl Hit {
     }
 }
 
+/// 屏幕点 p 下的那几处（后报的压在上面，所以从后往前）：白板、页面都按它找落点，规则只有这一份。
+pub fn hits_at(hits: &[(Rect, Hit)], p: [f32; 2]) -> impl Iterator<Item = &(Rect, Hit)> {
+    hits.iter().rev().filter(move |(r, _)| p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3])
+}
+
+/// 拖着卡在 p 松手要写的属性：点下最上面那处收卡的地方（压在上面的行、方框不挡）；四象限按落点算。
+pub fn drop_in(hits: &[(Rect, Hit)], p: [f32; 2]) -> Option<Vec<(String, String)>> {
+    hits_at(hits, p).find_map(|(_, h)| h.drop_props(p))
+}
+
+/// 拖着卡在 p 松手要挂到哪张卡下面（`Hit::Parent`）；压在上面的卡、方框不挡。
+pub fn parent_in(hits: &[(Rect, Hit)], p: [f32; 2]) -> Option<Id> {
+    hits_at(hits, p).find_map(|(_, h)| match h {
+        Hit::Parent(id) => Some(*id),
+        _ => None,
+    })
+}
+
 pub trait Component: Sync {
     fn kind(&self) -> &'static str;
     /// 默认占多大（主题单位：白板上是世界单位，聊天里是逻辑像素）；可以看数据（视图按画法取不同的默认大小）。

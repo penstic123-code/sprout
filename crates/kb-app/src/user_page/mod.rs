@@ -5,7 +5,7 @@
 //! 数据只经命令写、只从快照读；摆放在 place.rs（唯一的函数）。
 
 mod arrange;
-mod place;
+pub(crate) mod place;
 
 use kb_command::{page_template, PageSettings};
 use kb_domain::{Component, Id, Region, Snapshot, view::Feeds};
@@ -395,12 +395,12 @@ impl UserPages {
 }
 
 /// 一块在页面坐标里的矩形：存了大小用存的，没存按主题里这种组件的默认大小（主题单位 = 页面单位）。
-fn extent(c: &Component, theme: &Theme) -> Box4 {
+pub(crate) fn extent(c: &Component, theme: &Theme) -> Box4 {
     let s = c.size.unwrap_or_else(|| components::find(&c.kind).map_or([0.0; 2], |k| k.size(&c.data, theme).map(f64::from)));
     [c.pos[0] - s[0] / 2.0, c.pos[1] - s[1] / 2.0, c.pos[0] + s[0] / 2.0, c.pos[1] + s[1] / 2.0]
 }
 
-fn inside(r: Rect, q: [f32; 2]) -> bool {
+pub(crate) fn inside(r: Rect, q: [f32; 2]) -> bool {
     q[0] >= r[0] && q[0] <= r[2] && q[1] >= r[1] && q[1] <= r[3]
 }
 
@@ -432,7 +432,7 @@ fn date_words(today: &str) -> (String, String) {
 
 /// 一行字，左上角在 at，最多宽 w（物理像素）；返回画出来多宽（物理像素），后面的字接着排。
 #[allow(clippy::too_many_arguments)]
-fn text_line(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, at: [f32; 2], w: f32, text: &str, t: &kb_theme::TextStyle, d: f32) -> f32 {
+pub(crate) fn text_line(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, at: [f32; 2], w: f32, text: &str, t: &kb_theme::TextStyle, d: f32) -> f32 {
     if text.is_empty() {
         return 0.0;
     }

@@ -19,7 +19,7 @@ use kb_theme::{EdgeStyle, Lod, NodeStyle, Theme};
 use crate::{
     anchor::{self, Anchors},
     budget::{self, Candidate},
-    components::{BuildCx, Hit},
+    components::{self, BuildCx, Hit},
     cull::{Cull, Job, Key},
     draw::{DrawList, Point, Prim, Rect, centre},
     edge::{self, End},
@@ -246,17 +246,14 @@ impl Board {
         }
     }
 
-    /// 拖着卡在屏幕点松手要写的属性：点下最上面那处收卡的地方（压在上面的行、方框不挡）；四象限按落点算。
+    /// 拖着卡在屏幕点松手要写的属性（规则在 `components::drop_in`）。
     pub fn drop_at(&self, p: Point) -> Option<Vec<(String, String)>> {
-        self.hits_at(p).find_map(|h| h.drop_props(p))
+        components::drop_in(&self.pills, p)
     }
 
-    /// 拖着卡在屏幕点松手要挂到哪张卡下面（`Hit::Parent`）；压在上面的卡、方框不挡。
+    /// 拖着卡在屏幕点松手要挂到哪张卡下面（规则在 `components::parent_in`）。
     pub fn parent_at(&self, p: Point) -> Option<Id> {
-        self.hits_at(p).find_map(|h| match h {
-            Hit::Parent(id) => Some(*id),
-            _ => None,
-        })
+        components::parent_in(&self.pills, p)
     }
 
     fn hits_at(&self, p: Point) -> impl Iterator<Item = &Hit> {
@@ -264,7 +261,7 @@ impl Board {
     }
 
     fn hits_rect_at(&self, p: Point) -> impl Iterator<Item = &(Rect, Hit)> {
-        self.pills.iter().rev().filter(move |(r, _)| p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3])
+        components::hits_at(&self.pills, p)
     }
 
     /// 屏幕点附近的线（按上一帧画的位置）。

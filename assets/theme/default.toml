@@ -885,13 +885,14 @@ fill2   = "$inset"
 # 画廊：每格的样子在 [component.view_tile]。
 [component.view_gallery]
 size    = [640, 420]
-# 四象限（ui-redesign.md「日程规矩」坐标面）：整张是一块浅槽（restyle-v3.md 1.12），不描边；两根轴 rule，
+# 四象限（ui-redesign.md「日程规矩」坐标面）：整张是一张微微凸起的大纸，同区域（[frame]：底 $plate、高度 [elev.tray]，比卡低一档，
+# 没有内影和亮边，主人 2026-11-26），不描边；两根轴 rule，
 # 象限名 minor、轴两头的字和张数 tag；band 是上下留给象限名的那一条。
 [component.view_matrix]
 size    = [720, 560]
 radius  = "$r_l"
-fill    = "$sink"
-elev    = "sink"
+fill    = "$plate"
+elev    = "tray"
 edge    = { width = 0 }
 band    = "$s24"
 rule    = { color = "$ink4", width = "$w_edge" }
@@ -2754,6 +2755,9 @@ minor   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 
 size    = [8, 34]
 padding = "$s32"
 title   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+# 日程页顶行右边的两档开关（四象限 / 本周）：size = 整个开关的大小，样子用 [ui.segmented]。
+[ui.plan_switch]
+size    = [168, 32]
 # 指着一块时右上角的拿掉钮。padding = 离块的角。
 [ui.user_page_close]
 size    = [24, 24]

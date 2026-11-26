@@ -9,7 +9,7 @@ use serde_json::Value;
 use crate::{ids::new_id, settings::PageSettings};
 
 /// 加一种默认页 = `assets/pages/` 新文件 + 这里一行。
-const TEMPLATES: &[(&str, &str)] = &[("home", include_str!("../../../assets/pages/home.toml"))];
+const TEMPLATES: &[(&str, &str)] = &[("home", include_str!("../../../assets/pages/home.toml")), ("plan", include_str!("../../../assets/pages/plan.toml"))];
 const BLOCKS: &str = include_str!("../../../assets/pages/blocks.toml");
 
 /// 页面上的一块：一个组件。at、size 是格子数；不写 at = 放到页面最下面（update_page 算）。
