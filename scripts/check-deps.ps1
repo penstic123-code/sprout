@@ -128,5 +128,14 @@ foreach ($pkg in $meta.packages) {
     }
 }
 
+# 规则十一（查：哪些 crate 依赖 parley、哪些源文件写 parley::；防：排版和编辑状态出现第二份——量的、点的、画的对不上。
+# 只有 kb-text 依赖 parley；kb-render 逐个字形画要认识排版结果的类型，经 kb_text::parley 的转出；别的 crate 一律不写。architecture.md 第 6 节）。
+foreach ($pkg in $meta.packages | Where-Object { $_.name -ne 'kb-text' }) {
+    if ($pkg.dependencies | Where-Object { $_.kind -eq $null -and $_.name -eq 'parley' }) { $bad += "parley 只许 kb-text 依赖，$($pkg.name) 经 kb-text" }
+}
+$typeOk = 'crates/kb-text/', 'crates/kb-render/'
+$typed = Get-ChildItem "$root\crates" -Recurse -Filter *.rs -ErrorAction SilentlyContinue | Where-Object { $p = $_.FullName.Substring($root.Length + 1).Replace([char]92, '/'); -not ($typeOk | Where-Object { $p.StartsWith($_) }) }
+foreach ($m in $typed | Select-String -Pattern '\bparley::') { $bad += "parley 只在 kb-text（kb-render 经 kb_text::parley）：$($m.Path.Substring($root.Length + 1)):$($m.LineNumber)" }
+
 if ($bad.Count) { $bad | ForEach-Object { Write-Output "X $_" }; exit 1 }
 Write-Output '依赖方向检查通过'

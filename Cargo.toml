@@ -9,6 +9,7 @@ members = [
     "crates/kb-scene",
     "crates/kb-ui",
     "crates/kb-render",
+    "crates/kb-text",
     "crates/kb-app",
     "crates/kb-store",
     "crates/kb-command",
@@ -37,6 +38,7 @@ kb-motion = { path = "crates/kb-motion" }
 kb-scene = { path = "crates/kb-scene" }
 kb-ui = { path = "crates/kb-ui" }
 kb-render = { path = "crates/kb-render" }
+kb-text = { path = "crates/kb-text" }
 kb-reader = { path = "crates/kb-reader" }
 kb-store = { path = "crates/kb-store" }
 kb-command = { path = "crates/kb-command" }

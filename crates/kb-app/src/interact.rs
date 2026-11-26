@@ -10,8 +10,8 @@ use kb_theme::Lod;
 use kb_scene::{Board, Viewport, draw::{Point, Rect}, edge_hit::{EdgeKey, EdgeLine}, ui::Link};
 
 /// 两次按下算双击的最大间隔（和 Windows 默认的双击时间一致）和最大位移（物理像素）。
-const DOUBLE_CLICK: Duration = Duration::from_millis(500);
-const DOUBLE_SLOP: f64 = 6.0;
+pub const DOUBLE_CLICK: Duration = Duration::from_millis(500);
+pub const DOUBLE_SLOP: f64 = 6.0;
 /// 按下后移动超过这么远才算拖动，免得手抖把单击变成拖动。
 const DRAG_SLOP: f64 = 4.0;
 /// 按在选中卡的角上这么近以内（物理像素）算抓住了角，开始缩放；也是缩放时最窄的宽。

@@ -106,6 +106,7 @@ impl Ui<'_> {
             color,
             scale: d,
             stroke: t.stroke,
+            spans: Vec::new(),
         }));
     }
 

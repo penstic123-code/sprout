@@ -8,10 +8,14 @@ use std::sync::Arc;
 
 use kb_domain::{markdown::{self, Block, Kind, Mark, Run}, media::Media};
 
+use crate::draw::Span;
+
 pub struct Content {
     pub title: String,
     pub sub: String,
     pub body: String,
+    /// 正文里的加粗、斜体、双链下划线（body 的字节范围）：和编辑页同一份映射（`styled`），卡上和页上看着一样。
+    pub body_spans: Vec<Span>,
     pub items: Vec<(String, bool)>,
     /// 有图片行（有就排图片槽）。
     pub image: bool,
@@ -34,6 +38,7 @@ impl Content {
             title: title.to_string(),
             sub: String::new(),
             body: String::new(),
+            body_spans: Vec::new(),
             items: Vec::new(),
             image: false,
             image_src: None,
@@ -44,7 +49,7 @@ impl Content {
             date: date(title).or_else(|| date(body)).unwrap_or_default(),
         };
         let blocks = markdown::parse(body);
-        let mut rest: Vec<(&Block, String)> = Vec::new();
+        let mut rest: Vec<(&Block, String, Vec<Span>)> = Vec::new();
         for b in &blocks {
             match &b.kind {
                 Kind::Item { task: Some(done), .. } => c.items.push((b.plain(), *done)),
@@ -59,7 +64,7 @@ impl Content {
                 Kind::Rule => {}
                 // 段落里按行认：副标题、来源、公式各占一行，常和正文写在同一段（`*label*\n正文`、`引文\n— 出处`）。
                 Kind::Para | Kind::Quote => {
-                    let mut kept = Vec::new();
+                    let mut kept: Vec<Run> = Vec::new();
                     for line in b.lines() {
                         let text: String = line.iter().map(|r| r.text.as_str()).collect();
                         match line.as_slice() {
@@ -67,36 +72,65 @@ impl Content {
                             [Run { mark: Mark::Emph, text: sub }] if c.sub.is_empty() && rest.is_empty() && kept.is_empty() => c.sub = sub.clone(),
                             _ => match text.strip_prefix("— ").or_else(|| text.strip_prefix("-- ")) {
                                 Some(src) => c.source = src.to_string(),
-                                None => kept.push(text),
+                                None => {
+                                    if !kept.is_empty() {
+                                        kept.push(Run { mark: Mark::Plain, text: "\n".into() });
+                                    }
+                                    kept.extend(line);
+                                }
                             },
                         }
                     }
                     if !kept.is_empty() {
-                        rest.push((b, kept.join("\n")));
+                        let (text, spans) = styled(&kept);
+                        rest.push((b, text, spans));
                     }
                 }
-                _ => rest.push((b, line(b))),
+                _ => {
+                    let (text, spans) = line(b);
+                    rest.push((b, text, spans));
+                }
             }
         }
         // 块间照原文：隔着空行的留一行空。
-        for (i, (b, text)) in rest.iter().enumerate() {
+        for (i, (b, text, spans)) in rest.iter().enumerate() {
             if i > 0 {
                 c.body.push_str(if markdown::blank_between(body, rest[i - 1].0, b) { "\n\n" } else { "\n" });
             }
+            let at = c.body.len();
             c.body.push_str(text);
+            c.body_spans.extend(spans.iter().map(|s| Span { range: s.range.start + at..s.range.end + at, ..s.clone() }));
         }
         c
     }
 }
-/// 正文里的一块排成文字：列表项按层级缩进、前面留"•"或序号，其余只留字。
-fn line(b: &Block) -> String {
+/// 正文里的一块排成文字（带行内样式）：列表项按层级缩进、前面留"•"或序号，其余只留字。
+fn line(b: &Block) -> (String, Vec<Span>) {
+    let (text, spans) = styled(&b.runs);
     match b.kind {
         Kind::Item { depth, number, .. } => {
             let mark = number.map_or("•".to_string(), |n| format!("{n}."));
-            format!("{}{mark} {}", "  ".repeat(depth as usize), b.plain())
+            let lead = format!("{}{mark} ", "  ".repeat(depth as usize));
+            let n = lead.len();
+            (lead + &text, spans.into_iter().map(|s| Span { range: s.range.start + n..s.range.end + n, ..s }).collect())
         }
-        _ => b.plain(),
+        _ => (text, spans),
     }
+}
+
+/// 行内片段 → 纯文字 + 行内样式：加粗、斜体、双链的下划线（其余标记照普通字排）。卡片正文和编辑页共用这一份。
+pub fn styled(runs: &[Run]) -> (String, Vec<Span>) {
+    let mut s = String::new();
+    let mut spans = Vec::new();
+    for r in runs {
+        let at = s.len();
+        s.push_str(&r.text);
+        let (bold, italic, underline) = (r.mark == Mark::Strong, r.mark == Mark::Emph, matches!(r.mark, Mark::Wiki(_)));
+        if bold || italic || underline {
+            spans.push(Span { range: at..s.len(), bold, italic, underline });
+        }
+    }
+    (s, spans)
 }
 
 /// 文字里第一个日期 → "月.日"。认 2026-11-24、2026/11/24、2026.11.24、11月24日 四种写法；月日不合理的不算。

@@ -12,6 +12,7 @@ pub mod media;
 pub mod instance;
 pub mod link;
 pub mod markdown;
+pub mod markdown_write;
 pub mod node;
 pub mod note;
 pub mod progress;

@@ -1,10 +1,10 @@
-//! 编辑页的开关、一半 / 铺满、滚动（design/editor.md「打开、关上、占多大」）。只读，编辑在后面的包。
-//! 双击卡片（canvas.rs）→ `open`：纸从那张卡此刻在屏幕上的矩形长成整页（[motion.page]），关上（工具条、Esc）缩回那张卡再消失；
+//! 编辑页的开关、一半 / 铺满、滚动（design/editor.md「打开、关上、占多大」）。页上打字的接线在 page_typing.rs。
+//! 双击卡片（canvas.rs）→ `open`（页取回来就在第一块开头打字）：纸从那张卡此刻在屏幕上的矩形长成整页（[motion.page]），关上（工具条、Esc）缩回那张卡再消失；
 //! 一半 / 铺满切换走 [motion.page_half]。白板不卸载：一半时左边照常能拖能缩放，单选白板上另一张卡就换成那张；点关系里的名字换成那张卡。
 //! 页上写什么（解析正文、读照片文件头）在后台取（background.rs，界面线程不读盘）；版面在 kb-scene page/，纸放哪只有 page::layout::paper 一处。
 //! 画在 kb-ui 的 PAGE 层（layers.rs）：整张纸登记进命中表，纸上的点按、滚轮不给白板。
 
-use std::{collections::HashSet, path::Path, sync::Arc};
+use std::{collections::HashSet, path::Path, sync::Arc, time::Duration};
 
 use kb_domain::{Id, Snapshot};
 use kb_motion::Motion;
@@ -12,7 +12,7 @@ use kb_scene::{Board, draw::Rect, page::{self, Doc, Sheet, layout}};
 use kb_theme::Theme;
 use kb_ui::{Event, Flags, Icon, Input, Ui, id::Id as UiId};
 
-use crate::{background::Keyed, crumbs, layers::PAGE};
+use crate::{background::Keyed, ops::Request, crumbs, layers::PAGE, page_keys::End, page_typing::Typing};
 
 /// 页上那份东西是给谁算的：笔记、快照版本、主题版本。
 type Key = (Id, u64, u64);
@@ -27,6 +27,8 @@ pub struct PageView {
     docs: Keyed<Key, Option<Arc<Doc>>>,
     /// 交给后台用的主题（主题版本变了才再拷一份）。
     theme: Option<Arc<Theme>>,
+    /// 页上打字：换笔记、关页、点到页外先写回再收掉。
+    typing: Typing,
 }
 
 struct Open {
@@ -71,15 +73,46 @@ fn contains(r: Rect, p: [f32; 2]) -> bool {
     p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3]
 }
 
+/// 右上角工具条的两个键：关上、一半 / 铺满（纸的屏幕矩形 rect）。
+fn tools(ui: &Ui, theme: &Theme, rect: Rect, d: f32) -> [Rect; 2] {
+    let r = &theme.ui.page;
+    let [w, h] = ui.size("icon_button");
+    let (x, y) = (rect[2] - r.tools[0] * d - w, rect[1] + r.tools[1] * d);
+    let x2 = x - r.tool_gap * d - w;
+    [[x, y, x + w, y + h], [x2, y, x2 + w, y + h]]
+}
+
 impl PageView {
     /// 打开白板上这张卡的页（已经开着就换成它，不再长一遍）。
     pub fn open(&mut self, inst: Id, snap: &Snapshot) {
         if let Some(i) = snap.instance(inst) {
             self.show(i.node, Some(inst));
+            self.typing.arm();
         }
     }
 
+    /// 正在页上打字：白板的快捷键这时一律不管。
+    pub fn typing(&self) -> bool {
+        self.typing.active()
+    }
+
+    /// 要发给命令线程的写回。
+    pub fn take_requests(&mut self) -> Vec<Request> {
+        self.typing.take_requests()
+    }
+
+    /// 停手写回的时刻（并进下一次重画）。
+    pub fn wake(&self, theme: &Theme, now: f64) -> Option<Duration> {
+        self.typing.wake(theme, now)
+    }
+
+    /// egui 那一趟的键盘、输入法：返回要不要重画、让编辑结束的那个键（撤销 / 重做由调用方接着发）。
+    pub fn keys(&mut self, ctx: &egui::Context, dpr: f32) -> (bool, Option<End>) {
+        self.typing.keys(ctx, dpr)
+    }
+
     fn show(&mut self, node: Id, inst: Option<Id>) {
+        self.typing.forget();
         match &mut self.open {
             Some(o) if !o.closing => {
                 (o.node, o.inst, o.scroll, o.doc, o.key) = (node, inst, 0.0, None, None);
@@ -94,6 +127,7 @@ impl PageView {
 
     /// 关上（缩回那张卡）；返回刚才是不是开着。
     pub fn close(&mut self) -> bool {
+        self.typing.end();
         match &mut self.open {
             Some(o) if !o.closing => {
                 (o.closing, o.spec) = (true, "page");
@@ -105,6 +139,7 @@ impl PageView {
 
     /// 工具条的两个键：一半 / 铺满、关上（kb-ui 的事件在这一帧摆完之后才有）。
     pub fn handle(&mut self, events: &[Event]) {
+        self.typing.handle(events);
         for e in events {
             let Event::Clicked(i) = *e else { continue };
             if i == id("close") {
@@ -158,6 +193,7 @@ impl PageView {
         if let Some(doc) = self.docs.take(&want) {
             let Some(doc) = doc else {
                 // 笔记被删了：页直接收掉。
+                self.typing.forget();
                 self.open = None;
                 return true;
             };
@@ -175,6 +211,7 @@ impl PageView {
         let rect = self.rect.drive_from(0, from, goal, spec, f.now);
         let alpha = self.alpha.drive_from(0, 0.0, if o.closing { 0.0 } else { 1.0 }, spec, f.now);
         if o.closing && rect == goal {
+            self.typing.forget();
             (self.open, self.rect, self.alpha) = (None, Motion::default(), Motion::default());
             return true;
         }
@@ -186,24 +223,34 @@ impl PageView {
             o.scroll += f.input.wheel;
         }
         o.scroll = o.scroll.clamp(0.0, (o.height - (rect[3].min(screen_h) - rect[1])).max(0.0));
-        let hit = over.filter(|_| f.input.released).and_then(|p| o.links.iter().find(|(r, _)| contains(*r, p))).map(|&(_, n)| n);
+        let on_link = |p: [f32; 2]| o.links.iter().find(|(r, _)| contains(*r, p)).map(|&(_, n)| n);
+        let hit = over.filter(|_| f.input.released).and_then(on_link);
+        let tools = tools(ui, f.theme, rect, d);
+        // 点到页外：写回、收掉这次编辑；纸上除了工具条、关系名字都能点字。
+        if f.input.pressed && over.is_none() {
+            self.typing.end();
+        }
+        if let Some(doc) = o.doc.as_ref().filter(|_| !o.closing) {
+            self.typing.before(doc, f.snap, f.theme, f.now);
+            let text = over.filter(|&p| on_link(p).is_none() && !tools.iter().any(|&t| contains(t, p)));
+            self.typing.pointer(doc, f.input, text);
+        }
+        let overlay = self.typing.overlay();
+        let typing = &mut self.typing;
 
         let (half, closing, scroll) = (o.half, o.closing, o.scroll);
         ui.layer(PAGE, |ui| {
             if let Some(doc) = &o.doc {
                 let mut items = Vec::new();
-                let drawn = page::paint(&mut items, f.theme, doc, &Sheet { rect, settled, half, scroll, alpha, dpr: d, screen_h });
+                let drawn = page::paint(&mut items, f.theme, doc, &Sheet { rect, settled, half, scroll, alpha, dpr: d, screen_h, edit: overlay.as_ref() });
                 ui.prims(items);
                 (o.height, o.links) = (drawn.height, drawn.links);
+                typing.after(ui, f.theme, drawn.slots, d);
             }
             ui.claim(rect);
             if !closing {
-                let r = &f.theme.ui.page;
-                let [w, h] = ui.size("icon_button");
-                let (x, y) = (rect[2] - r.tools[0] * d - w, rect[1] + r.tools[1] * d);
-                ui.icon_button(id("close"), [x, y, x + w, y + h], Icon::Close, Flags::default());
-                let x = x - r.tool_gap * d - w;
-                ui.icon_button(id("half"), [x, y, x + w, y + h], Icon::Half, Flags { selected: half, disabled: false });
+                ui.icon_button(id("close"), tools[0], Icon::Close, Flags::default());
+                ui.icon_button(id("half"), tools[1], Icon::Half, Flags { selected: half, disabled: false });
             }
         });
         if let Some(node) = hit {

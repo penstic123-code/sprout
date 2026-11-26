@@ -1,11 +1,11 @@
-//! 块的排法：每种 `Kind` 一种（design/editor.md「排版块」表）。块里的行内标记（加粗、双链下划线）这一版不分开画，按纯文字排。
+//! 块的排法：每种 `Kind` 一种（design/editor.md「排版块」表）。块的正文走 mod.rs `body`：加粗、斜体、双链下划线，有光标时按原文真排。
 //! 颜色都取纸的样式：墨（rule 色）画列表短线、方框、墨点；桌面色 fill2 是代码块的底；纸外缘 edge 是代码块那圈极淡的边；
 //! 划线 strike 压在做完的待办上；红 accent 只给 `red` 的那个引号（页里哪个块拿红由 mod.rs 一处定）。
 
-use kb_domain::markdown::{Block, Kind};
+use kb_domain::markdown::{Block, Kind, Mark, Run};
 use kb_theme::{PageRule, TextStyle};
 
-use super::{Col, doc::Photo, fill, frame, line, line_h, photo, text};
+use super::{Col, body, doc::Photo, fill, frame, line, line_h, photo, styled, text};
 use crate::{
     draw::Rect,
     measure,
@@ -29,20 +29,21 @@ pub fn gap(r: &PageRule, prev: Option<&Kind>, kind: &Kind) -> f32 {
 /// 从 y 起画一块（p.dry 时只量），返回高度。i 是块的下标（照片微歪的种子）。
 pub fn paint(p: &mut Painter, c: &Col, b: &Block, y: f32, red: bool, photo: Option<&Photo>, i: usize) -> f32 {
     let (t, r, d) = (c.t, c.r, c.d);
+    let (s, spans) = styled(&b.runs);
     match &b.kind {
-        Kind::Para => text(p, &b.plain(), &t.body, c.x, y, c.w),
-        Kind::Heading(_) => text(p, &b.plain(), &t.heading, c.x, y, c.w),
+        Kind::Para => body(p, c, &s, &spans, &t.body, c.x, y, c.w),
+        Kind::Heading(_) => body(p, c, &s, &spans, &t.heading, c.x, y, c.w),
         Kind::Item { depth, task: None, .. } => {
             let lead = c.x + *depth as f32 * r.indent * d;
             let lh = line_h(&t.body, d);
             let [bw, bh] = r.bullet.map(|v| v * d);
             fill(p, [lead + r.bullet_x * d, y + (lh - bh) / 2.0, lead + r.bullet_x * d + bw, y + (lh + bh) / 2.0], 0.0, c.paper.rule.color);
             let x = lead + r.indent * d;
-            text(p, &b.plain(), &t.body, x, y, c.x + c.w - x)
+            body(p, c, &s, &spans, &t.body, x, y, c.x + c.w - x)
         }
-        Kind::Item { depth, task: Some(done), .. } => todo(p, c, &b.plain(), *depth, *done, y),
+        Kind::Item { depth, task: Some(done), .. } => todo(p, c, &s, &spans, *depth, *done, y),
         Kind::Quote => quote(p, c, b, y, red),
-        Kind::Code { .. } => code(p, c, &b.plain(), y),
+        Kind::Code { .. } => code(p, c, &s, y),
         Kind::Image { .. } => photo.map_or(0.0, |ph| photo::paint(p, c, ph, &b.plain(), y, i)),
         Kind::Rule => {
             let (dot, step) = (r.dot * d, (r.dot + r.dot_gap) * d);
@@ -57,7 +58,7 @@ pub fn paint(p: &mut Painter, c: &Col, b: &Block, y: f32, red: bool, photo: Opti
 }
 
 /// 待办：小方框（做完的涂实、里面一个纸色的勾），字淡下去、每行压一道划线。行高 todo_line。
-fn todo(p: &mut Painter, c: &Col, s: &str, depth: u8, done: bool, y: f32) -> f32 {
+fn todo(p: &mut Painter, c: &Col, s: &str, spans: &[crate::draw::Span], depth: u8, done: bool, y: f32) -> f32 {
     let (r, d) = (c.r, c.d);
     let base = if done { &c.t.done } else { &c.t.body };
     let ts = TextStyle { line_height: r.todo_line, ..*base };
@@ -75,8 +76,9 @@ fn todo(p: &mut Painter, c: &Col, s: &str, depth: u8, done: bool, y: f32) -> f32
     }
     let x = bx + size + r.todo_gap * d;
     let w = c.x + c.w - x;
-    let h = text(p, s, &ts, x, y, w);
-    if done {
+    let h = body(p, c, s, spans, &ts, x, y, w);
+    // 编辑中的字是真排的，估宽折的行对不上，划线等写完再画。
+    if done && c.field.is_none() {
         // 划线压在每一行字的中间：断行和 painter.text 用同一份 measure::wrap。
         let st = c.paper.strike;
         for (k, l) in measure::wrap(s, ts.size, w / d, usize::MAX).iter().enumerate() {
@@ -88,22 +90,29 @@ fn todo(p: &mut Painter, c: &Col, s: &str, depth: u8, done: bool, y: f32) -> f32
 }
 
 /// 引文：左边一个大引号（red 时是纸的红 accent，否则是墨），引文从 quote_indent 起；`— ` 开头的行是出处，小字排在下面（同卡片的认法）。
+/// 有光标时整段（连出处那行）当一段字改。
 fn quote(p: &mut Painter, c: &Col, b: &Block, y: f32, red: bool) -> f32 {
     let (t, r, d) = (c.t, c.r, c.d);
-    let mut said = Vec::new();
+    let mut said: Vec<Run> = Vec::new();
     let mut by = None;
     for l in b.lines() {
         let s: String = l.iter().map(|r| r.text.as_str()).collect();
-        match s.strip_prefix("— ").or_else(|| s.strip_prefix("-- ")) {
+        match s.strip_prefix("— ").or_else(|| s.strip_prefix("-- ")).filter(|_| c.field.is_none()) {
             Some(src) => by = Some(src.to_string()),
-            None => said.push(s),
+            None => {
+                if !said.is_empty() {
+                    said.push(Run { mark: Mark::Plain, text: "\n".into() });
+                }
+                said.extend(l);
+            }
         }
     }
+    let (said, spans) = styled(&said);
     let mark = TextStyle { color: if red { c.paper.accent } else { c.paper.rule.color }, ..t.mark };
     text(p, "\u{201C}", &mark, c.x, y - r.quote_lift * d, r.quote_indent * d);
     let x = c.x + r.quote_indent * d;
     let w = c.w - r.quote_indent * d;
-    let mut h = text(p, &said.join("\n"), &t.quote, x, y, w);
+    let mut h = body(p, c, &said, &spans, &t.quote, x, y, w);
     if let Some(by) = by {
         h += r.by_gap * d + text(p, &by, &t.small, x, y + h + r.by_gap * d, w);
     }
@@ -115,11 +124,11 @@ fn code(p: &mut Painter, c: &Col, s: &str, y: f32) -> f32 {
     let (r, d) = (c.r, c.d);
     let [px, py] = r.code_pad.map(|v| v * d);
     let dry = std::mem::replace(&mut p.dry, true);
-    let th = text(p, s, &c.t.code, c.x + px, y + py, c.w - px * 2.0);
+    let th = body(p, c, s, &[], &c.t.code, c.x + px, y + py, c.w - px * 2.0);
     p.dry = dry;
     let rect: Rect = [c.x, y, c.x + c.w, y + th + py * 2.0];
     fill(p, rect, 0.0, c.paper.fill2);
     frame(p, rect, c.paper.edge.color, c.paper.edge.width * d);
-    text(p, s, &c.t.code, c.x + px, y + py, c.w - px * 2.0);
+    body(p, c, s, &[], &c.t.code, c.x + px, y + py, c.w - px * 2.0);
     th + py * 2.0
 }

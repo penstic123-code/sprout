@@ -2559,6 +2559,7 @@ dependencies = [
  "kb-scene",
  "kb-settings",
  "kb-store",
+ "kb-text",
  "kb-theme",
  "kb-ui",
  "opener",
@@ -2660,7 +2661,7 @@ version = "0.1.0"
 dependencies = [
  "image",
  "kb-scene",
- "parley",
+ "kb-text",
  "png",
  "pollster",
  "vello",
@@ -2718,6 +2719,13 @@ dependencies = [
  "serde_json",
  "toml",
  "ulid",
+]
+
+[[package]]
+name = "kb-text"
+version = "0.1.0"
+dependencies = [
+ "parley",
 ]
 
 [[package]]

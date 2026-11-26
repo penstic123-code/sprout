@@ -21,6 +21,7 @@ clear    = "#0F0D0B00"
 mark     = "#FFE36E"     # 画笔：荧光笔
 wash     = "#C6DDF7"     # 画笔：水彩
 print    = "#FDFCF8"     # 编辑页上冲印照片的相纸
+select   = "#2F282129"   # 编辑页的选区底：ink2 × 0.16
 
 # 字号阶（白板，世界单位）
 t_meta    = 9.5
@@ -1343,6 +1344,14 @@ shadow      = "$sh_print"
 shadow2     = "$sh_print_far"
 caption_gap = 12
 caption_x   = 4
+# 在页上打字：光标宽和颜色、选区底色、输入法组字的下划线、停手多久写回文件（毫秒）、[[ 补全列几张卡。
+[ui.page_edit]
+caret         = 1.5
+ink           = "$ink"
+selection     = "$select"
+compose       = 1
+save_idle     = 1500
+complete_rows = 6
 # 挂着的那一段被删掉后留在原处的笔迹：淡到多少。
 [ui.page_ink_orphan]
 opacity = "$o_dim"

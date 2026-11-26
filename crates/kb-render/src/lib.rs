@@ -2,7 +2,6 @@
 
 pub mod device;
 pub mod encode;
-mod fonts;
 mod images;
 pub mod readback;
 pub mod renderer;
@@ -12,4 +11,3 @@ pub mod tiles;
 
 pub use images::Images;
 pub use renderer::Renderer;
-pub use text::Measurer;

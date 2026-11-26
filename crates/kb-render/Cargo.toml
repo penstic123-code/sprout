@@ -4,12 +4,12 @@ edition.workspace = true
 version.workspace = true
 publish.workspace = true
 
-# 只认识 kb_scene::draw 里的 DrawList（plan.md 2.2）；整个程序只有这里碰 vello 和 parley。
+# 只认识 kb_scene::draw 里的 DrawList（plan.md 2.2）；整个程序只有这里碰 vello；排版借 kb-text。
 [dependencies]
 kb-scene.workspace = true
 wgpu.workspace = true
 vello.workspace = true
-parley.workspace = true
+kb-text.workspace = true
 pollster.workspace = true
 png.workspace = true
 # 卡片上的位图（png、jpeg），后台解码、缩小（images.rs）

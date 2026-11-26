@@ -56,9 +56,10 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 | `kb-layout` | 布局算法注册表（纯函数：节点和边进，坐标出） | domain |
 | `kb-graph` | 图算法：社区发现、多层枢纽、主题匹配（纯函数：id 和带权边进，分组出；用哪些边、阈值多少由 kb-ai 的整理定） | domain |
 | `kb-scene` | 快照 + 视口 + 主题 → 绘制清单（`DrawList`）；LOD 规则；皮肤装饰；铅笔笔触；组件注册表；命中检测 | domain、theme、motion、layout（组件里的布局） |
-| `kb-ui` | 自绘控件（按钮、菜单、列表、面板、聊天气泡）：taffy 排版、命中检测、状态（悬停 / 按下 / 选中 / 聚焦 / 禁用）→ `DrawList`。一帧一个 `Ui`：`Ui::new(..)` → 按层从下往上摆（`Ui::layer`）→ `finish()` 得到 `Output { list, events, animating }`；命中表在 kb-ui（hits.rs）：各层 `claim` 自己占的矩形，`top(p)` 取最上面一层，只有那一层的控件响应指针；用上一帧的表，弹出层是 `Layer::POPUP`；控件的值由调用方持有，控件只发事件。`Output.list` 的 background 是主题背景色，kb-app 合成时只取 items 叠在白板上。状态样式在 `[ui.state.*]`，不用节点的 `[state.*]`。要自己断行的控件（聊天消息）通过 `kb_ui::Measure` 量字宽，kb-app 用 `kb_render::Measurer` 实现；在哪断、哪些标点不放行首用 `kb_scene::measure` 同一份规则 | theme、scene 的 `DrawList` 类型、motion |
+| `kb-ui` | 自绘控件（按钮、菜单、列表、面板、聊天气泡）：taffy 排版、命中检测、状态（悬停 / 按下 / 选中 / 聚焦 / 禁用）→ `DrawList`。一帧一个 `Ui`：`Ui::new(..)` → 按层从下往上摆（`Ui::layer`）→ `finish()` 得到 `Output { list, events, animating }`；命中表在 kb-ui（hits.rs）：各层 `claim` 自己占的矩形，`top(p)` 取最上面一层，只有那一层的控件响应指针；用上一帧的表，弹出层是 `Layer::POPUP`；控件的值由调用方持有，控件只发事件。`Output.list` 的 background 是主题背景色，kb-app 合成时只取 items 叠在白板上。状态样式在 `[ui.state.*]`，不用节点的 `[state.*]`。要自己断行的控件（聊天消息）通过 `kb_ui::Measure` 量字宽，kb-app 用 `kb_text::Measurer` 实现；在哪断、哪些标点不放行首用 `kb_scene::measure` 同一份规则 | theme、scene 的 `DrawList` 类型、motion |
 | `kb-motion` | 动效：任何样式数值变化时按主题里的时长、缓动或弹簧过渡；纯函数 + 小状态表 | theme |
-| `kb-render` | `DrawList` → vello → wgpu 纹理 | 只依赖 scene 的 `DrawList` 类型 |
+| `kb-render` | `DrawList` → vello → wgpu 纹理 | scene 的 `DrawList` 类型、text（排好的字形，经 `kb_text::parley` 认识排版结果） |
+| `kb-text` | 排版和编辑状态：段落排版、量字（`Measurer`）、命中测试、光标和选区（`Field`）；parley 只在这里，纯 CPU | 无内部依赖 |
 | `kb-ai` | 模型接入注册表、会话循环、`embed`。工具定义和白板概要的唯一入口在 kb-command（`tool_schema.rs` 的 `tool_specs`、`summary.rs` 的 `board_summary`），AI 和 MCP 共用；多层枢纽从快照搭图（`pivot_map.rs`），算法交给 kb-graph | domain、command、settings、graph |
 | `kb-app`（bin） | 窗口、事件循环、egui 输入框、把以上各部分接起来 | 全部 |
 | `kb-cli`（bin） | 命令行 → 命令层 | ai、command、domain、graph、retrieval、store |
@@ -156,7 +157,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 
 ## 6. 已定、待施工
 
-两条 2026-11-25 的决定，理由见 [decisions.md](decisions.md)；代码还没动，施工入口在 [roadmap.md](roadmap.md)。
+两条 2026-11-25 的决定，理由见 [decisions.md](decisions.md)；两条都已施工，施工记录在 [roadmap.md](roadmap.md)。
 
-- **kb-text（排版和编辑）**：新建叶子 crate，只放 parley 的排版和编辑状态（段落排版、命中测试、光标和选区），纯 CPU，不碰 GPU 和窗口。kb-render 用它出字形和量字（`Measurer` 挪过去），kb-ui 用它画编辑页的光标和选区，egui 只留输入法事件。parley 只许出现在 kb-text，`scripts/check-deps.ps1` 把 kb-text 列为 kb-ui、kb-render 可依赖的叶子。白板卡片的折行仍用 kb-scene 的估宽（每帧要快），编辑页和放大成页面后用真排版。
+- **kb-text（排版和编辑）**（已施工，E3）：叶子 crate，只放 parley 的排版和编辑状态：`Typesetter`（段落排版，画字、量字、编辑共用这一个排版函数）、`Measurer`（量字宽）、`Field`（一段字的光标、选区、输入法组字范围，命中测试和移动直接在 parley 的排版上走），纯 CPU，不碰 GPU 和窗口。kb-render 用它出字形（经 `kb_text::parley` 认识排版结果的类型），kb-app 用它量字和管编辑页的光标；光标、选区、组字下划线的矩形由 kb-app 算好交给 kb-scene 的编辑页版面画。egui 只交来键盘和输入法事件（kb-app `page_keys.rs`），并按光标位置放系统输入法的候选框。parley 只许 kb-text 依赖、源码里只有 kb-text 和 kb-render 写 `parley::`（`scripts/check-deps.ps1` 规则十一）。白板卡片的折行仍用 kb-scene 的估宽（每帧要快），编辑页里光标所在的块用真排版。
 - **Markdown 块模型**（已施工，包 14）：`kb-domain/src/markdown.rs` 是 Markdown 的唯一读法（pulldown-cmark 0.13，无默认特性，开任务项、公式、双链三个扩展）：输出平的块列表（段落、标题、列表项（层级/序号/任务）、引用、代码（语言）、单独成段的图片、分隔线），块里是行内片段（普通、强调、加粗、行内代码、公式、双链（带原文目标范围）、链接），每块带原文字节范围；BOM、CRLF 在入口处理。检索分块（相邻块不隔空行就并成一段、取原文）、卡片内容槽、聊天（经 kb-scene 转出）、双链找和改名、图片路径都从它映射，不再各自解析。只读，不做编辑和回写。

@@ -73,7 +73,7 @@
 | 无衬线 | `font_body` | 系统微软雅黑 UI（不随程序带） | 控件 |
 
 - 手写标题加一层同色描边加粗（样张 `-webkit-text-stroke: .55px` → 白板 0.43），让楷体读作"用笔写的"而不是细的电脑字。只给手写字。
-- 两份自带字体都用 `scripts/subset-font.py <官方字体> <产物> <族名> <字重>` 裁成 GB2312 的 6763 个汉字 + 拉丁 + 标点，按 OFL 改名。来源：霞鹜文楷取自官方 GitHub 发布页；Noto Serif SC 取自 `github.com/notofonts/noto-cjk` 的 `Serif/SubsetOTF/SC/`。文件和许可证在 `assets/fonts/`；`kb-render/src/fonts.rs` 编进程序注册给 parley。缺的字按字体列表下一个补。
+- 两份自带字体都用 `scripts/subset-font.py <官方字体> <产物> <族名> <字重>` 裁成 GB2312 的 6763 个汉字 + 拉丁 + 标点，按 OFL 改名。来源：霞鹜文楷取自官方 GitHub 发布页；Noto Serif SC 取自 `github.com/notofonts/noto-cjk` 的 `Serif/SubsetOTF/SC/`。文件和许可证在 `assets/fonts/`；`kb-text/src/fonts.rs` 编进程序注册给 parley。缺的字按字体列表下一个补。
 - **字体可以自己选**：设置里选标题字体和正文字体，可加载自己的字体文件；选的结果改的是 `font_title` / `font_serif` 两个 token，接法见 [restyle-build.md](restyle-build.md)「字体设置」。
 
 ## 档位
