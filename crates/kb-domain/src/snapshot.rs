@@ -76,6 +76,24 @@ impl Snapshot {
         Some(Note { node, relations: semantic.chain(contains).cloned().collect(), props: self.props.get(&id).cloned().unwrap_or_default() })
     }
 
+    /// 删掉一篇笔记要的全部改动：笔记本身、它在白板上的实例；被删实例里的子实例、笔迹、组件挂到被删实例的父级，
+    /// 位置用被删实例的位置（kb-domain 不依赖 kb-layout，不换算坐标）。在软件外删文件（kb-store）和删卡包 / 不要 AI 出的卡共用。
+    pub fn removal(&self, id: Id) -> Vec<Change> {
+        let mut changes = vec![Change::Note { before: self.note(id), after: None }];
+        let (dead, alive): (Vec<_>, Vec<_>) = self.instances.iter().cloned().partition(|i| i.node == id);
+        for i in alive {
+            if let Some(d) = dead.iter().find(|d| i.parent == Some(d.id)) {
+                changes.push(Change::Instance { before: Some(i.clone()), after: Some(Instance { parent: d.parent, pos: d.pos, ..i }) });
+            }
+        }
+        for d in &dead {
+            changes.extend(self.strokes.values().filter(|s| s.parent == Some(d.id)).map(|s| Change::Stroke { before: Some(s.clone()), after: Some(Stroke { parent: d.parent, ..s.clone() }) }));
+            changes.extend(self.components.values().filter(|c| c.parent == Some(d.id)).map(|c| Change::Component { before: Some(c.clone()), after: Some(Component { parent: d.parent, ..c.clone() }) }));
+        }
+        changes.extend(dead.into_iter().map(|i| Change::Instance { before: Some(i), after: None }));
+        changes
+    }
+
     /// 把一条改动并进快照（纯内存）。命令层的 batch 靠它让后面的命令看到前面的结果；
     /// kb-store 并实例和区域时也走这里，所以两边对"改动落到快照上"只有一种理解。
     /// 双链按标题解析，规则和 kb-store 一样：恰好一篇同名笔记才连上。

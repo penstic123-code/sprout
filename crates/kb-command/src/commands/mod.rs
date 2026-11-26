@@ -3,6 +3,7 @@
 use crate::command::Command;
 
 mod accept;
+mod accept_card;
 mod attach;
 mod batch;
 mod bend;
@@ -11,20 +12,29 @@ mod chat_session;
 mod confirm_relation;
 mod connect;
 mod create;
+mod deck_cards;
+mod deck_create;
+mod deck_delete;
+mod deck_edit;
+mod deck_move;
+mod decks;
 mod decline;
 mod draw;
 mod erase;
 mod excerpt;
+mod flashcard;
 mod list;
 mod merge;
 mod move_;
 mod patch;
 mod place;
+mod propose_card;
 mod propose_topic;
 mod query;
 mod read;
 mod read_canvas;
 mod read_component;
+mod reject_card;
 mod redo;
 mod reject_relation;
 mod review;
@@ -62,6 +72,16 @@ pub const ALL: &[&dyn Command] = &[
     &update_progress::UpdateProgress,
     &review::Review,
     &review_queue::ReviewQueue,
+    &flashcard::Flashcard,
+    &decks::DecksCmd,
+    &deck_cards::DeckCards,
+    &deck_create::DeckCreate,
+    &deck_edit::DeckEdit,
+    &deck_delete::DeckDelete,
+    &deck_move::DeckMove,
+    &propose_card::ProposeCard,
+    &accept_card::AcceptCard,
+    &reject_card::RejectCard,
     &update_relation_board::UpdateRelationBoard,
     &update_view::UpdateView,
     &draw::Draw,

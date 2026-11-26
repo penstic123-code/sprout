@@ -35,8 +35,12 @@ pub struct RecallSettings {
     /// review_queue 一次最多给几张到期卡、几张新卡。
     pub queue: usize,
     pub new_per_queue: usize,
-    /// 稳定度到这么多天，连着的学习进度推到 verified。
+    /// 稳定度到这么多天算"记住了"，连着的学习进度推到 verified。
     pub verified_days: f64,
+    /// 卡包可选的颜色（区域色名，design/recall.md「卡包」）。
+    pub deck_colors: Vec<String>,
+    /// 收集盒那一包的颜色，不在可选里。
+    pub inbox_color: String,
 }
 
 #[derive(Clone, Debug, Deserialize)]

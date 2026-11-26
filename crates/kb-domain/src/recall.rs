@@ -6,7 +6,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::Id;
 
-/// 用户自评。数值 1–4 是 FSRS 公式里的 G。
+/// 用户自评。数值 1–4 是 FSRS 公式里的 G。闪卡页只有三档（忘了 / 模糊 / 记得 = again / hard / good），
+/// `review` 命令也只收这三档；`Easy` 留着只为读得懂老记录、公式完整（design/recall.md「状态和评分」）。
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Grade {
@@ -104,5 +105,23 @@ pub fn progress_state(r: &Review, verified_days: f64) -> crate::progress::State 
         Grade::Again => State::Questioning,
         _ if r.stability >= verified_days => State::Verified,
         _ => State::Practicing,
+    }
+}
+
+/// 闪卡的状态（闪卡页的状态点和筛选）。"到期"是另一维，看最新一条的 `due`。
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum State {
+    New,
+    Learning,
+    Remembered,
+}
+
+/// 由最新一条复习定：没复习过 = 新；稳定度到 `remembered_days`（设置 verified_days，和学习进度"已验证"同一个数）= 记住了。
+pub fn state(last: Option<&Review>, remembered_days: f64) -> State {
+    match last {
+        None => State::New,
+        Some(r) if r.stability >= remembered_days => State::Remembered,
+        Some(_) => State::Learning,
     }
 }

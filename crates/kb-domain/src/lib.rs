@@ -5,6 +5,7 @@ pub mod block;
 pub mod change;
 pub mod chat;
 pub mod component;
+pub mod deck;
 pub mod excerpt;
 pub mod extract;
 pub mod id;

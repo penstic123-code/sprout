@@ -3,6 +3,7 @@
 mod clock;
 mod command;
 mod commands;
+mod flashcards;
 mod ids;
 mod model_text;
 mod nest;

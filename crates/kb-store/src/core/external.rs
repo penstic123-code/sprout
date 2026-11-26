@@ -113,22 +113,9 @@ impl Core {
         self.rewrite_links(&mut edits);
 
         let mut changes: Vec<Change> = edits.into_iter().map(|(id, n)| Change::Note { before: self.note(id), after: Some(n) }).collect();
+        // 这篇在白板上的实例一起去掉（规则在 Snapshot::removal）。
         for id in gone {
-            changes.push(Change::Note { before: self.note(id), after: None });
-            // 这篇在白板上的实例一起去掉，它们的子实例挂到被删实例的父级。
-            let (dead, alive): (Vec<_>, Vec<_>) = self.snap.instances.iter().cloned().partition(|i| i.node == id);
-            // 子实例挂到被删实例的父级，位置用被删实例的位置（kb-store 不依赖 kb-layout，不在这里换算坐标）。
-            for i in alive {
-                if let Some(d) = dead.iter().find(|d| i.parent == Some(d.id)) {
-                    changes.push(Change::Instance { before: Some(i.clone()), after: Some(kb_domain::Instance { parent: d.parent, pos: d.pos, ..i }) });
-                }
-            }
-            // 框里的笔迹和组件也挂到被删实例的父级（同上，不换算坐标）。
-            for d in &dead {
-                changes.extend(self.snap.strokes.values().filter(|s| s.parent == Some(d.id)).map(|s| Change::Stroke { before: Some(s.clone()), after: Some(kb_domain::Stroke { parent: d.parent, ..s.clone() }) }));
-                changes.extend(self.snap.components.values().filter(|c| c.parent == Some(d.id)).map(|c| Change::Component { before: Some(c.clone()), after: Some(kb_domain::Component { parent: d.parent, ..c.clone() }) }));
-            }
-            changes.extend(dead.into_iter().map(|i| Change::Instance { before: Some(i), after: None }));
+            changes.extend(self.snap.removal(id));
         }
         if changes.is_empty() {
             return Ok(false);

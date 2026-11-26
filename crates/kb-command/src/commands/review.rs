@@ -1,14 +1,15 @@
 //! review：记一次闪卡自评，按 FSRS 排下次复习（roadmap P12，design/recall.md）。
-//! 公式在 kb-domain recall.rs；这里只取上一次的状态、组装 Change。给了 progress 就在同一次操作里写回学习进度（复用 update_progress），一次撤销两样都回去。
+//! 只有闪卡（`flashcard: true`）能评，三档。公式在 kb-domain recall.rs；这里只取上一次的状态、组装 Change。给了 progress 就在同一次操作里写回学习进度（复用 update_progress），一次撤销两样都回去。
 
 use kb_domain::{
+    deck::Mark,
     recall::{self, Grade},
     Change,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::{clock::now, command::*, ids::new_id, notes::node_id};
+use crate::{clock::now, command::*, flashcards::card_id, ids::new_id};
 
 use super::update_progress::UpdateProgress;
 
@@ -35,7 +36,7 @@ impl Command for Review {
             "记一次闪卡复习：用户看了标题、回想、揭开后自己评的分。按记忆曲线排下次复习。分数只能来自用户本人，不要替用户评。",
             &[
                 ("node", id("卡片 id 或标题")),
-                ("grade", one_of("用户自评：again 忘了，hard 想起来但吃力，good 想起来了，easy 很轻松", &["again", "hard", "good", "easy"])),
+                ("grade", one_of("用户自评：again 忘了，hard 模糊（想起来但吃力），good 记得", &["again", "hard", "good"])),
                 ("progress", id("要一起更新的学习进度组件 id，可省略")),
             ],
             &["node", "grade"],
@@ -44,7 +45,10 @@ impl Command for Review {
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
         let a: Args = parse_args(args)?;
-        let node = node_id(cx.snap, &a.node)?;
+        let (node, mark) = card_id(cx.snap, &a.node)?;
+        if mark != Mark::Card {
+            return Err("待收的卡要先收下才能复习".into());
+        }
         let last = cx.store.last_reviews().map_err(|e| e.to_string())?.into_iter().find(|r| r.node == node);
         let r = recall::schedule(&cx.settings.recall.fsrs, last.as_ref(), new_id(), node, a.grade, now());
         let out = json!({ "node": node, "due": r.due, "stability": r.stability });

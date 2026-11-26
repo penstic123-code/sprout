@@ -1,4 +1,4 @@
-//! 闪卡复习（roadmap P12）：记一次复习能读回来，连着的进度一起撤销。
+//! 闪卡复习（roadmap P12）：记一次复习能读回来，连着的进度一起撤销；卡包树从 Markdown 重建不丢，删卡包往上一层走、撤销全回来。
 
 use std::sync::Arc;
 
@@ -19,6 +19,7 @@ fn review_round_trip_and_undo() {
     run("create", json!({ "title": "甲", "body": "甲的正文" })).unwrap();
     run("create", json!({ "title": "乙", "body": "乙的正文" })).unwrap();
     run("place", json!({ "node": "甲", "region": "板", "pos": [0.0, 0.0] })).unwrap();
+    run("flashcard", json!({ "nodes": ["甲", "乙"], "on": true })).unwrap();
     let made = run("update_progress", json!({ "title": "甲", "track": "learning", "region": "板", "state": "introduced", "evidence_kind": "message", "evidence": "讲过" })).unwrap();
     let comp: Id = made["component"].as_str().unwrap().parse().unwrap();
     let progress = |e: &Engine| serde_json::from_str::<Progress>(&e.store().snapshot().components[&comp].data).unwrap();
@@ -40,6 +41,53 @@ fn review_round_trip_and_undo() {
     run("undo", json!({ "op": first["op"] })).unwrap();
     assert!(e.store().last_reviews().unwrap().is_empty());
     assert_eq!(progress(&e).evidence.len(), 1);
+    drop(e);
+    remove(dir);
+}
+
+/// 卡包、子卡包、颜色、卡的归属全在 Markdown 里：删掉数据库重建后 `decks` 一模一样。
+/// 删顶层卡包：卡回收集盒、子卡包成顶层并继承颜色；一次撤销全回来。
+#[test]
+fn decks_survive_rebuild_and_delete_undo() {
+    let dir = temp("decks");
+    let open = |d: &std::path::Path| Engine::new(Arc::new(Vault::open(d).unwrap()), kb_command::Settings::load(None).unwrap());
+    let ctx = Ctx::new(Actor::User);
+    let e = open(&dir);
+    let run = |e: &Engine, name: &str, args: Value| e.exec(name, args, &ctx).unwrap();
+    // 只读结果带着当时的 rev，重建和撤销后会变，比较时去掉。
+    let decks = |e: &Engine| {
+        let mut v = run(e, "decks", json!({}));
+        v.as_object_mut().unwrap().remove("rev");
+        v
+    };
+    let jp = run(&e, "deck_create", json!({ "title": "日语" }))["id"].clone();
+    let n3 = run(&e, "deck_create", json!({ "title": "N3 语法", "parent": jp }))["id"].clone();
+    for (t, deck) in [("は和が", &jp), ("ように", &n3)] {
+        run(&e, "create", json!({ "title": t, "body": "答" }));
+        run(&e, "flashcard", json!({ "nodes": [t], "on": true, "deck": deck }));
+    }
+    run(&e, "create", json!({ "title": "散卡", "body": "答" }));
+    run(&e, "flashcard", json!({ "nodes": ["散卡"], "on": true }));
+    run(&e, "propose_card", json!({ "question": "AI 问", "answer": "AI 答", "source": "散卡", "deck": n3 }));
+    let before = decks(&e);
+    assert_eq!(before["decks"][0]["total"], 2, "顶层含子卡包");
+    assert_eq!(before["decks"][1]["color"], before["decks"][0]["color"], "子卡包跟上层的颜色");
+    assert_eq!(before["inbox"]["total"], 1);
+    assert_eq!(run(&e, "deck_cards", json!({ "deck": n3 }))["suggested"][0]["source"]["title"], "散卡");
+
+    drop(e);
+    std::fs::remove_file(dir.join(".kb").join("kb.sqlite")).unwrap();
+    let e = open(&dir);
+    assert_eq!(decks(&e), before, "从 Markdown 重建后卡包树不变");
+
+    let del = run(&e, "deck_delete", json!({ "deck": "日语" }));
+    let after = decks(&e);
+    assert_eq!(after["decks"].as_array().unwrap().len(), 1);
+    assert_eq!(after["decks"][0]["parent"], Value::Null, "子卡包成顶层");
+    assert_eq!(after["decks"][0]["color"], before["decks"][0]["color"], "继承被删包的颜色");
+    assert_eq!(after["inbox"]["total"], 2, "顶层卡包的卡回收集盒");
+    run(&e, "undo", json!({ "op": del["op"] }));
+    assert_eq!(decks(&e), before, "撤销一次全回来");
     drop(e);
     remove(dir);
 }
