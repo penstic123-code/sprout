@@ -26,7 +26,7 @@ states['i-board'] = 's=board&v=i';
 states['i-board-warm'] = 's=board&v=i&page=warm';
 states['j-board'] = 's=board&v=j';
 states['j-far'] = 's=far&v=j';
-states['j-far-z35'] = 's=far&v=j&z=.35';
+states['j-far-z40'] = 's=far&v=j&z=.4';
 states['j-far-z20'] = 's=far&v=j&z=.2';
 const PORT = 8662;
 const DBG = 9300 + Math.floor(Math.random() * 600);
