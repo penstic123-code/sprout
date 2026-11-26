@@ -11,20 +11,8 @@ pub fn height(theme: &Theme, kind: &str, title: &str, body: &str, w: f64, aspect
     let look = theme.look(Lod::Card, kind, &[], None, None, &[]);
     let (s, skin) = (&look.style, look.skin);
     let mut out = Vec::new();
-    let mut p = Painter {
-        out: &mut out,
-        k: 1.0,
-        dpr: 1.0,
-        pencil: &theme.pencil,
-        seed: 0,
-        opacity: 1.0,
-        anchor: [0.0, 0.0],
-        font: &theme.global.font,
-        font_mono: &theme.global.font_mono,
-        doodles: &theme.doodle,
-        corner_min: theme.lod.corner,
-        dry: true,
-    };
+    let mut p = Painter::new(&mut out, theme, 1.0, 1.0, 0, 1.0, [0.0, 0.0]);
+    p.dry = true;
     let c = Content::parse(title, body, 0);
     let text = slots::natural(&mut p, s, skin, &c, w as f32) as f64;
     match aspect {

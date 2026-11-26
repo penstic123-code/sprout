@@ -20,7 +20,7 @@ use kb_theme::{Lod, NodePatch, Theme};
 use crate::{
     components::{BuildCx, Component, Hit},
     content::Content,
-    draw::{Align, Prim, Rect},
+    draw::{Align, Prim, Rect, centre},
     edge::{self, End},
     node::NodeView,
     painter::Painter,
@@ -107,7 +107,7 @@ fn place(rb: &RelationBoard, cx: &BuildCx, pill: [f32; 2], scale: f32) -> (Vec<P
     let bound = pos.iter().fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, p| [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])]);
     let (bw, bh) = if pos.is_empty() { (0.0, 0.0) } else { ((bound[2] - bound[0]) as f32, (bound[3] - bound[1]) as f32) };
     // 顶上让出标题一行的高度。
-    let top = r[1] + pad + st.title.size * st.title.line_height * k;
+    let top = r[1] + pad + st.title.line(k);
     let (aw, ah) = ((r[2] - r[0] - 2.0 * pad).max(1.0), (r[3] - pad - top).max(1.0));
     let f = (aw / (bw * gx + pw)).min(ah / (bh * gy + ph)).clamp(0.05, 1.0);
     let mid = [(bound[0] + bound[2]) as f32 / 2.0, (bound[1] + bound[3]) as f32 / 2.0];
@@ -125,9 +125,8 @@ fn place(rb: &RelationBoard, cx: &BuildCx, pill: [f32; 2], scale: f32) -> (Vec<P
 
 /// 画组件自己的底、线中间的字用的画笔（透明度、纹路种子取组件的）。
 fn painter<'a>(out: &'a mut Vec<Prim>, cx: &'a BuildCx) -> Painter<'a> {
-    let (r, g) = (cx.rect, &cx.theme.global);
     let opacity = cx.theme.component_style(relation_board::KIND, "").opacity;
-    Painter { out, k: cx.k, dpr: cx.dpr, corner_min: cx.theme.lod.corner * cx.dpr, pencil: &cx.theme.pencil, seed: cx.seed, opacity, anchor: [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0], font: &g.font, font_mono: &g.font_mono, doodles: &cx.theme.doodle, dry: false }
+    Painter::new(out, cx.theme, cx.k, cx.dpr, cx.seed, opacity, centre(cx.rect))
 }
 
 /// 胶囊的皮肤覆盖：复用卡片皮肤 pill。
@@ -150,7 +149,6 @@ impl Component for RelationBoardCard {
         let theme = cx.theme;
         let st = theme.component_style(relation_board::KIND, "");
         let (r, k) = (cx.rect, cx.k);
-        let g = &theme.global;
         {
             let mut pt = painter(out, cx);
             let card = path::rect(r, st.radius * k);
@@ -172,7 +170,7 @@ impl Component for RelationBoardCard {
             // 关系类型写在折线中间那一段的中点、线的上面一点。
             let i = (path.len() - 1) / 2;
             let mid = [(path[i][0] + path[i + 1][0]) / 2.0, (path[i][1] + path[i + 1][1]) / 2.0];
-            painter(out, cx).text(&l.kind, &st.tag, mid[0], mid[1] - st.tag.size * st.tag.line_height * k, 120.0 * k, Align::Center, 1.0);
+            painter(out, cx).text(&l.kind, &st.tag, mid[0], mid[1] - st.tag.line(k), 120.0 * k, Align::Center, 1.0);
         }
         for (i, (n, p)) in rb.nodes.iter().zip(&placed).enumerate() {
             let look = look(n.card.is_none());
@@ -188,12 +186,7 @@ impl Component for RelationBoardCard {
                 content: &content,
                 kind_name: "",
                 sound: Default::default(),
-                wave: &theme.wave,
-                font: &g.font,
-                font_mono: &g.font_mono,
-                pencil: &theme.pencil,
-                doodles: &theme.doodle,
-                corner_min: theme.lod.corner * cx.dpr,
+                theme,
                 seed: cx.seed.wrapping_add(i as u64 + 1),
                 editing: false,
             }

@@ -5,7 +5,7 @@
 
 use kb_scene::draw::{Align, Rect};
 
-use crate::{Event, Flags, Icon, Id, measure::Measure, paint::{fade, font_of}, ui::Ui};
+use crate::{Event, Flags, Icon, Id, measure::Measure, paint::font_of, ui::Ui};
 
 /// 导航的一项。icon 为 None 时圆钮里写名字（"我"）；corner：放在右上角的圆钮里，不进胶囊。
 pub struct NavItem<'a> {
@@ -43,11 +43,11 @@ impl Ui<'_> {
             let it = &items[i];
             let cell = [x, mid - ih / 2.0, x + w, mid + ih / 2.0];
             let (r, drawn, s) = self.pressable(id.child(i), cell, "nav_item", Flags { selected: it.current, disabled: false });
-            let color = fade(s.title.color.0, s.title.opacity * s.opacity);
+            let color = s.title.color.alpha(s.title.opacity * s.opacity);
             let left = drawn[0] + s.padding * d;
             if let Some(ic) = it.icon {
                 // 当前项的图标带一点色（图标有淡彩层的才看得出）；别的项单色墨。
-                let tint = it.current.then(|| fade(tint.title.color.0, tint.title.opacity * tint.opacity));
+                let tint = it.current.then(|| tint.title.color.alpha(tint.title.opacity * tint.opacity));
                 self.draw_icon_tinted(ic, [left, drawn[1], left + icon, drawn[3]], color, tint, "icon");
             }
             self.draw_text([left + icon + gap, drawn[1], drawn[2], drawn[3]], 0.0, it.name, &s.title, s.opacity, Align::Start);
@@ -64,7 +64,7 @@ impl Ui<'_> {
             let cell = [right - cw, mid - chh / 2.0, right, mid + chh / 2.0];
             let (r, drawn, s) = self.pressable(id.child(i), cell, "nav_corner", Flags { selected: it.current && it.icon.is_none(), disabled: false });
             match it.icon {
-                Some(ic) => self.draw_icon(ic, drawn, fade(s.title.color.0, s.title.opacity * s.opacity)),
+                Some(ic) => self.draw_icon(ic, drawn, s.title.color.alpha(s.title.opacity * s.opacity)),
                 None => self.draw_text(drawn, 0.0, it.name, &s.title, s.opacity, Align::Center),
             }
             self.claim(cell);

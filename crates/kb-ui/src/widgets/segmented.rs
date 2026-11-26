@@ -6,7 +6,6 @@ use kb_scene::draw::{Align, Rect};
 
 use crate::{
     Event, Flags, Icon, Id, geom,
-    paint::fade,
     layout::{self, Axis, Item, Stack},
     ui::Ui,
 };
@@ -28,7 +27,7 @@ impl Ui<'_> {
             match icons.get(i).copied().flatten() {
                 Some(icon) => {
                     let side = self.size("icon")[0];
-                    self.draw_icon(icon, [drawn[0] + pad, drawn[1], drawn[0] + pad + side, drawn[3]], fade(s.title.color.0, s.title.opacity * s.opacity));
+                    self.draw_icon(icon, [drawn[0] + pad, drawn[1], drawn[0] + pad + side, drawn[3]], s.title.color.alpha(s.title.opacity * s.opacity));
                     self.draw_text([drawn[0] + pad + side, drawn[1], drawn[2], drawn[3]], pad, label, &s.title, s.opacity, Align::Center);
                 }
                 None => self.draw_text(drawn, pad, label, &s.title, s.opacity, Align::Center),

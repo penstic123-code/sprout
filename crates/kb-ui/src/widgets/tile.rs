@@ -11,7 +11,7 @@ impl Ui<'_> {
     pub fn tile(&mut self, id: Id, rect: Rect, part: &str, name: &str, selected: bool, sample: impl FnOnce(&mut Self, Rect)) {
         let (r, drawn, s) = self.pressable(id, rect, part, Flags { selected, disabled: false });
         let pad = s.padding * self.dpr;
-        let line = s.minor.size * s.minor.line_height * self.dpr;
+        let line = s.minor.line(self.dpr);
         let name_row = [drawn[0], drawn[3] - pad - line, drawn[2], drawn[3] - pad];
         self.draw_text(name_row, pad, name, &s.minor, s.opacity, Align::Center);
         sample(self, [drawn[0] + pad, drawn[1] + pad, drawn[2] - pad, name_row[1]]);

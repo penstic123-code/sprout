@@ -34,17 +34,17 @@ impl Ui<'_> {
         // 一档成对的高度（[elev.*]）：环境影、接触影在下，面和棱、凹槽在上。底色透明（平放的行）就什么都不垫。
         if s.fill.0[3] > 0.0 {
             for sh in [&s.shadow2, &s.shadow] {
-                sheet::under(out, r, radius, sh, d, fade(sh.color.0, s.opacity));
+                sheet::under(out, r, radius, sh, d, sh.color.alpha(s.opacity));
             }
             let shape = [radius, sheet::corner(s.corner, radius, r, corner_min)];
             sheet::face(out, r, shape, s.fill, &s.bevel, &s.well, d, s.opacity);
         }
         // 纸外缘：浮在界面上的纸（用户的消息气泡）和白板卡片同一个字段、同一支笔，只有一圈细边、不加影子。
         if s.edge.width > 0.0 {
-            Pen { pencil: &pencil, color: fade(s.edge.color.0, s.opacity), width: s.edge.width * d, dpr: d, seed: id.0 }.border(out, r, radius, d, false, [0.0, 0.0]);
+            Pen { pencil: &pencil, color: s.edge.color.alpha(s.opacity), width: s.edge.width * d, dpr: d, seed: id.0 }.border(out, r, radius, d, false, [0.0, 0.0]);
         }
         // 边框和白板卡片同一个入口（同一套铅笔笔触）；只画一边时是一条贴着内沿的直线，没有笔触（输入框底线、聊天栏右边）。
-        let color = fade(s.stroke.color.0, s.opacity);
+        let color = s.stroke.color.alpha(s.opacity);
         let width = s.stroke.width * d;
         let half = width / 2.0;
         match s.stroke.sides {
@@ -56,14 +56,14 @@ impl Ui<'_> {
         // 左边的竖线：贴着框的左沿，全高。
         let lead = s.lead.width * d;
         if lead > 0.0 {
-            out.push(Prim::Line { points: vec![[r[0] + lead / 2.0, r[1]], [r[0] + lead / 2.0, r[3]]], color: fade(s.lead.color.0, s.opacity), width: lead });
+            out.push(Prim::Line { points: vec![[r[0] + lead / 2.0, r[1]], [r[0] + lead / 2.0, r[3]]], color: s.lead.color.alpha(s.opacity), width: lead });
         }
         // 键盘焦点圈：离面 ring_gap 的一圈，圆角跟着往外长（[ui.state.focus]，平时宽 0）。平放的行没有面也照样画。
         let ring = s.ring.width * d;
         if ring > 0.0 {
             let g = s.ring_gap * d + ring / 2.0;
             let rect = [r[0] - g, r[1] - g, r[2] + g, r[3] + g];
-            Pen { pencil: &pencil, color: fade(s.ring.color.0, s.opacity), width: ring, dpr: d, seed: id.0 }.border(out, rect, radius + g, d, false, [0.0, 0.0]);
+            Pen { pencil: &pencil, color: s.ring.color.alpha(s.opacity), width: ring, dpr: d, seed: id.0 }.border(out, rect, radius + g, d, false, [0.0, 0.0]);
         }
         r
     }
@@ -80,20 +80,7 @@ impl Ui<'_> {
     pub(crate) fn with_painter(&mut self, seed: u64, opacity: f32, f: impl FnOnce(&mut Painter)) {
         let theme = self.theme;
         let d = self.dpr;
-        let mut p = Painter {
-            out: self.sink(),
-            k: d,
-            dpr: d,
-            pencil: &theme.pencil,
-            seed,
-            opacity,
-            anchor: [0.0, 0.0],
-            font: &theme.global.font,
-            font_mono: &theme.global.font_mono,
-            doodles: &theme.doodle,
-            corner_min: theme.lod.corner * d,
-            dry: false,
-        };
+        let mut p = Painter::new(self.sink(), theme, d, d, seed, opacity, [0.0, 0.0]);
         f(&mut p);
     }
 
@@ -105,12 +92,12 @@ impl Ui<'_> {
     /// 同 draw_text，带行内样式（搜索命中的字）。
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn draw_spans(&mut self, rect: Rect, pad: f32, text: &str, t: &TextStyle, opacity: f32, align: Align, spans: Vec<kb_scene::draw::Span>) {
-        let color = fade(t.color.0, t.opacity * opacity);
+        let color = t.color.alpha(t.opacity * opacity);
         if text.is_empty() || color[3] <= 0.0 {
             return;
         }
         let d = self.dpr;
-        let y = geom::center(rect)[1] - t.size * t.line_height * d / 2.0;
+        let y = geom::center(rect)[1] - t.line(d) / 2.0;
         let font = font_of(t, &self.theme.global.font).to_string();
         self.sink().push(Prim::Text(Text {
             text: text.to_string(),

@@ -26,21 +26,21 @@ pub fn stack(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
     let radius = (c.radius * d).min(w / 2.0).min(h / 2.0);
     let corner = sheet::corner(c.corner, radius, r, theme.lod.corner * d);
     // 从下往上：整叠的环境影 → 底下露出的纸（最下面的先画，各带一层贴着的影）→ 页签（垫在卡面下，只露出顶上一截）→ 接触影 → 卡面。
-    sheet::under(out, r, radius, &elev.shadow2, d, sheet::fade(elev.shadow2.color, o));
+    sheet::under(out, r, radius, &elev.shadow2, d, elev.shadow2.color.alpha(o));
     let back = theme.color(&c.sheet, tint);
     for &[down, inset] in c.sheets.iter().rev() {
         let (down, inset) = (down * d, inset * d);
         let s: Rect = [r[0] + inset, r[1] + inset + down, r[2] - inset, r[3] - inset + down];
         let sr = (radius - inset).max(0.0);
-        sheet::under(out, s, sr, &c.sheet_shadow, d, sheet::fade(c.sheet_shadow.color, o));
-        out.push(Prim::Fill { rect: s, radius: sr, corner, color: sheet::fade(back, o) });
+        sheet::under(out, s, sr, &c.sheet_shadow, d, c.sheet_shadow.color.alpha(o));
+        out.push(Prim::Fill { rect: s, radius: sr, corner, color: back.alpha(o) });
     }
     let [tx, tw, th, tr] = c.tab.map(|v| v * d);
     if tw > 0.0 && th > 0.0 {
         let color = theme.color(&c.tab_color, tint);
-        out.push(Prim::Fill { rect: [r[0] + tx, r[1] - th, r[0] + tx + tw, r[1] + th], radius: tr, corner: 1.0, color: sheet::fade(color, o) });
+        out.push(Prim::Fill { rect: [r[0] + tx, r[1] - th, r[0] + tx + tw, r[1] + th], radius: tr, corner: 1.0, color: color.alpha(o) });
     }
-    sheet::under(out, r, radius, &elev.shadow, d, sheet::fade(elev.shadow.color, o));
+    sheet::under(out, r, radius, &elev.shadow, d, elev.shadow.color.alpha(o));
     // 封面：有照片铺照片（卡面是纸色）；没有照片、框有区域色时卡面换成区域淡底 + 线图；什么都没有就是一张白卡 + 名字。
     let glyph = p.look.glyph.as_deref().filter(|_| p.cover.is_none());
     let face = if p.cover.is_none() && p.tint.is_some() { theme.color(&c.base, p.tint) } else { theme.color(&c.face, p.tint) };
@@ -48,7 +48,7 @@ pub fn stack(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
     let name_at = if let Some(src) = p.cover {
         let photo = [r[0], r[1], r[2], r[1] + h * c.photo];
         out.push(Prim::Clip { rect: r, radius, corner });
-        out.push(Prim::Fill { rect: photo, radius: 0.0, corner: 1.0, color: sheet::fade(c.photo_fill, o) });
+        out.push(Prim::Fill { rect: photo, radius: 0.0, corner: 1.0, color: c.photo_fill.alpha(o) });
         out.push(Prim::Image { rect: photo, src: src.clone(), alpha: o });
         out.push(Prim::Unclip);
         c.name_at[0]
@@ -58,9 +58,9 @@ pub fn stack(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
         let size = (size * d).min(w * most);
         let pos = [(r[0] + r[2] - size) / 2.0, r[1] + h * at - size / 2.0];
         // 矮的叠上线图会压到名字：线图的底边过了名字的顶就不画（认路先靠名字）。
-        let name_top = r[1] + h * c.name_at[1] - c.name.size * c.name.line_height * d / 2.0;
+        let name_top = r[1] + h * c.name_at[1] - c.name.line(d) / 2.0;
         if pos[1] + size <= name_top {
-            let ink = sheet::fade(theme.color(&c.glyph_color, p.tint), o);
+            let ink = theme.color(&c.glyph_color, p.tint).alpha(o);
             doodle::paint(out, g, pos, size, &doodle::Ink { ink, paper: [0.0; 4], tint: None, width: width * d });
         }
         c.name_at[1]
@@ -93,7 +93,7 @@ fn name(out: &mut Vec<Prim>, p: &Pivot, cy: f32) {
     let gap = count.as_ref().map_or(0.0, |_| p.look.tab.gap / p.look.label.size * n.size * s);
     let cw = count.as_deref().map_or(0.0, |t| measure::width(t, k.size, k.tracking) * s);
     let x = (p.rect[0] + p.rect[2] - nw - gap - cw) / 2.0;
-    let top = cy - n.size * n.line_height * s / 2.0;
+    let top = cy - n.line(s) / 2.0;
     frame::text(out, vec![label.to_string()], n, p.opacity, [x, top], s);
     if let Some(t) = count {
         // 张数和名字同一条底线（同 frame.rs 的区域名）。

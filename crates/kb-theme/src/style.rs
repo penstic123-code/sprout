@@ -108,6 +108,13 @@ style!(TextStyle / TextPatch {
     tracking: f32,
 });
 
+impl TextStyle {
+    /// 一行字的高（尺寸单位 k 个像素）：字号 × 行高。排版、量高度、留白都用它。
+    pub fn line(&self, k: f32) -> f32 {
+        self.size * self.line_height * k
+    }
+}
+
 style!(
     /// 地名：主题和区域的名字，像地图上的地名（design/visual.md「按层级显示和地图文字」）。
     /// 字号、字距是屏幕像素，不随缩放变；颜色可以写 "@line" 之类，取所在区域的色板。

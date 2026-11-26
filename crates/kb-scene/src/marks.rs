@@ -7,7 +7,7 @@ use kb_theme::{Doodles, EditRule, OutlineStyle, Theme};
 
 use crate::{
     doodle,
-    draw::{Align, Color, Point, Prim, Rect, Text},
+    draw::{Align, Point, Prim, Rect, Text},
     hit::Index,
     measure,
     pencil::ring,
@@ -68,26 +68,23 @@ pub fn handle_at(r: Rect, set: Handles, p: Point, e: &EditRule, dpr: f32) -> Opt
 /// rect、radius 是纸的屏幕矩形和屏上圆角；o 乘在颜色上（卡淡出时跟着淡）。
 #[allow(clippy::too_many_arguments)]
 pub fn outline(out: &mut Vec<Prim>, rect: Rect, radius: f32, corner: f32, s: &OutlineStyle, locked: bool, doodles: &Doodles, dpr: f32, o: f32) {
-    let color = if locked { s.faint.0 } else { s.color.0 };
+    let color = if locked { s.faint } else { s.color };
     let (w, gap) = (s.width * dpr, s.off * dpr);
-    if w <= 0.0 || color[3] * o <= 0.0 {
+    if w <= 0.0 || color.0[3] * o <= 0.0 {
         return;
     }
     let off = gap + w / 2.0;
     let r = [rect[0] - off, rect[1] - off, rect[2] + off, rect[3] + off];
-    ring(out, r, radius + off, corner, fade(color, o), w);
+    ring(out, r, radius + off, corner, color.alpha(o), w);
     let size = s.lock * dpr;
     if locked && size > 0.0
         && let Some(d) = doodles.get("lock")
     {
         let at = [r[2] - size, r[1] - size - gap];
-        doodle::paint(out, d, at, size, &doodle::Ink { ink: fade(color, o), paper: [0.0; 4], tint: None, width: w });
+        doodle::paint(out, d, at, size, &doodle::Ink { ink: color.alpha(o), paper: [0.0; 4], tint: None, width: w });
     }
 }
 
-fn fade(c: Color, o: f32) -> Color {
-    [c[0], c[1], c[2], c[3] * o]
-}
 
 /// 界面这一帧的编辑记号（kb-app 手势给，屏幕物理像素）。选中卡自己的选中框画在卡里（node.rs，跟着卡的层次）；这里画盖在最上面的。
 #[derive(Clone, Copy, Debug, Default)]

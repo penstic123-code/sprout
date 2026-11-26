@@ -46,7 +46,7 @@ impl Component for SheetCard {
         table::paint(&feed, g, &st, &mut p);
         for (at, _) in plus(&feed, g, b, k, &st) {
             let w = measure::width("+", st.tag.size, st.tag.tracking) * k;
-            p.text("+", &st.tag, at[0] + (pitch - w) / 2.0, at[1] + (pitch - st.tag.size * st.tag.line_height * k) / 2.0, pitch, Align::Start, 1.0);
+            p.text("+", &st.tag, at[0] + (pitch - w) / 2.0, at[1] + (pitch - st.tag.line(k)) / 2.0, pitch, Align::Start, 1.0);
         }
     }
 

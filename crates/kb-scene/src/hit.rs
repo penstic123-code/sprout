@@ -9,7 +9,7 @@ use std::collections::HashSet;
 
 use kb_domain::Id;
 
-use crate::draw::{Point, Rect, union};
+use crate::draw::{Point, Rect, contains, union};
 
 #[derive(Default)]
 pub struct Index {
@@ -17,10 +17,6 @@ pub struct Index {
     rects: Vec<(Id, Rect)>,
     /// 展开的区域的名字（区域 id、名字那一行的屏幕矩形）：有名字的 id 在 rects 里的那一项是区域的身子。
     names: Vec<(Id, Rect)>,
-}
-
-pub(crate) fn inside(p: Point, r: &Rect) -> bool {
-    p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3]
 }
 
 fn norm(r: Rect) -> Rect {
@@ -47,17 +43,17 @@ impl Index {
 
     /// 点在哪张卡（收起的区域、文件夹也算卡）上；展开的区域的身子不算（那是空白处）。
     pub fn top(&self, p: Point) -> Option<Id> {
-        self.rects.iter().rev().find(|(id, r)| inside(p, r) && !self.is_region(*id)).map(|&(id, _)| id)
+        self.rects.iter().rev().find(|(id, r)| contains(*r, p) && !self.is_region(*id)).map(|&(id, _)| id)
     }
 
     /// 点在哪块展开的区域的名字上。
     pub fn name_at(&self, p: Point) -> Option<Id> {
-        self.names.iter().rev().find(|(_, r)| inside(p, r)).map(|&(id, _)| id)
+        self.names.iter().rev().find(|(_, r)| contains(*r, p)).map(|&(id, _)| id)
     }
 
     /// 点落在哪块展开的区域的身子里（区域套区域取最里面那块：里面的后画）。白板工具条上方那行"区域名 · n 张"用。
     pub fn region_at(&self, p: Point) -> Option<Id> {
-        self.rects.iter().rev().find(|(id, r)| inside(p, r) && self.is_region(*id)).map(|&(id, _)| id)
+        self.rects.iter().rev().find(|(id, r)| contains(*r, p) && self.is_region(*id)).map(|&(id, _)| id)
     }
 
     /// 和屏幕框 r 有重叠的所有节点（展开的区域按身子算）。

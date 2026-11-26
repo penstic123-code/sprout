@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use kb_theme::{Doodles, FillMode, Pencil, Rgba, TextStyle};
+use kb_theme::{Doodles, FillMode, Pencil, Rgba, TextStyle, Theme};
 
 use crate::{
     doodle,
@@ -40,10 +40,27 @@ pub fn text_color(ts: &TextStyle) -> Rgba {
     Rgba([r, g, b, a * ts.opacity])
 }
 
-impl Painter<'_> {
+impl<'a> Painter<'a> {
+    /// 唯一的构造处（check-rules 守着）：字体、笔、小图标、圆弧阈值都从主题取，调用方只给"画在哪、多大、什么种子、多透"。
+    pub fn new(out: &'a mut Vec<Prim>, theme: &'a Theme, k: f32, dpr: f32, seed: u64, opacity: f32, anchor: Point) -> Self {
+        Painter {
+            out,
+            k,
+            dpr,
+            pencil: &theme.pencil,
+            seed,
+            opacity,
+            anchor,
+            font: &theme.global.font,
+            font_mono: &theme.global.font_mono,
+            doodles: &theme.doodle,
+            corner_min: theme.lod.corner * dpr,
+            dry: false,
+        }
+    }
+
     pub(crate) fn fade(&self, c: Rgba) -> Color {
-        let [r, g, b, a] = c.0;
-        [r, g, b, a * self.opacity]
+        c.alpha(self.opacity)
     }
 
     /// 填充。
@@ -122,7 +139,7 @@ impl Painter<'_> {
         }
         let width = max_w / self.k;
         let lines = measure::wrap(s, ts.size, ts.tracking, width, n as usize);
-        let lh = ts.size * ts.line_height * self.k;
+        let lh = ts.line(self.k);
         let color = self.fade(text_color(ts));
         if !self.dry && color[3] > 0.0 {
             let font = if ts.font.0.is_empty() { self.font } else { ts.font.0 };

@@ -2,7 +2,7 @@
 //! 区别全在样式数值里（尺寸、圆角、band 从 0 长出来……），所以级别之间的过渡就是原地的数值变化（design/visual.md）。
 //! 主体永远是标准圆角矩形（圆角超过短边一半就是胶囊或圆），装饰在上面加东西。和实验室 lab/archive/old-canvas/node.js 一一对应。
 
-use kb_theme::{Align as SkinAlign, Doodles, NodeStyle, Part, Pencil, Skin, TextStyle, WaveRule};
+use kb_theme::{Align as SkinAlign, NodeStyle, Part, Skin, TextStyle, Theme};
 
 use crate::{
     content::Content,
@@ -26,14 +26,8 @@ pub struct NodeView<'a> {
     pub kind_name: &'a str,
     /// 录音卡的波形和播放进度（别的卡是空的）。
     pub sound: skins::Sound<'a>,
-    pub font: &'a str,
-    pub font_mono: &'a str,
-    pub pencil: &'a Pencil,
-    pub doodles: &'a Doodles,
-    /// 屏上圆角小于它（物理像素）按圆弧画（Painter::corner_min）。
-    pub corner_min: f32,
-    /// 主题 [wave]（录音卡的波形）。
-    pub wave: &'a WaveRule,
+    /// 字体、笔、小图标、圆弧阈值、波形规则都从它取。
+    pub theme: &'a Theme,
     pub seed: u64,
     /// 正在编辑：文字交给输入框画，这里不画。
     pub editing: bool,
@@ -105,7 +99,7 @@ impl NodeView<'_> {
         let (b, decors) = self.geometry(s, k);
         let inset = slots::inset(b.r);
         let paper = [b.rect[0] + inset, b.rect[1] + inset, b.rect[2] - inset, b.rect[3] - inset];
-        let info = Info { content: self.content, doodles: self.doodles, kind: self.kind_name, sound: self.sound, wave: self.wave };
+        let info = Info { content: self.content, doodles: &self.theme.doodle, kind: self.kind_name, sound: self.sound, wave: &self.theme.wave };
         let claimed: Vec<Part> = decors.iter().flat_map(|d| d.claims(&b, s, &info).iter().copied()).collect();
         slots::more_rect(s, self.skin, self.content, paper, &claimed, k)
     }
@@ -121,21 +115,8 @@ impl NodeView<'_> {
         let s = &narrow;
         let (b, decors) = self.geometry(s, k);
         let [x0, y0, x1, y1] = b.rect;
-        let mut p = Painter {
-            out,
-            k,
-            dpr: self.dpr,
-            pencil: self.pencil,
-            seed: self.seed,
-            opacity: s.opacity,
-            anchor: self.center,
-            font: self.font,
-            font_mono: self.font_mono,
-            doodles: self.doodles,
-            corner_min: self.corner_min,
-            dry: false,
-        };
-        let info = Info { content: self.content, doodles: self.doodles, kind: self.kind_name, sound: self.sound, wave: self.wave };
+        let mut p = Painter::new(out, self.theme, k, self.dpr, self.seed, s.opacity, self.center);
+        let info = Info { content: self.content, doodles: &self.theme.doodle, kind: self.kind_name, sound: self.sound, wave: &self.theme.wave };
         // 背卡、闪卡露出的那张卡边、标题页签垫在纸下面；纸（影、面、棱、纸边）和远看的纸、纸叠同一处画（sheet.rs）；栏目条、行号槽压在纸上。
         decors.iter().for_each(|d| d.under(&mut p, &b, s));
         let [down, inset] = s.peek.map(|v| v * k);
@@ -153,8 +134,8 @@ impl NodeView<'_> {
         }
         decors.iter().for_each(|d| d.over(&mut p, &b, s, &info));
         // 选中框：离纸边一圈墨线，圆角和角形跟着这张纸（marks.rs，ui-redesign.md「白板编辑规矩」选中框）；平时透明，不画。
-        let corner = sheet::corner(s.corner, b.r, b.rect, self.corner_min);
-        crate::marks::outline(&mut *p.out, b.rect, b.r, corner, &s.outline, self.content.locked, self.doodles, self.dpr, s.opacity);
+        let corner = sheet::corner(s.corner, b.r, b.rect, self.theme.lod.corner * self.dpr);
+        crate::marks::outline(&mut *p.out, b.rect, b.r, corner, &s.outline, self.content.locked, &self.theme.doodle, self.dpr, s.opacity);
         if self.editing {
             return;
         }
@@ -165,7 +146,7 @@ impl NodeView<'_> {
             area = d.area(area, &b, s, &info);
         }
         let claimed: Vec<Part> = decors.iter().flat_map(|d| d.claims(&b, s, &info).iter().copied()).collect();
-        let card = slots::Card { rect: b.rect, shape: [b.r, sheet::corner(s.corner, b.r, b.rect, self.corner_min)] };
+        let card = slots::Card { rect: b.rect, shape: [b.r, sheet::corner(s.corner, b.r, b.rect, self.theme.lod.corner * self.dpr)] };
         slots::layout(&mut p, s, self.skin, self.content, paper, area, &claimed, &card);
     }
 }

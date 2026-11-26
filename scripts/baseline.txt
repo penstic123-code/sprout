@@ -41,6 +41,7 @@ R15	crates/kb-app/src/recall_page/today.rs	lx = at + width(m, theme, &label, &ba
 R15	crates/kb-app/src/settings_page/mod.rs	const SIZES: [(&str, f64); 3] = [("小", 0.9), ("中", 1.0), ("大", 1.15)];
 R15	crates/kb-app/src/user_page/mod.rs	let gap = st.padding * d / 4.0;
 R15	crates/kb-app/src/user_page/place.rs	let widths: Vec<f32> = labels.iter().map(|(l, with_icon)| measure.width(l, kb_ui::font_of(t, &theme.global.font), t.size, t.weight, t.tracking) * dpr + pad * 2.5 + if *with_icon { icon + pad / 2.0 } else { 0.0 }).collect();
+R19	crates/kb-scene/src/components/view/mod.rs	93:     Painter { out, k: cx.k, dpr: cx.dpr, corner_min: cx.theme.lod.corner * cx.dpr, pencil: &cx.theme.pencil, seed: cx.seed, opacity: st.opacity, anchor, font: &g.font, font_mono: &g.font_mono, doodles: &cx.theme.doodle, dry: false }
 R2	assets/retrieval/defaults.toml	CRLF 入库
 R2	crates/kb-app/src/egui_layer.rs	CRLF 入库
 R2	crates/kb-cli/tests/organize.rs	CRLF 入库
@@ -51,6 +52,8 @@ R2	lab/archive/old-canvas/paper.js	CRLF 入库
 R2	lab/archive/old-canvas/pencil.js	CRLF 入库
 R2	lab/archive/old-canvas/slots.js	CRLF 入库
 R2	lab/archive/old-canvas/text.js	CRLF 入库
+R20	crates/kb-scene/src/components/view/matrix.rs	123: fn line_h(ts: &kb_theme::TextStyle, k: f32) -> f32 {
+R20	crates/kb-scene/src/components/view/parts.rs	114: pub fn line_h(ts: &TextStyle, k: f32) -> f32 {
 R9	crates/kb-command/src/commands/draw.rs	(0..p.len()).map(|i| if i == 0 || i + 1 == p.len() { p[i] } else { [0, 1, 2].map(|j| (p[i - 1][j] + p[i][j] + p[i + 1][j]) / 3.0) }).collect()
 R9	crates/kb-command/src/commands/draw.rs	const CARD: [f64; 2] = [220.0, 130.0];
 R9	crates/kb-command/src/commands/draw.rs	const GAP: f64 = 12.0;
@@ -67,7 +70,7 @@ R9	crates/kb-scene/src/components/relation_board.rs	const GAP: f32 = 1.25;
 R9	crates/kb-scene/src/components/relation_board.rs	const GAP_Y: f32 = 2.2;
 R9	crates/kb-scene/src/components/relation_board.rs	let f = (aw / (bw * gx + pw)).min(ah / (bh * gy + ph)).clamp(0.05, 1.0);
 R9	crates/kb-scene/src/components/relation_board.rs	let r = (n as f64).sqrt() * 0.6;
-R9	crates/kb-scene/src/components/relation_board.rs	painter(out, cx).text(&l.kind, &st.tag, mid[0], mid[1] - st.tag.size * st.tag.line_height * k, 120.0 * k, Align::Center, 1.0);
+R9	crates/kb-scene/src/components/relation_board.rs	painter(out, cx).text(&l.kind, &st.tag, mid[0], mid[1] - st.tag.line(k), 120.0 * k, Align::Center, 1.0);
 R9	crates/kb-scene/src/components/relation_board.rs	pt.text(&rb.title, &st.title, r[0] + pad, r[1] + pad * 0.6, r[2] - r[0] - 2.0 * pad, Align::Start, st.title.max_lines);
 R9	crates/kb-scene/src/components/view/calendar.rs	assert_eq!(shifted(&evs[0], [0.0, -500.0], true, &g, &W), (3, 780.0, 795.0));
 R9	crates/kb-scene/src/components/view/calendar.rs	card::pill(p, [bar, r[1] + pad * 0.75, bar + strip, r[3] - pad * 0.75], strip / 2.0, st.lead.color);
@@ -90,7 +93,7 @@ R9	crates/kb-scene/src/components/view/card.rs	pill(p, [x, y0 + m.pad * 0.8, x +
 R9	crates/kb-scene/src/components/view/matrix.rs	let gap = cs.padding * k * 2.0 / 3.0;
 R9	crates/kb-scene/src/components/view/matrix.rs	let tall = cs.padding * k * 4.0 / 3.0 + (cs.title.size * cs.title.line_height + cs.tag.size * cs.tag.line_height) * k + cs.padding * k / 3.0;
 R9	crates/kb-scene/src/draw.rs	let a = ((8.0 * 2f32.powf(-1.0 / n) - 4.0) / 3.0).min(1.0);
-R9	crates/kb-scene/src/frame.rs	Prim::Fill { rect: [left, y, left + w, y + h], radius: h / 3.0, corner: 1.0, color: fade(color.0, p.opacity) }
+R9	crates/kb-scene/src/frame.rs	Prim::Fill { rect: [left, y, left + w, y + h], radius: h / 3.0, corner: 1.0, color: color.alpha(p.opacity) }
 R9	crates/kb-scene/src/highlight.rs	let pts = [[x - 3.0 * k, y + (2.0 + skew) * k], [x + w + 4.0 * k, y - k], [x + w + 2.0 * k, y + h - k], [x - 2.0 * k, y + h + k]];
 R9	crates/kb-scene/src/highlight.rs	let skew = (hash32(p.seed as u32) % 7) as f32 * 0.2;
 R9	crates/kb-scene/src/ink/fit.rs	let c = |j: usize| 0.5 * (2.0 * p1[j] + (p2[j] - p0[j]) * t + (2.0 * p0[j] - 5.0 * p1[j] + 4.0 * p2[j] - p3[j]) * t2 + (3.0 * p1[j] - p0[j] - 3.0 * p2[j] + p3[j]) * t3);

@@ -21,7 +21,7 @@ impl Decoration for Numeral {
         let small = TextStyle { line_height: 1.0, ..s.minor };
         let big = TextStyle { size: b.band / b.k, color: s.accent, line_height: 1.0, ..s.minor };
         let (dw, tw) = (measure::width(&done, big.size, big.tracking) * b.k, measure::width(&tail, small.size, small.tracking) * b.k);
-        let bottom = b.rect[1] + b.pad + s.title.size * s.title.line_height * b.k;
+        let bottom = b.rect[1] + b.pad + s.title.line(b.k);
         let right = b.rect[2] - b.pad;
         p.text(&tail, &small, right - tw, bottom - small.size * b.k, tw + small.size * b.k, Align::Start, 1.0);
         p.text(&done, &big, right - tw - dw, bottom - b.band, dw + big.size * b.k, Align::Start, 1.0);

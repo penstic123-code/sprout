@@ -23,8 +23,7 @@ pub fn ink(theme: &Theme, name: Option<&str>, fallback: Rgba) -> Rgba {
 }
 
 fn color(theme: &Theme, name: Option<&str>, fallback: Rgba, alpha: f32) -> Color {
-    let [r, g, b, a] = ink(theme, name, fallback).0;
-    [r, g, b, a * alpha]
+    ink(theme, name, fallback).alpha(alpha)
 }
 
 /// pts 是笔迹现在该在的位置（跟着卡走之后），当前空间的坐标；k 是笔迹所在空间一个单位在当前空间多大（框里缩小，线宽、箭头、字跟着缩）。fade：整体透明度倍数（橡皮擦擦过还没松手的笔迹变淡）。
@@ -102,9 +101,8 @@ fn deco(out: &mut Vec<Prim>, d: &Deco, s: &Stroke, p0: [f64; 2], p1: [f64; 2], t
     for (i, f) in d.fills.iter().enumerate() {
         let ring: Vec<[f64; 3]> = f.iter().map(|u| at(*u)).collect();
         if let Some(fc) = fill {
-            let [r, g, bl, a] = fc.0;
             let poly: Vec<Point> = ring.iter().map(|p| [p[0] as f32, p[1] as f32]).collect();
-            let color = [r, g, bl, a * fade];
+            let color = fc.alpha(fade);
             out.push(if b.grain > 0.0 {
                 Prim::Area { rings: vec![poly.clone()], paint: Paint::Tile { tile: Tile::Grain(b.grain), color, anchor: poly[0], scale: dpr } }
             } else {

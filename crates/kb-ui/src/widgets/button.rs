@@ -3,7 +3,7 @@
 
 use kb_scene::draw::{Align, Rect};
 
-use crate::{Event, Flags, Icon, Id, paint::fade, ui::Ui};
+use crate::{Event, Flags, Icon, Id, ui::Ui};
 
 impl Ui<'_> {
     pub fn button(&mut self, id: Id, rect: Rect, icon: Option<Icon>, label: &str, flags: Flags) {
@@ -13,7 +13,7 @@ impl Ui<'_> {
     pub fn button_as(&mut self, id: Id, rect: Rect, icon: Option<Icon>, label: &str, part: &str, flags: Flags) {
         let (r, drawn, s) = self.pressable(id, rect, part, flags);
         let pad = s.padding * self.dpr;
-        let color = fade(s.title.color.0, s.title.opacity * s.opacity);
+        let color = s.title.color.alpha(s.title.opacity * s.opacity);
         match icon {
             // 有图标：左边留 padding，图标，空半个 padding，字；右边留 padding。
             Some(icon) => {

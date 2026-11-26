@@ -5,7 +5,7 @@
 
 use kb_scene::draw::{Align, Prim, Rect, Text};
 
-use crate::{Event, Flags, Id, Key, Layer, flow, geom, markdown::Mark, measure::Measure, paint::fade, ui::Ui};
+use crate::{Event, Flags, Id, Key, Layer, flow, geom, markdown::Mark, measure::Measure, ui::Ui};
 
 impl Ui<'_> {
     /// from 是被点的那段链接文字的位置，面板贴在它下面（放不下就放上面）；bounds 是面板不能越出的范围。物理像素。
@@ -23,7 +23,7 @@ impl Ui<'_> {
         let face = |_: Mark| (b.size, b.weight, b.tracking);
         let flowed = flow::flow(&[(Mark::Plain, body.to_string())], (width - 2.0 * pad) / d, &font, &face, m);
         let lines: Vec<_> = flowed.lines.into_iter().filter(|l| !l.is_empty()).take(b.max_lines.round().max(0.0) as usize).collect();
-        let (title_h, line_h) = (base.title.size * base.title.line_height * d, b.size * b.line_height * d);
+        let (title_h, line_h) = (base.title.line(d), b.line(d));
         let gap = if lines.is_empty() { 0.0 } else { base.size[1] * d };
         let height = pad + title_h + gap + lines.len() as f32 * line_h + pad;
         let x = from[0].clamp(bounds[0], (bounds[2] - width).max(bounds[0]));
@@ -54,7 +54,7 @@ impl Ui<'_> {
                     max_width: f32::INFINITY,
                     max_lines: 1,
                     align: Align::Start,
-                    color: fade(b.color.0, b.opacity * base.opacity),
+                    color: b.color.alpha(b.opacity * base.opacity),
                     scale: d,
                     stroke: b.stroke,
                     tracking: b.tracking,

@@ -5,7 +5,7 @@
 
 use kb_scene::draw::{Align, Prim};
 
-use crate::{Icon, measure::Measure, paint::{fade, font_of}, ui::Ui};
+use crate::{Icon, measure::Measure, paint::font_of, ui::Ui};
 
 impl Ui<'_> {
     /// at：这一行的左边和竖直中线（物理像素）；dot：前面画一个色点；m 量字宽。返回画到哪儿（右边的 x）。
@@ -25,7 +25,7 @@ impl Ui<'_> {
             if i > 0 {
                 // 箭头图标框 size[0]，两边各空 padding；线宽、颜色取 page_path 的 stroke。
                 let (w, gap) = (s.size[0] * d, s.padding * d);
-                self.draw_icon_as(Icon::ChevronRight, [x + gap, mid - w / 2.0, x + gap + w, mid + w / 2.0], fade(s.stroke.color.0, s.opacity), "page_path");
+                self.draw_icon_as(Icon::ChevronRight, [x + gap, mid - w / 2.0, x + gap + w, mid + w / 2.0], s.stroke.color.alpha(s.opacity), "page_path");
                 x += w + 2.0 * gap;
             }
             let t = if i == last { &cur.title } else { &s.title };

@@ -3,7 +3,7 @@
 
 use kb_scene::draw::Rect;
 
-use crate::{Event, Flags, Icon, Id, paint::fade, ui::Ui};
+use crate::{Event, Flags, Icon, Id, ui::Ui};
 
 impl Ui<'_> {
     pub fn icon_button(&mut self, id: Id, rect: Rect, icon: Icon, flags: Flags) {
@@ -12,7 +12,7 @@ impl Ui<'_> {
 
     pub fn icon_button_as(&mut self, id: Id, rect: Rect, icon: Icon, part: &str, flags: Flags) {
         let (r, drawn, s) = self.pressable(id, rect, part, flags);
-        self.draw_icon(icon, drawn, fade(s.title.color.0, s.title.opacity * s.opacity));
+        self.draw_icon(icon, drawn, s.title.color.alpha(s.title.opacity * s.opacity));
         if r.clicked {
             self.emit(Event::Clicked(id));
         }
@@ -22,8 +22,8 @@ impl Ui<'_> {
     pub fn tool_button(&mut self, id: Id, rect: Rect, icon: Icon, part: &str, tint: &str, flags: Flags) {
         let (r, drawn, s) = self.pressable(id, rect, part, flags);
         let t = self.look(tint, 0);
-        let fill = flags.selected.then(|| fade(t.title.color.0, t.title.opacity * t.opacity));
-        self.draw_icon_tinted(icon, drawn, fade(s.title.color.0, s.title.opacity * s.opacity), fill, "icon");
+        let fill = flags.selected.then(|| t.title.color.alpha(t.title.opacity * t.opacity));
+        self.draw_icon_tinted(icon, drawn, s.title.color.alpha(s.title.opacity * s.opacity), fill, "icon");
         if r.clicked {
             self.emit(Event::Clicked(id));
         }

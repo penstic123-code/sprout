@@ -4,10 +4,10 @@
 
 use std::f32::consts::FRAC_PI_2;
 
-use kb_theme::{Bundle, EdgeStyle, Edges, Pencil};
+use kb_theme::{Bundle, EdgeStyle, Edges, Pencil, Rgba};
 
 use crate::{
-    draw::{Align, Color, Point, Prim, Rect, Text},
+    draw::{Align, Point, Prim, Rect, Text},
     basis::Note,
     path::Contour,
     pencil::Pen,
@@ -58,7 +58,7 @@ pub fn paint(out: &mut Vec<Prim>, a: &End, b: &End, pts: &[Point], style: &EdgeS
 /// 折算到屏幕上小于 note_min 就不画（看不清的字只是一团灰）。text 是 None：这条线正在写批注，
 /// 只铺一块最宽的衬底，字由输入框（kb-app note_edit.rs）打在上面。衬底四周多出的边是行高里多出的那半。
 /// 返回衬底的矩形（弯线把手要让开它）；没画就是 None。
-pub fn note(out: &mut Vec<Prim>, text: Option<&Note>, mid: Point, style: &Edges, desk: Color, opacity: f32, zoom: f32, dpr: f32) -> Option<Rect> {
+pub fn note(out: &mut Vec<Prim>, text: Option<&Note>, mid: Point, style: &Edges, desk: Rgba, opacity: f32, zoom: f32, dpr: f32) -> Option<Rect> {
     let k = zoom * dpr;
     if text.is_some() && style.note_size * k < style.note_min * dpr {
         return None;
@@ -67,11 +67,9 @@ pub fn note(out: &mut Vec<Prim>, text: Option<&Note>, mid: Point, style: &Edges,
     let (w, h) = (width * k, style.note_size * style.note_line * k);
     let pad = (h - style.note_size * k) / 2.0;
     let origin = [mid[0] - w / 2.0, mid[1] - h / 2.0];
-    let [r, g, b, a] = desk;
     let backing = [origin[0] - pad, origin[1] - pad, origin[0] + w + pad, origin[1] + h + pad];
-    out.push(Prim::Fill { rect: backing, radius: 0.0, corner: 1.0, color: [r, g, b, a * opacity] });
+    out.push(Prim::Fill { rect: backing, radius: 0.0, corner: 1.0, color: desk.alpha(opacity) });
     let Some(n) = text else { return Some(backing) };
-    let [r, g, b, a] = style.note_color.0;
     out.push(Prim::Text(Text {
         text: n.text.clone(),
         font: style.note_font.clone(),
@@ -82,7 +80,7 @@ pub fn note(out: &mut Vec<Prim>, text: Option<&Note>, mid: Point, style: &Edges,
         max_width: style.note_width,
         max_lines: 1,
         align: Align::Start,
-        color: [r, g, b, a * opacity],
+        color: style.note_color.alpha(opacity),
         scale: k,
         stroke: 0.0,
         tracking: n.tracking,

@@ -2,16 +2,7 @@
 
 use kb_scene::draw::{Paint, Point, Prim};
 
-pub use kb_scene::draw::Rect;
-
-pub fn contains(r: Rect, p: Point) -> bool {
-    p[0] >= r[0] && p[0] < r[2] && p[1] >= r[1] && p[1] < r[3]
-}
-
-/// 两个矩形有没有叠在一起（只碰边不算）。
-pub fn overlap(a: Rect, b: Rect) -> bool {
-    a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]
-}
+pub use kb_scene::draw::{Rect, contains, overlaps};
 
 pub fn width(r: Rect) -> f32 {
     r[2] - r[0]

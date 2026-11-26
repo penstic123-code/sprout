@@ -5,7 +5,7 @@
 use kb_domain::markdown::{Block, Kind, Mark, Run};
 use kb_theme::{PageRule, TextStyle};
 
-use super::{Col, body, doc::Photo, fill, frame, line, line_h, photo, styled, text};
+use super::{Col, body, doc::Photo, fill, frame, line, photo, styled, text};
 use crate::{draw::Rect, painter::Painter};
 
 /// 块前面留多少（逻辑像素）：小节标题、引文、照片、墨点前面更大；墨点后面也留它那份；同一串列表项之间不留。
@@ -31,7 +31,7 @@ pub fn paint(p: &mut Painter, c: &Col, b: &Block, y: f32, photo: Option<&Photo>)
         Kind::Heading(_) => body(p, c, &s, &spans, &t.heading, c.x, y, c.w).0,
         Kind::Item { depth, task: None, .. } => {
             let lead = c.x + *depth as f32 * r.indent * d;
-            let lh = line_h(&t.body, d);
+            let lh = t.body.line(d);
             let [bw, bh] = r.bullet.map(|v| v * d);
             fill(p, [lead + r.bullet_x * d, y + (lh - bh) / 2.0, lead + r.bullet_x * d + bw, y + (lh + bh) / 2.0], 0.0, c.paper.rule.color);
             let x = lead + r.indent * d;
@@ -58,7 +58,7 @@ fn todo(p: &mut Painter, c: &Col, s: &str, spans: &[crate::draw::Span], depth: u
     let (r, d) = (c.r, c.d);
     let base = if done { &c.t.done } else { &c.t.body };
     let ts = TextStyle { line_height: r.todo_line, ..*base };
-    let lh = line_h(&ts, d);
+    let lh = ts.line(d);
     let (bx, size) = (c.x + depth as f32 * r.indent * d, r.check_box * d);
     let by = y + (lh - size) / 2.0;
     let ink = c.paper.rule.color;

@@ -4,7 +4,7 @@
 use kb_domain::Id;
 use kb_theme::TextStyle;
 
-use super::{Col, doc::Group, line, line_h, text};
+use super::{Col, doc::Group, line, text};
 use crate::{draw::Rect, measure, painter::Painter};
 
 /// 从 y 起画关系（没有就不占地方），返回高度；画出来的名字（不是只量的那遍）记进 links。
@@ -19,7 +19,7 @@ pub fn paint(p: &mut Painter, c: &Col, groups: &[Group], y0: f32, links: &mut Ve
     y += r.rel_pad * d;
     // 类别词和名字同一个行高，排在同一行框里。
     let key = TextStyle { line_height: t.rel.line_height, ..t.small };
-    let row = line_h(&t.rel, d);
+    let row = t.rel.line(d);
     let width = |s: &str, ts: &TextStyle| measure::width(s, ts.size, ts.tracking) * d;
     let right = c.x + c.w;
     for g in groups {
