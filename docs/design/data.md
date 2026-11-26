@@ -65,7 +65,8 @@ children: [01JE..., 01JF...]   # 包含（多父 DAG，写入时查环）
 | `review` | 闪卡复习记录：一次一行，含复习后的记忆状态（[recall.md](recall.md)） | 否 |
 | `ai_usage` | 模型用量：`ai_usage(at TEXT, session TEXT, task TEXT, model TEXT, input INTEGER, cache_write INTEGER, cache_read INTEGER, output INTEGER)`，一次请求一行，写入线程落盘（kb-store `usage.rs`，`Store::add_usage`），task 取值 chat / hard / routine；at 是写入时的 UTC；不进操作日志，不可重建，版本键 `ai_usage` | 否 |
 | `short_id` | 短编号 `#n` ↔ 长 id：`short_id(n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL)`，全库一张，权威表，不进 `VERSIONS`，写入线程落盘（kb-store `short_id.rs`，`Store::short_ids` / `long_id`），不进操作日志，不可重建，需要备份 | 否 |
-| `excerpt_index` | 摘录位置：`excerpt_index(node PK, book, page, cfi, rects)`，派生表，从笔记的 `excerpt_at` 字段（单行 JSON，类型 `kb_domain::Excerpt`）和 `excerpt_of` 关系解析（kb-store `excerpt_index.rs`，`index::put` / `del` 调用，`Store::excerpts`），随 `derived` 版本键（现为 7）一起重建 | 是 |
+| `excerpt_index` | 摘录位置：`excerpt_index(node PK, book, page, cfi, rects)`，派生表，从笔记的 `excerpt_at` 字段（单行 JSON，类型 `kb_domain::Excerpt`）和 `excerpt_of` 关系解析（kb-store `excerpt_index.rs`，`index::put` / `del` 调用，`Store::excerpts`），随 `derived` 版本键一起重建 | 是 |
+| `updated_index` | 卡的 `updated` 键：`updated_index(node PK, rev)`，卡 → 最后一次改它的操作版本号（撤销也是一条新操作，会让值前进）；派生表，写入线程在 `absorb` 里随改动写，表空时从 op_log 重算（kb-store `updated_index.rs`；快照字段 `Snapshot::updated`），随 `derived` 版本键（现为 8）一起重建；已归档的操作认不出改过哪张卡，这些卡没有值 | 是 |
 | `reading` | 读到哪：`reading(book PK, position TEXT, at TEXT)`，页码或 CFI 文本，权威表，不进 `VERSIONS`，写入线程落盘（kb-store `reading.rs`，`Store::set_reading` / `reading`），不进操作日志、不可撤销，丢了只是回到第一页 | 否 |
 | `op_log` | 操作日志：operation_id、谁、哪个会话、正向改动、逆向改动、状态。只保留最近 `[store] keep_ops` 条（默认 10000）完整记录，更早的归档成检查点（`meta.op_floor`），`op_archive` 只留 id 和版本号；撤销、重做、回放碰到检查点之前报"太久以前的操作，已归档" | 否 |
 | `node_index` / `edge_index` / `fts` | 从 Markdown 解析出的索引。fts 把连续汉字切成单字加相邻双字一起索引，长查询只用双字（英文数字紧挨汉字时先隔开再分词；派生表的版本键见下表后） | 是 |
