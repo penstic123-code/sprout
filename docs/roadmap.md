@@ -500,7 +500,7 @@
 包（worktree 都从 main 8c61886 开）：S10a `vplan`（编译目录 `vw6`）、PX4 `px4`（`vfar`）、PX5 `px5`（`vwrite`）、PX6 `px6`（`vreview`）、B4b `vfloat`（`vgesture`；新建便签钮先放白板右下，PX2 再挪进底部工具条）、VW8 `vw8`（`px3`，只做主页；`plan.toml` 归 S10a）；隐藏联系设计（只改 organize.md）。PX6 已合（32da02e）：闪卡首页 / 卡包页顶行、网格卡页签、开始钮、设置画笔名；欠："＋ 字体文件"导入流程、首页时长 / 连续天数（缺数据）、卡包页 ⋯ 菜单；`books::tests::pdf_page_reaches_the_image_cache` 在 px6 上失败，批末全套测试时核是不是旧的。
 下一波：PX2 底部工具条（B4b 后）、`chatroute`；脚本规则：kb-app 摆放和外壳文件里的字面尺寸 / 颜色也查（先黄，基线冻结现有的），第十批合完再加，免得和在跑的包撞（主人 2026-11-26 要以后好改布局、好加功能）。协调者定：PX6 不加新字体文件（许可和体积没定）。
 
-隐藏联系设计已合（a5a6b04，organize.md「隐藏联系」）。包：SIMP 找近邻逐段查（kb-retrieval `nearest.rs` `hybrid.rs`）（已合）→ HC1 概念表和写概念（kb-store `concept.rs` `schema.rs`、kb-domain 存储接口、kb-ai `organize_concepts.rs` + `organize.rs` 一行、`[organize.hidden]`；和 T6 谁先都行）（已合，be9954b）→ HC2 找卡对和提议（`Retriever::hidden_pairs`、kb-retrieval `concepts.rs`、kb-ai `organize_hidden.rs`，一条测试）∥ HC3 理由显示（`edge_bar.rs` 小底显示理由；线和普通建议一样，主人定不区分）。
+隐藏联系设计已合（a5a6b04，organize.md「隐藏联系」）。包：SIMP 找近邻逐段查（kb-retrieval `nearest.rs` `hybrid.rs`）（已合）→ HC1 概念表和写概念（kb-store `concept.rs` `schema.rs`、kb-domain 存储接口、kb-ai `organize_concepts.rs` + `organize.rs` 一行、`[organize.hidden]`；和 T6 谁先都行）（已合，be9954b）→ HC2 找卡对和提议（已合，连同批审 R2 / R3 / Y1 / Y6）∥ HC3 理由显示（`edge_bar.rs` 小底显示理由；线和普通建议一样，主人定不区分）。
 
 ### 交接（2026-11-26 晚，给接手的协调者窗口）
 
