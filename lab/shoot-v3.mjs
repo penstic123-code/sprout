@@ -16,6 +16,7 @@ const screens = ['board', 'far', 'page', 'search', 'settings', 'plan'];
 const states = {};
 for (const v of ['a', 'b', 'c']) for (const s of screens) states[`${v}-${s}`] = `s=${s}&v=${v}`;
 states['c-board-curve'] = 's=board&v=c&l=curve';
+states['d-board'] = 's=board&v=d';
 const PORT = 8662;
 const DBG = 9300 + Math.floor(Math.random() * 600);
 const browser = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);

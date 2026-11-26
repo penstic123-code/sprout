@@ -423,6 +423,103 @@ body[data-v=c] .tl .ev{background:#fff;border-left:3px solid var(--evc);border-r
 .tl .now{position:absolute;left:40px;right:0;height:2px;background:var(--coral)}
 body[data-v=a] .tl .now{background:var(--ink)}
 .tl .now::before{content:"";position:absolute;left:-4px;top:-4px;width:10px;height:10px;border-radius:50%;background:inherit}
+
+/* ───────── d 纯白轻字（第二轮反馈）─────────
+   只两种字：Jost 细几何（拉丁、数字）+ 思源黑体 SC 细体（中文）；粗细只用 300 / 400 / 500，层次靠字号和灰度。
+   纯白底，区域只是一圈发丝线；卡片学 Pause：白圆角卡 + 后面叠一张 + 里面一张纸 + 灰胶带 + 黑线小涂鸦 + 底部小图标行。
+   图标全部手绘单线（hico，见脚本 wob），1.5px 黑线。 */
+@media (max-width:1599px){body[data-v=d]{--chat-w:280px}}
+@font-face{font-family:'Noto SC';font-weight:300 500;src:url('fonts/NotoSansSC-subset.ttf')}
+body[data-v=d]{
+  --desk:#FFFFFF;--pad:0px;--gap:0px;
+  --f-sans:'Jost','Noto SC','Microsoft YaHei UI',sans-serif;
+  --ink:#1A1A1A;--ink-2:#555552;--ink-3:#9A9A96;--ink-4:#EDEDEA;
+  --line:#CFCFCA;--line-w:1.1;--dot:#8E8E8A;--stroke:#1A1A1A;
+  --sh:0 1px 2px rgba(0,0,0,.04),0 14px 34px -14px rgba(0,0,0,.16);
+  --acc:#F0F0EC;--tile:#F4F4F2;
+  font-weight:300;letter-spacing:.02em;
+}
+body[data-v=d] .hico{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+body[data-v=d] .hico .w{fill:#fff}
+body[data-v=d] .doodle{stroke-width:1.3;stroke:#1A1A1A}
+/* 导航：一列字，行间细线，当前项 500 黑，其余 300 灰 */
+/* 导航：CRM 式顶栏（参考 02–04、07）。#side 在 d 里当整窗顶栏：左 logo，中间胶囊标签（当前项黑底白字），右边一组圆描边按钮 */
+body[data-v=d]{display:grid;grid-template-columns:var(--chat-w) minmax(0,1fr);grid-template-rows:76px minmax(0,1fr)}
+body[data-v=d] #side{grid-column:1/-1;width:auto;flex-direction:row;align-items:center;padding:0 24px 0 28px;gap:10px;border-bottom:1px solid var(--ink-4);position:relative}
+body[data-v=d] #side .logo{font-family:'Jost';font-weight:300;font-size:26px;letter-spacing:.02em;margin:0;display:flex;align-items:center;gap:6px}
+body[data-v=d] #side .logo svg{width:22px;height:22px}
+body[data-v=d] #side .tabs{position:absolute;left:50%;transform:translateX(-50%);display:flex;gap:2px;padding:4px;border:1px solid #E4E4E0;border-radius:999px}
+body[data-v=d] #side .tab{display:flex;align-items:center;gap:8px;padding:8px 18px;border-radius:999px;font-size:13.5px;color:var(--ink-2);letter-spacing:.08em}
+body[data-v=d] #side .tab svg{width:16px;height:16px}
+body[data-v=d] #side .tab.on{background:var(--ink);color:#fff;font-weight:400}
+body[data-v=d] #side .rb{width:40px;height:40px}
+body[data-v=d] #side .rb svg{width:18px;height:18px}
+body[data-v=d] #side .me{width:40px;height:40px;background:#F4F4F2;border:none;font-weight:400;color:var(--ink-2);font-size:13px}
+/* 聊天：更轻 —— 没有底色块，小字，细线 */
+body[data-v=d] #chat{width:auto;padding:26px 26px 20px;border-right:1px solid var(--ink-4)}
+body[data-v=d] #chat .hd .rb{display:none}
+body[data-v=d] #chat .hd .t{font-size:15px;font-weight:500;letter-spacing:.12em}
+body[data-v=d] .rb{border:1px solid var(--ink-4);background:#fff;width:34px;height:34px}
+body[data-v=d] .rb.dark{background:var(--ink);border-color:var(--ink);color:#fff}
+body[data-v=d] #chat .digest{background:none;border-top:1px solid var(--ink-4);border-bottom:1px solid var(--ink-4);border-radius:0;padding:14px 0;margin-top:22px}
+body[data-v=d] #chat .digest .n{font-size:30px;font-weight:300;position:relative}
+body[data-v=d] #chat .digest .n::after{content:"";position:absolute;right:-5px;top:2px;width:6px;height:6px;border-radius:50%;background:#F2C94C}
+body[data-v=d] #chat .digest .l{font-size:12.5px;color:var(--ink-3)}
+body[data-v=d] #chat .digest .l b{font-weight:400;font-size:13.5px;color:var(--ink)}
+body[data-v=d] #chat .day{font-size:11px;letter-spacing:.2em;color:var(--ink-3)}
+body[data-v=d] #chat .msgs{font-size:13.5px;line-height:1.85;gap:16px}
+body[data-v=d] .me-msg{background:#F6F6F4;border-radius:16px 16px 4px 16px;font-weight:400}
+body[data-v=d] .ai-msg{color:var(--ink-2)}
+body[data-v=d] .ref{border:1px solid var(--ink-4);background:#fff;font-size:12.5px;border-radius:12px;font-weight:400}
+body[data-v=d] .ref i{width:6px;height:6px}
+body[data-v=d] .compose{border:1px solid var(--ink-4);background:#fff}
+body[data-v=d] .compose .ph{font-size:13px}
+/* 白板 */
+body[data-v=d] #main{border-radius:0}
+body[data-v=d] .fr{background:none;border:1px solid #E6E6E2;border-radius:26px}
+body[data-v=d] .fr .nm{font-family:var(--f-sans);-webkit-text-stroke:0;font-size:15px;font-weight:500;letter-spacing:.12em;top:20px;left:26px;gap:10px;align-items:center}
+body[data-v=d] .fr .nm small{background:none;color:var(--ink-3);font-family:'Jost';font-weight:300;font-size:14px;padding:0;transform:none;letter-spacing:.04em}
+body[data-v=d] .fr .nm i{width:6px;height:6px;border-radius:50%;background:var(--fc)}
+body[data-v=d] .dt{fill:var(--dot)}
+body[data-v=d] #ink path{stroke-width:1.6}
+body[data-v=d] .topbar{top:22px;left:32px;right:24px;align-items:flex-start}
+body[data-v=d] .ptitle{display:flex;flex-direction:column;gap:4px}
+body[data-v=d] .ptitle h2{font-size:30px;font-weight:300;letter-spacing:.1em;line-height:1.2}
+body[data-v=d] .crumbs{border:none;background:none;padding:0;font-size:13px;letter-spacing:.08em;gap:8px}
+body[data-v=d] .crumbs span{padding:0;color:var(--ink-3)}
+body[data-v=d] .crumbs span.on{background:none;color:var(--ink);font-weight:500}
+body[data-v=d] .crumbs svg{width:16px;height:16px;color:var(--ink-2)}
+body[data-v=d] .zoom{border:none;background:none;font-family:'Jost';font-weight:300;font-size:14px;color:var(--ink-3)}
+body[data-v=d] .tools{border:1px solid var(--ink-4);box-shadow:var(--sh);gap:2px}
+body[data-v=d] .tools .b{color:var(--ink)}
+body[data-v=d] .tools .b.on{background:#F1F1EE;color:var(--ink)}
+/* 卡：白圆角 + 叠一张 + 纸 + 胶带 */
+.dk{position:absolute}
+.dk .stk{position:absolute;inset:0;border-radius:18px;background:#fff;box-shadow:var(--sh);transform:translate(7px,7px) rotate(1.6deg)}
+.dk .stk.s2{transform:translate(13px,12px) rotate(3deg)}
+.dk .cd{position:absolute;inset:0;border-radius:18px;background:#fff;box-shadow:var(--sh);padding:9px 9px 0;display:flex;flex-direction:column}
+.dk .sh{position:relative;flex:1;border:1px solid #EFEFEC;border-radius:8px;background:#FDFDFC;padding:20px 16px 12px;overflow:hidden;min-height:0}
+.dk .tp{position:absolute;top:-1px;left:50%;width:62px;height:16px;margin-left:-31px;background:rgba(190,190,184,.38);transform:rotate(-2deg);clip-path:polygon(0 10%,5% 0,10% 12%,16% 0,100% 6%,95% 50%,100% 100%,5% 92%,0 100%,4% 50%)}
+.dk .tt{font-size:14px;font-weight:500;line-height:1.5;color:var(--ink);letter-spacing:.04em}
+.dk .bd{font-size:12.5px;line-height:1.75;color:var(--ink-2);margin-top:6px}
+.dk .tg2{font-size:11px;color:var(--ink-3);letter-spacing:.14em;margin-top:8px}
+.dk .row{height:28px;flex:none;display:flex;align-items:center;gap:14px;padding:0 6px;color:var(--ink-3);font-family:'Jost';font-size:11.5px}
+.dk .row svg{width:14px;height:14px}
+.dk .row .sp{flex:1}
+.dk .dd{position:absolute;right:10px;bottom:6px}
+.dk .q{font-size:15.5px;line-height:1.75;color:var(--ink);font-weight:300;letter-spacing:.06em}
+.dk .ph2{border-radius:6px;overflow:hidden;filter:grayscale(1) contrast(.95) brightness(1.04);flex:1;min-height:0}
+.dk .ph2 svg{width:100%;height:100%}
+.dk .cap{font-size:11.5px;color:var(--ink-3);display:flex;justify-content:space-between;letter-spacing:.08em;padding:8px 2px 0}
+.dk .num{font-family:'Jost';font-weight:300;font-size:28px;line-height:1;color:var(--ink)}
+.dk .num small{font-size:13px;color:var(--ink-3);margin-left:6px}
+.dk .bar2{height:2px;background:#EDEDEA;margin-top:12px;position:relative}
+.dk .bar2 i{position:absolute;left:0;top:0;bottom:0;width:53%;background:var(--ink)}
+.dk .ct{font-family:'Jost';font-weight:300;font-size:24px;color:var(--ink)}
+.dk ul{list-style:none;font-size:12.5px;line-height:1.95;color:var(--ink-2);margin-top:4px}
+.dk li::before{content:"–";color:var(--ink-3);margin-right:8px}
+.dk .more{font-family:'Jost';font-size:12px;color:var(--ink-3)}
+.dfree{position:absolute;font-size:32px;font-weight:300;letter-spacing:.14em;color:var(--ink);white-space:nowrap}
 </style>
 </head>
 <body>
@@ -464,7 +561,56 @@ const I = {
   eye:'<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
   info:'<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/>',
 };
-const ic = (n, cls = 'ico') => `<svg class="${cls}" viewBox="0 0 24 24">${I[n]}</svg>`;
+/* ───── 手绘图标（d）：点列加一点抖动，再用 Catmull-Rom 连成顺滑的线 ─────
+   为什么不逐个手写 path：同一种"手抖"要落在所有图标上才统一，用一个函数生成比逐个手描稳。种子固定，截图可复现。 */
+function rng(seed) { let x = seed * 9301 + 49297; return () => ((x = (x * 16807) % 2147483647) / 2147483647) - .5; }
+function cr(P) {
+  let d = `M${P[0][0].toFixed(2)} ${P[0][1].toFixed(2)}`;
+  for (let i = 0; i < P.length - 1; i++) {
+    const p0 = P[i - 1] || P[i], p1 = P[i], p2 = P[i + 1], p3 = P[i + 2] || p2;
+    d += ` C${(p1[0] + (p2[0] - p0[0]) / 6).toFixed(2)} ${(p1[1] + (p2[1] - p0[1]) / 6).toFixed(2)} ${(p2[0] - (p3[0] - p1[0]) / 6).toFixed(2)} ${(p2[1] - (p3[1] - p1[1]) / 6).toFixed(2)} ${p2[0].toFixed(2)} ${p2[1].toFixed(2)}`;
+  }
+  return d;
+}
+function wob(pts, seed, amp = .5) {
+  const r = rng(seed), P = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, ay] = pts[i], [bx, by] = pts[i + 1], n = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay) / 5));
+    for (let k = 0; k < n; k++) P.push([ax + (bx - ax) * k / n + r() * amp, ay + (by - ay) * k / n + r() * amp]);
+  }
+  const e = pts[pts.length - 1];
+  P.push([e[0] + r() * amp, e[1] + r() * amp]);
+  return cr(P);
+}
+function wcirc(cx, cy, rad, seed) {
+  const r = rng(seed), a0 = r() * 6, P = [];
+  for (let i = 0; i <= 15; i++) { const a = a0 + i / 15 * Math.PI * 2.12, k = rad * (1 + r() * .1); P.push([cx + Math.cos(a) * k, cy + Math.sin(a) * k]); }
+  return cr(P);
+}
+const H = {
+  chat: [[[4, 6], [20, 5.5], [20.5, 16], [10, 16], [6, 20], [6.5, 16], [4, 16], [4, 6]]],
+  board: [[[4, 4], [11, 4], [11, 11], [4, 11], [4, 4]], [[13, 4], [20, 4], [20, 9], [13, 9], [13, 4]], [[13, 12], [20, 12], [20, 20], [13, 20], [13, 12]], [[4, 14], [11, 14], [11, 20], [4, 20], [4, 14]]],
+  plan: [[[4, 6], [20, 6], [20, 20], [4, 20], [4, 6]], [[4, 10.5], [20, 10.5]], [[8, 3.5], [8, 8]], [[16, 3.5], [16, 8]], [[8, 14.5], [11, 14.5]]],
+  search: [{ c: [10.5, 10.5, 6] }, [[15, 15.2], [20.5, 20.5]]],
+  set: [[[4, 7], [20, 7]], [[4, 17], [20, 17]], { c: [15, 7, 2.3], w: 1 }, { c: [9, 17, 2.3], w: 1 }],
+  ptr: [[[6, 4], [11, 20], [13.5, 13.5], [20, 11], [6, 4]]],
+  pen: [[[15, 4.5], [19.5, 9], [9, 19.5], [4.5, 19.5], [4.5, 15], [15, 4.5]], [[13, 7], [17, 11]]],
+  text: [[[6, 7.5], [6, 5], [18, 5], [18, 7.5]], [[12, 5], [12, 19]], [[9.5, 19], [14.5, 19]]],
+  frame: [[[4, 9], [4, 4], [9, 4]], [[15, 4], [20, 4], [20, 9]], [[20, 15], [20, 20], [15, 20]], [[9, 20], [4, 20], [4, 15]]],
+  img: [[[3.5, 5.5], [20.5, 5.5], [20.5, 18.5], [3.5, 18.5], [3.5, 5.5]], { c: [9, 10, 1.6] }, [[4, 17], [9.5, 12], [13, 15], [16, 12.5], [20, 16.5]]],
+  plus: [[[12, 5], [12, 19]], [[5, 12], [19, 12]]],
+  send: [[[12, 19], [12, 6]], [[6.5, 11.5], [12, 5.5], [17.5, 11.5]]],
+  mic: [[[9, 7], [9, 11], [12, 14.5], [15, 11], [15, 7], [12, 3.5], [9, 7]], [[5.5, 11], [8, 16], [12, 17.5], [16, 16], [18.5, 11]], [[12, 17.5], [12, 21]]],
+  x: [[[6, 6], [18, 18]], [[18, 6], [6, 18]]],
+  more: [{ c: [6, 12, .9] }, { c: [12, 12, .9] }, { c: [18, 12, .9] }],
+  chev: [[[9.5, 6], [15, 12], [9.5, 18]]],
+  home: [[[4, 11.5], [12, 4.5], [20, 11.5]], [[6.5, 10], [6.5, 19.5], [17.5, 19.5], [17.5, 10]], [[10.5, 19.5], [10.5, 14.5], [13.5, 14.5], [13.5, 19.5]]],
+  link: [[[10, 14], [14, 10]], [[8.5, 11.5], [6, 14], [6.5, 17.5], [10, 18], [12.5, 15.5]], [[11.5, 8.5], [14, 6], [17.5, 6.5], [18, 10], [15.5, 12.5]]],
+  cmt: [[[5, 6], [19, 6], [19, 15], [11, 15], [7, 19], [7.5, 15], [5, 15], [5, 6]]],
+  sprout: [[[12, 21], [12, 11]], [[12, 14], [7, 13], [4.5, 9], [9, 9.5], [12, 14]], [[12, 11], [14, 6], [19.5, 4.5], [18.5, 9.5], [12, 11]]],
+};
+const hic = (n) => `<svg class="hico" viewBox="0 0 24 24">${H[n].map((st, i) => st.c ? `<path class="${st.w ? 'w' : ''}" d="${wcirc(...st.c, i + n.length * 7)}" vector-effect="non-scaling-stroke"/>` : `<path d="${wob(st, i * 13 + n.length * 31)}" vector-effect="non-scaling-stroke"/>`).join('')}</svg>`;
+const ic = (n, cls = 'ico') => V === 'd' && H[n] ? hic(n) : `<svg class="${cls}" viewBox="0 0 24 24">${I[n]}</svg>`;
 
 /* ───── 涂鸦：故意不规整的单线，c 方向里带一块点缀色 ───── */
 const D = {
@@ -522,7 +668,14 @@ function photo(kind) {
 }
 
 /* ───── 侧栏 + 聊天：所有屏都在 ───── */
+function sideD() {
+  const tab = (n, t, on) => `<div class="tab ${on ? 'on' : ''}">${ic(n)}<span>${t}</span></div>`;
+  $('side').innerHTML = `<div class="logo">${ic('sprout')}brain.</div>
+    <div class="tabs">${tab('board', '白板', 1)}${tab('plan', '计划')}${tab('chat', '整理')}</div>
+    <div class="sp"></div><div class="rb">${ic('search')}</div><div class="rb">${ic('plus')}</div><div class="rb">${ic('set')}</div><div class="me">我</div>`;
+}
 function side() {
+  if (V === 'd') return sideD();
   const on = S === 'settings' ? 'set' : S === 'plan' ? 'plan' : S === 'search' ? 'search' : 'board';
   const b = (n) => `<div class="b ${n === on ? 'on' : ''}">${ic(n)}</div>`;
   $('side').innerHTML = `<div class="logo hand">b.</div>${b('chat')}${b('board')}${b('plan')}${b('search')}<div class="sp"></div>${b('set')}<div class="me">我</div>`;
@@ -588,7 +741,26 @@ const L = [
   [[1330, 650], [1330, 770], [1050, 770], [1050, 800]],
 ];
 
+// d 的卡：Pause 式。外卡 + 叠在后面的一两张 + 里面一张纸 + 胶带；底部一行小图标
+function itemD(n) {
+  const fc = n.c ? `var(${n.c})` : n.f ? `var(${F.find((f) => f.id === n.f)?.c || '--lav'})` : 'var(--lav)';
+  const tilt = { photo: -1.6, dir: 1.2 }[n.k] || (n.tt === '结构：三段一转折' ? 1.4 : 0);
+  const st = `left:${n.x}px;top:${n.y}px;width:${n.w}px;height:${n.h}px;--fc:${fc};transform:rotate(${tilt}deg)`;
+  const row = (a, b) => `<div class="row">${ic('cmt')}${a ?? ''}${ic('link')}${b ?? ''}<span class="sp"></span>${ic('more')}</div>`;
+  // stack：0 = 不叠；1 = 叠两张（目录卡，"里面还有很多"）；默认叠一张
+  const wrap = (inner, stack) => `<div class="dk" style="${st}">${stack === 1 ? '<div class="stk s2"></div>' : ''}${stack !== 0 ? '<div class="stk"></div>' : ''}<div class="cd">${inner}</div></div>`;
+  // 矮卡（<110）只留纸，不放图标行；有标签的卡把标签放进底行，纸面只留标题和正文
+  const foot = n.h < 110 ? '<div style="height:9px"></div>' : n.tags ? `<div class="row"><span style="font-family:var(--f-sans);letter-spacing:.14em">${n.tags.split(' ').join(' · ')}</span><span class="sp"></span>${ic('link')}${ic('more')}</div>` : row('2', '1');
+  if (n.k === 'note') return wrap(`<div class="sh">${n.tape ? '<i class="tp"></i>' : ''}<div class="tt">${n.tt}</div><div class="bd">${n.bd}</div></div>${foot}`, n.tape ? undefined : 0);
+  if (n.k === 'quote') return wrap(`<div class="sh"><i class="tp"></i><div class="q">政府不是市场的对立面，<br>而是市场的一部分。</div><div class="tg2">兰小欢</div><div class="dd" style="width:50px">${D.book}</div></div>${row()}`);
+  if (n.k === 'photo') return wrap(`<i class="tp" style="top:-6px;z-index:2"></i><div class="ph2">${photo(n.ph)}</div><div class="cap"><span>${n.cap}</span><span style="font-family:Jost">${n.d}</span></div><div style="height:9px"></div>`, 0);
+  if (n.k === 'prog') return wrap(`<div class="sh" style="padding:14px 18px;display:flex;flex-direction:column;justify-content:center"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="num">3,200<small>/ 6,000</small></span><span class="tg2" style="margin:0">初稿 53%</span></div><div class="bar2"><i></i></div></div><div style="height:9px"></div>`, 0);
+  if (n.k === 'dir') return wrap(`<div class="ph2" style="flex:none;height:96px;position:relative">${photo(n.ph)}</div><div style="padding:12px 8px 0;flex:1;display:flex;flex-direction:column"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="tt">${n.name}</span><span class="ct">${n.ct}</span></div><ul>${n.kids.map((k) => `<li>${k}</li>`).join('')}</ul></div>${row(`<span class="more">+${n.more}</span>`)}`, 1);
+  if (n.k === 'mini') return wrap(`<div class="sh" style="padding:14px 12px 10px"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="tt">${n.name}</span><span class="more">${n.ct}</span></div>${miniSvg()}</div><div style="height:9px"></div>`, 0);
+  return '';
+}
 function item(n) {
+  if (V === 'd') return itemD(n);
   const fc = n.c ? `var(${n.c})` : n.f ? `var(${F.find((f) => f.id === n.f)?.c || '--lav'})` : 'var(--lav)';
   const cls = n.f ? ' in-fr' : '';
   const st = `left:${n.x}px;top:${n.y}px;width:${n.w}px;height:${n.h}px;--fc:${fc}`;
@@ -603,10 +775,10 @@ function item(n) {
 }
 // 缩略区域：子卡片按原比例缩成小块，看得出"里面有什么"，看不清字
 function miniSvg() {
-  const fill = V === 'c' ? '#fff' : 'var(--tile)';
+  const fill = V === 'c' || V === 'd' ? '#fff' : 'var(--tile)';
   const r = (x, y, w, h, extra = '') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" fill="${fill}"/>${extra}`;
   const bars = (x, y, w) => `<rect x="${x + 6}" y="${y + 7}" width="${w * .7}" height="4" rx="2" fill="var(--ink)" opacity=".55"/><rect x="${x + 6}" y="${y + 15}" width="${w * .5}" height="3" rx="1.5" fill="var(--ink)" opacity=".2"/>`;
-  return `<svg class="keep" viewBox="0 0 163 200"><rect width="163" height="200" rx="12" fill="var(--mint)" opacity="${V === 'c' ? 0 : .55}"/>
+  return `<svg class="keep" viewBox="0 0 163 200"><rect width="163" height="200" rx="12" fill="var(${V === 'd' ? '--tile' : '--mint'})" opacity="${V === 'c' ? 0 : V === 'd' ? 1 : .55}"/>
     ${r(8, 8, 70, 46, bars(8, 8, 70))}${r(86, 8, 69, 62, '<rect x="90" y="12" width="61" height="44" rx="3" fill="#9FB3A8"/>')}
     ${r(8, 62, 70, 58, bars(8, 62, 70))}${r(86, 78, 69, 42, bars(86, 78, 69))}${r(8, 128, 147, 34, bars(8, 128, 147))}
     ${r(8, 168, 70, 24, '')}${r(86, 168, 69, 24, '')}
@@ -634,26 +806,38 @@ function curve(pts) {
   return `M${a[0]} ${a[1]} C${a[0] + u[0] * k} ${a[1] + u[1] * k} ${z[0] - w[0] * k} ${z[1] - w[1] * k} ${z[0]} ${z[1]}`;
 }
 
+// d：Syncraft 式的一条地平线小景（房子、树、小人），手绘单线，只在近看的空地上
+function landD() {
+  const W = (pts, sd) => `<path d="${wob(pts, sd, 1.2)}"/>`;
+  return `<svg class="wd doodle" style="left:40px;top:636px;width:500px;height:116px;stroke-width:1.5" viewBox="0 0 560 130">
+    ${W([[0, 112], [120, 111], [128, 104], [150, 104], [156, 112], [330, 112], [338, 120], [346, 106], [354, 120], [362, 112], [560, 111]], 3)}
+    ${W([[40, 112], [40, 70], [70, 46], [100, 70], [100, 112]], 5)}${W([[32, 76], [70, 42], [108, 76]], 6)}${W([[62, 112], [62, 90], [76, 90], [76, 112]], 7)}${W([[84, 34], [84, 50]], 8)}
+    ${W([[214, 112], [214, 70]], 9)}<path d="${wcirc(214, 52, 22, 4)}"/><path d="${wcirc(198, 66, 12, 5)}"/><path d="${wcirc(232, 64, 13, 6)}"/>
+    <path d="${wcirc(256, 104, 5, 7)}" style="fill:#F2C94C"/>${W([[256, 99], [258, 94]], 10)}
+    ${W([[284, 112], [284, 104], [290, 96], [296, 104], [296, 112]], 11)}
+    ${W([[440, 112], [440, 64], [500, 64], [500, 112]], 13)}${W([[432, 66], [446, 50], [494, 50], [508, 66]], 14)}${W([[456, 112], [456, 84], [474, 84], [474, 112]], 15)}${W([[482, 76], [494, 76], [494, 88], [482, 88], [482, 76]], 16)}
+    ${W([[150, 30], [158, 26], [166, 30]], 17)}${W([[380, 40], [390, 36], [400, 40]], 18)}</svg>`;
+}
 function board(far) {
   const m = $('main');
   const bw = m.clientWidth, bh = m.clientHeight;
-  const z = far ? Math.min(.62, bw / 1720, (bh - 90) / 1120) : Math.min(1.2, bw / 1200, (bh - 80) / 770);
-  const ox = far ? (bw - 1660 * z) / 2 : 14 * z, oy = far ? 64 + (bh - 90 - 1100 * z) / 2 : 54;
-  const frames = F.filter((f) => far || f.y < 780).map((f) => `<div class="fr" style="left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px;--fc:var(${f.c})"><div class="nm hand">${f.name}<small>${f.n}<em> 张</em></small></div></div>`).join('');
+  const z = far ? Math.min(.62, bw / 1720, (bh - 90) / 1120) : V === 'd' ? Math.min(1.1, bw / 1200, (bh - 150) / 745) : Math.min(1.2, bw / 1200, (bh - 80) / 770);
+  const ox = far ? (bw - 1660 * z) / 2 : 14 * z, oy = far ? 64 + (bh - 90 - 1100 * z) / 2 : V === 'd' ? 70 : 54;
+  const frames = F.filter((f) => far || f.y < 780).map((f) => `<div class="fr" style="left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px;--fc:var(${f.c})"><div class="nm ${V === 'd' ? '' : 'hand'}">${V === 'd' ? '<i></i>' : ''}${f.name}<small>${f.n}<em> 张</em></small></div></div>`).join('');
   const lines = L.filter((p, i) => far ? i !== 3 : p[p.length - 1][1] < 790).map((p, i) => {
     // 曲线模式：第 3、4 条（债务卡、自由文字 → 目录卡）收进同一个点，看汇聚
     if (CURVE && (i === 2 || i === 3)) p = [...p.slice(0, -1), [690, 566]];
     const e = p[p.length - 1];
     return `<path class="ln" d="${CURVE ? curve(p) : orth(p)}"/><circle class="dt" cx="${p[0][0]}" cy="${p[0][1]}" r="3.6"/><circle class="dt" cx="${e[0]}" cy="${e[1]}" r="3.6"/>`;
   }).join('');
-  const free = `<div class="free hand" style="left:74px;top:530px">慢一点，想清楚。</div>`;
+  const free = V === 'd' ? `<div class="dfree" style="left:84px;top:536px">慢一点，想清楚。</div>` : `<div class="free hand" style="left:74px;top:530px">慢一点，想清楚。</div>`;
   const ink = `<svg id="ink" width="1700" height="1150"><path stroke-width="3.4" d="M456 566 C462 512 330 494 236 497 C120 500 46 516 46 560 C46 608 168 618 262 616 C366 614 462 604 458 570 C456 546 430 530 392 524"/></svg>`;
   // 涂鸦按方向挑：a 几乎不放（色块已经够热闹），b 放桌面小物，c 放带点缀色的线描 + 手写批注
-  const deco = V === 'b' ? `<div class="wd" style="left:300px;top:640px;width:84px">${D.cup}</div><div class="wd" style="left:1060px;top:404px;width:28px">${D.star}</div>`
+  const deco = V === 'd' ? landD() : V === 'b' ? `<div class="wd" style="left:300px;top:640px;width:84px">${D.cup}</div><div class="wd" style="left:1060px;top:404px;width:28px">${D.star}</div>`
     : V === 'c' ? `<div class="wd" style="left:946px;top:410px;width:84px;transform:scaleX(-1)">${D.arrowL}</div><div class="anno" style="left:1030px;top:404px">昨晚新整理 3 张</div><div class="wd" style="left:300px;top:640px;width:80px;--acc:var(--coral)">${D.cup}</div>` : '';
   m.innerHTML = `<div id="world" class="${far ? 'far' : ''}" style="transform:translate(${ox}px,${oy}px) scale(${z});--iz:${(1 / z).toFixed(3)}">
       ${frames}<svg id="lines" width="1700" height="1150">${lines}</svg>${N.filter((n) => far || n.y < 780).map(item).join('')}${far ? '' : free + ink + deco}</div>
-    <div class="topbar"><div class="crumbs"><span>首页</span>${far ? '' : `${ic('chev')}<span class="on">读书 · 置身事内</span>`}${far ? '' : ''}</div><div class="sp"></div><div class="zoom">${Math.round(z * 100)}%</div><div class="rb">${ic('search')}</div></div>
+    <div class="topbar">${V === 'd' ? `<div class="ptitle"><div class="crumbs"><span>首页</span>${ic('chev')}<span>读书</span></div><h2>置身事内</h2></div><div class="sp"></div><div class="zoom">${Math.round(z * 100)}%</div></div>` : `<div class="crumbs"><span>首页</span>${far ? '' : `${ic('chev')}<span class="on">读书 · 置身事内</span>`}</div><div class="sp"></div><div class="zoom">${Math.round(z * 100)}%</div><div class="rb">${ic('search')}</div>`}</div>
     <div class="tools"><div class="b on">${ic('ptr')}</div><div class="b">${ic('pen')}</div><div class="b">${ic('text')}</div><div class="b">${ic('frame')}</div><div class="b">${ic('img')}</div></div>`;
   if (far) m.querySelector('.crumbs span').classList.add('on');
 }
