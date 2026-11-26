@@ -61,7 +61,7 @@ fn hover(p: [f32; 2]) -> Input {
 }
 
 /// 照模板（template 非空）或一块（block 的 JSON）在快照里建一张页面：和 update_page 同一个换算函数。
-fn add_page(snap: &mut Snapshot, cfg: &kb_command::PageSettings, n: u128, name: &str, template: &str, block: Option<&str>) {
+pub(crate) fn add_page(snap: &mut Snapshot, cfg: &kb_command::PageSettings, n: u128, name: &str, template: &str, block: Option<&str>) {
     let region = Id(n);
     snap.regions.insert(region, Region { id: region, name: name.into(), bounds: [0.0, 0.0, cfg.width, cfg.width], style: None, page: Some(template.into()) });
     let blocks: Vec<page_template::Block> = match block {

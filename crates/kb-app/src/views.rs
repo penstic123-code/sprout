@@ -53,7 +53,6 @@ impl Views {
     }
 
     /// 给视图 `view` 点亮一个目标（None = 全亮）：长期→中期那栏、中期→四象限都调它（S10a 规划页）。
-    #[allow(dead_code)] // 规划页（S10a）点目标时调
     pub fn set_focus(&mut self, view: kb_domain::Id, goal: Option<kb_domain::Id>) {
         let was = match goal {
             Some(g) => self.focus.insert(view, g),

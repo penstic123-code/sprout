@@ -4,6 +4,9 @@ use std::collections::{BTreeMap, HashMap};
 
 use crate::{link, Bend, Change, Component, Id, Stroke, Instance, Node, Note, Props, Region, Relation, RelationKind, RelationStatus};
 
+/// 系统页的模板名：版面固定、由导航直接进（日程 = plan），不算用户的页面，不进主页的"我的页面"。
+pub const SYSTEM_PAGES: &[&str] = &["plan"];
+
 #[derive(Clone, Debug, Default)]
 pub struct Snapshot {
     /// 全局序号（design/data.md）。
@@ -44,16 +47,20 @@ impl Snapshot {
         self.member_edges().filter(move |e| e.0 == id).map(|e| e.1)
     }
 
-    /// 自建页面（带 `page` 标记的区域），按 id 排（id 按时间递增，所以也是建的先后）。
+    /// 用户的自建页面（带 `page` 标记的区域，系统页不算），按 id 排（id 按时间递增，所以也是建的先后）。
     pub fn pages(&self) -> Vec<&Region> {
-        let mut out: Vec<&Region> = self.regions.values().filter(|r| r.page.is_some()).collect();
+        let mut out: Vec<&Region> = self.templated().filter(|r| !r.page.as_deref().is_some_and(|t| SYSTEM_PAGES.contains(&t))).collect();
         out.sort_by_key(|r| r.id);
         out
     }
 
-    /// 照模板 `template` 建的第一张页面（主页 = "home"）。
+    /// 照模板 `template` 建的第一张页面（主页 = "home"，日程 = "plan"）；系统页也找得到。
     pub fn page_from(&self, template: &str) -> Option<&Region> {
-        self.pages().into_iter().find(|r| r.page.as_deref() == Some(template))
+        self.templated().filter(|r| r.page.as_deref() == Some(template)).min_by_key(|r| r.id)
+    }
+
+    fn templated(&self) -> impl Iterator<Item = &Region> {
+        self.regions.values().filter(|r| r.page.is_some())
     }
 
     /// 直接包含它的卡（`members` 反过来；目标层级往上找所属目标、换父时断开旧父都用它）。

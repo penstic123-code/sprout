@@ -1,9 +1,9 @@
 //! 页面接口：窗口外壳（window.rs）把事件和每一帧交给当前页面；`rows` 是那张页面表：顶部导航的入口只从这张表来，
 //! 每行 = 名字、图标、打开什么（`Row`）。导航由外壳持有（`Nav`），画在每个页面的那一个 Ui 里（layers.rs `run`），
 //! 点击由页面从事件里取出（`Nav::clicked`）放进 `Cx::open`，外壳路由：`Opens::Page` 切页面，其余交给当前页面的 `Page::open`。
-//! 页面只说自己能打开什么，不画导航、不管别的页面。现在的页面有白板（board_page.rs）和个人页"我"（me_page.rs）：日程、阅读、收集盒
-//! 还没有自己的页面，先都打开白板（导航上亮的是点的那一项），各自的页面做出来时把那一行改成 `Opens::Page(它的下标)`；
-//! 闪卡（recall_page/）、主页（user_page/）、收集盒（inbox_page/）盖在白板页面里（`Opens::Cards`、`Opens::Home`、`Opens::Inbox`），因为聊天面板归白板页面、它们要留着它；
+//! 页面只说自己能打开什么，不画导航、不管别的页面。现在的页面有白板（board_page.rs）和个人页"我"（me_page.rs）：阅读
+//! 还没有自己的页面，先打开白板（导航上亮的是点的那一项），各自的页面做出来时把那一行改成 `Opens::Page(它的下标)`；
+//! 闪卡（recall_page/）、主页（user_page/）、日程（plan_page/）、收集盒（inbox_page/）盖在白板页面里（`Opens::Cards`、`Opens::Home`、`Opens::Plan`、`Opens::Inbox`），因为聊天面板归白板页面、它们要留着它；
 //! 聊天面板归外壳之后改成 `Opens::Page`。搜索、设置先打开白板页面里已有的搜索框、设置面板；＋ 开一张沉浸空白纸（收集盒里的草稿，page_view.rs）。
 //! 用户自建页面从主页最下面一行"我的页面"进，不加行（restyle-v3.md 第 5 节主人定）。
 //! 页面拿到的共用部分（快照、主题、发给命令线程的口子、窗口那一份）由外壳持有，每次调用借给页面（`Cx`）。
@@ -81,14 +81,16 @@ pub enum Opens {
     Cards,
     /// 主页（第一张自建页面，user_page/）：同闪卡页盖在白板露出来的那块上。
     Home,
-    /// 收集盒页：同闪卡页盖在白板露出来的那块上，三者（闪卡、设置、收集盒）同时只开一个。
+    /// 收集盒页：同闪卡页盖在白板露出来的那块上，几页（闪卡、设置、收集盒、主页、日程）同时只开一个。
     Inbox,
+    /// 日程页（系统页 `plan`，plan_page/）：同主页盖在白板露出来的那块上。
+    Plan,
 }
 
 impl Opens {
     /// 去一个地方（页面，或盖在白板上的闪卡页、设置页、收集盒页）：导航上亮这一行。搜索、＋只是动作，不换亮的那一行。
     pub fn is_place(self) -> bool {
-        matches!(self, Opens::Page(_) | Opens::Cards | Opens::Settings | Opens::Home | Opens::Inbox)
+        matches!(self, Opens::Page(_) | Opens::Cards | Opens::Settings | Opens::Home | Opens::Inbox | Opens::Plan)
     }
 }
 
@@ -159,7 +161,7 @@ pub fn rows() -> Vec<Row> {
     vec![
         row("主页", Some(Icon::Home), Opens::Home, false),
         row("白板", Some(Icon::Board), Opens::Page(0), false),
-        row("日程", Some(Icon::Plan), Opens::Page(0), false),
+        row("日程", Some(Icon::Plan), Opens::Plan, false),
         row("闪卡", Some(Icon::Cards), Opens::Cards, false),
         row("阅读", Some(Icon::Book), Opens::Page(0), false),
         row(INBOX, Some(Icon::Inbox), Opens::Inbox, false),

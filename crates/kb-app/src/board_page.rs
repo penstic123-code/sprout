@@ -35,6 +35,7 @@ use crate::{
     page::{Cx, Event, Opens, Page},
     page_keys::End,
     page_view::{self, Origin, PageView},
+    plan_page::{self, PlanPage},
     paint_bar::PaintBar,
     player::Player,
     proposal_bar::ProposalBar,
@@ -101,6 +102,8 @@ pub struct BoardPage {
     pub settings: SettingsPage,
     /// 主页和别的自建页面（导航的"主页"，user_page/）：同闪卡页盖住白板露出来的那块。
     pub home: UserPages,
+    /// 日程页（导航的"日程"，plan_page/）：同主页盖住白板露出来的那块。
+    pub plan: PlanPage,
     /// 收集盒页（导航的"收集盒"，inbox_page/）：同闪卡页盖住白板露出来的那块，三者同时只开一个。页没开也数待整理几张（聊天面板的黄点）。
     pub inbox: InboxPage,
 }
@@ -138,6 +141,7 @@ impl BoardPage {
             recall: Recall::default(),
             settings: SettingsPage::default(),
             home: UserPages::default(),
+            plan: PlanPage::default(),
             inbox: InboxPage::default(),
         }
     }
@@ -198,7 +202,7 @@ impl BoardPage {
             // 设置页、收集盒页开着：白板的快捷键都不管（页上只有点按和密钥框）。
             WindowEvent::KeyboardInput { .. } if self.settings.open || self.inbox.open => {}
             // 自建页面开着：白板的快捷键都不管，只留撤销 / 重做（挪块、加块都能撤）。
-            WindowEvent::KeyboardInput { event, .. } if self.home.open && !self.page.zen() => {
+            WindowEvent::KeyboardInput { event, .. } if (self.home.open || self.plan.open) && !self.page.zen() => {
                 if event.state == ElementState::Pressed && !l.egui.ctx().egui_wants_keyboard_input()
                     && let Key::Character(c) = &event.logical_key
                 {
@@ -388,42 +392,21 @@ impl Page for BoardPage {
     /// 搜索叫出整窗搜索浮层；闪卡、设置、收集盒盖住白板露出来的那块（同时只开一个）；＋ 开一张沉浸空白纸。
     /// 切到白板页面（导航上别的行）收起这三页。
     fn open(&mut self, what: Opens) -> bool {
+        // 盖在白板上的几页同时只开一个：去哪一页（或回白板）先把别的都收起，搜索、＋只是动作，不动它们。
         if what.is_place() {
             self.recall.close();
             self.settings.close();
+            self.home.close();
+            self.plan.close();
             self.inbox.close();
         }
         match what {
-            Opens::Page(_) => {
-                self.recall.close();
-                self.settings.close();
-                self.home.close();
-                self.inbox.close();
-            }
-            Opens::Home => {
-                self.recall.close();
-                self.settings.close();
-                self.inbox.close();
-                self.home.show_home();
-            }
-            Opens::Cards => {
-                self.settings.close();
-                self.home.close();
-                self.inbox.close();
-                self.recall.show();
-            }
-            Opens::Settings => {
-                self.recall.close();
-                self.home.close();
-                self.inbox.close();
-                self.settings.show();
-            }
-            Opens::Inbox => {
-                self.recall.close();
-                self.settings.close();
-                self.home.close();
-                self.inbox.show();
-            }
+            Opens::Page(_) => {}
+            Opens::Home => self.home.show_home(),
+            Opens::Plan => self.plan.show(),
+            Opens::Cards => self.recall.show(),
+            Opens::Settings => self.settings.show(),
+            Opens::Inbox => self.inbox.show(),
             Opens::Search => self.search.show(),
             Opens::New => self.new_paper = true,
         }
@@ -536,6 +519,8 @@ impl Page for BoardPage {
         let mut home_busy = false;
         let recall = &mut self.recall;
         let home = &mut self.home;
+        let plan = &mut self.plan;
+        let plan_in = plan_page::In { theme, snap, area, input: &input, dpr, feeds: self.views.feeds(), cfg: &cx.cmd.page };
         let home_in = user_page::In { theme, snap, area, input: &input, dpr, feeds: self.views.feeds(), cfg: &cx.cmd.page, today: &today };
         let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.as_secs() as i64);
         let recall_in = recall_page::In { theme, area, win, input: &input, pointer, dpr, now, unix, rev: snap.rev };
@@ -564,6 +549,9 @@ impl Page for BoardPage {
             if home.open {
                 home_busy = ui.layer(layers::USER_PAGE, |ui| home.frame(ui, &home_in));
             }
+            if plan.open {
+                home_busy |= ui.layer(layers::USER_PAGE, |ui| plan.frame(ui, &plan_in));
+            }
             if inbox.open {
                 inbox_busy = ui.layer(layers::INBOX, |ui| inbox.frame(ui, &inbox_in));
             }
@@ -586,6 +574,18 @@ impl Page for BoardPage {
             cx.out.send(r);
         }
         if let Some(node) = self.home.take_opened() {
+            self.page.open(node, Origin::Note);
+        }
+        if self.plan.open {
+            self.plan.handle(&out.events);
+        }
+        for r in self.plan.take_requests() {
+            cx.out.send(r);
+        }
+        for (view, goal) in self.plan.take_focus() {
+            self.views.set_focus(view, goal);
+        }
+        if let Some(node) = self.plan.take_opened() {
             self.page.open(node, Origin::Note);
         }
         self.inbox.handle(&out.events);

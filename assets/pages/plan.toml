@@ -1,0 +1,24 @@
+# 日程页（导航的"日程"，design/views.md「目标层级」、restyle-v3.md 第 5 节主人 2026-11-26 定的摆法）：
+# 上面两栏 = 长期目标 | 中期目标，下面 = 四象限；中期挂长期、短期和待办挂中期（包含关系），点一栏的卡，下一块只亮挂在它下面的。
+# 版面固定（kb-app plan_page/ 不给拖块、改大小），所以这里只放三块：先后就是点亮的先后（上左 → 上右 → 下，按位置排）。
+# 目标两栏用 `has`（文字里含这段）而不是 `eq`：`eq` 会让整张纸变成"拖进来就写 horizon"的落点，卡拖到栏里空的地方就把它改成目标了。
+# 四象限收"排过优先级、还没做完"的卡（有 importance；没写 urgency 的落在横轴上）。at、size 是格子数（[page] 在 assets/commands/defaults.toml）。
+name = "日程"
+
+[[component]]
+kind = "view"
+at = [0, 0]
+size = [15, 7]
+data = { title = "长期目标", show = "board", query = { filter = [{ key = "horizon", op = "has", value = "long" }] } }
+
+[[component]]
+kind = "view"
+at = [15, 0]
+size = [15, 7]
+data = { title = "中期目标", show = "board", query = { filter = [{ key = "horizon", op = "has", value = "mid" }] } }
+
+[[component]]
+kind = "view"
+at = [0, 7]
+size = [30, 14]
+data = { title = "四象限", show = "matrix", query = { filter = [{ key = "importance", op = "exists" }, { key = "done", op = "ne", value = "true" }] } }

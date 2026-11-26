@@ -26,6 +26,8 @@ mod inbox_page;
 mod inbox_shots;
 mod recall_page;
 mod recall_shots;
+mod plan_page;
+mod plan_shots;
 mod user_page;
 mod user_page_shots;
 mod study_shots;
