@@ -13,6 +13,8 @@ pub struct Found<'a> {
     pub snippet: &'a str,
     pub title_marks: &'a [Range<usize>],
     pub snippet_marks: &'a [Range<usize>],
+    /// 右边的区域小签；空 = 不画（没摆在白板上的卡、会话）。
+    pub tag: &'a str,
 }
 
 fn spans(marks: &[Range<usize>], underline: bool) -> Vec<Span> {
@@ -30,13 +32,18 @@ impl Ui<'_> {
         self.draw_box(id.part("swatch"), lead, &swatch);
         self.draw_icon(icon, lead, fade(swatch.title.color.0, swatch.title.opacity));
         let x = lead[2] + pad;
+        // 小签占行尾一列（宽取 [ui.search_tag] size[0]），标题和摘要让出这一列。
+        let tag = self.look("search_tag", 0);
+        let tag_w = if f.tag.is_empty() { 0.0 } else { tag.size[0] * d };
+        let right = drawn[2] - pad - tag_w;
+        self.draw_text([right, drawn[1], drawn[2] - pad, drawn[3]], 0.0, f.tag, &tag.title, tag.opacity, Align::Start);
         // 两行字（标题、摘要）作为一块，在行里垂直居中；两行高度之外剩下的空，上、中、下各一份（中间半份）。
         let snippet = self.look("search_snippet", 0);
         let (h1, h2) = (s.title.size * s.title.line_height * d, snippet.title.size * snippet.title.line_height * d);
         let gap = ((geom::height(drawn) - h1 - h2) / 3.0).max(0.0);
         let y = drawn[1] + gap;
-        self.draw_spans([x, y, drawn[2], y + h1], 0.0, f.title, &s.title, s.opacity, Align::Start, spans(f.title_marks, false));
-        self.draw_spans([x, y + h1 + gap * 0.5, drawn[2], y + h1 + gap * 0.5 + h2], 0.0, f.snippet, &snippet.title, s.opacity, Align::Start, spans(f.snippet_marks, true));
+        self.draw_spans([x, y, right, y + h1], 0.0, f.title, &s.title, s.opacity, Align::Start, spans(f.title_marks, false));
+        self.draw_spans([x, y + h1 + gap * 0.5, right, y + h1 + gap * 0.5 + h2], 0.0, f.snippet, &snippet.title, s.opacity, Align::Start, spans(f.snippet_marks, true));
         if r.clicked {
             self.emit(Event::Clicked(id));
         }

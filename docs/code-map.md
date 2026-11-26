@@ -54,8 +54,8 @@ Knowledge Engine 程序入口。
 | `src/canvas.rs` | 253 | 白板上的点按和编辑：左键按下 / 松开交给手势、拖线连卡、拖进框、拖线弯把手、四角缩放、建卡、卡片和批注的编辑开始与保存。 |
 | `src/chat/input.rs` | 50 | egui 输入框：聊天栏的消息草稿、API 密钥。框由 kb-ui 按主题 [ui.input] 画好了， |
 | `src/chat/links.rs` | 85 | 标题自动链接在聊天栏的接线：从快照建匹配规则（标题集合没变就不重建；指纹和建自动机都在后台，不占界面线程），给 kb-ui 当 `Links`， |
-| `src/chat/mod.rs` | 335 | 聊天栏的状态和一帧的流程：取流式事件（不阻塞）→ kb-ui 画（view.rs）→ egui 输入框（input.rs）→ 点了什么变成请求。 |
-| `src/chat/model.rs` | 81 | 聊天栏显示什么：存着的消息和流式事件都变成同一种条目（用户的话、AI 的文字、工具调用一行、嵌入的白板、状态一行）。 |
+| `src/chat/mod.rs` | 355 | 聊天栏的状态和一帧的流程：取流式事件（不阻塞）→ kb-ui 画（view.rs）→ egui 输入框（input.rs）→ 点了什么变成请求。 |
+| `src/chat/model.rs` | 93 | 聊天栏显示什么：存着的消息和流式事件都变成同一种条目（用户的话、AI 的文字、工具调用一行、嵌入的白板、状态一行）。 |
 | `src/chat/preview.rs` | 198 | 消息里嵌的白板预览：同一个 kb-scene 换一个视口，把那块区域画进预览卡的大小里。 |
 | `src/chat/view.rs` | 228 | 聊天面板怎么摆（用 kb-ui 画）：浮在导航条下面、贴窗口左边的一块面板（layers.rs `chat_panel`）。顶上一行：会话名就是标题， |
 | `src/chat_shots.rs` | 155 | 聊天栏的离屏截图（`--shots chat`）：真的跑一轮假模型（走 kb-ai 的会话循环、命令层、写库）， |
@@ -70,10 +70,10 @@ Knowledge Engine 程序入口。
 | `src/fake.rs` | 266 | 假数据，只给性能测试用（`kb-app --fake`）：平时画的是知识库里的真实数据。默认 2000 个节点（`--nodes N` 改数量）分在六个区域（六种色板）。 |
 | `src/focus.rs` | 34 | 视口一开始对准哪里：规则，不画东西。 |
 | `src/frame_look_shots.rs` | 79 | 框的样式和背景的离屏截图（`kb-app --frame-look-shots <目录>`，design/canvas-objects.md「框的样式和背景」）： |
-| `src/full_shots.rs` | 208 | 整窗截图（chat_shots.rs 调用，进 `--shots` 那一组，放 full/）：聊天栏、白板、右上角工具条、顶部面包屑画在同一张图里。 |
+| `src/full_shots.rs` | 209 | 整窗截图（chat_shots.rs 调用，进 `--shots` 那一组，放 full/）：聊天栏、白板、右上角工具条、顶部面包屑画在同一张图里。 |
 | `src/ink_bar.rs` | 169 | 白板底部居中的一排工具（kb-ui 画）：新建卡片、自由文字，隔一点，再是手绘工具：选择、画笔、贴纸、橡皮擦、套索。 |
 | `src/ink_bar_shots.rs` | 39 | 手绘工具条弹出块的离屏截图（`kb-app <库> --shots ink <目录>`，design/editor.md「画笔种类和颜色」）： |
-| `src/intents.rs` | 120 | 白板页面各层画完后的意图分发：调色盘、手绘工具条、建议线按钮、提议按钮、面包屑、搜索浮层、右上角工具条（聚焦、树状图）、聊天栏。 |
+| `src/intents.rs` | 121 | 白板页面各层画完后的意图分发：调色盘、手绘工具条、建议线按钮、提议按钮、面包屑、搜索浮层、右上角工具条（聚焦、树状图）、聊天栏。 |
 | `src/interact.rs` | 278 | 画布上的鼠标手势：单击选中、Shift 多选、拖动卡片、空白处框选、双击、拖线的把手弯线、四角缩放。 |
 | `src/layers.rs` | 103 | 叠在页面上的 kb-ui 层：一帧只有一个 kb-ui `Ui`，`run` 是画这一帧的唯一入口（动效开关、建 Ui、画页面、画导航、收尾）； |
 | `src/link_shots.rs` | 34 | 标题自动链接的离屏截图（`kb-app --link-shots <目录>`）：聊天里 AI 和用户的话提到了库里卡片的标题（有的是别名）， |
@@ -82,7 +82,7 @@ Knowledge Engine 程序入口。
 | `src/media_probe.rs` | 131 | 录音的波形和时长（design/canvas-objects.md「性能」）：后台线程探测（background.rs `Keyed`，按快照版本和点数），界面每帧只查表，探完叫窗口重画一帧。 |
 | `src/nav.rs` | 107 | 白板上的镜头和跳转：搜索跳到一张卡、Esc、飞进 / 飞出框（camera.rs 管路径和换坐标系）、聚焦开关、 |
 | `src/note_edit.rs` | 46 | 线上的批注输入框：egui 输入框盖在线的中点上（衬底由白板铺），跟着平移缩放走，照卡片编辑（edit.rs）的做法。 |
-| `src/ops.rs` | 660 | 界面发出的写入：一个命令线程执行（UI 线程不写盘、不等写入，architecture.md 第 3 节）。 |
+| `src/ops.rs` | 673 | 界面发出的写入：一个命令线程执行（UI 线程不写盘、不等写入，architecture.md 第 3 节）。 |
 | `src/organize_timer.rs` | 98 | 每日整理的定时检查（chat-ai.md「每日整理」）。检查由命令线程（ops.rs）做：按截止时刻每隔 `TICK` 看一眼钟， |
 | `src/os_motion.rs` | 21 | 系统"减少动态效果"开关：Windows 的"显示动画"设置（设置 > 辅助功能 > 视觉效果 > 动画效果）。 |
 | `src/page.rs` | 160 | 页面接口：窗口外壳（window.rs）把事件和每一帧交给当前页面；`rows` 是那张页面表：顶部导航的入口只从这张表来， |
@@ -101,8 +101,8 @@ Knowledge Engine 程序入口。
 | `src/proposal_bar.rs` | 57 | 白板上提议虚线框的两个小字按钮（kb-ui 画）：框的右上角、压在边线上，"确认""拒绝"两个字，没有底色块。 |
 | `src/proposal_shots.rs` | 48 | 提议虚线框的离屏截图（`kb-app --proposal-shots <目录>`）：演示库里没有整理提议，这里在内存里挑画面中间看得见的几张卡当两条提议 |
 | `src/restore.rs` | 33 | 数据库重建之后的白板：笔记回来了，位置没有。 |
-| `src/search.rs` | 101 | 搜索浮层的状态（roadmap P6 包 ④、S4）：开没开、打的字、发出去的那次、回来的结果、当前选中第几条。 |
-| `src/search_overlay.rs` | 120 | 搜索浮层（design/ui-redesign.md「搜索规矩」、restyle-v3 S4）：整窗盖一层桌面色蒙层，正中偏上一块面板—— |
+| `src/search.rs` | 117 | 搜索浮层的状态（roadmap P6 包 ④、S4）：开没开、打的字、发出去的那次、回来的结果、当前选中第几条。 |
+| `src/search_overlay.rs` | 160 | 搜索浮层（design/ui-redesign.md「搜索规矩」、restyle-v3 S4）：整窗盖一层桌面色蒙层，正中偏上一块面板—— |
 | `src/settings.rs` | 84 | kb-app 的设置：命令线程（ops.rs 的 Worker，经 `Ai`）读一次、持有一份，改了再读一次； |
 | `src/shot_seed.rs` | 20 | 截图往知识库里造素材的命令：以用户身份走命令层（和用户、AI 用的是同一条路）。只给 `--shots chat` 用； |
 | `src/shots.rs` | 154 | 离屏截图的唯一入口：`kb-app --shots <组> <目录>`，不开窗口，各组各场景画成 PNG（检查外观用，不进正式流程）。 |
@@ -156,6 +156,7 @@ Knowledge Engine 程序入口。
 | `tests/concurrent.rs` | 80 | 并发写（plan.md 第 10 节）：8 个线程同时发带 expected_revision 的命令， |
 | `tests/draw.rs` | 50 | AI 画画（design/ink.md）：假模型用 draw 画框、带手写字的箭头、贴纸；三笔都是普通笔迹，跟着卡（fit）， |
 | `tests/instant_suggest.rs` | 100 | 聊天里新建卡当场建议（design/space.md 枢纽怎么来）：假模型一轮建两张卡， |
+| `tests/keep.rs` | 65 | 聊天选中的几轮留成卡（keep）和搜对话（search_chat）：放进收集盒只建卡、做成白板多一块区域和摆好的实例， |
 | `tests/nest.rs` | 212 | 嵌套空间的数据规则（design/space-build.md 一条不变式）：接受主题后成员换了父级、位置在框里不重叠，撤销一次全回去； |
 | `tests/note_clear.rs` | 35 | connect 的 note 写空字符串 = 清掉线上的说明；撤销后说明回来。 |
 | `tests/organize.rs` | 50 | 每日整理：假模型跑一轮，草稿转正、建议关系写进库、整轮倒着撤销回到原样、摘要写进固定的"整理"会话。 |
@@ -202,9 +203,10 @@ Knowledge Engine 程序入口。
 | `src/commands/erase.rs` | 33 | erase：橡皮擦抹掉的笔迹。一次抬笔抹掉的合成一个操作，一次撤销全回来。 |
 | `src/commands/excerpt.rs` | 97 | 命令 excerpt：摘一段书里的字或一块区域，建成一张草稿卡（design/reading.md 第 3 节）。 |
 | `src/commands/flashcard.rs` | 53 | flashcard：做成闪卡 / 取消（design/recall.md「卡包」）。做成 = `flashcard: true`，可同时放进卡包； |
+| `src/commands/keep.rs` | 100 | 命令 keep：把聊天里选中的几轮问答各留成一张草稿卡（聊天选取模式的"做成白板""放进收集盒"，design/chat-ai.md）。 |
 | `src/commands/list.rs` | 47 | list：按状态列出卡片（每日整理用它找草稿）。只读；每张卡带上它放在哪些白板上，方便决定还要不要 place。 |
 | `src/commands/merge.rs` | 86 | merge：两张卡写的是同一件事时合并（design/organize.md 去重）。留 `keep`，把 `drop` 独有的段落接在 keep 正文后面； |
-| `src/commands/mod.rs` | 112 | 命令注册表：加一个命令 = 新建一个文件 + 在这张表里加一行（design/extending.md）。 |
+| `src/commands/mod.rs` | 116 | 命令注册表：加一个命令 = 新建一个文件 + 在这张表里加一行（design/extending.md）。 |
 | `src/commands/move_.rs` | 74 | 命令 move：移动白板上的一个实例或组件（拖动松手、整理布局、四角缩放、页面上改组件大小都走它）。 |
 | `src/commands/patch.rs` | 76 | 命令 patch：改已有卡片的标题、正文、类型或状态；改标题时顺带改别处指向它的双链。 |
 | `src/commands/place.rs` | 59 | 命令 place：把一张卡放到白板某个区域的某个位置（区域不存在就新建），返回实例 id。 |
@@ -219,7 +221,8 @@ Knowledge Engine 程序入口。
 | `src/commands/reject_relation.rs` | 26 | reject_relation：用户拒绝一条建议关系（suggested → rejected）。留在 frontmatter 里不画，正文没变就不再提议。可撤销。 |
 | `src/commands/review.rs` | 87 | review：记一次闪卡自评，按 FSRS 排下次复习（roadmap P12，design/recall.md）。 |
 | `src/commands/review_queue.rs` | 56 | review_queue：现在该复习哪些卡（只读，roadmap P12，design/recall.md）。一篇笔记可以有几张卡（kb-domain card.rs），每张给笔记、卡键、题型和问题；揭开时用 `card` 取答案。 |
-| `src/commands/search.rs` | 55 | 命令 search：搜索卡片（全文或混合检索），结果带状态，按相关度排。 |
+| `src/commands/search.rs` | 59 | 命令 search：搜索卡片（全文或混合检索），结果带状态，按相关度排。 |
+| `src/commands/search_chat.rs` | 99 | 命令 search_chat：搜对话（会话标题和消息里的文字）。 |
 | `src/commands/set_property.rs` | 55 | 命令 set_property：改一张卡的一个 frontmatter 属性（design/properties.md）。 |
 | `src/commands/settle.rs` | 26 | settle：全库收拾一遍，让包含关系和空间父级对上（design/space-build.md 一条不变式）。 |
 | `src/commands/style.rs` | 51 | 命令 style：给实例或区域写样式覆盖。 |
@@ -239,7 +242,7 @@ Knowledge Engine 程序入口。
 | `src/query.rs` | 167 | 属性查询（design/properties.md）：一组卡 → 筛选 → 排序 → 可选分组。纯函数，只读快照。 |
 | `src/replay_cache.rs` | 67 | 历史回放：按（区域，版本）算出那块白板当时的样子，结果放在内存 LRU 里。 |
 | `src/schema.rs` | 119 | 命令参数的 JSON Schema：写法的小助手和执行前的校验。 |
-| `src/settings.rs` | 104 | 命令层设置：默认值在 `assets/commands/defaults.toml`，`[import]` 在取文字、导入共用的 `assets/import/defaults.toml`， |
+| `src/settings.rs` | 114 | 命令层设置：默认值在 `assets/commands/defaults.toml`，`[import]` 在取文字、导入共用的 `assets/import/defaults.toml`， |
 | `src/summary.rs` | 80 | 活跃白板概要：区域内卡片的 id、标题、状态，以及它们之间的关系，跟着当时的快照走。 |
 | `src/tool_schema.rs` | 35 | 工具定义：从命令注册表自动生成，AI（kb-ai）和 MCP（kb-mcp）共用这一个入口。 |
 | `src/view_rows.rs` | 39 | 视图出行（design/views.md）：视图的查询跑一遍，每张卡出一行。纯函数，只读快照；后台出数和概要都读它。 |
@@ -645,7 +648,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/widgets/mod.rs` | 19 | 控件，每种一个文件；都是 Ui 的方法（立即模式：每帧调用一次，事件进 Ui 的输出）。 |
 | `src/widgets/navbar.rs` | 74 | 顶部导航（design/ui-redesign.md「导航和对话栏」）：一条浮着的胶囊居中，里面一排页面（图标 + 名字，当前项拿起来）； |
 | `src/widgets/panel.rs` | 23 | 贴在窗口左边、可以收起的浮动面板（聊天栏）：收起 / 展开时宽度走 kb-motion，内容按展开时的位置摆， |
-| `src/widgets/search_row.rs` | 44 | 搜索结果的一条：行首内嵌色小块（里面一枚种类图标）+ 标题 + 一行摘要。命中的字只加重（标题），摘要里再加下划线； |
+| `src/widgets/search_row.rs` | 51 | 搜索结果的一条：行首内嵌色小块（里面一枚种类图标）+ 标题 + 一行摘要。命中的字只加重（标题），摘要里再加下划线； |
 | `src/widgets/segmented.rs` | 27 | 分段：一条凹下去的槽（部件 segmented：托盘色 + well）等分成几档，当前档凸起（segmented_item 平放， |
 | `src/widgets/surface.rs` | 27 | 不可点的静态块：一块底（某个部件的样子），或一行字（某个部件的 title 样式）。 |
 | `src/widgets/toggle.rs` | 28 | 拨钮：凹下去的槽（部件 toggle，开时 toggle_selected 换成墨色）里一颗凸起的纸头（toggle_knob）。 |

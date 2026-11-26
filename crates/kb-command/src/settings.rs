@@ -14,6 +14,7 @@ pub struct Settings {
     pub replay: ReplaySettings,
     pub relations: RelationSettings,
     pub topic: TopicSettings,
+    pub keep: KeepSettings,
     pub recall: RecallSettings,
     pub space: SpaceSettings,
     /// 存好的属性查询（design/properties.md），`query { view }` 按名字取；"今天"是其中的 `today`。
@@ -101,4 +102,13 @@ impl Settings {
     pub fn load(vault: Option<&Path>) -> Result<Settings, String> {
         toml::Value::Table(kb_settings::load(DEFAULTS, vault)?).try_into().map_err(|e| format!("命令层设置不对：{e}"))
     }
+}
+
+/// 聊天选中的几轮做成白板（命令 keep）：卡按网格摆，第一张的中心、列数、格距（世界坐标）。
+#[derive(Clone, Debug, Deserialize)]
+pub struct KeepSettings {
+    pub title_chars: usize,
+    pub columns: usize,
+    pub origin: [f64; 2],
+    pub step: [f64; 2],
 }

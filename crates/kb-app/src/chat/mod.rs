@@ -74,6 +74,16 @@ pub enum Keep {
     Inbox,
 }
 
+impl Keep {
+    /// keep 命令的 to 参数。
+    fn word(self) -> &'static str {
+        match self {
+            Keep::Board => "board",
+            Keep::Inbox => "inbox",
+        }
+    }
+}
+
 /// 一帧里点出来的、要窗口去做的事。
 pub enum Intent {
     Send(Request),
@@ -86,6 +96,20 @@ pub enum Intent {
 }
 
 impl ChatPane {
+    /// 切到这个会话（会话列表和搜索浮层共用）：丢掉在跑的一轮、收起列表，请求读它的消息。
+    pub fn open_session(&mut self, s: Id) -> Request {
+        self.drop_turn();
+        self.unqueue();
+        self.history = false;
+        self.status = None;
+        Request::Open(Some(s))
+    }
+
+    /// keep 命令的参数：选中的几轮（每轮开头的条目下标）各一问一答，去向 to。
+    pub fn keep_args(&self, to: Keep, starts: &[usize]) -> serde_json::Value {
+        serde_json::json!({ "to": to.word(), "turns": model::turns(&self.entries, starts) })
+    }
+
     /// 展开聊天面板（导航的"设置"也用）。
     pub fn unfold(&mut self) {
         self.folded = false;
@@ -297,11 +321,7 @@ impl ChatPane {
                 } else if id == view::id("sessions") {
                     // 列表是新的在上；点一个就打开它，面板收起。
                     if let Some(s) = self.sessions.iter().rev().nth(i).map(|s| s.id) {
-                        self.drop_turn();
-                        self.unqueue();
-                        self.history = false;
-                        self.status = None;
-                        todo.push(Intent::Send(Request::Open(Some(s))));
+                        todo.push(Intent::Send(self.open_session(s)));
                     }
                 } else if id == view::id("list").part("now") {
                     // 预览卡角上的"当前"：切到最新版，再点切回。

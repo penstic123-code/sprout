@@ -20,6 +20,13 @@ max_chars = 8000
 brushes = ["pen", "pencil", "marker", "highlighter", "watercolor", "crayon", "dashed"]
 colors  = ["fog", "sage", "clay", "lilac", "oat", "rose"]
 
+# 聊天选中的几轮留成卡（keep）：标题最多几个字；做成白板时卡按网格摆。
+[keep]
+title_chars = 40
+columns = 3
+origin = [400.0, 300.0]
+step = [360.0, 260.0]
+
 [topic]
 gap = 160.0
 

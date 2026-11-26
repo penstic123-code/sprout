@@ -1539,6 +1539,15 @@ stroke  = { color = "$clear", width = 0 }
 title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
 scale   = 1
+[ui.search_tag]
+size    = [96, 0]
+radius  = 0
+padding = 0
+fill    = "$clear"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
 [ui.search_swatch]
 size    = [38, 38]
 radius  = "$r_s"

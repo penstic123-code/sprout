@@ -63,6 +63,11 @@ impl BoardPage {
             self.jump(cx, node);
             self.search.close();
         }
+        if let Some(session) = self.search.picked_chat.take() {
+            self.pane.unfold();
+            cx.out.send(self.pane.open_session(session));
+            self.search.close();
+        }
         for it in self.bar.handle(&out.events) {
             match it {
                 board_bar::Intent::Focus => self.toggle_focus(cx),
@@ -106,7 +111,7 @@ impl BoardPage {
                 Intent::Send(req) => _ = cx.out.send(req),
                 Intent::Focus(region) => self.focus_region(cx, region),
                 Intent::Jump(node) => self.jump(cx, node),
-                Intent::Keep(to, turns) => keep_turns_todo(to, &turns),
+                Intent::Keep(to, starts) => _ = cx.out.send(Request::Keep(self.pane.keep_args(to, &starts))),
             }
         }
         if let (true, Some(l)) = (any, cx.live.as_deref()) {
@@ -114,7 +119,3 @@ impl BoardPage {
         }
     }
 }
-
-/// TODO（B3 留下）：聊天选取模式的"做成白板""放进收集盒"。现在没有对应的命令（聊天里几轮 → 一块新白板 / 收集盒里的一项），
-/// 收集盒也还没有数据层（S2a）；命令加上后在这里发 Request，按钮已经接到这条路上。turns 是每轮开头那句话在聊天条目里的下标。
-fn keep_turns_todo(_to: crate::chat::Keep, _turns: &[usize]) {}

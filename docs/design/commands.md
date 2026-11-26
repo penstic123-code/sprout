@@ -40,7 +40,7 @@ Change（封闭、很少）  Note / Instance / Region / Session / Message / Comp
 - 命令的能力只看 `Command::traits()` 这一处，四个标记：
   - `user_only`：上面七个。AI、MCP 的工具表里没有它们（`tool_specs` 直接滤掉），调用时命令层也拒绝。
   - `raw`：`undo`、`redo`、`settle`。规划完不再按包含规则修（follow）。
-  - `reads_store`：`accept`、`decline`、`review`、`chat_append`、`search`、`review_queue`、`read_canvas`、`read_component`。它们读存储或历史回放，而不是工作快照。
+  - `reads_store`：`accept`、`decline`、`review`、`chat_append`、`search`、`search_chat`、`review_queue`、`read_canvas`、`read_component`。它们读存储或历史回放，而不是工作快照。
   - `compound`：`batch` 自己。
 - `batch` 和 `accept` 只收三样都不是的命令，收进来的命令也要过同一道权限检查。
 - 调用方自己的禁用名单放进 `Ctx::deny`：kb-ai 是 `tools_exclude`（执行时再加上要确认的 `hold`），kb-mcp 是两个聊天命令。名单里不必写只归用户的命令。
@@ -64,3 +64,9 @@ kb-cli 和 kb-mcp 走和界面、AI 同一套命令。一个库同一时刻只�
   - 工具 = 命令注册表里的命令（去掉只归用户的和两个聊天命令）+ 只读的 `board_summary`；结果是排好的文字，id 写成 `#n`。
 - **会跑命令行的 AI 代理**：`kb <库> <命令> 名=值 ...`，例如 `kb D:\笔记 create title=甲 body=第一张`；值能当 JSON 读就当 JSON，整个参数也可以是一个 JSON 对象；`kb <库>` 不写命令列出全部命令和参数。结果是 JSON。
 
+
+## 4.6 留住聊天、搜对话（2026-11-26）
+
+- `keep { turns: [{ask, answer}], to: inbox|board, name? }`：每轮一张草稿卡（标题 = 问的第一行，最多 `[keep] title_chars` 字；正文 = 问 + 空行 + 答）。`inbox` 只建卡，没摆在任何白板上就在收集盒里（[inbox.md](inbox.md) 第 1 节）；`board` 再新建一块白板（名字 `name`，缺省取第一张卡的标题，重名加序号），卡按网格摆（`[keep]` 的 columns、origin、step）。一次操作，一次撤销。文字由界面带来：聊天条目和库里的消息块不是一一对应。
+- `search_chat { query, limit? }`：搜会话标题和消息文字，空白分词、每个词都要出现、不分大小写，每个会话一条（`session`、`title`、`snippet`），新的在前。会话和消息不进全文索引，所以直接扫（个人库毫秒级；慢了再建消息的 fts 表）。
+- `search` 的每条结果多 `kind`，摆在白板上的多 `region`（第一个实例所在白板的名字；收集盒里没摆的没有）。
