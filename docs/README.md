@@ -16,6 +16,7 @@ Knowledge Engine：左边 AI 聊天，右边空间白板知识库。读者：AI 
 | 视觉语言：纸质编辑设计、颜色、字体字号、两类线、纸卡片的材质和构图、封面 | [design/visual-language.md](design/visual-language.md) |
 | 主人 2026-11-25 的新视觉参考图（卡片 + 重黑手绘字 + 轻盈） | [design/refs/owner-2026-11-25/README.md](design/refs/owner-2026-11-25/README.md) |
 | 界面重做交接（网页样张阶段：在哪看、版本史、主人规矩、下一步） | [design/ui-redesign.md](design/ui-redesign.md) |
+| 界面设计的经验教训（给主人看：基本概念、重量感、踩过的坑） | [design/ui-lessons.md](design/ui-lessons.md) |
 | 派包简报的固定规矩（环境、worktree、交回清单） | [package-rules.md](package-rules.md) |
 | 整体视觉换成定稿的施工方案（token 对照、画法改动、截图验收、字体设置、拆包） | [design/restyle-build.md](design/restyle-build.md) |
 | 手绘：画笔、形状辅助、贴纸、AI 画画 | [design/ink.md](design/ink.md) |
