@@ -10,9 +10,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use kb_domain::{BlockVec, Id, VectorStore};
+use kb_domain::{extract::Attachment, BlockVec, Id, VectorStore};
 
-use crate::{flat::Flat, hybrid::Retrieval, registry, settings::Settings, sync};
+use crate::{blocks, flat::Flat, hybrid::Retrieval, registry, settings::Settings, sync};
 
 /// 接上检索（唯一的接线入口，kb-app、kb-cli、kb-mcp 都调它）：读知识库的检索设置（读不了就用默认值并说一声），
 /// 开后台线程（加载或下载模型、读入已有向量、之后跟着快照更新），装进存储，之后命令层的 `search` 自动走混合检索。
@@ -75,7 +75,7 @@ fn run(r: &Retrieval, rx: mpsc::Receiver<()>) -> Result<(), String> {
     // 启动时先对一遍；之后每批通知合并成一次。
     loop {
         let Some(store) = r.store.upgrade() else { return Ok(()) };
-        let todo = sync::plan(&store.snapshot().nodes, &r.files.read().expect("附件文字锁坏了"), r.settings.chunk_chars, &have);
+        let todo = sync::plan(&store.snapshot().nodes, &r.files.read().expect("附件文字锁坏了"), &have);
         let mut sink = |put: Vec<BlockVec>, remove: Vec<(Id, u32)>| -> Result<(), String> {
             let mut idx = r.index.write().expect("索引锁坏了");
             remove.iter().for_each(|&(id, b)| idx.remove(id, b));
@@ -96,17 +96,21 @@ fn run(r: &Retrieval, rx: mpsc::Receiver<()>) -> Result<(), String> {
     }
 }
 
-/// 从存储重读附件文字（`node` 为 None = 全库）：读到的整个替换，那张卡不再有附件就清掉。
+/// 从存储重读附件文字并切块（`node` 为 None = 全库）：读到的整个替换，那张卡不再有附件就清掉。只有这里切附件的块。
 fn refresh_files(r: &Retrieval, node: Option<Id>) -> Result<(), String> {
     let store = r.store.upgrade().ok_or("知识库已关闭")?;
     let found = store.attachments(node).map_err(|e| e.to_string())?;
+    let mut by_node: HashMap<Id, Vec<Attachment>> = HashMap::new();
+    for a in found {
+        by_node.entry(a.node).or_default().push(a);
+    }
     let mut files = r.files.write().expect("附件文字锁坏了");
     match node {
         Some(id) => drop(files.remove(&id)),
         None => files.clear(),
     }
-    for a in found {
-        files.entry(a.node).or_default().extend(a.pages.into_iter().enumerate().map(|(i, t)| (i as u32, t)));
+    for (id, list) in by_node {
+        files.insert(id, blocks::attached(&list, r.settings.chunk_chars));
     }
     Ok(())
 }

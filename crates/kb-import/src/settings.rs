@@ -1,10 +1,10 @@
-//! 导入的设置：默认值在 `assets/reader/defaults.toml` 的 `[import]`（和取文字同一张表），知识库 `settings.toml` 逐项覆盖（kb-settings）。
+//! 导入的设置：默认值在 `assets/import/defaults.toml` 的 `[import]`（和取文字、read 同一张表），知识库 `settings.toml` 逐项覆盖（kb-settings）。
 
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-const DEFAULTS: &str = include_str!("../../../assets/reader/defaults.toml");
+const DEFAULTS: &str = include_str!("../../../assets/import/defaults.toml");
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Settings {

@@ -1,11 +1,13 @@
-//! 命令层设置：默认值在 `assets/commands/defaults.toml`，知识库文件夹里的 `settings.toml` 逐项覆盖（kb-settings）。
+//! 命令层设置：默认值在 `assets/commands/defaults.toml`，`[import]` 在取文字、导入共用的 `assets/import/defaults.toml`，
+//! 知识库文件夹里的 `settings.toml` 逐项覆盖（kb-settings）。
 
 use std::collections::HashMap;
 use std::path::Path;
 
 use serde::Deserialize;
 
-const DEFAULTS: &str = include_str!("../../../assets/commands/defaults.toml");
+/// 两个文件的表不重名，接起来就是一份 TOML。
+const DEFAULTS: &str = concat!(include_str!("../../../assets/commands/defaults.toml"), include_str!("../../../assets/import/defaults.toml"));
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Settings {
@@ -19,7 +21,7 @@ pub struct Settings {
     pub view: ViewSettings,
     pub draw: DrawSettings,
     pub output: crate::OutputSettings,
-    /// `[import]` 表和取文字（kb-reader）共用，这里只认 read 要的那一项。
+    /// `[import]` 表和取文字（kb-reader）、导入（kb-import）共用，这里只认 read 要的那一项。
     pub import: ImportSettings,
 }
 

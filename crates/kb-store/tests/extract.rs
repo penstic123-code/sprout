@@ -8,7 +8,10 @@ use std::{
 };
 
 use common::*;
-use kb_domain::{extract::Page, Import, Store};
+use kb_domain::{
+    extract::{FileStamp, Page},
+    Import, Store,
+};
 use kb_store::Vault;
 
 #[test]
@@ -25,9 +28,9 @@ fn extract_survives_reopen_and_derived_upgrade() {
         let s = seen.clone();
         vault.on_import(move |p| s.lock().unwrap().push(p.to_path_buf()));
         let name = vault.import_file(Import::Bytes { name: "页.png", data: b"png" }).unwrap();
-        assert_eq!(*seen.lock().unwrap(), vec![dir.join("files").join(name)]);
+        assert_eq!(*seen.lock().unwrap(), vec![dir.join("files").join(&name)]);
         assert!(!vault.has_extract(hash).unwrap());
-        vault.put_extract(hash, pages.clone()).unwrap();
+        vault.put_extract(&format!("files/{name}"), FileStamp { size: 3, mtime: 9 }, hash, Some(pages.clone())).unwrap();
     } // drop 等写入线程做完排着的活
     // 派生表版本过期：索引表整组重建，extract 不跟着丢
     let c = rusqlite::Connection::open(dir.join(".kb/kb.sqlite")).unwrap();
@@ -36,4 +39,5 @@ fn extract_survives_reopen_and_derived_upgrade() {
     let vault = Vault::open(&dir).unwrap();
     assert!(vault.has_extract(hash).unwrap());
     assert_eq!(vault.extract(hash).unwrap(), pages);
+    assert_eq!(vault.extract_stamps().unwrap().into_values().collect::<Vec<_>>(), vec![FileStamp { size: 3, mtime: 9 }]);
 }

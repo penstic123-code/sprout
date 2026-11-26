@@ -4,7 +4,10 @@ use std::collections::{HashMap, HashSet};
 
 use kb_domain::{BlockVec, Id, Node};
 
-use crate::{blocks, embedder::Embedder};
+use crate::{
+    blocks::{self, Block},
+    embedder::Embedder,
+};
 
 /// 还没算的块：(节点, 块键, 文本, 哈希)；和表里有但已经不存在的块。
 pub struct Todo {
@@ -12,17 +15,18 @@ pub struct Todo {
     pub remove: Vec<(Id, u32)>,
 }
 
-/// 每张卡引用的附件文字：(页, 这页的文字)。
-pub type Pages = HashMap<Id, Vec<(u32, String)>>;
+/// 每张卡引用的附件切好的块（blocks::attached）：只在那张卡的附件文字变了时重切。
+pub type Files = HashMap<Id, Vec<Block>>;
 
-pub fn plan(nodes: &HashMap<Id, Node>, files: &Pages, chunk: usize, have: &HashMap<(Id, u32), String>) -> Todo {
+pub fn plan(nodes: &HashMap<Id, Node>, files: &Files, have: &HashMap<(Id, u32), String>) -> Todo {
     let mut live = HashSet::new();
     let mut embed = Vec::new();
     for node in nodes.values() {
-        for b in blocks::split(node, files.get(&node.id).map_or(&[], Vec::as_slice), chunk) {
-            live.insert((node.id, b.key));
-            if have.get(&(node.id, b.key)) != Some(&b.hash) {
-                embed.push((node.id, b.key, b.text, b.hash));
+        let body = blocks::split(node);
+        // 正文和附件里一样的块只算一次（块键是内容哈希）
+        for b in body.iter().chain(files.get(&node.id).into_iter().flatten()) {
+            if live.insert((node.id, b.key)) && have.get(&(node.id, b.key)) != Some(&b.hash) {
+                embed.push((node.id, b.key, b.text.clone(), b.hash.clone()));
             }
         }
     }
@@ -53,7 +57,7 @@ pub fn run(todo: Todo, have: &mut HashMap<(Id, u32), String>, embedder: &dyn Emb
 
 #[cfg(test)]
 mod tests {
-    use kb_domain::Status;
+    use kb_domain::{extract::Attachment, Status};
 
     use super::*;
     use crate::{embedders::fake::Fake, fusion::rrf};
@@ -63,7 +67,7 @@ mod tests {
     }
 
     fn sync_all(nodes: &HashMap<Id, Node>, have: &mut HashMap<(Id, u32), String>) -> usize {
-        run(plan(nodes, &Pages::new(), 400, have), have, &Fake, 4, &mut |_, _| Ok(())).unwrap()
+        run(plan(nodes, &Files::new(), have), have, &Fake, 4, &mut |_, _| Ok(())).unwrap()
     }
 
     /// 增量：改一张卡只重算它变了的块；RRF：两个榜都靠前的排最前。
@@ -87,12 +91,13 @@ mod tests {
 改过的第二段".into();
         assert_eq!(sync_all(&nodes, &mut have), 1);
         nodes.remove(&Id(2));
-        let todo = plan(&nodes, &Pages::new(), 400, &have);
+        let todo = plan(&nodes, &Files::new(), &have);
         assert_eq!((todo.embed.len(), todo.remove.len()), (0, 2));
         // 附件文字：一页按行攒块，超过 chunk 字就拆成几块
-        let files = Pages::from([(Id(1), vec![(0, "甲\n乙".to_string()), (3, "丙丙丙丙丙丙\n丁丁丁丁丁丁".to_string())])]);
-        assert_eq!(plan(&nodes, &files, 10, &have).embed.len(), 2 + 1);
-        assert_eq!(plan(&nodes, &files, 400, &have).embed.len(), 2);
+        let pages = |file: &str, texts: &[&str]| Attachment { node: Id(1), file: file.into(), pages: texts.iter().map(|t| t.to_string()).collect() };
+        let att = vec![pages("files/a.pdf", &["甲\n乙", "", "", "丙丙丙丙丙丙\n丁丁丁丁丁丁"])];
+        assert_eq!(plan(&nodes, &Files::from([(Id(1), blocks::attached(&att, 10))]), &have).embed.len(), 2 + 1);
+        assert_eq!(plan(&nodes, &Files::from([(Id(1), blocks::attached(&att, 400))]), &have).embed.len(), 2);
 
         let (a, b, c) = (Id(1), Id(2), Id(3));
         assert_eq!(rrf(&[vec![a, b], vec![c, b]], 60.0), vec![b, a, c]);

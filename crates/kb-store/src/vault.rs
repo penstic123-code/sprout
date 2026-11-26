@@ -31,7 +31,7 @@ enum Job {
     ShortIds(Vec<Id>, mpsc::Sender<Res<Vec<u32>>>),
     Reading(Id, String, mpsc::Sender<Res<()>>),
     /// 取出的文字：不回信（Store::put_extract 不等落盘），出错只记一句，下次打开时补取。
-    Extract(u64, Vec<kb_domain::extract::Page>),
+    Extract(String, kb_domain::extract::FileStamp, u64, Option<Vec<kb_domain::extract::Page>>),
     /// notes/ 里有动静（文件监听发来）：这些路径变了；None = 事件丢了，全扫。
     Scan(Option<Vec<PathBuf>>),
     /// 库关掉了：不再扫，写入线程退出（还没扫的动静留给下次打开时的启动扫描）。
@@ -97,8 +97,8 @@ impl Vault {
                     Ok(Job::Reading(book, position, reply)) => {
                         let _ = reply.send(core.set_reading(book, &position));
                     }
-                    Ok(Job::Extract(hash, pages)) => {
-                        if let Err(e) = core.put_extract(hash, &pages) {
+                    Ok(Job::Extract(name, stamp, hash, pages)) => {
+                        if let Err(e) = core.put_extract(&name, stamp, hash, pages.as_deref()) {
                             eprintln!("存取出的文字失败：{e}");
                         }
                     }
@@ -265,7 +265,7 @@ impl Store for Vault {
         std::mem::take(&mut *self.attach_dirty.lock().expect("附件脏表锁坏了")).into_iter().collect()
     }
 
-    fn attachment_hit(&self, node: Id, query: &str) -> Res<Option<(u32, String)>> {
+    fn attachment_hit(&self, node: Id, query: &str) -> Res<Option<(kb_domain::extract::FilePage, String)>> {
         self.read(|c| attach_index::hit(c, node, query).map_err(fail))
     }
 
@@ -277,8 +277,12 @@ impl Store for Vault {
         self.read(|c| extract::get(c, hash).map_err(fail))
     }
 
-    fn put_extract(&self, hash: u64, pages: Vec<kb_domain::extract::Page>) -> Res<()> {
-        self.jobs.send(Job::Extract(hash, pages)).map_err(|_| StoreError::Failed("写入线程已退出".into()))
+    fn extract_stamps(&self) -> Res<HashMap<String, kb_domain::extract::FileStamp>> {
+        self.read(|c| extract::stamps(c).map_err(fail))
+    }
+
+    fn put_extract(&self, name: &str, stamp: kb_domain::extract::FileStamp, hash: u64, pages: Option<Vec<kb_domain::extract::Page>>) -> Res<()> {
+        self.jobs.send(Job::Extract(name.into(), stamp, hash, pages)).map_err(|_| StoreError::Failed("写入线程已退出".into()))
     }
 }
 

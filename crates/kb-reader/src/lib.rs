@@ -36,8 +36,10 @@ pub enum Job {
     Render { side: u32, tile: Tile },
     /// 逐字的文字层。
     Text,
-    /// 取文字第一步：文件的内容哈希和页数（extract 模块）。
+    /// 取文字第一步：文件的内容哈希和大小、修改时间（extract 模块）。不打开文档：已取过的文件到这一步就结束。
     Hash,
+    /// 取文字第二步：数页（要打开文档，所以只对还没取过的文件做）。
+    Pages,
     /// 取文字：这一页的文字和行框，扫描页走 OCR（extract 模块）。
     Extract(extract::Settings),
 }

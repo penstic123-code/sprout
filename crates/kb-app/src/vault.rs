@@ -45,30 +45,51 @@ pub fn attach_retrieval(vault: &Arc<Vault>, folder: &std::path::Path) {
     kb_retrieval::attach(vault.clone(), folder);
 }
 
-/// 接上附件取文字（design/inbox.md 5.5）：在 main 起的那条文档线程上取一个客户端，
-/// 取文字的客户端排在它最低一档。files/ 里已有的文件打开时都排一遍（库重建后缺的行这样补上，已取过的只算一次哈希就跳过），
-/// 之后每放进一个文件排一个。结果经存储接口写 `extract` 表；拿弱引用，不让取文字拖住知识库关不掉。
+/// 接上附件取文字（design/inbox.md 5.5）：在 main 起的那条文档线程上取一个客户端，取文字的客户端排在它最低一档。
+/// 打开时在后台线程扫一遍 files/，只把还没取过字、或大小和修改时间变了的文件一次排上（库重建后、文件被替换后都这样补上）；
+/// 之后每放进一个文件排一个。结果经存储接口写 `extract` / `extract_file`；拿弱引用，不让取文字拖住知识库关不掉。
 pub fn attach_extract(vault: &Arc<Vault>, folder: &std::path::Path, reader: &mut kb_reader::Reader) {
     let settings = kb_reader::extract::Settings::load(Some(folder)).unwrap_or_else(|e| {
         eprintln!("取文字设置有错，用默认值：{e}");
         kb_reader::extract::Settings::load(None).expect("默认取文字设置")
     });
-    let (known, done) = (Arc::downgrade(vault), Arc::downgrade(vault));
+    let (known, done, scan) = (Arc::downgrade(vault), Arc::downgrade(vault), Arc::downgrade(vault));
+    let root = folder.to_path_buf();
     let extractor = kb_reader::extract::Extractor::start(
         reader,
         settings,
         // 查不了当没取过：多取一遍无害，整份替换
         move |hash| known.upgrade().is_some_and(|v| v.has_extract(hash).unwrap_or(false)),
-        move |hash, pages| {
+        move |path, stamp, hash, pages| {
             if let Some(v) = done.upgrade() {
-                let _ = v.put_extract(hash, pages);
+                let _ = v.put_extract(&name(&root, path), stamp, hash, pages);
             }
         },
     );
-    for entry in std::fs::read_dir(folder.join(kb_domain::media::FILES_DIR)).into_iter().flatten().flatten() {
-        extractor.add(&entry.path());
-    }
+    let files = folder.join(kb_domain::media::FILES_DIR);
+    let root = folder.to_path_buf();
+    let queue = extractor.clone();
+    std::thread::Builder::new()
+        .name("kb-extract-scan".into())
+        .spawn(move || {
+            let Some(stamps) = scan.upgrade().map(|v| v.extract_stamps()) else { return };
+            // 读不了表就当全没取过：多算一遍哈希无害，已有的内容不会重取字
+            let stamps = stamps.unwrap_or_default();
+            let pending = std::fs::read_dir(&files).into_iter().flatten().flatten().filter_map(|entry| {
+                let path = entry.path();
+                let stamp = kb_domain::extract::FileStamp::of(&entry.metadata().ok()?);
+                (stamps.get(&name(&root, &path)) != Some(&stamp)).then_some(path)
+            });
+            queue.add_all(pending.collect::<Vec<_>>());
+        })
+        .expect("起补取扫描线程");
     vault.on_import(move |path| extractor.add(path));
+}
+
+/// 知识库里的文件 → 存储认的名字：相对知识库文件夹、`/` 分隔（和笔记里 `media::attached` 解析出的一样，如 `files/书.pdf`）。
+fn name(root: &std::path::Path, path: &std::path::Path) -> String {
+    let rel = path.strip_prefix(root).expect("files/ 在知识库文件夹里");
+    rel.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/")
 }
 
 /// 白板要的设置 `[space]`（框的几何、合并线数）：和命令层同一份设置。开着知识库时传 `engine.settings()`；

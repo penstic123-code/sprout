@@ -92,20 +92,21 @@
 
 ### 5.5 取文字：PDF 和图片
 
-- 取文字在 kb-reader 的 `extract/` 模块（[reading.md](reading.md) 第 7 节；不另开 crate）：文件 → 每页的文字和行框（行的矩形，页面坐标）。按扩展名查一张提取器表，加一种格式加一行（EPUB 若要进检索就加一行）。
+- 取文字在 kb-reader 的 `extract/` 模块（[reading.md](reading.md) 第 7 节；不另开 crate）：文件 → 每页的文字和行框（行的矩形，页面坐标）。能取字的格式只有一张表 `kb_domain::extract::format`（加一种格式加一行，EPUB 若要进检索就加一行），kb-reader 按它分派、`media::attached` 按它挑附件。
 - **PDF**：`pdfium-render` 0.9.6（选型和出处见 [reading.md](reading.md) 第 1 节），带每个字的位置，中文字体映射可靠。**PDFium 只有一个持有者：kb-reader 的文档线程**（它不能并发），导入取字是这条线程队列里优先级最低的一种活，随时给阅读页看得见的页让路；导入线程只往队列里交请求、收结果，不自己加载 pdfium。`pdfium.dll` 的来源和打包归 reading.md 包 RD1。
   - 一页的文字层字数少于 `[import] pdf_min_chars`（扫描件）→ 用 pdfium 把这页画成位图交给 OCR。
+  - `[import]`、`[export]` 的默认值只在 `assets/import/defaults.toml` 一个文件：kb-reader（取文字）、kb-import（导入、导出）、kb-command（`read_chars`）都读它，各认自己那几项。
 - **图片 OCR**：同在 kb-reader `extract/`、同一条文档线程的最低优先级上做。用 Windows 自带的 `Windows.Media.Ocr`（learn.microsoft.com/uwp/api/windows.media.ocr.ocrengine），经 `windows` crate 0.62.2（特性 `Media_Ocr`、`Graphics_Imaging`、`Storage_Streams`，另要 `Globalization` 建识别语言、`Foundation_Collections` 读行和词）调用；图片文件由 WIC 的 `BitmapDecoder` 解码，扫描页的位图经 `SoftwareBitmap::CreateCopyFromBuffer` 交过去。理由：本地、不联网、不下载模型、不加运行库；中文识别组件随中文语言包安装（这台电脑 `C:\Windows\OCR\zh-cn` 已有）。按 `OcrEngine::MaxImageDimension` 缩图；没装中文组件就按用户语言建，都没有就不取文字（卡照样导入，图片以后装了再补；扫描页这时留下文字层里那几个字，整份存下，不在每次打开时重试）。`OcrLine::Text` 在汉字之间插空格，行文字由词拼起来，两边都是宽字时不加空格。
   - 比较过：`ocrs`（纯 Rust，只认拉丁字母，github.com/robertknight/ocrs）不行；PaddleOCR 经 ONNX（`oar-ocr` 0.11）中文最好、手写也强，但要 onnxruntime，`ort` 至今没有正式版（crates.io 2026-11-25 查），官方之外的下载源也不合我们的规矩，留作识别率不够时的升级；Tesseract 中文差、要 C++ 依赖；发给 Claude 看图准但图片离开电脑（问题 3）。
   - 小实验已做（[review/2026-11-26-in2-ocr.md](../review/2026-11-26-in2-ocr.md)）：印刷体中文正常字号全对、每页几十毫秒，很小的字错形近字；照片和手写没量，真有人导入时再量，不够再上 PaddleOCR。
-- **存哪**：SQLite 新表 `extract(hash, page, text, lines, engine)`，按文件内容哈希（`fnv64_bytes`）存，同一份文件只取一次；`page` 从 0 数，`lines` 是每行框的 JSON（第 i 个框是 `text` 第 i 行，原点左下、y 向上，PDF 用点、图片用原图像素）。它可以从文件重算但贵，所以派生表版本升级时不清；库损坏重建后缺的行这样补：程序打开时把 `files/` 里认得的文件都排一遍，已有的只算一次哈希就跳过。
-- **排队**：往 `files/` 放文件只经 `Store::import_file`，它放好后调 kb-app 装的回调（`Vault::on_import`），把文件交给 kb-reader 的 `extract::Extractor`；`Extractor` 先排 `Job::Hash`（内容哈希、页数），存储里没有才一页页排 `Job::Extract`，整份取完经 `Store::put_extract` 写一次（交给写入线程，不等落盘）；中途出错整份放弃，下次打开再排。
+- **存哪**：SQLite 新表 `extract(hash, page, text, lines, engine)`，按文件内容哈希（`fnv64_bytes`）存，同一份文件只取一次；`page` 从 0 数，`lines` 是每行框的 JSON（第 i 个框是 `text` 第 i 行，原点左下、y 向上，PDF 用点、图片用原图像素）。它可以从文件重算但贵，所以派生表版本升级时不清；`extract_file(name, size, mtime, hash)` 记每个 `files/` 名字现在是哪份内容，也由取字结果写、同样不清。缺的行这样补：程序打开时在后台线程把 `files/` 的大小和修改时间和 `extract_file` 比一遍，只把不在表里或变了（被原地替换）的文件一次排上（`Extractor::add_all`）。
+- **排队**：往 `files/` 放文件只经 `Store::import_file`，它放好后调 kb-app 装的回调（`Vault::on_import`），把文件交给 kb-reader 的 `extract::Extractor`；`Extractor` 一份一份走：`Job::Hash`（读文件算内容哈希、记大小和修改时间，不打开文档）→ 存储里已有这份内容就只交名字（`Store::put_extract(name, stamp, hash, None)`）→ 否则 `Job::Pages` 数页、一页页排 `Job::Extract`，整份取完经 `Store::put_extract(name, stamp, hash, Some(pages))` 写一次（交给写入线程，不等落盘）。文件哈希只在文档线程上算，写入线程不碰文件内容。中途出错整份放弃，下次打开再排。
 
 ### 5.6 进检索、给 AI 读
 
-- 一张卡的可检索文字 = 正文 + 正文里链到的图片、PDF 的取出文字（按页）。fts 和向量都这样建；向量块键照旧是内容哈希，所以一本书只算一次，加页只多算几块。搜索命中附件时结果带 `page`。
+- 一张卡的可检索文字 = 正文 + 正文里链到的图片、PDF 的取出文字（按页）。fts 和向量都这样建；向量块键照旧是内容哈希，所以一本书只算一次，加页只多算几块。搜索命中附件时结果带 `file` 和 `page`。
 - `read` 的结果多一个 `files: [{ path, pages, from, to, text }]`（`pages` 是总页数，`text` 是 `from`–`to` 页，按 `[import] read_chars` 截断，`to` 是读到的最后一页）；`read { node, file, pages }` 读指定几页（`3` 或 `3-5`，从 0 数），AI 可以一段段翻书。不加新工具。
-- **做法（IN4）**：卡引用哪些附件由 `kb_domain::media::attached` 从正文读（单独成段的图片和任何链接，指向 `files/`；音视频不算）。kb-store `crates/kb-store/src/attach_index.rs` 管三张派生表：`attach_index`（卡→文件）、`fts_file`（一页一行的全文）、`file_hash`（文件内容哈希缓存，按大小和修改时间）；卡被索引时和一份文件取完字时（`Core::put_extract`）重写，后者还通知订阅者，后台线程只重读"脏"的卡（`Store::take_attachment_dirty`）。向量块：每页按行攒成不超过 `[retrieval] chunk_chars` 字的块，块键仍是内容哈希。`search` 的正文榜和附件榜轮流取名额；命中在附件时结果带 `page`。一张卡有几个附件时页码不带文件名（第一版）。
+- **做法（IN4）**：卡引用哪些附件由 `kb_domain::media::attached` 从正文读（单独成段的图片和任何链接，指向 `files/`，格式按 `extract::format`）。kb-store `crates/kb-store/src/attach_index.rs` 管两张派生表：`attach_index`（卡→名字，文件在不在都记）、`fts_file`（一页一行的全文）；名字→哈希查权威表 `extract_file`。卡被索引时和一份文件取完字时（`Core::put_extract` 按名字找引用它的卡，所以附件后到、被替换都接得上）重写，后者还通知订阅者，后台线程只重读"脏"的卡（`Store::take_attachment_dirty`）。向量块：每页按行攒成不超过 `[retrieval] chunk_chars` 字的块，块键仍是内容哈希。`search` 的正文榜和附件榜轮流取名额；命中在附件时结果带 `file` 和 `page`，`read { file, pages }` 按它读。
 
 ### 5.7 大批导入不卡
 

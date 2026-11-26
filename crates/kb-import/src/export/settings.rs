@@ -1,4 +1,4 @@
-//! 导出的设置：默认值在 `assets/reader/defaults.toml` 的 `[export]`（和 `[import]` 同一个文件），知识库 `settings.toml` 逐项覆盖。
+//! 导出的设置：默认值在 `assets/import/defaults.toml` 的 `[export]`（和 `[import]` 同一个文件），知识库 `settings.toml` 逐项覆盖。
 //! 颜色：实例样式覆盖里调色盘写的色板名 → JSON Canvas 预设色（design/export.md 第 4 节）。
 
 use std::{
@@ -8,7 +8,7 @@ use std::{
 
 use serde::Deserialize;
 
-const DEFAULTS: &str = include_str!("../../../../assets/reader/defaults.toml");
+const DEFAULTS: &str = include_str!("../../../../assets/import/defaults.toml");
 /// 旧色板名指回七色的表归主题（`[palette_alias]`）；导出直接读主题文件里的这一张，不另抄一份。
 const THEME: &str = include_str!("../../../../assets/theme/default.toml");
 

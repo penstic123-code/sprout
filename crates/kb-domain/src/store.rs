@@ -1,6 +1,6 @@
 //! 存储接口（plan.md 2.2）：命令层只认这个 trait，由 kb-app / kb-cli 在启动时接上 kb-store。
 
-use std::{fmt, sync::Arc};
+use std::{collections::HashMap, fmt, sync::Arc};
 
 use serde::{Deserialize, Serialize};
 
@@ -109,15 +109,19 @@ pub trait Store: Send + Sync {
     fn has_extract(&self, hash: u64) -> Result<bool, StoreError>;
     /// 这份文件取出的全部页，按页序；没取过是空的。
     fn extract(&self, hash: u64) -> Result<Vec<crate::extract::Page>, StoreError>;
+    /// 已取过字的 files/ 文件：名字（如 `files/书.pdf`）→ 取字时的大小和修改时间。打开时只补取不在这里、或戳变了的文件。
+    fn extract_stamps(&self) -> Result<HashMap<String, crate::extract::FileStamp>, StoreError>;
     /// 卡引用的附件和它们取出的文字（design/inbox.md 5.6）；`None` = 全库。只含已取过字的文件。
     fn attachments(&self, node: Option<Id>) -> Result<Vec<crate::extract::Attachment>, StoreError>;
     /// 附件文字有变（取完字、卡改了引用）的卡，取走并清空。只有一个消费者：向量检索的后台线程。
     fn take_attachment_dirty(&self) -> Vec<Id>;
-    /// 这张卡的附件文字里命中问句的那一页：(页, 这页里命中的行；没有就是页首)。没命中是 None。
-    fn attachment_hit(&self, node: Id, query: &str) -> Result<Option<(u32, String)>, StoreError>;
-    /// 存一份文件取出的全部页（整份替换）。交给写入线程就返回、不等落盘：调用方是 kb-reader 的文档线程，
-    /// 不能为了等一次写入挡住看得见的页。不进操作日志、不可撤销；没写成（崩溃、出错）下次打开时补取（kb-reader extract）。
-    fn put_extract(&self, hash: u64, pages: Vec<crate::extract::Page>) -> Result<(), StoreError>;
+    /// 这张卡的附件文字里命中问句的那一页：(文件和页, 这页里命中的行；没有就是页首)。没命中是 None。
+    fn attachment_hit(&self, node: Id, query: &str) -> Result<Option<(crate::extract::FilePage, String)>, StoreError>;
+    /// 一个 files/ 文件取完字：`name` 现在是内容 `hash`（取字时的戳 `stamp`），`pages` 是取出的全部页；
+    /// 这份内容早就取过（别的名字、库重建后补登记）时 `pages` 是 None，只记名字。引用这个名字的卡随之可检索。
+    /// 交给写入线程就返回、不等落盘：调用方是 kb-reader 的文档线程，不能为了等一次写入挡住看得见的页。
+    /// 不进操作日志、不可撤销；没写成（崩溃、出错）下次打开时补取（kb-reader extract）。
+    fn put_extract(&self, name: &str, stamp: crate::extract::FileStamp, hash: u64, pages: Option<Vec<crate::extract::Page>>) -> Result<(), StoreError>;
 }
 
 /// `import_file` 收的东西：库外的文件，或内存里的字节（粘贴来的截图）连同它该叫的名字。

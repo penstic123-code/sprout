@@ -1,5 +1,56 @@
 //! 从附件里取出的文字（design/inbox.md 5.5）：一页一份，按文件内容哈希（`fnv64_bytes`）存进 `extract` 表。
 //! 取字在 kb-reader 的 `extract/`（PDF 走 PDFium 文字层，图片和扫描页走 OCR），存取经 `Store`。
+//! 哪些格式能取字只在这里定一份（`format`）：kb-reader 按它分派，`media::attached` 按它挑卡引用的附件。
+
+/// 能取字的两类文件。
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Format {
+    /// PDFium 文字层，字太少的页画成位图走 OCR。
+    Pdf,
+    /// 整张交给 OCR（解码归 Windows 的 WIC，它认的格式才列在这里）。
+    Image,
+}
+
+/// 扩展名（小写）→ 格式；加一种格式加一行。
+const FORMATS: [(&str, Format); 8] = [
+    ("pdf", Format::Pdf),
+    ("png", Format::Image),
+    ("jpg", Format::Image),
+    ("jpeg", Format::Image),
+    ("bmp", Format::Image),
+    ("gif", Format::Image),
+    ("tif", Format::Image),
+    ("tiff", Format::Image),
+];
+
+/// 按文件名的扩展名认（不分大小写）；取不了字的是 None。
+pub fn format(name: &str) -> Option<Format> {
+    let ext = name.rsplit_once('.')?.1.to_ascii_lowercase();
+    FORMATS.iter().find(|(e, _)| *e == ext).map(|(_, f)| *f)
+}
+
+/// 文件的大小和修改时间：`extract_file` 表按它判断 files/ 里的文件变没变，没变就不重读算哈希。
+/// 文档线程算哈希时记一次，打开知识库时补取前比一次，两处用同一个函数。
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct FileStamp {
+    pub size: u64,
+    /// 修改时间，从 1970 年起的纳秒；系统给不出时是 0（下次比对必然不同，多算一遍哈希无害）。
+    pub mtime: i64,
+}
+
+impl FileStamp {
+    pub fn of(meta: &std::fs::Metadata) -> FileStamp {
+        let mtime = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos() as i64);
+        FileStamp { size: meta.len(), mtime }
+    }
+}
+
+/// 附件里的一页：知识库里的相对路径（如 `files/书.pdf`）和页（从 0 数）。一张卡有几个附件时页码会撞，所以总带着文件。
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct FilePage {
+    pub file: String,
+    pub page: u32,
+}
 
 /// 一页取出的文字。页从 0 数（PDF 的页序；图片只有第 0 页）。
 #[derive(Clone, PartialEq, Debug)]

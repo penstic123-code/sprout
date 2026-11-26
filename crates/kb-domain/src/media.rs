@@ -53,8 +53,8 @@ pub fn first(body: &str) -> Option<(String, Media)> {
     Some((p, m))
 }
 
-/// 正文引用的、可能取得出文字的附件：`files/` 里的图片（单独成段的图片行）和任何链接（PDF 就是一行链接）指向的文件，
-/// 去重、按出现顺序。音频、视频不算：没有文字层，也不该为检索去读一遍几百兆。
+/// 正文引用的、取得出文字的附件：`files/` 里的图片（单独成段的图片行）和任何链接（PDF 就是一行链接）指向的文件，
+/// 格式按 `extract::format`，去重、按出现顺序。只看名字不看文件在不在：文件后到时按名字就能找回引用它的卡。
 pub fn attached(body: &str) -> Vec<String> {
     let prefix = format!("{FILES_DIR}/");
     let mut out: Vec<String> = Vec::new();
@@ -68,7 +68,7 @@ pub fn attached(body: &str) -> Vec<String> {
             _ => None,
         });
         for p in image.into_iter().chain(links).filter_map(path) {
-            if p.starts_with(&prefix) && !matches!(Media::of(&p), Some(Media::Audio | Media::Video)) && !out.contains(&p) {
+            if p.starts_with(&prefix) && crate::extract::format(&p).is_some() && !out.contains(&p) {
                 out.push(p);
             }
         }
