@@ -32,7 +32,7 @@ impl ProposalBar {
             let mut right = r[2] - theme.frame.proposal.pad * d;
             for (part, text, style) in [("decline", "拒绝", "proposal_decline"), ("accept", "确认", "proposal_accept")] {
                 let s = theme.ui_style(style, &[]);
-                let (h, w) = (s.size[1] * d, self.measure.width(text, font_of(&s.title, &theme.global.font), s.title.size, s.title.weight) * d + s.padding * d * 2.0);
+                let (h, w) = (s.size[1] * d, self.measure.width(text, font_of(&s.title, &theme.global.font), s.title.size, s.title.weight, s.title.tracking) * d + s.padding * d * 2.0);
                 let cell = [right - w, r[1] - h / 2.0, right, r[1] + h / 2.0];
                 right = cell[0];
                 if ui.covered(cell) {

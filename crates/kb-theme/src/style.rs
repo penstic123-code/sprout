@@ -120,19 +120,14 @@ style!(
         accent: Rgba,
         /// 同一个颜色的铺法。
         fill_mode: FillMode,
-        /// 纸纹：底色上再铺一层极淡的纸纤维和明暗不匀（这个颜色 × 纹理浓度）；透明 = 平涂。
+        /// 旧的纸纹色：j 没有纸纹，已经不画（restyle-v3.md 1.2）。字段只留给调色盘的纹理格和知识库里存着的覆盖能读进来，
+        /// B4b 拿掉纹理格时一起删。
         grain: Rgba,
-        /// 纸纹一块平铺占多少尺寸单位（样张 256 px 一块 → 198）。
-        grain_size: f32,
-        /// 纸纹放大的上限：一个纹理像素最大占多少屏幕像素。纸纹跟着纸缩放到这个值就不再放大（近看仍是纤维粒度，不糊成灰斑）；1 = 一个纹理像素一个设备像素。
-        grain_max: f32,
         stroke: StrokeStyle,
         /// 左边一条竖线（贴着框的左沿，全高）：选中的列表项、菜单项，工具行的串线。宽为 0 就是没有。
         lead: StrokeStyle,
         /// 纸边：一圈极细的墨色（透明度很低），读作纸的边缘，不是描边；和选中线、草稿虚线（stroke）分开。宽为 0 就是没有。
         edge: StrokeStyle,
-        /// 纸的厚度：纸往正下方露出的一条切口，只用 dy（露多少）和 color；左右上都不露。
-        thick: ShadowStyle,
         /// 两层贴面影：shadow 是紧贴下边的接触影，shadow2 是很淡、往下偏的环境影（透明 = 只有一层）。
         shadow: ShadowStyle,
         shadow2: ShadowStyle,
@@ -157,8 +152,6 @@ style!(
         strike: StrokeStyle,
         /// 粗墨横线（几何线）：标题下、页脚上那一道，版面的骨架（visual-language.md「纸卡片」）。
         rule: StrokeStyle,
-        /// 整张卡最多歪几度：画的时候按卡片 id 散在 ±tilt 之间。
-        tilt: f32,
         /// 选中的四角裁切线（平时长为 0）。
         mark: MarkStyle,
         /// 状态字段：上浮（屏幕像素）、缩放、整体透明度。

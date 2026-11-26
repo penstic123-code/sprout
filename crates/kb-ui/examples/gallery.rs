@@ -85,7 +85,7 @@ fn rows() -> Vec<Row> {
 fn main() {
     let theme = kb_theme::load(&[]).expect("默认主题有错");
     let (dev, queue) = device::headless();
-    let mut renderer = Renderer::new(&dev, &[]);
+    let mut renderer = Renderer::new(&dev);
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shots/ui");
     std::fs::create_dir_all(&dir).unwrap();
 

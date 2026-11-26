@@ -20,7 +20,7 @@ pub fn paint(p: &mut Painter, c: &Col, groups: &[Group], y0: f32, links: &mut Ve
     // 类别词和名字同一个行高，排在同一行框里。
     let key = TextStyle { line_height: t.rel.line_height, ..t.small };
     let row = line_h(&t.rel, d);
-    let width = |s: &str, ts: &TextStyle| measure::width(s, ts.size) * d;
+    let width = |s: &str, ts: &TextStyle| measure::width(s, ts.size, ts.tracking) * d;
     let right = c.x + c.w;
     for g in groups {
         text(p, &g.word, &key, c.x, y, c.w);

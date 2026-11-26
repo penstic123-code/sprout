@@ -15,7 +15,6 @@ use crate::{
     draw::{Align, Color, Prim, Rect, Text},
     measure,
     painter::Painter,
-    path,
     pencil::Pen,
     sheet,
 };
@@ -54,15 +53,13 @@ fn bare(p: &Pivot, theme: &Theme) -> bool {
     theme.color(&p.look.fill, p.tint).0[3] <= 0.0
 }
 
-/// 展开的框：一张垫在下面的大纸（底色、纸纹、线框、粗栏线都在框的样子里；名字另画，压在框里的卡上面：`tab`）。
+/// 展开的框：一张垫在下面的大纸（底色、线框、粗栏线都在框的样子里；名字另画，压在框里的卡上面：`tab`）。
+/// 框样子里的 grain 已经不画（j 没有纸纹），只留给调色盘的纹理格读，B4b 一起删。
 pub fn open(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
     let f = p.look;
     if !bare(p, theme) {
         let (r, radius) = (p.rect, f.radius * p.dpr);
         out.push(Prim::Fill { rect: r, radius, color: fade(theme.color(&f.fill, p.tint).0, p.opacity) });
-        // 纸纹的块大小、放大上限取这张卡的纸（和收起时同一张纸的纹理一样粗细）。
-        let (size, max) = (p.paper.grain_size, p.paper.grain_max);
-        painter(out, p, theme).grain(&path::round_rect(r[0], r[1], r[2], r[3], radius), f.grain, size, max);
     }
     edge(out, p, theme);
     // 粗栏线贴着上边线画在框里（线的上沿就是框的上沿，两头不出框），名字压在它上面。
@@ -94,13 +91,13 @@ pub fn tab(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
     let top = p.rect[1] - (t.pad[1] + l.size * l.line_height) * p.dpr;
     let x = p.rect[0] + t.pad[0] * p.dpr;
     let w = p.rect[2] - x;
-    if w < measure::width("字…", l.size) * p.dpr {
+    if w < measure::width("字…", l.size, l.tracking) * p.dpr {
         return;
     }
-    let rows = measure::wrap(p.name, l.size, w / p.dpr, 1);
+    let rows = measure::wrap(p.name, l.size, l.tracking, w / p.dpr, 1);
     if t.paper.0[3] > 0.0 {
         let [mx, my] = t.margin.map(|v| v * p.dpr);
-        let tw = rows.first().map_or(0.0, |r| measure::width(r, l.size)) * p.dpr;
+        let tw = rows.first().map_or(0.0, |r| measure::width(r, l.size, l.tracking)) * p.dpr;
         let paper = [x - mx, top - my, x + tw + mx, top + l.size * l.line_height * p.dpr + my];
         out.push(Prim::Fill { rect: paper, radius: 0.0, color: fade(t.paper.0, p.opacity) });
         let still = Pencil { jitter: 0.0, width_var: 0.0, overshoot: 0.0, ..theme.pencil };
@@ -158,18 +155,17 @@ pub fn peek(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
     let mut pen = painter(out, p, theme);
     if p.look.collapsed == Collapsed::Stack {
         // 后面的纸整张都在，各自歪着、错开一点：像桌上真放着的一小叠纸（样张那两张）。错开按纸的尺寸单位，跟着纸缩放。
-        // 后面的纸不铺纸纹：露出来的只是一窄条，纹理挤在窄条里读成碎纸条；干净的纸色、厚度、贴面影已经读得出是纸。
         // 最下面的先画。
         let back = theme.color(&s.back, p.tint);
         for (turn, [dx, dy]) in s.turns.iter().zip(&s.offsets).rev() {
             let (dx, dy) = (dx * p.unit, dy * p.unit);
             let rect = [r[0] + dx, r[1] + dy, r[2] + dx, r[3] + dy];
             pen.out.push(Prim::Turn { center: [(rect[0] + rect[2]) / 2.0, (rect[1] + rect[3]) / 2.0], angle: turn.to_radians() });
-            sheet::paint(&mut pen, rect, p.paper, back, false);
+            sheet::paint(&mut pen, rect, p.paper, back);
             pen.out.push(Prim::Unturn);
         }
     }
-    sheet::paint(&mut pen, r, p.paper, p.paper.fill, true);
+    sheet::paint(&mut pen, r, p.paper, p.paper.fill);
 }
 
 /// 索引卡：名字和右边的张数、一条墨线、子项标题一行一个（行下一条细线），放不下的最后一行是"还有 N 张"。
@@ -184,13 +180,13 @@ fn index(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, k: f32, pad: f32) {
     let bars = e.size * k / p.dpr < s.tiny;
     // 张数写在名字右边：名字折行时让出它的宽和一个字的空。它的字比条目小，按它自己的字号判断看不看得清。
     let mut count = (c.size * k / p.dpr >= s.tiny).then(|| s.count_text.replace("{}", &total.to_string()));
-    let cw = count.as_deref().map_or(0.0, |n| (measure::width(n, c.size) + c.size) * k);
+    let cw = count.as_deref().map_or(0.0, |n| (measure::width(n, c.size, c.tracking) + c.size) * k);
     // 名字：比例 k 下的名字字号，不小于 name_min；纸里折不下时整个写成一行（从同一个左上角往右写出纸边，像地图上的地名），
     // 不截成"英…"；这时名字已经越过张数的位置，张数不写。
     // 没摊开的框里（small）名字和子项一样只跟着纸：不放大、截在纸里，小到 tiny 画成淡墨条。
     let kn = if p.small { k } else { k.max(s.name_min * p.dpr / t.size) };
     let n = (((bottom - r[1] - pad) / (t.size * t.line_height * kn)).floor() as usize).clamp(1, t.max_lines.max(1.0) as usize);
-    let mut rows = measure::wrap(p.name, t.size, (w - cw).max(0.0) / kn, n);
+    let mut rows = measure::wrap(p.name, t.size, t.tracking, (w - cw).max(0.0) / kn, n);
     if !p.small && rows.last().is_some_and(|l| l.ends_with('…')) && !p.name.ends_with('…') {
         (rows, count) = (vec![p.name.to_string()], None);
     }
@@ -208,7 +204,7 @@ fn index(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, k: f32, pad: f32) {
     if let Some(n) = count {
         let base = top + t.size * (t.line_height + 1.0) * kn / 2.0;
         let cy = base - c.size * (c.line_height + 1.0) * k / 2.0;
-        let nw = measure::width(&n, c.size) * k;
+        let nw = measure::width(&n, c.size, c.tracking) * k;
         text(out, vec![n], c, p.opacity, [r[2] - pad - nw, cy], k);
     }
     // 墨线：几何线，屏幕像素宽（远近一样粗）。
@@ -243,7 +239,7 @@ fn index(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, k: f32, pad: f32) {
     }
     if shown < total && fit > 0 {
         let more = s.more_text.replace("{}", &(total - shown).to_string());
-        let mw = measure::width(&more, m.size) * k;
+        let mw = measure::width(&more, m.size, m.tracking) * k;
         put(out, &more, m, [r[2] - pad - mw.min(w), y], w, k, p.opacity, bars, theme);
     }
 }
@@ -256,14 +252,14 @@ fn line(out: &mut Vec<Prim>, st: &FrameStroke, xs: [f32; 2], y: f32, p: &Pivot) 
 /// 一行字：截断到 w 宽加省略号；bars = 字太小，画一条和那行字一样长的淡墨条（[lod] greek），位置不变。
 #[allow(clippy::too_many_arguments)]
 fn put(out: &mut Vec<Prim>, s: &str, t: &TextStyle, origin: [f32; 2], w: f32, k: f32, opacity: f32, bars: bool, theme: &Theme) {
-    let rows = measure::wrap(s, t.size, w / k, 1);
+    let rows = measure::wrap(s, t.size, t.tracking, w / k, 1);
     if !bars {
         text(out, rows, t, opacity, origin, k);
         return;
     }
     let [ink, thick] = theme.lod.greek;
     let [r, g, b, a] = t.color.0;
-    let (len, h) = (rows.first().map_or(0.0, |l| measure::width(l, t.size) * k).min(w), t.size * thick * k);
+    let (len, h) = (rows.first().map_or(0.0, |l| measure::width(l, t.size, t.tracking) * k).min(w), t.size * thick * k);
     let top = origin[1] + (t.size * t.line_height * k - h) / 2.0;
     out.push(Prim::Fill { rect: [origin[0], top, origin[0] + len, top + h], radius: 0.0, color: [r, g, b, a * t.opacity * ink * opacity] });
 }
@@ -287,6 +283,7 @@ fn text(out: &mut Vec<Prim>, rows: Vec<String>, t: &TextStyle, opacity: f32, ori
         color: fade(t.color.0, t.opacity * opacity),
         scale,
         stroke: t.stroke,
+        tracking: t.tracking,
         spans: Vec::new(),
     }));
 }

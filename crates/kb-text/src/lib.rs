@@ -2,7 +2,7 @@
 //! kb-app 量字（`Measurer`）、编辑页的光标和选区（`Field`）用同一个排版函数，所以量的、点的、画的是同一份结果。
 
 mod field;
-mod fonts;
+pub mod fonts;
 mod typeset;
 
 pub use field::{Field, Move};

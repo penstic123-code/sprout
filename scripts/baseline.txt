@@ -25,7 +25,6 @@ R9	crates/kb-scene/src/components/relation_board.rs	let f = (aw / (bw * gx + pw)
 R9	crates/kb-scene/src/components/relation_board.rs	let r = (n as f64).sqrt() * 0.6;
 R9	crates/kb-scene/src/components/relation_board.rs	painter(out, cx).text(&l.kind, &st.tag, mid[0], mid[1] - st.tag.size * st.tag.line_height * k, 120.0 * k, Align::Center, 1.0);
 R9	crates/kb-scene/src/components/relation_board.rs	pt.text(&rb.title, &st.title, r[0] + pad, r[1] + pad * 0.6, r[2] - r[0] - 2.0 * pad, Align::Start, st.title.max_lines);
-R9	crates/kb-scene/src/doodle.rs	const FULL_PEN: f32 = 64.0;
 R9	crates/kb-scene/src/edge.rs	let gap = arrow * 0.4;
 R9	crates/kb-scene/src/highlight.rs	let pts = [[x - 3.0 * k, y + (2.0 + skew) * k], [x + w + 4.0 * k, y - k], [x + w + 2.0 * k, y + h - k], [x - 2.0 * k, y + h + k]];
 R9	crates/kb-scene/src/highlight.rs	let skew = (hash32(p.seed as u32) % 7) as f32 * 0.2;
@@ -75,7 +74,6 @@ R9	crates/kb-scene/src/pencil.rs	const TAPER_TAIL: f32 = 12.0;
 R9	crates/kb-scene/src/pencil.rs	if self.width <= 0.05 || self.color[3] <= 0.0 {
 R9	crates/kb-scene/src/pencil.rs	if self.width > 0.05 && self.color[3] > 0.0 {
 R9	crates/kb-scene/src/pencil.rs	let t = 1.0 - taper * (1.0 - (head * 0.6 + 0.4).min(tail));
-R9	crates/kb-scene/src/sheet.rs	(tilt * (step as f32 / 4.0 - 1.0)).to_radians()
 R9	crates/kb-scene/src/skins/band.rs	shape.line(x0, y0 + r).arc(x0 + r, y0 + r, r, PI, PI * 1.5);
 R9	crates/kb-scene/src/skins/gutter.rs	let mut y = y0 + b.r * 0.29 + b.pad;
 R9	crates/kb-scene/src/skins/gutter.rs	p.line(&polyline(&[[x, y0], [x, y1]], false), s.stroke.color, s.stroke.width * b.k * 0.6, [0.0, 0.0], 130);

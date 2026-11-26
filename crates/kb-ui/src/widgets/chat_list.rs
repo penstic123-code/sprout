@@ -66,12 +66,12 @@ struct Looks {
 }
 
 impl Looks {
-    fn face(&self, mark: Mark) -> (f32, f32) {
+    fn face(&self, mark: Mark) -> (f32, f32, f32) {
         let b = &self.text.body;
         match mark {
-            Mark::Plain | Mark::Link(_) => (b.size, b.weight),
-            Mark::Bold => (b.size, self.text.title.weight),
-            Mark::Code => (self.text.tag.size, self.text.tag.weight),
+            Mark::Plain | Mark::Link(_) => (b.size, b.weight, b.tracking),
+            Mark::Bold => (b.size, self.text.title.weight, b.tracking),
+            Mark::Code => (self.text.tag.size, self.text.tag.weight, self.text.tag.tracking),
         }
     }
 
@@ -295,6 +295,7 @@ impl Ui<'_> {
                     color,
                     scale: d,
                     stroke: t.stroke,
+                    tracking: t.tracking,
                     spans: Vec::new(),
                 }));
             }
@@ -311,7 +312,7 @@ fn lay(item: &ChatItem, width: f32, looks: &Looks, links: &Links, global: &str, 
             let pad = b.padding;
             let avail = (width.min(b.size[0]) - 2.0 * pad).max(1.0);
             let lh = line_of(&b.body);
-            let bface = |_: Mark| (b.body.size, b.body.weight);
+            let bface = |_: Mark| (b.body.size, b.body.weight, b.body.tracking);
             let font = font_of(&b.body, global);
             let mut out = Laid::default();
             let mut y = pad;
@@ -357,7 +358,7 @@ fn lay(item: &ChatItem, width: f32, looks: &Looks, links: &Links, global: &str, 
             let t = &looks.tool;
             let b = &t.body;
             let indent = t.padding;
-            let tface = |_: Mark| (b.size, b.weight);
+            let tface = |_: Mark| (b.size, b.weight, b.tracking);
             let f = flow::flow(&[(Mark::Plain, text.to_string())], (width - indent).max(1.0), font_of(b, global), &tface, m);
             let lh = line_of(b);
             let lines: Vec<_> = f.lines.into_iter().enumerate().map(|(k, s)| (k as f32 * lh, indent, s)).collect();
@@ -368,7 +369,7 @@ fn lay(item: &ChatItem, width: f32, looks: &Looks, links: &Links, global: &str, 
         // 字排在按钮左边，留一个段落间距；至少和按钮一样高。
         ChatItem::Proposal { text, .. } => {
             let b = &looks.text.body;
-            let tface = |_: Mark| (b.size, b.weight);
+            let tface = |_: Mark| (b.size, b.weight, b.tracking);
             let avail = (width - looks.button.size[0] - looks.text.padding).max(1.0);
             let f = flow::flow(&[(Mark::Plain, text.to_string())], avail, font_of(b, global), &tface, m);
             let lh = line_of(b);

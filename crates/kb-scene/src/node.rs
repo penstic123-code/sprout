@@ -85,20 +85,8 @@ impl NodeView<'_> {
         }
     }
 
-    /// 画出来；整张卡歪着贴（样式 tilt）时，这一张的图元（连投影）包进一对 Turn/Unturn，渲染时整组一次转好。
-    /// 命中检测仍用没转的矩形：歪 1.2° 时角上最多差约 3 个单位，落在影子里，点不偏。
+    /// 画出来。
     pub fn paint(&self, out: &mut Vec<Prim>) {
-        let tilt = self.style.tilt;
-        if tilt == 0.0 {
-            return self.paint_upright(out);
-        }
-        let [x0, y0, x1, y1] = self.rect();
-        out.push(Prim::Turn { center: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], angle: sheet::turn(self.seed, tilt) });
-        self.paint_upright(out);
-        out.push(Prim::Unturn);
-    }
-
-    fn paint_upright(&self, out: &mut Vec<Prim>) {
         let s = self.style;
         let k = self.unit() * s.scale;
         let outer = self.rect();
@@ -124,9 +112,9 @@ impl NodeView<'_> {
             dry: false,
         };
         let info = Info { content: self.content, doodles: self.doodles, kind: self.kind_name, sound: self.sound, wave: self.wave };
-        // 背卡垫在纸下面；纸（影、底、纸纹、纸边）和远看的纸、纸叠同一处画（sheet.rs）；栏目条、行号槽压在纸上。
+        // 背卡垫在纸下面；纸（影、面、棱、纸边）和远看的纸、纸叠同一处画（sheet.rs）；栏目条、行号槽压在纸上。
         decors.iter().for_each(|d| d.under(&mut p, &b, s));
-        sheet::paint(&mut p, b.rect, s, s.fill, true);
+        sheet::paint(&mut p, b.rect, s, s.fill);
         decors.iter().for_each(|d| d.inside(&mut p, &b, s, &info));
         if s.stroke.width > 0.0 {
             p.line(&path::round_rect(x0, y0, x1, y1, b.r), s.stroke.color, s.stroke.width * k, s.stroke.dash.0, 0);

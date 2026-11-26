@@ -4,7 +4,7 @@
 //! 主题的字体列表里写在后面的会按字补缺（自带字体只裁了常用字，见 scripts/subset-font.py）。
 //! 字体和许可证在 assets/fonts/，选型见 docs/design/visual-language.md。
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use parley::{FontContext, fontique::Blob};
 
@@ -15,12 +15,20 @@ const FONTS: &[&[u8]] = &[
     include_bytes!("../../../assets/fonts/pb-serif-semibold.otf"),
 ];
 
-/// 一个带自带字体的字体上下文。画字和量字各有一个，两边注册同一批字体，量的和画的才一致。
-/// extra：用户自己加的字体文件的字节（设置 `[fonts] files`，kb-app 读好交进来），和自带的一起注册。
-pub fn context(extra: &[Vec<u8>]) -> FontContext {
+/// 用户自己加的字体文件（设置 `[fonts] files`）。字体是整个程序的一项配置：kb-app 开窗前读好装一次，
+/// 之后画字、量字、编辑建的每个字体上下文都注册同一批——不用每个持有者各自拿到字体列表（以前三处量字没拿到，量的和画的对不上）。
+static USER: OnceLock<Vec<Blob<u8>>> = OnceLock::new();
+
+/// 装上用户字体。只认第一次（开窗前调）；没调过就是只有自带和系统字体（基准、截图）。
+pub fn install(files: Vec<Vec<u8>>) {
+    let _ = USER.set(files.into_iter().map(|d| Blob::new(Arc::new(d))).collect());
+}
+
+/// 一个带自带字体和用户字体的字体上下文。画字、量字、编辑各有一个，注册的是同一批字体，量的和画的才一致。
+pub fn context() -> FontContext {
     let mut fonts = FontContext::default();
     let own = FONTS.iter().map(|d| Blob::new(Arc::new(*d)));
-    for blob in own.chain(extra.iter().map(|d| Blob::new(Arc::new(d.clone())))) {
+    for blob in own.chain(USER.get().into_iter().flatten().cloned()) {
         fonts.collection.register_fonts(blob, None);
     }
     fonts

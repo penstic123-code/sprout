@@ -114,25 +114,16 @@ pub struct PageText {
     pub done: TextStyle,
 }
 
-/// [ui.page_print]：贴在纸上的冲印照片（design/editor.md「插入图片」怎么画）。
+/// [ui.page_print]：满版照片（restyle-v3.md 2.4）。宽度是逻辑像素。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PagePrint {
-    /// 相纸色和一圈白边宽。
-    pub paper: Rgba,
-    pub border: f32,
-    /// 按笔记和块序号歪在 ±tilt 度之间。
-    pub tilt: f32,
-    /// 宽 = 版心 × share；竖图按高不超过窗口高 × max_h 收。
-    pub share: f32,
+    /// 图比版心左右各宽出 bleed，裁成 radius 的圆角；竖图按高不超过窗口高 × max_h 收（收窄后居中）。
+    pub bleed: f32,
+    pub radius: f32,
     pub max_h: f32,
     /// 不在知识库里的图（网址）、读不出尺寸的文件：空图位按这个宽高比。
     pub blank: f32,
-    /// 贴着的两层影：接触影、环境影。
-    #[serde(deserialize_with = "crate::style::shadow_style")]
-    pub shadow: ShadowStyle,
-    #[serde(deserialize_with = "crate::style::shadow_style")]
-    pub shadow2: ShadowStyle,
     /// 说明文字离照片下沿、离左边。
     pub caption_gap: f32,
     pub caption_x: f32,

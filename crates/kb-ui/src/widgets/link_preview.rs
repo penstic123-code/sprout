@@ -20,7 +20,7 @@ impl Ui<'_> {
         let pad = base.padding * d;
         let width = (base.size[0] * d).min(geom::width(bounds));
         let b = &base.body;
-        let face = |_: Mark| (b.size, b.weight);
+        let face = |_: Mark| (b.size, b.weight, b.tracking);
         let flowed = flow::flow(&[(Mark::Plain, body.to_string())], (width - 2.0 * pad) / d, &font, &face, m);
         let lines: Vec<_> = flowed.lines.into_iter().filter(|l| !l.is_empty()).take(b.max_lines.round().max(0.0) as usize).collect();
         let (title_h, line_h) = (base.title.size * base.title.line_height * d, b.size * b.line_height * d);
@@ -57,6 +57,7 @@ impl Ui<'_> {
                     color: fade(b.color.0, b.opacity * base.opacity),
                     scale: d,
                     stroke: b.stroke,
+                    tracking: b.tracking,
                     spans: Vec::new(),
                 }));
             }

@@ -1,4 +1,4 @@
-﻿# 主题文件的"看起来"检查（docs/design/visual-language.md「打磨检查清单」V1–V8、V10）。V9 要截图，在 check-shots.ps1。
+﻿# 主题文件的"看起来"检查（docs/design/visual-language.md「打磨检查清单」V1–V8、V11–V14；V10 纸纹亮度随纸纹一起删了，restyle-v3.md 1.2）。V9 要截图，在 check-shots.ps1。
 # 用法：powershell -File scripts\check-look.ps1            红项有新增就以 1 退出，黄项只列出
 #       powershell -File scripts\check-look.ps1 -Baseline  把当前命中写进 scripts\baseline-look.txt（冻结老账）
 # 范围：assets/theme/default.toml 和 assets/theme/styles/*.toml（风格只该改 token，同样受约束）。
@@ -100,79 +100,6 @@ $hits = @()
 foreach ($f in $themeFiles) {
     $rel = Rel $f
     foreach ($p in Get-Pairs $f) { foreach ($r in $rules) { if (& $r.Test $p) { $hits += [pscustomobject]@{ Level = $r.Level; H = (Hit $rel $p $r.Id) } } } }
-}
-
-# ---- V10 红（查：纸面平均亮度 ≥ 桌面亮度 + 2，从主题和纸纹图算，不看截图；
-#      防：纸比桌面暗或一样亮，只剩边和影子托着）。
-#      L(card) − α·D·(L(card) − L(ink)) ≥ L(desk) + 2，D 是最小纸（[skin.pill] 的 size）在纹理上最浓的窗口平均。
-Add-Type -AssemblyName System.Drawing
-Add-Type -TypeDefinition @'
-using System;
-using System.Drawing;
-using System.Drawing.Imaging;
-public static class FiberDensity {
-    // 浓度 = 1 − 亮度/255（Rec.709）。窗口按纹理循环取（纸可以跨在图块边界上），返回 {整图均值, 最浓窗口均值}
-    public static double[] Measure(string path, double winW, double winH) {
-        using (var bmp = new Bitmap(path)) {
-            int w = bmp.Width, h = bmp.Height;
-            var d = new double[w * h];
-            var data = bmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
-            var buf = new byte[data.Stride * h];
-            System.Runtime.InteropServices.Marshal.Copy(data.Scan0, buf, 0, buf.Length);
-            bmp.UnlockBits(data);
-            double sum = 0;
-            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
-                int i = y * data.Stride + x * 4;
-                double l = (0.2126 * buf[i + 2] + 0.7152 * buf[i + 1] + 0.0722 * buf[i]) / 255.0;
-                d[y * w + x] = 1 - l; sum += 1 - l;
-            }
-            int ww = Math.Min(w, (int)Math.Ceiling(winW)), wh = Math.Min(h, (int)Math.Ceiling(winH));
-            // 横向先做循环滑窗和，再纵向，各一遍
-            var row = new double[w * h];
-            for (int y = 0; y < h; y++) {
-                double s = 0; for (int k = 0; k < ww; k++) s += d[y * w + k];
-                for (int x = 0; x < w; x++) { row[y * w + x] = s; s += d[y * w + (x + ww) % w] - d[y * w + x]; }
-            }
-            double best = 0;
-            for (int x = 0; x < w; x++) {
-                double s = 0; for (int k = 0; k < wh; k++) s += row[k * w + x];
-                for (int y = 0; y < h; y++) { if (s > best) best = s; s += row[((y + wh) % h) * w + x] - row[y * w + x]; }
-            }
-            return new double[] { sum / (w * h), best / (ww * wh) };
-        }
-    }
-}
-'@ -ReferencedAssemblies System.Drawing
-
-function Lum([string]$hex) {
-    $h = $hex.TrimStart('#')
-    $r = [Convert]::ToInt32($h.Substring(0, 2), 16); $g = [Convert]::ToInt32($h.Substring(2, 2), 16); $b = [Convert]::ToInt32($h.Substring(4, 2), 16)
-    0.2126 * $r + 0.7152 * $g + 0.0722 * $b
-}
-# 默认主题的 [tokens]，风格文件只覆盖 token；grain 的 α 取 grain token 十六进制的最后一字节。
-$tokens = @{}
-$grainRef = '"$grain"'; $grainSize = 0; $paper = $null
-foreach ($f in $themeFiles) {
-    $rel = Rel $f
-    foreach ($p in Get-Pairs $f) {
-        if ($p.Section -eq 'tokens' -and -not $p.Parent) { $tokens[$p.Key] = $p.Value.Trim('"') }
-        if ($p.Section -eq 'node.card' -and $p.Key -eq 'grain') { $grainRef = $p.Value }
-        if ($p.Section -eq 'node.card' -and $p.Key -eq 'grain_size') { $grainSize = [double]$p.Value }
-        if ($p.Section -eq 'skin.pill' -and $p.Key -eq 'size' -and $p.Parent -eq 'card') { $paper = ($p.Value.Trim('[', ']') -split ',') | ForEach-Object { [double]$_ } }
-    }
-    # 只有默认主题（第一份）读得到全部字段；风格文件盖上后用同一套 token 再算一次，所以每份文件处理完都评估一次
-    $g = $grainRef.Trim('"'); if ($g.StartsWith('$')) { $g = $tokens[$g.Substring(1)] }
-    $alpha = if ($g -match '^#[0-9A-Fa-f]{8}$') { [Convert]::ToInt32($g.Substring(7, 2), 16) / 255.0 } else { 0 }
-    if ($grainSize -le 0 -or -not $paper) { $hits += [pscustomobject]@{ Level = '红'; H = [pscustomobject]@{ Rule = 'V10'; File = $rel; Section = 'node.card'; Text = '读不到 grain_size 或 [skin.pill] size' } }; continue }
-    $fiber = Join-Path $root 'assets/texture/paper-fiber.png'
-    $bmpSize = [Drawing.Image]::FromFile($fiber); $tw = $bmpSize.Width; $th = $bmpSize.Height; $bmpSize.Dispose()
-    $m = [FiberDensity]::Measure($fiber, $paper[0] * $tw / $grainSize, $paper[1] * $th / $grainSize)
-    $lc = Lum $tokens['face']; $li = Lum $tokens['ink']; $ld = Lum $tokens['desk']
-    $paperL = $lc - $alpha * $m[1] * ($lc - $li)
-    Write-Output ("i [V10] {0}：纸面亮度 {1:F1}，桌面 {2:F1}，差 {3:F1}（要求 ≥ 2）" -f $rel, $paperL, $ld, ($paperL - $ld))
-    if ($paperL -lt $ld + 2) {
-        $hits += [pscustomobject]@{ Level = '红'; H = [pscustomobject]@{ Rule = 'V10'; File = $rel; Section = 'tokens'; Text = ('纸面亮度 {0:F1} 比桌面 {1:F1} 亮不到 2（纸色 {2:F1}，纸纹 α={3:F3}，最浓窗口 D={4:F2}）' -f $paperL, $ld, $lc, $alpha, $m[1]) } }
-    }
 }
 
 # ---- 运行（和 check-rules.ps1 同一套：基线只减不增）----

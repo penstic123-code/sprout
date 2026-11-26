@@ -125,7 +125,7 @@ impl SpaceView {
             }
             let t = &label.title;
             let room = style.size[0] - label.padding * 2.0;
-            let greek = measure::wrap(&basis.contents[&node.id].title, t.size, room, t.max_lines.round() as usize).iter().map(|l| measure::width(l, t.size).min(room)).collect();
+            let greek = measure::wrap(&basis.contents[&node.id].title, t.size, t.tracking, room, t.max_lines.round() as usize).iter().map(|l| measure::width(l, t.size, t.tracking).min(room)).collect();
             at.insert(inst.id, items.len());
             owner.entry(node.id).or_insert(items.len());
             items.push(Item { inst: i, node: node.id, space: 0, size: layout.size(inst.id), frame: None, paper: n, greek });

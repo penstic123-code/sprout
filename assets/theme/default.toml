@@ -106,16 +106,12 @@ font_hand  = "$font_ui"
 font_text  = "$font_ui"
 red      = "$ink"        # j 没有红：原来取红的点缀先取墨
 ring     = "$clear"      # j 的卡不描边，靠棱
-print    = "$face"
 grain    = "$clear"      # j 没有纸纹；实例覆盖里存着 "$grain"，名字要在。闪卡封纸的纹理另放 [recall.seal]
-sh_thick     = "$sh_none"
 sh_contact   = "$sh_e1_near"
 sh_ambient   = "$sh_e1_far"
 sh_lift      = "$sh_e2_far"
 sh_float     = "$sh_e2_far"
 sh_page      = "$sh_e2_far"
-sh_print     = "$sh_e1_near"
-sh_print_far = "$sh_e1_far"
 r_paper = 1.2
 r_ui    = 2
 r_round = "$r_pill"
@@ -281,7 +277,7 @@ mark    = { size = [9, "$w_hair"], gap = 4, color = "$ink" }
 [state.faded]
 opacity = "$o_faded"
 
-# 标签级是同一张纸：纸的大小、纸色、圆角、纸边、接触影、纸纹、歪斜都取这张卡在卡片级的样子（kb-scene board.rs same_paper），
+# 标签级是同一张纸：纸的大小、纸色、圆角、纸边、棱、两层影都取这张卡在卡片级的样子（kb-scene board.rs same_paper），
 # 这里只写纸上的字和状态：一到两行手写展示级标题，正文和元信息隐去。远看的纸形把这几行标题画成淡墨条（[lod] greek）。
 [node.label]
 fixed     = 0
@@ -290,7 +286,6 @@ band      = 0
 fill2     = "$desk"
 accent    = "$red"
 stroke    = { color = "$ink", width = 0, dash = [] }
-shadow2   = "$sh_ambient"
 title     = { size = "$t_title", weight = 400, color = "$ink", opacity = 1, line_height = "$lh_title", max_lines = 2, font = "$font_title", stroke = 0.43 }
 body      = { size = "$t_body", weight = 400, color = "$ink2", opacity = 0, line_height = "$lh_body", max_lines = 0, font = "$font_serif" }
 tag       = { size = "$t_meta", weight = 400, color = "$ink2", opacity = 0, line_height = "$lh_meta", max_lines = 1, font = "$font_serif" }
@@ -301,7 +296,7 @@ opacity   = 1
 [node.card]
 fixed     = 0
 size      = [220, 200]
-radius    = "$r_paper"
+radius    = "$r_card"
 padding   = "$s24"
 band      = 0
 fill      = "$face"
@@ -310,14 +305,10 @@ fill2     = "$desk"
 accent    = "$red"
 fill_mode = "solid"
 grain     = "$grain"
-grain_size = 198
-grain_max = 1
-# 纸卡没有描边：往正下方露的厚度（thick）+ 两层贴面影（接触影 shadow、环境影 shadow2）+ 一圈纸外缘（edge）+ 扫描纸纹（grain）。stroke 留给草稿的虚线。
+# 纸卡没有描边：一档成对的高度（elev = "card"：棱 + 接触影 + 环境影）+ 一圈纸外缘（edge）。stroke 留给草稿的虚线。
 stroke    = { color = "$ink", width = 0, dash = [] }
 edge      = { color = "$ring", width = "$w_hair", dash = [] }
-thick     = "$sh_thick"
-shadow    = "$sh_contact"
-shadow2   = "$sh_ambient"
+elev      = "card"
 # 字号只取阶（visual-language.md「档位」）：标题 t_title（手写）、正文 t_body（宋体）、元信息 t_meta。
 title     = { size = "$t_title", weight = 400, color = "$ink", opacity = 1, line_height = "$lh_title", max_lines = 2, font = "$font_title", stroke = 0.43 }
 body      = { size = "$t_body", weight = 400, color = "$ink2", opacity = 1, line_height = "$lh_body", max_lines = 4, font = "$font_serif" }
@@ -328,8 +319,6 @@ minor     = { size = "$t_lead", weight = 500, color = "$ink", opacity = 1, line_
 sep       = { color = "$hair", width = "$w_hair", dash = [] }
 strike    = { color = "$ink", width = "$w_line" }
 rule      = { color = "$ink", width = "$w_rule" }
-# 整张卡最多歪几度（按卡片 id 散在 ±tilt 之间，不闪）：一点点，像随手放下的纸，不像排过版也不乱。
-tilt        = 0.4
 mark      = { size = [0, 0], gap = 0, color = "$clear" }
 lift      = 0
 scale     = 1
@@ -438,7 +427,7 @@ card  = { size = [230, 165], band = "$s4", fill2 = "$face" }
 name  = "文字"
 decor = []
 slots = ["body"]
-card  = { size = [280, 40], padding = "$s4", fill = "$clear", tilt = 0, body = { font = "$font_text", size = "$t_lead", color = "$ink", max_lines = 99 } }
+card  = { size = [280, 40], padding = "$s4", fill = "$clear", body = { font = "$font_text", size = "$t_lead", color = "$ink", max_lines = 99 } }
 # 标签级内边距同卡片级：实例的高是按卡片级的内边距量的（fit.rs），换到标签级若用全局的大内边距，字就只剩一行加省略号。
 label = { padding = "$s4", body = { font = "$font_text", size = "$t_lead", color = "$ink", max_lines = 99, opacity = 1 } }
 
@@ -917,7 +906,7 @@ opacity = 1
 # 界面图标：和卡片同一支笔（走 [pencil]），形状在 [doodle.*]；线宽取 stroke.width，大小取 size。
 [ui.icon]
 size   = [18, 18]
-stroke = { color = "$ink", width = "$w_line" }
+stroke = { color = "$ink", width = "$w_ico" }
 
 [ui.menu]
 size    = [180, 0]
@@ -1438,16 +1427,12 @@ small   = { size = "$u_meta", weight = 400, color = "$ink3", opacity = 1, line_h
 rel     = { size = "$u_meta", weight = 400, color = "$ink2", opacity = 1, line_height = 2.1, font = "$font_serif" }
 code    = { size = "$u_ctrl", weight = 400, color = "$ink2", opacity = 1, line_height = 1.9, font = "$font_mono" }
 done    = { size = "$u_read", weight = 400, color = "$ink3", opacity = 1, line_height = 1.9, font = "$font_serif" }
-# 贴在纸上的冲印照片：相纸色、白边、歪的范围（度）、宽占版心几成、竖图高不超过窗口高几成、读不出尺寸时空图位的宽高比、两层贴着的影、说明文字的位置。
+# 满版照片（restyle-v3.md 2.4）：左右各出血 bleed、圆角、竖图高不超过窗口高几成、读不出尺寸时空图位的宽高比、说明文字的位置。
 [ui.page_print]
-paper       = "$print"
-border      = 9
-tilt        = 1.2
-share       = 0.78
+bleed       = "$s24"
+radius      = "$r_m"
 max_h       = 0.6
 blank       = 1.6
-shadow      = "$sh_print"
-shadow2     = "$sh_print_far"
 caption_gap = 12
 caption_x   = 4
 # 在页上打字：光标宽和颜色、选区底色、输入法组字的下划线、停手多久写回文件（毫秒）、[[ 补全列几张卡。

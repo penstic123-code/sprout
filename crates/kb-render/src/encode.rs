@@ -4,12 +4,12 @@ use kb_scene::draw::{Paint, Point, Prim, Rect};
 use vello::{
     Scene,
     kurbo::{self, Affine, BezPath, Cap, Join, RoundedRect, Stroke},
-    peniko::{Color, Fill, Gradient},
+    peniko::{self, Color, Fill, Gradient},
 };
 
 use crate::{images::Images, text::TextCache, tiles::Tiles};
 
-/// turns 是 Turn/Unturn 叠起来的变换栈（空 = 不转）；每个图元按栈顶的变换画，图元本身不改。
+/// turns 是 Turn/Unturn、Layer/Unlayer 叠起来的变换栈（空 = 不变换）；每个图元按栈顶的变换画，图元本身不改。
 /// images 是 None（没接知识库的渲染器：基准、控件图库）时不画位图。
 pub fn prim(scene: &mut Scene, text: &mut TextCache, tiles: &mut Tiles, images: Option<&mut Images>, turns: &mut Vec<Affine>, p: &Prim) {
     let id = turns.last().copied().unwrap_or(Affine::IDENTITY);
@@ -73,6 +73,17 @@ pub fn prim(scene: &mut Scene, text: &mut TextCache, tiles: &mut Tiles, images: 
         Prim::Unclip => scene.pop_layer(),
         Prim::Turn { center, angle } => turns.push(id * Affine::rotate_about(*angle as f64, kurbo::Point::new(center[0] as f64, center[1] as f64))),
         Prim::Unturn => {
+            turns.pop();
+        }
+        // 透明度层：vello 的 push_layer 把之后画的整组乘 alpha、裁到 clip（clip 和组里的图元用同一个变换）。
+        Prim::Layer { clip, alpha, transform } => {
+            let t = id * Affine::new(transform.map(f64::from));
+            let shape = kurbo::Rect::new(clip[0] as f64, clip[1] as f64, clip[2] as f64, clip[3] as f64);
+            scene.push_layer(Fill::NonZero, peniko::Mix::Normal, *alpha, t, &shape);
+            turns.push(t);
+        }
+        Prim::Unlayer => {
+            scene.pop_layer();
             turns.pop();
         }
     }

@@ -152,6 +152,16 @@ selection = "#3b6cf633"
 - 尺寸字段 `fixed`（0–1）决定尺寸单位：1 = 屏幕像素（点、标签不随缩放变），0 = 世界单位（卡片）；它本身也插值，所以标签长成卡片是连续的。
 - 阈值、过渡时长、缓动全部来自主题。
 
+## 材质和字的画法（V2，restyle-v3.md 第 2 节）
+
+- **一个面**：`kb-scene/src/sheet.rs` 是唯一的画法，白板的卡、标签级的纸、远看的纸形、纸叠、编辑页的纸和 kb-ui 的控件底（`paint.rs draw_box`）都调它。从下到上：环境影 `shadow2` → 接触影 `shadow`（`Prim::Shadow`，vello 解析式模糊矩形）→ 面 → 棱。四项由样式里的 `elev = "<名>"` 从 `[elev.*]` 整组取（`Theme::resolve`）。
+- **棱**：三块同圆角的实心矩形（底沿色、往上收 `width` 的顶沿色、上下各收 `width` 的面色），底沿和顶沿色先叠在面色上算成不透明色；屏上宽不到半像素只画面色那块。**凹槽**：同样的收边法画底沿一线亮，再在槽里裁一块，放一个槽顶外面的模糊矩形，模糊尾巴落进槽里就是内上影。影子按 R2 的规则省：偏移和模糊都不到半像素的层不出。
+- **满版照片**：`sheet::photo`（裁到圆角 → `Prim::Image` 铺满居中裁）。编辑页的照片左右各出血 `[ui.page_print] bleed`、圆角 `radius`。
+- **字距**：`draw::Text.tracking`（em），kb-render 交给 parley 的 `LetterSpacing`、排版缓存的键带上它；量字的三处都用同一个值：kb-scene `measure.rs` 的估宽每个字加 `tracking` 个字号，kb-ui 的 `Measure::width` 和 kb-text `Measurer::width` 都多一个 `tracking` 参数。字体（自带 + 用户加的）由 `kb_text::fonts::install` 开窗前装一次，画字、量字、编辑页拿到同一批。
+- **图标**：`kb-scene/src/doodle.rs` 画干净的墨线（`Prim::Line`，圆头圆角），路径按图标边长放大，线宽是调用方给的屏幕像素（界面图标 `[ui.icon] stroke = $w_ico` × dpr），不随图标大小变。
+- **透明度层**：`Prim::Layer { clip, alpha, transform }` / `Unlayer`（vello `push_layer`），给子白板进出的交叉淡化和拖起的整块半透明用。
+- 纸纹（`Tile::Paper`）卡和纸都不再铺，渲染器的纹理留给闪卡封纸；`NodeStyle.grain` / 框的 `grain` 只剩调色盘纹理格读，B4b 一起删。
+
 ## 按层级显示
 
 只画两层、框和收起的卡、合并连线、纸形，规则见 [space.md](space.md)，怎么接进代码见 [space-build.md](space-build.md)（白板 `kb-scene/src/board.rs`、`space.rs`、`frame.rs`，样子在主题 `[frame]`）。

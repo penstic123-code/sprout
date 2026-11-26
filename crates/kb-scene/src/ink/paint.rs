@@ -65,6 +65,8 @@ pub fn stroke(out: &mut Vec<Prim>, s: &Stroke, pts: &[[f64; 3]], theme: &Theme, 
             color: c,
             scale: 1.0,
             stroke: 0.0,
+            // 字距按设计字号（缩放 1 时）取 [type] 的档，和别处的字一样。
+            tracking: theme.type_rule.tracking(theme.stroke.label),
             spans: Vec::new(),
         }));
     }

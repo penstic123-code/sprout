@@ -1,64 +1,104 @@
-//! 一张纸（visual-language.md「材质」）：从下到上环境影、接触影、厚度、纸色、扫描纸纹、纸外缘。
-//! 卡片（node.rs）、远看的纸形（board.rs）、收起的纸叠（frame.rs）都从这一处画，取卡片级的同一组主题值——
-//! 远近只换纸的大小，不换语言。只画纸，不画纸上的东西。
-//! 尺寸单位是画笔的 k（一个样式单位多少屏幕像素）：影子、圆角、纸边宽、纸纹都按它。
+//! 一个凸起或凹下的面（ui-redesign.md「材质系统」、restyle-v3.md 第 2 节）：从下到上环境影、接触影、面、棱；
+//! 凹下的面是槽底、底沿一线亮、上沿内影。白板的卡片（node.rs）、远看的纸形（board.rs）、收起的纸叠（frame.rs）、
+//! 编辑页的纸，和 kb-ui 的控件底（paint.rs draw_box）都从这一处画——远近、白板和界面只换大小，不换语言。
+//! 只画面，不画面上的东西。尺寸单位是 k（一个样式单位多少屏幕像素）：影子、圆角、棱宽都按它。
+//! 都用实心圆角矩形和解析式的模糊矩形拼，除了凹槽的一次裁剪不用离屏层，也不用模糊滤镜（restyle-v3.md 第 2 节）。
 
-use kb_theme::{FillMode, NodeStyle, Rgba, ShadowStyle};
+use std::sync::Arc;
+
+use kb_theme::{BevelStyle, FillMode, NodeStyle, Rgba, ShadowStyle, WellStyle};
 
 use crate::{
-    draw::{Prim, Rect},
+    draw::{Color, Prim, Rect},
     painter::Painter,
     path,
     pencil::Pen,
 };
 
-/// 纸的圆角（屏幕像素）：样式圆角乘 k，不超过短边一半（再大就成了胶囊）。装饰排版也用它。
+/// 面的圆角（屏幕像素）：样式圆角乘 k，不超过短边一半（再大就成了胶囊）。装饰排版也用它。
 pub fn radius(s: &NodeStyle, k: f32, rect: Rect) -> f32 {
     (s.radius * k).min((rect[2] - rect[0]) / 2.0).min((rect[3] - rect[1]) / 2.0).max(0.0)
 }
 
-/// 这张纸歪几度（弧度）：按 id 散在 ±tilt 之间（九档），缩放拖动时不变；张张一样歪反而像排过版。
-/// 先乘一个奇数再取高位，相邻 id 也能落到不同档。
-pub fn turn(seed: u64, tilt: f32) -> f32 {
-    let step = (seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 60) % 9;
-    (tilt * (step as f32 / 4.0 - 1.0)).to_radians()
-}
-
-/// 在 rect（屏幕像素）画一张纸：材质取样式 s，纸色 fill 单给（调色盘的纸色块）；
-/// grain = false 不铺纸纹（远看的纸形：看不出，省一层贴图）。
-/// 平涂、实线纸边时直接出矩形图元（Pen::border 对干净的笔也是），不走路径采样：远看一屏几十上百张纸，每帧不为它们分配。
-/// 底色全透明就是没有纸（自由文字的皮肤 bare）：影子、厚度、纸纹、纸边都不画，字直接写在桌面上。
-pub fn paint(p: &mut Painter, rect: Rect, s: &NodeStyle, fill: Rgba, grain: bool) {
+/// 在 rect（屏幕像素）画一个面：材质取样式 s，面色 fill 单给（调色盘的纸色块、背卡的 fill2）。
+/// 平涂时直接出矩形图元，不走路径采样：远看一屏几十上百张纸，每帧不为它们分配。
+/// 底色全透明就是没有面（自由文字的皮肤 bare）：影子、棱、纸边都不画，字直接写在桌面上。
+pub fn paint(p: &mut Painter, rect: Rect, s: &NodeStyle, fill: Rgba) {
     if fill.0[3] <= 0.0 {
         return;
     }
     let (k, o) = (p.k, p.opacity);
-    let fade = |c: Rgba| [c.0[0], c.0[1], c.0[2], c.0[3] * o];
     let r = radius(s, k, rect);
-    let [x0, y0, x1, y1] = rect;
-    // 环境影在下、接触影在上：纸贴着桌面，不浮。厚度是同一张纸往正下方平移、不模糊的一层，
-    // 被纸盖住后只露出下沿一条切口（左右上都不露），所以和影子同一个画法。
-    for sh in [&s.shadow2, &s.shadow, &s.thick] {
-        under(p.out, rect, r, sh, k, fade(sh.color));
+    // 环境影在下、接触影在上：两层一起读作这张纸离桌面多高（[elev.*] 成对给）。
+    for sh in [&s.shadow2, &s.shadow] {
+        under(p.out, rect, r, sh, k, fade(sh.color, o));
     }
     if s.fill_mode == FillMode::Solid {
-        p.out.push(Prim::Fill { rect, radius: r, color: fade(fill) });
+        face(p.out, rect, r, fill, &s.bevel, &s.well, k, o);
     } else {
+        let [x0, y0, x1, y1] = rect;
         p.fill(&path::round_rect(x0, y0, x1, y1, r), fill, s.fill_mode);
     }
-    // 纸纹压在底色上、内容下：纸本身的纤维和明暗不匀，字和画都在它上面。
-    if grain {
-        p.grain(&path::round_rect(x0, y0, x1, y1, r), s.grain, s.grain_size, s.grain_max);
-    }
     if s.edge.width > 0.0 {
-        Pen { pencil: p.pencil, color: fade(s.edge.color), width: s.edge.width * k, dpr: p.dpr, seed: p.seed }.border(p.out, rect, r, k, false, s.edge.dash.0);
+        Pen { pencil: p.pencil, color: fade(s.edge.color, o), width: s.edge.width * k, dpr: p.dpr, seed: p.seed }.border(p.out, rect, r, k, false, s.edge.dash.0);
     }
 }
 
-/// 纸下面的一层（影子或厚度）：纸的矩形往外扩 spread、往下移 dy，再模糊 blur（都乘 k，屏幕像素）。
-/// 远看省掉看不见的：偏移和模糊都不到半个像素的层不出；模糊不到半个像素的出实心矩形（厚度本来就不模糊）。
+/// 面本身（不含落影）：平涂的面色，有棱就叠出棱，有凹槽就画槽。kb-ui 的控件底也调它（和白板同一个画法）。
+/// o 是整体透明度。
+///
+/// 棱（restyle-v3.md 2.2）是三块同圆角的实心矩形，不裁剪也不描边：整块底沿色 → 往上收 width 的一块顶沿色 →
+/// 上下各收 width 的一块面色。底沿、顶沿色先按透明度叠在面色上算成不透明色，三块叠起来才不透出下面那块。
+/// 棱宽不到半个屏幕像素（远看）只画面色那一块：画了也分辨不出，一万张卡远看时每张省两个填充。
+///
+/// 凹槽（2.3）用同样的收边法画底沿一线亮，再在槽里裁一块、把一个模糊矩形放在槽顶外面，它的模糊尾巴漏进槽里就是内上影。
+#[allow(clippy::too_many_arguments)]
+pub fn face(out: &mut Vec<Prim>, rect: Rect, r: f32, fill: Rgba, bevel: &BevelStyle, well: &WellStyle, k: f32, o: f32) {
+    let [x0, y0, x1, y1] = rect;
+    let (bw, ww) = (bevel.width * k, well.width * k);
+    let raised = bw >= 0.5 && (bevel.top.0[3] > 0.0 || bevel.bottom.0[3] > 0.0) && y1 - y0 > bw * 2.0;
+    let sunk = ww >= 0.5 && well.bottom.0[3] > 0.0 && y1 - y0 > ww;
+    if raised {
+        out.push(Prim::Fill { rect, radius: r, color: fade(over(bevel.bottom, fill), o) });
+        out.push(Prim::Fill { rect: [x0, y0, x1, y1 - bw], radius: r, color: fade(over(bevel.top, fill), o) });
+        out.push(Prim::Fill { rect: [x0, y0 + bw, x1, y1 - bw], radius: r, color: fade(fill, o) });
+    } else if sunk {
+        out.push(Prim::Fill { rect, radius: r, color: fade(over(well.bottom, fill), o) });
+        out.push(Prim::Fill { rect: [x0, y0, x1, y1 - ww], radius: r, color: fade(fill, o) });
+    } else {
+        out.push(Prim::Fill { rect, radius: r, color: fade(fill, o) });
+    }
+    inner_shadow(out, rect, r, &well.shadow, k, fade(well.shadow.color, o));
+}
+
+/// 槽里的内上影：裁到槽里，模糊矩形的下沿压在槽顶往下 dy 处、左右和上面都伸出槽外一个模糊半径以上，
+/// 只有往下的那条模糊尾巴落进槽里。偏移和模糊都不到半像素就不画（同 under）。
+fn inner_shadow(out: &mut Vec<Prim>, rect: Rect, r: f32, sh: &ShadowStyle, k: f32, color: Color) {
+    let (dy, blur) = (sh.dy * k, sh.blur * k);
+    if color[3] <= 0.0 || (dy < 0.5 && blur < 0.5) {
+        return;
+    }
+    let [x0, y0, x1, _] = rect;
+    let reach = blur * 2.0 + r;
+    out.push(Prim::Clip { rect, radius: r });
+    out.push(Prim::Shadow { rect: [x0 - reach, y0 - reach * 2.0, x1 + reach, y0 + dy], radius: 0.0, blur, color });
+    out.push(Prim::Unclip);
+}
+
+/// 满版照片（restyle-v3.md 2.4）：图铺满 rect、裁到同一个圆角里（多出的居中裁掉）。图位的底色由调用方先铺。
+pub fn photo(out: &mut Vec<Prim>, rect: Rect, r: f32, src: &Arc<str>, o: f32) {
+    if o <= 0.0 {
+        return;
+    }
+    out.push(Prim::Clip { rect, radius: r });
+    out.push(Prim::Image { rect, src: src.clone(), alpha: o });
+    out.push(Prim::Unclip);
+}
+
+/// 面下面的一层落影：面的矩形往外扩 spread、往下移 dy，再模糊 blur（都乘 k，屏幕像素）。
+/// 远看省掉看不见的：偏移和模糊都不到半个像素的层不出；模糊不到半个像素的出实心矩形。
 /// 这不是另设的门槛，只是不画屏幕上分辨不出的东西（远看一屏上百张纸，每张少两层模糊）。
-pub(crate) fn under(out: &mut Vec<Prim>, rect: Rect, r: f32, sh: &ShadowStyle, k: f32, color: [f32; 4]) {
+pub fn under(out: &mut Vec<Prim>, rect: Rect, r: f32, sh: &ShadowStyle, k: f32, color: Color) {
     let (dy, blur, grow) = (sh.dy * k, sh.blur * k, sh.spread * k);
     if color[3] <= 0.0 || (dy < 0.5 && blur < 0.5) {
         return;
@@ -66,4 +106,16 @@ pub(crate) fn under(out: &mut Vec<Prim>, rect: Rect, r: f32, sh: &ShadowStyle, k
     let rect = [rect[0] - grow, rect[1] - grow + dy, rect[2] + grow, rect[3] + grow + dy];
     let radius = (r + grow).max(0.0);
     out.push(if blur < 0.5 { Prim::Fill { rect, radius, color } } else { Prim::Shadow { rect, radius, blur, color } });
+}
+
+/// 颜色乘整体透明度。
+pub fn fade(c: Rgba, o: f32) -> Color {
+    [c.0[0], c.0[1], c.0[2], c.0[3] * o]
+}
+
+/// top 按自己的透明度叠在 base 上（sRGB 里的普通"盖上去"，和 CSS 的 inset 阴影叠在背景上一样），透明度取 base 的。
+fn over(top: Rgba, base: Rgba) -> Rgba {
+    let a = top.0[3];
+    let c = |i: usize| top.0[i] * a + base.0[i] * (1.0 - a);
+    Rgba([c(0), c(1), c(2), base.0[3]])
 }

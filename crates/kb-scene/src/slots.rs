@@ -63,10 +63,10 @@ pub type Mark<'a> = &'a dyn Fn(&mut Painter, Rect, [f32; 2]);
 /// 标题：先让装饰在字下面画（不画进量高度那一遍），再写字。
 fn title(p: &mut Painter, s: &NodeStyle, c: &Content, b: Room, al: Align, mark: Mark) -> f32 {
     let n = fit(p, &s.title, b.h);
-    let lines = measure::wrap(&c.title, s.title.size, b.w / p.k, n.max(0.0) as usize);
+    let lines = measure::wrap(&c.title, s.title.size, s.title.tracking, b.w / p.k, n.max(0.0) as usize);
     if let Some(last) = lines.last().filter(|_| !p.dry) {
         let lh = line_h(p, &s.title);
-        let w = (measure::width(last, s.title.size) * p.k).min(b.w);
+        let w = (measure::width(last, s.title.size, s.title.tracking) * p.k).min(b.w);
         let (x, room) = if al == Align::Center { (b.x - w / 2.0, [b.x - b.w / 2.0, b.x + b.w / 2.0]) } else { (b.x, [b.x, b.x + b.w]) };
         let y = b.y + (lines.len() - 1) as f32 * lh;
         mark(p, [x, y, x + w, y + lh], room);
@@ -119,12 +119,11 @@ fn items(p: &mut Painter, s: &NodeStyle, c: &Content, mut b: Room, al: Align) ->
         let top = y + (lh - bx) / 2.0;
         if *done {
             p.fill(&path::rect([b.x, top, b.x + bx, top + bx], 0.0), s.strike.color, kb_theme::FillMode::Solid);
-            // 勾用干净的笔（p.pencil，不是画的线那支）：方框是几何的，勾跟着它。
             if let Some(d) = check.filter(|_| !p.dry) {
                 let [r, g, bl, a] = s.fill.0;
                 let paper = [r, g, bl, a * p.opacity];
                 let ink = doodle::Ink { ink: paper, paper, tint: None, width: sw };
-                doodle::paint(p.out, d, [b.x, top], bx, &ink, p.pencil, p.dpr, k, p.seed);
+                doodle::paint(p.out, d, [b.x, top], bx, &ink);
             }
         } else {
             let h = sw / 2.0;
@@ -133,7 +132,7 @@ fn items(p: &mut Painter, s: &NodeStyle, c: &Content, mut b: Room, al: Align) ->
         let ts = if *done { TextStyle { color: s.tag.color, ..s.body } } else { s.body };
         p.text(label, &ts, b.x + gap, y, b.w - gap, Align::Start, 1.0);
         if *done {
-            let w = (measure::width(label, s.body.size) * k).min(b.w - gap);
+            let w = (measure::width(label, s.body.size, s.body.tracking) * k).min(b.w - gap);
             let mid = y + lh / 2.0;
             p.line(&polyline(&[[b.x + gap, mid], [b.x + gap + w, mid]], false), s.strike.color, sw, [0.0, 0.0], 60 + sub);
         }

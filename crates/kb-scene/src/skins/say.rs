@@ -18,7 +18,7 @@ pub struct Say;
 /// 这张卡的正文是不是"一句、一行放得下"（宽 = 纸宽减两边内边距，和内容区同宽）。
 fn one(b: &Geo, s: &NodeStyle, i: &Info) -> bool {
     let body = &i.content.body;
-    shown(&s.body) && !body.is_empty() && !body.contains('\n') && measure::width(body, s.title.size) * b.k <= b.rect[2] - b.rect[0] - b.pad * 2.0
+    shown(&s.body) && !body.is_empty() && !body.contains('\n') && measure::width(body, s.title.size, s.title.tracking) * b.k <= b.rect[2] - b.rect[0] - b.pad * 2.0
 }
 
 /// 那一句的顶（屏幕像素）：底边离纸底 band。

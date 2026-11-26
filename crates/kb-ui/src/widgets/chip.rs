@@ -14,7 +14,7 @@ impl Ui<'_> {
     /// 纸色块：颜色 color 的一小方纸（纸边、接触影、圆角取部件 paint_chip）。
     pub fn paper_chip(&mut self, id: Id, rect: Rect, color: Color, flags: Flags) {
         let (clicked, r, s) = self.chip(id, rect, "paint_chip", flags);
-        self.with_painter(id.0, s.opacity, |p| sheet::paint(p, r, &s, Rgba(color), false));
+        self.with_painter(id.0, s.opacity, |p| sheet::paint(p, r, &s, Rgba(color)));
         self.underline(r, &s);
         if clicked {
             self.emit(Event::Clicked(id));

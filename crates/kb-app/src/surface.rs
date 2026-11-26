@@ -21,12 +21,12 @@ pub struct Surface {
 
 impl Surface {
     /// images：卡片上位图相对的知识库文件夹；假数据时没有，图位只有占位。
-    pub fn new(window: Arc<Window>, images: Option<PathBuf>, fonts: &[Vec<u8>], books: &mut Books) -> Self {
+    pub fn new(window: Arc<Window>, images: Option<PathBuf>, books: &mut Books) -> Self {
         let mut cx = RenderContext { instance: kb_render::device::instance(), devices: Vec::new() };
         let size = window.inner_size();
         let surface = pollster::block_on(cx.create_surface(window.clone(), size.width.max(1), size.height.max(1), wgpu::PresentMode::AutoVsync))
             .expect("创建 surface 失败");
-        let mut renderer = Renderer::new(&cx.devices[surface.dev_id].device, fonts);
+        let mut renderer = Renderer::new(&cx.devices[surface.dev_id].device);
         if let Some(root) = images.clone() {
             // 后台解好一张图就叫窗口重画一帧换上（winit 的 request_redraw 可以在别的线程上调）。
             renderer.set_images(root, books.settings.cache_mb << 20, move || window.request_redraw());

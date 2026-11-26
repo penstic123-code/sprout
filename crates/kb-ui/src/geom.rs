@@ -62,5 +62,11 @@ pub fn offset(p: &Prim, d: Point) -> Prim {
         Prim::Unclip => Prim::Unclip,
         Prim::Turn { center, angle } => Prim::Turn { center: [center[0] + d[0], center[1] + d[1]], angle: *angle },
         Prim::Unturn => Prim::Unturn,
+        // 组里的图元整体挪了 d：新变换 = 先挪回去、原变换、再挪过来（clip 在变换前，跟着内容挪）。
+        Prim::Layer { clip, alpha, transform: [a, b, c, e, f, g] } => {
+            let t = [*a, *b, *c, *e, f + d[0] - (a * d[0] + c * d[1]), g + d[1] - (b * d[0] + e * d[1])];
+            Prim::Layer { clip: r(clip), alpha: *alpha, transform: t }
+        }
+        Prim::Unlayer => Prim::Unlayer,
     }
 }

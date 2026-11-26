@@ -1,5 +1,5 @@
 //! 绘制清单：渲染器唯一认识的东西。坐标全是屏幕物理像素，颜色是算好的 sRGB 0–1。
-//! 现有图元见 Prim；透明度层、背景模糊以后按 architecture.md 第 4 节加。
+//! 现有图元见 Prim。不做背景模糊（restyle-v3.md 第 2 节）。
 
 /// [r, g, b, a]，sRGB 0–1。
 pub type Color = [f32; 4];
@@ -41,6 +41,8 @@ pub struct Text {
     /// 字形外再用同色描一圈的宽（排版单位，和 size 一样乘 scale）：手写标题加粗。0 = 不描。不改排版宽度。
     /// kb-render 把字形轮廓往外扩这一半宽（圆角）后只填一遍，外形和描一圈相同。
     pub stroke: f32,
+    /// 字距（em，乘 size 是每个字后多出的排版单位）：kb-render 交给排版，量字（kb-scene measure.rs 的估算、kb-text Measurer）按同一个值。
+    pub tracking: f32,
     /// 行内样式（加粗、斜体、双链的下划线）：text 里的字节范围。编辑页和卡片的字共用这一个机制；空 = 整段一个样。
     pub spans: Vec<Span>,
 }
@@ -80,6 +82,11 @@ pub enum Prim {
     /// 整张卡歪着贴时用：渲染器对整组做一次仿射变换（投影、文字一起转），图元本身不改不展开。
     Turn { center: Point, angle: f32 },
     Unturn,
+    /// 透明度层开始（restyle-v3.md 2.7）：之后的图元先画成一组，整组乘 alpha、做一次仿射 transform
+    /// （kurbo 的六个系数 [a, b, c, d, e, f]：x' = a·x + c·y + e，y' = b·x + d·y + f），只在 clip（变换前的屏幕像素）里画，
+    /// 直到配对的 `Unlayer`。子白板进出的交叉淡化、拖起的整块半透明用；只在动画那几百毫秒里出现。可以嵌套，必须配对。
+    Layer { clip: Rect, alpha: f32, transform: [f32; 6] },
+    Unlayer,
 }
 
 /// 填充的铺法。平铺纹理的图案由渲染器按种类生成（算法同实验室），这里只说铺哪种、什么颜色、钉在哪。
@@ -100,7 +107,8 @@ pub enum Tile {
     /// 桌面底纹：方格、点阵（带间距，屏幕像素）。
     Grid(f32),
     DotGrid(f32),
-    /// 纸卡的纸纹：一张真实扫描的纸面灰度图（assets/texture/paper-fiber.png），纤维和轻微的明暗不匀。
+    /// 纸纹：一张真实扫描的纸面灰度图（assets/texture/paper-fiber.png），纤维和轻微的明暗不匀。
+    /// j 的卡和纸都不铺（restyle-v3.md 1.2）；留给闪卡的封纸（全屏唯一带纸纹的面，ui-redesign.md「材质系统」）。
     Paper,
 }
 
