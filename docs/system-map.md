@@ -203,7 +203,7 @@ graph BT
 | 段 | `[段]` 个数 | 读的文件 |
 |---|---|---|
 | `tokens` | 1 | kb-theme/load.rs |
-| `global` | 1 | kb-app/chat/view.rs、kb-app/crumbs.rs、kb-app/proposal_bar.rs、kb-scene/board.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/frame.rs、kb-scene/miniature.rs、kb-scene/page/mod.rs、kb-ui/paint.rs、kb-ui/ui.rs、kb-ui/widgets/chat_list.rs、kb-ui/widgets/link_preview.rs、kb-ui/widgets/sidebar.rs |
+| `global` | 1 | kb-app/chat/view.rs、kb-app/crumbs.rs、kb-app/proposal_bar.rs、kb-scene/board.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/frame.rs、kb-scene/miniature.rs、kb-scene/page/mod.rs、kb-ui/paint.rs、kb-ui/ui.rs、kb-ui/widgets/chat_list.rs、kb-ui/widgets/drop_title.rs、kb-ui/widgets/link_preview.rs、kb-ui/widgets/navbar.rs |
 | `view` | 1 | kb-app/bench.rs、kb-app/board_page.rs、kb-app/chat/preview.rs、kb-app/stage.rs |
 | `lod` | 1 | kb-app/board_shots.rs、kb-app/canvas.rs、kb-app/chat/preview.rs、kb-app/nav.rs、kb-scene/board.rs、kb-scene/frame.rs、kb-scene/walk.rs |
 | `pencil` | 2 | kb-app/board_shots.rs、kb-scene/board.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/frame.rs、kb-scene/ink/mod.rs、kb-scene/ink/paint.rs、kb-scene/miniature.rs、kb-scene/page/mod.rs、kb-scene/proposal.rs、kb-ui/paint.rs |
@@ -230,9 +230,9 @@ graph BT
 | `brush` | 7 | kb-app/ink_bar.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |
 | `deco` | 9 | kb-app/ink_bar.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |
 | `status` | 3 | kb-app/canvas.rs、kb-app/co2_shots.rs、kb-app/drop_in.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/miniature.rs、kb-scene/page/doc.rs |
-| `ui` | 92 | kb-app/board_bar.rs、kb-app/chat/input.rs、kb-app/chat/mod.rs、kb-app/chat/view.rs、kb-app/crumbs.rs、kb-app/edge_bar.rs、kb-app/egui_layer.rs、kb-app/full_shots.rs、kb-app/ink_bar.rs、kb-app/layers.rs、kb-app/nav.rs、kb-app/page_typing.rs、kb-app/page_view.rs、kb-app/paint_bar.rs、kb-app/proposal_bar.rs、kb-scene/page/doc.rs、kb-scene/page/mod.rs、kb-ui/ui.rs |
+| `ui` | 101 | kb-app/board_bar.rs、kb-app/chat/input.rs、kb-app/chat/mod.rs、kb-app/chat/view.rs、kb-app/crumbs.rs、kb-app/edge_bar.rs、kb-app/egui_layer.rs、kb-app/full_shots.rs、kb-app/ink_bar.rs、kb-app/layers.rs、kb-app/nav.rs、kb-app/page_typing.rs、kb-app/page_view.rs、kb-app/paint_bar.rs、kb-app/proposal_bar.rs、kb-scene/page/doc.rs、kb-scene/page/mod.rs、kb-ui/ui.rs |
 | `frame` | 5 | kb-app/camera.rs、kb-app/paint_bar.rs、kb-app/proposal_bar.rs、kb-scene/board.rs、kb-scene/miniature.rs、kb-scene/proposal.rs、kb-scene/walk.rs |
-| `doodle` | 31 | kb-scene/board.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/frame.rs、kb-scene/miniature.rs、kb-scene/page/mod.rs、kb-ui/paint.rs |
+| `doodle` | 38 | kb-scene/board.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/frame.rs、kb-scene/miniature.rs、kb-scene/page/mod.rs、kb-ui/paint.rs |
 
 ## 6. 线程、后台任务和通道
 

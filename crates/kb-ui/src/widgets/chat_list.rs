@@ -95,8 +95,10 @@ impl Ui<'_> {
     /// 还没有画面（在取）返回 None：先显示卡片的底，画面到了再淡入。
     /// 点白板发 Picked(id, i)；点角上的"当前"发 Picked(id.part("now"), i)；点待确认的确认按钮发 Picked(id.part("accept"), i)。
     /// 点标题链接发 Picked(id.part("link"), 卡片序号)，链接的位置在 `UiState::link_at`。epoch 见文件头。
+    /// pick：选取模式（每条在不在选中的轮里）。开着时内容往右让出一列，每句用户的话前一个圈（chat_pick，选中 = selected），
+    /// 没选中的条目按 chat_unpicked 的透明度淡下去；点任何一条发 Picked(id.part("pick"), i)（它属于哪一轮由调用方认），别的点击都不发。
     #[allow(clippy::too_many_arguments)]
-    pub fn chat_list(&mut self, id: Id, rect: Rect, items: &[ChatItem], epoch: u64, links: &Links, m: &mut dyn Measure, art: &mut dyn FnMut(usize, [f32; 2]) -> Option<Arc<Vec<Prim>>>) {
+    pub fn chat_list(&mut self, id: Id, rect: Rect, items: &[ChatItem], pick: Option<&[bool]>, epoch: u64, links: &Links, m: &mut dyn Measure, art: &mut dyn FnMut(usize, [f32; 2]) -> Option<Arc<Vec<Prim>>>) {
         let looks = Looks {
             text: self.look("chat_text", 0),
             bubble: self.look("chat_bubble", 0),
@@ -106,6 +108,10 @@ impl Ui<'_> {
             link: self.look("title_link", 0),
         };
         let d = self.dpr;
+        let full = rect;
+        let mark = self.look("chat_pick", 0);
+        let dim = self.look("chat_unpicked", 0).opacity;
+        let rect = if pick.is_some() { [rect[0] + (mark.size[0] + mark.padding) * d, rect[1], rect[2], rect[3]] } else { rect };
         // 右边始终让出滑块宽再加同样宽的空：气泡、预览卡不和滑块叠在一起，出现滚动条时也不用重排。
         let thumb = self.look("scroll", 0);
         let width = (geom::width(rect) / d - 2.0 * thumb.size[0]).max(1.0);
@@ -122,13 +128,13 @@ impl Ui<'_> {
         let total = spans.last().map_or(0.0, |s| s.1);
         let view = geom::height(rect) / d;
         let max = (total - view).max(0.0);
-        let hover = self.reaches(rect);
+        let hover = self.reaches(full);
         let wheel = if hover { self.input.wheel / d } else { 0.0 };
         let from_bottom = (self.st.scroll.get(&id).copied().unwrap_or(0.0) - wheel).clamp(0.0, max);
         self.st.scroll.insert(id, from_bottom);
         let top = max - from_bottom;
 
-        self.clipped(rect, 0.0, |ui| {
+        self.clipped(full, 0.0, |ui| {
             // 连着的工具行收成一块：左边一条竖线（chat_tool.lead）串起来。
             let mut i = 0;
             while i < items.len() {
@@ -145,15 +151,40 @@ impl Ui<'_> {
                     continue;
                 }
                 let at = |x: f32, yy: f32| [rect[0] + x * d, rect[1] + yy * d];
+                // 选取模式：整行先登记命中（压在预览卡、按钮前面，点哪都是选这一轮）；没选中的淡下去。
+                let fade_by = match pick {
+                    Some(p) => {
+                        let row = [full[0], rect[1] + y0 * d, full[2], rect[1] + y1 * d];
+                        if ui.interact(id.child(i).part("pick"), row, true).clicked {
+                            ui.emit(Event::Picked(id.part("pick"), i));
+                        }
+                        if p.get(i).copied().unwrap_or(false) { 1.0 } else { dim }
+                    }
+                    None => 1.0,
+                };
+                let faded = |t: &TextStyle| TextStyle { opacity: t.opacity * fade_by, ..*t };
                 match *item {
                     ChatItem::User(_) => {
                         let x0 = width - l.w;
                         let [bx, by] = at(x0, y0);
-                        ui.draw_box(id.child(i), [bx, by, right, by + l.h * d], &looks.bubble);
-                        ui.lines(id, i, l, at(x0, y0), &looks, &looks.bubble.body);
+                        let bubble = NodeStyle { opacity: looks.bubble.opacity * fade_by, ..looks.bubble };
+                        ui.draw_box(id.child(i), [bx, by, right, by + l.h * d], &bubble);
+                        ui.lines(id, i, l, at(x0, y0), &looks, &faded(&looks.bubble.body));
+                        if let Some(p) = pick {
+                            // 一轮一个圈，挂在这一轮开头那句话的第一行上。
+                            let on = p.get(i).copied().unwrap_or(false);
+                            let s = ui.look("chat_pick", if on { 1 << 2 } else { 0 });
+                            let (w, h) = (s.size[0] * d, s.size[1] * d);
+                            let top = by + looks.bubble.padding * d + (looks.bubble.body.size * looks.bubble.body.line_height * d - h) / 2.0;
+                            let circle = [full[0], top, full[0] + w, top + h];
+                            ui.draw_box(id.child(i).part("ring"), circle, &s);
+                            if on {
+                                ui.draw_icon_as(Icon::Check, circle, fade(s.title.color.0, s.title.opacity * s.opacity), "check_mark");
+                            }
+                        }
                     }
-                    ChatItem::Ai(_) => ui.lines(id, i, l, at(0.0, y0), &looks, &looks.text.body),
-                    ChatItem::Faint(_) => ui.lines(id, i, l, at(0.0, y0), &looks, &looks.tool.body),
+                    ChatItem::Ai(_) => ui.lines(id, i, l, at(0.0, y0), &looks, &faded(&looks.text.body)),
+                    ChatItem::Faint(_) => ui.lines(id, i, l, at(0.0, y0), &looks, &faded(&looks.tool.body)),
                     ChatItem::Canvas { mark, stale, latest } => {
                         let [x, yy] = at(0.0, y0);
                         let card = [x, yy, right, yy + l.h * d];

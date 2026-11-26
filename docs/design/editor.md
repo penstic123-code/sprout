@@ -1,4 +1,4 @@
-# 侧边导航和编辑页（P11 设计）
+# 导航和编辑页（P11 设计）
 
 > **2026-11-26**：样子和交互（导航、编辑页、搜索、设置、对话栏、红色、字体）以 [ui-redesign.md](ui-redesign.md) 为准，本页只留数据、命令和接线；下面写样子的地方已换成指向它的一句话。
 
@@ -11,11 +11,13 @@
 - 样子（纸、桌面、颜色、沉浸）见 [ui-redesign.md](ui-redesign.md)「编辑页规矩」「材质系统」。界面近乎无色，颜色只来自内容和区域色；没有"每屏一处红"。
 - 不写说明文字。按钮只有墨色细线小图形，悬停才出名字。
 
-## 侧边导航
+## 导航
 
-- 导航不再是左边的图标栏，是顶部胶囊条加右上四枚小钮，样子见 [ui-redesign.md](ui-redesign.md)「导航和对话栏」。没有"会话"入口（对话栏自己就是）。自建页面放哪个入口，待主人定，见 [restyle-v3.md](restyle-v3.md) 第 5 节。
-- 一个入口 = 页面表里一行（名字、图标、打开哪个页面）+ 一个页面文件（[extending.md](extending.md) 要补"页面"一行）。页面表只有一份，在 kb-app `pages`：固定入口写在表里，自建页面的行由快照里带 `page` 标记的区域生成，记录、收集盒、阅读、规划都各是一行，不各自往侧边栏加东西。图标沿用 kb-ui 的 `Icon`。
-- 聊天栏是浮动面板，可收起到零宽，样子见 [ui-redesign.md](ui-redesign.md)「导航和对话栏」；具体由聊天栏自己的包定。
+- 导航是顶部胶囊条（主页 / 白板 / 日程 / 闪卡 / 阅读 / 收集盒）加右上四枚平放圆钮（搜索、＋、设置、我），样子见 [ui-redesign.md](ui-redesign.md)「导航和对话栏」。没有"会话"入口（对话栏自己就是）。自建页面从主页最下面一行"我的页面"进，导航不加项（主人 2026-11-26）。
+- 一个入口 = 页面表里一行（名字、图标、打开什么）+ 一个页面文件（[extending.md](extending.md)"页面"一行）。页面表只有一份，在 kb-app `page.rs` 的 `rows()`；画法是 kb-ui `navbar.rs`，摆放是 kb-app `layers.rs` 的 `nav_strip`。
+- 现在只有白板一个页面：主页、日程、闪卡、阅读、收集盒、"我"先都打开白板（亮的是点的那一项），各自的页面做出来时把那一行改成 `Opens::Page`；搜索抓住白板的搜索框，设置开 / 关聊天面板里的设置，＋ 先在白板正中建一张卡（沉浸空白纸归 S1）。
+- 打开程序先看哪一页由 `page.rs` 的 `START` 定：主人定先看主页，主页页面做出来后把它从"白板"改成"主页"。
+- 聊天栏是浮动面板，可收起到左下一枚圆钮，样子见 [ui-redesign.md](ui-redesign.md)「导航和对话栏」，摆放是 `layers.rs` 的 `chat_panel` / `chat_fab`。
 
 ## 编辑页
 
@@ -119,7 +121,7 @@
 
 样张 `:root` 里的值搬进 `assets/theme/default.toml`（kb-scene、kb-ui 里不写字面量）：
 
-- `[ui.sidebar]`：宽、图标大小和颜色、当前项的竖线；`[ui.sidebar_item*]` 沿用。
+- `[ui.nav_strip]` `[ui.nav]` `[ui.nav_item]` `[ui.nav_corner]`：顶部导航那一条、胶囊、胶囊里的项、右上圆钮。
 - `[ui.page]`：`gutter`、`col`、`col_left`、`margin_note`、一半时的左边距和影子；纸本身用卡片那份纸（纸色、纸纹、厚度影），不另写。
 - `[ui.page_text]`：大标题、小节标题、引文、正文、小字、代码六级字号和颜色（编辑页比白板卡片大，单独一组）。
 - `[ui.page_print]`：照片白边、微歪范围、宽度占比；`[ui.page_ink_orphan]` 沿用。
@@ -132,7 +134,7 @@
 
 | 包 | 内容 | 文件范围 | 依赖 | 模型 |
 |---|---|---|---|---|
-| E1 侧边栏和页面表 | 窄栏、悬停名字、当前项；页面表（白板、会话、搜索、设置；收集盒、回忆先不显示）；extending.md 补"页面"一行 | kb-ui `widgets/sidebar.rs`；kb-app 新 `pages` + 包 13 拆出的页面切换处；`assets/theme/default.toml` `[ui.sidebar*]`；`docs/design/extending.md` | 13 | Sonnet |
+| E1 侧边栏和页面表 | 窄栏、悬停名字、当前项；页面表（白板、会话、搜索、设置；收集盒、回忆先不显示）；extending.md 补"页面"一行 | kb-ui 旧侧栏部件（B3 换成 `widgets/navbar.rs`）；kb-app 新 `pages` + 包 13 拆出的页面切换处；`assets/theme/default.toml` `[ui.sidebar*]`；`docs/design/extending.md` | 13 | Sonnet |
 | E2 编辑页版面（只读） | 打开 / 关上的过渡、纸、页头、`Kind` → 排法、关系小字、照片显示（解码、空图位） | kb-scene 新目录 `page/`（版面、块排法、照片）；kb-app 新 `page_view`（开关、一半、滚动）；`[ui.page*]` `[motion.page]` | 13、14、E1 | Opus |
 | E3 所见即所得 | parley 块内编辑、输入法、只重写改过的块、快捷写法、`[[` 补全、合并撤销 | kb-domain 新 `markdown_write`；kb-scene `page/` 的光标和选区；kb-app `page_view`、`egui_layer.rs`（输入法）；写回用已有 `patch` | E2 | Opus |
 | E4 插入图片 | 拖入、粘贴落点；`attach` 加 `into { note, after_block }` | kb-command `attach` 命令文件；kb-domain media 模块（相对路径反函数）；kb-app `page_view`（拖放、粘贴） | E3、canvas-objects.md CO2（media 模块、`import_file`、`attach`、剪贴板依赖） | Sonnet |

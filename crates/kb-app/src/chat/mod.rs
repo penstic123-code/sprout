@@ -1,5 +1,6 @@
 //! 聊天栏的状态和一帧的流程：取流式事件（不阻塞）→ kb-ui 画（view.rs）→ egui 输入框（input.rs）→ 点了什么变成请求。
 //! 写入和读盘都发给命令线程（ops.rs），这里只持有界面要的东西。
+//! 选取模式：每轮（一句用户的话 + 跟着的回答）可选，选好后"做成白板" / "放进收集盒"报成 `Intent::Keep`。
 
 pub mod input;
 pub mod links;
@@ -8,7 +9,7 @@ pub mod preview;
 mod view;
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     sync::Arc,
 };
 
@@ -59,6 +60,18 @@ pub struct ChatPane {
     pub links: links::Links,
     /// 草稿框里现在有几行（egui 排完版才知道，view.rs 下一帧按它留框高）。
     pub draft_rows: u32,
+    /// 选取模式开着没有，选中了哪几轮（每轮开头那句用户的话在 entries 里的下标）。
+    pub picking: bool,
+    pub picked: BTreeSet<usize>,
+    /// 收集盒里有待整理的：收起后圆钮角上亮黄点。收集盒还没有数据层（S2a），现在没人置它，截图里手动置。
+    pub inbox_waiting: bool,
+}
+
+/// 选中的几轮送到哪。
+#[derive(Clone, Copy, Debug)]
+pub enum Keep {
+    Board,
+    Inbox,
 }
 
 /// 一帧里点出来的、要窗口去做的事。
@@ -68,10 +81,12 @@ pub enum Intent {
     Focus(Id),
     /// 白板上找到这张卡（预览面板的标题被点了）。
     Jump(Id),
+    /// 选取模式里选好的几轮（每轮开头的条目下标，从前到后）送去做成白板 / 放进收集盒。
+    Keep(Keep, Vec<usize>),
 }
 
 impl ChatPane {
-    /// 展开聊天栏（导航栏的"会话""设置"也用）。
+    /// 展开聊天面板（导航的"设置"也用）。
     pub fn unfold(&mut self) {
         self.folded = false;
     }
@@ -82,9 +97,27 @@ impl ChatPane {
         self.history &= !on;
     }
 
+    /// 第 i 条属于哪一轮：它前面（含它）最近的一句用户的话；开头没有用户的话的条目算第 0 轮。
+    pub fn turn_of(&self, i: usize) -> usize {
+        self.entries[..=i].iter().rposition(|e| matches!(e, Entry::User(_))).unwrap_or(0)
+    }
+
+    /// 开 / 关选取模式；关的时候清掉选中的，开的时候收起过去的对话和设置。
+    fn set_picking(&mut self, on: bool) {
+        self.picking = on;
+        self.picked.clear();
+        if on {
+            self.history = false;
+            self.settings = false;
+        }
+    }
+
     pub fn set_history(&mut self, on: bool) {
         self.history = on;
         self.settings &= !on;
+        if on {
+            self.set_picking(false);
+        }
     }
 
     pub fn opened(&mut self, session: Option<Session>, messages: &[Message], sessions: Vec<Session>, ai: AiInfo) {
@@ -224,11 +257,16 @@ impl ChatPane {
                 self.epoch += 1;
                 self.latest.clear();
                 self.status = None;
+                self.history = false;
                 self.focus_draft = true;
             } else if is(e, "fold") || is(e, "unfold") {
                 self.folded = !self.folded;
-            } else if is(e, "settings") {
-                self.set_settings(!self.settings);
+            } else if is(e, "pick") {
+                self.set_picking(!self.picking);
+            } else if is(e, "keep-board") || is(e, "keep-inbox") {
+                let to = if is(e, "keep-board") { Keep::Board } else { Keep::Inbox };
+                todo.push(Intent::Keep(to, self.picked.iter().copied().collect()));
+                self.set_picking(false);
             } else if is(e, "history") {
                 self.set_history(!self.history);
             } else if is(e, "key-save") && !self.key_draft.trim().is_empty() {
@@ -238,6 +276,11 @@ impl ChatPane {
             } else if let Event::Picked(id, i) = *e {
                 if id == view::id("list").part("link") {
                     self.links.open(i as u32, link_at);
+                } else if id == view::id("list").part("pick") {
+                    let turn = self.turn_of(i);
+                    if !self.picked.remove(&turn) {
+                        self.picked.insert(turn);
+                    }
                 } else if id == view::id("link-preview").part("away") {
                     self.links.close();
                 } else if id == view::id("link-preview").part("title") {

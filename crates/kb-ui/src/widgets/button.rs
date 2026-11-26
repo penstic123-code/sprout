@@ -14,14 +14,16 @@ impl Ui<'_> {
         let (r, drawn, s) = self.pressable(id, rect, part, flags);
         let pad = s.padding * self.dpr;
         let color = fade(s.title.color.0, s.title.opacity * s.opacity);
-        let mut text = drawn;
-        if let Some(icon) = icon {
-            let side = self.size("icon")[0] + pad;
-            self.draw_icon(icon, [drawn[0] + pad, drawn[1], drawn[0] + pad + side, drawn[3]], color);
-            text[0] += side + pad / 2.0;
+        match icon {
+            // 有图标：左边留 padding，图标，空半个 padding，字；右边留 padding。
+            Some(icon) => {
+                let side = self.size("icon")[0];
+                let left = drawn[0] + pad;
+                self.draw_icon(icon, [left, drawn[1], left + side, drawn[3]], color);
+                self.draw_text([left + side + pad / 2.0, drawn[1], drawn[2] - pad, drawn[3]], 0.0, label, &s.title, s.opacity, Align::Start);
+            }
+            None => self.draw_text(drawn, pad, label, &s.title, s.opacity, Align::Center),
         }
-        let align = if icon.is_some() { Align::Start } else { Align::Center };
-        self.draw_text(text, pad, label, &s.title, s.opacity, align);
         if r.clicked {
             self.emit(Event::Clicked(id));
         }

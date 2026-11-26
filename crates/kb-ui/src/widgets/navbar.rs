@@ -1,0 +1,74 @@
+//! 顶部导航（design/ui-redesign.md「导航和对话栏」）：一条浮着的胶囊居中，里面一排页面（图标 + 名字，当前项拿起来）；
+//! 右上角一排平放的圆钮（搜索、新建、设置、"我"），只有当前的那枚拿起来（"我"在个人页时）。
+//! 外观取部件 nav（胶囊）、nav_item（胶囊里的一项）、nav_corner（右上的圆钮）、nav_strip（整条：size[0] 是圆钮离窗口右边，
+//! size[1] 是整条的高，padding 是圆钮之间的空）。点了第 i 项发 `Picked(id, i)`；整条只登记胶囊和圆钮，别处的指针照样给下面。
+
+use kb_scene::draw::{Align, Rect};
+
+use crate::{Event, Flags, Icon, Id, measure::Measure, paint::{fade, font_of}, ui::Ui};
+
+/// 导航的一项。icon 为 None 时圆钮里写名字（"我"）；corner：放在右上角的圆钮里，不进胶囊。
+pub struct NavItem<'a> {
+    pub name: &'a str,
+    pub icon: Option<Icon>,
+    pub current: bool,
+    pub corner: bool,
+}
+
+impl Ui<'_> {
+    /// strip 是整条（窗口顶上一条，高 = nav_strip 的 size[1]）；m 量胶囊里名字的宽。
+    pub fn navbar(&mut self, id: Id, strip: Rect, items: &[NavItem], m: &mut dyn Measure) {
+        let d = self.dpr;
+        let (bar, item, corner, row) = (self.look("nav", 0), self.look("nav_item", 0), self.look("nav_corner", 0), self.look("nav_strip", 0));
+        let icon = self.size("icon")[0];
+        let mid = (strip[1] + strip[3]) / 2.0;
+        let (pad, ipad, gap) = (bar.padding * d, item.padding * d, item.padding * d / 2.0);
+        // 胶囊里每项宽 = 左右留白 + 图标 + 图标和字的空 + 字宽。
+        let font = font_of(&item.title, &self.theme.global.font).to_string();
+        let pill: Vec<(usize, f32)> = items
+            .iter()
+            .enumerate()
+            .filter(|(_, it)| !it.corner)
+            .map(|(i, it)| (i, 2.0 * ipad + icon + gap + m.width(it.name, &font, item.title.size, item.title.weight, item.title.tracking) * d))
+            .collect();
+        let (h, ih) = (bar.size[1] * d, item.size[1] * d);
+        let total = pill.iter().map(|p| p.1).sum::<f32>() + 2.0 * pad;
+        let x0 = (strip[0] + strip[2] - total) / 2.0;
+        let frame = [x0, mid - h / 2.0, x0 + total, mid + h / 2.0];
+        self.draw_box(id, frame, &bar);
+        self.claim(frame);
+        let mut x = frame[0] + pad;
+        for (i, w) in pill {
+            let it = &items[i];
+            let cell = [x, mid - ih / 2.0, x + w, mid + ih / 2.0];
+            let (r, drawn, s) = self.pressable(id.child(i), cell, "nav_item", Flags { selected: it.current, disabled: false });
+            let color = fade(s.title.color.0, s.title.opacity * s.opacity);
+            let left = drawn[0] + s.padding * d;
+            if let Some(ic) = it.icon {
+                self.draw_icon(ic, [left, drawn[1], left + icon, drawn[3]], color);
+            }
+            self.draw_text([left + icon + gap, drawn[1], drawn[2], drawn[3]], 0.0, it.name, &s.title, s.opacity, Align::Start);
+            if r.clicked {
+                self.emit(Event::Picked(id, i));
+            }
+            x += w;
+        }
+        // 右上的圆钮从右往左排，各自保持表里的先后。
+        let [cw, chh] = corner.size.map(|v| v * d);
+        let step = cw + row.padding * d;
+        let mut right = strip[2] - row.size[0] * d;
+        for (i, it) in items.iter().enumerate().rev().filter(|(_, it)| it.corner) {
+            let cell = [right - cw, mid - chh / 2.0, right, mid + chh / 2.0];
+            let (r, drawn, s) = self.pressable(id.child(i), cell, "nav_corner", Flags { selected: it.current, disabled: false });
+            match it.icon {
+                Some(ic) => self.draw_icon(ic, drawn, fade(s.title.color.0, s.title.opacity * s.opacity)),
+                None => self.draw_text(drawn, 0.0, it.name, &s.title, s.opacity, Align::Center),
+            }
+            self.claim(cell);
+            if r.clicked {
+                self.emit(Event::Picked(id, i));
+            }
+            right -= step;
+        }
+    }
+}

@@ -49,14 +49,16 @@ fn id(name: &str) -> UiId {
 
 impl Bar {
     /// 摆控件，占的地方登记进命中表（压着的白板拿不到指针）；返回搜索框里打字的位置（交给 egui）。
-    pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, win: [f32; 2], d: f32, t: &Tools) -> Rect {
+    /// area：白板露出来的那块（layers.rs `board_area`），工具条贴它的右上角。
+    pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, area: Rect, d: f32, t: &Tools) -> Rect {
         let bar = theme.ui_style("board_bar", &[]);
         let (gap, [w, h]) = (bar.padding * d, [bar.size[0] * d, bar.size[1] * d]);
-        let btn = ui.size("icon_button").map(|v| v * d);
-        let right = win[0] - gap;
-        let fbtn = [right - btn[0], gap + (h - btn[1]) / 2.0, right, gap + (h + btn[1]) / 2.0];
+        // ui.size 已经是物理像素，不再乘 dpr。
+        let btn = ui.size("icon_button");
+        let (right, top) = (area[2] - gap, area[1] + gap);
+        let fbtn = [right - btn[0], top + (h - btn[1]) / 2.0, right, top + (h + btn[1]) / 2.0];
         let tbtn = [fbtn[0] - gap - btn[0], fbtn[1], fbtn[0] - gap, fbtn[3]];
-        let frame = [tbtn[0] - gap - w, gap, tbtn[0] - gap, gap + h];
+        let frame = [tbtn[0] - gap - w, top, tbtn[0] - gap, top + h];
         ui.surface(id("search"), frame, "input");
         let pad = theme.ui_style("input", &[]).padding * d;
         let text = [frame[0] + pad, frame[1], frame[2] - pad, frame[3]];

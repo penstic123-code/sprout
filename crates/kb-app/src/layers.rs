@@ -1,15 +1,16 @@
-//! 叠在页面上的 kb-ui 层：一帧只有一个 kb-ui `Ui`，`run` 是画这一帧的唯一入口（动效开关、建 Ui、画页面、画导航栏、收尾）；
+//! 叠在页面上的 kb-ui 层：一帧只有一个 kb-ui `Ui`，`run` 是画这一帧的唯一入口（动效开关、建 Ui、画页面、画导航、收尾）；
 //! 各层的 z 序（下面的 `Layer` 常量，数大的在上；谁拿到指针由 kb-ui 的命中表定，只有 `Layer::BASE` 的地方归白板）；
-//! 聊天栏、右上角工具条、顶部面包屑三层的摆放（窗口和整窗截图共用）；聊天栏盖住的宽度。
+//! 外壳的摆放：每层一个函数（`nav_strip` 顶部导航那一条、`chat_panel` 聊天面板、`chat_fab` 收起后的圆钮），输入窗口大小和主题段，输出矩形；
+//! 白板露出来的那块（`board_area`：聊天面板右边、导航条下面）由它们推出来。聊天栏、右上角工具条、顶部面包屑三层按 z 序摆（窗口和整窗截图共用）。
 
 use std::sync::Arc;
 
 use kb_domain::Snapshot;
-use kb_scene::{Viewport, ui::Proposed};
+use kb_scene::{Viewport, draw::Rect, ui::Proposed};
 use kb_theme::Theme;
 use kb_ui::{Input, Layer, NavItem, Output, Ui, UiState};
 
-use crate::{board_bar::{Bar, Tools}, chat::{ChatPane, Fields}, crumbs::{self, Crumbs}, page::{Nav, Opens}};
+use crate::{board_bar::{Bar, Tools}, chat::{ChatPane, Fields}, crumbs::{self, Crumbs}, page::Nav};
 
 /// 白板上的按钮：建议线的确认 / 拒绝、提议框的确认 / 拒绝、选区下方的调色盘。
 pub const LINES: Layer = Layer(1);
@@ -19,9 +20,9 @@ pub const CRUMBS: Layer = Layer(3);
 /// 右上角的工具条（搜索、聚焦、树状图）。
 pub const TOOLBAR: Layer = Layer(4);
 pub const CHAT: Layer = Layer(5);
-/// 最左的导航栏。
+/// 顶部导航。
 pub const NAV: Layer = Layer(6);
-/// 编辑页（page_view.rs）：盖住白板这一侧的一切（工具条、面包屑、手绘工具）；它只在白板露出来的那块里，和聊天栏、导航栏不重叠。
+/// 编辑页（page_view.rs）：盖住白板这一侧的一切（工具条、面包屑、手绘工具）；它只在白板露出来的那块里，和聊天面板、导航不重叠。
 pub const PAGE: Layer = Layer(7);
 
 /// 这一帧 kb-ui 要的那几样。
@@ -31,31 +32,46 @@ pub struct Pass<'a> {
     pub dpr: f32,
     pub now: f64,
     pub reduced: bool,
-    /// 窗口大小（物理像素）：导航栏按它定高。
+    /// 窗口大小（物理像素）：导航按它定宽。
     pub win: [f32; 2],
 }
 
-/// 画这一帧的 kb-ui：draw 里按层从下往上摆（`Ui::layer`），最后外壳的导航栏压在最上面，收尾拿到合成好的绘制清单和全部事件。
+/// 画这一帧的 kb-ui：draw 里按层从下往上摆（`Ui::layer`），最后外壳的导航压在最上面，收尾拿到合成好的绘制清单和全部事件。
 pub fn run<R>(p: &Pass, st: &mut UiState, nav: &mut Nav, draw: impl FnOnce(&mut Ui) -> R) -> (R, Output) {
     st.set_reduced(p.reduced);
     let mut ui = Ui::new(p.theme, st, p.input, p.dpr, p.now);
     let r = draw(&mut ui);
-    let items: Vec<NavItem> = nav.rows.iter().map(|r| NavItem { name: r.name, icon: r.icon, current: matches!(r.opens, Opens::Page(i) if i == nav.page), bottom: r.bottom }).collect();
-    ui.layer(NAV, |ui| ui.nav(nav_id(), [0.0, 0.0, nav_width(p.theme, p.dpr as f64) as f32, p.win[1]], &items, &mut nav.measure));
+    let items: Vec<NavItem> = nav.rows.iter().enumerate().map(|(i, r)| NavItem { name: r.name, icon: r.icon, current: i == nav.current, corner: r.corner }).collect();
+    ui.layer(NAV, |ui| ui.navbar(nav_id(), nav_strip(p.theme, p.win, p.dpr), &items, &mut nav.measure));
     (r, ui.finish())
 }
 
-/// 导航栏的宽度（物理像素）。
-pub fn nav_width(theme: &Theme, dpr: f64) -> f64 {
-    theme.ui_style("sidebar", &[]).size[0] as f64 * dpr
+/// 顶部导航那一条（物理像素）：窗口顶上整宽，高取 `[ui.nav_strip]`；胶囊、圆钮在条里怎么排归 kb-ui navbar。
+pub fn nav_strip(theme: &Theme, win: [f32; 2], dpr: f32) -> Rect {
+    [0.0, 0.0, win[0], theme.ui_style("nav_strip", &[]).size[1] * dpr]
 }
 
-/// 白板左边被盖住的宽度（物理像素）：导航栏加聊天栏；聊天栏收起时只剩导航栏。
-pub fn side_width(theme: &Theme, folded: bool, dpr: f64) -> f64 {
-    nav_width(theme, dpr) + if folded { 0.0 } else { theme.ui_style("chat", &[]).size[0] as f64 * dpr }
+/// 展开时的聊天面板（物理像素）：导航条下面，离窗口左边、下边 `[ui.chat]` size[1]，宽 size[0]。
+pub fn chat_panel(theme: &Theme, win: [f32; 2], dpr: f32) -> Rect {
+    let s = theme.ui_style("chat", &[]);
+    let m = s.size[1] * dpr;
+    [m, nav_strip(theme, win, dpr)[3], m + s.size[0] * dpr, win[1] - m]
 }
 
-/// 导航栏的 id；点了第 i 项发 `Picked(NAV_ID, i)`，i 是页面表（`Nav::rows`）的第几行。
+/// 聊天收起后左下角叫回它的圆钮（物理像素）。
+pub fn chat_fab(theme: &Theme, win: [f32; 2], dpr: f32) -> Rect {
+    let s = theme.ui_style("chat_fab", &[]);
+    let (m, [w, h]) = (s.padding * dpr, s.size.map(|v| v * dpr));
+    [m, win[1] - m - h, m + w, win[1] - m]
+}
+
+/// 白板露出来的那块（物理像素）：导航条下面；聊天面板展开时在它右边，收起时整宽。
+pub fn board_area(theme: &Theme, folded: bool, win: [f32; 2], dpr: f32) -> Rect {
+    let left = if folded { 0.0 } else { chat_panel(theme, win, dpr)[2] };
+    [left, nav_strip(theme, win, dpr)[3], win[0], win[1]]
+}
+
+/// 导航的 id；点了第 i 项发 `Picked(nav_id(), i)`，i 是页面表（`Nav::rows`）的第几行。
 pub fn nav_id() -> kb_ui::Id {
     kb_ui::Id::new("nav")
 }
@@ -68,15 +84,15 @@ pub struct Panels {
     pub crumb_names: Vec<String>,
 }
 
-/// 面包屑、右上角工具条、聊天栏，按 z 序从下往上摆进同一个 Ui（导航栏在 `run` 里压最上）。path：进了哪些框。
+/// 面包屑、右上角工具条、聊天栏，按 z 序从下往上摆进同一个 Ui（导航在 `run` 里压最上）。path：进了哪些框。
 #[allow(clippy::too_many_arguments)]
 pub fn panels(ui: &mut Ui, theme: &Theme, pane: &mut ChatPane, bar: &mut Bar, tools: &Tools, crumbs_bar: &mut Crumbs, snap: &Arc<Snapshot>, view: &Viewport, path: &[kb_domain::Id], proposals: &[Proposed]) -> Panels {
     let dpr = view.dpr as f32;
     let win = [view.size[0] as f32, view.size[1] as f32];
-    let side = side_width(theme, pane.folded, view.dpr) as f32;
+    let area = board_area(theme, pane.folded, win, dpr);
     let crumb_names = crumbs::names(snap, path);
-    ui.layer(CRUMBS, |ui| crumbs_bar.frame(ui, theme, &crumb_names, side, dpr));
-    let query = ui.layer(TOOLBAR, |ui| bar.frame(ui, theme, win, dpr, tools));
+    ui.layer(CRUMBS, |ui| crumbs_bar.frame(ui, theme, &crumb_names, area, dpr));
+    let query = ui.layer(TOOLBAR, |ui| bar.frame(ui, theme, area, dpr, tools));
     let fields = ui.layer(CHAT, |ui| pane.frame(ui, snap, theme, win, dpr, proposals));
     Panels { fields, query, crumb_names }
 }

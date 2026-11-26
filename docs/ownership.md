@@ -56,7 +56,7 @@
 | 模型用量 | kb-store 写入线程 | kb-cli `usage` | kb-ai 轮次线程每次请求结束经 `Store::add_usage` 写；不进操作日志 | 每次请求结束 | SQLite `ai_usage` |
 | 每日整理的步骤顺序 | kb-ai `organize.rs` | — | 别的设计要在整理里加步骤，改这一处的顺序：备份（[design/sync.md](design/sync.md)）→ 要点（[design/tokens.md](design/tokens.md)）→ 第一步 → 第二步 | 整理到点 | — |
 | 视图、表格组件、自建页面 | 同"组件数据"和"实例、区域"两行（`view`、`sheet` 是组件种类，规则在 kb-domain `view.rs`、`sheet.rs`；自建页面是带 `page` 标记的区域） | 快照；视图的行由 kb-app 后台出数 | `update_view`、`update_sheet`、`update_page`、`move`（也收组件 id 和 `size`） | 写入第 3 步 | SQLite `component`、`region` |
-| 侧边栏页面表 | kb-app `rows()`（page.rs，唯一一张表；固定入口写在表里，自建页面的行由快照里的页面区域生成） | 界面 | 加入口 = 表里加一行 + 一个页面文件 | 一帧 | 代码 + 快照 |
+| 导航页面表 | kb-app `rows()`（page.rs，唯一一张表；胶囊六项 + 右上四枚写在表里，开机页 `START`；自建页面从主页进，不加行） | 界面 | 加入口 = 表里加一行 + 一个页面文件 | 一帧 | 代码 + 快照 |
 | 由设置生成的主题覆盖（字体、风格） | kb-app `themes.rs`，插在磁盘 default.toml 和用户 `theme.toml` 之间（风格层已退役）；程序仍不写主题文件 | 界面线程的 `Theme` | 改设置（设置页只写 `settings.toml`）→ 重新合并、版本加一 | 设置变了时 | 不存（由设置算） |
 | 音频播放、交给系统播放器 | kb-app `player.rs` 的播放线程（全程序唯一的音频输出，同一时间一条；视频、解不开的录音也由它交给系统默认程序） | 界面每帧取"在放哪条、放到哪" | 双击录音卡放 / 暂停，双击视频卡打开 | 按需 | 内存 |
 | 备份 | kb-store `backup.rs`（一致点由写入线程的 `Job::Backup` 给；慢的复制在备份线程） | 设置页、单卡找回 | 一键备份、每天整理前一次；恢复先自动备份当前 | 每日整理之前 | `[backup] dir` |

@@ -32,6 +32,8 @@ sticky      = "$palette.sun"
 sticky_pink = "mix($palette.coral, $face, 0.6)"   # 珊瑚 40% 进纸色
 # ── 画笔的两种颜料（墨色和调色盘以后从七个源色取，restyle-v3.md 冲突 13）
 mark = "#FFE36E"
+# ── 有事等着的小黄点（收集盒有待整理：聊天收起后那枚圆钮的角上）
+notice = "$palette.sun"
 wash = "#C6DDF7"
 
 # ── 影：接触影（near）+ 环境影（far），y 向下。屏里不直接引，只用 [elev.*] 成对的高度（check-look V12）。
@@ -1057,21 +1059,22 @@ size    = [240, 200]
 radius  = "$r_ui"
 padding = "$s4"
 fill    = "$clear"
-stroke  = { color = "$hair", width = "$w_hair" }
+stroke  = { color = "$clear", width = 0 }
 opacity = 1
 scale   = 1
 [ui.list_item]
 size    = [0, 30]
-radius  = "$r_ui"
+radius  = "$r_ctl"
 padding = "$s12"
 fill    = "$clear"
 stroke  = { color = "$clear", width = 0 }
 title   = { size = "$u_ctrl", weight = 400, color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
 scale   = 1
+# 当前行拿起来（纸 + s-ctl，样张"过去的对话"的当前会话），不再用左竖线。
 [ui.list_item_selected]
-fill  = "$clear"
-lead  = { color = "$ink", width = "$w_line" }
+fill  = "$face"
+elev  = "ctl"
 title = { color = "$ink", weight = 500 }
 stroke = { color = "$clear" }
 # 滚动条：size[0] 是粗细。
@@ -1120,47 +1123,133 @@ title   = { size = "$u_meta", weight = 400, color = "$ink3", opacity = 1, line_h
 opacity = 1
 scale   = 1
 
-# ---- 聊天栏（P4 包 ①）----
-# 侧栏：size[0] 是展开时的宽度；padding 是内容离左右边的距离；stroke 是贴着白板的那道细竖线（只画右边）。
+# ---- 聊天栏（design/ui-redesign.md「导航和对话栏」）----
+# 浮动面板：面板色 + e2，圆角 l。size[0] 是展开时的宽，size[1] 是离窗口左边、下边多远（上边贴着导航那一条）；padding 是内容离面板边。
 [ui.chat]
-size    = [380, 0]
-radius  = 0
-padding = "$s24"
-fill    = "$desk"
-stroke  = { color = "$hair", width = "$w_hair", sides = "right" }
+size    = [272, 12]
+radius  = "$r_l"
+padding = "$s20"
+fill    = "$panel"
+elev    = "float"
+stroke  = { color = "$clear", width = 0 }
 opacity = 1
 scale   = 1
-# 顶上一行：size[1] 是行高；title 是会话标题。
+# 顶上一行：size[1] 是行高；title 是会话名（它就是标题，后面跟一枚小箭头，点了打开过去的对话）。
 [ui.chat_head]
-size    = [0, 56]
+size    = [0, 40]
 padding = 0
-title   = { size = "$u_head", weight = 400, color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_title" }
+title   = { size = "$t_sub", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
+# 会话名后的小箭头：size 是图标大小，padding 是离会话名多远；朝下 = 收着，朝上 = 过去的对话开着。颜色取 title。
+[ui.chat_head_arrow]
+size    = [12, 12]
+padding = "$s6"
+stroke  = { color = "$ink3", width = "$w_ico" }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 # 角上的状态标记（假模型、离线、密钥无效）：安静的小字。
 [ui.chat_status]
 padding = 0
-title   = { size = "$u_meta", weight = 400, color = "$ink2", opacity = "$o_full", line_height = "$lh_meta", max_lines = 1 }
+title   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
 # AI 的文字：body 正文；title 只取字重给 **粗体**；tag 给 `行内代码`；
 # size[0] 是列表缩进，size[1] 是两条消息之间的距离；padding 是段落之间的距离。
 [ui.chat_text]
-size    = [18, 20]
+size    = [18, 18]
 padding = "$s8"
-body    = { size = "$u_body", weight = 400, color = "$ink", opacity = 1, line_height = "$lh_body", max_lines = 1, font = "$font_serif" }
-title   = { size = "$u_body", weight = 500, color = "$ink", opacity = 1, line_height = "$lh_body", max_lines = 1, font = "$font_serif" }
-tag     = { size = "$u_ctrl", weight = 400, color = "$ink", opacity = 1, line_height = "$lh_body", max_lines = 1 }
+body    = { size = "$t_body", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_body", max_lines = 1 }
+title   = { size = "$t_body", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_body", max_lines = 1 }
+tag     = { size = "$t_btn", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_body", max_lines = 1 }
 # 粗体只加字重，不压荧光笔（透明 = 没有）。
 accent  = "$clear"
 opacity = 1
-# 用户的话：一张右对齐的小纸条，只有纸外缘（edge）、不加影子：size[0] 是最大宽度。
+# 用户的话：右对齐的冷内嵌色气泡，平放（不描边、不加影）：size[0] 是最大宽度。
 [ui.chat_bubble]
-size    = [260, 0]
-radius  = "$r_paper"
+size    = [200, 0]
+radius  = "$r_m"
+padding = "$s12"
+fill    = "$inset"
+stroke  = { color = "$clear", width = 0 }
+edge    = { color = "$clear", width = 0, dash = [] }
+body    = { size = "$t_body", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_body", max_lines = 1 }
+opacity = 1
+scale   = 1
+# 选取模式每轮前的圈：size 是圈的大小，padding 是圈到消息的空；选中 = 墨块 + 纸色的勾（title 的颜色，勾的大小取 [ui.check_mark]）。
+[ui.chat_pick]
+size    = [16, 16]
+radius  = "$r_pill"
+padding = "$s14"
+fill    = "$clear"
+stroke  = { color = "$ink3", width = "$w_line" }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$face", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+[ui.chat_pick_selected]
+fill    = "$ink"
+stroke  = { color = "$clear", width = 0 }
+# 选取模式里没选中的轮淡到这个透明度。
+[ui.chat_unpicked]
+opacity = "$o_half"
+# 选取模式的操作条（顶替输入框）：纸 + s-ctl；title 是"已选 N 轮"那一行（size[1] 是这一行的高），padding 是条边和按钮之间的空。
+[ui.chat_pickbar]
+size    = [0, 24]
+radius  = "$r_m"
+padding = "$s6"
+fill    = "$face"
+elev    = "ctl"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+# 操作条上的两颗按钮（做成白板、放进收集盒），平分一行：size[1] 是高。
+[ui.chat_pick_button]
+size    = [0, 32]
+radius  = "$r_pill"
+padding = "$s6"
+fill    = "$inset"
+elev    = "flat"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+# 消息输入框：纸 + s-ctl，圆角 m（框由 kb-ui 画，字由 egui 打在里面；字号、单行高取 [ui.input]）。
+[ui.chat_input]
+size    = [0, 44]
+radius  = "$r_m"
+padding = "$s16"
+fill    = "$face"
+elev    = "ctl"
+stroke  = { color = "$clear", width = 0 }
+opacity = 1
+scale   = 1
+# 过去的对话：盖住消息和输入框；顶上一颗"新对话"（纸 + s-ctl），下面的会话行（[ui.list_item]）。size[1] 是"新对话"的高，padding 是它和下面列表的空。
+[ui.chat_new]
+size    = [0, 38]
+radius  = "$r_m"
 padding = "$s12"
 fill    = "$face"
+elev    = "ctl"
 stroke  = { color = "$clear", width = 0 }
-edge    = { color = "$ring", width = "$w_hair", dash = [] }
-body    = { size = "$u_body", weight = 400, color = "$ink", opacity = 1, line_height = "$lh_body", max_lines = 1, font = "$font_serif" }
+title   = { size = "$t_body", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+# 收起后左下角叫回聊天的圆钮：纸 + s-float；padding 是离窗口左边、下边多远。
+[ui.chat_fab]
+size    = [44, 44]
+radius  = "$r_pill"
+padding = "$s24"
+fill    = "$face"
+elev    = "float"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+# 圆钮角上的黄点（收集盒有待整理）：size 是点的大小，padding 是离圆钮右上角多远。
+[ui.chat_fab_dot]
+size    = [8, 8]
+radius  = "$r_pill"
+padding = "$s8"
+fill    = "$notice"
+stroke  = { color = "$clear", width = 0 }
 opacity = 1
 scale   = 1
 # 工具调用：一行安静的无衬线小字，没有图标。
@@ -1221,20 +1310,21 @@ fill    = "$ink2"
 stroke  = { color = "$clear" }
 [ui.chat_send_disabled]
 opacity = "$o_dim"
-# 侧栏顶上的小图标按钮（新对话、设置、收起）：无框。
+# 面板顶上的两枚小圆钮（选取、收起）和设置面板里的小钮：平放，悬停、开着垫内嵌色、图标变墨。
 [ui.chat_tool_button]
 size    = [28, 28]
-radius  = "$r_ui"
-padding = "$s8"
+radius  = "$r_pill"
+padding = "$s6"
 fill    = "$clear"
 stroke  = { color = "$clear", width = 0 }
-title   = { size = "$u_ctrl", weight = 500, color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
 scale   = 1
 [ui.chat_tool_button_hover]
+fill    = "$inset"
 stroke  = { color = "$clear" }
 [ui.chat_tool_button_selected]
-fill    = "$desk"
+fill    = "$inset"
 stroke  = { color = "$clear" }
 title   = { color = "$ink" }
 
@@ -1422,40 +1512,41 @@ opacity = 1
 ms   = 380
 ease = "out_cubic"
 
-# 最左一条导航栏（design/editor.md「侧边导航」）：size[0] 是宽，padding 是第一项离上边、最后一项离下边多远。
-[ui.sidebar]
-size    = [52, 0]
-radius  = 0
-padding = "$s16"
-fill    = "$desk"
-stroke  = { color = "$hair", width = "$w_hair", sides = "right" }
-shadow  = "$sh_none"
-opacity = 1
-scale   = 1
-# 导航栏的一项（整行宽）：size[1] 是行高，padding 是行与行、行与名字纸条的间距；title.color 是图标色，当前项变墨、左边一条竖线（w_line）。
-[ui.sidebar_item]
-size    = [0, 36]
-radius  = 0
-padding = "$s8"
-fill    = "$clear"
-stroke  = { color = "$clear", width = 0 }
-title   = { size = "$u_ctrl", weight = 400, color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
-opacity = 1
-scale   = 1
-[ui.sidebar_item_hover]
-title = { color = "$ink2" }
-[ui.sidebar_item_selected]
-lead  = { color = "$ink", width = "$w_line" }
-title = { color = "$ink" }
-# 悬停出来的名字纸条：size[1] 是高，padding 是字离纸边。
-[ui.sidebar_tip]
-size    = [0, 26]
-radius  = "$r_ui"
-padding = "$s12"
+# 顶部导航（design/ui-redesign.md「导航和对话栏」，kb-ui navbar.rs）。整条：size[0] 是右上圆钮离窗口右边，size[1] 是整条的高
+# （聊天面板、面包屑从它下面开始），padding 是圆钮之间的空。
+[ui.nav_strip]
+size    = [24, 52]
+padding = "$s10"
+# 居中的胶囊：纸 + s-float；size[1] 是高，padding 是胶囊边到里面各项。
+[ui.nav]
+size    = [0, 44]
+radius  = "$r_pill"
+padding = "$s4"
 fill    = "$face"
-stroke  = { color = "$hair", width = "$w_hair" }
-shadow  = "$sh_float"
-title   = { size = "$u_ctrl", weight = 400, color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+elev    = "float"
+stroke  = { color = "$clear", width = 0 }
+opacity = 1
+scale   = 1
+# 胶囊里的一项（图标 + 名字）：平放，当前项拿起来（selected_flat）；size[1] 是高，padding 是左右留白（图标和字之间留一半）。
+[ui.nav_item]
+size    = [0, 36]
+radius  = "$r_pill"
+padding = "$s16"
+fill    = "$clear"
+elev    = "flat"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+# 右上的圆钮（搜索、新建、设置、我）：平放，悬停垫半层纸色；"我"只在个人页拿起来。
+[ui.nav_corner]
+size    = [40, 40]
+radius  = "$r_pill"
+padding = 0
+fill    = "$clear"
+elev    = "flat"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
 scale   = 1
 
@@ -1620,7 +1711,7 @@ ink   = ["M3.8 13L6.8 5H17.2L20.2 13V19.2H3.8Z", "M4 13H8.8L10 15.2H14L15.2 13H2
 [doodle.recall]
 ink   = ["M3.8 12A8.2 8.2 0 1 0 20.2 12A8.2 8.2 0 1 0 3.8 12Z", "M12 6.8V12.2L15.4 14.4"]
 [doodle.gear]
-ink   = ["M8.8 12A3.2 3.2 0 1 0 15.2 12A3.2 3.2 0 1 0 8.8 12Z", "M12 2.8V6", "M12 18V21.2", "M2.8 12H6", "M18 12H21.2", "M5.4 5.4L7.6 7.6", "M16.4 16.4L18.6 18.6", "M5.4 18.6L7.6 16.4", "M16.4 7.6L18.6 5.4"]
+ink   = ["M5 7H14", "M18 7H19", "M5 17H8", "M12 17H19", "M14 7A2 2 0 1 0 18 7A2 2 0 1 0 14 7Z", "M8 17A2 2 0 1 0 12 17A2 2 0 1 0 8 17Z"]
 [doodle.plus]
 ink   = ["M12 4.6V19.4", "M4.6 12.2H19.4"]
 [doodle.up]
@@ -1654,6 +1745,8 @@ ink   = ["M6 6.2L18 17.8", "M18 6L6.2 18"]
 ink   = ["M9.2 5.4L15.8 12L9.2 18.6"]
 [doodle.chevron_left]
 ink   = ["M14.8 5.4L8.2 12L14.8 18.6"]
+[doodle.chevron_up]
+ink   = ["M5.4 14.8L12 8.2L18.6 14.8"]
 [doodle.chevron_down]
 ink   = ["M5.4 9.2L12 15.8L18.6 9.2"]
 [doodle.reset]
@@ -1669,5 +1762,18 @@ solid = ["M10.6 12A1.4 1.4 0 1 0 13.4 12A1.4 1.4 0 1 0 10.6 12Z"]
 ink   = ["M4.2 9.6L9 9.4L9.2 14.2L4 14.4Z", "M15 5.4L19.8 5.2L20 9.8L15.2 10Z", "M15 14.2L19.8 14L20 18.6L15.2 18.8Z", "M9.2 12H12.4V7.6H15", "M12.4 12V16.4H15"]
 [doodle.newcard]
 ink   = ["M5.8 4.8L18 4.6L19.6 6.2L19.8 17.8L18.2 19.4L6 19.6L4.4 18L4.2 6.4Z", "M12 8.6V15.4", "M8.6 12.1H15.4"]
+# 顶部导航和聊天面板的几枚（样张 v3.html 的图标表，24 格）
+[doodle.home]
+ink   = ["M4 11.5L12 4.5L20 11.5", "M6.5 10V19.5H17.5V10", "M10.5 19.5V14.5H13.5V19.5"]
+[doodle.plan]
+ink   = ["M7 5H17A3 3 0 0 1 20 8V17A3 3 0 0 1 17 20H7A3 3 0 0 1 4 17V8A3 3 0 0 1 7 5Z", "M8 3V7", "M16 3V7", "M4 10H20", "M8.5 14H11.5"]
+[doodle.cards]
+ink   = ["M9 3.5H17A2.5 2.5 0 0 1 19.5 6V17A2.5 2.5 0 0 1 17 19.5H9A2.5 2.5 0 0 1 6.5 17V6A2.5 2.5 0 0 1 9 3.5Z", "M4.5 7V18.5C4.5 19.6 5.4 20.5 6.5 20.5H15.5"]
+[doodle.book]
+ink   = ["M5 5.5C5 4.4 5.9 3.5 7 3.5H18V18.5H7C5.9 18.5 5 19.4 5 20.5Z", "M5 20.5C5 19.4 5.9 18.5 7 18.5H18V20.5"]
+[doodle.pick]
+ink   = ["M3.5 12A8.5 8.5 0 1 0 20.5 12A8.5 8.5 0 1 0 3.5 12Z", "M8.5 12.2L10.9 14.6L15.5 9.6"]
+[doodle.panel]
+ink   = ["M6.5 4.5H17.5A3 3 0 0 1 20.5 7.5V16.5A3 3 0 0 1 17.5 19.5H6.5A3 3 0 0 1 3.5 16.5V7.5A3 3 0 0 1 6.5 4.5Z", "M9.5 4.5V19.5"]
 [doodle.text]
 ink   = ["M5.4 5.6L18.6 5.4", "M5.4 5.6V7.8", "M18.6 5.4V7.6", "M12 5.6L12.1 19.2", "M9.6 19.2H14.6"]
