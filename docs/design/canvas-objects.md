@@ -33,7 +33,7 @@
 - **留白**：框里内容到边的距离。它改框的大小，属于几何：框的外框由 kb-layout `space.rs` 现算，命令层看不到主题，所以留白不能放在样式覆盖里。实例加一列 `pad`（一档的序号，空 = 标准），几档的倍数在命令设置 `[space] pads`；`style` 命令加一个 `pad` 参数一起写。
 - **合并**：kb-theme 加一个 `Theme::frame_for(&NodePatch) -> Frame`（`[frame]` → 皮肤 `[frame.look]` → 实例覆盖），按（主题版本、覆盖哈希）缓存，和节点样式同一套缓存；kb-scene `frame.rs` 从此读合并后的 `Frame`，不再直接读 `theme.frame`。
 - **收起成目录卡跟着变**：索引卡本来就是这张卡自己的纸（`sheet.rs`），纸色、纹理自然一致；名字下那条细墨线换成框皮肤的 `rule`，名字字样取框皮肤的 `label`。**无背景的框收起时**也不出纸：只画和展开时同一道边线，名字、细墨线、子项标题直接写在桌面上，后面不叠纸、不画影子。远看（标签级、纸形）时同样只剩边线和名字，子项照常变淡墨条（`[lod] tiny`）。
-- **调色盘**：选区里只有框时，三排：背景（无背景、纸白、`[paint] papers`）；框皮肤小样（`[paint] frames`，按真实画法缩小，缓存同卡片小样）；纹理两格（有纹 / 平）+ 留白三格。框和卡混选只出纸色一排。现在"框跳过"那条规则（`paint_bar.rs` 开头）随之删除。
+- **调色盘**：选区里只有框时，三排：背景（无背景、纸白、`[paint] papers`）；框皮肤小样（`[paint] frames`，按真实画法缩小，缓存同卡片小样）；纹理两格（有纹 / 平）+ 留白三格。框和卡混选只出纸色一排。现在"框跳过"那条规则（`paint_bar`（已拆成 float_bar/） 开头）随之删除。
 
 ## 三种新对象的样子
 
@@ -87,11 +87,11 @@
 
 包名带 `CO` 前缀，免得和别的设计的包撞名。
 
-1. **CO1 框的样式和背景**（先做，主人最先提）：kb-theme（`NodePatch.frame`、`frame_for`、`[frame.look.*]`、透明 token、`[paint] frames / pads`）、kb-scene `frame.rs` / `sheet.rs`（读合并后的框样式、无背景的画法、收起跟着变）、kb-domain `instance.rs` + kb-store `schema.rs`（`pad` 列）、kb-layout `space.rs`、kb-command `style.rs`（`pad` 参数）、kb-app `paint_bar.rs`、`assets/theme/default.toml`、`assets/commands/defaults.toml`。
+1. **CO1 框的样式和背景**（先做，主人最先提）：kb-theme（`NodePatch.frame`、`frame_for`、`[frame.look.*]`、透明 token、`[paint] frames / pads`）、kb-scene `frame.rs` / `sheet.rs`（读合并后的框样式、无背景的画法、收起跟着变）、kb-domain `instance.rs` + kb-store `schema.rs`（`pad` 列）、kb-layout `space.rs`、kb-command `style.rs`（`pad` 参数）、kb-app `paint_bar`（已拆成 float_bar/）、`assets/theme/default.toml`、`assets/commands/defaults.toml`。
 2. **CO2 自由文字和照片**：kb-domain 新模块 media（由 `image.rs` 改名扩展）、`store.rs`（`import_file`），kb-store 实现，kb-command 新命令文件 attach、`move_.rs`（`size`），kb-scene 皮肤数据 `bare` / `print` 和照片远看规则（`slots.rs`、`node.rs` 或 `looks.rs`），kb-app 拖入、粘贴、文字工具（`window.rs`、`ink_bar.rs`、`interact.rs`）、四角缩放。剪贴板需要一个新依赖（`arboard`），施工时查版本写进 architecture.md 的选型表。
 3. **CO3 音视频**：kb-scene skins 下新文件 wave，kb-app 新文件 media_probe（后台探测、缓存）和 player（rodio 线程、系统播放器），`background.rs` 接线；依赖 rodio、opener、windows（Shell 部分），写进选型表。依赖 CO2 的 `attach` 和新模块 media。 已做（CO3）：视频第一版只交系统播放器，不做封面帧、时长；探测范围是快照里所有录音笔记（后台、有缓存，键是 files/ 下的相对路径）；双击录音卡放 / 暂停，双击视频卡打开。
 
-CO1 和 CO2 可并行（只共用主题文件，各开工作树）；CO3 在 CO2 之后。CO1 改的 kb-theme `theme.rs`、kb-scene `frame.rs` / `sheet.rs`、`paint_bar.rs` 和 restyle-build.md 的 R2、R4、R5 重叠，排在定稿视觉第二波之后。照片画面描述进整理，等主人答了问题 3 再单开一个小包。
+CO1 和 CO2 可并行（只共用主题文件，各开工作树）；CO3 在 CO2 之后。CO1 改的 kb-theme `theme.rs`、kb-scene `frame.rs` / `sheet.rs`、`paint_bar`（已拆成 float_bar/） 和 restyle-build.md 的 R2、R4、R5 重叠，排在定稿视觉第二波之后。照片画面描述进整理，等主人答了问题 3 再单开一个小包。
 
 ## 要主人定的（看起来怎样）
 

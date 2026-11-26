@@ -20,10 +20,12 @@ use winit::{
 
 use crate::{
     board_bar::{Bar, Tools},
+    board_menu::BoardMenu,
     chat::ChatPane,
     crumbs::Crumbs,
     edge_bar::EdgeBar,
     edit::{self, Editing},
+    float_bar::{self, FloatBar},
     inbox_page::{self, InboxPage},
     ink_bar::InkBar,
     media_probe::Probe,
@@ -36,7 +38,6 @@ use crate::{
     page_keys::End,
     page_view::{self, Origin, PageView},
     plan_page::{self, PlanPage},
-    paint_bar::PaintBar,
     player::Player,
     proposal_bar::ProposalBar,
     recall_page::{self, Recall},
@@ -65,8 +66,14 @@ pub struct BoardPage {
     pub edges: EdgeBar,
     /// 提议按钮（和建议线的按钮同一层）。
     pub props: ProposalBar,
-    /// 选区下方的调色盘（纸色、皮肤），也在建议线按钮那一层。
-    pub paint: PaintBar,
+    /// 选中物上方的两级浮条（颜色、卡面……），也在建议线按钮那一层；预览它指着的选项也归它。
+    pub float: FloatBar,
+    /// 右键菜单（指针处，只放操作）。
+    pub menu: BoardMenu,
+    /// 浮条"⋯ › 连线"之后：连线的起点（实例）；点第二张卡连上，Esc 取消。
+    pub linking: Option<Id>,
+    /// 浮条、右键菜单点出来的操作，这一帧末尾（intents）做：（操作，要改的实例，单选的那个）。
+    pub todo: Vec<(crate::board_act::Act, Vec<Id>, Option<Id>)>,
     /// 白板上各层 kb-ui 共用的一份状态（一帧一个 Ui，含命中表）。
     pub ui: UiState,
     /// 整理会话里还没点的提议：命令线程每次改完从库里读回来，白板的虚线框和聊天栏的按钮都读这一份。
@@ -121,7 +128,10 @@ impl BoardPage {
             crumbs: Crumbs::default(),
             edges: EdgeBar::default(),
             props: ProposalBar::default(),
-            paint: PaintBar::default(),
+            float: FloatBar::default(),
+            menu: BoardMenu::default(),
+            linking: None,
+            todo: Vec::new(),
             ui: UiState::default(),
             proposals: Vec::new(),
             ink: InkBar::default(),
@@ -225,8 +235,15 @@ impl BoardPage {
                     self.escape(cx);
                     return false;
                 }
-                let Key::Character(c) = &event.logical_key else { return false };
                 let zen = self.page.zen();
+                // Delete / Backspace：删选中的卡和区域（浮条"⋯ › 删除"同一件事）。编辑、聚焦、树状图时不删。
+                if matches!(event.logical_key, Key::Named(NamedKey::Delete | NamedKey::Backspace)) {
+                    if !zen && self.editing.is_none() && !self.spot.active() && !self.tree.on {
+                        self.delete_selected(cx);
+                    }
+                    return false;
+                }
+                let Key::Character(c) = &event.logical_key else { return false };
                 match (c.to_ascii_lowercase().as_str(), l.ctrl, l.shift) {
                     ("n", true, _) if l.alt => self.new_paper = true,
                     ("z", true, false) => _ = cx.out.send(Request::Undo),
@@ -237,6 +254,7 @@ impl BoardPage {
                     ("l", true, _) => self.arrange(cx),
                     ("v", true, _) => _ = cx.out.send(Request::Paste),
                     ("f", false, _) => self.toggle_focus(cx),
+                    ("n", false, _) if !l.alt => self.new_sticky(cx),
                     ("-", false, _) => self.zoom_key(cx, -1.0),
                     ("=" | "+", false, _) => self.zoom_key(cx, 1.0),
                     _ => return false,
@@ -277,7 +295,9 @@ impl BoardPage {
                         self.press(cx);
                     }
                     (MouseButton::Left, ElementState::Released) => self.release(cx),
-                    // 中键拖也平移；右键留给菜单（restyle-v3.md 冲突 7）。
+                    // 右键：在指针处出菜单（只放操作）；点在没东西的地方就收起。
+                    (MouseButton::Right, ElementState::Pressed) if !consumed && !over_input && !on_ui => self.context_menu(cx),
+                    // 中键拖也平移。
                     (MouseButton::Middle, s) => self.pan = if *s == ElementState::Pressed { l.cursor } else { None },
                     _ => return false,
                 }
@@ -471,6 +491,8 @@ impl Page for BoardPage {
         self.cursor_icon(l, grab, theme);
         let marks = self.gesture.marks(&l.stage.view, grab, l.cursor);
         let sizing = self.gesture.sizing(&l.stage.view);
+        // 浮条指着的选项（上一帧摆出来的）：白板这一帧按它画；拷一份，免得 Ui 借着 self.float 挡住后面摆浮条。
+        let preview = self.float.preview().cloned();
         let ui = Ui {
             cursor,
             selected: &self.gesture.selected,
@@ -485,7 +507,7 @@ impl Page for BoardPage {
                 Some(Editing::Card(e)) => Some(e.inst),
                 _ => None,
             },
-            link: self.gesture.link(),
+            link: self.gesture.link().or_else(|| self.linking_preview(l, cursor)),
             bend: self.gesture.bend(&l.stage.view),
             note_edit: match &self.editing {
                 Some(Editing::Note(n)) => Some(&n.key),
@@ -498,6 +520,7 @@ impl Page for BoardPage {
             sound: Sounds { shapes: Some(self.probe.shapes()), playing },
             views: Some(self.views.feeds()),
             lift: self.gesture.row_lift(),
+            preview: preview.as_ref(),
         };
         // 白板报的进入 / 退出：换坐标系（下一帧画面不动）。
         let frame = l.stage.draw(snap, theme, &ui, self.shown(here), now);
@@ -505,16 +528,15 @@ impl Page for BoardPage {
         let dpr = l.stage.view.dpr as f32;
         let win = [l.stage.view.size[0] as f32, l.stage.view.size[1] as f32];
         let pass = Pass { theme, input: &input, dpr, now, reduced, win, search: self.search.open.then_some(&self.search), zen };
-        let can_focus = self.gesture.selected.len() == 1;
-        // 调色盘不出的时候：正在编辑卡片（输入框在卡上）、手势进行中（拖动、框选、拖线），树状图和聚焦（只读的临时排布）。
+        // 浮条不出的时候：正在编辑卡片（输入框在卡上）、手势进行中（拖动、框选、拖线），树状图和聚焦（只读的临时排布）。
         let none = HashSet::new();
         let paintable = self.editing.is_none() && !self.gesture.busy() && ui.focus.is_none();
         let picked = if paintable { &self.gesture.selected } else { &none };
-        // kb-ui 这一帧：从下往上摆。线上的按钮（按这一帧画出来的线放）、提议框的按钮、调色盘 → 手绘工具 → 面包屑、工具条、聊天栏。
+        // kb-ui 这一帧：从下往上摆。线上的按钮（按这一帧画出来的线放）、提议框的按钮、浮条 → 手绘工具 → 面包屑、工具条、聊天栏；右键菜单盖在它们上面。
         let (board, view, path) = (&l.stage.board, &l.stage.view, l.stage.camera.path());
-        let tools = Tools { spot: &self.spot, tree_on: self.tree.on, can_focus };
+        let tools = Tools { spot: &self.spot };
         let ai_info = self.pane.ai.clone();
-        let Self { edges, props, paint, ink, sketch, pane, bar, crumbs, proposals, ui: st, page, .. } = self;
+        let Self { edges, props, float, menu, ink, sketch, pane, bar, crumbs, proposals, ui: st, page, .. } = self;
         let mut page_busy = false;
         let mut recall_busy = false;
         let mut home_busy = false;
@@ -537,8 +559,9 @@ impl Page for BoardPage {
                 ui.layer(LINES, |ui| {
                     edges.frame(ui, theme, board, pointer, dpr);
                     props.frame(ui, theme, board, dpr);
-                    paint.frame(ui, theme, board, snap, picked, dpr, side, win);
+                    float.frame(ui, &float_bar::In { theme, board, snap, selected: picked, d: dpr, side, win, pointer });
                 });
+                ui.layer(layers::MENU, |ui| menu.frame(ui, theme, dpr, [side, 0.0, win[0], win[1]]));
                 ui.layer(INK, |ui| ink.frame(ui, theme, side, win, dpr, sketch));
             }
             if recall.open {
@@ -598,7 +621,7 @@ impl Page for BoardPage {
         self.pane.inbox_waiting = self.inbox.waiting > 0;
         self.pane.inbox_count = (self.inbox.waiting > 0).then_some(self.inbox.waiting as u32);
         cx.open = cx.nav.clicked(&out.events);
-        let new_card = self.tool_intents(cx.out, &out.events, side, &l.stage.view, theme);
+        let new_card = self.tool_intents(cx.out, &out.events, side, &l.stage.view, theme, snap.rev);
 
         let mut done = false;
         let mut send_key = false;

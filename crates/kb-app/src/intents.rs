@@ -1,4 +1,4 @@
-//! 白板页面各层画完后的意图分发：调色盘、手绘工具条、建议线按钮、提议按钮、面包屑、搜索浮层、右上角工具条（聚焦、树状图）、聊天栏。
+//! 白板页面各层画完后的意图分发：浮条、右键菜单、手绘工具条、建议线按钮、提议按钮、面包屑、搜索浮层、右上角工具条（聚焦、树状图）、聊天栏。
 //! 一帧只有一个 kb-ui `Ui`，事件都在同一份 `Output` 里；每层只认自己 id 的事件、报"点了什么"（各自的 handle），
 //! 这里把它变成命令、镜头动作或页面状态的改动。
 
@@ -10,7 +10,7 @@ use crate::{
     board_bar,
     board_page::BoardPage,
     chat::Intent,
-    edge_bar, ink_bar,
+    edge_bar, float_bar, ink_bar,
     nav::region_here,
     ops::Request,
     page::{Cx, Outbox},
@@ -23,9 +23,16 @@ pub type NewAt = ([f64; 2], Option<&'static str>);
 impl BoardPage {
     /// 工具层刚画完、egui 还没画时：调色盘点了一块（选中的卡和框一起改，一次动作），手绘工具条换了工具。
     /// 返回"新建卡片 / 自由文字"要放的位置（白板露出来的部分、聊天栏 side 右边的正中间）和功能名（None 是普通卡）。
-    pub fn tool_intents(&mut self, out: &mut Outbox, events: &[Event], side: f32, view: &Viewport, theme: &Theme) -> Option<NewAt> {
-        if let Some(edit) = self.paint.handle(events, theme) {
-            out.send(Request::Restyle { ids: self.paint.targets().clone(), edit });
+    pub fn tool_intents(&mut self, out: &mut Outbox, events: &[Event], side: f32, view: &Viewport, theme: &Theme, rev: u64) -> Option<NewAt> {
+        // 浮条：选项写进样式（一次命令）；操作（连线、删除……）留到 intents 里做（要整个 Cx）。
+        for it in self.float.handle(events, theme, rev) {
+            match it {
+                float_bar::Out::Edit(edit) => _ = out.send(Request::Restyle { ids: self.float.target_set().clone(), edit }),
+                float_bar::Out::Act(act) => self.todo.push((act, self.float.targets(), self.float.single())),
+            }
+        }
+        if let Some(it) = self.menu.handle(events) {
+            self.todo.push(it);
         }
         let mid = || view.to_world([(side as f64 + view.size[0]) / 2.0, view.size[1] / 2.0]);
         match self.ink.handle(events, theme, &self.sketch) {
@@ -57,7 +64,10 @@ impl BoardPage {
             self.fly_out(cx, level);
         }
         if let Some((pos, kind)) = new_card {
-            self.create_at(cx, pos, kind);
+            self.create_at(cx, pos, kind, None);
+        }
+        for (act, targets, single) in std::mem::take(&mut self.todo) {
+            self.act(cx, act, &targets, single);
         }
         // ＋ / Ctrl+Alt+N：建一张不摆上白板的草稿（就在收集盒里），回来时（Reply::Drafted）沉浸打开。
         if std::mem::take(&mut self.new_paper) {
@@ -75,12 +85,7 @@ impl BoardPage {
         }
         for it in self.bar.handle(&out.events) {
             match it {
-                board_bar::Intent::Focus => self.toggle_focus(cx),
-                board_bar::Intent::Tree => {
-                    // 树状图和聚焦不同时开（临时位置各排各的，不做同步）。
-                    self.spot.exit();
-                    self.tree.toggle();
-                }
+                board_bar::Intent::Sticky => self.new_sticky(cx),
                 board_bar::Intent::Back => {
                     let h = Self::here(cx);
                     self.spot.back(cx.snap, cx.theme, h);

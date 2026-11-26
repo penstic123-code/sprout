@@ -92,7 +92,7 @@ impl Command for Attach {
         let mut changes = vec![Change::Note { before: None, after: Some(Note { node, relations: vec![], props: vec![] }) }];
         let mut out = json!({ "id": id, "file": name });
         if let Some(pos) = a.pos {
-            let (placed, inst, region) = put(cx.snap, id, &a.region, pos, a.size, a.parent.as_deref())?;
+            let (placed, inst, region) = put(cx.snap, id, &a.region, pos, a.size, a.parent.as_deref(), None)?;
             changes.extend(placed);
             out["instance"] = json!(inst);
             out["region"] = json!(region);

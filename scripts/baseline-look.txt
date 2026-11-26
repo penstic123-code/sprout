@@ -1,6 +1,2 @@
-V2	assets/theme/default.toml	ui.paint_chip	mark.gap=3
-V2	assets/theme/default.toml	ui.skin_chip	mark.gap=3
 V4	assets/theme/default.toml	ui.title_link	opacity=0.8
-V11	assets/theme/default.toml	ui.paint_chip	mark.gap=3
 V11	assets/theme/default.toml	ui.scroll	size=[3, 0]
-V11	assets/theme/default.toml	ui.skin_chip	mark.gap=3

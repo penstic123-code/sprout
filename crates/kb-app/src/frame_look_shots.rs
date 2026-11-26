@@ -1,6 +1,6 @@
 //! 框的样式和背景的离屏截图（`kb-app --frame-look-shots <目录>`，design/canvas-objects.md「框的样式和背景」）：
-//! 四种框皮肤（[frame] 本身的细线和 [paint] frames）各两个框——上面涂一种纸色，下面无背景——
-//! 在展开、收起成目录卡、远看三种距离下各一张；再加一张选中框时的调色盘。两种窗口。不碰知识库，快照在内存里造。
+//! 四种框皮肤（[frame] 本身的细线和 [float_bar] region_styles）各两个框——上面涂一种纸色，下面无背景——
+//! 在展开、收起成目录卡、远看三种距离下各一张；两种窗口。不碰知识库，快照在内存里造。
 
 use std::{
     collections::{HashMap, HashSet},
@@ -12,7 +12,6 @@ use kb_scene::{Viewport, ui::Ui};
 use kb_theme::Theme;
 
 use crate::{
-    paint_shots,
     shots::{SIZES, Shooter, plain, Env},
     };
 
@@ -54,7 +53,7 @@ fn snapshot(looks: &[Option<&str>]) -> Snapshot {
 pub fn run(c: &Env) {
     let (files, dir) = (c.files, c.dir);
     let theme: Theme = files.load().expect("主题有错");
-    let names: Vec<Option<&str>> = std::iter::once(None).chain(theme.paint.frames.iter().map(|s| Some(s.as_str()))).collect();
+    let names: Vec<Option<&str>> = std::iter::once(None).chain(theme.float_bar.region_styles.iter().map(|s| Some(s.as_str()))).collect();
     let snap = Arc::new(snapshot(&names));
     let mut s = Shooter::new(&snap, dir);
     let none = HashSet::new();
@@ -70,10 +69,5 @@ pub fn run(c: &Env) {
                 s.shoot_with(&format!("{tag}-{}-{state}", look.unwrap_or("thin")), &snap, &theme, &steps);
             }
         }
-        // 选中一个框：调色盘出框的三排（背景、框皮肤、纹理和留白）。
-        let mut v = Viewport { pan: [0.0, 0.0], zoom: 0.7, dpr: size.2, size: [size.0 as f64, size.1 as f64] };
-        v.center_on([0.0, 0.0]);
-        let selected: HashSet<Id> = [snap.instances[0].id].into();
-        paint_shots::shoot(&mut s, &snap, &theme, v, size, &selected, &format!("{tag}-palette"));
     }
 }

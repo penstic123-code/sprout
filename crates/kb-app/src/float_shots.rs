@@ -1,0 +1,110 @@
+//! 浮条和右键菜单的离屏截图（`kb-app <库> --shots float <目录>`）：选中一张卡（一级）、展开颜色调色板、展开卡面（指着便利贴 = 预览）、
+//! 选中区域、卡和区域混选、右键菜单；两种窗口。选中的卡摆在根空间右边并排（同 edge_note_shots.rs 的做法），区域取演示白板里第一个根上的框。
+//! 浮条的改动只在内存里（预览），不写库。
+
+use std::{collections::HashSet, sync::Arc};
+
+use kb_domain::{Id, Snapshot};
+use kb_scene::{Ui, Viewport};
+use kb_theme::{PatchEdit, Theme};
+use kb_ui::Input;
+
+use crate::{
+    board_act, board_menu::BoardMenu,
+    float_bar::{FloatBar, In, options::Group, select::Sel},
+    shots::{Env, SIZES, Shooter, plain},
+};
+
+/// 这一张截图的浮条摆法：展开哪一颗、指着哪个选项、是否同时开右键菜单。
+struct Case {
+    name: &'static str,
+    selected: HashSet<Id>,
+    expand: Option<Group>,
+    point: Option<PatchEdit>,
+    menu: bool,
+    /// 镜头对准谁、缩放。
+    focus: (Id, f64),
+}
+
+pub fn run(c: &Env) {
+    let (snap, files, dir) = (&c.snap, c.files, c.dir);
+    let theme = files.load().expect("主题有错");
+    let mut base = Snapshot::clone(snap);
+    let leaves: Vec<usize> = (0..base.instances.len()).filter(|&k| base.instances.iter().all(|j| j.parent != Some(base.instances[k].id))).take(3).collect();
+    let right = base.instances.iter().filter(|i| i.parent.is_none()).map(|i| i.pos[0]).fold(0.0, f64::max) + 3000.0;
+    for (n, &k) in leaves.iter().enumerate() {
+        base.instances[k].parent = None;
+        base.instances[k].pos = [right + (n as f64 - 1.0) * 300.0, 0.0];
+    }
+    let card = base.instances[leaves[1]].id;
+    // 区域：根空间里第一个有孩子的实例。
+    let region = base.instances.iter().find(|i| i.parent.is_none() && base.instances.iter().any(|j| j.parent == Some(i.id))).map(|i| i.id).expect("演示库里有区域");
+    let snap = &Arc::new(base);
+    let sticky = PatchEdit::Face(Some("sticky".into()));
+    let cases = [
+        Case { name: "card", selected: [card].into(), expand: None, point: None, menu: false, focus: (card, 1.0) },
+        Case { name: "color", selected: [card].into(), expand: Some(Group::Color), point: None, menu: false, focus: (card, 1.0) },
+        Case { name: "face", selected: [card].into(), expand: Some(Group::Face), point: Some(sticky), menu: false, focus: (card, 1.0) },
+        Case { name: "more", selected: [card].into(), expand: Some(Group::More), point: None, menu: false, focus: (card, 1.0) },
+        Case { name: "region", selected: [region].into(), expand: None, point: None, menu: false, focus: (region, 0.25) },
+        Case { name: "region-style", selected: [region].into(), expand: Some(Group::Style), point: Some(PatchEdit::Frame(Some("outline".into()))), menu: false, focus: (region, 0.25) },
+        Case { name: "mixed", selected: [card, region].into(), expand: None, point: None, menu: false, focus: (card, 0.6) },
+        Case { name: "menu", selected: [card].into(), expand: None, point: None, menu: true, focus: (card, 1.0) },
+    ];
+    let mut s = Shooter::new(snap, dir);
+    for size in SIZES {
+        let tag = format!("{}x{}", size.0, size.1);
+        for case in &cases {
+            let pos = snap.instance(case.focus.0).expect("镜头对准的实例在库里").pos;
+            let mut v = Viewport { pan: [0.0, 0.0], zoom: case.focus.1, dpr: size.2, size: [size.0 as f64, size.1 as f64] };
+            v.center_on(pos);
+            shoot(&mut s, snap, &theme, v, size, case, &format!("{tag}-{}", case.name));
+        }
+    }
+}
+
+/// 白板画两帧（知道选中物画在哪）→ 摆浮条（指着的选项变成预览）→ 白板带着预览再画几帧（样式有过渡）→ 叠上浮条和菜单存下来。
+fn shoot(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, v: Viewport, size: (u32, u32, f64), case: &Case, name: &str) {
+    let dpr = size.2 as f32;
+    let win = [size.0 as f32, size.1 as f32];
+    let mut stage = Shooter::stage(v);
+    let ui = Ui { selected: &case.selected, ..plain(None) };
+    stage.draw(snap, theme, &ui, None, 0.0);
+    stage.draw(snap, theme, &ui, None, 0.0);
+    let mut bar = FloatBar::default();
+    let mut menu = BoardMenu::default();
+    let input = Input::default();
+    let mut st = kb_ui::UiState::default();
+    let mut place = |bar: &mut FloatBar, menu: &mut BoardMenu, stage: &crate::stage::Stage| {
+        let mut kui = kb_ui::Ui::new(theme, &mut st, &input, dpr, 0.0);
+        bar.frame(&mut kui, &In { theme, board: &stage.board, snap, selected: &case.selected, d: dpr, side: 0.0, win, pointer: None });
+        menu.frame(&mut kui, theme, dpr, [0.0, 0.0, win[0], win[1]]);
+        kui.finish().list.items
+    };
+    place(&mut bar, &mut menu, &stage);
+    if let Some(g) = case.expand {
+        bar.expand(g, theme);
+    }
+    if let Some(e) = case.point.clone() {
+        bar.point_at(e);
+    }
+    if case.menu {
+        let mut sel = Sel::default();
+        sel.refresh(snap, theme, &stage.board, &case.selected);
+        let at = stage.board.bounds(&case.selected).map_or([win[0] / 2.0, win[1] / 2.0], |r| [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]);
+        let mut targets: Vec<Id> = sel.targets.iter().copied().collect();
+        targets.sort();
+        menu.open(at, board_act::menu(&sel, false), targets, sel.single);
+    }
+    place(&mut bar, &mut menu, &stage);
+    // 预览生效后白板再画几帧：样式有过渡，走完再存。
+    let preview = bar.preview().cloned();
+    let ui = Ui { selected: &case.selected, preview: preview.as_ref(), ..plain(None) };
+    for now in [1.0, 2.0] {
+        stage.draw(snap, theme, &ui, None, now);
+    }
+    let mut list = stage.draw(snap, theme, &ui, None, 3.0).list;
+    let items = place(&mut bar, &mut menu, &stage);
+    list.items.extend(items);
+    s.save(name, &list, [size.0, size.1]);
+}

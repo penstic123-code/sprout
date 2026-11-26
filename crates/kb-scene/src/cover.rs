@@ -1,6 +1,6 @@
 //! 地图档的一叠（ui-redesign.md「远看规矩」细节档，restyle-v3.md 2.8；样子在主题 [frame.cover]）：
 //! 正文在屏上小到 [lod] map 时，每个收起的框画成一叠卡（同闪卡牌组）——卡面 + 区域色页签 + 底下露出几张，盖住里面的卡。
-//! 卡面是封面：框里有照片就把第一张铺在上部，没有就整张换成区域淡底 + 一枚区域线图；区域名只写"·"前那段，放在封面下方正中，
+//! 卡面是封面：框里有照片就把第一张铺在上部，没有就整张换成区域淡底，用户在浮条里挑过线图（实例覆盖 `glyph`）才加一枚；区域名只写"·"前那段，放在封面下方正中，
 //! 字号按屏上像素、不超过方框宽。尺寸都是屏上像素（远看不随缩放变没），每叠十来个图元，和框里有多少张卡无关。
 //! 只画，不判断哪一档（board.rs 定）；颜色全从主题取（令牌、区域色配方），深色桌面上纸仍是纸色。
 
@@ -42,8 +42,8 @@ pub fn stack(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
     }
     sheet::under(out, r, radius, &elev.shadow, d, sheet::fade(elev.shadow.color, o));
     // 封面：有照片铺照片（卡面是纸色）；没有照片、框有区域色时卡面换成区域淡底 + 线图；什么都没有就是一张白卡 + 名字。
-    let glyph = (p.cover.is_none() && p.tint.is_some()).then(|| &c.glyphs).filter(|g| !g.is_empty());
-    let face = if glyph.is_some() { theme.color(&c.base, p.tint) } else { theme.color(&c.face, p.tint) };
+    let glyph = p.look.glyph.as_deref().filter(|_| p.cover.is_none());
+    let face = if p.cover.is_none() && p.tint.is_some() { theme.color(&c.base, p.tint) } else { theme.color(&c.face, p.tint) };
     sheet::face(out, r, [radius, corner], face, &elev.bevel, &WellStyle::default(), d, o);
     let name_at = if let Some(src) = p.cover {
         let photo = [r[0], r[1], r[2], r[1] + h * c.photo];
@@ -52,14 +52,14 @@ pub fn stack(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
         out.push(Prim::Image { rect: photo, src: src.clone(), alpha: o });
         out.push(Prim::Unclip);
         c.name_at[0]
-    } else if let Some(gs) = glyph {
-        // 区域没有"图标"这一项数据：按框的种子从 glyphs 里挑一枚，同一个框总是同一枚。
+    } else if let Some(g) = glyph.and_then(|g| theme.doodle.get(g)) {
+        // 线图是用户在浮条"封面"里挑的（实例覆盖 glyph）；没挑就不画，只有区域色（没有照片也没有图时那一叠是纯色卡）。
         let [size, most, at, width] = c.glyph;
         let size = (size * d).min(w * most);
         let pos = [(r[0] + r[2] - size) / 2.0, r[1] + h * at - size / 2.0];
         // 矮的叠上线图会压到名字：线图的底边过了名字的顶就不画（认路先靠名字）。
         let name_top = r[1] + h * c.name_at[1] - c.name.size * c.name.line_height * d / 2.0;
-        if let Some(g) = theme.doodle.get(&gs[(p.seed % gs.len() as u64) as usize]).filter(|_| pos[1] + size <= name_top) {
+        if pos[1] + size <= name_top {
             let ink = sheet::fade(theme.color(&c.glyph_color, p.tint), o);
             doodle::paint(out, g, pos, size, &doodle::Ink { ink, paper: [0.0; 4], tint: None, width: width * d });
         }

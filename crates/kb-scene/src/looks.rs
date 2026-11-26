@@ -20,6 +20,8 @@ pub struct Looks {
     count: u32,
     /// 框的样子（Theme::frame_for）：没有覆盖的框共用一份（键 None），有覆盖的按实例。
     frames: HashMap<Option<Id>, Frame>,
+    /// 浮条预览中的覆盖（实例 id → 整份覆盖，盖在快照里的覆盖之上）；换了预览由白板清缓存、换这一份。
+    pub preview: HashMap<Id, NodePatch>,
 }
 
 /// 三种界面状态，顺序和键里的位一致。
@@ -35,7 +37,7 @@ impl Looks {
 
     /// 枢纽卡 inst 展开成框、收起成目录卡时框的样子：[frame] → 框皮肤 → 实例覆盖（design/canvas-objects.md）。
     pub fn frame(&mut self, theme: &Theme, basis: &Basis, inst: &Instance) -> &Frame {
-        let own = basis.patches.get(&inst.id).and_then(Option::as_ref);
+        let own = self.preview.get(&inst.id).or_else(|| basis.patches.get(&inst.id).and_then(Option::as_ref));
         self.frames.entry(own.map(|_| inst.id)).or_insert_with(|| theme.frame_for(own))
     }
 
@@ -43,10 +45,12 @@ impl Looks {
     /// flags：悬停、选中、淡出（顺序同 STATES）。
     pub fn get(&mut self, theme: &Theme, level: Lod, basis: &Basis, inst: &Instance, node: &Node, flags: [bool; 3]) -> (NodeStyle, &Skin, u32) {
         let region = basis.patches.get(&inst.region).and_then(Option::as_ref);
-        let own = basis.patches.get(&inst.id).and_then(Option::as_ref);
+        let preview = &self.preview;
+        let patch = |id: &Id| preview.get(id).or_else(|| basis.patches.get(id).and_then(Option::as_ref));
+        let own = patch(&inst.id);
         let color = basis.colors.of.get(&node.id).copied();
         // 跟框走（ui-redesign.md「区域色」）：卡没自己选色时取所在框挑的色。只借框的 tint，框别的覆盖（底色、框皮肤）不给卡。
-        let frame = inst.parent.filter(|p| basis.patches.get(p).and_then(Option::as_ref).is_some_and(|f| f.tint.is_some()));
+        let frame = inst.parent.filter(|p| patch(p).is_some_and(|f| f.tint.is_some()));
         let bits = flags.iter().enumerate().fold(0u8, |b, (i, on)| b | (u8::from(*on) << i));
         let status = node.status.word();
         let kind = node.kind.as_str();
@@ -57,7 +61,7 @@ impl Looks {
         let count = &mut self.count;
         let (style, skin, n) = map.entry((level, region.map(|_| inst.region), frame, color, own.map(|_| inst.id), status, bits)).or_insert_with(|| {
             let states: Vec<&str> = STATES.iter().zip(flags).filter(|(_, on)| *on).map(|(s, _)| *s).collect();
-            let follow = frame.and_then(|f| basis.patches.get(&f)?.as_ref()?.tint.clone()).map(|t| NodePatch { tint: Some(t), ..NodePatch::default() });
+            let follow = frame.and_then(|f| patch(&f)?.tint.clone()).map(|t| NodePatch { tint: Some(t), ..NodePatch::default() });
             // 区域在下，树配色盖在上面（中心主题没有色板，用区域的），所在框挑的色再盖在上面。
             let base: Vec<&NodePatch> = region.into_iter().chain(color.map(|c| basis.colors.roles[c as usize].get(level))).chain(follow.as_ref()).collect();
             let look = theme.look(level, kind, &base, own, Some(status), &states);

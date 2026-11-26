@@ -101,6 +101,8 @@ pub struct Board {
     /// 目标样式的缓存（looks.rs），跨帧留着；键 =（主题版本、后台缓存的 key），变了才清。
     looks: Looks,
     looks_key: Option<(u64, Key)>,
+    /// 缓存里的预览是哪一份（`Preview::serial`，0 = 没有）。
+    preview_serial: u64,
     /// 每个空间目录卡上的封面照（框里第一张图的 src，没有是 None）：画到这张目录卡时才找一次，和样式缓存同一把钥匙、一起清。
     covers: HashMap<usize, Option<Arc<str>>>,
 }
@@ -154,6 +156,7 @@ impl Board {
             pulled: Pulled::default(),
             looks: Looks::default(),
             looks_key: None,
+            preview_serial: 0,
             covers: HashMap::new(),
             cull: None,
             asked: None,
@@ -462,10 +465,13 @@ impl Board {
         let tint_of = |space: usize| sp.spaces[space].tint.as_deref();
         let mut enter = None;
         // 样式缓存只认这一份主题和这一份后台缓存（区域覆盖、树配色来自它）。框的样子也在里面。
-        if self.looks_key != Some((theme.version, cull.key)) {
+        let serial = ui.preview.map_or(0, |p| p.serial);
+        if self.looks_key != Some((theme.version, cull.key)) || self.preview_serial != serial {
             self.looks.clear();
+            self.looks.preview = ui.preview.map(|p| p.patches.clone()).unwrap_or_default();
             self.covers.clear();
             self.looks_key = Some((theme.version, cull.key));
+            self.preview_serial = serial;
         }
         let looks = &mut self.looks;
         let covers = &mut self.covers;

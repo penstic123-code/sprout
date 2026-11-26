@@ -87,7 +87,7 @@ impl Command for ExcerptCmd {
         let mut changes = vec![Change::Note { before: None, after: Some(note) }];
         let mut out = json!({ "id": id });
         if let Some(pos) = a.pos {
-            let (placed, inst, region) = put(cx.snap, id, &a.region, pos, None, a.parent.as_deref())?;
+            let (placed, inst, region) = put(cx.snap, id, &a.region, pos, None, a.parent.as_deref(), None)?;
             changes.extend(placed);
             out["instance"] = json!(inst);
             out["region"] = json!(region);

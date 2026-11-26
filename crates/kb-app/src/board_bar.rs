@@ -1,5 +1,5 @@
-//! 白板右上角的工具条（kb-ui 画）：树状图切换和聚焦按钮（现在只藏起来，B4b 的"⋯"菜单接手前代码和意图都留着）；聚焦时下面多一行：返回、层数、关系筛选。
-//! 只摆控件、把点了什么变成意图；聚焦、树状图的状态归白板页面（board_page.rs），这里每帧只读（`Tools`），不存当前空间。
+//! 白板右上角的状态句，聚焦时下面多一行：返回、层数、关系筛选；右下角一枚"新建便签"小圆钮（`sticky_rect` 一处定位，以后底部工具条做好由它接手）。
+//! 树状图、聚焦的按钮已经搬进浮条"⋯"（board_act.rs）。只摆控件、把点了什么变成意图；聚焦的状态归白板页面（board_page.rs），这里每帧只读（`Tools`），不存当前空间。
 //! 搜索不在这里：导航上的放大镜叫出整窗浮层（search_overlay.rs）。
 
 use kb_scene::draw::Rect;
@@ -8,27 +8,20 @@ use kb_ui::{Event, Flags, Icon, Ui, id::Id as UiId};
 
 use crate::{board_status::Status, spotlight::{FILTERS, Spotlight}};
 
-/// 树状图、聚焦两枚钮画不画：先藏起来（样张白板右上只有缩放百分比），B4b 的"⋯"菜单做好后由它接手，这里再不画。
-const SHOW_TOOL_BUTTONS: bool = false;
-
 /// 状态句显示多久。
 const NOTICE_SHOWN: std::time::Duration = std::time::Duration::from_secs(12);
 
 pub enum Intent {
-    /// 聚焦按钮：没在聚焦就聚焦选中的卡，在聚焦就退出。
-    Focus,
-    /// 树状图开关。
-    Tree,
+    /// 新建便签钮（和快捷键 N 同一件事）。
+    Sticky,
     Back,
     Depth(usize),
     Filter(usize),
 }
 
-/// 工具条这一帧画什么：状态都归白板页面，工具条只读。can_focus：有一张选中的卡。
+/// 工具条这一帧画什么：状态都归白板页面，工具条只读。
 pub struct Tools<'a> {
     pub spot: &'a Spotlight,
-    pub tree_on: bool,
-    pub can_focus: bool,
 }
 
 #[derive(Default)]
@@ -43,6 +36,13 @@ fn id(name: &str) -> UiId {
     UiId::new("board_bar").part(name)
 }
 
+/// 新建便签钮的位置：白板露出来的那块（area）的右下角里面，离角 `[ui.sticky_btn]` 的 padding。放哪只在这一处定（底部工具条做好后改这里）。
+fn sticky_rect(theme: &Theme, area: Rect, d: f32) -> Rect {
+    let st = theme.ui_style("sticky_btn", &[]);
+    let (off, [w, h]) = (st.padding * d, st.size.map(|v| v * d));
+    [area[2] - off - w, area[3] - off - h, area[2] - off, area[3] - off]
+}
+
 impl Bar {
     /// 摆控件，占的地方登记进命中表（压着的白板拿不到指针）。
     /// area：白板露出来的那块（layers.rs `board_area`），工具条贴它的右上角。
@@ -52,10 +52,11 @@ impl Bar {
         // ui.size 已经是物理像素，不再乘 dpr。
         let btn = ui.size("icon_button");
         let (right, top) = (area[2] - gap, area[1] + gap);
-        let fbtn = [right - btn[0], top + (h - btn[1]) / 2.0, right, top + (h + btn[1]) / 2.0];
-        let tbtn = [fbtn[0] - gap - btn[0], fbtn[1], fbtn[0] - gap, fbtn[3]];
-        // 按钮左边留一块 w 宽的空（状态句和聚焦那一行从它的左边起）。
-        let frame = [tbtn[0] - gap - w, top, tbtn[0] - gap, top + h];
+        // 状态句和聚焦那一行：右上角一块 w 宽的空。
+        let frame = [right - w, top, right, top + h];
+        let sticky = sticky_rect(theme, area, d);
+        ui.icon_button_as(id("sticky"), sticky, Icon::Sticky, "sticky_btn", Flags::default());
+        ui.claim(sticky);
         if let Some((text, since)) = &self.notice {
             if since.elapsed() < NOTICE_SHOWN {
                 ui.label([frame[0], frame[3] + gap / 2.0, frame[2], frame[3] + gap / 2.0 + h], text, "input_hint");
@@ -64,13 +65,6 @@ impl Bar {
             }
         }
         let active = t.spot.active();
-        if SHOW_TOOL_BUTTONS {
-            ui.icon_button(id("focus"), fbtn, Icon::Focus, Flags { selected: active, disabled: t.tree_on || (!active && !t.can_focus) });
-            ui.icon_button(id("tree"), tbtn, Icon::Tree, Flags { selected: t.tree_on, disabled: false });
-            for r in [tbtn, fbtn] {
-                ui.claim(r);
-            }
-        }
         let below = frame[3] + gap;
         if active {
             // 返回、层数（1 / 2）、关系筛选，排在按钮下面一行。
@@ -91,8 +85,7 @@ impl Bar {
         events
             .iter()
             .filter_map(|e| match *e {
-                Event::Clicked(i) if i == id("focus") => Some(Intent::Focus),
-                Event::Clicked(i) if i == id("tree") => Some(Intent::Tree),
+                Event::Clicked(i) if i == id("sticky") => Some(Intent::Sticky),
                 Event::Clicked(i) if i == id("back") => Some(Intent::Back),
                 Event::Picked(i, n) if i == id("depth") => Some(Intent::Depth(n + 1)),
                 Event::Picked(i, n) if i == id("filter") => Some(Intent::Filter(n)),

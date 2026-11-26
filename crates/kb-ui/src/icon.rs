@@ -69,6 +69,16 @@ pub enum Icon {
     Play,
     /// 一页纸折一个角、里面几行字（笔记卡，搜索结果的行首）。
     Doc,
+    /// 浮条"⋯"和右键菜单里的操作：连线（两个点一条线）、复制（两张叠着的纸）、锁（锁定）、垃圾桶（删除）、进入（框里一个箭头）、
+    /// 便签（折角的一张纸，新建便签）。
+    Link,
+    Copy,
+    Lock,
+    Trash,
+    Enter,
+    Sticky,
+    /// 一个实心圆里一个对勾外的空心圈：颜色钮上"跟框走"。
+    Follow,
 }
 
 impl Icon {
@@ -116,6 +126,13 @@ impl Icon {
             Icon::Wave => "wave",
             Icon::Play => "play",
             Icon::Doc => "doc",
+            Icon::Link => "link",
+            Icon::Copy => "copy",
+            Icon::Lock => "lock",
+            Icon::Trash => "trash",
+            Icon::Enter => "enter",
+            Icon::Sticky => "sticky",
+            Icon::Follow => "follow",
         }
     }
 }

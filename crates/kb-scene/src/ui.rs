@@ -38,6 +38,15 @@ pub struct Ui<'a> {
     pub views: Option<&'a kb_domain::view::Feeds>,
     /// 正拖着的视图行：（节点 id，屏幕上挪了多少）。画法把那张卡画在手底下（components BuildCx::lift）。
     pub lift: Option<(Id, Point)>,
+    /// 浮条里指着的选项（ui-redesign.md「预览」）：这些实例此刻按这份覆盖画，不写库；None = 没在预览。
+    pub preview: Option<&'a Preview>,
+}
+
+/// 浮条的预览：实例 id → 预览时它的整份样式覆盖。`serial` 每换一份预览（含取消）加一，白板据此清样式缓存，不用每帧比内容。
+#[derive(Clone, Debug, Default)]
+pub struct Preview {
+    pub patches: HashMap<Id, kb_theme::NodePatch>,
+    pub serial: u64,
 }
 
 /// 从连接点拖出的一条线：起点（连接点）和鼠标现在的位置，屏幕像素。

@@ -1,0 +1,131 @@
+//! 浮条每颗钮对应的一组选项（数据）：一级钮有哪几颗、点开后列哪些选项、每个选项写什么（`PatchEdit`）和胶囊长什么样（一张样卡的样式）。
+//! 名单在主题 `[float_bar]`，样子在 `[face.*]` 等表里：加一种卡面 = 主题里加一段、名单里加一个名字，不改这里。
+
+use kb_theme::{FrameLine, Lod, NodePatch, NodeStyle, PatchEdit, Rgba, Theme};
+
+use super::select::{Mode, Sel, Value};
+
+/// 一级的一颗钮（点开就是一组选项；`More` 点开是操作清单）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Group {
+    Color,
+    Face,
+    Border,
+    Heading,
+    Size,
+    Style,
+    Cover,
+    More,
+}
+
+impl Group {
+    pub fn name(self) -> &'static str {
+        match self {
+            Group::Color => "color",
+            Group::Face => "face",
+            Group::Border => "border",
+            Group::Heading => "heading",
+            Group::Size => "size",
+            Group::Style => "style",
+            Group::Cover => "cover",
+            Group::More => "more",
+        }
+    }
+}
+
+/// 一级有哪几颗钮（ui-redesign.md「白板编辑规矩」浮条）。
+pub fn groups(mode: Mode) -> &'static [Group] {
+    match mode {
+        Mode::Cards => &[Group::Color, Group::Face, Group::Border, Group::Heading, Group::Size, Group::More],
+        Mode::Frames => &[Group::Color, Group::Style, Group::Cover, Group::More],
+        Mode::Mixed => &[Group::Color, Group::More],
+    }
+}
+
+/// 一个选项：写什么、是不是当前值、胶囊（或线图）怎么画。
+pub struct Opt {
+    pub edit: PatchEdit,
+    pub on: bool,
+    pub look: NodeStyle,
+    /// 字号相对中档的倍数（只有"字号"这组不是 1）。
+    pub scale: f32,
+}
+
+type Make = fn(Option<String>) -> PatchEdit;
+
+/// 这一组的（取当前值、写值、名单）。名单第一格是"不写 = 默认"（None）。
+fn spec<'a>(g: Group, theme: &'a Theme, sel: &'a Sel) -> Option<(&'a Value, Make, &'a [String])> {
+    let b = &theme.float_bar;
+    Some(match g {
+        Group::Face => (&sel.face, PatchEdit::Face, &b.faces),
+        Group::Border => (&sel.border, PatchEdit::Border, &b.borders),
+        Group::Heading => (&sel.heading, PatchEdit::Heading, &b.headings),
+        Group::Size => (&sel.text, PatchEdit::Text, &b.sizes),
+        Group::Style => (&sel.frame, PatchEdit::Frame, &b.region_styles),
+        Group::Cover => (&sel.glyph, PatchEdit::Glyph, &theme.frame.cover.glyphs),
+        Group::Color | Group::More => return None,
+    })
+}
+
+/// 一张样卡按这一份覆盖合出来的样式（颜色用选区现在的色，胶囊才读作"这个卡面"）。
+fn card_look(theme: &Theme, tint: Option<&str>, edit: Option<&PatchEdit>) -> NodeStyle {
+    let text = PatchEdit::Tint(tint.map(String::from)).apply(None).ok().flatten();
+    let text = edit.and_then(|e| e.apply(text.as_deref()).ok().flatten()).or(text);
+    let patch = text.and_then(|t| theme.parse_patch(&t).ok()).unwrap_or_default();
+    theme.look(Lod::Card, "note", &[], Some(&patch), None, &[]).style
+}
+
+/// 区域样式的样子：底和边线（取这一档的 [frame.look.*]，颜色按区域色）。
+fn frame_look(theme: &Theme, tint: Option<&str>, name: Option<&str>) -> NodeStyle {
+    let patch = NodePatch { tint: tint.map(String::from), frame: name.map(String::from), ..NodePatch::default() };
+    let f = theme.frame_for(Some(&patch));
+    let tint = tint.or(theme.global.tint.as_deref());
+    let mut fill = theme.color(&f.fill, tint);
+    if fill.0[3] <= 0.0 {
+        fill = Rgba::default();
+    }
+    let FrameLine { color, width } = f.stroke;
+    let mut s = NodeStyle::default();
+    s.fill = fill;
+    s.stroke.color = theme.color(&color, tint);
+    s.stroke.width = width;
+    s.title.color = theme.ui_style("float_cap", &[]).title.color;
+    s
+}
+
+/// 钮的当前值那一枚（一级钮上画的）；选中的几张不一样就是 None 值（画默认样子）。
+pub fn current(g: Group, theme: &Theme, sel: &Sel) -> Option<Opt> {
+    let (value, make, _) = spec(g, theme, sel)?;
+    let name = value.clone().flatten();
+    Some(option(g, theme, sel, make(name), true))
+}
+
+/// 这一组的全部选项。
+pub fn options(g: Group, theme: &Theme, sel: &Sel) -> Vec<Opt> {
+    let Some((value, make, names)) = spec(g, theme, sel) else { return Vec::new() };
+    let first = (g != Group::Face && g != Group::Border && g != Group::Heading && g != Group::Size).then_some(None);
+    // 卡面 / 边框 / 标题装饰 / 字号：名单本身就是全部（默认是名单里的某一格，没写 = 它）；区域样式和封面第一格是"默认"。
+    let all = first.into_iter().chain(names.iter().map(|n| Some(n.clone())));
+    all.map(|n| {
+        let on = value.as_ref().is_some_and(|v| *v == n);
+        option(g, theme, sel, make(n), on)
+    })
+    .collect()
+}
+
+fn option(g: Group, theme: &Theme, sel: &Sel, edit: PatchEdit, on: bool) -> Opt {
+    let tint = sel.tint.clone().flatten();
+    let tint = tint.as_deref();
+    let (look, scale) = match (&edit, g) {
+        (PatchEdit::Frame(n), _) => (frame_look(theme, tint, n.as_deref()), 1.0),
+        (PatchEdit::Text(_), _) => {
+            let look = card_look(theme, tint, Some(&edit));
+            let mid = card_look(theme, tint, Some(&PatchEdit::Text(Some("m".into())))).title.size;
+            let scale = look.title.size / mid;
+            (look, scale)
+        }
+        (PatchEdit::Glyph(_), _) => (NodeStyle::default(), 1.0),
+        _ => (card_look(theme, tint, Some(&edit)), 1.0),
+    };
+    Opt { edit, on, look, scale }
+}
