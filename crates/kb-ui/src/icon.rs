@@ -16,7 +16,7 @@ pub enum Icon {
     ArrowUp,
     /// 小方块（停止）。
     Stop,
-    /// 三条横线各带一个旋钮（设置）。
+    /// 两条横线各带一个旋钮（设置）。
     Settings,
     /// 钟面：圆加两根针（会话历史）。
     History,
@@ -44,6 +44,17 @@ pub enum Icon {
     Chat,
     /// 一个框竖着分成两半（编辑页一半 / 铺满切换）。
     Half,
+    ChevronUp,
+    /// 顶部导航的页面：主页（小屋）、日程（日历）、闪卡（两张叠着的卡）、阅读（书）、收集盒（托盘）。
+    Home,
+    Plan,
+    Cards,
+    Book,
+    Inbox,
+    /// 圈里一个勾（聊天的选取模式）。
+    Pick,
+    /// 一个框左边隔出一条（聊天面板收起）。
+    Panel,
 }
 
 impl Icon {
@@ -75,6 +86,14 @@ impl Icon {
             Icon::Board => "map",
             Icon::Chat => "chat",
             Icon::Half => "half",
+            Icon::ChevronUp => "chevron_up",
+            Icon::Home => "home",
+            Icon::Plan => "plan",
+            Icon::Cards => "cards",
+            Icon::Book => "book",
+            Icon::Inbox => "inbox",
+            Icon::Pick => "pick",
+            Icon::Panel => "panel",
         }
     }
 }

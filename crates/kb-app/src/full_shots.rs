@@ -1,7 +1,8 @@
 //! 整窗截图（chat_shots.rs 调用，进 `--shots` 那一组，放 full/）：聊天栏、白板、右上角工具条、顶部面包屑画在同一张图里。
 //! 每一帧的步骤和窗口共用一份（白板这一块 stage.rs、三层 kb-ui layers.rs）：收预览、相机飞一步、白板画、按白板报的进出换坐标系、面包屑 / 工具条 / 聊天栏摆进同一个 kb-ui Ui，合成一张。
 //! 窗口里"要预览的历史版本"是发给命令线程的，这里当场向命令层取。
-//! 五个场景：根空间、进一层框（带面包屑）、树状图、聚焦、指针停在导航栏的搜索上（名字纸条）；每个两种窗口。
+//! 场景：根空间、进一层框（带面包屑）、树状图、聚焦，聊天面板的过去的对话、选取模式（选了最后一轮）、收起（角上黄点），
+//! 指针停在导航右上的搜索上（悬停垫底）；每个两种窗口。
 
 use std::{collections::HashSet, sync::Arc, time::Duration};
 
@@ -74,10 +75,28 @@ pub fn run(s: &mut Shooter, theme: &Theme, engine: &Engine, snap: &Arc<Snapshot>
         w.fit_shown();
         w.shoot(s, &format!("full/{tag}-focus"));
 
-        // 指针停在导航栏第三项（搜索）中间：名字纸条出来，白板当前项有竖线。
         let mut w = new();
-        let (nav, item, d) = (theme.ui_style("sidebar", &[]), theme.ui_style("sidebar_item", &[]), size.2 as f32);
-        w.pointer = Some([nav.size[0] * d / 2.0, (nav.padding + 2.0 * (item.size[1] + item.padding) + item.size[1] / 2.0) * d]);
+        w.pane.set_history(true);
+        w.settle();
+        w.shoot(s, &format!("full/{tag}-chat-sessions"));
+
+        let mut w = new();
+        w.pane.picking = true;
+        let last = w.pane.turn_of(w.pane.entries.len() - 1);
+        w.pane.picked.insert(last);
+        w.settle();
+        w.shoot(s, &format!("full/{tag}-chat-pick"));
+
+        let mut w = new();
+        (w.pane.folded, w.pane.inbox_waiting) = (true, true);
+        w.settle();
+        w.shoot(s, &format!("full/{tag}-chat-folded"));
+
+        // 指针停在导航右上第一枚（搜索）中间：它垫上悬停的底。
+        let mut w = new();
+        let (strip, corner, d) = (theme.ui_style("nav_strip", &[]), theme.ui_style("nav_corner", &[]), size.2 as f32);
+        let step = corner.size[0] + strip.padding;
+        w.pointer = Some([size.0 as f32 - (strip.size[0] + 3.0 * step + corner.size[0] / 2.0) * d, strip.size[1] * d / 2.0]);
         w.settle();
         w.shoot(s, &format!("full/{tag}-nav"));
     }
@@ -90,8 +109,10 @@ impl<'a> Win<'a> {
         Win { theme, engine, cull, stage, bar: Bar::default(), search: Search::default(), spot: Spotlight::default(), tree: TreeView::default(), crumbs: Crumbs::default(), pane, ui: UiState::default(), nav: crate::page::Nav::new(), selected: HashSet::new(), pointer: None, now: 0.0 }
     }
 
-    fn side(&self) -> f64 {
-        layers::side_width(self.theme, self.pane.folded, self.stage.view.dpr)
+    /// 白板露出来的那块（layers.rs `board_area`）。
+    fn area(&self) -> [f64; 4] {
+        let v = &self.stage.view;
+        layers::board_area(self.theme, self.pane.folded, [v.size[0] as f32, v.size[1] as f32], v.dpr as f32).map(f64::from)
     }
 
     /// 一帧：返回合成好的绘制清单。
@@ -143,7 +164,7 @@ impl<'a> Win<'a> {
     fn fit_shown(&mut self) {
         self.settle();
         let at: Vec<[f64; 2]> = spotlight::arranged(&self.spot, &self.tree, self.stage.camera.here()).expect("临时位置排好了").at.values().copied().collect();
-        let left = self.side();
+        let left = self.area()[0];
         crate::shots::fit_points(&mut self.stage.view, at, 200.0, left);
         // 镜头变了，缩放级别的过渡要重新走完。
         self.settle();
@@ -151,7 +172,7 @@ impl<'a> Win<'a> {
 
     /// 双击框：飞进去（飞完才返回）。
     fn fly_in(&mut self, frame: Id) {
-        let area = [self.side(), 0.0, self.stage.view.size[0], self.stage.view.size[1]];
+        let area = self.area();
         self.stage.fly_in(frame, area, self.tree.view(self.stage.camera.here()).map(|f| &f.at), self.now, self.theme);
         self.settle();
     }

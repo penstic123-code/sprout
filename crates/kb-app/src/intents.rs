@@ -27,6 +27,9 @@ impl BoardPage {
             out.send(Request::Restyle { ids: self.paint.targets().clone(), edit });
         }
         let mid = || view.to_world([(side as f64 + view.size[0]) / 2.0, view.size[1] / 2.0]);
+        if std::mem::take(&mut self.new_paper) {
+            return Some((mid(), None));
+        }
         match self.ink.handle(events, theme, &self.sketch) {
             Some(ink_bar::Intent::NewCard) => return Some((mid(), None)),
             Some(ink_bar::Intent::NewText) => return Some((mid(), Some(crate::canvas::TEXT))),
@@ -98,6 +101,7 @@ impl BoardPage {
                 Intent::Send(req) => _ = cx.out.send(req),
                 Intent::Focus(region) => self.focus_region(cx, region),
                 Intent::Jump(node) => self.jump(cx, node),
+                Intent::Keep(to, turns) => keep_turns_todo(to, &turns),
             }
         }
         if let (true, Some(l)) = (any, cx.live.as_deref()) {
@@ -105,3 +109,7 @@ impl BoardPage {
         }
     }
 }
+
+/// TODO（B3 留下）：聊天选取模式的"做成白板""放进收集盒"。现在没有对应的命令（聊天里几轮 → 一块新白板 / 收集盒里的一项），
+/// 收集盒也还没有数据层（S2a）；命令加上后在这里发 Request，按钮已经接到这条路上。turns 是每轮开头那句话在聊天条目里的下标。
+fn keep_turns_todo(_to: crate::chat::Keep, _turns: &[usize]) {}

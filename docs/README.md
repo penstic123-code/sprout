@@ -32,7 +32,7 @@ Knowledge Engine：左边 AI 聊天，右边空间白板知识库。读者：AI 
 | 画布对象：框的样式和背景（含无背景）、自由文字、照片、音视频 | [design/canvas-objects.md](design/canvas-objects.md) |
 | 嵌套空间和枢纽 | [design/space.md](design/space.md)；施工方案 [design/space-build.md](design/space-build.md) |
 | 递归展开：框够大就一层层摊开、屏幕上卡数上限、连线换代表和绕开纸叠 | [design/recursive-expand.md](design/recursive-expand.md) |
-| 侧边导航和编辑页 | [design/editor.md](design/editor.md) |
+| 导航和编辑页 | [design/editor.md](design/editor.md) |
 | 记录页、收集盒（没摆上白板的卡）、导入管线（Obsidian / Markdown / 图片 / PDF、取文字、进检索） | [design/inbox.md](design/inbox.md) |
 | 导出：干净的 Markdown 文件夹（附件、双链）+ 每块白板一份 JSON Canvas | [design/export.md](design/export.md) |
 | 备份、多设备同步（加密操作日志段经同步盘中转）、手机快速记录 | [design/sync.md](design/sync.md) |

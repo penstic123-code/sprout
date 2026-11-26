@@ -128,7 +128,8 @@ impl<'a> Run<'a> {
         let dpr = self.stage.view.dpr as f32;
         let (mut st, input) = (kb_ui::UiState::default(), kb_ui::Input::default());
         let mut ui = kb_ui::Ui::new(self.theme, &mut st, &input, dpr, self.now);
-        self.crumbs.frame(&mut ui, self.theme, &crumbs::names(&self.cull.snap, self.stage.camera.path()), 0.0, dpr);
+        let area = self.area().map(|v| v as f32);
+        self.crumbs.frame(&mut ui, self.theme, &crumbs::names(&self.cull.snap, self.stage.camera.path()), area, dpr);
         list.items.extend(ui.finish().list.items);
         s.save(name, &list, [self.stage.view.size[0] as u32, self.stage.view.size[1] as u32]);
     }

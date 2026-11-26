@@ -76,6 +76,8 @@ pub struct BoardPage {
     pub pressure: f64,
     /// 这一批拖进来的文件：winit 一个文件来一个事件，攒到下一帧一起放（横向排开、一次撤销）。
     pub dropped: Vec<PathBuf>,
+    /// 导航的＋点了：下一帧在白板正中建一张卡（和手绘工具条的新建卡同一条路）。
+    pub new_paper: bool,
     /// 录音的波形和时长（后台探测）、放声音的线程。
     pub probe: Probe,
     pub player: Player,
@@ -106,6 +108,7 @@ impl BoardPage {
             editing: None,
             pressure: 1.0,
             dropped: Vec::new(),
+            new_paper: false,
             probe: Probe::default(),
             player: Player::default(),
             page: PageView::default(),
@@ -122,15 +125,21 @@ impl BoardPage {
         self.tree.view(here).map(|f| &f.at)
     }
 
-    /// 白板左边此刻被盖住的宽度（物理像素）：导航栏加聊天栏；聊天栏收起时只剩导航栏。
-    pub fn side_width(&self, cx: &Cx) -> f64 {
-        layers::side_width(cx.theme, self.pane.folded, cx.live.as_ref().map_or(1.0, |l| l.stage.view.dpr))
+    /// 白板露出来的那块（layers.rs `board_area`：导航条下面、聊天面板右边），屏幕物理像素。窗口建好之前是空的。
+    fn open_area(&self, cx: &Cx) -> kb_scene::draw::Rect {
+        let Some(l) = cx.live.as_ref() else { return [0.0; 4] };
+        let v = &l.stage.view;
+        layers::board_area(cx.theme, self.pane.folded, [v.size[0] as f32, v.size[1] as f32], v.dpr as f32)
     }
 
-    /// 白板露出来的那块（聊天栏右边），屏幕物理像素 [x0, y0, x1, y1]：飞相机按它取景。
+    /// 白板左边此刻被盖住的宽度（物理像素）：聊天面板展开时到它的右边，收起时为 0。
+    pub fn side_width(&self, cx: &Cx) -> f64 {
+        self.open_area(cx)[0] as f64
+    }
+
+    /// 白板露出来的那块，屏幕物理像素 [x0, y0, x1, y1]：飞相机按它取景。
     pub fn board_area(&self, cx: &Cx) -> [f64; 4] {
-        let size = cx.live.as_ref().map_or([0.0; 2], |l| l.stage.view.size);
-        [self.side_width(cx), 0.0, size[0], size[1]]
+        self.open_area(cx).map(f64::from)
     }
 
     /// 输入路由：返回要不要再画一帧。
@@ -276,16 +285,16 @@ impl Page for BoardPage {
         self.page.quit()
     }
 
-    /// 会话、搜索、设置三行是白板页面里已有的东西，各自的页面做出来后改成 `Opens::Page`。
+    /// 搜索、设置、＋是白板页面里已有的东西（搜索框、聊天面板的设置、新建卡），各自的页面做出来后改成 `Opens::Page`。
     fn open(&mut self, what: Opens) {
         match what {
             Opens::Page(_) => {}
-            Opens::Chat => self.pane.unfold(),
             Opens::Search => self.search.grab = true,
             Opens::Settings => {
                 self.pane.unfold();
-                self.pane.set_settings(true);
+                self.pane.set_settings(!self.pane.settings);
             }
+            Opens::New => self.new_paper = true,
         }
     }
 
@@ -298,7 +307,8 @@ impl Page for BoardPage {
             let files = std::mem::take(&mut self.dropped);
             self.drop_files(cx, files);
         }
-        let side = self.side_width(cx) as f32;
+        let area = self.open_area(cx);
+        let side = area[0];
         let (theme, snap) = (cx.theme, cx.snap);
         let Some(l) = cx.live.as_deref_mut() else { return };
         let now = l.start.elapsed().as_secs_f64();
@@ -376,7 +386,6 @@ impl Page for BoardPage {
             });
             ui.layer(INK, |ui| ink.frame(ui, theme, side, win, dpr, sketch));
             let panels = layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, path, proposals);
-            let area = [side, 0.0, win[0], win[1]];
             page_busy = page.frame(ui, &page_view::In { theme, snap, board, area, input: &input, selected, root, now, reduced, dpr });
             panels
         });

@@ -149,6 +149,13 @@ event = { into = "$face", t = 0.07 }      # 周历事件块的底
 - **焦点圈**：`draw_box` 最后画，离面 `ring_gap`、圆角跟着长；`[ui.state.focus]` 里原来顶替的描边删了。圆角在 `draw_box` 里最多到短边一半（`r_pill` 读作胶囊）。
 - 菜单触发器仍是 `button` 部件（凸起胶囊）。
 
+### 1.11 B3 落地（2026-11-26）
+
+- **导航**：kb-ui `widgets/navbar.rs`（`Ui::navbar`，旧 `sidebar.rs` 的窄栏删了，可收起面板改名 `widgets/panel.rs` 的 `Ui::panel`）。部件 `[ui.nav_strip]`（整条高 52、圆钮离右边 24、圆钮间 10）、`[ui.nav]`（胶囊：纸 + float）、`[ui.nav_item]`（平放，当前 = `selected_flat`）、`[ui.nav_corner]`（圆钮 40，平放；"我"当前时拿起来）；`[ui.sidebar*]` 删。页面表 kb-app `page.rs` `rows()`：没做的页面先打开白板，亮点的那一项；开机页 `START`（现在"白板"，主页做好改"主页"）；新 `Opens::New`（＋，先在白板正中建卡），`Opens::Chat` 删（对话栏自己就是）。
+- **摆放**：kb-app `layers.rs` 每层一个函数：`nav_strip`、`chat_panel`、`chat_fab`，白板露出来的那块 `board_area`（导航条下面、面板右边）由它们推出；面包屑、右上工具条贴这块的角（工具条的 dpr 双乘顺手修了）。
+- **聊天面板**：`[ui.chat]` 面板色 + float、圆角 l，宽 272、离左下 12；会话名 + 小箭头是 kb-ui 新 `drop_title.rs`（`[ui.chat_head]` `[ui.chat_head_arrow]`）；两枚小圆钮（选取、收起）；过去的对话盖住消息和输入框（"新对话" `[ui.chat_new]` + 会话列表）；收起后左下 `[ui.chat_fab]` 圆钮 + `[ui.chat_fab_dot]` 黄点（新 token `notice` = 黄源色）；选取模式：`chat_list` 多一个 `pick` 参数（每轮一个圈 `[ui.chat_pick]`，没选的按 `[ui.chat_unpicked]`（`$o_half`）淡下），输入框换成操作条 `[ui.chat_pickbar]` + 两颗 `[ui.chat_pick_button]`；气泡改成内嵌色平放、字换 `t_*` 令牌，输入框 `[ui.chat_input]`。图标新增 home / plan / cards / book / pick / panel / chevron_up。
+- **没接上的**：做成白板 / 放进收集盒没有命令，落在 `intents.rs` `keep_turns_todo`；黄点要收集盒数据（S2a），`ChatPane::inbox_waiting` 现在没人置；会话没有时间和"做过白板"的记录，过去的对话不分今天 / 昨天组、没有白板小签；新对话入口挪进过去的对话，设置只从导航进；顶行的"n 条待整理 · 今晚 23:00"没做（同样等收集盒）。
+
 ## 2. 渲染要补的能力
 
 性能门槛不变：一万张卡的白板，`scripts/perf-gate.ps1` 在 1280 和 1920 两种窗口都要 P99 ≤ 8 ms、最大 ≤ 16 ms。**不用任何模糊滤镜**（毛玻璃、背景模糊都不做）。
@@ -247,7 +254,7 @@ CSS 的 `inset 0 1px 0 #FFF, inset 0 -1px 0 墨12%` 在面里面画一道顶亮�
 |---|---|---|---|---|---|
 | B1 `vboard` | 白板的样子：卡（面 + 棱 + e1，圆角 16，标题 19 / 500 均衡分行、窄卡降一档，正文 14 / 1.65）、卡面三种（纯白 / 淡色底 / 便签实色）、标题荧光笔、区域托盘（`@tray` + 凹槽）和区域名（前面彩色小签）、便签、满版照片卡、文件夹卡（收起的框：照片 + 名字 + 页签）、连线 1.3 px 墨 34% 两头点 3 px（屏上）；旧皮肤（numeral、qmark、rule、say、backs…）按 j 重画或退役，见冲突第 15 条 | kb-scene `node.rs` `frame.rs` `edge.rs` `slots.rs` `skins/*`、`space.rs`（托盘）；kb-app `paper_shots.rs`（演示白板换成样张那块） | `[node.*]` `[skin.*]` `[kind.*]` `[frame*]` `[edge*]` | V2 后 | Opus |
 | B2 `vfar` | 远看三档（2.8 和 ui-redesign.md「远看规矩」）：切档按屏上大小；中间档居中标题；地图档区域一叠 + 封面（第一张照片铺上 56%，否则 `@tint` 底 + 线图）+ 区域名放大到方框宽；区域名小于 13 px 放大并垫桌面色；线从叠之间走、加深一档；删 `[lod] greek / tiny` 的淡墨条 | kb-scene `lod.rs` `board.rs` `space.rs` `frame.rs` `cull.rs`，新 `cover`（封面一个文件） | `[lod]` `[frame.stack]` 新 `[frame.cover]` | B1 后 | Opus |
-| B3 `vchrome` | 顶部胶囊导航（六项 + 右上四枚，当前项浅底，"我"只在个人页凸起）替换左侧窄栏；聊天面板（面板色 + e2、会话名当标题 + 小箭头、两枚小圆钮、过去的对话盖住消息、收起到左下圆钮 + 黄点、选取模式 + 操作条）；每层摆放一个函数 | kb-ui `widgets/sidebar.rs` → 新 `widgets/navbar`，`widgets/chat_list.rs`；kb-app `layers.rs`（摆放）、`page.rs`（`Nav` 项）、`chat/view.rs` `chat/mod.rs` | `[ui.sidebar*]` → `[ui.nav*]`，`[ui.chat*]` | C 后 | Opus |
+| B3 `vchrome`（已做，见 1.11） | 顶部胶囊导航（六项 + 右上四枚，当前项浅底，"我"只在个人页凸起）替换左侧窄栏；聊天面板（面板色 + e2、会话名当标题 + 小箭头、两枚小圆钮、过去的对话盖住消息、收起到左下圆钮 + 黄点、选取模式 + 操作条）；每层摆放一个函数 | kb-ui 旧侧栏部件 → 新 `widgets/navbar.rs`，`widgets/chat_list.rs`；kb-app `layers.rs`（摆放）、`page.rs`（`Nav` 项）、`chat/view.rs` `chat/mod.rs` | `[ui.sidebar*]` → `[ui.nav*]`，`[ui.chat*]` | C 后 | Opus |
 | B4a `vgesture` | 手势缺口：普通拖空白 = 平移、Shift 拖空白 = 框选（卡碰到就选、区域要整块进来）；近看点区域名选中区域（远看仍飞过去）；按下的卡到最上层；8 个手柄（照片只 4 角）、抓取范围两倍；最小尺寸；改大小时动的边吸 8 格；移动吸 8 格 + 只拖一张时先吸别的卡的边 / 中线并画对齐细线；选中框（墨 1.5 px 离边 3，屏上粗细不变；锁住的淡墨 + 小锁）取代四角裁切线 | kb-app `interact.rs` `canvas.rs`；kb-scene `highlight.rs` `hit.rs`，新 `snap`（吸附规则一个文件，纯函数） | `[state.selected]` 新 `[edit]`（ED 表的数） | B1 后，可和 B2、B3 并行 | Opus |
 | B4b `vfloat` | 浮条（颜色 5 点 · 样式 3 种 · "⋯"，卡和区域混选只出颜色；顶上放不下放下面）取代 `paint_bar.rs`；"⋯"菜单和右键同一份（字号、连线、复制、锁定、做成闪卡、删除；区域多"封面"；右键多"进入"）；选中文件夹 / 区域时右上"进入"圆钮；删除规则（删卡连线一起删、删区域卡留下）。命令先核：复制、锁定、删除、区域封面、卡字号有没有现成命令或实例覆盖字段，缺的加（锁定、封面多半是实例覆盖的新字段） | kb-app `paint_bar.rs` → 新 `float_bar`，新 `board_menu`；kb-command 视缺口加命令文件；kb-domain 实例覆盖字段 | `[ui.paint_*]` → `[ui.float_bar*]` | B4a、C 后 | Sonnet |
 | B4c `vsubboard` | 子白板进出：镜头先飞到卡 / 区域铺满（320 ms，留白上 92 下 84 两边 48），再交叉淡化（260 ms，旧的放大 1.14 淡出）；退回反着走（580 ms）；Esc 顺序统一成一个函数：关纸 → 取消连线 → 关菜单 → 清选中 → 退回上一层 | kb-app `camera.rs` `nav.rs` `board_page.rs`（Esc 处并成一处）；kb-scene 只用 `Prim::Layer` | `[motion]` 子白板几项、`[camera]` | B4b 后（Esc 顺序要菜单在） | Opus |

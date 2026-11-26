@@ -1,8 +1,9 @@
-//! 页面接口：窗口外壳（window.rs）把事件和每一帧交给当前页面；`rows` 是那张页面表：侧边导航栏的入口只从这张表来，
-//! 每行 = 名字、图标、打开什么（`Row`）。导航栏由外壳持有（`Nav`），画在每个页面的那一个 Ui 里（layers.rs `run`），
+//! 页面接口：窗口外壳（window.rs）把事件和每一帧交给当前页面；`rows` 是那张页面表：顶部导航的入口只从这张表来，
+//! 每行 = 名字、图标、打开什么（`Row`）。导航由外壳持有（`Nav`），画在每个页面的那一个 Ui 里（layers.rs `run`），
 //! 点击由页面从事件里取出（`Nav::clicked`）放进 `Cx::open`，外壳路由：`Opens::Page` 切页面，其余交给当前页面的 `Page::open`。
-//! 页面只说自己能打开什么，不画导航栏、不管别的页面。现在的页面只有白板（board_page.rs）；会话、搜索、设置三行先打开白板页面里已有的东西，
-//! 等各自的页面做出来再改成 `Opens::Page`；收集盒、阅读、回忆、用户自建页面做出来时加行，不改导航栏。
+//! 页面只说自己能打开什么，不画导航、不管别的页面。现在的页面只有白板（board_page.rs）：主页、日程、闪卡、阅读、收集盒、"我"
+//! 还没有自己的页面，先都打开白板（导航上亮的是点的那一项），各自的页面做出来时把那一行改成 `Opens::Page(它的下标)`；
+//! 搜索、设置先打开白板页面里已有的搜索框、设置面板，＋ 先在白板正中建一张卡。用户自建页面从主页进，不加行。
 //! 页面拿到的共用部分（快照、主题、发给命令线程的口子、窗口那一份）由外壳持有，每次调用借给页面（`Cx`）。
 
 use std::sync::Arc;
@@ -40,9 +41,9 @@ pub struct Cx<'a> {
     pub space: Config,
     pub out: &'a mut Outbox,
     pub live: Option<&'a mut Live>,
-    /// 导航栏（页面表 + 当前页面）；页面把它交给 `layers::run`。
+    /// 导航（页面表 + 当前项）；页面把它交给 `layers::run`。
     pub nav: &'a mut Nav,
-    /// 页面要打开的东西（导航栏点了一行）；外壳在这一帧之后路由。
+    /// 页面要打开的东西（导航点了一行）；外壳在这一帧之后路由。
     pub open: Option<Opens>,
 }
 
@@ -59,59 +60,84 @@ pub trait Page {
     fn quit(&mut self) -> Vec<Request>;
 }
 
-/// 导航栏的一行点了之后打开什么。
+/// 导航的一行点了之后打开什么。
 #[derive(Clone, Copy)]
 pub enum Opens {
     /// `pages` 返回的页面列表里的第几个。
     Page(usize),
-    /// 白板页面里的聊天栏：展开。
-    Chat,
     /// 白板页面里的搜索框：抓住键盘（Ctrl+F 做的事）。
     Search,
-    /// 聊天栏里的设置面板：展开聊天栏并打开它。
+    /// 聊天面板里的设置面板：展开聊天面板并打开它，再点收起。
     Settings,
+    /// 新建一张空纸（＋）：沉浸编辑页做出来之前，先在白板正中建一张卡。
+    New,
 }
 
-/// 页面表的一行。bottom：钉在导航栏底部。
+/// 页面表的一行。icon 为 None 时写名字（"我"）；corner：右上角的圆钮，不进胶囊。
 pub struct Row {
     pub name: &'static str,
-    pub icon: Icon,
+    pub icon: Option<Icon>,
     pub opens: Opens,
-    pub bottom: bool,
+    pub corner: bool,
 }
 
-/// 导航栏：页面表的行、当前页面的下标（外壳切页面时改）、量名字宽的那一份。
+/// 导航：页面表的行、亮着的那一行（打开页面的行才会亮）、量名字宽的那一份。
 pub struct Nav {
     pub rows: Vec<Row>,
-    pub page: usize,
+    pub current: usize,
     pub measure: Measure,
 }
 
+/// 打开程序时亮的那一行（也就打开它的页面）。主人定先看主页：主页页面做出来、"主页"那一行改成 `Opens::Page` 后，这里改成 "主页"。
+pub const START: &str = "白板";
+
 impl Nav {
     pub fn new() -> Self {
-        Nav { rows: rows(), page: 0, measure: Measure::default() }
+        let rows = rows();
+        let current = rows.iter().position(|r| r.name == START).expect("START 是页面表里的一行");
+        Nav { rows, current, measure: Measure::default() }
     }
 
-    /// 这一帧事件里点了页面表的哪一行，打开什么。
-    pub fn clicked(&self, events: &[kb_ui::Event]) -> Option<Opens> {
-        events.iter().find_map(|e| match *e {
-            kb_ui::Event::Picked(id, i) if id == crate::layers::nav_id() => Some(self.rows[i].opens),
+    /// 打开程序时的页面（`pages` 的下标）。
+    pub fn start_page(&self) -> usize {
+        match self.rows[self.current].opens {
+            Opens::Page(i) => i,
+            _ => unreachable!("START 那一行要打开页面"),
+        }
+    }
+
+    /// 这一帧事件里点了页面表的哪一行，打开什么；打开页面的行记成亮着的那一行。
+    pub fn clicked(&mut self, events: &[kb_ui::Event]) -> Option<Opens> {
+        let row = events.iter().find_map(|e| match *e {
+            kb_ui::Event::Picked(id, i) if id == crate::layers::nav_id() => Some(i),
             _ => None,
-        })
+        })?;
+        let opens = self.rows[row].opens;
+        if matches!(opens, Opens::Page(_)) {
+            self.current = row;
+        }
+        Some(opens)
     }
 }
 
-/// 页面表：导航栏的行，从上到下；导航栏的入口只从这里来。
+/// 页面表：胶囊里六项从左到右，再是右上四枚；导航的入口只从这里来。
 pub fn rows() -> Vec<Row> {
+    let row = |name, icon, opens, corner| Row { name, icon, opens, corner };
     vec![
-        Row { name: "白板", icon: Icon::Board, opens: Opens::Page(0), bottom: false },
-        Row { name: "会话", icon: Icon::Chat, opens: Opens::Chat, bottom: false },
-        Row { name: "搜索", icon: Icon::Search, opens: Opens::Search, bottom: false },
-        Row { name: "设置", icon: Icon::Settings, opens: Opens::Settings, bottom: true },
+        row("主页", Some(Icon::Home), Opens::Page(0), false),
+        row("白板", Some(Icon::Board), Opens::Page(0), false),
+        row("日程", Some(Icon::Plan), Opens::Page(0), false),
+        row("闪卡", Some(Icon::Cards), Opens::Page(0), false),
+        row("阅读", Some(Icon::Book), Opens::Page(0), false),
+        row("收集盒", Some(Icon::Inbox), Opens::Page(0), false),
+        row("搜索", Some(Icon::Search), Opens::Search, true),
+        row("新建", Some(Icon::Plus), Opens::New, true),
+        row("设置", Some(Icon::Settings), Opens::Settings, true),
+        row("我", None, Opens::Page(0), true),
     ]
 }
 
-/// 页面列表（`Opens::Page(i)` 指的就是它）：打开时建好，第一个是打开时的页面。notice：打开时的一句状态。
+/// 页面列表（`Opens::Page(i)` 指的就是它）：打开时建好；打开时的页面由 `Nav::start_page` 定。notice：打开时的一句状态。
 pub fn pages(notice: Option<String>) -> Vec<Box<dyn Page>> {
     vec![Box::new(BoardPage::new(notice))]
 }

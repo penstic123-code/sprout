@@ -146,7 +146,7 @@ impl<'a> Shot<'a> {
         let pass = Pass { theme, input: &input, dpr, now: self.now, reduced: false, win: [w, h] };
         let mut busy = false;
         let (page, board) = (&mut self.page, &self.stage.board);
-        let f = In { theme, snap: self.snap, board, area: [layers::nav_width(theme, dpr as f64) as f32, 0.0, w, h], input: &input, selected: &self.selected, root: Some(self.root), now: self.now, reduced: false, dpr };
+        let f = In { theme, snap: self.snap, board, area: layers::board_area(theme, true, [w, h], dpr), input: &input, selected: &self.selected, root: Some(self.root), now: self.now, reduced: false, dpr };
         let (_, mut out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| busy = page.frame(ui, &f));
         self.page.handle(&out.events);
         let mut list = frame.list;

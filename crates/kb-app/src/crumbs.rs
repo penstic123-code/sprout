@@ -1,4 +1,4 @@
-//! 面包屑（kb-ui 画，白板顶部、聊天栏右边）：进了哪些框，从根空间到当前框一行小字，层级之间一条细竖线。
+//! 面包屑（kb-ui 画，白板露出来那块的左上角：导航条下面、聊天面板右边）：进了哪些框，从根空间到当前框一行小字，层级之间一条细竖线。
 //! 只摆控件、把点了哪一层变成意图；路径在 camera.rs。在根空间时不画（没有路可显示）。
 //! 纯文字，没有框、没有底、没有下划线：上面几层是 `[ui.crumb]`（淡、可点），当前层是 `[ui.crumb_current]`（墨色）；
 //! 竖线是 `[ui.divider]`，和字一样高；离窗口边、行高跟 `[ui.board_bar]`（和搜索框在同一行）。
@@ -19,16 +19,16 @@ fn id(level: usize) -> UiId {
 }
 
 impl Crumbs {
-    /// names：根空间到当前框每层的名字（只有根空间时为空）；left：白板露出来的左边（聊天栏右边，物理像素）。每格登记进命中表。
-    pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, names: &[String], left: f32, d: f32) {
+    /// names：根空间到当前框每层的名字（只有根空间时为空）；area：白板露出来的那块（layers.rs `board_area`，物理像素），贴它的左上角。每格登记进命中表。
+    pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, names: &[String], area: kb_scene::draw::Rect, d: f32) {
         let Some(last) = names.len().checked_sub(1) else { return };
         let bar = theme.ui_style("board_bar", &[]);
-        let mut x = left + bar.padding * d;
+        let mut x = area[0] + bar.padding * d;
         for (level, name) in names.iter().enumerate() {
             let part = if level == last { "crumb_current" } else { "crumb" };
             let s = theme.ui_style(part, &[]);
             let h = s.size[1] * d;
-            let top = bar.padding * d + (bar.size[1] * d - h) / 2.0;
+            let top = area[1] + bar.padding * d + (bar.size[1] * d - h) / 2.0;
             if level > 0 {
                 // 竖线和一行字一样高，竖在两格中间。
                 let line = s.title.size * s.title.line_height * d;
