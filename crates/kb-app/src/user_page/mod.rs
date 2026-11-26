@@ -3,12 +3,15 @@
 //! 拖一块换位置、拉右下角改大小：吸格子、压到的往下推（arrange.rs），松手发一个 batch 的 move；加块、拿掉块、新页面、删页面走 update_page。
 //! 第一次打开主页、库里还没有照 home 模板建的页面，就发一次 update_page { template: "home" }（默认页是数据，assets/pages/home.toml）。
 //! 数据只经命令写、只从快照读；摆放在 place.rs（唯一的函数）。
+//! 版面固定的系统页（日程 `plan`，`UserPages::fixed`）走同一个循环：块不拖不改大小不加不删、没有页底一行，
+//! 改成按住一块里的卡拖（卡跟手浮起，松手落在别的卡的目标上 = 挂到它下面，落在自己那块里 = 那块的落点，落点的认法同白板）；
+//! 点卡不直接打开，交给页面自己的规则（`take_clicked`，日程的点亮一串在 plan_page/）。
 
 mod arrange;
 pub(crate) mod place;
 
 use kb_command::{page_template, PageSettings};
-use kb_domain::{Component, Id, Region, Snapshot, view::Feeds};
+use kb_domain::{Component, Id, Region, Snapshot, view::{Feeds, Show, View}};
 use kb_scene::{
     components::{self, BuildCx, Hit},
     draw::{Align, Prim, Rect, Text},
@@ -58,6 +61,12 @@ struct Drag {
 #[derive(Default)]
 pub struct UserPages {
     pub open: bool,
+    /// 版面固定的系统页（页面名，如 "plan"）；None = 主页和自建页面。
+    fixed: Option<&'static str>,
+    /// 固定页里这一帧不画的画法（日程的两档各藏另一档的块）。
+    pub hide: Vec<Show>,
+    /// 固定页里点了一张卡：（哪一块、哪张卡）。
+    clicked: Option<(Id, Id)>,
     /// 看的是哪张页面；None = 主页。
     current: Option<Id>,
     scroll: f32,
@@ -84,6 +93,11 @@ pub struct UserPages {
 }
 
 impl UserPages {
+    /// 版面固定的系统页（页面名是 `Snapshot::page_from` 认的那个，也是第一次打开时照着建的模板名）。
+    pub fn fixed(name: &'static str) -> Self {
+        Self { fixed: Some(name), ..Self::default() }
+    }
+
     /// 导航的"主页"。
     pub fn show_home(&mut self) {
         self.open = true;
@@ -103,6 +117,11 @@ impl UserPages {
         std::mem::take(&mut self.asks)
     }
 
+    /// 固定页里点了哪块里的哪张卡。
+    pub fn take_clicked(&mut self) -> Option<(Id, Id)> {
+        self.clicked.take()
+    }
+
     /// 点了组件里的哪张卡（节点 id）。
     pub fn take_opened(&mut self) -> Option<Id> {
         self.opened.take()
@@ -113,6 +132,11 @@ impl UserPages {
         &self.blocks
     }
 
+    /// 上一帧画出来的卡 node 的屏幕矩形。
+    pub fn card(&self, node: Id) -> Option<Rect> {
+        self.pills.iter().find_map(|(r, h)| (*h == Hit::Card(node)).then_some(*r))
+    }
+
     /// 上一帧页底叫 name 的钮（"add"、"new"、"page" 是第一张别的页面）。
     pub fn row_button(&self, name: &str) -> Option<Rect> {
         self.buttons.iter().find(|(n, _)| *n == name).map(|(_, r)| *r)
@@ -120,6 +144,9 @@ impl UserPages {
 
     /// 正看着的页面（没有就是 None：主页还没建好，或看的那张被删了）。
     fn region<'s>(&mut self, snap: &'s Snapshot) -> Option<&'s Region> {
+        if let Some(name) = self.fixed {
+            return snap.page_from(name);
+        }
         if let Some(before) = &self.asked_new
             && let Some(new) = snap.pages().into_iter().find(|r| !before.contains(&r.id))
         {
@@ -136,6 +163,11 @@ impl UserPages {
 
     /// 画一帧；返回还要不要接着画（拖着时每帧都画）。
     pub fn frame(&mut self, ui: &mut Ui, f: &In) -> bool {
+        self.frame_with(ui, f, |_, _| {})
+    }
+
+    /// 同 `frame`；`head` 在顶行里画页面自己的控件（收到顶行的屏幕矩形，物理像素）。
+    pub fn frame_with(&mut self, ui: &mut Ui, f: &In, head: impl FnOnce(&mut Ui, Rect)) -> bool {
         let (theme, d) = (f.theme, f.dpr);
         let page_style = theme.ui_style("user_page", &[]);
         ui.claim(f.area);
@@ -143,12 +175,14 @@ impl UserPages {
         let Some(region) = self.region(f.snap) else {
             if !self.asked_home {
                 self.asked_home = true;
-                self.asks.push(Request::Page(json!({ "template": "home" })));
+                self.asks.push(Request::Page(json!({ "template": self.fixed.unwrap_or("home") })));
             }
             return false;
         };
-        let home = f.snap.page_from("home").map(|r| r.id) == Some(region.id);
-        let comps: Vec<&Component> = f.snap.components.values().filter(|c| c.region == region.id).collect();
+        let home = self.fixed.is_none() && f.snap.page_from("home").map(|r| r.id) == Some(region.id);
+        let mut comps: Vec<&Component> = f.snap.components.values().filter(|c| c.region == region.id && !self.hidden(c)).collect();
+        // 快照里的块是无序的：按位置排（先上后下、同行先左后右），点亮一串和画的先后才确定。
+        comps.sort_by(|a, b| a.pos[1].total_cmp(&b.pos[1]).then(a.pos[0].total_cmp(&b.pos[0])));
         let mut rects: Vec<(Id, Box4)> = comps.iter().map(|c| (c.id, extent(c, theme))).collect();
         match &self.settle {
             Some((rev, after)) if *rev == f.snap.rev => rects.iter_mut().for_each(|(id, b)| *b = after.iter().find(|(a, _)| a == id).map_or(*b, |(_, n)| *n)),
@@ -160,9 +194,9 @@ impl UserPages {
         let mut p = geo(self.scroll, content);
         let over = f.input.pointer.filter(|q| ui.top(*q) == USER_PAGE && inside(f.area, *q));
         self.pointer(f, &p, over, &rects);
-        // 拖着：手里那块跟着手，落点吸格子，压到的往下推（预览和松手是同一个函数）。
+        // 拖着：手里那块跟着手，落点吸格子，压到的往下推（预览和松手是同一个函数）；固定页拖的是卡，块不动。
         let mut ghost = None;
-        if let Some(dr) = self.drag.as_ref().filter(|dr| dr.moved)
+        if let Some(dr) = self.drag.as_ref().filter(|dr| dr.moved && self.fixed.is_none())
             && let Some(q) = f.input.pointer
         {
             let held = arrange::raw(dr.mode, dr.start, [((q[0] - dr.from[0]) / p.k) as f64, ((q[1] - dr.from[1]) / p.k) as f64]);
@@ -188,8 +222,11 @@ impl UserPages {
         let pages = f.snap.pages();
         ui.clipped(f.area, 0.0, |ui| {
             self.head(ui, f, &p, region, home);
+            head(ui, p.head);
             self.draw_blocks(ui, f, &p, &comps, &rects, ghost, over);
-            self.row(ui, f, &p, region, home, &pages);
+            if self.fixed.is_none() {
+                self.row(ui, f, &p, region, home, &pages);
+            }
         });
         self.drag.is_some()
     }
@@ -200,6 +237,13 @@ impl UserPages {
         if input.pressed
             && let Some(q) = over
         {
+            if self.fixed.is_some() {
+                // 固定页：按在哪一块、哪处（卡、方框）上；只有卡拖得动。
+                if let Some(&(b, _)) = self.blocks.iter().rev().find(|(_, r)| inside(*r, q)) {
+                    let hit = components::hits_at(&self.pills, q).next().map(|(_, h)| h.clone());
+                    self.press(b, Mode::Move, q, rects, hit);
+                }
+            } else {
             let close = self.hover.and_then(|h| self.blocks.iter().find(|(b, _)| *b == h)).map(|(_, r)| corner_button(f.theme, *r, f.dpr));
             let grip = self.hover.and_then(|h| self.blocks.iter().find(|(b, _)| *b == h)).map(|(b, r)| (*b, grip_rect(f.theme, *r, f.dpr)));
             if close.is_some_and(|c| inside(c, q)) {
@@ -210,6 +254,7 @@ impl UserPages {
                 let hit = self.pills.iter().rev().find(|(r, _)| inside(*r, q)).map(|(_, h)| h.clone());
                 self.press(b, Mode::Move, q, rects, hit);
             }
+            }
         }
         if let (Some(dr), Some(q)) = (self.drag.as_mut(), input.pointer) {
             dr.moved |= ((q[0] - dr.from[0]).hypot(q[1] - dr.from[1]) as f64) > f.theme.edit.slop * f.dpr as f64;
@@ -218,6 +263,11 @@ impl UserPages {
             && let Some(dr) = self.drag.take()
         {
             match (dr.moved, input.pointer) {
+                (true, Some(q)) if self.fixed.is_some() => {
+                    if let Some(Hit::Card(node) | Hit::Grip(node)) = dr.hit {
+                        self.drop_card(node, dr.block, q);
+                    }
+                }
                 (true, Some(q)) => {
                     let held = arrange::raw(dr.mode, dr.start, [((q[0] - dr.from[0]) / p.k) as f64, ((q[1] - dr.from[1]) / p.k) as f64]);
                     let target = arrange::snap(held, f.cfg);
@@ -236,6 +286,7 @@ impl UserPages {
                 }
                 (false, _) => match dr.hit {
                     Some(Hit::Set(node, props)) => self.asks.push(Request::SetProps { nodes: vec![node], props }),
+                    Some(Hit::Card(node)) if self.fixed.is_some() => self.clicked = Some((dr.block, node)),
                     Some(Hit::Card(node)) => self.opened = Some(node),
                     Some(Hit::Answer(message, index, accept)) => self.asks.push(Request::resolve((message, index), accept)),
                     _ => {}
@@ -243,6 +294,23 @@ impl UserPages {
                 _ => {}
             }
         }
+    }
+
+    /// 固定页里松手：落在别的卡的目标上 = 挂到它下面；落在自己那块里 = 那块的落点；别处什么也不做。
+    /// 块用 id 找（快照拖到一半少了块也不越界）。
+    fn drop_card(&mut self, node: Id, block: Id, q: [f32; 2]) {
+        if let Some(to) = components::parent_in(&self.pills, q).filter(|&to| to != node) {
+            self.asks.push(Request::Reparent { nodes: vec![node], to });
+        } else if self.blocks.iter().any(|(b, r)| *b == block && inside(*r, q))
+            && let Some(props) = components::drop_in(&self.pills, q)
+        {
+            self.asks.push(Request::SetProps { nodes: vec![node], props });
+        }
+    }
+
+    /// 固定页里这一块这一帧不画（`hide` 里有它的画法）。
+    fn hidden(&self, c: &Component) -> bool {
+        c.kind == kb_domain::view::KIND && serde_json::from_str::<View>(&c.data).is_ok_and(|v| self.hide.contains(&v.show))
     }
 
     fn press(&mut self, block: Id, mode: Mode, q: [f32; 2], rects: &[(Id, Box4)], hit: Option<Hit>) {
@@ -266,7 +334,7 @@ impl UserPages {
             text_line(&mut out, theme, &mut self.measure, [p.head[0] + w + gap, base - line(&st.minor) / 2.0], p.head[2] - p.head[0] - w - gap, &day, &st.minor, d);
         }
         ui.prims(out);
-        if !home {
+        if !home && self.fixed.is_none() {
             let s = theme.ui_style("user_page_close", &[]).size.map(|v| v * d);
             let r = [p.head[2] - s[0], base - s[1] / 2.0, p.head[2], base + s[1] / 2.0];
             ui.icon_button_as(id("delete"), r, Icon::Close, "user_page_close", Flags::default());
@@ -283,7 +351,13 @@ impl UserPages {
         }
         self.blocks.clear();
         self.pills.clear();
-        let held = self.drag.as_ref().filter(|dr| dr.moved).map(|dr| dr.block);
+        let held = self.drag.as_ref().filter(|dr| dr.moved && self.fixed.is_none()).map(|dr| dr.block);
+        // 固定页拖卡：那张卡跟手浮起（拖底边的是周历事件改结束）。
+        let lift = self.drag.as_ref().filter(|dr| dr.moved && self.fixed.is_some()).zip(f.input.pointer).and_then(|(dr, q)| match dr.hit {
+            Some(Hit::Card(node)) => Some((node, [q[0] - dr.from[0], q[1] - dr.from[1]], false)),
+            Some(Hit::Grip(node)) => Some((node, [q[0] - dr.from[0], q[1] - dr.from[1]], true)),
+            _ => None,
+        });
         // 手里那块最后画（压在别的上面）。
         let order = rects.iter().filter(|(id, _)| Some(*id) != held).chain(rects.iter().filter(|(id, _)| Some(*id) == held));
         let mut out = Vec::new();
@@ -295,13 +369,16 @@ impl UserPages {
                 continue;
             }
             let feed = f.feeds.get(bid).map(|x| &**x);
-            let cx = BuildCx { theme, rect: r, k: p.k, dpr: d, seed: bid.seed(), feed, lift: None };
+            let cx = BuildCx { theme, rect: r, k: p.k, dpr: d, seed: bid.seed(), feed, lift: lift.map(|(n, by, _)| (n, by)), grip: lift.is_some_and(|l| l.2) };
             kind.build(&c.data, &cx, &mut out);
             self.pills.extend(kind.hits(&c.data, &cx));
         }
         ui.prims(out);
         // 指着哪块（拖着时就是手里那块）：只有它露出两样小东西，平时页面上什么钮都没有。
         self.hover = self.drag.as_ref().map(|dr| dr.block).or_else(|| over.and_then(|q| self.blocks.iter().rev().find(|(_, r)| inside(*r, q)).map(|(b, _)| *b)));
+        if self.fixed.is_some() {
+            self.hover = None;
+        }
         if let Some((_, r)) = self.hover.and_then(|h| self.blocks.iter().find(|(b, _)| *b == h)).copied() {
             if self.drag.is_none() {
                 ui.icon_button_as(id("drop"), corner_button(theme, r, d), Icon::Close, "user_page_close", Flags::default());

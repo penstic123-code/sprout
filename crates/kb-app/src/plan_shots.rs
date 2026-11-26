@@ -64,10 +64,10 @@ pub fn run(c: &Env) {
         let new = || Shot::new(&theme, &snap, &feeds, &settings.page, size);
         let mut sh = new();
         sh.shoot(&mut s, &format!("{tag}-plan"), Input::default());
-        // 点第一个长期：中期那栏只亮它下面的；再点第一个中期：四象限只亮挂在它下面的。
+        // 点第一个长期：中期那栏只亮它下面的；再点长期下露出来的中期：四象限只亮挂在它下面的。
         sh.click_card(ids[0]);
         sh.shoot(&mut s, &format!("{tag}-long"), Input::default());
-        sh.click_card(ids[2]);
+        sh.click_card(ids[3]);
         sh.shoot(&mut s, &format!("{tag}-mid"), Input::default());
         // 拖四象限的"换灯泡"到"每周跑 3 次"上：卡跟手浮起（松手才挂，截图没有命令线程）。
         let (from, to) = (sh.center(ids[12]), sh.center(ids[4]));
@@ -120,7 +120,7 @@ impl<'a> Shot<'a> {
         let win = [w as f32, h as f32];
         let d = dpr as f32;
         let pass = Pass { theme, input: &input, dpr: d, now: self.now, reduced: false, win, search: None, zen: false };
-        let f = In { theme, snap: self.snap, area: layers::board_area(theme, false, win, d), input: &input, dpr: d, feeds: &self.feeds, cfg: self.cfg };
+        let f = In { theme, snap: self.snap, area: layers::board_area(theme, false, win, d), input: &input, dpr: d, feeds: &self.feeds, cfg: self.cfg, today: "2026-11-26" };
         let (pane, page, snap) = (&mut self.pane, &mut self.page, self.snap);
         let (_, out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| {
             ui.layer(layers::CHAT, |ui| pane.frame(ui, snap, theme, win, d, &[]));

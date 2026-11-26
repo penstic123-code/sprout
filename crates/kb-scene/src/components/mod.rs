@@ -24,6 +24,8 @@ pub struct BuildCx<'a> {
     pub feed: Option<&'a Feed>,
     /// 正拖着的视图行（节点 id，屏幕上挪了多少）：画法把那张卡画在挪过去的地方、浮起来（kb-app 的行拖动，design/views.md）。
     pub lift: Option<(Id, [f32; 2])>,
+    /// 拖的是行的底边（周历事件拉长结束时间），不是整行：画法把那一行的底画在挪过去的地方。
+    pub grip: bool,
 }
 
 /// 组件里点得到、放得下的地方（design/views.md「一个组件，两个地方」）。属性名都是卡上真实的名字，值是 frontmatter 的写法。
@@ -42,6 +44,8 @@ pub enum Hit {
     Parent(Id),
     /// 点它就确认（true）或拒绝（false）一条待确认的整理提议（消息 id、第几块）：主页的待确认（kb-app 发 accept / decline，只有用户本人点得到）。
     Answer(Id, usize, bool),
+    /// 行的底边把手（周历事件，节点 id）：按住拖 = 改这张卡的结束时间，松手的落点同 `Slots`。
+    Grip(Id),
 }
 
 impl Hit {
@@ -57,7 +61,7 @@ impl Hit {
                 out.push((v.clone(), num(1.0 - t(p[1], area[1], area[3]))));
                 Some(out)
             }
-            Hit::Card(_) | Hit::Set(..) | Hit::Parent(_) | Hit::Answer(..) => None,
+            Hit::Card(_) | Hit::Set(..) | Hit::Parent(_) | Hit::Answer(..) | Hit::Grip(_) => None,
         }
     }
 }
