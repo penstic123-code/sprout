@@ -3,12 +3,14 @@
 //! 不写命令就列出所有命令和参数格式。`organize [--model claude]` 立刻跑一次每日整理。
 //! `pivots [--json]` 导出多层枢纽（space.md 交换格式）。假库用 `cargo run -p kb-cli --example synth` 生成。`chat "一句话" [--model claude]` 跑一轮 AI 对话（默认假模型）。
 //! `usage [--days N]` 按任务、模型汇总模型用量。
+//! `import <路径> ...` 导入库外的文件、文件夹、Obsidian 库（kb-import）。
 //! `kb key set` / `kb key clear`：存 / 清 API 密钥（Windows 凭据管理器，不属于某个知识库，所以不写文件夹）。
 
 use std::{path::Path, process::ExitCode, sync::Arc};
 
 mod chat;
 mod help;
+mod import;
 mod key;
 mod organize;
 mod pivots;
@@ -52,11 +54,12 @@ fn run() -> Result<(), String> {
     if matches!(command, Some("chat" | "search")) || real_organize {
         kb_retrieval::attach(store.clone(), dir);
     }
-    let engine = Arc::new(Engine::new(store, kb_command::Settings::load(Some(dir))?));
+    let engine = Arc::new(Engine::new(store.clone(), kb_command::Settings::load(Some(dir))?));
     match command {
         Some("chat") => chat::run(dir, engine, &argv[2..]),
         Some("organize") => organize::run(dir, engine, &argv[2..]),
         Some("pivots") => pivots::run(dir, engine, &argv[2..]),
+        Some("import") => import::run(dir, store, &engine, &argv[2..]),
         None => {
             print!("{}", help::text(&engine.commands()));
             Ok(())

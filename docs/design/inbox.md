@@ -54,8 +54,8 @@
 
 - 收集盒页右上角一个"导入"按钮（选文件或文件夹）；把文件或文件夹拖到窗口上（winit `DroppedFile`）。
 - 命令行 `kb <库> import <路径>`（kb-cli 子命令），同一个函数。
-- **外部来源写进收集盒**：投递口是几个文件夹：知识库里的 `inbox/`，加设置 `[import] drop_dirs` 里列的（P18 手机收件就是把同步盘中转文件夹的 `inbox/` 列进来，[sync.md](sync.md) 第 3 节）。任何东西（`.md`、`.txt`、图片、PDF）出现在那里，就被同一条管线导入，然后移走（Markdown、文本变成 `notes/` 里的卡，图片和 PDF 移进 `files/`）。监听投递口归 kb-import 自己（一个 `notify` 监听加启动时扫一遍），kb-store 的监听仍只管 `notes/`。一个投递文件的 `operation_id` 由文件名和内容哈希算出：崩溃在"建好卡、还没移走"之间，或两台电脑都看到同一个文件，再收一遍时 id 相同，直接去重。
-- 导入不是工具命令：它读写库外的文件、复制附件，不是对快照的一组 `Change`。它在新 crate `kb-import` 里，建卡这一步才调命令层。
+- **外部来源写进收集盒**：投递口是几个文件夹：知识库里的 `inbox/`，加设置 `[import] drop_dirs` 里列的（P18 手机收件就是把同步盘中转文件夹的 `inbox/` 列进来，[sync.md](sync.md) 第 3 节）。任何东西（`.md`、`.txt`、图片、PDF）出现在那里，就被同一条管线导入，然后移走（Markdown、文本变成 `notes/` 里的卡，图片和 PDF 移进 `files/`）。监听投递口归 kb-import 自己（一个 `notify` 监听加启动时扫一遍），kb-store 的监听仍只管 `notes/`。一个投递文件的 `operation_id` 由文件名和内容哈希算出：崩溃在"建好卡、还没移走"之间，或两台电脑都看到同一个文件，再收一遍时 id 相同，直接去重。做法（kb-import `drop_box.rs`）：每个文件一个 batch，操作 id 经 `Ctx::op` 交给命令层；写成了才删投递口里的那份；修改时间不到 0.5 秒的（可能没写完）等下一轮；不认识的文件留在原处不动。
+- 导入不是工具命令：它读写库外的文件、复制附件，不是对快照的一组 `Change`。它在新 crate `kb-import` 里，建卡这一步才调命令层。建卡只用已有的命令：`create`（可带 `id`、`aliases`、原样的属性行 `props`）、`attach`（可带 `id`、`status`）、`connect`（主题卡的成员），拼成 `batch` 交给调用方的 `Submit`（界面接命令线程，命令行接 `Engine::exec`）；kb-import 只依赖 kb-domain、kb-settings。
 
 ### 5.2 文件放哪
 
@@ -70,25 +70,25 @@
 | Markdown 文件（库外） | 一个文件一张；标题 = 文件名；frontmatter 照收（规则同下） | confirmed |
 | Obsidian 库 | 同上，加下表的映射 | confirmed |
 | 单张图片、音频、视频 | 就是不带位置的 `attach`（[canvas-objects.md](canvas-objects.md)）：`kind: photo` / `audio` / `video`，正文一行指向 `../files/` 的图片行；标题 = 文件名；导入只是批量调它，不另写一套建卡 | 库外导入 confirmed |
-| PDF | 正文一行指向 `../files/书.pdf` 的 Markdown 链接（文字是书名）；标题 = PDF 元数据里的书名，没有就用文件名；`author`、`pages` 写成普通属性；皮肤是来源卡 | 同上 |
+| PDF | 正文一行指向 `../files/书.pdf` 的 Markdown 链接（文字是书名）；标题 = 文件名（元数据里的书名、`author`、`pages` 要 PDFium，只有 kb-reader 文档线程能读，IN3 没做，以后由取文字顺带补）；皮肤是来源卡 | 同上 |
 | 记录页、`inbox/` 投递口 | 同上各行 | **draft**（新记录，每日整理会看） |
 
 批量导入的是 confirmed：那是用户已有的东西，不让每日整理逐张过一遍（几千张会一直吃 token）；主题仍由整理按关系图分（不逐张请模型）。新记录才是草稿。
 
-建卡日期：没有 ULID `id` 的文件，用文件创建时间和修改时间里早的那个生成 ULID（`ulid` crate 按时间戳生成），所以"时间"视图里旧笔记排在它当初写的日子。
+建卡日期：没有 ULID `id` 的文件（笔记、附件卡、文件夹的主题卡都一样），用文件创建时间和修改时间里早的那个生成 ULID（`ulid` crate 按时间戳生成），所以"时间"视图里旧笔记排在它当初写的日子。
 
 ### 5.4 Obsidian 的映射
 
 依据 Obsidian 官方帮助的链接写法（help.obsidian.md「Internal links」「Embed files」）。
 
 - **跳过**：`.obsidian/`、`.trash/`、`.canvas`（JSON Canvas 白板，jsoncanvas.org；以后可以映射成区域，这次不做）。
-- **文件夹 → 主题卡**：每个文件夹建一张 `kind: topic` 的卡（标题 = 文件夹名，`children` = 里面的笔记和子文件夹的主题卡），`status: draft`。这样"主题"视图一导入就有分类，和整理是同一个概念：之后整理按重叠匹配（迟滞）认它们，改名改成员都要用户确认（`propose_topic` 在待确认里）。（是否锁定见问题 2。）
+- **文件夹 → 主题卡**：导入的文件夹（不只 Obsidian 库，一条规则）里每个有内容的子文件夹建一张（来源根本身不建，它就是被导入的那个库） `kind: topic` 的卡（标题 = 文件夹名，`children` = 里面的笔记和子文件夹的主题卡），`status: draft`。这样"主题"视图一导入就有分类，和整理是同一个概念：之后整理按重叠匹配（迟滞）认它们，改名改成员都要用户确认（`propose_topic` 在待确认里）。库里已有同名的主题卡就认它、只补还没有的成员，所以同一个库导两次不会多出主题卡。深的文件夹先建，父主题卡连子主题卡时它已经在。（是否锁定见问题 2。）
 - **frontmatter**：`aliases`、`tags` 和别的普通字段原样收（属性存原文，不丢）。软件自己认的字段（`node::RESERVED_KEYS` 里 `aliases` 以外的）和 Obsidian 用户的字段撞名时（比如自己写的 `status: 进行中`），改名加前缀 `ob_` 当属性留着。一条规则，不猜意思。
 - **id**：源文件的 `id` 是 ULID 且库里没有 → 照用（从本软件导出再导回时，引用不断）；库里已有 → 按存储"同一 id 第二个文件换新 id"的规则换。不是 ULID → 按上一条改成 `ob_id`。
 - **重名**：Obsidian 允许不同文件夹里同名；`notes/` 是平的，按已有规则加后缀（`标题 2.md`）。
-- **双链**：先按 Obsidian 的规则把每个链接解析到源库里的某个文件（写了路径按路径，否则按唯一文件名），再改写成那篇在本库里的最终标题：`[[文件夹/名]]` → `[[名]]` 或 `[[名 2]]`。`|别名`、`#小节` 保留（本库的双链规则只取标题部分）。解析不了的原样留着（本库记成 pending）。
+- **双链**：先按 Obsidian 的规则把每个链接解析到源库里的某个文件（写了路径按路径，否则按唯一文件名），再改写成那篇在本库里的最终文件名（本库的双链先按文件名解析）：导入在建卡前就按存储的重名规则（`kb_domain::note::file_stem` 加 `filename::pick` 的依次加后缀，看 notes/ 里已有的文件和这次已占的名字）把每张卡的文件名占好，批次按同一顺序写入，所以`[[文件夹/名]]` → `[[名]]` 或 `[[名 2]]`。`|别名`、`#小节` 保留（本库的双链规则只取标题部分）。解析不了的、不唯一的原样留着（本库记成 pending）。标准 Markdown 链接（方括号里是文字、圆括号里是 `某篇.md` 的路径）同样解析，改写成 `[[某篇|文字]]`；标准图片指向来源里的附件的，改成指向 `../files/` 的图片。链接怎么认归 `kb_domain::markdown::refs`。
 - **嵌入**：`![[图.png]]` → 目标为 `../files/图.png` 的标准 Markdown 图片；`![[某篇]]` → `[[某篇]]`（不做内嵌）；`![[书.pdf]]` → PDF 链接。被笔记引用的附件跟着笔记走，不单独建卡；库里没被任何笔记引用的图片和 PDF 按上表各建一张卡。
-- **重复导入**：同一篇（标题和正文的 `fnv64` 都相同）已在库里就跳过，所以同一个库导两次不会翻倍。改过的笔记再导是一张新卡；双向同步不在这里（P17）。
+- **重复导入**：同一篇（标题相同、去掉所有链接后的正文 `fnv64` 相同；附件卡的正文只有一个链接，所以就是同标题同种）已在库里就跳过，链接不比是因为本库和别处写法不同、重名后缀也随库里已有的卡变；所以同一个库导两次不会翻倍。改过的笔记再导是一张新卡；双向同步不在这里（P17）。
 
 ### 5.5 取文字：PDF 和图片
 
@@ -109,8 +109,8 @@
 ### 5.7 大批导入不卡
 
 - 导入在自己的线程里跑（kb-import，带取消标志）：它只读库外文件、复制附件、拼好每批请求，**建卡一律交给命令线程执行**，自己不调 `exec`。这样发起写入的仍只有命令线程一处，不重犯整理定时器的欠账（[ownership.md](../ownership.md) 第 2 节第 3 条）。命令行 `kb import` 没有命令线程，直接在自己线程上调同一个函数。
-  1. 先扫一遍、数出总数。
-  2. 每 `[import] chunk` 张（默认 200）一个 `batch` 交给命令线程，中间用户的拖动、编辑照常插队。一次导入的所有批次记成一次撤销动作（和整理的 `Request::Organized` 同一种）。
+  1. 先扫一遍、数出总数。总数是"单元"：一张卡或一张文件夹的主题卡；进度 `Event::Progress { done, total }` 开始报一次 0，之后每批报一次。
+  2. 每 `[import] chunk` 张（默认 200）一个 `batch` 交给命令线程，中间用户的拖动、编辑照常插队。一次导入的所有批次记成一次撤销动作（和整理的 `Request::Organized` 同一种）：`Report::ops` 按先后列出每批的操作 id，交给命令线程记。一批没写成就停下，之前的批次留着（`Report::failed`）。
   3. 取文字排在建卡之后，交给 kb-reader 文档线程的最低优先级队列一页一页做（不另开线程），做完一份经存储接口写一次 `extract` 表（写入线程落盘），检索的后台线程照常增量算向量。
 - 收集盒页顶上一行进度"导入 120 / 3400"和一个 ×（只显示状态）；× 置取消标志，停在当前批次之后，已建的卡留下（也可以整次撤销）。
 - 界面线程上不做任何导入的活，符合 [architecture.md](../architecture.md) 第 3 节的不卡顿规则。
@@ -141,7 +141,7 @@
 | IN0 样张 | 记录页、收集盒页（时间 / 主题两种分组、拖到半边白板）的网页样张，定稿纸质风格 | `lab/archive/old-canvas/inbox/`、`lab/*.html` | 无，可以马上做 | Opus（要审美） |
 | IN1 查询和收集盒 | 三个键、`[views.inbox]`；整理提示删 `place`。已做（ca5becf） | kb-command `query.rs`、`props.rs`、`assets/commands/defaults.toml`、`assets/prompts/organize.md` | 无；和 views.md 的 VW1 改同两份文件，排在 VW1 前面或并进 VW1 | Sonnet |
 | IN2 取文字（已合 f011550） | 先做 OCR 小实验；kb-reader `extract/`（提取器表、Windows OCR，PDF 取字走文档线程最低优先级）；`extract` 表 | kb-reader `extract/`、kb-store 加表、根 `Cargo.toml` | reading.md RD1（PDFium 和文档线程） | Opus |
-| IN3 导入 | kb-import（来源、Obsidian 映射、分批、取消、进度、投递口监听）、`kb import` | 新 crate `kb-import`、kb-cli、`scripts/check-deps.ps1` | IN2、canvas-objects.md CO2（`attach`、`import_file`） | Opus |
+| IN3 导入 | 已做（分支 in3）：kb-import（来源、Obsidian 映射、分批、取消、进度、投递口监听）、`kb import` | 新 crate `kb-import`、kb-cli、`scripts/check-deps.ps1` | IN2、canvas-objects.md CO2（`attach`、`import_file`） | Opus |
 | IN4 检索和读 | 附件文字进 fts / 向量、`page`、`read` 的 `files`；PDF → 来源皮肤 | kb-retrieval、kb-store 索引、kb-command `read.rs`、`search.rs`、主题的自动皮肤规则 | IN2（可与 IN3 并行） | Sonnet |
 | IN5 两个页面 | 记录页、收集盒页、拖到白板、全局快捷键、拖文件进窗口、导入进度 | kb-ui 页面部件、kb-app 页面和接线、主题 `[ui.*]` | IN0 主人看过、editor.md E1–E4（侧边栏、编辑页、插图）、IN1、IN3 | Opus |
 

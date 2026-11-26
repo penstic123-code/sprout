@@ -87,7 +87,7 @@ fn reserved(seg: &str) -> bool {
 }
 
 /// `%XX` → 那个字节（URL 的百分号转义，Markdown 里写空格常用 `%20`）；不成对的 `%` 原样留着。
-fn unescape(s: &str) -> String {
+pub fn unescape(s: &str) -> String {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;

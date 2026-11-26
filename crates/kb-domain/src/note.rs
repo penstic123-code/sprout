@@ -24,3 +24,13 @@ pub struct Note {
 /// (名, 原文)，按文件里的先后。原文是冒号后面的文字连同缩进的续行，写回一字不改；
 /// 类型读的时候认（kb-command `props.rs`）。
 pub type Props = Vec<(String, String)>;
+
+const BAD_CHARS: [(char, char); 9] = [('\\', '＼'), ('/', '／'), (':', '：'), ('*', '＊'), ('?', '？'), ('"', '＂'), ('<', '＜'), ('>', '＞'), ('|', '｜')];
+
+/// 标题 → 文件名（不带扩展名、不带重名后缀）：换掉 Windows 文件名里不能用的字符（plan.md 3.2）。
+/// 存储写笔记、往 files/ 放附件、导入预先算双链的落点，都按这一条规则。
+pub fn file_stem(title: &str) -> String {
+    let s: String = title.chars().map(|c| BAD_CHARS.iter().find(|b| b.0 == c).map_or(c, |b| b.1)).collect();
+    let s = s.trim().trim_end_matches('.');
+    if s.is_empty() { "未命名".into() } else { s.into() }
+}

@@ -11,7 +11,7 @@ use std::{
 
 use kb_domain::Import;
 
-use crate::filename::sanitize;
+use kb_domain::note::file_stem;
 
 /// 同一进程里临时文件不重名。
 static SEQ: AtomicU64 = AtomicU64::new(0);
@@ -35,7 +35,7 @@ pub fn import(dir: &Path, file: Import) -> io::Result<String> {
     // 两处同时放同名文件也不会互相覆盖；写到一半失败或崩溃，正式名字下永远没有半截文件。
     let tmp = dir.join(format!(".import-{}-{}.tmp", std::process::id(), SEQ.fetch_add(1, Ordering::Relaxed)));
     let written = fs::File::create_new(&tmp).and_then(|mut f| f.write_all(data).and_then(|_| f.sync_all()));
-    let out = written.and_then(|_| claim(dir, &tmp, &sanitize(&name), data));
+    let out = written.and_then(|_| claim(dir, &tmp, &file_stem(&name), data));
     let _ = fs::remove_file(&tmp);
     out
 }

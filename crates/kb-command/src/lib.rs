@@ -63,11 +63,14 @@ pub struct Ctx {
     /// 这个调用方禁用的命令（kb-ai 的 tools_exclude、kb-mcp 的名单）。顶层和 batch 每一步都查，夹在 batch 里也绕不过。
     /// "只归用户"不写在这里，读命令自己的标记（`Traits::user_only`）。
     pub deny: Vec<String>,
+    /// 指定这次写入的操作 id：同一个 id 再交一次，存储直接认作做过（投递口按文件名和内容哈希算，崩溃后重收、两台电脑同收都只进一次）。
+    /// 不写就新生成。
+    pub op: Option<String>,
 }
 
 impl Ctx {
     pub fn new(actor: Actor) -> Ctx {
-        Ctx { actor, session: None, expected_rev: None, model: None, deny: Vec::new() }
+        Ctx { actor, session: None, expected_rev: None, model: None, deny: Vec::new(), op: None }
     }
 }
 
@@ -122,7 +125,7 @@ impl Engine {
         let (op, rev) = if plan.changes.is_empty() {
             (None, snap.rev)
         } else {
-            let id = ids::new_op_id();
+            let id = ctx.op.clone().unwrap_or_else(ids::new_op_id);
             let op = Operation {
                 id: id.clone(),
                 actor: ctx.actor,

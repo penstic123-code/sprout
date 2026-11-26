@@ -9,7 +9,7 @@ use kb_domain::{link, Actor, Change, Id, Note, Operation};
 use rusqlite::params;
 
 use super::{write_atomic, Core};
-use crate::{err::{fail, Res}, filename, md};
+use crate::{err::{fail, Res}, md};
 
 impl Core {
     /// 撤销收编后记下原文哈希和当时补的 id，之后不再收编；存库，重启也记得。
@@ -99,7 +99,7 @@ impl Core {
                 continue;
             }
             // 同 id 出现在新路径（原文件没了 = 改名；原文件还在 = 副本）：文件名就是标题（data.md）。
-            if (copy || known.is_some_and(|f| f.path != path)) && filename::sanitize(&note.node.title) != stem {
+            if (copy || known.is_some_and(|f| f.path != path)) && kb_domain::note::file_stem(&note.node.title) != stem {
                 note.node.title = stem;
             }
             if self.note(id).as_ref() == Some(&note) {

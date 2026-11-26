@@ -62,7 +62,8 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 | `kb-text` | 排版和编辑状态：段落排版、量字（`Measurer`）、命中测试、光标和选区（`Field`）；parley 只在这里，纯 CPU | 无内部依赖 |
 | `kb-ai` | 模型接入注册表、会话循环、`embed`。工具定义和白板概要的唯一入口在 kb-command（`tool_schema.rs` 的 `tool_specs`、`summary.rs` 的 `board_summary`），AI 和 MCP 共用；多层枢纽从快照搭图（`pivot_map.rs`），算法交给 kb-graph | domain、command、settings、graph |
 | `kb-app`（bin） | 窗口、事件循环、egui 输入框、把以上各部分接起来 | 全部 |
-| `kb-cli`（bin） | 命令行 → 命令层 | ai、command、domain、graph、retrieval、store |
+| `kb-import` | 导入：库外文件、文件夹、Obsidian 库 → 收集盒里的卡（来源、链接映射、判重、分批、取消、进度），投递口监听；建卡拼成 `batch` 交给调用方，不认识命令层和存储实现 | domain、settings |
+| `kb-cli`（bin） | 命令行 → 命令层；`kb import` 经 kb-import | ai、command、domain、graph、import、retrieval、store |
 | `kb-mcp`（bin） | MCP 工具 → 命令层 | command、domain、store、retrieval（只在启动时经 `kb_retrieval::attach` 接线） |
 | `kb-retrieval` | 本地向量（candle）+ 全文，RRF 混合检索；后台线程按块哈希增量算向量；模型首次使用时下载到 `%APPDATA%\knowledge-engine\models\`。接线只有 `attach(存储, 文件夹)` 一个入口；存储持有检索，检索只弱引用存储 | domain、settings（存储经 `VectorStore` trait） |
 
@@ -78,7 +79,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
                     \        \              |
                      +------- kb-app -------+
                               |
-                    kb-cli / kb-mcp (command + store)
+                    kb-cli / kb-mcp (command + store)；kb-import 只认 domain，批次由 kb-app / kb-cli 交给命令层
 ```
 
 `kb-settings` 是叶子（只依赖 toml），kb-theme、kb-command、kb-ai、kb-retrieval 用它读分层设置，图里不画。
@@ -101,6 +102,8 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 | 命令线程（kb-app 一个） | 收界面的请求（拖动、建卡、编辑、撤销），在命令层规划后交给写入线程并等结果；做完回一个事件，界面换快照。关窗口时界面先停 AI 一轮，再发 `Quit` 并等它做完手上的请求退出，知识库随之关掉；按截止时刻看钟（每处理完一个请求或等到时刻都看），到点起整理线程跑每日整理（kb-app `organize_timer.rs`），期间照常处理请求；整理线程跑完经 `Request::Organized` 把整轮操作 id 交回，记成一次撤销；读不了设置不整理；持有唯一一份设置 | 碰窗口和 GPU |
 | 整理线程（kb-app `organize_timer.rs`，同时只有一条） | 跑 `kb_ai::organize`：写入和 AI 聊天一轮一样经命令层交给写入线程，结果 id 交回命令线程 | 碰窗口；kb-app 自己调 `exec` |
 | 文档线程（kb-reader `thread.rs`，一条，线程名 kb-reader） | 唯一持有 PDFium（由 kb-app `main.rs` 起，`Reader` 归 main；书页位图 `Books` 和取文字 `Extractor` 各取一个客户端）（绑 dll 约 0.5 秒也在这里）；一个优先队列：开书 > 看得见的页 > 预取 > 文字层 > 导入取字（最低档，一次一页）；每个客户端（阅读页、导入管线）交“现在还缺的全部活”，新的一份换掉旧的；回信寄给提活的客户端并调它的 wake；取文字的客户端（kb-reader extract 模块的 `Extractor`）没有自己的线程，就在这个 wake 里收信、排下一件，整份取完经 `Store::put_extract` 交给写入线程（不等落盘） | 碰 GPU、界面状态；直接写库（取字结果经存储接口） |
+| 导入线程（kb-import `run.rs` 的 `spawn`，一次导入一条，线程名 kb-import） | 读库外文件、解析 Obsidian 链接、经 `Store::import_file` 复制附件、拼每批的 `batch`；批次交给命令线程执行（`Submit`），每批后报进度、看取消标志（停在当前批之后）；所有批次的操作 id 交回，记成一次撤销 | 调 `exec`、碰窗口 |
+| 投递口线程（kb-import `drop_box.rs`，一条，线程名 kb-import-drop） | 一个 notify 监听 `inbox/` 和 `[import] drop_dirs`，启动时先扫一遍；每个文件一个 batch（操作 id 由文件名和内容哈希算，重收去重），交给命令线程，写成了删掉投递口里的那份 | 调 `exec`、碰窗口；监听 notes/（归 kb-store） |
 | 写入线程（一个） | 独占 SQLite 写连接和 Markdown 写入，从通道收操作；存储关掉时先停文件监听、再等它退出，之后库的文件没人拿着。空闲时分批归档 op_log；WAL 超过 `[store] wal_limit` 时 checkpoint；关库前空闲页超过 `vacuum_free_percent` 才 VACUUM（`kb-store/src/maintain.rs`） | — |
 | Tokio | 模型流式请求、MCP | 直接写库 |
 | Rayon | 布局、索引重建、历史回放；输入是不可变快照 | 直接写库 |
@@ -114,13 +117,12 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 
 **已设计未施工的线程**（施工的包把它们挪进上表、登记进 check-rules R14 名单；主人见 [ownership.md](ownership.md)）：
 
-- kb-import 导入线程（[design/inbox.md](design/inbox.md)）：读库外文件、复制附件、监听投递口，建卡交给命令线程。不许调 `exec`、碰窗口。
 - kb-app 播放线程（player.rs，线程名 kb-player，第一次放录音时起）：rodio 放录音、opener 打开视频；界面发命令，每帧不等锁读"在放哪条、放到哪"。录音波形探测走 background.rs 的 `Latest`（media_probe.rs），不另起线程；缓存在 `.kb/cache/media/`。
 - kb-store 备份线程（[design/sync.md](design/sync.md)）：慢的复制在这里，一致点由写入线程的 `Job::Backup` 给。不许写库。
 - kb-sync 同步线程（[design/sync.md](design/sync.md)）：读写中转文件夹、加解密；远端操作交给命令线程。不许调 `exec`、碰写入线程。
 - 视图出数、媒体探测不是新线程：各是 kb-app `background.rs` 里的一处。
 
-- 附件：`Store::import_file` 在调用方线程（命令线程）上跑（kb-store `files.rs`），先写临时文件再硬链接占名字。
+- 附件：`Store::import_file` 在调用方线程上跑（`attach` 在命令线程，导入的附件在导入线程；kb-store `files.rs`），先写临时文件再硬链接占名字，所以两处同时放同名文件也不互相覆盖。
 
 ## 4. 渲染数据流
 

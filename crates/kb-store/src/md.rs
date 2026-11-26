@@ -44,28 +44,8 @@ pub fn render(note: &Note) -> String {
     s + "---\n" + &n.body
 }
 
-const NO_HEAD: &str = "缺少 frontmatter";
+use kb_domain::frontmatter::{split, NO_HEAD};
 const NO_ID: &str = "缺少 id";
-
-/// 切成开头（BOM、`---` 和它的换行）、frontmatter（不含两条 `---`）和正文。
-/// 认 BOM 和 CRLF：Windows 上的编辑器常这样存，认不出就当成没有 frontmatter，同一个文件会被收编出第二个 id。
-fn split(text: &str) -> Result<(&str, &str, &str), String> {
-    let t = text.strip_prefix('\u{feff}').unwrap_or(text);
-    let rest = t.strip_prefix("---\n").or_else(|| t.strip_prefix("---\r\n")).ok_or(NO_HEAD)?;
-    let pre = &text[..text.len() - rest.len()];
-    // 结束行是单独一行 `---`，后面是换行或文件结尾。
-    let mut from = 0;
-    while let Some(i) = rest[from..].find("\n---") {
-        let at = from + i;
-        let after = &rest[at + 4..];
-        if let Some(body) = after.strip_prefix('\n').or_else(|| after.strip_prefix("\r\n")).or(after.is_empty().then_some("")) {
-            let head = &rest[..at];
-            return Ok((pre, head.strip_suffix('\r').unwrap_or(head), body));
-        }
-        from = at + 1;
-    }
-    Err("frontmatter 没有结束".into())
-}
 
 /// 开头那行用的换行：补进去的 id 行跟着它，撤销时按同一个样子认回来。
 fn newline(pre: &str) -> &'static str {
@@ -78,8 +58,8 @@ pub fn parse(text: &str, stem: &str) -> Result<Note, String> {
     let (mut id, mut kind, mut status, mut title) = (None, "note".to_string(), Status::Draft, stem.to_string());
     let (mut semantic, mut children, mut target, mut aliases) = (Vec::<&str>::new(), Vec::new(), None, Vec::<String>::new());
     let id_of = |s: &str| s.trim().parse::<Id>().map_err(|_| format!("坏 id：{s}"));
-    // 字段由 md_props::fields 统一切好，这里只按名字分派；认的名字就是 RESERVED_KEYS 这一张表。
-    let fields = md_props::fields(head);
+    // 字段由 kb_domain::frontmatter::fields 统一切好，这里只按名字分派；认的名字就是 RESERVED_KEYS 这一张表。
+    let fields = kb_domain::frontmatter::fields(head);
     for (k, raw) in &fields {
         let v = raw.trim();
         match *k {
@@ -95,10 +75,7 @@ pub fn parse(text: &str, stem: &str) -> Result<Note, String> {
             }
             "merged_into" | "superseded_by" => target = Some(id_of(v)?),
             "title" if !v.is_empty() => title = serde_json::from_str(v).unwrap_or_else(|_| v.to_string()),
-            // `aliases:` 后面没有内联值时，续行里的 `- 甲` 是它的条目（Obsidian 的多行写法），别的续行不算。
-            "aliases" if raw.lines().next().unwrap_or("").trim().is_empty() =>aliases = raw.lines().filter_map(|l| l.trim().strip_prefix("- ")).map(|a| a.trim().trim_matches(|c| c == '"' || c == '\'').to_string()).collect(),
-            // 写出的是 JSON 数组；手写的 `[甲, 乙]` 也认（Obsidian 的写法）。
-            "aliases" => aliases = serde_json::from_str(v).unwrap_or_else(|_| v.trim_matches(|c| c == '[' || c == ']').split(',').map(|a| a.trim().trim_matches('"').to_string()).filter(|a| !a.is_empty()).collect()),
+            "aliases" => aliases = kb_domain::frontmatter::aliases(raw),
             // 关系只在 relations: 下面认，属性续行里长得像的行不算。
             "relations" => semantic.extend(raw.lines().filter_map(|l| l.trim().strip_prefix("- { ").filter(|v| v.starts_with("type: ")))),
             "children" => {

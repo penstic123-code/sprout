@@ -16,7 +16,7 @@ use crate::{
     err::{fail, Res},
     feed::Feed,
     names::Names,
-    board_state, embedding, extract, filename, index, maintain, md, op_log, persist, recover::{self, Recovery}, reading, schema, settings::Settings, short_id, sql_state, updated_index, usage,
+    board_state, embedding, extract, index, maintain, md, op_log, persist, recover::{self, Recovery}, reading, schema, settings::Settings, short_id, sql_state, updated_index, usage,
 };
 
 mod external;
@@ -426,7 +426,7 @@ impl Core {
                     moved.extend(before.iter().chain(after).map(|n| n.node.id));
                     for t in b.into_iter().chain(a) {
                         titles.insert(t.clone());
-                        titles.insert(filename::sanitize(t));
+                        titles.insert(kb_domain::note::file_stem(t));
                     }
                 }
             }
