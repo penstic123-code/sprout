@@ -1,13 +1,15 @@
 //! 编辑页的离屏截图（`kb-app <库> --shots page <目录>`，design/editor.md「编辑页」）：白板上关系最多的那张卡换上一篇样文
 //! （各种块都有：小节标题、列表、待办、引文两段、代码、照片、分隔），沉浸打开 → 纸、翻到底，两种窗口；
 //! 打开就在第一块开头打字：打字后的光标、拉出来的选区、Shift+点击接着选、输入法组字各一张；方向键一路走到最后一块再回车打字（页跟着光标滑到底，光标在屏幕下方）一张；
-//! 翻到中间看照片和代码块一张；收集盒的新纸（路径"收集盒"、纸底三颗记录钮）一张；再一张打开途中的一帧。每帧的步骤和窗口一样：白板（stage.rs）→ kb-ui 一帧里编辑页那一层（page_view.rs）和导航栏 → 合成。
+//! 翻到中间看照片和代码块一张；收集盒的新纸（路径"收集盒"、纸底三颗记录钮）一张；再一张打开途中的一帧。
+//! 页上画（E5）：圈住一个词、页边一支带字的箭头、列表右边一道大括号、最后一段左边一笔，纸下的画笔条；
+//! 再把正文改一下（前面插一段、词前加字、删掉最后一段，挂点按 kb_domain::page_anchor::rehome 搬，和 patch 同一份规则）一张：前三样跟着字走，最后一笔变淡。每帧的步骤和窗口一样：白板（stage.rs）→ kb-ui 一帧里编辑页那一层（page_view.rs）和导航栏 → 合成。
 
 use std::{collections::HashSet, sync::Arc, time::Duration};
 
 use egui::{Event, ImeEvent, Key, Modifiers};
 
-use kb_domain::{Id, Snapshot};
+use kb_domain::{Id, Snapshot, Stroke, page_anchor::{self, At, BlockKey, PageAnchor}, shape};
 use kb_scene::{DrawList, cull::Job};
 use kb_theme::Theme;
 use kb_ui::{Input, UiState};
@@ -72,6 +74,8 @@ struct Shot<'a> {
     now: f64,
     /// 下一帧按一下主键（值：按着 Shift 没有）。
     press: Option<bool>,
+    /// 画笔、颜色（页上的画笔条画当前画笔的样条）。
+    sk: crate::sketch::Sketcher,
 }
 
 pub fn run(c: &Env) {
@@ -131,6 +135,17 @@ pub fn run(c: &Env) {
         sh.keys(vec![key(Key::Escape, Modifiers::NONE)]);
         sh.shoot(&mut s, &format!("{tag}-new"));
     }
+    for size in SIZES {
+        let tag = format!("{}x{}", size.0, size.1);
+        for (name, snap) in [("ink", ink(&theme, &snap, inst.node, false)), ("ink-edited", ink(&theme, &snap, inst.node, true))] {
+            let mut sh = Shot::new(&theme, &snap, &root, &cull, &inst, size);
+            sh.settle(None);
+            sh.page.open(inst.node, Origin::Card(inst.id));
+            sh.settle(None);
+            sh.keys(vec![key(Key::Escape, Modifiers::NONE)]);
+            sh.shoot(&mut s, &format!("{tag}-{name}"));
+        }
+    }
     // 长成整页途中：过渡时长一半处。
     let (w, h, _) = SIZES[0];
     let mut sh = Shot::new(&theme, &snap, &root, &cull, &inst, SIZES[0]);
@@ -152,7 +167,7 @@ impl<'a> Shot<'a> {
         let view = stage::start_view(theme, snap, dpr, [w as f64, h as f64]);
         let mut stage = Stage::new(kb_scene::Board::new(cull.spaces.config).background(), view);
         stage.install(cull.clone());
-        let mut sh = Shot { theme, snap, root, stage, ui: UiState::default(), nav: Nav::new(), page: PageView::default(), selected: [inst.id].into(), now: 0.0, press: None };
+        let mut sh = Shot { theme, snap, root, stage, ui: UiState::default(), nav: Nav::new(), page: PageView::default(), selected: [inst.id].into(), now: 0.0, press: None, sk: Default::default() };
         sh.settle(None);
         let parent = inst.parent.expect("框里的卡");
         sh.stage.fly_in(parent, [0.0, 0.0, w as f64, h as f64], None, sh.now, theme);
@@ -182,9 +197,9 @@ impl<'a> Shot<'a> {
         let pass = Pass { theme, input: &input, dpr, now: self.now, reduced: false, win: [w, h], search: None, zen: true };
         let mut busy = false;
         let page = &mut self.page;
-        let f = In { theme, snap: self.snap, win: [w, h], input: &input, root: Some(self.root), now: self.now, reduced: false, dpr };
+        let f = In { theme, snap: self.snap, win: [w, h], input: &input, root: Some(self.root), now: self.now, reduced: false, dpr, sk: &self.sk };
         let (_, mut out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| busy = page.frame(ui, &f));
-        self.page.handle(&out.events);
+        self.page.handle(&out.events, theme, &mut self.sk);
         let mut list = frame.list;
         list.items.append(&mut out.list.items);
         self.now += 1.0 / 60.0;
@@ -232,4 +247,48 @@ fn key(key: Key, modifiers: Modifiers) -> Event {
 
 fn shift(k: Key) -> Event {
     key(k, Modifiers::SHIFT)
+}
+
+/// 样文上的四笔（editor.md 样张）：字上的圈、页边带字的箭头、列表右边的大括号、最后一段左边一笔。
+/// edited：正文改过一遍、挂点按 rehome 搬过（截"改块之后"）。点是相对挂点的页面单位，按正文字号估大小。
+fn ink(theme: &Theme, snap: &Arc<Snapshot>, note: Id, edited: bool) -> Arc<Snapshot> {
+    let b = &theme.ui.page_text.body;
+    let (em, lh) = (b.size as f64, (b.size * b.line_height) as f64);
+    let key = |text: &str| BlockKey { text: text.into(), nth: 0 };
+    let first = "并列的几项用同一种语法形式写，读起来有节奏，意思也更清楚。排比是它在修辞上的近亲。";
+    let mut strokes = vec![
+        // "同一种语法形式"七个字：挂在"同"上，圈比字大一圈。
+        ("pen", At::Text { key: key(first), char: 6 }, shape::ellipse([-em * 0.4, -lh * 0.1, em * 7.4, lh * 1.05]), false, None),
+        ("pen", At::Margin { key: key(first), right: true }, vec![[em * 3.2, lh * 2.2, 1.0], [em * 1.6, lh * 1.4, 1.0], [em * 0.3, lh * 0.5, 1.0]], true, Some("记这句")),
+        ("pen", At::Margin { key: key("读者一眼看出几项是同一级的"), right: true }, brace(em, lh * 3.4), false, None),
+        ("marker", At::Margin { key: key("下次和对偶放在一起比：一个管语法，一个管字数。"), right: false }, shape::line([-em * 1.2, 0.0], [-em * 1.2, lh]), false, None),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(k, (brush, at, points, arrow, label))| {
+        let mut s = Stroke::new(Id(7000 + k as u128), Id(0), brush, points);
+        (s.arrow, s.label) = (arrow, label.map(String::from));
+        // home：块找不到时留下的高度（截图里给一屏之内的位置，看得见变淡的那一笔）。
+        s.page = Some(PageAnchor { note, at, home: [-(em as f32) * 1.2, 520.0] });
+        s
+    })
+    .collect::<Vec<_>>();
+    let mut snap = (**snap).clone();
+    if edited {
+        let new = format!("先抄一句再说。\n\n我发现，{}", BODY.replace("\n下次和对偶放在一起比：一个管语法，一个管字数。\n", ""));
+        for s in &mut strokes {
+            if let Some(a) = page_anchor::rehome(BODY, &new, s.page.as_ref().expect("刚给的")) {
+                s.page = Some(a);
+            }
+        }
+        snap.nodes.get_mut(&note).expect("卡的笔记").body = new;
+    }
+    snap.strokes.extend(strokes.into_iter().map(|s| (s.id, s)));
+    Arc::new(snap)
+}
+
+/// 一道竖着的大括号（右边那一侧），高 h，中间的尖朝右。
+fn brace(em: f64, h: f64) -> Vec<[f64; 3]> {
+    let (x, w) = (em * 0.6, em * 0.5);
+    [[x, 0.0], [x + w, em * 0.3], [x + w, h / 2.0 - em * 0.4], [x + w * 2.0, h / 2.0], [x + w, h / 2.0 + em * 0.4], [x + w, h - em * 0.3], [x, h]].iter().map(|p| [p[0], p[1], 1.0]).collect()
 }

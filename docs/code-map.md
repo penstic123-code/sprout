@@ -89,12 +89,12 @@ Knowledge Engine 程序入口。
 | `src/inbox_page/mod.rs` | 410 | 收集盒页（restyle-v3.md 1.14 同法，ui-redesign.md「收集盒规矩」）：盖住白板露出来的那块（和闪卡页一样在白板页面里，聊天面板留着）。 |
 | `src/inbox_page/place.rs` | 133 | 收集盒页的摆放：唯一的函数 `places`，输入白板露出来的那块、主题和要摆几样东西，输出每一块的矩形（物理像素，没滚动时的位置）。 |
 | `src/inbox_shots.rs` | 144 | 收集盒页的离屏截图（`kb-app --fake --shots inbox <目录>`，ui-redesign.md「收集盒规矩」，对照样张 `?s=inbox&v=j`）： |
-| `src/ink_pop.rs` | 243 | 白板工具条上方弹出的小纸（kb-ui 画，design/ink.md「工具条」）：已选中的画笔、贴纸、橡皮擦再点一次弹出。 |
+| `src/ink_pop.rs` | 244 | 白板工具条上方弹出的小纸（kb-ui 画，design/ink.md「工具条」）：已选中的画笔、贴纸、橡皮擦再点一次弹出。 |
 | `src/intents.rs` | 140 | 白板页面各层画完后的意图分发：浮条、右键菜单、底部工具条、建议线按钮、提议按钮、面包屑、搜索浮层、右上角工具条（聚焦、树状图）、聊天栏。 |
 | `src/interact.rs` | 444 | 画布上的鼠标手势（ui-redesign.md「白板编辑规矩」）：单击选中、Shift 加减选、拖卡移动（吸网格、只拖一张时吸别的卡的边 / 中线）、 |
 | `src/layers.rs` | 152 | 叠在页面上的 kb-ui 层：一帧只有一个 kb-ui `Ui`，`run` 是画这一帧的唯一入口（动效开关、建 Ui、画页面、画导航、收尾）； |
 | `src/link_shots.rs` | 34 | 标题自动链接的离屏截图（`kb-app --link-shots <目录>`）：聊天里 AI 和用户的话提到了库里卡片的标题（有的是别名）， |
-| `src/main.rs` | 168 | Knowledge Engine 程序入口。 |
+| `src/main.rs` | 170 | Knowledge Engine 程序入口。 |
 | `src/me_data.rs` | 142 | 个人页的数（design/ui-redesign.md「个人页规矩」）：把 `note_stats`、`usage_days` 两个命令的回答读成页面要的样子。 |
 | `src/me_layout.rs` | 99 | 个人页的摆放（design/ui-redesign.md「个人页规矩」）：唯一的摆放函数 `place`，输入窗口里能用的那块、主题、区域数，输出各块的矩形。 |
 | `src/me_page.rs` | 287 | 个人页"我"（design/ui-redesign.md「个人页规矩」，restyle-v3 S8）：右上圆钮"我"进。只摆状态，两张卡： |
@@ -108,12 +108,14 @@ Knowledge Engine 程序入口。
 | `src/os_motion.rs` | 21 | 系统"减少动态效果"开关：Windows 的"显示动画"设置（设置 > 辅助功能 > 视觉效果 > 动画效果）。 |
 | `src/page.rs` | 206 | 页面接口：窗口外壳（window.rs）把事件和每一帧交给当前页面；`rows` 是那张页面表：顶部导航的入口只从这张表来， |
 | `src/page_edit.rs` | 538 | 编辑页上的一次编辑（design/editor.md「所见即所得的编辑」）：光标模型、改过的块写回、快捷写法、`[[` 补全的数据。 |
+| `src/page_ink.rs` | 222 | 在编辑页上画（design/editor.md「在页上画」）：画笔、橡皮擦的手势，抬笔时定挂点（字上 / 页边 / 页顶，kb_domain::page_anchor）， |
 | `src/page_keys.rs` | 98 | 编辑页的键盘和输入法：egui 只交来事件（全程序一条输入法路径，architecture.md 第 1 节），这里把它们换成 page_edit.rs 的操作。 |
-| `src/page_shell.rs` | 107 | 沉浸编辑页纸外的外壳（design/ui-redesign.md「编辑页规矩」）：左上返回 + 路径、右上"⋯"、纸底一行状态（已保存、字数； |
-| `src/page_shots.rs` | 235 | 编辑页的离屏截图（`kb-app <库> --shots page <目录>`，design/editor.md「编辑页」）：白板上关系最多的那张卡换上一篇样文 |
+| `src/page_pen.rs` | 102 | 沉浸编辑页的画笔条（design/editor.md「编辑页」画笔工具条、ink.md「工具条」）：纸下居中一条浮起的小纸，打字 · 画笔 · 橡皮擦； |
+| `src/page_shell.rs` | 117 | 沉浸编辑页纸外的外壳（design/ui-redesign.md「编辑页规矩」）：左上返回 + 路径、右上"⋯"、纸底一行状态（已保存、字数； |
+| `src/page_shots.rs` | 294 | 编辑页的离屏截图（`kb-app <库> --shots page <目录>`，design/editor.md「编辑页」）：白板上关系最多的那张卡换上一篇样文 |
 | `src/page_text.rs` | 40 | 编辑页的排版器：建它要注册字体、扫系统字体，一次要一会儿，所以程序起来时就在后台建好，界面线程第一次要用时取走 |
-| `src/page_typing.rs` | 358 | 编辑页上打字的接线（design/editor.md「所见即所得的编辑」）：点字、拖选、双击选词交给 page_edit.rs 的 Session， |
-| `src/page_view.rs` | 320 | 编辑页的开关、滚动（design/editor.md「打开、关上、占多大」）：沉浸——打开时导航、对话栏、白板都退下（board_page.rs 按 `zen` 收起它们）， |
+| `src/page_typing.rs` | 363 | 编辑页上打字的接线（design/editor.md「所见即所得的编辑」）：点字、拖选、双击选词交给 page_edit.rs 的 Session， |
+| `src/page_view.rs` | 361 | 编辑页的开关、滚动（design/editor.md「打开、关上、占多大」）：沉浸——打开时导航、对话栏、白板都退下（board_page.rs 按 `zen` 收起它们）， |
 | `src/paper_shots.rs` | 139 | 样张 j 那块白板的离屏截图（`--shots board` 的 paper 场景，对照 lab/out/v3/*-j-board.png）：几块区域（浅槽 + 区域名小签）、 |
 | `src/paste.rs` | 23 | 粘贴（Ctrl+V）读剪贴板：在命令线程上调（读剪贴板、编 PNG、复制文件都可能慢，不卡界面）。 |
 | `src/peek_shots.rs` | 84 | 收起的框三档的离屏截图（`kb-app --fake --shots space <目录>` 里的 peek，design/space.md 规则 7）： |
@@ -221,6 +223,7 @@ Knowledge Engine 程序入口。
 | `tests/organize_hidden.rs` | 62 | 隐藏联系 HC2（design/organize.md）：整理给新卡写概念，找出"概念近、正文远"的一对，判断后写成 `parallels` 建议，理由进证据； |
 | `tests/organize_split.rs` | 115 | 整理时提议拆分过大的框（roadmap P10 ⑨、design/organize.md）：草稿主题的成员超过 `[pivot] split_at` 才拆， |
 | `tests/organize_stable.rs` | 91 | P7b 退出条件（roadmap P7b、design/organize.md），假模型跑： |
+| `tests/page_ink.rs` | 52 | 编辑页上的笔迹（design/editor.md「在页上画」）往返：存下重开还在；改正文时挂点跟着块走、和改字同一次撤销；挂的块删了就认不出（画淡）。 |
 | `tests/progress_ink.rs` | 69 | 进度更新、笔迹可撤销（roadmap P5 包 ②③ 的退出条件）。放在 kb-cli 里是因为只有这里同时接着命令层和存储。 |
 | `tests/properties.rs` | 96 | 属性（design/properties.md）：set_property 写进文件、重开读回、别的改动不丢属性、撤销还原；"今天"查询。 |
 | `tests/recall.rs` | 140 | 闪卡复习（roadmap P12）：记一次复习能读回来，连着的进度一起撤销；卡包树从 Markdown 重建不丢，删卡包往上一层走、撤销全回来。 |
@@ -258,8 +261,8 @@ Knowledge Engine 程序入口。
 | `src/commands/deck_move.rs` | 36 | deck_move：把闪卡搬进一个卡包，不写卡包就是搬回收集盒（design/recall.md「卡包」）。一张卡只有一个 `deck`，所以搬就是改这一个属性。 |
 | `src/commands/decks.rs` | 98 | decks（只读）：闪卡首页和卡包一叠要的数（design/recall.md「卡包命令」）。 |
 | `src/commands/decline.rs` | 36 | decline：用户拒绝整理留下的一条"待确认"（照 accept 的写法）：不执行那条命令，只在同一次操作里把这块记成已拒绝， |
-| `src/commands/delete.rs` | 55 | delete：删白板上的卡或区域（浮条"⋯"和右键菜单的"删除"）。一次操作，撤销一下全回来。 |
-| `src/commands/draw.rs` | 291 | draw：在白板上画一条笔迹（design/ink.md「AI 画画」）。手画抬笔后落库走它（直接给 points），AI 用高层的 shape： |
+| `src/commands/delete.rs` | 57 | delete：删白板上的卡或区域（浮条"⋯"和右键菜单的"删除"）。一次操作，撤销一下全回来。 |
+| `src/commands/draw.rs` | 303 | draw：在白板上画一条笔迹（design/ink.md「AI 画画」）。手画抬笔后落库走它（直接给 points），AI 用高层的 shape： |
 | `src/commands/duplicate.rs` | 81 | duplicate：复制白板上的卡或区域（浮条"⋯"和右键菜单的"复制"）。一次操作，撤销一下全回来。 |
 | `src/commands/erase.rs` | 33 | erase：橡皮擦抹掉的笔迹。一次抬笔抹掉的合成一个操作，一次撤销全回来。 |
 | `src/commands/excerpt.rs` | 105 | 命令 excerpt：摘一段书里的字或一块区域，建成一张草稿卡（design/reading.md 第 3 节）。 |
@@ -272,7 +275,7 @@ Knowledge Engine 程序入口。
 | `src/commands/mod.rs` | 132 | 命令注册表：加一个命令 = 新建一个文件 + 在这张表里加一行（design/extending.md）。 |
 | `src/commands/move_.rs` | 74 | 命令 move：移动白板上的一个实例或组件（拖动松手、整理布局、四角缩放、页面上改组件大小都走它）。 |
 | `src/commands/note_stats.rs` | 67 | note_stats：记了多少（只读，个人页的记录卡，design/ui-redesign.md「个人页规矩」）。 |
-| `src/commands/patch.rs` | 76 | 命令 patch：改已有卡片的标题、正文、类型或状态；改标题时顺带改别处指向它的双链。 |
+| `src/commands/patch.rs` | 86 | 命令 patch：改已有卡片的标题、正文、类型或状态；改标题时顺带改别处指向它的双链。 |
 | `src/commands/place.rs` | 66 | 命令 place：把一张卡放到白板某个区域的某个位置（区域不存在就新建），返回实例 id。 |
 | `src/commands/propose_card.rs` | 52 | propose_card：AI 出一张闪卡，等用户收下（design/recall.md「AI 出的卡」）。 |
 | `src/commands/propose_topic.rs` | 129 | propose_topic：整理发现的一个稳定集群写成 `topic` 卡（草稿），用包含关系连到成员（design/organize.md 涌现主题）。 |
@@ -336,13 +339,14 @@ Knowledge Engine 程序入口。
 | `src/frontmatter.rs` | 72 | frontmatter 的唯一读法（design/data.md 3.2、properties.md）：切出开头、字段、别名。 |
 | `src/id.rs` | 59 | 身份：ULID（128 位）。节点、实例、区域都用它；文本形式是 26 位 Crockford base32， |
 | `src/instance.rs` | 24 | 视觉实例：一个节点在白板上的一次出现（plan.md 3.3 `instance` 表）。 |
-| `src/lib.rs` | 56 | 类型和纯规则。不依赖任何内部 crate，不碰 GPU、数据库、异步（plan.md 2.1、2.2）。 |
+| `src/lib.rs` | 57 | 类型和纯规则。不依赖任何内部 crate，不碰 GPU、数据库、异步（plan.md 2.1、2.2）。 |
 | `src/link.rs` | 50 | 正文里的双链 `[[标题]]`（plan.md 3.2）：找出来、改名时改写。 |
 | `src/markdown.rs` | 335 | Markdown 的唯一读法：正文 → 块列表，块里是行内片段。检索切块、卡片内容槽、聊天、双链都从这里取， |
 | `src/markdown_write.rs` | 532 | 编辑页的一块 → Markdown（design/editor.md「所见即所得的编辑」）。markdown.rs 只读；往回写只有这里。 |
 | `src/media.rs` | 162 | 笔记里的媒体文件写在哪、是什么（design/canvas-objects.md「数据」）：Markdown 图片行的目标 ↔ 知识库里的相对路径， |
 | `src/node.rs` | 50 | 节点：一篇 Markdown 笔记在内存里的样子（plan.md 3.2）。 |
 | `src/note.rs` | 36 | 笔记：一个 Markdown 文件的完整内容（plan.md 3.2）。 |
+| `src/page_anchor.rs` | 136 | 编辑页上的笔迹挂在哪（design/editor.md「在页上画」）：挂在一块的某个字上、挂在一块的左右页边，或挂在页顶（标题那一带、空纸）。 |
 | `src/progress.rs` | 150 | 进度组件的数据和纯规则（roadmap P5 包 ②）：学习或任务的状态、可选的明确分母、每次更新的证据。 |
 | `src/prop.rs` | 220 | 卡片属性的值和查询的写法（design/properties.md）。属性原文存在 `Note::props`，类型不存，读的时候按值的样子认； |
 | `src/recall.rs` | 130 | 闪卡复习的数据和记忆曲线（roadmap P12，design/recall.md）。 |
@@ -355,7 +359,7 @@ Knowledge Engine 程序入口。
 | `src/shape.rs` | 23 | 标准形状的控制点（design/ink.md「好画」）：直线、矩形、椭圆。形状几何准确，手绘感只来自画笔的笔触。 |
 | `src/snapshot.rs` | 195 | 快照：某个版本的完整只读状态，画面只读它（architecture.md 第 4 节）。 |
 | `src/store.rs` | 151 | 存储接口（plan.md 2.2）：命令层只认这个 trait，由 kb-app / kb-cli 在启动时接上 kb-store。 |
-| `src/stroke.rs` | 69 | 手绘笔迹（design/ink.md，design/data.md `stroke` 表）。点已经在 kb-scene 采样、平滑过，这里只存结果。 |
+| `src/stroke.rs` | 73 | 手绘笔迹（design/ink.md，design/data.md `stroke` 表）。点已经在 kb-scene 采样、平滑过，这里只存结果。 |
 | `src/title_link.rs` | 164 | 标题自动链接的匹配规则（design/chat-ai.md「标题自动链接」）：一段文字里出现已有卡片的标题 |
 | `src/usage.rs` | 36 | 模型用量（design/tokens.md 第 7 节）：每次请求结束记一行，用来量省 token 的效果。 |
 | `src/view.rs` | 252 | 视图组件的数据和纯规则（design/views.md）：一条查询 × 一种画法。存在 Component::data 里（kind = "view"）。 |
@@ -562,8 +566,9 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/page/blocks.rs` | 128 | 块的排法：每种 `Kind` 一种（design/editor.md「排版块」表）。块的正文走 mod.rs `body`：加粗、斜体、双链下划线，都交 kb-text 真排。 |
 | `src/page/doc.rs` | 104 | 编辑页上写什么（规则，不画）：一篇笔记从快照里取出标题、路径、元信息、块列表、照片的画面比例、关系的几行，和它的纸。 |
 | `src/page/head.rs` | 35 | 页头：大标题（一半时字号 title_half）→ 元信息一行（日期、功能名，行末区域色签；几项之间空 meta_space）→ 空 body_gap 接正文。 |
+| `src/page/ink.rs` | 36 | 编辑页上的笔迹（design/editor.md「在页上画」）：挂点在屏幕哪儿由调用方按块的排版算好（kb-app page_ink.rs）， |
 | `src/page/layout.rs` | 28 | 编辑页的几何（规则，不画）：纸放在屏幕哪儿（`paper`——整个程序只有这一处知道页在屏幕上的位置，换版面只改它）， |
-| `src/page/mod.rs` | 280 | 编辑页（design/editor.md「编辑页」）：一篇笔记（doc.rs）+ 纸的屏幕矩形 → 图元。只读；块模型是 kb-domain markdown.rs 的 `Block` 列表，不再解析。 |
+| `src/page/mod.rs` | 281 | 编辑页（design/editor.md「编辑页」）：一篇笔记（doc.rs）+ 纸的屏幕矩形 → 图元。只读；块模型是 kb-domain markdown.rs 的 `Block` 列表，不再解析。 |
 | `src/page/photo.rs` | 34 | 页上的照片（design/editor.md「插入图片」、restyle-v3.md 2.4 满版照片）：图比版心左右各宽出 bleed， |
 | `src/page/relations.rs` | 48 | 关系：几行小字，前面一道细线（纸的 sep）。每行是类别词（小字）+ 名字（可点，之间写 rel_sep）；放不下折到下一行、和第一个名字对齐。 |
 | `src/painter.rs` | 166 | 画笔：皮肤、装饰、内容槽通过它画东西，它把结果记成图元。和实验室 lab/archive/old-canvas/painter.js 一一对应： |

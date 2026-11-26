@@ -18,6 +18,7 @@ pub mod markdown;
 pub mod markdown_write;
 pub mod node;
 pub mod note;
+pub mod page_anchor;
 pub mod progress;
 pub mod prop;
 pub mod recall;

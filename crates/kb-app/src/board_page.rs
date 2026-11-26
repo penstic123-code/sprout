@@ -599,10 +599,10 @@ impl Page for BoardPage {
                 read_busy = ui.layer(if read.zen() { layers::PAGE } else { layers::INBOX }, |ui| read.frame(ui, &read_in));
             }
             layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, path, covered, |ui| {
-                page_busy = page.frame(ui, &page_view::In { theme, snap, win, input: &input, root, now, reduced, dpr });
+                page_busy = page.frame(ui, &page_view::In { theme, snap, win, input: &input, root, now, reduced, dpr, sk: sketch });
             })
         });
-        if let Some(it) = self.page.handle(&out.events) {
+        if let Some(it) = self.page.handle(&out.events, theme, &mut self.sketch) {
             crate::intents::page_shell_todo(it);
         }
         self.recall.handle(&out.events);

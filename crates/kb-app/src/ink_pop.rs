@@ -89,8 +89,8 @@ impl InkPop {
         self.palette = false;
     }
 
-    /// 压在工具条 bar 上方、水平居中。
-    pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, bar: Rect, d: f32, t: InkTool, sk: &Sketcher) {
+    /// 压在工具条 bar 上方、水平居中；返回小纸的矩形（编辑页拿它挡住页上的笔）。
+    pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, bar: Rect, d: f32, t: InkTool, sk: &Sketcher) -> Rect {
         let pad = theme.ui_style("ink_pop", &[]).padding * d;
         let st = &theme.stroke;
         let dot = ui.size("ink_dot");
@@ -135,7 +135,7 @@ impl InkPop {
             let [lo, hi] = st.eraser_range;
             ui.slider(id("eraser"), [lx, top + y_color, rx, top + y_color + slider_h], (sk.pen.eraser(theme) - lo) / (hi - lo), false);
             ui.claim(r);
-            return;
+            return r;
         }
         let ix = r[0] + (w - span(items, pick)) / 2.0;
         let inset = theme.ui_style("ink_pick", &[]).padding * d;
@@ -179,6 +179,7 @@ impl InkPop {
             ui.icon_button(id("fav_add"), c, Icon::Plus, Flags { selected: false, disabled: favs >= st.favorites as usize });
         }
         ui.claim(r);
+        r
     }
 
     /// 这一帧点了什么、拖了什么。调色板的展开和自选色的 HSV 在这里改（只属于小纸）。

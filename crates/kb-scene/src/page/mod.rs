@@ -9,6 +9,7 @@
 pub mod blocks;
 pub mod doc;
 pub mod head;
+pub mod ink;
 pub mod layout;
 pub mod photo;
 pub mod relations;

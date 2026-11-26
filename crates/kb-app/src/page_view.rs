@@ -6,16 +6,18 @@
 //! 画在 kb-ui 的 PAGE 层（layers.rs）：整窗登记进命中表，点按、滚轮都不给白板；聊天叫出来时画在它上面一层。
 //! 滚动：滚轮直接到；打字时光标走近纸的上沿或纸底淡出带，页沿 [motion] page_scroll 滑过去（`follow`），光标始终看得见。
 //! 插图（E4）：拖进来、粘贴来、新纸的图片钮选的图片都走 `insert`，落在落点或光标那块后面，发 `Request::Insert`（命令线程用 attach 的 into）。
+//! 页上画（E5）：纸下的画笔条（page_pen.rs）选了画笔、橡皮擦，纸上的指针就归页上的笔（page_ink.rs），不点字；选"打字"回到打字。
+//! 页上的工具只在页上（白板的工具不跟着变），画笔、颜色、粗细和白板同一份 Sketcher。条拖开的位移记在这里（`pen_at`）。
 
 use std::{path::{Path, PathBuf}, sync::Arc, time::Duration};
 
 use kb_domain::{Id, Snapshot, media::Media};
 use kb_motion::Motion;
-use kb_scene::{draw::{Prim, Rect}, page::{self, Doc, Sheet, Slot, layout}};
+use kb_scene::{draw::{Prim, Rect}, page::{self, Doc, Sheet, Slot, layout}, ui::InkTool};
 use kb_theme::{Theme, Transition};
 use kb_ui::{Event, Input, Ui};
 
-use crate::{background::Keyed, crumbs, image_pick::ImagePick, layers::PAGE, ops::Request, page_keys::End, page_shell::{self, PageShell, Record, Shell}, page_typing::Typing};
+use crate::{background::Keyed, crumbs, image_pick::ImagePick, ink_pop::Pick, layers::PAGE, ops::Request, page_ink::{self, PageInk}, page_keys::End, page_pen::PagePen, page_shell::{self, PageShell, Record, Shell}, page_typing::Typing, sketch::Sketcher};
 
 /// 页上那份东西是给谁算的：笔记、快照版本、主题版本。
 type Key = (Id, u64, u64);
@@ -42,6 +44,11 @@ pub struct PageView {
     out: Vec<Request>,
     /// 新纸的图片钮开着的选文件框：选完从这里收（框在自己的线程上，界面不等它）。
     picking: ImagePick,
+    /// 页上的笔：手势和画（page_ink.rs）、纸下的画笔条（page_pen.rs）、页上当前的工具（Select = 打字）、条拖开的位移（屏幕像素）。
+    ink: PageInk,
+    pen: PagePen,
+    tool: InkTool,
+    pen_at: [f32; 2],
 }
 
 /// 这张纸是从哪儿打开的：路径怎么写、状态行右边放什么。
@@ -79,6 +86,8 @@ pub struct In<'a> {
     pub now: f64,
     pub reduced: bool,
     pub dpr: f32,
+    /// 画笔、颜色、粗细（白板那一份）。
+    pub sk: &'a Sketcher,
 }
 
 fn contains(r: Rect, p: [f32; 2]) -> bool {
@@ -171,8 +180,23 @@ impl PageView {
     }
 
     /// 外壳上点了什么：返回就关上，图片钮开选文件框，别的（"⋯"、语音、附件）交给调用方（kb-ui 的事件在这一帧摆完之后才有）。
-    pub fn handle(&mut self, events: &[Event]) -> Option<page_shell::Intent> {
+    /// 画笔条上换工具记在页上；小纸里改的画笔、颜色、粗细交给 Sketcher，要存的设置排进请求。
+    pub fn handle(&mut self, events: &[Event], theme: &Theme, sk: &mut Sketcher) -> Option<page_shell::Intent> {
         self.typing.handle(events);
+        match self.pen.handle(events, theme, self.tool, sk) {
+            Some(Pick::Tool(t)) => self.tool = t,
+            Some(pick) => {
+                if matches!(pick, Pick::Brush(_) | Pick::Favorite(_)) {
+                    self.tool = InkTool::Brush;
+                }
+                // pick 会把白板的工具也换掉：页上的工具只记在页上，白板的放回去。
+                let board = sk.tool;
+                let saves = sk.pick(pick, theme);
+                sk.tool = board;
+                self.out.extend(saves.into_iter().map(|(path, value)| Request::Pen(path, value)));
+            }
+            None => {}
+        }
         match PageShell::handle(events) {
             Some(page_shell::Intent::Back) => {
                 self.close();
@@ -257,18 +281,31 @@ impl PageView {
         let shown = self.glide.drive(0, o.scroll, spec, f.now);
         let on_link = |p: [f32; 2]| o.links.iter().find(|(r, _)| contains(*r, p)).map(|&(_, n)| n);
         let hit = over.filter(|_| f.input.released).and_then(on_link);
-        // 点到页外：写回、收掉这次编辑；纸上除了关系名字都能点字（纸外的钮都不在纸上）。
+        // 点到页外：写回、收掉这次编辑；纸上除了关系名字、画笔条都能点字（纸外的钮都不在纸上）。
+        // 拿着页上的笔时纸上的指针归笔：起笔先写回、收掉打字（挂点按写回后的块认）。
         if f.input.pressed && over.is_none() {
             self.typing.end();
         }
+        let canvas = over.filter(|&p| !self.pen.covers(p));
+        let drawing = self.tool != InkTool::Select;
+        if drawing && f.input.pressed && canvas.is_some() {
+            self.typing.end();
+        }
+        let (left, width) = layout::column(r, settled[2] - settled[0], false, d);
+        let col = [rect[0] + left, width];
         if let Some(doc) = o.doc.as_ref().filter(|_| !o.closing) {
             self.typing.before(doc, f.snap, f.theme, f.now);
-            let text = over.filter(|&p| on_link(p).is_none());
+            let text = canvas.filter(|&p| !drawing && on_link(p).is_none());
             self.typing.pointer(doc, f.input, text);
+            if drawing || self.ink.busy() {
+                let (ts, slots) = self.typing.layout();
+                let frame = page_ink::Frame { doc, edit: None, slots, photos: &self.photos, col, top: rect[1] - shown, d };
+                self.out.extend(self.ink.pointer(self.tool, f.input, canvas.filter(|_| drawing), f.sk, f.theme, f.snap, &frame, ts));
+            }
         }
         let overlay = self.typing.overlay();
         let saved = !self.typing.dirty();
-        let (typing, shell) = (&mut self.typing, &mut self.shell);
+        let (typing, shell, ink, pen, pen_at, tool) = (&mut self.typing, &mut self.shell, &mut self.ink, &mut self.pen, &mut self.pen_at, self.tool);
 
         let (closing, scroll, inbox) = (o.closing, shown, o.origin == Origin::Inbox);
         let photos = &mut self.photos;
@@ -279,6 +316,9 @@ impl PageView {
             if let Some(doc) = &o.doc {
                 let mut items = Vec::new();
                 let drawn = page::paint(&mut items, f.theme, doc, &Sheet { rect, settled, half: false, scroll, alpha, dpr: d, screen_h, edit: overlay.as_ref() }, typing.text(), photos);
+                // 页上的笔迹压在字上面：挂点按这一帧刚排的块算。
+                let frame = page_ink::Frame { doc, edit: overlay.as_ref(), slots: &drawn.slots, photos: photos.as_slice(), col, top: rect[1] - scroll, d };
+                ink.paint(&mut items, f.theme, f.snap, &frame, typing.text().ts(), rect, alpha, f.win);
                 ui.prims(items);
                 (o.height, o.links) = (drawn.height, drawn.links);
                 typing.after(ui, f.theme, drawn.slots, d);
@@ -286,6 +326,7 @@ impl PageView {
                     let count = r.count.replace("{}", &doc.chars.to_string());
                     let status = if saved { r.saved.as_str() } else { "" };
                     shell.frame(ui, f.theme, f.win, rect, d, &Shell { path: &doc.crumbs, inbox, status, count: &count });
+                    pen.frame(ui, f.theme, rect, f.win, d, f.input, tool, f.sk, pen_at);
                 }
             }
             ui.claim(window);

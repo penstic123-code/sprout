@@ -137,8 +137,8 @@ impl SpaceView {
         }
         // 自建页面上的组件、笔迹不画进白板（design/views.md「页面」）：按区域的 page 标记滤掉，只这一处。
         let on_page = |region: &Id| snap.regions.get(region).is_some_and(|r| r.page.is_some());
-        // 笔迹同组件：按 parent 归到空间（parent 不是框的看不见，不收）。
-        for st in snap.strokes.values().filter(|s| !on_page(&s.region)) {
+        // 笔迹同组件：按 parent 归到空间（parent 不是框的看不见，不收）。编辑页上的笔迹（带 page 挂点）只画在编辑页。
+        for st in snap.strokes.values().filter(|s| !on_page(&s.region) && s.page.is_none()) {
             let space = match st.parent {
                 None => Some(0),
                 Some(p) => at.get(&p).and_then(|&k| items[k].frame),
