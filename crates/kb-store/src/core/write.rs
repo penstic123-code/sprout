@@ -35,7 +35,7 @@ pub fn notes(dir: &Path, notes: &[&Note], declined: &HashSet<(i64, Id)>) -> Res<
 /// 分组键：可能落到同一个文件的标题必须在一组里顺序写，否则两组并行时都看见空位、抢同一个文件，后写的盖掉先写的。
 /// 两种会撞：`pick` 给重名的「A」编号时占「A 2.md」，正好是标题「A 2」的文件名；Windows 的文件名不分大小写。
 fn family(title: &str) -> String {
-    let s = filename::sanitize(title).to_lowercase();
+    let s = kb_domain::note::file_stem(title).to_lowercase();
     match s.rsplit_once(' ') {
         Some((head, n)) if !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) => head.to_string(),
         _ => s,

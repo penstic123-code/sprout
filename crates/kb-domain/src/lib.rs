@@ -8,6 +8,7 @@ pub mod component;
 pub mod deck;
 pub mod excerpt;
 pub mod extract;
+pub mod frontmatter;
 pub mod id;
 pub mod media;
 pub mod instance;

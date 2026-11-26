@@ -82,12 +82,42 @@ pub fn blank_between(src: &str, a: &Block, b: &Block) -> bool {
     src[a.src.start..b.src.start].trim_end_matches([' ', '\t']).replace("\r\n", "\n").ends_with("\n\n")
 }
 
+const OPTS: Options = Options::ENABLE_TASKLISTS.union(Options::ENABLE_MATH).union(Options::ENABLE_WIKILINKS);
+
+/// 正文里的一个链接或图片（双链、`![[嵌入]]`、`[文字](目标)`、`![说明](目标)`）：导入改写别处笔记的链接用。
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ref {
+    /// 整个链接在原文里的字节范围（含 `!` 和括号）。
+    pub src: Range<usize>,
+    /// 目标原文：双链是 `|` 前面那段（含 `#小节`），普通链接是网址或路径（尖括号已去掉，`%20` 没解）。
+    pub dest: String,
+    /// 带 `!` 的：嵌入或图片。
+    pub embed: bool,
+    pub wiki: bool,
+}
+
+/// 按出现顺序列出正文里的链接和图片；代码里的不算（同 `parse`）。套在链接里的图片只留外层那个，范围不重叠。
+pub fn refs(src: &str) -> Vec<Ref> {
+    let mut out: Vec<Ref> = Vec::new();
+    for (ev, range) in Parser::new_ext(src, OPTS).into_offset_iter() {
+        let (link_type, dest, embed) = match ev {
+            Event::Start(Tag::Link { link_type, dest_url, .. }) => (link_type, dest_url, false),
+            Event::Start(Tag::Image { link_type, dest_url, .. }) => (link_type, dest_url, true),
+            _ => continue,
+        };
+        if out.last().is_some_and(|r| r.src.end > range.start) {
+            continue;
+        }
+        out.push(Ref { src: range, dest: dest.to_string(), embed, wiki: matches!(link_type, LinkType::WikiLink { .. }) });
+    }
+    out
+}
+
 pub fn parse(src: &str) -> Vec<Block> {
     // BOM 不进解析，范围仍按原文算，这样双链改名能直接在原文上替换。`\r\n` 交给解析器认，出来的文字里去掉 `\r`。
     let skip = if src.starts_with('\u{feff}') { '\u{feff}'.len_utf8() } else { 0 };
-    let opts = Options::ENABLE_TASKLISTS | Options::ENABLE_MATH | Options::ENABLE_WIKILINKS;
     let mut r = Reader::default();
-    for (ev, range) in Parser::new_ext(&src[skip..], opts).into_offset_iter() {
+    for (ev, range) in Parser::new_ext(&src[skip..], OPTS).into_offset_iter() {
         r.event(ev, range.start + skip..range.end + skip);
     }
     r.out

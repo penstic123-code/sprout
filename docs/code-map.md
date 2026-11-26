@@ -120,15 +120,16 @@ Knowledge Engine 程序入口。
 
 命令行：`kb <知识库文件夹> [命令 [名=值 ...]]`，走和界面、AI 同一套命令层（plan.md 4）。
 
-内部依赖：kb-domain、kb-store、kb-retrieval、kb-command、kb-ai、kb-graph
+内部依赖：kb-domain、kb-store、kb-retrieval、kb-command、kb-ai、kb-graph、kb-import
 
 | 文件 | 行数 | 说明 |
 |---|---|---|
 | `examples/synth.rs` | 200 | `cargo run --example synth -- <空文件夹> [cards=10000] [dry=true]`：写一个假知识库给多层枢纽量性能、给实验室看样（design/space.md）。 |
 | `src/chat.rs` | 48 | `kb <知识库> chat "一句话" [--model claude]`：不开界面跑一轮 AI 对话，在终端打印文字、工具调用和结束状态。 |
 | `src/help.rs` | 29 | 不写命令时的帮助：从各命令自己声明的 JSON Schema 生成，每个命令一行用途，每个参数一行"名（类型，必填）说明"。 |
+| `src/import.rs` | 23 | `kb <知识库> import <路径> [<路径> ...]`：把库外的文件、文件夹、Obsidian 库导入成收集盒里的卡（design/inbox.md 第 5 节）。 |
 | `src/key.rs` | 32 | `kb key set [密钥]`：存 API 密钥（不写在命令后面时从标准输入读一行，免得进命令历史）；`kb key clear`：删掉。 |
-| `src/main.rs` | 80 | 命令行：`kb <知识库文件夹> [命令 [名=值 ...]]`，走和界面、AI 同一套命令层（plan.md 4）。 |
+| `src/main.rs` | 83 | 命令行：`kb <知识库文件夹> [命令 [名=值 ...]]`，走和界面、AI 同一套命令层（plan.md 4）。 |
 | `src/organize.rs` | 20 | `kb <知识库> organize [--model claude]`：立刻跑一次每日整理，打印摘要和统计。 |
 | `src/pivots.rs` | 78 | `kb <知识库> pivots [--json]`：算一遍多层枢纽（kb-ai 的 pivot_map，和整理用的同一份）， |
 | `src/usage.rs` | 27 | `kb <知识库> usage [--days N]`：按任务、模型汇总模型用量（design/tokens.md 第 7 节），默认最近 7 天。 |
@@ -164,14 +165,14 @@ Knowledge Engine 程序入口。
 | `src/command.rs` | 71 | 命令的形状（plan.md 4.1、6）：意图进，一组 Change 出，不写入。 |
 | `src/commands/accept.rs` | 58 | accept：用户确认整理留下的一条"待确认"（消息里的 `Block::Proposal`，design/organize.md 结构变化）。 |
 | `src/commands/accept_card.rs` | 47 | accept_card：收下 AI 出的卡——`flashcard: suggested` 改成 `true`，别的不动（design/recall.md「AI 出的卡」）。只有用户本人能用。 |
-| `src/commands/attach.rs` | 118 | 命令 attach：文件变卡、文件插进笔记，全程序唯一的入口（design/canvas-objects.md「交互」）。 |
+| `src/commands/attach.rs` | 125 | 命令 attach：文件变卡、文件插进笔记，全程序唯一的入口（design/canvas-objects.md「交互」）。 |
 | `src/commands/batch.rs` | 134 | batch：几个命令合成一次操作，全成或全不成。 |
 | `src/commands/bend.rs` | 49 | 命令 bend：给一条关系的线写或清掉手动弯法（design/line-bend.md）。只是布局，和 move 一样 AI 也能调。 |
 | `src/commands/chat_append.rs` | 54 | 命令 chat_append：往对话里追加消息（会话和消息也走操作日志）。 |
 | `src/commands/chat_session.rs` | 32 | 命令 chat_session：新建一个对话。 |
 | `src/commands/confirm_relation.rs` | 26 | confirm_relation：用户确认一条建议关系（suggested → confirmed），来源记录留着。走操作日志，可撤销。 |
 | `src/commands/connect.rs` | 105 | 命令 connect：在两张卡之间连一条关系，或删掉一条（child = 包含，其余是语义关系）。 |
-| `src/commands/create.rs` | 49 | 命令 create：新建一张卡片（默认草稿），返回新卡的 id。 |
+| `src/commands/create.rs` | 72 | 命令 create：新建一张卡片（默认草稿），返回新卡的 id。 |
 | `src/commands/deck_cards.rs` | 67 | deck_cards（只读）：打开一个卡包时的网格（design/recall.md「卡包命令」）。卡包和它下面各层的卡，各带所在的包， |
 | `src/commands/deck_create.rs` | 55 | deck_create：建一个卡包（design/recall.md「卡包」）。卡包是一篇 `kind: deck` 的笔记，颜色、上一层都是它的属性。 |
 | `src/commands/deck_delete.rs` | 54 | deck_delete：删一个卡包，里面的东西往上一层走（design/recall.md「卡包」）： |
@@ -211,8 +212,8 @@ Knowledge Engine 程序入口。
 | `src/commands/update_relation_board.rs` | 137 | update_relation_board：建一块关系白板组件，或在已有的上面加节点、加关系、删除、换布局（roadmap P6 包 ②）。 |
 | `src/commands/update_view.rs` | 106 | update_view：建一个视图组件，或改它查什么、怎么画（design/views.md）。视图只存"一条查询 × 一种画法"， |
 | `src/flashcards.rs` | 80 | 卡包命令共用的小查找（design/recall.md「卡包」）：认卡包、认闪卡、改属性成一条 Change，以及读命令共用的"每张卡现在怎样"。 |
-| `src/ids.rs` | 11 | 新对象的 id：ULID，按时间有序。 |
-| `src/lib.rs` | 199 | 命令层（plan.md 4）：命令注册表、操作的组装与提交。只通过 `kb_domain::Store` 读写，不认识 kb-store。 |
+| `src/ids.rs` | 21 | 新对象的 id：ULID，按时间有序。 |
+| `src/lib.rs` | 202 | 命令层（plan.md 4）：命令注册表、操作的组装与提交。只通过 `kb_domain::Store` 读写，不认识 kb-store。 |
 | `src/model_text.rs` | 345 | 工具结果的统一出口（design/tokens.md 第 3、4 节）：给模型看的文字只在这里排。AI（kb-ai）和 MCP（kb-mcp）共用，命令自己不管格式。 |
 | `src/nest.rs` | 500 | 空间父级和包含关系保持一致（design/space-build.md「一条不变式」）：`Engine::plan` 规划完调 `follow`， |
 | `src/notes.rs` | 72 | 命令共用的小查找：按 id 或标题找节点，取出整篇笔记，往笔记里加关系、改关系状态。 |
@@ -241,15 +242,16 @@ Knowledge Engine 程序入口。
 | `src/deck.rs` | 152 | 卡包和闪卡标记的键与读法（design/recall.md「卡包」）。全在笔记属性里，不加表： |
 | `src/excerpt.rs` | 55 | 摘录的出处（design/reading.md 第 3 节）：frontmatter 字段 `excerpt_at`，单行 JSON，只记**位置**； |
 | `src/extract.rs` | 32 | 从附件里取出的文字（design/inbox.md 5.5）：一页一份，按文件内容哈希（`fnv64_bytes`）存进 `extract` 表。 |
+| `src/frontmatter.rs` | 72 | frontmatter 的唯一读法（design/data.md 3.2、properties.md）：切出开头、字段、别名。 |
 | `src/id.rs` | 59 | 身份：ULID（128 位）。节点、实例、区域都用它；文本形式是 26 位 Crockford base32， |
 | `src/instance.rs` | 24 | 视觉实例：一个节点在白板上的一次出现（plan.md 3.3 `instance` 表）。 |
-| `src/lib.rs` | 53 | 类型和纯规则。不依赖任何内部 crate，不碰 GPU、数据库、异步（plan.md 2.1、2.2）。 |
+| `src/lib.rs` | 54 | 类型和纯规则。不依赖任何内部 crate，不碰 GPU、数据库、异步（plan.md 2.1、2.2）。 |
 | `src/link.rs` | 41 | 正文里的双链 `[[标题]]`（plan.md 3.2）：找出来、改名时改写。 |
-| `src/markdown.rs` | 300 | Markdown 的唯一读法：正文 → 块列表，块里是行内片段。检索切块、卡片内容槽、聊天、双链都从这里取， |
+| `src/markdown.rs` | 330 | Markdown 的唯一读法：正文 → 块列表，块里是行内片段。检索切块、卡片内容槽、聊天、双链都从这里取， |
 | `src/markdown_write.rs` | 312 | 编辑页的一块 → Markdown（design/editor.md「所见即所得的编辑」）。markdown.rs 只读；往回写只有这里。 |
 | `src/media.rs` | 159 | 笔记里的媒体文件写在哪、是什么（design/canvas-objects.md「数据」）：Markdown 图片行的目标 ↔ 知识库里的相对路径， |
 | `src/node.rs` | 50 | 节点：一篇 Markdown 笔记在内存里的样子（plan.md 3.2）。 |
-| `src/note.rs` | 26 | 笔记：一个 Markdown 文件的完整内容（plan.md 3.2）。 |
+| `src/note.rs` | 36 | 笔记：一个 Markdown 文件的完整内容（plan.md 3.2）。 |
 | `src/progress.rs` | 140 | 进度组件的数据和纯规则（roadmap P5 包 ②）：学习或任务的状态、可选的明确分母、每次更新的证据。 |
 | `src/prop.rs` | 211 | 卡片属性的值和查询的写法（design/properties.md）。属性原文存在 `Note::props`，类型不存，读的时候按值的样子认； |
 | `src/recall.rs` | 127 | 闪卡复习的数据和记忆曲线（roadmap P12，design/recall.md）。 |
@@ -279,6 +281,24 @@ Knowledge Engine 程序入口。
 | `src/pivot_level.rs` | 130 | 多层枢纽的一层（design/space.md 枢纽怎么来）：在当前最上层的"东西"（卡或下一层的枢纽）上分组。 |
 | `src/pivots.rs` | 279 | 多层枢纽（design/space.md 枢纽怎么来）：一个动作重复——在当前最上层上分组（pivot_level.rs）， |
 | `src/topics.rs` | 91 | 新集群和旧主题对上号（design/organize.md 涌现主题）：按重叠（Jaccard）匹配，名字和 id 尽量不变。 |
+
+## kb-import
+
+导入（design/inbox.md 第 5 节）：库外的文件、文件夹、Obsidian 库 → 收集盒里的卡；投递口监听。
+
+内部依赖：kb-domain、kb-settings
+
+| 文件 | 行数 | 说明 |
+|---|---|---|
+| `src/drop_box.rs` | 124 | 投递口（design/inbox.md 5.1、sync.md 第 3 节）：知识库里的 `inbox/` 加 `[import] drop_dirs`，出现的文件导入成草稿卡后移走 |
+| `src/lib.rs` | 33 | 导入（design/inbox.md 第 5 节）：库外的文件、文件夹、Obsidian 库 → 收集盒里的卡；投递口监听。 |
+| `src/links.rs` | 99 | 别处笔记里的链接 → 本库的写法（design/inbox.md 5.4）。分两步：`find` 先把每个链接解析到来源里的某个文件 |
+| `src/note.rs` | 45 | 别处的 Markdown 文件 → 一张卡的字段（design/inbox.md 5.3、5.4）：标题是文件名，frontmatter 照收。 |
+| `src/pipeline.rs` | 251 | 一个来源 → 一串"单元"，每个单元是一张卡（或一张文件夹的主题卡）要交的几步命令（design/inbox.md 5.3、5.4）。 |
+| `src/run.rs` | 139 | 一次导入（design/inbox.md 5.7）：先数出总数，再每 `chunk` 个单元拼成一个 batch 交出去；每批之后报一次进度、看一眼取消标志。 |
+| `src/settings.rs` | 25 | 导入的设置：默认值在 `assets/reader/defaults.toml` 的 `[import]`（和取文字同一张表），知识库 `settings.toml` 逐项覆盖（kb-settings）。 |
+| `src/tree.rs` | 164 | 一个来源（文件或文件夹）里有什么：走一遍文件夹，按扩展名分类，再按 Obsidian 的规则把链接目标找到文件（design/inbox.md 5.4）。 |
+| `tests/obsidian.rs` | 138 | 往返：在临时文件夹里造一个小 Obsidian 库 → 导入 → 笔记、双链、附件、主题卡都在；再导一次不翻倍； |
 
 ## kb-layout
 
@@ -487,13 +507,13 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/excerpt_index.rs` | 30 | 摘录索引 excerpt_index（design/reading.md 第 3 节）：书上画标记时按书查"这本书摘过哪些位置"。 |
 | `src/extract.rs` | 31 | 取出的文字 extract（design/inbox.md 5.5）：一份文件（内容哈希）一页一行，lines 是每行框的 JSON。 |
 | `src/feed.rs` | 41 | 快照的发布处（plan.md 4.3）：最新快照放在 ArcSwap 里，读的人不等锁； |
-| `src/filename.rs` | 29 | 笔记文件名 = 标题（plan.md 3.2）：换掉不能用的字符，重名加后缀。 |
+| `src/filename.rs` | 21 | 笔记文件名 = 标题（plan.md 3.2）：字符换法归 `kb_domain::note::file_stem`，这里管重名加后缀。 |
 | `src/files.rs` | 63 | 往 `files/` 放文件（`Store::import_file` 的实现，design/canvas-objects.md「数据」、inbox.md 5.2）： |
 | `src/index.rs` | 140 | 从笔记解析出的索引：node_index、edge_index、fts（附件文字的 attach_index、fts_file 在 attach_index.rs）。可清空重建。 |
 | `src/lib.rs` | 39 | Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（plan.md 2.1）。 |
 | `src/maintain.rs` | 47 | 定期维护：操作日志归档、WAL checkpoint、关库前的 VACUUM。都由写入线程在空闲时调用， |
-| `src/md.rs` | 165 | Markdown 文件和 `Note` 互转（design/data.md 3.2）。格式固定，写出再读入、再写出，字节不变。 |
-| `src/md_props.rs` | 36 | frontmatter 切成顶层字段（design/properties.md）。md.rs 认的字段和属性都从这一个切法来， |
+| `src/md.rs` | 142 | Markdown 文件和 `Note` 互转（design/data.md 3.2）。格式固定，写出再读入、再写出，字节不变。 |
+| `src/md_props.rs` | 13 | frontmatter 里的属性（design/properties.md）：字段怎么切归 `kb_domain::frontmatter::fields`（导入也用它）， |
 | `src/md_relation.rs` | 109 | frontmatter `relations` 里的一行（design/data.md 3.2）和 `Relation` 互转。 |
 | `src/names.rs` | 90 | 笔记的名字簿：id、文件路径、标题互相查，以及双链 `[[x]]` 指向谁。 |
 | `src/op_log.rs` | 110 | `op_log` 表的读写：操作日志（plan.md 3.3、4.2）。 |

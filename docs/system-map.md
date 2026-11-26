@@ -10,10 +10,11 @@
 |---|---|---|
 | `kb-ai` | kb-command、kb-domain、kb-graph、kb-settings | kb-app、kb-cli |
 | `kb-app` | kb-ai、kb-command、kb-domain、kb-layout、kb-motion、kb-reader、kb-render、kb-retrieval、kb-scene、kb-settings、kb-store、kb-text、kb-theme、kb-ui | — |
-| `kb-cli` | kb-ai、kb-command、kb-domain、kb-graph、kb-retrieval、kb-store | — |
+| `kb-cli` | kb-ai、kb-command、kb-domain、kb-graph、kb-import、kb-retrieval、kb-store | — |
 | `kb-command` | kb-domain、kb-layout、kb-settings | kb-ai、kb-app、kb-cli、kb-mcp |
-| `kb-domain` | — | kb-ai、kb-app、kb-cli、kb-command、kb-graph、kb-layout、kb-mcp、kb-reader、kb-retrieval、kb-scene、kb-store |
+| `kb-domain` | — | kb-ai、kb-app、kb-cli、kb-command、kb-graph、kb-import、kb-layout、kb-mcp、kb-reader、kb-retrieval、kb-scene、kb-store |
 | `kb-graph` | kb-domain | kb-ai、kb-cli |
+| `kb-import` | kb-domain、kb-settings | kb-cli |
 | `kb-layout` | kb-domain | kb-app、kb-command、kb-scene |
 | `kb-mcp` | kb-command、kb-domain、kb-retrieval、kb-store | — |
 | `kb-motion` | kb-theme | kb-app、kb-scene、kb-ui |
@@ -21,7 +22,7 @@
 | `kb-render` | kb-scene、kb-text | kb-app |
 | `kb-retrieval` | kb-domain、kb-settings | kb-app、kb-cli、kb-mcp |
 | `kb-scene` | kb-domain、kb-layout、kb-motion、kb-theme | kb-app、kb-render、kb-ui |
-| `kb-settings` | — | kb-ai、kb-app、kb-command、kb-reader、kb-retrieval、kb-store、kb-theme |
+| `kb-settings` | — | kb-ai、kb-app、kb-command、kb-import、kb-reader、kb-retrieval、kb-store、kb-theme |
 | `kb-store` | kb-domain、kb-settings | kb-app、kb-cli、kb-mcp |
 | `kb-text` | — | kb-app、kb-render |
 | `kb-theme` | kb-settings | kb-app、kb-motion、kb-scene、kb-ui |
@@ -51,12 +52,15 @@ graph BT
   kb_cli[kb-cli] --> kb_command[kb-command]
   kb_cli[kb-cli] --> kb_domain[kb-domain]
   kb_cli[kb-cli] --> kb_graph[kb-graph]
+  kb_cli[kb-cli] --> kb_import[kb-import]
   kb_cli[kb-cli] --> kb_retrieval[kb-retrieval]
   kb_cli[kb-cli] --> kb_store[kb-store]
   kb_command[kb-command] --> kb_domain[kb-domain]
   kb_command[kb-command] --> kb_layout[kb-layout]
   kb_command[kb-command] --> kb_settings[kb-settings]
   kb_graph[kb-graph] --> kb_domain[kb-domain]
+  kb_import[kb-import] --> kb_domain[kb-domain]
+  kb_import[kb-import] --> kb_settings[kb-settings]
   kb_layout[kb-layout] --> kb_domain[kb-domain]
   kb_mcp[kb-mcp] --> kb_command[kb-command]
   kb_mcp[kb-mcp] --> kb_domain[kb-domain]
@@ -243,6 +247,8 @@ graph BT
 | `kb-app/ops.rs` | 146：thread::spawn | 144 |
 | `kb-app/organize_timer.rs` | 73：thread::spawn | — |
 | `kb-app/player.rs` | 58：thread::Builder `kb-player` | 57 |
+| `kb-import/drop_box.rs` | 71：thread::Builder `kb-import-drop` | 58 |
+| `kb-import/run.rs` | 131：thread::Builder `kb-import` | — |
 | `kb-mcp/server.rs` | 82：spawn_blocking | — |
 | `kb-reader/thread.rs` | 49：thread::Builder `kb-reader` | 48、55 |
 | `kb-render/source.rs` | 74：thread::Builder `kb-images` | 71 |
@@ -253,7 +259,7 @@ graph BT
 - 只建通道、不在本文件起线程：kb-reader/extract/feed.rs、kb-render/images.rs
 - ArcSwap：kb-store/feed.rs
 - 回界面线程的事件（`send_event`）：kb-app/window.rs
-- 文件监听（`notify::`）：kb-store/vault.rs、kb-store/watch.rs
+- 文件监听（`notify::`）：kb-import/drop_box.rs、kb-store/vault.rs、kb-store/watch.rs
 - rayon 并行：kb-retrieval/flat.rs、kb-store/core.rs、kb-store/core/write.rs
 
 ## 7. 注册表

@@ -9,7 +9,7 @@ use kb_domain::{markdown, media::{self, Media}, Change, Import, Node, Note, Stat
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::{command::*, ids::new_id, notes::{node_id, note_of}};
+use crate::{command::*, ids::new_or_given, notes::{node_id, note_of}};
 
 use super::place::put;
 
@@ -27,6 +27,11 @@ struct Args {
     #[serde(default)]
     caption: String,
     into: Option<Into>,
+    /// 新卡的 id（导入按文件时间生成的 ULID）；不写新生成。
+    id: Option<String>,
+    /// 新卡的状态：记录和投递口是草稿（默认），库外批量导入是 confirmed（design/inbox.md 5.3）。
+    #[serde(default)]
+    status: Status,
 }
 
 #[derive(Deserialize)]
@@ -55,6 +60,8 @@ impl Command for Attach {
                 ("parent", id("放进哪个框（框的实例 id），pos 是框里的局部坐标")),
                 ("size", pair("尺寸 [w, h]，可省略")),
                 ("caption", string("说明文字（图片的替代文字），可省略")),
+                ("id", string("指定新卡的 id（26 位 ULID，库里还没有的），可省略")),
+                ("status", one_of("新卡的状态，默认 draft", &["draft", "confirmed"])),
                 ("into", obj("插进这篇笔记，不建新卡", &[("note", id("笔记 id 或标题")), ("after_block", integer("插在第几块后面（从 0 数），不写接在最后"))], &["note"])),
             ],
             &["file"],
@@ -78,10 +85,10 @@ impl Command for Attach {
             after.node.body = insert(&before.node.body, into.after_block, &line);
             return Ok(Plan::write(vec![Change::Note { before: Some(before), after: Some(after) }], json!({ "id": id, "file": name })));
         }
-        let id = new_id();
+        let id = new_or_given(cx.snap, a.id.as_deref())?;
         let stem = name.rsplit_once('.').map_or(name.as_str(), |(s, _)| s);
         let title = if a.caption.trim().is_empty() { stem.to_string() } else { a.caption.trim().to_string() };
-        let node = Node { id, kind: media.kind().into(), status: Status::Draft, title, body: line, aliases: vec![] };
+        let node = Node { id, kind: media.kind().into(), status: a.status, title, body: line, aliases: vec![] };
         let mut changes = vec![Change::Note { before: None, after: Some(Note { node, relations: vec![], props: vec![] }) }];
         let mut out = json!({ "id": id, "file": name });
         if let Some(pos) = a.pos {

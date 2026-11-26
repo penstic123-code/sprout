@@ -1,4 +1,5 @@
-# 读书和取文字的默认设置（design/reading.md、design/inbox.md 5.5）。知识库文件夹里的 settings.toml 的 [reader]、[import] 表逐项覆盖。
+# 读书、取文字和导入的默认设置（design/reading.md、design/inbox.md 第 5 节）。知识库文件夹里的 settings.toml 的 [reader]、[import] 表逐项覆盖。
+# [import] 一张表两处读：kb-reader 取文字读 pdf_min_chars、ocr_dpi，kb-import 读 chunk、drop_dirs。
 [reader]
 # 位图缓存的上限（兆字节，解好的 RGBA 字节）：图片和书页共用这一份，帧末丢最久没画的。
 cache_mb = 256
@@ -12,3 +13,7 @@ tile_side = 1024
 pdf_min_chars = 20
 # 扫描页画成位图的分辨率（每英寸像素），再大也不超过 OCR 收的最大边。
 ocr_dpi = 300
+# 导入时每这么多张卡交一次 batch：一批是一次写入，批与批之间用户的拖动、编辑照常插队，取消停在当前批之后。
+chunk = 200
+# 投递口：除了知识库里的 inbox/，还监听这些文件夹（相对路径按知识库文件夹算）。出现的文件导入成草稿卡后从这里移走。
+drop_dirs = []

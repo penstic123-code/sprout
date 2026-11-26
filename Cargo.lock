@@ -2580,6 +2580,7 @@ dependencies = [
  "kb-command",
  "kb-domain",
  "kb-graph",
+ "kb-import",
  "kb-retrieval",
  "kb-store",
  "serde_json",
@@ -2614,6 +2615,20 @@ name = "kb-graph"
 version = "0.1.0"
 dependencies = [
  "kb-domain",
+]
+
+[[package]]
+name = "kb-import"
+version = "0.1.0"
+dependencies = [
+ "kb-command",
+ "kb-domain",
+ "kb-settings",
+ "kb-store",
+ "notify",
+ "serde",
+ "serde_json",
+ "ulid",
 ]
 
 [[package]]

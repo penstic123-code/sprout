@@ -1,0 +1,19 @@
+[package]
+name = "kb-import"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+# 导入（design/inbox.md 第 5 节）：库外的文件、文件夹、Obsidian 库，投递口监听。
+# 建卡一律拼成 batch 交给调用方（界面是命令线程，命令行直接调命令层），自己不认识命令层和存储实现。
+[dependencies]
+kb-domain.workspace = true
+kb-settings.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+notify.workspace = true
+ulid.workspace = true
+
+[dev-dependencies]
+kb-store.workspace = true
+kb-command.workspace = true
