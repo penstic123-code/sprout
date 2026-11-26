@@ -8,6 +8,8 @@
 
 主题格式只有一份：`assets/theme/default.toml`。Rust 把它编进程序，实验室（`lab/`）直接读同一个文件。层的顺序：内置默认 → 磁盘上的 default.toml → 字体设置层（由 `settings.toml` 的 `[fonts]` 生成的小覆盖，kb-app `themes.rs`，默认设置时为空）→ 用户的 `<vault>/.kb/theme.toml`，同一个深合并规则。风格文件已全部退役，在 `assets/theme/retired/styles/`，程序和实验室都不加载。实际字段以 `assets/theme/default.toml` 为准，下面是最初的示意。
 
+令牌的现行写法（j：面墨线、`[elev.*]` 成对的高度、`[type]` 字距档、`[ease]` 贝塞尔、`oklch()` / `mix()` 颜色、`[palette.*] src` + `[region]` 配方推出的一家区域色、`[palette_alias]` 旧色板名）见 [restyle-v3.md](restyle-v3.md) 第 1 节，下面的示意只说明机制。
+
 和示意相比多了：`[tokens]` 里的字体 token；`[global]` 的 `font_mono`、`texture`（纸面底纹：grid / dots / lines / fiber / noise）、`misregister`（双色印刷的套色错位，只挪底色）；`[pencil]` 的 `grain`（线条颗粒）；节点样式的 `band`（皮肤特征尺寸）、`fill2`、`accent`、`fill_mode`（solid / wash / hatch / dots / grain / none）、`stroke.dash`、`stroke.fade`（线色淡掉的比例，合并样式时乘进颜色透明度）、文字的 `font`；`[edge.<名>] arrow`；`[kind.<名>]` 可以带两级覆盖（盖在皮肤上）。平铺图案（底纹、颗粒、排线、网点）和铅笔哈希两边是同一个算法、同一个 hash32。
 
 ```toml
@@ -128,7 +130,7 @@ selection = "#3b6cf633"
 ## 5.2b 调色盘（换纸色和皮肤）
 
 - 选中一张或几张卡，选区下方（放不下就上方）出一块小底，跟着相机走；这是给卡换纸色和皮肤的唯一入口，右键拖动仍是平移。
-- 上排纸色：纸白（清除），再按主题 `[paint] papers` 的顺序。涂色写实例覆盖 `tint = "<色板>"` 和 `fill = "@bg"`：纸取色板的淡纸色。已手写别的 `fill` 的只换 `tint`；手写覆盖解析不了的卡不改，状态句说明有几张没改（`kb_theme::PatchEdit`）。
+- 上排纸色：纸白（清除），再按主题 `[paint] papers` 的顺序。涂色写实例覆盖 `tint = "<色板>"` 和 `fill = "@soft"`（旧数据里的 `@bg` 读作 `@soft`）：纸取那一家的淡底。已手写别的 `fill` 的只换 `tint`；手写覆盖解析不了的卡不改，状态句说明有几张没改（`kb_theme::PatchEdit`）。
 - 下排皮肤小样：第一块"自动"清掉 `skin`，再按 `[paint] skins`；小样按卡片真实画法缩小，按（主题版本、功能、大小）缓存。
 - 当前那块下面一道细墨线；选中的几张不一样就不标。点一块，选中的一起改，一次撤销。框和纸叠暂不能涂（框的画法不读实例覆盖）；拖动、框选、拖线时和树状图、聚焦里不出。
 
@@ -138,7 +140,7 @@ selection = "#3b6cf633"
 
 - 框的样子 = `[frame]` → 框皮肤 `[frame.look.<名>]`（只写不同的字段，加载时合好）→ 枢纽卡实例覆盖里的 `frame`、`tint`/`fill`、`grain`，由 `Theme::frame_for` 合并，kb-scene `looks.rs` 缓存。
 - 默认四种：细线（`[frame]` 本身）、`rule` 粗栏线、`tag` 纸签、`noline` 无线。
-- 背景不是皮肤：纸色 = `tint` + `fill = @bg`，纹理 = `grain`，无背景 = `fill = $clear`，三种距离下都只画边线和字。
+- 背景不是皮肤：纸色 = `tint` + `fill = @soft`，纹理 = `grain`，无背景 = `fill = $clear`，三种距离下都只画边线和字。
 - 调色盘只选框时出三排；`[paint]` 加了 `frames`、`frame_scale`、`grain`、`pads`。
 
 ## 5.3 语义缩放：一个形状，三组参数

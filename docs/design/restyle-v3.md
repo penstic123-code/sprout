@@ -129,6 +129,19 @@ event = { into = "$face", t = 0.07 }      # 周历事件块的底
 
 `BevelStyle { top, bottom, width }`、`WellStyle { shadow, bottom, width }`、`Elev`（四项）、`NodeStyle.{bevel, well, elev, ring, ring_gap}`、`TextStyle.tracking`、`Ease::Bezier`、`TypeRule`、`Family` + `region::derive`、`Rgba::parse` 的 `oklch()` / `mix()`、`[palette_alias]`。删：`NodeStyle.{thick, grain, grain_size, grain_max, tilt, mark}`、`LabelStyle.tracking`。
 
+### 1.9 V1 落地时和上面不同的地方（2026-11-26）
+
+- **配方的 `t` 和 `mix()` 同一个意思**：`into + t` = 在 oklab 里从源色往 into 走 t。所以"源色 16% 进纸色"写 `soft = { into = "$face", t = 0.84 }`（tint 0.84、goal 0.82、event 0.93）。上面 1.6 的代码块是旧写法，以 `default.toml` 为准。
+- 换算公式放 kb-theme 新文件 `crates/kb-theme/src/oklab.rs`（sRGB ↔ OKLab / OKLCH，CSS Color 4 色域映射），`color.rs` 只管写法；`mix()` 是 `Rgba::mix` 一个函数，区域推导也用它。
+- `$palette.<名>` 可以在 `[tokens]` 里引源色（加载时把源色当 token 塞进去），便签色就这样写。
+- `"@bg"` → `"@soft"`、`"@mid"` → `"$face"` 的换名放在 `load.rs` 的 `expand`（主题文件和实例覆盖都过这一处），不在 `ColorRef` 反序列化里（那里拿不到 token）。旧色板名在加载时复制成别名条目，读的人不认别名。
+- 字距例外是 token `tr_tight`（各段要能引），`[type]` 只有 `tracking`。没写 tracking 的字在 `Theme::resolve` 按最终字号取档；`[frame]` 的 label / count（`text_style` 整段读）还没走这条，留给 V2。
+- 新规矩写进现有的 `scripts/check-look.ps1`（V11 偶数格、V12 只引成对高度、V13 字重两档、V14 `oklch(` 只在 `[palette.*]`），没有另开 `check-theme.ps1`；`check-shots.ps1` 的红色两条（V9a、V9d）删了。现在没有风格文件（都在 `retired/`），"三份风格文件跟着改名"不用做。
+- **没删的字段**：`NodeStyle.{thick, grain, grain_size, grain_max, tilt, mark}` 还在，画法在 kb-scene / kb-ui / 调色盘里，删掉就是改画法，归 V2（`sheet.rs` 换层次时一起删）、B4a（`mark` → 选中框）、B4b（调色盘的纹理格）。值已经让它们不出东西：`sh_thick` → 无、`grain` → 透明、`ring` → 透明。`LabelStyle.tracking` 删了。
+- **旧 token 留了一段"旧名（过渡）"**（`[tokens]` 末尾）：别的段还在引的 `font_title` `font_serif` `font_body` `font_hand` `font_text`（都指 `font_ui`）、`red`（→ 墨）、`ring` `print` `grain`、旧影子名（指到 e1 / e2 各层）、`r_paper` `r_ui` `w_hair` `w_rule` `t_lead` `t_display` `t_numeral` `u_*` `lh_*` `o_*`。各段的包换成新令牌后删对应的行。`$card` → `$face`、旧间距 `$s1…$s8` → `$s4 $s8 $s12 $s16 $s24 $s32 $s48 $s64`（值不变）、`weight = 600` → `500` 已在全文件机械换掉。
+- `font_ui` 暂时是 `'PB Kai', 'PB Hand', …`：PB Kai 由 V3 裁出来，之前先落到同一个字体的旧子集；V3 删 pb-hand 时去掉这一项。字体设置（kb-app `themes.rs`）顺着 `$` 引用取字体列表。
+- `[ui.state.hover]` 先写成平放的样子（垫 `$hover`）：现在的部件都是平放的，直接写 `elev = "card"` 会给每个悬停的行底下加影。凸起部件的 hover / press 用哪一档由 C 包分部件接上；`ring` 已写进 `[ui.state.focus]`，画它也是 C。
+
 ## 2. 渲染要补的能力
 
 性能门槛不变：一万张卡的白板，`scripts/perf-gate.ps1` 在 1280 和 1920 两种窗口都要 P99 ≤ 8 ms、最大 ≤ 16 ms。**不用任何模糊滤镜**（毛玻璃、背景模糊都不做）。

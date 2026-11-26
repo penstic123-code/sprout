@@ -184,6 +184,9 @@ graph BT
 | `lod` | 1 | kb-app/board_shots.rs、kb-app/canvas.rs、kb-app/chat/preview.rs、kb-app/nav.rs、kb-scene/board.rs、kb-scene/frame.rs、kb-scene/walk.rs |
 | `pencil` | 2 | kb-app/board_shots.rs、kb-scene/board.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/frame.rs、kb-scene/ink/mod.rs、kb-scene/ink/paint.rs、kb-scene/miniature.rs、kb-scene/page/mod.rs、kb-scene/proposal.rs、kb-ui/paint.rs |
 | `wave` | 1 | kb-app/board_page.rs、kb-app/co2_shots.rs、kb-scene/board.rs、kb-scene/components/relation_board.rs、kb-scene/miniature.rs |
+| `ease` | 1 | （没认出） |
+| `type` | 1 | （没认出） |
+| `elev` | 7 | （没认出） |
 | `motion` | 2 | kb-app/board_shots.rs、kb-app/camera.rs、kb-app/page_shots.rs、kb-app/page_view.rs、kb-scene/board.rs、kb-scene/walk.rs、kb-ui/ui.rs、kb-ui/widgets/chat_list.rs |
 | `camera` | 1 | kb-app/camera.rs |
 | `state` | 3 | kb-app/canvas.rs、kb-app/co2_shots.rs、kb-app/drop_in.rs、kb-scene/board.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/miniature.rs、kb-scene/page/doc.rs |
@@ -192,6 +195,8 @@ graph BT
 | `skin_alias` | 1 | （没认出） |
 | `kind` | 17 | kb-app/canvas.rs、kb-app/co2_shots.rs、kb-app/drop_in.rs、kb-scene/board.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/miniature.rs、kb-scene/page/doc.rs、kb-theme/load.rs |
 | `palette` | 7 | kb-app/ink_bar.rs、kb-app/paint_bar.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |
+| `region` | 1 | （没认出） |
+| `palette_alias` | 1 | （没认出） |
 | `paint` | 1 | kb-app/frame_look_shots.rs、kb-app/paint_bar.rs、kb-scene/miniature.rs、kb-theme/load.rs |
 | `layout` | 1 | kb-app/nav.rs、kb-app/spotlight.rs |
 | `tree` | 1 | kb-scene/basis.rs、kb-scene/space.rs |
@@ -201,7 +206,7 @@ graph BT
 | `brush` | 7 | kb-app/ink_bar.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |
 | `deco` | 9 | kb-app/ink_bar.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |
 | `status` | 3 | kb-app/canvas.rs、kb-app/co2_shots.rs、kb-app/drop_in.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/miniature.rs、kb-scene/page/doc.rs |
-| `ui` | 75 | kb-app/board_bar.rs、kb-app/chat/input.rs、kb-app/chat/mod.rs、kb-app/chat/view.rs、kb-app/crumbs.rs、kb-app/edge_bar.rs、kb-app/egui_layer.rs、kb-app/full_shots.rs、kb-app/ink_bar.rs、kb-app/layers.rs、kb-app/nav.rs、kb-app/page_view.rs、kb-app/paint_bar.rs、kb-app/proposal_bar.rs、kb-scene/page/doc.rs、kb-scene/page/mod.rs、kb-ui/ui.rs |
+| `ui` | 76 | kb-app/board_bar.rs、kb-app/chat/input.rs、kb-app/chat/mod.rs、kb-app/chat/view.rs、kb-app/crumbs.rs、kb-app/edge_bar.rs、kb-app/egui_layer.rs、kb-app/full_shots.rs、kb-app/ink_bar.rs、kb-app/layers.rs、kb-app/nav.rs、kb-app/page_view.rs、kb-app/paint_bar.rs、kb-app/proposal_bar.rs、kb-scene/page/doc.rs、kb-scene/page/mod.rs、kb-ui/ui.rs |
 | `frame` | 5 | kb-app/camera.rs、kb-app/paint_bar.rs、kb-app/proposal_bar.rs、kb-scene/board.rs、kb-scene/miniature.rs、kb-scene/proposal.rs、kb-scene/walk.rs |
 | `doodle` | 31 | kb-scene/board.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/frame.rs、kb-scene/miniature.rs、kb-scene/page/mod.rs、kb-ui/paint.rs |
 

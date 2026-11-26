@@ -5,7 +5,7 @@ use std::path::Path;
 
 use toml::{Table, Value};
 
-use crate::{Frame, NodePatch, Theme};
+use crate::{Frame, NodePatch, Recipe, Rgba, Theme, region};
 
 /// 编进程序的默认主题，用户文件都是盖在它上面的覆盖。
 pub const EMBEDDED: &str = include_str!("../../../assets/theme/default.toml");
@@ -40,16 +40,42 @@ pub fn from_layers(layers: &[&str]) -> Result<Theme, String> {
     for text in layers {
         kb_settings::merge(&mut tree, text.parse::<Table>().map_err(|e| e.to_string())?);
     }
-    let tokens = match tree.remove("tokens") {
+    let mut take = |k: &str| match tree.remove(k) {
         Some(Value::Table(t)) => t,
         _ => Table::new(),
     };
+    let (mut tokens, palette, region, alias, ease) = (take("tokens"), take("palette"), take("region"), take("palette_alias"), take("ease"));
+    // 源色也能当 token 引："$palette.sun"（便签色等，restyle-v3.md 1.6），全应用仍只有这一处写区域色。
+    for (name, p) in &palette {
+        let src = p.get("src").cloned().ok_or(format!("[palette.{name}] 没写 src"))?;
+        tokens.insert(format!("palette.{name}"), src);
+    }
     let mut value = Value::Table(tree);
+    named_eases(&mut value, &ease);
     resolve(&mut value, &tokens)?;
+    let mut region = Value::Table(region);
+    resolve(&mut region, &tokens)?;
+    let recipes: Vec<(String, Recipe)> = region
+        .try_into::<Table>()
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|(k, v)| v.try_into().map(|r| (k.clone(), r)).map_err(|e: toml::de::Error| format!("[region] {k}: {e}")))
+        .collect::<Result<_, _>>()?;
     // 框的皮肤 [frame.look.<名>] 只写和 [frame] 不同的字段：拿出来，各自盖在一份 [frame] 上再转类型（同一个深合并）。
     let looks = value.get_mut("frame").and_then(Value::as_table_mut).and_then(|f| f.remove("look"));
     let base = value.get("frame").and_then(Value::as_table).cloned().unwrap_or_default();
     let mut theme: Theme = value.try_into().map_err(|e: toml::de::Error| e.to_string())?;
+    for name in palette.keys() {
+        let mut src = tokens[&format!("palette.{name}")].clone();
+        resolve(&mut src, &tokens)?;
+        let src = src.as_str().and_then(Rgba::parse).ok_or(format!("[palette.{name}] src 不是颜色"))?;
+        theme.palette.insert(name.clone(), region::derive(src, &recipes));
+    }
+    // 旧色板名（白板数据里存着的）指回七色之一：加载时复制一份，读的人不用认别名。
+    for (old, new) in &alias {
+        let family = new.as_str().and_then(|n| theme.palette.get(n)).cloned().ok_or(format!("[palette_alias] {old} 指向的色板不存在"))?;
+        theme.palette.insert(old.clone(), family);
+    }
     theme.tokens = tokens;
     for (name, look) in looks.and_then(|l| l.try_into::<Table>().ok()).unwrap_or_default() {
         let mut t = base.clone();
@@ -95,8 +121,32 @@ fn resolve(v: &mut Value, tokens: &Table) -> Result<(), String> {
 }
 
 /// stack 是正在展开的 token 名；再碰到栈里的名字就是成环（含数组、表里引用的情况），报整条链。
+/// 旧的色板格名在这里换成新的（restyle-v3.md 1.6）："@bg" 读作 "@soft"，"@mid" 读作 "$face"——主题文件和
+/// 白板数据里的实例覆盖都走这一处，旧数据不用改。
 fn expand(v: &mut Value, tokens: &Table, stack: &mut Vec<String>) -> Result<(), String> {
+    if let Value::String(s) = v {
+        match s.as_str() {
+            "@bg" => *s = "@soft".into(),
+            "@mid" => *s = "$face".into(),
+            _ => {}
+        }
+    }
     match v {
+        // mix(a, b, t) 里的 "$名字" 换成那个 token 的文字，再由 Rgba::parse 一次算完。
+        Value::String(s) if s.starts_with("mix(") && s.contains('$') => {
+            let mut out = String::new();
+            let mut rest = s.as_str();
+            while let Some(i) = rest.find('$') {
+                out.push_str(&rest[..i]);
+                let name_len = rest[i + 1..].find(|c: char| !(c.is_alphanumeric() || c == '_' || c == '.')).unwrap_or(rest.len() - i - 1);
+                let mut t = Value::String(rest[i..i + 1 + name_len].to_string());
+                expand(&mut t, tokens, stack)?;
+                out.push_str(t.as_str().ok_or_else(|| format!("{} 里的 token 不是颜色", s))?);
+                rest = &rest[i + 1 + name_len..];
+            }
+            out.push_str(rest);
+            *s = out;
+        }
         Value::String(s) if s.starts_with('$') => {
             let name = &s[1..];
             if stack.iter().any(|n| n == name) {
@@ -115,6 +165,22 @@ fn expand(v: &mut Value, tokens: &Table, stack: &mut Vec<String>) -> Result<(), 
         _ => {}
     }
     Ok(())
+}
+
+/// 写的是 [ease] 里的名字（ease = "std"）就换成那条曲线的控制点，Ease 反序列化时读成 Bezier。
+fn named_eases(v: &mut Value, ease: &Table) {
+    match v {
+        Value::Table(t) => {
+            for (k, x) in t.iter_mut() {
+                match x.as_str().and_then(|n| ease.get(n)) {
+                    Some(points) if k == "ease" => *x = points.clone(),
+                    _ => named_eases(x, ease),
+                }
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(|x| named_eases(x, ease)),
+        _ => {}
+    }
 }
 
 impl Theme {

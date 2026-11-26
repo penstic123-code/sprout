@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use serde::Deserialize;
 
-use crate::{ColorRef, Cx, Field, NodePatch, NodeStyle, Rgba};
+use crate::{ColorRef, Cx, Elev, Family, Field, NodePatch, NodeStyle, Rgba, TextStyle, TypeRule, style::TextPatch};
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -28,7 +28,15 @@ pub struct Theme {
     /// 旧皮肤名 → 现在的皮肤（退役的皮肤，旧库里还写着旧名字）。
     #[serde(default)]
     pub skin_alias: HashMap<String, String>,
-    pub palette: HashMap<String, Palette>,
+    /// 每个色板（含 [palette_alias] 的旧名）算好的一家区域色。主题里只写源色和 [region] 配方，由 load.rs 推出来（region.rs）。
+    #[serde(skip)]
+    pub palette: HashMap<String, Family>,
+    /// [elev.<名>]：成对的高度（棱 + 两层影 + 凹槽），样式里 `elev = "名"` 选一档（restyle-v3.md 1.2）。
+    #[serde(default, deserialize_with = "elevs")]
+    pub elev: HashMap<String, Elev>,
+    /// [type]：字距按字号取档（type_rule.rs）。
+    #[serde(rename = "type", default)]
+    pub type_rule: TypeRule,
     pub layout: LayoutRule,
     pub tree: TreeRule,
     pub edge: Edges,
@@ -343,13 +351,43 @@ pub struct Transition {
     pub ease: Ease,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
-#[serde(rename_all = "snake_case")]
+/// 缓动。主题里写名字：内置的几条旧曲线，或 [ease] 里的一条三次贝塞尔（加载时已换成控制点，load.rs）。
+/// 解曲线在 kb-motion ease.rs。
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Ease {
     Linear,
     OutQuad,
     OutCubic,
     InOutCubic,
+    /// CSS cubic-bezier(x1, y1, x2, y2)。
+    Bezier([f32; 4]),
+}
+
+impl<'de> Deserialize<'de> for Ease {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Raw {
+            Name(String),
+            Points([f32; 4]),
+        }
+        Ok(match Raw::deserialize(d)? {
+            Raw::Points(p) => Ease::Bezier(p),
+            Raw::Name(n) => match n.as_str() {
+                "linear" => Ease::Linear,
+                "out_quad" => Ease::OutQuad,
+                "out_cubic" => Ease::OutCubic,
+                "in_out_cubic" => Ease::InOutCubic,
+                _ => return Err(serde::de::Error::custom(format!("没有这条缓动: {n}（[ease] 里也没有）"))),
+            },
+        })
+    }
+}
+
+/// [elev.<名>] 每段是一份覆盖（四项都可以不写，不写的是没有），读的时候就算成完整的一档。
+fn elevs<'de, D: serde::Deserializer<'de>>(d: D) -> Result<HashMap<String, Elev>, D::Error> {
+    let raw = HashMap::<String, crate::style::ElevPatch>::deserialize(d)?;
+    Ok(raw.into_iter().map(|(k, p)| (k, crate::style::full(&p))).collect())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -480,14 +518,6 @@ pub struct UiTheme {
 pub struct Look<'a> {
     pub style: NodeStyle,
     pub skin: &'a Skin,
-}
-
-#[derive(Clone, Copy, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Palette {
-    pub bg: Rgba,
-    pub line: Rgba,
-    pub mid: Rgba,
 }
 
 /// 一种关系的连线。宽度、箭头、虚线都是屏幕像素。
@@ -673,9 +703,24 @@ impl Theme {
         let tint = layers.clone().filter_map(|l| l.tint.as_deref()).last();
         let cx = Cx { palette: tint.and_then(|t| self.palette.get(t)) };
         let mut style = NodeStyle::default();
-        for layer in layers {
+        for layer in layers.clone() {
+            // 选了一档高度：先整组盖上，这一层自己写的棱、影再盖在它上面。
+            if let Some(e) = layer.elev.as_deref().and_then(|n| self.elev.get(n)) {
+                (style.bevel, style.shadow, style.shadow2, style.well) = (e.bevel, e.shadow, e.shadow2, e.well);
+            }
             style.apply(layer, &cx);
         }
+        // 字距：哪一层都没写的，按最终字号取 [type] 的档。
+        let written = |pick: fn(&NodePatch) -> &Option<TextPatch>| layers.clone().any(|l| pick(l).as_ref().is_some_and(|t| t.tracking.is_some()));
+        let by_rule = |t: &mut TextStyle, written: bool| {
+            if !written {
+                t.tracking = self.type_rule.tracking(t.size);
+            }
+        };
+        by_rule(&mut style.title, written(|l| &l.title));
+        by_rule(&mut style.body, written(|l| &l.body));
+        by_rule(&mut style.tag, written(|l| &l.tag));
+        by_rule(&mut style.minor, written(|l| &l.minor));
         // 画的地方只读 color：淡掉的比例在这里乘进去一次，不用每种皮肤各乘一遍。
         style.stroke.color.0[3] *= 1.0 - style.stroke.fade;
         style

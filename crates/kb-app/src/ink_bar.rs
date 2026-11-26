@@ -46,7 +46,7 @@ fn deco_icon(d: &Deco) -> Vec<Vec<Point>> {
 fn sample(theme: &Theme, brush: &str, color: Option<&str>, r: Rect, d: f32, seed: u64) -> Vec<Prim> {
     let mut out = Vec::new();
     if let Some(b) = theme.brush.get(brush) {
-        let [cr, cg, cb, ca] = color.and_then(|c| theme.palette.get(c)).map_or(b.color, |p| p.line).0;
+        let [cr, cg, cb, ca] = color.and_then(|c| theme.palette.get(c)).and_then(|p| p.get("line")).unwrap_or(b.color).0;
         pencil::sample(&mut out, r, b, [cr, cg, cb, ca * b.alpha], d, seed);
     }
     out
@@ -129,7 +129,7 @@ impl InkBar {
         }
         for (k, name) in st.colors.iter().enumerate() {
             // "ink" 是画笔自己的颜色，色点用当前画笔的颜色画。
-            let c = theme.palette.get(name).map(|p| p.line).or_else(|| theme.brush.get(&sk.brush).map(|b| b.color)).unwrap_or_default();
+            let c = theme.palette.get(name).and_then(|p| p.get("line")).or_else(|| theme.brush.get(&sk.brush).map(|b| b.color)).unwrap_or_default();
             let picked = sk.color.as_deref().unwrap_or("ink") == name;
             ui.swatch(id(&format!("color:{name}")), cell(r[1] + pad * 2.0 + top[1], k, st.colors.len(), btn), c.0, Flags { selected: picked, disabled: false });
         }

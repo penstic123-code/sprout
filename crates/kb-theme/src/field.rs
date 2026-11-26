@@ -2,11 +2,11 @@
 //! - Field::apply：把一层覆盖（每个字段都可以不填）盖到样式上，后者盖前者（plan.md 5.2）。
 //! - Blend::blend：逐个数字字段组合两份样式。kb-motion 用它做插值，插值公式只在 kb-motion 里。
 
-use crate::{ColorRef, Palette, Rgba, Slot};
+use crate::{ColorRef, Family, Rgba, Slot};
 
-/// 盖覆盖层时的上下文：节点最终用哪个色板（"@bg" 之类靠它解析）。
+/// 盖覆盖层时的上下文：节点最终用哪一家区域色（"@soft" 之类靠它解析）。
 pub struct Cx<'a> {
-    pub palette: Option<&'a Palette>,
+    pub palette: Option<&'a Family>,
 }
 
 pub trait Field {
@@ -56,14 +56,13 @@ impl Field for Rgba {
     fn apply(&mut self, p: &ColorRef, cx: &Cx) {
         match (p, cx.palette) {
             (ColorRef::Rgba(c), _) => *self = *c,
-            (ColorRef::Slot(s), Some(pal)) => {
-                *self = match s {
-                    Slot::Bg => pal.bg,
-                    Slot::Line => pal.line,
-                    Slot::Mid => pal.mid,
+            // 配方里没有这个名字（写错）也不生效，保持下层的颜色。
+            (ColorRef::Slot(Slot(name)), Some(family)) => {
+                if let Some(c) = family.get(name) {
+                    *self = c;
                 }
             }
-            // 没有色板时 "@bg" 不生效，保持下层的颜色。
+            // 没有色板时 "@soft" 不生效，保持下层的颜色。
             (ColorRef::Slot(_), None) => {}
         }
     }

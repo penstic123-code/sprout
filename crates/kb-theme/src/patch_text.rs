@@ -1,5 +1,5 @@
 //! 调色盘对样式覆盖文本的改法（区域、实例的 `style`，主题 NodePatch 的 TOML）：只动自己的键，别的键原样留下。
-//! 放在主题这边，因为覆盖的格式和 "@bg" 这类写法归主题管；命令层（style 命令）只存文本、不认识主题。
+//! 放在主题这边，因为覆盖的格式和 "@soft" 这类写法归主题管；命令层（style 命令）只存文本、不认识主题。
 //! 用的是 toml 的表：改过的文本里键按字母排、注释不保留（工作区没有 toml_edit，为这点不加依赖）。
 
 use toml::{Table, Value};
@@ -7,7 +7,7 @@ use toml::{Table, Value};
 use crate::{ColorRef, NodePatch, Slot};
 
 /// 色纸的写法：纸取所在色板的 bg。
-const PAPER: &str = "@bg";
+const PAPER: &str = "@soft";
 /// 透明（无背景、平涂）和纸纹的写法：主题 token，覆盖解析时按当前主题换值。
 const CLEAR: &str = "$clear";
 const GRAIN: &str = "$grain";
@@ -30,7 +30,7 @@ pub enum PatchEdit {
 impl PatchEdit {
     /// 在覆盖文本 text 上做这一下，返回新文本（一个键都不剩是 None = 没有覆盖）。
     /// 原来的文本解析不了就不改（Err）：那是用户手写的，不能被调色盘冲掉。
-    /// 涂色 = 选色板（tint）+ 纸取色纸（fill = "@bg"）；
+    /// 涂色 = 选色板（tint）+ 纸取色纸（fill = "@soft"）；
     /// 手写了别的 fill 就只换 tint、不碰 fill（纸色是用户自己定的）。无背景（fill 透明）是调色盘写的，涂色时换掉。
     pub fn apply(&self, text: Option<&str>) -> Result<Option<String>, String> {
         let mut t: Table = text.map_or(Ok(Table::new()), str::parse).map_err(|e| e.to_string())?;
@@ -62,7 +62,7 @@ fn set(t: &mut Table, key: &str, v: Option<&str>) {
 
 /// 覆盖 p 涂的是哪种纸色：选了色板、且 fill 是色纸才算；否则是纸白（None）。
 pub fn painted(p: &NodePatch) -> Option<&str> {
-    p.tint.as_deref().filter(|_| matches!(p.fill, Some(ColorRef::Slot(Slot::Bg))))
+    p.tint.as_deref().filter(|_| matches!(p.fill, Some(ColorRef::Slot(Slot("soft")))))
 }
 
 /// 覆盖 p 是不是无背景（fill 透明）。
@@ -84,7 +84,7 @@ mod tests {
     fn keeps_other_keys() {
         let skinned = Skin(Some("sticky".into())).apply(None).unwrap();
         let painted = Paper(Some("sage".into())).apply(skinned.as_deref()).unwrap().unwrap();
-        assert!(painted.contains("skin = \"sticky\"") && painted.contains("tint = \"sage\"") && painted.contains("fill = \"@bg\""));
+        assert!(painted.contains("skin = \"sticky\"") && painted.contains("tint = \"sage\"") && painted.contains("fill = \"@soft\""));
         let cleared = Paper(None).apply(Some(&painted)).unwrap();
         assert_eq!(cleared.as_deref().map(str::trim), Some("skin = \"sticky\""));
         assert_eq!(Skin(None).apply(cleared.as_deref()).unwrap(), None);
@@ -97,10 +97,10 @@ mod tests {
     #[test]
     fn frame_keys() {
         let bare = Bare.apply(Some("tint = \"sage\"
-fill = \"@bg\"")).unwrap().unwrap();
+fill = \"@soft\"")).unwrap().unwrap();
         assert!(bare.contains("fill = \"$clear\"") && !bare.contains("tint"));
         let paper = Paper(Some("fog".into())).apply(Some(&bare)).unwrap().unwrap();
-        assert!(paper.contains("fill = \"@bg\"") && paper.contains("tint = \"fog\""));
+        assert!(paper.contains("fill = \"@soft\"") && paper.contains("tint = \"fog\""));
         let styled = Grain(false).apply(Frame(Some("rule".into())).apply(Some(&paper)).unwrap().as_deref()).unwrap().unwrap();
         assert!(styled.contains("frame = \"rule\"") && styled.contains("grain = \"$clear\""));
         assert_eq!(Paper(None).apply(Some(&bare)).unwrap(), None);

@@ -223,7 +223,7 @@ impl PaintBar {
         }
         ui.paper_chip(id("paper:"), cell(0, first), p.blank.0, on(now.paper == Some(None) && now.bare != Some(true)));
         for (k, name) in p.papers.iter().enumerate() {
-            let c = theme.palette[name].bg.0;
+            let c = theme.palette[name].get("soft").unwrap_or_default().0;
             ui.paper_chip(id(&format!("paper:{name}")), cell(0, first + k + 1), c, on(now.paper.as_ref().is_some_and(|t| t.as_ref() == Some(name))));
         }
         match mode {
