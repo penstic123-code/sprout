@@ -96,6 +96,11 @@ if (PJ) {
   $('side').querySelectorAll('.rb')[1]?.addEventListener('click', () => openSheet(true));
   addEventListener('keydown', (e) => e.key === 'Escape' && closeSheet());
 
+  // 对话栏收起 / 展开；记在本地，换屏后照旧
+  document.body.classList.toggle('chat-off', Q.get('chat') === 'off' || localStorage.getItem('pb-chat-off') === '1');   // &chat=off 给截图用
+  $('side').querySelector('.chat-tg')?.addEventListener('click', () => {
+    localStorage.setItem('pb-chat-off', document.body.classList.toggle('chat-off') ? '1' : '0');
+  });
   // 导航换屏；对话栏"待整理"进收集盒
   $('side').querySelectorAll('.tab[data-s]').forEach((t) => t.addEventListener('click', () => (location.search = `?s=${t.dataset.s}&v=j`)));
   $('chat').querySelector('.digest')?.addEventListener('click', () => (location.search = '?s=inbox&v=j'));

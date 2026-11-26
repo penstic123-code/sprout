@@ -26,6 +26,7 @@ states['i-board'] = 's=board&v=i';
 states['i-board-warm'] = 's=board&v=i&page=warm';
 states['j-board'] = 's=board&v=j';
 states['j-page'] = 's=page&v=j';
+states['j-board-chatoff'] = 's=board&v=j&chat=off';
 states['j-plan'] = 's=plan&v=j';
 states['j-cards'] = 's=cards&v=j';
 states['j-cards-study'] = 's=cards&v=j&m=study';
