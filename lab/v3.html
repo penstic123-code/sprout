@@ -565,6 +565,58 @@ body.pe[data-v=d] .tools .b.on{background:#fff;box-shadow:inset 0 0 0 1.5px #EDE
 body.pe[data-v=d] .tools .gl{color:var(--ink-3);display:grid;place-items:center;width:30px}
 body.pe[data-v=d] .tools .gl svg{width:15px;height:15px}
 body.pe[data-v=d] .tools .dv{background:rgba(120,100,70,.14);margin:10px 4px}
+/* ───────── f 卡纸（第四轮）─────────
+   f = e 的全部规则 + 下面这些（body 带 pe + pf）。材质来自 lab/paper.html，主人认可了那张卡纸：
+   - 纸面：--tooth（JS 烘的齿纹 + 纤维平铺图，底色 #F4EEEB）。所有卡、聊天气泡、小方格都用它，换掉 e 的 --paper-bg。
+   - 光从左上（azimuth 225°）。厚度边：一圈 1px 极淡暗线 + 左上亮棱 + 右下暗带；inset 阴影画在背景之上，所以直接写进 box-shadow，不用 ::after。
+   - 投影两层按卡片大小缩：paper.html 的卡 559px 宽、圆角 34、影 1/5/16px；这里的卡 150–300px，约一半：圆角 14、影 1/3/10px。
+     小方格和气泡再缩一档（--pf-sm）：只留接触影和 2px 的软影。
+   - 导航用 .tilebar：纯白浮条 + 一圈极淡描边 + 宽淡环境影；里面的格子是小纸片，选中的抬高并带一圈白框 + 发丝框。 */
+body.pf{
+  --stock:#F4EEEB;
+  --pf-bg:var(--tooth),var(--stock);
+  --pf-edge:inset 0 0 0 1px rgba(52,40,32,.07),inset 1px 1.5px .5px -.5px rgba(255,255,255,.9),inset -1.5px -2px 2px -1px rgba(52,40,32,.08);
+  --pf-md:var(--pf-edge),0 1px 1.5px rgba(52,40,32,.24),0 3px 5px -1px rgba(52,40,32,.15),0 10px 18px -7px rgba(52,40,32,.22);
+  --pf-sm:inset 0 0 0 .5px rgba(52,40,32,.07),inset .5px 1px .5px -.5px rgba(255,255,255,.9),0 .5px 1px rgba(52,40,32,.22),0 2px 4px -1px rgba(52,40,32,.12);
+  /* 抬起的格子：自身接触影 → 4px 白框 → 1px 发丝框 → 落在框外的软影（box-shadow 越靠前画得越上层） */
+  --pf-raised:inset 0 0 0 .5px rgba(52,40,32,.07),0 1px 2px rgba(52,40,32,.22),0 0 0 4px #fff,0 0 0 5px rgba(0,0,0,.05),0 8px 14px -4px rgba(52,40,32,.20);
+  --pf-bar:0 0 0 1px rgba(0,0,0,.035),0 1px 2px rgba(0,0,0,.04),0 8px 24px -6px rgba(0,0,0,.10);
+  --pf-pill:inset 0 1px 0 rgba(255,255,255,.08),0 4px 10px -2px rgba(0,0,0,.22);
+}
+/* 卡：外卡、后面叠的那张都是同一张卡纸；e 里面那层"卡中纸"去掉，一张卡就是一块纸 */
+body.pf[data-v=d] .dk .cd,body.pf[data-v=d] .dk .stk{background:var(--pf-bg);box-shadow:var(--pf-md);border-radius:14px}
+body.pf[data-v=d] .dk .stk{filter:brightness(.975)}
+body.pf[data-v=d] .dk .sh{background:none;border:none;box-shadow:none}
+body.pf[data-v=d] .dk .ph2{border-radius:8px}
+/* 聊天：摘要卡用卡纸（不再歪），气泡和引用条用小一档的纸 */
+body.pf[data-v=d] #chat .digest{background:var(--pf-bg);box-shadow:var(--pf-md);transform:none}
+body.pf[data-v=d] .me-msg,body.pf[data-v=d] .ref{background:var(--pf-bg);box-shadow:var(--pf-sm);border:none}
+body.pf[data-v=d] .compose{background:var(--pf-bg);box-shadow:var(--pf-md);border-radius:16px}
+/* 外壳：圆按钮变小纸片；发送键是黑药丸 */
+body.pf[data-v=d] .rb{background:var(--pf-bg);box-shadow:var(--pf-sm);border:none;border-radius:9px}
+body.pf[data-v=d] .rb.dark{background:var(--ink);box-shadow:var(--pf-pill);border-radius:999px}
+body.pf[data-v=d] #side .tabs{background:#fff;border:none;box-shadow:var(--pf-bar);border-radius:16px;padding:6px 10px;gap:8px}
+body.pf[data-v=d] #side .tab,body.pf[data-v=d] #side .tab.on{background:none;padding:4px 12px 4px 4px;color:var(--ink-3)}
+body.pf[data-v=d] #side .tab.on{color:var(--ink);font-weight:500}
+body.pf[data-v=d] #side .tab .tile{background:var(--pf-bg);box-shadow:var(--pf-sm);border-radius:6px}
+body.pf[data-v=d] #side .tab.on .tile{background:var(--pf-bg);box-shadow:var(--pf-raised)}
+body.pf[data-v=d] #side .tab svg.pico{width:23px;height:23px}
+/* 面包屑、缩放读数：同一套浮条 / 小纸片，不另起样式 */
+body.pf[data-v=d] .crumbs{background:#fff;box-shadow:var(--pf-bar);border-radius:12px;padding:6px 12px;align-self:flex-start}
+body.pf[data-v=d] .zoom{background:var(--pf-bg);box-shadow:var(--pf-sm);border-radius:9px;padding:6px 10px}
+/* 底部工具条 = paper.html 的 .tilebar */
+body.pf[data-v=d] .tools{background:#fff;border:none;box-shadow:var(--pf-bar);border-radius:18px;padding:8px 14px;gap:12px;align-items:center}
+body.pf[data-v=d] .tools .b{width:38px;height:44px;border-radius:5px;background:var(--pf-bg);box-shadow:var(--pf-sm)}
+/* 贴纸占格子六七成，和参考图的水果格一样满 */
+body.pf[data-v=d] .tools .b svg.pico{width:28px;height:28px}
+body.pf[data-v=d] .tools .b.on svg.pico{width:32px;height:32px}
+body.pf[data-v=d] .tools .b.on{width:44px;height:50px;margin:0 4px;background:var(--pf-bg);box-shadow:var(--pf-raised);transform:translateY(-2px)}
+body.pf[data-v=d] .tools .dv{height:30px;margin:0 2px;align-self:center}
+/* 手写字只用在参考图用它的地方：工具条上方的小提示行和药丸标签（中文落回 Noto SC） */
+/* f 的工具条比 e 高一截（抬起的格子 50px），提示行和药丸跟着上移；白板缩放也多让出 22px（见 board()） */
+body.pf .tlabel{bottom:88px}
+body.pf .tlabel small{font-family:'Gochi','Noto SC',sans-serif;font-size:13px;letter-spacing:.06em}
+body.pf .tlabel b{font-family:'Gochi','Noto SC',sans-serif;font-size:13px;padding:6px 16px;box-shadow:var(--pf-pill)}
 .tlabel{position:absolute;left:50%;transform:translateX(-50%);bottom:76px;display:flex;flex-direction:column;align-items:center;gap:6px;z-index:5}
 .tlabel small{font-size:11.5px;color:var(--ink-3);letter-spacing:.14em}
 .tlabel b{font-weight:400;font-size:12px;letter-spacing:.12em;color:#fff;background:var(--ink);padding:5px 14px;border-radius:999px;box-shadow:0 4px 10px -4px rgba(0,0,0,.45)}
@@ -578,10 +630,13 @@ body.pe[data-v=d] .tools .dv{background:rgba(120,100,70,.14);margin:10px 4px}
 <script>
 const Q = new URLSearchParams(location.search);
 // e 是 d 的加法：内部按 d 走（V='d'），E 打开第三轮的纸片和剪纸图标
-const E = Q.get('v') === 'e';
+// f 又是 e 的加法：body 同时带 pe + pf，pf 的规则排在最后覆盖 e 的纸感（卡纸来自 paper.html）
+const PF = Q.get('v') === 'f';
+const E = Q.get('v') === 'e' || PF;
 const S = Q.get('s') || 'board', V = E ? 'd' : Q.get('v') || 'a', CURVE = Q.get('l') === 'curve';
 document.body.dataset.v = V; document.body.dataset.s = S;
 if (E) document.body.classList.add('pe');
+if (PF) document.body.classList.add('pf');
 const $ = (id) => document.getElementById(id);
 
 /* ───── 图标：24 格，圆头描边 ───── */
@@ -893,7 +948,7 @@ function landD() {
 function board(far) {
   const m = $('main');
   const bw = m.clientWidth, bh = m.clientHeight;
-  const z = far ? Math.min(.62, bw / 1720, (bh - 90) / 1120) : V === 'd' ? Math.min(1.1, bw / 1200, (bh - (E ? 200 : 150)) / 745) : Math.min(1.2, bw / 1200, (bh - 80) / 770);
+  const z = far ? Math.min(.62, bw / 1720, (bh - 90) / 1120) : V === 'd' ? Math.min(1.1, bw / 1200, (bh - (PF ? 222 : E ? 200 : 150)) / 745) : Math.min(1.2, bw / 1200, (bh - 80) / 770);
   const ox = far ? (bw - 1660 * z) / 2 : 14 * z, oy = far ? 64 + (bh - 90 - 1100 * z) / 2 : V === 'd' ? 70 : 54;
   const frames = F.filter((f) => far || f.y < 780).map((f) => `<div class="fr" style="left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px;--fc:var(${f.c})"><div class="nm ${V === 'd' ? '' : 'hand'}">${V === 'd' ? '<i></i>' : ''}${f.name}<small>${f.n}<em> 张</em></small></div></div>`).join('');
   const lines = L.filter((p, i) => far ? i !== 3 : p[p.length - 1][1] < 790).map((p, i) => {
@@ -1012,7 +1067,26 @@ function plan() {
   </div>`;
 }
 
-if (E) document.body.insertAdjacentHTML('beforeend', '<svg width="0" height="0" style="position:absolute"><filter id="pc" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy=".9" stdDeviation=".55" flood-color="#46321a" flood-opacity=".38"/></filter></svg>');
+if (E && !PF) document.body.insertAdjacentHTML('beforeend', '<svg width="0" height="0" style="position:absolute"><filter id="pc" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy=".9" stdDeviation=".55" flood-color="#46321a" flood-opacity=".38"/></filter></svg>');
+// f：图标做成贴纸 —— 外扩 1.3 格（24 格图标里）一圈白边当模切边，白边下面再落一层浅影，像参考图里的水果贴纸
+if (PF) document.body.insertAdjacentHTML('beforeend', '<svg width="0" height="0" style="position:absolute"><filter id="pc" x="-30%" y="-30%" width="160%" height="170%"><feMorphology in="SourceAlpha" operator="dilate" radius="1.3" result="d"/><feFlood flood-color="#fff"/><feComposite in2="d" operator="in" result="rim"/><feGaussianBlur in="d" stdDeviation=".7"/><feOffset dy=".8" result="ds"/><feFlood flood-color="#46321a" flood-opacity=".30"/><feComposite in2="ds" operator="in" result="sh"/><feMerge><feMergeNode in="sh"/><feMergeNode in="rim"/><feMergeNode in="SourceGraphic"/></feMerge></filter></svg>');
+// f：卡纸齿纹烘成一块 320px 可平铺的图，当 CSS 背景用。参数和 paper.html 的 #paper-tooth 一致（含义见那里的注释）；
+// 噪声都加 stitchTiles 才能无缝平铺；斑驳频率取 1/160，让它在 320 里正好两个周期；
+// 斑驳振幅比 paper.html 减半 —— 这里的卡和气泡比贺卡小得多，原振幅在小气泡上成了一块块灰斑。
+if (PF) {
+  const cm = "values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1 0 0 0 0'";
+  const tile = "<svg xmlns='http://www.w3.org/2000/svg' width='320' height='320'><filter id='t' x='0' y='0' width='100%' height='100%' color-interpolation-filters='sRGB'>"
+    + "<feTurbulence type='fractalNoise' baseFrequency='0.07 0.14' numOctaves='3' seed='7' stitchTiles='stitch'/><feColorMatrix " + cm + " result='a'/>"
+    + "<feTurbulence type='fractalNoise' baseFrequency='0.05 0.22' numOctaves='2' seed='3' stitchTiles='stitch'/><feColorMatrix " + cm + " result='b'/>"
+    + "<feComposite in='a' in2='b' operator='arithmetic' k2='0.6' k3='0.45' k4='-0.05' result='h'/>"
+    + "<feDiffuseLighting in='h' surfaceScale='1.6' lighting-color='#fff' result='l'><feDistantLight azimuth='225' elevation='58'/></feDiffuseLighting>"
+    + "<feComposite in='l' in2='SourceGraphic' operator='arithmetic' k2='0.10' k3='1' k4='-0.072' result='lit'/>"
+    + "<feTurbulence type='fractalNoise' baseFrequency='0.00625' numOctaves='2' seed='21' stitchTiles='stitch'/>"
+    + "<feColorMatrix values='1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 1' result='m'/>"
+    + "<feComposite in='lit' in2='m' operator='arithmetic' k2='1' k3='0.018' k4='-0.009'/></filter>"
+    + "<rect width='320' height='320' fill='#F4EEEB' filter='url(#t)'/></svg>";
+  document.body.style.setProperty('--tooth', 'url("data:image/svg+xml,' + encodeURIComponent(tile) + '")');
+}
 side(); chat();
 document.fonts.ready.then(() => {
   ({ board: () => board(false), far: () => board(true), page, search, settings, plan })[S]?.();
