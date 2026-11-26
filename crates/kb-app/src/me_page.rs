@@ -3,7 +3,7 @@
 //! 备份与同步主人先不做，不摆这张卡。唯一的按钮是顶行的"设置"。
 //! 数据只走命令：快照一变就向命令线程要 `note_stats`、`usage_days`（ops.rs `Request::Stats`），回来读成 `MeData`（me_data.rs）。
 //! 摆放在 me_layout.rs 一个函数；颜色、尺寸都取主题（[ui.me] 和 me_* 部件，区域色取各区域色板的 solid）。
-//! 和样张不同：聊天面板住在白板页面里，这一页不画它，版面在整个窗口里居中。
+//! 聊天面板和样张一样画在左边（状态归外壳，`Cx::chat`，画它用 layers.rs `chat`）；版面在它右边那块里居中，面板收起时在整个窗口里居中。
 
 use kb_domain::{Id, Snapshot};
 use kb_scene::draw::Rect;
@@ -12,6 +12,7 @@ use kb_ui::{Flags, Icon, Measure as _, Ui, UiState};
 use winit::event::WindowEvent;
 
 use crate::{
+    chat::Intent,
     layers::{self, Pass},
     me_data::{self, MeData},
     me_layout::{self, Card, rec, side},
@@ -63,14 +64,25 @@ impl Page for MePage {
         let dpr = l.stage.view.dpr as f32;
         let win = [l.stage.view.size[0] as f32, l.stage.view.size[1] as f32];
         let pass = Pass { theme, input: &input, dpr, now, reduced: crate::os_motion::reduced(), win, search: None, zen: false };
-        let (data, measure) = (&self.data, &mut self.measure);
-        let ((), out) = layers::run(&pass, &mut self.ui, cx.nav, |ui| draw(ui, theme, snap, data, win, dpr, measure));
+        let (data, measure, pane) = (&self.data, &mut self.measure, &mut *cx.chat);
+        let area = layers::board_area(theme, pane.folded, win, dpr);
+        let (fields, out) = layers::run(&pass, &mut self.ui, cx.nav, |ui| {
+            draw(ui, theme, snap, data, area, win, dpr, measure);
+            layers::chat(ui, pane, snap, theme, win, dpr)
+        });
         let settings = out.events.iter().any(|e| matches!(e, kb_ui::Event::Clicked(i) if *i == id("settings")));
-        cx.open = cx.nav.clicked(&out.events).or(settings.then_some(Opens::Settings));
-        let (egui, again) = l.egui.run(&l.window, |_| {});
+        let mut send_key = false;
+        let (egui, again) = l.egui.run(&l.window, |ctx| send_key = cx.chat.fields(ctx, &fields, theme, dpr));
+        // 聊天里点了白板上的东西：回白板去（外壳切页面）。
+        let goto = cx.chat.finish(cx.out, &out, send_key, self.ui.link_at(), || None).into_iter().find_map(|it| match it {
+            Intent::Jump(n) => Some(Opens::Jump(n)),
+            Intent::Focus(r) => Some(Opens::Focus(r)),
+            _ => None,
+        });
+        cx.open = cx.nav.clicked(&out.events).or(settings.then_some(Opens::Settings)).or(goto);
         l.surface.present(&out.list, egui);
         l.next_repaint = again.map(|d| std::time::Instant::now() + d);
-        if out.animating {
+        if out.animating || cx.chat.busy() {
             l.window.request_redraw();
         }
     }
@@ -90,10 +102,10 @@ impl Page for MePage {
 }
 
 /// 画整页（窗口和截图共用）；"设置"点了发 Clicked(id("settings"))。
-pub fn draw(ui: &mut Ui, theme: &Theme, snap: &Snapshot, data: &MeData, win: [f32; 2], d: f32, m: &mut Measure) {
+pub fn draw(ui: &mut Ui, theme: &Theme, snap: &Snapshot, data: &MeData, area: Rect, win: [f32; 2], d: f32, m: &mut Measure) {
     let top = layers::nav_strip(theme, win, d)[3];
     ui.surface(id("bg"), [0.0, 0.0, win[0], win[1]], "me_page");
-    let view = [0.0, top, win[0], win[1]];
+    let view = [area[0], top, area[2], area[3]];
     let height = me_layout::place(theme, view, data.regions.len(), d).height;
     ui.layer(layers::PAGE, |ui| {
         ui.scroll(id("scroll"), view, height, |ui, dy| {

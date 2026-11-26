@@ -79,8 +79,8 @@ impl BoardPage {
             self.search.close();
         }
         if let Some(session) = self.search.picked_chat.take() {
-            self.pane.unfold();
-            cx.out.send(self.pane.open_session(session));
+            cx.chat.unfold();
+            cx.out.send(cx.chat.open_session(session));
             self.search.close();
         }
         for it in self.bar.handle(&out.events) {
@@ -105,23 +105,16 @@ impl BoardPage {
         if let Some(q) = self.search.due() {
             cx.out.send(Request::Search(q));
         }
-        for (region, rev) in self.pane.previews.take_wanted() {
-            cx.out.send(Request::Canvas { region, rev });
-        }
-        for (id, rev) in self.pane.previews.take_wanted_cards() {
-            cx.out.send(Request::Component { id, rev });
-        }
         // 新对话的活跃区域只在真发消息时算（扫全部根实例）；聊天栏宽度按点之前的算。
         let (side, snap) = (self.side_width(cx), cx.snap);
         let stage = cx.live.as_deref().map(|l| &l.stage);
-        let intents = self.pane.handle(out, send_key, self.ui.link_at(), || stage.and_then(|s| region_here(snap, s, side)));
+        let intents = cx.chat.finish(cx.out, out, send_key, self.ui.link_at(), || stage.and_then(|s| region_here(snap, s, side)));
         let any = !intents.is_empty() || !out.events.is_empty();
         for it in intents {
             match it {
-                Intent::Send(req) => _ = cx.out.send(req),
                 Intent::Focus(region) => self.focus_region(cx, region),
                 Intent::Jump(node) => self.jump(cx, node),
-                Intent::Keep(to, starts) => _ = cx.out.send(Request::Keep(self.pane.keep_args(to, &starts))),
+                Intent::Send(_) | Intent::Keep(..) => unreachable!("finish 已经发走"),
             }
         }
         if let (true, Some(l)) = (any, cx.live.as_deref()) {

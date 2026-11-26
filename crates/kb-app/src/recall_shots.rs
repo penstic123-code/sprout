@@ -82,7 +82,7 @@ impl<'a> Shot<'a> {
         let snap = std::sync::Arc::new(kb_domain::Snapshot::default());
         let (_, out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| {
             if !zen {
-                ui.layer(layers::CHAT, |ui| pane.frame(ui, &snap, theme, win, d, &[]));
+                ui.layer(layers::CHAT, |ui| pane.frame(ui, &snap, theme, win, d));
             }
             busy = ui.layer(layers::RECALL, |ui| recall.frame(ui, &f));
         });

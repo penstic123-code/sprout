@@ -53,7 +53,7 @@ fn shoot(s: &mut Shooter, theme: &Theme, style: &str, size: (u32, u32, f64), scr
     let mut list = None;
     for _ in 0..2 {
         let (_, out) = layers::run(&pass, &mut ui, &mut nav, |ui| {
-            ui.layer(layers::CHAT, |ui| pane.frame(ui, &snap, theme, win, d, &[]));
+            ui.layer(layers::CHAT, |ui| pane.frame(ui, &snap, theme, win, d));
             ui.layer(layers::SETTINGS, |ui| page.frame(ui, &f));
         });
         list = Some(out.list);

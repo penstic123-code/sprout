@@ -21,7 +21,6 @@ use winit::{
 use crate::{
     board_bar::{Bar, Tools},
     board_menu::BoardMenu,
-    chat::ChatPane,
     crumbs::Crumbs,
     edge_bar::EdgeBar,
     edit::{self, Editing},
@@ -51,8 +50,6 @@ use crate::{
 };
 
 pub struct BoardPage {
-    /// 左边的聊天栏（chat/）。AI 每来一个事件就叫醒一次，重画时取走。
-    pub pane: ChatPane,
     /// 右上角的工具条：只画搜索框、聚焦、树状图的按钮，状态在下面三项。
     pub bar: Bar,
     /// 搜索框里的字和结果。
@@ -76,8 +73,6 @@ pub struct BoardPage {
     pub todo: Vec<(crate::board_act::Act, Vec<Id>, Option<Id>)>,
     /// 白板上各层 kb-ui 共用的一份状态（一帧一个 Ui，含命中表）。
     pub ui: UiState,
-    /// 整理会话里还没点的提议：命令线程每次改完从库里读回来，白板的虚线框和聊天栏的按钮都读这一份。
-    pub proposals: Vec<kb_scene::ui::Proposed>,
     /// 左下角的手绘工具和正在画的一笔。
     pub ink: InkBar,
     pub sketch: Sketcher,
@@ -94,6 +89,8 @@ pub struct BoardPage {
     pub dropped: Vec<PathBuf>,
     /// 导航的＋点了（或 Ctrl+Alt+N）：这一帧末尾发"建一张收集盒草稿"，回来时沉浸打开它。
     pub new_paper: bool,
+    /// 别的页面（个人页的聊天）点了白板上的卡 / 区域：外壳切回白板之后，下一帧（有 `Cx`）再去。
+    goto: Option<Opens>,
     /// 沉浸编辑页开着时：打开前聊天面板收没收起（打开时收起、关上时还原；中途左下圆钮叫出来的照常用面板自己的开关）。
     zen_fold: Option<bool>,
     /// 录音的波形和时长（后台探测）、放声音的线程。
@@ -120,7 +117,6 @@ impl BoardPage {
         let mut bar = Bar::default();
         bar.notice = notice.map(|n| (n, Instant::now()));
         BoardPage {
-            pane: ChatPane { ..ChatPane::default() },
             bar,
             search: Search::default(),
             spot: Spotlight::default(),
@@ -133,7 +129,7 @@ impl BoardPage {
             linking: None,
             todo: Vec::new(),
             ui: UiState::default(),
-            proposals: Vec::new(),
+            goto: None,
             ink: InkBar::default(),
             sketch: Sketcher::default(),
             pan: None,
@@ -178,7 +174,7 @@ impl BoardPage {
     fn open_area(&self, cx: &Cx) -> kb_scene::draw::Rect {
         let Some(l) = cx.live.as_ref() else { return [0.0; 4] };
         let v = &l.stage.view;
-        layers::board_area(cx.theme, self.pane.folded, [v.size[0] as f32, v.size[1] as f32], v.dpr as f32)
+        layers::board_area(cx.theme, cx.chat.folded, [v.size[0] as f32, v.size[1] as f32], v.dpr as f32)
     }
 
     /// 白板左边此刻被盖住的宽度（物理像素）：聊天面板展开时到它的右边，收起时为 0。
@@ -355,33 +351,21 @@ impl BoardPage {
                 }
             }
             Reply::Pasted(files) => self.drop_files(cx, files, false),
-            Reply::Opened { session, messages, sessions, ai, proposals, settings } => {
-                self.pane.links.set(&settings.link);
+            Reply::Opened { settings, .. } => {
                 self.sketch.pen = settings.pen.clone();
                 self.look(&settings);
-                self.pane.opened(session, &messages, sessions, ai);
-                self.proposals = proposals;
             }
-            // 后台整理主动推来的会话列表：不是哪个请求的回复。
-            Reply::Sessions(list, proposals) => {
-                self.pane.sessions = list;
-                self.proposals = proposals;
-            }
-            Reply::Proposals(list) => self.proposals = list,
-            Reply::Turn { session, turn, canvas } => self.pane.started(session, turn, canvas),
-            Reply::Ai(info) => self.pane.ai = info,
             Reply::Look(settings) => self.look(&settings),
             Reply::Found(q, hits, chats) => self.search.found(q, hits, chats),
             Reply::Read(name, v) => {
                 self.recall.reply(name, &v);
                 self.inbox.reply(name, &v);
             }
-            Reply::Canvas { region, rev, snap } => self.pane.previews.loaded(region, rev, snap),
-            Reply::Component { id, rev, comp } => self.pane.previews.loaded_card(id, rev, comp),
             // 调色盘跳过了手写的、解析不了的覆盖：一句安静的状态告诉用户这几张没改。
             Reply::Restyled { skipped } if skipped > 0 => self.bar.notice = Some((format!("{skipped} 张卡的样式是手写的，没有改"), Instant::now())),
             Reply::Rewrote { node, ok } => self.page.rewrote(node, ok),
             Reply::Drafted(Some(node)) => self.page.open(node, Origin::Inbox),
+            Reply::Sessions(..) | Reply::Proposals(_) | Reply::Turn { .. } | Reply::Ai(_) | Reply::Canvas { .. } | Reply::Component { .. } => unreachable!("聊天的回复外壳已经收进聊天面板（window.rs）"),
             Reply::Restyled { .. } | Reply::Created(None) | Reply::Drafted(None) | Reply::Done | Reply::Stats { .. } => {}
         }
     }
@@ -429,14 +413,18 @@ impl Page for BoardPage {
             Opens::Inbox => self.inbox.show(),
             Opens::Search => self.search.show(),
             Opens::New => self.new_paper = true,
+            Opens::Jump(_) | Opens::Focus(_) => self.goto = Some(what),
         }
         true
     }
 
     fn frame(&mut self, cx: &mut Cx) {
-        // AI 一轮进行中：取走已经到的事件；这一轮改白板的操作记成一次动作，排队的话随后发出。
-        for r in self.pane.poll() {
-            cx.out.send(r);
+        if let Some(goto) = self.goto.take() {
+            match goto {
+                Opens::Jump(node) => self.jump(cx, node),
+                Opens::Focus(region) => self.focus_region(cx, region),
+                _ => {}
+            }
         }
         if !self.dropped.is_empty() {
             let files = std::mem::take(&mut self.dropped);
@@ -446,9 +434,9 @@ impl Page for BoardPage {
         // 闪卡复习页同样沉浸（restyle-v3.md P12c）：导航退下、聊天收起。
         let zen = self.page.zen() || self.recall.studying();
         match (zen, self.zen_fold) {
-            (true, None) => self.zen_fold = Some(std::mem::replace(&mut self.pane.folded, true)),
+            (true, None) => self.zen_fold = Some(std::mem::replace(&mut cx.chat.folded, true)),
             (false, Some(folded)) => {
-                self.pane.folded = folded;
+                cx.chat.folded = folded;
                 self.zen_fold = None;
             }
             _ => {}
@@ -459,9 +447,7 @@ impl Page for BoardPage {
         let Some(l) = cx.live.as_deref_mut() else { return };
         let now = l.start.elapsed().as_secs_f64();
         let reduced = crate::os_motion::reduced();
-        // 收预览；相机飞一步（到了就进框）；工具条按飞完的当前空间取后台结果。
-        self.pane.previews.poll();
-        self.pane.previews.set_space(cx.space);
+        // 相机飞一步（到了就进框）；工具条按飞完的当前空间取后台结果。
         l.stage.begin(self.shown(l.stage.camera.here()), now, reduced, theme);
         let here = l.stage.camera.here();
         self.spot.poll(here);
@@ -476,7 +462,7 @@ impl Page for BoardPage {
             self.probe.tick(snap, root, theme.wave.points as usize, &l.window);
         }
         let w = l.window.clone();
-        let waiting: Vec<_> = self.proposals.iter().map(|p| kb_domain::view::Pending { message: p.key.0, index: p.key.1, label: p.label.clone() }).collect();
+        let waiting: Vec<_> = cx.chat.proposals.iter().map(|p| kb_domain::view::Pending { message: p.key.0, index: p.key.1, label: p.label.clone() }).collect();
         self.views.tick(snap, cx.cmd, &waiting, move || w.request_redraw());
         let today = self.views.today();
         // 正在放的录音放到哪：按探测到的时长折成 0–1（还没探测好就不画小点）。
@@ -516,7 +502,7 @@ impl Page for BoardPage {
             ink: self.sketch.active(),
             focus: spotlight::arranged(&self.spot, &self.tree, here),
             sketch: self.sketch.live.as_ref(),
-            proposals: &self.proposals,
+            proposals: &cx.chat.proposals,
             sound: Sounds { shapes: Some(self.probe.shapes()), playing },
             views: Some(self.views.feeds()),
             lift: self.gesture.row_lift(),
@@ -535,8 +521,9 @@ impl Page for BoardPage {
         // kb-ui 这一帧：从下往上摆。线上的按钮（按这一帧画出来的线放）、提议框的按钮、浮条 → 手绘工具 → 面包屑、工具条、聊天栏；右键菜单盖在它们上面。
         let (board, view, path) = (&l.stage.board, &l.stage.view, l.stage.camera.path());
         let tools = Tools { spot: &self.spot };
-        let ai_info = self.pane.ai.clone();
-        let Self { edges, props, float, menu, ink, sketch, pane, bar, crumbs, proposals, ui: st, page, .. } = self;
+        let ai_info = cx.chat.ai.clone();
+        let pane = &mut *cx.chat;
+        let Self { edges, props, float, menu, ink, sketch, bar, crumbs, ui: st, page, .. } = self;
         let mut page_busy = false;
         let mut recall_busy = false;
         let mut home_busy = false;
@@ -579,7 +566,7 @@ impl Page for BoardPage {
             if inbox.open {
                 inbox_busy = ui.layer(layers::INBOX, |ui| inbox.frame(ui, &inbox_in));
             }
-            layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, path, proposals, zen, |ui| {
+            layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, path, zen, |ui| {
                 page_busy = page.frame(ui, &page_view::In { theme, snap, win, input: &input, root, now, reduced, dpr });
             })
         });
@@ -590,7 +577,7 @@ impl Page for BoardPage {
         for r in self.recall.take_requests() {
             cx.out.send(r);
         }
-        self.settings.handle(&out.events, theme, &self.pane.ai);
+        self.settings.handle(&out.events, theme, &cx.chat.ai);
         if self.home.open {
             self.home.handle(&out.events, snap);
         }
@@ -618,14 +605,14 @@ impl Page for BoardPage {
         for r in self.inbox.take_requests() {
             cx.out.send(r);
         }
-        self.pane.inbox_waiting = self.inbox.waiting > 0;
-        self.pane.inbox_count = (self.inbox.waiting > 0).then_some(self.inbox.waiting as u32);
+        cx.chat.inbox_waiting = self.inbox.waiting > 0;
+        cx.chat.inbox_count = (self.inbox.waiting > 0).then_some(self.inbox.waiting as u32);
         cx.open = cx.nav.clicked(&out.events);
         let new_card = self.tool_intents(cx.out, &out.events, side, &l.stage.view, theme, snap.rev);
 
         let mut done = false;
         let mut send_key = false;
-        let (pane, search, editing, page, recall, settings) = (&mut self.pane, &mut self.search, &mut self.editing, &mut self.page, &mut self.recall, &mut self.settings);
+        let (pane, search, editing, page, recall, settings) = (&mut *cx.chat, &mut self.search, &mut self.editing, &mut self.page, &mut self.recall, &mut self.settings);
         let mut typed = (false, None);
         let (egui, again) = l.egui.run(&l.window, |ctx| {
             typed = page.keys(ctx, dpr);
@@ -673,7 +660,7 @@ impl Page for BoardPage {
             self.page.open(node, Origin::Inbox);
         }
         let Some(l) = cx.live.as_deref_mut() else { return };
-        if frame.animating || page_busy || recall_busy || home_busy || inbox_busy || typed.0 || l.stage.camera.flying() || out.animating || self.pane.previews.busy() || self.pane.links.busy() || self.spot.busy() || self.tree.busy() || again.is_some_and(|d| d.is_zero()) {
+        if frame.animating || page_busy || recall_busy || home_busy || inbox_busy || typed.0 || l.stage.camera.flying() || out.animating || self.spot.busy() || self.tree.busy() || again.is_some_and(|d| d.is_zero()) {
             l.window.request_redraw();
         }
         // 换了空间（进出框）：输入框的位置属于旧空间，保存并结束。

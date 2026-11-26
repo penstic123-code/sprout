@@ -124,7 +124,7 @@ impl<'a> Shot<'a> {
         let f = In { theme, snap: self.snap, area: layers::board_area(theme, false, win, d), input: &input, dpr: d, feeds: self.feeds, cfg: self.cfg, today: self.day };
         let (pane, pages, snap) = (&mut self.pane, &mut self.pages, self.snap);
         let (_, out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| {
-            ui.layer(layers::CHAT, |ui| pane.frame(ui, snap, theme, win, d, &[]));
+            ui.layer(layers::CHAT, |ui| pane.frame(ui, snap, theme, win, d));
             ui.layer(layers::USER_PAGE, |ui| pages.frame(ui, &f));
         });
         self.pages.handle(&out.events, self.snap);

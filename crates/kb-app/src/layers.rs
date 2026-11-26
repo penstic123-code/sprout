@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use kb_domain::Snapshot;
-use kb_scene::{Viewport, draw::Rect, ui::Proposed};
+use kb_scene::{Viewport, draw::Rect};
 use kb_theme::Theme;
 use kb_ui::{Icon, Input, Layer, NavItem, Output, Ui, UiState};
 
@@ -95,6 +95,11 @@ pub fn chat_panel(theme: &Theme, win: [f32; 2], dpr: f32) -> Rect {
     [m, nav_strip(theme, win, dpr)[3], m + s.size[0] * dpr, win[1] - m]
 }
 
+/// 画聊天面板（CHAT 层）：每个显示它的页面都调这一个，面板的状态是外壳那一份（`Cx::chat`）。返回 egui 输入框的位置。
+pub fn chat(ui: &mut Ui, pane: &mut ChatPane, snap: &Arc<Snapshot>, theme: &Theme, win: [f32; 2], dpr: f32) -> Fields {
+    ui.layer(CHAT, |ui| pane.frame(ui, snap, theme, win, dpr))
+}
+
 /// 聊天收起后左下角叫回它的圆钮（物理像素）。
 pub fn chat_fab(theme: &Theme, win: [f32; 2], dpr: f32) -> Rect {
     let s = theme.ui_style("chat_fab", &[]);
@@ -122,7 +127,7 @@ pub struct Panels {
 /// 面包屑、右上角工具条、（page）沉浸编辑页、聊天栏，按 z 序从下往上摆进同一个 Ui（导航在 `run` 里压最上）。path：进了哪些框。
 /// zen：编辑页开着，面包屑和工具条退下（搜索框没有矩形，egui 那边也就不摆）；聊天照样画在编辑页上面（收起时是左下角叫出它的圆钮）。
 #[allow(clippy::too_many_arguments)]
-pub fn panels(ui: &mut Ui, theme: &Theme, pane: &mut ChatPane, bar: &mut Bar, tools: &Tools, crumbs_bar: &mut Crumbs, snap: &Arc<Snapshot>, view: &Viewport, path: &[kb_domain::Id], proposals: &[Proposed], zen: bool, page: impl FnOnce(&mut Ui)) -> Panels {
+pub fn panels(ui: &mut Ui, theme: &Theme, pane: &mut ChatPane, bar: &mut Bar, tools: &Tools, crumbs_bar: &mut Crumbs, snap: &Arc<Snapshot>, view: &Viewport, path: &[kb_domain::Id], zen: bool, page: impl FnOnce(&mut Ui)) -> Panels {
     let dpr = view.dpr as f32;
     let win = [view.size[0] as f32, view.size[1] as f32];
     let area = board_area(theme, pane.folded, win, dpr);
@@ -135,6 +140,6 @@ pub fn panels(ui: &mut Ui, theme: &Theme, pane: &mut ChatPane, bar: &mut Bar, to
         ui.layer(CRUMBS, |ui| bar.status.frame(ui, theme, view.zoom, board_status::count(snap, path), area, left, dpr));
     }
     page(ui);
-    let fields = ui.layer(CHAT, |ui| pane.frame(ui, snap, theme, win, dpr, proposals));
+    let fields = chat(ui, pane, snap, theme, win, dpr);
     Panels { fields, crumb_names }
 }
