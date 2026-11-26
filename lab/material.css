@@ -125,7 +125,7 @@ body.vj[data-v=d] {
   --s-press: var(--edge), 0 1px 1px rgba(40, 33, 26, .14);   /* 按下：贴回桌面，只剩接触影 */
   --s-ink: var(--edge-ink), var(--e1-lite); /* 墨色实心钮（开始、发送） */
   /* 浅槽（区域、四象限）：比桌面暗一点、压进去；区域在这个明度上带一丝自己的色相 */
-  --sink: color-mix(in oklab, var(--page) 88%, #8A7F72);
+  --sink: oklch(.958 .009 85);   /* 比桌面亮一点的米白，凹进去靠内侧软影（主人：比桌面暗的槽发灰） */
   --sink-sh: inset 0 2px 5px rgba(40, 33, 26, .07), inset 0 1px 1px rgba(40, 33, 26, .05), 0 1px 0 rgba(255, 255, 255, .75);
   --well: inset 0 1px 2px rgba(40, 33, 26, .10), inset 0 -1px 0 rgba(255, 255, 255, .6);   /* 凹槽 */
   /* 线：一种冷细线；条底再淡一点 */
