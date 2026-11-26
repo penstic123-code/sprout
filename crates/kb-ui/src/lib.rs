@@ -13,6 +13,7 @@ pub mod layout;
 pub mod markdown;
 pub mod measure;
 mod paint;
+pub mod parts;
 pub mod state;
 pub mod ui;
 mod widgets;

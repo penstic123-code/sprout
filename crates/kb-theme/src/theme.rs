@@ -98,7 +98,7 @@ pub struct WaveRule {
     pub points: f32,
     /// 播放时沿波形走的朱红小点的半径（单位，跟着缩放）。
     pub dot: f32,
-    /// 画波形那支笔的宽（单位，跟着缩放；同 [pencil] doodle_width 是笔性）。
+    /// 画波形那支笔的宽（单位，跟着缩放）。
     pub pen: f32,
     /// 元信息一行探测到时长时的写法：{kind} 是功能名，{time} 是时长（03:12，满一小时 1:03:12）。没探测到只写功能名。
     pub meta: String,
@@ -150,7 +150,7 @@ pub struct CameraRule {
 
 /// [frame]：枢纽展开的框和收起的卡（design/space.md 规则 1–3、7；样子归这里，几何在设置 `[space]`）。
 /// 展开是一张更大的纸：底色 fill、细线框 stroke（dash 是 [实, 空]，[0, 0] 是实线；hand = false 时框线不抖不出头），
-/// 名字写在左上角边线外面（tab）。收起是一张纸盖满框的位置（stack）。fill、stack.back 可以写 "@bg" 之类取分支色板。
+/// 名字写在左上角边线外面（tab）。收起是一张纸盖满框的位置（stack）。fill、stack.back 可以写 "@soft" 之类取分支色板。
 /// 尺寸、字号都是屏幕像素，不随缩放。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -161,7 +161,7 @@ pub struct Frame {
     /// 框线：颜色可以写 "@line"（取框的区域色，没有色板取 [global] tint）；宽是屏幕像素，0 = 没有（浅槽不描边）。
     pub stroke: FrameLine,
     pub hand: bool,
-    /// 底色：纸色写 "@bg"（取色板），无背景写透明（框只剩边线和名字，展开、收起、远看都不出纸）。
+    /// 底色：纸色写 "@soft"（取色板），无背景写透明（框只剩边线和名字，展开、收起、远看都不出纸）。
     pub fill: ColorRef,
     /// 没选区域色的框（fill 写的是 "@tray" 这种区域色、框却没有色板）的底色：中性米白的浅槽，不是没有背景。
     pub plain: Rgba,
@@ -429,12 +429,6 @@ pub struct Pencil {
     pub taper: f32,
     /// 颗粒：线条透明度乘一张平铺的噪声，0 没有，1 最淡处透明。
     pub grain: f32,
-    /// 线描小图标（卡片图标、插画、闪光）doodle_ref 单位大时的墨线宽（尺寸单位）；图更大时按边长的平方根加粗。
-    /// 和卡片边框分开：卡片是纸、可以没有边框，纸上的画仍是一笔粗而肯定的墨线。
-    #[serde(default)]
-    pub doodle_width: f32,
-    #[serde(default)]
-    pub doodle_ref: f32,
     /// 马克笔一笔落在一行字的哪里：[从行高的几成起, 占行高几成]，聊天粗体下的宽带。
     #[serde(default)]
     pub marker: [f32; 2],
@@ -444,7 +438,7 @@ pub struct Pencil {
     pub brush: Brushwork,
 }
 
-/// 画的线的笔压：粗细起伏、首尾收细、一点点抖动。几何线那组的其余字段（step、grain、doodle_width）照用。
+/// 画的线的笔压：粗细起伏、首尾收细、一点点抖动。几何线那组的其余字段（step、grain）照用。
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Brushwork {
@@ -895,6 +889,7 @@ impl Theme {
     /// 每种只在主题里写一次，部件不用各写一遍（restyle-v3.md 1.7）。
     pub fn ui_style(&self, part: &str, states: &[&str]) -> NodeStyle {
         let base = self.ui.parts.get(part);
+        debug_assert!(base.is_some(), "主题没有部件 [ui.{part}]（部件名写错了？登记在 kb-ui parts.rs）");
         let family = base.and_then(|p| p.elev.as_deref());
         let common = |s: &str| family.and_then(|f| self.ui.state.get(&format!("{s}_{f}"))).or_else(|| self.ui.state.get(s));
         let own: Vec<String> = states.iter().map(|s| format!("{part}_{s}")).collect();
@@ -911,7 +906,7 @@ impl Theme {
         self.resolve(self.component.get(kind).into_iter().chain(self.component.get(&own)))
     }
 
-    /// 主题里的一格颜色：写死的直接用；"@mid" 之类按色板名 tint 取，没有色板是透明。
+    /// 主题里的一格颜色：写死的直接用；"@soft" 之类按色板名 tint 取，没有色板是透明。
     pub fn color(&self, c: &ColorRef, tint: Option<&str>) -> Rgba {
         let mut v = Rgba::default();
         v.apply(c, &Cx { palette: tint.and_then(|t| self.family(t)).as_deref() });
@@ -931,7 +926,7 @@ impl Theme {
     }
 
     /// 枢纽卡的框此刻的样子：[frame] → 框皮肤 [frame.look.<名>]（加载时已合好）→ 实例覆盖里的背景（fill、tint）。
-    /// 写错的皮肤名退回 [frame]。覆盖写了色板就在这里按它取好色；没写色板的 "@bg" 仍按所在分支的色板（画的时候）。
+    /// 写错的皮肤名退回 [frame]。覆盖写了色板就在这里按它取好色；没写色板的 "@soft" 仍按所在分支的色板（画的时候）。
     /// 结果由调用方缓存（kb-scene looks.rs，同节点样式一起清）。
     pub fn frame_for(&self, own: Option<&NodePatch>) -> Frame {
         let mut f = own.and_then(|p| p.frame.as_deref()).and_then(|n| self.frame_looks.get(n)).unwrap_or(&self.frame).clone();

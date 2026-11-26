@@ -44,7 +44,7 @@ impl Look {
 /// 画笔设置 `[pen]`：白板开机时的笔和颜色（设置页"画笔"一节写；笔的弹出小纸里临时换的不写回）。
 #[derive(Clone, Debug)]
 pub struct PenSettings {
-    /// `default_brush`：[draw] brushes 里的名字。
+    /// `default_brush`：assets/draw.toml brushes 里的名字。
     pub brush: String,
     /// `default_color`：色板名；"ink" = 画笔自己的墨色。
     pub color: String,

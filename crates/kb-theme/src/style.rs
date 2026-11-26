@@ -130,7 +130,7 @@ style!(
 style!(
     /// 一个节点在某一级（点 / 标签 / 卡片）的样子。三级是同一个圆角矩形的三组参数（design/visual.md 5.3）。
     NodeStyle / NodePatch {
-        /// 色板名，写在区域或实例的覆盖里；"@bg" 之类按它取色。
+        /// 色板名，写在区域或实例的覆盖里；"@soft" 之类按它取色。
         tint: Name,
         /// 皮肤名（design/visual.md 5.2a），区域或实例可以换。
         skin: Name,

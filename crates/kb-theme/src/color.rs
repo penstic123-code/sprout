@@ -115,7 +115,6 @@ pub enum ColorRef {
 impl<'de> Deserialize<'de> for ColorRef {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let s = String::deserialize(d)?;
-        // 旧写法 "@bg"、"@mid" 在 load.rs 的 expand 里已换成 "@soft"、"$face"，这里只认新名字。
         match s.strip_prefix('@') {
             Some(name) => Ok(Self::Slot(Slot(crate::style::intern(name)))),
             None => Rgba::parse(&s).map(Self::Rgba).ok_or_else(|| D::Error::custom(format!("颜色写法不对: {s}"))),

@@ -1,0 +1,4 @@
+# 能用的画笔和色板名（功能名单，AI 的 draw 命令枚举和工具条共用的唯一来源）。
+# kb-theme 加载时核对每个名字在主题里都有 [brush.x] / [palette.x]；kb-command 写进命令说明的枚举。
+brushes = ["pen", "pencil", "marker", "highlighter", "watercolor", "crayon", "dashed"]
+colors  = ["coral", "sun", "lime", "green", "teal", "sky", "violet"]

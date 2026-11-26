@@ -49,7 +49,7 @@ $rules += @{ Id = 'R5'; Level = '红'; Find = {
     Grep 'matches!\(.*"(undo|redo|batch|settle|review)"' { param($p) $p -like 'crates/kb-command/*' }
 } }
 
-# R8b 黄（查：[tokens] 里没人用 $名字 引用的键，范围是主题文件和 crates 里的 .rs；防：死 token 越攒越多）。
+# R8b 红（查：[tokens] 里没人用 $名字 引用的键，范围是主题文件和 crates 里的 .rs；防：死 token 越攒越多。2026-11-26 清零后由黄转红）。
 function Get-TomlKeys([string]$path) {
     $section = ''; $depth = 0; $keys = @()
     foreach ($l in [IO.File]::ReadAllLines($path, $utf8)) {
@@ -64,7 +64,7 @@ function Get-TomlKeys([string]$path) {
     $keys
 }
 $themeDir = Join-Path $root 'assets/theme'
-$rules += @{ Id = 'R8b'; Level = '黄'; Find = {
+$rules += @{ Id = 'R8b'; Level = '红'; Find = {
     $theme = (Get-ChildItem $themeDir -Recurse -Filter *.toml | Where-Object { $_.FullName -notlike '*\retired\*' } | ForEach-Object { [IO.File]::ReadAllText($_.FullName, $utf8) }) -join "`n"
     $code = ($files | ForEach-Object { $_.Lines -join "`n" }) -join "`n"
     foreach ($f in Get-ChildItem $themeDir -Recurse -Filter *.toml | Where-Object { $_.FullName -notlike '*\retired\*' }) {

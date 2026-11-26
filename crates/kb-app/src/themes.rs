@@ -16,6 +16,7 @@ fn assets_dir() -> PathBuf {
     beside.filter(|d| d.is_dir()).unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets")))
 }
 
+#[derive(Clone)]
 pub struct Files {
     /// [磁盘上的 default.toml, 用户 theme.toml]
     pub layers: Vec<PathBuf>,
@@ -33,17 +34,15 @@ impl Files {
 
     pub fn load(&self) -> Result<Theme, String> {
         let [default, user] = &self.layers[..] else { unreachable!("两层：default.toml、用户 theme.toml") };
-        kb_theme::load_with(&[default], &[kb_theme::style_layer(&self.style), &self.overlay(default)?], &[user])
+        let theme = kb_theme::load_tweaked(&[default], &[kb_theme::style_layer(&self.style)], &|tokens| self.overlay(tokens), &[user])?;
+        kb_ui::parts::check_theme(&theme)?;
+        Ok(theme)
     }
 
-    /// 字体设置生成的覆盖层（TOML 文本）。默认设置生成空层，所以默认外观和没有这一层时完全一样。
-    /// 选的字体放最前、主题原来的列表留在后面补缺字；字号倍数乘在字号阶 `t_*` 上（原值取磁盘 default.toml 合出来的）。
-    fn overlay(&self, default: &PathBuf) -> Result<String, String> {
+    /// 字体设置生成的覆盖层（只有 `[tokens]`）。默认设置生成空层，所以默认外观和没有这一层时完全一样。
+    /// 选的字体放最前、主题原来的列表留在后面补缺字；字号倍数乘在字号阶 `t_*` 上；原值取前面几层合好的 tokens。
+    fn overlay(&self, base: &Table) -> Result<Table, String> {
         let f = &self.fonts;
-        if f.size == 1.0 && f.title.is_empty() && f.body.is_empty() {
-            return Ok(String::new());
-        }
-        let base = kb_theme::load(&[default.as_path()])?.tokens;
         let mut tokens = Table::new();
         for (token, name) in [("font_title", &f.title), ("font_serif", &f.body)].into_iter().filter(|(_, n)| !n.is_empty()) {
             // 字体 token 可以引别的 token（font_title = "$font_ui"），顺着引用取到真正的字体列表。
@@ -59,7 +58,7 @@ impl Files {
                 tokens.insert(k.clone(), Value::Float(n * f.size));
             }
         }
-        Ok(Table::from_iter([("tokens".to_string(), Value::Table(tokens))]).to_string())
+        Ok(tokens)
     }
 
     /// 设置页改了字体或桌面（命令线程写完 settings.toml 发回的那一份）：换上新值，返回要不要重新加载。
@@ -71,16 +70,22 @@ impl Files {
         changed
     }
 
-    /// 重新加载：成功就换上（版本号加一），失败继续用旧的，错误写到日志（plan.md 5.5）。
-    pub fn reload(&self, current: &mut Theme) {
-        match self.load() {
-            Ok(mut t) => {
-                t.version = current.version + 1;
-                eprintln!("主题已更新 v{}", t.version);
-                *current = t;
-            }
-            Err(e) => eprintln!("主题有错，继续用旧的: {e}"),
+    /// 在后台线程重新加载（解析整套 TOML 要几十毫秒，不能占界面线程）；好了调 done，由它把结果送回界面线程。
+    pub fn reload_in_background(&self, done: impl FnOnce(Result<Theme, String>) + Send + 'static) {
+        let files = self.clone();
+        std::thread::spawn(move || done(files.load()));
+    }
+}
+
+/// 后台加载好了：成功就换上（版本号加一），失败继续用旧的，错误写到日志（plan.md 5.5）。
+pub fn swap_in(loaded: Result<Theme, String>, current: &mut Theme) {
+    match loaded {
+        Ok(mut t) => {
+            t.version = current.version + 1;
+            eprintln!("主题已更新 v{}", t.version);
+            *current = t;
         }
+        Err(e) => eprintln!("主题有错，继续用旧的: {e}"),
     }
 }
 

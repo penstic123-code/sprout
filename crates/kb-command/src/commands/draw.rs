@@ -3,13 +3,12 @@
 //! 和卡有关的都记成 fit 笔迹：anchor 是成员卡片矩形的并，画的时候九宫格映射到卡现在的矩形，卡动了跟着走。
 //! 命令层不知道卡在屏幕上多大（那是主题和排版的事），没有 size 时按标称大小算，映射时边距保持不变，所以框总是贴着卡。
 
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use kb_domain::{page_anchor::PageAnchor, shape, Change, Id, Instance, Snapshot, Stroke};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::settings::{DrawSettings, Settings};
 use crate::{command::*, ids::new_id, notes::node_id};
 
 pub struct Draw;
@@ -21,11 +20,18 @@ const GAP: f64 = 12.0;
 const STICKER: f64 = 44.0;
 const TAPE: f64 = 96.0;
 
-/// 画笔、色板名单：命令层默认设置的 `[draw]` 是唯一来源（kb-theme 加载时核对主题里每个名字都有）；
+/// 画笔、色板名单：assets/draw.toml 是唯一来源（kb-theme 加载时核对主题里每个名字都有）；
 /// 写进 schema 的枚举，AI 写错的名字在校验时就报错，不会存成笔迹再静默当 pen 画。
-fn draw_names() -> &'static DrawSettings {
-    static LIST: OnceLock<DrawSettings> = OnceLock::new();
-    LIST.get_or_init(|| Settings::load(None).expect("命令层默认设置").draw)
+#[derive(Deserialize)]
+struct DrawNames {
+    brushes: Vec<String>,
+    colors: Vec<String>,
+}
+
+static LIST: LazyLock<DrawNames> = LazyLock::new(|| toml::from_str(include_str!("../../../../assets/draw.toml")).expect("draw.toml"));
+
+fn draw_names() -> &'static DrawNames {
+    &LIST
 }
 
 fn strs(v: &'static [String]) -> Vec<&'static str> {

@@ -30,13 +30,16 @@ use crate::{
     page::{self, BOARD, Cx, Event, Nav, Opens, Outbox, Page},
     stage::{self, Stage},
     surface::Surface,
-    themes::Files,
+    themes::{self, Files},
     ui_input::UiInput,
 };
 
 /// 后台线程发来的事件。
 enum Changed {
+    /// 主题文件或字体、桌面设置变了：要重新加载。
     Theme,
+    /// 后台加载好了（成功或带错误）。
+    ThemeLoaded(Result<Theme, String>),
     /// 知识库发布了新快照。
     Data,
     /// 命令线程做完了一个请求（快照已经发布）。
@@ -81,7 +84,7 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
         )
     });
     let close_at = close_after.map(|s| Instant::now() + Duration::from_secs_f64(s));
-    let mut app = App { feed, snap, folder, files, books, theme, space, cmd, proxy, close_at, out: Outbox { ops, pending: 0 }, chat: ChatPane::default(), live: None, pages, page: 0, nav };
+    let mut app = App { feed, snap, folder, files, books, theme, space, cmd, proxy, close_at, theme_busy: false, theme_again: false, out: Outbox { ops, pending: 0 }, chat: ChatPane::default(), live: None, pages, page: 0, nav };
     let start = app.nav.start();
     app.route(Some(start));
     // 打开时读最近的会话、准备 AI（命令线程上做）。
@@ -113,6 +116,9 @@ struct App {
     cmd: Arc<kb_command::Settings>,
     proxy: EventLoopProxy<Changed>,
     close_at: Option<Instant>,
+    /// 后台正在加载主题；期间又来了变化就记 again，回来后再加载一次（`reload_theme`）。
+    theme_busy: bool,
+    theme_again: bool,
     out: Outbox,
     /// 聊天面板的状态：归外壳，所有页面共用；聊天的回复在 `reply` 里先收进它。
     chat: ChatPane,
@@ -171,9 +177,14 @@ impl ApplicationHandler<Changed> for App {
 
     fn user_event(&mut self, _: &ActiveEventLoop, event: Changed) {
         match event {
-            Changed::Theme => {
-                self.files.reload(&mut self.theme);
+            Changed::Theme => self.reload_theme(),
+            Changed::ThemeLoaded(loaded) => {
+                themes::swap_in(loaded, &mut self.theme);
                 self.to_page(Event::Theme);
+                self.theme_busy = false;
+                if std::mem::take(&mut self.theme_again) {
+                    self.reload_theme();
+                }
             }
             Changed::Data if self.out.pending == 0 => self.take_snap(),
             Changed::Data | Changed::Ai => {}
@@ -187,8 +198,7 @@ impl ApplicationHandler<Changed> for App {
                 if let Reply::Look(s) = &r
                     && self.files.set_look(&s.look)
                 {
-                    self.files.reload(&mut self.theme);
-                    self.to_page(Event::Theme);
+                    self.reload_theme();
                 }
                 self.reply(r);
             }
@@ -261,6 +271,16 @@ impl ApplicationHandler<Changed> for App {
 
 impl App {
     /// 借出页面要的共用部分，交给当前页面一个事件；返回页面要不要再画一帧。
+    /// 起一次后台加载；已经有一次在跑就记一笔，它回来后再加载一次（保证最后换上的是最新的文件和设置）。
+    fn reload_theme(&mut self) {
+        if std::mem::replace(&mut self.theme_busy, true) {
+            self.theme_again = true;
+            return;
+        }
+        let proxy = self.proxy.clone();
+        self.files.reload_in_background(move |loaded| _ = proxy.send_event(Changed::ThemeLoaded(loaded)));
+    }
+
     fn to_page(&mut self, e: Event) -> bool {
         let mut cx = Cx { snap: &self.snap, theme: &self.theme, space: self.space, cmd: &self.cmd, out: &mut self.out, chat: &mut self.chat, live: self.live.as_mut(), nav: &mut self.nav, open: None };
         let redraw = self.pages[self.page].event(&mut cx, e);

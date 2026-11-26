@@ -26,8 +26,30 @@ pub struct Places {
     pub height: f32,
 }
 
-/// area：白板露出来的那块；scroll：往下翻了多少（物理像素）。
-pub fn places(theme: &Theme, area: Rect, d: f32, scroll: f32, sections: &[Section]) -> Places {
+impl Places {
+    /// 往下翻了 scroll（物理像素）：所有矩形上移。
+    pub fn scrolled(mut self, scroll: f32) -> Self {
+        let up = |r: &mut Rect| {
+            r[1] -= scroll;
+            r[3] -= scroll;
+        };
+        up(&mut self.title);
+        for s in &mut self.sections {
+            up(&mut s.name);
+            s.line.iter_mut().for_each(up);
+            for b in &mut s.blocks {
+                match b {
+                    Placed::One(r) => up(r),
+                    Placed::Tiles(rs) => rs.iter_mut().for_each(up),
+                }
+            }
+        }
+        self
+    }
+}
+
+/// area：白板露出来的那块。摆在没翻的位置，翻页由 `Places::scrolled` 平移。
+pub fn places(theme: &Theme, area: Rect, d: f32, sections: &[Section]) -> Places {
     let (page, sec, row, sub, tile) = (theme.ui_style("settings", &[]), theme.ui_style("settings_section", &[]), theme.ui_style("settings_row", &[]), theme.ui_style("settings_sub", &[]), theme.ui_style("settings_tile", &[]));
     let pad = page.padding * d;
     let x0 = (area[0] + pad).max((area[0] + area[2] - page.size[0] * d) / 2.0);
@@ -39,7 +61,7 @@ pub fn places(theme: &Theme, area: Rect, d: f32, scroll: f32, sections: &[Sectio
     let desk_h = theme.ui_style("settings_desk", &[]).band * d;
     let per_line = (((x1 - rx0 + gap) / (tw + gap)).floor() as usize).max(1);
 
-    let top = area[1] + page.lift * d - scroll;
+    let top = area[1] + page.lift * d;
     let title = [x0, top, x1, top + page.band * d];
     let mut y = title[3];
     let mut out = Vec::new();
@@ -79,5 +101,5 @@ pub fn places(theme: &Theme, area: Rect, d: f32, scroll: f32, sections: &[Sectio
         out.push(SectionPlace { name: [x0, start, rx0, start + first_h], line, blocks });
         y += sec.band * d;
     }
-    Places { title, sections: out, height: y + pad + scroll - area[1] }
+    Places { title, sections: out, height: y + pad - area[1] }
 }
