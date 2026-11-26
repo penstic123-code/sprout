@@ -19,6 +19,8 @@ pub struct Look {
     pub styles: Vec<[String; 2]>,
     pub fonts: FontSettings,
     pub pen: PenSettings,
+    /// `[recall] reveal`：闪卡复习怎么揭开答案，"flip" 翻面或 "tear" 撕封纸（recall_page/study.rs）。
+    pub reveal: String,
 }
 
 impl Look {
@@ -26,7 +28,8 @@ impl Look {
         let all = kb_settings::load(LOOK_DEFAULTS, vault)?;
         let style = all.get("look").and_then(|t| t.get("style")).and_then(|v| v.as_str()).map(str::to_string).ok_or("[look] style 要写文字")?;
         let styles = pairs(all.get("look").and_then(|t| t.get("choices")), "[look] choices")?;
-        Ok(Self { style, styles, fonts: FontSettings::load(vault)?, pen: PenSettings::load(vault)? })
+        let reveal = all.get("recall").and_then(|t| t.get("reveal")).and_then(|v| v.as_str()).map(str::to_string).ok_or("[recall] reveal 要写文字")?;
+        Ok(Self { style, styles, fonts: FontSettings::load(vault)?, pen: PenSettings::load(vault)?, reveal })
     }
 
     /// 坏的用户设置退回默认并写日志：样子不能因为一个写错的名字起不来。

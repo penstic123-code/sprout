@@ -23,6 +23,7 @@ mod page_text;
 mod page_typing;
 mod recall_page;
 mod recall_shots;
+mod study_shots;
 mod stage;
 mod ai;
 mod background;

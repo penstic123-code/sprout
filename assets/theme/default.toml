@@ -162,6 +162,10 @@ w_hair  = 0.75
 w_rule  = 4
 t_lead    = 16
 t_display = 32
+t_ask     = 44   # 闪卡复习：短问题（≤ 6 字）、长问题、答案（ui-redesign.md「闪卡规矩」复习卡）
+t_ask2    = 28
+t_answer  = 19
+seal      = "#EBE6DE"   # 闪卡封纸：比卡面暗、略暖（restyle-v3.md 1.6，只在 [recall.seal] 用）
 t_numeral = 50
 u_meta  = 12
 u_ctrl  = 13
@@ -312,6 +316,14 @@ reveal  = { ms = 240, ease = "out_cubic" }
 camera  = { ms = 420, ease = "in_out_cubic" }
 # 编辑页在铺满和一半之间切换（长成整页、缩回卡片是下面的 [motion.page]）。
 page_half = { ms = 260, ease = "out_cubic" }
+# 闪卡复习（ui-redesign.md「闪卡规矩」）：翻面一整圈、撕开的封纸落下、评完飞一段、缩进已做堆、下一张从后面升起、弹回（拖不够远）、结束页落堆。
+flip    = { ms = 460, ease = "in_out_cubic" }
+tear    = { ms = 620, ease = "exit" }
+fly     = { ms = 420, ease = "out_cubic" }
+pile    = { ms = 300, ease = "std" }
+rise    = { ms = 340, ease = "spring" }
+spring  = { ms = 300, ease = "spring" }
+settle  = { ms = 420, ease = "spring" }
 
 # 相机取景：飞进框时框占露出来的白板的 fit 倍（四周留白，不贴屏幕边）。
 [camera]
@@ -2017,6 +2029,138 @@ stroke  = { color = "$clear", width = 0 }
 [ui.recall_filter]
 size    = [8, 32]
 
+# 闪卡复习页（ui-redesign.md「闪卡规矩」复习那几行，kb-app recall_page/study*.rs）：卡、钮、字的样子在这里，摆放和手势的数在 [recall.study]。
+# 卡：title = 短问题（≤ short 字）、body = 长问题、minor = 左上卡包名（band = 色条宽）。
+[ui.study_card]
+radius  = "$r_l"
+padding = "$s48"
+band    = 14
+fill    = "$face"
+fill2   = "@solid"
+elev    = "float"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_ask", weight = "$w_regular", color = "$ink", opacity = 1, line_height = 1.35, max_lines = 3 }
+body    = { size = "$t_ask2", weight = "$w_regular", color = "$ink", opacity = 1, line_height = 1.45, max_lines = 5 }
+minor   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+# 后面露出的卡底、问答之间的细线（stroke）、折角的背面（fill2）。
+[ui.study_under]
+radius  = "$r_l"
+fill    = "$face"
+fill2   = "$inset"
+elev    = "card"
+stroke  = { color = "$ink12", width = "$w_hair" }
+# 答案区的字（19 / 1.85）；minor = 作答两栏的小标题"你写的 / 答案"。
+[ui.study_answer]
+title   = { size = "$t_answer", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = 1.85, max_lines = 9 }
+minor   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+# 选项：内嵌底；判完对的 / 选错的按区域色现合（kb-app 拿 green / coral 当 tint），对的但没选上用 _missed，其余淡下去（opacity）。
+[ui.study_option]
+radius  = "$r_ctl"
+padding = "$s16"
+fill    = "$inset"
+elev    = "well"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_lead", weight = "$w_regular", color = "$ink", opacity = 1, line_height = 1.4, max_lines = 2 }
+opacity = 1
+[ui.study_option_on]
+fill    = "@soft"
+title   = { size = "$t_lead", weight = "$w_medium", color = "$ink", opacity = 1, line_height = 1.4, max_lines = 2 }
+accent  = "@solid"
+[ui.study_option_missed]
+fill    = "@tint"
+accent  = "@solid"
+[ui.study_option_off]
+opacity = "$o_half"
+# 输入框（作答、填空）：内嵌底；填空框底线用卡包色（accent，band = 线粗）。
+[ui.study_field]
+radius  = "$r_ctl"
+padding = "$s14"
+band    = 2
+fill    = "$inset"
+accent  = "@solid"
+elev    = "well"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_lead", weight = "$w_regular", color = "$ink", opacity = 1, line_height = 1.4, max_lines = 1 }
+# 三颗评分钮（图标 + 字），改评时原来那颗是 _selected（一圈）。size = [宽, 高]，padding = 钮距。
+[ui.study_grade]
+size    = [132, 44]
+radius  = "$r_pill"
+padding = "$s12"
+fill    = "$face"
+elev    = "ctl"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+scale   = 1
+opacity = 1
+[ui.study_grade_selected]
+stroke  = { color = "$ink", width = "$w_line" }
+# 拖卡时卡顶浮出的字（被拖向的那一档）。
+[ui.study_hint]
+title   = { size = "$t_sub", weight = "$w_medium", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+# 进度点：做过的 fill，当前的 fill2，没到的 accent。
+[ui.study_dot]
+fill    = "$ink3"
+fill2   = "$ink"
+accent  = "$ink12"
+# 已做堆、结束页的堆：卡面 + 两层影；minor = 堆旁的张数；title = 结束页堆下的大数字；body = 下面那行统计。
+[ui.study_pile]
+radius  = "$r_m"
+fill    = "$face"
+elev    = "card"
+stroke  = { color = "$ink12", width = "$w_hair" }
+title   = { size = "$t_region", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+body    = { size = "$t_lead", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+minor   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+accent  = "$ink3"
+opacity = 1
+
+# 闪卡复习页的版面和动作（kb-theme recall.rs）：逻辑像素、度。
+[recall.study]
+card_w     = 640
+card_h     = [420, 540]
+top        = 84
+grade_gap  = 24
+bottom     = 92
+ask        = 0.42
+ask_choice = 0.32
+ask_img    = 0.5
+img_w      = 0.46
+short      = 6
+peek       = [6, 20]
+side       = 40
+dot        = 6
+dot_on     = 18
+dot_gap    = 6
+dots_max   = 30
+pile       = [78, 50]
+pile_gap   = 48
+pile_scale = 0.12
+drag       = [120, 100]
+tilt       = 0.06
+tilt_max   = 14
+fly        = 140
+judged     = 0.9
+fold       = 22
+option_h   = 50
+option_gap = 8
+field_h    = 46
+blank_em   = [0.75, 1.2]
+end_pile   = [150, 100]
+end_gap    = 64
+end_layer  = 3
+end_layers = 8
+end_row    = 28
+# 撕纸那种的封纸（restyle-v3.md 1.6：全应用两处不从区域色来的颜色之一）。
+[recall.seal]
+color       = "$seal"
+grain       = 0.10
+grain_scale = 1
+hole_gap    = 12
+hole        = 4
+hole_top    = 10
+fall        = 520
+turn        = 18
+
 # 个人页（design/ui-redesign.md「个人页规矩」，kb-app me_page.rs）：版面数在 [ui.me]，样子是下面的 me_* 部件。逻辑像素。
 [ui.me]
 col         = 340
@@ -2537,6 +2681,8 @@ ink   = ["M5 5.5C5 4.4 5.9 3.5 7 3.5H18V18.5H7C5.9 18.5 5 19.4 5 20.5Z", "M5 20.
 solid = ["M5.1 12A0.9 0.9 0 1 0 6.9 12A0.9 0.9 0 1 0 5.1 12Z", "M11.1 12A0.9 0.9 0 1 0 12.9 12A0.9 0.9 0 1 0 11.1 12Z", "M17.1 12A0.9 0.9 0 1 0 18.9 12A0.9 0.9 0 1 0 17.1 12Z"]
 [doodle.mic]
 ink   = ["M12 3.5A3 3 0 0 1 15 6.5V11.5A3 3 0 0 1 9 11.5V6.5A3 3 0 0 1 12 3.5Z", "M5.5 11A6.5 6.5 0 0 0 18.5 11", "M12 17.5V21"]
+[doodle.wave]
+ink   = ["M3.8 13.4C6.4 9.2 8.8 9.2 11.6 12S17.4 14.8 20.2 10.6"]
 [doodle.clip]
 ink   = ["M19 11.5L11.8 18.7A4.5 4.5 0 0 1 5.4 12.3L13 4.7A3 3 0 0 1 17.2 8.9L9.8 16.3A1.5 1.5 0 0 1 7.7 14.2L14.5 7.4"]
 [doodle.pick]

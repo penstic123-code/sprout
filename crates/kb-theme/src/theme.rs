@@ -52,6 +52,8 @@ pub struct Theme {
     #[serde(default)]
     pub status: HashMap<String, NodePatch>,
     pub ui: UiTheme,
+    /// [recall.*]：闪卡复习页的版面和动作的数（recall.rs）。
+    pub recall: crate::RecallRule,
     /// [component.<名>]：组件的样子（卡片底、字；进度条的槽是 fill2、条是 accent、高是 band）；
     /// [component.<名>_<状态>] 盖在上面（例如进度的 progress_verified）。
     #[serde(default)]

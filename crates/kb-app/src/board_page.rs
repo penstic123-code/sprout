@@ -146,6 +146,7 @@ impl BoardPage {
         self.settings.set_look(&s.look);
         self.sketch.brush.clone_from(&s.look.pen.brush);
         self.sketch.color = s.look.pen.color();
+        self.recall.reveal = recall_page::Reveal::named(&s.look.reveal);
     }
 
     /// 白板露出来的那块（layers.rs `board_area`：导航条下面、聊天面板右边），屏幕物理像素。窗口建好之前是空的。
@@ -175,7 +176,12 @@ impl BoardPage {
             // 闪卡页开着：白板的快捷键都不管；Esc 从卡包退回首页。
             WindowEvent::KeyboardInput { event, .. } if self.recall.open => {
                 if event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::Escape) && !l.egui.ctx().egui_wants_keyboard_input() {
-                    self.recall.inside = None;
+                    // 复习页开着：Esc 回到进来的那页；否则从卡包退回首页。
+                    if self.recall.studying() {
+                        self.recall.leave_study();
+                    } else {
+                        self.recall.inside = None;
+                    }
                 }
             }
             // 设置页开着：白板的快捷键都不管（页上只有点按和密钥框）。
@@ -357,7 +363,9 @@ impl Page for BoardPage {
             self.drop_files(cx, files);
         }
         // 沉浸编辑页开着：聊天面板先收起（左下角的圆钮还在，点了照常叫出来），关上时还原。
-        match (self.page.zen(), self.zen_fold) {
+        // 闪卡复习页同样沉浸（restyle-v3.md P12c）：导航退下、聊天收起。
+        let zen = self.page.zen() || self.recall.studying();
+        match (zen, self.zen_fold) {
             (true, None) => self.zen_fold = Some(std::mem::replace(&mut self.pane.folded, true)),
             (false, Some(folded)) => {
                 self.pane.folded = folded;
@@ -365,7 +373,6 @@ impl Page for BoardPage {
             }
             _ => {}
         }
-        let zen = self.page.zen();
         let area = self.open_area(cx);
         let side = area[0];
         let (theme, snap) = (cx.theme, cx.snap);
@@ -443,7 +450,7 @@ impl Page for BoardPage {
         let mut recall_busy = false;
         let recall = &mut self.recall;
         let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.as_secs() as i64);
-        let recall_in = recall_page::In { theme, area, pointer, dpr, now, unix, rev: snap.rev };
+        let recall_in = recall_page::In { theme, area, win, input: &input, pointer, dpr, now, unix, rev: snap.rev };
         let settings = &mut self.settings;
         let settings_in = settings_page::In { theme, area, input: &input, dpr, ai: &ai_info };
         let root = l.surface.root.as_deref();
@@ -493,6 +500,7 @@ impl Page for BoardPage {
             // 闪卡页开着时它自己的搜卡框也要画（egui 的字画在 kb-ui 上面）。
             if recall.open {
                 recall_page::search_field(ctx, recall, theme, dpr);
+                recall_page::study_input(ctx, recall, theme, dpr);
             }
             settings.key_field(ctx, theme, dpr, pane.ai.key_tail.as_deref());
             search_overlay::field(ctx, search, theme, win, dpr);

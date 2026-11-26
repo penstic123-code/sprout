@@ -1,0 +1,559 @@
+//! 闪卡复习页（restyle-v3.md P12c，ui-redesign.md「闪卡规矩」复习那几行）：沉浸（导航、聊天退下，同编辑页外壳），左上返回 + 路径、右上进度点，
+//! 中间一张卡、两边 ‹ ›、下面三颗评分钮、右下已做堆；全评完是结束页（三堆 + 张数 / 分钟 + "完成"）。
+//! 这个文件只管规矩：队列、揭开、判对错、评分、换卡、拖卡、飞走的阶段；摆放在 study_place.rs，卡的画法在 study_card.rs，结束页和点、堆在 study_end.rs。
+//! 分数只来自用户本人：自评（钮、键、拖）或选择 / 填空判完的对错，经 `review` 命令（design/recall.md「命令」）；改评先 `undo` 上一次再评。
+
+use std::collections::VecDeque;
+
+use kb_motion::Motion;
+use kb_scene::draw::{Prim, Rect};
+use kb_theme::Theme;
+use kb_ui::{Event, Flags, Icon, Input, Ui};
+use serde_json::Value;
+
+use super::{
+    DeckKey,
+    study_card::{self, View},
+    study_data::{self, Ask, Face, Kind},
+    study_end,
+    study_place::{self, Places, Shape},
+};
+use crate::{layers::RECALL, measure::Measure, ops::Request};
+
+/// 揭开答案的两种（设置 `[recall] reveal`）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Reveal {
+    /// 翻面：卡绕竖轴转到侧面时换成上问下答（默认，安静、快）。
+    #[default]
+    Flip,
+    /// 撕封纸：答案盖着带纸纹的封纸，点一下撕开落下。
+    Tear,
+}
+
+impl Reveal {
+    pub fn named(s: &str) -> Self {
+        if s == "tear" { Reveal::Tear } else { Reveal::Flip }
+    }
+}
+
+/// 三档自评 = FSRS 的 again / hard / good（recall.md「状态和评分」）。顺序就是钮的顺序、键 1 / 2 / 3、结束页三堆。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Grade {
+    Again,
+    Hard,
+    Good,
+}
+
+pub const GRADES: [(Grade, &str, &str, Icon); 3] = [(Grade::Again, "again", "忘了", Icon::Reset), (Grade::Hard, "hard", "模糊", Icon::Wave), (Grade::Good, "good", "记得", Icon::Check)];
+
+impl Grade {
+    pub fn index(self) -> usize {
+        GRADES.iter().position(|g| g.0 == self).unwrap_or(0)
+    }
+    /// 拖卡、飞走的方向：右 = 记得，左 = 忘了，上 = 模糊。
+    fn dir(self) -> [f32; 2] {
+        match self {
+            Grade::Again => [-1.0, 0.0],
+            Grade::Hard => [0.0, -1.0],
+            Grade::Good => [1.0, 0.0],
+        }
+    }
+}
+
+/// 队列里的一张卡和用户在它上面做的事。
+pub struct Item {
+    pub ask: Ask,
+    pub face: Option<Face>,
+    pub grade: Option<Grade>,
+    /// 这次评分的操作 id（改评时撤它）。
+    op: Option<String>,
+    /// 选择题点了哪些（按 face.options 的顺序）、作答写的、填空每个空写的。
+    pub picked: Vec<bool>,
+    pub typed: String,
+    pub blanks: Vec<String>,
+    /// 揭开了（自评的卡）或判完了（选择、填空）。
+    pub shown: bool,
+    /// 判完的对错（自评的卡是 None）。
+    pub judged: Option<bool>,
+}
+
+/// 飞走：先朝评分方向飞一段（out），再缩进已做堆。
+#[derive(Clone, Copy)]
+struct Fly {
+    item: usize,
+    grade: Grade,
+    out: bool,
+    from: [f32; 2],
+}
+
+pub struct Study {
+    /// 从哪一页进来的（None = 闪卡首页，Some(包) = 那一包的卡包页）：返回、完成都回这里。
+    pub from: Option<DeckKey>,
+    pub path: Vec<String>,
+    /// 卡包色（卡左上的签、答案描线）；全部到期时没有一包的颜色，用部件本来的样子。
+    pub color: Option<String>,
+    pub reveal: Reveal,
+    pub items: Vec<Item>,
+    loaded: bool,
+    /// 正在看第几张。
+    pub at: usize,
+    /// 判完的时刻（动画时钟秒）：停 `judged` 秒再飞。
+    judged_at: Option<f64>,
+    /// 按下的位置（卡上）、此刻拖到哪；拖不够远松手就从 back 弹回。
+    press: Option<[f32; 2]>,
+    drag: Option<[f32; 2]>,
+    back: Option<([f32; 2], u64)>,
+    fly: Option<Fly>,
+    /// 开始的时刻（秒，动画时钟）和结束的时刻：结束页的分钟。
+    started: Option<f64>,
+    ended: Option<f64>,
+    pub fields: Vec<Rect>,
+    /// 换了卡：下一帧第一个输入框抓住键盘。
+    pub grab: bool,
+    asks: Vec<Request>,
+    cards_waiting: VecDeque<usize>,
+    reviews_waiting: VecDeque<usize>,
+    motion: Motion<f32>,
+    measure: Measure,
+    /// 弹回、升起每次用新的轨道（`drive_from` 只在新 key 上从起点出发）。
+    serial: u64,
+    /// 点了"完成"或返回：外面（Recall）收起复习页。
+    pub leave: bool,
+}
+
+/// 这一帧画复习页要的东西。
+pub struct Frame<'a> {
+    pub theme: &'a Theme,
+    pub win: [f32; 2],
+    pub input: &'a Input,
+    pub dpr: f32,
+    pub now: f64,
+}
+
+fn id(name: &str) -> kb_ui::Id {
+    kb_ui::Id::new("study").part(name)
+}
+
+fn key(name: &str, n: u64) -> u64 {
+    id(name).child(n as usize).0
+}
+
+impl Study {
+    /// 开始复习 deck（None = 全部到期）；from 是进来的那一页。先要队列，卡的答案随后一张张取。
+    pub fn new(deck: Option<DeckKey>, from: Option<DeckKey>, path: Vec<String>, color: Option<String>, reveal: Reveal) -> Self {
+        let args = match deck {
+            Some(k) => serde_json::json!({ "deck": k }),
+            None => serde_json::json!({}),
+        };
+        Study {
+            from,
+            path,
+            color,
+            reveal,
+            items: Vec::new(),
+            loaded: false,
+            at: 0,
+            judged_at: None,
+            press: None,
+            drag: None,
+            back: None,
+            fly: None,
+            started: None,
+            ended: None,
+            fields: Vec::new(),
+            grab: true,
+            asks: vec![Request::Read("review_queue", args)],
+            cards_waiting: VecDeque::new(),
+            reviews_waiting: VecDeque::new(),
+            motion: Motion::default(),
+            measure: Measure::default(),
+            serial: 0,
+            leave: false,
+        }
+    }
+
+    /// 截图用：直接装上队列和每张的答案（截图没有命令线程）。
+    pub fn fill(&mut self, cards: Vec<(Ask, Face)>) {
+        self.asks.clear();
+        self.items = cards.into_iter().map(|(a, f)| Self::item(a, Some(f))).collect();
+        self.loaded = true;
+    }
+
+    fn item(ask: Ask, face: Option<Face>) -> Item {
+        let (n, b) = face.as_ref().map_or((0, 0), |f| (f.options.len(), f.blanks.len()));
+        Item { ask, face, grade: None, op: None, picked: vec![false; n], typed: String::new(), blanks: vec![String::new(); b], shown: false, judged: None }
+    }
+
+    pub fn take_requests(&mut self) -> Vec<Request> {
+        std::mem::take(&mut self.asks)
+    }
+
+    /// 命令线程回来的回答（只认复习页发的三种）。
+    pub fn reply(&mut self, name: &str, v: &Value) {
+        match name {
+            "review_queue" => {
+                self.items = study_data::queue(v).into_iter().map(|a| Self::item(a, None)).collect();
+                self.loaded = true;
+                for (i, it) in self.items.iter().enumerate() {
+                    self.cards_waiting.push_back(i);
+                    self.asks.push(Request::Read("card", study_data::ask_card(&it.ask)));
+                }
+            }
+            "card" => {
+                if let Some(i) = self.cards_waiting.pop_front() {
+                    let ask = self.items[i].ask.clone();
+                    self.items[i] = Self::item(ask, study_data::face(v));
+                }
+            }
+            "review" => {
+                if let Some(i) = self.reviews_waiting.pop_front() {
+                    self.items[i].op = study_data::review_op(v);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    pub fn current(&self) -> Option<&Item> {
+        self.items.get(self.at)
+    }
+
+    /// 全评完（或队列是空的）：结束页。
+    pub fn finished(&self) -> bool {
+        self.loaded && self.fly.is_none() && self.cards_waiting.is_empty() && self.next_open(0).is_none()
+    }
+
+    /// 揭开（点卡、空格、作答回车）：自评的卡翻面 / 撕开；选择题、填空在这里判。
+    pub fn reveal_now(&mut self, now: f64) {
+        let Some(it) = self.items.get_mut(self.at) else { return };
+        let Some(face) = &it.face else { return };
+        if it.shown || it.grade.is_some() {
+            return;
+        }
+        it.judged = match face.kind {
+            Kind::Choice => Some(face.options.iter().zip(&it.picked).all(|((_, right), on)| right == on)),
+            // 一个空都没填就撕开自评（同作答）。
+            Kind::Cloze if it.blanks.iter().any(|b| !b.trim().is_empty()) => Some(face.blanks.iter().zip(&it.blanks).all(|(a, b)| same_answer(a, b))),
+            _ => None,
+        };
+        it.shown = true;
+        if it.judged.is_some() {
+            self.judged_at = Some(now);
+        }
+    }
+
+    /// 选择题点了一个选项：单选点一下就判，多选只是勾上（按"确定"才判）。
+    pub fn pick(&mut self, n: usize, now: f64) {
+        let Some(it) = self.items.get_mut(self.at) else { return };
+        let Some(face) = &it.face else { return };
+        if it.shown || n >= it.picked.len() {
+            return;
+        }
+        let multi = face.options.iter().filter(|o| o.1).count() > 1;
+        if multi {
+            it.picked[n] = !it.picked[n];
+        } else {
+            it.picked.iter_mut().enumerate().for_each(|(i, p)| *p = i == n);
+            self.reveal_now(now);
+        }
+    }
+
+    /// 评这一张：发 `review`（改评先撤上一次），然后飞走。
+    pub fn grade(&mut self, g: Grade) {
+        let Some(it) = self.items.get_mut(self.at) else { return };
+        if !it.shown || self.fly.is_some() {
+            return;
+        }
+        if it.grade == Some(g) {
+            self.fly = Some(Fly { item: self.at, grade: g, out: false, from: self.drag.unwrap_or_default() });
+            return;
+        }
+        if let Some(op) = it.op.take() {
+            self.asks.push(Request::Act("undo", serde_json::json!({ "op": op })));
+        }
+        it.grade = Some(g);
+        self.reviews_waiting.push_back(self.at);
+        self.asks.push(Request::Act("review", study_data::ask_review(&it.ask, GRADES[g.index()].1)));
+        self.judged_at = None;
+        self.fly = Some(Fly { item: self.at, grade: g, out: false, from: self.drag.unwrap_or_default() });
+    }
+
+    /// ‹ 上一张（已评的亮出原评分，可以改评）；› 跳过，去下一张没评的。
+    pub fn step(&mut self, by: isize) {
+        if self.fly.is_some() || self.items.is_empty() {
+            return;
+        }
+        let n = self.items.len() as isize;
+        self.at = if by < 0 { (self.at as isize - 1).rem_euclid(n) as usize } else { self.next_open(self.at + 1).unwrap_or(self.at) };
+        self.judged_at = None;
+        self.grab = true;
+    }
+
+    /// 从 from 往后（绕回）第一张没评、答案取到了的。
+    fn next_open(&self, from: usize) -> Option<usize> {
+        let n = self.items.len();
+        (0..n).map(|k| (from + k) % n).find(|&i| self.items[i].grade.is_none() && self.items[i].face.is_some())
+    }
+
+    /// 画一帧；返回还有没有过渡在跑。
+    pub fn frame(&mut self, ui: &mut Ui, f: &Frame) -> bool {
+        let (theme, d) = (f.theme, f.dpr);
+        self.started.get_or_insert(f.now);
+        let page = theme.ui_style("recall", &[]);
+        let screen = [0.0, 0.0, f.win[0], f.win[1]];
+        ui.claim(screen);
+        ui.prims([Prim::Fill { rect: screen, radius: 0.0, corner: 1.0, color: page.fill.0 }]);
+        // 判完停一会儿再飞（想改评用 ‹）。
+        if let (Some(t), Some(it)) = (self.judged_at, self.current()) {
+            if f.now - t >= theme.recall.study.judged as f64 {
+                let g = if it.judged == Some(true) { Grade::Good } else { Grade::Again };
+                self.judged_at = None;
+                self.grade(g);
+            }
+        }
+        let shape = self.current().and_then(|it| it.face.as_ref()).map_or(Shape { kind: Kind::Qa, image: false, options: 0, blanks: 0 }, |fc| Shape {
+            kind: fc.kind,
+            image: !fc.question.images.is_empty(),
+            options: fc.options.len(),
+            blanks: fc.blanks.len(),
+        });
+        let p = study_place::places(theme, f.win, d, &shape);
+        ui.icon_button_as(id("back"), p.back, Icon::ChevronLeft, "round_button", Flags::default());
+        let names: Vec<&str> = self.path.iter().map(String::as_str).collect();
+        ui.path(p.path, &names, false, &mut self.measure);
+        if self.finished() {
+            let t = *self.ended.get_or_insert(f.now);
+            let counts = GRADES.map(|g| self.items.iter().filter(|i| i.grade == Some(g.0)).count());
+            let minutes = ((t - self.started.unwrap_or(t)) / 60.0).round() as usize;
+            study_end::end(ui, theme, &mut self.motion, &p, counts, minutes, f.now, d);
+            ui.button_as(id("done"), p.done, Some(Icon::Check), "完成", "recall_start", Flags::default());
+            return self.motion.sweep();
+        }
+        let mut out = Vec::new();
+        study_end::dots(&mut out, theme, &p, &self.items, self.at, d);
+        let done = self.items.iter().filter(|i| i.grade.is_some()).count();
+        study_end::pile(&mut out, theme, &mut self.measure, &p, done, d);
+        ui.prims(out);
+        ui.icon_button_as(id("prev"), p.prev, Icon::ChevronLeft, "round_button", Flags::default());
+        ui.icon_button_as(id("next"), p.next, Icon::ChevronRight, "round_button", Flags::default());
+        self.gesture(ui, f, &p);
+        self.draw_card(ui, f, &p);
+        self.motion.sweep() | self.judged_at.is_some() | self.drag.is_some()
+    }
+
+    /// 指针：没揭开的问答点卡 = 揭开；揭开后按住卡拖 = 评分（过阈值松手就评，否则弹回）。
+    fn gesture(&mut self, ui: &mut Ui, f: &Frame, p: &Places) {
+        let r = &f.theme.recall.study;
+        let d = f.dpr;
+        let inside = |q: [f32; 2]| q[0] >= p.card[0] && q[0] <= p.card[2] && q[1] >= p.card[1] && q[1] <= p.card[3];
+        let Some(it) = self.current() else { return };
+        let (shown, kind) = (it.shown, it.face.as_ref().map(|fc| fc.kind));
+        if f.input.pressed && self.fly.is_none() {
+            self.press = f.input.pointer.filter(|q| inside(*q) && ui.top(*q) == RECALL);
+        }
+        let Some(start) = self.press else { return };
+        let at = f.input.pointer.unwrap_or(start);
+        let delta = [at[0] - start[0], at[1] - start[1]];
+        if shown && self.judged_at.is_none() && f.input.down {
+            self.drag = Some(delta);
+        }
+        if !f.input.released {
+            return;
+        }
+        self.press = None;
+        let Some(dx) = self.drag.take() else {
+            // 没拖：问答、作答点卡就揭开（作答在框里打字时点卡不揭）。
+            if !shown && kind == Some(Kind::Qa) {
+                self.reveal_now(f.now);
+            }
+            return;
+        };
+        let g = if dx[0] > r.drag[0] * d {
+            Some(Grade::Good)
+        } else if dx[0] < -r.drag[0] * d {
+            Some(Grade::Again)
+        } else if dx[1] < -r.drag[1] * d {
+            Some(Grade::Hard)
+        } else {
+            None
+        };
+        match g {
+            Some(g) => {
+                self.drag = Some(dx);
+                self.grade(g);
+                self.drag = None;
+            }
+            None => {
+                self.serial += 1;
+                self.back = Some((dx, self.serial));
+            }
+        }
+    }
+
+    /// 这张卡此刻的位移、缩放、转角，翻面进度、撕纸进度；然后交给 study_card 画。
+    fn draw_card(&mut self, ui: &mut Ui, f: &Frame, p: &Places) {
+        let (theme, d, now) = (f.theme, f.dpr, f.now);
+        let r = &theme.recall.study;
+        let at = self.at;
+        // 位移：拖着就跟手；弹回、飞走、升起都走 kb-motion。
+        let mut off = self.drag.unwrap_or_default();
+        let mut scale = 1.0;
+        if let Some((from, n)) = self.back {
+            let sp = theme.transition("spring");
+            off = [self.motion.drive_from(key("bx", n), from[0], 0.0, sp, now), self.motion.drive_from(key("by", n), from[1], 0.0, sp, now)];
+            if off == [0.0, 0.0] {
+                self.back = None;
+            }
+        }
+        let mut showing = at;
+        if let Some(fl) = self.fly {
+            showing = fl.item;
+            let dir = fl.grade.dir();
+            let sp = theme.transition("fly");
+            let out = [fl.from[0] + dir[0] * r.fly * d, fl.from[1] + dir[1] * r.fly * d];
+            let n = fl.item as u64;
+            let (ox, oy) = (self.motion.drive_from(key("fx", n), fl.from[0], out[0], sp, now), self.motion.drive_from(key("fy", n), fl.from[1], out[1], sp, now));
+            off = [ox, oy];
+            if fl.out {
+                // 缩进右下的堆：卡中心对准堆中心。
+                let pile = [(p.pile[0] + p.pile[2]) / 2.0 - (p.card[0] + p.card[2]) / 2.0, (p.pile[1] + p.pile[3]) / 2.0 - (p.card[1] + p.card[3]) / 2.0];
+                let sp = theme.transition("pile");
+                off = [self.motion.drive_from(key("px", n), ox, pile[0], sp, now), self.motion.drive_from(key("py", n), oy, pile[1], sp, now)];
+                scale = self.motion.drive_from(key("ps", n), 1.0, r.pile_scale, sp, now);
+                if scale == r.pile_scale {
+                    self.fly = None;
+                    self.serial += 1;
+                    let next = self.next_open(fl.item + 1);
+                    self.at = next.unwrap_or(fl.item);
+                    self.grab = true;
+                }
+            } else if off == out {
+                self.fly = Some(Fly { out: true, ..fl });
+            }
+        }
+        // 下一张从后面那叠升起（每次换卡一条新轨道）。
+        let peek = r.peek[0] * d * 2.0;
+        let rise = if self.fly.is_none() { self.motion.drive_from(key("rise", self.serial), peek, 0.0, theme.transition("rise"), now) } else { 0.0 };
+        off[1] += rise;
+        let Some(it) = self.items.get(showing) else { return };
+        let flip = self.motion.drive(key("flip", showing as u64), if it.shown { 1.0 } else { 0.0 }, theme.transition("flip"), now);
+        let tear = self.motion.drive(key("tear", showing as u64), if it.shown { 1.0 } else { 0.0 }, theme.transition("tear"), now);
+        let sp = theme.transition("panel");
+        let grades_in = self.motion.drive(key("grades", 0), if it.shown && self.fly.is_none() && it.judged.is_none() || it.grade.is_some() && self.fly.is_none() { 1.0 } else { 0.0 }, sp, now);
+        // 只有手拖着时才转（飞走、弹回不转）。
+        let tilt = self.drag.map_or(0.0, |dx| (dx[0] / d * r.tilt).clamp(-r.tilt_max, r.tilt_max).to_radians());
+        let hint = self.drag.and_then(|dx| hint_of(dx, r, d));
+        let tag = self.path.last().map_or("", String::as_str);
+        let view = View { item: it, color: self.color.as_deref(), tag, reveal: self.reveal, flip, tear, off, scale, tilt, hint, under: self.fly.is_none() };
+        self.fields = study_card::draw(ui, theme, &mut self.measure, p, &view, d);
+        // 揭开后浮上来三颗评分钮；改评时原来那颗带一圈。
+        if grades_in > 0.0 && self.fly.is_none() {
+            for (i, (g, _, name, icon)) in GRADES.iter().enumerate() {
+                let mut fl = Flags::default();
+                fl.selected = it.grade == Some(*g);
+                let lift = (1.0 - grades_in) * r.grade_gap * d;
+                let b = p.grades[i];
+                ui.button_as(id("grade").child(i), [b[0], b[1] + lift, b[2], b[3] + lift], Some(*icon), name, "study_grade", fl);
+            }
+        }
+        // 多选的"确定"。
+        if let Some(fc) = &it.face {
+            if fc.kind == Kind::Choice && !it.shown && fc.options.iter().filter(|o| o.1).count() > 1 {
+                ui.button_as(id("ok"), p.ok, None, "确定", "recall_start", Flags::default());
+            }
+            if fc.kind == Kind::Choice && !it.shown {
+                for (i, r) in p.options.iter().enumerate() {
+                    ui.button_as(id("option").child(i), *r, None, "", "recall_hit", Flags::default());
+                }
+            }
+        }
+    }
+
+    /// 这一帧的点击：返回、完成、‹ ›、评分钮、选项、确定。
+    pub fn handle(&mut self, events: &[Event], now: f64) {
+        for e in events {
+            let Event::Clicked(i) = *e else { continue };
+            if i == id("back") || i == id("done") {
+                self.leave = true;
+            } else if i == id("prev") {
+                self.step(-1);
+            } else if i == id("next") {
+                self.step(1);
+            } else if i == id("ok") {
+                self.reveal_now(now);
+            } else if let Some(n) = (0..GRADES.len()).find(|n| i == id("grade").child(*n)) {
+                self.grade(GRADES[n].0);
+            } else if let Some(n) = (0..self.current().map_or(0, |it| it.picked.len())).find(|n| i == id("option").child(*n)) {
+                self.pick(n, now);
+            }
+        }
+    }
+
+    /// 键盘（egui 那一趟，没有输入框抓着时）：空格揭开，1 / 2 / 3 评分，← / → 换卡。
+    pub fn keys(&mut self, ctx: &egui::Context, now: f64) {
+        if ctx.egui_wants_keyboard_input() {
+            return;
+        }
+        let pressed = |k| ctx.input(|i| i.key_pressed(k));
+        if pressed(egui::Key::Space) {
+            self.reveal_now(now);
+        }
+        for (n, k) in [egui::Key::Num1, egui::Key::Num2, egui::Key::Num3].into_iter().enumerate() {
+            if pressed(k) {
+                self.grade(GRADES[n].0);
+            }
+        }
+        if pressed(egui::Key::ArrowLeft) {
+            self.step(-1);
+        }
+        if pressed(egui::Key::ArrowRight) {
+            self.step(1);
+        }
+    }
+
+    /// 作答框、填空框（egui，打在这一帧摆好的框上）：回车 = 下一个空 / 揭开（最后一个空回车就判）。
+    pub fn fields(&mut self, ctx: &egui::Context, theme: &Theme, dpr: f32, now: f64) {
+        let rects = self.fields.clone();
+        let grab = std::mem::take(&mut self.grab);
+        let Some(it) = self.items.get_mut(self.at) else { return };
+        if it.shown || rects.is_empty() {
+            return;
+        }
+        let pad = theme.ui_style("study_field", &[]).padding * dpr;
+        let mut enter = None;
+        let n = rects.len();
+        for (k, r) in rects.iter().enumerate() {
+            let text = if it.blanks.is_empty() { &mut it.typed } else { &mut it.blanks[k] };
+            let rect = [r[0] + pad, r[1], r[2] - pad, r[3]];
+            let name = format!("study-field-{k}");
+            let resp = crate::egui_layer::line_field(ctx, &name, rect, theme, dpr, "study_field", |ui, size| {
+                ui.add_sized(size, crate::egui_layer::bare(egui::TextEdit::singleline(text)).id(egui::Id::unique(("study-field", k))))
+            });
+            if grab && k == 0 {
+                resp.request_focus();
+            }
+            if resp.lost_focus() && ctx.input(|i| i.key_pressed(egui::Key::Enter)) {
+                enter = Some(k);
+            }
+        }
+        match enter {
+            Some(k) if k + 1 < n => ctx.memory_mut(|m| m.request_focus(egui::Id::unique(("study-field", k + 1)))),
+            Some(_) => self.reveal_now(now),
+            None => {}
+        }
+    }
+}
+
+/// 拖着时卡顶浮出被拖向的那个字（还没过阈值也显示方向，过了才算数）。
+fn hint_of(dx: [f32; 2], r: &kb_theme::StudyRule, d: f32) -> Option<usize> {
+    let (ax, ay) = (dx[0].abs() / (r.drag[0] * d), -dx[1] / (r.drag[1] * d));
+    if ax.max(ay) < 0.25 {
+        return None;
+    }
+    Some(if ay > ax { Grade::Hard.index() } else if dx[0] > 0.0 { Grade::Good.index() } else { Grade::Again.index() })
+}
+
+/// 填空判对错：去掉两头空白、不分大小写。
+pub fn same_answer(a: &str, b: &str) -> bool {
+    a.trim().to_lowercase() == b.trim().to_lowercase()
+}
