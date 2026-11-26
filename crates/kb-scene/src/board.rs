@@ -242,6 +242,11 @@ impl Board {
         Some((a.inst, a.at(p)?))
     }
 
+    /// 组件上一帧报的全部落点（屏幕像素）：表格格子的输入框按它找位置。
+    pub fn pills(&self) -> &[(Rect, Hit)] {
+        &self.pills
+    }
+
     /// 屏幕点下组件里最上面那处（按上一帧画的位置，后画的在上面）。
     pub fn hit_at(&self, p: Point) -> Option<&Hit> {
         self.hits_at(p).next()
@@ -680,7 +685,7 @@ impl Board {
             let rect = [at[0] - w, at[1] - h, at[0] + w, at[1] + h];
             if overlaps(rect, screen) {
                 let feed = ui.views.and_then(|f| f.get(&c.id)).map(|f| &**f);
-                let cx = BuildCx { theme, rect, k, dpr, seed: c.id.seed(), feed, lift: ui.lift, grip: false };
+                let cx = BuildCx { theme, rect, k, dpr, seed: c.id.seed(), id: c.id, feed, lift: ui.lift, grip: false };
                 kind.build(&comp.data, &cx, &mut items);
                 self.pills.extend(kind.hits(&comp.data, &cx));
             }

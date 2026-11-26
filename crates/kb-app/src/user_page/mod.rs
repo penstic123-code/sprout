@@ -23,7 +23,7 @@ use serde_json::json;
 use arrange::{Box4, Mode};
 use place::Places;
 
-use crate::{layers::USER_PAGE, measure::Measure, ops::Request};
+use crate::{layers::USER_PAGE, measure::Measure, ops::Request, sheet_edit};
 
 /// 页面里控件的 id。
 fn id(name: &str) -> kb_ui::Id {
@@ -89,6 +89,8 @@ pub struct UserPages {
     asks: Vec<Request>,
     /// 点了组件里的一张卡：白板页面沉浸打开它。
     opened: Option<Id>,
+    /// 点了表格组件的一个格子：（组件、行、列）。
+    cell: Option<(Id, String, String)>,
     measure: Measure,
 }
 
@@ -120,6 +122,16 @@ impl UserPages {
     /// 固定页里点了哪块里的哪张卡。
     pub fn take_clicked(&mut self) -> Option<(Id, Id)> {
         self.clicked.take()
+    }
+
+    /// 点了表格组件的哪个格子（组件、行、列）：外壳照它开输入框。
+    pub fn take_cell(&mut self) -> Option<(Id, String, String)> {
+        self.cell.take()
+    }
+
+    /// 上一帧组件报的落点（屏幕像素）。
+    pub fn pills(&self) -> &[(Rect, Hit)] {
+        &self.pills
     }
 
     /// 点了组件里的哪张卡（节点 id）。
@@ -289,6 +301,9 @@ impl UserPages {
                     Some(Hit::Card(node)) if self.fixed.is_some() => self.clicked = Some((dr.block, node)),
                     Some(Hit::Card(node)) => self.opened = Some(node),
                     Some(Hit::Answer(message, index, accept)) => self.asks.push(Request::resolve((message, index), accept)),
+                    Some(Hit::Cell(comp, row, col)) => self.cell = Some((comp, row, col)),
+                    Some(Hit::AddRow(comp)) => self.asks.push(sheet_edit::grow(comp, false)),
+                    Some(Hit::AddCol(comp)) => self.asks.push(sheet_edit::grow(comp, true)),
                     _ => {}
                 },
                 _ => {}
@@ -369,7 +384,7 @@ impl UserPages {
                 continue;
             }
             let feed = f.feeds.get(bid).map(|x| &**x);
-            let cx = BuildCx { theme, rect: r, k: p.k, dpr: d, seed: bid.seed(), feed, lift: lift.map(|(n, by, _)| (n, by)), grip: lift.is_some_and(|l| l.2) };
+            let cx = BuildCx { theme, rect: r, k: p.k, dpr: d, seed: bid.seed(), id: *bid, feed, lift: lift.map(|(n, by, _)| (n, by)), grip: lift.is_some_and(|l| l.2) };
             kind.build(&c.data, &cx, &mut out);
             self.pills.extend(kind.hits(&c.data, &cx));
         }

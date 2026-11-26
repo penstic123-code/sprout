@@ -60,7 +60,7 @@ pub fn feed(snap: &Snapshot, view: &View, settings: &Settings, today: &str, wait
     };
     let fields = settings.view.fields.iter().map(|(name, default)| (name.clone(), view.fields.get(name).unwrap_or(default).clone())).collect();
     let clock = (view.show == Show::Calendar).then(|| week_clock(today, settings.view.week_start));
-    Ok(Feed { rows, columns, fields, drop: drop_values(&q, today), group: q.group.clone(), focus: None, clock })
+    Ok(Feed { rows, columns, heads: Vec::new(), fields, drop: drop_values(&q, today), group: q.group.clone(), focus: None, clock })
 }
 
 /// 今天所在的那一周（从 week_start 起七天）；`now` 先填今天零点，kb-app 每分钟换成真的（kb-scene 不读钟）。

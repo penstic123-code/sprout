@@ -106,7 +106,7 @@ graph BT
 | `Region` | batch、keep、place、style、update_page | — |
 | `Session` | batch、chat_session | — |
 | `Message` | accept、batch、chat_append、decline | — |
-| `Component` | batch、move、update_page、update_progress、update_relation_board、update_view | `nest.rs`（lib.rs、settle） |
+| `Component` | batch、move、update_page、update_progress、update_relation_board、update_sheet、update_view | `nest.rs`（lib.rs、settle） |
 | `Stroke` | batch、delete、draw、erase、update_page | `nest.rs`（lib.rs、settle） |
 | `Review` | batch、review | — |
 | `Bend` | batch、bend | — |
@@ -157,6 +157,7 @@ graph BT
 | `accept_card` | `kb-command/commands/accept_card.rs` |  |  | 是 |  | — |
 | `reject_card` | `kb-command/commands/reject_card.rs` |  |  | 是 |  | — |
 | `update_relation_board` | `kb-command/commands/update_relation_board.rs` |  |  |  |  | Component |
+| `update_sheet` | `kb-command/commands/update_sheet.rs` |  |  |  |  | Component |
 | `update_view` | `kb-command/commands/update_view.rs` |  |  |  |  | Component |
 | `update_page` | `kb-command/commands/update_page.rs` |  |  |  |  | Component、Region、Stroke |
 | `draw` | `kb-command/commands/draw.rs` |  |  |  |  | Stroke |
@@ -248,7 +249,7 @@ graph BT
 | `layout` | 1 | kb-app/nav.rs、kb-app/spotlight.rs |
 | `tree` | 1 | kb-scene/basis.rs、kb-scene/space.rs |
 | `edge` | 13 | kb-app/note_edit.rs、kb-app/spotlight.rs、kb-app/tree_view.rs、kb-scene/basis.rs、kb-scene/board.rs、kb-scene/components/relation_board.rs、kb-scene/lift.rs、kb-scene/space.rs |
-| `component` | 26 | kb-app/chat/view.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs、kb-scene/components/view/bars.rs、kb-scene/components/view/card.rs、kb-scene/components/view/gallery.rs、kb-scene/components/view/mod.rs、kb-scene/components/view/parts.rs、kb-scene/components/view/proposals.rs、kb-scene/components/view/todo.rs |
+| `component` | 26 | kb-app/chat/view.rs、kb-app/sheet_edit.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs、kb-scene/components/view/bars.rs、kb-scene/components/view/card.rs、kb-scene/components/view/gallery.rs、kb-scene/components/view/mod.rs、kb-scene/components/view/parts.rs、kb-scene/components/view/proposals.rs、kb-scene/components/view/todo.rs |
 | `stroke` | 3 | kb-app/brush_shots.rs、kb-app/ink_pop.rs、kb-app/page_ink.rs、kb-app/pen.rs、kb-app/settings_page/mod.rs、kb-app/settings_page/view.rs、kb-app/sketch.rs、kb-scene/ink/mod.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |
 | `week` | 1 | kb-scene/components/view/calendar.rs |
 | `edit` | 1 | kb-app/board_page.rs、kb-app/canvas.rs、kb-app/user_page/mod.rs、kb-scene/marks.rs |
@@ -301,8 +302,8 @@ graph BT
 
 | 注册表 | 特征 | 条目 |
 |---|---|---|
-| `kb-command/commands/mod.rs` `ALL` | `Command` | `create`、`patch`、`place`、`attach`、`move`、`connect`、`reparent`、`read`、`read_canvas`、`read_component`、`search`、`keep`、`search_chat`、`style`、`bend`、`list`、`query`、`set_property`、`suggest`、`confirm_relation`、`reject_relation`、`update_progress`、`review`、`review_queue`、`note_stats`、`inbox`、`last_organize`、`usage_days`、`card`、`flashcard`、`decks`、`deck_cards`、`deck_create`、`deck_edit`、`deck_delete`、`deck_move`、`propose_card`、`accept_card`、`reject_card`、`update_relation_board`、`update_view`、`update_page`、`draw`、`erase`、`delete`、`duplicate`、`excerpt`、`merge`、`supersede`、`propose_topic`、`accept`、`decline`、`settle`、`batch`、`undo`、`redo`、`chat_session`、`chat_append` |
+| `kb-command/commands/mod.rs` `ALL` | `Command` | `create`、`patch`、`place`、`attach`、`move`、`connect`、`reparent`、`read`、`read_canvas`、`read_component`、`search`、`keep`、`search_chat`、`style`、`bend`、`list`、`query`、`set_property`、`suggest`、`confirm_relation`、`reject_relation`、`update_progress`、`review`、`review_queue`、`note_stats`、`inbox`、`last_organize`、`usage_days`、`card`、`flashcard`、`decks`、`deck_cards`、`deck_create`、`deck_edit`、`deck_delete`、`deck_move`、`propose_card`、`accept_card`、`reject_card`、`update_relation_board`、`update_sheet`、`update_view`、`update_page`、`draw`、`erase`、`delete`、`duplicate`、`excerpt`、`merge`、`supersede`、`propose_topic`、`accept`、`decline`、`settle`、`batch`、`undo`、`redo`、`chat_session`、`chat_append` |
 | `kb-layout/lib.rs` `LAYOUTS` | `Layout` | `force`、`radial` |
-| `kb-scene/components/mod.rs` `ALL` | `Component` | `ProgressCard`、`RelationBoardCard`、`ViewCard` |
+| `kb-scene/components/mod.rs` `ALL` | `Component` | `ProgressCard`、`RelationBoardCard`、`SheetCard`、`ViewCard` |
 | `kb-scene/components/view/mod.rs` `DRAWINGS` | `Drawing` | `List`、`Table`、`Board`、`Calendar`、`Gallery`、`Matrix`、`Tree`、`Todo`、`Proposals`、`Bars` |
 | `kb-ai/providers/mod.rs` `make` | `ModelProvider` | `claude`、`fake`、`fake-draw`、`fake-organize` |

@@ -4,7 +4,7 @@
 
 use std::collections::HashSet;
 
-use kb_domain::{progress, relation_board, view, Id, RelationKind, RelationStatus, Snapshot};
+use kb_domain::{progress, relation_board, sheet, view, Id, RelationKind, RelationStatus, Snapshot};
 
 use crate::{view_rows, Settings};
 
@@ -48,6 +48,11 @@ pub fn canvas_summary(snap: &Snapshot, settings: &Settings, canvas: Option<Id>, 
     for c in snap.components.values().filter(|c| c.region == region.id && c.kind == relation_board::KIND).take(max_items) {
         if let Ok(b) = serde_json::from_str::<relation_board::RelationBoard>(&c.data) {
             out.push(format!("- 关系白板 {} {}", c.id, b.summary()));
+        }
+    }
+    for c in snap.components.values().filter(|c| c.region == region.id && c.kind == sheet::KIND).take(max_items) {
+        if let Ok(t) = serde_json::from_str::<sheet::Sheet>(&c.data) {
+            out.push(format!("- 表格 {} {}", c.id, t.summary()));
         }
     }
     let today = crate::clock::today();

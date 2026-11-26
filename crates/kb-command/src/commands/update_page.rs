@@ -35,7 +35,7 @@ impl Command for UpdatePage {
     fn schema(&self) -> Value {
         let block = obj(
             "一块：一个组件。at、size 是格子数（页面 30 格宽）",
-            &[("kind", one_of("组件种类", &["view", "progress", "relation_board"])), ("at", pair("左上角在第几格 [列, 行]；不写放到页面最下面")), ("size", pair("几格宽、几格高")), ("data", json!({ "type": "object", "description": "那种组件的数据，视图同 update_view 的字段（title、show、query……）" }))],
+            &[("kind", one_of("组件种类", &["view", "sheet", "progress", "relation_board"])), ("at", pair("左上角在第几格 [列, 行]；不写放到页面最下面")), ("size", pair("几格宽、几格高")), ("data", json!({ "type": "object", "description": "那种组件的数据，视图同 update_view 的字段（title、show、query……），表格是 { title, cols: [{ key, label }], rows: [{ key, cells }] }" }))],
             &["kind", "size", "data"],
         );
         obj(

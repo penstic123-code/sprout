@@ -37,6 +37,7 @@ const GROUPS: [(&str, &[(&str, Scene)]); 18] = [
         ("co2", crate::co2_shots::run),
         ("proposal", crate::proposal_shots::run),
         ("views", crate::views_shots::run),
+        ("sheet", crate::sheet_shots::run),
     ]),
     ("edit", &[("edit", crate::edit_shots::run)]),
     ("float", &[("float", crate::float_shots::run)]),
