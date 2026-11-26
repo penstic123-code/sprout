@@ -115,7 +115,7 @@ fn run(dll_dir: &std::path::Path, rx: Receiver<Msg>) {
         let (client, reply) = match task {
             Task::Open(c, book) => (c, Reply::Opened { sizes: with(&mut docs, |d| d.sizes(&book)), book }),
             Task::Do(c, want) => match want.job {
-                Job::Render { side } => (c, Reply::Page { image: with(&mut docs, |d| d.render(&want.book, want.page, side)), want }),
+                Job::Render { side, tile } => (c, Reply::Page { image: with(&mut docs, |d| d.render(&want.book, want.page, side, tile)), want }),
                 Job::Text => (c, Reply::Text { layer: with(&mut docs, |d| d.text(&want.book, want.page)), want }),
             },
         };
@@ -138,10 +138,10 @@ fn with<T>(docs: &mut Result<pdf::Docs, String>, f: impl FnOnce(&mut pdf::Docs) 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Tier;
+    use crate::{Tier, Tile};
     use std::{path::Path, sync::Arc};
 
-    /// 走一遍真的 PDFium（先跑 scripts/fetch-pdfium.ps1）：testdata/zh.pdf 是手写的一页中文、字体不内嵌（STSong-Light）。
+    /// 走一遍真的 PDFium（先跑 scripts/fetch-pdfium.ps1；PDFium 全进程不能并发，所以只有这一个测试起文档线程，切块也在里面验）：testdata/zh.pdf 是手写的一页中文、字体不内嵌（STSong-Light）。
     #[test]
     fn opens_renders_and_reads_chinese() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -152,12 +152,36 @@ mod tests {
         let Reply::Opened { sizes, .. } = replies.recv().unwrap() else { panic!("先回尺寸") };
         assert_eq!(sizes.unwrap(), vec![[595.0, 842.0]]);
         let want = |job, tier| Want { book: book.clone(), page: 0, job, tier };
-        client.want(vec![want(Job::Text, Tier::TextLayer), want(Job::Render { side: 512 }, Tier::Visible)]);
+        client.want(vec![want(Job::Text, Tier::TextLayer), want(Job::Render { side: 512, tile: Tile::WHOLE }, Tier::Visible)]);
         let Reply::Page { image, .. } = replies.recv().unwrap() else { panic!("看得见的页先于文字层") };
         let image = image.unwrap();
         assert_eq!((image.width.max(image.height), image.rgba.len()), (512, (image.width * image.height * 4) as usize));
         let Reply::Text { layer, .. } = replies.recv().unwrap() else { panic!("文字层") };
         let layer = layer.unwrap();
         assert!(crate::quote(&layer, 0..layer.chars.len()).starts_with("床前明月光，疑是地上霜。\n"));
+        tiles_stitch_into_the_whole_page(&client, &replies, &book);
+    }
+
+    /// 切块渲染：四块拼起来和同一分辨率的整页几乎逐字节一致（块的偏移、取整、接缝都对）。
+    fn tiles_stitch_into_the_whole_page(client: &Client, replies: &Receiver<Reply>, book: &Book) {
+        let render = |side, tile| {
+            client.want(vec![Want { book: book.clone(), page: 0, job: Job::Render { side, tile }, tier: Tier::Visible }]);
+            let Reply::Page { image, .. } = replies.recv().unwrap() else { panic!("页图") };
+            image.unwrap()
+        };
+        let whole = render(1024, Tile::WHOLE);
+        let mut got = vec![0u8; whole.rgba.len()];
+        for (row, col) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+            let t = render(512, Tile { k: 2, col, row });
+            // 取整后第 1 列 / 行从整页的一半（向下取整）开始
+            let (x0, y0) = (col * (whole.width / 2), row * (whole.height / 2));
+            for y in 0..t.height {
+                let (src, dst) = ((y * t.width * 4) as usize, (((y0 + y) * whole.width + x0) * 4) as usize);
+                got[dst..dst + (t.width * 4) as usize].copy_from_slice(&t.rgba[src..src + (t.width * 4) as usize]);
+            }
+        }
+        // 跨缝的字形两边各抗锯齿一次，边缘会差几个灰度（实测约万分之三的字节、只在缝边）；其余必须逐字节一致
+        let bad = got.iter().zip(&whole.rgba).filter(|(a, b)| a != b).count();
+        assert!(bad * 1000 < got.len(), "拼起来的块和整页差太多：{bad} 个字节");
     }
 }

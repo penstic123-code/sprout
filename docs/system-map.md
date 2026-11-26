@@ -9,7 +9,7 @@
 | crate | 依赖 | 被谁依赖 |
 |---|---|---|
 | `kb-ai` | kb-command、kb-domain、kb-graph、kb-settings | kb-app、kb-cli |
-| `kb-app` | kb-ai、kb-command、kb-domain、kb-layout、kb-motion、kb-render、kb-retrieval、kb-scene、kb-settings、kb-store、kb-theme、kb-ui | — |
+| `kb-app` | kb-ai、kb-command、kb-domain、kb-layout、kb-motion、kb-reader、kb-render、kb-retrieval、kb-scene、kb-settings、kb-store、kb-theme、kb-ui | — |
 | `kb-cli` | kb-ai、kb-command、kb-domain、kb-graph、kb-retrieval、kb-store | — |
 | `kb-command` | kb-domain、kb-layout、kb-settings | kb-ai、kb-app、kb-cli、kb-mcp |
 | `kb-domain` | — | kb-ai、kb-app、kb-cli、kb-command、kb-graph、kb-layout、kb-mcp、kb-retrieval、kb-scene、kb-store |
@@ -17,7 +17,7 @@
 | `kb-layout` | kb-domain | kb-app、kb-command、kb-scene |
 | `kb-mcp` | kb-command、kb-domain、kb-retrieval、kb-store | — |
 | `kb-motion` | kb-theme | kb-app、kb-scene、kb-ui |
-| `kb-reader` | — | — |
+| `kb-reader` | — | kb-app |
 | `kb-render` | kb-scene | kb-app |
 | `kb-retrieval` | kb-domain、kb-settings | kb-app、kb-cli、kb-mcp |
 | `kb-scene` | kb-domain、kb-layout、kb-motion、kb-theme | kb-app、kb-render、kb-ui |
@@ -37,6 +37,7 @@ graph BT
   kb_app[kb-app] --> kb_domain[kb-domain]
   kb_app[kb-app] --> kb_layout[kb-layout]
   kb_app[kb-app] --> kb_motion[kb-motion]
+  kb_app[kb-app] --> kb_reader[kb-reader]
   kb_app[kb-app] --> kb_render[kb-render]
   kb_app[kb-app] --> kb_retrieval[kb-retrieval]
   kb_app[kb-app] --> kb_scene[kb-scene]
@@ -213,17 +214,18 @@ graph BT
 |---|---|---|
 | `kb-ai/session.rs` | 170：thread::spawn | 167 |
 | `kb-app/background.rs` | 61：thread::Builder `kb-background` | 60 |
+| `kb-app/books.rs` | 70：thread::Builder `kb-book-pixels` | — |
 | `kb-app/ops.rs` | 143：thread::spawn | 141 |
 | `kb-app/organize_timer.rs` | 73：thread::spawn | — |
 | `kb-app/player.rs` | 58：thread::Builder `kb-player` | 57 |
 | `kb-mcp/server.rs` | 82：spawn_blocking | — |
 | `kb-reader/thread.rs` | 45：thread::Builder `kb-reader` | 44、51 |
-| `kb-render/images.rs` | 76：thread::Builder `kb-images` | 72、73 |
+| `kb-render/source.rs` | 74：thread::Builder `kb-images` | 71 |
 | `kb-retrieval/worker.rs` | 30：thread::spawn | 25 |
 | `kb-store/vault.rs` | 71：thread::spawn | 65、152、194、214、233、250 |
 | `kb-theme/watch.rs` | 13：thread::spawn | — |
 
-- 只建通道、不在本文件起线程：—
+- 只建通道、不在本文件起线程：kb-render/images.rs
 - ArcSwap：kb-store/feed.rs
 - 回界面线程的事件（`send_event`）：kb-app/window.rs
 - 文件监听（`notify::`）：kb-store/vault.rs、kb-store/watch.rs

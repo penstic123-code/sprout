@@ -10,7 +10,7 @@ use kb_render::{Renderer, device, readback};
 use kb_scene::{Board, DrawList, Ui, Viewport};
 use kb_theme::Theme;
 
-use crate::{stage::Stage, themes::Files};
+use crate::{books::Books, stage::Stage, themes::Files};
 
 /// （宽, 高, 系统缩放）
 pub const SIZES: [(u32, u32, f64); 2] = [(1280, 800, 1.0), (1920, 1080, 1.5)];
@@ -88,7 +88,9 @@ impl<'a> Shooter<'a> {
 
     /// 位图从 root 读（src 相对它）；不设就只有占位。
     pub fn images(&mut self, root: std::path::PathBuf) {
-        self.renderer.set_images(root, || {});
+        let mut books = Books::start(Some(&root));
+        self.renderer.set_images(root, books.settings.cache_mb << 20, || {});
+        self.renderer.add_source("page:", books.source());
     }
 
     /// 一个当场建缓存的舞台（离屏不挂后台线程）：画帧、相机、进出框都走 Stage，和窗口同一份步骤。

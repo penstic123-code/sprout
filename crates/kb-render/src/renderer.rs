@@ -6,7 +6,13 @@ use std::path::PathBuf;
 use kb_scene::DrawList;
 use vello::{AaConfig, AaSupport, RenderParams, RendererOptions, Scene, peniko::Color};
 
-use crate::{encode, images::Images, text::TextCache, tiles::Tiles};
+use crate::{
+    encode,
+    images::Images,
+    source::{PixelSource, Sink},
+    text::TextCache,
+    tiles::Tiles,
+};
 
 pub struct Renderer {
     vello: vello::Renderer,
@@ -24,9 +30,14 @@ impl Renderer {
         Self { vello, scene: Scene::new(), text: TextCache::new(extra_fonts), tiles: Tiles::default(), images: None }
     }
 
-    /// 接上知识库：Prim::Image 的 src 相对 root 读。wake 在后台解好一张图时调用（后台线程上），叫窗口重画。
-    pub fn set_images(&mut self, root: PathBuf, wake: impl Fn() + Send + 'static) {
-        self.images = Some(Images::new(root, wake));
+    /// 接上知识库：Prim::Image 的 src 相对 root 读。budget 是位图缓存的字节上限。wake 在后台好一张图时调用（后台线程上），叫窗口重画。
+    pub fn set_images(&mut self, root: PathBuf, budget: usize, wake: impl Fn() + Send + Sync + 'static) {
+        self.images = Some(Images::new(root, budget, wake));
+    }
+
+    /// 登记一个像素来源：src 以 prefix 开头的图交给它（先 set_images）。
+    pub fn add_source(&mut self, prefix: &'static str, make: impl FnOnce(Sink) -> Box<dyn PixelSource>) {
+        self.images.as_mut().expect("先 set_images").add_source(prefix, make);
     }
 
     /// 离屏截图用：等后台把在解的图解完。有新图到了返回 true，再画一遍才看得到。
