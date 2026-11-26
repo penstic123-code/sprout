@@ -26,7 +26,7 @@
 | 操作日志、撤销所需的逆改动 | kb-store 写入线程（`op_log.rs`） | 命令层读（`undo`、`redo`、`read_canvas` 回放） | 只有写入流程本身；归档在写入线程空闲时（`maintain.rs`） | 写入第 3 步写 pending，第 5 步标完成 | SQLite `op_log`、`op_archive`、`meta.op_floor` |
 | 快照发布 | kb-store 写入线程，唯一发布者（`feed.rs`，ArcSwap） | 任何线程不等锁地取 | 不能改，只能经写入产生新的 | 写入第 5 步；界面在命令线程回 `Reply` 或 `Changed::Data` 时换上（有请求没做完时不换） | 内存 |
 | 撤销历史（"一次动作"的分组） | kb-app 命令线程（`ops.rs` 的 `undo` / `redo` 栈） | 只有命令线程 | 界面的动作、AI 一整轮（`Request::Record`）、定时整理的一整轮各记一组；撤销本身走 `undo` 命令（只归用户） | 每个请求做完 | 内存，关窗口即丢；权威记录是 op_log |
-| 聊天会话、消息、内容块 | kb-store 写入线程（`persist.rs`） | 命令线程读（`chat_state.rs`，只读连接）；界面只持有 `ChatPane` 里显示要的那份 | `chat_session`、`chat_append`（AI 一轮在 kb-ai 的轮次线程里调）；`accept`、`decline` 改消息里的提议 | 写入第 3 步；流式文字先在轮次线程的通道里，落库后才算数 | SQLite `session`、`message`、`block` |
+| 聊天会话、消息、内容块 | kb-store 写入线程（`persist.rs`） | 命令线程读（`chat_state.rs`，只读连接）；界面只持有 `ChatPane` 里显示要的那份 | `chat_session`、`chat_append`（AI 一轮在 kb-ai 的轮次线程里调）；`accept`、`decline` 改消息里的提议；`search_chat` 只读扫会话 | 写入第 3 步；流式文字先在轮次线程的通道里，落库后才算数 | SQLite `session`、`message`、`block` |
 | 派生表：节点索引、双链索引、全文 | kb-store 写入线程（`index.rs`） | 搜索走只读连接 | 不能直接改；笔记变了由写入流程重建，派生表版本不符整批重建 | 写入第 5 步 | SQLite `node_index`、`edge_index`、`fts`（可重建） |
 | 派生表：检索向量 | 算：kb-retrieval 后台线程（`worker.rs`）；写：kb-store 写入线程（`embedding.rs`，经 `Job::Vectors`） | 搜索走只读连接 | `VectorStore::put_vectors`，只有检索线程调 | 快照发布后通知检索线程，合并成一次再算 | SQLite `embedding`（可重建） |
 | 主题文件 | 人（开发者改 `assets/theme/`，用户改 `.kb/theme.toml`）；程序不写 | 界面线程持有当前 `Theme` | kb-theme 轮询线程（`watch.rs`）看到修改时间变了 → `Changed::Theme` → 界面线程 `themes.rs` 重新加载、换上（版本号加一） | 一帧开头处理事件时 | `assets/theme/*.toml`、`.kb/theme.toml` |

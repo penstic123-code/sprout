@@ -270,7 +270,7 @@ impl BoardPage {
             Reply::Proposals(list) => self.proposals = list,
             Reply::Turn { session, turn, canvas } => self.pane.started(session, turn, canvas),
             Reply::Ai(info) => self.pane.ai = info,
-            Reply::Found(q, hits) => self.search.found(q, hits),
+            Reply::Found(q, hits, chats) => self.search.found(q, hits, chats),
             Reply::Read(name, v) => self.recall.reply(name, &v),
             Reply::Canvas { region, rev, snap } => self.pane.previews.loaded(region, rev, snap),
             Reply::Component { id, rev, comp } => self.pane.previews.loaded_card(id, rev, comp),

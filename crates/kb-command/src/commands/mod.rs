@@ -24,6 +24,7 @@ mod draw;
 mod erase;
 mod excerpt;
 mod flashcard;
+mod keep;
 mod list;
 mod merge;
 mod move_;
@@ -41,6 +42,7 @@ mod reject_relation;
 mod review;
 mod review_queue;
 mod search;
+mod search_chat;
 mod set_property;
 mod settle;
 mod style;
@@ -62,6 +64,8 @@ pub const ALL: &[&dyn Command] = &[
     &read_canvas::ReadCanvas,
     &read_component::ReadComponent,
     &search::Search,
+    &keep::Keep,
+    &search_chat::SearchChat,
     &style::Style,
     &bend::Bend,
     &list::List,

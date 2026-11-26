@@ -79,3 +79,15 @@ pub fn tool_line(name: &str, brief: Option<&str>, snap: &Snapshot) -> String {
     };
     format!("{name} · {shown}")
 }
+
+/// 选中的几轮（每轮开头的下标）→ keep 命令的 turns：问 = 那句用户的话，答 = 到下一句用户的话之前所有 AI 文字，空行隔开。
+pub fn turns(entries: &[Entry], starts: &[usize]) -> Vec<Value> {
+    starts
+        .iter()
+        .filter_map(|&i| {
+            let Some(Entry::User(ask)) = entries.get(i) else { return None };
+            let answer: Vec<&str> = entries[i + 1..].iter().take_while(|e| !matches!(e, Entry::User(_))).filter_map(|e| if let Entry::Ai(t) = e { Some(t.as_str()) } else { None }).collect();
+            Some(serde_json::json!({ "ask": ask, "answer": answer.join("\n\n") }))
+        })
+        .collect()
+}

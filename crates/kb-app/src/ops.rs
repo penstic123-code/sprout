@@ -54,6 +54,8 @@ pub enum Request {
     SetModel(kb_ai::Task, String),
     /// 每日整理的时刻（"HH:MM"，空 = 关），写进知识库的 settings.toml。
     SetOrganize(String),
+    /// 聊天选中的几轮留成卡 / 做成白板（keep 命令的参数，intents.rs 拼好）。一次动作，可撤销。
+    Keep(Value),
     /// 搜索（混合检索，只读）：结果回 Found。
     Search(String),
     /// 页面要的一个只读命令（闪卡页的 decks、deck_cards）：结果原样回 Read（命令名、回答；失败是 Null）。
@@ -127,7 +129,7 @@ pub enum Reply {
     Turn { session: Session, turn: TurnHandle, canvas: Option<Id> },
     Ai(AiInfo),
     /// 搜索结果：查询和各条（节点 id、标题、摘要）。
-    Found(String, Vec<crate::search::Hit>),
+    Found(String, Vec<crate::search::Hit>, Vec<crate::search::ChatHit>),
     /// 只读命令 Read 的回答：命令名、回答（失败是 Null）。
     Read(&'static str, Value),
     /// 历史版本的白板（只含这一块）。
@@ -291,11 +293,12 @@ impl Worker {
             Request::ClearKey => return Reply::Ai(self.ai.set_key(None)),
             Request::SetModel(task, m) => return Reply::Ai(self.ai.set_model(task, &m)),
             Request::SetOrganize(t) => return Reply::Ai(self.ai.set_organize(&t)),
-            Request::Search(q) => return Reply::Found(q.clone(), self.search(&q)),
+            Request::Search(q) => return Reply::Found(q.clone(), self.search(&q), self.search_chats(&q)),
             Request::Read(name, args) => return Reply::Read(name, self.run(name, args).unwrap_or_default()),
             Request::Arrange { space, region, pinned, spacing } => self.arrange(&snap, space, region, &pinned, spacing),
             Request::Canvas { region, rev } => return Reply::Canvas { region, rev, snap: canvas_at(&self.engine, region, rev) },
             Request::Component { id, rev } => return Reply::Component { id, rev, comp: component_at(&self.engine, id, rev) },
+            Request::Keep(args) => _ = self.act("keep", args),
             Request::Draw(args) => _ = self.act("draw", args),
             Request::Erase(ids) => _ = self.act("erase", json!({ "strokes": ids })),
             Request::Restate { from, to, ty, confirm } => {
@@ -382,7 +385,17 @@ impl Worker {
         let hits = out["hits"].as_array().cloned().unwrap_or_default();
         let one_line = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
         hits.iter()
-            .filter_map(|h| Some(crate::search::Hit { id: h["id"].as_str()?.parse().ok()?, title: h["title"].as_str()?.to_string(), snippet: one_line(h["snippet"].as_str().unwrap_or("")) }))
+            .filter_map(|h| Some(crate::search::Hit { id: h["id"].as_str()?.parse().ok()?, title: h["title"].as_str()?.to_string(), snippet: one_line(h["snippet"].as_str().unwrap_or("")), kind: h["kind"].as_str().unwrap_or("note").to_string(), region: h["region"].as_str().map(String::from) }))
+            .collect()
+    }
+
+    /// 搜对话（search_chat 命令），摘要折成一行。
+    fn search_chats(&self, query: &str) -> Vec<crate::search::ChatHit> {
+        let out = self.run("search_chat", json!({ "query": query })).unwrap_or_default();
+        let hits = out["hits"].as_array().cloned().unwrap_or_default();
+        let one_line = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+        hits.iter()
+            .filter_map(|h| Some(crate::search::ChatHit { id: h["session"].as_str()?.parse().ok()?, title: h["title"].as_str()?.to_string(), snippet: one_line(h["snippet"].as_str().unwrap_or("")) }))
             .collect()
     }
 

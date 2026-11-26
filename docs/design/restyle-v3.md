@@ -157,7 +157,7 @@ event = { into = "$face", t = 0.07 }      # 周历事件块的底
 - **导航**：kb-ui `widgets/navbar.rs`（`Ui::navbar`，旧 `sidebar.rs` 的窄栏删了，可收起面板改名 `widgets/panel.rs` 的 `Ui::panel`）。部件 `[ui.nav_strip]`（整条高 52、圆钮离右边 24、圆钮间 10）、`[ui.nav]`（胶囊：纸 + float）、`[ui.nav_item]`（平放，当前 = `selected_flat`）、`[ui.nav_corner]`（圆钮 40，平放；"我"当前时拿起来）；`[ui.sidebar*]` 删。页面表 kb-app `page.rs` `rows()`：没做的页面先打开白板，亮点的那一项；开机页 `START`（现在"白板"，主页做好改"主页"）；新 `Opens::New`（＋，先在白板正中建卡），`Opens::Chat` 删（对话栏自己就是）。
 - **摆放**：kb-app `layers.rs` 每层一个函数：`nav_strip`、`chat_panel`、`chat_fab`，白板露出来的那块 `board_area`（导航条下面、面板右边）由它们推出；面包屑、右上工具条贴这块的角（工具条的 dpr 双乘顺手修了）。
 - **聊天面板**：`[ui.chat]` 面板色 + float、圆角 l，宽 272、离左下 12；会话名 + 小箭头是 kb-ui 新 `drop_title.rs`（`[ui.chat_head]` `[ui.chat_head_arrow]`）；两枚小圆钮（选取、收起）；过去的对话盖住消息和输入框（"新对话" `[ui.chat_new]` + 会话列表）；收起后左下 `[ui.chat_fab]` 圆钮 + `[ui.chat_fab_dot]` 黄点（新 token `notice` = 黄源色）；选取模式：`chat_list` 多一个 `pick` 参数（每轮一个圈 `[ui.chat_pick]`，没选的按 `[ui.chat_unpicked]`（`$o_half`）淡下），输入框换成操作条 `[ui.chat_pickbar]` + 两颗 `[ui.chat_pick_button]`；气泡改成内嵌色平放、字换 `t_*` 令牌，输入框 `[ui.chat_input]`。图标新增 home / plan / cards / book / pick / panel / chevron_up。
-- **没接上的**：做成白板 / 放进收集盒没有命令，落在 `intents.rs` `keep_turns_todo`；黄点要收集盒数据（S2a），`ChatPane::inbox_waiting` 现在没人置；会话没有时间和"做过白板"的记录，过去的对话不分今天 / 昨天组、没有白板小签；新对话入口挪进过去的对话，设置只从导航进；顶行的"n 条待整理 · 今晚 23:00"没做（同样等收集盒）。
+- **没接上的**：（已补：做成白板 / 放进收集盒走命令 `keep`，见 commands.md 4.6）；黄点要收集盒数据（S2a），`ChatPane::inbox_waiting` 现在没人置；会话没有时间和"做过白板"的记录，过去的对话不分今天 / 昨天组、没有白板小签；新对话入口挪进过去的对话，设置只从导航进；顶行的"n 条待整理 · 今晚 23:00"没做（同样等收集盒）。
 
 ### 1.12 主人 2026-11-26 定稿：暖白、浅槽（V4）
 
@@ -180,7 +180,7 @@ event = { into = "$face", t = 0.07 }      # 周历事件块的底
 
 - **浮层**：kb-app `search_overlay.rs`（版面 `geo` 一处算，画 `frame`、事件 `handle`、打字和键盘 `field`），`layers.rs` 新层 `SEARCH`（在导航之上，蒙层盖整窗；`Pass.search` 有值才画）。kb-ui 新 `widgets/search_row.rs`（一条结果）、`Ui::icon`（不可点图标）、`draw_spans`（行内样式）。部件 `[ui.search_veil]`（`$veil` = 桌面色 62%）`[ui.search]`（宽 640、最高 576、离顶和左右边 64）`[ui.search_input]`（行高 68，字 22 / 500）`[ui.search_group]` `[ui.search_row]`（+ `_selected` = 卡面 + 棱 + e1）`[ui.search_swatch]` `[ui.search_snippet]`；旧 `[ui.search_results]` 删了。
 - **入口**：导航放大镜、Ctrl+F、Ctrl+K 都叫出浮层；点蒙层、Esc 收起，上下键循环，回车 / 点一条跳到那张卡。白板右上角原来的搜索框和下拉结果删了（工具条只剩树状图、聚焦）。
-- **和样张不同**：只有"卡片"一组（没有搜会话的命令，E6 的会话组等有了再加）；右边没有区域页签（结果里没带区域，要加得改 `search` 命令）；行首小块里一律是"卡片"图标（结果没带种类）；摘要命中字是加粗 + 下划线，下划线用字色，做不到"墨 35%"的淡线（kb-scene 的行内下划线没有单独的色）；标题字 14.5（令牌 `t_sub`）、组名 11.5（`t_meta`）、摘要 13，没有 15 / 12；面板顶 64（样张 12vh）、最高 576（72vh）都是像素，不跟窗口高；放不下的条不显示（不滚动），上下键只在显示的几条里走；沉浸编辑页开着时没挡 Ctrl+K（编辑页打字时快捷键本来就不进白板）。
+- **和样张不同**：已补（chatkeep）：第二组"会话"（`search_chat`，点一条打开那个会话）、右边的区域小签（`[ui.search_tag]`，没摆的不画）、行首按种类的图标（text、source 有专图，其余卡片图标）；摘要命中字是加粗 + 下划线，下划线用字色，做不到"墨 35%"的淡线（kb-scene 的行内下划线没有单独的色）；标题字 14.5（令牌 `t_sub`）、组名 11.5（`t_meta`）、摘要 13，没有 15 / 12；面板顶 64（样张 12vh）、最高 576（72vh）都是像素，不跟窗口高；放不下的条不显示（不滚动），上下键只在显示的几条里走；沉浸编辑页开着时没挡 Ctrl+K（编辑页打字时快捷键本来就不进白板）。
 - **截图**：`--fake --shots chat` 的 `full/<尺寸>-search.png`（egui 打的输入行字在离屏截图里画不出，截图里输入行是空的）。
 
 ### 1.14 P12b 落地（2026-11-26）

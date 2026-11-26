@@ -10,6 +10,16 @@ pub struct Hit {
     pub id: Id,
     pub title: String,
     pub snippet: String,
+    /// 卡的种类（行首图标）；摆在哪块白板（右边小签，没摆的 None）。
+    pub kind: String,
+    pub region: Option<String>,
+}
+
+/// 一个搜到的对话：id、标题、命中处的摘要。
+pub struct ChatHit {
+    pub id: Id,
+    pub title: String,
+    pub snippet: String,
 }
 
 #[derive(Default)]
@@ -21,10 +31,14 @@ pub struct Search {
     /// 结果对应的查询，和结果。
     shown: String,
     pub hits: Vec<Hit>,
+    /// "会话"组（search_chat），排在卡片后面；上下键、当前条把两组当一列。
+    pub chats: Vec<ChatHit>,
     /// 当前条（上下键）。
     pub sel: usize,
     /// 选定要跳去的卡（回车或点了一条）；intents.rs 取走去跳。
     pub picked: Option<Id>,
+    /// 选定要打开的对话；intents.rs 取走，交给聊天栏。
+    pub picked_chat: Option<Id>,
 }
 
 impl Search {
@@ -38,6 +52,7 @@ impl Search {
         if q.is_empty() {
             self.hits.clear();
             self.shown.clear();
+            self.chats.clear();
             return None;
         }
         if self.waiting.is_some() || q == self.shown {
@@ -47,10 +62,11 @@ impl Search {
         Some(q)
     }
 
-    pub fn found(&mut self, query: String, hits: Vec<Hit>) {
+    pub fn found(&mut self, query: String, hits: Vec<Hit>, chats: Vec<ChatHit>) {
         self.waiting = None;
         self.shown = query;
         self.hits = hits;
+        self.chats = chats;
         self.sel = 0;
     }
 
