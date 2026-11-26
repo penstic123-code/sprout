@@ -21,11 +21,11 @@
 | P10 嵌套空间和枢纽 | 全部已合（main e9bab3b）；perf-gate 等空闲机器跑，负责人确认收起样子和动画手感 |
 | P11 侧边导航和编辑页 | ① 网页样张已合，待负责人看样 |
 | 视觉语言改版 | 已合（规则见 [design/visual-language.md](design/visual-language.md)）；旧皮肤和 chalk / kraft / riso 风格退役留档（`assets/theme/retired/`）。"线描手账"已被负责人 2026-11-25 否掉，现行方向是纸面编辑风格（见 visual-language.md） |
-| P11b 目录 + 卡片流页 | 设计已定 |
+| P11b 目录 + 卡片流页 | 已合（c92da68） |
 | P12 闪卡页 | 后端已合（b3ff35c，design/recall.md）：FSRS-5 排期、`review` / `review_queue`（分数只认用户本人）、复习记录存 SQLite 并写回进度；闪卡页界面和复习时的 AI 提示未开始 |
 | P13 主页看板 | 未开始 |
 | P14 日常管理 | 数据层已合（2eaa570，design/properties.md）：待办 = 带 `due` 的卡，`set_property` 勾掉，"今天" = `query { view: "today" }`；"今天"页面和主页待办界面未开始 |
-| P15 表格组件 | 未开始 |
+| P15 表格组件 | 已合（618cb3b，VW7） |
 | P16 数据库视图 | 查询层已合（2eaa570）：`query` 筛选、排序、分组、枢纽成员；视图页面和视图怎么存未开始 |
 | 全库审查修复 | 审查已做（[review/2026-11-25-topdown.md](review/2026-11-25-topdown.md)），20 个修复包未开工，见「下一步」第 3 条 |
 | 其余 | 未开始 |
@@ -469,13 +469,13 @@
 | chatkeep 聊天收纳 | 已合（e2a1b49）：新命令 `keep`（聊天几轮 → 一轮一张草稿卡，进收集盒，或另建一块白板排成网格，一次撤销）、`search_chat`（扫会话标题和消息）；search 结果带 kind 和 region |
 | VW2 视图出数和骨架 | 已合（3728cec）：后台出数（kb-app `views.rs`，`kb_command::view_feed`），组件画法分派（kb-scene `components/view/`，加画法 = 新文件 + 表里一行），列表、表格两种；点格子 / 拖卡进视图写属性，一次撤销。见 views.md。欠：性能一段 `views_pan` 未跑（机器忙）；行拖起来、表格滚动归 VW4 起 |
 | S8 个人页 | 已合（da34f26）：记录卡（总数、连续、本月、一年墨色格子、各区域分段条）、AI 卡（本月花费、按天的柱）；新只读命令 `note_stats`、`usage_days`；价目只留一份在 `assets/commands/defaults.toml [usage] prices`。备份卡按主人去掉。欠：个人页开着时白板页的回复会丢（外壳只给当前页送回复）；格子悬停不出日期 |
-| S5 设置页 | 已合（82e2572）：字体、外观（暖白 / 冷灰 / 深色三张小桌面，换了立即生效）、画笔（默认笔和颜色 `[pen] default_brush / default_color`）、AI（从聊天栏挪过来，聊天栏的设置面板删了）；见 restyle-v3.md 1.17。欠：导出一节缺选文件夹界面；便签色、拨钮类设置没有对应功能未做；值选项用胶囊菜单不是样张的纯文字 + 小箭头 |
+| S5 设置页 | 已合（82e2572）：字体、外观（暖白 / 冷灰 / 深色三张小桌面，换了立即生效）、画笔（默认笔和颜色 `[pen] default_brush / default_color`）、AI（从聊天栏挪过来，聊天栏的设置面板删了）；见 restyle-v3.md 1.17。欠：便签色、拨钮类设置没有对应功能未做；值选项用胶囊菜单不是样张的纯文字 + 小箭头 |
 | VW4 看板、画廊、四象限 | 已合（d698120）：三种画法；四象限是浅槽、按 urgency / importance 摆、撞上让开，支持点亮一个目标和色签（`Feed.focus`、`Row.goal`）；视图里的行能拖（`Gesture::Row`），拖到别列 / 别象限写属性；perf-gate 过（1280 P99 6.2 / 最大 9.2）。见 views.md。VW6 要补：从子找父、沿 children 展开和完成数、出数填 `Row.goal`、换父的落点 |
 | B1 白板样子 | 已合（7ca70fb）：卡（标题 19/500 均衡分行、窄卡降档、边框往里收、闪卡露边）、五种卡面 / 三档边框 / 四种标题装饰（实例覆盖字段 `face` `border` `heading`，给 B4b）、区域三种样式（浅槽 / outline / none，圆角 `$r_region` 24）、区域名 + 色签 + 张数、满版照片卡、文件夹卡、连线统一；旧皮肤退役走 skin_alias；深色两处修了；perf-gate 过（1280 P99 5.5 / 最大 6.2）。见 restyle-v3.md 1.18。欠：区域里的卡比散卡小（`[space] scale`，样张是原大）；文件夹按屏上大小自动收起；卡纸齿纹没做 |
 | VW3 自建页面 | 已合（39c9448）：region 表加 `page` 列（模板名），`update_page`（建 / 改名 / 删页、加块 / 拿掉块，一次撤销），挪块改大小走 batch move；页面固定比例竖滚、吸格、往下推、拉角改大小；主页是第一张（`assets/pages/home.toml`，第一次打开自动建），开机先看主页；别的页从主页底部"我的页面"进。见 views.md。欠：页面改名界面、块内容点开改、页上笔迹；1280 宽时整页缩到约 0.77 倍字偏小；home.toml 是最小一份，样张四块等 VW8 |
 | 对照样张清单 | [review/2026-11-26-visual-parity.md](review/2026-11-26-visual-parity.md)（c467bfb）：字体、配色已对齐；差的在外壳、聊天面板、卡的构造。拆 PX1 外壳、PX2 底部工具条（B4a 后）、PX3 聊天面板、PX4 卡和连线（B2 后）、PX5 编辑页和搜索（vwrite 后）、PX6 闪卡 / 个人页 / 设置细节（P12c 后）；PX1、PX3 已派 |
 | C 控件 | 已合（bee11d8）：状态按部件高度在 `[ui.state.*]` 只写一次，见 restyle-v3.md 1.10；旧部件写上 elev 才换新手感（各屏包做） |
-| IN3 导入 | 已合（24476d8）：kb-import（来源、Obsidian 映射、判重、分批、取消、进度、投递口），`kb <库> import <路径>`；app 接线（导入按钮、拖进窗口、进度行、投递口启动）归 S2a / S3 |
+| IN3 导入 | 已合（24476d8）：kb-import（来源、Obsidian 映射、判重、分批、取消、进度、投递口），`kb <库> import <路径>`；app 接线已做（导入按钮、拖进窗口、进度行，S3）；投递口启动仍欠 |
 | IN4 附件文字进检索 | 已合（41e19d5）：fts_file、向量按页分块、`read` 的 `files` / `pages`、`search` 带 `page`；derived 版本 9。欠：一卡多附件时页码不带文件名；PDF 来源皮肤归 B1 |
 | vpen 画笔小纸 | 已合（b64d28c）：粗细、透明度滑杆（按画笔各记一份）、橡皮擦大小、收藏（右键删）、调色板（kb-ui `widgets/palette.rs`：墨 + 七色、三档明度、最近用色、自选色，B4b 复用）；设置在 `[pen]`。`[draw] colors` 换成七个区域色，AI 写旧色名会被拒（旧笔迹照常显示） |
 | V4 暖白、浅槽、连续曲率角 | 已合（069033f）：暖白九个 token、三套桌面 `assets/theme/styles/{warm,cool,dark}.toml`（`[look] style`）、纸上一套 token（`paper*`，深色时纸仍是象牙色）、区域改成不描边的浅槽、所有圆角面连续曲率角 k=2（`corner_path`）；perf-gate 1280 P99 7.0 / 最大 10.1，1920 P99 4.3 / 最大 5.7。欠：深色下区域槽几乎看不出、深色卡上分隔线发亮；区域圆角待 B1 定；闪卡首页的面和小块合并时先按圆弧（corner 1.0），B1 时改 |
@@ -486,11 +486,11 @@
 
 ### 第十三批（2026-11-26 夜派）
 
-第十二批全部合完（main f9c9c34）：regioncolor、cleanup10（R9 转红、新规则 R15 黄）、S2b 托盘、S3 导入导出界面（欠：取文字墨点、卡落入动画、蒙层不盖导航、数字不等宽）、E5 页上画（纸没加宽，页边 84 写长批注会被截——纸宽待主人定）、boardwire（欠：留白没有悬停预览，要重排整块白板）。在跑：P11b `vlist`、VW5 `vcal`、T6 `t6gist`（和写概念并成一个请求）、VW8b `vw8b`、B4c `vsubboard`、VW7 `vtable`。P16"视图怎么存"已由 VW2 / VW3（component、region.page）覆盖，不另开。欠账记一条：`--fake --shots float` 会 panic（截图挑的卡不在假数据里）。
+第十二批全部合完（main f9c9c34）：regioncolor、cleanup10（R9 转红、新规则 R15 黄，基线 43 条，清完转红）、S2b 托盘（欠：松在托盘里没有飞回动画、收起那 .18s 工具条和托盘重叠一瞬）、S3 导入导出界面（欠：取文字墨点、卡落入动画、蒙层不盖导航、数字不等宽）、E5 页上画（纸没加宽，页边 84 写长批注会被截——纸宽待主人定）、boardwire（欠：留白没有悬停预览，要重排整块白板）。已合：P11b（c92da68）：目录 + 卡片流页 `list_page/`，入口在面包屑右端小圆钮；欠：目录里拖卡换家、目录选中一层后切到白板进到那个框、卡变高。VW5（c53ef89）：月历、日历、时间线，日期窗口翻页（`Hit::Nav`，界面状态不存），查询加 `due ge/le` 窗口两头；欠：时间线条两头不能拖、卡丢到月格 / 日列只写日期丢了时刻、时间线只按 `due` 过滤、块菜单"怎么排"选日历只给周视图。T6（ad210bd）：每卡一行要点，和写概念同一个请求（`organize_concepts.rs`），只在每日整理时生成；欠：要点跟着 `[organize.hidden] enabled` 一起开关（应各自独立，留给全库审查）。VW8b（c6996e6）：主页块 ⋯ 菜单、自建页改名、进度行点了聚焦、待确认行淡出；主页顶行是日期，没有改名入口。VW7（618cb3b）：`sheet` 数据、`update_sheet`，画法和视图表格共用，点格子单行输入，边上 ＋ 加行加列，页面"填表"块；欠：白板上没有加表格 / 视图的入口、列头不能点着改、Tab 不跳下一格、日程页不开格子编辑。在跑：B4c `vsubboard`。P16"视图怎么存"已由 VW2 / VW3（component、region.page）覆盖，不另开。欠账记一条：`--fake --shots float` 会 panic（截图挑的卡不在假数据里）。
 
 ### 第十二批（2026-11-26 夜派）
 
-第十一批全部合完（main e791899）：HC2、HC3、PX2 底部工具条、chatroute、S10b 周历（含日程页并回 `UserPages::fixed`）、S7 书架和阅读页（部分：框区域摘、右边换白板、读到哪、目录、问这本书没做）。协调者顺手修：主页 / 日程 / 闪卡 / 设置 / 收集盒 / 书架盖住白板时，白板的面包屑、工具条、浮条、张数都退下（`covered`）；面包屑相邻同名只留一格。worktree 从 main e791899 开：`regioncolor`、`boardwire`（含留白入口收进 ⋯）、`cleanup10`（含 kb-app 摆放文件字面量的脚本规则）、S2b `vtray`、S3 `vimport`、E5 `vpageink`（纸不加宽，页边笔迹用纸现有的边距；纸宽是主题数，以后可改）。
+第十一批全部合完（main e791899）：HC2、HC3（悬停小底显示理由，隐藏联系线同样）、PX2 底部工具条（`toolbar.rs`，位置 `layers.rs toolbar`；选取 · 画笔 · 文字 · 便签 · 框 · 图片 ｜ 撤销 · ⋯；手绘工具进 ⋯；新建卡片钮删，双击空白建卡；框 = 把选中的卡收进新框，一次撤销；和样张不同：画笔钮画当前笔的样条，只有选取涂黄）、chatroute、S10b 周历（`calendar` 画法周视图，`[week]`，日程页本周档 = 待安排 + 周历，并回 `UserPages::fixed`）、S7 书架和阅读页（部分：框区域摘、右边换白板、读到哪、目录、问这本书、拖选区上板、出处行可点、摘时飞走动画没做）。协调者顺手修：主页 / 日程 / 闪卡 / 设置 / 收集盒 / 书架盖住白板时，白板的面包屑、工具条、浮条、张数都退下（`covered`）；面包屑相邻同名只留一格。worktree 从 main e791899 开：`regioncolor`、`boardwire`（含留白入口收进 ⋯）、`cleanup10`（含 kb-app 摆放文件字面量的脚本规则）、S2b `vtray`、S3 `vimport`、E5 `vpageink`（纸不加宽，页边笔迹用纸现有的边距；纸宽是主题数，以后可改）。
 
 之后的队列（主人 2026-11-26：全部自动做完，再做一次自上而下的全库审查——精简、屎山、散落、解耦、bug、性能）：B4c 子白板和聚焦看（boardwire 后）、P11b 目录 + 卡片流页、VW5 月 / 日视图和时间线、P15 表格组件、P16 视图页面和存法、S7 余下、VW8 余下（块的 ⋯ 菜单选来源画法、页面改名）、T6 每卡一行要点（和写概念并成一个请求）、欠账清单里能顺手的；然后全库审查（按 crate 并行只读）→ 修复包 → 全套测试 + perf-gate。
 
@@ -502,7 +502,7 @@
 
 - PX5 已合（4ac75eb）：编辑页元信息行末区域色签、引文改 2px 区域色竖条（旧大引号和"第一处红"删了）、照片圆角 `r_photo`、"⋯"；搜索面板离顶 12vh（`[ui.search_at]`）、卡行区域色签、笔记行文档图标。欠：元信息"地点""标签"缺数据；搜索面板固定高 576，窗口矮于约 680 出屏；`me_page::region_color`、`chat/view.rs` 和新 `Theme::region_solid` 重复，待合一；`--shots page` 里路径空着没查。
 - S10a 已合（fbb61da）：日程页是系统页 `plan`（`assets/pages/plan.toml`，`Snapshot::SYSTEM_PAGES` 不进"我的页面"），上两栏长期 | 中期（board 画法，查询 `horizon has …`），下四象限（`importance exists` 且 `done ne true`）；点亮一串、拖卡换父都在 kb-app `plan_page/`；四象限纸改凸起（`$plate` + `[elev.tray]`）；本周档空着等 S10b。白板和页面共用落点规则 kb-scene `components::{hits_at, drop_in, parent_in}`。
-- VW8 已合（bb90941）：主页四块（今天 / 待确认 / 学习进度 / 最近），来源 `progress`、`waiting`，画法 `todo`、`proposals`、`bars`，`View.limit`，块名 15/500 带张数（token `t_block`）。欠：块的 ⋯ 菜单（选来源、画法，命令层 `update_view` 已够）、页面改名界面（`update_page { name }` 已有）、提议行的动作小字、"最近"相对时间（快照没更新时间）、进度行点击聚焦、待确认点了淡出；色签颜色按白板 id 取不是区域真色；summary 里 waiting 视图张数恒 0。
+- VW8 已合（bb90941）：主页四块（今天 / 待确认 / 学习进度 / 最近），来源 `progress`、`waiting`，画法 `todo`、`proposals`、`bars`，`View.limit`，块名 15/500 带张数（token `t_block`）。欠：提议行的动作小字、"最近"相对时间（快照没更新时间）；色签颜色按白板 id 取不是区域真色；summary 里 waiting 视图张数恒 0。
 - PX4 已合（ae7cd03）：卡页脚是皮肤数据 `foot`（出处 · 链接图标 + 线数 …… ⋯；照片 = 名字 …… 日期），批注数缺数据不画；`[edge] corner` = 14；连续角不改半径令牌，`corner_path` 把半径当圆弧观感值（k=2 铺开 ×1.84）。欠：卡上 ⋯ 只画了，点击没接。
 - HC1 已合（be9954b）：概念表 `concept` + 整理开头写概念（T6 没建，所以是单独一个 routine 请求，T6 来了并进同一请求）；`[organize.hidden]` 多一个 `batch = 30`。
 - B4b 已合（cd5bbbb）：两级浮条（kb-app `float_bar/`，选项在主题 `[float_bar]`，预览 `Ui.preview` 只在内存）、右键菜单 `board_menu` 和"⋯"同一份清单 `board_act`、选中文件夹 / 区域右上"进入"圆钮、新建便签（N 或右下圆钮，卡面便利贴 + `[global] sticky`）、字号三档 `[text.*]`、自选色 "#rrggbb"（`Theme::family`）、区域封面线图只在用户挑过才画、命令 `delete`（只归用户）/ `duplicate`、`place` 带 `style`、Delete / Backspace 删选中、Esc 顺序在 nav.rs 一处。欠：换级宽度向两边长 200ms 没做；复制后选中不改到副本；默认值展开后不高亮；`NodeStyle.grain` / `[frame] grain`、留白档 `pad` 数据还在没入口。
@@ -557,7 +557,7 @@
   6. RD1 → IN0–IN5、RD2–RD6；T5（已合）。
   7. VW1–VW8（第一版先 list、table、board、calendar，再 matrix、timeline、tree，sheet 最后）；P12 闪卡。
   8. B1、B2；S1、S2；M0、M1。
-- 协调者定的取舍：RX3 等 R2 量过再说（多半不用开）；kb-import 做成独立 crate（IN3 要给 `kb import` 命令行用，2026-11-26 改定）；视频第一版只交系统播放器，封面和时长探测等有人真放视频再做；gist 等 T1–T5 量过再定；S3 等第二台电脑真用起来再做；摘录的出处字段不用 `source`（Obsidian 常用），改名 `excerpt_at`（RD3 已改，含 reading.md）；`excerpt_at` 暂放普通属性里（`query` / `set_property` 看得见），要藏或保护再开小包加保留字段。
+- 协调者定的取舍：RX3 等 R2 量过再说（多半不用开）；kb-import 做成独立 crate（IN3 要给 `kb import` 命令行用，2026-11-26 改定）；视频第一版只交系统播放器，封面和时长探测等有人真放视频再做；S3 等第二台电脑真用起来再做；摘录的出处字段不用 `source`（Obsidian 常用），改名 `excerpt_at`（RD3 已改，含 reading.md）；`excerpt_at` 暂放普通属性里（`query` / `set_property` 看得见），要藏或保护再开小包加保留字段。
 
 ## P0 实验
 
@@ -738,7 +738,7 @@
 
 ## 待主人定（攒着，一起问）
 
-- 视觉重做 j 的几条已在 2026-11-26 定完，记在 [design/restyle-v3.md](design/restyle-v3.md) 第 5 节末「主人 2026-11-26 定」；只剩页边笔迹（E5）留不留纸边。样张已回答的旧问题（红色、连线笔法和两头、照片皮肤、阅读标记和翻页、紧急怎么标、远看小卡）已删。
+- 视觉重做 j 的几条已在 2026-11-26 定完，记在 [design/restyle-v3.md](design/restyle-v3.md) 第 5 节末「主人 2026-11-26 定」；只剩页边笔迹（E5）留不留纸边；留白要不要悬停预览（要重排整块白板）。样张已回答的旧问题（红色、连线笔法和两头、照片皮肤、阅读标记和翻页、紧急怎么标、远看小卡）已删。
 
 - 画布对象（design/canvas-objects.md）：自由文字默认宋体还是手写体；框样式先做细线、粗栏线、纸签、无线四种够不够；照片和视频要不要每天发给模型看一眼写一句描述（隐私：图片会发到 Anthropic，不发就只能按说明文字和文件名找）。
 
