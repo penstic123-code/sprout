@@ -849,7 +849,8 @@ body.vj .far .fr{z-index:auto;background:color-mix(in srgb,var(--tray) 94%,var(-
 body.vj .far .fr .nm{top:auto;bottom:100%;left:4px;margin-bottom:calc(4px * var(--iz));font:500 calc(15px * var(--iz))/1 var(--font);letter-spacing:.08em;color:var(--ink);gap:calc(8px * var(--iz));flex-direction:row;align-items:center;z-index:3;left:calc(-6px * var(--iz));padding:calc(3px * var(--iz)) calc(8px * var(--iz));border-radius:calc(8px * var(--iz));background:var(--page)}   /* 名字压到别的东西上时，靠一块桌面色的底保持可读 */
 body.vj .far .fr .nm i{display:block;width:calc(14px * var(--iz));height:calc(7px * var(--iz));border-radius:calc(2px * var(--iz));background:var(--rv)}
 body.vj .far .fr .nm small{font:400 calc(12px * var(--iz))/1 var(--font);color:var(--ink-3);letter-spacing:.04em}
-body.vj .far .ln{vector-effect:non-scaling-stroke;stroke-width:1.2}
+body.vj .far .ln{vector-effect:non-scaling-stroke;stroke-width:1.3;stroke:color-mix(in srgb,var(--ink) 34%,var(--page))}
+body.vj .far .dt{fill:color-mix(in srgb,var(--ink) 45%,var(--page))}
 body.vj .far .dk .row,body.vj .far .dk .cap,body.vj .far .dk .tg2,body.vj .far .dk .dd,body.vj .far .dk ul,body.vj .far .dk .more,body.vj .far .dk .bar2,body.vj .far .dk .num small{display:none}
 body.vj .far .dk .cd{padding-bottom:9px}
 body.vj .far .dk .sh{padding:calc(9px * var(--iz)) calc(10px * var(--iz)) 0}
@@ -1176,6 +1177,26 @@ const FAR_REGIONS = [
   { id:'people', name:'朋友 · 生日', c:'--lav', x:820, y:1240, w:560, cards:[note('阿青 · 12.08', '想送一支钢笔。', 244, 120), pho('lake', '毕业那年', '2019', 244, 200), note('妈妈 · 1.17', '订蛋糕。', 244, 100)] },
   { id:'ideas', name:'产品点子', c:'--mint', x:1440, y:1240, w:820, cards:[note('语音速记', '走路时也能记。', 244, 120), note('每周回顾', 'AI 周日晚上整理。', 244, 120), note('卡片配色', '跟框走，也可以改。', 244, 120), note('一万张卡', '远看也要认得出哪一块是哪一块。', 504, 110)] },
 ];
+// 远看多出来的连线：按卡名找两张卡，从边中点出线，走圆角直角折线（和近看同一种线）
+const FAR_LINKS = [
+  ['海街日记', '想看清单'], ['海街日记', '花样年华'], ['周日的汤', '小森林'], ['番茄牛腩', '买菜'], ['薄荷发芽', '浇水'], ['十一月支出', '年度预算'],
+  ['浇水', '十一月支出'], ['想看清单', '浇水'], ['雨天的声音', '薄荷发芽'], ['旧物 · 2019', '换盆'], ['反馈', '旧物 · 2019'],
+  ['年度预算', '读过的书'], ['卡片配色', '读过的书'], ['毕业那年', '语音速记'], ['阿青 · 12.08', '毕业那年'], ['每日单词', '错题本'],
+  ['十月 82 公里', '膝盖'], ['十月 82 公里', '每日单词'], ['语音速记', '每周回顾'],
+]
+function farLinks() {
+  const by = (k) => N.find((n) => (n.tt || n.name || n.cap) === k);
+  return FAR_LINKS.map(([ka, kb]) => {
+    let a = by(ka), b = by(kb);
+    if (b.x + b.w < a.x || (b.y + b.h < a.y && !(b.x > a.x + a.w))) [a, b] = [b, a];
+    if (b.x > a.x + a.w) {   // 左右：右边中点 → 左边中点
+      const y0 = a.y + a.h / 2, y1 = b.y + b.h / 2, mx = (a.x + a.w + b.x) / 2;
+      return [[a.x + a.w, y0], [mx, y0], [mx, y1], [b.x, y1]];
+    }
+    const x0 = a.x + a.w / 2, x1 = b.x + b.w / 2, my = (a.y + a.h + b.y) / 2;   // 上下：底边中点 → 顶边中点
+    return [[x0, a.y + a.h], [x0, my], [x1, my], [x1, b.y]];
+  });
+}
 function addFarRegions() {
   const G = 16, PAD = 24, TOP = 68;
   for (const r of FAR_REGIONS) {
@@ -1303,7 +1324,7 @@ function boardFarJ(m, bw, bh) {
   const z = Math.min((bw - 2 * side) / (x1 - x0), (bh - top - bottom) / (y1 - y0));
   const ox = (bw - (x1 - x0) * z) / 2 - x0 * z, oy = top - y0 * z + ((bh - top - bottom) - (y1 - y0) * z) / 2;
   const frames = F.map((f) => `<div class="fr" style="left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px;--rv:var(${VIVID[MUTED[f.c]]});--rc:var(${MUTED[f.c]})"><div class="nm"><i></i>${f.name}<small>${f.n}</small></div></div>`).join('');
-  const lines = L.filter((_, i) => i !== 3).map((p) => `<path class="ln" d="${orth(p)}"/>`).join('');
+  const lines = [...L.filter((_, i) => i !== 3), ...farLinks()].map((p) => { const e = p[p.length - 1], r = (3 / z).toFixed(1); return `<path class="ln" d="${orth(p, 14)}"/><circle class="dt" cx="${p[0][0]}" cy="${p[0][1]}" r="${r}"/><circle class="dt" cx="${e[0]}" cy="${e[1]}" r="${r}"/>`; }).join('');
   const ink = `<svg id="ink" width="1700" height="1150"><path stroke-width="3.4" d="M456 566 C462 512 330 494 236 497 C120 500 46 516 46 560 C46 608 168 618 262 616 C366 614 462 604 458 570 C456 546 430 530 392 524"/></svg>`;
   m.innerHTML = `<div id="world" class="far ${z >= FAR_TITLE_Z ? 'lod1' : 'lod2'}" style="transform:translate(${ox}px,${oy}px) scale(${z});--iz:${(1 / z).toFixed(3)}">
       ${frames}<svg id="lines" width="3000" height="1600">${lines}</svg>${N.map(item).join('')}<div class="dfree" style="left:84px;top:536px">慢一点，想清楚。</div>${ink}${landD()}</div>
