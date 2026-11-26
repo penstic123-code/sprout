@@ -9,7 +9,7 @@ use kb_scene::{
 use kb_theme::Theme;
 use kb_ui::{Flags, Icon, Ui};
 
-use super::{Block, Ctl, In, SIZES, Section, id, place::{Placed, Places}};
+use super::{BRUSH_NAMES, Block, Ctl, In, SIZES, Section, id, place::{Placed, Places}};
 use crate::{ai, settings::Look};
 
 /// 画整页；返回密钥输入框的位置（开着时）。
@@ -67,8 +67,8 @@ fn tile(ui: &mut Ui, p: &In, look: &Look, desks: &[[Color; 3]], ctl: Ctl, k: usi
         Ctl::Brush => {
             let brush = &theme.stroke.brushes[k];
             let size = theme.ui_style("settings_stroke", &[]).size.map(|v| v * d);
-            // 画笔块不写名字：样条就是它（同手绘工具条的小纸，加画笔不用起名）。
-            ui.tile(tid, r, "settings_tile", "", *brush == look.pen.brush, |ui, inner| {
+            let name = BRUSH_NAMES.iter().find(|(k, _)| k == brush).map_or(brush.as_str(), |(_, n)| n);
+            ui.tile(tid, r, "settings_tile", name, *brush == look.pen.brush, |ui, inner| {
                 ui.prims(stroke(theme, brush, &look.pen.color, centered(inner, size), d, k as u64));
             });
         }

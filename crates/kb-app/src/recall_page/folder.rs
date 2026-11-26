@@ -37,10 +37,22 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Deck, r:
     let shown = deck.total.div_ceil(rule.band.max(1.0) as usize).min(rule.lift as usize);
     let [inset, step] = peek.size.map(|v| v * d);
     let pull = peek.lift * lift * d;
+    let note = theme.ui_style("recall_peek_line", &[]);
+    let extra = note.band * d;
     for i in (0..shown).rev() {
         let k = (i + 1) as f32;
-        let top = fr_rect[1] - step * k - pull;
-        sheet(out, [r[0] + inset * k, top, r[2] - inset * k, fr_rect[1] + step * 4.0], &peek, d);
+        let top = fr_rect[1] - step * k - extra - pull;
+        let card = [r[0] + inset * k, top, r[2] - inset * k, fr_rect[1] + step * 4.0];
+        sheet(out, card, &peek, d);
+        // 最靠前的那张露得多一点，上面两道淡墨字条，像写过字。
+        if i == 0 {
+            let [bar, gap] = note.size.map(|v| v * d);
+            let (x, w) = (card[0] + note.padding * d, card[2] - card[0] - note.padding * d * 2.0);
+            for (n, share) in [note.scale, note.lift].into_iter().enumerate() {
+                let y = card[1] + gap + n as f32 * (bar + gap);
+                out.push(Prim::Fill { rect: [x, y, x + w * share, y + bar], radius: note.radius * d, corner: 1.0, color: note.fill.0 });
+            }
+        }
     }
     // 前片：面 + 封面（顶上两角跟着前片圆，裁在前片里）。
     sheet(out, fr_rect, &fr, d);

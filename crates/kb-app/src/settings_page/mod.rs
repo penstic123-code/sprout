@@ -67,6 +67,9 @@ struct Section {
 /// 字号三档：分段上的字和写进 `[fonts] size` 的倍数。
 const SIZES: [(&str, f64); 3] = [("小", 0.9), ("中", 1.0), ("大", 1.15)];
 
+/// 画笔块底下的名字（画笔的键 → 显示名）；新加的画笔没写在这里就先用键当名字。
+const BRUSH_NAMES: [(&str, &str); 7] = [("pen", "钢笔"), ("pencil", "铅笔"), ("marker", "马克笔"), ("highlighter", "荧光笔"), ("watercolor", "水彩"), ("crayon", "蜡笔"), ("dashed", "虚线")];
+
 /// 小节表：摆放和画都按它走，加一项只改这里。
 fn sections(look: &Look, theme: &Theme) -> Vec<Section> {
     let fonts = look.fonts.choices.len();

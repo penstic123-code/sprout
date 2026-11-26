@@ -2,7 +2,7 @@
 //! 正面问题 + 状态点 + 下次。翻面、拖卡、多选还没做（restyle-v3.md P12b 行的落地记录）。
 
 use kb_domain::recall::State;
-use kb_scene::draw::{Align, Rect};
+use kb_scene::draw::{Align, Prim, Rect};
 use kb_theme::Theme;
 use kb_ui::{Flags, Icon, Ui};
 
@@ -65,13 +65,24 @@ pub struct View<'a> {
 
 pub fn draw(ui: &mut Ui, theme: &Theme, m: &mut Measure, v: &View, p: &Places, d: f32) {
     let page = theme.ui_style("recall", &[]);
-    let back = ui.size("icon_button");
+    // 顶行：白圆返回钮（同 ＋ 钮）+ 卡包色小签 + 名字 + 张数；右边墨色"▶ 开始 n"（复习这一包，没到期就灰着）。
+    let back = theme.ui_style("recall_plus", &[]).size.map(|v| v * d);
     let mid = (p.title[1] + p.title[3]) / 2.0;
-    ui.icon_button(id("back"), [p.title[0], mid - back[1] / 2.0, p.title[0] + back[0], mid + back[1] / 2.0], Icon::ChevronLeft, Flags::default());
+    ui.icon_button_as(id("back"), [p.title[0], mid - back[1] / 2.0, p.title[0] + back[0], mid + back[1] / 2.0], Icon::ChevronLeft, "recall_plus", Flags::default());
+    let gap = theme.ui_style("recall_filter", &[]).size[0] * d * 2.0;
+    let key = tinted(theme, "recall_key", &v.deck.color);
+    let [kw, kh] = [key.size[0] * d * 1.6, key.size[1] * d * 2.0];
+    let kx = p.title[0] + back[0] + gap;
     let mut out = Vec::new();
-    let x = p.title[0] + back[0] * 1.5;
+    out.push(Prim::Fill { rect: [kx, mid - kh / 2.0, kx + kw, mid + kh / 2.0], radius: key.radius * d, corner: 1.0, color: key.fill.0 });
+    let x = kx + kw + gap / 2.0;
     text(&mut out, theme, [x, mid - line(&page.title, d) / 2.0], p.title[2] - x, &v.deck.title, &page.title, d, Align::Start);
+    let side = theme.ui_style("recall_side", &[]);
+    let nx = x + width(m, theme, &v.deck.title, &page.title) * d + gap / 2.0;
+    text(&mut out, theme, [nx, mid + line(&page.title, d) / 2.0 - line(&side.minor, d)], p.title[2] - nx, &v.deck.total.to_string(), &side.minor, d, Align::Start);
     ui.prims(out);
+    let flags = Flags { disabled: v.deck.due == 0, ..Flags::default() };
+    ui.button_as(id("start"), p.deck_start, Some(Icon::Play), &format!("开始 {}", v.deck.due), "recall_start", flags);
     // 状态片一排，右边排序。
     let gap = theme.ui_style("recall_filter", &[]).size[0] * d;
     // 片按选中时（字重一点）的字量宽，切换时宽度不变、字不被挤掉；向上取整免得差一点就折行。
@@ -85,26 +96,44 @@ pub fn draw(ui: &mut Ui, theme: &Theme, m: &mut Measure, v: &View, p: &Places, d
     }
     let seg = ui.size("segmented");
     let item = theme.ui_style("segmented_item", &[]);
-    let sw = SORTS.iter().map(|(_, n)| width(m, theme, n, &item.title) + item.padding * 2.0).sum::<f32>() * d + seg[1];
+    // 每档带图标：到期先后 ↻、新建 ＋（图标占 icon 宽，加在每档的宽上）。
+    // 各档等宽（kb-ui 分段），按最宽那档算。
+    let cell = SORTS.iter().map(|(_, n)| width(m, theme, n, &item.title)).fold(0.0, f32::max) + item.padding * 2.0;
+    let sw = (cell * d + ui.size("icon")[0]) * SORTS.len() as f32 + seg[1];
     let sy = (p.filter[1] + p.filter[3] - seg[1]) / 2.0;
-    ui.segmented(id("sort"), [p.filter[2] - sw, sy, p.filter[2], sy + seg[1]], &SORTS.map(|(_, n)| n), v.sort);
+    ui.segmented_icons(id("sort"), [p.filter[2] - sw, sy, p.filter[2], sy + seg[1]], &SORTS.map(|(_, n)| n), &[Some(Icon::Reset), Some(Icon::Plus)], v.sort);
     // 网格。
     let mut out = Vec::new();
     for (c, r) in v.cards.iter().zip(&p.cards) {
-        card(&mut out, theme, v.deck, c, *r, v.now, d);
+        card(&mut out, theme, m, v.deck, c, *r, v.now, d);
     }
     ui.prims(out);
 }
 
-fn card(out: &mut Vec<kb_scene::draw::Prim>, theme: &Theme, deck: &Deck, c: &Card, r: Rect, now: i64, d: f32) {
+/// 一张卡：顶上一截卡包色页签；问题居中（短问题大字，长的小一号）；左下状态点 + 下次同一行。
+#[allow(clippy::too_many_arguments)]
+fn card(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Deck, c: &Card, r: Rect, now: i64, d: f32) {
     let s = tinted(theme, "recall_card", &deck.color);
     sheet(out, r, &s, d);
     let pad = s.padding * d;
-    // 短问题大字（≤ 6 字），长的小一号。
+    let tab = tinted(theme, "recall_card_tab", &deck.color);
+    let [tw, th] = tab.size.map(|v| v * d);
+    let tx = r[0] + tab.padding * d;
+    out.push(Prim::Fill { rect: [tx, r[1], tx + tw, r[1] + th], radius: tab.radius * d, corner: 1.0, color: tab.fill.0 });
+    // 底下一行：状态点 + 下次。
+    let row_h = line(&s.minor, d);
+    let row_y = r[3] - pad - row_h;
+    let dot_size = theme.ui_style("recall_dot", &[]).size[0] * d;
+    dot(out, theme, &deck.color, c, [r[0] + pad + dot_size, row_y + (row_h - dot_size) / 2.0], now, s.fill.0, d);
+    let nx = r[0] + pad + dot_size * 2.0;
+    text(out, theme, [nx, row_y], r[2] - nx - pad, &next(c, now), &s.minor, d, Align::Start);
+    // 问题在页签和底行之间居中。
     let t = if c.question.chars().count() <= 6 { &s.title } else { &s.body };
-    text(out, theme, [r[0] + pad, r[1] + pad], r[2] - r[0] - pad * 3.0, &c.question, t, d, Align::Start);
-    text(out, theme, [r[0] + pad, r[3] - pad - line(&s.minor, d)], r[2] - r[0] - pad * 2.0, &next(c, now), &s.minor, d, Align::Start);
-    dot(out, theme, &deck.color, c, [r[2] - pad, r[1] + pad], now, s.fill.0, d);
+    let avail = r[2] - r[0] - pad * 2.0;
+    let lines = ((width(m, theme, &c.question, t) * d / avail).ceil() as usize).clamp(1, t.max_lines.max(1.0) as usize);
+    let h = lines as f32 * line(t, d);
+    let (top, bottom) = (r[1] + th, row_y);
+    text(out, theme, [r[0] + pad, (top + bottom - h) / 2.0], avail, &c.question, t, d, Align::Center);
 }
 
 /// 下次：到期 / 新 / n 天后。
