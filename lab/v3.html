@@ -521,8 +521,8 @@ body[data-v=d] .tools .b.on{background:#F1F1EE;color:var(--ink)}
 .dk .more{font-family:'Jost';font-size:12px;color:var(--ink-3)}
 .dfree{position:absolute;font-size:32px;font-weight:300;letter-spacing:.14em;color:var(--ink);white-space:nowrap}
 
-/* ───────── e 纸片（第三轮，参考 16 撕纸贺卡）─────────
-   e = d 的全部规则 + 下面这些：卡片和界面"外壳"换成带纤维纹的暖白纸、深而软的影；撕纸片只做点缀（胶带、区域名、卷起的角）；
+/* ───────── e 纸片（第三轮，参考 16 的纸感和工具条）─────────
+   e = d 的全部规则 + 下面这些：卡片和界面"外壳"换成带纤维纹的暖白纸、深而软的影；
    图标换成彩色剪纸小贴片，放在小方格里。页面底仍是纯白。实现上 e 让 body 带 data-v=d + class pe，所以 d 的规则原样生效。 */
 body.pe{
   --paper:#FBF9F4;
@@ -542,16 +542,8 @@ body.pe[data-v=d] .tools .b svg.pico{width:24px;height:24px}
 body.pe[data-v=d] .dk .cd,body.pe[data-v=d] .dk .stk{background:var(--paper-bg);box-shadow:var(--deep)}
 body.pe[data-v=d] .dk .stk{filter:brightness(.985)}
 body.pe[data-v=d] .dk .sh{background:var(--paper-bg);border-color:rgba(120,100,70,.10);box-shadow:inset 0 1px 0 #fff,0 1px 2px rgba(70,50,25,.08)}
-/* 撕纸胶带：外层只负责影子（drop-shadow 不会被 clip-path 裁掉），里层 ::before 是锯齿边的纸 */
-body.pe[data-v=d] .dk .tp{background:none;clip-path:none;width:74px;margin-left:-37px;height:20px;top:-6px;filter:drop-shadow(0 1.5px 1.2px rgba(70,50,25,.28));z-index:3}
-body.pe[data-v=d] .dk .tp::before{content:"";position:absolute;inset:0;background:var(--grain),linear-gradient(180deg,#F2EFE6,#E6E1D4);clip-path:polygon(0 18%,4% 4%,7% 22%,11% 0,15% 14%,100% 6%,97% 30%,100% 48%,96% 66%,100% 86%,94% 100%,10% 96%,6% 100%,3% 80%,0 64%,4% 46%)}
-body.pe[data-v=d] .dk .tp::after{content:"";position:absolute;right:-3px;top:2px;width:10px;height:14px;background:linear-gradient(90deg,#E9E4D7,#FFFDF8);border-radius:0 6px 6px 0;transform:skewY(-12deg);box-shadow:1px 1px 2px rgba(70,50,25,.18)}
-/* 卷起的角 */
-body.pe[data-v=d] .dk.peel .cd::after{content:"";position:absolute;right:0;bottom:0;width:34px;height:34px;border-radius:0 0 18px 0;background:linear-gradient(315deg,#fff 0 48%,transparent 48%),linear-gradient(315deg,transparent 48%,#E7E1D3 50%,#F7F3EA 78%,#FFFDF9 100%);filter:drop-shadow(-2px -2px 2px rgba(70,50,25,.16))}
-/* 区域名：一小片撕下来的纸 */
-body.pe[data-v=d] .fr .nm{filter:drop-shadow(0 2px 2px rgba(70,50,25,.20));padding:7px 14px 7px 12px;top:14px;left:18px;transform:rotate(-1.2deg)}
-body.pe[data-v=d] .fr .nm::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--paper-bg);clip-path:polygon(2% 10%,6% 0,30% 6%,55% 0,80% 5%,97% 0,100% 30%,98% 60%,100% 92%,82% 100%,60% 95%,35% 100%,12% 96%,0 100%,2% 70%,0 40%)}
-body.pe[data-v=d] .fr .nm i{width:7px;height:7px}
+/* 主人不要撕纸点缀：e 里不放胶带、不卷角，区域名和 d 一样直接写在页面上 */
+body.pe[data-v=d] .dk .tp{display:none}
 /* 外壳：顶栏胶囊、圆按钮、聊天栏都用同一张纸 */
 body.pe[data-v=d] #side .tabs{background:var(--paper-bg);border-color:rgba(120,100,70,.12);box-shadow:var(--soft)}
 body.pe[data-v=d] #side .tab{padding:5px 16px 5px 5px}
@@ -828,7 +820,7 @@ function itemD(n) {
   const st = `left:${n.x}px;top:${n.y}px;width:${n.w}px;height:${n.h}px;--fc:${fc};transform:rotate(${tilt}deg)`;
   const row = (a, b) => `<div class="row">${ic('cmt')}${a ?? ''}${ic('link')}${b ?? ''}<span class="sp"></span>${ic('more')}</div>`;
   // stack：0 = 不叠；1 = 叠两张（目录卡，"里面还有很多"）；默认叠一张
-  const wrap = (inner, stack) => `<div class="dk${E && n.k === 'quote' ? ' peel' : ''}" style="${st}">${stack === 1 ? '<div class="stk s2"></div>' : ''}${stack !== 0 ? '<div class="stk"></div>' : ''}<div class="cd">${inner}</div></div>`;
+  const wrap = (inner, stack) => `<div class="dk" style="${st}">${stack === 1 ? '<div class="stk s2"></div>' : ''}${stack !== 0 ? '<div class="stk"></div>' : ''}<div class="cd">${inner}</div></div>`;
   // 矮卡（<110）只留纸，不放图标行；有标签的卡把标签放进底行，纸面只留标题和正文
   const foot = n.h < 110 ? '<div style="height:9px"></div>' : n.tags ? `<div class="row"><span style="font-family:var(--f-sans);letter-spacing:.14em">${n.tags.split(' ').join(' · ')}</span><span class="sp"></span>${ic('link')}${ic('more')}</div>` : row('2', '1');
   if (n.k === 'note') return wrap(`<div class="sh">${n.tape ? '<i class="tp"></i>' : ''}<div class="tt">${n.tt}</div><div class="bd">${n.bd}</div></div>${foot}`, n.tape ? undefined : 0);
