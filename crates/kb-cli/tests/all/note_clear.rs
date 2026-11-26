@@ -7,7 +7,7 @@ use kb_domain::{Actor, Id, Snapshot, Store};
 use kb_store::Vault;
 use serde_json::{json, Value};
 
-mod common;
+use crate::common;
 
 fn card(e: &Engine, title: &str) -> Id {
     let v = e.exec("create", json!({ "title": title, "body": title, "status": "confirmed" }), &Ctx::new(Actor::User)).unwrap();

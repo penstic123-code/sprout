@@ -4,7 +4,7 @@
 
 use std::sync::{atomic::AtomicBool, Arc, Weak};
 
-mod common;
+use crate::common;
 
 use kb_ai::{instant_suggest, providers::{call, text, Fake}, Chat, SessionEvent, Settings, Status};
 use kb_command::{Ctx, Engine};
