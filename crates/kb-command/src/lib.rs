@@ -29,7 +29,7 @@ pub use settings::Settings;
 pub use model_text::{compact, decode, render, shorten, shorten_lines, tool_call, OutputSettings, ShortIds, ToolOut};
 pub use summary::{board_summary, canvas_summary, summary_delta};
 pub use tool_schema::{describe, tool_specs, ToolSpec};
-pub use view_rows::rows as view_rows;
+pub use view_rows::{feed as view_feed, rows as view_rows};
 
 #[derive(Debug)]
 pub enum Error {

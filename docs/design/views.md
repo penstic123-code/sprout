@@ -89,7 +89,7 @@ data = { title = "本周", show = "calendar", span = "week", query = { filter = 
 
 - `size(data, theme)`：大小可以看数据（不同画法默认大小不同，主题 `[component.view.<画法>] size`）。
 - `BuildCx` 多一个 `feed`：后台算好的行（见「性能」），只读；没有 feed 的组件照旧。
-- `hits` 报的不只是"这里是哪张卡"，还有"放到这里改成什么"：`Hit::Card(id)` 和 `Hit::Drop(Vec<(字段, 值)>)`。哪一格、哪一天、哪一列对应什么值，由画法按自己的版面报出来；kb-app 把落点翻译成 `batch(set_property…)` 或换父（`connect` 的 `child` + 断开旧的一条：给 `connect` 加 `remove`，删掉一条关系）。拖动时卡跟着手，松手到新快照回来前按落点画（同白板拖卡的乐观状态，[architecture.md](../architecture.md) 第 3 节）。
+- `hits` 报的不只是"这里是哪张卡"，还有"放到这里改成什么"：`Hit::Card(id)`、`Hit::Set(id, Vec<(字段, 值)>)`（点它就写那张卡，列表的方框）和 `Hit::Drop(Vec<(字段, 值)>)`（kb-scene `components/mod.rs`）。哪一格、哪一天、哪一列对应什么值，由画法按自己的版面报出来；kb-app 把落点翻译成 `batch(set_property…)` 或换父（`connect` 的 `child` + 断开旧的一条：给 `connect` 加 `remove`，删掉一条关系）。拖动时卡跟着手，松手到新快照回来前按落点画（同白板拖卡的乐观状态，[architecture.md](../architecture.md) 第 3 节）。
 
 画法放 kb-scene 新目录 `components/view/`，一种画法一个文件，目录的 `mod` 里一张表按 `show` 分派（同组件注册表的做法）。
 
@@ -129,7 +129,7 @@ data = { title = "本周", show = "calendar", span = "week", query = { filter = 
 | 包 | 内容 | 文件范围（"新"= 要新建的模块，不带扩展名） |
 |---|---|---|
 | VW1 数据层 | 类型认法挪进 kb-domain；日期带时刻；卡本身的键 `created`、`updated`（和 inbox.md IN1 的 `boards`、`topics` 同改 `query.rs`，IN1 先合或并进来）；视图数据、行、概要；`update_view`；`connect` 加 `remove`；`Component::size`；`move` 收组件；`[view.fields]`、`[views.goals]`。已做（ca5becf）：认法进 kb-domain、日期带时刻、`created`、视图数据 / 行 / 概要、`update_view`、`connect remove`、`Component::size`、`move` 收组件、`[view.fields]`、`[views.goals]`；`updated` 另由包 upd 做完（959738e）；未做：`update_view` 的 `page`（VW3）、`progress` / `waiting` 来源（VW8） | 新：kb-domain `prop`、`view`，kb-command `commands/update_view`；改：kb-domain `component.rs`，kb-command `props.rs` `query.rs` `commands/move_.rs` `commands/connect.rs` `commands/mod.rs`，`assets/commands/defaults.toml` |
-| VW2 出数 + 组件骨架 | 后台出数；`BuildCx::feed`；`hits` 报落点；画法分派；`list`、`table` 两种画法；落点 → `batch`；性能门槛加一段 | 新：kb-app `views`，kb-scene `components/view/`；改：kb-app `background.rs`，kb-scene `components/mod.rs`，`scripts/perf-gate.ps1`，主题 `[component.view]` |
+| VW2 出数 + 组件骨架 | 后台出数；`BuildCx::feed`；`hits` 报落点；画法分派；`list`、`table` 两种画法；落点 → `batch`；性能门槛加一段。已做：后台出数（kb-app `views.rs`，`Keyed`，key = 快照号 + 今天；出的是快照里全部视图组件，不只看得见的，页面来了 VW3 再收窄；没用 rayon，视图少、一条线程够）；`Feed`（kb-domain `view`：行、列、字段名对照、`drop`）由 kb-command `view_feed` 出；`BuildCx::feed`、`Ui::views`；`Component::size(data, theme)`，组件存了 `size` 就用存的；`Hit` 三种：`Card`、`Set(卡, 属性)`（点方框 / 是非格直接写那张卡，设计里没有、列表勾 done 要它）、`Drop(属性)`；列表、表格整张纸的 `Drop` = 查询里能写回的 `eq` 条件（拖进"area = 工作"的表就写上 area）；松手落在 `Drop` 上 → `Request::SetProps` → 一个 `batch(set_property…)`，卡回原处；字小于 `[lod] tiny` 只画纸和标题（`[component.view.lod]` 留给 VW5）；主题是 `[component.view]` + `[component.view_<画法>]`（沿用组件的 `<kind>_<状态>` 覆盖）；性能一段在 `bench.rs` 的 `views_pan`（列表 + 表格平移、中途改一张卡的 due）。未做：视图里的行拖起来（VW4 起，按画法）；表格滚动 | 新：kb-app `views`，kb-scene `components/view/`；改：kb-app `background.rs`，kb-scene `components/mod.rs`，`scripts/perf-gate.ps1`，主题 `[component.view]` |
 | VW3 页面 | `Region` 的 `page` 标记（region 表加一列）；`update_page` 和模板；侧边栏的页面行；页面相机（固定比例、竖滚）；吸格、往下推、拖角改大小；地图滤掉页面 | 新：kb-command `commands/update_page`，kb-app `user_page`，`assets/pages/`；改：kb-domain `region.rs`，kb-store `schema.rs`，kb-layout `place.rs`，kb-scene `space.rs`，kb-app `pages`（页面表） |
 | VW4 看板、画廊、四象限 | 三种画法 | 新：kb-scene `components/view/` 下 board、gallery、matrix；主题 |
 | VW5 日历、时间线 | 月 / 周 / 日、时间线；远近规则；日期窗口 | 新：kb-scene `components/view/` 下 calendar、timeline；改：kb-app `views`，主题 `[component.view.lod]` |

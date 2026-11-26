@@ -26,6 +26,7 @@ use crate::{
     edit::{self, Editing},
     ink_bar::InkBar,
     media_probe::Probe,
+    views::Views,
     interact::Interact,
     layers::{self, INK, LINES, Pass, Panels},
     note_edit,
@@ -85,6 +86,8 @@ pub struct BoardPage {
     /// 录音的波形和时长（后台探测）、放声音的线程。
     pub probe: Probe,
     pub player: Player,
+    /// 视图组件的行（后台出数，views.rs）。
+    pub views: Views,
     /// 双击卡片打开的编辑页（盖在白板上）。
     pub page: PageView,
     /// 闪卡首页（导航的"闪卡"，recall_page/）：开着时盖住白板露出来的那块，白板不收键盘。
@@ -118,6 +121,7 @@ impl BoardPage {
             zen_fold: None,
             probe: Probe::default(),
             player: Player::default(),
+            views: Views::default(),
             page: PageView::default(),
             recall: Recall::default(),
         }
@@ -361,6 +365,8 @@ impl Page for BoardPage {
         if let Some(root) = l.surface.root.as_deref() {
             self.probe.tick(snap, root, theme.wave.points as usize, &l.window);
         }
+        let w = l.window.clone();
+        self.views.tick(snap, cx.cmd, move || w.request_redraw());
         // 正在放的录音放到哪：按探测到的时长折成 0–1（还没探测好就不画小点）。
         let track = self.player.now();
         let playing = track.as_ref().and_then(|t| self.probe.shapes().get(&t.src).map(|s| (&*t.src, t.pos.as_secs_f32() / s.secs)));
@@ -391,6 +397,7 @@ impl Page for BoardPage {
             sketch: self.sketch.live.as_ref(),
             proposals: &self.proposals,
             sound: Sounds { shapes: Some(self.probe.shapes()), playing },
+            views: Some(self.views.feeds()),
         };
         // 白板报的进入 / 退出：换坐标系（下一帧画面不动）。
         let frame = l.stage.draw(snap, theme, &ui, self.shown(here), now);

@@ -1,0 +1,110 @@
+//! 视图组件（design/views.md）：一条查询 × 一种画法。这里是骨架：一张纸、标题一行、按 `show` 分派给画法。
+//! 行由 kb-app 在后台出好（`BuildCx::feed`），这里只取、只画看得见的；还没出好时只有纸和标题。
+//! 一种画法一个文件，加一种 = 新文件 + `DRAWINGS` 加一行（同组件注册表）。样子来自主题 `[component.view]`，
+//! `[component.view_<画法>]` 盖在上面（默认大小、一行多高）。白板和以后的页面都走这里，只是 k 不同。
+
+use kb_domain::view::{self, Feed, Show, View};
+use kb_theme::{NodeStyle, Theme};
+
+use crate::{
+    components::{BuildCx, Component, Hit},
+    draw::{Align, Prim, Rect},
+    painter::Painter,
+    sheet,
+};
+
+mod list;
+mod parts;
+mod table;
+
+pub struct ViewCard;
+
+/// 画法拿到的：视图、行、纸里标题下面那块（屏幕像素）、样式。
+pub struct Vx<'a> {
+    pub view: &'a View,
+    pub feed: &'a Feed,
+    pub body: Rect,
+    pub st: &'a NodeStyle,
+    pub cx: &'a BuildCx<'a>,
+}
+
+/// 一种画法：按自己的版面画行，报点得到、放得下的地方。两者用同一份版面函数，画的和点的一致。
+pub trait Drawing: Sync {
+    fn show(&self) -> Show;
+    fn build(&self, vx: &Vx, p: &mut Painter);
+    fn hits(&self, vx: &Vx) -> Vec<(Rect, Hit)>;
+}
+
+const DRAWINGS: &[&dyn Drawing] = &[&list::List, &table::Table];
+
+fn drawing(show: Show) -> Option<&'static dyn Drawing> {
+    DRAWINGS.iter().copied().find(|d| d.show() == show)
+}
+
+fn style(theme: &Theme, show: Show) -> NodeStyle {
+    theme.component_style(view::KIND, show.key())
+}
+
+/// 标题一行（字号 × 行高）占的高；标题只许一行，版面才是确定的。
+fn title_h(st: &NodeStyle, k: f32) -> f32 {
+    st.title.size * st.title.line_height * k
+}
+
+/// 纸里标题下面那块：四边留 padding，标题和行之间再留半个。
+fn body(r: Rect, st: &NodeStyle, k: f32) -> Rect {
+    let pad = st.padding * k;
+    [r[0] + pad, r[1] + pad + title_h(st, k) + pad / 2.0, r[2] - pad, r[3] - pad]
+}
+
+/// 行里的字在屏幕上小到看不清（主题 `[lod] tiny`，同卡片的远看规则）就只留纸和标题。
+fn readable(st: &NodeStyle, cx: &BuildCx) -> bool {
+    st.body.size * cx.k >= cx.theme.lod.tiny
+}
+
+pub fn painter<'a>(out: &'a mut Vec<Prim>, cx: &'a BuildCx, st: &NodeStyle) -> Painter<'a> {
+    let r = cx.rect;
+    let g = &cx.theme.global;
+    let anchor = [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0];
+    Painter { out, k: cx.k, dpr: cx.dpr, corner_min: cx.theme.lod.corner * cx.dpr, pencil: &cx.theme.pencil, seed: cx.seed, opacity: st.opacity, anchor, font: &g.font, font_mono: &g.font_mono, doodles: &cx.theme.doodle, dry: false }
+}
+
+impl Component for ViewCard {
+    fn kind(&self) -> &'static str {
+        view::KIND
+    }
+
+    fn size(&self, data: &str, theme: &Theme) -> [f32; 2] {
+        let show = serde_json::from_str::<View>(data).map_or(Show::List, |v| v.show);
+        style(theme, show).size
+    }
+
+    fn build(&self, data: &str, cx: &BuildCx, out: &mut Vec<Prim>) {
+        // 数据坏了就不画：命令层写进去的总是合法的，坏数据只可能来自手改的库。
+        let Ok(v) = serde_json::from_str::<View>(data) else { return };
+        let st = style(cx.theme, v.show);
+        let (r, k) = (cx.rect, cx.k);
+        let mut p = painter(out, cx, &st);
+        sheet::paint(&mut p, r, &st, st.fill);
+        let pad = st.padding * k;
+        p.text(&v.title, &st.title, r[0] + pad, r[1] + pad, r[2] - r[0] - pad * 2.0, Align::Start, 1.0);
+        if readable(&st, cx)
+            && let (Some(feed), Some(d)) = (cx.feed, drawing(v.show))
+        {
+            d.build(&Vx { view: &v, feed, body: body(r, &st, k), st: &st, cx }, &mut p);
+        }
+    }
+
+    fn hits(&self, data: &str, cx: &BuildCx) -> Vec<(Rect, Hit)> {
+        let (Ok(v), Some(feed)) = (serde_json::from_str::<View>(data), cx.feed) else { return Vec::new() };
+        let st = style(cx.theme, v.show);
+        let mut out = Vec::new();
+        // 整张纸收卡（查询里有能写回的条件时）；画法报的格子、行压在上面。
+        if !feed.drop.is_empty() {
+            out.push((cx.rect, Hit::Drop(feed.drop.clone())));
+        }
+        if let Some(d) = drawing(v.show).filter(|_| readable(&st, cx)) {
+            out.extend(d.hits(&Vx { view: &v, feed, body: body(cx.rect, &st, cx.k), st: &st, cx }));
+        }
+        out
+    }
+}

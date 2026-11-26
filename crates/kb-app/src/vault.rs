@@ -93,6 +93,11 @@ fn name(root: &std::path::Path, path: &std::path::Path) -> String {
     rel.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/")
 }
 
+/// 没有知识库时的命令层设置（编进程序的默认值）。
+pub fn default_settings() -> kb_command::Settings {
+    kb_command::Settings::load(None).expect("默认命令层设置")
+}
+
 /// 白板要的设置 `[space]`（框的几何、合并线数）：和命令层同一份设置。开着知识库时传 `engine.settings()`；
 /// 离屏截图、聊天里的预览、测速没有知识库，传 `kb_command::Settings::load(None)` 的默认值。
 pub fn space(s: &kb_command::Settings) -> kb_scene::space::Config {
@@ -101,5 +106,5 @@ pub fn space(s: &kb_command::Settings) -> kb_scene::space::Config {
 
 /// 没有知识库时的默认 `[space]`。
 pub fn default_space() -> kb_scene::space::Config {
-    space(&kb_command::Settings::load(None).expect("默认命令层设置"))
+    space(&default_settings())
 }

@@ -20,7 +20,7 @@ impl Component for ProgressCard {
         progress::KIND
     }
 
-    fn size(&self, theme: &Theme) -> [f32; 2] {
+    fn size(&self, _data: &str, theme: &Theme) -> [f32; 2] {
         theme.component_style(progress::KIND, "").size
     }
 
