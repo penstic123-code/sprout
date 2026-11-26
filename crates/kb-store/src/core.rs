@@ -15,6 +15,7 @@ use rusqlite::Connection;
 use crate::{
     err::{fail, Res},
     feed::Feed,
+    filename::Reserved,
     names::Names,
     attach_index, board_state, concept, embedding, extract, gist, index, maintain, md, op_log, persist, recover::{self, Recovery}, reading, schema, settings::Settings, short_id, sql_state, updated_index, usage,
 };
@@ -47,6 +48,8 @@ pub struct Core {
     vector_model: Option<String>,
     /// 附件文字有变的卡（取完字、卡改了引用）：向量检索的后台线程取走重算（Store::take_attachment_dirty）。
     attach_dirty: Arc<Mutex<HashSet<Id>>>,
+    /// 导入预定下的笔记文件名（filename.rs `Reserved`）。
+    reserved: Reserved,
 }
 
 pub fn db_path(vault: &Path) -> PathBuf {
@@ -88,6 +91,7 @@ impl Core {
             recovery,
             vector_model: None,
             attach_dirty: Arc::default(),
+            reserved: Reserved::default(),
         };
         let rescan = core.rebuild()?;
         core.settle()?;
@@ -102,6 +106,11 @@ impl Core {
     /// 这次打开时数据库坏了或丢了（白板位置、笔迹、会话、操作日志没了）。
     pub fn recovery(&self) -> Option<&Recovery> {
         self.recovery.as_ref()
+    }
+
+    /// `Store::claim_stem`：在写入线程上占名，和写文件不交错。
+    pub fn claim_stem(&mut self, id: Id, title: &str) -> String {
+        self.reserved.claim(&self.notes, id, title)
     }
 
     pub fn attach_dirty(&self) -> Arc<Mutex<HashSet<Id>>> {
@@ -401,11 +410,12 @@ impl Core {
         let after: Vec<&Note> = now.iter().filter_map(|(_, a)| a.as_ref()).collect();
         // 拒绝表整张读进来给并行写用；这次没有要写的笔记（只动白板、会话）就不读。
         let declined = if after.is_empty() { Default::default() } else { self.declined_set()? };
-        for (id, target, text) in write::notes(&self.notes, &after, &declined)? {
+        for (id, target, text) in write::notes(&self.notes, &after, &declined, &self.reserved)? {
             if let Some(old) = self.names.drop_file(id).filter(|o| o.path != target) {
                 remove(&old.path)?;
             }
             self.names.set_file(id, target, kb_domain::fnv64(&text));
+            self.reserved.release([id]);
         }
         Ok(now.len() == all.len())
     }

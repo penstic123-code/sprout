@@ -280,14 +280,14 @@ graph BT
 | `kb-app/player.rs` | 58：thread::Builder `kb-player` | 57 |
 | `kb-app/vault.rs` | 73：thread::Builder `kb-extract-scan` | — |
 | `kb-bridge/pipe.rs` | 102：thread::Builder `kb-bridge` | — |
-| `kb-import/drop_box.rs` | 71：thread::Builder `kb-import-drop` | 58 |
+| `kb-import/drop_box.rs` | 70：thread::Builder `kb-import-drop` | 58 |
 | `kb-import/export/mod.rs` | 135：thread::Builder `kb-export` | — |
-| `kb-import/run.rs` | 131：thread::Builder `kb-import` | — |
+| `kb-import/run.rs` | 133：thread::Builder `kb-import` | — |
 | `kb-mcp/server.rs` | 74：spawn_blocking | — |
 | `kb-reader/thread.rs` | 51：thread::Builder `kb-reader` | 50、57 |
 | `kb-render/source.rs` | 86：thread::Builder `kb-images` | — |
 | `kb-retrieval/worker.rs` | 30：thread::spawn | 25 |
-| `kb-store/vault.rs` | 87：thread::spawn | 81、190、224、235、262、285、297、316、361、376 |
+| `kb-store/vault.rs` | 89：thread::spawn | 83、195、229、240、267、290、297、309、328、373、388 |
 | `kb-theme/watch.rs` | 13：thread::spawn | — |
 
 - 只建通道、不在本文件起线程：kb-reader/extract/feed.rs、kb-render/images.rs

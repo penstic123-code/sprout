@@ -35,6 +35,8 @@ enum Job {
     ShortIds(Vec<Id>, mpsc::Sender<Res<Vec<u32>>>),
     /// 名字簿里每篇笔记的文件名：只有写入线程拿得到。
     FileStems(mpsc::Sender<HashMap<Id, String>>),
+    /// 导入给一张新卡预定文件名（Store::claim_stem）。
+    ClaimStem(Id, String, mpsc::Sender<String>),
     Reading(Id, String, mpsc::Sender<Res<()>>),
     /// 取出的文字：不回信（Store::put_extract 不等落盘），出错只记一句，下次打开时补取。
     Extract(String, kb_domain::extract::FileStamp, u64, Option<Vec<kb_domain::extract::Page>>),
@@ -114,6 +116,9 @@ impl Vault {
                     }
                     Ok(Job::FileStems(reply)) => {
                         let _ = reply.send(core.file_stems());
+                    }
+                    Ok(Job::ClaimStem(id, title, reply)) => {
+                        let _ = reply.send(core.claim_stem(id, &title));
                     }
                     Ok(Job::Reading(book, position, reply)) => {
                         let _ = reply.send(core.set_reading(book, &position));
@@ -279,6 +284,13 @@ impl Store for Vault {
             f(&self.files.join(&name));
         }
         Ok(name)
+    }
+
+    fn claim_stem(&self, id: Id, title: &str) -> Res<String> {
+        let (tx, rx) = mpsc::channel();
+        let gone = || StoreError::Failed("写入线程已退出".into());
+        self.jobs.send(Job::ClaimStem(id, title.to_string(), tx)).map_err(|_| gone())?;
+        rx.recv().map_err(|_| gone())
     }
 
     fn file_stems(&self) -> Res<HashMap<Id, String>> {

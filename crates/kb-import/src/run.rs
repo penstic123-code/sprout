@@ -21,8 +21,6 @@ use crate::{
 /// 一次导入要做什么。
 pub struct Job {
     pub store: Arc<dyn Store>,
-    /// 知识库文件夹（预定 notes/ 里的文件名要看它）。
-    pub vault: PathBuf,
     /// 文件或文件夹，可以几个。
     pub sources: Vec<PathBuf>,
     /// 库外批量导入是 confirmed（用户已有的东西，不让每日整理逐张过）；投递口是 draft。
@@ -68,8 +66,8 @@ impl Cancel {
 /// 在调用方的线程上跑完一次导入（命令行 `kb import` 用；界面经 `spawn`）。
 pub fn run(job: &Job, submit: &mut dyn Submit, cancel: &Cancel, on: &mut dyn FnMut(Event)) -> Result<Report, String> {
     let snap = job.store.snapshot();
-    let mut shared = Shared::new(&snap, &job.vault);
-    let mut pipes = job.sources.iter().map(|s| Pipeline::new(s, job.status, &snap, &mut shared, None)).collect::<Result<Vec<_>, _>>()?;
+    let mut shared = Shared::new(&snap);
+    let mut pipes = job.sources.iter().map(|s| Pipeline::new(s, job.status, &snap, &mut shared, &*job.store, None)).collect::<Result<Vec<_>, _>>()?;
     let total: usize = pipes.iter().map(|p| p.units().len()).sum();
     let chunk = job.settings.chunk.max(1);
     let mut report = Report::default();
@@ -83,18 +81,22 @@ pub fn run(job: &Job, submit: &mut dyn Submit, cancel: &Cancel, on: &mut dyn FnM
                 return Ok(report);
             }
             let mut steps: Vec<Value> = Vec::new();
+            let mut made = 0;
             for &u in group {
                 let s = p.steps(u, &*job.store);
                 if s.is_empty() {
                     report.skipped += 1;
                 }
-                // 只数真正新建的卡（含这一批里新建的主题卡）；只补连线的不算。
-                report.created += s.iter().filter(|x| x["name"] == "create").count();
+                // 只数真正新建的卡（含这一批里新建的主题卡）；只补连线的不算。批交成功才加到报告里。
+                made += s.iter().filter(|x| x["name"] == "create").count();
                 steps.extend(s);
             }
             if !steps.is_empty() {
                 match submit.batch(json!({ "commands": steps }), None) {
-                    Ok(out) => report.ops.extend(out["op"].as_str().map(str::to_string)),
+                    Ok(out) => {
+                        report.created += made;
+                        report.ops.extend(out["op"].as_str().map(str::to_string));
+                    }
                     Err(e) => {
                         report.failed = Some(e);
                         return Ok(report);

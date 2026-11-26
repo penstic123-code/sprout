@@ -11,7 +11,7 @@ pub fn run(vault: &Path, store: Arc<dyn Store>, engine: &Engine, args: &[String]
     if args.is_empty() {
         return Err("用法：kb <知识库文件夹> import <文件或文件夹> [...]".into());
     }
-    let job = Job { store, vault: vault.to_path_buf(), sources: args.iter().map(PathBuf::from).collect(), status: Status::Confirmed, settings: kb_import::Settings::load(Some(vault))? };
+    let job = Job { store, sources: args.iter().map(PathBuf::from).collect(), status: Status::Confirmed, settings: kb_import::Settings::load(Some(vault))? };
     let mut submit = |args, op| engine.exec("batch", args, &Ctx { op, ..Ctx::new(Actor::Cli) }).map_err(|e| e.to_string());
     let report = kb_import::run(&job, &mut submit, &Cancel::default(), &mut |e| {
         if let Event::Progress { done, total } = e {
