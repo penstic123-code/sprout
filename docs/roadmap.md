@@ -485,7 +485,7 @@
 
 ### 第十批（2026-11-26 夜派）
 
-worktree 都从 main 8c61886 开：S10a `vplan`（编译目录 `vw6`）、PX4 `px4`（`vfar`）、PX5 `px5`（`vwrite`）、PX6 `px6`（`vreview`）、B4b `vfloat`（`vgesture`；新建便签钮先放白板右下，PX2 再挪进底部工具条）、VW8 `vw8`（`px3`，只做主页；`plan.toml` 归 S10a）；隐藏联系设计（只改 organize.md）。下一波：PX2 底部工具条（B4b 后）。协调者定：PX6 不加新字体文件（许可和体积没定）。
+worktree 都从 main 8c61886 开：S10a `vplan`（编译目录 `vw6`）、PX4 `px4`（`vfar`）、PX5 `px5`（`vwrite`）、PX6 `px6`（`vreview`）、B4b `vfloat`（`vgesture`；新建便签钮先放白板右下，PX2 再挪进底部工具条）、VW8 `vw8`（`px3`，只做主页；`plan.toml` 归 S10a）；隐藏联系设计（只改 organize.md）。下一波：PX2 底部工具条（B4b 后）；脚本规则：kb-app 摆放和外壳文件里的字面尺寸 / 颜色也查（先黄，基线冻结现有的），第十批合完再加，免得和在跑的包撞（主人 2026-11-26 要以后好改布局、好加功能）。协调者定：PX6 不加新字体文件（许可和体积没定）。
 
 隐藏联系设计已合（a5a6b04，organize.md「隐藏联系」）。包：SIMP 找近邻逐段查（kb-retrieval `nearest.rs` `hybrid.rs`；进行中，worktree `simp`）→ HC1 概念表和写概念（kb-store `concept.rs` `schema.rs`、kb-domain 存储接口、kb-ai `organize_concepts.rs` + `organize.rs` 一行、`[organize.hidden]`；和 T6 谁先都行）→ HC2 找卡对和提议（`Retriever::hidden_pairs`、kb-retrieval `concepts.rs`、kb-ai `organize_hidden.rs`，一条测试）∥ HC3 理由显示（`edge_bar.rs` 小底显示理由；线和普通建议一样，主人定不区分）。
 
