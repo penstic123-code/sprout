@@ -127,6 +127,11 @@ impl Relation {
         }
     }
 
+    /// 给人看的理由：来源的证据句。机器标记（`from: chat…` 这类 `from:` 开头的来源记号）不是人话，不算。
+    pub fn reason(&self) -> Option<&str> {
+        self.source.as_ref().map(|s| s.evidence.trim()).filter(|e| !e.is_empty() && !e.starts_with("from:"))
+    }
+
     pub fn confidence(&self) -> f32 {
         self.source.as_ref().map_or(0.0, |s| s.confidence)
     }

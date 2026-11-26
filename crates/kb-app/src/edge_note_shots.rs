@@ -3,10 +3,12 @@
 
 use std::{sync::Arc};
 
-use kb_domain::{Relation, RelationKind, Snapshot};
+use kb_domain::{Actor, Relation, RelationKind, RelationStatus, Snapshot, Source};
+use kb_ui::Input;
 use kb_scene::{Viewport, anchor, ui::Link};
 
 use crate::{
+    edge_bar::EdgeBar,
     shots::{SIZES, Shooter, plain, Env},
     };
 
@@ -31,6 +33,14 @@ pub fn run(c: &Env) {
         r.note = Some(NOTES[n % NOTES.len()].to_string());
         noted.relations.push(r);
     }
+    // 两条建议线：一条理由短，一条理由长到要裁成两行；悬停时小底里显示理由。
+    let reasons = ["两张卡写的是同一件事", "一个说要把每天的记录整理成卡，另一个说要把零散的想法按主题收拢，两边做的其实是同一种归并，只是起点不同、说法不同，值得放在一起看"];
+    for (n, reason) in [(1, reasons[0]), (2, reasons[1])] {
+        let mut r = Relation::new(node(n), node(n + 2), RelationKind::Semantic("parallels".into()));
+        r.status = RelationStatus::Suggested;
+        r.source = Some(Source { by: Actor::Ai, model: None, confidence: 0.7, evidence: reason.to_string(), version: String::new() });
+        noted.relations.push(r);
+    }
     let center = noted.instances[leaves[0]].clone();
     let noted = Arc::new(noted);
     let mut s = Shooter::new(&noted, dir);
@@ -44,6 +54,20 @@ pub fn run(c: &Env) {
         // 批注：几个缩放。
         for zoom in [0.3, 0.7, 1.2] {
             s.shoot_with(&format!("{tag}-note-{zoom}"), &noted, &theme, &[(view(zoom), plain(None), 0.0)]);
+        }
+        // 悬停在建议线中点：小底里理由 + 确认 / 拒绝。
+        let v = view(1.0);
+        let mut stage = Shooter::stage(v);
+        stage.draw(&noted, &theme, &plain(None), None, 0.0);
+        let mids: Vec<[f32; 2]> = stage.board.edge_lines().iter().filter(|l| stage.board.relation(l).status == RelationStatus::Suggested).map(|l| l.mid()).collect();
+        for (k, mid) in mids.into_iter().enumerate() {
+            let mut list = stage.draw(&noted, &theme, &plain(Some(mid)), None, 0.0).list;
+            let (input, dpr) = (Input::default(), size.2 as f32);
+            let mut st = kb_ui::UiState::default();
+            let mut kui = kb_ui::Ui::new(&theme, &mut st, &input, dpr, 0.0);
+            EdgeBar::default().frame(&mut kui, &theme, &stage.board, Some(mid), dpr);
+            list.items.extend(kui.finish().list.items);
+            s.save(&format!("{tag}-reason-{k}"), &list, [size.0, size.1]);
         }
         // 悬停中心那张卡：先画一帧知道它在哪，鼠标放在它中间；再画一帧，这一帧里连接点出来了。
         let v = view(1.0);
