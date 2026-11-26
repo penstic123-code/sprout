@@ -1,0 +1,4 @@
+# 渲染的默认设置：知识库文件夹里的 settings.toml 的 [render] 表逐项覆盖。
+[render]
+# 位图缓存的上限（兆字节，解好的 RGBA 字节）：图片和书页共用这一份，帧末丢最久没画的。
+image_cache_mb = 256

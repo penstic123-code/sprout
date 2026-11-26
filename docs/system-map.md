@@ -253,7 +253,7 @@ graph BT
 | `kb-import/run.rs` | 131：thread::Builder `kb-import` | — |
 | `kb-mcp/server.rs` | 82：spawn_blocking | — |
 | `kb-reader/thread.rs` | 49：thread::Builder `kb-reader` | 48、55 |
-| `kb-render/source.rs` | 74：thread::Builder `kb-images` | 71 |
+| `kb-render/source.rs` | 84：thread::Builder `kb-images` | — |
 | `kb-retrieval/worker.rs` | 30：thread::spawn | 25 |
 | `kb-store/vault.rs` | 78：thread::spawn | 72、169、211、235、254、295 |
 | `kb-theme/watch.rs` | 13：thread::spawn | — |

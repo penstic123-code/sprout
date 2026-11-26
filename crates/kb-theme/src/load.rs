@@ -61,6 +61,7 @@ pub fn from_layers(layers: &[&str]) -> Result<Theme, String> {
         .into_iter()
         .map(|(k, v)| v.try_into().map(|r| (k.clone(), r)).map_err(|e: toml::de::Error| format!("[region] {k}: {e}")))
         .collect::<Result<_, _>>()?;
+    check_names(&value, &recipes, &elev_names(&value))?;
     // 框的皮肤 [frame.look.<名>] 只写和 [frame] 不同的字段：拿出来，各自盖在一份 [frame] 上再转类型（同一个深合并）。
     let looks = value.get_mut("frame").and_then(Value::as_table_mut).and_then(|f| f.remove("look"));
     let base = value.get("frame").and_then(Value::as_table).cloned().unwrap_or_default();
@@ -73,6 +74,9 @@ pub fn from_layers(layers: &[&str]) -> Result<Theme, String> {
     }
     // 旧色板名（白板数据里存着的）指回七色之一：加载时复制一份，读的人不用认别名。
     for (old, new) in &alias {
+        if palette.contains_key(old) {
+            return Err(format!("[palette_alias] {old} 和色板同名，会盖掉它"));
+        }
         let family = new.as_str().and_then(|n| theme.palette.get(n)).cloned().ok_or(format!("[palette_alias] {old} 指向的色板不存在"))?;
         theme.palette.insert(old.clone(), family);
     }
@@ -113,6 +117,27 @@ pub fn from_layers(layers: &[&str]) -> Result<Theme, String> {
         return Err(format!("调色盘的皮肤 {k} 不存在"));
     }
     Ok(theme)
+}
+
+/// [elev.*] 的名单。
+fn elev_names(tree: &Value) -> Vec<String> {
+    tree.get("elev").and_then(Value::as_table).map(|t| t.keys().cloned().collect()).unwrap_or_default()
+}
+
+/// 走一遍样式树：写了 "@名字" 而 [region] 没有这份配方、或 `elev = "名"` 不在 [elev] 里，都是写错，加载就报，不再静默不生效。
+fn check_names(v: &Value, recipes: &[(String, Recipe)], elevs: &[String]) -> Result<(), String> {
+    match v {
+        Value::String(s) => match s.strip_prefix('@') {
+            Some(n) if !recipes.iter().any(|(k, _)| k == n) => Err(format!("\"{s}\" 在 [region] 里没有这份配方")),
+            _ => Ok(()),
+        },
+        Value::Array(a) => a.iter().try_for_each(|x| check_names(x, recipes, elevs)),
+        Value::Table(t) => t.iter().try_for_each(|(k, x)| match x.as_str() {
+            Some(n) if k == "elev" && !elevs.iter().any(|e| e == n) => Err(format!("elev = \"{n}\" 不在 [elev] 里")),
+            _ => check_names(x, recipes, elevs),
+        }),
+        _ => Ok(()),
+    }
 }
 
 /// 把 "$名字" 换成 [tokens] 里的值；整数一律转成小数（样式字段都是小数）。
@@ -189,5 +214,22 @@ impl Theme {
         let mut value = Value::Table(text.parse::<Table>().map_err(|e| e.to_string())?);
         resolve(&mut value, &self.tokens)?;
         value.try_into().map_err(|e: toml::de::Error| e.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn err(extra: &str) -> String {
+        from_layers(&[EMBEDDED, extra]).err().expect("应该报错")
+    }
+
+    #[test]
+    fn 写错的名字加载就报错() {
+        assert!(from_layers(&[EMBEDDED]).is_ok());
+        assert!(err("[frame]\nfill = \"@nope\"").contains("@nope"));
+        assert!(err("[frame]\nelev = \"nope\"").contains("nope"));
+        assert!(err("[palette_alias]\ncoral = \"sun\"").contains("同名"));
     }
 }

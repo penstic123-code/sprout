@@ -88,8 +88,8 @@ impl<'a> Shooter<'a> {
 
     /// 位图从 root 读（src 相对它）；不设就只有占位。
     pub fn images(&mut self, root: std::path::PathBuf) {
-        let mut books = Books::start(Some(&root), &mut crate::books::start_reader());
-        self.renderer.set_images(root, books.settings.cache_mb << 20, || {});
+        let mut books = Books::start(Some(&root), crate::books::start_reader());
+        self.renderer.set_images(root.clone(), crate::settings::RenderSettings::load(Some(&root)).image_cache_bytes(), || {});
         self.renderer.add_source("page:", books.source());
     }
 
