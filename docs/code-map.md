@@ -36,7 +36,7 @@ AI 后端（chat-ai.md、extending.md）：模型接入注册表、会话循环�
 
 Knowledge Engine 程序入口。
 
-内部依赖：kb-domain、kb-theme、kb-motion、kb-scene、kb-render、kb-ui、kb-layout、kb-settings、kb-ai、kb-store、kb-retrieval、kb-command
+内部依赖：kb-domain、kb-theme、kb-motion、kb-scene、kb-render、kb-reader、kb-ui、kb-layout、kb-settings、kb-ai、kb-store、kb-retrieval、kb-command
 
 | 文件 | 行数 | 说明 |
 |---|---|---|
@@ -47,6 +47,7 @@ Knowledge Engine 程序入口。
 | `src/board_bar.rs` | 133 | 白板右上角的工具条（kb-ui 画）：搜索框、树状图切换和聚焦按钮；聚焦时下面多一行：返回、层数、关系筛选。 |
 | `src/board_page.rs` | 408 | 白板页面：白板专属的状态（手势、编辑、拖动预览、工具条、面包屑、线按钮、提议、调色盘、手绘）和它的 `Page` 实现： |
 | `src/board_shots.rs` | 73 | 白板本体的离屏截图（`--shots board` 的 board、style 两个场景）：几个缩放级别 × 两种窗口、级别过渡的中间帧、悬停、选中拖动框选、 |
+| `src/books.rs` | 216 | 书页位图的来源（design/reading.md 第 1、7 节）：kb-render 的位图缓存遇到 `page:` 开头的 src 就交给这里， |
 | `src/brush_shots.rs` | 121 | 手绘的离屏截图（`kb-app <库> --brush-shots <目录>`，design/ink.md）：每种画笔一笔、形状辅助前后、贴纸和胶带、 |
 | `src/camera.rs` | 248 | 相机和路径（design/space-build.md「相机和路径」）：进了哪些框（`path`）、进出框时换坐标系、飞相机。 |
 | `src/camera_shots.rs` | 135 | 进出框的离屏截图（`kb-app --fake --camera-shots <目录>`，design/space-build.md「相机和路径」）： |
@@ -55,7 +56,7 @@ Knowledge Engine 程序入口。
 | `src/chat/links.rs` | 85 | 标题自动链接在聊天栏的接线：从快照建匹配规则（标题集合没变就不重建；指纹和建自动机都在后台，不占界面线程），给 kb-ui 当 `Links`， |
 | `src/chat/mod.rs` | 292 | 聊天栏的状态和一帧的流程：取流式事件（不阻塞）→ kb-ui 画（view.rs）→ egui 输入框（input.rs）→ 点了什么变成请求。 |
 | `src/chat/model.rs` | 81 | 聊天栏显示什么：存着的消息和流式事件都变成同一种条目（用户的话、AI 的文字、工具调用一行、嵌入的白板、状态一行）。 |
-| `src/chat/preview.rs` | 197 | 消息里嵌的白板预览：同一个 kb-scene 换一个视口，把那块区域画进预览卡的大小里。 |
+| `src/chat/preview.rs` | 198 | 消息里嵌的白板预览：同一个 kb-scene 换一个视口，把那块区域画进预览卡的大小里。 |
 | `src/chat/view.rs` | 197 | 聊天栏怎么摆（用 kb-ui 画）：顶上一行（会话标题、状态标记、新对话 / 设置 / 收起），中间消息列表， |
 | `src/chat_shots.rs` | 155 | 聊天栏的离屏截图（`--shots chat`）：真的跑一轮假模型（走 kb-ai 的会话循环、命令层、写库）， |
 | `src/co2_shots.rs` | 90 | 画布对象的离屏截图（`kb-app <库> --shots board <目录>` 的 co2 场景，design/canvas-objects.md「三种新对象的样子」）： |
@@ -76,7 +77,7 @@ Knowledge Engine 程序入口。
 | `src/interact.rs` | 278 | 画布上的鼠标手势：单击选中、Shift 多选、拖动卡片、空白处框选、双击、拖线的把手弯线、四角缩放。 |
 | `src/layers.rs` | 82 | 叠在页面上的 kb-ui 层：一帧只有一个 kb-ui `Ui`，`run` 是画这一帧的唯一入口（动效开关、建 Ui、画页面、画导航栏、收尾）； |
 | `src/link_shots.rs` | 34 | 标题自动链接的离屏截图（`kb-app --link-shots <目录>`）：聊天里 AI 和用户的话提到了库里卡片的标题（有的是别名）， |
-| `src/main.rs` | 131 | Knowledge Engine 程序入口。 |
+| `src/main.rs` | 132 | Knowledge Engine 程序入口。 |
 | `src/measure.rs` | 18 | kb-ui 量字宽的接口接到 kb-render 的 Measurer 上：量的和画的是同一套排版。 |
 | `src/media_probe.rs` | 131 | 录音的波形和时长（design/canvas-objects.md「性能」）：后台线程探测（background.rs `Keyed`，按快照版本和点数），界面每帧只查表，探完叫窗口重画一帧。 |
 | `src/nav.rs` | 107 | 白板上的镜头和跳转：搜索跳到一张卡、Esc、飞进 / 飞出框（camera.rs 管路径和换坐标系）、聚焦开关、 |
@@ -99,18 +100,18 @@ Knowledge Engine 程序入口。
 | `src/search.rs` | 46 | 搜索框的状态（roadmap P6 包 ④）：打的字、发出去的那次、回来的结果。 |
 | `src/settings.rs` | 58 | kb-app 的设置：命令线程（ops.rs 的 Worker，经 `Ai`）读一次、持有一份，改了再读一次； |
 | `src/shot_seed.rs` | 20 | 截图往知识库里造素材的命令：以用户身份走命令层（和用户、AI 用的是同一条路）。只给 `--shots chat` 用； |
-| `src/shots.rs` | 152 | 离屏截图的唯一入口：`kb-app --shots <组> <目录>`，不开窗口，各组各场景画成 PNG（检查外观用，不进正式流程）。 |
+| `src/shots.rs` | 154 | 离屏截图的唯一入口：`kb-app --shots <组> <目录>`，不开窗口，各组各场景画成 PNG（检查外观用，不进正式流程）。 |
 | `src/sketch.rs` | 123 | 白板上的手绘手势（design/ink.md）：画笔、贴纸、橡皮擦、套索。拖动过程只在这里（ui::Sketch），每帧不写库； |
 | `src/spotlight.rs` | 159 | 聚焦（roadmap P6 包 ⑤）：选中一张卡按聚焦，相关的卡（一层或两层，可按关系类型筛选）临时排到它周围， |
 | `src/stage.rs` | 88 | 白板这一块的每帧步骤：白板、相机、视口、后台重建的裁剪缓存和正在画的那份；窗口、整窗截图、各组截图、bench 共用这一份。 |
-| `src/surface.rs` | 105 | 窗口的画布：一个 wgpu 设备、一个 surface。vello 画到中间纹理，再拷到 surface 上屏 |
+| `src/surface.rs` | 106 | 窗口的画布：一个 wgpu 设备、一个 surface。vello 画到中间纹理，再拷到 surface 上屏 |
 | `src/themes.rs` | 87 | 主题文件在哪、怎么重新加载。层：内置默认 → 磁盘上的 default.toml（开发时改它也立即生效）→ 字体设置生成的覆盖 → 用户 theme.toml。 |
 | `src/tree_shots.rs` | 99 | 树状图的离屏截图（`kb-app --fake --tree-shots <目录>`，design/space.md 规则 5）： |
 | `src/tree_view.rs` | 89 | 树状图（design/space.md 规则 5，roadmap P10 包 ⑤）：把当前空间的两层（空间里的子项，加框里的子项）临时排成从左往右的树， |
 | `src/ui_input.rs` | 57 | winit 的窗口事件 → kb-ui 的一帧输入。按下 / 松开 / 滚轮 / 按键在两帧之间累积，画一帧时取走。 |
 | `src/vault.rs` | 57 | 打开知识库：命令行给的文件夹，或默认的演示知识库；空的就写进演示笔记。 |
 | `src/wall.rs` | 82 | "功能 × 皮肤"矩阵的假数据：行 = 功能，列 = 皮肤，每格一张卡，实例覆盖换成这一列的皮肤。 |
-| `src/window.rs` | 268 | 窗口外壳：winit 回调和事件路由。窗口自己的事（建窗口、改大小、缩放比、修饰键、鼠标离开、关窗、主题变了重读、换快照）在这里做， |
+| `src/window.rs` | 272 | 窗口外壳：winit 回调和事件路由。窗口自己的事（建窗口、改大小、缩放比、修饰键、鼠标离开、关窗、主题变了重读、换快照）在这里做， |
 
 ## kb-cli
 
@@ -170,9 +171,10 @@ Knowledge Engine 程序入口。
 | `src/commands/decline.rs` | 36 | decline：用户拒绝整理留下的一条"待确认"（照 accept 的写法）：不执行那条命令，只在同一次操作里把这块记成已拒绝， |
 | `src/commands/draw.rs` | 276 | draw：在白板上画一条笔迹（design/ink.md「AI 画画」）。手画抬笔后落库走它（直接给 points），AI 用高层的 shape： |
 | `src/commands/erase.rs` | 33 | erase：橡皮擦抹掉的笔迹。一次抬笔抹掉的合成一个操作，一次撤销全回来。 |
+| `src/commands/excerpt.rs` | 98 | 命令 excerpt：摘一段书里的字或一块区域，建成一张草稿卡（design/reading.md 第 3 节）。 |
 | `src/commands/list.rs` | 47 | list：按状态列出卡片（每日整理用它找草稿）。只读；每张卡带上它放在哪些白板上，方便决定还要不要 place。 |
 | `src/commands/merge.rs` | 86 | merge：两张卡写的是同一件事时合并（design/organize.md 去重）。留 `keep`，把 `drop` 独有的段落接在 keep 正文后面； |
-| `src/commands/mod.rs` | 88 | 命令注册表：加一个命令 = 新建一个文件 + 在这张表里加一行（design/extending.md）。 |
+| `src/commands/mod.rs` | 90 | 命令注册表：加一个命令 = 新建一个文件 + 在这张表里加一行（design/extending.md）。 |
 | `src/commands/move_.rs` | 74 | 命令 move：移动白板上的一个实例或组件（拖动松手、整理布局、四角缩放、页面上改组件大小都走它）。 |
 | `src/commands/patch.rs` | 76 | 命令 patch：改已有卡片的标题、正文、类型或状态；改标题时顺带改别处指向它的双链。 |
 | `src/commands/place.rs` | 59 | 命令 place：把一张卡放到白板某个区域的某个位置（区域不存在就新建），返回实例 id。 |
@@ -201,7 +203,7 @@ Knowledge Engine 程序入口。
 | `src/nest.rs` | 500 | 空间父级和包含关系保持一致（design/space-build.md「一条不变式」）：`Engine::plan` 规划完调 `follow`， |
 | `src/notes.rs` | 72 | 命令共用的小查找：按 id 或标题找节点，取出整篇笔记，往笔记里加关系、改关系状态。 |
 | `src/props.rs` | 6 | 卡片属性的读出（design/properties.md）：值的认法在 kb-domain prop.rs；这里只把一张卡的属性认好类型给命令的输出。 |
-| `src/query.rs` | 165 | 属性查询（design/properties.md）：一组卡 → 筛选 → 排序 → 可选分组。纯函数，只读快照。 |
+| `src/query.rs` | 167 | 属性查询（design/properties.md）：一组卡 → 筛选 → 排序 → 可选分组。纯函数，只读快照。 |
 | `src/replay_cache.rs` | 67 | 历史回放：按（区域，版本）算出那块白板当时的样子，结果放在内存 LRU 里。 |
 | `src/schema.rs` | 115 | 命令参数的 JSON Schema：写法的小助手和执行前的校验。 |
 | `src/settings.rs` | 90 | 命令层设置：默认值在 `assets/commands/defaults.toml`，知识库文件夹里的 `settings.toml` 逐项覆盖（kb-settings）。 |
@@ -222,9 +224,10 @@ Knowledge Engine 程序入口。
 | `src/change.rs` | 60 | Change：原子改动，封闭、很少（plan.md 4.1）。撤销、审计、崩溃恢复只在这一层。 |
 | `src/chat.rs` | 28 | 会话和消息（chat-ai.md）。消息是有序内容块；会话、消息和命令改的卡片一样走 Change 和操作日志。 |
 | `src/component.rs` | 24 | 组件：白板上不是笔记的东西（进度、关系白板）。数据放通用 `component` 表：kind + JSON（design/data.md 3.3）， |
+| `src/excerpt.rs` | 55 | 摘录的出处（design/reading.md 第 3 节）：frontmatter 字段 `excerpt_at`，单行 JSON，只记**位置**； |
 | `src/id.rs` | 59 | 身份：ULID（128 位）。节点、实例、区域都用它；文本形式是 26 位 Crockford base32， |
 | `src/instance.rs` | 24 | 视觉实例：一个节点在白板上的一次出现（plan.md 3.3 `instance` 表）。 |
-| `src/lib.rs` | 48 | 类型和纯规则。不依赖任何内部 crate，不碰 GPU、数据库、异步（plan.md 2.1、2.2）。 |
+| `src/lib.rs` | 50 | 类型和纯规则。不依赖任何内部 crate，不碰 GPU、数据库、异步（plan.md 2.1、2.2）。 |
 | `src/link.rs` | 41 | 正文里的双链 `[[标题]]`（plan.md 3.2）：找出来、改名时改写。 |
 | `src/markdown.rs` | 300 | Markdown 的唯一读法：正文 → 块列表，块里是行内片段。检索切块、卡片内容槽、聊天、双链都从这里取， |
 | `src/media.rs` | 131 | 笔记里的媒体文件写在哪、是什么（design/canvas-objects.md「数据」）：Markdown 图片行的目标 ↔ 知识库里的相对路径， |
@@ -236,11 +239,11 @@ Knowledge Engine 程序入口。
 | `src/region.rs` | 15 | 区域：全局空间里的一块，一块白板就是一个区域（plan.md 3.4）。 |
 | `src/relation.rs` | 128 | 四种关系（design/data.md 3.2）。各存一处：引用在正文，语义和包含在 frontmatter，空间父级在 SQLite。 |
 | `src/relation_board.rs` | 60 | 关系白板组件的数据和纯规则（roadmap P6 包 ②）：AI 讲几个概念之间的联系时用的一小块结构化白板。 |
-| `src/replay.rs` | 43 | 历史回放的纯规则：从当前快照出发，沿操作日志倒着应用逆向改动，得到旧版本的快照； |
+| `src/replay.rs` | 49 | 历史回放的纯规则：从当前快照出发，沿操作日志倒着应用逆向改动，得到旧版本的快照； |
 | `src/retrieval.rs` | 70 | 检索的接口（design/retrieval.md）：命令层只认 `Hit` 和 `SearchMode`， |
 | `src/shape.rs` | 23 | 标准形状的控制点（design/ink.md「好画」）：直线、矩形、椭圆。形状几何准确，手绘感只来自画笔的笔触。 |
-| `src/snapshot.rs` | 149 | 快照：某个版本的完整只读状态，画面只读它（architecture.md 第 4 节）。 |
-| `src/store.rs` | 108 | 存储接口（plan.md 2.2）：命令层只认这个 trait，由 kb-app / kb-cli 在启动时接上 kb-store。 |
+| `src/snapshot.rs` | 151 | 快照：某个版本的完整只读状态，画面只读它（architecture.md 第 4 节）。 |
+| `src/store.rs` | 114 | 存储接口（plan.md 2.2）：命令层只认这个 trait，由 kb-app / kb-cli 在启动时接上 kb-store。 |
 | `src/stroke.rs` | 63 | 手绘笔迹（design/ink.md，design/data.md `stroke` 表）。点已经在 kb-scene 采样、平滑过，这里只存结果。 |
 | `src/title_link.rs` | 164 | 标题自动链接的匹配规则（design/chat-ai.md「标题自动链接」）：一段文字里出现已有卡片的标题 |
 | `src/usage.rs` | 25 | 模型用量（design/tokens.md 第 7 节）：每次请求结束记一行，用来量省 token 的效果。 |
@@ -308,12 +311,12 @@ MCP 服务器：工具层在 `server`，`main.rs` 只管接 stdio。
 
 | 文件 | 行数 | 说明 |
 |---|---|---|
-| `src/lib.rs` | 46 | 读书（design/reading.md）：打开 PDF、取页尺寸、按档渲染页面位图、取逐字的文字层、选字。 |
-| `src/pdf.rs` | 86 | 对 PDFium 的全部调用（只在文档线程上跑）：绑定 dll、开书、页尺寸、渲染、文字层。 |
+| `src/lib.rs` | 47 | 读书（design/reading.md）：打开 PDF、取页尺寸、按档渲染页面位图、取逐字的文字层、选字。 |
+| `src/pdf.rs` | 105 | 对 PDFium 的全部调用（只在文档线程上跑）：绑定 dll、开书、页尺寸、渲染、文字层。 |
 | `src/queue.rs` | 81 | 文档线程的优先队列（design/reading.md 第 7 节）：打开书最先（要页尺寸才能排版），其余按 `Tier` 取最急的一件。 |
 | `src/select.rs` | 92 | 选字：纯函数，字框表 + 指针位置进，字的下标区间、行矩形、文字出（design/reading.md 第 7 节）。 |
 | `src/text.rs` | 15 | 一页的文字层：按阅读顺序排的逐字框。原生 PDF 由文档线程现取；扫描版没有字（chars 为空）， |
-| `src/thread.rs` | 163 | 文档线程（全程序一条，唯一持有 PDFium；docs/architecture.md 第 3 节）：从信箱收活，进优先队列（queue.rs）， |
+| `src/thread.rs` | 187 | 文档线程（全程序一条，唯一持有 PDFium；docs/architecture.md 第 3 节）：从信箱收活，进优先队列（queue.rs）， |
 
 ## kb-render
 
@@ -326,10 +329,11 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/device.rs` | 26 | wgpu 实例和无窗口设备。只开 Vulkan 和 DX12（plan.md 第 1 节、实验 8.1）： |
 | `src/encode.rs` | 161 | 图元 → vello 场景，一种图元一段。 |
 | `src/fonts.rs` | 26 | 程序自带的字体：编进程序，注册到 parley 的字体库里，主题里按名字（"PB Hand"）就能用。 |
-| `src/images.rs` | 204 | 位图（`Prim::Image`）：后台线程解码、按显示尺寸缩小、有上限的缓存。 |
-| `src/lib.rs` | 13 | DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系、主题。 |
+| `src/images.rs` | 183 | 位图（`Prim::Image`）：缓存 + 按 src 前缀分发的像素来源（source.rs）。 |
+| `src/lib.rs` | 15 | DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系、主题。 |
 | `src/readback.rs` | 72 | 离屏截图：建一张可读回的纹理，画完后拷回内存存成 PNG。 |
-| `src/renderer.rs` | 66 | 一个 vello 渲染器：把一帧的 DrawList 画到一张存储纹理上（Rgba8Unorm）。 |
+| `src/renderer.rs` | 77 | 一个 vello 渲染器：把一帧的 DrawList 画到一张存储纹理上（Rgba8Unorm）。 |
+| `src/source.rs` | 115 | 像素来源：`Images`（images.rs）不管像素从哪来，只按 src 的前缀把"还缺的"交给对应的来源，做好的经 `Sink` 送回。 |
 | `src/text.rs` | 126 | 文字：parley 排版，排好的字形交给 vello。排版结果按（文字、字体、字号……）缓存， |
 | `src/tiles.rs` | 135 | 平铺图案：铅笔颗粒、桌面底纹（方格、点阵）、纸卡的扫描纸纹。算法和实验室一样（lab/archive/old-canvas/pencil.js、lab/archive/old-canvas/paper.js）， |
 
@@ -368,7 +372,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 |---|---|---|
 | `src/anchor.rs` | 40 | 连接点：悬停的卡四边中点（route.rs 的走线就从这四个点出发）各一个小墨点；从点上按下、拖到另一张卡上就连线。 |
 | `src/basis.rs` | 93 | 只随（主题版本、快照版本）变的派生数据：区域和实例的样式覆盖、每个节点的内容槽、层级树、树的配色。 |
-| `src/board.rs` | 828 | 白板这一帧：快照 + 视口 + 主题 → 绘制清单。 |
+| `src/board.rs` | 830 | 白板这一帧：快照 + 视口 + 主题 → 绘制清单。 |
 | `src/budget.rs` | 29 | 连线预算（roadmap P6 包 ⑥）：屏幕上同时画的连线有上限（主题 [edge] budget）。 |
 | `src/channel.rs` | 406 | 关系线、合并线在同一空间的兄弟之间怎么绕开别的纸（规则，不画；design/space.md 规则 4、design/recursive-expand.md 第 4 节）。 |
 | `src/components/mod.rs` | 39 | 组件注册表（design/extending.md）：加一种组件 = 新建 `components/<名>.rs` + 在 ALL 里加一行 + 主题加 `[component.<名>]`。 |
@@ -453,16 +457,17 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `examples/kill_drill.rs` | 210 | 强杀演练（P8 包 ②）：反复让子进程对同一个库连续写（建、改、移、连、删、撤销）， |
 | `src/board_state.rs` | 25 | 从 SQLite 读组件、笔迹和线的弯法（写在 persist.rs；design/data.md 3.3 `component`、`stroke` 表）。 |
 | `src/chat_state.rs` | 40 | 从 SQLite 读会话、消息、内容块（chat-ai.md；写在 persist.rs）。和笔记不同，它们只存在库里，没有 Markdown。 |
-| `src/core.rs` | 504 | 写入核心（design/commands.md）：独占 SQLite 写连接和 Markdown 写入，单线程使用。 |
+| `src/core.rs` | 525 | 写入核心（design/commands.md）：独占 SQLite 写连接和 Markdown 写入，单线程使用。 |
 | `src/core/external.rs` | 174 | 外部修改（commands.md 4.2 末段）：用户在别的编辑器里改、建、删、改名了 notes/ 下的文件。 |
 | `src/core/write.rs` | 58 | 把一次操作里改后的笔记写成 Markdown 文件（core.rs 第 4 步的写文件部分）。 |
 | `src/embedding.rs` | 48 | 向量表 embedding：每个块一行，向量存成小端 f32 的 blob。派生表：丢了从笔记重算。 |
 | `src/err.rs` | 11 | 把底层错误（SQLite、文件）统一成 kb_domain::StoreError。 |
+| `src/excerpt_index.rs` | 30 | 摘录索引 excerpt_index（design/reading.md 第 3 节）：书上画标记时按书查"这本书摘过哪些位置"。 |
 | `src/feed.rs` | 36 | 快照的发布处（plan.md 4.3）：最新快照放在 ArcSwap 里，读的人不等锁； |
 | `src/filename.rs` | 29 | 笔记文件名 = 标题（plan.md 3.2）：换掉不能用的字符，重名加后缀。 |
 | `src/files.rs` | 63 | 往 `files/` 放文件（`Store::import_file` 的实现，design/canvas-objects.md「数据」、inbox.md 5.2）： |
-| `src/index.rs` | 116 | 从笔记解析出的索引：node_index、edge_index、fts。可清空重建。 |
-| `src/lib.rs` | 34 | Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（plan.md 2.1）。 |
+| `src/index.rs` | 117 | 从笔记解析出的索引：node_index、edge_index、fts。可清空重建。 |
+| `src/lib.rs` | 37 | Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（plan.md 2.1）。 |
 | `src/maintain.rs` | 47 | 定期维护：操作日志归档、WAL checkpoint、关库前的 VACUUM。都由写入线程在空闲时调用， |
 | `src/md.rs` | 165 | Markdown 文件和 `Note` 互转（design/data.md 3.2）。格式固定，写出再读入、再写出，字节不变。 |
 | `src/md_props.rs` | 36 | frontmatter 切成顶层字段（design/properties.md）。md.rs 认的字段和属性都从这一个切法来， |
@@ -470,24 +475,28 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/names.rs` | 90 | 笔记的名字簿：id、文件路径、标题互相查，以及双链 `[[x]]` 指向谁。 |
 | `src/op_log.rs` | 110 | `op_log` 表的读写：操作日志（plan.md 3.3、4.2）。 |
 | `src/persist.rs` | 75 | 一条 Change 写进 SQLite（core.rs 第 3 步）：所有权威表的写入只在这一处。 |
+| `src/reading.rs` | 15 | 读到哪 reading（design/reading.md 第 3 节）：一本书一行，position 是页码或 CFI 的文本。 |
 | `src/recall_state.rs` | 13 | 从 SQLite 读复习记录（design/recall.md；写在 persist.rs）。一次复习一行，整条存成 JSON；和会话一样只在库里，没有 Markdown。 |
 | `src/recover.rs` | 125 | 打开数据库：文件坏了或丢了就从 Markdown 重建（design/data.md「损坏和丢失」）。 |
-| `src/schema.rs` | 113 | SQLite 表（design/data.md）。新表只是一句 CREATE。 |
+| `src/schema.rs` | 120 | SQLite 表（design/data.md）。新表只是一句 CREATE。 |
 | `src/settings.rs` | 29 | 存储层设置：默认值在 `assets/store/defaults.toml`，知识库文件夹里的 `settings.toml` 的 `[store]` 逐项覆盖（kb-settings）。 |
 | `src/short_id.rs` | 26 | 短编号表 short_id（design/tokens.md 第 4 节）：全库一张，同一个 id 永远是同一个号。 |
 | `src/sql_state.rs` | 38 | 从 SQLite 读实例和区域（plan.md 3.3；写在 persist.rs）。笔记不在这里：它们的唯一存放处是 Markdown 文件。 |
+| `src/updated_index.rs` | 47 | 卡的 `updated` 键（design/properties.md「卡本身的键」）：卡 → 最后一次改它的操作的版本号。 |
 | `src/usage.rs` | 42 | 模型用量表 ai_usage（design/tokens.md 第 7 节）：写在写入线程上（`Core::add_usage`），读走只读连接（`Vault::usage`）。 |
-| `src/vault.rs` | 256 | 对外的存储：一个写入线程 + 一条只读连接 + 快照（architecture.md 第 3 节）。 |
+| `src/vault.rs` | 275 | 对外的存储：一个写入线程 + 一条只读连接 + 快照（architecture.md 第 3 节）。 |
 | `src/watch.rs` | 18 | 监听 notes/：把动静报给 `on_change`。只管报，合并突发事件、认出哪些是自己写的，都在写入线程那边做。 |
 | `tests/archive.rs` | 47 | 操作日志归档和中文全文检索。 |
 | `tests/attach.rs` | 70 | attach（design/canvas-objects.md「交互」）：复制文件 → 建笔记 → 摆实例是一次撤销；撤销不删 files/ 里的文件； |
 | `tests/common/mod.rs` | 58 | 两个存储测试共用的小工具。 |
 | `tests/crash.rs` | 66 | 崩溃恢复（plan.md 第 10 节）：在写入流程的每一步之间中断，重启后 pending 操作被重做， |
+| `tests/excerpt.rs` | 90 | 摘录（design/reading.md 第 3 节）：Markdown ↔ 索引重建结果一致；`excerpt` 一次撤销；旧库升级后表补齐、索引重新填好。 |
 | `tests/external.rs` | 107 | 外部修改（commands.md 4.2）：别的编辑器改、改名、删文件，软件跟上，进操作日志，自己的写入被忽略。 |
 | `tests/recover.rs` | 76 | 数据库损坏或丢失：打开时识别、坏文件改名留着、从 Markdown 重建，并告诉调用方丢了什么。 |
 | `tests/replay.rs` | 172 | 历史回放（design/data.md 3.4）：倒放后的白板必须和当时记下的逐项相等；100 条操作、2000 节点半秒内算出。 |
 | `tests/roundtrip.rs` | 154 | 数据往返（plan.md 第 10 节）：写入 → 清空索引 → 重建 → 逐项相等；Markdown 写出再读入，字节不变。 |
 | `tests/short_id.rs` | 29 | 短编号：同一个 id 永远同一个号；重开库号码不变；号码不复用；换算来回一致（design/tokens.md 第 4 节）。 |
+| `tests/updated.rs` | 62 | 卡的 `updated` 键：改动让它前进、按它排序；派生表丢了重开后值一样；撤销是一条新操作，所以撤销也让它前进。 |
 
 ## kb-theme
 

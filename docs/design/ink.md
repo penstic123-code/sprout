@@ -24,7 +24,7 @@
 
 一份配方变成图元只在 kb-scene `pencil.rs`（`brush`）：每遍一条带子，干净时是实心多边形，有颗粒时铺 `Grain`。卡片边框用的铅笔笔触（`[pencil]`）不变。
 
-默认一套：`pen` 细笔、`pencil` 铅笔、`marker` 马克笔、`highlighter` 荧光笔、`watercolor` 水彩、`crayon` 蜡笔、`dashed` 虚线。颜色都写 token（`$ink`、`$mark`、`$wash`）或色板，换调色板跟着变。按[视觉语言](visual-language.md)：线都是墨色，钢笔、铅笔、马克笔、虚线干净（铅笔和 `[pencil]` 一样一遍、轻抖动），只有蜡笔、水彩带一点纹理；颜色只在荧光笔和水彩的平涂里。画笔、色板的名单不在主题里：写在 `assets/commands/defaults.toml` 的 `[draw] brushes / colors`（AI 的 draw 命令枚举和工具条共用，唯一来源），主题加载时核对每个名字都有 `[brush.名]` / `[palette.名]`；工具条的顺序就是名单顺序，颜色前面加 `ink`（画笔自己的颜色），后面是六类色板的名字（`fog`、`sage`、`clay`、`lilac`、`oat`、`rose`，取各自的 `line` 墨色）：名单写的是色板名不是色值，所以和色板是同一份、不会各走各的。贴纸顺序是 `[stroke] decos`。
+默认一套：`pen` 细笔、`pencil` 铅笔、`marker` 马克笔、`highlighter` 荧光笔、`watercolor` 水彩、`crayon` 蜡笔、`dashed` 虚线。颜色都写 token（`$ink`、`$mark`、`$wash`）或色板，换调色板跟着变。按[视觉语言](visual-language.md)：线都是墨色，钢笔、铅笔、马克笔、虚线干净（铅笔和 `[pencil]` 一样一遍、轻抖动），只有蜡笔、水彩带一点纹理；颜色只在荧光笔和水彩的平涂里。画笔、色板的名单不在主题里：写在 `assets/commands/defaults.toml` 的 `[draw] brushes / colors`（AI 的 draw 命令枚举和工具条共用，唯一来源），主题加载时核对每个名字都有 `[brush.名]` / `[palette.名]`；工具条的顺序就是名单顺序，颜色前面加 `ink`（画笔自己的颜色），后面是七个区域色的名字（色名和色值见 [ui-redesign.md](ui-redesign.md)「材质系统」，换色板的施工见 [restyle-v3.md](restyle-v3.md) 1.6）：名单写的是色名不是色值，所以和色板是同一份、不会各走各的。贴纸顺序是 `[stroke] decos`。
 
 ## 好画（kb-scene `ink/snap.rs`）
 

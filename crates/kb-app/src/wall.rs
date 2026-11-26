@@ -1,5 +1,5 @@
 //! "功能 × 皮肤"矩阵的假数据：行 = 功能，列 = 皮肤，每格一张卡，实例覆盖换成这一列的皮肤。
-//! 内容和实验室 lab/data.js 的 makeWall 一样（同样的词表、同样的 hash32 取词、同样的 id），
+//! 内容和实验室 lab/archive/old-canvas/data.js 的 makeWall 一样（同样的词表、同样的 hash32 取词、同样的 id），
 //! 所以两边同一风格的矩阵截图可以逐格对照。只给离屏截图用（`kb-app --style-shots`）。
 
 use std::collections::HashMap;
@@ -16,9 +16,9 @@ const SOURCES: &[&str] = &["《深度学习》第 6 章", "读书笔记", "讲�
 const FORMULAS: &[&str] = &["w ← w − η · ∂L/∂w", "P(A|B) = P(B|A)P(A)/P(B)", "Av = λv", "E = mc²", "H = −Σ p log p"];
 const TODOS: &[&str] = &["推导一次反向传播", "手算两层网络", "调学习率做实验", "整理本周摘录", "重读第三章"];
 
-/// 实验室的功能顺序（lab/kinds.js）。
+/// 实验室的功能顺序（lab/archive/old-canvas/kinds.js）。
 pub const KINDS: [&str; 10] = ["note", "concept", "question", "todo", "quote", "definition", "image", "formula", "topic", "group"];
-/// 格子间距（世界单位），同 lab/data.js。
+/// 格子间距（世界单位），同 lab/archive/old-canvas/data.js。
 pub const CELL: [f64; 2] = [320.0, 290.0];
 const TINTS: [&str; 6] = ["fog", "sage", "clay", "lilac", "oat", "rose"];
 

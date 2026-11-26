@@ -1,0 +1,270 @@
+# 施工方案：把样张 j 搬进程序
+
+样张定稿（`lab/v3.html` 的 j 版，提交 713fd59）。规矩和数只有一份：[ui-redesign.md](ui-redesign.md)；令牌在 `lab/material.css` 的 `body.vj` 段，各屏的数在 `lab/v3-*.js` 的表里（ED、SH / RD、ME、FC、PL / MX）。样张的代码只作参照，程序按自己的规矩重写：一个文件一件事，规矩和画法分开，颜色、尺寸、时长都是 `assets/theme/*.toml` 里的数据，kb-scene / kb-ui 里不写字面量，插值只在 kb-motion。
+
+本页只写怎么搬：令牌进哪个主题段、渲染要补什么、字体、拆包、和旧设计冲突的地方。包的先后和状态只记在 [roadmap.md](../roadmap.md)。
+
+**取代了什么**（下文"新 `x`"是要新建的模块，不带扩展名）：
+
+- [restyle-build.md](restyle-build.md) 的第 1、2、4 节（纸面编辑风格的 token、卡片构图、连线、风格文件）和 [visual-language.md](visual-language.md) 的样子（暖纸、宋体、手写标题、每屏一处红、纸纹、歪斜）都作废，以本页和 ui-redesign.md 为准。restyle-build.md 第 5 节的字体设置机制（R6 已合）照用。
+- [visual.md](visual.md) 讲的机制（主题文件、分层覆盖、功能和皮肤分开、语义缩放、热重载）照用，只换数和档位。
+- 主人 2026-11-25 说过布局以后可能大改：每页摆在屏上哪儿只有一个小函数，数在主题里，不抠细节。里子（数据、命令、排版、命中、状态）先做好。
+
+## 1. 令牌进主题
+
+原则：样张里一个令牌 = 主题里一个值。`[tokens]` 整段按 j 重写；各段只引令牌。kb-theme 加的新类型在第 1.8 节一次列齐，由 V1 一个包加完。
+
+### 1.1 面、墨、线
+
+| 样张 | 主题 `[tokens]` | 类型 |
+|---|---|---|
+| `--page` 桌面 | `desk` | `Rgba` |
+| `--tray` | `tray` | `Rgba` |
+| `--inset` | `inset` | `Rgba` |
+| `--panel-j` | `panel` | `Rgba` |
+| `--face` 纸 | `face`（取代 `card`） | `Rgba` |
+| `--page-hi` | `desk_hi = "mix($desk, #FFF, 0.45)"` | `Rgba`（加载时算好） |
+| `--hover` | `hover = "mix($face, $clear, 0.45)"` | `Rgba` |
+| `--ink` / `--ink-2` / `--ink-3` | `ink` / `ink2` / `ink3` | `Rgba` |
+| `--ink-4`（墨 34%） | `ink4` | `Rgba` |
+| `--ink-sticky` | `ink_sticky` | `Rgba` |
+| `--focus`（墨 50%） | `focus` | `Rgba` |
+| `--hair-c` / `--track` | `hair` / `track` | `Rgba` |
+| 影的冷黑 (28,36,48) | `shade` | `Rgba`（影子各层只写透明度，颜色引它） |
+
+- `mix(a, b, t)` 是主题值的新写法：在 oklab 里把 a 往 b 走 t，**主题加载时算成一个颜色**，画的人只拿结果。所以不算"kb-motion 以外的插值"。
+- 删掉的旧 token：`card`、`thick`、`ring`、`grain`、`red`、`red_soft`、`print`。用到它们的段由 V1 换掉（`grain` 只留给闪卡封纸，见 1.6）。
+
+### 1.2 影、棱、高度
+
+| 样张 | 主题 | 类型 |
+|---|---|---|
+| `--e1-lite` / `--e1` / `--e2` | `[tokens]` 里六个影子表：`sh_e1l_near` `sh_e1l_far` `sh_e1_near` `sh_e1_far` `sh_e2_near` `sh_e2_far`（接触影 + 环境影各一层，`blur` `dy` `spread` `color`） | `ShadowStyle`（已有，`spread` 已有） |
+| `--edge`（顶白 1px + 底墨 12% 1px，都在面里面） | `bevel = { top = "#FFF", bottom = "<shade 12%>", width = 1 }` | 新 `BevelStyle` |
+| `--edge-ink` | `bevel_ink` | `BevelStyle` |
+| `--well`（内上影 + 内底一线白 60%） | `well = { shadow = { blur = 2, dy = 1, color = … }, bottom = "#FFFFFF99", width = 1 }` | 新 `WellStyle` |
+| `--s-ctl` / `--s-card` / `--s-float` / `--s-press` / `--s-ink` | 新段 `[elev.ctl]` `[elev.card]` `[elev.float]` `[elev.press]` `[elev.ink]` `[elev.well]` `[elev.flat]`，每段写 `bevel`、`shadow`、`shadow2`、`well` 四项 | 新 `Elev`；`NodeStyle` 加 `elev: Name` |
+
+- `NodeStyle` 加 `bevel: BevelStyle`、`well: WellStyle` 两个字段，和已有的 `shadow` / `shadow2` 一起就是一个面的全部。`elev = "card"` 像 `skin` / `tint` 一样是"选哪一个"：`Theme::resolve` 先按名字把 `[elev.card]` 的四项盖上去，最终样式里不留名字。所以悬停 `[ui.state.hover] elev = "card"`、按下 `elev = "press"`，四项照常插值。
+- 屏里只用成对的高度，不直接引 `sh_e*`：这条写进 `scripts/check-theme.ps1`（`[elev.*]` 以外的段引 `$sh_e` 就红）。
+- 旧的 `sh_thick` `sh_contact` `sh_ambient` `sh_lift` `sh_float` `sh_page` `sh_print*` 和 `NodeStyle.thick`、`grain*`、`tilt`、`mark` 删掉（j 的纸不歪、没有厚度切口、没有纸纹、选中不用裁切线）。
+
+### 1.3 圆角、间距、线宽
+
+| 样张 | 主题 `[tokens]` |
+|---|---|
+| `--r-s` 6 · `--r-ctl` 10 · `--r-m` 12 · `--r-card` 16 · `--r-l` 20 · `--r-pill` | `r_s` `r_ctl` `r_m` `r_card` `r_l` `r_pill = 999` |
+| 间距 2 一格、只用偶数 | 只列用到的偶数阶：`s2 s4 s6 s8 s10 s12 s14 s16 s18 s20 s24 s28 s32 s48 s64`（名字就是像素数，读起来不用查表） |
+| `--ico-w` 1.4 · `--ico-w-tick` 1.8 | `w_ico` `w_ico_tick`（屏上逻辑像素，见 2.6） |
+| 选中框 1.5、区域边线 1.5、远看连线 1.3 / 1.6 | `w_sel` `w_line` `w_link` `w_link_far` |
+
+- 偶数格写进 `check-theme.ps1`：`[ui.*]` 段里的尺寸只许引 `$s*` 或偶数。白板上的世界单位同样用偶数。
+
+### 1.4 字
+
+| 样张 | 主题 | 类型 |
+|---|---|---|
+| 字体只有一种（Lab Kai） | `font_ui = "'PB Kai', 'Microsoft YaHei UI', sans-serif"`；`font_title` `font_body` `font_text` 都引它；`font_mono` 不变 | `Font` |
+| 字重只有 400 / 500 | `w_regular = 400` `w_medium = 500`；`check-theme.ps1` 查 `weight` 只许这两个 | `f32` |
+| 字阶（j 的 `--t-*`） | `[tokens]` 一档一个：`t_ui_s 11` `t_meta 11.5` `t_btn 13` `t_body 14` `t_sub 14.5` `t_title 19` `t_region 21` `t_page 26` `t_num 64`；各屏表里的别的字号（17、22、30…）照写进各自的段，引 `$t_*` 能引的就引 | `f32` |
+| 字距四档 `--tr-s/m/l/xl` + `--tr-tight` | 新段 `[type] tracking = [[14, 0.06], [17, 0.08], [25, 0.04], [999, 0]]`（字号上限, em）、`tight = 0.02` | 新 `TypeRule`，`TextStyle` 加 `tracking: f32`（em） |
+| 等宽数字 | 不用做：霞鹜文楷 0–9 本来就等宽（每个数字 600 单位，2026-11-25 用 fontTools 量过）；V3 换字体后再量一次，写进 `fonts.rs` 的说明 | — |
+
+- **字距按字号取档是一条规矩**，放 kb-theme 一个函数 `type_rule::tracking(size)`，在合样式时算进 `TextStyle.tracking`，不是每帧算。`TextStyle.tracking` 不为 0 时就是手写的例外（书页 0、周历事件块 `$tr_tight`）。白板上的字按设计字号（缩放 1 时）取档，em 跟着缩放走。
+- 现有 `LabelStyle.tracking`（屏幕像素）没有人读，V1 删掉，地名也走 `TextStyle.tracking`。
+
+### 1.5 动
+
+| 样张 | 主题 `[motion]` | 类型 |
+|---|---|---|
+| `--d-1` .12 · `--d-2` .18 · `--d-3` .24 | `press = { ms = 120, ease = "std" }`、`hover = { ms = 180, … }`、`panel = { ms = 240, … }`；`default` 改成 `hover` | `Transition`（已有） |
+| `--ease` (.2,.8,.2,1) · `--ease-in` (.4,0,1,1) · `--ease-spring` (.3,1.3,.5,1) | 新段 `[ease] std = [0.2, 0.8, 0.2, 1]`、`exit = [0.4, 0, 1, 1]`、`spring = [0.3, 1.3, 0.5, 1]` | `Ease` 加 `Bezier([f32; 4])`，名字在加载时换成控制点；kb-motion `ease.rs` 解三次贝塞尔（牛顿迭代几步，纯函数） |
+| 各屏有名字的动画（飞走、撕纸、翻面、子白板…） | 各屏的段里一项一行，例如 `[motion] subboard_fly = { ms = 320, ease = "std" }` | `Transition` |
+| 系统要求少动画 | 已有 kb-app `os_motion.rs`，照接 | — |
+
+- 旧的 `out_cubic` `out_quad` `in_out_cubic` 留着（相机等现有过渡还在用），新写的段只用 `[ease]` 里的三条。
+
+### 1.6 区域色：一个色源，一个函数
+
+样张：七个 OKLCH 源色，每个推出一家四个。程序里同样只有一个色源和一个推导函数。
+
+```toml
+# 区域色：只写源色（OKLCH）。别的颜色都由 [region] 的配方推出来，一处都不手写。
+[palette.coral]  src = "oklch(0.76 0.13 35)"
+[palette.sun]    src = "oklch(0.86 0.15 88)"
+[palette.lime]   src = "oklch(0.86 0.16 122)"
+[palette.green]  src = "oklch(0.76 0.14 150)"
+[palette.teal]   src = "oklch(0.76 0.11 180)"
+[palette.sky]    src = "oklch(0.76 0.11 235)"
+[palette.violet] src = "oklch(0.72 0.13 295)"
+
+# 一家：每个配方 = 从源色出发的一步（换明度彩度，或往别的颜色里淡，或只降透明度）。
+[region]
+soft  = { into = "$face", t = 0.16 }      # 淡底：小签、挂靠提示
+line  = { l = 0.55 }                      # 深一档：线图、空心框、淡底上的字（同色相同彩度）
+tray  = { l = 0.90, c = 0.012 }           # 区域托盘：各区域一样深，只差色相
+mark  = { alpha = 0.35 }                  # 卡标题荧光笔
+tint  = { into = "$face", t = 0.16 }      # 卡面"淡色底"（ED 表：卡面 84% + 柔和色）
+goal  = { into = "$face", t = 0.18 }      # 日程：挂到目标时中期块的底
+event = { into = "$face", t = 0.07 }      # 周历事件块的底
+```
+
+- kb-theme 新文件 `region`，只有一个函数 `derive(src, recipes, tokens) -> Family`：主题加载时给每个色板算好一家（`solid` + 配方里每一项），存进色板。颜色引用 `@solid` `@soft` `@line` `@tray` `@mark` `@tint` …，取当前区域那一家；`Slot` 从固定的 `Bg / Line / Mid` 改成配方名（`Name`）。加一种用法 = 加一行配方，不改代码。
+- `Rgba::parse` 认 `oklch(l c h)` 和 `mix(a, b, t)` 两种写法（换算公式照 CSS Color 4，放 `color.rs`）；超出 sRGB 的按 CSS 的做法压彩度。
+- 便签：`sticky = "$palette.sun"`（实色）、`sticky_pink = "mix(<coral>, $face, 0.6)"`（珊瑚 40% 进纸色）；写在 `[tokens]`，用的是同一个 `mix`。
+- **旧名字**：白板数据（实例覆盖的 `tint`）里存的是旧色板名，不改数据，加 `[palette_alias]`：`fog → sky`、`sage → green`、`clay → coral`、`lilac → violet`、`oat → sun`、`rose → coral`、`red → coral`。样张数据里的 `--lav` `--mint` `--butter` 同理（`lav → violet`、`mint → green`、`butter → sun`）。旧的 `bg` / `line` / `mid` 三格不再存在：`@bg` 读作 `@soft`，`@line` 不变，`@mid` 读作 `$face`，由 `ColorRef` 反序列化时换名，旧风格文件不用逐个改。
+- 画笔墨色（`[draw] colors`）和调色盘都从这七个源色取（样张设置页的 INKS = 墨 + 七色），见冲突第 13 条。
+- 闪卡封纸（`#EBE6DE`、纹理 0.10、齿孔）不进通用令牌，放 `[recall.seal]`，P12c 用。阅读的朱红 `#D4472A` 放 `[reader.mark]`。这两处是全应用仅有的不从区域色来的颜色。
+
+### 1.7 控件状态
+
+已有机制正好对上：kb-ui 每个部件是一份 `NodeStyle`，状态叠 `[ui.state.hover]` `[ui.state.press]` `[ui.state.focus]` `[ui.state.selected]` `[ui.state.disabled]`。j 的状态写成：
+
+- hover：`elev = "card"`，字色 `$ink`；平放的行和图标钮另有 `[ui.state.hover_flat]`：只垫 `$hover`。
+- press：`elev = "press"`、`lift = -1`、`scale = 0.97`，过渡取 `[motion] press`。
+- focus：新字段 `NodeStyle.ring: StrokeStyle` + `ring_gap`（2px 墨 50%，离 2px），只键盘焦点出。
+- 墨色实心钮：部件 `elev = "ink"`，按下 `[ui.state.press_ink]` 只剩棱。
+
+### 1.8 kb-theme 新类型一览（V1 一次加齐）
+
+`BevelStyle { top, bottom, width }`、`WellStyle { shadow, bottom, width }`、`Elev`（四项）、`NodeStyle.{bevel, well, elev, ring, ring_gap}`、`TextStyle.tracking`、`Ease::Bezier`、`TypeRule`、`Family` + `region::derive`、`Rgba::parse` 的 `oklch()` / `mix()`、`[palette_alias]`。删：`NodeStyle.{thick, grain, grain_size, grain_max, tilt, mark}`、`LabelStyle.tracking`。
+
+## 2. 渲染要补的能力
+
+性能门槛不变：一万张卡的白板，`scripts/perf-gate.ps1` 在 1280 和 1920 两种窗口都要 P99 ≤ 8 ms、最大 ≤ 16 ms。**不用任何模糊滤镜**（毛玻璃、背景模糊都不做）。
+
+### 2.1 成对的影
+
+- 已有：`Prim::Shadow` 走 vello 的 `draw_blurred_rounded_rect`。它是解析式的（每个像素算一个误差函数），不是对画面做模糊，也不要离屏纹理，开销和一个填充差不多。e1、e2 每层一个 `Prim::Shadow`，`spread` 已有。所以"烤好的影"在这里就是这个图元，不另做影子贴图缓存。
+- 已有的省层规则（R2）照用：偏移和模糊都不到半个屏幕像素的层不出图元，模糊不到半像素的画成实心。
+- `sheet.rs` 的层改成：环境影 → 接触影 → 面 → 棱（见 2.2）。厚度层、纸纹层删掉。
+
+### 2.2 棱：三层实心，不裁剪
+
+CSS 的 `inset 0 1px 0 #FFF, inset 0 -1px 0 墨12%` 在面里面画一道顶亮、底暗。程序里用三个同圆角的 `Prim::Fill` 叠出来，不用裁剪也不用描边：
+
+1. 整块 `bevel.bottom`（墨 12% 先叠在面色上，算成不透明色）；
+2. 往上收 `width` 的一块 `bevel.top`（白）；
+3. 上下各收 `width` 的一块面色。
+
+每张卡多两个填充。棱的宽 × 屏幕比例 < 0.5 px 时只画第 3 层（远看自然省掉）。kb-scene `sheet.rs` 画纸、kb-ui `paint.rs` 画控件，共用 `sheet.rs` 里同一个函数，不写两遍。
+
+### 2.3 凹槽（well）
+
+托盘、分段槽、拨钮槽、坐标面。用已有图元拼：`Prim::Clip`（槽的圆角矩形）→ 一个 `Prim::Shadow`，矩形放在槽的正上方外面（上沿贴着槽顶），它的模糊尾巴漏进槽里 1–2 px，就是内上影 → `Prim::Unclip` → 底边一条 `width` 高的白 60% 填充（同 2.2 的收边法）。不加新图元。白板上一万张卡里凹槽只有区域托盘（区域数量级是几十），开销可以忽略。
+
+### 2.4 满版照片
+
+照片卡、文件夹卡、远看封面：`Prim::Clip`（卡的圆角矩形）→ `Prim::Image`（已有，铺满裁中）→ `Prim::Unclip`，再在上面画棱。编辑页照片左右各出血 24：图的矩形比版心宽，裁到纸的圆角里。不加新图元。
+
+### 2.5 字距、等宽数字
+
+- `draw::Text` 加 `tracking`（em）。kb-render `text.rs` 建排版时多推一个 `StyleProperty::LetterSpacing(tracking × size)`；排版缓存的键加上它。
+- 量字也要同一个值，否则量的和画的对不上：kb-scene `measure.rs`、kb-ui `measure.rs`、kb-app `measure.rs` 都走 kb-render 的同一个排版入口，V2 先核三处是不是共用一个函数，不是就并成一个。
+- 等宽数字不用做（见 1.4）。万一以后换的字体数字不等宽，再给 `draw::Text` 加 `features`（parley `FontFeatures`，`tnum`）。
+
+### 2.6 图标：线宽按屏上像素
+
+- 现在图标用画笔（`pencil.rs`，有笔压）画，线宽跟着图标大小缩。j 要的是干净的墨线、圆头圆角、线宽固定 1.4 px（14 px 以下的勾 1.8）。
+- 改法：`Prim::Line` 加 `cap` / `join`（圆头、圆角；vello 描边本来支持）；kb-scene `doodle.rs` 出图标时先把路径按图标大小放大，再用 `w_ico × dpr` 描边——描边宽不参与放大。kb-ui 的图标和白板上的线图（远看封面上的 GLYPH 屏上 30 px）都走这一处。
+- 白板上"屏上粗细不随缩放变"的线（选中框、连线、对齐线）已有先例（连线 `dot` 半径是屏幕像素），统一成：样式里写屏幕像素，画的时候不乘 k。
+
+### 2.7 子白板的交叉淡化、拖起的幽灵
+
+- 子白板进出要"旧白板放大淡出、新白板淡入"260 ms；托盘和闪卡拖起时要整块半透明。都要"一组图元整体乘一个透明度、做一次仿射"。
+- 加一对图元 `Prim::Layer { alpha, transform }` / `Prim::Unlayer`（和已有的 `Turn` 同一种配对写法；vello `push_layer`）。只在动画那几百毫秒里出现，两边各自按视野裁剪过，最多两层。
+
+### 2.8 远看三档怎么省
+
+- **近看**：原样缩小。省层规则把棱、接触影在小于半像素时去掉。
+- **中间档**：每张卡只剩面 + 居中放大的标题（屏上至少 12 px，最多两行，放不下省略号）。照片卡只画照片，文件夹卡照片 + 名字。标题的排版按"屏上字号"取，缓存键里放取整后的屏上字号，缩放时不每帧重排。影只留环境影一层（接触影小于半像素自然没了）。
+- **地图档**：每个区域合成一叠（卡面 + 页签 + 底下露两张），里面的卡**一张都不出图元**：白板的裁剪（kb-scene `cull.rs`，后台线程算）在这一档按区域给一叠，图元数 = 区域数 × 约 8，和卡数无关。一万张卡在地图档的开销只看区域数。
+- 切档按屏上大小（正文屏上字号、区域短边屏上像素），不按缩放倍数；带回差。样张的 0.5 / 0.3 在默认字号下就是"正文屏上 7 px"和"再小一档"，数写进 `[lod]`，见第 3 节 B2。
+- 门槛：V2、B1、B2 各跑一次 perf-gate（V2 是棱多两个填充，B1 是区域托盘和照片，B2 是三档切换）。
+
+## 3. 字体
+
+- **默认字体只有一种：霞鹜文楷**（LXGW WenKai v1.530，OFL 1.1）。界面、白板、编辑页、聊天都用它，字重 400 / 500。
+- 仓库里已经有：`assets/fonts/pb-hand.ttf` 就是霞鹜文楷 Regular 的子集（8202 个字形，改名 "PB Hand"，许可证 `OFL-LXGWWenKai.txt`）。样张的 `lab/fonts/LabKai-*` 是另一个只含样张用字的小子集（1284 字形），不能直接搬。
+- 做法（V3）：
+  - 从官方发布的 v1.530 Regular、Medium 各裁一份：常用字取《通用规范汉字表》一级 + 二级（6500 字左右）+ 现在 `subset-font.py` 的字表 + ASCII 和中文标点。改名 **"PB Kai"**（OFL 的保留字体名不许改过的字体用，和 PB Hand 同理），文件 `pb-kai.ttf`、`pb-kai-medium.ttf`，两份合计约 7–8 MB，编进程序（`fonts.rs` 的 `FONTS`）。
+  - 不带全量：全量两份四十多兆，生僻字由字体列表后面的系统字体（雅黑）补，这个回退本来就有。
+  - `pb-hand.ttf` 删掉（同一个字体的旧子集，没有 Medium）。`pb-serif*` 先留着给书页（EPUB 正文是书自己的排版，ui-redesign.md 说书页不套界面字距），RD5 定了再决定删不删。
+  - 许可证：`OFL-LXGWWenKai.txt` 留着，文件头写上改名和子集的说明；关于窗口里列出字体和许可证（打包时一起做）。
+- **Jost 不用**：j 的所有屏都是 `font-family: var(--font)`（Lab Kai），Jost 只在 a–c 旧版里出现。
+- 设置里选字体（R6 机制）不变：选的字体插在 `font_ui` 前面。R6 留下的三处 `Measure` 没拿用户字体，随 V2 并掉（2.5 要把量字并成一个入口）。
+
+## 4. 拆包
+
+规矩：每包一个 worktree，简报附 [package-rules.md](../package-rules.md)。`default.toml` 按段分给包，同一波里两个包不改同一段；新字段只由 V1 加。"里子"和"外壳"分开：外壳每页一个摆放函数（输入窗口矩形和主题段，输出各块矩形），数都在主题的那一段。
+
+### 4.1 地基（不等主人定布局，马上可以做）
+
+| 包 | 做什么 | 文件范围 | `default.toml` 段 | 先后 | 模型 |
+|---|---|---|---|---|---|
+| V0 `vdocs` | 按第 5 节改各设计文档（主人回答待定项后） | `docs/design/{editor,inbox,views,reading,recall,visual,space,ink,visual-language,restyle-build}.md` | 不改 | 随时，和代码包并行 | Sonnet |
+| V1 `vtokens` | 1.1–1.8 全部：新类型、`oklch()` / `mix()`、`region`、`[elev.*]`、`[type]`、`[ease]`、`[palette*]` 和别名、`[tokens]` 重写；`Ease::Bezier`；`check-theme.ps1` 新规矩（偶数格、只引成对高度、字重两档、区域色只从 `[palette]` 来）、删红色相关规矩；三份风格文件跟着改名 | kb-theme `color.rs` `style.rs` `theme.rs` `load.rs` 新 `region` `type_rule`；kb-motion `ease.rs`；`assets/theme/default.toml`、`styles/*.toml`；`scripts/check-theme.ps1` | `[tokens]` `[palette*]` `[region]` `[elev.*]` `[type]` `[ease]` `[motion]` `[ui.state.*]` | 第一个，单独 | Opus |
+| V2 `vdraw` | 第 2 节：`sheet.rs` 新层次、棱、凹槽、满版照片的裁法、`draw::Text.tracking` + kb-render 字距、量字并成一个入口（含 R6 三处）、`Prim::Line` 圆头、图标线宽按屏上像素、`Prim::Layer`；perf-gate | kb-scene `sheet.rs` `draw.rs` `painter.rs` `measure.rs` `doodle.rs`；kb-render `encode.rs` `text.rs`；kb-ui `paint.rs` `measure.rs` `icon.rs`；kb-app `measure.rs` | `[node.card]` `[node.label]` `[ui.icon]` | V1 后 | Opus |
+| V3 `vfont` | 第 3 节：裁 PB Kai 两份、`fonts.rs`、删 pb-hand、`subset-font.py` 字表、许可证说明、量数字宽 | `assets/fonts/*`、kb-render `fonts.rs`、`scripts/subset-font.py` | 不改（字体 token 由 V1 写成 PB Kai） | 和 V2 并行 | Sonnet |
+| C `vctl` | 控件：胶囊钮、圆钮、方钮、墨色实心钮、分段（槽 + 凸起当前档）、片、拨钮、勾选、菜单 / 小纸条（行悬停垫 `inset`）、焦点圈；状态只在 `[ui.state.*]` 写一次 | kb-ui `widgets/{button,icon_button,chip,menu,tabs}.rs`，新 `widgets/{segmented,toggle,check}.rs`（`tabs.rs` 若就是分段则改名不新建），`paint.rs`（焦点圈） | `[ui.button*]` `[ui.icon_button*]` `[ui.menu*]` `[ui.tab*]` 新 `[ui.segmented*]` `[ui.toggle*]` `[ui.check*]` `[ui.chip*]` | V2 后 | Opus |
+
+### 4.2 白板（里子为主）
+
+先核现状（2026-11-25 读 kb-app `interact.rs` `canvas.rs`）：已有单击选中、Shift 加减选、拖卡移动、空白处拖 = 框选、右键 / 中键拖 = 平移、双击、四角改大小（`Grip`）、拖线连卡、拖进框、拖线弯把手、调色盘（`paint_bar.rs`，选中后跟在下方）、Esc 关编辑页 → 退聚焦 → 飞出一层框。下表只列缺口。
+
+| 包 | 做什么 | 文件范围 | `default.toml` 段 | 先后 | 模型 |
+|---|---|---|---|---|---|
+| B1 `vboard` | 白板的样子：卡（面 + 棱 + e1，圆角 16，标题 19 / 500 均衡分行、窄卡降一档，正文 14 / 1.65）、卡面三种（纯白 / 淡色底 / 便签实色）、标题荧光笔、区域托盘（`@tray` + 凹槽）和区域名（前面彩色小签）、便签、满版照片卡、文件夹卡（收起的框：照片 + 名字 + 页签）、连线 1.3 px 墨 34% 两头点 3 px（屏上）；旧皮肤（numeral、qmark、rule、say、backs…）按 j 重画或退役，见冲突第 15 条 | kb-scene `node.rs` `frame.rs` `edge.rs` `slots.rs` `skins/*`、`space.rs`（托盘）；kb-app `paper_shots.rs`（演示白板换成样张那块） | `[node.*]` `[skin.*]` `[kind.*]` `[frame*]` `[edge*]` | V2 后 | Opus |
+| B2 `vfar` | 远看三档（2.8 和 ui-redesign.md「远看规矩」）：切档按屏上大小；中间档居中标题；地图档区域一叠 + 封面（第一张照片铺上 56%，否则 `@tint` 底 + 线图）+ 区域名放大到方框宽；区域名小于 13 px 放大并垫桌面色；线从叠之间走、加深一档；删 `[lod] greek / tiny` 的淡墨条 | kb-scene `lod.rs` `board.rs` `space.rs` `frame.rs` `cull.rs`，新 `cover`（封面一个文件） | `[lod]` `[frame.stack]` 新 `[frame.cover]` | B1 后 | Opus |
+| B3 `vchrome` | 顶部胶囊导航（六项 + 右上四枚，当前项浅底，"我"只在个人页凸起）替换左侧窄栏；聊天面板（面板色 + e2、会话名当标题 + 小箭头、两枚小圆钮、过去的对话盖住消息、收起到左下圆钮 + 黄点、选取模式 + 操作条）；每层摆放一个函数 | kb-ui `widgets/sidebar.rs` → 新 `widgets/navbar`，`widgets/chat_list.rs`；kb-app `layers.rs`（摆放）、`page.rs`（`Nav` 项）、`chat/view.rs` `chat/mod.rs` | `[ui.sidebar*]` → `[ui.nav*]`，`[ui.chat*]` | C 后 | Opus |
+| B4a `vgesture` | 手势缺口：普通拖空白 = 平移、Shift 拖空白 = 框选（卡碰到就选、区域要整块进来）；近看点区域名选中区域（远看仍飞过去）；按下的卡到最上层；8 个手柄（照片只 4 角）、抓取范围两倍；最小尺寸；改大小时动的边吸 8 格；移动吸 8 格 + 只拖一张时先吸别的卡的边 / 中线并画对齐细线；选中框（墨 1.5 px 离边 3，屏上粗细不变；锁住的淡墨 + 小锁）取代四角裁切线 | kb-app `interact.rs` `canvas.rs`；kb-scene `highlight.rs` `hit.rs`，新 `snap`（吸附规则一个文件，纯函数） | `[state.selected]` 新 `[edit]`（ED 表的数） | B1 后，可和 B2、B3 并行 | Opus |
+| B4b `vfloat` | 浮条（颜色 5 点 · 样式 3 种 · "⋯"，卡和区域混选只出颜色；顶上放不下放下面）取代 `paint_bar.rs`；"⋯"菜单和右键同一份（字号、连线、复制、锁定、做成闪卡、删除；区域多"封面"；右键多"进入"）；选中文件夹 / 区域时右上"进入"圆钮；删除规则（删卡连线一起删、删区域卡留下）。命令先核：复制、锁定、删除、区域封面、卡字号有没有现成命令或实例覆盖字段，缺的加（锁定、封面多半是实例覆盖的新字段） | kb-app `paint_bar.rs` → 新 `float_bar`，新 `board_menu`；kb-command 视缺口加命令文件；kb-domain 实例覆盖字段 | `[ui.paint_*]` → `[ui.float_bar*]` | B4a、C 后 | Sonnet |
+| B4c `vsubboard` | 子白板进出：镜头先飞到卡 / 区域铺满（320 ms，留白上 92 下 84 两边 48），再交叉淡化（260 ms，旧的放大 1.14 淡出）；退回反着走（580 ms）；Esc 顺序统一成一个函数：关纸 → 取消连线 → 关菜单 → 清选中 → 退回上一层 | kb-app `camera.rs` `nav.rs` `board_page.rs`（Esc 处并成一处）；kb-scene 只用 `Prim::Layer` | `[motion]` 子白板几项、`[camera]` | B4b 后（Esc 顺序要菜单在） | Opus |
+
+### 4.3 各屏（外壳为主；主人可能改布局，摆放每页一个函数）
+
+| 包 | 对应 roadmap 原包 | 改什么 | 文件范围 | 先后 |
+|---|---|---|---|---|
+| S1 `vpage` 沉浸编辑页外壳 | E2（已合）的外壳；E3 进行中不动 | 打开笔记时导航、聊天、白板退下，只剩纸（宽 720，顶 64，圆角 l，e2，正文 17 / 1.95、小标题 20、标题 30，底部淡出带 + 状态行）；左上返回 + 路径、右上"⋯"；右上"＋"开空白纸，路径"收集盒"，纸底三个记录钮（图片、语音、附件）；inbox.md 的记录页并进这里（Ctrl+Alt+N 打开同一张空白纸）。"一半"只留给阅读页 | kb-scene `page/layout.rs`（`paper` 一处）`page/head.rs`；kb-app `page_view.rs` `layers.rs`（退下） | E3 合后、B3 后 |
+| S2a `vinbox` 收集盒页 | IN5 的收集盒页部分 | 顶行、时间 / 主题切换、卡列（340 / 28 / 14，1–3 列）、角注行、去处色签即按钮（飞走）、"昨晚整理"一行 + 逐张撤回、语音 / 照片 / 附件卡 | kb-app 新 `inbox_page`；kb-scene 卡列排法新文件；`[ui.inbox*]` | B1、C 后；"撤回"先核整理日志有没有按批撤销 |
+| S2b `vtray` 白板托盘 | IN5 的"拖到白板"部分（取代 inbox.md §4 的半页滑动） | I 键 / 点"n 条待整理"叫出；底部升起；一行横滚；拖起幽灵（`Prim::Layer`）、放下 = `place`；连续拖 | kb-app 新 `tray`；`[ui.tray*]` | S2a 后 |
+| S3 `vimport` 导入导出界面 | IN5 的导入进度 + 待设计的"导出" | 拖文件进窗的蒙层和虚线托盘、进度行（n / 总数、细条、×）、卡逐张落入、"取文字"慢跳墨点；设置页"导出"三态。后端缺口：导出还没有设计和命令（roadmap 待办"导出"），先开一个 EX1 后端包（Markdown + 附件、JSON Canvas）再做界面 | kb-app `drop_in.rs`、导入进度处；设置页导出一节 | IN3、EX1 后 |
+| S4 `vsearch` | E6 | 外观换成 j：蒙层桌面色 62%、面板 640 宽、输入行 68 / 22 号 500、两组、行首内嵌色小块、命中字只加深 + 淡下划线、当前条 = 卡面 + 棱 + e1 | E6 原范围（kb-app `search.rs`、kb-ui 浮层、查会话命令）；`[ui.search]` | C 后，E6 未开就直接按本页开 |
+| S5 `vsettings` | E7 | 小节换成：字体、外观、画笔、AI、备份与同步、导出；控件只四种（样张块 / 分段 / 拨钮 / 名字……值）；外观 = 三张小桌面（冷灰 / 暖灰 / 暖纸，走 `[look] style`）+ 便签色三颗；备份与同步那节等 B / S 包有了再出 | E7 原范围；`styles/` 换成三份桌面风格 | C 后 |
+| S6 `vhome` | P13、VW8 | 四张纸（今天 / 待确认 / 学习进度 / 最近），一个摆放函数（放得下三列 340 才排三列，最宽 1180）；每块是一个视图组件（today 列表、整理提议、进度、最近画廊），顶行只有日期 + 周几 | kb-app 主页页面文件、`views`；kb-scene `components/view/` 用到的画法；`[ui.home]` | VW2 后 |
+| S7 `vread` | RD4、RD6（RD5 只换字体规则） | 书架（书脊一排、悬停抽出、点了转成封面朝前——vello 是二维的，转身用横向缩放 + 错切近似透视，不上三维）、阅读页沿用沉浸外壳 + 一半 / 铺满、顶栏三枚圆钮、"摘"方钮、书上朱红细线（几何线、首尾收细，不走画笔）+ 四角裁切线、摘录卡、回跳 | RD4 / RD6 原范围；`[reader.*]` `[ui.reader]` | S1 后 |
+| S8 `vme` | 新（roadmap 没有） | 个人页：记录卡（总数、连续、本月、一年格子只用墨色深浅、各区域分段条）、AI 卡（本月花费、按天的柱，数据来自 T1 的用量记录）、备份与同步卡 | kb-app 新 `me_page`；kb-command 只读出数（按天张数、按天用量）若没有就加 | B3 后；备份那块等 B 包 |
+| P12a `vrecall` 闪卡数据 | P12 | 卡包（用户建、子卡包、换色；收集盒是固定一包）、"做成闪卡"标记、三档评分到 FSRS 的对法、AI 出的待收卡，写进 recall.md 再动代码 | kb-domain `recall`、kb-command `review*` 和新命令、`docs/design/recall.md` | 随时（不等界面） |
+| P12b `vdecks` | P12 | 闪卡首页（到期总数 64、分段条、开始）、卡包一叠、悬停散开、打开卡包 FLIP、网格、3D 翻面（同样用横向缩放近似）、筛选 / 排序、拖卡到卡包、多选、搜索 | kb-app 新 `recall_page/`；`[ui.recall*]` | P12a、C 后 |
+| P12c `vreview` | P12 | 复习：沉浸外壳、进度点、封纸（唯一带纸纹的面，复用平铺纹理）撕开、拖卡评分、三颗评分钮、飞走落堆、结束三堆 | kb-app `recall_page/` 的复习文件；`[recall.seal]` `[motion]` 闪卡几项 | P12b 后 |
+| S10a `vplan` 四象限 + 目标带 | P14、VW4（matrix）、VW6（目标树的数据） | 顶行两档开关；目标带（长期卡里内嵌中期块，颜色一路往下传）；坐标面一块托盘、两根轴、卡按 u / v 放、拖动连续不吸附、拖到中期块挂目标 | kb-app 规划页文件；kb-scene `components/view/matrix`；`[ui.plan*]` | VW2 后；数据见冲突第 10 条 |
+| S10b `vweek` 周历 | VW5（calendar 的周视图） | 一屏一周、整点线、今天列 `desk_hi`、现在线、事件块（`@event` 底 + 细条）、矮了并行、重叠错开、拖动吸 15 分钟、拖底边改结束、待安排拖进格子 | kb-scene `components/view/calendar`；`[ui.week*]` | S10a 后 |
+
+### 4.4 先后
+
+V1 → V2 ∥ V3 → C → B1 → B2 ∥ B3 ∥ B4a → B4b → B4c。V0、P12a 随时。屏：S4、S5 在 C 后就能开；S1 等 E3 合入和 B3；S2a → S2b；S3 等 IN3 和 EX1；S6、S10a 等 VW2；S7 等 S1；P12b → P12c。每合一包照老规矩出离屏截图：每个缩放档、两种窗口，对照样张同名截图（`node lab/shoot-v3.mjs`）。
+
+## 5. 冲突和待主人定
+
+判法：样子和交互以 ui-redesign.md 为准；数据和命令以现有设计为准，除非主人的规矩已经改了（例如收集盒"AI 只摆有把握的"）。每条写明要改哪份文档（V0 做）。
+
+1. **导航**：editor.md「侧边导航」是左边一条窄图标栏（白板、会话、搜索、收集盒、阅读、回忆、自建页面、设置）。j 是顶部胶囊条六项（主页 / 白板 / 日程 / 闪卡 / 阅读 / 收集盒）+ 右上四枚（搜索、＋、设置、我），没有"会话"（对话栏自己就是）。j 赢。改 editor.md「侧边导航」、extending.md 的页面行说明（页面表不变，只是画在胶囊条里）。**待主人定**：自建页面（views.md「页面」）放在哪个入口。 〔V0 已同步，自建页面入口仍待主人定〕
+2. **编辑页**：editor.md 是双击原地放大、铺满 / 一半、杂志版心偏左、手写大标题 46、宋体正文、每页一处红、右上画笔工具条、右边宽页边给笔迹。j 是沉浸：其余全退下、纸居中宽 720、文楷 30 / 20 / 17、没有红、纸外只有返回 + 路径、"⋯"、状态行。j 赢，"一半"只留给阅读页。改 editor.md「编辑页」「主题段」。**待主人定**：沉浸页上画笔工具放哪（"⋯"里，还是纸边一排安静的小图标），以及 720 宽的纸边还留不留给页边笔迹（E5）。 〔V0 已同步，两处待主人定未动〕
+3. **红色**：visual-language.md、editor.md、views.md 都有"每屏一处红"（views.md 还有一张"每种画法红在哪"的表），restyle-build.md 有"每卡至多一处红、红面积 ≤ 0.5%"的待定问题。j 界面近乎无色，颜色只来自内容和区域色，唯一的红是书上的摘录线。j 赢。删 views.md「样子」那张表、editor.md 的红；`check-theme.ps1` 的红色规矩由 V1 删；roadmap「待主人定」里定稿视觉那条作废。 〔V0 已同步 visual-language / editor / views / restyle-build；check-theme 归 V1，roadmap 归协调者〕
+4. **字体**：visual-language.md 是手写标题（PB Hand）+ 宋体正文（PB Serif）+ 雅黑控件。j 全部霞鹜文楷 400 / 500。j 赢。改 visual-language.md「字体」（整页标作已被取代）、editor.md 设置页字体小节的"自带两份"。 〔V0 已同步〕
+5. **远看档位**：visual.md 5.3、space.md 规则 3 / 7 是标签级 / 卡片级 + 字太小时画淡墨条（`[lod] greek / tiny`）+ 收起的框按屏上大小分目录卡 / 微缩 / 摊开。j 是三档：缩小原样 → 只剩居中标题（屏上至少 12 px，不画淡墨条）→ 区域合成一叠带封面。j 赢样子；"按屏上大小切档、带回差"这条机制留着（样张的 0.5 / 0.3 换算成屏上字号）。改 visual.md 5.3、space.md 规则 3、7。 〔V0 已同步〕
+6. **选中的样子**：现在 `[state.selected]` 是四角裁切线 + 上浮。j 是墨色 1.5 px 选中框、屏上粗细不变，锁住换淡墨 + 小锁。j 赢。书上框过的区域仍是四角裁切线（j 自己的阅读规矩），不冲突。改 visual.md 状态那段。 〔V0 已同步〕
+7. **拖空白处**：现在左键拖空白 = 框选，右键 / 中键拖 = 平移。j 是左键拖空白 = 平移，Shift 拖 = 框选。j 赢（B4a）。右键在 j 里是菜单，所以右键拖平移去掉、中键拖保留。改 space.md / canvas 交互说明里写到框选的地方。 〔V0 已同步，space.md 加了手势一条〕
+8. **收集盒**：inbox.md §3 是单独的"记录页"（Ctrl+Alt+N、写完落进右下一叠）；j 是右上"＋"开一张沉浸空白纸，关掉进收集盒——并成一个（S1），快捷键打开同一张纸。§4 是收集盒页滑到一半、左边露白板来拖；j 是白板上从底下升起的托盘（S2b），收集盒页自己不拖。草稿卡在 inbox.md 是虚线框；j 的卡无描边。j 赢样子；查询、`place`、"只摆有把握的"这些数据规矩不变。改 inbox.md §3、§4，§8 第 1 问已被主人回答（删）。 〔V0 已同步〕
+9. **主页**：views.md 的主页是"页面区域"上用户自己摆的组件（`home.toml`）。j 是固定四张纸、一个摆放函数。不算真冲突：四块仍是视图组件，只是摆放先由主题数决定，用户自己搭页面往后放。改 views.md「页面」加一句。**待主人定**（roadmap 里攒着的）：打开软件先看到主页还是白板。 〔V0 已同步，打开先看哪个仍待主人定〕
+10. **日程 / 四象限的数据**：views.md 的四象限按字段分四格（`importance`、紧急手动标还是按截止日期算，待定），默认规划页是目标树 + 本周日历 + 四象限 + 今天待办拼在一页。j 是"位置就是优先级"：每张卡存连续的紧急 u、重要 v（0–1），象限由位置决定；规划页两档切换（四象限 / 本周），目标带三层。主人的新规矩改了数据：u / v 存成两个普通属性（建议 `urgency`、`importance`，0–1 小数，`set_property` 可撤销），"紧急手动还是自动"那个待定问题随之作废（手动，靠拖）。周历事件要有结束时间：属性加 `end`（和 `due` 同一种日期带时刻）。改 views.md「存什么」「样子」、properties.md 登记两个键和 `end`。 〔V0 已同步〕
+11. **阅读**：reading.md 书架是"书卡平铺"，摘录线走画笔（`[pencil.brush]`）。j 是书脊一排 + 转身，摘录线是几何细线首尾收细、朱红 `#D4472A`。j 赢。reading.md 的三个待定问题被 j 回答了：读书时其余都退下（沉浸）、朱红下划线、竖着连续滚。改 reading.md §2，删 roadmap「待主人定」里阅读那条。 〔V0 已同步 reading.md；roadmap 那条归协调者〕
+12. **闪卡**：recall.md 的自评是四档（again / hard / good / easy），j 是三颗钮（忘了 / 模糊 / 记得）——对成 again / hard / good，不给 easy（技术取舍，P12a 写进 recall.md）。j 的卡包、子卡包、"做成闪卡"、AI 出的待收卡在 recall.md 里没有数据设计，P12a 补。roadmap P12 写侧边栏"回忆"，j 叫"闪卡"。 〔V0 已同步 recall.md，卡包数据 P12a 补〕
+13. **设置**：editor.md 的小节是字体 / 纸 / 画笔 / AI，标题下一笔红；"纸"选 `styles/*.toml`（ink、blueprint、bauhaus）。j 是字体 / 外观 / 画笔 / AI / 备份与同步 / 导出，没有红；外观是三张小桌面（冷灰 / 暖灰 / 暖纸）+ 便签色。画笔颜色 editor.md 说是六类色板的墨色，j 是墨 + 七个区域色。j 赢。旧三份风格退役进 `retired/`，`styles/` 换成三份桌面。改 editor.md「设置页」「画笔种类和颜色」、ink.md 的颜色名单。 〔V0 已同步〕
+14. **对话栏**：editor.md 说聊天是桌面上的一列字（用户的话是白纸片，AI 写在桌面上）。j 是浮动面板（面板色 + e2）、右侧冷灰气泡、AI 纯文字、可收起到零宽。j 赢。改 editor.md「侧边导航」末段、chat-ai.md 若写了样子。选取模式的"做成白板""放进收集盒"要先核有没有现成命令（多半复用聊天建白板的那条路），缺的 B3 里加。**待主人定**（ui-redesign.md 已记）：完整对话页的入口和样子。 〔V0 已同步，完整对话页仍待主人定〕
+15. **卡片构图**：restyle-build.md 2.2 的一套皮肤（右上大数字、粗墨问号、粗墨横线、手写一句、背卡歪着、行号栏）都是纸面编辑风格。j 只定了卡的材料、卡面三种（浮条里）、标题装饰（card.html 六种）。B1 先把现有皮肤的颜色、字、线换成 j 的令牌，构图保留；明显属于旧风格的（粗墨横线、红问号、手写一句）退役。**待主人定**：card.html 里卡面四种（纯白 / 卡纸 / 淡色底 / 深色）而白板浮条只给三种（纯白 / 淡色底 / 便签），标题装饰六种从哪里选——是不是都进"⋯ › 样式"。 〔V0 只给 restyle-build.md 加了作废提示；构图和卡面待主人定，B1 做〕
+16. **连线两头**：roadmap 待定"小圆点还是箭头""干净细线还是钢笔线"。j 是干净细线、两头小圆点，被回答了。删 roadmap 那两条。 〔未做：只涉及 roadmap，归协调者〕
+17. **色板名和红**：主题的六类色板（fog…rose）+ 一档点睛红，和 j 的七个 OKLCH 区域色不是一套。按 1.6 换成七色 + 别名，数据不动。改 visual.md 5.2b 调色盘。 〔V0 已同步〕
+18. **动效**：`[motion]` 现有时长（110 / 160 / 220 / 420）和曲线 vs j 的三档时长、三条曲线，子白板 320 + 260 vs 现在飞进框 420。j 赢（V1、B4c）。改 visual.md 5.7。 〔V0 已同步〕
+19. **搜索**：editor.md「全局搜索」写大号宋体、Shift+回车飞到白板。j 没写 Shift+回车。字体按 j；Shift+回车是命令层的东西，留着。 〔V0 已同步〕
+20. **个人页、主页的数据来源**：个人页要"按天张数""按天 AI 用量""设备列表"——前两个有数据（`created`、T1 用量表），设备列表要等同步（S 包）。**待主人定**（ui-redesign.md 已记）：一年格子用墨色深浅还是区域色。 〔无文档要改，仍待主人定〕

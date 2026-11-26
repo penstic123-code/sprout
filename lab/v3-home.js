@@ -11,7 +11,7 @@
   // 区域：名字和颜色跟白板的框一致；健康同日程屏（青柠已给写作）
   const R = {
     read: ['读书', 'var(--v-violet)'], write: ['写作', 'var(--v-lime)'], work: ['工作', 'var(--v-teal)'],
-    idea: ['灵感', 'var(--v-coral)'], run: ['健康', 'color-mix(in srgb,var(--v-lime),var(--v-teal))'],
+    idea: ['灵感', 'var(--v-coral)'], run: ['健康', 'var(--v-green)'],
     course: ['课程', 'var(--v-sky)'], home: ['小屋', 'var(--v-sun)'],
   };
   // 今天的待办：due = 今天的卡；at = 有时间的写时间；r 可以没有（没归位的待办没有色签）

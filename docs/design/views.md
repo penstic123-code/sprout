@@ -12,7 +12,7 @@
 | `table` 表格 | 一行一张卡，列 = 属性 | 改格子 → 那个属性 |
 | `board` 看板 | 按 `group` 分列 | 拖到别的列 → `group` 那个属性 |
 | `gallery` 画廊 | 排序，卡片小样 | 只点开 |
-| `matrix` 四象限 | 两个是非属性，默认 `important` × `urgent` | 拖到别的格 → 两个属性一起改 |
+| `matrix` 四象限 | 位置就是优先级：两个 0–1 小数 `urgency` × `importance`，象限由位置决定 | 拖到哪 → 两个属性一起写成落点的值 |
 | `timeline` 时间线 | 横轴日期：`start`–`due` 一段，只有 `due` 是一个点 | 拖整段 → 两头一起挪；拖一头 → 那一头 |
 | `calendar` 日历（月 / 周 / 日） | 落在 `due` 那天；周、日里有时刻的落在时刻上，有 `start` 的画成一段 | 同时间线 |
 | `tree` 目标树 | 包含关系（`children`） | 拖到另一张卡上 → 换父 |
@@ -25,7 +25,8 @@
 | `due` | 日期，可带时刻 | 截止 / 发生的时候 |
 | `start` | 日期，可带时刻 | 开始（可没有） |
 | `done` | 是非 | 做完了 |
-| `important` / `urgent` | 是非 | 重要 / 紧急，缺 = 否 |
+| `urgency` / `importance` | 0–1 小数 | 紧急 / 重要，靠拖卡手动定，不按截止日期算（主人 2026-11-26，旧"紧急手动还是自动"的待定作废） |
+| `end` | 日期，可带时刻 | 结束（周历事件要，和 `due` 同一种日期） |
 | `horizon` | `long` / `mid` / `short` | 目标的远近：长期、中期、短期 |
 
 - **待办**就是 properties.md 说的有 `due` 的卡；**目标**是有 `horizon` 的卡。两者都只是存好的查询（`[views.today]` 已有，加 `[views.goals]` = `horizon exists`），不是新的卡种类。
@@ -55,7 +56,7 @@
 
 页面就是一个区域（`region` 表一行），多一个 `page` 标记；它上面的组件照常是组件表里的行，`pos` 是页面坐标。所以页面上的摆放、移动、撤销、历史回放（`read_canvas` 读页面）、聊天里的预览全是现成的，不加表、不加 Change。
 
-- 侧边栏 = 固定入口（白板、聊天、搜索、回忆……）+ 每个页面一行，都是 [editor.md](editor.md) 那张页面表（kb-app `pages`）里的行：自建页面的行由快照里带 `page` 标记的区域生成，不另建一张表。注意两种"页面"：编辑页、设置页、阅读页这类是代码里的固定页面；这里说的是用户自建、存成区域的页面，代码里叫 `user_page`，免得和编辑页的 `page_view`、kb-scene `page/` 撞名。
+- 导航 = 固定入口（白板、聊天、搜索、回忆……）+ 每个页面一行，都是 [editor.md](editor.md) 那张页面表（kb-app `pages`）里的行：自建页面的行由快照里带 `page` 标记的区域生成，不另建一张表。注意两种"页面"：编辑页、设置页、阅读页这类是代码里的固定页面；这里说的是用户自建、存成区域的页面，代码里叫 `user_page`，免得和编辑页的 `page_view`、kb-scene `page/` 撞名。
 - 页面区域不画进地图，整理和白板概要都跳过它；`kb-scene` 建空间时按 `page` 标记滤掉，只这一处。
 - 页面上只放组件和笔迹，不放卡的实例：卡经视图出现在页面上。这样页面不碰"空间父级 = 包含关系"那条不变式（`kb-command/src/nest.rs`）。
 - **排版**：页面宽度是主题 `[user_page] width` 个单位，铺满白板那一侧、竖着滚；组件拖动松手吸到 `[user_page] grid` 的格子上，压到别的组件就把它往下推（`kb-layout/src/place.rs` 已有的 `push_apart`）。拖角改大小。组件的大小加一个可选字段 `Component::size`（不写 = 主题里这种组件的默认大小），白板上同样能改。
@@ -79,7 +80,8 @@ data = { title = "本周", show = "calendar", span = "week", query = { filter = 
 ```
 
 - **默认页是数据，不是代码**：第一次点侧边栏的"规划"/"主页"，库里还没有对应 `template` 的页面，就跑一次 `update_page { template }` 建出来；之后它就是用户的普通页面，随便改、删。"恢复默认"= 再建一次。
-- **主页**（`assets/pages/home.toml`）：今天的待办（`today` × `list`）、学习进度（`progress` × `list`）、最近的笔记（全部卡按 `updated` 倒序 × `gallery`，限几张）、待确认的提议（`waiting` × `list`）。
+- **主页**（`assets/pages/home.toml`）：j 的主页是固定四张纸、一个摆放函数，四块仍是下面这些视图组件，只是摆放先由主题数决定，用户自己搭页面往后放（[ui-redesign.md](ui-redesign.md)「主页规矩」）。打开软件先看主页还是白板，待主人定，见 [restyle-v3.md](restyle-v3.md) 第 5 节。
+- 主页内容：今天的待办（`today` × `list`）、学习进度（`progress` × `list`）、最近的笔记（全部卡按 `updated` 倒序 × `gallery`，限几张）、待确认的提议（`waiting` × `list`）。
 
 ## 一个组件，两个地方
 
@@ -93,22 +95,13 @@ data = { title = "本周", show = "calendar", span = "week", query = { filter = 
 
 ## 样子
 
-按 [visual-language.md](visual-language.md) 定稿：每个视图是一张独立的纸（`card` 纸、纸边、两层影、纸纹），大块的纸不歪（`[component.view] tilt = 0`）。手写标题左上，格线是几何细线 `hair`，日期、列头、象限名是宋体元信息；卡在视图里是小纸条（标签级：只有手写标题，`done` 的字改 `ink2` 加划线；`ink3` 只给界面，[visual-language.md](visual-language.md)「颜色」）。没有底色块、没有彩色胶囊、没有图标。
+样子以 [ui-redesign.md](ui-redesign.md) 为准（每个视图一张纸，主页见「主页规矩」，规划页见「日程规矩」，位置就是优先级、规划页两档切换：四象限 / 本周）。界面近乎无色，不再有"每种画法红在哪"，颜色只来自内容和区域色。
 
-每种画法只有一处红：
-
-| 画法 | 红在哪 |
-|---|---|
-| list | 做完的勾（同待办皮肤） |
-| calendar、timeline | 今天：日历是今天的日期数字，时间线是今天那条竖线 |
-| matrix | "重要 · 紧急"那一格的格名 |
-| table、board、gallery、tree | 只有放不下时的"还有 N 张"（同纸叠） |
-
-**远近**：按屏幕上的字号和格子像素判断，不按缩放倍数（同 [space.md](space.md) 规则 7），阈值在主题 `[component.view.lod]`。页面上比例固定，换窗口大小时同样适用。
+**远近**：按屏幕上的字号和格子像素判断，不按缩放倍数（同 [space.md](space.md) 规则 7），阈值在主题 `[component.view.lod]`；档位的样子按 ui-redesign.md「远看规矩」，不再画淡墨条。页面上比例固定，换窗口大小时同样适用。
 
 - 日历：格子放得下标题 → 一行一张小纸条，满了最后一行"还有 N 张"；放不下字 → 每张卡缩成一条淡墨短横，一天里横多就是事多；再小 → 一天只剩一块墨晕，浓淡 = 张数，只留月格和日期；最小 → 整张只剩标题，像收起的卡。
 - 时间线：刻度跟着"一天多少像素"换级：日 → 周 → 月 → 季 → 年，同一时刻只有一级刻度和一级字；条目从"带标题的纸条"到"细墨条"到"沿轴的一条浓淡带"。
-- 表格、看板、画廊：字看不清时行变成淡墨条（`[lod] tiny` 同一个规则），只留标题和列头。
+- 表格、看板、画廊：字看不清时只留标题和列头。
 
 ## 性能
 
@@ -135,7 +128,7 @@ data = { title = "本周", show = "calendar", span = "week", query = { filter = 
 
 | 包 | 内容 | 文件范围（"新"= 要新建的模块，不带扩展名） |
 |---|---|---|
-| VW1 数据层 | 类型认法挪进 kb-domain；日期带时刻；卡本身的键 `created`、`updated`（和 inbox.md IN1 的 `boards`、`topics` 同改 `query.rs`，IN1 先合或并进来）；视图数据、行、概要；`update_view`；`connect` 加 `remove`；`Component::size`；`move` 收组件；`[view.fields]`、`[views.goals]`。已做（ca5becf）：认法进 kb-domain、日期带时刻、`created`、视图数据 / 行 / 概要、`update_view`、`connect remove`、`Component::size`、`move` 收组件、`[view.fields]`、`[views.goals]`；未做：`updated`（见 decisions.md）、`update_view` 的 `page`（VW3）、`progress` / `waiting` 来源（VW8） | 新：kb-domain `prop`、`view`，kb-command `commands/update_view`；改：kb-domain `component.rs`，kb-command `props.rs` `query.rs` `commands/move_.rs` `commands/connect.rs` `commands/mod.rs`，`assets/commands/defaults.toml` |
+| VW1 数据层 | 类型认法挪进 kb-domain；日期带时刻；卡本身的键 `created`、`updated`（和 inbox.md IN1 的 `boards`、`topics` 同改 `query.rs`，IN1 先合或并进来）；视图数据、行、概要；`update_view`；`connect` 加 `remove`；`Component::size`；`move` 收组件；`[view.fields]`、`[views.goals]`。已做（ca5becf）：认法进 kb-domain、日期带时刻、`created`、视图数据 / 行 / 概要、`update_view`、`connect remove`、`Component::size`、`move` 收组件、`[view.fields]`、`[views.goals]`；`updated` 另由包 upd 做完（959738e）；未做：`update_view` 的 `page`（VW3）、`progress` / `waiting` 来源（VW8） | 新：kb-domain `prop`、`view`，kb-command `commands/update_view`；改：kb-domain `component.rs`，kb-command `props.rs` `query.rs` `commands/move_.rs` `commands/connect.rs` `commands/mod.rs`，`assets/commands/defaults.toml` |
 | VW2 出数 + 组件骨架 | 后台出数；`BuildCx::feed`；`hits` 报落点；画法分派；`list`、`table` 两种画法；落点 → `batch`；性能门槛加一段 | 新：kb-app `views`，kb-scene `components/view/`；改：kb-app `background.rs`，kb-scene `components/mod.rs`，`scripts/perf-gate.ps1`，主题 `[component.view]` |
 | VW3 页面 | `Region` 的 `page` 标记（region 表加一列）；`update_page` 和模板；侧边栏的页面行；页面相机（固定比例、竖滚）；吸格、往下推、拖角改大小；地图滤掉页面 | 新：kb-command `commands/update_page`，kb-app `user_page`，`assets/pages/`；改：kb-domain `region.rs`，kb-store `schema.rs`，kb-layout `place.rs`，kb-scene `space.rs`，kb-app `pages`（页面表） |
 | VW4 看板、画廊、四象限 | 三种画法 | 新：kb-scene `components/view/` 下 board、gallery、matrix；主题 |

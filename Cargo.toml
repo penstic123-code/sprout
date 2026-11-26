@@ -39,6 +39,7 @@ kb-scene = { path = "crates/kb-scene" }
 kb-ui = { path = "crates/kb-ui" }
 kb-render = { path = "crates/kb-render" }
 kb-text = { path = "crates/kb-text" }
+kb-reader = { path = "crates/kb-reader" }
 kb-store = { path = "crates/kb-store" }
 kb-command = { path = "crates/kb-command" }
 kb-ai = { path = "crates/kb-ai" }

@@ -16,7 +16,7 @@ use crate::{
     err::{fail, Res},
     feed::Feed,
     names::Names,
-    board_state, embedding, filename, index, maintain, md, op_log, persist, recover::{self, Recovery}, schema, settings::Settings, short_id, sql_state, usage,
+    board_state, embedding, filename, index, maintain, md, op_log, persist, recover::{self, Recovery}, reading, schema, settings::Settings, short_id, sql_state, updated_index, usage,
 };
 
 mod external;
@@ -123,6 +123,11 @@ impl Core {
         self.txn(|s| short_id::assign(&s.conn, ids).map_err(fail))
     }
 
+    /// 记读到哪（vault.rs 的写入线程调用）：单条写入，不进操作日志。
+    pub fn set_reading(&mut self, book: Id, position: &str) -> Res<()> {
+        reading::set(&self.conn, book, position).map_err(fail)
+    }
+
     /// 写入线程空闲时调用：归档旧操作、必要时 checkpoint。返回 true = 还有活。
     pub fn maintain(&mut self) -> Res<bool> {
         maintain::idle_step(&self.conn, &db_path(self.notes.parent().expect("notes 在知识库文件夹里")), &self.settings)
@@ -217,8 +222,11 @@ impl Core {
             for gone in stored.keys().filter(|k| !live.contains(*k)) {
                 index::del(&s.conn, gone.parse().expect("索引里的 id 是自己写的")).map_err(fail)?;
             }
-            notes.into_iter().try_for_each(|n| s.put_note(n, &stored))
+            notes.into_iter().try_for_each(|n| s.put_note(n, &stored))?;
+            updated_index::refill(&s.conn)
         })?;
+        // 表里可能留着已不存在的卡（外部删了文件）：快照只认活着的。
+        self.snap.updated = updated_index::load(&self.conn)?.into_iter().filter(|(id, _)| self.snap.nodes.contains_key(id)).collect();
         self.snap.instances = sql_state::instances(&self.conn)?;
         self.snap.regions = sql_state::regions(&self.conn)?.into_iter().map(|r| (r.id, r)).collect();
         self.snap.components = board_state::components(&self.conn)?.into_iter().map(|c| (c.id, c)).collect();
@@ -302,7 +310,7 @@ impl Core {
             if all {
                 self.txn(|s| {
                     op_log::mark_rev(&s.conn, rev, OpStatus::Done)?;
-                    s.absorb(&op.changes)
+                    s.absorb(&op.changes, rev)
                 })?;
             }
             Ok(all)
@@ -352,7 +360,8 @@ impl Core {
     }
 
     /// 把改动并进内存快照和索引表。
-    fn absorb(&mut self, changes: &[Change]) -> Res<()> {
+    /// `rev`：这次操作的版本号，改到的笔记的 `updated` 记成它（删掉的笔记去掉）。
+    fn absorb(&mut self, changes: &[Change], rev: u64) -> Res<()> {
         // 先一次去掉这次碰到的全部笔记（关系表只扫一遍：一千张一批时逐张扫是一千遍），再按顺序放回改后的。
         // 同一次操作里同一篇出现多次时只放最后一个。
         let mut last: HashMap<Id, usize> = HashMap::new();
@@ -364,6 +373,18 @@ impl Core {
             }
         }
         self.drop_notes(&last.keys().copied().collect())?;
+        for (&id, &i) in &last {
+            match &changes[i] {
+                Change::Note { after: Some(_), .. } => {
+                    updated_index::put(&self.conn, id, rev)?;
+                    self.snap.updated.insert(id, rev);
+                }
+                _ => {
+                    updated_index::del(&self.conn, id)?;
+                    self.snap.updated.remove(&id);
+                }
+            }
+        }
         // 再登记这次操作里所有笔记的标题：同一次操作里互相链接的笔记，不论先后都能连上。
         for (i, ch) in changes.iter().enumerate() {
             if let Change::Note { after: Some(n), .. } = ch {

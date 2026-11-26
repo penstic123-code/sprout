@@ -35,7 +35,7 @@ impl Command for Query {
 
     fn schema(&self) -> Value {
         let cond = json!({ "type": "object", "required": ["key", "op"], "properties": {
-            "key": string("属性名；title、kind、status、created（创建那天）、boards（所在白板名，列表）、topics（所在主题名，列表）是卡本身的"),
+            "key": string("属性名；title、kind、status、created（创建那天）、updated（最后改动的版本号，越大越新，只排序比大小）、boards（所在白板名，列表）、topics（所在主题名，列表）是卡本身的"),
             "op": one_of("比较方式；ne 时缺这个属性也算，has 是列表里有这一项或文字里含这段", prop::OPS),
             "value": string("和 frontmatter 一样的写法，如 2026-11-30、true、3；today 是今天"),
         } });

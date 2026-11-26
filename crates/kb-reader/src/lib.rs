@@ -8,7 +8,7 @@ mod select;
 mod text;
 mod thread;
 
-pub use pdf::Bitmap;
+pub use pdf::{Bitmap, Tile};
 pub use select::{hit, quote, rects, span};
 pub use text::{Char, TextLayer};
 pub use thread::{Client, Reader, Reply};
@@ -30,8 +30,9 @@ pub enum Tier {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Job {
-    /// 渲染整页，长边 `side` 像素（尺寸分档由调用方定，和 kb-render 的位图缓存同一套 2 的幂）。
-    Render { side: u32 },
+    /// 渲染页的 `tile` 那一块，这一块的长边约 `side` 像素（整页 = `Tile::WHOLE`，长边正好 `side`）。
+    /// 尺寸分档由调用方定，和 kb-render 的位图缓存同一套 2 的幂。
+    Render { side: u32, tile: Tile },
     /// 逐字的文字层。
     Text,
 }

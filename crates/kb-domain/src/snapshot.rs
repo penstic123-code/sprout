@@ -18,6 +18,8 @@ pub struct Snapshot {
     pub strokes: BTreeMap<Id, Stroke>,
     /// 笔记的属性（design/properties.md）；没有属性的笔记不在表里。
     pub props: HashMap<Id, Props>,
+    /// 笔记最后一次被改时的全局序号（`updated` 键，design/properties.md）；只比大小。没有记录的笔记（操作已归档）不在表里。
+    pub updated: HashMap<Id, u64>,
     /// 线的手动弯法（design/line-bend.md），按 `Bend::id()`；没弯过的线不在表里。
     pub bends: HashMap<Id, Bend>,
 }

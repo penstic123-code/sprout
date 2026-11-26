@@ -1,4 +1,4 @@
-//! 纸面：底色 + 底纹（[global] texture），同实验室 lab/paper.js。
+//! 纸面：底色 + 底纹（[global] texture），同实验室 lab/archive/old-canvas/paper.js。
 //! 底纹钉在世界坐标上，拖动时跟着走；方格、点阵、横线随缩放在一倍到两倍之间循环，
 //! 远看近看密度都差不多。纸的质感（扫描纸纹）只铺在纸卡上（painter.rs 的 grain），桌面不铺。
 

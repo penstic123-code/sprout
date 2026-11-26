@@ -4,7 +4,7 @@ use std::{fmt, sync::Arc};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{recall::Review, retrieval::text_hits, Change, Hit, Id, Message, SearchMode, Session, Snapshot, Tokens, Usage};
+use crate::{recall::Review, retrieval::text_hits, Change, Excerpt, Hit, Id, Message, SearchMode, Session, Snapshot, Tokens, Usage};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -99,6 +99,12 @@ pub trait Store: Send + Sync {
     fn short_ids(&self, ids: &[Id]) -> Result<Vec<u32>, StoreError>;
     /// 短编号换回 id；没分配过的号是 None。
     fn long_id(&self, n: u32) -> Result<Option<Id>, StoreError>;
+    /// 一本书上全部摘录的位置（`excerpt_index`，只有位置，没有 quote 和日期）；书上画标记时查它。
+    fn excerpts(&self, book: Id) -> Result<Vec<(Id, Excerpt)>, StoreError>;
+    /// 读到哪：页码或 CFI 的文本；没读过是 None。
+    fn reading(&self, book: Id) -> Result<Option<String>, StoreError>;
+    /// 记读到哪：由写入线程落盘，不进操作日志、不可撤销。
+    fn set_reading(&self, book: Id, position: &str) -> Result<(), StoreError>;
 }
 
 /// `import_file` 收的东西：库外的文件，或内存里的字节（粘贴来的截图）连同它该叫的名字。

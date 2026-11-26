@@ -1,5 +1,7 @@
 # 施工方案：整体视觉换成定稿
 
+> **2026-11-26**：外观已改按 [ui-redesign.md](ui-redesign.md) 重做，施工见 [restyle-v3.md](restyle-v3.md)。本页"每卡至多一处红"、手写 / 宋体字体层、纸面编辑风构图作废（构图哪些留、哪些退役见 restyle-v3.md 第 5 节第 15 条）；token 分层、设置接法等机制仍可参考。
+
 目标样子写在 [visual-language.md](visual-language.md)（材质、颜色、字体、档位、构图、打磨清单）；本页只写怎么从现状换过去：主题 token 怎么改、哪些画法要改、怎么验收、怎么拆包。进度和包的状态只记在 [roadmap.md](../roadmap.md)。
 
 样张：`refs/directions/chosen.html`（= a13）。换算：**世界单位 = 样张 px × 0.775**（样张卡宽 284 ↔ 白板卡宽 220）。保留现有卡宽和全部世界单位的布局常数（`[layout]`、`[tree]`、`[edge] stub`、`[frame]`……），只按这个比例换样子：卡片不变大，已存的白板位置不会互相压住。

@@ -1,6 +1,6 @@
 # 视觉语言
 
-> **2026-11-25 起外观在重做**：本页的颜色、字体、纸卡样子已被网页样张取代（见 [ui-redesign.md](ui-redesign.md)），定稿前程序外观冻结；本页里的结构规则（层级、缩放档、线和框的行为）仍然有效。
+> **2026-11-25 起外观在重做**：本页的颜色、字体、纸卡样子已被网页样张取代（"每屏一处红"、手写标题 + 宋体 + 雅黑三套字都作废；现在是近乎无色，字体全部霞鹜文楷 400 / 500，红只剩书上的摘录线；"字体"一节整节作废）（见 [ui-redesign.md](ui-redesign.md)），定稿前程序外观冻结；本页里的结构规则（层级、缩放档、线和框的行为）仍然有效。
 
 整个程序长什么样的唯一说明。本页写**定稿**（主人 2026-11-25 定，样张 `refs/directions/chosen.html`）；从现状换过去的施工方案在 [restyle-build.md](restyle-build.md)，进度看 [roadmap.md](../roadmap.md)。数值在 `assets/theme/default.toml`（这里只写规则、token 名和从样张量出来的数），主题文件的结构、分层、皮肤机制见 [visual.md](visual.md)。
 
@@ -62,6 +62,8 @@
 - 纸纹的实现：`assets/texture/paper-fiber.png`，ambientCG 的 Paper001（CC0）转灰度、缩到 512、拉满对比度，无缝平铺；kb-render `tiles.rs` 解码成浓度表（1 − 亮度），钉在卡片中心、按尺寸单位缩放，跟着纸走；浓度表只解一次，透明度画的时候再乘。来源说明在 `assets/texture/SOURCE.txt`。
 
 ## 字体
+
+> **本节已被取代**：字体改为全部霞鹜文楷 400 / 500，见 [ui-redesign.md](ui-redesign.md)「材质系统」。下表仅作旧样张记录。
 
 | 角色 | token | 字体 | 用在 |
 |---|---|---|---|
@@ -254,6 +256,7 @@
 | V7 | 黄 | 控件尺寸在 4 的网格上 | `[ui.*]` 的 `size` 每一项是 4 的倍数或 0 |
 | V8 | 黄 | 行高只用阶 | `line_height` 是 `"$lh_*"` |
 | V9 | 黄 | 截图里的红 | `check-shots.ps1`：V9a 红像素 ≤ 0.5%，V9b 桌面角 = desk ± 2（四角是平色才判），V9c 纸面比桌面亮至少 2；全是黄。另报墨占比和红斑块数。 |
+| V10 | 红 | 截图两遍一致 | `check-shots-stable.ps1 -Exe <kb-app.exe>`：同一 exe 对 `--fake` 每组画两遍逐字节比，最大通道差 ≤ 1 且差的字节 ≤ 0.001%；超了说明画序里混进了 HashMap 迭代序等不定来源。截图前后对比前先跑。 |
 | V10 | 红 | 纸比桌面亮 | 从主题算，不看截图：读 `[tokens]` 的 `card`、`desk`、`ink` 和 `[node.card] grain` 的透明度，解 `assets/texture/paper-fiber.png` 得浓度（1 − 亮度），按 `grain_size` 换算出最小纸（`[skin.pill]` 的 `size`）在纹理上占多大，滑窗取最浓的窗口平均 D；要求 `L(card) − α·D·(L(card) − L(ink)) ≥ L(desk) + 2`。每份风格（`styles/*.toml` 盖上之后）各算一次；风格不铺纸纹时 α = 0，只比底色 |
 
 风格文件（`styles/*.toml`）同样受 V1–V6、V10 约束（它们只该改 token）。代码里不写字面量的颜色、尺寸、时长已是 check-rules 的规则，这里只管主题文件。

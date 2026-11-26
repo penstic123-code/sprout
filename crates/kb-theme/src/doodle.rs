@@ -1,6 +1,6 @@
 //! 线描小图标（主题 [doodle.<名>]）：24 网格的 SVG 路径，分五层——
 //! ink 描墨线（走 [pencil] 的那支笔）、paper 形状里的白纸、solid 实心墨块、knock 实心墨上挖出的白、tint 填所在卡片 @mid 的色块。
-//! 路径只在主题加载时解析、压平成折线一次（kurbo），画的时候不再碰字符串。和 lab/sketch/draw.js 的 doodle 对应。
+//! 路径只在主题加载时解析、压平成折线一次（kurbo），画的时候不再碰字符串。和 lab/archive/old-canvas/sketch/draw.js 的 doodle 对应。
 
 use kurbo::{BezPath, PathEl};
 use serde::Deserialize;

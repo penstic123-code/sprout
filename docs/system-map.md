@@ -9,7 +9,7 @@
 | crate | 依赖 | 被谁依赖 |
 |---|---|---|
 | `kb-ai` | kb-command、kb-domain、kb-graph、kb-settings | kb-app、kb-cli |
-| `kb-app` | kb-ai、kb-command、kb-domain、kb-layout、kb-motion、kb-render、kb-retrieval、kb-scene、kb-settings、kb-store、kb-theme、kb-ui | — |
+| `kb-app` | kb-ai、kb-command、kb-domain、kb-layout、kb-motion、kb-reader、kb-render、kb-retrieval、kb-scene、kb-settings、kb-store、kb-theme、kb-ui | — |
 | `kb-cli` | kb-ai、kb-command、kb-domain、kb-graph、kb-retrieval、kb-store | — |
 | `kb-command` | kb-domain、kb-layout、kb-settings | kb-ai、kb-app、kb-cli、kb-mcp |
 | `kb-domain` | — | kb-ai、kb-app、kb-cli、kb-command、kb-graph、kb-layout、kb-mcp、kb-retrieval、kb-scene、kb-store |
@@ -17,7 +17,7 @@
 | `kb-layout` | kb-domain | kb-app、kb-command、kb-scene |
 | `kb-mcp` | kb-command、kb-domain、kb-retrieval、kb-store | — |
 | `kb-motion` | kb-theme | kb-app、kb-scene、kb-ui |
-| `kb-reader` | — | — |
+| `kb-reader` | — | kb-app |
 | `kb-render` | kb-scene | kb-app |
 | `kb-retrieval` | kb-domain、kb-settings | kb-app、kb-cli、kb-mcp |
 | `kb-scene` | kb-domain、kb-layout、kb-motion、kb-theme | kb-app、kb-render、kb-ui |
@@ -37,6 +37,7 @@ graph BT
   kb_app[kb-app] --> kb_domain[kb-domain]
   kb_app[kb-app] --> kb_layout[kb-layout]
   kb_app[kb-app] --> kb_motion[kb-motion]
+  kb_app[kb-app] --> kb_reader[kb-reader]
   kb_app[kb-app] --> kb_render[kb-render]
   kb_app[kb-app] --> kb_retrieval[kb-retrieval]
   kb_app[kb-app] --> kb_scene[kb-scene]
@@ -83,7 +84,7 @@ graph BT
 
 | 变体 | 命令（直接构造） | 辅助文件（括号里是引用它的文件，未必都走到构造那一支） |
 |---|---|---|
-| `Note` | attach、batch、connect、create、merge、patch、propose_topic、set_property、suggest、supersede | `nest.rs`（lib.rs、settle）、`notes.rs`（attach、bend、confirm_relation、connect、draw、merge、nest.rs、patch、place、propose_topic、query.rs、read、reject_relation、review、set_property、suggest、supersede） |
+| `Note` | attach、batch、connect、create、excerpt、merge、patch、propose_topic、set_property、suggest、supersede | `nest.rs`（lib.rs、settle）、`notes.rs`（attach、bend、confirm_relation、connect、draw、excerpt、merge、nest.rs、patch、place、propose_topic、query.rs、read、reject_relation、review、set_property、suggest、supersede） |
 | `Instance` | batch、merge、move、place、propose_topic、style | `nest.rs`（lib.rs、settle） |
 | `Region` | batch、place、style | — |
 | `Session` | batch、chat_session | — |
@@ -124,6 +125,7 @@ graph BT
 | `update_view` | `kb-command/commands/update_view.rs` |  |  |  |  | Component |
 | `draw` | `kb-command/commands/draw.rs` |  |  |  |  | Stroke |
 | `erase` | `kb-command/commands/erase.rs` |  |  |  |  | Stroke |
+| `excerpt` | `kb-command/commands/excerpt.rs` |  |  |  |  | Note |
 | `merge` | `kb-command/commands/merge.rs` |  |  |  |  | Instance、Note |
 | `supersede` | `kb-command/commands/supersede.rs` |  |  |  |  | Note |
 | `propose_topic` | `kb-command/commands/propose_topic.rs` |  |  |  |  | Instance、Note |
@@ -150,18 +152,21 @@ graph BT
 | `declined` | kb-store/core/external.rs、kb-store/schema.rs | kb-store/core/external.rs |
 | `edge_index` | kb-store/index.rs、kb-store/schema.rs | kb-store/index.rs |
 | `embedding` | kb-store/embedding.rs、kb-store/schema.rs | kb-store/embedding.rs |
+| `excerpt_index` | kb-store/excerpt_index.rs、kb-store/schema.rs | kb-store/excerpt_index.rs |
 | `fts` | kb-store/index.rs、kb-store/schema.rs | kb-store/index.rs |
 | `instance` | kb-store/persist.rs | kb-store/sql_state.rs |
 | `message` | kb-store/persist.rs | kb-store/chat_state.rs |
 | `meta` | kb-store/core.rs、kb-store/op_log.rs、kb-store/recover.rs、kb-store/schema.rs | kb-store/core.rs、kb-store/op_log.rs、kb-store/recover.rs、kb-store/schema.rs |
 | `node_index` | kb-store/index.rs、kb-store/schema.rs | kb-store/index.rs |
 | `op_archive` | kb-store/op_log.rs | kb-store/op_log.rs |
-| `op_log` | kb-store/op_log.rs | kb-store/op_log.rs |
+| `op_log` | kb-store/op_log.rs | kb-store/op_log.rs、kb-store/updated_index.rs |
+| `reading` | kb-store/reading.rs | kb-store/reading.rs |
 | `region` | kb-store/persist.rs | kb-store/sql_state.rs |
 | `review` | kb-store/persist.rs | kb-store/recall_state.rs |
 | `session` | kb-store/persist.rs | kb-store/chat_state.rs |
 | `short_id` | kb-store/short_id.rs | kb-store/short_id.rs |
 | `stroke` | kb-store/persist.rs | kb-store/board_state.rs |
+| `updated_index` | kb-store/schema.rs、kb-store/updated_index.rs | kb-store/updated_index.rs |
 
 拼出来的表名：`kb-store/op_log.rs:65`、`kb-store/persist.rs:62`、`kb-store/schema.rs:50`。
 
@@ -210,17 +215,18 @@ graph BT
 |---|---|---|
 | `kb-ai/session.rs` | 170：thread::spawn | 167 |
 | `kb-app/background.rs` | 61：thread::Builder `kb-background` | 60 |
+| `kb-app/books.rs` | 70：thread::Builder `kb-book-pixels` | — |
 | `kb-app/ops.rs` | 143：thread::spawn | 141 |
 | `kb-app/organize_timer.rs` | 73：thread::spawn | — |
 | `kb-app/player.rs` | 58：thread::Builder `kb-player` | 57 |
 | `kb-mcp/server.rs` | 82：spawn_blocking | — |
 | `kb-reader/thread.rs` | 45：thread::Builder `kb-reader` | 44、51 |
-| `kb-render/images.rs` | 76：thread::Builder `kb-images` | 72、73 |
+| `kb-render/source.rs` | 74：thread::Builder `kb-images` | 71 |
 | `kb-retrieval/worker.rs` | 30：thread::spawn | 25 |
-| `kb-store/vault.rs` | 70：thread::spawn | 64、148、190、210、231 |
+| `kb-store/vault.rs` | 71：thread::spawn | 65、152、194、214、233、250 |
 | `kb-theme/watch.rs` | 13：thread::spawn | — |
 
-- 只建通道、不在本文件起线程：—
+- 只建通道、不在本文件起线程：kb-render/images.rs
 - ArcSwap：kb-store/feed.rs
 - 回界面线程的事件（`send_event`）：kb-app/window.rs
 - 文件监听（`notify::`）：kb-store/vault.rs、kb-store/watch.rs
@@ -233,7 +239,7 @@ graph BT
 
 | 注册表 | 特征 | 条目 |
 |---|---|---|
-| `kb-command/commands/mod.rs` `ALL` | `Command` | `create`、`patch`、`place`、`attach`、`move`、`connect`、`read`、`read_canvas`、`read_component`、`search`、`style`、`bend`、`list`、`query`、`set_property`、`suggest`、`confirm_relation`、`reject_relation`、`update_progress`、`review`、`review_queue`、`update_relation_board`、`update_view`、`draw`、`erase`、`merge`、`supersede`、`propose_topic`、`accept`、`decline`、`settle`、`batch`、`undo`、`redo`、`chat_session`、`chat_append` |
+| `kb-command/commands/mod.rs` `ALL` | `Command` | `create`、`patch`、`place`、`attach`、`move`、`connect`、`read`、`read_canvas`、`read_component`、`search`、`style`、`bend`、`list`、`query`、`set_property`、`suggest`、`confirm_relation`、`reject_relation`、`update_progress`、`review`、`review_queue`、`update_relation_board`、`update_view`、`draw`、`erase`、`excerpt`、`merge`、`supersede`、`propose_topic`、`accept`、`decline`、`settle`、`batch`、`undo`、`redo`、`chat_session`、`chat_append` |
 | `kb-layout/lib.rs` `LAYOUTS` | `Layout` | `force`、`radial` |
 | `kb-scene/components/mod.rs` `ALL` | `Component` | `ProgressCard`、`RelationBoardCard` |
 | `kb-ai/providers/mod.rs` `make` | `ModelProvider` | `claude`、`fake`、`fake-draw`、`fake-organize` |

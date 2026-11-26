@@ -13,7 +13,7 @@ use std::{
 
 use notify::Watcher;
 
-use kb_domain::{recall::Review, BlockVec, Hit, Id, Import, Message, OpRecord, Operation, Retriever, SearchMode, Session, Snapshot, Store, StoreError, Tokens, Usage, VectorStore};
+use kb_domain::{recall::Review, BlockVec, Excerpt, Hit, Id, Import, Message, OpRecord, Operation, Retriever, SearchMode, Session, Snapshot, Store, StoreError, Tokens, Usage, VectorStore};
 use rusqlite::{Connection, OpenFlags};
 
 use crate::{
@@ -21,7 +21,7 @@ use crate::{
     watch,
     feed::Feed,
     err::{fail, Res},
-    chat_state, embedding, files, index, op_log, recall_state, short_id, usage,
+    chat_state, embedding, excerpt_index, files, index, op_log, reading, recall_state, short_id, usage,
 };
 
 enum Job {
@@ -29,6 +29,7 @@ enum Job {
     Vectors(String, Vec<BlockVec>, Vec<(Id, u32)>, mpsc::Sender<Res<()>>),
     Usage(Usage, mpsc::Sender<Res<()>>),
     ShortIds(Vec<Id>, mpsc::Sender<Res<Vec<u32>>>),
+    Reading(Id, String, mpsc::Sender<Res<()>>),
     /// notes/ 里有动静（文件监听发来）：这些路径变了；None = 事件丢了，全扫。
     Scan(Option<Vec<PathBuf>>),
     /// 库关掉了：不再扫，写入线程退出（还没扫的动静留给下次打开时的启动扫描）。
@@ -85,6 +86,9 @@ impl Vault {
                     }
                     Ok(Job::ShortIds(ids, reply)) => {
                         let _ = reply.send(core.short_ids(&ids));
+                    }
+                    Ok(Job::Reading(book, position, reply)) => {
+                        let _ = reply.send(core.set_reading(book, &position));
                     }
                     Ok(Job::Scan(Some(paths))) => dirty.extend(paths),
                     Ok(Job::Scan(None)) => full = true,
@@ -215,6 +219,21 @@ impl Store for Vault {
 
     fn long_id(&self, n: u32) -> Res<Option<Id>> {
         self.read(|c| short_id::long(c, n).map_err(fail))
+    }
+
+    fn excerpts(&self, book: Id) -> Res<Vec<(Id, Excerpt)>> {
+        self.read(|c| excerpt_index::of_book(c, book).map_err(fail))
+    }
+
+    fn reading(&self, book: Id) -> Res<Option<String>> {
+        self.read(|c| reading::get(c, book).map_err(fail))
+    }
+
+    fn set_reading(&self, book: Id, position: &str) -> Res<()> {
+        let (tx, rx) = mpsc::channel();
+        let gone = || StoreError::Failed("写入线程已退出".into());
+        self.jobs.send(Job::Reading(book, position.into(), tx)).map_err(|_| gone())?;
+        rx.recv().map_err(|_| gone())?
     }
 }
 

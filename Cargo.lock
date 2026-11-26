@@ -2553,6 +2553,7 @@ dependencies = [
  "kb-domain",
  "kb-layout",
  "kb-motion",
+ "kb-reader",
  "kb-render",
  "kb-retrieval",
  "kb-scene",

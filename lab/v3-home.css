@@ -11,19 +11,19 @@ body.vj .hm svg{display:block}
 
 /* 顶行：日期（同收集盒的名字一档）+ 周几角注，没有按钮 */
 body.vj .hm-hd{display:flex;align-items:baseline;gap:10px}
-body.vj .hm-hd h2{margin:0;font:500 17px/1 var(--font);letter-spacing:.08em;color:var(--ink)}
-body.vj .hm-hd span{font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.06em}
+body.vj .hm-hd h2{margin:0;font:500 17px/1 var(--font);letter-spacing:var(--tr-m);color:var(--ink)}
+body.vj .hm-hd span{font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:var(--tr-s)}
 
 /* 块名：15 / 500（同收集盒的日名），张数是角注 */
-body.vj .hm h3{display:flex;align-items:baseline;gap:8px;margin:0;font:500 15px/1 var(--font);letter-spacing:.08em;color:var(--ink)}
+body.vj .hm h3{display:flex;align-items:baseline;gap:8px;margin:0;font:500 15px/1 var(--font);letter-spacing:var(--tr-m);color:var(--ink)}
 body.vj .hm h3 em{font:var(--t-ui-meta);font-style:normal;color:var(--ink-3);font-variant-numeric:tabular-nums}
-body.vj .hm h3 .when{font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.04em}
+body.vj .hm h3 .when{font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:var(--tr-s)}
 
 /* 三张纸：窄时两列（待确认在今天下面），宽到放得下三列 340 就一行三张 */
 body.vj .hm-grid{display:grid;gap:20px;margin-top:26px;align-items:start;grid-template-columns:1fr 1fr;grid-template-areas:"a c" "b r"}
 @container (min-width:1112px){body.vj .hm-grid{grid-template-columns:repeat(3,1fr);grid-template-areas:"a b c" "r r r"}}
 body.vj .hm-a{grid-area:a} body.vj .hm-b{grid-area:b} body.vj .hm-c{grid-area:c} body.vj .hm-recent{grid-area:r;min-width:0}
-body.vj .hm-box{background:var(--face);border-radius:var(--r-card);box-shadow:var(--edge),var(--e1);padding:18px 20px 12px}
+body.vj .hm-box{background:var(--face);border-radius:var(--r-card);box-shadow:var(--s-card);padding:18px 20px 12px}
 body.vj .hm-box ul{margin-top:8px}
 
 /* 区域色签：同白板框名前的实心小页签 */
@@ -31,45 +31,45 @@ body.vj .hm-rt{flex:none;display:inline-block;width:14px;height:7px;border-radiu
 
 /* 待办：一行一张；圈 18，勾上 = 墨色实心圈 + 白勾，字变角注色加划线（list 的那一处"重"给了勾） */
 body.vj .hm-todo{display:flex;align-items:center;gap:10px;min-height:42px;cursor:pointer;font:400 15px/1.4 var(--font);color:var(--ink)}
-body.vj .hm-todo+.hm-todo{border-top:1px solid color-mix(in srgb,var(--ink) 7%,transparent)}
-body.vj .hm-tick{flex:none;width:18px;height:18px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--ink-3);display:grid;place-items:center;transition:background .15s,box-shadow .15s}
-body.vj .hm-tick svg{width:14px;height:14px;fill:none;stroke:var(--face);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;opacity:0;transition:opacity .15s}
+body.vj .hm-todo+.hm-todo{border-top:1px solid var(--hair-c)}
+body.vj .hm-tick{flex:none;width:18px;height:18px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--ink-3);display:grid;place-items:center;transition:background var(--d-2),box-shadow var(--d-2)}
+body.vj .hm-tick svg{width:14px;height:14px;fill:none;stroke:var(--face);opacity:0;transition:opacity var(--d-2)}
 body.vj .hm-todo:hover .hm-tick{box-shadow:inset 0 0 0 1.5px var(--ink-2)}
 body.vj .hm-todo.done .hm-tick{background:var(--ink);box-shadow:none}
 body.vj .hm-todo.done .hm-tick svg{opacity:1}
-body.vj .hm-todo .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:color .15s}
+body.vj .hm-todo .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:color var(--d-2)}
 body.vj .hm-todo.done .t{color:var(--ink-3);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--ink-3) 70%,transparent)}
 body.vj .hm-todo .at{font:var(--t-ui-meta);color:var(--ink-3);font-variant-numeric:tabular-nums}
 
 /* 提议：两头 + 动作角注；右边两颗圆钮（接受 / 不要），同收集盒按钮的材质 */
-body.vj .hm-prop{display:flex;align-items:center;gap:8px;padding:9px 0;overflow:hidden}
-body.vj .hm-prop+.hm-prop{border-top:1px solid color-mix(in srgb,var(--ink) 7%,transparent)}
+body.vj .hm-prop{display:flex;align-items:center;gap:8px;padding:10px 0;overflow:hidden}
+body.vj .hm-prop+.hm-prop{border-top:1px solid var(--hair-c)}
 body.vj .hm-prop .w{flex:1;min-width:0}
 body.vj .hm-prop .t{display:flex;align-items:center;gap:6px;font:400 14.5px/1.45 var(--font);color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body.vj .hm-prop .ar{color:var(--ink-3)}
 body.vj .hm-prop .rg{display:inline-flex;align-items:center;gap:6px}
-body.vj .hm-prop .v{margin-top:1px;font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.04em}
-body.vj .hm-btn{flex:none;width:30px;height:30px;border:none;border-radius:50%;padding:0;display:grid;place-items:center;background:var(--face);box-shadow:var(--e1-lite);color:var(--ink-3);cursor:pointer;transition:color .15s,box-shadow .15s}
-body.vj .hm-btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-body.vj .hm-btn:hover{color:var(--ink);box-shadow:var(--e1)}
+body.vj .hm-prop .v{margin-top:1px;font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:var(--tr-s)}
+body.vj .hm-btn{flex:none;width:30px;height:30px;border:none;border-radius:50%;padding:0;display:grid;place-items:center;background:var(--face);color:var(--ink-3);cursor:pointer}
+body.vj .hm-btn svg{width:16px;height:16px;fill:none;stroke:currentColor}
+
 /* 处理完：列表空了，只剩一枚淡勾 */
 body.vj .hm-none{display:none;padding:18px 0 14px;justify-content:center;color:var(--ink-3)}
-body.vj .hm-none svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+body.vj .hm-none svg{width:22px;height:22px;fill:none;stroke:currentColor}
 body.vj .hm-b.empty .hm-none{display:flex}
 
 /* 进度：名字 + 数（数在右），下面一根区域色细条（同日程屏的目标进度） */
 body.vj .hm-prog{padding:10px 0 12px}
 body.vj .hm-prog .t{display:flex;align-items:center;gap:8px;font:400 14.5px/1.4 var(--font);color:var(--ink)}
 body.vj .hm-prog em{font:var(--t-ui-meta);font-style:normal;color:var(--ink-3);font-variant-numeric:tabular-nums}
-body.vj .hm-bar{display:block;margin-top:8px;height:4px;border-radius:2px;background:color-mix(in srgb,var(--ink) 8%,transparent);overflow:hidden}
+body.vj .hm-bar{display:block;margin-top:8px;height:4px;border-radius:2px;background:var(--track);overflow:hidden}
 body.vj .hm-bar i{display:block;height:100%;border-radius:inherit;background:var(--rv)}
 
 /* 最近：一行小卡，放得下几张显示几张（JS 按最窄 184 算列数），卡和白板同一种纸，悬停 e2 */
 body.vj .hm-recent{padding-top:12px}
 body.vj .hm-row{display:grid;grid-template-columns:repeat(var(--cols,4),1fr);gap:var(--g);margin-top:14px;align-items:start}
-body.vj .hm-note{position:relative;background:var(--face);border-radius:var(--r-card);box-shadow:var(--edge),var(--e1);padding:14px 16px 13px;cursor:pointer;overflow:hidden;transition:box-shadow .18s;display:flex;flex-direction:column;height:160px}
+body.vj .hm-note{position:relative;background:var(--face);border-radius:var(--r-card);box-shadow:var(--s-card);padding:14px 16px;cursor:pointer;overflow:hidden;transition:box-shadow var(--d-2);display:flex;flex-direction:column;height:160px}
 body.vj .hm-note[hidden]{display:none}
-body.vj .hm-note:hover{box-shadow:var(--edge),var(--e2)}
+body.vj .hm-note:hover{box-shadow:var(--s-float)}
 body.vj .hm-note .tt{font:500 16px/1.4 var(--font);color:var(--ink);text-wrap:balance;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 body.vj .hm-note .bd{margin-top:6px;font:400 13px/1.6 var(--font);color:var(--ink-2);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 body.vj .hm-note .mt{margin-top:auto;padding-top:8px;display:flex;align-items:center;gap:6px;font:var(--t-ui-meta);color:var(--ink-3);white-space:nowrap}
@@ -77,4 +77,4 @@ body.vj .hm-note .mt{margin-top:auto;padding-top:8px;display:flex;align-items:ce
 body.vj .hm-note.ph{padding-top:0}
 body.vj .hm-note .pic{margin:0 -16px 10px;height:88px;overflow:hidden}
 body.vj .hm-note .pic svg{width:100%;height:100%}
-body.vj .hm-path{display:inline-flex;align-items:center;gap:7px}
+body.vj .hm-path{display:inline-flex;align-items:center;gap:6px}

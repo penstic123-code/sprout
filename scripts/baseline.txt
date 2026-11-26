@@ -4,13 +4,13 @@ R2	crates/kb-cli/tests/concurrent.rs	CRLF 入库
 R2	crates/kb-cli/tests/organize.rs	CRLF 入库
 R2	crates/kb-ui/examples/gallery.rs	CRLF 入库
 R2	crates/kb-ui/src/widgets/button.rs	CRLF 入库
-R2	lab/camera.js	CRLF 入库
-R2	lab/kinds.js	CRLF 入库
-R2	lab/painter.js	CRLF 入库
-R2	lab/paper.js	CRLF 入库
-R2	lab/pencil.js	CRLF 入库
-R2	lab/slots.js	CRLF 入库
-R2	lab/text.js	CRLF 入库
+R2	lab/archive/old-canvas/camera.js	CRLF 入库
+R2	lab/archive/old-canvas/kinds.js	CRLF 入库
+R2	lab/archive/old-canvas/painter.js	CRLF 入库
+R2	lab/archive/old-canvas/paper.js	CRLF 入库
+R2	lab/archive/old-canvas/pencil.js	CRLF 入库
+R2	lab/archive/old-canvas/slots.js	CRLF 入库
+R2	lab/archive/old-canvas/text.js	CRLF 入库
 R9	crates/kb-command/src/commands/draw.rs	(0..p.len()).map(|i| if i == 0 || i + 1 == p.len() { p[i] } else { [0, 1, 2].map(|j| (p[i - 1][j] + p[i][j] + p[i + 1][j]) / 3.0) }).collect()
 R9	crates/kb-command/src/commands/draw.rs	const CARD: [f64; 2] = [220.0, 130.0];
 R9	crates/kb-command/src/commands/draw.rs	const GAP: f64 = 12.0;

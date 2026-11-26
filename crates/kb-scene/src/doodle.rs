@@ -1,6 +1,6 @@
 //! 线描小图标（主题 [doodle.*]）怎么画：和卡片边框同一支笔（pencil.rs），所以整个程序看着是一个人画的。
 //! 底到面：tint（淡彩）→ paper（形状里的白纸）→ solid（实心墨）→ knock（实心墨上挖白）→ ink（墨线）。
-//! 图越大线越粗（调用方给宽度），抖动和出头按图的大小缩小，小图标才不会糊。和 lab/sketch/draw.js 的 doodle 对应。
+//! 图越大线越粗（调用方给宽度），抖动和出头按图的大小缩小，小图标才不会糊。和 lab/archive/old-canvas/sketch/draw.js 的 doodle 对应。
 
 use kb_theme::{Doodle, Pencil, Sub};
 

@@ -1,4 +1,4 @@
-//! 画笔：皮肤、装饰、内容槽通过它画东西，它把结果记成图元。和实验室 lab/painter.js 一一对应：
+//! 画笔：皮肤、装饰、内容槽通过它画东西，它把结果记成图元。和实验室 lab/archive/old-canvas/painter.js 一一对应：
 //! 填充（含铺法）、铅笔描边、文字（返回占用的高度，排版靠它）。
 //! 坐标都是屏幕物理像素；k 是一个尺寸单位的像素数。dry = 只量高度不出图元（居中排版先量一遍）。
 
@@ -52,7 +52,7 @@ impl Painter<'_> {
         }
         let ring = c.flatten(self.dpr);
         let [x0, y0, x1, y1] = c.bounds();
-        // 晕染的比例和实验室 lab/fills.js 一样。
+        // 晕染的比例和实验室 lab/archive/old-canvas/fills.js 一样。
         let paint = match mode {
             FillMode::Solid | FillMode::None => Paint::Solid(color),
             FillMode::Wash => {
