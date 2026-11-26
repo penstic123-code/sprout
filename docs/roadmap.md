@@ -483,6 +483,10 @@
 | S1 沉浸编辑页 · S2a 收集盒 · S2b 托盘 · S3 导入导出 · S4 搜索（E6） · S5 设置（E7） · S6 主页 · S7 阅读 · S8 个人页 · S10a 四象限 · S10b 周历 · P12b / c 闪卡 | 未开始 |
 | P12a 闪卡数据 | 已合（4831ca1）：卡包 / 子卡包 / 颜色 / 闪卡标记 / AI 待收卡都在属性里；命令 deck_create / deck_edit / deck_delete / deck_move / flashcard / propose_card / accept_card / reject_card，只读 decks / deck_cards；review 只收三档；复习要先做成闪卡；收集盒查询排除卡包和闪卡。欠：拒过的 AI 卡没记，可能再出 |
 
+### 第十批（2026-11-26 夜派）
+
+worktree 都从 main 8c61886 开：S10a `vplan`（编译目录 `vw6`）、PX4 `px4`（`vfar`）、PX5 `px5`（`vwrite`）、PX6 `px6`（`vreview`）、B4b `vfloat`（`vgesture`；新建便签钮先放白板右下，PX2 再挪进底部工具条）、VW8 `vw8`（`px3`，只做主页；`plan.toml` 归 S10a）；隐藏联系设计（只改 organize.md）。下一波：PX2 底部工具条（B4b 后）、找近邻逐段查、隐藏联系施工包。协调者定：PX6 不加新字体文件（许可和体积没定）。
+
 ### 交接（2026-11-26 晚，给接手的协调者窗口）
 
 - **今天合完**：bridge、B3、perftile、S4、P12b、S1、V4、chatkeep、VW2、S8、vpen、S5、VW4、B1、VW3、PX3（聊天面板）、VW6（目标层级、`reparent`）、vwrite（编辑跟随滚动、Shift 选、往返保真、E4 插图，加了 rfd 0.17.2 选文件）、B2 vfar（远看三档、区域里卡原大、区域 = 微浮大卡纸）、P12c vreview（闪卡复习页）。main 编译、check.ps1 全绿。
@@ -509,8 +513,6 @@
 - **R6 留下的**：三处 `Measure` 没拿用户字体，随 E7。
 - **然后按波次**：P11 E3 所见即所得已合（8bb6e9a：kb-text、行内样式、写回只换改过的块、`[[` 补全；限制：粗斜体写回成粗体、HTML 注释块会被转义、列表记号统一成 "- "、打字到屏底不自动滚、Shift+点不扩选）→ E4、E5；E6 全局搜索、E7 设置页（E1 已留 `Opens::Search` / `Opens::Settings` 待换成页面）。再 RD2（已合）、RD3（已合）、upd 卡的 `updated` 键（已合，959738e；页头"改于"归 S1）→ IN2 取文字已合（f011550：kb-reader `extract/`、Windows OCR、`extract` 表、`Vault::on_import` 排队、打开时补取；OCR 实测见 review/2026-11-26-in2-ocr.md；欠：每次打开都给附件算哈希，多了再缓存；阅读和取字共用一个 `Reader` 已由 onereader 修好）→ IN3、IN4（已合）/ RD4–6；导出（已做，见待办）；VW1–8；P12 闪卡（揭示 = 撕开盖着的纸）；B / S / M 同步备份。
 - **流程**：每包一个 worktree（`C:\rust\wt\<名>`，`Z:\rust\target\<名>`），固定规矩见 anti-mess-workflow；每包简报附上 [package-rules.md](package-rules.md)（先核现状、文件范围、不做什么、交回清单）。多个包同时从零编译会把 CPU 打满，perf-gate 要等负载 < 25%。
-ustwt<名>`，`Z:
-ust	arget<名>`），固定规矩见 anti-mess-workflow；每包简报附上 [package-rules.md](package-rules.md)（每包：先核现状、文件范围、不做什么、交回清单）。多个包同时从零编译会把 CPU 打满，perf-gate 要等负载 < 25%。
 
 
 各设计的拆包表在设计文档里，包名：restyle R1–R7（design/restyle-build.md）、RX1–3（recursive-expand.md）、CO1–3（canvas-objects.md）、E1–8（editor.md）、IN0–5（inbox.md）、RD1–6（reading.md）、VW1–8（views.md）、T1–6（tokens.md）、B1–2 / S1–3 / M0–1（sync.md）。撞车判据见 [ownership.md](ownership.md) 末节；下面的先后已经按设计交叉审查排开。
