@@ -42,6 +42,12 @@ pub enum ChatItem<'a> {
     Component { height: f32 },
     /// 待确认的改动：一句话 + 确认按钮；done = 已确认（按钮亮着、不能再点）。
     Proposal { text: &'a str, done: bool },
+    /// AI 建的卡：一条小纸条（卡名、区域名、左边区域色竖条；color = None 用主题里的默认色）。
+    Card { title: &'a str, region: &'a str, color: Option<[f32; 4]> },
+    /// 日期分隔：居中一行淡字。
+    Day(&'a str),
+    /// 不显示（收起的工具日志）：不占高度也不占间距，但条目序号照旧对得上。
+    Hidden,
 }
 
 /// 一条消息排好的样子，排版单位，相对消息左上角。
@@ -61,6 +67,9 @@ struct Looks {
     tool: NodeStyle,
     canvas: NodeStyle,
     button: NodeStyle,
+    /// AI 建的卡的小条、日期分隔。
+    card: NodeStyle,
+    day: NodeStyle,
     /// 标题自动链接：body.color 着色，stroke 是下划线。
     link: NodeStyle,
 }
@@ -105,6 +114,8 @@ impl Ui<'_> {
             tool: self.look("chat_tool", 0),
             canvas: self.look("chat_canvas", 0),
             button: self.look("chat_accept", 0),
+            card: self.look("chat_ref", 0),
+            day: self.look("chat_day", 0),
             link: self.look("title_link", 0),
         };
         let d = self.dpr;
@@ -118,12 +129,23 @@ impl Ui<'_> {
         let right = rect[0] + width * d;
         let laid: Vec<Arc<Laid>> = items.iter().enumerate().map(|(i, it)| self.laid(i, it, epoch, width, &looks, links, m)).collect();
         // 两条之间的距离按类型分：连着的工具行靠得近（chat_tool.size[1]），其余是消息间距（chat_text.size[1]）。
-        let gap = |a: &ChatItem, b: &ChatItem| if matches!((a, b), (ChatItem::Faint(_), ChatItem::Faint(_))) { looks.tool.size[1] } else { looks.text.size[1] };
+        // 收起的条目（Hidden）不占间距：间距按它前面最近一条看得见的和后面那条算。
+        let gap = |a: &ChatItem, b: &ChatItem| match (a, b) {
+            (ChatItem::Faint(_), ChatItem::Faint(_)) => looks.tool.size[1],
+            (ChatItem::Card { .. }, ChatItem::Card { .. }) => looks.card.band,
+            _ => looks.text.size[1],
+        };
         let mut spans = Vec::with_capacity(items.len());
         let mut y = 0.0;
+        let mut seen: Option<&ChatItem> = None;
         for (i, l) in laid.iter().enumerate() {
+            let hidden = matches!(items[i], ChatItem::Hidden);
+            if !hidden {
+                y += seen.map_or(0.0, |prev| gap(prev, &items[i]));
+                seen = Some(&items[i]);
+            }
             spans.push((y, y + l.h));
-            y += l.h + items.get(i + 1).map_or(0.0, |next| gap(&items[i], next));
+            y += l.h;
         }
         let total = spans.last().map_or(0.0, |s| s.1);
         let view = geom::height(rect) / d;
@@ -234,6 +256,24 @@ impl Ui<'_> {
                             }
                         }
                     }
+                    ChatItem::Hidden => {}
+                    ChatItem::Day(text) => {
+                        let [x, yy] = at(0.0, y0);
+                        ui.draw_text([x, yy, right, yy + l.h * d], 0.0, text, &faded(&looks.day.title), looks.day.opacity, Align::Center);
+                    }
+                    ChatItem::Card { title, region, color } => {
+                        let [x, yy] = at(0.0, y0);
+                        let c = &looks.card;
+                        let strip = NodeStyle { opacity: c.opacity * fade_by, lead: kb_theme::StrokeStyle { color: color.map_or(c.lead.color, kb_theme::Rgba), ..c.lead }, ..c.clone() };
+                        let r = [x, yy, right, yy + l.h * d];
+                        ui.draw_box(id.child(i), r, &strip);
+                        let pad = c.padding * d;
+                        let font = font_of(&c.tag, &ui.theme.global.font).to_string();
+                        let name_w = m.width(region, &font, c.tag.size, c.tag.weight, c.tag.tracking) * d;
+                        let name_x = r[2] - pad - name_w;
+                        ui.draw_text([name_x, r[1], r[2], r[3]], 0.0, region, &faded(&c.tag), strip.opacity, Align::Start);
+                        ui.draw_text([r[0], r[1], name_x - pad, r[3]], pad + c.lead.width * d, title, &faded(&c.title), strip.opacity, Align::Start);
+                    }
                     ChatItem::Proposal { done, .. } => {
                         ui.lines(id, i, l, at(0.0, y0), &looks, &looks.text.body);
                         let [bw, bh] = looks.button.size;
@@ -268,6 +308,9 @@ impl Ui<'_> {
             ChatItem::Faint(t) | ChatItem::Canvas { mark: t, .. } => t.hash(&mut h),
             ChatItem::Component { height } => height.to_bits().hash(&mut h),
             ChatItem::Proposal { text, done } => (text, done).hash(&mut h),
+            ChatItem::Card { title, region, .. } => (title, region).hash(&mut h),
+            ChatItem::Day(t) => t.hash(&mut h),
+            ChatItem::Hidden => {}
         }
         (width.to_bits(), self.theme.version, links.rev).hash(&mut h);
         let key = h.finish();
@@ -396,6 +439,9 @@ fn lay(item: &ChatItem, width: f32, looks: &Looks, links: &Links, global: &str, 
             Laid { h: lines.len() as f32 * lh, w: f.width, lines }
         }
         ChatItem::Canvas { .. } => Laid { h: looks.canvas.size[1], ..Laid::default() },
+        ChatItem::Card { .. } => Laid { h: looks.card.size[1], ..Laid::default() },
+        ChatItem::Day(_) => Laid { h: looks.day.size[1], ..Laid::default() },
+        ChatItem::Hidden => Laid::default(),
         ChatItem::Component { height } => Laid { h: height, ..Laid::default() },
         // 字排在按钮左边，留一个段落间距；至少和按钮一样高。
         ChatItem::Proposal { text, .. } => {

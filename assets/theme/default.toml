@@ -1311,10 +1311,26 @@ size    = [12, 12]
 padding = "$s6"
 stroke  = { color = "$ink3", width = "$w_ico" }
 title   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
-# 角上的状态标记（假模型、离线、密钥无效）：安静的小字。
+# 头下面的状态行：size[1] 是行高；title 是字（左边"● N 条待整理"和假模型标记，右边整理时间），也给头里的离线、密钥无效标记用。
 [ui.chat_status]
+size    = [0, 20]
 padding = 0
 title   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+# 状态行左边待整理数前的黄点：size 是点的大小，padding 是点和字的空。
+[ui.chat_status_dot]
+size    = [6, 6]
+radius  = "$r_pill"
+padding = "$s6"
+fill    = "$notice"
+stroke  = { color = "$clear", width = 0 }
+opacity = 1
+scale   = 1
+# 日期分隔（消息列表里换了一天）：居中一行淡字；size[1] 是这一行占的高。
+[ui.chat_day]
+size    = [0, 24]
+padding = 0
+title   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1, tracking = 0.08 }
 opacity = 1
 # AI 的文字：body 正文；title 只取字重给 **粗体**；tag 给 `行内代码`；
 # size[0] 是列表缩进，size[1] 是两条消息之间的距离；padding 是段落之间的距离。
@@ -1428,6 +1444,21 @@ fill    = "$clear"
 padding = "$s8"
 opacity = 1
 scale   = 1
+# AI 建的卡（工具行的替身）：一条小纸条，纸 + s-ctl，左边一道区域色竖条（lead.width 是它的粗，颜色换成区域色，区域没有颜色时用 lead.color），
+# 卡名（title）在左，区域名（tag）在右；size[1] 是条高，padding 是字离条边的空，band 是相邻两条之间的距离。
+[ui.chat_ref]
+size    = [0, 32]
+radius  = "$r_ui"
+padding = "$s12"
+band    = "$s6"
+fill    = "$face"
+elev    = "ctl"
+stroke  = { color = "$clear", width = 0 }
+lead    = { color = "$ink3", width = 3 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+tag     = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
 # 消息里嵌的白板预览：size[0] 是白板内容四周留的空（地名、标签不被切掉），size[1] 是高度；
 # tag 是角上的版本号，padding 是它离边的距离。预览最多放大到标签级（太小的卡片字看不清）。
 # 一张小纸（纸色、细边、直角）。
@@ -1462,8 +1493,9 @@ stroke  = { color = "$clear" }
 title   = { color = "$ink" }
 # 发送 / 停止按钮：实心圆。
 [ui.chat_send]
-size    = [28, 28]
-radius  = "$r_ui"
+size    = [30, 30]
+radius  = "$r_pill"
+elev    = "ink"
 padding = 0
 fill    = "$ink"
 stroke  = { color = "$clear", width = 0 }

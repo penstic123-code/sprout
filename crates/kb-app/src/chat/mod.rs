@@ -63,6 +63,8 @@ pub struct ChatPane {
     pub picked: BTreeSet<usize>,
     /// 收集盒里有待整理的：收起后圆钮角上亮黄点。收集盒还没有数据层（S2a），现在没人置它，截图里手动置。
     pub inbox_waiting: bool,
+    /// 收集盒待整理的条数：状态行左边"● N 条待整理"。None = 还没有这份数据（S2a 接上收集盒后由窗口置），状态行就不显示这一项，不造数。
+    pub inbox_count: Option<u32>,
 }
 
 /// 选中的几轮送到哪。
@@ -315,6 +317,11 @@ impl ChatPane {
             let text = std::mem::take(&mut self.draft).trim().to_string();
             let session = self.session.as_ref().map(|s| s.id);
             let canvas = session.and_then(|s| self.canvas.get(&s).copied()).or_else(canvas_here);
+            // 这一次打开期间第一句话，或隔了一天：先插日期分隔（只看最近一条分隔，换天后日期文字不同）。
+            let day = model::day_mark();
+            if !self.entries.iter().rev().find_map(|e| if let Entry::Day(d) = e { Some(d) } else { None }).is_some_and(|d| *d == day) {
+                self.entries.push(Entry::Day(day));
+            }
             self.entries.push(Entry::User(text.clone()));
             self.status = None;
             let say = Request::Say { session, canvas, text };
