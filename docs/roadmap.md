@@ -449,7 +449,7 @@
 
 ### 视觉重做 j（2026-11-26 排）
 
-样张 j 定稿，施工方案和包表在 [design/restyle-v3.md](design/restyle-v3.md)（取代 restyle-build.md 的样子部分）。先后：V1 → V2 ∥ V3 → C → B1 → B2 ∥ B3 ∥ B4a → B4b → B4c；V0、P12a 随时；屏 S1–S10、P12b / c 按 restyle-v3.md 4.4。冲突待主人定的几条在 restyle-v3.md 第 5 节。
+样张 j 定稿，施工方案和包表在 [design/restyle-v3.md](design/restyle-v3.md)（取代 restyle-build.md 的样子部分）。先后：V1 → V2 ∥ V3 → C → V4 → B1 → B2 ∥ B3 ∥ B4a → B4b → B4c；V0、P12a 随时；屏 S1–S10、P12b / c 按 restyle-v3.md 4.4。冲突待主人定的几条在 restyle-v3.md 第 5 节。
 
 | 包 | 状态 |
 |---|---|
@@ -465,7 +465,8 @@
 | C 控件 | 已合（bee11d8）：状态按部件高度在 `[ui.state.*]` 只写一次，见 restyle-v3.md 1.10；旧部件写上 elev 才换新手感（各屏包做） |
 | IN3 导入 | 已合（24476d8）：kb-import（来源、Obsidian 映射、判重、分批、取消、进度、投递口），`kb <库> import <路径>`；app 接线（导入按钮、拖进窗口、进度行、投递口启动）归 S2a / S3 |
 | IN4 附件文字进检索 | 已合（41e19d5）：fts_file、向量按页分块、`read` 的 `files` / `pages`、`search` 带 `page`；derived 版本 9。欠：一卡多附件时页码不带文件名；PDF 来源皮肤归 B1 |
-| B1 白板样子 · B2 远看三档 · B3 导航和聊天 · B4a 手势 · B4b 浮条和菜单 · B4c 子白板 | 未开始 |
+| V4 暖白、浅槽、连续曲率角（主人 2026-11-26 定稿，restyle-v3.md 1.12、2.10） | 未开始，B1 前 |
+| B1 白板样子 · B2 远看三档 · B4a 手势 · B4b 两级浮条和菜单 · B4c 子白板和聚焦看 | 未开始 |
 | S1 沉浸编辑页 · S2a 收集盒 · S2b 托盘 · S3 导入导出 · S4 搜索（E6） · S5 设置（E7） · S6 主页 · S7 阅读 · S8 个人页 · S10a 四象限 · S10b 周历 · P12b / c 闪卡 | 未开始 |
 | P12a 闪卡数据 | 已合（4831ca1）：卡包 / 子卡包 / 颜色 / 闪卡标记 / AI 待收卡都在属性里；命令 deck_create / deck_edit / deck_delete / deck_move / flashcard / propose_card / accept_card / reject_card，只读 decks / deck_cards；review 只收三档；复习要先做成闪卡；收集盒查询排除卡包和闪卡。欠：拒过的 AI 卡没记，可能再出 |
 
