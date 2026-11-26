@@ -79,6 +79,10 @@ pub enum Icon {
     Sticky,
     /// 一个实心圆里一个对勾外的空心圈：颜色钮上"跟框走"。
     Follow,
+    /// 白板底部工具条：框（四个角）、撤销（往回的弯箭头）、贴纸（一颗星，"⋯"里的贴纸工具）。
+    Frame,
+    Undo,
+    Deco,
 }
 
 impl Icon {
@@ -133,6 +137,9 @@ impl Icon {
             Icon::Enter => "enter",
             Icon::Sticky => "sticky",
             Icon::Follow => "follow",
+            Icon::Frame => "frame",
+            Icon::Undo => "undo",
+            Icon::Deco => "deco",
         }
     }
 }

@@ -55,6 +55,11 @@ impl Index {
         self.names.iter().rev().find(|(_, r)| inside(p, r)).map(|&(id, _)| id)
     }
 
+    /// 点落在哪块展开的区域的身子里（区域套区域取最里面那块：里面的后画）。白板工具条上方那行"区域名 · n 张"用。
+    pub fn region_at(&self, p: Point) -> Option<Id> {
+        self.rects.iter().rev().find(|(id, r)| inside(p, r) && self.is_region(*id)).map(|&(id, _)| id)
+    }
+
     /// 和屏幕框 r 有重叠的所有节点（展开的区域按身子算）。
     pub fn within(&self, r: Rect) -> Vec<Id> {
         let r = norm(r);

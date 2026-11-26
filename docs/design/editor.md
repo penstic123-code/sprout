@@ -148,7 +148,7 @@
 | E5 页边笔迹 | 页上用同一套画笔；字 / 页边两种挂点、跟着字走、改块时更新挂点、找不到变淡 | kb-domain `stroke.rs`（`page` 挂点）；kb-store 不改表（json 多一个字段）；kb-scene `page/` 画笔迹、复用 `ink/`；kb-app `page_view` | E2（改块时更新挂点要 E3） | Opus |
 | E6 全局搜索浮层 | Ctrl+K、浮层、两组结果、键盘走、打开 / 飞到卡；查会话的只读命令 | kb-app `search.rs`（升级）；kb-ui 浮层画法；kb-command 新命令文件（查会话）；`[ui.search]` | E1 | Sonnet |
 | E7 设置页 | 四个小节；字体列表和示范字；只写 `settings.toml`；`themes.rs` 的设置生成层加上风格、画笔；删掉聊天栏里的旧设置面板 | kb-app 新 `settings_page`、`chat/view.rs`（删旧面板）、`themes.rs`；kb-render `fonts.rs`（系统字体列表）；kb-settings；`[ui.settings]` | E1、包 19（设置单一主人）、restyle-build.md R6（字体层）、tokens.md T4（模型分任务，同改设置面板） | Sonnet |
-| E8 画笔样条和颜色 | 弹出块画样条代替图标、删 `[brush.*] icon`；`[draw] colors` 对齐六类色板墨色 | kb-app `ink_bar.rs`；kb-scene `pencil.rs`（只加画样条的入口）；`assets/theme/default.toml`；`assets/commands/defaults.toml`；`docs/design/ink.md` | 无 | Sonnet |
+| E8 画笔样条和颜色 | 弹出块画样条代替图标、删 `[brush.*] icon`；`[draw] colors` 对齐六类色板墨色 | kb-app `toolbar.rs`（原 ink_bar.rs）；kb-scene `pencil.rs`（只加画样条的入口）；`assets/theme/default.toml`；`assets/commands/defaults.toml`；`docs/design/ink.md` | 无 | Sonnet |
 
 先后：E1、E8 先开（E8 不依赖别的）；E1 合完 E2、E6、E7 并行；E2 合完 E3；E3 合完 E4、E5 并行。每批合完对照 `shots/editor-lab2/` 截两种窗口。
 

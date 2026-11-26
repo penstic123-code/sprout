@@ -1,7 +1,7 @@
-//! 手绘工具条上方弹出的小纸（kb-ui 画，design/editor.md「画笔种类和颜色」）：已选中的画笔、贴纸、橡皮擦再点一次弹出。
+//! 白板工具条上方弹出的小纸（kb-ui 画，design/ink.md「工具条」）：已选中的画笔、贴纸、橡皮擦再点一次弹出。
 //! 画笔：一排画笔样条；当前颜色一格 + 粗细滑杆；透明度滑杆；点颜色格就地展开调色板（kb-ui palette.rs）；最下一排收藏的笔 + "＋"。
 //! 贴纸：一排贴纸 + 当前颜色一格（同样展开调色板）。橡皮擦：一条大小滑杆。没有文字。
-//! 只摆控件、把点了什么变成意图（ink_bar::Intent）；值在 Sketcher 和 pen.rs，样子在 [ui.ink_pop] [ui.ink_pick] [ui.ink_fav] [ui.palette*] [ui.slider*]。
+//! 只摆控件、把点了什么变成意图（`Pick`，交给 sketch.rs）；值在 Sketcher 和 pen.rs，样子在 [ui.ink_pop] [ui.ink_pick] [ui.ink_fav] [ui.palette*] [ui.slider*]。
 
 use kb_scene::{
     draw::{Color, Prim, Rect},
@@ -12,7 +12,24 @@ use kb_scene::{
 use kb_theme::{Brush, Deco, Rgba, Theme};
 use kb_ui::{Event, Flags, Icon, Palette, Ui, hsv_rgb, id::Id as UiId, rgb_hex, rgb_hsv};
 
-use crate::{ink_bar::Intent, pen::Favorite, sketch::Sketcher};
+use crate::{pen::Favorite, sketch::Sketcher};
+
+/// 手绘工具这边点了什么（工具条换工具、小纸里的画笔 / 贴纸 / 颜色 / 滑杆 / 收藏），都交给 `Sketcher::pick`。
+pub enum Pick {
+    Tool(InkTool),
+    Brush(String),
+    Deco(String),
+    /// 色板名或 "#rrggbb"；None = 画笔自己的颜色。第二个为真 = 选定了（拖自选色时拖动中为假，松手为真，记进最近用色）。
+    Color(Option<String>, bool),
+    /// 当前画笔的粗细倍数、透明度倍数，橡皮擦半径（逻辑像素）；第二个为真 = 松手，存进设置。
+    Size(f32, bool),
+    Alpha(f32, bool),
+    Eraser(f32, bool),
+    /// 换成第几支收藏的笔；把当前这支收藏起来；删掉第几支。
+    Favorite(usize),
+    AddFavorite,
+    Unfavorite(usize),
+}
 
 fn id(name: &str) -> UiId {
     UiId::new("ink_pop").part(name)
@@ -165,7 +182,7 @@ impl InkPop {
     }
 
     /// 这一帧点了什么、拖了什么。调色板的展开和自选色的 HSV 在这里改（只属于小纸）。
-    pub fn handle(&mut self, e: &Event, theme: &Theme, t: InkTool, sk: &Sketcher) -> Option<Intent> {
+    pub fn handle(&mut self, e: &Event, theme: &Theme, t: InkTool, sk: &Sketcher) -> Option<Pick> {
         let st = &theme.stroke;
         let lerp = |[lo, hi]: [f32; 2], v: f32| lo + (hi - lo) * v;
         match *e {
@@ -174,36 +191,36 @@ impl InkPop {
                 self.hsv = current_hsv(theme, sk);
                 None
             }
-            Event::Clicked(i) if i == id("fav_add") => Some(Intent::AddFavorite),
+            Event::Clicked(i) if i == id("fav_add") => Some(Pick::AddFavorite),
             Event::Clicked(i) => {
                 if let Some(k) = (0..sk.pen.favorites.len()).find(|k| i == id(&format!("fav:{k}"))) {
-                    return Some(Intent::Favorite(k));
+                    return Some(Pick::Favorite(k));
                 }
                 if t == InkTool::Brush {
-                    st.brushes.iter().find(|b| i == id(&format!("item:{b}"))).map(|b| Intent::Brush(b.clone()))
+                    st.brushes.iter().find(|b| i == id(&format!("item:{b}"))).map(|b| Pick::Brush(b.clone()))
                 } else {
-                    st.decos.iter().find(|d| i == id(&format!("item:{d}"))).map(|d| Intent::Deco(d.clone()))
+                    st.decos.iter().find(|d| i == id(&format!("item:{d}"))).map(|d| Pick::Deco(d.clone()))
                 }
             }
-            Event::Context(i) => (0..sk.pen.favorites.len()).find(|k| i == id(&format!("fav:{k}"))).map(Intent::Unfavorite),
+            Event::Context(i) => (0..sk.pen.favorites.len()).find(|k| i == id(&format!("fav:{k}"))).map(Pick::Unfavorite),
             Event::Picked(i, k) if i == id("palette") => {
                 let grid = swatches(theme, sk);
                 let key = grid.get(k).map(|(c, _)| c.clone()).or_else(|| sk.pen.recent.get(k - grid.len()).map(|c| Some(c.clone())))?;
-                Some(Intent::Color(key, true))
+                Some(Pick::Color(key, true))
             }
             Event::Slid(i, [v, w], done) => {
                 if i == id("size") {
-                    Some(Intent::Size(lerp(st.size_range, v), done))
+                    Some(Pick::Size(lerp(st.size_range, v), done))
                 } else if i == id("alpha") {
-                    Some(Intent::Alpha(lerp(st.alpha_range, v), done))
+                    Some(Pick::Alpha(lerp(st.alpha_range, v), done))
                 } else if i == id("eraser") {
-                    Some(Intent::Eraser(lerp(st.eraser_range, v), done))
+                    Some(Pick::Eraser(lerp(st.eraser_range, v), done))
                 } else if i == id("palette").part("sv") {
                     (self.hsv[1], self.hsv[2]) = (v, 1.0 - w);
-                    Some(Intent::Color(Some(rgb_hex(hsv_rgb(self.hsv))), done))
+                    Some(Pick::Color(Some(rgb_hex(hsv_rgb(self.hsv))), done))
                 } else if i == id("palette").part("hue") {
                     self.hsv[0] = v;
-                    Some(Intent::Color(Some(rgb_hex(hsv_rgb(self.hsv))), done))
+                    Some(Pick::Color(Some(rgb_hex(hsv_rgb(self.hsv))), done))
                 } else {
                     None
                 }

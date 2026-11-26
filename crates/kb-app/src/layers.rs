@@ -1,6 +1,6 @@
 //! 叠在页面上的 kb-ui 层：一帧只有一个 kb-ui `Ui`，`run` 是画这一帧的唯一入口（动效开关、建 Ui、画页面、画导航、收尾）；
 //! 各层的 z 序（下面的 `Layer` 常量，数大的在上；谁拿到指针由 kb-ui 的命中表定，只有 `Layer::BASE` 的地方归白板）；
-//! 外壳的摆放：每层一个函数（`nav_strip` 顶部导航那一条、`chat_panel` 聊天面板、`chat_fab` 收起后的圆钮），输入窗口大小和主题段，输出矩形；
+//! 外壳的摆放：每层一个函数（`nav_strip` 顶部导航那一条、`chat_panel` 聊天面板、`chat_fab` 收起后的圆钮、`toolbar` 白板底部的工具条），输入窗口大小和主题段，输出矩形；
 //! 白板露出来的那块（`board_area`：聊天面板右边、导航条下面）由它们推出来。聊天栏、右上角工具条、顶部面包屑三层按 z 序摆（窗口和整窗截图共用）。
 
 use std::sync::Arc;
@@ -14,10 +14,10 @@ use crate::{board_bar::{Bar, Tools}, board_status, chat::{ChatPane, Fields}, cru
 
 /// 白板上的按钮：建议线的确认 / 拒绝、提议框的确认 / 拒绝、选中物上方的浮条。
 pub const LINES: Layer = Layer(1);
-/// 底部的手绘工具条。
+/// 白板底部的工具条（toolbar.rs，连同它弹出的画笔小纸、"⋯"菜单）。
 pub const INK: Layer = Layer(2);
 pub const CRUMBS: Layer = Layer(3);
-/// 白板的右键菜单：盖在浮条、手绘工具条上面（和右上角工具条同一格高度，两者不重叠）。
+/// 白板的右键菜单：盖在浮条、底部工具条上面（和右上角工具条同一格高度，两者不重叠）。
 pub const MENU: Layer = TOOLBAR;
 /// 右上角的工具条（搜索、聚焦、树状图）。
 pub const TOOLBAR: Layer = Layer(4);
@@ -100,6 +100,13 @@ pub fn chat_fab(theme: &Theme, win: [f32; 2], dpr: f32) -> Rect {
     let s = theme.ui_style("chat_fab", &[]);
     let (m, [w, h]) = (s.padding * dpr, s.size.map(|v| v * dpr));
     [m, win[1] - m - h, m + w, win[1] - m]
+}
+
+/// 白板底部的工具条（物理像素）：在白板露出来的那块（area）里水平居中，下边离 area 下边 `[ui.toolbar]` padding；size 是条的宽高（toolbar.rs 按钮数量出）。
+pub fn toolbar(theme: &Theme, area: Rect, size: [f32; 2], dpr: f32) -> Rect {
+    let bottom = area[3] - theme.ui_style("toolbar", &[]).padding * dpr;
+    let x = (area[0] + area[2] - size[0]) / 2.0;
+    [x, bottom - size[1], x + size[0], bottom]
 }
 
 /// 白板露出来的那块（物理像素）：导航条下面；聊天面板展开时在它右边，收起时整宽。

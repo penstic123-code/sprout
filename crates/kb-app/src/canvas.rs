@@ -268,7 +268,16 @@ impl BoardPage {
         _ = cx.out.send(Request::Create { pos, here, kind, style });
     }
 
-    /// 直接新建便签（N、右下角的圆钮）：一张便利贴卡面、便签黄的卡，落在光标处（光标不在白板上就在白板露出来的中间），马上可打字。
+    /// 工具条的"框"：把选中的卡收进一个新框（ops.rs `Request::Frame`，一次撤销）。框和它里面的卡一起选中时只收框。
+    pub fn frame_selected(&mut self, cx: &mut Cx) {
+        let Some(l) = cx.live.as_deref() else { return };
+        let ids = l.stage.board.drawn().map_or_else(|| self.gesture.selected.clone(), |c| crate::ops::lifted(&c.snap, &self.gesture.selected));
+        if !ids.is_empty() {
+            cx.out.send(Request::Frame { ids: ids.into_iter().collect(), here: l.stage.camera.here() });
+        }
+    }
+
+    /// 直接新建便签（N、底部工具条的便签钮）：一张便利贴卡面、便签黄的卡，落在光标处（光标不在白板上就在白板露出来的中间），马上可打字。
     /// 颜色之后可以在浮条里换成任意色或"跟区域"。
     pub fn new_sticky(&mut self, cx: &mut Cx) {
         let area = self.board_area(cx);

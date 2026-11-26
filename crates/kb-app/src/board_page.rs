@@ -27,7 +27,6 @@ use crate::{
     edit::{self, Editing},
     float_bar::{self, FloatBar},
     inbox_page::{self, InboxPage},
-    ink_bar::InkBar,
     media_probe::Probe,
     views::Views,
     interact::Interact,
@@ -45,6 +44,8 @@ use crate::{
     search_overlay,
     settings_page::{self, SettingsPage},
     sketch::Sketcher,
+    toolbar::{self, Toolbar},
+    image_pick::ImagePick,
     user_page::{self, UserPages},
     spotlight::{self, Here, Spotlight},
     tree_view::TreeView,
@@ -78,9 +79,11 @@ pub struct BoardPage {
     pub ui: UiState,
     /// 整理会话里还没点的提议：命令线程每次改完从库里读回来，白板的虚线框和聊天栏的按钮都读这一份。
     pub proposals: Vec<kb_scene::ui::Proposed>,
-    /// 左下角的手绘工具和正在画的一笔。
-    pub ink: InkBar,
+    /// 白板底部的工具条和正在画的一笔。
+    pub toolbar: Toolbar,
     pub sketch: Sketcher,
+    /// 工具条的图片钮开着的选文件框（选完在 intents.rs 放上白板）。
+    pub images: ImagePick,
     /// 右键 / 中键拖动平移时上一个鼠标位置。
     pub pan: Option<[f64; 2]>,
     pub gesture: Interact,
@@ -134,7 +137,8 @@ impl BoardPage {
             todo: Vec::new(),
             ui: UiState::default(),
             proposals: Vec::new(),
-            ink: InkBar::default(),
+            toolbar: Toolbar::default(),
+            images: ImagePick::default(),
             sketch: Sketcher::default(),
             pan: None,
             gesture: Interact::new(),
@@ -536,7 +540,10 @@ impl Page for BoardPage {
         let (board, view, path) = (&l.stage.board, &l.stage.view, l.stage.camera.path());
         let tools = Tools { spot: &self.spot };
         let ai_info = self.pane.ai.clone();
-        let Self { edges, props, float, menu, ink, sketch, pane, bar, crumbs, proposals, ui: st, page, .. } = self;
+        // 工具条上方那行"区域名 · n 张"：白板露出来那块的正中落在哪块展开的区域。
+        let far = board.lod() != kb_theme::Lod::Card;
+        let note = self.toolbar.note(snap, board.index().region_at([(area[0] + area[2]) / 2.0, (area[1] + area[3]) / 2.0]));
+        let Self { edges, props, float, menu, toolbar, sketch, pane, bar, crumbs, proposals, ui: st, page, .. } = self;
         let mut page_busy = false;
         let mut recall_busy = false;
         let mut home_busy = false;
@@ -562,7 +569,7 @@ impl Page for BoardPage {
                     float.frame(ui, &float_bar::In { theme, board, snap, selected: picked, d: dpr, side, win, pointer });
                 });
                 ui.layer(layers::MENU, |ui| menu.frame(ui, theme, dpr, [side, 0.0, win[0], win[1]]));
-                ui.layer(INK, |ui| ink.frame(ui, theme, side, win, dpr, sketch));
+                ui.layer(INK, |ui| toolbar.frame(ui, &toolbar::In { theme, area, d: dpr, sk: sketch, selected: !picked.is_empty(), far, note: note.as_deref() }));
             }
             if recall.open {
                 recall_busy = ui.layer(layers::RECALL, |ui| recall.frame(ui, &recall_in));
@@ -621,7 +628,7 @@ impl Page for BoardPage {
         self.pane.inbox_waiting = self.inbox.waiting > 0;
         self.pane.inbox_count = (self.inbox.waiting > 0).then_some(self.inbox.waiting as u32);
         cx.open = cx.nav.clicked(&out.events);
-        let new_card = self.tool_intents(cx.out, &out.events, side, &l.stage.view, theme, snap.rev);
+        let tool = self.tool_intents(cx.out, &out.events, theme, snap.rev);
 
         let mut done = false;
         let mut send_key = false;
@@ -681,6 +688,6 @@ impl Page for BoardPage {
         if done || left {
             self.finish_edit(cx);
         }
-        self.intents(cx, &out, send_key, crumb_names.len(), new_card);
+        self.intents(cx, &out, send_key, crumb_names.len(), tool);
     }
 }

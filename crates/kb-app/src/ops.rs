@@ -19,6 +19,8 @@ use crate::{ai::{Ai, AiInfo}, organize_timer, settings::Settings};
 
 /// 新建卡片的标题；用户马上会改，留空的话命令层不接受。
 const NEW_TITLE: &str = "新卡片";
+/// 工具条"框"新建的框的名字。
+const NEW_FRAME: &str = "新区域";
 
 pub enum Request {
     /// 拖动松手：这些实例各平移 delta（当前空间 here 的单位），落到空间 into（框的实例 id；None = 根空间）里，一次操作。
@@ -99,6 +101,8 @@ pub enum Request {
     SetProps { nodes: Vec<Id>, props: Vec<(String, String)> },
     /// 把卡拖到视图里的一张卡上（目标树的节点、规划页的中期目标）：挂到它下面、断开旧的目标父级（reparent）。一次动作，可撤销。
     Reparent { nodes: Vec<Id>, to: Id },
+    /// 白板工具条的"框"：新建一个框放在这些实例的正中（here 空间的坐标），把它们挪进去。建、放、挪是一个 batch，一次撤销。
+    Frame { ids: Vec<Id>, here: Option<Id> },
     /// 弯一条线（bend）：at 是弦上的 [沿弦, 离弦]（kb_domain::Bend），None = 回到自动走线。一次动作，可撤销。
     Bend { from: Id, to: Id, ty: String, at: Option<[f32; 2]> },
     /// 确认整理留下的一条待确认（消息 id、第几块），记成一次撤销动作。
@@ -286,6 +290,11 @@ impl Worker {
                 }
             }
             Request::Create { pos, here, kind, style } => return Reply::Created(self.create(&snap, pos, here, kind, style)),
+            Request::Frame { ids, here } => {
+                if let Some(steps) = frame_steps(&snap, self.engine.settings().space.geometry(), &ids, here) {
+                    self.act("batch", json!({ "commands": steps }));
+                }
+            }
             Request::Draft => return Reply::Drafted(self.act("create", json!({ "title": NEW_TITLE })).and_then(|o| o["id"].as_str()?.parse().ok())),
             Request::Patch { node, title, body, resize } => self.patch(&snap, node, title, body, resize),
             Request::Rewrite { node, range, old, new, join } => return Reply::Rewrote { node, ok: self.rewrite(&snap, node, range, &old, &new, join) },
@@ -423,18 +432,11 @@ impl Worker {
     /// 建卡 + 放到白板是一次操作（batch 里第二步用 "$0" 指第一步新建的节点）。
     /// 在框里就放进这个框（区域跟框）；在根空间放进 pos 落在的区域（`Snapshot::region_at`；库里一块区域都没有就放 main）。返回新实例。
     fn create(&mut self, snap: &Snapshot, pos: [f64; 2], here: Option<Id>, kind: Option<&str>, style: Option<String>) -> Option<Id> {
-        let place = match here {
-            Some(f) => json!({ "node": "$0", "pos": pos, "parent": f, "style": style }),
-            None => {
-                let region = snap.region_at(None, pos).map_or_else(|| json!("main"), |r| json!(r));
-                json!({ "node": "$0", "region": region, "pos": pos, "style": style })
-            }
-        };
         let out = self.act(
             "batch",
             json!({ "commands": [
                 { "name": "create", "args": { "title": NEW_TITLE, "kind": kind } },
-                { "name": "place", "args": place },
+                { "name": "place", "args": place_args(snap, pos, here, style) },
             ] }),
         )?;
         out["results"][1]["instance"].as_str()?.parse().ok()
@@ -611,6 +613,29 @@ pub fn lifted(snap: &Snapshot, ids: &std::collections::HashSet<Id>) -> std::coll
 /// 拖动松手的那批 `move`：每个实例先换算到当前空间 here 加上位移（拖着的时候白板就是这么画的），
 /// 再换算进落下的空间 into；into 和原来的父级不同就带 `parent`（拖进 / 拖出框）。
 /// 位移按层换算不另写：第二层的卡换算回自己的框时自然除以比例。几何和命令层同一个函数（kb-layout `space.rs`）。
+/// 新卡（batch 第 0 步建的 "$0"）放在 here 空间的 pos：在框里就放进那个框，在根空间就放进 pos 落在的区域。
+fn place_args(snap: &Snapshot, pos: [f64; 2], here: Option<Id>, style: Option<String>) -> Value {
+    match here {
+        Some(f) => json!({ "node": "$0", "pos": pos, "parent": f, "style": style }),
+        None => {
+            let region = snap.region_at(None, pos).map_or_else(|| json!("main"), |r| json!(r));
+            json!({ "node": "$0", "region": region, "pos": pos, "style": style })
+        }
+    }
+}
+
+/// "框"的 batch：建框（"$0"）、放在 ids 的正中（"$1" 是放好的实例）、ids 各自挪进去。
+/// 挪进去的局部坐标就用它们在 here 空间里的位置：框的局部原点由排版按子项算（kb-layout），彼此的位置不变。
+fn frame_steps(snap: &Snapshot, geometry: kb_layout::space::Geometry, ids: &[Id], here: Option<Id>) -> Option<Vec<Value>> {
+    let spaces = kb_layout::space::Spaces::of(snap, geometry);
+    let at: Vec<(Id, [f64; 2])> = snap.instances.iter().filter(|i| ids.contains(&i.id)).map(|i| (i.id, spaces.convert(i.parent, here, i.pos))).collect();
+    let n = at.len() as f64;
+    let mid = at.iter().fold([0.0, 0.0], |c, (_, p)| [c[0] + p[0] / n, c[1] + p[1] / n]);
+    let moves = at.iter().map(|(id, p)| json!({ "name": "move", "args": { "instance": id, "pos": p, "parent": "$1" } }));
+    let head = [json!({ "name": "create", "args": { "title": NEW_FRAME } }), json!({ "name": "place", "args": place_args(snap, mid, here, None) })];
+    (!at.is_empty()).then(|| head.into_iter().chain(moves).collect())
+}
+
 fn drop_moves(snap: &Snapshot, geometry: kb_layout::space::Geometry, ids: &[Id], delta: [f64; 2], here: Option<Id>, into: Option<Id>) -> Vec<Value> {
     let spaces = kb_layout::space::Spaces::of(snap, geometry);
     let ids: std::collections::HashSet<&Id> = ids.iter().collect();

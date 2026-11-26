@@ -1797,18 +1797,6 @@ opacity = 1
 scale   = 1
 [ui.board_item_hover]
 fill  = "$inset"
-# 白板右下角的"新建便签"小圆钮（kb-app board_bar.rs sticky_rect）：size 钮，padding 离角。
-[ui.sticky_btn]
-size    = [36, 36]
-radius  = "$r_round"
-padding = "$s16"
-fill    = "$face"
-elev    = "float"
-stroke  = { color = "$clear", width = 0 }
-title   = { size = "$t_btn", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
-opacity = 1
-scale   = 1
-
 # 建议关系线上的悬停按钮：一块小底（edge_actions，padding 是底边到按钮、两个按钮之间的空隙），里面确认、拒绝两个图标。
 [ui.edge_actions]
 size    = [0, 0]
@@ -1840,15 +1828,65 @@ title   = { color = "$ink" }
 size    = [300, 40]
 padding = "$s12"
 # 搜索结果：一块底（样子同菜单），size 的高是最多占多高。
-# 白板左下角的手绘工具：一块很淡的底，padding 是离窗口边和按钮之间的空隙。
-[ui.ink_bar]
-radius  = "$r_ui"
-padding = "$s8"
-fill    = "$clear"
+# 白板底部的工具条（kb-app toolbar.rs，位置 layers.rs `toolbar`）：一条浮起的纸（面 + s-float、圆角 m），在白板露出来的那块里水平居中；padding 是条离白板下边。
+[ui.toolbar]
+radius  = "$r_m"
+padding = "$s14"
+fill    = "$face"
+elev    = "float"
 stroke  = { color = "$clear", width = 0 }
 opacity = 1
 scale   = 1
-# 手绘工具条弹出的一张浮起的纸（kb-app ink_pop.rs）：纸 + s-float、圆角 m、连续曲率角（同菜单 / 小纸条）；padding 是纸边到格子、排和排之间的空隙。
+# 条上的一颗工具：平放，当前工具浅底（inset）；padding 是钮和钮、钮和纸边的空。
+[ui.toolbar_tool]
+size    = [30, 30]
+radius  = "$r_s"
+padding = "$s2"
+fill    = "$clear"
+elev    = "flat"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+[ui.toolbar_tool_selected]
+fill    = "$inset"
+title   = { color = "$ink" }
+# 竖线后面的撤销、"⋯"：同一个格子，图标淡一档。
+[ui.toolbar_glyph]
+size    = [30, 30]
+radius  = "$r_s"
+padding = "$s2"
+fill    = "$clear"
+elev    = "flat"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+[ui.toolbar_glyph_selected]
+fill    = "$inset"
+title   = { color = "$ink" }
+# 当前工具图标的淡彩层（选取的箭头涂黄，同导航当前项的 nav_tint）。
+[ui.toolbar_tint]
+title   = { color = "$notice", opacity = 1 }
+opacity = 1
+# 条上方当前工具名的小签：纸 + 浮起，圆角 m；size[1] 是签高，padding 是字左右的空。
+[ui.toolbar_tag]
+size    = [0, 20]
+radius  = "$r_m"
+padding = "$s12"
+fill    = "$face"
+elev    = "float"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_meta", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+# 小签再上面一行"区域名 · n 张"：淡墨小字；size[1] 是行高，padding 是这一行、小签、条之间的空（"⋯"菜单离条也是它）。
+[ui.toolbar_note]
+size    = [0, 14]
+padding = "$s4"
+title   = { size = "$t_meta", weight = 400, color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1, tracking = 0.1 }
+opacity = 1
+# 工具条弹出的一张浮起的纸（kb-app ink_pop.rs）：纸 + s-float、圆角 m、连续曲率角（同菜单 / 小纸条）；padding 是纸边到格子、排和排之间的空隙。
 [ui.ink_pop]
 radius  = "$r_m"
 padding = "$s10"
@@ -3174,6 +3212,7 @@ ink   = ["M12 19V5.4", "M6.6 10.6L12 5.2L17.4 10.6"]
 ink   = ["M6 11L18 11L18 20L6 20Z", "M8.5 11L8.5 8C8.5 3.4 15.5 3.4 15.5 8L15.5 11"]
 [doodle.pointer]
 ink   = ["M5.6 3.6L18.6 11L13.2 12.6L10.6 18.6Z"]
+tint  = ["M5.6 3.6L18.6 11L13.2 12.6L10.6 18.6Z"]
 [doodle.pen]
 ink   = ["M4.6 19.4L5.8 14.8L16.2 4.4L19.6 7.8L9.2 18.2Z"]
 [doodle.marker]
@@ -3248,6 +3287,12 @@ ink   = ["M5 7H19", "M9.5 7V4.8H14.5V7", "M6.8 7L7.8 19.4H16.2L17.2 7", "M10.2 1
 ink   = ["M4.5 4.5H19.5V19.5H4.5Z", "M8.5 15.5L15.5 8.5", "M10 8.5H15.5V14"]
 [doodle.sticky]
 ink   = ["M5 4.6H19V14.6L14.6 19.4H5Z", "M14.6 19.4V14.6H19"]
+[doodle.frame]
+ink   = ["M4 9V5.5Q4 4 5.5 4H9", "M15 4H18.5Q20 4 20 5.5V9", "M20 15V18.5Q20 20 18.5 20H15", "M9 20H5.5Q4 20 4 18.5V15"]
+[doodle.undo]
+ink   = ["M8.5 8.5L5 12L8.5 15.5", "M5 12H14Q18.4 12 18.4 16.6V19"]
+[doodle.deco]
+ink   = ["M12 4L14.3 9.1L19.6 9.6L15.6 13.2L16.8 18.6L12 15.8L7.2 18.6L8.4 13.2L4.4 9.6L9.7 9.1Z"]
 [doodle.follow]
 ink   = ["M12 3.6A8.4 8.4 0 1 0 12 20.4A8.4 8.4 0 1 0 12 3.6Z"]
 [doodle.wave]
