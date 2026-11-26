@@ -58,9 +58,7 @@ fn search_field(ctx: &egui::Context, r: &mut Recall, theme: &Theme, dpr: f32) {
     let rect = [r.search_rect[0] + pad, r.search_rect[1], r.search_rect[2] - pad, r.search_rect[3]];
     let text = &mut r.query;
     let resp = crate::egui_layer::line_field(ctx, "recall-search-area", rect, theme, dpr, "recall_search", |ui, size| ui.add_sized(size, crate::egui_layer::bare(egui::TextEdit::singleline(text)).id(egui::Id::unique("recall-search"))));
-    if std::mem::take(&mut r.grab) {
-        resp.request_focus();
-    }
+    crate::egui_layer::focus_once(&resp, &mut r.grab);
     if resp.has_focus() && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
         r.query.clear();
     }

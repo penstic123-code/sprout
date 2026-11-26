@@ -530,7 +530,7 @@ impl Study {
                 ui.add_sized(size, crate::egui_layer::bare(egui::TextEdit::singleline(text)).id(egui::Id::unique(("study-field", k))))
             });
             if grab && k == 0 {
-                resp.request_focus();
+                crate::egui_layer::grab(&resp);
             }
             if resp.lost_focus() && ctx.input(|i| i.key_pressed(egui::Key::Enter)) {
                 enter = Some(k);

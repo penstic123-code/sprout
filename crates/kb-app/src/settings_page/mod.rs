@@ -238,7 +238,7 @@ impl Overlay for SettingsPage {
         self.requests.extend(out);
     }
 
-    /// 密钥输入框（egui，打在这一帧摆好的框上）：密码样式不回显，没打字时提示已存密钥的末四位；回车 = 存。
+    /// 密钥输入框（egui，打在这一帧摆好的框上）：密码样式不回显，没打字时提示已存密钥的末四位；回车、Tab、点外面、Esc = 存（空的不存）。
     fn field(&mut self, ctx: &egui::Context, f: &PageIn) {
         let (theme, dpr, tail) = (f.theme, f.dpr, f.ai.key_tail.as_deref());
         let Some(rect) = self.key_rect.filter(|_| self.key_open) else { return };
@@ -253,9 +253,16 @@ impl Overlay for SettingsPage {
             }
             ui.add_sized(size, edit)
         });
-        if resp.lost_focus() && ctx.input(|i| i.key_pressed(egui::Key::Enter)) && !self.key_draft.trim().is_empty() {
-            self.requests.push(Request::SetKey(std::mem::take(&mut self.key_draft)));
-            self.key_open = false;
+        match crate::egui_layer::ending(ctx, &resp) {
+            crate::egui_layer::Ending::Commit if !self.key_draft.trim().is_empty() => {
+                self.requests.push(Request::SetKey(std::mem::take(&mut self.key_draft)));
+                self.key_open = false;
+            }
+            crate::egui_layer::Ending::Cancel => {
+                self.key_draft.clear();
+                self.key_open = false;
+            }
+            _ => {}
         }
     }
 
