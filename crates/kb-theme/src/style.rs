@@ -76,6 +76,12 @@ style!(
     HeadingStyle / HeadingPatch { mark: Rgba, band: [f32; 2], pad: f32, line: f32, tab: [f32; 2], tab_x: f32, color: Rgba }
 );
 
+style!(
+    /// 卡的页脚一行（样张 j：出处 · 链接图标 + 数 …… "⋯"）：钉在纸底、高 row 的一行，左右离纸边 inset（比正文的内边距靠外），
+    /// 图标边长 icon、墨线宽 line，相邻两样之间空 gap。尺寸单位同卡（跟着白板缩放）；字和图标的颜色取 tag。画在 kb-scene slots.rs。
+    FootStyle / FootPatch { inset: f32, row: f32, icon: f32, line: f32, gap: f32 }
+);
+
 // 一个小记号：控件选中时的短横（kb-ui 的色片、图标钮；size = [每笔长, 线宽]，gap = 离边多远）。尺寸单位；size 任一为 0 就是没有。
 style!(MarkStyle / MarkPatch { size: [f32; 2], gap: f32, color: Rgba });
 
@@ -167,11 +173,13 @@ style!(
         ring_gap: f32,
         title: TextStyle,
         body: TextStyle,
-        /// 页脚的一行（日期、出处、网址，等宽小字）。
+        /// 页脚那一行的字（出处、数、照片的名字和日期）。
         tag: TextStyle,
+        /// 页脚那一行怎么排（皮肤的 foot 写排哪几样）。
+        foot: FootStyle,
         /// 第二档的字（字号 t_lead）：待办的进度分母、引文的译句；清单方框的边长也取它的字号。
         minor: TextStyle,
-        /// 细分隔线（几何线）：页脚上那一道、清单行间（visual-language.md「纸卡片」）。
+        /// 细分隔线（几何线）：清单行间（visual-language.md「纸卡片」）。
         sep: StrokeStyle,
         /// 清单里做完的那项划掉的一笔（几何线）。
         strike: StrokeStyle,

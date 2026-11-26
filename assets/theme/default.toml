@@ -401,6 +401,8 @@ elev      = "card"
 title     = { size = "$t_title", weight = "$w_medium", color = "$paper_ink", opacity = 1, line_height = "$lh_head", max_lines = 2, font = "$font_ui", stroke = 0 }
 body      = { size = "$t_body", weight = "$w_regular", color = "$paper_ink2", opacity = 1, line_height = "$lh_text", max_lines = 4, font = "$font_ui" }
 tag       = { size = "$t_meta", weight = "$w_regular", color = "$paper_ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_ui" }
+# 页脚一行（样张 j 卡底 .row）：高 28、离纸边 14（比正文的 24 靠外）、图标 14、线宽同界面图标，相邻两样空 14。
+foot      = { inset = "$s14", row = "$s28", icon = "$s14", line = "$w_ico", gap = "$s14" }
 narrow    = [240, "$t_title_s"]
 # 第二档字：待办的"/ 全部"、引文的译句；清单方框的边长也取它的字号。
 minor     = { size = "$t_sub", weight = "$w_regular", color = "$paper_ink2", opacity = 1, line_height = "$lh_meta", max_lines = 2, font = "$font_ui" }
@@ -455,18 +457,21 @@ hl = { mark = "$clear", line = 0, tab = [44, 8], tab_x = 18, color = "@solid" }
 # ── 皮肤：长什么样（design/visual.md 5.2a）。decor 是装饰（kb-scene/src/skins/ 里一种一个文件），slots 是内容槽的排列顺序
 #    （放不下从后往前丢），align 是对齐，label / card 是两级的覆盖（覆盖里也能写 face / border / heading 选一份）。
 #    样张 j 只定了卡的材料、卡面、边框、标题装饰（上面三组）；这些皮肤只换成 j 的字、墨和线，构图留着（restyle-v3.md 冲突 15）。
-#    退役的（手写一句、粗墨问号、粗墨横线）在 [skin_alias] 指回 card。"foot" 槽是页脚（细线 + 一行角注：出处或日期，都没有不占地方）。
+#    退役的（手写一句、粗墨问号、粗墨横线）在 [skin_alias] 指回 card。"foot" 槽是钉在纸底的一行，foot 写这一行从左到右排哪几样
+#    （source 出处、title 名字、date 日期、links 链接图标 + 线数、spring 之后靠右、more "⋯"）；有内容的一样都没有就不占地方。
 
 # 卡片（基准）：标题左上（默认荧光笔），正文，页脚。
 [skin.card]
 name  = "卡片"
 decor = []
 slots = ["title", "sub", "image", "items", "formula", "body", "source", "count", "foot"]
+foot  = ["source", "links", "spring", "more"]
 
 [skin.outline]
 name  = "线框"
 decor = []
 slots = ["title", "sub", "image", "items", "formula", "body", "source", "count", "foot"]
+foot  = ["source", "links", "spring", "more"]
 card  = { border = "thin" }
 
 # 待办：右上角大数字（做完的数，字号 band，"/ 全部" 第二档字）；几何方框的清单，行高 lh_row。
@@ -481,6 +486,7 @@ card  = { size = [220, 228], band = "$t_doc", body = { color = "$paper_ink2", li
 name  = "色带"
 decor = ["band"]
 slots = ["title", "sub", "image", "items", "formula", "body", "source", "count", "foot"]
+foot  = ["source", "links", "spring", "more"]
 card  = { size = [220, 160], band = 30, fill2 = "@soft", heading = "none" }
 
 # 引文：左上一个大引号（字号 band，墨）；引文从引号下排开，出处右下；卡片级不写标题。
@@ -496,12 +502,14 @@ decor = ["gutter"]
 slots = ["title", "formula", "items", "body", "source"]
 card  = { size = [240, 140], band = 26, fill2 = "$desk", title = { size = "$t_body" }, body = { font = "$font_mono", size = "$t_body" } }
 
-# 照片 / 图片卡：满版照片铺满上部（裁进卡的圆角），下面一行角注小字写名字。图从哪来不归主题管；没有图时是一块桌面色的空图位。
+# 照片 / 图片卡：满版照片铺满上部（裁进卡的圆角），下面一行角注：左名字、右日期（正文里写着的，样张"11.20"）。
+# 别的字（正文、出处）只在编辑页看。图从哪来不归主题管；没有图时是一块桌面色的空图位。
 # 实例尺寸按画面比例定，grow 让图铺满名字以外的高，图就正好是那个比例；标签级也画图（far_image）。
 [skin.cover]
 name  = "照片"
 decor = []
-slots = ["image", "title", "sub", "body", "source", "count"]
+slots = ["image", "foot"]
+foot  = ["title", "spring", "date"]
 grow  = true
 far_image = true
 bleed = true
@@ -513,6 +521,7 @@ label = { heading = "none" }
 name  = "来源"
 decor = []
 slots = ["title", "sub", "body", "items", "formula", "count", "foot"]
+foot  = ["source", "links", "spring", "more"]
 card  = { size = [260, 152] }
 
 # 便签：便利贴卡面（区域实色，[face.sticky]）的一张小纸。
@@ -520,6 +529,7 @@ card  = { size = [260, 152] }
 name  = "便签"
 decor = []
 slots = ["title", "items", "formula", "body", "source", "count", "foot"]
+foot  = ["source", "links", "spring", "more"]
 card  = { size = [200, 150], face = "sticky" }
 
 # 主题：一张矮纸条，一行标题。
@@ -534,6 +544,7 @@ card  = { size = [170, 52], padding = "$s16", title = { max_lines = 1 } }
 name  = "卡组"
 decor = ["backs"]
 slots = ["title", "count", "sub", "items", "formula", "body", "source", "foot"]
+foot  = ["source", "links", "spring", "more"]
 card  = { size = [230, 165], band = "$s4", fill2 = "$paper" }
 
 # 自由文字：没有纸（底色透明 = 不画纸、影、纸边，kb-scene sheet.rs），只有正文，字直接写在桌面或框里。
@@ -706,8 +717,8 @@ leaf   = {}
 budget = 150
 # 鼠标离建议线多近（屏幕像素）算悬停，出确认 / 拒绝按钮。
 hover = 6
-# 所有连线都走横平竖直的折线（几何线，干净；kb-scene channel.rs、route.rs）：拐角圆角半径、没有后台走法时拐弯处离终点多远，世界单位。
-corner = 3
+# 所有连线都走横平竖直的折线（几何线，干净；kb-scene channel.rs、route.rs）：拐角圆角半径（样张 j 14）、没有后台走法时拐弯处离终点多远，世界单位。
+corner = 14
 stub   = 36
 # 绕开同空间别的纸（局部单位）：离纸边空 clear，每拐一次弯折合 turn 长（越大越少拐弯），同一段空隙里几条线并排的间距 lane（空隙窄就均分）；
 # 一条线两头之间（连同外面一圈）的纸多过 crowd 张就不绕（后台网格太大），直连压在纸下。
@@ -3073,8 +3084,12 @@ ink   = ["M7 5H17A3 3 0 0 1 20 8V17A3 3 0 0 1 17 20H7A3 3 0 0 1 4 17V8A3 3 0 0 1
 ink   = ["M9 3.5H17A2.5 2.5 0 0 1 19.5 6V17A2.5 2.5 0 0 1 17 19.5H9A2.5 2.5 0 0 1 6.5 17V6A2.5 2.5 0 0 1 9 3.5Z", "M4.5 7V18.5C4.5 19.6 5.4 20.5 6.5 20.5H15.5"]
 [doodle.book]
 ink   = ["M5 5.5C5 4.4 5.9 3.5 7 3.5H18V18.5H7C5.9 18.5 5 19.4 5 20.5Z", "M5 20.5C5 19.4 5.9 18.5 7 18.5H18V20.5"]
+# 卡页脚的链接（样张 j 的两节链环，24 网格；页脚的"⋯"用 more）。
+[doodle.link]
+ink   = ["M10 14L14 10", "M8.5 11.5L6 14L6.5 17.5L10 18L12.5 15.5", "M11.5 8.5L14 6L17.5 6.5L18 10L15.5 12.5"]
+# "⋯"：三点半径 1.2（样张 v3.html I.more）。界面"⋯"钮和卡页脚共用。
 [doodle.more]
-solid = ["M5.1 12A0.9 0.9 0 1 0 6.9 12A0.9 0.9 0 1 0 5.1 12Z", "M11.1 12A0.9 0.9 0 1 0 12.9 12A0.9 0.9 0 1 0 11.1 12Z", "M17.1 12A0.9 0.9 0 1 0 18.9 12A0.9 0.9 0 1 0 17.1 12Z"]
+solid = ["M4.8 12A1.2 1.2 0 1 0 7.2 12A1.2 1.2 0 1 0 4.8 12Z", "M10.8 12A1.2 1.2 0 1 0 13.2 12A1.2 1.2 0 1 0 10.8 12Z", "M16.8 12A1.2 1.2 0 1 0 19.2 12A1.2 1.2 0 1 0 16.8 12Z"]
 [doodle.mic]
 ink   = ["M12 3.5A3 3 0 0 1 15 6.5V11.5A3 3 0 0 1 9 11.5V6.5A3 3 0 0 1 12 3.5Z", "M5.5 11A6.5 6.5 0 0 0 18.5 11", "M12 17.5V21"]
 [doodle.wave]
