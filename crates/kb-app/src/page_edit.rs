@@ -46,7 +46,7 @@ pub struct Session {
     pub pick: usize,
 }
 
-fn editable(k: &Kind) -> bool {
+pub fn editable(k: &Kind) -> bool {
     !matches!(k, Kind::Image { .. } | Kind::Rule)
 }
 
@@ -160,10 +160,6 @@ impl Session {
         }
     }
 
-    pub fn typing(&self) -> bool {
-        self.field.is_some()
-    }
-
     pub fn composing(&self) -> bool {
         self.field.as_ref().is_some_and(|f| f.compose.is_some())
     }
@@ -175,6 +171,27 @@ impl Session {
 
     pub fn focus(&self) -> usize {
         self.field.as_ref().map_or(0, Field::focus)
+    }
+
+    /// 光标那块在页上是第几块（盖上编辑之后的顺序，和 Slot::block 同一种数法）。
+    pub fn block(&self) -> usize {
+        self.first + self.at
+    }
+
+    /// 页上一共几块（盖上编辑之后）。
+    pub fn total(&self) -> usize {
+        self.doc.blocks.len() + self.pieces.len() - self.count
+    }
+
+    /// 有没写回的改动（停手 save_idle 后写回看它）。
+    pub fn dirty(&self) -> bool {
+        self.dirty
+    }
+
+    /// `[[` 补全此刻的查询词（`[[` 后面到光标）。
+    pub fn query(&self) -> Option<&str> {
+        let start = self.complete?;
+        self.text().get(start + 2..self.focus())
     }
 
     /// 光标在这一块里的屏幕矩形要的：排版坐标的光标矩形。
@@ -333,7 +350,7 @@ impl Session {
             return;
         }
         let me = self.first + self.at;
-        let total = self.doc.blocks.len() + self.pieces.len() - self.count;
+        let total = self.total();
         let next = if m == Move::Up { (0..me).rev().find(|&i| self.editable_at(i)) } else { (me + 1..total).find(|&i| self.editable_at(i)) };
         let Some(i) = next else { return };
         self.point(ts, i, [0.0, 0.0], false, false, slots, out);

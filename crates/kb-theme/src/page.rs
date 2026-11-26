@@ -150,5 +150,5 @@ pub struct PageEdit {
     /// 停手多久（毫秒）把改过的块写回文件。
     pub save_idle: f32,
     /// `[[` 补全一次列几张卡。
-    pub complete_rows: usize,
+    pub complete_rows: f32,
 }

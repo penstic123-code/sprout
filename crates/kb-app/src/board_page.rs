@@ -31,6 +31,7 @@ use crate::{
     note_edit,
     ops::{Reply, Request},
     page::{Cx, Event, Opens, Page},
+    page_keys::End,
     page_view::{self, PageView},
     paint_bar::PaintBar,
     player::Player,
@@ -139,7 +140,8 @@ impl BoardPage {
         let on_ui = l.cursor.is_some_and(|p| self.ui.top([p[0] as f32, p[1] as f32]) != Layer::BASE);
         let theme = cx.theme;
         match event {
-            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && !l.egui.ctx().egui_wants_keyboard_input() => {
+            // 正在页上打字：键盘全归编辑页（egui 那一趟交给 page_keys.rs），白板的快捷键一个都不管。
+            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && !l.egui.ctx().egui_wants_keyboard_input() && !self.page.typing() => {
                 if event.logical_key == Key::Named(NamedKey::Escape) {
                     self.escape(cx);
                     return false;
@@ -380,8 +382,10 @@ impl Page for BoardPage {
 
         let mut done = false;
         let mut send_key = false;
-        let (pane, search, editing) = (&mut self.pane, &mut self.search, &mut self.editing);
+        let (pane, search, editing, page) = (&mut self.pane, &mut self.search, &mut self.editing, &mut self.page);
+        let mut typed = (false, None);
         let (egui, again) = l.egui.run(&l.window, |ctx| {
+            typed = page.keys(ctx, dpr);
             done = match editing.as_mut() {
                 Some(Editing::Card(e)) => matches!(edit::show(ctx, e, frame.edit.as_ref(), dpr), edit::Outcome::Done),
                 Some(Editing::Note(n)) => matches!(note_edit::show(ctx, n, &l.stage.board, theme, l.stage.view.zoom as f32, dpr), edit::Outcome::Done),
@@ -393,9 +397,19 @@ impl Page for BoardPage {
         let mut list = frame.list;
         list.items.append(&mut out.list.items);
         l.surface.present(&list, egui);
-        l.next_repaint = [again, hop].into_iter().flatten().min().map(|d| Instant::now() + d);
+        // 编辑页的写回先发，撤销 / 重做跟在后面（撤的是刚写回的那次）。
+        for r in self.page.take_requests() {
+            cx.out.send(r);
+        }
+        match typed.1 {
+            Some(End::Undo) => _ = cx.out.send(Request::Undo),
+            Some(End::Redo) => _ = cx.out.send(Request::Redo),
+            _ => {}
+        }
+        let save = self.page.wake(theme, now);
+        l.next_repaint = [again, hop, save].into_iter().flatten().min().map(|d| Instant::now() + d);
         // 预览、聚焦在后台算着时也继续画，算好那帧换上。
-        if frame.animating || page_busy || l.stage.camera.flying() || out.animating || self.pane.previews.busy() || self.pane.links.busy() || self.spot.busy() || self.tree.busy() || again.is_some_and(|d| d.is_zero()) {
+        if frame.animating || page_busy || typed.0 || l.stage.camera.flying() || out.animating || self.pane.previews.busy() || self.pane.links.busy() || self.spot.busy() || self.tree.busy() || again.is_some_and(|d| d.is_zero()) {
             l.window.request_redraw();
         }
         // 换了空间（进出框）：输入框的位置属于旧空间，保存并结束。

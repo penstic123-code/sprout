@@ -55,9 +55,10 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 | `kb-layout` | 布局算法注册表（纯函数：节点和边进，坐标出） | domain |
 | `kb-graph` | 图算法：社区发现、多层枢纽、主题匹配（纯函数：id 和带权边进，分组出；用哪些边、阈值多少由 kb-ai 的整理定） | domain |
 | `kb-scene` | 快照 + 视口 + 主题 → 绘制清单（`DrawList`）；LOD 规则；皮肤装饰；铅笔笔触；组件注册表；命中检测 | domain、theme、motion、layout（组件里的布局） |
-| `kb-ui` | 自绘控件（按钮、菜单、列表、面板、聊天气泡）：taffy 排版、命中检测、状态（悬停 / 按下 / 选中 / 聚焦 / 禁用）→ `DrawList`。一帧一个 `Ui`：`Ui::new(..)` → 按层从下往上摆（`Ui::layer`）→ `finish()` 得到 `Output { list, events, animating }`；命中表在 kb-ui（hits.rs）：各层 `claim` 自己占的矩形，`top(p)` 取最上面一层，只有那一层的控件响应指针；用上一帧的表，弹出层是 `Layer::POPUP`；控件的值由调用方持有，控件只发事件。`Output.list` 的 background 是主题背景色，kb-app 合成时只取 items 叠在白板上。状态样式在 `[ui.state.*]`，不用节点的 `[state.*]`。要自己断行的控件（聊天消息）通过 `kb_ui::Measure` 量字宽，kb-app 用 `kb_render::Measurer` 实现；在哪断、哪些标点不放行首用 `kb_scene::measure` 同一份规则 | theme、scene 的 `DrawList` 类型、motion |
+| `kb-ui` | 自绘控件（按钮、菜单、列表、面板、聊天气泡）：taffy 排版、命中检测、状态（悬停 / 按下 / 选中 / 聚焦 / 禁用）→ `DrawList`。一帧一个 `Ui`：`Ui::new(..)` → 按层从下往上摆（`Ui::layer`）→ `finish()` 得到 `Output { list, events, animating }`；命中表在 kb-ui（hits.rs）：各层 `claim` 自己占的矩形，`top(p)` 取最上面一层，只有那一层的控件响应指针；用上一帧的表，弹出层是 `Layer::POPUP`；控件的值由调用方持有，控件只发事件。`Output.list` 的 background 是主题背景色，kb-app 合成时只取 items 叠在白板上。状态样式在 `[ui.state.*]`，不用节点的 `[state.*]`。要自己断行的控件（聊天消息）通过 `kb_ui::Measure` 量字宽，kb-app 用 `kb_text::Measurer` 实现；在哪断、哪些标点不放行首用 `kb_scene::measure` 同一份规则 | theme、scene 的 `DrawList` 类型、motion |
 | `kb-motion` | 动效：任何样式数值变化时按主题里的时长、缓动或弹簧过渡；纯函数 + 小状态表 | theme |
-| `kb-render` | `DrawList` → vello → wgpu 纹理 | 只依赖 scene 的 `DrawList` 类型 |
+| `kb-render` | `DrawList` → vello → wgpu 纹理 | scene 的 `DrawList` 类型、text（排好的字形，经 `kb_text::parley` 认识排版结果） |
+| `kb-text` | 排版和编辑状态：段落排版、量字（`Measurer`）、命中测试、光标和选区（`Field`）；parley 只在这里，纯 CPU | 无内部依赖 |
 | `kb-ai` | 模型接入注册表、会话循环、`embed`。工具定义和白板概要的唯一入口在 kb-command（`tool_schema.rs` 的 `tool_specs`、`summary.rs` 的 `board_summary`），AI 和 MCP 共用；多层枢纽从快照搭图（`pivot_map.rs`），算法交给 kb-graph | domain、command、settings、graph |
 | `kb-app`（bin） | 窗口、事件循环、egui 输入框、把以上各部分接起来 | 全部 |
 | `kb-cli`（bin） | 命令行 → 命令层 | ai、command、domain、graph、retrieval、store |

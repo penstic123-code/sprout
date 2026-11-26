@@ -14,7 +14,7 @@ pub mod relations;
 
 use std::cell::Cell;
 
-use kb_domain::{Id, markdown::{Block, Kind, Mark, Run}};
+use kb_domain::{Id, markdown::{Block, Kind}};
 use kb_theme::{NodeStyle, PageEdit, PagePrint, PageRule, PageText, Rgba, TextStyle, Theme};
 
 use crate::{
@@ -25,6 +25,8 @@ use crate::{
 };
 
 pub use doc::Doc;
+/// 行内片段 → 文字 + 行内样式：和卡片正文同一份（content.rs）。
+pub use crate::content::styled;
 
 /// 这一帧的纸。屏幕物理像素。
 pub struct Sheet<'a> {
@@ -220,21 +222,6 @@ fn raw(p: &Painter, s: &str, spans: &[Span], ts: &TextStyle, x: f32, y: f32, w: 
         stroke: ts.stroke,
         spans: spans.to_vec(),
     }
-}
-
-/// 行内片段 → 纯文字 + 行内样式：加粗、斜体、双链的下划线（其余标记照普通字排）。
-pub fn styled(runs: &[Run]) -> (String, Vec<Span>) {
-    let mut s = String::new();
-    let mut spans = Vec::new();
-    for r in runs {
-        let at = s.len();
-        s.push_str(&r.text);
-        let (bold, italic, underline) = (r.mark == Mark::Strong, r.mark == Mark::Emph, matches!(r.mark, Mark::Wiki(_)));
-        if bold || italic || underline {
-            spans.push(Span { range: at..s.len(), bold, italic, underline });
-        }
-    }
-    (s, spans)
 }
 
 /// 页上的字不截断：一段多长排多长。返回高度。

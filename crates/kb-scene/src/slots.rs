@@ -78,7 +78,10 @@ fn slot(p: &mut Painter, part: Part, s: &NodeStyle, skin: &Skin, c: &Content, b:
     let detail = shown(&s.body);
     match part {
         Part::Title => title(p, s, c, b, al, mark),
-        Part::Body => text(p, &c.body, &s.body, b, al),
+        Part::Body => {
+            let n = fit(p, &s.body, b.h);
+            p.styled(&c.body, &c.body_spans, &s.body, b.x, b.y, b.w, al, n)
+        }
         Part::Image if skin.far_image => image(p, s, c, b, al, skin.grow),
         _ if !detail => 0.0,
         Part::Sub => text(p, &c.sub, &s.tag, b, al),

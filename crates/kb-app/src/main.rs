@@ -18,6 +18,7 @@ mod page_edit;
 mod page_keys;
 mod page_view;
 mod page_shots;
+mod page_typing;
 mod stage;
 mod ai;
 mod background;

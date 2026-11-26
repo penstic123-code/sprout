@@ -145,7 +145,7 @@ impl Ops {
         let back = tx.clone();
         let worker = thread::spawn(move || {
             let ai = Ai::new(engine.clone(), vault.clone(), wake);
-            let mut w = Worker { engine, ai, vault, undo: Vec::new(), redo: Vec::new(), typing: false, timer: organize_timer::Timer::new() };
+            let mut w = Worker { engine, ai, vault, history: History::default(), timer: organize_timer::Timer::new() };
             // 第一件事：收拾空间（旧库第一次打开是把有包含关系的卡收进各自的框，一次可撤销的动作；之后没有要动的就不写）。
             // 放在命令线程上，打开知识库不用等它。
             w.act("settle", json!({}));
@@ -175,13 +175,39 @@ struct Worker {
     engine: Arc<Engine>,
     ai: Ai,
     vault: PathBuf,
-    /// 每一项是一次动作的操作 id（按发生顺序）。
+    history: History,
+    /// 每日整理：下次看钟的时刻、正在跑的整理线程。
+    timer: organize_timer::Timer,
+}
+
+/// 撤销 / 重做栈：每一项是一次动作的操作 id（按发生顺序）。
+#[derive(Default)]
+struct History {
     undo: Vec<Vec<String>>,
     redo: Vec<Vec<String>>,
     /// 最上面那组撤销是编辑页的写回，下一次带 join 的写回并进这组。别的动作、撤销都让它失效。
     typing: bool,
-    /// 每日整理：下次看钟的时刻、正在跑的整理线程。
-    timer: organize_timer::Timer,
+}
+
+impl History {
+    /// 一组操作记成一次动作（新动作让"重做"作废）；空组不记。
+    fn record(&mut self, ops: Vec<String>) {
+        self.typing = false;
+        if !ops.is_empty() {
+            self.undo.push(ops);
+            self.redo.clear();
+        }
+    }
+
+    /// 编辑页写回了一次：join（同一块里接着打的字）且上一个动作也是写回，就并进那一组，一次撤销撤掉。
+    fn typed(&mut self, op: String, join: bool) {
+        match self.undo.last_mut() {
+            Some(group) if join && self.typing => group.push(op),
+            _ => self.record(vec![op]),
+        }
+        self.redo.clear();
+        self.typing = true;
+    }
 }
 
 impl Worker {
@@ -272,13 +298,8 @@ impl Worker {
         Reply::Done
     }
 
-    /// 一组操作记成一次动作（新动作让"重做"作废）；空组不记。
     fn record(&mut self, ops: Vec<String>) {
-        self.typing = false;
-        if !ops.is_empty() {
-            self.undo.push(ops);
-            self.redo.clear();
-        }
+        self.history.record(ops);
     }
 
     /// 执行一个命令，返回它的结果；失败打印原因（界面还没有错误位置）。
@@ -379,34 +400,28 @@ impl Worker {
         };
         let mut next = body.clone();
         next.replace_range(at..at + old.len(), new);
-        let joined = join && self.typing;
         let Some(op) = self.run("patch", json!({ "node": node, "body": next })).and_then(|o| o["op"].as_str().map(String::from)) else { return };
-        match self.undo.last_mut() {
-            Some(group) if joined => group.push(op),
-            _ => self.record(vec![op]),
-        }
-        self.redo.clear();
-        self.typing = true;
+        self.history.typed(op, join);
     }
 
     /// 撤销最近一次动作：组里的操作倒着撤。中途撤不动（冲突，或最早的几条已归档）就停在那里，
     /// 已经撤掉的那几条照样能重做——不然整轮 AI 撤了一半，剩下的既撤不动也做不回。
     fn undo(&mut self) {
-        self.typing = false;
-        let Some(group) = self.undo.pop() else { return };
+        self.history.typing = false;
+        let Some(group) = self.history.undo.pop() else { return };
         let mut undone: Vec<String> = group.iter().rev().take_while(|op| self.run("undo", json!({ "op": op })).is_some()).cloned().collect();
         if !undone.is_empty() {
             undone.reverse();
-            self.redo.push(undone);
+            self.history.redo.push(undone);
         }
     }
 
     /// 重做最近撤销的动作：组里的操作按原顺序再做，得到的新操作成为新的一组（中途停下时，做成的那几条照样能再撤销）。
     fn redo(&mut self) {
-        let Some(group) = self.redo.pop() else { return };
+        let Some(group) = self.history.redo.pop() else { return };
         let done: Vec<String> = group.iter().map_while(|op| self.run("redo", json!({ "op": op }))?["op"].as_str().map(String::from)).collect();
         if !done.is_empty() {
-            self.undo.push(done);
+            self.history.undo.push(done);
         }
     }
 }
@@ -513,6 +528,20 @@ mod tests {
 
     fn id(v: &Value, k: &str) -> Id {
         v[k].as_str().unwrap().parse().unwrap()
+    }
+
+    /// 同一块里接连打字的几次写回是一次撤销；中间夹了别的动作、换了块（join = false）就另起一组。
+    #[test]
+    fn typing_in_one_block_is_one_undo() {
+        let mut h = super::History::default();
+        h.typed("a".into(), false);
+        h.typed("b".into(), true);
+        h.typed("c".into(), true);
+        assert_eq!(h.undo, vec![vec!["a", "b", "c"]]);
+        h.typed("d".into(), false);
+        h.record(vec!["move".into()]);
+        h.typed("e".into(), true);
+        assert_eq!(h.undo.len(), 4, "换块、别的动作之后不再并");
     }
 
     fn inst(s: &Snapshot, i: Id) -> Instance {

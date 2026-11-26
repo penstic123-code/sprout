@@ -1,8 +1,10 @@
 //! 编辑页的离屏截图（`kb-app <库> --shots page <目录>`，design/editor.md「编辑页」）：白板上关系最多的那张卡换上一篇样文
 //! （各种块都有：小节标题、列表、待办、引文两段、代码、照片、分隔），双击打开 → 铺满、铺满翻到底、一半、一半往下翻，两种窗口；
-//! 再一张长成整页途中的一帧。每帧的步骤和窗口一样：白板（stage.rs）→ kb-ui 一帧里编辑页那一层（page_view.rs）和导航栏 → 合成。
+//! 打开就在第一块开头打字：打字后的光标、拉出来的选区、输入法组字各一张；再一张长成整页途中的一帧。每帧的步骤和窗口一样：白板（stage.rs）→ kb-ui 一帧里编辑页那一层（page_view.rs）和导航栏 → 合成。
 
 use std::{collections::HashSet, sync::Arc, time::Duration};
+
+use egui::{Event, ImeEvent, Key, Modifiers};
 
 use kb_domain::{Id, Snapshot};
 use kb_scene::{DrawList, cull::Job};
@@ -83,6 +85,14 @@ pub fn run(c: &Env) {
         sh.settle(None);
         sh.page.open(inst.id, &snap);
         sh.settle(None);
+        // 双击打开就在第一块开头打字：打几个字（光标）、往回拉选几个字（选区）、输入法组字（下划线），再 Esc 收掉。
+        sh.keys(vec![Event::Text("就是".into())]);
+        sh.shoot(&mut s, &format!("{tag}-caret"));
+        sh.keys(vec![shift(Key::ArrowLeft); 6]);
+        sh.shoot(&mut s, &format!("{tag}-select"));
+        sh.keys(vec![key(Key::ArrowRight, Modifiers::NONE), Event::Ime(ImeEvent::Preedit { text: "pai'bi".into(), active_range_chars: None })]);
+        sh.shoot(&mut s, &format!("{tag}-compose"));
+        sh.keys(vec![Event::Ime(ImeEvent::Preedit { text: String::new(), active_range_chars: None }), key(Key::Escape, Modifiers::NONE)]);
         sh.shoot(&mut s, &format!("{tag}-full"));
         // 翻到底（滚动有上限）：关系那几行。
         sh.scroll(h as f32 * 10.0);
@@ -163,8 +173,27 @@ impl<'a> Shot<'a> {
         self.settle(Some(px));
     }
 
+    /// egui 那一趟交来这些键盘、输入法事件（和窗口里同一条路：page_view → page_keys），写回请求丢掉（截图不写库），再画到静下来。
+    fn keys(&mut self, events: Vec<Event>) {
+        let ctx = egui::Context::default();
+        let dpr = self.stage.view.dpr as f32;
+        let page = &mut self.page;
+        // 不画 egui：它交出的字体纹理更新照规矩清掉。
+        ctx.run_pass(egui::RawInput { events, ..Default::default() }, |ctx| _ = page.keys(ctx, dpr)).textures_delta.clear();
+        self.page.take_requests();
+        self.settle(None);
+    }
+
     fn shoot(&mut self, s: &mut Shooter, name: &str) {
         let (list, _) = self.step(None);
         s.save(name, &list, [self.stage.view.size[0] as u32, self.stage.view.size[1] as u32]);
     }
+}
+
+fn key(key: Key, modifiers: Modifiers) -> Event {
+    Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers }
+}
+
+fn shift(k: Key) -> Event {
+    key(k, Modifiers::SHIFT)
 }
