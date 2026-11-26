@@ -115,7 +115,7 @@ fallbacks = false             # Haiku 5.5 没有服务器端备用模型
 ## 6. 只给 AI 看的数据：要点和组摘要
 
 - 一张表 `gist(id TEXT PRIMARY KEY, hash INTEGER NOT NULL, model TEXT NOT NULL, text TEXT NOT NULL)`。id 是卡片，hash 用 `kb_domain::fnv64` 算"标题 + 正文"；不写区域 / 白板要点。属于派生表，丢了可以重算，但重算要花钱，所以不跟着重建索引一起清空。
-- 谁生成，什么时候：每日整理里，和概念同一个整理请求里写（`organize_concepts.rs`），不另起一遍，不调工具，不进会话；步骤顺序的主人见 [ownership.md](../ownership.md)。找出 hash 和表里不同的卡，用 routine 模型批量写，每张一行要点。这样合"只记录、每天整理一次"的规矩，平时改卡不花钱。主题卡（`topic`）本来就有 AI 写的概要正文，它的"组摘要"直接取正文第一段，不进这张表；组摘要都这样取。
+- 谁生成，什么时候：每日整理里，和概念同一个整理请求里写（开关 `[organize] gist = true`，与隐藏联系的 `[organize.hidden] enabled` 各管各的；概念关着时同一个请求只要要点，两个都关才不发）（`organize_concepts.rs`），不另起一遍，不调工具，不进会话；步骤顺序的主人见 [ownership.md](../ownership.md)。找出 hash 和表里不同、且在整理的出发集合里（上次整理之后新建或改过，见 organize.md）的卡，用 routine 模型批量写，每张一行要点。这样合"只记录、每天整理一次"的规矩，平时改卡不花钱。主题卡（`topic`）本来就有 AI 写的概要正文，它的"组摘要"直接取正文第一段，不进这张表；组摘要都这样取。
 - 怎么防止和正文不一致：读要点只有一个入口 `Store::gist(id, 当前 hash) -> Option<String>`，hash 不一致就返回 None，不存在过期要点被拿出来用的情况。没有要点时用确定的替代：正文第一句（search 已有 snippet）。卡改了以后，到下次整理之前用的是第一句。
 - 谁用：
   - `search`、`list` 的结果里 `gist` 键总在，没有要点就是空，此时 `snippet` 才有内容；`read` 照旧给全文。

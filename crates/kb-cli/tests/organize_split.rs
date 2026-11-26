@@ -38,7 +38,7 @@ fn organize_topic(tag: &str, clusters: &[usize]) -> Run {
     }
     let topic = engine.exec("propose_topic", json!({ "title": "大主题", "summary": "太大", "members": all }), &user).unwrap()["id"].as_str().unwrap().parse().unwrap();
     let settings = Settings::load(Some(&dir)).unwrap();
-    organize(engine.clone(), Arc::new(FakeOrganize), Arc::new(FakeOrganize), &settings, &std::sync::atomic::AtomicBool::new(false)).unwrap();
+    organize(engine.clone(), Arc::new(FakeOrganize), Arc::new(FakeOrganize), &settings, &dir, &std::sync::atomic::AtomicBool::new(false)).unwrap();
     // 没有草稿，没有第 ① 步：routine 的用量只可能来自开头写概念那一个请求（按天、活、模型合计成一行）。
     assert!(vault.usage(1).unwrap().iter().filter(|u| u.task != "hard").count() <= 1);
     let s = engine.store().sessions().unwrap().into_iter().find(|s| s.title == SESSION_TITLE).unwrap();
@@ -95,7 +95,7 @@ fn declined_proposal_is_not_proposed_again_and_undo_restores_it() {
     // 拒绝没有改任何卡；再整理，同样的提议不再出现。
     assert!(r.engine.exec("accept", json!({ "message": r.message, "index": r.held[0].0 }), &user).is_err());
     let settings = Settings::load(Some(&r.dir)).unwrap();
-    let again = organize(r.engine.clone(), Arc::new(FakeOrganize), Arc::new(FakeOrganize), &settings, &std::sync::atomic::AtomicBool::new(false)).unwrap();
+    let again = organize(r.engine.clone(), Arc::new(FakeOrganize), Arc::new(FakeOrganize), &settings, &r.dir, &std::sync::atomic::AtomicBool::new(false)).unwrap();
     assert_eq!(again.held, 0, "{}", again.summary);
     // 撤销拒绝：块回到待确认。
     for op in ops.iter().rev() {

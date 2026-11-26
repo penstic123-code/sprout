@@ -23,7 +23,7 @@ fn concepts_follow_card_hash() {
     let mk = |title: &str, body: &str| engine.exec("create", json!({ "title": title, "body": body }), &user).unwrap()["id"].as_str().unwrap().parse::<kb_domain::Id>().unwrap();
     let (a, b) = (mk("复利", "利息再生利息。"), mk("习惯养成", "每天一点点。"));
     let settings = Settings::load(Some(&dir)).unwrap();
-    let run = || organize(engine.clone(), Arc::new(FakeOrganize), Arc::new(FakeOrganize), &settings, &AtomicBool::new(false)).unwrap();
+    let run = || organize(engine.clone(), Arc::new(FakeOrganize), Arc::new(FakeOrganize), &settings, &dir, &AtomicBool::new(false)).unwrap();
     let texts = |id| vault.concepts("m").unwrap().into_iter().filter(|c| c.node == id).map(|c| c.text).collect::<Vec<_>>();
 
     run();
@@ -47,4 +47,21 @@ fn concepts_follow_card_hash() {
 
     // 概念不进快照里的卡（对人隐形）。
     assert!(!engine.store().snapshot().nodes[&a].body.contains("道理"));
+}
+
+/// 隐藏联系关着，要点照写（要点给 search / list 用），概念不写、不找卡对。
+#[test]
+fn gist_is_written_with_hidden_connections_off() {
+    let dir = common::temp("organize-gist-only");
+    let vault = Arc::new(Vault::open(&dir).unwrap());
+    std::fs::write(dir.join("settings.toml"), "[organize.hidden]\nenabled = false\n").unwrap();
+    let engine = Arc::new(Engine::new(vault.clone(), kb_command::Settings::load(None).unwrap()));
+    let user = Ctx::new(Actor::User);
+    let a = engine.exec("create", json!({ "title": "复利", "body": "利息再生利息。" }), &user).unwrap()["id"].as_str().unwrap().parse::<kb_domain::Id>().unwrap();
+    let settings = Settings::load(Some(&dir)).unwrap();
+    organize(engine.clone(), Arc::new(FakeOrganize), Arc::new(FakeOrganize), &settings, &dir, &AtomicBool::new(false)).unwrap();
+    assert!(vault.concept_hashes().unwrap().is_empty());
+    assert_eq!(vault.gist(a, engine.store().snapshot().nodes[&a].text_hash()).unwrap().as_deref(), Some("要点：复利"));
+    drop((engine, vault));
+    common::remove(dir);
 }
