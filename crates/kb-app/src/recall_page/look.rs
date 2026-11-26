@@ -21,7 +21,7 @@ pub fn sheet(out: &mut Vec<Prim>, r: Rect, s: &NodeStyle, d: f32) {
     for sh in [&s.shadow2, &s.shadow] {
         sheet::under(out, r, radius, sh, d, sh.color.0);
     }
-    sheet::face(out, r, radius, s.fill, &s.bevel, &s.well, d, 1.0);
+    sheet::face(out, r, [radius, sheet::corner(s.corner, radius, r, 0.0)], s.fill, &s.bevel, &s.well, d, 1.0);
 }
 
 /// 一段字，左上角在 at，最多宽 w（物理像素）；行数取样式的 max_lines。

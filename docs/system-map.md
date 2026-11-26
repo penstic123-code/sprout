@@ -212,12 +212,12 @@ graph BT
 | `tokens` | 1 | kb-theme/load.rs |
 | `global` | 1 | kb-app/chat/view.rs、kb-app/crumbs.rs、kb-app/page_shell.rs、kb-app/page_view.rs、kb-app/proposal_bar.rs、kb-app/recall_page/look.rs、kb-scene/board.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/frame.rs、kb-scene/miniature.rs、kb-scene/page/mod.rs、kb-ui/paint.rs、kb-ui/ui.rs、kb-ui/widgets/chat_list.rs、kb-ui/widgets/drop_title.rs、kb-ui/widgets/link_preview.rs、kb-ui/widgets/navbar.rs、kb-ui/widgets/path.rs |
 | `view` | 1 | kb-app/bench.rs、kb-app/board_page.rs、kb-app/chat/preview.rs、kb-app/stage.rs |
-| `lod` | 1 | kb-app/board_shots.rs、kb-app/canvas.rs、kb-app/chat/preview.rs、kb-app/nav.rs、kb-scene/board.rs、kb-scene/frame.rs、kb-scene/walk.rs |
+| `lod` | 1 | kb-app/board_shots.rs、kb-app/canvas.rs、kb-app/chat/preview.rs、kb-app/nav.rs、kb-scene/board.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/frame.rs、kb-scene/miniature.rs、kb-scene/page/mod.rs、kb-scene/walk.rs、kb-ui/paint.rs |
 | `pencil` | 2 | kb-app/board_shots.rs、kb-scene/board.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/frame.rs、kb-scene/ink/mod.rs、kb-scene/ink/paint.rs、kb-scene/miniature.rs、kb-scene/page/mod.rs、kb-scene/proposal.rs、kb-ui/paint.rs |
 | `wave` | 1 | kb-app/board_page.rs、kb-app/co2_shots.rs、kb-scene/board.rs、kb-scene/components/relation_board.rs、kb-scene/miniature.rs |
 | `ease` | 1 | （没认出） |
 | `type` | 1 | （没认出） |
-| `elev` | 7 | （没认出） |
+| `elev` | 8 | kb-scene/frame.rs |
 | `motion` | 2 | kb-app/board_shots.rs、kb-app/camera.rs、kb-app/page_shots.rs、kb-app/page_view.rs、kb-app/recall_page/mod.rs、kb-scene/board.rs、kb-scene/walk.rs、kb-ui/ui.rs、kb-ui/widgets/chat_list.rs |
 | `camera` | 1 | kb-app/camera.rs |
 | `state` | 3 | kb-app/canvas.rs、kb-app/co2_shots.rs、kb-app/drop_in.rs、kb-scene/board.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/miniature.rs、kb-scene/page/doc.rs |

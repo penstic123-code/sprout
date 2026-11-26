@@ -30,6 +30,8 @@ pub struct NodeView<'a> {
     pub font_mono: &'a str,
     pub pencil: &'a Pencil,
     pub doodles: &'a Doodles,
+    /// 屏上圆角小于它（物理像素）按圆弧画（Painter::corner_min）。
+    pub corner_min: f32,
     /// 主题 [wave]（录音卡的波形）。
     pub wave: &'a WaveRule,
     pub seed: u64,
@@ -109,6 +111,7 @@ impl NodeView<'_> {
             font: self.font,
             font_mono: self.font_mono,
             doodles: self.doodles,
+            corner_min: self.corner_min,
             dry: false,
         };
         let info = Info { content: self.content, doodles: self.doodles, kind: self.kind_name, sound: self.sound, wave: self.wave };

@@ -6,7 +6,7 @@
 
 ## 5.1 主题文件
 
-主题格式只有一份：`assets/theme/default.toml`。Rust 把它编进程序，实验室（`lab/`）直接读同一个文件。层的顺序：内置默认 → 磁盘上的 default.toml → 字体设置层（由 `settings.toml` 的 `[fonts]` 生成的小覆盖，kb-app `themes.rs`，默认设置时为空）→ 用户的 `<vault>/.kb/theme.toml`，同一个深合并规则。风格文件已全部退役，在 `assets/theme/retired/styles/`，程序和实验室都不加载。实际字段以 `assets/theme/default.toml` 为准，下面是最初的示意。
+主题格式只有一份：`assets/theme/default.toml`。Rust 把它编进程序，实验室（`lab/`）直接读同一个文件。层的顺序：内置默认 → 磁盘上的 default.toml → 桌面风格（`settings.toml` 的 `[look] style`：`warm` 暖白（默认，就是 default.toml 本身）/ `cool` 冷灰 / `dark` 深色，`assets/theme/styles/` 一份一个文件，只写和 default 不同的部分，编进程序；离屏截图可用 `--style <名>`）→ 字体设置层（由 `settings.toml` 的 `[fonts]` 生成的小覆盖，kb-app `themes.rs`，默认设置时为空）→ 用户的 `<vault>/.kb/theme.toml`，同一个深合并规则。旧的七种风格已退役，在 `assets/theme/retired/styles/`，不加载。实际字段以 `assets/theme/default.toml` 为准，下面是最初的示意。
 
 令牌的现行写法（j：面墨线、`[elev.*]` 成对的高度、`[type]` 字距档、`[ease]` 贝塞尔、`oklch()` / `mix()` 颜色、`[palette.*] src` + `[region]` 配方推出的一家区域色、`[palette_alias]` 旧色板名）见 [restyle-v3.md](restyle-v3.md) 第 1 节，下面的示意只说明机制。
 

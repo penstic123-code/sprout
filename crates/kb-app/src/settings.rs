@@ -7,6 +7,13 @@ use std::path::Path;
 const LINK_DEFAULTS: &str = include_str!("../../../assets/link/defaults.toml");
 const RENDER_DEFAULTS: &str = include_str!("../../../assets/render/defaults.toml");
 const FONT_DEFAULTS: &str = include_str!("../../../assets/fonts/defaults.toml");
+const LOOK_DEFAULTS: &str = include_str!("../../../assets/theme/look.toml");
+
+/// 外观设置 `[look] style`：选哪张桌面（kb_theme::STYLES 的名字，themes.rs 盖成一层）。
+pub fn look_style(vault: Option<&Path>) -> Result<String, String> {
+    let all = kb_settings::load(LOOK_DEFAULTS, vault)?;
+    all.get("look").and_then(|t| t.get("style")).and_then(|v| v.as_str()).map(str::to_string).ok_or("[look] style 要写文字".into())
+}
 
 /// 标题自动链接 `[link]`（chat/links.rs 用）。
 #[derive(Clone, Debug)]

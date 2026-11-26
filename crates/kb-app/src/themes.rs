@@ -1,4 +1,5 @@
-//! 主题文件在哪、怎么重新加载。层：内置默认 → 磁盘上的 default.toml（开发时改它也立即生效）→ 字体设置生成的覆盖 → 用户 theme.toml。
+//! 主题文件在哪、怎么重新加载。层：内置默认 → 磁盘上的 default.toml（开发时改它也立即生效）→ 桌面风格（设置 `[look] style`，
+//! kb_theme::STYLES）→ 字体设置生成的覆盖 → 用户 theme.toml。
 //! 字体设置那一层是"由设置生成的主题覆盖"的唯一一处，程序不写主题文件；设置变了（设置页改 `fonts` 后调 `reload`）就重新合并、版本加一。
 
 use std::path::PathBuf;
@@ -19,18 +20,20 @@ pub struct Files {
     /// [磁盘上的 default.toml, 用户 theme.toml]
     pub layers: Vec<PathBuf>,
     pub fonts: FontSettings,
+    /// 桌面风格名（warm / cool / dark）。
+    pub style: String,
 }
 
 impl Files {
-    pub fn new(user: Option<PathBuf>, fonts: FontSettings) -> Self {
+    pub fn new(user: Option<PathBuf>, fonts: FontSettings, style: String) -> Self {
         let exe_dir: PathBuf = std::env::current_exe().ok().and_then(|p| p.parent().map(Into::into)).unwrap_or_default();
         let default = assets_dir().join("theme/default.toml");
-        Self { layers: vec![default, user.unwrap_or_else(|| exe_dir.join("theme.toml"))], fonts }
+        Self { layers: vec![default, user.unwrap_or_else(|| exe_dir.join("theme.toml"))], fonts, style }
     }
 
     pub fn load(&self) -> Result<Theme, String> {
         let [default, user] = &self.layers[..] else { unreachable!("两层：default.toml、用户 theme.toml") };
-        kb_theme::load_with(&[default], &self.overlay(default)?, &[user])
+        kb_theme::load_with(&[default], &[kb_theme::style_layer(&self.style), &self.overlay(default)?], &[user])
     }
 
     /// 字体设置生成的覆盖层（TOML 文本）。默认设置生成空层，所以默认外观和没有这一层时完全一样。
@@ -82,8 +85,8 @@ mod tests {
 
     #[test]
     fn font_settings_layer_overrides_tokens_and_default_adds_nothing() {
-        let base = Files::new(None, fonts("", 1.0)).load().unwrap();
-        let set = Files::new(None, fonts("Foo", 2.0)).load().unwrap();
+        let base = Files::new(None, fonts("", 1.0), "warm".into()).load().unwrap();
+        let set = Files::new(None, fonts("Foo", 2.0), "warm".into()).load().unwrap();
         assert!(set.tokens["font_title"].as_str().unwrap().starts_with("'Foo', 'PB Kai'"));
         let num = |v: &Value| v.as_float().or(v.as_integer().map(|i| i as f64)).unwrap();
         assert_eq!(num(&set.tokens["t_body"]), 2.0 * num(&base.tokens["t_body"]));

@@ -50,6 +50,7 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, kind: &str, skin: Option<&str>,
         font_mono: &g.font_mono,
         pencil: &theme.pencil,
         doodles: &theme.doodle,
+        corner_min: theme.lod.corner * dpr,
         seed,
         editing: false,
     }
@@ -85,6 +86,7 @@ pub fn grain(out: &mut Vec<Prim>, theme: &Theme, rect: Rect, dpr: f32, seed: u64
         font: &theme.global.font,
         font_mono: &theme.global.font_mono,
         doodles: &theme.doodle,
+        corner_min: theme.lod.corner * dpr,
         dry: false,
     };
     sheet::paint(&mut p, rect, &s, s.fill);
@@ -99,6 +101,6 @@ pub fn pad(out: &mut Vec<Prim>, theme: &Theme, inset: f32, rect: Rect, dpr: f32,
     line(out, rect, &f.stroke);
     let m = inset * (rect[2] - rect[0]).min(rect[3] - rect[1]);
     let inner = [rect[0] + m, rect[1] + m, rect[2] - m, rect[3] - m];
-    out.push(Prim::Fill { rect: inner, radius: f.radius * dpr, color: theme.paint.blank.0 });
+    out.push(Prim::Fill { rect: inner, radius: f.radius * dpr, corner: 1.0, color: theme.paint.blank.0 });
     line(out, inner, &f.stroke);
 }

@@ -19,7 +19,7 @@ pub use color::{ColorRef, Rgba, Slot};
 pub use doodle::{Doodle, Doodles, Sub};
 pub use field::{Blend, Cx, Field};
 pub use ink::{Brush, Cap, Deco, Ink, Strokes};
-pub use load::{EMBEDDED, load, load_with};
+pub use load::{EMBEDDED, STYLES, load, load_with, style_layer};
 pub use page::{PageEdit, PagePrint, PageRule, PageText};
 pub use region::{Family, Recipe};
 pub use type_rule::TypeRule;

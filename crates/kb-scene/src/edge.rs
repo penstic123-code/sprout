@@ -49,7 +49,7 @@ pub fn paint(out: &mut Vec<Prim>, a: &End, b: &End, pts: &[Point], style: &EdgeS
     let dot = style.dot * dpr;
     if dot > 0.0 {
         for c in [pts[0], p1] {
-            out.push(Prim::Fill { rect: [c[0] - dot, c[1] - dot, c[0] + dot, c[1] + dot], radius: dot, color });
+            out.push(Prim::Fill { rect: [c[0] - dot, c[1] - dot, c[0] + dot, c[1] + dot], radius: dot, corner: 1.0, color });
         }
     }
 }
@@ -69,7 +69,7 @@ pub fn note(out: &mut Vec<Prim>, text: Option<&Note>, mid: Point, style: &Edges,
     let origin = [mid[0] - w / 2.0, mid[1] - h / 2.0];
     let [r, g, b, a] = desk;
     let backing = [origin[0] - pad, origin[1] - pad, origin[0] + w + pad, origin[1] + h + pad];
-    out.push(Prim::Fill { rect: backing, radius: 0.0, color: [r, g, b, a * opacity] });
+    out.push(Prim::Fill { rect: backing, radius: 0.0, corner: 1.0, color: [r, g, b, a * opacity] });
     let Some(n) = text else { return Some(backing) };
     let [r, g, b, a] = style.note_color.0;
     out.push(Prim::Text(Text {

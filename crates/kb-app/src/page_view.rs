@@ -230,7 +230,7 @@ impl PageView {
         ui.layer(PAGE, |ui| {
             // 桌面盖住整窗（白板和它的控件都退到下面），跟着纸淡入淡出。
             let desk = f.theme.global.background.0;
-            ui.prims([Prim::Fill { rect: window, radius: 0.0, color: [desk[0], desk[1], desk[2], desk[3] * alpha] }]);
+            ui.prims([Prim::Fill { rect: window, radius: 0.0, corner: 1.0, color: [desk[0], desk[1], desk[2], desk[3] * alpha] }]);
             if let Some(doc) = &o.doc {
                 let mut items = Vec::new();
                 let drawn = page::paint(&mut items, f.theme, doc, &Sheet { rect, settled, half: false, scroll, alpha, dpr: d, screen_h, edit: overlay.as_ref() }, typing.text());

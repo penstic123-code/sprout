@@ -177,7 +177,7 @@ impl Recall {
         // 页底挡住下面的白板，指针也归这一层。
         let page = theme.ui_style("recall", &[]);
         ui.claim(p.page);
-        ui.prims([Prim::Fill { rect: p.page, radius: 0.0, color: page.fill.0 }]);
+        ui.prims([Prim::Fill { rect: p.page, radius: 0.0, corner: 1.0, color: page.fill.0 }]);
         self.search_rect = p.search;
         ui.surface(id("search"), p.search, "recall_search");
         if self.query.is_empty() {

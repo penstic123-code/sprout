@@ -124,6 +124,12 @@ pub struct Frame {
     pub hand: bool,
     /// 底色：纸色写 "@bg"（取色板），无背景写透明（框只剩边线和名字，展开、收起、远看都不出纸）。
     pub fill: ColorRef,
+    /// 没选区域色的框（fill 写的是 "@tray" 这种区域色、框却没有色板）的底色：中性米白的浅槽，不是没有背景。
+    pub plain: Rgba,
+    /// 展开的框选哪一档高度（[elev.<名>]，只取它的凹槽 well）：浅槽 "sink"（restyle-v3.md 1.12）。
+    pub elev: String,
+    /// 展开的框的角形（同 NodeStyle.corner）。
+    pub corner: f32,
     /// 展开的框底上的纸纹（同卡片的 grain 语义，透明 = 平涂）；收起的纸用卡片自己的纸纹。
     pub grain: Rgba,
     /// 一道几何墨线压在展开的框上边，名字写在它上面（粗栏线）；宽 0 = 没有。收起的索引卡上那道线是 stack.rule，皮肤自己一起写。
@@ -232,6 +238,8 @@ pub struct Global {
     pub font_mono: String,
     /// 纸面底纹。
     pub texture: Texture,
+    /// 所有圆角面默认的角形（超椭圆 k，NodeStyle.corner 没写时取它）。
+    pub corner: f32,
 }
 
 /// 桌面底纹：钉在世界坐标上。方格、点阵随缩放在一倍到两倍间循环。
@@ -278,6 +286,8 @@ pub struct LodRule {
     pub tiny: f32,
     /// 纸形的短边小到这么多屏幕像素（逻辑像素）只画一块平涂的面：没有影、棱、淡墨条（restyle-v3.md 2.8）。
     pub flat: f32,
+    /// 屏上圆角（逻辑像素）小于它就按圆弧画，不走连续曲率角的路径：差别落不满一个像素（restyle-v3.md 2.10）。
+    pub corner: f32,
 }
 
 /// 铅笔笔触（作用于边框和连线）。形状本身严格标准，手绘感只来自线条怎么画。
@@ -705,7 +715,7 @@ impl Theme {
     pub fn resolve<'a>(&self, layers: impl Iterator<Item = &'a NodePatch> + Clone) -> NodeStyle {
         let tint = layers.clone().filter_map(|l| l.tint.as_deref()).last();
         let cx = Cx { palette: tint.and_then(|t| self.palette.get(t)) };
-        let mut style = NodeStyle::default();
+        let mut style = NodeStyle { corner: self.global.corner, ..NodeStyle::default() };
         for layer in layers.clone() {
             // 选了一档高度：先整组盖上，这一层自己写的棱、影再盖在它上面。
             if let Some(e) = layer.elev.as_deref().and_then(|n| self.elev.get(n)) {

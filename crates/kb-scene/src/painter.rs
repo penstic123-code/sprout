@@ -15,6 +15,8 @@ use crate::{
 };
 
 pub struct Painter<'a> {
+    /// 屏上圆角小于它（物理像素，[lod] corner × dpr）就按圆弧画（sheet::corner）。
+    pub corner_min: f32,
     pub out: &'a mut Vec<Prim>,
     pub k: f32,
     pub dpr: f32,

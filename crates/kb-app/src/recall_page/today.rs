@@ -32,12 +32,12 @@ pub fn draw(ui: &mut Ui, theme: &Theme, m: &mut Measure, decks: &Decks, p: &Plac
     for k in &due {
         let s = tinted(theme, "recall_bar", &k.color);
         let w = free * k.due as f32 / total;
-        out.push(Prim::Fill { rect: [x, p.bar[1], x + w, p.bar[3]], radius: s.radius * d, color: s.fill.0 });
+        out.push(Prim::Fill { rect: [x, p.bar[1], x + w, p.bar[3]], radius: s.radius * d, corner: 1.0, color: s.fill.0 });
         x += w + gap;
         let key = tinted(theme, "recall_key", &k.color);
         let [kw, kh] = key.size.map(|v| v * d);
         let mid = ly + label_h / 2.0;
-        out.push(Prim::Fill { rect: [lx, mid - kh / 2.0, lx + kw, mid + kh / 2.0], radius: key.radius * d, color: key.fill.0 });
+        out.push(Prim::Fill { rect: [lx, mid - kh / 2.0, lx + kw, mid + kh / 2.0], radius: key.radius * d, corner: 1.0, color: key.fill.0 });
         let label = format!("{}  {}", k.title, k.due);
         let at = lx + kw + gap * 2.0;
         text(&mut out, theme, [at, ly], p.page[2] - at, &label, &bar.minor, d, Align::Start);

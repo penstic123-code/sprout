@@ -132,7 +132,7 @@ impl<'a> Ui<'a> {
     /// 在 rect（圆角 radius）里摆 f 的内容：画出来的被裁到 rect 里，框外的指针不算数。
     pub(crate) fn clipped<R>(&mut self, rect: Rect, radius: f32, f: impl FnOnce(&mut Self) -> R) -> R {
         let r = self.clip.last().map_or(rect, |c| geom::intersect(*c, rect));
-        self.sink().push(Prim::Clip { rect: r, radius });
+        self.sink().push(Prim::Clip { rect: r, radius, corner: 1.0 });
         self.clip.push(r);
         let out = f(self);
         self.clip.pop();

@@ -35,6 +35,6 @@ impl Anchors {
 pub fn paint(out: &mut Vec<Prim>, r: Rect, style: &Edges, dpr: f32) {
     let k = style.anchor_radius * dpr;
     for [x, y] in points(r) {
-        out.push(Prim::Fill { rect: [x - k, y - k, x + k, y + k], radius: k, color: style.anchor_color.0 });
+        out.push(Prim::Fill { rect: [x - k, y - k, x + k, y + k], radius: k, corner: 1.0, color: style.anchor_color.0 });
     }
 }

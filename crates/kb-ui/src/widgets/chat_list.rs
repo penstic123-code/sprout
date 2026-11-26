@@ -207,7 +207,7 @@ impl Ui<'_> {
                             }
                             // 画面上盖一层卡片底色，随淡入变透明（没有整层透明度的图元，盖一层最省）。
                             if pic.is_some() && seen < 1.0 {
-                                ui.sink().push(Prim::Fill { rect: drawn, radius: s.radius * d, color: fade(s.fill.0, (1.0 - seen) * s.opacity) });
+                                ui.sink().push(Prim::Fill { rect: drawn, radius: s.radius * d, corner: 1.0, color: fade(s.fill.0, (1.0 - seen) * s.opacity) });
                             }
                         });
                         let line = s.tag.size * s.tag.line_height * d;

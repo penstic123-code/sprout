@@ -28,7 +28,7 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Deck, r:
     // 后片：页签从后片上沿往上长，后片本身在页签下面。
     let th = tab.size[1] * d;
     let back = [r[0], r[1] + th, r[2], r[3]];
-    out.push(Prim::Fill { rect: [r[0], r[1], r[0] + tab.size[0] * d, back[1] + tab.radius * d * 2.0], radius: tab.radius * d, color: tab.fill.0 });
+    out.push(Prim::Fill { rect: [r[0], r[1], r[0] + tab.size[0] * d, back[1] + tab.radius * d * 2.0], radius: tab.radius * d, corner: 1.0, color: tab.fill.0 });
     sheet(out, back, &f, d);
     // 夹口露出的卡：每 rule.band 张露一张，最多 rule.lift 张；越靠后的越往上、往里缩。悬停时一起往上抽。
     let fr_rect = front(theme, [r[0], r[1] + up, r[2], r[3] + up], lift, d);
@@ -60,9 +60,9 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Deck, r:
     let my = num_y + line(&f.body, d) / 2.0 - mh / 2.0;
     let bar = [x1 - mw, my, x1, my + mh];
     let share = if deck.total == 0 { 0.0 } else { deck.remembered as f32 / deck.total as f32 };
-    out.push(Prim::Fill { rect: bar, radius: meter.radius * d, color: meter.fill2.0 });
+    out.push(Prim::Fill { rect: bar, radius: meter.radius * d, corner: 1.0, color: meter.fill2.0 });
     if share > 0.0 {
-        out.push(Prim::Fill { rect: [bar[0], bar[1], bar[0] + mw * share, bar[3]], radius: meter.radius * d, color: meter.fill.0 });
+        out.push(Prim::Fill { rect: [bar[0], bar[1], bar[0] + mw * share, bar[3]], radius: meter.radius * d, corner: 1.0, color: meter.fill.0 });
     }
 }
 
@@ -70,7 +70,7 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Deck, r:
 pub fn cover_art(out: &mut Vec<Prim>, theme: &Theme, color: &str, r: Rect, radius: f32, d: f32) {
     let s = tinted(theme, "recall_cover", color);
     let [cx, cy] = [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0];
-    out.push(Prim::Clip { rect: [r[0], r[1], r[2], r[3] + radius], radius });
+    out.push(Prim::Clip { rect: [r[0], r[1], r[2], r[3] + radius], radius, corner: 1.0 });
     let ring = vec![[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]];
     let mid = s.fill.mix(s.fill2, 0.5).0;
     out.push(Prim::Area { rings: vec![ring], paint: Paint::Radial { center: [cx, cy], radius: (r[2] - r[0]) / 2.0, stops: [(0.0, s.fill.0), (0.6, mid), (1.0, s.fill2.0)] } });

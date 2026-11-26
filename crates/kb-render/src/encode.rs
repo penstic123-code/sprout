@@ -1,6 +1,6 @@
 //! 图元 → vello 场景，一种图元一段。
 
-use kb_scene::draw::{Paint, Point, Prim, Rect};
+use kb_scene::draw::{Paint, Point, Prim, Rect, corner_path};
 use vello::{
     Scene,
     kurbo::{self, Affine, BezPath, Cap, Join, RoundedRect, Stroke},
@@ -14,8 +14,9 @@ use crate::{images::Images, text::TextCache, tiles::Tiles};
 pub fn prim(scene: &mut Scene, text: &mut TextCache, tiles: &mut Tiles, images: Option<&mut Images>, turns: &mut Vec<Affine>, p: &Prim) {
     let id = turns.last().copied().unwrap_or(Affine::IDENTITY);
     match p {
-        Prim::Fill { rect, radius, color } => match sharp(rect, *radius) {
+        Prim::Fill { rect, radius, corner, color } => match sharp(rect, *radius) {
             Some(r) => scene.fill(Fill::NonZero, id, Color::new(*color), None, &r),
+            None if *corner > 1.0 => scene.fill(Fill::NonZero, id, Color::new(*color), None, &smooth(rect, *radius, *corner)),
             None => scene.fill(Fill::NonZero, id, Color::new(*color), None, &rounded(rect, *radius)),
         },
         Prim::Stroke { rect, radius, color, width, dash } => {
@@ -71,8 +72,9 @@ pub fn prim(scene: &mut Scene, text: &mut TextCache, tiles: &mut Tiles, images: 
             let at = Affine::translate((x as f64, y as f64)) * Affine::scale(k as f64);
             scene.fill(Fill::NonZero, id, &brush.with_alpha(*alpha), Some(at), &shape)
         }
-        Prim::Clip { rect, radius } => match sharp(rect, *radius) {
+        Prim::Clip { rect, radius, corner } => match sharp(rect, *radius) {
             Some(r) => scene.push_clip_layer(Fill::NonZero, id, &r),
+            None if *corner > 1.0 => scene.push_clip_layer(Fill::NonZero, id, &smooth(rect, *radius, *corner)),
             None => scene.push_clip_layer(Fill::NonZero, id, &rounded(rect, *radius)),
         },
         Prim::Unclip => scene.pop_layer(),
@@ -107,7 +109,7 @@ impl Batch {
     /// p 能并进来就并、返回 true；不能并的，先把手上并好的画掉、返回 false（调用方照常编码 p，先后不变）。
     pub fn add(&mut self, scene: &mut Scene, turned: bool, p: &Prim) -> bool {
         match p {
-            Prim::Fill { rect, radius, color } if !turned && color[3] >= 1.0 && *radius < SHARP_BELOW => {
+            Prim::Fill { rect, radius, color, .. } if !turned && color[3] >= 1.0 && *radius < SHARP_BELOW => {
                 if self.color != Some(*color) {
                     self.flush(scene);
                     self.color = Some(*color);
@@ -149,6 +151,22 @@ fn sharp(r: &Rect, radius: f32) -> Option<kurbo::Rect> {
 
 fn rounded(r: &Rect, radius: f32) -> RoundedRect {
     RoundedRect::new(r[0] as f64, r[1] as f64, r[2] as f64, r[3] as f64, radius as f64)
+}
+
+/// 连续曲率角的圆角矩形（restyle-v3.md 2.10）：四段三次贝塞尔 + 四条直边，形状只在 kb-scene draw::corner_path 算一处。
+fn smooth(r: &Rect, radius: f32, k: f32) -> BezPath {
+    let pt = |p: &Point| (p[0] as f64, p[1] as f64);
+    let mut b = BezPath::new();
+    for (i, [p0, c1, c2, p3]) in corner_path(*r, radius, k).iter().enumerate() {
+        if i == 0 {
+            b.move_to(pt(p0));
+        } else {
+            b.line_to(pt(p0));
+        }
+        b.curve_to(pt(c1), pt(c2), pt(p3));
+    }
+    b.close_path();
+    b
 }
 
 /// 虚线圆角矩形：沿边走一圈（直边两点、圆角几段折线），按 [实, 空] 切成一段段，放进同一条路径描一次。

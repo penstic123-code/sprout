@@ -56,8 +56,10 @@ style!(
 );
 
 style!(
-    /// 凹槽：槽里上沿一道内影（shadow），底沿一道 width 宽的亮线（bottom）。托盘、分段槽、拨钮槽、坐标面。
-    WellStyle / WellPatch { shadow: ShadowStyle, bottom: Rgba, width: f32 }
+    /// 凹槽：槽里上沿一道内影（shadow），底沿一道 width 宽的亮线（bottom）。分段槽、拨钮槽。
+    /// 浅槽（区域、坐标面，restyle-v3.md 1.12）多两样：第二层内影 shadow2（一层散开、一层贴着上沿），
+    /// 槽**外**底下一线亮 lip（bottom 是槽里的底线，两者各管各的）。
+    WellStyle / WellPatch { shadow: ShadowStyle, shadow2: ShadowStyle, bottom: Rgba, lip: Rgba, width: f32 }
 );
 
 style!(
@@ -110,6 +112,9 @@ style!(
         fixed: f32,
         size: [f32; 2],
         radius: f32,
+        /// 角形（restyle-v3.md 2.10）：超椭圆的 k，1 = 圆弧，2 ≈ 苹果式连续曲率角。没写的取 [global] corner（Theme::resolve）；
+        /// 胶囊和圆（圆角到了短边一半）画的时候总是圆弧（kb-scene sheet::corner）。
+        corner: f32,
         padding: f32,
         /// 皮肤特征尺寸：色带高、标签页高、丝带长、存根宽……每种装饰自己解释；0 就是没有。
         band: f32,

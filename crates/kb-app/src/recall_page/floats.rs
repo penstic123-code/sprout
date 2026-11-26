@@ -24,7 +24,7 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Deck, ca
     let name_h = line(&s.title, d);
     let y = side[1] + (band - name_h) / 2.0;
     let [kw, kh] = [key.size[0] * d * 1.6, key.size[1] * d * 2.0];
-    out.push(Prim::Fill { rect: [side[0], y + name_h / 2.0 - kh / 2.0, side[0] + kw, y + name_h / 2.0 + kh / 2.0], radius: key.radius * d, color: key.fill.0 });
+    out.push(Prim::Fill { rect: [side[0], y + name_h / 2.0 - kh / 2.0, side[0] + kw, y + name_h / 2.0 + kh / 2.0], radius: key.radius * d, corner: 1.0, color: key.fill.0 });
     let x = side[0] + kw * 2.0;
     text(out, theme, [x, y], side[2] - x, &deck.title, &s.title, d, Align::Start);
     let minor = format!("{} 张到期 · 共 {} 张", deck.due, deck.total);
@@ -73,7 +73,7 @@ pub fn dot(out: &mut Vec<Prim>, theme: &Theme, color: &str, c: &Card, at: [f32; 
     let r = [at[0] - size, at[1], at[0], at[1] + size];
     let w = s.stroke.width * d;
     let inner = [r[0] + w, r[1] + w, r[2] - w, r[3] - w];
-    let fill = |out: &mut Vec<Prim>, rect: Rect, color: [f32; 4]| out.push(Prim::Fill { rect, radius: size, color });
+    let fill = |out: &mut Vec<Prim>, rect: Rect, color: [f32; 4]| out.push(Prim::Fill { rect, radius: size, corner: 1.0, color });
     match c.state {
         _ if c.is_due(now) => fill(out, r, s.fill2.0),
         State::Remembered => fill(out, r, s.fill.0),
@@ -81,7 +81,7 @@ pub fn dot(out: &mut Vec<Prim>, theme: &Theme, color: &str, c: &Card, at: [f32; 
             fill(out, r, s.stroke.color.0);
             fill(out, inner, bg);
             if c.state == State::Learning {
-                out.push(Prim::Clip { rect: [r[0], (r[1] + r[3]) / 2.0, r[2], r[3]], radius: 0.0 });
+                out.push(Prim::Clip { rect: [r[0], (r[1] + r[3]) / 2.0, r[2], r[3]], radius: 0.0, corner: 1.0 });
                 fill(out, r, s.fill.0);
                 out.push(Prim::Unclip);
             }

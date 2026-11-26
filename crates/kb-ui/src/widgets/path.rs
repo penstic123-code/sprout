@@ -17,7 +17,7 @@ impl Ui<'_> {
         let mut x = x0;
         if dot {
             let r = pt.size[0] * d / 2.0;
-            self.sink().push(Prim::Fill { rect: [x, mid - r, x + 2.0 * r, mid + r], radius: r, color: pt.fill.0 });
+            self.sink().push(Prim::Fill { rect: [x, mid - r, x + 2.0 * r, mid + r], radius: r, corner: 1.0, color: pt.fill.0 });
             x += 2.0 * r + pt.padding * d;
         }
         let last = names.len().saturating_sub(1);

@@ -1,0 +1,75 @@
+# 深色：夜里的展厅（lab/v3-look-dark.css）。桌面是暖炭黑，外壳（导航、聊天栏、按钮、菜单）退到暗处、靠发丝一样的棱认边；
+# 卡和纸是被灯照着的象牙卡纸：纸上的一套 $paper*（default.toml 里纸类的段只引它）换成象牙纸，卡（编辑页的纸也是它）
+# 另用只在这里有的 [elev.paper]。区域色同色相、降明度、彩度不动（深而饱满，不是粉彩）。
+# 样张里的衬线展示字、纸齿、桌面中心柔光不搬（字体只有一种、没有纸纹、桌面不做渐变）。
+[tokens]
+# ── 暗处：托盘 < 桌面 < 面板 < 外壳上凸起的小件 < 内嵌
+desk    = "#161514"
+desk_hi = "#1E1D1B"
+tray    = "#121110"
+inset   = "#2A2825"
+panel   = "#1C1B19"
+face    = "#242220"
+hover   = "#FFF8EB0D"   # 暖白 5%
+sink    = "#151412"     # oklch(0.19 0.004 85)：暗处的浅槽比桌面再沉一档
+ink     = "#ECE6DB"     # 象牙白，不用纯白
+ink2    = "#B5AEA3"
+ink3    = "#847E75"
+ink4    = "mix($ink, $clear, 0.78)"
+shade   = "#000000"
+hair    = "#FFF8EB14"   # 暖白 8%
+track   = "#FFF8EB14"
+sticky     = "#DBC99E"  # oklch(0.84 0.06 88)：暗处的便签黄收彩度
+ink_sticky = "mix($paper_ink, $clear, 0.38)"
+# ── 纸上的一套：被灯照着的象牙卡纸
+paper      = "#EDE8DF"
+paper_ink  = "#24211D"
+paper_ink2 = "#4B463F"
+paper_ink3 = "#857E73"
+# ── 外壳的影：暗处只要一点
+sh_e1l_near = { blur = 2,  dy = 1,  spread = 0,   color = "#00000080" }
+sh_e1l_far  = { blur = 0,  dy = 0,  spread = 0,   color = "$clear" }
+sh_e1_near  = { blur = 2,  dy = 1,  spread = 0,   color = "#0000008C" }
+sh_e1_far   = { blur = 18, dy = 8,  spread = -8,  color = "#00000099" }
+sh_e2_near  = { blur = 4,  dy = 2,  spread = 0,   color = "#0000008C" }
+sh_e2_far   = { blur = 36, dy = 18, spread = -14, color = "#000000B3" }
+sh_press    = { blur = 0,  dy = 0,  spread = 0,   color = "$clear" }
+sh_well     = { blur = 2,  dy = 1,  spread = 0,   color = "#00000099" }
+bevel       = { top = "#FFF8EB0F", bottom = "#FFF8EB0D", width = "$w_edge" }
+bevel_ink   = { top = "#FFFFFF80", bottom = "#00000040", width = "$w_edge" }
+well        = { shadow = "$sh_well", bottom = "#FFF8EB0A", width = "$w_edge" }
+well_sink   = { shadow = { blur = 6, dy = 2, spread = 0, color = "#0000008C" }, shadow2 = "$sh_none", bottom = "$clear", lip = "#FFF8EB0D", width = "$w_edge" }
+# ── 纸的高度：顶上一线亮、底下一线暗；贴地一道又紧又黑的影，往外一片宽而淡的
+bevel_paper   = { top = "#FFFDF8D9", bottom = "#6E5C4029", width = "$w_edge" }
+sh_paper_near = { blur = 3,  dy = 3,  spread = -1,  color = "#000000A6" }
+sh_paper_far  = { blur = 40, dy = 22, spread = -12, color = "#000000BF" }
+
+[elev.paper]    # 纸（只在深色里）：卡、编辑页的纸
+bevel   = "$bevel_paper"
+shadow  = "$sh_paper_near"
+shadow2 = "$sh_paper_far"
+
+[node.card]
+elev = "paper"
+
+# 区域色：淡底浓一点（18%，暗处要压得住），深一档 0.58，区域浅槽暗处再沉一档、只带一丝色相
+[region]
+soft  = { into = "$paper", t = 0.82 }
+line  = { l = 0.58 }
+tray  = { l = 0.19, c = 0.008 }
+tint  = { into = "$paper", t = 0.82 }
+
+[palette.coral]
+src = "oklch(0.62 0.13 35)"
+[palette.sun]
+src = "oklch(0.76 0.14 80)"
+[palette.lime]
+src = "oklch(0.70 0.13 125)"
+[palette.green]
+src = "oklch(0.62 0.12 150)"
+[palette.teal]
+src = "oklch(0.58 0.09 185)"
+[palette.sky]
+src = "oklch(0.55 0.11 250)"
+[palette.violet]
+src = "oklch(0.55 0.11 295)"

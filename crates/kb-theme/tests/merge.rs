@@ -25,7 +25,7 @@ fn layers_apply_in_order_and_slots_follow_tint() {
     let paint = t.parse_patch(r#"fill = "@bg""#).unwrap();
     let s = t.look(Lod::Card, "idea", &[&region], Some(&paint), None, &[]).style;
     // 旧数据：色板旧名 sage 指回 green，旧格名 @bg 读作 @soft（源色 16% 进纸色）
-    assert_eq!(s.fill, Rgba::parse("mix(oklch(0.76 0.14 150), #FBFCFD, 0.84)").unwrap(), "@bg 取区域那一家的淡底（调色盘涂的色纸）");
+    assert_eq!(s.fill, Rgba::parse("mix(oklch(0.76 0.14 150), #FDFCFA, 0.84)").unwrap(), "@bg 取区域那一家的淡底（调色盘涂的色纸）");
     let s = t.look(Lod::Card, "idea", &[&region], Some(&inst), None, &["hover"]).style;
     assert_eq!(s.radius, 2.0, "实例盖区域");
     assert_eq!(s.lift, 1.0, "状态在最上面");

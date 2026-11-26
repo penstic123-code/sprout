@@ -498,7 +498,7 @@ impl Board {
                 // 短边屏上不到 [lod] flat（逻辑像素）：只剩一块平涂的直角面。影、棱、圆角（不到一像素）、淡墨条、远看的图在这么小时分辨不出，
                 // 一屏几千张时却是开销的大头；这里不查节点、不查皮肤，一张卡一个填充，渲染器再把连着的同色直角填充并成一条路径（restyle-v3.md 2.10）。
                 if (rect[2] - rect[0]).min(rect[3] - rect[1]) < theme.lod.flat * dpr {
-                    items.push(Prim::Fill { rect, radius: 0.0, color: sheet::fade(paper.fill, p.alpha * fade) });
+                    items.push(Prim::Fill { rect, radius: 0.0, corner: 1.0, color: sheet::fade(paper.fill, p.alpha * fade) });
                     continue;
                 }
                 let node = &snap.nodes[&item.node];
@@ -515,6 +515,7 @@ impl Board {
                     font: &theme.global.font,
                     font_mono: &theme.global.font_mono,
                     doodles: &theme.doodle,
+                    corner_min: theme.lod.corner * dpr,
                     dry: false,
                 }, rect, paper, item, image, sp, theme, k);
                 continue;
@@ -553,6 +554,7 @@ impl Board {
                 font_mono: &theme.global.font_mono,
                 pencil: &theme.pencil,
                 doodles: &theme.doodle,
+                corner_min: theme.lod.corner * dpr,
                 seed: inst.id.seed(),
                 editing: ui.editing == Some(inst.id),
             };
@@ -723,7 +725,7 @@ impl Board {
             if level == Lod::Card && rel.status != RelationStatus::Suggested && (near || dragging.is_some()) {
                 let k = theme.edge.handle_radius * dpr;
                 let [cr, cg, cb, ca] = theme.edge.handle_color.0;
-                top.push(Prim::Fill { rect: [h[0] - k, h[1] - k, h[0] + k, h[1] + k], radius: k, color: [cr, cg, cb, ca * fade] });
+                top.push(Prim::Fill { rect: [h[0] - k, h[1] - k, h[0] + k, h[1] + k], radius: k, corner: 1.0, color: [cr, cg, cb, ca * fade] });
             }
             edge_lines.push(line);
         }
@@ -822,7 +824,7 @@ fn far(p: &mut Painter, rect: Rect, paper: &NodeStyle, item: &Item, image: Optio
     let (x, y) = (rect[0] + pad, y + (line - h) / 2.0);
     for (i, w) in item.greek.iter().enumerate() {
         let top = y + line * i as f32;
-        p.out.push(Prim::Fill { rect: [x, top, x + w * k, top + h], radius: 0.0, color });
+        p.out.push(Prim::Fill { rect: [x, top, x + w * k, top + h], radius: 0.0, corner: 1.0, color });
     }
 }
 

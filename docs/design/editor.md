@@ -109,7 +109,7 @@
 | 小节 | 内容 | 存在哪 |
 |---|---|---|
 | 字体 | 霞鹜文楷 400 / 500 两档，字号小 / 中 / 大三档 | `settings.toml` 的 `[fonts]`（接法见 [restyle-build.md](restyle-build.md) 第 5 节） |
-| 外观 | 三张小桌面（冷灰 / 暖灰 / 暖纸）+ 便签色 | `settings.toml` 的 `[look]`（选哪份 `styles/*.toml`，旧三份风格退役） |
+| 外观 | 三张小桌面（暖白 / 冷灰 / 深色）+ 便签色 | `settings.toml` 的 `[look] style`（`warm` / `cool` / `dark`，选哪份 `assets/theme/styles/*.toml`，V4 出的三份） |
 | 画笔 | 画笔样条、墨色点；没有手写笔时按住哪个键画 | 默认画笔、颜色和按键写 `settings.toml` |
 | AI | 聊天用哪个模型（`task.chat.model`）、例行活用哪个模型（`task.routine.model`；分法见 [tokens.md](tokens.md) 第 5 节，`hard` 只在文件里改）、每日整理时间、聊天里建卡时当场连线（开关）、密钥（"已存在本机 · 更换"，密钥在 Windows 凭据管理器） | 知识库 `settings.toml`（kb-settings，[chat-ai.md](chat-ai.md)） |
 | 备份与同步、导出 | 见 [ui-redesign.md](ui-redesign.md)「设置规矩」「导入导出规矩」；数据设计见 [sync.md](sync.md) | 同上 |

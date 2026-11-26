@@ -470,7 +470,7 @@
 | IN3 导入 | 已合（24476d8）：kb-import（来源、Obsidian 映射、判重、分批、取消、进度、投递口），`kb <库> import <路径>`；app 接线（导入按钮、拖进窗口、进度行、投递口启动）归 S2a / S3 |
 | IN4 附件文字进检索 | 已合（41e19d5）：fts_file、向量按页分块、`read` 的 `files` / `pages`、`search` 带 `page`；derived 版本 9。欠：一卡多附件时页码不带文件名；PDF 来源皮肤归 B1 |
 | vpen 画笔小纸 | 未开始，S1 后：粗细滑杆、透明度、橡皮擦大小、收藏笔和颜色、j 样子（主人 2026-11-26） |
-| V4 暖白、浅槽、连续曲率角（主人 2026-11-26 定稿，restyle-v3.md 1.12、2.10） | 进行中（vwarm，含三套桌面暖白 / 冷灰 / 深色、所有圆角面连续角 k≈2），B1 前 |
+| V4 暖白、浅槽、连续曲率角 | 已合（069033f）：暖白九个 token、三套桌面 `assets/theme/styles/{warm,cool,dark}.toml`（`[look] style`）、纸上一套 token（`paper*`，深色时纸仍是象牙色）、区域改成不描边的浅槽、所有圆角面连续曲率角 k=2（`corner_path`）；perf-gate 1280 P99 7.0 / 最大 10.1，1920 P99 4.3 / 最大 5.7。欠：深色下区域槽几乎看不出、深色卡上分隔线发亮；区域圆角待 B1 定；闪卡首页的面和小块合并时先按圆弧（corner 1.0），B1 时改 |
 | B1 白板样子 · B2 远看三档 · B4a 手势 · B4b 两级浮条和菜单 · B4c 子白板和聚焦看 | 未开始 |
 | S1 沉浸编辑页 · S2a 收集盒 · S2b 托盘 · S3 导入导出 · S4 搜索（E6） · S5 设置（E7） · S6 主页 · S7 阅读 · S8 个人页 · S10a 四象限 · S10b 周历 · P12b / c 闪卡 | 未开始 |
 | P12a 闪卡数据 | 已合（4831ca1）：卡包 / 子卡包 / 颜色 / 闪卡标记 / AI 待收卡都在属性里；命令 deck_create / deck_edit / deck_delete / deck_move / flashcard / propose_card / accept_card / reject_card，只读 decks / deck_cards；review 只收三档；复习要先做成闪卡；收集盒查询排除卡包和闪卡。欠：拒过的 AI 卡没记，可能再出 |

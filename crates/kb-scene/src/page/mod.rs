@@ -121,10 +121,10 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
         face.shadow2 = theme.ui.page.half_shadow;
     }
     let g = &theme.global;
-    let mut p = Painter { out, k: d, dpr: d, pencil: &theme.pencil, seed: doc.seed, opacity: 1.0, anchor: [s.rect[0], s.rect[1]], font: &g.font, font_mono: &g.font_mono, doodles: &theme.doodle, dry: false };
+    let mut p = Painter { out, k: d, dpr: d, corner_min: theme.lod.corner * d, pencil: &theme.pencil, seed: doc.seed, opacity: 1.0, anchor: [s.rect[0], s.rect[1]], font: &g.font, font_mono: &g.font_mono, doodles: &theme.doodle, dry: false };
     sheet::paint(&mut p, s.rect, &face, face.fill);
     let radius = sheet::radius(&face, d, s.rect);
-    p.out.push(Prim::Clip { rect: s.rect, radius });
+    p.out.push(Prim::Clip { rect: s.rect, radius, corner: sheet::corner(face.corner, radius, s.rect, p.corner_min) });
     p.opacity = s.alpha;
 
     let r = &theme.ui.page;
@@ -177,7 +177,7 @@ fn fade(out: &mut Vec<Prim>, rect: Rect, r: &PageRule, d: f32, face: Color) {
     let clear = [face[0], face[1], face[2], 0.0];
     let ring = vec![[rect[0], from], [rect[2], from], [rect[2], to], [rect[0], to]];
     out.push(Prim::Area { rings: vec![ring], paint: Paint::Linear { from: [rect[0], from], to: [rect[0], to], stops: [(0.0, clear), (1.0, face)] } });
-    out.push(Prim::Fill { rect: [rect[0], to, rect[2], rect[3]], radius: 0.0, color: face });
+    out.push(Prim::Fill { rect: [rect[0], to, rect[2], rect[3]], radius: 0.0, corner: 1.0, color: face });
 }
 
 /// 先量 f 画出来多高，落在可见范围里才真画（看不见的块不出图元，长文章也只出一屏的量）。
@@ -258,7 +258,7 @@ pub(crate) fn faded(c: Rgba, o: f32) -> Color {
 
 pub(crate) fn fill(p: &mut Painter, rect: Rect, radius: f32, c: Rgba) {
     if !p.dry {
-        p.out.push(Prim::Fill { rect, radius, color: faded(c, p.opacity) });
+        p.out.push(Prim::Fill { rect, radius, corner: 1.0, color: faded(c, p.opacity) });
     }
 }
 
