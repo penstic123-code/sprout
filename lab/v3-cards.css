@@ -247,6 +247,53 @@ body.vj .fcz .fnav.next{right:-80px}
 body.vj .fcz .fnav.off{opacity:.3;pointer-events:none}
 body.vj .fcz .stamp{position:absolute;left:50%;top:18px;display:flex;align-items:center;gap:6px;height:32px;padding:0 14px 0 10px;border-radius:var(--r-pill);background:var(--inset);font:400 14px/1 var(--font);color:var(--ink-2);letter-spacing:var(--tr-s);transform:translateX(-50%);opacity:0;transition:opacity var(--d-1);pointer-events:none}
 body.vj .fcz .stamp svg{width:16px;height:16px}
+/* 题型。对 = 叶绿，错 = 珊瑚，只用在判完之后；没判之前全是墨色和内嵌底 */
+/* 图：问题区左图右字，图出血圆角 */
+body.vj .fcz .k-img .qz{display:grid;grid-template-columns:46% 1fr;grid-template-rows:auto 1fr;column-gap:32px;padding-bottom:calc(var(--stub) + 22px)}
+body.vj .fcz .k-img .cm{grid-column:1/-1;margin-bottom:16px}
+body.vj .fcz .qimg{align-self:center;aspect-ratio:3/2;border-radius:var(--r-m);overflow:hidden;box-shadow:var(--edge)}
+body.vj .fcz .qimg svg{display:block;width:100%;height:100%}
+body.vj .fcz .k-img .q{padding:0;text-align:left;place-items:center start}
+/* 选择：选项列表放在答案区，不盖纸；单选圆、多选方 */
+body.vj .fcz .k-choice .az{padding:4px 48px 0;display:flex;flex-direction:column}
+body.vj .fcz .opts{display:flex;flex-direction:column;gap:8px}
+body.vj .fcz .opt{display:flex;align-items:center;gap:14px;min-height:50px;padding:0 18px;border-radius:var(--r-m);background:var(--inset)!important;font:400 16px/1.4 var(--font)!important;color:var(--ink)!important;letter-spacing:var(--tr-tight);text-align:left;transition:background var(--d-2) var(--ease),box-shadow var(--d-2) var(--ease),transform var(--d-1) var(--ease),opacity var(--d-2)}
+body.vj .fcz .fcard:not(.judged) .opt:hover{background:var(--face)!important;box-shadow:var(--s-ctl)}
+body.vj .fcz .fcard:not(.judged) .opt:active{transform:scale(.99)}
+body.vj .fcz .judged .opt{pointer-events:none}
+body.vj .fcz .ob{flex:none;width:18px;height:18px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--ink-3);display:grid;place-items:center;transition:background var(--d-2),box-shadow var(--d-2)}
+body.vj .fcz .multi .ob{border-radius:5px}
+body.vj .fcz .ob svg{width:12px;height:12px;color:#fff;stroke-width:2.4}
+body.vj .fcz .opt.sel{background:var(--face)!important;box-shadow:var(--s-ctl)}
+body.vj .fcz .opt.sel .ob{background:var(--ink);box-shadow:none}
+body.vj .fcz .opt.right{background:color-mix(in oklab,var(--face) 78%,var(--v-green))!important}
+body.vj .fcz .opt.right .ob{background:oklch(from var(--v-green) .6 c h);box-shadow:none}
+body.vj .fcz .opt.miss{background:color-mix(in oklab,var(--face) 90%,var(--v-green))!important}
+body.vj .fcz .opt.miss .ob{background:none;box-shadow:inset 0 0 0 1.5px oklch(from var(--v-green) .6 c h)}
+body.vj .fcz .opt.miss .ob svg{color:oklch(from var(--v-green) .6 c h)}
+body.vj .fcz .opt.wrong{background:color-mix(in oklab,var(--face) 80%,var(--v-coral))!important}
+body.vj .fcz .opt.wrong .ob{background:oklch(from var(--v-coral) .62 c h);box-shadow:none}
+body.vj .fcz .opt.dim{opacity:.45}
+body.vj .fcz .fok{align-self:flex-end;margin-top:14px;height:38px;padding:0 22px;border-radius:var(--r-pill);background:var(--ink)!important;color:#fff!important;font:500 14px/1 var(--font)!important;letter-spacing:var(--tr-m);box-shadow:var(--s-ink);transition:opacity var(--d-2)}
+body.vj .fcz .fok:disabled{opacity:.25;box-shadow:none;cursor:default}
+/* 填空：空 = 一段带底线的输入框；判完：对的叶绿底线，错的珊瑚底线 + 小字划掉你写的 */
+body.vj .fcz .fbl{display:inline-block;height:1.25em;margin:0 .12em;padding:0 .2em;border:none;border-bottom:2px solid var(--ink-4);border-radius:6px 6px 0 0;background:color-mix(in srgb,var(--rv) 10%,transparent);font:inherit;color:var(--ink);text-align:center;outline:none;vertical-align:baseline;transition:border-color var(--d-2),background var(--d-2)}
+body.vj .fcz .fbl:focus{border-bottom-color:var(--rv-line);background:color-mix(in srgb,var(--rv) 18%,transparent)}
+body.vj .fcz .bl{margin:0 .12em;padding:0 .1em;border-bottom:2px solid}
+body.vj .fcz .bl.ok{border-color:oklch(from var(--v-green) .6 c h)}
+body.vj .fcz .bl.bad{border-color:oklch(from var(--v-coral) .62 c h)}
+body.vj .fcz .bl s{margin-right:.3em;font-size:.62em;color:var(--ink-3);text-decoration-color:oklch(from var(--v-coral) .62 c h)}
+body.vj .fcz .az mark{background:none;color:var(--ink);border-bottom:2px solid var(--rv)}
+/* 作答：问题下面一个输入框（在封纸上方）；撕开后左右对照 */
+body.vj .fcz .fty{flex:none;margin:0 0 calc(var(--stub) + 16px);height:46px;padding:0 18px;border:none;border-radius:var(--r-m);background:var(--inset);font:400 16px/1 var(--font);color:var(--ink);outline:none;transition:background var(--d-2),box-shadow var(--d-2)}
+body.vj .fcz .fty::placeholder{color:var(--ink-3)}
+body.vj .fcz .fty:focus{background:var(--face);box-shadow:var(--edge),0 0 0 1.5px var(--rv-line)}
+body.vj .fcz .k-type .q{padding-bottom:12px}
+body.vj .fcz .cmp{display:grid;grid-template-columns:1fr 1fr;gap:32px}
+body.vj .fcz .cmp>div+div{padding-left:32px;box-shadow:-1px 0 0 var(--line, rgba(28,36,48,.08))}
+body.vj .fcz .cmp small{display:block;margin-bottom:10px;font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:var(--tr-s)}
+body.vj .fcz .cmp p{font-size:17px}
+body.vj .fcz .cmp .mine{color:var(--ink-2)}
 /* 已做堆：右下角，评过的卡缩小落在这里 */
 body.vj .fpile{position:absolute;right:48px;bottom:44px;width:var(--fc-pile);height:calc(var(--fc-pile) * .66)}
 body.vj .fpile .fsk i{border-radius:8px}

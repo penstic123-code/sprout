@@ -39,6 +39,8 @@ const FC = {
   pileS: 0.12,         // 落到堆上时缩到卡宽的这么多
   riseMs: 340,         // 下一张从后面那叠升上来
   navMs: 260,          // ‹ › 换卡
+  judgeMs: 900,        // 选择 / 填空判完后停这么久，让人看清对错，再自动评分飞走
+  qZoneKind: { choice: 0.32, img: 0.5 },   // 这两种题问题区占卡高（选项、图要地方）
   dotsMax: 30,         // 进度点最多这么多个，再多换成细条
   // 首页卡包 = 文件夹（主人 2026-11-26 选定）：后片带页签，卡从夹口露出一截，前片上是封面
   folderW: 224, folderH: 200,   // 整个文件夹
@@ -136,6 +138,21 @@ const FC_CARDS = Object.entries(FC_RAW).flatMap(([deck, s]) => s.split('\n').map
   const [q, a, f] = l.split('|');
   return { id: `c${++FC_N}`, deck, q, a, st: { n: 'new', l: 'learn', k: 'known' }[f[0]], due: f.includes('!'), made: FC_N };
 }));
+// 别的题型（recall.md「题型和闪卡写法」）：t = choice 选择（opts：[字, 对?]，可以多个对）/ cloze 填空（问题里 ==答案==）/ type 作答；img = 问题里的图（photo 的种类）
+const FC_MORE = [
+  { deck: 'n3g', t: 'choice', q: '「食べたばかり」是什么意思？', opts: [['刚吃完', 1], ['光吃不干别的', 0], ['正要去吃', 0], ['吃了很久', 0]] },
+  { deck: 'course', t: 'choice', q: '下面哪些是意符？', opts: [['门上写着"推"的牌子', 1], ['地上画的排队线', 1], ['门把手的形状', 0], ['U 盘只能一个方向插', 0]] },
+  { deck: 'zsns', t: 'cloze', q: '分税制改革在 ==1994== 年，中央拿走了 ==增值税== 的大头。' },
+  { deck: 'course', t: 'type', q: '用一句话说清"映射"', a: '控制和结果在位置上对应。四个旋钮排成和四个灶眼一样的方阵，就不会拧错。' },
+  { deck: 'course', q: '这张照片的构图叫什么？', img: 'lake', a: '三分法：地平线压在下三分之一，月亮落在右上的交点。' },
+];
+FC_MORE.forEach((c) => FC_CARDS.push({ id: `c${++FC_N}`, a: '', st: 'learn', due: true, made: FC_N, ...c }));
+const fcMulti = (c) => c.opts.filter((o) => o[1]).length > 1;
+const fcKind = (c) => c.img ? 'img' : c.t === 'choice' && fcMulti(c) ? 'multi' : c.t || 'qa';
+// 选项打乱：按卡 id 定一个固定顺序（每次看到的一样，截图可复现）
+const fcOrder = (c) => c.opts.map((_, i) => i).sort((a, b) => fcHash(c.id + a) - fcHash(c.id + b));
+const fcHash = (t) => [...t].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 9973, 7);
+
 // AI 每晚从笔记里出的卡，等用户收下或不要
 const FC_SUGGEST = [
   { deck: 'zsns', q: '土地财政的循环什么时候停？', a: '地价不再上涨的时候：抵押品缩水，借新还旧转不动。', src: '债务与风险' },
@@ -542,8 +559,9 @@ function fcEdit(c, after) {
 /* ───────── 复习：一张卡，答案盖着纸；‹ › 换卡；揭开后拖卡评分 ───────── */
 function fcStudy(P, opts) {
   const d = P.get('d'), queue = (d && fcPack(d) ? fcIn(fcPack(d)) : FC_CARDS).filter((c) => c.due);
-  const direct = !opts.live;   // 直接打开网址 = 样张：停在第 FC_START 张，前面的已评
-  const S = FCS = { queue, pos: direct ? Math.min(FC_START, queue.length) - 1 : 0, rated: new Map(), t0: Date.now() };
+  const direct = !opts.live, t = P.get('t');   // 直接打开网址 = 样张：停在第 FC_START 张，前面的已评；&t=choice|multi|cloze|type|img 把这种题排到最前、从它开始
+  if (t) queue.sort((a, b) => (fcKind(b) === t) - (fcKind(a) === t));
+  const S = FCS = { queue, pos: direct && !t ? Math.min(FC_START, queue.length) - 1 : 0, rated: new Map(), ans: new Map(), t0: Date.now() };
   if (direct) queue.slice(0, S.pos).forEach((c) => S.rated.set(c.id, 'tick'));
   const root = S.root = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'zen fcz' }));
   root.style.setProperty('--cover-tex', toothTile(FC.cover, FC.coverK));
@@ -551,8 +569,19 @@ function fcStudy(P, opts) {
     <div class="desk"></div><div class="fpile"></div>`;
   root.querySelector('.back').addEventListener('click', () => fcGo(P.get('from') === 'deck' ? { m: 'deck', d } : {}));   // 从哪儿来回哪儿去：卡包页进来的回卡包，其余回首页
   if (!queue.length) return fcFinish();
-  fcShow(P.get('m') === 'open', 'none');
+  if (t && P.get('ans')) S.ans.set(queue[0].id, FC_DEMO_ANS[t]);   // 样张：判完的样子（不自动飞走）
+  fcShow(P.get('m') === 'open' || S.ans.has(queue[0]?.id) && S.pos === 0, 'none');
   if (P.get('drag')) { const c = root.querySelector('.fcard'); c.style.transform = fcPose(c, FC.rateX * 0.8, -12); }
+}
+const FC_DEMO_ANS = { choice: { picked: [1] }, multi: { picked: [0, 2] }, cloze: { v: ['1994', '营业税'] }, type: { mine: '旋钮的位置和灶眼的位置一一对上' }, qa: {}, img: {} };
+// 判完：记下作答，卡换成揭开的样子（对的绿、错的珊瑚，亮出正确项），停一会儿自动评分；想改评用 ‹
+function fcJudged(c, ans, ok) {
+  const S = FCS, g = ok ? 'tick' : 'again';
+  S.ans.set(c.id, ans);
+  fcShow(true, 'none');
+  S.root.querySelector(`.rate [data-g="${g}"]`).classList.add('on');
+  S.busy = true;
+  setTimeout(() => { S.busy = false; if (S.queue[S.pos] === c && !S.rated.has(c.id)) fcRate(g); }, FC_RM ? 0 : FC.judgeMs);
 }
 // 下一个要做的：pos 之后第一张没评的，没有就从头找，全评完就结束
 const fcAhead = (S) => { const n = S.queue.length; for (let k = 1; k <= n; k++) { const i = (S.pos + k) % n; if (!S.rated.has(S.queue[i].id)) return i; } return -1; };
@@ -618,7 +647,7 @@ function fcPose(card, dx, dy) {
 function fcRateDrag(card) {
   let s = null;
   card.addEventListener('pointerdown', (e) => {
-    if (!FCS.root.classList.contains('open') || e.target.closest('.peel, button') || FCS.busy) return;
+    if (!FCS.root.classList.contains('open') || e.target.closest('.peel, button, input') || FCS.busy) return;
     card.setPointerCapture(e.pointerId);
     card.classList.add('drag');
     s = { x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
@@ -648,24 +677,85 @@ function fcFinish() {
 function fcCard(root, c, revealed) {
   const h = Math.max(FC.cardH[0], Math.min(FC.cardH[1], innerHeight - FC.top - FC.rateRoom));
   const top = Math.max(FC.top, (innerHeight - h - FC.rateRoom) / 2);
-  const qh = Math.round(h * FC.qZone), pk = fcPack(c.deck);
+  const kind = fcKind(c), ans = FCS?.ans.get(c.id), zone = FC.qZoneKind[kind === 'multi' ? 'choice' : kind] || FC.qZone;
+  const qh = Math.round(h * zone), pk = fcPack(c.deck), long = [...c.q.replace(/==/g, '')].length > FC.qBig || kind === 'img';
   root.classList.toggle('open', revealed);
   root.querySelector('.zpath').innerHTML = fcCrumbs(fcPath(c.deck));
   const desk = root.querySelector('.desk');
   Object.entries({ top, width: FC.cardW, '--ch': h, '--qh': qh, '--stub': FC.stubH }).forEach(([k, v]) => desk.style.setProperty(k, v + 'px'));
   desk.innerHTML = `<div class="under u2"></div><div class="under u1"></div>
-    <article class="fcard" style="--rv:var(${pk.c})">
-      <div class="qz"><div class="cm"><i></i>${fcPath(c.deck).slice(-1)[0]}</div><div class="q ${[...c.q].length > FC.qBig ? 'long' : ''}">${c.q}</div></div>
-      <div class="az"><p>${c.a}</p></div>
-      <div class="cover"><div class="core"></div><div class="stub"></div>${revealed ? '' : '<div class="peel"><div class="shade"></div><div class="paper"><div class="gloss"></div></div></div>'}</div>
+    <article class="fcard k-${kind}${kind === 'multi' ? ' k-choice' : ''}${ans ? ' judged' : ''}" style="--rv:var(${pk.c})">
+      <div class="qz"><div class="cm"><i></i>${fcPath(c.deck).slice(-1)[0]}</div>${c.img ? `<div class="qimg">${photo(c.img)}</div>` : ''}<div class="q ${long ? 'long' : ''}"><span>${c.t === 'cloze' ? fcCloze(c.q, ans) : c.q}</span></div>${c.t === 'type' ? `<input class="fty" placeholder="写下你的答案" value="${ans?.mine || ''}">` : ''}</div>
+      <div class="az">${fcAnswer(c, ans)}</div>
+      ${c.t === 'choice' ? '' : `<div class="cover"><div class="core"></div><div class="stub"></div>${revealed ? '' : '<div class="peel"><div class="shade"></div><div class="paper"><div class="gloss"></div></div></div>'}</div>`}
       <button class="zb fed">${ic('edit')}</button>
       ${FC_RATES.map(([g, t]) => `<span class="stamp s-${g}" data-g="${g}">${ic(g)}${t}</span>`).join('')}
     </article>
     <button class="zb fnav prev">${ic('chev')}</button><button class="zb fnav next">${ic('chev')}</button>
     <div class="rate">${FC_RATES.map(([g, t, s]) => `<button data-g="${g}">${ic(g)}<span>${t}</span><small>${s}</small></button>`).join('')}</div>`;
-  fcShape(desk.querySelector('.cover'));
-  const peel = desk.querySelector('.peel');
-  if (peel) fcTearable(peel, () => root.classList.add('open'));
+  const card = desk.querySelector('.fcard'), peel = desk.querySelector('.peel');
+  if (desk.querySelector('.cover')) fcShape(desk.querySelector('.cover'));
+  // 撕开：作答题把写的字抄进对照栏
+  if (peel) fcTearable(peel, () => {
+    root.classList.add('open');
+    const ty = card.querySelector('.fty');
+    if (ty) { const mine = ty.value.trim(); FCS.ans.set(c.id, { mine }); card.querySelector('.mine').textContent = mine || '—'; ty.blur(); }
+  });
+  if (!ans) fcAsk(card, c, peel);
+}
+// 答案区：问答 = 答案；选择 = 选项列表（不盖纸）；填空 = 整句、答案描线；作答 = 你写的 | 答案 并排
+function fcAnswer(c, ans) {
+  if (c.t === 'choice') {
+    const multi = fcMulti(c), picked = new Set(ans?.picked || []);
+    const row = (i) => { const [t, r] = c.opts[i], p = picked.has(i), st = !ans ? '' : r ? (p || !multi ? 'right' : 'right miss') : p ? 'wrong' : 'dim';   // miss = 对的但没选上
+      return `<button class="opt ${st}" data-o="${i}"><i class="ob">${st.startsWith('right') ? ic('tick') : st === 'wrong' ? ic('x') : ''}</i><span>${t}</span></button>`; };
+    return `<div class="opts${multi ? ' multi' : ''}">${fcOrder(c).map(row).join('')}</div>${multi && !ans ? '<button class="fok" disabled>确定</button>' : ''}`;
+  }
+  if (c.t === 'cloze') return `<p>${c.q.replace(/==(.+?)==/g, '<mark>$1</mark>')}</p>`;
+  if (c.t === 'type') return `<div class="cmp"><div><small>你写的</small><p class="mine">${ans?.mine || '—'}</p></div><div><small>答案</small><p>${c.a}</p></div></div>`;
+  return `<p>${c.a}</p>`;
+}
+// 填空：没答 = 每个空一个输入框（宽按答案字数）；判完 = 对的绿线，错的珊瑚线 + 划掉你写的
+function fcCloze(q, ans) {
+  let k = 0;
+  return q.replace(/==(.+?)==/g, (_, w) => {
+    const i = k++, v = ans?.v?.[i];
+    if (!ans?.v) return `<input class="fbl" data-k="${i}" style="width:${[...w].length * 0.75 + 1.2}em">`;
+    return v === w ? `<span class="bl ok">${w}</span>` : `<span class="bl bad"><s>${v || '　'}</s>${w}</span>`;
+  });
+}
+// 作答：选择点一个就判（多个对的：点选后按"确定"）；填空回车判（一个都没填 = 撕开自评）；作答回车 = 撕开
+function fcAsk(card, c, peel) {
+  if (c.t === 'choice') {
+    const multi = fcMulti(c), picked = new Set(), ok = card.querySelector('.fok');
+    const judge = () => fcJudged(c, { picked: [...picked] }, c.opts.every(([, r], i) => !!r === picked.has(i)));
+    card.querySelector('.az').addEventListener('click', (e) => {
+      if (e.target.closest('.fok')) return picked.size && judge();
+      const o = e.target.closest('.opt');
+      if (!o) return;
+      const i = +o.dataset.o;
+      if (!multi) { picked.add(i); return judge(); }
+      picked.has(i) ? picked.delete(i) : picked.add(i);
+      o.classList.toggle('sel', picked.has(i));
+      ok.disabled = !picked.size;
+    });
+  }
+  if (c.t === 'cloze') {
+    const ins = [...card.querySelectorAll('.fbl')], words = [...c.q.matchAll(/==(.+?)==/g)].map((m) => m[1]);
+    ins.forEach((el, k) => el.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const v = ins.map((x) => x.value.trim());
+      if (!v.some(Boolean)) return peel?.dispatchEvent(new Event('tear'));
+      if (!el.value.trim() && k < ins.length - 1) return ins[k + 1].focus();
+      fcJudged(c, { v }, v.every((x, i) => x === words[i]));
+    }));
+    if (FCS.root.isConnected && document.hasFocus()) ins[0]?.focus();
+  }
+  if (c.t === 'type') {
+    const ty = card.querySelector('.fty');
+    ty.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); peel?.dispatchEvent(new Event('tear')); } });
+  }
 }
 
 /* ───────── 结束：卡按评分落成三小堆 ───────── */
