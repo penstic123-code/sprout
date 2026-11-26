@@ -6,7 +6,7 @@
 
 ## 5.1 主题文件
 
-主题格式只有一份：`assets/theme/default.toml`。Rust 把它编进程序，实验室（`lab/`）直接读同一个文件。层的顺序：内置默认 → 磁盘上的 default.toml → 用户的 `<vault>/.kb/theme.toml`，同一个深合并规则。风格文件已全部退役，在 `assets/theme/retired/styles/`，程序和实验室都不加载。实际字段以 `assets/theme/default.toml` 为准，下面是最初的示意。
+主题格式只有一份：`assets/theme/default.toml`。Rust 把它编进程序，实验室（`lab/`）直接读同一个文件。层的顺序：内置默认 → 磁盘上的 default.toml → 字体设置层（由 `settings.toml` 的 `[fonts]` 生成的小覆盖，kb-app `themes.rs`，默认设置时为空）→ 用户的 `<vault>/.kb/theme.toml`，同一个深合并规则。风格文件已全部退役，在 `assets/theme/retired/styles/`，程序和实验室都不加载。实际字段以 `assets/theme/default.toml` 为准，下面是最初的示意。
 
 和示意相比多了：`[tokens]` 里的字体 token；`[global]` 的 `font_mono`、`texture`（纸面底纹：grid / dots / lines / fiber / noise）、`misregister`（双色印刷的套色错位，只挪底色）；`[pencil]` 的 `grain`（线条颗粒）；节点样式的 `band`（皮肤特征尺寸）、`fill2`、`accent`、`fill_mode`（solid / wash / hatch / dots / grain / none）、`stroke.dash`、`stroke.fade`（线色淡掉的比例，合并样式时乘进颜色透明度）、文字的 `font`；`[edge.<名>] arrow`；`[kind.<名>]` 可以带两级覆盖（盖在皮肤上）。平铺图案（底纹、颗粒、排线、网点）和铅笔哈希两边是同一个算法、同一个 hash32。
 
