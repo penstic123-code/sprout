@@ -47,7 +47,7 @@ Knowledge Engine 程序入口。
 | `src/board_bar.rs` | 133 | 白板右上角的工具条（kb-ui 画）：搜索框、树状图切换和聚焦按钮；聚焦时下面多一行：返回、层数、关系筛选。 |
 | `src/board_page.rs` | 422 | 白板页面：白板专属的状态（手势、编辑、拖动预览、工具条、面包屑、线按钮、提议、调色盘、手绘）和它的 `Page` 实现： |
 | `src/board_shots.rs` | 73 | 白板本体的离屏截图（`--shots board` 的 board、style 两个场景）：几个缩放级别 × 两种窗口、级别过渡的中间帧、悬停、选中拖动框选、 |
-| `src/books.rs` | 216 | 书页位图的来源（design/reading.md 第 1、7 节）：kb-render 的位图缓存遇到 `page:` 开头的 src 就交给这里， |
+| `src/books.rs` | 222 | 书页位图的来源（design/reading.md 第 1、7 节）：kb-render 的位图缓存遇到 `page:` 开头的 src 就交给这里， |
 | `src/brush_shots.rs` | 121 | 手绘的离屏截图（`kb-app <库> --brush-shots <目录>`，design/ink.md）：每种画笔一笔、形状辅助前后、贴纸和胶带、 |
 | `src/camera.rs` | 248 | 相机和路径（design/space-build.md「相机和路径」）：进了哪些框（`path`）、进出框时换坐标系、飞相机。 |
 | `src/camera_shots.rs` | 135 | 进出框的离屏截图（`kb-app --fake --camera-shots <目录>`，design/space-build.md「相机和路径」）： |
@@ -77,7 +77,7 @@ Knowledge Engine 程序入口。
 | `src/interact.rs` | 278 | 画布上的鼠标手势：单击选中、Shift 多选、拖动卡片、空白处框选、双击、拖线的把手弯线、四角缩放。 |
 | `src/layers.rs` | 82 | 叠在页面上的 kb-ui 层：一帧只有一个 kb-ui `Ui`，`run` 是画这一帧的唯一入口（动效开关、建 Ui、画页面、画导航栏、收尾）； |
 | `src/link_shots.rs` | 34 | 标题自动链接的离屏截图（`kb-app --link-shots <目录>`）：聊天里 AI 和用户的话提到了库里卡片的标题（有的是别名）， |
-| `src/main.rs` | 137 | Knowledge Engine 程序入口。 |
+| `src/main.rs` | 139 | Knowledge Engine 程序入口。 |
 | `src/measure.rs` | 18 | kb-ui 量字宽的接口接到 kb-text 的 Measurer 上：量的和画的是同一套排版。 |
 | `src/media_probe.rs` | 131 | 录音的波形和时长（design/canvas-objects.md「性能」）：后台线程探测（background.rs `Keyed`，按快照版本和点数），界面每帧只查表，探完叫窗口重画一帧。 |
 | `src/nav.rs` | 107 | 白板上的镜头和跳转：搜索跳到一张卡、Esc、飞进 / 飞出框（camera.rs 管路径和换坐标系）、聚焦开关、 |
@@ -112,7 +112,7 @@ Knowledge Engine 程序入口。
 | `src/tree_shots.rs` | 99 | 树状图的离屏截图（`kb-app --fake --tree-shots <目录>`，design/space.md 规则 5）： |
 | `src/tree_view.rs` | 89 | 树状图（design/space.md 规则 5，roadmap P10 包 ⑤）：把当前空间的两层（空间里的子项，加框里的子项）临时排成从左往右的树， |
 | `src/ui_input.rs` | 57 | winit 的窗口事件 → kb-ui 的一帧输入。按下 / 松开 / 滚轮 / 按键在两帧之间累积，画一帧时取走。 |
-| `src/vault.rs` | 91 | 打开知识库：命令行给的文件夹，或默认的演示知识库；空的就写进演示笔记。 |
+| `src/vault.rs` | 83 | 打开知识库：命令行给的文件夹，或默认的演示知识库；空的就写进演示笔记。 |
 | `src/wall.rs` | 82 | "功能 × 皮肤"矩阵的假数据：行 = 功能，列 = 皮肤，每格一张卡，实例覆盖换成这一列的皮肤。 |
 | `src/window.rs` | 272 | 窗口外壳：winit 回调和事件路由。窗口自己的事（建窗口、改大小、缩放比、修饰键、鼠标离开、关窗、主题变了重读、换快照）在这里做， |
 

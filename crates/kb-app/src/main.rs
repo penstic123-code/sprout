@@ -107,19 +107,21 @@ fn main() {
     });
     let files = themes::Files::new(arg("--theme").map(Into::into), fonts);
     // 假数据和知识库都通过 Feed 给画面：画面只管"拿最新快照、有更新就重画"。
-    // _reader：文档线程的把手，留到退出（阅读页接上时从这里拿）。
-    let (feed, vault, notice, _reader) = if args.iter().any(|a| a == "--fake") {
+    // 文档线程全程序只在这里起一条（离屏的 --bench 不要，--shots 自己在 shots.rs 起）；书页位图和取文字各取自己的客户端。
+    let offscreen = args.iter().any(|a| a == "--bench" || a == "--shots");
+    let mut reader = (!offscreen).then(books::start_reader);
+    let (feed, vault, notice) = if args.iter().any(|a| a == "--fake") {
         let count = arg("--nodes").and_then(|n| n.parse().ok()).unwrap_or(fake::COUNT);
-        (Arc::new(Feed::new(fake::snapshot(count))), None, None, None)
+        (Arc::new(Feed::new(fake::snapshot(count))), None, None)
     } else {
         let folder: std::path::PathBuf = folder.unwrap_or_else(vault::default_folder);
         let (v, engine) = vault::open(&folder);
         // 离屏的（--bench 和 --shots）不挂检索和取文字：不下载模型、不补算向量、不 OCR。
-        let reader = (!args.iter().any(|a| a == "--bench" || a == "--shots")).then(|| {
+        if let Some(reader) = reader.as_mut() {
             vault::attach_retrieval(&v, &folder);
-            vault::attach_extract(&v, &folder)
-        });
-        (v.feed(), Some((engine, folder)), vault::lost_notice(&v), reader)
+            vault::attach_extract(&v, &folder, reader);
+        }
+        (v.feed(), Some((engine, folder)), vault::lost_notice(&v))
     };
     if args.iter().any(|a| a == "--bench") {
         // 门槛没过以 1 退出（scripts/perf-gate.ps1 看退出码）。
@@ -133,5 +135,5 @@ fn main() {
         let engine = vault.as_ref().map(|(e, _)| e);
         return shots::run(group, feed.load_full(), engine, vault.as_ref().map(|(_, f)| f.clone()), &files, dir.as_ref());
     }
-    window::run(feed, vault, files, arg("--close").and_then(|s| s.parse().ok()), notice)
+    window::run(feed, vault, files, &mut reader.expect("窗口模式有文档线程"), arg("--close").and_then(|s| s.parse().ok()), notice)
 }

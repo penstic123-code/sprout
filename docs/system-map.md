@@ -221,7 +221,7 @@ graph BT
 |---|---|---|
 | `kb-ai/session.rs` | 170：thread::spawn | 167 |
 | `kb-app/background.rs` | 61：thread::Builder `kb-background` | 60 |
-| `kb-app/books.rs` | 70：thread::Builder `kb-book-pixels` | — |
+| `kb-app/books.rs` | 71：thread::Builder `kb-book-pixels` | — |
 | `kb-app/ops.rs` | 146：thread::spawn | 144 |
 | `kb-app/organize_timer.rs` | 73：thread::spawn | — |
 | `kb-app/player.rs` | 58：thread::Builder `kb-player` | 57 |

@@ -45,7 +45,7 @@ enum Changed {
 }
 
 /// engine 是 None（假数据）时只能看、能选、能拖着玩，不写库。
-pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files, close_after: Option<f64>, notice: Option<String>) {
+pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files, reader: &mut kb_reader::Reader, close_after: Option<f64>, notice: Option<String>) {
     let el = EventLoop::<Changed>::with_user_event().build().expect("事件循环");
     let proxy = el.create_proxy();
     let data = proxy.clone();
@@ -75,7 +75,7 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
         )
     });
     let close_at = close_after.map(|s| Instant::now() + Duration::from_secs_f64(s));
-    let books = Books::start(folder.as_deref());
+    let books = Books::start(folder.as_deref(), reader);
     let mut app = App { feed, snap, folder, files, books, theme, space, proxy, close_at, out: Outbox { ops, pending: 0 }, live: None, nav: Nav::new(), pages, page: 0 };
     // 打开时读最近的会话、准备 AI（命令线程上做）。
     app.out.send(Request::Open(None));
@@ -91,7 +91,7 @@ struct App {
     /// 知识库文件夹（卡片上的图从这里读）；假数据时没有。
     folder: Option<PathBuf>,
     files: Files,
-    /// 文档线程和书页位图来源（books.rs）。
+    /// 书页位图来源（books.rs）；文档线程由 main 起。
     books: Books,
     theme: Theme,
     space: kb_scene::space::Config,
