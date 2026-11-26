@@ -458,7 +458,8 @@
 | V2 渲染 · V3 字体 | 进行中 |
 | C 控件 | 未开始 |
 | B1 白板样子 · B2 远看三档 · B3 导航和聊天 · B4a 手势 · B4b 浮条和菜单 · B4c 子白板 | 未开始 |
-| S1 沉浸编辑页 · S2a 收集盒 · S2b 托盘 · S3 导入导出 · S4 搜索（E6） · S5 设置（E7） · S6 主页 · S7 阅读 · S8 个人页 · S10a 四象限 · S10b 周历 · P12a / b / c 闪卡 | 未开始 |
+| S1 沉浸编辑页 · S2a 收集盒 · S2b 托盘 · S3 导入导出 · S4 搜索（E6） · S5 设置（E7） · S6 主页 · S7 阅读 · S8 个人页 · S10a 四象限 · S10b 周历 · P12b / c 闪卡 | 未开始 |
+| P12a 闪卡数据 | 已合（4831ca1）：卡包 / 子卡包 / 颜色 / 闪卡标记 / AI 待收卡都在属性里；命令 deck_create / deck_edit / deck_delete / deck_move / flashcard / propose_card / accept_card / reject_card，只读 decks / deck_cards；review 只收三档；复习要先做成闪卡；收集盒查询排除卡包和闪卡。欠：拒过的 AI 卡没记，可能再出 |
 
 ### 交接（2026-11-25 晚，给接手的协调者窗口）
 

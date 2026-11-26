@@ -31,7 +31,7 @@ children: [01JE..., 01JF...]   # 包含（多父 DAG，写入时查环）
 
 `status: merged` 下一行是 `merged_into: <id>`（被并进哪张），`status: superseded` 下一行是 `superseded_by: <id>`（被哪张取代），都由自动整理写（[organize.md](organize.md) 去重、过时），撤销或把 status 改回去即恢复；缺了这一行的读作 confirmed。`kind: topic` 是整理提出的主题卡，`children` 是它的成员；主题卡 `status: confirmed` 就是用户锁定，整理不再改它的名字和成员。
 
-其余的顶层字段（如 `due:`、`done:`）是卡片的属性，原样保留，读写和查询见 [properties.md](properties.md)。
+其余的顶层字段（如 `due:`、`done:`）是卡片的属性，原样保留，读写和查询见 [properties.md](properties.md)。闪卡和卡包也用属性：`flashcard: true | suggested` 是闪卡标记，`kind: deck` 的笔记是卡包（属性 `color`），卡和子卡包用 `deck: <卡包 id>` 指所在的包；规则在 [recall.md](recall.md)「卡包」，不加表，从 Markdown 重建不丢。
 
 文件名和 id 两个都要：
 

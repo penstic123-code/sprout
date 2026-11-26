@@ -12,7 +12,8 @@
 
 | 数据 | 主人 | 谁能读 | 谁能改（入口） | 时点 | 存在哪 |
 |---|---|---|---|---|---|
-| 笔记正文、标题、frontmatter 属性 | kb-store 写入线程（`core.rs`；写文件在 `core/write.rs`） | 所有人读快照 `Snapshot` | 命令（`create`、`patch`、`set_property`、`merge`、`supersede`……）→ `Change::Note` → `Engine::exec`；别的编辑器改文件 → `notify` → 写入线程扫描（`core/external.rs`），记成 `actor = external` 的操作 | 一次写入的第 4 步（先进 op_log，再临时文件 + 改名） | `notes/*.md` |
+| 笔记正文、标题、frontmatter 属性 | kb-store 写入线程（`core.rs`；写文件在 `core/write.rs`） | 所有人读快照 `Snapshot` | 命令（`create`、`patch`、`set_property`、`merge`、`supersede`……）→ `Change::Note` → `Engine::exec`；别的编辑器改文件 → `notify` → 写入线程扫描（`core/external.rs`），记成 `actor = external` 的操作；在软件外删文件、删卡包、不要 AI 卡时，笔记连同白板实例一起去掉，规则只在 `Snapshot::removal` | 一次写入的第 4 步（先进 op_log，再临时文件 + 改名） | `notes/*.md` |
+| 卡包、闪卡标记 | kb-store 写入线程（同笔记） | 所有人读快照；读法在 kb-domain `deck.rs`（`Decks::read`、`mark`） | `deck_create`、`deck_edit`、`deck_delete`、`deck_move`、`flashcard`、`propose_card`、`accept_card` / `reject_card`（后两个只归用户）→ `Change::Note` | 同笔记 | `notes/*.md` 的 frontmatter（`kind: deck`、`flashcard`、`deck`、`color`） |
 | 四种关系里的引用、语义关系、包含 | 同上（frontmatter 读写在 `md_relation.rs`） | 快照 | `connect`、`suggest`、`confirm_relation`、`reject_relation`、`propose_topic` → `Change::Note` | 同上 | 正文的 `[[…]]`、frontmatter `relations`、`children` |
 | 空间父级、坐标、尺寸、样式覆盖（实例、区域） | kb-store 写入线程（`persist.rs`） | 快照 | `place`、`move`、`style`、`merge`、`propose_topic` → `Change::Instance` / `Region`；每次规划后 `nest.rs` 的 `follow` 补齐父级 | 一次写入的第 3 步（同一 SQLite 事务） | SQLite `instance`、`region` 框的几何和往上走只有 kb-layout `space.rs` 一份（`up` / `down` / `chain` / `Spaces::of`）；点落在哪块区域只有 `Snapshot::region_at` 一份。 |
 | 拖动中的位置、弯线预览 | 界面线程（`interact.rs` 的手势状态） | 只有界面自己画 | 松手才发一次 `move`（四角缩放时带 `size`）/ `bend`（经命令线程）；写入的快照回来前按预览画 | 一帧的输入处理 | 内存，不存盘 |
