@@ -501,7 +501,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/doodle.rs` | 88 | 线描小图标（主题 [doodle.<名>]）：24 网格的 SVG 路径，分五层—— |
 | `src/field.rs` | 77 | 样式字段的两个通用操作，所有样式结构都靠它们，字段只在 style.rs 里列一次： |
 | `src/ink.rs` | 141 | [stroke]、[brush.<名>]、[deco.<名>]：手绘的样子和手感（design/ink.md）。笔迹粗细是世界单位，跟着白板缩放（矢量）； |
-| `src/lib.rs` | 28 | 主题：读主题文件，分层合并，算出最终样式（design/visual.md 5.1、5.2）。 |
+| `src/lib.rs` | 24 | 主题：读主题文件，分层合并，算出最终样式（design/visual.md 5.1、5.2）。 |
 | `src/load.rs` | 127 | 加载：内置默认主题在最下面，用户文件一层层盖上去，合并成一棵 TOML 树后再换 token、转类型。 |
 | `src/page.rs` | 139 | [ui.page]、[ui.page_text]、[ui.page_print]：编辑页的版面、字、照片（design/editor.md「编辑页」「主题段」）。 |
 | `src/patch_text.rs` | 108 | 调色盘对样式覆盖文本的改法（区域、实例的 `style`，主题 NodePatch 的 TOML）：只动自己的键，别的键原样留下。 |
