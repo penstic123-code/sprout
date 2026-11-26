@@ -131,3 +131,5 @@
 | E8 画笔样条和颜色 | 弹出块画样条代替图标、删 `[brush.*] icon`；`[draw] colors` 对齐六类色板墨色 | kb-app `ink_bar.rs`；kb-scene `pencil.rs`（只加画样条的入口）；`assets/theme/default.toml`；`assets/commands/defaults.toml`；`docs/design/ink.md` | 无 | Sonnet |
 
 先后：E1、E8 先开（E8 不依赖别的）；E1 合完 E2、E6、E7 并行；E2 合完 E3；E3 合完 E4、E5 并行。每批合完对照 `shots/editor-lab2/` 截两种窗口。
+
+- **沉浸写作时叫出 AI（主人 2026-11-26 定）**：沉浸编辑页和阅读页一样，左下角一枚小圆钮，点开浮出聊天面板，可以问正在写的这篇；再点收起。样子同聊天栏收起后的那枚（[ui-redesign.md](ui-redesign.md)「导航和对话栏」）。
