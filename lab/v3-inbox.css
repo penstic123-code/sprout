@@ -1,1 +1,69 @@
-/* j 的收集盒屏，只在 body.vj 下生效 */
+/* j 的收集盒屏，只在 body.vj 下生效。
+   一天一列、最新的天在左，两列一起在桌面上居中；卡和白板上的卡同一种纸（face + edge + e1，圆角 16），
+   悬停抬到 e2（同白板）。界面本身无色：颜色只来自照片、便利贴、区域色签。 */
+body.vj .ibx{--col:340px;--gap:28px;position:absolute;inset:0;overflow:auto;padding:30px 32px 56px}
+body.vj .ibx>*{width:calc(var(--col) * 2 + var(--gap));max-width:100%;margin:0 auto}
+
+/* 顶上一行：名字 + 张数，右边是整理时间和唯一的按钮 */
+body.vj .ibx .hd{display:flex;align-items:center;gap:10px}
+body.vj .ibx .hd h2{font:500 17px/1 var(--font);letter-spacing:.08em;color:var(--ink)}
+body.vj .ibx .hd .n{font:var(--t-ui-meta);color:var(--ink-3)}
+body.vj .ibx .sp{flex:1}
+body.vj .ibx .when{display:flex;align-items:center;gap:7px;font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.06em}
+body.vj .ibx .when i{width:6px;height:6px;border-radius:50%;background:var(--v-sun)}   /* 同对话栏"待整理"的点 */
+body.vj .ibx .go{display:flex;align-items:center;gap:6px;height:34px;padding:0 14px 0 11px;margin-left:8px;border:none;border-radius:999px;background:var(--face);box-shadow:var(--e1-lite);font:400 13px/1 var(--font);color:var(--ink-2);letter-spacing:.06em;cursor:pointer}
+body.vj .ibx .go svg{width:16px;height:16px}
+body.vj .ibx .go:hover{box-shadow:var(--e1)}
+
+/* 列：日名 15（同远看区域名那一档），日期是角注 */
+body.vj .ibx .cols{display:flex;gap:var(--gap);align-items:flex-start;margin-top:34px}
+body.vj .ibx .col{width:var(--col);flex:none;display:flex;flex-direction:column;gap:14px}
+body.vj .ibx .col h3{display:flex;align-items:baseline;gap:10px;margin:0 0 2px 4px;font:500 15px/1 var(--font);letter-spacing:.08em;color:var(--ink)}
+body.vj .ibx .col h3 span{font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.04em}
+
+/* 卡 */
+body.vj .ibx .ic{position:relative;background:var(--face);border-radius:var(--r-card);box-shadow:var(--edge),var(--e1);padding:14px 18px 16px;cursor:pointer;transition:box-shadow .18s;overflow:hidden}
+body.vj .ibx .ic:hover{box-shadow:var(--edge),var(--e2)}
+body.vj .ibx .ic svg{display:block}
+/* 角注一行：种类图标 + 时间，右边是今晚的去处 */
+body.vj .ibx .mt{display:flex;align-items:center;gap:6px;font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.04em}
+body.vj .ibx .mt>svg{width:14px;height:14px}
+/* 去处（还没定）：空心色签 + 浅墨字；定了以后才是白板上的实心页签 + 深墨字 */
+body.vj .ibx .guess{display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.vj .ibx .guess i{flex:none;width:14px;height:7px;border-radius:2px;box-shadow:inset 0 0 0 1.5px var(--rv)}
+
+body.vj .ibx .tt{margin-top:10px;font:var(--t-title);color:var(--ink);text-wrap:balance}
+body.vj .ibx .tt.sm{font-size:16px;line-height:1.5}
+body.vj .ibx .bd{margin-top:6px;font:var(--t-body);color:var(--ink-2);text-wrap:pretty}
+body.vj .ibx .bd.big{margin-top:10px;font-size:16px;line-height:1.6;color:var(--ink)}
+
+/* 语音：播放钮 + 波形 + 时长，下面一段转写 */
+body.vj .ibx .wv{display:flex;align-items:center;gap:10px;margin-top:12px;height:30px}
+body.vj .ibx .wv .play{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:var(--face)}
+body.vj .ibx .wv .play svg{width:16px;height:16px}
+body.vj .ibx .wv .bars{flex:1;height:100%;display:flex;align-items:center;justify-content:space-between}
+body.vj .ibx .wv .bars i{width:2px;border-radius:1px;background:color-mix(in srgb,var(--ink) 34%,var(--face))}
+body.vj .ibx .wv .len{font:var(--t-ui-meta);color:var(--ink-3)}
+
+/* 对话里的一句：便利贴（唯一的实色卡面） */
+body.vj .ibx .k-chat{background:var(--sticky);--ink-2:var(--ink);--ink-3:rgba(43,40,36,.62)}
+
+/* 待办：一个空心圈 + 一行字 */
+body.vj .ibx .td{display:flex;align-items:center;gap:10px;margin-top:10px;font:400 16px/1.5 var(--font);color:var(--ink)}
+body.vj .ibx .td i{flex:none;width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--ink-3)}
+
+/* 照片：出血到卡边（同白板），说明在照片下，角注排在最后 */
+body.vj .ibx .k-photo{padding-top:0}
+body.vj .ibx .ph{margin:0 -18px}
+body.vj .ibx .ph svg{width:100%;height:190px}
+body.vj .ibx .cap{margin:12px 0 6px;font:500 16px/1.4 var(--font);color:var(--ink)}
+
+/* 链接：标题 + 来源 */
+body.vj .ibx .src{margin-top:4px;font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.04em}
+
+/* 附件：小缩略图 + 文件名 + 大小 */
+body.vj .ibx .fl{display:flex;align-items:center;gap:12px;margin-top:12px}
+body.vj .ibx .fl .th{flex:none;width:64px;height:48px;border-radius:var(--r-s);overflow:hidden}
+body.vj .ibx .fl .th svg{width:100%;height:100%}
+body.vj .ibx .fl b{display:block;font:400 14px/1.5 var(--font);color:var(--ink)}
+body.vj .ibx .fl small{font:var(--t-ui-meta);color:var(--ink-3)}
