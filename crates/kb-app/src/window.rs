@@ -24,6 +24,7 @@ use winit::{
 
 use crate::{
     books::Books,
+    chat::ChatPane,
     egui_layer::Egui,
     ops::{Ops, Reply, Request},
     page::{self, Cx, Event, Nav, Opens, Outbox, Page},
@@ -80,7 +81,7 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
     });
     let close_at = close_after.map(|s| Instant::now() + Duration::from_secs_f64(s));
     let books = Books::start(folder.as_deref(), reader);
-    let mut app = App { feed, snap, folder, files, books, theme, space, cmd, proxy, close_at, out: Outbox { ops, pending: 0 }, live: None, pages, page: 0, nav };
+    let mut app = App { feed, snap, folder, files, books, theme, space, cmd, proxy, close_at, out: Outbox { ops, pending: 0 }, chat: ChatPane::default(), live: None, pages, page: 0, nav };
     let start = app.nav.start();
     app.route(Some(start));
     // 打开时读最近的会话、准备 AI（命令线程上做）。
@@ -113,6 +114,8 @@ struct App {
     proxy: EventLoopProxy<Changed>,
     close_at: Option<Instant>,
     out: Outbox,
+    /// 聊天面板的状态：归外壳，所有页面共用；聊天的回复在 `reply` 里先收进它。
+    chat: ChatPane,
     live: Option<Live>,
     /// 页面表（page.rs）：导航、页面列表、当前页面在列表里的下标。
     nav: Nav,
@@ -175,7 +178,7 @@ impl ApplicationHandler<Changed> for App {
             Changed::Data if self.out.pending == 0 => self.take_snap(),
             Changed::Data | Changed::Ai => {}
             // 后台整理主动推来的会话列表：不是哪个请求的回复，不占 pending，也不换快照（数据变了 Changed::Data 会来）。
-            Changed::Applied(r @ Reply::Sessions(..)) => _ = self.to_page(Event::Reply(r)),
+            Changed::Applied(r @ Reply::Sessions(..)) => self.reply(r),
             Changed::Applied(r) => {
                 self.out.pending -= 1;
                 self.take_snap();
@@ -186,7 +189,7 @@ impl ApplicationHandler<Changed> for App {
                     self.files.reload(&mut self.theme);
                     self.to_page(Event::Theme);
                 }
-                self.to_page(Event::Reply(r));
+                self.reply(r);
             }
         }
         if let Some(l) = &self.live {
@@ -258,11 +261,18 @@ impl ApplicationHandler<Changed> for App {
 impl App {
     /// 借出页面要的共用部分，交给当前页面一个事件；返回页面要不要再画一帧。
     fn to_page(&mut self, e: Event) -> bool {
-        let mut cx = Cx { snap: &self.snap, theme: &self.theme, space: self.space, cmd: &self.cmd, out: &mut self.out, live: self.live.as_mut(), nav: &mut self.nav, open: None };
+        let mut cx = Cx { snap: &self.snap, theme: &self.theme, space: self.space, cmd: &self.cmd, out: &mut self.out, chat: &mut self.chat, live: self.live.as_mut(), nav: &mut self.nav, open: None };
         let redraw = self.pages[self.page].event(&mut cx, e);
         let open = cx.open;
         self.route(open);
         redraw
+    }
+
+    /// 命令线程的回复：聊天的那部分先收进聊天面板（不管开着哪一页），其余交给当前页面。
+    fn reply(&mut self, r: Reply) {
+        if let Some(r) = self.chat.reply(r) {
+            self.to_page(Event::Reply(r));
+        }
     }
 
     /// 换上知识库最新的快照：解不开的图下次再试；页面按新快照重算它的临时结果。
@@ -281,9 +291,14 @@ impl App {
         if page.wants_board() {
             l.stage.take_built();
         }
-        let mut cx = Cx { snap: &self.snap, theme: &self.theme, space: self.space, cmd: &self.cmd, out: &mut self.out, live: Some(l), nav: &mut self.nav, open: None };
+        self.chat.pump(&mut self.out, self.space);
+        let mut cx = Cx { snap: &self.snap, theme: &self.theme, space: self.space, cmd: &self.cmd, out: &mut self.out, chat: &mut self.chat, live: Some(l), nav: &mut self.nav, open: None };
         page.frame(&mut cx);
         let open = cx.open;
+        // 预览、链接匹配在后台算着时继续画，算好那帧换上。
+        if let (true, Some(l)) = (self.chat.busy(), &self.live) {
+            l.window.request_redraw();
+        }
         self.route(open);
     }
 
@@ -295,6 +310,10 @@ impl App {
                 self.pages[i].open(what);
             }
             Some(what) => {
+                // 聊天里点的白板内容：导航亮回"白板"，再由下面回开机页交给白板页面。
+                if matches!(what, Opens::Jump(_) | Opens::Focus(_)) {
+                    self.nav.show("白板");
+                }
                 if !self.pages[self.page].open(what) {
                     self.page = self.nav.back_to_start();
                     self.pages[self.page].open(what);

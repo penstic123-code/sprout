@@ -135,7 +135,7 @@ pub fn shoot(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, size: (u32, u
         // （点开第 0 个链接时规则还是空的）。窗口里是每帧收一次，这里等到没有在算的为止。
         loop {
             let mut ui = Ui::new(theme, &mut st, &input, dpr, k as f64 * 2.0);
-            pane.frame(&mut ui, snap, theme, win, dpr, &[]);
+            pane.frame(&mut ui, snap, theme, win, dpr);
             items = ui.finish().list.items;
             if !pane.links.busy() && !pane.previews.busy() {
                 break;

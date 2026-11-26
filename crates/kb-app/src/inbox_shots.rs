@@ -68,7 +68,7 @@ impl<'a> Shot<'a> {
         let mut busy = false;
         let snap = self.snap.clone();
         let (_, out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| {
-            ui.layer(layers::CHAT, |ui| pane.frame(ui, &snap, theme, win, d, &[]));
+            ui.layer(layers::CHAT, |ui| pane.frame(ui, &snap, theme, win, d));
             busy = ui.layer(layers::INBOX, |ui| inbox.frame(ui, &f));
         });
         self.inbox.handle(&out.events);

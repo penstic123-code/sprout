@@ -20,7 +20,7 @@ use kb_theme::Theme;
 use kb_ui::{Event, Output, Ui};
 
 pub use crate::ai::AiInfo;
-use crate::{measure::Measure, ops::Request};
+use crate::{measure::Measure, ops::{Reply, Request}};
 pub use model::Entry;
 pub use view::Fields;
 
@@ -65,6 +65,8 @@ pub struct ChatPane {
     pub inbox_waiting: bool,
     /// 收集盒待整理的条数：状态行左边"● N 条待整理"。None = 还没有这份数据（S2a 接上收集盒后由窗口置），状态行就不显示这一项，不造数。
     pub inbox_count: Option<u32>,
+    /// 整理会话里还没点的提议：命令线程每次改完从库里读回来，白板的虚线框和聊天栏的按钮都读这一份。
+    pub proposals: Vec<Proposed>,
 }
 
 /// 选中的几轮送到哪。
@@ -133,6 +135,55 @@ impl ChatPane {
         self.history = on;
         if on {
             self.set_picking(false);
+        }
+    }
+
+    /// 命令线程的回复里属于聊天的那部分：外壳按种类分发到这里，不管此刻开着哪一页（聊天面板归外壳，window.rs）。
+    /// 不是聊天的原样还回去给当前页面；`Opened` 两边都要（设置给白板），聊天只取自己的几样。
+    pub fn reply(&mut self, mut r: Reply) -> Option<Reply> {
+        match &mut r {
+            Reply::Opened { session, messages, sessions, ai, proposals, settings } => {
+                self.links.set(&settings.link);
+                self.opened(session.take(), messages, std::mem::take(sessions), ai.clone());
+                self.proposals = std::mem::take(proposals);
+                return Some(r);
+            }
+            Reply::Sessions(..) | Reply::Proposals(_) | Reply::Turn { .. } | Reply::Ai(_) | Reply::Canvas { .. } | Reply::Component { .. } => {}
+            _ => return Some(r),
+        }
+        match r {
+            Reply::Sessions(list, proposals) => {
+                self.sessions = list;
+                self.proposals = proposals;
+            }
+            Reply::Proposals(list) => self.proposals = list,
+            Reply::Turn { session, turn, canvas } => self.started(session, turn, canvas),
+            Reply::Ai(info) => self.ai = info,
+            Reply::Canvas { region, rev, snap } => self.previews.loaded(region, rev, snap),
+            Reply::Component { id, rev, comp } => self.previews.loaded_card(id, rev, comp),
+            _ => unreachable!("上面已经筛过"),
+        }
+        None
+    }
+
+    /// 后台还在算（预览、链接匹配）：页面这一帧之后要不要再画一帧。
+    pub fn busy(&self) -> bool {
+        self.previews.busy() || self.links.busy()
+    }
+
+    /// 每帧页面画之前外壳替聊天做的事（`window.rs` 调，和开着哪一页无关）：取走流式事件发给命令线程，预览取 `[space]`，
+    /// 上一帧画出来缺的历史预览发请求。
+    pub fn pump(&mut self, out: &mut crate::page::Outbox, space: kb_scene::space::Config) {
+        for r in self.poll() {
+            out.send(r);
+        }
+        self.previews.poll();
+        self.previews.set_space(space);
+        for (region, rev) in self.previews.take_wanted() {
+            out.send(Request::Canvas { region, rev });
+        }
+        for (id, rev) in self.previews.take_wanted_cards() {
+            out.send(Request::Component { id, rev });
         }
     }
 
@@ -209,8 +260,8 @@ impl ChatPane {
         ops
     }
 
-    /// 一帧：画聊天栏，跑 egui 输入框之前先把 kb-ui 的部分画完。art 给嵌入白板的画面；proposals 是还没点的整理提议（App 上那一份），不在里面的就是点过了。
-    pub fn frame(&mut self, ui: &mut Ui, snap: &Arc<Snapshot>, theme: &Theme, win: [f32; 2], dpr: f32, proposals: &[Proposed]) -> Fields {
+    /// 一帧：画聊天栏，跑 egui 输入框之前先把 kb-ui 的部分画完。art 给嵌入白板的画面；`proposals` 里没有的提议就是点过了。
+    pub fn frame(&mut self, ui: &mut Ui, snap: &Arc<Snapshot>, theme: &Theme, win: [f32; 2], dpr: f32) -> Fields {
         // 只取嵌入白板的（区域、版本）（不复制整段消息文字）：art 闭包要在 view::draw 借走 self 时还能用。
         let refs: Vec<Option<(bool, Id, u64)>> = self
             .entries
@@ -232,7 +283,7 @@ impl ChatPane {
             Some(Some((false, comp, rev))) => previews.card(snap, theme, *comp, *rev, size, dpr),
             _ => None,
         };
-        let fields = view::draw(ui, self, theme, win, dpr, snap, proposals, &mut art);
+        let fields = view::draw(ui, self, theme, win, dpr, snap, &mut art);
         previews.sweep();
         self.previews = previews;
         fields
@@ -246,6 +297,20 @@ impl ChatPane {
             (send, self.draft_rows) = input::draft(ctx, &mut self.draft, r, theme, dpr, focus);
         }
         send
+    }
+
+    /// 一帧的收尾（每个画聊天面板的页面各调一次）：`handle` 的结果里发请求的（Send、Keep）当场发给命令线程，
+    /// 剩下的（Focus、Jump）是白板上的事，还给页面：白板页面自己做，别的页面让外壳切回白板（`Opens::Jump`、`Opens::Focus`）。
+    pub fn finish(&mut self, ops: &mut crate::page::Outbox, out: &Output, send_key: bool, link_at: Rect, canvas_here: impl FnOnce() -> Option<Id>) -> Vec<Intent> {
+        let mut board = Vec::new();
+        for it in self.handle(out, send_key, link_at, canvas_here) {
+            match it {
+                Intent::Send(req) => _ = ops.send(req),
+                Intent::Keep(to, starts) => _ = ops.send(Request::Keep(self.keep_args(to, &starts))),
+                it => board.push(it),
+            }
+        }
+        board
     }
 
     /// kb-ui 的事件 → 要做的事。link_at：被点的链接文字的位置（`UiState::link_at`）；canvas_here：新对话时的活跃区域（当前视口所在的区域），只在真发消息时才算。
