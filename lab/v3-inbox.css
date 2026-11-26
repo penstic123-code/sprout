@@ -1,69 +1,135 @@
 /* j 的收集盒屏，只在 body.vj 下生效。
-   一天一列、最新的天在左，两列一起在桌面上居中；卡和白板上的卡同一种纸（face + edge + e1，圆角 16），
-   悬停抬到 e2（同白板）。界面本身无色：颜色只来自照片、便利贴、区域色签。 */
-body.vj .ibx{--col:340px;--gap:28px;position:absolute;inset:0;overflow:auto;padding:30px 32px 56px}
-body.vj .ibx>*{width:calc(var(--col) * 2 + var(--gap));max-width:100%;margin:0 auto}
+   一组一天（或一个主题）往下排；组里的卡按固定列宽排成 1–3 列（JS 按窗口算 --n），整块居中。
+   卡和白板上的卡同一种纸（face + edge + e1，圆角 16），悬停抬到 e2。界面本身无色：颜色只来自照片、便利贴、区域色签。
+   卡面规则写成 :is(.ibx,.tr)：白板底部托盘（v3-tray.css）用同一个卡面。 */
+body.vj .ibx{position:absolute;inset:0;overflow:auto;padding:30px 32px 56px}
+body.vj .ibx>*{width:calc(var(--col) * var(--n) + var(--gap) * (var(--n) - 1));max-width:100%;margin-left:auto;margin-right:auto}
+body.vj .ibx button{font-family:var(--font)}
 
-/* 顶上一行：名字 + 张数，右边是整理时间和唯一的按钮 */
+/* 顶上一行：名字 + 张数 + 时间 / 主题切换；右边导入、整理时间、现在整理 */
 body.vj .ibx .hd{display:flex;align-items:center;gap:10px}
 body.vj .ibx .hd h2{font:500 17px/1 var(--font);letter-spacing:.08em;color:var(--ink)}
 body.vj .ibx .hd .n{font:var(--t-ui-meta);color:var(--ink-3)}
-body.vj .ibx .sp{flex:1}
+body.vj :is(.ibx,.tr) .sp{flex:1}
 body.vj .ibx .when{display:flex;align-items:center;gap:7px;font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.06em}
 body.vj .ibx .when i{width:6px;height:6px;border-radius:50%;background:var(--v-sun)}   /* 同对话栏"待整理"的点 */
 body.vj .ibx .go{display:flex;align-items:center;gap:6px;height:34px;padding:0 14px 0 11px;margin-left:8px;border:none;border-radius:999px;background:var(--face);box-shadow:var(--e1-lite);font:400 13px/1 var(--font);color:var(--ink-2);letter-spacing:.06em;cursor:pointer}
 body.vj .ibx .go svg{width:16px;height:16px}
 body.vj .ibx .go:hover{box-shadow:var(--e1)}
+/* 时间 / 主题：安静的两段切换，只是两个字，当前的墨色深 + 下面一条短线 */
+body.vj .ibx .vw{display:flex;gap:4px;margin-left:14px}
+body.vj .ibx .vw button{position:relative;height:28px;padding:0 8px;border:none;background:none;font:400 13px/1 var(--font);color:var(--ink-3);letter-spacing:.08em;cursor:pointer}
+body.vj .ibx .vw button.on{color:var(--ink)}
+body.vj .ibx .vw button.on::after{content:"";position:absolute;left:8px;right:8px;bottom:2px;height:1.5px;border-radius:1px;background:var(--ink)}
 
-/* 列：日名 15（同远看区域名那一档），日期是角注 */
-body.vj .ibx .cols{display:flex;gap:var(--gap);align-items:flex-start;margin-top:34px}
-body.vj .ibx .col{width:var(--col);flex:none;display:flex;flex-direction:column;gap:14px}
-body.vj .ibx .col h3{display:flex;align-items:baseline;gap:10px;margin:0 0 2px 4px;font:500 15px/1 var(--font);letter-spacing:.08em;color:var(--ink)}
-body.vj .ibx .col h3 span{font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.04em}
+/* 昨晚整理：一行小记录，点开是逐张的清单（每行一个撤回钮） */
+body.vj .ibx .lst{margin-top:22px;border-radius:var(--r-m);transition:background .16s}
+body.vj .ibx .lst.on{background:color-mix(in srgb,var(--face) 45%,transparent)}
+body.vj .ibx .lst-h{width:100%;display:flex;align-items:center;gap:10px;height:40px;padding:0 12px;border:none;background:none;border-radius:var(--r-m);font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.04em;cursor:pointer}
+body.vj .ibx .lst-h:hover{background:color-mix(in srgb,var(--face) 45%,transparent)}
+body.vj .ibx .lst-h>svg{width:15px;height:15px;flex:none}
+body.vj .ibx .lst-h b{font-weight:400;color:var(--ink-2)}
+body.vj .ibx .lst.on .lst-h>svg:last-child{transform:rotate(180deg)}
+body.vj .ibx .lst-c{display:flex;align-items:center;gap:6px;white-space:nowrap;font:var(--t-ui-meta);color:var(--ink-3)}
+body.vj .ibx .lst-c i{width:14px;height:7px;border-radius:2px}   /* 已摆好 = 实心页签（同白板） */
+body.vj .ibx .lst-b{display:none;padding:0 12px 8px}
+body.vj .ibx .lst.on .lst-b{display:block}
+body.vj .ibx .lst-r{display:flex;align-items:center;gap:14px;height:38px;border-top:1px solid var(--hair-c)}
+body.vj .ibx .lst-t{flex:1;min-width:0;font:400 14px/1.4 var(--font);color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.vj .ibx .lst-u{width:28px;height:28px;border:none;border-radius:50%;background:none;display:grid;place-items:center;color:var(--ink-3);cursor:pointer}
+body.vj .ibx .lst-u:hover{background:var(--face);color:var(--ink)}
+body.vj .ibx .lst-u svg{width:15px;height:15px}
+
+/* 组：组名 15（同远看区域名那一档），日期是角注；组里的卡排成 --n 列 */
+body.vj .ibx .grp{margin-top:30px}
+body.vj .ibx .grp h3{display:flex;align-items:baseline;gap:10px;margin:0 0 14px 4px;font:500 15px/1 var(--font);letter-spacing:.08em;color:var(--ink)}
+body.vj .ibx .grp h3 span{font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.04em}
+body.vj .ibx .cards{columns:var(--n);column-gap:var(--gap)}
+body.vj .ibx .cards .ic{break-inside:avoid;margin-bottom:14px}
+/* 更早：收成一行，点开接着往下排 */
+body.vj .ibx .more{display:flex;align-items:center;gap:10px;margin-top:26px;height:36px;padding:0 4px;border:none;background:none;font:500 15px/1 var(--font);letter-spacing:.08em;color:var(--ink-2);cursor:pointer}
+body.vj .ibx .more span{font:var(--t-ui-meta);color:var(--ink-3)}
+body.vj .ibx .more svg{width:16px;height:16px;color:var(--ink-3)}
+body.vj .ibx .more.on svg{transform:rotate(180deg)}
 
 /* 卡 */
-body.vj .ibx .ic{position:relative;background:var(--face);border-radius:var(--r-card);box-shadow:var(--edge),var(--e1);padding:14px 18px 16px;cursor:pointer;transition:box-shadow .18s;overflow:hidden}
-body.vj .ibx .ic:hover{box-shadow:var(--edge),var(--e2)}
-body.vj .ibx .ic svg{display:block}
+body.vj :is(.ibx,.tr) .ic{position:relative;background:var(--face);border-radius:var(--r-card);box-shadow:var(--edge),var(--e1);padding:14px 18px 16px;cursor:pointer;transition:box-shadow .18s;overflow:hidden}
+body.vj :is(.ibx,.tr) .ic:hover{box-shadow:var(--edge),var(--e2)}
+body.vj :is(.ibx,.tr) .ic svg{display:block}
 /* 角注一行：种类图标 + 时间，右边是今晚的去处 */
-body.vj .ibx .mt{display:flex;align-items:center;gap:6px;font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.04em}
-body.vj .ibx .mt>svg{width:14px;height:14px}
+body.vj :is(.ibx,.tr) .mt{display:flex;align-items:center;gap:6px;font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.04em}
+body.vj :is(.ibx,.tr) .mt>svg{width:14px;height:14px}
 /* 去处（还没定）：空心色签 + 浅墨字；定了以后才是白板上的实心页签 + 深墨字 */
-body.vj .ibx .guess{display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-body.vj .ibx .guess i{flex:none;width:14px;height:7px;border-radius:2px;box-shadow:inset 0 0 0 1.5px var(--rv)}
+body.vj :is(.ibx,.tr) .guess{display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.vj :is(.ibx,.tr) .guess i{flex:none;width:14px;height:7px;border-radius:2px;box-shadow:inset 0 0 0 1.5px var(--rv)}
 
-body.vj .ibx .tt{margin-top:10px;font:var(--t-title);color:var(--ink);text-wrap:balance}
-body.vj .ibx .tt.sm{font-size:16px;line-height:1.5}
-body.vj .ibx .bd{margin-top:6px;font:var(--t-body);color:var(--ink-2);text-wrap:pretty}
-body.vj .ibx .bd.big{margin-top:10px;font-size:16px;line-height:1.6;color:var(--ink)}
+body.vj :is(.ibx,.tr) .tt{margin-top:10px;font:var(--t-title);color:var(--ink);text-wrap:balance}
+body.vj :is(.ibx,.tr) .tt.sm{font-size:16px;line-height:1.5}
+body.vj :is(.ibx,.tr) .bd{margin-top:6px;font:var(--t-body);color:var(--ink-2);text-wrap:pretty}
+body.vj :is(.ibx,.tr) .bd.big{margin-top:10px;font-size:16px;line-height:1.6;color:var(--ink)}
 
 /* 语音：播放钮 + 波形 + 时长，下面一段转写 */
-body.vj .ibx .wv{display:flex;align-items:center;gap:10px;margin-top:12px;height:30px}
-body.vj .ibx .wv .play{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:var(--face)}
-body.vj .ibx .wv .play svg{width:16px;height:16px}
-body.vj .ibx .wv .bars{flex:1;height:100%;display:flex;align-items:center;justify-content:space-between}
-body.vj .ibx .wv .bars i{width:2px;border-radius:1px;background:color-mix(in srgb,var(--ink) 34%,var(--face))}
-body.vj .ibx .wv .len{font:var(--t-ui-meta);color:var(--ink-3)}
+body.vj :is(.ibx,.tr) .wv{display:flex;align-items:center;gap:10px;margin-top:12px;height:30px}
+body.vj :is(.ibx,.tr) .wv .play{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:var(--face)}
+body.vj :is(.ibx,.tr) .wv .play svg{width:16px;height:16px}
+body.vj :is(.ibx,.tr) .wv .bars{flex:1;height:100%;display:flex;align-items:center;justify-content:space-between}
+body.vj :is(.ibx,.tr) .wv .bars i{width:2px;border-radius:1px;background:color-mix(in srgb,var(--ink) 34%,var(--face))}
+body.vj :is(.ibx,.tr) .wv .len{font:var(--t-ui-meta);color:var(--ink-3)}
 
 /* 对话里的一句：便利贴（唯一的实色卡面） */
-body.vj .ibx .k-chat{background:var(--sticky);--ink-2:var(--ink);--ink-3:rgba(43,40,36,.62)}
+body.vj :is(.ibx,.tr) .k-chat{background:var(--sticky);--ink-2:var(--ink);--ink-3:rgba(43,40,36,.62)}
 
 /* 待办：一个空心圈 + 一行字 */
-body.vj .ibx .td{display:flex;align-items:center;gap:10px;margin-top:10px;font:400 16px/1.5 var(--font);color:var(--ink)}
-body.vj .ibx .td i{flex:none;width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--ink-3)}
+body.vj :is(.ibx,.tr) .td{display:flex;align-items:center;gap:10px;margin-top:10px;font:400 16px/1.5 var(--font);color:var(--ink)}
+body.vj :is(.ibx,.tr) .td i{flex:none;width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--ink-3)}
 
 /* 照片：出血到卡边（同白板），说明在照片下，角注排在最后 */
-body.vj .ibx .k-photo{padding-top:0}
-body.vj .ibx .ph{margin:0 -18px}
-body.vj .ibx .ph svg{width:100%;height:190px}
-body.vj .ibx .cap{margin:12px 0 6px;font:500 16px/1.4 var(--font);color:var(--ink)}
+body.vj :is(.ibx,.tr) .k-photo{padding-top:0}
+body.vj :is(.ibx,.tr) .ph{margin:0 -18px}
+body.vj :is(.ibx,.tr) .ph svg{width:100%;height:190px}
+body.vj :is(.ibx,.tr) .cap{margin:12px 0 6px;font:500 16px/1.4 var(--font);color:var(--ink)}
 
 /* 链接：标题 + 来源 */
-body.vj .ibx .src{margin-top:4px;font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.04em}
+body.vj :is(.ibx,.tr) .src{margin-top:4px;font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.04em}
 
 /* 附件：小缩略图 + 文件名 + 大小 */
-body.vj .ibx .fl{display:flex;align-items:center;gap:12px;margin-top:12px}
-body.vj .ibx .fl .th{flex:none;width:64px;height:48px;border-radius:var(--r-s);overflow:hidden}
-body.vj .ibx .fl .th svg{width:100%;height:100%}
-body.vj .ibx .fl b{display:block;font:400 14px/1.5 var(--font);color:var(--ink)}
-body.vj .ibx .fl small{font:var(--t-ui-meta);color:var(--ink-3)}
+body.vj :is(.ibx,.tr) .fl{display:flex;align-items:center;gap:12px;margin-top:12px}
+body.vj :is(.ibx,.tr) .fl .th{flex:none;width:64px;height:48px;border-radius:var(--r-s);overflow:hidden}
+body.vj :is(.ibx,.tr) .fl .th svg{width:100%;height:100%}
+body.vj :is(.ibx,.tr) .fl b{display:block;font:400 14px/1.5 var(--font);color:var(--ink)}
+body.vj :is(.ibx,.tr) .fl small{font:var(--t-ui-meta);color:var(--ink-3)}
+
+/* 去处是按钮：平时只是空心色签 + 浅墨名；悬停浮起一块卡面白、字变深 = "照这个放" */
+body.vj :is(.ibx,.tr) button.guess{border:none;background:none;font:inherit;color:inherit;letter-spacing:inherit;height:24px;margin-right:-8px;padding:0 8px;border-radius:999px;cursor:pointer;transition:background .14s,color .14s}
+body.vj :is(.ibx,.tr) button.guess:hover{background:var(--face);color:var(--ink);box-shadow:var(--e1-lite)}
+body.vj .ibx .k-chat button.guess:hover{background:rgba(255,255,255,.6)}
+/* 照建议放过去：卡朝右上飞走、缩小、淡出 */
+body.vj .ibx .ic.im-go{animation:im-go .34s ease-in forwards;pointer-events:none}
+@keyframes im-go{to{opacity:0;transform:translate(60px,-40px) scale(.86)}}
+
+/* 导入：按钮同"现在整理"那颗胶囊，排在整理时间左边，和它隔开一点 */
+body.vj .ibx .im-btn{margin:0 10px 0 0}
+/* 进度行：只显示状态 —— 导入 n / 总数、细进度条、× */
+body.vj .ibx .im-pg{display:flex;align-items:center;gap:12px;margin-top:22px;height:28px;font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.04em}
+body.vj .ibx .im-num{font-variant-numeric:tabular-nums}
+body.vj .ibx .im-num b{font-weight:500;color:var(--ink)}
+body.vj .ibx .im-track{flex:1;height:4px;border-radius:2px;background:color-mix(in srgb,var(--ink) 12%,transparent);overflow:hidden}
+body.vj .ibx .im-track i{display:block;height:100%;border-radius:2px;background:var(--ink);transition:width .2s}
+body.vj .ibx .im-x{width:28px;height:28px;border:none;border-radius:50%;background:none;display:grid;place-items:center;color:var(--ink-3);cursor:pointer}
+body.vj .ibx .im-x:hover{background:color-mix(in srgb,var(--face) 60%,transparent)}
+body.vj .ibx .im-x svg{width:14px;height:14px}
+/* 刚导进来的卡：从上方落下、淡入一次 */
+body.vj .ibx .ic.im-new{animation:im-in .32s ease-out}
+@keyframes im-in{from{opacity:0;transform:translateY(-10px)}}
+/* 还在取文字：一颗缓慢跳动的墨点 */
+body.vj .ibx .im-ex{display:flex;align-items:center;gap:6px;white-space:nowrap}
+body.vj .ibx .im-ex i{width:6px;height:6px;border-radius:50%;background:var(--ink-3);animation:im-pulse 1.2s ease-in-out infinite}
+@keyframes im-pulse{50%{opacity:.25}}
+
+/* 拖文件进窗口：整窗蒙一层淡桌面色（同搜索），中间一块虚线托盘，写去哪、几个文件 */
+body.vj .im-drop{position:fixed;inset:0;z-index:45;display:grid;padding:24px;background:color-mix(in srgb,var(--page) 88%,transparent);pointer-events:none;font-family:var(--font)}
+body.vj .im-zone{border-radius:var(--r-l);background:color-mix(in srgb,var(--tray) 40%,transparent);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;outline:2px dashed color-mix(in srgb,var(--ink) 30%,transparent);outline-offset:-10px}
+body.vj .im-ring{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;background:var(--face);box-shadow:var(--edge),var(--e2);color:var(--ink);margin-bottom:8px}
+body.vj .im-ring svg{width:28px;height:28px}
+body.vj .im-zone b{font:500 21px/1.3 var(--font);color:var(--ink);letter-spacing:.08em}
+body.vj .im-zone small{font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.06em}

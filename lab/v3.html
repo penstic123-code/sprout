@@ -1012,6 +1012,9 @@ body.vj #world .fr .nm{transition:font-size .2s}
 <link rel="stylesheet" href="v3-home.css">
 <link rel="stylesheet" href="v3-read.css">
 <link rel="stylesheet" href="v3-me.css">
+<link rel="stylesheet" href="v3-search.css">
+<link rel="stylesheet" href="v3-settings.css">
+<link rel="stylesheet" href="v3-tray.css">
 </head>
 <body>
 <aside id="side"></aside>
@@ -1026,6 +1029,9 @@ body.vj #world .fr .nm{transition:font-size .2s}
 <script src="v3-home.js"></script>
 <script src="v3-read.js"></script>
 <script src="v3-me.js"></script>
+<script src="v3-search.js"></script>
+<script src="v3-settings.js"></script>
+<script src="v3-tray.js"></script>
 <script>
 const Q = new URLSearchParams(location.search);
 // e 是 d 的加法：内部按 d 走（V='d'），E 打开第三轮的纸片和剪纸图标
@@ -1239,7 +1245,7 @@ function chatJ() {
   const ref = (t, r, c) => `<div class="ref" style="--rv:var(${c})"><b>${t}</b><span>${r}</span></div>`;
   $('chat').innerHTML = `
   <div class="hd"><div class="sess pick-sess"><span>这周的读书笔记</span>${ic('chev')}</div><span class="hsp"></span><span class="hb" data-a="pick">${ic('pick')}</span><span class="hb" data-a="hide">${ic('panel')}</span></div>
-  <div class="digest"><i></i><b>7</b> 条待整理<span>今晚 23:00</span></div>
+  <div class="digest"><i></i><b>12</b> 条待整理<span>今晚 23:00</span></div>
   <div class="hist">
     <div class="hnew">${ic('plus')}新对话</div>
     ${[['今天', [['这周的读书笔记', '23:05', '读书'], ['年终长文的转折', '21:40', '']]],

@@ -133,5 +133,5 @@ if (PJ) {
   $('side').querySelector('.me')?.addEventListener('click', () => (location.search = '?s=me&v=j'));
   $('side').querySelectorAll('.tab[data-s]').forEach((t) => t.addEventListener('click', () => (location.search = `?s=${t.dataset.s}&v=j`)));
   $('chat').querySelector('.digest')?.addEventListener('click', () => (location.search = '?s=inbox&v=j'));
-  document.fonts.ready.then(start);
+  document.fonts.ready.then(() => { start(); if (S === 'board') window.trayJ?.(main); });
 }
