@@ -18,7 +18,7 @@ When a change alters behaviour, update the one doc that owns that fact in the sa
 ## Environment
 
 - Rust lives in `C:\rust`. Set `RUSTUP_HOME=C:\rust\rustup` and `CARGO_HOME=C:\rust\cargo`, and put `C:\rust\cargo\bin` on PATH.
-- `CARGO_TARGET_DIR=Z:\rust\target\<name>`, a separate folder per parallel agent (Z: has the space; C: filled up once with 50+ old build folders). The coordinator deletes a package's folder after merging it. The repo path contains Chinese characters.
+- `CARGO_TARGET_DIR=Z:\rust\target\<name>`, one build slot per parallel agent (Z: has the space; C: filled up once with 50+ old build folders). Slots are named `slot1`–`slot6` and reused across packages so builds stay incremental; the coordinator hands each new package a free slot and does not delete it after merging. The coordinator itself uses `main`. The repo path contains Chinese characters.
 - Use official crates.io only, never mirrors. Versions are pinned in the root `Cargo.toml`.
 - GPU backend: Vulkan first, DX12 as fallback. Never OpenGL (it crashes on this GPU).
 
