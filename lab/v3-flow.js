@@ -1,13 +1,14 @@
 // j 的交互原型：一张白板、一台镜头（worldJ / camJ 在 v3.html）。只在 v=j 生效；静态截图不受影响。
 //   滚轮：以指针为中心无缝缩放，近看 ↔ 远看、三档细节都跟着缩放走；空白处拖动：平移
-//   点卡：打开这张卡的纸；远看点区域名：飞到这块；右上"＋"：新建空纸
+//   单击卡 = 选中、双击 / 回车 = 打开这张卡的纸（选中、改大小、换色、进子白板都在 v3-edit.js）；远看点区域名：飞到这块；右上"＋"：新建空纸
 //   纸：左上返回或 Esc 关上；新建的纸写了字，关上后进收集盒（对话栏"待整理"+1），空纸直接丢掉
 if (PJ) {
   const main = $('main');
   const Z_MIN = .12, Z_MAX = 1.6, STEP = 1.0015;   // STEP：每 1 单位滚轮的缩放倍数（触控板细滚也连续）
   let cam = null, inbox = 7, open = null;
 
-  const apply = () => camJ(main, cam.z, cam.x, cam.y);
+  // 每次换镜头发一声 pb-cam：编辑层（选中框、浮条）按屏上位置跟着走，不必知道镜头怎么动
+  const apply = () => { camJ(main, cam.z, cam.x, cam.y); dispatchEvent(new Event('pb-cam')); };
   function start() {
     if (S !== 'board' && S !== 'far') return;
     const box = worldJ(main), bw = main.clientWidth, bh = main.clientHeight;
@@ -19,6 +20,7 @@ if (PJ) {
       cam = { z, x: 14 * z, y: 70 };
     }
     apply();
+    dispatchEvent(new Event('pb-board'));   // 白板画好了：编辑层从这里接手
   }
   // 以屏上一点为中心缩放：那一点下面的白板位置不动
   function zoomAt(px, py, k) {
@@ -26,13 +28,13 @@ if (PJ) {
     cam = { z, x: px - (px - cam.x) * r, y: py - (py - cam.y) * r };
   }
   // 飞到一个镜头：缩放走对数插值，看起来匀速
-  function fly(to, ms = 420) {
+  function fly(to, ms = 420, done) {
     const from = { ...cam }, t0 = performance.now();
     const step = (t) => {
       const u = Math.min(1, (t - t0) / ms), e = 1 - Math.pow(1 - u, 3);
       cam = { z: from.z * Math.pow(to.z / from.z, e), x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e };
       apply();
-      if (u < 1) requestAnimationFrame(step);
+      if (u < 1) requestAnimationFrame(step); else done?.();
     };
     requestAnimationFrame(step);
   }
@@ -49,7 +51,7 @@ if (PJ) {
 
   let drag = null;
   main.addEventListener('pointerdown', (e) => {
-    if (!cam || e.button !== 0 || e.target.closest('.tools,.topbar')) return;
+    if (!cam || e.button !== 0 || e.target.closest('.tools,.topbar') || window.flowJ.noPan(e)) return;
     drag = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y, moved: false };
   });
   addEventListener('pointermove', (e) => {
@@ -84,8 +86,6 @@ if (PJ) {
 
   main.addEventListener('click', (e) => {
     if (!cam || drag?.moved) return;
-    const card = e.target.closest('.dk');
-    if (card) return openSheet(false, N[card.dataset.i]);
     const fr = e.target.closest('.fr');
     if (fr && e.target.closest('.nm') && cam.z < NEAR_Z) {   // 远看点区域名：飞到这块铺满窗口
       const f = F[[...main.querySelectorAll('#world > .fr')].indexOf(fr)], bw = main.clientWidth, bh = main.clientHeight;
@@ -93,6 +93,8 @@ if (PJ) {
       fly({ z, x: (bw - f.w * z) / 2 - f.x * z, y: 90 + (bh - 200 - f.h * z) / 2 - f.y * z });
     }
   });
+  // 给编辑层的口子：读 / 设镜头、飞、开纸；noPan 由编辑层改写（按在卡、手柄、浮条上，或按着 Shift 框选时不平移）
+  window.flowJ = { cam: () => cam, setCam: (c) => { cam = { ...c }; apply(); }, apply, fly, openSheet, noPan: () => false };
   $('side').querySelectorAll('.rb')[1]?.addEventListener('click', () => openSheet(true));
   addEventListener('keydown', (e) => e.key === 'Escape' && closeSheet());
 
