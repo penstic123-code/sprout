@@ -176,7 +176,7 @@ graph BT
 | `view` | 1 | kb-app/bench.rs、kb-app/board_page.rs、kb-app/chat/preview.rs、kb-app/stage.rs |
 | `lod` | 1 | kb-app/board_shots.rs、kb-app/canvas.rs、kb-app/chat/preview.rs、kb-app/nav.rs、kb-scene/board.rs、kb-scene/frame.rs、kb-scene/walk.rs |
 | `pencil` | 2 | kb-app/board_shots.rs、kb-scene/board.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/frame.rs、kb-scene/ink/mod.rs、kb-scene/ink/paint.rs、kb-scene/miniature.rs、kb-scene/proposal.rs、kb-ui/paint.rs |
-| `wave` | 1 | kb-app/board_page.rs、kb-app/co2_shots.rs、kb-scene/board.rs |
+| `wave` | 1 | kb-app/board_page.rs、kb-app/co2_shots.rs、kb-scene/board.rs、kb-scene/components/relation_board.rs、kb-scene/miniature.rs |
 | `motion` | 2 | kb-app/board_shots.rs、kb-app/camera.rs、kb-scene/board.rs、kb-scene/walk.rs、kb-ui/ui.rs、kb-ui/widgets/chat_list.rs |
 | `camera` | 1 | kb-app/camera.rs |
 | `state` | 3 | kb-app/canvas.rs、kb-app/co2_shots.rs、kb-app/drop_in.rs、kb-scene/board.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/miniature.rs |
@@ -188,7 +188,7 @@ graph BT
 | `paint` | 1 | kb-app/frame_look_shots.rs、kb-app/paint_bar.rs、kb-scene/miniature.rs、kb-theme/load.rs |
 | `layout` | 1 | kb-app/nav.rs、kb-app/spotlight.rs |
 | `tree` | 1 | kb-scene/basis.rs、kb-scene/space.rs |
-| `edge` | 13 | kb-app/note_edit.rs、kb-app/spotlight.rs、kb-app/tree_view.rs、kb-scene/basis.rs、kb-scene/board.rs、kb-scene/components/relation_board.rs、kb-scene/space.rs |
+| `edge` | 13 | kb-app/note_edit.rs、kb-app/spotlight.rs、kb-app/tree_view.rs、kb-scene/basis.rs、kb-scene/board.rs、kb-scene/components/relation_board.rs、kb-scene/lift.rs、kb-scene/space.rs |
 | `component` | 7 | kb-app/chat/view.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs |
 | `stroke` | 3 | kb-app/brush_shots.rs、kb-app/ink_bar.rs、kb-app/sketch.rs、kb-scene/board.rs、kb-scene/ink/mod.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |
 | `brush` | 7 | kb-app/ink_bar.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |

@@ -20,7 +20,7 @@ mod wave;
 
 pub use wave::{Shape, Shapes, Sound, Sounds};
 
-use kb_theme::{Decor, Doodles, NodeStyle, Part};
+use kb_theme::{Decor, Doodles, NodeStyle, Part, WaveRule};
 
 use crate::{content::Content, draw::Rect, painter::Painter};
 
@@ -41,6 +41,8 @@ pub struct Info<'a> {
     pub doodles: &'a Doodles,
     pub kind: &'a str,
     pub sound: Sound<'a>,
+    /// 主题 [wave]：录音卡波形的线宽、小点、元信息模板。
+    pub wave: &'a WaveRule,
 }
 
 pub trait Decoration: Sync {

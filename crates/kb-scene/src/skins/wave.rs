@@ -35,32 +35,28 @@ pub struct Sounds<'a> {
     pub playing: Option<(&'a str, f32)>,
 }
 
-/// 一张卡此刻的声音：它的波形（没探测好是 None）、正在放就是放到哪；dot 是小点半径（单位，主题 [wave] dot）。
+/// 一张卡此刻的声音：它的波形（没探测好是 None）、正在放就是放到哪。
 #[derive(Clone, Copy, Default)]
 pub struct Sound<'a> {
     pub shape: Option<&'a Shape>,
     pub at: Option<f32>,
-    pub dot: f32,
 }
 
 impl<'a> Sounds<'a> {
     /// 这张卡的声音（不是录音、视频的卡全是空的）。
-    pub fn of(&self, c: &Content, dot: f32) -> Sound<'a> {
+    pub fn of(&self, c: &Content) -> Sound<'a> {
         let Some(src) = c.media.as_deref() else { return Sound::default() };
-        Sound {
-            shape: self.shapes.and_then(|m| m.get(src)),
-            at: self.playing.filter(|(p, _)| *p == src).map(|(_, at)| at),
-            dot,
-        }
+        Sound { shape: self.shapes.and_then(|m| m.get(src)), at: self.playing.filter(|(p, _)| *p == src).map(|(_, at)| at) }
     }
 }
 
-/// 元信息一行：功能名，探测到时长再加" · 03:12"。
-fn meta(kind: &str, s: Option<&Shape>) -> String {
+/// 元信息一行：功能名；探测到时长按主题 [wave] meta 的模板（{kind} 功能名、{time} 时长 03:12，满一小时 1:03:12）。
+fn meta(template: &str, kind: &str, s: Option<&Shape>) -> String {
     let Some(sh) = s else { return kind.to_string() };
     let t = sh.secs.round() as u64;
     let (h, m, sec) = (t / 3600, t / 60 % 60, t % 60);
-    if h > 0 { format!("{kind} · {h}:{m:02}:{sec:02}") } else { format!("{kind} · {m:02}:{sec:02}") }
+    let time = if h > 0 { format!("{h}:{m:02}:{sec:02}") } else { format!("{m:02}:{sec:02}") };
+    template.replace("{kind}", kind).replace("{time}", &time)
 }
 
 /// 元信息那一行的高（像素）；不显示是 0。
@@ -103,19 +99,20 @@ impl Decoration for Wave {
         let half = b.band / 2.0;
         let mid = top(b, s) + half;
         let pts = points(x0, x1, mid, half, i.sound.shape);
-        p.brush(&polyline(&pts, false), s.title.color, p.pencil.doodle_width * p.k, 91);
+        // 笔的种子是这张卡的实例 id（Painter::seed）；91 只是区分同一张卡上不同的笔（同 say.rs 的 90）。
+        p.brush(&polyline(&pts, false), s.title.color, i.wave.pen * p.k, 91);
         if let Some(at) = i.sound.at {
             // 小点落在波形上：在相邻两点之间按横坐标插值。
             let x = x0 + (x1 - x0) * at.clamp(0.0, 1.0);
             let j = pts.windows(2).position(|w| x <= w[1][0]).unwrap_or(pts.len() - 2);
             let [a, c] = [pts[j], pts[j + 1]];
             let y = a[1] + (c[1] - a[1]) * ((x - a[0]) / (c[0] - a[0]).max(f32::EPSILON));
-            let r = i.sound.dot * b.k;
+            let r = i.wave.dot * b.k;
             p.fill(&path::round_rect(x - r, y - r, x + r, y + r, r), s.accent, FillMode::Solid);
         }
         if shown(&s.tag) {
             let y = b.rect[3] - b.pad - line(&s.tag, b.k);
-            p.text(&meta(i.kind, i.sound.shape), &s.tag, x0, y, x1 - x0, Align::Start, 1.0);
+            p.text(&meta(&i.wave.meta, i.kind, i.sound.shape),&s.tag, x0, y, x1 - x0, Align::Start, 1.0);
         }
     }
 }

@@ -7,6 +7,16 @@ pub type Color = [f32; 4];
 pub type Rect = [f32; 4];
 pub type Point = [f32; 2];
 
+/// 矩形的中心。
+pub fn centre(r: Rect) -> Point {
+    [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]
+}
+
+/// 盖住两个矩形的最小矩形。
+pub fn union(a: Rect, b: Rect) -> Rect {
+    [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Align {
     Start,

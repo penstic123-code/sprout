@@ -88,6 +88,9 @@ pub struct Link {
     pub rels: Vec<usize>,
     /// 绕开同空间别的纸的直角折线（局部坐标，同 `Line::route`）。
     pub route: Arc<[Point]>,
+    /// 框展开后换了代表的线在框里那一小段：键是两头框里某一层的子项 c，值是 c 所在空间里从框边上的接点（外面那一层走法的终点）
+    /// 绕到 c 的折线（那个空间的局部坐标，`channel::enter`）。lift.rs 按代表往上一层层接起来。算不出来（太近、太挤、被围死）的没有。
+    pub inner: HashMap<usize, Arc<[Point]>>,
 }
 
 pub struct SpaceView {
@@ -249,15 +252,69 @@ impl SpaceView {
         // 顺序固定（HashMap 每次不同）。
         merged.sort_unstable_by_key(|&(k, _)| k);
         for ((s, a, b), rels) in merged {
-            self.spaces[s].links.push(Link { a, b, rels, route: Arc::from([]) });
+            self.spaces[s].links.push(Link { a, b, rels, route: Arc::from([]), inner: HashMap::new() });
         }
+        let e = &theme.edge;
+        let avoid = channel::Avoid { clear: e.clear, turn: e.turn, crowd: e.crowd };
+        let mut scratch = channel::Scratch::default();
         for s in 0..self.spaces.len() {
-            self.route(snap, theme, s);
+            self.route(snap, &avoid, e.lane, &mut scratch, s);
+        }
+        // 框里那一小段要外面那一层的走法先算好（接点是它的终点）。
+        for s in 0..self.spaces.len() {
+            for li in 0..self.spaces[s].links.len() {
+                let inner = self.inner(snap, &avoid, &mut scratch, &self.spaces[s].links[li]);
+                self.spaces[s].links[li].inner = inner;
+            }
         }
     }
 
+    /// 合并线 `link` 两头是框时，它合进来的每条关系在框里那一头一层层往里的那一小段（`Link::inner`）：
+    /// 第一层从合并线走法的终点出发，往里每层从上一层的终点出发，方向接着上一层最后那段的走向。同一个子项只算一次。
+    fn inner(&self, snap: &Snapshot, avoid: &channel::Avoid, scratch: &mut channel::Scratch, link: &Link) -> HashMap<usize, Arc<[Point]>> {
+        // 算不出来的也记下（None），别的关系走到同一个子项不再重算。
+        let mut out: HashMap<usize, Option<Arc<[Point]>>> = HashMap::new();
+        let r = &link.route;
+        if r.len() < 2 {
+            return HashMap::new();
+        }
+        let sign = |v: f32| if v > 0.0 { 1.0 } else if v < 0.0 { -1.0 } else { 0.0 };
+        let n = r.len();
+        // 每头：那头的框、走法在那头的终点和走进框的方向（终点前一点指向终点）。
+        for (top, p, q) in [(link.a, r[0], r[1]), (link.b, r[n - 1], r[n - 2])] {
+            if self.items[top].frame.is_none() {
+                continue;
+            }
+            for &rel in &link.rels {
+                let rl = &snap.relations[rel];
+                let Some(c) = [rl.from, rl.to].iter().filter_map(|id| self.owner.get(id).copied()).find(|&c| c != top && self.ancestors(c).any(|x| x == top)) else { continue };
+                let mut chain: Vec<usize> = self.ancestors(c).take_while(|&x| x != top).collect();
+                chain.reverse();
+                // 当前这一层：外面的框、接点（框所在空间的局部坐标）、走进来的方向。
+                let (mut frame, mut at, mut from) = (top, p, q);
+                for x in chain {
+                    let route = out.entry(x).or_insert_with(|| {
+                        // 框里是等比缩放加平移，走向不变：方向在外面那层的坐标里取。
+                        let n = [sign(at[0] - from[0]), sign(at[1] - from[1])];
+                        let s = self.items[x].space;
+                        let pos = snap.instances[self.items[frame].inst].pos;
+                        let e = self.down(s, pos, [at[0] as f64, at[1] as f64]).map(|v| v as f32);
+                        let at_item = |k: usize| rect(snap, &self.items[k]).map(|v| v as f32);
+                        let near = |q: Rect| self.within(s, [q[0] as f64, q[1] as f64], [q[2] as f64, q[3] as f64]).filter(|&k| k != x).map(at_item).collect();
+                        channel::enter(e, n, at_item(x), avoid, scratch, near).map(Arc::from)
+                    });
+                    // 这一层没算出来，再往里的也不接（画的时候从这一层的框边拐两下接过去）。
+                    let Some(route) = route else { break };
+                    let m = route.len();
+                    (frame, at, from) = (x, route[m - 1], route[m - 2]);
+                }
+            }
+        }
+        out.into_iter().filter_map(|(k, r)| Some((k, r?))).collect()
+    }
+
     /// 空间 s 里的线（先真实的线、再合并线，这个先后也是并排的先后）各自绕开别的纸，再一起并排（channel.rs）。
-    fn route(&mut self, snap: &Snapshot, theme: &Theme, s: usize) {
+    fn route(&mut self, snap: &Snapshot, avoid: &channel::Avoid, lane: f32, scratch: &mut channel::Scratch, s: usize) {
         let sp = &self.spaces[s];
         let pairs: Vec<(usize, usize)> = sp.lines.iter().map(|l| (l.a, l.b)).chain(sp.links.iter().map(|l| (l.a, l.b))).collect();
         if pairs.is_empty() {
@@ -268,13 +325,12 @@ impl SpaceView {
             let lo = [r[0] as f64, r[1] as f64];
             self.within(s, lo, [r[2] as f64, r[3] as f64]).filter(|k| !skip.contains(k)).map(at).collect()
         };
-        let e = &theme.edge;
-        let routes: Vec<Option<Vec<Point>>> = pairs.iter().map(|&(a, b)| channel::route(at(a), at(b), e.clear, e.turn, e.crowd, |r| near(r, [a, b]))).collect();
+        let routes: Vec<Option<Vec<Point>>> = pairs.iter().map(|&(a, b)| channel::route(at(a), at(b), avoid, scratch, |r| near(r, [a, b]))).collect();
         // 两头叠着的没有走法，不参加并排。
         let kept: Vec<usize> = (0..pairs.len()).filter(|&i| routes[i].is_some()).collect();
         let mut drawn: Vec<Vec<Point>> = routes.into_iter().flatten().collect();
         let ends: Vec<(Rect, Rect)> = kept.iter().map(|&i| (at(pairs[i].0), at(pairs[i].1))).collect();
-        channel::nudge(&mut drawn, &ends, e.lane, |r| near(r, [usize::MAX; 2]));
+        channel::nudge(&mut drawn, &ends, lane, |r| near(r, [usize::MAX; 2]));
         let mut out: Vec<Arc<[Point]>> = vec![Arc::from([]); pairs.len()];
         for (i, r) in kept.into_iter().zip(drawn) {
             out[i] = Arc::from(r);

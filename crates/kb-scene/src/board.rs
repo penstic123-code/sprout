@@ -21,7 +21,7 @@ use crate::{
     budget::{self, Candidate},
     components::BuildCx,
     cull::{Cull, Job, Key},
-    draw::{DrawList, Point, Prim, Rect},
+    draw::{DrawList, Point, Prim, Rect, centre},
     edge::{self, End},
     edge_hit::{self, EdgeLine},
     frame::{self, Pivot},
@@ -537,7 +537,8 @@ impl Board {
                 dpr,
                 content: &basis.contents[&node.id],
                 kind_name: theme.kind_name(&node.kind),
-                sound: ui.sound.of(&basis.contents[&node.id], theme.wave.dot),
+                sound: ui.sound.of(&basis.contents[&node.id]),
+                wave: &theme.wave,
                 font: &theme.global.font,
                 font_mono: &theme.global.font_mono,
                 pencil: &theme.pencil,
@@ -622,11 +623,18 @@ impl Board {
         // 线画在两头的代表之间（lift.rs，展开集合变了才重算）；只从这一帧画出来的子项找它是 a 端的线，不扫全部。
         let lit: Vec<usize> = shown.spaces().chain(tree_spaces.iter().copied()).collect();
         self.lift.update(cull.key, sp, snap, theme, &lit);
-        // 走法存的是线所在空间的局部坐标：换到当前空间再到屏幕。树状图里被拉出来的空间位置是临时的，没有走法（route::line 按两头直接走）。
-        // 几条线共用一条走法（换了代表的）时先整条平移开（lift.rs 排好的 lane）。
+        // 走法是 lift.rs 接好、平移好的几段，各在自己空间的局部坐标：各自换到当前空间再到屏幕，接起来。
+        // 树状图里被拉出来的空间位置是临时的，没有走法（route::line 按两头直接走）。
         let path_of = |l: &Lifted| -> Option<Vec<Point>> {
-            let place = shown.place_in(l.space).filter(|_| !l.route.is_empty())?;
-            Some(route::offset(&l.route, l.lane * theme.edge.lane).iter().map(|p| view.to_screen(place.map([p[0] as f64, p[1] as f64])).map(|x| x as f32)).collect())
+            if l.path.is_empty() {
+                return None;
+            }
+            let mut out = Vec::new();
+            for (s, pts) in &l.path {
+                let place = shown.place_in(*s)?;
+                route::join(&mut out, pts.iter().map(|p| view.to_screen(place.map([p[0] as f64, p[1] as f64])).map(|x| x as f32)));
+            }
+            Some(out)
         };
         // 折线的圆角和没有走法时拐弯处的距离是世界单位，跟着缩放。
         let zf = zoom as f32;
@@ -820,10 +828,6 @@ fn far(p: &mut Painter, rect: Rect, paper: &NodeStyle, item: &Item, image: Optio
     if tilt {
         p.out.push(Prim::Unturn);
     }
-}
-
-fn centre(r: Rect) -> Point {
-    [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]
 }
 
 fn overlaps(a: Rect, b: Rect) -> bool {
