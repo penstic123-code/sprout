@@ -54,6 +54,9 @@ pub enum Request {
     SetOrganize(String),
     /// 搜索（混合检索，只读）：结果回 Found。
     Search(String),
+    /// 页面要的一个只读命令（闪卡页的 decks、deck_cards）：结果原样回 Read（命令名、回答；失败是 Null）。
+    /// 页面只经命令拿数据、自己解读回答（recall_page/data.rs），不在这里给每个只读命令各加一种请求。
+    Read(&'static str, Value),
     /// 整理布局（力导向）：当前空间 space（None = 根空间）里、这块区域的卡按关系重新排，pinned 的不动。按此刻的快照算，带着它的版本号提交，
     /// 期间库被改过就整次作废（命令层的版本检查），不覆盖别人的改动。
     Arrange { space: Option<Id>, region: Id, pinned: Vec<Id>, spacing: f64 },
@@ -121,6 +124,8 @@ pub enum Reply {
     Ai(AiInfo),
     /// 搜索结果：查询和各条（节点 id、标题、摘要）。
     Found(String, Vec<crate::search::Hit>),
+    /// 只读命令 Read 的回答：命令名、回答（失败是 Null）。
+    Read(&'static str, Value),
     /// 历史版本的白板（只含这一块）。
     Canvas { region: Id, rev: u64, snap: Snapshot },
     /// 历史版本的组件（那时还没有就是 None）。
@@ -282,6 +287,7 @@ impl Worker {
             Request::SetModel(task, m) => return Reply::Ai(self.ai.set_model(task, &m)),
             Request::SetOrganize(t) => return Reply::Ai(self.ai.set_organize(&t)),
             Request::Search(q) => return Reply::Found(q.clone(), self.search(&q)),
+            Request::Read(name, args) => return Reply::Read(name, self.run(name, args).unwrap_or_default()),
             Request::Arrange { space, region, pinned, spacing } => self.arrange(&snap, space, region, &pinned, spacing),
             Request::Canvas { region, rev } => return Reply::Canvas { region, rev, snap: canvas_at(&self.engine, region, rev) },
             Request::Component { id, rev } => return Reply::Component { id, rev, comp: component_at(&self.engine, id, rev) },

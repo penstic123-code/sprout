@@ -1,0 +1,250 @@
+//! 闪卡首页（restyle-v3.md P12b，ui-redesign.md「闪卡规矩」）：盖住白板露出来的那块（和编辑页一样在白板页面里，聊天面板留着）。
+//! 首页：顶上今天（到期总数、分段条、开始），左栏卡包画成文件夹，右栏浮着当前那一包的卡（悬停换包）；点文件夹 = 开始复习这一包
+//! （没到期就打开它），封面左上小圆钮 = 进卡包；卡包里是网格 + 筛选 / 排序。
+//! 数据只经命令拿（`decks`、`deck_cards`，ops.rs 的 Read），快照换了版本才重取；复习本身是 P12c，这里只交出意图（`Recall::study`）。
+//! 摆放在 place.rs（唯一的函数），文件夹、今天、浮卡、网格各一个文件画。
+
+mod data;
+mod floats;
+mod folder;
+mod grid;
+mod look;
+mod place;
+mod today;
+
+use std::collections::{HashMap, VecDeque};
+
+use kb_motion::Motion;
+use kb_scene::draw::{Align, Prim, Rect};
+use kb_theme::Theme;
+use kb_ui::{Event, Flags, Icon, Ui};
+use serde_json::{Value, json};
+
+pub use data::{Card, Deck, DeckKey, Decks};
+use grid::{FILTERS, Filter, SORTS};
+
+use crate::{layers::RECALL, measure::Measure, ops::Request};
+
+/// 闪卡页里控件的 id。
+fn id(name: &str) -> kb_ui::Id {
+    kb_ui::Id::new("recall").part(name)
+}
+
+/// 搜索框里打字（egui，打在这一帧摆好的框上；字的内边距取 `[ui.recall_search]`）。Esc 清空。
+pub fn search_field(ctx: &egui::Context, r: &mut Recall, theme: &Theme, dpr: f32) {
+    let pad = theme.ui_style("recall_search", &[]).padding * dpr;
+    let rect = [r.search_rect[0] + pad, r.search_rect[1], r.search_rect[2] - pad, r.search_rect[3]];
+    let text = &mut r.query;
+    let resp = crate::egui_layer::line_field(ctx, "recall-search-area", rect, theme, dpr, "recall_search", |ui, size| ui.add_sized(size, crate::egui_layer::bare(egui::TextEdit::singleline(text)).id(egui::Id::unique("recall-search"))));
+    if std::mem::take(&mut r.grab) {
+        resp.request_focus();
+    }
+    if resp.has_focus() && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        r.query.clear();
+    }
+}
+
+/// 首页 n 个文件夹各在哪（截图按它把指针放到某一包上）。
+pub fn folder_rects(theme: &Theme, area: Rect, dpr: f32, n: usize) -> Vec<Rect> {
+    place::places(theme, area, dpr, n, 0).folders
+}
+
+/// 每帧借给闪卡页的东西。
+pub struct In<'a> {
+    pub theme: &'a Theme,
+    /// 白板露出来的那块（物理像素）。
+    pub area: Rect,
+    pub pointer: Option<[f32; 2]>,
+    pub dpr: f32,
+    /// 动画时钟（秒）和现在的 Unix 秒（到期按它算）。
+    pub now: f64,
+    pub unix: i64,
+    /// 快照版本：变了才重取数据。
+    pub rev: u64,
+}
+
+#[derive(Default)]
+pub struct Recall {
+    /// 开着（导航点了"闪卡"）。
+    pub open: bool,
+    pub decks: Decks,
+    /// 每包、每种排序的卡（`deck_cards` 的回答）；快照换了版本全部作废。
+    pub cards: HashMap<(DeckKey, usize), Vec<Card>>,
+    /// 进了哪一包（None = 首页）。
+    pub inside: Option<DeckKey>,
+    pub filter: Filter,
+    /// `SORTS` 的第几档。
+    pub sort: usize,
+    /// 搜索框里的字（egui 打在 `search_rect` 上）：按卡包名收起不相关的文件夹。
+    pub query: String,
+    pub search_rect: Rect,
+    /// 导航的搜索点了：下一帧搜索框抓住键盘。
+    pub grab: bool,
+    /// 最近一次"开始复习"：Some(None) = 全部到期，Some(Some(包))。P12c 的复习页从这里接手。
+    pub study: Option<Option<DeckKey>>,
+    hover: Option<DeckKey>,
+    lift: Motion<f32>,
+    measure: Measure,
+    /// 要发的请求、发出还没回来的 `deck_cards`（回复按发出的顺序到，命令线程只有一条）。
+    asks: Vec<Request>,
+    waiting: VecDeque<(DeckKey, usize)>,
+    rev: Option<u64>,
+}
+
+impl Recall {
+    pub fn show(&mut self) {
+        self.open = true;
+        self.inside = None;
+    }
+
+    pub fn close(&mut self) {
+        self.open = false;
+    }
+
+    /// 开始复习：deck = None 是全部到期，Some(包) 是这一包（含子卡包）。复习页是 P12c：它按这里记下的意图取 `review_queue { deck }`。
+    pub fn study(&mut self, deck: Option<DeckKey>) {
+        self.study = Some(deck);
+    }
+
+    /// 进一包（卡包里的网格）。
+    pub fn enter(&mut self, key: DeckKey) {
+        self.inside = Some(key);
+        self.filter = Filter::All;
+    }
+
+    /// 命令线程回来的只读回答。
+    pub fn reply(&mut self, name: &str, v: &Value) {
+        match name {
+            "decks" => self.decks = Decks::read(v),
+            "deck_cards" => {
+                if let Some(at) = self.waiting.pop_front() {
+                    self.cards.insert(at, data::cards(v));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// 这一帧要发给命令线程的请求。
+    pub fn take_requests(&mut self) -> Vec<Request> {
+        std::mem::take(&mut self.asks)
+    }
+
+    /// 截图用：直接装上数据（没有知识库时命令发不出去）。
+    pub fn fill(&mut self, decks: Decks, cards: HashMap<(DeckKey, usize), Vec<Card>>, rev: u64) {
+        (self.decks, self.cards, self.rev) = (decks, cards, Some(rev));
+    }
+
+    /// 要这一包这一档排序的卡（还没有、也没在等就发 `deck_cards`）。
+    fn want(&mut self, key: DeckKey, sort: usize) -> Option<&Vec<Card>> {
+        let at = (key, sort);
+        if !self.cards.contains_key(&at) && !self.waiting.contains(&at) {
+            self.waiting.push_back(at);
+            self.asks.push(Request::Read("deck_cards", json!({ "deck": key, "sort": SORTS[sort].0 })));
+        }
+        self.cards.get(&at)
+    }
+
+    /// 快照换了版本：数全部重取。
+    fn sync(&mut self, rev: u64) {
+        if self.rev != Some(rev) {
+            self.rev = Some(rev);
+            self.cards.clear();
+            self.asks.push(Request::Read("decks", json!({})));
+        }
+    }
+
+    /// 首页上看得见的文件夹：顶层卡包和收集盒，搜索时只留名字对上的。
+    fn shown(&self) -> Vec<Deck> {
+        let q = self.query.trim().to_lowercase();
+        self.decks.top().filter(|d| q.is_empty() || d.title.to_lowercase().contains(&q)).cloned().collect()
+    }
+
+    /// 画一帧；返回还有没有过渡在跑。
+    pub fn frame(&mut self, ui: &mut Ui, f: &In) -> bool {
+        self.sync(f.rev);
+        let (theme, d) = (f.theme, f.dpr);
+        let shown = self.shown();
+        let inside = self.inside.and_then(|k| self.decks.get(k).cloned());
+        let mine: Vec<Card> = match &inside {
+            Some(deck) => {
+                let keep = self.filter;
+                self.want(deck.key, self.sort).map_or_else(Vec::new, |c| c.iter().filter(|c| keep.keeps(c, f.unix)).cloned().collect())
+            }
+            None => Vec::new(),
+        };
+        let p = place::places(theme, f.area, d, shown.len(), mine.len());
+        // 页底挡住下面的白板，指针也归这一层。
+        let page = theme.ui_style("recall", &[]);
+        ui.claim(p.page);
+        ui.prims([Prim::Fill { rect: p.page, radius: 0.0, color: page.fill.0 }]);
+        self.search_rect = p.search;
+        ui.surface(id("search"), p.search, "recall_search");
+        if self.query.is_empty() {
+            ui.label(p.search, "搜卡", "recall_search");
+        }
+        ui.icon_button_as(id("plus"), p.plus, Icon::Plus, "recall_plus", Flags::default());
+        if let Some(deck) = &inside {
+            let view = grid::View { deck, cards: &mine, filter: self.filter, sort: self.sort, now: f.unix };
+            grid::draw(ui, theme, &mut self.measure, &view, &p, d);
+            return false;
+        }
+        let mut out = Vec::new();
+        look::text(&mut out, theme, [p.title[0], (p.title[1] + p.title[3] - look::line(&page.title, d)) / 2.0], p.title[2] - p.title[0], "闪卡", &page.title, d, Align::Start);
+        ui.prims(out);
+        today::draw(ui, theme, &mut self.measure, &self.decks, &p, d);
+        // 文件夹：先摆看不见的点按块（文件夹压在它上面画），悬停自己按指针算（命中表归这一层才算）。
+        let over = f.pointer.filter(|q| ui.top(*q) == RECALL);
+        self.hover = shown.iter().zip(&p.folders).find(|(_, r)| over.is_some_and(|q| q[0] >= r[0] && q[0] <= r[2] && q[1] >= r[1] && q[1] <= r[3])).map(|(k, _)| k.key);
+        let spec = theme.transition("hover");
+        let mut out = Vec::new();
+        let mut fronts = Vec::new();
+        for (i, (k, r)) in shown.iter().zip(&p.folders).enumerate() {
+            ui.button_as(id("folder").child(i), *r, None, "", "recall_hit", Flags::default());
+            let key = id("lift").child(i).0;
+            let lift = self.lift.drive(key, if self.hover == Some(k.key) { 1.0 } else { 0.0 }, spec, f.now);
+            folder::draw(&mut out, theme, &mut self.measure, k, *r, lift, d);
+            fronts.push(folder::front(theme, *r, lift, d));
+        }
+        ui.prims(out);
+        // 封面左上的小圆钮：进卡包。
+        let enter = theme.ui_style("recall_enter", &[]);
+        let (ew, m) = (enter.size[0] * d, enter.padding * d);
+        for (i, fr) in fronts.iter().enumerate() {
+            ui.icon_button_as(id("enter").child(i), [fr[0] + m, fr[1] + m, fr[0] + m + ew, fr[1] + m + ew], Icon::Cards, "recall_enter", Flags::default());
+        }
+        // 右栏：悬停的那包，没悬停就是到期最多的。
+        let float = self.hover.and_then(|k| shown.iter().find(|d| d.key == k)).or_else(|| shown.iter().max_by_key(|d| d.due)).cloned();
+        if let Some(deck) = float {
+            let cards = self.want(deck.key, 0).cloned().unwrap_or_default();
+            let mut out = Vec::new();
+            floats::draw(&mut out, theme, &mut self.measure, &deck, &cards, p.side, f.unix, d);
+            ui.prims(out);
+        }
+        self.lift.sweep()
+    }
+
+    /// 这一帧的点击：开始、文件夹、进卡包、返回、筛选、排序。
+    pub fn handle(&mut self, events: &[Event]) {
+        let shown = self.shown();
+        for e in events {
+            match *e {
+                Event::Clicked(i) if i == id("start") => self.study(None),
+                Event::Clicked(i) if i == id("back") => self.inside = None,
+                Event::Picked(i, n) if i == id("sort") => self.sort = n.min(SORTS.len() - 1),
+                Event::Clicked(i) => {
+                    let hit = |name: &str| (0..shown.len().max(FILTERS.len())).find(|n| i == id(name).child(*n));
+                    if let Some(n) = hit("folder").filter(|n| *n < shown.len()) {
+                        let k = &shown[n];
+                        if k.due > 0 { self.study(Some(k.key)) } else { self.enter(k.key) }
+                    } else if let Some(n) = hit("enter").filter(|n| *n < shown.len()) {
+                        self.enter(shown[n].key);
+                    } else if let Some(n) = hit("filter").filter(|n| *n < FILTERS.len()) {
+                        self.filter = FILTERS[n].0;
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+}

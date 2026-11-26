@@ -19,13 +19,15 @@ pub const INK: Layer = Layer(2);
 pub const CRUMBS: Layer = Layer(3);
 /// 右上角的工具条（搜索、聚焦、树状图）。
 pub const TOOLBAR: Layer = Layer(4);
-pub const CHAT: Layer = Layer(5);
+/// 闪卡页（recall_page/）：和编辑页一样只盖白板露出来的那块（白板上的各层都在它下面），不和聊天面板、导航重叠。
+pub const RECALL: Layer = Layer(5);
+pub const CHAT: Layer = Layer(6);
 /// 顶部导航。
-pub const NAV: Layer = Layer(6);
+pub const NAV: Layer = Layer(7);
 /// 编辑页（page_view.rs）：盖住白板这一侧的一切（工具条、面包屑、手绘工具）；它只在白板露出来的那块里，和聊天面板、导航不重叠。
-pub const PAGE: Layer = Layer(7);
+pub const PAGE: Layer = Layer(8);
 /// 搜索浮层：蒙层盖住包括导航在内的整窗。
-pub const SEARCH: Layer = Layer(8);
+pub const SEARCH: Layer = Layer(9);
 
 /// 这一帧 kb-ui 要的那几样。
 pub struct Pass<'a> {

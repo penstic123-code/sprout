@@ -128,7 +128,8 @@ fn elev_names(tree: &Value) -> Vec<String> {
 fn check_names(v: &Value, recipes: &[(String, Recipe)], elevs: &[String]) -> Result<(), String> {
     match v {
         Value::String(s) => match s.strip_prefix('@') {
-            Some(n) if !recipes.iter().any(|(k, _)| k == n) => Err(format!("\"{s}\" 在 [region] 里没有这份配方")),
+            // solid 是源色本身（region.rs `derive` 一家的第一员），不是配方。
+            Some(n) if n != "solid" && !recipes.iter().any(|(k, _)| k == n) => Err(format!("\"{s}\" 在 [region] 里没有这份配方")),
             _ => Ok(()),
         },
         Value::Array(a) => a.iter().try_for_each(|x| check_names(x, recipes, elevs)),

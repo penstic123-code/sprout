@@ -541,6 +541,7 @@ mark  = { alpha = 0.35 }                # 卡标题荧光笔
 tint  = { into = "$face", t = 0.84 }    # 卡面"淡色底"
 goal  = { into = "$face", t = 0.82 }    # 日程：挂到目标时中期块的底
 event = { into = "$face", t = 0.93 }    # 周历事件块的底
+deck  = { into = "$face", t = 0.45 }    # 闪卡文件夹的后片和页签（kb-app recall_page/）
 
 # 旧色板名（白板数据、实例覆盖里存着的）指回七色之一，数据不改。
 [palette_alias]
@@ -1612,6 +1613,177 @@ stroke  = { color = "$clear", width = 0 }
 title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
 scale   = 1
+
+# 闪卡首页（kb-app recall_page/，ui-redesign.md「闪卡规矩」）：盖住白板露出来的那块。逻辑像素。卡包色用卡包的色板（画的时候按卡包的颜色名当 tint），
+# 所以下面写 "@solid" "@soft" "@deck" 的地方都取那一包的色。摆放只在 recall_page/place.rs 一个函数里读这些数。
+# [ui.recall]：页底（桌面色）；padding = 页边距，size[1] = 顶上一行（标题、搜索、＋）的高，title = 页名。
+[ui.recall]
+size    = [0, 56]
+padding = "$s32"
+fill    = "$desk"
+elev    = "flat"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_title", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+# 今天这一行：size = [大数字那一栏宽, 整行高]，padding = 栏间距；title = 大数字，minor = 数字下的"今天"和右边的时长小字。
+[ui.recall_today]
+size    = [120, 120]
+padding = "$s48"
+title   = { size = "$t_num", weight = "$w_regular", color = "$ink", opacity = 1, line_height = 1.1, max_lines = 1 }
+minor   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+# 分段条：size = 条的宽高，padding = 段间距，band = 条到图例那一行的距离；minor = 图例字。每段的色是那一包的 "@solid"。
+[ui.recall_bar]
+size    = [260, 6]
+radius  = "$r_pill"
+padding = "$s4"
+band    = 18
+fill    = "@solid"
+minor   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+# 图例前的小色块。
+[ui.recall_key]
+size    = [10, 4]
+radius  = "$r_pill"
+fill    = "@solid"
+# 开始钮（墨色）。
+[ui.recall_start]
+size    = [100, 44]
+radius  = "$r_pill"
+padding = "$s20"
+fill    = "$ink"
+elev    = "ink"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_medium", color = "$face", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+scale   = 1
+opacity = 1
+# 右上的搜索框和＋：size 是框的宽高。
+[ui.recall_search]
+size    = [240, 40]
+radius  = "$r_pill"
+padding = "$s16"
+fill    = "$face"
+elev    = "ctl"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_body", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+[ui.recall_plus]
+size    = [40, 40]
+radius  = "$r_pill"
+padding = "$s8"
+fill    = "$face"
+elev    = "ctl"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+scale   = 1
+opacity = 1
+# 文件夹（一包）：size = 整个文件夹，padding = 文件夹之间的距离，lift = 悬停抬起；底色 = 后片（卡包色）。
+# title = 名字，body = 到期数，minor = "/ 总数"。
+[ui.recall_folder]
+size    = [224, 200]
+radius  = "$r_card"
+padding = "$s32"
+lift    = 4
+fill    = "@deck"
+elev    = "flat"
+title   = { size = "$t_title", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+body    = { size = "$t_title", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+minor   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+# 后片的页签：size = 宽高（高从后片上沿往上量）。
+[ui.recall_tab]
+size    = [100, 14]
+radius  = "$r_s"
+fill    = "@deck"
+# 前片：size[1] = 前片高（文件夹的 74%），band = 封面高（前片的 52%），padding = 字的内边距；悬停时往下多翻开 lift。
+[ui.recall_front]
+size    = [224, 148]
+radius  = "$r_card"
+padding = "$s16"
+band    = 77
+lift    = 3
+fill    = "$face"
+elev    = "card"
+stroke  = { color = "$clear", width = 0 }
+# 封面（没有照片时）：卡包色径向渐变，fill = 中心、fill2 = 边上；正中一枚线图（size = 图边长，stroke = 线色线宽）。
+[ui.recall_cover]
+size    = [30, 30]
+fill    = "@solid"
+fill2   = "@soft"
+stroke  = { color = "@line", width = "$w_ico" }
+# 夹口露出的卡：size = [两边各缩进, 每张往上露多少]，lift = 悬停时往上抽。
+[ui.recall_peek]
+size    = [10, 6]
+radius  = "$r_m"
+lift    = 10
+fill    = "$face"
+elev    = "flat"
+stroke  = { color = "$clear", width = 0 }
+# 露几张：band = 每几张卡露一张，lift = 最多露几张（只是两个数，不是尺寸）。
+[ui.recall_peek_rule]
+band    = 4
+lift    = 3
+# 记住比例条：size = 宽高；fill = 记住的那段（卡包色），fill2 = 槽。
+[ui.recall_meter]
+size    = [52, 4]
+radius  = "$r_pill"
+fill    = "@solid"
+fill2   = "$track"
+# 封面左上进卡包的小圆钮。padding = 离封面角。
+[ui.recall_enter]
+size    = [28, 28]
+radius  = "$r_pill"
+padding = "$s8"
+fill    = "$face"
+elev    = "ctl"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+scale   = 1
+opacity = 1
+# 右栏：size[0] = 至少多宽，scale = 占页宽多少（只是比例）；title = 卡包名，minor = "n 张到期 · 共 m 张"，band = 名字那一行高。
+[ui.recall_side]
+size    = [380, 0]
+scale   = 0.44
+band    = 56
+title   = { size = "$t_region", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+minor   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+# 右栏浮着的卡：size = 卡（格子窄了按格子收窄），padding = 内边距，band = 最多歪几度，lift = 卡至少比格子窄多少（比例，留出错开的余地）。
+# title = 问题，minor = 状态字；小圆点用 [ui.recall_dot]。最多几张 = 格子数（两列三行）。
+[ui.recall_float]
+size    = [176, 112]
+radius  = "$r_card"
+padding = "$s20"
+band    = 6
+lift    = 0.14
+fill    = "$face"
+elev    = "float"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_title", weight = "$w_regular", color = "$ink", opacity = 1, line_height = 1.4, max_lines = 2 }
+minor   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+# 状态点：新 = 空圈（stroke），学习中 = 半满，记住了 = 实心（fill = 墨），到期 = 卡包色（fill2）。
+[ui.recall_dot]
+size    = [8, 8]
+radius  = "$r_pill"
+fill    = "$ink3"
+fill2   = "@solid"
+stroke  = { color = "$ink3", width = "$w_line" }
+# 卡包里的网格：size = 卡的最小宽和宽高比的高（3:2），padding = 卡的内边距，band = 卡间距；title = 短问题（≤ 6 字），body = 长问题，minor = 下次。
+[ui.recall_card]
+size    = [216, 144]
+radius  = "$r_card"
+padding = "$s20"
+band    = "$s16"
+fill    = "$face"
+elev    = "card"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_region", weight = "$w_regular", color = "$ink", opacity = 1, line_height = 1.4, max_lines = 2 }
+body    = { size = "$t_lead", weight = "$w_regular", color = "$ink", opacity = 1, line_height = 1.5, max_lines = 3 }
+minor   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+# 文件夹上看不见的点按块（文件夹画在它上面）：底透明；借墨色钮那一档的状态，悬停、按下都不垫底，只留键盘焦点圈。
+[ui.recall_hit]
+fill    = "$clear"
+elev    = "ink"
+stroke  = { color = "$clear", width = 0 }
+# 卡包里那一行筛选片和排序：size = [片之间, 片那一行高]。
+[ui.recall_filter]
+size    = [8, 32]
 
 # 编辑页（design/editor.md「编辑页」，kb-scene page/）：纸就是卡片那份纸（[node.card]），这里只有版面、字和照片。逻辑像素，不随白板缩放。
 # 铺满时纸离白板侧四边 gutter（窗口宽到 wide 起 gutter_wide），下边出画面；一半时浮在右半边（离中线 half_gap、离上右边 half_edge），环境影换成更深的 half_shadow。
