@@ -7,7 +7,7 @@
 use std::{
     collections::{HashMap, HashSet},
     fs,
-    path::{Path, PathBuf},
+    path::Path,
     time::SystemTime,
 };
 
@@ -20,9 +20,8 @@ use crate::{
     tree::{Kind, Tree},
 };
 
-/// 几个来源共用的：预定的文件名、这次新用掉的 id、库里已有的卡（判重用）。
+/// 几个来源共用的：这次新用掉的 id、库里已有的卡（判重用）。文件名不在这里算：由存储预定（`Store::claim_stem`）。
 pub struct Shared {
-    stems: Stems,
     /// 这次预定给新卡的 id（库里已有的 id 看快照）。
     used: HashSet<Id>,
     /// 标题 → 库里这个标题的卡。主题卡不算：它们按文件夹另外认。只按标题建索引，正文哈希到判重时才对同标题的几张现算。
@@ -30,12 +29,12 @@ pub struct Shared {
 }
 
 impl Shared {
-    pub fn new(snap: &Snapshot, vault: &Path) -> Shared {
+    pub fn new(snap: &Snapshot) -> Shared {
         let mut existing: HashMap<String, Vec<Id>> = HashMap::new();
         for n in snap.nodes.values().filter(|n| !n.status.retired() && n.kind != TOPIC) {
             existing.entry(n.title.clone()).or_default().push(n.id);
         }
-        Shared { stems: Stems { dir: vault.join(kb_domain::note::NOTES_DIR), taken: HashSet::new() }, used: HashSet::new(), existing }
+        Shared { used: HashSet::new(), existing }
     }
 
     /// 同一篇（标题相同、去掉链接后的正文相同）已在库里：它的 id。
@@ -47,28 +46,6 @@ impl Shared {
 
 /// 主题卡的 kind（和 kb-command `TOPIC_KIND` 同一个词；kb-import 不依赖命令层，这里只比字符串）。
 const TOPIC: &str = "topic";
-
-/// notes/ 是平的：同名笔记按存储的规则依次落在 `名.md`、`名 2.md`……（kb-store `filename::pick`）。
-/// 导入先按同一条规则把名字占好，双链才能在建卡前就写成最终的 `[[名 2]]`。批次按单元顺序写入，所以预定的就是写下的。
-struct Stems {
-    dir: PathBuf,
-    /// 小写：Windows 的文件名不分大小写。
-    taken: HashSet<String>,
-}
-
-impl Stems {
-    fn claim(&mut self, title: &str) -> String {
-        let base = kb_domain::note::file_stem(title);
-        for n in 1.. {
-            let cand = if n == 1 { base.clone() } else { format!("{base} {n}") };
-            if !self.taken.contains(&cand.to_lowercase()) && !self.dir.join(format!("{cand}.md")).exists() {
-                self.taken.insert(cand.to_lowercase());
-                return cand;
-            }
-        }
-        unreachable!("无限序列")
-    }
-}
 
 /// 一个文件夹的主题卡。
 struct Topic {
@@ -108,7 +85,7 @@ pub struct Pipeline {
 }
 
 impl Pipeline {
-    pub fn new(source: &Path, status: Status, snap: &Snapshot, shared: &mut Shared, preread: Option<Vec<u8>>) -> Result<Pipeline, String> {
+    pub fn new(source: &Path, status: Status, snap: &Snapshot, shared: &mut Shared, store: &dyn Store, preread: Option<Vec<u8>>) -> Result<Pipeline, String> {
         let tree = Tree::read(source)?;
         let preread = preread.filter(|_| tree.entries.len() == 1 && tree.path(0) == source);
         let n = tree.entries.len();
@@ -141,13 +118,14 @@ impl Pipeline {
                 None => {
                     let id = src.as_ref().and_then(|s| s.id).filter(|id| !shared.used.contains(id) && !snap.nodes.contains_key(id)).unwrap_or_else(|| born(&tree.path(i)));
                     shared.used.insert(id);
-                    Card { id, twin: false, link: shared.stems.claim(e.stem()), join: None, note: src, links: found }
+                    let link = store.claim_stem(id, e.stem()).map_err(|err| err.to_string())?;
+                    Card { id, twin: false, link, join: None, note: src, links: found }
                 }
             };
             cards[i] = Some(card);
             units.push(i);
         }
-        let topics = topics(&tree, &mut cards, snap, shared);
+        let topics = topics(&tree, &mut cards, snap, store)?;
         Ok(Pipeline { tree, status, cards, topics, units, copied: HashMap::new(), preread })
     }
 
@@ -220,7 +198,7 @@ fn connect(from: Id, to: Id) -> Value {
 /// 文件夹 → 主题卡（design/inbox.md 5.4）：标题是文件夹名，成员是里面的卡和子文件夹的主题卡，草稿（整理之后可以改，都要用户确认）。
 /// 来源根本身不建（它就是被导入的那个库），根下的 notes/、files/ 也不建。库里已有同名主题卡就认它，只补成员，所以同一个库导两次不会多出主题卡。
 /// 顺手把每张卡该连进哪张主题卡写进 `Card::join`（已经是成员的不连）。
-fn topics(tree: &Tree, cards: &mut [Option<Card>], snap: &Snapshot, shared: &mut Shared) -> Vec<Topic> {
+fn topics(tree: &Tree, cards: &mut [Option<Card>], snap: &Snapshot, store: &dyn Store) -> Result<Vec<Topic>, String> {
     let mut folders = tree.folders();
     // 来源根下的 notes/、files/ 是知识库（和导出，design/export.md）的布局，不是分类：导回导出的文件夹不多出"notes"主题卡。
     folders.retain(|f| f != kb_domain::note::NOTES_DIR && f != media::FILES_DIR);
@@ -231,10 +209,14 @@ fn topics(tree: &Tree, cards: &mut [Option<Card>], snap: &Snapshot, shared: &mut
         let title = f.rsplit('/').next().unwrap_or(f).to_string();
         let have = snap.nodes.values().find(|n| n.kind == TOPIC && n.title == title && !n.status.retired()).map(|n| n.id);
         members.push(have.map(|h| snap.members(h).collect()).unwrap_or_default());
-        let id = have.unwrap_or_else(|| {
-            shared.stems.claim(&title);
-            born(&tree.root.join(f))
-        });
+        let id = match have {
+            Some(h) => h,
+            None => {
+                let id = born(&tree.root.join(f));
+                store.claim_stem(id, &title).map_err(|e| e.to_string())?;
+                id
+            }
+        };
         out.push(Topic { title, id, reused: have.is_some(), parent: None, open: false });
     }
     for (k, f) in folders.iter().enumerate() {
@@ -245,7 +227,7 @@ fn topics(tree: &Tree, cards: &mut [Option<Card>], snap: &Snapshot, shared: &mut
             c.join = Some(k).filter(|&k| !members[k].contains(&c.id));
         }
     }
-    out
+    Ok(out)
 }
 
 /// 没有 ULID 的文件按它的创建时间和修改时间里早的那个生成 id（design/inbox.md 5.3），"时间"视图里旧笔记排在它当初写的日子。

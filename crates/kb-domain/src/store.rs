@@ -119,6 +119,9 @@ pub trait Store: Send + Sync {
     fn import_file(&self, file: Import) -> Result<String, StoreError>;
     /// 每篇笔记现在真实的文件名（不带 `.md`；重名按谁先写下分到 `名 2`……）。导出按它命名、改写双链，不自己再算一遍。
     fn file_stems(&self) -> Result<std::collections::HashMap<Id, String>, StoreError>;
+    /// 给一张新卡预定它的文件名（不带 `.md`）：第一个磁盘上没有、也没被别人预定的 `标题`、`标题 2`……；这张卡落盘时一定落在这个名字上，
+    /// 别的卡（同时新建的同标题卡）绕开它。导入靠它在建卡前就把双链写成最终的 `[[名 2]]`。
+    fn claim_stem(&self, id: Id, title: &str) -> Result<String, StoreError>;
     /// 给模型看的短编号（design/tokens.md 第 4 节）：没有号的 id 由写入线程分配，号码全库唯一、永不变、不复用。按入参顺序返回。
     fn short_ids(&self, ids: &[Id]) -> Result<Vec<u32>, StoreError>;
     /// 短编号换回 id；没分配过的号是 None。

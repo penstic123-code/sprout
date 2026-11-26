@@ -13,7 +13,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use kb_domain::{fnv64_bytes, Snapshot, Status, Store};
+use kb_domain::{fnv64_parts, Snapshot, Status, Store};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use serde_json::json;
 
@@ -67,7 +67,6 @@ pub fn watch(store: Arc<dyn Store>, vault: &Path, settings: &Settings, submit: i
             w.watch(d, RecursiveMode::NonRecursive).map_err(|e| format!("监听不了 {}：{e}", d.display()))?;
         }
     }
-    let vault = vault.to_path_buf();
     let thread = thread::Builder::new()
         .name("kb-import-drop".into())
         .spawn(move || {
@@ -78,7 +77,7 @@ pub fn watch(store: Arc<dyn Store>, vault: &Path, settings: &Settings, submit: i
                 match msg {
                     Ok(Msg::Changed) => dirty = true,
                     Ok(Msg::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => break,
-                    Err(mpsc::RecvTimeoutError::Timeout) => dirty = sweep(&*store, &vault, &dirs, &mut submit),
+                    Err(mpsc::RecvTimeoutError::Timeout) => dirty = sweep(&*store, &dirs, &mut submit),
                 }
             }
         })
@@ -90,7 +89,7 @@ pub fn watch(store: Arc<dyn Store>, vault: &Path, settings: &Settings, submit: i
 /// 一轮扫描共用的：快照和判重索引。收下一个文件写进了库才作废（下一个文件的判重要看得到它）。
 type Round = Option<(Arc<Snapshot>, Shared)>;
 
-fn sweep(store: &dyn Store, vault: &Path, dirs: &[PathBuf], submit: &mut dyn Submit) -> bool {
+fn sweep(store: &dyn Store, dirs: &[PathBuf], submit: &mut dyn Submit) -> bool {
     let mut again = false;
     let mut round: Round = None;
     for d in dirs {
@@ -106,7 +105,7 @@ fn sweep(store: &dyn Store, vault: &Path, dirs: &[PathBuf], submit: &mut dyn Sub
                 again = true;
                 continue;
             }
-            if let Err(e) = take(store, vault, &path, &name, submit, &mut round) {
+            if let Err(e) = take(store, &path, &name, submit, &mut round) {
                 eprintln!("投递口收不了 {name}：{e}");
             }
         }
@@ -115,15 +114,15 @@ fn sweep(store: &dyn Store, vault: &Path, dirs: &[PathBuf], submit: &mut dyn Sub
 }
 
 /// 一个文件：建成草稿卡（同一条管线），写成了再删掉投递口里的那份。读进来的字节算操作 id，也交给管线用，不读第二遍。
-fn take(store: &dyn Store, vault: &Path, path: &Path, name: &str, submit: &mut dyn Submit, round: &mut Round) -> Result<(), String> {
+fn take(store: &dyn Store, path: &Path, name: &str, submit: &mut dyn Submit, round: &mut Round) -> Result<(), String> {
     let data = fs::read(path).map_err(|e| e.to_string())?;
-    let op = format!("drop-{:016x}", fnv64_bytes(&[name.as_bytes(), &[0], &data].concat()));
+    let op = format!("drop-{:016x}", fnv64_parts(&[name.as_bytes(), &[0], &data]));
     let (snap, shared) = round.get_or_insert_with(|| {
         let snap = store.snapshot();
-        let shared = Shared::new(&snap, vault);
+        let shared = Shared::new(&snap);
         (snap, shared)
     });
-    let mut pipe = Pipeline::new(path, Status::Draft, snap, shared, Some(data))?;
+    let mut pipe = Pipeline::new(path, Status::Draft, snap, shared, store, Some(data))?;
     let steps: Vec<_> = pipe.units().to_vec().into_iter().flat_map(|u| pipe.steps(u, store)).collect();
     if !steps.is_empty() {
         let done = submit.batch(json!({ "commands": steps }), Some(op));

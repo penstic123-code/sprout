@@ -48,7 +48,7 @@ fn open(dir: &Path) -> Lib {
 fn import(lib: &Lib, dir: &Path, src: &Path, chunk: usize, cancel_after: Option<usize>) -> Report {
     let mut settings = kb_import::Settings::load(None).unwrap();
     settings.chunk = chunk;
-    let job = Job { store: lib.store.clone(), vault: dir.to_path_buf(), sources: vec![src.to_path_buf()], status: Status::Confirmed, settings };
+    let job = Job { store: lib.store.clone(), sources: vec![src.to_path_buf()], status: Status::Confirmed, settings };
     let cancel = Cancel::default();
     let mut submit = |args, op| lib.engine.exec("batch", args, &Ctx { op, ..Ctx::new(Actor::Cli) }).map_err(|e| e.to_string());
     let flag = cancel.clone();
@@ -141,4 +141,26 @@ fn cancel_keeps_whole_batches() {
     assert_eq!((rest.created, rest.skipped), (3, 2), "甲、孤和「附件」主题卡；丙乙已有，已连在「子」里");
     drop(lib);
     assert_eq!(notes(&open(&dir).store.snapshot()), 4, "主题卡是草稿，确认的是甲乙丙孤");
+}
+
+/// 导入预定了「丙.md」之后、第一批写入之前，别处新建一张同标题的卡：它让到「丙 2.md」，导入的丙照预定落在「丙.md」，甲里的 [[丙]] 没指错。
+#[test]
+fn reserved_name_survives_concurrent_create() {
+    let (src, dir) = (temp("race-src"), temp("race-vault"));
+    put(&src, "甲.md", "见 [[丙]]\n".as_bytes());
+    put(&src, "丙.md", "导入的丙\n".as_bytes());
+    let lib = open(&dir);
+    let job = Job { store: lib.store.clone(), sources: vec![src.clone()], status: Status::Confirmed, settings: kb_import::Settings::load(None).unwrap() };
+    let mut first = true;
+    let mut submit = |args, op| {
+        if std::mem::take(&mut first) {
+            lib.engine.exec("create", json!({ "title": "丙", "body": "半路新建" }), &Ctx::new(Actor::Cli)).unwrap();
+        }
+        lib.engine.exec("batch", args, &Ctx { op, ..Ctx::new(Actor::Cli) }).map_err(|e| e.to_string())
+    };
+    let r = kb_import::run(&job, &mut submit, &Cancel::default(), &mut |_| {}).unwrap();
+    assert_eq!(r.failed, None);
+    let on_disk = |f: &str| fs::read_to_string(dir.join("notes").join(f)).unwrap();
+    assert!(on_disk("丙.md").contains("导入的丙"));
+    assert!(on_disk("丙 2.md").contains("半路新建"));
 }

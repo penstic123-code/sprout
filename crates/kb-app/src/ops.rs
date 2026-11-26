@@ -458,7 +458,7 @@ impl Worker {
             Ok(s) => s,
             Err(e) => return self.push(Kind::Import, Phase::Failed(e)),
         };
-        let job = kb_import::Job { store: self.engine.shared_store(), vault: self.vault.clone(), sources, status: kb_domain::Status::Confirmed, settings };
+        let job = kb_import::Job { store: self.engine.shared_store(), sources, status: kb_domain::Status::Confirmed, settings };
         let engine = self.engine.clone();
         let submit = move |args, op| engine.exec("batch", args, &Ctx { op, ..Ctx::new(Actor::User) }).map_err(|e| e.to_string());
         let back = self.back.clone();

@@ -85,7 +85,7 @@ fn export_round_trip() {
     let dir2 = temp("vault2");
     let store2 = Arc::new(Vault::open(&dir2).unwrap());
     let engine2 = Engine::new(store2.clone(), CmdSettings::load(None).unwrap());
-    let back = Job { store: store2.clone(), vault: dir2.clone(), sources: vec![out.clone()], status: Status::Confirmed, settings: kb_import::Settings::load(None).unwrap() };
+    let back = Job { store: store2.clone(), sources: vec![out.clone()], status: Status::Confirmed, settings: kb_import::Settings::load(None).unwrap() };
     let mut submit = |args, op| engine2.exec("batch", args, &Ctx { op, ..Ctx::new(Actor::Cli) }).map_err(|e| e.to_string());
     let rep = kb_import::run(&back, &mut submit, &Cancel::default(), &mut |_| {}).unwrap();
     assert_eq!((rep.created, rep.failed), (3, None));

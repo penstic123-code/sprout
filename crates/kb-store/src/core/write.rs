@@ -8,11 +8,11 @@ use kb_domain::{Id, Note};
 use rayon::prelude::*;
 
 use super::{stem, write_atomic};
-use crate::{err::Res, filename, md};
+use crate::{err::Res, filename::{self, Reserved}, md};
 
 /// 写好的一篇：id、文件、文件内容（调用方拿去登记名字簿）。按 `notes` 的顺序返回。
 /// `declined`：撤销收编时还原的原文（哈希，当时的 id）。只有同一个 id 重做时，那个文件名才算空位（filename::pick 的 claim）。
-pub fn notes(dir: &Path, notes: &[&Note], declined: &HashSet<(i64, Id)>) -> Res<Vec<(Id, PathBuf, String)>> {
+pub fn notes(dir: &Path, notes: &[&Note], declined: &HashSet<(i64, Id)>, reserved: &Reserved) -> Res<Vec<(Id, PathBuf, String)>> {
     let mut groups: HashMap<String, Vec<usize>> = HashMap::new();
     for (i, n) in notes.iter().enumerate() {
         groups.entry(family(&n.node.title)).or_default().push(i);
@@ -20,7 +20,7 @@ pub fn notes(dir: &Path, notes: &[&Note], declined: &HashSet<(i64, Id)>) -> Res<
     let groups: Vec<Vec<usize>> = groups.into_values().collect();
     let done: Vec<(usize, (Id, PathBuf, String))> = groups
         .par_iter()
-        .map(|g| g.iter().map(|&i| Ok((i, one(dir, notes[i], declined)?))).collect::<Res<Vec<_>>>())
+        .map(|g| g.iter().map(|&i| Ok((i, one(dir, notes[i], declined, reserved)?))).collect::<Res<Vec<_>>>())
         .collect::<Res<Vec<_>>>()?
         .into_iter()
         .flatten()
@@ -42,8 +42,8 @@ fn family(title: &str) -> String {
     }
 }
 
-fn one(dir: &Path, note: &Note, declined: &HashSet<(i64, Id)>) -> Res<(Id, PathBuf, String)> {
-    let target = filename::pick(dir, note.node.id, &note.node.title, |t| declined.contains(&(kb_domain::fnv64(t) as i64, note.node.id)));
+fn one(dir: &Path, note: &Note, declined: &HashSet<(i64, Id)>, reserved: &Reserved) -> Res<(Id, PathBuf, String)> {
+    let target = filename::pick(dir, note.node.id, &note.node.title, reserved, |t| declined.contains(&(kb_domain::fnv64(t) as i64, note.node.id)));
     // 磁盘上已经是这篇（外部修改：文件本来就是用户写的）就不动，免得改掉用户的排版。
     let on_disk = fs::read_to_string(&target).ok().filter(|t| md::parse(t, &stem(&target)).is_ok_and(|n| n == *note));
     let text = match on_disk {
