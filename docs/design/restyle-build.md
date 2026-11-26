@@ -147,7 +147,7 @@ font_note  = "$font_title"
 - **`sheet.rs` 的层**（从下到上）：环境影 → 接触影 → 厚度 → 纸 → 纸纹 → 纸外缘。厚度是一个 `Prim::Fill`，矩形 = 纸往下平移 `thick.dy × k`，不新增图元；影子 `blur` 为 0 时同样出 `Prim::Fill`。纸外缘照旧走 `edge`（现在是暖褐 6%）。
 - **远看省掉看不见的层**（同时回应 roadmap 性能疑点"远看每张纸两层模糊影"）：`thick.dy × k < 0.5` 不画厚度；影子 `blur × k < 0.75` 且 `dy × k < 0.5` 不画。只是不出看不见的东西，不另设门槛。
 - **纸纹**：`Painter::grain` 的放大倍数 = `min(k × grain_size / 512, grain_max)`（512 是 `paper-fiber.png` 的边长；512 写成 `tiles.rs` 公开的常量，不在 kb-scene 散写）。颜色 `$grain`（墨 3.5%）：画法和样张的"正片叠底"等价（按纹理浓度压暗），浓度减半是为了满足"纸比桌面亮"的亮度规则（visual-language.md「材质」）。
-- **手写加粗**：`draw::Text.stroke` 是排版单位（和 size 一样乘 scale）；kb-render 先填充、再用同色描一圈。量字不变（描边不改排版宽度）。
+- **手写加粗**：`draw::Text.stroke` 是排版单位（和 size 一样乘 scale）；kb-render 把字形轮廓往外扩 stroke/2（圆角接头，vello `font_embolden`，扩好的字形有缓存），只填一遍，外形和描一圈相同。量字不变（描边不改排版宽度）。
 - 删掉 `tag_dot`（类别色点）的画法和字段；`[palette.*] line` 只留给风格和地名。
 
 ### 2.2 卡片构图（kb-scene `skins/`、`slots.rs`、kb-theme `Decor`）
