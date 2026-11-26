@@ -479,16 +479,24 @@
 | IN4 附件文字进检索 | 已合（41e19d5）：fts_file、向量按页分块、`read` 的 `files` / `pages`、`search` 带 `page`；derived 版本 9。欠：一卡多附件时页码不带文件名；PDF 来源皮肤归 B1 |
 | vpen 画笔小纸 | 已合（b64d28c）：粗细、透明度滑杆（按画笔各记一份）、橡皮擦大小、收藏（右键删）、调色板（kb-ui `widgets/palette.rs`：墨 + 七色、三档明度、最近用色、自选色，B4b 复用）；设置在 `[pen]`。`[draw] colors` 换成七个区域色，AI 写旧色名会被拒（旧笔迹照常显示） |
 | V4 暖白、浅槽、连续曲率角 | 已合（069033f）：暖白九个 token、三套桌面 `assets/theme/styles/{warm,cool,dark}.toml`（`[look] style`）、纸上一套 token（`paper*`，深色时纸仍是象牙色）、区域改成不描边的浅槽、所有圆角面连续曲率角 k=2（`corner_path`）；perf-gate 1280 P99 7.0 / 最大 10.1，1920 P99 4.3 / 最大 5.7。欠：深色下区域槽几乎看不出、深色卡上分隔线发亮；区域圆角待 B1 定；闪卡首页的面和小块合并时先按圆弧（corner 1.0），B1 时改 |
-| B2 远看三档 · B4a 手势 · B4b 两级浮条和菜单 · B4c 子白板和聚焦看 | 未开始 |
+| B4b 两级浮条和菜单 | 已合（cd5bbbb）：见第十批 |
+| B2 远看三档 · B4a 手势 · B4c 子白板和聚焦看 | 未开始 |
 | S1 沉浸编辑页 · S2a 收集盒 · S2b 托盘 · S3 导入导出 · S4 搜索（E6） · S5 设置（E7） · S6 主页 · S7 阅读 · S8 个人页 · S10a 四象限 · S10b 周历 · P12b / c 闪卡 | 未开始 |
 | P12a 闪卡数据 | 已合（4831ca1）：卡包 / 子卡包 / 颜色 / 闪卡标记 / AI 待收卡都在属性里；命令 deck_create / deck_edit / deck_delete / deck_move / flashcard / propose_card / accept_card / reject_card，只读 decks / deck_cards；review 只收三档；复习要先做成闪卡；收集盒查询排除卡包和闪卡。欠：拒过的 AI 卡没记，可能再出 |
 
 ### 第十批（2026-11-26 夜派）
 
-worktree 都从 main 8c61886 开：S10a `vplan`（编译目录 `vw6`）、PX4 `px4`（`vfar`）、PX5 `px5`（`vwrite`）、PX6 `px6`（`vreview`）、B4b `vfloat`（`vgesture`；新建便签钮先放白板右下，PX2 再挪进底部工具条）、VW8 `vw8`（`px3`，只做主页；`plan.toml` 归 S10a）；隐藏联系设计（只改 organize.md）。PX6 已合（32da02e）：闪卡首页 / 卡包页顶行、网格卡页签、开始钮、设置画笔名；欠：个人页带聊天面板（外壳只给当前页送回复，和 S8 欠账同一件，开小包 `chatroute` 一次做对）、"＋ 字体文件"导入流程、首页时长 / 连续天数（缺数据）、卡包页 ⋯ 菜单；`books::tests::pdf_page_reaches_the_image_cache` 在 px6 上失败，批末全套测试时核是不是旧的。
+- PX5 已合（4ac75eb）：编辑页元信息行末区域色签、引文改 2px 区域色竖条（旧大引号和"第一处红"删了）、照片圆角 `r_photo`、"⋯"；搜索面板离顶 12vh（`[ui.search_at]`）、卡行区域色签、笔记行文档图标。欠：元信息"地点""标签"缺数据；搜索面板固定高 576，窗口矮于约 680 出屏；`me_page::region_color`、`chat/view.rs` 和新 `Theme::region_solid` 重复，待合一；`--shots page` 里路径空着没查。
+- S10a 已合（fbb61da）：日程页是系统页 `plan`（`assets/pages/plan.toml`，`Snapshot::SYSTEM_PAGES` 不进"我的页面"），上两栏长期 | 中期（board 画法，查询 `horizon has …`），下四象限（`importance exists` 且 `done ne true`）；点亮一串、拖卡换父都在 kb-app `plan_page/`；四象限纸改凸起（`$plate` + `[elev.tray]`）；本周档空着等 S10b。白板和页面共用落点规则 kb-scene `components::{hits_at, drop_in, parent_in}`。
+- VW8 已合（bb90941）：主页四块（今天 / 待确认 / 学习进度 / 最近），来源 `progress`、`waiting`，画法 `todo`、`proposals`、`bars`，`View.limit`，块名 15/500 带张数（token `t_block`）。欠：块的 ⋯ 菜单（选来源、画法，命令层 `update_view` 已够）、页面改名界面（`update_page { name }` 已有）、提议行的动作小字、"最近"相对时间（快照没更新时间）、进度行点击聚焦、待确认点了淡出；色签颜色按白板 id 取不是区域真色；summary 里 waiting 视图张数恒 0。
+- PX4 已合（ae7cd03）：卡页脚是皮肤数据 `foot`（出处 · 链接图标 + 线数 …… ⋯；照片 = 名字 …… 日期），批注数缺数据不画；`[edge] corner` = 14；连续角不改半径令牌，`corner_path` 把半径当圆弧观感值（k=2 铺开 ×1.84）。欠：卡上 ⋯ 只画了，点击没接。
+- HC1 已合（be9954b）：概念表 `concept` + 整理开头写概念（T6 没建，所以是单独一个 routine 请求，T6 来了并进同一请求）；`[organize.hidden]` 多一个 `batch = 30`。
+- B4b 已合（cd5bbbb）：两级浮条（kb-app `float_bar/`，选项在主题 `[float_bar]`，预览 `Ui.preview` 只在内存）、右键菜单 `board_menu` 和"⋯"同一份清单 `board_act`、选中文件夹 / 区域右上"进入"圆钮、新建便签（N 或右下圆钮，卡面便利贴 + `[global] sticky`）、字号三档 `[text.*]`、自选色 "#rrggbb"（`Theme::family`）、区域封面线图只在用户挑过才画、命令 `delete`（只归用户）/ `duplicate`、`place` 带 `style`、Delete / Backspace 删选中、Esc 顺序在 nav.rs 一处。欠：换级宽度向两边长 200ms 没做；复制后选中不改到副本；默认值展开后不高亮；`NodeStyle.grain` / `[frame] grain`、留白档 `pad` 数据还在没入口。
+
+包（worktree 都从 main 8c61886 开）：S10a `vplan`（编译目录 `vw6`）、PX4 `px4`（`vfar`）、PX5 `px5`（`vwrite`）、PX6 `px6`（`vreview`）、B4b `vfloat`（`vgesture`；新建便签钮先放白板右下，PX2 再挪进底部工具条）、VW8 `vw8`（`px3`，只做主页；`plan.toml` 归 S10a）；隐藏联系设计（只改 organize.md）。PX6 已合（32da02e）：闪卡首页 / 卡包页顶行、网格卡页签、开始钮、设置画笔名；欠：个人页带聊天面板（外壳只给当前页送回复，和 S8 欠账同一件，开小包 `chatroute` 一次做对）、"＋ 字体文件"导入流程、首页时长 / 连续天数（缺数据）、卡包页 ⋯ 菜单；`books::tests::pdf_page_reaches_the_image_cache` 在 px6 上失败，批末全套测试时核是不是旧的。
 下一波：PX2 底部工具条（B4b 后）、`chatroute`；脚本规则：kb-app 摆放和外壳文件里的字面尺寸 / 颜色也查（先黄，基线冻结现有的），第十批合完再加，免得和在跑的包撞（主人 2026-11-26 要以后好改布局、好加功能）。协调者定：PX6 不加新字体文件（许可和体积没定）。
 
-隐藏联系设计已合（a5a6b04，organize.md「隐藏联系」）。包：SIMP 找近邻逐段查（kb-retrieval `nearest.rs` `hybrid.rs`）（已合）→ HC1 概念表和写概念（kb-store `concept.rs` `schema.rs`、kb-domain 存储接口、kb-ai `organize_concepts.rs` + `organize.rs` 一行、`[organize.hidden]`；和 T6 谁先都行）→ HC2 找卡对和提议（`Retriever::hidden_pairs`、kb-retrieval `concepts.rs`、kb-ai `organize_hidden.rs`，一条测试）∥ HC3 理由显示（`edge_bar.rs` 小底显示理由；线和普通建议一样，主人定不区分）。
+隐藏联系设计已合（a5a6b04，organize.md「隐藏联系」）。包：SIMP 找近邻逐段查（kb-retrieval `nearest.rs` `hybrid.rs`）（已合）→ HC1 概念表和写概念（kb-store `concept.rs` `schema.rs`、kb-domain 存储接口、kb-ai `organize_concepts.rs` + `organize.rs` 一行、`[organize.hidden]`；和 T6 谁先都行）（已合，be9954b）→ HC2 找卡对和提议（`Retriever::hidden_pairs`、kb-retrieval `concepts.rs`、kb-ai `organize_hidden.rs`，一条测试）∥ HC3 理由显示（`edge_bar.rs` 小底显示理由；线和普通建议一样，主人定不区分）。
 
 ### 交接（2026-11-26 晚，给接手的协调者窗口）
 
@@ -710,6 +718,7 @@ worktree 都从 main 8c61886 开：S10a `vplan`（编译目录 `vw6`）、PX4 `p
 - **阅读和摘录**（主人 2026-11-25 夜，设计见 `design/reading.md`，排在 P11c 导入之后）：PDF、EPUB 阅读页；选一段文字或框一块区域摘成卡片，卡片记住出处，点回原文跳到原位置；摘录进收集盒或直接拖到画布。
 - **整体打磨**（主人 2026-11-25 夜）：界面、导航、交互、动效、装饰、颜值逐项过一遍。换完定稿视觉后做一轮，每个新页面合入后再做一轮；用离屏截图（多缩放、两种窗口）对照定稿样张挑问题，按问题拆小包。键盘 - / + 缩放已做（board_page.rs `zoom_key`，`[view] key`）。
   - 每轮必查（主人 2026-11-25 夜）：视觉层级（一眼先看到什么、再看到什么）、大小对比、透明度和浓淡对比、对齐和间距、颜色的运用（克制，每屏一处重点红）。规则写进 `design/visual-language.md`，数值进主题数据（字号阶、间距阶、墨色浓淡阶、透明度阶），不在代码里散写；能机械查的（例如对齐到间距网格、字号只用阶里的值）写进 `scripts/`。
+- **纸片墙原型（`spikes/spatial-desk/`，主人 2026-11-26）**：先把现在的程序做完；它的交互和现在很不一样，可能是另一个版本，不当皮肤搬。同一套 wgpu / vello / parley 版本；卡离墙有高度、一盏灯投影、点开时背景模糊。本机量过约 30 张卡整板平移中位 54 ms / 最差 160 ms，真要搬先做性能小样。
 - **P17 备份和多设备同步**（主人 2026-11-26：先不做）：一键备份；同步方案要先比较（笔记是普通文件，SQLite 是布局和日志），不能丢数据、不能冲突。
 - **P18 手机快速记录**（主人 2026-11-26：先不做）：手机上记一句，回到电脑自动进收集盒。先定方式（网页、小程序还是同步文件夹），注意隐私。
 

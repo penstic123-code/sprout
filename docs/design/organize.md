@@ -37,7 +37,7 @@
 
 **判断和写入**：候选对一个 routine 请求批量判断（每对给两张卡的标题、要点或第一句、双方的概念），模型回"留 / 不留"、一句理由（≤ `reason_chars` 字，说两张卡共通的道理，不提"概念"二字）和把握 0–1。代码对留下的调 `suggest`（actor ai，从出发卡指向另一张），类型 `parallels`（线上的字"同理"），理由写进 `evidence`，把握写 `confidence`。上限、替换最弱、拒绝记忆全照自动连接现有规则：每张卡建议上限 `[relations] suggest_cap` 共用；被拒绝的留在 frontmatter，来源正文没变就不再提。
 
-**设置**（`[organize.hidden]`，数是起点，拿实验室副本量过再定）：`enabled = true`、`concepts = 3`（每张最多几条）、`concept_min = 0.75`、`body_max = 0.55`、`per_card = 2`、`reason_chars = 40`、`body_chars = 800`（写概念时每张卡最多送多少字）。不设每天总数上限：出发卡只有当天改过的，自然有限，满了还有 `suggest_cap` 兜着。
+**设置**（`[organize.hidden]`，数是起点，拿实验室副本量过再定）：`enabled = true`、`concepts = 3`（每张最多几条）、`concept_min = 0.75`、`body_max = 0.55`、`per_card = 2`、`reason_chars = 40`、`body_chars = 800`（写概念时每张卡最多送多少字）。不设每天总数上限：出发卡只有当天改过的，自然有限，满了还有 `suggest_cap` 兜着。`[organize.hidden]` 另有 `batch`（默认 30），写概念时一个请求最多几张卡。T6 没建，写概念现在是整理开头单独一个不带工具的 routine 请求（kb-ai `organize_concepts.rs`）。topic 卡和 merged / superseded 的卡不写概念。
 
 **样子和普通建议一样**（主人 2026-11-26：不区分）：`parallels` 是一种语义关系类型，建议时走现有的 `[edge.status.suggested]` 虚线，不另加皮肤、不改 `styled`。鼠标移到建议线上出的那块小底（`edge_bar.rs`）在确认、拒绝旁边显示 `evidence` 这一句（普通建议有证据时同样显示）。确认后它就是一条普通的 confirmed `parallels` 线。
 

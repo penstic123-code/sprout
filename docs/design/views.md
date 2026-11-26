@@ -31,12 +31,12 @@
 
 - **待办**就是 properties.md 说的有 `due` 的卡；**目标**是有 `horizon` 的卡。两者都只是存好的查询（`[views.today]` 已有，加 `[views.goals]` = `horizon exists`），不是新的卡种类。
 - **目标层级复用包含关系**：长期目标 `children` 里放中期，中期里放短期和待办。`horizon` 只说"这是哪一级"，谁收谁只看 `children`，不另造层级。目标树的根 = 查询结果里没有父级也在结果里的卡，往下沿 `children` 展开（展开到的卡不再过筛选，所以待办自然挂在目标下面）；每个目标旁边的"3/5"是它下面所有带 `done` 的卡做完了几张，在出数时一起算。
-  - **哪一级 = 属性 `horizon`，不按包含的深度算**（VW6 定）：深度会因为主题、枢纽也收着这张卡而变，换父后还得重算；属性在 Obsidian 里看得见、改得了，换父也不丢。没写 `horizon` 的父级（主题、枢纽）不算目标层级。
+  - **哪一级 = 属性 `horizon`，不按包含的深度算**（VW6 定）：深度会因为主题、枢纽也收着这张卡而变，换父后还得重算；属性在 Obsidian 里看得见、改得了，换父也不丢。没写 `horizon` 的父级（主题、枢纽）不算目标层级。落点：`Hit::Parent` 的页面侧由 kb-app `plan_page/` 处理；"出数填 `Row.goal`" VW6 已完成。
   - **所属目标**（`Row::goal`，色签和点亮筛选用）：沿目标父级往上最近的长期或中期目标，短期那层跳过——四象限里挂在短期下的待办带的是中期的色签，中期带长期的，长期没有。
   - **颜色**：目标自己写了 `color`（区域色名，同卡包）就用；没写用上层目标的，一路往下传；到顶都没写，按顶层那张的 id 从命令层设置 `[view] goal_colors` 取一个（不写回卡上）。目标行自己的那份（哪一级、颜色、进度）在 `Row::level`。
   - **换父** = 命令 `reparent { node, to, from? }`：断开旧的目标父级（写了 `horizon` 的直接父级；写了 `from` 就只断那一条）、挂到 `to` 下，一次操作一次撤销；主题、枢纽收它的那条不动。不能挂到自己或自己下面的卡下面。
   - 出数在 kb-command：`query.rs` 的 `Containment`（两个方向的邻接表，一次扫完关系）、`expand`、`tally`；`crates/kb-command/src/goals.rs` 认级、找所属目标、取颜色；`view_rows.rs` 每行填 `goal`、`level`，`tree` 画法再填 `parent`。
-- **另外两种来源**，产出同样的行，所以八种画法都能用：`progress`（所有进度组件：标题、轨道、状态、done/total，只读，点它聚焦那个组件）、`waiting`（待确认的整理提议：命令线程已经在维护的 `kb_ai::waiting` 那一份，点确认 / 拒绝走 `accept` / `decline`，只有用户本人能点）。视图数据里 `source` 不写就是卡。
+- **另外两种来源**，产出同样的行，所以八种画法都能用：`progress`（所有进度组件：标题、轨道、状态、done/total，只读，点它聚焦那个组件）、`waiting`（待确认的整理提议：命令线程已经在维护的 `kb_ai::waiting` 那一份，点确认 / 拒绝走 `accept` / `decline`，只有用户本人能点）。视图数据里 `source` 不写就是卡。waiting 的行 id 是消息 id、`Row.index` 是第几块，点钮发 accept / decline；summary 里 waiting 视图的张数目前恒为 0。
 
 ## 存什么
 
@@ -140,6 +140,6 @@ data = { title = "本周", show = "calendar", span = "week", query = { filter = 
 | VW5 日历、时间线 | 月 / 周 / 日、时间线；远近规则；日期窗口 | 新：kb-scene `components/view/` 下 calendar、timeline；改：kb-app `views`，主题 `[component.view.lod]` |
 | VW6 目标树 | 沿 `children` 展开、目标进度；排布复用 `kb-layout/src/tree.rs`；拖动换父。已做：级别用 `horizon` 属性、所属目标 / 颜色 / 进度的规则见上文「目标层级」；`Snapshot::parents`；`reparent` 命令；`Row` 加 `parent`、`level`（`Horizon`、颜色、done/total）；`tree` 画法（`crates/kb-scene/src/components/view/tree.rs`：一层一列、父子折线、节点用 card.rs 的小卡，不画所属目标的小签、第二行写进度；主题 `[component.view_tree]`）；小卡的细条改成"卡是目标用自己的颜色，否则用所属目标的"，第二行多进度；`Hit::Parent(卡)`：视图骨架给目标树的每个节点、别的画法里长期和中期目标的卡都垫一个（短期不收，免得四象限里拖卡撞上别的卡就挂上去），kb-app 松手先认它（`Board::parent_at`）→ `Request::Reparent` → `reparent`（行拖动和白板上拖卡都认）；点亮筛选的入口 kb-app `Views::set_focus(视图, 目标)`，界面状态不存库，盖进 `Feed::focus`。**和上文不同**：换父是专门的 `reparent`，不是界面拼 `connect` + `remove`（一次撤销、旧父由命令按快照认）。未做：目标树里拖卡不知道自己在树里挂在哪个父下，只断目标父级——树里查的是非目标卡时换父会多一个父（目标树之外少见，`from` 留给知道来处的调用方） | 新：kb-scene `components/view/` 下 tree，kb-command `goals`、`commands/reparent`；改：kb-command `query.rs`（展开、合计） |
 | VW7 表格组件（P15） | 表格数据、`update_sheet`、复用 `table` 画法 | 新：kb-domain `sheet`，kb-command `commands/update_sheet`，kb-scene `components/` 下 sheet |
-| VW8 主页和规划页 | `progress`、`waiting` 两种来源；`home.toml`、`plan.toml` 定稿 | 改：kb-app `views`，kb-domain `progress.rs`（出行），`assets/pages/` |
+| VW8 主页和规划页 | 已做：`progress`、`waiting` 来源（`Source`，行在 kb-command `view_rows.rs`，waiting 的原料由 kb-app 递，`Pending`）；三种新画法 `todo`、`proposals`、`bars`（kb-scene `components/view/`）；`View.limit`；`home.toml` 定稿为样张四块；`plan.toml` 定稿三块（目标栏用 `has` 不用 `eq`，免得整张纸变成写 horizon 的落点；四象限收 `importance exists` 且 `done ne true`）。未做：块的 ⋯ 菜单、页面改名界面、提议行动作小字、'最近'相对时间、进度行点击聚焦。 | 改：kb-app `views`，kb-domain `progress.rs`（出行），`assets/pages/` |
 
 先后：VW1 → VW2 → VW3、VW4、VW7 并行 → VW5、VW6、VW8 并行。VW3、VW4 做完先出离屏样张（四个缩放 × 两种窗口，页面两种窗口）给主人看样子，再做 VW5。VW2 和 VW5 各过一次性能门槛。
