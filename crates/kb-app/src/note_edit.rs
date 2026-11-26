@@ -31,7 +31,7 @@ impl NoteEdit {
 /// 回车、Tab、点外面、Esc 写完（Esc 的意思见 egui_layer::esc）。线不在这一帧画出来的线里（滚出视野、被删）就不显示，缓冲区留着。zoom 是白板此刻的缩放，dpr 换物理像素。
 /// 字号和白板铺的衬底（edge.rs note）同一条规则：note_size 乘缩放，不另取下限。
 pub fn show(ctx: &egui::Context, e: &mut NoteEdit, board: &Board, theme: &Theme, zoom: f32, dpr: f32) -> Outcome {
-    let Some(line) = board.edge_lines().iter().find(|l| e.key.is(board.relation(l))) else { return Outcome::Keep };
+    let Some(line) = board.hits().edges.lines.iter().find(|l| e.key.is(board.hits().edges.relation(l))) else { return Outcome::Keep };
     let s = &theme.edge;
     let (size, w) = (s.note_size * zoom, s.note_width * zoom);
     let mid = line.mid().map(|v| v / dpr);

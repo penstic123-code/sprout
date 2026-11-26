@@ -51,7 +51,7 @@ pub fn run(c: &Env) {
         let mut stage = Shooter::stage(v);
         stage.draw(&plain_snap, &theme, &plain(None), None, 0.0);
         let board = &stage.board;
-        let Some(handle) = board.edge_lines().iter().find(|l| key.is(board.relation(l))).map(|l| l.handle) else { continue };
+        let Some(handle) = board.hits().edges.lines.iter().find(|l| key.is(board.hits().edges.relation(l))).map(|l| l.handle) else { continue };
         let list = stage.draw(&plain_snap, &theme, &plain(Some(handle)), None, 0.0).list;
         s.save(&format!("{tag}-before"), &list, [size.0, size.1]);
         // 拖动中：把手往上拖，线跟着鼠标弯。
@@ -63,7 +63,7 @@ pub fn run(c: &Env) {
         let mut stage = Shooter::stage(v);
         stage.draw(&noted, &theme, &plain(None), None, 0.0);
         let board = &stage.board;
-        if let Some(h) = board.edge_lines().iter().find(|l| key.is(board.relation(l))).map(|l| l.handle) {
+        if let Some(h) = board.hits().edges.lines.iter().find(|l| key.is(board.hits().edges.relation(l))).map(|l| l.handle) {
             let list = stage.draw(&noted, &theme, &plain(Some(h)), None, 0.0).list;
             s.save(&format!("{tag}-noted"), &list, [size.0, size.1]);
         }

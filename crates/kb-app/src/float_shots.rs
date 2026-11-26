@@ -101,10 +101,10 @@ fn shoot(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, v: Viewport, size
         let mut sel = Sel::default();
         sel.refresh(snap, theme, &stage.board, &case.selected);
         let centre = |r: kb_scene::draw::Rect| [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0];
-        let dot = stage.board.more_rect(case.focus.0).zip(stage.board.index().rect(case.focus.0));
+        let dot = stage.board.hits().more_rect(case.focus.0).zip(stage.board.index().rect(case.focus.0));
         let at = match dot.filter(|_| case.foot) {
             Some((m, card)) => [centre(m)[0], card[3]],
-            None => stage.board.bounds(&case.selected).map_or([win[0] / 2.0, win[1] / 2.0], centre),
+            None => stage.board.index().bounds(&case.selected).map_or([win[0] / 2.0, win[1] / 2.0], centre),
         };
         let mut targets: Vec<Id> = sel.targets.iter().copied().collect();
         targets.sort();

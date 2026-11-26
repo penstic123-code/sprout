@@ -1,0 +1,136 @@
+//! 连线这一遍：当前空间和每个展开的框里的线，两头都是这一帧画出来的矩形。
+//! 线画在两头的代表之间（lift.rs）：悬停的框的合并线拆回真实的线（space.md 规则 4、8）；真实的线按预算挑（budget.rs），
+//! 留下的才换走法、画弯线（line-bend.md）、批注和把手；树状图另画父子线（tree_lines.rs）。返回这一帧的线供命中。
+
+use std::{collections::HashSet, sync::Arc};
+
+use kb_domain::{Bend, Id, RelationKind, RelationStatus, Snapshot, Status};
+use kb_theme::{EdgeStyle, Lod};
+
+use super::{Cx, Layers, drawn::Drawn};
+use crate::{
+    budget::{self, Candidate},
+    draw::{Point, Prim},
+    edge,
+    edge_hit::{self, EdgeLine},
+    lift::{Kind, Lift, Lifted},
+    lod::Far,
+    route,
+    space::{Shown, style_of},
+    tree_lines,
+};
+
+/// snap 是缓存那份快照（线的命中记着它，`EdgeLine.rel` 指它）。
+pub fn paint(cx: &Cx, lift: &Lift, drawn: &Drawn, shown: &Shown, snap: &Arc<Snapshot>, layers: &mut Layers) -> edge_hit::Lines {
+    let (sp, theme, ui, view, dpr) = (cx.sp, cx.theme, cx.ui, cx.view, cx.dpr);
+    let lines = &mut layers.lines;
+    let hovered_item = cx.hovered.and_then(|id| sp.at.get(&id).copied());
+    let near: HashSet<Id> = ui.selected.iter().chain(cx.hovered.iter()).filter_map(|id| sp.at.get(id)).map(|&k| sp.items[k].node).collect();
+    let confirmed = |id: &Id| snap.nodes.get(id).is_some_and(|n| n.status == Status::Confirmed);
+    let mut real = Vec::new();
+    let mut candidates = Vec::new();
+    let real_of = |k: usize| sp.ancestors(k).find(|&x| drawn.get(x).is_some());
+    // 走法是 lift.rs 平移好的，存的是线所在空间的局部坐标：换到当前空间再到屏幕。
+    // 树状图里被拉出来的空间位置是临时的，没有走法（route::line 按两头直接走）。
+    let path_of = |l: &Lifted| -> Option<Vec<Point>> {
+        let place = shown.place_in(l.space).filter(|_| !l.path.is_empty())?;
+        Some(l.path.iter().map(|p| view.to_screen(place.map([p[0] as f64, p[1] as f64])).map(|x| x as f32)).collect())
+    };
+    // 折线的圆角和没有走法时拐弯处的距离是世界单位，跟着缩放。
+    let zf = cx.zoom as f32;
+    let (corner, stub) = (theme.edge.corner * zf * dpr, theme.edge.stub * zf * dpr);
+    // 地图档的线从卡叠之间走、深一档（[frame.cover] line）：所有线同一种墨色和粗细，只换这两项。
+    let map_line = (cx.far == Far::Map).then_some(&theme.frame.cover.line);
+    let restyle = |s: EdgeStyle| map_line.map_or(s, |l| EdgeStyle { color: l.color, width: l.width, ..s });
+    let bundle_style = map_line.map_or_else(|| theme.edge.bundle.clone(), |l| kb_theme::Bundle { color: l.color, width: l.width, ..theme.edge.bundle.clone() });
+    // 只从这一帧画出来的子项找它是 a 端的线，不扫全部。
+    for l in drawn.touched().iter().flat_map(|&k| lift.from(k)) {
+        let (Some(a), Some(b)) = (drawn.get(l.a), drawn.get(l.b)) else { continue };
+        match &l.kind {
+            Kind::Real { rel: r, style } => {
+                let rel = &snap.relations[*r];
+                candidates.push(Candidate {
+                    a: a.at,
+                    b: b.at,
+                    near: near.contains(&rel.from) || near.contains(&rel.to),
+                    suggested: rel.status == RelationStatus::Suggested,
+                    confirmed: confirmed(&rel.from) && confirmed(&rel.to),
+                    weight: style.weight,
+                });
+                real.push((*r, a, b, *style, l));
+            }
+            Kind::Bundle { rels, top } => {
+                let rels = lift.rels(rels);
+                let hot = hovered_item.is_some_and(|h| h == l.a || h == l.b);
+                if hot {
+                    let mut split = false;
+                    for &r in rels {
+                        let rel = &snap.relations[r];
+                        let ends = (sp.owner.get(&rel.from).and_then(|&k| real_of(k)), sp.owner.get(&rel.to).and_then(|&k| real_of(k)));
+                        if let (Some(x), Some(y)) = ends
+                            && x != y
+                            && (x != l.a || y != l.b)
+                            && (x != l.b || y != l.a)
+                            && let Some(style) = style_of(theme, rel)
+                            && let (Some(ea), Some(eb)) = (drawn.get(x), drawn.get(y))
+                        {
+                            candidates.push(Candidate { a: ea.at, b: eb.at, near: true, suggested: false, confirmed: true, weight: style.weight });
+                            real.push((r, ea, eb, style, l));
+                            split = true;
+                        }
+                    }
+                    if split {
+                        continue;
+                    }
+                }
+                if (*top || hot)
+                    && let Some((pts, _)) = route::line(path_of(l).as_deref(), a.rect, b.rect, stub, None)
+                {
+                    let seed = snap.instances[sp.items[l.a].inst].id.seed() ^ snap.instances[sp.items[l.b].inst].id.seed();
+                    edge::bundle(lines, a, b, &pts, rels.len() as u32, &bundle_style, &theme.pencil, zf, dpr, seed, corner);
+                }
+            }
+        }
+    }
+    let keep = budget::pick(&candidates, theme.edge.budget as usize);
+    let mut edge_lines = Vec::new();
+    for i in keep {
+        let (r, a, b, style, l) = &real[i];
+        // 走法只给留下的线换到屏幕：候选是看得见的卡上所有的线（远看几千条），预算只留几百条。
+        let path = path_of(l);
+        let rel = &snap.relations[*r];
+        let seed = rel.from.seed() ^ rel.to.seed().rotate_left(17);
+        // 手动弯法（design/line-bend.md）：正在拖的线挪到界面给的点，其余按快照里记在两头中心弦上的弯法；没弯过的照后台走法。
+        let dragging = ui.bend.filter(|(k, _)| matches!(rel.kind, RelationKind::Semantic(_)) && k.is(rel)).map(|(_, p)| p);
+        let stored = snap.bends.get(&Bend::id_of(rel.from, rel.to, &rel.kind)).map(|bd| Bend::point(a.at, b.at, bd.at));
+        let bend = dragging.or(stored);
+        let Some((pts, through)) = route::line(path.as_deref(), a.rect, b.rect, stub, bend) else { continue };
+        edge::paint(lines, a, b, &pts, &restyle(*style), &theme.pencil, zf, dpr, seed, corner);
+        // 批注、命中和弯线把手只给语义关系：connect 能改的只有它（包含的批注写不进库，引用来自正文，空间父子来自位置）。
+        let RelationKind::Semantic(_) = &rel.kind else { continue };
+        let mut line = EdgeLine { rel: *r, path: pts, ends: [a.at, b.at], through, handle: through, bent: bend.is_some() };
+        let fade = a.opacity.min(b.opacity);
+        let desk = theme.global.background;
+        let note = if ui.note_edit.is_some_and(|k| k.is(rel)) {
+            edge::note(lines, None, line.mid(), &theme.edge, desk, fade, zf, dpr)
+        } else {
+            cx.basis.notes.get(r).and_then(|n| edge::note(lines, Some(n), line.mid(), &theme.edge, desk, fade, zf, dpr))
+        };
+        // 批注盖着曲线中点：把手挪到批注外面（连命中范围一起让开），批注那块归写批注（design/line-bend.md）。
+        if let Some(rect) = note {
+            line.handle = line.past(rect, theme.edge.handle_hit * dpr);
+        }
+        // 把手：卡片级才有，鼠标靠近或正在拖时出一个小墨点，画在最上层；建议线没有（中点放确认 / 拒绝按钮）。
+        let h = line.handle;
+        let near = ui.cursor.is_some_and(|c| (c[0] - h[0]).hypot(c[1] - h[1]) <= theme.edge.handle_hit * dpr);
+        if cx.level == Lod::Card && rel.status != RelationStatus::Suggested && (near || dragging.is_some()) {
+            let k = theme.edge.handle_radius * dpr;
+            layers.top.push(Prim::Fill { rect: [h[0] - k, h[1] - k, h[0] + k, h[1] + k], radius: k, corner: 1.0, color: theme.edge.handle_color.alpha(fade) });
+        }
+        edge_lines.push(line);
+    }
+    if let Some(t) = ui.focus.filter(|f| f.tree) {
+        tree_lines::paint(lines, snap, sp, drawn.ends(), &t.at, &theme.edge, zf, dpr);
+    }
+    edge_hit::Lines { lines: edge_lines, tolerance: theme.edge.hover * dpr, handle_hit: theme.edge.handle_hit * dpr, snap: Some(snap.clone()) }
+}

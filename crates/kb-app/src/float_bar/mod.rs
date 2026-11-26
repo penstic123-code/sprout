@@ -132,7 +132,7 @@ impl FloatBar {
             self.level = None;
             self.held = None;
         }
-        let sel_rect = a.board.bounds(&self.sel.targets)?;
+        let sel_rect = a.board.index().bounds(&self.sel.targets)?;
         if self.sel.mode == Mode::Frames && self.sel.single.is_some() {
             enter::button(ui, theme, id("enter"), sel_rect, kb_ui::Icon::Enter, d);
         }

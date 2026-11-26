@@ -1,5 +1,5 @@
 //! 白板上提议虚线框的两个小字按钮（kb-ui 画）：框的右上角、压在边线上，"确认""拒绝"两个字，没有底色块。
-//! 只摆控件、把点了什么变成（提议 key, 是否确认）；框在哪由白板给（kb-scene `proposal_frames`），确认 / 拒绝的写入发给命令线程。
+//! 只摆控件、把点了什么变成（提议 key, 是否确认）；框在哪由白板给（kb-scene `Hits::proposals`），确认 / 拒绝的写入发给命令线程。
 //! 和建议线的按钮（edge_bar.rs）摆在同一层（`layers::LINES`）；被更高的层（工具条、面包屑、聊天栏……）压着的按钮不摆。
 
 use kb_domain::Id;
@@ -27,7 +27,7 @@ impl ProposalBar {
     /// 摆出去的格子登记进命中表（落在上面的鼠标不给白板）。
     pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, board: &Board, d: f32) {
         self.shown.clear();
-        for &(key, r) in board.proposal_frames() {
+        for &(key, r) in &board.hits().proposals {
             // 从右往左排：拒绝在最右，确认在它左边。
             let mut right = r[2] - theme.frame.proposal.pad * d;
             for (part, text, style) in [("decline", "拒绝", "proposal_decline"), ("accept", "确认", "proposal_accept")] {
