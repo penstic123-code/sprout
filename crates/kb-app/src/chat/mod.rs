@@ -71,6 +71,22 @@ pub enum Intent {
 }
 
 impl ChatPane {
+    /// 展开聊天栏（导航栏的"会话""设置"也用）。
+    pub fn unfold(&mut self) {
+        self.folded = false;
+    }
+
+    /// 设置面板和会话列表同一时刻只开一个。
+    pub fn set_settings(&mut self, on: bool) {
+        self.settings = on;
+        self.history &= !on;
+    }
+
+    pub fn set_history(&mut self, on: bool) {
+        self.history = on;
+        self.settings &= !on;
+    }
+
     pub fn opened(&mut self, session: Option<Session>, messages: &[Message], sessions: Vec<Session>, ai: AiInfo) {
         self.sessions = sessions;
         self.entries = model::from_messages(messages);
@@ -212,11 +228,9 @@ impl ChatPane {
             } else if is(e, "fold") || is(e, "unfold") {
                 self.folded = !self.folded;
             } else if is(e, "settings") {
-                self.settings = !self.settings;
-                self.history &= !self.settings;
+                self.set_settings(!self.settings);
             } else if is(e, "history") {
-                self.history = !self.history;
-                self.settings &= !self.history;
+                self.set_history(!self.history);
             } else if is(e, "key-save") && !self.key_draft.trim().is_empty() {
                 todo.push(Intent::Send(Request::SetKey(std::mem::take(&mut self.key_draft))));
             } else if is(e, "key-clear") {

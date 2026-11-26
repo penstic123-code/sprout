@@ -23,7 +23,7 @@ impl Command for ReadComponent {
     }
 
     fn schema(&self) -> Value {
-        obj("读一个组件（如进度）在某个历史版本时的数据。只读。", &[("component_id", string("组件 id")), ("rev", integer("版本号"))], &["component_id", "rev"])
+        obj("读一个组件（如进度）在某个历史版本时的数据。只读。", &[("component_id", id("组件 id")), ("rev", integer("版本号"))], &["component_id", "rev"])
     }
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {

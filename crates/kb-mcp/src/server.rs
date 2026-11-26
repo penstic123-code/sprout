@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use kb_command::{board_summary, decode, describe, shorten, tool_call, tool_specs, Ctx, Engine, ToolSpec};
+use kb_command::{board_summary, decode, describe, id_param, shorten, tool_call, tool_specs, Ctx, Engine, ToolSpec};
 use kb_domain::Actor;
 use rmcp::{
     handler::server::ServerHandler,
@@ -31,6 +31,11 @@ pub struct Server {
     deny: Arc<Vec<String>>,
 }
 
+/// board_summary 的参数；`region` 标成装 id 的，`#n` 才会换回长 id。
+fn board_summary_schema() -> Value {
+    json!({ "type": "object", "properties": { "region": id_param("白板名字或 id；不填就是最新建的那块") }, "required": [] })
+}
+
 fn tool(spec: ToolSpec) -> Tool {
     let schema = spec.schema.as_object().cloned().unwrap_or_default();
     Tool::new(spec.name, spec.description, schema)
@@ -43,7 +48,7 @@ impl Server {
         specs.push(ToolSpec {
             name: BOARD_SUMMARY.into(),
             description: describe(BOARD_SUMMARY)?,
-            schema: json!({ "type": "object", "properties": { "region": { "type": "string", "description": "白板名字或 id；不填就是最新建的那块" } }, "required": [] }),
+            schema: board_summary_schema(),
         });
         Ok(Server { engine, tools: Arc::new(specs.into_iter().map(tool).collect()), deny: Arc::new(deny) })
     }
@@ -52,7 +57,7 @@ impl Server {
     fn run(&self, name: &str, args: Map<String, Value>) -> Result<String, String> {
         let mut args = Value::Object(args);
         if name == BOARD_SUMMARY {
-            decode(&mut args, self.engine.store())?;
+            decode(&board_summary_schema(), &mut args, self.engine.store())?;
             let text = board_summary(&self.engine.store().snapshot(), args["region"].as_str(), SUMMARY_MAX_ITEMS)?;
             return shorten(&text, self.engine.store());
         }

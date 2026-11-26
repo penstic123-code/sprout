@@ -18,7 +18,7 @@ impl Command for Read {
     }
 
     fn schema(&self) -> Value {
-        obj("读一张卡的完整内容、属性和它的关系。", &[("node", string("卡片 id 或标题"))], &["node"])
+        obj("读一张卡的完整内容、属性和它的关系。", &[("node", id("卡片 id 或标题"))], &["node"])
     }
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {

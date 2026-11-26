@@ -19,6 +19,21 @@ pub fn string(desc: &str) -> Value {
     typed("string", desc)
 }
 
+/// 装 id 的参数（卡片 / 实例 / 区域 / 消息…的 id，也可能是标题）：带 `ID_MARK`，模型写的 `#n` 由 `model_text::decode` 按这个标记换回长 id。
+/// 文字参数（title、body、note…）不带，写 "#1" 就是 "#1"。
+pub fn id(desc: &str) -> Value {
+    json!({ "type": "string", "description": desc, ID_MARK: true })
+}
+
+/// id 的数组。
+pub fn ids(desc: &str) -> Value {
+    array(desc, id(desc))
+}
+
+pub const ID_MARK: &str = "x-id";
+/// 标在 batch 步骤的 `args` 上：它按同一步 `name` 命令的 schema 解码。
+pub const ARGS_MARK: &str = "x-command-args";
+
 pub fn integer(desc: &str) -> Value {
     typed("integer", desc)
 }

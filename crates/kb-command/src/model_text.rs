@@ -9,6 +9,7 @@ use kb_domain::{Id, Store};
 use serde::Deserialize;
 use serde_json::{Number, Value};
 
+use crate::schema::{ARGS_MARK, ID_MARK};
 use crate::{Ctx, Engine};
 
 /// 规则 5 的上限：`defaults.toml` 的 `[output]`。
@@ -40,7 +41,7 @@ pub struct ToolOut {
 
 /// 唯一的工具入口：参数里的 `#n` 换回长 id，执行，结果排成文字。
 pub fn tool_call(engine: &Engine, name: &str, mut args: Value, ctx: &Ctx) -> Result<ToolOut, String> {
-    decode(&mut args, engine.store())?;
+    decode(&engine.schema(name).map_err(|e| e.to_string())?, &mut args, engine.store())?;
     let raw = engine.exec(name, args, ctx).map_err(|e| e.to_string())?;
     let text = render(&raw, engine.store(), &engine.settings().output)?;
     Ok(ToolOut { raw, text })
@@ -75,32 +76,26 @@ pub fn shorten_lines(lines: &[String], ids: &(impl ShortIds + ?Sized)) -> Result
     Ok(shorten(&lines.join("\n"), ids)?.split('\n').map(String::from).collect())
 }
 
-/// 装 id 的参数名（命令参数里按卡片 / 实例 / 区域 / 消息等 id 取值的那些；数组参数的每一项同名）。
-/// title、body、query、value 这类文字参数不在里面，写 "#1" 就是 "#1"。
-/// `into.note` 是 attach 的笔记 id，而 connect / bend 的 `note` 是线上的说明文字，所以按"父键.键"单列。
-const ID_KEYS: &[&str] = &[
-    "node", "from", "to", "keep", "drop", "old", "new", "topic", "within", "members", "split_of", "instance", "parent", "region", "target", "component", "progress", "message",
-    "op", "session", "canvas_id", "component_id", "card", "id", "into.note",
-];
-
-/// 模型传来的参数：装 id 的参数（`ID_KEYS`）里整个字符串是 `#n` 的，换回长 id。其他文字不动（笔记正文里的 # 是它自己的意思）。
-pub fn decode(v: &mut Value, ids: &(impl ShortIds + ?Sized)) -> Result<(), String> {
-    walk(v, "", false, ids)
-}
-
-/// `key` 是当前值所在的参数名；`id` 表示这个值（或它所在数组）是装 id 的参数。
-fn walk(v: &mut Value, key: &str, id: bool, ids: &(impl ShortIds + ?Sized)) -> Result<(), String> {
+/// 模型传来的参数：按命令的 schema 走，标了 `ID_MARK` 的参数里整个字符串是 `#n` 的换回长 id；其他文字不动（笔记正文里的 # 是它自己的意思）。
+/// batch 每一步的 `args` 按那一步命令自己的 schema 走。
+pub fn decode(schema: &Value, v: &mut Value, ids: &(impl ShortIds + ?Sized)) -> Result<(), String> {
     match v {
-        Value::String(s) if id => {
+        Value::String(s) if schema[ID_MARK] == true => {
             if let Some(n) = s.strip_prefix('#').and_then(|d| d.parse::<u32>().ok())
                 && let Some(long) = ids.long(n)?
             {
                 *s = long.to_string();
             }
         }
-        Value::Array(a) => a.iter_mut().try_for_each(|x| walk(x, key, id, ids))?,
+        Value::Array(a) => a.iter_mut().try_for_each(|x| decode(&schema["items"], x, ids))?,
         Value::Object(m) => {
-            m.iter_mut().try_for_each(|(k, x)| walk(x, k, ID_KEYS.contains(&k.as_str()) || ID_KEYS.contains(&format!("{key}.{k}").as_str()), ids))?
+            let step = m.get("name").and_then(Value::as_str).and_then(crate::commands::find).map(|c| c.schema());
+            for (k, x) in m.iter_mut() {
+                match (&step, schema["properties"][k.as_str()][ARGS_MARK] == true) {
+                    (Some(s), true) => decode(s, x, ids)?,
+                    _ => decode(&schema["properties"][k.as_str()], x, ids)?,
+                }
+            }
         }
         _ => {}
     }
@@ -321,9 +316,16 @@ mod tests {
         // Mem 按排序后的 id 给号：a 先于 b。
         let out = render(&json!({ "id": a.to_string(), "text": format!("见 {b} 和 {a}。") }), &mem, &S).unwrap();
         assert_eq!(out, "id: #1\ntext: 见 #2 和 #1。");
-        let mut args = json!({ "node": "#2", "members": ["#1", "#9"], "body": "# 标题 #1", "title": "#1", "note": "#2", "into": { "note": "#1" } });
-        decode(&mut args, &mem).unwrap();
-        assert_eq!(args, json!({ "node": b.to_string(), "members": [a.to_string(), "#9"], "body": "# 标题 #1", "title": "#1", "note": "#2", "into": { "note": a.to_string() } }));
+        // 取真命令的 schema：id 参数换，文字参数不动；erase 的 strokes、batch 步骤里的参数也要换。
+        let mut args = json!({ "node": "#2", "title": "#1", "body": "# 标题 #1", "members": ["#1", "#9"] });
+        decode(&crate::commands::find("propose_topic").unwrap().schema(), &mut args, &mem).unwrap();
+        assert_eq!(args, json!({ "node": "#2", "title": "#1", "body": "# 标题 #1", "members": [a.to_string(), "#9"] }));
+        let mut args = json!({ "strokes": ["#2"] });
+        decode(&crate::commands::find("erase").unwrap().schema(), &mut args, &mem).unwrap();
+        assert_eq!(args, json!({ "strokes": [b.to_string()] }));
+        let mut args = json!({ "commands": [{ "name": "patch", "args": { "node": "#1", "title": "#2" } }] });
+        decode(&crate::commands::find("batch").unwrap().schema(), &mut args, &mem).unwrap();
+        assert_eq!(args, json!({ "commands": [{ "name": "patch", "args": { "node": a.to_string(), "title": "#2" } }] }));
         // 再看到同一个 id，号码不变。
         assert_eq!(shorten(&b.to_string(), &mem).unwrap(), "#2");
     }

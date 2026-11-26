@@ -38,18 +38,18 @@ impl Command for UpdateProgress {
         obj(
             "建一条学习或任务进度，或更新已有的一条。每次都要带证据。讲过不等于学会：verified 只能凭用户自评（self_report）或问答结果（quiz）。只有明确知道总数时才填 done / total。",
             &[
-                ("component", string("要更新的进度组件 id；不填就新建")),
+                ("component", id("要更新的进度组件 id；不填就新建")),
                 ("title", string("新建时：学什么 / 做什么")),
                 ("track", one_of("新建时：learning（学习）或 task（任务）", &["learning", "task"])),
-                ("region", string("新建时：放在哪块白板（区域 id 或名字）")),
+                ("region", id("新建时：放在哪块白板（区域 id 或名字）")),
                 ("pos", pair("新建时：中心位置 [x, y]，可省略；放进框时是框里的局部坐标")),
-                ("parent", string("新建时：放进哪个框（框的实例 id），要同时给 pos；不写放在根空间。更新时不改所在的空间")),
+                ("parent", id("新建时：放进哪个框（框的实例 id），要同时给 pos；不写放在根空间。更新时不改所在的空间")),
                 ("state", one_of("新状态。学习：not_started introduced questioning practicing verified；任务：todo doing blocked done cancelled", &states)),
                 ("done", integer("已完成几项（有明确分母时）")),
                 ("total", integer("一共几项（明确的分母）")),
                 ("evidence_kind", one_of("证据来源：self_report 用户自评，quiz 问答结果，message 对话里的某条消息", &["self_report", "quiz", "message"])),
                 ("evidence", string("证据：一句话说明凭什么这样更新")),
-                ("message", string("对应的消息 id，可省略")),
+                ("message", id("对应的消息 id，可省略")),
             ],
             &["state", "evidence_kind", "evidence"],
         )

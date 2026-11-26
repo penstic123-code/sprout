@@ -4,7 +4,7 @@
 
 use kb_scene::draw::{Align, Rect};
 
-use crate::{Event, Flags, Icon, Id, Layer, geom, paint::fade, ui::Ui};
+use crate::{Event, Flags, Icon, Id, Layer, geom, measure::Measure, paint::{fade, font_of}, ui::Ui};
 
 /// 导航栏的一项：名字只在悬停时出现；current 是当前页面。bottom：钉在栏底（设置）。
 pub struct NavItem<'a> {
@@ -32,9 +32,9 @@ impl Ui<'_> {
 }
 
 impl Ui<'_> {
-    /// rect 是整条导航栏。点了第 i 项发 `Picked(id, i)`；整条登记在当前层，下面的白板拿不到指针。
+    /// rect 是整条导航栏；m 量名字纸条的宽。点了第 i 项发 `Picked(id, i)`；整条登记在当前层，下面的白板拿不到指针。
     /// 当前项图标变墨、左边一条竖线（部件 sidebar_item_selected 的 lead），不用底色块。
-    pub fn nav(&mut self, id: Id, rect: Rect, items: &[NavItem]) {
+    pub fn nav(&mut self, id: Id, rect: Rect, items: &[NavItem], m: &mut dyn Measure) {
         let d = self.dpr;
         let (bar, item) = (self.look("sidebar", 0), self.look("sidebar_item", 0));
         self.draw_box(id, rect, &bar);
@@ -59,8 +59,7 @@ impl Ui<'_> {
         if let Some((name, row)) = tip {
             let s = self.look("sidebar_tip", 0);
             let (pad, gap) = (s.padding * d, item.padding * d);
-            // shortcut: 名字都是汉字，宽按字数 × 字号估；页面名带西文或很长时改用 Measure。
-            let w = name.chars().count() as f32 * s.title.size * d + 2.0 * pad;
+            let w = m.width(name, font_of(&s.title, &self.theme.global.font), s.title.size, s.title.weight) * d + 2.0 * pad;
             let h = s.size[1] * d;
             let mid = (row[1] + row[3]) / 2.0;
             let slip = [row[2] + gap, mid - h / 2.0, row[2] + gap + w, mid + h / 2.0];

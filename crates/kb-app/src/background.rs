@@ -14,9 +14,11 @@ use std::{
 use arc_swap::ArcSwapOption;
 
 type Task<T> = Box<dyn FnOnce() -> T + Send>;
+/// 算好、放进 ArcSwap 之后调（在后台线程上）：叫界面醒来取。
+type Wake = Box<dyn FnOnce() + Send>;
 
 enum Msg<T> {
-    Run(Task<T>),
+    Run(Task<T>, Option<Wake>),
     Drop(Box<dyn Any + Send>),
 }
 
@@ -34,7 +36,12 @@ impl<T> Default for Latest<T> {
 impl<T: Send + Sync + 'static> Latest<T> {
     /// 交一份活；前面还没开始算的被它盖掉。
     pub fn submit(&mut self, task: impl FnOnce() -> T + Send + 'static) {
-        self.send(Msg::Run(Box::new(task)));
+        self.send(Msg::Run(Box::new(task), None));
+    }
+
+    /// 同 `submit`，算好并放好之后调 wake（先放好再叫，界面醒来时一定取得到）。
+    pub fn submit_waking(&mut self, task: impl FnOnce() -> T + Send + 'static, wake: impl FnOnce() + Send + 'static) {
+        self.send(Msg::Run(Box::new(task), Some(Box::new(wake))));
     }
 
     /// 算好的最新一份（取走；没有新的就是 None）。
@@ -79,6 +86,12 @@ impl<K: PartialEq + Clone + Send + Sync + 'static, T: Clone + Send + Sync + 'sta
         self.work.submit(move || (key, task()));
     }
 
+    /// 同 `submit`，算好后叫界面醒来。
+    pub fn submit_waking(&mut self, key: K, task: impl FnOnce() -> T + Send + 'static, wake: impl FnOnce() + Send + 'static) {
+        self.asked = Some(key.clone());
+        self.work.submit_waking(move || (key, task()), wake);
+    }
+
     /// 取回算好的最新一份；不是给 `want` 算的就丢掉。
     pub fn take(&mut self, want: &K) -> Option<T> {
         let (key, done) = Arc::unwrap_or_clone(self.work.take()?);
@@ -100,13 +113,16 @@ fn work<T>(rx: Receiver<Msg<T>>, done: Arc<ArcSwapOption<T>>) {
         let mut task = None;
         for msg in std::iter::once(first).chain(rx.try_iter()) {
             match msg {
-                Msg::Run(t) => task = Some(t),
+                Msg::Run(t, w) => task = Some((t, w)),
                 Msg::Drop(junk) => drop(junk),
             }
         }
-        if let Some(t) = task {
+        if let Some((t, wake)) = task {
             // 换下来的上一份（界面没取走的）也在这里释放。
             drop(done.swap(Some(Arc::new(t()))));
+            if let Some(wake) = wake {
+                wake();
+            }
         }
     }
 }

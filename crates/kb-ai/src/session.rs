@@ -365,7 +365,7 @@ impl Chat {
 
     /// 大改动先只 plan 一遍（参数和当前状态都对才记），记成"待确认"；同样的一条只记一次。
     fn hold(&self, name: &str, mut args: Value, ctx: &Ctx) -> Result<String, String> {
-        decode(&mut args, self.engine.store())?;
+        decode(&self.engine.schema(name).map_err(|e| e.to_string())?, &mut args, self.engine.store())?;
         let out = self.engine.preview(name, args.clone(), ctx).map_err(|e| e.to_string())?;
         let label = out["summary"].as_str().unwrap_or(name).to_string();
         let block = Block::Proposal { tool: name.into(), input: args.to_string(), label: label.clone(), accepted: false, declined: false };
@@ -386,7 +386,7 @@ impl Chat {
     fn call(&self, session: Id, name: &str, input: &str) -> Result<(String, Value, Option<Block>, Option<String>), String> {
         let mut args: Value = serde_json::from_str(input).map_err(|e| format!("参数不是合法 JSON：{e}"))?;
         if name == tools::EMBED {
-            decode(&mut args, self.engine.store())?;
+            decode(&tools::embed_schema(), &mut args, self.engine.store())?;
             let snap = self.engine.store().snapshot();
             let want = args["canvas_id"].as_str().ok_or("缺少 canvas_id")?;
             let region = snap.region_named(want).ok_or_else(|| format!("找不到白板：{want}"))?;

@@ -51,11 +51,11 @@ impl Command for Attach {
             &[
                 ("file", string("文件的完整路径")),
                 ("pos", pair("中心位置 [x, y]；不写就只建卡、进收集盒")),
-                ("region", string("区域 id 或名字，默认 main")),
-                ("parent", string("放进哪个框（框的实例 id），pos 是框里的局部坐标")),
+                ("region", id("区域 id 或名字，默认 main")),
+                ("parent", id("放进哪个框（框的实例 id），pos 是框里的局部坐标")),
                 ("size", pair("尺寸 [w, h]，可省略")),
                 ("caption", string("说明文字（图片的替代文字），可省略")),
-                ("into", obj("插进这篇笔记，不建新卡", &[("note", string("笔记 id 或标题")), ("after_block", integer("插在第几块后面（从 0 数），不写接在最后"))], &["note"])),
+                ("into", obj("插进这篇笔记，不建新卡", &[("note", id("笔记 id 或标题")), ("after_block", integer("插在第几块后面（从 0 数），不写接在最后"))], &["note"])),
             ],
             &["file"],
         )

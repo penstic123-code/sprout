@@ -25,7 +25,7 @@ impl Command for Patch {
     }
 
     fn schema(&self) -> Value {
-        obj("修改已有卡片的标题、正文、类型或状态。优先用它，不要重复新建。", &[("node", string("卡片 id 或标题")), ("title", string("新标题")), ("body", string("新正文")), ("kind", string("新类型")), ("status", one_of("新状态", &["draft", "confirmed"]))], &["node"])
+        obj("修改已有卡片的标题、正文、类型或状态。优先用它，不要重复新建。", &[("node", id("卡片 id 或标题")), ("title", string("新标题")), ("body", string("新正文")), ("kind", string("新类型")), ("status", one_of("新状态", &["draft", "confirmed"]))], &["node"])
     }
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {

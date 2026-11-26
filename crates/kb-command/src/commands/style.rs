@@ -28,7 +28,7 @@ impl Command for Style {
         obj(
             "给实例或区域写样式覆盖（整份替换）。",
             &[
-                ("target", string("实例 id 或区域 id")),
+                ("target", id("实例 id 或区域 id")),
                 ("style", string("主题覆盖的 TOML，如 tint = \"sage\"；框还可写 frame = \"rule\"（框的皮肤）；不填就是清除")),
                 ("pad", integer("框的留白档：设置 [space] pads 的下标（0 紧、1 松）；不填是标准。只有实例有")),
             ],

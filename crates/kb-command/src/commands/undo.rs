@@ -23,7 +23,7 @@ impl Command for Undo {
     }
 
     fn schema(&self) -> Value {
-        obj("撤销一次操作。", &[("op", string("操作 id"))], &["op"])
+        obj("撤销一次操作。", &[("op", id("操作 id"))], &["op"])
     }
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {

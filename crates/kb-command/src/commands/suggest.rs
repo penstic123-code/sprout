@@ -30,8 +30,8 @@ impl Command for Suggest {
         obj(
             "提议两张卡之间有一条关系（等用户确认，不是定论）。type 是关系名，如 supports、example_of。",
             &[
-                ("from", string("起点卡片 id 或标题")),
-                ("to", string("终点卡片 id 或标题")),
+                ("from", id("起点卡片 id 或标题")),
+                ("to", id("终点卡片 id 或标题")),
                 ("type", string("关系名")),
                 ("confidence", number("把握，0 到 1")),
                 ("evidence", string("支持这条关系的原文片段，一两句")),

@@ -67,6 +67,6 @@ pub fn restate(cx: &Cx, args: &Value, status: RelationStatus) -> Result<Plan, St
 
 /// 三个参数的 schema 共用。
 pub fn edge_props() -> [(&'static str, Value); 3] {
-    use crate::command::string;
-    [("from", string("起点卡片 id 或标题")), ("to", string("终点卡片 id 或标题")), ("type", string("关系名"))]
+    use crate::command::{id, string};
+    [("from", id("起点卡片 id 或标题")), ("to", id("终点卡片 id 或标题")), ("type", string("关系名"))]
 }

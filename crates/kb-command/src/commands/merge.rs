@@ -35,7 +35,7 @@ impl Command for Merge {
     fn schema(&self) -> Value {
         obj(
             "两张卡写的是同一件事时合并：保留 keep，drop 独有的段落并进 keep，drop 标成 merged（文件保留，可撤销），指向 drop 的关系、双链和白板上的卡都改指 keep。",
-            &[("keep", string("保留的卡片 id 或标题")), ("drop", string("被并进去的卡片 id 或标题"))],
+            &[("keep", id("保留的卡片 id 或标题")), ("drop", id("被并进去的卡片 id 或标题"))],
             &["keep", "drop"],
         )
     }

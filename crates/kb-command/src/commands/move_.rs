@@ -28,9 +28,9 @@ impl Command for Move {
         obj(
             "移动白板上的一个实例；带 parent 就是拖进或拖出框（包含关系跟着变），带 size 同时改大小。",
             &[
-                ("instance", string("实例 id")),
+                ("instance", id("实例 id")),
                 ("pos", pair("中心位置 [x, y]，是所在空间的局部坐标")),
-                ("parent", string("换到哪个框（框的实例 id）；root 是根空间；不写不换")),
+                ("parent", id("换到哪个框（框的实例 id）；root 是根空间；不写不换")),
                 ("size", pair("新的尺寸 [宽, 高]；不写不改")),
             ],
             &["instance", "pos"],

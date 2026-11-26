@@ -34,7 +34,7 @@ impl Command for ChatAppend {
 
     fn schema(&self) -> Value {
         let msg = obj("一条消息", &[("role", one_of("发言者", &["user", "assistant"])), ("blocks", array("内容块，每块有 type：text、canvas_ref、component_ref、tool_use、tool_result", json!({ "type": "object" })))], &["role", "blocks"]);
-        obj("往对话里按顺序追加几条消息，一次写入。", &[("session", string("对话 id")), ("messages", array("要追加的消息", msg))], &["session", "messages"])
+        obj("往对话里按顺序追加几条消息，一次写入。", &[("session", id("对话 id")), ("messages", array("要追加的消息", msg))], &["session", "messages"])
     }
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {

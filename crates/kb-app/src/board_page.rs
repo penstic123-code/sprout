@@ -7,7 +7,7 @@
 use std::{
     collections::HashSet,
     path::PathBuf,
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 use kb_domain::Id;
@@ -117,7 +117,7 @@ impl BoardPage {
         self.tree.view(here).map(|f| &f.at)
     }
 
-    /// 聊天栏此刻盖住的宽度（物理像素）；收起时为 0。
+    /// 白板左边此刻被盖住的宽度（物理像素）：导航栏加聊天栏；聊天栏收起时只剩导航栏。
     pub fn side_width(&self, cx: &Cx) -> f64 {
         layers::side_width(cx.theme, self.pane.folded, cx.live.as_ref().map_or(1.0, |l| l.stage.view.dpr))
     }
@@ -204,20 +204,6 @@ impl BoardPage {
         true
     }
 
-    /// 导航栏点了一行：页面表里的行打开什么（page.rs）。会话、搜索、设置三行是白板页面里已有的东西，各自的页面做出来后改成 `Opens::Page`。
-    fn open(&mut self, cx: &mut Cx, opens: Opens) {
-        match opens {
-            Opens::Page(i) => cx.go = Some(i),
-            Opens::Chat => self.pane.folded = false,
-            Opens::Search => self.search.grab = true,
-            Opens::Settings => {
-                self.pane.folded = false;
-                self.pane.settings = true;
-                self.pane.history = false;
-            }
-        }
-    }
-
     /// 键盘 - / +：以窗口中心缩放一下（`[view] key`），和滚轮共用上下限。
     fn zoom_key(&mut self, cx: &mut Cx, dir: f64) {
         let Some(l) = cx.live.as_deref_mut() else { return };
@@ -279,6 +265,19 @@ impl Page for BoardPage {
         true
     }
 
+    /// 会话、搜索、设置三行是白板页面里已有的东西，各自的页面做出来后改成 `Opens::Page`。
+    fn open(&mut self, what: Opens) {
+        match what {
+            Opens::Page(_) => {}
+            Opens::Chat => self.pane.unfold(),
+            Opens::Search => self.search.grab = true,
+            Opens::Settings => {
+                self.pane.unfold();
+                self.pane.set_settings(true);
+            }
+        }
+    }
+
     fn frame(&mut self, cx: &mut Cx) {
         // AI 一轮进行中：取走已经到的事件；这一轮改白板的操作记成一次动作，排队的话随后发出。
         for r in self.pane.poll() {
@@ -307,12 +306,13 @@ impl Page for BoardPage {
         let pointer = l.cursor.filter(|_| !self.gesture.busy()).map(|p| p.map(|v| v as f32));
         let cursor = pointer.filter(|p| self.ui.top(*p) == Layer::BASE);
         if let Some(root) = l.surface.root.as_deref() {
-            self.probe.tick(snap, root, theme.wave.points as usize);
+            self.probe.tick(snap, root, theme.wave.points as usize, &l.window);
         }
         // 正在放的录音放到哪：按探测到的时长折成 0–1（还没探测好就不画小点）。
         let track = self.player.now();
         let playing = track.as_ref().and_then(|t| self.probe.shapes().get(&t.src).map(|s| (&*t.src, t.pos.as_secs_f32() / s.secs)));
-        let sounding = track.as_ref().is_some_and(|t| !t.paused) || self.probe.busy();
+        // 小点按波形的点一格一格走：下次重画排在它走到下一格的时候（不是每帧轮询）。
+        let hop = track.as_ref().filter(|t| !t.paused).and_then(|t| self.probe.shapes().get(&t.src)).map(|s| Duration::from_secs_f32(s.secs / theme.wave.points));
         // 拖动预览：祖先也选中的卡跟着框走，不再自己加一次位移（和松手时 ops::lifted 同一份规则）。
         let lifting = self.gesture.drag_offset(&l.stage.view).map(|d| (l.stage.board.drawn().map_or_else(|| self.gesture.selected.clone(), |c| crate::ops::lifted(&c.snap, &self.gesture.selected)), d));
         let ui = Ui {
@@ -343,9 +343,9 @@ impl Page for BoardPage {
         let frame = l.stage.draw(snap, theme, &ui, self.shown(here), now);
         let input = l.uin.take();
         let dpr = l.stage.view.dpr as f32;
-        let pass = Pass { theme, input: &input, dpr, now, reduced };
-        let can_focus = self.gesture.selected.len() == 1;
         let win = [l.stage.view.size[0] as f32, l.stage.view.size[1] as f32];
+        let pass = Pass { theme, input: &input, dpr, now, reduced, win };
+        let can_focus = self.gesture.selected.len() == 1;
         // 调色盘不出的时候：正在编辑卡片（输入框在卡上）、手势进行中（拖动、框选、拖线），树状图和聚焦（只读的临时排布）。
         let none = HashSet::new();
         let paintable = self.editing.is_none() && !self.gesture.busy() && ui.focus.is_none();
@@ -353,18 +353,17 @@ impl Page for BoardPage {
         // kb-ui 这一帧：从下往上摆。线上的按钮（按这一帧画出来的线放）、提议框的按钮、调色盘 → 手绘工具 → 面包屑、工具条、聊天栏。
         let (board, view, path) = (&l.stage.board, &l.stage.view, l.stage.camera.path());
         let tools = Tools { search: &self.search, spot: &self.spot, tree_on: self.tree.on, can_focus };
-        let (rows, cx_page) = (cx.rows, cx.page);
         let Self { edges, props, paint, ink, sketch, pane, bar, crumbs, proposals, ui: st, .. } = self;
-        let (Panels { fields, query: query_rect, crumb_names }, mut out) = layers::run(&pass, st, |ui| {
+        let (Panels { fields, query: query_rect, crumb_names }, mut out) = layers::run(&pass, st, cx.nav, |ui| {
             ui.layer(LINES, |ui| {
                 edges.frame(ui, theme, board, pointer, dpr);
                 props.frame(ui, theme, board, dpr);
                 paint.frame(ui, theme, board, snap, picked, dpr, side, win);
             });
             ui.layer(INK, |ui| ink.frame(ui, theme, side, win, dpr, sketch));
-            layers::panels(ui, theme, rows, cx_page, pane, bar, &tools, crumbs, snap, view, path, proposals)
+            layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, path, proposals)
         });
-        let nav = layers::nav_click(&out.events);
+        cx.open = cx.nav.clicked(&out.events);
         let new_card = self.tool_intents(cx.out, &out.events, side, &l.stage.view, theme);
         let grab = std::mem::take(&mut self.search.grab);
 
@@ -383,9 +382,9 @@ impl Page for BoardPage {
         let mut list = frame.list;
         list.items.append(&mut out.list.items);
         l.surface.present(&list, egui);
-        l.next_repaint = again.map(|d| Instant::now() + d);
+        l.next_repaint = [again, hop].into_iter().flatten().min().map(|d| Instant::now() + d);
         // 预览、聚焦在后台算着时也继续画，算好那帧换上。
-        if frame.animating || sounding || l.stage.camera.flying() || out.animating || self.pane.previews.busy() || self.pane.links.busy() || self.spot.busy() || self.tree.busy() || again.is_some_and(|d| d.is_zero()) {
+        if frame.animating || l.stage.camera.flying() || out.animating || self.pane.previews.busy() || self.pane.links.busy() || self.spot.busy() || self.tree.busy() || again.is_some_and(|d| d.is_zero()) {
             l.window.request_redraw();
         }
         // 换了空间（进出框）：输入框的位置属于旧空间，保存并结束。
@@ -394,8 +393,5 @@ impl Page for BoardPage {
             self.finish_edit(cx);
         }
         self.intents(cx, &out, send_key, crumb_names.len(), new_card);
-        if let Some(row) = nav {
-            self.open(cx, cx.rows[row].opens);
-        }
     }
 }

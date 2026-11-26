@@ -1,5 +1,7 @@
-//! 页面接口：窗口外壳（window.rs）把事件和每一帧交给当前页面；`pages` 是那张页面表：侧边导航栏的入口只从这张表来，
-//! 每行 = 名字、图标、打开什么（`Row`）。现在的页面只有白板（board_page.rs）；会话、搜索、设置三行先打开白板页面里已有的东西，
+//! 页面接口：窗口外壳（window.rs）把事件和每一帧交给当前页面；`rows` 是那张页面表：侧边导航栏的入口只从这张表来，
+//! 每行 = 名字、图标、打开什么（`Row`）。导航栏由外壳持有（`Nav`），画在每个页面的那一个 Ui 里（layers.rs `run`），
+//! 点击由页面从事件里取出（`Nav::clicked`）放进 `Cx::open`，外壳路由：`Opens::Page` 切页面，其余交给当前页面的 `Page::open`。
+//! 页面只说自己能打开什么，不画导航栏、不管别的页面。现在的页面只有白板（board_page.rs）；会话、搜索、设置三行先打开白板页面里已有的东西，
 //! 等各自的页面做出来再改成 `Opens::Page`；收集盒、阅读、回忆、用户自建页面做出来时加行，不改导航栏。
 //! 页面拿到的共用部分（快照、主题、发给命令线程的口子、窗口那一份）由外壳持有，每次调用借给页面（`Cx`）。
 
@@ -13,6 +15,7 @@ use winit::event::WindowEvent;
 
 use crate::{
     board_page::BoardPage,
+    measure::Measure,
     ops::{Ops, Reply, Request},
     window::Live,
 };
@@ -37,11 +40,10 @@ pub struct Cx<'a> {
     pub space: Config,
     pub out: &'a mut Outbox,
     pub live: Option<&'a mut Live>,
-    /// 页面表（导航栏画它）和当前页面在 `pages` 里的下标。
-    pub rows: &'a [Row],
-    pub page: usize,
-    /// 页面要求切到的页面（外壳在这一帧之后切换）。
-    pub go: Option<usize>,
+    /// 导航栏（页面表 + 当前页面）；页面把它交给 `layers::run`。
+    pub nav: &'a mut Nav,
+    /// 页面要打开的东西（导航栏点了一行）；外壳在这一帧之后路由。
+    pub open: Option<Opens>,
 }
 
 pub trait Page {
@@ -51,6 +53,8 @@ pub trait Page {
     fn frame(&mut self, cx: &mut Cx);
     /// 底下要不要白板：要的页面，外壳每帧先给白板换上后台做好的缓存。
     fn wants_board(&self) -> bool;
+    /// 打开自己里面的东西（`Opens::Page` 外壳自己处理，不会来）。
+    fn open(&mut self, what: Opens);
 }
 
 /// 导航栏的一行点了之后打开什么。
@@ -72,6 +76,27 @@ pub struct Row {
     pub icon: Icon,
     pub opens: Opens,
     pub bottom: bool,
+}
+
+/// 导航栏：页面表的行、当前页面的下标（外壳切页面时改）、量名字宽的那一份。
+pub struct Nav {
+    pub rows: Vec<Row>,
+    pub page: usize,
+    pub measure: Measure,
+}
+
+impl Nav {
+    pub fn new() -> Self {
+        Nav { rows: rows(), page: 0, measure: Measure::default() }
+    }
+
+    /// 这一帧事件里点了页面表的哪一行，打开什么。
+    pub fn clicked(&self, events: &[kb_ui::Event]) -> Option<Opens> {
+        events.iter().find_map(|e| match *e {
+            kb_ui::Event::Picked(id, i) if id == crate::layers::nav_id() => Some(self.rows[i].opens),
+            _ => None,
+        })
+    }
 }
 
 /// 页面表：导航栏的行，从上到下；导航栏的入口只从这里来。

@@ -19,7 +19,7 @@ impl Command for Decline {
     }
 
     fn schema(&self) -> Value {
-        obj("拒绝整理留下的一条待确认改动（消息里第 index 块），不执行它。", &[("message", string("消息 id")), ("index", integer("消息里的第几块，从 0 起"))], &["message", "index"])
+        obj("拒绝整理留下的一条待确认改动（消息里第 index 块），不执行它。", &[("message", id("消息 id")), ("index", integer("消息里的第几块，从 0 起"))], &["message", "index"])
     }
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {

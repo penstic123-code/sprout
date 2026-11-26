@@ -1,7 +1,7 @@
-//! 录音的波形和时长（design/canvas-objects.md「性能」）：后台线程探测（background.rs `Latest`），界面每帧只查表。
+//! 录音的波形和时长（design/canvas-objects.md「性能」）：后台线程探测（background.rs `Keyed`，按快照版本和点数），界面每帧只查表，探完叫窗口重画一帧。
 //! 快照换了才交一份活：在后台扫一遍录音笔记（kind audio，正文第一行图片指向的文件），没探过的先找缓存
-//! `.kb/cache/media/<路径哈希>.wave`，没有再用 rodio 的解码器（symphonia）解一遍，整段压成 [wave] points 个峰值，写回缓存。
-//! files/ 里的文件只增不改（同名不同内容会另起名字，kb-store files.rs），所以按路径缓存就够，不用读整份内容算哈希。
+//! `.kb/cache/media/<路径哈希>-<points>.wave`，没有再用 rodio 的解码器（symphonia）解一遍，整段压成 [wave] points 个峰值，写回缓存。
+//! files/ 里的文件只增不改（同名不同内容会另起名字，kb-store files.rs），所以按路径加点数缓存就够，不用读整份内容算哈希；点数改了（[wave] points）就是另一份缓存、表也重探。
 //! 和数量成正比的扫描在后台；界面线程上只有一次 ArcSwap 取。
 
 use std::{
@@ -9,50 +9,51 @@ use std::{
     path::Path,
     sync::Arc,
 };
+use winit::window::Window;
 
 use kb_domain::{Snapshot, fnv64, media::{self, Media}};
 use kb_scene::skins::{Shape, Shapes};
 use rodio::Source;
 
-use crate::background::Latest;
+use crate::background::Keyed;
 
 /// 缓存放在知识库的 .kb/cache/media/ 下（派生数据，删了会重建）。
 const CACHE: &str = ".kb/cache/media";
 /// 解码时先按这么多分之一秒取一个峰值，最后再压成 points 个（不必先知道整段多长）。
 const BLOCKS_PER_SEC: usize = 50;
 
+/// 探测是给哪一版快照、哪个点数算的。
+type Key = (u64, usize);
+
 #[derive(Default)]
 pub struct Probe {
-    work: Latest<Shapes>,
+    work: Keyed<Key, Arc<Shapes>>,
     shapes: Arc<Shapes>,
-    /// 最近交过活的快照版本。
-    rev: Option<u64>,
-    busy: bool,
+    /// 最近交过活的 key。
+    asked: Option<Key>,
 }
 
 impl Probe {
-    /// 每帧调：快照换了就交一份活，算好了就换上。root：知识库根目录。
-    pub fn tick(&mut self, snap: &Arc<Snapshot>, root: &Path, points: usize) {
-        if let Some(done) = self.work.take() {
+    /// 每帧调：快照或点数换了就交一份活，算好了就换上，并叫窗口重画。root：知识库根目录。
+    pub fn tick(&mut self, snap: &Arc<Snapshot>, root: &Path, points: usize, window: &Arc<Window>) {
+        let key = (snap.rev, points);
+        if let Some(done) = self.work.take(&key) {
             self.shapes = done;
-            self.busy = false;
         }
-        if self.rev == Some(snap.rev) {
+        if self.asked == Some(key) {
             return;
         }
-        self.rev = Some(snap.rev);
-        self.busy = true;
-        let (snap, root, known) = (snap.clone(), root.to_path_buf(), self.shapes.clone());
-        self.work.submit(move || probe_all(&snap, &root, &known, points));
+        // 点数变了：旧表按旧点数算的，全部重探。
+        if self.asked.is_some_and(|(_, p)| p != points) {
+            self.shapes = Arc::default();
+        }
+        self.asked = Some(key);
+        let (snap, root, known, window) = (snap.clone(), root.to_path_buf(), self.shapes.clone(), window.clone());
+        self.work.submit_waking(key, move || Arc::new(probe_all(&snap, &root, &known, points)), move || window.request_redraw());
     }
 
     pub fn shapes(&self) -> &Shapes {
         &self.shapes
-    }
-
-    /// 交了活还没取回：界面继续请求重画，结果到了那帧换上。
-    pub fn busy(&self) -> bool {
-        self.busy
     }
 }
 
@@ -64,7 +65,7 @@ fn probe_all(snap: &Snapshot, root: &Path, known: &Shapes, points: usize) -> Sha
         if out.contains_key(src.as_str()) {
             continue;
         }
-        let cache = root.join(CACHE).join(format!("{:016x}.wave", fnv64(&src)));
+        let cache = root.join(CACHE).join(format!("{:016x}-{points}.wave", fnv64(&src)));
         let shape = read(&cache).or_else(|| {
             let s = decode(&root.join(&src), points).inspect_err(|e| eprintln!("探测不了 {src}：{e}")).ok()?;
             write(&cache, &s);
@@ -94,6 +95,9 @@ fn decode(file: &Path, points: usize) -> Result<Shape, String> {
     }
     if n > 0 {
         blocks.push(cur);
+    }
+    if total == 0 {
+        return Err("没有采样".into());
     }
     let len = blocks.len();
     let mut peaks: Vec<f32> = if len == 0 {
