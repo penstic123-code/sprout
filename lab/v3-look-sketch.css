@@ -1,0 +1,156 @@
+/* 风格试样：手绘涂鸦（&look=sketch），只在 body.vj.look-sketch 下生效；只做白板这一屏，聊天栏和导航只跟着换成墨线。
+   想法：一张白纸、一支黑色签字笔、几支马克笔。
+   - 黑白是主体：纸是白的，所有的面都不靠影子立起来，靠一笔画的墨线（v3-look-sketch.js 画，线略弯，起收笔在角上越过一点）。
+   - 颜色只是点缀，而且是"涂"上去的：马克笔色块比墨线错开几像素，用 multiply 压在线上；标题下一道荧光笔，区域名下一道来回的划线。
+   - 小记号只按规则出现：便签角上两颗星、文件夹的张数被圈起来、连线末端是两笔的箭头、进度条是斜排线。不撒装饰。
+   - 字不换：楷体本身就是手写的；汉字手写体的子集缺字，圆头卡通体显得幼稚。只把白板上的数字换成刷笔体。 */
+@font-face { font-family: 'Sk Num'; src: url(fonts/CaveatBrush-Regular.ttf); unicode-range: U+30-39, U+25, U+2C, U+2E, U+2F; size-adjust: 118%; }
+
+body.vj.look-sketch {
+  --page-paper: #FAF9F6; --page-cool: #FAF9F6; --page-warm: #FAF9F6; --page: #FAF9F6;
+  --face: #FFFFFF;
+  --panel-j: #FFFFFF;
+  --inset: #F1F0EC;
+  --tray: #F1F0EC;
+  --hover: rgba(27, 26, 24, .05);
+
+  --ink: #1B1A18;
+  --ink-2: #33312E;
+  --ink-3: #8C8983;
+  --ink-4: rgba(27, 26, 24, .30);
+  --pencil: #A9A6A0;          /* 铅笔线：区域框 */
+
+  /* 没有影子。凸起的东西 = 一圈墨线；浮着的东西 = 墨线 + 右下一道实的"第二笔" */
+  --e1-lite: 0 0 0 0 transparent; --e1: 0 0 0 0 transparent; --e2: 0 0 0 0 transparent;
+  --edge: inset 0 0 0 1.3px var(--ink);
+  --s-ctl: inset 0 0 0 1.1px color-mix(in srgb, var(--ink) 55%, transparent);
+  --s-card: inset 0 0 0 1.3px var(--ink);
+  --s-float: inset 0 0 0 1.4px var(--ink), 2.5px 3px 0 0 var(--ink);
+  --s-press: inset 0 0 0 1.4px var(--ink);
+  --well: inset 0 0 0 1px var(--ink-4);
+  --sink-sh: inset 0 0 0 1px var(--ink-4);
+  --hair-c: rgba(27, 26, 24, .16);
+
+  /* 马克笔：亮、饱满，各自只有一个色 */
+  --v-coral: oklch(.70 .20 32);
+  --v-sun: oklch(.89 .17 96);
+  --v-lime: oklch(.87 .20 128);
+  --v-teal: oklch(.80 .13 185);
+  --v-sky: oklch(.76 .14 240);
+  --v-violet: oklch(.72 .17 298);
+  --v-green: oklch(.80 .19 150);
+  --sticky: var(--v-sun);
+  --mk-op: .92;               /* 马克笔的浓度 */
+  --pen: 1.7px;               /* 签字笔线宽（屏上像素，不随缩放变） */
+  --pen-thin: 1.15px;
+}
+
+/* ── 手画层（JS 插在 .dk / .fr 的最前面，垫在内容下面） ── */
+body.vj.look-sketch .sk-o { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+body.vj.look-sketch .sk-paper { fill: var(--face); stroke: none; }
+body.vj.look-sketch .sk-ink { fill: none; stroke: var(--ink); stroke-width: var(--pen); stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+body.vj.look-sketch .sk-ink.sk-paper { fill: var(--face); }
+body.vj.look-sketch .sk-thin { stroke-width: var(--pen-thin); }
+body.vj.look-sketch .sk-mk { fill: var(--mk, var(--rv)); stroke: none; mix-blend-mode: multiply; opacity: var(--mk-op); }
+body.vj.look-sketch .sk-wash { fill: none; stroke: var(--mk, var(--rv)); stroke-linecap: round; stroke-linejoin: round; }
+body.vj.look-sketch .sk-acc { fill: var(--v-coral); }
+
+/* ── 卡：面和边都交给手画层 ── */
+body.vj.look-sketch[data-v=d] .dk .cd,
+body.vj.look-sketch[data-v=d] .dk:has(.s2) .cd,
+body.vj.look-sketch[data-v=d] .dk.sticky .cd,
+body.vj.look-sketch[data-v=d] .dk:hover .cd,
+body.vj.look-sketch[data-v=d] .dk.lift .cd,
+body.vj.look-sketch[data-v=d] #world .dk:is(.ed-sel, .ed-lift, .ed-fc) .cd { background: none; box-shadow: none; overflow: visible; }
+body.vj.look-sketch[data-v=d] .dk .stk,
+body.vj.look-sketch[data-v=d] .dk.folder .cd::before { display: none; }
+body.vj.look-sketch .dk.sticky { --mk: var(--sticky); }
+body.vj.look-sketch .dk:hover > .sk-o .sk-ink { stroke-width: 2.3px; }
+body.vj.look-sketch #world :is(.dk .ct, .dk .num, .fr .nm small) { --font: 'Sk Num', 'Lab Kai', sans-serif; }
+body.vj.look-sketch #world .fr .nm small { color: var(--ink-2); }
+/* 文件夹里的缩略小图：小方块也是墨线 */
+body.vj.look-sketch svg.sk-mini { filter: url(#sk-wob-s); }
+body.vj.look-sketch svg.sk-mini rect[rx="6"], body.vj.look-sketch svg.sk-mini rect[rx="5"] { fill: var(--face); stroke: var(--ink); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+body.vj.look-sketch svg.sk-mini rect[rx="12"] { fill: none; }
+body.vj.look-sketch svg.sk-mini rect[rx="3"] { fill: url(#sk-hatch); stroke: var(--ink); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+
+/* 标题下的一道荧光笔：只盖下半截，两头不齐 */
+body.vj.look-sketch[data-v=d] .dk .tt > span,
+body.vj.look-sketch #world.far.lod2 .dk .lbl span {
+  background: linear-gradient(transparent 52%, color-mix(in oklab, var(--rv, var(--rc)) 78%, transparent) 52% 94%, transparent 94%);
+  padding: 0 .28em 0 .12em; margin-left: -.12em; border-radius: .5em .2em .6em .25em;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
+body.vj.look-sketch[data-v=d] .dk.sticky .tt > span,
+body.vj.look-sketch #world.far.lod2 .dk.sticky .lbl span { background: none; }
+
+/* 进度条：一个手画的长框，里面斜排线 */
+body.vj.look-sketch[data-v=d] .dk .bar2 { height: 11px; background: none; border: 1.5px solid var(--ink); border-radius: 7px 4px 8px 3px / 4px 8px 3px 7px; margin-top: 10px; }
+body.vj.look-sketch[data-v=d] .dk .bar2 i { inset: 1.5px auto 1.5px 1.5px; border-radius: 4px 1px 1px 4px; background: repeating-linear-gradient(-62deg, var(--v-coral) 0 3.2px, transparent 3.2px 5.4px); border-right: 1.3px solid var(--ink); }
+
+/* 文件夹的张数：被马克笔圈起来 */
+body.vj.look-sketch[data-v=d] .dk.folder .ct { position: relative; z-index: 0; }
+body.vj.look-sketch[data-v=d] .dk.folder .ct::after {
+  content: ""; position: absolute; inset: -.02em -.42em -.12em; z-index: -1; background: var(--rv);
+  -webkit-mask: var(--sk-ring) center / 100% 100% no-repeat; mask: var(--sk-ring) center / 100% 100% no-repeat;
+}
+body.vj.look-sketch {
+  --sk-ring: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 56' preserveAspectRatio='none'%3E%3Cpath d='M58 5 C26 0 5 14 5 29 C5 46 34 53 60 50 C84 47 97 36 94 22 C91 9 68 3 40 8' fill='none' stroke='%23000' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E");
+  --sk-under: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 12' preserveAspectRatio='none'%3E%3Cpath d='M2 5 C22 2 60 3 98 3 C70 5 30 6 8 9 C30 8 62 8 90 10' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+/* 假照片：贴在卡里的一张小画，白底墨线 */
+body.vj.look-sketch[data-v=d] .dk .ph2 { margin: 0; border-radius: 5px 8px 6px 9px; overflow: hidden; }
+body.vj.look-sketch #world.far:not(.lod1) .dk .ph2 { margin: 7px; border-radius: 5px 8px 6px 9px; }
+body.vj.look-sketch #world.far:not(.lod1) .dk .cd { overflow: visible; }
+body.vj.look-sketch svg.sk-ph { background: var(--face); filter: url(#sk-wob-s); }
+body.vj.look-sketch svg.sk-ph :is(rect, path, circle) { fill: var(--face); stroke: var(--ink); stroke-width: 1.3px; stroke-linejoin: round; stroke-linecap: round; opacity: 1; vector-effect: non-scaling-stroke; }
+body.vj.look-sketch svg.sk-ph g { opacity: 1; filter: none; }
+body.vj.look-sketch svg.sk-ph :is([fill^="url"], rect[filter]) { display: none; }
+body.vj.look-sketch svg.sk-ph .sk-mk :is(rect, path, circle) { fill: var(--mk); stroke: none; }
+body.vj.look-sketch svg.sk-ph .sk-sun { --mk: var(--v-sun); }
+body.vj.look-sketch svg.sk-ph .sk-leaf { --mk: var(--v-green); }
+body.vj.look-sketch svg.sk-ph .sk-red { --mk: var(--v-coral); }
+body.vj.look-sketch svg.sk-ph .sk-blue { --mk: var(--v-sky); }
+
+/* ── 区域：一圈铅笔线，名字下面一道马克笔划线 ── */
+body.vj.look-sketch #world .fr { background: none; box-shadow: none; }
+body.vj.look-sketch #world .fr > .sk-o :is(.sk-paper, .sk-mk) { display: none; }
+body.vj.look-sketch #world .fr > .sk-o .sk-ink { stroke: var(--pencil); stroke-width: 1.25px; }
+body.vj.look-sketch #world .fr .nm { background: var(--page); overflow: visible; padding: .2em .55em .28em; }
+body.vj.look-sketch #world .fr .nm i,
+body.vj.look-sketch #world.far.lod3 .fr .nm i {
+  display: block; position: absolute; left: .25em; right: .1em; bottom: -.02em; top: auto; width: auto; height: .5em; border-radius: 0; z-index: -1;
+  background: var(--rv); -webkit-mask: var(--sk-under) center / 100% 100% no-repeat; mask: var(--sk-under) center / 100% 100% no-repeat;
+}
+/* 最远一档：区域缩成一张卡 —— 白底、墨线、错开的一块马克笔色 */
+body.vj.look-sketch #world.far.lod3 .fr { background: none; box-shadow: none; }
+body.vj.look-sketch #world.far.lod3 .fr::before { display: none; }
+body.vj.look-sketch #world.far.lod3 .fr > .sk-o :is(.sk-paper, .sk-mk) { display: block; }
+body.vj.look-sketch #world.far.lod3 .fr > .sk-o .sk-mk { mix-blend-mode: normal; }
+body.vj.look-sketch #world.far.lod3 .fr > .sk-o .sk-ink { stroke: var(--ink); stroke-width: var(--pen); }
+body.vj.look-sketch #world.far.lod3 .fr .nm { background: none; }
+body.vj.look-sketch #world.far.lod3 .fr .nm i { bottom: -.34em; left: -.2em; right: -.2em; }
+body.vj.look-sketch #world.far.lod3 .fr .cov { border-radius: 0; inset: 8% 8% auto; height: 46%; }
+
+/* ── 连线：同一支笔，线略抖；起点一个小圈，终点两笔箭头 ── */
+body.vj.look-sketch #world #lines { filter: url(#sk-wob); }
+body.vj.look-sketch #world .ln,
+body.vj.look-sketch #world.far.lod3 .ln { stroke: var(--ink); stroke-width: 1.35px; stroke-linecap: round; stroke-linejoin: round; }
+body.vj.look-sketch #world .dt { fill: var(--page); stroke: var(--ink); stroke-width: 1.35px; vector-effect: non-scaling-stroke; }
+body.vj.look-sketch #world .dt.sk-end { display: none; }
+
+/* ── 选中、浮条、底部工具条 ── */
+body.vj.look-sketch .ed-ring { box-shadow: none; outline: 3px solid oklch(.66 .19 255); outline-offset: 3px; border-radius: 11px 8px 12px 9px !important; }
+body.vj.look-sketch .ed-h::after { background: var(--face); box-shadow: 0 0 0 1.5px var(--ink); border-radius: 3px 2px 3px 1px; rotate: -4deg; }
+body.vj.look-sketch .ed-bar,
+body.vj.look-sketch[data-v=d] .tools,
+body.vj.look-sketch[data-v=d] #side .tabs { border-radius: 19px 15px 21px 14px / 15px 21px 14px 19px; }
+body.vj.look-sketch .ed-go { box-shadow: inset 0 0 0 1.4px var(--ink); }
+body.vj.look-sketch .tlabel b { box-shadow: inset 0 0 0 1.2px var(--ink); }
+
+/* ── 周围（聊天栏、导航）：只跟到墨线，不重做 ── */
+body.vj.look-sketch[data-v=d] #chat::before { box-shadow: inset 0 0 0 1.3px var(--ink); border-radius: 22px 16px 20px 18px / 16px 20px 18px 22px; }
+body.vj.look-sketch[data-v=d] .me-msg { background: none; box-shadow: inset 0 0 0 1.1px var(--ink-4); border-radius: 14px 12px 4px 13px; }
+body.vj.look-sketch[data-v=d] .ref,
+body.vj.look-sketch[data-v=d] .compose { border-radius: 11px 8px 12px 7px / 8px 12px 7px 11px; }
