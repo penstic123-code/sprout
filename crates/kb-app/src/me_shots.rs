@@ -10,7 +10,7 @@ use crate::{
     layers::{self, Pass},
     me_data::MeData,
     measure::Measure,
-    page::Nav,
+    page::{Nav, Opens},
     shots::{SIZES, Shooter},
 };
 
@@ -25,7 +25,7 @@ pub fn run(c: &crate::shots::Env) {
     for (w, h, dpr) in SIZES {
         let win = [w as f32, h as f32];
         let mut nav = Nav::new();
-        nav.current = nav.rows.iter().position(|r| r.name == "我").expect("页面表里有我");
+        nav.mark(Opens::Page(1));
         let (mut st, mut m) = (UiState::default(), Measure::default());
         let input = Input::default();
         let mut pane = crate::chat::ChatPane::default();

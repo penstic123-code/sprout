@@ -21,25 +21,11 @@ use serde_json::{Value, json};
 pub use data::{Board, Dest, Group, Inbox, Item, Last, Placed};
 use data::{Drawer, Entry};
 
-use crate::{image_pick::Pick, layers::INBOX, measure::Measure, ops::Request, progress_row, transfer::{Kind, Phase}};
+use crate::{image_pick::Pick, layers::COVER, measure::Measure, ops::Request, overlays::{Effect, Overlay, PageIn}, page::Opens, page_view::Origin, progress_row, transfer::{Kind, Phase}};
 
 /// 收集盒页里控件的 id。
 fn id(name: &str) -> kb_ui::Id {
     kb_ui::Id::new("inbox").part(name)
-}
-
-/// 每帧借给收集盒页的东西。
-pub struct In<'a> {
-    pub theme: &'a Theme,
-    /// 白板露出来的那块（物理像素）。
-    pub area: Rect,
-    pub pointer: Option<[f32; 2]>,
-    pub dpr: f32,
-    /// 动画时钟（秒）和现在的 Unix 秒（"今天"、"刚才"按它算）。
-    pub now: f64,
-    pub unix: i64,
-    /// 区域色从区域的样式覆盖里取。
-    pub snap: &'a Snapshot,
 }
 
 #[derive(Default)]
@@ -57,11 +43,8 @@ pub struct InboxPage {
     pub last_open: bool,
     /// 待整理几张：页开着时是 `inbox` 的 waiting，没开时是 `query` 的 total。聊天面板的黄点读它。
     pub waiting: usize,
-    /// 点了一块白板（它的 first 节点）/ 一张卡 / 一块读书白板（它的书卡）：白板页面取走，第一种关掉这一页、白板跳过去，
-    /// 第二种沉浸打开，第三种打开这本书的阅读页。
-    pub jump: Option<Id>,
-    pub opened: Option<Id>,
-    pub book: Option<Id>,
+    /// 交给白板页面的：点开的卡、白板（`pick`；托盘点开的也放这里）。
+    pub out: Vec<Effect>,
     /// 照建议放过去、正在飞走的卡（数据回来、卡不在了就移掉）。
     flying: HashSet<Id>,
     fly: Motion<f32>,
@@ -74,6 +57,17 @@ pub struct InboxPage {
     pub import: Phase,
     /// "导入"钮开着的选文件框（选完发 `Request::Import`）。
     pick: Pick<Vec<PathBuf>>,
+}
+
+/// 点开一样（收集盒页、托盘共用）：卡沉浸打开；白板关掉这一页、白板跳到它的 first 节点；读书白板打开那本书的阅读页。
+pub fn pick(w: &card::What) -> Effect {
+    match w {
+        card::What::Card(it) => Effect::Open(it.id, Origin::Inbox),
+        card::What::Board(b) => Effect::Go(match b.book {
+            Some(book) => Opens::Book(book),
+            None => Opens::Jump(b.first),
+        }),
+    }
 }
 
 /// 区域的色板名：区域样式覆盖里写的 tint（同 me_page.rs 的取法），没写用 `[global] tint`。
@@ -100,10 +94,6 @@ impl InboxPage {
         self.rev = None;
     }
 
-    pub fn close(&mut self) {
-        self.open = false;
-    }
-
     /// 白板托盘开 / 关：开的那一下重取整份。
     pub fn set_tray(&mut self, on: bool) {
         if on && !self.tray {
@@ -126,29 +116,6 @@ impl InboxPage {
         }
     }
 
-    /// 命令线程回来的只读回答。
-    pub fn reply(&mut self, name: &str, v: &Value) {
-        match name {
-            "inbox" => {
-                self.data = Inbox::read(v);
-                self.waiting = self.data.waiting;
-                let items = &self.data.items;
-                self.flying.retain(|f| items.iter().any(|i| i.id == *f));
-            }
-            "last_organize" => self.last = Last::read(v),
-            "query" => self.waiting = v["total"].as_u64().unwrap_or(0) as usize,
-            _ => {}
-        }
-    }
-
-    /// 这一帧要发给命令线程的请求。
-    pub fn take_requests(&mut self) -> Vec<Request> {
-        if let Some(files) = self.pick.take().filter(|f| !f.is_empty()) {
-            self.asks.push(Request::Import(files));
-        }
-        std::mem::take(&mut self.asks)
-    }
-
     /// 截图用：直接装上数据（没有知识库时命令发不出去）。
     pub fn fill(&mut self, data: Inbox, last: Last, rev: u64) {
         self.waiting = data.waiting;
@@ -166,8 +133,19 @@ impl InboxPage {
         Some(json!({ "node": item.id, "region": to.region, "pos": to.at }))
     }
 
+}
+
+impl Overlay for InboxPage {
+    fn is_open(&self) -> bool {
+        self.open
+    }
+
+    fn close(&mut self) {
+        self.open = false;
+    }
+
     /// 画一帧；返回还有没有过渡在跑。
-    pub fn frame(&mut self, ui: &mut Ui, f: &In) -> bool {
+    fn frame(&mut self, ui: &mut Ui, f: &PageIn) -> bool {
         let (theme, d) = (f.theme, f.dpr);
         self.drawers = data::drawers(&self.data, self.group, f.unix);
         self.drawer = self.drawer.min(self.drawers.len().saturating_sub(1));
@@ -187,7 +165,7 @@ impl InboxPage {
         // 页底挡住下面的白板，指针也归这一层。
         ui.claim(p.page);
         ui.prims([Prim::Fill { rect: p.page, radius: 0.0, corner: 1.0, color: page.fill.0 }]);
-        let over = f.pointer.filter(|q| ui.top(*q) == INBOX);
+        let over = f.pointer.filter(|q| ui.top(*q) == COVER);
         let fly = theme.transition("inbox_fly");
         ui.scroll(id("scroll"), p.page, p.content, |ui, top| {
             p.shift(top);
@@ -265,7 +243,7 @@ impl InboxPage {
     }
 
     /// 这一帧的点击：切换分组、昨晚整理展开 / 撤回、换抽屉、照建议放（一张 / 整格）、点开卡或白板。
-    pub fn handle(&mut self, events: &[Event]) {
+    fn handle(&mut self, events: &[Event], _: &PageIn) {
         let hit = |e: &Event, name: &str, n: usize| (0..n).find(|k| matches!(e, Event::Clicked(i) if *i == id(name).child(*k)));
         let n = self.drawers.get(self.drawer).map_or(0, |dr| dr.entries.len());
         // 色签、撤回压在卡上：同一下点到它们就不算点卡。
@@ -327,18 +305,38 @@ impl InboxPage {
         }
         for e in events {
             if let Some(k) = hit(e, "card", n) {
-                match self.entry(k) {
-                    Some(card::What::Card(it)) => self.opened = Some(it.id),
-                    Some(card::What::Board(b)) => match b.book {
-                        Some(book) => self.book = Some(book),
-                        None => self.jump = Some(b.first),
-                    },
-                    None => {}
-                }
+                let picked = self.entry(k).map(|w| pick(&w));
+                self.out.extend(picked);
             }
         }
     }
+
+    /// 这一帧要发给命令线程的请求（关着页也数待整理几张）和点了要去的地方。
+    fn take(&mut self) -> Vec<Effect> {
+        if let Some(files) = self.pick.take().filter(|f| !f.is_empty()) {
+            self.asks.push(Request::Import(files));
+        }
+        let mut out: Vec<Effect> = self.asks.drain(..).map(Effect::Send).collect();
+        out.append(&mut self.out);
+        out
+    }
+
+    /// 命令线程回来的只读回答。
+    fn reply(&mut self, name: &str, v: &Value) {
+        match name {
+            "inbox" => {
+                self.data = Inbox::read(v);
+                self.waiting = self.data.waiting;
+                let items = &self.data.items;
+                self.flying.retain(|f| items.iter().any(|i| i.id == *f));
+            }
+            "last_organize" => self.last = Last::read(v),
+            "query" => self.waiting = v["total"].as_u64().unwrap_or(0) as usize,
+            _ => {}
+        }
+    }
 }
+
 
 /// 一格抽屉面：纸面、中间的标签槽里插一张小卡（名字 + 张数、下一行日期）、下面一道指扣；有今天新卡的标签角上一颗黄点。
 fn draw_face(out: &mut Vec<Prim>, theme: &Theme, dr: &Drawer, r: Rect, open: bool, d: f32) {
@@ -374,7 +372,7 @@ fn draw_face(out: &mut Vec<Prim>, theme: &Theme, dr: &Drawer, r: Rect, open: boo
 }
 
 /// 昨晚整理：一行"昨晚 HH:MM · 放好 n 张 · 每块区域几张（区域实色小签）"，点一下展开逐张（标题、区域签 + 名、撤回钮）。
-fn draw_last(ui: &mut Ui, theme: &Theme, m: &mut Measure, f: &In, last: &Last, p: &place::Places, open: bool) {
+fn draw_last(ui: &mut Ui, theme: &Theme, m: &mut Measure, f: &PageIn, last: &Last, p: &place::Places, open: bool) {
     use chrono::TimeZone;
     let d = f.dpr;
     let (st, tag) = (card::style(theme, &["inbox_last"], None), card::style(theme, &["inbox_tag"], None));

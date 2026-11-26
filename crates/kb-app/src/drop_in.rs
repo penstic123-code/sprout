@@ -14,7 +14,7 @@ use kb_domain::media::{self, Media};
 use kb_scene::fit;
 use kb_theme::{Lod, Theme};
 
-use crate::{board_page::BoardPage, ops::Request, page::{Cx, Opens, Page}};
+use crate::{board_page::BoardPage, ops::Request, page::{Cx, Opens}};
 
 /// 这批文件松手后是导入收集盒（真）还是落在白板上（假）。covered：有别的页盖着白板。
 pub fn imports(files: &[PathBuf], covered: bool) -> bool {
@@ -46,7 +46,9 @@ impl BoardPage {
         }
         if imports(&files, self.covers()) {
             cx.out.send(Request::Import(files));
-            return self.show_inbox(cx);
+            // 导入开始了：去收集盒页（进度行在那里），导航跟着亮它。
+            cx.open = Some(Opens::Inbox);
+            return;
         }
         let area = self.board_area(cx);
         let into = Self::drop_target(cx, &Default::default());
@@ -62,12 +64,5 @@ impl BoardPage {
         let here = l.stage.camera.here();
         // 量尺寸要主题：带一份过去（放文件很少，复制一份不贵）。
         cx.out.send(Request::Attach { files, at, here, into: into.or(here), theme: Arc::new(cx.theme.clone()) });
-    }
-    /// 导入开始了：切到收集盒页（进度行在那里），导航亮它。
-    fn show_inbox(&mut self, cx: &mut Cx) {
-        self.open(Opens::Inbox);
-        if let Some(row) = cx.nav.rows.iter().position(|r| matches!(r.opens, Opens::Inbox)) {
-            cx.nav.current = row;
-        }
     }
 }

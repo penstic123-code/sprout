@@ -10,9 +10,10 @@ use kb_ui::{Input, UiState};
 use crate::{
     chat::ChatPane,
     drop_overlay,
-    inbox_page::{Group, In, InboxPage},
+    inbox_page::{Group, InboxPage},
     inbox_shots::{fake, now, regions},
     layers::{self, Pass},
+    overlays::{Overlay, PageIn},
     page::{Nav, Opens},
     settings_shots,
     shots::{Env, SIZES, Shooter},
@@ -42,7 +43,7 @@ fn inbox(s: &mut Shooter, theme: &Theme, size: (u32, u32, f64), snap: &Arc<kb_do
     let (win, d) = ([w as f32, h as f32], dpr as f32);
     let hover = hover.or_else(|| name.ends_with("-drop").then_some(3));
     let mut nav = Nav::new();
-    nav.current = nav.rows.iter().position(|r| matches!(r.opens, Opens::Inbox)).expect("页面表里有收集盒");
+    nav.mark(Opens::Inbox);
     let mut page = InboxPage::default();
     page.show();
     let (data, last) = fake(Group::Created);
@@ -51,13 +52,13 @@ fn inbox(s: &mut Shooter, theme: &Theme, size: (u32, u32, f64), snap: &Arc<kb_do
     let mut pane = ChatPane { inbox_waiting: true, ..ChatPane::default() };
     let input = Input::default();
     let pass = Pass { theme, input: &input, dpr: d, now: 0.0, reduced: true, win, search: None, zen: false };
-    let f = In { theme, area: layers::board_area(theme, false, win, d), pointer: None, dpr: d, now: 0.0, unix: now(), snap };
+    let f = PageIn { unix: now(), ..crate::shots::page_in(theme, snap, &input, win, d) };
     let mut ui = UiState::default();
     let mut list = None;
     for _ in 0..2 {
         let (_, out) = layers::run(&pass, &mut ui, &mut nav, |ui| {
             ui.layer(layers::CHAT, |ui| pane.frame(ui, snap, theme, win, d));
-            ui.layer(layers::INBOX, |ui| page.frame(ui, &f));
+            ui.layer(layers::COVER, |ui| page.frame(ui, &f));
             if let Some(n) = hover {
                 drop_overlay::frame(ui, theme, win, d, n);
             }

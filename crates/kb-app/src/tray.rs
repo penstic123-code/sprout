@@ -12,33 +12,20 @@ use kb_scene::{
     Viewport,
     draw::{Prim, Rect},
 };
-use kb_theme::Theme;
-use kb_ui::{Event, Flags, Icon, Input, Ui};
+use kb_ui::{Event, Flags, Icon, Ui};
 use serde_json::json;
 
 use crate::{
     inbox_page::{
         InboxPage,
         card::{self, What},
-        tint,
+        pick, tint,
     },
-    layers::{self, TRAY},
+    layers::{self, COVER},
     measure::Measure,
     ops::{self, Request},
+    overlays::PageIn,
 };
-
-/// 每帧借给托盘的东西。
-pub struct In<'a> {
-    pub theme: &'a Theme,
-    /// 白板露出来的那块（物理像素）。
-    pub area: Rect,
-    pub input: &'a Input,
-    pub dpr: f32,
-    pub now: f64,
-    pub unix: i64,
-    pub reduced: bool,
-    pub snap: &'a Snapshot,
-}
 
 /// 按下的那张卡：按下时指针的位置、指针在卡里的位置（幽灵抓在卡的哪儿）；起算拖了没有。
 struct Press {
@@ -102,8 +89,8 @@ impl Tray {
         }
     }
 
-    /// 画一帧（调用方包在 `layers::TRAY` 层里）；返回还有没有过渡在跑。
-    pub fn frame(&mut self, ui: &mut Ui, inbox: &mut InboxPage, f: &In) -> bool {
+    /// 画一帧（调用方包在 `layers::COVER` 层里）；返回还有没有过渡在跑。
+    pub fn frame(&mut self, ui: &mut Ui, inbox: &mut InboxPage, f: &PageIn) -> bool {
         let (theme, d, pointer) = (f.theme, f.dpr, f.input.pointer);
         self.motion.reduced = f.reduced;
         // 收起以后每帧也问一次，轨道才不被 sweep 丢掉（下次升起才有过渡）。
@@ -150,7 +137,7 @@ impl Tray {
             .collect();
 
         // 按下 / 拖 / 松手。
-        let hit = pointer.filter(|p| inside(r.row, *p) && ui.top(*p) == TRAY).and_then(|p| rects.iter().position(|(c, _)| inside(*c, p)));
+        let hit = pointer.filter(|p| inside(r.row, *p) && ui.top(*p) == COVER).and_then(|p| rects.iter().position(|(c, _)| inside(*c, p)));
         if f.input.pressed
             && let (Some(i), Some(p)) = (hit, pointer)
         {
@@ -173,14 +160,7 @@ impl Tray {
                     self.dropped = Some((pr.id, p));
                     self.placed.insert(pr.id);
                 }
-                (false, _) => match whats.iter().find(|w| w.id() == pr.id) {
-                    Some(What::Card(it)) => inbox.opened = Some(it.id),
-                    Some(What::Board(b)) => match b.book {
-                        Some(book) => inbox.book = Some(book),
-                        None => inbox.jump = Some(b.first),
-                    },
-                    None => {}
-                },
+                (false, _) => inbox.out.extend(whats.iter().find(|w| w.id() == pr.id).map(pick)),
                 _ => {}
             }
         }
@@ -197,7 +177,7 @@ impl Tray {
                 What::Card(it) => it.dest.as_ref().and_then(|to| tint(theme, f.snap, to.region)),
                 What::Board(_) => None,
             };
-            let hover = lifted.is_none() && pointer.is_some_and(|p| inside(*at, p) && ui.top(p) == TRAY);
+            let hover = lifted.is_none() && pointer.is_some_and(|p| inside(*at, p) && ui.top(p) == COVER);
             let paint = card::Paint { l, hover, tint: region.as_deref(), now: f.unix, tray: true };
             let faint = lifted == Some(w.id());
             if faint {

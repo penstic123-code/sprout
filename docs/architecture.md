@@ -97,7 +97,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 
 | 线程 | 做什么 | 不许做什么 |
 |---|---|---|
-| UI / 渲染线程 | 事件、egui、组装 `DrawList`、提交 GPU。外壳 `window.rs` 把事件和每帧交给当前页面（`page.rs`）；白板的每帧步骤只在 `stage.rs`（take_built → begin → 页面造 Ui → draw），窗口、截图、bench 共用；叠在白板上的 kb-ui 一帧只有一个 `Ui`，走 `layers::run`；自建页面（主页、日程页等）走 `UserPages`，日程页没有自己的页面循环，用 `UserPages::fixed`；层序常量在 layers.rs，指针给不给白板只看 `top(p) == Layer::BASE` | 读写磁盘、等锁、等网络、做和数据量成正比的活 |
+| UI / 渲染线程 | 事件、egui、组装 `DrawList`、提交 GPU。外壳 `window.rs` 把事件和每帧交给当前页面（`page.rs`）；白板的每帧步骤只在 `stage.rs`（take_built → begin → 页面造 Ui → draw），窗口、截图、bench 共用；叠在白板上的 kb-ui 一帧只有一个 `Ui`，走 `layers::run`；盖在白板上的几页（闪卡、设置、主页、日程、收集盒、目录、阅读）是 overlays.rs 的一张表：一个小接口 `Overlay`、共用一份 `PageIn`、要外壳做的事交回 `Effect`，白板页面对表循环，加一页 = 一个 impl + 登记一行；导航亮哪一行只由外壳 `route` 写；自建页面（主页、日程页等）走 `UserPages`，日程页没有自己的页面循环，用 `UserPages::fixed`；层序常量在 layers.rs（不同名字不取同一个值），指针给不给白板只看 `top(p) == Layer::BASE` | 读写磁盘、等锁、等网络、做和数据量成正比的活 |
 | 位图解码（kb-render `images.rs`，一条） | 读图片文件、按 EXIF 摆正、短边缩到显示尺寸那一档（2 的幂，长边不超过 2048）；解好交回渲染器，叫窗口重画一帧；解码 panic 接住当解不开 | 碰 GPU、碰界面状态 |
 | 后台计算（kb-app `background.rs`，每处一条） | 白板裁剪缓存重建（kb-scene `cull.rs` 的 `Job::run`）、聚焦排布、聊天里的白板预览；只算最新交来的一份，结果放 ArcSwap 给界面取；界面换下来的大块旧数据也送回这里释放 | 写库、碰窗口 |
 | 命令线程（kb-app 一个） | 收界面的请求（拖动、建卡、编辑、撤销），在命令层规划后交给写入线程并等结果；做完回一个事件，界面换快照。关窗口时界面先停 AI 一轮，再发 `Quit` 并等它做完手上的请求退出，知识库随之关掉；按截止时刻看钟（每处理完一个请求或等到时刻都看），到点起整理线程跑每日整理（kb-app `organize_timer.rs`），期间照常处理请求；整理线程跑完经 `Request::Organized` 把整轮操作 id 交回，记成一次撤销；读不了设置不整理；持有唯一一份设置 | 碰窗口和 GPU |

@@ -14,8 +14,9 @@ use kb_ui::{Input, UiState};
 use crate::{
     books::Books,
     layers::{self, Pass},
-    page::Nav,
-    read_page::{self, In, ReadPage},
+    overlays::{Overlay, PageIn},
+    page::{Nav, Opens},
+    read_page::{self, ReadPage},
     shots::{Env, SIZES, Shooter, plain},
 };
 
@@ -126,7 +127,7 @@ impl<'a> Shot<'a> {
         let mut read = ReadPage::new(books.reading());
         read.show();
         let mut nav = Nav::new();
-        nav.show("阅读");
+        nav.mark(Opens::Read);
         Shot { theme, size, ui: UiState::default(), nav, read, snap, root, now: 0.0 }
     }
 
@@ -170,12 +171,12 @@ impl<'a> Shot<'a> {
         let board = stage.draw(&self.snap, theme, &plain(None), None, self.now).list;
         let zen = self.read.zen();
         let pass = Pass { theme, input: &input, dpr: d, now: self.now, reduced: false, win, search: None, zen };
-        let f = In { theme, snap: &self.snap, area: layers::board_area(theme, true, win, d), win, input: &input, dpr: d, now: self.now, reduced: false, root: Some(self.root) };
+        let f = PageIn { area: layers::board_area(theme, true, win, d), now: self.now, root: Some(self.root), ..crate::shots::page_in(theme, &self.snap, &input, win, d) };
         let read = &mut self.read;
         let mut busy = false;
-        let (_, out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| busy = ui.layer(if zen { layers::PAGE } else { layers::INBOX }, |ui| read.frame(ui, &f)));
-        self.read.handle(&out.events, &self.snap);
-        self.read.take_requests();
+        let (_, out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| busy = ui.layer(read.layer(), |ui| read.frame(ui, &f)));
+        self.read.handle(&out.events, &f);
+        self.read.take();
         self.now += 1.0 / 60.0;
         let mut list = if zen { board } else { DrawList { background: board.background, items: Vec::new() } };
         list.items.extend(out.list.items);

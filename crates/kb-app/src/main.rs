@@ -17,6 +17,7 @@ mod canvas;
 mod intents;
 mod layers;
 mod nav;
+mod overlays;
 mod page;
 mod page_edit;
 mod page_ink;

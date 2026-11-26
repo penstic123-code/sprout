@@ -1,7 +1,7 @@
 //! 白板页面：白板专属的状态（手势、编辑、拖动预览、工具条、面包屑、线按钮、提议、调色盘、手绘）和它的 `Page` 实现：
 //! 输入路由（鼠标落在 kb-ui 哪一层登记过的地方就不给白板，命中表在 kb-ui hits.rs）、命令线程回复的去处、每帧的画法。
 //! 点按和编辑在 canvas.rs，镜头和跳转在 nav.rs，各工具条的意图分发在 intents.rs。
-//! 快捷键：F 聚焦选中的卡，回车打开选中的那一张（卡聚焦看、文件夹和区域进子白板），Esc 按 nav.rs `escape` 的顺序退一步，Ctrl+F 搜索，Ctrl+L 整理当前空间的布局，Ctrl+Z / Ctrl+Y 撤销重做，
+//! 快捷键：F 聚焦选中的卡，回车打开选中的那一张（卡聚焦看、文件夹和区域进子白板），Esc 按 nav.rs `escape` 的顺序退一步（盖层页开着时键盘只给那一页，见 overlays.rs），Ctrl+F 搜索，Ctrl+L 整理当前空间的布局，Ctrl+Z / Ctrl+Y 撤销重做，
 //! Ctrl+V 粘贴图片或文件（命令线程读剪贴板，回来后和拖进来的文件同走 drop_in.rs）。
 
 use std::{
@@ -26,32 +26,28 @@ use crate::{
     edit::{self, Editing},
     focus_view::{self, FocusView},
     float_bar::{self, FloatBar},
-    inbox_page::{self, InboxPage},
-    list_page::{self, ListPage},
     media_probe::Probe,
     views::Views,
     interact::Interact,
-    layers::{self, INK, LINES, Pass, Panels},
+    layers::{self, COVER, INK, LINES, Pass, Panels},
     note_edit,
     sheet_edit,
     ops::{Reply, Request},
+    overlays::{Effect, Overlays, PageIn},
     page::{Cx, Event, Opens, Page},
     page_keys::End,
     page_view::{self, Origin, PageView},
-    plan_page::{self, PlanPage},
     player::Player,
     proposal_bar::ProposalBar,
-    read_page::{self, ReadPage},
-    recall_page::{self, Recall},
+    read_page::ReadPage,
+    recall_page,
     transfer::Kind,
     search::Search,
     search_overlay,
-    settings_page::{self, SettingsPage},
     sketch::Sketcher,
     toolbar::{self, Toolbar},
-    tray::{self, Tray},
+    tray::Tray,
     image_pick::ImagePick,
-    user_page::{self, UserPages},
     spotlight::{self, Here, Spotlight},
     tree_view::TreeView,
 };
@@ -113,22 +109,11 @@ pub struct BoardPage {
     pub focus: FocusView,
     /// 沉浸编辑页（盖在白板上）。
     pub page: PageView,
-    /// 闪卡首页（导航的"闪卡"，recall_page/）：开着时盖住白板露出来的那块，白板不收键盘。
-    pub recall: Recall,
-    /// 设置页（导航的"设置"，settings_page/）：同闪卡页盖住白板露出来的那块，两者同时只开一个。
-    pub settings: SettingsPage,
-    /// 主页和别的自建页面（导航的"主页"，user_page/）：同闪卡页盖住白板露出来的那块。
-    pub home: UserPages,
-    /// 日程页（导航的"日程"，plan_page/）：同主页盖住白板露出来的那块。
-    pub plan: PlanPage,
-    /// 收集盒页（导航的"收集盒"，inbox_page/）：同闪卡页盖住白板露出来的那块，三者同时只开一个。页没开也数待整理几张（聊天面板的黄点）。
-    pub inbox: InboxPage,
-    /// 目录 + 卡片流页（面包屑右端的钮，list_page/）：同上盖住白板露出来的那块。
-    pub list: ListPage,
+    /// 盖在白板露出来的那块上的几页（闪卡、设置、主页、日程、收集盒、目录、阅读；表在 overlays.rs，同时只开一个）：开着时白板不收键盘。
+    /// 收集盒页没开也数待整理几张（聊天面板的黄点）。
+    pub overlays: Overlays,
     /// 白板托盘（按 I / 点对话栏"n 条待整理"，tray.rs）：底部升起，拖卡上白板。
     pub tray: Tray,
-    /// 阅读（导航的"阅读"，read_page/）：书架同收集盒盖住白板露出来的那块；打开一本书沉浸，一半时右边露出这块白板。
-    pub read: ReadPage,
 }
 
 impl BoardPage {
@@ -166,14 +151,8 @@ impl BoardPage {
             views: Views::default(),
             focus: FocusView::default(),
             page: PageView::default(),
-            recall: Recall::default(),
-            settings: SettingsPage::default(),
-            home: UserPages::default(),
-            plan: PlanPage::default(),
-            inbox: InboxPage::default(),
-            list: ListPage::default(),
+            overlays: Overlays::new(read),
             tray: Tray::default(),
-            read,
         }
     }
 
@@ -182,14 +161,14 @@ impl BoardPage {
         (cx.live.as_ref().and_then(|l| l.stage.camera.here()), cx.space)
     }
 
-    /// 有别的页盖着白板（闪卡、设置、主页、日程、收集盒、阅读）。
-    pub fn covers(&self) -> bool {
-        self.recall.open || self.settings.open || self.home.open || self.plan.open || self.inbox.open || self.list.open || self.read.open
+    /// 有盖层页盖着白板。
+    pub fn covers(&mut self) -> bool {
+        self.overlays.top().is_some()
     }
 
-    /// 悬着的文件松手会进收集盒时有几个（蒙层要出）；沉浸编辑页开着时它们插进纸里，不出。
-    fn hover_imports(&self) -> Option<usize> {
-        (!self.page.zen() && !self.hover.is_empty() && crate::drop_in::imports(&self.hover, self.covers())).then_some(self.hover.len())
+    /// 悬着的文件松手会进收集盒时有几个（蒙层要出）；沉浸编辑页开着时它们插进纸里，不出。covered：有盖层页盖着白板。
+    fn hover_imports(&self, covered: bool) -> Option<usize> {
+        (!self.page.zen() && !self.hover.is_empty() && crate::drop_in::imports(&self.hover, covered)).then_some(self.hover.len())
     }
 
     /// 树状图里每个实例画在哪（相机进出框按画出来的位置换坐标系，camera.rs）。
@@ -199,10 +178,10 @@ impl BoardPage {
 
     /// 命令线程发来的设置（开机、设置页改完）：设置页显示它，白板的笔换成默认笔和颜色。
     fn look(&mut self, s: &crate::settings::Settings) {
-        self.settings.set_look(&s.look);
+        self.overlays.settings.set_look(&s.look);
         self.sketch.brush.clone_from(&s.look.pen.brush);
         self.sketch.color = s.look.pen.color();
-        self.recall.reveal = recall_page::Reveal::named(&s.look.reveal);
+        self.overlays.recall.reveal = recall_page::Reveal::named(&s.look.reveal);
     }
 
     /// 白板露出来的那块（layers.rs `board_area`：导航条下面、聊天面板右边），屏幕物理像素。窗口建好之前是空的。
@@ -226,7 +205,7 @@ impl BoardPage {
     fn show_beside(&mut self, cx: &mut Cx, node: Id) {
         self.jump(cx, node);
         self.gesture.selected.clear();
-        let shift = self.read.half().then(|| f64::from(cx.theme.ui.read.split) / 2.0);
+        let shift = self.overlays.read.half().then(|| f64::from(cx.theme.ui.read.split) / 2.0);
         if let (Some(l), Some(k)) = (cx.live.as_deref_mut(), shift) {
             l.stage.view.pan[0] += l.stage.view.size[0] * k;
         }
@@ -239,27 +218,18 @@ impl BoardPage {
         let on_ui = l.cursor.is_some_and(|p| self.ui.top([p[0] as f32, p[1] as f32]) != Layer::BASE);
         let theme = cx.theme;
         match event {
-            // 闪卡页开着：白板的快捷键都不管；Esc 从卡包退回首页。
-            WindowEvent::KeyboardInput { event, .. } if self.recall.open => {
-                if event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::Escape) && !l.egui.ctx().egui_wants_keyboard_input() {
-                    // 复习页开着：Esc 回到进来的那页；否则从卡包退回首页。
-                    if self.recall.studying() {
-                        self.recall.leave_study();
-                    } else {
-                        self.recall.inside = None;
-                    }
-                }
-            }
-            // 设置页、收集盒页开着：白板的快捷键都不管（页上只有点按和密钥框）。
-            WindowEvent::KeyboardInput { .. } if self.settings.open || self.inbox.open || self.read.open => {}
-            // 自建页面开着：白板的快捷键都不管，只留撤销 / 重做（挪块、加块都能撤）。
-            WindowEvent::KeyboardInput { event, .. } if (self.home.open || self.plan.open) && !self.page.zen() => {
+            // 盖层页开着（沉浸编辑页没盖在它上面）：键盘只给最上面那页，白板的快捷键一个都不管；Esc 在页里退一步，能撤的页留着撤销 / 重做。
+            WindowEvent::KeyboardInput { event, .. } if !self.page.zen() && self.covers() => {
                 if event.state == ElementState::Pressed && !l.egui.ctx().egui_wants_keyboard_input()
-                    && let Key::Character(c) = &event.logical_key
+                    && let Some(o) = self.overlays.top()
                 {
-                    match (c.to_ascii_lowercase().as_str(), l.ctrl, l.shift) {
-                        ("z", true, false) => _ = cx.out.send(Request::Undo),
-                        ("z", true, true) | ("y", true, _) => _ = cx.out.send(Request::Redo),
+                    match &event.logical_key {
+                        Key::Named(NamedKey::Escape) => o.back(),
+                        Key::Character(c) if o.undo() => {
+                            if let Some(r) = undo_key(c, l.ctrl, l.shift) {
+                                cx.out.send(r);
+                            }
+                        }
                         _ => {}
                     }
                 }
@@ -292,10 +262,12 @@ impl BoardPage {
                     return false;
                 }
                 let Key::Character(c) = &event.logical_key else { return false };
+                if let Some(r) = undo_key(c, l.ctrl, l.shift) {
+                    cx.out.send(r);
+                    return true;
+                }
                 match (c.to_ascii_lowercase().as_str(), l.ctrl, l.shift) {
                     ("n", true, _) if l.alt => self.new_paper = true,
-                    ("z", true, false) => _ = cx.out.send(Request::Undo),
-                    ("z", true, true) | ("y", true, _) => _ = cx.out.send(Request::Redo),
                     _ if zen => return false,
                     ("f" | "k", true, _) => self.search.show(),
                     ("l", true, _) => self.arrange(cx),
@@ -371,6 +343,18 @@ impl BoardPage {
         true
     }
 
+    /// 盖层页交回的事（overlays.rs `Effect`）：只在这里路由；要去哪里交给外壳 `route`（导航跟着亮）。
+    fn apply(&mut self, cx: &mut Cx, e: Effect) {
+        match e {
+            Effect::Send(r) => _ = cx.out.send(r),
+            Effect::Open(node, from) => self.page.open(node, from),
+            Effect::Go(to) => cx.open = Some(to),
+            Effect::Page(view, nav) => self.views.step(view, nav),
+            Effect::Light(view, goal) => self.views.set_focus(view, goal),
+            Effect::Cell(comp, row, col) => self.editing = sheet_edit::SheetEdit::open(cx.snap, comp, row, col).map(Editing::Sheet),
+        }
+    }
+
     /// 指着手柄（或正拖着）时指针换成那个方向的双箭头（ui-redesign.md「白板编辑规矩」手柄）；离开还原。变了才设。
     fn cursor_icon(&mut self, l: &crate::window::Live, grab: Option<crate::interact::Grab>, theme: &kb_theme::Theme) {
         use winit::window::CursorIcon;
@@ -413,13 +397,13 @@ impl BoardPage {
                 self.look(&settings);
             }
             Reply::Look(settings) => self.look(&settings),
-            Reply::Transfer(Kind::Import, phase) => self.inbox.import = phase,
-            Reply::Transfer(Kind::Export, phase) => self.settings.export.phase = phase,
+            Reply::Transfer(Kind::Import, phase) => self.overlays.inbox.import = phase,
+            Reply::Transfer(Kind::Export, phase) => self.overlays.settings.export.phase = phase,
             Reply::Found(q, hits, chats) => self.search.found(q, hits, chats, cx.snap, cx.theme),
             Reply::Read(name, v) => {
-                self.recall.reply(name, &v);
-                self.inbox.reply(name, &v);
-                self.read.reply(name, &v);
+                for o in self.overlays.all() {
+                    o.reply(name, &v);
+                }
             }
             // 调色盘跳过了手写的、解析不了的覆盖：一句安静的状态告诉用户这几张没改。
             Reply::Restyled { skipped } if skipped > 0 => self.bar.notice = Some((format!("{skipped} 张卡的样式是手写的，没有改"), Instant::now())),
@@ -458,32 +442,30 @@ impl Page for BoardPage {
         out
     }
 
-    /// 搜索叫出整窗搜索浮层；闪卡、设置、收集盒盖住白板露出来的那块（同时只开一个）；＋ 开一张沉浸空白纸。
-    /// 切到白板页面（导航上别的行）收起这三页。
+    /// 搜索叫出整窗搜索浮层；盖层页盖住白板露出来的那块（同时只开一个）；＋ 开一张沉浸空白纸。
+    /// 切到白板页面（导航上别的行）收起盖层页。
     fn open(&mut self, what: Opens) -> bool {
         // 盖在白板上的几页同时只开一个：去哪一页（或回白板）先把别的都收起，搜索、＋只是动作，不动它们。
         if what.is_place() {
             self.drop_targets();
             self.focus.close();
-            self.recall.close();
-            self.settings.close();
-            self.home.close();
-            self.plan.close();
-            self.inbox.close();
-            self.list.close();
-            self.read.close();
+            for o in self.overlays.all() {
+                o.close();
+            }
         }
+        let o = &mut self.overlays;
         match what {
             Opens::Page(_) => {}
-            Opens::Home => self.home.show_home(),
-            Opens::Plan => self.plan.show(),
-            Opens::Cards => self.recall.show(),
-            Opens::Settings => self.settings.show(),
-            Opens::Inbox => self.inbox.show(),
-            Opens::Read => self.read.show(),
+            Opens::Home => o.home.show_home(),
+            Opens::Plan => o.plan.show(),
+            Opens::Cards => o.recall.show(),
+            Opens::Settings => o.settings.show(),
+            Opens::Inbox => o.inbox.show(),
+            Opens::Read => o.read.show(),
             Opens::Search => self.search.show(),
             Opens::New => self.new_paper = true,
-            Opens::Jump(_) | Opens::Focus(_) => self.goto = Some(what),
+            // 要快照的几样留到下一帧开头做（那时有 `Cx`；在画之前，不闪一帧）。
+            Opens::Jump(_) | Opens::Focus(_) | Opens::Book(_) => self.goto = Some(what),
         }
         true
     }
@@ -493,6 +475,7 @@ impl Page for BoardPage {
             match goto {
                 Opens::Jump(node) => self.jump(cx, node),
                 Opens::Focus(region) => self.focus_region(cx, region),
+                Opens::Book(book) => self.overlays.read.open_book(cx.snap, book),
                 _ => {}
             }
         }
@@ -502,7 +485,7 @@ impl Page for BoardPage {
         }
         // 沉浸编辑页开着：聊天面板先收起（左下角的圆钮还在，点了照常叫出来），关上时还原。
         // 闪卡复习页、阅读页同样沉浸（restyle-v3.md P12c、S7）：导航退下、聊天收起。
-        let zen = self.page.zen() || self.recall.studying() || self.read.zen();
+        let zen = self.page.zen() || self.overlays.recall.studying() || self.overlays.read.zen();
         match (zen, self.zen_fold) {
             (true, None) => self.zen_fold = Some(std::mem::replace(&mut cx.chat.folded, true)),
             (false, Some(folded)) => {
@@ -513,7 +496,8 @@ impl Page for BoardPage {
         }
         let area = self.open_area(cx);
         let side = area[0];
-        let (covers, drop_n) = (self.covers(), self.hover_imports());
+        let covers = self.covers();
+        let drop_n = self.hover_imports(covers);
         let (theme, snap) = (cx.theme, cx.snap);
         let Some(l) = cx.live.as_deref_mut() else { return };
         let now = l.start.elapsed().as_secs_f64();
@@ -598,35 +582,19 @@ impl Page for BoardPage {
         let page_zen = self.page.zen();
         let Self { edges, props, float, menu, toolbar, sketch, bar, crumbs, ui: st, page, .. } = self;
         let mut page_busy = false;
-        let mut recall_busy = false;
-        let mut home_busy = false;
-        let recall = &mut self.recall;
-        let home = &mut self.home;
-        let plan = &mut self.plan;
-        let plan_in = plan_page::In { theme, snap, area, input: &input, dpr, feeds: self.views.feeds(), cfg: &cx.cmd.page, today: &today, now, reduced };
-        let home_in = user_page::In { theme, snap, area, input: &input, dpr, feeds: self.views.feeds(), cfg: &cx.cmd.page, today: &today, now, reduced };
+        let mut cover_busy = false;
         let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.as_secs() as i64);
-        let recall_in = recall_page::In { theme, area, win, input: &input, pointer, dpr, now, unix, rev: snap.rev };
-        let inbox = &mut self.inbox;
-        let mut inbox_busy = false;
-        let inbox_in = inbox_page::In { theme, area, pointer, dpr, now, unix, snap };
-        let list_page = &mut self.list;
-        let list_in = list_page::In { theme, area, pointer, dpr, snap };
+        let root = l.surface.root.as_deref();
+        let pin = PageIn { theme, snap, area, win, input: &input, pointer, dpr, now, unix, reduced, root, feeds: self.views.feeds(), cfg: &cx.cmd.page, today: &today, ai: &ai_info };
+        let overlays = &mut self.overlays;
         let tray = &mut self.tray;
         let mut tray_busy = false;
         let mut covered = false;
-        let tray_in = tray::In { theme, area, input: &input, dpr, now, unix, reduced, snap };
-        let read = &mut self.read;
-        let mut read_busy = false;
-        let read_in = read_page::In { theme, snap, area, win, input: &input, dpr, now, reduced, root: l.surface.root.as_deref() };
-        let settings = &mut self.settings;
-        let settings_in = settings_page::In { theme, area, input: &input, dpr, ai: &ai_info };
-        let root = l.surface.root.as_deref();
         let focus = &mut self.focus;
         let mut focus_busy = false;
         let focus_in = focus_view::In { theme, snap, area, win, input: &input, root, now, reduced, dpr, card: focus.hidden().and_then(|i| board.index().rect(i)) };
         let (Panels { fields, crumb_names }, mut out) = layers::run(&pass, st, cx.nav, |ui| {
-            // 沉浸时、或主页 / 日程 / 闪卡 / 设置 / 收集盒盖住白板时，白板自己的按钮、浮条、工具条、面包屑、张数都退下（桌面盖着，也不该再接指针）。
+            // 沉浸时、或盖层页盖住白板时，白板自己的按钮、浮条、工具条、面包屑、张数都退下（桌面盖着，也不该再接指针）。
             covered = zen || covers;
             if !covered {
                 ui.layer(LINES, |ui| {
@@ -634,38 +602,21 @@ impl Page for BoardPage {
                     props.frame(ui, theme, board, dpr);
                     float.frame(ui, &float_bar::In { theme, board, snap, selected: picked, d: dpr, side, win, pointer });
                 });
-                ui.layer(layers::MENU, |ui| menu.frame(ui, theme, dpr, [side, 0.0, win[0], win[1]]));
+                ui.layer(layers::TOOLBAR, |ui| menu.frame(ui, theme, dpr, [side, 0.0, win[0], win[1]]));
                 // 托盘升起时底部工具条和它的小签退下。
                 if !tray.open {
                     ui.layer(INK, |ui| toolbar.frame(ui, &toolbar::In { theme, area, d: dpr, sk: sketch, selected: !picked.is_empty(), far, note: note.as_deref() }));
                 }
-                tray_busy = ui.layer(layers::TRAY, |ui| tray.frame(ui, inbox, &tray_in));
+                tray_busy = ui.layer(COVER, |ui| tray.frame(ui, &mut overlays.inbox, &pin));
             }
-            if recall.open {
-                recall_busy = ui.layer(layers::RECALL, |ui| recall.frame(ui, &recall_in));
-            }
-            if settings.open {
-                ui.layer(layers::SETTINGS, |ui| settings.frame(ui, &settings_in));
-            }
-            if home.open {
-                home_busy = ui.layer(layers::USER_PAGE, |ui| home.frame(ui, &home_in));
-            }
-            if plan.open {
-                home_busy |= ui.layer(layers::USER_PAGE, |ui| plan.frame(ui, &plan_in));
-            }
-            if inbox.open {
-                inbox_busy = ui.layer(layers::INBOX, |ui| inbox.frame(ui, &inbox_in));
-            }
-            if list_page.open {
-                ui.layer(layers::LIST, |ui| list_page.frame(ui, &list_in));
+            for o in overlays.all() {
+                if o.is_open() {
+                    cover_busy |= ui.layer(o.layer(), |ui| o.frame(ui, &pin));
+                }
             }
             // 聚焦看：沉浸编辑页开着时桌面盖住了，不画（关纸时露出来）。
             if !page_zen {
                 focus_busy = focus.frame(ui, &focus_in);
-            }
-            // 书架在收集盒那一格；读书时沉浸，在编辑页那一层（聊天叫出来时仍在它上面）。
-            if read.open {
-                read_busy = ui.layer(if read.zen() { layers::PAGE } else { layers::INBOX }, |ui| read.frame(ui, &read_in));
             }
             let panels = layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, path, covered, |ui| {
                 page_busy = page.frame(ui, &page_view::In { theme, snap, win, input: &input, root, now, reduced, dpr, sk: sketch });
@@ -681,72 +632,36 @@ impl Page for BoardPage {
         if let Some(it) = self.page.handle(&out.events, theme, &mut self.sketch) {
             crate::intents::page_shell_todo(it);
         }
-        self.recall.handle(&out.events);
-        for r in self.recall.take_requests() {
-            cx.out.send(r);
+        for o in self.overlays.all() {
+            if o.is_open() {
+                o.handle(&out.events, &pin);
+            }
         }
-        self.settings.handle(&out.events, theme, &cx.chat.ai);
-        if self.home.open {
-            self.home.handle(&out.events, snap);
-        }
-        for r in self.home.take_requests() {
-            cx.out.send(r);
-        }
-        for (view, nav) in self.home.take_paged() {
-            self.views.step(view, nav);
-        }
-        if let Some(node) = self.home.take_opened() {
-            self.page.open(node, Origin::Note);
-        }
-        if let Some(region) = self.home.take_focus() {
-            self.open(Opens::Focus(region));
-        }
-        if let Some((comp, row, col)) = self.home.take_cell() {
-            self.editing = sheet_edit::SheetEdit::open(snap, comp, row, col).map(Editing::Sheet);
-        }
-        if self.plan.open {
-            self.plan.handle(&out.events);
-        }
-        for r in self.plan.take_requests() {
-            cx.out.send(r);
-        }
-        for (view, nav) in self.plan.take_paged() {
-            self.views.step(view, nav);
-        }
-        for (view, goal) in self.plan.take_focus() {
-            self.views.set_focus(view, goal);
-        }
-        if let Some(node) = self.plan.take_opened() {
-            self.page.open(node, Origin::Note);
-        }
-        self.inbox.handle(&out.events);
-        self.list.handle(&out.events, snap);
         self.tray.handle(&out.events);
         // 盖住白板的页开着时托盘不出（托盘开着去别的页，回来不该还开着）。
         if covered {
             self.tray.close();
         }
-        self.inbox.set_tray(self.tray.open);
+        // 托盘右上的小圆钮：去收集盒页。
+        if std::mem::take(&mut self.tray.to_page) {
+            cx.open = Some(Opens::Inbox);
+        }
+        let inbox = &mut self.overlays.inbox;
+        inbox.set_tray(self.tray.open);
         if let Some(r) = self.tray.take_drop(snap, &l.stage.view, l.stage.camera.here()) {
             cx.out.send(r);
         }
         // 页没开时也要数待整理几张：快照换了版本就问一次（开着时重取整份）。
-        self.inbox.sync(snap.rev);
-        for r in self.inbox.take_requests() {
-            cx.out.send(r);
+        inbox.sync(snap.rev);
+        cx.chat.inbox_waiting = inbox.waiting > 0;
+        cx.chat.inbox_count = (inbox.waiting > 0).then_some(inbox.waiting as u32);
+        if let Some(o) = cx.nav.clicked(&out.events) {
+            cx.open = Some(o);
         }
-        self.read.handle(&out.events, snap);
-        for r in self.read.take_requests() {
-            cx.out.send(r);
-        }
-        cx.chat.inbox_waiting = self.inbox.waiting > 0;
-        cx.chat.inbox_count = (self.inbox.waiting > 0).then_some(self.inbox.waiting as u32);
-        cx.open = cx.nav.clicked(&out.events);
-        let tool = self.tool_intents(cx.out, &out.events, theme, snap.rev);
 
         let mut done = false;
         let mut send_key = false;
-        let (pane, search, editing, page, focus, recall, settings, home) = (&mut *cx.chat, &mut self.search, &mut self.editing, &mut self.page, &mut self.focus, &mut self.recall, &mut self.settings, &mut self.home);
+        let (pane, search, editing, page, focus, overlays) = (&mut *cx.chat, &mut self.search, &mut self.editing, &mut self.page, &mut self.focus, &mut self.overlays);
         let mut typed = (false, None);
         let (egui, again) = l.egui.run(&l.window, |ctx| {
             // 编辑页和聚焦看同时只有一边在打字（展开时聚焦看先收掉打字）。
@@ -755,24 +670,20 @@ impl Page for BoardPage {
             done = match editing.as_mut() {
                 Some(Editing::Card(e)) => matches!(edit::show(ctx, e, frame.edit.as_ref(), dpr), edit::Outcome::Done),
                 Some(Editing::Note(n)) => matches!(note_edit::show(ctx, n, &l.stage.board, theme, l.stage.view.zoom as f32, dpr), edit::Outcome::Done),
-                Some(Editing::Sheet(s)) => matches!(sheet_edit::show(ctx, s, if home.open { home.pills() } else { l.stage.board.pills() }, theme, dpr), edit::Outcome::Done),
+                Some(Editing::Sheet(s)) => matches!(sheet_edit::show(ctx, s, if overlays.home.open { overlays.home.pills() } else { l.stage.board.pills() }, theme, dpr), edit::Outcome::Done),
                 None => false,
             };
             send_key = pane.fields(ctx, &fields, theme, dpr);
-            // 闪卡页开着时它自己的搜卡框也要画（egui 的字画在 kb-ui 上面）。
-            if recall.open {
-                recall_page::search_field(ctx, recall, theme, dpr);
-                recall_page::study_input(ctx, recall, theme, dpr);
+            // 盖层页自己的输入框（egui 的字画在 kb-ui 上面）。
+            for o in overlays.all() {
+                if o.is_open() {
+                    o.field(ctx, &pin);
+                }
             }
-            if home.open {
-                home.field(ctx, theme, dpr);
-            }
-            settings.key_field(ctx, theme, dpr, pane.ai.key_tail.as_deref());
             search_overlay::field(ctx, search, theme, win, dpr);
         });
-        for r in self.settings.take_requests().into_iter().chain(self.home.take_requests()) {
-            cx.out.send(r);
-        }
+        let effects: Vec<Effect> = self.overlays.all().into_iter().flat_map(|o| o.take()).collect();
+        let tool = self.tool_intents(cx.out, &out.events, theme, snap.rev);
         let mut list = frame.list;
         list.items.append(&mut out.list.items);
         l.surface.present(&list, egui);
@@ -788,43 +699,17 @@ impl Page for BoardPage {
         }
         let save = self.page.wake(theme, now).into_iter().chain(self.focus.wake(theme, now)).min();
         l.next_repaint = [again, hop, save].into_iter().flatten().min().map(|d| Instant::now() + d);
-        // 预览、聚焦在后台算着时也继续画，算好那帧换上。
-        // 收集盒里点了一块白板：关掉这一页、导航亮回"白板"、镜头跳到它；点了一张卡：沉浸打开。
-        if let Some(node) = self.inbox.jump.take() {
-            self.inbox.close();
-            if let Some(row) = cx.nav.rows.iter().position(|r| r.name == "白板") {
-                cx.nav.current = row;
-            }
-            self.jump(cx, node);
+        for e in effects {
+            self.apply(cx, e);
         }
-        // 托盘右上的小圆钮：去收集盒页（导航亮收集盒）。
-        if std::mem::take(&mut self.tray.to_page) {
-            self.tray.close();
-            if let Some(row) = cx.nav.rows.iter().position(|r| matches!(r.opens, Opens::Inbox)) {
-                cx.nav.current = row;
-            }
-            self.open(Opens::Inbox);
-        }
-        if let Some(i) = self.list.opened.take().and_then(|i| snap.instance(i)) {
-            self.page.open(i.node, Origin::Card(i.id));
-        }
-        if let Some(node) = self.inbox.opened.take() {
-            self.page.open(node, Origin::Inbox);
-        }
-        // 收集盒里点了读书白板：打开这本书的阅读页。阅读页要白板对到哪张卡（读书白板的第一张、刚摘上去的那张）就对过去。
-        if let Some(book) = self.inbox.book.take() {
-            self.inbox.close();
-            if let Some(row) = cx.nav.rows.iter().position(|r| matches!(r.opens, Opens::Read)) {
-                cx.nav.current = row;
-            }
-            self.read.open_book(snap, book);
-        }
+        // 阅读页要白板对到哪张卡（读书白板的第一张、刚摘上去的那张）就对过去。
         let drawn = cx.live.as_ref().and_then(|l| l.stage.board.drawn()).map(|c| c.snap.clone());
-        if let Some(node) = self.read.board.take().or_else(|| drawn.and_then(|s| self.read.take_placed(&s))) {
+        let read = &mut self.overlays.read;
+        if let Some(node) = read.board.take().or_else(|| drawn.and_then(|s| read.take_placed(&s))) {
             self.show_beside(cx, node);
         }
         let Some(l) = cx.live.as_deref_mut() else { return };
-        if frame.animating || page_busy || focus_busy || recall_busy || home_busy || inbox_busy || tray_busy || read_busy || typed.0 || l.stage.camera.flying() || out.animating || self.spot.busy() || self.tree.busy() || again.is_some_and(|d| d.is_zero()) {
+        if frame.animating || page_busy || focus_busy || cover_busy || tray_busy || typed.0 || l.stage.camera.flying() || out.animating || self.spot.busy() || self.tree.busy() || again.is_some_and(|d| d.is_zero()) {
             l.window.request_redraw();
         }
         // 换了空间（进出框）：输入框的位置属于旧空间，保存并结束。
@@ -833,5 +718,14 @@ impl Page for BoardPage {
             self.finish_edit(cx);
         }
         self.intents(cx, &out, send_key, crumb_names.len(), tool);
+    }
+}
+
+/// Ctrl+Z 撤销，Ctrl+Shift+Z / Ctrl+Y 重做（白板和能撤的盖层页共用）。
+fn undo_key(c: &str, ctrl: bool, shift: bool) -> Option<Request> {
+    match (c.to_ascii_lowercase().as_str(), ctrl, shift) {
+        ("z", true, false) => Some(Request::Undo),
+        ("z", true, true) | ("y", true, _) => Some(Request::Redo),
+        _ => None,
     }
 }

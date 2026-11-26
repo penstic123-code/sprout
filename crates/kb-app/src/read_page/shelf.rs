@@ -10,7 +10,8 @@ use kb_scene::draw::{Paint, Prim, Rect};
 use kb_theme::{ReadRule, Rgba, Theme};
 use kb_ui::{Event, Flags, Ui, id::Id as UiId};
 
-use super::{Book, In};
+use super::Book;
+use crate::overlays::PageIn;
 
 fn id(part: &str) -> UiId {
     UiId::new("read_shelf").part(part)
@@ -63,7 +64,7 @@ fn light(c: Rgba) -> bool {
 
 impl Shelf {
     /// 摆、画书架；返回还要不要接着画。counts：每本的页数（还没打开是 0，书脊取最窄）。
-    pub fn frame(&mut self, ui: &mut Ui, f: &In, books: &[Book], counts: &[usize]) -> bool {
+    pub fn frame(&mut self, ui: &mut Ui, f: &PageIn, books: &[Book], counts: &[usize]) -> bool {
         let (r, d, theme) = (&f.theme.ui.read, f.dpr, f.theme);
         let front = self.front.filter(|id| books.iter().any(|b| b.id == *id)).or(books.first().map(|b| b.id));
         self.motion.reduced = f.reduced;
@@ -117,7 +118,7 @@ impl Shelf {
         ui.claim(f.area);
         // 点一本：转成封面朝前（松手时还在同一本上）。
         if f.input.released
-            && let Some(id) = over.filter(|_| pointer.is_some_and(|p| ui.top(p) == crate::layers::INBOX))
+            && let Some(id) = over.filter(|_| pointer.is_some_and(|p| ui.top(p) == crate::layers::COVER))
         {
             self.front = Some(id);
         }

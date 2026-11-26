@@ -11,10 +11,10 @@ mod view;
 
 use kb_scene::draw::{Color, Rect};
 use kb_theme::Theme;
-use kb_ui::{Event, Input, Ui};
+use kb_ui::{Event, Ui};
 use toml::Value;
 
-use crate::{ai::{self, AiInfo}, ops::Request, settings::Look};
+use crate::{ai, ops::Request, overlays::{Effect, Overlay, PageIn}, settings::Look};
 
 pub use export::Export;
 
@@ -91,16 +91,6 @@ fn sections(look: &Look, theme: &Theme) -> Vec<Section> {
     ]
 }
 
-/// 每帧借给设置页的东西。
-pub struct In<'a> {
-    pub theme: &'a Theme,
-    /// 白板露出来的那块（物理像素）。
-    pub area: Rect,
-    pub input: &'a Input,
-    pub dpr: f32,
-    pub ai: &'a AiInfo,
-}
-
 #[derive(Default)]
 pub struct SettingsPage {
     /// 开着（导航点了"设置"）。
@@ -125,11 +115,6 @@ impl SettingsPage {
         self.open = true;
     }
 
-    pub fn close(&mut self) {
-        self.open = false;
-        self.key_open = false;
-    }
-
     /// 命令线程写完设置回来的那一份（启动时 `Reply::Opened` 也带一份）。
     pub fn set_look(&mut self, look: &Look) {
         self.look = Some(look.clone());
@@ -140,17 +125,23 @@ impl SettingsPage {
         self.scroll = y;
     }
 
-    /// 页上点了什么，发给命令线程的请求。
-    pub fn take_requests(&mut self) -> Vec<Request> {
-        self.export.poll();
-        std::mem::take(&mut self.requests)
+}
+
+impl Overlay for SettingsPage {
+    fn is_open(&self) -> bool {
+        self.open
+    }
+
+    fn close(&mut self) {
+        self.open = false;
+        self.key_open = false;
     }
 
     /// 画一帧（滚动跟着滚轮一帧到位，没有动画）。
-    pub fn frame(&mut self, ui: &mut Ui, p: &In) {
+    fn frame(&mut self, ui: &mut Ui, p: &PageIn) -> bool {
         ui.surface(id("page"), p.area, "settings");
         ui.claim(p.area);
-        let Some(look) = &self.look else { return };
+        let Some(look) = &self.look else { return false };
         let secs = sections(look, p.theme);
         let over = p.input.pointer.is_some_and(|q| q[0] >= p.area[0] && q[0] < p.area[2] && q[1] >= p.area[1] && q[1] < p.area[3]);
         let height = place::places(p.theme, p.area, p.dpr, 0.0, &secs).height;
@@ -162,10 +153,12 @@ impl SettingsPage {
         }
         let desks = self.desks.as_ref().map(|(_, c)| c.as_slice()).unwrap_or_default();
         self.key_rect = view::draw(ui, p, look, &secs, &places, desks, self.key_open, &self.export);
+        false
     }
 
     /// 这一帧的事件 → 改本地那一份、发请求。
-    pub fn handle(&mut self, events: &[Event], theme: &Theme, ai: &AiInfo) {
+    fn handle(&mut self, events: &[Event], f: &PageIn) {
+        let (theme, ai) = (f.theme, f.ai);
         self.requests.extend(events.iter().filter_map(|e| self.export.handle(e)));
         let Some(look) = self.look.as_mut() else { return };
         let mut out = Vec::new();
@@ -220,8 +213,9 @@ impl SettingsPage {
     }
 
     /// 密钥输入框（egui，打在这一帧摆好的框上）：密码样式不回显，没打字时提示已存密钥的末四位；回车 = 存。
-    pub fn key_field(&mut self, ctx: &egui::Context, theme: &Theme, dpr: f32, tail: Option<&str>) {
-        let Some(rect) = self.key_rect.filter(|_| self.key_open && self.open) else { return };
+    fn field(&mut self, ctx: &egui::Context, f: &PageIn) {
+        let (theme, dpr, tail) = (f.theme, f.dpr, f.ai.key_tail.as_deref());
+        let Some(rect) = self.key_rect.filter(|_| self.key_open) else { return };
         let pad = theme.ui_style("input", &[]).padding * dpr;
         let rect = [rect[0] + pad, rect[1], rect[2] - pad, rect[3]];
         let hint = theme.ui_style("input_hint", &[]).title;
@@ -238,7 +232,14 @@ impl SettingsPage {
             self.key_open = false;
         }
     }
+
+    /// 页上点了什么，发给命令线程的请求（导出选位置的框在自己的线程上，关着页也要收）。
+    fn take(&mut self) -> Vec<Effect> {
+        self.export.poll();
+        self.requests.drain(..).map(Effect::Send).collect()
+    }
 }
+
 
 /// 三张小桌面各自的颜色：每种风格按内置主题 + 那一份 styles/ 合一份，读 `[ui.settings_desk*]` 三段的底色。
 /// 只在主题版本变时算（三份合并）；合不出来的那张画成透明并写日志。

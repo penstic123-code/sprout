@@ -76,7 +76,7 @@ impl BoardPage {
             self.fly_out(cx, level);
         }
         if self.crumbs.list_clicked(&out.events) {
-            self.list.show(cx.snap, Self::here(cx).0);
+            self.overlays.list.show(cx.snap, Self::here(cx).0);
         }
         if let Some(it) = tool {
             self.tool(cx, it);

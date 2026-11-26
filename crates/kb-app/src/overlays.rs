@@ -1,0 +1,122 @@
+//! 盖在白板上的几页（闪卡、设置、主页、日程、收集盒、目录、阅读）：同一个小接口 `Overlay`，白板页面经 `Overlays` 这张表一处循环
+//! （盖没盖着、画、事件、egui 输入框、命令线程的回答、键盘、Esc）。几页同时只开一个（`BoardPage::open` 先全收起）。
+//! 每页拿同一份 `PageIn`；页要外壳做的事交回成 `Effect`，白板页面一处路由。页要去哪只交 `Effect::Go`，导航亮哪一行由外壳 `route` 定。
+//! 加一页 = 写一个 `impl Overlay` + 在 `Overlays` 里登记一行（字段和 `all`）。
+//! 托盘、聚焦看不在表里：它们是白板自己的工具（开着时白板照样收快捷键，盖层页开着时它们收起）。
+
+use std::{path::Path, sync::Arc};
+
+use kb_command::PageSettings;
+use kb_domain::{Id, Snapshot, view::{Feeds, Nav}};
+use kb_scene::draw::Rect;
+use kb_theme::Theme;
+use kb_ui::{Event, Input, Layer, Ui};
+use serde_json::Value;
+
+use crate::{
+    ai::AiInfo,
+    inbox_page::InboxPage,
+    layers::COVER,
+    list_page::ListPage,
+    ops::Request,
+    page::Opens,
+    page_view::Origin,
+    plan_page::PlanPage,
+    read_page::ReadPage,
+    recall_page::Recall,
+    settings_page::SettingsPage,
+    user_page::UserPages,
+};
+
+/// 每帧借给盖层页的东西（各页只取自己要的几样）。
+pub struct PageIn<'a> {
+    pub theme: &'a Theme,
+    pub snap: &'a Arc<Snapshot>,
+    /// 白板露出来的那块（物理像素）；win：整窗（沉浸的复习页、阅读页按它摆）。
+    pub area: Rect,
+    pub win: [f32; 2],
+    pub input: &'a Input,
+    /// 指针（拖白板时为 None，免得一路掠过的东西都亮一下）。
+    pub pointer: Option<[f32; 2]>,
+    pub dpr: f32,
+    /// 动画时钟（秒）、墙上时间（unix 秒，到期和日期用）；系统"减少动态效果"开着时过渡一步到位。
+    pub now: f64,
+    pub unix: i64,
+    pub reduced: bool,
+    /// 知识库文件夹（阅读页找书的文件）。
+    pub root: Option<&'a Path>,
+    /// 视图组件的行（后台出好，views.rs）、自建页面的格子设置、今天（YYYY-MM-DD，views.rs 读的那一份）。
+    pub feeds: &'a Feeds,
+    pub cfg: &'a PageSettings,
+    pub today: &'a str,
+    /// AI 的状态（设置页的模型、密钥末四位）。
+    pub ai: &'a AiInfo,
+}
+
+/// 盖层页这一帧要外壳做的事。
+pub enum Effect {
+    /// 发给命令线程。
+    Send(Request),
+    /// 沉浸打开一张笔记（从哪打开的，关上时回哪）。
+    Open(Id, Origin),
+    /// 去一个地方（白板上的一张卡、一块区域、收集盒、一本书……）：外壳 `route` 路由，导航跟着亮。
+    Go(Opens),
+    /// 视图标题行的翻页（`Views::step`）。
+    Page(Id, Nav),
+    /// 视图的点亮一串（`Views::set_focus`）：（视图组件，点亮的目标）。
+    Light(Id, Option<Id>),
+    /// 点了表格组件的一个格子（组件、行、列）：外壳照它开输入框。
+    Cell(Id, String, String),
+}
+
+pub trait Overlay {
+    fn is_open(&self) -> bool;
+    fn close(&mut self);
+    /// 画在哪一层（阅读页读书时沉浸，换到编辑页那一层）。
+    fn layer(&self) -> Layer {
+        COVER
+    }
+    /// 画一帧（只在开着时调）；返回还要不要接着画。
+    fn frame(&mut self, ui: &mut Ui, f: &PageIn) -> bool;
+    /// 这一帧 kb-ui 的事件（摆完之后才有；只在开着时调）。
+    fn handle(&mut self, events: &[Event], f: &PageIn);
+    /// egui 那一趟：页上的输入框（只在开着时调）。
+    fn field(&mut self, _ctx: &egui::Context, _f: &PageIn) {}
+    /// 这一帧要外壳做的事（每帧都取，页关着时后台回来的也在里面）。
+    fn take(&mut self) -> Vec<Effect>;
+    /// 命令线程的只读回答（`Reply::Read`）。
+    fn reply(&mut self, _name: &str, _v: &Value) {}
+    /// Esc：页里退一步（键盘只给最上面开着的那页，白板的快捷键一个都不管）。
+    fn back(&mut self) {}
+    /// 开着时 Ctrl+Z / Ctrl+Y 照常撤销重做（页上的改动能撤）。
+    fn undo(&self) -> bool {
+        false
+    }
+}
+
+/// 盖层页表。字段给要拿具体类型的地方（换设置、打开一本书、托盘读收集盒的数据）；循环走 `all`。
+pub struct Overlays {
+    pub recall: Recall,
+    pub settings: SettingsPage,
+    pub home: UserPages,
+    pub plan: PlanPage,
+    pub inbox: InboxPage,
+    pub list: ListPage,
+    pub read: ReadPage,
+}
+
+impl Overlays {
+    pub fn new(read: ReadPage) -> Self {
+        Overlays { recall: Recall::default(), settings: SettingsPage::default(), home: UserPages::default(), plan: PlanPage::default(), inbox: InboxPage::default(), list: ListPage::default(), read }
+    }
+
+    /// 表里的每一页（登记在这里）。
+    pub fn all(&mut self) -> [&mut dyn Overlay; 7] {
+        [&mut self.recall, &mut self.settings, &mut self.home, &mut self.plan, &mut self.inbox, &mut self.list, &mut self.read]
+    }
+
+    /// 开着的那一页（同时只开一个）。
+    pub fn top(&mut self) -> Option<&mut dyn Overlay> {
+        self.all().into_iter().find(|o| o.is_open())
+    }
+}

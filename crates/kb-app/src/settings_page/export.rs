@@ -7,7 +7,8 @@ use std::path::PathBuf;
 use kb_scene::draw::{Prim, Rect};
 use kb_ui::{Event, Flags, Ui};
 
-use super::{id, In};
+use super::id;
+use crate::overlays::PageIn;
 use crate::{image_pick::Pick, ops::Request, progress_row, transfer::{self, Kind, Phase}};
 
 /// 分段的三档：写进导出任务的 (笔记, 白板)。
@@ -43,7 +44,7 @@ impl Export {
     }
 
     /// 导到哪：文件夹名（没选是"未选"）+ "选择"钮。
-    pub fn dir_row(&self, ui: &mut Ui, p: &In, r: Rect, ctl: Rect) {
+    pub fn dir_row(&self, ui: &mut Ui, p: &PageIn, r: Rect, ctl: Rect) {
         let gap = p.theme.ui_style("settings_row", &[]).padding * p.dpr;
         let bw = ui.size("button")[0];
         ui.button_as(id("export_dir"), [r[2] - bw, ctl[1], r[2], ctl[3]], None, "选择", "button", Flags::default());
@@ -52,7 +53,7 @@ impl Export {
     }
 
     /// 三态那一处：靠右，按钮 / 进度行 / "已导出 · 刚才"加"打开文件夹"。
-    pub fn run_row(&self, ui: &mut Ui, p: &In, r: Rect) {
+    pub fn run_row(&self, ui: &mut Ui, p: &PageIn, r: Rect) {
         let d = p.dpr;
         let cy = (r[1] + r[3]) / 2.0;
         match &self.phase {

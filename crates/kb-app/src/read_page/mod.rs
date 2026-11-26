@@ -17,28 +17,13 @@ use std::{
 
 use kb_domain::{Id, Snapshot};
 use kb_reader::{Client, Job, Reply, TextLayer, Tier, Want};
-use kb_scene::draw::Rect;
-use kb_theme::Theme;
-use kb_ui::{Event, Input, Ui};
+use kb_ui::{Event, Layer, Ui};
 
-use crate::{books::Paths, ops::Request};
+use crate::{books::Paths, layers::{COVER, PAGE}, ops::Request, overlays::{Effect, Overlay, PageIn}};
 
 pub use book::{Reading, column, pages, to_screen};
 pub use data::Book;
 pub use shelf::{dims, layout};
-
-/// 一帧要的东西。area：白板露出来的那块（书架摆在里面）；win：窗口；root：知识库文件夹（书的文件从这里找）。
-pub struct In<'a> {
-    pub theme: &'a Theme,
-    pub snap: &'a Arc<Snapshot>,
-    pub area: Rect,
-    pub win: [f32; 2],
-    pub input: &'a Input,
-    pub dpr: f32,
-    pub now: f64,
-    pub reduced: bool,
-    pub root: Option<&'a Path>,
-}
 
 /// 一本打开过的书：页尺寸（点）、取回来的文字层、交出去还没回来的文字层。
 #[derive(Default)]
@@ -75,11 +60,6 @@ impl ReadPage {
     /// 导航的"阅读"：回到书架。
     pub fn show(&mut self) {
         self.open = true;
-        self.reading = None;
-    }
-
-    pub fn close(&mut self) {
-        self.open = false;
         self.reading = None;
     }
 
@@ -121,21 +101,10 @@ impl ReadPage {
         }
     }
 
-    /// 命令线程的回答：刚摘的卡记下，等它上了白板镜头对过去。
-    pub fn reply(&mut self, name: &str, v: &serde_json::Value) {
-        if name == "excerpt" {
-            self.placed = v["id"].as_str().and_then(|s| s.parse().ok());
-        }
-    }
-
     /// 刚摘的卡已经在这份快照里有位置：交给白板页面对过去（白板画的那份快照可能晚一帧，白板页面找不到就下帧再找）。
     pub fn take_placed(&mut self, snap: &Snapshot) -> Option<Id> {
         let node = self.placed?;
         snap.instances.iter().any(|i| i.node == node).then(|| self.placed.take()).flatten()
-    }
-
-    pub fn take_requests(&mut self) -> Vec<Request> {
-        std::mem::take(&mut self.out)
     }
 
     /// 收文档线程的回信：页尺寸、文字层。
@@ -185,11 +154,25 @@ impl ReadPage {
         self.client.want(missing.into_iter().map(|page| Want { book: path.clone(), page, job: Job::Text, tier: Tier::TextLayer }).collect());
     }
 
+}
+
+impl Overlay for ReadPage {
+    fn is_open(&self) -> bool {
+        self.open
+    }
+
+    fn close(&mut self) {
+        self.open = false;
+        self.reading = None;
+    }
+
+    /// 书架在盖层那一格；读书时沉浸，在编辑页那一层（聊天叫出来时仍在它上面）。
+    fn layer(&self) -> Layer {
+        if self.zen() { PAGE } else { COVER }
+    }
+
     /// 画这一帧（书架在收集盒那一格，阅读页在编辑页那一层）；返回还要不要接着画（过渡在走、文档线程还有活没回来）。
-    pub fn frame(&mut self, ui: &mut Ui, f: &In) -> bool {
-        if !self.open {
-            return false;
-        }
+    fn frame(&mut self, ui: &mut Ui, f: &PageIn) -> bool {
         self.poll();
         let books = data::books(f.snap);
         self.ensure(f.root, &books);
@@ -214,10 +197,7 @@ impl ReadPage {
     }
 
     /// kb-ui 的事件（摆完之后才有）：书架封面下的钮打开那本，阅读页的返回回书架、"摘"发命令。
-    pub fn handle(&mut self, events: &[Event], snap: &Snapshot) {
-        if !self.open {
-            return;
-        }
+    fn handle(&mut self, events: &[Event], f: &PageIn) {
         match self.reading.as_mut() {
             Some(r) => {
                 let (back, excerpt) = r.handle(events);
@@ -228,9 +208,20 @@ impl ReadPage {
             }
             None => {
                 if let Some(book) = self.shelf.handle(events) {
-                    self.open_book(snap, book);
+                    self.open_book(f.snap, book);
                 }
             }
+        }
+    }
+
+    fn take(&mut self) -> Vec<Effect> {
+        self.out.drain(..).map(Effect::Send).collect()
+    }
+
+    /// 命令线程的回答：刚摘的卡记下，等它上了白板镜头对过去。
+    fn reply(&mut self, name: &str, v: &serde_json::Value) {
+        if name == "excerpt" {
+            self.placed = v["id"].as_str().and_then(|s| s.parse().ok());
         }
     }
 }

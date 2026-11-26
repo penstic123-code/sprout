@@ -7,22 +7,24 @@
 //! 改成按住一块里的卡拖（卡跟手浮起，松手落在别的卡的目标上 = 挂到它下面，落在自己那块里 = 那块的落点，落点的认法同白板）；
 //! 点卡不直接打开，交给页面自己的规则（`take_clicked`，日程的点亮一串在 plan_page/）。
 //! 自建页（非固定）：指着一块右上的 ⋯ 开块菜单（menu.rs：显示什么、怎么排、拿掉）；非主页的页名点一下就地改名（rename.rs）；
-//! 点进度行 = 聚焦那个组件（`take_focus`，白板镜头去它所在的区域）；点待确认行的确认 / 不要 = 那行先往右淡出（theme `[motion] row_leave`）、淡完才发命令。
+//! 点进度行 = 聚焦那个组件（交 `Effect::Go`，白板镜头去它所在的区域）；点待确认行的确认 / 不要 = 那行先往右淡出（theme `[motion] row_leave`）、淡完才发命令。
 
 mod arrange;
 mod menu;
 pub(crate) mod place;
 mod rename;
 
-use kb_command::{page_template, PageSettings};
-use kb_domain::{Component, Id, Region, Snapshot, view::{Feeds, Nav, Show, View}};
+use std::collections::HashMap;
+
+use kb_command::page_template;
+use kb_domain::{Component, Id, Region, Snapshot, view::{Show, View}};
 use kb_scene::{
     components::{self, BuildCx, Hit},
     draw::{Align, Prim, Rect, Text},
 };
 use kb_motion::Motion;
 use kb_theme::Theme;
-use kb_ui::{Event, Flags, Icon, Input, Ui};
+use kb_ui::{Event, Flags, Icon, Ui};
 use serde_json::json;
 
 use arrange::{Box4, Mode};
@@ -30,29 +32,11 @@ use menu::BlockMenu;
 use place::Places;
 use rename::Rename;
 
-use crate::{layers::USER_PAGE, measure::Measure, ops::Request, sheet_edit};
+use crate::{layers::COVER, measure::Measure, ops::Request, overlays::{Effect, Overlay, PageIn}, page::Opens, page_view::Origin, sheet_edit};
 
 /// 页面里控件的 id。
 fn id(name: &str) -> kb_ui::Id {
     kb_ui::Id::new("user_page").part(name)
-}
-
-/// 每帧借给页面的东西。
-pub struct In<'a> {
-    pub theme: &'a Theme,
-    pub snap: &'a Snapshot,
-    /// 白板露出来的那块（物理像素）。
-    pub area: Rect,
-    pub input: &'a Input,
-    pub dpr: f32,
-    /// 视图组件的行（后台出好，views.rs）。
-    pub feeds: &'a Feeds,
-    pub cfg: &'a PageSettings,
-    /// 今天（YYYY-MM-DD，views.rs 读的那一份）：主页顶行的日期。
-    pub today: &'a str,
-    /// 动画时钟（秒）；系统"减少动态效果"开着时过渡一步到位。
-    pub now: f64,
-    pub reduced: bool,
 }
 
 /// 点了确认 / 不要、正往右淡出的待确认行：淡完（`sent`）才发 accept / decline，命令回来后行不在来源里了就收掉。
@@ -112,14 +96,10 @@ pub struct UserPages {
     /// 页底各钮（名字、矩形）：截图按它点。
     buttons: Vec<(&'static str, Rect)>,
     asks: Vec<Request>,
-    /// 点了日历、时间线标题行的翻页钮：（哪一块、翻到哪）。交给 `Views::step`（界面状态，不进库）。
-    paged: Vec<(Id, Nav)>,
-    /// 点了组件里的一张卡：白板页面沉浸打开它。
-    opened: Option<Id>,
-    /// 点了表格组件的一个格子：（组件、行、列）。
-    cell: Option<(Id, String, String)>,
-    /// 点了进度行：那个组件所在的白板（区域 id），白板页面镜头去它。
-    focus: Option<Id>,
+    /// 交给白板页面的别的事：点开组件里的一张卡、翻页（`Views::step`，界面状态不进库）、开表格格子、进度行去它所在的白板。
+    out: Vec<Effect>,
+    /// 各视图块的画法（按快照版本解析一次，每帧判藏不藏不再解析 JSON）。
+    shows: Option<(u64, HashMap<Id, Show>)>,
     menu: BlockMenu,
     /// 正在改名的页名；`title` 是上一帧页名的矩形（改名时是输入框，egui 那一趟用；主页和固定页没有）。
     rename: Option<Rename>,
@@ -145,27 +125,6 @@ impl UserPages {
         self.scroll = 0.0;
     }
 
-    pub fn close(&mut self) {
-        self.open = false;
-        self.drag = None;
-        self.adding = false;
-        self.dismiss();
-    }
-
-    /// Esc：收起块菜单、放弃改名；返回原来有没有开着。
-    pub fn dismiss(&mut self) -> bool {
-        let (menu, rename) = (self.menu.close(), self.rename.take().is_some());
-        menu || rename
-    }
-
-    /// egui 那一趟：改名的输入框。
-    pub fn field(&mut self, ctx: &egui::Context, theme: &Theme, dpr: f32) {
-        let (Some(r), Some(rect)) = (self.rename.as_mut(), self.title) else { return };
-        if let Some(commit) = rename::show(ctx, r, rect, theme, dpr) {
-            self.end_rename(commit);
-        }
-    }
-
     fn end_rename(&mut self, commit: bool) {
         if let Some(r) = self.rename.take()
             && commit
@@ -175,39 +134,14 @@ impl UserPages {
         }
     }
 
-    /// 点了进度行：那个组件所在的白板。
-    pub fn take_focus(&mut self) -> Option<Id> {
-        self.focus.take()
-    }
-
-    /// 这一帧要发给命令线程的请求。
-    pub fn take_requests(&mut self) -> Vec<Request> {
-        std::mem::take(&mut self.asks)
-    }
-
-    /// 这一帧点了的翻页钮。
-    pub fn take_paged(&mut self) -> Vec<(Id, Nav)> {
-        std::mem::take(&mut self.paged)
-    }
-
     /// 固定页里点了哪块里的哪张卡。
     pub fn take_clicked(&mut self) -> Option<(Id, Id)> {
         self.clicked.take()
     }
 
-    /// 点了表格组件的哪个格子（组件、行、列）：外壳照它开输入框。
-    pub fn take_cell(&mut self) -> Option<(Id, String, String)> {
-        self.cell.take()
-    }
-
     /// 上一帧组件报的落点（屏幕像素）。
     pub fn pills(&self) -> &[(Rect, Hit)] {
         &self.pills
-    }
-
-    /// 点了组件里的哪张卡（节点 id）。
-    pub fn take_opened(&mut self) -> Option<Id> {
-        self.opened.take()
     }
 
     /// 上一帧各块的屏幕矩形（按画的顺序）：截图按它指。
@@ -249,13 +183,8 @@ impl UserPages {
         }
     }
 
-    /// 画一帧；返回还要不要接着画（拖着时每帧都画）。
-    pub fn frame(&mut self, ui: &mut Ui, f: &In) -> bool {
-        self.frame_with(ui, f, |_, _| {})
-    }
-
     /// 同 `frame`；`head` 在顶行里画页面自己的控件（收到顶行的屏幕矩形，物理像素）。
-    pub fn frame_with(&mut self, ui: &mut Ui, f: &In, head: impl FnOnce(&mut Ui, Rect)) -> bool {
+    pub fn frame_with(&mut self, ui: &mut Ui, f: &PageIn, head: impl FnOnce(&mut Ui, Rect)) -> bool {
         let (theme, d) = (f.theme, f.dpr);
         let page_style = theme.ui_style("user_page", &[]);
         ui.claim(f.area);
@@ -268,9 +197,12 @@ impl UserPages {
             return false;
         };
         let home = self.fixed.is_none() && f.snap.page_from("home").map(|r| r.id) == Some(region.id);
+        if self.shows.as_ref().is_none_or(|(rev, _)| *rev != f.snap.rev) {
+            let shows = f.snap.components.values().filter(|c| c.kind == kb_domain::view::KIND).filter_map(|c| Some((c.id, serde_json::from_str::<View>(&c.data).ok()?.show))).collect();
+            self.shows = Some((f.snap.rev, shows));
+        }
         let mut comps: Vec<&Component> = f.snap.components.values().filter(|c| c.region == region.id && !self.hidden(c)).collect();
-        // 快照里的块是无序的：按位置排（先上后下、同行先左后右），点亮一串和画的先后才确定。
-        comps.sort_by(|a, b| a.pos[1].total_cmp(&b.pos[1]).then(a.pos[0].total_cmp(&b.pos[0])));
+        by_place(&mut comps);
         let mut rects: Vec<(Id, Box4)> = comps.iter().map(|c| (c.id, extent(c, theme))).collect();
         match &self.settle {
             Some((rev, after)) if *rev == f.snap.rev => rects.iter_mut().for_each(|(id, b)| *b = after.iter().find(|(a, _)| a == id).map_or(*b, |(_, n)| *n)),
@@ -280,7 +212,7 @@ impl UserPages {
         let geo = |scroll: f32, content: f64| place::places(theme, f.area, d, f.cfg.width, content, scroll);
         let content = rects.iter().map(|(_, b)| b[3]).fold(0.0, f64::max);
         let mut p = geo(self.scroll, content);
-        let over = f.input.pointer.filter(|q| ui.top(*q) == USER_PAGE && inside(f.area, *q));
+        let over = f.input.pointer.filter(|q| ui.top(*q) == COVER && inside(f.area, *q));
         self.pointer(f, &p, over, &rects);
         // 拖着：手里那块跟着手，落点吸格子，压到的往下推（预览和松手是同一个函数）；固定页拖的是卡，块不动。
         let mut ghost = None;
@@ -322,7 +254,7 @@ impl UserPages {
     }
 
     /// 往右淡出的待确认行此刻走了多少；走完的这一帧发命令；行已经不在来源里（命令回来了）的收掉。
-    fn leave(&mut self, f: &In) -> Vec<(Id, usize, f32)> {
+    fn leave(&mut self, f: &PageIn) -> Vec<(Id, usize, f32)> {
         self.fade.reduced = f.reduced;
         let spec = f.theme.transition("row_leave");
         let mut out = Vec::new();
@@ -338,7 +270,7 @@ impl UserPages {
     }
 
     /// 这一帧的按下、拖动、松手（按上一帧画出来的块和组件里的点按处认）。
-    fn pointer(&mut self, f: &In, p: &Places, over: Option<[f32; 2]>, rects: &[(Id, Box4)]) {
+    fn pointer(&mut self, f: &PageIn, p: &Places, over: Option<[f32; 2]>, rects: &[(Id, Box4)]) {
         let input = f.input;
         // 改名时点输入框外面 = 写下去；块菜单开着时按下归它（点纸外 = 收起，不再开始拖块）。
         if input.pressed && self.rename.is_some() && over.is_some_and(|q| self.title.is_none_or(|t| !inside(t, q))) {
@@ -398,11 +330,11 @@ impl UserPages {
                 (false, _) => match dr.hit {
                     Some(Hit::Set(node, props)) => self.asks.push(Request::SetProps { nodes: vec![node], props }),
                     Some(Hit::Card(node)) if self.fixed.is_some() => self.clicked = Some((dr.block, node)),
-                    Some(Hit::Card(node)) => self.opened = Some(node),
+                    Some(Hit::Card(node)) => self.out.push(Effect::Open(node, Origin::Note)),
                     Some(Hit::Answer(message, index, accept)) if !self.leaving.iter().any(|l| (l.message, l.index) == (message, index)) => self.leaving.push(Leaving { message, index, accept, sent: false }),
-                    Some(Hit::Focus(node)) => self.focus = f.snap.components.get(&node).map(|c| c.region),
-                    Some(Hit::Nav(nav)) => self.paged.push((dr.block, nav)),
-                    Some(Hit::Cell(comp, row, col)) => self.cell = Some((comp, row, col)),
+                    Some(Hit::Focus(node)) => self.out.extend(f.snap.components.get(&node).map(|c| Effect::Go(Opens::Focus(c.region)))),
+                    Some(Hit::Nav(nav)) => self.out.push(Effect::Page(dr.block, nav)),
+                    Some(Hit::Cell(comp, row, col)) => self.out.push(Effect::Cell(comp, row, col)),
                     Some(Hit::AddRow(comp)) => self.asks.push(sheet_edit::grow(comp, false)),
                     Some(Hit::AddCol(comp)) => self.asks.push(sheet_edit::grow(comp, true)),
                     _ => {}
@@ -426,7 +358,7 @@ impl UserPages {
 
     /// 固定页里这一块这一帧不画（`hide` 里有它的画法）。
     fn hidden(&self, c: &Component) -> bool {
-        c.kind == kb_domain::view::KIND && serde_json::from_str::<View>(&c.data).is_ok_and(|v| self.hide.contains(&v.show))
+        self.shows.as_ref().and_then(|(_, m)| m.get(&c.id)).is_some_and(|s| self.hide.contains(s))
     }
 
     fn press(&mut self, block: Id, mode: Mode, q: [f32; 2], rects: &[(Id, Box4)], hit: Option<Hit>) {
@@ -436,7 +368,7 @@ impl UserPages {
     }
 
     /// 顶行：主页是日期 + 周几，别的页是页名 + 右边一颗删页面的钮。
-    fn head(&mut self, ui: &mut Ui, f: &In, p: &Places, region: &Region, home: bool) {
+    fn head(&mut self, ui: &mut Ui, f: &PageIn, p: &Places, region: &Region, home: bool) {
         let (theme, d) = (f.theme, f.dpr);
         let st = theme.ui_style("user_page", &[]);
         let mut out = Vec::new();
@@ -477,7 +409,7 @@ impl UserPages {
 
     /// 各块：组件照白板上的画法画进格子里；指着的那块右上一颗拿掉钮、右下一个改大小的角标；拖着时落点垫一块淡底。
     #[allow(clippy::too_many_arguments)]
-    fn draw_blocks(&mut self, ui: &mut Ui, f: &In, p: &Places, comps: &[&Component], rects: &[(Id, Box4)], ghost: Option<Box4>, over: Option<[f32; 2]>, leave: &[(Id, usize, f32)]) {
+    fn draw_blocks(&mut self, ui: &mut Ui, f: &PageIn, p: &Places, comps: &[&Component], rects: &[(Id, Box4)], ghost: Option<Box4>, over: Option<[f32; 2]>, leave: &[(Id, usize, f32)]) {
         let (theme, d) = (f.theme, f.dpr);
         if let Some(g) = ghost {
             let s = theme.ui_style("user_page_ghost", &[]);
@@ -528,7 +460,7 @@ impl UserPages {
     }
 
     /// 页底一行：主页左边"我的页面" + 别的页面 + 新页面；右边"加一块"（点开换成能加的几种 + 收起）。
-    fn row(&mut self, ui: &mut Ui, f: &In, p: &Places, region: &Region, home: bool, pages: &[&Region]) {
+    fn row(&mut self, ui: &mut Ui, f: &PageIn, p: &Places, region: &Region, home: bool, pages: &[&Region]) {
         let (theme, d) = (f.theme, f.dpr);
         let row = p.row;
         self.buttons.clear();
@@ -572,7 +504,7 @@ impl UserPages {
     }
 
     /// 这一帧的点击：各页、新页面、加一块、拿掉块、删页面。
-    pub fn handle(&mut self, events: &[Event], snap: &Snapshot) {
+    fn clicks(&mut self, events: &[Event], snap: &Snapshot) {
         let Some(region) = self.region(snap).map(|r| r.id) else { return };
         for e in events {
             match *e {
@@ -615,6 +547,52 @@ impl UserPages {
             self.asks.push(r);
         }
     }
+}
+
+impl Overlay for UserPages {
+    fn is_open(&self) -> bool {
+        self.open
+    }
+
+    fn close(&mut self) {
+        self.open = false;
+        self.drag = None;
+        self.adding = false;
+        self.menu.close();
+        self.rename = None;
+    }
+
+    fn frame(&mut self, ui: &mut Ui, f: &PageIn) -> bool {
+        self.frame_with(ui, f, |_, _| {})
+    }
+
+    fn handle(&mut self, events: &[Event], f: &PageIn) {
+        self.clicks(events, f.snap);
+    }
+
+    /// egui 那一趟：改名的输入框。
+    fn field(&mut self, ctx: &egui::Context, f: &PageIn) {
+        let (Some(r), Some(rect)) = (self.rename.as_mut(), self.title) else { return };
+        if let Some(commit) = rename::show(ctx, r, rect, f.theme, f.dpr) {
+            self.end_rename(commit);
+        }
+    }
+
+    fn take(&mut self) -> Vec<Effect> {
+        let mut out: Vec<Effect> = self.asks.drain(..).map(Effect::Send).collect();
+        out.append(&mut self.out);
+        out
+    }
+
+    fn undo(&self) -> bool {
+        true
+    }
+}
+
+
+/// 快照里的块是无序的：按位置排（先上后下、同行先左后右），点亮一串和画的先后才确定（日程的点亮一串也按它）。
+pub(crate) fn by_place(comps: &mut [&Component]) {
+    comps.sort_by(|a, b| a.pos[1].total_cmp(&b.pos[1]).then(a.pos[0].total_cmp(&b.pos[0])));
 }
 
 /// 一块在页面坐标里的矩形：存了大小用存的，没存按主题里这种组件的默认大小（主题单位 = 页面单位）。

@@ -18,7 +18,7 @@ use super::{
     study_end,
     study_place::{self, Places, Shape},
 };
-use crate::{layers::RECALL, measure::Measure, ops::Request};
+use crate::{layers::COVER, measure::Measure, ops::Request};
 
 /// 揭开答案的两种（设置 `[recall] reveal`）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -349,7 +349,7 @@ impl Study {
         let Some(it) = self.current() else { return };
         let (shown, kind) = (it.shown, it.face.as_ref().map(|fc| fc.kind));
         if f.input.pressed && self.fly.is_none() {
-            self.press = f.input.pointer.filter(|q| inside(*q) && ui.top(*q) == RECALL);
+            self.press = f.input.pointer.filter(|q| inside(*q) && ui.top(*q) == COVER);
         }
         let Some(start) = self.press else { return };
         let at = f.input.pointer.unwrap_or(start);

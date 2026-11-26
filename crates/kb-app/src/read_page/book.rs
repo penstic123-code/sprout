@@ -14,7 +14,8 @@ use kb_theme::ReadRule;
 use kb_ui::{Event, Flags, Icon, Key, Ui, id::Id as UiId};
 use serde_json::json;
 
-use super::{Book, In, data::Mark};
+use super::{Book, data::Mark};
+use crate::overlays::PageIn;
 use crate::{layers::PAGE, measure::Measure, ops::Request, page_shell};
 
 /// 摘录的 `quote` 在选中文字前后各多带几个字（书换版本时按原文找回位置，reading.md 第 3 节）。
@@ -129,7 +130,7 @@ impl Reading {
     }
 
     /// 画这一帧（PAGE 层）。sizes：每页尺寸（还没打开是空）；layers：取回来的文字层；marks：书上的摘录标记。
-    pub fn frame(&mut self, ui: &mut Ui, f: &In, sizes: &[[f32; 2]], layers: &HashMap<u32, TextLayer>, marks: &[Mark]) -> Drawn {
+    pub fn frame(&mut self, ui: &mut Ui, f: &PageIn, sizes: &[[f32; 2]], layers: &HashMap<u32, TextLayer>, marks: &[Mark]) -> Drawn {
         let (r, d, theme) = (&f.theme.ui.read, f.dpr, f.theme);
         self.area.reduced = f.reduced;
         self.flashing.reduced = f.reduced;
