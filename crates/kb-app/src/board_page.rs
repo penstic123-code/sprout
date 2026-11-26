@@ -26,6 +26,7 @@ use crate::{
     edit::{self, Editing},
     float_bar::{self, FloatBar},
     inbox_page::{self, InboxPage},
+    list_page::{self, ListPage},
     media_probe::Probe,
     views::Views,
     interact::Interact,
@@ -118,6 +119,8 @@ pub struct BoardPage {
     pub plan: PlanPage,
     /// 收集盒页（导航的"收集盒"，inbox_page/）：同闪卡页盖住白板露出来的那块，三者同时只开一个。页没开也数待整理几张（聊天面板的黄点）。
     pub inbox: InboxPage,
+    /// 目录 + 卡片流页（面包屑右端的钮，list_page/）：同上盖住白板露出来的那块。
+    pub list: ListPage,
     /// 白板托盘（按 I / 点对话栏"n 条待整理"，tray.rs）：底部升起，拖卡上白板。
     pub tray: Tray,
     /// 阅读（导航的"阅读"，read_page/）：书架同收集盒盖住白板露出来的那块；打开一本书沉浸，一半时右边露出这块白板。
@@ -163,6 +166,7 @@ impl BoardPage {
             home: UserPages::default(),
             plan: PlanPage::default(),
             inbox: InboxPage::default(),
+            list: ListPage::default(),
             tray: Tray::default(),
             read,
         }
@@ -175,7 +179,7 @@ impl BoardPage {
 
     /// 有别的页盖着白板（闪卡、设置、主页、日程、收集盒、阅读）。
     pub fn covers(&self) -> bool {
-        self.recall.open || self.settings.open || self.home.open || self.plan.open || self.inbox.open || self.read.open
+        self.recall.open || self.settings.open || self.home.open || self.plan.open || self.inbox.open || self.list.open || self.read.open
     }
 
     /// 悬着的文件松手会进收集盒时有几个（蒙层要出）；沉浸编辑页开着时它们插进纸里，不出。
@@ -448,6 +452,7 @@ impl Page for BoardPage {
             self.home.close();
             self.plan.close();
             self.inbox.close();
+            self.list.close();
             self.read.close();
         }
         match what {
@@ -588,6 +593,8 @@ impl Page for BoardPage {
         let inbox = &mut self.inbox;
         let mut inbox_busy = false;
         let inbox_in = inbox_page::In { theme, area, pointer, dpr, now, unix, snap };
+        let list_page = &mut self.list;
+        let list_in = list_page::In { theme, area, pointer, dpr, snap };
         let tray = &mut self.tray;
         let mut tray_busy = false;
         let mut covered = false;
@@ -628,6 +635,9 @@ impl Page for BoardPage {
             }
             if inbox.open {
                 inbox_busy = ui.layer(layers::INBOX, |ui| inbox.frame(ui, &inbox_in));
+            }
+            if list_page.open {
+                ui.layer(layers::LIST, |ui| list_page.frame(ui, &list_in));
             }
             // 书架在收集盒那一格；读书时沉浸，在编辑页那一层（聊天叫出来时仍在它上面）。
             if read.open {
@@ -671,6 +681,7 @@ impl Page for BoardPage {
             self.page.open(node, Origin::Note);
         }
         self.inbox.handle(&out.events);
+        self.list.handle(&out.events, snap);
         self.tray.handle(&out.events);
         // 盖住白板的页开着时托盘不出（托盘开着去别的页，回来不该还开着）。
         if covered {
@@ -747,6 +758,9 @@ impl Page for BoardPage {
                 cx.nav.current = row;
             }
             self.open(Opens::Inbox);
+        }
+        if let Some(i) = self.list.opened.take().and_then(|i| snap.instance(i)) {
+            self.page.open(i.node, Origin::Card(i.id));
         }
         if let Some(node) = self.inbox.opened.take() {
             self.page.open(node, Origin::Inbox);
