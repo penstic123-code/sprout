@@ -34,6 +34,7 @@ Knowledge Engine：左边 AI 聊天，右边空间白板知识库。读者：AI 
 | 递归展开：框够大就一层层摊开、屏幕上卡数上限、连线换代表和绕开纸叠 | [design/recursive-expand.md](design/recursive-expand.md) |
 | 侧边导航和编辑页 | [design/editor.md](design/editor.md) |
 | 记录页、收集盒（没摆上白板的卡）、导入管线（Obsidian / Markdown / 图片 / PDF、取文字、进检索） | [design/inbox.md](design/inbox.md) |
+| 导出：干净的 Markdown 文件夹（附件、双链）+ 每块白板一份 JSON Canvas | [design/export.md](design/export.md) |
 | 备份、多设备同步（加密操作日志段经同步盘中转）、手机快速记录 | [design/sync.md](design/sync.md) |
 | 闪卡复习：记忆曲线、复习记录、写回进度 | [design/recall.md](design/recall.md) |
 | 阅读和摘录：PDF、EPUB 阅读页，摘录卡的出处和回跳；导入见 inbox.md | [design/reading.md](design/reading.md) |

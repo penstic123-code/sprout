@@ -62,8 +62,8 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 | `kb-text` | 排版和编辑状态：段落排版、量字（`Measurer`）、命中测试、光标和选区（`Field`）；parley 只在这里，纯 CPU | 无内部依赖 |
 | `kb-ai` | 模型接入注册表、会话循环、`embed`。工具定义和白板概要的唯一入口在 kb-command（`tool_schema.rs` 的 `tool_specs`、`summary.rs` 的 `board_summary`），AI 和 MCP 共用；多层枢纽从快照搭图（`pivot_map.rs`），算法交给 kb-graph | domain、command、settings、graph |
 | `kb-app`（bin） | 窗口、事件循环、egui 输入框、把以上各部分接起来 | 全部 |
-| `kb-import` | 导入：库外文件、文件夹、Obsidian 库 → 收集盒里的卡（来源、链接映射、判重、分批、取消、进度），投递口监听；建卡拼成 `batch` 交给调用方，不认识命令层和存储实现 | domain、settings |
-| `kb-cli`（bin） | 命令行 → 命令层；`kb import` 经 kb-import | ai、command、domain、graph、import、retrieval、store |
+| `kb-import` | 导入：库外文件、文件夹、Obsidian 库 → 收集盒里的卡（来源、链接映射、判重、分批、取消、进度），投递口监听；建卡拼成 `batch` 交给调用方，不认识命令层和存储实现。导出（`export` 模块，design/export.md）：快照 → 库外的 Markdown 文件夹和 JSON Canvas，框的大小用 kb-layout | domain、layout、settings |
+| `kb-cli`（bin） | 命令行 → 命令层；`kb import`、`kb export` 经 kb-import | ai、command、domain、graph、import、retrieval、store |
 | `kb-mcp`（bin） | MCP 工具 → 命令层 | command、domain、store、retrieval（只在启动时经 `kb_retrieval::attach` 接线） |
 | `kb-retrieval` | 本地向量（candle）+ 全文，RRF 混合检索；后台线程按块哈希增量算向量；模型首次使用时下载到 `%APPDATA%\knowledge-engine\models\`。接线只有 `attach(存储, 文件夹)` 一个入口；存储持有检索，检索只弱引用存储 | domain、settings（存储经 `VectorStore` trait） |
 
@@ -79,7 +79,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
                     \        \              |
                      +------- kb-app -------+
                               |
-                    kb-cli / kb-mcp (command + store)；kb-import 只认 domain，批次由 kb-app / kb-cli 交给命令层
+                    kb-cli / kb-mcp (command + store)；kb-import 只认 domain（导出另用 layout 算框），批次由 kb-app / kb-cli 交给命令层
 ```
 
 `kb-settings` 是叶子（只依赖 toml），kb-theme、kb-command、kb-ai、kb-retrieval 用它读分层设置，图里不画。
@@ -103,6 +103,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 | 整理线程（kb-app `organize_timer.rs`，同时只有一条） | 跑 `kb_ai::organize`：写入和 AI 聊天一轮一样经命令层交给写入线程，结果 id 交回命令线程 | 碰窗口；kb-app 自己调 `exec` |
 | 文档线程（kb-reader `thread.rs`，一条，线程名 kb-reader） | 唯一持有 PDFium（由 kb-app `main.rs` 起，`Reader` 归 main；书页位图 `Books` 和取文字 `Extractor` 各取一个客户端）（绑 dll 约 0.5 秒也在这里）；一个优先队列：开书 > 看得见的页 > 预取 > 文字层 > 导入取字（最低档，一次一页）；每个客户端（阅读页、导入管线）交“现在还缺的全部活”，新的一份换掉旧的；回信寄给提活的客户端并调它的 wake；取文字的客户端（kb-reader extract 模块的 `Extractor`）没有自己的线程，就在这个 wake 里收信、排下一件，整份取完经 `Store::put_extract` 交给写入线程（不等落盘） | 碰 GPU、界面状态；直接写库（取字结果经存储接口） |
 | 导入线程（kb-import `run.rs` 的 `spawn`，一次导入一条，线程名 kb-import） | 读库外文件、解析 Obsidian 链接、经 `Store::import_file` 复制附件、拼每批的 `batch`；批次交给命令线程执行（`Submit`），每批后报进度、看取消标志（停在当前批之后）；所有批次的操作 id 交回，记成一次撤销 | 调 `exec`、碰窗口 |
+| 导出线程（kb-import 的 `export::spawn`，一次导出一条，线程名 kb-export） | 读快照和 `files/`，往库外的目标文件夹写笔记、附件、`.canvas`；每 `[export] chunk` 个单元报进度、看取消标志 | 写知识库、调 `exec`、碰窗口 |
 | 投递口线程（kb-import `drop_box.rs`，一条，线程名 kb-import-drop） | 一个 notify 监听 `inbox/` 和 `[import] drop_dirs`，启动时先扫一遍；每个文件一个 batch（操作 id 由文件名和内容哈希算，重收去重），交给命令线程，写成了删掉投递口里的那份 | 调 `exec`、碰窗口；监听 notes/（归 kb-store） |
 | 写入线程（一个） | 独占 SQLite 写连接和 Markdown 写入，从通道收操作；存储关掉时先停文件监听、再等它退出，之后库的文件没人拿着。空闲时分批归档 op_log；WAL 超过 `[store] wal_limit` 时 checkpoint；关库前空闲页超过 `vacuum_free_percent` 才 VACUUM（`kb-store/src/maintain.rs`） | — |
 | Tokio | 模型流式请求、MCP | 直接写库 |

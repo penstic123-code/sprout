@@ -126,10 +126,11 @@ Knowledge Engine 程序入口。
 |---|---|---|
 | `examples/synth.rs` | 200 | `cargo run --example synth -- <空文件夹> [cards=10000] [dry=true]`：写一个假知识库给多层枢纽量性能、给实验室看样（design/space.md）。 |
 | `src/chat.rs` | 48 | `kb <知识库> chat "一句话" [--model claude]`：不开界面跑一轮 AI 对话，在终端打印文字、工具调用和结束状态。 |
+| `src/export.rs` | 46 | `kb <知识库> export <目录> [--notes] [--boards]`：把知识库导出成库外的 Markdown 文件夹和 JSON Canvas（design/export.md）。 |
 | `src/help.rs` | 29 | 不写命令时的帮助：从各命令自己声明的 JSON Schema 生成，每个命令一行用途，每个参数一行"名（类型，必填）说明"。 |
 | `src/import.rs` | 23 | `kb <知识库> import <路径> [<路径> ...]`：把库外的文件、文件夹、Obsidian 库导入成收集盒里的卡（design/inbox.md 第 5 节）。 |
 | `src/key.rs` | 32 | `kb key set [密钥]`：存 API 密钥（不写在命令后面时从标准输入读一行，免得进命令历史）；`kb key clear`：删掉。 |
-| `src/main.rs` | 83 | 命令行：`kb <知识库文件夹> [命令 [名=值 ...]]`，走和界面、AI 同一套命令层（plan.md 4）。 |
+| `src/main.rs` | 86 | 命令行：`kb <知识库文件夹> [命令 [名=值 ...]]`，走和界面、AI 同一套命令层（plan.md 4）。 |
 | `src/organize.rs` | 20 | `kb <知识库> organize [--model claude]`：立刻跑一次每日整理，打印摘要和统计。 |
 | `src/pivots.rs` | 78 | `kb <知识库> pivots [--json]`：算一遍多层枢纽（kb-ai 的 pivot_map，和整理用的同一份）， |
 | `src/usage.rs` | 27 | `kb <知识库> usage [--days N]`：按任务、模型汇总模型用量（design/tokens.md 第 7 节），默认最近 7 天。 |
@@ -286,18 +287,25 @@ Knowledge Engine 程序入口。
 
 导入（design/inbox.md 第 5 节）：库外的文件、文件夹、Obsidian 库 → 收集盒里的卡；投递口监听。
 
-内部依赖：kb-domain、kb-settings
+内部依赖：kb-domain、kb-settings、kb-layout
 
 | 文件 | 行数 | 说明 |
 |---|---|---|
 | `src/drop_box.rs` | 124 | 投递口（design/inbox.md 5.1、sync.md 第 3 节）：知识库里的 `inbox/` 加 `[import] drop_dirs`，出现的文件导入成草稿卡后移走 |
-| `src/lib.rs` | 33 | 导入（design/inbox.md 第 5 节）：库外的文件、文件夹、Obsidian 库 → 收集盒里的卡；投递口监听。 |
+| `src/export/canvas.rs` | 62 | 一块白板 → JSON Canvas 1.0（jsoncanvas.org/spec/1.0，design/export.md 第 4 节）。 |
+| `src/export/layout.rs` | 101 | 一块白板摊平到 JSON Canvas 的一个坐标系里（design/export.md 第 4 节「坐标」）。 |
+| `src/export/mod.rs` | 162 | 导出（design/export.md）：知识库 → 库外一个干净的文件夹：`notes/` 的 Markdown、`files/` 的附件、`boards/` 每块白板一份 JSON Canvas。 |
+| `src/export/names.rs` | 68 | 导出后每张卡的文件名，和按它改写双链（design/export.md 第 3 节）。 |
+| `src/export/notes.rs` | 64 | 一张卡 → `notes/<文件名>.md`，它引用的附件 → `files/`（design/export.md 第 3 节）。 |
+| `src/export/settings.rs` | 42 | 导出的设置：默认值在 `assets/reader/defaults.toml` 的 `[export]`（和 `[import]` 同一个文件），知识库 `settings.toml` 逐项覆盖。 |
+| `src/lib.rs` | 37 | 导入（design/inbox.md 第 5 节）：库外的文件、文件夹、Obsidian 库 → 收集盒里的卡；投递口监听。 |
 | `src/links.rs` | 99 | 别处笔记里的链接 → 本库的写法（design/inbox.md 5.4）。分两步：`find` 先把每个链接解析到来源里的某个文件 |
 | `src/note.rs` | 45 | 别处的 Markdown 文件 → 一张卡的字段（design/inbox.md 5.3、5.4）：标题是文件名，frontmatter 照收。 |
-| `src/pipeline.rs` | 251 | 一个来源 → 一串"单元"，每个单元是一张卡（或一张文件夹的主题卡）要交的几步命令（design/inbox.md 5.3、5.4）。 |
+| `src/pipeline.rs` | 253 | 一个来源 → 一串"单元"，每个单元是一张卡（或一张文件夹的主题卡）要交的几步命令（design/inbox.md 5.3、5.4）。 |
 | `src/run.rs` | 139 | 一次导入（design/inbox.md 5.7）：先数出总数，再每 `chunk` 个单元拼成一个 batch 交出去；每批之后报一次进度、看一眼取消标志。 |
 | `src/settings.rs` | 25 | 导入的设置：默认值在 `assets/reader/defaults.toml` 的 `[import]`（和取文字同一张表），知识库 `settings.toml` 逐项覆盖（kb-settings）。 |
 | `src/tree.rs` | 164 | 一个来源（文件或文件夹）里有什么：走一遍文件夹，按扩展名分类，再按 Obsidian 的规则把链接目标找到文件（design/inbox.md 5.4）。 |
+| `tests/export.rs` | 103 | 往返：临时文件夹里造一个小库（双链、附件、属性、一块带框和连线的白板）→ 导出 → 用 kb-import 导进一个新库 |
 | `tests/obsidian.rs` | 138 | 往返：在临时文件夹里造一个小 Obsidian 库 → 导入 → 笔记、双链、附件、主题卡都在；再导一次不翻倍； |
 
 ## kb-layout
@@ -312,7 +320,7 @@ Knowledge Engine 程序入口。
 | `src/lib.rs` | 47 | 布局（docs/design/extending.md）：纯函数，节点和边进，坐标出。不碰快照、不写库； |
 | `src/place.rs` | 113 | 放卡和推开（design/space-build.md 一条不变式第 2、5 条）：纯函数，只看矩形。 |
 | `src/radial.rs` | 81 | 放射：聚焦用。钉住的节点是中心，不动；和中心直接相连的排第一圈，再隔一层的排第二圈， |
-| `src/space.rs` | 187 | 空间几何（design/space-build.md「框的几何」）：从里往外算每个框的外框，和"子 → 父"的坐标变换。 |
+| `src/space.rs` | 194 | 空间几何（design/space-build.md「框的几何」）：从里往外算每个框的外框，和"子 → 父"的坐标变换。 |
 | `src/tree.rs` | 93 | 树状图排布（design/space.md 规则 5）：从左往右长，一层一列，同层上下排开，父节点在它的子节点中间。 |
 
 ## kb-mcp

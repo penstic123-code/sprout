@@ -14,8 +14,8 @@
 | `kb-command` | kb-domain、kb-layout、kb-settings | kb-ai、kb-app、kb-cli、kb-mcp |
 | `kb-domain` | — | kb-ai、kb-app、kb-cli、kb-command、kb-graph、kb-import、kb-layout、kb-mcp、kb-reader、kb-retrieval、kb-scene、kb-store |
 | `kb-graph` | kb-domain | kb-ai、kb-cli |
-| `kb-import` | kb-domain、kb-settings | kb-cli |
-| `kb-layout` | kb-domain | kb-app、kb-command、kb-scene |
+| `kb-import` | kb-domain、kb-layout、kb-settings | kb-cli |
+| `kb-layout` | kb-domain | kb-app、kb-command、kb-import、kb-scene |
 | `kb-mcp` | kb-command、kb-domain、kb-retrieval、kb-store | — |
 | `kb-motion` | kb-theme | kb-app、kb-scene、kb-ui |
 | `kb-reader` | kb-domain、kb-settings | kb-app |
@@ -60,6 +60,7 @@ graph BT
   kb_command[kb-command] --> kb_settings[kb-settings]
   kb_graph[kb-graph] --> kb_domain[kb-domain]
   kb_import[kb-import] --> kb_domain[kb-domain]
+  kb_import[kb-import] --> kb_layout[kb-layout]
   kb_import[kb-import] --> kb_settings[kb-settings]
   kb_layout[kb-layout] --> kb_domain[kb-domain]
   kb_mcp[kb-mcp] --> kb_command[kb-command]
@@ -248,6 +249,7 @@ graph BT
 | `kb-app/organize_timer.rs` | 73：thread::spawn | — |
 | `kb-app/player.rs` | 58：thread::Builder `kb-player` | 57 |
 | `kb-import/drop_box.rs` | 71：thread::Builder `kb-import-drop` | 58 |
+| `kb-import/export/mod.rs` | 135：thread::Builder `kb-export` | — |
 | `kb-import/run.rs` | 131：thread::Builder `kb-import` | — |
 | `kb-mcp/server.rs` | 82：spawn_blocking | — |
 | `kb-reader/thread.rs` | 49：thread::Builder `kb-reader` | 48、55 |

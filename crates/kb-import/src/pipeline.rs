@@ -211,10 +211,12 @@ impl Pipeline {
 }
 
 /// 文件夹 → 主题卡（design/inbox.md 5.4）：标题是文件夹名，成员是里面的卡和子文件夹的主题卡，草稿（整理之后可以改，都要用户确认）。
-/// 来源根本身不建（它就是被导入的那个库）。库里已有同名主题卡就认它，只补成员，所以同一个库导两次不会多出主题卡。
+/// 来源根本身不建（它就是被导入的那个库），根下的 notes/、files/ 也不建。库里已有同名主题卡就认它，只补成员，所以同一个库导两次不会多出主题卡。
 /// 深的在前：父文件夹的主题卡连子文件夹的主题卡时，后者已经建好。
 fn topics(tree: &Tree, cards: &[Option<Card>], snap: &Snapshot, shared: &mut Shared) -> Vec<Topic> {
     let mut folders = tree.folders();
+    // 来源根下的 notes/、files/ 是知识库（和导出，design/export.md）的布局，不是分类：导回导出的文件夹不多出"notes"主题卡。
+    folders.retain(|f| f != kb_domain::note::NOTES_DIR && f != media::FILES_DIR);
     folders.sort_by_key(|f| std::cmp::Reverse(f.matches('/').count()));
     let mut out: Vec<Topic> = Vec::new();
     for f in &folders {

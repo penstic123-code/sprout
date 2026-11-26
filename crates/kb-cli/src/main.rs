@@ -4,11 +4,13 @@
 //! `pivots [--json]` 导出多层枢纽（space.md 交换格式）。假库用 `cargo run -p kb-cli --example synth` 生成。`chat "一句话" [--model claude]` 跑一轮 AI 对话（默认假模型）。
 //! `usage [--days N]` 按任务、模型汇总模型用量。
 //! `import <路径> ...` 导入库外的文件、文件夹、Obsidian 库（kb-import）。
+//! `export <目录> [--notes] [--boards]` 导出成库外的 Markdown 文件夹和 JSON Canvas（kb-import 的 export）。
 //! `kb key set` / `kb key clear`：存 / 清 API 密钥（Windows 凭据管理器，不属于某个知识库，所以不写文件夹）。
 
 use std::{path::Path, process::ExitCode, sync::Arc};
 
 mod chat;
+mod export;
 mod help;
 mod import;
 mod key;
@@ -60,6 +62,7 @@ fn run() -> Result<(), String> {
         Some("organize") => organize::run(dir, engine, &argv[2..]),
         Some("pivots") => pivots::run(dir, engine, &argv[2..]),
         Some("import") => import::run(dir, store, &engine, &argv[2..]),
+        Some("export") => export::run(dir, store, &engine, &argv[2..]),
         None => {
             print!("{}", help::text(&engine.commands()));
             Ok(())

@@ -108,10 +108,10 @@ pub fn run(job: &Job, submit: &mut dyn Submit, cancel: &Cancel, on: &mut dyn FnM
     Ok(report)
 }
 
-/// 正在跑的导入：`cancel` 停在当前批之后；drop 不等它，`join` 才等。
+/// 正在跑的导入或导出：`cancel` 停在当前批（导出是当前单元）之后；drop 不等它，`join` 才等。
 pub struct Handle {
-    cancel: Cancel,
-    thread: JoinHandle<()>,
+    pub(crate) cancel: Cancel,
+    pub(crate) thread: JoinHandle<()>,
 }
 
 impl Handle {

@@ -7,8 +7,12 @@
 //!
 //! 线程：`spawn` 起一条 kb-import 线程跑一次导入（读库外文件、复制附件、拼批次），进度和结果经回调交出；
 //! 投递口（`drop_box::watch`）是另一条 kb-import-drop 线程。两条都不碰窗口、不调 `exec`。
+//!
+//! 导出（`export`，design/export.md）是反方向：快照 → 库外的 Markdown 文件夹和 JSON Canvas，同一套 `Cancel` / `Handle`、
+//! 同样形状的 `Event` / `Report`，在自己的 kb-export 线程上跑，只读不写库。
 
 mod drop_box;
+pub mod export;
 mod links;
 mod note;
 mod pipeline;
