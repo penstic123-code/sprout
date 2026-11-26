@@ -11,6 +11,7 @@ pub mod components;
 pub mod content;
 pub mod cover;
 pub mod cull;
+pub mod decor;
 pub mod doodle;
 pub mod draw;
 pub mod fit;

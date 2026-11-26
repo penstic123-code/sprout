@@ -22,7 +22,6 @@ pub struct Settings {
     pub view: ViewSettings,
     /// 自建页面的格子（design/views.md「排版」）。
     pub page: PageSettings,
-    pub draw: DrawSettings,
     pub output: crate::OutputSettings,
     /// `[import]` 表和取文字（kb-reader）、导入（kb-import）共用，这里只认 read 要的那一项。
     pub import: ImportSettings,
@@ -153,13 +152,6 @@ impl SpaceSettings {
     pub fn geometry(&self) -> kb_layout::space::Geometry {
         kb_layout::space::Geometry { slot: self.slot, scale: self.scale, pad: self.pad, pads: self.pads }
     }
-}
-
-#[derive(Clone, Debug, Deserialize)]
-pub struct DrawSettings {
-    /// 画笔名、色板名的名单（命令说明的枚举；kb-theme 核对主题里都有）。
-    pub brushes: Vec<String>,
-    pub colors: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]

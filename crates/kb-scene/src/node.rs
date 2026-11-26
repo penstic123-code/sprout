@@ -6,6 +6,7 @@ use kb_theme::{Align as SkinAlign, Doodles, NodeStyle, Part, Pencil, Skin, TextS
 
 use crate::{
     content::Content,
+    decor,
     draw::{Prim, Rect},
     painter::{Painter, text_color},
     path, sheet,
@@ -170,12 +171,7 @@ impl NodeView<'_> {
     }
 }
 
-/// 标题页签（[heading.tab]）：卡顶探出一枚区域色签，离卡左边 tab_x；签的下半截压在纸下（先画签再画纸），只露出 tab[1] 高，顶上是圆的。
+/// 标题页签（[heading.tab]，几何在 decor.rs）。
 fn tab(p: &mut Painter, s: &NodeStyle, rect: Rect, k: f32) {
-    let ([w, h], x) = (s.hl.tab.map(|v| v * k), rect[0] + s.hl.tab_x * k);
-    if w <= 0.0 || h <= 0.0 {
-        return;
-    }
-    let color = p.fade(s.hl.color);
-    p.out.push(Prim::Fill { rect: [x, rect[1] - h, x + w, rect[1] + h], radius: h, corner: 1.0, color });
+    decor::tab(p.out, &s.hl, rect, k, p.opacity);
 }

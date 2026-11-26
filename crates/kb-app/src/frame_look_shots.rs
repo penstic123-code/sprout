@@ -18,7 +18,7 @@ use crate::{
 /// 展开（框里的卡标题看得清）、收起成目录卡、远看。
 const STATES: [(&str, f64); 3] = [("open", 1.25), ("closed", 0.7), ("far", 0.2)];
 /// 两个框的背景：涂一种纸色、无背景。
-const BACKS: [&str; 2] = ["tint = \"sage\"\nfill = \"@bg\"", "fill = \"$clear\""];
+const BACKS: [&str; 2] = ["tint = \"sage\"\nfill = \"@soft\"", "fill = \"$clear\""];
 /// 框和框的间距（世界单位）：一列一种皮肤，一行一种背景。
 const STEP: [f64; 2] = [900.0, 330.0];
 const TITLES: [&str; 3] = ["平行结构", "每天写一段", "删掉多余的词"];

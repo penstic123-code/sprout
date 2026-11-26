@@ -40,6 +40,7 @@ pub(crate) fn shoot(s: &mut Shooter, theme: &Theme, style: &str, size: (u32, u32
     look.style = style.into();
     let mut page = SettingsPage::default();
     page.set_look(&look);
+    page.desks_now();
     page.show();
     page.scroll_to(scroll);
     fill(&mut page);

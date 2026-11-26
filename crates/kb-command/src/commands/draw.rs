@@ -9,7 +9,6 @@ use kb_domain::{page_anchor::PageAnchor, shape, Change, Id, Instance, Snapshot, 
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::settings::{DrawSettings, Settings};
 use crate::{command::*, ids::new_id, notes::node_id};
 
 pub struct Draw;
@@ -21,11 +20,17 @@ const GAP: f64 = 12.0;
 const STICKER: f64 = 44.0;
 const TAPE: f64 = 96.0;
 
-/// 画笔、色板名单：命令层默认设置的 `[draw]` 是唯一来源（kb-theme 加载时核对主题里每个名字都有）；
+/// 画笔、色板名单：assets/draw.toml 是唯一来源（kb-theme 加载时核对主题里每个名字都有）；
 /// 写进 schema 的枚举，AI 写错的名字在校验时就报错，不会存成笔迹再静默当 pen 画。
-fn draw_names() -> &'static DrawSettings {
-    static LIST: OnceLock<DrawSettings> = OnceLock::new();
-    LIST.get_or_init(|| Settings::load(None).expect("命令层默认设置").draw)
+#[derive(Deserialize)]
+struct DrawNames {
+    brushes: Vec<String>,
+    colors: Vec<String>,
+}
+
+fn draw_names() -> &'static DrawNames {
+    static LIST: OnceLock<DrawNames> = OnceLock::new();
+    LIST.get_or_init(|| toml::from_str(include_str!("../../../../assets/draw.toml")).expect("draw.toml"))
 }
 
 fn strs(v: &'static [String]) -> Vec<&'static str> {

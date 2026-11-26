@@ -49,7 +49,6 @@ track = "mix($shade, $clear, 0.92)"      # 进度条底
 clear = "#282A2E00"
 # ── 便签：实色只有这两种，都从区域色源来
 sticky      = "$palette.sun"
-sticky_pink = "mix($palette.coral, $face, 0.6)"   # 珊瑚 40% 进纸色
 # ── 画笔的两种颜料（墨色和调色盘以后从七个源色取，restyle-v3.md 冲突 13）
 mark = "#FFE36E"
 # ── 有事等着的小黄点（收集盒有待整理：聊天收起后那枚圆钮的角上）
@@ -174,11 +173,7 @@ font_title = "$font_ui"
 font_body  = "$font_ui"
 font_serif = "$font_ui"
 font_hand  = "$font_ui"
-font_text  = "$font_ui"
-red      = "$ink"        # j 没有红：原来取红的点缀先取墨
 ring     = "$clear"      # j 的卡不描边，靠棱
-sh_contact   = "$sh_e1_near"
-sh_ambient   = "$sh_e1_far"
 sh_lift      = "$sh_e2_far"
 sh_float     = "$sh_e2_far"
 sh_page      = "$sh_e2_far"
@@ -189,36 +184,24 @@ w_hair  = 0.75
 w_rule  = 4
 w_now   = 2   # 周历的现在线
 t_lead    = 16
-t_display = 32
 t_ask     = 44   # 闪卡复习：短问题（≤ 6 字）、长问题、答案（ui-redesign.md「闪卡规矩」复习卡）
 t_ask2    = 28
 t_answer  = 19
 seal      = "#EBE6DE"   # 闪卡封纸：比卡面暗、略暖（restyle-v3.md 1.6，只在 [recall.seal] 用）
-t_numeral = 50
 u_meta  = 12
 u_ctrl  = 13
 u_body  = 15
 u_head  = 20
-u_title = 32
-u_display      = 46
 u_display_half = 38
-u_read         = 16
-u_lead         = 21
 lh_tight = 1.15
 lh_title = 1.25
 lh_meta  = 1.3
 lh_body  = 1.75
 lh_row   = 2.6
-o_trace = 0.07
 o_faded = 0.12
-o_hair  = 0.22
 o_dim   = 0.35
 o_half  = 0.5
-o_full  = 1
 
-dot    = 4
-pen    = 2.4
-meta   = "{kind} · {time}"
 
 [global]
 background = "$desk"
@@ -267,9 +250,6 @@ overshoot         = 0
 taper             = 0
 step              = 2
 grain             = 0
-# 画的线的基准宽（w_brush）：doodle_ref 单位大时这么宽，更大按边长平方根加粗。
-doodle_width      = 2.4
-doodle_ref        = 24
 # 马克笔一笔落在一行字的哪里：[从行高的几成起, 占行高几成]（聊天粗体下的宽带）。
 marker            = [0.48, 0.38]
 
@@ -282,7 +262,7 @@ overshoot         = 0
 taper             = 0.6
 
 # 录音卡的波形（kb-scene skins/wave.rs）：探测时整段压成 points 个峰值（kb-app media_probe.rs，存进 .kb/cache/media/），
-# 画成一条一上一下的画的线，笔宽 pen（单位；同 [pencil] doodle_width 是笔性，不走线宽 token）；dot 是播放时沿波形走的朱红小点的半径（单位）；
+# 画成一条一上一下的画的线，笔宽 pen（单位，不走线宽 token）；dot 是播放时沿波形走的朱红小点的半径（单位）；
 # meta 是元信息一行探测到时长时的写法（{kind} 功能名，{time} 时长）。
 [wave]
 points = 48

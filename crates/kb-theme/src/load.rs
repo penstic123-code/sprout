@@ -10,8 +10,8 @@ use crate::{Frame, NodePatch, Recipe, Rgba, Theme, region};
 /// 编进程序的默认主题，用户文件都是盖在它上面的覆盖。
 pub const EMBEDDED: &str = include_str!("../../../assets/theme/default.toml");
 
-/// 画笔、色板的名单在命令层默认设置的 `[draw]`（功能名单，AI 命令和工具条共用的唯一来源）。
-const DRAW: &str = include_str!("../../../assets/commands/defaults.toml");
+/// 画笔、色板的名单（功能名单，AI 命令和工具条共用的唯一来源，kb-command 读的也是这一份）。
+const DRAW: &str = include_str!("../../../assets/draw.toml");
 
 /// 三张桌面（设置 `[look] style`，restyle-v3.md「定稿后补答」）：每份只写和 default.toml 不同的部分，整套换桌面、面、墨、影色。
 /// 暖白就是 default.toml 本身，它那份是空的。退役的旧风格在 assets/theme/retired/styles/，不加载。
@@ -34,28 +34,51 @@ pub fn load(files: &[&Path]) -> Result<Theme, String> {
     load_with(files, &[], &[])
 }
 
-/// 同上，但在 before 和 after 两批文件之间按顺序插几层 TOML 文本（风格、由设置生成的覆盖，kb-app themes.rs），
+/// 同上，但在 before 和 after 两批文件之间按顺序插几层 TOML 文本（风格，kb-app themes.rs），
 /// 用户文件放 after 仍能盖过它们。
 pub fn load_with(before: &[&Path], overlays: &[&str], after: &[&Path]) -> Result<Theme, String> {
-    let mut texts = vec![EMBEDDED.to_string()];
-    let read = |files: &[&Path], texts: &mut Vec<String>| -> Result<(), String> {
+    load_tweaked(before, overlays, &|_| Ok(Table::new()), after)
+}
+
+/// 再多一层：由前面合好的 `[tokens]`（还没换 `$`）算出一层覆盖盖上去，用户文件（after）仍在它之上。
+/// 字体设置那层要读原来的字体、字号 token（kb-app themes.rs）；在这里算，整套 TOML 只解析一遍。
+pub fn load_tweaked(before: &[&Path], overlays: &[&str], tweak: &dyn Fn(&Table) -> Result<Table, String>, after: &[&Path]) -> Result<Theme, String> {
+    let mut tree = merge_layers(&[EMBEDDED])?;
+    let files = |files: &[&Path], tree: &mut Table| -> Result<(), String> {
         for f in files.iter().filter(|f| f.exists()) {
-            texts.push(std::fs::read_to_string(f).map_err(|e| format!("{}: {e}", f.display()))?);
+            kb_settings::merge(tree, parse(&std::fs::read_to_string(f).map_err(|e| format!("{}: {e}", f.display()))?)?);
         }
         Ok(())
     };
-    read(before, &mut texts)?;
-    texts.extend(overlays.iter().map(|o| o.to_string()));
-    read(after, &mut texts)?;
-    from_layers(&texts.iter().map(String::as_str).collect::<Vec<_>>())
+    files(before, &mut tree)?;
+    for o in overlays {
+        kb_settings::merge(&mut tree, parse(o)?);
+    }
+    let layer = tweak(tree.get("tokens").and_then(Value::as_table).unwrap_or(&Table::new()))?;
+    kb_settings::merge(&mut tree, Table::from_iter([("tokens".to_string(), Value::Table(layer))]));
+    files(after, &mut tree)?;
+    build(tree)
+}
+
+fn parse(text: &str) -> Result<Table, String> {
+    text.parse::<Table>().map_err(|e| e.to_string())
+}
+
+fn merge_layers(layers: &[&str]) -> Result<Table, String> {
+    let mut tree = Table::new();
+    for text in layers {
+        kb_settings::merge(&mut tree, parse(text)?);
+    }
+    Ok(tree)
 }
 
 /// 合并几段 TOML 文本，后者盖前者。
 pub fn from_layers(layers: &[&str]) -> Result<Theme, String> {
-    let mut tree = Table::new();
-    for text in layers {
-        kb_settings::merge(&mut tree, text.parse::<Table>().map_err(|e| e.to_string())?);
-    }
+    build(merge_layers(layers)?)
+}
+
+/// 合好的一棵 TOML 树 → 主题：换 token、转类型、核对名字。
+fn build(mut tree: Table) -> Result<Theme, String> {
     let mut take = |k: &str| match tree.remove(k) {
         Some(Value::Table(t)) => t,
         _ => Table::new(),
@@ -120,7 +143,8 @@ pub fn from_layers(layers: &[&str]) -> Result<Theme, String> {
     if let Some(g) = theme.frame.cover.glyphs.iter().find(|g| !theme.doodle.contains_key(*g)) {
         return Err(format!("[frame.cover] glyphs 里的线图 {g} 不在 [doodle] 里"));
     }
-    let names = |k: &str| -> Vec<String> { DRAW.parse::<Table>().expect("命令默认设置")["draw"][k].as_array().expect("[draw] 名单").iter().map(|n| n.as_str().expect("名字").to_string()).collect() };
+    let draw = parse(DRAW).expect("draw.toml");
+    let names = |k: &str| -> Vec<String> { draw[k].as_array().expect("draw.toml 名单").iter().map(|n| n.as_str().expect("名字").to_string()).collect() };
     theme.stroke.brushes = names("brushes");
     theme.stroke.colors = ["ink".to_string()].into_iter().chain(names("colors")).collect();
     // 皮肤名写错就退回 card，所以 card 必须在；功能的默认皮肤也必须存在。
@@ -171,16 +195,7 @@ fn resolve(v: &mut Value, tokens: &Table) -> Result<(), String> {
 }
 
 /// stack 是正在展开的 token 名；再碰到栈里的名字就是成环（含数组、表里引用的情况），报整条链。
-/// 旧的色板格名在这里换成新的（restyle-v3.md 1.6）："@bg" 读作 "@soft"，"@mid" 读作 "$face"——主题文件和
-/// 白板数据里的实例覆盖都走这一处，旧数据不用改。
 fn expand(v: &mut Value, tokens: &Table, stack: &mut Vec<String>) -> Result<(), String> {
-    if let Value::String(s) = v {
-        match s.as_str() {
-            "@bg" => *s = "@soft".into(),
-            "@mid" => *s = "$face".into(),
-            _ => {}
-        }
-    }
     match v {
         // mix(a, b, t) 里的 "$名字" 换成那个 token 的文字，再由 Rgba::parse 一次算完。
         Value::String(s) if s.starts_with("mix(") && s.contains('$') => {

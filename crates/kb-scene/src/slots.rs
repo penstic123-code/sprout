@@ -10,6 +10,7 @@ use crate::{
     content::Content,
     draw::{Align, Prim, Rect},
     measure,
+    decor,
     painter::{Painter, text_color},
     doodle,
     path::{self, polyline},
@@ -84,23 +85,13 @@ fn title(p: &mut Painter, s: &NodeStyle, c: &Content, b: Room, al: Align) -> f32
     text(p, &c.title, ts, b, al)
 }
 
-/// 标题装饰压在字下面，一行一条（荧光笔像 CSS 的 box-decoration-break: clone）：荧光笔从行框的 band[0] 到 band[1]、
-/// 左右各伸出 pad；下划线在行框的 band[0] 处、宽 line。
+/// 标题装饰压在字下面，一行一条（几何在 decor.rs，浮条胶囊同用）。
 fn heading(p: &mut Painter, h: &HeadingStyle, ts: &TextStyle, lines: &[String], b: Room, al: Align) {
     let (k, lh) = (p.k, line_h(p, ts));
     for (i, l) in lines.iter().enumerate() {
         let w = (measure::width(l, ts.size, ts.tracking) * k).min(b.w);
         let x = if al == Align::Center { b.x - w / 2.0 } else { b.x };
-        let top = b.y + i as f32 * lh;
-        if h.mark.0[3] > 0.0 {
-            let pad = h.pad * k;
-            let rect = [x - pad, top + lh * h.band[0], x + w + pad, top + lh * h.band[1]];
-            p.out.push(Prim::Fill { rect, radius: pad / 2.0, corner: 1.0, color: p.fade(h.mark) });
-        }
-        if h.line > 0.0 {
-            let y = top + lh * h.band[0];
-            p.out.push(Prim::Fill { rect: [x, y, x + w, y + h.line * k], radius: 0.0, corner: 1.0, color: p.fade(h.color) });
-        }
+        decor::line_marks(p.out, h, [x, w], [b.y + i as f32 * lh, lh], k, p.opacity);
     }
 }
 

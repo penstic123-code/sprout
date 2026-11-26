@@ -91,6 +91,16 @@ fn sections(look: &Look, theme: &Theme) -> Vec<Section> {
     ]
 }
 
+/// 小桌面颜色的后台计算：第一次画页时起线程（合三份主题要几十毫秒，不能卡界面线程），好了换上。
+/// 只读内置默认 + styles/ 那几份，和用户的主题文件、主题版本无关，所以不用重算。
+#[derive(Default)]
+enum Desks {
+    #[default]
+    Idle,
+    Pending(std::sync::mpsc::Receiver<Vec<[Color; 3]>>),
+    Ready(Vec<[Color; 3]>),
+}
+
 #[derive(Default)]
 pub struct SettingsPage {
     /// 开着（导航点了"设置"）。
@@ -99,8 +109,8 @@ pub struct SettingsPage {
     pub look: Option<Look>,
     /// 往下翻了多少（物理像素）。
     scroll: f32,
-    /// 三张小桌面各自的颜色（桌面、卡、便签），按 styles/ 各合一份主题读出来；主题版本变了重算。
-    desks: Option<(u64, Vec<[Color; 3]>)>,
+    /// 三张小桌面各自的颜色（桌面、卡、便签），按 styles/ 各合一份主题读出来；只算一次、在后台算。
+    desks: Desks,
     /// 密钥：在换（输入框开着）、打的字、框在哪（egui 打在上面）。
     pub key_open: bool,
     key_draft: String,
@@ -118,6 +128,12 @@ impl SettingsPage {
     /// 命令线程写完设置回来的那一份（启动时 `Reply::Opened` 也带一份）。
     pub fn set_look(&mut self, look: &Look) {
         self.look = Some(look.clone());
+    }
+
+    /// 截图用：小桌面颜色现算好（离屏截图只有两帧，等不了后台线程）。
+    pub fn desks_now(&mut self) {
+        let names: Vec<String> = self.look.iter().flat_map(|l| l.styles.iter().map(|[name, _]| name.clone())).collect();
+        self.desks = Desks::Ready(desk_colors(&names));
     }
 
     /// 截图用：翻到哪。
@@ -144,16 +160,26 @@ impl Overlay for SettingsPage {
         let Some(look) = &self.look else { return false };
         let secs = sections(look, p.theme);
         let over = p.input.pointer.is_some_and(|q| q[0] >= p.area[0] && q[0] < p.area[2] && q[1] >= p.area[1] && q[1] < p.area[3]);
-        let height = place::places(p.theme, p.area, p.dpr, 0.0, &secs).height;
-        self.scroll = (self.scroll + if over { p.input.wheel } else { 0.0 }).clamp(0.0, (height - (p.area[3] - p.area[1])).max(0.0));
-        let places = place::places(p.theme, p.area, p.dpr, self.scroll, &secs);
-        let version = p.theme.version;
-        if self.desks.as_ref().is_none_or(|(v, _)| *v != version) {
-            self.desks = Some((version, desk_colors(look)));
+        let laid = place::places(p.theme, p.area, p.dpr, &secs);
+        self.scroll = (self.scroll + if over { p.input.wheel } else { 0.0 }).clamp(0.0, (laid.height - (p.area[3] - p.area[1])).max(0.0));
+        let places = laid.scrolled(self.scroll);
+        if let Desks::Idle = self.desks {
+            let names: Vec<String> = look.styles.iter().map(|[name, _]| name.clone()).collect();
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || _ = tx.send(desk_colors(&names)));
+            self.desks = Desks::Pending(rx);
         }
-        let desks = self.desks.as_ref().map(|(_, c)| c.as_slice()).unwrap_or_default();
+        if let Desks::Pending(rx) = &self.desks
+            && let Ok(done) = rx.try_recv()
+        {
+            self.desks = Desks::Ready(done);
+        }
+        let desks = match &self.desks {
+            Desks::Ready(c) => c.as_slice(),
+            _ => &[],
+        };
         self.key_rect = view::draw(ui, p, look, &secs, &places, desks, self.key_open, &self.export);
-        false
+        matches!(self.desks, Desks::Pending(_))
     }
 
     /// 这一帧的事件 → 改本地那一份、发请求。
@@ -242,9 +268,9 @@ impl Overlay for SettingsPage {
 
 
 /// 三张小桌面各自的颜色：每种风格按内置主题 + 那一份 styles/ 合一份，读 `[ui.settings_desk*]` 三段的底色。
-/// 只在主题版本变时算（三份合并）；合不出来的那张画成透明并写日志。
-fn desk_colors(look: &Look) -> Vec<[Color; 3]> {
-    look.styles.iter().map(|[name, _]| {
+/// 合不出来的那张画成透明并写日志。
+fn desk_colors(names: &[String]) -> Vec<[Color; 3]> {
+    names.iter().map(|name| {
         let t = kb_theme::load_with(&[], &[kb_theme::style_layer(name)], &[]).inspect_err(|e| eprintln!("小桌面 {name} 合不出主题：{e}")).ok();
         let fill = |part: &str| t.as_ref().map_or([0.0; 4], |t| t.ui_style(part, &[]).fill.0);
         [fill("settings_desk"), fill("settings_desk_card"), fill("settings_desk_sticky")]
