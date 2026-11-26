@@ -11,7 +11,7 @@ use kb_domain::{Id, Node};
 use crate::{
     organize_ask::ask,
     provider::{ModelError, ModelProvider},
-    settings::HiddenSettings,
+    settings::OrganizeSettings,
 };
 
 const PROMPT: &str = include_str!("../../../assets/prompts/organize_concepts.md");
@@ -19,8 +19,12 @@ const PROMPT: &str = include_str!("../../../assets/prompts/organize_concepts.md"
 pub const HEAD: &str = "写概念";
 
 /// 请求材料：每张卡一块，序号是这个请求里的第几张。
-fn material(cards: &[&Node], body_chars: usize) -> String {
+fn material(cards: &[&Node], body_chars: usize, concepts: bool) -> String {
     let mut out = String::from(HEAD);
+    if !concepts {
+        out.push_str("
+只写要点，不写概念。");
+    }
     for (i, n) in cards.iter().enumerate() {
         out.push_str(&format!("\n\n#{} {}\n{}", i + 1, n.title, n.body.chars().take(body_chars).collect::<String>()));
     }
@@ -40,13 +44,16 @@ fn parse(reply: &str, max: usize) -> HashMap<usize, (String, Vec<String>)> {
         .collect()
 }
 
-/// 给新卡和改过的卡分批请模型写概念和要点，返回这一轮写了概念的卡；表里已不是活卡的行顺手删。写完让检索补上缺的向量。
-/// 候选 = 哈希和表里不同、而且是新卡（`fresh`，整理议程用的同一份草稿）或表里本来就有它的概念（改过的）：
+/// 给新卡和改过的卡分批请模型写概念和要点，返回这一轮写了概念的卡；要点归 `[organize] gist`、概念归 `[organize.hidden] enabled`，哪个开就只要哪个，都关不请模型；表里已不是活卡的行顺手删。写完让检索补上缺的向量。
+/// 候选 = 哈希和表里不同、而且是新卡（`fresh`，上次整理之后新建或改过的草稿，整理议程用的同一份）或表里本来就有它的概念（改过的）：
 /// 旧笔记不补写（表空时不会把全库都送出去）。取消（关窗口）就把已写好的存下、停在这里。
-pub(crate) fn write(engine: &Engine, provider: &dyn ModelProvider, s: &HiddenSettings, session: Id, fresh: &[Id], cancel: &AtomicBool) -> Vec<Id> {
-    if !s.enabled {
+pub(crate) fn write(engine: &Engine, provider: &dyn ModelProvider, settings: &OrganizeSettings, session: Id, fresh: &[Id], cancel: &AtomicBool) -> Vec<Id> {
+    let s = &settings.hidden;
+    if !settings.gist && !s.enabled {
         return Vec::new();
     }
+    // 概念关着时请求只要要点；回复里多出来的概念照样按 0 条截掉。
+    let max = if s.enabled { s.concepts } else { 0 };
     let store = engine.store();
     let snap = store.snapshot();
     let have = store.concept_hashes().unwrap_or_else(|e| {
@@ -62,7 +69,7 @@ pub(crate) fn write(engine: &Engine, provider: &dyn ModelProvider, s: &HiddenSet
     let remove: Vec<Id> = have.keys().filter(|id| !alive.contains(id)).copied().collect();
     let (mut put, mut gists) = (Vec::new(), Vec::new());
     for batch in stale.chunks(s.batch) {
-        let reply = match ask(store, provider, PROMPT, material(batch, s.body_chars), session, cancel) {
+        let reply = match ask(store, provider, PROMPT, material(batch, s.body_chars, s.enabled), session, cancel) {
             Ok(r) => r,
             Err(ModelError::Cancelled) => break,
             Err(e) => {
@@ -70,10 +77,12 @@ pub(crate) fn write(engine: &Engine, provider: &dyn ModelProvider, s: &HiddenSet
                 break;
             }
         };
-        let mut got = parse(&reply, s.concepts);
+        let mut got = parse(&reply, max);
         for (i, n) in batch.iter().enumerate() {
             let Some((gist, concepts)) = got.remove(&(i + 1)) else { continue };
-            gists.push((n.id, n.text_hash(), provider.model().to_string(), gist));
+            if settings.gist {
+                gists.push((n.id, n.text_hash(), provider.model().to_string(), gist));
+            }
             // 只有要点没有概念的卡不进概念表：它没有可比的道理。
             if !concepts.is_empty() {
                 put.push((n.id, n.text_hash(), provider.model().to_string(), concepts));

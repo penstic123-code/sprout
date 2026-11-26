@@ -37,7 +37,7 @@ fn hidden_pair_is_proposed_once_and_rejection_sticks() {
         std::thread::sleep(Duration::from_millis(50));
     }
     let settings = Settings::load(Some(&dir)).unwrap();
-    let run = || organize(engine.clone(), Arc::new(FakeOrganize), Arc::new(FakeOrganize), &settings, &AtomicBool::new(false)).unwrap();
+    let run = || organize(engine.clone(), Arc::new(FakeOrganize), Arc::new(FakeOrganize), &settings, &dir, &AtomicBool::new(false)).unwrap();
 
     // 第一次：一对，从先建的卡指向后建的卡（两张都是新卡的同一对只留一次），理由进证据，概念不外露。
     run();

@@ -15,12 +15,12 @@ AI 后端（chat-ai.md、extending.md）：模型接入注册表、会话循环�
 | `src/event.rs` | 56 | 会话事件：界面和命令行都只读这个流。出错、取消、超时、断网、密钥错误也是事件（状态），不 panic、不卡住调用方。 |
 | `src/instant_suggest.rs` | 48 | 聊天里新建卡当场建议（space.md 枢纽怎么来、organize.md 自动连接）： |
 | `src/lib.rs` | 35 | AI 后端（chat-ai.md、extending.md）：模型接入注册表、会话循环、由命令注册表生成的工具定义、`embed`、密钥存取。 |
-| `src/organize.rs` | 127 | 每日整理（chat-ai.md、design/organize.md）：没有界面的会话，同一个 provider、同一套工具，换一份系统提示。 |
+| `src/organize.rs` | 141 | 每日整理（chat-ai.md、design/organize.md）：没有界面的会话，同一个 provider、同一套工具，换一份系统提示。 |
 | `src/organize_agenda.rs` | 158 | 整理第二步的材料（design/organize.md：连接之后是去重、过时、主题）：代码挑候选，AI 只做判断。 |
 | `src/organize_ask.rs` | 28 | 整理里不带工具的一次 routine 请求：发一段材料、收整段回复、记用量。写概念（organize_concepts.rs）和判断隐藏联系（organize_hidden.rs）共用。 |
-| `src/organize_concepts.rs` | 113 | 隐藏联系的第一步：给新卡和改过的卡写概念和要点（design/organize.md「每日整理里的位置」、tokens.md 第 6 节）。 |
-| `src/organize_due.rs` | 41 | 今天该不该整理：纯函数 + 上次整理的日期记在库里（`.kb/organize-last`，一个整数：从 1970-01-01 起的第几天）。 |
-| `src/organize_hidden.rs` | 70 | 隐藏联系的第二步：把这轮写了概念的卡拿去找"概念近、正文远"的卡对（检索那边，`Store::hidden_pairs`）， |
+| `src/organize_concepts.rs` | 122 | 隐藏联系的第一步：给新卡和改过的卡写概念和要点（design/organize.md「每日整理里的位置」、tokens.md 第 6 节）。 |
+| `src/organize_due.rs` | 51 | 今天该不该整理：纯函数 + 上次整理的日期记在库里（`.kb/organize-last`，一个整数：从 1970-01-01 起的第几天）。 |
+| `src/organize_hidden.rs` | 71 | 隐藏联系的第二步：把这轮写了概念的卡拿去找"概念近、正文远"的卡对（检索那边，`Store::hidden_pairs`）， |
 | `src/organize_waiting.rs` | 34 | 整理留在"整理"会话里、还没点的提议（确认、拒绝都没做过）：白板的虚线框和聊天栏的按钮读的就是这一份。 |
 | `src/pivot_map.rs` | 70 | 从快照搭多层枢纽（design/space.md 枢纽怎么来）：哪些卡参加、边怎么算亲近、哪些是旧枢纽，都在这里定， |
 | `src/provider.rs` | 71 | 模型接入的形状（extending.md `ModelProvider`）：一轮请求进，事件流出。 |
@@ -32,7 +32,7 @@ AI 后端（chat-ai.md、extending.md）：模型接入注册表、会话循环�
 | `src/providers/sse.rs` | 47 | Server-Sent Events 的最小解析：只取 `data:` 行，空行结束一个事件。Messages API 的事件类型写在 data 的 JSON 里，不需要 `event:` 行。 |
 | `src/secret.rs` | 30 | API 密钥：存在 Windows 凭据管理器里，不写进任何文件和日志。 |
 | `src/session.rs` | 409 | 会话循环：每一轮 = 系统提示 + 工具定义 + 消息（chat-ai.md）；活跃白板概要随用户那句话存进消息（board_context.rs）。 |
-| `src/settings.rs` | 226 | AI 设置：默认值在 `assets/prompts/ai-defaults.toml`，知识库文件夹里的 `settings.toml` 逐项覆盖。 |
+| `src/settings.rs` | 228 | AI 设置：默认值在 `assets/prompts/ai-defaults.toml`，知识库文件夹里的 `settings.toml` 逐项覆盖。 |
 | `src/tools.rs` | 24 | AI 的工具定义：命令注册表生成的那一套（kb_command::tool_specs，和 MCP 共用）加一个不是命令的 `embed`。 |
 
 ## kb-app
@@ -237,8 +237,8 @@ Knowledge Engine 程序入口。
 | `tests/keep.rs` | 65 | 聊天选中的几轮留成卡（keep）和搜对话（search_chat）：放进收集盒只建卡、做成白板多一块区域和摆好的实例， |
 | `tests/nest.rs` | 212 | 嵌套空间的数据规则（design/space-build.md 一条不变式）：接受主题后成员换了父级、位置在框里不重叠，撤销一次全回去； |
 | `tests/note_clear.rs` | 35 | connect 的 note 写空字符串 = 清掉线上的说明；撤销后说明回来。 |
-| `tests/organize.rs` | 50 | 每日整理：假模型跑一轮，草稿转正、建议关系写进库、整轮倒着撤销回到原样、摘要写进固定的"整理"会话。 |
-| `tests/organize_concepts.rs` | 50 | 隐藏联系 HC1（design/organize.md）：整理开头给新卡写概念，表里一张卡一组； |
+| `tests/organize.rs` | 89 | 每日整理：假模型跑一轮，草稿转正、建议关系写进库、整轮倒着撤销回到原样、摘要写进固定的"整理"会话。 |
+| `tests/organize_concepts.rs` | 67 | 隐藏联系 HC1（design/organize.md）：整理开头给新卡写概念，表里一张卡一组； |
 | `tests/organize_hidden.rs` | 62 | 隐藏联系 HC2（design/organize.md）：整理给新卡写概念，找出"概念近、正文远"的一对，判断后写成 `parallels` 建议，理由进证据； |
 | `tests/organize_split.rs` | 115 | 整理时提议拆分过大的框（roadmap P10 ⑨、design/organize.md）：草稿主题的成员超过 `[pivot] split_at` 才拆， |
 | `tests/organize_stable.rs` | 91 | P7b 退出条件（roadmap P7b、design/organize.md），假模型跑： |

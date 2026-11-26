@@ -38,7 +38,7 @@
 | 视口、相机路径 | 界面线程（kb-app `camera.rs`） | 界面 | 进出框只有 `camera.rs` 一个入口；飞相机的插值交给 kb-motion；双击、Esc、面包屑换层时记 `Switch`，`stage.rs` 收去做交叉淡化（`subboard.rs`，用 `keep` 交回的上一帧图元） | 一帧的相机更新 | 内存，不存盘 |
 | 后台计算结果（裁剪缓存、聚焦排布、聊天预览、视图出数、媒体探测） | 各自的后台线程（`background.rs`，一处一条） | 界面每帧不等锁地取 | 界面只交"最新的一份输入"，中间被盖掉的丢掉 | 界面交出后若干帧；没好之前画上一份 | 内存（ArcSwap） |
 | 位图缓存 | kb-render `images.rs`（渲染器持有，解码线程只解码） | 渲染器 | 每帧查表，缺的按 src 前缀交给像素来源：文件给解码线程，`page:` 给 kb-reader 文档线程（来源由 kb-app 注册） | 一帧的绘制；帧末淘汰 | 内存 |
-| 每日整理的上次日期 | kb-ai `organize_due.rs`，命令线程看钟到点时写（起整理线程之前） | 同一线程 | 跑完一次整理写一次 | 定时器到点 | `.kb/organize-last` |
+| 每日整理的上次日期 | kb-ai `organize_due.rs`，命令线程看钟到点时写（起整理线程之前） | 同一线程 | 跑完一次整理写一次 | 定时器到点 | `.kb/organize-last`；整理跑完时 `organize` 自己另写 `.kb/organize-rev`（快照版本号，整理线程） |
 | API 密钥 | kb-ai（命令线程上调） | 命令线程 | 存密钥的请求经命令线程 | 请求时 | Windows 凭据管理器，不进文件 |
 | 收集盒（P11c，[design/inbox.md](design/inbox.md)） | 没有自己的数据：= 存好的查询 `[views.inbox]`（没摆到白板上的非主题卡），主人是 kb-command `query.rs` | 任何人 `query { view: "inbox" }` | 进盒 = 建一张不摆的卡（`create`、不带位置的 `attach`、导入）；出盒 = `place` | 每次查询现算 | 不存 |
 | 卡本身的查询键（`created`、`updated`、`boards`、`topics` 等） | kb-command `query.rs`；登记只在 [design/properties.md](design/properties.md)「卡本身的键」 | 查询、视图出数 | 加键改那张表和 `query.rs`，别的设计只链过去 | 查询时现算 | 不存 |

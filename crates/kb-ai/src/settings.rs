@@ -113,6 +113,8 @@ impl ClaudeSettings {
 pub struct OrganizeSettings {
     /// "HH:MM"；空 = 不自动整理。
     pub time: String,
+    /// 整理时写卡的要点（给 search / list 用，tokens.md 第 6 节）；和隐藏联系分开开关。
+    pub gist: bool,
     pub max_tool_calls: usize,
     pub tools_exclude: Vec<String>,
     /// 只记成"待确认"的命令。

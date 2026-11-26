@@ -59,7 +59,8 @@ pub(crate) fn propose(engine: &Engine, provider: &dyn ModelProvider, s: &HiddenS
     let ctx = Ctx { session: Some(session.to_string()), model: Some(provider.model().to_string()), ..Ctx::new(Actor::Ai) };
     let mut ops = Vec::new();
     for (n, confidence, evidence) in parse(&reply, s.reason_chars) {
-        let Some(p) = pairs.get(n - 1) else { continue };
+        // 序号是模型写的：0 或超出范围的行丢掉。
+        let Some(p) = n.checked_sub(1).and_then(|i| pairs.get(i)) else { continue };
         let args = json!({ "from": p.from, "to": p.to, "type": KIND, "confidence": confidence, "evidence": evidence });
         // 被拒绝、已达建议上限等都只是这条不写。
         if let Ok(v) = engine.exec("suggest", args, &ctx) {

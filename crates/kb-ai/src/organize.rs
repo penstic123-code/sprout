@@ -6,16 +6,16 @@
 //! 整轮最后作为一条消息（`Block::Proposal`）写进"整理"会话，用户点确认才由 `accept` 执行。
 //! 整轮立即执行的操作 id 放在报告里，界面按顺序倒着撤销就是"一键撤销"。摘要是这轮 AI 说的话。
 
-use std::sync::{atomic::AtomicBool, Arc};
+use std::{path::Path, sync::{atomic::AtomicBool, Arc}};
 
-use kb_command::{Ctx, Engine, TOPIC_KIND};
+use kb_command::{compact, Ctx, Engine, TOPIC_KIND};
 use kb_domain::{Actor, Block, Change, Id, RelationStatus, Role, Status as NodeStatus};
 use serde_json::json;
 
 use crate::{
     event::{SessionEvent, Status},
     organize_agenda::{self, Pending},
-    organize_concepts, organize_hidden,
+    organize_concepts, organize_due, organize_hidden,
     provider::ModelProvider,
     session::Chat,
     settings::{Settings, Task},
@@ -24,6 +24,7 @@ use crate::{
 const PROMPT: &str = include_str!("../../../assets/prompts/organize.md");
 /// 固定的会话标题：每次整理都写进同一个会话。
 pub const SESSION_TITLE: &str = kb_domain::ORGANIZE_SESSION;
+/// 第 ① 步开场白的第一行；下面接今天要处理的卡（上次整理之后新建或改过的草稿）。
 const KICKOFF: &str = "开始今天的整理。";
 const NOTHING: &str = "没有要整理的。";
 
@@ -65,8 +66,9 @@ fn count(engine: &Engine, ops: &[String]) -> (usize, usize) {
 
 /// 跑一次整理，阻塞到模型说完。第 ① 步用 `routine` 模型、第 ② 步用 `hard` 模型（design/tokens.md 第 5 节）。
 /// 两步都没有材料就不请模型，也不往会话里写（只返回报告里的一句）。
+/// 出发集合只有一个：上次整理（`vault` 里记的快照版本号）之后新建或改过的草稿；没处理完留作草稿的，第二天不再送。整理完整跑完才推进版本号。
 /// `cancel` 置位（关窗口）就在当前这一步停下，不再开下一步；已写的改动都在操作日志里，照常返回。
-pub fn organize(engine: Arc<Engine>, routine: Arc<dyn ModelProvider>, hard: Arc<dyn ModelProvider>, settings: &Settings, cancel: &AtomicBool) -> Result<OrganizeReport, String> {
+pub fn organize(engine: Arc<Engine>, routine: Arc<dyn ModelProvider>, hard: Arc<dyn ModelProvider>, settings: &Settings, vault: &Path, cancel: &AtomicBool) -> Result<OrganizeReport, String> {
     let s = &settings.organize;
     let mut ai = settings.ai.clone();
     ai.max_tool_calls = s.max_tool_calls;
@@ -74,13 +76,20 @@ pub fn organize(engine: Arc<Engine>, routine: Arc<dyn ModelProvider>, hard: Arc<
     ai.hold = s.confirm.clone();
     // 整理自己会 suggest，不再叠一层当场建议。
     ai.instant_suggest = 0;
+    // 出发集合先取：下面 settle 和整理自己的改动不算"用户改的"。排序让每次分批一样。
+    let since = organize_due::last_rev(vault).unwrap_or(0);
+    let snap = engine.store().snapshot();
+    let mut fresh: Vec<&kb_domain::Node> = snap.nodes.values().filter(|n| n.status == NodeStatus::Draft && n.kind != TOPIC_KIND && snap.updated.get(&n.id).copied().unwrap_or(0) > since).collect();
+    fresh.sort_by_key(|n| n.id);
+    let kickoff = compact(&json!({ "cards": fresh.iter().map(|n| json!({ "id": n.id, "title": n.title })).collect::<Vec<_>>() }), engine.store())?;
+    let fresh: Vec<Id> = fresh.iter().map(|n| n.id).collect();
+    drop(snap);
     // 第 ① 步：先把包含关系和空间父级收拾一致（没有要动的就不写）。
     engine.exec("settle", json!({}), &Ctx::new(Actor::Ai)).map_err(|e| e.to_string())?;
     let session = session(&engine)?;
     // 隐藏联系：先给新卡和改过的卡写概念，再找卡对、判断、写建议（organize.md「每日整理里的位置」）。
-    // 新卡 = 这轮开始时的草稿；附加功能，出错只记一笔，不挡后面的整理。
-    let fresh: Vec<Id> = engine.store().snapshot().nodes.values().filter(|n| n.status == NodeStatus::Draft && n.kind != TOPIC_KIND).map(|n| n.id).collect();
-    let written = organize_concepts::write(&engine, &*routine, &s.hidden, session, &fresh, cancel);
+    // 附加功能，出错只记一笔，不挡后面的整理。
+    let written = organize_concepts::write(&engine, &*routine, s, session, &fresh, cancel);
     let mut ops = organize_hidden::propose(&engine, &*routine, &s.hidden, session, &written, cancel).unwrap_or_else(|e| {
         eprintln!("隐藏联系没做成：{e}");
         Vec::new()
@@ -101,7 +110,8 @@ pub fn organize(engine: Arc<Engine>, routine: Arc<dyn ModelProvider>, hard: Arc<
     let (mut status, mut asked) = (Status::Finished, false);
     let mut judge = None;
     if !fresh.is_empty() {
-        (status, asked) = (step(&connect, KICKOFF, &mut ops), true);
+        (status, asked) = (step(&connect, &format!("{KICKOFF}
+{kickoff}"), &mut ops), true);
     }
     if status == Status::Finished
         && let Some(text) = organize_agenda::build(&engine, &fresh, &pending, s, &settings.pivot)
@@ -110,6 +120,10 @@ pub fn organize(engine: Arc<Engine>, routine: Arc<dyn ModelProvider>, hard: Arc<
         let seen = engine.store().messages(session).map_err(|e| e.to_string())?.last().map_or(start, |m| m.seq);
         judge = Some(Chat::with(engine.clone(), hard, ai, PROMPT, Task::Hard)?.since(seen));
         (status, asked) = (step(judge.as_ref().unwrap(), &text, &mut ops), true);
+    }
+    // 版本号取整理结束时的：整理自己改的卡不会在明天又算成"新"；没跑完（取消、出错提前返回）不推进，下次接着做。
+    if status == Status::Finished {
+        organize_due::mark_rev(vault, engine.store().snapshot().rev)?;
     }
     if !asked {
         return Ok(OrganizeReport { status, ops, confirmed: 0, suggested: 0, held: 0, summary: NOTHING.into() });

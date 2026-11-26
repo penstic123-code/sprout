@@ -74,6 +74,8 @@ fallbacks = false
 [organize]
 # 每天几点整理，"HH:MM"；空 = 关闭。
 time = ""
+# 整理时给每张新卡和改过的卡写一句要点（search / list 的结果用它，tokens.md 第 6 节）；和 [organize.hidden] 的开关互不相干。
+gist = true
 # 一次整理最多调用多少次工具（草稿多时比聊天要的多）。
 max_tool_calls = 80
 # 整理不用的工具：连线只许用 suggest（先提议，等用户确认）。确认、拒绝、撤销这些只归用户的不必列，命令自己的标记挡掉。
