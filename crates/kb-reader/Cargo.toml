@@ -1,0 +1,9 @@
+[package]
+name = "kb-reader"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+# 书（PDF，以后 EPUB）的解析、渲染、文字层和选字（design/reading.md）。PDFium 只许出现在这里（check-deps 规则十）。
+[dependencies]
+pdfium-render.workspace = true

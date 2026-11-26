@@ -19,6 +19,7 @@ members = [
     "crates/kb-settings",
     "crates/kb-layout",
     "crates/kb-graph",
+    "crates/kb-reader",
 ]
 
 [workspace.package]
@@ -97,6 +98,11 @@ candle-nn = "=0.11.1"
 candle-transformers = "=0.11.1"
 tokenizers = { version = "=0.23.2", default-features = false, features = ["fancy-regex"] }
 rayon = "=1.12.0"
+
+# 阅读（design/reading.md）：PDFium 动态绑定，pdfium.dll 由 scripts/fetch-pdfium.ps1 下（bblanchon/pdfium-binaries chromium/8125），
+# 特性 pdfium_8125 和那份 dll 对上，升级时一起改。不开 thread_safe：PDFium 只在 kb-reader 的文档线程上用，不用全局锁；
+# 不开 image：位图直接交 RGBA 字节。2026-11-25 查 crates.io
+pdfium-render = { version = "=0.9.6", default-features = false, features = ["pdfium_8125"] }
 
 [profile.dev]
 opt-level = 1
