@@ -967,8 +967,8 @@ body.vj .fr .nm b{font-weight:inherit}
    远看分三档（主人：缩远了不能只剩装饰品，字太小就把标题放到卡中间）：
    lod1 = 近看原样缩小（字跟卡一起缩）；
    lod2 = 每张卡只剩一个居中的标题，按屏上最小字号放大、最大撑满卡（--tmax）；照片卡只留照片，文件夹卡留照片 + 名字；
-          放大到撑满卡都还不够屏上最小字号的卡，变成无字的色块（.tile，按卡算）；
-   lod3 = 区域名移到方框正中、只写"·"前那段、放大到方框宽（--fmax），里面的卡淡下去成色块。
+          字多的不缩小、不留白：字号最大到一行 3 个字，两行放不下就省略号（主人：字多的卡不能空白）；
+   lod3 = 一张地图：托盘铺满区域色，里面的卡几乎隐去；区域名在方框正中、不垫底、只写"·"前那段、放大到方框宽（--fmax）；线淡到背景里。
    区域名平时在托盘上方，跟白板一起缩；小到屏上 13px 以下就放大到 13px，最大到托盘宽（--fmax2）。卡标题同理（--floor / --tmax）。 */
 body.vj .dk .lbl{display:none}
 body.vj #world.far:not(.lod1) .dk .cd>:not(.lbl):not(.ph2){display:none !important}   /* 有几种卡的内层写了行内 display */
@@ -977,9 +977,10 @@ body.vj #world.far:not(.lod1) .dk .ph2{margin:0;flex:1;border-radius:0}
 body.vj #world.far:not(.lod1) .dk.folder .ph2{flex:none;height:52%}
 body.vj #world.far.lod2 .dk .lbl{display:flex;flex:1;min-height:0;align-items:center;justify-content:center;padding:0 8%;text-align:center}
 body.vj #world.far.lod2 .dk .lbl span{font:500 clamp(19px,calc(var(--floor) * var(--iz)),var(--tmax))/1.25 var(--font);letter-spacing:.04em;color:var(--ink);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
-body.vj #world.far.lod2 .dk.tile .lbl span{visibility:hidden}
-body.vj #world.far.lod3 .dk{opacity:.5}
-body.vj #world.far.lod3 .fr .nm{top:50%;left:50%;bottom:auto;transform:translate(-50%,-50%);margin:0;max-width:none;font-size:clamp(21px,calc(16px * var(--iz)),var(--fmax));padding:.2em .5em;border-radius:.4em;gap:.4em;background:color-mix(in srgb,var(--page) 82%,transparent)}
+body.vj #world.far.lod3 .dk{opacity:.18;box-shadow:none}
+body.vj #world.far.lod3 .fr{background:color-mix(in srgb,var(--tray) 72%,var(--rv))}
+body.vj #world.far.lod3>svg{opacity:.45}
+body.vj #world.far.lod3 .fr .nm{top:50%;left:50%;bottom:auto;transform:translate(-50%,-50%);margin:0;max-width:none;font-size:clamp(21px,calc(16px * var(--iz)),var(--fmax));padding:0;gap:.4em;background:none}
 body.vj #world.far.lod3 .fr .nm i{width:.8em;height:.4em;border-radius:.12em}
 body.vj #world.far.lod3 .fr .nm small{font-size:.65em}
 body.vj #world.far.lod3 .fr .nm .fc{display:none}
@@ -1454,7 +1455,7 @@ function board(far, zArg) {
 //   lod1 近看原样缩小；lod2 每张卡只剩居中放大的标题（照片卡留照片）；lod3 区域名到方框正中放大，卡淡成色块。
 // 切换点由"屏上最小可读字号"推出来：正文 14px（--t-body）缩到 7px 以下换灰条，标题 19px（--t-title）缩到 6.5px 以下换灰条
 const FAR_BODY_Z = 7 / 14, FAR_TITLE_Z = .3;
-const FAR_FLOOR = 12;   // lod2 居中标题在屏上至少多大（px）；卡放不下这么大的字就成色块
+const FAR_FLOOR = 12;   // lod2 居中标题在屏上至少多大（px）；放不下就省略号
 // 一个世界 + 一台镜头：卡只画一次，缩放 / 平移只改镜头（v3-flow.js 的无缝缩放用它）。
 // 近看和远看是同一张白板的不同缩放：低于 NEAR_Z 时界面换成远看的写法（区域名到托盘上方、线不随缩放变粗细、标题栏换成"首页"）。
 const NEAR_Z = .62;
@@ -1476,10 +1477,9 @@ function worldJ(m) {
     el.dataset.i = i;
     const t = n.tt || n.name || (n.k === 'quote' ? n.q.split('，')[0] : n.k === 'prog' ? '3,200' : '');
     if (t && n.k !== 'photo') {   // 两行内放下：宽 ≈ 字数一半 × 字号，高 ≈ 两行
-      const h = n.k === 'dir' ? n.h * .48 : n.h, tmax = Math.min((n.w * .84) / Math.ceil(t.length / (t.length > 6 ? 2 : 1)), (h * .8) / (t.length > 6 ? 2.5 : 1.25));
+      const h = n.k === 'dir' ? n.h * .48 : n.h, tmax = Math.min((n.w * .84) / 3, (h * .8) / 2.5);   // 一行至少 3 个字、两行
       el.querySelector('.cd').insertAdjacentHTML('beforeend', `<div class="lbl"><span>${t}</span></div>`);
       el.style.setProperty('--tmax', `${tmax.toFixed(1)}px`);
-      el.dataset.tz = (FAR_FLOOR / tmax).toFixed(3);   // 低于这个缩放，标题撑满卡也不到最小字号
     }
     el.style.setProperty('--rc', `var(${MUTED[c]})`);
     el.querySelectorAll('.tt').forEach((t) => (t.innerHTML = `<span>${t.innerHTML}</span>`));
@@ -1511,7 +1511,6 @@ function camJ(m, z, ox, oy) {
   world.style.setProperty('--iz', (1 / z).toFixed(3));
   const lod = z >= FAR_BODY_Z ? 'lod1' : z >= FAR_TITLE_Z ? 'lod2' : 'lod3';
   world.className = far ? `far ${lod}` : '';
-  if (lod === 'lod2') world.querySelectorAll(':scope > .dk[data-tz]').forEach((el) => el.classList.toggle('tile', z < +el.dataset.tz));
   if (m.dataset.far !== String(far)) {
     m.dataset.far = far;
     m.querySelector('.topbar').innerHTML = (far ? '<div class="ptitle"><h2>首页</h2></div>' : `<div class="ptitle"><div class="crumbs"><span>首页</span>${ic('chev')}<span>读书</span>${ic('chev')}</div><h2>置身事内</h2></div>`) + '<div class="sp"></div><div class="zoom"></div>';
