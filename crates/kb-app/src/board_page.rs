@@ -26,6 +26,7 @@ use crate::{
     edit::{self, Editing},
     float_bar::{self, FloatBar},
     inbox_page::{self, InboxPage},
+    list_page::{self, ListPage},
     media_probe::Probe,
     views::Views,
     interact::Interact,
@@ -118,6 +119,8 @@ pub struct BoardPage {
     pub plan: PlanPage,
     /// 收集盒页（导航的"收集盒"，inbox_page/）：同闪卡页盖住白板露出来的那块，三者同时只开一个。页没开也数待整理几张（聊天面板的黄点）。
     pub inbox: InboxPage,
+    /// 目录 + 卡片流页（面包屑右端的钮，list_page/）：同上盖住白板露出来的那块。
+    pub list: ListPage,
     /// 白板托盘（按 I / 点对话栏"n 条待整理"，tray.rs）：底部升起，拖卡上白板。
     pub tray: Tray,
     /// 阅读（导航的"阅读"，read_page/）：书架同收集盒盖住白板露出来的那块；打开一本书沉浸，一半时右边露出这块白板。
@@ -163,6 +166,7 @@ impl BoardPage {
             home: UserPages::default(),
             plan: PlanPage::default(),
             inbox: InboxPage::default(),
+            list: ListPage::default(),
             tray: Tray::default(),
             read,
         }
@@ -175,7 +179,7 @@ impl BoardPage {
 
     /// 有别的页盖着白板（闪卡、设置、主页、日程、收集盒、阅读）。
     pub fn covers(&self) -> bool {
-        self.recall.open || self.settings.open || self.home.open || self.plan.open || self.inbox.open || self.read.open
+        self.recall.open || self.settings.open || self.home.open || self.plan.open || self.inbox.open || self.list.open || self.read.open
     }
 
     /// 悬着的文件松手会进收集盒时有几个（蒙层要出）；沉浸编辑页开着时它们插进纸里，不出。
@@ -443,11 +447,13 @@ impl Page for BoardPage {
     fn open(&mut self, what: Opens) -> bool {
         // 盖在白板上的几页同时只开一个：去哪一页（或回白板）先把别的都收起，搜索、＋只是动作，不动它们。
         if what.is_place() {
+            self.drop_targets();
             self.recall.close();
             self.settings.close();
             self.home.close();
             self.plan.close();
             self.inbox.close();
+            self.list.close();
             self.read.close();
         }
         match what {
@@ -510,8 +516,7 @@ impl Page for BoardPage {
             self.probe.tick(snap, root, theme.wave.points as usize, &l.window);
         }
         let w = l.window.clone();
-        let waiting: Vec<_> = cx.chat.proposals.iter().map(|p| kb_domain::view::Pending { message: p.key.0, index: p.key.1, label: p.label.clone() }).collect();
-        self.views.tick(snap, cx.cmd, &waiting, move || w.request_redraw());
+        self.views.tick(snap, cx.cmd, &cx.chat.pending, move || w.request_redraw());
         let today = self.views.today();
         // 正在放的录音放到哪：按探测到的时长折成 0–1（还没探测好就不画小点）。
         let track = self.player.now();
@@ -525,8 +530,6 @@ impl Page for BoardPage {
         self.cursor_icon(l, grab, theme);
         let marks = self.gesture.marks(&l.stage.view, grab, l.cursor);
         let sizing = self.gesture.sizing(&l.stage.view);
-        // 浮条指着的选项（上一帧摆出来的）：白板这一帧按它画；拷一份，免得 Ui 借着 self.float 挡住后面摆浮条。
-        let preview = self.float.preview().cloned();
         let ui = Ui {
             cursor,
             selected: &self.gesture.selected,
@@ -554,7 +557,7 @@ impl Page for BoardPage {
             sound: Sounds { shapes: Some(self.probe.shapes()), playing },
             views: Some(self.views.feeds()),
             lift: self.gesture.row_lift(),
-            preview: preview.as_ref(),
+            preview: self.float.preview(),
         };
         // 白板报的进入 / 退出：换坐标系（下一帧画面不动）。
         let frame = l.stage.draw(snap, theme, &ui, self.shown(here), now);
@@ -581,13 +584,15 @@ impl Page for BoardPage {
         let recall = &mut self.recall;
         let home = &mut self.home;
         let plan = &mut self.plan;
-        let plan_in = plan_page::In { theme, snap, area, input: &input, dpr, feeds: self.views.feeds(), cfg: &cx.cmd.page, today: &today };
-        let home_in = user_page::In { theme, snap, area, input: &input, dpr, feeds: self.views.feeds(), cfg: &cx.cmd.page, today: &today };
+        let plan_in = plan_page::In { theme, snap, area, input: &input, dpr, feeds: self.views.feeds(), cfg: &cx.cmd.page, today: &today, now, reduced };
+        let home_in = user_page::In { theme, snap, area, input: &input, dpr, feeds: self.views.feeds(), cfg: &cx.cmd.page, today: &today, now, reduced };
         let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.as_secs() as i64);
         let recall_in = recall_page::In { theme, area, win, input: &input, pointer, dpr, now, unix, rev: snap.rev };
         let inbox = &mut self.inbox;
         let mut inbox_busy = false;
         let inbox_in = inbox_page::In { theme, area, pointer, dpr, now, unix, snap };
+        let list_page = &mut self.list;
+        let list_in = list_page::In { theme, area, pointer, dpr, snap };
         let tray = &mut self.tray;
         let mut tray_busy = false;
         let mut covered = false;
@@ -629,19 +634,22 @@ impl Page for BoardPage {
             if inbox.open {
                 inbox_busy = ui.layer(layers::INBOX, |ui| inbox.frame(ui, &inbox_in));
             }
+            if list_page.open {
+                ui.layer(layers::LIST, |ui| list_page.frame(ui, &list_in));
+            }
             // 书架在收集盒那一格；读书时沉浸，在编辑页那一层（聊天叫出来时仍在它上面）。
             if read.open {
                 read_busy = ui.layer(if read.zen() { layers::PAGE } else { layers::INBOX }, |ui| read.frame(ui, &read_in));
             }
             let panels = layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, path, covered, |ui| {
-                page_busy = page.frame(ui, &page_view::In { theme, snap, win, input: &input, root, now, reduced, dpr });
+                page_busy = page.frame(ui, &page_view::In { theme, snap, win, input: &input, root, now, reduced, dpr, sk: sketch });
             });
             if let Some(n) = drop_n {
                 crate::drop_overlay::frame(ui, theme, win, dpr, n);
             }
             panels
         });
-        if let Some(it) = self.page.handle(&out.events) {
+        if let Some(it) = self.page.handle(&out.events, theme, &mut self.sketch) {
             crate::intents::page_shell_todo(it);
         }
         self.recall.handle(&out.events);
@@ -661,6 +669,9 @@ impl Page for BoardPage {
         if let Some(node) = self.home.take_opened() {
             self.page.open(node, Origin::Note);
         }
+        if let Some(region) = self.home.take_focus() {
+            self.open(Opens::Focus(region));
+        }
         if self.plan.open {
             self.plan.handle(&out.events);
         }
@@ -677,6 +688,7 @@ impl Page for BoardPage {
             self.page.open(node, Origin::Note);
         }
         self.inbox.handle(&out.events);
+        self.list.handle(&out.events, snap);
         self.tray.handle(&out.events);
         // 盖住白板的页开着时托盘不出（托盘开着去别的页，回来不该还开着）。
         if covered {
@@ -702,7 +714,7 @@ impl Page for BoardPage {
 
         let mut done = false;
         let mut send_key = false;
-        let (pane, search, editing, page, recall, settings) = (&mut *cx.chat, &mut self.search, &mut self.editing, &mut self.page, &mut self.recall, &mut self.settings);
+        let (pane, search, editing, page, recall, settings, home) = (&mut *cx.chat, &mut self.search, &mut self.editing, &mut self.page, &mut self.recall, &mut self.settings, &mut self.home);
         let mut typed = (false, None);
         let (egui, again) = l.egui.run(&l.window, |ctx| {
             typed = page.keys(ctx, dpr);
@@ -717,10 +729,13 @@ impl Page for BoardPage {
                 recall_page::search_field(ctx, recall, theme, dpr);
                 recall_page::study_input(ctx, recall, theme, dpr);
             }
+            if home.open {
+                home.field(ctx, theme, dpr);
+            }
             settings.key_field(ctx, theme, dpr, pane.ai.key_tail.as_deref());
             search_overlay::field(ctx, search, theme, win, dpr);
         });
-        for r in self.settings.take_requests() {
+        for r in self.settings.take_requests().into_iter().chain(self.home.take_requests()) {
             cx.out.send(r);
         }
         let mut list = frame.list;
@@ -753,6 +768,9 @@ impl Page for BoardPage {
                 cx.nav.current = row;
             }
             self.open(Opens::Inbox);
+        }
+        if let Some(i) = self.list.opened.take().and_then(|i| snap.instance(i)) {
+            self.page.open(i.node, Origin::Card(i.id));
         }
         if let Some(node) = self.inbox.opened.take() {
             self.page.open(node, Origin::Inbox);

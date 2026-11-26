@@ -1,6 +1,7 @@
 //! 沉浸编辑页纸外的外壳（design/ui-redesign.md「编辑页规矩」）：左上返回 + 路径、右上"⋯"、纸底一行状态（已保存、字数；
 //! 收集盒的新纸换成三颗记录钮：图片、语音、附件）。纸和桌面在 page_view.rs，这里只摆控件、把点了什么变成意图。
-//! 摆放每样一个函数（`back`、`more`、`foot`），输入窗口和纸的矩形，数全在主题 [ui.page]；主人改布局时只动这几个函数。
+//! 摆放每样一个函数（`back`、`more`、`foot`、`pen`），输入窗口和纸的矩形，数全在主题 [ui.page]；主人改布局时只动这几个函数。
+//! 画笔条（page_pen.rs）也在这里摆：纸下居中，能拖开。
 
 use kb_scene::draw::Rect;
 use kb_theme::Theme;
@@ -49,6 +50,15 @@ pub fn foot(theme: &Theme, paper: Rect, win: [f32; 2], d: f32) -> Rect {
     let (r, h) = (&theme.ui.page, theme.ui_style("page_status", &[]).size[1] * d);
     let bottom = win[1] - r.foot * d;
     [paper[0] + r.pad[0] * d, bottom - h, paper[2] - r.pad[0] * d, bottom]
+}
+
+/// 页上的画笔条（大小 size）：纸下居中，坐在状态行上面、隔 [ui.page_pen] padding；再挪拖开的位移 offset，整条留在窗口里。
+pub fn pen(theme: &Theme, paper: Rect, win: [f32; 2], size: [f32; 2], offset: [f32; 2], d: f32) -> Rect {
+    let row = foot(theme, paper, win, d);
+    let gap = theme.ui_style("page_pen", &[]).padding * d;
+    let x = ((paper[0] + paper[2] - size[0]) / 2.0 + offset[0]).clamp(0.0, (win[0] - size[0]).max(0.0));
+    let y = (row[1] - gap - size[1] + offset[1]).clamp(0.0, (win[1] - size[1]).max(0.0));
+    [x, y, x + size[0], y + size[1]]
 }
 
 /// 这一帧外壳上写什么。path：路径每段的名字；inbox：收集盒的新纸（路径前一个黄点，状态行右边是记录钮）；

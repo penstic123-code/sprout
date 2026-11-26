@@ -56,6 +56,15 @@ pub fn run(c: &Env) {
         let mut sh = new();
         sh.open_plan();
         sh.shoot(&mut s, &format!("{tag}-plan"), Input::default());
+        // 块的 ⋯ 菜单：指着第一块、点右上的 ⋯。
+        let mut sh = new();
+        sh.open_menu(0);
+        sh.shoot(&mut s, &format!("{tag}-block-menu"), Input::default());
+        // 改名：去规划页、点页名（截图没有 egui，字是 kb-ui 铺的）。
+        let mut sh = new();
+        sh.open_plan();
+        sh.click_title();
+        sh.shoot(&mut s, &format!("{tag}-rename"), Input::default());
     }
 }
 
@@ -121,7 +130,7 @@ impl<'a> Shot<'a> {
         let win = [w as f32, h as f32];
         let d = dpr as f32;
         let pass = Pass { theme, input: &input, dpr: d, now: self.now, reduced: false, win, search: None, zen: false };
-        let f = In { theme, snap: self.snap, area: layers::board_area(theme, false, win, d), input: &input, dpr: d, feeds: self.feeds, cfg: self.cfg, today: self.day };
+        let f = In { theme, snap: self.snap, area: layers::board_area(theme, false, win, d), input: &input, dpr: d, feeds: self.feeds, cfg: self.cfg, today: self.day, now: self.now, reduced: false };
         let (pane, pages, snap) = (&mut self.pane, &mut self.pages, self.snap);
         let (_, out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| {
             ui.layer(layers::CHAT, |ui| pane.frame(ui, snap, theme, win, d));
@@ -162,6 +171,21 @@ impl<'a> Shot<'a> {
     /// 点页底"我的页面"里的第一张（规划）。
     fn open_plan(&mut self) {
         let r = self.pages.row_button("page").expect("页底有规划");
+        self.click([(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]);
+    }
+
+    /// 指着第 i 块、点它右上的 ⋯。
+    fn open_menu(&mut self, i: usize) {
+        let r = self.block(i);
+        self.step(hover([(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]));
+        self.step(hover([(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]));
+        let b = crate::user_page::corner_button(self.theme, r, self.size.2 as f32);
+        self.click([(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0]);
+    }
+
+    /// 点页名。
+    fn click_title(&mut self) {
+        let r = self.pages.title_rect().expect("非主页有页名");
         self.click([(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]);
     }
 

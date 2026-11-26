@@ -1,10 +1,11 @@
 //! 手绘笔迹（design/ink.md，design/data.md `stroke` 表）。点已经在 kb-scene 采样、平滑过，这里只存结果。
 //! 画笔、贴纸的样子全在主题（[brush.<名>]、[deco.<名>]），这里只记名字，所以加一种画笔不动存储。
 //! 跟着卡走有两种：手画的圈按成员中心映射（fit = false），框、下划线、箭头、角上的贴纸按成员卡片矩形九宫格映射（fit = true）。
+//! 画在编辑页上的笔迹带 `page` 挂点（page_anchor.rs）：points 是相对挂点的页面单位，不在任何白板上（region 是 Id(0)），parent / members 不填。
 
 use serde::{Deserialize, Serialize};
 
-use crate::Id;
+use crate::{page_anchor::PageAnchor, Id};
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub struct Stroke {
@@ -43,6 +44,9 @@ pub struct Stroke {
     pub anchor: Option<[f64; 4]>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub fit: bool,
+    /// 画在编辑页上：挂在哪篇笔记的哪儿。None = 白板上的笔迹。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<PageAnchor>,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -52,7 +56,7 @@ fn is_false(b: &bool) -> bool {
 impl Stroke {
     /// 只有必填项的空间笔迹；其余字段按需改。
     pub fn new(id: Id, region: Id, tool: &str, points: Vec<[f64; 3]>) -> Stroke {
-        Stroke { id, region, parent: None, tool: tool.into(), points, color: None, size: None, alpha: None, arrow: false, label: None, deco: None, members: Vec::new(), anchor: None, fit: false }
+        Stroke { id, region, parent: None, tool: tool.into(), points, color: None, size: None, alpha: None, arrow: false, label: None, deco: None, members: Vec::new(), anchor: None, fit: false, page: None }
     }
 
     /// 点和参照框一起换坐标（换空间：换算是平移加缩放，九宫格映射照样成立）。

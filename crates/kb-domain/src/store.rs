@@ -94,6 +94,10 @@ pub trait Store: Send + Sync {
     /// 概念一次写入：`put` 里每张卡的旧概念整批换成新的（卡 id、哈希、模型名、概念文字，向量待算），再删 `remove` 的全部概念。
     /// 由写入线程落盘，不进操作日志、不可撤销。
     fn put_concepts(&self, put: Vec<(Id, u64, String, Vec<String>)>, remove: Vec<Id>) -> Result<(), StoreError>;
+    /// 卡的要点（只给 AI 看，design/tokens.md 第 6 节）：表里的哈希和 `hash`（`Node::text_hash`）不同就是 None，过期要点拿不出来。
+    fn gist(&self, id: Id, hash: u64) -> Result<Option<String>, StoreError>;
+    /// 要点一次写入：`put` 是（卡 id、哈希、模型名、要点），同 id 的旧行换掉；再删 `remove` 的行。写入线程落盘，不进操作日志、不可撤销。
+    fn put_gists(&self, put: Vec<(Id, u64, String, String)>, remove: Vec<Id>) -> Result<(), StoreError>;
     fn op(&self, id: &str) -> Result<Option<OpRecord>, StoreError>;
     /// 版本号大于 `rev` 的操作，从旧到新。
     fn ops_after(&self, rev: u64) -> Result<Vec<OpRecord>, StoreError>;

@@ -26,6 +26,8 @@ pub struct BuildCx<'a> {
     pub lift: Option<(Id, [f32; 2])>,
     /// 拖的是行的底边（周历事件拉长结束时间），不是整行：画法把那一行的底画在挪过去的地方。
     pub grip: bool,
+    /// 点了确认 / 不要、正往右淡出的待确认行：（消息 id、第几块、走了多少 0–1）。
+    pub leave: &'a [(Id, usize, f32)],
 }
 
 /// 组件里点得到、放得下的地方（design/views.md「一个组件，两个地方」）。属性名都是卡上真实的名字，值是 frontmatter 的写法。
@@ -44,6 +46,8 @@ pub enum Hit {
     Parent(Id),
     /// 点它就确认（true）或拒绝（false）一条待确认的整理提议（消息 id、第几块）：主页的待确认（kb-app 发 accept / decline，只有用户本人点得到）。
     Answer(Id, usize, bool),
+    /// 点它就聚焦这个组件（进度行：组件 id，kb-app 带去它所在的白板）。
+    Focus(Id),
     /// 行的底边把手（周历事件，节点 id）：按住拖 = 改这张卡的结束时间，松手的落点同 `Slots`。
     Grip(Id),
     /// 时间格子（周历）：拖着没有时间的卡在这里松手，写成指针处的日期和时刻（开始、结束两个属性）。
@@ -66,7 +70,7 @@ impl Hit {
                 Some(out)
             }
             Hit::Slots(s) => Some(s.props(p)),
-            Hit::Card(_) | Hit::Set(..) | Hit::Parent(_) | Hit::Answer(..) | Hit::Grip(_) | Hit::Nav(_) => None,
+            Hit::Card(_) | Hit::Set(..) | Hit::Parent(_) | Hit::Answer(..) | Hit::Grip(_) | Hit::Focus(_) | Hit::Nav(_) => None,
         }
     }
 }

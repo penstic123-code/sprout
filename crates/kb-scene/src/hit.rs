@@ -19,7 +19,7 @@ pub struct Index {
     names: Vec<(Id, Rect)>,
 }
 
-fn inside(p: Point, r: &Rect) -> bool {
+pub(crate) fn inside(p: Point, r: &Rect) -> bool {
     p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3]
 }
 

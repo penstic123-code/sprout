@@ -41,6 +41,8 @@ impl Command for Delete {
         for &n in &nodes {
             changes.push(Change::Note { before: Some(note_of(cx.snap, n)), after: None });
             changes.extend(cx.snap.instances.iter().filter(|i| i.node == n).map(|i| Change::Instance { before: Some(i.clone()), after: None }));
+            // 编辑页上画的笔迹跟着笔记走（撤销删除时一起回来）。
+            changes.extend(cx.snap.strokes.values().filter(|s| s.page.as_ref().is_some_and(|p| p.note == n)).map(|s| Change::Stroke { before: Some(s.clone()), after: None }));
         }
         // 别的笔记里指向被删卡的线：从那些笔记里拿掉。
         let sources: BTreeSet<Id> = cx.snap.relations.iter().filter(|r| nodes.contains(&r.to) && !nodes.contains(&r.from)).map(|r| r.from).collect();

@@ -120,6 +120,11 @@ impl Typing {
         &self.slots
     }
 
+    /// 排版器和上一帧的字的位置一起借出（页上的笔按字定挂点要两样）。
+    pub fn layout(&mut self) -> (&mut kb_text::Typesetter, &[Slot]) {
+        (self.text.ts(), &self.slots)
+    }
+
     /// 图片插在哪：光标那块（页上的顺序）；没在打字是 None。
     pub fn block(&self) -> Option<usize> {
         self.session.as_ref().map(Session::block)

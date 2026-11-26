@@ -60,6 +60,8 @@ pub struct Board {
     touched: Vec<usize>,
     /// 上一帧每个实例画在哪（命中检测用）。
     index: hit::Index,
+    /// 上一帧每张画了页脚"⋯"的卡的命中框（node.rs `more_rect`）。
+    mores: Vec<(Id, Rect)>,
     /// 笔迹（含空间索引）。
     ink: ink::Layer,
     /// 展开的框的表：每帧复用，不重新分配。
@@ -144,6 +146,7 @@ impl Board {
             drawn: Vec::new(),
             touched: Vec::new(),
             index: hit::Index::default(),
+            mores: Vec::new(),
             edge_lines: edge_hit::Lines::default(),
             anchors: None,
             proposals: Vec::new(),
@@ -208,6 +211,17 @@ impl Board {
     /// 这个实例是不是框（里面装着别的卡），按正在画的缓存答（`SpaceView::at` 按 id 查，不扫全部实例）；缓存里没有就不是。
     pub fn is_frame(&self, id: Id) -> bool {
         self.drawn().and_then(|c| c.spaces.at.get(&id).map(|&k| c.spaces.items[k].frame.is_some())).unwrap_or(false)
+    }
+
+    /// 这张卡页脚"⋯"的命中框（上一帧）。
+    pub fn more_rect(&self, id: Id) -> Option<Rect> {
+        self.mores.iter().find(|(i, _)| *i == id).map(|(_, r)| *r)
+    }
+
+    /// 屏幕点落在最上面那张卡的页脚"⋯"上：那张卡的实例 id。
+    pub fn more_at(&self, p: Point) -> Option<Id> {
+        let top = self.index.top(p)?;
+        self.mores.iter().find(|(id, r)| *id == top && hit::inside(p, r)).map(|(id, _)| *id)
     }
 
     /// 上一帧的命中表（区域名、框选、对齐吸附用，hit.rs）。
@@ -449,6 +463,7 @@ impl Board {
         let no_title = |_: usize| "";
         let mut top = Vec::new();
         let mut rects: Vec<(Id, Rect)> = Vec::new();
+        let mut mores: Vec<(Id, Rect)> = Vec::new();
         // 展开的区域的名字那一行（点区域名选中 / 飞过去，hit.rs）。
         let mut names: Vec<(Id, Rect)> = Vec::new();
         let mut drawn = std::mem::take(&mut self.drawn);
@@ -656,6 +671,7 @@ impl Board {
             nv.paint(if hover || flags[1] { &mut top } else { &mut items });
             if !faded {
                 rects.push((inst.id, rect));
+                mores.extend(nv.more_rect().map(|r| (inst.id, r)));
             }
             mark(&mut drawn, p.item, End { at: nv.center, rect, opacity: style.opacity });
         }
@@ -673,7 +689,7 @@ impl Board {
             let rect = [at[0] - w, at[1] - h, at[0] + w, at[1] + h];
             if overlaps(rect, screen) {
                 let feed = ui.views.and_then(|f| f.get(&c.id)).map(|f| &**f);
-                let cx = BuildCx { theme, rect, k, dpr, seed: c.id.seed(), feed, lift: ui.lift, grip: false };
+                let cx = BuildCx { theme, rect, k, dpr, seed: c.id.seed(), feed, lift: ui.lift, grip: false, leave: &[] };
                 kind.build(&comp.data, &cx, &mut items);
                 let hits = kind.hits(&comp.data, &cx);
                 self.navs.extend(hits.iter().filter_map(|(r, h)| match h {
@@ -858,6 +874,7 @@ impl Board {
             rects.push(r);
         }
         self.index = hit::Index::new(rects, names, ui.selected);
+        self.mores = mores;
         // 编辑记号盖在最上面：区域和文件夹的选中框、对齐线、框选框、手柄、尺寸小签。
         marks::paint(&mut items, &ui.marks, ui.selected, &self.index, snap, sp, theme, dpr);
         // 当前框的内容缩到视口的 exit 倍以下，或者当前框没了：报退出。

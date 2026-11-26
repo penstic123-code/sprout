@@ -87,6 +87,29 @@ impl NodeView<'_> {
         }
     }
 
+    /// 主体的几何和装饰（画和页脚"⋯"的命中框共用）。
+    fn geometry(&self, s: &NodeStyle, k: f32) -> (Geo, Vec<&'static dyn skins::Decoration>) {
+        let outer = self.rect();
+        let mut b = Geo { w: outer[2] - outer[0], h: outer[3] - outer[1], k, pad: s.padding * k, band: (s.band * k).max(0.0), rect: outer, r: 0.0 };
+        let decors: Vec<&dyn skins::Decoration> = self.skin.decor.iter().copied().map(skins::of).collect();
+        for d in &decors {
+            b.rect = d.rect(b.rect, &b);
+        }
+        b.r = sheet::radius(s, k, b.rect);
+        (b, decors)
+    }
+
+    /// 页脚"⋯"的命中框（屏幕像素）：这张卡没画页脚或页脚里没有"⋯"时是 None。排法在 slots.rs 一份。
+    pub fn more_rect(&self) -> Option<Rect> {
+        let (s, k) = (self.style, self.unit() * self.style.scale);
+        let (b, decors) = self.geometry(s, k);
+        let inset = slots::inset(b.r);
+        let paper = [b.rect[0] + inset, b.rect[1] + inset, b.rect[2] - inset, b.rect[3] - inset];
+        let info = Info { content: self.content, doodles: self.doodles, kind: self.kind_name, sound: self.sound, wave: self.wave };
+        let claimed: Vec<Part> = decors.iter().flat_map(|d| d.claims(&b, s, &info).iter().copied()).collect();
+        slots::more_rect(s, self.skin, self.content, paper, &claimed, k)
+    }
+
     /// 画出来。
     pub fn paint(&self, out: &mut Vec<Prim>) {
         let k = self.unit() * self.style.scale;
@@ -96,15 +119,8 @@ impl NodeView<'_> {
             narrow.title.size = narrow.narrow[1];
         }
         let s = &narrow;
-        let outer = self.rect();
-        let mut b = Geo { w: outer[2] - outer[0], h: outer[3] - outer[1], k, pad: s.padding * k, band: (s.band * k).max(0.0), rect: outer, r: 0.0 };
-        let decors: Vec<&dyn skins::Decoration> = self.skin.decor.iter().copied().map(skins::of).collect();
-        for d in &decors {
-            b.rect = d.rect(b.rect, &b);
-        }
+        let (b, decors) = self.geometry(s, k);
         let [x0, y0, x1, y1] = b.rect;
-        b.r = sheet::radius(s, k, b.rect);
-        let b = b;
         let mut p = Painter {
             out,
             k,

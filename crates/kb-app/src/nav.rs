@@ -25,6 +25,7 @@ impl BoardPage {
     pub fn escape(&mut self, cx: &mut Cx) {
         // 编辑页开着时 Esc 先关它。
         if self.page.close() {
+        } else if self.home.dismiss() {
         } else if self.tray.close() {
         } else if self.spot.active() {
             let h = Self::here(cx);

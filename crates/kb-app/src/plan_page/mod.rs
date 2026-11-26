@@ -39,6 +39,9 @@ pub struct In<'a> {
     pub cfg: &'a PageSettings,
     /// 今天（YYYY-MM-DD，views.rs 读的那一份）。
     pub today: &'a str,
+    /// 动画时钟（秒）和"减少动态效果"：交给里面的页面（UserPages）。
+    pub now: f64,
+    pub reduced: bool,
 }
 
 pub struct PlanPage {
@@ -108,7 +111,7 @@ impl PlanPage {
     pub fn frame(&mut self, ui: &mut Ui, f: &In) -> bool {
         self.pages.hide = if self.week { vec![Show::Matrix] } else { vec![Show::Calendar, Show::Todo] };
         let (week, mode_at) = (self.week, &mut self.mode_at);
-        let page = PageIn { theme: f.theme, snap: f.snap, area: f.area, input: f.input, dpr: f.dpr, feeds: f.feeds, cfg: f.cfg, today: f.today };
+        let page = PageIn { theme: f.theme, snap: f.snap, area: f.area, input: f.input, dpr: f.dpr, feeds: f.feeds, cfg: f.cfg, today: f.today, now: f.now, reduced: f.reduced };
         let busy = self.pages.frame_with(ui, &page, |ui, head| {
             // 顶行右边两档（页名由 UserPages 画在左边）。
             let mid = (head[1] + head[3]) / 2.0;

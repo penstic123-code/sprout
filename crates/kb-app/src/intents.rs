@@ -75,6 +75,9 @@ impl BoardPage {
         if let Some(level) = self.crumbs.handle(&out.events, crumbs.saturating_sub(1)) {
             self.fly_out(cx, level);
         }
+        if self.crumbs.list_clicked(&out.events) {
+            self.list.show(cx.snap, Self::here(cx).0);
+        }
         if let Some(it) = tool {
             self.tool(cx, it);
         }

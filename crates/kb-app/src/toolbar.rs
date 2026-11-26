@@ -4,7 +4,7 @@
 //! "⋯"里的工具是当前工具时"⋯"垫底。画笔、贴纸、橡皮擦已选中时再点一次（"⋯"里再选一次），上方弹出一张浮起的小纸（ink_pop.rs）。
 //! 条上方一枚当前工具名的小签，再上面一行"区域名 · n 张"（视野中心落在哪块展开的区域）；远看、小纸或菜单开着时不出。
 //! 条放在哪只在 layers.rs `toolbar` 定。只摆控件、把点了什么变成意图；手势在 sketch.rs，建东西走 canvas.rs / drop_in.rs / ops.rs。
-//! 只在白板上：沉浸编辑页的笔条是另一套（page_view.rs）。
+//! 只在白板上：沉浸编辑页的笔条是 page_pen.rs（同一张小纸 ink_pop.rs、同一份 Sketcher）。
 
 use kb_domain::{Id, Snapshot};
 use kb_scene::{draw::Rect, ui::InkTool};
@@ -149,7 +149,7 @@ impl Toolbar {
         ui.icon_button_as(id("more"), at(tools + 1), Icon::More, "toolbar_glyph", Flags { selected: self.more || in_more, disabled: false });
         ui.claim(r);
         if let Some(t) = self.open.filter(|t| *t == sk.tool) {
-            self.pop.frame(ui, theme, r, d, t, sk);
+            _ = self.pop.frame(ui, theme, r, d, t, sk);
         } else if self.more {
             self.menu(ui, theme, r, d, sk);
         } else if !a.far {

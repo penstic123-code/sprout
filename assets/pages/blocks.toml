@@ -53,3 +53,17 @@ name = "时间线"
 kind = "view"
 size = [24, 10]
 data = { title = "时间线", show = "timeline", span = "month", query = { filter = [{ key = "due", op = "exists" }] } }
+
+# 画法的名字（块的 ⋯ 菜单"怎么排"）：每种 view::Show 一行，加一种画法就在这里加一行。
+[shows]
+list = "列表"
+table = "表格"
+board = "看板"
+gallery = "画廊"
+matrix = "四象限"
+timeline = "时间线"
+calendar = "日历"
+tree = "目标树"
+todo = "待办"
+proposals = "提议"
+bars = "进度条"

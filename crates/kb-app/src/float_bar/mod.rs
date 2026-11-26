@@ -1,7 +1,7 @@
 //! 两级浮条（kb-ui 画，ui-redesign.md「白板编辑规矩」浮条、预览）：选中物上方的一排图标钮，钮上画着当前值。
 //! 卡：颜色 · 卡面 · 边框 · 标题 · 字号 · ⋯；区域：颜色 · 样式 · 封面 · ⋯；混选：颜色 · ⋯。点一颗原地换成这一类的选项（左边返回箭头），选了不收；
 //! 指着选项先预览（`preview()` 交给白板画，不写库），移开还原；点了才发 `Out::Edit`（一次命令、一次撤销）。顶上放不下放下面。
-//! 钮和选项是哪些、写什么：options.rs；选区读什么：select.rs；选中文件夹 / 区域的"进入"钮：enter.rs；"⋯"的操作清单和执行：board_act.rs。
+//! 钮和选项是哪些、写什么：options.rs；选区读什么：select.rs；选中文件夹 / 区域的"进入"钮：enter.rs；"⋯"的操作清单和执行：board_act.rs；框的"⋯"多一项"留白"，点开原地列几档（选项在主题 `[float_bar] pads`，写进实例的 `pad`，没有悬停预览：留白改的是框的几何，要重排整块白板）。
 //! 只摆控件、把点了什么变成改法（`Out`）；写库是 ops.rs 的 Restyle。占的地方登记进命中表（`layers::LINES`），白板不会同时收到这一下。
 
 pub mod enter;
@@ -86,9 +86,12 @@ impl FloatBar {
         self.previewed.is_some().then_some(&self.preview)
     }
 
-    /// Esc：展开着就回一级，返回有没有回。
+    /// Esc：展开着就回上一屏，返回有没有回。
+    /// 留白那一屏回到"⋯"，别的回一级。
     pub fn back(&mut self) -> bool {
-        self.level.take().is_some()
+        let was = self.level;
+        self.level = (was == Some(Group::Pad)).then_some(Group::More);
+        was.is_some()
     }
 
     /// 截图用：直接展开某一颗。
@@ -142,6 +145,9 @@ impl FloatBar {
         // 展开后的内容：选项（或操作、调色板）每个多大、几个、整块多高。
         let opts: Vec<Opt> = self.level.map(|g| options::options(g, theme, &self.sel)).unwrap_or_default();
         let more = if self.level == Some(Group::More) { board_act::more(&self.sel) } else { Vec::new() };
+        // 框多一项"留白"（点开几档）；右键菜单没有。
+        let pads = self.sel.mode == Mode::Frames;
+        let more_n = more.len() + usize::from(pads);
         let cells = self.cells(theme);
         let cols = cells.len().max(1);
         let colors: Vec<[f32; 4]> = cells.iter().map(|(c, _)| *c).collect();
@@ -154,7 +160,8 @@ impl FloatBar {
                 let s = ui.palette_size(&pal);
                 (btn[0] + pad + s[0], s[1].max(btn[1]))
             }
-            Some(Group::More) => (btn[0] + pad + run(more.len(), item[0]), item[1].max(btn[1])),
+            Some(Group::More) => (btn[0] + pad + run(more_n, item[0]), item[1].max(btn[1])),
+            Some(Group::Pad) => (btn[0] + pad + run(theme.float_bar.pads.len(), item[0]), item[1].max(btn[1])),
             Some(Group::Cover) => (btn[0] + pad + run(opts.len(), btn[0]), btn[1]),
             Some(_) => (btn[0] + pad + run(opts.len(), cap[0]), cap[1].max(btn[1])),
         };
@@ -201,6 +208,17 @@ impl FloatBar {
                             let r = at(x + k as f32 * (item[0] + pad), item);
                             ui.button_as(id("act").part(&k.to_string()), r, Some(it.icon), it.label, "float_item", on(false));
                             self.acts.push(it.act);
+                        }
+                        if pads {
+                            let r = at(x + more.len() as f32 * (item[0] + pad), item);
+                            ui.button_as(id("pad"), r, Some(Icon::Frame), "留白", "float_item", on(false));
+                        }
+                    }
+                    Group::Pad => {
+                        for (k, step) in theme.float_bar.pads.iter().enumerate() {
+                            let r = at(x + k as f32 * (item[0] + pad), item);
+                            ui.button_as(id("act").part(&k.to_string()), r, None, &step.label, "float_item", on(self.sel.pad == Some(step.tier())));
+                            self.acts.push(Act::Pad(step.tier()));
                         }
                     }
                     Group::Cover => {
@@ -326,7 +344,9 @@ impl FloatBar {
                         self.level = Some(g);
                         self.hsv = self.current_hsv(theme);
                     } else if i == id("back") {
-                        self.level = None;
+                        self.back();
+                    } else if i == id("pad") {
+                        self.level = Some(Group::Pad);
                     } else if i == id("enter") {
                         out.push(Out::Act(Act::Enter));
                     } else if let Some(k) = (0..self.edits.len()).find(|k| i == id("opt").part(&k.to_string())) {
