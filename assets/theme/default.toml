@@ -16,7 +16,8 @@ inset   = "#F1EEE9"
 panel   = "#F8F6F2"
 face    = "#FDFCFA"
 hover   = "mix($face, $clear, 0.45)"    # 平放的行、图标钮被指着：垫半层纸色
-sink    = "#F4F1EA"                     # 浅槽底（白板区域没选色、日程坐标面）：oklch(0.958 0.009 85)，比桌面亮一点（比桌面暗会发灰）
+sink    = "#F4F1EA"                     # 浅槽底（日程坐标面）：oklch(0.958 0.009 85)，比桌面亮一点（比桌面暗会发灰）
+plate   = "mix($desk, $face, 0.4)"      # 区域的平纸（没选色的区域）：比桌面亮一点，深色桌面上同样往纸色走一点
 # ── 纸上的一套：卡、编辑页的纸、纸叠、卡上的组件只引这四个。浅色桌面上就是面和墨本身；深色桌面（styles/dark.toml）
 #    外壳换成暗色，纸仍是被灯照着的象牙纸，只改这四个
 paper      = "$face"
@@ -37,6 +38,7 @@ ink3       = "#86807A"
 select     = "mix($ink2, $clear, 0.84)"   # 编辑页的选区底：ink2 16%
 veil       = "mix($desk, $clear, 0.38)"   # 桌面色 62%：搜索蒙层
 ink4       = "mix($ink, $clear, 0.66)"   # 墨 34%：线、波形、把手
+ink55      = "mix($ink, $clear, 0.45)"   # 墨 55%：地图档的连线（比近看深一档）
 ink_sticky = "mix($ink, $clear, 0.38)"   # 便签上的浅墨（墨 62%）
 focus      = "mix($ink, $clear, 0.5)"    # 键盘焦点圈
 # ── 影的暖黑 (40, 33, 26)；线和影子各层只写透明度，颜色都引它
@@ -70,11 +72,13 @@ sh_e2_near  = { blur = 3,  dy = 2,  spread = 0,   color = "mix($shade, $clear, 0
 sh_e2_far   = { blur = 44, dy = 22, spread = -12, color = "mix($shade, $clear, 0.66)" }
 sh_press    = { blur = 1,  dy = 1,  spread = 0,   color = "mix($shade, $clear, 0.86)" }   # 按下：贴回桌面，只剩接触影
 sh_well     = { blur = 2,  dy = 1,  spread = 0,   color = "mix($shade, $clear, 0.9)" }    # 凹槽上沿的内影
+sh_tray_near = { blur = 1, dy = 1,  spread = 0,   color = "mix($shade, $clear, 0.95)" }   # 区域平纸：比卡低一档，贴地一线
+sh_tray_far  = { blur = 14, dy = 4, spread = -6,  color = "mix($shade, $clear, 0.93)" }   # 区域平纸：很淡、很低的一片
 # ── 棱（面里面顶亮底暗）、凹槽
 bevel     = { top = "#FFFFFF", bottom = "mix($shade, $clear, 0.88)", width = "$w_edge" }
 bevel_ink = { top = "mix(#FFFFFF, $clear, 0.82)", bottom = "#00000066", width = "$w_edge" }
 well      = { shadow = "$sh_well", bottom = "mix(#FFFFFF, $clear, 0.4)", width = "$w_edge" }
-# 浅槽（区域、坐标面）：不描边，槽里一层散开的软影 + 一层贴着上沿的，槽外底下一线亮（lip）；槽里没有底线（restyle-v3.md 1.12）
+# 浅槽（坐标面）：不描边，槽里一层散开的软影 + 一层贴着上沿的，槽外底下一线亮（lip）；槽里没有底线（restyle-v3.md 1.12）
 well_sink = { shadow = { blur = 5, dy = 2, spread = 0, color = "mix($shade, $clear, 0.93)" }, shadow2 = { blur = 1, dy = 1, spread = 0, color = "mix($shade, $clear, 0.95)" }, bottom = "$clear", lip = "mix(#FFFFFF, $clear, 0.25)", width = "$w_edge" }
 
 # ── 圆角：小块 · 小件 · 条和菜单 · 卡 · 面板和整张纸 · 胶囊
@@ -84,7 +88,7 @@ r_m    = 12
 r_card = 16
 r_l    = 20
 r_pill = 999
-r_region = 24   # 区域（浅槽）：世界单位，跟着白板缩放；比卡（16）大一档，大块的槽配小圆角像没剪齐（样张 22–30）
+r_region = 24   # 区域（平纸）：世界单位，跟着白板缩放；比卡（16）大一档，大块的槽配小圆角像没剪齐（样张 22–30）
 # ── 角形：超椭圆的 k（1 = 圆弧，2 ≈ 苹果式连续曲率角，直边进弯角曲率不突变）。所有圆角面默认 corner（[global]），卡单独一个好调；
 #    胶囊和圆总是圆弧（restyle-v3.md 2.10）
 corner      = 2
@@ -205,13 +209,18 @@ key        = 0.35
 zoom_start = 0.5
 
 [lod]
-label_to_card = 0.62
+# 标签级（只剩标题的同一张纸）在近看档以下才会用到：样张近看原样缩小一直到正文屏上 7 px（restyle-v3.md 2.8）。
+label_to_card = 0.5
 hysteresis    = 0.03
-# 远看的纸形（字看不清，[lod] tiny）上，标签级的标题画成淡墨条：[浓度, 粗细占字号几成]。
-greek         = [0.42, 0.3]
-# 卡片标题小到 tiny 屏幕像素才换成淡墨条：在那之前是真的缩小版（字再小也是字，能按疏密、图认出卡）。
-tiny          = 3.5
-# 纸形的短边小到 flat 屏幕像素就只剩一块平涂的面（影、棱、淡墨条都不画）：几像素的卡上分辨不出，一屏几千张时却是开销的大头。
+# 远看三档按卡片正文在屏上多少像素切（逻辑像素；正文 14，样张的 0.5 / 0.3 倍）：近看 ≥ middle > 中间档（居中标题）≥ map > 地图档（区域一叠）。
+middle        = 7
+map           = 4.2
+band          = 0.2
+# 中间档的居中标题：屏上 12 px，一行至少 3 个字（占卡宽 84%）、两行半不超过卡高 80%；最多两行，放不下省略号。
+title_px      = 12
+title_chars   = 3
+title_room    = [0.84, 0.8]
+# 纸形的短边小到 flat 屏幕像素就只剩一块平涂的面（影、棱、字都不画）：几像素的卡上分辨不出，一屏几千张时却是开销的大头。
 flat          = 12
 # 屏上圆角（逻辑像素）小于 corner 就按圆弧画：连续曲率角和圆弧在这么小的角上差不到一个像素（restyle-v3.md 2.10）。
 corner        = 4
@@ -292,7 +301,10 @@ shadow  = "$sh_e1_near"
 shadow2 = "$sh_e1_far"
 [elev.well]     # 凹下去：分段槽、拨钮槽
 well    = "$well"
-[elev.sink]     # 浅槽：白板区域、日程坐标面（不描边，底 @tray / $sink）
+[elev.tray]     # 区域：比卡低一档、微微凸起的大纸（主人 2026-11-26）：两层很淡的落影，没有棱、内影、亮边
+shadow  = "$sh_tray_near"
+shadow2 = "$sh_tray_far"
+[elev.sink]     # 浅槽：日程坐标面（不描边，底 $sink）
 well    = "$well_sink"
 [elev.flat]     # 平放：只有填色
 
@@ -333,7 +345,7 @@ mark    = { size = [9, "$w_hair"], gap = 4, color = "$ink" }
 opacity = "$o_faded"
 
 # 标签级是同一张纸：纸的大小、纸色、圆角、纸边、棱、两层影都取这张卡在卡片级的样子（kb-scene board.rs same_paper），
-# 这里只写纸上的字和状态：一到两行标题（卡面、标题装饰同卡片级），正文和元信息隐去。远看的纸形把这几行标题画成淡墨条（[lod] greek）。
+# 这里只写纸上的字和状态：一到两行标题（卡面、标题装饰同卡片级），正文和元信息隐去。中间档、地图档不走皮肤（kb-scene board.rs glance、cover.rs）。
 [node.label]
 fixed     = 0
 padding   = "$s24"
@@ -505,7 +517,7 @@ slots = ["title", "count", "sub", "items", "formula", "body", "source", "foot"]
 card  = { size = [230, 165], band = "$s4", fill2 = "$paper" }
 
 # 自由文字：没有纸（底色透明 = 不画纸、影、纸边，kb-scene sheet.rs），只有正文，字直接写在桌面或框里。
-# 宽是放下时的默认宽，高由文字算（kb-scene fit.rs）；标签级照样写字，字小到 [lod] tiny 换淡墨条。
+# 宽是放下时的默认宽，高由文字算（kb-scene fit.rs）；标签级照样写字；中间档只剩居中标题（[lod] middle）。
 [skin.bare]
 name  = "文字"
 decor = []
@@ -616,7 +628,7 @@ src = "oklch(0.72 0.13 295)"
 [region]
 soft  = { into = "$paper", t = 0.84 }    # 淡底（源色 16% 进纸色）：小签、挂靠提示
 line  = { l = 0.55 }                    # 深一档：线图、空心框、淡底上的字（同色相同彩度）
-tray  = { l = 0.905, c = 0.022 }        # 区域浅槽：各区域一样深，只差色相
+tray  = { l = 0.955, c = 0.024 }        # 区域平纸：比桌面（约 0.935）亮一点，各区域一样亮，只差色相
 mark  = { alpha = 0.35 }                # 卡标题荧光笔
 tint  = { into = "$paper", t = 0.84 }    # 卡面"淡色底"
 goal  = { into = "$paper", t = 0.82 }    # 日程：挂到目标时中期块的底
@@ -2403,8 +2415,10 @@ opacity = "$o_dim"
 # 或只有一张纸（A：collapsed = "name"）。纸上是一张索引卡：手写大名字（name），右边同一底线上宋体 600 的张数（count_text）、
 # 名字下一道墨线（rule）、子项标题一行一个（宋体墨色，每行下一条 sep 细线），
 # 放不下的最后一行是右对齐的宋体 600 朱红小字"还有 N 张"。字、pad、rule_gap 是世界单位，跟着纸缩放；名字不小于 name_min 屏幕像素，
-# 其余的字小到 [lod] tiny 换成淡墨条。后面的纸一张一项：歪 turns 度、往 [右, 下] 错开 offsets（纸的尺寸单位；样张 (−3,5)、(5,4) × 0.775），
+# 其余的字小到 stack.tiny 就不写。后面的纸一张一项：歪 turns 度、往 [右, 下] 错开 offsets（纸的尺寸单位；样张 (−3,5)、(5,4) × 0.775），
 # 不铺纸纹（露出的窄条是干净的纸边）。
+# 框里的比例是 1（设置 [space] scale），框里的卡和散卡一样看得清，所以区域一直摊开成托盘，直到整块白板进地图档（[lod] map）收成一叠；
+# open / peek 只管屏上很小的框（深层、小文件夹）：样张最小的区域在地图档门口也有 50 px 上下。
 # 三档按框的短边在屏幕上多少像素（design/space.md 规则 7）：小于 peek 是目录卡；peek 到 open 是里面内容的真微缩
 # （纸还是这张纸，子项照框里的位置摆成小纸、带线，字看得清才写）；open 以上摊开，一层层往里递归。hysteresis 是每道门槛的回差。
 # 目录卡上的封面照：框里有图时，名字下放框里第一张图（photo × 文字栏宽那么高，居中裁满；photo_fill 是图没解好时的占位）。
@@ -2413,21 +2427,22 @@ opacity = "$o_dim"
 [frame]
 radius     = "$r_region"
 dash       = [0, 0]
-# 区域是压进桌面的一块浅槽（restyle-v3.md 1.12）：不描边，底是区域色的 tray，没选色的取 plain。
+# 区域是比卡低一档、微微凸起的一张大平纸（主人 2026-11-26，取代 1.12 的浅槽）：不描边，底是区域色的 tray（比桌面亮一点），没选色的取 plain；高度 [elev.tray]。
 stroke     = { color = "@line", width = 0 }
 hand       = false
 fill       = "@tray"
-plain      = "$sink"
-elev       = "sink"
+plain      = "$plate"
+elev       = "tray"
 corner     = "$corner"
 grain      = "$clear"
 rule       = { color = "$ink", width = 0 }
 # 区域名（世界单位，跟着白板缩放，最小 stack.name_min 屏幕像素）：21 / 500，前面一枚区域实色小签 18 × 9，后面淡墨张数；字底离槽顶 6。
+# 名字底下垫一块桌面色（back，四周多 back_pad）：放大到最小字号、压到线或卡上时还读得出（ui-redesign.md「远看规矩」区域名）。
 label      = { size = "$t_region", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_tight", max_lines = 1, font = "$font_ui", tracking = 0.08 }
 count      = { size = "$t_sub", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_tight", max_lines = 1, font = "$font_ui" }
-tab        = { pad = ["$s2", "$s6"], chip = [18, 9], gap = "$s10" }
-open       = 160
-peek       = 80
+tab        = { pad = ["$s2", "$s6"], chip = [18, 9], gap = "$s10", back = "$desk", back_pad = ["$s8", "$s2"], back_radius = "$r_s" }
+open       = 48
+peek       = 32
 hysteresis = 12
 budget     = 400
 enter      = 1.15
@@ -2436,7 +2451,34 @@ collapsed  = "stack"
 # 收起的框 = 文件夹（样张 j）：纸顶探出一枚区域实色页签，封面照满版铺在上部，下面名字 + 张数大字，目录一行一个"– 标题"；后面压着两张纸，错开、几乎不歪。
 stack      = { back = "$paper", turns = [-1.2, 0.8], offsets = [[3, 5], [6, 9]], sep = { color = "$paper_hair", width = 0 }, pad = "$s16", name = { size = "$t_title", weight = "$w_medium", color = "$paper_ink", opacity = 1, line_height = "$lh_head", max_lines = 2, font = "$font_ui" }, name_min = 13, count = { size = "$t_doc", weight = "$w_regular", color = "$paper_ink", opacity = 1, line_height = "$lh_tight", max_lines = 1, font = "$font_ui" }, count_text = "{}", rule = { color = "$paper_ink", width = 0 }, rule_gap = "$s8", more_text = "+{}", bullet = "– ", tiny = 3, entry = { size = "$t_btn", weight = "$w_regular", color = "$paper_ink2", opacity = 1, line_height = "$lh_row", max_lines = 1, font = "$font_ui" }, more = { size = "$t_meta", weight = "$w_regular", color = "$paper_ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_ui" }, photo = 0.4, photo_fill = "$desk", tab = [18, 68, 10], tab_color = "@solid" }
 
-# 区域样式三种（ui-redesign.md「白板编辑规矩」）：[frame] 本身是浅槽；outline 只有边线（区域色深一档 1.5，往框里收）；none 只剩名字。
+# 地图档（正文屏上小于 [lod] map）：每个收起的框画成一叠卡（同闪卡牌组），盖住里面的卡，里面的卡一张都不出图元（ui-redesign.md「远看规矩」细节档）。
+# 尺寸都是屏上像素：卡面圆角同卡（样张 14），区域实色页签 44 × 7（离左边 14，圆角 5），底下露两张各 5（两边各收 2、4），棱和落影取 elev。
+# 封面：框里有照片 → 第一张铺上部 56%；没有 → 卡面换成区域淡底（@tint）+ 一枚区域线图（屏上 30、最大卡宽 34%，中心在高 30% 处，@line 1.5）。
+# 线图按框的种子从 glyphs 里挑（区域没有"图标"这一项数据）。名字只写"·"前那段、16 px，不超过卡宽 85% ÷（字数 + 2）和卡高 30%；
+# 中心在高 78%（有照片）/ 64%（线图）处，后面张数按 count 的比例跟着缩。line：这一档的连线墨 55%、1.6（比近看深一档）。
+[frame.cover]
+elev         = "card"
+face         = "$paper"
+radius       = "$r_card"
+corner       = "$corner"
+tab          = [14, 44, 7, 5]
+tab_color    = "@solid"
+sheet        = "$paper"
+sheets       = [[5, 2], [10, 4]]
+sheet_shadow = { blur = 1.5, dy = 1, spread = 0, color = "mix($shade, $clear, 0.83)" }
+photo        = 0.56
+photo_fill   = "$desk"
+base         = "@tint"
+glyphs       = ["g_read", "g_write", "g_work", "g_idea", "g_run", "g_course", "g_film", "g_cook", "g_garden", "g_money", "g_jp", "g_people", "g_ideas"]
+glyph        = [30, 0.34, 0.3, 1.5]
+glyph_color  = "@line"
+name         = { size = 16, weight = "$w_medium", color = "$paper_ink", opacity = 1, line_height = "$lh_tight", max_lines = 1, font = "$font_ui", tracking = 0.08 }
+count        = { size = 10.4, weight = "$w_regular", color = "$paper_ink3", opacity = 1, line_height = "$lh_tight", max_lines = 1, font = "$font_ui", tracking = 0.04 }
+name_at      = [0.78, 0.64]
+fit          = [0.85, 0.3]
+line         = { color = "$ink55", width = "$w_link_far" }
+
+# 区域样式三种（ui-redesign.md「白板编辑规矩」）：[frame] 本身是平纸；outline 只有边线（区域色深一档 1.5，往框里收）；none 只剩名字。
 # 每段只写和 [frame] 不同的字段（加载时盖在一份 [frame] 上），实例覆盖写 frame = "<名>" 选用（浮条 B4b）；写错或退役的名字
 # （旧的 rule、tag、noline）退回 [frame]。最远一档仍是卡叠（B2）。
 [frame.look.outline]
@@ -2461,6 +2503,33 @@ ink   = ["M5.05 12L10.74 17.68L18.95 5.68"]
 [doodle.question]
 ink   = ["M12.71 7.06C12.14 0.56 22.31 0.28 21.74 6.78C21.32 11.58 16.94 11.29 17.23 16.66"]
 tint  = ["M15.68 21.18A1.55 1.55 0 1 0 18.78 21.18A1.55 1.55 0 1 0 15.68 21.18Z"]
+# 地图档封面的区域线图（[frame.cover] glyphs，样张 v3.html 的 GLYPH，24 网格）：读书、写作、工作、灵感、跑步、课程、电影、厨房、种植、理财、日语、朋友、点子。
+[doodle.g_read]
+ink = ["M4 6c3-1.5 5.5-1.5 8 0v13c-2.5-1.5-5-1.5-8 0z", "M20 6c-3-1.5-5.5-1.5-8 0v13c2.5-1.5 5-1.5 8 0z"]
+[doodle.g_write]
+ink = ["M5 19l1-4L16 5l3 3L9 18z", "M14 7l3 3"]
+[doodle.g_work]
+ink = ["M6 8H18A2 2 0 0 1 20 10V17A2 2 0 0 1 18 19H6A2 2 0 0 1 4 17V10A2 2 0 0 1 6 8Z", "M9 8V6h6v2", "M4 13h16"]
+[doodle.g_idea]
+ink = ["M12 4v4", "M12 16v4", "M4 12h4", "M16 12h4", "M7 7l2 2", "M15 15l2 2", "M17 7l-2 2", "M9 15l-2 2"]
+[doodle.g_run]
+ink = ["M4 16c3 0 4-1 6-4l2 3h6c1 0 2 1 2 2v1H4z", "M10 12l1-3"]
+[doodle.g_course]
+ink = ["M3 9l9-4 9 4-9 4z", "M7 11v4c3 2 7 2 10 0v-4"]
+[doodle.g_film]
+ink = ["M6 5H18A2 2 0 0 1 20 7V17A2 2 0 0 1 18 19H6A2 2 0 0 1 4 17V7A2 2 0 0 1 6 5Z", "M8 5v14", "M16 5v14", "M4 9h4", "M4 15h4", "M16 9h4", "M16 15h4"]
+[doodle.g_cook]
+ink = ["M5 11h14v3a5 5 0 0 1-5 5h-4a5 5 0 0 1-5-5z", "M3 11h18", "M9 7c0-1 1-1 1-2", "M13 7c0-1 1-1 1-2"]
+[doodle.g_garden]
+ink = ["M12 20v-8", "M12 12c0-4-3-6-7-6 0 4 3 6 7 6z", "M12 14c0-3 2-5 6-5 0 3-2 5-6 5z"]
+[doodle.g_money]
+ink = ["M4.5 12A7.5 7.5 0 1 0 19.5 12A7.5 7.5 0 1 0 4.5 12Z", "M9.5 9.5l2.5 3 2.5-3", "M12 12.5V16", "M10 13.5h4"]
+[doodle.g_jp]
+ink = ["M7 7h9", "M11 5c0 7-1 11-3 13", "M16 10c-6 0-9 3-8 6s6 2 8-1 0-5-3-5"]
+[doodle.g_people]
+ink = ["M6.5 10H17.5A1.5 1.5 0 0 1 19 11.5V17.5A1.5 1.5 0 0 1 17.5 19H6.5A1.5 1.5 0 0 1 5 17.5V11.5A1.5 1.5 0 0 1 6.5 10Z", "M4 10h16v-3H4z", "M12 7v12", "M12 7c-1-3-5-3-4 0", "M12 7c1-3 5-3 4 0"]
+[doodle.g_ideas]
+ink = ["M9 17h6", "M10 20h4", "M8 14a5 5 0 1 1 8 0c-1 1-1 2-1 3H9c0-1 0-2-1-3z"]
 # 界面图标（和 kb-ui 的 Icon 一一对应的名字）
 [doodle.map]
 ink   = ["M3.6 6.2L8.8 4L15.2 6.2L20.4 4.2L20.4 18L15.2 20.2L8.8 18L3.6 20Z", "M8.8 4.2L8.8 17.8", "M15.2 6.4L15.2 20"]

@@ -35,6 +35,8 @@ sh_e2_near  = { blur = 4,  dy = 2,  spread = 0,   color = "#0000008C" }
 sh_e2_far   = { blur = 36, dy = 18, spread = -14, color = "#000000B3" }
 sh_press    = { blur = 0,  dy = 0,  spread = 0,   color = "$clear" }
 sh_well     = { blur = 2,  dy = 1,  spread = 0,   color = "#00000099" }
+sh_tray_near = { blur = 1, dy = 1,  spread = 0,   color = "#00000066" }
+sh_tray_far  = { blur = 16, dy = 5, spread = -6,  color = "#00000073" }
 bevel       = { top = "#FFF8EB0F", bottom = "#FFF8EB0D", width = "$w_edge" }
 bevel_ink   = { top = "#FFFFFF80", bottom = "#00000040", width = "$w_edge" }
 well        = { shadow = "$sh_well", bottom = "#FFF8EB0A", width = "$w_edge" }
@@ -52,11 +54,11 @@ shadow2 = "$sh_paper_far"
 [node.card]
 elev = "paper"
 
-# 区域色：淡底浓一点（18%，暗处要压得住），深一档 0.58，区域浅槽比桌面沉一档、只带一丝色相
+# 区域色：淡底浓一点（18%，暗处要压得住），深一档 0.58，区域平纸比桌面亮一档、只带一丝色相
 [region]
 soft  = { into = "$paper", t = 0.82 }
 line  = { l = 0.58 }
-tray  = { l = 0.145, c = 0.012 }   # 比桌面（约 0.19）沉一档：同明度时槽整个看不见
+tray  = { l = 0.235, c = 0.014 }   # 比桌面（约 0.19）亮一档：区域是微微凸起的平纸（主人 2026-11-26），同明度时整个看不见
 tint  = { into = "$paper", t = 0.82 }
 
 [palette.coral]

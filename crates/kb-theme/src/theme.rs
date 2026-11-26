@@ -165,6 +165,8 @@ pub struct Frame {
     /// 收起的样子：stack = B 叠纸（默认），name = A 只有名字和数量。
     pub collapsed: Collapsed,
     pub stack: FrameStack,
+    /// 地图档（[lod] map）收起的框：一叠卡 + 封面（[frame.cover]）。
+    pub cover: FrameCover,
     /// 待确认的新主题在白板上圈成员的淡虚线框（[frame.proposal]）。
     pub proposal: FrameProposal,
 }
@@ -188,6 +190,48 @@ pub struct FrameTab {
     pub pad: [f32; 2],
     pub chip: [f32; 2],
     pub gap: f32,
+    /// 名字底下垫的一块（样张 j 的桌面色）：名字放大到最小屏幕字号、压到线或别的卡上时还读得出。
+    /// back_pad = [左右, 上下] 多出的边，back_radius 圆角，都和名字一起缩放（世界单位）。
+    pub back: Rgba,
+    pub back_pad: [f32; 2],
+    pub back_radius: f32,
+}
+
+/// 地图档的一叠（ui-redesign.md「远看规矩」细节档，样张 lod3）：每个收起的框画成一张卡面 + 区域色页签 + 底下露出的几张，
+/// 盖住里面的卡。尺寸都是屏幕像素（远看不随缩放变没）。
+/// 卡面：elev 那一档的棱和两层影，圆角 radius、角形 corner；页签 tab = [离左边, 宽, 露出的高, 圆角]，颜色 tab_color。
+/// 底下的纸一张一项 sheets = [往下露多少, 两边各收多少]，纸色 sheet，各带一层 sheet_shadow。
+/// 封面：框里有照片就铺在上部 photo 成高（没解好时先铺 photo_fill）；没有就整张换成 base（区域淡底），正中偏上一枚线图
+/// （glyphs 里按框的种子挑一枚 [doodle.*]，边长 glyph[0] 屏上像素、不超过卡宽的 glyph[1]，中心在高的 glyph[2] 处，
+/// 线宽 glyph[3]，颜色 glyph_color）。名字只写"·"前那段，中心在高的 name_at[0]（有照片）/ name_at[1]（线图）处，
+/// 字号 name.size 屏上像素、不超过 fit = [卡宽几成 ÷（字数 + 2）, 卡高几成]；后面张数按 count / name 两个字号的比例跟着缩。
+/// line：这一档的连线（从卡叠之间走，比近看深一档、粗一点）。
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FrameCover {
+    pub elev: String,
+    pub face: ColorRef,
+    pub radius: f32,
+    pub corner: f32,
+    pub tab: [f32; 4],
+    pub tab_color: ColorRef,
+    pub sheet: ColorRef,
+    pub sheets: Vec<[f32; 2]>,
+    #[serde(deserialize_with = "crate::style::shadow_style")]
+    pub sheet_shadow: crate::ShadowStyle,
+    pub photo: f32,
+    pub photo_fill: Rgba,
+    pub base: ColorRef,
+    pub glyphs: Vec<String>,
+    pub glyph: [f32; 4],
+    pub glyph_color: ColorRef,
+    #[serde(deserialize_with = "crate::style::text_style")]
+    pub name: crate::TextStyle,
+    #[serde(deserialize_with = "crate::style::text_style")]
+    pub count: crate::TextStyle,
+    pub name_at: [f32; 2],
+    pub fit: [f32; 2],
+    pub line: FrameStroke,
 }
 
 /// 框线：颜色可以引区域色（画的时候按框的色板取）。
@@ -209,7 +253,7 @@ pub enum Collapsed {
 /// 盖满框的位置，后面压着几张整张的干净纸（back，不铺纸纹），每张按 turns 歪、按 offsets 错开。
 /// 纸上：名字（name，手写大字）和右边同一底线上的张数（count_text，count 的字样式）、名字下一条墨线（rule，离名字和下面各 rule_gap）、
 /// 子项的标题一行一个（entry，每行下一条 sep 细线），放不下的最后一行写 more_text（"{}" 换成还剩几张，more 的字样式，右对齐）。字和内边距都是世界单位、跟着纸缩放（真的缩小版）；
-/// 名字不小于 name_min 屏幕像素（远看也读得出结构），其余的字小到 [lod] tiny 就在原地换成淡墨条。
+/// 名字不小于 name_min 屏幕像素（远看也读得出结构），其余的字小到 tiny 就不写。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FrameStack {
@@ -237,7 +281,7 @@ pub struct FrameStack {
     pub more_text: String,
     /// 目录每行前面的记号（样张 j 是"– "）。
     pub bullet: String,
-    /// 子项的字（entry、more 的字号）小到这么多屏幕像素（逻辑像素）就换成淡墨条：量的是正文小字，和卡片标题的 [lod] tiny 分开。
+    /// 子项的字（entry、more 的字号）小到这么多屏幕像素（逻辑像素）就不写（看不清的字只是噪点，不画成淡墨条）。
     pub tiny: f32,
     /// 框里有图（照片、图片卡）时目录卡名字下的一张封面照：高 = photo × 文字栏宽（跟着纸缩放，居中裁满）；0 = 不放封面。
     pub photo: f32,
@@ -309,11 +353,18 @@ pub struct LodRule {
     pub label_to_card: f64,
     /// 防止在阈值附近来回跳：往上要过 阈值+h，往下要低于 阈值-h。
     pub hysteresis: f64,
-    /// 远看的纸形上，标题画成淡墨条：[浓度（标题色的透明度乘它）, 粗细（占字号几成）]。
-    pub greek: [f32; 2],
-    /// 字小到这么多屏幕像素（逻辑像素，按标题量）才换成淡墨条：在那之前卡片是真的缩小版，字再小也是字。
-    pub tiny: f32,
-    /// 纸形的短边小到这么多屏幕像素（逻辑像素）只画一块平涂的面：没有影、棱、淡墨条（restyle-v3.md 2.8）。
+    /// 远看三档（restyle-v3.md 2.8，ui-redesign.md「远看规矩」）按卡片正文在屏上多少像素（逻辑像素）切：
+    /// 不小于 middle 是近看（原样缩小）；middle 到 map 是中间档（每张卡只剩面 + 居中标题，照片卡只剩照片）；
+    /// 小于 map 是地图档（每个区域合成一叠 + 封面，[frame.cover]）。band 是两道门槛的回差（同样是屏上像素）。
+    pub middle: f32,
+    pub map: f32,
+    pub band: f32,
+    /// 中间档居中标题的屏上字号（逻辑像素）：title_px，但一行至少写得下 title_chars 个字（占卡宽 title_room[0]）、
+    /// 两行半的高不超过卡高的 title_room[1]——小卡上字跟着收，不出卡。字形、字重、颜色取这张卡自己的标题。
+    pub title_px: f32,
+    pub title_chars: f32,
+    pub title_room: [f32; 2],
+    /// 纸形的短边小到这么多屏幕像素（逻辑像素）只画一块平涂的面：没有影、棱、字（restyle-v3.md 2.11）。
     pub flat: f32,
     /// 屏上圆角（逻辑像素）小于它就按圆弧画，不走连续曲率角的路径：差别落不满一个像素（restyle-v3.md 2.10）。
     pub corner: f32,

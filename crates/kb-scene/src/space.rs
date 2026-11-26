@@ -16,7 +16,6 @@ use crate::{
     components::{self, Component},
     draw::{Point, Rect},
     looks::Looks,
-    measure,
     tree::Role,
 };
 
@@ -38,10 +37,8 @@ pub struct Item {
     pub size: [f64; 2],
     /// 有子项的实例是框：它里面那个空间的下标。
     pub frame: Option<usize>,
-    /// 这张纸在卡片级的样子（`papers` 下标）：字太小时画的纸形、标签级的纸都取它。
+    /// 这张纸在卡片级的样子（`papers` 下标）：远看的纸、标签级的纸都取它。
     pub paper: u32,
-    /// 远看时标题的样子：标签级的标题折出的每一行有多宽（世界单位），纸形上画成同样长的淡墨条。
-    pub greek: Box<[f32]>,
 }
 
 pub struct Space {
@@ -99,10 +96,8 @@ pub struct SpaceView {
     pub owner: HashMap<Id, usize>,
     /// 卡片级的目标样式（几十种）：纸的大小、纸色、纸边、贴面影、纸纹都从这里取，远近同一张纸。
     pub papers: Vec<NodeStyle>,
-    /// 卡片级标题的字号（世界单位）：乘有效缩放就是屏幕上的字有多大，判断看不看得清。
-    pub title: f32,
-    /// 全局 [node.label] 合并出来的样式：远看的纸形按它的内边距、标题字画淡墨条（和 `Item::greek` 折行用的同一份）。
-    pub label: NodeStyle,
+    /// 卡片级正文的字号（世界单位）：乘有效缩放就是正文在屏上多大，远看三档按它切（[lod] middle / map）。
+    pub body: f32,
     pub config: Config,
     layout: geo::Spaces,
 }
@@ -112,9 +107,7 @@ impl SpaceView {
         let g = config.geometry;
         let layout = geo::Spaces::of(snap, g);
         // 纸形按卡片级的目标样式（几十种组合，合并一次）；号就是样式缓存的号。
-        // 远看的淡墨条按全局 [node.label] 的标题折行——和画的时候（board.rs far）用同一份。
         let mut looks = Looks::default();
-        let label = theme.resolve(std::iter::once(theme.node.get(Lod::Label)));
         let mut papers = Vec::new();
         let (mut items, mut at, mut owner) = (Vec::with_capacity(snap.instances.len()), HashMap::new(), HashMap::new());
         for (i, inst) in snap.instances.iter().enumerate() {
@@ -123,12 +116,9 @@ impl SpaceView {
             if n as usize == papers.len() {
                 papers.push(style);
             }
-            let t = &label.title;
-            let room = style.size[0] - label.padding * 2.0;
-            let greek = measure::wrap(&basis.contents[&node.id].title, t.size, t.tracking, room, t.max_lines.round() as usize).iter().map(|l| measure::width(l, t.size, t.tracking).min(room)).collect();
             at.insert(inst.id, items.len());
             owner.entry(node.id).or_insert(items.len());
-            items.push(Item { inst: i, node: node.id, space: 0, size: layout.size(inst.id), frame: None, paper: n, greek });
+            items.push(Item { inst: i, node: node.id, space: 0, size: layout.size(inst.id), frame: None, paper: n });
         }
         drop(looks);
         // 空间：根，加每个有子项的实例一个。父级不在快照里的（坏数据）当根空间的。
@@ -168,7 +158,7 @@ impl SpaceView {
                 spaces[space].components.push(Placed { id: c.id, parent: c.parent, kind, size });
             }
         }
-        let mut s = SpaceView { items, spaces, at, owner, papers, title: card_title(theme), label, config, layout };
+        let mut s = SpaceView { items, spaces, at, owner, papers, body: card_body(theme), config, layout };
         // 先建 R 树：connect 算绕开点要查同空间的纸。
         for sp in &mut s.spaces {
             let rects = sp.children.iter().map(|&k| {
@@ -328,9 +318,9 @@ fn tint(theme: &Theme, basis: &Basis, snap: &Snapshot, k: usize, items: &[Item])
     branch.or_else(|| basis.patches.get(&snap.instances[items[k].inst].region).and_then(Option::as_ref).and_then(|p| p.tint.clone()))
 }
 
-/// 卡片级标题的字号：全局 [node.card] 合并出来的。
-fn card_title(theme: &Theme) -> f32 {
-    theme.resolve(std::iter::once(theme.node.get(Lod::Card))).title.size
+/// 卡片级正文的字号：全局 [node.card] 合并出来的。
+fn card_body(theme: &Theme) -> f32 {
+    theme.resolve(std::iter::once(theme.node.get(Lod::Card))).body.size
 }
 
 /// 一个看得见的空间到当前空间的换算：局部点 q → q·s + t（平移加等比，已含各层展开插值）；

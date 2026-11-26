@@ -60,9 +60,9 @@ fn body(r: Rect, st: &NodeStyle, k: f32) -> Rect {
     [r[0] + pad, r[1] + pad + title_h(st, k) + pad / 2.0, r[2] - pad, r[3] - pad]
 }
 
-/// 行里的字在屏幕上小到看不清（主题 `[lod] tiny`，同卡片的远看规则）就只留纸和标题。
+/// 行里的字在屏上小过中间档的门槛（主题 `[lod] middle`，同卡片：正文看不清了只剩标题）就只留纸和标题。
 fn readable(st: &NodeStyle, cx: &BuildCx) -> bool {
-    st.body.size * cx.k >= cx.theme.lod.tiny
+    st.body.size * cx.k / cx.dpr >= cx.theme.lod.middle
 }
 
 pub fn painter<'a>(out: &'a mut Vec<Prim>, cx: &'a BuildCx, st: &NodeStyle) -> Painter<'a> {

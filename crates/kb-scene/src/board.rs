@@ -2,8 +2,8 @@
 //! 每个画出来的节点每帧算出"目标样式"（级别、类型、区域、悬停……合并出来的），交给 kb-motion 过渡；
 //! 级别切换、悬停、换主题都只是目标变了，没有各自的动画代码（design/visual.md）。
 //! 画什么由 walk.rs 一次遍历挑出（design/recursive-expand.md）：框在屏幕上够大就摊开、一层层往里，总数不超过 `[frame] budget`。
-//! 每一层按自己的有效缩放（缩放 × 累积比例）定级别；
-//! 字看不清的卡只画后台备好的纸形（同一张纸，标题画成淡墨条），远近都是一张张纸，不缩成色块。和数据量成正比的（建 R 树、合并连线、解析内容）都在后台缓存里（cull.rs）：
+//! 每一层按自己的有效缩放（缩放 × 累积比例）定级别；远看三档按正文的屏上像素（lod.rs `far`）：
+//! 中间档每张卡只剩面 + 居中标题（glance.rs），地图档每个框收成一叠（cover.rs）、里面的卡不挑。和数据量成正比的（建 R 树、合并连线、解析内容）都在后台缓存里（cull.rs）：
 //! `Board::new` 当场重建（离屏截图），`background` 之后交给调用方在后台线程上跑（`take_job` / `install`），
 //! 没做好之前照旧画上一份缓存和它的快照。
 
@@ -14,7 +14,7 @@ use std::{
 
 use kb_domain::{Bend, Id, Relation, RelationKind, RelationStatus, Snapshot, Status};
 use kb_motion::Motion;
-use kb_theme::{Lod, NodeStyle, Theme};
+use kb_theme::{EdgeStyle, Lod, NodeStyle, Theme};
 
 use crate::{
     anchor::{self, Anchors},
@@ -24,10 +24,11 @@ use crate::{
     draw::{DrawList, Point, Prim, Rect, centre},
     edge::{self, End},
     edge_hit::{self, EdgeLine},
+    cover,
     frame::{self, Pivot},
-    hit, ink,
+    glance, hit, ink,
     lift::{Kind, Lift, Lifted},
-    lod,
+    lod::{self, Far},
     looks::Looks,
     node::NodeView,
     painter::Painter,
@@ -35,7 +36,7 @@ use crate::{
     pencil::Pen,
     proposal, route,
     sheet,
-    space::{Config, Item, Open, Shown, SpaceView, style_of},
+    space::{Config, Open, Shown, style_of},
     walk::{self, Pick, Walk},
     tree_lines,
     ui::{EditBox, Ui},
@@ -45,6 +46,8 @@ use crate::{
 pub struct Board {
     /// 当前空间第一层的级别（编辑卡片等界面逻辑问它）。
     lod: Lod,
+    /// 远看三档（lod.rs `far`，带回差要上一帧的）。
+    far: Far,
     hovered: Option<Id>,
     motion: Motion<NodeStyle>,
     /// 聚焦时每个实例相对它在当前空间位置的偏移（当前空间单位），走 kb-motion，进出聚焦都是平滑移动。
@@ -129,6 +132,7 @@ impl Board {
         Self {
             // 第一帧按视口的缩放重定（lod::level 带回差，从标签级起算）。
             lod: Lod::Label,
+            far: Far::Near,
             hovered: None,
             motion: Motion::default(),
             shift: Motion::default(),
@@ -348,11 +352,13 @@ impl Board {
         let cur = found.flatten().unwrap_or(0);
         let scale = sp.config.geometry.scale;
         let fr = &theme.frame;
-        // 卡片级标题在屏幕上多少像素（逻辑像素）：小于 [lod] tiny 换成纸形。
-        let title_px = |k: f64| sp.title as f64 * zoom * k;
-        // 纸的尺寸单位（样式单位 → 屏幕像素）：跟着缩放，但不小于换成纸形（[lod] tiny）那一点的值——远看的纸形、纸叠的纸边和影子
-        // 冻在换成纸形的那一刻，换级时纸不跳，远处也不会细到看不见（远看的纸形只按冻住的值画）。
-        let frozen = theme.lod.tiny / sp.title * dpr;
+        // 远看三档按当前空间里卡片正文的屏上像素（逻辑像素）定，整块白板同一档（样张也是一起切）：框里的卡和散卡同一个大小
+        // （设置 [space] scale = 1），不用逐张判。
+        let far = lod::far(sp.body as f64 * zoom, &theme.lod, self.far);
+        self.far = far;
+        // 纸的尺寸单位（样式单位 → 屏幕像素）：跟着缩放，但不小于进地图档（[lod] map）那一点的值——远看的纸、纸叠的纸边和影子
+        // 冻在那一刻，再远也不会细到看不见。
+        let frozen = theme.lod.map / sp.body * dpr;
         let unit_of = |k: f64| ((zoom * k) as f32 * dpr).max(frozen);
 
         // ── 第一步：挑出这一帧要画的（只和看得见的成正比）。
@@ -380,7 +386,7 @@ impl Board {
         let (lo, hi) = (view.to_world([0.0, 0.0]), view.to_world(view.size));
         let mut picks = Vec::new();
         let mut opened = std::mem::take(&mut self.opened);
-        let input = walk::Input { sp, snap, cur, view, theme, level, now, skip: &pulled.set, drag: ui.drag };
+        let input = walk::Input { sp, snap, cur, view, theme, level, map: far == Far::Map, now, skip: &pulled.set, drag: ui.drag };
         self.walk.run(&input, &mut picks, &mut opened);
         self.counts = (picks.len(), opened.len());
         // 聚焦：这一圈都拉到当前空间里画（位置是当前空间的坐标），不管它原来收在哪一层。
@@ -505,38 +511,46 @@ impl Board {
                 let pv = Pivot { rect, look, name: &node.title, tint: tint_of(space), paper, entries: children, count: children.len(), title: &title_of, cover, small: p.small, unit: unit_of(p.k), opacity: p.alpha * fade, dpr, seed: inst.id.seed() };
                 // 正在目录卡和微缩之间过渡的框，纸已经由上面展开的那一段画了（drawn 里有它）：这里只写目录，不再叠一张半透明的纸。
                 let out = if hovered == Some(inst.id) { &mut top } else { &mut items };
-                if drawn[p.item].is_some() { frame::index_card(out, &pv, theme) } else { frame::closed(out, &pv, theme) }
+                if far == Far::Map {
+                    cover::stack(out, &pv, theme);
+                } else if drawn[p.item].is_some() {
+                    frame::index_card(out, &pv, theme);
+                } else {
+                    frame::closed(out, &pv, theme);
+                }
                 if !faded {
                     rects.push((inst.id, rect));
                 }
                 mark(&mut drawn, p.item, End { at: centre(rect), rect, opacity: p.alpha });
                 continue;
             }
-            // 字小到 [lod] tiny 才只画纸形（不合并样式）：在那之前是真的缩小版，字再小也是字。
-            if title_px(p.k) < theme.lod.tiny as f64 {
+            // 中间档、地图档（[lod] middle / map）不走皮肤：同一张纸，纸上只剩一样认路的东西（glance.rs）。
+            if far != Far::Near {
                 let paper = &sp.papers[item.paper as usize];
                 let rect = to_rect(p.at, inst.size.unwrap_or(paper.size.map(|v| (v * paper.scale) as f64)).map(|v| v * p.k));
-                // 底色全透明就是没有纸（自由文字 bare，同 sheet::paint）：没有纸也就没有纸形，远看整个不画、不占命中。
+                // 底色全透明就是没有纸（自由文字 bare，同 sheet::paint）：远看整个不画、不占命中。
                 if paper.fill.0[3] <= 0.0 || !overlaps(rect, screen) {
                     continue;
                 }
-                let k = (zoom * p.k) as f32 * dpr;
                 if !faded {
                     rects.push((inst.id, rect));
                 }
                 mark(&mut drawn, p.item, End { at: centre(rect), rect, opacity: p.alpha });
-                // 短边屏上不到 [lod] flat（逻辑像素）：只剩一块平涂的直角面。影、棱、圆角（不到一像素）、淡墨条、远看的图在这么小时分辨不出，
-                // 一屏几千张时却是开销的大头；这里不查节点、不查皮肤，一张卡一个填充，渲染器再把连着的同色直角填充并成一条路径（restyle-v3.md 2.10）。
+                // 短边屏上不到 [lod] flat（逻辑像素）：只剩一块平涂的直角面。影、棱、圆角（不到一像素）、字、图在这么小时分辨不出，
+                // 一屏几千张时却是开销的大头；这里不查节点、不查皮肤，一张卡一个填充，渲染器再把连着的同色直角填充并成一条路径（restyle-v3.md 2.11）。
                 if (rect[2] - rect[0]).min(rect[3] - rect[1]) < theme.lod.flat * dpr {
                     items.push(Prim::Fill { rect, radius: 0.0, corner: 1.0, color: sheet::fade(paper.fill, p.alpha * fade) });
                     continue;
                 }
                 let node = &snap.nodes[&item.node];
-                // 皮肤写了 far_image 的（照片）远看也留着图：只有带图的卡才去查皮肤（样式缓存里有），其余的纸形不合并样式。
-                let image = basis.contents[&node.id].image_src.as_ref().filter(|_| looks.get(theme, Lod::Label, basis, inst, node, [false, false, faded]).1.far_image);
-                far(&mut Painter {
+                let content = &basis.contents[&node.id];
+                // 皮肤写了 far_image 的（照片）远看只剩照片：只有带图的卡才去查皮肤（样式缓存里有），其余的不合并样式。
+                let image = content.image_src.as_ref().filter(|_| looks.get(theme, Lod::Label, basis, inst, node, [false, false, faded]).1.far_image);
+                // 没有标题的卡（引文）写正文第一行：中间档不留空白的纸（样张同）。
+                let title = (far == Far::Middle).then(|| if content.title.is_empty() { content.body.lines().next().unwrap_or("") } else { content.title.as_str() });
+                let mut pen = Painter {
                     out: &mut items,
-                    k: frozen,
+                    k: unit_of(p.k),
                     dpr,
                     pencil: &theme.pencil,
                     seed: inst.id.seed(),
@@ -547,7 +561,8 @@ impl Board {
                     doodles: &theme.doodle,
                     corner_min: theme.lod.corner * dpr,
                     dry: false,
-                }, rect, paper, item, image, sp, theme, k);
+                };
+                glance::paint(&mut pen, rect, paper, image, title, &theme.lod);
                 continue;
             }
             // 屏外的先不查样式（按卡的尺寸留一圈边）。
@@ -675,6 +690,10 @@ impl Board {
         // 折线的圆角和没有走法时拐弯处的距离是世界单位，跟着缩放。
         let zf = zoom as f32;
         let (corner, stub) = (theme.edge.corner * zf * dpr, theme.edge.stub * zf * dpr);
+        // 地图档的线从卡叠之间走、深一档（[frame.cover] line）：所有线同一种墨色和粗细，只换这两项。
+        let map_line = (far == Far::Map).then_some(&theme.frame.cover.line);
+        let restyle = |s: EdgeStyle| map_line.map_or(s, |l| EdgeStyle { color: l.color, width: l.width, ..s });
+        let bundle_style = map_line.map_or_else(|| theme.edge.bundle.clone(), |l| kb_theme::Bundle { color: l.color, width: l.width, ..theme.edge.bundle.clone() });
         for l in self.touched.iter().flat_map(|&k| self.lift.from(k)) {
             let (Some(a), Some(b)) = (&drawn[l.a], &drawn[l.b]) else { continue };
             match &l.kind {
@@ -717,7 +736,7 @@ impl Board {
                     if (*top || hot)
                         && let Some((pts, _)) = route::line(path_of(l).as_deref(), a.rect, b.rect, stub, None)
                     {
-                        edge::bundle(&mut lines, a, b, &pts, rels.len() as u32, &theme.edge, &theme.pencil, zf, dpr, snap.instances[sp.items[l.a].inst].id.seed() ^ snap.instances[sp.items[l.b].inst].id.seed(), corner);
+                        edge::bundle(&mut lines, a, b, &pts, rels.len() as u32, &bundle_style, &theme.pencil, zf, dpr, snap.instances[sp.items[l.a].inst].id.seed() ^ snap.instances[sp.items[l.b].inst].id.seed(), corner);
                     }
                 }
             }
@@ -735,7 +754,7 @@ impl Board {
             let stored = snap.bends.get(&Bend::id_of(rel.from, rel.to, &rel.kind)).map(|bd| Bend::point(a.at, b.at, bd.at));
             let bend = dragging.or(stored);
             let Some((pts, through)) = route::line(path.as_deref(), a.rect, b.rect, stub, bend) else { continue };
-            edge::paint(&mut lines, a, b, &pts, style, &theme.pencil, zf, dpr, seed, corner);
+            edge::paint(&mut lines, a, b, &pts, &restyle(*style), &theme.pencil, zf, dpr, seed, corner);
             // 批注、命中和弯线把手只给语义关系：connect 能改的只有它（包含的批注写不进库，引用来自正文，空间父子来自位置）。
             let RelationKind::Semantic(_) = &rel.kind else { continue };
             let mut line = EdgeLine { rel: *r, path: pts, ends: [a.at, b.at], through, handle: through, bent: bend.is_some() };
@@ -831,34 +850,6 @@ fn same_paper(t: &mut NodeStyle, card: &NodeStyle) {
         (card.size, card.scale, card.radius, card.fill, card.fill_mode, card.edge, card.bevel, card.shadow, card.shadow2);
     // 边框、闪卡露出的卡边、页签也是纸的一部分（[border.*] [heading.tab]）。
     (t.stroke, t.peek, t.hl.tab, t.hl.tab_x, t.hl.color) = (card.stroke, card.peek, card.hl.tab, card.hl.tab_x, card.hl.color);
-}
-
-/// 远看的纸形：同一张纸（sheet.rs），尺寸单位是画笔的 k——冻在换成纸形那一刻的值，纸边、棱、两层影和刚才的标签级接得上
-/// （小到半像素以下的棱和影由 sheet 自己省掉）。标签级标题折出的每一行画成一条淡墨条，长短和那行字一样——
-/// 远看是写着字的纸，不是色块。k：这张纸此刻的世界单位到屏幕像素（纸的大小、墨条跟着它）。
-/// image：皮肤要远看留图的（照片，far_image），图铺满纸的内边距以内、墨条让到纸底，和标签级的样子（图在上、标题在下）接得上。
-#[allow(clippy::too_many_arguments)]
-fn far(p: &mut Painter, rect: Rect, paper: &NodeStyle, item: &Item, image: Option<&Arc<str>>, sp: &SpaceView, theme: &Theme, k: f32) {
-    sheet::paint(p, rect, paper, paper.fill);
-    let (label, [ink, thick]) = (&sp.label, theme.lod.greek);
-    let t = &label.title;
-    let [r, g, b, a] = t.color.0;
-    let color = [r, g, b, a * t.opacity * ink * p.opacity];
-    let (line, h) = (t.size * t.line_height * k, t.size * thick * k);
-    let pad = label.padding * k;
-    let mut y = rect[1] + pad;
-    if let Some(src) = image {
-        let bottom = rect[3] - pad - line * item.greek.len() as f32;
-        if bottom > y {
-            p.image([rect[0] + pad, y, rect[2] - pad, bottom], src);
-            y = bottom;
-        }
-    }
-    let (x, y) = (rect[0] + pad, y + (line - h) / 2.0);
-    for (i, w) in item.greek.iter().enumerate() {
-        let top = y + line * i as f32;
-        p.out.push(Prim::Fill { rect: [x, top, x + w * k, top + h], radius: 0.0, corner: 1.0, color });
-    }
 }
 
 fn overlaps(a: Rect, b: Rect) -> bool {
