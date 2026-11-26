@@ -19,6 +19,8 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 | 异步、并行 | tokio / rayon | 1.54 / 1.12 | tokio 只管网络 |
 | 文件监听 | notify | 9.0.0 | |
 | 剪贴板（粘贴图片、文件列表） | arboard | 3.7.0 | 在命令线程上读（kb-app `paste.rs`）；egui-winit 已带同一版，不多编译；2026-11-25 查 crates.io，3.7.0 发布于 2026-10-15 |
+| 录音播放、解码 | rodio（自带 symphonia） | 0.23.0 | kb-app `player.rs` 播放线程和 `media_probe.rs` 波形探测共用同一个解码器；default-features 关掉，只开 playback、mp3、mp4、flac、vorbis、wav；2026-11-25 查 crates.io |
+| 交给系统默认程序打开 | opener | 0.9.0 | 视频、解不开的录音（Windows 上是 ShellExecute），零编解码依赖；2026-11-25 查 crates.io |
 | 快照发布 | arc-swap | 1.9.5 | |
 | MCP | rmcp + tokio（只在 kb-mcp 里） | 3.11.0 / 1.54.1 | stdio 服务器 |
 | 模型 HTTP | reqwest | 0.13.5 | 直接调 Claude Messages API（流式 + 工具），不引入第三方 SDK；native-tls（系统 Schannel）。kb-ai 在后台线程里为每个 Claude 请求起一个小的 tokio current_thread 运行时，用异步版读流：三个时限分开——`timeout_secs` 总时限、`header_wait_secs` 等响应头、`cancel_poll_secs` 只是等待时醒来查取消的间隔 |
@@ -109,7 +111,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 
 - kb-reader 文档线程（一条，[design/reading.md](design/reading.md)）：唯一持有 PDFium；一个优先队列，看得见的页 > 预取 > 文字层 > 导入取字和 OCR。不许碰 GPU、界面状态，不直接写库（取字结果经存储接口）。
 - kb-import 导入线程（[design/inbox.md](design/inbox.md)）：读库外文件、复制附件、监听投递口，建卡交给命令线程。不许调 `exec`、碰窗口。
-- kb-app 播放线程（新文件 player，[design/canvas-objects.md](design/canvas-objects.md)）：rodio 放录音，只把进度交给界面。
+- kb-app 播放线程（player.rs，线程名 kb-player，第一次放录音时起）：rodio 放录音、opener 打开视频；界面发命令，每帧不等锁读"在放哪条、放到哪"。录音波形探测走 background.rs 的 `Latest`（media_probe.rs），不另起线程；缓存在 `.kb/cache/media/`。
 - kb-store 备份线程（[design/sync.md](design/sync.md)）：慢的复制在这里，一致点由写入线程的 `Job::Backup` 给。不许写库。
 - kb-sync 同步线程（[design/sync.md](design/sync.md)）：读写中转文件夹、加解密；远端操作交给命令线程。不许调 `exec`、碰写入线程。
 - 视图出数、媒体探测不是新线程：各是 kb-app `background.rs` 里的一处。
