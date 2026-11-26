@@ -56,6 +56,23 @@ pub fn array(desc: &str, items: Value) -> Value {
 }
 
 /// 两个数的数组，如坐标、尺寸。
+/// 属性查询的一个条件（query 命令和视图的 `query.filter` 共用）。
+pub fn cond() -> Value {
+    json!({ "type": "object", "required": ["key", "op"], "properties": {
+        "key": string("属性名；title、kind、status、created（创建那天）、updated（最后改动的版本号，越大越新，只排序比大小）、boards（所在白板名，列表）、topics（所在主题名，列表）是卡本身的"),
+        "op": one_of("比较方式；ne 时缺这个属性也算，has 是列表里有这一项或文字里含这段", kb_domain::prop::OPS),
+        "value": string("和 frontmatter 一样的写法，如 2026-11-30、true、3；today 是今天"),
+    } })
+}
+
+/// 属性查询的一条排序。
+pub fn order() -> Value {
+    json!({ "type": "object", "required": ["key"], "properties": {
+        "key": string("属性名"),
+        "desc": { "type": "boolean", "description": "从大到小" },
+    } })
+}
+
 pub fn pair(desc: &str) -> Value {
     array(desc, json!({ "type": "number" }))
 }

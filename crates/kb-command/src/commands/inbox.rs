@@ -6,7 +6,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use kb_domain::{excerpt, Id, RelationKind, Snapshot, Status};
+use kb_domain::{excerpt, prop, Id, RelationKind, Snapshot, Status};
 use kb_layout::place::{free_spot, Rect};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -55,9 +55,8 @@ fn item(cx: &Cx, id: Id, chars: usize) -> Value {
     let n = &cx.snap.nodes[&id];
     let text: String = n.body.lines().map(str::trim).filter(|l| !l.is_empty() && !l.contains("../files/")).collect::<Vec<_>>().join(" ").chars().take(chars).collect();
     let file = n.body.split("../files/").nth(1).and_then(|s| s.split([')', ' ', '\n']).next()).filter(|s| !s.is_empty());
-    let prop = |k: &str| cx.snap.props.get(&id)?.iter().find(|(key, _)| key == k).map(|(_, raw)| raw.trim().trim_matches('"').to_string());
-    let dest = prop(DEST).and_then(|d| d.parse::<Id>().ok().and_then(|i| cx.snap.regions.get(&i)).or_else(|| cx.snap.region_named(&d))).map(|r| json!({ "region": r.id, "name": r.name, "at": spot(cx, r.id) }));
-    json!({ "id": id, "title": n.title, "kind": n.kind, "status": n.status.word(), "ts": ts(id), "text": text, "file": file, "dest": dest, "sticky": prop("sticky").is_some() })
+    let dest = prop::of(cx.snap, id, DEST).map(|v| v.words().concat()).and_then(|d| d.parse::<Id>().ok().and_then(|i| cx.snap.regions.get(&i)).or_else(|| cx.snap.region_named(&d))).map(|r| json!({ "region": r.id, "name": r.name, "at": spot(cx, r.id) }));
+    json!({ "id": id, "title": n.title, "kind": n.kind, "status": n.status.word(), "ts": ts(id), "text": text, "file": file, "dest": dest })
 }
 
 /// 照建议放过去时的落点（excerpt 的 board 也用它）：区域根空间里离已有卡的中心最近的空位（同 nest.rs 进框找空位，`[space] slot` 当卡的大小）。
@@ -74,6 +73,7 @@ fn boards(snap: &Snapshot) -> Vec<Value> {
     for i in &snap.instances {
         on.entry(i.region).or_default().push(i.node);
     }
+    let book_of: HashMap<Id, Id> = snap.relations.iter().filter(|x| x.live() && x.kind == RelationKind::Semantic(excerpt::RELATION.into())).map(|x| (x.from, x.to)).collect();
     let mut out: Vec<(Id, Value)> = on
         .into_iter()
         .filter_map(|(r, nodes)| {
@@ -81,7 +81,7 @@ fn boards(snap: &Snapshot) -> Vec<Value> {
             let notes: HashSet<Id> = nodes.iter().copied().filter(|n| snap.nodes.contains_key(n)).collect();
             let draft = !notes.is_empty() && notes.iter().all(|n| snap.nodes[n].status == Status::Draft);
             // 读书白板：卡是同一本书的摘录（`excerpt_of`），带上书卡 id，收集盒点开它回这本书的阅读页（reading.md 第 2 节）。
-            let book = snap.relations.iter().find(|x| x.live() && notes.contains(&x.from) && x.kind == RelationKind::Semantic(excerpt::RELATION.into())).map(|x| x.to);
+            let book = nodes.iter().find_map(|n| book_of.get(n)).copied();
             draft.then(|| (r, json!({ "region": r, "name": region.name, "count": notes.len(), "first": nodes[0], "ts": ts(r), "book": book })))
         })
         .collect();
@@ -91,5 +91,5 @@ fn boards(snap: &Snapshot) -> Vec<Value> {
 
 /// ULID 里的毫秒时间换成 Unix 秒。
 fn ts(id: Id) -> i64 {
-    ((id.0 >> 80) / 1000) as i64
+    (id.millis() / 1000) as i64
 }

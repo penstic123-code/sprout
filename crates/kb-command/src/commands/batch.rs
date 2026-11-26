@@ -44,7 +44,7 @@ fn fold(changes: Vec<Change>) -> Vec<Change> {
     for ch in changes {
         let key = ch.key();
         match at.iter().position(|k| *k == key) {
-            Some(i) => out[i] = merge(&out[i], ch),
+            Some(i) => out[i] = out[i].span(ch),
             None => {
                 at.push(key);
                 out.push(ch);
@@ -53,21 +53,6 @@ fn fold(changes: Vec<Change>) -> Vec<Change> {
     }
     out.retain(|c| *c != c.inverse());
     out
-}
-
-fn merge(first: &Change, last: Change) -> Change {
-    match (first.clone(), last) {
-        (Change::Note { before, .. }, Change::Note { after, .. }) => Change::Note { before, after },
-        (Change::Instance { before, .. }, Change::Instance { after, .. }) => Change::Instance { before, after },
-        (Change::Region { before, .. }, Change::Region { after, .. }) => Change::Region { before, after },
-        (Change::Session { before, .. }, Change::Session { after, .. }) => Change::Session { before, after },
-        (Change::Message { before, .. }, Change::Message { after, .. }) => Change::Message { before, after },
-        (Change::Component { before, .. }, Change::Component { after, .. }) => Change::Component { before, after },
-        (Change::Stroke { before, .. }, Change::Stroke { after, .. }) => Change::Stroke { before, after },
-        (Change::Review { before, .. }, Change::Review { after, .. }) => Change::Review { before, after },
-        (Change::Bend { before, .. }, Change::Bend { after, .. }) => Change::Bend { before, after },
-        _ => unreachable!("同一个 key 必是同一种改动"),
-    }
 }
 
 impl Command for Batch {

@@ -51,7 +51,7 @@ impl Command for DeckDelete {
             edit_props(cx.snap, &mut changes, d.id, |p| {
                 prop::set(p, deck::DECK, deck_raw(up));
                 if inherit.is_some() {
-                    prop::set(p, deck::COLOR, inherit);
+                    prop::set(p, prop::COLOR, inherit);
                 }
             });
         }

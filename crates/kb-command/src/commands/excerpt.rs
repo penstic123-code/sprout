@@ -27,13 +27,8 @@ struct Args {
     pos: Option<[f64; 2]>,
     /// 不给 pos 时放到这块白板（区域名或 id，没有就新建）的空位上：阅读页的"摘"放进这本书的读书白板（reading.md 第 2 节）。
     board: Option<String>,
-    #[serde(default = "main")]
-    region: String,
+    region: Option<String>,
     parent: Option<String>,
-}
-
-fn main() -> String {
-    "main".into()
 }
 
 impl Command for ExcerptCmd {
@@ -54,7 +49,7 @@ impl Command for ExcerptCmd {
                 ("image", string("框选截图在 files/ 里的文件名（调用方先放好）；和 text 二选一")),
                 ("pos", pair("中心位置 [x, y]；pos 和 board 都不写就只建卡、进收集盒")),
                 ("board", id("不写 pos 时放到这块白板（区域名或 id，没有就新建）离已有卡最近的空位上")),
-                ("region", id("区域 id 或名字，默认 main")),
+                ("region", id("区域 id 或名字，不写放默认白板")),
                 ("parent", id("放进哪个框（框的实例 id），pos 是框里的局部坐标")),
             ],
             &["book"],
@@ -84,18 +79,18 @@ impl Command for ExcerptCmd {
             Some(p) => format!("{book_title} p.{p}"),
             None => book_title.clone(),
         };
-        let node = Node { id, kind: "note".into(), status: Status::Draft, title, body, aliases: vec![] };
+        let node = Node { id, kind: kb_domain::node::NOTE.into(), status: Status::Draft, title, body, aliases: vec![] };
         let relations = vec![Relation::new(id, book, RelationKind::Semantic(excerpt::RELATION.into()))];
         let note = Note { node, relations, props: vec![(excerpt::KEY.into(), at.raw())] };
         let mut changes = vec![Change::Note { before: None, after: Some(note) }];
         let mut out = json!({ "id": id });
         let at = match (a.pos, a.board.as_deref()) {
-            (Some(pos), _) => Some((a.region.as_str(), pos)),
-            (None, Some(b)) => Some((b, cx.snap.region_named(b).map_or([0.0; 2], |r| super::inbox::spot(cx, r.id)))),
+            (Some(pos), _) => Some((a.region.as_deref(), pos)),
+            (None, Some(b)) => Some((Some(b), cx.snap.region_named(b).map_or([0.0; 2], |r| super::inbox::spot(cx, r.id)))),
             (None, None) => None,
         };
         if let Some((region, pos)) = at {
-            let (placed, inst, region) = put(cx.snap, id, region, pos, None, a.parent.as_deref(), None)?;
+            let (placed, inst, region) = put(cx, id, region, pos, None, a.parent.as_deref(), None)?;
             changes.extend(placed);
             out["instance"] = json!(inst);
             out["region"] = json!(region);

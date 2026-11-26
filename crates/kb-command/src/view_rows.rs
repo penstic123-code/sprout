@@ -1,7 +1,7 @@
 //! 视图出行（design/views.md）：视图的查询跑一遍，每张卡出一行。纯函数，只读快照；后台出数（kb-app views.rs）和概要都读它。
 //! 行里先放规范字段（用户把 due 叫成 deadline，行里仍是 due），再放列，所以画法不用管用户起的名字。
 
-use kb_domain::prop::{key_ok, value, Cond, Op, Query};
+use kb_domain::prop::{self, key_ok, value, Cond, Op, Query};
 use std::collections::HashMap;
 
 use kb_domain::progress::{self, Progress};
@@ -21,7 +21,7 @@ fn rows_in(snap: &Snapshot, view: &View, settings: &Settings, today: &str, waiti
         Source::Cards => {
             let mut q = query::resolve(settings, view.query.view.as_deref(), view.query.query.clone())?;
             if let Some(days) = window.map(|c| &c.days).filter(|d| !d.is_empty()) {
-                let due = view.fields.get("due").or_else(|| settings.view.fields.get("due")).map_or("due", String::as_str);
+                let due = settings.view.field(Some(view), "due");
                 // 条件只写日期就按"那一天"比（query.rs keep），带时刻的卡落在最后一天也算在内。
                 let at = |op, d: &Day| Cond { key: due.into(), op, value: Some(d.date.clone()) };
                 q.filter.extend([at(Op::Ge, &days[0]), at(Op::Le, &days[days.len() - 1])]);
@@ -71,7 +71,7 @@ pub fn feed(snap: &Snapshot, view: &View, settings: &Settings, today: &str, wait
     } else {
         view.columns.clone()
     };
-    let fields = settings.view.fields.iter().map(|(name, default)| (name.clone(), view.fields.get(name).unwrap_or(default).clone())).collect();
+    let fields = settings.view.fields.keys().map(|name| (name.clone(), settings.view.field(Some(view), name).to_string())).collect();
     Ok(Feed { rows, columns, heads: Vec::new(), fields, drop: drop_values(&q, today), group: q.group.clone(), focus: None, clock })
 }
 
@@ -90,10 +90,9 @@ fn rows_of(snap: &Snapshot, view: &View, settings: &Settings, q: &Query, today: 
     let chips = matches!(view.show, Show::Todo | Show::Gallery | Show::Calendar).then(|| chips(snap));
     // 分组用的键一定要在行里，看板才分得出列。
     let extra = q.group.iter().chain(&view.columns);
-    let named = |name: &str| view.fields.get(name).or_else(|| settings.view.fields.get(name)).map_or(name.to_string(), Clone::clone);
-    let (horizon_key, done_key) = (named("horizon"), named("done"));
+    let (horizon_key, done_key) = (settings.view.field(Some(view), "horizon"), settings.view.field(Some(view), "done"));
     let tree = query::Containment::of(snap);
-    let goals = Goals { snap, tree: &tree, horizon_key: &horizon_key, colors: &settings.view.goal_colors };
+    let goals = Goals { snap, tree: &tree, horizon_key, colors: &settings.view.goal_colors };
     // 目标树沿包含关系展开（展开到的卡不过筛选），别的画法就是查询结果本身。
     let list = if view.show == Show::Tree { query::expand(&tree, &found.cards) } else { found.cards.iter().map(|&id| (id, None)).collect() };
     let rows = list
@@ -104,24 +103,24 @@ fn rows_of(snap: &Snapshot, view: &View, settings: &Settings, q: &Query, today: 
             let mut props = Vec::new();
             // 已经按规范名放进来的属性（due 叫 deadline 时就是 deadline），列里不再出一次。
             let mut mapped = Vec::new();
-            for (name, default) in &settings.view.fields {
-                let key = view.fields.get(name).unwrap_or(default);
-                if let Some((_, raw)) = mine.iter().find(|(k, _)| k == key) {
+            for name in settings.view.fields.keys() {
+                let key = settings.view.field(Some(view), name);
+                if let Some(raw) = prop::get(mine, key) {
                     props.push((name.clone(), value(raw)));
                     mapped.push(key);
                 }
             }
             let columns: Vec<&String> = if view.columns.is_empty() { mine.iter().map(|(k, _)| k).collect() } else { view.columns.iter().collect() };
             for key in columns.into_iter().chain(extra.clone()) {
-                if !mapped.contains(&key) && !props.iter().any(|(k, _)| k == key) {
-                    if let Some((_, raw)) = mine.iter().find(|(k, _)| k == key) {
+                if !mapped.contains(&key.as_str()) && !props.iter().any(|(k, _)| k == key) {
+                    if let Some(raw) = prop::get(mine, key) {
                         props.push((key.clone(), value(raw)));
                     }
                 }
             }
             let cover = (view.show == Show::Gallery).then(|| cover(&node.body)).flatten();
             let chip = chips.as_ref().and_then(|c| c.get(&id).cloned());
-            Some(Row { id, title: node.title.clone(), props, cover, goal: goals.goal(id), parent, level: goals.level(id, &done_key), chip, index: None })
+            Some(Row { id, title: node.title.clone(), props, cover, goal: goals.goal(id), parent, level: goals.level(id, done_key), chip, index: None })
         })
         .collect();
     Ok(limit(rows, view))

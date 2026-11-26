@@ -4,6 +4,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::Id;
 
+/// 普通笔记的 kind：新建卡没说种类时就是它。
+pub const NOTE: &str = "note";
+
 /// 卡片状态（design/data.md 3.2）。merged / superseded 由自动整理写（design/organize.md 去重、过时），
 /// 带着指向：被并进哪张、被哪张取代。文件保留，撤销即恢复。
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]

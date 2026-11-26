@@ -1,7 +1,7 @@
 //! `op_log` 表的读写：操作日志（plan.md 3.3、4.2）。
 
 use kb_domain::{Change, OpRecord, OpStatus, Operation};
-use rusqlite::{params, Connection, Row};
+use rusqlite::{params, Connection, OptionalExtension, Row};
 
 use crate::err::{fail, Res};
 
@@ -67,6 +67,15 @@ fn query(c: &Connection, filter: &str, arg: &dyn rusqlite::ToSql) -> Res<Vec<OpR
     rows.map(|r| r.map_err(fail)?).collect()
 }
 
+/// 这个操作 id 做过没有、落在哪个版本：日志里有或已归档都算（`apply` 靠它让重复提交当成做过，投递口依赖这一点）。
+pub fn done_rev(c: &Connection, id: &str) -> Res<Option<u64>> {
+    if let Some(r) = query(c, "id=?1", &id)?.into_iter().next() {
+        return Ok(Some(r.rev));
+    }
+    c.prepare_cached("SELECT rev FROM op_archive WHERE id=?1").and_then(|mut s| s.query_row([id], |r| r.get::<_, i64>(0)).optional()).map(|v| v.map(|v| v as u64)).map_err(fail)
+}
+
+/// 取一条操作的完整记录（撤销、重做用）；已归档的报错。
 pub fn get(c: &Connection, id: &str) -> Res<Option<OpRecord>> {
     if let Some(r) = query(c, "id=?1", &id)?.into_iter().next() {
         return Ok(Some(r));

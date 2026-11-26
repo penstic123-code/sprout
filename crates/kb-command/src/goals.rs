@@ -4,14 +4,11 @@
 
 use std::collections::HashSet;
 
-use kb_domain::prop::{value, Value};
+use kb_domain::prop::{self, Value};
 use kb_domain::view::{Goal, Horizon, Level};
 use kb_domain::{Id, Snapshot};
 
 use crate::query::Containment;
-
-/// 目标的颜色写在这个属性里（区域色名，同卡包的 `color`，design/recall.md「卡包」）。
-pub const COLOR_KEY: &str = "color";
 
 pub struct Goals<'a> {
     pub snap: &'a Snapshot,
@@ -28,12 +25,8 @@ pub fn pick(colors: &[String], id: Id) -> Option<String> {
 }
 
 impl Goals<'_> {
-    fn prop(&self, id: Id, key: &str) -> Option<Value> {
-        self.snap.props.get(&id)?.iter().find(|(k, _)| k == key).map(|(_, raw)| value(raw))
-    }
-
     pub fn horizon(&self, id: Id) -> Option<Horizon> {
-        Horizon::parse(&self.prop(id, self.horizon_key)?)
+        Horizon::parse(&prop::of(self.snap, id, self.horizon_key)?)
     }
 
     /// 直接包含它的目标（没写 horizon 的父级不算：主题、枢纽收这张卡不是目标层级）。
@@ -68,7 +61,7 @@ impl Goals<'_> {
         let mut seen = HashSet::new();
         let mut at = id;
         loop {
-            if let Some(Value::Text(c)) = self.prop(at, COLOR_KEY) {
+            if let Some(Value::Text(c)) = prop::of(self.snap, at, prop::COLOR) {
                 return Some(c);
             }
             seen.insert(at);

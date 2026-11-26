@@ -72,6 +72,9 @@ inbox_color = "sun"
 # pads：留白的另外两档 [紧, 松]，pad 的倍数；框的实例写哪一档（style 命令的 pad 参数，调色盘的留白三格），不写是标准。
 # lines：白板上每个子项默认只画最粗的几条合并线（跨框关系合成的粗线），鼠标移上去显示全部。
 [space]
+# default_board：命令没写白板名时放哪块；board_size：新建白板的范围 [宽, 高]。
+default_board = "main"
+board_size = [4000.0, 3000.0]
 slot = [260.0, 240.0]
 scale = 1.0
 pad = 30.0

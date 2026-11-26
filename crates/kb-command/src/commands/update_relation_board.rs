@@ -3,12 +3,13 @@
 
 use kb_domain::{
     relation_board::{self, Item, Link, RelationBoard},
-    Change, Component, Id,
+    Id,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::{command::*, ids::new_id};
+use super::component::{open_or_new, save, At};
+use crate::command::*;
 
 pub struct UpdateRelationBoard;
 
@@ -71,26 +72,9 @@ impl Command for UpdateRelationBoard {
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
         let a: Args = parse_args(args)?;
-        let before = match a.component {
-            Some(id) => Some(cx.snap.components.get(&id).filter(|c| c.kind == relation_board::KIND).ok_or("找不到这个关系白板组件")?.clone()),
-            None => None,
-        };
-        let (mut comp, mut rb) = match &before {
-            Some(c) => (c.clone(), serde_json::from_str::<RelationBoard>(&c.data).map_err(|e| format!("关系白板数据坏了：{e}"))?),
-            None => {
-                let want = a.region.as_deref().ok_or("新建关系白板要给 region")?;
-                let region = cx.snap.region_named(want).ok_or_else(|| format!("找不到白板：{want}"))?;
-                let rb = RelationBoard { title: a.title.clone().ok_or("新建关系白板要给 title")?, layout: relation_board::LAYOUTS[0].into(), nodes: Vec::new(), links: Vec::new() };
-                // 放进框要写清放在框里哪里；框的白板就是组件的白板。
-                let frame = a.parent.as_deref().map(|p| super::frame(cx.snap, p, None)).transpose()?.flatten();
-                if a.parent.is_some() && a.pos.is_none() {
-                    return Err("放进框要同时给 pos".into());
-                }
-                // 没给位置就放在区域的左上角：用户之后自己拖。
-                let pos = a.pos.unwrap_or([region.bounds[0], region.bounds[1]]);
-                (Component { id: new_id(), kind: relation_board::KIND.into(), region: frame.map_or(region.id, |f| f.region), parent: frame.map(|f| f.id), pos, size: None, data: String::new() }, rb)
-            }
-        };
+        let at = At { region: a.region.as_deref(), pos: a.pos, parent: a.parent.as_deref() };
+        let make = || Ok(RelationBoard { title: a.title.clone().ok_or("新建关系白板要给 title")?, layout: relation_board::LAYOUTS[0].into(), nodes: Vec::new(), links: Vec::new() });
+        let (before, comp, mut rb) = open_or_new(cx, relation_board::KIND, "关系白板组件", a.component, at, make)?;
         if let Some(t) = a.title.filter(|_| before.is_some()) {
             rb.title = t;
         }
@@ -130,8 +114,7 @@ impl Command for UpdateRelationBoard {
             rb.nodes.retain(|n| n.key != key);
             rb.links.retain(|l| l.from != key && l.to != key);
         }
-        comp.data = serde_json::to_string(&rb).map_err(|e| e.to_string())?;
         let id = comp.id;
-        Ok(Plan::write(vec![Change::Component { before, after: Some(comp) }], json!({ "component": id, "nodes": added })))
+        Ok(Plan::write(vec![save(before, comp, &rb)?], json!({ "component": id, "nodes": added })))
     }
 }

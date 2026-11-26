@@ -178,7 +178,7 @@ impl ListPage {
                 let (pad, w) = (st.padding * d, r[2] - r[0] - 2.0 * st.padding * d);
                 let mut y = r[1] + pad;
                 // 记录时间：卡的节点 id 里的毫秒（ULID 的前 48 位）。
-                let secs = ((node.id.0 >> 80) / 1000) as i64;
+                let secs = (node.id.millis() / 1000) as i64;
                 let when = chrono::Local.timestamp_opt(secs, 0).single().map_or_else(String::new, |t| t.format("%Y-%m-%d %H:%M").to_string());
                 card::text(&mut out, theme, [r[0] + pad, y], w, &when, &meta.title, d, Align::Start);
                 // 在哪一层：上一层框的标题，在根空间就是白板的名字。

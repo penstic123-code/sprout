@@ -46,7 +46,7 @@ impl Command for DeckCreate {
             parent.is_none().then(|| colors.iter().find(|c| !used.contains(&c.as_str())).or(colors.first()).cloned()).flatten()
         });
         let mut props = Vec::new();
-        prop::set(&mut props, deck::COLOR, color.map(|c| prop::text_raw(&c)));
+        prop::set(&mut props, prop::COLOR, color.map(|c| prop::text_raw(&c)));
         prop::set(&mut props, deck::DECK, deck_raw(parent));
         let id = new_id();
         let node = Node { id, kind: deck::KIND.into(), status: Status::Confirmed, title: a.title, body: String::new(), aliases: vec![] };

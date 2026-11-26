@@ -10,6 +10,7 @@ mod bend;
 mod card;
 mod chat_append;
 mod chat_session;
+mod component;
 mod confirm_relation;
 mod connect;
 mod create;

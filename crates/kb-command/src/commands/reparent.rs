@@ -48,7 +48,7 @@ impl Command for Reparent {
                 vec![f]
             }
             None => {
-                let horizon_key = cx.settings.view.fields.get("horizon").map_or("horizon", String::as_str);
+                let horizon_key = cx.settings.view.field(None, "horizon");
                 Goals { snap: cx.snap, tree: &tree, horizon_key, colors: &[] }.goal_parents(node).collect()
             }
         };

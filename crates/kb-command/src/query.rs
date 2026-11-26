@@ -4,7 +4,7 @@
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
-use kb_domain::prop::{value, Cond, Op, Query, Value};
+use kb_domain::prop::{self, value, Cond, Op, Query, Value};
 use kb_domain::{Id, Node, Snapshot};
 
 /// 查询结果：卡按顺序排好；分组时每组是 (值, 卡)，组按值排，缺值的组（None）在最后。
@@ -56,14 +56,14 @@ impl<'a> Fields<'a> {
             "updated" => self.snap.updated.get(&n.id).map(|v| Value::Number(v.to_string())),
             "boards" => list(&self.boards),
             "topics" => list(&self.topics),
-            _ => self.snap.props.get(&n.id)?.iter().find(|(k, _)| k == key).map(|(_, raw)| value(raw)),
+            _ => prop::of(self.snap, n.id, key),
         }
     }
 }
 
 /// 创建那天（本机时区）：ULID 前 48 位是毫秒时间戳，不另存。
 pub(crate) fn created(id: Id) -> Option<String> {
-    let at = chrono::DateTime::from_timestamp_millis((id.0 >> 80) as i64)?;
+    let at = chrono::DateTime::from_timestamp_millis(id.millis() as i64)?;
     Some(at.with_timezone(&chrono::Local).format("%Y-%m-%d").to_string())
 }
 
@@ -216,7 +216,7 @@ pub fn expand(c: &Containment, cards: &[Id]) -> Vec<(Id, Option<Id>)> {
 
 /// 目标进度：它下面所有层里带 `done`（卡上叫 done_key）的卡，做完了几张、一共几张。
 pub fn tally(snap: &Snapshot, c: &Containment, id: Id, done_key: &str) -> (usize, usize) {
-    c.below(id).into_iter().filter_map(|k| snap.props.get(&k)?.iter().find(|(key, _)| key == done_key).map(|(_, raw)| value(raw) == Value::Bool(true))).fold((0, 0), |(d, t), yes| (d + yes as usize, t + 1))
+    c.below(id).into_iter().filter_map(|k| prop::of(snap, k, done_key).map(|v| v == Value::Bool(true))).fold((0, 0), |(d, t), yes| (d + yes as usize, t + 1))
 }
 
 /// 存好的查询（`views.<名>`）加上调用时写的条件：`filter` 追加，`within`、`sort`、`group` 覆盖。命令 `query` 和视图出行共用。

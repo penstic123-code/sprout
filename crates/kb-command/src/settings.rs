@@ -90,6 +90,14 @@ pub struct ViewSettings {
     pub week_start: u32,
 }
 
+impl ViewSettings {
+    /// 规范名在卡上叫什么：视图自己的 `fields` 盖在设置 `[view.fields]` 上，都没写就是规范名本身。
+    /// 视图出行和换父都问这一处；没有视图（换父）就只看设置。
+    pub fn field<'a>(&'a self, view: Option<&'a kb_domain::view::View>, name: &'a str) -> &'a str {
+        view.and_then(|v| v.fields.get(name)).or_else(|| self.fields.get(name)).map_or(name, String::as_str)
+    }
+}
+
 /// 自建页面的格子：页面坐标整宽 `width`，一格 `grid`（页面单位），一块至少 `min` 格。
 #[derive(Clone, Copy, Debug, Deserialize)]
 pub struct PageSettings {
@@ -116,6 +124,10 @@ pub struct RecallSettings {
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct SpaceSettings {
+    /// 没写白板名时放哪块（place、attach、excerpt、draw 共用）。
+    pub default_board: String,
+    /// 新建白板的范围 [宽, 高]（世界坐标，从原点起）。
+    pub board_size: [f64; 2],
     pub slot: [f64; 2],
     pub scale: f64,
     pub pad: f64,
@@ -126,6 +138,11 @@ pub struct SpaceSettings {
 }
 
 impl SpaceSettings {
+    /// 一块新白板（place 摆到不存在的区域、keep 做成白板共用）。
+    pub fn new_board(&self, name: &str) -> kb_domain::Region {
+        kb_domain::Region { id: crate::ids::new_id(), name: name.into(), bounds: [0.0, 0.0, self.board_size[0], self.board_size[1]], style: None, page: None }
+    }
+
     pub fn geometry(&self) -> kb_layout::space::Geometry {
         kb_layout::space::Geometry { slot: self.slot, scale: self.scale, pad: self.pad, pads: self.pads }
     }

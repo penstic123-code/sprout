@@ -12,8 +12,6 @@ pub const KIND: &str = "deck";
 pub const MARK: &str = "flashcard";
 /// 所在卡包的属性名（卡和子卡包共用）。
 pub const DECK: &str = "deck";
-/// 卡包颜色的属性名（区域色名）。
-pub const COLOR: &str = "color";
 /// AI 出的卡指向来源笔记的语义关系。
 pub const SOURCE: &str = "card_of";
 const SUGGESTED: &str = "suggested";
@@ -35,21 +33,12 @@ impl Mark {
     }
 }
 
-/// 一个属性的原文。
-pub fn raw<'a>(props: &'a [(String, String)], key: &str) -> Option<&'a str> {
-    props.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
-}
-
-fn props<'a>(snap: &'a Snapshot, id: Id) -> &'a [(String, String)] {
-    snap.props.get(&id).map_or(&[], |p| p.as_slice())
-}
-
 /// 这张卡的闪卡标记；卡包笔记、已退场的卡没有。
 pub fn mark(snap: &Snapshot, n: &Node) -> Option<Mark> {
     if n.kind == KIND || n.status.retired() {
         return None;
     }
-    match prop::value(raw(props(snap, n.id), MARK)?) {
+    match prop::of(snap, n.id, MARK)? {
         prop::Value::Bool(true) => Some(Mark::Card),
         prop::Value::Text(t) if t == SUGGESTED => Some(Mark::Suggested),
         _ => None,
@@ -58,7 +47,7 @@ pub fn mark(snap: &Snapshot, n: &Node) -> Option<Mark> {
 
 /// `deck` 属性写的 id（不管它指向的是不是卡包）。
 fn deck_ref(snap: &Snapshot, id: Id) -> Option<Id> {
-    match prop::value(raw(props(snap, id), DECK)?) {
+    match prop::of(snap, id, DECK)? {
         prop::Value::Text(t) => t.parse().ok(),
         _ => None,
     }
@@ -89,7 +78,10 @@ impl Decks {
                 id: n.id,
                 title: n.title.clone(),
                 parent: deck_ref(snap, n.id),
-                color: raw(props(snap, n.id), COLOR).map(|r| r.trim().trim_matches('"').to_string()).filter(|c| !c.is_empty()),
+                color: match prop::of(snap, n.id, prop::COLOR) {
+                    Some(prop::Value::Text(c)) => Some(c),
+                    _ => None,
+                },
             })
             .collect();
         list.sort_by_key(|d| d.id);

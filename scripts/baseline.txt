@@ -58,8 +58,6 @@ R9	crates/kb-command/src/commands/draw.rs	const STICKER: f64 = 44.0;
 R9	crates/kb-command/src/commands/draw.rs	const TAPE: f64 = 96.0;
 R9	crates/kb-command/src/commands/draw.rs	let mid = [(p[0] + q[0]) / 2.0 - dy * 0.1, (p[1] + q[1]) / 2.0 + dx * 0.1];
 R9	crates/kb-command/src/commands/draw.rs	let tilt: f64 = if name == "tape" { -0.12 } else { 0.0 };
-R9	crates/kb-command/src/commands/keep.rs	let region = Region { id: new_id(), name: free_name(cx, &base), bounds: [0.0, 0.0, 4000.0, 3000.0], style: None, page: None };
-R9	crates/kb-command/src/commands/place.rs	let r = Region { id: new_id(), name: region.into(), bounds: [0.0, 0.0, 4000.0, 3000.0], style: None, page: None };
 R9	crates/kb-scene/src/channel.rs	assert_eq!((pts[0], pts[pts.len() - 1]), ([100.0, 30.0], [400.0, 30.0]));
 R9	crates/kb-scene/src/channel.rs	let e = Avoid { clear: 10.0, turn: 40.0, crowd: 100.0 };
 R9	crates/kb-scene/src/channel.rs	let mut room = free(near, k, p[o], lo, hi, (hi - lo).max(4.0 * lane));

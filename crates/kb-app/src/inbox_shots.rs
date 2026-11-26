@@ -112,7 +112,7 @@ pub fn regions() -> Snapshot {
 
 pub fn fake(group: Group) -> (Inbox, Last) {
     let dest = |r: u64, name: &str| Some(Dest { region: id(r), name: name.into(), at: [0.0, 0.0] });
-    let item = |n: u64, title: &str, kind: &str, ts: i64, text: &str, file: Option<&str>, dest: Option<Dest>, sticky: bool| Item {
+    let item = |n: u64, title: &str, kind: &str, ts: i64, text: &str, file: Option<&str>, dest: Option<Dest>| Item {
         id: id(n),
         title: title.into(),
         kind: kind.into(),
@@ -120,17 +120,16 @@ pub fn fake(group: Group) -> (Inbox, Last) {
         text: text.into(),
         file: file.map(str::to_string),
         dest,
-        sticky,
     };
     let items = vec![
-        item(10, "周六去旧书市", "note", now() - 60, "文庙那边每周六早上有旧书摊，七点开始，九点以后好书就没了。", None, dest(1, "读书"), false),
-        item(11, "转折那段", "audio", at(25, 18, 40), "转折那段，也许不写搬家，写把钥匙交出去的那一下。", None, dest(2, "写作"), false),
-        item(12, "访谈加一问：你上次整理笔记是什么时候？", "note", at(25, 14, 5), "", None, dest(3, "工作"), true),
-        item(13, "图书馆三楼的窗", "photo", at(25, 11, 20), "", None, None, false),
-        item(14, "季度复盘模板", "note", at(25, 9, 30), "", Some("复盘模板.pdf"), None, false),
-        item(20, "债务与风险", "note", at(24, 22, 10), "城投公司的债说到底是地方政府的隐性负债，规模比账面大得多。", None, None, false),
-        item(21, "开头：从一张旧车票写起", "note", at(24, 16, 0), "那张车票夹在旧书里，日期是十年前的冬天。", None, None, false),
-        item(22, "跑鞋送去换底", "note", at(24, 8, 45), "周四前。", None, None, false),
+        item(10, "周六去旧书市", "note", now() - 60, "文庙那边每周六早上有旧书摊，七点开始，九点以后好书就没了。", None, dest(1, "读书")),
+        item(11, "转折那段", "audio", at(25, 18, 40), "转折那段，也许不写搬家，写把钥匙交出去的那一下。", None, dest(2, "写作")),
+        item(12, "访谈加一问：你上次整理笔记是什么时候？", "note", at(25, 14, 5), "", None, dest(3, "工作")),
+        item(13, "图书馆三楼的窗", "photo", at(25, 11, 20), "", None, None),
+        item(14, "季度复盘模板", "note", at(25, 9, 30), "", Some("复盘模板.pdf"), None),
+        item(20, "债务与风险", "note", at(24, 22, 10), "城投公司的债说到底是地方政府的隐性负债，规模比账面大得多。", None, None),
+        item(21, "开头：从一张旧车票写起", "note", at(24, 16, 0), "那张车票夹在旧书里，日期是十年前的冬天。", None, None),
+        item(22, "跑鞋送去换底", "note", at(24, 8, 45), "周四前。", None, None),
     ];
     let ids = |r: std::ops::Range<usize>| items[r].iter().map(|i| i.id).collect::<Vec<_>>();
     let groups = match group {

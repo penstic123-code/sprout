@@ -4,14 +4,14 @@
 use std::collections::BTreeMap;
 
 use kb_domain::{
-    prop,
     view::{self, Selector, Show, Source, Span, View},
-    Change, Component, Id,
+    Id,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::{command::*, ids::new_id};
+use super::component::{open_or_new, save, At};
+use crate::{command::*, schema::{cond, order}};
 
 pub struct UpdateView;
 
@@ -28,6 +28,7 @@ struct Args {
     limit: Option<usize>,
     region: Option<String>,
     pos: Option<[f64; 2]>,
+    parent: Option<String>,
 }
 
 impl Command for UpdateView {
@@ -38,13 +39,9 @@ impl Command for UpdateView {
     fn schema(&self) -> Value {
         let shows: Vec<&str> = view::SHOWS.iter().map(|s| s.key()).collect();
         let source_keys: Vec<&str> = view::SOURCES.iter().map(|s| s.key()).collect();
-        let cond = json!({ "type": "object", "required": ["key", "op"], "properties": {
-            "key": string("属性名"), "op": one_of("比较方式", prop::OPS), "value": string("和 frontmatter 一样的写法；today 是今天"),
-        } });
-        let order = json!({ "type": "object", "required": ["key"], "properties": { "key": string("属性名"), "desc": { "type": "boolean", "description": "从大到小" } } });
         let query = obj(
             "查什么：view 取存好的查询（如 today、inbox、goals），其余条件加在它上面，规则同 query 命令",
-            &[("view", string("存好的查询名")), ("within", id("只看这张枢纽卡的成员")), ("filter", array("条件，都满足才留下", cond)), ("sort", array("排序", order)), ("group", string("按这个属性分列（看板）"))],
+            &[("view", string("存好的查询名")), ("within", id("只看这张枢纽卡的成员")), ("filter", array("条件，都满足才留下", cond())), ("sort", array("排序", order())), ("group", string("按这个属性分列（看板）"))],
             &[],
         );
         obj(
@@ -60,7 +57,8 @@ impl Command for UpdateView {
                 ("columns", array("表格显示哪些列（属性名）；空数组 = 结果里出现的全部", string("属性名"))),
                 ("limit", json!({ "type": "integer", "minimum": 0, "description": "排好序后只留前几行；0 = 不限" })),
                 ("region", id("新建时：放在哪块白板（区域 id 或名字）")),
-                ("pos", pair("新建时：中心位置 [x, y]，可省略")),
+                ("pos", pair("新建时：中心位置 [x, y]，可省略；放进框时是框里的局部坐标")),
+                ("parent", id("新建时：放进哪个框（框的实例 id），要同时给 pos；不写放在根空间。更新时不改所在的空间")),
             ],
             &[],
         )
@@ -68,21 +66,9 @@ impl Command for UpdateView {
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
         let a: Args = parse_args(args)?;
-        let before = match a.component {
-            Some(id) => Some(cx.snap.components.get(&id).filter(|c| c.kind == view::KIND).ok_or("找不到这个视图")?.clone()),
-            None => None,
-        };
-        let (mut comp, mut v) = match &before {
-            Some(c) => (c.clone(), serde_json::from_str::<View>(&c.data).map_err(|e| format!("视图数据坏了：{e}"))?),
-            None => {
-                let want = a.region.as_deref().ok_or("新建视图要给 region")?;
-                let region = cx.snap.region_named(want).ok_or_else(|| format!("找不到白板：{want}"))?;
-                let v = View { title: a.title.clone().ok_or("新建视图要给 title")?, source: Source::Cards, query: Selector::default(), show: a.show.ok_or("新建视图要给 show")?, span: None, fields: BTreeMap::new(), columns: Vec::new(), limit: None };
-                // 没给位置就放在区域的左上角：用户之后自己拖。
-                let pos = a.pos.unwrap_or([region.bounds[0], region.bounds[1]]);
-                (Component { id: new_id(), kind: view::KIND.into(), region: region.id, parent: None, pos, size: None, data: String::new() }, v)
-            }
-        };
+        let at = At { region: a.region.as_deref(), pos: a.pos, parent: a.parent.as_deref() };
+        let make = || Ok(View { title: a.title.clone().ok_or("新建视图要给 title")?, source: Source::Cards, query: Selector::default(), show: a.show.ok_or("新建视图要给 show")?, span: None, fields: BTreeMap::new(), columns: Vec::new(), limit: None });
+        let (before, comp, mut v) = open_or_new(cx, view::KIND, "视图", a.component, at, make)?;
         if let (Some(t), true) = (a.title, before.is_some()) {
             v.title = t;
         }
@@ -103,8 +89,7 @@ impl Command for UpdateView {
         }
         v.columns = a.columns.unwrap_or(v.columns);
         v.limit = a.limit.map_or(v.limit, |n| (n > 0).then_some(n));
-        comp.data = serde_json::to_string(&v).map_err(|e| e.to_string())?;
         let id = comp.id;
-        Ok(Plan::write(vec![Change::Component { before, after: Some(comp) }], json!({ "component": id, "show": v.show.key() })))
+        Ok(Plan::write(vec![save(before, comp, &v)?], json!({ "component": id, "show": v.show.key() })))
     }
 }

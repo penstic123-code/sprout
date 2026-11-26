@@ -101,15 +101,15 @@ graph BT
 
 | 变体 | 命令（直接构造） | 辅助文件（括号里是引用它的文件，未必都走到构造那一支） |
 |---|---|---|
-| `Note` | attach、batch、connect、create、deck_create、duplicate、excerpt、keep、merge、patch、propose_card、propose_topic、reparent、review、set_property、suggest、supersede | `flashcards.rs`（accept_card、card、deck_cards、deck_create、deck_delete、deck_edit、deck_move、decks、flashcard、propose_card、review、review_queue）、`nest.rs`（lib.rs、settle）、`notes.rs`（attach、bend、confirm_relation、connect、deck_delete、delete、draw、duplicate、excerpt、flashcard、flashcards.rs、merge、nest.rs、patch、place、propose_card、propose_topic、query.rs、read、reject_card、reject_relation、reparent、set_property、suggest、supersede） |
-| `Instance` | batch、duplicate、keep、merge、move、place、propose_topic、style | `nest.rs`（lib.rs、settle）、`notes.rs`（attach、bend、confirm_relation、connect、deck_delete、delete、draw、duplicate、excerpt、flashcard、flashcards.rs、merge、nest.rs、patch、place、propose_card、propose_topic、query.rs、read、reject_card、reject_relation、reparent、set_property、suggest、supersede） |
-| `Region` | batch、delete、keep、place、style、update_page | — |
-| `Session` | batch、chat_session | — |
-| `Message` | accept、batch、chat_append、decline | — |
-| `Component` | batch、delete、move、update_page、update_progress、update_relation_board、update_sheet、update_view | `nest.rs`（lib.rs、settle） |
+| `Note` | attach、connect、create、deck_create、duplicate、excerpt、keep、merge、patch、propose_card、propose_topic、reparent、review、set_property、suggest、supersede | `flashcards.rs`（accept_card、card、deck_cards、deck_create、deck_delete、deck_edit、deck_move、decks、flashcard、propose_card、review、review_queue）、`nest.rs`（lib.rs、settle）、`notes.rs`（attach、bend、confirm_relation、connect、deck_delete、delete、draw、duplicate、excerpt、flashcard、flashcards.rs、merge、nest.rs、patch、place、propose_card、propose_topic、query.rs、read、reject_card、reject_relation、reparent、set_property、suggest、supersede） |
+| `Instance` | duplicate、keep、merge、move、place、propose_topic、style | `nest.rs`（lib.rs、settle）、`notes.rs`（attach、bend、confirm_relation、connect、deck_delete、delete、draw、duplicate、excerpt、flashcard、flashcards.rs、merge、nest.rs、patch、place、propose_card、propose_topic、query.rs、read、reject_card、reject_relation、reparent、set_property、suggest、supersede） |
+| `Region` | delete、keep、place、style、update_page | — |
+| `Session` | chat_session | — |
+| `Message` | accept、chat_append、decline | — |
+| `Component` | batch、delete、move、update_page | `commands/component.rs`（update_progress、update_relation_board、update_sheet、update_view）、`nest.rs`（lib.rs、settle） |
 | `Stroke` | batch、delete、draw、erase | `nest.rs`（lib.rs、settle）、`notes.rs`（attach、bend、confirm_relation、connect、deck_delete、delete、draw、duplicate、excerpt、flashcard、flashcards.rs、merge、nest.rs、patch、place、propose_card、propose_topic、query.rs、read、reject_card、reject_relation、reparent、set_property、suggest、supersede） |
-| `Review` | batch、review | — |
-| `Bend` | batch、bend | `notes.rs`（attach、bend、confirm_relation、connect、deck_delete、delete、draw、duplicate、excerpt、flashcard、flashcards.rs、merge、nest.rs、patch、place、propose_card、propose_topic、query.rs、read、reject_card、reject_relation、reparent、set_property、suggest、supersede） |
+| `Review` | review | — |
+| `Bend` | bend | `notes.rs`（attach、bend、confirm_relation、connect、deck_delete、delete、draw、duplicate、excerpt、flashcard、flashcards.rs、merge、nest.rs、patch、place、propose_card、propose_topic、query.rs、read、reject_card、reject_relation、reparent、set_property、suggest、supersede） |
 
 ## 3. 命令注册表
 
@@ -138,7 +138,7 @@ graph BT
 | `suggest` | `kb-command/commands/suggest.rs` |  |  |  |  | Note |
 | `confirm_relation` | `kb-command/commands/confirm_relation.rs` |  |  | 是 |  | — |
 | `reject_relation` | `kb-command/commands/reject_relation.rs` |  |  | 是 |  | — |
-| `update_progress` | `kb-command/commands/update_progress.rs` |  |  |  |  | Component |
+| `update_progress` | `kb-command/commands/update_progress.rs` |  |  |  |  | — |
 | `review` | `kb-command/commands/review.rs` |  | 是 | 是 |  | Note、Review |
 | `review_queue` | `kb-command/commands/review_queue.rs` |  | 是 |  |  | — |
 | `note_stats` | `kb-command/commands/note_stats.rs` |  |  |  |  | — |
@@ -156,9 +156,9 @@ graph BT
 | `propose_card` | `kb-command/commands/propose_card.rs` |  |  |  |  | Note |
 | `accept_card` | `kb-command/commands/accept_card.rs` |  |  | 是 |  | — |
 | `reject_card` | `kb-command/commands/reject_card.rs` |  |  | 是 |  | — |
-| `update_relation_board` | `kb-command/commands/update_relation_board.rs` |  |  |  |  | Component |
-| `update_sheet` | `kb-command/commands/update_sheet.rs` |  |  |  |  | Component |
-| `update_view` | `kb-command/commands/update_view.rs` |  |  |  |  | Component |
+| `update_relation_board` | `kb-command/commands/update_relation_board.rs` |  |  |  |  | — |
+| `update_sheet` | `kb-command/commands/update_sheet.rs` |  |  |  |  | — |
+| `update_view` | `kb-command/commands/update_view.rs` |  |  |  |  | — |
 | `update_page` | `kb-command/commands/update_page.rs` |  |  |  |  | Component、Region |
 | `draw` | `kb-command/commands/draw.rs` |  |  |  |  | Stroke |
 | `erase` | `kb-command/commands/erase.rs` |  |  |  |  | Stroke |
@@ -171,7 +171,7 @@ graph BT
 | `accept` | `kb-command/commands/accept.rs` |  | 是 | 是 |  | Message |
 | `decline` | `kb-command/commands/decline.rs` |  | 是 | 是 |  | Message |
 | `settle` | `kb-command/commands/settle.rs` | 是 |  |  |  | — |
-| `batch` | `kb-command/commands/batch.rs` |  |  |  | 是 | Bend、Component、Instance、Message、Note、Region、Review、Session、Stroke |
+| `batch` | `kb-command/commands/batch.rs` |  |  |  | 是 | Component、Stroke |
 | `undo` | `kb-command/commands/undo.rs` | 是 |  | 是 |  | — |
 | `redo` | `kb-command/commands/redo.rs` | 是 |  | 是 |  | — |
 | `chat_session` | `kb-command/commands/chat_session.rs` |  |  |  |  | Session |
@@ -257,7 +257,7 @@ graph BT
 | `brush` | 7 | kb-app/ink_pop.rs、kb-app/settings_page/view.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |
 | `deco` | 9 | kb-app/ink_pop.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |
 | `status` | 3 | kb-app/canvas.rs、kb-app/co2_shots.rs、kb-app/drop_in.rs、kb-app/float_bar/options.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/page/doc.rs |
-| `ui` | 306 | kb-app/board_bar.rs、kb-app/board_menu.rs、kb-app/board_page.rs、kb-app/board_status.rs、kb-app/chat/input.rs、kb-app/chat/mod.rs、kb-app/chat/view.rs、kb-app/crumbs.rs、kb-app/drop_overlay.rs、kb-app/edge_bar.rs、kb-app/egui_layer.rs、kb-app/float_bar/enter.rs、kb-app/float_bar/mod.rs、kb-app/float_bar/options.rs、kb-app/focus_view.rs、kb-app/full_shots.rs、kb-app/inbox_page/card.rs、kb-app/inbox_page/place.rs、kb-app/ink_pop.rs、kb-app/layers.rs、kb-app/list_page/mod.rs、kb-app/list_page/place.rs、kb-app/me_layout.rs、kb-app/me_page.rs、kb-app/nav.rs、kb-app/page_ink.rs、kb-app/page_pen.rs、kb-app/page_shell.rs、kb-app/page_shots.rs、kb-app/page_typing.rs、kb-app/page_view.rs、kb-app/plan_page/mod.rs、kb-app/progress_row.rs、kb-app/proposal_bar.rs、kb-app/read_page/book.rs、kb-app/read_page/shelf.rs、kb-app/read_shots.rs、kb-app/recall_page/floats.rs、kb-app/recall_page/folder.rs、kb-app/recall_page/grid.rs、kb-app/recall_page/look.rs、kb-app/recall_page/mod.rs、kb-app/recall_page/place.rs、kb-app/recall_page/study.rs、kb-app/recall_page/study_card.rs、kb-app/recall_page/study_end.rs、kb-app/recall_page/study_place.rs、kb-app/recall_page/today.rs、kb-app/search_overlay.rs、kb-app/settings_page/export.rs、kb-app/settings_page/mod.rs、kb-app/settings_page/place.rs、kb-app/settings_page/view.rs、kb-app/toolbar.rs、kb-app/user_page/menu.rs、kb-app/user_page/mod.rs、kb-app/user_page/place.rs、kb-scene/page/doc.rs、kb-scene/page/ink.rs、kb-scene/page/layout.rs、kb-scene/page/mod.rs、kb-ui/ui.rs、kb-ui/widgets/palette.rs |
+| `ui` | 305 | kb-app/board_bar.rs、kb-app/board_menu.rs、kb-app/board_page.rs、kb-app/board_status.rs、kb-app/chat/input.rs、kb-app/chat/mod.rs、kb-app/chat/view.rs、kb-app/crumbs.rs、kb-app/drop_overlay.rs、kb-app/edge_bar.rs、kb-app/egui_layer.rs、kb-app/float_bar/enter.rs、kb-app/float_bar/mod.rs、kb-app/float_bar/options.rs、kb-app/focus_view.rs、kb-app/full_shots.rs、kb-app/inbox_page/card.rs、kb-app/inbox_page/place.rs、kb-app/ink_pop.rs、kb-app/layers.rs、kb-app/list_page/mod.rs、kb-app/list_page/place.rs、kb-app/me_layout.rs、kb-app/me_page.rs、kb-app/nav.rs、kb-app/page_ink.rs、kb-app/page_pen.rs、kb-app/page_shell.rs、kb-app/page_shots.rs、kb-app/page_typing.rs、kb-app/page_view.rs、kb-app/plan_page/mod.rs、kb-app/progress_row.rs、kb-app/proposal_bar.rs、kb-app/read_page/book.rs、kb-app/read_page/shelf.rs、kb-app/read_shots.rs、kb-app/recall_page/floats.rs、kb-app/recall_page/folder.rs、kb-app/recall_page/grid.rs、kb-app/recall_page/look.rs、kb-app/recall_page/mod.rs、kb-app/recall_page/place.rs、kb-app/recall_page/study.rs、kb-app/recall_page/study_card.rs、kb-app/recall_page/study_end.rs、kb-app/recall_page/study_place.rs、kb-app/recall_page/today.rs、kb-app/search_overlay.rs、kb-app/settings_page/export.rs、kb-app/settings_page/mod.rs、kb-app/settings_page/place.rs、kb-app/settings_page/view.rs、kb-app/toolbar.rs、kb-app/user_page/menu.rs、kb-app/user_page/mod.rs、kb-app/user_page/place.rs、kb-scene/page/doc.rs、kb-scene/page/ink.rs、kb-scene/page/layout.rs、kb-scene/page/mod.rs、kb-ui/ui.rs、kb-ui/widgets/palette.rs |
 | `recall` | 2 | kb-app/recall_page/study.rs、kb-app/recall_page/study_card.rs、kb-app/recall_page/study_end.rs、kb-app/recall_page/study_place.rs |
 | `frame` | 5 | kb-app/camera.rs、kb-app/float_bar/options.rs、kb-app/proposal_bar.rs、kb-scene/board.rs、kb-scene/marks.rs、kb-scene/proposal.rs、kb-scene/walk.rs、kb-theme/load.rs |
 | `doodle` | 70 | kb-app/float_bar/mod.rs、kb-app/inbox_page/card.rs、kb-app/recall_page/folder.rs、kb-scene/board.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs、kb-scene/components/view/mod.rs、kb-scene/cover.rs、kb-scene/fit.rs、kb-scene/frame.rs、kb-scene/marks.rs、kb-scene/page/mod.rs、kb-theme/load.rs、kb-ui/paint.rs |
