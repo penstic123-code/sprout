@@ -4,20 +4,42 @@
 <meta charset="utf-8">
 <title>Note Card Study</title>
 <!-- 笔记卡研究：只用 material.css 的令牌和 Lab Kai（霞鹜文楷子集）。卡宽固定 260px。
-     第一排：同一种卡里放不同的 Markdown，每种元素一条安静的规则；第二排：颜色装饰五选一 + 荧光笔；第三排：状态。 -->
+     右上两个切换（样张用）：标题装饰、调色板；也可写在网址里 ?td=mark&pal=vivid。
+     排：内容（各种 Markdown）/ 标题装饰 / 颜色装饰 + 两套调色板对照 / 状态。 -->
 <link rel="stylesheet" href="material.css">
 <style>
   body { margin: 0; }
-  .mat { min-height: 100vh; background: var(--page); color: var(--ink); font-family: var(--font); padding: 34px 48px 56px; }
+  .mat { min-height: 100vh; background: var(--page); color: var(--ink); font-family: var(--font); padding: 34px 48px 56px; position: relative; }
   h2.sec { font: var(--t-region); margin: 0 0 18px; }
+  h3.sub { font: var(--t-ui-meta); color: var(--ink-3); margin: -6px 0 12px; font-weight: 400; letter-spacing: .1em; }
   .grid { display: flex; flex-wrap: wrap; gap: 30px 28px; align-items: flex-start; margin-bottom: 44px; }
+  .grid.tight { margin-bottom: 22px; }
   .cell > .lab { font: var(--t-ui-meta); color: var(--ink-3); margin-top: 10px; }
 
-  /* ---------- 笔记卡：e1 白卡（卡色跟 --card），标题 / 正文 / 角注三档 ---------- */
-  .nc { width: 260px; box-sizing: border-box; background: var(--card-tex), var(--card); border-radius: var(--r-m); box-shadow: var(--e1); padding: 18px 18px 14px; position: relative; }
+  /* 样张用的分段切换：e2 浮条里的平格子，当前格是内嵌色（同导航的规则） */
+  .switches { position: absolute; right: 48px; top: 30px; display: flex; gap: 14px; }
+  .seg { display: flex; gap: 2px; padding: 3px; background: var(--card); border-radius: var(--r-m); box-shadow: var(--e2); }
+  .seg a { font: var(--t-ui-meta); color: var(--ink-2); padding: 4px 10px; border-radius: var(--r-s); text-decoration: none; }
+  .seg a.on { background: var(--inset); color: var(--ink); }
+
+  /* ---------- 笔记卡：e1 白卡，标题 / 正文 / 角注三档；--rc = 这张卡所在区域的颜色（调色板角色之一） ---------- */
+  .nc { --rc: var(--p1); width: 260px; box-sizing: border-box; background: var(--card-tex), var(--card); border-radius: var(--r-m); box-shadow: var(--e1); padding: 18px 18px 14px; position: relative; }
   .nc .tt { font: var(--t-title); color: var(--ink); margin-bottom: var(--title-gap); letter-spacing: .02em; }
+  .nc .tt > span { position: relative; z-index: 0; }
   .nc .meta { font: var(--t-meta); color: var(--ink-3); margin-top: 12px; display: flex; gap: 8px; letter-spacing: .06em; }
   .nc .meta .sp { flex: 1; }
+
+  /* ---------- 标题装饰（可选）：只装饰标题文字本身，不碰卡面 ----------
+     点：标题前 7px 圆点；下划线两种：手绘的一笔（SVG 波线当遮罩）/ 干净的圆头细条；
+     荧光笔：区域色 35%，盖住字的下半截，两头不齐（SVG 遮罩画的不规则端头）；点 + 荧光笔：两者叠用。 */
+  .td-dot .tt::before, .td-dotmark .tt::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--rc); margin-right: 8px; vertical-align: .2em; }
+  .td-bar .tt > span::after { content: ''; position: absolute; left: 0; right: 0; bottom: -4px; height: 2px; border-radius: 2px; background: var(--rc); }
+  .td-line .tt > span::after { content: ''; position: absolute; left: -2px; right: -4px; bottom: -6px; height: 5px; background: var(--rc);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 6' preserveAspectRatio='none'%3E%3Cpath d='M1 4 C 18 2.2, 34 4.6, 52 3.2 S 84 2.4, 99 3.6' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") 0 0 / 100% 100%;
+            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 6' preserveAspectRatio='none'%3E%3Cpath d='M1 4 C 18 2.2, 34 4.6, 52 3.2 S 84 2.4, 99 3.6' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") 0 0 / 100% 100%; }
+  .td-mark .tt > span::before, .td-dotmark .tt > span::before { content: ''; position: absolute; z-index: -1; left: -5px; right: -6px; top: 48%; bottom: -2px; background: color-mix(in srgb, var(--rc) 35%, transparent);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 10' preserveAspectRatio='none'%3E%3Cpath d='M2 1.5 L97 0.6 L99.4 3 L98 5.5 L99.6 8.4 L3 9.6 L0.4 7 L1.8 4.6 L0.6 2.6Z'/%3E%3C/svg%3E") 0 0 / 100% 100%;
+            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 10' preserveAspectRatio='none'%3E%3Cpath d='M2 1.5 L97 0.6 L99.4 3 L98 5.5 L99.6 8.4 L3 9.6 L0.4 7 L1.8 4.6 L0.6 2.6Z'/%3E%3C/svg%3E") 0 0 / 100% 100%; }
 
   /* ---------- 正文里的 Markdown：一种元素一条规则 ----------
      字号只取字阶（正文 13、小标题 14.5、角注 11.5）；列表 / 引用 / 勾选同一个左缩进 --indent；
@@ -42,7 +64,7 @@
   .md a.wiki { text-decoration-style: dashed; text-decoration-color: var(--ink-3); }
   .md b { font-weight: 500; color: var(--ink); }
   .md mark { background: var(--mark); color: var(--ink); padding: 0 2px; border-radius: 3px; }
-  .md img, .md .img { display: block; width: 100%; height: 96px; border-radius: var(--r-s); overflow: hidden; }
+  .md .img { display: block; width: 100%; height: 96px; border-radius: var(--r-s); overflow: hidden; }
   .md table { border-collapse: collapse; width: 100%; font: var(--t-meta); }
   .md th { text-align: left; font-weight: 500; color: var(--ink); }
   .md th, .md td { padding: 4px 6px 4px 0; border-bottom: var(--hair); }
@@ -52,30 +74,49 @@
   .md.clip { max-height: calc(13px * 1.65 * 6); overflow: hidden; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
   .more { font: var(--t-meta); color: var(--ink-3); margin-top: 4px; }
 
-  /* ---------- 颜色装饰（第二排）：区域色只占小面积 ---------- */
-  .nc { --rc: var(--c-sage); }
-  .dot .tt::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--rc); margin-right: 8px; vertical-align: .2em; }
+  /* ---------- 卡面颜色装饰（颜色排）：区域色只占小面积 ---------- */
   .strip { box-shadow: var(--e1), inset 3px 0 0 var(--rc); }
-  .chip .tag { background: color-mix(in srgb, var(--rc) 18%, transparent); color: color-mix(in srgb, var(--rc) 60%, var(--ink)); padding: 1px 8px; border-radius: var(--r-s); }
+  .chip .tag { background: color-mix(in srgb, var(--rc) 20%, transparent); color: color-mix(in srgb, var(--rc) 55%, var(--ink)); padding: 1px 8px; border-radius: var(--r-s); }
   .tint { background: color-mix(in srgb, var(--card) 96%, var(--rc)); }
   .pal { display: flex; gap: 14px; }
   .pal div { font: var(--t-ui-meta); color: var(--ink-3); text-align: center; }
   .pal i { display: block; width: 40px; height: 40px; border-radius: var(--r-s); margin-bottom: 6px; }
 
-  /* ---------- 状态（第三排） ----------
+  /* ---------- 状态 ----------
      悬停：仍是 e1，只加一圈描边 —— 不抬；选中：e2 + 一圈 1.5px 区域色；拖动：e2，放大 2%、转 1.5°（唯一会歪的时候，松手就正） */
   .hover { box-shadow: var(--e1), 0 0 0 1px var(--hair-c); }
   .selected { box-shadow: var(--e2), 0 0 0 1.5px var(--rc); }
   .dragging { box-shadow: var(--e2); transform: rotate(1.5deg) scale(1.02); }
+
+  /* ---------- 单卡自选：点卡 → 小浮层（e2、r-m）：上排标题装饰，下排当前调色板的 6 色 ---------- */
+  .nc { cursor: pointer; }
+  .pop { position: absolute; z-index: 5; background: var(--card); border-radius: var(--r-m); box-shadow: var(--e2); padding: 6px; display: flex; flex-direction: column; gap: 4px; }
+  .pop .r { display: flex; gap: 2px; align-items: center; }
+  .pop .pi { width: 34px; height: 30px; display: grid; place-items: center; border-radius: var(--r-s); cursor: pointer; }
+  .pop .pi.on { background: var(--inset); }
+  .pop .pi .tt > span { position: relative; z-index: 0; }   /* 荧光笔 / 下划线以这个 span 定位，不然会铺满整个浮层 */
+  .pop .pi .tt { font: var(--t-body); font-weight: 500; color: var(--ink); white-space: nowrap; }
+  .pop .pi .tt::before { width: 5px !important; height: 5px !important; margin-right: 3px !important; }
+  .pop .cd { width: 34px; height: 24px; display: grid; place-items: center; border-radius: var(--r-s); cursor: pointer; }
+  .pop .cd i { width: 12px; height: 12px; border-radius: 50%; }
+  .pop .cd.on { background: var(--inset); }
 </style>
 </head>
 <body>
 <div class="mat" id="m"></div>
 <script>
+  const Q = new URLSearchParams(location.search);
+  const TDS = [['none', '无'], ['dot', '圆点'], ['line', '手绘下划线'], ['bar', '圆头细条'], ['mark', '荧光笔'], ['dotmark', '圆点 + 荧光笔']];
+  const PALS = [['muted', '柔和'], ['vivid', '鲜艳']];
+  const TD = TDS.some(([k]) => k === Q.get('td')) ? Q.get('td') : 'dot';
+  const PAL = Q.get('pal') === 'vivid' ? 'vivid' : 'muted';
+
   const img = `<svg class="img" viewBox="0 0 220 96" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="s" x2="0" y2="1"><stop offset="0" stop-color="#D9E2E6"/><stop offset="1" stop-color="#F1EBE2"/></linearGradient></defs>
     <rect width="220" height="96" fill="url(#s)"/><circle cx="160" cy="32" r="11" fill="#FBF4E6"/><path d="M0 70 L40 48 L70 60 L110 36 L150 62 L190 50 L220 60 V96 H0z" fill="#9AAAA6"/><path d="M0 80 L60 66 L120 78 L180 68 L220 76 V96 H0z" fill="#6E7F76"/></svg>`;
   const meta = (a = '经济 · 第3章', d = '11月20日') => `<div class="meta"><span>${a}</span><span class="sp"></span><span>${d}</span></div>`;
-  const card = (cls, tt, body, lab, m = meta()) => `<div class="cell"><div class="nc ${cls}"><div class="tt">${tt}</div><div class="md">${body}</div>${m}</div><div class="lab">${lab}</div></div>`;
+  // td：这张卡的标题装饰；不给就跟页面切换走。rc：区域色角色（1–6）
+  const card = (cls, tt, body, lab, m = meta(), td = TD, rc = 1) =>
+    `<div class="cell"><div class="nc td-${td} ${cls}" style="--rc:var(--p${rc})"><div class="tt"><span>${tt}</span></div><div class="md">${body}</div>${m}</div><div class="lab">${lab}</div></div>`;
 
   const content = [
     ['土地财政是发动机', '<p>地方靠卖地融资，投进基建，地价上涨又回到财政。下一轮卖地，又更值钱。</p>', '段落'],
@@ -91,22 +132,61 @@
     ['三段的节奏', '<table><tr><th>段</th><th>动作</th><th>字数</th></tr><tr><td>一</td><td>离开</td><td>900</td></tr><tr><td>二</td><td>停下</td><td>1200</td></tr></table>', '表格'],
     ['整理竞品笔记', '<p>Heptabase、Tana、Muse 各写一页。</p>', '标签 + 日期', `<div class="meta"><span class="tag">#工作</span><span class="tag">#调研</span><span class="sp"></span><span>11月18日</span></div>`],
   ];
-  const long = `<div class="cell"><div class="nc"><div class="tt">循环怎么转起来</div><div class="md clip"><p>地方政府的收入，很大一块来自卖地。卖地的钱投进道路、园区和地铁，周边地价随之上涨，下一轮卖地又更值钱。2008 年后，融资平台以土地作抵押借钱，银行愿意放贷，因为地价一直在涨。停下来的那一刻，债务就露出来了。土地是一切的起点。</p></div><div class="more">+12 行</div>${meta()}</div><div class="lab">长笔记：淡出 + "+N 行"</div></div>`;
+  const long = `<div class="cell"><div class="nc td-${TD}"><div class="tt"><span>循环怎么转起来</span></div><div class="md clip"><p>地方政府的收入，很大一块来自卖地。卖地的钱投进道路、园区和地铁，周边地价随之上涨，下一轮卖地又更值钱。2008 年后，融资平台以土地作抵押借钱，银行愿意放贷，因为地价一直在涨。停下来的那一刻，债务就露出来了。土地是一切的起点。</p></div><div class="more">+12 行</div>${meta()}</div><div class="lab">长笔记：淡出 + "+N 行"</div></div>`;
 
-  const deco = [['', '无装饰'], ['dot', '标题前小圆点'], ['strip', '左边 3px 色条'], ['chip', '只给标签上色'], ['tint', '整卡 4% 底色']];
-  const decoMeta = `<div class="meta"><span class="tag">读书</span><span class="sp"></span><span>11月20日</span></div>`;
-  const pal = [['sage', '鼠尾草'], ['blue', '雾蓝'], ['clay', '陶土'], ['lilac', '藕紫'], ['ochre', '赭黄'], ['rose', '旧玫瑰']];
-  const marks = `<p>${pal.map(([k, n]) => `<mark style="background:color-mix(in srgb,var(--c-${k}) 30%,transparent)">${n}</mark>`).join(' ')}</p><p>默认用赭黄；荧光笔颜色 = 区域色 30% 叠在纸上。</p>`;
-
-  const states = [['', '平常'], ['hover', '悬停：e1 + 描边'], ['selected', '选中：e2 + 区域色细框'], ['dragging', '拖动：e2，略放大略歪']];
   const base = '<p>地方靠卖地融资，投进基建，地价上涨又回到财政。</p>';
+  const decoMeta = `<div class="meta"><span class="tag">读书</span><span class="sp"></span><span>11月20日</span></div>`;
+  // 标题装饰排：六种都摆出来，区域色轮流用，看各色在标题上的样子
+  const tdRow = TDS.map(([k, n], i) => card('', '土地财政是发动机', base, n, decoMeta, k, (i % 6) + 1)).join('');
+  // 卡面颜色装饰：无 / 圆点 / 色条 / 标签上色 / 4% 底色（标题装饰关掉，只看卡面）
+  const deco = [['', '无装饰', 'none'], ['', '标题前小圆点', 'dot'], ['strip', '左边 3px 色条', 'none'], ['chip', '只给标签上色', 'none'], ['tint', '整卡 4% 底色', 'none']];
+  const decoRow = (rc = 1) => deco.map(([c, l, td]) => card(c, '土地财政是发动机', base, l, decoMeta, td, rc)).join('');
+  const palNames = { muted: ['鼠尾草', '雾蓝', '陶土', '藕紫', '赭黄', '旧玫瑰'], vivid: ['青柠', '湖绿', '珊瑚', '紫罗兰', '向日葵', '天蓝'] };
+  const swatches = (p) => `<div class="cell" data-pal="${p}"><div class="pal">${palNames[p].map((n, i) => `<div><i style="background:var(--p${i + 1})"></i>${n}</div>`).join('')}</div><div class="lab">${p === 'muted' ? '柔和 · --c-*' : '鲜艳 · --v-*'}</div></div>`;
+  const marks = `<p>${[1, 2, 3, 4, 5, 6].map((i) => `<mark style="background:color-mix(in srgb,var(--p${i}) 32%,transparent)">${palNames[PAL][i - 1]}</mark>`).join(' ')}</p><p>默认第 5 色；荧光笔 = 区域色叠在纸上。</p>`;
+  const states = [['', '平常'], ['hover', '悬停：e1 + 描边'], ['selected', '选中：e2 + 区域色细框'], ['dragging', '拖动：e2，略放大略歪']];
+  const seg = (key, list, cur) => `<div class="seg">${list.map(([k, n]) => `<a href="?${new URLSearchParams({ td: TD, pal: PAL, [key]: k })}" class="${k === cur ? 'on' : ''}">${n}</a>`).join('')}</div>`;
 
-  document.getElementById('m').innerHTML = `
-    <h2 class="sec">内容</h2><div class="grid">${content.map(([t, b, l, m]) => card('', t, b, l, m)).join('')}${long}</div>
-    <h2 class="sec">颜色</h2><div class="grid">${deco.map(([c, l]) => card(c, '土地财政是发动机', base, l, decoMeta)).join('')}
-      ${card('', '荧光笔', marks, '荧光笔的颜色', meta('示能', '11月21日'))}
-      <div class="cell"><div class="pal">${pal.map(([k, n]) => `<div><i style="background:var(--c-${k})"></i>${n}</div>`).join('')}</div><div class="lab">区域色 · material.css --c-*</div></div></div>
-    <h2 class="sec">状态</h2><div class="grid">${states.map(([c, l]) => card(c + ' dot', '土地财政是发动机', base, l)).join('')}</div>`;
+  // 混排：自由 = 装饰和颜色每张都不同；安静 = 同一区域一种颜色，只有装饰不同
+  const mixT = ['土地财政是发动机', '债务与风险', '示能', '映射', '小屋改造'];
+  const mixTd = ['dot', 'mark', 'none', 'line', 'dotmark', 'bar'];
+  const mixFree = mixT.map((t, i) => card('', t, base, `${TDS.find(([k]) => k === mixTd[i])[1]} · 第 ${[1, 3, 5, 2, 6, 4][i]} 色`, decoMeta, mixTd[i], [1, 3, 5, 2, 6, 4][i])).join('');
+  const mixCalm = mixT.map((t, i) => card('', t, base, `${TDS.find(([k]) => k === mixTd[i])[1]} · 区域 ${i < 3 ? '读书' : '课程'}`, decoMeta, mixTd[i], i < 3 ? 2 : 1)).join('');
+
+  const m = document.getElementById('m');
+  m.dataset.pal = PAL;
+  m.innerHTML = `<div class="switches">${seg('td', TDS, TD)}${seg('pal', PALS, PAL)}</div>
+    <h2 class="sec">内容</h2><div class="grid">${content.map(([t, b, l, mm]) => card('', t, b, l, mm)).join('')}${long}</div>
+    <h2 class="sec">标题装饰</h2><div class="grid">${tdRow}</div>
+    <h2 class="sec">颜色</h2>
+    <div class="grid tight">${swatches('muted')}${swatches('vivid')}${card('', '荧光笔', marks, '荧光笔的颜色', meta('示能', '11月21日'))}</div>
+    <h3 class="sub">卡面装饰 × 柔和</h3><div class="grid tight" data-pal="muted">${decoRow(1)}</div>
+    <h3 class="sub">卡面装饰 × 鲜艳</h3><div class="grid" data-pal="vivid">${decoRow(1)}</div>
+    <h2 class="sec">混排</h2>
+    <h3 class="sub">每张卡自选装饰和颜色</h3><div class="grid tight" id="mix">${mixFree}</div>
+    <h3 class="sub">颜色跟区域（同一区域一种色），装饰每张自选</h3><div class="grid">${mixCalm}</div>
+    <h2 class="sec">状态</h2><div class="grid">${states.map(([c, l]) => card(c, '土地财政是发动机', base, l)).join('')}</div>`;
+  // 点卡打开浮层；选中的装饰 / 颜色只改这一张（页面切换只是默认值）
+  function openPop(c) {
+    m.querySelector('.pop')?.remove();
+    const td = [...c.classList].find((x) => x.startsWith('td-')).slice(3);
+    const rc = (c.style.getPropertyValue('--rc').match(/p(\d)/) || [, '1'])[1];
+    const r = c.getBoundingClientRect(), mr = m.getBoundingClientRect();
+    m.insertAdjacentHTML('beforeend', `<div class="pop" style="left:${r.left - mr.left}px;top:${r.bottom - mr.top + 8}px;--rc:var(--p${rc})">
+      <div class="r">${TDS.map(([k, n]) => `<div class="pi td-${k} ${k === td ? 'on' : ''}" data-td="${k}" title="${n}"><span class="tt"><span>字</span></span></div>`).join('')}</div>
+      <div class="r">${[1, 2, 3, 4, 5, 6].map((i) => `<div class="cd ${String(i) === rc ? 'on' : ''}" data-rc="${i}"><i style="background:var(--p${i})"></i></div>`).join('')}</div></div>`);
+    const pop = m.querySelector('.pop');
+    pop.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const t = e.target.closest('[data-td]'), k = e.target.closest('[data-rc]');
+      if (t) { c.classList.replace(`td-${td}`, `td-${t.dataset.td}`); }
+      if (k) c.style.setProperty('--rc', `var(--p${k.dataset.rc})`);
+      openPop(c);
+    });
+  }
+  m.addEventListener('click', (e) => { const c = e.target.closest('.nc'); if (c) openPop(c); else m.querySelector('.pop')?.remove(); });
+  // 截图时让浮层开在混排第二张上，主人一眼能看到它长什么样（?pop=0 关掉）
+  if (Q.get('pop') !== '0') openPop(document.querySelectorAll('#mix .nc')[1]);
   document.fonts.ready.then(() => requestAnimationFrame(() => { document.body.dataset.ready = 1; }));
 </script>
 </body>

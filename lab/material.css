@@ -56,5 +56,21 @@ body.vh[data-v=d], .mat {   /* 和 v3 里 e–g 的 body.xx[data-v=d] 同权重�
   --c-lilac: #A394B8;
   --c-ochre: #C9A55A;
   --c-rose: #C48A92;
-  --mark: color-mix(in srgb, var(--c-ochre) 30%, transparent);   /* ==荧光笔== 默认赭黄，30% 透明叠在纸上 */
+  /* 鲜艳的一套（参考 CRM 截图）：饱和但不刺，偏暖，放在暖纸上仍友好 */
+  --v-lime: #C6E85A;
+  --v-teal: #3EC2AE;
+  --v-coral: #FF8C6E;
+  --v-violet: #9D80F2;
+  --v-sun: #FFC93E;
+  --v-sky: #5DB7F2;
+}
+/* 调色板角色 --p1..--p6：卡片装饰和荧光笔只认角色，换调色板 = 换这六个值。
+   --mark 必须和角色写在同一处 —— 自定义属性在声明处就把 var() 算掉，只在外层写一次的话，换调色板后孩子拿到的还是旧色。 */
+body.vh[data-v=d], .mat, [data-pal=muted] {
+  --p1: var(--c-sage); --p2: var(--c-blue); --p3: var(--c-clay); --p4: var(--c-lilac); --p5: var(--c-ochre); --p6: var(--c-rose);
+  --mark: color-mix(in srgb, var(--p5) 30%, transparent);   /* ==荧光笔== 默认第 5 色（赭黄 / 向日葵），30% 叠在纸上 */
+}
+[data-pal=vivid] {
+  --p1: var(--v-lime); --p2: var(--v-teal); --p3: var(--v-coral); --p4: var(--v-violet); --p5: var(--v-sun); --p6: var(--v-sky);
+  --mark: color-mix(in srgb, var(--p5) 38%, transparent);
 }
