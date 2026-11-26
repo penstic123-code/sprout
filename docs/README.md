@@ -14,6 +14,7 @@ Knowledge Engine：左边 AI 聊天，右边空间白板知识库。读者：AI 
 | Change、写入流程、撤销、并发冲突 | [design/commands.md](design/commands.md) |
 | 主题、分层覆盖、功能和皮肤、语义缩放、地图层级、动效、铅笔笔触 | [design/visual.md](design/visual.md) |
 | 视觉语言：纸质编辑设计、颜色、字体字号、两类线、纸卡片的材质和构图、封面 | [design/visual-language.md](design/visual-language.md) |
+| 主人 2026-11-25 的新视觉参考图（卡片 + 重黑手绘字 + 轻盈） | [design/refs/owner-2026-11-25/README.md](design/refs/owner-2026-11-25/README.md) |
 | 整体视觉换成定稿的施工方案（token 对照、画法改动、截图验收、字体设置、拆包） | [design/restyle-build.md](design/restyle-build.md) |
 | 手绘：画笔、形状辅助、贴纸、AI 画画 | [design/ink.md](design/ink.md) |
 | 加组件、命令、布局、模型要改哪些文件；四个 trait | [design/extending.md](design/extending.md) |
