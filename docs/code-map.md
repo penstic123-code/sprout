@@ -116,11 +116,11 @@ Knowledge Engine 程序入口。
 | `src/proposal_shots.rs` | 48 | 提议虚线框的离屏截图（`kb-app --proposal-shots <目录>`）：演示库里没有整理提议，这里在内存里挑画面中间看得见的几张卡当两条提议 |
 | `src/recall_page/data.rs` | 110 | 闪卡页的数据：只从命令的回答里读（`decks`、`deck_cards`，design/recall.md「卡包命令」），页面不碰存储。 |
 | `src/recall_page/floats.rs` | 100 | 首页右栏：当前那一包（悬停的，没悬停就是到期最多的）的名字和数，下面它的卡散开浮着、各歪一点。 |
-| `src/recall_page/folder.rs` | 86 | 一包画成文件夹（ui-redesign.md「闪卡规矩」文件夹，主人 2026-11-26 选定）：后片卡包色带页签，夹口露出几张卡（张数多露得多）， |
-| `src/recall_page/grid.rs` | 116 | 卡包里：顶上返回钮 + 卡包名；一排状态片（全部 / 新 / 学习中 / 记住了 / 到期，各带数）+ 两档排序（到期先后 / 新建）；下面卡的网格， |
+| `src/recall_page/folder.rs` | 98 | 一包画成文件夹（ui-redesign.md「闪卡规矩」文件夹，主人 2026-11-26 选定）：后片卡包色带页签，夹口露出几张卡（张数多露得多）， |
+| `src/recall_page/grid.rs` | 145 | 卡包里：顶上返回钮 + 卡包名；一排状态片（全部 / 新 / 学习中 / 记住了 / 到期，各带数）+ 两档排序（到期先后 / 新建）；下面卡的网格， |
 | `src/recall_page/look.rs` | 58 | 闪卡页的画法小件：按卡包色取部件样式（`tinted`）、画一块面（`sheet`，同 kb-ui 控件和白板的纸：两层影 + 面）、画一段字（`text`）。 |
-| `src/recall_page/mod.rs` | 311 | 闪卡首页（restyle-v3.md P12b，ui-redesign.md「闪卡规矩」）：盖住白板露出来的那块（和编辑页一样在白板页面里，聊天面板留着）。 |
-| `src/recall_page/place.rs` | 80 | 闪卡页的摆放：唯一的函数 `places`，输入白板露出来的那块、主题、文件夹个数，输出每一块的矩形（物理像素）。 |
+| `src/recall_page/mod.rs` | 320 | 闪卡首页（restyle-v3.md P12b，ui-redesign.md「闪卡规矩」）：盖住白板露出来的那块（和编辑页一样在白板页面里，聊天面板留着）。 |
+| `src/recall_page/place.rs` | 84 | 闪卡页的摆放：唯一的函数 `places`，输入白板露出来的那块、主题、文件夹个数，输出每一块的矩形（物理像素）。 |
 | `src/recall_page/study.rs` | 559 | 闪卡复习页（restyle-v3.md P12c，ui-redesign.md「闪卡规矩」复习那几行）：沉浸（导航、聊天退下，同编辑页外壳），左上返回 + 路径、右上进度点， |
 | `src/recall_page/study_card.rs` | 303 | 复习卡的画法：后面露两张卡底，卡本身（卡包签、问题、图、答案区：问答的答案、选择的选项、作答的两栏、填空的框）， |
 | `src/recall_page/study_data.rs` | 115 | 复习页的数据：只从命令的回答里读（`review_queue`、`card`、`review`，design/recall.md「命令」），回答的字段名只在这个文件里出现。 |
@@ -132,7 +132,7 @@ Knowledge Engine 程序入口。
 | `src/search.rs` | 119 | 搜索浮层的状态（roadmap P6 包 ④、S4）：开没开、打的字、发出去的那次、回来的结果、当前选中第几条。 |
 | `src/search_overlay.rs` | 161 | 搜索浮层（design/ui-redesign.md「搜索规矩」、restyle-v3 S4）：整窗盖一层桌面色蒙层，正中偏上一块面板—— |
 | `src/settings.rs` | 154 | kb-app 的设置：命令线程（ops.rs 的 Worker，经 `Ai`）读一次、持有一份，改了再读一次； |
-| `src/settings_page/mod.rs` | 234 | 设置页（restyle-v3.md S5，ui-redesign.md「设置规矩」，editor.md「设置页」）：导航右上的设置进来，盖住白板露出来的那块（同闪卡页，聊天面板留着）。 |
+| `src/settings_page/mod.rs` | 237 | 设置页（restyle-v3.md S5，ui-redesign.md「设置规矩」，editor.md「设置页」）：导航右上的设置进来，盖住白板露出来的那块（同闪卡页，聊天面板留着）。 |
 | `src/settings_page/place.rs` | 83 | 设置页的摆放（唯一的函数）：一列居中、不随窗口变宽；左边小节名，右边一块块往下排（小字、一排样张块、一行"名字 …… 值"）。 |
 | `src/settings_page/view.rs` | 175 | 设置页的画法：按小节表（mod.rs `sections`）和摆好的矩形（place.rs）一块块画。只画、不认事件（事件在 mod.rs `handle`）。 |
 | `src/settings_shots.rs` | 62 | 设置页的离屏截图（`kb-app --fake --shots settings <目录>`，ui-redesign.md「设置规矩」，对照样张 `?s=settings&v=j`）： |
@@ -470,11 +470,11 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/embedders/bge.rs` | 67 | 本地 bge-small-zh：candle 跑 BERT，取 CLS 向量再归一。数据不出电脑。 |
 | `src/embedders/fake.rs` | 27 | 测试用：按字符哈希进 64 维再归一，不用下载模型。共用字越多越近，没有语义。 |
 | `src/embedders/mod.rs` | 4 | 向量模型的实现：bge（真模型）和 fake（测试用）。 |
-| `src/flat.rs` | 35 | 暴力余弦：逐块算点积，rayon 并行，部分排序取前 k。 |
+| `src/flat.rs` | 39 | 暴力余弦：逐块算点积，rayon 并行，部分排序取前 k。 |
 | `src/fusion.rs` | 23 | RRF（倒数排名融合）：每个榜单里排第 r 的得 1/(k + r)，各榜相加。不用比较不同榜单的分数。 |
-| `src/hybrid.rs` | 160 | 混合检索：全文和向量各取 top-k，RRF 合并，沿关系扩展一层，按 token 预算截断。 |
+| `src/hybrid.rs` | 154 | 混合检索：全文和向量各取 top-k，RRF 合并，沿关系扩展一层，按 token 预算截断。 |
 | `src/lib.rs` | 22 | 检索（P6b，design/retrieval.md）：本地向量 + 全文，RRF 合并。 |
-| `src/nearest.rs` | 11 | 近邻检索的接口。现在是暴力余弦（flat.rs，一万节点以内够用）；以后换 HNSW 只加一个实现。 |
+| `src/nearest.rs` | 55 | 近邻检索的接口。现在是暴力余弦（flat.rs，一万节点以内够用）；以后换 HNSW 只加一个实现。 |
 | `src/registry.rs` | 17 | 向量模型的登记处：设置里的名字 -> 实现。加一个实现 = 加一个文件和这里一行。 |
 | `src/settings.rs` | 50 | 检索设置：默认值在 `assets/retrieval/defaults.toml`，知识库文件夹里的 `settings.toml` 的 `[retrieval]` 逐项覆盖。 |
 | `src/sync.rs` | 105 | 增量：快照里的块和表里的块比哈希，只给变了的块算向量。 |
@@ -687,7 +687,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/flow.rs` | 79 | 自己断行：一串带记号的文字（普通 / 粗体 / 代码）按宽度排成几行，每行几段同记号的文字。 |
 | `src/geom.rs` | 73 | 矩形的几个小运算。矩形是 [x0, y0, x1, y1]，屏幕物理像素。 |
 | `src/hits.rs` | 51 | 命中表：一帧里各层登记自己盖住的矩形；指针落在哪里，就归登记了那一点的最上面一层（`top`），只有那一层的控件响应指针。 |
-| `src/icon.rs` | 118 | 图标：每个图标是主题 [doodle.<名>] 里的一枚线描小图标，和卡片同一个画法（kb-scene doodle：干净墨线，圆头圆角）；颜色跟着文字走，大小和线宽取主题 [ui.icon]（线宽是屏上像素，不随图标大小变）。 |
+| `src/icon.rs` | 121 | 图标：每个图标是主题 [doodle.<名>] 里的一枚线描小图标，和卡片同一个画法（kb-scene doodle：干净墨线，圆头圆角）；颜色跟着文字走，大小和线宽取主题 [ui.icon]（线宽是屏上像素，不随图标大小变）。 |
 | `src/id.rs` | 22 | 控件的稳定标识：同时是命中、焦点、过渡状态表的 key（design/visual.md）。 |
 | `src/input.rs` | 38 | kb-ui 自己的输入事件。kb-ui 不碰 winit，由 kb-app 每帧转换后传进来。坐标是屏幕物理像素。 |
 | `src/layout.rs` | 66 | 排版：一行或一列，每项固定长度或按比例分剩余空间。用 taffy 的 flexbox 算， |
@@ -715,7 +715,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/widgets/path.rs` | 39 | 路径（沉浸页纸外左上，design/ui-redesign.md「编辑页规矩」）：几段名字从左往右，段间一枚小箭头，最后一段字深一档； |
 | `src/widgets/scroll.rs` | 24 | 竖着滚的一块：内容比框高时，指针在框里滚轮就上下走，滚到哪记在 UiState（按 id），画出来的裁到框里，右边一根滑块（部件 scroll）。 |
 | `src/widgets/search_row.rs` | 60 | 搜索结果的一条：行首内嵌色小块（里面一枚种类图标）+ 标题 + 一行摘要。命中的字只加重（标题），摘要里再加下划线； |
-| `src/widgets/segmented.rs` | 27 | 分段：一条凹下去的槽（部件 segmented：托盘色 + well）等分成几档，当前档凸起（segmented_item 平放， |
+| `src/widgets/segmented.rs` | 41 | 分段：一条凹下去的槽（部件 segmented：托盘色 + well）等分成几档，当前档凸起（segmented_item 平放， |
 | `src/widgets/slider.rs` | 30 | 滑杆：一条横着的浅槽（部件 slider，size[1] 是槽高，槽在 rect 里竖着居中），槽里左边一段墨色（slider_fill）， |
 | `src/widgets/surface.rs` | 40 | 不可点的静态块：一块底（某个部件的样子），或一行字（某个部件的 title 样式）。 |
 | `src/widgets/tile.rs` | 29 | 样张块（设置页的字体、桌面、画笔，ui-redesign.md「设置规矩」）：平放时一块淡底，当前那块拿起来（部件 `<part>_selected`：卡面 + e1 + 上浮）。 |
