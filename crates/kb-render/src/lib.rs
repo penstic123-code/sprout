@@ -6,8 +6,10 @@ mod fonts;
 mod images;
 pub mod readback;
 pub mod renderer;
+pub mod source;
 pub mod text;
 pub mod tiles;
 
+pub use images::Images;
 pub use renderer::Renderer;
 pub use text::Measurer;

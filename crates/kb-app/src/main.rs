@@ -59,6 +59,7 @@ mod link_shots;
 mod paper_shots;
 mod peek_shots;
 mod search;
+mod books;
 mod settings;
 mod shot_seed;
 mod shots;

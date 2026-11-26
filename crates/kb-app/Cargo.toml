@@ -15,6 +15,7 @@ kb-theme.workspace = true
 kb-motion.workspace = true
 kb-scene.workspace = true
 kb-render.workspace = true
+kb-reader.workspace = true
 kb-ui.workspace = true
 kb-layout.workspace = true
 kb-settings.workspace = true

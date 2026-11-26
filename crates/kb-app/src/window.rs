@@ -23,6 +23,7 @@ use winit::{
 };
 
 use crate::{
+    books::Books,
     egui_layer::Egui,
     ops::{Ops, Reply, Request},
     page::{self, Cx, Event, Nav, Opens, Outbox, Page},
@@ -74,7 +75,8 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
         )
     });
     let close_at = close_after.map(|s| Instant::now() + Duration::from_secs_f64(s));
-    let mut app = App { feed, snap, folder, files, theme, space, proxy, close_at, out: Outbox { ops, pending: 0 }, live: None, nav: Nav::new(), pages, page: 0 };
+    let books = Books::start(folder.as_deref());
+    let mut app = App { feed, snap, folder, files, books, theme, space, proxy, close_at, out: Outbox { ops, pending: 0 }, live: None, nav: Nav::new(), pages, page: 0 };
     // 打开时读最近的会话、准备 AI（命令线程上做）。
     app.out.send(Request::Open(None));
     el.run_app(&mut app).expect("运行失败");
@@ -89,6 +91,8 @@ struct App {
     /// 知识库文件夹（卡片上的图从这里读）；假数据时没有。
     folder: Option<PathBuf>,
     files: Files,
+    /// 文档线程和书页位图来源（books.rs）。
+    books: Books,
     theme: Theme,
     space: kb_scene::space::Config,
     proxy: EventLoopProxy<Changed>,
@@ -123,7 +127,7 @@ impl ApplicationHandler<Changed> for App {
         }
         let attrs = Window::default_attributes().with_title("Knowledge Engine").with_inner_size(LogicalSize::new(1280.0, 800.0));
         let window = Arc::new(el.create_window(attrs).expect("建窗口"));
-        let surface = Surface::new(window.clone(), self.folder.clone(), &self.folder.as_deref().map(|f| self.files.fonts.read_files(f)).unwrap_or_default());
+        let surface = Surface::new(window.clone(), self.folder.clone(), &self.folder.as_deref().map(|f| self.files.fonts.read_files(f)).unwrap_or_default(), &mut self.books);
         let [w, h] = surface.size();
         let view = stage::start_view(&self.theme, &self.snap, window.scale_factor(), [w as f64, h as f64]);
         let proxy = self.proxy.clone();
