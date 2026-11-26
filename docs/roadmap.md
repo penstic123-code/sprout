@@ -516,7 +516,7 @@ ust	arget<名>`），固定规矩见 anti-mess-workflow；每包简报附上 [pa
 - 包：① 层级计算（包含关系 + 区域 → 上层 / 下一层，迟滞）；② 地名：位置、避让、字号来自主题；③ 换层淡入淡出（kb-motion）。
 - 设计见 [design/visual.md](design/visual.md)「按层级显示和地图文字」。
 - 交付：任何缩放下最多两层带文字；放大进入主题时子层淡入，地名按优先级避让。
-- 状态：已合 c203c42，待负责人确认。截图 `shots\map\`（`--map-shots`，已删，包 20）：两种窗口 × 四种缩放、两次换层的中间帧、七种风格各两张。实验室同一个算法（`lab/map.js`），假数据改成每簇一个区域、树边都是包含关系。
+- 状态：已合 c203c42，待负责人确认。截图 `shots\map\`（`--map-shots`，已删，包 20）：两种窗口 × 四种缩放、两次换层的中间帧、七种风格各两张。实验室同一个算法（`lab/archive/old-canvas/map.js`），假数据改成每簇一个区域、树边都是包含关系。
 
 ## P4 聊天和模型（闭环完成）
 
@@ -579,7 +579,7 @@ ust	arget<名>`），固定规矩见 anti-mess-workflow；每包简报附上 [pa
 
 - 规则见 [design/space.md](design/space.md)，施工方案见 [design/space-build.md](design/space-build.md)（为什么、比较过的做法、碰到的别的系统）。收起样子默认 B 叠纸，A 是主题选项。
 - 状态：全部已合。简报已删（git 里有），每包一行：
-  - ① 网页样张：`lab/space.html`，截图 `shots/space-lab/`。
+  - ① 网页样张：`lab/archive/old-canvas/space.html`，截图 `shots/space-lab/`。
   - ② 框内坐标、`nest::follow`、`settle`：合并 3b155af。
   - ③ 两层裁剪、框和纸叠：合并 86d272b，截图 `shots/p10-3/`；perf-gate 等空闲机器。
   - ④ 进出框、面包屑、拖进框（`camera.rs` 是进出框唯一入口）：合并 c6aa06d，截图 `shots/p10-4/`。
@@ -590,7 +590,7 @@ ust	arget<名>`），固定规矩见 anti-mess-workflow；每包简报附上 [pa
   - ⑨ 整理时提议拆分过大的框：合并 5c37e84。
 - 退出：一万张有层级的假库在空闲机器上过 `scripts/perf-gate.ps1`（门槛见 architecture.md 第 3 节）；两种窗口、各缩放级别、进出框的截图；「负责人确认」收起样子、展开动画的手感、框和标签的样子。
 
-- 多层枢纽算法已合（分支 pivot）：`kb-graph` 一层社区发现改成多层（space.md 枢纽怎么来），设置 `[pivot]`；整理按它提议新枢纽（含中心卡枢纽）；`kb <库> pivots --json` 按交换格式导出，`kb <空文件夹> synth cards=N` 写假库；样例 `lab/data/pivots-10k.json`。中心卡枢纽偏多、十万张最上层合过头已调（34011d2，见 [review/2026-11-24-pivot-tune.md](review/2026-11-24-pivot-tune.md)）；建议关系 version 为空时写坏 frontmatter 已修（cba55d0）。
+- 多层枢纽算法已合（分支 pivot）：`kb-graph` 一层社区发现改成多层（space.md 枢纽怎么来），设置 `[pivot]`；整理按它提议新枢纽（含中心卡枢纽）；`kb <库> pivots --json` 按交换格式导出，`kb <空文件夹> synth cards=N` 写假库；样例 `lab/archive/old-canvas/data/pivots-10k.json`。中心卡枢纽偏多、十万张最上层合过头已调（34011d2，见 [review/2026-11-24-pivot-tune.md](review/2026-11-24-pivot-tune.md)）；建议关系 version 为空时写坏 frontmatter 已修（cba55d0）。
 - 聊天里新建卡当场建议已做（分支 suggest）：一轮说完后按本地向量近邻写 `suggested` 关系，设置 `[ai] instant_suggest` / `instant_suggest_min`，见 design/organize.md 自动连接；测试 `kb-cli/tests/instant_suggest.rs`。`batch` 里的 `create` 也算（84f710b）；打分只用向量近邻，向量没准备好时不写，留给每日整理。
 
 ## P11 侧边导航和编辑页
@@ -714,7 +714,7 @@ P4 后端留下的：
 
 - 命令 schema 已改成命令自己声明的 JSON Schema（ba62e56），CLI 不写命令时按它出帮助。
 
-实验室和 Rust 的主题字段已经同步（一份 `assets/theme/default.toml`，风格在 `assets/theme/styles/`，见 [design/visual.md](design/visual.md) 5.1）。地图层级的 `[map]`、`[map.label.<层级>]` 也已同步（c203c42，实验室 `lab/map.js` 同一个算法）。线条颗粒在干净线条（passes ≤ 1 且无抖动）时 Rust 不画。
+实验室和 Rust 的主题字段已经同步（一份 `assets/theme/default.toml`，风格在 `assets/theme/styles/`，见 [design/visual.md](design/visual.md) 5.1）。地图层级的 `[map]`、`[map.label.<层级>]` 也已同步（c203c42，实验室 `lab/archive/old-canvas/map.js` 同一个算法）。线条颗粒在干净线条（passes ≤ 1 且无抖动）时 Rust 不画。
 
 - batch.rs 的 merge 仍有 `unreachable!`：新加 Change 种类要手补分支；可在 kb-domain 加 `Change::fold` 做穷举（bmerge 留下）。
 - nest.rs 两处读"快照 + 未落盘改动"的叠加视图，各自重复 Contains + Confirmed 条件；可在 Relation 上加一个谓词合并（包 12 留下）。

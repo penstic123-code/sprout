@@ -8,7 +8,7 @@
 
 - 起服务：`node lab/serve.mjs`（端口 8642）。主人说"打开看看"时可以用浏览器打开（`Start-Process <网址>`），别的时候只用无头截图。
 - 白板样张：`http://localhost:8642/v3.html?s=board&v=j`（`v=` 换字母看历史版本，`s=` 换 far / page / search / settings / plan，但这几屏只有 a–c 做过，d 以后只做了白板）。
-- 截图：`node lab/shoot-v3.mjs lab/out/v3 <名字过滤>`，例如 `j-board`。截图在 `lab/out/v3/`（不进 git）。
+- 截图：`node lab/shoot-v3.mjs lab/out/v3 <名字过滤>`，例如 `j-board`。截图在 `lab/out/v3/`（不进 git，只留 h / i / j；别的版本要看就重拍）。
 - 材料规则（唯一一份）：`lab/material.css`，表在 `http://localhost:8642/material.html`。
 - 笔记卡研究页：`http://localhost:8642/card.html`（Markdown 内容、标题装饰六种、柔和 / 鲜艳两套六色、卡面四种、每张卡自选、状态）。
 - 卡纸质感复刻：`lab/paper.html`（主人认可的质感，`lab/tooth.js` 是共用的纸纹函数）。
@@ -19,9 +19,9 @@
 | 版 | 是什么 | 主人怎么说 |
 |---|---|---|
 | a / b / c | 彩块 / 纸桌 / 线描 | 字太丑太厚，不搭 |
-| d | 纯白、细字、Pause 式卡、手绘单线图标、胶囊导航（存档 v3-round2.html） | 舒服多了、轻盈，但太灰、没质感 |
+| d | 纯白、细字、Pause 式卡、手绘单线图标、胶囊导航（存档 lab/archive/v3-rounds/v3-round2.html） | 舒服多了、轻盈，但太灰、没质感 |
 | e | 暖纸纹、撕纸、彩色剪纸图标 | 不要撕纸；卡片质感对不上 |
-| f | 复刻的卡纸铺到所有东西上（存档 v3-round3.html） | 字丑；卡片多了显脏；导航太抢眼 |
+| f | 复刻的卡纸铺到所有东西上（存档 lab/archive/v3-rounds/v3-round3.html） | 字丑；卡片多了显脏；导航太抢眼 |
 | g | 小赖手写字、对话栏无纸、安静导航、卡色可选 | 描边、阴影、质感不统一 |
 | h | 统一材料（material.css）、霞鹜文楷 | 还可以 |
 | i | 冷灰桌面 + 白卡、景深变淡、小标注 | 还是轻飘飘（请 Fable 诊断） |
@@ -47,3 +47,8 @@
 ## 下一步（主人的意思）
 
 继续打磨整体界面：j 第二轮看完后，按主人反馈一屏屏往下（远看、编辑页、搜索、设置、计划页、闪卡）。定稿后写搬进程序的方案（主题段、kb-scene / kb-ui 画法），交给代码窗口。
+
+## 文件整理（2026-11-25 晚）
+
+- `lab/` 只留在用的：v3.html、material.css / material.html、card.html、paper.html、fonts-compare.html、tooth.js、fonts/、shoot-v3.mjs、shoot-paper.mjs、serve.mjs、subset_kai.py。旧的画布原型、P11 编辑页样张、旧样张存档都在 `lab/archive/`。
+- 截图（`shots/`、`lab/out/`）不再进 git；本地只留最近一批，旧的在 git 历史里。

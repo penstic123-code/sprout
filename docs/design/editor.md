@@ -2,7 +2,7 @@
 
 负责人 2026-11-24 要侧边导航和放大的编辑页，编辑页上能直接画画。2026-11-25 看了第一版样张，嫌它沉闷、呆板，要求换成定稿视觉（[visual-language.md](visual-language.md)，样张 `refs/directions/chosen.html`）。同一天加了三样随 P11 一起做的东西：全局搜索、设置页、画笔种类和颜色。施工入口在 [roadmap.md](../roadmap.md)「P11」。
 
-**样张**：`node lab/serve.mjs` 后打开 http://localhost:8642/editor2.html，网址参数 `?s=full | half | search | settings` 切状态，`&y=像素` 往下翻。截图用 `node lab/shoot-editor2.mjs`（无头浏览器，不开窗口），存在 `shots/editor-lab2/`：两种窗口（1280×800、1920×1080），每种六张（铺满、铺满往下翻、一半、搜索、设置、设置往下翻）。样张里的数值都在文件顶部 `:root`，施工时搬进主题（见文末「主题段」）。第一版样张（`lab/editor.html`、`shots/editor-lab/`）作废，留着对照。
+**样张**：`node lab/serve.mjs` 后打开 http://localhost:8642/editor2.html，网址参数 `?s=full | half | search | settings` 切状态，`&y=像素` 往下翻。截图用 `node lab/archive/old-canvas/shoot-editor2.mjs`（无头浏览器，不开窗口），存在 `shots/editor-lab2/`：两种窗口（1280×800、1920×1080），每种六张（铺满、铺满往下翻、一半、搜索、设置、设置往下翻）。样张里的数值都在文件顶部 `:root`，施工时搬进主题（见文末「主题段」）。第一版样张（`lab/archive/old-canvas/editor.html`、`shots/editor-lab/`）作废，留着对照。
 
 ## 整体
 

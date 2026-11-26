@@ -4,3 +4,7 @@
 spikes/bin/
 
 dist/
+
+# 截图只留本地（2026-11-25 整理：太多太乱）；历史截图在 git 历史里
+shots/
+lab/out/

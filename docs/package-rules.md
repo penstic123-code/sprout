@@ -21,6 +21,7 @@ Rules:
 - Never touch crates/kb-render/src/readback.rs.
 - Don't open windows. Screenshots only via offline `kb-app <vault> --shots <group> <dir>` or the bench; use the demo / a temp vault, never the user's real vault.
 - Dependencies only from crates.io official source; pin exact versions (`=x.y.z`), write them into docs/architecture.md selection table wording in your hand-back.
+- Screenshots stay local: `shots/` and `lab/out/` are git-ignored; never commit PNGs, just give the folder path in the hand-back.
 - Tests: compile (`cargo build --workspace`, no warnings) and run only the tests of crates you touched. Run `powershell -File scripts/gen-code-map.ps1`, `scripts/gen-system-map.ps1`, then `scripts/check.ps1` (must have no red) before committing.
 - If you used >150 tool calls or are stuck 3 rounds on one problem, hand back what you have.
 - Don't wait on long background jobs and then stop: run builds in the foreground (timeout up to 600000 ms).
