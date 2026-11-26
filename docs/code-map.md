@@ -45,13 +45,13 @@ Knowledge Engine 程序入口。
 | `src/bench.rs` | 349 | 离屏基准（`kb-app --fake --bench --nodes 10000`）：不开窗口，按一段写好的使用过程一帧一帧量界面线程。 |
 | `src/bend_shots.rs` | 76 | bend 包的离屏截图（`kb-app --bend-shots <目录>`，design/line-bend.md）：一条线弯之前（鼠标在中点出把手）、 |
 | `src/board_bar.rs` | 135 | 白板右上角的工具条（kb-ui 画）：搜索框、树状图切换和聚焦按钮；聚焦时下面多一行：返回、层数、关系筛选。 |
-| `src/board_page.rs` | 436 | 白板页面：白板专属的状态（手势、编辑、拖动预览、工具条、面包屑、线按钮、提议、调色盘、手绘）和它的 `Page` 实现： |
+| `src/board_page.rs` | 460 | 白板页面：白板专属的状态（手势、编辑、拖动预览、工具条、面包屑、线按钮、提议、调色盘、手绘）和它的 `Page` 实现： |
 | `src/board_shots.rs` | 85 | 白板本体的离屏截图（`--shots board` 的 board、style 两个场景）：几个缩放级别 × 两种窗口、级别过渡的中间帧、悬停、选中拖动框选、 |
 | `src/books.rs` | 222 | 书页位图的来源（design/reading.md 第 1、7 节）：kb-render 的位图缓存遇到 `page:` 开头的 src 就交给这里， |
 | `src/brush_shots.rs` | 121 | 手绘的离屏截图（`kb-app <库> --brush-shots <目录>`，design/ink.md）：每种画笔一笔、形状辅助前后、贴纸和胶带、 |
 | `src/camera.rs` | 248 | 相机和路径（design/space-build.md「相机和路径」）：进了哪些框（`path`）、进出框时换坐标系、飞相机。 |
 | `src/camera_shots.rs` | 136 | 进出框的离屏截图（`kb-app --fake --camera-shots <目录>`，design/space-build.md「相机和路径」）： |
-| `src/canvas.rs` | 253 | 白板上的点按和编辑：左键按下 / 松开交给手势、拖线连卡、拖进框、拖线弯把手、四角缩放、建卡、卡片和批注的编辑开始与保存。 |
+| `src/canvas.rs` | 257 | 白板上的点按和编辑：左键按下 / 松开交给手势、拖线连卡、拖进框、拖线弯把手、四角缩放、建卡、卡片和批注的编辑开始与保存。 |
 | `src/chat/input.rs` | 50 | egui 输入框：聊天栏的消息草稿、API 密钥。框由 kb-ui 按主题 [ui.input] 画好了， |
 | `src/chat/links.rs` | 85 | 标题自动链接在聊天栏的接线：从快照建匹配规则（标题集合没变就不重建；指纹和建自动机都在后台，不占界面线程），给 kb-ui 当 `Links`， |
 | `src/chat/mod.rs` | 335 | 聊天栏的状态和一帧的流程：取流式事件（不阻塞）→ kb-ui 画（view.rs）→ egui 输入框（input.rs）→ 点了什么变成请求。 |
@@ -73,25 +73,26 @@ Knowledge Engine 程序入口。
 | `src/full_shots.rs` | 185 | 整窗截图（chat_shots.rs 调用，进 `--shots` 那一组，放 full/）：聊天栏、白板、右上角工具条、顶部面包屑画在同一张图里。 |
 | `src/ink_bar.rs` | 169 | 白板底部居中的一排工具（kb-ui 画）：新建卡片、自由文字，隔一点，再是手绘工具：选择、画笔、贴纸、橡皮擦、套索。 |
 | `src/ink_bar_shots.rs` | 39 | 手绘工具条弹出块的离屏截图（`kb-app <库> --shots ink <目录>`，design/editor.md「画笔种类和颜色」）： |
-| `src/intents.rs` | 115 | 白板页面各层画完后的意图分发：调色盘、手绘工具条、建议线按钮、提议按钮、面包屑、右上角工具条（搜索、聚焦、树状图）、聊天栏。 |
+| `src/intents.rs` | 121 | 白板页面各层画完后的意图分发：调色盘、手绘工具条、建议线按钮、提议按钮、面包屑、右上角工具条（搜索、聚焦、树状图）、聊天栏。 |
 | `src/interact.rs` | 278 | 画布上的鼠标手势：单击选中、Shift 多选、拖动卡片、空白处框选、双击、拖线的把手弯线、四角缩放。 |
-| `src/layers.rs` | 98 | 叠在页面上的 kb-ui 层：一帧只有一个 kb-ui `Ui`，`run` 是画这一帧的唯一入口（动效开关、建 Ui、画页面、画导航、收尾）； |
+| `src/layers.rs` | 106 | 叠在页面上的 kb-ui 层：一帧只有一个 kb-ui `Ui`，`run` 是画这一帧的唯一入口（动效开关、建 Ui、画页面、画导航、收尾）； |
 | `src/link_shots.rs` | 34 | 标题自动链接的离屏截图（`kb-app --link-shots <目录>`）：聊天里 AI 和用户的话提到了库里卡片的标题（有的是别名）， |
-| `src/main.rs` | 140 | Knowledge Engine 程序入口。 |
+| `src/main.rs` | 141 | Knowledge Engine 程序入口。 |
 | `src/measure.rs` | 10 | kb-ui 量字宽的接口接到 kb-text 的 Measurer 上：量的和画的是同一套排版、同一批字体（用户字体由 kb_text::fonts::install |
 | `src/media_probe.rs` | 131 | 录音的波形和时长（design/canvas-objects.md「性能」）：后台线程探测（background.rs `Keyed`，按快照版本和点数），界面每帧只查表，探完叫窗口重画一帧。 |
 | `src/nav.rs` | 107 | 白板上的镜头和跳转：搜索跳到一张卡、Esc、飞进 / 飞出框（camera.rs 管路径和换坐标系）、聚焦开关、 |
 | `src/note_edit.rs` | 46 | 线上的批注输入框：egui 输入框盖在线的中点上（衬底由白板铺），跟着平移缩放走，照卡片编辑（edit.rs）的做法。 |
-| `src/ops.rs` | 657 | 界面发出的写入：一个命令线程执行（UI 线程不写盘、不等写入，architecture.md 第 3 节）。 |
+| `src/ops.rs` | 662 | 界面发出的写入：一个命令线程执行（UI 线程不写盘、不等写入，architecture.md 第 3 节）。 |
 | `src/organize_timer.rs` | 98 | 每日整理的定时检查（chat-ai.md「每日整理」）。检查由命令线程（ops.rs）做：按截止时刻每隔 `TICK` 看一眼钟， |
 | `src/os_motion.rs` | 21 | 系统"减少动态效果"开关：Windows 的"显示动画"设置（设置 > 辅助功能 > 视觉效果 > 动画效果）。 |
-| `src/page.rs` | 160 | 页面接口：窗口外壳（window.rs）把事件和每一帧交给当前页面；`rows` 是那张页面表：顶部导航的入口只从这张表来， |
+| `src/page.rs` | 163 | 页面接口：窗口外壳（window.rs）把事件和每一帧交给当前页面；`rows` 是那张页面表：顶部导航的入口只从这张表来， |
 | `src/page_edit.rs` | 538 | 编辑页上的一次编辑（design/editor.md「所见即所得的编辑」）：光标模型、改过的块写回、快捷写法、`[[` 补全的数据。 |
 | `src/page_keys.rs` | 98 | 编辑页的键盘和输入法：egui 只交来事件（全程序一条输入法路径，architecture.md 第 1 节），这里把它们换成 page_edit.rs 的操作。 |
-| `src/page_shots.rs` | 199 | 编辑页的离屏截图（`kb-app <库> --shots page <目录>`，design/editor.md「编辑页」）：白板上关系最多的那张卡换上一篇样文 |
+| `src/page_shell.rs` | 107 | 沉浸编辑页纸外的外壳（design/ui-redesign.md「编辑页规矩」）：左上返回 + 路径、右上"⋯"、纸底一行状态（已保存、字数； |
+| `src/page_shots.rs` | 209 | 编辑页的离屏截图（`kb-app <库> --shots page <目录>`，design/editor.md「编辑页」）：白板上关系最多的那张卡换上一篇样文 |
 | `src/page_text.rs` | 40 | 编辑页的排版器：建它要注册字体、扫系统字体，一次要一会儿，所以程序起来时就在后台建好，界面线程第一次要用时取走 |
-| `src/page_typing.rs` | 325 | 编辑页上打字的接线（design/editor.md「所见即所得的编辑」）：点字、拖选、双击选词交给 page_edit.rs 的 Session， |
-| `src/page_view.rs` | 272 | 编辑页的开关、一半 / 铺满、滚动（design/editor.md「打开、关上、占多大」）。页上打字的接线在 page_typing.rs。 |
+| `src/page_typing.rs` | 330 | 编辑页上打字的接线（design/editor.md「所见即所得的编辑」）：点字、拖选、双击选词交给 page_edit.rs 的 Session， |
+| `src/page_view.rs` | 254 | 编辑页的开关、滚动（design/editor.md「打开、关上、占多大」）：沉浸——打开时导航、对话栏、白板都退下（board_page.rs 按 `zen` 收起它们）， |
 | `src/paint_bar.rs` | 276 | 调色盘（kb-ui 画）：选中卡片时，选区下方跟着一小块。只有卡：两排，上排纸色（纸白 = 清掉颜色，再是主题 [paint] papers）， |
 | `src/paint_shots.rs` | 68 | 调色盘的离屏截图（`kb-app --paint-shots <目录>`）：选中并排的三张卡，选区下方出调色盘； |
 | `src/paper_shots.rs` | 102 | 纸卡片的离屏截图（`kb-app --paper-shots <目录>`）：定稿样张（docs/design/refs/directions/chosen.html）那一块白板—— |
@@ -115,7 +116,7 @@ Knowledge Engine 程序入口。
 | `src/ui_input.rs` | 57 | winit 的窗口事件 → kb-ui 的一帧输入。按下 / 松开 / 滚轮 / 按键在两帧之间累积，画一帧时取走。 |
 | `src/vault.rs` | 105 | 打开知识库：命令行给的文件夹，或默认的演示知识库；空的就写进演示笔记。 |
 | `src/wall.rs` | 82 | "功能 × 皮肤"矩阵的假数据：行 = 功能，列 = 皮肤，每格一张卡，实例覆盖换成这一列的皮肤。 |
-| `src/window.rs` | 282 | 窗口外壳：winit 回调和事件路由。窗口自己的事（建窗口、改大小、缩放比、修饰键、鼠标离开、关窗、主题变了重读、换快照）在这里做， |
+| `src/window.rs` | 286 | 窗口外壳：winit 回调和事件路由。窗口自己的事（建窗口、改大小、缩放比、修饰键、鼠标离开、关窗、主题变了重读、换快照）在这里做， |
 
 ## kb-bridge
 
@@ -395,7 +396,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | 文件 | 行数 | 说明 |
 |---|---|---|
 | `src/device.rs` | 26 | wgpu 实例和无窗口设备。只开 Vulkan 和 DX12（plan.md 第 1 节、实验 8.1）： |
-| `src/encode.rs` | 214 | 图元 → vello 场景，一种图元一段。 |
+| `src/encode.rs` | 219 | 图元 → vello 场景，一种图元一段。 |
 | `src/images.rs` | 196 | 位图（`Prim::Image`）：缓存 + 按 src 前缀分发的像素来源（source.rs）。 |
 | `src/lib.rs` | 13 | DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系、主题。 |
 | `src/readback.rs` | 72 | 离屏截图：建一张可读回的纹理，画完后拷回内存存成 PNG。 |
@@ -448,7 +449,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/content.rs` | 174 | 一个节点能拿出来的内容槽（design/visual.md 5.2a）：标题、副标题、正文、清单、图片、来源、公式、数量。 |
 | `src/cull.rs` | 42 | 白板的后台缓存（roadmap P8 包 ①、design/space-build.md「递归裁剪」）：嵌套空间（space.rs）和只随快照、主题变的派生数据（basis.rs）。 |
 | `src/doodle.rs` | 45 | 线描小图标（主题 [doodle.*]）怎么画：单色墨线，圆头圆角（restyle-v3.md 2.6，ui-redesign.md「图标」）。 |
-| `src/draw.rs` | 123 | 绘制清单：渲染器唯一认识的东西。坐标全是屏幕物理像素，颜色是算好的 sRGB 0–1。 |
+| `src/draw.rs` | 125 | 绘制清单：渲染器唯一认识的东西。坐标全是屏幕物理像素，颜色是算好的 sRGB 0–1。 |
 | `src/edge.rs` | 139 | 连线：压在节点下面，走带圆角的横平竖直折线（怎么走在 channel.rs、route.rs，这里只画）。 |
 | `src/edge_hit.rs` | 112 | 连线的命中：上一帧画出来的、能用 connect 改的线（语义关系，屏幕坐标），鼠标离哪条最近、又在容差内。 |
 | `src/fit.rs` | 38 | 放进画布的对象该多大（design/canvas-objects.md「数据」实例尺寸）：自由文字定了宽、高由文字算； |
@@ -470,10 +471,10 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/node.rs` | 147 | 一个节点：当前样式（已经过渡好的）+ 皮肤 + 内容 → 图元。点、标签、卡片都走这同一段代码， |
 | `src/noise.rs` | 42 | 一维平滑噪声：整数格点上取随机值，中间用平滑曲线连接。同一个种子永远给出同一条曲线， |
 | `src/page/blocks.rs` | 129 | 块的排法：每种 `Kind` 一种（design/editor.md「排版块」表）。块的正文走 mod.rs `body`：加粗、斜体、双链下划线，都交 kb-text 真排。 |
-| `src/page/doc.rs` | 97 | 编辑页上写什么（规则，不画）：一篇笔记从快照里取出标题、路径、元信息、块列表、照片的画面比例、关系的几行，和它的纸。 |
-| `src/page/head.rs` | 29 | 页头：路径小字（嵌套空间面包屑那一串名字）→ 手写大标题（一半时字号 title_half）→ 元信息一行（几项之间空 meta_space）→ 一道短粗墨线（标题和正文的分界，墨色取纸的 rule）。 |
-| `src/page/layout.rs` | 30 | 编辑页的几何（规则，不画）：纸放在屏幕哪儿（`paper`，铺满 / 一半——整个程序只有这一处知道页在屏幕上的位置，换版面只改它）， |
-| `src/page/mod.rs` | 262 | 编辑页（design/editor.md「编辑页」）：一篇笔记（doc.rs）+ 纸的屏幕矩形 → 图元。只读；块模型是 kb-domain markdown.rs 的 `Block` 列表，不再解析。 |
+| `src/page/doc.rs` | 100 | 编辑页上写什么（规则，不画）：一篇笔记从快照里取出标题、路径、元信息、块列表、照片的画面比例、关系的几行，和它的纸。 |
+| `src/page/head.rs` | 25 | 页头：大标题（一半时字号 title_half）→ 元信息一行（几项之间空 meta_space）→ 空 body_gap 接正文。 |
+| `src/page/layout.rs` | 28 | 编辑页的几何（规则，不画）：纸放在屏幕哪儿（`paper`——整个程序只有这一处知道页在屏幕上的位置，换版面只改它）， |
+| `src/page/mod.rs` | 276 | 编辑页（design/editor.md「编辑页」）：一篇笔记（doc.rs）+ 纸的屏幕矩形 → 图元。只读；块模型是 kb-domain markdown.rs 的 `Block` 列表，不再解析。 |
 | `src/page/photo.rs` | 30 | 页上的照片（design/editor.md「插入图片」、restyle-v3.md 2.4 满版照片）：图比版心左右各宽出 bleed， |
 | `src/page/relations.rs` | 48 | 关系：几行小字，前面一道细线（纸的 sep）。每行是类别词（小字）+ 名字（可点，之间写 rel_sep）；放不下折到下一行、和第一个名字对齐。 |
 | `src/painter.rs` | 164 | 画笔：皮肤、装饰、内容槽通过它画东西，它把结果记成图元。和实验室 lab/archive/old-canvas/painter.js 一一对应： |
@@ -598,7 +599,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/lib.rs` | 29 | 主题：读主题文件，分层合并，算出最终样式（design/visual.md 5.1、5.2）。 |
 | `src/load.rs` | 235 | 加载：内置默认主题在最下面，用户文件一层层盖上去，合并成一棵 TOML 树后再换 token、转类型。 |
 | `src/oklab.rs` | 110 | sRGB ↔ OKLab / OKLCH 的换算，公式照 CSS Color 4（Björn Ottosson 的矩阵）。 |
-| `src/page.rs` | 145 | [ui.page]、[ui.page_text]、[ui.page_print]、[ui.page_edit]：编辑页的版面、字、照片、编辑（design/editor.md「编辑页」「主题段」）。 |
+| `src/page.rs` | 147 | [ui.page]、[ui.page_text]、[ui.page_print]、[ui.page_edit]：编辑页的版面、字、照片、编辑（design/editor.md「编辑页」「主题段」）。 |
 | `src/patch_text.rs` | 108 | 调色盘对样式覆盖文本的改法（区域、实例的 `style`，主题 NodePatch 的 TOML）：只动自己的键，别的键原样留下。 |
 | `src/region.rs` | 88 | 区域色：一个色源，一个推导函数（restyle-v3.md 1.6、ui-redesign.md「材质系统」）。 |
 | `src/style.rs` | 351 | 节点样式的字段表。加一个外观字段只改这里（design/visual.md 5.6）： |
@@ -618,9 +619,9 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `examples/gallery.rs` | 148 | 离屏示例：把所有控件的所有状态画成一张 PNG（shots/ui/），不开窗口。检查控件的样子用。 |
 | `src/event.rs` | 12 | 控件告诉调用方"发生了什么"。控件的值（开关开没开、滑块在哪、选中哪一行）由调用方持有， |
 | `src/flow.rs` | 79 | 自己断行：一串带记号的文字（普通 / 粗体 / 代码）按宽度排成几行，每行几段同记号的文字。 |
-| `src/geom.rs` | 72 | 矩形的几个小运算。矩形是 [x0, y0, x1, y1]，屏幕物理像素。 |
+| `src/geom.rs` | 73 | 矩形的几个小运算。矩形是 [x0, y0, x1, y1]，屏幕物理像素。 |
 | `src/hits.rs` | 51 | 命中表：一帧里各层登记自己盖住的矩形；指针落在哪里，就归登记了那一点的最上面一层（`top`），只有那一层的控件响应指针。 |
-| `src/icon.rs` | 99 | 图标：每个图标是主题 [doodle.<名>] 里的一枚线描小图标，和卡片同一个画法（kb-scene doodle：干净墨线，圆头圆角）；颜色跟着文字走，大小和线宽取主题 [ui.icon]（线宽是屏上像素，不随图标大小变）。 |
+| `src/icon.rs` | 109 | 图标：每个图标是主题 [doodle.<名>] 里的一枚线描小图标，和卡片同一个画法（kb-scene doodle：干净墨线，圆头圆角）；颜色跟着文字走，大小和线宽取主题 [ui.icon]（线宽是屏上像素，不随图标大小变）。 |
 | `src/id.rs` | 22 | 控件的稳定标识：同时是命中、焦点、过渡状态表的 key（design/visual.md）。 |
 | `src/input.rs` | 34 | kb-ui 自己的输入事件。kb-ui 不碰 winit，由 kb-app 每帧转换后传进来。坐标是屏幕物理像素。 |
 | `src/layout.rs` | 66 | 排版：一行或一列，每项固定长度或按比例分剩余空间。用 taffy 的 flexbox 算， |
@@ -641,9 +642,10 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/widgets/link_preview.rs` | 70 | 标题自动链接点开后浮出的卡片预览：一块小面板，标题一行（可点：去白板上找这张卡），下面是正文开头几行。 |
 | `src/widgets/list.rs` | 44 | 列表：可滚动，虚拟化——只为看得见的行出图元，几万行也一样快。选中行由调用方持有，点行发 Picked。 |
 | `src/widgets/menu.rs` | 56 | 菜单：触发器（显示当前项）+ 弹出列表。弹出时整个平面登记在弹出层（hits.rs），只有菜单自己响应指针； |
-| `src/widgets/mod.rs` | 18 | 控件，每种一个文件；都是 Ui 的方法（立即模式：每帧调用一次，事件进 Ui 的输出）。 |
+| `src/widgets/mod.rs` | 19 | 控件，每种一个文件；都是 Ui 的方法（立即模式：每帧调用一次，事件进 Ui 的输出）。 |
 | `src/widgets/navbar.rs` | 74 | 顶部导航（design/ui-redesign.md「导航和对话栏」）：一条浮着的胶囊居中，里面一排页面（图标 + 名字，当前项拿起来）； |
 | `src/widgets/panel.rs` | 23 | 贴在窗口左边、可以收起的浮动面板（聊天栏）：收起 / 展开时宽度走 kb-motion，内容按展开时的位置摆， |
+| `src/widgets/path.rs` | 39 | 路径（沉浸页纸外左上，design/ui-redesign.md「编辑页规矩」）：几段名字从左往右，段间一枚小箭头，最后一段字深一档； |
 | `src/widgets/segmented.rs` | 27 | 分段：一条凹下去的槽（部件 segmented：托盘色 + well）等分成几档，当前档凸起（segmented_item 平放， |
 | `src/widgets/surface.rs` | 19 | 不可点的静态块：一块底（某个部件的样子），或一行字（某个部件的 title 样式）。 |
 | `src/widgets/toggle.rs` | 28 | 拨钮：凹下去的槽（部件 toggle，开时 toggle_selected 换成墨色）里一颗凸起的纸头（toggle_knob）。 |

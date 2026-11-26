@@ -96,7 +96,11 @@ impl BoardPage {
                 if !self.play(cx, inst) {
                     match size_of(cx.theme, cx.snap, inst) {
                         Some((_, kind)) if kind == TEXT => self.start_edit(cx, inst),
-                        _ => self.page.open(inst, cx.snap),
+                        _ => {
+                            if let Some(i) = cx.snap.instance(inst) {
+                                self.page.open(i.node, crate::page_view::Origin::Card(inst));
+                            }
+                        }
                     }
                 }
             }

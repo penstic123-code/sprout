@@ -27,9 +27,6 @@ impl BoardPage {
             out.send(Request::Restyle { ids: self.paint.targets().clone(), edit });
         }
         let mid = || view.to_world([(side as f64 + view.size[0]) / 2.0, view.size[1] / 2.0]);
-        if std::mem::take(&mut self.new_paper) {
-            return Some((mid(), None));
-        }
         match self.ink.handle(events, theme, &self.sketch) {
             Some(ink_bar::Intent::NewCard) => return Some((mid(), None)),
             Some(ink_bar::Intent::NewText) => return Some((mid(), Some(crate::canvas::TEXT))),
@@ -56,6 +53,10 @@ impl BoardPage {
         }
         if let Some((pos, kind)) = new_card {
             self.create_at(cx, pos, kind);
+        }
+        // ＋ / Ctrl+Alt+N：建一张不摆上白板的草稿（就在收集盒里），回来时（Reply::Drafted）沉浸打开。
+        if std::mem::take(&mut self.new_paper) {
+            cx.out.send(Request::Draft);
         }
         for it in self.bar.handle(&out.events, &self.search.hits) {
             match it {
@@ -112,4 +113,9 @@ impl BoardPage {
 
 /// TODO（B3 留下）：聊天选取模式的"做成白板""放进收集盒"。现在没有对应的命令（聊天里几轮 → 一块新白板 / 收集盒里的一项），
 /// 收集盒也还没有数据层（S2a）；命令加上后在这里发 Request，按钮已经接到这条路上。turns 是每轮开头那句话在聊天条目里的下标。
+/// TODO（S1 留下）：沉浸编辑页的"⋯"和收集盒新纸的三颗记录钮。"⋯"里放什么还没定（删除、移到、导出……要先有菜单项和命令）；
+/// 图片 / 附件要一个选文件的对话框（现在没有这类依赖；拖进、粘贴进纸里是 E4 的路：`attach` 带 `into`），语音要录音（还没有采集）。
+/// 有了就在这里发 Request，钮已经接到这条路上。
+pub fn page_shell_todo(_it: crate::page_shell::Intent) {}
+
 fn keep_turns_todo(_to: crate::chat::Keep, _turns: &[usize]) {}

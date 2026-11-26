@@ -95,6 +95,8 @@ pub enum Paint {
     Solid(Color),
     /// 径向渐变：圆心、半径、三个色标（位置 0–1，颜色）。
     Radial { center: Point, radius: f32, stops: [(f32, Color); 3] },
+    /// 线性渐变：从 from 到 to，两个色标（位置 0–1，颜色）。编辑页纸底的淡出带用它（正文在纸色里淡掉）。
+    Linear { from: Point, to: Point, stops: [(f32, Color); 2] },
     /// 平铺图案：anchor 是图案原点（屏幕像素），scale 是图案的放大倍数。
     Tile { tile: Tile, color: Color, anchor: Point, scale: f32 },
 }

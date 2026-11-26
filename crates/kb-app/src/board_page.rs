@@ -32,7 +32,7 @@ use crate::{
     ops::{Reply, Request},
     page::{Cx, Event, Opens, Page},
     page_keys::End,
-    page_view::{self, PageView},
+    page_view::{self, Origin, PageView},
     paint_bar::PaintBar,
     player::Player,
     proposal_bar::ProposalBar,
@@ -76,8 +76,10 @@ pub struct BoardPage {
     pub pressure: f64,
     /// 这一批拖进来的文件：winit 一个文件来一个事件，攒到下一帧一起放（横向排开、一次撤销）。
     pub dropped: Vec<PathBuf>,
-    /// 导航的＋点了：下一帧在白板正中建一张卡（和手绘工具条的新建卡同一条路）。
+    /// 导航的＋点了（或 Ctrl+Alt+N）：这一帧末尾发"建一张收集盒草稿"，回来时沉浸打开它。
     pub new_paper: bool,
+    /// 沉浸编辑页开着时：打开前聊天面板收没收起（打开时收起、关上时还原；中途左下圆钮叫出来的照常用面板自己的开关）。
+    zen_fold: Option<bool>,
     /// 录音的波形和时长（后台探测）、放声音的线程。
     pub probe: Probe,
     pub player: Player,
@@ -109,6 +111,7 @@ impl BoardPage {
             pressure: 1.0,
             dropped: Vec::new(),
             new_paper: false,
+            zen_fold: None,
             probe: Probe::default(),
             player: Player::default(),
             page: PageView::default(),
@@ -156,9 +159,13 @@ impl BoardPage {
                     return false;
                 }
                 let Key::Character(c) = &event.logical_key else { return false };
+                let zen = self.page.zen();
                 match (c.to_ascii_lowercase().as_str(), l.ctrl, l.shift) {
+                    ("n", true, _) if l.alt => self.new_paper = true,
                     ("z", true, false) => _ = cx.out.send(Request::Undo),
                     ("z", true, true) | ("y", true, _) => _ = cx.out.send(Request::Redo),
+                    // 沉浸编辑页开着：白板退下了，它的快捷键不管。
+                    _ if zen => return false,
                     ("f", true, _) => self.search.grab = true,
                     ("l", true, _) => self.arrange(cx),
                     ("v", true, _) => _ = cx.out.send(Request::Paste),
@@ -258,7 +265,8 @@ impl BoardPage {
             // 调色盘跳过了手写的、解析不了的覆盖：一句安静的状态告诉用户这几张没改。
             Reply::Restyled { skipped } if skipped > 0 => self.bar.notice = Some((format!("{skipped} 张卡的样式是手写的，没有改"), Instant::now())),
             Reply::Rewrote { node, ok } => self.page.rewrote(node, ok),
-            Reply::Restyled { .. } | Reply::Created(None) | Reply::Done => {}
+            Reply::Drafted(Some(node)) => self.page.open(node, Origin::Inbox),
+            Reply::Restyled { .. } | Reply::Created(None) | Reply::Drafted(None) | Reply::Done => {}
         }
     }
 }
@@ -285,7 +293,7 @@ impl Page for BoardPage {
         self.page.quit()
     }
 
-    /// 搜索、设置、＋是白板页面里已有的东西（搜索框、聊天面板的设置、新建卡），各自的页面做出来后改成 `Opens::Page`。
+    /// 搜索、设置是白板页面里已有的东西（搜索框、聊天面板的设置），各自的页面做出来后改成 `Opens::Page`；＋ 开一张沉浸空白纸。
     fn open(&mut self, what: Opens) {
         match what {
             Opens::Page(_) => {}
@@ -307,6 +315,16 @@ impl Page for BoardPage {
             let files = std::mem::take(&mut self.dropped);
             self.drop_files(cx, files);
         }
+        // 沉浸编辑页开着：聊天面板先收起（左下角的圆钮还在，点了照常叫出来），关上时还原。
+        match (self.page.zen(), self.zen_fold) {
+            (true, None) => self.zen_fold = Some(std::mem::replace(&mut self.pane.folded, true)),
+            (false, Some(folded)) => {
+                self.pane.folded = folded;
+                self.zen_fold = None;
+            }
+            _ => {}
+        }
+        let zen = self.page.zen();
         let area = self.open_area(cx);
         let side = area[0];
         let (theme, snap) = (cx.theme, cx.snap);
@@ -365,7 +383,7 @@ impl Page for BoardPage {
         let input = l.uin.take();
         let dpr = l.stage.view.dpr as f32;
         let win = [l.stage.view.size[0] as f32, l.stage.view.size[1] as f32];
-        let pass = Pass { theme, input: &input, dpr, now, reduced, win };
+        let pass = Pass { theme, input: &input, dpr, now, reduced, win, zen };
         let can_focus = self.gesture.selected.len() == 1;
         // 调色盘不出的时候：正在编辑卡片（输入框在卡上）、手势进行中（拖动、框选、拖线），树状图和聚焦（只读的临时排布）。
         let none = HashSet::new();
@@ -375,21 +393,25 @@ impl Page for BoardPage {
         let (board, view, path) = (&l.stage.board, &l.stage.view, l.stage.camera.path());
         let tools = Tools { search: &self.search, spot: &self.spot, tree_on: self.tree.on, can_focus };
         let Self { edges, props, paint, ink, sketch, pane, bar, crumbs, proposals, ui: st, page, .. } = self;
-        let selected = &self.gesture.selected;
         let mut page_busy = false;
         let root = l.surface.root.as_deref();
         let (Panels { fields, query: query_rect, crumb_names }, mut out) = layers::run(&pass, st, cx.nav, |ui| {
-            ui.layer(LINES, |ui| {
-                edges.frame(ui, theme, board, pointer, dpr);
-                props.frame(ui, theme, board, dpr);
-                paint.frame(ui, theme, board, snap, picked, dpr, side, win);
-            });
-            ui.layer(INK, |ui| ink.frame(ui, theme, side, win, dpr, sketch));
-            let panels = layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, path, proposals);
-            page_busy = page.frame(ui, &page_view::In { theme, snap, board, area, input: &input, selected, root, now, reduced, dpr });
-            panels
+            // 沉浸时白板上的按钮、手绘工具条都退下（桌面盖着，也不该再接指针）。
+            if !zen {
+                ui.layer(LINES, |ui| {
+                    edges.frame(ui, theme, board, pointer, dpr);
+                    props.frame(ui, theme, board, dpr);
+                    paint.frame(ui, theme, board, snap, picked, dpr, side, win);
+                });
+                ui.layer(INK, |ui| ink.frame(ui, theme, side, win, dpr, sketch));
+            }
+            layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, path, proposals, zen, |ui| {
+                page_busy = page.frame(ui, &page_view::In { theme, snap, win, input: &input, root, now, reduced, dpr });
+            })
         });
-        self.page.handle(&out.events);
+        if let Some(it) = self.page.handle(&out.events) {
+            crate::intents::page_shell_todo(it);
+        }
         cx.open = cx.nav.clicked(&out.events);
         let new_card = self.tool_intents(cx.out, &out.events, side, &l.stage.view, theme);
         let grab = std::mem::take(&mut self.search.grab);
@@ -406,7 +428,9 @@ impl Page for BoardPage {
                 None => false,
             };
             send_key = pane.fields(ctx, &fields, theme, dpr);
-            board_bar::search_field(ctx, &mut search.query, query_rect, theme, dpr, grab);
+            if let Some(r) = query_rect {
+                board_bar::search_field(ctx, &mut search.query, r, theme, dpr, grab);
+            }
         });
         let mut list = frame.list;
         list.items.append(&mut out.list.items);

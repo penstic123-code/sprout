@@ -3,7 +3,7 @@
 //! 点击由页面从事件里取出（`Nav::clicked`）放进 `Cx::open`，外壳路由：`Opens::Page` 切页面，其余交给当前页面的 `Page::open`。
 //! 页面只说自己能打开什么，不画导航、不管别的页面。现在的页面只有白板（board_page.rs）：主页、日程、闪卡、阅读、收集盒、"我"
 //! 还没有自己的页面，先都打开白板（导航上亮的是点的那一项），各自的页面做出来时把那一行改成 `Opens::Page(它的下标)`；
-//! 搜索、设置先打开白板页面里已有的搜索框、设置面板，＋ 先在白板正中建一张卡。用户自建页面从主页进，不加行。
+//! 搜索、设置先打开白板页面里已有的搜索框、设置面板；＋ 开一张沉浸空白纸（收集盒里的草稿，page_view.rs）。用户自建页面从主页进，不加行。
 //! 页面拿到的共用部分（快照、主题、发给命令线程的口子、窗口那一份）由外壳持有，每次调用借给页面（`Cx`）。
 
 use std::sync::Arc;
@@ -69,7 +69,7 @@ pub enum Opens {
     Search,
     /// 聊天面板里的设置面板：展开聊天面板并打开它，再点收起。
     Settings,
-    /// 新建一张空纸（＋）：沉浸编辑页做出来之前，先在白板正中建一张卡。
+    /// 新建一张空纸（＋、Ctrl+Alt+N）：建一张不摆上白板的草稿（就在收集盒里），沉浸打开它。
     New,
 }
 
@@ -87,6 +87,9 @@ pub struct Nav {
     pub current: usize,
     pub measure: Measure,
 }
+
+/// 收集盒的名字：导航那一行、收集盒新纸的路径共用。
+pub const INBOX: &str = "收集盒";
 
 /// 打开程序时亮的那一行（也就打开它的页面）。主人定先看主页：主页页面做出来、"主页"那一行改成 `Opens::Page` 后，这里改成 "主页"。
 pub const START: &str = "白板";
@@ -129,7 +132,7 @@ pub fn rows() -> Vec<Row> {
         row("日程", Some(Icon::Plan), Opens::Page(0), false),
         row("闪卡", Some(Icon::Cards), Opens::Page(0), false),
         row("阅读", Some(Icon::Book), Opens::Page(0), false),
-        row("收集盒", Some(Icon::Inbox), Opens::Page(0), false),
+        row(INBOX, Some(Icon::Inbox), Opens::Page(0), false),
         row("搜索", Some(Icon::Search), Opens::Search, true),
         row("新建", Some(Icon::Plus), Opens::New, true),
         row("设置", Some(Icon::Settings), Opens::Settings, true),

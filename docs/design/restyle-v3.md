@@ -159,6 +159,12 @@ event = { into = "$face", t = 0.07 }      # 周历事件块的底
 - **聊天面板**：`[ui.chat]` 面板色 + float、圆角 l，宽 272、离左下 12；会话名 + 小箭头是 kb-ui 新 `drop_title.rs`（`[ui.chat_head]` `[ui.chat_head_arrow]`）；两枚小圆钮（选取、收起）；过去的对话盖住消息和输入框（"新对话" `[ui.chat_new]` + 会话列表）；收起后左下 `[ui.chat_fab]` 圆钮 + `[ui.chat_fab_dot]` 黄点（新 token `notice` = 黄源色）；选取模式：`chat_list` 多一个 `pick` 参数（每轮一个圈 `[ui.chat_pick]`，没选的按 `[ui.chat_unpicked]`（`$o_half`）淡下），输入框换成操作条 `[ui.chat_pickbar]` + 两颗 `[ui.chat_pick_button]`；气泡改成内嵌色平放、字换 `t_*` 令牌，输入框 `[ui.chat_input]`。图标新增 home / plan / cards / book / pick / panel / chevron_up。
 - **没接上的**：做成白板 / 放进收集盒没有命令，落在 `intents.rs` `keep_turns_todo`；黄点要收集盒数据（S2a），`ChatPane::inbox_waiting` 现在没人置；会话没有时间和"做过白板"的记录，过去的对话不分今天 / 昨天组、没有白板小签；新对话入口挪进过去的对话，设置只从导航进；顶行的"n 条待整理 · 今晚 23:00"没做（同样等收集盒）。
 
+### 1.13 S1 落地（2026-11-26）
+
+- 接线、入口、退下的做法写在 editor.md「打开、关上、占多大」（单一来源）。摆放：纸 kb-scene `page/layout.rs` `paper`；纸外 kb-app `page_shell.rs` 的 `back` / `more` / `foot`；数 `[ui.page]`（`paper_w` `side` `paper_top` `past` `pad` `fade` `rise` `bar` `bar_gap` `foot` `foot_gap`）、`[ui.page_paper]`（面色、`r_l`、float）、`[ui.page_text]`（30 / 20 / 17 · 1.95，一种字体）、`[ui.page_path*]`、`[ui.page_status]`、`[ui.page_record]`；新图标 more / mic / clip / image。层序改成 PAGE 5 < CHAT 6 < NAV 7。
+- **和表里不同**：进出过渡照样张（纸从下面 14 浮上、桌面淡入，240），不再从卡的矩形长出来；纸上的路径小字、标题下短粗墨线删了（路径挪到纸外）；B4c 的聚焦看展开时直接调 `PageView::open(node, Origin::Card(inst))`。
+- **没做**：画笔工具条（E5 没有页上画，见 editor.md）；"⋯"菜单和三颗记录钮只接到 `page_shell_todo`；新纸开就建卡（空纸不建卡没做到）、系统级热键，见 inbox.md §3；页头的"改于"、引文竖条换区域色、标签色条、连线卡片（样张纸底两张引用卡）、第一个引文的红引号仍是旧画法——这些是块的画法，不在外壳里。
+
 ### 1.12 主人 2026-11-26 定稿：暖白、浅槽（V4）
 
 值只看 ui-redesign.md「材质系统」那张表和 `lab/material.css` 的 `body.vj` 段，这里只写搬法。V1 按冷灰搬过，所以这是新活。
@@ -296,7 +302,7 @@ CSS 的 `inset 0 1px 0 #FFF, inset 0 -1px 0 墨12%` 在面里面画一道顶亮�
 
 | 包 | 对应 roadmap 原包 | 改什么 | 文件范围 | 先后 |
 |---|---|---|---|---|
-| S1 `vpage` 沉浸编辑页外壳 | E2（已合）的外壳；E3 进行中不动 | 打开笔记时导航、聊天、白板退下，只剩纸（宽 720，顶 64，圆角 l，e2，正文 17 / 1.95、小标题 20、标题 30，底部淡出带 + 状态行）；左上返回 + 路径、右上"⋯"；右上"＋"开空白纸，路径"收集盒"，纸底三个记录钮（图片、语音、附件）；inbox.md 的记录页并进这里（Ctrl+Alt+N 打开同一张空白纸）。"一半"只留给阅读页 | kb-scene `page/layout.rs`（`paper` 一处）`page/head.rs`；kb-app `page_view.rs` `layers.rs`（退下） | E3 合后、B3 后 |
+| S1 `vpage` 沉浸编辑页外壳 〔已做，见 1.13〕 | E2（已合）的外壳；E3 进行中不动 | 打开笔记时导航、聊天、白板退下，只剩纸（宽 720，顶 64，圆角 l，e2，正文 17 / 1.95、小标题 20、标题 30，底部淡出带 + 状态行）；左上返回 + 路径、右上"⋯"；右上"＋"开空白纸，路径"收集盒"，纸底三个记录钮（图片、语音、附件）；inbox.md 的记录页并进这里（Ctrl+Alt+N 打开同一张空白纸）。"一半"只留给阅读页 | kb-scene `page/layout.rs`（`paper` 一处）`page/head.rs`；kb-app `page_view.rs` `layers.rs`（退下） | E3 合后、B3 后 |
 | S2a `vinbox` 收集盒页 | IN5 的收集盒页部分 | 收集盒的一项可以是笔记也可以是白板（第 5 节主人定）；顶行、时间 / 主题切换、卡列（340 / 28 / 14，1–3 列）、角注行、去处色签即按钮（飞走）、"昨晚整理"一行 + 逐张撤回、语音 / 照片 / 附件卡 | kb-app 新 `inbox_page`；kb-scene 卡列排法新文件；`[ui.inbox*]` | B1、C 后；"撤回"先核整理日志有没有按批撤销 |
 | S2b `vtray` 白板托盘 | IN5 的"拖到白板"部分（取代 inbox.md §4 的半页滑动） | I 键 / 点"n 条待整理"叫出；底部升起；一行横滚；拖起幽灵（`Prim::Layer`）、放下 = `place`；连续拖 | kb-app 新 `tray`；`[ui.tray*]` | S2a 后 |
 | S3 `vimport` 导入导出界面 | IN5 的导入进度 + 待设计的"导出" | 拖文件进窗的蒙层和虚线托盘、进度行（n / 总数、细条、×）、卡逐张落入、"取文字"慢跳墨点；设置页"导出"三态。后端缺口：导出还没有设计和命令（roadmap 待办"导出"），先开一个 EX1 后端包（Markdown + 附件、JSON Canvas）再做界面 | kb-app `drop_in.rs`、导入进度处；设置页导出一节 | IN3、EX1 后 |

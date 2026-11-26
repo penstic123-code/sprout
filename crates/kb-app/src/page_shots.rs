@@ -1,6 +1,6 @@
 //! 编辑页的离屏截图（`kb-app <库> --shots page <目录>`，design/editor.md「编辑页」）：白板上关系最多的那张卡换上一篇样文
-//! （各种块都有：小节标题、列表、待办、引文两段、代码、照片、分隔），双击打开 → 铺满、铺满翻到底、一半、一半往下翻，两种窗口；
-//! 打开就在第一块开头打字：打字后的光标、拉出来的选区、输入法组字各一张；再一张长成整页途中的一帧。每帧的步骤和窗口一样：白板（stage.rs）→ kb-ui 一帧里编辑页那一层（page_view.rs）和导航栏 → 合成。
+//! （各种块都有：小节标题、列表、待办、引文两段、代码、照片、分隔），沉浸打开 → 纸、翻到底，两种窗口；
+//! 打开就在第一块开头打字：打字后的光标、拉出来的选区、输入法组字各一张；收集盒的新纸（路径"收集盒"、纸底三颗记录钮）一张；再一张打开途中的一帧。每帧的步骤和窗口一样：白板（stage.rs）→ kb-ui 一帧里编辑页那一层（page_view.rs）和导航栏 → 合成。
 
 use std::{collections::HashSet, sync::Arc, time::Duration};
 
@@ -14,7 +14,7 @@ use kb_ui::{Input, UiState};
 use crate::{
     layers::{self, Pass},
     page::Nav,
-    page_view::{In, PageView},
+    page_view::{In, Origin, PageView},
     shots::{Env, SIZES, Shooter, plain},
     stage::{self, Stage},
 };
@@ -51,6 +51,11 @@ She likes reading, writing, and swimming.
 > 第二个引文：引号是墨色的，红只给第一个。
 ";
 
+/// 收集盒新纸的样文（同样张 s=new）。
+const NEW: (&str, &str) = ("周六去旧书市", "文庙那边每周六早上有旧书摊，七点开始，九点以后好书就没了。
+
+想找：兰小欢的另一本、一套旧版《读库》、给阿青的钢笔字帖。");
+
 /// 每次静下来至少画这么久（模拟时间，秒）：白板的级别过渡、后台缓存都走完。
 const SETTLE: f64 = 1.5;
 
@@ -73,8 +78,11 @@ pub fn run(c: &Env) {
     // 框里关系最多的卡（关系那几行有字）换上样文；镜头先飞进它所在的框，再以缩放 1 对着它（局部坐标）。
     let degree = |n: Id| c.snap.relations.iter().filter(|r| r.from == n || r.to == n).count();
     let inst = c.snap.instances.iter().filter(|i| i.parent.is_some()).max_by_key(|i| degree(i.node)).expect("演示库里有卡").clone();
+    let new = c.snap.instances.iter().find(|i| i.node != inst.node).expect("演示库里不止一张卡").clone();
     let mut snap = (*c.snap).clone();
     snap.nodes.get_mut(&inst.node).expect("卡的笔记").body = BODY.to_string();
+    let n = snap.nodes.get_mut(&new.node).expect("卡的笔记");
+    (n.title, n.body) = (NEW.0.to_string(), NEW.1.to_string());
     let snap = Arc::new(snap);
     let mut s = Shooter::new(&snap, c.dir);
     s.images(root.clone());
@@ -83,7 +91,7 @@ pub fn run(c: &Env) {
         let tag = format!("{w}x{h}");
         let mut sh = Shot::new(&theme, &snap, &root, &cull, &inst, (w, h, dpr));
         sh.settle(None);
-        sh.page.open(inst.id, &snap);
+        sh.page.open(inst.node, Origin::Card(inst.id));
         sh.settle(None);
         // 双击打开就在第一块开头打字：打几个字（光标）、往回拉选几个字（选区）、输入法组字（下划线），再 Esc 收掉。
         sh.keys(vec![Event::Text("就是".into())]);
@@ -97,17 +105,19 @@ pub fn run(c: &Env) {
         // 翻到底（滚动有上限）：关系那几行。
         sh.scroll(h as f32 * 10.0);
         sh.shoot(&mut s, &format!("{tag}-full-end"));
-        sh.page.toggle_half();
-        sh.scroll(-(h as f32) * 10.0);
-        sh.shoot(&mut s, &format!("{tag}-half"));
-        sh.scroll(h as f32 * 0.5);
-        sh.shoot(&mut s, &format!("{tag}-half-lower"));
+        // 收集盒的新纸：换一张短的笔记当"刚记下的"，路径是收集盒，纸底三颗记录钮。
+        sh.page.close();
+        sh.settle(None);
+        sh.page.open(new.node, Origin::Inbox);
+        sh.settle(None);
+        sh.keys(vec![key(Key::Escape, Modifiers::NONE)]);
+        sh.shoot(&mut s, &format!("{tag}-new"));
     }
     // 长成整页途中：过渡时长一半处。
     let (w, h, _) = SIZES[0];
     let mut sh = Shot::new(&theme, &snap, &root, &cull, &inst, SIZES[0]);
     sh.settle(None);
-    sh.page.open(inst.id, &snap);
+    sh.page.open(inst.node, Origin::Card(inst.id));
     let half = theme.transition("page").ms as f64 / 2000.0;
     let end = sh.now + half;
     // 每帧停一下：页在后台取，真窗口里两帧之间也有这么久。
@@ -143,10 +153,10 @@ impl<'a> Shot<'a> {
         let [w, h] = [self.stage.view.size[0] as f32, self.stage.view.size[1] as f32];
         let input = Input { pointer: Some([w * 0.75, h * 0.5]), wheel: wheel.unwrap_or(0.0), ..Input::default() };
         let dpr = self.stage.view.dpr as f32;
-        let pass = Pass { theme, input: &input, dpr, now: self.now, reduced: false, win: [w, h] };
+        let pass = Pass { theme, input: &input, dpr, now: self.now, reduced: false, win: [w, h], zen: true };
         let mut busy = false;
-        let (page, board) = (&mut self.page, &self.stage.board);
-        let f = In { theme, snap: self.snap, board, area: layers::board_area(theme, true, [w, h], dpr), input: &input, selected: &self.selected, root: Some(self.root), now: self.now, reduced: false, dpr };
+        let page = &mut self.page;
+        let f = In { theme, snap: self.snap, win: [w, h], input: &input, root: Some(self.root), now: self.now, reduced: false, dpr };
         let (_, mut out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| busy = page.frame(ui, &f));
         self.page.handle(&out.events);
         let mut list = frame.list;

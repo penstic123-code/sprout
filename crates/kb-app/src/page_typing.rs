@@ -65,6 +65,11 @@ impl Typing {
         self.session.is_some()
     }
 
+    /// 有打了还没写回的字（状态行这时不写"已保存"）。
+    pub fn dirty(&self) -> bool {
+        self.session.as_ref().is_some_and(|s| s.dirty())
+    }
+
     /// 页上正文的折行（交给 kb_scene::page::paint）。
     pub fn text(&mut self) -> &mut PageText {
         &mut self.text

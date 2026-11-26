@@ -46,6 +46,7 @@ pub fn offset(p: &Prim, d: Point) -> Prim {
             // 填充里带位置的（径向渐变的中心、底纹的锚点）跟着一起挪，纹路不错开。
             let paint = match paint {
                 Paint::Radial { center, radius, stops } => Paint::Radial { center: [center[0] + d[0], center[1] + d[1]], radius: *radius, stops: *stops },
+                Paint::Linear { from, to, stops } => Paint::Linear { from: [from[0] + d[0], from[1] + d[1]], to: [to[0] + d[0], to[1] + d[1]], stops: *stops },
                 Paint::Tile { tile, color, anchor, scale } => Paint::Tile { tile: *tile, color: *color, anchor: [anchor[0] + d[0], anchor[1] + d[1]], scale: *scale },
                 other => other.clone(),
             };

@@ -19,11 +19,11 @@ pub const INK: Layer = Layer(2);
 pub const CRUMBS: Layer = Layer(3);
 /// 右上角的工具条（搜索、聚焦、树状图）。
 pub const TOOLBAR: Layer = Layer(4);
-pub const CHAT: Layer = Layer(5);
+/// 沉浸编辑页（page_view.rs）：桌面盖住整窗，白板和它的控件都在下面；开着时不画导航，聊天叫出来时在它上面一层。
+pub const PAGE: Layer = Layer(5);
+pub const CHAT: Layer = Layer(6);
 /// 顶部导航。
-pub const NAV: Layer = Layer(6);
-/// 编辑页（page_view.rs）：盖住白板这一侧的一切（工具条、面包屑、手绘工具）；它只在白板露出来的那块里，和聊天面板、导航不重叠。
-pub const PAGE: Layer = Layer(7);
+pub const NAV: Layer = Layer(7);
 
 /// 这一帧 kb-ui 要的那几样。
 pub struct Pass<'a> {
@@ -34,15 +34,19 @@ pub struct Pass<'a> {
     pub reduced: bool,
     /// 窗口大小（物理像素）：导航按它定宽。
     pub win: [f32; 2],
+    /// 沉浸编辑页开着：导航退下。
+    pub zen: bool,
 }
 
-/// 画这一帧的 kb-ui：draw 里按层从下往上摆（`Ui::layer`），最后外壳的导航压在最上面，收尾拿到合成好的绘制清单和全部事件。
+/// 画这一帧的 kb-ui：draw 里按层从下往上摆（`Ui::layer`），最后外壳的导航压在最上面（沉浸时不画），收尾拿到合成好的绘制清单和全部事件。
 pub fn run<R>(p: &Pass, st: &mut UiState, nav: &mut Nav, draw: impl FnOnce(&mut Ui) -> R) -> (R, Output) {
     st.set_reduced(p.reduced);
     let mut ui = Ui::new(p.theme, st, p.input, p.dpr, p.now);
     let r = draw(&mut ui);
     let items: Vec<NavItem> = nav.rows.iter().enumerate().map(|(i, r)| NavItem { name: r.name, icon: r.icon, current: i == nav.current, corner: r.corner }).collect();
-    ui.layer(NAV, |ui| ui.navbar(nav_id(), nav_strip(p.theme, p.win, p.dpr), &items, &mut nav.measure));
+    if !p.zen {
+        ui.layer(NAV, |ui| ui.navbar(nav_id(), nav_strip(p.theme, p.win, p.dpr), &items, &mut nav.measure));
+    }
     (r, ui.finish())
 }
 
@@ -79,20 +83,24 @@ pub fn nav_id() -> kb_ui::Id {
 /// 三层摆完交给 egui 和意图分发的东西。
 pub struct Panels {
     pub fields: Fields,
-    /// 搜索框里打字的位置（交给 egui）。
-    pub query: kb_scene::draw::Rect,
+    /// 搜索框里打字的位置（交给 egui）；沉浸时没有。
+    pub query: Option<kb_scene::draw::Rect>,
     pub crumb_names: Vec<String>,
 }
 
-/// 面包屑、右上角工具条、聊天栏，按 z 序从下往上摆进同一个 Ui（导航在 `run` 里压最上）。path：进了哪些框。
+/// 面包屑、右上角工具条、（page）沉浸编辑页、聊天栏，按 z 序从下往上摆进同一个 Ui（导航在 `run` 里压最上）。path：进了哪些框。
+/// zen：编辑页开着，面包屑和工具条退下（搜索框没有矩形，egui 那边也就不摆）；聊天照样画在编辑页上面（收起时是左下角叫出它的圆钮）。
 #[allow(clippy::too_many_arguments)]
-pub fn panels(ui: &mut Ui, theme: &Theme, pane: &mut ChatPane, bar: &mut Bar, tools: &Tools, crumbs_bar: &mut Crumbs, snap: &Arc<Snapshot>, view: &Viewport, path: &[kb_domain::Id], proposals: &[Proposed]) -> Panels {
+pub fn panels(ui: &mut Ui, theme: &Theme, pane: &mut ChatPane, bar: &mut Bar, tools: &Tools, crumbs_bar: &mut Crumbs, snap: &Arc<Snapshot>, view: &Viewport, path: &[kb_domain::Id], proposals: &[Proposed], zen: bool, page: impl FnOnce(&mut Ui)) -> Panels {
     let dpr = view.dpr as f32;
     let win = [view.size[0] as f32, view.size[1] as f32];
     let area = board_area(theme, pane.folded, win, dpr);
     let crumb_names = crumbs::names(snap, path);
-    ui.layer(CRUMBS, |ui| crumbs_bar.frame(ui, theme, &crumb_names, area, dpr));
-    let query = ui.layer(TOOLBAR, |ui| bar.frame(ui, theme, area, dpr, tools));
+    let query = (!zen).then(|| {
+        ui.layer(CRUMBS, |ui| crumbs_bar.frame(ui, theme, &crumb_names, area, dpr));
+        ui.layer(TOOLBAR, |ui| bar.frame(ui, theme, area, dpr, tools))
+    });
+    page(ui);
     let fields = ui.layer(CHAT, |ui| pane.frame(ui, snap, theme, win, dpr, proposals));
     Panels { fields, query, crumb_names }
 }

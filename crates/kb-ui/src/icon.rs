@@ -55,6 +55,12 @@ pub enum Icon {
     Pick,
     /// 一个框左边隔出一条（聊天面板收起）。
     Panel,
+    /// 三个小圆点（"⋯" 更多）。
+    More,
+    /// 沉浸新纸的三颗记录钮：图片（主题里已有的 [doodle.image]）、话筒（语音）、回形针（附件）。
+    Image,
+    Mic,
+    Clip,
 }
 
 impl Icon {
@@ -94,6 +100,10 @@ impl Icon {
             Icon::Inbox => "inbox",
             Icon::Pick => "pick",
             Icon::Panel => "panel",
+            Icon::More => "more",
+            Icon::Image => "image",
+            Icon::Mic => "mic",
+            Icon::Clip => "clip",
         }
     }
 }
