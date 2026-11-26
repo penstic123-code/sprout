@@ -42,6 +42,8 @@ pub enum Icon {
     Board,
     /// 对话气泡（导航栏的会话）：主题里已有的 [doodle.chat]。
     Chat,
+    /// 一个框竖着分成两半（编辑页一半 / 铺满切换）。
+    Half,
 }
 
 impl Icon {
@@ -72,6 +74,7 @@ impl Icon {
             Icon::Text => "text",
             Icon::Board => "map",
             Icon::Chat => "chat",
+            Icon::Half => "half",
         }
     }
 }

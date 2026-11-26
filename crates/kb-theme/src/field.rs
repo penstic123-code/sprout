@@ -44,6 +44,13 @@ impl Blend for [f32; 2] {
     }
 }
 
+/// 矩形 [x0, y0, x1, y1]：编辑页的纸从卡片的位置长成整页（kb-app page_view.rs）。
+impl Blend for [f32; 4] {
+    fn blend(&self, to: &Self, f: &mut dyn FnMut(f32, f32) -> f32) -> Self {
+        [f(self[0], to[0]), f(self[1], to[1]), f(self[2], to[2]), f(self[3], to[3])]
+    }
+}
+
 impl Field for Rgba {
     type Patch = ColorRef;
     fn apply(&mut self, p: &ColorRef, cx: &Cx) {

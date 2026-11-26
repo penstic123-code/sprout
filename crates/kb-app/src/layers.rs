@@ -21,6 +21,8 @@ pub const TOOLBAR: Layer = Layer(4);
 pub const CHAT: Layer = Layer(5);
 /// 最左的导航栏。
 pub const NAV: Layer = Layer(6);
+/// 编辑页（page_view.rs）：盖住白板这一侧的一切（工具条、面包屑、手绘工具）；它只在白板露出来的那块里，和聊天栏、导航栏不重叠。
+pub const PAGE: Layer = Layer(7);
 
 /// 这一帧 kb-ui 要的那几样。
 pub struct Pass<'a> {
