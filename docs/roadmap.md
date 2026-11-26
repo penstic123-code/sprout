@@ -484,6 +484,10 @@
 | S1 沉浸编辑页 · S2a 收集盒 · S2b 托盘 · S3 导入导出 · S4 搜索（E6） · S5 设置（E7） · S6 主页 · S7 阅读 · S8 个人页 · S10a 四象限 · S10b 周历 · P12b / c 闪卡 | 未开始 |
 | P12a 闪卡数据 | 已合（4831ca1）：卡包 / 子卡包 / 颜色 / 闪卡标记 / AI 待收卡都在属性里；命令 deck_create / deck_edit / deck_delete / deck_move / flashcard / propose_card / accept_card / reject_card，只读 decks / deck_cards；review 只收三档；复习要先做成闪卡；收集盒查询排除卡包和闪卡。欠：拒过的 AI 卡没记，可能再出 |
 
+### 第十一批（2026-11-26 夜派）
+
+第十批全部合完（main cd5bbbb），全部测试 180 过 0 败；批审在做（review/2026-11-26-batch10.md），修复包等它。worktree 从 main fc88667 开：HC2 `hc2`（编译目录 `px1`）、HC3 `hc3`（`vwrite`）、PX2 `px2`（`vfar`，新建便签钮挪进底部工具条，手绘工具条并进来）、`chatroute`（`vreview`：聊天面板一个主人，回复不丢，个人页带聊天面板）、S10b `vweek`（`vw6`，日程页"本周"）、S7 `vread`（`px3`，书架和阅读页）。
+
 ### 第十批（2026-11-26 夜派）
 
 - PX5 已合（4ac75eb）：编辑页元信息行末区域色签、引文改 2px 区域色竖条（旧大引号和"第一处红"删了）、照片圆角 `r_photo`、"⋯"；搜索面板离顶 12vh（`[ui.search_at]`）、卡行区域色签、笔记行文档图标。欠：元信息"地点""标签"缺数据；搜索面板固定高 576，窗口矮于约 680 出屏；`me_page::region_color`、`chat/view.rs` 和新 `Theme::region_solid` 重复，待合一；`--shots page` 里路径空着没查。
