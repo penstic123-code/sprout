@@ -47,6 +47,7 @@ states['j-inbox-last'] = 's=inbox&v=j&last=1';
 states['j-inbox-topic'] = 's=inbox&v=j&g=topic';
 states['j-inbox-drop'] = 's=inbox&v=j&m=drop';
 states['j-inbox-importing'] = 's=inbox&v=j&m=importing';
+states['j-inbox-open2'] = 's=inbox&v=j&open=1';
 states['j-board-tray'] = 's=board&v=j&tray=1';
 states['j-board-sel'] = 's=board&v=j&sel=小屋改造';
 states['j-board-more'] = 's=board&v=j&sel=read&more=1';

@@ -1,9 +1,10 @@
 /* j 的收集盒屏，只在 body.vj 下生效。
-   一组一天（或一个主题）往下排；组里的卡按固定列宽排成 1–3 列（JS 按窗口算 --n），整块居中。
+   一只卡片目录柜：柜身是浅槽（sink），抽屉面是纸（同卡），拉开的那格在柜子底下滑出，里面的卡按固定列宽排成 1–3 列（JS 按窗口算 --n），整块居中。
+   数都从 JS 的 CAB 常量传进来（--pad --gapf --fh --step --peek --slide；一排几格 --per）。
    卡和白板上的卡同一种纸（face + edge + e1，圆角 16），悬停抬到 e2。界面本身无色：颜色只来自照片、便利贴、区域色签。
    卡面规则写成 :is(.ibx,.tr)：白板底部托盘（v3-tray.css）用同一个卡面。 */
 body.vj .ibx{position:absolute;inset:0;overflow:auto;padding:30px 32px 56px}
-body.vj .ibx>*{width:calc(var(--col) * var(--n) + var(--gap) * (var(--n) - 1));max-width:100%;margin-left:auto;margin-right:auto}
+body.vj .ibx>*{width:calc(var(--col) * var(--n) + var(--gap) * (var(--n) - 1) + 2 * var(--pad));max-width:100%;margin-left:auto;margin-right:auto}
 body.vj .ibx button{font-family:var(--font)}
 
 /* 顶上一行：名字 + 张数 + 时间 / 主题切换；右边导入、整理时间、现在整理 */
@@ -40,17 +41,52 @@ body.vj .ibx .lst-u{width:28px;height:28px;border:none;border-radius:50%;backgro
 body.vj .ibx .lst-u:hover{background:var(--face);color:var(--ink)}
 body.vj .ibx .lst-u svg{width:15px;height:15px}
 
-/* 组：组名 15（同远看区域名那一档），日期是角注；组里的卡排成 --n 列 */
-body.vj .ibx .grp{margin-top:30px}
-body.vj .ibx .grp h3{display:flex;align-items:baseline;gap:10px;margin:0 0 14px 4px;font:500 15px/1 var(--font);letter-spacing:var(--tr-m);color:var(--ink)}
-body.vj .ibx .grp h3 span{font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:var(--tr-s)}
+/* 柜身：一整块浅槽，抽屉面排成一排（窄了换行），上面留出卡顶露头的高度 */
+body.vj .ibx .cb{margin-top:26px;padding:calc(var(--peek) + 12px) var(--pad) var(--pad);border-radius:var(--r-l);background:var(--sink);box-shadow:var(--sink-sh)}
+body.vj .ibx .cb-row{display:grid;grid-template-columns:repeat(var(--per),1fr);gap:calc(var(--peek) + 16px) var(--gapf)}
+
+/* 抽屉面：纸 + 棱 + 落影（同卡），中间标签框，下面指扣。悬停略抬；拉开的那格抬 3px、影深一档，露头的卡跟着冒高一点 */
+body.vj .ibx .cb-f{position:relative;height:var(--fh);padding:0;border:none;background:none;cursor:pointer;font-family:var(--font)}
+body.vj .ibx .cb-face{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:13px;border-radius:var(--r-m);background:var(--face);box-shadow:var(--s-card);transition:transform var(--d-2) var(--ease)}
+body.vj .ibx .cb-f:hover .cb-face{transform:translateY(-1px)}
+body.vj .ibx .cb-f.on .cb-face{transform:translateY(-3px);box-shadow:var(--s-float)}
+body.vj .ibx .cb.in .cb-f.on .cb-face{animation:fr-pull var(--slide) var(--ease)}
+@keyframes fr-pull{from{transform:none}}
+/* 空抽屉：拉不开，面贴低一档，名字变浅 */
+body.vj .ibx .cb-f:disabled{cursor:default}
+body.vj .ibx .cb-f:disabled .cb-face{box-shadow:var(--s-ctl);transform:none}
+body.vj .ibx .cb-f:disabled b{color:var(--ink-3)}
+
+/* 露头的卡顶：一张比一张高 --step、窄一点（远的在上），细线分开；每张一小截去处色签，像目录卡的导卡 */
+body.vj .ibx .cb-pk{position:absolute;inset:0;transition:transform var(--d-3) var(--ease)}
+body.vj .ibx .cb-f.on .cb-pk{transform:translateY(-5px)}
+body.vj .ibx .cb-pk i{position:absolute;left:calc(16px + var(--d) * 5px);right:calc(16px + var(--d) * 5px);top:calc(-1 * var(--step) * (var(--d) + 1) - 2px);height:30px;border-radius:5px 5px 0 0;background:var(--face);box-shadow:0 0 0 1px var(--hair-c)}
+body.vj .ibx .cb-pk i::after{content:"";position:absolute;top:0;left:var(--x);width:16px;height:3px;border-radius:0 0 2px 2px;background:var(--rv,transparent)}
+
+/* 标签框：一道凹槽（浅槽 + 细线框），两头各一颗小铆钉；槽里插一张小卡写名字、日期、张数 */
+body.vj .ibx .cb-lb{position:relative;padding:4px 15px;border-radius:6px;background:var(--sink);box-shadow:var(--sink-sh),0 0 0 1px var(--hair-c)}
+body.vj .ibx .cb-lb::before,body.vj .ibx .cb-lb::after{content:"";position:absolute;top:50%;left:5px;width:3px;height:3px;margin-top:-1.5px;border-radius:50%;background:var(--ink-4)}
+body.vj .ibx .cb-lb::after{left:auto;right:5px}
+body.vj .ibx .cb-lc{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:92px;padding:7px 14px 6px;border-radius:3px;background:var(--face);box-shadow:0 0 0 1px var(--hair-c)}
+body.vj .ibx .cb-lc b{font:500 15px/1.2 var(--font);letter-spacing:var(--tr-m);color:var(--ink);white-space:nowrap}
+body.vj .ibx .cb-lc em{margin-left:7px;font:var(--t-ui-meta);font-style:normal;color:var(--ink-3);letter-spacing:0;font-variant-numeric:tabular-nums}
+body.vj .ibx .cb-lc small{font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:var(--tr-s);font-variant-numeric:tabular-nums;white-space:nowrap}
+/* 有新卡：标签框右上角一颗小点（同对话栏"待整理"的黄点） */
+body.vj .ibx .cb-lb .cb-dot{position:absolute;top:-3px;right:-3px;width:7px;height:7px;border-radius:50%;background:var(--v-sun);box-shadow:0 0 0 2px var(--face)}
+/* 指扣：一道凹下去的短槽 */
+body.vj .ibx .cb-pull{width:40px;height:8px;border-radius:var(--r-pill);background:var(--sink);box-shadow:var(--sink-sh)}
+
+/* 拉开的那格：柜子底下一道细线隔开，名字一行 + "都照建议放好"，下面卡照列排。滑出只动位移和透明度 */
+body.vj .ibx .cb-in{margin-top:calc(var(--pad) + 2px);padding-top:18px;border-top:1px solid var(--hair-c)}
+body.vj .ibx .cb-in.in{animation:drw-in var(--slide) var(--ease)}
+body.vj .ibx .cb-in.out{animation:drw-out var(--d-2) var(--ease-in) forwards}
+@keyframes drw-in{from{opacity:0;transform:translateY(-16px)}}
+@keyframes drw-out{to{opacity:0;transform:translateY(-10px)}}
+body.vj .ibx .cb-hd{display:flex;align-items:center;gap:10px;margin:0 2px 16px}
+body.vj .ibx .cb-hd b{font:500 15px/1 var(--font);letter-spacing:var(--tr-m);color:var(--ink)}
+body.vj .ibx .cb-hd>span:not(.sp){font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:var(--tr-s);font-variant-numeric:tabular-nums}
 body.vj .ibx .cards{columns:var(--n);column-gap:var(--gap)}
 body.vj .ibx .cards .ic{break-inside:avoid;margin-bottom:14px}
-/* 更早：收成一行，点开接着往下排 */
-body.vj .ibx .more{display:flex;align-items:center;gap:10px;margin-top:26px;height:36px;padding:0 4px;border:none;background:none;font:500 15px/1 var(--font);letter-spacing:var(--tr-m);color:var(--ink-2);cursor:pointer}
-body.vj .ibx .more span{font:var(--t-ui-meta);color:var(--ink-3)}
-body.vj .ibx .more svg{width:16px;height:16px;color:var(--ink-3)}
-body.vj .ibx .more.on svg{transform:rotate(180deg)}
 
 /* 卡 */
 body.vj :is(.ibx,.tr) .ic{position:relative;background:var(--face);border-radius:var(--r-card);box-shadow:var(--s-card);padding:14px 18px 16px;cursor:pointer;transition:box-shadow var(--d-2);overflow:hidden}

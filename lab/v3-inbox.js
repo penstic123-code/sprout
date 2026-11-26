@@ -1,18 +1,25 @@
 // j 的收集盒屏（s=inbox&v=j）。画进 #main（导航和对话栏留着）；样式在 v3-inbox.css，只用 material.css 的 body.vj 令牌。
 // 整理是"AI + 手动"（主人 2026-11-25 定）：每条都带 AI 猜的去处（空心色签）。每晚 AI 只摆它有把握的那些（离开收集盒），
-// 拿不准的留在这里、带着建议：点一下色签就照建议放过去，或者自己拖。所以收集盒会攒下好几天 ——
-//   时间（默认）：一天一组往回排（今天 / 昨天 / 11 月 23 日），最近 OPEN_DAYS 天展开，更早的收成一行"更早 · n 张"，点开；
-//   主题：AI 涌现的主题一组一组，"未归类"排最前（inbox.md 第 2 节）；一张卡在两个主题里就两处都出现。
-// 顶上一行小记录"昨晚整理"：AI 昨晚摆了几张、去了哪几块，点开能逐张撤回（撤回的卡回到收集盒）。
-// 导入（inbox.md 第 5 节）：右上"导入"选文件，或把文件拖到窗口上；进度行 + 卡一张张出现在今天顶上，还在取文字的写"取文字"。
-// 截图：&g=topic 主题，&last=1 展开昨晚整理，&m=drop 拖进来的蒙层，&m=importing 导入中。
+// 拿不准的留在这里、带着建议：点一下色签就照建议放过去，或者自己拖。所以收集盒会攒下好几天。
+// 样子是图书馆的卡片目录柜（主人 2026-11-26 定）：一整只柜子，一格抽屉装一组 ——
+//   时间（默认）：一天一格（今天 / 昨天 / 11 月 23 日），更早的几天合成一格"更早"；
+//   主题：AI 涌现的主题一格一格，"未归类"排最前（inbox.md 第 2 节）；一张卡在两个主题里就两格都有。
+// 抽屉面：标签框（凹槽里插一张小卡：名字、日期、张数）+ 指扣；面上沿露出几张卡的顶边，卡越多露得越多；有新卡的标签角上一颗小点。
+// 点抽屉面 = 拉开：柜子底下滑出这格的内里（凹下去的槽，卡照原来的卡面排），同时只开一格；空抽屉拉不开，标签写"空"。
+// 为什么内里放在柜子底下而不是插在那一排后面：抽屉只有 4–5 格，1280 和 1920 都排成一排，柜子始终完整，眼睛不用跳。
+// 顶上一行小记录"昨晚整理"：AI 昨晚摆了几张、去了哪几块，点开能逐张撤回（撤回的卡回到"昨天"那格）。
+// 导入（inbox.md 第 5 节）：右上"导入"选文件，或把文件拖到窗口上；进度行 + 卡一张张出现在"今天"那格，还在取文字的写"取文字"。
+// 截图：&g=topic 主题，&last=1 展开昨晚整理，&open=1 拉开第 2 格（昨天），&m=drop 拖进来的蒙层，&m=importing 导入中。
 // 收集盒里也可以有白板（主人 2026-11-26）：读书页右边那块摘录白板一建就在这里（一本书一块），整理时整块挪到某个区域、成一张文件夹卡；
 //   卡面 = 一张小白板缩略（摘录卡的位置）+ 书名 + 张数，点开回到那本书的阅读页。
 // 白板底部托盘（v3-tray.js）用同一份数据和同一个卡面：window.inboxJ。
 (() => {
   const ORGANIZE_AT = '23:00';
-  const OPEN_DAYS = 3;             // 时间视图里展开的天数（今天、昨天、前天）；更早的收成一行
-  const COL = 340, GAP = 28, MAX_COLS = 3;   // 卡列宽固定，列数按窗口取 1–3
+  const OPEN_DAYS = 3;             // 时间视图里单独一格的天数（今天、昨天、前天）；更早的合成一格
+  const COL = 340, GAP = 28, MAX_COLS = 3;   // 抽屉里卡列宽固定（同以前），列数按窗口取 1–3
+  // 柜子的数：PAD 柜子内边距；FRONT_MIN 抽屉面最窄（再窄就换行）、GAP_F 抽屉面间距；FRONT_H 抽屉面高；
+  // PEEK_MAX 面上最多露几张卡顶，PEEK_STEP 每张往上错开多少；SLIDE 拉开时长；STAGGER "都照建议放好"一张张飞走的间隔
+  const CAB = { PAD: 22, FRONT_MIN: 150, GAP_F: 14, FRONT_H: 106, PEEK_MAX: 5, PEEK_STEP: 3, SLIDE: 300, STAGGER: 70 };
   const IMPORT_TICK = 280;         // 演示：每张卡出现的间隔（ms）
   const EXTRACT_MS = 1400;         // 演示：最后一张出现后多久取完文字、进度行收起
   const WAVE_BARS = 34;            // 语音条的竖线数：一张卡宽里排得下、又看得出起伏
@@ -55,15 +62,16 @@
   const LAST_AT = '昨晚 23:02';
   // &m=importing 的演示：已导进来的三张（最新的还在取文字）+ 一次大批导入的进度
   const IMPORTED = [
-    { d: 0, k: 'pdf', t: '刚才', tp: [], tt: '地方债务报告 2023.pdf', size: '42 页 · 3.1 MB', ex: true },
-    { d: 0, k: 'note', t: '刚才', tp: [], tt: '读书摘录 · 第五章', bd: '标签、双链、图片都跟着进来了。' },
-    { d: 0, k: 'file', t: '刚才', tp: [], tt: '城投债规模.png', size: '196 KB' },
+    { d: 0, k: 'pdf', t: '刚才', tp: [], isNew: true, tt: '地方债务报告 2023.pdf', size: '42 页 · 3.1 MB', ex: true },
+    { d: 0, k: 'note', t: '刚才', tp: [], isNew: true, tt: '读书摘录 · 第五章', bd: '标签、双链、图片都跟着进来了。' },
+    { d: 0, k: 'file', t: '刚才', tp: [], isNew: true, tt: '城投债规模.png', size: '196 KB' },
   ];
   const KIND_ICON = { note: 'note', voice: 'mic', chat: 'chat', todo: 'edit', photo: 'img', link: 'clip', file: 'img', pdf: 'note', board: 'board' };
   const svg = (d) => `<svg class="ico" viewBox="0 0 24 24">${d}</svg>`;
   const I_IN = svg('<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 14v4.5c0 .8.7 1.5 1.5 1.5h11c.8 0 1.5-.7 1.5-1.5V14"/>');
   const I_UNDO = svg('<path d="M9 7L5 11l4 4"/><path d="M5 11h9a5 5 0 0 1 0 10h-2"/>');
   const I_DOWN = svg('<path d="M7 10l5 5 5-5"/>');
+  const I_OK = svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>');
 
   // 去处（AI 猜的）：空心色签 + 浅墨区域名；它本身就是"照建议放过去"的按钮
   const tab = (id) => `<i style="--rv:var(${R[id][1]})"></i>${R[id][0]}`;
@@ -96,17 +104,34 @@
     pdf: (n) => `<div class="fl"><span class="th">${pageThumb()}</span><span><b>${n.tt}</b><small>${n.size}</small></span></div>`,
   };
   const card = (n) => `<div class="ic k-${n.k}${n.fresh ? ' im-new' : ''}" data-i="${ITEMS.indexOf(n)}">${n.k === 'photo' ? BODY.photo(n) + meta(n) : meta(n) + BODY[n.k](n)}</div>`;
-  const group = (name, sub, items) => items.length ? `<section class="grp"><h3>${name}<span>${sub ?? items.length}</span></h3><div class="cards">${items.map(card).join('')}</div></section>` : '';
 
-  // 视图状态
-  let view = 'time', older = false, lastOpen = false, prog = null, timer = 0;   // 初值在 SCREENS.inbox 里按网址设（Q 在主脚本里，本文件加载时还没有）
+  // 视图状态。open = 拉开的那格（键），slide = 这次画要不要放拉开的动画（只在换格那一下放，别的重画不放）
+  let view = 'time', open = null, slide = false, lastOpen = false, prog = null, timer = 0;   // 初值在 SCREENS.inbox 里按网址设（Q 在主脚本里，本文件加载时还没有）
 
-  function byTime() {
-    const days = DAYS.map(([day, date], d) => group(day, date, ITEMS.filter((n) => n.d === d)));
-    const old = ITEMS.filter((n) => n.d >= OPEN_DAYS).length;
-    return days.slice(0, OPEN_DAYS).join('') + (old ? `<button class="more${older ? ' on' : ''}">更早<span>${old} 张</span>${I_DOWN}</button>${older ? days.slice(OPEN_DAYS).join('') : ''}` : '');
+  // 抽屉：k 键、name 标签名、sub 标签第二行（日期 / 星期）、items 里面的卡
+  function drawers() {
+    if (view === 'topic') return [{ k: 'none', name: '未归类', items: ITEMS.filter((n) => !n.tp.length) }, ...TOPICS.map(([k, name]) => ({ k, name, items: ITEMS.filter((n) => n.tp.includes(k)) }))];
+    return [...DAYS.slice(0, OPEN_DAYS).map(([name, sub], d) => ({ k: `d${d}`, name, sub, items: ITEMS.filter((n) => n.d === d) })),
+      { k: 'old', name: '更早', sub: `${DAYS.at(-1)[0]}起`, items: ITEMS.filter((n) => n.d >= OPEN_DAYS) }];
   }
-  const byTopic = () => group('未归类', null, ITEMS.filter((n) => !n.tp.length)) + TOPICS.map(([id, name]) => group(name, null, ITEMS.filter((n) => n.tp.includes(id)))).join('');
+  const count = (dr) => `${dr.sub ? `${dr.sub} · ` : ''}${dr.items.length} 张`;
+
+  // 抽屉面：先画露出来的卡顶（远的先画、在上；每张带它去处的小色签，像目录卡的导卡），再画面板盖住它们的下半截
+  function front(dr) {
+    const n = dr.items.length, pk = dr.items.slice(0, CAB.PEEK_MAX);
+    const peeks = pk.map((it, i) => `<i style="--d:${pk.length - 1 - i};--x:${12 + ((i * 29) % 64)}%${it.to ? `;--rv:var(${R[it.to][1]})` : ''}"></i>`).reverse().join('');
+    const dot = dr.items.some((x) => x.isNew) ? '<i class="cb-dot"></i>' : '';
+    return `<button class="cb-f${dr.k === open && n ? ' on' : ''}" data-k="${dr.k}"${n ? '' : ' disabled'}><span class="cb-pk">${peeks}</span>
+      <span class="cb-face"><span class="cb-lb"><span class="cb-lc"><b>${dr.name}${n ? `<em>${n}</em>` : ''}</b>${n ? (dr.sub ? `<small>${dr.sub}</small>` : '') : '<small>空</small>'}</span>${dot}</span><span class="cb-pull"></span></span></button>`;
+  }
+  // 拉开的内里：一行抽屉名 + "都照建议放好"（这格里有建议的才出），下面卡照原来的列排
+  const inside = (dr) => `<div class="cb-in${slide ? ' in' : ''}"><div class="cb-hd"><b>${dr.name}</b><span>${count(dr)}</span><span class="sp"></span>
+      ${dr.items.some((n) => n.to) ? `<button class="go cb-all">${I_OK}<span>都照建议放好</span></button>` : ''}</div><div class="cards">${dr.items.map(card).join('')}</div></div>`;
+  function cabinet(inner) {
+    const ds = drawers(), cur = ds.find((d) => d.k === open && d.items.length);
+    const fit = Math.max(1, Math.floor((inner + CAB.GAP_F) / (CAB.FRONT_MIN + CAB.GAP_F))), per = Math.ceil(ds.length / Math.ceil(ds.length / fit));
+    return `<div class="cb${slide ? ' in' : ''}"><div class="cb-row" style="--per:${per}">${ds.map(front).join('')}</div>${cur ? inside(cur) : ''}</div>`;
+  }
 
   // 昨晚整理：一行小记录（张数 + 每块几张），点开逐张撤回
   function last() {
@@ -125,7 +150,7 @@
   const progress = (p) => p ? `<div class="im-pg"><span>导入</span><span class="im-num"><b>${p.done.toLocaleString()}</b> / ${p.total.toLocaleString()}</span><span class="im-track"><i style="width:${(p.done / p.total) * 100}%"></i></span><button class="im-x">${ic('x')}</button></div>` : '';
 
   // 点开：同白板的卡，进沉浸编辑页；路径一律是"收集盒"（还没归位）
-  function open(n) {
+  function show(n) {
     if (n.go) return (location.search = n.go);   // 白板：回到它所在的那一页
     const sheet = n.isNew ? pageJ(true) : pageJ(false, { tt: n.tt || n.cap || n.bd, bd: n.tt ? n.bd || n.src || '' : '', ph: n.ph, cap: n.cap, d: n.d2 });
     sheet.querySelector('.zpath').innerHTML = '<span class="inbox"><i></i>收集盒</span>';
@@ -138,30 +163,43 @@
     sheet.querySelector('.back').addEventListener('click', close);
     addEventListener('keydown', esc);
   }
-  // 照建议放过去：卡朝右上飞走、淡出，然后从收集盒里拿掉
-  function accept(el, n) {
-    el.classList.add('im-go');
-    el.addEventListener('animationend', () => { take(n); render(); }, { once: true });
+  // 照建议放过去：卡朝右上飞走、淡出，然后从收集盒里拿掉。一张或一串（"都照建议放好"：一张张错开飞，最后一张落地才重画）
+  function accept(els) {
+    const ns = els.map((el) => ITEMS[el.dataset.i]);
+    els.forEach((el, i) => { el.style.animationDelay = `${i * CAB.STAGGER}ms`; el.classList.add('im-go'); });
+    els.at(-1)?.addEventListener('animationend', () => { ns.forEach(take); render(); }, { once: true });
   }
   const take = (n) => { const i = ITEMS.indexOf(n); if (i >= 0) ITEMS.splice(i, 1); };
+  // 拉开 / 推回一格：开着的那格先推回去（短退场），再画新的那格滑出来；点开着的那格 = 推回去
+  function toggle(box, k) {
+    const next = open === k ? null : k, d = box.querySelector('.cb-in');
+    const go = () => { open = next; slide = !!next; render(); };
+    if (!d) return go();
+    d.classList.add('out');
+    d.addEventListener('animationend', (e) => e.target === d && go());   // 里面的卡也有动画，冒上来的不算
+  }
 
   function render() {
-    const m = $('main'), w = m.clientWidth - 64;
+    const m = $('main'), w = m.clientWidth - 64 - 2 * CAB.PAD;
     const top = m.querySelector('.ibx')?.scrollTop || 0;
     const cols = Math.max(1, Math.min(MAX_COLS, Math.floor((w + GAP) / (COL + GAP))));
-    m.innerHTML = `<div class="ibx" style="--col:${COL}px;--gap:${GAP}px;--n:${cols}">${header()}${progress(prog)}${last()}${view === 'time' ? byTime() : byTopic()}</div>`;
+    const v = Object.entries({ col: COL, gap: GAP, pad: CAB.PAD, gapf: CAB.GAP_F, fh: CAB.FRONT_H, step: CAB.PEEK_STEP, peek: CAB.PEEK_MAX * CAB.PEEK_STEP, slide: CAB.SLIDE }).map(([k, x]) => `--${k}:${x}${k === 'slide' ? 'ms' : 'px'}`).join(';');
+    m.innerHTML = `<div class="ibx" style="${v};--n:${cols}">${header()}${progress(prog)}${last()}${cabinet(cols * COL + (cols - 1) * GAP)}</div>`;
     const box = m.querySelector('.ibx');
     box.scrollTop = top;
     ITEMS.forEach((n) => delete n.fresh);   // 进场动画只放出现的那一次
+    slide = false;
     box.addEventListener('click', (e) => {
       const t = e.target, c = t.closest('.ic'), n = c && ITEMS[c.dataset.i];
-      if (t.closest('[data-ok]')) return accept(c, n);
-      if (c) return open(n);
+      if (t.closest('[data-ok]')) return accept([c]);
+      if (c) return show(n);
+      const f = t.closest('.cb-f');
+      if (f) return f.disabled || toggle(box, f.dataset.k);
+      if (t.closest('.cb-all')) return accept([...box.querySelectorAll('.cb-in .ic')].filter((el) => ITEMS[el.dataset.i].to));
       const v = t.closest('.vw button');
-      if (v) { view = v.dataset.v; return render(); }
-      if (t.closest('.more')) { older = !older; return render(); }
+      if (v && v.dataset.v !== view) { view = v.dataset.v; open = drawers()[0].k; return render(); }
       const u = t.closest('.lst-u');
-      if (u) { const [x] = LAST.splice(+u.dataset.u, 1), at = ITEMS.findIndex((n) => n.d >= 1); ITEMS.splice(at < 0 ? ITEMS.length : at, 0, { d: 1, k: 'note', t: '23:02', to: x.to, tp: [], tt: x.tt, bd: '', fresh: true }); return render(); }
+      if (u) { const [x] = LAST.splice(+u.dataset.u, 1), at = ITEMS.findIndex((n) => n.d >= 1); ITEMS.splice(at < 0 ? ITEMS.length : at, 0, { d: 1, k: 'note', t: '23:02', to: x.to, tp: [], tt: x.tt, bd: '', fresh: true, isNew: true }); return render(); }
       if (t.closest('.lst-h')) { lastOpen = !lastOpen; box.querySelector('.lst').classList.toggle('on', lastOpen); }
     });
     const file = box.querySelector('.im-file');
@@ -175,7 +213,7 @@
   const size = (b) => b > 1 << 20 ? `${(b / (1 << 20)).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`;
   function run(files) {
     const items = [...files].map((f) => {
-      const k = kind(f.name), base = { d: 0, k, t: '刚才', tp: [] };
+      const k = kind(f.name), base = { d: 0, k, t: '刚才', tp: [], isNew: true };
       return k === 'note' ? { ...base, tt: f.name.replace(/\.[^.]+$/, ''), bd: '' } : { ...base, tt: f.name, size: size(f.size), ex: true };
     });
     if (!items.length) return;
@@ -215,6 +253,7 @@
     const m = Q.get('m');
     view = Q.get('g') === 'topic' ? 'topic' : 'time';
     lastOpen = !!Q.get('last');
+    open = (drawers()[+Q.get('open') || 0] || drawers()[0]).k;   // 默认拉开第一格（今天 / 未归类）
     if (m === 'importing') { ITEMS.unshift(...IMPORTED); prog = { done: 120, total: 3400 }; }
     render();
     addEventListener('resize', () => S === 'inbox' && render());
