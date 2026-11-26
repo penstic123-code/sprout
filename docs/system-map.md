@@ -88,7 +88,7 @@ graph BT
 | `Region` | batch、place、style | — |
 | `Session` | batch、chat_session | — |
 | `Message` | accept、batch、chat_append、decline | — |
-| `Component` | batch、update_progress、update_relation_board | `nest.rs`（lib.rs、settle） |
+| `Component` | batch、move、update_progress、update_relation_board、update_view | `nest.rs`（lib.rs、settle） |
 | `Stroke` | batch、draw、erase | `nest.rs`（lib.rs、settle） |
 | `Review` | batch、review | — |
 | `Bend` | batch、bend | — |
@@ -103,7 +103,7 @@ graph BT
 | `patch` | `kb-command/commands/patch.rs` |  |  |  |  | Note |
 | `place` | `kb-command/commands/place.rs` |  |  |  |  | Instance、Region |
 | `attach` | `kb-command/commands/attach.rs` |  |  |  |  | Note |
-| `move` | `kb-command/commands/move_.rs` |  |  |  |  | Instance |
+| `move` | `kb-command/commands/move_.rs` |  |  |  |  | Component、Instance |
 | `connect` | `kb-command/commands/connect.rs` |  |  |  |  | Note |
 | `read` | `kb-command/commands/read.rs` |  |  |  |  | — |
 | `read_canvas` | `kb-command/commands/read_canvas.rs` |  | 是 |  |  | — |
@@ -121,6 +121,7 @@ graph BT
 | `review` | `kb-command/commands/review.rs` |  | 是 | 是 |  | Review |
 | `review_queue` | `kb-command/commands/review_queue.rs` |  | 是 |  |  | — |
 | `update_relation_board` | `kb-command/commands/update_relation_board.rs` |  |  |  |  | Component |
+| `update_view` | `kb-command/commands/update_view.rs` |  |  |  |  | Component |
 | `draw` | `kb-command/commands/draw.rs` |  |  |  |  | Stroke |
 | `erase` | `kb-command/commands/erase.rs` |  |  |  |  | Stroke |
 | `merge` | `kb-command/commands/merge.rs` |  |  |  |  | Instance、Note |
@@ -232,7 +233,7 @@ graph BT
 
 | 注册表 | 特征 | 条目 |
 |---|---|---|
-| `kb-command/commands/mod.rs` `ALL` | `Command` | `create`、`patch`、`place`、`attach`、`move`、`connect`、`read`、`read_canvas`、`read_component`、`search`、`style`、`bend`、`list`、`query`、`set_property`、`suggest`、`confirm_relation`、`reject_relation`、`update_progress`、`review`、`review_queue`、`update_relation_board`、`draw`、`erase`、`merge`、`supersede`、`propose_topic`、`accept`、`decline`、`settle`、`batch`、`undo`、`redo`、`chat_session`、`chat_append` |
+| `kb-command/commands/mod.rs` `ALL` | `Command` | `create`、`patch`、`place`、`attach`、`move`、`connect`、`read`、`read_canvas`、`read_component`、`search`、`style`、`bend`、`list`、`query`、`set_property`、`suggest`、`confirm_relation`、`reject_relation`、`update_progress`、`review`、`review_queue`、`update_relation_board`、`update_view`、`draw`、`erase`、`merge`、`supersede`、`propose_topic`、`accept`、`decline`、`settle`、`batch`、`undo`、`redo`、`chat_session`、`chat_append` |
 | `kb-layout/lib.rs` `LAYOUTS` | `Layout` | `force`、`radial` |
 | `kb-scene/components/mod.rs` `ALL` | `Component` | `ProgressCard`、`RelationBoardCard` |
 | `kb-ai/providers/mod.rs` `make` | `ModelProvider` | `claude`、`fake`、`fake-draw`、`fake-organize` |

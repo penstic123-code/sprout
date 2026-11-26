@@ -1,4 +1,4 @@
-//! 命令 connect：在两张卡之间连一条关系（child = 包含，其余是语义关系）。
+//! 命令 connect：在两张卡之间连一条关系，或删掉一条（child = 包含，其余是语义关系）。
 
 use std::collections::{HashMap, HashSet};
 
@@ -19,6 +19,9 @@ struct Args {
     r#type: Option<String>,
     /// 线上的说明；碰到已有的边就改它的说明。空字符串 = 清掉说明；不写 = 不动。
     note: Option<String>,
+    /// true = 删掉这条关系（视图里拖卡换父：连新的 child、断开旧的一条）。
+    #[serde(default)]
+    remove: bool,
 }
 
 /// 包含必须是 DAG：从 `start` 沿包含边能走到 `goal` 就是环。邻接表只建一次，不用每访问一个节点就扫全部关系。
@@ -48,7 +51,7 @@ impl Command for Connect {
     }
 
     fn schema(&self) -> Value {
-        obj("在两张卡之间连一条关系。type 写 child 表示包含，其他名字是语义关系，不写用默认类型。note 是线上的说明，已有的边会改它的说明；note 写空字符串 \"\" 清掉说明。", &[("from", id("起点卡片 id 或标题")), ("to", id("终点卡片 id 或标题")), ("type", string("child（包含）或关系名，如 supports、contradicts；可不写")), ("note", string("线上的说明，可不写；空字符串清掉说明"))], &["from", "to"])
+        obj("在两张卡之间连一条关系，remove 为 true 时删掉这一条。type 写 child 表示包含，其他名字是语义关系，不写用默认类型。note 是线上的说明，已有的边会改它的说明；note 写空字符串 \"\" 清掉说明。", &[("from", id("起点卡片 id 或标题")), ("to", id("终点卡片 id 或标题")), ("type", string("child（包含）或关系名，如 supports、contradicts；可不写")), ("note", string("线上的说明，可不写；空字符串清掉说明")), ("remove", json!({ "type": "boolean", "description": "true 表示删掉这条关系（type 同上），不是连" }))], &["from", "to"])
     }
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
@@ -62,7 +65,7 @@ impl Command for Connect {
             if a.note.is_some() {
                 return Err("包含关系存不下说明，不要写 note".into());
             }
-            if reaches(cx.snap, to, from) {
+            if !a.remove && reaches(cx.snap, to, from) {
                 return Err("包含关系不能成环".into());
             }
             RelationKind::Contains
@@ -73,6 +76,16 @@ impl Command for Connect {
         };
         let before = note_of(cx.snap, from);
         let mut after = before.clone();
+        if a.remove {
+            if a.note.is_some() {
+                return Err("删关系不要写 note".into());
+            }
+            after.relations.retain(|r| !r.same_edge(from, to, &kind));
+            if after.relations.len() == before.relations.len() {
+                return Err("没有这条关系".into());
+            }
+            return Ok(Plan::write(vec![Change::Note { before: Some(before), after: Some(after) }], json!({ "from": from, "to": to, "removed": true })));
+        }
         // 用户明确要这条边：已有的建议或拒绝记录直接转成已确认（来源留着），不另加一条。
         // 说明：没写 = 不动，写了空串 = 清掉，其余 = 换成它。
         let note = a.note.map(|n| Some(n).filter(|n| !n.is_empty()));

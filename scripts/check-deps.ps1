@@ -33,7 +33,7 @@ $pure = @('kb-domain', 'kb-settings', 'kb-theme', 'kb-motion', 'kb-scene', 'kb-u
 $heavy = @('wgpu', 'vello', 'parley', 'egui', 'egui-wgpu', 'egui-winit', 'winit', 'rusqlite', 'tokio',
           'candle-core', 'candle-nn', 'candle-transformers', 'reqwest', 'notify', 'rmcp')
 # 规则三的补充（查：kb-domain 的外部依赖；防：类型层悄悄拉进新库。要加就先在决定记录里写理由，再加进这张表）。
-$domainExternal = @('serde', 'aho-corasick', 'pulldown-cmark')
+$domainExternal = @('serde', 'serde_json', 'aho-corasick', 'pulldown-cmark')
 
 $meta = cargo metadata --format-version 1 --no-deps --manifest-path "$root\Cargo.toml" | ConvertFrom-Json
 $bad = @()

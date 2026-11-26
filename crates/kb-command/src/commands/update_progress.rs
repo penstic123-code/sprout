@@ -74,7 +74,7 @@ impl Command for UpdateProgress {
                 }
                 // 没给位置就放在区域的左上角：用户之后自己拖。
                 let pos = a.pos.unwrap_or([region.bounds[0], region.bounds[1]]);
-                (Component { id: new_id(), kind: progress::KIND.into(), region: frame.map_or(region.id, |f| f.region), parent: frame.map(|f| f.id), pos, data: String::new() }, p)
+                (Component { id: new_id(), kind: progress::KIND.into(), region: frame.map_or(region.id, |f| f.region), parent: frame.map(|f| f.id), pos, size: None, data: String::new() }, p)
             }
         };
         progress::check(p.track, a.state, a.evidence_kind)?;

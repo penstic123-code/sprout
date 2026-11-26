@@ -4,7 +4,7 @@
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::{command::*, notes, props};
+use crate::{command::*, notes};
 
 pub struct SetProperty;
 
@@ -36,13 +36,13 @@ impl Command for SetProperty {
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
         let a: Args = parse_args(args)?;
-        if !props::key_ok(&a.key) {
+        if !kb_domain::prop::key_ok(&a.key) {
             return Err(format!("不能用这个属性名：{}", a.key));
         }
         let id = notes::node_id(cx.snap, &a.node)?;
         let raw = match (&a.items, &a.value) {
-            (Some(items), _) => Some(props::list_raw(items)),
-            (None, Some(v)) => Some(props::text_raw(v)),
+            (Some(items), _) => Some(kb_domain::prop::list_raw(items)),
+            (None, Some(v)) => Some(kb_domain::prop::text_raw(v)),
             (None, None) => None,
         };
         let before = notes::note_of(cx.snap, id);
@@ -54,7 +54,7 @@ impl Command for SetProperty {
             (Some(i), None) => drop(after.props.remove(i)),
             (None, None) => {}
         }
-        let shown = raw.as_deref().map_or(Value::Null, |r| props::value(r).json());
+        let shown = raw.as_deref().map_or(Value::Null, |r| kb_domain::prop::value(r).json());
         let out = json!({ "node": id, "key": a.key, "value": shown });
         Ok(if after == before { Plan::read(out) } else { Plan::write(vec![kb_domain::Change::Note { before: Some(before), after: Some(after) }], out) })
     }

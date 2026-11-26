@@ -4,6 +4,8 @@
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+use kb_domain::prop::{self, Cond, Order};
+
 use crate::{command::*, props, query};
 
 pub struct Query;
@@ -13,8 +15,9 @@ struct Args {
     view: Option<String>,
     within: Option<String>,
     #[serde(default)]
-    filter: Vec<query::Cond>,
-    sort: Option<Vec<query::Order>>,
+    filter: Vec<Cond>,
+    #[serde(default)]
+    sort: Vec<Order>,
     group: Option<String>,
     today: Option<String>,
     #[serde(default = "hundred")]
@@ -32,8 +35,8 @@ impl Command for Query {
 
     fn schema(&self) -> Value {
         let cond = json!({ "type": "object", "required": ["key", "op"], "properties": {
-            "key": string("属性名；title、kind、status 是卡本身的"),
-            "op": one_of("比较方式；ne 时缺这个属性也算，has 是列表里有这一项或文字里含这段", query::OPS),
+            "key": string("属性名；title、kind、status、created（创建那天）、boards（所在白板名，列表）、topics（所在主题名，列表）是卡本身的"),
+            "op": one_of("比较方式；ne 时缺这个属性也算，has 是列表里有这一项或文字里含这段", prop::OPS),
             "value": string("和 frontmatter 一样的写法，如 2026-11-30、true、3；today 是今天"),
         } });
         let order = json!({ "type": "object", "required": ["key"], "properties": {
@@ -57,21 +60,14 @@ impl Command for Query {
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
         let a: Args = parse_args(args)?;
-        let mut q = match &a.view {
-            Some(v) => cx.settings.views.get(v).cloned().ok_or_else(|| format!("没有这个存好的查询：{v}"))?,
-            None => query::Query::default(),
-        };
-        q.within = a.within.or(q.within);
-        q.filter.extend(a.filter);
-        q.sort = a.sort.unwrap_or(q.sort);
-        q.group = a.group.or(q.group);
-        let today = a.today.unwrap_or_else(|| chrono::Local::now().format("%Y-%m-%d").to_string());
+        let q = query::resolve(cx.settings, a.view.as_deref(), kb_domain::prop::Query { within: a.within, filter: a.filter, sort: a.sort, group: a.group })?;
+        let today = a.today.unwrap_or_else(crate::clock::today);
         let rows = query::run(cx.snap, &q, &today)?;
         let shown = &rows.cards[..rows.cards.len().min(a.limit)];
         let mut columns: Vec<(String, &str)> = Vec::new();
         for (k, raw) in shown.iter().filter_map(|id| cx.snap.props.get(id)).flatten() {
             if !columns.iter().any(|(c, _)| c == k) {
-                columns.push((k.clone(), props::value(raw).kind()));
+                columns.push((k.clone(), kb_domain::prop::value(raw).kind()));
             }
         }
         let cards: Vec<Value> = shown.iter().map(|id| json!({ "id": id, "title": cx.snap.nodes[id].title, "props": props::of(cx.snap, *id) })).collect();

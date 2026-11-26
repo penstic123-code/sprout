@@ -108,7 +108,7 @@ mod tests {
     use kb_domain::{Component, Id, Stroke};
 
     fn comp(x: f64) -> Component {
-        Component { id: Id(1), kind: "progress".into(), region: Id(2), parent: None, pos: [x, 0.0], data: String::new() }
+        Component { id: Id(1), kind: "progress".into(), region: Id(2), parent: None, pos: [x, 0.0], size: None, data: String::new() }
     }
 
     fn stroke(y: f64) -> Stroke {

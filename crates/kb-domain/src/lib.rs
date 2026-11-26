@@ -13,6 +13,7 @@ pub mod markdown;
 pub mod node;
 pub mod note;
 pub mod progress;
+pub mod prop;
 pub mod recall;
 pub mod relation_board;
 pub mod region;
@@ -25,6 +26,7 @@ pub mod shape;
 pub mod stroke;
 pub mod title_link;
 pub mod usage;
+pub mod view;
 
 pub use id::Id;
 pub use instance::Instance;

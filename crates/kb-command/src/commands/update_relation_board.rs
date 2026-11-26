@@ -88,7 +88,7 @@ impl Command for UpdateRelationBoard {
                 }
                 // 没给位置就放在区域的左上角：用户之后自己拖。
                 let pos = a.pos.unwrap_or([region.bounds[0], region.bounds[1]]);
-                (Component { id: new_id(), kind: relation_board::KIND.into(), region: frame.map_or(region.id, |f| f.region), parent: frame.map(|f| f.id), pos, data: String::new() }, rb)
+                (Component { id: new_id(), kind: relation_board::KIND.into(), region: frame.map_or(region.id, |f| f.region), parent: frame.map(|f| f.id), pos, size: None, data: String::new() }, rb)
             }
         };
         if let Some(t) = a.title.filter(|_| before.is_some()) {

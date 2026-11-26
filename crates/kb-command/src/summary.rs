@@ -1,13 +1,15 @@
 //! 活跃白板概要：区域内卡片的 id、标题、状态，以及它们之间的关系，跟着当时的快照走。
-//! 条数上限是 settings 里的一个数；超出的只说还有多少。区域里的进度组件、关系白板各一行（kb-domain 各自的 summary）。
+//! 条数上限是 settings 里的一个数；超出的只说还有多少。区域里的进度组件、关系白板、视图各一行（kb-domain 各自的 summary）。
 //! 每一项都是写法固定的一行，第一行写是哪块白板：AI 那边只发变化（design/tokens.md 第 1 节），按行比较、叠加（`summary_delta`）。
 
 use std::collections::HashSet;
 
-use kb_domain::{progress, relation_board, Id, RelationKind, RelationStatus, Snapshot};
+use kb_domain::{progress, relation_board, view, Id, RelationKind, RelationStatus, Snapshot};
+
+use crate::{view_rows, Settings};
 
 /// 概要的行（不带换行）。第一行只写是哪块白板、不含会变的数字：换没换白板就看它。
-pub fn canvas_summary(snap: &Snapshot, canvas: Option<Id>, max_items: usize) -> Vec<String> {
+pub fn canvas_summary(snap: &Snapshot, settings: &Settings, canvas: Option<Id>, max_items: usize) -> Vec<String> {
     let Some(region) = canvas.and_then(|id| snap.regions.get(&id)) else {
         return vec!["当前白板：没有活跃白板。".into()];
     };
@@ -48,6 +50,13 @@ pub fn canvas_summary(snap: &Snapshot, canvas: Option<Id>, max_items: usize) -> 
             out.push(format!("- 关系白板 {} {}", c.id, b.summary()));
         }
     }
+    let today = crate::clock::today();
+    for c in snap.components.values().filter(|c| c.region == region.id && c.kind == view::KIND).take(max_items) {
+        if let Ok(v) = serde_json::from_str::<view::View>(&c.data) {
+            let cards = view_rows::rows(snap, &v, settings, &today).map_or(0, |r| r.len());
+            out.push(format!("- 视图 {} {}", c.id, v.summary(cards)));
+        }
+    }
     out
 }
 
@@ -59,13 +68,13 @@ pub fn summary_delta(known: &[String], now: &[String]) -> Vec<String> {
 }
 
 /// 按名字或 id 找白板再出概要；不指定就取最新建的那块（id 按时间递增）。MCP 的 `board_summary` 用它。
-pub fn board_summary(snap: &Snapshot, region: Option<&str>, max_items: usize) -> Result<String, String> {
+pub fn board_summary(snap: &Snapshot, settings: &Settings, region: Option<&str>, max_items: usize) -> Result<String, String> {
     let found = match region {
         Some(key) => snap.region_named(key).map(|r| r.id),
         None => snap.regions.keys().max().copied(),
     };
     match (found, region) {
         (None, Some(key)) => Err(format!("没有这块白板：{key}")),
-        (id, _) => Ok(canvas_summary(snap, id, max_items).join("\n")),
+        (id, _) => Ok(canvas_summary(snap, settings, id, max_items).join("\n")),
     }
 }

@@ -58,7 +58,7 @@ impl Server {
         let mut args = Value::Object(args);
         if name == BOARD_SUMMARY {
             decode(&board_summary_schema(), &mut args, self.engine.store())?;
-            let text = board_summary(&self.engine.store().snapshot(), args["region"].as_str(), SUMMARY_MAX_ITEMS)?;
+            let text = board_summary(&self.engine.store().snapshot(), self.engine.settings(), args["region"].as_str(), SUMMARY_MAX_ITEMS)?;
             return shorten(&text, self.engine.store());
         }
         tool_call(&self.engine, name, args, &Ctx { deny: self.deny.to_vec(), ..Ctx::new(Actor::Mcp) }).map(|out| out.text)

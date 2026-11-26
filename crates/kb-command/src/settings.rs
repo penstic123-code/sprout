@@ -15,9 +15,16 @@ pub struct Settings {
     pub recall: RecallSettings,
     pub space: SpaceSettings,
     /// 存好的属性查询（design/properties.md），`query { view }` 按名字取；"今天"是其中的 `today`。
-    pub views: HashMap<String, crate::query::Query>,
+    pub views: HashMap<String, kb_domain::prop::Query>,
+    pub view: ViewSettings,
     pub draw: DrawSettings,
     pub output: crate::OutputSettings,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct ViewSettings {
+    /// 视图用的字段：规范名 → 默认的属性名（design/views.md）。有序，行里的键按这个顺序。
+    pub fields: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
