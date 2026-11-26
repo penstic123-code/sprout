@@ -374,7 +374,7 @@ impl BoardPage {
                 self.look(&settings);
             }
             Reply::Look(settings) => self.look(&settings),
-            Reply::Found(q, hits, chats) => self.search.found(q, hits, chats),
+            Reply::Found(q, hits, chats) => self.search.found(q, hits, chats, cx.snap, cx.theme),
             Reply::Read(name, v) => {
                 self.recall.reply(name, &v);
                 self.inbox.reply(name, &v);

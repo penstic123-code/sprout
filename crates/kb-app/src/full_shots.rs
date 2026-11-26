@@ -107,12 +107,12 @@ pub fn run(s: &mut Shooter, theme: &Theme, engine: &Engine, snap: &Arc<Snapshot>
                 let at = n.body.find(&query).unwrap_or(0);
                 let snippet: String = n.body[at..].split_whitespace().collect::<Vec<_>>().join(" ").chars().take(60).collect();
                 let region = snap.instances.iter().find(|i| i.node == n.id).and_then(|i| snap.regions.get(&i.region));
-                Hit { id: n.id, title: n.title.clone(), snippet, kind: n.kind.clone(), region: region.map(|r| r.name.clone()), region_style: region.and_then(|r| r.style.clone()) }
+                Hit { id: n.id, title: n.title.clone(), snippet, kind: n.kind.clone(), region: region.map(|r| r.name.clone()), region_id: region.map(|r| r.id), tag_color: None }
             })
             .collect();
         w.search.query = query.clone();
         w.search.show();
-        w.search.found(query, hits, Vec::new());
+        w.search.found(query, hits, Vec::new(), snap, theme);
         w.settle();
         w.shoot(s, &format!("full/{tag}-search"));
 

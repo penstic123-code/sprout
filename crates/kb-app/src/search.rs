@@ -3,7 +3,8 @@
 
 use std::ops::Range;
 
-use kb_domain::Id;
+use kb_domain::{Id, Snapshot};
+use kb_theme::Theme;
 
 /// 一条结果：卡的 id、标题和命中处的摘要（一行）。
 pub struct Hit {
@@ -13,8 +14,9 @@ pub struct Hit {
     /// 卡的种类（行首图标）；摆在哪块白板（右边小签，没摆的 None）。
     pub kind: String,
     pub region: Option<String>,
-    /// 那块区域的样式覆盖（取区域色签的颜色）。
-    pub region_style: Option<String>,
+    pub region_id: Option<Id>,
+    /// 区域色签的颜色：结果回来时按 `Theme::region_solid` 算一次（`Search::found`），画的时候直接用。
+    pub tag_color: Option<[f32; 4]>,
 }
 
 /// 一个搜到的对话：id、标题、命中处的摘要。
@@ -64,7 +66,10 @@ impl Search {
         Some(q)
     }
 
-    pub fn found(&mut self, query: String, hits: Vec<Hit>, chats: Vec<ChatHit>) {
+    pub fn found(&mut self, query: String, mut hits: Vec<Hit>, chats: Vec<ChatHit>, snap: &Snapshot, theme: &Theme) {
+        for h in &mut hits {
+            h.tag_color = h.region_id.and_then(|r| theme.region_solid(snap.regions.get(&r)?.style.as_deref())).map(|c| c.0);
+        }
         self.waiting = None;
         self.shown = query;
         self.hits = hits;

@@ -109,7 +109,7 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
                 Entry::Tool { name, brief } if name == "create" => {
                     let (title, region) = model::card_ref(brief.as_deref(), snap);
                     let name = region.and_then(|r| snap.regions.get(&r)).map(|r| r.name.clone()).unwrap_or_default();
-                    (title, name, region.and_then(|r| crate::me_page::region_color(theme, snap, r)).map(|c| c.0))
+                    (title, name, region.and_then(|r| theme.region_solid(snap.regions.get(&r)?.style.as_deref())).map(|c| c.0))
                 }
                 _ => Default::default(),
             })

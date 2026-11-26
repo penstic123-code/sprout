@@ -77,7 +77,7 @@ impl Drawing for Gallery {
             let foot = r[3] - pad - tag_h;
             let mut x = r[0] + pad;
             if let Some(c) = &row.chip {
-                if let Some(color) = card::solid(&mut looks, c.tint.as_deref()) {
+                if let Some(color) = card::chip_solid(vx.cx.theme, &mut looks, c) {
                     let (cw, ch) = (chip.size[0] * k, chip.size[1] * k);
                     card::pill(p, [x, foot + (tag_h - ch) / 2.0, x + cw, foot + (tag_h + ch) / 2.0], chip.radius * k, color);
                     x += cw + pad / 2.0;

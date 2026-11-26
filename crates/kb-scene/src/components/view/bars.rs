@@ -52,7 +52,7 @@ impl Drawing for Bars {
         for (i, row) in vx.feed.rows[..n].iter().enumerate() {
             let y = b[1] + i as f32 * pitch;
             let top = y + (pitch - line_h - gap - bar_h) / 2.0;
-            let color = card::solid(&mut looks, row.chip.as_ref().and_then(|c| c.tint.as_deref()));
+            let color = row.chip.as_ref().and_then(|c| card::chip_solid(theme, &mut looks, c));
             let mut x = b[0];
             if let Some(c) = color {
                 card::pill(p, [x, top + (line_h - ch) / 2.0, x + cw, top + (line_h + ch) / 2.0], chip.radius * k, c);

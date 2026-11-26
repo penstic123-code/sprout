@@ -164,10 +164,6 @@ fn rect(g: &Grid, w: &WeekRule, k: f32, (day, s, e): (usize, f32, f32), lane: us
     [g.x(day as f32 + lane as f32 / (lanes + 1) as f32) + gap, g.y(s) + gap / 2.0, g.x(day as f32 + 1.0) - gap, g.y(e) - gap / 2.0]
 }
 
-fn tint(row: &Row) -> Option<&str> {
-    row.chip.as_ref().and_then(|c| c.tint.as_deref())
-}
-
 /// 正拖着的事件：（它、挪了多少）。
 fn held<'a, 'e>(vx: &Vx, evs: &'e [Ev<'a>]) -> Option<(&'e Ev<'a>, [f32; 2])> {
     vx.cx.lift.and_then(|(id, by)| evs.iter().find(|e| e.row.id == id).map(|e| (e, by)))
@@ -262,7 +258,7 @@ impl Drawing for Calendar {
         let base = p.opacity;
         for ev in evs.iter().filter(|e| held.is_none_or(|(h, _)| h.row.id != e.row.id)) {
             p.opacity = if vx.feed.lit(ev.row) { base } else { base * dim };
-            let es = looks.get(tint(ev.row), false);
+            let es = looks.get(card::chip_tint(theme, ev.row).as_deref(), false);
             Self::event(p, es, ev.row, rect(&g, w, k, (ev.day, ev.s, ev.e), ev.lane, ev.lanes), (ev.s, ev.e), w.short);
         }
         p.opacity = base;
@@ -281,7 +277,7 @@ impl Drawing for Calendar {
         // 拖着的那块最后画、浮起，按落下的样子（吸好的分钟、列）。
         if let Some((ev, by)) = held {
             let to = shifted(ev, by, vx.cx.grip, &g, w);
-            let es = looks.get(tint(ev.row), true);
+            let es = looks.get(card::chip_tint(theme, ev.row).as_deref(), true);
             Self::event(p, es, ev.row, rect(&g, w, k, to, 0, 1), (to.1, to.2), w.short);
         }
     }

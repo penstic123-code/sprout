@@ -241,10 +241,15 @@ impl Theme {
         value.try_into().map_err(|e: toml::de::Error| e.to_string())
     }
 
-    /// 区域色：区域样式覆盖里写的色板，取它那一家的 solid；没写色板是 None（页和搜索里区域的色签、引文竖条用它）。
+    /// 区域样式里写的色板名；没写是 None。
+    pub fn region_tint(&self, style: Option<&str>) -> Option<String> {
+        self.parse_patch(style?).ok()?.tint
+    }
+
+    /// 区域色（全应用唯一一条规则，restyle-v3.md 1.6）：区域样式里的色板，取它那一家的 solid；没写色板是 None。
+    /// 页、搜索、聊天、视图色签都调它。
     pub fn region_solid(&self, style: Option<&str>) -> Option<crate::Rgba> {
-        let tint = self.parse_patch(style?).ok()?.tint?;
-        self.palette.get(&tint)?.get("solid")
+        self.palette.get(&self.region_tint(style)?)?.get("solid")
     }
 }
 
