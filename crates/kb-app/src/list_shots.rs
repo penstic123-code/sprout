@@ -5,23 +5,32 @@ use std::sync::Arc;
 
 use kb_domain::{Id, Instance, Node, Snapshot, region::Region};
 use kb_theme::Theme;
-use kb_ui::{Input, UiState};
+use kb_ui::Input;
 
 use crate::{
     chat::ChatPane,
-    layers::{self, Pass},
     list_page::ListPage,
     overlays::Overlay,
     page::Nav,
-    shots::{Env, SIZES, Shooter},
+    shots::{Rig, Env, SIZES, Shooter},
 };
+
+/// 基准：目录 + 卡片流页（两千张卡）来回滚 `PAN_FRAMES` 帧，每帧交一份清单。
+pub(crate) fn pan(theme: &Theme, size: (u32, u32, f64), sink: &mut dyn FnMut(kb_scene::DrawList)) {
+    let snap = Arc::new(crate::fake::snapshot(2000));
+    let mut sh = Shot::new(theme, size, snap.clone());
+    sh.page.show(&snap, None);
+    for k in 0..crate::shots::PAN_FRAMES {
+        sink(sh.step(&crate::shots::pan_wheel(size, k)));
+    }
+}
 
 pub fn run(c: &Env) {
     let theme: Theme = c.files.load().expect("主题有错");
     let mut s = Shooter::new(&c.snap, c.dir);
     let snap = Arc::new(fake());
     for size in SIZES {
-        let tag = format!("{}x{}", size.0, size.1);
+        let tag = crate::shots::tag(size);
         let mut sh = Shot::new(&theme, size, snap.clone());
         sh.page.show(&snap, None);
         sh.shoot(&mut s, &format!("{tag}-recent"));
@@ -33,32 +42,25 @@ pub fn run(c: &Env) {
 struct Shot<'a> {
     theme: &'a Theme,
     size: (u32, u32, f64),
-    ui: UiState,
-    nav: Nav,
-    pane: ChatPane,
+    cover: Rig,
     page: ListPage,
     snap: Arc<Snapshot>,
 }
 
 impl<'a> Shot<'a> {
     fn new(theme: &'a Theme, size: (u32, u32, f64), snap: Arc<Snapshot>) -> Self {
-        Shot { theme, size, ui: UiState::default(), nav: Nav::new(), pane: ChatPane::default(), page: ListPage::default(), snap }
+        Shot { theme, size, cover: Rig::new(Nav::new(), ChatPane::default()), page: ListPage::default(), snap }
+    }
+
+    fn step(&mut self, input: &Input) -> kb_scene::DrawList {
+        let f = crate::shots::page_in(self.theme, &self.snap, input, self.size);
+        let page = &mut self.page;
+        self.cover.frame(&f, false, |ui| page.frame(ui, &f)).0.list
     }
 
     fn shoot(&mut self, s: &mut Shooter, name: &str) {
-        let theme = self.theme;
-        let (w, h, dpr) = self.size;
-        let win = [w as f32, h as f32];
-        let d = dpr as f32;
-        let input = Input::default();
-        let pass = Pass { theme, input: &input, dpr: d, now: 0.0, reduced: false, win, search: None, zen: false };
-        let f = crate::shots::page_in(theme, &self.snap, &input, win, d);
-        let (pane, page, snap) = (&mut self.pane, &mut self.page, self.snap.clone());
-        let (_, out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| {
-            ui.layer(layers::CHAT, |ui| pane.frame(ui, &snap, theme, win, d));
-            ui.layer(layers::COVER, |ui| page.frame(ui, &f));
-        });
-        s.save(name, &out.list, [self.size.0, self.size.1]);
+        let list = self.step(&Input::default());
+        s.save(name, &list, [self.size.0, self.size.1]);
     }
 }
 

@@ -1,16 +1,27 @@
 //! 离屏截图的唯一入口：`kb-app --shots <组> <目录>`，不开窗口，各组各场景画成 PNG（检查外观用，不进正式流程）。
 //! 一张表 `GROUPS`：组 → [(场景名, fn)]；每个场景的图放在 `<目录>/<场景名>/` 下。新加场景只在这张表里加一行。
 //! 画帧统一走 `Stage`（和窗口、bench 同一份每帧步骤）；这里的 `Shooter` 管无窗口的 GPU 设备、取景和存 PNG。
+//! 各截图文件共用的搭架子也在这里：`scratch` / `demo_root`（每组自己的临时库）、`tag`（文件名里的尺寸）、`Rig`（盖页的聊天栏 + 页 + 导航）、
+//! `plain`（空的界面状态）、`DAY` / `today` / `pin_clock`（固定的今天和时钟）。截图必须两遍一样：不读本机钟、不按散列表的遍历顺序取数据。
 
-use std::{collections::HashSet, path::Path, sync::Arc};
+use std::{path::{Path, PathBuf}, sync::Arc};
 
 use kb_command::Engine;
-use kb_domain::{Id, Snapshot};
+use kb_domain::{Snapshot, view::Feeds};
 use kb_render::{Renderer, device, readback};
 use kb_scene::{Board, DrawList, Ui, Viewport};
+use kb_ui::UiState;
 use kb_theme::Theme;
 
-use crate::{books::Books, stage::Stage, themes::Files};
+use crate::{
+    books::Books,
+    chat::ChatPane,
+    layers::{self, Pass},
+    overlays::PageIn,
+    page::Nav,
+    stage::Stage,
+    themes::Files,
+};
 
 /// （宽, 高, 系统缩放）
 pub const SIZES: [(u32, u32, f64); 2] = [(1280, 800, 1.0), (1920, 1080, 1.5)];
@@ -165,16 +176,90 @@ pub fn fit_points(view: &mut Viewport, points: impl IntoIterator<Item = [f64; 2]
 
 /// 没有选中、没有悬停的界面状态。
 pub fn plain(cursor: Option<[f32; 2]>) -> Ui<'static> {
-    static NONE: std::sync::LazyLock<HashSet<Id>> = std::sync::LazyLock::new(HashSet::new);
-    Ui { cursor, selected: &NONE, drag: None, marks: Default::default(), size: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, bend: None, ink: false, sound: Default::default(), views: None, lift: None, preview: None, hidden: None }
+    Ui { cursor, ..Default::default() }
 }
 
 /// 盖层页截图的共用输入（overlays.rs `PageIn`）：白板露出来的那块按聊天展开算，页没用到的几样给空的；
 /// 调用方用 `PageIn { now, unix, .. }` 改自己要的。
-pub fn page_in<'a>(theme: &'a Theme, snap: &'a Arc<Snapshot>, input: &'a kb_ui::Input, win: [f32; 2], d: f32) -> crate::overlays::PageIn<'a> {
-    static FEEDS: std::sync::LazyLock<kb_domain::view::Feeds> = std::sync::LazyLock::new(Default::default);
+pub fn page_in<'a>(theme: &'a Theme, snap: &'a Arc<Snapshot>, input: &'a kb_ui::Input, (w, h, dpr): (u32, u32, f64)) -> PageIn<'a> {
+    static FEEDS: std::sync::LazyLock<Feeds> = std::sync::LazyLock::new(Default::default);
     static CMD: std::sync::LazyLock<kb_command::Settings> = std::sync::LazyLock::new(crate::vault::default_settings);
     static AI: std::sync::LazyLock<crate::ai::AiInfo> = std::sync::LazyLock::new(Default::default);
-    let area = crate::layers::board_area(theme, false, win, d);
-    crate::overlays::PageIn { theme, snap, area, win, input, pointer: input.pointer, dpr: d, now: 0.0, unix: 0, reduced: false, root: None, feeds: &FEEDS, cfg: &CMD.page, today: "", ai: &AI }
+    let (win, d) = ([w as f32, h as f32], dpr as f32);
+    let area = layers::board_area(theme, false, win, d);
+    PageIn { theme, snap, area, win, input, pointer: input.pointer, dpr: d, now: 0.0, unix: 0, reduced: false, root: None, feeds: &FEEDS, cfg: &CMD.page, today: "", ai: &AI }
+}
+
+/// 盖页截图的壳（Rig：架子）：聊天面板垫底、盖页压上、导航在最上（窗口里同一条路，layers::run）。页自己的状态由各截图文件管。
+pub struct Rig {
+    pub ui: UiState,
+    pub nav: Nav,
+    pub pane: ChatPane,
+}
+
+impl Rig {
+    pub fn new(nav: Nav, pane: ChatPane) -> Self {
+        Rig { ui: UiState::default(), nav, pane }
+    }
+
+    /// 画一帧：page 摆盖页（返回它还在动没有）；zen 开着（复习页）导航和聊天退下。返回合成好的输出和 page 的返回值。
+    pub fn frame(&mut self, f: &PageIn, zen: bool, page: impl FnOnce(&mut kb_ui::Ui) -> bool) -> (kb_ui::Output, bool) {
+        let pass = Pass { theme: f.theme, input: f.input, dpr: f.dpr, now: f.now, reduced: f.reduced, win: f.win, search: None, zen };
+        let pane = &mut self.pane;
+        let mut busy = false;
+        let (_, out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| {
+            if !zen {
+                ui.layer(layers::CHAT, |ui| pane.frame(ui, f.snap, f.theme, f.win, f.dpr));
+            }
+            busy = ui.layer(layers::COVER, page);
+        });
+        (out, busy)
+    }
+}
+
+/// 尺寸标签（文件名里的 `1280x800`）。
+pub fn tag(size: (u32, u32, f64)) -> String {
+    format!("{}x{}", size.0, size.1)
+}
+
+/// 截图里的"今天"：假数据按它排日期，不读本机钟（两次跑出来才一样）。
+pub const DAY: &str = "2026-11-26";
+
+pub fn today() -> chrono::NaiveDate {
+    chrono::NaiveDate::parse_from_str(DAY, "%Y-%m-%d").expect("DAY 是合法日期")
+}
+
+/// 视图的"现在"定在 15:40（views.rs 平时每分钟盖本机钟）。
+pub fn pin_clock<'a>(feeds: impl IntoIterator<Item = &'a mut Arc<kb_domain::view::Feed>>) {
+    for f in feeds {
+        if let Some(clock) = Arc::make_mut(f).clock.as_mut() {
+            clock.now = format!("{DAY}T15:40");
+        }
+    }
+}
+
+/// 一组截图自己的临时目录（每次先清空）：各组用各自的名字，两组同时跑也不会互相覆盖。
+pub fn scratch(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("kb-shots-{name}"));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("建临时目录");
+    dir
+}
+
+/// 临时演示库：笔记文件夹里有演示图片，`files/cup.png` 是同一张（笔记里写 `../files/cup.png`，和 attach 写的一样）。
+pub fn demo_root(name: &str) -> PathBuf {
+    let root = scratch(name);
+    crate::demo::images(&root);
+    let files = root.join(kb_domain::media::FILES_DIR);
+    std::fs::create_dir_all(&files).expect("建 files 文件夹");
+    std::fs::copy(root.join(kb_domain::note::NOTES_DIR).join("cup.png"), files.join("cup.png")).expect("复制演示图片");
+    root
+}
+
+/// 基准里盖页平移的帧数、每帧的滚轮：每 30 帧换一个方向，指针放在窗口中间（bench_pages.rs）。
+pub const PAN_FRAMES: usize = 130;
+
+pub fn pan_wheel(size: (u32, u32, f64), frame: usize) -> kb_ui::Input {
+    let wheel = if frame / 30 % 2 == 0 { 40.0 } else { -40.0 };
+    kb_ui::Input { pointer: Some([size.0 as f32 / 2.0, size.1 as f32 / 2.0]), wheel, ..Default::default() }
 }

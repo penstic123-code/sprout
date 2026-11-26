@@ -45,12 +45,11 @@ pub fn run(c: &Env) {
     snap.props.insert(locked, vec![(kb_domain::prop::LOCKED.to_string(), "true".to_string())]);
     let snap = Arc::new(snap);
     let mut s = Shooter::new(&snap, c.dir);
-    let root = std::env::temp_dir().join("kb-paper-shots");
-    crate::demo::images(&root);
+    let root = crate::shots::demo_root("edit");
     s.images(root);
     for sz in SIZES {
         let v = view(sz, ZOOM);
-        let tag = format!("{}x{}", sz.0, sz.1);
+        let tag = crate::shots::tag(sz);
         // 选中一张：选中框 + 八个手柄（白板先画一帧让状态过渡走完）。
         let one: HashSet<Id> = [id].into();
         let ui = || Ui { selected: &one, marks: Marks { handles: Some((rect(&v, at, size), Handles::All)), ..Marks::default() }, ..plain(None) };

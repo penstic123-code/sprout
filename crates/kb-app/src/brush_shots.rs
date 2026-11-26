@@ -109,7 +109,7 @@ pub fn run(c: &Env) {
     };
     let ai_at = cards.iter().take(4).fold([0.0, 0.0], |m, c| [m[0] + c.pos[0] / 4.0, m[1] + c.pos[1] / 4.0]);
     for size in SIZES {
-        let tag = format!("{}x{}", size.0, size.1);
+        let tag = crate::shots::tag(size);
         for zoom in [0.6, 1.0, 2.0] {
             sh.shoot_with(&format!("{tag}-brushes-{zoom}"), &s, &theme, &[(view(size, zoom, [left + 260.0, floor + 260.0]), plain(None), 0.0)]);
             sh.shoot_with(&format!("{tag}-ai-{zoom}"), &ai, &theme, &[(view(size, zoom, ai_at), plain(None), 0.0)]);

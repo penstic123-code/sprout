@@ -16,7 +16,7 @@ const ZOOMS: [(&str, f64); 4] = [("card", 1.25), ("label", 0.6), ("far", 0.25), 
 
 pub fn run(c: &Env) {
     let theme = c.files.load().expect("主题有错");
-    let today = chrono::Local::now().date_naive();
+    let today = crate::shots::today();
     let mut snap = crate::fake::flat(60);
     // 两个视图放在卡的上方：x 取卡的中间，y 在最上面那张卡再往上一截。
     let (lo, hi) = snap.instances.iter().fold(([f64::MAX; 2], [f64::MIN; 2]), |(lo, hi), i| ([lo[0].min(i.pos[0]), lo[1].min(i.pos[1])], [hi[0].max(i.pos[0]), hi[1].max(i.pos[1])]));
@@ -50,41 +50,37 @@ pub fn run(c: &Env) {
         Arc::make_mut(f).focus = first;
     }
     // 现在定在 15:40（views.rs 平时每分钟盖真的），截图才稳定。
-    for f in feeds.values_mut().chain(next.values_mut()) {
-        if let Some(clock) = Arc::make_mut(f).clock.as_mut() {
-            clock.now = format!("{today_s}T15:40");
-        }
-    }
+    crate::shots::pin_clock(feeds.values_mut().chain(next.values_mut()));
     let ui = || Ui { views: Some(&feeds), ..plain(None) };
     let mut s = Shooter::new(&snap, c.dir);
     for size in SIZES {
         for (name, zoom) in ZOOMS {
             let mut v = s.view(size, zoom);
             v.center_on([at[0] + 30.0, at[1] + 120.0]);
-            s.shoot(&format!("{}x{}-{name}", size.0, size.1), &theme, &[(v, ui(), 0.0)]);
+            s.shoot(&format!("{}-{name}", crate::shots::tag(size)), &theme, &[(v, ui(), 0.0)]);
             let mut v = s.view(size, zoom);
             v.center_on(tree_at);
-            s.shoot(&format!("{}x{}-tree-{name}", size.0, size.1), &theme, &[(v, ui(), 0.0)]);
+            s.shoot(&format!("{}-tree-{name}", crate::shots::tag(size)), &theme, &[(v, ui(), 0.0)]);
             for (tag, dx) in [("month", -1400.0), ("day", 0.0), ("timeline", 1400.0)] {
                 let mut v = s.view(size, zoom);
                 v.center_on([time_at[0] + dx, time_at[1]]);
-                s.shoot(&format!("{}x{}-{tag}-{name}", size.0, size.1), &theme, &[(v, ui(), 0.0)]);
+                s.shoot(&format!("{}-{tag}-{name}", crate::shots::tag(size)), &theme, &[(v, ui(), 0.0)]);
             }
             for (tag, dx) in [("board", -820.0), ("gallery", 0.0), ("matrix", 760.0)] {
                 let mut v = s.view(size, zoom);
                 v.center_on([plan_at[0] + dx, plan_at[1]]);
-                s.shoot(&format!("{}x{}-{tag}-{name}", size.0, size.1), &theme, &[(v, ui(), 0.0)]);
+                s.shoot(&format!("{}-{tag}-{name}", crate::shots::tag(size)), &theme, &[(v, ui(), 0.0)]);
             }
         }
         let mut v = s.view(size, ZOOMS[0].1);
         v.center_on([time_at[0] - 1400.0, time_at[1]]);
-        s.shoot(&format!("{}x{}-month-next", size.0, size.1), &theme, &[(v, Ui { views: Some(&next), ..plain(None) }, 0.0)]);
+        s.shoot(&format!("{}-month-next", crate::shots::tag(size)), &theme, &[(v, Ui { views: Some(&next), ..plain(None) }, 0.0)]);
         let mut v = s.view(size, ZOOMS[0].1);
         v.center_on([plan_at[0] + 760.0, plan_at[1]]);
-        s.shoot(&format!("{}x{}-plan-lit", size.0, size.1), &theme, &[(v, Ui { views: Some(&lit), ..plain(None) }, 0.0)]);
+        s.shoot(&format!("{}-plan-lit", crate::shots::tag(size)), &theme, &[(v, Ui { views: Some(&lit), ..plain(None) }, 0.0)]);
         let mut v = s.view(size, ZOOMS[0].1);
         v.center_on(tree_at);
-        s.shoot(&format!("{}x{}-tree-lit", size.0, size.1), &theme, &[(v, Ui { views: Some(&lit), ..plain(None) }, 0.0)]);
+        s.shoot(&format!("{}-tree-lit", crate::shots::tag(size)), &theme, &[(v, Ui { views: Some(&lit), ..plain(None) }, 0.0)]);
     }
 }
 

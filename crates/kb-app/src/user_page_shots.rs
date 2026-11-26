@@ -8,21 +8,26 @@ use std::sync::Arc;
 use kb_command::page_template;
 use kb_domain::{Id, Region, Snapshot, view::Feeds};
 use kb_theme::Theme;
-use kb_ui::{Input, UiState};
+use kb_ui::Input;
 
 use crate::{
     chat::ChatPane,
-    layers::{self, Pass},
     overlays::{Overlay, PageIn},
     page::{Nav, Opens},
-    shots::{Env, SIZES, Shooter},
+    shots::{Rig, DAY, Env, SIZES, Shooter},
     user_page::UserPages,
 };
 
-pub fn run(c: &Env) {
-    let theme: Theme = c.files.load().expect("主题有错");
-    let today = chrono::Local::now().date_naive();
-    let day = today.format("%Y-%m-%d").to_string();
+/// 假白板和行：截图和基准（bench_pages.rs）共用。with_sheet 是只有一块表格的页面（顶替主页出现在导航上）。
+struct World {
+    snap: Arc<Snapshot>,
+    with_sheet: Arc<Snapshot>,
+    feeds: Feeds,
+    settings: kb_command::Settings,
+}
+
+fn world() -> World {
+    let (today, day) = (crate::shots::today(), DAY);
     let settings = crate::vault::default_settings();
     let mut snap = crate::fake::flat(60);
     crate::fake::with_views(&mut snap, [0.0, 0.0], today);
@@ -34,16 +39,33 @@ pub fn run(c: &Env) {
     let snap = Arc::new(snap);
     // 待确认的提议在库里的聊天消息里，快照里没有：照样张手写四条。
     let waiting: Vec<_> = ["周六去旧书市 → 灵感", "雨后的梧桐 + 梧桐叶的颜色", "债务与风险 — 土地财政是发动机", "可供性与意图 → 课程"].into_iter().enumerate().map(|(i, label)| kb_domain::view::Pending { message: Id(7), index: i, label: label.into() }).collect();
-    let feeds = crate::views::run(&snap, &settings, &day, &waiting, &Default::default());
+    let mut feeds = crate::views::run(&snap, &settings, day, &waiting, &Default::default());
+    crate::shots::pin_clock(feeds.values_mut());
     // 表格组件（design/views.md「表格组件」）：一张只有手填表的页面，格子里数字、日期、是非各按值认。
     let sheet = r#"{ "kind": "sheet", "at": [0, 0], "size": [15, 8], "data": { "title": "采购", "cols": [{ "key": "a", "label": "名称" }, { "key": "b", "label": "数量" }, { "key": "c", "label": "日期" }, { "key": "d", "label": "买了" }], "rows": [{ "key": "r1", "cells": { "a": "稿纸", "b": "12", "c": "2026-11-30", "d": "true" } }, { "key": "r2", "cells": { "a": "墨水", "b": "3", "c": "2026-12-02", "d": "false" } }, { "key": "r3" }] } }"#;
     // 只有这一块的页面，id 比主页小：`page_from("home")` 取最小的，所以它顶替主页出现在导航的"主页"上。
     let mut with_sheet = (*snap).clone();
     add_page(&mut with_sheet, &settings.page, 0x9a9e_0000, "表格", "home", Some(sheet));
     let with_sheet = Arc::new(with_sheet);
+    World { snap, with_sheet, feeds, settings }
+}
+
+/// 基准：主页的各块来回滚 `PAN_FRAMES` 帧，每帧交一份清单。
+pub(crate) fn pan(theme: &Theme, size: (u32, u32, f64), sink: &mut dyn FnMut(kb_scene::DrawList)) {
+    let w = world();
+    let mut sh = Shot::new(theme, &w.snap, &w.feeds, &w.settings.page, DAY, size);
+    for k in 0..crate::shots::PAN_FRAMES {
+        sink(sh.step(crate::shots::pan_wheel(size, k)));
+    }
+}
+
+pub fn run(c: &Env) {
+    let theme: Theme = c.files.load().expect("主题有错");
+    let World { snap, with_sheet, feeds, settings } = world();
+    let day = DAY;
     let mut s = Shooter::new(&snap, c.dir);
     for size in SIZES {
-        let tag = format!("{}x{}", size.0, size.1);
+        let tag = crate::shots::tag(size);
         // 每个场景一份新的页面状态：截图没有命令线程，上一场松手留下的落点预览不带进下一场。
         let new = || Shot::new(&theme, &snap, &feeds, &settings.page, &day, size);
         let mut sh = new();
@@ -102,9 +124,7 @@ struct Shot<'a> {
     cfg: &'a kb_command::PageSettings,
     day: &'a str,
     size: (u32, u32, f64),
-    ui: UiState,
-    nav: Nav,
-    pane: ChatPane,
+    cover: Rig,
     pages: UserPages,
     now: f64,
 }
@@ -115,7 +135,7 @@ impl<'a> Shot<'a> {
         nav.mark(Opens::Home);
         let mut pages = UserPages::default();
         pages.show_home();
-        let mut sh = Shot { theme, snap, feeds, cfg, day, size, ui: UiState::default(), nav, pane: ChatPane::default(), pages, now: 0.0 };
+        let mut sh = Shot { theme, snap, feeds, cfg, day, size, cover: Rig::new(nav, ChatPane::default()), pages, now: 0.0 };
         // 先画一帧：块的矩形、命中表有了，后面才指得准。
         sh.step(Input::default());
         sh
@@ -133,17 +153,9 @@ impl<'a> Shot<'a> {
     }
 
     fn step(&mut self, input: Input) -> kb_scene::DrawList {
-        let theme = self.theme;
-        let (w, h, dpr) = self.size;
-        let win = [w as f32, h as f32];
-        let d = dpr as f32;
-        let pass = Pass { theme, input: &input, dpr: d, now: self.now, reduced: false, win, search: None, zen: false };
-        let f = PageIn { feeds: self.feeds, cfg: self.cfg, today: self.day, now: self.now, ..crate::shots::page_in(theme, self.snap, &input, win, d) };
-        let (pane, pages, snap) = (&mut self.pane, &mut self.pages, self.snap);
-        let (_, out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| {
-            ui.layer(layers::CHAT, |ui| pane.frame(ui, snap, theme, win, d));
-            ui.layer(layers::COVER, |ui| pages.frame(ui, &f));
-        });
+        let f = PageIn { feeds: self.feeds, cfg: self.cfg, today: self.day, now: self.now, ..crate::shots::page_in(self.theme, self.snap, &input, self.size) };
+        let pages = &mut self.pages;
+        let (out, _) = self.cover.frame(&f, false, |ui| pages.frame(ui, &f));
         self.pages.handle(&out.events, &f);
         self.pages.take();
         self.now += 1.0 / 60.0;

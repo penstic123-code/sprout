@@ -228,6 +228,18 @@ $rules += @{ Id = 'R28'; Level = '黄'; Find = {
     Grep '"name":\s*"(place|move)"' { param($p) $p -eq 'crates/kb-app/src/ops.rs' }
 } }
 
+# R29 红（查：kb-app 的 `*_shots.rs` 里直接用 `std::env::temp_dir()`；防：两组截图共用一个临时目录、互相覆盖素材（edit 和 paper 撞过）。
+# 临时目录一律走 `shots::scratch(组名)` / `shots::demo_root(组名)`，每组一个、每次先清空，见审查 2026-11-26-topdown2-B B17）。
+$rules += @{ Id = 'R29'; Level = '红'; Find = {
+    Grep 'temp_dir\(\)' { param($p) $p -like 'crates/kb-app/src/*_shots.rs' }
+} }
+
+# R30 黄（查：kb-app 里单行写满字段的 `Ui { ... }`（kb_scene 的界面状态）字面量，没有 `..`；防：kb_scene::Ui 每加一个字段要改好几处。
+# 一律 `Ui { 要改的字段, ..Default::default() }`（或 shots 里的 `..plain(None)`）。多行的是 board_page.rs 窗口里那一处真构造。审查 B17）。
+$rules += @{ Id = 'R30'; Level = '黄'; Find = {
+    Grep '\bUi \{ ' { param($p) $p -like 'crates/kb-app/src/*' -and $p -ne 'crates/kb-app/src/shots.rs' } | Where-Object { $_.Text -notmatch '\.\.' }
+} }
+
 # ---- 运行 ----
 if (Test-Path $baselineFile) { $base = [IO.File]::ReadAllLines($baselineFile, $utf8) | Where-Object { $_ } } else { $base = @() }
 $fail = 0; $freeze = @()

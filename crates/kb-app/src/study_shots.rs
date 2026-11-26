@@ -14,13 +14,12 @@ use crate::{
 
 pub fn run(c: &Env) {
     let theme: Theme = c.files.load().expect("主题有错");
-    let root = std::env::temp_dir().join("kb-study-shots");
-    crate::demo::images(&root);
+    let root = crate::shots::demo_root("study");
     let mut s = Shooter::new(&c.snap, c.dir);
     s.images(root);
     let idle = Input::default();
     for size in SIZES {
-        let tag = format!("{}x{}", size.0, size.1);
+        let tag = crate::shots::tag(size);
         // 每种题型：揭开前、揭开后（选择、填空、作答先替用户作答）。
         for (n, name) in ["qa", "img", "choice", "multi", "cloze", "type"].iter().enumerate() {
             let mut sh = start(&theme, size, Reveal::Flip, n);

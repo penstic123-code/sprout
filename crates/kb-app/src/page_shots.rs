@@ -80,8 +80,7 @@ struct Shot<'a> {
 
 pub fn run(c: &Env) {
     let theme: Theme = c.files.load().expect("主题有错");
-    let root = std::env::temp_dir().join("kb-page-shots");
-    crate::demo::images(&root);
+    let root = crate::shots::demo_root("page");
     // 框里关系最多的卡（关系那几行有字）换上样文；镜头先飞进它所在的框，再以缩放 1 对着它（局部坐标）。
     let degree = |n: Id| c.snap.relations.iter().filter(|r| r.from == n || r.to == n).count();
     let inst = c.snap.instances.iter().filter(|i| i.parent.is_some()).max_by_key(|i| degree(i.node)).expect("演示库里有卡").clone();
@@ -136,7 +135,7 @@ pub fn run(c: &Env) {
         sh.shoot(&mut s, &format!("{tag}-new"));
     }
     for size in SIZES {
-        let tag = format!("{}x{}", size.0, size.1);
+        let tag = crate::shots::tag(size);
         for (name, snap) in [("ink", ink(&theme, &snap, inst.node, false)), ("ink-edited", ink(&theme, &snap, inst.node, true))] {
             let mut sh = Shot::new(&theme, &snap, &root, &cull, &inst, size);
             sh.settle(None);

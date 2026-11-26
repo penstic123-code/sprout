@@ -6,15 +6,15 @@ use std::sync::Arc;
 
 use kb_scene::DrawList;
 use kb_theme::Theme;
-use kb_ui::{Input, UiState};
+use kb_ui::Input;
 
 use crate::{
     chat::ChatPane,
     inbox_page::InboxPage,
     inbox_shots::{fake, now, regions},
-    layers::{self, Pass},
+    layers,
     page::Nav,
-    shots::{Env, SIZES, Shooter, plain},
+    shots::{Rig, Env, SIZES, Shooter, plain},
     overlays::PageIn,
     tray::Tray,
 };
@@ -24,7 +24,7 @@ pub fn run(c: &Env) {
     let mut s = Shooter::new(&c.snap, c.dir);
     let tints = Arc::new(regions());
     for size in SIZES {
-        let tag = format!("{}x{}", size.0, size.1);
+        let tag = crate::shots::tag(size);
         let (win, d) = ([size.0 as f32, size.1 as f32], size.2 as f32);
         let mut stage = Shooter::stage(s.view(size, 0.8));
         let base = stage.draw(&c.snap, &theme, &plain(None), None, 0.0).list;
@@ -47,9 +47,7 @@ pub fn run(c: &Env) {
 struct Shot<'a> {
     theme: &'a Theme,
     size: (u32, u32, f64),
-    ui: UiState,
-    nav: Nav,
-    pane: ChatPane,
+    cover: Rig,
     inbox: InboxPage,
     tray: Tray,
     snap: Arc<kb_domain::Snapshot>,
@@ -65,24 +63,14 @@ impl<'a> Shot<'a> {
         let pane = ChatPane { inbox_count: Some(inbox.waiting as u32), ..ChatPane::default() };
         let mut tray = Tray::default();
         tray.toggle();
-        Shot { theme, size, ui: UiState::default(), nav: Nav::new(), pane, inbox, tray, snap: snap.clone(), now: 0.0, list: DrawList::default() }
+        Shot { theme, size, cover: Rig::new(Nav::new(), pane), inbox, tray, snap: snap.clone(), now: 0.0, list: DrawList::default() }
     }
 
     /// 一帧：聊天面板、托盘、导航；input 是这一帧的指针。
     fn step(&mut self, input: Input) -> bool {
-        let theme = self.theme;
-        let (w, h, dpr) = self.size;
-        let win = [w as f32, h as f32];
-        let d = dpr as f32;
-        let pass = Pass { theme, input: &input, dpr: d, now: self.now, reduced: false, win, search: None, zen: false };
-        let f = PageIn { now: self.now, unix: now(), ..crate::shots::page_in(theme, &self.snap, &input, win, d) };
-        let (pane, inbox, tray) = (&mut self.pane, &mut self.inbox, &mut self.tray);
-        let snap = self.snap.clone();
-        let mut busy = false;
-        let (_, out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| {
-            ui.layer(layers::CHAT, |ui| pane.frame(ui, &snap, theme, win, d));
-            busy = ui.layer(layers::COVER, |ui| tray.frame(ui, inbox, &f));
-        });
+        let f = PageIn { now: self.now, unix: now(), ..crate::shots::page_in(self.theme, &self.snap, &input, self.size) };
+        let (inbox, tray) = (&mut self.inbox, &mut self.tray);
+        let (out, busy) = self.cover.frame(&f, false, |ui| tray.frame(ui, inbox, &f));
         self.tray.handle(&out.events);
         self.now += 1.0 / 60.0;
         self.list = out.list;

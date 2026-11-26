@@ -40,7 +40,7 @@ pub fn run(c: &Env) {
     let (bent, moved, noted) = (Arc::new(bent), Arc::new(moved), Arc::new(noted));
     let mut s = Shooter::new(&plain_snap, dir);
     for size in SIZES {
-        let tag = format!("{}x{}", size.0, size.1);
+        let tag = crate::shots::tag(size);
         let view = |zoom: f64| {
             let mut v = Viewport { pan: [0.0, 0.0], zoom, dpr: size.2, size: [size.0 as f64, size.1 as f64] };
             v.center_on(center);

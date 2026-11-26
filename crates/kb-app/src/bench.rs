@@ -3,7 +3,7 @@
 //! 松手（发布一份新快照）→ 聚焦一张卡、再退出 → 跳到搜索结果（远处的一张卡）→ 进一个框放大、再退回根空间放大
 //! （进出框的相机归界面，这里直接换当前空间）→ 一下一下按键缩到全景再放回来 → 深层摊开：从最里层的卡片级按键一路缩到根空间全景
 //! （进出框按白板报的走）、再放回来，然后在挑出来画的最多的那一级平移（design/recursive-expand.md「性能」）。另量一段没整理过的平铺一万张（`fake::flat`）的全景平移，单独一行，也算进门槛
-//! （restyle-v3.md 2.10：远看小到几像素的卡只画一块平涂的面，开销只看屏上几千个矩形）。再量一段视图（`views_pan`：列表 + 表格，行在后台出），也单独一行、算进门槛。
+//! （restyle-v3.md 2.10：远看小到几像素的卡只画一块平涂的面，开销只看屏上几千个矩形）。再量一段视图（`views_pan`：列表 + 表格，行在后台出），也单独一行、算进门槛。再量盖页（bench_pages.rs：主页、日程、收集盒一千张、卡片流两千张、闪卡包两千张来回滚），每页一行、算进门槛。
 //! 和真窗口一样走后台重建（background.rs）。
 //! 一帧 = 白板出绘制清单 + 渲染提交（界面线程的活）；报整段的 P50 / P99 / 最大毫秒，两种窗口尺寸。另报提交后 GPU 还要画多久（不算门槛；每帧等 GPU 画完再下一帧，CPU 和 GPU 串行，真窗口里两者是重叠的）。
 //! 门槛（负责人：整体使用时不能有一丝卡顿和停帧）：最大 ≤ 16 ms，P99 ≤ 8 ms；不过就以 1 退出（scripts/perf-gate.ps1）。
@@ -19,12 +19,11 @@ use kb_domain::{Id, Snapshot};
 use kb_render::{Renderer, device, readback};
 use kb_scene::{Board, Ui, Viewport};
 
-use crate::{spotlight::Spotlight, stage::Stage, themes::Files};
+use crate::{shots::SIZES, spotlight::Spotlight, stage::Stage, themes::Files};
 
-const SIZES: [(u32, u32, f64); 2] = [(1280, 800, 1.0), (1920, 1080, 1.5)];
 const PICK: usize = 500;
-const MAX_MS: f64 = 16.0;
-const P99_MS: f64 = 8.0;
+pub(crate) const MAX_MS: f64 = 16.0;
+pub(crate) const P99_MS: f64 = 8.0;
 
 /// 过程里的一步：多少帧、每帧怎么动。
 enum Step {
@@ -116,7 +115,7 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files) -> bool {
             spot.poll(stage.camera.here());
             let drag = ui_drag.map(|d| (&picked, d));
             let selected = if ui_drag.is_some() { &picked } else { &none };
-            let ui = Ui { cursor: None, selected, drag, marks: Default::default(), size: None, editing: None, focus: spot.view(), sketch: None, proposals: &[], link: None, note_edit: None, bend: None, ink: false, sound: Default::default(), views: None, lift: None, preview: None, hidden: None };
+            let ui = Ui { selected, drag, focus: spot.view(), ..Default::default() };
             let list = stage.draw(cur, &theme, &ui, None, frame_no as f64 / 60.0).list;
             let tb = Instant::now();
             renderer.render(&device, &queue, &list, &target, [w, h]);
@@ -302,7 +301,8 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files) -> bool {
         let flat_ok = flat_pan(&theme, &device, &queue, &mut renderer, (w, h, dpr));
         let views_ok = views_pan(snap, &theme, &device, &queue, &mut renderer, (w, h, dpr));
         println!("{w}x{h}@{dpr}：{} 帧  P50 {p50:.1}  P99 {p99:.1}  最大 {max:.1}  {}", times.borrow().len(), if ok { "过" } else { "没过" });
-        pass &= ok && flat_ok && views_ok;
+        let pages_ok = crate::bench_pages::run(&theme, &device, &queue, &mut renderer, (w, h, dpr));
+        pass &= ok && flat_ok && views_ok && pages_ok;
     }
     println!("门槛 最大 ≤ {MAX_MS} ms、P99 ≤ {P99_MS} ms：{}", if pass { "过" } else { "没过" });
     pass
@@ -317,13 +317,12 @@ fn flat_pan(theme: &kb_theme::Theme, device: &wgpu::Device, queue: &wgpu::Queue,
     let mut view = Viewport { pan: [0.0, 0.0], zoom: theme.view.zoom_min, dpr, size: [w as f64, h as f64] };
     view.center_on(crate::focus::home(&snap));
     let mut stage = Stage::new(Board::new(crate::vault::default_space()), view);
-    let none = HashSet::new();
     // 每帧（总、白板、渲染提交）。
     let mut times: Vec<[Duration; 3]> = Vec::new();
     for f in 0..130 {
         stage.view.pan = [stage.view.pan[0] - 4.0, stage.view.pan[1] - 3.0];
         let t0 = Instant::now();
-        let ui = Ui { cursor: None, selected: &none, drag: None, marks: Default::default(), size: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, bend: None, ink: false, sound: Default::default(), views: None, lift: None, preview: None, hidden: None };
+        let ui = Ui::default();
         let list = stage.draw(&snap, theme, &ui, None, f as f64 / 60.0).list;
         let tb = Instant::now();
         renderer.render(device, queue, &list, &target, [w, h]);
@@ -358,13 +357,12 @@ fn views_pan(snap: &Snapshot, theme: &kb_theme::Theme, device: &wgpu::Device, qu
     view.center_on([at[0] + 30.0, at[1]]);
     let mut stage = Stage::new(Board::new(crate::vault::default_space()).background(), view);
     let mut views = crate::views::Views::default();
-    let none = HashSet::new();
     let mut times: Vec<[Duration; 3]> = Vec::new();
     let mut frame = |stage: &mut Stage, views: &mut crate::views::Views, cur: &Arc<Snapshot>, f: usize, count: bool| {
         let t0 = Instant::now();
         stage.take_built();
         views.tick(cur, &settings, theme, &Default::default(), || {});
-        let ui = Ui { cursor: None, selected: &none, drag: None, marks: Default::default(), size: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, bend: None, ink: false, sound: Default::default(), views: Some(views.feeds()), lift: None, preview: None, hidden: None };
+        let ui = Ui { views: Some(views.feeds()), ..Default::default() };
         let list = stage.draw(cur, theme, &ui, None, f as f64 / 60.0).list;
         let tb = Instant::now();
         renderer.render(device, queue, &list, &target, [w, h]);
@@ -405,7 +403,7 @@ fn views_pan(snap: &Snapshot, theme: &kb_theme::Theme, device: &wgpu::Device, qu
 }
 
 /// P50 / P99 / 最大，毫秒。
-fn stats(v: &mut [Duration]) -> (f64, f64, f64) {
+pub(crate) fn stats(v: &mut [Duration]) -> (f64, f64, f64) {
     v.sort();
     let ms = |d: Duration| d.as_secs_f64() * 1e3;
     let at = |q: f64| ms(v[((v.len() - 1) as f64 * q).round() as usize]);

@@ -26,8 +26,7 @@ const ANSWER: &str = "可以把它看成**反复试错**，有两个关键环节
 pub fn run(c: &crate::shots::Env) {
     let theme = &c.files.load().expect("主题有错");
     let s = &mut Shooter::new(&c.snap, c.dir);
-    let dir = std::env::temp_dir().join("kb-chat-shots");
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = crate::shots::scratch("chat");
     let (vault, engine) = crate::vault::open(&dir);
     let feed = vault.feed();
     let settings = Settings::load(None).expect("默认设置");
@@ -35,7 +34,7 @@ pub fn run(c: &crate::shots::Env) {
     let ai = Arc::new(AiInfo { model: settings.claude.task.chat.model.clone(), routine: settings.claude.task.routine.model.clone(), choices: settings.claude.conn.choices.clone(), fake: true, organize: "23:00".into(), ..AiInfo::default() });
 
     // 一轮之后：假模型建两张卡、连线、嵌入白板。
-    let chat = Arc::new(fake(providers::make("fake", &settings, kb_ai::Task::Chat).expect("假模型")));
+    let chat = Arc::new(fake(Box::new(providers::Fake::demo_tagged(0))));
     let session = chat.new_session("神经网络怎么学习").expect("建会话");
     let mut done = ChatPane { ai: ai.clone(), ..ChatPane::default() };
     done.session = Some(kb_domain::Session { id: session, title: "神经网络怎么学习".into() });
@@ -78,7 +77,7 @@ pub fn run(c: &crate::shots::Env) {
     };
 
     for size in SIZES {
-        let tag = format!("{}x{}", size.0, size.1);
+        let tag = crate::shots::tag(size);
         let mut pane = after_turn();
         shoot(s, &snap, theme, size, &format!("chat-after-turn-{tag}"), &mut pane, &[]);
 

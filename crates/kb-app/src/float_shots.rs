@@ -62,7 +62,7 @@ pub fn run(c: &Env) {
     ];
     let mut s = Shooter::new(snap, dir);
     for size in SIZES {
-        let tag = format!("{}x{}", size.0, size.1);
+        let tag = crate::shots::tag(size);
         for case in &cases {
             let pos = snap.instance(case.focus.0).expect("镜头对准的实例在库里").pos;
             let mut v = Viewport { pan: [0.0, 0.0], zoom: case.focus.1, dpr: size.2, size: [size.0 as f64, size.1 as f64] };

@@ -58,7 +58,7 @@ pub fn run(c: &Env) {
     let mut s = Shooter::new(&snap, dir);
     let none = HashSet::new();
     for size in SIZES {
-        let tag = format!("{}x{}", size.0, size.1);
+        let tag = crate::shots::tag(size);
         for (col, look) in names.iter().enumerate() {
             for (state, zoom) in STATES {
                 let mut v = Viewport { pan: [0.0, 0.0], zoom, dpr: size.2, size: [size.0 as f64, size.1 as f64] };

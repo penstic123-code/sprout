@@ -28,9 +28,9 @@ fn id(n: u64) -> Id {
 
 pub fn run(c: &Env) {
     let theme: Theme = c.files.load().expect("主题有错");
-    let root = std::env::temp_dir().join("kb-read-shots");
+    let root = crate::shots::scratch("read");
     let files = root.join("files");
-    std::fs::create_dir_all(&files).expect("建临时库");
+    std::fs::create_dir_all(&files).expect("建 files 文件夹");
     let pdf = Path::new(env!("CARGO_MANIFEST_DIR")).join("../kb-reader/testdata/zh.pdf");
     for k in 0..TITLES.len() {
         std::fs::copy(&pdf, files.join(format!("book{k}.pdf"))).expect("放书");
@@ -53,7 +53,7 @@ pub fn run(c: &Env) {
     let layer = layer.expect("文字层");
     let snap = Arc::new(fake(&layer));
     for size in SIZES {
-        let tag = format!("{}x{}", size.0, size.1);
+        let tag = crate::shots::tag(size);
         let mut sh = Shot::new(&theme, size, snap.clone(), &root, &mut books);
         sh.settle(None);
         sh.shoot(&mut s, &format!("{tag}-shelf"));
@@ -171,7 +171,7 @@ impl<'a> Shot<'a> {
         let board = stage.draw(&self.snap, theme, &plain(None), None, self.now).list;
         let zen = self.read.zen();
         let pass = Pass { theme, input: &input, dpr: d, now: self.now, reduced: false, win, search: None, zen };
-        let f = PageIn { area: layers::board_area(theme, true, win, d), now: self.now, root: Some(self.root), ..crate::shots::page_in(theme, &self.snap, &input, win, d) };
+        let f = PageIn { area: layers::board_area(theme, true, win, d), now: self.now, root: Some(self.root), ..crate::shots::page_in(theme, &self.snap, &input, self.size) };
         let read = &mut self.read;
         let mut busy = false;
         let (_, out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| busy = ui.layer(read.layer(), |ui| read.frame(ui, &f)));

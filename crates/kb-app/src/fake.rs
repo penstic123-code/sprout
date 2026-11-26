@@ -271,11 +271,17 @@ pub fn snapshot(count: usize) -> Snapshot {
     snap
 }
 
+/// 假数据挂组件用的区域：id 最小的那个（`regions` 是散列表，取第一个每次不同）。
+fn first_region(snap: &Snapshot) -> Id {
+    snap.regions.keys().min().copied().unwrap_or(Id(0))
+}
+
 /// 视图的假数据（视图截图、基准用，design/views.md）：每张不是主题的卡写上 due（today 前后几天）、done（每三张一张做完）、
 /// area（工作 / 生活）、est（数字）；再在 at 放两个视图组件：今天的待办（存好的查询 today × 列表）、工作（`area eq 工作` × 表格，
 /// 拖进来的卡会写上 area）。返回两个组件的 id（列表、表格）。
 pub fn with_views(snap: &mut Snapshot, at: [f64; 2], today: chrono::NaiveDate) -> [Id; 2] {
-    let ids: Vec<Id> = snap.nodes.values().filter(|n| n.kind != "topic").map(|n| n.id).collect();
+    let mut ids: Vec<Id> = snap.nodes.values().filter(|n| n.kind != "topic").map(|n| n.id).collect();
+    ids.sort();
     for (i, node) in ids.into_iter().enumerate() {
         let due = today + chrono::Days::new((i % 9) as u64) - chrono::Days::new(4);
         let mut props = vec![("due".to_string(), due.format("%Y-%m-%d").to_string()), ("area".into(), if i % 2 == 0 { "工作" } else { "生活" }.into()), ("est".into(), (i % 5 + 1).to_string())];
@@ -284,7 +290,7 @@ pub fn with_views(snap: &mut Snapshot, at: [f64; 2], today: chrono::NaiveDate) -
         }
         snap.props.insert(node, props);
     }
-    let region = snap.regions.keys().next().copied().unwrap_or(Id(0));
+    let region = first_region(snap);
     let list = r#"{"title":"今天","query":{"view":"today"},"show":"list"}"#;
     let table = r#"{"title":"工作","query":{"filter":[{"key":"area","op":"eq","value":"工作"}],"sort":[{"key":"due"}]},"show":"table","columns":["due","est","done"]}"#;
     let out = [id(9, 0), id(9, 1)];
@@ -311,7 +317,7 @@ pub fn with_plan_views(snap: &mut Snapshot, at: [f64; 2]) -> [Id; 3] {
             props.push(("importance".into(), format!("{:.2}", rng.unit())));
         }
     }
-    let region = snap.regions.keys().next().copied().unwrap_or(Id(0));
+    let region = first_region(snap);
     let board = r#"{"title":"进度","query":{"group":"stage"},"show":"board"}"#;
     let gallery = r#"{"title":"最近","query":{"sort":[{"key":"updated","desc":true}]},"show":"gallery"}"#;
     let matrix = r#"{"title":"四象限","query":{"filter":[{"key":"done","op":"ne","value":"true"}]},"show":"matrix"}"#;
@@ -356,7 +362,7 @@ pub fn with_goal_tree(snap: &mut Snapshot, at: [f64; 2]) -> Id {
             snap.relations.push(Relation::new(ids[*p], ids[i], RelationKind::Contains));
         }
     }
-    let region = snap.regions.keys().next().copied().unwrap_or(Id(0));
+    let region = first_region(snap);
     let view = id(9, 5);
     let data = r#"{"title":"目标","query":{"view":"goals"},"show":"tree"}"#;
     snap.components.insert(view, kb_domain::Component { id: view, kind: kb_domain::view::KIND.into(), region, parent: None, pos: at, size: None, data: data.into() });
@@ -378,7 +384,7 @@ pub fn with_home(snap: &mut Snapshot, today: chrono::NaiveDate) {
             }
         }
     }
-    let region = snap.regions.keys().min().copied().unwrap_or(Id(0));
+    let region = first_region(snap);
     let bars = [("置身事内", 4, 9), ("设计心理学", 6, 12), ("年终长文", 1, 3), ("11 月跑量", 38, 60)];
     for (i, (title, done, total)) in bars.into_iter().enumerate() {
         let data = format!(r#"{{"title":"{title}","track":"learning","state":"practicing","done":{done},"total":{total}}}"#);
@@ -404,7 +410,7 @@ pub fn with_time_views(snap: &mut Snapshot, at: [f64; 2], today: chrono::NaiveDa
         props.push(("due".into(), format!("{day} {h:02}:{m:02}")));
         props.push(("end".into(), format!("{day} {:02}:{:02}", t / 60, t % 60)));
     }
-    let region = snap.regions.keys().next().copied().unwrap_or(Id(0));
+    let region = first_region(snap);
     let q = r#""query":{"filter":[{"key":"due","op":"exists"}]}"#;
     let out = [id(9, 6), id(9, 7), id(9, 8)];
     let views = [

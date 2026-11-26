@@ -7,15 +7,14 @@ use std::sync::Arc;
 use chrono::{Local, TimeZone};
 use kb_domain::{Id, Snapshot, region::Region};
 use kb_theme::Theme;
-use kb_ui::{Input, UiState};
+use kb_ui::Input;
 
 use crate::{
     chat::ChatPane,
     inbox_page::{Board, Dest, Group, Inbox, InboxPage, Item, Last, Placed},
     overlays::{Overlay, PageIn},
-    layers::{self, Pass},
     page::{Nav, Opens},
-    shots::{Env, SIZES, Shooter},
+    shots::{Rig, Env, SIZES, Shooter},
 };
 
 pub fn run(c: &Env) {
@@ -23,7 +22,7 @@ pub fn run(c: &Env) {
     let mut s = Shooter::new(&c.snap, c.dir);
     let snap = Arc::new(regions());
     for size in SIZES {
-        let tag = format!("{}x{}", size.0, size.1);
+        let tag = crate::shots::tag(size);
         let mut sh = Shot::new(&theme, size, snap.clone(), Group::Created);
         sh.shoot(&mut s, &format!("{tag}-inbox"));
         sh.inbox.last_open = true;
@@ -36,9 +35,7 @@ pub fn run(c: &Env) {
 struct Shot<'a> {
     theme: &'a Theme,
     size: (u32, u32, f64),
-    ui: UiState,
-    nav: Nav,
-    pane: ChatPane,
+    cover: Rig,
     inbox: InboxPage,
     snap: Arc<Snapshot>,
     now: f64,
@@ -54,24 +51,13 @@ impl<'a> Shot<'a> {
         let (data, last) = fake(group);
         inbox.fill(data, last, 0);
         let pane = ChatPane { inbox_count: Some(1), ..ChatPane::default() };
-        Shot { theme, size, ui: UiState::default(), nav, pane, inbox, snap, now: 0.0 }
+        Shot { theme, size, cover: Rig::new(nav, pane), inbox, snap, now: 0.0 }
     }
 
-    fn step(&mut self) -> (kb_scene::DrawList, bool) {
-        let theme = self.theme;
-        let (w, h, dpr) = self.size;
-        let win = [w as f32, h as f32];
-        let d = dpr as f32;
-        let input = Input::default();
-        let pass = Pass { theme, input: &input, dpr: d, now: self.now, reduced: false, win, search: None, zen: false };
-        let f = PageIn { now: self.now, unix: now(), ..crate::shots::page_in(theme, &self.snap, &input, win, d) };
-        let (pane, inbox) = (&mut self.pane, &mut self.inbox);
-        let mut busy = false;
-        let snap = self.snap.clone();
-        let (_, out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| {
-            ui.layer(layers::CHAT, |ui| pane.frame(ui, &snap, theme, win, d));
-            busy = ui.layer(layers::COVER, |ui| inbox.frame(ui, &f));
-        });
+    fn step(&mut self, input: &Input) -> (kb_scene::DrawList, bool) {
+        let f = PageIn { now: self.now, unix: now(), ..crate::shots::page_in(self.theme, &self.snap, input, self.size) };
+        let inbox = &mut self.inbox;
+        let (out, busy) = self.cover.frame(&f, false, |ui| inbox.frame(ui, &f));
         self.inbox.handle(&out.events, &f);
         self.inbox.take();
         self.now += 1.0 / 60.0;
@@ -80,11 +66,11 @@ impl<'a> Shot<'a> {
 
     fn shoot(&mut self, s: &mut Shooter, name: &str) {
         for _ in 0..120 {
-            if !self.step().1 {
+            if !self.step(&Input::default()).1 {
                 break;
             }
         }
-        let (list, _) = self.step();
+        let (list, _) = self.step(&Input::default());
         s.save(name, &list, [self.size.0, self.size.1]);
     }
 }
@@ -109,6 +95,20 @@ pub fn regions() -> Snapshot {
         snap.regions.insert(id(n), Region { id: id(n), name: name.into(), bounds: [0.0; 4], style: Some(format!("tint = \"{tint}\"")), page: None });
     }
     snap
+}
+
+/// 基准：收集盒页装一千张卡（每天二十张）来回滚 `PAN_FRAMES` 帧，每帧交一份清单。
+pub(crate) fn pan(theme: &Theme, size: (u32, u32, f64), sink: &mut dyn FnMut(kb_scene::DrawList)) {
+    let snap = Arc::new(regions());
+    let mut sh = Shot::new(theme, size, snap, Group::Created);
+    let items: Vec<Item> = (0..1000u64)
+        .map(|n| Item { id: id(1000 + n), title: format!("第 {n} 张"), kind: "note".into(), ts: now() - n as i64 * 3600, text: "文庙那边每周六早上有旧书摊，七点开始。".into(), file: None, dest: None, tint: None })
+        .collect();
+    let groups = items.chunks(20).enumerate().map(|(d, c)| (Some(format!("2026-10-{d:02}")), c.iter().map(|i| i.id).collect())).collect();
+    sh.inbox.fill(Inbox { waiting: items.len(), items, groups, boards: Vec::new() }, Last::default(), 1);
+    for k in 0..crate::shots::PAN_FRAMES {
+        sink(sh.step(&crate::shots::pan_wheel(size, k)).0);
+    }
 }
 
 pub fn fake(group: Group) -> (Inbox, Last) {

@@ -40,7 +40,7 @@ pub fn run(c: &Env) {
     let cull = Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space() }.run());
     let half = |name: &str| theme.transition(name).ms as f64 / 2000.0;
     for size in SIZES {
-        let tag = format!("{}x{}", size.0, size.1);
+        let tag = crate::shots::tag(size);
         let mut sh = Shot::new(&theme, snap, &cull, size);
         sh.into_card(frame, &inst);
         sh.open(&inst);

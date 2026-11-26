@@ -121,19 +121,18 @@ pub fn run(c: &Env) {
     let snap = Arc::new(snapshot());
     let mut s = Shooter::new(&snap, c.dir);
     // 照片卡的 `![](cup.png)`：和演示库一样把图放进一个临时"知识库"的笔记文件夹。
-    let root = std::env::temp_dir().join("kb-paper-shots");
-    crate::demo::images(&root);
+    let root = crate::shots::demo_root("paper");
     s.images(root);
     // 深色桌面（设置 [look] style = dark）：区域平纸、地图档的叠在暗处也要读得出，看近看和地图档两档。
     let dark: Theme = crate::themes::Files { layers: c.files.layers.clone(), fonts: c.files.fonts.clone(), style: "dark".into() }.load().expect("深色主题有错");
     for size in SIZES {
         for zoom in ZOOMS {
             let v = view(size, zoom);
-            s.shoot_with(&format!("{}x{}-z{zoom}", size.0, size.1), &snap, &theme, &[(v, plain(None), 0.0), (v, plain(None), 1.0)]);
+            s.shoot_with(&format!("{}-z{zoom}", crate::shots::tag(size)), &snap, &theme, &[(v, plain(None), 0.0), (v, plain(None), 1.0)]);
         }
         for zoom in [ZOOMS[0], ZOOMS[2]] {
             let v = view(size, zoom);
-            s.shoot_with(&format!("{}x{}-z{zoom}-dark", size.0, size.1), &snap, &dark, &[(v, plain(None), 0.0), (v, plain(None), 1.0)]);
+            s.shoot_with(&format!("{}-z{zoom}-dark", crate::shots::tag(size)), &snap, &dark, &[(v, plain(None), 0.0), (v, plain(None), 1.0)]);
         }
     }
 }

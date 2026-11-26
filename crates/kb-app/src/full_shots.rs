@@ -53,7 +53,7 @@ pub fn run(s: &mut Shooter, theme: &Theme, engine: &Engine, snap: &Arc<Snapshot>
     let degree = |n: Id| snap.relations.iter().filter(|r| r.from == n || r.to == n).count();
     let card = snap.instances.iter().filter(|i| i.parent == Some(frame)).max_by_key(|i| degree(i.node)).expect("框里有卡").id;
     for size in SIZES {
-        let tag = format!("{}x{}", size.0, size.1);
+        let tag = crate::shots::tag(size);
         let new = || Win::new(theme, engine, &cull, pane(), size);
         let mut w = new();
         w.settle();
@@ -94,14 +94,16 @@ pub fn run(s: &mut Shooter, theme: &Theme, engine: &Engine, snap: &Arc<Snapshot>
 
         // 搜索浮层：用库里第一张卡标题的头两个字当查询，命中标题或正文的卡（摘要从命中处起一行；egui 的输入行截图里没有，字不显示）。
         let mut w = new();
-        let query: String = snap.nodes.values().map(|n| n.title.chars().take(2).collect::<String>()).find(|q| !q.is_empty()).unwrap_or_default();
+        // 卡按 id 排好再挑：`nodes` 是散列表，遍历顺序每次不同。
+        let mut nodes: Vec<&kb_domain::Node> = snap.nodes.values().collect();
+        nodes.sort_by_key(|n| n.id);
+        let query: String = nodes.iter().map(|n| n.title.chars().take(2).collect::<String>()).find(|q| !q.is_empty()).unwrap_or_default();
         // 命中的排前面，不够 6 条用别的卡补满（只为看版面）。
         let hit = |n: &&kb_domain::Node| n.title.contains(&query) || n.body.contains(&query);
-        let hits = snap
-            .nodes
-            .values()
-            .filter(hit)
-            .chain(snap.nodes.values().filter(|n| !hit(n)))
+        let hits = nodes
+            .iter()
+            .filter(|n| hit(n))
+            .chain(nodes.iter().filter(|n| !hit(n)))
             .take(6)
             .map(|n| {
                 let at = n.body.find(&query).unwrap_or(0);

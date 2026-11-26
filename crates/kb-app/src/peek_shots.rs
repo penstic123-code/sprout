@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use kb_domain::{Id, Snapshot, media::{self, FILES_DIR}};
+use kb_domain::{Id, Snapshot, media};
 use kb_scene::{Viewport, cull::Job};
 use kb_theme::Theme;
 
@@ -20,10 +20,7 @@ const PHOTOS: usize = 3;
 pub fn run(c: &Env) {
     let (files, dir) = (c.files, c.dir);
     let theme: Theme = files.load().expect("主题有错");
-    let root = std::env::temp_dir().join("kb-peek-shots");
-    crate::demo::images(&root);
-    std::fs::create_dir_all(root.join(FILES_DIR)).expect("建 files 文件夹");
-    std::fs::copy(root.join(kb_domain::note::NOTES_DIR).join("cup.png"), root.join(FILES_DIR).join("cup.png")).expect("复制演示图片");
+    let root = crate::shots::demo_root("peek");
 
     let (snap, frame) = with_photos(&c.snap);
     let space = crate::vault::default_space();
@@ -37,7 +34,7 @@ pub fn run(c: &Env) {
     let mut s = Shooter::new(&snap, dir);
     s.images(root);
     for size in SIZES {
-        let tag = format!("{}x{}", size.0, size.1);
+        let tag = crate::shots::tag(size);
         let (w, h, dpr) = size;
         let view = |side: f64| {
             let mut v = Viewport { pan: [0.0, 0.0], zoom: side / short, dpr, size: [w as f64, h as f64] };
