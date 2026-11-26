@@ -45,18 +45,17 @@ pub fn attach_retrieval(vault: &Arc<Vault>, folder: &std::path::Path) {
     kb_retrieval::attach(vault.clone(), folder);
 }
 
-/// 接上附件取文字（design/inbox.md 5.5）：起文档线程（全程序唯一一条，阅读页以后也用这一条，所以把 `Reader` 交回去留着），
+/// 接上附件取文字（design/inbox.md 5.5）：在 main 起的那条文档线程上取一个客户端，
 /// 取文字的客户端排在它最低一档。files/ 里已有的文件打开时都排一遍（库重建后缺的行这样补上，已取过的只算一次哈希就跳过），
 /// 之后每放进一个文件排一个。结果经存储接口写 `extract` 表；拿弱引用，不让取文字拖住知识库关不掉。
-pub fn attach_extract(vault: &Arc<Vault>, folder: &std::path::Path) -> kb_reader::Reader {
-    let mut reader = kb_reader::Reader::start(pdfium_dir());
+pub fn attach_extract(vault: &Arc<Vault>, folder: &std::path::Path, reader: &mut kb_reader::Reader) {
     let settings = kb_reader::extract::Settings::load(Some(folder)).unwrap_or_else(|e| {
         eprintln!("取文字设置有错，用默认值：{e}");
         kb_reader::extract::Settings::load(None).expect("默认取文字设置")
     });
     let (known, done) = (Arc::downgrade(vault), Arc::downgrade(vault));
     let extractor = kb_reader::extract::Extractor::start(
-        &mut reader,
+        reader,
         settings,
         // 查不了当没取过：多取一遍无害，整份替换
         move |hash| known.upgrade().is_some_and(|v| v.has_extract(hash).unwrap_or(false)),
@@ -70,13 +69,6 @@ pub fn attach_extract(vault: &Arc<Vault>, folder: &std::path::Path) -> kb_reader
         extractor.add(&entry.path());
     }
     vault.on_import(move |path| extractor.add(path));
-    reader
-}
-
-/// pdfium.dll 在哪：发布版在程序旁边（scripts/package.ps1 放的）；开发时用 scripts/fetch-pdfium.ps1 下到仓库里的那份。
-fn pdfium_dir() -> PathBuf {
-    let exe = std::env::current_exe().ok().and_then(|p| p.parent().map(PathBuf::from)).unwrap_or_default();
-    if exe.join("pdfium.dll").exists() { exe } else { PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../third_party/pdfium/bin")) }
 }
 
 /// 白板要的设置 `[space]`（框的几何、合并线数）：和命令层同一份设置。开着知识库时传 `engine.settings()`；

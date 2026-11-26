@@ -1,6 +1,6 @@
 //! 书页位图的来源（design/reading.md 第 1、7 节）：kb-render 的位图缓存遇到 `page:` 开头的 src 就交给这里，
 //! 这里翻成 kb-reader 文档线程的活（`Visible` 档），做好的页图经 `Sink` 送回缓存。kb-render 不认识书。
-//! 文档线程全程序一条，`Books` 持有它；阅读页（RD4）拿 `reader` 再取自己的客户端，不另起。
+//! 文档线程全程序一条，由 main 起（`start_reader`）并持有；`Books` 只从它取一个客户端，阅读页（RD4）同样取自己的，不另起。
 //!
 //! src 的写法：`page:<书 id>/<页>`（整页）或 `page:<书 id>/<页>#<k>:<列>,<行>`（页每边切 k 份后的一块，
 //! 缓存的"档"= 这一块的长边像素）。书 id 对应的文件路径由阅读页登记在 `paths`。
@@ -8,7 +8,7 @@
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{mpsc::Receiver, Arc, Mutex},
     thread,
 };
 
@@ -44,25 +44,26 @@ impl ReaderSettings {
 pub type Paths = Arc<Mutex<HashMap<String, Book>>>;
 
 pub struct Books {
-    pub reader: Reader,
+    /// 向文档线程取好的客户端和回信，`source()` 交给位图来源（只能交一次）。
+    link: Option<(Client, Receiver<Reply>)>,
     pub settings: ReaderSettings,
     pub paths: Paths,
 }
 
 impl Books {
-    /// 起文档线程（绑 pdfium.dll 在线程里做，不挡界面）。
-    pub fn start(vault: Option<&Path>) -> Self {
+    /// 在已有的文档线程上取一个客户端（线程不在这里起，全程序一条）。
+    pub fn start(vault: Option<&Path>, reader: &mut Reader) -> Self {
         let settings = ReaderSettings::load(vault).unwrap_or_else(|e| {
             eprintln!("读书设置有错，用默认: {e}");
             ReaderSettings::load(None).expect("默认读书设置")
         });
-        Self { reader: Reader::start(dll_dir()), settings, paths: Paths::default() }
+        // 回信由转发线程收；叫窗口重画交给 Sink（它在送进缓存之后才叫），所以客户端自己的 wake 什么也不做
+        Self { link: Some(reader.client(|| {})), settings, paths: Paths::default() }
     }
 
     /// 交给 `Renderer::add_source("page:", …)` 的工厂。
     pub fn source(&mut self) -> impl FnOnce(Sink) -> Box<dyn PixelSource> {
-        // 回信由转发线程收；叫窗口重画交给 Sink（它在送进缓存之后才叫），所以客户端自己的 wake 什么也不做
-        let (client, replies) = self.reader.client(|| {});
+        let (client, replies) = self.link.take().expect("书页位图来源只建一次");
         let paths = self.paths.clone();
         move |sink| {
             let pending = Pending::default();
@@ -91,6 +92,11 @@ impl Books {
             Box::new(BookPixels { client, paths, pending, sink, sent: Vec::new() })
         }
     }
+}
+
+/// 起全程序唯一的文档线程（绑 pdfium.dll 在线程里做，不挡界面）。
+pub fn start_reader() -> Reader {
+    Reader::start(dll_dir())
 }
 
 /// 开发时 dll 在 third_party/pdfium/bin（scripts/fetch-pdfium.ps1 下的），发布版在程序旁边（package.ps1 放的）。
@@ -195,7 +201,7 @@ mod tests {
     /// 先跑 scripts/fetch-pdfium.ps1。
     #[test]
     fn pdf_page_reaches_the_image_cache() {
-        let mut books = Books::start(None);
+        let mut books = Books::start(None, &mut start_reader());
         let pdf = Path::new(env!("CARGO_MANIFEST_DIR")).join("../kb-reader/testdata/zh.pdf");
         books.paths.lock().unwrap().insert("zh".into(), Arc::from(pdf));
         let mut images = kb_render::Images::new(std::env::temp_dir(), 64 << 20, || {});
