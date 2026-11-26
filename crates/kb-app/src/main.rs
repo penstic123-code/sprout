@@ -135,5 +135,5 @@ fn main() {
         let engine = vault.as_ref().map(|(e, _)| e);
         return shots::run(group, feed.load_full(), engine, vault.as_ref().map(|(_, f)| f.clone()), &files, dir.as_ref());
     }
-    window::run(feed, vault, files, &mut reader.expect("窗口模式有文档线程"), arg("--close").and_then(|s| s.parse().ok()), notice)
+    window::run(feed, vault, files, reader.expect("窗口模式有文档线程"), arg("--close").and_then(|s| s.parse().ok()), notice)
 }

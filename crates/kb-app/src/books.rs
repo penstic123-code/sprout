@@ -1,6 +1,6 @@
 //! 书页位图的来源（design/reading.md 第 1、7 节）：kb-render 的位图缓存遇到 `page:` 开头的 src 就交给这里，
 //! 这里翻成 kb-reader 文档线程的活（`Visible` 档），做好的页图经 `Sink` 送回缓存。kb-render 不认识书。
-//! 文档线程全程序一条，由 main 起（`start_reader`）并持有；`Books` 只从它取一个客户端，阅读页（RD4）同样取自己的，不另起。
+//! 文档线程全程序一条，由 main 起（`start_reader`）并持有；`Books` 持有它的把手，每建一个位图来源取一个客户端，阅读页（RD4）同样取自己的，不另起。
 //!
 //! src 的写法：`page:<书 id>/<页>`（整页）或 `page:<书 id>/<页>#<k>:<列>,<行>`（页每边切 k 份后的一块，
 //! 缓存的"档"= 这一块的长边像素）。书 id 对应的文件路径由阅读页登记在 `paths`。
@@ -8,7 +8,7 @@
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
-    sync::{mpsc::Receiver, Arc, Mutex},
+    sync::{Arc, Mutex},
     thread,
 };
 
@@ -17,10 +17,9 @@ use kb_render::source::{Done, PixelSource, Sink};
 
 const DEFAULTS: &str = include_str!("../../../assets/reader/defaults.toml");
 
-/// `[reader]` 里缓存、切块的几项。预取页数 `prefetch` 归阅读页（RD4）：它知道往哪个方向读。
+/// `[reader]` 里切块的几项。预取页数 `prefetch` 归阅读页（RD4）：它知道往哪个方向读。
 #[derive(Clone, Debug)]
 pub struct ReaderSettings {
-    pub cache_mb: usize,
     pub tile_from: u32,
     pub tile_side: u32,
 }
@@ -30,7 +29,7 @@ impl ReaderSettings {
         let all = kb_settings::load(DEFAULTS, vault)?;
         let r = all.get("reader").and_then(|t| t.as_table()).ok_or("缺 [reader]")?;
         let num = |k: &str| r.get(k).and_then(|v| v.as_integer()).filter(|n| *n > 0).map(|n| n as usize).ok_or(format!("[reader] {k} 要写大于 0 的整数"));
-        Ok(Self { cache_mb: num("cache_mb")?, tile_from: num("tile_from")? as u32, tile_side: num("tile_side")? as u32 })
+        Ok(Self { tile_from: num("tile_from")? as u32, tile_side: num("tile_side")? as u32 })
     }
 
     /// 页放大到长边 `full_side` 像素时每边切几份：没到 `tile_from` 不切（1），到了就取让一块不超过 `tile_side` 的最小 2 的幂。
@@ -44,26 +43,27 @@ impl ReaderSettings {
 pub type Paths = Arc<Mutex<HashMap<String, Book>>>;
 
 pub struct Books {
-    /// 向文档线程取好的客户端和回信，`source()` 交给位图来源（只能交一次）。
-    link: Option<(Client, Receiver<Reply>)>,
+    /// 文档线程的把手：每建一个位图来源（窗口每次 resumed）取一个新客户端。
+    reader: Reader,
+    #[allow(dead_code)] // 阅读页（RD4）取切块设置用
     pub settings: ReaderSettings,
     pub paths: Paths,
 }
 
 impl Books {
     /// 在已有的文档线程上取一个客户端（线程不在这里起，全程序一条）。
-    pub fn start(vault: Option<&Path>, reader: &mut Reader) -> Self {
+    pub fn start(vault: Option<&Path>, reader: Reader) -> Self {
         let settings = ReaderSettings::load(vault).unwrap_or_else(|e| {
             eprintln!("读书设置有错，用默认: {e}");
             ReaderSettings::load(None).expect("默认读书设置")
         });
-        // 回信由转发线程收；叫窗口重画交给 Sink（它在送进缓存之后才叫），所以客户端自己的 wake 什么也不做
-        Self { link: Some(reader.client(|| {})), settings, paths: Paths::default() }
+        Self { reader, settings, paths: Paths::default() }
     }
 
     /// 交给 `Renderer::add_source("page:", …)` 的工厂。
     pub fn source(&mut self) -> impl FnOnce(Sink) -> Box<dyn PixelSource> {
-        let (client, replies) = self.link.take().expect("书页位图来源只建一次");
+        // 回信由转发线程收；叫窗口重画交给 Sink（它在送进缓存之后才叫），所以客户端自己的 wake 什么也不做
+        let (client, replies) = self.reader.client(|| {});
         let paths = self.paths.clone();
         move |sink| {
             let pending = Pending::default();
@@ -201,7 +201,7 @@ mod tests {
     /// 先跑 scripts/fetch-pdfium.ps1。
     #[test]
     fn pdf_page_reaches_the_image_cache() {
-        let mut books = Books::start(None, &mut start_reader());
+        let mut books = Books::start(None, start_reader());
         let pdf = Path::new(env!("CARGO_MANIFEST_DIR")).join("../kb-reader/testdata/zh.pdf");
         books.paths.lock().unwrap().insert("zh".into(), Arc::from(pdf));
         let mut images = kb_render::Images::new(std::env::temp_dir(), 64 << 20, || {});

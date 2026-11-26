@@ -42,6 +42,8 @@ pub struct Images {
     /// 这是我们自己拿着的那份。vello 另有两处：驻留表（按 Blob 共用同一份像素，不另拷，但被我们丢掉的图要等 vello
     /// 自己因图集放不下而清理时才真正释放）和 GPU 上的图集纹理（按需翻倍，最大 8192²，约 256 MB 显存）。
     budget: usize,
+    /// 在等的清单（哪些 (src, 档) 还缺）自上次交给来源后变过：没变就不重建、不重交（每帧不分配）。
+    wants_changed: bool,
 }
 
 struct Version {
@@ -59,13 +61,13 @@ enum State {
 }
 
 impl Images {
-    /// root：文件 src 相对的知识库文件夹。budget：缓存上限（字节，设置 `[reader] cache_mb`）。
+    /// root：文件 src 相对的知识库文件夹。budget：缓存上限（字节，渲染设置 `[render] image_cache_mb`）。
     /// wake：来源做好一张时调用（在后台线程上），让窗口重画一帧把它换上。
     pub fn new(root: PathBuf, budget: usize, wake: impl Fn() + Send + Sync + 'static) -> Self {
         let (tx, done) = mpsc::channel();
         let sink = Sink { tx, wake: Arc::new(wake) };
         let files = Files::new(root, sink.clone());
-        Self { sources: vec![("", Box::new(files))], sink, done, sets: HashMap::new(), frame: 0, bytes: 0, budget }
+        Self { sources: vec![("", Box::new(files))], sink, done, sets: HashMap::new(), frame: 0, bytes: 0, budget, wants_changed: false }
     }
 
     /// 登记一个来源：src 以 prefix 开头的都交给它（比文件先认）。
@@ -84,15 +86,22 @@ impl Images {
 
     /// 每帧画完：这一帧没再要的"还在等"的撤掉，其余整份交给各来源；超了上限就丢最久没画的（这一帧画过的都留着，所以要在画完之后做）。
     pub fn end(&mut self) {
-        let mut wants: Vec<Vec<(Arc<str>, u32)>> = vec![Vec::new(); self.sources.len()];
-        for (src, set) in &mut self.sets {
+        // 这一帧没再要的"还在等"的撤掉；撤掉了、或有新要的（get）、做好了（put），清单才算变。
+        for set in self.sets.values_mut() {
+            let before = set.len();
             set.retain(|v| !matches!(v.state, State::Loading) || v.used == self.frame);
-            let i = self.sources.iter().position(|(p, _)| src.starts_with(p)).expect("最后一个来源认全部");
-            wants[i].extend(set.iter().filter(|v| matches!(v.state, State::Loading)).map(|v| (src.clone(), v.side)));
+            self.wants_changed |= set.len() != before;
         }
         self.sets.retain(|_, s| !s.is_empty());
-        for ((_, source), list) in self.sources.iter_mut().zip(&wants) {
-            source.want(list);
+        if std::mem::take(&mut self.wants_changed) {
+            let mut wants: Vec<Vec<(Arc<str>, u32)>> = vec![Vec::new(); self.sources.len()];
+            for (src, set) in &self.sets {
+                let i = self.sources.iter().position(|(p, _)| src.starts_with(p)).expect("最后一个来源认全部");
+                wants[i].extend(set.iter().filter(|v| matches!(v.state, State::Loading)).map(|v| (src.clone(), v.side)));
+            }
+            for ((_, source), list) in self.sources.iter_mut().zip(&wants) {
+                source.want(list);
+            }
         }
         while self.bytes > self.budget {
             let oldest = self
@@ -122,7 +131,10 @@ impl Images {
         }
         match set.iter_mut().find(|v| v.side == want) {
             Some(v) => v.used = self.frame,
-            None => set.push(Version { side: want, state: State::Loading, used: self.frame }),
+            None => {
+                set.push(Version { side: want, state: State::Loading, used: self.frame });
+                self.wants_changed = true;
+            }
         }
         // 先要不比要的小的里最接近的，再退而求其次。
         let best = set.iter_mut().filter(|v| matches!(v.state, State::Ready(_))).min_by_key(|v| (v.side < want, v.side.abs_diff(want)))?;
@@ -163,6 +175,7 @@ impl Images {
     /// 只收还在等的那一档：撤掉又重新要的、重复做好的，都不会把字节记两遍。
     fn put(&mut self, d: Done) {
         let Some(v) = self.sets.get_mut(&d.src).and_then(|s| s.iter_mut().find(|v| v.side == d.side && matches!(v.state, State::Loading))) else { return };
+        self.wants_changed = true;
         v.state = match d.image {
             Some(img) => {
                 self.bytes += img.data.len();

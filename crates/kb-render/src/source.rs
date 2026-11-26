@@ -2,12 +2,12 @@
 //! 文件来源（`Files`）在这里；别的来源（读书的 `page:`）由 kb-app 注册，kb-render 不认识书。
 
 use std::{
-    collections::HashSet,
+    collections::{HashSet, VecDeque},
     panic::{AssertUnwindSafe, catch_unwind},
     path::{Path, PathBuf},
     sync::{
-        Arc,
-        mpsc::{self, Sender},
+        Arc, Condvar, Mutex,
+        mpsc::Sender,
     },
     thread,
 };
@@ -58,9 +58,18 @@ pub trait PixelSource {
     fn want(&mut self, list: &[(Arc<str>, u32)]);
 }
 
-/// 知识库里的文件：一条线程按先后解。
+/// 排队的活：界面这边整份换掉（撤掉不再要的），线程那边一张张取。
+#[derive(Default)]
+struct Queue {
+    jobs: VecDeque<(Arc<str>, u32)>,
+    closed: bool,
+}
+
+type Shared = Arc<(Mutex<Queue>, Condvar)>;
+
+/// 知识库里的文件：一条线程按先后解；还没开始解的，不再要了就能撤（和 background::Keyed 一个意思：只做最新要的）。
 pub struct Files {
-    jobs: Sender<(Arc<str>, u32)>,
+    queue: Shared,
     /// 已经交给线程、这一帧还在要的；不重复交。
     sent: HashSet<(Arc<str>, u32)>,
 }
@@ -68,33 +77,54 @@ pub struct Files {
 impl Files {
     /// root：src 相对的知识库文件夹。
     pub fn new(root: PathBuf, sink: Sink) -> Self {
-        let (jobs, rx) = mpsc::channel::<(Arc<str>, u32)>();
-        // 一条线程：图不多，解码本身才是大头，多线程只会抢 CPU。渲染器丢掉时 jobs 跟着断，线程自己退出。
+        let queue: Shared = Default::default();
+        let q = queue.clone();
+        // 一条线程：图不多，解码本身才是大头，多线程只会抢 CPU。Files 丢掉时队列关闭，线程自己退出。
         // 解码器碰上坏文件可能 panic：接住当成解不开，线程照常活着。
         thread::Builder::new()
             .name("kb-images".into())
             .spawn(move || {
-                for (src, side) in rx {
+                let (lock, wake) = &*q;
+                loop {
+                    let job = {
+                        let mut g = wake.wait_while(lock.lock().expect("queue"), |g| g.jobs.is_empty() && !g.closed).expect("queue");
+                        if g.closed {
+                            return;
+                        }
+                        g.jobs.pop_front().expect("非空")
+                    };
+                    let (src, side) = job;
                     let image = catch_unwind(AssertUnwindSafe(|| decode(&root.join(&*src), side))).ok().flatten();
                     if !sink.send(Done { src, side, image }) {
-                        break;
+                        return;
                     }
                 }
             })
             .expect("起解码线程");
-        Self { jobs, sent: HashSet::new() }
+        Self { queue, sent: HashSet::new() }
+    }
+}
+
+impl Drop for Files {
+    fn drop(&mut self) {
+        self.queue.0.lock().expect("queue").closed = true;
+        self.queue.1.notify_one();
     }
 }
 
 impl PixelSource for Files {
     fn want(&mut self, list: &[(Arc<str>, u32)]) {
-        self.sent.retain(|k| list.contains(k));
+        let now: HashSet<&(Arc<str>, u32)> = list.iter().collect();
+        self.sent.retain(|k| now.contains(k));
+        let mut q = self.queue.0.lock().expect("queue");
+        q.jobs.retain(|k| now.contains(k));
         for k in list {
-            // 发不出去 = 解码线程没了：这张一直等不到，由 Images::wait 的超时当解不开
-            if !self.sent.contains(k) && self.jobs.send(k.clone()).is_ok() {
-                self.sent.insert(k.clone());
+            if self.sent.insert(k.clone()) {
+                q.jobs.push_back(k.clone());
             }
         }
+        drop(q);
+        self.queue.1.notify_one();
     }
 }
 

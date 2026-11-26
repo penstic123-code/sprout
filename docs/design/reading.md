@@ -91,7 +91,7 @@ excerpt_at: {"page":12,"rects":[[72.0,410.5,380.2,14.0]],"quote":"原文前后�
 
 - **文档线程（kb-reader，一条）**：独占 PDFium，一个按优先级排的队列：看得见的页 > 前后各 `[reader] prefetch` 页 > 文字层（逐字框，选字用）> 导入取字和 OCR（一次一页，随时让路）。新请求进来时丢掉已经滚出视野的旧请求。
 - 打开书时只取页数和每页尺寸（PDFium 有不加载页面的取尺寸接口），立刻排出整本的竖向位置，几百页也是一瞬间；页面没渲染好之前是一张空纸，换档时低一档的位图先拉伸顶着（和图片一样）。
-- 缓存上限按字节（`[reader] cache_mb`），帧末丢最久没画的。
+- 缓存上限按字节（`[render] image_cache_mb`），帧末丢最久没画的。
 - 选字的命中测试是纯函数（字框表 + 拖动矩形），在 kb-reader 的选字模块里，文字层没到就先不让选。
 - EPUB 一章的排版在后台算好再换上。
 - perf-gate 加一段：一本 500 页的 PDF 连续滚动、放大缩小，界面线程每帧仍守 [architecture.md](../architecture.md) 第 3 节的门槛。
@@ -115,7 +115,7 @@ excerpt_at: {"page":12,"rects":[[72.0,410.5,380.2,14.0]],"quote":"原文前后�
 | 包 | 内容 | 文件范围 | 先后 |
 |---|---|---|---|
 | RD1 PDFium 打底（已合 ecc154e；kb-reader 测试和打包前要先跑 `scripts/fetch-pdfium.ps1`） | 先做一个小实验：中文 PDF（内嵌字体 / 不内嵌 / 扫描版各一份）渲染和取字对不对、dll 加载和打包；再建 kb-reader：打开、页尺寸、文档线程和优先队列（留好最低一档给导入取字）、按档渲染、文字层、选字模块 | `crates/kb-reader/`、根 `Cargo.toml`、`scripts/check-deps.ps1`、`scripts/package.ps1`（`pdfium.dll` 进便携包和安装包）、`NOTICE` | 第一 |
-| RD2 位图来源 | `images.rs` 按前缀分发像素来源；分块渲染。已合（b4a9904）；`[reader] cache_mb / tile_from / tile_side` 在 `assets/reader/defaults.toml`；`prefetch`、视野中心优先、`Books::paths` 登记归 RD4 | `crates/kb-render/src/images.rs`、kb-app 注册处 | RD1 后，和 RD3 并行 |
+| RD2 位图来源 | `images.rs` 按前缀分发像素来源；分块渲染。已合（b4a9904）；`[reader] tile_from / tile_side` 在 `assets/reader/defaults.toml`，`[render] image_cache_mb` 在 `assets/render/defaults.toml`；`prefetch`、视野中心优先、`Books::paths` 登记归 RD4 | `crates/kb-render/src/images.rs`、kb-app 注册处 | RD1 后，和 RD3 并行 |
 | RD3 数据和命令 | `excerpt_at` 字段、`excerpt_index` 和 `reading` 两张表、`excerpt`；截图写文件 | `crates/kb-store/`（md.rs、schema、索引）、kb-command 新增 `excerpt` 命令、`crates/kb-domain/`（Excerpt 类型） | RD1 后，和 RD2 并行 |
 | RD4 阅读页 | 导航一项、书架、阅读页（一半 / 铺满）、滚动缩放、选字、框区域、"摘"按钮、书上标记、回跳和闪一下；主题 `[reader.*]`、`[ui.reader]`、`[motion] excerpt_flash` | kb-app 页面文件、`crates/kb-ui/` 版面、`crates/kb-scene/` 书页和标记、`assets/theme/default.toml`、`settings.toml` 默认 | RD2、RD3 后；施工前先出离屏样张给负责人看 |
 | RD5 EPUB | rbook + XHTML → 块、CFI 生成和解析、复用编辑页只读排版 | kb-reader `epub/`、kb-app 阅读页接 EPUB | RD4 后，并且要等编辑页（P11）和块模型合入 |

@@ -1,8 +1,6 @@
 # 读书、取文字和导入的默认设置（design/reading.md、design/inbox.md 第 5 节）。知识库文件夹里的 settings.toml 的 [reader]、[import] 表逐项覆盖。
 # [import] 一张表两处读：kb-reader 取文字读 pdf_min_chars、ocr_dpi，kb-import 读 chunk、drop_dirs。[export] 是 kb-import 的导出读。
 [reader]
-# 位图缓存的上限（兆字节，解好的 RGBA 字节）：图片和书页共用这一份，帧末丢最久没画的。
-cache_mb = 256
 # 一页放大到长边超过这个像素数，就只渲染看得见的那几块，不整页渲染。
 tile_from = 4096
 # 切块时一块的边长（像素；取 2 的幂，和位图缓存的尺寸分档对上）。

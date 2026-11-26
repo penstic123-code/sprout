@@ -29,7 +29,8 @@ impl Surface {
         let mut renderer = Renderer::new(&cx.devices[surface.dev_id].device);
         if let Some(root) = images.clone() {
             // 后台解好一张图就叫窗口重画一帧换上（winit 的 request_redraw 可以在别的线程上调）。
-            renderer.set_images(root, books.settings.cache_mb << 20, move || window.request_redraw());
+            let budget = crate::settings::RenderSettings::load(Some(&root)).image_cache_bytes();
+            renderer.set_images(root, budget, move || window.request_redraw());
             renderer.add_source("page:", books.source());
         }
         let egui = egui_wgpu::Renderer::new(&cx.devices[surface.dev_id].device, surface.format, Default::default());

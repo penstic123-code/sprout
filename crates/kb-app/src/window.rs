@@ -45,7 +45,7 @@ enum Changed {
 }
 
 /// engine 是 None（假数据）时只能看、能选、能拖着玩，不写库。
-pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files, reader: &mut kb_reader::Reader, close_after: Option<f64>, notice: Option<String>) {
+pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files, reader: kb_reader::Reader, close_after: Option<f64>, notice: Option<String>) {
     let el = EventLoop::<Changed>::with_user_event().build().expect("事件循环");
     let proxy = el.create_proxy();
     let data = proxy.clone();

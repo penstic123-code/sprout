@@ -5,6 +5,7 @@
 use std::path::Path;
 
 const LINK_DEFAULTS: &str = include_str!("../../../assets/link/defaults.toml");
+const RENDER_DEFAULTS: &str = include_str!("../../../assets/render/defaults.toml");
 const FONT_DEFAULTS: &str = include_str!("../../../assets/fonts/defaults.toml");
 
 /// 标题自动链接 `[link]`（chat/links.rs 用）。
@@ -38,6 +39,31 @@ impl FontSettings {
     pub fn read_files(&self, vault: &Path) -> Vec<Vec<u8>> {
         let dir = vault.join(".kb/fonts");
         self.files.iter().filter_map(|f| std::fs::read(dir.join(f)).map_err(|e| eprintln!("字体文件 {f} 读不了：{e}")).ok()).collect()
+    }
+}
+
+/// 渲染设置 `[render]`（surface.rs、shots.rs 建位图缓存时用）。
+#[derive(Clone, Debug)]
+pub struct RenderSettings {
+    pub image_cache_mb: usize,
+}
+
+impl RenderSettings {
+    /// 坏的用户设置退回默认并写日志：渲染不能因为一个数字起不来。
+    pub fn load(vault: Option<&Path>) -> Self {
+        let read = |v| -> Result<Self, String> {
+            let all = kb_settings::load(RENDER_DEFAULTS, v)?;
+            let n = all.get("render").and_then(|t| t.get("image_cache_mb")).and_then(|v| v.as_integer()).filter(|n| *n > 0).ok_or("[render] image_cache_mb 要写大于 0 的整数")?;
+            Ok(Self { image_cache_mb: n as usize })
+        };
+        read(vault).unwrap_or_else(|e| {
+            eprintln!("渲染设置有错，用默认: {e}");
+            read(None).expect("默认渲染设置")
+        })
+    }
+
+    pub fn image_cache_bytes(&self) -> usize {
+        self.image_cache_mb << 20
     }
 }
 
