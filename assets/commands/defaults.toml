@@ -38,6 +38,10 @@ read_rates = { "claude-opus-5-5" = 0.05, "claude-sonnet-5-5" = 0.05, "claude-fab
 prices = { "claude-opus-5-5" = [4.0, 20.0], "claude-sonnet-5-5" = [2.0, 10.0], "claude-haiku-5-5" = [0.10, 0.50] }
 
 # note_stats（个人页的记录卡）：不写 days 时按天给最近多少天（一年格子 53 列 × 7 天放得下）。
+# 白板概要（AI 的当前白板、MCP 的 board_summary 共用）最多列多少张卡；超出的按主题成组。
+[summary]
+max_items = 200
+
 [stats]
 days = 371
 

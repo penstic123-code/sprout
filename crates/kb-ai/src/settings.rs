@@ -11,7 +11,6 @@ const DEFAULTS: &str = include_str!("../../../assets/prompts/ai-defaults.toml");
 pub struct AiSettings {
     pub provider: String,
     pub max_tool_calls: usize,
-    pub summary_max_items: usize,
     pub tools_exclude: Vec<String>,
     /// 不执行、只记成"待确认"的工具（整理会话用 `[organize] confirm`；聊天为空）。
     #[serde(default)]

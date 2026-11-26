@@ -2,8 +2,8 @@
 //! 工具调用和状态是一行淡字，嵌入的白板是一张可点的小预览卡（画面由调用方按尺寸给），
 //! 整理留下的"待确认"是一句话加右边一个确认按钮（chat_accept：没点时是空心的"去点"，点过是 selected 的"已办"）。
 //! 虚拟化：每条消息排好的行按（第几条、内容、宽度、主题版本）缓存，只为看得见的消息出图元；
-//! 流式时只有最后一条在变，只重排它。用户的话和 AI 的文字可能很长，不逐帧哈希全文：调用方给一个 epoch，
-//! 条目整体换掉（换会话、新对话）时变；同一 epoch 里它们只会在末尾变长，按长度认就够。滚动位置记"离底部多远"，停在底部时新内容进来自动跟到底。
+//! 流式时只有最后一条在变，只重排它。键里带内容哈希；
+//! 调用方给的 epoch 在条目整体换掉（换会话、新对话）时变。滚动位置记"离底部多远"，停在底部时新内容进来自动跟到底。
 //!
 //! 外观（全在主题里）：chat_text（body 正文、title 的字重给粗体、tag 给行内代码、size[0] 列表缩进、
 //! size[1] 消息间距、padding 段落间距、accent 粗体下压的荧光笔）、chat_bubble（size[0] 最大宽度）、
@@ -303,9 +303,8 @@ impl Ui<'_> {
         (epoch, i).hash(&mut h);
         std::mem::discriminant(item).hash(&mut h);
         match item {
-            // 长文按长度认（文件头）；其余几种是一行短字，整段算进去。
-            ChatItem::User(t) | ChatItem::Ai(t) => t.len().hash(&mut h),
-            ChatItem::Faint(t) | ChatItem::Canvas { mark: t, .. } => t.hash(&mut h),
+            // 内容整段算进去：同长改写（压缩、替换）也要重排；一帧几十条，哈希可以忽略。
+            ChatItem::User(t) | ChatItem::Ai(t) | ChatItem::Faint(t) | ChatItem::Canvas { mark: t, .. } => t.hash(&mut h),
             ChatItem::Component { height } => height.to_bits().hash(&mut h),
             ChatItem::Proposal { text, done } => (text, done).hash(&mut h),
             ChatItem::Card { title, region, .. } => (title, region).hash(&mut h),

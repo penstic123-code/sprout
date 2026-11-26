@@ -5,8 +5,6 @@
 provider = "claude"
 # 用户发一句话之后，AI 最多能调用多少次工具。
 max_tool_calls = 30
-# 白板概要里最多列多少张卡、多少条关系。
-summary_max_items = 200
 # 不当作工具交给模型的命令（执行时同一份名单也挡住 batch 里的步骤）：会话命令是界面用的，建议由程序当场提。
 # 只归用户的命令（撤销、重做、确认、拒绝、复习自评……）不列在这里，由命令自己的标记挡掉（design/commands.md 4.3）。
 tools_exclude = ["chat_session", "chat_append", "suggest"]

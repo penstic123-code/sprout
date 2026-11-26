@@ -6,6 +6,6 @@ mod call;
 mod link;
 mod pipe;
 
-pub use call::{answer, board_summary_schema, Answer, Call, Msg, BOARD_SUMMARY};
+pub use call::{answer, board_summary_schema, Answer, Call, Msg, BOARD_SUMMARY, MCP_DENY};
 pub use link::{claim, serve, Link, Own};
 pub use pipe::Listener;

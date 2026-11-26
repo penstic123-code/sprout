@@ -28,6 +28,7 @@ pub struct Settings {
     pub import: ImportSettings,
     pub usage: UsageSettings,
     pub stats: StatsSettings,
+    pub summary: SummarySettings,
     pub inbox: InboxSettings,
 }
 
@@ -38,6 +39,12 @@ pub struct InboxSettings {
     pub text_chars: usize,
     /// 整理的两个操作隔得超过这么多秒就算两轮。
     pub run_gap: i64,
+}
+
+/// `[summary]`：白板概要列多少张卡。
+#[derive(Clone, Debug, Deserialize)]
+pub struct SummarySettings {
+    pub max_items: usize,
 }
 
 /// `[stats]`：note_stats 不写 days 时按天给多少天。

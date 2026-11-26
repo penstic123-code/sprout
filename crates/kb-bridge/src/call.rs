@@ -8,8 +8,8 @@ use serde_json::{json, Value};
 
 /// MCP 多出来的只读工具（不是命令）：白板的文字概要。在主人那边读快照，所以也要能转发。
 pub const BOARD_SUMMARY: &str = "board_summary";
-/// 白板概要的条数上限（超出的概要里会说还有多少）。
-const SUMMARY_MAX_ITEMS: usize = 200;
+/// MCP 不能用的命令：聊天会话是 AI 对话自己的存档，不当外部工具暴露。名单归主人，管道那头说什么都不算；kb-mcp 也按它排工具表。
+pub const MCP_DENY: [&str; 2] = ["chat_session", "chat_append"];
 
 /// board_summary 的参数；`region` 标成装 id 的，`#n` 才会换回长 id。
 pub fn board_summary_schema() -> Value {
@@ -32,8 +32,6 @@ pub struct Call {
     pub args: Value,
     /// 只收 mcp、cli：管道那头说自己是 user 也不认（只归用户的命令不能这样绕过去）。
     pub actor: Actor,
-    /// 调用方禁用的命令（kb-mcp 的名单），原样放进 `Ctx::deny`。
-    pub deny: Vec<String>,
     /// true = 回给模型看的文字（MCP，`tool_call` 排好的，`#n` 换回长 id）；false = 原样的 JSON（CLI）。
     pub text: bool,
 }
@@ -49,7 +47,8 @@ pub fn answer(engine: &Engine, call: &Call) -> Answer {
     if !matches!(call.actor, Actor::Mcp | Actor::Cli) {
         return Answer { reply: Err(format!("管道只接 mcp、cli 的调用，不接 {:?}", call.actor)), op: None };
     }
-    let ctx = Ctx { deny: call.deny.clone(), ..Ctx::new(call.actor) };
+    let deny = if call.actor == Actor::Mcp { MCP_DENY.iter().map(|s| s.to_string()).collect() } else { Vec::new() };
+    let ctx = Ctx { deny, ..Ctx::new(call.actor) };
     let op = |raw: &Value| raw["op"].as_str().map(String::from);
     let done = if !call.text {
         engine.exec(&call.name, call.args.clone(), &ctx).map_err(|e| e.to_string()).map(|v| (op(&v), v))
@@ -66,6 +65,6 @@ pub fn answer(engine: &Engine, call: &Call) -> Answer {
 
 fn summary(engine: &Engine, mut args: Value) -> Result<String, String> {
     decode(&board_summary_schema(), &mut args, engine.store())?;
-    let text = board_summary(&engine.store().snapshot(), engine.settings(), args["region"].as_str(), SUMMARY_MAX_ITEMS)?;
+    let text = board_summary(&engine.store().snapshot(), engine.settings(), args["region"].as_str(), engine.settings().summary.max_items)?;
     shorten(&text, engine.store())
 }
