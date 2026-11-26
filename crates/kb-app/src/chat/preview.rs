@@ -158,6 +158,7 @@ pub fn from_view(v: &Value, rev: u64) -> Option<Snapshot> {
         strokes: strokes.into_iter().map(|s| (s.id, s)).collect(),
         // 聊天里的白板预览只画卡和线，不读属性；线按自动走线画（read_canvas 不带弯法）。
         props: HashMap::new(),
+        updated: HashMap::new(),
         bends: HashMap::new(),
     })
 }

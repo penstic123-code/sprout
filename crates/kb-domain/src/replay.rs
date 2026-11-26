@@ -3,7 +3,7 @@
 
 use serde::Serialize;
 
-use crate::{Component, Id, Instance, Node, OpRecord, Region, Relation, Snapshot, Stroke};
+use crate::{Change, Component, Id, Instance, Node, OpRecord, Region, Relation, Snapshot, Stroke};
 
 /// 倒回到 `rev`：`snap` 是比 `rev` 新的快照，`ops` 是版本号大于 `rev`、不大于 `snap.rev` 的操作，从旧到新。
 /// 整张快照一起倒（而不是只倒区域相关的对象）：双链关系按标题解析，要看全部节点才倒得对。
@@ -11,6 +11,12 @@ pub fn rewind(snap: &Snapshot, ops: &[OpRecord], rev: u64) -> Snapshot {
     let mut s = snap.clone();
     for rec in ops.iter().rev() {
         for ch in rec.op.changes.iter().rev() {
+            // 倒回去后这张卡上一次是哪个版本改的，要翻更早的日志才知道：不猜，当没有记录。
+            if let Change::Note { before, after } = ch {
+                before.iter().chain(after).for_each(|n| {
+                    s.updated.remove(&n.node.id);
+                });
+            }
             s.apply(&ch.inverse());
         }
     }

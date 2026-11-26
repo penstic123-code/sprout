@@ -25,6 +25,7 @@ mod schema;
 mod settings;
 mod short_id;
 mod sql_state;
+mod updated_index;
 mod usage;
 mod vault;
 mod watch;
