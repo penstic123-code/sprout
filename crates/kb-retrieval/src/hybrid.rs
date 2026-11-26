@@ -5,9 +5,9 @@ use std::{
     sync::{Arc, OnceLock, RwLock, Weak},
 };
 
-use kb_domain::{extract::FilePage, Hit, Id, Node, Retriever, SearchMode, Snapshot, Status, StoreError, VectorStore};
+use kb_domain::{extract::FilePage, HiddenPair, HiddenQuery, Hit, Id, Node, Retriever, SearchMode, Snapshot, Status, StoreError, VectorStore};
 
-use crate::{blocks, embedder::Embedder, fusion::rrf, nearest::{nearest, Nearest}, settings::Settings, sync, tokens};
+use crate::{blocks, concepts, embedder::Embedder, fusion::rrf, nearest::{nearest, Nearest}, settings::Settings, sync, tokens};
 
 pub struct Retrieval {
     /// 弱引用：存储持有检索（`set_retriever`），检索反过来只借用存储，不成环，知识库关掉时能正常释放。
@@ -55,20 +55,33 @@ impl Retriever for Retrieval {
     }
 
     /// 这张卡的每一块向量（索引里已算好的）各去查近邻，每张别的卡只留最像的一对，合起来排前 k（`nearest`）。
+    /// 卡刚建、后台还没把它的块算进索引时，当场给它的块算向量（和旧做法一样在调用方线程上）；模型没准备好就是空。
     fn similar(&self, id: Id, k: usize) -> Result<Vec<(Id, f32)>, StoreError> {
-        let index = self.index.read().expect("索引锁坏了");
-        Ok(nearest(&**index, &index.vectors_of(id), k, id))
+        let mut queries = self.index.read().expect("索引锁坏了").vectors_of(id);
+        if let (true, Some(e), Some(store)) = (queries.is_empty(), self.embedder.get(), self.store.upgrade())
+            && let Some(n) = store.snapshot().nodes.get(&id)
+        {
+            queries = e.embed(&blocks::split(n).into_iter().map(|b| b.text).collect::<Vec<_>>()).map_err(StoreError::Failed)?;
+        }
+        Ok(nearest(&**self.index.read().expect("索引锁坏了"), &queries, k, id))
     }
 
-    /// 表里没有向量的概念在调用方线程算（整理线程）：几十条短句，毫秒级。模型没准备好就不算，下次再来。
+    /// 表里没有向量的概念在调用方线程算（整理线程），按检索的批大小分批；只读缺向量的行。模型没准备好就不算，下次再来。
     fn embed_concepts(&self) -> Result<(), StoreError> {
         let (Some(e), Some(store)) = (self.embedder.get(), self.store.upgrade()) else { return Ok(()) };
-        let todo: Vec<_> = store.concepts(e.model())?.into_iter().filter(|c| c.vec.is_none()).collect();
-        if todo.is_empty() {
-            return Ok(());
+        for batch in store.concepts_unembedded(e.model())?.chunks(self.settings.batch.max(1)) {
+            let vecs = e.embed(&batch.iter().map(|c| c.text.clone()).collect::<Vec<_>>()).map_err(StoreError::Failed)?;
+            store.put_concept_vecs(e.model(), batch.iter().zip(vecs).map(|(c, v)| (c.node, c.slot, v)).collect())?;
         }
-        let vecs = e.embed(&todo.iter().map(|c| c.text.clone()).collect::<Vec<_>>()).map_err(StoreError::Failed)?;
-        store.put_concept_vecs(e.model(), todo.iter().zip(vecs).map(|(c, v)| (c.node, c.slot, v)).collect())
+        Ok(())
+    }
+
+    /// 概念索引每次现建（一天调一次，几百行）；找法在 concepts.rs。
+    fn hidden_pairs(&self, sources: &[Id], q: &HiddenQuery) -> Result<Vec<HiddenPair>, StoreError> {
+        let (Some(e), Some(store)) = (self.embedder.get(), self.store.upgrade()) else { return Ok(Vec::new()) };
+        let concepts = store.concepts(e.model())?;
+        let index = self.index.read().expect("索引锁坏了");
+        Ok(concepts::pairs(concepts, &store.snapshot(), &**index, sources, q))
     }
 }
 

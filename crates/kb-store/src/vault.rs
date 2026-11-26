@@ -208,6 +208,10 @@ impl Store for Vault {
         self.retriever.get().map_or(Ok(()), |r| r.embed_concepts())
     }
 
+    fn hidden_pairs(&self, sources: &[Id], q: &kb_domain::HiddenQuery) -> Res<Vec<kb_domain::HiddenPair>> {
+        self.retriever.get().map_or(Ok(Vec::new()), |r| r.hidden_pairs(sources, q))
+    }
+
     fn concept_hashes(&self) -> Res<HashMap<Id, u64>> {
         self.read(|c| concept::hashes(c).map_err(fail))
     }
@@ -347,6 +351,10 @@ impl VectorStore for Vault {
 
     fn concepts(&self, model: &str) -> Res<Vec<kb_domain::Concept>> {
         self.read(|c| concept::all(c, model).map_err(fail))
+    }
+
+    fn concepts_unembedded(&self, model: &str) -> Res<Vec<kb_domain::Concept>> {
+        self.read(|c| concept::unembedded(c, model).map_err(fail))
     }
 
     fn put_concept_vecs(&self, model: &str, put: Vec<(Id, u8, Vec<f32>)>) -> Res<()> {

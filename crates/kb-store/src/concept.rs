@@ -19,8 +19,17 @@ pub fn hashes(c: &Connection) -> Result<HashMap<Id, u64>> {
 
 /// 全部概念；向量只在 `embed_model` 是 `model` 时给。
 pub fn all(c: &Connection, model: &str) -> Result<Vec<Concept>> {
-    let mut st = c.prepare_cached("SELECT node, slot, text, hash, embed_model, vec FROM concept ORDER BY node, slot")?;
-    let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, u8>(1)?, r.get::<_, String>(2)?, r.get::<_, i64>(3)?, r.get::<_, Option<String>>(4)?, r.get::<_, Option<Vec<u8>>>(5)?)))?;
+    read(c, model, "SELECT node, slot, text, hash, embed_model, vec FROM concept ORDER BY node, slot", &[])
+}
+
+/// 没有 `model` 向量的概念：只读这些行（向量那一列不取出来）。
+pub fn unembedded(c: &Connection, model: &str) -> Result<Vec<Concept>> {
+    read(c, model, "SELECT node, slot, text, hash, embed_model, NULL FROM concept WHERE vec IS NULL OR embed_model IS NOT ?1 ORDER BY node, slot", &[model])
+}
+
+fn read(c: &Connection, model: &str, sql: &str, args: &[&str]) -> Result<Vec<Concept>> {
+    let mut st = c.prepare_cached(sql)?;
+    let rows = st.query_map(rusqlite::params_from_iter(args), |r| Ok((r.get::<_, String>(0)?, r.get::<_, u8>(1)?, r.get::<_, String>(2)?, r.get::<_, i64>(3)?, r.get::<_, Option<String>>(4)?, r.get::<_, Option<Vec<u8>>>(5)?)))?;
     Ok(rows
         .filter_map(|r| r.ok())
         .filter_map(|(id, slot, text, hash, em, vec)| {

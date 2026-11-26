@@ -4,7 +4,7 @@ use std::{collections::HashMap, fmt, sync::Arc};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{recall::Review, retrieval::text_hits, Change, Excerpt, Hit, Id, Message, SearchMode, Session, Snapshot, Tokens, Usage, UsageDay};
+use crate::{recall::Review, retrieval::text_hits, Change, Excerpt, HiddenPair, HiddenQuery, Hit, Id, Message, SearchMode, Session, Snapshot, Tokens, Usage, UsageDay};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -84,6 +84,10 @@ pub trait Store: Send + Sync {
     /// 给表里还没有向量的概念算向量（`Retriever::embed_concepts`）；没装向量检索就什么也不做。
     fn embed_concepts(&self) -> Result<(), StoreError> {
         Ok(())
+    }
+    /// 隐藏联系的候选卡对（`Retriever::hidden_pairs`）；没装向量检索就是空的。
+    fn hidden_pairs(&self, _sources: &[Id], _q: &HiddenQuery) -> Result<Vec<HiddenPair>, StoreError> {
+        Ok(Vec::new())
     }
     /// 每张写过概念的卡当时的"标题 + 正文"哈希（`fnv64`）；整理拿它找出新卡和改过的卡。
     fn concept_hashes(&self) -> Result<HashMap<Id, u64>, StoreError>;

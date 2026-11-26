@@ -15,7 +15,7 @@ use serde_json::json;
 use crate::{
     event::{SessionEvent, Status},
     organize_agenda::{self, Pending},
-    organize_concepts,
+    organize_concepts, organize_hidden,
     provider::ModelProvider,
     session::Chat,
     settings::{Settings, Task},
@@ -77,16 +77,20 @@ pub fn organize(engine: Arc<Engine>, routine: Arc<dyn ModelProvider>, hard: Arc<
     // 第 ① 步：先把包含关系和空间父级收拾一致（没有要动的就不写）。
     engine.exec("settle", json!({}), &Ctx::new(Actor::Ai)).map_err(|e| e.to_string())?;
     let session = session(&engine)?;
-    // 隐藏联系：先给新卡和改过的卡写概念（organize.md「每日整理里的位置」）。
-    organize_concepts::write(&engine, &*routine, &s.hidden, session, cancel)?;
+    // 隐藏联系：先给新卡和改过的卡写概念，再找卡对、判断、写建议（organize.md「每日整理里的位置」）。
+    // 新卡 = 这轮开始时的草稿；附加功能，出错只记一笔，不挡后面的整理。
+    let fresh: Vec<Id> = engine.store().snapshot().nodes.values().filter(|n| n.status == NodeStatus::Draft && n.kind != TOPIC_KIND).map(|n| n.id).collect();
+    let written = organize_concepts::write(&engine, &*routine, &s.hidden, session, &fresh, cancel);
+    let mut ops = organize_hidden::propose(&engine, &*routine, &s.hidden, session, &written, cancel).unwrap_or_else(|e| {
+        eprintln!("隐藏联系没做成：{e}");
+        Vec::new()
+    });
     let history = engine.store().messages(session).map_err(|e| e.to_string())?;
     let start = history.last().map_or(0, |m| m.seq);
     // 请求只带这次整理的消息：前几天的整理记录对今天没用（design/tokens.md 第 2 节"整理会话"）。
     let connect = Chat::with(engine.clone(), routine, ai.clone(), PROMPT, Task::Routine)?.since(start);
     let pending = Pending::from_blocks(history.iter().flat_map(|m| &m.blocks));
-    let fresh: Vec<Id> = engine.store().snapshot().nodes.values().filter(|n| n.status == NodeStatus::Draft && n.kind != TOPIC_KIND).map(|n| n.id).collect();
 
-    let mut ops = Vec::new();
     let step = |chat: &Chat, text: &str, ops: &mut Vec<String>| {
         chat.run(session, None, text, cancel, &mut |e| {
             if let SessionEvent::Action(done) = e {

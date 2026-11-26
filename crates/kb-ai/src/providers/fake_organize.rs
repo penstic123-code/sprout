@@ -10,7 +10,7 @@ use serde_json::json;
 
 use crate::{
     organize_agenda::HEAD,
-    organize_concepts,
+    organize_concepts, organize_hidden,
     provider::{ModelError, ModelEvent, ModelProvider, Stop, TurnRequest},
     providers::{call, fake::estimate, text},
 };
@@ -89,6 +89,14 @@ impl ModelProvider for FakeOrganize {
 
 #").skip(1).filter_map(|c| c.split_once(' ')).map(|(n, rest)| format!("#{n} | 道理一：{0} | 道理二：{0}
 ", rest.lines().next().unwrap_or(""))).collect();
+            emit(text(&reply));
+            emit(ModelEvent::Usage(estimate(req, reply.len())));
+            return Ok(Stop::EndTurn);
+        }
+        // 判断联系：每一对（`#序号` 行）都留，理由固定。
+        if let Some(pairs) = opener.strip_prefix(organize_hidden::HEAD) {
+            let reply: String = pairs.lines().filter(|l| l.starts_with('#')).map(|l| format!("{l} | 留 | 0.8 | 都是越积越多的道理
+")).collect();
             emit(text(&reply));
             emit(ModelEvent::Usage(estimate(req, reply.len())));
             return Ok(Stop::EndTurn);

@@ -3,6 +3,7 @@
 //! 之后命令层的 `search` 自动走混合检索；模型没下载好之前自动只用全文。
 
 mod blocks;
+mod concepts;
 mod download;
 mod embedder;
 mod embedders;
