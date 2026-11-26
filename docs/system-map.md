@@ -83,7 +83,7 @@ graph BT
 
 | 变体 | 命令（直接构造） | 辅助文件（括号里是引用它的文件，未必都走到构造那一支） |
 |---|---|---|
-| `Note` | attach、batch、connect、create、merge、patch、propose_topic、set_property、suggest、supersede | `nest.rs`（lib.rs、settle）、`notes.rs`（attach、bend、confirm_relation、connect、draw、merge、nest.rs、patch、place、propose_topic、query.rs、read、reject_relation、review、set_property、suggest、supersede） |
+| `Note` | attach、batch、connect、create、excerpt、merge、patch、propose_topic、set_property、suggest、supersede | `nest.rs`（lib.rs、settle）、`notes.rs`（attach、bend、confirm_relation、connect、draw、excerpt、merge、nest.rs、patch、place、propose_topic、query.rs、read、reject_relation、review、set_property、suggest、supersede） |
 | `Instance` | batch、merge、move、place、propose_topic、style | `nest.rs`（lib.rs、settle） |
 | `Region` | batch、place、style | — |
 | `Session` | batch、chat_session | — |
@@ -124,6 +124,7 @@ graph BT
 | `update_view` | `kb-command/commands/update_view.rs` |  |  |  |  | Component |
 | `draw` | `kb-command/commands/draw.rs` |  |  |  |  | Stroke |
 | `erase` | `kb-command/commands/erase.rs` |  |  |  |  | Stroke |
+| `excerpt` | `kb-command/commands/excerpt.rs` |  |  |  |  | Note |
 | `merge` | `kb-command/commands/merge.rs` |  |  |  |  | Instance、Note |
 | `supersede` | `kb-command/commands/supersede.rs` |  |  |  |  | Note |
 | `propose_topic` | `kb-command/commands/propose_topic.rs` |  |  |  |  | Instance、Note |
@@ -150,6 +151,7 @@ graph BT
 | `declined` | kb-store/core/external.rs、kb-store/schema.rs | kb-store/core/external.rs |
 | `edge_index` | kb-store/index.rs、kb-store/schema.rs | kb-store/index.rs |
 | `embedding` | kb-store/embedding.rs、kb-store/schema.rs | kb-store/embedding.rs |
+| `excerpt_index` | kb-store/excerpt_index.rs、kb-store/schema.rs | kb-store/excerpt_index.rs |
 | `fts` | kb-store/index.rs、kb-store/schema.rs | kb-store/index.rs |
 | `instance` | kb-store/persist.rs | kb-store/sql_state.rs |
 | `message` | kb-store/persist.rs | kb-store/chat_state.rs |
@@ -157,6 +159,7 @@ graph BT
 | `node_index` | kb-store/index.rs、kb-store/schema.rs | kb-store/index.rs |
 | `op_archive` | kb-store/op_log.rs | kb-store/op_log.rs |
 | `op_log` | kb-store/op_log.rs | kb-store/op_log.rs |
+| `reading` | kb-store/reading.rs | kb-store/reading.rs |
 | `region` | kb-store/persist.rs | kb-store/sql_state.rs |
 | `review` | kb-store/persist.rs | kb-store/recall_state.rs |
 | `session` | kb-store/persist.rs | kb-store/chat_state.rs |
@@ -217,7 +220,7 @@ graph BT
 | `kb-reader/thread.rs` | 45：thread::Builder `kb-reader` | 44、51 |
 | `kb-render/images.rs` | 76：thread::Builder `kb-images` | 72、73 |
 | `kb-retrieval/worker.rs` | 30：thread::spawn | 25 |
-| `kb-store/vault.rs` | 70：thread::spawn | 64、148、190、210、231 |
+| `kb-store/vault.rs` | 71：thread::spawn | 65、152、194、214、233、250 |
 | `kb-theme/watch.rs` | 13：thread::spawn | — |
 
 - 只建通道、不在本文件起线程：—
@@ -233,7 +236,7 @@ graph BT
 
 | 注册表 | 特征 | 条目 |
 |---|---|---|
-| `kb-command/commands/mod.rs` `ALL` | `Command` | `create`、`patch`、`place`、`attach`、`move`、`connect`、`read`、`read_canvas`、`read_component`、`search`、`style`、`bend`、`list`、`query`、`set_property`、`suggest`、`confirm_relation`、`reject_relation`、`update_progress`、`review`、`review_queue`、`update_relation_board`、`update_view`、`draw`、`erase`、`merge`、`supersede`、`propose_topic`、`accept`、`decline`、`settle`、`batch`、`undo`、`redo`、`chat_session`、`chat_append` |
+| `kb-command/commands/mod.rs` `ALL` | `Command` | `create`、`patch`、`place`、`attach`、`move`、`connect`、`read`、`read_canvas`、`read_component`、`search`、`style`、`bend`、`list`、`query`、`set_property`、`suggest`、`confirm_relation`、`reject_relation`、`update_progress`、`review`、`review_queue`、`update_relation_board`、`update_view`、`draw`、`erase`、`excerpt`、`merge`、`supersede`、`propose_topic`、`accept`、`decline`、`settle`、`batch`、`undo`、`redo`、`chat_session`、`chat_append` |
 | `kb-layout/lib.rs` `LAYOUTS` | `Layout` | `force`、`radial` |
 | `kb-scene/components/mod.rs` `ALL` | `Component` | `ProgressCard`、`RelationBoardCard` |
 | `kb-ai/providers/mod.rs` `make` | `ModelProvider` | `claude`、`fake`、`fake-draw`、`fake-organize` |

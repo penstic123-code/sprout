@@ -31,6 +31,7 @@ pub fn linkers(c: &Connection, titles: &HashSet<String>, dst: &HashSet<Id>) -> R
 }
 
 pub fn del(c: &Connection, id: Id) -> Result<()> {
+    crate::excerpt_index::del(c, id)?;
     let id = id.to_string();
     // 先删 fts：它靠 node_index 的 rowid 找到自己那一行。
     c.prepare_cached("DELETE FROM fts WHERE rowid=(SELECT rowid FROM node_index WHERE id=?1)")?.execute([&id])?;
@@ -61,7 +62,7 @@ pub fn put(c: &Connection, note: &Note, path: &str, stamp: &str, links: &[(Strin
         edge.execute(params![id, kind, ty, r.to.to_string()])?;
     }
     c.prepare_cached("INSERT INTO fts(rowid,id,title,body) VALUES(?1,?2,?3,?4)")?.execute(params![row, id, tokens(&n.title, false), tokens(&n.body, false)])?;
-    Ok(())
+    crate::excerpt_index::put(c, note)
 }
 
 fn is_cjk(c: char) -> bool {

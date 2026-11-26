@@ -16,7 +16,7 @@ use crate::{
     err::{fail, Res},
     feed::Feed,
     names::Names,
-    board_state, embedding, filename, index, maintain, md, op_log, persist, recover::{self, Recovery}, schema, settings::Settings, short_id, sql_state, usage,
+    board_state, embedding, filename, index, maintain, md, op_log, persist, recover::{self, Recovery}, reading, schema, settings::Settings, short_id, sql_state, usage,
 };
 
 mod external;
@@ -121,6 +121,11 @@ impl Core {
     /// 给还没有号的 id 分配短编号（vault.rs 的写入线程调用）。
     pub fn short_ids(&mut self, ids: &[Id]) -> Res<Vec<u32>> {
         self.txn(|s| short_id::assign(&s.conn, ids).map_err(fail))
+    }
+
+    /// 记读到哪（vault.rs 的写入线程调用）：单条写入，不进操作日志。
+    pub fn set_reading(&mut self, book: Id, position: &str) -> Res<()> {
+        reading::set(&self.conn, book, position).map_err(fail)
     }
 
     /// 写入线程空闲时调用：归档旧操作、必要时 checkpoint。返回 true = 还有活。
