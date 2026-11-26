@@ -18,7 +18,8 @@ Knowledge Engine：左边 AI 聊天，右边空间白板知识库。读者：AI 
 | 界面重做交接（网页样张阶段：在哪看、版本史、主人规矩、下一步） | [design/ui-redesign.md](design/ui-redesign.md) |
 | 界面设计的经验教训（给主人看：基本概念、重量感、踩过的坑） | [design/ui-lessons.md](design/ui-lessons.md) |
 | 派包简报的固定规矩（环境、worktree、交回清单） | [package-rules.md](package-rules.md) |
-| 整体视觉换成定稿的施工方案（token 对照、画法改动、截图验收、字体设置、拆包） | [design/restyle-build.md](design/restyle-build.md) |
+| 把样张 j 搬进程序的施工方案（令牌进主题、渲染能力、字体、拆包、和旧设计的冲突） | [design/restyle-v3.md](design/restyle-v3.md) |
+| 旧的纸面风格施工方案（样子已被 restyle-v3.md 取代，第 5 节字体设置照用） | [design/restyle-build.md](design/restyle-build.md) |
 | 手绘：画笔、形状辅助、贴纸、AI 画画 | [design/ink.md](design/ink.md) |
 | 加组件、命令、布局、模型要改哪些文件；四个 trait | [design/extending.md](design/extending.md) |
 | 聊天和 AI | [design/chat-ai.md](design/chat-ai.md) |

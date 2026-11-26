@@ -447,6 +447,16 @@
 
 ## 施工总排期（2026-11-25 夜，协调者）
 
+### 视觉重做 j（2026-11-26 排）
+
+样张 j 定稿，施工方案和包表在 [design/restyle-v3.md](design/restyle-v3.md)（取代 restyle-build.md 的样子部分）。先后：V1 → V2 ∥ V3 → C → B1 → B2 ∥ B3 ∥ B4a → B4b → B4c；V0、P12a 随时；屏 S1–S10、P12b / c 按 restyle-v3.md 4.4。冲突待主人定的几条在 restyle-v3.md 第 5 节。
+
+| 包 | 状态 |
+|---|---|
+| V0 文档同步 · V1 令牌 · V2 渲染 · V3 字体 · C 控件 | 未开始 |
+| B1 白板样子 · B2 远看三档 · B3 导航和聊天 · B4a 手势 · B4b 浮条和菜单 · B4c 子白板 | 未开始 |
+| S1 沉浸编辑页 · S2a 收集盒 · S2b 托盘 · S3 导入导出 · S4 搜索（E6） · S5 设置（E7） · S6 主页 · S7 阅读 · S8 个人页 · S10a 四象限 · S10b 周历 · P12a / b / c 闪卡 | 未开始 |
+
 ### 交接（2026-11-25 晚，给接手的协调者窗口）
 
 - **分工**：代码窗口只管代码（地基和功能）；界面窗口只做网页样张（交接见 [design/ui-redesign.md](design/ui-redesign.md)） `lab/v3.html`（视觉重做，主人一屏一屏看着改，见记忆 visual-redesign-mockup-first 和 [design/refs/owner-2026-11-25/README.md](design/refs/owner-2026-11-25/README.md)）。**程序的外观（主题颜色、字体、卡片样子、导航样子）冻结**，等主人定稿样张后再一次性搬；功能包照常做，画法走主题数据，以后换皮不改代码。
