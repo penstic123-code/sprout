@@ -178,7 +178,8 @@ impl ApplicationHandler<Changed> for App {
             Changed::Data if self.out.pending == 0 => self.take_snap(),
             Changed::Data | Changed::Ai => {}
             // 后台整理主动推来的会话列表：不是哪个请求的回复，不占 pending，也不换快照（数据变了 Changed::Data 会来）。
-            Changed::Applied(r @ Reply::Sessions(..)) => self.reply(r),
+            // 导入、导出线程推来的进度同理。
+            Changed::Applied(r @ (Reply::Sessions(..) | Reply::Transfer(..))) => self.reply(r),
             Changed::Applied(r) => {
                 self.out.pending -= 1;
                 self.take_snap();

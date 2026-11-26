@@ -40,6 +40,7 @@ use crate::{
     proposal_bar::ProposalBar,
     read_page::{self, ReadPage},
     recall_page::{self, Recall},
+    transfer::Kind,
     search::Search,
     search_overlay,
     settings_page::{self, SettingsPage},
@@ -91,6 +92,8 @@ pub struct BoardPage {
     pub pressure: f64,
     /// 这一批拖进来的文件：winit 一个文件来一个事件，攒到下一帧一起放（横向排开、一次撤销）。
     pub dropped: Vec<PathBuf>,
+    /// 拖着悬在窗口上、还没松手的文件（winit `HoveredFile`，每个一个事件）：蒙层按它出（drop_overlay.rs）。
+    hover: Vec<PathBuf>,
     /// 导航的＋点了（或 Ctrl+Alt+N）：这一帧末尾发"建一张收集盒草稿"，回来时沉浸打开它。
     pub new_paper: bool,
     /// 别的页面（个人页的聊天）点了白板上的卡 / 区域：外壳切回白板之后，下一帧（有 `Cx`）再去。
@@ -145,6 +148,7 @@ impl BoardPage {
             editing: None,
             pressure: 1.0,
             dropped: Vec::new(),
+            hover: Vec::new(),
             new_paper: false,
             zen_fold: None,
             probe: Probe::default(),
@@ -163,6 +167,16 @@ impl BoardPage {
     /// 白板的当前空间（相机路径，唯一来源）和 `[space]` 设置：聚焦的临时位置按它的坐标排（spotlight.rs）。
     pub fn here(cx: &Cx) -> Here {
         (cx.live.as_ref().and_then(|l| l.stage.camera.here()), cx.space)
+    }
+
+    /// 有别的页盖着白板（闪卡、设置、主页、日程、收集盒、阅读）。
+    pub fn covers(&self) -> bool {
+        self.recall.open || self.settings.open || self.home.open || self.plan.open || self.inbox.open || self.read.open
+    }
+
+    /// 悬着的文件松手会进收集盒时有几个（蒙层要出）；沉浸编辑页开着时它们插进纸里，不出。
+    fn hover_imports(&self) -> Option<usize> {
+        (!self.page.zen() && !self.hover.is_empty() && crate::drop_in::imports(&self.hover, self.covers())).then_some(self.hover.len())
     }
 
     /// 树状图里每个实例画在哪（相机进出框按画出来的位置换坐标系，camera.rs）。
@@ -316,7 +330,12 @@ impl BoardPage {
                     _ => return false,
                 }
             }
-            WindowEvent::DroppedFile(path) => self.dropped.push(path.clone()),
+            WindowEvent::HoveredFile(path) => self.hover.push(path.clone()),
+            WindowEvent::HoveredFileCancelled => self.hover.clear(),
+            WindowEvent::DroppedFile(path) => {
+                self.hover.clear();
+                self.dropped.push(path.clone());
+            }
             WindowEvent::MouseWheel { delta, .. } if !consumed && !on_ui => {
                 let notches = match delta {
                     MouseScrollDelta::LineDelta(_, y) => *y as f64,
@@ -374,6 +393,8 @@ impl BoardPage {
                 self.look(&settings);
             }
             Reply::Look(settings) => self.look(&settings),
+            Reply::Transfer(Kind::Import, phase) => self.inbox.import = phase,
+            Reply::Transfer(Kind::Export, phase) => self.settings.export.phase = phase,
             Reply::Found(q, hits, chats) => self.search.found(q, hits, chats),
             Reply::Read(name, v) => {
                 self.recall.reply(name, &v);
@@ -464,6 +485,7 @@ impl Page for BoardPage {
         }
         let area = self.open_area(cx);
         let side = area[0];
+        let (covers, drop_n) = (self.covers(), self.hover_imports());
         let (theme, snap) = (cx.theme, cx.snap);
         let Some(l) = cx.live.as_deref_mut() else { return };
         let now = l.start.elapsed().as_secs_f64();
@@ -569,7 +591,7 @@ impl Page for BoardPage {
         let root = l.surface.root.as_deref();
         let (Panels { fields, crumb_names }, mut out) = layers::run(&pass, st, cx.nav, |ui| {
             // 沉浸时、或主页 / 日程 / 闪卡 / 设置 / 收集盒盖住白板时，白板自己的按钮、浮条、工具条、面包屑、张数都退下（桌面盖着，也不该再接指针）。
-            let covered = zen || recall.open || settings.open || home.open || plan.open || inbox.open || read.open;
+            let covered = zen || covers;
             if !covered {
                 ui.layer(LINES, |ui| {
                     edges.frame(ui, theme, board, pointer, dpr);
@@ -598,9 +620,13 @@ impl Page for BoardPage {
             if read.open {
                 read_busy = ui.layer(if read.zen() { layers::PAGE } else { layers::INBOX }, |ui| read.frame(ui, &read_in));
             }
-            layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, path, covered, |ui| {
+            let panels = layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, path, covered, |ui| {
                 page_busy = page.frame(ui, &page_view::In { theme, snap, win, input: &input, root, now, reduced, dpr });
-            })
+            });
+            if let Some(n) = drop_n {
+                crate::drop_overlay::frame(ui, theme, win, dpr, n);
+            }
+            panels
         });
         if let Some(it) = self.page.handle(&out.events) {
             crate::intents::page_shell_todo(it);

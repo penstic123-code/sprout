@@ -17,6 +17,9 @@ pub struct Places {
     pub name: Rect,
     pub count: Rect,
     pub switch: Rect,
+    /// 顶行右端的"导入"钮；顶行下面导入进度那一行（没在导入是零矩形）。
+    pub import: Rect,
+    pub progress: Rect,
     /// 昨晚整理：那一行、展开后整块（铺浅底）、清单的每一行。没有就是零矩形。
     pub last: Rect,
     pub last_block: Rect,
@@ -40,7 +43,7 @@ impl Places {
                 r[3] -= dy;
             }
         };
-        for r in [&mut self.name, &mut self.count, &mut self.switch, &mut self.last, &mut self.last_block, &mut self.cab, &mut self.head, &mut self.all] {
+        for r in [&mut self.name, &mut self.count, &mut self.switch, &mut self.import, &mut self.progress, &mut self.last, &mut self.last_block, &mut self.cab, &mut self.head, &mut self.all] {
             mv(r);
         }
         for r in self.last_rows.iter_mut().chain(self.faces.iter_mut()).chain(self.cards.iter_mut()) {
@@ -59,6 +62,8 @@ pub struct Counts {
     pub last: bool,
     pub last_rows: usize,
     pub drawers: usize,
+    /// 导入正在跑（或刚出错）：顶行下面留一行放进度。
+    pub progress: bool,
 }
 
 /// area：白板露出来的那块。heights：拉开那格的卡在给定列宽下各多高（卡高按列宽断行，所以列宽由这里定好再问）。
@@ -82,7 +87,15 @@ pub fn places(theme: &Theme, area: Rect, d: f32, n: &Counts, heights: impl FnOnc
     let [sw, sh] = switch.size.map(|v| v * d);
     let sx = p.count[2] + switch.padding * d;
     p.switch = [sx, y + (head - sh) / 2.0, sx + sw, y + (head + sh) / 2.0];
-    y += head + band;
+    let [iw, ih] = part("button").size.map(|v| v * d);
+    p.import = [x1 - iw, y + (head - ih) / 2.0, x1, y + (head + ih) / 2.0];
+    y += head;
+    if n.progress {
+        let rh = part("import_row").size[1] * d;
+        p.progress = [x0, y, x1, y + rh];
+        y += rh;
+    }
+    y += band;
     // 昨晚整理：一行，展开时下面逐张一行，整块铺浅底。
     if n.last {
         let lh = last.size[1] * d;

@@ -37,6 +37,7 @@ ink2       = "#403C37"
 ink3       = "#86807A"
 select     = "mix($ink2, $clear, 0.84)"   # 编辑页的选区底：ink2 16%
 veil       = "mix($desk, $clear, 0.38)"   # 桌面色 62%：搜索蒙层
+veil_drop  = "mix($desk, $clear, 0.12)"   # 桌面色 88%：拖文件进窗时的蒙层
 ink4       = "mix($ink, $clear, 0.66)"   # 墨 34%：线、波形、把手
 ink55      = "mix($ink, $clear, 0.45)"   # 墨 55%：地图档的连线（比近看深一档）
 ink_sticky = "mix($ink, $clear, 0.38)"   # 便签上的浅墨（墨 62%）
@@ -132,6 +133,7 @@ w_link     = 1.3
 w_link_far = 1.6
 w_edge     = 1
 w_ring     = 2   # 键盘焦点圈
+w_dash     = 2   # 拖文件进窗的虚线
 w_lead     = 3   # 聊天卡片条左边的区域色条
 w_border       = 1     # 卡的边框：细线、粗线（世界单位，往卡里收）
 w_border_thick = 2.5
@@ -3458,6 +3460,75 @@ scale   = 1
 title   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 # 封面下唯一的钮（"开始读"，带书的图标）：同 button，宽一点放得下三个字。
 [ui.read_open]
+size    = [112, 34]
+radius  = "$r_pill"
+padding = "$s16"
+fill    = "$face"
+elev    = "ctl"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+scale   = 1
+opacity = 1
+
+# 导入导出（design/ui-redesign.md「导入导出规矩」；kb-app drop_overlay.rs、inbox_page 的进度行、settings_page/export.rs）。逻辑像素。
+# 拖文件进窗：整窗盖桌面色 88%（import_veil），正中一块托盘（import_tray：size = 宽高，padding = 虚线内缩，radius），里面一圈虚线（import_dash：size = [实, 空]，stroke = 色和粗）；
+# 托盘里竖排：圆钮（import_orb，size = 直径）+ 图标（import_orb_icon）、标题 import_title、几个文件 import_hint；padding = 各块之间的距离。
+[ui.import_veil]
+fill    = "$veil_drop"
+elev    = "flat"
+stroke  = { color = "$clear", width = 0 }
+[ui.import_tray]
+size    = [380, 240]
+radius  = "$r_l"
+padding = "$s10"
+fill    = "$plate"
+elev    = "tray"
+stroke  = { color = "$clear", width = 0 }
+scale   = 1
+opacity = 1
+[ui.import_dash]
+size    = [12, 8]
+stroke  = { color = "$ink4", width = "$w_dash" }
+[ui.import_orb]
+size    = [64, 64]
+radius  = "$r_pill"
+padding = "$s20"
+fill    = "$face"
+elev    = "ctl"
+stroke  = { color = "$clear", width = 0 }
+scale   = 1
+opacity = 1
+[ui.import_orb_icon]
+size   = [28, 28]
+stroke = { color = "$ink2", width = "$w_ico" }
+scale  = 1
+opacity = 1
+title  = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+[ui.import_title]
+padding = "$s6"
+title   = { size = "$t_title_s", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+[ui.import_hint]
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+# 进度行（收集盒顶行下面、设置页导出一节共用）：import_row.size[1] = 行高，padding = 字、条、× 之间的距离，title = "导入 n / 总数"；
+# import_track = 条底（size[1] = 条高）、import_bar = 走过的那段；size[0] = 数字那一格的宽（够放"9999 / 9999"）。
+[ui.import_row]
+size    = [96, 34]
+padding = "$s12"
+scale   = 1
+opacity = 1
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+[ui.import_track]
+size    = [220, 4]
+radius  = "$r_pill"
+fill    = "$track"
+[ui.import_bar]
+fill    = "$ink2"
+# 导出做完的绿点（size = 直径）和"打开文件夹"钮（比 button 宽，放得下五个字）。
+[ui.export_dot]
+size    = [8, 8]
+padding = "$s8"
+fill    = "$palette.green"
+[ui.export_open]
 size    = [112, 34]
 radius  = "$r_pill"
 padding = "$s16"

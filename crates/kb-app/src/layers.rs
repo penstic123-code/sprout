@@ -36,6 +36,8 @@ pub const CHAT: Layer = Layer(7);
 pub const NAV: Layer = Layer(8);
 /// 搜索浮层：蒙层盖住包括导航在内的整窗。
 pub const SEARCH: Layer = Layer(9);
+/// 拖文件进窗的蒙层（drop_overlay.rs）：整窗，比搜索还高（拖着文件时搜索不会开着）。
+pub const DROP: Layer = Layer(10);
 
 /// 这一帧 kb-ui 要的那几样。
 pub struct Pass<'a> {

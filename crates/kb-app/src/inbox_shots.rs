@@ -89,7 +89,7 @@ impl<'a> Shot<'a> {
 }
 
 /// 截图里的"现在"：2026-11-25 21:30（本地时间），"今天""昨天""刚才"按它算。
-fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     at(25, 21, 30)
 }
 
@@ -102,7 +102,7 @@ fn id(n: u64) -> Id {
 }
 
 /// 三块区域（读书、写作、工作），各写一个色板：去处色签、昨晚整理的小签按它取色。
-fn regions() -> Snapshot {
+pub(crate) fn regions() -> Snapshot {
     let mut snap = Snapshot::default();
     for (n, name, tint) in [(1, "读书", "violet"), (2, "写作", "lime"), (3, "工作", "teal")] {
         snap.regions.insert(id(n), Region { id: id(n), name: name.into(), bounds: [0.0; 4], style: Some(format!("tint = \"{tint}\"")), page: None });
@@ -110,7 +110,7 @@ fn regions() -> Snapshot {
     snap
 }
 
-fn fake(group: Group) -> (Inbox, Last) {
+pub(crate) fn fake(group: Group) -> (Inbox, Last) {
     let dest = |r: u64, name: &str| Some(Dest { region: id(r), name: name.into(), at: [0.0, 0.0] });
     let item = |n: u64, title: &str, kind: &str, ts: i64, text: &str, file: Option<&str>, dest: Option<Dest>, sticky: bool| Item {
         id: id(n),

@@ -2,9 +2,10 @@
 //! 小节：字体、外观、画笔、AI。控件只四种：样张块、分段、拨钮、"名字 …… 值"。改了立即生效，没有保存钮：
 //! 每一下都发给命令线程（ops.rs `SetLook` / `SetModel` / `SetOrganize` / `SetKey`），由它写知识库的 settings.toml，写完回新的一份；
 //! 字体、桌面由外壳换主题层（window.rs → themes.rs）。这里先按点的那一下显示（`look` 是本地一份），回来的那份再盖上。
-//! 备份与同步、导出两节等各自的包（B 系列、EX1 的界面）有了再出，现在不画（不放假数据）。
+//! 备份与同步一节等 B 系列有了再出，现在不画（不放假数据）；导出一节在 export.rs（状态、画、点击都在那里）。
 //! 摆放在 place.rs（唯一的函数），画在 view.rs。
 
+mod export;
 mod place;
 mod view;
 
@@ -14,6 +15,8 @@ use kb_ui::{Event, Input, Ui};
 use toml::Value;
 
 use crate::{ai::{self, AiInfo}, ops::Request, settings::Look};
+
+pub use export::Export;
 
 /// 设置页里控件的 id。
 fn id(name: &str) -> kb_ui::Id {
@@ -33,6 +36,9 @@ enum Ctl {
     Routine,
     Organize,
     Key,
+    ExportWhat,
+    ExportDir,
+    ExportRun,
 }
 
 impl Ctl {
@@ -48,6 +54,9 @@ impl Ctl {
             Ctl::Routine => "routine",
             Ctl::Organize => "organize",
             Ctl::Key => "key",
+            Ctl::ExportWhat => "export_what",
+            Ctl::ExportDir => "export_dir",
+            Ctl::ExportRun => "export_run",
         }
     }
 }
@@ -78,6 +87,7 @@ fn sections(look: &Look, theme: &Theme) -> Vec<Section> {
         Section { name: "外观", blocks: vec![Block::Tiles(Ctl::Desk, look.styles.len())] },
         Section { name: "画笔", blocks: vec![Block::Tiles(Ctl::Brush, theme.stroke.brushes.len()), Block::Row("墨色", Ctl::Ink)] },
         Section { name: "AI", blocks: vec![Block::Row("聊天", Ctl::Chat), Block::Row("每日整理", Ctl::Routine), Block::Row("整理时间", Ctl::Organize), Block::Row("密钥", Ctl::Key)] },
+        Section { name: "导出", blocks: vec![Block::Row("内容", Ctl::ExportWhat), Block::Row("位置", Ctl::ExportDir), Block::Row("", Ctl::ExportRun)] },
     ]
 }
 
@@ -106,6 +116,8 @@ pub struct SettingsPage {
     key_draft: String,
     key_rect: Option<Rect>,
     requests: Vec<Request>,
+    /// 导出一节的状态（export.rs）；进度由外壳按后台推来的回复写 `export.phase`。
+    pub export: Export,
 }
 
 impl SettingsPage {
@@ -130,6 +142,7 @@ impl SettingsPage {
 
     /// 页上点了什么，发给命令线程的请求。
     pub fn take_requests(&mut self) -> Vec<Request> {
+        self.export.poll();
         std::mem::take(&mut self.requests)
     }
 
@@ -148,11 +161,12 @@ impl SettingsPage {
             self.desks = Some((version, desk_colors(look)));
         }
         let desks = self.desks.as_ref().map(|(_, c)| c.as_slice()).unwrap_or_default();
-        self.key_rect = view::draw(ui, p, look, &secs, &places, desks, self.key_open);
+        self.key_rect = view::draw(ui, p, look, &secs, &places, desks, self.key_open, &self.export);
     }
 
     /// 这一帧的事件 → 改本地那一份、发请求。
     pub fn handle(&mut self, events: &[Event], theme: &Theme, ai: &AiInfo) {
+        self.requests.extend(events.iter().filter_map(|e| self.export.handle(e)));
         let Some(look) = self.look.as_mut() else { return };
         let mut out = Vec::new();
         let text = |path: &'static [&'static str], v: &str| Request::SetLook(path, Value::String(v.to_string()));

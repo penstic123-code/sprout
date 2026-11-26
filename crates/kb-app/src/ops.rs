@@ -15,7 +15,7 @@ use kb_scene::ui::Proposed;
 use kb_theme::Theme;
 use serde_json::{json, Value};
 
-use crate::{ai::{Ai, AiInfo}, organize_timer, settings::Settings};
+use crate::{ai::{Ai, AiInfo}, organize_timer, settings::Settings, transfer::{self, Kind, Phase}};
 
 /// 新建卡片的标题；用户马上会改，留空的话命令层不接受。
 const NEW_TITLE: &str = "新卡片";
@@ -114,6 +114,15 @@ pub enum Request {
     /// kb-cli、kb-mcp 经管道转发来的一次命令调用（管道线程发的，界面不发）：执行后把回答交回管道线程，写入记成一次动作。
     /// 不回 Reply（不是界面的请求，不占 pending）；快照经 feed 照常通知界面。
     Remote(kb_bridge::Call, mpsc::Sender<Result<Value, String>>),
+    /// 导入：这些文件、文件夹（Obsidian 库）导进收集盒（kb-import，一次一个；已经在导就不再起）。批次由导入线程直接交给命令层（和整理线程同一种），
+    /// 跑完它们的操作 id 经 `Transfer` 回来记成一次动作。回 Done，进度回 `Reply::Transfer`。
+    Import(Vec<PathBuf>),
+    /// 导出到库外的文件夹（design/export.md）：notes = Markdown + 附件，boards = JSON Canvas。只读库，不进撤销。回 Done。
+    Export { dir: PathBuf, notes: bool, boards: bool },
+    /// 停下导入或导出（停在当前批 / 当前单元之后）。回 Done。
+    Stop(Kind),
+    /// 导入、导出线程送回来的进度和结果（内部请求，界面不发）：导入做完时 ops 记成一次动作。回 Transfer。
+    Transfer { kind: Kind, phase: Phase, ops: Vec<String> },
     /// 关窗口时 Ops 的 drop 发的：命令线程退出（不回复）。
     Quit,
 }
@@ -145,6 +154,8 @@ pub enum Reply {
     /// 一轮开始了：界面每帧从 turn.events 取事件（不阻塞）。
     Turn { session: Session, turn: TurnHandle, canvas: Option<Id> },
     Ai(AiInfo),
+    /// 导入或导出的进度和结果（后台线程主动推来的，不是哪个请求的回复，所以不占 pending）。
+    Transfer(Kind, Phase),
     /// SetLook 写完重读的设置：外壳按它换主题层（window.rs），设置页、白板的笔按它显示。
     Look(Arc<Settings>),
     /// 搜索结果：查询和各条（节点 id、标题、摘要）。
@@ -189,7 +200,7 @@ impl Ops {
         let vault_dir = vault.clone();
         let worker = thread::spawn(move || {
             let ai = Ai::new(engine.clone(), vault.clone(), wake);
-            let mut w = Worker { engine, ai, vault, history: History::default(), timer: organize_timer::Timer::new() };
+            let mut w = Worker { engine, ai, vault, history: History::default(), timer: organize_timer::Timer::new(), back: back.clone(), jobs: Default::default() };
             // 第一件事：收拾空间（旧库第一次打开是把有包含关系的卡收进各自的框，一次可撤销的动作；之后没有要动的就不写）。
             // 放在命令线程上，打开知识库不用等它。
             w.act("settle", json!({}));
@@ -206,6 +217,7 @@ impl Ops {
                 w.timer.check(&w.engine, &w.vault, w.ai.organize_settings(), move |ops| _ = back.send(Request::Organized(ops)));
             }
             w.timer.stop();
+            w.stop_transfers();
             // w 在这里释放：手里是命令层的最后一个强引用时，知识库就在这个线程上关掉（停监听、等写入线程）。
         });
         let pipe = tx.clone();
@@ -231,6 +243,25 @@ struct Worker {
     history: History,
     /// 每日整理：下次看钟的时刻、正在跑的整理线程。
     timer: organize_timer::Timer,
+    /// 导入、导出线程把进度送回命令线程的口子。
+    back: mpsc::Sender<Request>,
+    /// 正在跑的导入、导出（各最多一个）。
+    jobs: Jobs,
+}
+
+#[derive(Default)]
+struct Jobs {
+    import: Option<kb_import::Handle>,
+    export: Option<kb_import::Handle>,
+}
+
+impl Jobs {
+    fn slot(&mut self, kind: Kind) -> &mut Option<kb_import::Handle> {
+        match kind {
+            Kind::Import => &mut self.import,
+            Kind::Export => &mut self.export,
+        }
+    }
 }
 
 /// 撤销 / 重做栈：每一项是一次动作的操作 id（按发生顺序）。
@@ -397,6 +428,17 @@ impl Worker {
                 self.record(ops);
                 return Reply::Sessions(self.ai.sessions(), self.ai.proposals());
             }
+            Request::Import(sources) => self.import(sources),
+            Request::Export { dir, notes, boards } => self.export(dir, notes, boards),
+            Request::Stop(kind) => self.jobs.slot(kind).iter().for_each(kb_import::Handle::cancel),
+            Request::Transfer { kind, phase, ops } => {
+                if !phase.running() {
+                    // 线程发完最后一个事件就退出：这里放手，不等它。
+                    *self.jobs.slot(kind) = None;
+                }
+                self.record(ops);
+                return Reply::Transfer(kind, phase);
+            }
             Request::Quit | Request::Remote(..) => {}
         }
         Reply::Done
@@ -404,6 +446,55 @@ impl Worker {
 
     fn record(&mut self, ops: Vec<String>) {
         self.history.record(ops);
+    }
+
+    /// 起一次导入：库外的东西是用户已有的，直接 confirmed（不让每日整理逐张过）。批次在导入线程上由命令层执行，
+    /// 命令层的写入仍只有一个写入线程；起不来（设置读不了）或已经在导入就把原因推回界面。
+    fn import(&mut self, sources: Vec<PathBuf>) {
+        if self.jobs.import.is_some() || sources.is_empty() {
+            return;
+        }
+        let settings = match kb_import::Settings::load(Some(&self.vault)) {
+            Ok(s) => s,
+            Err(e) => return self.push(Kind::Import, Phase::Failed(e)),
+        };
+        let job = kb_import::Job { store: self.engine.shared_store(), vault: self.vault.clone(), sources, status: kb_domain::Status::Confirmed, settings };
+        let engine = self.engine.clone();
+        let submit = move |args, op| engine.exec("batch", args, &Ctx { op, ..Ctx::new(Actor::User) }).map_err(|e| e.to_string());
+        let back = self.back.clone();
+        self.jobs.import = Some(kb_import::spawn(job, submit, move |e| {
+            let (phase, ops) = transfer::import_phase(e);
+            let _ = back.send(Request::Transfer { kind: Kind::Import, phase, ops });
+        }));
+    }
+
+    /// 起一次导出（只读，界面选好的文件夹不合格时 `export::run` 一开始就报错，原因原样推回界面）。
+    fn export(&mut self, dir: PathBuf, notes: bool, boards: bool) {
+        if self.jobs.export.is_some() {
+            return;
+        }
+        let settings = match kb_import::export::Settings::load(Some(&self.vault)) {
+            Ok(s) => s,
+            Err(e) => return self.push(Kind::Export, Phase::Failed(e)),
+        };
+        let job = kb_import::export::Job { store: self.engine.shared_store(), vault: self.vault.clone(), out: dir, notes, boards, geometry: self.engine.settings().space.geometry(), settings };
+        let back = self.back.clone();
+        self.jobs.export = Some(kb_import::export::spawn(job, move |e| {
+            let _ = back.send(Request::Transfer { kind: Kind::Export, phase: transfer::export_phase(e), ops: Vec::new() });
+        }));
+    }
+
+    /// 没起成的活：把原因当作它的结果排回自己的队列，界面走同一条路收。
+    fn push(&self, kind: Kind, phase: Phase) {
+        let _ = self.back.send(Request::Transfer { kind, phase, ops: Vec::new() });
+    }
+
+    /// 关窗口：让正在跑的导入、导出在当前一步停下并等它们（写了一半的批次不被硬杀）。
+    fn stop_transfers(&mut self) {
+        for h in [self.jobs.import.take(), self.jobs.export.take()].into_iter().flatten() {
+            h.cancel();
+            h.join();
+        }
     }
 
     /// 转发来的调用：和直接开库时同一个 `kb_bridge::answer`，actor 照旧是 mcp / cli；写入记成一次动作（Ctrl+Z 撤得掉）。
