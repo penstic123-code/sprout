@@ -36,7 +36,7 @@ pub struct Sheet<'a> {
     pub rect: Rect,
     /// 纸停下来在哪：版心宽按它算。
     pub settled: Rect,
-    pub half: bool,
+    pub mode: Mode,
     /// 往下翻了多少。
     pub scroll: f32,
     /// 纸上内容的透明度（长成整页时淡入）。
@@ -46,6 +46,15 @@ pub struct Sheet<'a> {
     pub screen_h: f32,
     /// 正在编辑的几块（没在编辑是 None）。
     pub edit: Option<&'a Overlay>,
+}
+
+/// 纸是哪一种：沉浸编辑页（铺满）、阅读页留的一半、白板上的聚焦看（kb-app focus_view.rs）。
+/// 聚焦看是同一份排版画成一张放大的卡：纸取这张卡的卡片级样子、字取 [ui.focus_text]，不画元信息、关系和纸底淡出，内容多高卡多高。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Full,
+    Half,
+    Focus,
 }
 
 /// 编辑中的几块盖在 doc.blocks[first..first + count] 上（count 是 0 就是插在 first 前面）。
@@ -119,8 +128,11 @@ pub struct Col<'a> {
 pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mut dyn Wrap, photos: &mut Vec<(usize, [f32; 2])>) -> Drawn {
     let d = s.dpr;
     let paper = doc.paper;
-    let mut face = theme.ui_style("page_paper", &[]);
-    if s.half {
+    let mut face = match s.mode {
+        Mode::Focus => paper,
+        _ => theme.ui_style("page_paper", &[]),
+    };
+    if s.mode == Mode::Half {
         face.shadow2 = theme.ui.page.half_shadow;
     }
     let g = &theme.global;
@@ -131,12 +143,18 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
     p.opacity = s.alpha;
 
     let r = &theme.ui.page;
-    let (left, w) = layout::column(r, s.settled[2] - s.settled[0], s.half, d);
-    let mut col = Col { t: &theme.ui.page_text, r, print: &theme.ui.page_print, paper: &paper, bar: doc.region.as_ref().and_then(|r| r.1).unwrap_or(paper.rule.color), x: s.rect[0] + left, w, d, screen_h: s.screen_h, edit: &theme.ui.page_edit, wrap: RefCell::new(wrap), field: None, slot: Cell::new(None) };
+    let (left, w) = layout::column(theme, s.settled[2] - s.settled[0], s.mode, d);
+    let text = if s.mode == Mode::Focus { &theme.ui.focus_text } else { &theme.ui.page_text };
+    let mut col = Col { t: text, r, print: &theme.ui.page_print, paper: &paper, bar: doc.region.as_ref().and_then(|r| r.1).unwrap_or(paper.rule.color), x: s.rect[0] + left, w, d, screen_h: s.screen_h, edit: &theme.ui.page_edit, wrap: RefCell::new(wrap), field: None, slot: Cell::new(None) };
     let top = s.rect[1] - s.scroll;
     let vis = [s.rect[1].max(0.0), s.rect[3].min(s.screen_h)];
-    let mut y = top + if s.half { r.half_top } else { r.pad[1] } * d;
-    y += place(&mut p, vis, y, |p, y| head::paint(p, &col, doc, s.half, y));
+    let (pad_top, pad_bottom) = match s.mode {
+        Mode::Full => (r.pad[1], r.bottom),
+        Mode::Half => (r.half_top, r.bottom),
+        Mode::Focus => (theme.ui.focus.pad[1], theme.ui.focus.pad[1]),
+    };
+    let mut y = top + pad_top * d;
+    y += place(&mut p, vis, y, |p, y| head::paint(p, &col, doc, s.mode, y));
     // 盖上编辑之后的块：编辑中的几块没有照片（图片块不进编辑）。
     let shown: Vec<(&Block, Source)> = match s.edit {
         None => doc.blocks.iter().enumerate().map(|(i, b)| (b, Source::Doc(i))).collect(),
@@ -168,12 +186,14 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
         prev = Some(&b.kind);
     }
     let mut links = Vec::new();
-    y += place(&mut p, vis, y, |p, y| relations::paint(p, &col, &doc.relations, y, &mut links));
-    if !s.half {
+    if s.mode != Mode::Focus {
+        y += place(&mut p, vis, y, |p, y| relations::paint(p, &col, &doc.relations, y, &mut links));
+    }
+    if s.mode == Mode::Full {
         fade(p.out, s.rect, r, d, face.fill.0);
     }
     p.out.push(Prim::Unclip);
-    Drawn { height: y - top + r.bottom * d, links, slots }
+    Drawn { height: y - top + pad_bottom * d, links, slots }
 }
 
 /// 纸底的淡出带：离纸底 fade[0] 到 fade[1] 从透明渐到纸色，再往下整块纸色盖住正文（纸是实色，盖一层纸色就是正文淡没）。

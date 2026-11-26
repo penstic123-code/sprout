@@ -1,4 +1,5 @@
-//! [ui.page]、[ui.page_text]、[ui.page_print]、[ui.page_edit]：编辑页的版面、字、照片、编辑（design/editor.md「编辑页」「主题段」）。
+//! [ui.page]、[ui.page_text]、[ui.page_print]、[ui.page_edit]：编辑页的版面、字、照片、编辑（design/editor.md「编辑页」「主题段」）；
+//! [ui.focus]、[ui.focus_text]：聚焦看（白板上卡放大到中间，同一份页面排版，ui-redesign.md「白板编辑规矩」聚焦看）。
 //! 纸是 [ui.page_paper]（一个 kb-ui 部件的样子：面色、圆角、高度）；纸上的墨线、代码块的桌面色、红、细线、划线仍取这张卡的卡片级样式（kb-scene page/doc.rs）。
 //! 尺寸全是逻辑像素（乘系统缩放成屏幕像素），编辑页不随白板缩放。
 
@@ -147,4 +148,18 @@ pub struct PageEdit {
     pub complete_rows: f32,
     /// 打字时光标离纸的上沿、淡出带至少留多远（逻辑像素）：靠近了页就滑过去（[motion] page_scroll）。
     pub follow: f32,
+}
+
+/// [ui.focus]：聚焦看的卡放在露出来的白板中间（kb-app focus_view.rs）。宽度是逻辑像素。
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FocusRule {
+    /// 卡宽 card_w（窗口窄时两边至少留 side）；高随内容，最高占白板高的 max_h，再多在卡里滚。
+    pub card_w: f32,
+    pub side: f32,
+    pub max_h: f32,
+    /// 卡里字离纸边：[左右, 上下]。
+    pub pad: [f32; 2],
+    /// 后面白板压的墨色罩（不模糊）。
+    pub veil: Rgba,
 }

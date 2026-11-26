@@ -148,7 +148,7 @@ impl<'a> Win<'a> {
         let theme = self.theme;
         self.pane.previews.poll();
         self.pane.previews.set_space(config);
-        self.stage.begin(self.tree.view(self.stage.camera.here()).map(|f| &f.at), self.now, false, theme);
+        self.stage.begin(self.tree.view(self.stage.camera.here()).map(|f| &f.at), self.now, false);
         let here = self.stage.camera.here();
         self.spot.poll(here);
         self.tree.sync(snap, theme, (here, config));

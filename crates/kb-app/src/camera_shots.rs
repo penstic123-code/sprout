@@ -96,7 +96,7 @@ impl<'a> Run<'a> {
 
     /// 画一帧，和窗口里一样：相机飞一步，画，按白板报的进入 / 退出换坐标系。
     fn step(&mut self) -> kb_scene::DrawList {
-        self.stage.begin(None, self.now, false, self.theme);
+        self.stage.begin(None, self.now, false);
         let frame = self.stage.draw(&self.cull.snap, self.theme, &plain(None), None, self.now);
         self.now += 1.0 / 60.0;
         frame.list

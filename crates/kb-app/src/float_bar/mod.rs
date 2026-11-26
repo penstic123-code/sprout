@@ -134,7 +134,7 @@ impl FloatBar {
         }
         let sel_rect = a.board.bounds(&self.sel.targets)?;
         if self.sel.mode == Mode::Frames && self.sel.single.is_some() {
-            enter::button(ui, theme, id("enter"), sel_rect, d);
+            enter::button(ui, theme, id("enter"), sel_rect, kb_ui::Icon::Enter, d);
         }
         let st = theme.ui_style("float_bar", &[]);
         // size[0]：顶上留多少（不贴导航）；size[1]：离选中物多远。

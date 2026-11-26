@@ -188,7 +188,7 @@ impl<'a> Shot<'a> {
     fn step(&mut self, wheel: Option<f32>) -> (DrawList, bool) {
         let theme = self.theme;
         self.stage.take_built();
-        self.stage.begin(None, self.now, false, theme);
+        self.stage.begin(None, self.now, false);
         let frame = self.stage.draw(self.snap, theme, &kb_scene::Ui { selected: &self.selected, ..plain(None) }, None, self.now);
         let [w, h] = [self.stage.view.size[0] as f32, self.stage.view.size[1] as f32];
         let press = self.press.take();

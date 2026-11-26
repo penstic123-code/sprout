@@ -1,7 +1,7 @@
 //! 白板页面：白板专属的状态（手势、编辑、拖动预览、工具条、面包屑、线按钮、提议、调色盘、手绘）和它的 `Page` 实现：
 //! 输入路由（鼠标落在 kb-ui 哪一层登记过的地方就不给白板，命中表在 kb-ui hits.rs）、命令线程回复的去处、每帧的画法。
 //! 点按和编辑在 canvas.rs，镜头和跳转在 nav.rs，各工具条的意图分发在 intents.rs。
-//! 快捷键：F 聚焦选中的卡，Esc 返回上一层聚焦（没在聚焦就飞出一层框），Ctrl+F 搜索，Ctrl+L 整理当前空间的布局，Ctrl+Z / Ctrl+Y 撤销重做，
+//! 快捷键：F 聚焦选中的卡，回车打开选中的那一张（卡聚焦看、文件夹和区域进子白板），Esc 按 nav.rs `escape` 的顺序退一步，Ctrl+F 搜索，Ctrl+L 整理当前空间的布局，Ctrl+Z / Ctrl+Y 撤销重做，
 //! Ctrl+V 粘贴图片或文件（命令线程读剪贴板，回来后和拖进来的文件同走 drop_in.rs）。
 
 use std::{
@@ -24,6 +24,7 @@ use crate::{
     crumbs::Crumbs,
     edge_bar::EdgeBar,
     edit::{self, Editing},
+    focus_view::{self, FocusView},
     float_bar::{self, FloatBar},
     inbox_page::{self, InboxPage},
     media_probe::Probe,
@@ -106,7 +107,9 @@ pub struct BoardPage {
     pub player: Player,
     /// 视图组件的行（后台出数，views.rs）。
     pub views: Views,
-    /// 双击卡片打开的编辑页（盖在白板上）。
+    /// 双击 / 回车 / 右键"打开"的聚焦看（卡放大到中间，focus_view.rs）；它的"展开"再开下面的编辑页。
+    pub focus: FocusView,
+    /// 沉浸编辑页（盖在白板上）。
     pub page: PageView,
     /// 闪卡首页（导航的"闪卡"，recall_page/）：开着时盖住白板露出来的那块，白板不收键盘。
     pub recall: Recall,
@@ -157,6 +160,7 @@ impl BoardPage {
             probe: Probe::default(),
             player: Player::default(),
             views: Views::default(),
+            focus: FocusView::default(),
             page: PageView::default(),
             recall: Recall::default(),
             settings: SettingsPage::default(),
@@ -262,16 +266,23 @@ impl BoardPage {
                 cx.out.send(Request::Paste);
             }
             // 正在页上打字：键盘全归编辑页（egui 那一趟交给 page_keys.rs），白板的快捷键一个都不管。
-            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && !l.egui.ctx().egui_wants_keyboard_input() && !self.page.typing() => {
+            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && !l.egui.ctx().egui_wants_keyboard_input() && !self.page.typing() && !self.focus.typing() => {
                 if event.logical_key == Key::Named(NamedKey::Escape) {
                     self.escape(cx);
                     return false;
                 }
-                let zen = self.page.zen();
+                // 沉浸编辑页、聚焦看开着：白板退下了（或盖着罩子），它的快捷键不管。
+                let zen = self.page.zen() || self.focus.active();
                 // Delete / Backspace：删选中的卡和区域（浮条"⋯ › 删除"同一件事）。编辑、聚焦、树状图时不删。
                 if matches!(event.logical_key, Key::Named(NamedKey::Delete | NamedKey::Backspace)) {
                     if !zen && self.editing.is_none() && !self.spot.active() && !self.tree.on {
                         self.delete_selected(cx);
+                    }
+                    return false;
+                }
+                if event.logical_key == Key::Named(NamedKey::Enter) {
+                    if !zen && self.editing.is_none() && !self.tree.on {
+                        self.open_selected(cx);
                     }
                     return false;
                 }
@@ -280,7 +291,6 @@ impl BoardPage {
                     ("n", true, _) if l.alt => self.new_paper = true,
                     ("z", true, false) => _ = cx.out.send(Request::Undo),
                     ("z", true, true) | ("y", true, _) => _ = cx.out.send(Request::Redo),
-                    // 沉浸编辑页开着：白板退下了，它的快捷键不管。
                     _ if zen => return false,
                     ("f" | "k", true, _) => self.search.show(),
                     ("l", true, _) => self.arrange(cx),
@@ -408,7 +418,10 @@ impl BoardPage {
             }
             // 调色盘跳过了手写的、解析不了的覆盖：一句安静的状态告诉用户这几张没改。
             Reply::Restyled { skipped } if skipped > 0 => self.bar.notice = Some((format!("{skipped} 张卡的样式是手写的，没有改"), Instant::now())),
-            Reply::Rewrote { node, ok } => self.page.rewrote(node, ok),
+            Reply::Rewrote { node, ok } => {
+                self.page.rewrote(node, ok);
+                self.focus.rewrote(node, ok);
+            }
             Reply::Drafted(Some(node)) => self.page.open(node, Origin::Inbox),
             Reply::Sessions(..) | Reply::Proposals(_) | Reply::Turn { .. } | Reply::Ai(_) | Reply::Canvas { .. } | Reply::Component { .. } => unreachable!("聊天的回复外壳已经收进聊天面板（window.rs）"),
             Reply::Restyled { .. } | Reply::Created(None) | Reply::Drafted(None) | Reply::Done | Reply::Stats { .. } => {}
@@ -435,7 +448,9 @@ impl Page for BoardPage {
     }
 
     fn quit(&mut self) -> Vec<Request> {
-        self.page.quit()
+        let mut out = self.page.quit();
+        out.append(&mut self.focus.quit());
+        out
     }
 
     /// 搜索叫出整窗搜索浮层；闪卡、设置、收集盒盖住白板露出来的那块（同时只开一个）；＋ 开一张沉浸空白纸。
@@ -444,6 +459,7 @@ impl Page for BoardPage {
         // 盖在白板上的几页同时只开一个：去哪一页（或回白板）先把别的都收起，搜索、＋只是动作，不动它们。
         if what.is_place() {
             self.drop_targets();
+            self.focus.close();
             self.recall.close();
             self.settings.close();
             self.home.close();
@@ -497,7 +513,7 @@ impl Page for BoardPage {
         let now = l.start.elapsed().as_secs_f64();
         let reduced = crate::os_motion::reduced();
         // 相机飞一步（到了就进框）；工具条按飞完的当前空间取后台结果。
-        l.stage.begin(self.shown(l.stage.camera.here()), now, reduced, theme);
+        l.stage.begin(self.shown(l.stage.camera.here()), now, reduced);
         let here = l.stage.camera.here();
         self.spot.poll(here);
         self.tree.sync(snap, theme, (here, cx.space));
@@ -553,6 +569,7 @@ impl Page for BoardPage {
             views: Some(self.views.feeds()),
             lift: self.gesture.row_lift(),
             preview: self.float.preview(),
+            hidden: self.focus.hidden(),
         };
         // 白板报的进入 / 退出：换坐标系（下一帧画面不动）。
         let frame = l.stage.draw(snap, theme, &ui, self.shown(here), now);
@@ -562,7 +579,7 @@ impl Page for BoardPage {
         let pass = Pass { theme, input: &input, dpr, now, reduced, win, search: self.search.open.then_some(&self.search), zen };
         // 浮条不出的时候：正在编辑卡片（输入框在卡上）、手势进行中（拖动、框选、拖线），树状图和聚焦（只读的临时排布）。
         let none = HashSet::new();
-        let paintable = self.editing.is_none() && !self.gesture.busy() && ui.focus.is_none();
+        let paintable = self.editing.is_none() && !self.gesture.busy() && ui.focus.is_none() && !self.focus.active();
         let picked = if paintable { &self.gesture.selected } else { &none };
         // kb-ui 这一帧：从下往上摆。线上的按钮（按这一帧画出来的线放）、提议框的按钮、浮条 → 手绘工具 → 面包屑、工具条、聊天栏；右键菜单盖在它们上面。
         let (board, view, path) = (&l.stage.board, &l.stage.view, l.stage.camera.path());
@@ -572,6 +589,7 @@ impl Page for BoardPage {
         let far = board.lod() != kb_theme::Lod::Card;
         let note = self.toolbar.note(snap, board.index().region_at([(area[0] + area[2]) / 2.0, (area[1] + area[3]) / 2.0]));
         let pane = &mut *cx.chat;
+        let page_zen = self.page.zen();
         let Self { edges, props, float, menu, toolbar, sketch, bar, crumbs, ui: st, page, .. } = self;
         let mut page_busy = false;
         let mut recall_busy = false;
@@ -596,6 +614,9 @@ impl Page for BoardPage {
         let settings = &mut self.settings;
         let settings_in = settings_page::In { theme, area, input: &input, dpr, ai: &ai_info };
         let root = l.surface.root.as_deref();
+        let focus = &mut self.focus;
+        let mut focus_busy = false;
+        let focus_in = focus_view::In { theme, snap, area, win, input: &input, root, now, reduced, dpr, card: focus.hidden().and_then(|i| board.index().rect(i)) };
         let (Panels { fields, crumb_names }, mut out) = layers::run(&pass, st, cx.nav, |ui| {
             // 沉浸时、或主页 / 日程 / 闪卡 / 设置 / 收集盒盖住白板时，白板自己的按钮、浮条、工具条、面包屑、张数都退下（桌面盖着，也不该再接指针）。
             covered = zen || covers;
@@ -627,6 +648,10 @@ impl Page for BoardPage {
             if inbox.open {
                 inbox_busy = ui.layer(layers::INBOX, |ui| inbox.frame(ui, &inbox_in));
             }
+            // 聚焦看：沉浸编辑页开着时桌面盖住了，不画（关纸时露出来）。
+            if !page_zen {
+                focus_busy = focus.frame(ui, &focus_in);
+            }
             // 书架在收集盒那一格；读书时沉浸，在编辑页那一层（聊天叫出来时仍在它上面）。
             if read.open {
                 read_busy = ui.layer(if read.zen() { layers::PAGE } else { layers::INBOX }, |ui| read.frame(ui, &read_in));
@@ -639,6 +664,9 @@ impl Page for BoardPage {
             }
             panels
         });
+        if let Some((node, inst)) = self.focus.handle(&out.events) {
+            self.page.open(node, Origin::Card(inst));
+        }
         if let Some(it) = self.page.handle(&out.events, theme, &mut self.sketch) {
             crate::intents::page_shell_todo(it);
         }
@@ -694,10 +722,12 @@ impl Page for BoardPage {
 
         let mut done = false;
         let mut send_key = false;
-        let (pane, search, editing, page, recall, settings) = (&mut *cx.chat, &mut self.search, &mut self.editing, &mut self.page, &mut self.recall, &mut self.settings);
+        let (pane, search, editing, page, focus, recall, settings) = (&mut *cx.chat, &mut self.search, &mut self.editing, &mut self.page, &mut self.focus, &mut self.recall, &mut self.settings);
         let mut typed = (false, None);
         let (egui, again) = l.egui.run(&l.window, |ctx| {
-            typed = page.keys(ctx, dpr);
+            // 编辑页和聚焦看同时只有一边在打字（展开时聚焦看先收掉打字）。
+            let (p, f) = (page.keys(ctx, dpr), focus.keys(ctx, dpr));
+            typed = (p.0 || f.0, p.1.or(f.1));
             done = match editing.as_mut() {
                 Some(Editing::Card(e)) => matches!(edit::show(ctx, e, frame.edit.as_ref(), dpr), edit::Outcome::Done),
                 Some(Editing::Note(n)) => matches!(note_edit::show(ctx, n, &l.stage.board, theme, l.stage.view.zoom as f32, dpr), edit::Outcome::Done),
@@ -718,8 +748,9 @@ impl Page for BoardPage {
         let mut list = frame.list;
         list.items.append(&mut out.list.items);
         l.surface.present(&list, egui);
+        l.stage.keep(list);
         // 编辑页的写回先发，撤销 / 重做跟在后面（撤的是刚写回的那次）。
-        for r in self.page.take_requests() {
+        for r in self.page.take_requests().into_iter().chain(self.focus.take_requests()) {
             cx.out.send(r);
         }
         match typed.1 {
@@ -727,7 +758,7 @@ impl Page for BoardPage {
             Some(End::Redo) => _ = cx.out.send(Request::Redo),
             _ => {}
         }
-        let save = self.page.wake(theme, now);
+        let save = self.page.wake(theme, now).into_iter().chain(self.focus.wake(theme, now)).min();
         l.next_repaint = [again, hop, save].into_iter().flatten().min().map(|d| Instant::now() + d);
         // 预览、聚焦在后台算着时也继续画，算好那帧换上。
         // 收集盒里点了一块白板：关掉这一页、导航亮回"白板"、镜头跳到它；点了一张卡：沉浸打开。
@@ -762,7 +793,7 @@ impl Page for BoardPage {
             self.show_beside(cx, node);
         }
         let Some(l) = cx.live.as_deref_mut() else { return };
-        if frame.animating || page_busy || recall_busy || home_busy || inbox_busy || tray_busy || read_busy || typed.0 || l.stage.camera.flying() || out.animating || self.spot.busy() || self.tree.busy() || again.is_some_and(|d| d.is_zero()) {
+        if frame.animating || page_busy || focus_busy || recall_busy || home_busy || inbox_busy || tray_busy || read_busy || typed.0 || l.stage.camera.flying() || out.animating || self.spot.busy() || self.tree.busy() || again.is_some_and(|d| d.is_zero()) {
             l.window.request_redraw();
         }
         // 换了空间（进出框）：输入框的位置属于旧空间，保存并结束。

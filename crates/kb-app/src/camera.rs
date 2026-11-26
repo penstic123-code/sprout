@@ -3,6 +3,8 @@
 //! 进出框只有一个入口：白板报的进入 / 退出（缩放越过门槛）、双击框、Esc、点面包屑、搜索跳转都走这里换路径，
 //! `path` 是当前空间唯一的来源：白板每帧从这里收 `here`（`Board::frame`），自己不存。路径和视口是界面的临时状态，不存盘，打开从根空间开始。
 //! 飞相机不自己插值：中心相对终点的偏移、缩放相对终点的倍数（取 log2）交给 kb-motion 走到 0。
+//! 子白板（ui-redesign.md「白板编辑规矩」子白板）：进 = 飞到框铺满（[camera] fill 留白，[motion] subboard_fly）再换层；退 = 先换层再飞回，
+//! 和交叉淡化同时走（两段时长相加）。换层（双击、Esc、面包屑这几条路，不含缩放越过门槛）记一个 `Switch`，stage.rs 收去做交叉淡化（subboard.rs）。
 
 use std::collections::HashMap;
 
@@ -10,14 +12,22 @@ use kb_domain::{Id, Snapshot};
 use kb_layout::space::ancestors;
 use kb_motion::Motion;
 use kb_scene::{Viewport, cull::Cull, space::SpaceView};
-use kb_theme::Theme;
+use kb_theme::{Theme, Transition};
 
 /// 白板这一帧临时摆的位置（树状图 / 聚焦：实例 id → 当前空间的坐标）；框画在那里，进出框就按画出来的位置换坐标系，画面才不跳。
 pub type Shown<'a> = Option<&'a HashMap<Id, [f64; 2]>>;
 
-/// 正在飞：终点是 `center`（当前空间坐标）落在屏幕点 `anchor`、缩放 `zoom`；到了再进 `into` 这一串框。
+/// 换了一层：进去还是退回来。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Switch {
+    In,
+    Out,
+}
+
+/// 正在飞：终点是 `center`（当前空间坐标）落在屏幕点 `anchor`、缩放 `zoom`，走 `spec`；到了再进 `into` 这一串框。
 struct Flight {
     key: u64,
+    spec: Transition,
     center: [f64; 2],
     zoom: f64,
     anchor: [f64; 2],
@@ -35,6 +45,8 @@ pub struct Camera {
     lift: Motion<f32>,
     /// 每次起飞换一个新 key：kb-motion 的新轨道从起点出发，不接上一趟的尾巴。
     flights: u64,
+    /// 刚换了一层（和绕哪一点做交叉淡化，屏幕像素）：stage.rs 下一次画时收走。
+    switched: Option<(Switch, [f64; 2])>,
 }
 
 impl Camera {
@@ -49,6 +61,11 @@ impl Camera {
 
     pub fn flying(&self) -> bool {
         self.flight.is_some()
+    }
+
+    /// 收走"刚换了一层"（stage.rs 每帧问一次）。
+    pub fn take_switch(&mut self) -> Option<(Switch, [f64; 2])> {
+        self.switched.take()
     }
 
     pub fn set_reduced_motion(&mut self, on: bool) {
@@ -79,20 +96,22 @@ impl Camera {
     }
 
     /// 每帧画之前：飞一步；到了就进那一串框。c 是白板正在画的那一份缓存（快照和空间下标一致）。
-    pub fn tick(&mut self, view: &mut Viewport, c: &Cull, shown: Shown, now: f64, theme: &Theme) {
+    pub fn tick(&mut self, view: &mut Viewport, c: &Cull, shown: Shown, now: f64) {
         let (snap, sp) = (&*c.snap, &c.spaces);
         let Some(f) = &self.flight else { return };
-        let spec = theme.transition("camera");
-        let o = self.glide.drive(f.key, [0.0, 0.0], spec, now);
-        let z = self.lift.drive(f.key, 0.0, spec, now);
+        let o = self.glide.drive(f.key, [0.0, 0.0], f.spec, now);
+        let z = self.lift.drive(f.key, 0.0, f.spec, now);
         self.glide.sweep();
         self.lift.sweep();
         view.zoom = f.zoom * 2f64.powf(z as f64);
         let (c, s) = ([f.center[0] + o[0] as f64, f.center[1] + o[1] as f64], view.scale());
         view.pan = [f.anchor[0] - c[0] * s, f.anchor[1] - c[1] * s];
         if o == [0.0, 0.0] && z == 0.0 {
-            let into = std::mem::take(&mut self.flight).map(|f| f.into).unwrap_or_default();
-            self.enter_all(into, view, snap, sp, shown);
+            let Some(f) = self.flight.take() else { return };
+            if !f.into.is_empty() {
+                self.switched = Some((Switch::In, f.anchor));
+            }
+            self.enter_all(f.into, view, snap, sp, shown);
         }
     }
 
@@ -123,7 +142,7 @@ impl Camera {
         }
     }
 
-    /// 双击框：飞到它整个放进露出来的白板（`area` 屏幕矩形，聊天栏右边），到了进去。
+    /// 双击框：飞到它铺满露出来的白板（`area` 屏幕矩形，聊天栏右边；四周留 [camera] fill），到了进去。
     /// 框可以在第一层，也可以收在第一层展开的框里（第二层），那就一路进两层。
     pub fn fly_in(&mut self, frame: Id, view: &Viewport, c: &Cull, area: [f64; 4], shown: Shown, now: f64, theme: &Theme) {
         let (snap, sp) = (&*c.snap, &c.spaces);
@@ -141,12 +160,15 @@ impl Camera {
             Some(&t) => (t, sp.items[k].size),
             None => (sp.pos_in(snap, k, cur), sp.items[k].size.map(|v| v * sp.scale_of(sp.items[k].space) / sp.scale_of(cur))),
         };
-        let fit = ((area[2] - area[0]) / size[0]).min((area[3] - area[1]) / size[1]) / view.dpr * theme.camera.fit;
-        self.start(view, center, fit, area, into, now, theme);
+        let ([top, bottom, side], d) = (theme.camera.fill, view.dpr);
+        let inner = [area[0] + side * d, area[1] + top * d, area[2] - side * d, area[3] - bottom * d];
+        let fit = ((inner[2] - inner[0]) / size[0]).min((inner[3] - inner[1]) / size[1]) / d;
+        self.start(view, center, fit, inner, into, theme.transition("subboard_fly"), now);
     }
 
     /// Esc、点面包屑：退到第 `level` 层（0 = 根空间），画面不动；再飞到刚出来的那个框占整屏的 `[frame] exit` 倍
     /// （白板判断退出也按整屏），和一直缩小直到自己退出来是同一个样子。对准露出来的白板（area）的中心。
+    /// 飞和交叉淡化同时走，时长是 subboard_fly + subboard_fade（样张"退回反着走"）。
     pub fn fly_out(&mut self, level: usize, view: &mut Viewport, c: &Cull, area: [f64; 4], shown: Shown, now: f64, theme: &Theme) {
         let (snap, sp) = (&*c.snap, &c.spaces);
         self.flight = None;
@@ -162,7 +184,9 @@ impl Camera {
         let Some(k) = left.and_then(|f| sp.at.get(&f).copied()) else { return };
         let (pos, size) = (left_pin.unwrap_or(snap.instances[sp.items[k].inst].pos), sp.items[k].size);
         let ratio = (size[0] * view.dpr / view.size[0]).max(size[1] * view.dpr / view.size[1]);
-        self.start(view, pos, theme.frame.exit as f64 / ratio, area, Vec::new(), now, theme);
+        let (fly, fade) = (theme.transition("subboard_fly"), theme.transition("subboard_fade"));
+        self.switched = Some((Switch::Out, [(area[0] + area[2]) / 2.0, (area[1] + area[3]) / 2.0]));
+        self.start(view, pos, theme.frame.exit as f64 / ratio, area, Vec::new(), Transition { ms: fly.ms + fade.ms, ..fly }, now);
     }
 
     /// 搜索跳转：路径设到这个实例的祖先（按快照里的 `parent`），视口对准它（它所在空间的坐标）。
@@ -175,14 +199,15 @@ impl Camera {
         view.center_on(i.pos);
     }
 
-    fn start(&mut self, view: &Viewport, center: [f64; 2], zoom: f64, area: [f64; 4], into: Vec<Id>, now: f64, theme: &Theme) {
+    #[allow(clippy::too_many_arguments)]
+    fn start(&mut self, view: &Viewport, center: [f64; 2], zoom: f64, area: [f64; 4], into: Vec<Id>, spec: Transition, now: f64) {
         let anchor = [(area[0] + area[2]) / 2.0, (area[1] + area[3]) / 2.0];
         let c0 = view.to_world(anchor);
         self.flights += 1;
-        let (key, spec) = (self.flights, theme.transition("camera"));
+        let key = self.flights;
         self.glide.drive(key, [(c0[0] - center[0]) as f32, (c0[1] - center[1]) as f32], spec, now);
         self.lift.drive(key, (view.zoom / zoom).log2() as f32, spec, now);
-        self.flight = Some(Flight { key, center, zoom, anchor, into });
+        self.flight = Some(Flight { key, spec, center, zoom, anchor, into });
     }
 
     /// 进一层：框 f 是当前空间的直接子项。

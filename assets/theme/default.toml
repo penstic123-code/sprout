@@ -159,6 +159,7 @@ t_region  = 21
 t_page    = 26
 t_query   = 22
 t_read    = 17   # 沉浸编辑页：正文（比卡大一档）、引文、标题
+t_focus   = 16.5 # 聚焦看的正文（卡放大到中间，[ui.focus_text]）
 t_quote   = 18
 t_spine   = 15   # 书脊上的竖排书名（样张 15 / 500）
 t_cover   = 24   # 封面上的书名
@@ -347,8 +348,12 @@ focus   = { ms = 420, ease = "out_cubic" }
 unfold  = { ms = 480, ease = "out_cubic" }
 # 聊天里嵌入的白板预览取到后淡入。
 reveal  = { ms = 240, ease = "out_cubic" }
-# 相机飞进 / 飞出框（双击框、Esc、点面包屑）。
-camera  = { ms = 420, ease = "in_out_cubic" }
+# 子白板（ui-redesign.md「白板编辑规矩」子白板）：进 = 镜头飞到框铺满（subboard_fly）再交叉淡化（subboard_fade）；
+# 退 = 交叉淡化，镜头同时飞回（两段时长相加）。双击框、Esc、点面包屑都走它（kb-app camera.rs、subboard.rs）。
+subboard_fly  = { ms = 320, ease = "std" }
+subboard_fade = { ms = 260, ease = "std" }
+# 聚焦看：卡从板上飞到中间放大 / 飞回原位，墨色罩同时淡入淡出（kb-app focus_view.rs）。
+focus_view    = { ms = 280, ease = "std" }
 # 编辑页在铺满和一半之间切换（长成整页、缩回卡片是下面的 [motion.page]）。
 page_half = { ms = 260, ease = "out_cubic" }
 # 编辑页打字时跟着光标往下滑（滚轮不走它，直接到）。
@@ -371,9 +376,10 @@ read_turn     = { ms = 420, ease = "out_cubic" }
 read_half     = { ms = 300, ease = "std" }
 excerpt_flash = { ms = 650, ease = "out_cubic" }
 
-# 相机取景：飞进框时框占露出来的白板的 fit 倍（四周留白，不贴屏幕边）。
+# 进子白板：镜头先飞到框铺满露出来的白板，留白 fill = [上（路径）, 下（工具条）, 两边]；交叉淡化时旧白板放大 push 倍淡出（退回反过来）。
 [camera]
-fit = 0.88
+fill = [92, 84, 48]
+push = 1.14
 
 # 悬停：纸被拿起来一点——上浮 1、环境影加深，不变色、不加框。
 [state.hover]
@@ -3107,6 +3113,23 @@ small   = { size = "$t_meta", weight = "$w_regular", color = "$paper_ink3", opac
 rel     = { size = "$t_meta", weight = "$w_regular", color = "$paper_ink2", opacity = 1, line_height = 2.1, font = "$font_body" }
 code    = { size = "$u_ctrl", weight = "$w_regular", color = "$paper_ink2", opacity = 1, line_height = 1.9, font = "$font_mono" }
 done    = { size = "$t_read", weight = "$w_regular", color = "$paper_ink3", opacity = 1, line_height = 1.95, font = "$font_body" }
+# 聚焦看（kb-app focus_view.rs，ui-redesign.md「白板编辑规矩」聚焦看）：卡宽 card_w（窄窗两边各留 side），高随内容、最高白板的 max_h；
+# 字离纸边 pad；后面压一层墨 24%（不模糊）。纸取这张卡在卡片级的样子，字是 [ui.focus_text]（标题 26、正文 16.5），排版和编辑页同一份。
+[ui.focus]
+card_w = 640
+side   = "$s24"
+max_h  = 0.8
+pad    = ["$s28", "$s28"]
+veil   = "$ink24"
+[ui.focus_text]
+title   = { size = "$t_page", weight = "$w_medium", color = "$paper_ink", opacity = 1, line_height = 1.3, font = "$font_title" }
+heading = { size = "$t_title", weight = "$w_medium", color = "$paper_ink", opacity = 1, line_height = 1.5, font = "$font_body" }
+body    = { size = "$t_focus", weight = "$w_regular", color = "$paper_ink2", opacity = 1, line_height = 1.85, font = "$font_body" }
+quote   = { size = "$t_read", weight = "$w_regular", color = "$paper_ink", opacity = 1, line_height = 1.8, font = "$font_body" }
+small   = { size = "$t_meta", weight = "$w_regular", color = "$paper_ink3", opacity = 1, line_height = 1.6, font = "$font_body" }
+rel     = { size = "$t_meta", weight = "$w_regular", color = "$paper_ink2", opacity = 1, line_height = 2.1, font = "$font_body" }
+code    = { size = "$u_ctrl", weight = "$w_regular", color = "$paper_ink2", opacity = 1, line_height = 1.9, font = "$font_mono" }
+done    = { size = "$t_focus", weight = "$w_regular", color = "$paper_ink3", opacity = 1, line_height = 1.85, font = "$font_body" }
 # 沉浸编辑页的纸：全屏最亮的面，圆角 l，e2（kb-scene page/ 画，样子按 kb-ui 部件取）。
 [ui.page_paper]
 radius  = "$r_l"
@@ -3396,6 +3419,9 @@ ink   = ["M9 9H19V19H9Z", "M15 9V5H5V15H9"]
 ink   = ["M5 7H19", "M9.5 7V4.8H14.5V7", "M6.8 7L7.8 19.4H16.2L17.2 7", "M10.2 10.6V16", "M13.8 10.6V16"]
 [doodle.enter]
 ink   = ["M4.5 4.5H19.5V19.5H4.5Z", "M8.5 15.5L15.5 8.5", "M10 8.5H15.5V14"]
+# 聚焦看右上的"展开"（进沉浸编辑页）：两角往外的箭头。
+[doodle.expand]
+ink   = ["M14 4H20V10", "M20 4L13 11", "M10 20H4V14", "M4 20L11 13"]
 [doodle.sticky]
 ink   = ["M5 4.6H19V14.6L14.6 19.4H5Z", "M14.6 19.4V14.6H19"]
 [doodle.frame]

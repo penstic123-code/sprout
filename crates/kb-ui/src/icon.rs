@@ -83,6 +83,8 @@ pub enum Icon {
     Frame,
     Undo,
     Deco,
+    /// 两角往外的箭头：聚焦看的"展开"（进沉浸编辑页）。
+    Expand,
 }
 
 impl Icon {
@@ -140,6 +142,7 @@ impl Icon {
             Icon::Frame => "frame",
             Icon::Undo => "undo",
             Icon::Deco => "deco",
+            Icon::Expand => "expand",
         }
     }
 }

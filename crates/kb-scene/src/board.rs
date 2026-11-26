@@ -659,8 +659,10 @@ impl Board {
             if nv.editing {
                 edit = Some(nv.edit_box());
             }
-            // 悬停的、选中的卡画在最上层（按过的卡到最上层，ui-redesign.md「白板编辑规矩」移动）。
-            nv.paint(if hover || flags[1] { &mut top } else { &mut items });
+            // 悬停的、选中的卡画在最上层（按过的卡到最上层，ui-redesign.md「白板编辑规矩」移动）。聚焦看拿起来的那张不画、命中框照记。
+            if ui.hidden != Some(inst.id) {
+                nv.paint(if hover || flags[1] { &mut top } else { &mut items });
+            }
             if !faded {
                 rects.push((inst.id, rect));
                 mores.extend(nv.more_rect().map(|r| (inst.id, r)));
