@@ -39,7 +39,9 @@ impl Command for List {
             .take(a.limit)
             .map(|n| {
                 let boards: Vec<_> = s.instances.iter().filter(|i| i.node == n.id).filter_map(|i| s.regions.get(&i.region)).map(|r| r.name.clone()).collect();
-                json!({ "id": n.id, "title": n.title, "status": n.status.word(), "boards": boards })
+                // 键总在，没有要点就是空串（空的不渲染，行的键一致才排成表）。
+                let gist = cx.store.gist(n.id, n.text_hash()).ok().flatten().unwrap_or_default();
+                json!({ "id": n.id, "title": n.title, "status": n.status.word(), "gist": gist, "boards": boards })
             })
             .collect();
         Ok(Plan::read(json!({ "nodes": nodes, "total": all.len() })))

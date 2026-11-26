@@ -197,6 +197,7 @@ graph BT
 | `extract_file` | kb-store/extract.rs | kb-store/attach_index.rs、kb-store/extract.rs |
 | `fts` | kb-store/index.rs、kb-store/schema.rs | kb-store/index.rs |
 | `fts_file` | kb-store/attach_index.rs、kb-store/schema.rs | kb-store/attach_index.rs |
+| `gist` | kb-store/gist.rs、kb-store/schema.rs | kb-store/gist.rs |
 | `instance` | kb-store/persist.rs | kb-store/sql_state.rs |
 | `message` | kb-store/persist.rs | kb-store/chat_state.rs |
 | `meta` | kb-store/core.rs、kb-store/op_log.rs、kb-store/recover.rs、kb-store/schema.rs、kb-store/updated_index.rs | kb-store/core.rs、kb-store/op_log.rs、kb-store/recover.rs、kb-store/schema.rs、kb-store/updated_index.rs |
@@ -211,7 +212,7 @@ graph BT
 | `stroke` | kb-store/persist.rs | kb-store/board_state.rs |
 | `updated_index` | kb-store/schema.rs、kb-store/updated_index.rs | kb-store/updated_index.rs |
 
-拼出来的表名：`kb-store/op_log.rs:65`、`kb-store/persist.rs:62`、`kb-store/schema.rs:56`。
+拼出来的表名：`kb-store/op_log.rs:65`、`kb-store/persist.rs:62`、`kb-store/schema.rs:58`。
 
 ## 5. 主题段 → 谁读
 
@@ -285,7 +286,7 @@ graph BT
 | `kb-reader/thread.rs` | 51：thread::Builder `kb-reader` | 50、57 |
 | `kb-render/source.rs` | 84：thread::Builder `kb-images` | — |
 | `kb-retrieval/worker.rs` | 30：thread::spawn | 25 |
-| `kb-store/vault.rs` | 86：thread::spawn | 80、186、220、247、270、282、301、346、361 |
+| `kb-store/vault.rs` | 87：thread::spawn | 81、190、224、235、262、285、297、316、361、376 |
 | `kb-theme/watch.rs` | 13：thread::spawn | — |
 
 - 只建通道、不在本文件起线程：kb-reader/extract/feed.rs、kb-render/images.rs

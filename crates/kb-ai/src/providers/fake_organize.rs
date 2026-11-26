@@ -87,7 +87,7 @@ impl ModelProvider for FakeOrganize {
         if let Some(cards) = opener.strip_prefix(organize_concepts::HEAD) {
             let reply: String = cards.split("
 
-#").skip(1).filter_map(|c| c.split_once(' ')).map(|(n, rest)| format!("#{n} | 道理一：{0} | 道理二：{0}
+#").skip(1).filter_map(|c| c.split_once(' ')).map(|(n, rest)| format!("#{n} | 要点：{0} | 道理一：{0} | 道理二：{0}
 ", rest.lines().next().unwrap_or(""))).collect();
             emit(text(&reply));
             emit(ModelEvent::Usage(estimate(req, reply.len())));

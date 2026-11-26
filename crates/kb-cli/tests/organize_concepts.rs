@@ -30,12 +30,17 @@ fn concepts_follow_card_hash() {
     let first = vault.concept_hashes().unwrap();
     assert_eq!(first.keys().copied().collect::<HashSet<_>>(), HashSet::from([a, b]));
     assert_eq!(texts(a), ["道理一：复利", "道理二：复利"]);
+    // 要点和概念同一个请求写完；读要点按当前哈希，卡一改就拿不出来，整理重写后才有新的。
+    let gist = |id| vault.gist(id, engine.store().snapshot().nodes[&id].text_hash()).unwrap();
+    assert_eq!(gist(a).as_deref(), Some("要点：复利"));
 
     // 没改：一行不动。正文改了：只有这张卡的哈希变、概念重写。
     run();
     assert_eq!(vault.concept_hashes().unwrap(), first);
     engine.exec("patch", json!({ "node": a.to_string(), "body": "利息再生利息，越滚越大。" }), &user).unwrap();
+    assert_eq!(gist(a), None);
     run();
+    assert_eq!(gist(a).as_deref(), Some("要点：复利"));
     let second = vault.concept_hashes().unwrap();
     assert_ne!(second[&a], first[&a]);
     assert_eq!(second[&b], first[&b]);

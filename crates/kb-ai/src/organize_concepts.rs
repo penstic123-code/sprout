@@ -1,12 +1,12 @@
-//! 隐藏联系的第一步：给新卡和改过的卡写概念（design/organize.md「每日整理里的位置」）。
-//! 一个不带工具的 routine 请求批量写：每张卡回一行 `#序号 | 概念 | 概念`。要点（tokens.md 第 6 节 T6）还没做；
-//! 做的时候让它在同一个请求里多回一列要点，不另起一遍。不进会话、不进操作日志；概念只存进 concept 表，对人隐形。
+//! 隐藏联系的第一步：给新卡和改过的卡写概念和要点（design/organize.md「每日整理里的位置」、tokens.md 第 6 节）。
+//! 一个不带工具的 routine 请求批量写：每张卡回一行 `#序号 | 要点 | 概念 | 概念`，要点和概念一个请求写完。
+//! 不进会话、不进操作日志；概念存进 concept 表、要点存进 gist 表，都只给 AI 看。
 //! 向量不在这里算（kb-ai 不碰向量）：写完调 `Store::embed_concepts`，由检索那边在这条线程上算。
 
 use std::{collections::{HashMap, HashSet}, sync::atomic::AtomicBool};
 
 use kb_command::{Engine, TOPIC_KIND};
-use kb_domain::{fnv64, Id, Node};
+use kb_domain::{Id, Node};
 
 use crate::{
     organize_ask::ask,
@@ -18,11 +18,6 @@ const PROMPT: &str = include_str!("../../../assets/prompts/organize_concepts.md"
 /// 请求第一行；假模型靠它认出这是写概念的请求。
 pub const HEAD: &str = "写概念";
 
-/// 卡的"标题 + 正文"哈希：和表里的比，不同就该重写。
-fn hash(n: &Node) -> u64 {
-    fnv64(&format!("{}\n{}", n.title, n.body))
-}
-
 /// 请求材料：每张卡一块，序号是这个请求里的第几张。
 fn material(cards: &[&Node], body_chars: usize) -> String {
     let mut out = String::from(HEAD);
@@ -32,20 +27,20 @@ fn material(cards: &[&Node], body_chars: usize) -> String {
     out
 }
 
-/// 读回复：序号 -> 概念（最多 `max` 条，空的省掉）。认不出的行丢掉，那张卡下次整理再写。
-fn parse(reply: &str, max: usize) -> HashMap<usize, Vec<String>> {
+/// 读回复：序号 -> (要点, 概念)，概念最多 `max` 条、空的省掉，没有要点的行丢掉。认不出的行也丢掉，那张卡下次整理再写。
+fn parse(reply: &str, max: usize) -> HashMap<usize, (String, Vec<String>)> {
     reply
         .lines()
         .filter_map(|l| {
             let mut cells = l.trim().strip_prefix('#')?.split('|').map(str::trim);
             let n = cells.next()?.parse().ok()?;
-            let texts: Vec<String> = cells.filter(|t| !t.is_empty()).take(max).map(String::from).collect();
-            (!texts.is_empty()).then_some((n, texts))
+            let gist = cells.next().filter(|g| !g.is_empty())?.to_string();
+            Some((n, (gist, cells.filter(|t| !t.is_empty()).take(max).map(String::from).collect())))
         })
         .collect()
 }
 
-/// 给新卡和改过的卡分批请模型写概念，返回这一轮写了概念的卡；表里已不是活卡的行顺手删。写完让检索补上缺的向量。
+/// 给新卡和改过的卡分批请模型写概念和要点，返回这一轮写了概念的卡；表里已不是活卡的行顺手删。写完让检索补上缺的向量。
 /// 候选 = 哈希和表里不同、而且是新卡（`fresh`，整理议程用的同一份草稿）或表里本来就有它的概念（改过的）：
 /// 旧笔记不补写（表空时不会把全库都送出去）。取消（关窗口）就把已写好的存下、停在这里。
 pub(crate) fn write(engine: &Engine, provider: &dyn ModelProvider, s: &HiddenSettings, session: Id, fresh: &[Id], cancel: &AtomicBool) -> Vec<Id> {
@@ -62,10 +57,10 @@ pub(crate) fn write(engine: &Engine, provider: &dyn ModelProvider, s: &HiddenSet
     // 主题卡是整理自己写的概要，已合并、已取代的卡不再参与；排序让每次分批一样。
     let mut live: Vec<&Node> = snap.nodes.values().filter(|n| n.kind != TOPIC_KIND && !n.status.retired()).collect();
     live.sort_by_key(|n| n.id);
-    let stale: Vec<&Node> = live.iter().copied().filter(|n| have.get(&n.id) != Some(&hash(n)) && (have.contains_key(&n.id) || fresh.contains(&n.id))).collect();
+    let stale: Vec<&Node> = live.iter().copied().filter(|n| have.get(&n.id) != Some(&n.text_hash()) && (have.contains_key(&n.id) || fresh.contains(&n.id))).collect();
     let alive: HashSet<Id> = live.iter().map(|n| n.id).collect();
     let remove: Vec<Id> = have.keys().filter(|id| !alive.contains(id)).copied().collect();
-    let mut put = Vec::new();
+    let (mut put, mut gists) = (Vec::new(), Vec::new());
     for batch in stale.chunks(s.batch) {
         let reply = match ask(store, provider, PROMPT, material(batch, s.body_chars), session, cancel) {
             Ok(r) => r,
@@ -76,10 +71,20 @@ pub(crate) fn write(engine: &Engine, provider: &dyn ModelProvider, s: &HiddenSet
             }
         };
         let mut got = parse(&reply, s.concepts);
-        put.extend(batch.iter().enumerate().filter_map(|(i, n)| Some((n.id, hash(n), provider.model().to_string(), got.remove(&(i + 1))?))));
+        for (i, n) in batch.iter().enumerate() {
+            let Some((gist, concepts)) = got.remove(&(i + 1)) else { continue };
+            gists.push((n.id, n.text_hash(), provider.model().to_string(), gist));
+            // 只有要点没有概念的卡不进概念表：它没有可比的道理。
+            if !concepts.is_empty() {
+                put.push((n.id, n.text_hash(), provider.model().to_string(), concepts));
+            }
+        }
     }
     let written: Vec<Id> = put.iter().map(|p| p.0).collect();
     // 出错前写好的批次照样存：花过的钱不白费。
+    if let Err(e) = store.put_gists(gists, remove.clone()) {
+        eprintln!("要点存不进表：{e}");
+    }
     if let Err(e) = store.put_concepts(put, remove) {
         eprintln!("概念存不进表：{e}");
         return Vec::new();
@@ -97,9 +102,12 @@ mod tests {
 
     #[test]
     fn parse_keeps_listed_cards_and_caps() {
-        let got = parse("#1 | 甲 | 乙 | 丙 | 丁\n#3 | 戊\n#2 |\n乱写的一行", 3);
+        let got = parse("#1 | 要一 | 甲 | 乙 | 丙 | 丁
+#3 | 要三
+#2 |
+乱写的一行", 3);
         assert_eq!(got.len(), 2);
-        assert_eq!(got[&1], ["甲", "乙", "丙"]);
-        assert_eq!(got[&3], ["戊"]);
+        assert_eq!(got[&1], ("要一".to_string(), vec!["甲".into(), "乙".into(), "丙".into()]));
+        assert_eq!(got[&3], ("要三".to_string(), Vec::new()));
     }
 }
