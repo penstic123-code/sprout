@@ -48,7 +48,13 @@ pub fn study_input(ctx: &egui::Context, r: &mut Recall, theme: &Theme, dpr: f32)
 
 /// 搜索框里打字（egui，打在这一帧摆好的框上；字的内边距取 `[ui.recall_search]`）。Esc 清空。
 pub fn search_field(ctx: &egui::Context, r: &mut Recall, theme: &Theme, dpr: f32) {
-    let pad = theme.ui_style("recall_search", &[]).padding * dpr;
+    // 卡包页没有搜卡框：抓键盘的请求也作废，免得回首页时才抢焦点。
+    if r.inside.is_some() {
+        r.grab = false;
+        return;
+    }
+    let s = theme.ui_style("recall_search", &[]);
+    let pad = (s.padding + s.band) * dpr;
     let rect = [r.search_rect[0] + pad, r.search_rect[1], r.search_rect[2] - pad, r.search_rect[3]];
     let text = &mut r.query;
     let resp = crate::egui_layer::line_field(ctx, "recall-search-area", rect, theme, dpr, "recall_search", |ui, size| ui.add_sized(size, crate::egui_layer::bare(egui::TextEdit::singleline(text)).id(egui::Id::unique("recall-search"))));
@@ -232,16 +238,19 @@ impl Recall {
         let page = theme.ui_style("recall", &[]);
         ui.claim(p.page);
         ui.prims([Prim::Fill { rect: p.page, radius: 0.0, corner: 1.0, color: page.fill.0 }]);
-        self.search_rect = p.search;
-        ui.surface(id("search"), p.search, "recall_search");
-        if self.query.is_empty() {
-            ui.label(p.search, "搜卡", "recall_search");
-        }
         ui.icon_button_as(id("plus"), p.plus, Icon::Plus, "recall_plus", Flags::default());
         if let Some(deck) = &inside {
             let view = grid::View { deck, cards: &mine, filter: self.filter, sort: self.sort, now: f.unix };
             grid::draw(ui, theme, &mut self.measure, &view, &p, d);
             return false;
+        }
+        // 搜卡框：左边放大镜（字从 padding + band 起），没打字时占位字跟在它后面。
+        self.search_rect = p.search;
+        ui.surface(id("search"), p.search, "recall_search");
+        let s = theme.ui_style("recall_search", &[]);
+        ui.icon([p.search[0] + s.padding * d, p.search[1], p.search[0] + (s.padding + s.band) * d, p.search[3]], Icon::Search, "recall_search");
+        if self.query.is_empty() {
+            ui.label([p.search[0] + s.band * d, p.search[1], p.search[2], p.search[3]], "搜卡", "recall_search");
         }
         let mut out = Vec::new();
         look::text(&mut out, theme, [p.title[0], (p.title[1] + p.title[3] - look::line(&page.title, d)) / 2.0], p.title[2] - p.title[0], "闪卡", &page.title, d, Align::Start);
@@ -290,7 +299,7 @@ impl Recall {
         let shown = self.shown();
         for e in events {
             match *e {
-                Event::Clicked(i) if i == id("start") => self.study(None),
+                Event::Clicked(i) if i == id("start") => self.study(self.inside),
                 Event::Clicked(i) if i == id("back") => self.inside = None,
                 Event::Picked(i, n) if i == id("sort") => self.sort = n.min(SORTS.len() - 1),
                 Event::Clicked(i) => {

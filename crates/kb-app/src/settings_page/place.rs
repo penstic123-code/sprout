@@ -39,7 +39,7 @@ pub fn places(theme: &Theme, area: Rect, d: f32, scroll: f32, sections: &[Sectio
     let desk_h = theme.ui_style("settings_desk", &[]).band * d;
     let per_line = (((x1 - rx0 + gap) / (tw + gap)).floor() as usize).max(1);
 
-    let top = area[1] + pad - scroll;
+    let top = area[1] + page.lift * d - scroll;
     let title = [x0, top, x1, top + page.band * d];
     let mut y = title[3];
     let mut out = Vec::new();

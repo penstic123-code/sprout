@@ -10,6 +10,8 @@ pub struct Places {
     pub title: Rect,
     pub search: Rect,
     pub plus: Rect,
+    /// 卡包页顶行右边：开始钮（复习这一包），＋ 在它右边（同首页的 plus 位）。
+    pub deck_start: Rect,
     /// 今天这一行：大数字、分段条（图例在它下面 band 处）、开始钮。
     pub num: Rect,
     pub bar: Rect,
@@ -37,6 +39,8 @@ pub fn places(theme: &Theme, area: Rect, dpr: f32, folders: usize, cards: usize)
     let plus_r = [x1 - pw, mid(ph, y0, head), x1, mid(ph, y0, head) + ph];
     let [sw, sh] = search.size.map(|v| v * d);
     let gap = theme.ui_style("recall_filter", &[]).size[0] * d;
+    let [dsw, dsh] = start.size.map(|v| v * d);
+    let deck_start = [plus_r[0] - gap - dsw, mid(dsh, y0, head), plus_r[0] - gap, mid(dsh, y0, head) + dsh];
     let search_r = [plus_r[0] - gap - sw, mid(sh, y0, head), plus_r[0] - gap, mid(sh, y0, head) + sh];
     // 今天：大数字一栏、分段条、开始钮从左往右，栏间距 today.padding。
     let ty = y0 + head;
@@ -76,5 +80,5 @@ pub fn places(theme: &Theme, area: Rect, dpr: f32, folders: usize, cards: usize)
         let (cx, cy) = (x0 + c * (cw + cg), gy + r * (ch + cg));
         [cx, cy, cx + cw, cy + ch]
     });
-    Places { page: area, title: [x0, y0, search_r[0], y0 + head], search: search_r, plus: plus_r, num, bar: bar_r, start: start_r, folders: folders.collect(), side: side_r, filter: filter_r, cards: cards.collect() }
+    Places { page: area, title: [x0, y0, search_r[0], y0 + head], search: search_r, plus: plus_r, deck_start, num, bar: bar_r, start: start_r, folders: folders.collect(), side: side_r, filter: filter_r, cards: cards.collect() }
 }

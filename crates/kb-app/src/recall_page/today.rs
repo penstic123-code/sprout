@@ -45,5 +45,5 @@ pub fn draw(ui: &mut Ui, theme: &Theme, m: &mut Measure, decks: &Decks, p: &Plac
     }
     ui.prims(out);
     let flags = Flags { disabled: decks.due_total == 0, ..Flags::default() };
-    ui.button_as(id("start"), p.start, Some(Icon::ChevronRight), "开始", "recall_start", flags);
+    ui.button_as(id("start"), p.start, Some(Icon::Play), "开始", "recall_start", flags);
 }

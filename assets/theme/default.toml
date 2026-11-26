@@ -2003,7 +2003,7 @@ radius  = "$r_pill"
 fill    = "@solid"
 # 开始钮（墨色）。
 [ui.recall_start]
-size    = [100, 44]
+size    = [108, 44]
 radius  = "$r_pill"
 padding = "$s20"
 fill    = "$ink"
@@ -2012,11 +2012,12 @@ stroke  = { color = "$clear", width = 0 }
 title   = { size = "$t_btn", weight = "$w_medium", color = "$face", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 scale   = 1
 opacity = 1
-# 右上的搜索框和＋：size 是框的宽高。
+# 右上的搜索框和＋：size 是框的宽高；padding = 放大镜离框左边，band = 放大镜占的宽（字从它后面起）。
 [ui.recall_search]
 size    = [240, 40]
 radius  = "$r_pill"
 padding = "$s16"
+band    = 28
 fill    = "$face"
 elev    = "ctl"
 stroke  = { color = "$clear", width = 0 }
@@ -2074,6 +2075,15 @@ lift    = 10
 fill    = "$face"
 elev    = "flat"
 stroke  = { color = "$clear", width = 0 }
+# 最靠前那张露出的卡上的两道字条：size = [条高, 条间距（也是离卡顶）]，padding = 离卡左右，scale / lift = 两条各占卡宽的比例，band = 这张多露出的高度（整叠一起往上）。
+[ui.recall_peek_line]
+size    = [4, 6]
+radius  = "$r_pill"
+padding = "$s12"
+band    = 18
+scale   = 0.42
+lift    = 0.3
+fill    = "$track"
 # 露几张：band = 每几张卡露一张，lift = 最多露几张（只是两个数，不是尺寸）。
 [ui.recall_peek_rule]
 band    = 4
@@ -2134,6 +2144,12 @@ stroke  = { color = "$clear", width = 0 }
 title   = { size = "$t_region", weight = "$w_regular", color = "$ink", opacity = 1, line_height = 1.4, max_lines = 2 }
 body    = { size = "$t_lead", weight = "$w_regular", color = "$ink", opacity = 1, line_height = 1.5, max_lines = 3 }
 minor   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+# 卡包里网格卡顶上那一截卡包色页签：size = 宽高，padding = 离卡左边。
+[ui.recall_card_tab]
+size    = [22, 4]
+radius  = "$r_pill"
+padding = "$s16"
+fill    = "@solid"
 # 文件夹上看不见的点按块（文件夹画在它上面）：底透明；借墨色钮那一档的状态，悬停、按下都不垫底，只留键盘焦点圈。
 [ui.recall_hit]
 fill    = "$clear"
@@ -2616,10 +2632,11 @@ opacity = 1
 scale   = 1
 # 设置页（kb-app settings_page/，ui-redesign.md「设置规矩」）：盖住白板露出来的那块，一列居中、左小节名右选项，不随窗口变宽。逻辑像素。
 # 摆放只在 settings_page/place.rs 一个函数里读这些数。控件只四种：样张块、分段、拨钮、"名字 …… 值"。
-# [ui.settings]：页底（桌面色）；size = [这一列宽, 一行高]，padding = 页顶和两边留的白，band = 页名那一行高；页名的字是 [ui.settings_title]。
+# [ui.settings]：页底（桌面色）；size = [这一列宽, 一行高]，padding = 两边留的白，lift = 页顶留的白（页名落在导航条下面一小截），band = 页名那一行高；页名的字是 [ui.settings_title]。
 [ui.settings]
 size    = [760, 44]
 padding = "$s32"
+lift    = 15
 band    = 48
 fill    = "$desk"
 elev    = "flat"
@@ -3055,6 +3072,8 @@ ink   = ["M5.4 9.2L12 15.8L18.6 9.2"]
 ink   = ["M19.6 11.4A7.7 7.7 0 1 0 17.6 17.2", "M19.8 3.8L19.6 8.8L14.6 8.6"]
 [doodle.send]
 ink   = ["M4.2 12L19.8 12.2", "M13.2 5.4L19.8 12L13.4 18.6"]
+[doodle.play]
+solid = ["M8.4 5.6L18.6 12L8.4 18.4Z"]
 [doodle.stop]
 ink   = ["M8 8.2L15.9 8L16 15.8L7.9 16Z"]
 [doodle.focus]

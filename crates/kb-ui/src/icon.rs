@@ -65,6 +65,8 @@ pub enum Icon {
     Clip,
     /// 闪卡的"模糊"那一档（一道波浪）。
     Wave,
+    /// 实心三角（开始）。
+    Play,
 }
 
 impl Icon {
@@ -110,6 +112,7 @@ impl Icon {
             Icon::Mic => "mic",
             Icon::Clip => "clip",
             Icon::Wave => "wave",
+            Icon::Play => "play",
         }
     }
 }
