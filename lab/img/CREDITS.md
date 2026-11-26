@@ -1,0 +1,4 @@
+- read.jpg: https://commons.wikimedia.org/wiki/File:Johannes_Vermeer_-_Woman_in_Blue_Reading_a_Letter_-_WGA24657.jpg ; Johannes Vermeer ; Public domain (Wikimedia Commons, painting, resized to 640px)
+- course.jpg: https://commons.wikimedia.org/wiki/File:The_White_Door_and_the_Golden_Cupboard%29.jpg ; Vilhelm Hammershøi ; Public domain (Wikimedia Commons, painting, resized to 640px)
+- jp.jpg: https://commons.wikimedia.org/wiki/File:Hiroshige,_Night_View_of_Saruwaka-machi.jpg ; Utagawa Hiroshige ; Public domain (Wikimedia Commons, painting, resized to 640px)
+- write.jpg: https://commons.wikimedia.org/wiki/File:Johannes_Vermeer_-_Lady_Writing_a_Letter_with_Her_Maid_-_WGA24696.jpg ; Johannes Vermeer ; Public domain (Wikimedia Commons, painting, resized to 640px)
