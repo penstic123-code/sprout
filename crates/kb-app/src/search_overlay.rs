@@ -145,7 +145,7 @@ pub fn field(ctx: &egui::Context, s: &mut Search, theme: &Theme, win: [f32; 2], 
     let rect = geo(theme, win, dpr, (nc, nch)).text;
     let query = &mut s.query;
     let resp = line_field(ctx, "search-overlay-area", rect, theme, dpr, "search_input", |ui, size| ui.add_sized(size, bare(egui::TextEdit::singleline(query)).id(egui::Id::unique("search-overlay"))));
-    resp.request_focus();
+    crate::egui_layer::grab(&resp);
     if esc {
         s.close();
     } else if enter {

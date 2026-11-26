@@ -111,6 +111,39 @@ pub fn bare(t: egui::TextEdit<'_>) -> egui::TextEdit<'_> {
     t.frame(egui::Frame::NONE).margin(egui::Margin::ZERO)
 }
 
+/// 单行框怎么收尾：Commit = 存了收尾，Cancel = 放弃收尾。
+pub enum Ending {
+    Keep,
+    Commit,
+    Cancel,
+}
+
+/// Esc 的意思，全程序只此一处：true = 存了收尾（打过的字不丢），false = 放弃。
+/// 只管"写完就存"的框（卡片、批注、格子、页名、密钥）；搜索框的 Esc 是关浮层、闪卡搜索是清空，那是别的动作。
+const ESC_SAVES: bool = true;
+
+/// 这一帧按了 Esc：按 `ESC_SAVES` 说收尾方式，没按是 None。
+pub fn esc(ctx: &egui::Context) -> Option<Ending> {
+    ctx.input(|i| i.key_pressed(egui::Key::Escape)).then_some(if ESC_SAVES { Ending::Commit } else { Ending::Cancel })
+}
+
+/// 单行框的收尾键规则：Esc 见 `esc`；回车、Tab、点到外面（框失了焦）都是存。
+pub fn ending(ctx: &egui::Context, resp: &egui::Response) -> Ending {
+    esc(ctx).unwrap_or(if resp.lost_focus() { Ending::Commit } else { Ending::Keep })
+}
+
+/// 抢键盘焦点（全程序 `request_focus` 只在这里和 page_keys.rs，check-rules R29）。
+pub fn grab(resp: &egui::Response) {
+    resp.request_focus();
+}
+
+/// 刚打开的那一帧抢一次焦点，flag 随即放下。
+pub fn focus_once(resp: &egui::Response, fresh: &mut bool) {
+    if std::mem::take(fresh) {
+        grab(resp);
+    }
+}
+
 pub fn color32(c: [f32; 4]) -> Color32 {
     let b = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
     Color32::from_rgba_unmultiplied(b(c[0]), b(c[1]), b(c[2]), b(c[3]))

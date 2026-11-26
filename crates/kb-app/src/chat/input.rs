@@ -32,7 +32,7 @@ pub fn draft(ctx: &egui::Context, text: &mut String, rect: Rect, theme: &Theme, 
         resp.expect("输入框一定画了")
     });
     if focus {
-        resp.request_focus();
+        crate::egui_layer::grab(&resp);
     }
     (resp.has_focus() && ctx.input(|i| i.key_pressed(Key::Enter) && !i.modifiers.shift), rows)
 }

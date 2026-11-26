@@ -1,14 +1,14 @@
 //! 表格格子上的编辑：egui 单行输入框盖在那一格上，字号颜色跟着格子里的字（照 note_edit.rs 的做法）。
 //! 只管"画输入框、改缓冲区、说写完没有"；保存（`update_sheet` 的 `set`）由调用方做。格子的位置取组件上一帧报的落点，
-//! 所以白板和页面共用这一份：谁画的组件，谁把那一帧的落点递进来。回车、Tab、点到别处都是写完（输入框失焦），Esc 放弃。
+//! 所以白板和页面共用这一份：谁画的组件，谁把那一帧的落点递进来。回车、Tab、点到别处、Esc 都是写完（Esc 的意思见 egui_layer::esc）。
 
-use egui::{Id, Key, TextEdit};
+use egui::{Id, TextEdit};
 use kb_domain::{sheet::Sheet, Id as Uid, Snapshot};
 use kb_scene::components::Hit;
 use kb_theme::Theme;
 use serde_json::json;
 
-use crate::{edit::Outcome, egui_layer::{bare, field}, ops::Request};
+use crate::{edit::Outcome, egui_layer::{bare, ending, field, focus_once, Ending}, ops::Request};
 
 pub struct SheetEdit {
     pub comp: Uid,
@@ -58,12 +58,13 @@ pub fn show(ctx: &egui::Context, e: &mut SheetEdit, pills: &[(kb_scene::draw::Re
     let resp = field(ctx, "sheet-cell-area", [r[0], r[1]], st.body.color.0, st.body.size * k / dpr, |ui| {
         ui.add_sized([w, (r[3] - r[1]).max(1.0)], bare(TextEdit::singleline(&mut e.text)).id(Id::unique("sheet-cell")))
     });
-    if std::mem::take(&mut e.fresh) {
-        resp.request_focus();
+    focus_once(&resp, &mut e.fresh);
+    match ending(ctx, &resp) {
+        Ending::Keep => Outcome::Keep,
+        Ending::Commit => Outcome::Done,
+        Ending::Cancel => {
+            e.text = e.start.clone();
+            Outcome::Done
+        }
     }
-    if ctx.input(|i| i.key_pressed(Key::Escape)) {
-        e.text = e.start.clone();
-        return Outcome::Done;
-    }
-    if resp.lost_focus() { Outcome::Done } else { Outcome::Keep }
 }

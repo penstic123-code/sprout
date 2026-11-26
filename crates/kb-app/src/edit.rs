@@ -5,7 +5,7 @@ use egui::{Id, Key, TextEdit};
 use kb_domain::Id as Uid;
 use kb_scene::ui::{EditBox, Slot};
 
-use crate::egui_layer::bare;
+use crate::egui_layer::{bare, esc, focus_once, Ending};
 
 pub struct Edit {
     pub inst: Uid,
@@ -48,18 +48,24 @@ pub fn show(ctx: &egui::Context, e: &mut Edit, boxes: Option<&EditBox>, dpr: f32
     if !e.free {
         let title = field(ctx, "edit-title-area", &b.title, dpr, |ui, size| ui.add_sized(size, bare(TextEdit::singleline(&mut e.title)).id(Id::unique("edit-title"))));
         if std::mem::take(&mut e.fresh) {
-            title.request_focus();
+            crate::egui_layer::grab(&title);
         }
-        // 标题里回车：跳到正文。
-        if title.lost_focus() && ctx.input(|i| i.key_pressed(Key::Enter)) {
+        // 标题里回车、Tab：跳到正文。
+        if title.lost_focus() && ctx.input(|i| i.key_pressed(Key::Enter) || i.key_pressed(Key::Tab)) {
             ctx.memory_mut(|m| m.request_focus(body_id));
         }
     }
     let body = field(ctx, "edit-body-area", &b.body, dpr, |ui, size| ui.add_sized(size, bare(TextEdit::multiline(&mut e.body)).id(body_id)));
-    if std::mem::take(&mut e.fresh) {
-        body.request_focus();
+    focus_once(&body, &mut e.fresh);
+    match esc(ctx) {
+        None => Outcome::Keep,
+        Some(end) => {
+            if matches!(end, Ending::Cancel) {
+                (e.title, e.body) = e.start.clone();
+            }
+            Outcome::Done
+        }
     }
-    if ctx.input(|i| i.key_pressed(Key::Escape)) { Outcome::Done } else { Outcome::Keep }
 }
 
 /// 在 slot 的位置放一个无框输入框；字号、颜色跟着卡片上同一段文字（egui_layer::field）。
