@@ -1,21 +1,37 @@
-//! 搜索框的状态（roadmap P6 包 ④）：打的字、发出去的那次、回来的结果。
+//! 搜索浮层的状态（roadmap P6 包 ④、S4）：开没开、打的字、发出去的那次、回来的结果、当前选中第几条。
 //! 搜索走命令线程上的 `search` 命令（混合检索），界面不等：同一时间只有一次在路上，回来后字又变了再发下一次。
+
+use std::ops::Range;
 
 use kb_domain::Id;
 
+/// 一条结果：卡的 id、标题和命中处的摘要（一行）。
+pub struct Hit {
+    pub id: Id,
+    pub title: String,
+    pub snippet: String,
+}
+
 #[derive(Default)]
 pub struct Search {
+    pub open: bool,
     pub query: String,
     /// 在路上的那次查询。
     waiting: Option<String>,
-    /// 结果对应的查询，和结果（节点 id、标题）。
+    /// 结果对应的查询，和结果。
     shown: String,
-    pub hits: Vec<(Id, String)>,
-    /// 下一帧把键盘焦点给搜索框（Ctrl+F）。
-    pub grab: bool,
+    pub hits: Vec<Hit>,
+    /// 当前条（上下键）。
+    pub sel: usize,
+    /// 选定要跳去的卡（回车或点了一条）；intents.rs 取走去跳。
+    pub picked: Option<Id>,
 }
 
 impl Search {
+    pub fn show(&mut self) {
+        self.open = true;
+    }
+
     /// 这一帧该发的查询：字变了、没有在路上的。清空了就直接清掉结果。
     pub fn due(&mut self) -> Option<String> {
         let q = self.query.trim().to_string();
@@ -31,16 +47,55 @@ impl Search {
         Some(q)
     }
 
-    pub fn found(&mut self, query: String, hits: Vec<(Id, String)>) {
+    pub fn found(&mut self, query: String, hits: Vec<Hit>) {
         self.waiting = None;
         self.shown = query;
         self.hits = hits;
+        self.sel = 0;
     }
 
-    /// 选了一条：收起结果。
+    /// 上下键：在前 n 条里循环（n 是屏上放得下的条数）。
+    pub fn step(&mut self, n: usize, down: bool) {
+        if n > 0 {
+            self.sel = if down { (self.sel + 1) % n } else { (self.sel + n - 1) % n };
+        }
+    }
+
+    /// 收起：字和结果都清掉。
     pub fn close(&mut self) {
-        self.query.clear();
-        self.hits.clear();
-        self.shown.clear();
+        *self = Self::default();
+    }
+}
+
+/// text 里命中查询词（按空白分词、不分大小写）的字节范围，已合并、从左到右。
+pub fn marks(text: &str, query: &str) -> Vec<Range<usize>> {
+    let (low, mut out): (String, Vec<Range<usize>>) = (text.to_lowercase(), Vec::new());
+    // 转小写改了字节数（个别外文字母）就不标，免得范围落在字符中间。
+    if low.len() != text.len() {
+        return out;
+    }
+    for w in query.to_lowercase().split_whitespace() {
+        out.extend(low.match_indices(w).map(|(i, m)| i..i + m.len()));
+    }
+    out.sort_by_key(|r| r.start);
+    let mut merged: Vec<Range<usize>> = Vec::new();
+    for r in out {
+        match merged.last_mut() {
+            Some(l) if r.start <= l.end => l.end = l.end.max(r.end),
+            _ => merged.push(r),
+        }
+    }
+    merged
+}
+
+#[cfg(test)]
+mod tests {
+    use super::marks;
+
+    #[test]
+    fn marks_merge_and_ignore_case() {
+        assert_eq!(marks("Rust 与 rust 语言", "RUST 语言"), vec![0..4, 9..13, 14..20]);
+        assert_eq!(marks("ab", "abc"), Vec::<std::ops::Range<usize>>::new());
+        assert_eq!(marks("abcd", "ab bc"), vec![0..3]);
     }
 }

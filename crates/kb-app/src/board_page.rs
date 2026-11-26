@@ -19,7 +19,7 @@ use winit::{
 };
 
 use crate::{
-    board_bar::{self, Bar, Tools},
+    board_bar::{Bar, Tools},
     chat::ChatPane,
     crumbs::Crumbs,
     edge_bar::EdgeBar,
@@ -37,6 +37,7 @@ use crate::{
     player::Player,
     proposal_bar::ProposalBar,
     search::Search,
+    search_overlay,
     sketch::Sketcher,
     spotlight::{self, Here, Spotlight},
     tree_view::TreeView,
@@ -159,7 +160,7 @@ impl BoardPage {
                 match (c.to_ascii_lowercase().as_str(), l.ctrl, l.shift) {
                     ("z", true, false) => _ = cx.out.send(Request::Undo),
                     ("z", true, true) | ("y", true, _) => _ = cx.out.send(Request::Redo),
-                    ("f", true, _) => self.search.grab = true,
+                    ("f" | "k", true, _) => self.search.show(),
                     ("l", true, _) => self.arrange(cx),
                     ("v", true, _) => _ = cx.out.send(Request::Paste),
                     ("f", false, _) => self.toggle_focus(cx),
@@ -289,7 +290,7 @@ impl Page for BoardPage {
     fn open(&mut self, what: Opens) {
         match what {
             Opens::Page(_) => {}
-            Opens::Search => self.search.grab = true,
+            Opens::Search => self.search.show(),
             Opens::Settings => {
                 self.pane.unfold();
                 self.pane.set_settings(!self.pane.settings);
@@ -365,7 +366,7 @@ impl Page for BoardPage {
         let input = l.uin.take();
         let dpr = l.stage.view.dpr as f32;
         let win = [l.stage.view.size[0] as f32, l.stage.view.size[1] as f32];
-        let pass = Pass { theme, input: &input, dpr, now, reduced, win };
+        let pass = Pass { theme, input: &input, dpr, now, reduced, win, search: self.search.open.then_some(&self.search) };
         let can_focus = self.gesture.selected.len() == 1;
         // 调色盘不出的时候：正在编辑卡片（输入框在卡上）、手势进行中（拖动、框选、拖线），树状图和聚焦（只读的临时排布）。
         let none = HashSet::new();
@@ -373,12 +374,12 @@ impl Page for BoardPage {
         let picked = if paintable { &self.gesture.selected } else { &none };
         // kb-ui 这一帧：从下往上摆。线上的按钮（按这一帧画出来的线放）、提议框的按钮、调色盘 → 手绘工具 → 面包屑、工具条、聊天栏。
         let (board, view, path) = (&l.stage.board, &l.stage.view, l.stage.camera.path());
-        let tools = Tools { search: &self.search, spot: &self.spot, tree_on: self.tree.on, can_focus };
+        let tools = Tools { spot: &self.spot, tree_on: self.tree.on, can_focus };
         let Self { edges, props, paint, ink, sketch, pane, bar, crumbs, proposals, ui: st, page, .. } = self;
         let selected = &self.gesture.selected;
         let mut page_busy = false;
         let root = l.surface.root.as_deref();
-        let (Panels { fields, query: query_rect, crumb_names }, mut out) = layers::run(&pass, st, cx.nav, |ui| {
+        let (Panels { fields, crumb_names }, mut out) = layers::run(&pass, st, cx.nav, |ui| {
             ui.layer(LINES, |ui| {
                 edges.frame(ui, theme, board, pointer, dpr);
                 props.frame(ui, theme, board, dpr);
@@ -392,7 +393,6 @@ impl Page for BoardPage {
         self.page.handle(&out.events);
         cx.open = cx.nav.clicked(&out.events);
         let new_card = self.tool_intents(cx.out, &out.events, side, &l.stage.view, theme);
-        let grab = std::mem::take(&mut self.search.grab);
 
         let mut done = false;
         let mut send_key = false;
@@ -406,7 +406,7 @@ impl Page for BoardPage {
                 None => false,
             };
             send_key = pane.fields(ctx, &fields, theme, dpr);
-            board_bar::search_field(ctx, &mut search.query, query_rect, theme, dpr, grab);
+            search_overlay::field(ctx, search, theme, win, dpr);
         });
         let mut list = frame.list;
         list.items.append(&mut out.list.items);

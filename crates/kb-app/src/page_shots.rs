@@ -143,7 +143,7 @@ impl<'a> Shot<'a> {
         let [w, h] = [self.stage.view.size[0] as f32, self.stage.view.size[1] as f32];
         let input = Input { pointer: Some([w * 0.75, h * 0.5]), wheel: wheel.unwrap_or(0.0), ..Input::default() };
         let dpr = self.stage.view.dpr as f32;
-        let pass = Pass { theme, input: &input, dpr, now: self.now, reduced: false, win: [w, h] };
+        let pass = Pass { theme, input: &input, dpr, now: self.now, reduced: false, win: [w, h], search: None };
         let mut busy = false;
         let (page, board) = (&mut self.page, &self.stage.board);
         let f = In { theme, snap: self.snap, board, area: layers::board_area(theme, true, [w, h], dpr), input: &input, selected: &self.selected, root: Some(self.root), now: self.now, reduced: false, dpr };

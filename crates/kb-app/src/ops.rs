@@ -119,8 +119,8 @@ pub enum Reply {
     /// 一轮开始了：界面每帧从 turn.events 取事件（不阻塞）。
     Turn { session: Session, turn: TurnHandle, canvas: Option<Id> },
     Ai(AiInfo),
-    /// 搜索结果：查询和（节点 id、标题）。
-    Found(String, Vec<(Id, String)>),
+    /// 搜索结果：查询和各条（节点 id、标题、摘要）。
+    Found(String, Vec<crate::search::Hit>),
     /// 历史版本的白板（只含这一块）。
     Canvas { region: Id, rev: u64, snap: Snapshot },
     /// 历史版本的组件（那时还没有就是 None）。
@@ -366,10 +366,13 @@ impl Worker {
         out["results"][1]["instance"].as_str()?.parse().ok()
     }
 
-    fn search(&self, query: &str) -> Vec<(Id, String)> {
+    fn search(&self, query: &str) -> Vec<crate::search::Hit> {
         let out = self.run("search", json!({ "query": query })).unwrap_or_default();
         let hits = out["hits"].as_array().cloned().unwrap_or_default();
-        hits.iter().filter_map(|h| Some((h["id"].as_str()?.parse().ok()?, h["title"].as_str()?.to_string()))).collect()
+        let one_line = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+        hits.iter()
+            .filter_map(|h| Some(crate::search::Hit { id: h["id"].as_str()?.parse().ok()?, title: h["title"].as_str()?.to_string(), snippet: one_line(h["snippet"].as_str().unwrap_or("")) }))
+            .collect()
     }
 
     /// 力导向排当前空间里的一块区域（坐标都是这个空间的局部坐标）。边：两头都在这里的关系，权重 1（主题的权重只管画哪条线，不管排法）。

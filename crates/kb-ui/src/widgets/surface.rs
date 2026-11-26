@@ -3,7 +3,7 @@
 
 use kb_scene::draw::{Align, Rect};
 
-use crate::{Id, ui::Ui};
+use crate::{Icon, Id, paint::fade, ui::Ui};
 
 impl Ui<'_> {
     pub fn surface(&mut self, id: Id, rect: Rect, part: &str) {
@@ -15,5 +15,13 @@ impl Ui<'_> {
     pub fn label(&mut self, rect: Rect, text: &str, part: &str) {
         let s = self.look(part, 0);
         self.draw_text(rect, s.padding * self.dpr, text, &s.title, s.opacity, Align::Start);
+    }
+}
+
+impl Ui<'_> {
+    /// 不可点的图标，画在 rect 正中；颜色取部件 part 的 title（例如搜索行首的放大镜）。
+    pub fn icon(&mut self, rect: Rect, icon: Icon, part: &str) {
+        let s = self.look(part, 0);
+        self.draw_icon(icon, rect, fade(s.title.color.0, s.title.opacity * s.opacity));
     }
 }

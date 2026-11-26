@@ -96,6 +96,12 @@ impl Ui<'_> {
 
     /// 一行文字，垂直居中在 rect 里；左右各留 pad（物理像素）。
     pub(crate) fn draw_text(&mut self, rect: Rect, pad: f32, text: &str, t: &TextStyle, opacity: f32, align: Align) {
+        self.draw_spans(rect, pad, text, t, opacity, align, Vec::new());
+    }
+
+    /// 同 draw_text，带行内样式（搜索命中的字）。
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn draw_spans(&mut self, rect: Rect, pad: f32, text: &str, t: &TextStyle, opacity: f32, align: Align, spans: Vec<kb_scene::draw::Span>) {
         let color = fade(t.color.0, t.opacity * opacity);
         if text.is_empty() || color[3] <= 0.0 {
             return;
@@ -117,7 +123,7 @@ impl Ui<'_> {
             scale: d,
             stroke: t.stroke,
             tracking: t.tracking,
-            spans: Vec::new(),
+            spans,
         }));
     }
 
