@@ -80,7 +80,9 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
     });
     let close_at = close_after.map(|s| Instant::now() + Duration::from_secs_f64(s));
     let books = Books::start(folder.as_deref(), reader);
-    let mut app = App { feed, snap, folder, files, books, theme, space, cmd, proxy, close_at, out: Outbox { ops, pending: 0 }, live: None, pages, page: nav.start_page(), nav };
+    let mut app = App { feed, snap, folder, files, books, theme, space, cmd, proxy, close_at, out: Outbox { ops, pending: 0 }, live: None, pages, page: 0, nav };
+    let start = app.nav.start();
+    app.route(Some(start));
     // 打开时读最近的会话、准备 AI（命令线程上做）。
     app.out.send(Request::Open(None));
     el.run_app(&mut app).expect("运行失败");

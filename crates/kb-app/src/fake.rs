@@ -114,6 +114,7 @@ pub fn flat(count: usize) -> Snapshot {
             name: REGION_NAMES[r].into(),
             bounds: [first[0], first[1], last[0], last[1]],
             style: Some(format!("tint = \"{}\"", TINTS[r])),
+            page: None,
         });
         let count = if r == TINTS.len() - 1 { count - n } else { per_region };
         let mut grid: HashMap<(i32, i32), Id> = HashMap::new();
@@ -230,6 +231,7 @@ pub fn snapshot(count: usize) -> Snapshot {
             name: REGION_NAMES[r].into(),
             bounds: [c[0] - cell[0] / 2.0, c[1] - cell[1] / 2.0, c[0] + cell[0] / 2.0, c[1] + cell[1] / 2.0],
             style: Some(format!("tint = \"{}\"", TINTS[r])),
+            page: None,
         });
     }
     // 实例和包含关系（跟着父级）；卡之间：同一个小枢纽里连相邻的（框里的线），偶尔连到别的小枢纽（跨框，合成粗线）。

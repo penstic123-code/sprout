@@ -143,7 +143,7 @@ fn child(dir: &Path, seed: u64) {
                     None => {
                         let region = snap.regions.keys().next().copied().unwrap_or(Id(1 << 90));
                         if snap.regions.is_empty() {
-                            changes.push(Change::Region { before: None, after: Some(Region { id: region, name: "板".into(), bounds: [0.0, 0.0, 4000.0, 3000.0], style: None }) });
+                            changes.push(Change::Region { before: None, after: Some(Region { id: region, name: "板".into(), bounds: [0.0, 0.0, 4000.0, 3000.0], style: None, page: None }) });
                         }
                         changes.push(Change::Instance { before: None, after: Some(Instance { id: fresh, node: a, region, parent: None, pos: [10.0, 10.0], size: None, style: None, pad: None }) });
                     }

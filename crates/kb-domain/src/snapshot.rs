@@ -44,6 +44,18 @@ impl Snapshot {
         self.member_edges().filter(move |e| e.0 == id).map(|e| e.1)
     }
 
+    /// 自建页面（带 `page` 标记的区域），按 id 排（id 按时间递增，所以也是建的先后）。
+    pub fn pages(&self) -> Vec<&Region> {
+        let mut out: Vec<&Region> = self.regions.values().filter(|r| r.page.is_some()).collect();
+        out.sort_by_key(|r| r.id);
+        out
+    }
+
+    /// 照模板 `template` 建的第一张页面（主页 = "home"）。
+    pub fn page_from(&self, template: &str) -> Option<&Region> {
+        self.pages().into_iter().find(|r| r.page.as_deref() == Some(template))
+    }
+
     /// 按名字或 id 字符串找白板：先认 id，再认名字。
     pub fn region_named(&self, s: &str) -> Option<&Region> {
         s.parse::<Id>().ok().and_then(|id| self.regions.get(&id)).or_else(|| self.regions.values().find(|r| r.name == s))
@@ -58,12 +70,14 @@ impl Snapshot {
         }
         let area = |b: &[f64; 4]| (b[2] - b[0]) * (b[3] - b[1]);
         let d2 = |q: [f64; 2]| (q[0] - p[0]).powi(2) + (q[1] - p[1]).powi(2);
-        let inside = self.regions.values().filter(|r| p[0] >= r.bounds[0] && p[0] <= r.bounds[2] && p[1] >= r.bounds[1] && p[1] <= r.bounds[3]);
+        // 页面不在白板的空间里：点永远不落进页面。
+        let boards = || self.regions.values().filter(|r| r.page.is_none());
+        let inside = boards().filter(|r| p[0] >= r.bounds[0] && p[0] <= r.bounds[2] && p[1] >= r.bounds[1] && p[1] <= r.bounds[3]);
         inside
             .min_by(|a, b| area(&a.bounds).total_cmp(&area(&b.bounds)))
             .map(|r| r.id)
             .or_else(|| self.instances.iter().filter(|i| i.parent.is_none()).min_by(|a, b| d2(a.pos).total_cmp(&d2(b.pos))).map(|i| i.region))
-            .or_else(|| self.regions.keys().next().copied())
+            .or_else(|| boards().next().map(|r| r.id))
     }
 
     /// 快照里的整篇笔记：节点、它发出的语义和包含关系（语义在前，包含在后，和文件里一致）、属性。

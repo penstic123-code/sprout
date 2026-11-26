@@ -30,9 +30,9 @@ pub fn instances(c: &Connection) -> Res<Vec<Instance>> {
 }
 
 pub fn regions(c: &Connection) -> Res<Vec<Region>> {
-    let mut st = c.prepare("SELECT id,name,x0,y0,x1,y1,style FROM region").map_err(fail)?;
+    let mut st = c.prepare("SELECT id,name,x0,y0,x1,y1,style,page FROM region").map_err(fail)?;
     let rows = st
-        .query_map([], |r| Ok(Region { id: id(r.get(0)?)?, name: r.get(1)?, bounds: [r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?], style: r.get(6)? }))
+        .query_map([], |r| Ok(Region { id: id(r.get(0)?)?, name: r.get(1)?, bounds: [r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?], style: r.get(6)?, page: r.get(7)? }))
         .map_err(fail)?;
     rows.map(|r| r.map_err(fail)).collect()
 }

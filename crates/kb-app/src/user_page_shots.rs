@@ -1,0 +1,172 @@
+//! 自建页面的离屏截图（`kb-app --fake --shots home <目录>`，design/views.md「页面」，对照样张 `?s=home&v=j`）：
+//! 假白板的卡写上 due / done（fake::with_views），再照 assets/pages/home.toml 建主页（和 update_page 同一个换算函数），另加一张"规划"页；
+//! 行由 views.rs 同一个出数函数当场算好。静止、指着一块（拿掉钮 + 改大小角标）、拖着一块（跟手 + 落点淡底 + 下面的被推开）、
+//! 拉角改大小、"加一块"展开、"规划"页，两种窗口。每帧和窗口里同一条路：layers::run 一帧里聊天面板 + 页面那一层 + 导航。
+
+use std::sync::Arc;
+
+use kb_command::page_template;
+use kb_domain::{Id, Region, Snapshot, view::Feeds};
+use kb_theme::Theme;
+use kb_ui::{Input, UiState};
+
+use crate::{
+    chat::ChatPane,
+    layers::{self, Pass},
+    page::{Nav, Opens},
+    shots::{Env, SIZES, Shooter},
+    user_page::{In, UserPages},
+};
+
+pub fn run(c: &Env) {
+    let theme: Theme = c.files.load().expect("主题有错");
+    let today = chrono::Local::now().date_naive();
+    let day = today.format("%Y-%m-%d").to_string();
+    let settings = crate::vault::default_settings();
+    let mut snap = crate::fake::flat(60);
+    crate::fake::with_views(&mut snap, [0.0, 0.0], today);
+    add_page(&mut snap, &settings.page, 0x9a9e_0001, "主页", "home", None);
+    let plan = r#"{ "kind": "view", "at": [0, 0], "size": [12, 8], "data": { "title": "目标", "show": "table", "query": { "filter": [{ "key": "due", "op": "exists" }] }, "columns": ["due", "area"] } }"#;
+    add_page(&mut snap, &settings.page, 0x9a9e_0002, "规划", "", Some(plan));
+    snap.rev = 1;
+    let snap = Arc::new(snap);
+    let feeds = crate::views::run(&snap, &settings, &day);
+    let mut s = Shooter::new(&snap, c.dir);
+    for size in SIZES {
+        let tag = format!("{}x{}", size.0, size.1);
+        // 每个场景一份新的页面状态：截图没有命令线程，上一场松手留下的落点预览不带进下一场。
+        let new = || Shot::new(&theme, &snap, &feeds, &settings.page, &day, size);
+        let mut sh = new();
+        sh.shoot(&mut s, &format!("{tag}-home"), Input::default());
+        let (first, second) = (sh.block(0), sh.block(1));
+        let at = |r: [f32; 4], fx: f32, fy: f32| [r[0] + (r[2] - r[0]) * fx, r[1] + (r[3] - r[1]) * fy];
+        sh.shoot(&mut s, &format!("{tag}-hover"), hover(at(first, 0.5, 0.15)));
+        // 拖第一块往右下，压到第二块：第二块被往下推，第一块跟着手、落点垫淡底。
+        new().drag(&mut s, &format!("{tag}-drag"), at(first, 0.5, 0.15), at(second, 0.45, 0.55));
+        // 拉第一块的右下角往右往下：压到右边那块，把它往下推。
+        let mut sh = new();
+        let g = sh.grip(0);
+        sh.drag(&mut s, &format!("{tag}-resize"), g, [g[0] + (second[2] - second[0]) * 0.6, g[1] + (first[3] - first[1]) * 0.3]);
+        let mut sh = new();
+        sh.click_add();
+        sh.shoot(&mut s, &format!("{tag}-adding"), Input::default());
+        let mut sh = new();
+        sh.open_plan();
+        sh.shoot(&mut s, &format!("{tag}-plan"), Input::default());
+    }
+}
+
+fn hover(p: [f32; 2]) -> Input {
+    Input { pointer: Some(p), ..Input::default() }
+}
+
+/// 照模板（template 非空）或一块（block 的 JSON）在快照里建一张页面：和 update_page 同一个换算函数。
+fn add_page(snap: &mut Snapshot, cfg: &kb_command::PageSettings, n: u128, name: &str, template: &str, block: Option<&str>) {
+    let region = Id(n);
+    snap.regions.insert(region, Region { id: region, name: name.into(), bounds: [0.0, 0.0, cfg.width, cfg.width], style: None, page: Some(template.into()) });
+    let blocks: Vec<page_template::Block> = match block {
+        Some(b) => vec![serde_json::from_str(b).expect("截图的块")],
+        None => page_template::template(template).expect("模板").blocks,
+    };
+    for (i, b) in blocks.iter().enumerate() {
+        let mut c = page_template::component(b, b.at.unwrap_or([0.0, 0.0]), region, cfg).expect("模板里的块");
+        c.id = Id(n * 16 + i as u128);
+        snap.components.insert(c.id, c);
+    }
+}
+
+struct Shot<'a> {
+    theme: &'a Theme,
+    snap: &'a Arc<Snapshot>,
+    feeds: &'a Feeds,
+    cfg: &'a kb_command::PageSettings,
+    day: &'a str,
+    size: (u32, u32, f64),
+    ui: UiState,
+    nav: Nav,
+    pane: ChatPane,
+    pages: UserPages,
+    now: f64,
+}
+
+impl<'a> Shot<'a> {
+    fn new(theme: &'a Theme, snap: &'a Arc<Snapshot>, feeds: &'a Feeds, cfg: &'a kb_command::PageSettings, day: &'a str, size: (u32, u32, f64)) -> Self {
+        let mut nav = Nav::new();
+        nav.current = nav.rows.iter().position(|r| matches!(r.opens, Opens::Home)).expect("页面表里有主页");
+        let mut pages = UserPages::default();
+        pages.show_home();
+        let mut sh = Shot { theme, snap, feeds, cfg, day, size, ui: UiState::default(), nav, pane: ChatPane::default(), pages, now: 0.0 };
+        // 先画一帧：块的矩形、命中表有了，后面才指得准。
+        sh.step(Input::default());
+        sh
+    }
+
+    /// 第 i 块（按画的顺序）在屏幕上的矩形。
+    fn block(&self, i: usize) -> [f32; 4] {
+        self.pages.blocks()[i].1
+    }
+
+    /// 第 i 块右下角改大小的角标中心。
+    fn grip(&self, i: usize) -> [f32; 2] {
+        let g = crate::user_page::grip_rect(self.theme, self.block(i), self.size.2 as f32);
+        [(g[0] + g[2]) / 2.0, (g[1] + g[3]) / 2.0]
+    }
+
+    fn step(&mut self, input: Input) -> kb_scene::DrawList {
+        let theme = self.theme;
+        let (w, h, dpr) = self.size;
+        let win = [w as f32, h as f32];
+        let d = dpr as f32;
+        let pass = Pass { theme, input: &input, dpr: d, now: self.now, reduced: false, win, search: None, zen: false };
+        let f = In { theme, snap: self.snap, area: layers::board_area(theme, false, win, d), input: &input, dpr: d, feeds: self.feeds, cfg: self.cfg, today: self.day };
+        let (pane, pages, snap) = (&mut self.pane, &mut self.pages, self.snap);
+        let (_, out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| {
+            ui.layer(layers::CHAT, |ui| pane.frame(ui, snap, theme, win, d, &[]));
+            ui.layer(layers::USER_PAGE, |ui| pages.frame(ui, &f));
+        });
+        self.pages.handle(&out.events, self.snap);
+        self.pages.take_requests();
+        self.now += 1.0 / 60.0;
+        out.list
+    }
+
+    fn shoot(&mut self, s: &mut Shooter, name: &str, input: Input) {
+        // 命中表用上一帧的：同一个指针先画两帧，悬停才认得出。
+        self.step(Input { pressed: false, released: false, ..input.clone() });
+        let list = self.step(input);
+        s.save(name, &list, [self.size.0, self.size.1]);
+    }
+
+    /// 按住 from、拖到 to（停在半路不松手）存一张，再松手（截图没有命令线程，松手只清掉拖动）。
+    fn drag(&mut self, s: &mut Shooter, name: &str, from: [f32; 2], to: [f32; 2]) {
+        self.step(hover(from));
+        self.step(hover(from));
+        self.step(Input { pointer: Some(from), down: true, pressed: true, ..Input::default() });
+        let mid = [from[0] + (to[0] - from[0]) * 0.5, from[1] + (to[1] - from[1]) * 0.5];
+        self.step(Input { pointer: Some(mid), down: true, ..Input::default() });
+        let list = self.step(Input { pointer: Some(to), down: true, ..Input::default() });
+        s.save(name, &list, [self.size.0, self.size.1]);
+        self.step(Input { pointer: Some(to), released: true, ..Input::default() });
+        self.step(Input::default());
+    }
+
+    /// 点页底的"加一块"。
+    fn click_add(&mut self) {
+        let r = self.pages.row_button("add").expect("页底有加一块");
+        self.click([(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]);
+    }
+
+    /// 点页底"我的页面"里的第一张（规划）。
+    fn open_plan(&mut self) {
+        let r = self.pages.row_button("page").expect("页底有规划");
+        self.click([(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]);
+    }
+
+    fn click(&mut self, p: [f32; 2]) {
+        self.step(hover(p));
+        self.step(hover(p));
+        self.step(Input { pointer: Some(p), down: true, pressed: true, ..Input::default() });
+        self.step(Input { pointer: Some(p), released: true, ..Input::default() });
+        self.step(Input::default());
+    }
+}

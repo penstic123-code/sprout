@@ -15,7 +15,7 @@ const R: u128 = 9001;
 const R_BIG: u128 = 9002;
 
 fn region(r: u128, name: &str) -> Region {
-    Region { id: Id(r), name: name.into(), bounds: [0.0, 0.0, 800.0, 600.0], style: None }
+    Region { id: Id(r), name: name.into(), bounds: [0.0, 0.0, 800.0, 600.0], style: None, page: None }
 }
 
 fn inst(r: u128, i: u128, node: u128) -> Instance {

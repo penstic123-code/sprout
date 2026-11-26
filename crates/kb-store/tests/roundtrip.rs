@@ -15,7 +15,7 @@ fn roundtrip() {
     let mut rng = Rng(0x9E3779B97F4A7C15);
 
     let regions: Vec<u128> = (1..=3).map(|i| 9000 + i).collect();
-    let r = |id: u128| Region { id: Id(id), name: format!("白板{id}"), bounds: [0.0, 0.0, 800.0, 600.5], style: None };
+    let r = |id: u128| Region { id: Id(id), name: format!("白板{id}"), bounds: [0.0, 0.0, 800.0, 600.5], style: None, page: (id == 9003).then(|| "home".into()) };
     core.apply(&op("regions", regions.iter().map(|&id| Change::Region { before: None, after: Some(r(id)) }).collect())).unwrap();
 
     // 被双链指向的笔记标题唯一；重名的只用来检查文件名后缀，不被链接。

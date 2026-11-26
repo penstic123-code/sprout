@@ -1,5 +1,5 @@
 //! 放卡和推开（design/space-build.md 一条不变式第 2、5 条）：纯函数，只看矩形。
-//! 放卡：放到最相关兄弟旁边的空处；推开：框长大压到兄弟时，把被压到的往外推，移得最少。
+//! 放卡：放到最相关兄弟旁边的空处；推开：框长大压到兄弟时，把被压到的往外推，移得最少；往下推：页面上落下一块时压到的只往下让。
 
 use kb_domain::Id;
 
@@ -76,6 +76,29 @@ pub fn push_apart(fixed: Rect, others: &[(Id, Rect)], gap: f64) -> Vec<(Id, [f64
         }
     }
     at.into_iter().filter(|(id, _)| moved.contains(id)).map(|(id, r)| (id, r.c)).collect()
+}
+
+/// 自建页面的"往下推"（design/views.md「排版」）：`fixed` 落下后，压到它的 `others` 只往下挪，刚好让开 `gap`；
+/// 被挪的再去压下面的（连锁，从上往下一遍）。没压到的一个不动，也不往上收。返回有移动的（id, 新中心）。
+/// 和 `push_apart` 不同：页面是竖着滚的一列纸，横着推会推出页面外，所以只沿竖轴走。
+pub fn push_down(fixed: Rect, others: &[(Id, Rect)], gap: f64) -> Vec<(Id, [f64; 2])> {
+    let mut order: Vec<(Id, Rect)> = others.to_vec();
+    // 从上往下排：上面的先落定，下面的才知道要让谁。
+    order.sort_by(|a, b| (a.1.c[1] - a.1.s[1] / 2.0).total_cmp(&(b.1.c[1] - b.1.s[1] / 2.0)));
+    let mut placed = vec![fixed];
+    let mut out = Vec::new();
+    for (id, mut r) in order {
+        let start = r.c[1];
+        // 压到谁就落到谁下面，再看新位置有没有压到别的；每次只往下，最多走 placed 那么多步。
+        while let Some(p) = placed.iter().find(|p| p.overlaps(&r, gap)) {
+            r.c[1] = p.c[1] + (p.s[1] + r.s[1]) / 2.0 + gap;
+        }
+        if r.c[1] != start {
+            out.push((id, r.c));
+        }
+        placed.push(r);
+    }
+    out
 }
 
 #[cfg(test)]

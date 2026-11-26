@@ -29,9 +29,11 @@ const EMBEDDING_VERSION: i64 = 1;
 /// 权威表加列：(meta 键, 加到第几版, 语句)，同一个键按版本从小到大排，没有键算第 1 版。
 /// 建表语句（SQL）永远是第 1 版的样子，新库、老库都经这里一步步加列：只有一条路，不用判断列在不在。
 /// 每步和它的版本号在同一个事务里写，中途崩了重开时整步重来。
-const COLUMNS: [(&str, i64, &str); 1] = [
+const COLUMNS: [(&str, i64, &str); 2] = [
     // 2：实例的留白档（design/canvas-objects.md「框的样式和背景」），老库为空 = 标准。
     ("instance", 2, "ALTER TABLE instance ADD COLUMN pad INTEGER;"),
+    // 2：自建页面的标记（design/views.md「页面是不进地图的区域」）：照哪个模板建的，空串 = 空白页；老库为空 = 白板。
+    ("region", 2, "ALTER TABLE region ADD COLUMN page TEXT;"),
 ];
 
 /// 建表；派生表版本不符时先丢掉派生表。之后的重建（Core::rebuild）会把内容填回来。

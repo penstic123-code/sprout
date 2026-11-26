@@ -28,7 +28,7 @@ fn the_op() -> kb_domain::Operation {
             create(note(4, "新的甲", "甲", vec![])),
             create(note(5, "新的乙", "乙", vec![])),
             Change::Note { before: Some(note(2, "被删的", "正文二", vec![])), after: None },
-            Change::Region { before: None, after: Some(kb_domain::Region { id: Id(80), name: "板".into(), bounds: [0.0, 0.0, 1.0, 1.0], style: None }) },
+            Change::Region { before: None, after: Some(kb_domain::Region { id: Id(80), name: "板".into(), bounds: [0.0, 0.0, 1.0, 1.0], style: None, page: None }) },
             Change::Instance { before: None, after: Some(inst) },
         ],
     )

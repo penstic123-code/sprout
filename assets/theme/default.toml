@@ -2269,6 +2269,46 @@ fill    = "$sticky"
 [ui.settings_stroke]
 size    = [96, 30]
 
+# 自建页面（kb-app user_page/，design/views.md「页面」；主页就是第一张）：盖住白板露出来的那块，块是组件（视图……），固定比例、竖着滚。
+# 逻辑像素；块在页面坐标里（格子在 assets/commands/defaults.toml 的 [page]），画的时候乘一个固定比例。摆放只在 user_page/place.rs 一个函数里读这些数。
+# [ui.user_page]：页底（桌面色）；padding = 页边距，size = [页面最宽、顶行高]，scale = 页面一个单位最多几个逻辑像素（宽窗口不再放大），
+# band = 块之间的空（页面单位，每块四周各让一半）；title = 顶行大字（主页是日期，别的页是页名），minor = 日期后的周几。
+[ui.user_page]
+size    = [1200, 64]
+padding = "$s32"
+scale   = 1
+band    = 20
+fill    = "$desk"
+elev    = "flat"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_title", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+minor   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+# 页底那一行（主页是"我的页面" + 各页 + 新页面，每页都有"加一块"）：size = [钮之间, 行高]，padding = 离上面最后一块，title = "我的页面"小字。
+# 钮用 [ui.button]。
+[ui.user_page_row]
+size    = [8, 34]
+padding = "$s32"
+title   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+# 指着一块时右上角的拿掉钮。padding = 离块的角。
+[ui.user_page_close]
+size    = [24, 24]
+radius  = "$r_pill"
+padding = "$s8"
+fill    = "$face"
+elev    = "ctl"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+scale   = 1
+opacity = 1
+# 指着一块时右下角拖着改大小的角标：size = 两条短线的长，padding = 离块的角；线色 stroke。
+[ui.user_page_grip]
+size    = [12, 12]
+padding = "$s8"
+stroke  = { color = "$ink3", width = "$w_line" }
+# 拖着一块时它会落在哪（吸好格子的位置）：一块淡底。
+[ui.user_page_ghost]
+radius  = "$r_card"
+fill    = "$track"
 
 # 编辑页（沉浸，design/ui-redesign.md「编辑页规矩」，kb-scene page/）：打开时导航、对话栏、白板都退下，桌面上只剩一张纸。逻辑像素，不随白板缩放。
 # 纸宽 paper_w（窗口窄时两边至少 side），顶离窗口 paper_top，底出画面 past；版心在纸里留 pad = [左右, 上]；正文离纸底 fade[0] 开始淡、fade[1] 淡没。

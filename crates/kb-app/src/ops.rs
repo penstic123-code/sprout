@@ -76,6 +76,10 @@ pub enum Request {
     Draw(Value),
     /// 改设置 `[pen]` 下的一项（画笔小纸的粗细、透明度、橡皮擦、收藏、最近用色，pen.rs）：路径和值。
     Pen(Vec<String>, toml::Value),
+    /// 自建页面的一下（user_page/）：update_page 的参数（建主页、新页面、加块、拿掉块、删页面）。一次动作，可撤销。
+    Page(Value),
+    /// 页面上松手的一下：拖着的那块和被它往下推的几块（组件 id、新中心、新大小，页面坐标），一个 batch 的 move，一次撤销。
+    Blocks(Vec<(Id, [f64; 2], [f64; 2])>),
     Erase(Vec<Id>),
     /// 确认（true）或拒绝一条建议关系：from、to、关系类型。一次动作，可撤销。
     Restate { from: Id, to: Id, ty: String, confirm: bool },
@@ -329,6 +333,13 @@ impl Worker {
                 let path: Vec<&str> = std::iter::once("pen").chain(path.iter().map(String::as_str)).collect();
                 if let Err(e) = kb_settings::set(&self.vault, &path, value) {
                     eprintln!("画笔设置写不了：{e}");
+                }
+            }
+            Request::Page(args) => _ = self.act("update_page", args),
+            Request::Blocks(moves) => {
+                let steps: Vec<Value> = moves.iter().map(|(id, pos, size)| json!({ "name": "move", "args": { "instance": id, "pos": pos, "size": size } })).collect();
+                if !steps.is_empty() {
+                    self.act("batch", json!({ "commands": steps }));
                 }
             }
             Request::Erase(ids) => _ = self.act("erase", json!({ "strokes": ids })),

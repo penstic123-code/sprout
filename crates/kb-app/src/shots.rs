@@ -27,8 +27,8 @@ pub struct Env<'a> {
 
 type Scene = fn(&Env);
 
-/// 组 → 场景。白板：卡片、风格、纸卡片、框、画布对象、调色盘、提议、视图；空间：进出框、树状图、收起的框三档；线：批注、弯线；手绘；聊天：聊天栏、整窗、标题链接；编辑页；闪卡首页；个人页；设置页。
-const GROUPS: [(&str, &[(&str, Scene)]); 9] = [
+/// 组 → 场景。白板：卡片、风格、纸卡片、框、画布对象、调色盘、提议、视图；空间：进出框、树状图、收起的框三档；线：批注、弯线；手绘；聊天：聊天栏、整窗、标题链接；编辑页；闪卡首页；个人页；设置页；自建页面。
+const GROUPS: [(&str, &[(&str, Scene)]); 10] = [
     ("board", &[
         ("board", crate::board_shots::board),
         ("style", crate::board_shots::style),
@@ -47,6 +47,7 @@ const GROUPS: [(&str, &[(&str, Scene)]); 9] = [
     ("cards", &[("cards", crate::recall_shots::run)]),
     ("me", &[("me", crate::me_shots::run)]),
     ("settings", &[("settings", crate::settings_shots::run)]),
+    ("home", &[("home", crate::user_page_shots::run)]),
 ];
 
 /// 跑一组；组名不对就列出有哪些。

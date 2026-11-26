@@ -67,11 +67,12 @@ pub fn summary_delta(known: &[String], now: &[String]) -> Vec<String> {
     removed.chain(added).collect()
 }
 
-/// 按名字或 id 找白板再出概要；不指定就取最新建的那块（id 按时间递增）。MCP 的 `board_summary` 用它。
+/// 按名字或 id 找白板再出概要；不指定就取最新建的那块白板（id 按时间递增）。MCP 的 `board_summary` 用它。
 pub fn board_summary(snap: &Snapshot, settings: &Settings, region: Option<&str>, max_items: usize) -> Result<String, String> {
     let found = match region {
         Some(key) => snap.region_named(key).map(|r| r.id),
-        None => snap.regions.keys().max().copied(),
+        // 页面不是白板（design/views.md「页面」）：不指定时只在白板里挑。
+        None => snap.regions.values().filter(|r| r.page.is_none()).map(|r| r.id).max(),
     };
     match (found, region) {
         (None, Some(key)) => Err(format!("没有这块白板：{key}")),

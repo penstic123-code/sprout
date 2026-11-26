@@ -48,7 +48,8 @@ impl Views {
         &self.feeds
     }
 
-    fn today(&mut self) -> String {
+    /// 今天（YYYY-MM-DD）：出数的 key 用它，主页顶行的日期也读这一份（不另读本机钟）。
+    pub fn today(&mut self) -> String {
         match &self.day {
             Some((d, at)) if at.elapsed() < CLOCK => d.clone(),
             _ => {
