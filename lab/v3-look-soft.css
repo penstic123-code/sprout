@@ -1,0 +1,180 @@
+/* 风格试样：柔白（&look=soft），只在 body.vj.look-soft 下生效。
+   思路：一种白色材料压出来的界面。界面本身几乎没有颜色（白 + 几档很近的浅灰 + 黑字 + 很浅的灰字），
+   层次靠明度分层：外面的底最灰，面板亮一档，里面的卡最亮。边缘靠大而淡的影 + 顶上 1px 高光，像同一块白料模压出来的。
+   颜色只留给内容：封面色块、色标、进度，而且要深、要饱满，不用粉彩。
+   字：界面用干净的无衬线（Jost 管拉丁字母和数字，Noto Sans SC 管汉字），楷体全部换掉。
+   氛围：背景上几团很大的、虚化的白光（纯 CSS 渐变，不用滤镜），画布上一层极淡的点阵。 */
+
+/* 系统装的 Noto Sans SC 是可变字体，按家族名有时匹配不到，用 local() 登记一个确定的名字；lab 自带的子集兜底 */
+@font-face { font-family: 'Soft Sans'; font-weight: 100 900; src: local('Noto Sans SC'), local('NotoSansSC-VF'), local('Noto Sans SC Regular'); }
+
+body.vj.look-soft {
+  /* 面：底 --page（最灰）< 托盘 < 内嵌 < 面板 < 卡面（最亮，接近纯白）。几档之间只差 2–4 个明度点 */
+  --page-paper: #E6E8EB; --page-cool: #E6E8EB; --page-warm: #E6E8EB; --page: #E6E8EB;
+  --panel-j: #F3F4F6;
+  --face: #FDFDFE;
+  --inset: #F1F2F4;
+  --tray: #E4E6E9;
+  --page-hi: #F1F2F4;
+  --hover: rgba(255, 255, 255, .6);
+
+  /* 影：两层 —— 紧贴的接触影（很淡，只为让面落地）+ 宽而软的环境影（大半径、低透明）。
+     不要一团均匀的灰雾；影的颜色是冷中性的灰蓝，不发脏。 */
+  --e1-lite: 0 1px 1px rgba(20, 28, 40, .05), 0 6px 14px -6px rgba(20, 28, 40, .12);
+  --e1: 0 1px 2px rgba(20, 28, 40, .06), 0 14px 32px -12px rgba(20, 28, 40, .16);
+  --e2: 0 2px 4px rgba(20, 28, 40, .05), 0 28px 60px -20px rgba(20, 28, 40, .20);
+  /* 棱：顶上 1px 白高光 + 底下一线很淡的暗边 + 外侧一圈几乎看不见的细线，让白面在白底上也有边 */
+  --edge: inset 0 1px 0 #FFF, inset 0 -1px 0 rgba(20, 28, 40, .06), 0 0 0 .5px rgba(20, 28, 40, .06);
+  --edge-ink: inset 0 1px 0 rgba(255, 255, 255, .16), inset 0 -1px 0 rgba(0, 0, 0, .5);
+  --s-press: var(--edge), 0 1px 1px rgba(20, 28, 40, .08);
+  --well: inset 0 1px 3px rgba(20, 28, 40, .07), inset 0 -1px 0 rgba(255, 255, 255, .8);
+  --hair-c: rgba(20, 28, 40, .08);
+  --track: rgba(20, 28, 40, .06);
+
+  /* 圆角：和参考一样偏大、柔 */
+  --r-s: 8px; --r-ctl: 12px; --r-m: 14px; --r-card: 18px; --r-l: 22px;
+
+  /* 墨：主字接近纯黑，次字很浅，两者反差拉开 */
+  --ink: #141518;
+  --ink-2: #4B4E54;
+  --ink-3: #A3A7AD;
+  --ink-4: rgba(20, 21, 24, .22);
+  --focus: rgba(20, 21, 24, .45);
+
+  /* 字：Jost 在前，拉丁字母和数字走它；汉字它没有，落到 Noto Sans SC */
+  --font: 'Jost', 'Soft Sans', 'Noto SC', 'Noto Sans SC', sans-serif;
+  --t-title: 500 17px/1.35 var(--font);
+  --t-body: 400 14px/1.7 var(--font);
+  --t-btn: 400 13px/1 var(--font);
+  --t-ui: 400 13.5px/1.8 var(--font);
+  --t-ui-meta: 400 12px/1.5 var(--font);
+  --t-ui-s: 400 11px/1.5 var(--font);
+  --t-meta: 400 11.5px/1.5 var(--font);
+  --t-sub: 500 14px/1.5 var(--font);
+  --t-region: 500 20px/1.3 var(--font);
+  --t-page: 400 26px/1.25 var(--font);
+  --t-num: 300 64px/1 var(--font);
+  /* 无衬线不需要楷体那么松的字距 */
+  --tr-s: .01em; --tr-m: .02em; --tr-l: 0em; --tr-xl: -.01em; --tr-tight: 0em;
+  /* 小标签：小号、大写、拉开字距（参考里的 QUICK MODE / RECENT WORK） */
+  --lbl: 500 10.5px/1.4 var(--font);
+  --lbl-tr: .14em;
+
+  /* 区域色：深而饱满。只上内容（封面、色标、进度），界面不沾 */
+  --v-coral: oklch(.62 .19 33);
+  --v-sun: oklch(.80 .16 78);
+  --v-lime: oklch(.74 .18 130);
+  --v-teal: oklch(.58 .12 185);
+  --v-sky: oklch(.56 .15 250);
+  --v-violet: oklch(.52 .19 292);
+  --v-green: oklch(.62 .15 152);
+  --sticky: oklch(.95 .05 92);
+
+  /* 氛围：几团很大的白光虚在四角（像参考里失焦的白花），中间一盏柔光；都是渐变，不用 blur 滤镜 */
+  --atmo:
+    radial-gradient(38% 46% at 2% 8%, #FFF 0%, rgba(255, 255, 255, 0) 70%),
+    radial-gradient(14% 18% at 6% 30%, rgba(255, 255, 255, .8) 0%, rgba(255, 255, 255, 0) 70%),
+    radial-gradient(12% 16% at 96% 58%, rgba(255, 255, 255, .8) 0%, rgba(255, 255, 255, 0) 70%),
+    radial-gradient(30% 40% at 98% 18%, rgba(255, 255, 255, .85) 0%, rgba(255, 255, 255, 0) 70%),
+    radial-gradient(34% 44% at 92% 100%, rgba(255, 255, 255, .9) 0%, rgba(255, 255, 255, 0) 70%),
+    radial-gradient(26% 34% at 10% 96%, rgba(255, 255, 255, .7) 0%, rgba(255, 255, 255, 0) 70%),
+    radial-gradient(70% 60% at 55% 40%, rgba(255, 255, 255, .55) 0%, rgba(255, 255, 255, 0) 75%);
+  --dots: radial-gradient(circle, rgba(20, 28, 40, .10) 0 .8px, transparent 1.2px);
+
+  background: var(--atmo), var(--page);
+  background-attachment: fixed;
+  color: var(--ink);
+}
+body.vj.look-soft [style*="--rv"] { --rv-soft: color-mix(in oklab, var(--rv) 12%, var(--face)); --rv-line: oklch(from var(--rv) .45 c h); --rv-tray: oklch(from var(--rv) .935 .005 h); }
+
+/* 外壳透明，让底上的光透出来 */
+body.vj.look-soft[data-v=d] :is(#main, #side, #chat) { background: transparent; }
+body.vj.look-soft .zen { background: var(--atmo), var(--page); }
+/* 白板画布：一层极淡的点阵，固定在视口上（不跟着世界缩放，免得密成灰） */
+body.vj.look-soft[data-s=board] #main { background-image: var(--dots); background-size: 22px 22px; }
+/* 连线：发丝细，浅灰 */
+body.vj.look-soft #world .ln { stroke-width: 1; stroke: color-mix(in srgb, var(--ink) 24%, var(--page)); }
+
+/* 实心墨钮：近黑 + 很细的棱，字用无衬线，略拉字距 */
+body.vj.look-soft :is(.fch .go, .fdone .go, .fcz .fok) { background: var(--ink) !important; font-family: var(--font) !important; font-weight: 500; letter-spacing: .04em; }
+
+/* ───────── 闪卡首页 ───────── */
+body.vj.look-soft .fch h2 { font: 500 18px/34px var(--font); letter-spacing: 0; }
+body.vj.look-soft .fsr { background: var(--face); box-shadow: var(--edge), var(--e1-lite); }
+/* 大数字：细笔画、大、紧 */
+body.vj.look-soft .fch .big b { font: 300 76px/.92 var(--font); letter-spacing: -.03em; }
+body.vj.look-soft .fch .big span,
+body.vj.look-soft .fsh span,
+body.vj.look-soft .fcz .cm { font: var(--lbl); letter-spacing: var(--lbl-tr); text-transform: uppercase; color: var(--ink-3); }
+body.vj.look-soft .fch .split { height: 3px; gap: 2px; }
+body.vj.look-soft .fch .split i { border-radius: 2px; }
+body.vj.look-soft .fch .legend i { width: 6px; height: 6px; border-radius: 50%; }
+body.vj.look-soft .fch .legend { color: var(--ink-2); }
+
+/* 文件夹：后片是白料压出来的（不是彩色），页签同料；颜色只在前片的封面上，深而饱满 */
+body.vj.look-soft .fbk {
+  background: linear-gradient(180deg, #FAFBFB 0%, #ECEEF1 100%);
+  box-shadow: inset 0 1px 0 #FFF, inset 0 -1px 0 rgba(20, 28, 40, .07), 0 0 0 .5px rgba(20, 28, 40, .10), var(--e1);
+}
+/* 页签：同一块料往上鼓出来，左右和顶上有一线细边 + 很短的上投影，和后片连成一体 */
+body.vj.look-soft .fbk::before { background: #FAFBFB; box-shadow: inset 0 1px 0 #FFF, -.5px -.5px 0 rgba(20, 28, 40, .10), .5px -.5px 0 rgba(20, 28, 40, .10), 0 -3px 6px -3px rgba(20, 28, 40, .10); }
+body.vj.look-soft .fp:hover .fbk { box-shadow: inset 0 1px 0 #FFF, inset 0 -1px 0 rgba(20, 28, 40, .06), 0 0 0 .5px rgba(20, 28, 40, .07), var(--e2); }
+/* 夹里露出的卡：纯白小片，一线细边 + 很短的接触影，看得出一张张叠着 */
+body.vj.look-soft .fpk i { border-radius: 10px; background: var(--face); box-shadow: inset 0 1px 0 #FFF, 0 0 0 .5px rgba(20, 28, 40, .08), 0 1px 2px rgba(20, 28, 40, .06); }
+body.vj.look-soft .fpk i::before, body.vj.look-soft .fpk i::after { background: var(--ink); opacity: .08; height: 3px; }
+/* 前片：最亮的白，上沿一线高光，压在卡上落一道很柔的影 */
+body.vj.look-soft .ffr { background: var(--face); box-shadow: inset 0 1px 0 #FFF, 0 0 0 .5px rgba(20, 28, 40, .07), 0 -4px 14px -4px rgba(20, 28, 40, .10); }
+/* 封面色块：内容色，深而饱满；左上一点柔光让它像一块有光泽的色面，不是平涂 */
+body.vj.look-soft .fcv.gl { background: radial-gradient(120% 140% at 15% 0%, oklch(from var(--rv) calc(l + .08) c h), var(--rv) 50%, oklch(from var(--rv) calc(l - .1) calc(c * 1.05) h)); }
+body.vj.look-soft .fcv.gl svg { stroke: rgba(255, 255, 255, .92); opacity: 1; stroke-width: 1.3; }
+body.vj.look-soft .fp .dt { font: 500 16px/1.35 var(--font); letter-spacing: 0; }
+body.vj.look-soft .fp .df b { font: 400 20px/1 var(--font); }
+body.vj.look-soft .fp .keep { height: 2px; width: 44px; background: rgba(20, 28, 40, .10); }
+body.vj.look-soft .fp .keep i { background: var(--ink); }
+
+/* 右边浮着的卡：白料卡，双层影（贴地接触影 + 宽环境影）+ 下沿一线厚度 */
+body.vj.look-soft .fsh b { font: 500 22px/1 var(--font); letter-spacing: 0; }
+body.vj.look-soft .fsh .tab { width: 6px; height: 6px; border-radius: 50%; }
+body.vj.look-soft :is(.fof, .fob) {
+  box-shadow: inset 0 1px 0 #FFF, inset 0 -2px 0 rgba(20, 28, 40, .05), 0 0 0 .5px rgba(20, 28, 40, .08),
+    0 1px 2px rgba(20, 28, 40, .08), 0 18px 40px -14px rgba(20, 28, 40, .22);
+}
+body.vj.look-soft .fo:hover :is(.fof, .fob) {
+  box-shadow: inset 0 1px 0 #FFF, inset 0 -2px 0 rgba(20, 28, 40, .05), 0 0 0 .5px rgba(20, 28, 40, .08),
+    0 2px 4px rgba(20, 28, 40, .08), 0 30px 60px -18px rgba(20, 28, 40, .28);
+}
+body.vj.look-soft .fof b { font: 500 16px/1.5 var(--font); }
+body.vj.look-soft .fof b.big { font-size: 22px; font-weight: 400; }
+body.vj.look-soft .fob { background: color-mix(in oklab, var(--face) 94%, var(--rv)); }
+
+/* 卡包内网格 */
+body.vj.look-soft :is(.ftf, .ftb) { box-shadow: var(--edge), var(--e1-lite); }
+
+/* ───────── 复习卡 ───────── */
+body.vj.look-soft .fcz .fcard {
+  box-shadow: inset 0 1px 0 #FFF, inset 0 -2px 0 rgba(20, 28, 40, .05), 0 0 0 .5px rgba(20, 28, 40, .08),
+    0 1px 2px rgba(20, 28, 40, .08), 0 24px 56px -20px rgba(20, 28, 40, .24);
+}
+body.vj.look-soft .fcz .under { background: #F6F7F8; box-shadow: inset 0 1px 0 #FFF, 0 0 0 .5px rgba(20, 28, 40, .07); }
+body.vj.look-soft .fcz .u2 { box-shadow: inset 0 1px 0 #FFF, 0 0 0 .5px rgba(20, 28, 40, .07), var(--e1); }
+body.vj.look-soft .fcz .q { font: 400 44px/1.3 var(--font); letter-spacing: -.01em; }
+body.vj.look-soft .fcz .q.long { font-size: 28px; }
+body.vj.look-soft .fcz .cm i { width: 6px; height: 6px; border-radius: 50%; }
+body.vj.look-soft .fcz .az p { font: 400 18px/1.85 var(--font); }
+body.vj.look-soft .fcz .prog { font: var(--lbl); letter-spacing: var(--lbl-tr); color: var(--ink-3); }
+body.vj.look-soft .fcz .prog > i { height: 2px; background: var(--track); }
+body.vj.look-soft .fcz .prog b { background: var(--ink); }
+/* 选项：白片 + 细边，像参考里的列表行；选中描黑，判对判错只用一线色边 + 一点点底色 */
+body.vj.look-soft .fcz .opt { background: var(--face) !important; box-shadow: 0 0 0 .5px rgba(20, 28, 40, .10), 0 1px 2px rgba(20, 28, 40, .04); font: 400 16px/1.4 var(--font) !important; }
+body.vj.look-soft .fcz .fcard:not(.judged) .opt:hover { box-shadow: 0 0 0 .5px rgba(20, 28, 40, .14), var(--e1-lite); }
+body.vj.look-soft .fcz .opt.sel { box-shadow: 0 0 0 1px var(--ink); }
+body.vj.look-soft .fcz .ob { box-shadow: inset 0 0 0 1px var(--ink-3); }
+body.vj.look-soft .fcz .opt.right { background: color-mix(in oklab, var(--face) 92%, var(--v-green)) !important; box-shadow: 0 0 0 1px color-mix(in oklab, var(--v-green) 70%, transparent); }
+body.vj.look-soft .fcz .opt.miss { background: var(--face) !important; box-shadow: 0 0 0 1px color-mix(in oklab, var(--v-green) 60%, transparent); }
+body.vj.look-soft .fcz .opt.wrong { background: color-mix(in oklab, var(--face) 92%, var(--v-coral)) !important; box-shadow: 0 0 0 1px color-mix(in oklab, var(--v-coral) 70%, transparent); }
+body.vj.look-soft .fcz .stamp { background: var(--face); box-shadow: var(--edge), var(--e1-lite); }
+body.vj.look-soft .fcz .fty { background: var(--inset); box-shadow: var(--well); }
+
+/* ───────── 外壳 ───────── */
+body.vj.look-soft[data-v=d] #side .tabs, body.vj.look-soft[data-v=d] .tools { background: var(--face); box-shadow: var(--edge), var(--e1); }
+body.vj.look-soft[data-v=d] #chat::before { background: var(--panel-j); box-shadow: inset 0 1px 0 #FFF, 0 0 0 .5px rgba(20, 28, 40, .07), var(--e2); }
