@@ -123,10 +123,16 @@ impl Drawing for Matrix {
         Show::Matrix
     }
 
-    fn build(&self, vx: &Vx, p: &mut Painter) {
+    fn paint(&self, vx: &Vx, p: &mut Painter, hits: &mut Vec<(Rect, Hit)>) {
         let (st, k, b) = (vx.st, p.k, vx.body);
         let mut looks = card::Looks::new(vx.cx.theme);
         let l = lay(vx, looks.get(None, false));
+        // 整个内区按落点换回 u、v，卡压在上面。
+        let keys = [vx.feed.field("urgency").to_string(), vx.feed.field("importance").to_string()];
+        hits.push((b, Hit::Plane(vx.feed.drop.clone(), keys, l.inner)));
+        for c in &l.cards {
+            vx.card(hits, c.rect, c.row.id);
+        }
         let (mx, my) = ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0);
         // 两根轴，右头、上头各一个小箭头。
         let (ink, w) = (st.rule.color, st.rule.width * k);
@@ -168,14 +174,5 @@ impl Drawing for Matrix {
             let s = parts::more(l.more);
             p.text(&s, tag, mx - parts::width(&s, tag, k) - gap, b[3] - th, b[2] - b[0], Align::Start, 1.0);
         }
-    }
-
-    fn hits(&self, vx: &Vx) -> Vec<(Rect, Hit)> {
-        let mut looks = card::Looks::new(vx.cx.theme);
-        let l = lay(vx, looks.get(None, false));
-        let keys = [vx.feed.field("urgency").to_string(), vx.feed.field("importance").to_string()];
-        let mut out = vec![(vx.body, Hit::Plane(vx.feed.drop.clone(), keys, l.inner))];
-        out.extend(l.cards.iter().map(|c| (c.rect, Hit::Card(c.row.id))));
-        out
     }
 }

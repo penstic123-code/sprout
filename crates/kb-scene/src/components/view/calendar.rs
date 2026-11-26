@@ -212,12 +212,31 @@ impl Drawing for Calendar {
         Some(self.0)
     }
 
-    fn build(&self, vx: &Vx, p: &mut Painter) {
+    fn paint(&self, vx: &Vx, p: &mut Painter, hits: &mut Vec<(Rect, Hit)>) {
         let Some(c) = vx.feed.clock.as_ref() else { return };
         let (st, k, theme) = (vx.st, p.k, vx.cx.theme);
         let w = &theme.week;
-        nav::build(vx, c, p);
         let g = Grid::of(vx, w, c.days.len());
+        let evs = events(&vx.feed.rows, c, &g, w);
+        let held = held(vx, &evs);
+        let keys = [vx.feed.field("due").to_string(), vx.feed.field("end").to_string()];
+        // 拖着事件：整个格子区收"落成这样"（和预览同一个值）；否则按指针处换成时刻（待安排的卡拖进来）。
+        let area = match held {
+            Some((ev, by)) => {
+                let (day, s, e) = shifted(ev, by, vx.cx.grip, &g, w);
+                let date = &c.days[day].date;
+                let props = if vx.cx.grip { vec![(keys[1].clone(), stamp(date, e))] } else { vec![(keys[0].clone(), stamp(date, s)), (keys[1].clone(), stamp(date, e))] };
+                Hit::Drop(props)
+            }
+            None => Hit::Slots(Slots { area: g.area, days: c.days.iter().map(|d| d.date.clone()).collect(), from: g.from, px: g.px, snap: w.snap, len: w.len, keys }),
+        };
+        hits.push((g.area, area));
+        nav::paint(vx, c, p, hits);
+        for ev in &evs {
+            let r = rect(&g, w, k, (ev.day, ev.s, ev.e), ev.lane, ev.lanes);
+            vx.card(hits, r, ev.row.id);
+            hits.push(([r[0], r[3] - w.grip * k, r[2], r[3]], Hit::Grip(ev.row.id)));
+        }
         let (now_day, now_min) = (&c.now[..10], minute(&c.now).unwrap_or(0.0));
         let today = c.days.iter().position(|d| d.date == now_day);
         // 今天那一列垫一块亮一点的桌面，从日期行顶到格子区底。
@@ -238,8 +257,6 @@ impl Drawing for Calendar {
             }
         }
         let mut looks = card::Looks::of(theme, "event");
-        let evs = events(&vx.feed.rows, c, &g, w);
-        let held = held(vx, &evs);
         let dim = super::parts::dim(theme);
         let base = p.opacity;
         for ev in evs.iter().filter(|e| held.is_none_or(|(h, _)| h.row.id != e.row.id)) {
@@ -266,32 +283,6 @@ impl Drawing for Calendar {
             let es = looks.get(card::chip_tint(ev.row), true);
             Self::event(p, es, ev.row, rect(&g, w, k, to, 0, 1), (to.1, to.2), w.short);
         }
-    }
-
-    fn hits(&self, vx: &Vx) -> Vec<(Rect, Hit)> {
-        let Some(c) = vx.feed.clock.as_ref() else { return Vec::new() };
-        let (k, w) = (vx.cx.k, &vx.cx.theme.week);
-        let g = Grid::of(vx, w, c.days.len());
-        let evs = events(&vx.feed.rows, c, &g, w);
-        let keys = [vx.feed.field("due").to_string(), vx.feed.field("end").to_string()];
-        // 拖着事件：整个格子区收"落成这样"（和预览同一个值）；否则按指针处换成时刻（待安排的卡拖进来）。
-        let area = match held(vx, &evs) {
-            Some((ev, by)) => {
-                let (day, s, e) = shifted(ev, by, vx.cx.grip, &g, w);
-                let date = &c.days[day].date;
-                let props = if vx.cx.grip { vec![(keys[1].clone(), stamp(date, e))] } else { vec![(keys[0].clone(), stamp(date, s)), (keys[1].clone(), stamp(date, e))] };
-                Hit::Drop(props)
-            }
-            None => Hit::Slots(Slots { area: g.area, days: c.days.iter().map(|d| d.date.clone()).collect(), from: g.from, px: g.px, snap: w.snap, len: w.len, keys }),
-        };
-        let mut out = vec![(g.area, area)];
-        out.extend(nav::hits(vx));
-        for ev in &evs {
-            let r = rect(&g, w, k, (ev.day, ev.s, ev.e), ev.lane, ev.lanes);
-            out.push((r, Hit::Card(ev.row.id)));
-            out.push(([r[0], r[3] - w.grip * k, r[2], r[3]], Hit::Grip(ev.row.id)));
-        }
-        out
     }
 }
 

@@ -99,6 +99,7 @@ struct Shot<'a> {
     theme: &'a Theme,
     snap: &'a Arc<Snapshot>,
     feeds: &'a Feeds,
+    comps: crate::comps::Parsed,
     cfg: &'a kb_command::PageSettings,
     day: &'a str,
     size: (u32, u32, f64),
@@ -115,7 +116,7 @@ impl<'a> Shot<'a> {
         nav.mark(Opens::Home);
         let mut pages = UserPages::default();
         pages.show_home();
-        let mut sh = Shot { theme, snap, feeds, cfg, day, size, ui: UiState::default(), nav, pane: ChatPane::default(), pages, now: 0.0 };
+        let mut sh = Shot { theme, snap, feeds, comps: crate::comps::parse(snap), cfg, day, size, ui: UiState::default(), nav, pane: ChatPane::default(), pages, now: 0.0 };
         // 先画一帧：块的矩形、命中表有了，后面才指得准。
         sh.step(Input::default());
         sh
@@ -138,7 +139,7 @@ impl<'a> Shot<'a> {
         let win = [w as f32, h as f32];
         let d = dpr as f32;
         let pass = Pass { theme, input: &input, dpr: d, now: self.now, reduced: false, win, search: None, zen: false };
-        let f = PageIn { feeds: self.feeds, cfg: self.cfg, today: self.day, now: self.now, ..crate::shots::page_in(theme, self.snap, &input, win, d) };
+        let f = PageIn { feeds: self.feeds, comps: &self.comps, cfg: self.cfg, today: self.day, now: self.now, ..crate::shots::page_in(theme, self.snap, &input, win, d) };
         let (pane, pages, snap) = (&mut self.pane, &mut self.pages, self.snap);
         let (_, out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| {
             ui.layer(layers::CHAT, |ui| pane.frame(ui, snap, theme, win, d));

@@ -40,7 +40,7 @@ impl Drawing for Bars {
         Show::Bars
     }
 
-    fn build(&self, vx: &Vx, p: &mut Painter) {
+    fn paint(&self, vx: &Vx, p: &mut Painter, hits: &mut Vec<(Rect, Hit)>) {
         let (st, k, theme) = (vx.st, p.k, vx.cx.theme);
         let chip = theme.component_style(kb_domain::view::KIND, "chip");
         let (b, pitch) = (vx.body, parts::pitch(st, k));
@@ -50,6 +50,7 @@ impl Drawing for Bars {
         let line_h = st.body.size * st.body.line_height * k;
         for (i, row) in vx.feed.rows[..n].iter().enumerate() {
             let y = b[1] + i as f32 * pitch;
+            hits.push(([b[0], y, b[2], y + pitch], Hit::Focus(row.id)));
             let top = y + (pitch - line_h - gap - bar_h) / 2.0;
             let color = row.chip.as_ref().and_then(|c| card::chip_solid(theme, c));
             let mut x = b[0];
@@ -75,11 +76,5 @@ impl Drawing for Bars {
             let y = b[1] + n as f32 * pitch;
             p.text(&parts::more(vx.feed.rows.len() - n), &st.tag, b[0], parts::text_top(&st.tag, k, y, pitch), b[2] - b[0], Align::Start, 1.0);
         }
-    }
-
-    fn hits(&self, vx: &Vx) -> Vec<(Rect, Hit)> {
-        let (b, pitch) = (vx.body, parts::pitch(vx.st, vx.cx.k));
-        let (n, _) = parts::fit(b, pitch, vx.feed.rows.len());
-        vx.feed.rows[..n].iter().enumerate().map(|(i, row)| ([b[0], b[1] + i as f32 * pitch, b[2], b[1] + (i + 1) as f32 * pitch], Hit::Focus(row.id))).collect()
     }
 }

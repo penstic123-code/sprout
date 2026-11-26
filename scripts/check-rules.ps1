@@ -216,6 +216,12 @@ $rules += @{ Id = 'R26'; Level = '红'; Baseline = $true; Find = {
     $all | Group-Object { ($_.Path -split '/')[1] + ' ' + ($_.Text -replace '^\d+:\s*(pub(\([a-z]+\))?\s+)?fn (\w+).*$', '$3') } | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Group }
 } }
 
+# R27 红（查：kb-scene components/ 下同一个文件里 `serde_json::from_str` 不止一处；防：组件数据又在画、报点、量大小里各解析一遍。
+# 每种组件只有一个 `parse`（快照换了才在后台跑），画法和点按处出自同一次 `paint`，见 components/mod.rs）。
+$rules += @{ Id = 'R27'; Level = '红'; Find = {
+    @(Grep 'serde_json::from_str' { param($p) $p -like 'crates/kb-scene/src/components/*' }) | Group-Object Path | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Group }
+} }
+
 # ---- 运行 ----
 if (Test-Path $baselineFile) { $base = [IO.File]::ReadAllLines($baselineFile, $utf8) | Where-Object { $_ } } else { $base = @() }
 $fail = 0; $freeze = @()

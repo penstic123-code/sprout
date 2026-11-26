@@ -55,16 +55,16 @@ pub struct Space {
     pub links: Vec<Link>,
     /// 框的色板名（分支色）。
     pub tint: Option<String>,
-    /// 放在这个空间里的组件（种类和大小在这里查好，每帧只画看得见的空间里的）。
+    /// 放在这个空间里的组件（数据在这里解析好、大小查好，每帧只画看得见的空间里的）。
     pub components: Vec<Placed>,
     tree: RTree<GeomWithData<Rectangle<[f64; 2]>, usize>>,
 }
 
-/// 空间里的一个组件：快照里的 id 和 parent（取数据、换算位置用），种类和占多大（主题单位）。
+/// 空间里的一个组件：快照里的 id 和 parent（取位置、换算用），解析好的组件（关系白板连布局一起算好）和占多大（主题单位）。
 pub struct Placed {
     pub id: Id,
     pub parent: Option<Id>,
-    pub kind: &'static dyn Component,
+    pub comp: Arc<dyn Component>,
     pub size: [f32; 2],
 }
 
@@ -147,17 +147,17 @@ impl SpaceView {
                 spaces[space].strokes.push(st.id);
             }
         }
-        // 组件按 parent 归到空间（parent 不是框的看不见，不收）。
+        // 组件按 parent 归到空间（parent 不是框的看不见，不收）。数据只在这里（后台重建时）解析一次。
         for c in snap.components.values().filter(|c| !on_page(&c.region)) {
-            let Some(kind) = components::find(&c.kind) else { continue };
+            let Some(comp) = components::parse(&c.kind, &c.data) else { continue };
             let space = match c.parent {
                 None => Some(0),
                 Some(p) => at.get(&p).and_then(|&k| items[k].frame),
             };
             if let Some(space) = space {
                 // 组件自己存了大小就用存的，否则按数据取主题里的默认大小。
-                let size = c.size.map_or_else(|| kind.size(&c.data, theme), |s| s.map(|v| v as f32));
-                spaces[space].components.push(Placed { id: c.id, parent: c.parent, kind, size });
+                let size = c.size.map_or_else(|| comp.size(theme), |s| s.map(|v| v as f32));
+                spaces[space].components.push(Placed { id: c.id, parent: c.parent, comp, size });
             }
         }
         let mut s = SpaceView { items, spaces, at, owner, papers, body: card_body(theme), config, layout };

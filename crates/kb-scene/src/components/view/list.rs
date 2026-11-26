@@ -24,7 +24,7 @@ impl Drawing for List {
         Show::List
     }
 
-    fn build(&self, vx: &Vx, p: &mut Painter) {
+    fn paint(&self, vx: &Vx, p: &mut Painter, hits: &mut Vec<(Rect, Hit)>) {
         let (st, k) = (vx.st, p.k);
         let (side, gap) = metrics(vx);
         let (lines, more) = rows::lay(vx, side, gap);
@@ -45,10 +45,6 @@ impl Drawing for List {
             rows::title(p, st, l, (x1 - l.text_x - due_w - gap).max(0.0), sub + 2);
         }
         rows::more(p, st, more);
-    }
-
-    fn hits(&self, vx: &Vx) -> Vec<(Rect, Hit)> {
-        let (side, gap) = metrics(vx);
-        rows::hits(vx, &rows::lay(vx, side, gap).0)
+        rows::hits(vx, &lines, hits);
     }
 }

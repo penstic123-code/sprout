@@ -32,7 +32,7 @@ use menu::BlockMenu;
 use place::Places;
 use rename::Rename;
 
-use crate::{layers::COVER, measure::Measure, ops::Request, overlays::{Effect, Overlay, PageIn}, page::Opens, page_view::Origin, sheet_edit};
+use crate::{comps::Parsed, layers::COVER, measure::Measure, ops::Request, overlays::{Effect, Overlay, PageIn}};
 
 /// 页面里控件的 id。
 fn id(name: &str) -> kb_ui::Id {
@@ -203,7 +203,7 @@ impl UserPages {
         }
         let mut comps: Vec<&Component> = f.snap.components.values().filter(|c| c.region == region.id && !self.hidden(c)).collect();
         by_place(&mut comps);
-        let mut rects: Vec<(Id, Box4)> = comps.iter().map(|c| (c.id, extent(c, theme))).collect();
+        let mut rects: Vec<(Id, Box4)> = comps.iter().map(|c| (c.id, extent(c, theme, f.comps))).collect();
         match &self.settle {
             Some((rev, after)) if *rev == f.snap.rev => rects.iter_mut().for_each(|(id, b)| *b = after.iter().find(|(a, _)| a == id).map_or(*b, |(_, n)| *n)),
             _ => self.settle = None,
@@ -244,7 +244,7 @@ impl UserPages {
         ui.clipped(f.area, 0.0, |ui| {
             self.head(ui, f, &p, region, home);
             head(ui, p.head);
-            self.draw_blocks(ui, f, &p, &comps, &rects, ghost, over, &leave);
+            self.draw_blocks(ui, f, &p, &rects, ghost, over, &leave);
             if self.fixed.is_none() {
                 self.row(ui, f, &p, region, home, &pages);
             }
@@ -327,17 +327,16 @@ impl UserPages {
                         self.settle = Some((f.snap.rev, after));
                     }
                 }
+                // 没拖 = 点了它：固定页的卡交给页面自己的规则，待确认的确认 / 不要先淡出，别的和白板同一份（`Effect::of_hit`）。
                 (false, _) => match dr.hit {
-                    Some(Hit::Set(node, props)) => self.asks.push(Request::SetProps { nodes: vec![node], props }),
                     Some(Hit::Card(node)) if self.fixed.is_some() => self.clicked = Some((dr.block, node)),
-                    Some(Hit::Card(node)) => self.out.push(Effect::Open(node, Origin::Note)),
-                    Some(Hit::Answer(message, index, accept)) if !self.leaving.iter().any(|l| (l.message, l.index) == (message, index)) => self.leaving.push(Leaving { message, index, accept, sent: false }),
-                    Some(Hit::Focus(node)) => self.out.extend(f.snap.components.get(&node).map(|c| Effect::Go(Opens::Focus(c.region)))),
-                    Some(Hit::Nav(nav)) => self.out.push(Effect::Page(dr.block, nav)),
-                    Some(Hit::Cell(comp, row, col)) => self.out.push(Effect::Cell(comp, row, col)),
-                    Some(Hit::AddRow(comp)) => self.asks.push(sheet_edit::grow(comp, false)),
-                    Some(Hit::AddCol(comp)) => self.asks.push(sheet_edit::grow(comp, true)),
-                    _ => {}
+                    Some(Hit::Answer(message, index, accept)) => {
+                        if !self.leaving.iter().any(|l| (l.message, l.index) == (message, index)) {
+                            self.leaving.push(Leaving { message, index, accept, sent: false });
+                        }
+                    }
+                    Some(h) => self.out.extend(Effect::of_hit(&h, f.snap)),
+                    None => {}
                 },
                 _ => {}
             }
@@ -409,7 +408,7 @@ impl UserPages {
 
     /// 各块：组件照白板上的画法画进格子里；指着的那块右上一颗拿掉钮、右下一个改大小的角标；拖着时落点垫一块淡底。
     #[allow(clippy::too_many_arguments)]
-    fn draw_blocks(&mut self, ui: &mut Ui, f: &PageIn, p: &Places, comps: &[&Component], rects: &[(Id, Box4)], ghost: Option<Box4>, over: Option<[f32; 2]>, leave: &[(Id, usize, f32)]) {
+    fn draw_blocks(&mut self, ui: &mut Ui, f: &PageIn, p: &Places, rects: &[(Id, Box4)], ghost: Option<Box4>, over: Option<[f32; 2]>, leave: &[(Id, usize, f32)]) {
         let (theme, d) = (f.theme, f.dpr);
         if let Some(g) = ghost {
             let s = theme.ui_style("user_page_ghost", &[]);
@@ -428,16 +427,16 @@ impl UserPages {
         let order = rects.iter().filter(|(id, _)| Some(*id) != held).chain(rects.iter().filter(|(id, _)| Some(*id) == held));
         let mut out = Vec::new();
         for (bid, b) in order {
-            let (Some(c), r) = (comps.iter().find(|c| c.id == *bid), p.block(*b)) else { continue };
-            let Some(kind) = components::find(&c.kind) else { continue };
+            let r = p.block(*b);
             self.blocks.push((*bid, r));
             if r[3] < f.area[1] || r[1] > f.area[3] {
                 continue;
             }
+            // 还没解析好（刚加的块、后台还在算）或数据坏了的块：占着位置，不画。
+            let Some(comp) = f.comps.get(bid) else { continue };
             let feed = f.feeds.get(bid).map(|x| &**x);
             let cx = BuildCx { theme, rect: r, k: p.k, dpr: d, seed: bid.seed(), id: *bid, feed, lift: lift.map(|(n, by, _)| (n, by)), grip: lift.is_some_and(|l| l.2), leave };
-            kind.build(&c.data, &cx, &mut out);
-            self.pills.extend(kind.hits(&c.data, &cx));
+            comp.paint(&cx, &mut out, &mut self.pills);
         }
         ui.prims(out);
         // 指着哪块（拖着时就是手里那块）：只有它露出两样小东西，平时页面上什么钮都没有。
@@ -595,9 +594,9 @@ pub(crate) fn by_place(comps: &mut [&Component]) {
     comps.sort_by(|a, b| a.pos[1].total_cmp(&b.pos[1]).then(a.pos[0].total_cmp(&b.pos[0])));
 }
 
-/// 一块在页面坐标里的矩形：存了大小用存的，没存按主题里这种组件的默认大小（主题单位 = 页面单位）。
-pub(crate) fn extent(c: &Component, theme: &Theme) -> Box4 {
-    let s = c.size.unwrap_or_else(|| components::find(&c.kind).map_or([0.0; 2], |k| k.size(&c.data, theme).map(f64::from)));
+/// 一块在页面坐标里的矩形：存了大小用存的，没存按主题里这种组件的默认大小（主题单位 = 页面单位；还没解析好的先占 0）。
+pub(crate) fn extent(c: &Component, theme: &Theme, parsed: &Parsed) -> Box4 {
+    let s = c.size.unwrap_or_else(|| parsed.get(&c.id).map_or([0.0; 2], |k| k.size(theme).map(f64::from)));
     [c.pos[0] - s[0] / 2.0, c.pos[1] - s[1] / 2.0, c.pos[0] + s[0] / 2.0, c.pos[1] + s[1] / 2.0]
 }
 

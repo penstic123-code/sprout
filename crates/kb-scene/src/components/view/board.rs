@@ -103,10 +103,18 @@ impl Drawing for Board {
         Show::Board
     }
 
-    fn build(&self, vx: &Vx, p: &mut Painter) {
+    fn paint(&self, vx: &Vx, p: &mut Painter, hits: &mut Vec<(Rect, Hit)>) {
         let (st, k) = (vx.st, p.k);
         let mut looks = card::Looks::new(vx.cx.theme);
         let cols = lay(vx, looks.get(None, false));
+        // 拖一张卡到别的列 = 写上那一列的值；"—"那列不收。卡压在列上面。
+        for c in &cols {
+            if let (Some(key), Some(v)) = (&vx.feed.group, &c.value) {
+                let mut props = vx.feed.drop.clone();
+                props.push((vx.feed.field(key).to_string(), v.clone()));
+                hits.push((c.rect, Hit::Drop(props)));
+            }
+        }
         let pitch = parts::pitch(st, k);
         let (dim, base) = (parts::dim(vx.cx.theme), p.opacity);
         let mut lifted = None;
@@ -123,6 +131,7 @@ impl Drawing for Board {
             p.text(&c.label, &st.tag, r[0] + pad, top, r[2] - r[0] - pad * 2.0, Align::Start, 1.0);
             p.text(&count, &st.tag, r[0] + pad * 2.0 + lw, top, r[2] - r[0], Align::Start, 1.0);
             for &(row, rect) in &c.cards {
+                vx.card(hits, rect, row.id);
                 if vx.cx.lift.is_some_and(|(id, _)| id == row.id) {
                     lifted.get_or_insert((row, rect));
                     continue;
@@ -139,20 +148,5 @@ impl Drawing for Board {
         if let (Some((row, rc)), Some((_, [dx, dy]))) = (lifted, vx.cx.lift) {
             card::paint(p, row, [rc[0] + dx, rc[1] + dy, rc[2] + dx, rc[3] + dy], card::style(&mut looks, row, true), true);
         }
-    }
-
-    fn hits(&self, vx: &Vx) -> Vec<(Rect, Hit)> {
-        let mut looks = card::Looks::new(vx.cx.theme);
-        let cols = lay(vx, looks.get(None, false));
-        let mut out = Vec::new();
-        for c in &cols {
-            if let (Some(key), Some(v)) = (&vx.feed.group, &c.value) {
-                let mut props = vx.feed.drop.clone();
-                props.push((vx.feed.field(key).to_string(), v.clone()));
-                out.push((c.rect, Hit::Drop(props)));
-            }
-        }
-        out.extend(cols.iter().flat_map(|c| c.cards.iter().map(|(r, rect)| (*rect, Hit::Card(r.id)))));
-        out
     }
 }

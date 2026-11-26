@@ -1,6 +1,8 @@
-//! 组件注册表（design/extending.md）：加一种组件 = 新建 `components/<名>.rs` + 在 ALL 里加一行 + 主题加 `[component.<名>]`。
-//! 数据是 kb-domain `Component::data` 的 JSON 文本；这里只管画。AI 读的概要在 kb-domain 那种组件的规则里
-//! （命令层不依赖 kb-scene）。
+//! 组件注册表（design/extending.md）：加一种组件 = 新建 `components/<名>.rs`（一个 `parse` 加画法）+ 在 ALL 里加一行 + 主题加 `[component.<名>]`。
+//! 数据是 kb-domain `Component::data` 的 JSON 文本，快照换了才解析一次（白板在后台缓存 space.rs 里，页面在 kb-app comps.rs，
+//! 聊天的组件卡在预览的后台线程上），解析出来的东西每帧只画。AI 读的概要在 kb-domain 那种组件的规则里（命令层不依赖 kb-scene）。
+
+use std::sync::Arc;
 
 use kb_theme::Theme;
 
@@ -21,7 +23,7 @@ pub struct BuildCx<'a> {
     pub dpr: f32,
     /// 铅笔纹路的种子（取组件 id），缩放、拖动时不闪。
     pub seed: u64,
-    /// 这个组件的 id：表格组件的落点要带它（点格子 = 改它的格子）。
+    /// 这个组件的 id：表格的格子、翻页钮、加行加列的落点都带它。
     pub id: Id,
     /// 后台算好的行（视图组件，kb-app views.rs），只读；还没算好、或这种组件不要行时是 None（视图只画纸和标题）。
     pub feed: Option<&'a Feed>,
@@ -55,13 +57,12 @@ pub enum Hit {
     Grip(Id),
     /// 时间格子（周历）：拖着没有时间的卡在这里松手，写成指针处的日期和时刻（开始、结束两个属性）。
     Slots(view::Slots),
-    /// 日历、时间线标题行的翻页钮：点它翻日期窗口（界面状态，kb-app `Views::step`，不写库）。
-    Nav(kb_domain::view::Nav),
+    /// 日历、时间线标题行的翻页钮（视图组件 id、翻到哪）：点它翻日期窗口（界面状态，kb-app `Views::step`，不写库）。
+    Nav(Id, kb_domain::view::Nav),
     /// 表格组件的一个格子（组件 id、行 key、列 key）：点它就在格子上打字。
     Cell(Id, String, String),
-    /// 表格组件边上的加行、加列（组件 id）。
-    AddRow(Id),
-    AddCol(Id),
+    /// 表格组件边上的加一列（true）、加一行（false）（组件 id）。
+    Add(Id, bool),
 }
 
 impl Hit {
@@ -78,7 +79,7 @@ impl Hit {
                 Some(out)
             }
             Hit::Slots(s) => Some(s.props(p)),
-            Hit::Card(_) | Hit::Set(..) | Hit::Parent(_) | Hit::Answer(..) | Hit::Grip(_) | Hit::Focus(_) | Hit::Nav(_) | Hit::Cell(..) | Hit::AddRow(_) | Hit::AddCol(_) => None,
+            _ => None,
         }
     }
 }
@@ -101,20 +102,21 @@ pub fn parent_in(hits: &[(Rect, Hit)], p: [f32; 2]) -> Option<Id> {
     })
 }
 
-pub trait Component: Sync {
-    fn kind(&self) -> &'static str;
-    /// 默认占多大（主题单位：白板上是世界单位，聊天里是逻辑像素）；可以看数据（视图按画法取不同的默认大小）。
+/// 解析好的一个组件。
+pub trait Component: Send + Sync {
+    /// 默认占多大（主题单位：白板上是世界单位，聊天里是逻辑像素）；视图按画法取不同的默认大小。
     /// 组件自己存了大小（`Component::size`）就用存的。
-    fn size(&self, data: &str, theme: &Theme) -> [f32; 2];
-    fn build(&self, data: &str, cx: &BuildCx, out: &mut Vec<Prim>);
-    /// 点得到、放得下的地方：屏幕矩形 + 是什么，后报的压在上面。默认没有。
-    fn hits(&self, _data: &str, _cx: &BuildCx) -> Vec<(Rect, Hit)> {
-        Vec::new()
-    }
+    fn size(&self, theme: &Theme) -> [f32; 2];
+    /// 画一帧，同时报点得到、放得下的地方（屏幕矩形 + 是什么，后报的压在上面）：画的和点的出自同一份版面。
+    fn paint(&self, cx: &BuildCx, out: &mut Vec<Prim>, hits: &mut Vec<(Rect, Hit)>);
 }
 
-pub const ALL: &[&dyn Component] = &[&progress::ProgressCard, &relation_board::RelationBoardCard, &sheet::SheetCard, &view::ViewCard];
+/// 一种组件的解析：数据 JSON → 能画的东西。数据坏了是 None，不画（命令层写进去的总是合法的，坏数据只可能来自手改的库）。
+type Parse = fn(&str) -> Option<Arc<dyn Component>>;
 
-pub fn find(kind: &str) -> Option<&'static dyn Component> {
-    ALL.iter().copied().find(|c| c.kind() == kind)
+const ALL: &[(&str, Parse)] = &[(kb_domain::progress::KIND, progress::parse), (kb_domain::relation_board::KIND, relation_board::parse), (kb_domain::sheet::KIND, sheet::parse), (kb_domain::view::KIND, view::parse)];
+
+/// 按种类名解析一个组件；不认识的种类、坏数据都是 None。
+pub fn parse(kind: &str, data: &str) -> Option<Arc<dyn Component>> {
+    ALL.iter().find(|(k, _)| *k == kind).and_then(|(_, p)| p(data))
 }

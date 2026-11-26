@@ -36,7 +36,7 @@ impl Drawing for Proposals {
         Show::Proposals
     }
 
-    fn build(&self, vx: &Vx, p: &mut Painter) {
+    fn paint(&self, vx: &Vx, p: &mut Painter, hits: &mut Vec<(Rect, Hit)>) {
         let (st, k) = (vx.st, p.k);
         let round = vx.cx.theme.component_style(kb_domain::view::KIND, "round");
         let base = p.opacity;
@@ -58,6 +58,12 @@ impl Drawing for Proposals {
                 p.opacity = base * (1.0 - gone);
             }
             let [yes, no] = buttons(vx, round.size[0] * k, line);
+            // 淡出中的行不再收点击。
+            if gone == 0.0
+                && let Some(index) = row.index
+            {
+                hits.extend([(yes, Hit::Answer(row.id, index, true)), (no, Hit::Answer(row.id, index, false))]);
+            }
             p.text(&row.title, &st.body, line[0], parts::text_top(&st.body, k, y, pitch), (yes[0] - line[0] - st.padding * k).max(0.0), Align::Start, 1.0);
             for (r, tick) in [(yes, true), (no, false)] {
                 sheet::paint(p, r, &round, round.fill);
@@ -71,22 +77,5 @@ impl Drawing for Proposals {
             let y = b[1] + n as f32 * pitch;
             p.text(&parts::more(vx.feed.rows.len() - n), &st.tag, b[0], parts::text_top(&st.tag, k, y, pitch), b[2] - b[0], Align::Start, 1.0);
         }
-    }
-
-    fn hits(&self, vx: &Vx) -> Vec<(Rect, Hit)> {
-        let (b, pitch) = (vx.body, parts::pitch(vx.st, vx.cx.k));
-        let d = vx.cx.theme.component_style(kb_domain::view::KIND, "round").size[0] * vx.cx.k;
-        let (n, _) = parts::fit(b, pitch, vx.feed.rows.len());
-        vx.feed.rows[..n]
-            .iter()
-            .enumerate()
-            .filter(|(_, row)| leaving(vx, row) == 0.0)
-            .filter_map(|(i, row)| Some((i, row, row.index?)))
-            .flat_map(|(i, row, index)| {
-                let y = b[1] + i as f32 * pitch;
-                let [yes, no] = buttons(vx, d, [b[0], y, b[2], y + pitch]);
-                [(yes, Hit::Answer(row.id, index, true)), (no, Hit::Answer(row.id, index, false))]
-            })
-            .collect()
     }
 }

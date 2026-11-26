@@ -133,6 +133,7 @@ struct Shot<'a> {
     snap: &'a Arc<Snapshot>,
     /// 行：点亮筛选盖在这份拷贝上。
     feeds: Feeds,
+    comps: crate::comps::Parsed,
     cfg: &'a kb_command::PageSettings,
     size: (u32, u32, f64),
     ui: UiState,
@@ -148,7 +149,7 @@ impl<'a> Shot<'a> {
         nav.mark(Opens::Plan);
         let mut page = PlanPage::default();
         page.show();
-        let mut sh = Shot { theme, snap, feeds: feeds.clone(), cfg, size, ui: UiState::default(), nav, pane: ChatPane::default(), page, now: 0.0 };
+        let mut sh = Shot { theme, snap, feeds: feeds.clone(), comps: crate::comps::parse(snap), cfg, size, ui: UiState::default(), nav, pane: ChatPane::default(), page, now: 0.0 };
         // 先画一帧：块的矩形、命中表有了，后面才指得准。
         sh.step(Input::default());
         sh
@@ -166,7 +167,7 @@ impl<'a> Shot<'a> {
         let win = [w as f32, h as f32];
         let d = dpr as f32;
         let pass = Pass { theme, input: &input, dpr: d, now: self.now, reduced: false, win, search: None, zen: false };
-        let f = PageIn { feeds: &self.feeds, cfg: self.cfg, today: "2026-11-26", ..crate::shots::page_in(theme, self.snap, &input, win, d) };
+        let f = PageIn { feeds: &self.feeds, comps: &self.comps, cfg: self.cfg, today: "2026-11-26", ..crate::shots::page_in(theme, self.snap, &input, win, d) };
         let (pane, page, snap) = (&mut self.pane, &mut self.page, self.snap);
         let (_, out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| {
             ui.layer(layers::CHAT, |ui| pane.frame(ui, snap, theme, win, d));

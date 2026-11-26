@@ -92,11 +92,14 @@ impl Drawing for Month {
         Some(Span::Month)
     }
 
-    fn build(&self, vx: &Vx, p: &mut Painter) {
+    fn paint(&self, vx: &Vx, p: &mut Painter, hits: &mut Vec<(Rect, Hit)>) {
         let Some(c) = vx.feed.clock.as_ref() else { return };
         let (st, k, theme) = (vx.st, p.k, vx.cx.theme);
         let (g, gap) = (Grid::of(vx, c), theme.week.gap * k);
-        nav::build(vx, c, p);
+        // 每格收卡（拖进来 = due 写成那一天），格里的行压在上面。
+        let due = vx.feed.field("due");
+        hits.extend(c.days.iter().enumerate().map(|(i, d)| (g.cell(i), Hit::Drop(vec![(due.to_string(), d.date.clone())]))));
+        nav::paint(vx, c, p, hits);
         let (today, month) = (&c.now[..10], &c.anchor[..7]);
         // 星期行：七个周几，取窗口第一周的名字。
         for (i, d) in c.days[..WEEK].iter().enumerate() {
@@ -109,6 +112,9 @@ impl Drawing for Month {
         let mut looks = card::Looks::of(theme, "event");
         let (dim, base) = (parts::dim(theme), p.opacity);
         let all = cells(vx, c, &g);
+        for (row, r) in all.iter().flat_map(|c| &c.shown) {
+            vx.card(hits, *r, row.id);
+        }
         let held = vx.cx.lift.and_then(|(id, by)| all.iter().flat_map(|c| &c.shown).find(|(r, _)| r.id == id).map(|&(r, rect)| (r, rect, by)));
         let side = line_h(&st.body, k) + gap;
         for cell in &all {
@@ -138,16 +144,5 @@ impl Drawing for Month {
         if let Some((row, r, by)) = held {
             card::line(p, looks.get(card::chip_tint(row), true), row, [r[0] + by[0], r[1] + by[1], r[2] + by[0], r[3] + by[1]], true);
         }
-    }
-
-    fn hits(&self, vx: &Vx) -> Vec<(Rect, Hit)> {
-        let Some(c) = vx.feed.clock.as_ref() else { return Vec::new() };
-        let g = Grid::of(vx, c);
-        let due = vx.feed.field("due");
-        // 每格收卡（拖进来 = due 写成那一天），格里的行压在上面。
-        let mut out: Vec<(Rect, Hit)> = c.days.iter().enumerate().map(|(i, d)| (g.cell(i), Hit::Drop(vec![(due.to_string(), d.date.clone())]))).collect();
-        out.extend(cells(vx, c, &g).iter().flat_map(|c| c.shown.iter().map(|(row, r)| (*r, Hit::Card(row.id)))));
-        out.extend(nav::hits(vx));
-        out
     }
 }

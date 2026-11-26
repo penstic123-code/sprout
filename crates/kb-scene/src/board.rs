@@ -73,11 +73,8 @@ pub struct Board {
     anchors: Option<Anchors>,
     /// 上一帧圈出来的提议框（提议的 key、屏幕矩形）：确认 / 拒绝按钮放在上面。
     proposals: Vec<((Id, usize), Rect)>,
-    /// 上一帧组件里引用了卡的地方（屏幕矩形 + 节点 id）：点关系白板里的节点聚焦那张卡用。
-    /// 这一帧画出来的组件里点得到、放得下的地方（后报的在上面）。
+    /// 这一帧画出来的组件里点得到、放得下的地方（后报的在上面）：关系白板的节点、视图的行、翻页钮……
     pills: Vec<(Rect, Hit)>,
-    /// 组件标题行的翻页钮（矩形、哪个组件、翻到哪）：组件的 hits 不带组件 id，这里在循环里补上。
-    navs: Vec<(Rect, Id, kb_domain::view::Nav)>,
     /// 后台缓存（cull.rs）和它的快照：画的就是这份。
     cull: Option<Arc<Cull>>,
     /// 最近要过的缓存键：和它一样就不再要。
@@ -150,7 +147,6 @@ impl Board {
             anchors: None,
             proposals: Vec::new(),
             pills: Vec::new(),
-            navs: Vec::new(),
             ink: ink::Layer::default(),
             opened: Vec::new(),
             lift: Lift::default(),
@@ -252,11 +248,6 @@ impl Board {
     /// 屏幕点下组件里最上面那处（按上一帧画的位置，后画的在上面）。
     pub fn hit_at(&self, p: Point) -> Option<&Hit> {
         self.hits_at(p).next()
-    }
-
-    /// 屏幕点下哪个组件的翻页钮（日历、时间线的上一页 / 下一页 / 今天）。
-    pub fn nav_at(&self, p: Point) -> Option<(Id, kb_domain::view::Nav)> {
-        self.navs.iter().find(|(r, ..)| p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3]).map(|&(_, id, n)| (id, n))
     }
 
     /// 屏幕点下组件里引用的那张卡的节点 id（最上面那处是卡时）。
@@ -666,25 +657,18 @@ impl Board {
 
         // 组件（进度……）和卡片画在同一层，样子来自主题 [component.<kind>]。
         self.pills.clear();
-        self.navs.clear();
         // 笔迹和组件只画当前空间和展开的框（任意层）：各按自己的 parent 换算到当前空间。
         let shown = Shown::new(sp, cur, opened);
         for c in shown.spaces().flat_map(|s| &sp.spaces[s].components) {
             let (Some(place), Some(comp)) = (shown.place(c.parent), snap.components.get(&c.id)) else { continue };
-            let (pos, k, kind) = (place.map(comp.pos), zoom as f32 * dpr * place.scale() as f32, c.kind);
+            let (pos, k) = (place.map(comp.pos), zoom as f32 * dpr * place.scale() as f32);
             let [w, h] = c.size.map(|v| v * k / 2.0);
             let at = view.to_screen(pos).map(|v| v as f32);
             let rect = [at[0] - w, at[1] - h, at[0] + w, at[1] + h];
             if overlaps(rect, screen, 0.0) {
                 let feed = ui.views.and_then(|f| f.get(&c.id)).map(|f| &**f);
                 let cx = BuildCx { theme, rect, k, dpr, seed: c.id.seed(), id: c.id, feed, lift: ui.lift, grip: false, leave: &[] };
-                kind.build(&comp.data, &cx, &mut items);
-                let hits = kind.hits(&comp.data, &cx);
-                self.navs.extend(hits.iter().filter_map(|(r, h)| match h {
-                    Hit::Nav(n) => Some((*r, c.id, *n)),
-                    _ => None,
-                }));
-                self.pills.extend(hits);
+                c.comp.paint(&cx, &mut items, &mut self.pills);
             }
         }
         // 笔迹压在卡片上面；跟着卡的笔迹按成员现在的矩形重建：画了的卡用这一帧的真矩形，

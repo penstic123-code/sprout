@@ -1,6 +1,6 @@
 //! 日历、时间线的翻页（design/views.md VW5「日期窗口」）：标题行右边一行窗口名（"2026年11月"、"11月23日 – 29日"）加三颗钮：
-//! 上一页、回到今天、下一页。三颗都是图标钮（尖括号、圆点），窗口名只是状态。点它发 `Hit::Nav`，翻的是界面状态不写库。
-//! 窗口里的日子来自 feed 的钟；这几种画法共用这一份，画和报点用同一个 `layout`。
+//! 上一页、回到今天、下一页。三颗都是图标钮（尖括号、圆点），窗口名只是状态。点它发 `Hit::Nav`（带视图组件 id），翻的是界面状态不写库。
+//! 窗口里的日子来自 feed 的钟；这几种画法共用这一份，画的同时报点。
 
 use kb_domain::view::{Clock, Nav};
 
@@ -47,7 +47,7 @@ fn label(c: &Clock) -> String {
     }
 }
 
-pub fn build(vx: &Vx, c: &Clock, p: &mut Painter) {
+pub fn paint(vx: &Vx, c: &Clock, p: &mut Painter, hits: &mut Vec<(Rect, Hit)>) {
     let (st, k) = (vx.st, p.k);
     let bar = layout(vx);
     let ts = &st.tag;
@@ -56,6 +56,7 @@ pub fn build(vx: &Vx, c: &Clock, p: &mut Painter) {
     let mid = (bar.keys[1].1[1] + bar.keys[1].1[3]) / 2.0;
     p.text(&text, ts, bar.label_right - w, mid - line_h(ts, k) / 2.0, w + 1.0, Align::Start, 1.0);
     for (nav, r) in &bar.keys {
+        hits.push((*r, Hit::Nav(vx.cx.id, *nav)));
         card::pill(p, *r, (r[2] - r[0]) / 2.0, st.fill2);
         let (cx, cy, s) = ((r[0] + r[2]) / 2.0, mid, vx.cx.theme.week.gap * k);
         let ink = st.rule.color;
@@ -68,8 +69,4 @@ pub fn build(vx: &Vx, c: &Clock, p: &mut Painter) {
             }
         }
     }
-}
-
-pub fn hits(vx: &Vx) -> Vec<(Rect, Hit)> {
-    layout(vx).keys.into_iter().map(|(n, r)| (r, Hit::Nav(n))).collect()
 }

@@ -4,7 +4,7 @@
 use std::{collections::HashSet, time::Instant};
 
 use kb_domain::{Id, Snapshot, media::Media};
-use kb_scene::{Board, Viewport, components::Hit, edge_hit::EdgeKey, fit, marks::Handles};
+use kb_scene::{Board, Viewport, edge_hit::EdgeKey, fit, marks::Handles};
 use kb_theme::{Lod, PatchEdit, Theme};
 
 use crate::{
@@ -12,8 +12,8 @@ use crate::{
     edit::{Edit, Editing},
     interact::{Action, Grab, Mods},
     note_edit::NoteEdit,
-    sheet_edit::{self, SheetEdit},
     ops::Request,
+    overlays::Effect,
     page::Cx,
     sketch::Done,
 };
@@ -107,40 +107,12 @@ impl BoardPage {
             self.gesture.press_row(node, rect, p);
             return;
         }
-        // 日历、时间线标题行的翻页钮：翻的是界面上的窗口，不写库。
+        // 组件里别的点按处（方框、是非格、✓ / ✗、翻页钮、表格的格子和＋）：和页面同一份（`Effect::of_hit`）。
         if !tree && board.top(pf).is_none()
-            && let Some((view, nav)) = board.nav_at(pf)
+            && let Some(e) = board.hit_at(pf).and_then(|h| Effect::of_hit(h, snap))
         {
-            self.views.step(view, nav);
+            self.apply(cx, e);
             return;
-        }
-        // 视图里的方框、是非格：点一下就写那张卡的属性（design/views.md）。
-        if !tree && board.top(pf).is_none() {
-            match board.hit_at(pf) {
-                Some(Hit::Set(node, props)) => {
-                    cx.out.send(Request::SetProps { nodes: vec![*node], props: props.clone() });
-                    return;
-                }
-                // 待确认视图里的 ✓ / ✗（和主页同一条路：user_page/mod.rs）。
-                Some(&Hit::Answer(message, index, accept)) => {
-                    cx.out.send(Request::resolve((message, index), accept));
-                    return;
-                }
-                // 表格组件：点格子就在那一格上打字（一次只有一个编辑，上一个已在按下前保存），边上的＋加行、加列。
-                Some(Hit::Cell(comp, row, col)) => {
-                    self.editing = SheetEdit::open(snap, *comp, row.clone(), col.clone()).map(Editing::Sheet);
-                    return;
-                }
-                Some(&Hit::AddRow(comp)) => {
-                    cx.out.send(sheet_edit::grow(comp, false));
-                    return;
-                }
-                Some(&Hit::AddCol(comp)) => {
-                    cx.out.send(sheet_edit::grow(comp, true));
-                    return;
-                }
-                _ => {}
-            }
         }
         // 页脚的"⋯"：点它开右键菜单（真控件，PX4 画的点）。
         if !tree && let Some(inst) = board.more_at(pf) {

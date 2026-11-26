@@ -29,7 +29,7 @@ impl Drawing for Todo {
         feed.rows.iter().filter(|r| !rows::done(r)).count()
     }
 
-    fn build(&self, vx: &Vx, p: &mut Painter) {
+    fn paint(&self, vx: &Vx, p: &mut Painter, hits: &mut Vec<(Rect, Hit)>) {
         let (st, k, theme) = (vx.st, p.k, vx.cx.theme);
         let (ring, chip) = (theme.component_style(kb_domain::view::KIND, "ring"), theme.component_style(kb_domain::view::KIND, "chip"));
         let pitch = parts::pitch(st, k);
@@ -67,10 +67,6 @@ impl Drawing for Todo {
             card::paint(p, l.row, [x, y, x + w, y + h], st, true);
         }
         rows::more(p, st, more);
-    }
-
-    fn hits(&self, vx: &Vx) -> Vec<(Rect, Hit)> {
-        let side = vx.cx.theme.component_style(kb_domain::view::KIND, "ring").size[0] * vx.cx.k;
-        rows::hits(vx, &rows::lay(vx, side, vx.st.padding * vx.cx.k).0)
+        rows::hits(vx, &lines, hits);
     }
 }

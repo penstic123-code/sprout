@@ -64,10 +64,10 @@ pub fn more(p: &mut Painter, st: &NodeStyle, more: Option<(Rect, usize)>) {
 }
 
 /// 点得到的：整行聚焦那张卡，记号写 done。
-pub fn hits(vx: &Vx, lines: &[Line]) -> Vec<(Rect, Hit)> {
+pub fn hits(vx: &Vx, lines: &[Line], hits: &mut Vec<(Rect, Hit)>) {
     let key = vx.feed.field("done");
-    lines
-        .iter()
-        .flat_map(|l| [(l.rect, Hit::Card(l.row.id)), (l.mark, Hit::Set(l.row.id, vec![(key.to_string(), (!done(l.row)).to_string())]))])
-        .collect()
+    for l in lines {
+        vx.card(hits, l.rect, l.row.id);
+        hits.push((l.mark, Hit::Set(l.row.id, vec![(key.to_string(), (!done(l.row)).to_string())])));
+    }
 }

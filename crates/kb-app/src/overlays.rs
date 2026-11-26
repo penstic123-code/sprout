@@ -8,13 +8,14 @@ use std::{path::Path, sync::Arc};
 
 use kb_command::PageSettings;
 use kb_domain::{Id, Snapshot, view::{Feeds, Nav}};
-use kb_scene::draw::Rect;
+use kb_scene::{components::Hit, draw::Rect};
 use kb_theme::Theme;
 use kb_ui::{Event, Input, Layer, Ui};
 use serde_json::Value;
 
 use crate::{
     ai::AiInfo,
+    comps::Parsed,
     inbox_page::InboxPage,
     layers::COVER,
     list_page::ListPage,
@@ -47,6 +48,8 @@ pub struct PageIn<'a> {
     pub root: Option<&'a Path>,
     /// 视图组件的行（后台出好，views.rs）、自建页面的格子设置、今天（YYYY-MM-DD，views.rs 读的那一份）。
     pub feeds: &'a Feeds,
+    /// 页面上的组件（快照换了才在后台解析，comps.rs）。
+    pub comps: &'a Parsed,
     pub cfg: &'a PageSettings,
     pub today: &'a str,
     /// AI 的状态（设置页的模型、密钥末四位）。
@@ -67,6 +70,22 @@ pub enum Effect {
     Light(Id, Option<Id>),
     /// 点了表格组件的一个格子（组件、行、列）：外壳照它开输入框。
     Cell(Id, String, String),
+}
+
+impl Effect {
+    /// 点了组件里的一处（没拖）要做的事：白板和页面都走这一份（canvas.rs、user_page）。拖动的落点不在这里。
+    pub fn of_hit(hit: &Hit, snap: &Snapshot) -> Option<Effect> {
+        Some(match hit {
+            Hit::Card(node) => Effect::Open(*node, Origin::Note),
+            Hit::Set(node, props) => Effect::Send(Request::SetProps { nodes: vec![*node], props: props.clone() }),
+            Hit::Answer(message, index, accept) => Effect::Send(Request::resolve((*message, *index), *accept)),
+            Hit::Focus(comp) => Effect::Go(Opens::Focus(snap.components.get(comp)?.region)),
+            Hit::Nav(view, nav) => Effect::Page(*view, *nav),
+            Hit::Cell(comp, row, col) => Effect::Cell(*comp, row.clone(), col.clone()),
+            Hit::Add(comp, col) => Effect::Send(crate::sheet_edit::grow(*comp, *col)),
+            _ => return None,
+        })
+    }
 }
 
 pub trait Overlay {
