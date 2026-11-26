@@ -84,9 +84,9 @@ const FC_RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fcAnim = (el, kf, ms, o = {}) => el.animate(kf, { duration: FC_RM ? 1 : ms, easing: FC.spring, fill: 'backwards', ...o, delay: FC_RM ? 0 : o.delay || 0 });
 
 // ── 样例数据：卡包是用户自己的（这里恰好和白板区域同名）；一行一张卡：问题|答案|状态（n 新 l 学习中 k 记住了，! 今天到期）──
-// cov：封面 = 一张照片（photo 的种类）；没有就用线图（GLYPH，按 id）
+// cov：封面 = 图片路径（lab/img，出处见 CREDITS.md）或 photo 的种类；没有就用线图（GLYPH，按 id）；covAt = 图片裁切对准哪里
 const FC_DECKS = [
-  { id: 'read', name: '读书', c: '--v-violet', cov: 'img/read.jpg', kids: [{ id: 'zsns', name: '置身事内' }, { id: 'yz', name: '原则' }] },
+  { id: 'read', name: '读书', c: '--v-violet', cov: 'img/read.jpg', covAt: '50% 18%', kids: [{ id: 'zsns', name: '置身事内' }, { id: 'yz', name: '原则' }] },
   { id: 'course', name: '设计心理学', c: '--v-sky', cov: 'img/course.jpg', kids: [] },
   { id: 'jp', name: '日语', c: '--v-coral', cov: 'img/jp.jpg', kids: [{ id: 'n3g', name: 'N3 语法' }, { id: 'n3w', name: 'N3 单词' }] },
   { id: 'write', name: '写作', c: '--v-lime', cov: 'img/write.jpg', kids: [] },
@@ -353,7 +353,7 @@ function fcHome(P = fcUrl()) {
 // 文件夹：后片（卡包色，带页签）→ 夹口露出的卡 → 前片（封面 + 名字 + 到期 / 总数 + 记住比例）
 function fcFolderHtml(p) {
   const cs = fcIn(p), due = cs.filter((c) => c.due).length, peek = Math.max(1, Math.min(FC.peekMax, Math.ceil(cs.length / 4)));
-  const cover = p.cov ? `<div class="fcv">${p.cov.includes('/') ? `<img src="${p.cov}" alt="" loading="lazy">` : photo(p.cov)}</div>` : `<div class="fcv gl"><svg viewBox="0 0 24 24">${GLYPH[p.id] || I[p.fixed ? 'inbox' : 'pack']}</svg></div>`;
+  const cover = p.cov ? `<div class="fcv">${p.cov.includes('/') ? `<img src="${p.cov}" alt="" loading="lazy"${p.covAt ? ` style="object-position:${p.covAt}"` : ''}>` : photo(p.cov)}</div>` : `<div class="fcv gl"><svg viewBox="0 0 24 24">${GLYPH[p.id] || I[p.fixed ? 'inbox' : 'pack']}</svg></div>`;
   return `<div class="fp" data-id="p:${p.id}" style="--rv:var(${p.c})"><i class="fbk"></i>
     <div class="fpk">${Array.from({ length: peek }, (_, k) => `<i style="--k:${k}"></i>`).join('')}</div>
     <div class="ffr">${cover}<div class="fnm"><div class="dt" data-name="${p.id}">${p.name}</div>

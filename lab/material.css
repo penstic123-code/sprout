@@ -111,10 +111,11 @@ body.vj[data-v=d] {
   --sticky: var(--v-sun);   /* 唯一的实色卡面：便利贴，可换 --v-lime 或 #F7D3DC */
   /* 影三档：贴地的接触影 + 往下散开的环境影，都是 y 正向、同一种冷黑 */
   --e1-lite: 0 1px 1px rgba(28, 36, 48, .08), 0 4px 10px -4px rgba(28, 36, 48, .20);
-  --e1: 0 1px 1px rgba(28, 36, 48, .10), 0 10px 22px -8px rgba(28, 36, 48, .30);
-  --e2: 0 2px 3px rgba(28, 36, 48, .10), 0 22px 44px -12px rgba(28, 36, 48, .34);
+  /* 实验台（v3-bench.js，&lab=1）只写三个倍数，平时不设 = 1：--sh-k 影深（两层的浓度）、--sp-k 影散（环境影的偏移和模糊）、--edge-k 棱的粗细和浓度 */
+  --e1: 0 1px 1px rgba(28, 36, 48, calc(.10 * var(--sh-k, 1))), 0 calc(10px * var(--sp-k, 1)) calc(22px * var(--sp-k, 1)) -8px rgba(28, 36, 48, calc(.30 * var(--sh-k, 1)));
+  --e2: 0 2px 3px rgba(28, 36, 48, calc(.10 * var(--sh-k, 1))), 0 calc(22px * var(--sp-k, 1)) calc(44px * var(--sp-k, 1)) -12px rgba(28, 36, 48, calc(.34 * var(--sh-k, 1)));
   /* 棱：顶上 1px 高光 + 底下 1px 暗边，像一张有厚度的纸，不靠描边 */
-  --edge: inset 0 1px 0 #FFF, inset 0 -1px 0 rgba(28, 36, 48, .12);
+  --edge: inset 0 calc(1px * var(--edge-k, 1)) 0 #FFF, inset 0 calc(-1px * var(--edge-k, 1)) 0 rgba(28, 36, 48, calc(.12 * var(--edge-k, 1)));
   --edge-ink: inset 0 1px 0 rgba(255, 255, 255, .18), inset 0 -1px 0 rgba(0, 0, 0, .4);   /* 墨色实心钮的棱 */
   /* 成对的高度（屏里只用这几个） */
   --s-ctl: var(--edge), var(--e1-lite);     /* 小件：按钮、输入框、引用小条、片、面板里的卡 */
@@ -170,13 +171,14 @@ body.vj :is(.fch .go, .fdone .go, .compose .rb.dark):active { box-shadow: var(--
    --rv 实色（页签、细条、进度）；--rv-soft 淡底（小签、挂靠提示）；--rv-line 深一档（线图、淡底上的字、空心框）；
    --rv-tray 区域托盘（托盘的明度 + 一点区域色相：各区域托盘一样深，只差色相，不会混出灰绿）。 */
 body.vj[data-v=d] {
-  --v-coral: oklch(.76 .13 35);
-  --v-sun: oklch(.86 .15 88);
-  --v-lime: oklch(.86 .16 122);
-  --v-teal: oklch(.76 .11 180);
-  --v-sky: oklch(.76 .11 235);
-  --v-violet: oklch(.72 .13 295);
-  --v-green: oklch(.76 .14 150);   /* 健康：叶绿。和青柠差一档明度（.86 → .76）、色相差 28°，和青差 30°；不再用两色相混 */
+  /* 色浓：实验台写 --chroma（彩度倍数），平时不设 = 1 */
+  --v-coral: oklch(.76 calc(.13 * var(--chroma, 1)) 35);
+  --v-sun: oklch(.86 calc(.15 * var(--chroma, 1)) 88);
+  --v-lime: oklch(.86 calc(.16 * var(--chroma, 1)) 122);
+  --v-teal: oklch(.76 calc(.11 * var(--chroma, 1)) 180);
+  --v-sky: oklch(.76 calc(.11 * var(--chroma, 1)) 235);
+  --v-violet: oklch(.72 calc(.13 * var(--chroma, 1)) 295);
+  --v-green: oklch(.76 calc(.14 * var(--chroma, 1)) 150);   /* 健康：叶绿。和青柠差一档明度（.86 → .76）、色相差 28°，和青差 30°；不再用两色相混 */
   /* 旧名字（白板数据里的 --lav… 和柔和角色 --p1…）在 j 里都指回这一套，全屏只有一个色源 */
   --lav: var(--v-violet); --lime: var(--v-lime); --teal: var(--v-teal); --coral: var(--v-coral); --mint: var(--v-green); --butter: var(--v-sun); --sky: var(--v-sky);
   --p1: var(--v-lime); --p2: var(--v-teal); --p3: var(--v-coral); --p4: var(--v-violet); --p5: var(--v-sun); --p6: var(--v-sky); --p7: var(--v-green);
@@ -184,6 +186,9 @@ body.vj[data-v=d] {
   --sticky-pink: color-mix(in oklab, var(--v-coral) 40%, var(--face));   /* 便签第三色：珊瑚往纸色里淡 */
 }
 body.vj [style*="--rv"] { --rv-soft: color-mix(in oklab, var(--rv) 16%, var(--face)); --rv-line: oklch(from var(--rv) .55 c h); --rv-tray: oklch(from var(--rv) .9 .012 h); }
+/* 区域托盘（主人：灰边框配卡片没质感）：不画描边，做成压进桌面的一块浅槽 —— 比桌面暗一点、带一丝区域色，
+   上沿内侧一道很软的暗影、下沿外侧一道亮线，像桌面被压下去；卡片是浮起来的纸，托盘是凹下去的槽，一凸一凹才配得上 */
+body.vj #world .fr:not(.tile) { border: none; background: oklch(from var(--rv) .905 .022 h); box-shadow: inset 0 2px 5px rgba(28, 36, 48, .07), inset 0 1px 1px rgba(28, 36, 48, .05), 0 1px 0 rgba(255, 255, 255, .75); }
 /* 图标（j）：全屏一种线 —— 屏上 --ico-w、圆头圆角、不随图标大小变粗细。名单 = 通用的 .ico / 导航手绘 .hico + 各屏自带的小图标。 */
 body.vj :is(svg.ico, svg.hico, .hm-btn svg, .hm-none svg, .ed-go svg, .ed-row svg, .ed-cv > svg.g) { stroke-width: var(--ico-w); stroke-linecap: round; stroke-linejoin: round; }
 body.vj :is(.hm-tick svg, .fck svg, .ed-ring svg) { stroke-width: var(--ico-w-tick); stroke-linecap: round; stroke-linejoin: round; }
