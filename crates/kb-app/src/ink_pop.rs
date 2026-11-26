@@ -10,7 +10,7 @@ use kb_scene::{
     ui::InkTool,
 };
 use kb_theme::{Brush, Deco, Rgba, Theme};
-use kb_ui::{Event, Flags, Icon, Palette, Ui, hsv_rgb, id::Id as UiId, rgb_hsv};
+use kb_ui::{Event, Flags, Icon, Palette, Ui, hsv_rgb, id::Id as UiId, rgb_hex, rgb_hsv};
 
 use crate::{ink_bar::Intent, pen::Favorite, sketch::Sketcher};
 
@@ -33,11 +33,6 @@ pub fn sample(theme: &Theme, brush: &str, color: Option<&str>, size: f32, alpha:
     out
 }
 
-fn hex(c: [f32; 3]) -> String {
-    let b = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
-    format!("#{:02x}{:02x}{:02x}", b(c[0]), b(c[1]), b(c[2]))
-}
-
 /// 调色板的格子：第一排是 [stroke] colors（"ink" = 画笔自己的颜色，存 None；其余存色板名、画线色，换调色板跟着变），
 /// 下面每个 [stroke] shades 一排：墨那一列从 neutral 出发，其余从色板实色，存成 "#rrggbb"。列数 = colors 的个数。
 fn swatches(theme: &Theme, sk: &Sketcher) -> Vec<(Option<String>, Color)> {
@@ -47,7 +42,7 @@ fn swatches(theme: &Theme, sk: &Sketcher) -> Vec<(Option<String>, Color)> {
     let mut out: Vec<(Option<String>, Color)> = st.colors.iter().map(|n| (key(n), paint::ink(theme, key(n).as_deref(), own).0)).collect();
     let srcs: Vec<Rgba> = st.colors.iter().map(|n| theme.palette.get(n).and_then(|p| p.get("solid")).unwrap_or(st.neutral)).collect();
     for shade in &st.shades {
-        out.extend(srcs.iter().map(|s| shade.apply(*s)).map(|c| (Some(hex([c.0[0], c.0[1], c.0[2]])), c.0)));
+        out.extend(srcs.iter().map(|s| shade.apply(*s)).map(|c| (Some(rgb_hex([c.0[0], c.0[1], c.0[2]])), c.0)));
     }
     out
 }
@@ -205,10 +200,10 @@ impl InkPop {
                     Some(Intent::Eraser(lerp(st.eraser_range, v), done))
                 } else if i == id("palette").part("sv") {
                     (self.hsv[1], self.hsv[2]) = (v, 1.0 - w);
-                    Some(Intent::Color(Some(hex(hsv_rgb(self.hsv))), done))
+                    Some(Intent::Color(Some(rgb_hex(hsv_rgb(self.hsv))), done))
                 } else if i == id("palette").part("hue") {
                     self.hsv[0] = v;
-                    Some(Intent::Color(Some(hex(hsv_rgb(self.hsv))), done))
+                    Some(Intent::Color(Some(rgb_hex(hsv_rgb(self.hsv))), done))
                 } else {
                     None
                 }

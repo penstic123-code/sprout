@@ -20,7 +20,9 @@ mod deck_edit;
 mod deck_move;
 mod decks;
 mod decline;
+mod delete;
 mod draw;
+mod duplicate;
 mod erase;
 mod excerpt;
 mod flashcard;
@@ -104,6 +106,8 @@ pub const ALL: &[&dyn Command] = &[
     &update_page::UpdatePage,
     &draw::Draw,
     &erase::Erase,
+    &delete::Delete,
+    &duplicate::Duplicate,
     &excerpt::ExcerptCmd,
     &merge::Merge,
     &supersede::Supersede,

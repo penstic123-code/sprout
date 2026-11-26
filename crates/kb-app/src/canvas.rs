@@ -5,7 +5,7 @@ use std::{collections::HashSet, time::Instant};
 
 use kb_domain::{Id, Snapshot, media::Media};
 use kb_scene::{Board, Viewport, components::Hit, edge_hit::EdgeKey, fit, marks::Handles};
-use kb_theme::{Lod, Theme};
+use kb_theme::{Lod, PatchEdit, Theme};
 
 use crate::{
     board_page::BoardPage,
@@ -69,7 +69,7 @@ pub fn grab(theme: &Theme, snap: &Snapshot, board: &Board, view: &Viewport, sele
 }
 
 impl BoardPage {
-    /// 左键按下：交给手势；双击卡片（打开编辑页、自由文字原地编辑）只在卡片级别有效（点和标签太小，没法在上面写字），双击空白处哪一级都能建卡。
+    /// 左键按下：连线中点了第二张卡就连上；否则交给手势；双击卡片（打开编辑页、自由文字原地编辑）只在卡片级别有效（点和标签太小，没法在上面写字），双击空白处哪一级都能建卡。
     /// 聚焦中只能点这一圈里的卡接着聚焦（不拖、不框选、不建卡：聚焦从不改动保存的位置）。
     pub fn press(&mut self, cx: &mut Cx) {
         let h = Self::here(cx);
@@ -78,6 +78,12 @@ impl BoardPage {
         l.stage.camera.cancel();
         let Some(p) = l.cursor else { return };
         let tree = self.tree.on;
+        // 右键菜单开着时点别处：收起，这一下照常往下走。
+        self.menu.close();
+        if let Some(from) = self.linking.take() {
+            self.link(cx, from, p);
+            return;
+        }
         if self.sketch.active() && !self.spot.active() && !tree {
             self.sketch.press(p, self.pressure, &l.stage.view, &l.stage.board, theme);
             return;
@@ -119,27 +125,31 @@ impl BoardPage {
         let shown = l.stage.board.drawn();
         let frame = |id: Id| shown.and_then(|c| c.spaces.at.get(&id).map(|&k| c.spaces.items[k].frame.is_some())).unwrap_or(false);
         match action {
-            Some(Action::Create(pos)) if !tree => self.create_at(cx, pos, None),
+            Some(Action::Create(pos)) if !tree => self.create_at(cx, pos, None, None),
             Some(Action::Edit(inst) | Action::Fly(inst)) if frame(inst) => self.fly_in(cx, inst),
             // 双击录音、视频卡是放 / 打开（design/canvas-objects.md「交互」播放），自由文字是原地编辑，别的卡打开编辑页（page_view.rs）。
-            Some(Action::Edit(inst)) if card && !tree => {
-                if !self.play(cx, inst) {
-                    match size_of(cx.theme, cx.snap, inst) {
-                        Some((_, kind)) if kind == TEXT => self.start_edit(cx, inst),
-                        _ => {
-                            if let Some(i) = cx.snap.instance(inst) {
-                                self.page.open(i.node, crate::page_view::Origin::Card(inst));
-                            }
-                        }
-                    }
-                }
-            }
+            Some(Action::Edit(inst)) if card && !tree => self.open_card(cx, inst),
             Some(Action::Bend(key, None)) if card && !tree => _ = cx.out.send(Request::Bend { from: key.from, to: key.to, ty: key.ty, at: None }),
             Some(Action::Note(line)) if card && !tree => {
                 let rel = l.stage.board.relation(&line);
                 self.editing = Some(Editing::Note(NoteEdit::new(EdgeKey::of(rel), rel.note.clone())));
             }
             _ => {}
+        }
+    }
+
+    /// 打开一张卡（双击、右键"打开"）：录音、视频卡是放 / 打开，自由文字原地编辑，别的卡开编辑页（page_view.rs）。
+    pub fn open_card(&mut self, cx: &mut Cx, inst: Id) {
+        if self.play(cx, inst) {
+            return;
+        }
+        match size_of(cx.theme, cx.snap, inst) {
+            Some((_, kind)) if kind == TEXT => self.start_edit(cx, inst),
+            _ => {
+                if let Some(i) = cx.snap.instance(inst) {
+                    self.page.open(i.node, crate::page_view::Origin::Card(inst));
+                }
+            }
         }
     }
 
@@ -245,7 +255,7 @@ impl BoardPage {
 
     /// 建好后（Created 回来时）进入编辑。不在卡片级别时先把镜头拉近到卡片级、对准新卡，好在上面写字。
     /// kind：功能名，None 是普通卡；自由文字（TEXT）先用皮肤的默认大小（一行高），保存时按正文写尺寸。
-    pub fn create_at(&mut self, cx: &mut Cx, pos: [f64; 2], kind: Option<&'static str>) {
+    pub fn create_at(&mut self, cx: &mut Cx, pos: [f64; 2], kind: Option<&'static str>, style: Option<String>) {
         let card = cx.theme.lod.label_to_card;
         if let Some(l) = cx.live.as_deref_mut() {
             l.stage.camera.cancel();
@@ -255,7 +265,58 @@ impl BoardPage {
             }
         }
         let here = cx.live.as_deref().and_then(|l| l.stage.camera.here());
-        _ = cx.out.send(Request::Create { pos, here, kind });
+        _ = cx.out.send(Request::Create { pos, here, kind, style });
+    }
+
+    /// 直接新建便签（N、右下角的圆钮）：一张便利贴卡面、便签黄的卡，落在光标处（光标不在白板上就在白板露出来的中间），马上可打字。
+    /// 颜色之后可以在浮条里换成任意色或"跟区域"。
+    pub fn new_sticky(&mut self, cx: &mut Cx) {
+        let area = self.board_area(cx);
+        let Some(l) = cx.live.as_deref() else { return };
+        let inside = |p: &[f64; 2]| p[0] >= area[0] && p[0] < area[2] && p[1] >= area[1] && p[1] < area[3];
+        let on_board = l.cursor.filter(inside).filter(|p| self.ui.top([p[0] as f32, p[1] as f32]) == kb_ui::Layer::BASE);
+        let at = on_board.unwrap_or([(area[0] + area[2]) / 2.0, (area[1] + area[3]) / 2.0]);
+        let pos = l.stage.view.to_world(at);
+        let sticky = PatchEdit::Tint(Some(cx.theme.global.sticky.clone())).apply(PatchEdit::Face(Some("sticky".into())).apply(None).ok().flatten().as_deref());
+        self.create_at(cx, pos, None, sticky.ok().flatten());
+    }
+
+    /// Delete / Backspace：删选中的（命令 `delete`，连线一起删，删区域卡留下）。
+    pub fn delete_selected(&mut self, cx: &mut Cx) {
+        let mut ids: Vec<Id> = self.gesture.selected.iter().copied().collect();
+        ids.sort();
+        if !ids.is_empty() {
+            self.act(cx, crate::board_act::Act::Delete, &ids, None);
+        }
+    }
+
+    /// 右键：指着卡或区域名就在指针处出菜单（指着的没选中就先单选它）；指着空白收起菜单。
+    pub fn context_menu(&mut self, cx: &mut Cx) {
+        let Some(l) = cx.live.as_deref() else { return };
+        let Some(p) = l.cursor else { return };
+        let at = p.map(|v| v as f32);
+        let board = &l.stage.board;
+        let Some(hit) = board.top(at).or_else(|| board.index().name_at(at)) else {
+            self.menu.close();
+            return;
+        };
+        if !self.gesture.selected.contains(&hit) {
+            self.gesture.selected = [hit].into();
+        }
+        let mut sel = crate::float_bar::select::Sel::default();
+        sel.refresh(cx.snap, cx.theme, board, &self.gesture.selected);
+        let mut targets: Vec<Id> = sel.targets.iter().copied().collect();
+        targets.sort();
+        let items = crate::board_act::menu(&sel, board.is_frame(hit));
+        self.menu.open(at, items, targets, sel.single);
+    }
+
+    /// 连线中：起点卡的中心到光标的一条预览线（和从连接点拖线同一个画法）。
+    pub fn linking_preview(&self, l: &crate::window::Live, cursor: Option<[f32; 2]>) -> Option<kb_scene::ui::Link> {
+        let from = self.linking?;
+        let r = l.stage.board.index().rect(from)?;
+        let to = cursor.or_else(|| l.cursor.map(|p| p.map(|v| v as f32)))?;
+        Some(kb_scene::ui::Link { start: [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0], to })
     }
 
     pub fn start_edit(&mut self, cx: &mut Cx, inst: Id) {

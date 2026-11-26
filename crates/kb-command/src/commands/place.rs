@@ -16,6 +16,8 @@ struct Args {
     pos: [f64; 2],
     size: Option<[f64; 2]>,
     parent: Option<String>,
+    /// 新实例的样式覆盖（TOML 文本）：新建便签一步到位（卡面、颜色），不用先放再改。
+    style: Option<String>,
 }
 
 fn main() -> String {
@@ -28,20 +30,20 @@ impl Command for Place {
     }
 
     fn schema(&self) -> Value {
-        obj("把一张卡放到白板某个区域的某个位置（区域不存在会新建）。返回实例 id。", &[("node", id("卡片 id 或标题")), ("region", id("区域 id 或名字，默认 main；不存在会新建")), ("pos", pair("中心位置 [x, y]")), ("size", pair("尺寸 [w, h]，可省略")), ("parent", id("放进哪个框（框的实例 id），pos 是框里的局部坐标；不写放在根空间"))], &["node", "pos"])
+        obj("把一张卡放到白板某个区域的某个位置（区域不存在会新建）。返回实例 id。", &[("node", id("卡片 id 或标题")), ("region", id("区域 id 或名字，默认 main；不存在会新建")), ("pos", pair("中心位置 [x, y]")), ("size", pair("尺寸 [w, h]，可省略")), ("parent", id("放进哪个框（框的实例 id），pos 是框里的局部坐标；不写放在根空间")), ("style", string("样式覆盖，主题覆盖的 TOML，如 face = \"sticky\"；可省略"))], &["node", "pos"])
     }
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
         let a: Args = parse_args(args)?;
         let node = node_id(cx.snap, &a.node)?;
-        let (changes, id, region) = put(cx.snap, node, &a.region, a.pos, a.size, a.parent.as_deref())?;
+        let (changes, id, region) = put(cx.snap, node, &a.region, a.pos, a.size, a.parent.as_deref(), a.style)?;
         Ok(Plan::write(changes, json!({ "instance": id, "region": region })))
     }
 }
 
 /// 摆一个实例（place、attach 共用）：放进框（parent）就跟框在同一块白板上，region 不看；区域不存在就新建。
 /// 返回改动、新实例 id、区域 id。
-pub fn put(snap: &Snapshot, node: Id, region: &str, pos: [f64; 2], size: Option<[f64; 2]>, parent: Option<&str>) -> Result<(Vec<Change>, Id, Id), String> {
+pub fn put(snap: &Snapshot, node: Id, region: &str, pos: [f64; 2], size: Option<[f64; 2]>, parent: Option<&str>, style: Option<String>) -> Result<(Vec<Change>, Id, Id), String> {
     let mut changes = Vec::new();
     let frame = parent.map(|p| super::frame(snap, p, None)).transpose()?.flatten();
     let region = if let Some(f) = frame {
@@ -58,6 +60,6 @@ pub fn put(snap: &Snapshot, node: Id, region: &str, pos: [f64; 2], size: Option<
         r.id
     };
     let id = new_id();
-    changes.push(Change::Instance { before: None, after: Some(Instance { id, node, region, parent: frame.map(|f| f.id), pos, size, style: None, pad: None }) });
+    changes.push(Change::Instance { before: None, after: Some(Instance { id, node, region, parent: frame.map(|f| f.id), pos, size, style, pad: None }) });
     Ok((changes, id, region))
 }

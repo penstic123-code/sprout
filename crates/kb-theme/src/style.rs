@@ -126,6 +126,10 @@ style!(
         face: Name,
         border: Name,
         heading: Name,
+        /// 字号三档（主题 [text.<名>]）：同 face，只在覆盖层里"选哪一份"；没写 = 中档。
+        text: Name,
+        /// 地图档封面上的线图（[doodle] 名）：只在区域的实例覆盖里有用，由 Theme::frame_for 读；没写就不画图。
+        glyph: Name,
         /// 框的皮肤名（主题 [frame.look.<名>]）：只在枢纽卡的实例覆盖里有用，由 Theme::frame_for 读（design/canvas-objects.md）。
         frame: Name,
         /// 1 = 尺寸固定在屏幕上（点、标签），0 = 跟着白板缩放（卡片）。可以取中间值，所以也能插值。

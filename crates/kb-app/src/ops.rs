@@ -25,7 +25,8 @@ pub enum Request {
     /// into 和实例原来的父级不同就是拖进 / 拖出框（`move` 带 `parent`）。
     Shift { ids: Vec<Id>, delta: [f64; 2], here: Option<Id>, into: Option<Id> },
     /// 在当前空间 here（None = 根空间）的位置 pos 建一张卡；kind 是功能名（None = 命令层的默认，普通卡；"text" = 自由文字）。
-    Create { pos: [f64; 2], here: Option<Id>, kind: Option<&'static str> },
+    /// style：新实例的样式覆盖文本（新建便签：卡面和颜色一步写好）。
+    Create { pos: [f64; 2], here: Option<Id>, kind: Option<&'static str>, style: Option<String> },
     /// 建一张不摆上白板的草稿（就在收集盒里）：沉浸空白纸（＋、Ctrl+Alt+N）。回 Drafted。
     Draft,
     /// 保存编辑：只带真的变了的字段。resize：同时把这个实例改成这么大（自由文字按新正文重算的高），和改字一个 batch、一次撤销。
@@ -90,9 +91,9 @@ pub enum Request {
     Restate { from: Id, to: Id, ty: String, confirm: bool },
     /// 连一条线或改线上的说明（connect）：两头是卡（节点）id；ty 不写用默认类型；note 空串 = 清掉说明。一次动作，可撤销。
     Connect { from: Id, to: Id, ty: Option<String>, note: Option<String> },
-    /// 调色盘的一下（纸色、皮肤、框的样式和留白）落到这些实例上，覆盖里别的键原样留下。按命令线程此刻的快照改（Restyle），
+    /// 浮条点的一下（颜色、卡面、边框、标题、字号、区域样式、封面）落到这些实例上，覆盖里别的键原样留下。按命令线程此刻的快照改（Restyle），
     /// 一个 batch 写完：一次动作，撤销一下全回去。覆盖文本解析不了的实例不改，回 Restyled 报几张没改。
-    Restyle { ids: std::collections::HashSet<Id>, edit: Restyle },
+    Restyle { ids: std::collections::HashSet<Id>, edit: kb_theme::PatchEdit },
     /// 视图里点了方框、或把卡拖进视图松手（design/views.md）：这些卡（节点 id）各写这些属性（属性名，frontmatter 写法的值）。
     /// 一个 batch 的 set_property，一次动作，可撤销。
     SetProps { nodes: Vec<Id>, props: Vec<(String, String)> },
@@ -113,13 +114,6 @@ pub enum Request {
     Quit,
 }
 
-/// 调色盘点的一块：改覆盖文本里的键（纸色、皮肤、框皮肤、纹理），或改框的留白档（实例的 pad 列，不在覆盖文本里）。
-#[derive(Clone, Debug, PartialEq)]
-pub enum Restyle {
-    Style(kb_theme::PatchEdit),
-    Pad(Option<u8>),
-}
-
 impl Request {
     /// 确认（`accept`）或拒绝整理留下的一条待确认（消息 id、第几块）：聊天栏的按钮和白板的虚线框都发这个。
     pub fn resolve((message, index): (Id, usize), accept: bool) -> Request {
@@ -137,7 +131,7 @@ pub enum Reply {
     Done,
     /// 编辑页的一次写回做完了：ok = 写进库了；false 时界面把这次编辑重新记成没写回（草稿留着，停手后再写）。
     Rewrote { node: Id, ok: bool },
-    /// 调色盘改完：skipped 张卡的覆盖是手写的、解析不了，没有改。
+    /// 浮条改完：skipped 张卡的覆盖是手写的、解析不了，没有改。
     Restyled { skipped: usize },
     Opened { session: Option<Session>, messages: Vec<Message>, sessions: Vec<Session>, ai: AiInfo, proposals: Vec<Proposed>, settings: Arc<Settings> },
     /// 会话列表和待确认的提议变了（后台整理跑完时主动推来的，不是哪个请求的回复，所以不占 pending）。
@@ -291,7 +285,7 @@ impl Worker {
                     self.act("batch", json!({ "commands": steps }));
                 }
             }
-            Request::Create { pos, here, kind } => return Reply::Created(self.create(&snap, pos, here, kind)),
+            Request::Create { pos, here, kind, style } => return Reply::Created(self.create(&snap, pos, here, kind, style)),
             Request::Draft => return Reply::Drafted(self.act("create", json!({ "title": NEW_TITLE })).and_then(|o| o["id"].as_str()?.parse().ok())),
             Request::Patch { node, title, body, resize } => self.patch(&snap, node, title, body, resize),
             Request::Rewrite { node, range, old, new, join } => return Reply::Rewrote { node, ok: self.rewrite(&snap, node, range, &old, &new, join) },
@@ -428,12 +422,12 @@ impl Worker {
 
     /// 建卡 + 放到白板是一次操作（batch 里第二步用 "$0" 指第一步新建的节点）。
     /// 在框里就放进这个框（区域跟框）；在根空间放进 pos 落在的区域（`Snapshot::region_at`；库里一块区域都没有就放 main）。返回新实例。
-    fn create(&mut self, snap: &Snapshot, pos: [f64; 2], here: Option<Id>, kind: Option<&str>) -> Option<Id> {
+    fn create(&mut self, snap: &Snapshot, pos: [f64; 2], here: Option<Id>, kind: Option<&str>, style: Option<String>) -> Option<Id> {
         let place = match here {
-            Some(f) => json!({ "node": "$0", "pos": pos, "parent": f }),
+            Some(f) => json!({ "node": "$0", "pos": pos, "parent": f, "style": style }),
             None => {
                 let region = snap.region_at(None, pos).map_or_else(|| json!("main"), |r| json!(r));
-                json!({ "node": "$0", "region": region, "pos": pos })
+                json!({ "node": "$0", "region": region, "pos": pos, "style": style })
             }
         };
         let out = self.act(
@@ -545,27 +539,25 @@ impl Worker {
     }
 }
 
-/// 调色盘的一下 → 每个实例一步 style（覆盖没变的不写），和解析不了、没改的实例个数。
+/// 浮条的一下 → 每个实例一步 style（覆盖没变的不写），和解析不了、没改的实例个数。
 /// 合并放在这里而不是 style 命令里：命令层只存文本、不认识主题的覆盖格式。
-/// style 命令写的是整份覆盖（文本 + 留白档）：改一样时把另一样原样带上。
-fn restyle_steps(snap: &Snapshot, ids: &std::collections::HashSet<Id>, edit: &Restyle) -> (Vec<Value>, usize) {
+/// style 命令写的是整份覆盖（文本 + 留白档）：留白档原样带上。
+fn restyle_steps(snap: &Snapshot, ids: &std::collections::HashSet<Id>, edit: &kb_theme::PatchEdit) -> (Vec<Value>, usize) {
     let mut skipped = 0;
     let steps = snap
         .instances
         .iter()
         .filter(|i| ids.contains(&i.id))
-        .filter_map(|i| match edit {
-            Restyle::Style(e) => e.apply(i.style.as_deref()).map(|style| (style, i.pad)),
-            Restyle::Pad(pad) => Ok((i.style.clone(), *pad)),
-        }
-        .map_or_else(
-            |e| {
-                eprintln!("实例 {:?} 的样式覆盖解析不了，调色盘没改它：{e}", i.id);
-                skipped += 1;
-                None
-            },
-            |(style, pad)| (style != i.style || pad != i.pad).then(|| json!({ "name": "style", "args": { "target": i.id, "style": style, "pad": pad } })),
-        ))
+        .filter_map(|i| {
+            edit.apply(i.style.as_deref()).map_or_else(
+                |e| {
+                    eprintln!("实例 {:?} 的样式覆盖解析不了，浮条没改它：{e}", i.id);
+                    skipped += 1;
+                    None
+                },
+                |style| (style != i.style).then(|| json!({ "name": "style", "args": { "target": i.id, "style": style, "pad": i.pad } })),
+            )
+        })
         .collect();
     (steps, skipped)
 }

@@ -47,6 +47,12 @@ pub fn rgb_hsv([r, g, b]: [f32; 3]) -> [f32; 3] {
     [h, if max > 0.0 { d / max } else { 0.0 }, max]
 }
 
+/// sRGB（0–1）→ "#rrggbb"：自选色存进样式覆盖、画笔设置的写法。
+pub fn rgb_hex([r, g, b]: [f32; 3]) -> String {
+    let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    format!("#{:02x}{:02x}{:02x}", byte(r), byte(g), byte(b))
+}
+
 fn rgba([r, g, b]: [f32; 3], a: f32) -> Color {
     [r, g, b, a]
 }
@@ -67,6 +73,14 @@ impl Ui<'_> {
         [w.max(0.0), h.max(0.0)]
     }
 
+    /// 网格里第 k 格的矩形（`palette` 摆格子用的同一份位置；调用方拿它判断指针指着哪一格，做悬停预览）。
+    pub fn palette_cell_rect(&self, origin: Point, cols: usize, k: usize) -> Rect {
+        let (cell, gap) = (self.size("palette_cell"), self.theme.ui_style("palette", &[]).padding * self.dpr);
+        let cols = cols.max(1);
+        let (x, y) = (origin[0] + (k % cols) as f32 * (cell[0] + gap), origin[1] + (k / cols) as f32 * (cell[1] + gap));
+        [x, y, x + cell[0], y + cell[1]]
+    }
+
     /// 在 origin（左上角）摆调色板。
     pub fn palette(&mut self, id: Id, origin: Point, p: &Palette) {
         let (cell, gap) = (self.size("palette_cell"), self.theme.ui_style("palette", &[]).padding * self.dpr);
@@ -77,7 +91,7 @@ impl Ui<'_> {
             [x, y, x + cell[0], y + cell[1]]
         };
         for (k, c) in p.cells.iter().enumerate() {
-            self.palette_cell(id, k, at((k / cols) as f32 * (cell[1] + gap), k % cols), *c, p.selected == Some(k));
+            self.palette_cell(id, k, self.palette_cell_rect(origin, cols, k), *c, p.selected == Some(k));
         }
         let mut y = p.cells.len().div_ceil(cols) as f32 * (cell[1] + gap) - gap;
         if !p.recent.is_empty() {

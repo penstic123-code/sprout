@@ -1,0 +1,95 @@
+//! 白板上对选中物的操作（浮条"⋯"和右键菜单共用这一份清单和这一处执行）：连线、复制、锁定、闪卡、聚焦、树状图、删除，卡多"打开"，区域和文件夹多"进入"。
+//! 清单只看选区（`Sel`）：区域没有连线和闪卡，连线和聚焦只给单张卡。删卡连线一起删、删区域卡留下，在命令 `delete` 里（kb-command）。
+
+use kb_domain::Id;
+use kb_ui::Icon;
+use serde_json::json;
+
+use crate::{
+    board_page::BoardPage,
+    float_bar::select::{Mode, Sel},
+    ops::Request,
+    page::Cx,
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Act {
+    Open,
+    Enter,
+    Connect,
+    Duplicate,
+    Lock(bool),
+    Flashcard(bool),
+    Focus,
+    Tree,
+    Delete,
+}
+
+pub struct Item {
+    pub act: Act,
+    pub icon: Icon,
+    pub label: &'static str,
+}
+
+const fn item(act: Act, icon: Icon, label: &'static str) -> Item {
+    Item { act, icon, label }
+}
+
+/// "⋯" 里放的操作（顺序就是屏上顺序，删除在最后）。
+pub fn more(sel: &Sel) -> Vec<Item> {
+    let cards = sel.mode == Mode::Cards;
+    let one_card = cards && sel.single.is_some();
+    let all = [
+        (one_card, item(Act::Connect, Icon::Link, "连线")),
+        (true, item(Act::Duplicate, Icon::Copy, "复制")),
+        (true, if sel.locked { item(Act::Lock(false), Icon::Lock, "解锁") } else { item(Act::Lock(true), Icon::Lock, "锁定") }),
+        (cards, if sel.flash { item(Act::Flashcard(false), Icon::Cards, "取消闪卡") } else { item(Act::Flashcard(true), Icon::Cards, "闪卡") }),
+        (one_card, item(Act::Focus, Icon::Focus, "聚焦")),
+        (one_card, item(Act::Tree, Icon::Tree, "树状图")),
+        (true, item(Act::Delete, Icon::Trash, "删除")),
+    ];
+    all.into_iter().filter(|(on, _)| *on).map(|(_, i)| i).collect()
+}
+
+/// 右键菜单：只放操作，卡多"打开"，区域和文件夹多"进入"（排在最前）。frame：指着的是框（区域 / 文件夹）。
+pub fn menu(sel: &Sel, frame: bool) -> Vec<Item> {
+    let head = match (sel.single, frame) {
+        (Some(_), true) => Some(item(Act::Enter, Icon::Enter, "进入")),
+        (Some(_), false) => Some(item(Act::Open, Icon::Pointer, "打开")),
+        (None, _) => None,
+    };
+    head.into_iter().chain(more(sel)).collect()
+}
+
+impl BoardPage {
+    /// 做一件操作：落在 sel 选中的实例上（单张的操作取 sel.single）。
+    pub fn act(&mut self, cx: &mut Cx, act: Act, targets: &[Id], single: Option<Id>) {
+        let nodes: Vec<Id> = targets.iter().filter_map(|&i| cx.snap.instance(i)).map(|i| i.node).collect();
+        match (act, single) {
+            (Act::Open, Some(inst)) => self.open_card(cx, inst),
+            (Act::Enter, Some(inst)) => self.fly_in(cx, inst),
+            (Act::Connect, Some(inst)) => self.linking = Some(inst),
+            (Act::Focus, _) => self.toggle_focus(cx),
+            (Act::Tree, _) => {
+                // 树状图和聚焦不同时开（临时位置各排各的，不做同步）。
+                self.spot.exit();
+                self.tree.toggle();
+            }
+            (Act::Duplicate, _) => {
+                let off = cx.theme.float_bar.dup_offset;
+                _ = cx.out.send(Request::Act("duplicate", json!({ "instances": targets, "offset": [off, off] })));
+            }
+            (Act::Lock(on), _) => {
+                // 锁定写属性 locked: true，解锁是删掉这个属性（不留 locked: false）。
+                let step = |n: &Id| json!({ "name": "set_property", "args": if on { json!({ "node": n, "key": "locked", "value": "true" }) } else { json!({ "node": n, "key": "locked" }) } });
+                _ = cx.out.send(Request::Act("batch", json!({ "commands": nodes.iter().map(step).collect::<Vec<_>>() })));
+            }
+            (Act::Flashcard(on), _) => _ = cx.out.send(Request::Act("flashcard", json!({ "nodes": nodes, "on": on }))),
+            (Act::Delete, _) => {
+                self.gesture.selected.clear();
+                _ = cx.out.send(Request::Act("delete", json!({ "instances": targets })));
+            }
+            _ => {}
+        }
+    }
+}

@@ -12,11 +12,13 @@ use kb_ui::{Icon, Input, Layer, NavItem, Output, Ui, UiState};
 
 use crate::{board_bar::{Bar, Tools}, board_status, chat::{ChatPane, Fields}, crumbs::{self, Crumbs}, page::Nav, search::Search, search_overlay};
 
-/// 白板上的按钮：建议线的确认 / 拒绝、提议框的确认 / 拒绝、选区下方的调色盘。
+/// 白板上的按钮：建议线的确认 / 拒绝、提议框的确认 / 拒绝、选中物上方的浮条。
 pub const LINES: Layer = Layer(1);
 /// 底部的手绘工具条。
 pub const INK: Layer = Layer(2);
 pub const CRUMBS: Layer = Layer(3);
+/// 白板的右键菜单：盖在浮条、手绘工具条上面（和右上角工具条同一格高度，两者不重叠）。
+pub const MENU: Layer = TOOLBAR;
 /// 右上角的工具条（搜索、聚焦、树状图）。
 pub const TOOLBAR: Layer = Layer(4);
 /// 闪卡页（recall_page/）：和编辑页一样只盖白板露出来的那块（白板上的各层都在它下面），不和聊天面板、导航重叠。

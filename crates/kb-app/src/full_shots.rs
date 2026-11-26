@@ -157,7 +157,7 @@ impl<'a> Win<'a> {
         let input = Input { pointer: self.pointer, ..Input::default() };
         let win = [self.stage.view.size[0] as f32, self.stage.view.size[1] as f32];
         let pass = Pass { theme, input: &input, dpr: self.stage.view.dpr as f32, now: self.now, reduced: false, win, search: self.search.open.then_some(&self.search), zen: false };
-        let tools = Tools { spot: &self.spot, tree_on: self.tree.on, can_focus: self.selected.len() == 1 };
+        let tools = Tools { spot: &self.spot };
         let (pane, bar, crumbs, view, path) = (&mut self.pane, &mut self.bar, &mut self.crumbs, &self.stage.view, self.stage.camera.path());
         let (_, mut out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, path, &[], false, |_| {}));
         // 要预览的历史版本：窗口里发给命令线程，这里当场向命令层取（白板预览、组件卡）。

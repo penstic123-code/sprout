@@ -194,7 +194,7 @@ font_note  = "$font_title"
 
 - `[ui.skin_chip] size = [56, 40]`、`[ui.paint_chip] size = [20, 20]`（4 网格）。
 - `[paint] sample = ["卡片", "一行字"]`：标题短，缩小后是一个看得出的墨块；新标题 22 + 加粗也更黑。
-- `[ui.paint_bar] fill = "$desk"`：白纸小样放在桌面色的底上，靠厚度和纸外缘托出来；小样里 k 很小，厚度会被"小于 0.5 px 不画"省掉——小样渲染（`miniature.rs`）按 `max(k, 1/dpr)` 给厚度和纸外缘保底一像素，只在小样里这么做。
+- `[ui.paint_bar] fill = "$desk"`：白纸小样放在桌面色的底上，靠厚度和纸外缘托出来；小样里 k 很小，厚度会被"小于 0.5 px 不画"省掉——小样渲染（`miniature`（已删））按 `max(k, 1/dpr)` 给厚度和纸外缘保底一像素，只在小样里这么做。
 - 验收：1× 截图里每个小样的标题是一块看得出的深墨（不是灰），纸边一圈可见。
 
 ## 3. 截图验收
@@ -243,7 +243,7 @@ font_note  = "$font_title"
 | R2 `rpaper` | Opus | 2.1：kb-theme 新字段（先单独提交一次给 R3 起分支）、`sheet.rs` 层次、远看省层、纸纹倍数、手写加粗、删色点；perf-gate | `kb-theme/src/style.rs`、`kb-scene/src/{sheet,painter,draw}.rs`、`kb-render/src/{encode,text,tiles}.rs` | `[global]` `[node.*]` `[state.*]` | 第二波，最先开 |
 | R3 `rcards` | Opus | 2.2：页脚、几何清单、numeral / qmark / rule / say、引文、背卡、`paper_shots` 换样张八样 | `kb-scene/src/skins/*`、`kb-scene/src/slots.rs`、`kb-theme/src/theme.rs`（`Decor`）、`kb-app/src/paper_shots.rs` | `[skin.*]` `[kind.*]` `[doodle.*]` | 第二波，从 R2 的字段提交起分支 |
 | R4 `rlines` | Sonnet | 2.3 目录卡、2.4 连线 | `kb-scene/src/{frame,edge}.rs`、`kb-theme/src/theme.rs`（`FrameStack`、`EdgeStyle`） | `[frame*]` `[edge*]` | 第二波，和 R2 并行（目录卡的纸要 R2 的厚度，先按现有 `sheet::paint` 接，合并后自然带上） |
-| R5 `rui` | Sonnet | 2.5 控件和聊天栏、2.6 皮肤小样 | `kb-ui/src/*`（只在 2.5 两处需要时）、`kb-app/src/paint_bar.rs`、`kb-scene/src/miniature.rs` | `[ui.*]` `[paint]` `[component.*]` `[motion.page]` | 第二波并行 |
+| R5 `rui` | Sonnet | 2.5 控件和聊天栏、2.6 皮肤小样 | `kb-ui/src/*`（只在 2.5 两处需要时）、paint_bar（已拆成 float_bar/）、miniature（已删） | `[ui.*]` `[paint]` `[component.*]` `[motion.page]` | 第二波并行 |
 | R7 `rcheck` | Sonnet | `scripts/check-theme.ps1`（V1–V8、V10）、`scripts/check-shots.ps1`（V9）、接进 `check.ps1`；先全是黄，第二波合完改红并写基线 | `scripts/*` | 不改 | 第二波并行 |
 | R6 `rfonts` | Sonnet | 第 5 节前两段 | `kb-settings` 默认值、`kb-render/src/{fonts,text}.rs`、`kb-app/src/themes.rs` 和启动处 | 不改 | 第三波（R2 改过 `text.rs`，等它合了再开） |
 | 打磨一轮 | Opus 看图 | 按第 3 节出全套截图，按打磨清单挑问题，拆成小包 | — | 按问题分段 | 第三波，R2–R5 合完 |

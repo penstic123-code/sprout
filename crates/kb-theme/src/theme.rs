@@ -1,6 +1,6 @@
 //! 主题的结构和"算出最终样式"（design/visual.md）。
 
-use std::collections::HashMap;
+use std::{borrow::Cow, collections::HashMap};
 
 use serde::Deserialize;
 
@@ -42,6 +42,9 @@ pub struct Theme {
     pub border: HashMap<String, NodePatch>,
     #[serde(default)]
     pub heading: HashMap<String, NodePatch>,
+    /// [text.<名>]：字号三档（浮条的"字号"钮，标题 15 / 19 / 23、正文 12 / 14 / 16）。同 face，样式里 `text = "s"` 选一份；没写 = 中档（卡片本来的字号）。
+    #[serde(default)]
+    pub text: HashMap<String, NodePatch>,
     /// [type]：字距按字号取档（type_rule.rs）。
     #[serde(rename = "type", default)]
     pub type_rule: TypeRule,
@@ -76,8 +79,11 @@ pub struct Theme {
     pub frame_looks: HashMap<String, Frame>,
     /// [camera]：相机飞进框时的取景。
     pub camera: CameraRule,
-    /// [paint]：调色盘上列哪些纸色、哪些皮肤。
-    pub paint: Paint,
+    /// [float_bar]：浮条每颗钮展开后列哪些选项（名字，顺序就是屏上的顺序）。
+    pub float_bar: FloatBar,
+    /// [region] 的配方：自选色（"#rrggbb"）现推一家区域色用（`Theme::family`）。
+    #[serde(skip)]
+    pub recipes: Vec<(String, crate::region::Recipe)>,
     /// [wave]：录音卡的波形（kb-scene skins/wave.rs）和探测时压成几个峰值（kb-app media_probe.rs）。
     pub wave: WaveRule,
 }
@@ -96,24 +102,22 @@ pub struct WaveRule {
     pub meta: String,
 }
 
-/// [paint]：选中卡片时的调色盘（kb-app paint_bar.rs）。纸色按 papers 的顺序取色板的 bg，前面是纸白 blank（清掉颜色）；
-/// 皮肤按 skins 的顺序，前面是"自动"（清掉皮肤）。
+/// [float_bar]：选中物上方的两级浮条（kb-app float_bar/）。每个名字都要在对应的主题表里（加载时核对）：
+/// colors 是色板名（卡多一格"跟框走"），faces / borders / headings / sizes 是 [face.*] [border.*] [heading.*] [text.*]，
+/// region_styles 是区域样式（[frame.look.*]，第一格"托盘"= [frame] 本身不用写）。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Paint {
-    pub blank: Rgba,
-    pub papers: Vec<String>,
-    pub skins: Vec<String>,
-    /// 皮肤小样上的字：[标题, 正文]。
-    pub sample: [String; 2],
-    /// 选区里只有框时的框皮肤一排：第一块是 [frame] 本身（清掉 `frame`），再按这里的顺序取 [frame.look.<名>]。
-    pub frames: Vec<String>,
-    /// 框皮肤小样按真实画法缩到几成（框的字、线是屏幕像素，原大放不进一小块）。
-    pub frame_scale: f32,
-    /// 纹理小样（有纹那一块）的纸纹颜色：真的纸纹缩到一小块就看不出，小样里加浓。
-    pub grain: Rgba,
-    /// 留白小样：框里那块内容离边多远，占小样短边的几成；第一项是标准，后面依次是设置 `[space] pads` 的各档。
-    pub pads: Vec<f32>,
+pub struct FloatBar {
+    pub colors: Vec<String>,
+    pub faces: Vec<String>,
+    pub borders: Vec<String>,
+    pub headings: Vec<String>,
+    pub sizes: Vec<String>,
+    pub region_styles: Vec<String>,
+    /// 选项胶囊里的样字。
+    pub sample: String,
+    /// 复制出来错开多少（世界单位，ui-redesign.md「更多 / 右键」）。
+    pub dup_offset: f64,
 }
 
 /// [camera]：飞进框时框占露出来的白板的 fit 倍（小于 1 = 四周留白）。
@@ -173,6 +177,9 @@ pub struct Frame {
     pub cover: FrameCover,
     /// 待确认的新主题在白板上圈成员的淡虚线框（[frame.proposal]）。
     pub proposal: FrameProposal,
+    /// 地图档封面上的线图（[doodle] 名，浮条"封面"选的，实例覆盖 `glyph`）；没选就不画图，只有区域色（frame_for 填）。
+    #[serde(skip)]
+    pub glyph: Option<String>,
 }
 
 /// 提议的虚线框：线（stroke，dash 是 [实, 空]）、圆角，pad 是离成员外沿多远（屏幕像素）。
@@ -317,6 +324,8 @@ pub struct Global {
     /// 不在区域里的卡取哪个色板（便利贴的实色、荧光笔）：区域色没有来源时的那一个。
     #[serde(default)]
     pub tint: Option<String>,
+    /// 新建便签的颜色（色板名，便签黄）：浮条的颜色可以换成任意色或"跟区域"，这是没人调过时的默认。
+    pub sticky: String,
 }
 
 /// 桌面底纹：钉在世界坐标上。方格、点阵随缩放在一倍到两倍间循环。
@@ -797,7 +806,8 @@ impl Theme {
     /// 同一个合并函数，后者盖前者。先找出最终的色板（任何一层都可能写 tint），再逐层盖。
     pub fn resolve<'a>(&self, layers: impl Iterator<Item = &'a NodePatch> + Clone) -> NodeStyle {
         let tint = layers.clone().filter_map(|l| l.tint.as_deref()).last();
-        let cx = Cx { palette: tint.and_then(|t| self.palette.get(t)) };
+        let family = tint.and_then(|t| self.family(t));
+        let cx = Cx { palette: family.as_deref() };
         let mut style = NodeStyle { corner: self.global.corner, ..NodeStyle::default() };
         for layer in layers.clone() {
             self.layer(&mut style, layer, &cx);
@@ -823,7 +833,7 @@ impl Theme {
         if let Some(e) = layer.elev.as_deref().and_then(|n| self.elev.get(n)) {
             (style.bevel, style.shadow, style.shadow2, style.well) = (e.bevel, e.shadow, e.shadow2, e.well);
         }
-        let picked = [(&layer.heading, &self.heading), (&layer.border, &self.border), (&layer.face, &self.face)];
+        let picked = [(&layer.heading, &self.heading), (&layer.border, &self.border), (&layer.face, &self.face), (&layer.text, &self.text)];
         for p in picked.into_iter().filter_map(|(name, map)| map.get(name.as_deref()?)) {
             self.layer(style, p, cx);
         }
@@ -857,8 +867,16 @@ impl Theme {
     /// 主题里的一格颜色：写死的直接用；"@mid" 之类按色板名 tint 取，没有色板是透明。
     pub fn color(&self, c: &ColorRef, tint: Option<&str>) -> Rgba {
         let mut v = Rgba::default();
-        v.apply(c, &Cx { palette: tint.and_then(|t| self.palette.get(t)) });
+        v.apply(c, &Cx { palette: tint.and_then(|t| self.family(t)).as_deref() });
         v
+    }
+
+    /// 色板名 → 一家区域色。"#rrggbb" 是用户在浮条调色板里自选的色：按同一份 [region] 配方现推一家（唯一的推导函数，region.rs）。
+    pub fn family(&self, name: &str) -> Option<Cow<'_, Family>> {
+        match self.palette.get(name) {
+            Some(f) => Some(Cow::Borrowed(f)),
+            None => Rgba::parse(name).filter(|_| name.starts_with('#')).map(|c| Cow::Owned(crate::region::derive(c, &self.recipes))),
+        }
     }
 
     pub fn transition(&self, name: &str) -> Transition {
@@ -871,6 +889,7 @@ impl Theme {
     pub fn frame_for(&self, own: Option<&NodePatch>) -> Frame {
         let mut f = own.and_then(|p| p.frame.as_deref()).and_then(|n| self.frame_looks.get(n)).unwrap_or(&self.frame).clone();
         let Some(p) = own else { return f };
+        f.glyph.clone_from(&p.glyph);
         if let Some(c) = &p.fill {
             f.fill = match &p.tint {
                 Some(t) => ColorRef::Rgba(self.color(c, Some(t))),

@@ -137,6 +137,10 @@ t_body    = 14
 t_sub     = 14.5
 t_title   = 19
 t_title_s = 17   # 窄卡的标题（降一档）
+t_card_title_s = 15   # 字号三档（浮条的字号钮）：卡的标题小 / 大，正文小 / 大；中档是 t_title / t_body
+t_card_title_l = 23
+t_card_body_s  = 12
+t_card_body_l  = 16
 t_region  = 21
 t_page    = 26
 t_query   = 22
@@ -207,6 +211,7 @@ font_mono  = "$font_mono"
 texture    = { kind = "none", color = "$clear", spacing = 0 }
 corner     = "$corner"
 tint       = "sun"    # 不在区域里的卡：便利贴、荧光笔、页签取便签黄
+sticky     = "sun"    # 新建便签的颜色（便签黄）；浮条的颜色可以换成任意色或"跟区域"
 
 [view]
 zoom_min   = 0.04
@@ -452,6 +457,17 @@ hl = { mark = "$clear", band = [0.95, 0.95], line = 2, tab = [0, 0], color = "@s
 [heading.tab]
 hl = { mark = "$clear", line = 0, tab = [44, 8], tab_x = 18, color = "@solid" }
 
+# 字号三档（浮条的"字号"钮）：标题 15 / 19 / 23，正文 12 / 14 / 16；中档就是卡片本来的字号，不写 = 中档。
+[text.s]
+title = { size = "$t_card_title_s" }
+body  = { size = "$t_card_body_s" }
+[text.m]
+title = { size = "$t_title" }
+body  = { size = "$t_body" }
+[text.l]
+title = { size = "$t_card_title_l" }
+body  = { size = "$t_card_body_l" }
+
 # ── 皮肤：长什么样（design/visual.md 5.2a）。decor 是装饰（kb-scene/src/skins/ 里一种一个文件），slots 是内容槽的排列顺序
 #    （放不下从后往前丢），align 是对齐，label / card 是两级的覆盖（覆盖里也能写 face / border / heading 选一份）。
 #    样张 j 只定了卡的材料、卡面、边框、标题装饰（上面三组）；这些皮肤只换成 j 的字、墨和线，构图留着（restyle-v3.md 冲突 15）。
@@ -668,22 +684,18 @@ lav    = "violet"
 mint   = "green"
 butter = "sun"
 
-# 调色盘（kb-app paint_bar.rs）：选中卡片时跟在选区下方的一排小块。第一组是纸色：纸白（清掉颜色，色块画 blank），
-# 再按 papers 的顺序各取一个色板的 bg；第二组是皮肤小样：第一块"自动"（清掉皮肤，回到功能的默认皮肤），再按 skins 的顺序。
-# 只列用户会给一张卡挑的皮肤；pill、stack、header-band 是结构用的，不列。
-[paint]
-blank  = "$face"
-papers = ["oat", "fog", "sage", "clay", "rose", "lilac", "red"]
-skins  = ["card", "outline", "todo", "quote-frame", "code", "cover", "sticky"]
-# 皮肤小样上的字（缩得很小，读作排版的灰度，不是要人读的字）：标题、正文。
-sample = ["卡片", "一行字"]
-# 选区里只有框时：背景一排（无背景、纸白、papers）、框皮肤小样一排（第一块是 [frame] 本身的细线，再按 frames 的顺序）、
-# 纹理两格（有纹 / 平）和留白三格。框皮肤小样缩到 frame_scale 成（框的字、线是屏幕像素）；grain：有纹小样的纸纹色（真纸纹缩到一小块看不出，小样加浓）；
-# pads：留白小样里内容离边占短边几成，第一项是标准，后面依次是命令设置 [space] pads 的紧、松。
-frames = ["outline", "none"]
-frame_scale = 0.6
-grain  = "$ring"
-pads   = [0.2, 0.08, 0.32]
+# 浮条（kb-app float_bar/）：选中物上方两级浮条每颗钮展开后列的选项（名字，顺序 = 屏上顺序；加载时核对都在对应的表里）。
+# colors：区域七色（卡多一格"跟框走"，再加自选色）；faces / borders / headings / sizes：[face.*] [border.*] [heading.*] [text.*]；
+# region_styles：[frame.look.*]（第一格"托盘"是 [frame] 本身）；sample：选项胶囊里的样字；dup_offset：复制错开多少（世界单位）。
+[float_bar]
+colors        = ["coral", "sun", "lime", "green", "teal", "sky", "violet"]
+faces         = ["plain", "tint", "sticky", "stock", "dark"]
+borders       = ["none", "thin", "thick"]
+headings      = ["none", "mark", "line", "tab"]
+sizes         = ["s", "m", "l"]
+region_styles = ["outline", "none"]
+sample        = "Aa"
+dup_offset    = 24
 
 # 布局（kb-layout）：两张相邻的卡之间想要的距离，世界单位。整理布局、聚焦一圈都用它。
 [layout]
@@ -1648,45 +1660,106 @@ fill    = "$desk"
 stroke  = { color = "$clear" }
 title   = { color = "$ink2" }
 
-# 调色盘（[paint]）：一块小底（paint_bar，padding 是底边到色块、色块之间的空隙；size[1] 是离选区的距离），
-# 底是桌面色，色块和小样读作放在桌上的纸。纸色块（paint_chip）是一小方纸：发丝细的墨边、一点接触影，直角；按 sheet.rs 同一处画。
-# 皮肤小样（skin_chip）是一张小卡（字取 [paint] sample），按卡片的真实画法缩小。当前的那块下面一道细墨线（mark：长、粗，gap 是离块的距离）。
-[ui.paint_bar]
-size    = [0, 10]
-radius  = "$r_ui"
+# 浮条（kb-app float_bar/，ui-redesign.md「白板编辑规矩」浮条）：选中物上方浮起的一小块。size[0] 是顶上留多少（不贴导航），size[1] 是离选中物多远；
+# padding 是边到钮、钮和钮之间的空隙。一级钮 float_btn（colors 的色点 float_dot、封面线图 float_glyph[大小, 线宽]）；展开后的选项是胶囊 float_cap
+# （样字画在里面，底色、边、装饰取它代表的那个卡面 / 边框 / 标题装饰）；"⋯"里的操作 float_item（图标 + 名字）。选中的钮、胶囊按下去（selected）。
+[ui.float_bar]
+size    = [64, 12]
+radius  = "$r_m"
+padding = "$s4"
+fill    = "$face"
+elev    = "float"
+stroke  = { color = "$clear", width = 0 }
+opacity = 1
+scale   = 1
+[ui.float_btn]
+size    = [34, 30]
+radius  = "$r_ctl"
 padding = "$s8"
-fill    = "$desk"
-stroke  = { color = "$hair", width = "$w_hair" }
-shadow = "$sh_float"
-opacity = 1
-scale   = 1
-[ui.paint_chip]
-size    = [20, 20]
-radius  = "$r_paper"
 fill    = "$clear"
+elev    = "flat"
 stroke  = { color = "$clear", width = 0 }
-edge    = { color = "$ring", width = "$w_hair", dash = [] }
-shadow = "$sh_contact"
-mark    = { size = [0, 0], gap = 3, color = "$ink" }
-lift    = 0
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
 scale   = 1
-[ui.paint_chip_hover]
-lift    = 1
-[ui.paint_chip_selected]
-mark    = { size = [12, "$w_line"] }
-[ui.skin_chip]
-size    = [56, 40]
+[ui.float_btn_hover]
+fill  = "$inset"
+[ui.float_btn_selected]
+stroke = { color = "$ink", width = "$w_line" }
+[ui.float_dot]
+size = [16, 16]
+[ui.float_glyph]
+size = [18, "$w_ico"]
+[ui.float_cap]
+size    = [48, 26]
+radius  = "$r_pill"
+padding = "$s2"
+fill    = "$inset"
+elev    = "flat"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+[ui.float_cap_hover]
+stroke = { color = "$hair", width = "$w_line" }
+[ui.float_cap_selected]
+stroke = { color = "$ink", width = "$w_line" }
+[ui.float_item]
+size    = [84, 30]
+radius  = "$r_ctl"
+padding = "$s8"
 fill    = "$clear"
+elev    = "flat"
 stroke  = { color = "$clear", width = 0 }
-mark    = { size = [0, 0], gap = 3, color = "$ink" }
-lift    = 0
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
 scale   = 1
-[ui.skin_chip_hover]
-lift    = 1
-[ui.skin_chip_selected]
-mark    = { size = [16, "$w_line"] }
+[ui.float_item_hover]
+fill  = "$inset"
+# 选中文件夹 / 区域时右上角里面的"进入"圆钮（size 钮，padding 离角）。
+[ui.enter_btn]
+size    = [30, 30]
+radius  = "$r_round"
+padding = "$s10"
+fill    = "$face"
+elev    = "ctl"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+# 白板右键菜单（kb-app board_menu.rs）：一张浮起的小纸，size[0] 是宽；一行一项（图标 + 名字）。
+[ui.board_menu]
+size    = [168, 0]
+radius  = "$r_m"
+padding = "$s6"
+fill    = "$face"
+elev    = "float"
+stroke  = { color = "$clear", width = 0 }
+opacity = 1
+scale   = 1
+[ui.board_item]
+size    = [0, 32]
+radius  = "$r_s"
+padding = "$s8"
+fill    = "$clear"
+elev    = "flat"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+[ui.board_item_hover]
+fill  = "$inset"
+# 白板右下角的"新建便签"小圆钮（kb-app board_bar.rs sticky_rect）：size 钮，padding 离角。
+[ui.sticky_btn]
+size    = [36, 36]
+radius  = "$r_round"
+padding = "$s16"
+fill    = "$face"
+elev    = "float"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
 
 # 建议关系线上的悬停按钮：一块小底（edge_actions，padding 是底边到按钮、两个按钮之间的空隙），里面确认、拒绝两个图标。
 [ui.edge_actions]
@@ -3077,6 +3150,20 @@ ink   = ["M5 5.5C5 4.4 5.9 3.5 7 3.5H18V18.5H7C5.9 18.5 5 19.4 5 20.5Z", "M5 20.
 solid = ["M5.1 12A0.9 0.9 0 1 0 6.9 12A0.9 0.9 0 1 0 5.1 12Z", "M11.1 12A0.9 0.9 0 1 0 12.9 12A0.9 0.9 0 1 0 11.1 12Z", "M17.1 12A0.9 0.9 0 1 0 18.9 12A0.9 0.9 0 1 0 17.1 12Z"]
 [doodle.mic]
 ink   = ["M12 3.5A3 3 0 0 1 15 6.5V11.5A3 3 0 0 1 9 11.5V6.5A3 3 0 0 1 12 3.5Z", "M5.5 11A6.5 6.5 0 0 0 18.5 11", "M12 17.5V21"]
+# 浮条"⋯"和右键菜单、新建便签的图标（kb-ui Icon::Link … Sticky，24 格）
+[doodle.link]
+ink   = ["M7 17L17 7"]
+solid = ["M4.4 17A2.6 2.6 0 1 0 9.6 17A2.6 2.6 0 1 0 4.4 17Z", "M14.4 7A2.6 2.6 0 1 0 19.6 7A2.6 2.6 0 1 0 14.4 7Z"]
+[doodle.copy]
+ink   = ["M9 9H19V19H9Z", "M15 9V5H5V15H9"]
+[doodle.trash]
+ink   = ["M5 7H19", "M9.5 7V4.8H14.5V7", "M6.8 7L7.8 19.4H16.2L17.2 7", "M10.2 10.6V16", "M13.8 10.6V16"]
+[doodle.enter]
+ink   = ["M4.5 4.5H19.5V19.5H4.5Z", "M8.5 15.5L15.5 8.5", "M10 8.5H15.5V14"]
+[doodle.sticky]
+ink   = ["M5 4.6H19V14.6L14.6 19.4H5Z", "M14.6 19.4V14.6H19"]
+[doodle.follow]
+ink   = ["M12 3.6A8.4 8.4 0 1 0 12 20.4A8.4 8.4 0 1 0 12 3.6Z"]
 [doodle.wave]
 ink   = ["M3.8 13.4C6.4 9.2 8.8 9.2 11.6 12S17.4 14.8 20.2 10.6"]
 [doodle.clip]

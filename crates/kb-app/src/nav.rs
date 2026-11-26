@@ -20,13 +20,19 @@ impl BoardPage {
         self.search.close();
     }
 
-    /// Esc：编辑页开着就关上它；否则在聚焦就返回上一层聚焦，再否则飞出一层框。
+    /// Esc：编辑页开着就关上它；聚焦就返回上一层聚焦；树状图开着就关；连线中取消连线；右键菜单开着就收起、浮条展开着就回一级；
+    /// 还有选中的就清掉选中；都没有才飞出一层框。
     pub fn escape(&mut self, cx: &mut Cx) {
         // 编辑页开着时 Esc 先关它。
         if self.page.close() {
         } else if self.spot.active() {
             let h = Self::here(cx);
             self.spot.back(cx.snap, cx.theme, h);
+        } else if self.tree.on {
+            self.tree.toggle();
+        } else if self.linking.take().is_some() || self.menu.close() || self.float.back() {
+        } else if !self.gesture.selected.is_empty() {
+            self.gesture.selected.clear();
         } else if let Some(depth) = cx.live.as_deref().map(|l| l.stage.camera.path().len()).filter(|&d| d > 0) {
             self.fly_out(cx, depth - 1);
         }

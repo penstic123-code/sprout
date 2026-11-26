@@ -82,6 +82,7 @@ pub fn from_layers(layers: &[&str]) -> Result<Theme, String> {
     let looks = value.get_mut("frame").and_then(Value::as_table_mut).and_then(|f| f.remove("look"));
     let base = value.get("frame").and_then(Value::as_table).cloned().unwrap_or_default();
     let mut theme: Theme = value.try_into().map_err(|e: toml::de::Error| e.to_string())?;
+    theme.recipes.clone_from(&recipes);
     for name in palette.keys() {
         let mut src = tokens[&format!("palette.{name}")].clone();
         resolve(&mut src, &tokens)?;
@@ -103,8 +104,18 @@ pub fn from_layers(layers: &[&str]) -> Result<Theme, String> {
         let f: Frame = Value::Table(t).try_into().map_err(|e: toml::de::Error| format!("[frame.look.{name}]: {e}"))?;
         theme.frame_looks.insert(name, f);
     }
-    if let Some(f) = theme.paint.frames.iter().find(|f| !theme.frame_looks.contains_key(*f)) {
-        return Err(format!("调色盘的框皮肤 {f} 不存在"));
+    let bar = &theme.float_bar;
+    let lists: [(&str, &[String], &dyn Fn(&str) -> bool); 7] = [
+        ("colors", &bar.colors, &|n| theme.palette.contains_key(n)),
+        ("faces", &bar.faces, &|n| theme.face.contains_key(n)),
+        ("borders", &bar.borders, &|n| theme.border.contains_key(n)),
+        ("headings", &bar.headings, &|n| theme.heading.contains_key(n)),
+        ("sizes", &bar.sizes, &|n| theme.text.contains_key(n)),
+        ("region_styles", &bar.region_styles, &|n| theme.frame_looks.contains_key(n)),
+        ("sticky", std::slice::from_ref(&theme.global.sticky), &|n| theme.palette.contains_key(n)),
+    ];
+    if let Some((list, n)) = lists.iter().find_map(|(list, names, ok)| names.iter().find(|n| !ok(n.as_str())).map(|n| (list, n))) {
+        return Err(format!("[float_bar] {list} 里的 {n} 不存在"));
     }
     if let Some(g) = theme.frame.cover.glyphs.iter().find(|g| !theme.doodle.contains_key(*g)) {
         return Err(format!("[frame.cover] glyphs 里的线图 {g} 不在 [doodle] 里"));
@@ -128,12 +139,6 @@ pub fn from_layers(layers: &[&str]) -> Result<Theme, String> {
     }
     if let Some(d) = theme.stroke.decos.iter().find(|d| !theme.deco.contains_key(d.as_str())) {
         return Err(format!("贴纸 {d} 不存在"));
-    }
-    if let Some(c) = theme.paint.papers.iter().find(|c| !theme.palette.contains_key(*c)) {
-        return Err(format!("调色盘的色板 {c} 不存在"));
-    }
-    if let Some(k) = theme.paint.skins.iter().find(|k| !theme.skin.contains_key(*k)) {
-        return Err(format!("调色盘的皮肤 {k} 不存在"));
     }
     Ok(theme)
 }
