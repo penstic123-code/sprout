@@ -109,6 +109,11 @@ impl Engine {
         &*self.store
     }
 
+    /// 同一个存储的共享句柄：导入、导出线程（kb-import）要自己拿一份。
+    pub fn shared_store(&self) -> Arc<dyn Store> {
+        self.store.clone()
+    }
+
     /// 一个命令的参数格式（decode 按它把 `#n` 换回长 id）。
     pub fn schema(&self, name: &str) -> Result<Value, Error> {
         Ok(commands::find(name).ok_or_else(|| Error::Unknown(name.into()))?.schema())

@@ -21,15 +21,16 @@ pub fn run(c: &Env) {
     let warm: Theme = c.files.load().expect("主题有错");
     for size in SIZES {
         let tag = format!("{}x{}", size.0, size.1);
-        shoot(&mut s, &warm, &c.files.style, size, 0.0, &format!("{tag}-top"));
-        shoot(&mut s, &warm, &c.files.style, size, f32::MAX, &format!("{tag}-bottom"));
+        shoot(&mut s, &warm, &c.files.style, size, 0.0, &format!("{tag}-top"), &|_| {});
+        shoot(&mut s, &warm, &c.files.style, size, f32::MAX, &format!("{tag}-bottom"), &|_| {});
     }
     let dark = Files { layers: c.files.layers.clone(), fonts: c.files.fonts.clone(), style: "dark".into() };
-    shoot(&mut s, &dark.load().expect("深色主题有错"), "dark", SIZES[0], 0.0, &format!("{}x{}-dark", SIZES[0].0, SIZES[0].1));
+    shoot(&mut s, &dark.load().expect("深色主题有错"), "dark", SIZES[0], 0.0, &format!("{}x{}-dark", SIZES[0].0, SIZES[0].1), &|_| {});
 }
 
-/// 画一张：style 是这张用的桌面（设置页上亮它），scroll 往下翻多少（太多就停在底）。
-fn shoot(s: &mut Shooter, theme: &Theme, style: &str, size: (u32, u32, f64), scroll: f32, name: &str) {
+/// 画一张：style 是这张用的桌面（设置页上亮它），scroll 往下翻多少（太多就停在底）；fill 在页开着之后、画之前改页上的状态（导出的三态截图用）。
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn shoot(s: &mut Shooter, theme: &Theme, style: &str, size: (u32, u32, f64), scroll: f32, name: &str, fill: &dyn Fn(&mut SettingsPage)) {
     let (w, h, dpr) = size;
     let (win, d) = ([w as f32, h as f32], dpr as f32);
     let mut nav = Nav::new();
@@ -40,6 +41,7 @@ fn shoot(s: &mut Shooter, theme: &Theme, style: &str, size: (u32, u32, f64), scr
     page.set_look(&look);
     page.show();
     page.scroll_to(scroll);
+    fill(&mut page);
     let ai_settings = kb_ai::Settings::load(None).expect("默认 AI 设置");
     let c = &ai_settings.claude;
     let ai = AiInfo { model: c.task.chat.model.clone(), routine: c.task.routine.model.clone(), choices: c.conn.choices.clone(), key_tail: Some("a1b2".into()), organize: ai_settings.organize.time.clone(), ..AiInfo::default() };

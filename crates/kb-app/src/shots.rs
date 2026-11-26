@@ -27,8 +27,8 @@ pub struct Env<'a> {
 
 type Scene = fn(&Env);
 
-/// 组 → 场景。白板：卡片、风格、纸卡片、框、画布对象、提议、视图、日程；编辑记号（选中、框选、改大小、锁住）；浮条和右键菜单（float）；空间：进出框、树状图、收起的框三档；线：批注、弯线；手绘；白板底部工具条；聊天：聊天栏、整窗、标题链接；编辑页；闪卡首页；收集盒页；白板托盘；个人页；设置页；自建页面；日程；书架和阅读页。
-const GROUPS: [(&str, &[(&str, Scene)]); 17] = [
+/// 组 → 场景。白板：卡片、风格、纸卡片、框、画布对象、提议、视图、日程；编辑记号（选中、框选、改大小、锁住）；浮条和右键菜单（float）；空间：进出框、树状图、收起的框三档；线：批注、弯线；手绘；白板底部工具条；聊天：聊天栏、整窗、标题链接；编辑页；闪卡首页；收集盒页；白板托盘；导入导出；个人页；设置页；自建页面；日程；书架和阅读页。
+const GROUPS: [(&str, &[(&str, Scene)]); 18] = [
     ("board", &[
         ("board", crate::board_shots::board),
         ("style", crate::board_shots::style),
@@ -49,6 +49,7 @@ const GROUPS: [(&str, &[(&str, Scene)]); 17] = [
     ("cards", &[("cards", crate::recall_shots::run), ("study", crate::study_shots::run)]),
     ("inbox", &[("inbox", crate::inbox_shots::run)]),
     ("tray", &[("tray", crate::tray_shots::run)]),
+    ("import", &[("import", crate::import_shots::run)]),
     ("me", &[("me", crate::me_shots::run)]),
     ("settings", &[("settings", crate::settings_shots::run)]),
     ("home", &[("home", crate::user_page_shots::run)]),

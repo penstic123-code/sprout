@@ -9,11 +9,12 @@ use kb_scene::{
 use kb_theme::Theme;
 use kb_ui::{Flags, Icon, Ui};
 
-use super::{BRUSH_NAMES, Block, Ctl, In, SIZES, Section, id, place::{Placed, Places}};
+use super::{BRUSH_NAMES, Block, Ctl, Export, In, SIZES, Section, id, place::{Placed, Places}};
 use crate::{ai, settings::Look};
 
 /// 画整页；返回密钥输入框的位置（开着时）。
-pub fn draw(ui: &mut Ui, p: &In, look: &Look, secs: &[Section], places: &Places, desks: &[[Color; 3]], key_open: bool) -> Option<Rect> {
+#[allow(clippy::too_many_arguments)]
+pub fn draw(ui: &mut Ui, p: &In, look: &Look, secs: &[Section], places: &Places, desks: &[[Color; 3]], key_open: bool, export: &Export) -> Option<Rect> {
     let seen = |r: Rect| r[3] > p.area[1] && r[1] < p.area[3];
     let mut key = None;
     if seen(places.title) {
@@ -36,7 +37,7 @@ pub fn draw(ui: &mut Ui, p: &In, look: &Look, secs: &[Section], places: &Places,
                 }
                 (Block::Row(name, ctl), Placed::One(r)) if seen(*r) => {
                     ui.label(*r, name, "settings_label");
-                    key = row(ui, p, look, *ctl, *r, key_open).or(key);
+                    key = row(ui, p, look, *ctl, *r, key_open, export).or(key);
                 }
                 _ => {}
             }
@@ -77,7 +78,7 @@ fn tile(ui: &mut Ui, p: &In, look: &Look, desks: &[[Color; 3]], ctl: Ctl, k: usi
 }
 
 /// 一行右边的控件（右对齐，宽取 `[ui.settings_row]` size[0]）；密钥那一行开着时返回输入框的位置。
-fn row(ui: &mut Ui, p: &In, look: &Look, ctl: Ctl, r: Rect, key_open: bool) -> Option<Rect> {
+fn row(ui: &mut Ui, p: &In, look: &Look, ctl: Ctl, r: Rect, key_open: bool, export: &Export) -> Option<Rect> {
     let d = p.dpr;
     let rs = p.theme.ui_style("settings_row", &[]);
     let (w, gap) = (rs.size[0] * d, rs.padding * d);
@@ -133,6 +134,9 @@ fn row(ui: &mut Ui, p: &In, look: &Look, ctl: Ctl, r: Rect, key_open: bool) -> O
             ui.button_as(id("key-change"), [r[2] - bw, y, r[2], y + h], None, "更换", "button", Flags::default());
             ui.label([r[2] - bw - gap - w, r[1], r[2] - bw - gap, r[3]], "已存在本机", "settings_value");
         }
+        Ctl::ExportWhat => export.what_row(ui, ctl_rect, ctl.name()),
+        Ctl::ExportDir => export.dir_row(ui, p, r, ctl_rect),
+        Ctl::ExportRun => export.run_row(ui, p, r),
         _ => {}
     }
     None

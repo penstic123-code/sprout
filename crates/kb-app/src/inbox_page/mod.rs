@@ -9,7 +9,7 @@ pub mod card;
 mod data;
 mod place;
 
-use std::collections::HashSet;
+use std::{collections::HashSet, path::PathBuf};
 
 use kb_domain::{Id, Snapshot};
 use kb_motion::Motion;
@@ -21,7 +21,7 @@ use serde_json::{Value, json};
 pub use data::{Board, Dest, Group, Inbox, Item, Last, Placed};
 use data::{Drawer, Entry};
 
-use crate::{layers::INBOX, measure::Measure, ops::Request};
+use crate::{image_pick::Pick, layers::INBOX, measure::Measure, ops::Request, progress_row, transfer::{Kind, Phase}};
 
 /// 收集盒页里控件的 id。
 fn id(name: &str) -> kb_ui::Id {
@@ -70,6 +70,10 @@ pub struct InboxPage {
     measure: Measure,
     asks: Vec<Request>,
     rev: Option<u64>,
+    /// 导入的进度（后台线程推来的，board_page 的 reply 写进来）：跑着时顶行下面一行进度、"导入"钮灰着；出错时那一行写原因，× 点掉。
+    pub import: Phase,
+    /// "导入"钮开着的选文件框（选完发 `Request::Import`）。
+    pick: Pick<Vec<PathBuf>>,
 }
 
 /// 区域的色板名：区域样式覆盖里写的 tint（同 me_page.rs 的取法），没写用 `[global] tint`。
@@ -139,6 +143,9 @@ impl InboxPage {
 
     /// 这一帧要发给命令线程的请求。
     pub fn take_requests(&mut self) -> Vec<Request> {
+        if let Some(files) = self.pick.take().filter(|f| !f.is_empty()) {
+            self.asks.push(Request::Import(files));
+        }
         std::mem::take(&mut self.asks)
     }
 
@@ -168,9 +175,9 @@ impl InboxPage {
         let name_w = card::width(&mut self.measure, theme, "收集盒", &page.title, d);
         let count = self.waiting.to_string();
         let count_w = card::width(&mut self.measure, theme, &count, &page.minor, d);
-        let n = place::Counts { name_w, count_w, last: !self.last.placed.is_empty(), last_rows: if self.last_open { self.last.placed.len() } else { 0 }, drawers: self.drawers.len() };
+        let n = place::Counts { name_w, count_w, last: !self.last.placed.is_empty(), last_rows: if self.last_open { self.last.placed.len() } else { 0 }, drawers: self.drawers.len(), progress: self.import != Phase::Idle };
         let (open, group, last_open) = (self.drawer, self.group, self.last_open);
-        let Self { data, last, drawers, measure, flying, fly: motion, .. } = self;
+        let Self { data, last, drawers, measure, flying, fly: motion, import, .. } = self;
         let entries: Vec<card::What> = drawers.get(open).map_or_else(Vec::new, |dr| dr.entries.iter().filter_map(|e| what(data, *e)).collect());
         let mut layouts = Vec::new();
         let mut p = place::places(theme, f.area, d, &n, |cw| {
@@ -191,6 +198,10 @@ impl InboxPage {
             card::text(&mut out, theme, mid(p.count, &page.minor), p.count[2] - p.count[0] + d, &count, &page.minor, d, Align::Start);
             ui.prims(std::mem::take(&mut out));
             ui.segmented(id("group"), p.switch, &["时间", "主题"], if group == Group::Topics { 1 } else { 0 });
+            ui.button_as(id("import"), p.import, Some(Icon::Plus), "导入", "button", Flags { selected: false, disabled: import.running() });
+            if p.progress != [0.0; 4] {
+                progress_row::frame(ui, p.progress, &progress_row::In { theme, d, phase: import, verb: "导入", stop: id("import-stop"), right: false });
+            }
             // 昨晚整理。
             if p.last != [0.0; 4] {
                 draw_last(ui, theme, measure, f, last, &p, last_open);
@@ -269,6 +280,16 @@ impl InboxPage {
                     }
                 }
                 Event::Clicked(i) if i == id("last") => self.last_open = !self.last_open,
+                // 选文件框在自己的线程上开（image_pick.rs）；多选，文件夹和 Obsidian 库走拖进来。
+                Event::Clicked(i) if i == id("import") => self.pick.start(|| rfd::FileDialog::new().pick_files().unwrap_or_default()),
+                // × ：跑着就停（停在当前批之后，已建的卡留下）；出错那一行就点掉。
+                Event::Clicked(i) if i == id("import-stop") => {
+                    if self.import.running() {
+                        self.asks.push(Request::Stop(Kind::Import));
+                    } else {
+                        self.import = Phase::Idle;
+                    }
+                }
                 Event::Clicked(i) if i == id("all") => {
                     let items: Vec<Item> = (0..n).filter_map(|k| match self.entry(k)? {
                         card::What::Card(it) if it.dest.is_some() => Some(it.clone()),
