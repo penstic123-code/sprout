@@ -208,7 +208,7 @@ impl Chat {
         }
         let w = Window::of(&all, self.since);
         let sent: Vec<&str> = w.raw(&all).flat_map(|m| &m.blocks).filter_map(|b| if let Block::Context { text } = b { Some(text.as_str()) } else { None }).collect();
-        let lines = shorten_lines(&canvas_summary(&self.engine.store().snapshot(), self.engine.settings(), canvas, self.ai.summary_max_items), self.engine.store())?;
+        let lines = shorten_lines(&canvas_summary(&self.engine.store().snapshot(), self.engine.settings(), canvas, self.engine.settings().summary.max_items), self.engine.store())?;
         let blocks: Vec<Block> = board_context::context(&sent, &lines).map(|text| Block::Context { text }).into_iter().chain([Block::Text { text: text.into() }]).collect();
         self.append(session, &[(Role::User, &blocks[..])], Actor::User)?;
         Ok(w)

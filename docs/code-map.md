@@ -32,7 +32,7 @@ AI 后端（chat-ai.md、extending.md）：模型接入注册表、会话循环�
 | `src/providers/sse.rs` | 47 | Server-Sent Events 的最小解析：只取 `data:` 行，空行结束一个事件。Messages API 的事件类型写在 data 的 JSON 里，不需要 `event:` 行。 |
 | `src/secret.rs` | 30 | API 密钥：存在 Windows 凭据管理器里，不写进任何文件和日志。 |
 | `src/session.rs` | 409 | 会话循环：每一轮 = 系统提示 + 工具定义 + 消息（chat-ai.md）；活跃白板概要随用户那句话存进消息（board_context.rs）。 |
-| `src/settings.rs` | 228 | AI 设置：默认值在 `assets/prompts/ai-defaults.toml`，知识库文件夹里的 `settings.toml` 逐项覆盖。 |
+| `src/settings.rs` | 227 | AI 设置：默认值在 `assets/prompts/ai-defaults.toml`，知识库文件夹里的 `settings.toml` 逐项覆盖。 |
 | `src/tools.rs` | 24 | AI 的工具定义：命令注册表生成的那一套（kb_command::tool_specs，和 MCP 共用）加一个不是命令的 `embed`。 |
 
 ## kb-app
@@ -202,11 +202,11 @@ Knowledge Engine 程序入口。
 
 | 文件 | 行数 | 说明 |
 |---|---|---|
-| `src/call.rs` | 71 | 管道上说的话，和主人怎么回答一次转发来的调用。直接开库的路（自己就是主人）也走这里的 `answer`， |
+| `src/call.rs` | 70 | 管道上说的话，和主人怎么回答一次转发来的调用。直接开库的路（自己就是主人）也走这里的 `answer`， |
 | `src/lib.rs` | 11 | 一个库一个主人（docs/architecture.md 3.1）：同一时刻只有一个进程拥有一个知识库（锁在 kb-store `owner.rs`）， |
 | `src/link.rs` | 179 | 谁拥有这个库，别人怎么够到它（docs/architecture.md 3.1「一个库一个主人」）： |
 | `src/pipe.rs` | 219 | 本机命名管道：一条连接只问一句（一帧 JSON 进、一帧 JSON 出），问完就断。 |
-| `tests/bridge.rs` | 131 | 一个库一个主人（architecture.md 3.1）： |
+| `tests/bridge.rs` | 141 | 一个库一个主人（architecture.md 3.1）： |
 
 ## kb-cli
 
@@ -335,7 +335,7 @@ Knowledge Engine 程序入口。
 | `src/query.rs` | 235 | 属性查询（design/properties.md）：一组卡 → 筛选 → 排序 → 可选分组。纯函数，只读快照。 |
 | `src/replay_cache.rs` | 67 | 历史回放：按（区域，版本）算出那块白板当时的样子，结果放在内存 LRU 里。 |
 | `src/schema.rs` | 119 | 命令参数的 JSON Schema：写法的小助手和执行前的校验。 |
-| `src/settings.rs` | 174 | 命令层设置：默认值在 `assets/commands/defaults.toml`，`[import]` 在取文字、导入共用的 `assets/import/defaults.toml`， |
+| `src/settings.rs` | 181 | 命令层设置：默认值在 `assets/commands/defaults.toml`，`[import]` 在取文字、导入共用的 `assets/import/defaults.toml`， |
 | `src/summary.rs` | 109 | 活跃白板概要：区域内卡片的 id、标题、状态，以及它们之间的关系，跟着当时的快照走。 |
 | `src/tool_schema.rs` | 35 | 工具定义：从命令注册表自动生成，AI（kb-ai）和 MCP（kb-mcp）共用这一个入口。 |
 | `src/view_rows.rs` | 148 | 视图出行（design/views.md）：视图的查询跑一遍，每张卡出一行。纯函数，只读快照；后台出数（kb-app views.rs）和概要都读它。 |
@@ -451,7 +451,7 @@ MCP 服务器：工具层在 `server`，`main.rs` 只管接 stdio。
 |---|---|---|
 | `src/lib.rs` | 5 | MCP 服务器：工具层在 `server`，`main.rs` 只管接 stdio。 |
 | `src/main.rs` | 30 | `kb-mcp <知识库文件夹>`：stdio 上的 MCP 服务器，给 Claude Code 等客户端用和 AI 完全相同的工具。 |
-| `src/server.rs` | 83 | MCP 工具层：工具 = 命令注册表里的命令（和 AI 同一个生成入口 `kb_command::tool_specs`）加一个只读的 `board_summary`。 |
+| `src/server.rs` | 77 | MCP 工具层：工具 = 命令注册表里的命令（和 AI 同一个生成入口 `kb_command::tool_specs`）加一个只读的 `board_summary`。 |
 | `tests/tools.rs` | 64 | MCP 集成测试：服务器和客户端在同一进程里用内存管道对话（和 stdio 同一套协议；不起子进程，免得依赖构建产物的位置），调 create、connect、board_summary（place 先把两张卡放上白板）。 |
 
 ## kb-motion
@@ -761,7 +761,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/ui.rs` | 220 | 一帧的界面：立即模式。调用方每帧一个 Ui：Ui::new → 按层从下往上摆控件（`layer`）→ finish，拿到 DrawList 和事件。 |
 | `src/widgets/button.rs` | 31 | 按钮：可带图标；有图标时图标靠左、文字跟在后面，没有图标文字居中。外观默认取部件 button（胶囊钮），也可以换成别的部件： |
 | `src/widgets/capsule.rs` | 54 | 选项胶囊（浮条第二级的卡面、边框、标题装饰、字号、区域样式，ui-redesign.md「白板编辑规矩」浮条）：一枚写着样字的小胶囊， |
-| `src/widgets/chat_list.rs` | 462 | 聊天消息列表：用户的话是靠右的气泡，AI 的文字直接排（Markdown：段落、列表、粗体、行内代码）， |
+| `src/widgets/chat_list.rs` | 461 | 聊天消息列表：用户的话是靠右的气泡，AI 的文字直接排（Markdown：段落、列表、粗体、行内代码）， |
 | `src/widgets/check.rs` | 18 | 勾选：淡墨细框的小方块（部件 check），勾上变成墨块（check_selected），中间一个勾（颜色取 title， |
 | `src/widgets/divider.rs` | 15 | 分隔线：宽大于高画横线，否则画竖线，穿过矩形正中。 |
 | `src/widgets/drop_title.rs` | 28 | 带小箭头的标题（聊天面板的会话名）：一行字后面跟一枚小箭头，整块可点，点了发 Clicked；open 时箭头朝上。 |

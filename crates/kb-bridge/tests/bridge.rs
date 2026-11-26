@@ -24,8 +24,7 @@ fn engine(vault: Vault) -> Arc<Engine> {
 }
 
 fn call(name: &str, args: Value, actor: Actor, text: bool) -> Call {
-    let deny = if actor == Actor::Mcp { vec!["chat_session".to_string()] } else { Vec::new() };
-    Call { name: name.into(), args, actor, deny, text }
+    Call { name: name.into(), args, actor, text }
 }
 
 /// `#12` 这样的短编号换成 `#`。
@@ -48,6 +47,17 @@ fn lock_blocks_second_opener() {
     assert!(matches!(Vault::open(&dir), Err(StoreError::Busy)));
     drop(first);
     Vault::open(&dir).expect("放开之后能打开");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// 禁用名单归主人：mcp 的聊天命令被挡，调用里没有 deny 可以带；cli 不受这份名单管。
+#[test]
+fn owner_denies_chat_commands_to_mcp() {
+    let dir = temp("deny");
+    let e = engine(Vault::open(&dir).unwrap());
+    for name in kb_bridge::MCP_DENY {
+        assert!(answer(&e, &call(name, json!({}), Actor::Mcp, true)).reply.is_err(), "{name}");
+    }
     let _ = fs::remove_dir_all(&dir);
 }
 

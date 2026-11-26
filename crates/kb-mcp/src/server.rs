@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use kb_bridge::{board_summary_schema, Call, Link, BOARD_SUMMARY};
+use kb_bridge::{board_summary_schema, Call, Link, BOARD_SUMMARY, MCP_DENY};
 use kb_command::{describe, tool_specs, ToolSpec};
 use kb_domain::Actor;
 use rmcp::{
@@ -19,15 +19,10 @@ use rmcp::{
 };
 use serde_json::{Map, Value};
 
-/// 聊天会话是 AI 对话自己的存档，不当外部工具暴露。只归用户的命令不在这里列，`tool_specs` 和命令层读命令自己的标记。
-const EXCLUDE: [&str; 2] = ["chat_session", "chat_append"];
-
 #[derive(Clone)]
 pub struct Server {
     link: Arc<Link>,
     tools: Arc<Vec<Tool>>,
-    /// 每次调用的 `Ctx::deny`：和工具表同一份名单，batch 里也绕不过。
-    deny: Arc<Vec<String>>,
 }
 
 fn tool(spec: ToolSpec) -> Tool {
@@ -37,19 +32,18 @@ fn tool(spec: ToolSpec) -> Tool {
 
 impl Server {
     pub fn new(link: Arc<Link>) -> Result<Server, String> {
-        let deny: Vec<String> = EXCLUDE.iter().map(|s| s.to_string()).collect();
-        let mut specs = tool_specs(&deny);
+        let mut specs = tool_specs(&MCP_DENY.iter().map(|s| s.to_string()).collect::<Vec<_>>());
         specs.push(ToolSpec {
             name: BOARD_SUMMARY.into(),
             description: describe(BOARD_SUMMARY)?,
             schema: board_summary_schema(),
         });
-        Ok(Server { link, tools: Arc::new(specs.into_iter().map(tool).collect()), deny: Arc::new(deny) })
+        Ok(Server { link, tools: Arc::new(specs.into_iter().map(tool).collect()) })
     }
 
     /// 同步执行一次调用（SQLite 和管道都是阻塞的，调用方放进 spawn_blocking）。`Err` 是给客户端看的失败文字。
     fn run(&self, name: &str, args: Map<String, Value>) -> Result<String, String> {
-        let call = Call { name: name.into(), args: Value::Object(args), actor: Actor::Mcp, deny: self.deny.to_vec(), text: true };
+        let call = Call { name: name.into(), args: Value::Object(args), actor: Actor::Mcp, text: true };
         match self.link.call(&call)? {
             Value::String(text) => Ok(text),
             other => Ok(other.to_string()),

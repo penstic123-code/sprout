@@ -283,7 +283,7 @@ graph BT
 | `kb-import/drop_box.rs` | 70：thread::Builder `kb-import-drop` | 58 |
 | `kb-import/export/mod.rs` | 135：thread::Builder `kb-export` | — |
 | `kb-import/run.rs` | 133：thread::Builder `kb-import` | — |
-| `kb-mcp/server.rs` | 74：spawn_blocking | — |
+| `kb-mcp/server.rs` | 68：spawn_blocking | — |
 | `kb-reader/thread.rs` | 51：thread::Builder `kb-reader` | 50、57 |
 | `kb-render/source.rs` | 86：thread::Builder `kb-images` | — |
 | `kb-retrieval/worker.rs` | 30：thread::spawn | 25 |
