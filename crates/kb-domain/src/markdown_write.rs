@@ -1,7 +1,7 @@
 //! 编辑页的一块 → Markdown（design/editor.md「所见即所得的编辑」）。markdown.rs 只读；往回写只有这里。
 //! 编辑中的一块是 `Draft`：块的种类、去掉符号的纯文字、几段行内标记（不重叠）。从读出来的 `Block` 得到它，
 //! 改字、加粗、行首快捷写法都改它，写回时 `write` 出这几块的 Markdown，调用方只换掉原文里这几块的字节范围，别处一个字不动。
-//! 同一段字上只有一种标记（和读法一样：加粗里的斜体读出来就只剩加粗）。
+//! 同一段字上只有一种标记（和读法一样：又粗又斜是单独一种 `StrongEmph`）。列表项记着用户原来的符号（`*`、`+`、`1)`），HTML 原文原样写回。
 
 use std::ops::Range;
 
@@ -12,16 +12,19 @@ use crate::markdown::{Block, Kind, Mark, Run};
 pub enum Inline {
     Strong,
     Emph,
+    StrongEmph,
     Code,
     Math { display: bool },
     Wiki(String),
     Link(String),
+    /// HTML 原文：写回不转义。
+    Html,
 }
 
 impl Inline {
     /// 紧挨着它的结尾打字算不算它里面的（加粗、斜体、代码接着写；双链、链接不往外长）。
     fn sticky(&self) -> bool {
-        matches!(self, Inline::Strong | Inline::Emph | Inline::Code)
+        matches!(self, Inline::Strong | Inline::Emph | Inline::StrongEmph | Inline::Code)
     }
 }
 
@@ -37,11 +40,18 @@ pub struct Draft {
     pub text: String,
     /// 按位置排好、不重叠、不空。
     pub spans: Vec<Span>,
+    /// 列表项的符号：无序 `-` `*` `+`，有序是序号后面那个 `.` 或 `)`。读的时候从原文取，写回照用（不统一成 `- `）；别的块用不到。
+    pub marker: char,
 }
 
 impl Draft {
     pub fn para() -> Self {
-        Self { kind: Kind::Para, text: String::new(), spans: Vec::new() }
+        Self::new(Kind::Para, "")
+    }
+
+    /// 一块没有行内标记的字（列表项用 `-` / `.`）。
+    pub fn new(kind: Kind, text: &str) -> Self {
+        Self { kind, text: text.into(), spans: Vec::new(), marker: '-' }
     }
 
     /// 读出来的一块（src 是它所在的原文，取双链的完整目标）。
@@ -54,7 +64,9 @@ impl Draft {
                 Mark::Plain => continue,
                 Mark::Emph => Inline::Emph,
                 Mark::Strong => Inline::Strong,
+                Mark::StrongEmph => Inline::StrongEmph,
                 Mark::Code => Inline::Code,
+                Mark::Html => Inline::Html,
                 Mark::Math { display } => Inline::Math { display: *display },
                 Mark::Link(u) => Inline::Link(u.clone()),
                 // 范围是"标题"那一截；完整目标到 `|` 或 `]]` 为止（`[[标题#小节|别名]]`）。
@@ -70,7 +82,7 @@ impl Draft {
             }
         }
         spans.retain(|s| !s.range.is_empty());
-        Self { kind: b.kind.clone(), text, spans }
+        Self { kind: b.kind.clone(), text, spans, marker: marker_of(&src[b.src.clone()]) }
     }
 
     /// 画的时候用的块（行内片段；原文范围不用，写 0..0）。
@@ -83,6 +95,8 @@ impl Draft {
                     None => Mark::Plain,
                     Some(Inline::Strong) => Mark::Strong,
                     Some(Inline::Emph) => Mark::Emph,
+                    Some(Inline::StrongEmph) => Mark::StrongEmph,
+                    Some(Inline::Html) => Mark::Html,
                     Some(Inline::Code) => Mark::Code,
                     Some(Inline::Math { display }) => Mark::Math { display: *display },
                     Some(Inline::Wiki(_)) => Mark::Wiki(0..0),
@@ -108,13 +122,39 @@ impl Draft {
         self.spans.retain(|s| s.range.start < s.range.end);
     }
 
-    /// Ctrl+B / Ctrl+I：r 整段已经是这种标记就去掉，否则整段换成它（原来别的标记在这段里的部分让开）。
+    /// Ctrl+B / Ctrl+I：r 整段已经有这种标记就去掉，否则整段加上它。加粗和斜体叠成又粗又斜、去掉一样留下另一样；
+    /// 别的标记（代码、链接）在这段里的部分让开。
     pub fn toggle(&mut self, r: Range<usize>, mark: Inline) {
         if r.is_empty() {
             return;
         }
-        let covered = self.spans.iter().filter(|s| s.mark == mark).map(|s| s.range.end.min(r.end).saturating_sub(s.range.start.max(r.start))).sum::<usize>();
-        self.paint(r.clone(), (covered < r.len()).then_some(mark));
+        let has = |m: &Inline| *m == mark || (*m == Inline::StrongEmph && matches!(mark, Inline::Strong | Inline::Emph));
+        let covered = self.spans.iter().filter(|s| has(&s.mark)).map(|s| s.range.end.min(r.end).saturating_sub(s.range.start.max(r.start))).sum::<usize>();
+        let add = covered < r.len();
+        // 另一样（加粗 ↔ 斜体）：叠加、拆开时用。
+        let other = match mark {
+            Inline::Strong => Some(Inline::Emph),
+            Inline::Emph => Some(Inline::Strong),
+            _ => None,
+        };
+        let parts: Vec<(Range<usize>, Option<Inline>)> = self
+            .pieces()
+            .filter_map(|(p, m)| {
+                let p = p.start.max(r.start)..p.end.min(r.end);
+                let next = match (add, m.cloned()) {
+                    (true, Some(Inline::StrongEmph)) => Some(Inline::StrongEmph),
+                    (true, Some(m)) if Some(&m) == other.as_ref() => Some(Inline::StrongEmph),
+                    (true, _) => Some(mark.clone()),
+                    (false, Some(Inline::StrongEmph)) => other.clone(),
+                    (false, Some(m)) if m == mark => None,
+                    (false, m) => m,
+                };
+                (!p.is_empty()).then_some((p, next))
+            })
+            .collect();
+        for (p, m) in parts {
+            self.paint(p, m);
+        }
     }
 
     /// r 这段换成 mark（None = 去掉标记）。
@@ -146,9 +186,11 @@ impl Draft {
         let digits = t.bytes().take_while(u8::is_ascii_digit).count();
         let (kind, cut) = if (1..=6).contains(&hashes) && t[hashes..].starts_with(' ') {
             (Kind::Heading(hashes as u8), hashes + 1)
-        } else if t.starts_with("- ") || t.starts_with("* ") {
+        } else if t.starts_with("- ") || t.starts_with("* ") || t.starts_with("+ ") {
+            self.marker = t.chars().next().unwrap_or('-');
             (Kind::Item { depth: 0, number: None, task: None }, 2)
         } else if digits > 0 && t[digits..].starts_with(". ") {
+            self.marker = '.';
             (Kind::Item { depth: 0, number: t[..digits].parse().ok(), task: None }, digits + 2)
         } else if t.starts_with("> ") {
             (Kind::Quote, 2)
@@ -194,6 +236,8 @@ impl Draft {
         let inline = || self.pieces().map(|(r, m)| inline(&self.text[r], m)).collect::<String>();
         let lines = |sep: &str| inline().split('\n').map(lead).collect::<Vec<_>>().join(sep);
         match &self.kind {
+            // HTML 块（整块都是 HTML 原文）：原样写，行首规则也不过（`-->` 不能变成 `\-->`）。
+            Kind::Para if self.spans.len() == 1 && self.spans[0].mark == Inline::Html && self.spans[0].range == (0..self.text.len()) => self.text.clone(),
             Kind::Para => lines("\n"),
             Kind::Heading(n) => {
                 let mut t = lead(&inline().replace('\n', " "));
@@ -204,7 +248,11 @@ impl Draft {
                 format!("{} {t}", "#".repeat(*n as usize))
             }
             Kind::Item { number, task, .. } => {
-                let marker = number.map_or_else(|| "- ".to_string(), |n| format!("{n}. "));
+                // 用户原来的符号；种类变了（无序 ↔ 有序）时取那一种的默认。
+                let marker = match number {
+                    None => format!("{} ", if matches!(self.marker, '*' | '+') { self.marker } else { '-' }),
+                    Some(n) => format!("{n}{} ", if self.marker == ')' { ')' } else { '.' }),
+                };
                 let pad = " ".repeat(marker.len());
                 let check = match task {
                     Some(true) => "[x] ",
@@ -304,11 +352,24 @@ fn marker(text: &str) -> usize {
     sym + if (1..=4).contains(&spaces) { spaces } else { 1 }
 }
 
+/// 列表项原文开头的符号（`- x` → `-`，`3) x` → `)`）；不是列表项的原文给 `-`。
+fn marker_of(src: &str) -> char {
+    let t = src.trim_start();
+    let digits = t.bytes().take_while(u8::is_ascii_digit).count();
+    match t[digits..].chars().next() {
+        Some(c @ ('-' | '*' | '+')) if digits == 0 => c,
+        Some(c @ ('.' | ')')) if digits > 0 => c,
+        _ => '-',
+    }
+}
+
 fn inline(s: &str, m: Option<&Inline>) -> String {
     match m {
         None => escape(s),
         Some(Inline::Strong) => format!("**{}**", escape(s)),
         Some(Inline::Emph) => format!("*{}*", escape(s)),
+        Some(Inline::StrongEmph) => format!("***{}***", escape(s)),
+        Some(Inline::Html) => s.to_string(),
         Some(Inline::Code) => {
             let ticks = "`".repeat(longest_run(s, '`') + 1);
             // 内容以反引号开头或结尾时两边各空一格，CommonMark 读的时候会去掉。
@@ -390,20 +451,20 @@ mod tests {
 
     #[test]
     fn shortcuts_turn_into_blocks() {
-        let mut d = Draft { kind: Kind::Para, text: "## 小节".into(), spans: Vec::new() };
+        let mut d = Draft::new(Kind::Para, "## 小节");
         assert_eq!(d.shortcut(), Some(3));
         assert_eq!((d.kind.clone(), d.write()), (Kind::Heading(2), "## 小节".into()));
-        let mut d = Draft { kind: Kind::Para, text: "[] 买菜".into(), spans: Vec::new() };
+        let mut d = Draft::new(Kind::Para, "[] 买菜");
         d.shortcut();
         assert_eq!(d.write(), "- [ ] 买菜");
-        let d = Draft { kind: Kind::Item { depth: 0, number: None, task: None }, text: "b".into(), spans: Vec::new() };
+        let d = Draft::new(Kind::Item { depth: 0, number: None, task: None }, "b");
         assert_eq!(write(&[d.clone(), d]), "- b\n- b");
     }
 
     /// 写出再读回：块的种类（含列表层级、序号、待办）和字都不变；字里行首像块开头的符号不会变成别的块。
     #[test]
     fn write_then_read_keeps_kinds_and_text() {
-        let d = |kind: Kind, text: &str| Draft { kind, text: text.into(), spans: Vec::new() };
+        let d = Draft::new;
         let item = |depth, number, task, text: &str| d(Kind::Item { depth, number, task }, text);
         let drafts = vec![
             d(Kind::Para, "开头\n---\n- x\n# x\n1. x\n> x\n```\n+ y\n=\n    四格"),
@@ -441,5 +502,31 @@ mod tests {
         assert_eq!(out, "1. 一\n   - 子\n   - 新子\n1. 新");
         let kinds: Vec<Kind> = parse(&out).into_iter().map(|b| b.kind).collect();
         assert!(matches!(kinds[..], [Kind::Item { depth: 0, .. }, Kind::Item { depth: 1, .. }, Kind::Item { depth: 1, .. }, Kind::Item { depth: 0, .. }]), "{kinds:?}");
+    }
+
+    /// 改过的块按 draft 重写，再读回来：种类、字、行内标记都不变（又粗又斜不掉成加粗），列表项的符号照原样，HTML 块一个字不动。
+    #[test]
+    fn rewritten_blocks_read_back_the_same() {
+        let src = "***粗斜*** 和 **_也是_** 还有 a<br>b\n\n* 星号\n* 第二项\n\n+ 加号\n\n3) 括号\n\n<!-- 注释\n- 不是列表\n-->\n\n- [x] *斜* 做完\n";
+        let blocks = parse(src);
+        for b in &blocks {
+            let d = Draft::read(b, src);
+            let md = d.write();
+            let again = parse(&md);
+            assert_eq!(again.len(), 1, "{md}");
+            assert_eq!((&again[0].kind, &again[0].runs), (&b.kind, &b.runs), "\n{md}");
+            if matches!(b.kind, Kind::Item { .. }) {
+                assert_eq!(md.chars().next(), src[b.src.clone()].chars().next().filter(|c| !c.is_ascii_digit()).or(Some('3')), "符号照原样：{md}");
+            }
+        }
+        let html = blocks.iter().find(|b| b.plain().starts_with("<!--")).unwrap();
+        assert_eq!(Draft::read(html, src).write(), src[html.src.clone()].trim_end());
+        // 加粗再斜体叠成又粗又斜，去掉加粗剩斜体。
+        let mut d = Draft::new(Kind::Para, "字");
+        d.toggle(0..3, Inline::Strong);
+        d.toggle(0..3, Inline::Emph);
+        assert_eq!(d.write(), "***字***");
+        d.toggle(0..3, Inline::Strong);
+        assert_eq!(d.write(), "*字*");
     }
 }

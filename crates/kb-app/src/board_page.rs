@@ -196,6 +196,12 @@ impl BoardPage {
                     }
                 }
             }
+            // 沉浸编辑页上 Ctrl+V：字由 egui 贴（page_keys.rs），剪贴板里的图片、文件交命令线程读，回来插进这张纸（drop_in.rs）。
+            WindowEvent::KeyboardInput { event, .. }
+                if self.page.zen() && event.state == ElementState::Pressed && l.ctrl && !l.shift && matches!(&event.logical_key, Key::Character(c) if c.eq_ignore_ascii_case("v")) =>
+            {
+                cx.out.send(Request::Paste);
+            }
             // 正在页上打字：键盘全归编辑页（egui 那一趟交给 page_keys.rs），白板的快捷键一个都不管。
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && !l.egui.ctx().egui_wants_keyboard_input() && !self.page.typing() => {
                 if event.logical_key == Key::Named(NamedKey::Escape) {
@@ -289,7 +295,7 @@ impl BoardPage {
                     e.title.clear();
                 }
             }
-            Reply::Pasted(files) => self.drop_files(cx, files),
+            Reply::Pasted(files) => self.drop_files(cx, files, false),
             Reply::Opened { session, messages, sessions, ai, proposals, settings } => {
                 self.pane.links.set(&settings.link);
                 self.sketch.pen = settings.pen.clone();
@@ -378,7 +384,7 @@ impl Page for BoardPage {
         }
         if !self.dropped.is_empty() {
             let files = std::mem::take(&mut self.dropped);
-            self.drop_files(cx, files);
+            self.drop_files(cx, files, true);
         }
         // 沉浸编辑页开着：聊天面板先收起（左下角的圆钮还在，点了照常叫出来），关上时还原。
         match (self.page.zen(), self.zen_fold) {

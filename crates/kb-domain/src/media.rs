@@ -6,6 +6,9 @@ use crate::note::NOTES_DIR;
 /// 附件文件夹：和 notes/ 并排，往里放文件只经 `Store::import_file`。
 pub const FILES_DIR: &str = "files";
 
+/// 认作图片的扩展名（小写）：`Media::of` 和编辑页选文件框的过滤用同一份。
+pub const IMAGES: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "bmp"];
+
 /// 媒体的种类，也是 `attach` 建出来的卡的功能名（frontmatter 的 kind）。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Media {
@@ -19,7 +22,7 @@ impl Media {
     pub fn of(name: &str) -> Option<Media> {
         let ext = name.rsplit_once('.')?.1.to_ascii_lowercase();
         match ext.as_str() {
-            "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" => Some(Media::Image),
+            e if IMAGES.contains(&e) => Some(Media::Image),
             "mp3" | "m4a" | "aac" | "wav" | "flac" | "ogg" | "opus" => Some(Media::Audio),
             "mp4" | "mov" | "m4v" | "webm" | "mkv" | "avi" => Some(Media::Video),
             _ => None,

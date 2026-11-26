@@ -1,6 +1,7 @@
 //! 编辑页的离屏截图（`kb-app <库> --shots page <目录>`，design/editor.md「编辑页」）：白板上关系最多的那张卡换上一篇样文
 //! （各种块都有：小节标题、列表、待办、引文两段、代码、照片、分隔），沉浸打开 → 纸、翻到底，两种窗口；
-//! 打开就在第一块开头打字：打字后的光标、拉出来的选区、输入法组字各一张；收集盒的新纸（路径"收集盒"、纸底三颗记录钮）一张；再一张打开途中的一帧。每帧的步骤和窗口一样：白板（stage.rs）→ kb-ui 一帧里编辑页那一层（page_view.rs）和导航栏 → 合成。
+//! 打开就在第一块开头打字：打字后的光标、拉出来的选区、Shift+点击接着选、输入法组字各一张；方向键一路走到最后一块再回车打字（页跟着光标滑到底，光标在屏幕下方）一张；
+//! 翻到中间看照片和代码块一张；收集盒的新纸（路径"收集盒"、纸底三颗记录钮）一张；再一张打开途中的一帧。每帧的步骤和窗口一样：白板（stage.rs）→ kb-ui 一帧里编辑页那一层（page_view.rs）和导航栏 → 合成。
 
 use std::{collections::HashSet, sync::Arc, time::Duration};
 
@@ -69,6 +70,8 @@ struct Shot<'a> {
     page: PageView,
     selected: HashSet<Id>,
     now: f64,
+    /// 下一帧按一下主键（值：按着 Shift 没有）。
+    press: Option<bool>,
 }
 
 pub fn run(c: &Env) {
@@ -98,10 +101,25 @@ pub fn run(c: &Env) {
         sh.shoot(&mut s, &format!("{tag}-caret"));
         sh.keys(vec![shift(Key::ArrowLeft); 6]);
         sh.shoot(&mut s, &format!("{tag}-select"));
+        // Shift+点击：从光标接着选到点的地方（点在别的块就选到这块的尾）。
+        sh.keys(vec![key(Key::ArrowRight, Modifiers::NONE)]);
+        sh.click(true);
+        sh.shoot(&mut s, &format!("{tag}-shiftclick"));
         sh.keys(vec![key(Key::ArrowRight, Modifiers::NONE), Event::Ime(ImeEvent::Preedit { text: "pai'bi".into(), active_range_chars: None })]);
         sh.shoot(&mut s, &format!("{tag}-compose"));
         sh.keys(vec![Event::Ime(ImeEvent::Preedit { text: String::new(), active_range_chars: None }), key(Key::Escape, Modifiers::NONE)]);
         sh.shoot(&mut s, &format!("{tag}-full"));
+        // 照片和代码块在中间：往下翻半屏多。
+        sh.scroll(h as f32 * 0.9);
+        sh.shoot(&mut s, &format!("{tag}-photo-code"));
+        sh.scroll(-(h as f32) * 10.0);
+        // 方向键一路走到最后一块的末尾，回车接一段、打几个字：页跟着光标滑下去，光标停在纸底淡出带上面。
+        sh.page.open(inst.node, Origin::Card(inst.id));
+        sh.settle(None);
+        sh.keys(vec![key(Key::ArrowDown, Modifiers::NONE); 60]);
+        sh.keys(vec![key(Key::End, Modifiers::NONE), key(Key::Enter, Modifiers::NONE), Event::Text("回车之后接着写".into()), key(Key::Enter, Modifiers::NONE), Event::Text("再一段".into())]);
+        sh.shoot(&mut s, &format!("{tag}-bottom"));
+        sh.keys(vec![key(Key::Escape, Modifiers::NONE)]);
         // 翻到底（滚动有上限）：关系那几行。
         sh.scroll(h as f32 * 10.0);
         sh.shoot(&mut s, &format!("{tag}-full-end"));
@@ -134,7 +152,7 @@ impl<'a> Shot<'a> {
         let view = stage::start_view(theme, snap, dpr, [w as f64, h as f64]);
         let mut stage = Stage::new(kb_scene::Board::new(cull.spaces.config).background(), view);
         stage.install(cull.clone());
-        let mut sh = Shot { theme, snap, root, stage, ui: UiState::default(), nav: Nav::new(), page: PageView::default(), selected: [inst.id].into(), now: 0.0 };
+        let mut sh = Shot { theme, snap, root, stage, ui: UiState::default(), nav: Nav::new(), page: PageView::default(), selected: [inst.id].into(), now: 0.0, press: None };
         sh.settle(None);
         let parent = inst.parent.expect("框里的卡");
         sh.stage.fly_in(parent, [0.0, 0.0, w as f64, h as f64], None, sh.now, theme);
@@ -144,6 +162,13 @@ impl<'a> Shot<'a> {
         sh
     }
 
+    /// 指针（纸中间偏右）处按一下再松开；shift：按着 Shift。
+    fn click(&mut self, shift: bool) {
+        self.press = Some(shift);
+        self.step(None);
+        self.settle(None);
+    }
+
     /// 一帧：白板 + 编辑页那一层；wheel 是这一帧的滚轮（指针放在纸中间）。返回合成好的清单和编辑页还忙不忙。
     fn step(&mut self, wheel: Option<f32>) -> (DrawList, bool) {
         let theme = self.theme;
@@ -151,7 +176,8 @@ impl<'a> Shot<'a> {
         self.stage.begin(None, self.now, false, theme);
         let frame = self.stage.draw(self.snap, theme, &kb_scene::Ui { selected: &self.selected, ..plain(None) }, None, self.now);
         let [w, h] = [self.stage.view.size[0] as f32, self.stage.view.size[1] as f32];
-        let input = Input { pointer: Some([w * 0.75, h * 0.5]), wheel: wheel.unwrap_or(0.0), ..Input::default() };
+        let press = self.press.take();
+        let input = Input { pointer: Some([w * 0.75, h * 0.5]), wheel: wheel.unwrap_or(0.0), pressed: press.is_some(), shift: press == Some(true), ..Input::default() };
         let dpr = self.stage.view.dpr as f32;
         let pass = Pass { theme, input: &input, dpr, now: self.now, reduced: false, win: [w, h], search: None, zen: true };
         let mut busy = false;

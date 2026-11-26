@@ -30,7 +30,12 @@ pub fn size(theme: &Theme, file: &Path, m: Media) -> [f64; 2] {
 
 impl BoardPage {
     /// 把这些文件放到鼠标处（鼠标不在窗口里就放在白板露出来的正中间）。不是图片、音视频的文件跳过。
-    pub fn drop_files(&mut self, cx: &mut Cx, files: Vec<PathBuf>) {
+    /// 沉浸编辑页开着时图片插进那张纸（page_view.rs `insert`）：拖进来的落在鼠标处，粘贴来的（at_cursor 为假）落在光标处。
+    pub fn drop_files(&mut self, cx: &mut Cx, files: Vec<PathBuf>, at_cursor: bool) {
+        if self.page.zen() {
+            let at = cx.live.as_deref().and_then(|l| l.cursor).filter(|_| at_cursor).map(|p| [p[0] as f32, p[1] as f32]);
+            return self.page.insert(files, at);
+        }
         let area = self.board_area(cx);
         let into = Self::drop_target(cx, &Default::default());
         let Some(l) = cx.live.as_deref() else { return };
