@@ -6,26 +6,41 @@ use std::collections::HashMap;
 
 use kb_domain::{Id, recall::State};
 use kb_theme::Theme;
-use kb_ui::{Input, UiState};
+use kb_ui::Input;
 
 use crate::{
     chat::ChatPane,
-    layers::{self, Pass},
+    layers,
     page::{Nav, Opens},
     overlays::{Overlay, PageIn},
     recall_page::{Card, Deck, DeckKey, Decks, Recall},
-    shots::{Env, SIZES, Shooter},
+    shots::{Rig, Env, SIZES, Shooter},
 };
 
 /// 截图里的"现在"（Unix 秒）：到期按它算。
 const NOW: i64 = 1_790_000_000;
 const DAY: i64 = 86_400;
 
+/// 基准：闪卡页进一个两千张卡的包（卡片网格）来回滚 `PAN_FRAMES` 帧，每帧交一份清单。
+pub(crate) fn pan(theme: &Theme, size: (u32, u32, f64), sink: &mut dyn FnMut(kb_scene::DrawList)) {
+    let (mut decks, _) = fake();
+    decks.list[0].total = 2000;
+    let big: Vec<Card> = (0..2000)
+        .map(|i| Card { node: id(1000 + i as u64), card: format!("big-{i}"), question: format!("第 {i} 张的问题"), deck: decks.list[0].key, state: State::Learning, due: Some(NOW - DAY) })
+        .collect();
+    let mut sh = Shot::new(theme, size);
+    sh.recall.fill(decks.clone(), [((decks.list[0].key, 0), big)].into(), 0);
+    sh.recall.enter(decks.list[0].key);
+    for k in 0..crate::shots::PAN_FRAMES {
+        sink(sh.frame(&crate::shots::pan_wheel(size, k)).0);
+    }
+}
+
 pub fn run(c: &Env) {
     let theme: Theme = c.files.load().expect("主题有错");
     let mut s = Shooter::new(&c.snap, c.dir);
     for size in SIZES {
-        let tag = format!("{}x{}", size.0, size.1);
+        let tag = crate::shots::tag(size);
         let mut sh = Shot::new(&theme, size);
         sh.shoot(&mut s, &format!("{tag}-home"), None);
         // 悬停第三个文件夹（日语）：它抬起、右栏换成它的卡。
@@ -41,9 +56,7 @@ pub fn run(c: &Env) {
 pub(crate) struct Shot<'a> {
     theme: &'a Theme,
     size: (u32, u32, f64),
-    ui: UiState,
-    nav: Nav,
-    pane: ChatPane,
+    cover: Rig,
     pub(crate) recall: Recall,
     now: f64,
 }
@@ -56,7 +69,7 @@ impl<'a> Shot<'a> {
         let mut recall = Recall::default();
         recall.fill(decks, cards, 0);
         recall.show();
-        Shot { theme, size, ui: UiState::default(), nav, pane: ChatPane::default(), recall, now: 0.0 }
+        Shot { theme, size, cover: Rig::new(nav, ChatPane::default()), recall, now: 0.0 }
     }
 
     /// 首页第 i 个文件夹的中心（指针放这里就是悬停它）。
@@ -70,22 +83,11 @@ impl<'a> Shot<'a> {
 
     /// 画一帧（窗口里同一条路）；复习页开着时同窗口一样沉浸：导航、聊天退下。
     pub(crate) fn frame(&mut self, input: &Input) -> (kb_scene::DrawList, bool) {
-        let theme = self.theme;
-        let (w, h, dpr) = self.size;
-        let win = [w as f32, h as f32];
-        let d = dpr as f32;
         let zen = self.recall.studying();
-        let pass = Pass { theme, input, dpr: d, now: self.now, reduced: false, win, search: None, zen };
         let snap = std::sync::Arc::new(kb_domain::Snapshot::default());
-        let f = PageIn { now: self.now, unix: NOW, ..crate::shots::page_in(theme, &snap, input, win, d) };
-        let (pane, recall) = (&mut self.pane, &mut self.recall);
-        let mut busy = false;
-        let (_, out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| {
-            if !zen {
-                ui.layer(layers::CHAT, |ui| pane.frame(ui, &snap, theme, win, d));
-            }
-            busy = ui.layer(layers::COVER, |ui| recall.frame(ui, &f));
-        });
+        let f = PageIn { now: self.now, unix: NOW, ..crate::shots::page_in(self.theme, &snap, input, self.size) };
+        let recall = &mut self.recall;
+        let (out, busy) = self.cover.frame(&f, zen, |ui| recall.frame(ui, &f));
         self.recall.handle(&out.events, &f);
         self.recall.take();
         self.now += 1.0 / 60.0;

@@ -22,7 +22,7 @@ pub fn board(c: &Env) {
     for size in SIZES {
         for zoom in ZOOMS {
             let v = s.view(size, zoom);
-            s.shoot(&format!("{}x{}-z{zoom}", size.0, size.1), &theme, &[(v, plain(None), 0.0)]);
+            s.shoot(&format!("{}-z{zoom}", crate::shots::tag(size)), &theme, &[(v, plain(None), 0.0)]);
         }
     }
 
@@ -32,7 +32,7 @@ pub fn board(c: &Env) {
         for zoom in FLAT_ZOOMS {
             let mut v = s.view_of(&flat, size, zoom);
             v.center_on(crate::focus::home(&flat));
-            s.shoot_with(&format!("flat-{}x{}-z{zoom}", size.0, size.1), &flat, &theme, &[(v, plain(None), 0.0)]);
+            s.shoot_with(&format!("flat-{}-z{zoom}", crate::shots::tag(size)), &flat, &theme, &[(v, plain(None), 0.0)]);
         }
     }
 

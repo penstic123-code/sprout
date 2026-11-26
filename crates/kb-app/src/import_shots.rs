@@ -5,18 +5,17 @@
 use std::sync::Arc;
 
 use kb_theme::Theme;
-use kb_ui::{Input, UiState};
+use kb_ui::Input;
 
 use crate::{
     chat::ChatPane,
     drop_overlay,
     inbox_page::{Group, InboxPage},
     inbox_shots::{fake, now, regions},
-    layers::{self, Pass},
     overlays::{Overlay, PageIn},
     page::{Nav, Opens},
     settings_shots,
-    shots::{Env, SIZES, Shooter},
+    shots::{Rig, Env, SIZES, Shooter},
     transfer::Phase,
 };
 
@@ -25,7 +24,7 @@ pub fn run(c: &Env) {
     let mut s = Shooter::new(&c.snap, c.dir);
     let snap = Arc::new(regions());
     for size in SIZES {
-        let tag = format!("{}x{}", size.0, size.1);
+        let tag = crate::shots::tag(size);
         inbox(&mut s, &theme, size, &snap, Phase::Idle, None, &format!("{tag}-drop"));
         inbox(&mut s, &theme, size, &snap, Phase::Running { done: 12, total: 40 }, None, &format!("{tag}-importing"));
         inbox(&mut s, &theme, size, &snap, Phase::Failed("读不了 旧笔记.zip".into()), None, &format!("{tag}-failed"));
@@ -39,8 +38,6 @@ pub fn run(c: &Env) {
 
 /// 收集盒页一张：import 是进度行的状态；hover 有值时盖上拖进来的蒙层（"-drop" 那张用 3 个文件；其余没有）。
 fn inbox(s: &mut Shooter, theme: &Theme, size: (u32, u32, f64), snap: &Arc<kb_domain::Snapshot>, import: Phase, hover: Option<usize>, name: &str) {
-    let (w, h, dpr) = size;
-    let (win, d) = ([w as f32, h as f32], dpr as f32);
     let hover = hover.or_else(|| name.ends_with("-drop").then_some(3));
     let mut nav = Nav::new();
     nav.mark(Opens::Inbox);
@@ -49,21 +46,19 @@ fn inbox(s: &mut Shooter, theme: &Theme, size: (u32, u32, f64), snap: &Arc<kb_do
     let (data, last) = fake(Group::Created);
     page.fill(data, last, 0);
     page.import = import;
-    let mut pane = ChatPane { inbox_count: Some(1), ..ChatPane::default() };
+    let mut cover = Rig::new(nav, ChatPane { inbox_count: Some(1), ..ChatPane::default() });
     let input = Input::default();
-    let pass = Pass { theme, input: &input, dpr: d, now: 0.0, reduced: true, win, search: None, zen: false };
-    let f = PageIn { unix: now(), ..crate::shots::page_in(theme, snap, &input, win, d) };
-    let mut ui = UiState::default();
+    let f = PageIn { unix: now(), reduced: true, ..crate::shots::page_in(theme, snap, &input, size) };
     let mut list = None;
     for _ in 0..2 {
-        let (_, out) = layers::run(&pass, &mut ui, &mut nav, |ui| {
-            ui.layer(layers::CHAT, |ui| pane.frame(ui, snap, theme, win, d));
-            ui.layer(layers::COVER, |ui| page.frame(ui, &f));
+        let (out, _) = cover.frame(&f, false, |ui| {
+            let busy = page.frame(ui, &f);
             if let Some(n) = hover {
-                drop_overlay::frame(ui, theme, win, d, n);
+                drop_overlay::frame(ui, theme, f.win, f.dpr, n);
             }
+            busy
         });
         list = Some(out.list);
     }
-    s.save(name, &list.expect("画了两帧"), [w, h]);
+    s.save(name, &list.expect("画了两帧"), [size.0, size.1]);
 }

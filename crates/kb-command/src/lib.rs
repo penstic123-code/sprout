@@ -27,6 +27,7 @@ use serde_json::{json, Value};
 
 pub use command::{Command, Cx, Plan, Traits};
 pub use commands::TOPIC_KIND;
+pub use ids::fix_for_shots;
 pub use schema::id as id_param;
 pub use settings::{PageSettings, Settings, UsageSettings};
 pub use model_text::{compact, decode, render, shorten, shorten_lines, tool_call, OutputSettings, ShortIds, ToolOut};

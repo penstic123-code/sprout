@@ -52,11 +52,8 @@ pub fn run(c: &Env) {
     let (files, dir) = (c.files, c.dir);
     let theme: Theme = files.load().expect("主题有错");
     // 图放进临时知识库的 files/，笔记里写 ../files/cup.png（和 attach 写的一样）。
-    let root = std::env::temp_dir().join("kb-co2-shots");
-    crate::demo::images(&root);
-    std::fs::create_dir_all(root.join(FILES_DIR)).expect("建 files 文件夹");
+    let root = crate::shots::demo_root("co2");
     let cup = root.join(FILES_DIR).join("cup.png");
-    std::fs::copy(root.join(kb_domain::note::NOTES_DIR).join("cup.png"), &cup).expect("复制演示图片");
     let (iw, ih) = image::image_dimensions(&cup).expect("读演示图片的尺寸");
     let aspect = iw as f64 / ih as f64;
 
@@ -84,7 +81,7 @@ pub fn run(c: &Env) {
         for (name, zoom) in ZOOMS {
             let mut v = s.view(size, zoom);
             v.center_on([200.0, 130.0]);
-            s.shoot_with(&format!("{}x{}-{name}", size.0, size.1), &snap, &theme, &[(v, ui(), 0.0), (v, ui(), 1.0), (v, ui(), 2.0)]);
+            s.shoot_with(&format!("{}-{name}", crate::shots::tag(size)), &snap, &theme, &[(v, ui(), 0.0), (v, ui(), 1.0), (v, ui(), 2.0)]);
         }
     }
 }

@@ -23,7 +23,7 @@ pub fn run(c: &Env) {
     let s0 = Arc::new(s0);
     let mut s = Shooter::new(&s0, dir);
     for size in SIZES {
-        let tag = format!("{}x{}", size.0, size.1);
+        let tag = crate::shots::tag(size);
         let entries = vec![Entry::User(ask.clone()), Entry::Ai(answer.clone())];
         let mut pane = ChatPane { entries: entries.clone(), ..ChatPane::default() };
         crate::chat_shots::shoot(&mut s, &s0, &theme, size, &format!("link-{tag}"), &mut pane, &[]);

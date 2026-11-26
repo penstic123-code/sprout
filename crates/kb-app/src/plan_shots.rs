@@ -7,15 +7,15 @@ use std::sync::Arc;
 
 use kb_domain::{view::Feeds, Id, Node, Relation, RelationKind, Snapshot, Status};
 use kb_theme::Theme;
-use kb_ui::{Input, UiState};
+use kb_ui::Input;
 
 use crate::{
     chat::ChatPane,
-    layers::{self, Pass},
+    layers,
     page::{Nav, Opens},
     overlays::{Effect, Overlay, PageIn},
     plan_page::PlanPage,
-    shots::{Env, Shooter, SIZES},
+    shots::{Rig, DAY, Env, Shooter, SIZES},
 };
 
 /// (标题, horizon, 父的下标, 属性)：horizon 空 = 待办。前五个是目标：下标 0、1 长期，2、3、4 中期。
@@ -52,9 +52,16 @@ const EVENTS: [(&str, u32, &str, &str, usize); 12] = [
     ("跑步 5 公里", 6, "08:30", "09:15", 3),
 ];
 
-pub fn run(c: &Env) {
-    let theme: Theme = c.files.load().expect("主题有错");
-    let day = "2026-11-26";
+/// 假白板和行：截图和基准（bench_pages.rs）共用。
+struct World {
+    snap: Arc<Snapshot>,
+    feeds: Feeds,
+    settings: kb_command::Settings,
+    ids: Vec<Id>,
+    events: Vec<Id>,
+}
+
+fn world() -> World {
     let settings = crate::vault::default_settings();
     let mut snap = crate::fake::flat(8);
     let ids: Vec<Id> = (0..GOALS.len()).map(|i| Id(0x9a9e_1000 + i as u128)).collect();
@@ -72,7 +79,8 @@ pub fn run(c: &Env) {
         }
     }
     // 本周从周一 2026-11-23 起；事件落在白板上（区域色签从那块白板取）。
-    let regions: Vec<Id> = snap.regions.keys().copied().collect();
+    let mut regions: Vec<Id> = snap.regions.keys().copied().collect();
+    regions.sort();
     let events: Vec<Id> = (0..EVENTS.len()).map(|i| Id(0x9a9e_2000 + i as u128)).collect();
     for (i, (title, d, from, to, r)) in EVENTS.iter().enumerate() {
         let id = events[i];
@@ -84,16 +92,28 @@ pub fn run(c: &Env) {
     crate::user_page_shots::add_page(&mut snap, &settings.page, 0x9a9e_0003, "日程", "plan", None);
     snap.rev = 1;
     let snap = Arc::new(snap);
-    let mut feeds = crate::views::run(&snap, &settings, day, &[], &Default::default());
+    let mut feeds = crate::views::run(&snap, &settings, DAY, &[], &Default::default());
     // 现在是周四 15:40（views.rs 平时每分钟盖真的）。
-    for f in feeds.values_mut() {
-        if let Some(clock) = Arc::make_mut(f).clock.as_mut() {
-            clock.now = format!("{day}T15:40");
-        }
+    crate::shots::pin_clock(feeds.values_mut());
+    World { snap, feeds, settings, ids, events }
+}
+
+/// 基准：日程页（周历 + 待安排）来回滚 `PAN_FRAMES` 帧，每帧交一份清单。
+pub(crate) fn pan(theme: &Theme, size: (u32, u32, f64), sink: &mut dyn FnMut(kb_scene::DrawList)) {
+    let w = world();
+    let mut sh = Shot::new(theme, &w.snap, &w.feeds, &w.settings.page, size);
+    sh.click_week();
+    for k in 0..crate::shots::PAN_FRAMES {
+        sink(sh.step(crate::shots::pan_wheel(size, k)));
     }
+}
+
+pub fn run(c: &Env) {
+    let theme: Theme = c.files.load().expect("主题有错");
+    let World { snap, feeds, settings, ids, events } = world();
     let mut s = Shooter::new(&snap, c.dir);
     for size in SIZES {
-        let tag = format!("{}x{}", size.0, size.1);
+        let tag = crate::shots::tag(size);
         let new = || Shot::new(&theme, &snap, &feeds, &settings.page, size);
         let mut sh = new();
         sh.shoot(&mut s, &format!("{tag}-plan"), Input::default());
@@ -136,9 +156,7 @@ struct Shot<'a> {
     comps: crate::comps::Parsed,
     cfg: &'a kb_command::PageSettings,
     size: (u32, u32, f64),
-    ui: UiState,
-    nav: Nav,
-    pane: ChatPane,
+    cover: Rig,
     page: PlanPage,
     now: f64,
 }
@@ -149,7 +167,7 @@ impl<'a> Shot<'a> {
         nav.mark(Opens::Plan);
         let mut page = PlanPage::default();
         page.show();
-        let mut sh = Shot { theme, snap, feeds: feeds.clone(), comps: crate::comps::parse(snap), cfg, size, ui: UiState::default(), nav, pane: ChatPane::default(), page, now: 0.0 };
+        let mut sh = Shot { theme, snap, feeds: feeds.clone(), comps: crate::comps::parse(snap), cfg, size, cover: Rig::new(nav, ChatPane::default()), page, now: 0.0 };
         // 先画一帧：块的矩形、命中表有了，后面才指得准。
         sh.step(Input::default());
         sh
@@ -162,17 +180,9 @@ impl<'a> Shot<'a> {
     }
 
     fn step(&mut self, input: Input) -> kb_scene::DrawList {
-        let theme = self.theme;
-        let (w, h, dpr) = self.size;
-        let win = [w as f32, h as f32];
-        let d = dpr as f32;
-        let pass = Pass { theme, input: &input, dpr: d, now: self.now, reduced: false, win, search: None, zen: false };
-        let f = PageIn { feeds: &self.feeds, comps: &self.comps, cfg: self.cfg, today: "2026-11-26", ..crate::shots::page_in(theme, self.snap, &input, win, d) };
-        let (pane, page, snap) = (&mut self.pane, &mut self.page, self.snap);
-        let (_, out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| {
-            ui.layer(layers::CHAT, |ui| pane.frame(ui, snap, theme, win, d));
-            ui.layer(layers::COVER, |ui| page.frame(ui, &f));
-        });
+        let f = PageIn { feeds: &self.feeds, comps: &self.comps, cfg: self.cfg, today: DAY, now: self.now, ..crate::shots::page_in(self.theme, self.snap, &input, self.size) };
+        let page = &mut self.page;
+        let (out, _) = self.cover.frame(&f, false, |ui| page.frame(ui, &f));
         self.page.handle(&out.events, &f);
         for e in self.page.take() {
             if let Effect::Light(view, goal) = e

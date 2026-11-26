@@ -50,7 +50,7 @@ pub fn run(c: &Env) {
         case("deco", InkTool::Deco, "pen", None, "", true, false, false, false),
     ];
     for size in SIZES {
-        let tag = format!("{}x{}", size.0, size.1);
+        let tag = crate::shots::tag(size);
         let mut view = sh.view(size, 0.8);
         let (win, d) = ([size.0 as f32, size.1 as f32], size.2 as f32);
         let area = layers::board_area(&theme, false, win, d);

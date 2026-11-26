@@ -44,6 +44,14 @@ pub struct Ui<'a> {
     pub hidden: Option<Id>,
 }
 
+/// 空白界面状态：没选中、没悬停、什么记号都没有。调用方写 `Ui { selected, ..Default::default() }`，加字段不用改各处的字面量。
+impl Default for Ui<'_> {
+    fn default() -> Self {
+        static NONE: std::sync::LazyLock<HashSet<Id>> = std::sync::LazyLock::new(HashSet::new);
+        Ui { cursor: None, selected: &NONE, drag: None, marks: Default::default(), size: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, bend: None, ink: false, sound: Default::default(), views: None, lift: None, preview: None, hidden: None }
+    }
+}
+
 /// 浮条的预览：实例 id → 预览时它的整份样式覆盖。`serial` 每换一份预览（含取消）加一，白板据此清样式缓存，不用每帧比内容。
 #[derive(Clone, Debug, Default)]
 pub struct Preview {

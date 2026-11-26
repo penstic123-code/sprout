@@ -26,7 +26,7 @@ pub fn run(c: &Env) {
     let mut s = Shooter::new(snap, dir);
     for size in SIZES {
         let mut run = Run::new(&theme, &cull, size);
-        let tag = format!("{}x{}", size.0, size.1);
+        let tag = crate::shots::tag(size);
         // 根空间：缩到第一个框收起成一叠、旁边看得到别的。
         run.stage.view.zoom = 0.12;
         run.stage.view.center_on(cull.spaces.pos_in(snap, cull.spaces.at[&first], 0));
@@ -64,7 +64,7 @@ fn ink_in_frame(snap: &Arc<Snapshot>, theme: &Theme, frame: Id, dir: &Path) {
     let mut s = Shooter::new(&with, dir);
     for size in SIZES {
         let mut run = Run::new(theme, &cull, size);
-        let tag = format!("{}x{}", size.0, size.1);
+        let tag = crate::shots::tag(size);
         run.fly_in(frame);
         run.shoot(&mut s, &format!("{tag}-ink-in"));
         run.escape();

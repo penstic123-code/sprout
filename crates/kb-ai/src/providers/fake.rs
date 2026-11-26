@@ -32,7 +32,11 @@ impl Fake {
     /// 默认脚本：建两张卡、放到白板、连一条线、嵌入白板，然后说一句收尾的话。
     /// 标题带一个时间尾巴，同一个知识库里反复跑也不会重名（连线按标题找卡）。
     pub fn demo() -> Fake {
-        let tag = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() % 100_000);
+        Fake::demo_tagged(SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() % 100_000))
+    }
+
+    /// 同 `demo`，尾巴由调用方给（离屏截图用固定的，两遍出来的图才一样）。
+    pub fn demo_tagged(tag: u128) -> Fake {
         let (a, b) = (format!("示例想法 {tag}"), format!("示例例子 {tag}"));
         Fake::new(vec![
             vec![

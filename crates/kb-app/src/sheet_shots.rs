@@ -21,7 +21,7 @@ pub fn run(c: &Env) {
         cols: [("a", "名称"), ("b", "数量"), ("c", "日期"), ("d", "买了")].map(|(key, label)| Col { key: key.into(), label: label.into() }).into(),
         rows: vec![row("r1", &[("a", "稿纸"), ("b", "12"), ("c", "2026-11-30"), ("d", "true")]), row("r2", &[("a", "墨水"), ("b", "3"), ("c", "2026-12-02"), ("d", "false")]), row("r3", &[])],
     };
-    let region = snap.regions.keys().next().copied().unwrap_or(Id(0));
+    let region = snap.regions.keys().min().copied().unwrap_or(Id(0));
     let id = Id(0x5ee7);
     snap.components.insert(id, Component { id, kind: kb_domain::sheet::KIND.into(), region, parent: None, pos: at, size: None, data: serde_json::to_string(&sheet).expect("表格能转 JSON") });
     let card = snap.nodes.keys().next().copied();
@@ -43,7 +43,7 @@ pub fn run(c: &Env) {
         for (name, zoom) in ZOOMS {
             let mut v = s.view(size, zoom);
             v.center_on([at[0] + 260.0, at[1] + 150.0]);
-            s.shoot(&format!("{}x{}-sheet-{name}", size.0, size.1), &theme, &[(v, plain(None), 0.0)]);
+            s.shoot(&format!("{}-sheet-{name}", crate::shots::tag(size)), &theme, &[(v, plain(None), 0.0)]);
         }
     }
 }

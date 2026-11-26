@@ -50,6 +50,7 @@ mod stage;
 mod ai;
 mod background;
 mod bench;
+mod bench_pages;
 mod board_bar;
 mod camera;
 mod camera_shots;
@@ -160,6 +161,10 @@ fn main() {
     // 文档线程全程序只在这里起一条（离屏的 --bench 不要，--shots 自己在 shots.rs 起）；书页位图和取文字各取自己的客户端。
     let offscreen = args.iter().any(|a| a == "--bench" || a == "--shots");
     let mut reader = (!offscreen).then(books::start_reader);
+    // 截图开库就要用：临时库里新建的卡 id 按计数出，两遍的图才一样（kb-command ids.rs）。
+    if args.iter().any(|a| a == "--shots") {
+        kb_command::fix_for_shots();
+    }
     let (feed, vault, notice) = if args.iter().any(|a| a == "--fake") {
         let count = arg("--nodes").and_then(|n| n.parse().ok()).unwrap_or(fake::COUNT);
         (Arc::new(Feed::new(fake::snapshot(count))), None, None)
