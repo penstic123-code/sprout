@@ -248,6 +248,7 @@ impl BoardPage {
             Reply::Component { id, rev, comp } => self.pane.previews.loaded_card(id, rev, comp),
             // 调色盘跳过了手写的、解析不了的覆盖：一句安静的状态告诉用户这几张没改。
             Reply::Restyled { skipped } if skipped > 0 => self.bar.notice = Some((format!("{skipped} 张卡的样式是手写的，没有改"), Instant::now())),
+            Reply::Rewrote { node, ok } => self.page.rewrote(node, ok),
             Reply::Restyled { .. } | Reply::Created(None) | Reply::Done => {}
         }
     }
@@ -269,6 +270,10 @@ impl Page for BoardPage {
 
     fn wants_board(&self) -> bool {
         true
+    }
+
+    fn quit(&mut self) -> Vec<Request> {
+        self.page.quit()
     }
 
     /// 会话、搜索、设置三行是白板页面里已有的东西，各自的页面做出来后改成 `Opens::Page`。

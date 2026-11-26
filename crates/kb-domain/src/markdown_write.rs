@@ -183,12 +183,26 @@ impl Draft {
         out.into_iter()
     }
 
-    /// 这一块的 Markdown（不带结尾换行）。
+    /// 这一块的 Markdown（不带结尾换行），放在行首、前面没有缩进时。
     pub fn write(&self) -> String {
+        self.write_at("")
+    }
+
+    /// 这一块的 Markdown（不带结尾换行）。indent：这块所在行行首的缩进（嵌套列表项），多行的字续行时补上，读回来还在这一项里。
+    /// 段落、标题、引文、列表项的每一行都过一遍行首规则（`lead`），读回来块的种类和字不变。
+    pub fn write_at(&self, indent: &str) -> String {
         let inline = || self.pieces().map(|(r, m)| inline(&self.text[r], m)).collect::<String>();
+        let lines = |sep: &str| inline().split('\n').map(lead).collect::<Vec<_>>().join(sep);
         match &self.kind {
-            Kind::Para => inline(),
-            Kind::Heading(n) => format!("{} {}", "#".repeat(*n as usize), inline().replace('\n', " ")),
+            Kind::Para => lines("\n"),
+            Kind::Heading(n) => {
+                let mut t = lead(&inline().replace('\n', " "));
+                // 结尾的 `#` 会被当成标题的收尾符号去掉。
+                if t.ends_with('#') {
+                    t.insert(t.len() - 1, '\\');
+                }
+                format!("{} {t}", "#".repeat(*n as usize))
+            }
             Kind::Item { number, task, .. } => {
                 let marker = number.map_or_else(|| "- ".to_string(), |n| format!("{n}. "));
                 let pad = " ".repeat(marker.len());
@@ -197,9 +211,9 @@ impl Draft {
                     Some(false) => "[ ] ",
                     None => "",
                 };
-                format!("{marker}{check}{}", inline().replace('\n', &format!("\n{pad}")))
+                format!("{marker}{check}{}", lines(&format!("\n{indent}{pad}")))
             }
-            Kind::Quote => format!("> {}", inline().replace('\n', "\n> ")),
+            Kind::Quote => format!("> {}", lines("\n> ")),
             Kind::Code { lang } => {
                 let fence = "`".repeat(longest_run(&self.text, '`').max(2) + 1);
                 format!("{fence}{lang}\n{}\n{fence}", self.text)
@@ -210,21 +224,84 @@ impl Draft {
     }
 }
 
-/// 几块接着写：同一串列表的相邻项之间一个换行（后面的项前面补 indent，和第一项同一层），别的块之间空一行。
-pub fn write(drafts: &[Draft], indent: &str) -> String {
-    let mut out = String::new();
-    for (i, d) in drafts.iter().enumerate() {
-        if i > 0 {
-            out.push_str(&gap(&drafts[i - 1].kind, &d.kind, indent));
-        }
-        out.push_str(&d.write());
+/// 一块和它原来的样子（编辑页写回用）：没改过的带原文 orig；gap 是它和前一块之间原来的空白（前一块还是原来那块时才有）。
+pub struct Part<'a> {
+    pub draft: &'a Draft,
+    pub orig: Option<&'a str>,
+    pub gap: Option<&'a str>,
+}
+
+/// 几块接着写：每块给出（它前面的空白，它的 Markdown）。没改过的块写原文、原来的空白照旧；新写的块前面按 `gap`，
+/// 列表项的缩进按它自己的 depth（`Indents`），不照搬别的哪一行。indent：第一块所在行行首原有的缩进。
+pub fn join(parts: &[Part], indent: &str) -> Vec<(String, String)> {
+    let mut ind = Indents::default();
+    let mut out: Vec<(String, String)> = Vec::with_capacity(parts.len());
+    for (i, p) in parts.iter().enumerate() {
+        let gap = match (p.gap, i) {
+            (Some(g), _) => g.to_string(),
+            (None, 0) => String::new(),
+            (None, _) => gap(&parts[i - 1].draft.kind, &p.draft.kind, &ind.of(&p.draft.kind)),
+        };
+        // 这块所在行的行首缩进：空白里最后一个换行后面那截（第一块前面没有换行，就是调用方给的那段）。
+        let at = match gap.rfind('\n') {
+            Some(n) => gap[n + 1..].to_string(),
+            None if i == 0 => indent.to_string(),
+            None => String::new(),
+        };
+        let text = p.orig.map_or_else(|| p.draft.write_at(&at), str::to_string);
+        ind.see(&p.draft.kind, &at, &text);
+        out.push((gap, text));
     }
     out
 }
 
-/// 两块之间写什么：同一串列表的相邻项一个换行加 indent，别的空一行。
+/// 几块新写的块接着写（从行首开始）。
+pub fn write(drafts: &[Draft]) -> String {
+    let parts: Vec<Part> = drafts.iter().map(|draft| Part { draft, orig: None, gap: None }).collect();
+    join(&parts, "").into_iter().map(|(g, t)| g + &t).collect()
+}
+
+/// 两块之间写什么：同一串列表的相邻项一个换行加 indent（下一项该有的缩进），别的空一行。
 pub fn gap(prev: &Kind, next: &Kind, indent: &str) -> String {
     if matches!(prev, Kind::Item { .. }) && matches!(next, Kind::Item { .. }) { format!("\n{indent}") } else { "\n\n".to_string() }
+}
+
+/// 一串列表里各层的缩进：记下写过（或原样留着）的项所在行的缩进和它的符号宽（`- `、`12. `）。
+/// 同层的新项照上一个同层项缩进；深一层的对齐上一层项的正文起点（CommonMark 认子项就看这个）；顶层不缩进。
+#[derive(Default)]
+struct Indents(Vec<(u8, String, usize)>);
+
+impl Indents {
+    fn see(&mut self, kind: &Kind, indent: &str, text: &str) {
+        let Kind::Item { depth, .. } = kind else { return self.0.clear() };
+        while self.0.last().is_some_and(|l| l.0 >= *depth) {
+            self.0.pop();
+        }
+        self.0.push((*depth, indent.to_string(), marker(text)));
+    }
+
+    fn of(&self, kind: &Kind) -> String {
+        let Kind::Item { depth, .. } = kind else { return String::new() };
+        if let Some(same) = self.0.iter().rev().find(|l| l.0 == *depth) {
+            return same.1.clone();
+        }
+        self.0.iter().rev().find(|l| l.0 < *depth).map_or_else(String::new, |up| format!("{}{}", up.1, " ".repeat(up.2)))
+    }
+}
+
+/// 列表项开头的符号连同后面的空格有多宽（`- `、`* `、`12. `、`3) `）：子项要缩进到这里。
+fn marker(text: &str) -> usize {
+    let b = text.as_bytes();
+    let sym = match b.first() {
+        Some(b'-' | b'*' | b'+') => 1,
+        _ => {
+            let n = b.iter().take_while(|c| c.is_ascii_digit()).count();
+            if n > 0 && matches!(b.get(n), Some(b'.' | b')')) { n + 1 } else { 0 }
+        }
+    };
+    let spaces = b[sym..].iter().take_while(|&&c| c == b' ').count();
+    // 符号后面空了五格以上时，正文从一格后算起（多出来的算缩进代码）。
+    sym + if (1..=4).contains(&spaces) { spaces } else { 1 }
 }
 
 fn inline(s: &str, m: Option<&Inline>) -> String {
@@ -246,16 +323,29 @@ fn inline(s: &str, m: Option<&Inline>) -> String {
     }
 }
 
-/// 普通字里会被读成标记的符号前面加反斜杠。
+/// 普通字里会被读成标记的符号前面加反斜杠（`&` 也转：不然字里的 `&amp;` 读回来变成 `&`）。
 fn escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
-        if matches!(c, '\\' | '*' | '_' | '`' | '[' | ']' | '$' | '<') {
+        if matches!(c, '\\' | '*' | '_' | '`' | '[' | ']' | '$' | '<' | '&') {
             out.push('\\');
         }
         out.push(c);
     }
     out
+}
+
+/// 一行字放在行首时不被读成块的开头。前导空白解析时会被吃掉（四个空格还会变成代码块），第一个写成字符实体；
+/// `#` `>` `-` `+` `=` `~` 打头、或一串数字后跟 `.` `)` 的，在那个符号前加反斜杠（`*` `_` `` ` `` `<` `[` 在 escape 里已经转了）。
+fn lead(line: &str) -> String {
+    let b = line.as_bytes();
+    let digits = b.iter().take_while(|c| c.is_ascii_digit()).count();
+    match b.first() {
+        Some(&c @ (b' ' | b'\t')) => format!("&#{c};{}", &line[1..]),
+        Some(b'#' | b'>' | b'-' | b'+' | b'=' | b'~') => format!("\\{line}"),
+        _ if digits > 0 && matches!(b.get(digits), Some(b'.' | b')')) => format!("{}\\{}", &line[..digits], &line[digits..]),
+        _ => line.to_string(),
+    }
 }
 
 fn longest_run(s: &str, c: char) -> usize {
@@ -307,6 +397,49 @@ mod tests {
         d.shortcut();
         assert_eq!(d.write(), "- [ ] 买菜");
         let d = Draft { kind: Kind::Item { depth: 0, number: None, task: None }, text: "b".into(), spans: Vec::new() };
-        assert_eq!(write(&[d.clone(), d], "  "), "- b\n  - b");
+        assert_eq!(write(&[d.clone(), d]), "- b\n- b");
+    }
+
+    /// 写出再读回：块的种类（含列表层级、序号、待办）和字都不变；字里行首像块开头的符号不会变成别的块。
+    #[test]
+    fn write_then_read_keeps_kinds_and_text() {
+        let d = |kind: Kind, text: &str| Draft { kind, text: text.into(), spans: Vec::new() };
+        let item = |depth, number, task, text: &str| d(Kind::Item { depth, number, task }, text);
+        let drafts = vec![
+            d(Kind::Para, "开头\n---\n- x\n# x\n1. x\n> x\n```\n+ y\n=\n    四格"),
+            d(Kind::Heading(2), "# 标题 #"),
+            item(0, Some(1), None, "一"),
+            item(1, None, None, "子\n- 不是子项"),
+            item(2, Some(1), None, "孙"),
+            item(1, None, Some(true), "又一个子"),
+            item(0, Some(2), None, "二"),
+            d(Kind::Quote, "引\n# 不是标题\n- 不是项"),
+            d(Kind::Para, "a & b &amp; c\n\t制表"),
+            item(0, None, None, "- 不是子项"),
+        ];
+        let md = write(&drafts);
+        let got: Vec<(Kind, String)> = parse(&md).iter().map(|b| Draft::read(b, &md)).map(|d| (d.kind, d.text)).collect();
+        let want: Vec<(Kind, String)> = drafts.into_iter().map(|d| (d.kind, d.text)).collect();
+        assert_eq!(got, want, "\n{md}");
+    }
+
+    /// 写回接在原文里的列表上：新项的缩进按它自己的层级（同层照同层、深一层对齐上一层的正文），不照搬第一行。
+    #[test]
+    fn new_items_indent_by_their_own_depth() {
+        let src = "1. 一\n   - 子";
+        let bs = parse(src);
+        let drafts: Vec<Draft> = bs.iter().map(|b| Draft::read(b, src)).collect();
+        let next = |k: &Draft, text: &str| Draft { text: text.into(), ..k.clone() };
+        let (child, top) = (next(&drafts[1], "新子"), next(&drafts[0], "新"));
+        let parts = [
+            Part { draft: &drafts[0], orig: Some("1. 一"), gap: None },
+            Part { draft: &drafts[1], orig: Some("- 子"), gap: Some("\n   ") },
+            Part { draft: &child, orig: None, gap: None },
+            Part { draft: &top, orig: None, gap: None },
+        ];
+        let out: String = join(&parts, "").into_iter().map(|(g, t)| g + &t).collect();
+        assert_eq!(out, "1. 一\n   - 子\n   - 新子\n1. 新");
+        let kinds: Vec<Kind> = parse(&out).into_iter().map(|b| b.kind).collect();
+        assert!(matches!(kinds[..], [Kind::Item { depth: 0, .. }, Kind::Item { depth: 1, .. }, Kind::Item { depth: 1, .. }, Kind::Item { depth: 0, .. }]), "{kinds:?}");
     }
 }

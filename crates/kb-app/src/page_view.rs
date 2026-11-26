@@ -101,6 +101,16 @@ impl PageView {
         self.typing.take_requests()
     }
 
+    /// 关窗口前：没写回的字全交出来。
+    pub fn quit(&mut self) -> Vec<Request> {
+        self.typing.quit()
+    }
+
+    /// 命令线程回了一次写回（没写进去时草稿留着再写）。
+    pub fn rewrote(&mut self, node: Id, ok: bool) {
+        self.typing.rewrote(node, ok);
+    }
+
     /// 停手写回的时刻（并进下一次重画）。
     pub fn wake(&self, theme: &Theme, now: f64) -> Option<Duration> {
         self.typing.wake(theme, now)
@@ -242,7 +252,7 @@ impl PageView {
         ui.layer(PAGE, |ui| {
             if let Some(doc) = &o.doc {
                 let mut items = Vec::new();
-                let drawn = page::paint(&mut items, f.theme, doc, &Sheet { rect, settled, half, scroll, alpha, dpr: d, screen_h, edit: overlay.as_ref() });
+                let drawn = page::paint(&mut items, f.theme, doc, &Sheet { rect, settled, half, scroll, alpha, dpr: d, screen_h, edit: overlay.as_ref() }, typing.text());
                 ui.prims(items);
                 (o.height, o.links) = (drawn.height, drawn.links);
                 typing.after(ui, f.theme, drawn.slots, d);

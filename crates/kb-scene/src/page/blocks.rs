@@ -1,4 +1,4 @@
-//! 块的排法：每种 `Kind` 一种（design/editor.md「排版块」表）。块的正文走 mod.rs `body`：加粗、斜体、双链下划线，有光标时按原文真排。
+//! 块的排法：每种 `Kind` 一种（design/editor.md「排版块」表）。块的正文走 mod.rs `body`：加粗、斜体、双链下划线，都交 kb-text 真排。
 //! 颜色都取纸的样式：墨（rule 色）画列表短线、方框、墨点；桌面色 fill2 是代码块的底；纸外缘 edge 是代码块那圈极淡的边；
 //! 划线 strike 压在做完的待办上；红 accent 只给 `red` 的那个引号（页里哪个块拿红由 mod.rs 一处定）。
 
@@ -6,11 +6,7 @@ use kb_domain::markdown::{Block, Kind, Mark, Run};
 use kb_theme::{PageRule, TextStyle};
 
 use super::{Col, body, doc::Photo, fill, frame, line, line_h, photo, styled, text};
-use crate::{
-    draw::Rect,
-    measure,
-    painter::Painter,
-};
+use crate::{draw::Rect, painter::Painter};
 
 /// 块前面留多少（逻辑像素）：小节标题、引文、照片、墨点前面更大；墨点后面也留它那份；同一串列表项之间不留。
 pub fn gap(r: &PageRule, prev: Option<&Kind>, kind: &Kind) -> f32 {
@@ -31,15 +27,15 @@ pub fn paint(p: &mut Painter, c: &Col, b: &Block, y: f32, red: bool, photo: Opti
     let (t, r, d) = (c.t, c.r, c.d);
     let (s, spans) = styled(&b.runs);
     match &b.kind {
-        Kind::Para => body(p, c, &s, &spans, &t.body, c.x, y, c.w),
-        Kind::Heading(_) => body(p, c, &s, &spans, &t.heading, c.x, y, c.w),
+        Kind::Para => body(p, c, &s, &spans, &t.body, c.x, y, c.w).0,
+        Kind::Heading(_) => body(p, c, &s, &spans, &t.heading, c.x, y, c.w).0,
         Kind::Item { depth, task: None, .. } => {
             let lead = c.x + *depth as f32 * r.indent * d;
             let lh = line_h(&t.body, d);
             let [bw, bh] = r.bullet.map(|v| v * d);
             fill(p, [lead + r.bullet_x * d, y + (lh - bh) / 2.0, lead + r.bullet_x * d + bw, y + (lh + bh) / 2.0], 0.0, c.paper.rule.color);
             let x = lead + r.indent * d;
-            body(p, c, &s, &spans, &t.body, x, y, c.x + c.w - x)
+            body(p, c, &s, &spans, &t.body, x, y, c.x + c.w - x).0
         }
         Kind::Item { depth, task: Some(done), .. } => todo(p, c, &s, &spans, *depth, *done, y),
         Kind::Quote => quote(p, c, b, y, red),
@@ -76,14 +72,13 @@ fn todo(p: &mut Painter, c: &Col, s: &str, spans: &[crate::draw::Span], depth: u
     }
     let x = bx + size + r.todo_gap * d;
     let w = c.x + c.w - x;
-    let h = body(p, c, s, spans, &ts, x, y, w);
-    // 编辑中的字是真排的，估宽折的行对不上，划线等写完再画。
-    if done && c.field.is_none() {
-        // 划线压在每一行字的中间：断行和 painter.text 用同一份 measure::wrap。
+    let (h, rows) = body(p, c, s, spans, &ts, x, y, w);
+    if done {
+        // 划线压在每一行字的中间：行就是 kb-text 排出来、画出来的那几行（编辑中也一样）。
         let st = c.paper.strike;
-        for (k, l) in measure::wrap(s, ts.size, ts.tracking, w / d, usize::MAX).iter().enumerate() {
-            let mid = y + (k as f32 + 0.5) * lh;
-            line(p, vec![[x, mid], [x + (measure::width(l, ts.size, ts.tracking) * d).min(w), mid]], st.color, st.width * d);
+        for r in rows.iter() {
+            let mid = y + (r[0] + r[1]) / 2.0 * p.k;
+            line(p, vec![[x, mid], [x + (r[2] * p.k).min(w), mid]], st.color, st.width * d);
         }
     }
     h
@@ -112,7 +107,7 @@ fn quote(p: &mut Painter, c: &Col, b: &Block, y: f32, red: bool) -> f32 {
     text(p, "\u{201C}", &mark, c.x, y - r.quote_lift * d, r.quote_indent * d);
     let x = c.x + r.quote_indent * d;
     let w = c.w - r.quote_indent * d;
-    let mut h = body(p, c, &said, &spans, &t.quote, x, y, w);
+    let mut h = body(p, c, &said, &spans, &t.quote, x, y, w).0;
     if let Some(by) = by {
         h += r.by_gap * d + text(p, &by, &t.small, x, y + h + r.by_gap * d, w);
     }
@@ -124,7 +119,7 @@ fn code(p: &mut Painter, c: &Col, s: &str, y: f32) -> f32 {
     let (r, d) = (c.r, c.d);
     let [px, py] = r.code_pad.map(|v| v * d);
     let dry = std::mem::replace(&mut p.dry, true);
-    let th = body(p, c, s, &[], &c.t.code, c.x + px, y + py, c.w - px * 2.0);
+    let th = body(p, c, s, &[], &c.t.code, c.x + px, y + py, c.w - px * 2.0).0;
     p.dry = dry;
     let rect: Rect = [c.x, y, c.x + c.w, y + th + py * 2.0];
     fill(p, rect, 0.0, c.paper.fill2);

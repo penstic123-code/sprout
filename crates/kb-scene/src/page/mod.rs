@@ -2,7 +2,8 @@
 //! 版面引擎不知道页在屏幕哪儿：给它纸此刻的矩形和停下来的矩形（版心宽按后者算，长成整页的过渡里字不重排），它排版、画、报内容多高和关系名字的位置。
 //! 纸放哪由 layout.rs `paper` 一处决定；纸本身是卡片那份纸（sheet.rs）。从上往下：路径、标题、元信息、短粗墨线（head.rs）→ 正文块（blocks.rs，照片在 photo.rs）→ 关系（relations.rs）。
 //! 红只有一处：页里第一个引文的大引号（paint 里定一次），其余引号、待办的勾都是墨。
-//! 编辑（design/editor.md「所见即所得的编辑」）：调用方给一份 `Overlay`——正在改的几块盖在原来那几块上，光标那块的字按 kb-text 真排（不预先折行），
+//! 正文不预先折行：每块的字交给调用方的 `Wrap`（kb-app 用 kb-text 真排，和渲染器画字、编辑时点字同一份排版）定高、取每行，页里不估宽。
+//! 编辑（design/editor.md「所见即所得的编辑」）：调用方给一份 `Overlay`——正在改的几块盖在原来那几块上；
 //! 选区、光标、组字下划线是调用方用 kb-text 算好的矩形，这里只画。每块正文那段字的排法记进 `Drawn::slots`，调用方点字、放光标按它排，和画的一致。
 
 pub mod blocks;
@@ -12,7 +13,7 @@ pub mod layout;
 pub mod photo;
 pub mod relations;
 
-use std::cell::Cell;
+use std::{cell::{Cell, RefCell}, sync::Arc};
 
 use kb_domain::{Id, markdown::{Block, Kind}};
 use kb_theme::{NodeStyle, PageEdit, PagePrint, PageRule, PageText, Rgba, TextStyle, Theme};
@@ -56,12 +57,16 @@ pub struct Overlay {
     pub caret: Caret,
 }
 
-/// 光标那块的字：kb-text 排出来的高和几组矩形，排版单位、相对这段字的左上角（这里乘系统缩放、加上字的位置）。
+/// 光标那块的字：kb-text 排出来的几组矩形，排版单位、相对这段字的左上角（这里乘系统缩放、加上字的位置）。
 pub struct Caret {
-    pub height: f32,
     pub caret: Rect,
     pub selection: Vec<Rect>,
     pub compose: Vec<Rect>,
+}
+
+/// 页上正文怎么折行：调用方交给 kb-text 真排。返回这段字的高和每行（上沿、下沿、字宽），排版单位、相对这段字的左上角。
+pub trait Wrap {
+    fn wrap(&mut self, t: &Text) -> (f32, Arc<[[f32; 3]]>);
 }
 
 /// 页上的一块（盖上编辑之后的顺序）来自哪儿。
@@ -99,13 +104,15 @@ pub struct Col<'a> {
     pub d: f32,
     pub screen_h: f32,
     pub edit: &'a PageEdit,
-    /// 正在画的这块有光标：它的正文按原文真排、画光标选区。
+    /// 正文折行（kb-text）。
+    pub wrap: RefCell<&'a mut dyn Wrap>,
+    /// 正在画的这块有光标：画光标、选区、组字下划线。
     pub field: Option<&'a Caret>,
     /// 正在画的这块的正文那段字（body 记下，paint 收走）。
     pub slot: Cell<Option<Text>>,
 }
 
-pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet) -> Drawn {
+pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mut dyn Wrap) -> Drawn {
     let d = s.dpr;
     let mut paper = doc.paper;
     if s.half {
@@ -120,7 +127,7 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet) -> Drawn 
 
     let r = &theme.ui.page;
     let (left, w) = layout::column(r, s.settled[2] - s.settled[0], s.half, d);
-    let mut col = Col { t: &theme.ui.page_text, r, print: &theme.ui.page_print, paper: &paper, x: s.rect[0] + left, w, d, screen_h: s.screen_h, edit: &theme.ui.page_edit, field: None, slot: Cell::new(None) };
+    let mut col = Col { t: &theme.ui.page_text, r, print: &theme.ui.page_print, paper: &paper, x: s.rect[0] + left, w, d, screen_h: s.screen_h, edit: &theme.ui.page_edit, wrap: RefCell::new(wrap), field: None, slot: Cell::new(None) };
     let top = s.rect[1] - s.scroll;
     let vis = [s.rect[1].max(0.0), s.rect[3].min(s.screen_h)];
     let mut y = top + if s.half { r.half_top } else { r.top } * d;
@@ -170,39 +177,34 @@ fn place(p: &mut Painter, vis: [f32; 2], y: f32, mut f: impl FnMut(&mut Painter,
     h
 }
 
-/// 块的正文那段字（带加粗、斜体、双链下划线）：记进 c.slot。有光标的块按原文画（kb-text 真排，不预先折行），
-/// 先铺选区、再字、再组字下划线和光标；高是 kb-text 排出来的。返回高度。
+/// 块的正文那段字（带加粗、斜体、双链下划线）：不预先折行，交给 `Wrap`（kb-text）真排定高，记进 c.slot。
+/// 有光标的块先铺选区、再字、再组字下划线和光标。返回高度和每行（排版单位，见 `Wrap`），待办的划线按它画。
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn body(p: &mut Painter, c: &Col, s: &str, spans: &[Span], ts: &TextStyle, x: f32, y: f32, w: f32) -> f32 {
-    let Some(f) = c.field else {
-        let start = p.out.len();
-        let h = p.styled(s, spans, ts, x, y, w, Align::Start, f32::INFINITY);
-        // 点字要知道这段怎么排：取刚出的那个文字图元（量的时候、空段落没出图元，就按同样的参数记一个原文的）。
-        let text = p.out[start..].iter().rev().find_map(|i| if let Prim::Text(t) = i { Some(t.clone()) } else { None });
-        c.slot.set(Some(text.unwrap_or_else(|| raw(p, s, spans, ts, x, y, w))));
-        return h;
-    };
+pub(crate) fn body(p: &mut Painter, c: &Col, s: &str, spans: &[Span], ts: &TextStyle, x: f32, y: f32, w: f32) -> (f32, Arc<[[f32; 3]]>) {
+    let t = raw(p, s, spans, ts, x, y, w);
+    let (h, rows) = c.wrap.borrow_mut().wrap(&t);
     let k = p.k;
     let at = |r: Rect| [x + r[0] * k, y + r[1] * k, x + r[2] * k, y + r[3] * k];
     let e = c.edit;
-    for r in &f.selection {
+    for r in c.field.iter().flat_map(|f| &f.selection) {
         fill(p, at(*r), 0.0, e.selection);
     }
-    let t = raw(p, s, spans, ts, x, y, w);
     if !p.dry {
         p.out.push(Prim::Text(t.clone()));
     }
-    for r in &f.compose {
-        let r = at(*r);
-        line(p, vec![[r[0], r[3]], [r[2], r[3]]], e.ink, e.compose * c.d);
+    if let Some(f) = c.field {
+        for r in &f.compose {
+            let r = at(*r);
+            line(p, vec![[r[0], r[3]], [r[2], r[3]]], e.ink, e.compose * c.d);
+        }
+        let r = at(f.caret);
+        fill(p, [r[0], r[1], r[0] + e.caret * c.d, r[3]], 0.0, e.ink);
     }
-    let r = at(f.caret);
-    fill(p, [r[0], r[1], r[0] + e.caret * c.d, r[3]], 0.0, e.ink);
     c.slot.set(Some(t));
-    f.height * k
+    (h * k, rows)
 }
 
-/// 不预先折行的文字图元：折行交给 kb-text（编辑中的字）。
+/// 不预先折行的文字图元：折行交给 kb-text。
 #[allow(clippy::too_many_arguments)]
 fn raw(p: &Painter, s: &str, spans: &[Span], ts: &TextStyle, x: f32, y: f32, w: f32) -> Text {
     let font = if ts.font.0.is_empty() { p.font } else { ts.font.0 };

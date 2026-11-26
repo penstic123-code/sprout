@@ -245,8 +245,9 @@ graph BT
 | `kb-ai/session.rs` | 170：thread::spawn | 167 |
 | `kb-app/background.rs` | 61：thread::Builder `kb-background` | 60 |
 | `kb-app/books.rs` | 71：thread::Builder `kb-book-pixels` | — |
-| `kb-app/ops.rs` | 146：thread::spawn | 144 |
+| `kb-app/ops.rs` | 148：thread::spawn | 146 |
 | `kb-app/organize_timer.rs` | 73：thread::spawn | — |
+| `kb-app/page_text.rs` | 18：thread::spawn | — |
 | `kb-app/player.rs` | 58：thread::Builder `kb-player` | 57 |
 | `kb-import/drop_box.rs` | 71：thread::Builder `kb-import-drop` | 58 |
 | `kb-import/export/mod.rs` | 135：thread::Builder `kb-export` | — |

@@ -82,7 +82,14 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
     // 打开时读最近的会话、准备 AI（命令线程上做）。
     app.out.send(Request::Open(None));
     el.run_app(&mut app).expect("运行失败");
-    // 收尾顺序：先放下页面（停掉正在跑的 AI 一轮），再让命令线程做完手上的写入、退出（Ops 的 drop 等它，知识库随之关掉）。
+    // 收尾顺序：各页先把没发出去的写入（编辑页没写回的字）交给命令线程，再放下页面（停掉正在跑的 AI 一轮），
+    // 最后让命令线程按顺序做完手上的写入、退出（Ops 的 drop 发 Quit 并等它，Quit 排在这些写入后面，知识库随之关掉）。
+    // 所有退出的路（关窗口、--close-after）都从 run_app 返回到这里，所以只此一处。
+    for p in &mut app.pages {
+        for r in p.quit() {
+            app.out.send(r);
+        }
+    }
     app.pages.clear();
     app.out.ops = None;
 }
