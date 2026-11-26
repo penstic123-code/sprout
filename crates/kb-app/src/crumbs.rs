@@ -31,10 +31,17 @@ impl Crumbs {
         let bar = theme.ui_style("board_bar", &[]);
         let arrow = ui.size("crumb_arrow");
         let mut x = area[0] + bar.padding * d;
-        // 第 0 格是"首页"，后面是 names；cells 的下标 k 对应 names 的第 k - 1 层。
-        let cells: Vec<&str> = std::iter::once(HOME).chain(names.iter().map(String::as_str)).collect();
+        // 第 0 格是"首页"，后面是 names（第 k 格是 names 的第 k - 1 层）。相邻两层同名（白板里放着同名的框）只留深的那一格，点它到深的那层。
+        let mut cells: Vec<(&str, UiId)> = Vec::new();
+        for (k, name) in std::iter::once(HOME).chain(names.iter().map(String::as_str)).enumerate() {
+            let cid = if k == 0 { home_id() } else { id(k - 1) };
+            match cells.last_mut() {
+                Some(prev) if prev.0 == name => *prev = (name, cid),
+                _ => cells.push((name, cid)),
+            }
+        }
         let last = cells.len() - 1;
-        for (k, name) in cells.iter().enumerate() {
+        for (k, &(name, cid)) in cells.iter().enumerate() {
             let part = if k == last { "crumb_current" } else { "crumb" };
             let s = theme.ui_style(part, &[]);
             let h = s.size[1] * d;
@@ -50,7 +57,6 @@ impl Crumbs {
             if k == last {
                 ui.label(cell, name, part);
             } else {
-                let cid = if k == 0 { home_id() } else { id(k - 1) };
                 ui.button_as(cid, cell, None, name, part, Flags::default());
             }
             ui.claim(cell);
