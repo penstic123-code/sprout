@@ -21,6 +21,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 | 剪贴板（粘贴图片、文件列表） | arboard | 3.7.0 | 在命令线程上读（kb-app `paste.rs`）；egui-winit 已带同一版，不多编译；2026-11-25 查 crates.io，3.7.0 发布于 2026-10-15 |
 | 录音播放、解码 | rodio（自带 symphonia） | 0.23.0 | kb-app `player.rs` 播放线程和 `media_probe.rs` 波形探测共用同一个解码器；default-features 关掉，只开 playback、mp3、mp4、flac、vorbis、wav；2026-11-25 查 crates.io |
 | 交给系统默认程序打开 | opener | 0.9.0 | 视频、解不开的录音（Windows 上是 ShellExecute），零编解码依赖；2026-11-25 查 crates.io |
+| PDF 渲染、取字 | pdfium-render（动态绑定 pdfium.dll，预编译库 bblanchon/pdfium-binaries chromium/8125） | 0.9.6 | 只在 kb-reader（check-deps 规则十）；特性只开 pdfium_8125，不开 thread_safe（只有文档线程用）、不开 image；dll 由 scripts/fetch-pdfium.ps1 按 SHA256 下到 third_party/pdfium/，package.ps1 放到程序旁边并把许可证原文拼进 NOTICE.txt；2026-11-25 查 crates.io |
 | 快照发布 | arc-swap | 1.9.5 | |
 | MCP | rmcp + tokio（只在 kb-mcp 里） | 3.11.0 / 1.54.1 | stdio 服务器 |
 | 模型 HTTP | reqwest | 0.13.5 | 直接调 Claude Messages API（流式 + 工具），不引入第三方 SDK；native-tls（系统 Schannel）。kb-ai 在后台线程里为每个 Claude 请求起一个小的 tokio current_thread 运行时，用异步版读流：三个时限分开——`timeout_secs` 总时限、`header_wait_secs` 等响应头、`cancel_poll_secs` 只是等待时醒来查取消的间隔 |
@@ -45,7 +46,8 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 
 | crate | 只做一件事 | 依赖 |
 |---|---|---|
-| `kb-domain` | 类型和纯规则：节点、四种关系、视觉实例、区域、笔迹、组件数据、消息内容块、`Change`（原子改动）及其逆操作、快照类型、存储接口（trait） | serde、aho-corasick（纯算法，标题自动链接用）、pulldown-cmark（Markdown 块模型，无默认特性） |
+| `kb-domain` | 类型和纯规则：节点、四种关系、视觉实例、区域、笔迹、组件数据、消息内容块、`Change`（原子改动）及其逆操作、快照类型、存储接口（trait） | serde、serde_json（属性值的引号读写）、aho-corasick（纯算法，标题自动链接用）、pulldown-cmark（Markdown 块模型，无默认特性） |
+| `kb-reader` | 书的解析、渲染、文字层、选字；文档线程（唯一持有 PDFium）和它的优先队列 | 暂无内部依赖 |
 | `kb-settings` | 分层设置：编进程序的默认值 + 知识库 `settings.toml` 逐项覆盖；表递归合并的唯一规则（主题分层也用它） | 无内部依赖 |
 | `kb-theme` | 读主题文件，分层合并，算出最终样式 | settings |
 | `kb-store` | Markdown 读写、SQLite、单一写入线程、操作日志、重建索引、文件监听；快照的发布处（`feed.rs`，ArcSwap，写入线程是唯一发布者） | domain、settings |
@@ -96,6 +98,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 | 后台计算（kb-app `background.rs`，每处一条） | 白板裁剪缓存重建（kb-scene `cull.rs` 的 `Job::run`）、聚焦排布、聊天里的白板预览；只算最新交来的一份，结果放 ArcSwap 给界面取；界面换下来的大块旧数据也送回这里释放 | 写库、碰窗口 |
 | 命令线程（kb-app 一个） | 收界面的请求（拖动、建卡、编辑、撤销），在命令层规划后交给写入线程并等结果；做完回一个事件，界面换快照。关窗口时界面先停 AI 一轮，再发 `Quit` 并等它做完手上的请求退出，知识库随之关掉；按截止时刻看钟（每处理完一个请求或等到时刻都看），到点起整理线程跑每日整理（kb-app `organize_timer.rs`），期间照常处理请求；整理线程跑完经 `Request::Organized` 把整轮操作 id 交回，记成一次撤销；读不了设置不整理；持有唯一一份设置 | 碰窗口和 GPU |
 | 整理线程（kb-app `organize_timer.rs`，同时只有一条） | 跑 `kb_ai::organize`：写入和 AI 聊天一轮一样经命令层交给写入线程，结果 id 交回命令线程 | 碰窗口；kb-app 自己调 `exec` |
+| 文档线程（kb-reader `thread.rs`，一条，线程名 kb-reader） | 唯一持有 PDFium（绑 dll 约 0.5 秒也在这里）；一个优先队列：开书 > 看得见的页 > 预取 > 文字层 > 导入取字（最低档，一次一页）；每个客户端（阅读页、导入管线）交“现在还缺的全部活”，新的一份换掉旧的；回信寄给提活的客户端并调它的 wake | 碰 GPU、界面状态；直接写库（取字结果经存储接口） |
 | 写入线程（一个） | 独占 SQLite 写连接和 Markdown 写入，从通道收操作；存储关掉时先停文件监听、再等它退出，之后库的文件没人拿着。空闲时分批归档 op_log；WAL 超过 `[store] wal_limit` 时 checkpoint；关库前空闲页超过 `vacuum_free_percent` 才 VACUUM（`kb-store/src/maintain.rs`） | — |
 | Tokio | 模型流式请求、MCP | 直接写库 |
 | Rayon | 布局、索引重建、历史回放；输入是不可变快照 | 直接写库 |
@@ -109,7 +112,6 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 
 **已设计未施工的线程**（施工的包把它们挪进上表、登记进 check-rules R14 名单；主人见 [ownership.md](ownership.md)）：
 
-- kb-reader 文档线程（一条，[design/reading.md](design/reading.md)）：唯一持有 PDFium；一个优先队列，看得见的页 > 预取 > 文字层 > 导入取字和 OCR。不许碰 GPU、界面状态，不直接写库（取字结果经存储接口）。
 - kb-import 导入线程（[design/inbox.md](design/inbox.md)）：读库外文件、复制附件、监听投递口，建卡交给命令线程。不许调 `exec`、碰窗口。
 - kb-app 播放线程（player.rs，线程名 kb-player，第一次放录音时起）：rodio 放录音、opener 打开视频；界面发命令，每帧不等锁读"在放哪条、放到哪"。录音波形探测走 background.rs 的 `Latest`（media_probe.rs），不另起线程；缓存在 `.kb/cache/media/`。
 - kb-store 备份线程（[design/sync.md](design/sync.md)）：慢的复制在这里，一致点由写入线程的 `Job::Backup` 给。不许写库。

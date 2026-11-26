@@ -49,4 +49,5 @@ Change（封闭、很少）  Note / Instance / Region / Session / Message / Comp
 ## 4.4 样式和移动的字段
 
 - `style { target, style?, pad? }`：style 和 pad 合起来是整份覆盖，不填就清除；pad 只对实例有效。
-- `move { instance, pos, parent?, size? }`：size 不填不改；收组件 id 等 VW1 加了 `Component::size` 再扩。
+- `move { instance, pos, parent?, size? }`：size 不填不改；`move` 也收组件 id（参数名仍是 `instance`）。
+- `connect` 加 `remove`；新命令 `update_view`。

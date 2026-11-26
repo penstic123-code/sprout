@@ -30,7 +30,7 @@ tags: [生活, 钱]
 |---|---|
 | `true` / `false` | bool |
 | 普通写法的整数或小数（`12`、`-3`、`3.5`；`007`、`1e5` 不算），输出时照原文 | number |
-| `YYYY-MM-DD`（后面可以跟 `T` 或空格加时间） | date，只留日期十个字 |
+| `YYYY-MM-DD`，后面可跟 `T` 或空格加 `HH:MM` | date：有时刻存成 `YYYY-MM-DDTHH:MM`，没有就只留日期十个字。条件只写日期时按那一天比。认法在 kb-domain `prop.rs` |
 | `[甲, 乙]`、`["甲", "乙"]`，或下一行起的 `- 甲` | list |
 | 其余，以及加了引号的一切 | text |
 
@@ -53,10 +53,10 @@ kb-command `query.rs`：一组卡 → 筛选 → 排序 → 可选分组，纯�
 | 键 | 类型 | 从哪来 | 谁要 |
 |---|---|---|---|
 | `title`、`kind`、`status` | text | 卡本身的字段 | 已有 |
-| `created` | date（只有日期） | ULID 里的时间戳，按本机时区取日期；不存 | 收集盒"时间"分组、视图"最近" |
-| `updated` | number | 快照里这张卡最后一次被改的版本号（越大越新）；只排序、比大小，不和日期比 | 视图"最近的笔记" |
-| `boards` | list | 这张卡的实例所在白板的名字；没摆就缺值 | 收集盒 |
-| `topics` | list | 直接包含它的 `kind: topic` 卡的标题；不在任何主题里就缺值 | 收集盒"主题"分组 |
+| `created` | date（只有日期） | ULID 里的时间戳，按本机时区取日期；不存 | 收集盒"时间"分组、视图"最近"；已做 |
+| `updated` | number | 快照里这张卡最后一次被改的版本号（越大越新）；只排序、比大小，不和日期比 | 视图"最近的笔记"；待定，做法见 decisions.md（2026-11-25） |
+| `boards` | list | 这张卡的实例所在白板的名字；没摆就缺值 | 收集盒；已做 |
+| `topics` | list | 直接包含它的 `kind: topic` 卡的标题；不在任何主题里就缺值 | 收集盒"主题"分组；已做 |
 
 日期带时刻（`YYYY-MM-DDTHH:MM`，周、日视图要）由 views.md 包 VW1 加进上面"类型按值认"的 date 一行，比较照旧按字面。
 
@@ -78,5 +78,7 @@ kb-command `query.rs`：一组卡 → 筛选 → 排序 → 可选分组，纯�
 filter = [{ key = "due", op = "le", value = "today" }, { key = "done", op = "ne", value = "true" }]
 sort = [{ key = "due" }]
 ```
+
+已做的存好的查询：`[views.today]`、`[views.inbox]`、`[views.goals]`。
 
 P14 因此不需要新的数据层：待办卡就是有 `due` 的卡，勾掉是 `set_property { key: "done", value: "true" }`，"今天"页面和主页看板的今日待办都读 `query { view: "today" }`。P16 的一个数据库视图同样只是一条查询（加上用哪种画法），存法以后和页面一起定。
