@@ -78,6 +78,8 @@ impl RenderSettings {
 pub struct Settings {
     pub ai: kb_ai::Settings,
     pub link: LinkSettings,
+    /// 画笔小纸里调过的（`[pen]`，pen.rs）。
+    pub pen: crate::pen::Pen,
 }
 
 impl Settings {
@@ -86,6 +88,6 @@ impl Settings {
         let all = kb_settings::load(LINK_DEFAULTS, vault)?;
         let get = |k: &str| all.get("link").and_then(|t| t.get(k)).and_then(|v| v.as_integer()).unwrap_or(1).max(1) as usize;
         let link = LinkSettings { min_chars: get("min_chars"), preview_lines: get("preview_lines") };
-        Ok(Self { ai: kb_ai::Settings::load(vault)?, link })
+        Ok(Self { ai: kb_ai::Settings::load(vault)?, link, pen: crate::pen::Pen::read(&all) })
     }
 }

@@ -40,6 +40,8 @@ struct Args {
     shape: Option<String>,
     brush: Option<String>,
     color: Option<String>,
+    size: Option<f32>,
+    alpha: Option<f32>,
     #[serde(default)]
     points: Vec<Vec<f64>>,
     #[serde(default)]
@@ -79,7 +81,9 @@ impl Command for Draw {
                 ("pos", pair("贴纸中心坐标 [x, y]，代替 target")),
                 ("points", array("点 [x, y] 或 [x, y, 压力 0–1]，所在空间的局部坐标", xy)),
                 ("brush", one_of("画笔；可省略", &strs(&draw_names().brushes))),
-                ("color", one_of("色板名；ink 即墨色，一般省略；颜色只在荧光笔、水彩和贴纸的平涂里", &[&["ink"], strs(&draw_names().colors).as_slice()].concat())),
+                ("color", string(&format!("色板名（ink、{}）或 #rrggbb；ink 即墨色，一般省略；颜色只在荧光笔、水彩和贴纸的平涂里", draw_names().colors.join("、")))),
+                ("size", json!({ "type": "number", "description": "粗细，画笔本身粗细的倍数；一般省略" })),
+                ("alpha", json!({ "type": "number", "description": "透明度 0–1，乘画笔本身的透明度；一般省略" })),
                 ("parent", id("空间：框的实例 id，root 或省略 = 根空间。points、pos、from_xy、to_xy 是那个空间里的局部坐标；连着卡画的取卡所在的空间")),
                 ("region", id("区域 id 或名字；可省略，取卡所在的区域")),
                 ("members", array("跟着的实例 id（手画的圈）", json!({ "type": "string", "description": "实例 id" }))),
@@ -192,6 +196,12 @@ impl Command for Draw {
         s.arrow |= a.arrow;
         s.label = a.note.filter(|n| !n.is_empty());
         s.color = a.color.filter(|c| c != "ink");
+        // 颜色不在 schema 里枚举（还能写 #rrggbb），名字在这里核对：AI 写错的名字报错，不存成笔迹再静默画成墨色。
+        if let Some(c) = s.color.as_deref().filter(|c| !draw_names().colors.iter().any(|n| n == c) && !hex(c)) {
+            return Err(format!("不认识的颜色：{c}"));
+        }
+        s.size = a.size.filter(|v| *v > 0.0);
+        s.alpha = a.alpha.map(|v| v.clamp(0.0, 1.0));
         // 空间：连着卡的取卡所在的空间（几张卡要在同一个空间，坐标才是一套）；否则看 parent 参数。
         if let Some(first) = cards.first() {
             if cards.iter().any(|i| i.parent != first.parent) {
@@ -224,6 +234,11 @@ impl Command for Draw {
         let id = s.id;
         Ok(Plan::write(vec![Change::Stroke { before: None, after: Some(s) }], json!({ "stroke": id })))
     }
+}
+
+/// "#rrggbb" 或 "#rrggbbaa"。
+fn hex(c: &str) -> bool {
+    c.strip_prefix('#').is_some_and(|h| matches!(h.len(), 6 | 8) && h.chars().all(|x| x.is_ascii_hexdigit()))
 }
 
 /// 参数里的"某张卡"：实例 id，或者卡片 id / 标题（取它在指定区域里的第一个实例，没指定区域就取任一个）。

@@ -17,9 +17,15 @@ pub struct Stroke {
     pub tool: String,
     /// [x, y, 压力 0–1]，所在空间的局部坐标。贴纸只有两点：贴纸横轴的起点和终点。
     pub points: Vec<[f64; 3]>,
-    /// 色板名（取它的线色）；不写用画笔自己的颜色。存名字不存颜色，换调色板时跟着变。
+    /// 色板名（取它的线色，换调色板时跟着变）或 "#rrggbb"（调色板的明度档、自选色，原样画）；不写用画笔自己的颜色。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    /// 粗细：画笔配方 width 的倍数；不写 = 1。画下时定死，之后改画笔小纸的滑杆不影响已有的笔迹。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<f32>,
+    /// 透明度：乘画笔配方的 alpha；不写 = 1。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alpha: Option<f32>,
     /// 末端画箭头。
     #[serde(default, skip_serializing_if = "is_false")]
     pub arrow: bool,
@@ -46,7 +52,7 @@ fn is_false(b: &bool) -> bool {
 impl Stroke {
     /// 只有必填项的空间笔迹；其余字段按需改。
     pub fn new(id: Id, region: Id, tool: &str, points: Vec<[f64; 3]>) -> Stroke {
-        Stroke { id, region, parent: None, tool: tool.into(), points, color: None, arrow: false, label: None, deco: None, members: Vec::new(), anchor: None, fit: false }
+        Stroke { id, region, parent: None, tool: tool.into(), points, color: None, size: None, alpha: None, arrow: false, label: None, deco: None, members: Vec::new(), anchor: None, fit: false }
     }
 
     /// 点和参照框一起换坐标（换空间：换算是平移加缩放，九宫格映射照样成立）。

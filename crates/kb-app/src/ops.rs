@@ -73,6 +73,8 @@ pub enum Request {
     /// 抬笔后的一条笔迹（draw）、橡皮擦这一笔擦掉的（erase）：各一次动作，可撤销。
     /// draw 命令的参数（sketch.rs 抬笔时拼好）。
     Draw(Value),
+    /// 改设置 `[pen]` 下的一项（画笔小纸的粗细、透明度、橡皮擦、收藏、最近用色，pen.rs）：路径和值。
+    Pen(Vec<String>, toml::Value),
     Erase(Vec<Id>),
     /// 确认（true）或拒绝一条建议关系：from、to、关系类型。一次动作，可撤销。
     Restate { from: Id, to: Id, ty: String, confirm: bool },
@@ -320,6 +322,12 @@ impl Worker {
             Request::Component { id, rev } => return Reply::Component { id, rev, comp: component_at(&self.engine, id, rev) },
             Request::Keep(args) => _ = self.act("keep", args),
             Request::Draw(args) => _ = self.act("draw", args),
+            Request::Pen(path, value) => {
+                let path: Vec<&str> = std::iter::once("pen").chain(path.iter().map(String::as_str)).collect();
+                if let Err(e) = kb_settings::set(&self.vault, &path, value) {
+                    eprintln!("画笔设置写不了：{e}");
+                }
+            }
             Request::Erase(ids) => _ = self.act("erase", json!({ "strokes": ids })),
             Request::Restate { from, to, ty, confirm } => {
                 self.act(if confirm { "confirm_relation" } else { "reject_relation" }, json!({ "from": from, "to": to, "type": ty }));

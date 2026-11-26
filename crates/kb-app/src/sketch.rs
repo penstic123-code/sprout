@@ -13,7 +13,11 @@ use kb_scene::{
 use kb_theme::Theme;
 use serde_json::{Value, json};
 
-use crate::ink_bar::Intent;
+use crate::{
+    ink_bar::Intent,
+    ink_pop::favorite_of,
+    pen::{Pen, Save},
+};
 
 pub enum Done {
     /// draw 命令的参数。
@@ -24,10 +28,12 @@ pub enum Done {
 
 pub struct Sketcher {
     pub tool: InkTool,
-    /// 当前画笔、贴纸、颜色（色板名；None = 画笔自己的颜色）。
+    /// 当前画笔、贴纸、颜色（色板名或 "#rrggbb"；None = 画笔自己的颜色）。
     pub brush: String,
     pub deco: String,
     pub color: Option<String>,
+    /// 用户调过的粗细、透明度、橡皮擦大小、收藏、最近用色（设置 [pen]，知识库打开时由 Reply::Opened 送来）。
+    pub pen: Pen,
     pub live: Option<Sketch>,
     /// 最后一次真的动了的时刻：停住够久再松手就拉直。
     still: Instant,
@@ -35,7 +41,7 @@ pub struct Sketcher {
 
 impl Default for Sketcher {
     fn default() -> Self {
-        Sketcher { tool: InkTool::Select, brush: "pen".into(), deco: "star".into(), color: None, live: None, still: Instant::now() }
+        Sketcher { tool: InkTool::Select, brush: "pen".into(), deco: "star".into(), color: None, pen: Pen::default(), live: None, still: Instant::now() }
     }
 }
 
@@ -45,29 +51,62 @@ impl Sketcher {
         self.tool != InkTool::Select
     }
 
-    /// 工具条上点了工具、画笔、贴纸或颜色。选画笔就切到画笔工具，选贴纸就切到贴纸工具。
-    pub fn pick(&mut self, i: Intent) {
+    /// 工具条上点了工具、画笔、贴纸、颜色，拖了滑杆，点了收藏。选画笔就切到画笔工具，选贴纸就切到贴纸工具。
+    /// 返回要写回设置的几项（滑杆只在松手那一帧写，拖动中只改这里的值）。
+    pub fn pick(&mut self, i: Intent, theme: &Theme) -> Vec<Save> {
+        let done = |d: bool, s: Save| if d { vec![s] } else { Vec::new() };
         match i {
             Intent::Tool(t) => self.tool = t,
             Intent::Brush(b) => (self.brush, self.tool) = (b, InkTool::Brush),
             Intent::Deco(d) => (self.deco, self.tool) = (d, InkTool::Deco),
-            Intent::Color(c) => self.color = c,
+            Intent::Color(c, d) => {
+                let save = c.as_deref().filter(|_| d).and_then(|c| self.pen.used(c, theme.stroke.recent as usize));
+                self.color = c;
+                return save.into_iter().collect();
+            }
+            Intent::Size(v, d) => return done(d, self.pen.set_size(&self.brush.clone(), v)),
+            Intent::Alpha(v, d) => return done(d, self.pen.set_alpha(&self.brush.clone(), v)),
+            Intent::Eraser(v, d) => return done(d, self.pen.set_eraser(v)),
+            Intent::Favorite(k) => {
+                let Some(f) = self.pen.favorites.get(k).cloned() else { return Vec::new() };
+                // 换成收藏的笔：这支画笔的粗细、透明度也一起回到收藏时的值（写回设置，下次选这支画笔还是这样）。
+                (self.brush, self.color, self.tool) = (f.brush.clone(), f.color, InkTool::Brush);
+                return vec![self.pen.set_size(&f.brush, f.size), self.pen.set_alpha(&f.brush, f.alpha)];
+            }
+            Intent::AddFavorite => {
+                let f = favorite_of(theme, self);
+                if self.pen.favorites.len() < theme.stroke.favorites as usize && !self.pen.favorites.contains(&f) {
+                    self.pen.favorites.push(f);
+                    return vec![self.pen.save_favorites()];
+                }
+            }
+            Intent::Unfavorite(k) => {
+                if k < self.pen.favorites.len() {
+                    self.pen.favorites.remove(k);
+                    return vec![self.pen.save_favorites()];
+                }
+            }
             Intent::NewCard | Intent::NewText => {}
         }
+        Vec::new()
     }
 
     pub fn press(&mut self, p: [f64; 2], pressure: f64, view: &Viewport, board: &Board, theme: &Theme) {
         let brush = if self.tool == InkTool::Deco { self.deco.clone() } else { self.brush.clone() };
-        self.live = Some(Sketch { tool: self.tool, brush, color: self.color.clone(), points: Vec::new(), erasing: HashSet::new() });
+        // 粗细、透明度是 1 就不带（笔迹里不写这两项）；贴纸不吃滑杆。
+        let pen = |v: f32| Some(v).filter(|v| (*v - 1.0).abs() > 1e-3 && self.tool == InkTool::Brush);
+        let (size, alpha) = (pen(self.pen.size(&brush, theme)), pen(self.pen.alpha(&brush, theme)));
+        self.live = Some(Sketch { tool: self.tool, brush, color: self.color.clone(), size, alpha, points: Vec::new(), erasing: HashSet::new() });
         self.moved(p, pressure, view, board, theme);
     }
 
     pub fn moved(&mut self, p: [f64; 2], pressure: f64, view: &Viewport, board: &Board, theme: &Theme) {
+        let eraser = self.pen.eraser(theme);
         let Some(sk) = self.live.as_mut() else { return };
         let w = view.to_world(p);
         let s = view.scale();
         if sk.tool == InkTool::Eraser {
-            sk.erasing.extend(board.strokes_near(w, theme.stroke.eraser.width as f64 * view.dpr / s));
+            sk.erasing.extend(board.strokes_near(w, eraser as f64 * view.dpr / s));
         } else {
             let n = sk.points.len();
             fit::push(&mut sk.points, [w[0], w[1], pressure], theme.stroke.sample as f64 * view.dpr / s);
@@ -107,7 +146,7 @@ impl Sketcher {
                 }
                 let members = if follow::closed(&points, st.close as f64) { follow::enclosed(snap, space, &points, &at) } else { Vec::new() };
                 let region = snap.region_at(space, [points[0][0], points[0][1]])?;
-                Some(Done::Draw(args(json!({ "region": region.to_string(), "parent": space.map(|p| p.to_string()), "brush": sk.brush, "color": color, "points": points, "members": members, "arrow": arrow }))))
+                Some(Done::Draw(args(json!({ "region": region.to_string(), "parent": space.map(|p| p.to_string()), "brush": sk.brush, "color": color, "size": sk.size, "alpha": sk.alpha, "points": points, "members": members, "arrow": arrow }))))
             }
             _ => None,
         }

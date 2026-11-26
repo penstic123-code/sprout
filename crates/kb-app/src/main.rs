@@ -50,6 +50,8 @@ mod fake;
 mod full_shots;
 mod focus;
 mod ink_bar;
+mod ink_pop;
+mod pen;
 mod interact;
 mod me_data;
 mod me_layout;

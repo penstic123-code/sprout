@@ -79,12 +79,15 @@ pub enum InkTool {
 }
 
 /// 正在画的一笔：点是世界坐标 [x, y, 压力]。橡皮擦这一笔擦到的笔迹先变淡，松手才发 erase。
-/// brush 是画笔名或贴纸名（看 tool），color 是色板名（None = 画笔自己的颜色）。
+/// brush 是画笔名或贴纸名（看 tool），color 是色板名或 "#rrggbb"（None = 画笔自己的颜色）。
 #[derive(Clone, Debug, Default)]
 pub struct Sketch {
     pub tool: InkTool,
     pub brush: String,
     pub color: Option<String>,
+    /// 粗细倍数、透明度倍数（画笔小纸的滑杆，同 Stroke 的 size / alpha）。
+    pub size: Option<f32>,
+    pub alpha: Option<f32>,
     pub points: Vec<[f64; 3]>,
     pub erasing: HashSet<Id>,
 }

@@ -163,10 +163,27 @@ impl<'a> Ui<'a> {
         if hover && self.input.pressed && self.st.active.is_none() {
             self.st.active = Some(id);
         }
+        if hover && self.input.context {
+            self.emit(Event::Context(id));
+        }
         let mine = self.st.active == Some(id);
         let focused = self.st.focus == Some(id);
         let by_key = focused && enabled && (self.input.key(Key::Enter) || self.input.key(Key::Space));
         Response { hover, pressed: mine && hover && self.input.down, clicked: enabled && ((self.input.released && mine && hover) || by_key), focused }
+    }
+
+    /// 能拖的一块（滑杆、色面）：在上面按下后，到松手为止每帧发 Slid（指针拖出框外也照样跟，值夹在 0–1）。
+    /// 返回交互结果和这一帧的位置（没在拖是 None），调用方按它画头，不等下一帧把值传回来，拖起来不慢一拍。
+    pub(crate) fn drag(&mut self, id: Id, rect: Rect, enabled: bool) -> (Response, Option<[f32; 2]>) {
+        let r = self.interact(id, rect, enabled);
+        let held = self.st.active == Some(id) && (self.input.down || self.input.released);
+        let at = self.input.pointer.filter(|_| held && enabled).map(|p| {
+            [(p[0] - rect[0]) / geom::width(rect).max(1.0), (p[1] - rect[1]) / geom::height(rect).max(1.0)].map(|v| v.clamp(0.0, 1.0))
+        });
+        if let Some(t) = at {
+            self.emit(Event::Slid(id, t, self.input.released));
+        }
+        (r, at)
     }
 
     /// 样式过渡后的当前值：每帧给出目标样式，kb-motion 把当前值推向目标。按着时走 [motion] press（短），别的走 hover。

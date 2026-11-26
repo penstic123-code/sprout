@@ -27,6 +27,7 @@ impl UiInput {
                 i.pressed |= down;
                 i.released |= !down;
             }
+            WindowEvent::MouseInput { state: ElementState::Released, button: MouseButton::Right, .. } => i.context = true,
             WindowEvent::MouseWheel { delta, .. } => {
                 // 往上滚（y > 0）是看更早的内容，kb-ui 的 wheel 正数是看更靠下的。
                 i.wheel -= match delta {

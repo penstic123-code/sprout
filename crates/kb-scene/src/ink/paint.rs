@@ -16,9 +16,14 @@ pub fn brush<'t>(theme: &'t Theme, name: &str) -> &'t Brush {
     theme.brush.get(name).or_else(|| theme.brush.get("pen")).expect("主题校验过 pen 一定在")
 }
 
-/// 笔迹的颜色：色板名取它的线色；"ink" 或不写就用 fallback（画笔或贴纸自己的颜色）。
+/// 笔迹的颜色：色板名取它的线色，"#rrggbb" 原样；"ink"、不写或认不出就是 fallback（画笔或贴纸自己的颜色）。
+/// 工具条的样条、调色板的色格也按它解（kb-app ink_pop.rs），所以笔迹和小纸上的颜色只有这一条规则。
+pub fn ink(theme: &Theme, name: Option<&str>, fallback: Rgba) -> Rgba {
+    name.and_then(|n| theme.palette.get(n).and_then(|p| p.get("line")).or_else(|| n.starts_with('#').then(|| Rgba::parse(n)).flatten())).unwrap_or(fallback)
+}
+
 fn color(theme: &Theme, name: Option<&str>, fallback: Rgba, alpha: f32) -> Color {
-    let [r, g, b, a] = name.and_then(|n| theme.palette.get(n)).and_then(|p| p.get("line")).unwrap_or(fallback).0;
+    let [r, g, b, a] = ink(theme, name, fallback).0;
     [r, g, b, a * alpha]
 }
 
@@ -30,8 +35,10 @@ pub fn stroke(out: &mut Vec<Prim>, s: &Stroke, pts: &[[f64; 3]], theme: &Theme, 
         }
         return;
     }
-    let b = brush(theme, &s.tool);
-    let c = color(theme, s.color.as_deref(), b.color, b.alpha * fade);
+    // 这条笔迹的粗细倍数：拷一份配方改 width（Brush 是 Copy，不分配），箭头头也跟着粗细走。
+    let base = brush(theme, &s.tool);
+    let b = &Brush { width: base.width * s.size.unwrap_or(1.0), ..*base };
+    let c = color(theme, s.color.as_deref(), b.color, b.alpha * s.alpha.unwrap_or(1.0) * fade);
     let (scale, dpr) = ((view.scale() * k) as f32, view.dpr as f32);
     let screen: Vec<[f64; 3]> = pts.iter().map(|p| { let q = view.to_screen([p[0], p[1]]); [q[0], q[1], p[2]] }).collect();
     let line = fit::curve(&screen, (theme.pencil.step * dpr) as f64);

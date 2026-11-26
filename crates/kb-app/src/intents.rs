@@ -31,7 +31,11 @@ impl BoardPage {
         match self.ink.handle(events, theme, &self.sketch) {
             Some(ink_bar::Intent::NewCard) => return Some((mid(), None)),
             Some(ink_bar::Intent::NewText) => return Some((mid(), Some(crate::canvas::TEXT))),
-            Some(pick) => self.sketch.pick(pick),
+            Some(pick) => {
+                for (path, value) in self.sketch.pick(pick, theme) {
+                    out.send(Request::Pen(path, value));
+                }
+            }
             None => {}
         }
         None

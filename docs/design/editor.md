@@ -120,7 +120,7 @@
 
 - **颜色和调色盘是一份数据**：画笔能选的颜色是墨 + 七个区域色（[ui-redesign.md](ui-redesign.md)「材质系统」，名单见 [ink.md](ink.md)）；和卡片元信息的小点、框的样式、调色盘用同一份。名单仍在 `assets/commands/defaults.toml` 的 `[draw] colors`（AI 的 `draw` 命令和工具条共用）。
 - **种类**：仍是 [ink.md](ink.md) 的 `[brush.*]` 配方和 `[draw] brushes` 名单。工具条弹出的那块里，每种画笔不再画图标，而是**用它自己的配方画一小段样条**（kb-scene `pencil.rs` 的 `brush` 照常出图元），所以加画笔不用画图标，`[brush.*] icon` 字段可以删掉。
-- 弹出块里上排画笔样条、下排色点；设置页"画笔"小节画的是同一块。
+- 弹出块（vpen 做完整，样子和控件见 [ink.md](ink.md)「工具条」）：画笔样条一排；当前颜色一格 + 粗细滑杆；透明度滑杆；点颜色格就地展开调色板（墨 + 七色的线色一排，下面 `[stroke] shades` 几档明度，最近用色，自选色方块 + 色相带）；收藏的笔一排 + "＋"（右键删）。橡皮擦再点一次是大小滑杆。用户调过的存设置 `[pen]`（`size` / `opacity` 按画笔、`eraser`、`favorites`、`recent`，kb-app `pen.rs`）；`[pen] default_brush / default_color` 和设置页"画笔"小节归 S5。
 
 ## 主题段
 
