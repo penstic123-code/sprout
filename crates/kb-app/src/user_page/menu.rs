@@ -56,7 +56,7 @@ impl BlockMenu {
         };
         let shows = |s: view::Show| (view.source.fits(s), s);
         let left = page_template::presets()
-            .into_iter()
+            .iter()
             .filter(|p| p.block.kind == view::KIND)
             .filter_map(|p| {
                 let v: View = serde_json::from_value(p.block.data.clone()).ok()?;
@@ -64,14 +64,14 @@ impl BlockMenu {
                 // 换了来源，原来的画法配不上就换成这一项自己的。
                 let show = if v.source.fits(view.show) { view.show } else { v.show };
                 let args = json!({ "title": v.title, "source": v.source, "query": v.query, "columns": v.columns, "limit": v.limit.unwrap_or(0), "show": show });
-                Some(Item { here, label: p.name, act: Act::View(args) })
+                Some(Item { here, label: p.name.clone(), act: Act::View(args) })
             })
             .collect();
         let right = view::SHOWS
             .into_iter()
             .map(shows)
             .filter(|(fits, _)| *fits)
-            .map(|(_, s)| Item { here: s == view.show, label: page_template::show_name(s), act: Act::View(json!({ "show": s })) })
+            .map(|(_, s)| Item { here: s == view.show, label: page_template::show_name(s).into(), act: Act::View(json!({ "show": s })) })
             .collect();
         self.open = Some(Open { block, at, columns: [("显示什么", left), ("怎么排", right)], drop: Item { here: false, label: "拿掉".into(), act: Act::Drop } });
     }

@@ -203,6 +203,12 @@ $rules += @{ Id = 'R24'; Level = '红'; Find = {
     Grep '"main"|kind: "note"' { param($p) $p -like 'crates/kb-command/*' }
 } }
 
+# R25 红（查：kb-command 里 `toml::from_str` 不在 LazyLock 初始化里；防：每次调用（甚至每帧）重新解析编进程序的 TOML，
+# 见审查 2026-11-26-topdown2-B B13。解析写在 `LazyLock::new(...)` 同一行）。
+$rules += @{ Id = 'R25'; Level = '红'; Find = {
+    Grep 'toml::from_str' { param($p) $p -like 'crates/kb-command/src/*' } | Where-Object { $_.Text -notmatch 'LazyLock' }
+} }
+
 # ---- 运行 ----
 if (Test-Path $baselineFile) { $base = [IO.File]::ReadAllLines($baselineFile, $utf8) | Where-Object { $_ } } else { $base = @() }
 $fail = 0; $freeze = @()

@@ -2,6 +2,8 @@
 //! 模板、加块写的位置和大小是格子数，建的时候乘设置 `[page] grid` 换成页面坐标（组件存中心 + 大小，和白板上一样）。
 //! 命令 update_page 建组件、界面列"加一块"的按钮都从这里取，模板怎么读只有一份。
 
+use std::sync::LazyLock;
+
 use kb_domain::{progress, relation_board, sheet, view, Component, Id};
 use serde::Deserialize;
 use serde_json::Value;
@@ -23,7 +25,7 @@ pub struct Block {
     pub data: Value,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 pub struct Template {
     pub name: String,
     #[serde(default, rename = "component")]
@@ -38,10 +40,13 @@ pub struct Preset {
     pub block: Block,
 }
 
+/// 模板只解析一次（toml 只在 LazyLock 里解析，check-rules R25）。
+static PARSED: LazyLock<Vec<(&str, Result<Template, String>)>> = LazyLock::new(|| TEMPLATES.iter().map(|(n, text)| (*n, toml::from_str(text).map_err(|e| format!("页面模板 {n} 坏了：{e}")))).collect());
+
 /// 模板名 → 模板。
 pub fn template(name: &str) -> Result<Template, String> {
-    let (_, text) = TEMPLATES.iter().find(|(n, _)| *n == name).ok_or_else(|| format!("没有这个页面模板：{name}（有 {}）", TEMPLATES.iter().map(|(n, _)| *n).collect::<Vec<_>>().join("、")))?;
-    toml::from_str(text).map_err(|e| format!("页面模板 {name} 坏了：{e}"))
+    let (_, t) = PARSED.iter().find(|(n, _)| *n == name).ok_or_else(|| format!("没有这个页面模板：{name}（有 {}）", TEMPLATES.iter().map(|(n, _)| *n).collect::<Vec<_>>().join("、")))?;
+    t.clone()
 }
 
 #[derive(Deserialize)]
@@ -51,18 +56,17 @@ struct File {
     shows: std::collections::BTreeMap<String, String>,
 }
 
-fn blocks_file() -> File {
-    toml::from_str(BLOCKS).expect("assets/pages/blocks.toml 坏了")
-}
+/// 只解析一次：界面每帧（"加一块"展开时）、每个点击都会问，不能每次重新解析 TOML。
+static BLOCKS_FILE: LazyLock<File> = LazyLock::new(|| toml::from_str(BLOCKS).expect("assets/pages/blocks.toml 坏了"));
 
 /// "加一块"能选的几种（文件编进程序，坏了是开发时的错）。
-pub fn presets() -> Vec<Preset> {
-    blocks_file().block
+pub fn presets() -> &'static [Preset] {
+    &BLOCKS_FILE.block
 }
 
 /// 一种画法在菜单里叫什么（blocks.toml `[shows]`；少一行是开发时的错，有测试守着）。
-pub fn show_name(show: view::Show) -> String {
-    blocks_file().shows.remove(show.key()).expect("blocks.toml [shows] 缺这种画法")
+pub fn show_name(show: view::Show) -> &'static str {
+    BLOCKS_FILE.shows.get(show.key()).expect("blocks.toml [shows] 缺这种画法").as_str()
 }
 
 /// 一块 → 页面 `region` 上的组件：`at`（格子）换成中心、`size`（格子）换成页面单位，最小 `[page] min` 格。

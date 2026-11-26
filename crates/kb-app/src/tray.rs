@@ -6,6 +6,7 @@
 
 use std::{cmp::Reverse, collections::HashSet};
 
+
 use kb_domain::{Id, Snapshot};
 use kb_motion::Motion;
 use kb_scene::{
@@ -17,9 +18,9 @@ use serde_json::json;
 
 use crate::{
     inbox_page::{
-        InboxPage,
+        Entry, InboxPage,
         card::{self, What},
-        pick, tint,
+        pick, what,
     },
     layers::{self, COVER},
     measure::Measure,
@@ -49,6 +50,16 @@ pub struct Tray {
     placed: HashSet<Id>,
     motion: Motion<f32>,
     measure: Measure,
+    /// 托盘里的卡（新的在前、去掉已放上白板的）和各自的版面：数据、主题、像素比、已放张数变了才重排，不每帧量字。
+    row: Option<(RowKey, Vec<Entry>, Vec<card::Layout>)>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct RowKey {
+    serial: u64,
+    theme: u64,
+    dpr: u32,
+    placed: usize,
 }
 
 fn inside(r: Rect, p: [f32; 2]) -> bool {
@@ -111,12 +122,22 @@ impl Tray {
         ui.icon_button_as(id("inbox"), r.inbox, Icon::Inbox, "toolbar_glyph", Flags::default());
 
         // 卡：收集盒页那份数据，新的在前；放上白板还没回数据的先藏。
+        inbox.refresh(f);
         let data = &inbox.data;
         self.placed.retain(|p| data.items.iter().any(|i| i.id == *p));
-        let mut whats: Vec<What> = data.items.iter().map(What::Card).chain(data.boards.iter().map(What::Board)).filter(|w| !self.placed.contains(&w.id())).collect();
-        whats.sort_by_key(|w| Reverse(w.ts()));
+        let key = RowKey { serial: inbox.serial(), theme: theme.version, dpr: d.to_bits(), placed: self.placed.len() };
         let spec = card::style(theme, &["inbox_card_tray"], None);
-        let (cw, gap) = (spec.size[0] * d, t.band * d);
+        let cw = spec.size[0] * d;
+        if self.row.as_ref().is_none_or(|(k, ..)| *k != key) {
+            let mut order: Vec<Entry> = (0..data.items.len()).map(Entry::Card).chain((0..data.boards.len()).map(Entry::Board)).collect();
+            order.retain(|e| what(data, *e).is_some_and(|w| !self.placed.contains(&w.id())));
+            order.sort_by_key(|e| Reverse(what(data, *e).map_or(0, |w| w.ts())));
+            let layouts = order.iter().filter_map(|e| what(data, *e)).map(|w| card::layout(theme, &mut self.measure, &w, cw, d, true)).collect();
+            self.row = Some((key, order, layouts));
+        }
+        let Some((_, order, layouts)) = &self.row else { unreachable!("上面刚填过") };
+        let whats: Vec<What> = order.iter().filter_map(|e| what(data, *e)).collect();
+        let gap = t.band * d;
         let content = (whats.len() as f32 * (cw + gap) - gap).max(0.0);
         let view_w = r.row[2] - r.row[0];
         // 竖滚轮转横滚；拖着的时候不滚。
@@ -125,23 +146,17 @@ impl Tray {
             self.scroll += f.input.wheel;
         }
         self.scroll = self.scroll.clamp(0.0, (content - view_w).max(0.0));
-        let rects: Vec<(Rect, card::Layout)> = whats
-            .iter()
-            .enumerate()
-            .map(|(i, w)| {
-                let l = card::layout(theme, &mut self.measure, w, cw, d, true);
-                let x = r.row[0] - self.scroll + i as f32 * (cw + gap);
-                let at = [x, r.row[1], x + cw, r.row[1] + l.height()];
-                (at, l.at(at))
-            })
-            .collect();
+        let rects: Vec<Rect> = layouts.iter().enumerate().map(|(i, l)| {
+            let x = r.row[0] - self.scroll + i as f32 * (cw + gap);
+            [x, r.row[1], x + cw, r.row[1] + l.height()]
+        }).collect();
 
         // 按下 / 拖 / 松手。
-        let hit = pointer.filter(|p| inside(r.row, *p) && ui.top(*p) == COVER).and_then(|p| rects.iter().position(|(c, _)| inside(*c, p)));
+        let hit = pointer.filter(|p| inside(r.row, *p) && ui.top(*p) == COVER).and_then(|p| rects.iter().position(|c| inside(*c, p)));
         if f.input.pressed
             && let (Some(i), Some(p)) = (hit, pointer)
         {
-            self.press = Some(Press { id: whats[i].id(), from: p, grab: [p[0] - rects[i].0[0], p[1] - rects[i].0[1]], dragging: false });
+            self.press = Some(Press { id: whats[i].id(), from: p, grab: [p[0] - rects[i][0], p[1] - rects[i][1]], dragging: false });
         }
         let threshold = card::style(theme, &["tray_ghost"], None).padding * d;
         if let (Some(pr), Some(p)) = (&mut self.press, pointer)
@@ -169,19 +184,20 @@ impl Tray {
         let ghost = card::style(theme, &["tray_ghost"], None);
         let mut out = vec![Prim::Clip { rect: r.panel, radius: t.radius * d, corner: t.corner }];
         let lifted = self.press.as_ref().filter(|p| p.dragging).map(|p| p.id);
-        for (w, (at, l)) in whats.iter().zip(&rects) {
+        for ((w, at), l) in whats.iter().zip(&rects).zip(layouts) {
             if at[2] < r.row[0] - gap || at[0] > r.row[2] + gap {
                 continue;
             }
+            let (at, l) = (*at, &l.at(*at));
             let region = match w {
-                What::Card(it) => it.dest.as_ref().and_then(|to| tint(theme, f.snap, to.region)),
+                What::Card(it) => it.tint.as_deref(),
                 What::Board(_) => None,
             };
-            let hover = lifted.is_none() && pointer.is_some_and(|p| inside(*at, p) && ui.top(p) == COVER);
-            let paint = card::Paint { l, hover, tint: region.as_deref(), now: f.unix, tray: true };
+            let hover = lifted.is_none() && pointer.is_some_and(|p| inside(at, p) && ui.top(p) == COVER);
+            let paint = card::Paint { l, hover, tint: region, now: f.unix, tray: true };
             let faint = lifted == Some(w.id());
             if faint {
-                out.push(Prim::Layer { clip: *at, alpha: ghost.opacity, transform: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0] });
+                out.push(Prim::Layer { clip: at, alpha: ghost.opacity, transform: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0] });
             }
             card::draw(&mut out, theme, w, &paint, d);
             if faint {
@@ -192,7 +208,8 @@ impl Tray {
         ui.prims(out);
         let held = self.press.as_ref().filter(|p| p.dragging);
         if let (Some(pr), Some(p)) = (held, pointer)
-            && let Some((w, (at, l))) = whats.iter().zip(&rects).find(|(w, _)| Some(w.id()) == lifted)
+            && let Some(((w, at), l)) = whats.iter().zip(&rects).zip(layouts).find(|((w, _), _)| Some(w.id()) == lifted)
+            && let l = &l.at(*at)
         {
             // 绕抓住的那一点歪 ghost.lift 度，再把那一点挪到指针上。
             let (s, c) = ghost.lift.to_radians().sin_cos();
