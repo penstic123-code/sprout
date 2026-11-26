@@ -19,13 +19,15 @@ pub fn prim(scene: &mut Scene, text: &mut TextCache, tiles: &mut Tiles, images: 
             None if *corner > 1.0 => scene.fill(Fill::NonZero, id, Color::new(*color), None, &smooth(rect, *radius, *corner)),
             None => scene.fill(Fill::NonZero, id, Color::new(*color), None, &rounded(rect, *radius)),
         },
-        Prim::Stroke { rect, radius, color, width, dash } => {
+        Prim::Stroke { rect, radius, corner, color, width, dash } => {
             let stroke = Stroke::new(*width as f64);
             // 周期不到 DASH_MIN 像素的虚线（远看）分辨不出一段段，按实线画。
             if dash[0] + dash[1] >= DASH_MIN {
                 scene.stroke(&stroke, id, Color::new(*color), None, &dashed(rect, *radius, *dash))
             } else if let Some(r) = sharp(rect, *radius) {
                 scene.stroke(&stroke, id, Color::new(*color), None, &r)
+            } else if *corner > 1.0 {
+                scene.stroke(&stroke, id, Color::new(*color), None, &smooth(rect, *radius, *corner))
             } else {
                 scene.stroke(&stroke, id, Color::new(*color), None, &rounded(rect, *radius))
             }

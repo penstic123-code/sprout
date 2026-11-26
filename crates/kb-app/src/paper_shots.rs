@@ -61,7 +61,7 @@ fn place(snap: &mut Snapshot, id: Id, parent: Option<Id>, pos: [f64; 2], size: O
     snap.instances.push(Instance { id, node: id, region: Id(0), parent, pos, size, style, pad: None });
 }
 
-fn snapshot() -> Snapshot {
+pub fn snapshot() -> Snapshot {
     let mut snap = Snapshot { rev: 1, nodes: HashMap::new(), instances: Vec::new(), regions: HashMap::new(), relations: Vec::new(), ..Snapshot::default() };
     let mut cards: Vec<Id> = Vec::new();
     let mut put = |snap: &mut Snapshot, c: &Card, parent: Option<Id>| {
@@ -99,7 +99,7 @@ fn snapshot() -> Snapshot {
     snap
 }
 
-fn view((w, h, dpr): (u32, u32, f64), zoom: f64) -> Viewport {
+pub fn view((w, h, dpr): (u32, u32, f64), zoom: f64) -> Viewport {
     let mut v = Viewport { pan: [0.0, 0.0], zoom, dpr, size: [w as f64, h as f64] };
     v.center_on(STAGE);
     v

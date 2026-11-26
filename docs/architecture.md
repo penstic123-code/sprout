@@ -151,7 +151,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 - 换皮肤 = 图元参数变了，图元种类不变。vello 只有一套管线，不为皮肤建管线。
 - 已有：实心圆角矩形、圆角矩形描边、折线、多环多边形（铅笔笔触）、阴影、文字段、裁剪（`Clip` … `Unclip` 成对，可嵌套；kb-ui 的列表和面板用它）、位图；其余按需再加。
 - 位图 `Prim::Image { rect, src, alpha }`（铺满 rect、居中裁）：src 是知识库里的相对路径，由 `kb_domain::image::path` 从 Markdown 写法解析（卡片、编辑页共用这一条规则）。kb-scene 只出图元、自己先铺占位；kb-render 的 `images.rs` 拥有缓存：每帧查表，缺的那档交给解码线程，解好的 RGBA 包成 ImageBrush 一直复用（vello 图集按 Blob 认，一张只上传一次），超过上限丢最久没画的（帧末做，这一帧画过的不丢）；解不开的在换快照时（`Renderer::retry_images`）再试。vello 0.12 在没有后绑定资源的帧会丢掉图集，所以每帧在画面外垫一笔透明渐变（`images.rs` 的 `keep_atlas`）。知识库文件夹由 kb-app 的 window.rs 传给 `Surface::new`，解码线程的醒来回调是窗口的 `request_redraw`；离屏截图用 `Renderer::wait_images` 等解完再画。
-- 圆角矩形的边框只有一个入口 `kb_scene::pencil::Pen::border`（卡片、控件、框选共用；干净线条时就是标准描边），`scripts/check-deps.ps1` 规则八卡住别处直接出 `Prim::Stroke`。虚线也走这里：`Prim::Stroke` 带 `dash`，渲染器沿边切段，放进一条路径描一次。
+- 圆角矩形的边框只有一个入口 `kb_scene::pencil::Pen::border`（卡片、控件共用；干净线条时就是标准描边；屏上粗细不变的界面线——选中框、手柄、框选框——走同文件的 `pencil::ring`，可带角形），`scripts/check-deps.ps1` 规则八卡住别处直接出 `Prim::Stroke`。虚线也走这里：`Prim::Stroke` 带 `dash`，渲染器沿边切段，放进一条路径描一次。
 - 背景模糊 vello 不直接提供，`kb-render` 用一次缩小 + 模糊的 wgpu 后处理实现；P1 先只做前七种，模糊放 P4 包①。
 - 以后要更特别的效果（纸张纹理、噪点、手绘抖动），在 `kb-render/src/effects/` 加一个 WGSL 效果文件，主题里用 `effect = "<名>"` 引用；不改 `DrawList` 的其他图元。
 - 聊天里嵌入的白板预览：同一个 `kb-scene` 换视口出绘制清单，裁进预览卡（`DrawList` 有图片图元之前不画成纹理），按（区域、版本、主题版本、尺寸）缓存。

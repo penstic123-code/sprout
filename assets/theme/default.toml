@@ -56,7 +56,8 @@ wash = "#C6DDF7"
 ink12 = "mix($ink, $clear, 0.88)"   # 墨 12%：格子第 1 档
 ink20 = "mix($ink, $clear, 0.8)"    # 墨 20%：AI 柱"整理"
 ink24 = "mix($ink, $clear, 0.76)"   # 墨 24%：格子第 2 档
-ink40 = "mix($ink, $clear, 0.6)"    # 墨 40%：格子第 3 档
+ink40 = "mix($ink, $clear, 0.6)"    # 墨 40%：格子第 3 档、框选框的线
+ink04 = "mix($ink, $clear, 0.965)"  # 墨 3.5%：框选框的底
 ink58 = "mix($ink, $clear, 0.42)"   # 墨 58%：AI 柱"对话"
 ink60 = "mix($ink, $clear, 0.4)"    # 墨 60%：格子第 4 档
 
@@ -110,6 +111,7 @@ s84 = 84
 w_ico      = 1.4
 w_ico_tick = 1.8
 w_sel      = 1.5
+sel_off    = 3     # 选中框离纸边（ui-redesign.md「白板编辑规矩」选中框）
 w_line     = 1.5
 w_link     = 1.3
 w_link_far = 1.6
@@ -322,11 +324,12 @@ fit = 0.88
 lift    = 1
 shadow2 = "$sh_lift"
 
-# 选中：同悬停的影子，再在四角外加裁切线（印刷品的裁切标记）——不加黑框、不用红。框选的框用 [stroke.lasso]。
+# 选中：同悬停的影子，外面一圈墨色细线（ui-redesign.md「白板编辑规矩」选中框）：屏上 1.5 px、离纸边 3 px，圆角和角形跟着卡；
+# 锁住的卡换淡墨 faint，右上角外一枚 lock 大的小锁。手柄、框选框、对齐线、尺寸小签见 [edit]。
 [state.selected]
 lift    = 1
 shadow2 = "$sh_lift"
-mark    = { size = [9, "$w_hair"], gap = 4, color = "$ink" }
+outline = { width = "$w_sel", off = "$sel_off", color = "$ink", faint = "$ink4", lock = 12 }
 
 # 聚焦时圈外的卡：淡出，不能点。
 [state.faded]
@@ -921,6 +924,25 @@ recent       = 8
 [stroke.eraser]
 color = "$hair"
 width = 10
+# 白板编辑（ui-redesign.md「白板编辑规矩」，样张 ED）：屏上的是逻辑像素，grid、min_* 是世界单位。字段见 kb-theme edit.rs。
+[edit]
+slop         = 4
+grid         = 8
+snap         = 6
+corner       = 8
+side         = [14, 5]
+side_min     = 56
+grab         = 16
+fill         = "$paper"
+ring         = "$ink"
+ring_width   = "$w_edge"
+min_card     = [120, 72]
+min_photo    = 100
+marquee      = { color = "$ink40", width = "$w_edge" }
+marquee_fill = "$ink04"
+guide        = { color = "$ink4", width = "$w_edge" }
+pill         = { fill = "$ink", ink = "$paper", size = "$t_meta", weight = "$w_medium", font = "$font_ui", pad = ["$s8", "$s2"], radius = "$r_s", at = [14, 20] }
+
 [stroke.lasso]
 color = "$ink"
 width = "$w_line"
@@ -2478,6 +2500,8 @@ ink   = ["M5 7H14", "M18 7H19", "M5 17H8", "M12 17H19", "M14 7A2 2 0 1 0 18 7A2 
 ink   = ["M12 4.6V19.4", "M4.6 12.2H19.4"]
 [doodle.up]
 ink   = ["M12 19V5.4", "M6.6 10.6L12 5.2L17.4 10.6"]
+[doodle.lock]
+ink   = ["M6 11L18 11L18 20L6 20Z", "M8.5 11L8.5 8C8.5 3.4 15.5 3.4 15.5 8L15.5 11"]
 [doodle.pointer]
 ink   = ["M5.6 3.6L18.6 11L13.2 12.6L10.6 18.6Z"]
 [doodle.pen]

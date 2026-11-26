@@ -1,4 +1,3 @@
-V2	assets/theme/default.toml	state.selected	mark.gap=4
 V2	assets/theme/default.toml	ui.paint_chip	mark.gap=3
 V2	assets/theme/default.toml	ui.skin_chip	mark.gap=3
 V4	assets/theme/default.toml	ui.title_link	opacity=0.8

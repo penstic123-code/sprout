@@ -74,6 +74,8 @@ pub struct BoardPage {
     /// 右键 / 中键拖动平移时上一个鼠标位置。
     pub pan: Option<[f64; 2]>,
     pub gesture: Interact,
+    /// 上一帧指针换成了哪个手柄方向的形状（没指着手柄是 None）：变了才告诉窗口。
+    handle_icon: Option<[i8; 2]>,
     /// 正在编辑的卡或线上的批注。
     pub editing: Option<Editing>,
     /// 触笔的压力 0–1；鼠标没有压力，固定为 1。
@@ -117,6 +119,7 @@ impl BoardPage {
             sketch: Sketcher::default(),
             pan: None,
             gesture: Interact::new(),
+            handle_icon: None,
             editing: None,
             pressure: 1.0,
             dropped: Vec::new(),
@@ -211,7 +214,11 @@ impl BoardPage {
                     self.pan = Some(p);
                 }
                 l.cursor = Some(p);
-                self.gesture.moved(p, &l.stage.board);
+                // 左键拖空白处 = 平移（ui-redesign.md「白板编辑规矩」多选）；Shift 拖才是框选。
+                if let Some(d) = self.gesture.moved(p, crate::interact::Mods { shift: l.shift, alt: l.alt }, &l.stage.board, &l.stage.view) {
+                    l.stage.camera.cancel();
+                    l.stage.view.pan = [l.stage.view.pan[0] + d[0], l.stage.view.pan[1] + d[1]];
+                }
                 self.sketch.moved(p, self.pressure, &l.stage.view, &l.stage.board, theme);
             }
             // 触笔：带压力的话记下来；手绘工具开着时按下、移动、抬起当作左键。
@@ -234,7 +241,8 @@ impl BoardPage {
                         self.press(cx);
                     }
                     (MouseButton::Left, ElementState::Released) => self.release(cx),
-                    (MouseButton::Right | MouseButton::Middle, s) => self.pan = if *s == ElementState::Pressed { l.cursor } else { None },
+                    // 中键拖也平移；右键留给菜单（restyle-v3.md 冲突 7）。
+                    (MouseButton::Middle, s) => self.pan = if *s == ElementState::Pressed { l.cursor } else { None },
                     _ => return false,
                 }
             }
@@ -252,6 +260,23 @@ impl BoardPage {
             _ => {}
         }
         true
+    }
+
+    /// 指着手柄（或正拖着）时指针换成那个方向的双箭头（ui-redesign.md「白板编辑规矩」手柄）；离开还原。变了才设。
+    fn cursor_icon(&mut self, l: &crate::window::Live, grab: Option<crate::interact::Grab>, theme: &kb_theme::Theme) {
+        use winit::window::CursorIcon;
+        let h = self.gesture.handle(grab, l.cursor, &theme.edit, l.stage.view.dpr as f32);
+        if h == self.handle_icon {
+            return;
+        }
+        self.handle_icon = h;
+        l.window.set_cursor(match h {
+            Some([-1, -1] | [1, 1]) => CursorIcon::NwseResize,
+            Some([1, -1] | [-1, 1]) => CursorIcon::NeswResize,
+            Some([_, 0]) => CursorIcon::EwResize,
+            Some(_) => CursorIcon::NsResize,
+            None => CursorIcon::Default,
+        });
     }
 
     /// 键盘 - / +：以窗口中心缩放一下（`[view] key`），和滚轮共用上下限。
@@ -397,14 +422,21 @@ impl Page for BoardPage {
         let hop = track.as_ref().filter(|t| !t.paused).and_then(|t| self.probe.shapes().get(&t.src)).map(|s| Duration::from_secs_f32(s.secs / theme.wave.points));
         // 拖动预览：祖先也选中的卡跟着框走，不再自己加一次位移（和松手时 ops::lifted 同一份规则）。
         let lifting = self.gesture.drag_offset(&l.stage.view).map(|d| (l.stage.board.drawn().map_or_else(|| self.gesture.selected.clone(), |c| crate::ops::lifted(&c.snap, &self.gesture.selected)), d));
+        // 改大小：那张卡按预览尺寸画、中心按偏移挪（松手后等快照时也是）；手柄、对齐线、小签、框选框是编辑记号。
+        let grab = crate::canvas::grab(theme, snap, &l.stage.board, &l.stage.view, &self.gesture.selected).filter(|_| self.editing.is_none() && !self.tree.on && !self.sketch.active());
+        self.cursor_icon(l, grab, theme);
+        let marks = self.gesture.marks(&l.stage.view, grab, l.cursor);
+        let sizing = self.gesture.sizing(&l.stage.view);
         let ui = Ui {
             cursor,
             selected: &self.gesture.selected,
-            drag: match &lifting {
-                Some((ids, d)) => Some((ids, *d)),
-                None => self.gesture.settling(),
+            drag: match (&lifting, sizing) {
+                (Some((ids, d)), _) => Some((ids, *d)),
+                (None, Some((ids, d, _))) => Some((ids, d)),
+                (None, None) => self.gesture.settling(),
             },
-            marquee: self.gesture.marquee(),
+            size: sizing.map(|(_, _, z)| z).or(self.gesture.settling_size()),
+            marks,
             editing: match &self.editing {
                 Some(Editing::Card(e)) => Some(e.inst),
                 _ => None,

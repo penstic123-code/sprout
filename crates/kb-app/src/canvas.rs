@@ -1,16 +1,16 @@
-//! 白板上的点按和编辑：左键按下 / 松开交给手势、拖线连卡、拖进框、拖线弯把手、四角缩放、建卡、卡片和批注的编辑开始与保存。
+//! 白板上的点按和编辑：左键按下 / 松开交给手势、拖线连卡、拖进框、拖线弯把手、手柄改大小、建卡、卡片和批注的编辑开始与保存。
 //! 写入一律发给命令线程（ops.rs），这里不等结果：拖动松手后卡片按预览位置画着，直到那次写入的快照回来。
 
 use std::{collections::HashSet, time::Instant};
 
 use kb_domain::{Id, Snapshot, media::Media};
-use kb_scene::{Board, components::Hit, draw::Rect, edge_hit::EdgeKey, fit};
+use kb_scene::{Board, Viewport, components::Hit, edge_hit::EdgeKey, fit, marks::Handles};
 use kb_theme::{Lod, Theme};
 
 use crate::{
     board_page::BoardPage,
     edit::{Edit, Editing},
-    interact::{Action, Grip},
+    interact::{Action, Grab, Mods},
     note_edit::NoteEdit,
     ops::Request,
     page::Cx,
@@ -30,20 +30,42 @@ fn size_of(theme: &Theme, snap: &Snapshot, inst: Id) -> Option<([f64; 2], String
     Some((size, kind))
 }
 
-/// 这个功能的卡能不能四角缩放、怎么缩：照片、视频锁比例，自由文字只改宽（design/canvas-objects.md「交互」）。
-fn grip_of(kind: &str) -> Option<Grip> {
+/// 这个功能的卡给哪些手柄：照片、视频只给四角（锁比例），自由文字只改宽，别的卡八个（ui-redesign.md「白板编辑规矩」手柄）。
+fn handles_of(kind: &str) -> Handles {
     match kind {
-        TEXT => Some(Grip::Width),
-        k if k == Media::Image.kind() || k == Media::Video.kind() => Some(Grip::Ratio),
-        _ => None,
+        TEXT => Handles::Width,
+        k if k == Media::Image.kind() || k == Media::Video.kind() => Handles::Corners,
+        _ => Handles::All,
     }
 }
 
-/// 只有一张卡被选中、它的功能许缩放时：它和它此刻的屏幕矩形。
-fn grip(snap: &Snapshot, board: &Board, selected: &HashSet<Id>) -> Option<(Id, Rect, Grip)> {
-    let [id] = selected.iter().copied().collect::<Vec<_>>()[..] else { return None };
-    let g = grip_of(&snap.nodes.get(&snap.instance(id)?.node)?.kind)?;
-    Some((id, board.bounds(selected)?, g))
+/// 卡锁住了没有（kb_domain::prop::LOCKED）：锁住的不跟着拖、不出手柄。
+fn locked(snap: &Snapshot, inst: Id) -> bool {
+    snap.instance(inst).is_some_and(|i| kb_domain::prop::flag(snap, i.node, kb_domain::prop::LOCKED))
+}
+
+/// 此刻能改大小的那张卡：只选中一张、不是区域或文件夹（它们的大小跟着里面的卡走）、没锁、画在屏上。
+/// k = 局部单位 / 当前空间的世界单位（屏上宽 ÷ 缩放 是世界宽）；最小尺寸取 [edit]，照片的高跟着比例。
+pub fn grab(theme: &Theme, snap: &Snapshot, board: &Board, view: &Viewport, selected: &HashSet<Id>) -> Option<Grab> {
+    let mut it = selected.iter().copied();
+    let (Some(id), None) = (it.next(), it.next()) else { return None };
+    if board.is_frame(id) || locked(snap, id) {
+        return None;
+    }
+    let rect = board.index().rect(id)?;
+    let (s, kind) = size_of(theme, snap, id)?;
+    let w = f64::from(rect[2] - rect[0]) / view.scale();
+    if w <= 0.0 || s[0] <= 0.0 {
+        return None;
+    }
+    let set = handles_of(&kind);
+    let e = &theme.edit;
+    let min = match set {
+        Handles::Corners => [e.min_photo, e.min_photo * s[1] / s[0]],
+        Handles::Width => [e.min_card[0], 0.0],
+        Handles::All => e.min_card,
+    };
+    Some(Grab { id, rect, set, k: s[0] / w, min })
 }
 
 impl BoardPage {
@@ -85,8 +107,9 @@ impl BoardPage {
             cx.out.send(Request::SetProps { nodes: vec![*node], props: props.clone() });
             return;
         }
-        let grip = grip(snap, &l.stage.board, &self.gesture.selected).filter(|_| !tree);
-        let action = self.gesture.press(p, l.shift, &l.stage.board, &l.stage.view, Instant::now(), grip);
+        let grab = grab(theme, snap, &l.stage.board, &l.stage.view, &self.gesture.selected).filter(|_| !tree);
+        let mods = Mods { shift: l.shift, alt: l.alt };
+        let action = self.gesture.press(p, mods, &l.stage.board, &l.stage.view, Instant::now(), grab, &|i| locked(snap, i), &theme.edit);
         // 树状图里的位置是临时的：只能点选、双击进框，不拖、不框选、不建卡（和聚焦一样，不改库）。
         if tree {
             self.gesture.hold();
@@ -97,7 +120,7 @@ impl BoardPage {
         let frame = |id: Id| shown.and_then(|c| c.spaces.at.get(&id).map(|&k| c.spaces.items[k].frame.is_some())).unwrap_or(false);
         match action {
             Some(Action::Create(pos)) if !tree => self.create_at(cx, pos, None),
-            Some(Action::Edit(inst)) if frame(inst) => self.fly_in(cx, inst),
+            Some(Action::Edit(inst) | Action::Fly(inst)) if frame(inst) => self.fly_in(cx, inst),
             // 双击录音、视频卡是放 / 打开（design/canvas-objects.md「交互」播放），自由文字是原地编辑，别的卡打开编辑页（page_view.rs）。
             Some(Action::Edit(inst)) if card && !tree => {
                 if !self.play(cx, inst) {
@@ -131,7 +154,7 @@ impl BoardPage {
             }
             return;
         }
-        match self.gesture.release(l.shift, &l.stage.view) {
+        match self.gesture.release(Mods { shift: l.shift, alt: l.alt }, &l.stage.view) {
             Some(Action::Move(ids, delta)) => {
                 // 框和它里面的卡一起选中时只拖框（里面的跟着走），预览和写入用同一份。
                 let ids = l.stage.board.drawn().map_or(ids.clone(), |c| crate::ops::lifted(&c.snap, &ids));
@@ -148,7 +171,7 @@ impl BoardPage {
                 }
             }
             Some(Action::Link(from, at)) => self.link(cx, from, at),
-            Some(Action::Resize { id, fixed, ratio }) => Self::resize(cx, id, fixed, ratio),
+            Some(Action::Resize { id, shift, size, fit }) => Self::resize(cx, id, shift, size, fit),
             Some(Action::Bend(key, at)) => _ = cx.out.send(Request::Bend { from: key.from, to: key.to, ty: key.ty, at }),
             // 视图的行拖到收卡的地方（别的列、四象限的别处）：写上那里要的属性；落在别处什么也不做。
             Some(Action::Row(node, Some(at))) => {
@@ -179,19 +202,19 @@ impl BoardPage {
         }
     }
 
-    /// 四角缩放松手：新宽 = 原宽 × ratio；照片按原比例定高，自由文字按文字重算高（fit.rs，和放进来时同一份量法）。
-    /// 没动的那个角留在原处，中心跟着挪。都在实例所在空间的局部坐标里算，框里的卡也一样。
-    fn resize(cx: &mut Cx, id: Id, fixed: [f64; 2], ratio: f64) {
+    /// 改大小松手：中心挪 shift、新尺寸 size（实例所在空间的局部单位，框里的卡也一样，interact.rs 已换好）。
+    /// 自由文字（fit）只改宽：高按文字重算（fit.rs，和放进来时同一份量法），上边留在原处。
+    fn resize(cx: &mut Cx, id: Id, shift: [f64; 2], size: [f64; 2], fit: bool) {
         let (snap, theme) = (cx.snap, cx.theme);
         let (Some((s, kind)), Some(i)) = (size_of(theme, snap, id), snap.instance(id)) else { return };
-        let w = s[0] * ratio;
-        let h = match grip_of(&kind) {
-            Some(Grip::Width) => snap.nodes.get(&i.node).map_or(s[1], |n| fit::height(theme, &kind, &n.title, &n.body, w, None)),
-            _ => s[1] * ratio,
-        };
-        let corner = [i.pos[0] + fixed[0] * s[0] / 2.0, i.pos[1] + fixed[1] * s[1] / 2.0];
-        let pos = [corner[0] - fixed[0] * w / 2.0, corner[1] - fixed[1] * h / 2.0];
-        cx.out.send(Request::Resize { inst: id, pos, size: [w, h] });
+        let mut pos = [i.pos[0] + shift[0], i.pos[1] + shift[1]];
+        let mut size = size;
+        if fit {
+            let h = snap.nodes.get(&i.node).map_or(s[1], |n| fit::height(theme, &kind, &n.title, &n.body, size[0], None));
+            pos[1] += (h - s[1]) / 2.0;
+            size[1] = h;
+        }
+        cx.out.send(Request::Resize { inst: id, pos, size });
     }
 
     /// 拖动松手时鼠标下面最深的那个框（拖着的卡和它们里面的不算）；没有就是 None（留在当前空间）。

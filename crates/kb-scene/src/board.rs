@@ -25,14 +25,13 @@ use crate::{
     edge::{self, End},
     edge_hit::{self, EdgeLine},
     frame::{self, Pivot},
-    hit, ink,
+    hit, ink, marks,
     lift::{Kind, Lift, Lifted},
     lod,
     looks::Looks,
     node::NodeView,
     painter::Painter,
     paper,
-    pencil::Pen,
     proposal, route,
     sheet,
     space::{Config, Item, Open, Shown, SpaceView, style_of},
@@ -199,6 +198,11 @@ impl Board {
     /// 这个实例是不是框（里面装着别的卡），按正在画的缓存答（`SpaceView::at` 按 id 查，不扫全部实例）；缓存里没有就不是。
     pub fn is_frame(&self, id: Id) -> bool {
         self.drawn().and_then(|c| c.spaces.at.get(&id).map(|&k| c.spaces.items[k].frame.is_some())).unwrap_or(false)
+    }
+
+    /// 上一帧的命中表（区域名、框选、对齐吸附用，hit.rs）。
+    pub fn index(&self) -> &hit::Index {
+        &self.index
     }
 
     /// 屏幕点下最上面的实例（按上一帧画的位置）。
@@ -423,6 +427,8 @@ impl Board {
         let no_title = |_: usize| "";
         let mut top = Vec::new();
         let mut rects: Vec<(Id, Rect)> = Vec::new();
+        // 展开的区域的名字那一行（点区域名选中 / 飞过去，hit.rs）。
+        let mut names: Vec<(Id, Rect)> = Vec::new();
         let mut drawn = std::mem::take(&mut self.drawn);
         for k in self.touched.drain(..) {
             if let Some(e) = drawn.get_mut(k) {
@@ -476,7 +482,7 @@ impl Board {
                 frame::peek(&mut bodies, &pv, theme);
             }
             pv.opacity = p;
-            frame::tab(&mut tabs, &pv, theme);
+            names.push((inst.id, frame::tab(&mut tabs, &pv, theme)));
             rects.push((inst.id, rect));
             mark(&mut drawn, c, End { at: centre(rect), rect, opacity: p });
             // 当前空间里直接展开的框盖满视口、短边够大：报进入（再往里的框等进去以后成了第一层再说）。
@@ -569,6 +575,10 @@ impl Board {
             if let Some(z) = inst.size {
                 target.size = z.map(|v| v as f32);
             }
+            // 正在改大小的那张按预览尺寸画（正文跟着重排），松手、快照回来前也是。
+            if let Some((_, z)) = ui.size.filter(|(id, _)| *id == inst.id) {
+                target.size = z.map(|v| v as f32);
+            }
             let center = view.to_screen(p.at).map(|v| v as f32);
             let mut nv = NodeView {
                 style: &target,
@@ -608,7 +618,8 @@ impl Board {
             if nv.editing {
                 edit = Some(nv.edit_box());
             }
-            nv.paint(if hover { &mut top } else { &mut items });
+            // 悬停的、选中的卡画在最上层（按过的卡到最上层，ui-redesign.md「白板编辑规矩」移动）。
+            nv.paint(if hover || flags[1] { &mut top } else { &mut items });
             if !faded {
                 rects.push((inst.id, rect));
             }
@@ -802,12 +813,9 @@ impl Board {
             let r = rects.remove(i);
             rects.push(r);
         }
-        self.index = hit::Index::new(rects);
-        if let Some(m) = ui.marquee {
-            // 框选的框和套索同一种线（[stroke.lasso]）：卡片是纸、选中不再靠描边，框选的框不能借卡片的样子。
-            let sel = &theme.stroke.lasso;
-            Pen { pencil: &theme.pencil, color: sel.color.0, width: sel.width * dpr, dpr, seed: 0 }.border(&mut items, m, 0.0, dpr, true, [0.0, 0.0]);
-        }
+        self.index = hit::Index::new(rects, names, ui.selected);
+        // 编辑记号盖在最上面：区域和文件夹的选中框、对齐线、框选框、手柄、尺寸小签。
+        marks::paint(&mut items, &ui.marks, ui.selected, &self.index, snap, sp, theme, dpr);
         // 当前框的内容缩到视口的 exit 倍以下，或者当前框没了：报退出。
         let exit = lost || sp.spaces[cur].owner.is_some_and(|o| {
             let z = sp.items[o].size;

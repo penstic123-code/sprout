@@ -116,7 +116,7 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files) -> bool {
             spot.poll(stage.camera.here());
             let drag = ui_drag.map(|d| (&picked, d));
             let selected = if ui_drag.is_some() { &picked } else { &none };
-            let ui = Ui { cursor: None, selected, drag, marquee: None, editing: None, focus: spot.view(), sketch: None, proposals: &[], link: None, note_edit: None, bend: None, ink: false, sound: Default::default(), views: None, lift: None };
+            let ui = Ui { cursor: None, selected, drag, marks: Default::default(), size: None, editing: None, focus: spot.view(), sketch: None, proposals: &[], link: None, note_edit: None, bend: None, ink: false, sound: Default::default(), views: None, lift: None };
             let list = stage.draw(cur, &theme, &ui, None, frame_no as f64 / 60.0).list;
             let tb = Instant::now();
             renderer.render(&device, &queue, &list, &target, [w, h]);
@@ -323,7 +323,7 @@ fn flat_pan(theme: &kb_theme::Theme, device: &wgpu::Device, queue: &wgpu::Queue,
     for f in 0..130 {
         stage.view.pan = [stage.view.pan[0] - 4.0, stage.view.pan[1] - 3.0];
         let t0 = Instant::now();
-        let ui = Ui { cursor: None, selected: &none, drag: None, marquee: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, bend: None, ink: false, sound: Default::default(), views: None, lift: None };
+        let ui = Ui { cursor: None, selected: &none, drag: None, marks: Default::default(), size: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, bend: None, ink: false, sound: Default::default(), views: None, lift: None };
         let list = stage.draw(&snap, theme, &ui, None, f as f64 / 60.0).list;
         let tb = Instant::now();
         renderer.render(device, queue, &list, &target, [w, h]);
@@ -364,7 +364,7 @@ fn views_pan(snap: &Snapshot, theme: &kb_theme::Theme, device: &wgpu::Device, qu
         let t0 = Instant::now();
         stage.take_built();
         views.tick(cur, &settings, || {});
-        let ui = Ui { cursor: None, selected: &none, drag: None, marquee: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, bend: None, ink: false, sound: Default::default(), views: Some(views.feeds()), lift: None };
+        let ui = Ui { cursor: None, selected: &none, drag: None, marks: Default::default(), size: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, bend: None, ink: false, sound: Default::default(), views: Some(views.feeds()), lift: None };
         let list = stage.draw(cur, theme, &ui, None, f as f64 / 60.0).list;
         let tb = Instant::now();
         renderer.render(device, queue, &list, &target, [w, h]);

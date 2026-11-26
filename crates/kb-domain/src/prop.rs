@@ -209,3 +209,12 @@ mod tests {
         }
     }
 }
+
+/// 锁定（ui-redesign.md「白板编辑规矩」）：卡写着 `locked: true` 就不能拖、不能改大小，选中框换淡墨 + 小锁。
+/// 浮条"⋯ › 锁定"写它（B4b）；白板只读。
+pub const LOCKED: &str = "locked";
+
+/// 这张卡（节点）是不是写着 key: true。
+pub fn flag(snap: &crate::Snapshot, node: crate::Id, key: &str) -> bool {
+    snap.props.get(&node).and_then(|p| p.iter().find(|(k, _)| k == key)).is_some_and(|(_, v)| value(v) == Value::Bool(true))
+}
