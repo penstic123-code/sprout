@@ -30,7 +30,7 @@ PDFium 不能多线程并发（绑定层串行），所以**kb-reader 的一条�
 
 ### 进 wgpu + vello 管线
 
-- **PDF 页 = 位图**：文档线程按屏幕像素出位图，走已有的 `Prim::Image` 和 kb-render `images.rs` 的缓存（分档、上限、最久没画的先丢）。现在 `images.rs` 只认"知识库里的文件路径"；改成按 src 的前缀分发给不同的"像素来源"：文件照旧交解码线程，`page:<书卡 id>/<页>` 交文档线程。来源由 kb-app 注册，kb-render 仍然不认识书。
+- **PDF 页 = 位图**：文档线程按屏幕像素出位图，走已有的 `Prim::Image` 和 kb-render `images.rs` 的缓存（分档、上限、最久没画的先丢）。现在 `images.rs` 只认"知识库里的文件路径"；改成按 src 的前缀分发给不同的"像素来源"：文件照旧交解码线程，`page:<书 id>/<页>` 交文档线程（切块时 `page:<书 id>/<页>#<k>:<列>,<行>`，页每边切 k 份，缓存的档 = 这一块的长边像素；放大超过 `tile_from` 时阅读页按 `ReaderSettings::grid` 算 k、逐块出图元）。来源由 kb-app 注册（`books.rs`），kb-render 仍然不认识书；帧末把仍在要的整份交各来源，滚出视野没再画的撤掉。
 - 放大超过一档（`[reader] tile_from`）只渲染看得见的那几块（PDFium 可以按矩阵渲染页的一部分），块大小在设置里。
 - **选区、摘录标记、闪一下 = 矢量**，画在位图上面（kb-scene 出图元），不进位图，所以换高亮不用重渲染页。
 
@@ -114,7 +114,7 @@ excerpt_at: {"page":12,"rects":[[72.0,410.5,380.2,14.0]],"quote":"原文前后�
 | 包 | 内容 | 文件范围 | 先后 |
 |---|---|---|---|
 | RD1 PDFium 打底（已合 ecc154e；kb-reader 测试和打包前要先跑 `scripts/fetch-pdfium.ps1`） | 先做一个小实验：中文 PDF（内嵌字体 / 不内嵌 / 扫描版各一份）渲染和取字对不对、dll 加载和打包；再建 kb-reader：打开、页尺寸、文档线程和优先队列（留好最低一档给导入取字）、按档渲染、文字层、选字模块 | `crates/kb-reader/`、根 `Cargo.toml`、`scripts/check-deps.ps1`、`scripts/package.ps1`（`pdfium.dll` 进便携包和安装包）、`NOTICE` | 第一 |
-| RD2 位图来源 | `images.rs` 按前缀分发像素来源；分块渲染 | `crates/kb-render/src/images.rs`、kb-app 注册处 | RD1 后，和 RD3 并行 |
+| RD2 位图来源 | `images.rs` 按前缀分发像素来源；分块渲染。已合（b4a9904）；`[reader] cache_mb / tile_from / tile_side` 在 `assets/reader/defaults.toml`；`prefetch`、视野中心优先、`Books::paths` 登记归 RD4 | `crates/kb-render/src/images.rs`、kb-app 注册处 | RD1 后，和 RD3 并行 |
 | RD3 数据和命令 | `excerpt_at` 字段、`excerpt_index` 和 `reading` 两张表、`excerpt`；截图写文件 | `crates/kb-store/`（md.rs、schema、索引）、kb-command 新增 `excerpt` 命令、`crates/kb-domain/`（Excerpt 类型） | RD1 后，和 RD2 并行 |
 | RD4 阅读页 | 侧边栏一行、书架、阅读页（一半 / 铺满）、滚动缩放、选字、框区域、"摘"按钮、书上标记、回跳和闪一下；主题 `[reader.*]`、`[ui.reader]`、`[motion] excerpt_flash` | kb-app 页面文件、`crates/kb-ui/` 版面、`crates/kb-scene/` 书页和标记、`assets/theme/default.toml`、`settings.toml` 默认 | RD2、RD3 后；施工前先出离屏样张给负责人看 |
 | RD5 EPUB | rbook + XHTML → 块、CFI 生成和解析、复用编辑页只读排版 | kb-reader `epub/`、kb-app 阅读页接 EPUB | RD4 后，并且要等编辑页（P11）和块模型合入 |
