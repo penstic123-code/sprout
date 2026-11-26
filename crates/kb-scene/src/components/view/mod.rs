@@ -3,7 +3,7 @@
 //! 一种画法一个文件，加一种 = 新文件 + `DRAWINGS` 加一行（同组件注册表）。样子来自主题 `[component.view]`，
 //! `[component.view_<画法>]` 盖在上面（默认大小、一行多高）。白板和以后的页面都走这里，只是 k 不同。
 
-use kb_domain::{view::{self, Feed, Show, View}, Id};
+use kb_domain::{view::{self, Feed, Show, Span, View}, Id};
 use kb_theme::{NodeStyle, Theme};
 
 use crate::{
@@ -21,9 +21,12 @@ mod card;
 mod gallery;
 mod list;
 mod matrix;
+mod month;
+mod nav;
 mod parts;
 mod proposals;
 mod table;
+mod timeline;
 mod todo;
 mod tree;
 
@@ -45,20 +48,26 @@ pub trait Drawing: Sync {
     fn show(&self) -> Show;
     fn build(&self, vx: &Vx, p: &mut Painter);
     fn hits(&self, vx: &Vx) -> Vec<(Rect, Hit)>;
+    /// 同一种 `show` 有几种跨度（日历的周 / 日 / 月）时各占一行，写它管哪一种；不分跨度的是 None。
+    fn span(&self) -> Option<Span> {
+        None
+    }
     /// 块名旁边的张数：默认是行数，待办只数没做完的。
     fn count(&self, feed: &Feed) -> usize {
         feed.rows.len()
     }
 }
 
-const DRAWINGS: &[&dyn Drawing] = &[&list::List, &table::Table, &board::Board, &calendar::Calendar, &gallery::Gallery, &matrix::Matrix, &tree::Tree, &todo::Todo, &proposals::Proposals, &bars::Bars];
+const DRAWINGS: &[&dyn Drawing] = &[&list::List, &table::Table, &board::Board, &calendar::Calendar(Span::Week), &calendar::Calendar(Span::Day), &month::Month, &timeline::Timeline, &gallery::Gallery, &matrix::Matrix, &tree::Tree, &todo::Todo, &proposals::Proposals, &bars::Bars];
 
-fn drawing(show: Show) -> Option<&'static dyn Drawing> {
-    DRAWINGS.iter().copied().find(|d| d.show() == show)
+/// 视图用哪个画法：`show` 对上，分跨度的再对 `span`（日历不写跨度就是周）。
+fn drawing(v: &View) -> Option<&'static dyn Drawing> {
+    DRAWINGS.iter().copied().find(|d| d.show() == v.show && d.span().is_none_or(|s| s == v.span.unwrap_or(Span::Week)))
 }
 
+/// 时间线和日历是同一套日程的样子（桌面上直接躺着、日期行、今天列），共用 `[component.view_calendar]`。
 fn style(theme: &Theme, show: Show) -> NodeStyle {
-    theme.component_style(view::KIND, show.key())
+    theme.component_style(view::KIND, if show == Show::Timeline { Show::Calendar } else { show }.key())
 }
 
 /// 标题一行（字号 × 行高）占的高；标题只许一行，版面才是确定的。
@@ -104,7 +113,7 @@ impl Component for ViewCard {
         let pad = st.padding * k;
         p.text(&v.title, &st.title, r[0] + pad, r[1] + pad, r[2] - r[0] - pad * 2.0, Align::Start, 1.0);
         if readable(&st, cx)
-            && let (Some(feed), Some(d)) = (cx.feed, drawing(v.show))
+            && let (Some(feed), Some(d)) = (cx.feed, drawing(&v))
         {
             // 块名后面的张数（tag 色小字，和标题同一条基线）。
             let x = r[0] + pad + measure::width(&v.title, st.title.size, st.title.tracking) * k + pad / 2.0;
@@ -122,7 +131,7 @@ impl Component for ViewCard {
         if !feed.drop.is_empty() {
             out.push((cx.rect, Hit::Drop(feed.drop.clone())));
         }
-        if let Some(d) = drawing(v.show).filter(|_| readable(&st, cx)) {
+        if let Some(d) = drawing(&v).filter(|_| readable(&st, cx)) {
             // 拖卡挂到别的卡下面（design/views.md「目标层级」）：目标树里每个节点、别的画法里长期和中期目标的卡都收；
             // 垫在那张卡的 `Card` 下面，点它照旧是聚焦。
             let owns = |id: Id| v.show == Show::Tree || feed.rows.iter().any(|r| r.id == id && r.level.as_ref().is_some_and(|l| l.horizon.owns()));

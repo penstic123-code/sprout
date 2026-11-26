@@ -382,3 +382,34 @@ pub fn with_home(snap: &mut Snapshot, today: chrono::NaiveDate) {
         snap.components.insert(cid, kb_domain::Component { id: cid, kind: kb_domain::progress::KIND.into(), region, parent: None, pos: [0.0, 0.0], size: None, data });
     }
 }
+
+/// 在 at 并排放月历、日历（一天）、时间线三个视图（离屏截图看 VW5，每个宽 1400）：每四张卡里一张改成有时刻的事件
+/// （`due` 带时刻、`end` 在同一天晚一个半小时，日子撒在今天前后各两周，其中一部分落在今天），其余照旧。先跑 `with_views`（due、area……）。
+/// 返回三个组件 id：月历、日历、时间线。
+pub fn with_time_views(snap: &mut Snapshot, at: [f64; 2], today: chrono::NaiveDate) -> [Id; 3] {
+    let mut ids: Vec<Id> = snap.props.keys().copied().collect();
+    ids.sort();
+    for (i, id) in ids.iter().enumerate().filter(|(i, _)| i % 4 == 1) {
+        // 每八张里一张落在今天（日历那一天看得见东西），其余撒开。
+        let off = if i % 8 == 1 { 0 } else { (i % 28) as i64 - 14 };
+        let day = (today + chrono::Duration::days(off)).format("%Y-%m-%d").to_string();
+        let (h, m) = (8 + i % 10, if i % 2 == 0 { 0 } else { 30 });
+        let t = h * 60 + m + 90;
+        let props = snap.props.get_mut(id).expect("刚从表里取的键");
+        props.retain(|(k, _)| k != "due");
+        props.push(("due".into(), format!("{day} {h:02}:{m:02}")));
+        props.push(("end".into(), format!("{day} {:02}:{:02}", t / 60, t % 60)));
+    }
+    let region = snap.regions.keys().next().copied().unwrap_or(Id(0));
+    let q = r#""query":{"filter":[{"key":"due","op":"exists"}]}"#;
+    let out = [id(9, 6), id(9, 7), id(9, 8)];
+    let views = [
+        format!(r#"{{"title":"本月",{q},"show":"calendar","span":"month"}}"#),
+        format!(r#"{{"title":"今天",{q},"show":"calendar","span":"day"}}"#),
+        format!(r#"{{"title":"时间线",{q},"show":"timeline","span":"month"}}"#),
+    ];
+    for (k, data) in views.into_iter().enumerate() {
+        snap.components.insert(out[k], kb_domain::Component { id: out[k], kind: kb_domain::view::KIND.into(), region, parent: None, pos: [at[0] + (k as f64 - 1.0) * 1400.0, at[1]], size: None, data });
+    }
+    out
+}

@@ -85,6 +85,10 @@ impl PlanPage {
         self.pages.take_requests()
     }
 
+    pub fn take_paged(&mut self) -> Vec<(Id, kb_domain::view::Nav)> {
+        self.pages.take_paged()
+    }
+
     pub fn take_focus(&mut self) -> Vec<(Id, Option<Id>)> {
         std::mem::take(&mut self.focus)
     }

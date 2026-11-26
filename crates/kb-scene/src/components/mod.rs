@@ -52,6 +52,8 @@ pub enum Hit {
     Grip(Id),
     /// 时间格子（周历）：拖着没有时间的卡在这里松手，写成指针处的日期和时刻（开始、结束两个属性）。
     Slots(view::Slots),
+    /// 日历、时间线标题行的翻页钮：点它翻日期窗口（界面状态，kb-app `Views::step`，不写库）。
+    Nav(kb_domain::view::Nav),
 }
 
 impl Hit {
@@ -68,7 +70,7 @@ impl Hit {
                 Some(out)
             }
             Hit::Slots(s) => Some(s.props(p)),
-            Hit::Card(_) | Hit::Set(..) | Hit::Parent(_) | Hit::Answer(..) | Hit::Grip(_) | Hit::Focus(_) => None,
+            Hit::Card(_) | Hit::Set(..) | Hit::Parent(_) | Hit::Answer(..) | Hit::Grip(_) | Hit::Focus(_) | Hit::Nav(_) => None,
         }
     }
 }

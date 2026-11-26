@@ -1,11 +1,12 @@
 //! 画法共用的小块：一行多高、放得下几行、方框、格子里的字。只有版面和几何，颜色字号都取视图的样式。
 
-use kb_domain::prop::Value;
+use kb_domain::{prop::Value, view::Row};
 use kb_theme::{FillMode, NodeStyle, TextStyle};
 
 use crate::{
     doodle,
     draw::Rect,
+    measure,
     painter::Painter,
     path::{self, polyline},
 };
@@ -85,4 +86,31 @@ pub fn ring(p: &mut Painter, ring: &NodeStyle, paper: kb_theme::Rgba, at: [f32; 
         let h = ring.edge.width * p.k / 2.0;
         p.line(&path::rect([x + h, y + h, x + side - h, y + side - h], side / 2.0), ring.edge.color, ring.edge.width * p.k, [0.0, 0.0], sub);
     }
+}
+
+/// 一行里叫 `name` 的日期属性（`due`、`end`），写法 `YYYY-MM-DD` 或带时刻。
+pub fn date_prop<'a>(row: &'a Row, name: &str) -> Option<&'a str> {
+    row.props.iter().find_map(|(k, v)| match v {
+        Value::Date(s) if k == name => Some(s.as_str()),
+        _ => None,
+    })
+}
+
+/// "YYYY-MM-DDTHH:MM" 的时刻（当天第几分钟）；只有日期就没有。
+pub fn minute(s: &str) -> Option<f32> {
+    let (h, m) = s.get(11..16)?.split_once(':')?;
+    Some((h.parse::<u32>().ok()? * 60 + m.parse::<u32>().ok()?) as f32)
+}
+
+/// 一天多少分钟。
+pub const DAY: f32 = (24 * 60) as f32;
+
+/// 一段字排出来多宽（屏幕像素）。
+pub fn width(s: &str, ts: &TextStyle, k: f32) -> f32 {
+    measure::width(s, ts.size, ts.tracking) * k
+}
+
+/// 一行字多高（屏幕像素）。
+pub fn line_h(ts: &TextStyle, k: f32) -> f32 {
+    ts.size * ts.line_height * k
 }

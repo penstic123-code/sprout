@@ -1,20 +1,31 @@
 //! 视图出行（design/views.md）：视图的查询跑一遍，每张卡出一行。纯函数，只读快照；后台出数（kb-app views.rs）和概要都读它。
 //! 行里先放规范字段（用户把 due 叫成 deadline，行里仍是 due），再放列，所以画法不用管用户起的名字。
 
-use kb_domain::prop::{key_ok, value, Op, Query};
+use kb_domain::prop::{key_ok, value, Cond, Op, Query};
 use std::collections::HashMap;
 
 use kb_domain::progress::{self, Progress};
 use kb_domain::view::{Chip, ChipColor, Clock, Day, Feed, Pending, Row, Show, Source, View};
 use kb_domain::{Id, Snapshot};
 
-use crate::{goals::{pick, Goals}, query, Settings};
+use crate::{goals::{pick, Goals}, query, view_window, Settings};
 
 /// `today` 同 `query::run`：调用方给，规则里不读时钟。`waiting` 是还没点的整理提议（库在命令线程那边，快照里没有，调用方递来），只有 `waiting` 来源读它。
 pub fn rows(snap: &Snapshot, view: &View, settings: &Settings, today: &str, waiting: &[Pending]) -> Result<Vec<Row>, String> {
+    rows_in(snap, view, settings, today, waiting, None)
+}
+
+/// 同 `rows`；`window` 是日历、时间线翻到的那几天：只留 `due` 落在这几天里的卡（日期窗口，kb-command view_window.rs）。
+fn rows_in(snap: &Snapshot, view: &View, settings: &Settings, today: &str, waiting: &[Pending], window: Option<&Clock>) -> Result<Vec<Row>, String> {
     match view.source {
         Source::Cards => {
-            let q = query::resolve(settings, view.query.view.as_deref(), view.query.query.clone())?;
+            let mut q = query::resolve(settings, view.query.view.as_deref(), view.query.query.clone())?;
+            if let Some(days) = window.map(|c| &c.days).filter(|d| !d.is_empty()) {
+                let due = view.fields.get("due").or_else(|| settings.view.fields.get("due")).map_or("due", String::as_str);
+                // 条件只写日期就按"那一天"比（query.rs keep），带时刻的卡落在最后一天也算在内。
+                let at = |op, d: &Day| Cond { key: due.into(), op, value: Some(d.date.clone()) };
+                q.filter.extend([at(Op::Ge, &days[0]), at(Op::Le, &days[days.len() - 1])]);
+            }
             rows_of(snap, view, settings, &q, today)
         }
         Source::Progress => Ok(progress_rows(snap, view, settings)),
@@ -44,9 +55,11 @@ fn progress_rows(snap: &Snapshot, view: &View, settings: &Settings) -> Vec<Row> 
 }
 
 /// 后台出数的一整份：行、表格的列、字段名对照、拖进来要写的属性。
-pub fn feed(snap: &Snapshot, view: &View, settings: &Settings, today: &str, waiting: &[Pending]) -> Result<Feed, String> {
+/// `offset`：日历、时间线翻了几页（0 = 今天所在那页，界面状态）。
+pub fn feed(snap: &Snapshot, view: &View, settings: &Settings, today: &str, waiting: &[Pending], offset: i32) -> Result<Feed, String> {
     let q = query::resolve(settings, view.query.view.as_deref(), view.query.query.clone())?;
-    let rows = rows(snap, view, settings, today, waiting)?;
+    let clock = view_window::clock(view, today, offset, settings.view.week_start);
+    let rows = rows_in(snap, view, settings, today, waiting, clock.as_ref())?;
     let columns = if view.columns.is_empty() {
         let mut seen: Vec<String> = Vec::new();
         for (k, _) in rows.iter().flat_map(|r| &r.props) {
@@ -59,25 +72,7 @@ pub fn feed(snap: &Snapshot, view: &View, settings: &Settings, today: &str, wait
         view.columns.clone()
     };
     let fields = settings.view.fields.iter().map(|(name, default)| (name.clone(), view.fields.get(name).unwrap_or(default).clone())).collect();
-    let clock = (view.show == Show::Calendar).then(|| week_clock(today, settings.view.week_start));
     Ok(Feed { rows, columns, fields, drop: drop_values(&q, today), group: q.group.clone(), focus: None, clock })
-}
-
-/// 今天所在的那一周（从 week_start 起七天）；`now` 先填今天零点，kb-app 每分钟换成真的（kb-scene 不读钟）。
-fn week_clock(today: &str, week_start: u32) -> Clock {
-    use chrono::{Datelike, Days, NaiveDate};
-    const NAMES: [&str; 7] = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
-    // today 来自本机钟或测试写死的合法日期。
-    let day = NaiveDate::parse_from_str(today, "%Y-%m-%d").expect("today 是 YYYY-MM-DD");
-    let back = (day.weekday().num_days_from_monday() + 7 - week_start) % 7;
-    let first = day - Days::new(u64::from(back));
-    let days = (0..7u64)
-        .map(|i| {
-            let d = first + Days::new(i);
-            Day { date: d.format("%Y-%m-%d").to_string(), name: NAMES[d.weekday().num_days_from_monday() as usize] }
-        })
-        .collect();
-    Clock { days, now: format!("{today}T00:00") }
 }
 
 /// 拖进视图 = 让这张卡符合查询：只有 `eq` 条件说得出"该写成什么"（`ne`、`le` 这类有无数个值），卡本身的键（kind、title……）不能写。

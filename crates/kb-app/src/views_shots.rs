@@ -3,7 +3,7 @@
 //! 再往上一排是 VW4 的三种画法：看板（按 stage 分列）、画廊、四象限；四象限和看板的行挂上假的目标（色签），
 //! 另有一张四象限点亮了一个目标（`plan-lit`）。四象限、看板的卡不是真目标的子卡，色签直接写进 feed。
 //! 最上面一排是 VW6 的目标树（`tree`）：真的目标卡和包含关系，所属目标、颜色、进度都由出数算；另一张点亮了第一个长期目标（`tree-lit`）。
-//! 卡片级、标签级、远看、更远四档缩放，两种窗口。不碰知识库。
+//! 卡片级、标签级、远看、更远四档缩放，两种窗口（月历另有翻到下个月的一张 `month-next`）。不碰知识库。
 
 use std::sync::Arc;
 
@@ -26,9 +26,15 @@ pub fn run(c: &Env) {
     let [board, _, matrix] = crate::fake::with_plan_views(&mut snap, plan_at);
     let tree_at = [plan_at[0], plan_at[1] - 560.0];
     let tree = crate::fake::with_goal_tree(&mut snap, tree_at);
+    // 最上面再一排是 VW5 的月历、日历、时间线（并排，每个宽 1400）。
+    let time_at = [tree_at[0], tree_at[1] - 760.0];
+    let time = crate::fake::with_time_views(&mut snap, time_at, today);
     snap.rev = 1;
     let snap = Arc::new(snap);
-    let mut feeds = crate::views::run(&snap, &crate::vault::default_settings(), &today.format("%Y-%m-%d").to_string(), &[]);
+    let (today_s, settings) = (today.format("%Y-%m-%d").to_string(), crate::vault::default_settings());
+    let mut feeds = crate::views::run(&snap, &settings, &today_s, &[], &Default::default());
+    // 翻到下一页的月历（`Views::step` 做的事：窗口换了就重出数）。
+    let mut next = crate::views::run(&snap, &settings, &today_s, &[], &[(time[0], 1)].into());
     for id in [board, matrix] {
         if let Some(f) = feeds.get_mut(&id) {
             with_goals(Arc::make_mut(f));
@@ -43,6 +49,12 @@ pub fn run(c: &Env) {
         let first = f.rows.first().map(|r| r.id);
         Arc::make_mut(f).focus = first;
     }
+    // 现在定在 15:40（views.rs 平时每分钟盖真的），截图才稳定。
+    for f in feeds.values_mut().chain(next.values_mut()) {
+        if let Some(clock) = Arc::make_mut(f).clock.as_mut() {
+            clock.now = format!("{today_s}T15:40");
+        }
+    }
     let ui = || Ui { views: Some(&feeds), ..plain(None) };
     let mut s = Shooter::new(&snap, c.dir);
     for size in SIZES {
@@ -53,12 +65,20 @@ pub fn run(c: &Env) {
             let mut v = s.view(size, zoom);
             v.center_on(tree_at);
             s.shoot(&format!("{}x{}-tree-{name}", size.0, size.1), &theme, &[(v, ui(), 0.0)]);
+            for (tag, dx) in [("month", -1400.0), ("day", 0.0), ("timeline", 1400.0)] {
+                let mut v = s.view(size, zoom);
+                v.center_on([time_at[0] + dx, time_at[1]]);
+                s.shoot(&format!("{}x{}-{tag}-{name}", size.0, size.1), &theme, &[(v, ui(), 0.0)]);
+            }
             for (tag, dx) in [("board", -820.0), ("gallery", 0.0), ("matrix", 760.0)] {
                 let mut v = s.view(size, zoom);
                 v.center_on([plan_at[0] + dx, plan_at[1]]);
                 s.shoot(&format!("{}x{}-{tag}-{name}", size.0, size.1), &theme, &[(v, ui(), 0.0)]);
             }
         }
+        let mut v = s.view(size, ZOOMS[0].1);
+        v.center_on([time_at[0] - 1400.0, time_at[1]]);
+        s.shoot(&format!("{}x{}-month-next", size.0, size.1), &theme, &[(v, Ui { views: Some(&next), ..plain(None) }, 0.0)]);
         let mut v = s.view(size, ZOOMS[0].1);
         v.center_on([plan_at[0] + 760.0, plan_at[1]]);
         s.shoot(&format!("{}x{}-plan-lit", size.0, size.1), &theme, &[(v, Ui { views: Some(&lit), ..plain(None) }, 0.0)]);

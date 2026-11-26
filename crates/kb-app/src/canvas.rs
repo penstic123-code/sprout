@@ -106,6 +106,13 @@ impl BoardPage {
             self.gesture.press_row(node, rect, p);
             return;
         }
+        // 日历、时间线标题行的翻页钮：翻的是界面上的窗口，不写库。
+        if !tree && board.top(pf).is_none()
+            && let Some((view, nav)) = board.nav_at(pf)
+        {
+            self.views.step(view, nav);
+            return;
+        }
         // 视图里的方框、是非格：点一下就写那张卡的属性（design/views.md）。
         if !tree && board.top(pf).is_none() {
             match board.hit_at(pf) {

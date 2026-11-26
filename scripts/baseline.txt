@@ -69,12 +69,10 @@ R9	crates/kb-scene/src/components/relation_board.rs	let f = (aw / (bw * gx + pw)
 R9	crates/kb-scene/src/components/relation_board.rs	let r = (n as f64).sqrt() * 0.6;
 R9	crates/kb-scene/src/components/relation_board.rs	painter(out, cx).text(&l.kind, &st.tag, mid[0], mid[1] - st.tag.size * st.tag.line_height * k, 120.0 * k, Align::Center, 1.0);
 R9	crates/kb-scene/src/components/relation_board.rs	pt.text(&rb.title, &st.title, r[0] + pad, r[1] + pad * 0.6, r[2] - r[0] - 2.0 * pad, Align::Start, st.title.max_lines);
-R9	crates/kb-scene/src/components/view/calendar.rs	((ev.day as f32 + by[0] / g.col).round().clamp(0.0, 6.0) as usize, s, s + len)
 R9	crates/kb-scene/src/components/view/calendar.rs	assert_eq!(shifted(&evs[0], [0.0, -500.0], true, &g, &W), (3, 780.0, 795.0));
 R9	crates/kb-scene/src/components/view/calendar.rs	card::pill(p, [bar, r[1] + pad * 0.75, bar + strip, r[3] - pad * 0.75], strip / 2.0, st.lead.color);
-R9	crates/kb-scene/src/components/view/calendar.rs	const W: WeekRule = WeekRule { hours: [8.0, 22.0], snap: 15.0, len: 60.0, gutter: 52.0, gap: 3.0, grip: 8.0, short: 38.0, col_radius: 12.0 };
-R9	crates/kb-scene/src/components/view/calendar.rs	Grid { area, col: (area[2] - area[0]) / 7.0, px: (area[3] - area[1]) / (to - from), from, to }
-R9	crates/kb-scene/src/components/view/calendar.rs	Grid { area: [0.0, 0.0, w, h], col: 100.0, px: 1.0, from: 480.0, to: 1320.0 }
+R9	crates/kb-scene/src/components/view/calendar.rs	const W: WeekRule = WeekRule { hours: [8.0, 22.0], snap: 15.0, len: 60.0, gutter: 52.0, gap: 3.0, grip: 8.0, short: 38.0, col_radius: 12.0, nav: 24.0, line: 22.0 };
+R9	crates/kb-scene/src/components/view/calendar.rs	Grid { area: [0.0, 0.0, w, h], col: 100.0, cols: 7, px: 1.0, from: 480.0, to: 1320.0 }
 R9	crates/kb-scene/src/components/view/calendar.rs	if live.is_none_or(|ny| (ny - y).abs() > th * 1.5) {
 R9	crates/kb-scene/src/components/view/calendar.rs	let (from, to) = (w.hours[0] * 60.0, w.hours[1] * 60.0);
 R9	crates/kb-scene/src/components/view/calendar.rs	let (w, h) = (700.0, 840.0);
