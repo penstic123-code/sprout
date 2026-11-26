@@ -29,7 +29,7 @@ use crate::{
     media_probe::Probe,
     views::Views,
     interact::Interact,
-    layers::{self, COVER, INK, LINES, Pass, Panels},
+    layers::{self, COVER, INK, LINES, Pass},
     note_edit,
     sheet_edit,
     ops::{Reply, Request},
@@ -184,21 +184,11 @@ impl BoardPage {
         self.overlays.recall.reveal = recall_page::Reveal::named(&s.look.reveal);
     }
 
-    /// 白板露出来的那块（layers.rs `board_area`：导航条下面、聊天面板右边），屏幕物理像素。窗口建好之前是空的。
-    fn open_area(&self, cx: &Cx) -> kb_scene::draw::Rect {
+    /// 白板露出来的那块（layers.rs `board_area`：导航条下面、聊天面板右边），屏幕物理像素 [x0, y0, x1, y1]：飞相机按它取景。窗口建好之前是空的。
+    pub fn board_area(&self, cx: &Cx) -> [f64; 4] {
         let Some(l) = cx.live.as_ref() else { return [0.0; 4] };
         let v = &l.stage.view;
-        layers::board_area(cx.theme, cx.chat.folded, [v.size[0] as f32, v.size[1] as f32], v.dpr as f32)
-    }
-
-    /// 白板左边此刻被盖住的宽度（物理像素）：聊天面板展开时到它的右边，收起时为 0。
-    pub fn side_width(&self, cx: &Cx) -> f64 {
-        self.open_area(cx)[0] as f64
-    }
-
-    /// 白板露出来的那块，屏幕物理像素 [x0, y0, x1, y1]：飞相机按它取景。
-    pub fn board_area(&self, cx: &Cx) -> [f64; 4] {
-        self.open_area(cx).map(f64::from)
+        layers::board_area(cx.theme, cx.chat.folded, [v.size[0] as f32, v.size[1] as f32], v.dpr as f32).map(f64::from)
     }
 
     /// 阅读页右边的白板对到这张卡：镜头跳过去（不留选中），一半时再挪到右半边的中间。
@@ -494,7 +484,7 @@ impl Page for BoardPage {
             }
             _ => {}
         }
-        let area = self.open_area(cx);
+        let area = self.board_area(cx).map(|v| v as f32);
         let side = area[0];
         let covers = self.covers();
         let drop_n = self.hover_imports(covers);
@@ -518,19 +508,22 @@ impl Page for BoardPage {
         }
         let w = l.window.clone();
         self.views.tick(snap, cx.cmd, theme, &cx.chat.pending, move || w.request_redraw());
-        let today = self.views.today();
         // 正在放的录音放到哪：按探测到的时长折成 0–1（还没探测好就不画小点）。
         let track = self.player.now();
         let playing = track.as_ref().and_then(|t| self.probe.shapes().get(&t.src).map(|s| (&*t.src, t.pos.as_secs_f32() / s.secs)));
         // 小点按波形的点一格一格走：下次重画排在它走到下一格的时候（不是每帧轮询）。
         let hop = track.as_ref().filter(|t| !t.paused).and_then(|t| self.probe.shapes().get(&t.src)).map(|s| Duration::from_secs_f32(s.secs / theme.wave.points));
-        // 拖动预览：祖先也选中的卡跟着框走，不再自己加一次位移（和松手时 ops::lifted 同一份规则）。
-        let lifting = self.gesture.drag_offset(&l.stage.view).map(|d| (l.stage.board.drawn().map_or_else(|| self.gesture.selected.clone(), |c| crate::ops::lifted(&c.snap, &self.gesture.selected)), d));
+        // 拖动预览：祖先也选中的卡跟着框走，不再自己加一次位移（和松手时 board_steps::lifted 同一份规则）。
+        let drag = self.gesture.drag_offset(&l.stage.view);
+        if drag.is_some() {
+            self.gesture.lift(l.stage.board.drawn().map(|c| &*c.snap));
+        }
         // 改大小：那张卡按预览尺寸画、中心按偏移挪（松手后等快照时也是）；手柄、对齐线、小签、框选框是编辑记号。
         let grab = crate::canvas::grab(theme, snap, &l.stage.board, &l.stage.view, &self.gesture.selected).filter(|_| self.editing.is_none() && !self.tree.on && !self.sketch.active());
         self.cursor_icon(l, grab, theme);
         let marks = self.gesture.marks(&l.stage.view, grab, l.cursor);
         let sizing = self.gesture.sizing(&l.stage.view);
+        let lifting = drag.map(|d| (self.gesture.lifted(), d));
         let ui = Ui {
             cursor,
             selected: &self.gesture.selected,
@@ -573,11 +566,12 @@ impl Page for BoardPage {
         let picked = if paintable { &self.gesture.selected } else { &none };
         // kb-ui 这一帧：从下往上摆。线上的按钮（按这一帧画出来的线放）、提议框的按钮、浮条 → 手绘工具 → 面包屑、工具条、聊天栏；右键菜单盖在它们上面。
         let (board, view, path) = (&l.stage.board, &l.stage.view, l.stage.camera.path());
+        let depth = path.len();
         let tools = Tools { spot: &self.spot };
-        let ai_info = cx.chat.ai.clone();
         // 工具条上方那行"区域名 · n 张"：白板露出来那块的正中落在哪块展开的区域。
         let far = board.lod() != kb_theme::Lod::Card;
-        let note = self.toolbar.note(snap, board.index().region_at([(area[0] + area[2]) / 2.0, (area[1] + area[3]) / 2.0]));
+        self.toolbar.note(snap, board.index().region_at([(area[0] + area[2]) / 2.0, (area[1] + area[3]) / 2.0]));
+        let ai = cx.chat.ai.clone();
         let pane = &mut *cx.chat;
         let page_zen = self.page.zen();
         let Self { edges, props, float, menu, toolbar, sketch, bar, crumbs, ui: st, page, .. } = self;
@@ -585,7 +579,7 @@ impl Page for BoardPage {
         let mut cover_busy = false;
         let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.as_secs() as i64);
         let root = l.surface.root.as_deref();
-        let pin = PageIn { theme, snap, area, win, input: &input, pointer, dpr, now, unix, reduced, root, feeds: self.views.feeds(), cfg: &cx.cmd.page, today: &today, ai: &ai_info };
+        let pin = PageIn { theme, snap, area, win, input: &input, pointer, dpr, now, unix, reduced, root, feeds: self.views.feeds(), cfg: &cx.cmd.page, today: self.views.today(), ai: &ai };
         let overlays = &mut self.overlays;
         let tray = &mut self.tray;
         let mut tray_busy = false;
@@ -593,7 +587,7 @@ impl Page for BoardPage {
         let focus = &mut self.focus;
         let mut focus_busy = false;
         let focus_in = focus_view::In { theme, snap, area, win, input: &input, root, now, reduced, dpr, card: focus.hidden().and_then(|i| board.index().rect(i)) };
-        let (Panels { fields, crumb_names }, mut out) = layers::run(&pass, st, cx.nav, |ui| {
+        let (fields, mut out) = layers::run(&pass, st, cx.nav, |ui| {
             // 沉浸时、或盖层页盖住白板时，白板自己的按钮、浮条、工具条、面包屑、张数都退下（桌面盖着，也不该再接指针）。
             covered = zen || covers;
             if !covered {
@@ -605,7 +599,7 @@ impl Page for BoardPage {
                 ui.layer(layers::TOOLBAR, |ui| menu.frame(ui, theme, dpr, [side, 0.0, win[0], win[1]]));
                 // 托盘升起时底部工具条和它的小签退下。
                 if !tray.open {
-                    ui.layer(INK, |ui| toolbar.frame(ui, &toolbar::In { theme, area, d: dpr, sk: sketch, selected: !picked.is_empty(), far, note: note.as_deref() }));
+                    ui.layer(INK, |ui| toolbar.frame(ui, &toolbar::In { theme, area, d: dpr, sk: sketch, selected: !picked.is_empty(), far }));
                 }
                 tray_busy = ui.layer(COVER, |ui| tray.frame(ui, &mut overlays.inbox, &pin));
             }
@@ -629,9 +623,7 @@ impl Page for BoardPage {
         if let Some((node, inst)) = self.focus.handle(&out.events) {
             self.page.open(node, Origin::Card(inst));
         }
-        if let Some(it) = self.page.handle(&out.events, theme, &mut self.sketch) {
-            crate::intents::page_shell_todo(it);
-        }
+        self.page.handle(&out.events, theme, &mut self.sketch);
         for o in self.overlays.all() {
             if o.is_open() {
                 o.handle(&out.events, &pin);
@@ -653,7 +645,6 @@ impl Page for BoardPage {
         }
         // 页没开时也要数待整理几张：快照换了版本就问一次（开着时重取整份）。
         inbox.sync(snap.rev);
-        cx.chat.inbox_waiting = inbox.waiting > 0;
         cx.chat.inbox_count = (inbox.waiting > 0).then_some(inbox.waiting as u32);
         if let Some(o) = cx.nav.clicked(&out.events) {
             cx.open = Some(o);
@@ -717,7 +708,7 @@ impl Page for BoardPage {
         if done || left {
             self.finish_edit(cx);
         }
-        self.intents(cx, &out, send_key, crumb_names.len(), tool);
+        self.intents(cx, &out, send_key, depth, tool);
     }
 }
 

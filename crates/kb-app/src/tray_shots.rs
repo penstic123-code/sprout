@@ -62,7 +62,7 @@ impl<'a> Shot<'a> {
         let mut inbox = InboxPage::default();
         let (data, last) = fake(Default::default());
         inbox.fill(data, last, 0);
-        let pane = ChatPane { inbox_waiting: true, inbox_count: Some(inbox.waiting as u32), ..ChatPane::default() };
+        let pane = ChatPane { inbox_count: Some(inbox.waiting as u32), ..ChatPane::default() };
         let mut tray = Tray::default();
         tray.toggle();
         Shot { theme, size, ui: UiState::default(), nav: Nav::new(), pane, inbox, tray, snap: snap.clone(), now: 0.0, list: DrawList::default() }

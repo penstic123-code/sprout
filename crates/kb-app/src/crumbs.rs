@@ -12,6 +12,9 @@ use crate::measure::Measure;
 #[derive(Default)]
 pub struct Crumbs {
     measure: Measure,
+    /// 每层的名字：按（快照版本，路径）记住，不每帧拼一遍。
+    names: Vec<String>,
+    key: (u64, Vec<Id>),
 }
 
 /// 第一格的字：根空间之上的"首页"。
@@ -30,8 +33,13 @@ fn list_id() -> UiId {
 }
 
 impl Crumbs {
-    /// names：根空间到当前框每层的名字（只有根空间时为空）；area：白板露出来的那块（layers.rs `board_area`，物理像素），贴它的左上角。每格登记进命中表。
-    pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, names: &[String], area: kb_scene::draw::Rect, d: f32) {
+    /// path：进了哪些框（名字按 `names` 取，换了快照或路径才重取）；area：白板露出来的那块（layers.rs `board_area`，物理像素），贴它的左上角。每格登记进命中表。
+    pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, snap: &Snapshot, path: &[Id], area: kb_scene::draw::Rect, d: f32) {
+        if self.key.0 != snap.rev || self.key.1 != path {
+            self.names = names(snap, path);
+            self.key = (snap.rev, path.to_vec());
+        }
+        let Self { measure, names, .. } = self;
         let bar = theme.ui_style("board_bar", &[]);
         let arrow = ui.size("crumb_arrow");
         let mut x = area[0] + bar.padding * d;
@@ -56,7 +64,7 @@ impl Crumbs {
                 x += pad * 2.0 + arrow[0];
             }
             // 向上取整到整像素：刚好卡着量出来的宽，小数舍入后一行放不下会被折掉（缩放 1.5 时"首页"只剩"首"）。
-            let w = (self.measure.width(name, font_of(&s.title, &theme.global.font), s.title.size, s.title.weight, s.title.tracking) * d).ceil() + s.padding * d * 2.0;
+            let w = (measure.width(name, font_of(&s.title, &theme.global.font), s.title.size, s.title.weight, s.title.tracking) * d).ceil() + s.padding * d * 2.0;
             let cell = [x, top, x + w, top + h];
             if k == last {
                 ui.label(cell, name, part);

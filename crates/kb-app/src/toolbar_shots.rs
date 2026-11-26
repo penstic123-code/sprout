@@ -80,8 +80,8 @@ pub fn run(c: &Env) {
             if c.more {
                 bar.show_more();
             }
-            let note = bar.note(snap, region);
-            let a = In { theme: &theme, area, d, sk: &sk, selected: c.selected, far, note: note.as_deref() };
+            bar.note(snap, region);
+            let a = In { theme: &theme, area, d, sk: &sk, selected: c.selected, far };
             shoot(&mut sh, &theme, size, &format!("{tag}-{}", c.name), &base, &mut bar, &a);
         }
     }

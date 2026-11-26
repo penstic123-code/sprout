@@ -274,7 +274,7 @@ graph BT
 | `kb-app/background.rs` | 61：thread::Builder `kb-background` | 60 |
 | `kb-app/books.rs` | 78：thread::Builder `kb-book-pixels` | — |
 | `kb-app/image_pick.rs` | 25：thread::spawn | 24 |
-| `kb-app/ops.rs` | 201：thread::spawn | 198、225 |
+| `kb-app/ops.rs` | 197：thread::spawn | 194、221 |
 | `kb-app/organize_timer.rs` | 73：thread::spawn | — |
 | `kb-app/page_text.rs` | 18：thread::spawn | — |
 | `kb-app/player.rs` | 58：thread::Builder `kb-player` | 57 |

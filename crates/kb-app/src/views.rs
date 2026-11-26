@@ -33,12 +33,14 @@ impl Waiting {
 }
 
 /// 快照号、今天、待确认提议的代号、日期窗口翻页（按组件 id 排好，好比较）。
-type Key = (u64, String, u64, Vec<(kb_domain::Id, i32)>);
+type Key = (u64, String, u64, std::collections::BTreeMap<kb_domain::Id, i32>);
 
 #[derive(Default)]
 pub struct Views {
     work: Keyed<Key, Arc<Feeds>>,
     feeds: Arc<Feeds>,
+    /// 此刻的 key：只在快照、日期、提议、翻页变了才重建（静止的一帧只比较，不分配）。
+    key: Key,
     asked: Option<Key>,
     /// 上次读到的现在（YYYY-MM-DDTHH:MM）和读的时刻。
     day: Option<(String, Instant)>,
@@ -53,15 +55,19 @@ impl Views {
     /// 每帧调：快照或日期换了就交一份活，算好了就换上；wake 在算好后叫界面重画。
     /// `waiting`：还没点的整理提议（`waiting` 来源的原料，库在命令线程那边，由调用方递来）。
     pub fn tick(&mut self, snap: &Arc<Snapshot>, settings: &Arc<kb_command::Settings>, theme: &kb_theme::Theme, waiting: &Waiting, wake: impl FnOnce() + Send + 'static) {
-        let key = (snap.rev, self.today(), waiting.serial, self.pages.iter().map(|(id, n)| (*id, *n)).collect());
-        if let Some(mut done) = self.work.take(&key) {
+        self.clock();
+        if self.key.0 != snap.rev || self.key.1 != self.today() || self.key.2 != waiting.serial || self.key.3 != self.pages {
+            self.key = (snap.rev, self.today().to_string(), waiting.serial, self.pages.clone());
+        }
+        if let Some(mut done) = self.work.take(&self.key) {
             tint_chips(Arc::make_mut(&mut done), snap, theme);
             self.feeds = done;
         }
         self.lit();
-        if self.asked.as_ref() == Some(&key) {
+        if self.asked.as_ref() == Some(&self.key) {
             return;
         }
+        let key = self.key.clone();
         self.asked = Some(key.clone());
         let (snap, settings, today, waiting, pages) = (snap.clone(), settings.clone(), key.1.clone(), waiting.list.clone(), self.pages.clone());
         self.work.submit_waking(key, move || Arc::new(run(&snap, &settings, &today, &waiting, &pages)), wake);
@@ -94,7 +100,7 @@ impl Views {
 
     /// 把界面状态盖进当前这份行：点亮筛选、日历的现在（每分钟换一次）。只动变了的视图（别的视图那份 Arc 不复制）。
     fn lit(&mut self) {
-        let now = self.now();
+        let now = self.day.as_ref().map_or("", |(d, _)| d.as_str());
         let stale = |id: &kb_domain::Id, f: &view::Feed| f.focus != self.focus.get(id).copied() || f.clock.as_ref().is_some_and(|c| c.now != now);
         let ids: Vec<kb_domain::Id> = self.feeds.iter().filter(|(id, f)| stale(id, f)).map(|(id, _)| *id).collect();
         if ids.is_empty() {
@@ -106,26 +112,21 @@ impl Views {
                 let f = Arc::make_mut(f);
                 f.focus = self.focus.get(&id).copied();
                 if let Some(c) = f.clock.as_mut() {
-                    c.now = now.clone();
+                    c.now = now.to_string();
                 }
             }
         }
     }
 
-    /// 今天（YYYY-MM-DD）：出数的 key 用它，主页顶行的日期也读这一份（不另读本机钟）。
-    pub fn today(&mut self) -> String {
-        self.now()[..10].to_string()
+    /// 今天（YYYY-MM-DD）：出数的 key 用它，主页顶行的日期也读这一份（不另读本机钟）。`tick` 读过钟之后才有。
+    pub fn today(&self) -> &str {
+        self.day.as_ref().map_or("", |(d, _)| &d[..10])
     }
 
-    /// 现在（YYYY-MM-DDTHH:MM），隔一分钟才读一次本机钟：周历的现在线读这一份。
-    fn now(&mut self) -> String {
-        match &self.day {
-            Some((d, at)) if at.elapsed() < CLOCK => d.clone(),
-            _ => {
-                let d = chrono::Local::now().format("%Y-%m-%dT%H:%M").to_string();
-                self.day = Some((d.clone(), Instant::now()));
-                d
-            }
+    /// 隔一分钟才读一次本机钟，其余帧不分配。
+    fn clock(&mut self) {
+        if !matches!(&self.day, Some((_, at)) if at.elapsed() < CLOCK) {
+            self.day = Some((chrono::Local::now().format("%Y-%m-%dT%H:%M").to_string(), Instant::now()));
         }
     }
 }

@@ -12,6 +12,7 @@ use kb_theme::Theme;
 use kb_ui::{Event, Flags, Icon, Measure as _, Ui, font_of, id::Id as UiId};
 
 use crate::{
+    board_status::children_count,
     ink_pop::{InkPop, Pick, sample},
     layers,
     measure::Measure,
@@ -64,8 +65,6 @@ pub struct In<'a> {
     pub selected: bool,
     /// 远看：小签和那行字退下。
     pub far: bool,
-    /// "区域名 · n 张"那一行（`note` 算好）。
-    pub note: Option<&'a str>,
 }
 
 #[derive(Default)]
@@ -90,6 +89,24 @@ fn centered(cell: Rect, size: [f32; 2]) -> Rect {
     [cx - size[0] / 2.0, cy - size[1] / 2.0, cx + size[0] / 2.0, cy + size[1] / 2.0]
 }
 
+/// 条上方：当前工具名的小签（纸 + 浮起），再上面一行"区域名 · n 张"。都水平居中、不可点。
+fn tags(measure: &mut Measure, ui: &mut Ui, theme: &Theme, bar: Rect, d: f32, tool: &str, note: Option<&str>) {
+    let (ts, ns) = (theme.ui_style("toolbar_tag", &[]), theme.ui_style("toolbar_note", &[]));
+    let gap = ns.padding * d;
+    let mid = (bar[0] + bar[2]) / 2.0;
+    let mut width = |s: &kb_theme::NodeStyle, text: &str| (measure.width(text, font_of(&s.title, &theme.global.font), s.title.size, s.title.weight, s.title.tracking) * d).ceil();
+    // label 的字左边留 padding：框宽 = 字宽 + 两份，字就居中。
+    let tw = width(&ts, tool) + ts.padding * d * 2.0;
+    let tag = [mid - tw / 2.0, bar[1] - gap - ts.size[1] * d, mid + tw / 2.0, bar[1] - gap];
+    ui.surface(id("tag"), tag, "toolbar_tag");
+    ui.label(tag, tool, "toolbar_tag");
+    if let Some(text) = note {
+        // 这一行的 padding 也是 label 左边留的空：两边各加一份，字才居中、不被截。
+        let nw = width(&ns, text) + gap * 2.0;
+        ui.label([mid - nw / 2.0, tag[1] - gap - ns.size[1] * d, mid + nw / 2.0, tag[1] - gap], text, "toolbar_note");
+    }
+}
+
 impl Toolbar {
     /// 开着哪个弹出块（截图用）。
     pub fn open(&mut self, t: InkTool) {
@@ -106,16 +123,16 @@ impl Toolbar {
         self.more = true;
     }
 
-    /// 框 frame（展开的区域的实例）的"名字 · n 张"；没有就是 None。
-    pub fn note(&mut self, snap: &Snapshot, frame: Option<Id>) -> Option<String> {
-        let f = frame?;
+    /// 框 frame（展开的区域的实例）的"名字 · n 张"，记在条上等 `frame` 画；没有框就不画这一行。换了版本或区域才重算。
+    pub fn note(&mut self, snap: &Snapshot, frame: Option<Id>) {
+        let Some(f) = frame else {
+            self.note = None;
+            return;
+        };
         if !matches!(&self.note, Some((rev, at, _)) if *rev == snap.rev && *at == f) {
-            // 扫一遍就够（换了版本或区域才重算）：同时找框本身和数它的子项。
-            let title = snap.instances.iter().find(|i| i.id == f).and_then(|i| snap.nodes.get(&i.node)).map(|n| n.title.clone()).unwrap_or_default();
-            let n = snap.instances.iter().filter(|i| i.parent == Some(f)).count();
-            self.note = Some((snap.rev, f, format!("{title} · {n} 张")));
+            let title = snap.instances.iter().find(|i| i.id == f).and_then(|i| snap.nodes.get(&i.node)).map(|n| n.title.as_str()).unwrap_or_default();
+            self.note = Some((snap.rev, f, format!("{title} · {} 张", children_count(snap, Some(f)))));
         }
-        self.note.as_ref().map(|(_, _, s)| s.clone())
     }
 
     /// 摆工具条、它上方的小签和那行字、开着的小纸或菜单；占的地方都登记进命中表。
@@ -153,26 +170,7 @@ impl Toolbar {
         } else if self.more {
             self.menu(ui, theme, r, d, sk);
         } else if !a.far {
-            self.tags(ui, theme, r, d, name(sk.tool), a.note);
-        }
-    }
-
-    /// 条上方：当前工具名的小签（纸 + 浮起），再上面一行"区域名 · n 张"。都水平居中、不可点。
-    fn tags(&mut self, ui: &mut Ui, theme: &Theme, bar: Rect, d: f32, tool: &str, note: Option<&str>) {
-        let (ts, ns) = (theme.ui_style("toolbar_tag", &[]), theme.ui_style("toolbar_note", &[]));
-        let gap = ns.padding * d;
-        let mid = (bar[0] + bar[2]) / 2.0;
-        let measure = &mut self.measure;
-        let mut width = |s: &kb_theme::NodeStyle, text: &str| (measure.width(text, font_of(&s.title, &theme.global.font), s.title.size, s.title.weight, s.title.tracking) * d).ceil();
-        // label 的字左边留 padding：框宽 = 字宽 + 两份，字就居中。
-        let tw = width(&ts, tool) + ts.padding * d * 2.0;
-        let tag = [mid - tw / 2.0, bar[1] - gap - ts.size[1] * d, mid + tw / 2.0, bar[1] - gap];
-        ui.surface(id("tag"), tag, "toolbar_tag");
-        ui.label(tag, tool, "toolbar_tag");
-        if let Some(text) = note {
-            // 这一行的 padding 也是 label 左边留的空：两边各加一份，字才居中、不被截。
-            let nw = width(&ns, text) + gap * 2.0;
-            ui.label([mid - nw / 2.0, tag[1] - gap - ns.size[1] * d, mid + nw / 2.0, tag[1] - gap], text, "toolbar_note");
+            tags(&mut self.measure, ui, theme, r, d, name(sk.tool), self.note.as_ref().map(|n| n.2.as_str()));
         }
     }
 

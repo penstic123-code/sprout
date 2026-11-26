@@ -1,6 +1,6 @@
 //! 文件放上白板：从资源管理器拖进来（winit `DroppedFile`），或粘贴回来的文件（ops.rs `Reply::Pasted`），都走这一个入口。
 //! 落在鼠标处，鼠标在框里就进那个框（和拖卡进框同一个判断，canvas.rs `drop_target`）；几个文件往右依次排开（命令线程排，ops.rs）。
-//! 每个文件的实例尺寸由 `size` 定，在命令线程上调（读文件头是磁盘活，不落在界面线程上；ops.rs `attach_steps`）：
+//! 每个文件的实例尺寸由 `size` 定，在命令线程上调（读文件头是磁盘活，不落在界面线程上；board_steps.rs `attach_steps`）：
 //! 照片 `image::image_dimensions` 只读文件头得出画面比例，宽取皮肤默认、高用 kb-scene `fit::height` 算，
 //! 和画的时候同一份量法（design/canvas-objects.md「数据」实例尺寸）；音视频（和读不出文件头的图）用皮肤卡片级的默认大小。
 //! 每个文件都有尺寸，往右排开时才不会叠在一起。

@@ -1,0 +1,154 @@
+//! 白板操作的步骤拼装：界面动作 → 命令层 `batch` 的 steps（纯函数，不碰库、不碰线程）。命令线程（ops.rs）发请求时拼，
+//! 界面线程画拖动预览时也要同一份规则（`lifted`）。ops.rs 不再长出步骤 JSON（check-rules R20）。
+
+use std::path::PathBuf;
+
+use kb_domain::{Id, Snapshot};
+use serde_json::{json, Value};
+
+/// 新建卡片的标题；用户马上会改，留空的话命令层不接受。
+pub const NEW_TITLE: &str = "新卡片";
+/// 工具条"框"新建的框的名字。
+const NEW_FRAME: &str = "新区域";
+
+/// 浮条的一下 → 每个实例一步 style（覆盖没变的不写），和解析不了、没改的实例个数。
+/// 合并放在这里而不是 style 命令里：命令层只存文本、不认识主题的覆盖格式。
+/// style 命令写的是整份覆盖（文本 + 留白档）：留白档原样带上。
+pub fn restyle_steps(snap: &Snapshot, ids: &std::collections::HashSet<Id>, edit: &kb_theme::PatchEdit) -> (Vec<Value>, usize) {
+    let mut skipped = 0;
+    let steps = snap
+        .instances
+        .iter()
+        .filter(|i| ids.contains(&i.id))
+        .filter_map(|i| {
+            edit.apply(i.style.as_deref()).map_or_else(
+                |e| {
+                    eprintln!("实例 {:?} 的样式覆盖解析不了，浮条没改它：{e}", i.id);
+                    skipped += 1;
+                    None
+                },
+                |style| (style != i.style).then(|| json!({ "name": "style", "args": { "target": i.id, "style": style, "pad": i.pad } })),
+            )
+        })
+        .collect();
+    (steps, skipped)
+}
+
+/// 放文件的那批 `attach`：落点先换算进鼠标下的框 into（和拖动松手同一份几何，kb-layout `space.rs`），
+/// 在那个空间里从落点起往右排，前后两个之间空 `[space] pad`。根空间里按落点所在的区域放（同建卡）。
+pub fn attach_steps(snap: &Snapshot, geometry: kb_layout::space::Geometry, files: &[(PathBuf, [f64; 2])], at: [f64; 2], here: Option<Id>, into: Option<Id>) -> Vec<Value> {
+    let spaces = kb_layout::space::Spaces::of(snap, geometry);
+    let start = spaces.convert(here, into, at);
+    let mut x = start[0];
+    let mut prev = None::<f64>;
+    files
+        .iter()
+        .map(|(file, size)| {
+            let w = size[0];
+            if let Some(pw) = prev {
+                x += pw / 2.0 + geometry.pad + w / 2.0;
+            }
+            prev = Some(w);
+            let pos = [x, start[1]];
+            let mut args = json!({ "file": file, "pos": pos, "size": size });
+            match into {
+                Some(f) => args["parent"] = json!(f),
+                None => args["region"] = snap.region_at(None, pos).map_or_else(|| json!("main"), |r| json!(r)),
+            }
+            json!({ "name": "attach", "args": args })
+        })
+        .collect()
+}
+
+/// 选中的实例里真正被拖的那些：祖先（沿 `parent` 往上）也被选中的不算，它跟着框走。
+/// 界面画拖动预览、松手发 `Shift` 都用这一份，否则框里的卡会被拽出框、预览里也位移两次。
+pub fn lifted(snap: &Snapshot, ids: &std::collections::HashSet<Id>) -> std::collections::HashSet<Id> {
+    let held = |id: &Id| kb_layout::space::ancestors(snap, *id).skip(1).any(|a| ids.contains(&a.id));
+    ids.iter().filter(|id| !held(id)).copied().collect()
+}
+
+/// 拖动松手的那批 `move`：每个实例先换算到当前空间 here 加上位移（拖着的时候白板就是这么画的），
+/// 再换算进落下的空间 into；into 和原来的父级不同就带 `parent`（拖进 / 拖出框）。
+/// 位移按层换算不另写：第二层的卡换算回自己的框时自然除以比例。几何和命令层同一个函数（kb-layout `space.rs`）。
+/// 卡 node（新建的是 batch 第 0 步的 "$0"，托盘拖上白板的是已有的卡 id）放在 here 空间的 pos：在框里就放进那个框，在根空间就放进 pos 落在的区域。
+pub fn place_args(snap: &Snapshot, node: Value, pos: [f64; 2], here: Option<Id>, style: Option<String>) -> Value {
+    match here {
+        Some(f) => json!({ "node": node, "pos": pos, "parent": f, "style": style }),
+        None => {
+            let region = snap.region_at(None, pos).map_or_else(|| json!("main"), |r| json!(r));
+            json!({ "node": node, "region": region, "pos": pos, "style": style })
+        }
+    }
+}
+
+/// "框"的 batch：建框（"$0"）、放在 ids 的正中（"$1" 是放好的实例）、ids 各自挪进去。
+/// 挪进去的局部坐标就用它们在 here 空间里的位置：框的局部原点由排版按子项算（kb-layout），彼此的位置不变。
+pub fn frame_steps(snap: &Snapshot, geometry: kb_layout::space::Geometry, ids: &[Id], here: Option<Id>) -> Vec<Value> {
+    let spaces = kb_layout::space::Spaces::of(snap, geometry);
+    let at: Vec<(Id, [f64; 2])> = snap.instances.iter().filter(|i| ids.contains(&i.id)).map(|i| (i.id, spaces.convert(i.parent, here, i.pos))).collect();
+    let n = at.len() as f64;
+    let mid = at.iter().fold([0.0, 0.0], |c, (_, p)| [c[0] + p[0] / n, c[1] + p[1] / n]);
+    let moves = at.iter().map(|(id, p)| json!({ "name": "move", "args": { "instance": id, "pos": p, "parent": "$1" } }));
+    let head = [json!({ "name": "create", "args": { "title": NEW_FRAME } }), json!({ "name": "place", "args": place_args(snap, json!("$0"), mid, here, None) })];
+    if at.is_empty() { Vec::new() } else { head.into_iter().chain(moves).collect() }
+}
+
+pub fn drop_moves(snap: &Snapshot, geometry: kb_layout::space::Geometry, ids: &[Id], delta: [f64; 2], here: Option<Id>, into: Option<Id>) -> Vec<Value> {
+    let spaces = kb_layout::space::Spaces::of(snap, geometry);
+    let ids: std::collections::HashSet<&Id> = ids.iter().collect();
+    snap.instances
+        .iter()
+        .filter(|i| ids.contains(&i.id))
+        .map(|i| {
+            let p = spaces.convert(i.parent, here, i.pos);
+            let pos = spaces.convert(here, into, [p[0] + delta[0], p[1] + delta[1]]);
+            let mut args = json!({ "instance": i.id, "pos": pos });
+            if i.parent != into {
+                args["parent"] = into.map_or_else(|| json!("root"), |f| json!(f));
+            }
+            json!({ "name": "move", "args": args })
+        })
+        .collect()
+}
+
+/// 建卡 + 放到白板是一次操作（第二步用 "$0" 指第一步新建的节点；`place` 的结果在 results[1]）。
+pub fn create(snap: &Snapshot, pos: [f64; 2], here: Option<Id>, kind: Option<&str>, style: Option<String>) -> Vec<Value> {
+    vec![json!({ "name": "create", "args": { "title": NEW_TITLE, "kind": kind } }), json!({ "name": "place", "args": place_args(snap, json!("$0"), pos, here, style) })]
+}
+
+/// 改字；带 resize 时和改尺寸（move 到原位、带 size）合成一批。
+pub fn patch(snap: &Snapshot, node: Id, title: Option<String>, body: Option<String>, resize: Option<(Id, [f64; 2])>) -> Vec<Value> {
+    let mut steps = Vec::new();
+    if title.is_some() || body.is_some() {
+        steps.push(json!({ "name": "patch", "args": { "node": node, "title": title, "body": body } }));
+    }
+    if let Some((i, size)) = resize.and_then(|(id, size)| snap.instance(id).filter(|i| i.size != Some(size)).map(|i| (i, size))) {
+        steps.push(json!({ "name": "move", "args": { "instance": i.id, "pos": i.pos, "size": size } }));
+    }
+    steps
+}
+
+/// 每张卡每个属性一步。
+pub fn set_props(nodes: &[Id], props: &[(String, String)]) -> Vec<Value> {
+    nodes.iter().flat_map(|n| props.iter().map(move |(k, v)| json!({ "name": "set_property", "args": { "node": n, "key": k, "value": v } }))).collect()
+}
+
+/// 把卡挂到 `to` 下面（自己不挂自己）。
+pub fn reparent(nodes: &[Id], to: Id) -> Vec<Value> {
+    nodes.iter().filter(|&&n| n != to).map(|n| json!({ "name": "reparent", "args": { "node": n, "to": to } })).collect()
+}
+
+/// 往笔记里插文件：从 after 那块之后起一个接一个。
+pub fn insert(node: Id, files: &[PathBuf], after: Option<usize>) -> Vec<Value> {
+    files.iter().enumerate().map(|(k, file)| json!({ "name": "attach", "args": { "file": file, "into": { "note": node, "after_block": after.map(|a| a + k) } } })).collect()
+}
+
+/// 编辑页里块的位置 / 尺寸。
+pub fn blocks(moves: &[(Id, [f64; 2], [f64; 2])]) -> Vec<Value> {
+    moves.iter().map(|(id, pos, size)| json!({ "name": "move", "args": { "instance": id, "pos": pos, "size": size } })).collect()
+}
+
+/// 整理布局算出的每个实例的新位置。
+pub fn moves(placed: impl IntoIterator<Item = (Id, [f64; 2])>) -> Vec<Value> {
+    placed.into_iter().map(|(inst, pos)| json!({ "name": "move", "args": { "instance": inst, "pos": pos } })).collect()
+}

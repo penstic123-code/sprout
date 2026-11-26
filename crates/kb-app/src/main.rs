@@ -82,6 +82,7 @@ mod me_shots;
 mod measure;
 mod note_edit;
 mod sheet_edit;
+mod board_steps;
 mod ops;
 mod paste;
 mod drop_in;

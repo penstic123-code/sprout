@@ -216,7 +216,7 @@ impl BoardPage {
         match self.gesture.release(Mods { shift: l.shift, alt: l.alt }, &l.stage.view) {
             Some(Action::Move(ids, delta)) => {
                 // 框和它里面的卡一起选中时只拖框（里面的跟着走），预览和写入用同一份。
-                let ids = l.stage.board.drawn().map_or(ids.clone(), |c| crate::ops::lifted(&c.snap, &ids));
+                let ids = l.stage.board.drawn().map_or(ids.clone(), |c| crate::board_steps::lifted(&c.snap, &ids));
                 // 松在视图里的一张目标卡上：挂到它下面；松在收卡的视图上：写上视图要的属性。两种都是卡回原处（不挪位置）。
                 let nodes = || ids.iter().filter_map(|i| cx.snap.instance(*i)).map(|i| i.node).collect();
                 if let Some(to) = l.cursor.and_then(|p| l.stage.board.parent_at(p.map(|v| v as f32))) {
@@ -320,7 +320,7 @@ impl BoardPage {
     /// 工具条的"框"：把选中的卡收进一个新框（ops.rs `Request::Frame`，一次撤销）。框和它里面的卡一起选中时只收框。
     pub fn frame_selected(&mut self, cx: &mut Cx) {
         let Some(l) = cx.live.as_deref() else { return };
-        let ids = l.stage.board.drawn().map_or_else(|| self.gesture.selected.clone(), |c| crate::ops::lifted(&c.snap, &self.gesture.selected));
+        let ids = l.stage.board.drawn().map_or_else(|| self.gesture.selected.clone(), |c| crate::board_steps::lifted(&c.snap, &self.gesture.selected));
         if !ids.is_empty() {
             cx.out.send(Request::Frame { ids: ids.into_iter().collect(), here: l.stage.camera.here() });
         }

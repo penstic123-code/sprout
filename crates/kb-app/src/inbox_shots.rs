@@ -53,7 +53,7 @@ impl<'a> Shot<'a> {
         inbox.group = group;
         let (data, last) = fake(group);
         inbox.fill(data, last, 0);
-        let pane = ChatPane { inbox_waiting: true, ..ChatPane::default() };
+        let pane = ChatPane { inbox_count: Some(1), ..ChatPane::default() };
         Shot { theme, size, ui: UiState::default(), nav, pane, inbox, snap, now: 0.0 }
     }
 
