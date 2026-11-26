@@ -1,10 +1,10 @@
-//! 取文字的设置：默认值在 `assets/reader/defaults.toml`，知识库 `settings.toml` 的 `[import]` 逐项覆盖（kb-settings）。
+//! 取文字的设置：默认值在 `assets/import/defaults.toml`，知识库 `settings.toml` 的 `[import]` 逐项覆盖（kb-settings）。
 
 use std::path::Path;
 
 use serde::Deserialize;
 
-const DEFAULTS: &str = include_str!("../../../../assets/reader/defaults.toml");
+const DEFAULTS: &str = include_str!("../../../../assets/import/defaults.toml");
 
 /// 跟着每件取字的活交给文档线程（文档线程不认识知识库）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]

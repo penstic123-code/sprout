@@ -13,8 +13,10 @@ use crate::err::{fail, Res};
 /// 向量算一次要调模型，所以单独一把键，不跟着可以便宜重建的索引表丢。
 /// (meta 键, 版本, 丢表语句)。
 const VERSIONS: [(&str, i64, &str); 4] = [
-    // 2：node_index 加 stamp 列（按戳增量索引）。4：fts 改成单字加相邻双字一起索引。6：英文数字和汉字相连时先隔开再分词。7：加 excerpt_index（摘录位置）。8：加 updated_index（卡的 updated 键）。9：加 attach_index、fts_file、file_hash（附件文字进检索）。
-    ("derived", 9, "DROP TABLE IF EXISTS attach_index; DROP TABLE IF EXISTS fts_file; DROP TABLE IF EXISTS file_hash; DROP TABLE IF EXISTS node_index; DROP TABLE IF EXISTS edge_index; DROP TABLE IF EXISTS fts; DROP TABLE IF EXISTS excerpt_index; DROP TABLE IF EXISTS updated_index;"),
+    // 2：node_index 加 stamp 列（按戳增量索引）。4：fts 改成单字加相邻双字一起索引。6：英文数字和汉字相连时先隔开再分词。7：加 excerpt_index（摘录位置）。8：加 updated_index（卡的 updated 键）。9：加 attach_index、fts_file（附件文字进检索）。
+    // 10：attach_index 只记名字（文件不在也记），名字到哈希改由权威表 extract_file 记；派生表 file_hash 退场（这里顺手丢掉旧库里的）。
+    // updated_index 跟着丢时也清掉"已从 op_log 重算过"的标记（updated_index.rs）。
+    ("derived", 10, "DROP TABLE IF EXISTS attach_index; DROP TABLE IF EXISTS fts_file; DROP TABLE IF EXISTS file_hash; DROP TABLE IF EXISTS node_index; DROP TABLE IF EXISTS edge_index; DROP TABLE IF EXISTS fts; DROP TABLE IF EXISTS excerpt_index; DROP TABLE IF EXISTS updated_index; DELETE FROM meta WHERE k='updated_filled';"),
     // embedding 表的结构。换模型不丢表（embedding::put 只删别的模型的行）。
     ("embedding", EMBEDDING_VERSION, "DROP TABLE IF EXISTS embedding;"),
     // 2：哈希从 DefaultHasher 换成 fnv64，旧行对不上了（更早加过 id 列，也是丢表）。旧行不回填（演示库）。
@@ -107,12 +109,10 @@ CREATE INDEX IF NOT EXISTS excerpt_index_book ON excerpt_index(book);
 -- 卡最后一次被哪个操作改（updated_index.rs）：派生表，丢了从 op_log 重算。
 CREATE TABLE IF NOT EXISTS updated_index(node TEXT PRIMARY KEY, rev INTEGER NOT NULL);
 CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(id UNINDEXED, title, body);
--- 附件文字进检索（attach_index.rs）：卡引用了哪些 files/ 文件；一页一行的全文（id 列建索引，按卡删才不扫全表）；文件内容哈希的缓存。
+-- 附件文字进检索（attach_index.rs）：卡引用了哪些 files/ 文件（只记名字）；一页一行的全文（id 列建索引，按卡删才不扫全表）。
 CREATE TABLE IF NOT EXISTS attach_index(node TEXT NOT NULL, file TEXT NOT NULL, PRIMARY KEY(node, file));
 CREATE INDEX IF NOT EXISTS attach_index_file ON attach_index(file);
 CREATE VIRTUAL TABLE IF NOT EXISTS fts_file USING fts5(id, file UNINDEXED, page UNINDEXED, text);
-CREATE TABLE IF NOT EXISTS file_hash(name TEXT PRIMARY KEY, size INTEGER NOT NULL, mtime INTEGER NOT NULL, hash INTEGER NOT NULL);
-CREATE INDEX IF NOT EXISTS file_hash_hash ON file_hash(hash);
 -- 向量：一个块一行（design/retrieval.md）。
 -- 模型用量：一次请求一行（usage.rs），不进操作日志，不可重建。at 是 UTC 文本（datetime('now')）。
 CREATE TABLE IF NOT EXISTS ai_usage(at TEXT NOT NULL, session TEXT NOT NULL, task TEXT NOT NULL, model TEXT NOT NULL,
@@ -124,5 +124,9 @@ CREATE TABLE IF NOT EXISTS short_id(n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT
 CREATE TABLE IF NOT EXISTS reading(book TEXT PRIMARY KEY, position TEXT NOT NULL, at TEXT NOT NULL);
 -- 附件取出的文字（extract.rs）：hash 是文件内容的 fnv64，page 从 0 数，lines 是每行框的 JSON。权威表，不进 VERSIONS（重算要 OCR，贵）。
 CREATE TABLE IF NOT EXISTS extract(hash INTEGER NOT NULL, page INTEGER NOT NULL, text TEXT NOT NULL, lines TEXT NOT NULL, engine TEXT NOT NULL, PRIMARY KEY(hash, page));
+-- 取过字的 files/ 文件（extract.rs）：名字 → 内容哈希，连同取字时的大小和修改时间（打开时按它判断要不要补取）。
+-- 由取字结果写，和 extract 一起是权威表、不进 VERSIONS：派生表重建后附件照样搜得到，不用重读文件。
+CREATE TABLE IF NOT EXISTS extract_file(name TEXT PRIMARY KEY, size INTEGER NOT NULL, mtime INTEGER NOT NULL, hash INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS extract_file_hash ON extract_file(hash);
 CREATE TABLE IF NOT EXISTS embedding(node_id TEXT NOT NULL, block INTEGER NOT NULL, hash TEXT NOT NULL, model TEXT NOT NULL, dim INTEGER NOT NULL, vec BLOB NOT NULL, PRIMARY KEY(node_id, block));
 ";

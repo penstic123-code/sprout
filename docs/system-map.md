@@ -175,12 +175,12 @@ graph BT
 | `embedding` | kb-store/embedding.rs、kb-store/schema.rs | kb-store/embedding.rs |
 | `excerpt_index` | kb-store/excerpt_index.rs、kb-store/schema.rs | kb-store/excerpt_index.rs |
 | `extract` | kb-store/extract.rs | kb-store/attach_index.rs、kb-store/extract.rs |
-| `file_hash` | kb-store/attach_index.rs、kb-store/schema.rs | kb-store/attach_index.rs |
+| `extract_file` | kb-store/extract.rs | kb-store/attach_index.rs、kb-store/extract.rs |
 | `fts` | kb-store/index.rs、kb-store/schema.rs | kb-store/index.rs |
 | `fts_file` | kb-store/attach_index.rs、kb-store/schema.rs | kb-store/attach_index.rs |
 | `instance` | kb-store/persist.rs | kb-store/sql_state.rs |
 | `message` | kb-store/persist.rs | kb-store/chat_state.rs |
-| `meta` | kb-store/core.rs、kb-store/op_log.rs、kb-store/recover.rs、kb-store/schema.rs | kb-store/core.rs、kb-store/op_log.rs、kb-store/recover.rs、kb-store/schema.rs |
+| `meta` | kb-store/core.rs、kb-store/op_log.rs、kb-store/recover.rs、kb-store/schema.rs、kb-store/updated_index.rs | kb-store/core.rs、kb-store/op_log.rs、kb-store/recover.rs、kb-store/schema.rs、kb-store/updated_index.rs |
 | `node_index` | kb-store/index.rs、kb-store/schema.rs | kb-store/index.rs |
 | `op_archive` | kb-store/op_log.rs | kb-store/op_log.rs |
 | `op_log` | kb-store/op_log.rs | kb-store/op_log.rs、kb-store/updated_index.rs |
@@ -192,7 +192,7 @@ graph BT
 | `stroke` | kb-store/persist.rs | kb-store/board_state.rs |
 | `updated_index` | kb-store/schema.rs、kb-store/updated_index.rs | kb-store/updated_index.rs |
 
-拼出来的表名：`kb-store/op_log.rs:65`、`kb-store/persist.rs:62`、`kb-store/schema.rs:50`。
+拼出来的表名：`kb-store/op_log.rs:65`、`kb-store/persist.rs:62`、`kb-store/schema.rs:52`。
 
 ## 5. 主题段 → 谁读
 
@@ -248,14 +248,15 @@ graph BT
 | `kb-app/ops.rs` | 146：thread::spawn | 144 |
 | `kb-app/organize_timer.rs` | 73：thread::spawn | — |
 | `kb-app/player.rs` | 58：thread::Builder `kb-player` | 57 |
+| `kb-app/vault.rs` | 72：thread::Builder `kb-extract-scan` | — |
 | `kb-import/drop_box.rs` | 71：thread::Builder `kb-import-drop` | 58 |
 | `kb-import/export/mod.rs` | 135：thread::Builder `kb-export` | — |
 | `kb-import/run.rs` | 131：thread::Builder `kb-import` | — |
 | `kb-mcp/server.rs` | 82：spawn_blocking | — |
-| `kb-reader/thread.rs` | 49：thread::Builder `kb-reader` | 48、55 |
+| `kb-reader/thread.rs` | 51：thread::Builder `kb-reader` | 50、57 |
 | `kb-render/source.rs` | 84：thread::Builder `kb-images` | — |
 | `kb-retrieval/worker.rs` | 30：thread::spawn | 25 |
-| `kb-store/vault.rs` | 80：thread::spawn | 74、174、216、235、247、266、307 |
+| `kb-store/vault.rs` | 80：thread::spawn | 74、174、216、235、247、266、311 |
 | `kb-theme/watch.rs` | 13：thread::spawn | — |
 
 - 只建通道、不在本文件起线程：kb-reader/extract/feed.rs、kb-render/images.rs

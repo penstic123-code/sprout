@@ -1,6 +1,6 @@
 //! 附件取文字（design/inbox.md 5.5）：文件 → 每页的文字和行框（页面坐标，见 `kb_domain::extract::Page`）。
-//! 按扩展名查 `FORMATS`，加一种格式加一行。活都在文档线程上、排在队列最低一档（`Tier::Import`）做：
-//! `Job::Hash` 读一遍文件算内容哈希、数页，`Job::Extract` 取一页。排队、收结果、交给存储的是 `Extractor`（feed.rs）。
+//! 哪些格式能取字归 `kb_domain::extract::format`，这里按它分派到 PDF / 图片的做法。活都在文档线程上、排在队列最低一档（`Tier::Import`）做：
+//! `Job::Hash` 读一遍文件算内容哈希（不打开文档），`Job::Pages` 数页，`Job::Extract` 取一页。排队、收结果、交给存储的是 `Extractor`（feed.rs）。
 
 mod feed;
 mod ocr;
@@ -13,35 +13,25 @@ pub(crate) use ocr::Ocr;
 
 use std::{fs, path::Path};
 
-use kb_domain::extract::Page;
+use kb_domain::extract::{FileStamp, Page};
 
 use crate::{pdf::Docs, Book};
 
-/// 一种格式：有几页、取第几页。
+/// 一种格式的做法：有几页、取第几页。
 struct Format {
     pages: fn(&mut Ctx, &Book) -> Result<u32, String>,
     page: fn(&mut Ctx, &Book, u32, &Settings) -> Result<Page, String>,
 }
 
 const PDF: Format = Format { pages: pdf::pages, page: pdf::page };
-/// 图片一张算一页，整张交给 OCR。解码归 Windows 的 WIC，它认的格式这里都能收。
+/// 图片一张算一页，整张交给 OCR。
 const IMAGE: Format = Format { pages: |_, _| Ok(1), page: |cx, book, _, _| cx.ocr.file(book) };
 
-/// 扩展名（小写）→ 格式。
-const FORMATS: [(&str, &Format); 8] = [
-    ("pdf", &PDF),
-    ("png", &IMAGE),
-    ("jpg", &IMAGE),
-    ("jpeg", &IMAGE),
-    ("bmp", &IMAGE),
-    ("gif", &IMAGE),
-    ("tif", &IMAGE),
-    ("tiff", &IMAGE),
-];
-
 fn format(path: &Path) -> Option<&'static Format> {
-    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
-    FORMATS.iter().find(|(e, _)| *e == ext).map(|(_, f)| *f)
+    match kb_domain::extract::format(path.file_name()?.to_str()?)? {
+        kb_domain::extract::Format::Pdf => Some(&PDF),
+        kb_domain::extract::Format::Image => Some(&IMAGE),
+    }
 }
 
 /// 这个文件取不取得了文字（按扩展名）。
@@ -61,11 +51,17 @@ impl<'a> Ctx<'_, 'a> {
     }
 }
 
-/// `Job::Hash`：文件内容哈希（`fnv64_bytes`，`extract` 表的键）和页数。
-pub(crate) fn hash(cx: &mut Ctx, book: &Book) -> Result<(u64, u32), String> {
-    let f = format(book).ok_or("不认识的格式")?;
+/// `Job::Hash`：文件内容哈希（`fnv64_bytes`，`extract` 表的键）和读之前的大小、修改时间。
+/// 先取戳再读：读的途中文件又变了，记下的是旧戳，下次打开比对不上会再算一遍，不会把新内容当成旧的。
+pub(crate) fn hash(book: &Book) -> Result<(u64, FileStamp), String> {
+    let stamp = FileStamp::of(&fs::metadata(&**book).map_err(|e| e.to_string())?);
     let bytes = fs::read(&**book).map_err(|e| e.to_string())?;
-    Ok((kb_domain::fnv64_bytes(&bytes), (f.pages)(cx, book)?))
+    Ok((kb_domain::fnv64_bytes(&bytes), stamp))
+}
+
+/// `Job::Pages`：页数。
+pub(crate) fn pages(cx: &mut Ctx, book: &Book) -> Result<u32, String> {
+    (format(book).ok_or("不认识的格式")?.pages)(cx, book)
 }
 
 /// `Job::Extract`：取一页。

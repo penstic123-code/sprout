@@ -31,7 +31,7 @@ impl Command for Search {
     }
 
     fn schema(&self) -> Value {
-        obj("全文搜索卡片（含附件取出的文字），返回相关度从高到低的结果；命中在附件里时带 page（从 0 数），可用 read 的 pages 读那一页。", &[("query", string("搜索词")), ("limit", integer("最多返回几条，默认 10")), ("mode", one_of("hybrid（默认）：全文 + 语义；text：只用全文", &["hybrid", "text"]))], &["query"])
+        obj("全文搜索卡片（含附件取出的文字），返回相关度从高到低的结果；命中在附件里时带 file 和 page（从 0 数），可用 read 的 file 和 pages 读那一页。", &[("query", string("搜索词")), ("limit", integer("最多返回几条，默认 10")), ("mode", one_of("hybrid（默认）：全文 + 语义；text：只用全文", &["hybrid", "text"]))], &["query"])
     }
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
@@ -42,9 +42,10 @@ impl Command for Search {
             .filter_map(|h| {
                 let n = cx.snap.nodes.get(&h.id)?;
                 let mut hit = json!({ "id": n.id, "title": n.title, "status": n.status.word(), "snippet": h.snippet, "related": h.related });
-                // 命中在附件文字里才有页（从 0 数）；正文命中不写这一项
-                if let Some(page) = h.page {
-                    hit["page"] = page.into();
+                // 命中在附件文字里才有文件和页（从 0 数）；正文命中不写这两项。一张卡几个附件时页码会撞，所以总带着文件
+                if let Some(at) = &h.page {
+                    hit["file"] = at.file.clone().into();
+                    hit["page"] = at.page.into();
                 }
                 Some(hit)
             })

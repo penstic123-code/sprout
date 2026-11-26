@@ -140,11 +140,15 @@ impl Core {
         reading::set(&self.conn, book, position).map_err(fail)
     }
 
-    /// 存一份文件取出的文字（vault.rs 的写入线程调用）：整份替换，一个事务。
-    /// 引用这份文件的卡的附件全文跟着重写，再通知订阅者（检索线程）：快照没变，但这些卡的可检索文字变了。
-    pub fn put_extract(&mut self, hash: u64, pages: &[kb_domain::extract::Page]) -> Res<()> {
+    /// 一个 files/ 文件取完字（vault.rs 的写入线程调用）：有新文字就整份替换，再记下名字现在是哪份内容，一个事务。
+    /// 引用这份内容的卡（按名字找，所以附件比卡后到、被原地替换都接得上）的附件全文跟着重写，
+    /// 再通知订阅者（检索线程）：快照没变，但这些卡的可检索文字变了。
+    pub fn put_extract(&mut self, name: &str, stamp: kb_domain::extract::FileStamp, hash: u64, pages: Option<&[kb_domain::extract::Page]>) -> Res<()> {
         let nodes = self.txn(|s| {
-            extract::put(&s.conn, hash, pages).map_err(fail)?;
+            if let Some(pages) = pages {
+                extract::put(&s.conn, hash, pages).map_err(fail)?;
+            }
+            extract::put_file(&s.conn, name, stamp, hash).map_err(fail)?;
             let nodes = attach_index::nodes_of(&s.conn, hash).map_err(fail)?;
             nodes.iter().try_for_each(|&n| attach_index::fill(&s.conn, n).map_err(fail))?;
             Ok(nodes)
@@ -247,8 +251,11 @@ impl Core {
         self.txn(|s| {
             let stored = index::stamps(&s.conn).map_err(fail)?;
             let live: HashSet<String> = notes.iter().map(|n| n.node.id.to_string()).collect();
+            // 外部删掉的卡：索引和 updated 一起去掉（正常删卡由 absorb 去 updated；index::del 也用在重写上，不能顺带删它）
             for gone in stored.keys().filter(|k| !live.contains(*k)) {
-                index::del(&s.conn, gone.parse().expect("索引里的 id 是自己写的")).map_err(fail)?;
+                let id = gone.parse().expect("索引里的 id 是自己写的");
+                index::del(&s.conn, id).map_err(fail)?;
+                updated_index::del(&s.conn, id)?;
             }
             notes.into_iter().try_for_each(|n| s.put_note(n, &stored))?;
             updated_index::refill(&s.conn)
@@ -506,8 +513,7 @@ impl Core {
 {}
 {}", file.map_or(0, |f| f.hash), resolved.join(","))));
         if stored.get(&id.to_string()) != Some(&stamp) {
-            let files = self.notes.parent().expect("notes 在知识库文件夹里").join(kb_domain::media::FILES_DIR);
-            if index::put(&self.conn, &files, &note, &path, &stamp, &links).map_err(fail)? {
+            if index::put(&self.conn, &note, &path, &stamp, &links).map_err(fail)? {
                 self.attach_dirty.lock().expect("附件脏表锁坏了").insert(id);
             }
         }

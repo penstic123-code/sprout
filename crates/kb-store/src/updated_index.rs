@@ -1,6 +1,7 @@
 //! 卡的 `updated` 键（design/properties.md「卡本身的键」）：卡 → 最后一次改它的操作的版本号。
 //! 派生表：权威来源是 op_log（撤销也是一条新操作，所以撤销会让它前进，不会退回）。
-//! 写入线程在 `Core::absorb` 里随改动写；表空了（派生版本升级、被清掉）由 `refill` 从 op_log 重算。
+//! 写入线程在 `Core::absorb` 里随改动写；派生表重建后由 `refill` 从 op_log 重算一次，重算过记在 meta 的 `updated_filled`
+//! （派生表整组丢掉时 schema.rs 连这个标记一起清掉），所以平常打开不再碰 op_log。
 //! 已归档的操作（op_log 里只剩 id 和版本号）认不出改过哪张卡，这些卡没有值（查询里算缺这个键）。
 
 use std::collections::HashMap;
@@ -26,9 +27,10 @@ pub fn load(c: &Connection) -> Res<HashMap<Id, u64>> {
     rows.map(|r| r.map_err(fail).map(|(id, rev)| (id.parse().expect("表里只写合法的 id"), rev as u64))).collect()
 }
 
-/// 表是空的就从 op_log 重算：按版本号从小到大，后改的盖掉先改的。
+/// 还没重算过就从 op_log 重算：按版本号从小到大，后改的盖掉先改的。调用方包事务，标记和表一起落盘。
 pub fn refill(c: &Connection) -> Res<()> {
-    if !load(c)?.is_empty() {
+    let done: bool = c.query_row("SELECT EXISTS(SELECT 1 FROM meta WHERE k='updated_filled')", [], |r| r.get(0)).map_err(fail)?;
+    if done {
         return Ok(());
     }
     let mut st = c.prepare("SELECT rev, forward FROM op_log ORDER BY rev").map_err(fail)?;
@@ -43,5 +45,6 @@ pub fn refill(c: &Connection) -> Res<()> {
             }
         }
     }
+    c.execute("INSERT INTO meta VALUES('updated_filled', 1)", []).map_err(fail)?;
     Ok(())
 }

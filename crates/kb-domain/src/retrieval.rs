@@ -5,7 +5,7 @@ use std::{collections::HashMap, sync::Arc};
 
 use serde::Deserialize;
 
-use crate::{Id, Node, Store, StoreError};
+use crate::{extract::FilePage, Id, Node, Store, StoreError};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -22,8 +22,8 @@ pub struct Hit {
     pub id: Id,
     pub snippet: String,
     pub related: bool,
-    /// 命中在附件文字里时是哪一页（从 0 数）；命中卡自己的正文是 None。
-    pub page: Option<u32>,
+    /// 命中在附件文字里时是哪个文件的哪一页；命中卡自己的正文是 None。
+    pub page: Option<FilePage>,
 }
 
 pub trait Retriever: Send + Sync {
@@ -50,13 +50,13 @@ pub fn text_hits<S: Store + ?Sized>(store: &S, query: &str, limit: usize) -> Res
 
 const SNIPPET_CHARS: usize = 120;
 
-/// 正文里没有问句原文、命中多半在附件文字里时，取附件命中的那一页：(片段, 页)。正文里有就是 None（片段取正文）。
-pub fn attached_snippet<S: Store + ?Sized>(store: &S, n: &Node, query: &str, chars: usize) -> Option<(String, Option<u32>)> {
+/// 正文里没有问句原文、命中多半在附件文字里时，取附件命中的那一页：(片段, 文件和页)。正文里有就是 None（片段取正文）。
+pub fn attached_snippet<S: Store + ?Sized>(store: &S, n: &Node, query: &str, chars: usize) -> Option<(String, Option<FilePage>)> {
     if n.body.contains(query) {
         return None;
     }
-    let (page, text) = store.attachment_hit(n.id, query).ok()??;
-    Some((text.chars().take(chars).collect(), Some(page)))
+    let (at, text) = store.attachment_hit(n.id, query).ok()??;
+    Some((text.chars().take(chars).collect(), Some(at)))
 }
 
 /// 一个块的向量：(节点, 块序号) 一行。`hash` 是块文本的内容哈希。

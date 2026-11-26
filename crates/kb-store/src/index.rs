@@ -1,10 +1,7 @@
 //! 从笔记解析出的索引：node_index、edge_index、fts（附件文字的 attach_index、fts_file 在 attach_index.rs）。可清空重建。
 //! 语句都用 prepare_cached：同一条 SQL 只编译一次。
 
-use std::{
-    collections::{HashMap, HashSet},
-    path::Path,
-};
+use std::collections::{HashMap, HashSet};
 
 use kb_domain::{Id, Note, RelationKind};
 use rusqlite::{params, Connection, Result};
@@ -45,8 +42,8 @@ pub fn del(c: &Connection, id: Id) -> Result<()> {
 }
 
 /// `links`：双链目标和解析出的笔记。`edge_index.dst` 都存 id；没解析出的记成 `pending`，目标标题放 `ty`。
-/// `files`：知识库的 files/ 文件夹（附件文字的哈希要读文件）。返回这张卡新旧引用里有没有附件（有就要通知检索线程重看）。
-pub fn put(c: &Connection, files: &Path, note: &Note, path: &str, stamp: &str, links: &[(String, Option<Id>)]) -> Result<bool> {
+/// 返回这张卡新旧引用里有没有附件（有就要通知检索线程重看）。
+pub fn put(c: &Connection, note: &Note, path: &str, stamp: &str, links: &[(String, Option<Id>)]) -> Result<bool> {
     let n = &note.node;
     let had = crate::attach_index::has(c, n.id)?;
     del(c, n.id)?;
@@ -69,7 +66,7 @@ pub fn put(c: &Connection, files: &Path, note: &Note, path: &str, stamp: &str, l
     }
     c.prepare_cached("INSERT INTO fts(rowid,id,title,body) VALUES(?1,?2,?3,?4)")?.execute(params![row, id, tokens(&n.title, false), tokens(&n.body, false)])?;
     crate::excerpt_index::put(c, note)?;
-    Ok(crate::attach_index::put(c, files, note)? || had)
+    Ok(crate::attach_index::put(c, note)? || had)
 }
 
 fn is_cjk(c: char) -> bool {

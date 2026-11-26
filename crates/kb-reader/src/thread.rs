@@ -21,8 +21,10 @@ pub enum Reply {
     Opened { book: Book, sizes: Result<Vec<[f32; 2]>, String> },
     Page { want: Want, image: Result<Bitmap, String> },
     Text { want: Want, layer: Result<TextLayer, String> },
-    /// `Job::Hash`：文件内容哈希和页数。
-    Hashed { want: Want, file: Result<(u64, u32), String> },
+    /// `Job::Hash`：文件内容哈希和算哈希时的大小、修改时间。
+    Hashed { want: Want, file: Result<(u64, kb_domain::extract::FileStamp), String> },
+    /// `Job::Pages`：页数。
+    Counted { want: Want, pages: Result<u32, String> },
     /// `Job::Extract`：一页取出的文字。
     Extracted { want: Want, page: Result<kb_domain::extract::Page, String> },
 }
@@ -123,7 +125,8 @@ fn run(dll_dir: &std::path::Path, rx: Receiver<Msg>) {
             Task::Do(c, want) => match want.job {
                 Job::Render { side, tile } => (c, Reply::Page { image: with(&mut docs, |d| d.render(&want.book, want.page, side, tile)), want }),
                 Job::Text => (c, Reply::Text { layer: with(&mut docs, |d| d.text(&want.book, want.page)), want }),
-                Job::Hash => (c, Reply::Hashed { file: extract::hash(&mut extract::Ctx { docs: &mut docs, ocr: &mut ocr }, &want.book), want }),
+                Job::Hash => (c, Reply::Hashed { file: extract::hash(&want.book), want }),
+                Job::Pages => (c, Reply::Counted { pages: extract::pages(&mut extract::Ctx { docs: &mut docs, ocr: &mut ocr }, &want.book), want }),
                 Job::Extract(s) => (c, Reply::Extracted { page: extract::page(&mut extract::Ctx { docs: &mut docs, ocr: &mut ocr }, &want.book, want.page, &s), want }),
             },
         };
