@@ -11,10 +11,10 @@ fn user_layer_overrides_only_what_it_writes() {
         title = { size = 18 }
     "##;
     let t = from_layers(&[EMBEDDED, user]).unwrap();
-    let s = t.look(Lod::Card, "idea", &[], None, None, &[]).style;
+    let s = t.look(Lod::Card, "concept", &[], None, None, &[]).style;
     assert_eq!(s.radius, 20.0, "token 换了，引用它的字段跟着变");
     assert_eq!(s.title.size, 18.0);
-    assert_eq!(s.title.weight, 400.0, "同一张表里没写的字段保留内置值");
+    assert_eq!(s.title.weight, 500.0, "同一张表里没写的字段保留内置值");
 }
 
 #[test]
@@ -37,13 +37,13 @@ fn skin_comes_from_kind_then_region_then_instance() {
     let pill = t.parse_patch(r#"skin = "pill""#).unwrap();
     let note = t.parse_patch(r#"skin = "sticky""#).unwrap();
     let typo = t.parse_patch(r#"skin = "nope""#).unwrap();
-    let skin = |region: Option<&_>, inst| t.look(Lod::Card, "idea", &region.into_iter().collect::<Vec<_>>(), inst, None, &[]).skin as *const _;
-    assert_eq!(skin(None, None), &t.skin["idea"] as *const _, "功能的默认皮肤");
+    let skin = |region: Option<&_>, inst| t.look(Lod::Card, "todo", &region.into_iter().collect::<Vec<_>>(), inst, None, &[]).skin as *const _;
+    assert_eq!(skin(None, None), &t.skin["todo"] as *const _, "功能的默认皮肤");
     assert_eq!(skin(Some(&pill), None), &t.skin["pill"] as *const _, "区域换皮肤");
     assert_eq!(skin(Some(&pill), Some(&note)), &t.skin["sticky"] as *const _, "实例盖区域");
-    let s = t.look(Lod::Card, "idea", &[&pill], None, None, &[]).style;
+    let s = t.look(Lod::Card, "todo", &[&pill], None, None, &[]).style;
     assert_eq!(s.size, [170.0, 52.0], "皮肤带来自己的尺寸");
-    assert_eq!(skin(None, Some(&typo)), &t.skin["idea"] as *const _, "写错的皮肤名退回功能的默认皮肤");
+    assert_eq!(skin(None, Some(&typo)), &t.skin["todo"] as *const _, "写错的皮肤名退回功能的默认皮肤");
     let old = t.parse_patch(r#"skin = "badge""#).unwrap();
     assert_eq!(skin(None, Some(&old)), &t.skin["pill"] as *const _, "退役的旧皮肤名按 skin_alias 换");
 }

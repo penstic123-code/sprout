@@ -9,9 +9,9 @@ use kb_theme::{Frame, Lod, NodePatch, NodeStyle, Skin, Theme};
 
 use crate::basis::Basis;
 
-/// 类型以外的键：（级别、有覆盖的区域、树配色的号、有覆盖的实例、状态、三种界面状态的位）。
+/// 类型以外的键：（级别、有覆盖的区域、挑了色的框、树配色的号、有覆盖的实例、状态、三种界面状态的位）。
 /// 级别在键里：同一帧里当前空间和展开的框里的卡可能不在同一级。
-type Rest = (Lod, Option<Id>, Option<u32>, Option<Id>, &'static str, u8);
+type Rest = (Lod, Option<Id>, Option<Id>, Option<u32>, Option<Id>, &'static str, u8);
 
 /// 类型在外层：按 `&str` 查，不必每次分配一个 String 当键。值带一个按出现先后编的号。
 #[derive(Default)]
@@ -45,6 +45,8 @@ impl Looks {
         let region = basis.patches.get(&inst.region).and_then(Option::as_ref);
         let own = basis.patches.get(&inst.id).and_then(Option::as_ref);
         let color = basis.colors.of.get(&node.id).copied();
+        // 跟框走（ui-redesign.md「区域色」）：卡没自己选色时取所在框挑的色。只借框的 tint，框别的覆盖（底色、框皮肤）不给卡。
+        let frame = inst.parent.filter(|p| basis.patches.get(p).and_then(Option::as_ref).is_some_and(|f| f.tint.is_some()));
         let bits = flags.iter().enumerate().fold(0u8, |b, (i, on)| b | (u8::from(*on) << i));
         let status = node.status.word();
         let kind = node.kind.as_str();
@@ -53,10 +55,11 @@ impl Looks {
         }
         let map = self.by_kind.get_mut(kind).expect("刚插入");
         let count = &mut self.count;
-        let (style, skin, n) = map.entry((level, region.map(|_| inst.region), color, own.map(|_| inst.id), status, bits)).or_insert_with(|| {
+        let (style, skin, n) = map.entry((level, region.map(|_| inst.region), frame, color, own.map(|_| inst.id), status, bits)).or_insert_with(|| {
             let states: Vec<&str> = STATES.iter().zip(flags).filter(|(_, on)| *on).map(|(s, _)| *s).collect();
-            // 区域在下，树配色盖在上面（中心主题没有色板，用区域的）。
-            let base: Vec<&NodePatch> = region.into_iter().chain(color.map(|c| basis.colors.roles[c as usize].get(level))).collect();
+            let follow = frame.and_then(|f| basis.patches.get(&f)?.as_ref()?.tint.clone()).map(|t| NodePatch { tint: Some(t), ..NodePatch::default() });
+            // 区域在下，树配色盖在上面（中心主题没有色板，用区域的），所在框挑的色再盖在上面。
+            let base: Vec<&NodePatch> = region.into_iter().chain(color.map(|c| basis.colors.roles[c as usize].get(level))).chain(follow.as_ref()).collect();
             let look = theme.look(level, kind, &base, own, Some(status), &states);
             *count += 1;
             (look.style, look.skin.clone(), *count - 1)

@@ -89,8 +89,13 @@ impl NodeView<'_> {
 
     /// 画出来。
     pub fn paint(&self, out: &mut Vec<Prim>) {
-        let s = self.style;
-        let k = self.unit() * s.scale;
+        let k = self.unit() * self.style.scale;
+        // 窄卡标题降一档（ui-redesign.md「白板编辑规矩」改大小）：卡宽按样式单位比，换的只是这一回画的字号。
+        let mut narrow = *self.style;
+        if narrow.narrow[0] > 0.0 && narrow.size[0] < narrow.narrow[0] {
+            narrow.title.size = narrow.narrow[1];
+        }
+        let s = &narrow;
         let outer = self.rect();
         let mut b = Geo { w: outer[2] - outer[0], h: outer[3] - outer[1], k, pad: s.padding * k, band: (s.band * k).max(0.0), rect: outer, r: 0.0 };
         let decors: Vec<&dyn skins::Decoration> = self.skin.decor.iter().copied().map(skins::of).collect();
@@ -115,12 +120,20 @@ impl NodeView<'_> {
             dry: false,
         };
         let info = Info { content: self.content, doodles: self.doodles, kind: self.kind_name, sound: self.sound, wave: self.wave };
-        // 背卡垫在纸下面；纸（影、面、棱、纸边）和远看的纸、纸叠同一处画（sheet.rs）；栏目条、行号槽压在纸上。
+        // 背卡、闪卡露出的那张卡边、标题页签垫在纸下面；纸（影、面、棱、纸边）和远看的纸、纸叠同一处画（sheet.rs）；栏目条、行号槽压在纸上。
         decors.iter().for_each(|d| d.under(&mut p, &b, s));
+        let [down, inset] = s.peek.map(|v| v * k);
+        if self.content.flashcard && down > 0.0 {
+            sheet::paint(&mut p, [x0 + inset, y0 + down, x1 - inset, y1 + down], s, s.fill);
+        }
+        tab(&mut p, s, b.rect, k);
         sheet::paint(&mut p, b.rect, s, s.fill);
         decors.iter().for_each(|d| d.inside(&mut p, &b, s, &info));
-        if s.stroke.width > 0.0 {
-            p.line(&path::round_rect(x0, y0, x1, y1, b.r), s.stroke.color, s.stroke.width * k, s.stroke.dash.0, 0);
+        // 边框（细线 / 粗线、草稿的虚线）往卡里收半个线宽：不改卡的尺寸（ui-redesign.md 边框）。
+        let w = s.stroke.width * k;
+        if w > 0.0 {
+            let h = w / 2.0;
+            p.line(&path::round_rect(x0 + h, y0 + h, x1 - h, y1 - h, (b.r - h).max(0.0)), s.stroke.color, w, s.stroke.dash.0, 0);
         }
         decors.iter().for_each(|d| d.over(&mut p, &b, s, &info));
         // 选中：印刷品的裁切线——每个角沿两条纸边的延长线各画一短笔，在纸外、离纸角 gap，两笔互不相交；平时长为 0，不画。
@@ -144,7 +157,17 @@ impl NodeView<'_> {
             area = d.area(area, &b, s, &info);
         }
         let claimed: Vec<Part> = decors.iter().flat_map(|d| d.claims(&b, s, &info).iter().copied()).collect();
-        let mark = |p: &mut Painter, line: Rect, room: [f32; 2]| decors.iter().for_each(|d| d.title_mark(p, &b, s, &info, line, room));
-        slots::layout(&mut p, s, self.skin, self.content, paper, area, &claimed, &mark);
+        let card = slots::Card { rect: b.rect, shape: [b.r, sheet::corner(s.corner, b.r, b.rect, self.corner_min)] };
+        slots::layout(&mut p, s, self.skin, self.content, paper, area, &claimed, &card);
     }
+}
+
+/// 标题页签（[heading.tab]）：卡顶探出一枚区域色签，离卡左边 tab_x；签的下半截压在纸下（先画签再画纸），只露出 tab[1] 高，顶上是圆的。
+fn tab(p: &mut Painter, s: &NodeStyle, rect: Rect, k: f32) {
+    let ([w, h], x) = (s.hl.tab.map(|v| v * k), rect[0] + s.hl.tab_x * k);
+    if w <= 0.0 || h <= 0.0 {
+        return;
+    }
+    let color = p.fade(s.hl.color);
+    p.out.push(Prim::Fill { rect: [x, rect[1] - h, x + w, rect[1] + h], radius: h, corner: 1.0, color });
 }

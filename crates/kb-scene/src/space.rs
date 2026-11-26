@@ -311,8 +311,13 @@ fn blank(owner: Option<usize>, origin: [f64; 2], tint: Option<String>) -> Space 
     Space { owner, origin, children: Vec::new(), strokes: Vec::new(), lines: Vec::new(), links: Vec::new(), tint, components: Vec::new(), tree: RTree::new() }
 }
 
-/// 框的色板：分支跟它在主题 [tree] tints 里轮到的那种，根空间的框用所在区域的。
+/// 框的色板：主人给这个框挑的（框自己的实例覆盖写了 tint，ui-redesign.md「区域色」）优先；没挑的分支跟它在主题 [tree] tints
+/// 里轮到的那种，根空间的框用所在区域的。
 fn tint(theme: &Theme, basis: &Basis, snap: &Snapshot, k: usize, items: &[Item]) -> Option<String> {
+    let inst = &snap.instances[items[k].inst];
+    if let Some(own) = basis.patches.get(&inst.id).and_then(Option::as_ref).and_then(|p| p.tint.clone()) {
+        return Some(own);
+    }
     let tints = &theme.tree.tints;
     let branch = match basis.tree.role.get(&items[k].node) {
         Some(Role::Branch(b) | Role::Leaf(b)) if !tints.is_empty() => Some(tints[b % tints.len()].clone()),

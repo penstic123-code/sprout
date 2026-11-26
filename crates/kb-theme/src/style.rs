@@ -68,6 +68,14 @@ style!(
     Elev / ElevPatch { bevel: BevelStyle, shadow: ShadowStyle, shadow2: ShadowStyle, well: WellStyle }
 );
 
+style!(
+    /// 卡标题的装饰（ui-redesign.md「白板编辑规矩」标题装饰；主题 [heading.<名>] 四种各写一份）：荧光笔 mark（每行字的行框里
+    /// 从 band[0] 到 band[1] 一条色带、左右各伸出 pad，透明 = 没有）、下划线 line（宽，在行框的 band[0] 处，0 = 没有）、
+    /// 页签 tab（[宽, 露出的高]，卡顶探出一枚，离卡左边 tab_x；任一为 0 = 没有）。下划线和页签取 color。
+    /// 尺寸单位同卡（跟着白板缩放）。画在 kb-scene slots.rs（荧光笔、下划线）和 node.rs（页签）。
+    HeadingStyle / HeadingPatch { mark: Rgba, band: [f32; 2], pad: f32, line: f32, tab: [f32; 2], tab_x: f32, color: Rgba }
+);
+
 // 一个小记号：选中时纸卡四角外的裁切线（size = [每笔长, 线宽]，gap = 离纸角多远）。尺寸单位；size 任一为 0 就是没有。
 style!(MarkStyle / MarkPatch { size: [f32; 2], gap: f32, color: Rgba });
 
@@ -106,6 +114,11 @@ style!(
         tint: Name,
         /// 皮肤名（design/visual.md 5.2a），区域或实例可以换。
         skin: Name,
+        /// 卡面、边框、标题装饰（主题 [face.<名>] [border.<名>] [heading.<名>]，ui-redesign.md「白板编辑规矩」）：同 elev，
+        /// 只在覆盖层里"选哪一份"，Theme::resolve 在这一层先盖上那一份。浮条（B4b）只写这三个名字，不写颜色、线宽。
+        face: Name,
+        border: Name,
+        heading: Name,
         /// 框的皮肤名（主题 [frame.look.<名>]）：只在枢纽卡的实例覆盖里有用，由 Theme::frame_for 读（design/canvas-objects.md）。
         frame: Name,
         /// 1 = 尺寸固定在屏幕上（点、标签），0 = 跟着白板缩放（卡片）。可以取中间值，所以也能插值。
@@ -159,6 +172,12 @@ style!(
         rule: StrokeStyle,
         /// 选中的四角裁切线（平时长为 0）。
         mark: MarkStyle,
+        /// 标题装饰（[heading.<名>] 写它）。
+        hl: HeadingStyle,
+        /// 窄卡：卡宽（样式单位）小于 narrow[0] 时标题字号换成 narrow[1]（两行标题末尾不挂一个字）；narrow[0] 为 0 = 不换。
+        narrow: [f32; 2],
+        /// 做成闪卡的卡底下多露一张卡边：[往下露多少, 两边各收进多少]（样式单位，0 = 不露）。只对闪卡画（kb-scene node.rs 看内容的 flashcard）。
+        peek: [f32; 2],
         /// 状态字段：上浮（屏幕像素）、缩放、整体透明度。
         lift: f32,
         scale: f32,

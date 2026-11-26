@@ -92,5 +92,12 @@ fn contents(snap: &Snapshot) -> HashMap<Id, Content> {
     for (from, _) in snap.member_edges() {
         *children.entry(from).or_default() += 1;
     }
-    snap.nodes.values().map(|n| (n.id, Content::parse(&n.title, &n.body, children.get(&n.id).copied().unwrap_or(0)))).collect()
+    snap.nodes
+        .values()
+        .map(|n| {
+            let mut c = Content::parse(&n.title, &n.body, children.get(&n.id).copied().unwrap_or(0));
+            c.flashcard = kb_domain::deck::mark(snap, n) == Some(kb_domain::deck::Mark::Card);
+            (n.id, c)
+        })
+        .collect()
 }

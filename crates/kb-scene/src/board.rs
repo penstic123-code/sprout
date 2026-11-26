@@ -434,7 +434,7 @@ impl Board {
             let space = item.frame.expect("展开的是框");
             let paper = &sp.papers[item.paper as usize];
             let look = looks.frame(theme, basis, inst);
-            let mut pv = Pivot { rect, look, name: &snap.nodes[&item.node].title, tint: tint_of(space), paper, entries: &[], title: &no_title, cover: None, small: false, unit: unit_of(k), opacity: p * q, dpr, seed: inst.id.seed() };
+            let mut pv = Pivot { rect, look, name: &snap.nodes[&item.node].title, tint: tint_of(space), paper, entries: &[], count: sp.spaces[space].children.len(), title: &no_title, cover: None, small: false, unit: unit_of(k), opacity: p * q, dpr, seed: inst.id.seed() };
             // 框身：摊开的框底和微缩的纸按 walk.rs 的进度交叉淡入淡出；名字两档在同一处，照总进度画一回。
             // 微缩的纸就是目录卡那张纸：不跟着"露出里面"的进度淡（只按外层），目录卡和微缩之间纸一直在，只换纸上的东西；
             // 两张半透明的纸叠着会透出底下的影子、发灰。
@@ -472,7 +472,7 @@ impl Board {
                 let look = looks.frame(theme, basis, inst);
                 let children = &sp.spaces[space].children;
                 let cover = covers.entry(space).or_insert_with(|| children.iter().find_map(|&c| basis.contents.get(&sp.items[c].node)?.image_src.clone())).as_ref();
-                let pv = Pivot { rect, look, name: &node.title, tint: tint_of(space), paper, entries: children, title: &title_of, cover, small: p.small, unit: unit_of(p.k), opacity: p.alpha * fade, dpr, seed: inst.id.seed() };
+                let pv = Pivot { rect, look, name: &node.title, tint: tint_of(space), paper, entries: children, count: children.len(), title: &title_of, cover, small: p.small, unit: unit_of(p.k), opacity: p.alpha * fade, dpr, seed: inst.id.seed() };
                 // 正在目录卡和微缩之间过渡的框，纸已经由上面展开的那一段画了（drawn 里有它）：这里只写目录，不再叠一张半透明的纸。
                 let out = if hovered == Some(inst.id) { &mut top } else { &mut items };
                 if drawn[p.item].is_some() { frame::index_card(out, &pv, theme) } else { frame::closed(out, &pv, theme) }
@@ -798,6 +798,8 @@ impl Board {
 fn same_paper(t: &mut NodeStyle, card: &NodeStyle) {
     (t.size, t.scale, t.radius, t.fill, t.fill_mode, t.edge, t.bevel, t.shadow, t.shadow2) =
         (card.size, card.scale, card.radius, card.fill, card.fill_mode, card.edge, card.bevel, card.shadow, card.shadow2);
+    // 边框、闪卡露出的卡边、页签也是纸的一部分（[border.*] [heading.tab]）。
+    (t.stroke, t.peek, t.hl.tab, t.hl.tab_x, t.hl.color) = (card.stroke, card.peek, card.hl.tab, card.hl.tab_x, card.hl.color);
 }
 
 /// 远看的纸形：同一张纸（sheet.rs），尺寸单位是画笔的 k——冻在换成纸形那一刻的值，纸边、棱、两层影和刚才的标签级接得上

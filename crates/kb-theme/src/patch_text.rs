@@ -25,6 +25,10 @@ pub enum PatchEdit {
     Frame(Option<String>),
     /// 纹理：有纹 / 平。
     Grain(bool),
+    /// 卡面（[face.<名>]）、边框（[border.<名>]）、标题装饰（[heading.<名>]）；None = 回到默认（清掉这个键）。
+    Face(Option<String>),
+    Border(Option<String>),
+    Heading(Option<String>),
 }
 
 impl PatchEdit {
@@ -48,6 +52,9 @@ impl PatchEdit {
             }
             PatchEdit::Frame(look) => set(&mut t, "frame", look.as_deref()),
             PatchEdit::Grain(on) => set(&mut t, "grain", Some(if *on { GRAIN } else { CLEAR })),
+            PatchEdit::Face(v) => set(&mut t, "face", v.as_deref()),
+            PatchEdit::Border(v) => set(&mut t, "border", v.as_deref()),
+            PatchEdit::Heading(v) => set(&mut t, "heading", v.as_deref()),
         }
         Ok((!t.is_empty()).then(|| t.to_string()))
     }

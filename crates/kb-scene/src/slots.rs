@@ -3,11 +3,11 @@
 //! 页脚（foot）钉在纸底：一道细线 + 一行等宽小字（出处或网址，没有就写日期）；什么都没有就不占地方，也没有功能名。
 //! 实验室（lab/archive/old-canvas/slots.js 等）停在上一版"线描手账"，不再和这里对齐；纸卡的样子以这里和主题为准。
 
-use kb_theme::{Align as SkinAlign, NodeStyle, Part, Skin, TextStyle};
+use kb_theme::{Align as SkinAlign, HeadingStyle, NodeStyle, Part, Skin, TextStyle};
 
 use crate::{
     content::Content,
-    draw::{Align, Rect},
+    draw::{Align, Prim, Rect},
     measure,
     painter::Painter,
     doodle,
@@ -56,33 +56,62 @@ fn has(c: &Content, part: Part) -> bool {
     }
 }
 
-/// 画一个槽，返回占用的高度（像素）。
-/// 标题下面要画东西的装饰（想法卡的红笔刷线）：写标题之前，把标题最后一行的矩形和这个槽的左右边交给它。
-pub type Mark<'a> = &'a dyn Fn(&mut Painter, Rect, [f32; 2]);
-
-/// 标题：先让装饰在字下面画（不画进量高度那一遍），再写字。
-fn title(p: &mut Painter, s: &NodeStyle, c: &Content, b: Room, al: Align, mark: Mark) -> f32 {
-    let n = fit(p, &s.title, b.h);
-    let lines = measure::wrap(&c.title, s.title.size, s.title.tracking, b.w / p.k, n.max(0.0) as usize);
-    if let Some(last) = lines.last().filter(|_| !p.dry) {
-        let lh = line_h(p, &s.title);
-        let w = (measure::width(last, s.title.size, s.title.tracking) * p.k).min(b.w);
-        let (x, room) = if al == Align::Center { (b.x - w / 2.0, [b.x - b.w / 2.0, b.x + b.w / 2.0]) } else { (b.x, [b.x, b.x + b.w]) };
-        let y = b.y + (lines.len() - 1) as f32 * lh;
-        mark(p, [x, y, x + w, y + lh], room);
+/// 标题：均衡分行——折成两行以上时，把宽收到行数不变的最窄（同 CSS `text-wrap: balance`，末行不单挂一个字）；
+/// 先在每行字下面画标题装饰（荧光笔、下划线，[heading.*]），再写字。宽只按估宽（measure）二分几次，不碰字体。
+fn title(p: &mut Painter, s: &NodeStyle, c: &Content, b: Room, al: Align) -> f32 {
+    let ts = &s.title;
+    let n = fit(p, ts, b.h).max(0.0) as usize;
+    let wrap = |w: f32| measure::wrap(&c.title, ts.size, ts.tracking, w, n);
+    let cut = |lines: &[String]| lines.last().is_some_and(|l| l.ends_with('…')) && !c.title.ends_with('…');
+    let full = b.w / p.k;
+    let mut lines = wrap(full);
+    let mut w = full;
+    if lines.len() > 1 && !cut(&lines) {
+        let (mut lo, mut hi) = (full / lines.len() as f32, full);
+        for _ in 0..6 {
+            let mid = (lo + hi) / 2.0;
+            let l = wrap(mid);
+            if l.len() == lines.len() && !cut(&l) { hi = mid } else { lo = mid }
+        }
+        w = hi;
+        lines = wrap(w);
     }
-    text(p, &c.title, &s.title, b, al)
+    let b = Room { w: w * p.k, ..b };
+    if !p.dry {
+        heading(p, &s.hl, ts, &lines, b, al);
+    }
+    text(p, &c.title, ts, b, al)
 }
 
-fn slot(p: &mut Painter, part: Part, s: &NodeStyle, skin: &Skin, c: &Content, b: Room, al: Align, mark: Mark) -> f32 {
+/// 标题装饰压在字下面，一行一条（荧光笔像 CSS 的 box-decoration-break: clone）：荧光笔从行框的 band[0] 到 band[1]、
+/// 左右各伸出 pad；下划线在行框的 band[0] 处、宽 line。
+fn heading(p: &mut Painter, h: &HeadingStyle, ts: &TextStyle, lines: &[String], b: Room, al: Align) {
+    let (k, lh) = (p.k, line_h(p, ts));
+    for (i, l) in lines.iter().enumerate() {
+        let w = (measure::width(l, ts.size, ts.tracking) * k).min(b.w);
+        let x = if al == Align::Center { b.x - w / 2.0 } else { b.x };
+        let top = b.y + i as f32 * lh;
+        if h.mark.0[3] > 0.0 {
+            let pad = h.pad * k;
+            let rect = [x - pad, top + lh * h.band[0], x + w + pad, top + lh * h.band[1]];
+            p.out.push(Prim::Fill { rect, radius: pad / 2.0, corner: 1.0, color: p.fade(h.mark) });
+        }
+        if h.line > 0.0 {
+            let y = top + lh * h.band[0];
+            p.out.push(Prim::Fill { rect: [x, y, x + w, y + h.line * k], radius: 0.0, corner: 1.0, color: p.fade(h.color) });
+        }
+    }
+}
+
+fn slot(p: &mut Painter, part: Part, s: &NodeStyle, skin: &Skin, c: &Content, b: Room, al: Align, card: &Card) -> f32 {
     let detail = shown(&s.body);
     match part {
-        Part::Title => title(p, s, c, b, al, mark),
+        Part::Title => title(p, s, c, b, al),
         Part::Body => {
             let n = fit(p, &s.body, b.h);
             p.styled(&c.body, &c.body_spans, &s.body, b.x, b.y, b.w, al, n)
         }
-        Part::Image if skin.far_image => image(p, s, c, b, al, skin.grow),
+        Part::Image if skin.far_image => image(p, s, c, b, al, skin, card),
         _ if !detail => 0.0,
         Part::Sub => text(p, &c.sub, &s.tag, b, al),
         Part::Source => text(p, &format!("— {}", c.source), &s.tag, b, al),
@@ -92,7 +121,7 @@ fn slot(p: &mut Painter, part: Part, s: &NodeStyle, skin: &Skin, c: &Content, b:
             text(p, &c.formula, &ts, b, al)
         }
         Part::Items => items(p, s, c, b, al),
-        Part::Image => image(p, s, c, b, al, skin.grow),
+        Part::Image => image(p, s, c, b, al, skin, card),
         Part::Rule => rule(p, s, b, al),
         Part::Foot => 0.0,
     }
@@ -151,21 +180,38 @@ fn rule(p: &mut Painter, s: &NodeStyle, b: Room, al: Align) -> f32 {
     h
 }
 
-/// 图片槽：图是这张卡的主体，铺满内容区的宽（卡片内边距就是冲印照片的白边）。先铺一块 fill2（桌面色）的图位：
-/// 图在后台解码，解好之前、文件不在时看到的就是它——没有画就留白，不拿图标顶替。远景不到这里（slot 里 detail 为假就不画）。
+/// 图片槽：图是这张卡的主体，铺满内容区的宽。先铺一块 fill2（桌面色）的图位：图在后台解码，解好之前、文件不在时看到的就是它——
+/// 没有画就留白，不拿图标顶替。远景不到这里（slot 里 detail 为假就不画）。
 /// grow（皮肤数据）：铺满给它的高（layout 已经给后面的槽留出了地方），否则按宽的固定比例。
-fn image(p: &mut Painter, s: &NodeStyle, c: &Content, b: Room, al: Align, grow: bool) -> f32 {
-    let h = if grow { b.h } else { b.h.min(b.w * 0.62) };
+/// bleed（满版照片，restyle-v3.md 2.4）：图不留边，从卡顶铺到两边，裁进卡的圆角和角形；占的高仍从槽顶量起。
+fn image(p: &mut Painter, s: &NodeStyle, c: &Content, b: Room, al: Align, skin: &Skin, card: &Card) -> f32 {
+    let h = if skin.grow { b.h } else { b.h.min(b.w * 0.62) };
     if h < s.padding * p.k {
         return 0.0;
     }
     let x = if al == Align::Center { b.x - b.w / 2.0 } else { b.x };
-    let rect = [x, b.y, x + b.w, b.y + h];
+    let [cx0, cy0, cx1, _] = card.rect;
+    let (rect, clip) = if skin.bleed { ([cx0, cy0, cx1, b.y + h], true) } else { ([x, b.y, x + b.w, b.y + h], false) };
+    if p.dry {
+        return h;
+    }
+    if clip {
+        p.out.push(Prim::Clip { rect: card.rect, radius: card.shape[0], corner: card.shape[1] });
+    }
     p.fill(&path::rect(rect, 0.0), s.fill2, kb_theme::FillMode::Solid);
     if let Some(src) = &c.image_src {
         p.image(rect, src);
     }
+    if clip {
+        p.out.push(Prim::Unclip);
+    }
     h
+}
+
+/// 卡本身（满版照片要裁进去）：屏上矩形、[圆角, 角形 k]。
+pub struct Card {
+    pub rect: Rect,
+    pub shape: [f32; 2],
 }
 
 /// 页脚写什么：出处（来源卡的网址、想法卡的"在哪想到"）优先，没有就写认出来的日期；都没有是空。
@@ -181,7 +227,7 @@ pub fn gap(pad: f32) -> f32 {
 /// 在 area（像素矩形）里按皮肤的 slots 顺序排内容。paper 是纸本身（页脚钉在它的底边上，装饰挪内容区时页脚不跟着挪）。
 /// claimed 是被装饰拿去自己画的槽。
 #[allow(clippy::too_many_arguments)]
-pub fn layout(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, paper: Rect, area: Rect, claimed: &[Part], mark: Mark) {
+pub fn layout(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, paper: Rect, area: Rect, claimed: &[Part], card: &Card) {
     let al = if skin.align == SkinAlign::Center { Align::Center } else { Align::Start };
     let pad = s.padding * p.k;
     let gap = gap(pad);
@@ -204,7 +250,7 @@ pub fn layout(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, paper: R
     // 出处写进了页脚，就不再排成一个槽。
     let in_foot = footed && !c.source.is_empty();
     let names: Vec<Part> = skin.slots.iter().copied().filter(|n| !claimed.contains(n) && has(c, *n) && !(in_foot && *n == Part::Source)).collect();
-    let col = Column { s, skin, c, x, w, al, gap, mark };
+    let col = Column { s, skin, c, x, w, al, gap, card };
     let free = area[3] - area[1] - col.stack(p, &names, area[1] + pv, bottom, true);
     let top = if al == Align::Center { area[1] + free / 2.0 } else { area[1] + pv.min(free / 2.0) };
     col.stack(p, &names, top, bottom, false);
@@ -219,7 +265,7 @@ struct Column<'a> {
     w: f32,
     al: Align,
     gap: f32,
-    mark: Mark<'a>,
+    card: &'a Card,
 }
 
 impl Column<'_> {
@@ -233,7 +279,7 @@ impl Column<'_> {
             }
             let rest = if n == Part::Image && self.skin.grow { self.stack(p, &names[i + 1..], 0.0, f32::INFINITY, true) + self.gap } else { 0.0 };
             p.dry = dry;
-            let h = slot(p, n, self.s, self.skin, self.c, Room { x: self.x, y, w: self.w, h: bottom - y - rest }, self.al, self.mark);
+            let h = slot(p, n, self.s, self.skin, self.c, Room { x: self.x, y, w: self.w, h: bottom - y - rest }, self.al, self.card);
             if h > 0.0 {
                 y += h + self.gap;
             }
@@ -258,6 +304,7 @@ pub fn natural(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, width: 
     let inset = inset((s.radius * p.k).min(width / 2.0));
     let w = width - inset * 2.0;
     let names: Vec<Part> = skin.slots.iter().copied().filter(|n| *n != Part::Image && has(c, *n)).collect();
-    let col = Column { s, skin, c, x: pad, w: w - pad * 2.0, al, gap: gap(pad), mark: &|_, _, _| {} };
+    let card = Card { rect: [0.0; 4], shape: [0.0, 1.0] };
+    let col = Column { s, skin, c, x: pad, w: w - pad * 2.0, al, gap: gap(pad), card: &card };
     col.stack(p, &names, 0.0, f32::INFINITY, true) + (pad + inset) * 2.0
 }
