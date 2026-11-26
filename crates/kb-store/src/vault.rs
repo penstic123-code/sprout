@@ -21,7 +21,7 @@ use crate::{
     watch,
     feed::Feed,
     err::{fail, Res},
-    chat_state, embedding, excerpt_index, files, index, op_log, reading, recall_state, short_id, usage,
+    chat_state, embedding, excerpt_index, extract, files, index, op_log, reading, recall_state, short_id, usage,
 };
 
 enum Job {
@@ -30,6 +30,8 @@ enum Job {
     Usage(Usage, mpsc::Sender<Res<()>>),
     ShortIds(Vec<Id>, mpsc::Sender<Res<Vec<u32>>>),
     Reading(Id, String, mpsc::Sender<Res<()>>),
+    /// 取出的文字：不回信（Store::put_extract 不等落盘），出错只记一句，下次打开时补取。
+    Extract(u64, Vec<kb_domain::extract::Page>),
     /// notes/ 里有动静（文件监听发来）：这些路径变了；None = 事件丢了，全扫。
     Scan(Option<Vec<PathBuf>>),
     /// 库关掉了：不再扫，写入线程退出（还没扫的动静留给下次打开时的启动扫描）。
@@ -46,6 +48,8 @@ pub struct Vault {
     read: Mutex<Connection>,
     /// 装上向量检索之后，`retrieve` 走它；没装就只用全文。
     retriever: OnceLock<Arc<dyn Retriever>>,
+    /// 往 files/ 放进一个文件之后调它（文件的完整路径）：kb-app 接上取文字的排队（kb_reader::Extractor::add）。
+    imported: OnceLock<Box<dyn Fn(&Path) + Send + Sync>>,
     watch: notify::RecommendedWatcher,
     notes: PathBuf,
     /// 附件文件夹 files/（import_file 往这里放）。
@@ -90,6 +94,11 @@ impl Vault {
                     Ok(Job::Reading(book, position, reply)) => {
                         let _ = reply.send(core.set_reading(book, &position));
                     }
+                    Ok(Job::Extract(hash, pages)) => {
+                        if let Err(e) = core.put_extract(hash, &pages) {
+                            eprintln!("存取出的文字失败：{e}");
+                        }
+                    }
                     Ok(Job::Scan(Some(paths))) => dirty.extend(paths),
                     Ok(Job::Scan(None)) => full = true,
                     Ok(Job::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => {
@@ -120,7 +129,12 @@ impl Vault {
                 }
             }
         });
-        Ok(Vault { jobs, feed, read: Mutex::new(read), retriever: OnceLock::new(), watch: watcher, notes, files: dir.join(kb_domain::media::FILES_DIR), recovery, writer: Some(writer) })
+        Ok(Vault { jobs, feed, read: Mutex::new(read), retriever: OnceLock::new(), imported: OnceLock::new(), watch: watcher, notes, files: dir.join(kb_domain::media::FILES_DIR), recovery, writer: Some(writer) })
+    }
+
+    /// 每往 files/ 放进一个文件就调一次 `f`（`import_file` 是放文件的唯一入口，attach、粘贴、导入、摘录截图都经它）。只能装一次。
+    pub fn on_import(&self, f: impl Fn(&Path) + Send + Sync + 'static) {
+        assert!(self.imported.set(Box::new(f)).is_ok(), "on_import 已经装过了");
     }
 
     /// 打开时数据库坏了或丢了：Some = 白板位置、笔迹、会话和操作日志没了（笔记和关系已从 Markdown 重建）。
@@ -202,7 +216,11 @@ impl Store for Vault {
     }
 
     fn import_file(&self, file: Import) -> Res<String> {
-        files::import(&self.files, file).map_err(|e| StoreError::Failed(format!("放不进 files/：{e}")))
+        let name = files::import(&self.files, file).map_err(|e| StoreError::Failed(format!("放不进 files/：{e}")))?;
+        if let Some(f) = self.imported.get() {
+            f(&self.files.join(&name));
+        }
+        Ok(name)
     }
 
     /// 先读：多数调用里的 id 早有号了，不用排进写入线程。
@@ -234,6 +252,18 @@ impl Store for Vault {
         let gone = || StoreError::Failed("写入线程已退出".into());
         self.jobs.send(Job::Reading(book, position.into(), tx)).map_err(|_| gone())?;
         rx.recv().map_err(|_| gone())?
+    }
+
+    fn has_extract(&self, hash: u64) -> Res<bool> {
+        self.read(|c| extract::has(c, hash).map_err(fail))
+    }
+
+    fn extract(&self, hash: u64) -> Res<Vec<kb_domain::extract::Page>> {
+        self.read(|c| extract::get(c, hash).map_err(fail))
+    }
+
+    fn put_extract(&self, hash: u64, pages: Vec<kb_domain::extract::Page>) -> Res<()> {
+        self.jobs.send(Job::Extract(hash, pages)).map_err(|_| StoreError::Failed("写入线程已退出".into()))
     }
 }
 

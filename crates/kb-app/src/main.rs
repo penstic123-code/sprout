@@ -104,17 +104,19 @@ fn main() {
     });
     let files = themes::Files::new(arg("--theme").map(Into::into), fonts);
     // 假数据和知识库都通过 Feed 给画面：画面只管"拿最新快照、有更新就重画"。
-    let (feed, vault, notice) = if args.iter().any(|a| a == "--fake") {
+    // _reader：文档线程的把手，留到退出（阅读页接上时从这里拿）。
+    let (feed, vault, notice, _reader) = if args.iter().any(|a| a == "--fake") {
         let count = arg("--nodes").and_then(|n| n.parse().ok()).unwrap_or(fake::COUNT);
-        (Arc::new(Feed::new(fake::snapshot(count))), None, None)
+        (Arc::new(Feed::new(fake::snapshot(count))), None, None, None)
     } else {
         let folder: std::path::PathBuf = folder.unwrap_or_else(vault::default_folder);
         let (v, engine) = vault::open(&folder);
-        // 离屏的（--bench 和 --shots）不挂检索：不下载模型、不补算向量。
-        if !args.iter().any(|a| a == "--bench" || a == "--shots") {
+        // 离屏的（--bench 和 --shots）不挂检索和取文字：不下载模型、不补算向量、不 OCR。
+        let reader = (!args.iter().any(|a| a == "--bench" || a == "--shots")).then(|| {
             vault::attach_retrieval(&v, &folder);
-        }
-        (v.feed(), Some((engine, folder)), vault::lost_notice(&v))
+            vault::attach_extract(&v, &folder)
+        });
+        (v.feed(), Some((engine, folder)), vault::lost_notice(&v), reader)
     };
     if args.iter().any(|a| a == "--bench") {
         // 门槛没过以 1 退出（scripts/perf-gate.ps1 看退出码）。

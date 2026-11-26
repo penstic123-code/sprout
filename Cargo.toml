@@ -104,6 +104,9 @@ rayon = "=1.12.0"
 # 特性 pdfium_8125 和那份 dll 对上，升级时一起改。不开 thread_safe：PDFium 只在 kb-reader 的文档线程上用，不用全局锁；
 # 不开 image：位图直接交 RGBA 字节。2026-11-25 查 crates.io
 pdfium-render = { version = "=0.9.6", default-features = false, features = ["pdfium_8125"] }
+# 取文字的 OCR（design/inbox.md 5.5）：Windows 自带的 Windows.Media.Ocr，本地、不联网、不带模型和运行库。只在 kb-reader（check-deps 规则十）。
+# 0.62.2 已是 winit / wgpu 拉进来的同一版，不多编译一份。2026-11-25 查 crates.io
+windows = { version = "=0.62.2", features = ["Media_Ocr", "Graphics_Imaging", "Storage_Streams", "Globalization", "Foundation_Collections"] }
 
 [profile.dev]
 opt-level = 1

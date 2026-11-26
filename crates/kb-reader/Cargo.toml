@@ -4,6 +4,12 @@ edition.workspace = true
 version.workspace = true
 publish.workspace = true
 
-# 书（PDF，以后 EPUB）的解析、渲染、文字层和选字（design/reading.md）。PDFium 只许出现在这里（check-deps 规则十）。
+# 书（PDF，以后 EPUB）的解析、渲染、文字层和选字，附件取文字（design/reading.md、inbox.md 5.5）。
+# PDFium 和 windows 的 OCR 只许出现在这里（check-deps 规则十）。
 [dependencies]
+kb-domain.workspace = true
+kb-settings.workspace = true
+serde.workspace = true
 pdfium-render.workspace = true
+windows.workspace = true
+toml.workspace = true

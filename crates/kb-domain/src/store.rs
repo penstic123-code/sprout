@@ -105,6 +105,13 @@ pub trait Store: Send + Sync {
     fn reading(&self, book: Id) -> Result<Option<String>, StoreError>;
     /// 记读到哪：由写入线程落盘，不进操作日志、不可撤销。
     fn set_reading(&self, book: Id, position: &str) -> Result<(), StoreError>;
+    /// 这份文件（内容哈希 `fnv64_bytes`）取过文字没有。
+    fn has_extract(&self, hash: u64) -> Result<bool, StoreError>;
+    /// 这份文件取出的全部页，按页序；没取过是空的。
+    fn extract(&self, hash: u64) -> Result<Vec<crate::extract::Page>, StoreError>;
+    /// 存一份文件取出的全部页（整份替换）。交给写入线程就返回、不等落盘：调用方是 kb-reader 的文档线程，
+    /// 不能为了等一次写入挡住看得见的页。不进操作日志、不可撤销；没写成（崩溃、出错）下次打开时补取（kb-reader extract）。
+    fn put_extract(&self, hash: u64, pages: Vec<crate::extract::Page>) -> Result<(), StoreError>;
 }
 
 /// `import_file` 收的东西：库外的文件，或内存里的字节（粘贴来的截图）连同它该叫的名字。

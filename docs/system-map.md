@@ -12,16 +12,16 @@
 | `kb-app` | kb-ai、kb-command、kb-domain、kb-layout、kb-motion、kb-reader、kb-render、kb-retrieval、kb-scene、kb-settings、kb-store、kb-theme、kb-ui | — |
 | `kb-cli` | kb-ai、kb-command、kb-domain、kb-graph、kb-retrieval、kb-store | — |
 | `kb-command` | kb-domain、kb-layout、kb-settings | kb-ai、kb-app、kb-cli、kb-mcp |
-| `kb-domain` | — | kb-ai、kb-app、kb-cli、kb-command、kb-graph、kb-layout、kb-mcp、kb-retrieval、kb-scene、kb-store |
+| `kb-domain` | — | kb-ai、kb-app、kb-cli、kb-command、kb-graph、kb-layout、kb-mcp、kb-reader、kb-retrieval、kb-scene、kb-store |
 | `kb-graph` | kb-domain | kb-ai、kb-cli |
 | `kb-layout` | kb-domain | kb-app、kb-command、kb-scene |
 | `kb-mcp` | kb-command、kb-domain、kb-retrieval、kb-store | — |
 | `kb-motion` | kb-theme | kb-app、kb-scene、kb-ui |
-| `kb-reader` | — | kb-app |
+| `kb-reader` | kb-domain、kb-settings | kb-app |
 | `kb-render` | kb-scene | kb-app |
 | `kb-retrieval` | kb-domain、kb-settings | kb-app、kb-cli、kb-mcp |
 | `kb-scene` | kb-domain、kb-layout、kb-motion、kb-theme | kb-app、kb-render、kb-ui |
-| `kb-settings` | — | kb-ai、kb-app、kb-command、kb-retrieval、kb-store、kb-theme |
+| `kb-settings` | — | kb-ai、kb-app、kb-command、kb-reader、kb-retrieval、kb-store、kb-theme |
 | `kb-store` | kb-domain、kb-settings | kb-app、kb-cli、kb-mcp |
 | `kb-theme` | kb-settings | kb-app、kb-motion、kb-scene、kb-ui |
 | `kb-ui` | kb-motion、kb-scene、kb-theme | kb-app |
@@ -61,6 +61,8 @@ graph BT
   kb_mcp[kb-mcp] --> kb_retrieval[kb-retrieval]
   kb_mcp[kb-mcp] --> kb_store[kb-store]
   kb_motion[kb-motion] --> kb_theme[kb-theme]
+  kb_reader[kb-reader] --> kb_domain[kb-domain]
+  kb_reader[kb-reader] --> kb_settings[kb-settings]
   kb_render[kb-render] --> kb_scene[kb-scene]
   kb_retrieval[kb-retrieval] --> kb_domain[kb-domain]
   kb_retrieval[kb-retrieval] --> kb_settings[kb-settings]
@@ -153,6 +155,7 @@ graph BT
 | `edge_index` | kb-store/index.rs、kb-store/schema.rs | kb-store/index.rs |
 | `embedding` | kb-store/embedding.rs、kb-store/schema.rs | kb-store/embedding.rs |
 | `excerpt_index` | kb-store/excerpt_index.rs、kb-store/schema.rs | kb-store/excerpt_index.rs |
+| `extract` | kb-store/extract.rs | kb-store/extract.rs |
 | `fts` | kb-store/index.rs、kb-store/schema.rs | kb-store/index.rs |
 | `instance` | kb-store/persist.rs | kb-store/sql_state.rs |
 | `message` | kb-store/persist.rs | kb-store/chat_state.rs |
@@ -220,13 +223,13 @@ graph BT
 | `kb-app/organize_timer.rs` | 73：thread::spawn | — |
 | `kb-app/player.rs` | 58：thread::Builder `kb-player` | 57 |
 | `kb-mcp/server.rs` | 82：spawn_blocking | — |
-| `kb-reader/thread.rs` | 45：thread::Builder `kb-reader` | 44、51 |
+| `kb-reader/thread.rs` | 49：thread::Builder `kb-reader` | 48、55 |
 | `kb-render/source.rs` | 74：thread::Builder `kb-images` | 71 |
 | `kb-retrieval/worker.rs` | 30：thread::spawn | 25 |
-| `kb-store/vault.rs` | 71：thread::spawn | 65、152、194、214、233、250 |
+| `kb-store/vault.rs` | 75：thread::spawn | 69、166、208、232、251、280 |
 | `kb-theme/watch.rs` | 13：thread::spawn | — |
 
-- 只建通道、不在本文件起线程：kb-render/images.rs
+- 只建通道、不在本文件起线程：kb-reader/extract/feed.rs、kb-render/images.rs
 - ArcSwap：kb-store/feed.rs
 - 回界面线程的事件（`send_event`）：kb-app/window.rs
 - 文件监听（`notify::`）：kb-store/vault.rs、kb-store/watch.rs

@@ -77,9 +77,14 @@ pub fn body_version(body: &str) -> String {
     format!("{:016x}", fnv64(body))
 }
 
-/// FNV-1a 64 位：存下来的哈希（正文版本、块哈希）都用它，所以只此一份，结果不许变。
+/// FNV-1a 64 位：存下来的哈希（正文版本、块哈希、附件内容哈希）都用它，所以只此一份，结果不许变。
 pub fn fnv64(s: &str) -> u64 {
-    s.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3))
+    fnv64_bytes(s.as_bytes())
+}
+
+/// 同一个哈希，算任意字节（附件文件的内容哈希，`extract` 表按它存）。
+pub fn fnv64_bytes(b: &[u8]) -> u64 {
+    b.iter().fold(0xcbf2_9ce4_8422_2325_u64, |h, &b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3))
 }
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]

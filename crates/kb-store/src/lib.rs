@@ -7,6 +7,7 @@ mod core;
 mod embedding;
 mod err;
 mod excerpt_index;
+mod extract;
 mod feed;
 mod filename;
 mod files;

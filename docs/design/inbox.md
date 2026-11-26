@@ -95,10 +95,11 @@
 - 取文字在 kb-reader 的 `extract/` 模块（[reading.md](reading.md) 第 7 节；不另开 crate）：文件 → 每页的文字和行框（行的矩形，页面坐标）。按扩展名查一张提取器表，加一种格式加一行（EPUB 若要进检索就加一行）。
 - **PDF**：`pdfium-render` 0.9.6（选型和出处见 [reading.md](reading.md) 第 1 节），带每个字的位置，中文字体映射可靠。**PDFium 只有一个持有者：kb-reader 的文档线程**（它不能并发），导入取字是这条线程队列里优先级最低的一种活，随时给阅读页看得见的页让路；导入线程只往队列里交请求、收结果，不自己加载 pdfium。`pdfium.dll` 的来源和打包归 reading.md 包 RD1。
   - 一页的文字层字数少于 `[import] pdf_min_chars`（扫描件）→ 用 pdfium 把这页画成位图交给 OCR。
-- **图片 OCR**：同在 kb-reader `extract/`、同一条文档线程的最低优先级上做。用 Windows 自带的 `Windows.Media.Ocr`（learn.microsoft.com/uwp/api/windows.media.ocr.ocrengine），经 `windows` crate 0.62.2（特性 `Media_Ocr`、`Graphics_Imaging`、`Storage_Streams`）调用。理由：本地、不联网、不下载模型、不加运行库；中文识别组件随中文语言包安装（这台电脑 `C:\Windows\OCR\zh-cn` 已有）。按 `OcrEngine::MaxImageDimension` 缩图；没装中文组件就按用户语言建，都没有就不取文字（卡照样导入，以后装了再补）。
+- **图片 OCR**：同在 kb-reader `extract/`、同一条文档线程的最低优先级上做。用 Windows 自带的 `Windows.Media.Ocr`（learn.microsoft.com/uwp/api/windows.media.ocr.ocrengine），经 `windows` crate 0.62.2（特性 `Media_Ocr`、`Graphics_Imaging`、`Storage_Streams`，另要 `Globalization` 建识别语言、`Foundation_Collections` 读行和词）调用；图片文件由 WIC 的 `BitmapDecoder` 解码，扫描页的位图经 `SoftwareBitmap::CreateCopyFromBuffer` 交过去。理由：本地、不联网、不下载模型、不加运行库；中文识别组件随中文语言包安装（这台电脑 `C:\Windows\OCR\zh-cn` 已有）。按 `OcrEngine::MaxImageDimension` 缩图；没装中文组件就按用户语言建，都没有就不取文字（卡照样导入，图片以后装了再补；扫描页这时留下文字层里那几个字，整份存下，不在每次打开时重试）。`OcrLine::Text` 在汉字之间插空格，行文字由词拼起来，两边都是宽字时不加空格。
   - 比较过：`ocrs`（纯 Rust，只认拉丁字母，github.com/robertknight/ocrs）不行；PaddleOCR 经 ONNX（`oar-ocr` 0.11）中文最好、手写也强，但要 onnxruntime，`ort` 至今没有正式版（crates.io 2026-11-25 查），官方之外的下载源也不合我们的规矩，留作识别率不够时的升级；Tesseract 中文差、要 C++ 依赖；发给 Claude 看图准但图片离开电脑（问题 3）。
-  - 施工第一步是一个小实验：几张中文截图、照片、扫描页、手写，量 Windows OCR 的识别率和每页时间，数字记进 `docs/review/`；不够再上 PaddleOCR。
-- **存哪**：SQLite 新表 `extract(hash, page, text, lines, engine)`，按文件内容哈希存，同一份文件只取一次。它可以从文件重算但贵，所以派生表版本升级时不清；库损坏重建后缺的行由后台重新排队补上。
+  - 小实验已做（[review/2026-11-26-in2-ocr.md](../review/2026-11-26-in2-ocr.md)）：印刷体中文正常字号全对、每页几十毫秒，很小的字错形近字；照片和手写没量，真有人导入时再量，不够再上 PaddleOCR。
+- **存哪**：SQLite 新表 `extract(hash, page, text, lines, engine)`，按文件内容哈希（`fnv64_bytes`）存，同一份文件只取一次；`page` 从 0 数，`lines` 是每行框的 JSON（第 i 个框是 `text` 第 i 行，原点左下、y 向上，PDF 用点、图片用原图像素）。它可以从文件重算但贵，所以派生表版本升级时不清；库损坏重建后缺的行这样补：程序打开时把 `files/` 里认得的文件都排一遍，已有的只算一次哈希就跳过。
+- **排队**：往 `files/` 放文件只经 `Store::import_file`，它放好后调 kb-app 装的回调（`Vault::on_import`），把文件交给 kb-reader 的 `extract::Extractor`；`Extractor` 先排 `Job::Hash`（内容哈希、页数），存储里没有才一页页排 `Job::Extract`，整份取完经 `Store::put_extract` 写一次（交给写入线程，不等落盘）；中途出错整份放弃，下次打开再排。
 
 ### 5.6 进检索、给 AI 读
 

@@ -10,7 +10,7 @@ use std::{
 };
 
 use crate::{
-    Book, Job, Want,
+    Book, Job, Want, extract,
     pdf::{self, Bitmap},
     queue::{Queue, Task},
     text::TextLayer,
@@ -21,6 +21,10 @@ pub enum Reply {
     Opened { book: Book, sizes: Result<Vec<[f32; 2]>, String> },
     Page { want: Want, image: Result<Bitmap, String> },
     Text { want: Want, layer: Result<TextLayer, String> },
+    /// `Job::Hash`：文件内容哈希和页数。
+    Hashed { want: Want, file: Result<(u64, u32), String> },
+    /// `Job::Extract`：一页取出的文字。
+    Extracted { want: Want, page: Result<kb_domain::extract::Page, String> },
 }
 
 type Wake = Box<dyn Fn() + Send>;
@@ -88,6 +92,8 @@ impl Drop for Client {
 fn run(dll_dir: &std::path::Path, rx: Receiver<Msg>) {
     let pdfium = pdf::bind(dll_dir);
     let mut docs = pdfium.as_ref().map(pdf::Docs::new).map_err(String::clone);
+    // 图片 OCR 不靠 PDFium：dll 没绑上照样认
+    let mut ocr = extract::Ocr::default();
     let mut routes: HashMap<usize, (Sender<Reply>, Wake)> = HashMap::new();
     let mut queue = Queue::default();
     loop {
@@ -117,6 +123,8 @@ fn run(dll_dir: &std::path::Path, rx: Receiver<Msg>) {
             Task::Do(c, want) => match want.job {
                 Job::Render { side, tile } => (c, Reply::Page { image: with(&mut docs, |d| d.render(&want.book, want.page, side, tile)), want }),
                 Job::Text => (c, Reply::Text { layer: with(&mut docs, |d| d.text(&want.book, want.page)), want }),
+                Job::Hash => (c, Reply::Hashed { file: extract::hash(&mut extract::Ctx { docs: &mut docs, ocr: &mut ocr }, &want.book), want }),
+                Job::Extract(s) => (c, Reply::Extracted { page: extract::page(&mut extract::Ctx { docs: &mut docs, ocr: &mut ocr }, &want.book, want.page, &s), want }),
             },
         };
         if let Some((tx, wake)) = routes.get(&client)
@@ -135,6 +143,14 @@ fn with<T>(docs: &mut Result<pdf::Docs, String>, f: impl FnOnce(&mut pdf::Docs) 
     }
 }
 
+/// 测试共用的一条文档线程：PDFium 一个进程只能绑一次，并行的测试各起一条会互相打架。
+#[cfg(test)]
+pub(crate) fn test_reader() -> std::sync::MutexGuard<'static, Reader> {
+    static READER: std::sync::OnceLock<std::sync::Mutex<Reader>> = std::sync::OnceLock::new();
+    let dll = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../third_party/pdfium/bin");
+    READER.get_or_init(|| std::sync::Mutex::new(Reader::start(dll))).lock().unwrap()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -145,8 +161,7 @@ mod tests {
     #[test]
     fn opens_renders_and_reads_chinese() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-        let mut reader = Reader::start(root.join("../../third_party/pdfium/bin"));
-        let (client, replies) = reader.client(|| {});
+        let (client, replies) = test_reader().client(|| {});
         let book: Book = Arc::from(root.join("testdata/zh.pdf"));
         client.open(book.clone());
         let Reply::Opened { sizes, .. } = replies.recv().unwrap() else { panic!("先回尺寸") };
