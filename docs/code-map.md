@@ -470,11 +470,11 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/embedders/bge.rs` | 67 | 本地 bge-small-zh：candle 跑 BERT，取 CLS 向量再归一。数据不出电脑。 |
 | `src/embedders/fake.rs` | 27 | 测试用：按字符哈希进 64 维再归一，不用下载模型。共用字越多越近，没有语义。 |
 | `src/embedders/mod.rs` | 4 | 向量模型的实现：bge（真模型）和 fake（测试用）。 |
-| `src/flat.rs` | 35 | 暴力余弦：逐块算点积，rayon 并行，部分排序取前 k。 |
+| `src/flat.rs` | 39 | 暴力余弦：逐块算点积，rayon 并行，部分排序取前 k。 |
 | `src/fusion.rs` | 23 | RRF（倒数排名融合）：每个榜单里排第 r 的得 1/(k + r)，各榜相加。不用比较不同榜单的分数。 |
-| `src/hybrid.rs` | 160 | 混合检索：全文和向量各取 top-k，RRF 合并，沿关系扩展一层，按 token 预算截断。 |
+| `src/hybrid.rs` | 154 | 混合检索：全文和向量各取 top-k，RRF 合并，沿关系扩展一层，按 token 预算截断。 |
 | `src/lib.rs` | 22 | 检索（P6b，design/retrieval.md）：本地向量 + 全文，RRF 合并。 |
-| `src/nearest.rs` | 11 | 近邻检索的接口。现在是暴力余弦（flat.rs，一万节点以内够用）；以后换 HNSW 只加一个实现。 |
+| `src/nearest.rs` | 55 | 近邻检索的接口。现在是暴力余弦（flat.rs，一万节点以内够用）；以后换 HNSW 只加一个实现。 |
 | `src/registry.rs` | 17 | 向量模型的登记处：设置里的名字 -> 实现。加一个实现 = 加一个文件和这里一行。 |
 | `src/settings.rs` | 50 | 检索设置：默认值在 `assets/retrieval/defaults.toml`，知识库文件夹里的 `settings.toml` 的 `[retrieval]` 逐项覆盖。 |
 | `src/sync.rs` | 105 | 增量：快照里的块和表里的块比哈希，只给变了的块算向量。 |
