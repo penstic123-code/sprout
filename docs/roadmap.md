@@ -447,6 +447,20 @@
 
 ## 施工总排期（2026-11-25 夜，协调者）
 
+### 交接（2026-11-25 晚，给接手的协调者窗口）
+
+- **分工**：新窗口只管代码（地基和功能）；旧窗口只做网页样张 `lab/v3.html`（视觉重做，主人一屏一屏看着改，见记忆 visual-redesign-mockup-first 和 [design/refs/owner-2026-11-25/README.md](design/refs/owner-2026-11-25/README.md)）。**程序的外观（主题颜色、字体、卡片样子、导航样子）冻结**，等主人定稿样张后再一次性搬；功能包照常做，画法走主题数据，以后换皮不改代码。
+- **刚合完**：E1、E8、CO3、fixb、stack2、elbow（都已合，worktree 已清）。全套测试过了。
+- **马上要做**：
+  1. perf-gate：elbow 合入后 bench 在"按键缩放"崩过（route.rs `line` 接两头后缩成一个点越界），已修（同一提交）。重量：1920 过（P99 5.9 / 最大 6.6），1280 没过（P99 11.4 / 最大 16.1），量时样张代理在截图、负载不低；1280 的"缩小到全景"上一次最大 14.4、GPU P99 30，疑 stack2 微缩或 elbow 合并线。先在低负载下重量，再查。
+  2. elbow 遗留：换了代表的线在框里那一小段不绕；并排先后只看一端；没画出来的合并线也占 lane。
+  3. 第二次批审（这一批：E1、E8、CO3、fixb、stack2、elbow、键盘缩放）。
+- **然后按波次**：P11 余下 E2 编辑页版面（Opus）→ E3 所见即所得 → E4、E5；E6 全局搜索、E7 设置页（E1 已留 `Opens::Search` / `Opens::Settings` 待换成页面）。再 RD1 → IN0–5 / RD2–6；导出（待设计，见待办）；VW1–8；P12 闪卡（揭示 = 撕开盖着的纸）；B / S / M 同步备份。
+- **流程**：每包一个 worktree（`C:\rust\wt\<名>`，`Z:\rust\target\<名>`），固定规矩见 anti-mess-workflow；每包简报附上 [package-rules.md](package-rules.md)（先核现状、文件范围、不做什么、交回清单）。多个包同时从零编译会把 CPU 打满，perf-gate 要等负载 < 25%。
+ustwt<名>`，`Z:
+ust	arget<名>`），固定规矩见 anti-mess-workflow；每包简报附上 [package-rules.md](package-rules.md)（每包：先核现状、文件范围、不做什么、交回清单）。多个包同时从零编译会把 CPU 打满，perf-gate 要等负载 < 25%。
+
+
 各设计的拆包表在设计文档里，包名：restyle R1–R7（design/restyle-build.md）、RX1–3（recursive-expand.md）、CO1–3（canvas-objects.md）、E1–8（editor.md）、IN0–5（inbox.md）、RD1–6（reading.md）、VW1–8（views.md）、T1–6（tokens.md）、B1–2 / S1–3 / M0–1（sync.md）。撞车判据见 [ownership.md](ownership.md) 末节；下面的先后已经按设计交叉审查排开。
 
 - 硬顺序（同一文件，必须一个接一个）：

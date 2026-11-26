@@ -42,6 +42,10 @@ pub fn line(path: Option<&[Point]>, a: Rect, b: Rect, stub: f32, bend: Option<Po
         Some(p) => simplify(dock(&dock(p, a, stub).into_iter().rev().collect::<Vec<_>>(), b, stub).into_iter().rev()),
         None => elbow(a, b, stub, 0.0)?,
     };
+    // 接上两头后整条缩成一个点（两头的接点重合）：画不出来。
+    if path.len() < 2 {
+        return None;
+    }
     Some(match bend {
         Some(p) => shift(path, p),
         None => {
