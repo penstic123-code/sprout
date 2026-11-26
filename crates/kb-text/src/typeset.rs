@@ -5,6 +5,7 @@ use std::{
     collections::HashMap,
     hash::{DefaultHasher, Hash, Hasher},
     ops::Range,
+    sync::Arc,
 };
 
 use parley::{Alignment, AlignmentOptions, FontContext, FontFamily, FontStyle, FontWeight, Layout, LayoutContext, LineHeight, StyleProperty};
@@ -78,12 +79,22 @@ impl Typesetter {
 /// 量字缓存的条数上限。满了整张清掉重来（聊天里的词不封顶，不清会一直涨），只多量几个词。
 const WIDTH_CACHE_CAP: usize = 8192;
 
-/// 量字宽：和画字同一个排版函数、同一批字体，所以量出来的宽度和画出来的一致。界面控件自己断行（kb-ui 的 flow）时用。
+/// 一段字排出来的样子：高（空段落也占一行，和 Field::height 同一个算法）和每行的（上沿、下沿、字宽），排版单位。
+#[derive(Clone, Debug, PartialEq)]
+pub struct Lines {
+    pub height: f32,
+    pub rows: Arc<[[f32; 3]]>,
+}
+
+/// 量字：和画字同一个排版函数、同一批字体，所以量出来的和画出来的一致。界面控件自己断行（kb-ui 的 flow）时量宽，
+/// 编辑页的正文按真排的行定高、画划线（`lines`）。
 #[derive(Default)]
 pub struct Measurer {
     set: Typesetter,
     /// 键是（文字、字体、字号、字重、字距）预先哈希成的 u64，查表不用为键拷字符串。64 位撞上的概率可以忽略。
     widths: HashMap<u64, f32>,
+    /// 整段排法的缓存，键是整份 Style 的哈希（编辑页每帧量好几遍同样的块）。
+    lines: HashMap<u64, Lines>,
 }
 
 impl Measurer {
@@ -102,5 +113,28 @@ impl Measurer {
         let w = self.set.layout(&s).full_width();
         self.widths.insert(key, w);
         w
+    }
+
+    /// 一段字按 s 折行后的高和每行。
+    pub fn lines(&mut self, s: &Style) -> Lines {
+        let mut h = DefaultHasher::new();
+        (s.text, s.font, [s.size, s.weight, s.line_height, s.tracking, s.max_width].map(f32::to_bits), s.center, s.spans).hash(&mut h);
+        let key = h.finish();
+        if let Some(l) = self.lines.get(&key) {
+            return l.clone();
+        }
+        if self.lines.len() >= WIDTH_CACHE_CAP {
+            self.lines.clear();
+        }
+        let layout = self.set.layout(s);
+        let rows = layout.lines().map(|l| l.metrics()).map(|m| [m.block_min_coord, m.block_max_coord, m.advance - m.hanging_advance]).collect();
+        let l = Lines { height: layout.height().max(s.size * s.line_height), rows };
+        self.lines.insert(key, l.clone());
+        l
+    }
+
+    /// 里面那个排版器：编辑页的光标、选区（Field）和量字用同一个，不再另建一份字体库。
+    pub fn typesetter(&mut self) -> &mut Typesetter {
+        &mut self.set
     }
 }

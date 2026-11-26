@@ -1,12 +1,12 @@
 //! 编辑页上打字的接线（design/editor.md「所见即所得的编辑」）：点字、拖选、双击选词交给 page_edit.rs 的 Session，
-//! 停手 `[ui.page_edit] save_idle` 写回，换笔记 / 关页 / 点到页外先写回再收掉；`[[` 补全的小菜单；egui 那一趟的键盘交给 page_keys.rs。
+//! 停手 `[ui.page_edit] save_idle` 写回，换笔记 / 关页 / 点到页外 / 关窗口先写回再收掉（组到一半的字先拿掉）；`[[` 补全的小菜单；egui 那一趟的键盘交给 page_keys.rs。
+//! 正文在别处改得对不上时也不丢改动：把没写回的照样发出去（落点规则在 kb_domain::rewrite），再收掉这次编辑。
 //! 字在屏幕哪儿只读上一帧画出来的 slots（kb-scene page::Drawn），这里不排版面。补全菜单放哪只有 `menu_rect` 一处（版面以后要重做）。
 
 use std::{sync::Arc, time::Duration};
 
-use kb_domain::Snapshot;
+use kb_domain::{Id, Snapshot};
 use kb_scene::{draw::Rect, page::{Doc, Overlay, Slot}};
-use kb_text::Typesetter;
 use kb_theme::Theme;
 use kb_ui::{Event, Input, Ui, id::Id as UiId};
 
@@ -15,12 +15,13 @@ use crate::{
     ops::Request,
     page_edit::{Session, editable},
     page_keys::{self, End},
+    page_text::PageText,
 };
 
 #[derive(Default)]
 pub struct Typing {
-    /// 排版上下文：第一次打字时才建（注册字体要一会儿）。
-    ts: Option<Typesetter>,
+    /// 排版器（后台建好的）：页上正文折行和打字共用。
+    text: PageText,
     session: Option<Session>,
     /// 上一帧每块正文那段字的排法和位置。
     slots: Vec<Slot>,
@@ -31,8 +32,9 @@ pub struct Typing {
     drag: bool,
     /// 上一次按下的时刻和位置（认双击选词）。
     click: Option<(f64, [f32; 2])>,
-    /// `[[` 补全此刻列出的卡名。
+    /// `[[` 补全此刻列出的卡名，和它是按哪个查询词、哪个快照版本算的（没变就不重算）。
     hits: Vec<String>,
+    asked: Option<(String, u64)>,
     /// 上一帧光标的屏幕矩形（输入法候选框跟着它）、补全菜单的矩形（点在菜单上不算点字）。
     caret: Option<Rect>,
     menu: Option<Rect>,
@@ -63,13 +65,32 @@ impl Typing {
         self.session.is_some()
     }
 
-    /// 写回没写的，收掉这次编辑。
+    /// 页上正文的折行（交给 kb_scene::page::paint）。
+    pub fn text(&mut self) -> &mut PageText {
+        &mut self.text
+    }
+
+    /// 写回没写的（组到一半的字先拿掉），收掉这次编辑。
     pub fn end(&mut self) {
         if let Some(s) = self.session.as_mut() {
+            s.cancel_compose(self.text.ts());
             self.out.extend(s.commit());
         }
-        (self.session, self.armed, self.drag, self.caret, self.menu) = (None, false, false, None, None);
+        (self.session, self.armed, self.drag, self.caret, self.menu, self.asked) = (None, false, false, None, None, None);
         self.hits.clear();
+    }
+
+    /// 关窗口前：没写回的全交出来（调用方发给命令线程，命令线程退出前做完）。
+    pub fn quit(&mut self) -> Vec<Request> {
+        self.end();
+        self.take_requests()
+    }
+
+    /// 命令线程回了一次写回：没写进去就把这次编辑重新记成没写回，停手后再写。
+    pub fn rewrote(&mut self, node: Id, ok: bool) {
+        if let Some(s) = self.session.as_mut().filter(|s| !ok && s.node == node) {
+            s.unwritten(self.now);
+        }
     }
 
     /// 换了一篇笔记：上一篇的字的位置作废。
@@ -96,20 +117,19 @@ impl Typing {
             self.session = Some(Session::new(doc.clone(), first));
         }
         let Some(s) = self.session.as_mut() else { return };
-        let ts = self.ts.get_or_insert_with(|| Typesetter::default());
-        if !s.sync(ts, doc, &self.slots) {
-            // 正文在别处改得对不上了：这次编辑作废（不写回，免得盖掉别人的改动）。
-            self.session = None;
-            return;
+        if !s.sync(self.text.ts(), doc, &self.slots) {
+            // 正文里这几块在别处被改了：没写回的照样发出去（命令线程找不到原处就接在末尾，两边的字都留着），再收掉这次编辑。
+            return self.end();
         }
         if s.dirty() && !s.composing() && now - s.edited >= idle(theme) {
             self.out.extend(s.commit());
         }
-        let rows = theme.ui.page_edit.complete_rows as usize;
-        self.hits = match s.query().map(str::to_lowercase) {
-            Some(q) => snap.nodes.values().filter(|n| !n.title.is_empty() && n.title.to_lowercase().contains(&q)).take(rows).map(|n| n.title.clone()).collect(),
-            None => Vec::new(),
-        };
+        let key = s.query().map(|q| (q.to_lowercase(), snap.rev));
+        if key != self.asked {
+            let rows = theme.ui.page_edit.complete_rows as usize;
+            self.hits = key.as_ref().map_or_else(Vec::new, |(q, _)| complete(snap, q, rows));
+            self.asked = key;
+        }
     }
 
     pub fn overlay(&self) -> Option<Overlay> {
@@ -123,7 +143,7 @@ impl Typing {
             self.drag = false;
         }
         let Some(p) = at.filter(|&p| !self.menu.is_some_and(|m| inside(m, p))) else { return };
-        let ts = self.ts.get_or_insert_with(|| Typesetter::default());
+        let ts = self.text.ts();
         if self.drag && input.down && !input.pressed {
             if let Some(s) = self.session.as_mut()
                 && let Some(slot) = self.slots.iter().find(|x| x.block == s.block())
@@ -186,8 +206,7 @@ impl Typing {
                 && i == id()
                 && let (Some(s), Some(title)) = (self.session.as_mut(), self.hits.get(n))
             {
-                let ts = self.ts.get_or_insert_with(|| Typesetter::default());
-                s.choose(ts, title, self.now);
+                s.choose(self.text.ts(), title, self.now);
             }
         }
     }
@@ -195,7 +214,7 @@ impl Typing {
     /// egui 那一趟：这一帧的键盘、输入法交给 Session。返回有没有事件（要重画）和让编辑结束的那个键；结束时已经写回。
     pub fn keys(&mut self, ctx: &egui::Context, dpr: f32) -> (bool, Option<End>) {
         let Some(s) = self.session.as_mut() else { return (false, None) };
-        let ts = self.ts.get_or_insert_with(|| Typesetter::default());
+        let ts = self.text.ts();
         let caret = self.caret.map(|r| egui::Rect::from_min_max(egui::pos2(r[0] / dpr, r[1] / dpr), egui::pos2(r[2] / dpr, r[3] / dpr)));
         let any = ctx.input(|i| !i.events.is_empty());
         let end = page_keys::keys(ctx, s, ts, &self.slots, &self.hits, caret, self.now, &mut self.out);
@@ -210,6 +229,21 @@ fn idle(theme: &Theme) -> f64 {
     theme.ui.page_edit.save_idle as f64 / 1000.0
 }
 
+/// `[[` 补全列哪些卡：标题里有查询词的，以它开头的在前、短的在前、再按字排（顺序稳定，不随快照里的存放顺序跳）。
+fn complete(snap: &Snapshot, q: &str, rows: usize) -> Vec<String> {
+    let mut hits: Vec<(bool, usize, &str)> = snap
+        .nodes
+        .values()
+        .filter_map(|n| {
+            let low = n.title.to_lowercase();
+            (!n.title.is_empty() && low.contains(q)).then(|| (!low.starts_with(q), n.title.chars().count(), n.title.as_str()))
+        })
+        .collect();
+    hits.sort_unstable();
+    hits.dedup_by_key(|h| h.2);
+    hits.into_iter().take(rows).map(|h| h.2.to_string()).collect()
+}
+
 /// 点到一块的竖直距离（在块里是 0）。
 fn gap(s: &Slot, p: [f32; 2]) -> f32 {
     (s.rows[0] - p[1]).max(p[1] - s.rows[1]).max(0.0)
@@ -220,4 +254,72 @@ fn menu_rect(ui: &Ui, theme: &Theme, caret: Rect, n: usize, d: f32) -> Rect {
     let pad = (theme.ui_style("menu", &[]).padding + theme.ui_style("list", &[]).padding) * d;
     let h = n as f32 * ui.size("list_item")[1] + pad * 2.0;
     [caret[0], caret[3] + pad, caret[0] + ui.size("menu")[0], caret[3] + pad + h]
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use kb_domain::{Id, Node, Snapshot, node::Status};
+    use kb_scene::{draw::{Align, Text}, page::{Doc, Slot}};
+
+    use super::*;
+
+    fn doc(body: &str) -> Arc<Doc> {
+        let node = Node { id: Id::default(), kind: "note".into(), status: Status::Draft, title: "题".into(), body: body.into(), aliases: Vec::new() };
+        let snap = Snapshot { nodes: [(node.id, node)].into(), ..Snapshot::default() };
+        let theme = kb_theme::load(&[]).unwrap();
+        Arc::new(Doc::build(&snap, &theme, Id::default(), None, Vec::new(), &mut |_| None).unwrap())
+    }
+
+    /// 每块正文那段字的排法（点字要它；字由 Session 自己填）。
+    fn slots(doc: &Doc) -> Vec<Slot> {
+        let text = Text { text: String::new(), font: "PB Serif".into(), origin: [0.0; 2], size: 16.0, weight: 400.0, line_height: 1.5, max_width: 600.0, max_lines: u32::MAX, align: Align::Start, color: [0.0; 4], scale: 1.0, stroke: 0.0, tracking: 0.0, spans: Vec::new() };
+        (0..doc.blocks.len()).map(|block| Slot { block, rows: [0.0; 2], text: text.clone() }).collect()
+    }
+
+    fn rewrite(r: Option<Request>) -> (std::ops::Range<usize>, String, String) {
+        match r {
+            Some(Request::Rewrite { range, old, new, .. }) => (range, old, new),
+            _ => panic!("该有一次写回"),
+        }
+    }
+
+    /// 打了字、还没到停手写回、又正在组字时关窗口：写回照样交出来，组到一半的拼音不进正文。
+    #[test]
+    fn quit_flushes_unsaved_typing() {
+        let d = doc("第一段\n\n第二段\n");
+        let mut t = Typing { slots: slots(&d), ..Typing::default() };
+        let mut s = Session::new(d.clone(), 1);
+        s.point(t.text.ts(), 1, [f32::MAX, f32::MAX], false, false, &t.slots, &mut t.out);
+        s.insert(t.text.ts(), "了", 1.0);
+        s.preedit(t.text.ts(), "ni", 1.1);
+        t.session = Some(s);
+        let mut out = t.quit().into_iter();
+        let (range, old, new) = rewrite(out.next());
+        assert_eq!((&d.body[range], old.as_str(), new.as_str()), ("第二段", "第二段", "第二段了"));
+        assert!(out.next().is_none() && t.session.is_none());
+    }
+
+    /// 编辑中前面的正文变了（AI 在前面加了一段）：这次编辑跟着平移，写回的范围对得上新正文；
+    /// 写回到了、前面又变了，也认得出库里那份是自己写的。
+    #[test]
+    fn edit_follows_when_text_before_changes() {
+        let mut text = PageText::default();
+        let d = doc("第一段\n\n第二段\n");
+        let mut s = Session::new(d.clone(), 1);
+        s.point(text.ts(), 1, [f32::MAX, f32::MAX], false, false, &slots(&d), &mut Vec::new());
+        s.insert(text.ts(), "了", 1.0);
+        let d2 = doc("新加的\n\n第一段\n\n第二段\n");
+        assert!(s.sync(text.ts(), &d2, &slots(&d2)));
+        let (range, old, new) = rewrite(s.commit());
+        assert_eq!((&d2.body[range], old.as_str(), new.as_str()), ("第二段", "第二段", "第二段了"));
+        let d3 = doc("又一段\n\n新加的\n\n第一段\n\n第二段了\n");
+        assert!(s.sync(text.ts(), &d3, &slots(&d3)));
+        s.insert(text.ts(), "吗", 2.0);
+        let (range, old, new) = rewrite(s.commit());
+        assert_eq!((&d3.body[range], old.as_str(), new.as_str()), ("第二段了", "第二段了", "第二段了吗"));
+        // 这一块本身在别处被改了：对不上，调用方收掉编辑前会把没写回的发出去（落点规则在 kb_domain::rewrite）。
+        assert!(!s.sync(text.ts(), &doc("又一段\n\n新加的\n\n第一段\n\n整理过的\n"), &[]));
+    }
 }

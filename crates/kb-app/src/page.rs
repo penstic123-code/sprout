@@ -55,6 +55,8 @@ pub trait Page {
     fn wants_board(&self) -> bool;
     /// 打开自己里面的东西（`Opens::Page` 外壳自己处理，不会来）。
     fn open(&mut self, what: Opens);
+    /// 关窗口前收尾：还没发出去的写入（编辑页没写回的字）交出来，外壳发给命令线程、等它做完再退出。
+    fn quit(&mut self) -> Vec<Request>;
 }
 
 /// 导航栏的一行点了之后打开什么。

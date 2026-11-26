@@ -24,6 +24,7 @@ pub mod relation_board;
 pub mod region;
 pub mod relation;
 pub mod replay;
+pub mod rewrite;
 pub mod retrieval;
 pub mod snapshot;
 pub mod store;

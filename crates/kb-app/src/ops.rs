@@ -26,7 +26,7 @@ pub enum Request {
     Create { pos: [f64; 2], here: Option<Id>, kind: Option<&'static str> },
     /// 保存编辑：只带真的变了的字段。resize：同时把这个实例改成这么大（自由文字按新正文重算的高），和改字一个 batch、一次撤销。
     Patch { node: Id, title: Option<String>, body: Option<String>, resize: Option<(Id, [f64; 2])> },
-    /// 编辑页写回改过的块：正文里 range 这段（应当还是 old）换成 new，走 patch。别处在这期间改了正文、range 对不上时按 old 找它（只出现一次才换）。
+    /// 编辑页写回改过的块：正文里 range 这段（应当还是 old）换成 new，走 patch。别处在这期间改了正文时的落点见 kb_domain::rewrite（改动不丢）。回 Rewrote。
     /// join：接着上一次写回算同一次撤销（同一块里连续打字）。
     Rewrite { node: Id, range: std::ops::Range<usize>, old: String, new: String, join: bool },
     /// 四角缩放松手：实例的新中心和新尺寸（它所在空间的局部坐标）。一次动作。
@@ -102,6 +102,8 @@ pub enum Reply {
     /// 剪贴板里能放上白板的文件（图片数据已经存进 files/，这里是那一份的路径）。
     Pasted(Vec<PathBuf>),
     Done,
+    /// 编辑页的一次写回做完了：ok = 写进库了；false 时界面把这次编辑重新记成没写回（草稿留着，停手后再写）。
+    Rewrote { node: Id, ok: bool },
     /// 调色盘改完：skipped 张卡的覆盖是手写的、解析不了，没有改。
     Restyled { skipped: usize },
     Opened { session: Option<Session>, messages: Vec<Message>, sessions: Vec<Session>, ai: AiInfo, proposals: Vec<Proposed>, settings: Arc<Settings> },
@@ -223,7 +225,7 @@ impl Worker {
             }
             Request::Create { pos, here, kind } => return Reply::Created(self.create(&snap, pos, here, kind)),
             Request::Patch { node, title, body, resize } => self.patch(&snap, node, title, body, resize),
-            Request::Rewrite { node, range, old, new, join } => self.rewrite(&snap, node, range, &old, &new, join),
+            Request::Rewrite { node, range, old, new, join } => return Reply::Rewrote { node, ok: self.rewrite(&snap, node, range, &old, &new, join) },
             Request::Resize { inst, pos, size } => _ = self.act("move", json!({ "instance": inst, "pos": pos, "size": size })),
             Request::Attach { files, at, here, into, theme } => {
                 let files: Vec<_> = files.into_iter().map(|(f, m)| {
@@ -387,21 +389,17 @@ impl Worker {
         }
     }
 
-    /// 编辑页写回一段（Request::Rewrite）。
-    fn rewrite(&mut self, snap: &Snapshot, node: Id, range: std::ops::Range<usize>, old: &str, new: &str, join: bool) {
-        let Some(body) = snap.nodes.get(&node).map(|n| &n.body) else { return };
-        let at = if body.get(range.clone()) == Some(old) {
-            range.start
-        } else {
-            match body.match_indices(old).map(|(i, _)| i).collect::<Vec<_>>()[..] {
-                [i] => i,
-                _ => return eprintln!("写不回：笔记在别处改过，找不到原来那段"),
-            }
+    /// 编辑页写回一段（Request::Rewrite），返回写进去没有。落点按 kb_domain::rewrite::splice：原处、整块出现的最近处，
+    /// 都对不上就接在正文末尾——改动不丢。没写进去（笔记没了、库写不进）回 false，界面留着草稿下次再写。
+    fn rewrite(&mut self, snap: &Snapshot, node: Id, range: std::ops::Range<usize>, old: &str, new: &str, join: bool) -> bool {
+        let Some(body) = snap.nodes.get(&node).map(|n| &n.body) else {
+            eprintln!("写不回：笔记 {node:?} 不在了");
+            return false;
         };
-        let mut next = body.clone();
-        next.replace_range(at..at + old.len(), new);
-        let Some(op) = self.run("patch", json!({ "node": node, "body": next })).and_then(|o| o["op"].as_str().map(String::from)) else { return };
+        let next = kb_domain::rewrite::splice(body, range, old, new);
+        let Some(op) = self.run("patch", json!({ "node": node, "body": next })).and_then(|o| o["op"].as_str().map(String::from)) else { return false };
         self.history.typed(op, join);
+        true
     }
 
     /// 撤销最近一次动作：组里的操作倒着撤。中途撤不动（冲突，或最早的几条已归档）就停在那里，

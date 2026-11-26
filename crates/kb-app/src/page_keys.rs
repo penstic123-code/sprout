@@ -19,7 +19,9 @@ pub enum End {
 #[allow(clippy::too_many_arguments)]
 pub fn keys(ctx: &egui::Context, s: &mut Session, ts: &mut Typesetter, slots: &[Slot], hits: &[String], caret: Option<egui::Rect>, now: f64, out: &mut Vec<Request>) -> Option<End> {
     if let Some(r) = caret {
-        ctx.output_mut(|o| o.ime = Some(egui::output::IMEOutput { purpose: egui::IMEPurpose::Normal, rect: r, cursor_rect: r, should_interrupt_composition: false }));
+        // 刚拿掉了组到一半的字（点到别处）：叫系统输入法也收掉，免得它接着组。
+        let interrupt = std::mem::take(&mut s.interrupt);
+        ctx.output_mut(|o| o.ime = Some(egui::output::IMEOutput { purpose: egui::IMEPurpose::Normal, rect: r, cursor_rect: r, should_interrupt_composition: interrupt }));
     }
     let events = ctx.input(|i| i.events.clone());
     for e in events {

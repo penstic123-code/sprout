@@ -3,11 +3,12 @@
 //!
 //! 一次编辑盖住原文里连着的几块（`base`），每块一个 `Piece`：没改过的记着它的原文和它前面那段空白，写回时原样写出，
 //! 所以写回整段时只有改过的块的字节变了，别的格式、空行、注释一个字不动。光标走到相邻的块就把那块收进来（不另起一次）。
-//! 写回（光标换块、停手 `[ui.page_edit] save_idle`、关页）发 `Request::Rewrite`；同一块里接连的几次写回并成一次撤销。
+//! 写回（光标换块、停手 `[ui.page_edit] save_idle`、关页、关窗口）发 `Request::Rewrite`；同一块里接连的几次写回并成一次撤销。
+//! 库里的正文换了（自己的写回到了，或别处改了前后的字），按 kb_domain::rewrite::locate 找回这几块；这几块本身在别处被改了才收掉这次编辑。
 
 use std::{ops::Range, sync::Arc};
 
-use kb_domain::{Id, markdown::Kind, markdown_write::{self, Draft, Inline}};
+use kb_domain::{Id, markdown::Kind, markdown_write::{self, Draft, Inline, Part}, rewrite};
 use kb_render::text::{spans, style};
 use kb_scene::{draw::Text, page::{self, Caret, Doc, Overlay, Slot}};
 use kb_text::{Field, Move, Typesetter};
@@ -29,8 +30,8 @@ pub struct Session {
     first: usize,
     count: usize,
     base: Range<usize>,
-    /// 写回过、doc 还没跟上时：base 这段在库里现在是什么。
-    written: Option<String>,
+    /// 发出去、doc 还没跟上的几次写回（先发的在前）：base 这段在库里依次会变成什么。
+    written: Vec<String>,
     pieces: Vec<Piece>,
     /// 光标在第几块，它的排版和选区；slot 是这块上一帧怎么排的（字体、字号、折行宽）。
     pub at: usize,
@@ -44,6 +45,8 @@ pub struct Session {
     /// `[[` 补全开着：`[[` 在光标这块里的字节位置、选中第几个。
     pub complete: Option<usize>,
     pub pick: usize,
+    /// 刚拿掉了组到一半的字：下一帧叫系统输入法也收掉（page_keys 交给 egui）。
+    pub interrupt: bool,
 }
 
 pub fn editable(k: &Kind) -> bool {
@@ -76,7 +79,7 @@ impl Session {
 
     fn with(doc: Arc<Doc>, first: usize, count: usize, base: Range<usize>, piece: Piece) -> Self {
         let node = doc.node;
-        Self { node, doc, first, count, base, written: None, pieces: vec![piece], at: 0, field: None, slot: None, dirty: false, edited: 0.0, join: false, complete: None, pick: 0 }
+        Self { node, doc, first, count, base, written: Vec::new(), pieces: vec![piece], at: 0, field: None, slot: None, dirty: false, edited: 0.0, join: false, complete: None, pick: 0, interrupt: false }
     }
 
     /// 页上第 i 块（盖上编辑之后的顺序）是这次编辑的第几块；不是就是 doc 里的第几块（Err）。
@@ -94,13 +97,13 @@ impl Session {
     pub fn overlay(&self) -> Overlay {
         let blocks = self.pieces.iter().map(|p| p.draft.block()).collect();
         let caret = match &self.field {
-            Some(f) => Caret { height: f.height(), caret: f.caret(0.0), selection: f.selection(), compose: f.composing() },
-            None => Caret { height: 0.0, caret: [0.0; 4], selection: Vec::new(), compose: Vec::new() },
+            Some(f) => Caret { caret: f.caret(0.0), selection: f.selection(), compose: f.composing() },
+            None => Caret { caret: [0.0; 4], selection: Vec::new(), compose: Vec::new() },
         };
         Overlay { first: self.first, count: self.count, blocks, at: self.at, caret }
     }
 
-    /// 页画完一帧：换上新的 doc（库里的正文变了）、按这块这一帧的排法重排光标那块。返回 false = 正文在别处改得对不上了，这次编辑该收掉。
+    /// 页画完一帧：换上新的 doc（库里的正文变了）、按这块这一帧的排法重排光标那块。返回 false = 这几块在别处被改了，这次编辑该收掉（调用方先把没写回的发出去）。
     pub fn sync(&mut self, ts: &mut Typesetter, doc: &Arc<Doc>, slots: &[Slot]) -> bool {
         if !Arc::ptr_eq(doc, &self.doc) && !self.anchor(doc) {
             return false;
@@ -115,25 +118,22 @@ impl Session {
         true
     }
 
-    /// 新的 doc：库里 base.start 起现在应当是 written（写回过）或原来那段（没写回过 / 写回还没进这份快照）。
+    /// 新的 doc：base 这段在库里现在是发出去的某次写回（到了），或还是原来那段（没写回过 / 写回还没进这份快照）。
+    /// 前后的字变了就跟着平移（kb_domain::rewrite::locate），找不到返回 false。
     fn anchor(&mut self, doc: &Arc<Doc>) -> bool {
-        let now = self.written.clone().unwrap_or_else(|| self.doc.body[self.base.clone()].to_string());
-        let was = &self.doc.body[self.base.clone()];
-        let ours = doc.body.get(self.base.start..).is_some_and(|b| b.starts_with(&now));
-        if !ours && !doc.body.get(self.base.start..).is_some_and(|b| b.starts_with(was)) {
-            return false;
-        }
-        let len = if ours { now.len() } else { was.len() };
-        let end = self.base.start + len;
-        let inside: Vec<usize> = (0..doc.blocks.len()).filter(|&j| doc.blocks[j].src.start >= self.base.start && doc.blocks[j].src.start < end.max(self.base.start + 1)).collect();
+        let was = self.doc.body[self.base.clone()].to_string();
+        let cands: Vec<&str> = self.written.iter().rev().map(String::as_str).chain([was.as_str()]).collect();
+        let Some((k, at)) = rewrite::locate(&self.doc.body, self.base.clone(), &cands, &doc.body) else { return false };
+        let end = at + cands[k].len();
+        let landed = k < self.written.len();
+        let inside: Vec<usize> = (0..doc.blocks.len()).filter(|&j| doc.blocks[j].src.start >= at && doc.blocks[j].src.start < end.max(at + 1)).collect();
         self.first = inside.first().copied().unwrap_or_else(|| doc.blocks.iter().position(|b| b.src.start >= end).unwrap_or(doc.blocks.len()));
         self.count = inside.len();
-        if ours {
-            self.base = match (inside.first(), inside.last()) {
-                (Some(&a), Some(&b)) => doc.blocks[a].src.start..trimmed(&doc.body, &doc.blocks[b].src).end,
-                _ => self.base.start..end,
-            };
-            self.written = None;
+        self.base = at..end;
+        if landed {
+            // 这一次和比它早发的都已经在库里了。
+            let n = self.written.len() - k;
+            self.written.drain(..n);
         }
         self.doc = doc.clone();
         true
@@ -162,6 +162,23 @@ impl Session {
 
     pub fn composing(&self) -> bool {
         self.field.as_ref().is_some_and(|f| f.compose.is_some())
+    }
+
+    /// 结束组字：组到一半的字（拼音）拿掉、不进正文，并叫系统输入法也收掉。点字、收掉编辑之前都先调它。
+    pub fn cancel_compose(&mut self, ts: &mut Typesetter) {
+        let Some(r) = self.field.as_ref().and_then(|f| f.compose.clone()) else { return };
+        self.pieces[self.at].draft.replace(r.clone(), "");
+        if let Some(f) = &mut self.field {
+            f.compose = None;
+        }
+        self.relayout(ts, r.start..r.start);
+        self.interrupt = true;
+    }
+
+    /// 命令线程说一次写回没写进去：草稿还在，重新记成没写回，停手后按 doc 里的原样再写。
+    pub fn unwritten(&mut self, now: f64) {
+        self.written.clear();
+        (self.dirty, self.edited, self.join) = (true, now, false);
     }
 
     /// 光标这块的字（补全的查询词从这里取）。
@@ -225,7 +242,9 @@ impl Session {
             if let Some(first) = self.pieces.first_mut().filter(|_| self.count > 0) {
                 first.gap = Some(gap(self.first - 1, self.first));
             }
-            self.written = self.written.take().map(|w| format!("{lead}{w}"));
+            for w in &mut self.written {
+                w.insert_str(0, lead);
+            }
             self.base.start = start;
             let n = front.len();
             front.extend(self.pieces.drain(..));
@@ -242,7 +261,9 @@ impl Session {
             }
             let end = trimmed(body, &self.doc.blocks[j].src).end;
             let more = &body[self.base.end..end];
-            self.written = self.written.take().map(|w| format!("{w}{more}"));
+            for w in &mut self.written {
+                w.push_str(more);
+            }
             self.base.end = end;
             self.count += back.len();
             self.pieces.extend(back);
@@ -252,6 +273,7 @@ impl Session {
 
     /// 点在页上第 i 块、这段字里的 (x, y)（排版单位）。extend：按住拖。
     pub fn point(&mut self, ts: &mut Typesetter, i: usize, xy: [f32; 2], extend: bool, word: bool, slots: &[Slot], out: &mut Vec<Request>) {
+        self.cancel_compose(ts);
         let k = match self.source(i) {
             Ok(k) => k,
             Err(j) if self.doc.blocks.get(j).is_some_and(|b| editable(&b.kind)) => self.reach(j),
@@ -261,6 +283,8 @@ impl Session {
             return;
         }
         self.focus_piece(k, out);
+        // 点到别处：`[[` 补全的起点作废（不然之后回车、打 `]]` 会把起点到光标的一大段换成双链）。
+        self.complete = None;
         if self.field.is_none() {
             self.slot = slots.iter().find(|s| s.block == i).map(|s| s.text.clone());
             self.relayout(ts, 0..0);
@@ -306,6 +330,8 @@ impl Session {
             Some(_) => *d = before,
             None => {}
         }
+        // 快捷写法拿掉了行首符号，光标跟着挪了：重新取。
+        let at = self.focus();
         let text = &self.pieces[self.at].draft.text;
         if self.complete.is_none() && text[..at.min(text.len())].ends_with("[[") {
             (self.complete, self.pick) = (Some(at - 2), 0);
@@ -333,6 +359,9 @@ impl Session {
     pub fn choose(&mut self, ts: &mut Typesetter, title: &str, now: f64) {
         let Some(start) = self.complete.take() else { return };
         let end = self.focus();
+        if end < start + 2 || self.text().get(start..start + 2) != Some("[[") {
+            return;
+        }
         if let Some(f) = &mut self.field {
             f.select(start..end);
         }
@@ -482,32 +511,27 @@ impl Session {
             return None;
         }
         self.dirty = false;
+        // 第一块所在行行首原有的缩进（嵌套列表项）；后面每块的缩进按它自己的层级（markdown_write::join）。
         let indent = {
             let line = self.doc.body[..self.base.start].rfind('\n').map_or(0, |i| i + 1);
             let pre = &self.doc.body[line..self.base.start];
             if pre.trim().is_empty() { pre.to_string() } else { String::new() }
         };
+        let parts: Vec<Part> = self.pieces.iter().map(|p| Part { draft: &p.draft, orig: p.orig.as_deref(), gap: p.gap.as_deref() }).collect();
+        let written = markdown_write::join(&parts, &indent);
         let mut new = String::new();
-        let mut prev: Option<Kind> = None;
-        for p in &mut self.pieces {
-            let text = p.orig.clone().unwrap_or_else(|| p.draft.write());
-            let gap = match (&p.gap, &prev) {
-                (Some(g), _) => g.clone(),
-                (None, None) => String::new(),
-                (None, Some(k)) => markdown_write::gap(k, &p.draft.kind, &indent),
-            };
-            prev = Some(p.draft.kind.clone());
+        for (p, (gap, text)) in self.pieces.iter_mut().zip(written) {
             new.push_str(&gap);
             new.push_str(&text);
             // 写下去之后这就是库里的原文了。
             (p.orig, p.gap) = (Some(text), Some(gap));
         }
-        let old = self.written.clone().unwrap_or_else(|| self.doc.body[self.base.clone()].to_string());
+        let old = self.written.last().cloned().unwrap_or_else(|| self.doc.body[self.base.clone()].to_string());
         if new == old {
             return None;
         }
         let range = self.base.start..self.base.start + old.len();
-        self.written = Some(new.clone());
+        self.written.push(new.clone());
         let join = std::mem::replace(&mut self.join, true);
         Some(Request::Rewrite { node: self.node, range, old, new, join })
     }
