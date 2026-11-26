@@ -12,9 +12,9 @@ use parley::{
     PositionedLayoutItem, StyleProperty,
 };
 use vello::{
-    Glyph, Scene,
-    kurbo::{Affine, Stroke},
-    peniko::{Color, Fill, StyleRef},
+    FontEmbolden, Glyph, Scene,
+    kurbo::{Affine, Diagonal2, Join},
+    peniko::{Color, Fill},
 };
 
 /// 缓存键：（文字、字体、数字、对齐）预先哈希成一个 u64，查表不用为键拷字符串。64 位撞上的概率可以忽略。
@@ -52,12 +52,12 @@ impl TextCache {
                 // parley 的 NormalizedCoord 是 i16 的包装，vello 要裸 i16（plan.md 第 1 节）。可变字体才有，平时为空。
                 let coords: Vec<i16> = r.normalized_coords().iter().map(|c| c.to_bits()).collect();
                 let glyphs = || run.positioned_glyphs().map(|g| Glyph { id: g.id, x: g.x, y: g.y });
-                // 手写加粗：填充之后同色再描一圈。宽是排版单位，transform 里已乘 scale，所以跟着白板缩放；字形不变，排版宽度也不变。
-                let stroke = Stroke::new(t.stroke as f64);
-                let styles: &[StyleRef] = if t.stroke > 0.0 { &[StyleRef::Fill(Fill::NonZero), StyleRef::Stroke(&stroke)] } else { &[StyleRef::Fill(Fill::NonZero)] };
-                for style in styles {
-                    scene.draw_glyphs(r.font()).font_size(r.font_size()).transform(transform).normalized_coords(&coords).brush(color).draw(*style, glyphs());
-                }
+                // 手写加粗：字形轮廓往外扩半个 stroke（圆角接头），和"填充后同色描一圈 stroke 宽"是同一个外形。
+                // 扩好的轮廓由 vello 按（字形、字号、扩多少）缓存，每帧只画一遍填充；描一圈要每帧在 GPU 上展开描边、字形多画一遍，
+                // 远看一屏几千个小字时是缩到全景那一段的大头。宽是排版单位，transform 里已乘 scale，所以跟着白板缩放；排版宽度不变。
+                let grow = f64::from(t.stroke) / 2.0;
+                let bold = FontEmbolden::new(Diagonal2::new(grow, grow)).with_join(Join::Round);
+                scene.draw_glyphs(r.font()).font_size(r.font_size()).font_embolden(bold).transform(transform).normalized_coords(&coords).brush(color).draw(Fill::NonZero, glyphs());
             }
         }
     }
