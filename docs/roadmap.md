@@ -457,6 +457,7 @@
 | V0 文档同步（已定的冲突） | 已合（41cc054） |
 | V2 渲染 · V3 字体 | 进行中 |
 | C 控件 | 未开始 |
+| 后台并行：IN3 导入（kb-import）· IN4 附件文字进检索 | 进行中 |
 | B1 白板样子 · B2 远看三档 · B3 导航和聊天 · B4a 手势 · B4b 浮条和菜单 · B4c 子白板 | 未开始 |
 | S1 沉浸编辑页 · S2a 收集盒 · S2b 托盘 · S3 导入导出 · S4 搜索（E6） · S5 设置（E7） · S6 主页 · S7 阅读 · S8 个人页 · S10a 四象限 · S10b 周历 · P12b / c 闪卡 | 未开始 |
 | P12a 闪卡数据 | 已合（4831ca1）：卡包 / 子卡包 / 颜色 / 闪卡标记 / AI 待收卡都在属性里；命令 deck_create / deck_edit / deck_delete / deck_move / flashcard / propose_card / accept_card / reject_card，只读 decks / deck_cards；review 只收三档；复习要先做成闪卡；收集盒查询排除卡包和闪卡。欠：拒过的 AI 卡没记，可能再出 |
@@ -496,7 +497,7 @@ ust	arget<名>`），固定规矩见 anti-mess-workflow；每包简报附上 [pa
   6. RD1 → IN0–IN5、RD2–RD6；T5（已合）。
   7. VW1–VW8（第一版先 list、table、board、calendar，再 matrix、timeline、tree，sheet 最后）；P12 闪卡。
   8. B1、B2；S1、S2；M0、M1。
-- 协调者定的取舍：RX3 等 R2 量过再说（多半不用开）；kb-import 先做成 kb-app 里的模块，CLI 要用再拆；视频第一版只交系统播放器，封面和时长探测等有人真放视频再做；gist 等 T1–T5 量过再定；S3 等第二台电脑真用起来再做；摘录的出处字段不用 `source`（Obsidian 常用），改名 `excerpt_at`（RD3 已改，含 reading.md）；`excerpt_at` 暂放普通属性里（`query` / `set_property` 看得见），要藏或保护再开小包加保留字段。
+- 协调者定的取舍：RX3 等 R2 量过再说（多半不用开）；kb-import 做成独立 crate（IN3 要给 `kb import` 命令行用，2026-11-26 改定）；视频第一版只交系统播放器，封面和时长探测等有人真放视频再做；gist 等 T1–T5 量过再定；S3 等第二台电脑真用起来再做；摘录的出处字段不用 `source`（Obsidian 常用），改名 `excerpt_at`（RD3 已改，含 reading.md）；`excerpt_at` 暂放普通属性里（`query` / `set_property` 看得见），要藏或保护再开小包加保留字段。
 
 ## P0 实验
 
