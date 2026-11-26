@@ -19,6 +19,13 @@ pub struct Geometry {
     pub pads: [f64; 2],
 }
 
+impl Geometry {
+    /// 框的留白（父级坐标）：标准 pad × 实例留白档的倍数；没写档或档已不在就是标准。导出摊开框时用同一条。
+    pub fn pad_for(&self, tier: Option<u8>) -> f64 {
+        self.pad * tier.and_then(|k| self.pads.get(k as usize)).copied().unwrap_or(1.0)
+    }
+}
+
 /// 一个实例：`parent` 是空间父级（枢纽卡的实例），`pos` 是它的中心点，在父级的局部坐标里。
 #[derive(Clone, Debug)]
 pub struct Item {
@@ -146,7 +153,7 @@ fn measure(id: Id, by_id: &HashMap<Id, &Item>, kids: &HashMap<Id, Vec<&Item>>, s
         }
     }
     stack.pop();
-    let pad = s.g.pad * me.and_then(|i| i.pad).and_then(|k| s.g.pads.get(k as usize)).copied().unwrap_or(1.0);
+    let pad = s.g.pad_for(me.and_then(|i| i.pad));
     let size = [0, 1].map(|a| ((hi[a] - lo[a]) * s.g.scale + 2.0 * pad).max(s.g.slot[a]));
     s.frames.insert(id, Frame { size, origin: [0, 1].map(|a| (lo[a] + hi[a]) / 2.0) });
     s.sizes.insert(id, size);
