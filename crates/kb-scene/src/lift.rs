@@ -156,9 +156,10 @@ fn path(d: &Draft, sp: &SpaceView, unit: f32) -> Vec<(usize, Vec<Point>)> {
     if d.route.is_empty() {
         return Vec::new();
     }
-    let piece = |s: usize, pts: &[Point]| (s, route::offset(pts, d.lane * unit * (sp.scale_of(d.space) / sp.scale_of(s)) as f32));
+    let off = d.lane * unit;
+    let piece = |s: usize, pts: &[Point]| (s, route::offset(pts, off * (sp.scale_of(d.space) / sp.scale_of(s)) as f32));
     let mut out: Vec<(usize, Vec<Point>)> = d.ins[0].iter().rev().map(|(s, r)| piece(*s, &r.iter().rev().copied().collect::<Vec<_>>())).collect();
-    out.push(piece(d.space, &d.route));
+    out.push((d.space, route::offset(&d.route, off)));
     out.extend(d.ins[1].iter().map(|(s, r)| piece(*s, r)));
     if d.flip {
         out.reverse();
