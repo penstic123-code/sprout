@@ -34,6 +34,21 @@ fn undo_and_replay_before_checkpoint_fail_clearly() {
     assert!(!vault.snapshot().nodes.contains_key(&Id(8)));
 }
 
+/// 投递口靠"同一个操作 id 再交一次当成做过"防重复：这条操作归档了也一样，不能报"已归档"。
+#[test]
+fn resubmitting_archived_op_is_done() {
+    let dir = temp("archive-resubmit");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("settings.toml"), "[store]\nkeep_ops = 3\n").unwrap();
+    let mut core = Core::open(&dir).unwrap();
+    for i in 1..=8u128 {
+        core.apply(&op(&format!("c{i}"), vec![create(note(i, &format!("T{i}"), "正文", vec![]))])).unwrap();
+    }
+    assert!(core.maintain().unwrap());
+    let again = core.apply(&op("c1", vec![create(note(1, "T1", "正文", vec![]))])).unwrap();
+    assert_eq!(again, 1, "归档过的操作再交，回原来的版本号");
+}
+
 #[test]
 fn short_chinese_queries_hit() {
     let dir = temp("fts-cjk");

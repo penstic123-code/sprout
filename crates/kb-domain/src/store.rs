@@ -4,7 +4,7 @@ use std::{collections::HashMap, fmt, sync::Arc};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{recall::Review, retrieval::text_hits, Change, Excerpt, HiddenPair, HiddenQuery, Hit, Id, Message, SearchMode, Session, Snapshot, Tokens, Usage, UsageDay};
+use crate::{recall::Review, Change, Excerpt, HiddenPair, HiddenQuery, Hit, Id, Message, SearchMode, Session, Snapshot, Tokens, Usage, UsageDay};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -74,21 +74,13 @@ pub trait Store: Send + Sync {
     /// 全文搜索，按相关度排序。
     fn search(&self, query: &str, limit: usize) -> Result<Vec<Id>, StoreError>;
     /// 检索（命令层 `search` 的入口）：装了向量检索就混合，否则只用全文。
-    fn retrieve(&self, query: &str, limit: usize, _mode: SearchMode) -> Result<Vec<Hit>, StoreError> {
-        text_hits(self, query, limit)
-    }
+    fn retrieve(&self, query: &str, limit: usize, mode: SearchMode) -> Result<Vec<Hit>, StoreError>;
     /// 向量近邻（见 `Retriever::similar`）；没装向量检索就是空的。
-    fn similar(&self, _id: Id, _k: usize) -> Result<Vec<(Id, f32)>, StoreError> {
-        Ok(Vec::new())
-    }
+    fn similar(&self, id: Id, k: usize) -> Result<Vec<(Id, f32)>, StoreError>;
     /// 给表里还没有向量的概念算向量（`Retriever::embed_concepts`）；没装向量检索就什么也不做。
-    fn embed_concepts(&self) -> Result<(), StoreError> {
-        Ok(())
-    }
+    fn embed_concepts(&self) -> Result<(), StoreError>;
     /// 隐藏联系的候选卡对（`Retriever::hidden_pairs`）；没装向量检索就是空的。
-    fn hidden_pairs(&self, _sources: &[Id], _q: &HiddenQuery) -> Result<Vec<HiddenPair>, StoreError> {
-        Ok(Vec::new())
-    }
+    fn hidden_pairs(&self, sources: &[Id], q: &HiddenQuery) -> Result<Vec<HiddenPair>, StoreError>;
     /// 每张写过概念的卡当时的"标题 + 正文"哈希（`fnv64`）；整理拿它找出新卡和改过的卡。
     fn concept_hashes(&self) -> Result<HashMap<Id, u64>, StoreError>;
     /// 概念一次写入：`put` 里每张卡的旧概念整批换成新的（卡 id、哈希、模型名、概念文字，向量待算），再删 `remove` 的全部概念。

@@ -3,7 +3,7 @@
 //! design/inbox.md 第 1 节）；做成白板 = 再新建一块区域，把卡按网格摆进去（区域同样没放进别的白板，也在收集盒里）。
 //! 文字由调用方（界面）带来：界面的条目和库里的消息块不是一一对应，命令只管把文字变成卡。
 
-use kb_domain::{Change, Id, Instance, Node, Note, Region, Status};
+use kb_domain::{Change, Id, Instance, Node, Note, Status};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -67,7 +67,7 @@ impl Command for Keep {
             .iter()
             .map(|t| {
                 let body = if t.answer.trim().is_empty() { t.ask.trim().to_string() } else { format!("{}\n\n{}", t.ask.trim(), t.answer.trim()) };
-                Node { id: new_id(), kind: "note".into(), status: Status::Draft, title: title(&t.ask, k.title_chars), body, aliases: vec![] }
+                Node { id: new_id(), kind: kb_domain::node::NOTE.into(), status: Status::Draft, title: title(&t.ask, k.title_chars), body, aliases: vec![] }
             })
             .collect();
         let ids: Vec<Id> = notes.iter().map(|n| n.id).collect();
@@ -75,7 +75,7 @@ impl Command for Keep {
         let mut changes = Vec::new();
         if let Dest::Board = a.to {
             let base = a.name.as_deref().map(str::trim).filter(|s| !s.is_empty()).map_or_else(|| notes[0].title.clone(), str::to_string);
-            let region = Region { id: new_id(), name: free_name(cx, &base), bounds: [0.0, 0.0, 4000.0, 3000.0], style: None, page: None };
+            let region = cx.settings.space.new_board(&free_name(cx, &base));
             for (i, n) in notes.iter().enumerate() {
                 let pos = [k.origin[0] + (i % k.columns) as f64 * k.step[0], k.origin[1] + (i / k.columns) as f64 * k.step[1]];
                 changes.push(Change::Instance { before: None, after: Some(Instance { id: new_id(), node: n.id, region: region.id, parent: None, pos, size: None, style: None, pad: None }) });

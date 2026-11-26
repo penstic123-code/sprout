@@ -318,8 +318,7 @@ pub struct Paint<'a> {
 /// 画一张卡。
 pub fn draw(out: &mut Vec<Prim>, theme: &Theme, w: &What, p: &Paint, d: f32) {
     let l = p.l;
-    let sticky = matches!(w, What::Card(i) if i.sticky);
-    let parts: Vec<&str> = skin("inbox_card", p.tray).into_iter().chain(sticky.then_some("inbox_card_sticky")).chain(p.hover.then_some("inbox_card_hover")).collect();
+    let parts: Vec<&str> = skin("inbox_card", p.tray).into_iter().chain(p.hover.then_some("inbox_card_hover")).collect();
     let card = style(theme, &parts, None);
     sheet(out, l.rect, &card, d);
     // 悬停时整张往上浮（影随高度变），里面的东西一起挪。

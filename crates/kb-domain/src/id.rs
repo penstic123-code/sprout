@@ -11,6 +11,11 @@ pub struct Id(pub u128);
 const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 impl Id {
+    /// 创建时间（Unix 毫秒）：ULID 前 48 位，不另存。
+    pub fn millis(self) -> u64 {
+        (self.0 >> 80) as u64
+    }
+
     /// 低 64 位异或高 64 位：给画面用的稳定种子（手绘抖动、动效表的 key）。
     pub fn seed(self) -> u64 {
         (self.0 as u64) ^ ((self.0 >> 64) as u64)

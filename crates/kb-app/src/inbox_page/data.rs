@@ -29,7 +29,6 @@ pub struct Item {
     pub text: String,
     pub file: Option<String>,
     pub dest: Option<Dest>,
-    pub sticky: bool,
 }
 
 /// 还在收集盒里的一块白板（区域上全是草稿）。
@@ -85,7 +84,7 @@ impl Inbox {
         let items = list("items")
             .filter_map(|i| {
                 let dest = (|| Some(Dest { region: id(&i["dest"]["region"])?, name: text(&i["dest"]["name"]), at: [i["dest"]["at"][0].as_f64()?, i["dest"]["at"][1].as_f64()?] }))();
-                Some(Item { id: id(&i["id"])?, title: text(&i["title"]), kind: text(&i["kind"]), ts: i["ts"].as_i64().unwrap_or(0), text: text(&i["text"]), file: i["file"].as_str().map(str::to_string), dest, sticky: i["sticky"].as_bool().unwrap_or(false) })
+                Some(Item { id: id(&i["id"])?, title: text(&i["title"]), kind: text(&i["kind"]), ts: i["ts"].as_i64().unwrap_or(0), text: text(&i["text"]), file: i["file"].as_str().map(str::to_string), dest })
             })
             .collect();
         let groups = list("groups").map(|g| (g["value"].as_str().map(str::to_string), g["items"].as_array().into_iter().flatten().filter_map(id).collect())).collect();

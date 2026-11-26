@@ -318,8 +318,8 @@ impl Core {
 
     pub fn apply_until(&mut self, op: &Operation, step: Step) -> Res<u64> {
         self.sync()?;
-        if let Some(done) = op_log::get(&self.conn, &op.id)? {
-            return Ok(done.rev);
+        if let Some(rev) = op_log::done_rev(&self.conn, &op.id)? {
+            return Ok(rev);
         }
         self.settle()?;
         if op.expected_rev.is_some_and(|e| e != self.rev) {

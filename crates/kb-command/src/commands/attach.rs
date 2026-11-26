@@ -19,8 +19,7 @@ pub struct Attach;
 struct Args {
     file: String,
     pos: Option<[f64; 2]>,
-    #[serde(default = "main")]
-    region: String,
+    region: Option<String>,
     parent: Option<String>,
     /// 实例尺寸：界面按画面比例算好（只读了文件头）；不写用皮肤的默认大小。
     size: Option<[f64; 2]>,
@@ -41,10 +40,6 @@ struct Into {
     after_block: Option<usize>,
 }
 
-fn main() -> String {
-    "main".into()
-}
-
 impl Command for Attach {
     fn name(&self) -> &'static str {
         "attach"
@@ -56,7 +51,7 @@ impl Command for Attach {
             &[
                 ("file", string("文件的完整路径")),
                 ("pos", pair("中心位置 [x, y]；不写就只建卡、进收集盒")),
-                ("region", id("区域 id 或名字，默认 main")),
+                ("region", id("区域 id 或名字，不写放默认白板")),
                 ("parent", id("放进哪个框（框的实例 id），pos 是框里的局部坐标")),
                 ("size", pair("尺寸 [w, h]，可省略")),
                 ("caption", string("说明文字（图片的替代文字），可省略")),
@@ -92,7 +87,7 @@ impl Command for Attach {
         let mut changes = vec![Change::Note { before: None, after: Some(Note { node, relations: vec![], props: vec![] }) }];
         let mut out = json!({ "id": id, "file": name });
         if let Some(pos) = a.pos {
-            let (placed, inst, region) = put(cx.snap, id, &a.region, pos, a.size, a.parent.as_deref(), None)?;
+            let (placed, inst, region) = put(cx, id, a.region.as_deref(), pos, a.size, a.parent.as_deref(), None)?;
             changes.extend(placed);
             out["instance"] = json!(inst);
             out["region"] = json!(region);

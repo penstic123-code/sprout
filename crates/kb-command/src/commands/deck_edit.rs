@@ -1,6 +1,6 @@
 //! deck_edit：卡包改名、换色（design/recall.md「卡包」）。改名就是 `patch` 改标题（文件改名、双链跟着改），不另写一套。
 
-use kb_domain::{deck, prop};
+use kb_domain::prop;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -39,7 +39,7 @@ impl Command for DeckEdit {
             None => Vec::new(),
         };
         if let Some(c) = a.color {
-            edit_props(cx.snap, &mut changes, id, |p| prop::set(p, deck::COLOR, Some(prop::text_raw(&c))));
+            edit_props(cx.snap, &mut changes, id, |p| prop::set(p, prop::COLOR, Some(prop::text_raw(&c))));
         }
         Ok(Plan::write(changes, json!({ "deck": id })))
     }

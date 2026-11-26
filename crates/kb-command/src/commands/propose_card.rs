@@ -46,7 +46,7 @@ impl Command for ProposeCard {
         prop::set(&mut props, deck::MARK, Some(Mark::Suggested.raw()));
         prop::set(&mut props, deck::DECK, deck_raw(to));
         let relations = source.map(|s| Relation::new(id, s, RelationKind::Semantic(deck::SOURCE.into()))).into_iter().collect();
-        let node = Node { id, kind: "note".into(), status: Status::Confirmed, title: a.question, body: a.answer, aliases: vec![] };
+        let node = Node { id, kind: kb_domain::node::NOTE.into(), status: Status::Confirmed, title: a.question, body: a.answer, aliases: vec![] };
         Ok(Plan::write(vec![Change::Note { before: None, after: Some(Note { node, relations, props }) }], json!({ "id": id })))
     }
 }

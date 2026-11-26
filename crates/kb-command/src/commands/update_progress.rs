@@ -3,12 +3,13 @@
 
 use kb_domain::{
     progress::{self, Evidence, Progress, Proof, State, Track},
-    Change, Component, Id,
+    Id,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::{command::*, ids::new_id};
+use super::component::{open_or_new, save, At};
+use crate::command::*;
 
 pub struct UpdateProgress;
 
@@ -57,26 +58,9 @@ impl Command for UpdateProgress {
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
         let a: Args = parse_args(args)?;
-        let before = match a.component {
-            Some(id) => Some(cx.snap.components.get(&id).filter(|c| c.kind == progress::KIND).ok_or("找不到这个进度组件")?.clone()),
-            None => None,
-        };
-        let (mut comp, mut p) = match &before {
-            Some(c) => (c.clone(), serde_json::from_str::<Progress>(&c.data).map_err(|e| format!("进度数据坏了：{e}"))?),
-            None => {
-                let want = a.region.as_deref().ok_or("新建进度要给 region")?;
-                let region = cx.snap.region_named(want).ok_or_else(|| format!("找不到白板：{want}"))?;
-                let p = Progress { title: a.title.clone().ok_or("新建进度要给 title")?, track: a.track.ok_or("新建进度要给 track")?, state: a.state, done: None, total: None, evidence: Vec::new() };
-                // 放进框要写清放在框里哪里；框的白板就是组件的白板。
-                let frame = a.parent.as_deref().map(|p| super::frame(cx.snap, p, None)).transpose()?.flatten();
-                if a.parent.is_some() && a.pos.is_none() {
-                    return Err("放进框要同时给 pos".into());
-                }
-                // 没给位置就放在区域的左上角：用户之后自己拖。
-                let pos = a.pos.unwrap_or([region.bounds[0], region.bounds[1]]);
-                (Component { id: new_id(), kind: progress::KIND.into(), region: frame.map_or(region.id, |f| f.region), parent: frame.map(|f| f.id), pos, size: None, data: String::new() }, p)
-            }
-        };
+        let at = At { region: a.region.as_deref(), pos: a.pos, parent: a.parent.as_deref() };
+        let make = || Ok(Progress { title: a.title.clone().ok_or("新建进度要给 title")?, track: a.track.ok_or("新建进度要给 track")?, state: a.state, done: None, total: None, evidence: Vec::new() });
+        let (before, comp, mut p) = open_or_new(cx, progress::KIND, "进度组件", a.component, at, make)?;
         progress::check(p.track, a.state, a.evidence_kind)?;
         p.state = a.state;
         if let Some(t) = a.title.filter(|_| before.is_some()) {
@@ -85,8 +69,7 @@ impl Command for UpdateProgress {
         p.done = a.done.or(p.done);
         p.total = a.total.or(p.total);
         p.evidence.push(Evidence { kind: a.evidence_kind, note: a.evidence, message: a.message, state: a.state });
-        comp.data = serde_json::to_string(&p).map_err(|e| e.to_string())?;
         let id = comp.id;
-        Ok(Plan::write(vec![Change::Component { before, after: Some(comp) }], json!({ "component": id, "state": a.state.key() })))
+        Ok(Plan::write(vec![save(before, comp, &p)?], json!({ "component": id, "state": a.state.key() })))
     }
 }

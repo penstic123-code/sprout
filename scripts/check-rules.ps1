@@ -186,6 +186,23 @@ $rules += @{ Id = 'R21'; Level = '红'; Find = {
     }
 } }
 
+# R22 黄（查：`.iter().find(|(k, _)| k ==` 出现在 kb-domain prop.rs 以外；防：属性按键找原文又写回各处，读法分叉（D8）。
+# 老账：kb-scene 视图画法按行里认好的值找、kb-domain view.rs 的字段名对照、kb-app 画笔名表，各自的数据形状不同，逐个收掉后转红）。
+$rules += @{ Id = 'R22'; Level = '黄'; Find = {
+    Grep '\.iter\(\)\.find\(\|\(k, _\)\| k ==' { param($p) $p -ne 'crates/kb-domain/src/prop.rs' }
+} }
+
+# R23 红（查：`>> 80` 出现在 kb-domain id.rs 以外；防：从 ULID 取创建时间又各写一遍，统一走 `Id::millis()`）。
+$rules += @{ Id = 'R23'; Level = '红'; Find = {
+    Grep '>> 80' { param($p) $p -ne 'crates/kb-domain/src/id.rs' }
+} }
+
+# R24 红（查：kb-command 里出现 `"main"` 或 `kind: "note"` 字面量；防：默认白板名、新建卡的种类散在命令里。
+# 前者是命令层设置 `[space] default_board`，后者是常量 `kb_domain::node::NOTE`）。
+$rules += @{ Id = 'R24'; Level = '红'; Find = {
+    Grep '"main"|kind: "note"' { param($p) $p -like 'crates/kb-command/*' }
+} }
+
 # ---- 运行 ----
 if (Test-Path $baselineFile) { $base = [IO.File]::ReadAllLines($baselineFile, $utf8) | Where-Object { $_ } } else { $base = @() }
 $fail = 0; $freeze = @()

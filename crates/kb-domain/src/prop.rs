@@ -121,6 +121,19 @@ pub fn list_raw(items: &[String]) -> String {
     format!(" {}", serde_json::to_string(items).expect("字符串列表必能转 JSON"))
 }
 
+/// 一个属性的原文：按键找，库里所有读属性的地方都走这一处。
+pub fn get<'a>(props: &'a [(String, String)], key: &str) -> Option<&'a str> {
+    props.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
+}
+
+/// 这张卡的某个属性认出来的值；卡没有这个属性是 None。
+pub fn of(snap: &crate::Snapshot, id: crate::Id, key: &str) -> Option<Value> {
+    get(snap.props.get(&id)?, key).map(value)
+}
+
+/// 颜色属性名（区域色名）：卡包的颜色和目标的颜色共用这一个键（design/recall.md「卡包」）。
+pub const COLOR: &str = "color";
+
 /// 改一个属性：已有的原地改，新的加在最后，`None` 删掉。改属性只走这一处（set_property、卡包命令）。
 pub fn set(props: &mut crate::Props, key: &str, raw: Option<String>) {
     let at = props.iter().position(|(k, _)| k == key);
@@ -216,5 +229,5 @@ pub const LOCKED: &str = "locked";
 
 /// 这张卡（节点）是不是写着 key: true。
 pub fn flag(snap: &crate::Snapshot, node: crate::Id, key: &str) -> bool {
-    snap.props.get(&node).and_then(|p| p.iter().find(|(k, _)| k == key)).is_some_and(|(_, v)| value(v) == Value::Bool(true))
+    of(snap, node, key) == Some(Value::Bool(true))
 }

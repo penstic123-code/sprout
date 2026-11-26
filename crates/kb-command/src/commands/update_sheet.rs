@@ -3,12 +3,13 @@
 
 use kb_domain::{
     sheet::{self, Edits, Sheet},
-    Change, Component, Id,
+    Id,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::{command::*, ids::new_id};
+use super::component::{open_or_new, save, At};
+use crate::command::*;
 
 pub struct UpdateSheet;
 
@@ -18,6 +19,7 @@ struct Args {
     title: Option<String>,
     region: Option<String>,
     pos: Option<[f64; 2]>,
+    parent: Option<String>,
     #[serde(flatten)]
     edits: Edits,
 }
@@ -40,7 +42,8 @@ impl Command for UpdateSheet {
                 ("set", array("改格子；value 空串 = 清空", obj("", &[("row", string("行 key")), ("col", string("列 key")), ("value", string("原文"))], &["row", "col", "value"]))),
                 ("remove", obj("拿掉的行、列", &[("rows", keys("行 key")), ("cols", keys("列 key"))], &[])),
                 ("region", id("新建时：放在哪块白板（区域 id 或名字）")),
-                ("pos", pair("新建时：中心位置 [x, y]，可省略")),
+                ("pos", pair("新建时：中心位置 [x, y]，可省略；放进框时是框里的局部坐标")),
+                ("parent", id("新建时：放进哪个框（框的实例 id），要同时给 pos；不写放在根空间。更新时不改所在的空间")),
             ],
             &[],
         )
@@ -48,26 +51,14 @@ impl Command for UpdateSheet {
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
         let a: Args = parse_args(args)?;
-        let before = match a.component {
-            Some(id) => Some(cx.snap.components.get(&id).filter(|c| c.kind == sheet::KIND).ok_or("找不到这个表格")?.clone()),
-            None => None,
-        };
-        let (mut comp, mut s) = match &before {
-            Some(c) => (c.clone(), serde_json::from_str::<Sheet>(&c.data).map_err(|e| format!("表格数据坏了：{e}"))?),
-            None => {
-                let want = a.region.as_deref().ok_or("新建表格要给 region")?;
-                let region = cx.snap.region_named(want).ok_or_else(|| format!("找不到白板：{want}"))?;
-                let s = Sheet { title: a.title.clone().ok_or("新建表格要给 title")?, cols: Vec::new(), rows: Vec::new() };
-                let pos = a.pos.unwrap_or([region.bounds[0], region.bounds[1]]);
-                (Component { id: new_id(), kind: sheet::KIND.into(), region: region.id, parent: None, pos, size: None, data: String::new() }, s)
-            }
-        };
+        let at = At { region: a.region.as_deref(), pos: a.pos, parent: a.parent.as_deref() };
+        let make = || Ok(Sheet { title: a.title.clone().ok_or("新建表格要给 title")?, cols: Vec::new(), rows: Vec::new() });
+        let (before, comp, mut s) = open_or_new(cx, sheet::KIND, "表格", a.component, at, make)?;
         if let (Some(t), true) = (a.title, before.is_some()) {
             s.title = t;
         }
         s.apply(a.edits)?;
-        comp.data = serde_json::to_string(&s).map_err(|e| e.to_string())?;
         let id = comp.id;
-        Ok(Plan::write(vec![Change::Component { before, after: Some(comp) }], json!({ "component": id, "rows": s.rows.iter().map(|r| &r.key).collect::<Vec<_>>(), "cols": s.cols.iter().map(|c| &c.key).collect::<Vec<_>>() })))
+        Ok(Plan::write(vec![save(before, comp, &s)?], json!({ "component": id, "rows": s.rows.iter().map(|r| &r.key).collect::<Vec<_>>(), "cols": s.cols.iter().map(|c| &c.key).collect::<Vec<_>>() })))
     }
 }

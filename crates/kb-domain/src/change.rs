@@ -39,6 +39,23 @@ impl Change {
         }
     }
 
+    /// 同一对象的两条改动并成一条：第一条的改前、`last` 的改后（批量里同一对象改了几次就并成这一条）。
+    /// 两条不是同一种时没有"并"可言，取 `last`。
+    pub fn span(&self, last: Change) -> Change {
+        match (self.clone(), last) {
+            (Change::Note { before, .. }, Change::Note { after, .. }) => Change::Note { before, after },
+            (Change::Instance { before, .. }, Change::Instance { after, .. }) => Change::Instance { before, after },
+            (Change::Region { before, .. }, Change::Region { after, .. }) => Change::Region { before, after },
+            (Change::Session { before, .. }, Change::Session { after, .. }) => Change::Session { before, after },
+            (Change::Message { before, .. }, Change::Message { after, .. }) => Change::Message { before, after },
+            (Change::Component { before, .. }, Change::Component { after, .. }) => Change::Component { before, after },
+            (Change::Stroke { before, .. }, Change::Stroke { after, .. }) => Change::Stroke { before, after },
+            (Change::Review { before, .. }, Change::Review { after, .. }) => Change::Review { before, after },
+            (Change::Bend { before, .. }, Change::Bend { after, .. }) => Change::Bend { before, after },
+            (_, last) => last,
+        }
+    }
+
     pub fn key(&self) -> Key {
         match self {
             Change::Note { before, after } => ("note", before.as_ref().or(after.as_ref()).map(|n| n.node.id).expect("改前改后至少有一个"), String::new()),

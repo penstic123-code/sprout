@@ -14,7 +14,7 @@ struct Args {
     title: String,
     #[serde(default)]
     body: String,
-    #[serde(default = "note")]
+    #[serde(default = "note_kind")]
     kind: String,
     #[serde(default)]
     status: Status,
@@ -26,8 +26,8 @@ struct Args {
     props: String,
 }
 
-fn note() -> String {
-    "note".into()
+fn note_kind() -> String {
+    kb_domain::node::NOTE.into()
 }
 
 /// 类型名写进 frontmatter 的一行里，只许这些字符。

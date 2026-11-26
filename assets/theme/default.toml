@@ -2672,8 +2672,6 @@ body    = { size = "$t_body", weight = "$w_regular", color = "$ink2", opacity = 
 minor   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 [ui.inbox_card_hover]
 elev    = "float"
-[ui.inbox_card_sticky]
-fill    = "$sticky"
 # 角注行：size = [图标边长, 行高]，padding = 图标和字的间距；minor = 时间、去处名（12px ink3）。
 [ui.inbox_meta]
 size    = [14, 20]

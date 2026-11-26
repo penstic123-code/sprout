@@ -37,8 +37,7 @@ impl Excerpt {
 
     /// 从属性里读；没有这个字段，或手改坏了读不出，都是 None。
     pub fn of(props: &Props) -> Option<Excerpt> {
-        let (_, raw) = props.iter().find(|(k, _)| k == KEY)?;
-        serde_json::from_str(raw.trim()).ok()
+        serde_json::from_str(crate::prop::get(props, KEY)?.trim()).ok()
     }
 }
 
