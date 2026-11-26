@@ -8,9 +8,9 @@ use std::sync::Arc;
 use kb_domain::Snapshot;
 use kb_scene::{Viewport, draw::Rect, ui::Proposed};
 use kb_theme::Theme;
-use kb_ui::{Input, Layer, NavItem, Output, Ui, UiState};
+use kb_ui::{Icon, Input, Layer, NavItem, Output, Ui, UiState};
 
-use crate::{board_bar::{Bar, Tools}, chat::{ChatPane, Fields}, crumbs::{self, Crumbs}, page::Nav, search::Search, search_overlay};
+use crate::{board_bar::{Bar, Tools}, board_status, chat::{ChatPane, Fields}, crumbs::{self, Crumbs}, page::Nav, search::Search, search_overlay};
 
 /// 白板上的按钮：建议线的确认 / 拒绝、提议框的确认 / 拒绝、选区下方的调色盘。
 pub const LINES: Layer = Layer(1);
@@ -55,7 +55,12 @@ pub fn run<R>(p: &Pass, st: &mut UiState, nav: &mut Nav, draw: impl FnOnce(&mut 
     let r = draw(&mut ui);
     let items: Vec<NavItem> = nav.rows.iter().enumerate().map(|(i, r)| NavItem { name: r.name, icon: r.icon, current: i == nav.current, corner: r.corner }).collect();
     if !p.zen {
-        ui.layer(NAV, |ui| ui.navbar(nav_id(), nav_strip(p.theme, p.win, p.dpr), &items, &mut nav.measure));
+        ui.layer(NAV, |ui| {
+            ui.navbar(nav_id(), nav_strip(p.theme, p.win, p.dpr), &items, &mut nav.measure);
+            let (icon, text) = logo(p.theme, p.win, p.dpr);
+            ui.icon_as(icon, Icon::Sprout, "logo_icon");
+            ui.label(text, "brain.", "logo");
+        });
     }
     if let Some(s) = p.search {
         ui.layer(SEARCH, |ui| search_overlay::frame(ui, p, s));
@@ -66,6 +71,17 @@ pub fn run<R>(p: &Pass, st: &mut UiState, nav: &mut Nav, draw: impl FnOnce(&mut 
 /// 顶部导航那一条（物理像素）：窗口顶上整宽，高取 `[ui.nav_strip]`；胶囊、圆钮在条里怎么排归 kb-ui navbar。
 pub fn nav_strip(theme: &Theme, win: [f32; 2], dpr: f32) -> Rect {
     [0.0, 0.0, win[0], theme.ui_style("nav_strip", &[]).size[1] * dpr]
+}
+
+/// 左上 logo（物理像素）：（芽的框，字框）。在导航那一条的左端、垂直居中，左边离窗口 `[ui.nav_strip]` size[0]（和右上圆钮离右边一样）；字紧跟芽。
+pub fn logo(theme: &Theme, win: [f32; 2], dpr: f32) -> (Rect, Rect) {
+    let (s, i) = (theme.ui_style("logo", &[]), theme.ui_style("logo_icon", &[]));
+    let inset = theme.ui_style("nav_strip", &[]).size[0] * dpr;
+    let (strip, side, gap) = (nav_strip(theme, win, dpr), i.size[0] * dpr, i.padding * dpr);
+    let x = inset;
+    let mid = (strip[1] + strip[3]) / 2.0;
+    let icon = [x, mid - side / 2.0, x + side, mid + side / 2.0];
+    (icon, [icon[2] + gap, strip[1], icon[2] + gap + s.size[0] * dpr, strip[3]])
 }
 
 /// 展开时的聊天面板（物理像素）：导航条下面，离窗口左边、下边 `[ui.chat]` size[1]，宽 size[0]。
@@ -110,6 +126,9 @@ pub fn panels(ui: &mut Ui, theme: &Theme, pane: &mut ChatPane, bar: &mut Bar, to
     if !zen {
         ui.layer(CRUMBS, |ui| crumbs_bar.frame(ui, theme, &crumb_names, area, dpr));
         ui.layer(TOOLBAR, |ui| bar.frame(ui, theme, area, dpr, tools));
+        // 左下的张数在聊天收起后让开左下角的圆钮。
+        let left = if pane.folded { chat_fab(theme, win, dpr)[2] } else { area[0] };
+        ui.layer(CRUMBS, |ui| bar.status.frame(ui, theme, view.zoom, board_status::count(snap, path), area, left, dpr));
     }
     page(ui);
     let fields = ui.layer(CHAT, |ui| pane.frame(ui, snap, theme, win, dpr, proposals));

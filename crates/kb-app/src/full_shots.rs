@@ -130,7 +130,10 @@ impl<'a> Win<'a> {
     fn new(theme: &'a Theme, engine: &'a Engine, cull: &'a Arc<Cull>, pane: ChatPane, (w, h, dpr): (u32, u32, f64)) -> Self {
         let mut stage = Stage::new(Board::new(cull.spaces.config).background(), stage::start_view(theme, &cull.snap, dpr, [w as f64, h as f64]));
         stage.install(cull.clone());
-        Win { theme, engine, cull, stage, bar: Bar::default(), search: Search::default(), spot: Spotlight::default(), tree: TreeView::default(), crumbs: Crumbs::default(), pane, ui: UiState::default(), nav: crate::page::Nav::new(), selected: HashSet::new(), pointer: None, now: 0.0 }
+        // 拍的是白板：导航亮"白板"（Nav::new 亮的是开机页"主页"，真窗口里点哪页 Nav::clicked 就亮哪页，路由没错，是取景没设）。
+        let mut nav = crate::page::Nav::new();
+        nav.show("白板");
+        Win { theme, engine, cull, stage, bar: Bar::default(), search: Search::default(), spot: Spotlight::default(), tree: TreeView::default(), crumbs: Crumbs::default(), pane, ui: UiState::default(), nav, selected: HashSet::new(), pointer: None, now: 0.0 }
     }
 
     /// 白板露出来的那块（layers.rs `board_area`）。

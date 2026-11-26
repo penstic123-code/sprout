@@ -26,17 +26,17 @@ app：`Z:\shots\audit\chat\full\1280x800-root.png`、`…\1280x800-nav.png`、`�
 
 | 差距 | 样张 | app | 大概归谁 | 大小 |
 |---|---|---|---|---|
-| 没有 logo | 左上"🌱 brain."：芽线图标 22 + 字 26（样张 v3.html 451 行是 Jost 300；vh/vj 改成 `--t-page` 400），坐在聊天面板上方 | 左上空着，聊天面板直接从导航那一条下面开始 | kb-app `layers.rs`（`chat_panel` 的矩形、新加一层）；字号进 `[ui.*]` 新段；图标进 kb-ui `icon.rs` | S |
-| 导航当前项的样子 | 当前项**浅底**（`--inset` 平放，不加影），图标带颜色（白板图标里有一点黄 / 蓝） | 当前项拿起来：白纸 + 影（`selected_flat`），图标单色墨 | `[ui.nav_item]` 的选中态（现在走通用 `[ui.state.selected_flat]`）；kb-ui `widgets/navbar.rs` 44 行 | S |
+| 没有 logo 〔PX1 已做〕 | 左上"🌱 brain."：芽线图标 22 + 字 26（样张 v3.html 451 行是 Jost 300；vh/vj 改成 `--t-page` 400），坐在聊天面板上方 | 左上空着，聊天面板直接从导航那一条下面开始 | kb-app `layers.rs`（`chat_panel` 的矩形、新加一层）；字号进 `[ui.*]` 新段；图标进 kb-ui `icon.rs` | S |
+| 导航当前项的样子 〔PX1 已做〕 | 当前项**浅底**（`--inset` 平放，不加影），图标带颜色（白板图标里有一点黄 / 蓝） | 当前项拿起来：白纸 + 影（`selected_flat`），图标单色墨 | `[ui.nav_item]` 的选中态（现在走通用 `[ui.state.selected_flat]`）；kb-ui `widgets/navbar.rs` 44 行 | S |
 | 导航"白板"图标 | 四格方块 | 折叠地图 | kb-ui `icon.rs`；kb-app `page.rs` `rows()` | S |
-| 截图里导航亮错项 | 在白板上亮"白板" | 全套 `full/` 截图里白板开着却亮"主页"（`Nav::new()` 用 `START`）；真窗口里路由会不会改 `current` 没核实 | kb-app `page.rs` `Nav`、`full_shots.rs` 取景 | S |
-| 右上角圆钮在当前页时凸起 | 规矩：四枚都平放，**只有"我"在个人页凸起**；样张设置页上设置钮是平的 | 设置页上设置钮凸起成白圆（`Z:\shots\audit\settings\1280x800-top.png`），搜索浮层开着时搜索钮也垫底 | kb-ui `widgets/navbar.rs`（corner 的选中态）；`[ui.nav_corner]` | S |
-| 白板右上多两枚钮 | 白板右上什么都没有（样张只有"69%"） | 导航下方右边有"树状图"和"聚焦"两枚钮 | kb-app `board_bar.rs`（`Tools`）、`[ui.board_bar]`；和 B4b"⋯"菜单重叠，挪进去 | S |
-| 面包屑样子 | "首页 › 读书 › 置身事内"：层间是 16px 的 › 箭头（ink-2）；上层 13 / ink-3、字距 .08em；当前层大一档、500、墨色；坐在白板区左上 y≈84 | 12px 小字，层间一道细竖线（`[ui.divider]`），当前层 12 / 500；根白板不显示 | `[ui.crumb]` `[ui.crumb_current]`（还引旧名 `$u_meta`）、kb-app `crumbs.rs` | S |
-| 根白板也显示路径 | 样张总有一行路径（从"首页"起） | `path` 为空时整行不画（`crumbs.rs` 24 行） | kb-app `crumbs.rs` | S |
-| 没有缩放 % | 右上"69%"：14px、ink-3、等宽数字 | 无 | kb-app 新一层（放在 `layers.rs`）；字号进主题 | S |
+| 截图里导航亮错项 〔PX1 已做〕 | 在白板上亮"白板" | 全套 `full/` 截图里白板开着却亮"主页"（`Nav::new()` 用 `START`）；真窗口里路由会不会改 `current` 没核实 | kb-app `page.rs` `Nav`、`full_shots.rs` 取景 | S |
+| 右上角圆钮在当前页时凸起 〔PX1 已做〕 | 规矩：四枚都平放，**只有"我"在个人页凸起**；样张设置页上设置钮是平的 | 设置页上设置钮凸起成白圆（`Z:\shots\audit\settings\1280x800-top.png`），搜索浮层开着时搜索钮也垫底 | kb-ui `widgets/navbar.rs`（corner 的选中态）；`[ui.nav_corner]` | S |
+| 白板右上多两枚钮 〔PX1 已做〕 | 白板右上什么都没有（样张只有"69%"） | 导航下方右边有"树状图"和"聚焦"两枚钮 | kb-app `board_bar.rs`（`Tools`）、`[ui.board_bar]`；和 B4b"⋯"菜单重叠，挪进去 | S |
+| 面包屑样子 〔PX1 已做〕 | "首页 › 读书 › 置身事内"：层间是 16px 的 › 箭头（ink-2）；上层 13 / ink-3、字距 .08em；当前层大一档、500、墨色；坐在白板区左上 y≈84 | 12px 小字，层间一道细竖线（`[ui.divider]`），当前层 12 / 500；根白板不显示 | `[ui.crumb]` `[ui.crumb_current]`（还引旧名 `$u_meta`）、kb-app `crumbs.rs` | S |
+| 根白板也显示路径 〔PX1 已做〕 | 样张总有一行路径（从"首页"起） | `path` 为空时整行不画（`crumbs.rs` 24 行） | kb-app `crumbs.rs` | S |
+| 没有缩放 % 〔PX1 已做〕 | 右上"69%"：14px、ink-3、等宽数字 | 无 | kb-app 新一层（放在 `layers.rs`）；字号进主题 | S |
 | 没有底部工具条 | 底部居中一条浮起的纸（s-float，圆角 m）：选取（当前项黄）、画笔、文字、框、图片 · 撤销 · ⋯；上方一枚"选取"小签和"置身事内 · 6 张" | 无（手绘工具只在进手绘模式时出，`[ui.ink_bar]` 在左下） | kb-app `layers.rs` + 新文件；`[ui.ink_bar]` 改成工具条段；和 B4a 手势、B4b 浮条相邻，要先和它们对好 | L |
-| 没有左下张数 | 白板左下"17 张"（12px ink-3） | 无 | kb-app `layers.rs` | S |
+| 没有左下张数 〔PX1 已做〕 | 白板左下"17 张"（12px ink-3） | 无 | kb-app `layers.rs` | S |
 
 ## 2. 聊天面板
 
@@ -163,7 +163,7 @@ app：`Z:\shots\audit\settings\1280x800-top.png`、`…\1280x800-bottom.png`
 
 每包只动外观，规矩和数照 ui-redesign.md；数进 `assets/theme/default.toml`，kb-scene / kb-ui 不写死数字。做完每包按 CLAUDE.md 拍两种窗口的离屏截图，和上表写的样张图并排看。
 
-**PX1 外壳（Sonnet，M）**：logo（芽图标 + "brain."，坐在聊天面板上方）；导航当前项改成浅底平放 + 图标带色，白板图标换四格；右上四枚只有"我"在个人页凸起；面包屑换 › 箭头和字号，根白板也显示；右上"69%"；左下张数；把白板右上的树状图 / 聚焦两枚钮挪走（先只藏起来，等 B4b 的"⋯"接）；核实真窗口里导航 `current` 跟着页面走，修截图取景。文件：kb-app `layers.rs` `crumbs.rs` `board_bar.rs` `page.rs`、kb-ui `widgets/navbar.rs` `icon.rs`、`[ui.nav*]` `[ui.crumb*]`。
+**PX1 外壳（Sonnet，M）〔已做 2026-11-26：导航亮错项是截图取景没设（`Nav::new()` 亮开机页"主页"，真窗口点哪页亮哪页，路由没错），改在 `full_shots.rs`；树状图 / 聚焦两枚钮只藏（`board_bar.rs` 的 `SHOW_TOOL_BUTTONS`），B4b "⋯"接手；张数 / 缩放在新 `board_status.rs`；"首页"是面包屑第一格，点它回根空间〕**：logo（芽图标 + "brain."，坐在聊天面板上方）；导航当前项改成浅底平放 + 图标带色，白板图标换四格；右上四枚只有"我"在个人页凸起；面包屑换 › 箭头和字号，根白板也显示；右上"69%"；左下张数；把白板右上的树状图 / 聚焦两枚钮挪走（先只藏起来，等 B4b 的"⋯"接）；核实真窗口里导航 `current` 跟着页面走，修截图取景。文件：kb-app `layers.rs` `crumbs.rs` `board_bar.rs` `page.rs`、kb-ui `widgets/navbar.rs` `icon.rs`、`[ui.nav*]` `[ui.crumb*]`。
 
 **PX2 底部工具条（Opus，L）**：样张那条（选取 / 画笔 / 文字 / 框 / 图片 · 撤销 · ⋯，上方"选取"小签 + "区域名 · n 张"）。和 B4a / B4b 的手势、浮条相邻，开工前和它们的简报对好谁管哪块；手绘工具条（`[ui.ink_bar]`）并进来，不留两套入口。
 

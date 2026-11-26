@@ -1,4 +1,4 @@
-//! 白板右上角的工具条（kb-ui 画）：树状图切换和聚焦按钮；聚焦时下面多一行：返回、层数、关系筛选。
+//! 白板右上角的工具条（kb-ui 画）：树状图切换和聚焦按钮（现在只藏起来，B4b 的"⋯"菜单接手前代码和意图都留着）；聚焦时下面多一行：返回、层数、关系筛选。
 //! 只摆控件、把点了什么变成意图；聚焦、树状图的状态归白板页面（board_page.rs），这里每帧只读（`Tools`），不存当前空间。
 //! 搜索不在这里：导航上的放大镜叫出整窗浮层（search_overlay.rs）。
 
@@ -6,7 +6,10 @@ use kb_scene::draw::Rect;
 use kb_theme::Theme;
 use kb_ui::{Event, Flags, Icon, Ui, id::Id as UiId};
 
-use crate::spotlight::{FILTERS, Spotlight};
+use crate::{board_status::Status, spotlight::{FILTERS, Spotlight}};
+
+/// 树状图、聚焦两枚钮画不画：先藏起来（样张白板右上只有缩放百分比），B4b 的"⋯"菜单做好后由它接手，这里再不画。
+const SHOW_TOOL_BUTTONS: bool = false;
 
 /// 状态句显示多久。
 const NOTICE_SHOWN: std::time::Duration = std::time::Duration::from_secs(12);
@@ -32,6 +35,8 @@ pub struct Tools<'a> {
 pub struct Bar {
     /// 一句安静的状态（例如数据库重建后"白板位置已丢失"）和显示开始的时刻；过一会儿自己消失。
     pub notice: Option<(String, std::time::Instant)>,
+    /// 右上缩放百分比、左下张数（board_status.rs）。
+    pub status: Status,
 }
 
 fn id(name: &str) -> UiId {
@@ -59,10 +64,12 @@ impl Bar {
             }
         }
         let active = t.spot.active();
-        ui.icon_button(id("focus"), fbtn, Icon::Focus, Flags { selected: active, disabled: t.tree_on || (!active && !t.can_focus) });
-        ui.icon_button(id("tree"), tbtn, Icon::Tree, Flags { selected: t.tree_on, disabled: false });
-        for r in [tbtn, fbtn] {
-            ui.claim(r);
+        if SHOW_TOOL_BUTTONS {
+            ui.icon_button(id("focus"), fbtn, Icon::Focus, Flags { selected: active, disabled: t.tree_on || (!active && !t.can_focus) });
+            ui.icon_button(id("tree"), tbtn, Icon::Tree, Flags { selected: t.tree_on, disabled: false });
+            for r in [tbtn, fbtn] {
+                ui.claim(r);
+            }
         }
         let below = frame[3] + gap;
         if active {

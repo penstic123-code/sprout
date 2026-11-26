@@ -1255,21 +1255,51 @@ size    = [0, 0]
 stroke  = { color = "$hair", width = "$w_hair" }
 opacity = 1
 
-# 面包屑（白板顶部的路径）：纯文字，上面几层淡（crumb，可点），当前层是墨色（crumb_current）；层之间是 [ui.divider] 的细竖线。
-# size[1] 是一格的高，padding 是字离竖线的距离。
+# 面包屑（白板顶部的路径）：上面几层淡（crumb，可点），当前层大一档、墨色（crumb_current）；层之间是一枚 › 箭头（crumb_arrow，字色 ink2）。
+# size[1] 是一格的高，padding 是字离箭头的距离；crumb_arrow 的 size 是箭头图标的边长、stroke 是线宽。
 [ui.crumb]
 size    = [0, 32]
 radius  = 0
 padding = "$s8"
 fill    = "$clear"
 stroke  = { color = "$clear", width = 0 }
-title   = { size = "$u_meta", weight = 400, color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+title   = { size = "$t_btn", weight = 400, color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1, tracking = 0.08 }
 opacity = 1
 scale   = 1
 [ui.crumb_current]
 size    = [0, 32]
 padding = "$s8"
-title   = { size = "$u_meta", weight = 500, color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+title   = { size = "$t_title_s", weight = 500, color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1, tracking = 0 }
+opacity = 1
+[ui.crumb_arrow]
+size    = [16, 16]
+stroke  = { color = "$ink2", width = "$w_ico" }
+title   = { color = "$ink2", opacity = 1 }
+opacity = 1
+
+# 白板右上的缩放百分比、左下的张数：纯字，size[1] 是一格的高，padding 是离白板那块边的距离。
+[ui.board_zoom]
+size    = [0, 32]
+padding = "$s24"
+title   = { size = "$t_sub", weight = 400, color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+[ui.board_count]
+size    = [0, 32]
+padding = "$s24"
+title   = { size = "$t_meta", weight = 400, color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+
+# 左上 logo（芽 + "brain."）：坐在导航那一条的左端、聊天面板上方，离窗口左边和右上圆钮离右边一样（[ui.nav_strip] size[0]）。size 是字框；logo_icon 的 size 是芽的边长、padding 是芽和字之间的空。
+[ui.logo]
+size    = [160, 52]
+padding = 0
+title   = { size = "$t_page", weight = 400, color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+[ui.logo_icon]
+size    = [22, 22]
+padding = "$s8"
+stroke  = { color = "$ink", width = "$w_ico" }
+title   = { color = "$ink", opacity = 1 }
 opacity = 1
 
 # 白板上提议虚线框的两个小字按钮（确认墨色、拒绝淡）：纯文字，垫一块纸色盖住框线（圆角、描边用默认的 0 / 无）；size[1] 是一格的高，padding 是字离格边的距离。
@@ -1834,6 +1864,14 @@ stroke  = { color = "$clear", width = 0 }
 title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
 scale   = 1
+# 当前项：浅底平放（inset，不加影），图标带一点色（nav_tint 的字色给图标的淡彩层）。
+[ui.nav_item_selected]
+fill  = "$inset"
+elev  = "flat"
+title = { color = "$ink" }
+[ui.nav_tint]
+title   = { color = "$notice", opacity = 1 }
+opacity = 1
 # 右上的圆钮（搜索、新建、设置、我）：平放，悬停垫半层纸色；"我"只在个人页拿起来。
 [ui.nav_corner]
 size    = [40, 40]
@@ -2502,8 +2540,11 @@ ink   = ["M5.05 12L10.74 17.68L18.95 5.68"]
 ink   = ["M12.71 7.06C12.14 0.56 22.31 0.28 21.74 6.78C21.32 11.58 16.94 11.29 17.23 16.66"]
 tint  = ["M15.68 21.18A1.55 1.55 0 1 0 18.78 21.18A1.55 1.55 0 1 0 15.68 21.18Z"]
 # 界面图标（和 kb-ui 的 Icon 一一对应的名字）
-[doodle.map]
-ink   = ["M3.6 6.2L8.8 4L15.2 6.2L20.4 4.2L20.4 18L15.2 20.2L8.8 18L3.6 20Z", "M8.8 4.2L8.8 17.8", "M15.2 6.4L15.2 20"]
+[doodle.board]
+ink   = ["M5.5 4H9A1.5 1.5 0 0 1 10.5 5.5V9A1.5 1.5 0 0 1 9 10.5H5.5A1.5 1.5 0 0 1 4 9V5.5A1.5 1.5 0 0 1 5.5 4Z", "M15 4H18.5A1.5 1.5 0 0 1 20 5.5V9A1.5 1.5 0 0 1 18.5 10.5H15A1.5 1.5 0 0 1 13.5 9V5.5A1.5 1.5 0 0 1 15 4Z", "M5.5 13.5H9A1.5 1.5 0 0 1 10.5 15V18.5A1.5 1.5 0 0 1 9 20H5.5A1.5 1.5 0 0 1 4 18.5V15A1.5 1.5 0 0 1 5.5 13.5Z", "M15 13.5H18.5A1.5 1.5 0 0 1 20 15V18.5A1.5 1.5 0 0 1 18.5 20H15A1.5 1.5 0 0 1 13.5 18.5V15A1.5 1.5 0 0 1 15 13.5Z"]
+tint  = ["M5.5 4H9A1.5 1.5 0 0 1 10.5 5.5V9A1.5 1.5 0 0 1 9 10.5H5.5A1.5 1.5 0 0 1 4 9V5.5A1.5 1.5 0 0 1 5.5 4Z"]
+[doodle.sprout]
+ink   = ["M12 20.5V11", "M12 13.5C12 9.8 9.4 7.6 4.6 7.6C4.6 11.8 7.4 13.5 12 13.5Z", "M12 11C12 7.2 14.2 4.6 19.4 4.6C19.4 8.8 16.6 11 12 11Z"]
 [doodle.chat]
 ink   = ["M4.4 5L19.6 4.6L19.8 15.2L10.4 15.4L6 19.4L6.2 15.4L4.6 15.4Z"]
 [doodle.search]
