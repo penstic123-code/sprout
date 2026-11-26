@@ -4,7 +4,7 @@
 
 - 机器能列的（谁写哪张表、谁构造哪种 `Change`、哪里起线程）在 [system-map.md](system-map.md)，脚本生成；这里只写裁决：谁说了算。
 - 线程许做什么、不许做什么见 [architecture.md](architecture.md) 第 3 节；写入流程见 [design/commands.md](design/commands.md)。
-- 能机械判的唯一写者规则在 `scripts/`：命令层以外不建操作、不直接 apply（check-rules R4）；SQL 写语句只在 kb-store 写连接的几份文件里（R13）；新线程要登记（R14，黄）；kb-app 只在命令线程调 `exec`（check-deps 规则七）；插值只在 kb-motion（check-deps 规则六）。
+- 能机械判的唯一写者规则在 `scripts/`：命令层以外不建操作、不直接 apply（check-rules R4）；SQL 写语句只在 kb-store 写连接的几份文件里（R13）；新线程要登记（R14，黄）；kb-app 只在命令线程调 `exec`（check-deps 规则七）；插值只在 kb-motion（check-deps 规则六）；PDFium 只在 kb-reader（check-deps 规则十）。
 
 ## 1. 归属表
 
@@ -16,6 +16,7 @@
 | 四种关系里的引用、语义关系、包含 | 同上（frontmatter 读写在 `md_relation.rs`） | 快照 | `connect`、`suggest`、`confirm_relation`、`reject_relation`、`propose_topic` → `Change::Note` | 同上 | 正文的 `[[…]]`、frontmatter `relations`、`children` |
 | 空间父级、坐标、尺寸、样式覆盖（实例、区域） | kb-store 写入线程（`persist.rs`） | 快照 | `place`、`move`、`style`、`merge`、`propose_topic` → `Change::Instance` / `Region`；每次规划后 `nest.rs` 的 `follow` 补齐父级 | 一次写入的第 3 步（同一 SQLite 事务） | SQLite `instance`、`region` 框的几何和往上走只有 kb-layout `space.rs` 一份（`up` / `down` / `chain` / `Spaces::of`）；点落在哪块区域只有 `Snapshot::region_at` 一份。 |
 | 拖动中的位置、弯线预览 | 界面线程（`interact.rs` 的手势状态） | 只有界面自己画 | 松手才发一次 `move`（四角缩放时带 `size`）/ `bend`（经命令线程）；写入的快照回来前按预览画 | 一帧的输入处理 | 内存，不存盘 |
+| 编辑页开着哪张、一半与否、滚动 | 界面线程 kb-app `page_view.rs` | 只有界面自己画 | 双击卡片 `open`、工具条 / Esc `close`、`toggle_half` | 每帧 | 内存 |
 | 笔迹 | kb-store 写入线程（`persist.rs`） | 快照 `strokes` | `draw`、`erase` → `Change::Stroke`；框改了父级时 `nest.rs` 跟着改；编辑页笔迹的 `page` 挂点在改块的同一个 `batch` 里跟着改（[design/editor.md](design/editor.md)） | 写入第 3 步 | SQLite `stroke` |
 | 组件数据（进度、关系白板） | kb-store 写入线程（`persist.rs`）；数据结构的规则归 kb-domain（`progress.rs`、`relation_board.rs`） | 快照 `components` | `update_progress`、`update_relation_board` → `Change::Component` | 写入第 3 步 | SQLite `component` |
 | 线的手动弯法 bend | kb-store 写入线程（`persist.rs`） | 快照 `bends`；kb-scene `route::bent` 算三点 | `bend` → `Change::Bend` | 写入第 3 步 | SQLite `bend` |
@@ -40,7 +41,7 @@
 | 附件文件 `files/` | kb-store `files.rs` 的 `Store::import_file`（唯一往 `files/` 放文件的代码；先写 `.import-<pid>-<n>.tmp`，再硬链接占正式名字，已存在就失败，正式名字下永远没有半截文件；同名且内容相同就复用那份，同名不同内容加后缀） | 图片解码、文档线程、导入 | `attach`（命令层）、kb-import、`excerpt` 的截图都调它；撤销不删文件 | 命令执行前先复制，再提交改动 | `<vault>/files/` |
 | 文件变卡、文件插进笔记 | kb-command `attach`（唯一的命令；`into` 插进已有笔记，不给 `pos` 就进收集盒） | — | 画布拖入、编辑页 / 记录页插图、导入单张图片和音视频都走它 | 一次写入 | — |
 | 导入（批量）、投递口 | kb-import 导入线程（只读库外文件、复制附件、拼请求；监听 `inbox/` 和 `[import] drop_dirs`） | 收集盒页读进度 | 建卡一律作为请求交给 kb-app 命令线程执行，自己不调 `exec`；一次导入记一组撤销 | 后台，按批 | 卡进 `notes/`，附件进 `files/` |
-| PDFium、PDF / EPUB 渲染、取字、OCR | kb-reader 文档线程，唯一持有 PDFium（不能并发），一个优先队列：看得见的页 > 预取 > 文字层 > 导入取字和 OCR | 渲染器经像素来源取页图；导入线程收取字结果 | 往队列里交请求，不另开 PDFium | 按需；导入的活随时让路 | 内存（页图走位图缓存） |
+| PDFium、PDF / EPUB 渲染、取字、OCR | kb-reader 文档线程，唯一持有 PDFium（不能并发），一个优先队列：看得见的页 > 预取 > 文字层 > 导入取字和 OCR | 渲染器经像素来源取页图；导入线程收取字结果 | 各拿一个 kb_reader::Client，经 open / want 交活（want 整份换掉自己没做完的），不另开 PDFium | 按需；导入的活随时让路 | 内存（页图走位图缓存） |
 | 派生表：附件文字 | 算：kb-reader 文档线程；写：kb-store 写入线程（经存储接口） | 检索、`read`、阅读页文字层（扫描版） | 只有取字结果写入；派生表版本升级时不清（重算贵） | 取完一份写一次 | SQLite `extract` |
 | 派生表：摘录位置 | kb-store 写入线程（`index.rs`，从摘录卡的 `source` 字段解析） | 阅读页画书上标记 | 不能直接改；摘录卡变了由写入流程重建 | 写入第 5 步 | SQLite `excerpt_index`（可重建） |
 | 读到哪 | kb-store 写入线程 | 阅读页 | 阅读页翻页停下时经命令线程交存储接口；不进操作日志 | 节流写 | SQLite `reading` |
