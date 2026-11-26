@@ -1802,7 +1802,7 @@ if (PG) {
   const href = (t) => `?${new URLSearchParams({ ...Object.fromEntries(Q), paper: t })}`;
   // i 多一组：桌面色（&page=），值取 material.css 的三个 --page-*
   const PAGES = { cool: '冷灰', warm: '暖灰', paper: '暖纸' };
-  const PAGE = PAGES[Q.get('page')] ? Q.get('page') : 'cool';
+  const PAGE = PAGES[Q.get('page')] ? Q.get('page') : 'warm';   // 默认暖白（主人 2026-11-26）
   if (PI) document.body.style.setProperty('--page', `var(--page-${PAGE})`);
   const pageDots = PI ? `<i></i>${Object.entries(PAGES).map(([t, n]) => `<a href="?${new URLSearchParams({ ...Object.fromEntries(Q), page: t })}" title="${n}" class="${t === PAGE ? 'on' : ''}" style="background:var(--page-${t})"></a>`).join('')}` : '';
   document.body.insertAdjacentHTML('beforeend', `<div class="tones">${Object.entries(TONES).map(([t, [n, c]]) => `<a href="${href(t)}" title="${n}" class="${t === TONE ? 'on' : ''}" style="background:${c}"></a>`).join('')}${pageDots}</div>`);

@@ -89,7 +89,7 @@ body.vj .sch.sch-mx{overflow-y:auto;scrollbar-width:none}
 body.vj .sch.sch-mx::-webkit-scrollbar{display:none}
 /* 坐标面：一块托盘，两根墨线轴在中间相交，带小箭头和两端的短标签；象限名淡淡地坐在四个外角，后面跟张数。
    高度：撑满窗口剩下的高度，但不少于 560（卡要摆得开），窗口矮时整页往下滚 */
-body.vj .sch .sch-plane{position:relative;flex:1 0 auto;min-height:560px;border-radius:var(--r-l);background:var(--tray);box-shadow:var(--well)}
+body.vj .sch .sch-plane{position:relative;flex:1 0 auto;min-height:560px;border-radius:var(--r-l);background:var(--sink);box-shadow:var(--sink-sh)}
 body.vj .sch .sch-ax{position:absolute;background:color-mix(in srgb,var(--ink) 30%,transparent)}
 body.vj .sch .sch-ax-x{left:18px;right:18px;top:50%;height:1px}
 body.vj .sch .sch-ax-y{top:18px;bottom:18px;left:50%;width:1px}

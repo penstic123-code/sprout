@@ -102,41 +102,45 @@ body.vh[data-v=d], .mat, [data-pal=muted] {
    重量来自棱和影，不来自纸纹、不来自调深背景（主人的"停掉"清单），所以没有全局颗粒。 */
 body.vj[data-v=d] {
   /* 面：桌面 --page（冷灰）< 托盘 --tray < 内嵌 --inset < 面板 --panel-j < 纸 --face。纸是全屏最亮的；不用纯白 #fff。 */
-  --inset: #EEF0F3;   /* 冷内嵌色；h/i 的内嵌是卡色压暗加暖，放在冷面板上发黄 */
-  --face: #FBFCFD;
-  --tray: #DDE0E4;
-  --panel-j: #F6F7F8;
+  /* 默认暖白（主人 2026-11-26，取代冷灰）：桌面 --page-warm，纸、内嵌、托盘、面板、墨、影都换成同一个暖温度 */
+  --inset: #F1EEE9;
+  --face: #FDFCFA;
+  --tray: #E0DCD5;
+  --panel-j: #F8F6F2;
   --page-hi: color-mix(in srgb, var(--page) 55%, #fff);   /* 亮一点的桌面：周历今天这一列 */
   --hover: color-mix(in srgb, var(--face) 55%, transparent);   /* 平放的行、图标钮被指着：垫半层纸色 */
   --sticky: var(--v-sun);   /* 唯一的实色卡面：便利贴，可换 --v-lime 或 #F7D3DC */
   /* 影三档：贴地的接触影 + 往下散开的环境影，都是 y 正向、同一种冷黑 */
-  --e1-lite: 0 1px 1px rgba(28, 36, 48, .08), 0 4px 10px -4px rgba(28, 36, 48, .20);
+  --e1-lite: 0 1px 1px rgba(40, 33, 26, .08), 0 4px 10px -4px rgba(40, 33, 26, .20);
   /* 实验台（v3-bench.js，&lab=1）只写三个倍数，平时不设 = 1：--sh-k 影深（两层的浓度）、--sp-k 影散（环境影的偏移和模糊）、--edge-k 棱的粗细和浓度 */
-  --e1: 0 1px 1px rgba(28, 36, 48, calc(.10 * var(--sh-k, 1))), 0 calc(10px * var(--sp-k, 1)) calc(22px * var(--sp-k, 1)) -8px rgba(28, 36, 48, calc(.30 * var(--sh-k, 1)));
-  --e2: 0 2px 3px rgba(28, 36, 48, calc(.10 * var(--sh-k, 1))), 0 calc(22px * var(--sp-k, 1)) calc(44px * var(--sp-k, 1)) -12px rgba(28, 36, 48, calc(.34 * var(--sh-k, 1)));
+  --e1: 0 1px 1px rgba(40, 33, 26, calc(.10 * var(--sh-k, 1))), 0 calc(10px * var(--sp-k, 1)) calc(22px * var(--sp-k, 1)) -8px rgba(40, 33, 26, calc(.30 * var(--sh-k, 1)));
+  --e2: 0 2px 3px rgba(40, 33, 26, calc(.10 * var(--sh-k, 1))), 0 calc(22px * var(--sp-k, 1)) calc(44px * var(--sp-k, 1)) -12px rgba(40, 33, 26, calc(.34 * var(--sh-k, 1)));
   /* 棱：顶上 1px 高光 + 底下 1px 暗边，像一张有厚度的纸，不靠描边 */
-  --edge: inset 0 calc(1px * var(--edge-k, 1)) 0 #FFF, inset 0 calc(-1px * var(--edge-k, 1)) 0 rgba(28, 36, 48, calc(.12 * var(--edge-k, 1)));
+  --edge: inset 0 calc(1px * var(--edge-k, 1)) 0 #FFF, inset 0 calc(-1px * var(--edge-k, 1)) 0 rgba(40, 33, 26, calc(.12 * var(--edge-k, 1)));
   --edge-ink: inset 0 1px 0 rgba(255, 255, 255, .18), inset 0 -1px 0 rgba(0, 0, 0, .4);   /* 墨色实心钮的棱 */
   /* 成对的高度（屏里只用这几个） */
   --s-ctl: var(--edge), var(--e1-lite);     /* 小件：按钮、输入框、引用小条、片、面板里的卡 */
   --s-card: var(--edge), var(--e1);         /* 静置的卡、纸；小件悬停 */
   --s-float: var(--edge), var(--e2);        /* 浮着的：面板、导航条、菜单、拖起来的、卡悬停 */
-  --s-press: var(--edge), 0 1px 1px rgba(28, 36, 48, .14);   /* 按下：贴回桌面，只剩接触影 */
+  --s-press: var(--edge), 0 1px 1px rgba(40, 33, 26, .14);   /* 按下：贴回桌面，只剩接触影 */
   --s-ink: var(--edge-ink), var(--e1-lite); /* 墨色实心钮（开始、发送） */
-  --well: inset 0 1px 2px rgba(28, 36, 48, .10), inset 0 -1px 0 rgba(255, 255, 255, .6);   /* 凹槽 */
+  /* 浅槽（区域、四象限）：比桌面暗一点、压进去；区域在这个明度上带一丝自己的色相 */
+  --sink: color-mix(in oklab, var(--page) 88%, #8A7F72);
+  --sink-sh: inset 0 2px 5px rgba(40, 33, 26, .07), inset 0 1px 1px rgba(40, 33, 26, .05), 0 1px 0 rgba(255, 255, 255, .75);
+  --well: inset 0 1px 2px rgba(40, 33, 26, .10), inset 0 -1px 0 rgba(255, 255, 255, .6);   /* 凹槽 */
   /* 线：一种冷细线；条底再淡一点 */
-  --hair-c: rgba(28, 36, 48, .10);
-  --track: rgba(28, 36, 48, .08);
+  --hair-c: rgba(40, 33, 26, .10);
+  --track: rgba(40, 33, 26, .08);
   /* 圆角：s 6（小块、缩略）/ ctl 10（小件：事件块、引用条、方钮）/ m 12（条、菜单、短期卡）/ card 16（卡、纸）/ l 20（面板、整张纸）/ pill（胶囊、分段、片） */
   --r-ctl: 10px;
   --r-card: 16px;
   --r-pill: 999px;
   /* 墨：加深一档（原来的 ink-2 / ink-3 在冷灰桌上发虚）；ink-4 只给线和波形 */
-  --ink: #282A2E;     /* 冷一点的软黑：桌面、影、墨同一个温度（暖墨放在冷灰桌上发脏） */
-  --ink-2: #3D4046;
-  --ink-3: #80858C;
+  --ink: #2A2724;     /* 暖一点的软黑：桌面、影、墨同一个温度 */
+  --ink-2: #403C37;
+  --ink-3: #86807A;
   --ink-4: color-mix(in srgb, var(--ink) 34%, transparent);
-  --ink-sticky: rgba(40, 42, 46, .62);   /* 便签上的浅墨 */
+  --ink-sticky: rgba(42, 39, 36, .62);   /* 便签上的浅墨 */
   --focus: color-mix(in srgb, var(--ink) 50%, transparent);
   --t-title: 500 19px/1.35 var(--font);
   --t-body: 400 14px/1.65 var(--font);
@@ -188,7 +192,7 @@ body.vj[data-v=d] {
 body.vj [style*="--rv"] { --rv-soft: color-mix(in oklab, var(--rv) 16%, var(--face)); --rv-line: oklch(from var(--rv) .55 c h); --rv-tray: oklch(from var(--rv) .9 .012 h); }
 /* 区域托盘（主人 2026-11-26 在 浅槽 / 无框 / 纸垫 / 角标 里选了浅槽，颜色由用户给区域挑）：不画描边，做成压进桌面的一块浅槽 —— 比桌面暗一点、带一丝区域色，
    上沿内侧一道很软的暗影、下沿外侧一道亮线，像桌面被压下去；卡片是浮起来的纸，托盘是凹下去的槽，一凸一凹才配得上 */
-body.vj #world .fr:not(.tile) { border: none; background: oklch(from var(--rv) .905 .022 h); box-shadow: inset 0 2px 5px rgba(28, 36, 48, .07), inset 0 1px 1px rgba(28, 36, 48, .05), 0 1px 0 rgba(255, 255, 255, .75); }
+body.vj #world .fr:not(.tile) { border: none; background: oklch(from var(--rv) .905 .022 h); box-shadow: var(--sink-sh); }
 /* 图标（j）：全屏一种线 —— 屏上 --ico-w、圆头圆角、不随图标大小变粗细。名单 = 通用的 .ico / 导航手绘 .hico + 各屏自带的小图标。 */
 body.vj :is(svg.ico, svg.hico, .hm-btn svg, .hm-none svg, .ed-go svg, .ed-row svg, .ed-cv > svg.g) { stroke-width: var(--ico-w); stroke-linecap: round; stroke-linejoin: round; }
 body.vj :is(.hm-tick svg, .fck svg, .ed-ring svg) { stroke-width: var(--ico-w-tick); stroke-linecap: round; stroke-linejoin: round; }

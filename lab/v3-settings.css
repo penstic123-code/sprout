@@ -56,7 +56,7 @@ body.vj .st-ck.on::after{content:"";width:9px;height:5px;margin-top:-3px;border:
 
 /* 墨色点 / 便签色：当前那颗外一圈墨线 */
 body.vj .st-inks{display:flex;gap:12px}
-body.vj .st-pg .st-inks button{width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(28,36,48,.08)}
+body.vj .st-pg .st-inks button{width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(40,33,26,.08)}
 body.vj .st-pg .st-inks button.on{box-shadow:0 0 0 2px var(--page),0 0 0 3.5px var(--ink)}
 
 /* 值：点开是一张小纸条 */

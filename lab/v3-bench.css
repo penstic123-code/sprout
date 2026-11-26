@@ -1,7 +1,7 @@
 /* 卡片实验台（v3-bench.js，&lab=1）：白板右边一块小面板，单色、安静，只用 material.css 的令牌。
    面板自己不吃滑杆的变量（圆角、影、纸温都写死成界面令牌之外的固定值），免得调卡的时候面板也跟着变形。 */
 .bench{position:fixed;top:64px;right:16px;z-index:40;width:236px;padding:10px 12px 12px;border-radius:14px;background:#FAFAFB;color:#2B2D31;
-  box-shadow:inset 0 1px 0 #fff,0 1px 1px rgba(28,36,48,.08),0 12px 28px -12px rgba(28,36,48,.28);font:400 12px/1.4 var(--font);letter-spacing:.04em;user-select:none}
+  box-shadow:inset 0 1px 0 #fff,0 1px 1px rgba(40,33,26,.08),0 12px 28px -12px rgba(40,33,26,.28);font:400 12px/1.4 var(--font);letter-spacing:.04em;user-select:none}
 .bench button{font:inherit;color:inherit;border:none;background:none;cursor:pointer}
 .bn-hd{display:flex;align-items:center;justify-content:space-between;height:22px}
 .bn-hd b{font-weight:500;font-size:12px}
@@ -18,15 +18,15 @@
 .bn-warn{margin:-4px 0 2px 42px;font-size:10.5px;color:#A0545A}
 /* 滑杆：细槽 + 白色圆钮带一圈墨线（同选中手柄） */
 .bench input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:16px;background:none;margin:0}
-.bench input[type=range]::-webkit-slider-runnable-track{height:3px;border-radius:2px;background:rgba(28,36,48,.14)}
-.bench input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;margin-top:-5px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px #2B2D31,0 1px 2px rgba(28,36,48,.2)}
-.bench input[type=range]::-moz-range-track{height:3px;border-radius:2px;background:rgba(28,36,48,.14)}
+.bench input[type=range]::-webkit-slider-runnable-track{height:3px;border-radius:2px;background:rgba(40,33,26,.14)}
+.bench input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;margin-top:-5px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px #2B2D31,0 1px 2px rgba(40,33,26,.2)}
+.bench input[type=range]::-moz-range-track{height:3px;border-radius:2px;background:rgba(40,33,26,.14)}
 .bench input[type=range]::-moz-range-thumb{width:13px;height:13px;border:none;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px #2B2D31}
 .bn-row:has(.bn-seg){grid-template-columns:34px 1fr}
-.bn-seg{display:flex;padding:2px;border-radius:8px;background:#EEF0F3;box-shadow:inset 0 1px 2px rgba(28,36,48,.08)}
+.bn-seg{display:flex;padding:2px;border-radius:8px;background:#EEF0F3;box-shadow:inset 0 1px 2px rgba(40,33,26,.08)}
 .bn-seg button{flex:1;height:20px;border-radius:6px;font-size:11.5px;color:#55595F}
-.bn-seg button.on{background:#fff;color:#2B2D31;box-shadow:0 1px 2px rgba(28,36,48,.14)}
+.bn-seg button.on{background:#fff;color:#2B2D31;box-shadow:0 1px 2px rgba(40,33,26,.14)}
 .bn-btns{display:flex;gap:6px;margin-top:8px}
-.bn-btns button{flex:1;height:26px;border-radius:8px;background:#fff;box-shadow:inset 0 1px 0 #fff,inset 0 -1px 0 rgba(28,36,48,.1),0 1px 2px rgba(28,36,48,.12);transition:transform .12s cubic-bezier(.2,.8,.2,1)}
+.bn-btns button{flex:1;height:26px;border-radius:8px;background:#fff;box-shadow:inset 0 1px 0 #fff,inset 0 -1px 0 rgba(40,33,26,.1),0 1px 2px rgba(40,33,26,.12);transition:transform .12s cubic-bezier(.2,.8,.2,1)}
 .bn-btns button:active{transform:translateY(1px) scale(.97)}
 .bn-note{margin:8px 0 0;padding:7px 8px;border-radius:8px;background:#EEF0F3;font:400 11px/1.6 var(--font);color:#3D4046;white-space:pre-wrap;user-select:text}
