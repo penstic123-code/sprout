@@ -534,6 +534,9 @@ pub struct Skin {
     pub align: Align,
     /// 内容槽从上往下的顺序；放不下从后往前丢。
     pub slots: Vec<Part>,
+    /// 页脚一行从左到右排哪几样（slots 里有 "foot" 才排）；"spring" 之后的靠右。
+    #[serde(default)]
+    pub foot: Vec<FootPart>,
     /// 图片槽铺满其余槽排完剩下的高（照片：实例尺寸按画面比例定，图就正好是那个比例）；默认按宽的固定比例。
     #[serde(default)]
     pub grow: bool,
@@ -586,8 +589,26 @@ pub enum Part {
     Count,
     /// 一道粗墨横线（样式 rule），排在哪两槽之间就把卡分成上下两块：版面的骨架。
     Rule,
-    /// 页脚：一道细线 + 一行等宽小字（日期，或出处 / 网址）；都没有就不占地方。永远在纸底。
+    /// 页脚：钉在纸底的一行，排皮肤 foot 写的那几样；一样有内容的都没有就不占地方。
     Foot,
+}
+
+/// 页脚一行里的一样（样张 j 卡底那一行，像 CSS 的一行 flex）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FootPart {
+    /// 出处（来源卡的网址、想法卡的"在哪想到"）。
+    Source,
+    /// 标题（照片卡：图下面一行写名字）。
+    Title,
+    /// 写着的日期（"月.日"）。
+    Date,
+    /// 链接图标 + 这张卡连着的关系线条数（不含包含）；0 条不画。
+    Links,
+    /// 撑开：后面的几样靠右。
+    Spring,
+    /// "⋯"：只在这一行有别的内容时跟着出。
+    More,
 }
 
 /// 自绘控件的外观（design/visual.md）。每个部件（button、tab、menu……）是一份和节点同样的样式字段，

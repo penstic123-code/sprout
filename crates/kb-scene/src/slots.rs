@@ -1,15 +1,16 @@
 //! 内容槽怎么画（design/visual.md 5.2a）：按皮肤的 slots 顺序从上往下排，放不下就截断——先少画几行，再丢掉后面的槽，不报错。
 //! 粗墨横线（rule）也是一个槽：排在哪两槽之间，卡就从哪里分成上下两块，位置是皮肤数据，不是装饰代码。
-//! 页脚（foot）钉在纸底：一道细线 + 一行等宽小字（出处或网址，没有就写日期）；什么都没有就不占地方，也没有功能名。
+//! 页脚（foot）钉在纸底一行（样张 j）：皮肤 foot 写排哪几样——卡是"出处 · 链接图标 + 数 …… ⋯"，照片是"名字 …… 日期"；
+//! 有内容的一样都没有就不占地方，"⋯"不单独出。没有分隔线。
 //! 实验室（lab/archive/old-canvas/slots.js 等）停在上一版"线描手账"，不再和这里对齐；纸卡的样子以这里和主题为准。
 
-use kb_theme::{Align as SkinAlign, HeadingStyle, NodeStyle, Part, Skin, TextStyle};
+use kb_theme::{Align as SkinAlign, FootPart, HeadingStyle, NodeStyle, Part, Skin, TextStyle};
 
 use crate::{
     content::Content,
     draw::{Align, Prim, Rect},
     measure,
-    painter::Painter,
+    painter::{Painter, text_color},
     doodle,
     path::{self, polyline},
 };
@@ -214,9 +215,89 @@ pub struct Card {
     pub shape: [f32; 2],
 }
 
-/// 页脚写什么：出处（来源卡的网址、想法卡的"在哪想到"）优先，没有就写认出来的日期；都没有是空。
-fn foot_text(c: &Content) -> &str {
-    if c.source.is_empty() { &c.date } else { &c.source }
+/// 页脚里一样要写的字（链接是图标后面的数）；空 = 这一样没有内容。撑开和"⋯"不算内容。
+fn foot_str(c: &Content, f: FootPart) -> &str {
+    match f {
+        FootPart::Source => &c.source,
+        FootPart::Title => &c.title,
+        FootPart::Date => &c.date,
+        FootPart::Links => &c.links,
+        FootPart::Spring | FootPart::More => "",
+    }
+}
+
+/// 这张卡画不画页脚：皮肤排了页脚、没被装饰拿走、这一级写得出角注字，而且 foot 里至少一样有内容。
+fn footed(s: &NodeStyle, skin: &Skin, c: &Content, claimed: &[Part]) -> bool {
+    skin.slots.contains(&Part::Foot) && !claimed.contains(&Part::Foot) && shown(&s.tag) && skin.foot.iter().any(|f| !foot_str(c, *f).is_empty())
+}
+
+/// 写进页脚的字不再排成槽（出处、照片的名字）。
+fn in_foot(skin: &Skin, c: &Content, part: Part) -> bool {
+    let f = match part {
+        Part::Source => FootPart::Source,
+        Part::Title => FootPart::Title,
+        _ => return false,
+    };
+    skin.foot.contains(&f) && !foot_str(c, f).is_empty()
+}
+
+/// 页脚一行：钉在纸底、高 row，左右离纸边 inset；spring 之前的从左排，之后的从右排，相邻两样空 gap。
+/// 左边的字最后排，挤不下就截断（省略号），右边的图标和数不截。字和图标同一个颜色（tag）。
+fn foot(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, paper: Rect) {
+    let (k, f, ts) = (p.k, &s.foot, &s.tag);
+    let (icon, gap) = (f.icon * k, f.gap * k);
+    let mid = paper[3] - f.row * k / 2.0;
+    let (left, right) = (paper[0] + f.inset * k, paper[2] - f.inset * k);
+    let width = |part: FootPart| -> f32 {
+        let tw = |t: &str| measure::width(t, ts.size, ts.tracking) * k;
+        match part {
+            FootPart::Links => icon + gap + tw(&c.links),
+            FootPart::More => icon,
+            _ => tw(foot_str(c, part)),
+        }
+    };
+    let split = skin.foot.iter().position(|x| *x == FootPart::Spring).unwrap_or(skin.foot.len());
+    let shows = |x: &FootPart| *x != FootPart::Spring && (*x == FootPart::More || !foot_str(c, *x).is_empty());
+    // 右边一组从右往左排，记下它占到哪里，左边的字截到那里为止。
+    let mut x = right;
+    for &part in skin.foot[split..].iter().rev().filter(|x| shows(x)) {
+        let w = width(part);
+        foot_item(p, s, c, part, x - w, mid, right - (x - w));
+        x -= w + gap;
+    }
+    let limit = x;
+    let mut x = left;
+    for &part in skin.foot[..split].iter().filter(|x| shows(x)) {
+        if x >= limit {
+            break;
+        }
+        foot_item(p, s, c, part, x, mid, limit - x);
+        x += width(part) + gap;
+    }
+}
+
+/// 页脚里的一样，左边在 x、竖直居中在 mid；字最多写到 x + room（量宽是估的，给它的是到边为止的地方，不是量出来的宽，免得自己被省略号截掉）。
+fn foot_item(p: &mut Painter, s: &NodeStyle, c: &Content, part: FootPart, x: f32, mid: f32, room: f32) {
+    let (k, ts) = (p.k, &s.tag);
+    let (icon, lh) = (s.foot.icon * k, line_h(p, ts));
+    let glyph = |p: &mut Painter, name: &str, at: f32| {
+        if let Some(d) = p.doodles.get(name) {
+            let ink = p.fade(text_color(ts));
+            let ink = doodle::Ink { ink, paper: ink, tint: None, width: s.foot.line * k };
+            doodle::paint(p.out, d, [at, mid - icon / 2.0], icon, &ink);
+        }
+    };
+    match part {
+        FootPart::More => glyph(p, "more", x),
+        FootPart::Links => {
+            glyph(p, "link", x);
+            let at = x + icon + s.foot.gap * k;
+            p.text(&c.links, ts, at, mid - lh / 2.0, x + room - at, Align::Start, 1.0);
+        }
+        _ => {
+            p.text(foot_str(c, part), ts, x, mid - lh / 2.0, room, Align::Start, 1.0);
+        }
+    }
 }
 
 /// 槽和槽之间的空（屏幕像素）：内边距的一小半。
@@ -236,20 +317,15 @@ pub fn layout(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, paper: R
     // 上下留白不超过"一行标题正好居中"所需，标签那么矮的形状里标题也放得下。
     let pv = pad.min(((area[3] - area[1] - line_h(p, &s.title)) / 2.0).max(0.0));
     let mut bottom = area[3] - pv;
-    let foot = foot_text(c);
-    let footed = skin.slots.contains(&Part::Foot) && !claimed.contains(&Part::Foot) && shown(&s.tag) && !foot.is_empty();
+    let footed = footed(s, skin, c, claimed);
     if footed {
-        // 页脚永远从内容区的左内边距起（不随居中），细线和字一样宽。
-        let left = if al == Align::Center { x - w / 2.0 } else { x };
-        let y = paper[3] - pad - line_h(p, &s.tag);
-        let rule_y = y - gap;
-        p.line(&polyline(&[[left, rule_y], [left + w, rule_y]], false), s.sep.color, s.sep.width * p.k, [0.0, 0.0], 5);
-        p.text(foot, &s.tag, left, y, w, Align::Start, 1.0);
-        bottom = bottom.min(rule_y - gap);
+        // 页脚按纸本身排（不随居中、不随装饰挪内容区），内容排到这一行的上沿为止。
+        if !p.dry {
+            foot(p, s, skin, c, paper);
+        }
+        bottom = bottom.min(paper[3] - s.foot.row * p.k);
     }
-    // 出处写进了页脚，就不再排成一个槽。
-    let in_foot = footed && !c.source.is_empty();
-    let names: Vec<Part> = skin.slots.iter().copied().filter(|n| !claimed.contains(n) && has(c, *n) && !(in_foot && *n == Part::Source)).collect();
+    let names: Vec<Part> = skin.slots.iter().copied().filter(|n| !claimed.contains(n) && has(c, *n) && !(footed && in_foot(skin, c, *n))).collect();
     let col = Column { s, skin, c, x, w, al, gap, card };
     let free = area[3] - area[1] - col.stack(p, &names, area[1] + pv, bottom, true);
     let top = if al == Align::Center { area[1] + free / 2.0 } else { area[1] + pv.min(free / 2.0) };
@@ -303,8 +379,11 @@ pub fn natural(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, width: 
     let pad = s.padding * p.k;
     let inset = inset((s.radius * p.k).min(width / 2.0));
     let w = width - inset * 2.0;
-    let names: Vec<Part> = skin.slots.iter().copied().filter(|n| *n != Part::Image && has(c, *n)).collect();
+    let footed = footed(s, skin, c, &[]);
+    let names: Vec<Part> = skin.slots.iter().copied().filter(|n| *n != Part::Image && has(c, *n) && !(footed && in_foot(skin, c, *n))).collect();
     let card = Card { rect: [0.0; 4], shape: [0.0, 1.0] };
     let col = Column { s, skin, c, x: pad, w: w - pad * 2.0, al, gap: gap(pad), card: &card };
-    col.stack(p, &names, 0.0, f32::INFINITY, true) + (pad + inset) * 2.0
+    // 页脚那一行占纸底 row 高，比底下的留白高就按它算（同 layout 里内容排到这一行上沿为止）。
+    let bottom = if footed { (pad + inset).max(s.foot.row * p.k) } else { pad + inset };
+    col.stack(p, &names, 0.0, f32::INFINITY, true) + pad + inset + bottom
 }

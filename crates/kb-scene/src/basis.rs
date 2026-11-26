@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use kb_domain::{Id, RelationKind, Snapshot};
+use kb_domain::{Id, RelationKind, RelationStatus, Snapshot};
 use kb_theme::{NodePatch, Theme, TreeRole};
 
 use crate::{
@@ -86,11 +86,19 @@ fn colors(tree: &Tree, theme: &Theme) -> Colors {
     Colors { roles, of: tree.role.iter().map(|(id, role)| (*id, slot(role))).collect() }
 }
 
-/// 每个节点的内容槽。数量 = 它包含的子节点数。
+/// 每个节点的内容槽。数量 = 它包含的子节点数；链接数 = 两头都在的已确认关系线（不含包含，白板上画出来的那些线）。
 fn contents(snap: &Snapshot) -> HashMap<Id, Content> {
     let mut children: HashMap<Id, usize> = HashMap::new();
     for (from, _) in snap.member_edges() {
         *children.entry(from).or_default() += 1;
+    }
+    let mut links: HashMap<Id, usize> = HashMap::new();
+    let live = |id: &Id| snap.nodes.get(id).is_some_and(|n| !n.status.retired());
+    for r in &snap.relations {
+        if r.status == RelationStatus::Confirmed && !r.kind.is_structure() && r.from != r.to && live(&r.from) && live(&r.to) {
+            *links.entry(r.from).or_default() += 1;
+            *links.entry(r.to).or_default() += 1;
+        }
     }
     snap.nodes
         .values()
@@ -98,6 +106,7 @@ fn contents(snap: &Snapshot) -> HashMap<Id, Content> {
             let mut c = Content::parse(&n.title, &n.body, children.get(&n.id).copied().unwrap_or(0));
             c.flashcard = kb_domain::deck::mark(snap, n) == Some(kb_domain::deck::Mark::Card);
             c.locked = kb_domain::prop::flag(snap, n.id, kb_domain::prop::LOCKED);
+            c.links = links.get(&n.id).map(usize::to_string).unwrap_or_default();
             (n.id, c)
         })
         .collect()

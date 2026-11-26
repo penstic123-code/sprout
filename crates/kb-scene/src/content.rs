@@ -27,8 +27,11 @@ pub struct Content {
     pub source: String,
     pub formula: String,
     pub count: String,
-    /// 写着的第一个日期，排成"月.日"（底部元信息行的小日期）；空就是没有。
+    /// 写着的第一个日期，排成"月.日"（照片卡页脚右边的角注）；空就是没有。
     pub date: String,
+    /// 连着的关系线条数（已确认、不含包含；卡页脚的链接图标 + 数），先写成字（画的时候不每帧格式化）；空 = 没有线。
+    /// 由 basis.rs 按快照填，parse 不知道。
+    pub links: String,
     /// 做成了闪卡（笔记属性 `flashcard: true`，kb_domain::deck）：卡底下多露一张卡边（NodeStyle.peek）。
     pub flashcard: bool,
     /// 锁住了（笔记属性 `locked: true`，kb_domain::prop::LOCKED）：选中框换淡墨 + 小锁（marks.rs）。
@@ -51,6 +54,7 @@ impl Content {
             formula: String::new(),
             count: if children > 0 { format!("{children} 张卡") } else { String::new() },
             date: date(title).or_else(|| date(body)).unwrap_or_default(),
+            links: String::new(),
             flashcard: false,
             locked: false,
         };
