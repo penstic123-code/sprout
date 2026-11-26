@@ -96,11 +96,23 @@ impl View {
 
 /// 视图出的一行：一张卡。`props` 先是规范字段（due、done……，值取自卡上对应名字的属性，缺就不在），再是列。
 /// 画法只认规范名，用户把 due 叫成 deadline 也不影响画法。
-#[derive(Clone, PartialEq, Debug)]
+#[derive(Clone, PartialEq, Debug, Default)]
 pub struct Row {
     pub id: Id,
     pub title: String,
     pub props: Vec<(String, Value)>,
+    /// 卡正文里第一张库内图片（相对路径）：只给画廊出（别的画法不用，省得每行都解析正文）。
+    pub cover: Option<std::sync::Arc<str>>,
+    /// 这张卡挂在哪个目标下（规划页：四象限的卡带它所属中期的色签；中期那栏的卡带它的长期）。谁来填见 design/views.md VW6。
+    pub goal: Option<Goal>,
+}
+
+/// 一行所属的目标：点亮筛选比的是 `id`，色签写 `title`、颜色取色板 `tint`（同区域色，"@src" "@soft" 按它取）。
+#[derive(Clone, PartialEq, Debug)]
+pub struct Goal {
+    pub id: Id,
+    pub title: String,
+    pub tint: Option<String>,
 }
 
 /// 后台出好的一份（design/views.md「性能」）：kb-app 在后台线程上跑查询，界面只取、只画看得见的部分。
@@ -113,12 +125,21 @@ pub struct Feed {
     pub fields: Vec<(String, String)>,
     /// 拖一张卡进这个视图要写上的属性（属性名，frontmatter 写法的值）：查询里能写回的 `eq` 条件。空 = 这个视图不收卡。
     pub drop: Vec<(String, String)>,
+    /// 看板按哪个属性分列（规范名或卡上的名字，同行里的键）：查询的 `group`。
+    pub group: Option<String>,
+    /// 点亮筛选（规划页点了一个目标）：只亮这个目标本身和挂在它下面的行，其余变淡。None = 全亮。
+    pub focus: Option<Id>,
 }
 
 impl Feed {
     /// 规范名在卡上叫什么；没登记的规范名就用它自己。
     pub fn field<'a>(&'a self, name: &'a str) -> &'a str {
         self.fields.iter().find(|(k, _)| k == name).map_or(name, |(_, v)| v)
+    }
+
+    /// 这一行亮不亮：没有点亮筛选时都亮；有时只亮那个目标和挂在它下面的。长期→中期、中期→四象限是同一条规则。
+    pub fn lit(&self, row: &Row) -> bool {
+        self.focus.is_none_or(|f| row.id == f || row.goal.as_ref().is_some_and(|g| g.id == f))
     }
 }
 

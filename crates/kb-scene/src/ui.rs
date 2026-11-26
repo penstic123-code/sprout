@@ -34,6 +34,8 @@ pub struct Ui<'a> {
     pub sound: crate::skins::Sounds<'a>,
     /// 视图组件的行（kb-app views.rs 后台出好的），按组件 id 取；None 或表里没有的视图只画纸和标题。
     pub views: Option<&'a kb_domain::view::Feeds>,
+    /// 正拖着的视图行：（节点 id，屏幕上挪了多少）。画法把那张卡画在手底下（components BuildCx::lift）。
+    pub lift: Option<(Id, Point)>,
 }
 
 /// 从连接点拖出的一条线：起点（连接点）和鼠标现在的位置，屏幕像素。

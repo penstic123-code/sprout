@@ -792,6 +792,55 @@ scale   = 1
 size    = [300, 300]
 [component.view_table]
 size    = [520, 300]
+# 看板：列底 fill2（透明就不画），列宽不超过一张小卡（[component.view_card] size[0]）。
+[component.view_board]
+size    = [760, 420]
+fill2   = "$inset"
+# 画廊：每格的样子在 [component.view_tile]。
+[component.view_gallery]
+size    = [640, 420]
+# 四象限（ui-redesign.md「日程规矩」坐标面）：整张是一块浅槽（restyle-v3.md 1.12），不描边；两根轴 rule，
+# 象限名 minor、轴两头的字和张数 tag；band 是上下留给象限名的那一条。
+[component.view_matrix]
+size    = [720, 560]
+radius  = "$r_l"
+fill    = "$sink"
+elev    = "sink"
+edge    = { width = 0 }
+band    = "$s24"
+rule    = { color = "$ink4", width = "$w_edge" }
+minor   = { size = "$t_sub", weight = 500, color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_body" }
+tag     = { size = "$t_ui_s", weight = 400, color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_body" }
+# 看板、四象限里的小卡（短期卡）：size[0] 是最宽；目标色细条 lead 和小签底 fill2 取那个目标的色板（"@solid" "@soft"），
+# band 是小签的圆角；时间 minor。拖起来盖 [component.view_lift]。
+[component.view_card]
+size    = [240, 0]
+radius  = "$r_m"
+padding = "$s12"
+band    = "$r_s"
+fill    = "$face"
+fill2   = "@soft"
+lead    = { color = "@solid", width = "$w_rule" }
+edge    = { width = 0 }
+elev    = "ctl"
+title   = { size = "$t_body", weight = 500, color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_body" }
+tag     = { size = "$t_ui_s", weight = 400, color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_body" }
+minor   = { size = "$t_ui_s", weight = 400, color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_body" }
+[component.view_lift]
+elev    = "float"
+# 画廊的一格：size = [最窄, 高]，band 是上面图的高，图没解好时铺 fill2。
+[component.view_tile]
+size    = [184, 160]
+radius  = "$r_card"
+padding = "$s12"
+band    = "$s84"
+fill    = "$face"
+fill2   = "$inset"
+elev    = "card"
+title   = { size = "$t_body", weight = 500, color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_body" }
+# 规划页点亮筛选时没亮的行（Feed::focus）。
+[component.view_dim]
+opacity = "$o_dim"
 
 # 手绘（design/ink.md）。笔迹粗细是世界单位；采样、容差、抖动、橡皮擦、套索是屏幕像素。
 [stroke]

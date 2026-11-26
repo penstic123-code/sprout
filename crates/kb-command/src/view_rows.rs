@@ -2,7 +2,7 @@
 //! 行里先放规范字段（用户把 due 叫成 deadline，行里仍是 due），再放列，所以画法不用管用户起的名字。
 
 use kb_domain::prop::{key_ok, value, Op, Query};
-use kb_domain::view::{Feed, Row, View};
+use kb_domain::view::{Feed, Row, Show, View};
 use kb_domain::Snapshot;
 
 use crate::{query, Settings};
@@ -29,7 +29,7 @@ pub fn feed(snap: &Snapshot, view: &View, settings: &Settings, today: &str) -> R
         view.columns.clone()
     };
     let fields = settings.view.fields.iter().map(|(name, default)| (name.clone(), view.fields.get(name).unwrap_or(default).clone())).collect();
-    Ok(Feed { rows, columns, fields, drop: drop_values(&q, today) })
+    Ok(Feed { rows, columns, fields, drop: drop_values(&q, today), group: q.group.clone(), focus: None })
 }
 
 /// 拖进视图 = 让这张卡符合查询：只有 `eq` 条件说得出"该写成什么"（`ne`、`le` 这类有无数个值），卡本身的键（kind、title……）不能写。
@@ -68,7 +68,18 @@ fn rows_of(snap: &Snapshot, view: &View, settings: &Settings, q: &Query, today: 
                     }
                 }
             }
-            Row { id: *id, title: snap.nodes[id].title.clone(), props }
+            let node = &snap.nodes[id];
+            let cover = (view.show == Show::Gallery).then(|| cover(&node.body)).flatten();
+            Row { id: *id, title: node.title.clone(), props, cover, goal: None }
         })
         .collect())
+}
+
+/// 正文里第一张库内图片（同卡片的图片槽认法：单独成段的图片，录音、视频不算）。
+fn cover(body: &str) -> Option<std::sync::Arc<str>> {
+    use kb_domain::{markdown::{self, Kind}, media::{self, Media}};
+    markdown::parse(body).into_iter().find_map(|b| match b.kind {
+        Kind::Image { dest } => media::path(&dest).filter(|p| !matches!(Media::of(p), Some(Media::Audio | Media::Video))).map(Into::into),
+        _ => None,
+    })
 }

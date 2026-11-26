@@ -230,16 +230,25 @@ impl Board {
         }
     }
 
-    /// 拖着卡在屏幕点松手要写的属性：点下最上面那处收卡的地方（压在上面的行、方框不挡）。
-    pub fn drop_at(&self, p: Point) -> Option<&[(String, String)]> {
-        self.hits_at(p).find_map(|h| match h {
-            Hit::Drop(props) => Some(props.as_slice()),
+    /// 屏幕点下组件里引用的那张卡和它画出来的矩形（拖视图里的行要知道按在卡的哪里）。
+    pub fn pill_rect_at(&self, p: Point) -> Option<(Rect, Id)> {
+        match self.hits_rect_at(p).next() {
+            Some((r, Hit::Card(id))) => Some((*r, *id)),
             _ => None,
-        })
+        }
+    }
+
+    /// 拖着卡在屏幕点松手要写的属性：点下最上面那处收卡的地方（压在上面的行、方框不挡）；四象限按落点算。
+    pub fn drop_at(&self, p: Point) -> Option<Vec<(String, String)>> {
+        self.hits_at(p).find_map(|h| h.drop_props(p))
     }
 
     fn hits_at(&self, p: Point) -> impl Iterator<Item = &Hit> {
-        self.pills.iter().rev().filter(move |(r, _)| p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3]).map(|(_, h)| h)
+        self.hits_rect_at(p).map(|(_, h)| h)
+    }
+
+    fn hits_rect_at(&self, p: Point) -> impl Iterator<Item = &(Rect, Hit)> {
+        self.pills.iter().rev().filter(move |(r, _)| p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3])
     }
 
     /// 屏幕点附近的线（按上一帧画的位置）。
@@ -618,7 +627,7 @@ impl Board {
             let rect = [at[0] - w, at[1] - h, at[0] + w, at[1] + h];
             if overlaps(rect, screen) {
                 let feed = ui.views.and_then(|f| f.get(&c.id)).map(|f| &**f);
-                let cx = BuildCx { theme, rect, k, dpr, seed: c.id.seed(), feed };
+                let cx = BuildCx { theme, rect, k, dpr, seed: c.id.seed(), feed, lift: ui.lift };
                 kind.build(&comp.data, &cx, &mut items);
                 self.pills.extend(kind.hits(&comp.data, &cx));
             }

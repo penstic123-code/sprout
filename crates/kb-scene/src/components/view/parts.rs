@@ -21,6 +21,11 @@ pub fn fit(body: Rect, pitch: f32, total: usize) -> (usize, bool) {
     if total <= room { (total, false) } else { (room.saturating_sub(1), room > 0) }
 }
 
+/// 点亮筛选时没亮的行乘的透明度（主题 `[component.view_dim] opacity`）。
+pub fn dim(theme: &kb_theme::Theme) -> f32 {
+    theme.component_style(kb_domain::view::KIND, "dim").opacity
+}
+
 pub fn more(n: usize) -> String {
     format!("还有 {n} 张")
 }

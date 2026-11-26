@@ -13,7 +13,11 @@ use crate::{
     sheet,
 };
 
+mod board;
+mod card;
+mod gallery;
 mod list;
+mod matrix;
 mod parts;
 mod table;
 
@@ -35,7 +39,7 @@ pub trait Drawing: Sync {
     fn hits(&self, vx: &Vx) -> Vec<(Rect, Hit)>;
 }
 
-const DRAWINGS: &[&dyn Drawing] = &[&list::List, &table::Table];
+const DRAWINGS: &[&dyn Drawing] = &[&list::List, &table::Table, &board::Board, &gallery::Gallery, &matrix::Matrix];
 
 fn drawing(show: Show) -> Option<&'static dyn Drawing> {
     DRAWINGS.iter().copied().find(|d| d.show() == show)
