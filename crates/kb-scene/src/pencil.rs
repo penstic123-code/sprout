@@ -58,6 +58,15 @@ impl Pen<'_> {
         let pc = self.pencil;
         let step = pc.step * self.dpr;
         if pc.is_clean() {
+            // 干净的实线：直线段只要两个端点，圆弧才按 step 压平。按 step 取样的点只给抖动、粗细起伏和虚线切段用；
+            // 横跨一屏的直角线每 2 像素一个点，一屏几百条线就是几十万段，编码和 GPU 都按段数算（缩到全景那一段的尖峰）。
+            if dash[0] + dash[1] <= 0.0 {
+                let points = c.flatten(step);
+                if points.len() > 1 {
+                    out.push(Prim::Line { points, color: self.color, width: self.width });
+                }
+                return;
+            }
             for run in path::dash(path::sample(c, step, unit, 0.0), dash) {
                 let mut points: Vec<Point> = run.pts.iter().map(|q| q.p).collect();
                 if run.closed {

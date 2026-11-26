@@ -14,12 +14,17 @@ use crate::{images::Images, text::TextCache, tiles::Tiles};
 pub fn prim(scene: &mut Scene, text: &mut TextCache, tiles: &mut Tiles, images: Option<&mut Images>, turns: &mut Vec<Affine>, p: &Prim) {
     let id = turns.last().copied().unwrap_or(Affine::IDENTITY);
     match p {
-        Prim::Fill { rect, radius, color } => scene.fill(Fill::NonZero, id, Color::new(*color), None, &rounded(rect, *radius)),
+        Prim::Fill { rect, radius, color } => match sharp(rect, *radius) {
+            Some(r) => scene.fill(Fill::NonZero, id, Color::new(*color), None, &r),
+            None => scene.fill(Fill::NonZero, id, Color::new(*color), None, &rounded(rect, *radius)),
+        },
         Prim::Stroke { rect, radius, color, width, dash } => {
             let stroke = Stroke::new(*width as f64);
             // 周期不到 DASH_MIN 像素的虚线（远看）分辨不出一段段，按实线画。
             if dash[0] + dash[1] >= DASH_MIN {
                 scene.stroke(&stroke, id, Color::new(*color), None, &dashed(rect, *radius, *dash))
+            } else if let Some(r) = sharp(rect, *radius) {
+                scene.stroke(&stroke, id, Color::new(*color), None, &r)
             } else {
                 scene.stroke(&stroke, id, Color::new(*color), None, &rounded(rect, *radius))
             }
@@ -61,7 +66,10 @@ pub fn prim(scene: &mut Scene, text: &mut TextCache, tiles: &mut Tiles, images: 
             let at = Affine::translate((x as f64, y as f64)) * Affine::scale(k as f64);
             scene.fill(Fill::NonZero, id, &brush.with_alpha(*alpha), Some(at), &shape)
         }
-        Prim::Clip { rect, radius } => scene.push_clip_layer(Fill::NonZero, id, &rounded(rect, *radius)),
+        Prim::Clip { rect, radius } => match sharp(rect, *radius) {
+            Some(r) => scene.push_clip_layer(Fill::NonZero, id, &r),
+            None => scene.push_clip_layer(Fill::NonZero, id, &rounded(rect, *radius)),
+        },
         Prim::Unclip => scene.pop_layer(),
         Prim::Turn { center, angle } => turns.push(id * Affine::rotate_about(*angle as f64, kurbo::Point::new(center[0] as f64, center[1] as f64))),
         Prim::Unturn => {
@@ -72,6 +80,14 @@ pub fn prim(scene: &mut Scene, text: &mut TextCache, tiles: &mut Tiles, images: 
 
 /// 虚线一个周期至少这么多屏幕像素才切段；再短就是一条实线（远看分辨不出，也免得一圈切出成千上万段）。
 const DASH_MIN: f32 = 2.0;
+
+/// 圆角半径不到这么多屏幕像素就按直角矩形编码：差别落不满一个像素的角，看不出；
+/// kurbo 的圆角矩形每个角都按弧线现算三次曲线，远看一屏几千张纸（纸叠、微缩里的小卡圆角都只剩零点几像素）时是编码里最贵的一项。
+const SHARP_BELOW: f32 = 0.5;
+
+fn sharp(r: &Rect, radius: f32) -> Option<kurbo::Rect> {
+    (radius < SHARP_BELOW).then(|| kurbo::Rect::new(r[0] as f64, r[1] as f64, r[2] as f64, r[3] as f64))
+}
 
 fn rounded(r: &Rect, radius: f32) -> RoundedRect {
     RoundedRect::new(r[0] as f64, r[1] as f64, r[2] as f64, r[3] as f64, radius as f64)
