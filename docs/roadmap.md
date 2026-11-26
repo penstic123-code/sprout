@@ -486,7 +486,7 @@
 
 ### 第十一批（2026-11-26 夜派）
 
-第十批全部合完（main cd5bbbb），全部测试 180 过 0 败；批审在做（review/2026-11-26-batch10.md），批审已做（19aa395）：红 R2 / R3（写概念第一次会给全库写、出错停掉整次整理）连同 Y1 / Y6 并进 HC2；Y8（日程页另一套页面循环、拖动中旧下标）并进 S10b，先把日程页并回 UserPages（`fixed`）。排在本批之后：`regioncolor`（R1 区域色两条规则对不上 + Y4 搜索结果带 TOML 原文、每帧解析）、`boardwire`（Y2 卡页脚 ⋯ 点不了、Y3 白板上待确认点钮没反应、Y5 每帧分配、Y10 `prop::LOCKED`、Y11 删除 / 换页后菜单和连线不关；留白档（pad）入口：主人 2026-11-26 定"留一个，但收起来"——放进浮条"⋯"里一项"留白"，点开原地展开几档，不进一级钮；等 PX2、chatroute 合了再开）、`cleanup10`（Y7 字面量进主题并补 check-rules、Y9 grain / pad 死数据和过期文档）。worktree 从 main fc88667 开：HC2 `hc2`（编译目录 `px1`）、HC3 `hc3`（`vwrite`）、PX2 `px2`（`vfar`，新建便签钮挪进底部工具条，手绘工具条并进来）、`chatroute`（`vreview`：聊天面板一个主人，回复不丢，个人页带聊天面板）、S10b `vweek`（`vw6`，日程页"本周"）、S7 `vread`（`px3`，书架和阅读页）。
+第十批全部合完（main cd5bbbb），全部测试 180 过 0 败；批审在做（review/2026-11-26-batch10.md），chatroute 已合：聊天面板 `ChatPane` 归外壳 `App`，借给各页（`Cx::chat`），回复在 `App::reply` 一处按种类分派，个人页带聊天面板，别的页点链接回白板（`Opens::Jump` / `Focus`）；欠：个人页上新对话没有当前区域，待整理张数只由白板页刷新。批审已做（19aa395）：红 R2 / R3（写概念第一次会给全库写、出错停掉整次整理）连同 Y1 / Y6 并进 HC2；Y8（日程页另一套页面循环、拖动中旧下标）并进 S10b，先把日程页并回 UserPages（`fixed`）。排在本批之后：`regioncolor`（R1 区域色两条规则对不上 + Y4 搜索结果带 TOML 原文、每帧解析）、`boardwire`（Y2 卡页脚 ⋯ 点不了、Y3 白板上待确认点钮没反应、Y5 每帧分配、Y10 `prop::LOCKED`、Y11 删除 / 换页后菜单和连线不关；留白档（pad）入口：主人 2026-11-26 定"留一个，但收起来"——放进浮条"⋯"里一项"留白"，点开原地展开几档，不进一级钮；等 PX2、chatroute 合了再开）、`cleanup10`（Y7 字面量进主题并补 check-rules、Y9 grain / pad 死数据和过期文档）。worktree 从 main fc88667 开：HC2 `hc2`（编译目录 `px1`）、HC3 `hc3`（`vwrite`）、PX2 `px2`（`vfar`，新建便签钮挪进底部工具条，手绘工具条并进来）、`chatroute`（`vreview`：聊天面板一个主人，回复不丢，个人页带聊天面板）、S10b `vweek`（`vw6`，日程页"本周"）、S7 `vread`（`px3`，书架和阅读页）。
 
 ### 第十批（2026-11-26 夜派）
 
@@ -497,7 +497,7 @@
 - HC1 已合（be9954b）：概念表 `concept` + 整理开头写概念（T6 没建，所以是单独一个 routine 请求，T6 来了并进同一请求）；`[organize.hidden]` 多一个 `batch = 30`。
 - B4b 已合（cd5bbbb）：两级浮条（kb-app `float_bar/`，选项在主题 `[float_bar]`，预览 `Ui.preview` 只在内存）、右键菜单 `board_menu` 和"⋯"同一份清单 `board_act`、选中文件夹 / 区域右上"进入"圆钮、新建便签（N 或右下圆钮，卡面便利贴 + `[global] sticky`）、字号三档 `[text.*]`、自选色 "#rrggbb"（`Theme::family`）、区域封面线图只在用户挑过才画、命令 `delete`（只归用户）/ `duplicate`、`place` 带 `style`、Delete / Backspace 删选中、Esc 顺序在 nav.rs 一处。欠：换级宽度向两边长 200ms 没做；复制后选中不改到副本；默认值展开后不高亮；`NodeStyle.grain` / `[frame] grain`、留白档 `pad` 数据还在没入口。
 
-包（worktree 都从 main 8c61886 开）：S10a `vplan`（编译目录 `vw6`）、PX4 `px4`（`vfar`）、PX5 `px5`（`vwrite`）、PX6 `px6`（`vreview`）、B4b `vfloat`（`vgesture`；新建便签钮先放白板右下，PX2 再挪进底部工具条）、VW8 `vw8`（`px3`，只做主页；`plan.toml` 归 S10a）；隐藏联系设计（只改 organize.md）。PX6 已合（32da02e）：闪卡首页 / 卡包页顶行、网格卡页签、开始钮、设置画笔名；欠：个人页带聊天面板（外壳只给当前页送回复，和 S8 欠账同一件，开小包 `chatroute` 一次做对）、"＋ 字体文件"导入流程、首页时长 / 连续天数（缺数据）、卡包页 ⋯ 菜单；`books::tests::pdf_page_reaches_the_image_cache` 在 px6 上失败，批末全套测试时核是不是旧的。
+包（worktree 都从 main 8c61886 开）：S10a `vplan`（编译目录 `vw6`）、PX4 `px4`（`vfar`）、PX5 `px5`（`vwrite`）、PX6 `px6`（`vreview`）、B4b `vfloat`（`vgesture`；新建便签钮先放白板右下，PX2 再挪进底部工具条）、VW8 `vw8`（`px3`，只做主页；`plan.toml` 归 S10a）；隐藏联系设计（只改 organize.md）。PX6 已合（32da02e）：闪卡首页 / 卡包页顶行、网格卡页签、开始钮、设置画笔名；欠："＋ 字体文件"导入流程、首页时长 / 连续天数（缺数据）、卡包页 ⋯ 菜单；`books::tests::pdf_page_reaches_the_image_cache` 在 px6 上失败，批末全套测试时核是不是旧的。
 下一波：PX2 底部工具条（B4b 后）、`chatroute`；脚本规则：kb-app 摆放和外壳文件里的字面尺寸 / 颜色也查（先黄，基线冻结现有的），第十批合完再加，免得和在跑的包撞（主人 2026-11-26 要以后好改布局、好加功能）。协调者定：PX6 不加新字体文件（许可和体积没定）。
 
 隐藏联系设计已合（a5a6b04，organize.md「隐藏联系」）。包：SIMP 找近邻逐段查（kb-retrieval `nearest.rs` `hybrid.rs`）（已合）→ HC1 概念表和写概念（kb-store `concept.rs` `schema.rs`、kb-domain 存储接口、kb-ai `organize_concepts.rs` + `organize.rs` 一行、`[organize.hidden]`；和 T6 谁先都行）（已合，be9954b）→ HC2 找卡对和提议（`Retriever::hidden_pairs`、kb-retrieval `concepts.rs`、kb-ai `organize_hidden.rs`，一条测试）∥ HC3 理由显示（`edge_bar.rs` 小底显示理由；线和普通建议一样，主人定不区分）。
