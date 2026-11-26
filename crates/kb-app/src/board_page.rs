@@ -36,6 +36,7 @@ use crate::{
     paint_bar::PaintBar,
     player::Player,
     proposal_bar::ProposalBar,
+    recall_page::{self, Recall},
     search::Search,
     sketch::Sketcher,
     spotlight::{self, Here, Spotlight},
@@ -83,6 +84,8 @@ pub struct BoardPage {
     pub player: Player,
     /// 双击卡片打开的编辑页（盖在白板上）。
     pub page: PageView,
+    /// 闪卡首页（导航的"闪卡"，recall_page/）：开着时盖住白板露出来的那块，白板不收键盘。
+    pub recall: Recall,
 }
 
 impl BoardPage {
@@ -112,6 +115,7 @@ impl BoardPage {
             probe: Probe::default(),
             player: Player::default(),
             page: PageView::default(),
+            recall: Recall::default(),
         }
     }
 
@@ -149,6 +153,12 @@ impl BoardPage {
         let on_ui = l.cursor.is_some_and(|p| self.ui.top([p[0] as f32, p[1] as f32]) != Layer::BASE);
         let theme = cx.theme;
         match event {
+            // 闪卡页开着：白板的快捷键都不管；Esc 从卡包退回首页。
+            WindowEvent::KeyboardInput { event, .. } if self.recall.open => {
+                if event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::Escape) && !l.egui.ctx().egui_wants_keyboard_input() {
+                    self.recall.inside = None;
+                }
+            }
             // 正在页上打字：键盘全归编辑页（egui 那一趟交给 page_keys.rs），白板的快捷键一个都不管。
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && !l.egui.ctx().egui_wants_keyboard_input() && !self.page.typing() => {
                 if event.logical_key == Key::Named(NamedKey::Escape) {
@@ -253,6 +263,7 @@ impl BoardPage {
             Reply::Turn { session, turn, canvas } => self.pane.started(session, turn, canvas),
             Reply::Ai(info) => self.pane.ai = info,
             Reply::Found(q, hits) => self.search.found(q, hits),
+            Reply::Read(name, v) => self.recall.reply(name, &v),
             Reply::Canvas { region, rev, snap } => self.pane.previews.loaded(region, rev, snap),
             Reply::Component { id, rev, comp } => self.pane.previews.loaded_card(id, rev, comp),
             // 调色盘跳过了手写的、解析不了的覆盖：一句安静的状态告诉用户这几张没改。
@@ -286,9 +297,12 @@ impl Page for BoardPage {
     }
 
     /// 搜索、设置、＋是白板页面里已有的东西（搜索框、聊天面板的设置、新建卡），各自的页面做出来后改成 `Opens::Page`。
+    /// 切到白板页面（导航上别的行）收起闪卡页；闪卡页开着时搜索落到它自己的搜索框。
     fn open(&mut self, what: Opens) {
         match what {
-            Opens::Page(_) => {}
+            Opens::Page(_) => self.recall.close(),
+            Opens::Cards => self.recall.show(),
+            Opens::Search if self.recall.open => self.recall.grab = true,
             Opens::Search => self.search.grab = true,
             Opens::Settings => {
                 self.pane.unfold();
@@ -377,6 +391,10 @@ impl Page for BoardPage {
         let Self { edges, props, paint, ink, sketch, pane, bar, crumbs, proposals, ui: st, page, .. } = self;
         let selected = &self.gesture.selected;
         let mut page_busy = false;
+        let mut recall_busy = false;
+        let recall = &mut self.recall;
+        let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.as_secs() as i64);
+        let recall_in = recall_page::In { theme, area, pointer, dpr, now, unix, rev: snap.rev };
         let root = l.surface.root.as_deref();
         let (Panels { fields, query: query_rect, crumb_names }, mut out) = layers::run(&pass, st, cx.nav, |ui| {
             ui.layer(LINES, |ui| {
@@ -386,17 +404,24 @@ impl Page for BoardPage {
             });
             ui.layer(INK, |ui| ink.frame(ui, theme, side, win, dpr, sketch));
             let panels = layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, path, proposals);
+            if recall.open {
+                recall_busy = ui.layer(layers::RECALL, |ui| recall.frame(ui, &recall_in));
+            }
             page_busy = page.frame(ui, &page_view::In { theme, snap, board, area, input: &input, selected, root, now, reduced, dpr });
             panels
         });
         self.page.handle(&out.events);
+        self.recall.handle(&out.events);
+        for r in self.recall.take_requests() {
+            cx.out.send(r);
+        }
         cx.open = cx.nav.clicked(&out.events);
         let new_card = self.tool_intents(cx.out, &out.events, side, &l.stage.view, theme);
         let grab = std::mem::take(&mut self.search.grab);
 
         let mut done = false;
         let mut send_key = false;
-        let (pane, search, editing, page) = (&mut self.pane, &mut self.search, &mut self.editing, &mut self.page);
+        let (pane, search, editing, page, recall) = (&mut self.pane, &mut self.search, &mut self.editing, &mut self.page, &mut self.recall);
         let mut typed = (false, None);
         let (egui, again) = l.egui.run(&l.window, |ctx| {
             typed = page.keys(ctx, dpr);
@@ -406,7 +431,12 @@ impl Page for BoardPage {
                 None => false,
             };
             send_key = pane.fields(ctx, &fields, theme, dpr);
-            board_bar::search_field(ctx, &mut search.query, query_rect, theme, dpr, grab);
+            // 闪卡页开着时白板的搜索框被盖住，不画（egui 的字画在 kb-ui 上面）。
+            if recall.open {
+                recall_page::search_field(ctx, recall, theme, dpr);
+            } else {
+                board_bar::search_field(ctx, &mut search.query, query_rect, theme, dpr, grab);
+            }
         });
         let mut list = frame.list;
         list.items.append(&mut out.list.items);
@@ -423,7 +453,7 @@ impl Page for BoardPage {
         let save = self.page.wake(theme, now);
         l.next_repaint = [again, hop, save].into_iter().flatten().min().map(|d| Instant::now() + d);
         // 预览、聚焦在后台算着时也继续画，算好那帧换上。
-        if frame.animating || page_busy || typed.0 || l.stage.camera.flying() || out.animating || self.pane.previews.busy() || self.pane.links.busy() || self.spot.busy() || self.tree.busy() || again.is_some_and(|d| d.is_zero()) {
+        if frame.animating || page_busy || recall_busy || typed.0 || l.stage.camera.flying() || out.animating || self.pane.previews.busy() || self.pane.links.busy() || self.spot.busy() || self.tree.busy() || again.is_some_and(|d| d.is_zero()) {
             l.window.request_redraw();
         }
         // 换了空间（进出框）：输入框的位置属于旧空间，保存并结束。

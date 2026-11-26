@@ -73,6 +73,8 @@ roadmap P12（P9 包 ② 回忆模式、包 ④ 复习时 AI 只提示并进这�
 | `deck_cards { deck?, sort? }`（只读） | 一包（含子卡包）的卡：`{node, card, type, question}`、所在包、状态、下次时间；`sort` = `due`（到期先后，新卡最后）或 `created`（新建在前）；另给待收卡（问题 + 来源笔记）。不写 `deck` 是收集盒 |
 | `review_queue { limit?, deck? }`（只读） | 只出 `flashcard: true` 的卡；写了 `deck` 只出这一包（含子卡包） |
 
+闪卡首页（kb-app `recall_page/`，restyle-v3.md 1.13）只经这些命令拿数：`decks` 画今天和文件夹，`deck_cards` 画浮卡和网格，快照换了版本才重取；页面不读存储。点文件夹、点"开始"只记下要复习哪一包（全部到期或某一包），复习页（P12c）据此取 `review_queue { deck }`。还缺：按问题 / 答案搜卡的只读命令（首页搜索现在只按卡包名）。
+
 ## 写回进度
 
 `review` 带了 `progress`（学习进度组件 id），就在**同一次操作**里调 `update_progress` 的 plan 追加一条证据，一次撤销两样都回去。证据种类是 `self_report`（用户自评），状态按 `recall::progress_state`：忘了 → questioning；稳定度达到 `verified_days` → verified；其余 → practicing。

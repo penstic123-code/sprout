@@ -274,7 +274,10 @@ impl App {
     /// 页面报上来的"打开什么"：另一个页面由外壳切，页面里的东西交给当前页面。
     fn route(&mut self, open: Option<Opens>) {
         match open {
-            Some(Opens::Page(i)) => self.page = i,
+            Some(what @ Opens::Page(i)) => {
+                self.page = i;
+                self.pages[i].open(what);
+            }
             Some(what) => self.pages[self.page].open(what),
             None => {}
         }
