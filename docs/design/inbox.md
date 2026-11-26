@@ -140,7 +140,7 @@
 |---|---|---|---|---|
 | IN0 样张 | 记录页、收集盒页（时间 / 主题两种分组、拖到半边白板）的网页样张，定稿纸质风格 | `lab/archive/old-canvas/inbox/`、`lab/*.html` | 无，可以马上做 | Opus（要审美） |
 | IN1 查询和收集盒 | 三个键、`[views.inbox]`；整理提示删 `place`。已做（ca5becf） | kb-command `query.rs`、`props.rs`、`assets/commands/defaults.toml`、`assets/prompts/organize.md` | 无；和 views.md 的 VW1 改同两份文件，排在 VW1 前面或并进 VW1 | Sonnet |
-| IN2 取文字 | 先做 OCR 小实验；kb-reader `extract/`（提取器表、Windows OCR，PDF 取字走文档线程最低优先级）；`extract` 表 | kb-reader `extract/`、kb-store 加表、根 `Cargo.toml` | reading.md RD1（PDFium 和文档线程） | Opus |
+| IN2 取文字（已合 f011550） | 先做 OCR 小实验；kb-reader `extract/`（提取器表、Windows OCR，PDF 取字走文档线程最低优先级）；`extract` 表 | kb-reader `extract/`、kb-store 加表、根 `Cargo.toml` | reading.md RD1（PDFium 和文档线程） | Opus |
 | IN3 导入 | kb-import（来源、Obsidian 映射、分批、取消、进度、投递口监听）、`kb import` | 新 crate `kb-import`、kb-cli、`scripts/check-deps.ps1` | IN2、canvas-objects.md CO2（`attach`、`import_file`） | Opus |
 | IN4 检索和读 | 附件文字进 fts / 向量、`page`、`read` 的 `files`；PDF → 来源皮肤 | kb-retrieval、kb-store 索引、kb-command `read.rs`、`search.rs`、主题的自动皮肤规则 | IN2（可与 IN3 并行） | Sonnet |
 | IN5 两个页面 | 记录页、收集盒页、拖到白板、全局快捷键、拖文件进窗口、导入进度 | kb-ui 页面部件、kb-app 页面和接线、主题 `[ui.*]` | IN0 主人看过、editor.md E1–E4（侧边栏、编辑页、插图）、IN1、IN3 | Opus |

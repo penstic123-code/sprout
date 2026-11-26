@@ -45,6 +45,7 @@
 | 派生表：附件文字 | 算：kb-reader 文档线程；写：kb-store 写入线程（经存储接口） | 检索、`read`、阅读页文字层（扫描版） | 只有取字结果写入；派生表版本升级时不清（重算贵） | 取完一份写一次 | SQLite `extract` |
 | 派生表：摘录位置 | kb-store 写入线程（`index.rs`，从摘录卡的 `source` 字段解析） | 阅读页画书上标记 | 不能直接改；摘录卡变了由写入流程重建 | 写入第 5 步 | SQLite `excerpt_index`（可重建） |
 | 读到哪 | kb-store 写入线程 | 阅读页 | 阅读页翻页停下时经命令线程交存储接口；不进操作日志 | 节流写 | SQLite `reading` |
+| 附件取出的文字 | kb-store `extract.rs`（写入线程，`Store::put_extract` 不等落盘） | `Store::extract` / `has_extract`（IN4 检索、阅读页） | kb-reader `extract::Extractor` 的 done 回调（文档线程最低档）；排队入口只有 `Vault::on_import`（`import_file` 之后）和打开时补取 | 放进文件、打开库 | SQLite `extract`（重算贵） |
 | 短编号 `#n` | kb-store `short_id.rs`（R13 名单）写入线程（AUTOINCREMENT 保证唯一） | 命令层 `model_text.rs`（唯一的换算处） | `render` 第一次给模型看某个 id 时经 `Store::short_ids` 分配；永不改 | 工具调用时 | SQLite `short_id`（不可重建） |
 | 摘录位置索引 | kb-store `excerpt_index.rs`（写入线程，随 `index::put` / `del`） | `Store::excerpts`（阅读页画标记） | 笔记写入时由 Markdown 解析 | 每次写笔记 | SQLite `excerpt_index`（可重建） |
 | 卡的 `updated` 键 | kb-store `updated_index.rs`（写入线程，`absorb` 里随改动写；表空时从 op_log 重算） | query 键 `updated`（只排序、比大小），经 `Snapshot::updated` | 不能直接改；撤销是新操作，值前进 | 写入第 5 步 | SQLite `updated_index`（可重建） |

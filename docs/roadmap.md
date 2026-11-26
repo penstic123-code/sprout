@@ -469,9 +469,9 @@
   3. ~~第二次批审~~ 已做：[review/2026-11-25-batch7.md](review/2026-11-25-batch7.md)，修复包 fix7s（含上面第 2 条 elbow 遗留）、fix7a。
 - **第八批收尾**：全套测试、空闲时 perf-gate；截图不确定（同一程序连跑两次 79 张里 14 张不同）开小包修；`x-id` / `x-command-args` 两个 schema 标记拿实验室副本真调一次模型确认不被拒。
 - **主人 2026-11-25：整体布局之后可能大改**。派包把"里子"（数据、命令、排版引擎、命中、状态）和"外壳"（摆在屏幕哪儿）分开：里子做好，外壳每页一个小函数、数在主题里、不抠细节。画面为主的包（E6 搜索浮层、E7 设置页、闪卡页、主页看板）等主人定布局，先做跟布局无关的。
-- **E2 留下的**：双击已有卡暂时不再原地编辑（E3 在页上编辑后恢复）；行内加粗、双链下划线没画（要 kb-render 的分段样式，放 E3）；建议关系的确认 / 拒绝没做；元信息"改于"等 `updated`（decisions.md 2026-11-25）；面包屑区域名和框名相同时重复；长笔记每帧重排，卡了再缓存。
+- **E2 留下的**：建议关系的确认 / 拒绝没做；元信息"改于"等 `updated`（decisions.md 2026-11-25）；面包屑区域名和框名相同时重复；长笔记每帧重排，卡了再缓存。
 - **R6 留下的**：三处 `Measure` 没拿用户字体，随 E7。
-- **然后按波次**：P11 余下 E3 所见即所得（里子） → E4、E5；E6 全局搜索、E7 设置页（E1 已留 `Opens::Search` / `Opens::Settings` 待换成页面）。再 RD2（已合）、RD3（已合）、upd 卡的 `updated` 键（已合，959738e；页头"改于"归 S1）→ IN2（取字，用自己的 `kb_reader::Client`，`Tier::Import`）→ IN3、IN4 / RD4–6；导出（待设计，见待办）；VW1–8；P12 闪卡（揭示 = 撕开盖着的纸）；B / S / M 同步备份。
+- **然后按波次**：P11 E3 所见即所得已合（8bb6e9a：kb-text、行内样式、写回只换改过的块、`[[` 补全；限制：粗斜体写回成粗体、HTML 注释块会被转义、列表记号统一成 "- "、打字到屏底不自动滚、Shift+点不扩选）→ E4、E5；E6 全局搜索、E7 设置页（E1 已留 `Opens::Search` / `Opens::Settings` 待换成页面）。再 RD2（已合）、RD3（已合）、upd 卡的 `updated` 键（已合，959738e；页头"改于"归 S1）→ IN2 取文字已合（f011550：kb-reader `extract/`、Windows OCR、`extract` 表、`Vault::on_import` 排队、打开时补取；OCR 实测见 review/2026-11-26-in2-ocr.md；欠：每次打开都给附件算哈希，多了再缓存；app 里阅读和取字要共用一个 `Reader`）→ IN3、IN4 / RD4–6；导出（待设计，见待办）；VW1–8；P12 闪卡（揭示 = 撕开盖着的纸）；B / S / M 同步备份。
 - **流程**：每包一个 worktree（`C:\rust\wt\<名>`，`Z:\rust\target\<名>`），固定规矩见 anti-mess-workflow；每包简报附上 [package-rules.md](package-rules.md)（先核现状、文件范围、不做什么、交回清单）。多个包同时从零编译会把 CPU 打满，perf-gate 要等负载 < 25%。
 ustwt<名>`，`Z:
 ust	arget<名>`），固定规矩见 anti-mess-workflow；每包简报附上 [package-rules.md](package-rules.md)（每包：先核现状、文件范围、不做什么、交回清单）。多个包同时从零编译会把 CPU 打满，perf-gate 要等负载 < 25%。
@@ -480,7 +480,7 @@ ust	arget<名>`），固定规矩见 anti-mess-workflow；每包简报附上 [pa
 各设计的拆包表在设计文档里，包名：restyle R1–R7（design/restyle-build.md）、RX1–3（recursive-expand.md）、CO1–3（canvas-objects.md）、E1–8（editor.md）、IN0–5（inbox.md）、RD1–6（reading.md）、VW1–8（views.md）、T1–6（tokens.md）、B1–2 / S1–3 / M0–1（sync.md）。撞车判据见 [ownership.md](ownership.md) 末节；下面的先后已经按设计交叉审查排开。
 
 - 硬顺序（同一文件，必须一个接一个）：
-  - 升 schema 的包：T1（已合）→ CO1（已合）→ T3（已合）→ RD3（已合，derived 版本 7）→ IN2 → VW3 → T6 → S2。
+  - 升 schema 的包：T1（已合）→ CO1（已合）→ T3（已合）→ RD3（已合）→ upd（已合，derived 版本 8）→ IN2（已合，extract 表不进 VERSIONS）→ VW3 → T6 → S2。
   - 主题：R1（已合）→ R2（新字段一次加齐，已合）→ R3、R4、R5、R7（已合）→ 之后才是 CO1（已合）、RX1（已合）、RX2、E2、VW2、RD4。
   - board.rs：包 18（已合）→ RX1（已合）→ RX2；RX2 在 R4 之后（共用 edge.rs）。
   - 设置：包 19（已合）→ R6 → E7；T4（已合）不和 E7 并行。
