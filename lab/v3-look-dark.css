@@ -1,1 +1,172 @@
-/* 风格试样：深色画廊（&look=dark），只在 body.vj.look-dark 下生效 */
+/* 风格试样：深色画廊（&look=dark），只在 body.vj.look-dark 下生效。
+   思路：夜里的展厅。桌面是暖炭黑，中间一盏灯；界面外壳（导航、聊天栏、按钮）退到暗处，用暖灰字 + 发丝线；
+   卡和文件夹是被灯照着的象牙色卡纸 —— 有厚度（顶亮边 + 底下两道纸边）、有纸齿、落一道贴地的硬影和一片宽的软影。
+   做法只有两层令牌：body 上是"暗处"的一套；纸类元素（名单见 §2）在自己身上把同名令牌换回"纸"的一套，
+   所以各屏 CSS 不用改，凡是写 var(--face)/var(--ink) 的地方自动分对暗处和纸上。 */
+
+/* 系统装的 Noto 是可变字体，按家族名有时匹配不到，用 local() 登记成本文件自己的名字 */
+@font-face { font-family: 'Gallery Serif'; font-weight: 200 900; src: local('Noto Serif SC'), local('NotoSerifSC-VF'), local('Noto Serif SC Regular'), local('NotoSerifSC-Regular'); }
+@font-face { font-family: 'Gallery Sans'; font-weight: 100 900; src: local('Noto Sans SC'), local('NotoSansSC-VF'), local('Noto Sans SC Regular'), local('NotoSansSC-Regular'); }
+
+/* ───────── 1. 暗处：桌面、外壳、字 ───────── */
+body.vj.look-dark {
+  /* 页面脚本会在 body 的 style 上写 --page: var(--page-cool)（行内压过本文件），所以三个来源色一起改 */
+  --page-paper: #161514; --page-cool: #161514; --page-warm: #161514; --page: #161514;
+  --panel-j: #1C1B19;
+  --face: #242220;          /* 外壳上凸起的小件：导航条、搜索框、输入框、圆钮 */
+  --inset: #2A2825;
+  --tray: #121110;
+  --page-hi: #1E1D1B;
+  --hover: rgba(255, 248, 235, .05);
+  --ink: #ECE6DB;           /* 暗处的字：象牙白，不用纯白 */
+  --ink-2: #B5AEA3;
+  --ink-3: #847E75;
+  --ink-4: rgba(236, 230, 219, .22);
+  --focus: rgba(236, 230, 219, .5);
+  --hair-c: rgba(255, 248, 235, .08);
+  --track: rgba(255, 248, 235, .08);
+  /* 外壳的影：暗处靠一圈发丝线认边，影只要一点 */
+  --edge: inset 0 1px 0 rgba(255, 248, 235, .06), inset 0 0 0 1px rgba(255, 248, 235, .05);
+  --edge-ink: inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 -1px 0 rgba(0, 0, 0, .25);
+  --e1-lite: 0 1px 2px rgba(0, 0, 0, .5);
+  --e1: 0 1px 2px rgba(0, 0, 0, .55), 0 8px 18px -8px rgba(0, 0, 0, .6);
+  --e2: 0 2px 4px rgba(0, 0, 0, .55), 0 18px 36px -14px rgba(0, 0, 0, .7);
+  --s-ctl: var(--edge), var(--e1-lite);
+  --s-card: var(--edge), var(--e1);
+  --s-float: var(--edge), var(--e2);
+  --s-press: var(--edge);
+  --s-ink: var(--edge-ink), var(--e1-lite);
+  --well: inset 0 1px 2px rgba(0, 0, 0, .6), inset 0 -1px 0 rgba(255, 248, 235, .04);
+  /* 圆角收一档：卡 12、整张纸 14，小件 7–9；不再有胶囊 */
+  --r-s: 5px; --r-ctl: 7px; --r-m: 9px; --r-card: 12px; --r-l: 14px; --r-pill: 8px;
+  /* 字：界面一律无衬线，展示字（标题、大数字）单独用衬线（§4） */
+  --font: 'Gallery Sans', 'Noto Sans SC', sans-serif;
+  --serif: 'Gallery Serif', 'Noto Serif SC', 'PB Serif', serif;
+  --tr-s: .02em; --tr-m: .03em; --tr-l: .01em; --tr-xl: 0em; --tr-tight: 0em;
+  --t-title: 500 18px/1.35 var(--serif);
+  --t-num: 300 64px/1 var(--serif);
+  /* 区域色：同色相，压明度、留住彩度 —— 深而饱满（深黄、深蓝、青绿），不是粉彩。
+     外壳上只用在页签、细线、进度；内容里（封面、文件夹色面）才成片用 */
+  --v-coral: oklch(.62 .13 35);
+  --v-sun: oklch(.76 .14 80);
+  --v-lime: oklch(.70 .13 125);
+  --v-teal: oklch(.58 .09 185);
+  --v-sky: oklch(.55 .11 250);
+  --v-violet: oklch(.55 .11 295);
+  --v-green: oklch(.62 .12 150);
+  --sticky: oklch(.84 .06 88);
+  /* 纸：象牙卡纸，一份写在这里，§2 的名单引用 */
+  --paper: #EDE8DF;
+  --paper-in: #E2DCD0;
+  --paper-ink: #24211D;
+  --paper-ink-2: #4B463F;
+  --paper-ink-3: #857E73;
+  /* 卡纸的厚度：顶上一线亮、底下一线暗（面内），面外再露两道纸边（浅一道、深一道），像一张有厚度的卡纸被侧光照着 */
+  --paper-edge: inset 0 1px 0 rgba(255, 253, 248, .85), inset 0 -1px 0 rgba(110, 92, 64, .16);
+  --paper-stock: 0 1px 0 #C8BFB0, 0 2px 0 #7F776A;
+  /* 两层影：贴地那一道又紧又黑，往外一片宽而淡；浮起来的卡两层都拉远 */
+  --paper-rest: 0 3px 3px -1px rgba(0, 0, 0, .65), 0 22px 40px -12px rgba(0, 0, 0, .75);
+  --paper-lift: 0 6px 6px -2px rgba(0, 0, 0, .55), 0 36px 64px -16px rgba(0, 0, 0, .85);
+  /* 纸齿：一张很淡的噪点，只叠在纸面上 */
+  --tooth: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .32 0 0 0 0 .27 0 0 0 0 .2 .32 0 0 0 -.13'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  /* 桌面：中间一盏灯，四周暗下去 */
+  background: radial-gradient(ellipse 70% 75% at 58% 42%, #23211E 0%, #191816 55%, #111010 100%) fixed, #161514;
+  color: var(--ink);
+}
+body.vj.look-dark[data-v=d] :is(#main, #chat, #side) { background: transparent; }
+body.vj.look-dark .zen { background: radial-gradient(ellipse 60% 70% at 50% 45%, #25231F 0%, #181715 60%, #100F0E 100%), #161514; }
+body.vj.look-dark [style*="--rv"] {
+  --rv-soft: color-mix(in oklab, var(--rv) 18%, var(--face));
+  --rv-line: oklch(from var(--rv) .58 c h);
+  --rv-tray: oklch(from var(--rv) .19 .008 h);   /* 白板区域托盘：暗处里比桌面再沉一档，只带一丝区域色相 */
+}
+
+/* ───────── 2. 纸：被灯照着的东西，令牌换回纸的一套 ───────── */
+body.vj.look-dark :is(.fp, .fo, .fcz .fcard, .fcz .under, .dk, .hm-box, .hm-note, .fhit) {
+  --face: var(--paper);
+  --inset: var(--paper-in);
+  --hover: rgba(60, 48, 30, .05);
+  --ink: var(--paper-ink);
+  --ink-2: var(--paper-ink-2);
+  --ink-3: var(--paper-ink-3);
+  --ink-4: rgba(36, 33, 29, .3);
+  --track: rgba(36, 33, 29, .08);
+  --edge: var(--paper-edge);
+  --s-ctl: var(--paper-edge), 0 1px 0 #C8BFB0, 0 2px 3px rgba(0, 0, 0, .25);
+  --s-card: var(--paper-edge), var(--paper-stock), var(--paper-rest);
+  --s-float: var(--paper-edge), var(--paper-stock), var(--paper-lift);
+  --edge-ink: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -1px 0 rgba(0, 0, 0, .4);
+  --s-ink: var(--edge-ink), 0 1px 2px rgba(0, 0, 0, .25);
+  color: var(--ink);
+}
+/* 纸面都叠一层纸齿（底色照旧，只加图） */
+body.vj.look-dark :is(.ffr, .fpk i, .fof, .fob, .fcz .fcard, .fcz .under, .dk .cd, .hm-box, .hm-note) { background-image: var(--tooth); }
+
+/* 展示字（标题、大数字、题面）换衬线：v3.html 有一条 body.vh * { font-family: var(--font) !important }，
+   直接写 font-family 会被压掉，所以在这些元素上把 --font 本身换成衬线 */
+body.vj.look-dark :is(.fch h2, .ptitle h2, .fch .big b, .fsh b, .fp .dt, .fp .df b, .fof b, .fcz .q, .fcz .az p, #chat .hd .t, .dk .tt, .hm-note .tt, .hm-hd b, .hm-hd h2) { --font: var(--serif); }
+
+/* ───────── 3. 闪卡首页 ───────── */
+/* 文件夹后片：一整片深而饱满的卡包色（有上亮下暗的色深），页签同色；在暗处像一只彩色纸夹被灯照着 */
+body.vj.look-dark .fbk { background: linear-gradient(175deg, color-mix(in oklab, var(--rv) 88%, #fff), color-mix(in oklab, var(--rv) 82%, #000)); background-color: var(--rv); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), inset 0 -1px 0 rgba(0, 0, 0, .25), 0 1px 0 color-mix(in oklab, var(--rv) 60%, #000), var(--paper-rest); }
+body.vj.look-dark .fbk::before { top: -9px; height: 13px; width: 38%; border-radius: 6px 6px 0 0; background: color-mix(in oklab, var(--rv) 92%, #fff); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3); }
+body.vj.look-dark .fp:hover .fbk { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), inset 0 -1px 0 rgba(0, 0, 0, .25), 0 1px 0 color-mix(in oklab, var(--rv) 60%, #000), var(--paper-lift); }
+body.vj.look-dark .fpk i { border-radius: 5px; box-shadow: var(--paper-edge), 0 1px 0 #C8BFB0, 0 2px 3px rgba(0, 0, 0, .22); }
+/* 前片：顶上一线亮边当折口，往上落一道短影压在夹里的卡上 */
+body.vj.look-dark .ffr { border-radius: 4px 4px var(--r-card) var(--r-card); box-shadow: inset 0 1px 0 rgba(255, 253, 248, .9), inset 0 -1px 0 rgba(110, 92, 64, .16), 0 -3px 6px -2px rgba(40, 30, 15, .28); }
+body.vj.look-dark .fcv { box-shadow: inset 0 -1px 0 rgba(36, 33, 29, .12); }
+/* 没图的封面：卡包色满版、带色深（左上亮、右下沉），图标反白 */
+body.vj.look-dark .fcv.gl { background: radial-gradient(120% 140% at 20% 0%, color-mix(in oklab, var(--rv) 80%, #fff), var(--rv) 45%, color-mix(in oklab, var(--rv) 70%, #000)); }
+body.vj.look-dark .fcv.gl svg { stroke: rgba(255, 250, 240, .9); opacity: 1; }
+body.vj.look-dark .fp .df b { font: 400 20px/1 var(--serif); }
+body.vj.look-dark .fp .keep { height: 2px; width: 44px; background: rgba(36, 33, 29, .1); }
+/* 右边浮着的卡：衬线字题面；卡背只沾一点卡包色 */
+body.vj.look-dark .fof b { font-family: var(--serif); font-weight: 500; letter-spacing: 0; }
+body.vj.look-dark .fob { background-color: color-mix(in oklab, var(--paper) 93%, var(--rv)); }
+body.vj.look-dark .fsh .tab, body.vj.look-dark .fdk .fhd > .tab, body.vj.look-dark .fcz .cm i { width: 12px; height: 3px; border-radius: 1px; }
+/* 暗处的展示字：衬线、象牙白、细一点 */
+body.vj.look-dark :is(.fch h2, .ptitle h2) { font: 400 17px/34px var(--serif); letter-spacing: .04em; color: var(--ink-2); }
+body.vj.look-dark .fch .big b { font: 300 64px/1 var(--serif); color: var(--ink); }
+body.vj.look-dark .fsh b { font: 400 22px/1 var(--serif); letter-spacing: .02em; }
+body.vj.look-dark .fch .split { height: 2px; gap: 4px; }
+body.vj.look-dark .fch .split i, body.vj.look-dark .fch .legend i { border-radius: 1px; }
+body.vj.look-dark .fch .legend i { width: 10px; height: 2px; }
+/* 唯一的实色钮：在暗处它是一块亮象牙 */
+body.vj.look-dark :is(.fch .go, .fdone .go) { background: var(--ink) !important; color: #1A1816 !important; font: 500 15px/1 var(--font); letter-spacing: .04em; }
+body.vj.look-dark .fsr { background: transparent; box-shadow: inset 0 0 0 1px var(--hair-c); }
+
+/* ───────── 4. 复习卡 ───────── */
+body.vj.look-dark .fcz .fcard { box-shadow: var(--s-card); }
+body.vj.look-dark .fcz .fcard.drag { box-shadow: var(--s-float); }
+body.vj.look-dark .fcz .under { box-shadow: var(--paper-edge), var(--paper-stock); }
+body.vj.look-dark .fcz .u1 { background-color: #E3DDD3; }
+body.vj.look-dark .fcz .u2 { background-color: #D6CFC3; box-shadow: var(--paper-edge), var(--paper-stock), var(--paper-rest); }
+body.vj.look-dark .fcz .q { font: 400 44px/1.3 var(--serif); }
+body.vj.look-dark .fcz .q.long { font-size: 28px; }
+body.vj.look-dark .fcz .az p { font: 400 18px/1.85 var(--serif); }
+body.vj.look-dark .fcz .opt { background: transparent !important; box-shadow: inset 0 0 0 1px rgba(36, 33, 29, .12); font: 400 16px/1.4 var(--font) !important; }
+body.vj.look-dark .fcz .fcard:not(.judged) .opt:hover, body.vj.look-dark .fcz .opt.sel { background: var(--paper-in) !important; box-shadow: inset 0 0 0 1px rgba(36, 33, 29, .2); }
+body.vj.look-dark .fcz .opt.right { background: color-mix(in oklab, var(--paper) 84%, var(--v-green)) !important; box-shadow: inset 0 0 0 1px oklch(from var(--v-green) .55 c h / .5); }
+body.vj.look-dark .fcz .opt.wrong { background: color-mix(in oklab, var(--paper) 86%, var(--v-coral)) !important; box-shadow: inset 0 0 0 1px oklch(from var(--v-coral) .55 c h / .5); }
+body.vj.look-dark .fcz .opt.miss { background: transparent !important; box-shadow: inset 0 0 0 1px oklch(from var(--v-green) .55 c h / .5); }
+body.vj.look-dark .fcz .stamp { background: var(--inset); }
+body.vj.look-dark .fcz .prog > i { background: var(--track); height: 2px; }
+
+/* ───────── 5. 外壳：导航、聊天栏、白板 ───────── */
+body.vj.look-dark[data-v=d] #side :is(.rb, .me) { color: var(--ink-2); }
+body.vj.look-dark[data-v=d] #side .tabs, body.vj.look-dark[data-v=d] .tools { background: #1F1E1B; box-shadow: var(--s-float); }
+body.vj.look-dark[data-v=d] #chat::before { background: var(--panel-j); box-shadow: inset 0 0 0 1px var(--hair-c), 0 18px 40px -16px rgba(0, 0, 0, .7); }
+body.vj.look-dark[data-v=d] #chat .hd .t { font: 400 15px/1.4 var(--serif); color: var(--ink); letter-spacing: .03em; }
+body.vj.look-dark[data-v=d] .ai-msg { font: 400 14px/1.75 var(--font); color: var(--ink-2); }
+body.vj.look-dark[data-v=d] .me-msg { background: var(--inset); color: var(--ink); }
+body.vj.look-dark[data-v=d] .ref { background: transparent; box-shadow: inset 0 0 0 1px var(--hair-c); }
+body.vj.look-dark[data-v=d] .ref::before { width: 2px; }
+body.vj.look-dark[data-v=d] .compose { background: #1F1E1B; box-shadow: inset 0 0 0 1px var(--hair-c); }
+body.vj.look-dark[data-v=d] .compose .rb.dark { background: var(--ink); color: #1A1816; }
+body.vj.look-dark[data-v=d] .fr { box-shadow: inset 0 0 0 1px rgba(255, 248, 235, .04); }
+body.vj.look-dark[data-v=d] .dk .tt { font: 500 18px/1.35 var(--serif); }
+body.vj.look-dark[data-v=d] .dk.narrow .tt { font-size: 16px; }
+body.vj.look-dark[data-v=d] .dk.folder .cd::before { height: 12px; top: -8px; border-radius: 4px 4px 0 0; background: color-mix(in oklab, var(--rv) 80%, #CEC6B8); }
+body.vj.look-dark[data-v=d] .dk.sticky .cd { background-color: var(--sticky); }
+/* 白板区域托盘：暗处里压下去的一块浅槽 —— 比桌面再沉一档、只带一丝区域色相，上沿一线内影、下沿一线微光 */
+body.vj.look-dark #world .fr:not(.tile) { background: var(--rv-tray); box-shadow: inset 0 2px 6px rgba(0, 0, 0, .55), inset 0 0 0 1px rgba(0, 0, 0, .25), 0 1px 0 rgba(255, 248, 235, .05); }
