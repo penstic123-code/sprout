@@ -875,6 +875,23 @@ body.vj[data-v=d] .ed-count{writing-mode:horizontal-tb;top:auto;transform:none;l
 .zen .ref b{font:400 13px/1.4 var(--font);color:var(--ink);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .zen .ref span{font:var(--t-ui-meta);color:var(--ink-3)}
 .zen .caret{display:inline-block;width:1.5px;height:1.15em;background:var(--ink);vertical-align:-.2em;margin-left:2px}
+/* 交互：空纸的占位字、打开 / 关上的动作（纸从下面 14px 浮上来，桌面淡入；关上反过来） */
+.zen [data-ph]:empty::before{content:attr(data-ph);color:var(--ink-3);opacity:.6}
+.zen [contenteditable]{outline:none;min-height:1.2em}
+.zen .body[contenteditable]{min-height:50vh}
+.zen{animation:zen-in .18s ease-out}
+.zen .sheet{animation:sheet-in .26s cubic-bezier(.2,.8,.2,1)}
+.zen.out{animation:zen-in .16s ease-in reverse forwards}
+.zen.out .sheet{animation:sheet-in .16s ease-in reverse forwards}
+@keyframes zen-in{from{opacity:0}}
+@keyframes sheet-in{from{transform:translate(-50%,14px)}}
+body.vj .dk{cursor:pointer}
+body.vj .dk .cd{transition:box-shadow .18s}
+body.vj .dk:hover .cd{box-shadow:var(--edge),var(--e2)}
+body.vj .far .fr .nm{cursor:pointer}
+body.vj #chat .digest b.bump{animation:bump .5s}
+@keyframes bump{40%{color:var(--v-sun);transform:scale(1.25)}}
+body.vj #chat .digest b{display:inline-block}
 /* 纸底一行状态：浮在纸上，不另起条 */
 .zen .zfoot{position:absolute;left:50%;bottom:18px;width:min(720px,calc(100% - 48px));transform:translateX(-50%);padding:0 84px;display:flex;align-items:center;gap:8px;font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.06em;z-index:2}
 .zen .zfoot .ztools{display:flex;gap:8px}
@@ -1225,7 +1242,10 @@ function farLinks() {
     return [[x0, a.y + a.h], [x0, my], [x1, my], [x1, b.y]];
   });
 }
+let farAdded = false;   // 交互里会反复进出远看，区域只加一次
 function addFarRegions() {
+  if (farAdded) return;
+  farAdded = true;
   const G = 16, PAD = 24, TOP = 68;
   for (const r of FAR_REGIONS) {
     let x = r.x + PAD, y = r.y + TOP, rowH = 0, bottom = y;
@@ -1316,10 +1336,10 @@ function landD() {
     ${W([[440, 112], [440, 64], [500, 64], [500, 112]], 13)}${W([[432, 66], [446, 50], [494, 50], [508, 66]], 14)}${W([[456, 112], [456, 84], [474, 84], [474, 112]], 15)}${W([[482, 76], [494, 76], [494, 88], [482, 88], [482, 76]], 16)}
     ${W([[150, 30], [158, 26], [166, 30]], 17)}${W([[380, 40], [390, 36], [400, 40]], 18)}</svg>`;
 }
-function board(far) {
+function board(far, zArg) {
   const m = $('main');
   const bw = m.clientWidth, bh = m.clientHeight;
-  if (far && PJ) return boardFarJ(m, bw, bh);
+  if (far && PJ) return boardFarJ(m, bw, bh, zArg);
   const z = far ? Math.min(.62, bw / 1720, (bh - 90) / 1120) : V === 'd' ? Math.min(1.1, bw / 1200, (bh - (PF && !PG ? 222 : PH ? 236 : E ? 200 : 150)) / 745) : Math.min(1.2, bw / 1200, (bh - 80) / 770);
   const ox = far ? (bw - 1660 * z) / 2 : 14 * z, oy = far ? 64 + (bh - 90 - 1100 * z) / 2 : V === 'd' ? 70 : 54;
   const frames = F.filter((f) => far || f.y < 780).map((f) => `<div class="fr" style="left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px;--fc:var(${f.c})"><div class="nm ${V === 'd' ? '' : 'hand'}">${V === 'd' ? '<i></i>' : ''}${f.name}<small>${f.n}<em> 张</em></small></div></div>`).join('');
@@ -1346,13 +1366,13 @@ function board(far) {
 //   lod1 近看原样缩小；lod2 标题照缩，正文变浅灰条；lod3 卡上不放字，只留形状、照片和颜色。
 // 切换点由"屏上最小可读字号"推出来：正文 14px（--t-body）缩到 7px 以下换灰条，标题 19px（--t-title）缩到 6.5px 以下换灰条
 const FAR_BODY_Z = 7 / 14, FAR_TITLE_Z = 6.5 / 19;
-function boardFarJ(m, bw, bh) {
+function boardFarJ(m, bw, bh, zArg) {
   addFarRegions();
   const x0 = Math.min(...F.map((f) => f.x)), y0 = Math.min(...F.map((f) => f.y));
   const x1 = Math.max(...F.map((f) => f.x + f.w), ...N.map((n) => n.x + n.w)), y1 = Math.max(...F.map((f) => f.y + f.h), ...N.map((n) => n.y + n.h));
   const top = 92, bottom = 84, side = 40;
   // &z= 指定缩放（看每一档用），不给就整块白板缩进窗口
-  const z = +Q.get('z') || Math.min((bw - 2 * side) / (x1 - x0), (bh - top - bottom) / (y1 - y0));
+  const z = zArg || +Q.get('z') || Math.min((bw - 2 * side) / (x1 - x0), (bh - top - bottom) / (y1 - y0));
   const ox = (bw - (x1 - x0) * z) / 2 - x0 * z, oy = top - y0 * z + ((bh - top - bottom) - (y1 - y0) * z) / 2;
   const frames = F.map((f) => `<div class="fr" style="left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px;--rv:var(${VIVID[MUTED[f.c]]});--rc:var(${MUTED[f.c]})"><div class="nm"><i></i><b>${f.name}</b><small>${f.n}</small></div></div>`).join('');
   const lines = [...L.filter((_, i) => i !== 3), ...farLinks()].map((p) => { const e = p[p.length - 1], r = (3 / z).toFixed(1); return `<path class="ln" d="${orth(p, 14)}"/><circle class="dt" cx="${p[0][0]}" cy="${p[0][1]}" r="${r}"/><circle class="dt" cx="${e[0]}" cy="${e[1]}" r="${r}"/>`; }).join('');
@@ -1429,9 +1449,25 @@ function applyJ(m, world, items, keep) {
 /* ───── j 编辑页：沉浸。导航、对话栏、白板都退下，桌面上只剩一张纸 ─────
    同一张纸两种来路：从白板上的卡点开（s=page，路径 = 区域）；右上角"＋"新建（s=new，路径 = 收集盒，关掉后进收集盒等今晚整理）。
    纸外只有三样：左上返回 + 路径，右上"⋯"，纸底一行状态。 */
-function pageJ(isNew) {
+function pageJ(isNew, n) {
   const caret = '<i class="caret"></i>';
-  const doc = isNew ? `
+  const fr = n && F.find((f) => f.id === n.f), rv = `var(${VIVID[MUTED[(n && (n.c || fr?.c)) || '--lav']]})`;
+  const rich = !isNew && (!n || n.tt === '土地财政是发动机');
+  // 交互里新建是一张真的空纸（可以打字）；静态截图 s=new 用写了一半的样例
+  const blank = isNew && n === 'blank';
+  const doc = blank ? `
+      <h1 contenteditable="plaintext-only" data-ph="标题"></h1>
+      <div class="meta"><span>11 月 25 日 23:12</span></div>
+      <div class="body" contenteditable="plaintext-only" data-ph="记点什么…"></div>`
+    : !isNew && !rich ? `
+      <h1>${n.tt || n.cap || n.name || n.by}</h1>
+      <div class="meta"><span>11 月 ${n.d ? n.d.split('.')[1] || 24 : 24} 日</span>${(n.tags || '').split(' ').filter(Boolean).map((t) => `<span class="ztag"><i style="background:${rv}"></i>${t}</span>`).join('')}</div>
+      <div class="body">
+        ${n.k === 'quote' ? `<blockquote style="border-color:${rv}">${n.q}</blockquote><p>— ${n.by}</p>` : ''}
+        ${n.ph ? `<figure>${photo(n.ph)}<figcaption><span>${n.cap || n.name}</span><span>${n.d || ''}</span></figcaption></figure>` : ''}
+        ${n.bd ? `<p>${n.bd}</p>` : ''}${n.kids ? n.kids.map((k) => `<p>– ${k}</p>`).join('') : ''}
+      </div>`
+    : isNew ? `
       <h1>周六去旧书市</h1>
       <div class="meta"><span>11 月 25 日 23:12</span></div>
       <div class="body">
@@ -1450,12 +1486,13 @@ function pageJ(isNew) {
         <p>停下来的那一刻，债务就露出来了。${caret}</p>
       </div>
       <div class="links"><div class="ref" style="--rv:var(--v-violet)"><b>债务与风险</b><span>读书</span></div><div class="ref" style="--rv:var(--v-lime)"><b>结构：三段一转折</b><span>写作</span></div></div>`;
-  const path = isNew ? '<span class="inbox"><i></i>收集盒</span>' : `<span>读书</span>${ic('chev')}<span>置身事内</span>`;
-  const status = isNew ? '<span>已保存</span><span class="sp"></span><span class="ztools">' + ['img', 'mic', 'clip'].map((k) => `<span class="zb">${ic(k)}</span>`).join('') + '</span>' : '<span>已保存</span><span class="sp"></span><span>186 字</span>';
+  const path = isNew ? '<span class="inbox"><i></i>收集盒</span>' : (rich ? ['读书', '置身事内'] : (fr ? fr.name.split(' · ') : ['首页'])).map((t) => `<span>${t}</span>`).join(ic('chev'));
+  const status = isNew ? (blank ? '<span></span>' : '<span>已保存</span>') + '<span class="sp"></span><span class="ztools">' + ['img', 'mic', 'clip'].map((k) => `<span class="zb">${ic(k)}</span>`).join('') + '</span>' : `<span>已保存</span><span class="sp"></span><span>${rich ? 186 : (n.bd || n.q || '').length} 字</span>`;
   document.body.insertAdjacentHTML('beforeend', `<div class="zen">
     <div class="zbar"><span class="zb back">${ic('chev')}</span><span class="zpath">${path}</span><span class="sp"></span><span class="zb">${ic('more')}</span></div>
     <article class="sheet"><div class="zink">${doc}</div></article>
     <div class="zfoot">${status}</div></div>`);
+  return document.body.lastElementChild;
 }
 
 /* ───── 编辑页：半宽压在白板上 ───── */
@@ -1583,5 +1620,6 @@ document.fonts.ready.then(() => {
   document.fonts.ready.then(() => requestAnimationFrame(() => (document.body.dataset.ready = 1)));
 });
 </script>
+<script src="v3-flow.js"></script>
 </body>
 </html>
