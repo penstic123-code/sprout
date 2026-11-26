@@ -74,17 +74,38 @@ $rules += @{ Id = 'R8b'; Level = '黄'; Find = {
     }
 } }
 
-# R9 黄·基线（查：kb-scene、kb-ui、kb-command/commands 里的浮点字面量，放过 0、0.5、1、2；
-# 防：尺寸、条数写死在代码里，改设置不生效。老账冻在 baseline.txt；要保留的新字面量（噪声常数、数学常数）
-# 只能在这里的白名单里逐条写理由，现在没有）。
-$rules += @{ Id = 'R9'; Level = '黄'; Baseline = $true; Find = {
-    $num = [regex]'(?<![\w.])\d+\.\d+(?:e-?\d+)?(?:f32|f64)?\b'
-    foreach ($f in $files | Where-Object { $_.Path -match '^crates/(kb-scene|kb-ui)/src/|^crates/kb-command/src/commands/' }) {
+# R9 红·基线（查：kb-scene、kb-ui、kb-command/commands 里的浮点字面量，放过 0、0.5、1、2；
+# 防：尺寸、条数、图标坐标写死在代码里，改设置不生效。老账冻在 baseline.txt；要保留的新字面量（噪声常数、数学常数）
+# 只能在这里的白名单里逐条写理由，现在没有。
+# 2026-11-26 由黄转红：它原来就抓得到 capsule.rs 的 0.62 和 proposals.rs 的勾叉坐标，但黄项只列出、基线又没冻，
+# 52 条老账混在输出里没人看。红 + 冻结之后，新增的一条都会挡合入）。
+$num = [regex]'(?<![\w.])\d+\.\d+(?:e-?\d+)?(?:f32|f64)?\b'
+function Float-Literals([object[]]$set) {
+    foreach ($f in $set) {
         foreach ($t in $f.Lines | Where-Object { $_ -match '\d\.\d' }) {
             $code = ($t -replace '//.*$', '') -replace '"[^"]*"', '""'
             foreach ($m in $num.Matches($code)) {
                 if ($m.Value -notmatch '^(0\.0|0\.5|1\.0|2\.0)(f32|f64)?$') { Hit $f.Path $t; break }
             }
+        }
+    }
+}
+$rules += @{ Id = 'R9'; Level = '红'; Baseline = $true; Find = {
+    Float-Literals ($files | Where-Object { $_.Path -match '^crates/(kb-scene|kb-ui)/src/|^crates/kb-command/src/commands/' })
+} }
+
+# R15 黄·基线（查：kb-app 的版面和外壳文件里的浮点字面量（同 R9 的放行）、十六进制色 0x…、Rgba(/rgb( 构造——
+# 文件名单按模式取：layers / board_status / crumbs / toolbar / board_menu / me_layout / *place.rs，
+# 加 float_bar、user_page、plan_page、read_page、recall_page、inbox_page、settings_page 整个目录；截图、测试文件不算；
+# 防：版面的尺寸、间距、颜色写死在代码里，以后改版面要翻代码。数字归 theme / settings，代码只算位置。
+# 老账冻在 baseline.txt 只减不增；清完一个文件的老账后，这条改红）。
+$shell = '^crates/kb-app/src/((float_bar|user_page|plan_page|read_page|recall_page|inbox_page|settings_page)/|(layers|board_status|crumbs|toolbar|board_menu|me_layout|\w*place)\.rs$)'
+$rules += @{ Id = 'R15'; Level = '黄'; Baseline = $true; Find = {
+    $set = $files | Where-Object { $_.Path -match $shell -and $_.Path -notmatch '/tests/|_tests\.rs$|shots\.rs$' }
+    Float-Literals $set
+    foreach ($f in $set) {
+        foreach ($t in $f.Lines) {
+            if (($t -replace '//.*$', '') -match '\b0x[0-9a-fA-F]{6,8}\b|\b(Rgba|rgb|rgba)\(') { Hit $f.Path $t }
         }
     }
 } }

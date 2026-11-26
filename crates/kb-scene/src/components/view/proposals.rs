@@ -8,7 +8,6 @@ use crate::{
     components::Hit,
     draw::{Align, Rect},
     painter::Painter,
-    path::polyline,
     sheet,
 };
 
@@ -49,13 +48,9 @@ impl Drawing for Proposals {
             p.text(&row.title, &st.body, b[0], parts::text_top(&st.body, k, y, pitch), (yes[0] - b[0] - st.padding * k).max(0.0), Align::Start, 1.0);
             for (r, tick) in [(yes, true), (no, false)] {
                 sheet::paint(p, r, &round, round.fill);
-                let [cx, cy] = [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0];
-                // 勾：左短右长；叉：两条斜线。图标占 band 见方，居中。
-                let strokes: &[&[[f32; 2]]] = if tick { &[&[[-0.5, 0.05], [-0.15, 0.4], [0.5, -0.35]]] } else { &[&[[-0.45, -0.45], [0.45, 0.45]], &[[0.45, -0.45], [-0.45, 0.45]]] };
-                for s in strokes {
-                    let pts: Vec<[f32; 2]> = s.iter().map(|q| [cx + q[0] * half * 2.0, cy + q[1] * half * 2.0]).collect();
-                    p.line(&polyline(&pts, false), round.strike.color, round.strike.width * k, [0.0, 0.0], sub + 1 + tick as u32);
-                }
+                // 勾 / 叉是主题里的线描图标，占 band 见方、居中。
+                let at = [(r[0] + r[2]) / 2.0 - half, (r[1] + r[3]) / 2.0 - half];
+                p.doodle(if tick { "check" } else { "close" }, at, half * 2.0, round.strike.color, round.fill, None, round.strike.width * k);
             }
         }
         if more {

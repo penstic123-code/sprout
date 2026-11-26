@@ -66,7 +66,6 @@ fn bare(p: &Pivot, theme: &Theme) -> bool {
 /// 展开的框：垫在卡下面的一张大纸（底色、高度、线框、粗栏线都在框的样子里；名字另画，压在框里的卡上面：`tab`）。
 /// 高度取 [elev.<f.elev>] 整组（主人 2026-11-26：区域是比卡低一档、微微凸起的平纸，[elev.tray]：两层很淡的落影，
 /// 没有内影和亮边；写成凹槽的 elev 也照画），落影和卡一样按纸的尺寸单位缩放，面和控件同一个画法（sheet::under / face）。
-/// 框样子里的 grain 已经不画（j 没有纸纹），只留给调色盘的纹理格读，B4b 一起删。
 pub fn open(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
     let f = p.look;
     if !bare(p, theme) {

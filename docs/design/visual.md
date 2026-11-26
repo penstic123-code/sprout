@@ -127,22 +127,17 @@ selection = "#3b6cf633"
 - 选皮肤也走 5.2 的分层：主题里每个功能有默认皮肤 `[kind.<名>] skin = "..."` → 区域 → 实例（`style` 命令写 `skin`）。样式层：`[node.<级>]` → 皮肤 → 功能 → 区域 → 实例 → 状态。同一个功能在不同区域、不同风格里可以穿不同皮肤。
 - 风格（一整份主题）= 一组皮肤加调色、字体、笔触。换风格不改任何功能。
 
-## 5.2b 调色盘（换纸色和皮肤）
+## 5.2b 浮条（换卡面、边框、标题装饰、字号）
 
-- 选中一张或几张卡，选区下方（放不下就上方）出一块小底，跟着相机走；这是给卡换纸色和皮肤的唯一入口。样子是白板浮条，见 [ui-redesign.md](ui-redesign.md)「白板编辑规矩」；卡面三种还是四种待主人定，见 [restyle-v3.md](restyle-v3.md) 第 5 节。
-- 上排纸色：纸白（清除），再按主题 `[paint] papers` 的顺序。涂色写实例覆盖 `tint = "<色板>"` 和 `fill = "@soft"`（旧数据里的 `@bg` 读作 `@soft`）：纸取那一家的淡底。已手写别的 `fill` 的只换 `tint`；手写覆盖解析不了的卡不改，状态句说明有几张没改（`kb_theme::PatchEdit`）。
-- 下排皮肤小样：第一块"自动"清掉 `skin`，再按 `[paint] skins`；小样按卡片真实画法缩小，按（主题版本、功能、大小）缓存。
-- 当前那块下面一道细墨线；选中的几张不一样就不标。点一块，选中的一起改，一次撤销。框和纸叠暂不能涂（框的画法不读实例覆盖）；拖动、框选、拖线时和树状图、聚焦里不出。色板是七个 OKLCH 区域色（加别名，数据不动），不再是六类色板加一档红，见 [restyle-v3.md](restyle-v3.md) 1.6。
-
-小样的纸比块的形状高时，按块的宽高比截短（只截短，不加长）。纸的厚度和纸外缘在小样里保底一个屏幕像素（miniature.rs），白板远看照旧省掉。
+- 选中卡后换样子的唯一入口是白板浮条（原调色盘，上下两排已拆掉），样子和选项见 [ui-redesign.md](ui-redesign.md)「白板编辑规矩」，代码在 kb-app `float_bar/`。浮条只写实例覆盖里 `face` `border` `heading` `text` 这几个"选哪一份"的名字和 `tint`，不写颜色、线宽；一次撤销。
+- 色板是七个 OKLCH 区域色（加别名，数据不动），见 [restyle-v3.md](restyle-v3.md) 1.6。已手写别的 `fill` 的只换 `tint`；手写覆盖解析不了的卡不改，状态句说明有几张没改（`kb_theme::PatchEdit`）。
 
 ## 5.2c 框的皮肤和背景
 
 - 区域样式三种（B1）：`[frame]` 本身是浅槽，`[frame.look.outline]` 只有边线（区域色深一档）、`[frame.look.none]` 只剩名字；退役的 rule / tag / noline 退回 `[frame]`。区域名跟着白板缩放（世界单位，最小 `stack.name_min` 屏幕像素），前面一枚区域实色小签、后面张数。收起的框画成文件夹：页签 + 满版封面照 + 名字和张数 + "– 标题"目录。
-- 框的样子 = `[frame]` → 框皮肤 `[frame.look.<名>]`（只写不同的字段，加载时合好）→ 枢纽卡实例覆盖里的 `frame`、`tint`/`fill`、`grain`，由 `Theme::frame_for` 合并，kb-scene `looks.rs` 缓存。
+- 框的样子 = `[frame]` → 框皮肤 `[frame.look.<名>]`（只写不同的字段，加载时合好）→ 枢纽卡实例覆盖里的 `frame`、`tint`/`fill`，由 `Theme::frame_for` 合并，kb-scene `looks.rs` 缓存。
 - 默认四种：细线（`[frame]` 本身）、`rule` 粗栏线、`tag` 纸签、`noline` 无线。
-- 背景不是皮肤：纸色 = `tint` + `fill = @soft`，纹理 = `grain`，无背景 = `fill = $clear`，三种距离下都只画边线和字。
-- 调色盘只选框时出三排；`[paint]` 加了 `frames`、`frame_scale`、`grain`、`pads`。
+- 背景不是皮肤：纸色 = `tint` + `fill = @soft`，无背景 = `fill = $clear`，三种距离下都只画边线和字。
 
 ## 5.3 语义缩放：一个形状，三组参数
 
@@ -163,7 +158,7 @@ selection = "#3b6cf633"
 - **字距**：`draw::Text.tracking`（em），kb-render 交给 parley 的 `LetterSpacing`、排版缓存的键带上它；量字的三处都用同一个值：kb-scene `measure.rs` 的估宽每个字加 `tracking` 个字号，kb-ui 的 `Measure::width` 和 kb-text `Measurer::width` 都多一个 `tracking` 参数。字体（自带 + 用户加的）由 `kb_text::fonts::install` 开窗前装一次，画字、量字、编辑页拿到同一批。
 - **图标**：`kb-scene/src/doodle.rs` 画干净的墨线（`Prim::Line`，圆头圆角），路径按图标边长放大，线宽是调用方给的屏幕像素（界面图标 `[ui.icon] stroke = $w_ico` × dpr），不随图标大小变。
 - **透明度层**：`Prim::Layer { clip, alpha, transform }` / `Unlayer`（vello `push_layer`），给子白板进出的交叉淡化和拖起的整块半透明用。
-- 纸纹（`Tile::Paper`）卡和纸都不再铺，渲染器的纹理留给闪卡封纸；`NodeStyle.grain` / 框的 `grain` 只剩调色盘纹理格读，B4b 一起删。
+- 纸纹（`Tile::Paper`）卡和纸都不再铺，渲染器的纹理留给闪卡封纸；`NodeStyle.grain` / 框的 `grain` 已删（cleanup10）。
 
 ## 按层级显示
 
