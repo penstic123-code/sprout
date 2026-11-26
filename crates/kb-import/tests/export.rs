@@ -101,3 +101,25 @@ fn export_round_trip() {
     assert!(dir2.join("files").join(&cup).is_file(), "附件跟着回来");
     assert!(snap.props[&a2.id].iter().any(|(k, v)| k == "tags" && v.contains("读书")));
 }
+
+/// 同名卡的文件名按"谁先写下"分，不是按 id 排：后写的卡 id 反而小，导出的文件名和双链仍和库里一致。
+#[test]
+fn export_uses_real_file_names() {
+    let dir = temp("vault-names");
+    let store = Arc::new(Vault::open(&dir).unwrap());
+    let settings = CmdSettings::load(None).unwrap();
+    let geometry = settings.space.geometry();
+    let engine = Engine::new(store.clone(), settings);
+    let (late, early) = ("01ARZ3NDEKTSV4RRFFQ69G5FAV", "01ARZ3NDEKTSV4RRFFQ69G5FAA");
+    exec(&engine, "create", json!({ "id": late, "title": "同名", "body": "先写的\n" }));
+    exec(&engine, "create", json!({ "id": early, "title": "同名", "body": "后写的\n" }));
+    exec(&engine, "create", json!({ "title": "读者", "body": "见 [[同名 2]]。\n" }));
+    assert!(dir.join("notes/同名 2.md").is_file(), "库里后写的叫「同名 2」");
+
+    let out = temp("out-names").join("导出");
+    let job = export::Job { store: store.clone(), vault: dir.clone(), out: out.clone(), notes: true, boards: false, geometry, settings: export::Settings::load(None).unwrap() };
+    export::run(&job, &Cancel::default(), &mut |_| {}).unwrap();
+    assert!(fs::read_to_string(out.join("notes/同名.md")).unwrap().contains(late));
+    assert!(fs::read_to_string(out.join("notes/同名 2.md")).unwrap().contains(early));
+    assert!(fs::read_to_string(out.join("notes/读者.md")).unwrap().contains("[[同名 2]]"), "双链仍指向后写的那张");
+}

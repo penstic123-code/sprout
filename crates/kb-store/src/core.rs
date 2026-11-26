@@ -130,6 +130,11 @@ impl Core {
         self.txn(|s| short_id::assign(&s.conn, ids).map_err(fail))
     }
 
+    /// 每篇笔记真实的文件名（不带 `.md`）：vault.rs 的写入线程调用，名字簿只在这条线程上。
+    pub fn file_stems(&self) -> HashMap<Id, String> {
+        self.names.files().map(|(id, f)| (id, f.path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default())).collect()
+    }
+
     /// 记读到哪（vault.rs 的写入线程调用）：单条写入，不进操作日志。
     pub fn set_reading(&mut self, book: Id, position: &str) -> Res<()> {
         reading::set(&self.conn, book, position).map_err(fail)

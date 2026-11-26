@@ -79,12 +79,6 @@ impl Names {
     }
 
     pub fn resolve(&self, target: &str) -> Option<Id> {
-        if let Some(id) = self.stems.get(target) {
-            return Some(*id);
-        }
-        match self.titles.get(target).map(Vec::as_slice) {
-            Some([only]) => Some(*only),
-            _ => None,
-        }
+        kb_domain::link::resolve(self.stems.get(target).copied(), self.with_title(target))
     }
 }

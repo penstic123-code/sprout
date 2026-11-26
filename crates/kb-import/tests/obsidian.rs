@@ -79,7 +79,7 @@ fn obsidian_round_trip() {
 
     let r = import(&lib, &dir, &src, 2, None);
     assert_eq!((r.created, r.cancelled, r.failed.as_deref()), (6, false, None), "甲乙丙、孤、两个主题");
-    assert_eq!(r.ops.len(), 3, "六个单元、每批两个");
+    assert_eq!(r.ops.len(), 2, "四个单元（主题卡跟着成员）、每批两个");
 
     let check = |snap: &Snapshot| {
         let a = titled(snap, "甲", "note");
@@ -111,7 +111,7 @@ fn obsidian_round_trip() {
 
     // 同一个库再导一次：全是已有的，不翻倍。
     let again = import(&lib, &dir, &src, 200, None);
-    assert_eq!((again.created, again.skipped), (0, 6));
+    assert_eq!((again.created, again.skipped), (0, 4), "主题卡不再新建，也不重复连");
 
     // 关掉重开；再删掉数据库，从 Markdown 重建。
     drop(lib);
@@ -127,12 +127,18 @@ fn cancel_keeps_whole_batches() {
     let lib = open(&dir);
     let r = import(&lib, &dir, &src, 2, Some(2));
     assert!(r.cancelled);
-    assert_eq!((r.created, r.ops.len()), (2, 1), "停在第一批之后");
+    assert_eq!((r.created, r.ops.len()), (3, 1), "停在第一批之后：丙、乙，和「子」主题卡");
     let notes = |snap: &Snapshot| snap.nodes.values().filter(|n| n.status == Status::Confirmed).count();
-    assert_eq!(notes(&lib.store.snapshot()), 2);
+    let snap = lib.store.snapshot();
+    assert_eq!(notes(&snap), 2);
+    let mut members: Vec<_> = snap.members(titled(&snap, "子", "topic").id).collect();
+    members.sort();
+    let mut want = vec![titled(&snap, "乙", "note").id, snap.nodes.values().find(|n| n.title == "丙" && n.body.starts_with("丙的正文")).unwrap().id];
+    want.sort();
+    assert_eq!(members, want, "中途取消，已建的卡也连着文件夹的主题卡");
     // 取消后的库照常能接着导：剩下的补上，已有的跳过。
     let rest = import(&lib, &dir, &src, 200, None);
-    assert_eq!((rest.created, rest.skipped), (4, 2));
+    assert_eq!((rest.created, rest.skipped), (3, 2), "甲、孤和「附件」主题卡；丙乙已有，已连在「子」里");
     drop(lib);
     assert_eq!(notes(&open(&dir).store.snapshot()), 4, "主题卡是草稿，确认的是甲乙丙孤");
 }

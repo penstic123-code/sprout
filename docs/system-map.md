@@ -255,7 +255,7 @@ graph BT
 | `kb-reader/thread.rs` | 49：thread::Builder `kb-reader` | 48、55 |
 | `kb-render/source.rs` | 74：thread::Builder `kb-images` | 71 |
 | `kb-retrieval/worker.rs` | 30：thread::spawn | 25 |
-| `kb-store/vault.rs` | 78：thread::spawn | 72、169、211、235、254、295 |
+| `kb-store/vault.rs` | 80：thread::spawn | 74、174、216、235、247、266、307 |
 | `kb-theme/watch.rs` | 13：thread::spawn | — |
 
 - 只建通道、不在本文件起线程：kb-reader/extract/feed.rs、kb-render/images.rs

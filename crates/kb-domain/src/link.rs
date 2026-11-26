@@ -19,6 +19,15 @@ pub fn targets(body: &str) -> Vec<Range<usize>> {
     out
 }
 
+/// 双链目标认哪篇（design/data.md）：先认文件名（`by_stem`），再认唯一的标题（`with_title` 是用了这个标题的全部笔记），都不行就不解析。
+/// 存储解析双链和导出改写双链共用这一条。
+pub fn resolve(by_stem: Option<crate::Id>, with_title: &[crate::Id]) -> Option<crate::Id> {
+    by_stem.or(match with_title {
+        [only] => Some(*only),
+        _ => None,
+    })
+}
+
 pub fn titles(body: &str) -> Vec<&str> {
     targets(body).into_iter().map(|r| &body[r]).collect()
 }

@@ -64,7 +64,7 @@ pub struct Report {
 pub fn run(job: &Job, cancel: &Cancel, on: &mut dyn FnMut(Event)) -> Result<Report, String> {
     prepare(&job.vault, &job.out)?;
     let snap = job.store.snapshot();
-    let names = names::Names::new(&snap);
+    let names = names::Names::new(&snap, job.store.file_stems().map_err(|e| e.to_string())?);
     let boards: Vec<_> = if job.boards {
         let mut r: Vec<_> = snap.regions.values().collect();
         r.sort_by_key(|r| r.id);
