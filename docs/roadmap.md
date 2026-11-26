@@ -484,6 +484,14 @@
 | S1 沉浸编辑页 · S2a 收集盒 · S2b 托盘 · S3 导入导出 · S4 搜索（E6） · S5 设置（E7） · S6 主页 · S7 阅读 · S8 个人页 · S10a 四象限 · S10b 周历 · P12b / c 闪卡 | 未开始 |
 | P12a 闪卡数据 | 已合（4831ca1）：卡包 / 子卡包 / 颜色 / 闪卡标记 / AI 待收卡都在属性里；命令 deck_create / deck_edit / deck_delete / deck_move / flashcard / propose_card / accept_card / reject_card，只读 decks / deck_cards；review 只收三档；复习要先做成闪卡；收集盒查询排除卡包和闪卡。欠：拒过的 AI 卡没记，可能再出 |
 
+### 全库审查修复（2026-11-26 深夜起）
+
+五份报告：review/2026-11-26-topdown2-{A,B,C,D,E}.md（A 红 5 黄 12、B 红 4 黄 17、C 红 2 黄 14、D 红 2 黄 15、E 红 3 黄 17）。协调者已修 B5（假数据实例没按 id 排，646f847；`--fake --shots float` 不再 panic，之前 perf-gate 量的快照不合规，修完重跑）。
+- 第一波（先修红，文件不重叠，从 main 646f847 开）：`overlays`（A1–A7、A11、A13、B1、B6、B7、B14：盖层页一张表 + 导航只有一个写者，A / B 两份报告同一结论）、`cmdremove`（D1–D3、D15、D16）、`eorg`（E1–E3：整理出发集合只留"上次整理后变过的卡"，要点独立开关）、`eret`（E4、E18：检索索引按卡分组、不长拿读锁）、`chipview`（C1–C3、C5、C9、C11、C13、B12）、`eimp`（E6–E8）。
+- 第二波（等第一波）：`boardperf`（A8–A10）、`shellslim`（A12、A14–A17，拆 ops.rs）、`inboxperf` + `pageperf`（B2–B4、B13、B19、B20）、`pagekit`（B8、B9、B16 共用画法小件）、`popmenu`（B11 一个浮起菜单）、`fields`（B10 一个单行输入框，Esc 意思等主人定）、`paintonce`（C4、C12 组件画一遍同时出命中）、`prims`（C7–C10）、`domain-props`、`cmd-dedupe`、`store-trim`（D4–D14、D17）、`E-theme`、`E-ui`、`E-load`、`E-small`。
+- 第三波：`boardsplit`（C14、C6、C15 拆 Board::frame）、`shotkit`（B17、B18 截图工具箱、bench 加盖层页一段）、`E-tests`（kb-cli 测试合一、删超出规矩的）、脚本规则合一包（各报告建议的规则 + R9 跳过测试代码 + R10 / R12 转红 + R14 登记线程 + CRLF）。最后全套测试 + perf-gate。
+- 待主人定：编辑时按 Esc 统一成"保存后关掉"还是"放弃修改"（现在卡片 / 批注是保存，格子 / 改名是放弃）。
+
 ### 全库审查（2026-11-26 深夜）
 
 第十三批全部合完（main 023ad5b），全部测试 190 过 0 败。B4c 已合：聚焦看（双击 / 回车 / 右键"打开"，FLIP + 墨罩，同一份排版和打字，展开进编辑页）、子白板飞到铺满再交叉淡化，见 restyle-v3.md 1.33；欠：聚焦看改标题（E3 只改正文块）、深色卡面字色。功能队列做完，按主人要求开全库自上而下审查，5 路并行只读：A kb-app 外壳和白板、B kb-app 各页、C kb-scene、D 数据核心（kb-domain / store / command / layout / graph / settings）、E AI / 导入 / 阅读 / 渲染 / 控件 / 主题 / 脚本。结论各写 review/2026-11-26-topdown2-<字母>.md，之后拆修复包 → 全套测试 + perf-gate（机器空闲时）。
