@@ -38,8 +38,10 @@ pub enum Icon {
     Tree,
     /// 一个 T（白板上放一段自由文字）。
     Text,
-    /// 白板（导航栏）：主题里已有的 [doodle.map]。
+    /// 白板（导航栏）：四个小方块。
     Board,
+    /// 一枝芽（左上 logo）。
+    Sprout,
     /// 对话气泡（导航栏的会话）：主题里已有的 [doodle.chat]。
     Chat,
     /// 一个框竖着分成两半（编辑页一半 / 铺满切换）。
@@ -91,7 +93,8 @@ impl Icon {
             Icon::NewCard => "newcard",
             Icon::Tree => "tree",
             Icon::Text => "text",
-            Icon::Board => "map",
+            Icon::Board => "board",
+            Icon::Sprout => "sprout",
             Icon::Chat => "chat",
             Icon::Half => "half",
             Icon::ChevronUp => "chevron_up",

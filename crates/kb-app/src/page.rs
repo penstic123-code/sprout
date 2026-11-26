@@ -123,6 +123,11 @@ impl Nav {
         self.rows[self.current].opens
     }
 
+    /// 亮起名为 name 的那一行（截图取景：整窗截图拍的是白板，导航要亮"白板"，不是开机页的"主页"）。
+    pub fn show(&mut self, name: &str) {
+        self.current = self.rows.iter().position(|r| r.name == name).expect("页面表里有这一行");
+    }
+
     /// 回开机页：亮回 START 那一行，返回它的页面（当前页面没有要打开的东西时，外壳换到这一页再交给它）。
     pub fn back_to_start(&mut self) -> usize {
         self.current = self.rows.iter().position(|r| r.name == START).expect("START 是页面表里的一行");

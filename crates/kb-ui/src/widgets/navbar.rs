@@ -1,5 +1,5 @@
-//! 顶部导航（design/ui-redesign.md「导航和对话栏」）：一条浮着的胶囊居中，里面一排页面（图标 + 名字，当前项拿起来）；
-//! 右上角一排平放的圆钮（搜索、新建、设置、"我"），只有当前的那枚拿起来（"我"在个人页时）。
+//! 顶部导航（design/ui-redesign.md「导航和对话栏」）：一条浮着的胶囊居中，里面一排页面（图标 + 名字，当前项浅底平放、图标带色）；
+//! 右上角一排平放的圆钮（搜索、新建、设置、"我"），只有"我"在个人页时拿起来（只写名字的那枚；有图标的都是动作，不拿起）。
 //! 外观取部件 nav（胶囊）、nav_item（胶囊里的一项）、nav_corner（右上的圆钮）、nav_strip（整条：size[0] 是圆钮离窗口右边，
 //! size[1] 是整条的高，padding 是圆钮之间的空）。点了第 i 项发 `Picked(id, i)`；整条只登记胶囊和圆钮，别处的指针照样给下面。
 
@@ -20,6 +20,7 @@ impl Ui<'_> {
     pub fn navbar(&mut self, id: Id, strip: Rect, items: &[NavItem], m: &mut dyn Measure) {
         let d = self.dpr;
         let (bar, item, corner, row) = (self.look("nav", 0), self.look("nav_item", 0), self.look("nav_corner", 0), self.look("nav_strip", 0));
+        let tint = self.look("nav_tint", 0);
         let icon = self.size("icon")[0];
         let mid = (strip[1] + strip[3]) / 2.0;
         let (pad, ipad, gap) = (bar.padding * d, item.padding * d, item.padding * d / 2.0);
@@ -45,7 +46,9 @@ impl Ui<'_> {
             let color = fade(s.title.color.0, s.title.opacity * s.opacity);
             let left = drawn[0] + s.padding * d;
             if let Some(ic) = it.icon {
-                self.draw_icon(ic, [left, drawn[1], left + icon, drawn[3]], color);
+                // 当前项的图标带一点色（图标有淡彩层的才看得出）；别的项单色墨。
+                let tint = it.current.then(|| fade(tint.title.color.0, tint.title.opacity * tint.opacity));
+                self.draw_icon_tinted(ic, [left, drawn[1], left + icon, drawn[3]], color, tint, "icon");
             }
             self.draw_text([left + icon + gap, drawn[1], drawn[2], drawn[3]], 0.0, it.name, &s.title, s.opacity, Align::Start);
             if r.clicked {
@@ -59,7 +62,7 @@ impl Ui<'_> {
         let mut right = strip[2] - row.size[0] * d;
         for (i, it) in items.iter().enumerate().rev().filter(|(_, it)| it.corner) {
             let cell = [right - cw, mid - chh / 2.0, right, mid + chh / 2.0];
-            let (r, drawn, s) = self.pressable(id.child(i), cell, "nav_corner", Flags { selected: it.current, disabled: false });
+            let (r, drawn, s) = self.pressable(id.child(i), cell, "nav_corner", Flags { selected: it.current && it.icon.is_none(), disabled: false });
             match it.icon {
                 Some(ic) => self.draw_icon(ic, drawn, fade(s.title.color.0, s.title.opacity * s.opacity)),
                 None => self.draw_text(drawn, 0.0, it.name, &s.title, s.opacity, Align::Center),

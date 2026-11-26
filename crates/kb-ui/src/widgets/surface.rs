@@ -19,6 +19,12 @@ impl Ui<'_> {
 }
 
 impl Ui<'_> {
+    /// 同 `icon`，大小和线宽也取部件 part（size、stroke）：比界面图标大的那几枚（logo）。
+    pub fn icon_as(&mut self, rect: Rect, icon: Icon, part: &str) {
+        let s = self.look(part, 0);
+        self.draw_icon_as(icon, rect, fade(s.title.color.0, s.title.opacity * s.opacity), part);
+    }
+
     /// 不可点的图标，画在 rect 正中；颜色取部件 part 的 title（例如搜索行首的放大镜）。
     pub fn icon(&mut self, rect: Rect, icon: Icon, part: &str) {
         let s = self.look(part, 0);

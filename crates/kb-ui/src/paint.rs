@@ -138,6 +138,11 @@ impl Ui<'_> {
 
     /// 同 draw_icon，大小和线宽取部件 part（勾选里的小勾比界面图标小、线粗一点：[ui.check_mark]）。
     pub(crate) fn draw_icon_as(&mut self, icon: Icon, rect: Rect, color: Color, part: &str) {
+        self.draw_icon_tinted(icon, rect, color, None, part);
+    }
+
+    /// 同 draw_icon_as，图标有淡彩层时（主题 [doodle.<名>] 的 tint）垫上 tint 色（导航当前项的图标带一点色）。
+    pub(crate) fn draw_icon_tinted(&mut self, icon: Icon, rect: Rect, color: Color, tint: Option<Color>, part: &str) {
         let name = icon.doodle();
         let Some(doodle) = self.theme.doodle.get(name) else { return };
         let spec = self.look(part, 0);
@@ -145,7 +150,7 @@ impl Ui<'_> {
         let [cx, cy] = geom::center(rect);
         let size = spec.size[0] * d;
         // 线宽是屏上逻辑像素（[ui.icon] stroke = $w_ico），只乘 dpr、不随图标大小变。
-        let ink = kb_scene::doodle::Ink { ink: color, paper: color, tint: None, width: spec.stroke.width * d };
+        let ink = kb_scene::doodle::Ink { ink: color, paper: color, tint, width: spec.stroke.width * d };
         kb_scene::doodle::paint(self.sink(), doodle, [cx - size / 2.0, cy - size / 2.0], size, &ink);
     }
 
