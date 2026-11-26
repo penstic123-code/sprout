@@ -12,11 +12,13 @@ use crate::content;
 pub struct Doc {
     pub node: Id,
     pub title: String,
-    /// 路径小字：从根空间到这张卡每层的名字（调用方按嵌套空间的面包屑算好传进来）。
+    /// 路径：从根空间到这张卡每层的名字（调用方按嵌套空间的面包屑算好传进来）；沉浸页画在纸外左上。
     pub crumbs: Vec<String>,
     /// 元信息一行的几项：日期（标题或正文里写着的）、功能名。
     pub meta: Vec<String>,
     pub blocks: Vec<Block>,
+    /// 正文多少字（去掉标记和空白）：状态行的字数。
+    pub chars: usize,
     /// 块是从这份正文读的（块的 src 指它）：编辑页写回时按它定位。
     pub body: String,
     /// 图片块（下标 → 照片）：文件在库里的路径和画面比例（宽 / 高，按文件头先定，解好时版面不跳）。
@@ -70,7 +72,8 @@ impl Doc {
                 _ => None,
             })
             .collect();
-        Some(Doc { node, title: n.title.clone(), crumbs, meta, blocks, body: n.body.clone(), photos, relations: relations(snap, theme, node), paper, seed: node.seed() })
+        let chars = blocks.iter().map(|b| b.plain().chars().filter(|c| !c.is_whitespace()).count()).sum();
+        Some(Doc { node, title: n.title.clone(), crumbs, meta, blocks, chars, body: n.body.clone(), photos, relations: relations(snap, theme, node), paper, seed: node.seed() })
     }
 }
 

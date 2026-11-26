@@ -12,6 +12,7 @@ mod link_preview;
 mod list;
 mod menu;
 pub mod navbar;
+mod path;
 mod panel;
 pub mod search_row;
 mod segmented;

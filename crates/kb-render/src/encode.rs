@@ -43,6 +43,11 @@ pub fn prim(scene: &mut Scene, text: &mut TextCache, tiles: &mut Tiles, images: 
                         .with_stops(stops.map(|(t, c)| (t, Color::new(c))));
                     scene.fill(Fill::NonZero, id, &g, None, &shape)
                 }
+                Paint::Linear { from, to, stops } => {
+                    let g = Gradient::new_linear((from[0] as f64, from[1] as f64), (to[0] as f64, to[1] as f64))
+                        .with_stops(stops.map(|(t, c)| (t, Color::new(c))));
+                    scene.fill(Fill::NonZero, id, &g, None, &shape)
+                }
                 Paint::Tile { tile, color, anchor, scale } => {
                     let brush = Affine::translate((anchor[0] as f64, anchor[1] as f64)) * Affine::scale(*scale as f64);
                     scene.fill(Fill::NonZero, id, &tiles.get(*tile, *color).clone().with_alpha(color[3]), Some(brush), &shape)

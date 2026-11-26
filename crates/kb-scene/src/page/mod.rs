@@ -1,6 +1,7 @@
 //! 编辑页（design/editor.md「编辑页」）：一篇笔记（doc.rs）+ 纸的屏幕矩形 → 图元。只读；块模型是 kb-domain markdown.rs 的 `Block` 列表，不再解析。
 //! 版面引擎不知道页在屏幕哪儿：给它纸此刻的矩形和停下来的矩形（版心宽按后者算，长成整页的过渡里字不重排），它排版、画、报内容多高和关系名字的位置。
-//! 纸放哪由 layout.rs `paper` 一处决定；纸本身是卡片那份纸（sheet.rs）。从上往下：路径、标题、元信息、短粗墨线（head.rs）→ 正文块（blocks.rs，照片在 photo.rs）→ 关系（relations.rs）。
+//! 纸放哪由 layout.rs `paper` 一处决定；纸是 [ui.page_paper]（sheet.rs 画），纸上的墨线、桌面色仍取这张卡的卡片级样式。
+//! 从上往下：标题、元信息（head.rs）→ 正文块（blocks.rs，照片在 photo.rs）→ 关系（relations.rs）；沉浸时正文在纸底淡出（`fade`，状态行坐在这条带里，kb-app 画）。
 //! 红只有一处：页里第一个引文的大引号（paint 里定一次），其余引号、待办的勾都是墨。
 //! 正文不预先折行：每块的字交给调用方的 `Wrap`（kb-app 用 kb-text 真排，和渲染器画字、编辑时点字同一份排版）定高、取每行，页里不估宽。
 //! 编辑（design/editor.md「所见即所得的编辑」）：调用方给一份 `Overlay`——正在改的几块盖在原来那几块上；
@@ -19,7 +20,7 @@ use kb_domain::{Id, markdown::{Block, Kind}};
 use kb_theme::{NodeStyle, PageEdit, PagePrint, PageRule, PageText, Rgba, TextStyle, Theme};
 
 use crate::{
-    draw::{Align, Color, Point, Prim, Rect, Span, Text},
+    draw::{Align, Color, Paint, Point, Prim, Rect, Span, Text},
     painter::Painter,
     pencil::Pen,
     sheet,
@@ -114,14 +115,15 @@ pub struct Col<'a> {
 
 pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mut dyn Wrap) -> Drawn {
     let d = s.dpr;
-    let mut paper = doc.paper;
+    let paper = doc.paper;
+    let mut face = theme.ui_style("page_paper", &[]);
     if s.half {
-        paper.shadow2 = theme.ui.page.half_shadow;
+        face.shadow2 = theme.ui.page.half_shadow;
     }
     let g = &theme.global;
     let mut p = Painter { out, k: d, dpr: d, pencil: &theme.pencil, seed: doc.seed, opacity: 1.0, anchor: [s.rect[0], s.rect[1]], font: &g.font, font_mono: &g.font_mono, doodles: &theme.doodle, dry: false };
-    sheet::paint(&mut p, s.rect, &paper, paper.fill);
-    let radius = sheet::radius(&paper, d, s.rect);
+    sheet::paint(&mut p, s.rect, &face, face.fill);
+    let radius = sheet::radius(&face, d, s.rect);
     p.out.push(Prim::Clip { rect: s.rect, radius });
     p.opacity = s.alpha;
 
@@ -130,7 +132,7 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
     let mut col = Col { t: &theme.ui.page_text, r, print: &theme.ui.page_print, paper: &paper, x: s.rect[0] + left, w, d, screen_h: s.screen_h, edit: &theme.ui.page_edit, wrap: RefCell::new(wrap), field: None, slot: Cell::new(None) };
     let top = s.rect[1] - s.scroll;
     let vis = [s.rect[1].max(0.0), s.rect[3].min(s.screen_h)];
-    let mut y = top + if s.half { r.half_top } else { r.top } * d;
+    let mut y = top + if s.half { r.half_top } else { r.pad[1] } * d;
     y += place(&mut p, vis, y, |p, y| head::paint(p, &col, doc, s.half, y));
     // 盖上编辑之后的块：编辑中的几块没有照片（图片块不进编辑）。
     let shown: Vec<(&Block, Source)> = match s.edit {
@@ -162,8 +164,20 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
     }
     let mut links = Vec::new();
     y += place(&mut p, vis, y, |p, y| relations::paint(p, &col, &doc.relations, y, &mut links));
+    if !s.half {
+        fade(p.out, s.rect, r, d, face.fill.0);
+    }
     p.out.push(Prim::Unclip);
     Drawn { height: y - top + r.bottom * d, links, slots }
+}
+
+/// 纸底的淡出带：离纸底 fade[0] 到 fade[1] 从透明渐到纸色，再往下整块纸色盖住正文（纸是实色，盖一层纸色就是正文淡没）。
+fn fade(out: &mut Vec<Prim>, rect: Rect, r: &PageRule, d: f32, face: Color) {
+    let [from, to] = [rect[3] - r.fade[0] * d, rect[3] - r.fade[1] * d];
+    let clear = [face[0], face[1], face[2], 0.0];
+    let ring = vec![[rect[0], from], [rect[2], from], [rect[2], to], [rect[0], to]];
+    out.push(Prim::Area { rings: vec![ring], paint: Paint::Linear { from: [rect[0], from], to: [rect[0], to], stops: [(0.0, clear), (1.0, face)] } });
+    out.push(Prim::Fill { rect: [rect[0], to, rect[2], rect[3]], radius: 0.0, color: face });
 }
 
 /// 先量 f 画出来多高，落在可见范围里才真画（看不见的块不出图元，长文章也只出一屏的量）。

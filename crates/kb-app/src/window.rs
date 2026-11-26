@@ -125,6 +125,8 @@ pub struct Live {
     pub cursor: Option<[f64; 2]>,
     pub shift: bool,
     pub ctrl: bool,
+    /// Alt 按着（Ctrl+Alt+N 开空白纸）。
+    pub alt: bool,
     /// egui 要求的下一次重绘时间（光标闪烁）。
     pub next_repaint: Option<Instant>,
     pub start: Instant,
@@ -153,6 +155,7 @@ impl ApplicationHandler<Changed> for App {
             cursor: None,
             shift: false,
             ctrl: false,
+            alt: false,
             next_repaint: None,
             start: Instant::now(),
         });
@@ -203,6 +206,7 @@ impl ApplicationHandler<Changed> for App {
             WindowEvent::ModifiersChanged(m) => {
                 l.shift = m.state().shift_key();
                 l.ctrl = m.state().control_key();
+                l.alt = m.state().alt_key();
                 true
             }
             WindowEvent::CursorLeft { .. } => {

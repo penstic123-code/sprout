@@ -1,5 +1,5 @@
 //! [ui.page]、[ui.page_text]、[ui.page_print]、[ui.page_edit]：编辑页的版面、字、照片、编辑（design/editor.md「编辑页」「主题段」）。
-//! 纸本身就是卡片那份纸（[node.card] 一路合出来的样式：纸色、纸纹、厚度、影子；代码块和空图位的桌面色 fill2、红 accent、细线 sep、划线 strike、纸外缘 edge），这里不另写。
+//! 纸是 [ui.page_paper]（一个 kb-ui 部件的样子：面色、圆角、高度）；纸上的墨线、代码块的桌面色、红、细线、划线仍取这张卡的卡片级样式（kb-scene page/doc.rs）。
 //! 尺寸全是逻辑像素（乘系统缩放成屏幕像素），编辑页不随白板缩放。
 
 use std::collections::HashMap;
@@ -12,38 +12,44 @@ use crate::{Rgba, ShadowStyle, TextStyle};
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PageRule {
-    /// 铺满时纸离白板侧四边多远；窗口宽到 wide（逻辑像素）起换成 gutter_wide。纸的下边出画面（多出一个 gutter），像长纸往下翻。
-    pub gutter: f32,
-    pub gutter_wide: f32,
-    pub wide: f32,
-    /// 一半时纸浮在白板侧右半边：左边离中线 half_gap，上、右离边 half_edge；影子换成更深的 half_shadow（盖在卡片纸的环境影上）。
+    /// 沉浸（restyle-v3.md S1）：纸宽 paper_w（一行约 34 字，不随窗口变宽），窗口窄时两边至少留 side；纸顶离窗口顶 paper_top，
+    /// 纸底出画面 past（长纸往下翻）。纸本身是 [ui.page_paper]（面色、圆角 l、e2）。
+    pub paper_w: f32,
+    pub side: f32,
+    pub paper_top: f32,
+    pub past: f32,
+    /// 版心在纸里的 [左右, 上] 留白：版心宽 = 纸宽 − 2 × pad[0]。
+    pub pad: [f32; 2],
+    /// 正文在纸底淡出：离纸底 fade[0] 开始淡、fade[1] 淡没（状态行坐在这条带里）。
+    pub fade: [f32; 2],
+    /// 打开时纸从下面 rise 浮上来、桌面淡入；关上反过来（[motion.page]）。
+    pub rise: f32,
+    /// 纸外的钮：返回、"⋯" 离窗口 [左右, 上]；返回和路径之间 bar_gap。状态行底离窗口底 foot，记录钮之间 foot_gap。
+    pub bar: [f32; 2],
+    pub bar_gap: f32,
+    pub foot: f32,
+    pub foot_gap: f32,
+    /// 状态行的两句：写回了；字数（{} 换成数字）。
+    pub saved: String,
+    pub count: String,
+    /// 一半（只留给阅读页，S7）：纸浮在右半边，左边离中线 half_gap，上、右离边 half_edge；影子换成更深的 half_shadow。
     pub half_gap: f32,
     pub half_edge: f32,
     #[serde(deserialize_with = "crate::style::shadow_style")]
     pub half_shadow: ShadowStyle,
-    /// 版心宽 = min(col, 纸宽 × col_share)；左边距 = max(col_left, 纸宽 × col_left_share)。
-    pub col: f32,
-    pub col_share: f32,
-    pub col_left: f32,
-    pub col_left_share: f32,
     /// 一半时版心左边距收到 half_left，右边至少留 margin_note + note_gap（页边批注要有地方写）。
     pub half_left: f32,
     pub margin_note: f32,
     pub note_gap: f32,
-    /// 版心上下留白（一半时上边是 half_top）。
-    pub top: f32,
+    /// 一半时版心上边留白；内容底下多留 bottom（翻到底时最后一块离开淡出带）。
     pub half_top: f32,
     pub bottom: f32,
     /// 一半时大标题的字号（铺满时是 [ui.page_text] title 的字号）。
     pub title_half: f32,
-    /// 路径小字 → 大标题、大标题 → 元信息的空；元信息几项之间的空。
-    pub crumb_gap: f32,
+    /// 大标题 → 元信息的空；元信息几项之间的空；页头到正文的空。
     pub meta_gap: f32,
     pub meta_space: f32,
-    /// 标题和正文分界的短粗墨线：[宽, 高]，上下各留 rule_before / rule_after。
-    pub rule: [f32; 2],
-    pub rule_before: f32,
-    pub rule_after: f32,
+    pub body_gap: f32,
     /// 块之间的空；小节标题、引文、照片、三个墨点、关系前面换成各自更大的空。相邻的列表项之间不留。
     pub block_gap: f32,
     pub heading_gap: f32,
@@ -72,17 +78,13 @@ pub struct PageRule {
     /// 分隔（`Rule`）：居中三个小墨点的直径和间距。
     pub dot: f32,
     pub dot_gap: f32,
-    /// 路径小字层级之间、关系名字之间写的分隔；关系那一行的类别词和名字之间的空。
-    pub crumb_sep: String,
+    /// 关系名字之间写的分隔；关系那一行的类别词和名字之间的空。
     pub rel_sep: String,
     pub rel_key_gap: f32,
     /// 关系的类别词：contains = 被谁包含，reference = 被谁的正文提到，semantic = 没单独写词的语义关系；语义关系的类型名（supports……）写了就用它自己的词。
     pub relation: HashMap<String, String>,
     /// 建议关系（AI 提议、没确认）的字色再乘这个透明度。
     pub suggested: f32,
-    /// 右上角工具条：最右一个按钮离纸右上角 [右, 上]，按钮之间 tool_gap（按钮本身是 [ui.icon_button]）。
-    pub tools: [f32; 2],
-    pub tool_gap: f32,
 }
 
 /// [ui.page_text]：编辑页的字（比白板卡片大，单独一组）。

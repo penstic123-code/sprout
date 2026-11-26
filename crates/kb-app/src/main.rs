@@ -16,6 +16,7 @@ mod nav;
 mod page;
 mod page_edit;
 mod page_keys;
+mod page_shell;
 mod page_view;
 mod page_shots;
 mod page_text;

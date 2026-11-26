@@ -26,6 +26,8 @@ pub enum Request {
     Shift { ids: Vec<Id>, delta: [f64; 2], here: Option<Id>, into: Option<Id> },
     /// 在当前空间 here（None = 根空间）的位置 pos 建一张卡；kind 是功能名（None = 命令层的默认，普通卡；"text" = 自由文字）。
     Create { pos: [f64; 2], here: Option<Id>, kind: Option<&'static str> },
+    /// 建一张不摆上白板的草稿（就在收集盒里）：沉浸空白纸（＋、Ctrl+Alt+N）。回 Drafted。
+    Draft,
     /// 保存编辑：只带真的变了的字段。resize：同时把这个实例改成这么大（自由文字按新正文重算的高），和改字一个 batch、一次撤销。
     Patch { node: Id, title: Option<String>, body: Option<String>, resize: Option<(Id, [f64; 2])> },
     /// 编辑页写回改过的块：正文里 range 这段（应当还是 old）换成 new，走 patch。别处在这期间改了正文时的落点见 kb_domain::rewrite（改动不丢）。回 Rewrote。
@@ -107,6 +109,8 @@ impl Request {
 pub enum Reply {
     /// 新卡片的实例 id（失败为 None）。
     Created(Option<Id>),
+    /// 收集盒新纸的笔记 id（失败为 None）。
+    Drafted(Option<Id>),
     /// 剪贴板里能放上白板的文件（图片数据已经存进 files/，这里是那一份的路径）。
     Pasted(Vec<PathBuf>),
     Done,
@@ -248,6 +252,7 @@ impl Worker {
                 }
             }
             Request::Create { pos, here, kind } => return Reply::Created(self.create(&snap, pos, here, kind)),
+            Request::Draft => return Reply::Drafted(self.act("create", json!({ "title": NEW_TITLE })).and_then(|o| o["id"].as_str()?.parse().ok())),
             Request::Patch { node, title, body, resize } => self.patch(&snap, node, title, body, resize),
             Request::Rewrite { node, range, old, new, join } => return Reply::Rewrote { node, ok: self.rewrite(&snap, node, range, &old, &new, join) },
             Request::Resize { inst, pos, size } => _ = self.act("move", json!({ "instance": inst, "pos": pos, "size": size })),

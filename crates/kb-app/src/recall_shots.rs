@@ -72,7 +72,7 @@ impl<'a> Shot<'a> {
         let win = [w as f32, h as f32];
         let d = dpr as f32;
         let input = Input { pointer, ..Input::default() };
-        let pass = Pass { theme, input: &input, dpr: d, now: self.now, reduced: false, win, search: None };
+        let pass = Pass { theme, input: &input, dpr: d, now: self.now, reduced: false, win, search: None, zen: false };
         let f = In { theme, area: layers::board_area(theme, false, win, d), pointer, dpr: d, now: self.now, unix: NOW, rev: 0 };
         let (pane, recall) = (&mut self.pane, &mut self.recall);
         let mut busy = false;

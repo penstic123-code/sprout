@@ -21,11 +21,11 @@ pub const CRUMBS: Layer = Layer(3);
 pub const TOOLBAR: Layer = Layer(4);
 /// 闪卡页（recall_page/）：和编辑页一样只盖白板露出来的那块（白板上的各层都在它下面），不和聊天面板、导航重叠。
 pub const RECALL: Layer = Layer(5);
-pub const CHAT: Layer = Layer(6);
+/// 沉浸编辑页（page_view.rs）：桌面盖住整窗，白板、闪卡页和它们的控件都在下面；开着时不画导航，聊天叫出来时在它上面一层。
+pub const PAGE: Layer = Layer(6);
+pub const CHAT: Layer = Layer(7);
 /// 顶部导航。
-pub const NAV: Layer = Layer(7);
-/// 编辑页（page_view.rs）：盖住白板这一侧的一切（工具条、面包屑、手绘工具）；它只在白板露出来的那块里，和聊天面板、导航不重叠。
-pub const PAGE: Layer = Layer(8);
+pub const NAV: Layer = Layer(8);
 /// 搜索浮层：蒙层盖住包括导航在内的整窗。
 pub const SEARCH: Layer = Layer(9);
 
@@ -40,15 +40,19 @@ pub struct Pass<'a> {
     pub win: [f32; 2],
     /// 搜索浮层开着时的状态；None 不画。
     pub search: Option<&'a Search>,
+    /// 沉浸编辑页开着：导航退下。
+    pub zen: bool,
 }
 
-/// 画这一帧的 kb-ui：draw 里按层从下往上摆（`Ui::layer`），最后外壳的导航压在最上面，收尾拿到合成好的绘制清单和全部事件。
+/// 画这一帧的 kb-ui：draw 里按层从下往上摆（`Ui::layer`），最后外壳的导航压在最上面（沉浸时不画），收尾拿到合成好的绘制清单和全部事件。
 pub fn run<R>(p: &Pass, st: &mut UiState, nav: &mut Nav, draw: impl FnOnce(&mut Ui) -> R) -> (R, Output) {
     st.set_reduced(p.reduced);
     let mut ui = Ui::new(p.theme, st, p.input, p.dpr, p.now);
     let r = draw(&mut ui);
     let items: Vec<NavItem> = nav.rows.iter().enumerate().map(|(i, r)| NavItem { name: r.name, icon: r.icon, current: i == nav.current, corner: r.corner }).collect();
-    ui.layer(NAV, |ui| ui.navbar(nav_id(), nav_strip(p.theme, p.win, p.dpr), &items, &mut nav.measure));
+    if !p.zen {
+        ui.layer(NAV, |ui| ui.navbar(nav_id(), nav_strip(p.theme, p.win, p.dpr), &items, &mut nav.measure));
+    }
     if let Some(s) = p.search {
         ui.layer(SEARCH, |ui| search_overlay::frame(ui, p, s));
     }
@@ -91,15 +95,19 @@ pub struct Panels {
     pub crumb_names: Vec<String>,
 }
 
-/// 面包屑、右上角工具条、聊天栏，按 z 序从下往上摆进同一个 Ui（导航在 `run` 里压最上）。path：进了哪些框。
+/// 面包屑、右上角工具条、（page）沉浸编辑页、聊天栏，按 z 序从下往上摆进同一个 Ui（导航在 `run` 里压最上）。path：进了哪些框。
+/// zen：编辑页开着，面包屑和工具条退下（搜索框没有矩形，egui 那边也就不摆）；聊天照样画在编辑页上面（收起时是左下角叫出它的圆钮）。
 #[allow(clippy::too_many_arguments)]
-pub fn panels(ui: &mut Ui, theme: &Theme, pane: &mut ChatPane, bar: &mut Bar, tools: &Tools, crumbs_bar: &mut Crumbs, snap: &Arc<Snapshot>, view: &Viewport, path: &[kb_domain::Id], proposals: &[Proposed]) -> Panels {
+pub fn panels(ui: &mut Ui, theme: &Theme, pane: &mut ChatPane, bar: &mut Bar, tools: &Tools, crumbs_bar: &mut Crumbs, snap: &Arc<Snapshot>, view: &Viewport, path: &[kb_domain::Id], proposals: &[Proposed], zen: bool, page: impl FnOnce(&mut Ui)) -> Panels {
     let dpr = view.dpr as f32;
     let win = [view.size[0] as f32, view.size[1] as f32];
     let area = board_area(theme, pane.folded, win, dpr);
     let crumb_names = crumbs::names(snap, path);
-    ui.layer(CRUMBS, |ui| crumbs_bar.frame(ui, theme, &crumb_names, area, dpr));
-    ui.layer(TOOLBAR, |ui| bar.frame(ui, theme, area, dpr, tools));
+    if !zen {
+        ui.layer(CRUMBS, |ui| crumbs_bar.frame(ui, theme, &crumb_names, area, dpr));
+        ui.layer(TOOLBAR, |ui| bar.frame(ui, theme, area, dpr, tools));
+    }
+    page(ui);
     let fields = ui.layer(CHAT, |ui| pane.frame(ui, snap, theme, win, dpr, proposals));
     Panels { fields, crumb_names }
 }
