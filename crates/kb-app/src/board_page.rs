@@ -259,6 +259,7 @@ impl BoardPage {
             Reply::Pasted(files) => self.drop_files(cx, files),
             Reply::Opened { session, messages, sessions, ai, proposals, settings } => {
                 self.pane.links.set(&settings.link);
+                self.sketch.pen = settings.pen.clone();
                 self.pane.opened(session, &messages, sessions, ai);
                 self.proposals = proposals;
             }

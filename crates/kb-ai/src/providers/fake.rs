@@ -61,7 +61,7 @@ impl Fake {
                 call("d3", "place", json!({ "node": a, "region": "main", "pos": [0.0, 0.0] })),
                 call("d4", "place", json!({ "node": b, "region": "main", "pos": [420.0, 60.0] })),
                 call("d5", "draw", json!({ "shape": "box", "target": a, "brush": "pencil" })),
-                call("d6", "draw", json!({ "shape": "arrow", "from": a, "to": b, "note": "看这个例子", "color": "clay" })),
+                call("d6", "draw", json!({ "shape": "arrow", "from": a, "to": b, "note": "看这个例子", "color": "coral" })),
                 call("d7", "draw", json!({ "shape": "sticker", "name": "star", "target": b })),
             ],
             vec![text("圈好了：结论加了框，箭头指向例子，例子上贴了颗星。")],

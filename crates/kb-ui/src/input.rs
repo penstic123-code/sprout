@@ -22,6 +22,8 @@ pub struct Input {
     pub down: bool,
     pub pressed: bool,
     pub released: bool,
+    /// 这一帧松开了右键（次要动作，见 Event::Context）。
+    pub context: bool,
     /// 滚轮：内容要往上走多少物理像素（正数 = 看到更靠下的内容）。
     pub wheel: f32,
     pub keys: Vec<Key>,

@@ -783,6 +783,15 @@ arrow     = 9
 label     = 18
 label_font = "$font_hand"
 decos     = ["sparkle", "star", "heart", "leaf", "check", "hand_arrow", "tape", "clip", "stamp"]
+# 画笔小纸（kb-app ink_pop.rs）：滑杆范围（粗细 = 配方 width 的倍数，透明度乘配方 alpha，橡皮擦半径是屏幕逻辑像素）；
+# 调色板：第一排是墨 + 各色板的线色，下面每个 shade 一排（墨那一列从 neutral 出发，其余从色板实色），收藏 / 最近用色最多几个。
+size_range   = [0.4, 3.0]
+alpha_range  = [0.15, 1.0]
+eraser_range = [4, 48]
+neutral      = "$ink"
+shades       = [{ l = 0.40 }, { l = 0.70 }, { l = 0.86 }]
+favorites    = 6
+recent       = 8
 [stroke.eraser]
 color = "$hair"
 width = 10
@@ -1474,27 +1483,41 @@ fill    = "$clear"
 stroke  = { color = "$clear", width = 0 }
 opacity = 1
 scale   = 1
-# 手绘工具条弹出的一张浮起的纸：padding 是纸边到格子、两排之间的空隙。
+# 手绘工具条弹出的一张浮起的纸（kb-app ink_pop.rs）：纸 + s-float、圆角 m、连续曲率角（同菜单 / 小纸条）；padding 是纸边到格子、排和排之间的空隙。
 [ui.ink_pop]
-radius  = "$r_ui"
-padding = "$s8"
+radius  = "$r_m"
+padding = "$s10"
 fill    = "$face"
-stroke  = { color = "$hair", width = "$w_hair" }
-shadow  = "$sh_float"
+elev    = "float"
+stroke  = { color = "$clear", width = 0 }
 opacity = 1
 scale   = 1
 # 弹出块里的一格画笔样条：size 是格子，padding 是样条离格边（样条画在里面的盒子里）；mark 是选中时底边的短墨线。
 [ui.ink_pick]
 size    = [56, 36]
-radius  = "$r_ui"
+radius  = "$r_ctl"
 padding = "$s8"
 fill    = "$clear"
+elev    = "flat"
 stroke  = { color = "$clear", width = 0 }
 mark    = { size = [0, 0], gap = "$s4", color = "$ink" }
 opacity = 1
 scale   = 1
 [ui.ink_pick_selected]
 mark    = { size = [16, "$w_line"] }
+# 一支收藏的笔：小一号的样条格（用那支笔自己的画笔、颜色、粗细、透明度画），当前笔和它一样时拿起来（selected_flat）；右键删。
+[ui.ink_fav]
+size    = [44, 30]
+radius  = "$r_ctl"
+padding = "$s6"
+fill    = "$clear"
+elev    = "flat"
+stroke  = { color = "$clear", width = 0 }
+opacity = 1
+scale   = 1
+[ui.ink_fav_selected]
+fill    = "$face"
+elev    = "ctl"
 # 色点格：圆格，选中时外圈一条墨线；点本身的直径取 [ui.icon] 的 size。
 [ui.ink_dot]
 size    = [28, 28]
@@ -1506,6 +1529,55 @@ opacity = 1
 scale   = 1
 [ui.ink_dot_selected]
 stroke  = { color = "$ink", width = "$w_line" }
+# 滑杆（kb-ui slider.rs）：槽 = 浅凹槽（同拨钮槽），size[1] 是槽高；slider_fill 是槽里左边那段墨；头同拨钮的头。
+[ui.slider]
+size    = [0, 6]
+radius  = "$r_pill"
+fill    = "mix($ink, $face, 0.88)"
+elev    = "well"
+stroke  = { color = "$clear", width = 0 }
+opacity = 1
+scale   = 1
+[ui.slider_fill]
+radius  = "$r_pill"
+fill    = "mix($ink, $face, 0.35)"
+[ui.slider_knob]
+size    = [16, 16]
+radius  = "$r_pill"
+fill    = "$face"
+elev    = "ctl"
+stroke  = { color = "$clear", width = 0 }
+opacity = 1
+scale   = 1
+# 调色板（kb-ui palette.rs）：palette 的 padding 是格子间距（段和段之间空两倍）；palette_cell 一格（padding 是色块离格边，选中描一圈墨）；
+# palette_sv 饱和度 / 明度方块、palette_hue 色相带（size[1] 是高，宽跟网格）；palette_mark 是上面的小圈（size 直径）。
+[ui.palette]
+padding = "$s4"
+[ui.palette_cell]
+size    = [26, 26]
+radius  = "$r_s"
+padding = "$s2"
+fill    = "$clear"
+elev    = "flat"
+stroke  = { color = "$clear", width = 0 }
+opacity = 1
+scale   = 1
+[ui.palette_cell_selected]
+stroke  = { color = "$ink", width = "$w_line" }
+[ui.palette_sv]
+size    = [0, 96]
+radius  = "$r_s"
+[ui.palette_hue]
+size    = [0, 12]
+radius  = "$r_pill"
+[ui.palette_mark]
+size    = [12, 12]
+radius  = "$r_pill"
+fill    = "$clear"
+stroke  = { color = "$face", width = "$w_line" }
+opacity = 1
+scale   = 1
+
 # 搜索浮层（design/ui-redesign.md「搜索规矩」，kb-app search_overlay.rs）。蒙层 = 桌面色 62%；
 # search 是面板：size[0] 宽、size[1] 最高、padding 是离窗口顶；search_input 是输入行（size[1] 行高，下面一条细线）；
 # search_group 组名行；search_row 一条结果（size[1] 行高，padding 是行内左右和图块到字的空），当前条 = 卡面 + 棱 + e1；search_swatch 行首内嵌色小块；search_snippet 摘要。

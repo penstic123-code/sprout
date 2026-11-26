@@ -88,7 +88,7 @@ impl Layer {
         match sk.tool {
             InkTool::Brush | InkTool::Deco if sk.points.len() > 1 => {
                 let mut s = Stroke::new(Id(0), Id(0), &sk.brush, sk.points.clone());
-                s.color = sk.color.clone();
+                (s.color, s.size, s.alpha) = (sk.color.clone(), sk.size, sk.alpha);
                 if sk.tool == InkTool::Deco {
                     s.deco = Some(sk.brush.clone());
                     s.points = vec![sk.points[0], sk.points[sk.points.len() - 1]];

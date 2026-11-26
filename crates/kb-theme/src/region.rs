@@ -31,21 +31,25 @@ impl Family {
     }
 }
 
-/// 唯一的推导函数：源色 + 配方 → 一家。
-pub fn derive(src: Rgba, recipes: &[(String, Recipe)]) -> Family {
-    let one = |r: &Recipe| {
+impl Recipe {
+    /// 这一步配方作用在 src 上。区域色的一家和画笔调色板的明度档（[stroke] shades）都走它。
+    pub fn apply(&self, src: Rgba) -> Rgba {
         let mut c = src;
-        if r.l.is_some() || r.c.is_some() {
+        if self.l.is_some() || self.c.is_some() {
             let [l, ch, h] = oklab::to_lch(oklab::from_srgb([c.0[0], c.0[1], c.0[2]]));
-            let [red, g, b] = oklab::to_srgb(oklab::from_lch([r.l.map_or(l, f64::from), r.c.map_or(ch, f64::from), h]));
+            let [red, g, b] = oklab::to_srgb(oklab::from_lch([self.l.map_or(l, f64::from), self.c.map_or(ch, f64::from), h]));
             c = Rgba([red, g, b, c.0[3]]);
         }
-        if let Some(into) = r.into {
-            c = c.mix(into, r.t);
+        if let Some(into) = self.into {
+            c = c.mix(into, self.t);
         }
-        r.alpha.map_or(c, |a| c.with_alpha(a))
-    };
-    let members = std::iter::once(("solid", src)).chain(recipes.iter().map(|(n, r)| (crate::style::intern(n), one(r)))).collect();
+        self.alpha.map_or(c, |a| c.with_alpha(a))
+    }
+}
+
+/// 唯一的推导函数：源色 + 配方 → 一家。
+pub fn derive(src: Rgba, recipes: &[(String, Recipe)]) -> Family {
+    let members = std::iter::once(("solid", src)).chain(recipes.iter().map(|(n, r)| (crate::style::intern(n), r.apply(src)))).collect();
     Family { members }
 }
 

@@ -38,6 +38,17 @@ pub struct Strokes {
     pub eraser: Ink,
     /// 套索：拖动中的虚线（屏幕像素）。
     pub lasso: Ink,
+    /// 画笔小纸的滑杆范围（kb-app ink_pop.rs）：粗细是画笔配方 width 的倍数，透明度乘配方 alpha，橡皮擦是半径（屏幕逻辑像素）。
+    /// 用户拖到的值存在设置 `[pen]`（size / opacity / eraser），没存过就是 1、1、eraser.width。
+    pub size_range: [f32; 2],
+    pub alpha_range: [f32; 2],
+    pub eraser_range: [f32; 2],
+    /// 调色板（kb-ui palette.rs）：一列一个色源（neutral 是墨那一列，后面是 colors 的色板实色），每列从上到下每个 shade 一格，
+    /// 一格 = 色源走一步区域色配方（region.rs `Recipe`）。favorites、recent 是收藏的笔、最近用过的颜色最多几个（主题的数都读成小数，用时取整）。
+    pub neutral: Rgba,
+    pub shades: Vec<crate::Recipe>,
+    pub favorites: f32,
+    pub recent: f32,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -51,7 +62,8 @@ pub struct Ink {
 }
 
 /// 一种画笔 = 一份笔触配方。kb-scene pencil.rs 的 `brush` 是把它变成图元的唯一地方。
-#[derive(Clone, Debug, Deserialize)]
+/// 全是数，Copy：一条笔迹带了粗细倍数时，在栈上拷一份改 width 再画，不在每帧的画笔迹路径上分配。
+#[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Brush {
     pub color: Rgba,

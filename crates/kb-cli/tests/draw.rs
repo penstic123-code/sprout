@@ -37,7 +37,7 @@ fn ai_draw_round_trips_and_undoes() {
     let snap = engine.store().snapshot();
     assert_eq!(snap.strokes.len(), 3);
     assert!(snap.strokes.values().all(|s| s.fit && !s.members.is_empty()));
-    assert!(snap.strokes.values().any(|s| s.arrow && s.label.as_deref() == Some("看这个例子") && s.color.as_deref() == Some("clay")));
+    assert!(snap.strokes.values().any(|s| s.arrow && s.label.as_deref() == Some("看这个例子") && s.color.as_deref() == Some("coral")));
     assert!(snap.strokes.values().any(|s| s.deco.as_deref() == Some("star")));
 
     let ctx = Ctx::new(Actor::User);
