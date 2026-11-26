@@ -116,6 +116,12 @@ $rules += @{ Id = 'R10'; Level = '黄'; Find = {
     Grep 'space::Item \{|(geo|kb_layout::space)::Spaces::new\(|0\.\.DEPTH' { param($p) $p -notlike 'crates/kb-layout/*' -and $p -ne 'crates/kb-command/src/nest.rs' }
 } }
 
+# R16 红（查：kb-scene 里 component_style( 的状态参数以 "view_ 开头；防：`component_style` 自己拼 `<kind>_` 前缀，
+# 写全名会拼成 view_view_…，取不到主题里的那份、悄悄退回光秃秃的底样式——时间线条的 C1 就是这么来的）。
+$rules += @{ Id = 'R16'; Level = '红'; Find = {
+    Grep 'component_style\([^)]*"view_' { param($p) $p -like 'crates/kb-scene/*' }
+} }
+
 # R11 黄·包 19 合入后转红（查：kb-app 界面线程文件里的 std::fs、Settings::load、default_space(；防：界面线程读盘，掉帧）。
 # 不在界面线程上的文件豁免：截图和基准（*shots.rs、bench.rs）、开窗口前的 demo.rs、restore.rs、vault.rs，
 # 命令线程 ops.rs，后台线程 background.rs、ai.rs，假模型 fake.rs。

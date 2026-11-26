@@ -52,9 +52,10 @@ pub struct Views {
 impl Views {
     /// 每帧调：快照或日期换了就交一份活，算好了就换上；wake 在算好后叫界面重画。
     /// `waiting`：还没点的整理提议（`waiting` 来源的原料，库在命令线程那边，由调用方递来）。
-    pub fn tick(&mut self, snap: &Arc<Snapshot>, settings: &Arc<kb_command::Settings>, waiting: &Waiting, wake: impl FnOnce() + Send + 'static) {
+    pub fn tick(&mut self, snap: &Arc<Snapshot>, settings: &Arc<kb_command::Settings>, theme: &kb_theme::Theme, waiting: &Waiting, wake: impl FnOnce() + Send + 'static) {
         let key = (snap.rev, self.today(), waiting.serial, self.pages.iter().map(|(id, n)| (*id, *n)).collect());
-        if let Some(done) = self.work.take(&key) {
+        if let Some(mut done) = self.work.take(&key) {
+            tint_chips(Arc::make_mut(&mut done), snap, theme);
             self.feeds = done;
         }
         self.lit();
@@ -124,6 +125,17 @@ impl Views {
                 let d = chrono::Local::now().format("%Y-%m-%dT%H:%M").to_string();
                 self.day = Some((d.clone(), Instant::now()));
                 d
+            }
+        }
+    }
+}
+
+/// feed 落地时给区域色签填色板名（唯一一条区域色规则 `Theme::region_tint`）：一份 feed 只解析一次样式，画的时候不再碰 TOML。
+fn tint_chips(feeds: &mut Feeds, snap: &Snapshot, theme: &kb_theme::Theme) {
+    for feed in feeds.values_mut() {
+        for chip in Arc::make_mut(feed).rows.iter_mut().filter_map(|r| r.chip.as_mut()) {
+            if let Some(region) = chip.region.and_then(|id| snap.regions.get(&id)) {
+                chip.tint = theme.region_tint(region.style.as_deref());
             }
         }
     }

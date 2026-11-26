@@ -21,7 +21,7 @@ const STREAK: usize = 37;
 pub fn run(c: &crate::shots::Env) {
     let theme = &c.files.load().expect("主题有错");
     let s = &mut Shooter::new(&c.snap, c.dir);
-    let data = MeData::read(&notes(&c.snap), &usage());
+    let data = MeData::read(&notes(&c.snap), &usage(), theme, &c.snap);
     for (w, h, dpr) in SIZES {
         let win = [w as f32, h as f32];
         let mut nav = Nav::new();
@@ -35,7 +35,7 @@ pub fn run(c: &crate::shots::Env) {
         for k in 0..120 {
             let pass = Pass { theme, input: &input, dpr: dpr as f32, now: k as f64 / 60.0, reduced: false, win, search: None, zen: false };
             let (_, out) = layers::run(&pass, &mut st, &mut nav, |ui| {
-                crate::me_page::draw(ui, theme, &c.snap, &data, area, win, dpr as f32, &mut m);
+                crate::me_page::draw(ui, theme, &data, area, win, dpr as f32, &mut m);
                 layers::chat(ui, &mut pane, &c.snap, theme, win, dpr as f32)
             });
             list = Some(out.list);

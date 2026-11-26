@@ -5,7 +5,6 @@
 //! 摆放在 me_layout.rs 一个函数；颜色、尺寸都取主题（[ui.me] 和 me_* 部件，区域色取各区域色板的 solid）。
 //! 聊天面板和样张一样画在左边（状态归外壳，`Cx::chat`，画它用 layers.rs `chat`）；版面在它右边那块里居中，面板收起时在整个窗口里居中。
 
-use kb_domain::Snapshot;
 use kb_scene::draw::Rect;
 use kb_theme::{NodeStyle, Theme};
 use kb_ui::{Flags, Icon, Measure as _, Ui, UiState};
@@ -47,7 +46,7 @@ impl Page for MePage {
                     l.cursor = None;
                 }
             }
-            Event::Reply(Reply::Stats { notes, usage }) => self.data = MeData::read(&notes, &usage),
+            Event::Reply(Reply::Stats { notes, usage }) => self.data = MeData::read(&notes, &usage, cx.theme, cx.snap),
             _ => {}
         }
         true
@@ -67,7 +66,7 @@ impl Page for MePage {
         let (data, measure, pane) = (&self.data, &mut self.measure, &mut *cx.chat);
         let area = layers::board_area(theme, pane.folded, win, dpr);
         let (fields, out) = layers::run(&pass, &mut self.ui, cx.nav, |ui| {
-            draw(ui, theme, snap, data, area, win, dpr, measure);
+            draw(ui, theme, data, area, win, dpr, measure);
             layers::chat(ui, pane, snap, theme, win, dpr)
         });
         let settings = out.events.iter().any(|e| matches!(e, kb_ui::Event::Clicked(i) if *i == id("settings")));
@@ -102,7 +101,7 @@ impl Page for MePage {
 }
 
 /// 画整页（窗口和截图共用）；"设置"点了发 Clicked(id("settings"))。
-pub fn draw(ui: &mut Ui, theme: &Theme, snap: &Snapshot, data: &MeData, area: Rect, win: [f32; 2], d: f32, m: &mut Measure) {
+pub fn draw(ui: &mut Ui, theme: &Theme, data: &MeData, area: Rect, win: [f32; 2], d: f32, m: &mut Measure) {
     let top = layers::nav_strip(theme, win, d)[3];
     ui.surface(id("bg"), [0.0, 0.0, win[0], win[1]], "me_page");
     let view = [area[0], top, area[2], area[3]];
@@ -113,7 +112,7 @@ pub fn draw(ui: &mut Ui, theme: &Theme, snap: &Snapshot, data: &MeData, area: Re
             ui.label(g.name, "我", "me_name");
             ui.button(id("settings"), g.settings, Some(Icon::Settings), "设置", Flags::default());
             let mut pen = Pen { theme, d, m };
-            pen.record(ui, &g.rec, snap, data);
+            pen.record(ui, &g.rec, data);
             pen.ai(ui, &g.ai, data);
         });
     });
@@ -166,7 +165,7 @@ impl Pen<'_> {
         (vw + if unit.is_empty() { 0.0 } else { self.px(me.unit_gap) + uw }).max(label_r[2] - x)
     }
 
-    fn record(&mut self, ui: &mut Ui, c: &Card, snap: &Snapshot, data: &MeData) {
+    fn record(&mut self, ui: &mut Ui, c: &Card, data: &MeData) {
         let me = &self.theme.ui.me;
         ui.surface(id("rec"), c.frame, "me_card");
         let nums = c.rows[rec::NUMS];
@@ -177,7 +176,7 @@ impl Pen<'_> {
         }
         self.grid(ui, c.rows[rec::MONTHS], c.rows[rec::GRID], data);
         if let (Some(&split), Some(&legend)) = (c.rows.get(rec::SPLIT), c.rows.get(rec::LEGEND)) {
-            self.regions(ui, split, legend, snap, data);
+            self.regions(ui, split, legend, data);
         }
     }
 
@@ -203,7 +202,7 @@ impl Pen<'_> {
     }
 
     /// 各区域：分段条（段宽按张数）+ 几列图例（页签 + 名字 + 张数）。
-    fn regions(&mut self, ui: &mut Ui, split: Rect, legend: Rect, snap: &Snapshot, data: &MeData) {
+    fn regions(&mut self, ui: &mut Ui, split: Rect, legend: Rect, data: &MeData) {
         let me = &self.theme.ui.me;
         let sum: u64 = data.regions.iter().map(|r| r.count).sum::<u64>().max(1);
         let gaps = self.px(me.split_gap) * (data.regions.len() as f32 - 1.0);
@@ -214,8 +213,7 @@ impl Pen<'_> {
         let row = self.px(me.legend_row);
         let mut x = split[0];
         for (i, r) in data.regions.iter().enumerate() {
-            let color = r.id.and_then(|id| self.theme.region_solid(snap.regions.get(&id).and_then(|r| r.style.as_deref())));
-            let paint = |s: &NodeStyle| NodeStyle { fill: color.unwrap_or(s.fill), ..s.clone() };
+            let paint = |s: &NodeStyle| NodeStyle { fill: r.color.unwrap_or(s.fill), ..s.clone() };
             let w = room * r.count as f32 / sum as f32;
             ui.styled(id("seg").child(i), [x, split[1], x + w, split[3]], &paint(&bar));
             x += w + self.px(me.split_gap);
