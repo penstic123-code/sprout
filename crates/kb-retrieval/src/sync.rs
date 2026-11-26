@@ -12,11 +12,14 @@ pub struct Todo {
     pub remove: Vec<(Id, u32)>,
 }
 
-pub fn plan(nodes: &HashMap<Id, Node>, have: &HashMap<(Id, u32), String>) -> Todo {
+/// 每张卡引用的附件文字：(页, 这页的文字)。
+pub type Pages = HashMap<Id, Vec<(u32, String)>>;
+
+pub fn plan(nodes: &HashMap<Id, Node>, files: &Pages, chunk: usize, have: &HashMap<(Id, u32), String>) -> Todo {
     let mut live = HashSet::new();
     let mut embed = Vec::new();
     for node in nodes.values() {
-        for b in blocks::split(node) {
+        for b in blocks::split(node, files.get(&node.id).map_or(&[], Vec::as_slice), chunk) {
             live.insert((node.id, b.key));
             if have.get(&(node.id, b.key)) != Some(&b.hash) {
                 embed.push((node.id, b.key, b.text, b.hash));
@@ -60,7 +63,7 @@ mod tests {
     }
 
     fn sync_all(nodes: &HashMap<Id, Node>, have: &mut HashMap<(Id, u32), String>) -> usize {
-        run(plan(nodes, have), have, &Fake, 4, &mut |_, _| Ok(())).unwrap()
+        run(plan(nodes, &Pages::new(), 400, have), have, &Fake, 4, &mut |_, _| Ok(())).unwrap()
     }
 
     /// 增量：改一张卡只重算它变了的块；RRF：两个榜都靠前的排最前。
@@ -84,8 +87,12 @@ mod tests {
 改过的第二段".into();
         assert_eq!(sync_all(&nodes, &mut have), 1);
         nodes.remove(&Id(2));
-        let todo = plan(&nodes, &have);
+        let todo = plan(&nodes, &Pages::new(), 400, &have);
         assert_eq!((todo.embed.len(), todo.remove.len()), (0, 2));
+        // 附件文字：一页按行攒块，超过 chunk 字就拆成几块
+        let files = Pages::from([(Id(1), vec![(0, "甲\n乙".to_string()), (3, "丙丙丙丙丙丙\n丁丁丁丁丁丁".to_string())])]);
+        assert_eq!(plan(&nodes, &files, 10, &have).embed.len(), 2 + 1);
+        assert_eq!(plan(&nodes, &files, 400, &have).embed.len(), 2);
 
         let (a, b, c) = (Id(1), Id(2), Id(3));
         assert_eq!(rrf(&[vec![a, b], vec![c, b]], 60.0), vec![b, a, c]);

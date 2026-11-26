@@ -109,6 +109,12 @@ pub trait Store: Send + Sync {
     fn has_extract(&self, hash: u64) -> Result<bool, StoreError>;
     /// 这份文件取出的全部页，按页序；没取过是空的。
     fn extract(&self, hash: u64) -> Result<Vec<crate::extract::Page>, StoreError>;
+    /// 卡引用的附件和它们取出的文字（design/inbox.md 5.6）；`None` = 全库。只含已取过字的文件。
+    fn attachments(&self, node: Option<Id>) -> Result<Vec<crate::extract::Attachment>, StoreError>;
+    /// 附件文字有变（取完字、卡改了引用）的卡，取走并清空。只有一个消费者：向量检索的后台线程。
+    fn take_attachment_dirty(&self) -> Vec<Id>;
+    /// 这张卡的附件文字里命中问句的那一页：(页, 这页里命中的行；没有就是页首)。没命中是 None。
+    fn attachment_hit(&self, node: Id, query: &str) -> Result<Option<(u32, String)>, StoreError>;
     /// 存一份文件取出的全部页（整份替换）。交给写入线程就返回、不等落盘：调用方是 kb-reader 的文档线程，
     /// 不能为了等一次写入挡住看得见的页。不进操作日志、不可撤销；没写成（崩溃、出错）下次打开时补取（kb-reader extract）。
     fn put_extract(&self, hash: u64, pages: Vec<crate::extract::Page>) -> Result<(), StoreError>;

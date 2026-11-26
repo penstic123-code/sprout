@@ -19,6 +19,14 @@ pub struct Settings {
     pub view: ViewSettings,
     pub draw: DrawSettings,
     pub output: crate::OutputSettings,
+    /// `[import]` 表和取文字（kb-reader）共用，这里只认 read 要的那一项。
+    pub import: ImportSettings,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct ImportSettings {
+    /// read 读一个附件，取出的文字最多返回这么多字。
+    pub read_chars: usize,
 }
 
 #[derive(Clone, Debug, Deserialize)]

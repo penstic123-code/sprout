@@ -53,6 +53,29 @@ pub fn first(body: &str) -> Option<(String, Media)> {
     Some((p, m))
 }
 
+/// 正文引用的、可能取得出文字的附件：`files/` 里的图片（单独成段的图片行）和任何链接（PDF 就是一行链接）指向的文件，
+/// 去重、按出现顺序。音频、视频不算：没有文字层，也不该为检索去读一遍几百兆。
+pub fn attached(body: &str) -> Vec<String> {
+    let prefix = format!("{FILES_DIR}/");
+    let mut out: Vec<String> = Vec::new();
+    for b in crate::markdown::parse(body) {
+        let image = match &b.kind {
+            crate::markdown::Kind::Image { dest } => Some(dest.as_str()),
+            _ => None,
+        };
+        let links = b.runs.iter().filter_map(|r| match &r.mark {
+            crate::markdown::Mark::Link(u) => Some(u.as_str()),
+            _ => None,
+        });
+        for p in image.into_iter().chain(links).filter_map(path) {
+            if p.starts_with(&prefix) && !matches!(Media::of(&p), Some(Media::Audio | Media::Video)) && !out.contains(&p) {
+                out.push(p);
+            }
+        }
+    }
+    out
+}
+
 /// 图片目标（markdown.rs 读出来的 `Kind::Image` 的 dest：尖括号、标题已去掉）→ 知识库里的相对路径（`/` 分隔），
 /// 照 Markdown 相对链接的读法：相对写法按笔记所在的文件夹（notes/）解析，`/` 开头按知识库根；`..` 可以走到 notes 外，
 /// 但不能走出知识库。认 `%20` 这类转义。网址（http:、data: ……）不是知识库里的文件，Windows 保留设备名不是文件，都是 None。
@@ -127,5 +150,10 @@ mod tests {
         assert_eq!(p("![](img/COM3)"), None);
         assert_eq!(p("不是图"), None);
         assert_eq!(p(&line("我的 (1).png", "早上")).as_deref(), Some("files/我的 (1).png"));
+        assert_eq!(attached("[书](<../files/书 1.pdf>)
+
+![](../files/图.png)
+
+![](../files/a.mp3) [网](https://x.com/a.pdf)"), vec!["files/书 1.pdf", "files/图.png"]);
     }
 }

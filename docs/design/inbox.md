@@ -104,7 +104,8 @@
 ### 5.6 进检索、给 AI 读
 
 - 一张卡的可检索文字 = 正文 + 正文里链到的图片、PDF 的取出文字（按页）。fts 和向量都这样建；向量块键照旧是内容哈希，所以一本书只算一次，加页只多算几块。搜索命中附件时结果带 `page`。
-- `read` 的结果多一个 `files: [{ path, pages, text }]`，`text` 按 `[import] read_chars` 截断；`read { node, file, pages }` 读指定几页，AI 可以一段段翻书。不加新工具。
+- `read` 的结果多一个 `files: [{ path, pages, from, to, text }]`（`pages` 是总页数，`text` 是 `from`–`to` 页，按 `[import] read_chars` 截断，`to` 是读到的最后一页）；`read { node, file, pages }` 读指定几页（`3` 或 `3-5`，从 0 数），AI 可以一段段翻书。不加新工具。
+- **做法（IN4）**：卡引用哪些附件由 `kb_domain::media::attached` 从正文读（单独成段的图片和任何链接，指向 `files/`；音视频不算）。kb-store `crates/kb-store/src/attach_index.rs` 管三张派生表：`attach_index`（卡→文件）、`fts_file`（一页一行的全文）、`file_hash`（文件内容哈希缓存，按大小和修改时间）；卡被索引时和一份文件取完字时（`Core::put_extract`）重写，后者还通知订阅者，后台线程只重读"脏"的卡（`Store::take_attachment_dirty`）。向量块：每页按行攒成不超过 `[retrieval] chunk_chars` 字的块，块键仍是内容哈希。`search` 的正文榜和附件榜轮流取名额；命中在附件时结果带 `page`。一张卡有几个附件时页码不带文件名（第一版）。
 
 ### 5.7 大批导入不卡
 
@@ -126,7 +127,7 @@
 | 投递口监听 | kb-import 自己监听 `inbox/` 和 `[import] drop_dirs`；kb-store `watch.rs` 不改 | 本文、[ownership.md](../ownership.md) | 包 IN3 |
 | 检索 | 附件文字进 fts 和向量、结果带 `page` | retrieval.md | 包 IN4 |
 | `read` | 带附件文字、按页读 | properties.md 的命令节旁边，或 retrieval.md | 包 IN4 |
-| 皮肤自动认 | 正文是一个 PDF 链接 → 来源卡 | visual-language.md | 包 IN4 |
+| 皮肤自动认 | 正文是一个 PDF 链接 → 来源卡 | visual-language.md | 移交视觉重做（包 B1），IN4 不做 |
 | 技术选型、线程 | windows（OCR）、global-hotkey；导入线程；新 crate kb-import 和依赖方向（pdfium-render、kb-reader 文档线程归 reading.md） | architecture.md 第 1–3 节、`scripts/check-deps.ps1` | 包 IN2、IN3 |
 | 导航、编辑页 | 两个页面各是表里一行；记录页复用编辑页部件 | editor.md | 包 IN5 |
 | 阅读和摘录 | 取文字和画页共用 kb-reader 的文档线程；摘录卡进收集盒（没摆即在盒里，不需要别的） | reading.md | 阅读包 |
@@ -142,7 +143,7 @@
 | IN1 查询和收集盒 | 三个键、`[views.inbox]`；整理提示删 `place`。已做（ca5becf） | kb-command `query.rs`、`props.rs`、`assets/commands/defaults.toml`、`assets/prompts/organize.md` | 无；和 views.md 的 VW1 改同两份文件，排在 VW1 前面或并进 VW1 | Sonnet |
 | IN2 取文字（已合 f011550） | 先做 OCR 小实验；kb-reader `extract/`（提取器表、Windows OCR，PDF 取字走文档线程最低优先级）；`extract` 表 | kb-reader `extract/`、kb-store 加表、根 `Cargo.toml` | reading.md RD1（PDFium 和文档线程） | Opus |
 | IN3 导入 | kb-import（来源、Obsidian 映射、分批、取消、进度、投递口监听）、`kb import` | 新 crate `kb-import`、kb-cli、`scripts/check-deps.ps1` | IN2、canvas-objects.md CO2（`attach`、`import_file`） | Opus |
-| IN4 检索和读 | 附件文字进 fts / 向量、`page`、`read` 的 `files`；PDF → 来源皮肤 | kb-retrieval、kb-store 索引、kb-command `read.rs`、`search.rs`、主题的自动皮肤规则 | IN2（可与 IN3 并行） | Sonnet |
+| IN4 检索和读（已做）| 附件文字进 fts / 向量、`page`、`read` 的 `files`；"PDF → 来源皮肤"自动认已移交视觉重做（包 B1），本包没做 | kb-retrieval、kb-store 索引、kb-command `read.rs`、`search.rs`、主题的自动皮肤规则 | IN2（可与 IN3 并行） | Sonnet |
 | IN5 两个页面 | 记录页、收集盒页、拖到白板、全局快捷键、拖文件进窗口、导入进度 | kb-ui 页面部件、kb-app 页面和接线、主题 `[ui.*]` | IN0 主人看过、editor.md E1–E4（侧边栏、编辑页、插图）、IN1、IN3 | Opus |
 
 顺序：IN0、IN1 并行，IN2 等 RD1 → IN3、IN4 并行 → IN5。IN5 之前收集盒已经能从 AI、命令行用（`query { view: "inbox" }`、`kb import`）。

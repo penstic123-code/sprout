@@ -1,7 +1,10 @@
-//! 从笔记解析出的索引：node_index、edge_index、fts。可清空重建。
+//! 从笔记解析出的索引：node_index、edge_index、fts（附件文字的 attach_index、fts_file 在 attach_index.rs）。可清空重建。
 //! 语句都用 prepare_cached：同一条 SQL 只编译一次。
 
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    path::Path,
+};
 
 use kb_domain::{Id, Note, RelationKind};
 use rusqlite::{params, Connection, Result};
@@ -32,6 +35,7 @@ pub fn linkers(c: &Connection, titles: &HashSet<String>, dst: &HashSet<Id>) -> R
 
 pub fn del(c: &Connection, id: Id) -> Result<()> {
     crate::excerpt_index::del(c, id)?;
+    crate::attach_index::del(c, id)?;
     let id = id.to_string();
     // 先删 fts：它靠 node_index 的 rowid 找到自己那一行。
     c.prepare_cached("DELETE FROM fts WHERE rowid=(SELECT rowid FROM node_index WHERE id=?1)")?.execute([&id])?;
@@ -41,8 +45,10 @@ pub fn del(c: &Connection, id: Id) -> Result<()> {
 }
 
 /// `links`：双链目标和解析出的笔记。`edge_index.dst` 都存 id；没解析出的记成 `pending`，目标标题放 `ty`。
-pub fn put(c: &Connection, note: &Note, path: &str, stamp: &str, links: &[(String, Option<Id>)]) -> Result<()> {
+/// `files`：知识库的 files/ 文件夹（附件文字的哈希要读文件）。返回这张卡新旧引用里有没有附件（有就要通知检索线程重看）。
+pub fn put(c: &Connection, files: &Path, note: &Note, path: &str, stamp: &str, links: &[(String, Option<Id>)]) -> Result<bool> {
     let n = &note.node;
+    let had = crate::attach_index::has(c, n.id)?;
     del(c, n.id)?;
     let id = n.id.to_string();
     let row = c.prepare_cached("INSERT INTO node_index VALUES(?1,?2,?3,?4,?5,?6)")?.insert(params![id, n.title, n.kind, n.status.word(), path, stamp])?;
@@ -62,7 +68,8 @@ pub fn put(c: &Connection, note: &Note, path: &str, stamp: &str, links: &[(Strin
         edge.execute(params![id, kind, ty, r.to.to_string()])?;
     }
     c.prepare_cached("INSERT INTO fts(rowid,id,title,body) VALUES(?1,?2,?3,?4)")?.execute(params![row, id, tokens(&n.title, false), tokens(&n.body, false)])?;
-    crate::excerpt_index::put(c, note)
+    crate::excerpt_index::put(c, note)?;
+    Ok(crate::attach_index::put(c, files, note)? || had)
 }
 
 fn is_cjk(c: char) -> bool {
@@ -72,7 +79,7 @@ fn is_cjk(c: char) -> bool {
 /// FTS5 自带分词不切中文：连续的汉字切成单字加相邻双字，各自当一个词，其余字符原样（交给 FTS5 切）。
 /// 双字让"检索"不再匹配"检查索引"里隔开的两个字；单字让一个字的查询也能命中。
 /// `query`：查询里的长串只留双字（单字已隐含在双字里，不留的话每个字都得命中、反而更宽）。
-fn tokens(s: &str, query: bool) -> String {
+pub(crate) fn tokens(s: &str, query: bool) -> String {
     let mut out = String::with_capacity(s.len() * 3);
     let mut run: Vec<char> = Vec::new();
     let flush = |run: &mut Vec<char>, out: &mut String| {
@@ -113,5 +120,21 @@ pub fn search(c: &Connection, query: &str, limit: usize) -> Result<Vec<Id>> {
     let expr = words.join(" ");
     let mut st = c.prepare_cached("SELECT id FROM fts WHERE fts MATCH ?1 ORDER BY rank LIMIT ?2")?;
     let ids = st.query_map(params![expr, limit as i64], |r| r.get::<_, String>(0))?;
-    Ok(ids.filter_map(|s| s.ok()?.parse().ok()).collect())
+    let body: Vec<Id> = ids.filter_map(|s| s.ok()?.parse().ok()).collect();
+    // 正文和附件两个榜轮流取，谁也不把谁挤出名额；一张卡两边都中只算一次
+    let files = crate::attach_index::search(c, query, limit)?;
+    let (mut a, mut b) = (body.into_iter(), files.into_iter());
+    let mut out: Vec<Id> = Vec::new();
+    while out.len() < limit {
+        let next = [a.next(), b.next()];
+        if next.iter().all(Option::is_none) {
+            break;
+        }
+        for id in next.into_iter().flatten() {
+            if out.len() < limit && !out.contains(&id) {
+                out.push(id);
+            }
+        }
+    }
+    Ok(out)
 }

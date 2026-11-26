@@ -1,6 +1,7 @@
 //! Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（plan.md 2.1）。
 //! 对外只露 `Vault`（实现 `kb_domain::Store`）；`Core` 和 `Step` 给测试和崩溃恢复演练用。
 
+mod attach_index;
 mod board_state;
 mod chat_state;
 mod core;

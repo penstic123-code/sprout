@@ -21,7 +21,7 @@ use crate::{
     watch,
     feed::Feed,
     err::{fail, Res},
-    chat_state, embedding, excerpt_index, extract, files, index, op_log, reading, recall_state, short_id, usage,
+    attach_index, chat_state, embedding, excerpt_index, extract, files, index, op_log, reading, recall_state, short_id, usage,
 };
 
 enum Job {
@@ -50,6 +50,8 @@ pub struct Vault {
     retriever: OnceLock<Arc<dyn Retriever>>,
     /// 往 files/ 放进一个文件之后调它（文件的完整路径）：kb-app 接上取文字的排队（kb_reader::Extractor::add）。
     imported: OnceLock<Box<dyn Fn(&Path) + Send + Sync>>,
+    /// 写入线程记下的"附件文字有变的卡"（Core::attach_dirty）。
+    attach_dirty: Arc<Mutex<HashSet<Id>>>,
     watch: notify::RecommendedWatcher,
     notes: PathBuf,
     /// 附件文件夹 files/（import_file 往这里放）。
@@ -63,6 +65,7 @@ impl Vault {
     pub fn open(dir: &Path) -> Res<Vault> {
         let mut core = Core::open(dir)?;
         let feed = core.published();
+        let attach_dirty = core.attach_dirty();
         let recovery = core.recovery().cloned();
         let read = Connection::open_with_flags(db_path(dir), OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(fail)?;
         configure(&read)?;
@@ -129,7 +132,7 @@ impl Vault {
                 }
             }
         });
-        Ok(Vault { jobs, feed, read: Mutex::new(read), retriever: OnceLock::new(), imported: OnceLock::new(), watch: watcher, notes, files: dir.join(kb_domain::media::FILES_DIR), recovery, writer: Some(writer) })
+        Ok(Vault { jobs, feed, read: Mutex::new(read), retriever: OnceLock::new(), imported: OnceLock::new(), attach_dirty, watch: watcher, notes, files: dir.join(kb_domain::media::FILES_DIR), recovery, writer: Some(writer) })
     }
 
     /// 每往 files/ 放进一个文件就调一次 `f`（`import_file` 是放文件的唯一入口，attach、粘贴、导入、摘录截图都经它）。只能装一次。
@@ -252,6 +255,18 @@ impl Store for Vault {
         let gone = || StoreError::Failed("写入线程已退出".into());
         self.jobs.send(Job::Reading(book, position.into(), tx)).map_err(|_| gone())?;
         rx.recv().map_err(|_| gone())?
+    }
+
+    fn attachments(&self, node: Option<Id>) -> Res<Vec<kb_domain::extract::Attachment>> {
+        self.read(|c| attach_index::attachments(c, node).map_err(fail))
+    }
+
+    fn take_attachment_dirty(&self) -> Vec<Id> {
+        std::mem::take(&mut *self.attach_dirty.lock().expect("附件脏表锁坏了")).into_iter().collect()
+    }
+
+    fn attachment_hit(&self, node: Id, query: &str) -> Res<Option<(u32, String)>> {
+        self.read(|c| attach_index::hit(c, node, query).map_err(fail))
     }
 
     fn has_extract(&self, hash: u64) -> Res<bool> {

@@ -5,7 +5,7 @@ use std::{
     collections::{HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Mutex},
 };
 
 use kb_domain::{link, Change, Id, Note, OpStatus, Operation, Relation, RelationKind, Snapshot, StoreError};
@@ -16,7 +16,7 @@ use crate::{
     err::{fail, Res},
     feed::Feed,
     names::Names,
-    board_state, embedding, extract, filename, index, maintain, md, op_log, persist, recover::{self, Recovery}, reading, schema, settings::Settings, short_id, sql_state, updated_index, usage,
+    attach_index, board_state, embedding, extract, filename, index, maintain, md, op_log, persist, recover::{self, Recovery}, reading, schema, settings::Settings, short_id, sql_state, updated_index, usage,
 };
 
 mod external;
@@ -45,6 +45,8 @@ pub struct Core {
     recovery: Option<Recovery>,
     /// 向量表里已确认只剩这个模型的行：换了模型的第一批才清旧向量，之后每批不再扫全表。
     vector_model: Option<String>,
+    /// 附件文字有变的卡（取完字、卡改了引用）：向量检索的后台线程取走重算（Store::take_attachment_dirty）。
+    attach_dirty: Arc<Mutex<HashSet<Id>>>,
 }
 
 pub fn db_path(vault: &Path) -> PathBuf {
@@ -85,6 +87,7 @@ impl Core {
             settings: Settings::load(vault)?,
             recovery,
             vector_model: None,
+            attach_dirty: Arc::default(),
         };
         let rescan = core.rebuild()?;
         core.settle()?;
@@ -99,6 +102,10 @@ impl Core {
     /// 这次打开时数据库坏了或丢了（白板位置、笔迹、会话、操作日志没了）。
     pub fn recovery(&self) -> Option<&Recovery> {
         self.recovery.as_ref()
+    }
+
+    pub fn attach_dirty(&self) -> Arc<Mutex<HashSet<Id>>> {
+        self.attach_dirty.clone()
     }
 
     /// 写向量表（vault.rs 的写入线程调用）。
@@ -129,8 +136,19 @@ impl Core {
     }
 
     /// 存一份文件取出的文字（vault.rs 的写入线程调用）：整份替换，一个事务。
+    /// 引用这份文件的卡的附件全文跟着重写，再通知订阅者（检索线程）：快照没变，但这些卡的可检索文字变了。
     pub fn put_extract(&mut self, hash: u64, pages: &[kb_domain::extract::Page]) -> Res<()> {
-        self.txn(|s| extract::put(&s.conn, hash, pages).map_err(fail))
+        let nodes = self.txn(|s| {
+            extract::put(&s.conn, hash, pages).map_err(fail)?;
+            let nodes = attach_index::nodes_of(&s.conn, hash).map_err(fail)?;
+            nodes.iter().try_for_each(|&n| attach_index::fill(&s.conn, n).map_err(fail))?;
+            Ok(nodes)
+        })?;
+        if !nodes.is_empty() {
+            self.attach_dirty.lock().expect("附件脏表锁坏了").extend(nodes);
+            self.published.notify();
+        }
+        Ok(())
     }
 
     /// 写入线程空闲时调用：归档旧操作、必要时 checkpoint。返回 true = 还有活。
@@ -483,7 +501,10 @@ impl Core {
 {}
 {}", file.map_or(0, |f| f.hash), resolved.join(","))));
         if stored.get(&id.to_string()) != Some(&stamp) {
-            index::put(&self.conn, &note, &path, &stamp, &links).map_err(fail)?;
+            let files = self.notes.parent().expect("notes 在知识库文件夹里").join(kb_domain::media::FILES_DIR);
+            if index::put(&self.conn, &files, &note, &path, &stamp, &links).map_err(fail)? {
+                self.attach_dirty.lock().expect("附件脏表锁坏了").insert(id);
+            }
         }
         let mut rels: Vec<Relation> = links.iter().filter_map(|l| l.1).map(|to| Relation::new(id, to, RelationKind::Reference)).collect();
         rels.extend(note.relations.iter().cloned());

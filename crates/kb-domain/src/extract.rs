@@ -20,3 +20,13 @@ impl Page {
         Page { text: text.join("\n"), lines: rects, engine }
     }
 }
+
+/// 一张卡引用的一个附件和它取出的文字（只要字，不要行框）：检索建索引、`read` 的 `files` 用。
+/// `pages[i]` 是第 i 页的文字；还没取完字的文件没有 Attachment。
+#[derive(Clone, PartialEq, Debug)]
+pub struct Attachment {
+    pub node: crate::Id,
+    /// 知识库里的相对路径，如 `files/书.pdf`。
+    pub file: String,
+    pub pages: Vec<String>,
+}
