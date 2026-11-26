@@ -21,6 +21,8 @@ pub const CRUMBS: Layer = Layer(3);
 pub const TOOLBAR: Layer = Layer(4);
 /// 闪卡页（recall_page/）：和编辑页一样只盖白板露出来的那块（白板上的各层都在它下面），不和聊天面板、导航重叠。
 pub const RECALL: Layer = Layer(5);
+/// 自建页面（主页，user_page/）：同闪卡页只盖白板露出来的那块；两者不会同时开，共用这一档高度。
+pub const USER_PAGE: Layer = Layer(5);
 /// 沉浸编辑页（page_view.rs）：桌面盖住整窗，白板、闪卡页和它们的控件都在下面；开着时不画导航，聊天叫出来时在它上面一层。
 pub const PAGE: Layer = Layer(6);
 pub const CHAT: Layer = Layer(7);

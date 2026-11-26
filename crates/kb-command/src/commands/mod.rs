@@ -49,6 +49,7 @@ mod style;
 mod suggest;
 mod supersede;
 mod undo;
+mod update_page;
 mod update_progress;
 mod update_relation_board;
 mod update_view;
@@ -90,6 +91,7 @@ pub const ALL: &[&dyn Command] = &[
     &reject_card::RejectCard,
     &update_relation_board::UpdateRelationBoard,
     &update_view::UpdateView,
+    &update_page::UpdatePage,
     &draw::Draw,
     &erase::Erase,
     &excerpt::ExcerptCmd,

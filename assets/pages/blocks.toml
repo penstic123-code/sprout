@@ -1,0 +1,13 @@
+# 页面底下"加一块"能选的几种（design/views.md「页面」）：一行一块，name 是按钮上的字，其余同模板的 [[component]]（不写 at：放到页面最下面）。
+# 加一种画法（VW4 的看板、画廊……）就在这里加一行。
+[[block]]
+name = "列表"
+kind = "view"
+size = [10, 7]
+data = { title = "今天", show = "list", query = { view = "today" } }
+
+[[block]]
+name = "表格"
+kind = "view"
+size = [15, 7]
+data = { title = "待办", show = "table", query = { filter = [{ key = "due", op = "exists" }], sort = [{ key = "due" }] }, columns = ["due", "done"] }

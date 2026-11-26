@@ -208,7 +208,7 @@ impl Command for Draw {
             (Some(r), _, _) => snap.region_named(r).map(|x| x.id).ok_or("找不到这块白板")?,
             (None, Some(i), _) => i.region,
             (None, None, Some(f)) => f.region,
-            (None, None, None) => snap.regions.values().find(|x| x.name == "main").or_else(|| snap.regions.values().next()).map(|x| x.id).ok_or("还没有白板")?,
+            (None, None, None) => snap.regions.values().find(|x| x.name == "main").or_else(|| snap.regions.values().find(|x| x.page.is_none())).map(|x| x.id).ok_or("还没有白板")?,
         };
         let union = |b: [f64; 4], r: [f64; 4]| [b[0].min(r[0]), b[1].min(r[1]), b[2].max(r[2]), b[3].max(r[3])];
         if !cards.is_empty() {

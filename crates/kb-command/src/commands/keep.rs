@@ -38,7 +38,7 @@ fn title(ask: &str, max: usize) -> String {
 }
 
 /// 白板名重名就加序号（place 按名字认区域，重名会并进旧的）。
-fn free_name(cx: &Cx, base: &str) -> String {
+pub(super) fn free_name(cx: &Cx, base: &str) -> String {
     (1..).map(|n| if n == 1 { base.to_string() } else { format!("{base} {n}") }).find(|s| cx.snap.region_named(s).is_none()).expect("无穷序列")
 }
 
@@ -75,7 +75,7 @@ impl Command for Keep {
         let mut changes = Vec::new();
         if let Dest::Board = a.to {
             let base = a.name.as_deref().map(str::trim).filter(|s| !s.is_empty()).map_or_else(|| notes[0].title.clone(), str::to_string);
-            let region = Region { id: new_id(), name: free_name(cx, &base), bounds: [0.0, 0.0, 4000.0, 3000.0], style: None };
+            let region = Region { id: new_id(), name: free_name(cx, &base), bounds: [0.0, 0.0, 4000.0, 3000.0], style: None, page: None };
             for (i, n) in notes.iter().enumerate() {
                 let pos = [k.origin[0] + (i % k.columns) as f64 * k.step[0], k.origin[1] + (i / k.columns) as f64 * k.step[1]];
                 changes.push(Change::Instance { before: None, after: Some(Instance { id: new_id(), node: n.id, region: region.id, parent: None, pos, size: None, style: None, pad: None }) });

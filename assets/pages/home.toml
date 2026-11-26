@@ -1,0 +1,29 @@
+# 主页（design/views.md「页面」，restyle-v3.md 第 5 节主人定：主页就是第一张自建页面）：第一次点导航的"主页"时照这里建出来，
+# 之后它就是用户的普通页面，随便改、删；删了再点"主页"就再建一次（= 恢复默认）。
+# at、size 是格子数（格子多大见 assets/commands/defaults.toml 的 [page]），data 是那种组件自己的数据（视图见 views.md「存什么」）。
+# 这是先用的最小一份：待确认的提议、学习进度两种来源和画廊画法还没做，VW8 定稿时换成样张那四块。
+name = "主页"
+
+[[component]]
+kind = "view"
+at = [0, 0]
+size = [10, 7]
+data = { title = "今天", show = "list", query = { view = "today" } }
+
+[[component]]
+kind = "view"
+at = [10, 0]
+size = [10, 7]
+data = { title = "收集盒", show = "list", query = { view = "inbox" } }
+
+[[component]]
+kind = "view"
+at = [20, 0]
+size = [10, 7]
+data = { title = "最近", show = "list", query = { sort = [{ key = "updated", desc = true }] } }
+
+[[component]]
+kind = "view"
+at = [0, 7]
+size = [30, 7]
+data = { title = "待办", show = "table", query = { filter = [{ key = "due", op = "exists" }, { key = "done", op = "ne", value = "true" }], sort = [{ key = "due" }] }, columns = ["due", "tags"] }

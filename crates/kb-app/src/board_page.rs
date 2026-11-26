@@ -41,6 +41,7 @@ use crate::{
     search::Search,
     search_overlay,
     sketch::Sketcher,
+    user_page::{self, UserPages},
     spotlight::{self, Here, Spotlight},
     tree_view::TreeView,
 };
@@ -92,6 +93,8 @@ pub struct BoardPage {
     pub page: PageView,
     /// 闪卡首页（导航的"闪卡"，recall_page/）：开着时盖住白板露出来的那块，白板不收键盘。
     pub recall: Recall,
+    /// 主页和别的自建页面（导航的"主页"，user_page/）：同闪卡页盖住白板露出来的那块。
+    pub home: UserPages,
 }
 
 impl BoardPage {
@@ -124,6 +127,7 @@ impl BoardPage {
             views: Views::default(),
             page: PageView::default(),
             recall: Recall::default(),
+            home: UserPages::default(),
         }
     }
 
@@ -165,6 +169,18 @@ impl BoardPage {
             WindowEvent::KeyboardInput { event, .. } if self.recall.open => {
                 if event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::Escape) && !l.egui.ctx().egui_wants_keyboard_input() {
                     self.recall.inside = None;
+                }
+            }
+            // 自建页面开着：白板的快捷键都不管，只留撤销 / 重做（挪块、加块都能撤）。
+            WindowEvent::KeyboardInput { event, .. } if self.home.open && !self.page.zen() => {
+                if event.state == ElementState::Pressed && !l.egui.ctx().egui_wants_keyboard_input()
+                    && let Key::Character(c) = &event.logical_key
+                {
+                    match (c.to_ascii_lowercase().as_str(), l.ctrl, l.shift) {
+                        ("z", true, false) => _ = cx.out.send(Request::Undo),
+                        ("z", true, true) | ("y", true, _) => _ = cx.out.send(Request::Redo),
+                        _ => {}
+                    }
                 }
             }
             // 正在页上打字：键盘全归编辑页（egui 那一趟交给 page_keys.rs），白板的快捷键一个都不管。
@@ -313,8 +329,18 @@ impl Page for BoardPage {
     /// 切到白板页面（导航上别的行）收起闪卡页。
     fn open(&mut self, what: Opens) {
         match what {
-            Opens::Page(_) => self.recall.close(),
-            Opens::Cards => self.recall.show(),
+            Opens::Page(_) => {
+                self.recall.close();
+                self.home.close();
+            }
+            Opens::Cards => {
+                self.home.close();
+                self.recall.show();
+            }
+            Opens::Home => {
+                self.recall.close();
+                self.home.show_home();
+            }
             Opens::Search => self.search.show(),
             Opens::Settings => {
                 self.pane.unfold();
@@ -367,6 +393,7 @@ impl Page for BoardPage {
         }
         let w = l.window.clone();
         self.views.tick(snap, cx.cmd, move || w.request_redraw());
+        let today = self.views.today();
         // 正在放的录音放到哪：按探测到的时长折成 0–1（还没探测好就不画小点）。
         let track = self.player.now();
         let playing = track.as_ref().and_then(|t| self.probe.shapes().get(&t.src).map(|s| (&*t.src, t.pos.as_secs_f32() / s.secs)));
@@ -416,7 +443,10 @@ impl Page for BoardPage {
         let Self { edges, props, paint, ink, sketch, pane, bar, crumbs, proposals, ui: st, page, .. } = self;
         let mut page_busy = false;
         let mut recall_busy = false;
+        let mut home_busy = false;
         let recall = &mut self.recall;
+        let home = &mut self.home;
+        let home_in = user_page::In { theme, snap, area, input: &input, dpr, feeds: self.views.feeds(), cfg: &cx.cmd.page, today: &today };
         let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.as_secs() as i64);
         let recall_in = recall_page::In { theme, area, pointer, dpr, now, unix, rev: snap.rev };
         let root = l.surface.root.as_deref();
@@ -433,6 +463,9 @@ impl Page for BoardPage {
             if recall.open {
                 recall_busy = ui.layer(layers::RECALL, |ui| recall.frame(ui, &recall_in));
             }
+            if home.open {
+                home_busy = ui.layer(layers::USER_PAGE, |ui| home.frame(ui, &home_in));
+            }
             layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, path, proposals, zen, |ui| {
                 page_busy = page.frame(ui, &page_view::In { theme, snap, win, input: &input, root, now, reduced, dpr });
             })
@@ -443,6 +476,15 @@ impl Page for BoardPage {
         self.recall.handle(&out.events);
         for r in self.recall.take_requests() {
             cx.out.send(r);
+        }
+        if self.home.open {
+            self.home.handle(&out.events, snap);
+        }
+        for r in self.home.take_requests() {
+            cx.out.send(r);
+        }
+        if let Some(node) = self.home.take_opened() {
+            self.page.open(node, Origin::Note);
         }
         cx.open = cx.nav.clicked(&out.events);
         let new_card = self.tool_intents(cx.out, &out.events, side, &l.stage.view, theme);
@@ -480,7 +522,7 @@ impl Page for BoardPage {
         let save = self.page.wake(theme, now);
         l.next_repaint = [again, hop, save].into_iter().flatten().min().map(|d| Instant::now() + d);
         // 预览、聚焦在后台算着时也继续画，算好那帧换上。
-        if frame.animating || page_busy || recall_busy || typed.0 || l.stage.camera.flying() || out.animating || self.pane.previews.busy() || self.pane.links.busy() || self.spot.busy() || self.tree.busy() || again.is_some_and(|d| d.is_zero()) {
+        if frame.animating || page_busy || recall_busy || home_busy || typed.0 || l.stage.camera.flying() || out.animating || self.pane.previews.busy() || self.pane.links.busy() || self.spot.busy() || self.tree.busy() || again.is_some_and(|d| d.is_zero()) {
             l.window.request_redraw();
         }
         // 换了空间（进出框）：输入框的位置属于旧空间，保存并结束。

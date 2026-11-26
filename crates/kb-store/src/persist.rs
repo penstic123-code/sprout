@@ -27,7 +27,7 @@ pub fn persist(c: &Connection, ch: &Change) -> Res<()> {
         }
         Change::Instance { before: Some(i), after: None } => del(c, "instance", i.id),
         Change::Region { after: Some(r), .. } => {
-            exec(c, "INSERT OR REPLACE INTO region VALUES(?1,?2,?3,?4,?5,?6,?7)", params![r.id.to_string(), r.name, r.bounds[0], r.bounds[1], r.bounds[2], r.bounds[3], r.style])
+            exec(c, "INSERT OR REPLACE INTO region VALUES(?1,?2,?3,?4,?5,?6,?7,?8)", params![r.id.to_string(), r.name, r.bounds[0], r.bounds[1], r.bounds[2], r.bounds[3], r.style, r.page])
         }
         Change::Region { before: Some(r), after: None } => del(c, "region", r.id),
         Change::Component { after: Some(x), .. } => exec(c, "INSERT OR REPLACE INTO component VALUES(?1,?2,?3,?4)", params![x.id.to_string(), x.kind, x.region.to_string(), json(x)]),

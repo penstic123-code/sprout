@@ -60,7 +60,7 @@ children: [01JE..., 01JF...]   # 包含（多父 DAG，写入时查环）
 | 表 | 内容 | 可重建 |
 |---|---|---|
 | `instance` | 视觉实例：节点 id、所在区域、空间父级、坐标、尺寸、样式覆盖、`pad`（留白档，是 `[space] pads` 的下标，空 = 标准，只对框有用） | 否 |
-| `region` | 区域（一块白板就是一个区域）：边界、样式覆盖 | 否 |
+| `region` | 区域（一块白板就是一个区域）：边界、样式覆盖、`page`（自建页面的标记：照哪个模板建的，空串 = 空白页，空 = 白板；design/views.md「页面」） | 否 |
 | `stroke` | 手绘笔迹 | 否 |
 | `component` | 组件数据：`kind` + JSON（进度、关系白板都在这） | 否 |
 | `session` / `message` / `block` | 会话、消息、有序内容块 | 否 |
@@ -86,7 +86,7 @@ children: [01JE..., 01JF...]   # 包含（多父 DAG，写入时查环）
 - `stroke(id, region, json)`：json 是整个 kb-domain `Stroke`：`tool`（pen | highlighter）、`points`（拟合后的控制点 [x, y, 压力]，所在空间的局部坐标）、`parent`（画在哪个框的实例里，空 = 根空间）、`members`（圈住的实例 id，空就是空间笔迹）、`anchor`（画下时成员中心的外接框）。改动是 `Change::Stroke`，命令 `draw`、`erase`。
 - 组件和笔迹也在快照里（`Snapshot::components`、`strokes`，按 id 排），所以历史回放、`read_canvas` 一并倒回；`read_component { component_id, rev }` 取一个组件当时的数据。
 
-`instance` 的版本键现在是 2（新加 `pad`）。权威表不丢表，只按 `schema.rs` 的 `COLUMNS` 加列，新库也走同一步。
+`instance` 的版本键现在是 2（新加 `pad`），`region` 的也是 2（新加 `page`）。权威表不丢表，只按 `schema.rs` 的 `COLUMNS` 加列，新库也走同一步。
 
 ### 损坏和丢失
 

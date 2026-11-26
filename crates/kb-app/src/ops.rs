@@ -71,6 +71,10 @@ pub enum Request {
     /// 抬笔后的一条笔迹（draw）、橡皮擦这一笔擦掉的（erase）：各一次动作，可撤销。
     /// draw 命令的参数（sketch.rs 抬笔时拼好）。
     Draw(Value),
+    /// 自建页面的一下（user_page/）：update_page 的参数（建主页、新页面、加块、拿掉块、删页面）。一次动作，可撤销。
+    Page(Value),
+    /// 页面上松手的一下：拖着的那块和被它往下推的几块（组件 id、新中心、新大小，页面坐标），一个 batch 的 move，一次撤销。
+    Blocks(Vec<(Id, [f64; 2], [f64; 2])>),
     Erase(Vec<Id>),
     /// 确认（true）或拒绝一条建议关系：from、to、关系类型。一次动作，可撤销。
     Restate { from: Id, to: Id, ty: String, confirm: bool },
@@ -312,6 +316,13 @@ impl Worker {
             Request::Component { id, rev } => return Reply::Component { id, rev, comp: component_at(&self.engine, id, rev) },
             Request::Keep(args) => _ = self.act("keep", args),
             Request::Draw(args) => _ = self.act("draw", args),
+            Request::Page(args) => _ = self.act("update_page", args),
+            Request::Blocks(moves) => {
+                let steps: Vec<Value> = moves.iter().map(|(id, pos, size)| json!({ "name": "move", "args": { "instance": id, "pos": pos, "size": size } })).collect();
+                if !steps.is_empty() {
+                    self.act("batch", json!({ "commands": steps }));
+                }
+            }
             Request::Erase(ids) => _ = self.act("erase", json!({ "strokes": ids })),
             Request::Restate { from, to, ty, confirm } => {
                 self.act(if confirm { "confirm_relation" } else { "reject_relation" }, json!({ "from": from, "to": to, "type": ty }));

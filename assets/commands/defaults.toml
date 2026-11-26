@@ -81,3 +81,11 @@ done = "done"
 important = "important"
 urgent = "urgent"
 horizon = "horizon"
+
+# 自建页面的格子（design/views.md「排版」）：页面坐标的整宽、一格多大（都是页面单位，页面固定比例画时一个单位 ≈ 一个逻辑像素）。
+# 模板（assets/pages/*.toml）和加块写的 at、size 是格子数，建的时候乘 grid；界面拖动、改大小也吸到这一格。
+# 放在命令层而不是主题：命令要把模板的格子换成页面坐标（AI 建页面也走这里），界面从同一份读。min = 一块至少几格宽、几格高。
+[page]
+width = 1200
+grid = 40
+min = [4, 3]

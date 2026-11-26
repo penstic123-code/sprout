@@ -20,6 +20,8 @@ pub struct Settings {
     /// 存好的属性查询（design/properties.md），`query { view }` 按名字取；"今天"是其中的 `today`。
     pub views: HashMap<String, kb_domain::prop::Query>,
     pub view: ViewSettings,
+    /// 自建页面的格子（design/views.md「排版」）。
+    pub page: PageSettings,
     pub draw: DrawSettings,
     pub output: crate::OutputSettings,
     /// `[import]` 表和取文字（kb-reader）、导入（kb-import）共用，这里只认 read 要的那一项。
@@ -36,6 +38,14 @@ pub struct ImportSettings {
 pub struct ViewSettings {
     /// 视图用的字段：规范名 → 默认的属性名（design/views.md）。有序，行里的键按这个顺序。
     pub fields: std::collections::BTreeMap<String, String>,
+}
+
+/// 自建页面的格子：页面坐标整宽 `width`，一格 `grid`（页面单位），一块至少 `min` 格。
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub struct PageSettings {
+    pub width: f64,
+    pub grid: f64,
+    pub min: [f64; 2],
 }
 
 #[derive(Clone, Debug, Deserialize)]

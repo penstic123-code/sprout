@@ -1,10 +1,11 @@
 //! 页面接口：窗口外壳（window.rs）把事件和每一帧交给当前页面；`rows` 是那张页面表：顶部导航的入口只从这张表来，
 //! 每行 = 名字、图标、打开什么（`Row`）。导航由外壳持有（`Nav`），画在每个页面的那一个 Ui 里（layers.rs `run`），
 //! 点击由页面从事件里取出（`Nav::clicked`）放进 `Cx::open`，外壳路由：`Opens::Page` 切页面，其余交给当前页面的 `Page::open`。
-//! 页面只说自己能打开什么，不画导航、不管别的页面。现在的页面只有白板（board_page.rs）：主页、日程、阅读、收集盒、"我"
+//! 页面只说自己能打开什么，不画导航、不管别的页面。现在的页面只有白板（board_page.rs）：日程、阅读、收集盒、"我"
 //! 还没有自己的页面，先都打开白板（导航上亮的是点的那一项），各自的页面做出来时把那一行改成 `Opens::Page(它的下标)`；
-//! 闪卡（recall_page/）盖在白板页面里（`Opens::Cards`），因为聊天面板归白板页面、闪卡页要留着它；聊天面板归外壳之后改成 `Opens::Page`。
-//! 搜索、设置先打开白板页面里已有的搜索框、设置面板；＋ 开一张沉浸空白纸（收集盒里的草稿，page_view.rs）。用户自建页面从主页进，不加行。
+//! 闪卡（recall_page/）、主页（user_page/）盖在白板页面里（`Opens::Cards`、`Opens::Home`），因为聊天面板归白板页面、它们要留着它；
+//! 聊天面板归外壳之后改成 `Opens::Page`。搜索、设置先打开白板页面里已有的搜索框、设置面板；＋ 开一张沉浸空白纸（收集盒里的草稿，page_view.rs）。
+//! 用户自建页面从主页最下面一行"我的页面"进，不加行（restyle-v3.md 第 5 节主人定）。
 //! 页面拿到的共用部分（快照、主题、发给命令线程的口子、窗口那一份）由外壳持有，每次调用借给页面（`Cx`）。
 
 use std::sync::Arc;
@@ -76,12 +77,14 @@ pub enum Opens {
     New,
     /// 闪卡首页：盖在白板露出来的那块上（同编辑页），聊天面板留着。
     Cards,
+    /// 主页（第一张自建页面，user_page/）：同闪卡页盖在白板露出来的那块上。
+    Home,
 }
 
 impl Opens {
     /// 去一个地方（页面，或盖在白板上的闪卡页）：导航上亮这一行。搜索、设置、＋只是动作，不换亮的那一行。
     pub fn is_place(self) -> bool {
-        matches!(self, Opens::Page(_) | Opens::Cards)
+        matches!(self, Opens::Page(_) | Opens::Cards | Opens::Home)
     }
 }
 
@@ -103,8 +106,8 @@ pub struct Nav {
 /// 收集盒的名字：导航那一行、收集盒新纸的路径共用。
 pub const INBOX: &str = "收集盒";
 
-/// 打开程序时亮的那一行（也就打开它的页面）。主人定先看主页：主页页面做出来、"主页"那一行改成 `Opens::Page` 后，这里改成 "主页"。
-pub const START: &str = "白板";
+/// 打开程序时亮的那一行（也就打开它的东西）：主人定先看主页（restyle-v3.md 第 5 节）。
+pub const START: &str = "主页";
 
 impl Nav {
     pub fn new() -> Self {
@@ -113,12 +116,9 @@ impl Nav {
         Nav { rows, current, measure: Measure::default() }
     }
 
-    /// 打开程序时的页面（`pages` 的下标）。
-    pub fn start_page(&self) -> usize {
-        match self.rows[self.current].opens {
-            Opens::Page(i) => i,
-            _ => unreachable!("START 那一行要打开页面"),
-        }
+    /// 打开程序时打开什么（START 那一行）：外壳从第 0 个页面起，照常路由它（`App::route`）。
+    pub fn start(&self) -> Opens {
+        self.rows[self.current].opens
     }
 
     /// 这一帧事件里点了页面表的哪一行，打开什么；打开页面的行记成亮着的那一行。
@@ -139,7 +139,7 @@ impl Nav {
 pub fn rows() -> Vec<Row> {
     let row = |name, icon, opens, corner| Row { name, icon, opens, corner };
     vec![
-        row("主页", Some(Icon::Home), Opens::Page(0), false),
+        row("主页", Some(Icon::Home), Opens::Home, false),
         row("白板", Some(Icon::Board), Opens::Page(0), false),
         row("日程", Some(Icon::Plan), Opens::Page(0), false),
         row("闪卡", Some(Icon::Cards), Opens::Cards, false),

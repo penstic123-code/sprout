@@ -47,9 +47,13 @@ pub fn put(snap: &Snapshot, node: Id, region: &str, pos: [f64; 2], size: Option<
     let region = if let Some(f) = frame {
         f.region
     } else if let Some(r) = snap.region_named(region) {
+        // 页面上只放组件和笔迹：卡经视图出现在页面上，免得碰"空间父级 = 包含关系"那条不变式（design/views.md「页面」）。
+        if r.page.is_some() {
+            return Err(format!("「{}」是页面，页面上不放卡（用视图把卡显示在页面上）", r.name));
+        }
         r.id
     } else {
-        let r = Region { id: new_id(), name: region.into(), bounds: [0.0, 0.0, 4000.0, 3000.0], style: None };
+        let r = Region { id: new_id(), name: region.into(), bounds: [0.0, 0.0, 4000.0, 3000.0], style: None, page: None };
         changes.push(Change::Region { before: None, after: Some(r.clone()) });
         r.id
     };
