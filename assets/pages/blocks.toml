@@ -35,3 +35,21 @@ name = "最近"
 kind = "view"
 size = [15, 6]
 data = { title = "最近", show = "gallery", limit = 2, query = { sort = [{ key = "updated", desc = true }] } }
+
+[[block]]
+name = "月历"
+kind = "view"
+size = [24, 16]
+data = { title = "本月", show = "calendar", span = "month", query = { filter = [{ key = "due", op = "exists" }] } }
+
+[[block]]
+name = "日程"
+kind = "view"
+size = [24, 16]
+data = { title = "今天", show = "calendar", span = "day", query = { filter = [{ key = "due", op = "exists" }] } }
+
+[[block]]
+name = "时间线"
+kind = "view"
+size = [24, 10]
+data = { title = "时间线", show = "timeline", span = "month", query = { filter = [{ key = "due", op = "exists" }] } }

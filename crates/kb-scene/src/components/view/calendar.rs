@@ -1,25 +1,25 @@
-//! 周历画法（design/views.md VW5、ui-redesign.md「日程规矩」周历）：一屏一周，整点横线，今天那一列垫亮一点的桌面，
+//! 周历、日历画法（design/views.md VW5、ui-redesign.md「日程规矩」周历）：一屏一周（或一天），整点横线，今天那一列垫亮一点的桌面，
 //! 日期行里今天的日子是一枚墨色圆，现在线只画在今天；事件 = `due`（开始，带时刻）到 `end`（没写就取默认时长），画成同卡材质的块，
 //! 左边一条区域色细条；矮了并成一行，一天里重叠的错开叠放（后开始的压在上面）。没带时刻的卡不画（不是事件）。
 //! 周几、本周七天、现在都来自 feed 的钟（kb-scene 不读本机钟）；时段、吸附、默认时长在主题 `[week]`。
 //!
 //! 拖：拖整块（跨天、吸 15 分钟）和拖底边都用同一个函数 `shifted` 算落在哪，画的预览和松手写的是同一个值（松手发 `Hit::Drop`）；
-//! 待安排的卡拖进格子由 `Slots` 按指针换成日期和时刻。月、日视图以后是这个文件的兄弟（同一份格子几何，换列数和跨度）。
+//! 待安排的卡拖进格子由 `Slots` 按指针换成日期和时刻。日视图就是这份几何只有一列；月视图是兄弟文件 month.rs（没有时刻，按日子格摆）。翻页钮在 nav.rs。
 
-use kb_domain::{prop::Value, view::{Clock, Row, Show}};
+use kb_domain::view::{Clock, Row, Show, Span};
 use kb_theme::WeekRule;
 
 use crate::{
     components::Hit,
     draw::{Align, Rect},
-    measure,
     painter::Painter,
     path::polyline,
 };
 
-use super::{card, Drawing, Vx};
+use super::{card, nav, parts::{date_prop, line_h, minute, width}, Drawing, Vx};
 
-pub struct Calendar;
+/// 时间格子画法：周是 7 列、日是 1 列，同一份几何（列数取 feed 的窗口），只是这两种跨度各占 `DRAWINGS` 一行。
+pub struct Calendar(pub Span);
 
 /// 分钟（当天第几分钟）→ "HH:MM"。
 fn clock(m: f32) -> String {
@@ -66,6 +66,8 @@ impl Slots {
 struct Grid {
     area: Rect,
     col: f32,
+    /// 几列（窗口里的天数）。
+    cols: usize,
     /// 一分钟几个像素。
     px: f32,
     /// 看得见的时段（当天第几分钟）。
@@ -74,13 +76,13 @@ struct Grid {
 }
 
 impl Grid {
-    fn of(vx: &Vx, w: &WeekRule) -> Grid {
+    fn of(vx: &Vx, w: &WeekRule, cols: usize) -> Grid {
         let (b, k) = (vx.body, vx.cx.k);
         // 日期行下面、整个格子区上下各留半个 padding，首尾的钟点字不被裁。
         let (top, pad) = (b[1] + vx.st.band * k, vx.st.padding * k / 2.0);
         let area = [b[0] + w.gutter * k, top + pad, b[2], b[3] - pad];
         let (from, to) = (w.hours[0] * 60.0, w.hours[1] * 60.0);
-        Grid { area, col: (area[2] - area[0]) / 7.0, px: (area[3] - area[1]) / (to - from), from, to }
+        Grid { area, col: (area[2] - area[0]) / cols as f32, cols, px: (area[3] - area[1]) / (to - from), from, to }
     }
 
     fn y(&self, m: f32) -> f32 {
@@ -99,19 +101,6 @@ struct Ev<'a> {
     e: f32,
     lane: usize,
     lanes: usize,
-}
-
-fn date_prop<'a>(row: &'a Row, name: &str) -> Option<&'a str> {
-    row.props.iter().find_map(|(k, v)| match v {
-        Value::Date(s) if k == name => Some(s.as_str()),
-        _ => None,
-    })
-}
-
-/// "YYYY-MM-DDTHH:MM" 的时刻（当天第几分钟）；只有日期就没有。
-fn minute(s: &str) -> Option<f32> {
-    let (h, m) = s.get(11..16)?.split_once(':')?;
-    Some((h.parse::<u32>().ok()? * 60 + m.parse::<u32>().ok()?) as f32)
 }
 
 /// 本周里有时刻的行，按一天里重叠的分簇排道：簇里按开始时间依次放进第一条空着的道，簇宽 = 道数。
@@ -155,7 +144,7 @@ fn shifted(ev: &Ev, by: [f32; 2], grip: bool, g: &Grid, w: &WeekRule) -> (usize,
     }
     let len = ev.e - ev.s;
     let s = snap(ev.s + dm, w.snap).clamp(g.from, g.to - len);
-    ((ev.day as f32 + by[0] / g.col).round().clamp(0.0, 6.0) as usize, s, s + len)
+    ((ev.day as f32 + by[0] / g.col).round().clamp(0.0, (g.cols - 1) as f32) as usize, s, s + len)
 }
 
 /// 一个事件块的矩形：同簇的错开叠放，第 k 道左边让出 k / (道数 + 1) 列宽，后开始的压在上面。
@@ -167,14 +156,6 @@ fn rect(g: &Grid, w: &WeekRule, k: f32, (day, s, e): (usize, f32, f32), lane: us
 /// 正拖着的事件：（它、挪了多少）。
 fn held<'a, 'e>(vx: &Vx, evs: &'e [Ev<'a>]) -> Option<(&'e Ev<'a>, [f32; 2])> {
     vx.cx.lift.and_then(|(id, by)| evs.iter().find(|e| e.row.id == id).map(|e| (e, by)))
-}
-
-fn width(s: &str, ts: &kb_theme::TextStyle, k: f32) -> f32 {
-    measure::width(s, ts.size, ts.tracking) * k
-}
-
-fn line_h(ts: &kb_theme::TextStyle, k: f32) -> f32 {
-    ts.size * ts.line_height * k
 }
 
 impl Calendar {
@@ -227,11 +208,16 @@ impl Drawing for Calendar {
         Show::Calendar
     }
 
+    fn span(&self) -> Option<Span> {
+        Some(self.0)
+    }
+
     fn build(&self, vx: &Vx, p: &mut Painter) {
         let Some(c) = vx.feed.clock.as_ref() else { return };
         let (st, k, theme) = (vx.st, p.k, vx.cx.theme);
         let w = &theme.week;
-        let g = Grid::of(vx, w);
+        nav::build(vx, c, p);
+        let g = Grid::of(vx, w, c.days.len());
         let (now_day, now_min) = (&c.now[..10], minute(&c.now).unwrap_or(0.0));
         let today = c.days.iter().position(|d| d.date == now_day);
         // 今天那一列垫一块亮一点的桌面，从日期行顶到格子区底。
@@ -285,7 +271,7 @@ impl Drawing for Calendar {
     fn hits(&self, vx: &Vx) -> Vec<(Rect, Hit)> {
         let Some(c) = vx.feed.clock.as_ref() else { return Vec::new() };
         let (k, w) = (vx.cx.k, &vx.cx.theme.week);
-        let g = Grid::of(vx, w);
+        let g = Grid::of(vx, w, c.days.len());
         let evs = events(&vx.feed.rows, c, &g, w);
         let keys = [vx.feed.field("due").to_string(), vx.feed.field("end").to_string()];
         // 拖着事件：整个格子区收"落成这样"（和预览同一个值）；否则按指针处换成时刻（待安排的卡拖进来）。
@@ -299,6 +285,7 @@ impl Drawing for Calendar {
             None => Hit::Slots(Slots { area: g.area, days: c.days.iter().map(|d| d.date.clone()).collect(), from: g.from, px: g.px, snap: w.snap, len: w.len, keys }),
         };
         let mut out = vec![(g.area, area)];
+        out.extend(nav::hits(vx));
         for ev in &evs {
             let r = rect(&g, w, k, (ev.day, ev.s, ev.e), ev.lane, ev.lanes);
             out.push((r, Hit::Card(ev.row.id)));
@@ -310,16 +297,16 @@ impl Drawing for Calendar {
 
 #[cfg(test)]
 mod tests {
-    use kb_domain::view::Day;
+    use kb_domain::{prop::Value, view::Day};
 
     use super::*;
 
-    const W: WeekRule = WeekRule { hours: [8.0, 22.0], snap: 15.0, len: 60.0, gutter: 52.0, gap: 3.0, grip: 8.0, short: 38.0, col_radius: 12.0 };
+    const W: WeekRule = WeekRule { hours: [8.0, 22.0], snap: 15.0, len: 60.0, gutter: 52.0, gap: 3.0, grip: 8.0, short: 38.0, col_radius: 12.0, nav: 24.0, line: 22.0 };
 
     fn grid() -> Grid {
         // 一分钟 1 像素、一列 100 像素。
         let (w, h) = (700.0, 840.0);
-        Grid { area: [0.0, 0.0, w, h], col: 100.0, px: 1.0, from: 480.0, to: 1320.0 }
+        Grid { area: [0.0, 0.0, w, h], col: 100.0, cols: 7, px: 1.0, from: 480.0, to: 1320.0 }
     }
 
     fn row(due: &str, end: &str) -> Row {
@@ -337,7 +324,7 @@ mod tests {
 
     #[test]
     fn overlapping_events_get_lanes_and_resize_keeps_the_minimum() {
-        let clock = Clock { days: (0..7).map(|i| Day { date: format!("2026-11-{}", 23 + i), name: "周" }).collect(), now: "2026-11-26T15:40".into() };
+        let clock = Clock { days: (0..7).map(|i| Day { date: format!("2026-11-{}", 23 + i), name: "周" }).collect(), now: "2026-11-26T15:40".into(), anchor: "2026-11-26".into() };
         let rows = [row("2026-11-26T13:00", "2026-11-26T14:30"), row("2026-11-26T14:00", "2026-11-26T15:00"), row("2026-11-26T16:00", "2026-11-26T17:00")];
         let g = grid();
         let evs = events(&rows, &clock, &g, &W);

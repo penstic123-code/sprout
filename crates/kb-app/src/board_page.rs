@@ -655,6 +655,9 @@ impl Page for BoardPage {
         for r in self.home.take_requests() {
             cx.out.send(r);
         }
+        for (view, nav) in self.home.take_paged() {
+            self.views.step(view, nav);
+        }
         if let Some(node) = self.home.take_opened() {
             self.page.open(node, Origin::Note);
         }
@@ -663,6 +666,9 @@ impl Page for BoardPage {
         }
         for r in self.plan.take_requests() {
             cx.out.send(r);
+        }
+        for (view, nav) in self.plan.take_paged() {
+            self.views.step(view, nav);
         }
         for (view, goal) in self.plan.take_focus() {
             self.views.set_focus(view, goal);

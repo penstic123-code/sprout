@@ -18,6 +18,7 @@ mod settings;
 mod summary;
 mod tool_schema;
 mod view_rows;
+mod view_window;
 
 use std::sync::Arc;
 

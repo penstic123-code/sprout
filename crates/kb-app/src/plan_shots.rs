@@ -83,7 +83,7 @@ pub fn run(c: &Env) {
     crate::user_page_shots::add_page(&mut snap, &settings.page, 0x9a9e_0003, "日程", "plan", None);
     snap.rev = 1;
     let snap = Arc::new(snap);
-    let mut feeds = crate::views::run(&snap, &settings, day, &[]);
+    let mut feeds = crate::views::run(&snap, &settings, day, &[], &Default::default());
     // 现在是周四 15:40（views.rs 平时每分钟盖真的）。
     for f in feeds.values_mut() {
         if let Some(clock) = Arc::make_mut(f).clock.as_mut() {

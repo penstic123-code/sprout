@@ -134,6 +134,18 @@ pub fn paint(p: &mut Painter, row: &Row, rect: Rect, st: &NodeStyle, with_chip: 
     }
 }
 
+/// 日历、时间线里一行的卡：区域色细条 + 标题；`sheet` = 垫一块卡面（时间线的条、拖起来的卡），月格里平时不垫。样式是 `[component.view_event]`。
+pub fn line(p: &mut Painter, es: &NodeStyle, row: &Row, r: Rect, sheet: bool) {
+    let k = p.k;
+    if sheet {
+        sheet::paint(p, r, es, es.fill);
+    }
+    let (strip, pad) = (es.lead.width * k, es.padding * k / 2.0);
+    pill(p, [r[0] + pad, r[1] + pad, r[0] + pad + strip, r[3] - pad], strip / 2.0, es.lead.color);
+    let x = r[0] + pad + strip + pad;
+    p.text(&row.title, &es.title, x, (r[1] + r[3] - parts::line_h(&es.title, k)) / 2.0, (r[2] - x - pad).max(0.0), Align::Start, 1.0);
+}
+
 /// 一块实心圆角矩形（细条、小签底）：直接出图元，不走路径。
 pub fn pill(p: &mut Painter, rect: Rect, radius: f32, color: kb_theme::Rgba) {
     if color.0[3] > 0.0 {

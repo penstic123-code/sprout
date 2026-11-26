@@ -1,5 +1,5 @@
 //! 视图出数（design/views.md「性能」）：视图组件的查询在后台线程上跑（background.rs `Keyed`），界面每帧只取一张算好的表。
-//! key = （快照版本、今天、待确认的提议）：快照换了、过了零点、提议多了少了才重算；算好前照旧画上一份（第一次只有纸和标题）。
+//! key = （快照版本、今天、待确认的提议、日历 / 时间线翻到的页）：快照换了、过了零点、提议多了少了、翻了页才重算；算好前照旧画上一份（第一次只有纸和标题）。
 //! 一万张卡时一条查询是一遍线性扫描（kb_command::view_feed），不落在界面线程上。
 //! "今天"在这里读本机钟（命令层之外唯一的一处，design/views.md「时点」），隔一会儿才读一次，不每帧读。
 
@@ -9,7 +9,7 @@ use std::{
 };
 
 use kb_domain::{
-    view::{self, Feeds, Pending, View},
+    view::{self, Feeds, Nav, Pending, View},
     Snapshot,
 };
 
@@ -18,7 +18,8 @@ use crate::background::Keyed;
 /// 多久看一次日期：只为了过零点换 key，晚一分钟换上不碍事。
 const CLOCK: Duration = Duration::from_secs(60);
 
-type Key = (u64, String, Vec<Pending>);
+/// 快照号、今天、待确认的提议、日期窗口翻页（按组件 id 排好，好比较）。
+type Key = (u64, String, Vec<Pending>, Vec<(kb_domain::Id, i32)>);
 
 #[derive(Default)]
 pub struct Views {
@@ -30,13 +31,15 @@ pub struct Views {
     /// 点亮筛选（规划页点了一个目标，design/views.md「目标层级」）：视图组件 id → 点亮的目标。界面状态，不存库；
     /// 每份新算好的行和每次改点亮都把它盖进 `Feed::focus`，画法只认 feed。
     focus: std::collections::HashMap<kb_domain::Id, kb_domain::Id>,
+    /// 日期窗口：视图组件 id → 翻了几页（没翻 = 不在表里）。界面状态，不存库；换了要重出数（窗口决定查哪些卡）。
+    pages: std::collections::BTreeMap<kb_domain::Id, i32>,
 }
 
 impl Views {
     /// 每帧调：快照或日期换了就交一份活，算好了就换上；wake 在算好后叫界面重画。
     /// `waiting`：还没点的整理提议（`waiting` 来源的原料，库在命令线程那边，由调用方递来）。
     pub fn tick(&mut self, snap: &Arc<Snapshot>, settings: &Arc<kb_command::Settings>, waiting: &[Pending], wake: impl FnOnce() + Send + 'static) {
-        let key = (snap.rev, self.today(), waiting.to_vec());
+        let key = (snap.rev, self.today(), waiting.to_vec(), self.pages.iter().map(|(id, n)| (*id, *n)).collect());
         if let Some(done) = self.work.take(&key) {
             self.feeds = done;
         }
@@ -45,8 +48,8 @@ impl Views {
             return;
         }
         self.asked = Some(key.clone());
-        let (snap, settings, today, waiting) = (snap.clone(), settings.clone(), key.1.clone(), key.2.clone());
-        self.work.submit_waking(key, move || Arc::new(run(&snap, &settings, &today, &waiting)), wake);
+        let (snap, settings, today, waiting, pages) = (snap.clone(), settings.clone(), key.1.clone(), key.2.clone(), self.pages.clone());
+        self.work.submit_waking(key, move || Arc::new(run(&snap, &settings, &today, &waiting, &pages)), wake);
     }
 
     pub fn feeds(&self) -> &Feeds {
@@ -62,6 +65,16 @@ impl Views {
         if was != goal {
             self.lit();
         }
+    }
+
+    /// 给视图 `view` 翻一页（上一页、下一页、回到今天）：下一帧 `tick` 看 key 变了就按新窗口重出。
+    pub fn step(&mut self, view: kb_domain::Id, nav: Nav) {
+        let page = self.pages.get(&view).copied().unwrap_or(0);
+        match nav {
+            Nav::Prev => self.pages.insert(view, page - 1),
+            Nav::Next => self.pages.insert(view, page + 1),
+            Nav::Today => self.pages.remove(&view),
+        };
     }
 
     /// 把界面状态盖进当前这份行：点亮筛选、日历的现在（每分钟换一次）。只动变了的视图（别的视图那份 Arc 不复制）。
@@ -103,13 +116,13 @@ impl Views {
 }
 
 /// 后台：快照里每个视图组件出一份。查询有错（存好的名字没了）的视图不出，只画纸和标题。
-pub fn run(snap: &Snapshot, settings: &kb_command::Settings, today: &str, waiting: &[Pending]) -> Feeds {
+pub fn run(snap: &Snapshot, settings: &kb_command::Settings, today: &str, waiting: &[Pending], pages: &std::collections::BTreeMap<kb_domain::Id, i32>) -> Feeds {
     snap.components
         .values()
         .filter(|c| c.kind == view::KIND)
         .filter_map(|c| {
             let v: View = serde_json::from_str(&c.data).ok()?;
-            let feed = kb_command::view_feed(snap, &v, settings, today, waiting).inspect_err(|e| eprintln!("视图「{}」出不了数：{e}", v.title)).ok()?;
+            let feed = kb_command::view_feed(snap, &v, settings, today, waiting, pages.get(&c.id).copied().unwrap_or(0)).inspect_err(|e| eprintln!("视图「{}」出不了数：{e}", v.title)).ok()?;
             Some((c.id, Arc::new(feed)))
         })
         .collect()

@@ -223,16 +223,26 @@ pub struct Feed {
     pub group: Option<String>,
     /// 点亮筛选（规划页点了一个目标）：只亮这个目标本身和挂在它下面的行，其余变淡。None = 全亮。
     pub focus: Option<Id>,
-    /// 日历要读的钟（只给 `calendar` 出）：kb-scene 不读本机钟，本周的七天由出数时给，现在的时刻由 kb-app 每分钟盖一次。
+    /// 日历、时间线要读的钟（只给这两种画法出）：kb-scene 不读本机钟，窗口里的日子由出数时给，现在的时刻由 kb-app 每分钟盖一次。
     pub clock: Option<Clock>,
 }
 
-/// 本周的七天（按设置 `[view] week_start` 排）和现在。
+/// 日历 / 时间线的日期窗口（周 7 天按设置 `[view] week_start` 排，日 1 天，月是整周铺满的 5–6 周）和现在。
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct Clock {
     pub days: Vec<Day>,
+    /// 窗口对着的那一天（`YYYY-MM-DD`）：今天按界面上翻到的页挪过去；月视图靠它认"本月"，标签靠它写。
+    pub anchor: String,
     /// 现在，`YYYY-MM-DDTHH:MM`（同 `Value::Date` 带时刻的写法）。
     pub now: String,
+}
+
+/// 日期窗口的翻页（日历、时间线标题行右边的三颗钮）：上一页、下一页、回到今天。
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Nav {
+    Prev,
+    Next,
+    Today,
 }
 
 #[derive(Clone, PartialEq, Debug)]

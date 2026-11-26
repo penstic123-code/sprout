@@ -11,7 +11,7 @@ mod arrange;
 pub(crate) mod place;
 
 use kb_command::{page_template, PageSettings};
-use kb_domain::{Component, Id, Region, Snapshot, view::{Feeds, Show, View}};
+use kb_domain::{Component, Id, Region, Snapshot, view::{Feeds, Nav, Show, View}};
 use kb_scene::{
     components::{self, BuildCx, Hit},
     draw::{Align, Prim, Rect, Text},
@@ -87,6 +87,8 @@ pub struct UserPages {
     /// 页底各钮（名字、矩形）：截图按它点。
     buttons: Vec<(&'static str, Rect)>,
     asks: Vec<Request>,
+    /// 点了日历、时间线标题行的翻页钮：（哪一块、翻到哪）。交给 `Views::step`（界面状态，不进库）。
+    paged: Vec<(Id, Nav)>,
     /// 点了组件里的一张卡：白板页面沉浸打开它。
     opened: Option<Id>,
     measure: Measure,
@@ -115,6 +117,11 @@ impl UserPages {
     /// 这一帧要发给命令线程的请求。
     pub fn take_requests(&mut self) -> Vec<Request> {
         std::mem::take(&mut self.asks)
+    }
+
+    /// 这一帧点了的翻页钮。
+    pub fn take_paged(&mut self) -> Vec<(Id, Nav)> {
+        std::mem::take(&mut self.paged)
     }
 
     /// 固定页里点了哪块里的哪张卡。
@@ -289,6 +296,7 @@ impl UserPages {
                     Some(Hit::Card(node)) if self.fixed.is_some() => self.clicked = Some((dr.block, node)),
                     Some(Hit::Card(node)) => self.opened = Some(node),
                     Some(Hit::Answer(message, index, accept)) => self.asks.push(Request::resolve((message, index), accept)),
+                    Some(Hit::Nav(nav)) => self.paged.push((dr.block, nav)),
                     _ => {}
                 },
                 _ => {}
