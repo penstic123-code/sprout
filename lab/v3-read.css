@@ -2,7 +2,7 @@
    界面无色：颜色只来自书（封面、书脊）、区域色和那一笔朱红（--rd-mark）。书上没有荧光底色。数在 v3-read.js 的 SH / RD。 */
 
 /* ───────── 书架：书脊立成一排 ───────── */
-body.vj .rd-shelf{position:absolute;inset:0;display:flex;flex-direction:column;padding:22px 44px 0;font-family:var(--font);color:var(--ink);--ease:cubic-bezier(.2,.8,.2,1)}
+body.vj .rd-shelf{position:absolute;inset:0;display:flex;flex-direction:column;padding:22px 44px 0;font-family:var(--font);color:var(--ink);}
 body.vj .rd-hd{display:flex;align-items:baseline;gap:10px}
 body.vj .rd-hd h2{font:500 17px/34px var(--font);letter-spacing:.08em}
 body.vj .rd-hd span{font:var(--t-ui-meta);color:var(--ink-3)}
@@ -32,17 +32,17 @@ body.vj .rd-ct b{font:500 25px/1.3 var(--font);letter-spacing:.12em}
 body.vj .rd-ct small{font:400 12px/1 var(--font);letter-spacing:.14em;opacity:.75}
 /* 打开那本下面：进度（细条 + 页）、上次读的时间、唯一的按钮 */
 body.vj .rd-info{position:absolute;left:0;top:calc(46% + var(--hmax) / 2 + 26px);transform:translateX(var(--x));transition:transform var(--ms) var(--ease);opacity:0}
-body.vj .rd-info.show{opacity:1;transition:transform var(--ms) var(--ease),opacity .24s ease-out calc(var(--ms) * .6)}
+body.vj .rd-info.show{opacity:1;transition:transform var(--ms) var(--ease),opacity var(--d-3) ease-out calc(var(--ms) * .6)}
 body.vj .rd-pr{display:flex;align-items:center;gap:10px;font:var(--t-ui-meta);color:var(--ink-2);letter-spacing:.06em}
-body.vj .rd-pr i{flex:1;height:3px;border-radius:2px;background:color-mix(in srgb,var(--ink) 8%,transparent);overflow:hidden}
+body.vj .rd-pr i{flex:1;height:3px;border-radius:2px;background:var(--track);overflow:hidden}
 body.vj .rd-pr i b{display:block;height:100%;background:var(--ink)}
 body.vj .rd-pm{display:flex;align-items:center;justify-content:space-between;margin-top:14px;font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.06em}
-body.vj .rd-go{display:flex;align-items:center;gap:6px;height:34px;padding:0 15px 0 12px;border:none;border-radius:999px;background:var(--face);box-shadow:var(--e1-lite);font:400 13px/1 var(--font);color:var(--ink);letter-spacing:.08em;cursor:pointer}
+body.vj .rd-go{display:flex;align-items:center;gap:6px;height:34px;padding:0 15px 0 12px;border:none;border-radius:var(--r-pill);background:var(--face);font:400 13px/1 var(--font);color:var(--ink);letter-spacing:.08em;cursor:pointer}
 body.vj .rd-go svg{width:16px;height:16px}
-body.vj .rd-go:hover{box-shadow:var(--e1)}
+
 
 /* ───────── 阅读页：左书右白板 ───────── */
-body.vj .rd-z{--pw:var(--pw-half);--ease:cubic-bezier(.2,.8,.2,1)}
+body.vj .rd-z{--pw:var(--pw-half);}
 body.vj .rd-z.fill{--pw:var(--pw-fill)}
 body.vj .rd-z .zbar{pointer-events:none}
 body.vj .rd-z .zbar>*{pointer-events:auto}
@@ -52,7 +52,7 @@ body.vj .rd-tools{display:flex;gap:8px;margin-left:12px}
 body.vj .rd-tools .zb{width:32px;height:32px;cursor:pointer}
 body.vj .rd-tools .zb svg{width:16px;height:16px}
 body.vj .rd-tw{position:relative}
-body.vj .rd-toc{position:absolute;left:0;top:42px;width:270px;padding:6px;background:var(--face);border-radius:var(--r-m);box-shadow:var(--edge),var(--e2)}
+body.vj .rd-toc{position:absolute;left:0;top:42px;width:270px;padding:6px;background:var(--face);border-radius:var(--r-m);box-shadow:var(--s-float)}
 body.vj .rd-toc div{display:flex;align-items:center;gap:8px;height:36px;padding:0 10px;border-radius:8px;font:400 13px/1 var(--font);color:var(--ink-2);cursor:pointer}
 body.vj .rd-toc div span{flex:1}
 body.vj .rd-toc div small{font:var(--t-ui-meta);color:var(--ink-3)}
@@ -62,10 +62,10 @@ body.vj .rd-ib i{width:6px;height:6px;border-radius:50%;background:var(--v-sun)}
 body.vj .rd-ib b{display:inline-block;font-weight:500;color:var(--ink)}
 
 /* 书：纸竖着叠，不歪；纸宽 = 一半 / 铺满两档 × 缩放，窗口窄了再缩；纸里的字按纸宽排（cqi），所以缩放 = 整页等比放大 */
-body.vj .rd-book{position:absolute;left:0;top:0;bottom:0;width:calc(var(--split) * 100%);overflow:auto;scrollbar-width:none;transition:width .3s var(--ease);-webkit-mask:linear-gradient(transparent 28px,#000 72px);mask:linear-gradient(transparent 28px,#000 72px)}   /* 纸滚到顶栏底下淡掉，顶栏不压在字上 */
+body.vj .rd-book{position:absolute;left:0;top:0;bottom:0;width:calc(var(--split) * 100%);overflow:auto;scrollbar-width:none;transition:width var(--d-3) var(--ease);-webkit-mask:linear-gradient(transparent 28px,#000 72px);mask:linear-gradient(transparent 28px,#000 72px)}   /* 纸滚到顶栏底下淡掉，顶栏不压在字上 */
 body.vj .rd-z.fill .rd-book{width:100%}
 body.vj .rd-pages{position:relative;display:flex;flex-direction:column;align-items:center;gap:20px;padding:76px 0 40vh;min-width:min-content}
-body.vj .rd-pg{position:relative;flex:none;container-type:inline-size;width:min(calc(var(--pw) * var(--zm)),calc(100% - 64px));aspect-ratio:1/1.38;background:var(--face);border-radius:4px;box-shadow:var(--edge),var(--e1);transition:width .3s var(--ease);cursor:crosshair}
+body.vj .rd-pg{position:relative;flex:none;container-type:inline-size;width:min(calc(var(--pw) * var(--zm)),calc(100% - 64px));aspect-ratio:1/1.38;background:var(--face);border-radius:4px;box-shadow:var(--s-card);transition:width var(--d-3) var(--ease);cursor:crosshair}
 body.vj .rd-in{position:relative;height:100%;padding:8cqi 11cqi 0;font:400 2.6cqi/1.9 var(--font);color:var(--ink-2);overflow:hidden}
 body.vj .rd-in p,body.vj .rd-in h2{cursor:text}
 body.vj .rd-rh{display:flex;justify-content:space-between;margin-bottom:5cqi;font-size:1.9cqi;letter-spacing:.12em;color:var(--ink-3)}
@@ -93,13 +93,13 @@ body.vj .rd-fr.rd-kept{--k:var(--rd-mark)}
 body.vj .rd-fr.fl{animation:rd-crop var(--rd-write) var(--ease)}
 @keyframes rd-crop{from{opacity:0;transform:scale(1.06)}}
 /* "摘"：选区末尾旁边一枚小方钮 */
-body.vj .rd-zhai{position:absolute;z-index:3;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--face);box-shadow:var(--edge),var(--e2);font:500 15px/1 var(--font);color:var(--ink);cursor:pointer;user-select:none;animation:rd-pop .16s var(--ease)}
+body.vj .rd-zhai{position:absolute;z-index:3;width:34px;height:34px;border-radius:var(--r-ctl);display:grid;place-items:center;background:var(--face);box-shadow:var(--s-float);font:500 15px/1 var(--font);color:var(--ink);cursor:pointer;user-select:none;animation:rd-pop .16s var(--ease)}
 body.vj .rd-zhai:hover{color:var(--rd-mark)}
 @keyframes rd-pop{from{opacity:0;transform:translateY(4px) scale(.9)}}
-body.vj .rd-chip{position:fixed;z-index:60;max-width:220px;padding:7px 12px;border-radius:var(--r-m);background:var(--face);box-shadow:var(--edge),var(--e2);font:400 13px/1.4 var(--font);color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;transform-origin:50% 50%}
+body.vj .rd-chip{position:fixed;z-index:60;max-width:220px;padding:7px 12px;border-radius:var(--r-m);background:var(--face);box-shadow:var(--s-float);font:400 13px/1.4 var(--font);color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;transform-origin:50% 50%}
 
 /* 白板：活的，可以平移、拖卡；铺满时滑出去 */
-body.vj .rd-board{position:absolute;top:0;bottom:0;right:0;left:calc(var(--split) * 100%);overflow:hidden;cursor:grab;transition:transform .3s var(--ease),opacity .2s}
+body.vj .rd-board{position:absolute;top:0;bottom:0;right:0;left:calc(var(--split) * 100%);overflow:hidden;cursor:grab;transition:transform var(--d-3) var(--ease),opacity var(--d-2)}
 body.vj .rd-board.grabbing{cursor:grabbing}
 body.vj .rd-z.fill .rd-board{transform:translateX(100%);opacity:0;pointer-events:none}
 body.vj .rd-world{position:absolute;left:0;top:0}
@@ -108,7 +108,7 @@ body.vj .rd-rn{position:absolute;left:4px;bottom:100%;margin-bottom:10px;display
 body.vj .rd-rn i{width:14px;height:7px;border-radius:2px;background:var(--v-violet)}
 body.vj .rd-rn small{font:400 12px/1 var(--font);color:var(--ink-3)}
 /* 卡：同白板的卡纸；摘录卡 = 引文 + 出处，或者框下来的那一块（出血到卡边）+ 出处 */
-body.vj .rd-c{position:absolute;width:240px;padding:14px 18px;background:var(--face);border-radius:var(--r-card);box-shadow:var(--edge),var(--e1);font-family:var(--font);user-select:none}
+body.vj .rd-c{position:absolute;width:240px;padding:14px 18px;background:var(--face);border-radius:var(--r-card);box-shadow:var(--s-card);font-family:var(--font);user-select:none}
 body.vj .rd-tt{font:var(--t-title);color:var(--ink);margin-bottom:var(--title-gap);text-wrap:balance}
 body.vj .rd-bd{font:var(--t-body);color:var(--ink-2)}
 body.vj .rd-qt{font:400 15.5px/1.7 var(--font);color:var(--ink);text-wrap:pretty}
@@ -118,5 +118,5 @@ body.vj .rd-src:hover{color:var(--ink)}
 body.vj .rd-im .rd-src{margin-top:0}
 body.vj .rd-shot{position:relative;margin:-14px -18px 10px;overflow:hidden;border-radius:var(--r-card) var(--r-card) 0 0}
 body.vj .rd-clone{position:absolute;left:0;top:0;transform-origin:0 0;box-shadow:none;border-radius:0;pointer-events:none}
-body.vj .rd-ghost{position:fixed;z-index:60;pointer-events:none;box-shadow:var(--edge),var(--e2);opacity:.7;transition:opacity .15s}
+body.vj .rd-ghost{position:fixed;z-index:60;pointer-events:none;box-shadow:var(--s-float);opacity:.7;transition:opacity var(--d-2)}
 body.vj .rd-ghost.over{opacity:1}

@@ -25,28 +25,28 @@ body.vj .st-pg button{font-family:var(--font);border:none;background:none;paddin
 
 /* 样张块：平放时只是一块淡底；当前那块拿起来（同白板卡的纸：face + edge + e1） */
 body.vj .st-tiles{display:flex;flex-wrap:wrap;gap:12px}
-body.vj .st-pg .st-tile{width:112px;min-height:84px;padding:14px 8px 10px;border-radius:var(--r-m);display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:8px;background:color-mix(in srgb,var(--face) 40%,transparent);color:var(--ink);transition:box-shadow .16s,transform .16s,background .16s}
-body.vj .st-pg .st-tile:hover{background:color-mix(in srgb,var(--face) 75%,transparent)}
-body.vj .st-pg .st-tile.on{background:var(--face);box-shadow:var(--edge),var(--e1);transform:translateY(-2px)}
+body.vj .st-pg .st-tile{width:112px;min-height:84px;padding:14px 8px 10px;border-radius:var(--r-m);display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:8px;background:color-mix(in srgb,var(--face) 40%,transparent);color:var(--ink);transition:box-shadow var(--d-2),transform var(--d-2),background var(--d-2)}
+body.vj .st-pg .st-tile:hover{background:var(--hover)}
+body.vj .st-pg .st-tile.on{background:var(--face);box-shadow:var(--s-card);transform:translateY(-2px)}
 body.vj .st-tile b{font-weight:400;font-size:22px;line-height:1.3}
 body.vj .st-tile>span:first-child{font-size:15px;line-height:1.5}
 body.vj .st-tile small{font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.04em}
 body.vj .st-tile>svg:not(.st-stroke){width:22px;height:22px;color:var(--ink-3);margin-top:6px}
 /* 桌面样张：桌面色上一张白卡 + 一张便签 */
 body.vj .st-desk{position:relative;width:92px;height:58px;border-radius:var(--r-s)}
-body.vj .st-desk i{position:absolute;top:12px;height:34px;border-radius:5px;box-shadow:var(--e1-lite)}
+body.vj .st-desk i{position:absolute;top:12px;height:34px;border-radius:5px;box-shadow:var(--s-ctl)}
 body.vj .st-desk i:first-child{left:12px;width:38px;background:var(--face)}
 body.vj .st-desk i:last-child{left:56px;width:24px;background:var(--sticky)}
 body.vj .st-stroke{width:96px;height:30px;display:block}
 
 /* 分段：一条内嵌色槽，当前段是浮起的小块 */
-body.vj .st-seg{display:flex;padding:3px;border-radius:999px;background:var(--inset)}
-body.vj .st-pg .st-seg button{min-width:48px;height:28px;border-radius:999px;font-size:13px;color:var(--ink-3)}
-body.vj .st-pg .st-seg button.on{background:var(--face);color:var(--ink);box-shadow:var(--e1-lite)}
+body.vj .st-seg{display:flex;padding:3px;border-radius:var(--r-pill);background:var(--tray);box-shadow:var(--well)}
+body.vj .st-pg .st-seg button{min-width:48px;height:28px;border-radius:var(--r-pill);font-size:13px;color:var(--ink-3)}
+body.vj .st-pg .st-seg button.on{background:var(--face);color:var(--ink);box-shadow:var(--s-ctl)}
 
 /* 拨钮：关 = 内嵌色槽，开 = 墨色槽；圆钮是卡面白 */
-body.vj .st-pg .st-tg{position:relative;width:38px;height:22px;border-radius:999px;background:color-mix(in srgb,var(--ink) 16%,var(--face));transition:background .16s}
-body.vj .st-tg::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:var(--face);box-shadow:var(--e1-lite);transition:transform .16s}
+body.vj .st-pg .st-tg{position:relative;width:38px;height:22px;border-radius:var(--r-pill);background:color-mix(in srgb,var(--ink) 16%,var(--face));box-shadow:var(--well);transition:background var(--d-2)}
+body.vj .st-tg::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:var(--face);box-shadow:var(--s-ctl);transition:transform var(--d-2)}
 body.vj .st-pg .st-tg.on{background:var(--ink)}
 body.vj .st-tg.on::after{transform:translateX(16px)}
 /* 勾选（导出选哪些）：同拨钮的墨色，方一点 */
@@ -61,17 +61,17 @@ body.vj .st-pg .st-inks button.on{box-shadow:0 0 0 2px var(--page),0 0 0 3.5px v
 
 /* 值：点开是一张小纸条 */
 body.vj .st-pg .st-pick{display:flex;align-items:center;gap:4px;height:32px;padding:0 6px 0 12px;border-radius:var(--r-m);font-size:14px;color:var(--ink)}
-body.vj .st-pg .st-pick:hover{background:color-mix(in srgb,var(--face) 60%,transparent)}
+body.vj .st-pg .st-pick:hover{background:var(--hover)}
 body.vj .st-chev{width:16px;height:16px;color:var(--ink-3)}
-body.vj .st-menu{position:fixed;z-index:30;min-width:160px;padding:6px;border-radius:var(--r-m);background:var(--face);box-shadow:var(--edge),var(--e2);display:flex;flex-direction:column}
+body.vj .st-menu{position:fixed;z-index:30;min-width:160px;padding:6px;border-radius:var(--r-m);background:var(--face);box-shadow:var(--s-float);display:flex;flex-direction:column}
 body.vj .st-menu button{height:34px;padding:0 12px;border:none;border-radius:8px;background:none;text-align:left;font:400 14px/1 var(--font);color:var(--ink-2);cursor:pointer}
 body.vj .st-menu button:hover{background:var(--inset)}
 body.vj .st-menu button.on{color:var(--ink);font-weight:500}
 body.vj .st-pg .st-link{font-size:13px;color:var(--ink);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--hair-c)}
 
 /* 按钮：同收集盒"现在整理"那颗胶囊 */
-body.vj .st-pg .st-btn{display:flex;align-items:center;gap:6px;height:34px;padding:0 14px 0 11px;border-radius:999px;background:var(--face);box-shadow:var(--e1-lite);font-size:13px;color:var(--ink-2);letter-spacing:.06em}
-body.vj .st-pg .st-btn:hover{box-shadow:var(--e1)}
+body.vj .st-pg .st-btn{display:flex;align-items:center;gap:6px;height:34px;padding:0 14px 0 11px;border-radius:var(--r-pill);background:var(--face);font-size:13px;color:var(--ink-2);letter-spacing:.06em}
+
 body.vj .st-btn .ico{width:16px;height:16px}
 
 /* 导出：同一处三态 —— 按钮 / 进度条 + 数 + × / 已导出 + 打开文件夹 */
@@ -85,5 +85,5 @@ body.vj .st-track i{display:block;height:100%;border-radius:2px;background:var(-
 body.vj .st-num{font:var(--t-ui-meta);color:var(--ink-3);font-variant-numeric:tabular-nums}
 body.vj .st-num b{font-weight:500;color:var(--ink)}
 body.vj .st-pg .st-x{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:var(--ink-3)}
-body.vj .st-pg .st-x:hover{background:color-mix(in srgb,var(--face) 60%,transparent)}
+body.vj .st-pg .st-x:hover{background:var(--hover)}
 body.vj .st-x .ico{width:14px;height:14px}

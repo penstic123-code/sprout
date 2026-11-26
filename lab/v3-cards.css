@@ -6,19 +6,19 @@
    每层是同一张卡面，往下错开 --fc-layer；只有最底下那层带影，露出来的卡边是一条条细线 */
 body.vj .fsk{position:absolute;inset:0}
 body.vj .fsk i{position:absolute;inset:0;border-radius:var(--r-card);background:color-mix(in srgb,var(--face) 90%,var(--rv,#C9CDD3));box-shadow:var(--edge);transform:translateY(calc(var(--k) * var(--fc-layer)))}
-body.vj .fsk i:first-child{box-shadow:var(--edge),var(--e1)}
+body.vj .fsk i:first-child{box-shadow:var(--s-card)}
 body.vj .fch button,body.vj .fcmenu button,body.vj .fcz button{border:none;background:none;font-family:var(--font);color:inherit;cursor:pointer}
-body.vj .fzb{flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;color:var(--ink-2);background:var(--face)!important;box-shadow:var(--e1-lite);transition:box-shadow .15s}
-body.vj .fzb:hover{box-shadow:var(--e1)}
+body.vj .fzb{flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;color:var(--ink-2);background:var(--face)!important}
+
 body.vj .fzb svg{width:18px;height:18px}
-body.vj .fmb{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:var(--ink-3);opacity:0;transition:opacity .15s}
+body.vj .fmb{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:var(--ink-3);opacity:0;transition:opacity var(--d-2)}
 body.vj .fmb svg{width:18px;height:18px}
 body.vj .fmb:hover{color:var(--ink);background:var(--inset)!important}
 /* 状态点：新 = 空圈，学习中 = 半满，记住了 = 实心；到期 = 卡包色 */
-body.vj [class*="st-"]{flex:none;width:8px;height:8px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--ink-3)}
+body.vj :is(i,em)[class^="st-"]:not(.st-pg *){flex:none;width:8px;height:8px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--ink-3)}
 body.vj .st-learn{background:linear-gradient(90deg,var(--ink-3) 50%,transparent 50%)}
 body.vj .st-known{background:var(--ink-3)}
-body.vj [class*="st-"].due{background:var(--rv);box-shadow:none}
+body.vj :is(i,em)[class^="st-"]:not(.st-pg *).due{background:var(--rv);box-shadow:none}
 body.vj .fch [data-name]:empty::before{content:"未命名";color:var(--ink-3)}
 body.vj .fch [contenteditable]{outline:none;cursor:text}
 
@@ -27,7 +27,7 @@ body.vj .fch{position:absolute;inset:0;overflow:auto;padding:22px 44px 48px;font
 body.vj .fch h2{font:500 17px/34px var(--font);letter-spacing:.08em}
 body.vj .fhd{display:flex;align-items:center;gap:12px}
 body.vj .fsp{flex:1}
-body.vj .fsr{display:flex;align-items:center;gap:8px;width:240px;height:38px;padding:0 14px;border-radius:999px;background:var(--face);box-shadow:var(--e1-lite);color:var(--ink-3)}
+body.vj .fsr{display:flex;align-items:center;gap:8px;width:240px;height:38px;padding:0 14px;border-radius:var(--r-pill);background:var(--face);box-shadow:var(--s-ctl);color:var(--ink-3)}
 body.vj .fsr svg{width:16px;height:16px;flex:none}
 body.vj .fsr input{flex:1;min-width:0;border:none;outline:none;background:none;font:var(--t-ui);color:var(--ink)}
 body.vj .fsr input::placeholder{color:var(--ink-3)}
@@ -44,7 +44,7 @@ body.vj .fch .legend span{display:flex;align-items:center;gap:6px}
 body.vj .fch .legend i{width:12px;height:6px;border-radius:2px}
 body.vj .fch .legend small{color:var(--ink-3);font-size:inherit}
 body.vj .fch .meta{font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.06em;padding-bottom:2px}
-body.vj .fch .go,body.vj .fdone .go{display:flex;align-items:center;gap:8px;height:44px;padding:0 24px 0 18px;border-radius:999px;background:var(--ink)!important;color:#fff!important;font:500 15px/1 var(--font);letter-spacing:.12em;box-shadow:var(--e1)}
+body.vj .fch .go,body.vj .fdone .go{display:flex;align-items:center;gap:8px;height:44px;padding:0 24px 0 18px;border-radius:var(--r-pill);background:var(--ink)!important;color:#fff!important;font:500 15px/1 var(--font);letter-spacing:.12em;box-shadow:var(--s-ink);transition:box-shadow var(--d-2) var(--ease),transform var(--d-1) var(--ease)}
 body.vj .fch .today .go{margin-left:-8px}
 body.vj .fch .go svg,body.vj .fdone .go svg{width:16px;height:16px}
 body.vj .fch .go svg{fill:currentColor;stroke:none}
@@ -72,13 +72,13 @@ body.vj .fp .keep i{display:block;height:100%;border-radius:2px;background:var(-
 /* 搜索结果：一张卡一行 */
 body.vj .fhits{display:flex;flex-direction:column;gap:8px;margin-top:36px;max-width:920px}
 body.vj .fhits:empty{display:none}
-body.vj .fhit{display:grid!important;grid-template-columns:4px minmax(0,220px) minmax(0,1fr) auto 8px;align-items:center;gap:16px;height:50px;padding:0 18px 0 14px;border-radius:12px;background:var(--face)!important;box-shadow:var(--e1-lite);text-align:left}
-body.vj .fhit:hover{box-shadow:var(--e1)}
+body.vj .fhit{display:grid!important;grid-template-columns:4px minmax(0,220px) minmax(0,1fr) auto 8px;align-items:center;gap:16px;height:50px;padding:0 18px 0 14px;border-radius:var(--r-m);background:var(--face)!important;box-shadow:var(--s-ctl);text-align:left}
+body.vj .fhit:hover{box-shadow:var(--s-card)}
 body.vj .fhit>i{height:22px;border-radius:2px;background:var(--rv)}
 body.vj .fhit b{font:500 15px/1.3 var(--font);color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body.vj .fhit span{font:var(--t-ui);color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body.vj .fhit small{font:var(--t-ui-meta);color:var(--ink-3)}
-body.vj .fhit mark{background:color-mix(in srgb,var(--rv) 32%,transparent);color:inherit;border-radius:3px}
+body.vj .fhit mark{background:color-mix(in oklab,var(--rv) 32%,transparent);color:inherit;border-radius:3px}
 
 /* ───────── 打开的卡包 ───────── */
 body.vj .fdk .back svg{transform:scaleX(-1)}
@@ -89,23 +89,23 @@ body.vj .fdk .fhd:hover>.fmb{opacity:1}
 body.vj .fdk .fhd>.fmb{opacity:.6;width:38px;height:38px}
 body.vj .fbar{display:flex;align-items:center;margin-top:22px}
 body.vj .fchips{display:flex;gap:4px}
-body.vj .fchips button{height:32px;padding:0 14px;border-radius:999px;font:400 13px/1 var(--font)!important;color:var(--ink-2)!important;letter-spacing:.06em}
+body.vj .fchips button{height:32px;padding:0 14px;border-radius:var(--r-pill);font:400 13px/1 var(--font)!important;color:var(--ink-2)!important;letter-spacing:.06em}
 body.vj .fchips button small{margin-left:6px;color:var(--ink-3)}
-body.vj .fchips button.on{background:var(--face)!important;color:var(--ink)!important;box-shadow:var(--e1-lite)}
-body.vj .fsw{display:flex;padding:3px;border-radius:999px;background:var(--face);box-shadow:var(--e1-lite)}
-body.vj .fsw button{display:flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:999px;font:400 13px/1 var(--font)!important;color:var(--ink-2)!important}
-body.vj .fsw button.on{background:var(--inset)!important;color:var(--ink)!important}
+body.vj .fchips button.on{background:var(--face)!important;color:var(--ink)!important;box-shadow:var(--s-ctl)}
+body.vj .fsw{display:flex;padding:3px;border-radius:var(--r-pill);background:var(--tray);box-shadow:var(--well)}
+body.vj .fsw button{display:flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:var(--r-pill);font:400 13px/1 var(--font)!important;color:var(--ink-2)!important}
+body.vj .fsw button.on{background:var(--face)!important;color:var(--ink)!important;box-shadow:var(--s-ctl)}
 body.vj .fsw svg{width:14px;height:14px}
 /* AI 今晚出的卡：一排淡卡，收下 ✓ 飞进网格，不要 × 淡出 */
 body.vj .fai{display:flex;align-items:center;gap:12px;margin-top:20px}
 body.vj .fai:empty{display:none}
 body.vj .fail{display:flex;align-items:center;gap:4px;color:var(--ink-3);font:var(--t-ui-meta)}
 body.vj .fail svg{width:16px;height:16px}
-body.vj .fsg{display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-rows:auto auto;column-gap:8px;align-items:center;width:250px;padding:10px 10px 10px 16px;border-radius:12px;background:color-mix(in srgb,var(--face) 55%,transparent);box-shadow:inset 0 0 0 1px rgba(28,36,48,.08)}
+body.vj .fsg{display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-rows:auto auto;column-gap:8px;align-items:center;width:250px;padding:10px 10px 10px 16px;border-radius:var(--r-m);background:color-mix(in srgb,var(--face) 55%,transparent);box-shadow:inset 0 0 0 1px rgba(28,36,48,.08)}
 body.vj .fsg b{font:500 14px/1.4 var(--font);color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body.vj .fsg span{grid-row:2;font:var(--t-ui-meta);color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body.vj .fsg .fzb{grid-row:1/3;width:30px;height:30px;box-shadow:none}
-body.vj .fsg .fzb:hover{box-shadow:var(--e1-lite)}
+body.vj .fsg .fzb:hover{box-shadow:var(--s-ctl)}
 body.vj .fsg .fzb svg{width:15px;height:15px}
 body.vj .fsg .ok{color:var(--ink)}
 /* 网格：节 = 子卡包；卡 3:2，正面问题，点一下 3D 翻面看答案 */
@@ -118,9 +118,9 @@ body.vj .fsec:hover .fmb{opacity:1}
 body.vj .ft{position:relative;aspect-ratio:3/2;perspective:1100px;cursor:pointer;user-select:none;touch-action:none}
 body.vj .ftin{position:absolute;inset:0;transform-style:preserve-3d;transition:transform var(--fc-flip) var(--fc-spring)}
 body.vj .ft.on .ftin{transform:rotateY(180deg)}
-body.vj .ftf,body.vj .ftb{position:absolute;inset:0;display:flex;flex-direction:column;padding:14px 18px;border-radius:var(--r-card);background:var(--face);box-shadow:var(--edge),var(--e1-lite);backface-visibility:hidden}
+body.vj .ftf,body.vj .ftb{position:absolute;inset:0;display:flex;flex-direction:column;padding:14px 18px;border-radius:var(--r-card);background:var(--face);box-shadow:var(--s-ctl);backface-visibility:hidden}
 body.vj .ftf::before{content:"";position:absolute;left:18px;top:0;width:24px;height:4px;border-radius:0 0 3px 3px;background:var(--rv)}
-body.vj .ftb{transform:rotateY(180deg);background:color-mix(in srgb,var(--face) 93%,var(--rv))}
+body.vj .ftb{transform:rotateY(180deg);background:color-mix(in oklab,var(--face) 93%,var(--rv))}
 body.vj .tq{flex:1;display:grid;place-items:center;text-align:center;font:500 22px/1.35 var(--font);color:var(--ink);letter-spacing:.04em;text-wrap:balance}
 body.vj .tq.long{font-size:16px;letter-spacing:.02em}
 body.vj .tf{display:flex;align-items:center;gap:6px;font:var(--t-ui-meta);color:var(--ink-3)}
@@ -130,7 +130,7 @@ body.vj .ftb .fed svg{width:15px;height:15px}
 body.vj .ft>.fmb{position:absolute;right:8px;top:8px}
 body.vj .ft:hover>.fmb,body.vj .ft:hover>.fck,body.vj .ft.sel>.fck{opacity:1}
 body.vj .ft.on>.fmb{display:none}
-body.vj .fck{position:absolute;left:10px;top:10px;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:var(--face);box-shadow:inset 0 0 0 1.5px var(--ink-3);color:transparent;opacity:0;transition:opacity .15s}
+body.vj .fck{position:absolute;left:10px;top:10px;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:var(--face);box-shadow:inset 0 0 0 1.5px var(--ink-3);color:transparent;opacity:0;transition:opacity var(--d-2)}
 body.vj .fck svg{width:13px;height:13px;stroke-width:2.4}
 body.vj .ft.sel>.fck{background:var(--ink);box-shadow:none;color:#fff}
 body.vj .ft.sel .ftf{box-shadow:var(--edge),0 0 0 2px var(--ink)}
@@ -140,33 +140,33 @@ body.vj .ft.new .tq{flex:none;place-items:start;text-align:left;font-size:17px;m
 body.vj .ft.new .ta{flex:1;font:var(--t-body);color:var(--ink-2);outline:none}
 body.vj .ft.new [data-ph]:empty::before{content:attr(data-ph);color:var(--ink-3);opacity:.7}
 body.vj .ft.new .ok{position:absolute;right:10px;bottom:10px;width:30px;height:30px}
-body.vj .ft.new .ftb{background:color-mix(in srgb,var(--face) 78%,var(--rv))}
+body.vj .ft.new .ftb{background:color-mix(in oklab,var(--face) 78%,var(--rv))}
 /* 拖起来的卡（跟手、略转）和底下升起的一排小卡包 */
-body.vj .fghost{position:fixed;z-index:70;pointer-events:none;margin:0;transition:scale .2s}
-body.vj .fghost .ftf{box-shadow:var(--edge),var(--e2)}
+body.vj .fghost{position:fixed;z-index:70;pointer-events:none;margin:0;transition:scale var(--d-2)}
+body.vj .fghost .ftf{box-shadow:var(--s-float)}
 body.vj .fghost>.fmb,body.vj .fghost>.fck{display:none}
-body.vj .fghost.many::after{content:"";position:absolute;inset:0;z-index:-1;border-radius:var(--r-card);background:var(--face);box-shadow:var(--edge),var(--e1);transform:translate(6px,6px) rotate(3deg)}
-body.vj .fgn{position:absolute;right:-9px;top:-9px;min-width:24px;height:24px;padding:0 7px;border-radius:12px;background:var(--ink);color:#fff;font:500 12px/24px var(--font);text-align:center}
-body.vj .frail{position:fixed;left:50%;bottom:22px;z-index:69;display:flex;gap:18px;padding:16px 20px 12px;border-radius:var(--r-l);background:color-mix(in srgb,var(--tray) 92%,transparent);box-shadow:var(--e2);transform:translateX(-50%);font-family:var(--font)}
+body.vj .fghost.many::after{content:"";position:absolute;inset:0;z-index:-1;border-radius:var(--r-card);background:var(--face);box-shadow:var(--s-card);transform:translate(6px,6px) rotate(3deg)}
+body.vj .fgn{position:absolute;right:-9px;top:-9px;min-width:24px;height:24px;padding:0 7px;border-radius:var(--r-pill);background:var(--ink);color:#fff;font:500 12px/24px var(--font);text-align:center}
+body.vj .frail{position:fixed;left:50%;bottom:22px;z-index:69;display:flex;gap:18px;padding:16px 20px 12px;border-radius:var(--r-l);background:color-mix(in srgb,var(--tray) 92%,transparent);box-shadow:var(--s-float);transform:translateX(-50%);font-family:var(--font)}
 body.vj .fri{display:flex;flex-direction:column;align-items:center;gap:10px}
-body.vj .fri .fsk{position:relative;width:84px;height:56px;margin-bottom:6px;transition:transform .3s var(--fc-spring)}
+body.vj .fri .fsk{position:relative;width:84px;height:56px;margin-bottom:6px;transition:transform var(--d-3) var(--fc-spring)}
 body.vj .fri .fsk::after{content:"";position:absolute;left:10px;top:-5px;width:26px;height:5px;border-radius:4px 4px 0 0;background:var(--rv)}
-body.vj .fri .fsk i{border-radius:10px}
+body.vj .fri .fsk i{border-radius:var(--r-ctl)}
 body.vj .fri b{font:400 12px/1 var(--font);color:var(--ink-2);white-space:nowrap}
 body.vj .fri.on .fsk{transform:translateY(-8px) scale(1.08)}
 body.vj .fri.on b{color:var(--ink)}
 /* 已选几张：底部一条，移到 / 删除 / 取消 */
-body.vj .fsel{display:none;position:sticky;bottom:12px;width:fit-content;margin:20px auto 0;align-items:center;gap:4px;padding:6px 6px 6px 8px;border-radius:999px;background:var(--face);box-shadow:var(--edge),var(--e2);animation:fc-up .3s var(--fc-spring)}
+body.vj .fsel{display:none;position:sticky;bottom:12px;width:fit-content;margin:20px auto 0;align-items:center;gap:4px;padding:6px 6px 6px 8px;border-radius:var(--r-pill);background:var(--face);box-shadow:var(--s-float);animation:fc-up .3s var(--fc-spring)}
 body.vj .fsel.on{display:flex}
-body.vj .fsel>b{min-width:28px;height:28px;padding:0 8px;border-radius:14px;background:var(--ink);color:#fff;font:500 13px/28px var(--font);text-align:center;margin-right:6px}
-body.vj .fsel>button:not(.fzb){display:flex;align-items:center;gap:6px;height:34px;padding:0 14px;border-radius:999px;font:400 14px/1 var(--font)!important;color:var(--ink)}
+body.vj .fsel>b{min-width:28px;height:28px;padding:0 8px;border-radius:var(--r-pill);background:var(--ink);color:#fff;font:500 13px/28px var(--font);text-align:center;margin-right:6px}
+body.vj .fsel>button:not(.fzb){display:flex;align-items:center;gap:6px;height:34px;padding:0 14px;border-radius:var(--r-pill);font:400 14px/1 var(--font)!important;color:var(--ink)}
 body.vj .fsel>button:not(.fzb):hover{background:var(--inset)!important}
 body.vj .fsel svg{width:16px;height:16px;color:var(--ink-2)}
 body.vj .fsel .fzb{width:34px;height:34px;box-shadow:none}
 @keyframes fc-up{from{opacity:0;transform:translateY(12px)}}
 
 /* ───────── 小菜单 ───────── */
-body.vj .fcmenu{position:fixed;z-index:90;min-width:184px;max-height:60vh;overflow:auto;padding:6px;border-radius:14px;background:var(--face);box-shadow:var(--edge),var(--e2);font-family:var(--font)}
+body.vj .fcmenu{position:fixed;z-index:90;min-width:184px;max-height:60vh;overflow:auto;padding:6px;border-radius:var(--r-m);background:var(--face);box-shadow:var(--s-float);font-family:var(--font)}
 body.vj .fcmenu button{display:flex;align-items:center;gap:10px;width:100%;height:36px;padding:0 12px;border-radius:9px;font:400 14px/1 var(--font);color:var(--ink);white-space:nowrap}
 body.vj .fcmenu button:hover{background:var(--inset)}
 body.vj .fcmenu svg{width:16px;height:16px;color:var(--ink-2);flex:none}
@@ -181,7 +181,7 @@ body.vj .fcz .prog{display:flex;align-items:center;gap:10px;font:400 13px/1 var(
 body.vj .fcz .prog>i{width:72px;height:3px;border-radius:2px;background:var(--tray);overflow:hidden}
 body.vj .fcz .prog b{display:block;height:100%;background:var(--ink-3)}
 body.vj .fdots{display:flex;align-items:center;gap:5px}
-body.vj .fdots i{width:6px;height:6px;border-radius:3px;background:rgba(28,36,48,.14);transition:width .3s var(--fc-spring)}
+body.vj .fdots i{width:6px;height:6px;border-radius:3px;background:rgba(28,36,48,.14);transition:width var(--d-3) var(--fc-spring)}
 body.vj .fdots i.done{background:var(--ink-3)}
 body.vj .fdots i.cur{width:18px;background:var(--ink-2)}
 body.vj .fcz .desk{position:absolute;left:50%;transform:translateX(-50%)}
@@ -189,10 +189,10 @@ body.vj .fcz .desk{position:absolute;left:50%;transform:translateX(-50%)}
    当前卡也只用卡边 + 一道贴近的接触影 —— 用 e2 的话长影落在下面两张上，露出来的卡边成了一条灰带 */
 body.vj .fcz .under{position:absolute;left:0;right:0;top:0;height:var(--ch);background:var(--face);border-radius:var(--r-l);box-shadow:var(--edge);transform-origin:50% 100%}
 body.vj .fcz .u1{transform:translateY(8px) scale(.97)}
-body.vj .fcz .u2{transform:translateY(16px) scale(.94);box-shadow:var(--edge),var(--e1)}
+body.vj .fcz .u2{transform:translateY(16px) scale(.94);box-shadow:var(--s-card)}
 body.vj .fcz .fcard{position:relative;z-index:1;height:var(--ch);display:grid;grid-template-rows:var(--qh) 1fr;background:var(--face);border-radius:var(--r-l);box-shadow:var(--edge),0 1px 2px rgba(28,36,48,.10);transform-origin:50% 100%;touch-action:none;transition:transform .4s var(--fc-spring)}
 body.vj .fcz.open .fcard{cursor:grab}
-body.vj .fcz .fcard.drag{transition:none;cursor:grabbing;box-shadow:var(--edge),var(--e2)}
+body.vj .fcz .fcard.drag{transition:none;cursor:grabbing;box-shadow:var(--s-float)}
 body.vj .fcz .qz{display:flex;flex-direction:column;padding:26px 40px 0}
 body.vj .fcz .cm{display:flex;align-items:center;gap:8px;font:var(--t-ui-meta);color:var(--ink-3);letter-spacing:.08em}
 body.vj .fcz .cm i{width:14px;height:7px;border-radius:2px;background:var(--rv)}
@@ -201,14 +201,14 @@ body.vj .fcz .q.long{font-size:28px;letter-spacing:.04em}
 body.vj .fcz .az{padding:calc(var(--stub) + 34px) 56px 0}
 body.vj .fcz .az p{font:400 19px/1.85 var(--font);color:var(--ink-2);text-wrap:pretty}
 /* 卡上的铅笔（进沉浸编辑页）、‹ ›（卡两边）、拖卡时浮出的字（卡顶正中，只亮被拖向的那个） */
-body.vj .fcz .fed{position:absolute;right:18px;top:16px;background:none!important;box-shadow:none;opacity:.55;transition:opacity .15s}
+body.vj .fcz .fed{position:absolute;right:18px;top:16px;background:none!important;box-shadow:none;opacity:.55;transition:opacity var(--d-2)}
 body.vj .fcz .fed:hover{opacity:1}
-body.vj .fcz .fnav{position:absolute;top:calc(var(--ch) / 2 - 20px);width:40px;height:40px;transition:opacity .2s}
+body.vj .fcz .fnav{position:absolute;top:calc(var(--ch) / 2 - 20px);width:40px;height:40px;transition:opacity var(--d-2)}
 body.vj .fcz .fnav.prev{left:-80px}
 body.vj .fcz .fnav.prev svg{transform:scaleX(-1)}
 body.vj .fcz .fnav.next{right:-80px}
 body.vj .fcz .fnav.off{opacity:.3;pointer-events:none}
-body.vj .fcz .stamp{position:absolute;left:50%;top:18px;display:flex;align-items:center;gap:6px;height:32px;padding:0 14px 0 10px;border-radius:999px;background:var(--inset);font:400 14px/1 var(--font);color:var(--ink-2);letter-spacing:.08em;transform:translateX(-50%);opacity:0;transition:opacity .12s;pointer-events:none}
+body.vj .fcz .stamp{position:absolute;left:50%;top:18px;display:flex;align-items:center;gap:6px;height:32px;padding:0 14px 0 10px;border-radius:var(--r-pill);background:var(--inset);font:400 14px/1 var(--font);color:var(--ink-2);letter-spacing:.08em;transform:translateX(-50%);opacity:0;transition:opacity var(--d-1);pointer-events:none}
 body.vj .fcz .stamp svg{width:16px;height:16px}
 /* 已做堆：右下角，评过的卡缩小落在这里 */
 body.vj .fpile{position:absolute;right:48px;bottom:44px;width:var(--fc-pile);height:calc(var(--fc-pile) * .66)}
@@ -219,19 +219,19 @@ body.vj .fcz .cover{position:absolute;left:0;right:0;bottom:0;top:calc(var(--qh)
 body.vj .fcz .core,body.vj .fcz .stub{position:absolute;left:0;right:0;top:0;pointer-events:none}
 body.vj .fcz .core{background:#FBFAF7}
 body.vj .fcz .stub{background:var(--cover-tex)}
-body.vj .fcz .peel{position:absolute;left:0;right:0;bottom:0;cursor:grab;touch-action:none;will-change:transform;transition:transform .32s cubic-bezier(.3,1.5,.5,1);z-index:2}
+body.vj .fcz .peel{position:absolute;left:0;right:0;bottom:0;cursor:grab;touch-action:none;will-change:transform;transition:transform var(--d-3) cubic-bezier(.3,1.5,.5,1);z-index:2}
 body.vj .fcz .peel:not(.drag):hover{transform:translateY(-2px) rotate(-.4deg)}
 body.vj .fcz .peel.drag{transition:none;cursor:grabbing}
 body.vj .fcz .paper{position:absolute;inset:0;background:var(--cover-tex)}
-body.vj .fcz .shade{position:absolute;left:0;right:0;bottom:0;border-radius:0 0 var(--r-l) var(--r-l);box-shadow:var(--e2);opacity:.25;transition:opacity .15s}
+body.vj .fcz .shade{position:absolute;left:0;right:0;bottom:0;border-radius:0 0 var(--r-l) var(--r-l);box-shadow:var(--e2);opacity:.25;transition:opacity var(--d-2)}
 body.vj .fcz .peel:hover .shade,body.vj .fcz .peel.drag .shade{opacity:1}
 /* 纸被掀起时的一道亮面：只改透明度 */
 body.vj .fcz .gloss{position:absolute;inset:0;opacity:0;background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.5) 72%,rgba(28,36,48,.08))}
 /* 评分：答案出来后浮上来；三颗同样的安静按钮，图标 + 字 + 下次间隔；改评时原来那颗带一圈 */
-body.vj .fcz .rate{display:flex;justify-content:center;gap:12px;margin-top:40px;opacity:0;transform:translateY(8px);pointer-events:none;transition:opacity .2s,transform .26s cubic-bezier(.2,.8,.2,1)}
+body.vj .fcz .rate{display:flex;justify-content:center;gap:12px;margin-top:40px;opacity:0;transform:translateY(8px);pointer-events:none;transition:opacity var(--d-2),transform var(--d-3) var(--ease)}
 body.vj .fcz.open .rate{opacity:1;transform:none;pointer-events:auto;transition-delay:.12s}
-body.vj .fcz .rate button{display:flex;align-items:center;gap:8px;height:44px;padding:0 20px 0 16px;border-radius:999px;background:var(--face);box-shadow:var(--edge),var(--e1-lite);font:400 15px/1 var(--font);color:var(--ink);letter-spacing:.08em;transition:box-shadow .15s}
-body.vj .fcz .rate button:hover{box-shadow:var(--edge),var(--e1)}
+body.vj .fcz .rate button{display:flex;align-items:center;gap:8px;height:44px;padding:0 20px 0 16px;border-radius:var(--r-pill);background:var(--face);font:400 15px/1 var(--font);color:var(--ink);letter-spacing:.08em}
+
 body.vj .fcz .rate button.on{box-shadow:var(--edge),0 0 0 1.5px var(--ink-3)}
 body.vj .fcz .rate svg{width:18px;height:18px;color:var(--ink-2)}
 body.vj .fcz .rate small{margin-left:4px;font:var(--t-ui-meta);color:var(--ink-3)}
