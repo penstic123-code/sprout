@@ -1,21 +1,67 @@
-// j 的交互原型：把白板、远看、编辑页、新建串起来。只在 v=j 时生效；v3.html 的静态截图（s= 各屏）不受影响。
-//   白板：滚轮往外 → 远看；点卡 → 打开这张卡的纸；右上"＋" → 新建空纸
-//   远看：滚轮连续缩放（三档细节跟着切），放大回到近看的缩放 → 回白板；点区域名 → 回白板；点卡 → 打开
+// j 的交互原型：一张白板、一台镜头（worldJ / camJ 在 v3.html）。只在 v=j 生效；静态截图不受影响。
+//   滚轮：以指针为中心无缝缩放，近看 ↔ 远看、三档细节都跟着缩放走；空白处拖动：平移
+//   点卡：打开这张卡的纸；远看点区域名：飞到这块；右上"＋"：新建空纸
 //   纸：左上返回或 Esc 关上；新建的纸写了字，关上后进收集盒（对话栏"待整理"+1），空纸直接丢掉
 if (PJ) {
   const main = $('main');
-  const NEAR_Z = .62;   // 远看放大过这个缩放，就回到近看的白板
-  let view = S === 'far' ? 'far' : 'board', z = 0, inbox = 7, open = null;
+  const Z_MIN = .12, Z_MAX = 1.6, STEP = 1.0015;   // STEP：每 1 单位滚轮的缩放倍数（触控板细滚也连续）
+  let cam = null, inbox = 7, open = null;
 
-  const shown = () => (view === 'far' ? N : N.filter((n) => n.y < 780));   // 和 board() 画卡的筛法一致，下标对得上
-  const zoomNow = () => +main.querySelector('.zoom')?.textContent.replace('%', '') / 100;
-  function go(v, zz) {
-    view = v;
-    board(v === 'far', zz);
-    z = v === 'far' ? zoomNow() : 0;
-    const list = shown();
-    main.querySelectorAll('#world > .dk').forEach((el, i) => (el.dataset.i = N.indexOf(list[i])));
+  const apply = () => camJ(main, cam.z, cam.x, cam.y);
+  function start() {
+    if (S !== 'board' && S !== 'far') return;
+    const box = worldJ(main), bw = main.clientWidth, bh = main.clientHeight;
+    if (S === 'far') {
+      const z = Math.min((bw - 80) / (box.x1 - box.x0), (bh - 176) / (box.y1 - box.y0));
+      cam = { z, x: (bw - (box.x1 - box.x0) * z) / 2 - box.x0 * z, y: 92 - box.y0 * z + ((bh - 176) - (box.y1 - box.y0) * z) / 2 };
+    } else {   // 和静态近看截图同一个起始镜头
+      const z = Math.min(1.1, bw / 1200, (bh - 236) / 745);
+      cam = { z, x: 14 * z, y: 70 };
+    }
+    apply();
   }
+  // 以屏上一点为中心缩放：那一点下面的白板位置不动
+  function zoomAt(px, py, k) {
+    const z = Math.min(Z_MAX, Math.max(Z_MIN, cam.z * k)), r = z / cam.z;
+    cam = { z, x: px - (px - cam.x) * r, y: py - (py - cam.y) * r };
+  }
+  // 飞到一个镜头：缩放走对数插值，看起来匀速
+  function fly(to, ms = 420) {
+    const from = { ...cam }, t0 = performance.now();
+    const step = (t) => {
+      const u = Math.min(1, (t - t0) / ms), e = 1 - Math.pow(1 - u, 3);
+      cam = { z: from.z * Math.pow(to.z / from.z, e), x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e };
+      apply();
+      if (u < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  let raf = 0, acc = 0, at = [0, 0];
+  main.addEventListener('wheel', (e) => {
+    if (!cam) return;
+    e.preventDefault();
+    const b = main.getBoundingClientRect();
+    acc += e.deltaY * (e.deltaMode === 1 ? 33 : 1);
+    at = [e.clientX - b.left, e.clientY - b.top];
+    if (!raf) raf = requestAnimationFrame(() => { raf = 0; zoomAt(at[0], at[1], Math.pow(STEP, -acc)); acc = 0; apply(); });
+  }, { passive: false });
+
+  let drag = null;
+  main.addEventListener('pointerdown', (e) => {
+    if (!cam || e.button !== 0 || e.target.closest('.tools,.topbar')) return;
+    drag = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y, moved: false };
+  });
+  addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+    drag.moved = true;
+    main.style.cursor = 'grabbing';
+    cam.x = drag.cx + dx; cam.y = drag.cy + dy;
+    apply();
+  });
+  addEventListener('pointerup', () => { main.style.cursor = ''; setTimeout(() => (drag = null)); });
 
   function openSheet(isNew, n) {
     if (open) return;
@@ -25,7 +71,7 @@ if (PJ) {
   }
   function closeSheet() {
     if (!open) return;
-    const el = open, wrote = [...el.querySelectorAll('[contenteditable]')].some((e) => e.textContent.trim());
+    const el = open, wrote = [...el.querySelectorAll('[contenteditable]')].some((x) => x.textContent.trim());
     open = null;
     el.classList.add('out');
     el.addEventListener('animationend', () => el.remove(), { once: true });
@@ -36,26 +82,19 @@ if (PJ) {
     }
   }
 
-  let pending = 0;
-  main.addEventListener('wheel', (e) => {
-    e.preventDefault();
-    if (pending) return;
-    pending = requestAnimationFrame(() => {
-      pending = 0;
-      const k = e.deltaY > 0 ? 1 / 1.15 : 1.15;
-      if (view === 'board') { if (k < 1) go('far'); return; }
-      const nz = Math.max(.12, z * k);
-      if (nz > NEAR_Z) go('board'); else go('far', nz);
-    });
-  }, { passive: false });
-
   main.addEventListener('click', (e) => {
+    if (!cam || drag?.moved) return;
     const card = e.target.closest('.dk');
-    if (card && card.dataset.i >= 0) return openSheet(false, N[card.dataset.i]);
-    if (view === 'far' && e.target.closest('.fr .nm')) go('board');
+    if (card) return openSheet(false, N[card.dataset.i]);
+    const fr = e.target.closest('.fr');
+    if (fr && e.target.closest('.nm') && cam.z < NEAR_Z) {   // 远看点区域名：飞到这块铺满窗口
+      const f = F[[...main.querySelectorAll('#world > .fr')].indexOf(fr)], bw = main.clientWidth, bh = main.clientHeight;
+      const z = Math.min(1.1, (bw - 120) / f.w, (bh - 200) / f.h);
+      fly({ z, x: (bw - f.w * z) / 2 - f.x * z, y: 90 + (bh - 200 - f.h * z) / 2 - f.y * z });
+    }
   });
   $('side').querySelectorAll('.rb')[1]?.addEventListener('click', () => openSheet(true));
   addEventListener('keydown', (e) => e.key === 'Escape' && closeSheet());
 
-  if (S === 'board' || S === 'far') document.fonts.ready.then(() => go(view));
+  document.fonts.ready.then(start);
 }
