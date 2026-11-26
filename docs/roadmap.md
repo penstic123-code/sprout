@@ -460,6 +460,7 @@
 | 第九批批审 | [review/2026-11-26-batch9.md](review/2026-11-26-batch9.md)；fix9i（c60d0a6）、fix9r（6cf1417，位图缓存上限改到 `[render] image_cache_mb`，`assets/render/defaults.toml`）已合；fix9e（c9f74a3：写回永不丢字，规则见 editor.md「写回对不上时」；页上正文一条量字路）、fix9x（ea449c3：格式表一处、哈希只在文档线程、`extract_file` 权威表、derived 10、`[import]`/`[export]` 默认值进 assets/import/defaults.toml）都已合。欠：附件块文字仍常驻检索线程内存 |
 | 第九批收尾 | 全部测试 154 过 0 败；perf-gate 1280 P99 6.2 / 最大 7.4，1920 P99 5.0 / 最大 9.7，过（负载 21%）。不算门槛的平铺一万张全景平移 P50 约 15 / 最大 22 ms，交 perftile 包查 |
 | P12d 题型和闪卡写法（后台） | 已合（28bb4e7）：一篇笔记可装多张卡（问答 `::` / `?`、作答 `:::` / `??`、选择 `(x)`、填空 `==`），认卡在 kb-domain `card.rs`；卡片 id 第一次复习时写进笔记，一次撤销和记录一起回去；新命令 `card`；review_queue / deck_cards 按卡给（输出键 `node`）。复习页四种题型样张 f66dff1 待主人看，定了另开界面包 |
+| 外接 AI（bridge） | 已合：一个库一个主人（`.kb/owner.lock`），程序开着时 kb-cli / kb-mcp 经命名管道（只本机、只当前用户）把调用转给程序执行，写入进撤销历史；kb-mcp 常驻时程序请它让出。接法见 commands.md 4.5。欠：没做真多进程测试；程序开着时 kb-cli 的 chat / organize / import / export 不转发，提示在程序里做 |
 | C 控件 | 已合（bee11d8）：状态按部件高度在 `[ui.state.*]` 只写一次，见 restyle-v3.md 1.10；旧部件写上 elev 才换新手感（各屏包做）。欠：board_bar 工具钮尺寸多乘一次 dpr（B3 修） |
 | IN3 导入 | 已合（24476d8）：kb-import（来源、Obsidian 映射、判重、分批、取消、进度、投递口），`kb <库> import <路径>`；app 接线（导入按钮、拖进窗口、进度行、投递口启动）归 S2a / S3 |
 | IN4 附件文字进检索 | 已合（41e19d5）：fts_file、向量按页分块、`read` 的 `files` / `pages`、`search` 带 `page`；derived 版本 9。欠：一卡多附件时页码不带文件名；PDF 来源皮肤归 B1 |
