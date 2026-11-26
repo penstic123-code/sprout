@@ -842,6 +842,34 @@ body.vj[data-v=d] .crumbs,body.vj[data-v=d] .crumbs span,body.vj[data-v=d] .zoom
 body.vj[data-v=d] .crumbs span.on{color:var(--ink-3);font-weight:400}
 body.vj[data-v=d] .ed-date{bottom:42px;right:24px}   /* 让开右下角样张用的色点 */
 body.vj[data-v=d] .ed-count{writing-mode:horizontal-tb;top:auto;transform:none;left:24px;right:auto;bottom:18px}
+/* ───────── j 远看 ─────────
+   界面字（区域名、标题）按屏上大小写（× --iz），线不随缩放变细；卡的形状、阴影、照片、便利贴和页签照常缩。
+   lod1：卡上留一行标题，正文换成两道浅灰条。lod2：卡上不放字，只剩形状、照片和颜色。 */
+body.vj .far .fr{z-index:auto;background:color-mix(in srgb,var(--tray) 94%,var(--rv))}
+body.vj .far .fr .nm{top:auto;bottom:100%;left:4px;margin-bottom:calc(4px * var(--iz));font:500 calc(15px * var(--iz))/1 var(--font);letter-spacing:.08em;color:var(--ink);gap:calc(8px * var(--iz));flex-direction:row;align-items:center;z-index:3;left:calc(-6px * var(--iz));padding:calc(3px * var(--iz)) calc(8px * var(--iz));border-radius:calc(8px * var(--iz));background:var(--page)}   /* 名字压到别的东西上时，靠一块桌面色的底保持可读 */
+body.vj .far .fr .nm i{display:block;width:calc(14px * var(--iz));height:calc(7px * var(--iz));border-radius:calc(2px * var(--iz));background:var(--rv)}
+body.vj .far .fr .nm small{font:400 calc(12px * var(--iz))/1 var(--font);color:var(--ink-3);letter-spacing:.04em}
+body.vj .far .ln{vector-effect:non-scaling-stroke;stroke-width:1.2}
+body.vj .far .dk .row,body.vj .far .dk .cap,body.vj .far .dk .tg2,body.vj .far .dk .dd,body.vj .far .dk ul,body.vj .far .dk .more,body.vj .far .dk .bar2,body.vj .far .dk .num small{display:none}
+body.vj .far .dk .cd{padding-bottom:9px}
+body.vj .far .dk .sh{padding:calc(9px * var(--iz)) calc(10px * var(--iz)) 0}
+body.vj .far .dk .tt,body.vj .far .dk .q{font:500 calc(12.5px * var(--iz))/1.35 var(--font);letter-spacing:.04em;color:var(--ink);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;flex:none}
+body.vj .far .dk .q{font-weight:400;color:var(--ink-2)}
+body.vj .far .dk .tt>span{padding:0;margin:0}
+/* 正文 → 两道浅灰条（第二道短一些），高度跟屏上字号走 */
+body.vj .far .dk .bd{flex:0 1 auto;min-height:0;margin-top:calc(7px * var(--iz));height:calc(14px * var(--iz));font-size:0;--b:calc(4px * var(--iz));background:linear-gradient(color-mix(in srgb,var(--ink) 11%,transparent),color-mix(in srgb,var(--ink) 11%,transparent)) 0 0/86% var(--b) no-repeat,linear-gradient(color-mix(in srgb,var(--ink) 11%,transparent),color-mix(in srgb,var(--ink) 11%,transparent)) 0 calc(var(--b) * 2.4)/52% var(--b) no-repeat;border-radius:2px}
+body.vj .far .dk.sticky .bd{--ink:#2B2824}
+body.vj .far .dk .num{font-size:calc(16px * var(--iz))}
+body.vj .far .dk .ct{font-size:calc(14px * var(--iz))}
+body.vj .far .dk.folder .ph2{height:52% !important}
+body.vj .far .dk.folder .ph2 + div{padding:calc(8px * var(--iz)) 4px 0 !important}
+body.vj .far .dk .ph2{flex:1}
+body.vj .far .dfree{font-size:calc(14px * var(--iz))}
+/* 再远：卡上不放字。标题和正文都换成浅灰条，照片、便利贴、页签留着认路 */
+body.vj .far.lod2 .dk .tt,body.vj .far.lod2 .dk .q,body.vj .far.lod2 .dk .ct,body.vj .far.lod2 .dk .num{color:transparent;background:color-mix(in srgb,var(--ink) 22%,transparent);border-radius:3px;-webkit-line-clamp:1;width:62%;height:calc(7px * var(--iz));font-size:0}
+body.vj .far.lod2 .dk .tt>span{background:none}
+body.vj .far.lod2 .dk .ct{display:none}
+body.vj .far.lod2 .dfree{color:var(--ink-2)}
 .tlabel{position:absolute;left:50%;transform:translateX(-50%);bottom:76px;display:flex;flex-direction:column;align-items:center;gap:6px;z-index:5}
 .tlabel small{font-size:11.5px;color:var(--ink-3);letter-spacing:.14em}
 .tlabel b{font-weight:400;font-size:12px;letter-spacing:.12em;color:#fff;background:var(--ink);padding:5px 14px;border-radius:999px;box-shadow:0 4px 10px -4px rgba(0,0,0,.45)}
@@ -1135,6 +1163,33 @@ const L = [
   [[1330, 650], [1330, 770], [1050, 770], [1050, 800]],
 ];
 
+// 远看（j）多出来的几个区域：只在 s=far 时加进 F / N，让白板大到真的要缩远才看得全。
+// 卡按区域内从左到右流式排，区域高度由卡决定（不手摆坐标）。
+const note = (tt, bd, w = 200, h = 120) => ({ k:'note', w, h, tt, bd });
+const pho = (ph, cap, d, w = 240, h = 200) => ({ k:'photo', w, h, ph, cap, d });
+const FAR_REGIONS = [
+  { id:'film', name:'电影 · 想再看', c:'--coral', x:1740, y:60, w:620, cards:[pho('lake', '海街日记', '10.02', 270, 210), note('花样年华', '王家卫，第三次看。', 254, 120), note('小森林', '夏秋篇，做饭的声音。', 254, 120), note('想看清单', '还有 14 部。', 270, 100)] },
+  { id:'cook', name:'厨房 · 常做的菜', c:'--butter', x:2420, y:60, w:560, cards:[pho('room', '周日的汤', '11.23', 250, 210), note('番茄牛腩', '先炒番茄出沙，再炖一小时。', 236, 140), note('葱油拌面', '葱要小火慢熬到焦黄。', 236, 120), note('买菜', '姜、香菜、豆腐。', 250, 100)] },
+  { id:'garden', name:'阳台 · 种植', c:'--lime', x:1740, y:620, w:620, cards:[pho('street', '薄荷发芽', '11.09', 270, 220), note('浇水', '两天一次，夏天每天。', 270, 110), note('换盆', '十二月前换大一号。', 270, 110)] },
+  { id:'money', name:'理财 · 记账', c:'--teal', x:2420, y:620, w:560, cards:[note('十一月支出', '房租之外 3,400。', 244, 120), note('基金定投', '每月 15 号。', 244, 120), note('年度预算', '旅行留一万，其余存起来。', 504, 100)] },
+  { id:'jp', name:'日语 · N3', c:'--sky', x:40, y:1240, w:720, cards:[note('て形', '五段动词的音便。', 200, 120), note('每日单词', '今天 30 个，错 4 个。', 200, 120), { k:'mini', w:195, h:270, name:'错题本', ct:46, c:'--sky' }, note('听力', 'NHK 慢速新闻。', 416, 100)] },
+  { id:'people', name:'朋友 · 生日', c:'--lav', x:820, y:1240, w:560, cards:[note('阿青 · 12.08', '想送一支钢笔。', 244, 120), pho('lake', '毕业那年', '2019', 244, 200), note('妈妈 · 1.17', '订蛋糕。', 244, 100)] },
+  { id:'ideas', name:'产品点子', c:'--mint', x:1440, y:1240, w:820, cards:[note('语音速记', '走路时也能记。', 244, 120), note('每周回顾', 'AI 周日晚上整理。', 244, 120), note('卡片配色', '跟框走，也可以改。', 244, 120), note('一万张卡', '远看也要认得出哪一块是哪一块。', 504, 110)] },
+];
+function addFarRegions() {
+  const G = 16, PAD = 24, TOP = 68;
+  for (const r of FAR_REGIONS) {
+    let x = r.x + PAD, y = r.y + TOP, rowH = 0, bottom = y;
+    for (const c of r.cards) {
+      if (x + c.w > r.x + r.w - PAD + 1) { x = r.x + PAD; y += rowH + G; rowH = 0; }
+      N.push({ ...c, f: c.k === 'mini' ? undefined : r.id, x, y });
+      x += c.w + G; rowH = Math.max(rowH, c.h); bottom = Math.max(bottom, y + c.h);
+    }
+    F.push({ id: r.id, name: r.name, n: r.cards.length, x: r.x, y: r.y, w: r.w, h: bottom + PAD - r.y, c: r.c });
+  }
+  N.push({ k:'dir', x:2420, y:1240, w:250, h:270, name:'读过的书', ct:31, kids:['置身事内', '被讨厌的勇气', '长安的荔枝'], more:28, ph:'room', c:'--lav' });
+}
+
 // d 的卡：Pause 式。外卡 + 叠在后面的一两张 + 里面一张纸 + 胶带；底部一行小图标
 function itemD(n) {
   const fc = n.c ? `var(${n.c})` : n.f ? `var(${F.find((f) => f.id === n.f)?.c || '--lav'})` : 'var(--lav)';
@@ -1215,6 +1270,7 @@ function landD() {
 function board(far) {
   const m = $('main');
   const bw = m.clientWidth, bh = m.clientHeight;
+  if (far && PJ) return boardFarJ(m, bw, bh);
   const z = far ? Math.min(.62, bw / 1720, (bh - 90) / 1120) : V === 'd' ? Math.min(1.1, bw / 1200, (bh - (PF && !PG ? 222 : PH ? 236 : E ? 200 : 150)) / 745) : Math.min(1.2, bw / 1200, (bh - 80) / 770);
   const ox = far ? (bw - 1660 * z) / 2 : 14 * z, oy = far ? 64 + (bh - 90 - 1100 * z) / 2 : V === 'd' ? 70 : 54;
   const frames = F.filter((f) => far || f.y < 780).map((f) => `<div class="fr" style="left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px;--fc:var(${f.c})"><div class="nm ${V === 'd' ? '' : 'hand'}">${V === 'd' ? '<i></i>' : ''}${f.name}<small>${f.n}<em> 张</em></small></div></div>`).join('');
@@ -1236,6 +1292,34 @@ function board(far) {
   if (far) m.querySelector('.crumbs span').classList.add('on');
   if (PI && !far) applyI(m);
 }
+// j 远看：整块白板缩进窗口。看字的距离过了，就让区域名、照片、颜色来认路。
+// 两档细节按屏上大小切（不按窗口）：标题在屏上还有约 12px 时留一行标题，正文变成两道浅灰条；再远只留卡的形状、照片和颜色。
+const FAR_TITLE_Z = .42;   // 低于这个缩放，卡上不再放字
+function boardFarJ(m, bw, bh) {
+  addFarRegions();
+  const x0 = Math.min(...F.map((f) => f.x)), y0 = Math.min(...F.map((f) => f.y));
+  const x1 = Math.max(...F.map((f) => f.x + f.w), ...N.map((n) => n.x + n.w)), y1 = Math.max(...F.map((f) => f.y + f.h), ...N.map((n) => n.y + n.h));
+  const top = 92, bottom = 84, side = 40;
+  const z = Math.min((bw - 2 * side) / (x1 - x0), (bh - top - bottom) / (y1 - y0));
+  const ox = (bw - (x1 - x0) * z) / 2 - x0 * z, oy = top - y0 * z + ((bh - top - bottom) - (y1 - y0) * z) / 2;
+  const frames = F.map((f) => `<div class="fr" style="left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px;--rv:var(${VIVID[MUTED[f.c]]});--rc:var(${MUTED[f.c]})"><div class="nm"><i></i>${f.name}<small>${f.n}</small></div></div>`).join('');
+  const lines = L.filter((_, i) => i !== 3).map((p) => `<path class="ln" d="${orth(p)}"/>`).join('');
+  const ink = `<svg id="ink" width="1700" height="1150"><path stroke-width="3.4" d="M456 566 C462 512 330 494 236 497 C120 500 46 516 46 560 C46 608 168 618 262 616 C366 614 462 604 458 570 C456 546 430 530 392 524"/></svg>`;
+  m.innerHTML = `<div id="world" class="far ${z >= FAR_TITLE_Z ? 'lod1' : 'lod2'}" style="transform:translate(${ox}px,${oy}px) scale(${z});--iz:${(1 / z).toFixed(3)}">
+      ${frames}<svg id="lines" width="3000" height="1600">${lines}</svg>${N.map(item).join('')}<div class="dfree" style="left:84px;top:536px">慢一点，想清楚。</div>${ink}${landD()}</div>
+    <div class="topbar"><div class="ptitle"><h2>首页</h2></div><div class="sp"></div><div class="zoom">${Math.round(z * 100)}%</div></div>
+    <div class="tools"><div class="b on">${pic('ptr')}</div><div class="b">${ic('pen')}</div><div class="b">${ic('text')}</div><div class="b">${ic('frame')}</div><div class="b">${ic('img')}</div><div class="dv"></div><div class="gl">${hic('undo')}</div><div class="gl">${hic('more')}</div></div>
+    <div class="ed-count"><b>${N.length}</b> 张 · ${F.length} 块</div>`;
+  const world = m.querySelector('#world');
+  world.querySelectorAll(':scope > .dk').forEach((el, i) => {
+    const n = N[i], c = n.c || F.find((f) => f.id === n.f)?.c || '--lav';
+    el.style.setProperty('--rc', `var(${MUTED[c]})`);
+    el.querySelectorAll('.tt').forEach((t) => (t.innerHTML = `<span>${t.innerHTML}</span>`));
+    if (n.k === 'dir' || n.k === 'mini') { el.classList.add('folder'); el.style.setProperty('--rv', `var(${VIVID[MUTED[c]]})`); }
+    if (n.tt === STICKY) el.classList.add('sticky');
+  });
+}
+
 // i：在 h 画好的白板上加系统层，不改任何卡的位置和内容。
 // 区域色（v3 的鲜色名）→ 柔和调色板的角色；卡标题的荧光笔和区域名前的小点都用它。
 const MUTED = { '--lav': '--p4', '--lime': '--p1', '--mint': '--p1', '--teal': '--p2', '--sky': '--p2', '--coral': '--p3', '--butter': '--p5' };
