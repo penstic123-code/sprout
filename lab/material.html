@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>Material Sheet</title>
+<!-- h 方向的材质令牌一览：每个令牌一个样块。值全部来自 material.css（和 v3.html 的 h 共用），这页只负责摆出来。 -->
+<link rel="stylesheet" href="material.css">
+<style>
+  body { margin: 0; }
+  .mat { background: var(--page); color: var(--ink); font-family: var(--font); padding: 36px 48px 48px; min-height: 100vh; box-sizing: border-box; }
+  h2 { font: var(--t-region); margin: 0 0 16px; }
+  section { margin-bottom: 34px; }
+  .row { display: flex; gap: 28px; align-items: flex-end; flex-wrap: wrap; }
+  .lab { font: var(--t-ui-meta); color: var(--ink-3); margin-top: 10px; }
+  .sw { width: 150px; height: 96px; }
+  .card { background: var(--card); border-radius: var(--r-m); box-shadow: var(--e1); }
+  .type > div { display: flex; align-items: baseline; gap: 24px; margin-bottom: 10px; }
+  .type span.k { font: var(--t-ui-meta); color: var(--ink-3); width: 210px; flex: none; }
+</style>
+</head>
+<body>
+<div class="mat">
+  <section><h2>面</h2><div class="row">
+    <div><div class="sw" style="background:var(--page);box-shadow:inset 0 0 0 1px var(--hair-c);border-radius:var(--r-m)"></div><div class="lab">页面 page #F7F5F1</div></div>
+    <div><div class="sw card"></div><div class="lab">卡 card（可选卡色，默认纯白）</div></div>
+    <div><div class="sw" style="background:var(--inset);border-radius:var(--r-m)"></div><div class="lab">内嵌 inset = 卡色压暗 3%</div></div>
+  </div></section>
+
+  <section><h2>圆角</h2><div class="row">
+    <div><div class="sw card" style="border-radius:var(--r-s)"></div><div class="lab">s 6 · 格子、照片、小块</div></div>
+    <div><div class="sw card"></div><div class="lab">m 12 · 卡、条、药丸</div></div>
+    <div><div class="sw" style="border:var(--hair);border-radius:var(--r-l)"></div><div class="lab">l 20 · 区域</div></div>
+  </div></section>
+
+  <section><h2>描边与高度</h2><div class="row">
+    <div><div class="sw" style="border-bottom:var(--hair);height:40px;width:150px"></div><div class="lab">描边 1px 暖灰 .14 · 唯一一种</div></div>
+    <div><div class="sw" style="border:var(--hair);border-radius:var(--r-m);box-shadow:var(--e0)"></div><div class="lab">e0 平放 · 只有描边</div></div>
+    <div><div class="sw card"></div><div class="lab">e1 静置 · 所有卡</div></div>
+    <div><div class="sw" style="background:var(--card);border-radius:var(--r-m);box-shadow:var(--e2)"></div><div class="lab">e2 浮起 · 浮条、药丸、选中</div></div>
+  </div></section>
+
+  <section class="type"><h2>字阶 · 霞鹜文楷</h2>
+    <div><span class="k">页面 26 / Medium / ink #2B2824</span><span style="font:var(--t-page)">置身事内 3,200</span></div>
+    <div><span class="k">区域 21 / Medium / ink</span><span style="font:var(--t-region)">读书 · 置身事内</span></div>
+    <div><span class="k">标题 17 / Medium / ink</span><span style="font:var(--t-title)">土地财政是发动机</span></div>
+    <div><span class="k">正文 13 / Regular / ink-2 #55504A</span><span style="font:var(--t-body);color:var(--ink-2)">地方靠卖地融资，投进基建，地价上涨又回到财政。</span></div>
+    <div><span class="k">角注 11.5 / Regular / ink-3 #A39C92</span><span style="font:var(--t-meta);color:var(--ink-3)">经济 · 第3章 · 11月20日</span></div>
+    <div><span class="k">界面 14 / Regular / ink-2</span><span style="font:var(--t-ui);color:var(--ink-2)">把这周读《置身事内》的笔记理一下</span></div>
+  </section>
+</div>
+<script>document.fonts.ready.then(() => requestAnimationFrame(() => { document.body.dataset.ready = 1; }));</script>
+</body>
+</html>

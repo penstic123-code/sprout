@@ -691,10 +691,64 @@ body.vg .tlabel small{font-size:14px;color:var(--ink-2)}
 .tones a.on{box-shadow:inset 0 0 0 1px rgba(31,29,26,.18),0 0 0 2px #F7F5F1,0 0 0 3px rgba(31,29,26,.45)}
 /* 聚焦的那张（目录卡）跟着卡色走，只多保留厚度边和两层影 */
 body.vg[data-v=d] .dk:has(.s2) .cd{background:var(--card-tex),var(--card);box-shadow:var(--pf-md)}
+/* ───────── h 一套材质（第四轮 c）─────────
+   主人："描边、玻璃、阴影、质感是不是没统一？" g 里目录卡有厚度边 + 两层影 + 叠卡 + 歪，旁边的十一月卡几乎没影；
+   圆角 14 / 24 / 30 各一套；缩略图里的灰块像另一种材料；"12" 是细 Jost 挨着手写。
+   h = g + 下面这些（body 带 pe pf vg vh）。所有值只取 lab/material.css 的令牌（v3 在内联样式之后引它），这里只做"哪个元素用哪个令牌"：
+   - 面：页面 --page；卡 --card（+ --card-tex，纯白时为 none）；内嵌 --inset 只给缩略图小块、自己的气泡、当前格子。
+   - 圆角：r-s 格子 / 照片 / 小块，r-m 卡 / 条 / 药丸 / 头像，r-l 区域。
+   - 描边 --hair：只有区域框、输入下划线、分隔线、头像，都是 --stroke。
+   - 高度：区域 e0；所有卡 e1（目录卡和后面的叠卡也是 e1，叠卡只是平移，不转）；浮条和药丸 e2。
+   - 不歪（卡片数据里写的 rotate 全部清掉）、没有厚度边、没有玻璃。
+   - 字：全站一种（霞鹜文楷），字阶 --t-*。 */
+/* 一种字：卡片数据和各方向的规则里散着 Jost / Noto 的指定，这里统一压过去 */
+body.vh[data-v=d],body.vh[data-v=d] *{font-family:var(--font)!important;font-synthesis:none}
+body.vh[data-v=d],body.vh[data-v=d] #side,body.vh[data-v=d] #chat,body.vh[data-v=d] #main{background:var(--page);color:var(--ink)}
+body.vh[data-v=d] #side,body.vh[data-v=d] #chat{border-color:var(--hair-c)}
+/* 区域：e0 */
+body.vh[data-v=d] .fr{border:var(--hair);border-radius:var(--r-l);box-shadow:var(--e0)}
+body.vh[data-v=d] .fr .nm{font:var(--t-region);color:var(--ink);letter-spacing:.06em;top:18px}
+body.vh[data-v=d] .fr .nm small{font:var(--t-meta);color:var(--ink-3)}
+/* 卡：e1。卡片数据里的 rotate 是内联样式，只能 !important 清掉 */
+body.vh[data-v=d] .dk{transform:none!important}
+body.vh[data-v=d] .dk .cd,body.vh[data-v=d] .dk .stk,body.vh[data-v=d] .dk:has(.s2) .cd{background:var(--card-tex),var(--card);border-radius:var(--r-m);box-shadow:var(--e1);filter:none}
+body.vh[data-v=d] .dk .stk{transform:translate(5px,5px)}
+body.vh[data-v=d] .dk .stk.s2{transform:translate(10px,10px)}
+body.vh[data-v=d] .dk .ph2{border-radius:var(--r-s)}
+body.vh[data-v=d] .dk .tt{font:var(--t-title);color:var(--ink);letter-spacing:.02em;margin-bottom:var(--title-gap)}
+body.vh[data-v=d] .dk .bd,body.vh[data-v=d] .dk ul{font:var(--t-body);color:var(--ink-2);margin-top:0}
+body.vh[data-v=d] .dk .q{font:var(--t-title);font-weight:400;font-size:15.5px;color:var(--ink)}
+body.vh[data-v=d] .dk .row,body.vh[data-v=d] .dk .cap,body.vh[data-v=d] .dk .tg2,body.vh[data-v=d] .dk .more,body.vh[data-v=d] .dk .num small{font:var(--t-meta);color:var(--ink-3)}
+body.vh[data-v=d] .dk .num,body.vh[data-v=d] .dk .ct{font:var(--t-page);color:var(--ink)}
+body.vh[data-v=d] .dk .bar2{background:var(--inset)}
+/* 页面标题、面包屑、缩放读数 */
+body.vh[data-v=d] .ptitle h2{font:var(--t-page);letter-spacing:.1em;color:var(--ink)}
+body.vh[data-v=d] .crumbs,body.vh[data-v=d] .crumbs span,body.vh[data-v=d] .zoom{font:var(--t-ui-meta);color:var(--ink-3)}
+/* 聊天栏：没有卡，只有字；自己的话是一层内嵌色 */
+body.vh[data-v=d] #chat .hd .t{font:var(--t-ui);font-weight:500;color:var(--ink)}
+body.vh[data-v=d] #chat .digest .n,body.vh[data-v=d] #chat .digest .l b{font:var(--t-ui);font-weight:500;color:var(--ink)}
+body.vh[data-v=d] #chat .digest .l,body.vh[data-v=d] #chat .day,body.vh[data-v=d] .ref span{font:var(--t-ui-meta);color:var(--ink-3)}
+body.vh[data-v=d] #chat .msgs,body.vh[data-v=d] .ai-msg,body.vh[data-v=d] .ref{font:var(--t-ui);color:var(--ink-2)}
+body.vh[data-v=d] .me-msg{font:var(--t-ui);color:var(--ink);background:var(--inset);border-radius:var(--r-m);box-shadow:var(--e0)}
+body.vh[data-v=d] .compose{border-bottom:var(--hair)}
+body.vh[data-v=d] .compose .ph{font:var(--t-ui);color:var(--ink-3)}
+/* 导航：e2 浮条，格子平，当前项是内嵌色 */
+body.vh[data-v=d] #side .logo{font:var(--t-page);font-weight:400}
+body.vh[data-v=d] #side .tabs,body.vh[data-v=d] .tools{background:var(--card);border-radius:var(--r-m);box-shadow:var(--e2)}
+body.vh[data-v=d] #side .tab,body.vh[data-v=d] #side .tab.on{font:var(--t-ui);border-radius:var(--r-s);color:var(--ink-2)}
+body.vh[data-v=d] #side .tab.on,body.vh[data-v=d] .tools .b.on{background:var(--inset);color:var(--ink)}
+body.vh[data-v=d] .tools .b{border-radius:var(--r-s)}
+body.vh[data-v=d] .tools .dv{background:var(--hair-c)}
+body.vh[data-v=d] #side .me{border-radius:var(--r-m);box-shadow:inset 0 0 0 1px var(--hair-c);font:var(--t-ui-meta);color:var(--ink-2)}
+/* 工具条上方：提示行是界面角注那一档（g 里 14px 的手写字放大后压到了卡上），药丸 = e2 + r-m */
+body.vh .tlabel small{font:var(--t-ui-meta);color:var(--ink-2);letter-spacing:.1em}
+body.vh .tlabel b{font:var(--t-ui-meta);border-radius:var(--r-m);box-shadow:var(--e2);padding:5px 14px}
 .tlabel{position:absolute;left:50%;transform:translateX(-50%);bottom:76px;display:flex;flex-direction:column;align-items:center;gap:6px;z-index:5}
 .tlabel small{font-size:11.5px;color:var(--ink-3);letter-spacing:.14em}
 .tlabel b{font-weight:400;font-size:12px;letter-spacing:.12em;color:#fff;background:var(--ink);padding:5px 14px;border-radius:999px;box-shadow:0 4px 10px -4px rgba(0,0,0,.45)}
 </style>
+<!-- h 的材质令牌：排在内联样式之后，同权重时它赢 -->
+<link rel="stylesheet" href="material.css">
 </head>
 <body>
 <aside id="side"></aside>
@@ -706,7 +760,9 @@ const Q = new URLSearchParams(location.search);
 // e 是 d 的加法：内部按 d 走（V='d'），E 打开第三轮的纸片和剪纸图标
 // f 又是 e 的加法：body 同时带 pe + pf，pf 的规则排在最后覆盖 e 的纸感（卡纸来自 paper.html）
 // g 又是 f 的加法（body 再带 vg；不叫 pg —— .pg 已是编辑页面板的类）：材质只留在少数表面
-const PG = Q.get('v') === 'g';
+// h 又是 g 的加法（body 再带 vh）：一套材质令牌，见 lab/material.css
+const PH = Q.get('v') === 'h';
+const PG = Q.get('v') === 'g' || PH;
 const PF = Q.get('v') === 'f' || PG;
 const E = Q.get('v') === 'e' || PF;
 const S = Q.get('s') || 'board', V = E ? 'd' : Q.get('v') || 'a', CURVE = Q.get('l') === 'curve';
@@ -714,6 +770,7 @@ document.body.dataset.v = V; document.body.dataset.s = S;
 if (E) document.body.classList.add('pe');
 if (PF) document.body.classList.add('pf');
 if (PG) document.body.classList.add('vg');
+if (PH) document.body.classList.add('vh');
 const $ = (id) => document.getElementById(id);
 
 /* ───── 图标：24 格，圆头描边 ───── */
@@ -979,10 +1036,10 @@ function item(n) {
 }
 // 缩略区域：子卡片按原比例缩成小块，看得出"里面有什么"，看不清字
 function miniSvg() {
-  const fill = V === 'c' || V === 'd' ? '#fff' : 'var(--tile)';
-  const r = (x, y, w, h, extra = '') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" fill="${fill}"/>${extra}`;
+  const fill = PH ? 'var(--inset)' : V === 'c' || V === 'd' ? '#fff' : 'var(--tile)';
+  const r = (x, y, w, h, extra = '') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${PH ? 6 : 5}" fill="${fill}"/>${extra}`;
   const bars = (x, y, w) => `<rect x="${x + 6}" y="${y + 7}" width="${w * .7}" height="4" rx="2" fill="var(--ink)" opacity=".55"/><rect x="${x + 6}" y="${y + 15}" width="${w * .5}" height="3" rx="1.5" fill="var(--ink)" opacity=".2"/>`;
-  return `<svg class="keep" viewBox="0 0 163 200"><rect width="163" height="200" rx="12" fill="var(${V === 'd' ? '--tile' : '--mint'})" opacity="${V === 'c' ? 0 : V === 'd' ? 1 : .55}"/>
+  return `<svg class="keep" viewBox="0 0 163 200"><rect width="163" height="200" rx="12" fill="var(${V === 'd' ? '--tile' : '--mint'})" opacity="${V === 'c' || PH ? 0 : V === 'd' ? 1 : .55}"/>
     ${r(8, 8, 70, 46, bars(8, 8, 70))}${r(86, 8, 69, 62, '<rect x="90" y="12" width="61" height="44" rx="3" fill="#9FB3A8"/>')}
     ${r(8, 62, 70, 58, bars(8, 62, 70))}${r(86, 78, 69, 42, bars(86, 78, 69))}${r(8, 128, 147, 34, bars(8, 128, 147))}
     ${r(8, 168, 70, 24, '')}${r(86, 168, 69, 24, '')}
@@ -1025,7 +1082,7 @@ function landD() {
 function board(far) {
   const m = $('main');
   const bw = m.clientWidth, bh = m.clientHeight;
-  const z = far ? Math.min(.62, bw / 1720, (bh - 90) / 1120) : V === 'd' ? Math.min(1.1, bw / 1200, (bh - (PF && !PG ? 222 : E ? 200 : 150)) / 745) : Math.min(1.2, bw / 1200, (bh - 80) / 770);
+  const z = far ? Math.min(.62, bw / 1720, (bh - 90) / 1120) : V === 'd' ? Math.min(1.1, bw / 1200, (bh - (PF && !PG ? 222 : PH ? 236 : E ? 200 : 150)) / 745) : Math.min(1.2, bw / 1200, (bh - 80) / 770);
   const ox = far ? (bw - 1660 * z) / 2 : 14 * z, oy = far ? 64 + (bh - 90 - 1100 * z) / 2 : V === 'd' ? 70 : 54;
   const frames = F.filter((f) => far || f.y < 780).map((f) => `<div class="fr" style="left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px;--fc:var(${f.c})"><div class="nm ${V === 'd' ? '' : 'hand'}">${V === 'd' ? '<i></i>' : ''}${f.name}<small>${f.n}<em> 张</em></small></div></div>`).join('');
   const lines = L.filter((p, i) => far ? i !== 3 : p[p.length - 1][1] < 790).map((p, i) => {

@@ -21,6 +21,7 @@ states['e-board'] = 's=board&v=e';
 states['f-board'] = 's=board&v=f';
 states['g-board'] = 's=board&v=g';
 states['g-board-cream'] = 's=board&v=g&paper=cream';
+states['h-board'] = 's=board&v=h';
 const PORT = 8662;
 const DBG = 9300 + Math.floor(Math.random() * 600);
 const browser = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
