@@ -32,6 +32,8 @@ pub struct Places {
     pub head: Rect,
     pub all: Rect,
     pub cards: Vec<Rect>,
+    /// 卡区露出来的那块（折起 / 展开时按 reveal 缩高，卡按它裁）。
+    pub body: Rect,
 }
 
 impl Places {
@@ -43,7 +45,7 @@ impl Places {
                 r[3] -= dy;
             }
         };
-        for r in [&mut self.name, &mut self.count, &mut self.switch, &mut self.import, &mut self.progress, &mut self.last, &mut self.last_block, &mut self.cab, &mut self.head, &mut self.all] {
+        for r in [&mut self.name, &mut self.count, &mut self.switch, &mut self.import, &mut self.progress, &mut self.last, &mut self.last_block, &mut self.cab, &mut self.head, &mut self.all, &mut self.body] {
             mv(r);
         }
         for r in self.last_rows.iter_mut().chain(self.faces.iter_mut()).chain(self.cards.iter_mut()) {
@@ -64,6 +66,8 @@ pub struct Counts {
     pub drawers: usize,
     /// 导入正在跑（或刚出错）：顶行下面留一行放进度。
     pub progress: bool,
+    /// 拉开那格的卡区展开了几成：1 全开，0 折起（只剩头一行）。
+    pub reveal: f32,
 }
 
 /// area：白板露出来的那块。heights：拉开那格的卡在给定列宽下各多高（卡高按列宽断行，所以列宽由这里定好再问）。
@@ -138,7 +142,8 @@ pub fn places(theme: &Theme, area: Rect, d: f32, n: &Counts, heights: impl FnOnc
         let (_, cw) = card_columns::fit(iw, spec);
         let laid = card_columns::columns(ix0, y, iw, spec, &heights(cw));
         p.cards = laid.rects;
-        y += laid.height;
+        p.body = [ix0, y, ix1, y + laid.height * n.reveal];
+        y += laid.height * n.reveal;
     }
     p.cab[3] = y + pad;
     p.content = p.cab[3] + m - area[1];

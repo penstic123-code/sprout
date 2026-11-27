@@ -28,6 +28,16 @@ pub fn run(c: &Env) {
         sh.inbox.last_open = true;
         sh.shoot(&mut s, &format!("{tag}-last"));
     }
+    // 折起：头两格折上，开着的第一格只剩头一行；再翻到第三格（没折）对照。
+    let mut sh = Shot::new(&theme, SIZES[0], snap.clone(), Group::Created);
+    sh.shoot(&mut s, "1280x800-unfold");
+    sh.inbox.fold_drawer(0);
+    sh.inbox.fold_drawer(1);
+    sh.shoot(&mut s, "1280x800-fold");
+    sh.inbox.drawer = 1;
+    sh.shoot(&mut s, "1280x800-fold-b");
+    sh.inbox.drawer = 2;
+    sh.shoot(&mut s, "1280x800-fold-c");
     let mut sh = Shot::new(&theme, SIZES[0], snap, Group::Topics);
     sh.shoot(&mut s, "1280x800-topics");
 }
