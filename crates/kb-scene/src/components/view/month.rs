@@ -124,7 +124,7 @@ impl Drawing for Month {
                 card::pill(p, [rect[0] + gap, rect[1] + gap, rect[0] + gap + side, rect[1] + gap + side], side / 2.0, st.accent);
             }
             let ts = match (now, d.date.starts_with(month)) {
-                (true, _) => kb_theme::TextStyle { color: st.edge.color, ..st.body },
+                (true, _) => kb_theme::TextStyle { color: st.fill, ..st.body },
                 (false, true) => st.body,
                 (false, false) => st.tag,
             };

@@ -10,7 +10,7 @@
 # themes.rs 盖在这份上面）。别的颜色都由这几个 mix() 推出来，跟着换。
 # ── 面：桌面 < 托盘 < 内嵌 < 面板 < 纸。纸是全屏最亮的，不用纯白。
 desk    = "#F3ECDF"
-desk_hi = "mix($desk, #FFFFFF, 0.45)"   # 亮一点的桌面：周历今天这一列
+today   = "mix($palette.sun, $clear, 0.9)"   # 纸上的今天：一抹淡日光黄，比纸亮不发灰（周历今天那一列）
 tray    = "#E8DFCF"
 inset   = "#F7F1E6"
 panel   = "#FBF8F1"
@@ -1024,15 +1024,13 @@ strike  = { color = "$ink2", width = "$w_line" }
 # 规划页点亮筛选时没亮的行（Feed::focus）。
 [component.view_dim]
 opacity = "$o_dim"
-# 周历（ui-redesign.md「日程规矩」；数在 [week]）：一屏一周，直接躺在桌面上（没有纸，今天那一列才比桌面亮）；band 是日期行的高，sep 是整点横线，fill2 垫今天那一列，
-# accent 是今天的日期圆和现在的时间签（edge 宽 0 不画，它的颜色借来当墨底上的字色），rule 是现在线；body 是日子（大）、tag 是周几、minor 是左栏的钟点。
+# 周历 / 月历 / 时间线（ui-redesign.md「日程规矩」；数在 [week]）：纸、边、影、圆角全走 [component.view]，和页上别的块同一张纸（主人 2026-11-27）；
+# band 是日期行的高，sep 是整点横线，fill2 是今天那一列的淡底，accent 是今天的日期圆和现在的时间签（墨底上的字取纸色 fill），rule 是现在线；
+# body 是日子（大）、tag 是周几、minor 是左栏的钟点。
 [component.view_calendar]
 size    = [1200, 640]
-fill    = "$clear"
-elev    = "flat"
-edge    = { color = "$face", width = 0 }
 band    = "$s48"
-fill2   = "$desk_hi"
+fill2   = "$today"
 accent  = "$ink"
 rule    = { color = "$ink", width = "$w_now" }
 body    = { size = "$t_title_s", weight = 500, color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_body" }

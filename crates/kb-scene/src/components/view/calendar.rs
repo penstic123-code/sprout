@@ -169,7 +169,7 @@ impl Calendar {
         for (i, d) in c.days.iter().enumerate() {
             let x = g.x(i as f32) + gap;
             let (num, now) = (d.date[8..].trim_start_matches('0'), d.date == today);
-            let on = kb_theme::TextStyle { color: st.edge.color, ..st.body };
+            let on = kb_theme::TextStyle { color: st.fill, ..st.body };
             let ts = if now { &on } else { &st.body };
             if now {
                 card::pill(p, [x, cy - side / 2.0, x + side, cy + side / 2.0], side / 2.0, st.accent);
@@ -274,7 +274,7 @@ impl Drawing for Calendar {
             let (lw, pad) = (width(&label, &st.minor, k), w.gap * k * 2.0);
             let right = g.area[0] - w.gap * k * 2.0;
             card::pill(p, [right - lw - pad * 2.0, y - th / 2.0 - pad / 2.0, right, y + th / 2.0 + pad / 2.0], th, st.accent);
-            let on = kb_theme::TextStyle { color: st.edge.color, ..st.minor };
+            let on = kb_theme::TextStyle { color: st.fill, ..st.minor };
             p.text(&label, &on, right - lw - pad, y - th / 2.0, lw + 1.0, Align::Start, 1.0);
         }
         // 拖着的那块最后画、浮起，按落下的样子（吸好的分钟、列）。
