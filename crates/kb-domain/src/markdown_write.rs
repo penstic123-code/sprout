@@ -109,6 +109,16 @@ impl Draft {
 
     /// 把 r 换成 s（打字、删字、粘贴、输入法提交都是它）。标记跟着挪；紧挨着加粗结尾打的字算加粗。
     pub fn replace(&mut self, r: Range<usize>, s: &str) {
+        self.splice(r, s, true);
+    }
+
+    /// 同 `replace`，但紧挨着标记结尾打的字不算它里面的：光标那块露出符号时（markdown_reveal.rs），
+    /// 光标在结尾符号外面打的字看得见是在外面，就该是普通字。
+    pub fn replace_plain(&mut self, r: Range<usize>, s: &str) {
+        self.splice(r, s, false);
+    }
+
+    fn splice(&mut self, r: Range<usize>, s: &str, stick: bool) {
         let n = s.len();
         let removed = r.end - r.start;
         // 挪到插进来的字前面 / 后面。
@@ -116,7 +126,7 @@ impl Draft {
         let after = |p: usize| if p < r.start { p } else if p <= r.end { r.start + n } else { p - removed + n };
         self.text.replace_range(r.clone(), s);
         for sp in &mut self.spans {
-            let end = if sp.mark.sticky() && sp.range.start < r.start { after(sp.range.end) } else { before(sp.range.end) };
+            let end = if stick && sp.mark.sticky() && sp.range.start < r.start { after(sp.range.end) } else { before(sp.range.end) };
             sp.range = after(sp.range.start)..end;
         }
         self.spans.retain(|s| s.range.start < s.range.end);
@@ -225,6 +235,29 @@ impl Draft {
         out.into_iter()
     }
 
+    /// 块头的符号（标题的 `## `、列表项的 `- ` / `1. ` 加待办的 `[ ] `、引文的 `> `）；段落、代码等没有。
+    /// 写回和编辑页露出符号（markdown_reveal.rs）用这一份，露出来的就是写下去的。
+    pub fn prefix(&self) -> String {
+        match &self.kind {
+            Kind::Heading(n) => format!("{} ", "#".repeat(*n as usize)),
+            Kind::Item { number, task, .. } => {
+                // 用户原来的符号；种类变了（无序 ↔ 有序）时取那一种的默认。
+                let marker = match number {
+                    None => format!("{} ", if matches!(self.marker, '*' | '+') { self.marker } else { '-' }),
+                    Some(n) => format!("{n}{} ", if self.marker == ')' { ')' } else { '.' }),
+                };
+                let check = match task {
+                    Some(true) => "[x] ",
+                    Some(false) => "[ ] ",
+                    None => "",
+                };
+                format!("{marker}{check}")
+            }
+            Kind::Quote => "> ".to_string(),
+            _ => String::new(),
+        }
+    }
+
     /// 这一块的 Markdown（不带结尾换行），放在行首、前面没有缩进时。
     pub fn write(&self) -> String {
         self.write_at("")
@@ -239,29 +272,20 @@ impl Draft {
             // HTML 块（整块都是 HTML 原文）：原样写，行首规则也不过（`-->` 不能变成 `\-->`）。
             Kind::Para if self.spans.len() == 1 && self.spans[0].mark == Inline::Html && self.spans[0].range == (0..self.text.len()) => self.text.clone(),
             Kind::Para => lines("\n"),
-            Kind::Heading(n) => {
+            Kind::Heading(_) => {
                 let mut t = lead(&inline().replace('\n', " "));
                 // 结尾的 `#` 会被当成标题的收尾符号去掉。
                 if t.ends_with('#') {
                     t.insert(t.len() - 1, '\\');
                 }
-                format!("{} {t}", "#".repeat(*n as usize))
+                format!("{}{t}", self.prefix())
             }
-            Kind::Item { number, task, .. } => {
-                // 用户原来的符号；种类变了（无序 ↔ 有序）时取那一种的默认。
-                let marker = match number {
-                    None => format!("{} ", if matches!(self.marker, '*' | '+') { self.marker } else { '-' }),
-                    Some(n) => format!("{n}{} ", if self.marker == ')' { ')' } else { '.' }),
-                };
-                let pad = " ".repeat(marker.len());
-                let check = match task {
-                    Some(true) => "[x] ",
-                    Some(false) => "[ ] ",
-                    None => "",
-                };
-                format!("{marker}{check}{}", lines(&format!("\n{indent}{pad}")))
+            Kind::Item { .. } => {
+                // 续行对齐到符号后面（不算待办方框）。
+                let pad = " ".repeat(self.prefix().trim_end_matches("[ ] ").trim_end_matches("[x] ").len());
+                format!("{}{}", self.prefix(), lines(&format!("\n{indent}{pad}")))
             }
-            Kind::Quote => format!("> {}", lines("\n> ")),
+            Kind::Quote => format!("{}{}", self.prefix(), lines("\n> ")),
             Kind::Code { lang } => {
                 let fence = "`".repeat(longest_run(&self.text, '`').max(2) + 1);
                 format!("{fence}{lang}\n{}\n{fence}", self.text)
@@ -364,23 +388,32 @@ fn marker_of(src: &str) -> char {
 }
 
 fn inline(s: &str, m: Option<&Inline>) -> String {
+    let Some(m) = m else { return escape(s) };
+    let (open, close) = delims(s, m);
+    // 代码、公式、双链、HTML 里的字原样写；加粗、斜体、链接文字里的符号转义。
+    let body = if matches!(m, Inline::Strong | Inline::Emph | Inline::StrongEmph | Inline::Link(_)) { escape(s) } else { s.to_string() };
+    format!("{open}{body}{close}")
+}
+
+/// 一段行内标记两头的符号（s 是标记里的字：代码的反引号数、双链要不要写别名看它）。写回和编辑页露出符号共用。
+pub fn delims(s: &str, m: &Inline) -> (String, String) {
+    let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
     match m {
-        None => escape(s),
-        Some(Inline::Strong) => format!("**{}**", escape(s)),
-        Some(Inline::Emph) => format!("*{}*", escape(s)),
-        Some(Inline::StrongEmph) => format!("***{}***", escape(s)),
-        Some(Inline::Html) => s.to_string(),
-        Some(Inline::Code) => {
+        Inline::Strong => pair("**", "**"),
+        Inline::Emph => pair("*", "*"),
+        Inline::StrongEmph => pair("***", "***"),
+        Inline::Html => pair("", ""),
+        Inline::Code => {
             let ticks = "`".repeat(longest_run(s, '`') + 1);
             // 内容以反引号开头或结尾时两边各空一格，CommonMark 读的时候会去掉。
             let pad = if s.starts_with('`') || s.ends_with('`') { " " } else { "" };
-            format!("{ticks}{pad}{s}{pad}{ticks}")
+            (format!("{ticks}{pad}"), format!("{pad}{ticks}"))
         }
-        Some(Inline::Math { display: false }) => format!("${s}$"),
-        Some(Inline::Math { display: true }) => format!("$${s}$$"),
-        Some(Inline::Wiki(t)) if t == s => format!("[[{t}]]"),
-        Some(Inline::Wiki(t)) => format!("[[{t}|{s}]]"),
-        Some(Inline::Link(u)) => format!("[{}]({u})", escape(s)),
+        Inline::Math { display: false } => pair("$", "$"),
+        Inline::Math { display: true } => pair("$$", "$$"),
+        Inline::Wiki(t) if t == s => pair("[[", "]]"),
+        Inline::Wiki(t) => (format!("[[{t}|"), "]]".to_string()),
+        Inline::Link(u) => ("[".to_string(), format!("]({u})")),
     }
 }
 

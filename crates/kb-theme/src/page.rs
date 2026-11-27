@@ -141,6 +141,8 @@ pub struct PageEdit {
     pub caret: f32,
     pub ink: Rgba,
     pub selection: Rgba,
+    /// 光标所在那块露出来的 Markdown 符号（`**`、`#`、`[[ ]]`……）的颜色：看得见、能删，又比字淡。
+    pub marker: Rgba,
     pub compose: f32,
     /// 停手多久（毫秒）把改过的块写回文件。
     pub save_idle: f32,

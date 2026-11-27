@@ -148,7 +148,7 @@ pub fn styled(runs: &[Run]) -> (String, Vec<Span>) {
         s.push_str(&r.text);
         let (bold, italic, underline) = (matches!(r.mark, Mark::Strong | Mark::StrongEmph), matches!(r.mark, Mark::Emph | Mark::StrongEmph), matches!(r.mark, Mark::Wiki(_)));
         if bold || italic || underline {
-            spans.push(Span { range: at..s.len(), bold, italic, underline });
+            spans.push(Span { range: at..s.len(), bold, italic, underline, color: None });
         }
     }
     (s, spans)

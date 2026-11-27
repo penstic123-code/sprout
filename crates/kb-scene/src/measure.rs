@@ -117,7 +117,10 @@ pub fn wrap(text: &str, size: f32, tr: f32, max_w: f32, max_lines: usize) -> Vec
         // 挂出头的话这里以为一行放得下，渲染器却会再折一次，多出来的那行被行数截掉，字少了却没有省略号。
         line.clear();
         let mut w = 0.0;
-        for t in tokens(para) {
+        // 一个词比一整行还宽（一长串数字、网址）：逐字可断，和渲染器（kb-text 的 overflow-wrap: anywhere）、聊天断行（kb-ui flow）一样，不截掉。
+        let fits = |t: &&str| ems(t, 0.0) * size <= max_w;
+        let units = tokens(para).into_iter().flat_map(|t| if fits(&t) { vec![t] } else { t.char_indices().map(|(i, c)| &t[i..i + c.len_utf8()]).collect() });
+        for t in units {
             let next = ems(t, w);
             if line.is_empty() || next * size <= max_w {
                 line.push(t);
@@ -141,7 +144,7 @@ pub fn wrap(text: &str, size: f32, tr: f32, max_w: f32, max_lines: usize) -> Vec
     }
     let cut = lines.len() > max_lines;
     lines.truncate(max_lines);
-    // 截掉了后面的行，或者一行本身比宽度长（没有断点的长词、网址）：截到放得下，补省略号。
+    // 截掉了后面的行，或者一行本身比宽度长（宽度连一个字都放不下）：截到放得下，补省略号。
     let n = lines.len();
     for (i, line) in lines.iter_mut().enumerate() {
         if (cut && i + 1 == n) || width(line, size, tr) > max_w {
@@ -156,4 +159,19 @@ pub fn wrap(text: &str, size: f32, tr: f32, max_w: f32, max_lines: usize) -> Vec
         }
     }
     lines
+}
+
+#[cfg(test)]
+mod long_word {
+    use super::*;
+
+    /// 卡片正文里没有断点的一长串：逐字折成几行、不截掉（只有行数用完才有省略号）。
+    #[test]
+    fn breaks_instead_of_cutting() {
+        let s = "1232141244444444444444444444444444444444444444";
+        let rows = wrap(s, 10.0, 0.0, 80.0, 99);
+        assert!(rows.len() > 1);
+        assert_eq!(rows.concat(), s);
+        assert!(rows.iter().all(|r| width(r, 10.0, 0.0) <= 80.0));
+    }
 }

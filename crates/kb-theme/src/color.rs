@@ -49,6 +49,11 @@ impl Rgba {
         [r, g, b, a * o]
     }
 
+    /// 同 `alpha`，换成 8 位（排版里一段字另用的颜色是 8 位，见 kb-text Span::color）。
+    pub fn alpha8(self, o: f32) -> [u8; 4] {
+        self.alpha(o).map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8)
+    }
+
     /// 同一个颜色换透明度（区域色配方 `alpha`）。
     pub fn with_alpha(self, a: f32) -> Rgba {
         Rgba([self.0[0], self.0[1], self.0[2], a])

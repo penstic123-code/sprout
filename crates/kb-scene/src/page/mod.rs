@@ -76,6 +76,8 @@ pub struct Caret {
     pub lit: bool,
     pub selection: Vec<Rect>,
     pub compose: Vec<Rect>,
+    /// 露出来的 Markdown 符号在这段字里的字节范围（kb-domain markdown_reveal.rs），画成 [ui.page_edit] marker。
+    pub faint: Vec<std::ops::Range<usize>>,
 }
 
 /// 页上正文怎么折行：调用方交给 kb-text 真排。返回这段字的高和每行（上沿、下沿、字宽），排版单位、相对这段字的左上角。
@@ -235,7 +237,11 @@ fn place(p: &mut Painter, vis: [f32; 2], y: f32, mut f: impl FnMut(&mut Painter,
 /// 有光标的块先铺选区、再字、再组字下划线和光标。返回高度和每行（排版单位，见 `Wrap`），待办的划线按它画。
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn body(p: &mut Painter, c: &Col, s: &str, spans: &[Span], ts: &TextStyle, x: f32, y: f32, w: f32) -> (f32, Arc<[[f32; 3]]>) {
-    let t = raw(p, s, spans, ts, x, y, w);
+    let mut t = raw(p, s, spans, ts, x, y, w);
+    if let Some(f) = c.field {
+        let ink = Some(c.edit.marker.alpha8(p.opacity));
+        t.spans.extend(f.faint.iter().map(|r| Span { range: r.clone(), bold: false, italic: false, underline: false, color: ink }));
+    }
     let (h, rows) = c.wrap.borrow_mut().wrap(&t);
     let k = p.k;
     let at = |r: Rect| [x + r[0] * k, y + r[1] * k, x + r[2] * k, y + r[3] * k];

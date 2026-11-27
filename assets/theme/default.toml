@@ -3329,6 +3329,7 @@ caret         = 1.5
 blink         = [530, 530]   # 光标亮 / 灭各多少毫秒（Windows 默认的光标闪烁）；停手后才闪，只在亮灭切换时重画
 ink           = "$ink"
 selection     = "$select"
+marker        = "$ink3"     # 光标那块露出的 Markdown 符号
 compose       = 1
 save_idle     = 1500
 complete_rows = 6
