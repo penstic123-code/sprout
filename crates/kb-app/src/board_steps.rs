@@ -6,8 +6,6 @@ use std::path::PathBuf;
 use kb_domain::{Id, Snapshot};
 use serde_json::{json, Value};
 
-/// 新建卡片的标题；用户马上会改，留空的话命令层不接受。
-pub const NEW_TITLE: &str = "新卡片";
 /// 工具条"框"新建的框的名字。
 const NEW_FRAME: &str = "新区域";
 
@@ -113,9 +111,10 @@ pub fn drop_moves(snap: &Snapshot, geometry: kb_layout::space::Geometry, ids: &[
 
 /// 建卡 + 放到白板是一次操作（第二步用 "$0" 指第一步新建的节点；`place` 的结果在 results[1]）。
 /// pos 是空间 here 的坐标，放进空间 into（换成它的局部坐标，和 `attach_steps` 同一个换法）。
+/// 新卡不写标题：空标题各处显示成灰的"无标题"（kb-theme untitled.rs），用户在卡上直接写。
 /// 普通卡不写 kind：命令层的 kind 是字符串、缺省才取默认，写 null 整批作废（便签、双击新卡曾因此建不出来）。
 pub fn create(snap: &Snapshot, geometry: kb_layout::space::Geometry, pos: [f64; 2], here: Option<Id>, into: Option<Id>, kind: Option<&str>, style: Option<String>) -> Vec<Value> {
-    let mut args = json!({ "title": NEW_TITLE });
+    let mut args = json!({});
     if let Some(k) = kind {
         args["kind"] = json!(k);
     }

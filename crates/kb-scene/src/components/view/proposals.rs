@@ -64,7 +64,7 @@ impl Drawing for Proposals {
             {
                 hits.extend([(yes, Hit::Answer(row.id, index, true)), (no, Hit::Answer(row.id, index, false))]);
             }
-            p.text(&row.title, &st.body, line[0], parts::text_top(&st.body, k, y, pitch), (yes[0] - line[0] - st.padding * k).max(0.0), Align::Start, 1.0);
+            p.title(&row.title, &st.body, line[0], parts::text_top(&st.body, k, y, pitch), (yes[0] - line[0] - st.padding * k).max(0.0), Align::Start, 1.0);
             for (r, tick) in [(yes, true), (no, false)] {
                 sheet::paint(p, r, &round, round.fill);
                 // 勾 / 叉是主题里的线描图标，占 band 见方、居中。

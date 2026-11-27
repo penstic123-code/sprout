@@ -394,6 +394,12 @@ impl BoardPage {
     /// 保存卡：只发真的变了的字段；标题清空算没改。
     /// 自由文字：正文变了，标题跟着取第一行（截短），高按新正文重算（宽不变），改字和改尺寸一个 batch。
     fn save_card(cx: &mut Cx, e: Edit) {
+        // 新建的卡结束时标题、正文都空、上面也没有笔迹：删掉，撤销里不留"建了又删"（ops.rs Discard）。附件是正文里的一行，正文空就没有。
+        let inked = |s: &kb_domain::Stroke| s.page.as_ref().is_some_and(|p| p.note == e.node) || s.members.contains(&e.inst);
+        if e.created && e.title.trim().is_empty() && e.body.trim().is_empty() && !cx.snap.strokes.values().any(inked) {
+            cx.out.send(Request::Discard(e.inst));
+            return;
+        }
         if e.free {
             if e.body == e.start.1 {
                 return;

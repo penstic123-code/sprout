@@ -43,6 +43,8 @@ pub struct Typing {
     caret: Option<Rect>,
     menu: Option<Rect>,
     now: f64,
+    /// 光标最后一次被挪动（打字、按键、点字）的时刻：闪烁从这里起算，之前常亮。
+    still: f64,
     /// 键盘动过光标或字（打字、回车、方向键）：页画完这一帧看光标还在不在看得见的地方（page_view.rs 滑过去）。鼠标不算。
     follow: bool,
 }
@@ -131,9 +133,12 @@ impl Typing {
     }
 
     /// 停手写回的时刻还有多久（没有要写的是 None）。
+    /// 下一次要醒的时刻：到点写回，或光标下一次亮灭切换（只在切换时重画一帧，不每帧画）。
     pub fn wake(&self, theme: &Theme, now: f64) -> Option<Duration> {
-        let s = self.session.as_ref().filter(|s| s.dirty() && !s.composing())?;
-        Some(Duration::from_secs_f64((s.edited + idle(theme) - now).max(0.0)))
+        let s = self.session.as_ref()?;
+        let save = (s.dirty() && !s.composing()).then(|| (s.edited + idle(theme) - now).max(0.0));
+        let flip = s.caret().and(blink(theme, now - self.still).1);
+        [save, flip].into_iter().flatten().reduce(f64::min).map(Duration::from_secs_f64)
     }
 
     /// 画这一帧之前：跟上新的 doc、到点写回、算补全列表。
@@ -142,6 +147,7 @@ impl Typing {
         if std::mem::take(&mut self.armed) && self.session.is_none() {
             let first = doc.blocks.iter().position(|b| editable(&b.kind)).unwrap_or(doc.blocks.len());
             self.session = Some(Session::new(doc.clone(), first));
+            self.still = now;
         }
         let Some(s) = self.session.as_mut() else { return };
         if !s.sync(self.text.ts(), doc, &self.slots) {
@@ -163,8 +169,11 @@ impl Typing {
         }
     }
 
-    pub fn overlay(&self) -> Option<Overlay> {
-        self.session.as_ref().map(Session::overlay)
+    /// 这一帧盖在页上的编辑；光标亮不亮按闪烁算（`blink`）。
+    pub fn overlay(&self, theme: &Theme) -> Option<Overlay> {
+        let mut o = self.session.as_ref().map(Session::overlay)?;
+        o.caret.lit &= blink(theme, self.now - self.still).0;
+        Some(o)
     }
 
     /// 鼠标：at 是落在纸上能点字的地方的指针（调用方已经去掉工具条、关系名字）。按下放光标、按住拖选、双击选词；
@@ -174,6 +183,9 @@ impl Typing {
             self.drag = false;
         }
         let Some(p) = at.filter(|&p| !self.menu.is_some_and(|m| contains(m, p))) else { return };
+        if input.pressed || self.drag {
+            self.still = self.now;
+        }
         let ts = self.text.ts();
         // Shift+点击：从光标接着选到点的地方（只在光标这块里选；点在别的块就选到这块的头或尾）。
         if input.pressed
@@ -258,6 +270,9 @@ impl Typing {
         let ts = self.text.ts();
         let caret = self.caret.map(|r| egui::Rect::from_min_max(egui::pos2(r[0] / dpr, r[1] / dpr), egui::pos2(r[2] / dpr, r[3] / dpr)));
         let any = ctx.input(|i| !i.events.is_empty());
+        if ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Text(_) | egui::Event::Paste(_) | egui::Event::Cut | egui::Event::Ime(_) | egui::Event::Key { pressed: true, .. }))) {
+            self.still = self.now;
+        }
         self.follow |= ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Text(_) | egui::Event::Paste(_) | egui::Event::Cut | egui::Event::Ime(_) | egui::Event::Key { pressed: true, .. })));
         let end = page_keys::keys(ctx, s, ts, &self.slots, &self.hits, caret, self.now, &mut self.out);
         if end.is_some() {
@@ -265,6 +280,16 @@ impl Typing {
         }
         (any, end)
     }
+}
+
+/// 光标闪烁：停手 t 秒时亮不亮、再过多久切换（秒）。灭的时长写 0 就常亮、不用醒。
+fn blink(theme: &Theme, t: f64) -> (bool, Option<f64>) {
+    let [on, off] = theme.ui.page_edit.blink.map(|ms| ms as f64 / 1000.0);
+    if off <= 0.0 {
+        return (true, None);
+    }
+    let phase = t.max(0.0) % (on + off);
+    if phase < on { (true, Some(on - phase)) } else { (false, Some(on + off - phase)) }
 }
 
 fn idle(theme: &Theme) -> f64 {

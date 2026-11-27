@@ -73,7 +73,7 @@ impl Drawing for Gallery {
             let stamp = row.prop("due").map(parts::text_of);
             let bottom = r[3] - pad - if stamp.is_some() || row.chip.is_some() { tag_h } else { 0.0 };
             let lines = ((bottom - y) / title_h).floor().max(1.0);
-            p.text(&row.title, &ts.title, r[0] + pad, y, r[2] - r[0] - pad * 2.0, Align::Start, lines);
+            p.title(&row.title, &ts.title, r[0] + pad, y, r[2] - r[0] - pad * 2.0, Align::Start, lines);
             let foot = r[3] - pad - tag_h;
             let mut x = r[0] + pad;
             if let Some(c) = &row.chip {

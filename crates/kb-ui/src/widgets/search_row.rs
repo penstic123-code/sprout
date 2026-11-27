@@ -11,6 +11,8 @@ use crate::{Event, Flags, Icon, Id, geom, ui::Ui};
 /// 一条结果的内容；marks 是命中的字节范围（标题里的、摘要里的）。
 pub struct Found<'a> {
     pub title: &'a str,
+    /// 乘到标题透明度上（空标题的"无标题"淡成灰；有字给 1）。
+    pub title_fade: f32,
     pub snippet: &'a str,
     pub title_marks: &'a [Range<usize>],
     pub snippet_marks: &'a [Range<usize>],
@@ -51,7 +53,7 @@ impl Ui<'_> {
         let (h1, h2) = (s.title.line(d), snippet.title.line(d));
         let gap = ((geom::height(drawn) - h1 - h2) / 3.0).max(0.0);
         let y = drawn[1] + gap;
-        self.draw_spans([x, y, right, y + h1], 0.0, f.title, &s.title, s.opacity, Align::Start, spans(f.title_marks, false));
+        self.draw_spans([x, y, right, y + h1], 0.0, f.title, &s.title, s.opacity * f.title_fade, Align::Start, spans(f.title_marks, false));
         self.draw_spans([x, y + h1 + gap * 0.5, right, y + h1 + gap * 0.5 + h2], 0.0, f.snippet, &snippet.title, s.opacity, Align::Start, spans(f.snippet_marks, true));
         if r.clicked {
             self.emit(Event::Clicked(id));

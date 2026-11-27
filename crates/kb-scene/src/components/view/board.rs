@@ -83,7 +83,7 @@ fn lay<'a>(vx: &Vx<'a>, cs: &NodeStyle) -> Vec<Column<'a>> {
             let mut y = b[1] + pitch;
             let mut cards = Vec::new();
             for (j, r) in list.iter().enumerate() {
-                let h = card::size(r, cs, k, w, true)[1];
+                let h = card::size(vx.cx.theme, r, cs, k, w, true)[1];
                 // 后面还有卡时要给"还有 N 张"留一行。
                 let floor = if j + 1 < list.len() { b[3] - pitch } else { b[3] };
                 if y + h > floor {

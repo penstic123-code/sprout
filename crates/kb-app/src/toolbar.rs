@@ -76,7 +76,7 @@ pub struct Toolbar {
     more: bool,
     measure: Measure,
     /// "区域名 · n 张"：按（快照版本，区域）记住，不每帧扫一遍实例。
-    note: Option<(u64, Id, String)>,
+    note: Option<(u64, Id, String, usize)>,
 }
 
 fn id(name: &str) -> UiId {
@@ -90,7 +90,7 @@ fn centered(cell: Rect, size: [f32; 2]) -> Rect {
 }
 
 /// 条上方：当前工具名的小签（纸 + 浮起），再上面一行"区域名 · n 张"。都水平居中、不可点。
-fn tags(measure: &mut Measure, ui: &mut Ui, theme: &Theme, bar: Rect, d: f32, tool: &str, note: Option<&str>) {
+fn tags(measure: &mut Measure, ui: &mut Ui, theme: &Theme, bar: Rect, d: f32, tool: &str, note: Option<(&str, usize)>) {
     let (ts, ns) = (theme.ui_style("toolbar_tag", &[]), theme.ui_style("toolbar_note", &[]));
     let gap = ns.padding * d;
     let mid = (bar[0] + bar[2]) / 2.0;
@@ -100,10 +100,12 @@ fn tags(measure: &mut Measure, ui: &mut Ui, theme: &Theme, bar: Rect, d: f32, to
     let tag = [mid - tw / 2.0, bar[1] - gap - ts.size[1] * d, mid + tw / 2.0, bar[1] - gap];
     ui.surface(id("tag"), tag, "toolbar_tag");
     ui.label(tag, tool, "toolbar_tag");
-    if let Some(text) = note {
+    if let Some((title, n)) = note {
+        let (title, fade) = theme.shown_title(title);
+        let text = &format!("{title} · {n} 张");
         // 这一行的 padding 也是 label 左边留的空：两边各加一份，字才居中、不被截。
         let nw = width(&ns, text) + gap * 2.0;
-        ui.label([mid - nw / 2.0, tag[1] - gap - ns.size[1] * d, mid + nw / 2.0, tag[1] - gap], text, "toolbar_note");
+        ui.label_faded([mid - nw / 2.0, tag[1] - gap - ns.size[1] * d, mid + nw / 2.0, tag[1] - gap], text, "toolbar_note", fade);
     }
 }
 
@@ -129,9 +131,9 @@ impl Toolbar {
             self.note = None;
             return;
         };
-        if !matches!(&self.note, Some((rev, at, _)) if *rev == snap.rev && *at == f) {
+        if !matches!(&self.note, Some((rev, at, ..)) if *rev == snap.rev && *at == f) {
             let title = snap.instances.iter().find(|i| i.id == f).and_then(|i| snap.nodes.get(&i.node)).map(|n| n.title.as_str()).unwrap_or_default();
-            self.note = Some((snap.rev, f, format!("{title} · {} 张", children_count(snap, Some(f)))));
+            self.note = Some((snap.rev, f, title.to_string(), children_count(snap, Some(f))));
         }
     }
 
@@ -170,7 +172,7 @@ impl Toolbar {
         } else if self.more {
             self.menu(ui, theme, r, d, sk);
         } else if !a.far {
-            tags(&mut self.measure, ui, theme, r, d, name(sk.tool), self.note.as_ref().map(|n| n.2.as_str()));
+            tags(&mut self.measure, ui, theme, r, d, name(sk.tool), self.note.as_ref().map(|n| (n.2.as_str(), n.3)));
         }
     }
 

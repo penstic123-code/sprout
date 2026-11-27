@@ -12,7 +12,8 @@ pub fn node_id(snap: &Snapshot, s: &str) -> Result<Id, String> {
     if let Some(id) = s.parse::<Id>().ok().filter(|id| snap.nodes.contains_key(id)) {
         return Ok(id);
     }
-    let mut hits = snap.nodes.values().filter(|n| n.title == s);
+    // 空标题不是名字（新卡可以没标题）：空串不按标题认。
+    let mut hits = snap.nodes.values().filter(|n| !s.trim().is_empty() && n.title == s);
     match (hits.next(), hits.next()) {
         (Some(n), None) => Ok(n.id),
         (None, _) => Err(format!("找不到节点：{s}")),

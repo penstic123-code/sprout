@@ -55,7 +55,7 @@ She likes reading, writing, and swimming.
 ";
 
 /// 收集盒新纸的样文（同样张 s=new）。
-const NEW: (&str, &str) = ("周六去旧书市", "文庙那边每周六早上有旧书摊，七点开始，九点以后好书就没了。
+const NEW: (&str, &str) = ("", "文庙那边每周六早上有旧书摊，七点开始，九点以后好书就没了。
 
 想找：兰小欢的另一本、一套旧版《读库》、给阿青的钢笔字帖。");
 
@@ -126,7 +126,7 @@ pub fn run(c: &Env) {
         // 翻到底（滚动有上限）：关系那几行。
         sh.scroll(h as f32 * 10.0);
         sh.shoot(&mut s, &format!("{tag}-full-end"));
-        // 收集盒的新纸：换一张短的笔记当"刚记下的"，路径是收集盒，纸底一颗图片钮。
+        // 收集盒的新纸：换一张短的、还没写标题的笔记当"刚记下的"（标题位灰的"无标题"），路径是收集盒，纸底一颗图片钮。
         sh.page.close();
         sh.settle(None);
         sh.page.open(new.node, Origin::Inbox);

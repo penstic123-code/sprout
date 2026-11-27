@@ -54,6 +54,7 @@ impl Crumbs {
         }
         let last = cells.len() - 1;
         for (k, &(name, cid)) in cells.iter().enumerate() {
+            let (name, fade) = theme.shown_title(name);
             let part = if k == last { "crumb_current" } else { "crumb" };
             let s = theme.ui_style(part, &[]);
             let h = s.size[1] * d;
@@ -67,9 +68,9 @@ impl Crumbs {
             let w = (measure.width(name, font_of(&s.title, &theme.global.font), s.title.size, s.title.weight, s.title.tracking) * d).ceil() + s.padding * d * 2.0;
             let cell = [x, top, x + w, top + h];
             if k == last {
-                ui.label(cell, name, part);
+                ui.label_faded(cell, name, part, fade);
             } else {
-                ui.button_as(cid, cell, None, name, part, Flags::default());
+                ui.button_faded(cid, cell, None, name, part, Flags::default(), fade);
             }
             ui.claim(cell);
             x = cell[2];

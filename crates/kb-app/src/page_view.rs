@@ -260,7 +260,7 @@ impl PageView {
                 self.out.extend(self.ink.pointer(self.tool, f.input, canvas.filter(|_| drawing), f.sk, f.theme, f.snap, &frame, ts));
             }
         }
-        let overlay = self.typing.overlay();
+        let overlay = self.typing.overlay(f.theme);
         let saved = !self.typing.dirty();
         let (typing, shell, ink, pen, pen_at, tool, fetch) = (&mut self.typing, &mut self.shell, &mut self.ink, &mut self.pen, &mut self.pen_at, self.tool, &self.fetch);
 

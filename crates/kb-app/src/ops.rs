@@ -15,7 +15,7 @@ use kb_scene::ui::Proposed;
 use kb_theme::Theme;
 use serde_json::{json, Value};
 
-use crate::{ai::{Ai, AiInfo}, board_steps::{self as steps, NEW_TITLE}, organize_timer, settings::Settings, transfer::{self, Kind, Phase}};
+use crate::{ai::{Ai, AiInfo}, board_steps as steps, organize_timer, settings::Settings, transfer::{self, Kind, Phase}};
 
 
 pub enum Request {
@@ -27,6 +27,9 @@ pub enum Request {
     Create { pos: [f64; 2], here: Option<Id>, into: Option<Id>, kind: Option<&'static str>, style: Option<String> },
     /// 建一张不摆上白板的草稿（就在收集盒里）：沉浸空白纸（＋、Ctrl+Alt+N）。回 Drafted。
     Draft,
+    /// 新建的卡什么都没写就结束了编辑：删掉（命令层 delete，删除规则只有 notes::remove），
+    /// 并进建它的那次动作——建了又删等于没发生，撤销栈里不留一项（`History::fold`）。
+    Discard(Id),
     /// 保存编辑：只带真的变了的字段。resize：同时把这个实例改成这么大（自由文字按新正文重算的高），和改字一个 batch、一次撤销。
     Patch { node: Id, title: Option<String>, body: Option<String>, resize: Option<(Id, [f64; 2])> },
     /// 编辑页写回改过的块：正文里 range 这段（应当还是 old）换成 new，走 patch。别处在这期间改了正文时的落点见 kb_domain::rewrite（改动不丢）。回 Rewrote。
@@ -270,6 +273,17 @@ struct History {
 }
 
 impl History {
+    /// 删除 op 并进建卡的那组：最上面那组正是建这张卡的那一次（`created`），建了又删撤销起来什么也看不到，整组拿掉、删除也不记；
+    /// 不是（中间又做过别的）就把删除照常记成一次，删了还能撤回来。两条操作都留在操作日志里。
+    fn fold(&mut self, op: String, created: impl Fn(&str) -> bool) {
+        if self.undo.last().is_some_and(|g| matches!(g.as_slice(), [c] if created(c))) {
+            self.undo.pop();
+            self.typing = false;
+        } else {
+            self.record(vec![op]);
+        }
+    }
+
     /// 一组操作记成一次动作（新动作让"重做"作废）；空组不记。
     fn record(&mut self, ops: Vec<String>) {
         self.typing = false;
@@ -308,7 +322,8 @@ impl Worker {
             Request::Frame { ids, here } => {
                 self.batch(steps::frame_steps(&snap, self.engine.settings().space.geometry(), &ids, here));
             }
-            Request::Draft => return Reply::Drafted(self.act("create", json!({ "title": NEW_TITLE })).and_then(|o| o["id"].as_str()?.parse().ok())),
+            Request::Discard(inst) => self.discard(inst),
+            Request::Draft => return Reply::Drafted(self.act("create", json!({})).and_then(|o| o["id"].as_str()?.parse().ok())),
             Request::Patch { node, title, body, resize } => self.patch(&snap, node, title, body, resize),
             Request::Rewrite { node, range, old, new, join } => return Reply::Rewrote { node, ok: self.rewrite(&snap, node, range, &old, &new, join) },
             Request::Resize { inst, pos, size } => _ = self.act("move", json!({ "instance": inst, "pos": pos, "size": size })),
@@ -490,6 +505,13 @@ impl Worker {
         Some(out)
     }
 
+    /// 新卡没写就结束编辑：删掉，并进建它的那组（`History::fold`）。"建它的那次"= 那条操作里这个实例从无到有。
+    fn discard(&mut self, inst: Id) {
+        let Some(op) = self.run("delete", json!({ "instances": [inst] })).and_then(|o| o["op"].as_str().map(String::from)) else { return };
+        let store = self.engine.store();
+        self.history.fold(op, |c| creates(store, c, inst));
+    }
+
     /// 建卡 + 放到白板是一次操作（batch 里第二步用 "$0" 指第一步新建的节点）。
     /// 放进框 into 就跟框（区域跟框）；在根空间放进 pos 落在的区域（`Snapshot::region_at`；库里一块区域都没有就放 main）。返回新实例。
     fn create(&mut self, snap: &Snapshot, pos: [f64; 2], here: Option<Id>, into: Option<Id>, kind: Option<&str>, style: Option<String>) -> Option<Id> {
@@ -583,6 +605,12 @@ impl Worker {
     }
 }
 
+/// 操作 op 是不是建出了实例 inst（那条操作里它从无到有）。
+fn creates(store: &dyn kb_domain::Store, op: &str, inst: Id) -> bool {
+    let rec = store.op(op).ok().flatten();
+    rec.is_some_and(|r| r.op.changes.iter().any(|c| matches!(c, kb_domain::Change::Instance { before: None, after: Some(i) } if i.id == inst)))
+}
+
 /// 区域在版本 rev 时的样子（命令层的 read_canvas，走回放缓存）。取不到（那时没有这块白板）就是空白板：
 /// 预览画一块空的，不反复重取。截图也用它，和窗口里取预览是同一条路。
 pub fn canvas_at(engine: &Engine, region: Id, rev: u64) -> Snapshot {
@@ -620,6 +648,41 @@ mod tests {
         h.record(vec!["move".into()]);
         h.typed("e".into(), true);
         assert_eq!(h.undo.len(), 4, "换块、别的动作之后不再并");
+    }
+
+    /// 新建的卡没写就删（Discard）：卡没了，撤销栈里"建"那一项也拿掉（不留一项撤了看不见变化的）；
+    /// 建完又做过别的动作时，删除照常记一项，撤销能把卡找回来。空标题命令层收。
+    #[test]
+    fn discarded_new_card_leaves_no_undo() {
+        let dir = std::env::temp_dir().join(format!("kb-app-test-discard-{}", std::process::id()));
+        if dir.exists() {
+            std::fs::remove_dir_all(&dir).unwrap();
+        }
+        let vault = Arc::new(kb_store::Vault::open(&dir).unwrap());
+        let settings = kb_command::Settings::load(None).unwrap();
+        let geometry = settings.space.geometry();
+        let e = Engine::new(vault.clone(), settings);
+        let u = Ctx::new(Actor::User);
+        let mut h = super::History::default();
+        let make = |h: &mut super::History| {
+            let out = e.exec("batch", json!({ "commands": crate::board_steps::create(&vault.snapshot(), geometry, [0.0, 0.0], None, None, None, None) }), &u).unwrap();
+            h.record(vec![out["op"].as_str().unwrap().to_string()]);
+            id(&out["results"][1], "instance")
+        };
+        let discard = |h: &mut super::History, i: Id| {
+            let op = e.exec("delete", json!({ "instances": [i] }), &u).unwrap()["op"].as_str().unwrap().to_string();
+            h.fold(op, |c| super::creates(e.store(), c, i));
+        };
+        let a = make(&mut h);
+        assert_eq!(vault.snapshot().nodes[&inst(&vault.snapshot(), a).node].title, "", "新卡标题是空的");
+        discard(&mut h, a);
+        assert!(vault.snapshot().instances.is_empty(), "空卡删掉了");
+        assert!(h.undo.is_empty(), "建了又删不留撤销项");
+        let b = make(&mut h);
+        h.record(vec!["别的动作".into()]);
+        discard(&mut h, b);
+        assert_eq!(h.undo.len(), 3, "中间夹了别的动作：删除另记一项");
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     fn inst(s: &Snapshot, i: Id) -> Instance {

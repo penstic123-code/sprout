@@ -50,6 +50,11 @@ pub struct Node {
 }
 
 impl Node {
+    /// 给 AI、检索看的"这张卡叫什么"：标题；没写标题（新卡可以空着）就拿正文第一行当内容。界面上的空标题另有规则（kb-theme untitled.rs）。
+    pub fn gist(&self) -> &str {
+        if self.title.trim().is_empty() { self.body.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("") } else { &self.title }
+    }
+
     /// "标题 + 正文"的哈希：概念表和要点表（design/tokens.md 第 6 节）都用它判断卡有没有改过，只此一份。
     pub fn text_hash(&self) -> u64 {
         crate::fnv64(&format!("{}\n{}", self.title, self.body))

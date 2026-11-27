@@ -123,12 +123,13 @@ pub fn tab(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) -> Rect {
     if w < measure::width("字…", l.size, l.tracking) * k {
         return [p.rect[0], top, x, top + lh];
     }
-    let rows = measure::wrap(p.name, l.size, l.tracking, w / k, 1);
+    let (name, fade) = theme.shown_title(p.name);
+    let rows = measure::wrap(name, l.size, l.tracking, w / k, 1);
     let nw = rows.first().map_or(0.0, |r| measure::width(r, l.size, l.tracking)) * k;
     let [bx, by] = t.back_pad.map(|v| v * k);
     out.push(Prim::Fill { rect: [left - bx, top - by, x + nw + cw + bx, top + lh + by], radius: t.back_radius * k, corner: 1.0, color: t.back.alpha(p.opacity) });
     out.extend(chip);
-    text(out, rows, l, p.opacity, [x, top], k);
+    text(out, rows, l, p.opacity * fade, [x, top], k);
     if let Some(n) = count {
         // 张数和名字同一条底线：两种字的字身底边对齐。
         let cy = top + (l.size * (l.line_height + 1.0) - c.size * (c.line_height + 1.0)) * k / 2.0;
@@ -226,15 +227,16 @@ fn index(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, k: f32, pad: f32) {
     // 没摊开的框里（small）名字和子项一样只跟着纸：不放大、截在纸里，小到 tiny 就不写。
     let kn = if p.small { k } else { k.max(s.name_min * p.dpr / t.size) };
     let n = (((bottom - head - pad) / (t.line(kn))).floor() as usize).clamp(1, t.max_lines.max(1.0) as usize);
-    let mut rows = measure::wrap(p.name, t.size, t.tracking, (w - cw).max(0.0) / kn, n);
-    if !p.small && rows.last().is_some_and(|l| l.ends_with('…')) && !p.name.ends_with('…') {
-        (rows, count) = (vec![p.name.to_string()], None);
+    let (name, fade) = theme.shown_title(p.name);
+    let mut rows = measure::wrap(name, t.size, t.tracking, (w - cw).max(0.0) / kn, n);
+    if !p.small && rows.last().is_some_and(|l| l.ends_with('…')) && !name.ends_with('…') {
+        (rows, count) = (vec![name.to_string()], None);
     }
     let top = head + pad;
     let lh = t.line(kn);
     let mut y = top + rows.len() as f32 * lh;
     if !(p.small && t.size * kn / p.dpr < s.tiny) {
-        text(out, rows, t, p.opacity, [x, top], kn);
+        text(out, rows, t, p.opacity * fade, [x, top], kn);
     }
     // 张数和名字第一行同一底线：两种字的字身底边对齐（行高里多出的一半在字身上下各一份）。
     if let Some(n) = count {
@@ -258,7 +260,8 @@ fn index(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, k: f32, pad: f32) {
     let fit = ((bottom - y) / row).floor().max(0.0) as usize;
     let shown = if total <= fit { total } else { fit.saturating_sub(1) };
     for &i in &p.entries[..shown] {
-        put(out, &format!("{}{}", s.bullet, (p.title)(i)), e, [x, y], w, k, p.opacity);
+        let (entry, fade) = theme.shown_title((p.title)(i));
+        put(out, &format!("{}{}", s.bullet, entry), e, [x, y], w, k, p.opacity * fade);
         y += row;
         if s.sep.width > 0.0 {
             line(out, &s.sep, [x, x + w], y, p);

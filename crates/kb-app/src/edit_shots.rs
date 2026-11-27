@@ -1,5 +1,5 @@
 //! 白板编辑记号的离屏截图（`--shots edit`，ui-redesign.md「白板编辑规矩」）：选中一张（选中框 + 八个手柄）、
-//! Shift 框选（卡碰到就选、区域整块框进来，区域也出选中框）、改大小（正文跟着重排、"宽 × 高"小签、对齐细线）、锁住的卡（淡墨 + 小锁）。
+//! 没写标题的新卡（灰的"无标题"）、Shift 框选（卡碰到就选、区域整块框进来，区域也出选中框）、改大小（正文跟着重排、"宽 × 高"小签、对齐细线）、锁住的卡（淡墨 + 小锁）。
 //! 用样张 j 那块白板（paper_shots.rs 的快照）；两种窗口（shots::SIZES），近看一档。手势的状态按松手前那一刻直接摆进 Ui。
 
 use std::{collections::HashSet, sync::Arc};
@@ -44,6 +44,7 @@ pub fn run(c: &Env) {
     });
     snap.props.insert(locked, vec![(kb_domain::prop::LOCKED.to_string(), "true".to_string())]);
     let snap = Arc::new(snap);
+    let blank = { let mut b = (*snap).clone(); let node = b.instances.iter().find(|i| i.id == id).expect("刚找到").node; b.nodes.get_mut(&node).expect("卡的笔记").title.clear(); b.rev += 1; Arc::new(b) };
     let mut s = Shooter::new(&snap, c.dir);
     let root = crate::shots::demo_root("edit");
     s.images(root);
@@ -83,5 +84,9 @@ pub fn run(c: &Env) {
         let lock: HashSet<Id> = [locked].into();
         let ui = || Ui { selected: &lock, ..plain(None) };
         s.shoot_with(&format!("locked-{tag}"), &snap, &theme, &[(v, ui(), 0.0), (v, ui(), 1.0)]);
+
+        // 新建的卡还没写标题：卡上标题位写灰的"无标题"（kb-theme untitled.rs），选中着。
+        let ui = || Ui { selected: &one, ..plain(None) };
+        s.shoot_with(&format!("untitled-{tag}"), &blank, &theme, &[(v, ui(), 0.0), (v, ui(), 1.0)]);
     }
 }

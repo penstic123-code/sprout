@@ -19,6 +19,7 @@ pub mod search;
 pub mod style;
 pub mod theme;
 pub mod type_rule;
+pub mod untitled;
 pub mod watch;
 
 pub use color::{ColorRef, Rgba, Slot};
@@ -35,6 +36,7 @@ pub use page::{FocusRule, PageEdit, PagePrint, PageRule, PageText};
 pub use region::{Family, Recipe};
 pub use search::SearchAt;
 pub use type_rule::TypeRule;
+pub use untitled::Untitled;
 pub use patch_text::PatchEdit;
 pub use style::{BevelStyle, Elev, WellStyle, Dash, FillMode, Font, FootStyle, LabelPatch, LabelStyle, MarkStyle, OutlineStyle, HeadingStyle, NodePatch, NodeStyle, ShadowStyle, Sides, StrokeStyle, Name, Sym, TextStyle};
 pub use theme::{Align, Brushwork, Bundle, Decor, Ease, EdgeStyle, Edges, Frame, FrameLine, FrameStroke, FrameTab, FootPart, Global, Kind, LayoutRule, Levels, Collapsed, FrameStack, Look, Lod, FloatBar, Part, Pencil, Skin, Texture, TextureKind, Theme, Transition, TreeRole, WaveRule};

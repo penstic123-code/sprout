@@ -63,7 +63,7 @@ impl Drawing for Bars {
             if let Some(t) = &right {
                 p.text(t, &st.tag, b[2] - tw, top + (line_h - st.tag.size * st.tag.line_height * k) / 2.0, tw + gap, Align::Start, 1.0);
             }
-            p.text(&row.title, &st.body, x, top, (b[2] - x - tw - gap * 2.0).max(0.0), Align::Start, 1.0);
+            p.title(&row.title, &st.body, x, top, (b[2] - x - tw - gap * 2.0).max(0.0), Align::Start, 1.0);
             if let Some(f) = fraction(row) {
                 let by = top + line_h + gap;
                 card::pill(p, [b[0], by, b[2], by + bar_h], bar_h / 2.0, st.fill2);

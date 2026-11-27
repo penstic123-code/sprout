@@ -188,17 +188,19 @@ fn paint(ui: &mut Ui, theme: &Theme, b: &Book, rc: Rect, t: f32, bg: Rgba, d: f3
         let (size, cell, top) = (s.title.size * d, s.size[0] * d, s.padding * d);
         let cx = (rc[0] + rc[2]) / 2.0;
         // 竖排：一字一格，从书顶往下，到书底留 top 为止。
-        for (i, ch) in b.title.chars().take(((rc[3] - rc[1] - 2.0 * top) / cell) as usize).enumerate() {
+        let (name, fade) = theme.shown_title(&b.title);
+        for (i, ch) in name.chars().take(((rc[3] - rc[1] - 2.0 * top) / cell) as usize).enumerate() {
             let y = rc[1] + top + i as f32 * cell;
             // label 左边自己留 padding：框往左让出它，字落在书脊正中。
-            ui.label([cx - size / 2.0 - top, y, cx + size, y + cell], &ch.to_string(), &part);
+            ui.label_faded([cx - size / 2.0 - top, y, cx + size, y + cell], &ch.to_string(), &part, fade);
         }
     } else {
         let part = format!("read_cover_{tone}");
         let s = theme.ui_style(&part, &[]);
         let p = s.padding * d;
         // label 左边自己留 padding，框从封面左边起。
-        ui.label([rc[0], rc[1] + p, rc[2] - p, rc[1] + p + s.size[1] * d], &b.title, &part);
+        let (name, fade) = theme.shown_title(&b.title);
+        ui.label_faded([rc[0], rc[1] + p, rc[2] - p, rc[1] + p + s.size[1] * d], name, &part, fade);
     }
     if turning {
         ui.prims([Prim::Unlayer]);

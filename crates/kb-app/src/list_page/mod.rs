@@ -109,7 +109,7 @@ impl ListPage {
                 let cw = paint::width(measure, theme, &count, &st.minor) * d;
                 let right = r[2] - pad;
                 paint::text(&mut out, theme, [right - cw, mid(r, &st.minor, d)], cw + d, &count, &st.minor, d, Align::Start);
-                paint::text(&mut out, theme, [x, mid(r, &st.title, d)], right - cw - pad - x, label(e), &st.title, d, Align::Start);
+                paint::title(&mut out, theme, [x, mid(r, &st.title, d)], right - cw - pad - x, label(e), &st.title, d, Align::Start);
                 ui.prims(std::mem::take(&mut out));
             }
         });
@@ -138,11 +138,11 @@ impl ListPage {
                 let when = chrono::Local.timestamp_opt(secs, 0).single().map_or_else(String::new, |t| t.format("%Y-%m-%d %H:%M").to_string());
                 paint::text(&mut out, theme, [r[0] + pad, y], w, &when, &meta.title, d, Align::Start);
                 // 在哪一层：上一层框的标题，在根空间就是白板的名字。
-                let place = inst.parent.and_then(|q| snap.instance(q)).and_then(|q| snap.nodes.get(&q.node)).map(|n| n.title.as_str()).or_else(|| snap.regions.get(&inst.region).map(|g| g.name.as_str())).unwrap_or_default();
+                let place = inst.parent.and_then(|q| snap.instance(q)).and_then(|q| snap.nodes.get(&q.node)).map(|n| theme.shown_title(&n.title).0).or_else(|| snap.regions.get(&inst.region).map(|g| g.name.as_str())).unwrap_or_default();
                 let pw = (paint::width(measure, theme, place, &meta.minor) * d).min(w / 2.0);
                 paint::text(&mut out, theme, [r[2] - pad - pw, y], pw + d, place, &meta.minor, d, Align::Start);
                 y += meta.title.line(d) + st.band * d;
-                paint::text(&mut out, theme, [r[0] + pad, y], w, &node.title, &st.title, d, Align::Start);
+                paint::title(&mut out, theme, [r[0] + pad, y], w, &node.title, &st.title, d, Align::Start);
                 y += st.title.line(d) + st.band * d;
                 // 正文：去掉空行、拼成一段，只取开头一截（太长的不拿去排版）。
                 let body: String = node.body.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ").chars().take(chars).collect();
@@ -176,10 +176,10 @@ impl Overlay for ListPage {
         // 顶行：选中那层的名字、张数、关闭。
         let name = self.model.find(sel).map_or("", label);
         let count = self.cards.len().to_string();
-        let name_w = (paint::width(&mut self.measure, theme, name, &page.title) * d).min(p.name[2] - p.name[0]);
+        let name_w = (paint::width(&mut self.measure, theme, theme.shown_title(name).0, &page.title) * d).min(p.name[2] - p.name[0]);
         let gap = paint::style(theme, &["list_dir"], None).band * d / 2.0;
         let mut out = Vec::new();
-        paint::text(&mut out, theme, [p.name[0], mid(p.name, &page.title, d)], name_w + d, name, &page.title, d, Align::Start);
+        paint::title(&mut out, theme, [p.name[0], mid(p.name, &page.title, d)], name_w + d, name, &page.title, d, Align::Start);
         paint::text(&mut out, theme, [p.name[0] + name_w + gap, mid(p.name, &page.minor, d)], p.name[2] - p.name[0], &count, &page.minor, d, Align::Start);
         ui.prims(out);
         ui.icon_button(id("close"), p.close, Icon::Close, Flags::default());

@@ -476,7 +476,7 @@ fn draw_last(ui: &mut Ui, theme: &Theme, m: &mut Measure, f: &PageIn, last: &Las
         let nx = undo[0] - pad - nw;
         chip(&mut out, pl.tint.as_deref(), nx - gap - tw, (r[1] + r[3]) / 2.0);
         paint::text(&mut out, theme, [nx, my(*r, &st.minor)], nw + d, &pl.name, &st.minor, d, Align::Start);
-        paint::text(&mut out, theme, [r[0], my(*r, &st.title)], nx - gap - tw - pad - r[0], &pl.title, &st.title, d, Align::Start);
+        paint::title(&mut out, theme, [r[0], my(*r, &st.title)], nx - gap - tw - pad - r[0], &pl.title, &st.title, d, Align::Start);
         ui.prims(std::mem::take(&mut out));
         ui.icon_button_as(id("undo").child(i), undo, Icon::Reset, "inbox_undo", Flags::default());
     }
