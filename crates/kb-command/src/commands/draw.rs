@@ -15,17 +15,42 @@ pub struct Draw;
 
 /// 卡没写 size 时的标称大小（世界单位，和默认卡片皮肤差不多）。只影响参照框，画的时候按真实矩形映射。
 const CARD: [f64; 2] = [220.0, 130.0];
-/// 框、圈、下划线离卡的空隙，箭头两头离卡边的空隙，贴纸的大小（世界单位）。
+/// 框、圈、下划线离卡的空隙，箭头两头离卡边的空隙（世界单位）。
 const GAP: f64 = 12.0;
-const STICKER: f64 = 44.0;
-const TAPE: f64 = 96.0;
 
-/// 画笔、色板名单：assets/draw.toml 是唯一来源（kb-theme 加载时核对主题里每个名字都有）；
+/// 画笔、色板、贴纸名单：assets/draw.toml 是唯一来源（kb-theme 加载时核对主题里每个名字都有）；
 /// 写进 schema 的枚举，AI 写错的名字在校验时就报错，不会存成笔迹再静默当 pen 画。
 #[derive(Deserialize)]
 struct DrawNames {
     brushes: Vec<String>,
     colors: Vec<String>,
+    decos: Vec<String>,
+    sticker: Stickers,
+}
+
+/// 贴纸怎么贴：[sticker] 是默认，[sticker.<名>] 只写和默认不同的（大小、贴在卡的哪里、斜多少）。
+#[derive(Deserialize)]
+struct Stickers {
+    size: f64,
+    at: String,
+    tilt: f64,
+    #[serde(flatten)]
+    named: std::collections::HashMap<String, Sticker>,
+}
+
+#[derive(Deserialize)]
+struct Sticker {
+    size: Option<f64>,
+    at: Option<String>,
+    tilt: Option<f64>,
+}
+
+impl Stickers {
+    /// (大小, 默认贴的位置, 斜度)。
+    fn of(&self, name: &str) -> (f64, &str, f64) {
+        let n = self.named.get(name);
+        (n.and_then(|n| n.size).unwrap_or(self.size), n.and_then(|n| n.at.as_deref()).unwrap_or(&self.at), n.and_then(|n| n.tilt).unwrap_or(self.tilt))
+    }
 }
 
 static LIST: LazyLock<DrawNames> = LazyLock::new(|| toml::from_str(include_str!("../../../../assets/draw.toml")).expect("draw.toml"));
@@ -84,7 +109,7 @@ impl Command for Draw {
                 ("from_xy", pair("箭头起点坐标 [x, y]，代替 from")),
                 ("to_xy", pair("箭头终点坐标 [x, y]，代替 to")),
                 ("note", string("手写字，写在箭头或笔迹的末端旁，几个字")),
-                ("name", string("贴纸名：sparkle、star、heart、leaf、check、hand_arrow、tape、clip、stamp")),
+                ("name", one_of("贴纸名", &strs(&draw_names().decos))),
                 ("at", one_of("贴纸贴在卡的哪里", &["top_left", "top_right", "bottom_left", "bottom_right", "top"])),
                 ("pos", pair("贴纸中心坐标 [x, y]，代替 target")),
                 ("points", array("点 [x, y] 或 [x, y, 压力 0–1]，所在空间的局部坐标", xy)),
@@ -169,18 +194,20 @@ impl Command for Draw {
             }
             Some("sticker") => {
                 let name = a.name.clone().ok_or("要写贴纸名 name")?;
-                let size = if name == "tape" { TAPE } else { STICKER };
+                if !draw_names().decos.contains(&name) {
+                    return Err(format!("不认识的贴纸：{name}"));
+                }
+                let (size, home, tilt) = draw_names().sticker.of(&name);
                 let c = match (a.target.as_deref(), a.pos) {
                     (Some(t), _) => {
                         let i = card(t)?;
                         cards.push(i);
-                        corner(rect(i), a.at.as_deref().unwrap_or(if name == "tape" { "top" } else { "top_right" }))
+                        corner(rect(i), a.at.as_deref().unwrap_or(home))
                     }
                     (None, Some(p)) => p,
                     _ => return Err("贴纸要写 target 或 pos".into()),
                 };
                 // 胶带斜一点贴，像手贴的。
-                let tilt: f64 = if name == "tape" { -0.12 } else { 0.0 };
                 let (ux, uy) = (tilt.cos() * size / 2.0, tilt.sin() * size / 2.0);
                 s.points = vec![[c[0] - ux, c[1] - uy, 1.0], [c[0] + ux, c[1] + uy, 1.0]];
                 s.deco = Some(name);

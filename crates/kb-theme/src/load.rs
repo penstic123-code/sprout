@@ -151,6 +151,7 @@ fn build(mut tree: Table) -> Result<Theme, String> {
     let draw = parse(DRAW).expect("draw.toml");
     let names = |k: &str| -> Vec<String> { draw[k].as_array().expect("draw.toml 名单").iter().map(|n| n.as_str().expect("名字").to_string()).collect() };
     theme.stroke.brushes = names("brushes");
+    theme.stroke.decos = names("decos");
     theme.stroke.colors = ["ink".to_string()].into_iter().chain(names("colors")).collect();
     // 皮肤名写错就退回 card，所以 card 必须在；功能的默认皮肤也必须存在。
     for (name, kind) in theme.kind.iter().map(|(n, k)| (n.as_str(), k.skin.as_str())).chain([("card", "card")]) {

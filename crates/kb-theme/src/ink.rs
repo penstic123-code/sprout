@@ -3,7 +3,7 @@
 
 use serde::Deserialize;
 
-use crate::Rgba;
+use crate::{ColorRef, Rgba};
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -40,7 +40,16 @@ pub struct Strokes {
     pub brushes: Vec<String>,
     #[serde(default)]
     pub colors: Vec<String>,
+    #[serde(default)]
     pub decos: Vec<String>,
+    /// 贴纸小纸（kb-app ink_pop.rs）一排放几个，多了折行。
+    pub deco_cols: f32,
+    /// 贴纸小纸里：高宽比小于 deco_slant 的细长贴纸斜着放，长度取按钮短边的 deco_slant_len 倍；其余取按钮里放得下的 deco_fit 倍。
+    pub deco_slant: f32,
+    pub deco_slant_len: f32,
+    pub deco_fit: f32,
+    /// 贴纸里的圆（DecoShape dots）画成几边形：钉头放大到卡那么大也看不出棱。
+    pub dot_sides: f32,
     /// 橡皮擦：width 是擦到的半径（屏幕像素），color 是擦过的笔迹淡成的颜色倍数（只用透明度）。
     pub eraser: Ink,
     /// 套索：拖动中的虚线（屏幕像素）。
@@ -141,6 +150,25 @@ pub struct Deco {
     pub fill: Option<Rgba>,
     #[serde(default = "yes")]
     pub outline: bool,
+    /// 平涂的色块（纸胶带的底和花纹、图钉头、长尾夹的铁皮、邮票的齿边）：按顺序叠，画在 fills 之后、lines 之前，不描边。
+    /// 一块一种颜色，所以和手绘贴纸同一套坐标、同一个入口（paint.rs `deco`），不另起一种"装饰"。
+    #[serde(default)]
+    pub shapes: Vec<DecoShape>,
+}
+
+/// 贴纸里的一块平涂：color 写 "@soft" "@solid" "@line" 之类取色板的那一档（用户选的颜色优先，没选取贴纸的 palette），
+/// 或写定的颜色（"$face" 纸白、"$ink" 墨）；alpha 再乘一次（纸胶带半透明）。rings 是闭合多边形，dots 是圆 [x, y, 半径]
+/// （半径按横轴长度算，圆不随 aspect 压扁）。
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DecoShape {
+    pub color: ColorRef,
+    #[serde(default = "one")]
+    pub alpha: f32,
+    #[serde(default)]
+    pub rings: Vec<Vec<[f32; 2]>>,
+    #[serde(default)]
+    pub dots: Vec<[f32; 3]>,
 }
 
 fn one() -> f32 {

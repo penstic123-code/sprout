@@ -114,6 +114,22 @@ fn deco(out: &mut Vec<Prim>, d: &Deco, s: &Stroke, p0: [f64; 2], p1: [f64; 2], t
             pencil::brush(out, &fit::curve(&ring, step), b, line_c, scale, dpr, seed.wrapping_add(i as u64));
         }
     }
+    // 平涂的色块：一块一种颜色，色板那一档按用户选的颜色（色板名或自选色），没选按贴纸自己的 palette。
+    let family = s.color.as_deref().filter(|c| *c != "ink").or(d.palette.as_deref());
+    let len = (ax.hypot(ay) * view.scale() * k) as f32;
+    for sh in &d.shapes {
+        let color = theme.color(&sh.color, family).alpha(sh.alpha * fade);
+        let mut rings: Vec<Vec<Point>> = sh.rings.iter().map(|r| r.iter().map(|u| { let p = at(*u); [p[0] as f32, p[1] as f32] }).collect()).collect();
+        rings.extend(sh.dots.iter().map(|&[x, y, r]| {
+            let c = at([x, y]);
+            let r = r * len;
+            let n = theme.stroke.dot_sides as usize;
+            (0..n).map(|i| { let t = i as f32 / n as f32 * std::f32::consts::TAU; [c[0] as f32 + r * t.cos(), c[1] as f32 + r * t.sin()] }).collect()
+        }));
+        for ring in rings {
+            out.push(Prim::Poly { rings: vec![ring], color });
+        }
+    }
     for (i, l) in d.lines.iter().enumerate() {
         let pts: Vec<[f64; 3]> = l.iter().map(|u| at(*u)).collect();
         pencil::brush(out, &fit::curve(&pts, step), b, line_c, scale, dpr, seed.wrapping_add(100 + i as u64));
