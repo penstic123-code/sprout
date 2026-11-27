@@ -128,13 +128,14 @@ fn build(mut tree: Table) -> Result<Theme, String> {
         theme.frame_looks.insert(name, f);
     }
     let bar = &theme.float_bar;
-    let lists: [(&str, &[String], &dyn Fn(&str) -> bool); 7] = [
+    let lists: [(&str, &[String], &dyn Fn(&str) -> bool); 8] = [
         ("colors", &bar.colors, &|n| theme.palette.contains_key(n)),
         ("faces", &bar.faces, &|n| theme.face.contains_key(n)),
         ("borders", &bar.borders, &|n| theme.border.contains_key(n)),
         ("headings", &bar.headings, &|n| theme.heading.contains_key(n)),
         ("sizes", &bar.sizes, &|n| theme.text.contains_key(n)),
         ("region_styles", &bar.region_styles, &|n| theme.frame_looks.contains_key(n)),
+        ("kinds", &bar.kinds, &|n| theme.kind.contains_key(n)),
         ("sticky", std::slice::from_ref(&theme.global.sticky), &|n| theme.palette.contains_key(n)),
     ];
     if let Some((list, n)) = lists.iter().find_map(|(list, names, ok)| names.iter().find(|n| !ok(n.as_str())).map(|n| (list, n))) {

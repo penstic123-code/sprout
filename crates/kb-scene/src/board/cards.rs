@@ -23,6 +23,7 @@ use crate::{
     node::NodeView,
     painter::Painter,
     sheet,
+    slots::FootHits,
     space::Shown,
     ui::EditBox,
     walk::Pick,
@@ -61,9 +62,9 @@ impl Cards {
         self.motion.sweep()
     }
 
-    /// body：每个展开的框的框身摊开了几成（walk.rs `body`，和 `shown.opened()` 一一对应）。mores：卡页脚"⋯"的命中框，这里重填。
+    /// body：每个展开的框的框身摊开了几成（walk.rs `body`，和 `shown.opened()` 一一对应）。foots：卡页脚的命中框（功能名、"⋯"），这里重填。
     #[allow(clippy::too_many_arguments)]
-    pub fn paint(&mut self, cx: &Cx, cull: Key, shown: &Shown, body: &[f32], picks: &[Pick], drawn: &mut Drawn, layers: &mut Layers, mores: &mut Vec<(Id, Rect)>) -> Laid {
+    pub fn paint(&mut self, cx: &Cx, cull: Key, shown: &Shown, body: &[f32], picks: &[Pick], drawn: &mut Drawn, layers: &mut Layers, foots: &mut Vec<(Id, FootHits)>) -> Laid {
         // 样式缓存只认这一份主题和这一份后台缓存（区域覆盖、树配色来自它）。框的样子也在里面。
         let preview = cx.ui.preview.map_or(0, |p| p.serial);
         let missing = Arc::as_ptr(cx.missing) as usize;
@@ -78,7 +79,7 @@ impl Cards {
         }
         let mut laid = Laid { rects: Vec::new(), names: Vec::new(), edit: None, enter: None };
         self.opened(cx, shown, body, drawn, layers, &mut laid);
-        mores.clear();
+        foots.clear();
         let faded_k = cx.theme.state.get("faded").and_then(|s| s.opacity).unwrap_or(1.0);
         for p in picks {
             let item = &cx.sp.items[p.item];
@@ -90,7 +91,7 @@ impl Cards {
             } else if cx.far != Far::Near {
                 self.far(cx, p, faded, fade, &mut layers.items, &mut layers.top)
             } else {
-                self.near(cx, p, faded, layers, mores, &mut laid.edit)
+                self.near(cx, p, faded, layers, foots, &mut laid.edit)
             };
             let Some((rect, end)) = at else { continue };
             if !faded {
@@ -242,7 +243,7 @@ impl Cards {
     }
 
     /// 近看的卡：目标样式（级别、类型、区域、状态合并出来的）交给 kb-motion 过渡后画；页脚的"⋯"画的时候一并给出命中框。
-    fn near(&mut self, cx: &Cx, p: &Pick, faded: bool, layers: &mut Layers, mores: &mut Vec<(Id, Rect)>, edit: &mut Option<EditBox>) -> Option<(Rect, End)> {
+    fn near(&mut self, cx: &Cx, p: &Pick, faded: bool, layers: &mut Layers, foots: &mut Vec<(Id, FootHits)>, edit: &mut Option<EditBox>) -> Option<(Rect, End)> {
         let (sp, snap, basis, theme, ui) = (cx.sp, cx.snap, cx.basis, cx.theme, cx.ui);
         let item = &sp.items[p.item];
         let inst = &snap.instances[item.inst];
@@ -297,9 +298,9 @@ impl Cards {
         }
         // 悬停的、选中的卡画在最上层（按过的卡到最上层，ui-redesign.md「白板编辑规矩」移动）。聚焦看拿起来的那张不画（也就没有"⋯"），命中框照记。
         if ui.hidden != Some(inst.id) {
-            let more = nv.paint(if hover || flags[1] { &mut layers.top } else { &mut layers.items });
+            let hits = nv.paint(if hover || flags[1] { &mut layers.top } else { &mut layers.items });
             if !faded {
-                mores.extend(more.map(|r| (inst.id, r)));
+                foots.push((inst.id, hits));
             }
         }
         Some((rect, End { at: nv.center, rect, opacity: style.opacity }))

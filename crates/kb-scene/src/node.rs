@@ -96,8 +96,8 @@ impl NodeView<'_> {
         (b, decors)
     }
 
-    /// 画出来；返回页脚"⋯"的命中框（屏幕像素，排法和画同一份，slots.rs）：没画页脚、页脚里没有"⋯"或正在编辑（文字归输入框，页脚不画）时是 None。
-    pub fn paint(&self, out: &mut Vec<Prim>) -> Option<Rect> {
+    /// 画出来；返回页脚里点得到的命中框（功能名、"⋯"，屏幕像素，排法和画同一份，slots.rs）：没画页脚或正在编辑（文字归输入框，页脚不画）时都是 None。
+    pub fn paint(&self, out: &mut Vec<Prim>) -> slots::FootHits {
         let k = self.unit() * self.style.scale;
         // 窄卡标题降一档（ui-redesign.md「白板编辑规矩」改大小）：卡宽按样式单位比，换的只是这一回画的字号。
         let mut narrow = *self.style;
@@ -129,7 +129,7 @@ impl NodeView<'_> {
         let corner = sheet::corner(s.corner, b.r, b.rect, self.theme.lod.corner * self.dpr);
         crate::marks::outline(&mut *p.out, b.rect, b.r, corner, &s.outline, self.content.locked, &self.theme.doodle, self.dpr, s.opacity);
         if self.editing {
-            return None;
+            return slots::FootHits::default();
         }
         let inset = slots::inset(b.r);
         let mut area = [x0 + inset, y0 + inset, x1 - inset, y1 - inset];

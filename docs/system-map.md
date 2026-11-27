@@ -242,11 +242,11 @@ graph BT
 | `text` | 3 | kb-theme/load.rs |
 | `skin` | 13 | kb-app/canvas.rs、kb-app/co2_shots.rs、kb-app/drop_in.rs、kb-app/float_bar/options.rs、kb-app/toolbar.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/page/doc.rs、kb-theme/load.rs |
 | `skin_alias` | 1 | （没认出） |
-| `kind` | 17 | kb-app/canvas.rs、kb-app/co2_shots.rs、kb-app/drop_in.rs、kb-app/float_bar/options.rs、kb-app/toolbar.rs、kb-scene/board/cards.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/page/doc.rs、kb-theme/load.rs |
+| `kind` | 17 | kb-app/board_menu.rs、kb-app/canvas.rs、kb-app/co2_shots.rs、kb-app/drop_in.rs、kb-app/float_bar/options.rs、kb-app/toolbar.rs、kb-scene/basis.rs、kb-scene/board/cards.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/page/doc.rs、kb-theme/load.rs |
 | `palette` | 7 | kb-app/ink_pop.rs、kb-app/settings_page/view.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |
 | `region` | 1 | （没认出） |
 | `palette_alias` | 1 | （没认出） |
-| `float_bar` | 1 | kb-app/board_act.rs、kb-app/float_bar/mod.rs、kb-app/float_bar/options.rs、kb-app/frame_look_shots.rs、kb-theme/load.rs |
+| `float_bar` | 1 | kb-app/board_act.rs、kb-app/board_menu.rs、kb-app/float_bar/mod.rs、kb-app/float_bar/options.rs、kb-app/frame_look_shots.rs、kb-theme/load.rs |
 | `toolbar` | 1 | kb-app/toolbar.rs、kb-theme/load.rs |
 | `layout` | 1 | kb-app/nav.rs、kb-app/spotlight.rs |
 | `tree` | 1 | kb-scene/basis.rs、kb-scene/space.rs |

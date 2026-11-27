@@ -493,20 +493,20 @@ body  = { size = "$t_card_body_l" }
 #    （放不下从后往前丢），align 是对齐，label / card 是两级的覆盖（覆盖里也能写 face / border / heading 选一份）。
 #    样张 j 只定了卡的材料、卡面、边框、标题装饰（上面三组）；这些皮肤只换成 j 的字、墨和线，构图留着（restyle-v3.md 冲突 15）。
 #    退役的（手写一句、粗墨问号、粗墨横线）在 [skin_alias] 指回 card。"foot" 槽是钉在纸底的一行，foot 写这一行从左到右排哪几样
-#    （source 出处、title 名字、date 日期、links 链接图标 + 线数、spring 之后靠右、more "⋯"）；有内容的一样都没有就不占地方。
+#    （kind 功能名、source 出处、title 名字、date 日期、links 链接图标 + 线数、spring 之后靠右、more "⋯"）；有内容的一样都没有就不占地方。
 
 # 卡片（基准）：标题左上（默认荧光笔），正文，页脚。
 [skin.card]
 name  = "卡片"
 decor = []
 slots = ["title", "sub", "image", "items", "formula", "body", "source", "count", "foot"]
-foot  = ["source", "links", "spring", "more"]
+foot  = ["kind", "source", "links", "spring", "more"]
 
 [skin.outline]
 name  = "线框"
 decor = []
 slots = ["title", "sub", "image", "items", "formula", "body", "source", "count", "foot"]
-foot  = ["source", "links", "spring", "more"]
+foot  = ["kind", "source", "links", "spring", "more"]
 card  = { border = "thin" }
 
 # 待办：右上角大数字（做完的数，字号 band，"/ 全部" 第二档字）；几何方框的清单，行高 lh_row。
@@ -521,7 +521,7 @@ card  = { size = [220, 228], band = "$t_doc", body = { color = "$paper_ink2", li
 name  = "色带"
 decor = ["band"]
 slots = ["title", "sub", "image", "items", "formula", "body", "source", "count", "foot"]
-foot  = ["source", "links", "spring", "more"]
+foot  = ["kind", "source", "links", "spring", "more"]
 card  = { size = [220, 160], band = 30, fill2 = "@soft", heading = "none" }
 
 # 引文：左上一个大引号（字号 band，墨）；引文从引号下排开，出处右下；卡片级不写标题。
@@ -556,7 +556,7 @@ label = { heading = "none" }
 name  = "来源"
 decor = []
 slots = ["title", "sub", "body", "items", "formula", "count", "foot"]
-foot  = ["source", "links", "spring", "more"]
+foot  = ["kind", "source", "links", "spring", "more"]
 card  = { size = [260, 152] }
 
 # 便签：便利贴卡面（区域实色，[face.sticky]）的一张小纸。
@@ -564,7 +564,7 @@ card  = { size = [260, 152] }
 name  = "便签"
 decor = []
 slots = ["title", "items", "formula", "body", "source", "count", "foot"]
-foot  = ["source", "links", "spring", "more"]
+foot  = ["kind", "source", "links", "spring", "more"]
 card  = { size = [200, 150], face = "sticky" }
 
 # 主题：一张矮纸条，一行标题。
@@ -579,7 +579,7 @@ card  = { size = [170, 52], padding = "$s16", title = { max_lines = 1 } }
 name  = "卡组"
 decor = ["backs"]
 slots = ["title", "count", "sub", "items", "formula", "body", "source", "foot"]
-foot  = ["source", "links", "spring", "more"]
+foot  = ["kind", "source", "links", "spring", "more"]
 card  = { size = [230, 165], band = "$s4", fill2 = "$paper" }
 
 # 自由文字：没有纸（底色透明 = 不画纸、影、纸边，kb-scene sheet.rs），只有正文，字直接写在桌面或框里。
@@ -724,6 +724,7 @@ borders       = ["none", "thin", "thick"]
 headings      = ["none", "mark", "line", "tab"]
 sizes         = ["s", "m", "l"]
 region_styles = ["outline", "none"]
+kinds         = ["note", "concept", "question", "todo", "quote", "definition", "topic", "idea", "task", "source", "formula"]
 pads          = [{ label = "紧", tier = 0 }, { label = "标准" }, { label = "松", tier = 1 }]
 sample        = "Aa"
 dup_offset    = 24
