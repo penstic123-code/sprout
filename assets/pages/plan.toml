@@ -3,7 +3,7 @@
 # 版面固定（kb-app plan_page/ 走 UserPages::fixed，不给拖块、改大小）：先后就是点亮的先后（上左 → 上右 → 下，按位置排）。
 # 下面那块有两档（顶行开关）：四象限，或 待安排 + 周历（同一个位置，按画法认、切到哪档藏掉另一档）。
 # 目标两栏用 `has`（文字里含这段）而不是 `eq`：`eq` 会让整张纸变成"拖进来就写 horizon"的落点，卡拖到栏里空的地方就把它改成目标了。
-# 四象限收"排过优先级、还没做完"的卡（有 importance；没写 urgency 的落在横轴上）。at、size 是格子数（[page] 在 assets/commands/defaults.toml）。
+# 四象限收"排过优先级"的卡（有 importance；没写 urgency 的落在横轴上）；勾了的不退出，淡着划线还摆在原处，再勾一下回来（主人 2026-11-27 要能勾能撤）。at、size 是格子数（[page] 在 assets/commands/defaults.toml）。
 name = "日程"
 
 [[component]]
@@ -22,15 +22,15 @@ data = { title = "中期目标", show = "board", query = { filter = [{ key = "ho
 kind = "view"
 at = [0, 7]
 size = [30, 14]
-data = { title = "四象限", show = "matrix", query = { filter = [{ key = "importance", op = "exists" }, { key = "done", op = "ne", value = "true" }] } }
+data = { title = "四象限", show = "matrix", query = { filter = [{ key = "importance", op = "exists" }] } }
 
 # 本周档（顶行开关，kb-app plan_page/）：和四象限同一个位置，切到哪档藏掉另一档的块（按画法认）。
-# 周历收有日期带时刻的没做完的卡（`due` 是开始，`end` 是结束）；待安排收排过优先级、还没有日期的卡，拖进周历的格子就写上 due 和 end。
+# 周历收有日期带时刻的没做完的卡（`due` 是开始，`end` 是结束）；待安排收排过优先级、还没有日期的卡（同样勾了留着淡着），拖进周历的格子就写上 due 和 end。
 [[component]]
 kind = "view"
 at = [0, 7]
 size = [30, 5]
-data = { title = "待安排", show = "todo", query = { filter = [{ key = "importance", op = "exists" }, { key = "due", op = "missing" }, { key = "done", op = "ne", value = "true" }] } }
+data = { title = "待安排", show = "todo", query = { filter = [{ key = "importance", op = "exists" }, { key = "due", op = "missing" }] } }
 
 [[component]]
 kind = "view"

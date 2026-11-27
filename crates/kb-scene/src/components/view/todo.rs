@@ -62,9 +62,9 @@ impl Drawing for Todo {
         if let Some((l, [dx, dy])) = lifted {
             let mut looks = card::Looks::new(theme);
             let st = card::style(&mut looks, l.row, true);
-            let [w, h] = card::size(theme, l.row, st, k, (l.rect[2] - l.rect[0]).min(st.size[0] * k), true);
+            let [w, h] = card::size(theme, l.row, st, k, (l.rect[2] - l.rect[0]).min(st.size[0] * k), true, false);
             let (x, y) = (l.rect[0] + dx, l.rect[1] + (pitch - h) / 2.0 + dy);
-            card::paint(p, l.row, [x, y, x + w, y + h], st, true);
+            card::paint(p, l.row, [x, y, x + w, y + h], st, true, None);
         }
         rows::more(p, st, more);
         rows::hits(vx, &lines, hits);

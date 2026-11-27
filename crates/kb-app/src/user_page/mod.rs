@@ -13,6 +13,7 @@ mod arrange;
 mod menu;
 pub(crate) mod place;
 mod rename;
+pub(crate) mod touch;
 
 use kb_ui::geom::contains;
 use std::collections::HashMap;
@@ -32,6 +33,7 @@ use arrange::{Box4, Mode};
 use menu::BlockMenu;
 use place::Places;
 use rename::Rename;
+use touch::{is_blank, ItemMenu, Touch};
 
 use crate::{comps::Parsed, layers::COVER, measure::Measure, ops::Request, overlays::{Effect, Overlay, PageIn}, paint};
 
@@ -75,8 +77,11 @@ pub struct UserPages {
     fixed: Option<&'static str>,
     /// 固定页里这一帧不画的画法（日程的两档各藏另一档的块）。
     pub hide: Vec<Show>,
-    /// 固定页里点了一张卡：（哪一块、哪张卡）。
-    clicked: Option<(Id, Id)>,
+    /// 固定页里的点按（点了卡、空处、块上的＋、条目菜单），页面自己的规则取走（`take_touch`）。
+    touches: Vec<Touch>,
+    /// 条目右键菜单、上一帧画出来的各块右上的＋钮（块 id，下标 = 钮的 id 序号）。
+    item_menu: ItemMenu,
+    pluses: Vec<(Id, Rect)>,
     /// 看的是哪张页面；None = 主页。
     current: Option<Id>,
     scroll: f32,
@@ -100,7 +105,7 @@ pub struct UserPages {
     /// 交给白板页面的别的事：点开组件里的一张卡、翻页（`Views::step`，界面状态不进库）、开表格格子、进度行去它所在的白板。
     out: Vec<Effect>,
     /// 各视图块的画法（按快照版本解析一次，每帧判藏不藏不再解析 JSON）。
-    shows: Option<(u64, HashMap<Id, Show>)>,
+    shows: Option<(u64, HashMap<Id, (Show, String)>)>,
     menu: BlockMenu,
     /// 正在改名的页名；`title` 是上一帧页名的矩形（改名时是输入框，egui 那一趟用；主页和固定页没有）。
     rename: Option<Rename>,
@@ -135,9 +140,9 @@ impl UserPages {
         }
     }
 
-    /// 固定页里点了哪块里的哪张卡。
-    pub fn take_clicked(&mut self) -> Option<(Id, Id)> {
-        self.clicked.take()
+    /// 固定页里这一帧的点按（点了哪块里的哪张卡、哪处空地、块上的＋、条目菜单的改名和删除）。
+    pub fn take_touch(&mut self) -> Vec<Touch> {
+        std::mem::take(&mut self.touches)
     }
 
     /// 上一帧组件报的落点（屏幕像素）。
@@ -196,7 +201,7 @@ impl UserPages {
         };
         let home = self.fixed.is_none() && f.snap.page_from("home").map(|r| r.id) == Some(region.id);
         if self.shows.as_ref().is_none_or(|(rev, _)| *rev != f.snap.rev) {
-            let shows = f.snap.components.values().filter(|c| c.kind == kb_domain::view::KIND).filter_map(|c| Some((c.id, serde_json::from_str::<View>(&c.data).ok()?.show))).collect();
+            let shows = f.snap.components.values().filter(|c| c.kind == kb_domain::view::KIND).filter_map(|c| serde_json::from_str::<View>(&c.data).ok().map(|v| (c.id, (v.show, v.title)))).collect();
             self.shows = Some((f.snap.rev, shows));
         }
         let mut comps: Vec<&Component> = f.snap.components.values().filter(|c| c.region == region.id && !self.hidden(c)).collect();
@@ -248,6 +253,7 @@ impl UserPages {
             }
         });
         self.menu.frame(ui, theme, d, f.area);
+        self.item_menu.frame(ui, theme, d, f.area);
         self.drag.is_some() || self.fade.sweep()
     }
 
@@ -277,10 +283,13 @@ impl UserPages {
         if input.pressed
             && let Some(q) = over
             && !self.menu.eat(q)
+            && !self.item_menu.eat(q)
         {
             if self.fixed.is_some() {
                 // 固定页：按在哪一块、哪处（卡、方框）上；只有卡拖得动。
-                if let Some(&(b, _)) = self.blocks.iter().rev().find(|(_, r)| contains(*r, q)) {
+                // ＋钮自己收点击（handle），不当成点在空处。
+                if self.pluses.iter().any(|(_, r)| contains(*r, q)) {
+                } else if let Some(&(b, _)) = self.blocks.iter().rev().find(|(_, r)| contains(*r, q)) {
                     let hit = components::hits_at(&self.pills, q).next().map(|(_, h)| h.clone());
                     self.press(b, Mode::Move, q, rects, hit);
                 }
@@ -296,6 +305,14 @@ impl UserPages {
                 self.press(b, Mode::Move, q, rects, hit);
             }
             }
+        }
+        // 固定页右键点在一张卡上：开条目菜单。
+        if input.context
+            && self.fixed.is_some()
+            && let Some(q) = over
+            && let Some(Hit::Card(node)) = components::hits_at(&self.pills, q).next().map(|(_, h)| h.clone())
+        {
+            self.item_menu.show(node, q);
         }
         if let (Some(dr), Some(q)) = (self.drag.as_mut(), input.pointer) {
             dr.moved |= ((q[0] - dr.from[0]).hypot(q[1] - dr.from[1]) as f64) > f.theme.edit.slop * f.dpr as f64;
@@ -327,7 +344,12 @@ impl UserPages {
                 }
                 // 没拖 = 点了它：固定页的卡交给页面自己的规则，待确认的确认 / 不要先淡出，别的和白板同一份（`Effect::of_hit`）。
                 (false, _) => match dr.hit {
-                    Some(Hit::Card(node)) if self.fixed.is_some() => self.clicked = Some((dr.block, node)),
+                    Some(Hit::Card(node)) if self.fixed.is_some() => self.touches.push(Touch::Card { block: dr.block, node }),
+                    ref h if self.fixed.is_some() && is_blank(h.as_ref()) => {
+                        if let Some(q) = input.pointer {
+                            self.touches.push(Touch::Blank { block: dr.block, at: q });
+                        }
+                    }
                     Some(Hit::Answer(message, index, accept)) => {
                         if !self.leaving.iter().any(|l| (l.message, l.index) == (message, index)) {
                             self.leaving.push(Leaving { message, index, accept, sent: false });
@@ -353,9 +375,25 @@ impl UserPages {
         }
     }
 
+    /// 块 block（屏幕矩形 r，页面缩放 k）的＋钮：紧跟在标题和张数后面（右边常有翻页钮、开关，不抢）；样式 `[ui.user_page_plus]`，张数留三位的宽。
+    fn plus_at(&mut self, theme: &Theme, block: Id, r: Rect, k: f32, d: f32) -> Rect {
+        let Some((show, title)) = self.shows.as_ref().and_then(|(_, m)| m.get(&block)) else { return corner_button(theme, r, d) };
+        let st = theme.component_style(kb_domain::view::KIND, show.key());
+        let (pad, s) = (st.padding * k, theme.ui_style("user_page_plus", &[]).size.map(|v| v * d));
+        let words = crate::paint::width(&mut self.measure, theme, title, &st.title) + crate::paint::width(&mut self.measure, theme, "000", &st.tag);
+        let x = r[0] + pad + words * k + pad;
+        let mid = r[1] + pad + st.title.line(k) / 2.0;
+        [x, mid - s[1] / 2.0, x + s[0], mid + s[1] / 2.0]
+    }
+
+    /// 上一帧块 block 的＋钮（截图按它指）。
+    pub fn plus_rect(&self, block: Id) -> Option<Rect> {
+        self.pluses.iter().find(|(b, _)| *b == block).map(|(_, r)| *r)
+    }
+
     /// 固定页里这一块这一帧不画（`hide` 里有它的画法）。
     fn hidden(&self, c: &Component) -> bool {
-        self.shows.as_ref().and_then(|(_, m)| m.get(&c.id)).is_some_and(|s| self.hide.contains(s))
+        self.shows.as_ref().and_then(|(_, m)| m.get(&c.id)).is_some_and(|(s, _)| self.hide.contains(s))
     }
 
     fn press(&mut self, block: Id, mode: Mode, q: [f32; 2], rects: &[(Id, Box4)], hit: Option<Hit>) {
@@ -437,6 +475,16 @@ impl UserPages {
             comp.paint(&cx, &mut out, &mut self.pills);
         }
         ui.prims(out);
+        // 固定页每块右上一颗安静的＋（在这块里新写一项）；系统页没有块菜单，这个角是空的。
+        self.pluses.clear();
+        if self.fixed.is_some() {
+            let seen: Vec<(Id, Rect)> = self.blocks.iter().filter(|(_, r)| r[3] >= f.area[1] && r[1] <= f.area[3]).copied().collect();
+            for (bid, r) in seen {
+                let at = self.plus_at(theme, bid, r, p.k, d);
+                ui.icon_button_as(id("plus").child(self.pluses.len()), at, Icon::Plus, "user_page_plus", Flags::default());
+                self.pluses.push((bid, at));
+            }
+        }
         // 指着哪块（拖着时就是手里那块）：只有它露出两样小东西，平时页面上什么钮都没有。
         self.hover = self.drag.as_ref().map(|dr| dr.block).or_else(|| over.and_then(|q| self.blocks.iter().rev().find(|(_, r)| contains(*r, q)).map(|(b, _)| *b)));
         if self.fixed.is_some() {
@@ -509,6 +557,11 @@ impl UserPages {
                     self.asked_new = Some(snap.pages().iter().map(|r| r.id).collect());
                     self.asks.push(Request::Page(json!({})));
                 }
+                Event::Clicked(i) if (0..self.pluses.len()).any(|n| i == id("plus").child(n)) => {
+                    if let Some(&(block, _)) = (0..self.pluses.len()).find(|n| i == id("plus").child(*n)).and_then(|n| self.pluses.get(n)) {
+                        self.touches.push(Touch::Plus { block });
+                    }
+                }
                 Event::Clicked(i) if i == id("add") => self.adding = true,
                 Event::Clicked(i) if i == id("cancel") => self.adding = false,
                 Event::Clicked(i) if i == id("more") => {
@@ -543,6 +596,11 @@ impl UserPages {
         if let Some(r) = self.menu.handle(events, region) {
             self.asks.push(r);
         }
+        match self.item_menu.handle(events) {
+            Some(Ok(t)) => self.touches.push(t),
+            Some(Err(node)) => self.out.push(Effect::Open(node, crate::page_view::Origin::Note)),
+            None => {}
+        }
     }
 }
 
@@ -556,6 +614,7 @@ impl Overlay for UserPages {
         self.drag = None;
         self.adding = false;
         self.menu.close();
+        self.item_menu.close();
         self.rename = None;
     }
 

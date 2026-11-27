@@ -94,6 +94,9 @@ pub struct ViewSettings {
     pub goal_colors: Vec<String>,
     /// 一周从周几开始（0 = 周一 … 6 = 周日；周历用）。
     pub week_start: u32,
+    /// 视图里新写一项时，查询只要求"有这个属性"（`exists`）的键先写什么（属性名 → 值，`today` = 今天；没列的键不写）。
+    #[serde(default)]
+    pub fresh: std::collections::BTreeMap<String, String>,
 }
 
 impl ViewSettings {

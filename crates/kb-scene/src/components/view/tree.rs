@@ -41,7 +41,7 @@ fn lay<'a>(vx: &Vx<'a>, cs: &NodeStyle) -> Lay<'a> {
     if max_w <= 0.0 {
         return Lay { nodes: Vec::new(), more: rows.len() };
     }
-    let sizes: Vec<[f32; 2]> = rows.iter().map(|r| card::size(vx.cx.theme, r, cs, k, max_w, false)).collect();
+    let sizes: Vec<[f32; 2]> = rows.iter().map(|r| card::size(vx.cx.theme, r, cs, k, max_w, false, false)).collect();
     let input: Vec<kb_layout::tree::Node> = rows.iter().zip(&sizes).map(|(r, s)| kb_layout::tree::Node { id: r.id, parent: r.parent, size: [s[0] as f64, s[1] as f64] }).collect();
     let at = kb_layout::tree::run(&input, [col_gap as f64, row_gap as f64]);
     let pitch = parts::pitch(st, k);
@@ -87,11 +87,11 @@ impl Drawing for Tree {
                 continue;
             }
             p.opacity = if vx.feed.lit(row) { base } else { base * dim };
-            card::paint(p, row, rc, card::style(&mut looks, row, false), false);
+            card::paint(p, row, rc, card::style(&mut looks, row, false), false, None);
         }
         p.opacity = base;
         if let (Some((row, rc)), Some((_, [dx, dy]))) = (lifted, vx.cx.lift) {
-            card::paint(p, row, [rc[0] + dx, rc[1] + dy, rc[2] + dx, rc[3] + dy], card::style(&mut looks, row, true), false);
+            card::paint(p, row, [rc[0] + dx, rc[1] + dy, rc[2] + dx, rc[3] + dy], card::style(&mut looks, row, true), false, None);
         }
         if l.more > 0 {
             let s = parts::more(l.more);
