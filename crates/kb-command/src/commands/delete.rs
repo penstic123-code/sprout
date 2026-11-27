@@ -27,9 +27,10 @@ impl Command for Delete {
         "delete"
     }
 
-    /// 删除只归用户本人（AI、MCP 不能删卡：先记录、每天整理，原始材料不丢）。
+    /// 聊天 AI 也能删（主人 2026-11-27，design/ai-demo.md「AI 权限」）：一轮一撤销、板上「AI 改了 N 张」能整轮撤回，删掉的也回来。
+    /// 没人看着的调用方不删，由各自的禁用名单挡：每日整理（`[organize] tools_exclude`）、MCP（kb-bridge `MCP_DENY`）。
     fn traits(&self) -> Traits {
-        Traits { user_only: true, ..Traits::default() }
+        Traits::default()
     }
 
     fn schema(&self) -> Value {

@@ -166,10 +166,11 @@ $rules += @{ Id = 'R14'; Level = '红'; Find = {
 } }
 
 # R17 红（查：kb-command commands/ 里出现删笔记、删区域（`Change::Note|Region … after: None`）或调 `notes::remove` 的文件，没有 `user_only: true`；
-# 防：AI、MCP 能删用户的原始材料（commands.md 4.3）。undo、redo、settle 是回放 / 整理，不在此列）。
+# 防：AI、MCP 能删用户的原始材料（commands.md 4.3）。undo、redo、settle 是回放 / 整理，不在此列；
+# delete 是主人 2026-11-27 放给聊天 AI 的（一轮一撤销、能整轮撤回），整理和 MCP 由各自的禁用名单挡，也不在此列）。
 $rules += @{ Id = 'R17'; Level = '红'; Find = {
     $safe = @(Grep 'user_only: true' { param($p) $p -like 'crates/kb-command/src/commands/*' } | ForEach-Object { $_.Path })
-    Grep 'Change::(Note|Region) \{[^}]*after: None|remove\(cx\.snap' { param($p) $p -like 'crates/kb-command/src/commands/*' -and $p -notmatch '/(undo|redo|settle)\.rs$' -and $safe -notcontains $p }
+    Grep 'Change::(Note|Region) \{[^}]*after: None|remove\(cx\.snap' { param($p) $p -like 'crates/kb-command/src/commands/*' -and $p -notmatch '/(undo|redo|settle|delete)\.rs$' -and $safe -notcontains $p }
 } }
 
 # R18 红（查：`.removal(` 出现在 kb-store 以外；防：命令层绕开 `notes::remove` 另起一套删除规则；`Snapshot::removal` 只给软件外删文件用，不换算坐标，详见 D1）。

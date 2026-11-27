@@ -34,6 +34,14 @@ struct Flight {
     into: Vec<Id>,
 }
 
+/// 记下来的镜头：路径 + 视口的平移和缩放（AI 演示开讲前记、讲完还原，design/ai-demo.md「镜头跟随」）。
+#[derive(Clone, Debug)]
+pub struct Shot {
+    path: Vec<Id>,
+    pan: [f64; 2],
+    zoom: f64,
+}
+
 #[derive(Default)]
 pub struct Camera {
     /// 进了哪些框（框的实例 id，从外往里）；空 = 根空间。
@@ -212,6 +220,24 @@ impl Camera {
         // 对准露出来的白板（area）的中心，不是整窗的中心。
         let off = [((area[0] + area[2]) / 2.0 - view.size[0] / 2.0) / (view.zoom * d), ((area[1] + area[3]) / 2.0 - view.size[1] / 2.0) / (view.zoom * d)];
         view.center_on([mid[0] - off[0], mid[1] - off[1]]);
+    }
+
+    /// 记下此刻的路径和视口。
+    pub fn save(&self, view: &Viewport) -> Shot {
+        Shot { path: self.path.clone(), pan: view.pan, zoom: view.zoom }
+    }
+
+    /// 回到记下的镜头。路径上的框有没了的（讲的时候删了、撤销了）就回根空间、对准主白板，不进一层不存在的框。
+    pub fn restore(&mut self, shot: &Shot, view: &mut Viewport, snap: &Snapshot) {
+        self.flight = None;
+        self.pins.clear();
+        if shot.path.iter().all(|&f| snap.instance(f).is_some()) {
+            self.path.clone_from(&shot.path);
+            (view.pan, view.zoom) = (shot.pan, shot.zoom);
+        } else {
+            self.path.clear();
+            view.center_on(crate::focus::home(snap));
+        }
     }
 
     /// 搜索跳转：路径设到这个实例的祖先（按快照里的 `parent`），视口对准它（它所在空间的坐标）。
