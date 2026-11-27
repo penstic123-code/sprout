@@ -17,7 +17,6 @@ use crate::{
     draw::{Point, Rect},
     lod,
     looks::Looks,
-    measure,
     tree::Role,
 };
 
@@ -182,7 +181,7 @@ impl SpaceView {
         s
     }
 
-    /// 空间 `i` 的 `title`：直接子卡按整句标题写进 `lod::title_room` 的最大字号（measure.rs `fit`），子框代进它自己的 `title`（换到这一层的单位），取中位数。
+    /// 空间 `i` 的 `title`：直接子卡的远看标题字号（`lod::title_size`，同卡上真写的），子框代进它自己的 `title`（换到这一层的单位），取中位数。
     /// 子框不按框的大小算：框里的东西读不出时子框都收成了块，外面这个框该整个收成一块，不是一托盘小块。
     /// memo 记算过的（Some），正在算的先记无穷大，坏数据里的环不会无限递归。
     fn titles(&self, snap: &Snapshot, theme: &Theme, basis: &Basis, i: usize, memo: &mut [Option<f64>]) -> f64 {
@@ -195,12 +194,12 @@ impl SpaceView {
             let paper = &self.papers[self.items[k].paper as usize];
             match self.items[k].frame {
                 Some(f) => t.push(self.titles(snap, theme, basis, f, memo) * self.config.geometry.scale),
-                // 卡：整句标题写进它那块（lod.rs `title_room`）的最大字号，同远看卡上真写的字号（glance.rs）。没纸、没字的不算。
+                // 卡：远看标题的字号（lod.rs `title_size`），同远看卡上真写的（glance.rs）。没纸、没字的不算。
                 None if paper.fill.0[3] > 0.0 => {
                     let text = basis.contents.get(&self.items[k].node).map_or("", |c| c.far_title());
                     if !text.is_empty() {
-                        let [w, h] = lod::title_room(self.sheet(snap, k).map(|v| v as f32), &theme.lod);
-                        t.push((measure::fit(text, paper.title.tracking, paper.title.line_height, h / w) * w) as f64);
+                        let room = lod::title_room(self.sheet(snap, k).map(|v| v as f32), &theme.lod);
+                        t.push(lod::title_size(text, &paper.title, paper.body.size, room, &theme.lod) as f64);
                     }
                 }
                 None => {}

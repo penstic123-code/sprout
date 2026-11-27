@@ -57,6 +57,11 @@ impl NodeView<'_> {
         unit(self.style, self.zoom, self.dpr)
     }
 
+    /// 纸的尺寸单位（样式单位 → 物理像素）：纸的矩形、装饰让出的内容区都按它量；远看的标题按它跟着纸缩放（glance.rs）。
+    pub fn k(&self) -> f32 {
+        self.unit() * self.style.scale
+    }
+
     /// 节点在屏幕上占的矩形（含上浮、含装饰让出的地方）。
     pub fn rect(&self) -> Rect {
         rect(self.style, self.center, self.zoom, self.dpr)
@@ -99,7 +104,7 @@ impl NodeView<'_> {
 
     /// 画出来；返回页脚里点得到的命中框（功能名、"⋯"，屏幕像素，排法和画同一份，slots.rs）：没画页脚或正在编辑（文字归输入框，页脚不画）时都是 None。
     pub fn paint(&self, out: &mut Vec<Prim>) -> slots::FootHits {
-        let k = self.unit() * self.style.scale;
+        let k = self.k();
         let s = &self.narrowed();
         let mut p = Painter::new(out, self.theme, k, self.dpr, self.seed, s.opacity, self.center);
         let info = self.info();
@@ -130,7 +135,7 @@ impl NodeView<'_> {
     /// 放大的标题由 glance.rs 写进内容区。内容区从纸边算（不收内边距）：远看的标题按纸的比例排（lod.rs `title_room`）。
     /// 纸的短边屏上小于 [lod] plain（逻辑像素）时只画纸面和影：装饰、边框、页签、纸棱在这么小时分辨不出，一屏几百张时却是开销的大头。
     pub fn paint_far(&self, out: &mut Vec<Prim>) -> (Rect, [f32; 2], Rect) {
-        let k = self.unit() * self.style.scale;
+        let k = self.k();
         let r = self.rect();
         let plain = (r[2] - r[0]).min(r[3] - r[1]) < self.theme.lod.plain * self.dpr;
         let mut bare = *self.style;
@@ -141,13 +146,14 @@ impl NodeView<'_> {
         let mut p = Painter::new(out, self.theme, k, self.dpr, self.seed, s.opacity, self.center);
         let info = self.info();
         let (mut b, mut decors) = self.geometry(s, k);
+        // 内容区（标题写在哪）在省掉装饰之前量：纸缩过 plain 那一下标题不换地方、不重排（glance.rs 按纸的单位排一次）。
+        let area = decors.iter().fold(b.rect, |a, d| d.area(a, &b, self.style, &info));
         if plain {
             decors.clear();
             b.rect = r;
             b.r = sheet::radius(s, k, r);
         }
         self.draw_paper(&mut p, s, k, &info, &b, &decors);
-        let area = decors.iter().fold(b.rect, |a, d| d.area(a, &b, s, &info));
         (b.rect, [b.r, sheet::corner(s.corner, b.r, b.rect, self.theme.lod.corner * self.dpr)], area)
     }
 

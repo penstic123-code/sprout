@@ -246,7 +246,8 @@ impl Cards {
         };
         let out = if hover || selected { top } else { out };
         let card = nv.paint_far(out);
-        let mut pen = Painter::new(out, theme, cx.unit_of(p.k) * style.scale, dpr, inst.id.seed(), style.opacity, centre(rect));
+        // 标题的笔和纸同一个尺寸单位（不按 `unit_of` 冻在进地图档那一刻）：标题按纸的单位排一次、跟着纸缩放（glance.rs）。
+        let mut pen = Painter::new(out, theme, nv.k(), dpr, inst.id.seed(), style.opacity, centre(rect));
         // 没有标题的卡（引文）写正文第一行：中间档不留空白的纸（样张同）。
         let todo = (!content.items.is_empty()).then(|| content.items.iter().all(|(_, d)| *d));
         let face = glance::Face { title: Some((inst.id, content.far_title())), image, todo };
