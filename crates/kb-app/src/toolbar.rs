@@ -3,8 +3,9 @@
 //! "⋯"里是少用的手绘工具（贴纸、橡皮擦、套索），点开在条上方出一张小菜单。
 //! 当前工具：选取的箭头涂黄（`[ui.toolbar_tint]`），画笔钮画的是当前画笔自己的一小段样条（带当前颜色、粗细、透明度），
 //! "⋯"里的工具是当前工具时"⋯"垫底。画笔、贴纸、橡皮擦已选中时再点一次（"⋯"里再选一次），上方弹出一张浮起的小纸（ink_pop.rs）。
-//! "卡片"：点一下在白板露出来的正中建一张卡（当前卡面）并开始写；上一下点的就是它时再点，弹出卡面菜单（名单是 `[float_bar] faces`，
-//! 名字在 `[toolbar] faces`；pop_menu.rs），选中的卡面用于之后新建的卡（快捷键 N 也是），钮上卡片图标的淡彩垫这种卡面的底色。
+//! "卡片"、"文字"是"放一个"的工具（和画笔同一套当前工具 `Sketcher.tool`）：点钮拿在手里（钮垫底、指针变十字），在白板上点一下（没拖）才建，
+//! 建完回到选取，Esc 或点"选取"放下（建的地方见 canvas.rs `release`、nav.rs `escape`）。已拿着"卡片"时再点，弹出卡面菜单（名单是 `[float_bar] faces`，
+//! 名字在 `[toolbar] faces`；pop_menu.rs），选中的卡面用于之后新建的卡（快捷键 N 也是，N 照旧直接建在光标处），钮上卡片图标的淡彩垫这种卡面的底色。
 //! "白板"：有选中把它们收进新框；"收集盒"角上是待整理数（没有就不画），点了叫出 / 收起托盘（同快捷键 I）。
 //! 条上方一行"区域名 · n 张"（视野中心落在哪块展开的区域）；远看、小纸或菜单开着时不出。
 //! 条放在哪只在 layers.rs `toolbar` 定（托盘升起时条坐在托盘上面）。只摆控件、把点了什么变成意图；手势在 sketch.rs，建东西走 canvas.rs / drop_in.rs / ops.rs。
@@ -45,10 +46,6 @@ pub enum Intent {
 }
 
 pub enum Act {
-    /// 在白板露出来的中间放一段自由文字。
-    NewText,
-    /// 新建一张当前卡面的卡（和快捷键 N 同一件事）。
-    Card,
     /// 把选中的卡收进一个新框。
     Board,
     /// 选图片放上白板。
@@ -84,8 +81,6 @@ pub struct Toolbar {
     cards: Option<PopMenu<Option<String>, ()>>,
     /// 新建的卡用哪种卡面（None = 默认卡）。
     face: Option<String>,
-    /// 上一下点的是"卡片"钮：再点就开卡面菜单，不再建卡。
-    card_last: bool,
     /// 这一帧"卡片"钮的位置；卡面菜单的锚：钮左边、条上方 gap 处的一点（菜单往右摆，下面放不下就翻到它上方）。
     card_at: Rect,
     menu_at: Rect,
@@ -228,10 +223,10 @@ impl Toolbar {
         let sample_box = centered(at(1), ui.size("icon"));
         let brush = sample(theme, &sk.brush, sk.color.as_deref(), sk.pen.size(&sk.brush, theme), sk.pen.alpha(&sk.brush, theme), sample_box, d, 0);
         ui.stroke_button(id("brush"), at(1), "toolbar_tool", brush, on(InkTool::Brush));
-        ui.icon_button_as(id("text"), at(2), Icon::Text, "toolbar_tool", Flags::default());
+        ui.icon_button_as(id("text"), at(2), Icon::Text, "toolbar_tool", on(InkTool::Text));
         let fill = self.card_fill(theme);
         self.card_at = at(3);
-        ui.filled_button(id("card"), at(3), Icon::Card, "toolbar_tool", Some(fill), Flags { selected: self.cards.is_some(), disabled: false });
+        ui.filled_button(id("card"), at(3), Icon::Card, "toolbar_tool", Some(fill), Flags { selected: self.cards.is_some() || sk.tool == InkTool::Card, disabled: false });
         ui.icon_button_as(id("board"), at(4), Icon::Board, "toolbar_tool", Flags::default());
         ui.icon_button_as(id("image"), at(5), Icon::Image, "toolbar_tool", Flags::default());
         let x = at(tools)[0] - rule / 2.0 - pad / 2.0;
@@ -287,34 +282,37 @@ impl Toolbar {
         Intent::Pen(Pick::Tool(t))
     }
 
-    /// 点了"卡片"钮：菜单开着就收起；上一下点的就是它，开卡面菜单；否则建一张卡。
-    fn card(&mut self, theme: &Theme) -> Option<Intent> {
-        self.more = false;
-        self.open = None;
+    /// 点了"卡片"钮：菜单开着就收起；已拿着卡片工具，开卡面菜单；否则拿起卡片工具。
+    fn card(&mut self, theme: &Theme, sk: &Sketcher) -> Option<Intent> {
         if self.cards.take().is_some() {
+            self.more = false;
             return None;
         }
-        if std::mem::replace(&mut self.card_last, true) {
+        if sk.tool == InkTool::Card {
+            (self.more, self.open) = (false, None);
             self.open_cards(theme);
             return None;
         }
-        Some(Intent::Board(Act::Card))
+        Some(self.pick(InkTool::Card, sk))
     }
 
-    /// 这一帧点了什么。小纸里的事交给 ink_pop；卡面菜单里点了一行就记下卡面（下一下点"卡片"钮又是建卡）。
+    /// 这一帧点了什么。小纸里的事交给 ink_pop；卡面菜单里点了一行就记下卡面（卡片工具还拿着）。
     pub fn handle(&mut self, events: &[Event], theme: &Theme, sk: &Sketcher) -> Option<Intent> {
         if let Some((face, ())) = self.cards.as_mut().and_then(|m| m.handle(events)) {
-            (self.face, self.cards, self.card_last) = (face, None, false);
+            (self.face, self.cards) = (face, None);
             return None;
         }
         events.iter().find_map(|e| {
             if let Event::Clicked(i) = *e {
                 if i == id("card") {
-                    return self.card(theme);
+                    return self.card(theme, sk);
                 }
-                // 点了条上别的钮："卡片"不再是上一下点的，卡面菜单收起。
+                // 点了条上别的钮：卡面菜单收起。
                 if TOOLS.iter().chain(TAIL.iter()).any(|n| i == id(n)) || (0..MORE.len()).any(|k| i == id("more").child(k)) {
-                    (self.card_last, self.cards) = (false, None);
+                    self.cards = None;
+                }
+                if i == id("text") {
+                    return Some(self.pick(InkTool::Text, sk));
                 }
                 if i == id("select") {
                     return Some(self.pick(InkTool::Select, sk));
@@ -330,7 +328,7 @@ impl Toolbar {
                 if let Some(k) = (0..MORE.len()).find(|&k| i == id("more").child(k)) {
                     return Some(self.pick(MORE[k].0, sk));
                 }
-                let act = [("text", Act::NewText), ("board", Act::Board), ("image", Act::Image), ("inbox", Act::Tray), ("undo", Act::Undo)];
+                let act = [("board", Act::Board), ("image", Act::Image), ("inbox", Act::Tray), ("undo", Act::Undo)];
                 if let Some((_, it)) = act.into_iter().find(|(n, _)| i == id(n)) {
                     self.more = false;
                     return Some(Intent::Board(it));

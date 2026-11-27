@@ -85,7 +85,7 @@ pub struct BoardPage {
     pub pan: Option<[f64; 2]>,
     pub gesture: Interact,
     /// 上一帧指针换成了哪个手柄方向的形状（没指着手柄是 None）：变了才告诉窗口。
-    handle_icon: Option<[i8; 2]>,
+    shown_icon: winit::window::CursorIcon,
     /// 正在编辑的卡或线上的批注。
     pub editing: Option<Editing>,
     /// 触笔的压力 0–1；鼠标没有压力，固定为 1。
@@ -141,7 +141,7 @@ impl BoardPage {
             sketch: Sketcher::default(),
             pan: None,
             gesture: Interact::new(),
-            handle_icon: None,
+            shown_icon: winit::window::CursorIcon::Default,
             editing: None,
             pressure: 1.0,
             dropped: Vec::new(),
@@ -352,17 +352,20 @@ impl BoardPage {
     fn cursor_icon(&mut self, l: &crate::window::Live, grab: Option<crate::interact::Grab>, theme: &kb_theme::Theme) {
         use winit::window::CursorIcon;
         let h = self.gesture.handle(grab, l.cursor, &theme.edit, l.stage.view.dpr as f32);
-        if h == self.handle_icon {
-            return;
-        }
-        self.handle_icon = h;
-        l.window.set_cursor(match h {
+        // 拿着卡片 / 文字工具时指针在白板上（不在工具条等上面）是十字。
+        let armed = self.sketch.tool.places() && l.cursor.is_some_and(|p| self.ui.top(p.map(|v| v as f32)) == kb_ui::Layer::BASE);
+        let icon = match h {
             Some([-1, -1] | [1, 1]) => CursorIcon::NwseResize,
             Some([1, -1] | [-1, 1]) => CursorIcon::NeswResize,
             Some([_, 0]) => CursorIcon::EwResize,
             Some(_) => CursorIcon::NsResize,
+            None if armed => CursorIcon::Crosshair,
             None => CursorIcon::Default,
-        });
+        };
+        if icon != self.shown_icon {
+            self.shown_icon = icon;
+            l.window.set_cursor(icon);
+        }
     }
 
     /// 键盘 - / +：以窗口中心缩放一下（`[view] key`），和滚轮共用上下限。

@@ -4,7 +4,7 @@
 use std::{collections::HashSet, time::Instant};
 
 use kb_domain::{Id, Snapshot, media::Media};
-use kb_scene::{Board, Viewport, edge_hit::EdgeKey, fit, marks::Handles};
+use kb_scene::{Board, Viewport, edge_hit::EdgeKey, fit, marks::Handles, ui::InkTool};
 use kb_theme::{Lod, Theme};
 
 use crate::{
@@ -187,6 +187,16 @@ impl BoardPage {
             return;
         }
         match self.gesture.release(Mods { shift: l.shift, alt: l.alt }, &l.stage.view) {
+            // 拿着卡片 / 文字工具点了一下：点在空白或框里（不是卡上）就建，建完回到选取。
+            Some(Action::Tap(pick, pos)) if self.sketch.tool.places() && !self.tree.on && pick.is_none_or(|i| l.stage.board.is_frame(i)) => {
+                let tool = std::mem::take(&mut self.sketch.tool);
+                if tool == InkTool::Text {
+                    self.create_at(cx, pos, Some(TEXT), None);
+                } else {
+                    let style = self.toolbar.card_style(cx.theme);
+                    self.create_at(cx, pos, None, style);
+                }
+            }
             Some(Action::Move(ids, delta)) => {
                 // 框和它里面的卡一起选中时只拖框（里面的跟着走），预览和写入用同一份。
                 let ids = l.stage.board.drawn().map_or(ids.clone(), |c| crate::board_steps::lifted(&c.snap, &ids));

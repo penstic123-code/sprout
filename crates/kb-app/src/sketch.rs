@@ -45,9 +45,9 @@ impl Default for Sketcher {
 }
 
 impl Sketcher {
-    /// 左键现在归手绘（不是选择）。
+    /// 左键现在归手绘（不是选择，也不是"放一个"的卡片 / 文字：它们按下照走选择的手势，见 `InkTool::places`）。
     pub fn active(&self) -> bool {
-        self.tool != InkTool::Select
+        self.tool != InkTool::Select && !self.tool.places()
     }
 
     /// 工具条上点了工具、画笔、贴纸、颜色，拖了滑杆，点了收藏。选画笔就切到画笔工具，选贴纸就切到贴纸工具。

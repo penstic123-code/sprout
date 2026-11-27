@@ -92,7 +92,8 @@ impl Focus {
     }
 }
 
-/// 白板上左键做什么：选择（原来的手势）、画笔、贴纸、橡皮擦、套索。用哪种画笔、哪种贴纸在 Sketch 里。
+/// 白板上左键做什么：选择（原来的手势）、画笔、贴纸、橡皮擦、套索，再加两个"放一个"的工具：卡片、文字
+/// （点了钮先拿在手里，在白板上点一下（没拖）才建，建完回到选取）。用哪种画笔、哪种贴纸在 Sketch 里。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum InkTool {
     #[default]
@@ -101,6 +102,15 @@ pub enum InkTool {
     Deco,
     Eraser,
     Lasso,
+    Card,
+    Text,
+}
+
+impl InkTool {
+    /// 放一个的工具（卡片、文字）：按下仍走选择的手势（拖是平移），只有点一下才建。
+    pub fn places(self) -> bool {
+        matches!(self, InkTool::Card | InkTool::Text)
+    }
 }
 
 /// 正在画的一笔：点是世界坐标 [x, y, 压力]。橡皮擦这一笔擦到的笔迹先变淡，松手才发 erase。
