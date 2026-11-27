@@ -3312,10 +3312,13 @@ collapsed  = "stack"
 stack      = { back = "$paper", turns = [-1.2, 0.8], offsets = [[3, 5], [6, 9]], sep = { color = "$paper_hair", width = 0 }, pad = "$s16", name = { size = "$t_title", weight = "$w_medium", color = "$paper_ink", opacity = 1, line_height = "$lh_head", max_lines = 2, font = "$font_ui" }, name_min = 13, count = { size = "$t_doc", weight = "$w_regular", color = "$paper_ink", opacity = 1, line_height = "$lh_tight", max_lines = 1, font = "$font_ui" }, count_text = "{}", rule = { color = "$paper_ink", width = 0 }, rule_gap = "$s8", more_text = "+{}", bullet = "– ", tiny = 3, entry = { size = "$t_btn", weight = "$w_regular", color = "$paper_ink2", opacity = 1, line_height = "$lh_row", max_lines = 1, font = "$font_ui" }, more = { size = "$t_meta", weight = "$w_regular", color = "$paper_ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_ui" }, photo = 0.4, photo_fill = "$desk", tab = [18, 68, 10], tab_color = "@solid" }
 
 # 地图档（正文屏上小于 [lod] map）：每个收起的框画成一叠卡（同闪卡牌组），盖住里面的卡，里面的卡一张都不出图元（ui-redesign.md「远看规矩」细节档）。
-# 尺寸都是屏上像素：卡面圆角同卡（样张 14），区域实色页签 44 × 7（离左边 14，圆角 5），底下露两张各 5（两边各收 2、4），棱和落影取 elev。
-# 封面：框里有照片 → 第一张铺上部 56%；没有 → 卡面换成区域淡底（@tint）+ 一枚区域线图（屏上 30、最大卡宽 34%，中心在高 30% 处，@line 1.5）。
-# 线图按框的种子从 glyphs 里挑（区域没有"图标"这一项数据）。名字只写"·"前那段、16 px，不超过卡宽 85% ÷（字数 + 2）和卡高 30%；
-# 中心在高 78%（有照片）/ 64%（线图）处，后面张数按 count 的比例跟着缩。line：这一档的连线墨 55%、1.6（比近看深一档）。
+# 尺寸都是屏上像素：一叠摆在框的中心、按框的长宽比缩进 max（框在屏上比它小就是框那么大）——大区域一进这一档就是一叠，不是盖满屏幕的大淡卡。
+# 卡面圆角同卡（样张 14），区域实色页签 44 × 7（离左边 14，圆角 5），底下露两张各 5（两边各收 2、4），棱和落影取 elev。
+# 封面：框里有照片 → 第一张铺上部 56%；没有 → 卡面换成区域淡底（@tint）。
+# 字的一组竖着排、在字区（照片下那截 / 整张卡面）横竖居中：图标在上（用户在浮条"封面"里挑的线图 glyphs，没挑用 icon，区域工具的图标），
+# 名字在中间、最多 max_lines 行、每行居中，张数小字在最下。图标边长 glyph[0] × 名字字号，线宽 glyph[1]，@line；
+# 名字只写"·"前那段，从 24 px 往下取整组放得进卡宽 fit[0]、卡高 fit[1] 的最大字号——什么都不探出卡边；小于 name_min 就不画图标、把地方让给字。
+# 图标、名字、张数之间空 apart × 名字字号。line：这一档的连线墨 55%、1.6（比近看深一档）。
 [frame.cover]
 elev         = "card"
 face         = "$paper"
@@ -3329,13 +3332,16 @@ sheet_shadow = { blur = 1.5, dy = 1, spread = 0, color = "mix($shade, $clear, 0.
 photo        = 0.56
 photo_fill   = "$desk"
 base         = "@tint"
+max          = [200, 168]
 glyphs       = ["g_read", "g_write", "g_work", "g_idea", "g_run", "g_course", "g_film", "g_cook", "g_garden", "g_money", "g_jp", "g_people", "g_ideas"]
-glyph        = [30, 0.34, 0.3, 1.5]
+icon         = "frame"
+glyph        = [1.1, 1.6]
 glyph_color  = "@line"
-name         = { size = 16, weight = "$w_medium", color = "$paper_ink", opacity = 1, line_height = "$lh_tight", max_lines = 1, font = "$font_ui", tracking = 0.08 }
-count        = { size = 10.4, weight = "$w_regular", color = "$paper_ink3", opacity = 1, line_height = "$lh_tight", max_lines = 1, font = "$font_ui", tracking = 0.04 }
-name_at      = [0.78, 0.64]
-fit          = [0.85, 0.3]
+name         = { size = 24, weight = "$w_medium", color = "$paper_ink", opacity = 1, line_height = "$lh_tight", max_lines = 3, font = "$font_ui", tracking = 0.08 }
+count        = { size = 13, weight = "$w_regular", color = "$paper_ink3", opacity = 1, line_height = "$lh_tight", max_lines = 1, font = "$font_ui", tracking = 0.04 }
+name_min     = 16
+apart        = 0.3
+fit          = [0.84, 0.84]
 line         = { color = "$ink55", width = "$w_link_far" }
 
 # 区域样式三种（ui-redesign.md「白板编辑规矩」）：[frame] 本身是平纸；outline 只有边线（区域色深一档 1.5，往框里收）；none 只剩名字。

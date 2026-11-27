@@ -147,6 +147,8 @@ impl Cards {
             return None;
         }
         let look = self.looks.frame(theme, basis, inst);
+        // 地图档的一叠只占框中心一块固定大小的地（cover.rs `place`）：画、命中、连线端点都用这一块。
+        let rect = if cx.far == Far::Map { cover::place(rect, &look.cover, cx.dpr) } else { rect };
         let children = &sp.spaces[space].children;
         let cover = self.covers.entry(space).or_insert_with(|| children.iter().find_map(|&c| basis.contents.get(&sp.items[c].node)?.image_src.clone())).as_ref();
         // 索引卡上的子项标题：frame.rs 只为写得下的那几行来取。
