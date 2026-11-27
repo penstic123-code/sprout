@@ -121,7 +121,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 
 **已设计未施工的线程**（施工的包把它们挪进上表、登记进 check-rules R14 名单；主人见 [ownership.md](ownership.md)）：
 
-- kb-app 播放线程（player.rs，线程名 kb-player，第一次放录音时起）：rodio 放录音、opener 打开视频；界面发命令，每帧不等锁读"在放哪条、放到哪"。录音波形探测走 background.rs 的 `Latest`（media_probe.rs），不另起线程；缓存在 `.kb/cache/media/`。
+- 〔已施工，已登记 R14〕kb-app 播放线程（player.rs，线程名 kb-player，第一次放录音时起）：rodio 放录音、opener 打开视频；界面发命令，每帧不等锁读"在放哪条、放到哪"。录音波形探测走 background.rs 的 `Latest`（media_probe.rs），不另起线程；缓存在 `.kb/cache/media/`。
 - kb-store 备份线程（[design/sync.md](design/sync.md)）：慢的复制在这里，一致点由写入线程的 `Job::Backup` 给。不许写库。
 - kb-sync 同步线程（[design/sync.md](design/sync.md)）：读写中转文件夹、加解密；远端操作交给命令线程。不许调 `exec`、碰写入线程。
 - 视图出数、媒体探测不是新线程：各是 kb-app `background.rs` 里的一处。
