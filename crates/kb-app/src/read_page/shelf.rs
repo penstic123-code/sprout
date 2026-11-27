@@ -15,7 +15,7 @@ use kb_theme::{ReadRule, Rgba, Theme};
 use kb_ui::{Event, Flags, Ui, id::Id as UiId};
 
 use super::Book;
-use crate::{image_pick::Pick, overlays::PageIn};
+use crate::{image_pick::Pick, ops::Request, overlays::PageIn, progress_row, transfer::{Kind, Phase}};
 
 fn id(part: &str) -> UiId {
     UiId::new("read_shelf").part(part)
@@ -33,6 +33,10 @@ pub struct Shelf {
     button: Option<Id>,
     /// 加书的选文件框（选完由 `take` 交出文件，ReadPage 发导入）。
     pick: Pick<Vec<PathBuf>>,
+    /// 导入的进度 / 出错（和收集盒同一份，board_page 收到回信时一起放进来）：顶行下面画进度行，出错只剩一句原因和 ×。
+    pub import: Phase,
+    /// 这一帧要发的命令（× 停掉导入）。
+    pub asks: Vec<Request>,
 }
 
 /// 一本书的书脊宽、书高、封面宽（逻辑像素）：宽按页数，高按书 id 在 tall 里定一个（同一本书总是同样高）。
@@ -100,6 +104,11 @@ impl Shelf {
         let [bw, bh] = theme.ui_style("read_open", &[]).size.map(|v| v * d);
         let bx = tx + (theme.ui_style("read_count", &[]).title.size * count.chars().count() as f32 + r.tool_gap) * d;
         ui.button_as(id("add"), [bx, hy, bx + bw, hy + bh], Some(Icon::Plus), &r.add, "read_open", Flags::default());
+        if self.import != Phase::Idle {
+            let row = theme.ui_style("import_row", &[]).size[1] * d;
+            let rect = [hx, hy + hh, f.area[2] - hx, hy + hh + row];
+            progress_row::frame(ui, rect, &progress_row::In { theme, d, phase: &self.import, verb: "导入", stop: id("import-stop"), right: false });
+        }
         if books.is_empty() {
             let (w, h) = (r.slot[0] * d, r.slot[1] * d);
             let cx = (f.area[0] + f.area[2]) / 2.0;
@@ -146,7 +155,7 @@ impl Shelf {
 
     /// 开选书框（只认书架读得了的 PDF）。
     fn pick_books(&mut self) {
-        self.pick.start(|| rfd::FileDialog::new().add_filter("PDF", &["pdf"]).pick_files().unwrap_or_default());
+        self.pick.start(|d| d.add_filter("PDF", &["pdf"]).pick_files().unwrap_or_default());
     }
 
     /// 选完的书：交给 ReadPage 发导入（导入建书卡，书架从快照里读它）。
@@ -158,6 +167,13 @@ impl Shelf {
     pub fn handle(&mut self, events: &[Event]) -> Option<Id> {
         if events.iter().any(|e| matches!(*e, Event::Clicked(i) if i == id("add"))) {
             self.pick_books();
+        }
+        if events.iter().any(|e| matches!(*e, Event::Clicked(i) if i == id("import-stop"))) {
+            if self.import.running() {
+                self.asks.push(Request::Stop(Kind::Import));
+            } else {
+                self.import = Phase::Idle;
+            }
         }
         events.iter().any(|e| matches!(*e, Event::Clicked(i) if i == id("open"))).then_some(self.button).flatten()
     }

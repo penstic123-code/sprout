@@ -413,7 +413,10 @@ impl BoardPage {
                 self.look(&settings);
             }
             Reply::Look(settings) => self.look(&settings),
-            Reply::Transfer(Kind::Import, phase) => self.overlays.inbox.import = phase,
+            Reply::Transfer(Kind::Import, phase) => {
+                self.overlays.read.set_import(phase.clone());
+                self.overlays.inbox.import = phase;
+            }
             Reply::Transfer(Kind::Export, phase) => self.overlays.settings.export.phase = phase,
             Reply::Found(q, hits, chats) => self.search.found(q, hits, chats, cx.snap, cx.theme),
             Reply::Read(name, v) => {
