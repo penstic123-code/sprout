@@ -80,8 +80,9 @@ Knowledge Engine 程序入口。
 | `src/egui_layer.rs` | 167 | egui 只做文字输入（architecture.md 第 1 节第 2 条决定）：这里管 egui-winit 的状态（键盘、输入法）、 |
 | `src/fake.rs` | 425 | 假数据，只给性能测试用（`kb-app --fake`）：平时画的是知识库里的真实数据。默认 2000 个节点（`--nodes N` 改数量）分在六个区域（六种色板）。 |
 | `src/float_bar/enter.rs` | 16 | 角上的圆钮（ui-redesign.md「打开 / 进入」：钮 30px，离角 10px）：选中文件夹 / 区域时右上角里面的"进入"（点它和双击一样飞进去）， |
-| `src/float_bar/mod.rs` | 434 | 两级浮条（kb-ui 画，ui-redesign.md「白板编辑规矩」浮条、预览）：选中物上方的一排图标钮，钮上画着当前值。 |
-| `src/float_bar/options.rs` | 152 | 浮条每颗钮对应的一组选项（数据）：一级钮有哪几颗、点开后列哪些选项、每个选项写什么（`PatchEdit`）和胶囊长什么样（一张样卡的样式）。 |
+| `src/float_bar/mod.rs` | 447 | 两级浮条（kb-ui 画，ui-redesign.md「白板编辑规矩」浮条、预览）：选中物上方的一排图标钮，钮上画着当前值。 |
+| `src/float_bar/options.rs` | 176 | 浮条每颗钮对应的一组选项（数据）：一级钮有哪几颗、点开后列哪些选项、每个选项写什么（`PatchEdit`）和胶囊长什么样（一张样卡的样式）。 |
+| `src/float_bar/panel.rs` | 36 | 卡面面板的摆法（一个函数算出全部矩形）：上面一组卡面格子按主题列数换行，下面一行颜色（跟框走、色格、自选色入口）。 |
 | `src/float_bar/select.rs` | 88 | 浮条要知道的选区：是卡、是区域，还是混选；要改的是哪几个实例；它们此刻的颜色、卡面、边框……（都一样就是那个值，不一样就是 None）。 |
 | `src/float_shots.rs` | 138 | 浮条和右键菜单的离屏截图（`kb-app <库> --shots float <目录>`）：选中一张卡（一级）、展开颜色调色板、展开卡面（指着便利贴 = 预览）、 |
 | `src/focus.rs` | 34 | 视口一开始对准哪里：规则，不画东西。 |
@@ -738,7 +739,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/field.rs` | 76 | 样式字段的两个通用操作，所有样式结构都靠它们，字段只在 style.rs 里列一次： |
 | `src/ink.rs` | 188 | [stroke]、[brush.<名>]、[deco.<名>]：手绘的样子和手感（design/ink.md）。笔迹粗细是世界单位，跟着白板缩放（矢量）； |
 | `src/lib.rs` | 43 | 主题：读主题文件，分层合并，算出最终样式（design/visual.md 5.1、5.2）。 |
-| `src/load.rs` | 293 | 加载：内置默认主题在最下面，用户文件一层层盖上去，合并成一棵 TOML 树后再换 token、转类型。 |
+| `src/load.rs` | 301 | 加载：内置默认主题在最下面，用户文件一层层盖上去，合并成一棵 TOML 树后再换 token、转类型。 |
 | `src/me.rs` | 49 | [ui.me]：个人页的版面数（design/ui-redesign.md「个人页规矩」，样张 v3-me.js 的 ME）。 |
 | `src/oklab.rs` | 110 | sRGB ↔ OKLab / OKLCH 的换算，公式照 CSS Color 4（Björn Ottosson 的矩阵）。 |
 | `src/page.rs` | 195 | [ui.page]、[ui.page_text]、[ui.page_print]、[ui.page_edit]：编辑页的版面、字、照片、编辑（design/editor.md「编辑页」「主题段」）； |
@@ -748,7 +749,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/region.rs` | 92 | 区域色：一个色源，一个推导函数（restyle-v3.md 1.6、ui-redesign.md「材质系统」）。 |
 | `src/search.rs` | 11 | [ui.search_at]：搜索面板摆在哪。面板、输入行、行的样子是普通部件（[ui.search*]）；离窗口顶是窗口高的几分之几， |
 | `src/style.rs` | 456 | 节点样式的字段表。加一个外观字段只改这里（design/visual.md 5.6）： |
-| `src/theme.rs` | 1069 | 主题的结构和"算出最终样式"（design/visual.md）。 |
+| `src/theme.rs` | 1085 | 主题的结构和"算出最终样式"（design/visual.md）。 |
 | `src/type_rule.rs` | 27 | 字的规矩（restyle-v3.md 1.4）：字距按字号取档。汉字小字要松、大字要紧。 |
 | `src/untitled.rs` | 24 | 标题显示的唯一规则（主人 2026-11-26）：标题是空的（新建的卡没写标题），哪里显示标题都写 `[global.untitled]` 的字、 |
 | `src/watch.rs` | 24 | 热重载的"看文件"：后台线程定时比较修改时间，变了就回调（plan.md 5.5）。 |
@@ -780,7 +781,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/state.rs` | 65 | 跨帧要记住的东西：谁按着、谁有焦点、弹出的菜单、滚动位置、面板收起、过渡状态表、命中表、合好的部件样式。 |
 | `src/ui.rs` | 230 | 一帧的界面：立即模式。调用方每帧一个 Ui：Ui::new → 按层从下往上摆控件（`layer`）→ finish，拿到 DrawList 和事件。 |
 | `src/widgets/button.rs` | 37 | 按钮：可带图标；有图标时图标靠左、文字跟在后面，没有图标文字居中。外观默认取部件 button（胶囊钮），也可以换成别的部件： |
-| `src/widgets/capsule.rs` | 142 | 选项胶囊（浮条第二级的卡面、边框、标题装饰、字号、区域样式，ui-redesign.md「白板编辑规矩」浮条）：一枚写着样字的小胶囊， |
+| `src/widgets/capsule.rs` | 114 | 选项胶囊（浮条第二级的卡面、边框、标题装饰、字号、区域样式，ui-redesign.md「白板编辑规矩」浮条）：一枚写着样字的小胶囊， |
 | `src/widgets/chat_list.rs` | 462 | 聊天消息列表：用户的话是靠右的气泡，AI 的文字直接排（Markdown：段落、列表、粗体、行内代码）， |
 | `src/widgets/check.rs` | 18 | 勾选：淡墨细框的小方块（部件 check），勾上变成墨块（check_selected），中间一个勾（颜色取 title， |
 | `src/widgets/divider.rs` | 15 | 分隔线：宽大于高画横线，否则画竖线，穿过矩形正中。 |

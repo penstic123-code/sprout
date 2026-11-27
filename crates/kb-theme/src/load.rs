@@ -144,6 +144,14 @@ fn build(mut tree: Table) -> Result<Theme, String> {
     if let Some(n) = bar.faces.iter().find(|n| !theme.toolbar.faces.contains_key(*n)) {
         return Err(format!("[toolbar] faces 里没有卡面 {n} 的名字"));
     }
+    let named = [("border", &bar.borders), ("heading", &bar.headings), ("size", &bar.sizes), ("style", &bar.region_styles)];
+    for (group, list) in named {
+        // 区域样式在最前多一格"托盘"（不写）。
+        let want = list.len() + usize::from(group == "style");
+        if bar.names.get(group).map(Vec::len) != Some(want) {
+            return Err(format!("[float_bar] names.{group} 要 {want} 个名字，和名单一一对应"));
+        }
+    }
     let cover = &theme.frame.cover;
     if let Some(g) = cover.glyphs.iter().chain(std::iter::once(&cover.icon)).find(|g| !theme.doodle.contains_key(*g)) {
         return Err(format!("[frame.cover] glyphs / icon 里的线图 {g} 不在 [doodle] 里"));

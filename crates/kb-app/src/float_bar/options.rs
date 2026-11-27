@@ -67,6 +67,29 @@ pub struct Opt {
     pub look: NodeStyle,
     /// 字号相对中档的倍数（只有"字号"这组不是 1）。
     pub scale: f32,
+    /// 选项底下的短名字（卡面取 [toolbar] faces，其余取 [float_bar] names；封面线图不写名字）。
+    pub name: String,
+}
+
+/// 这个选项底下写什么字。
+fn name_of(theme: &Theme, edit: &PatchEdit) -> String {
+    let b = &theme.float_bar;
+    // 名字按名单顺序排：第 k 个选项的名字是 names[组][k]；区域样式最前多一格（不写 = 托盘）。
+    let pick = |group: &str, list: &[String], n: &Option<String>, lead: usize| {
+        let k = match n {
+            Some(n) => list.iter().position(|x| x == n).map(|k| k + lead),
+            None => Some(0),
+        };
+        k.and_then(|k| b.names.get(group)?.get(k)).cloned().unwrap_or_default()
+    };
+    match edit {
+        PatchEdit::Face(n) => n.as_ref().and_then(|n| theme.toolbar.faces.get(n)).cloned().unwrap_or_default(),
+        PatchEdit::Border(n) => pick("border", &b.borders, n, 0),
+        PatchEdit::Heading(n) => pick("heading", &b.headings, n, 0),
+        PatchEdit::Text(n) => pick("size", &b.sizes, n, 0),
+        PatchEdit::Frame(n) => pick("style", &b.region_styles, n, 1),
+        _ => String::new(),
+    }
 }
 
 type Make = fn(Option<String>) -> PatchEdit;
@@ -148,5 +171,6 @@ fn option(g: Group, theme: &Theme, sel: &Sel, edit: PatchEdit, on: bool) -> Opt 
         (PatchEdit::Glyph(_), _) => (NodeStyle::default(), 1.0),
         _ => (card_look(theme, tint, Some(&edit)), 1.0),
     };
-    Opt { edit, on, look, scale }
+    let name = name_of(theme, &edit);
+    Opt { edit, on, look, scale, name }
 }

@@ -123,10 +123,26 @@ pub struct FloatBar {
     pub kinds: Vec<String>,
     /// 框的留白几档（"⋯"里的"留白"点开）：屏上顺序，tier 是命令设置 `[space] pads` 的下标，不写 = 标准。
     pub pads: Vec<PadStep>,
-    /// 选项胶囊里的样字。
-    pub sample: String,
+    /// 选项胶囊里的样字：`text` 给字号和区域样式用，`heading` 给标题装饰用（真字写在真装饰下面）。
+    pub sample: Samples,
+    /// 卡面面板每行放几格（多了换行）。
+    pub face_cols: f32,
+    /// 一个选项格多大 [宽, 高]（逻辑像素）：胶囊在上、名字在下。
+    pub cell: [f32; 2],
+    /// 标题装饰那组样字相对部件字号的倍数（"标题"二字放大一点，装饰才看得清）。
+    pub heading_scale: f32,
+    /// 选项底下的短名字：组名（border / heading / size / style）→ 按对应名单顺序排的名字（不按名字查：`thick` 这类键名归 check-look V5 管）；
+    /// 区域样式在最前多一格"托盘"（不写）；卡面的名字在 [toolbar] faces。
+    pub names: HashMap<String, Vec<String>>,
     /// 复制出来错开多少（世界单位，ui-redesign.md「更多 / 右键」）。
     pub dup_offset: f64,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Samples {
+    pub text: String,
+    pub heading: String,
 }
 
 /// [toolbar]：工具条上的字都是数据。tags：每颗钮的名字（悬停小签，键是钮名）；faces：`[float_bar] faces` 每种卡面在"卡片"钮菜单里的名字

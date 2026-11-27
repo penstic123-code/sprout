@@ -10,15 +10,14 @@ use kb_scene::{
 };
 use kb_theme::{NodeStyle, SurfaceStyle};
 
-use crate::{Event, Flags, Icon, Id, geom, ui::Ui};
+use crate::{Event, Flags, Id, geom, ui::Ui};
 
-/// 胶囊里画什么：卡面、边框、标题装饰画一张缩小的真卡（和白板上同一个画法，不写样字），字号和区域样式写样字。
+/// 胶囊里画什么：卡面、边框画一张缩小的真卡（和白板上同一个画法，不写样字），字号、标题装饰和区域样式写样字（标题装饰压在真字上，几何同卡）。
 #[derive(Clone, Copy)]
 pub enum Sample<'a> {
     Text(&'a str),
     Face,
     Border,
-    Heading,
 }
 
 impl Ui<'_> {
@@ -38,23 +37,6 @@ impl Ui<'_> {
         let mini = self.caption_rect(drawn);
         let m = self.look("float_btn", 0).padding * self.dpr / 2.0;
         self.capsule_body(geom::inset(mini, m), sample, look, text_scale);
-        self.caption(drawn, name);
-        if r.clicked {
-            self.emit(Event::Clicked(id));
-        }
-    }
-
-    /// 标题钮：一个 H，当前标题装饰（荧光笔 / 下划线 / 页签）压在它上面，一眼是"这是标题"，不画替身墨条。
-    pub fn captioned_heading(&mut self, id: Id, rect: Rect, name: &str, look: &NodeStyle, flags: Flags) {
-        let (r, drawn, _) = self.pressable(id, rect, "float_btn", flags);
-        let mini = self.caption_rect(drawn);
-        let (d, tab_k) = (self.dpr, self.look("float_cap", 0).band);
-        let side = self.look("icon", 0).size[0] * d;
-        let [cx, cy] = geom::center(mini);
-        let box_ = [cx - side / 2.0, cy - side / 2.0, cx + side / 2.0, cy + side / 2.0];
-        decor::tab(self.sink(), &look.hl, box_, d * tab_k, 1.0);
-        decor::line_marks(self.sink(), &look.hl, [box_[0], side], [box_[1], side], d, 1.0);
-        self.draw_icon(Icon::Heading, box_, look.title.color.0);
         self.caption(drawn, name);
         if r.clicked {
             self.emit(Event::Clicked(id));
@@ -85,7 +67,7 @@ impl Ui<'_> {
         let inner_radius = (radius - s.padding * d).max(0.0);
         let label = match sample {
             Sample::Text(l) => l,
-            Sample::Face | Sample::Border | Sample::Heading => return self.mini_card(inner, sample, look, tab_k, op),
+            Sample::Face | Sample::Border => return self.mini_card(inner, look, tab_k, op),
         };
         // 页签先画、下半截压在胶囊底下，同白板上的卡（decor.rs）。
         decor::tab(self.sink(), &look.hl, inner, d * tab_k, op);
@@ -107,15 +89,12 @@ impl Ui<'_> {
         self.draw_text(inner, 0.0, label, &t, op, Align::Center);
     }
 
-    /// 缩小的一张卡（卡面 / 边框 / 标题装饰的样子）：纸（影、面、棱、纸边）走 `sheet::paint`，边框是卡上同一条线（宽、色、虚线按真值，不缩）；
-    /// 标题装饰那一种在卡里放一条代替标题的墨条，装饰（荧光笔、下划线、页签）压在它上面，几何同卡（decor.rs）。
+    /// 缩小的一张卡（卡面 / 边框的样子）：纸（影、面、棱、纸边）走 `sheet::paint`，边框是卡上同一条线（宽、色、虚线按真值，不缩）。
     /// 纸的尺寸单位按 `[ui.float_cap] band` 缩（影、圆角、棱跟着），免得卡的圆角比胶囊还大。
-    fn mini_card(&mut self, inner: Rect, sample: Sample, look: &NodeStyle, shrink: f32, op: f32) {
+    fn mini_card(&mut self, inner: Rect, look: &NodeStyle, shrink: f32, op: f32) {
         let d = self.dpr;
         let k = d * shrink;
         let rect = geom::inset(inner, 2.0 * d);
-        let h = geom::height(rect);
-        let ink = look.title.color.alpha(op);
         self.with_painter(0, op, |p| {
             p.k = k;
             // 页签先画、下半截压在纸下。
@@ -129,13 +108,6 @@ impl Ui<'_> {
             if line > 0.0 {
                 let h2 = line / 2.0;
                 p.line(&path::round_rect(rect[0] + h2, rect[1] + h2, rect[2] - h2, rect[3] - h2, (r - h2).max(0.0)), look.stroke.color, line, look.stroke.dash.0.map(|v| v * d), 0);
-            }
-            if matches!(sample, Sample::Heading) {
-                // 代替标题的墨条：卡的中间一横条（高度、两头留白都按 band 从卡高推出来），装饰压在它上面，条本身再收细一圈。
-                let bar = geom::inset(rect, h / 2.0 * shrink);
-                let (bw, bh) = (geom::width(bar), geom::height(bar));
-                decor::line_marks(p.out, &look.hl, [bar[0], bw], [bar[1], bh], k, op);
-                p.out.push(Prim::Fill { rect: geom::inset(bar, bh / 2.0 * shrink), radius: bh, corner: 1.0, color: ink });
             }
         });
     }
