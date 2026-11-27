@@ -9,14 +9,14 @@
 # 桌面一套（desk tray inset panel face ink ink2 ink3 shade sink 十个）是"暖白"；冷灰、深色在 styles/ 里整套换（设置 [look] style，
 # themes.rs 盖在这份上面）。别的颜色都由这几个 mix() 推出来，跟着换。
 # ── 面：桌面 < 托盘 < 内嵌 < 面板 < 纸。纸是全屏最亮的，不用纯白。
-desk    = "#ECE9E4"
+desk    = "#F3ECDF"
 desk_hi = "mix($desk, #FFFFFF, 0.45)"   # 亮一点的桌面：周历今天这一列
-tray    = "#E0DCD5"
-inset   = "#F1EEE9"
-panel   = "#F8F6F2"
-face    = "#FDFCFA"
+tray    = "#E8DFCF"
+inset   = "#F7F1E6"
+panel   = "#FBF8F1"
+face    = "#FFFDF8"
 hover   = "mix($face, $clear, 0.45)"    # 平放的行、图标钮被指着：垫半层纸色
-sink    = "#F4F1EA"                     # 浅槽底（日程坐标面）：oklch(0.958 0.009 85)，比桌面亮一点（比桌面暗会发灰）
+sink    = "#F8F1E2"                     # 浅槽底（日程坐标面）：oklch(0.958 0.009 85)，比桌面亮一点（比桌面暗会发灰）
 plate   = "mix($desk, $face, 0.4)"      # 区域的平纸（没选色的区域）：比桌面亮一点，深色桌面上同样往纸色走一点
 # ── 纸上的一套：卡、编辑页的纸、纸叠、卡上的组件只引这四个。浅色桌面上就是面和墨本身；深色桌面（styles/dark.toml）
 #    外壳换成暗色，纸仍是被灯照着的象牙纸，只改这四个
@@ -187,7 +187,7 @@ t_lead    = 16
 t_ask     = 44   # 闪卡复习：短问题（≤ 6 字）、长问题、答案（ui-redesign.md「闪卡规矩」复习卡）
 t_ask2    = 28
 t_answer  = 19
-seal      = "#EBE6DE"   # 闪卡封纸：比卡面暗、略暖（restyle-v3.md 1.6，只在 [recall.seal] 用）
+seal      = "#EDE4D3"   # 闪卡封纸：比卡面暗、略暖（restyle-v3.md 1.6，只在 [recall.seal] 用）
 u_meta  = 12
 u_ctrl  = 13
 u_body  = 15
@@ -3366,7 +3366,7 @@ rule       = { color = "$ink", width = 0 }
 # 名字底下垫一块桌面色（back，四周多 back_pad）：放大到最小字号、压到线或卡上时还读得出（ui-redesign.md「远看规矩」区域名）。
 label      = { size = "$t_region", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_tight", max_lines = 1, font = "$font_ui", tracking = 0.08 }
 count      = { size = "$t_sub", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_tight", max_lines = 1, font = "$font_ui" }
-tab        = { pad = ["$s2", "$s6"], chip = [18, 9], gap = "$s10", back = "$desk", back_pad = ["$s8", "$s2"], back_radius = "$r_s" }
+tab        = { pad = ["$s2", "$s6"], chip = [18, 9], gap = "$s10", glyph = 16, back = "$desk", back_pad = ["$s8", "$s2"], back_radius = "$r_s" }
 open       = 48
 peek       = 32
 hysteresis = 12

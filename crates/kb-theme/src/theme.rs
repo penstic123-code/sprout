@@ -241,6 +241,8 @@ pub struct FrameTab {
     pub pad: [f32; 2],
     pub chip: [f32; 2],
     pub gap: f32,
+    /// 挑过封面线图时，名字前那枚线图的边长（世界单位）。
+    pub glyph: f32,
     /// 名字底下垫的一块（样张 j 的桌面色）：名字放大到最小屏幕字号、压到线或别的卡上时还读得出。
     /// back_pad = [左右, 上下] 多出的边，back_radius 圆角，都和名字一起缩放（世界单位）。
     pub back: Rgba,
