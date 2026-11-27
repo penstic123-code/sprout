@@ -15,7 +15,42 @@ use crate::{Event, Flags, Id, geom, ui::Ui};
 impl Ui<'_> {
     /// text_scale：字号相对部件字号的倍数（"字号"那组选项用，其余传 1）。
     pub fn capsule(&mut self, id: Id, rect: Rect, label: &str, look: &NodeStyle, text_scale: f32, flags: Flags) {
-        let (r, drawn, s) = self.pressable(id, rect, "float_cap", flags);
+        let (r, drawn, _) = self.pressable(id, rect, "float_cap", flags);
+        self.capsule_body(drawn, label, look, text_scale);
+        if r.clicked {
+            self.emit(Event::Clicked(id));
+        }
+    }
+
+    /// 一级钮：整块是一颗钮（`float_btn`），上面是当前值的小胶囊（样子同 `capsule`），底下一行短名字。
+    /// 名字行高取 `[ui.float_btn].band`；小胶囊占名字行以上的部分。
+    pub fn captioned_capsule(&mut self, id: Id, rect: Rect, name: &str, label: &str, look: &NodeStyle, text_scale: f32, flags: Flags) {
+        let (r, drawn, _) = self.pressable(id, rect, "float_btn", flags);
+        let mini = self.caption_rect(drawn);
+        let m = self.look("float_btn", 0).padding * self.dpr / 2.0;
+        self.capsule_body(geom::inset(mini, m), label, look, text_scale);
+        self.caption(drawn, name);
+        if r.clicked {
+            self.emit(Event::Clicked(id));
+        }
+    }
+
+    /// 钮名字行以上剩下的那块：小图画在里面。
+    pub fn caption_rect(&mut self, rect: Rect) -> Rect {
+        let band = self.look("float_btn", 0).band * self.dpr;
+        [rect[0], rect[1], rect[2], rect[3] - band]
+    }
+
+    /// 钮底下的一行名字（字取 `float_btn` 的标题样式）；要画在钮之后，免得被钮底盖住。
+    pub fn caption(&mut self, rect: Rect, name: &str) {
+        let s = self.look("float_btn", 0);
+        let line = s.band * self.dpr;
+        self.draw_text([rect[0], rect[3] - line, rect[2], rect[3]], 0.0, name, &s.title, s.opacity, Align::Center);
+    }
+
+    /// 胶囊本体：底、边、标题装饰、样字，画在 drawn 里（外观取 `[ui.float_cap]`）。
+    fn capsule_body(&mut self, drawn: Rect, label: &str, look: &NodeStyle, text_scale: f32) {
+        let s = self.look("float_cap", 0);
         let (em, tab_k) = (s.em, s.band);
         let d = self.dpr;
         let op = s.opacity;
@@ -38,8 +73,5 @@ impl Ui<'_> {
         let (w, top) = (label.chars().count() as f32 * t.size * em * d, mid[1] - line / 2.0);
         decor::line_marks(self.sink(), &look.hl, [mid[0] - w / 2.0, w], [top, line], d, op);
         self.draw_text(inner, 0.0, label, &t, op, Align::Center);
-        if r.clicked {
-            self.emit(Event::Clicked(id));
-        }
     }
 }

@@ -21,6 +21,21 @@ pub enum Group {
 }
 
 impl Group {
+    /// 一级钮底下的短名字（2 个字）。
+    pub fn label(self) -> &'static str {
+        match self {
+            Group::Color => "颜色",
+            Group::Face => "卡面",
+            Group::Border => "边框",
+            Group::Heading => "标题",
+            Group::Size => "字号",
+            Group::Style => "风格",
+            Group::Cover => "封面",
+            Group::More => "更多",
+            Group::Pad => "留白",
+        }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Group::Color => "color",
