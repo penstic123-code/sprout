@@ -1,6 +1,6 @@
 //! 收集盒页（restyle-v3.md 1.14 同法，ui-redesign.md「收集盒规矩」）：盖住白板露出来的那块（和闪卡页一样在白板页面里，聊天面板留着）。
 //! 样子是图书馆的卡片目录柜：顶行名字 + 张数 + 时间 / 主题切换；昨晚整理一行（点开逐张、每张能撤回）；柜子里一排抽屉面，
-//! 点面换开的那格；拉开那格里一列列卡，去处色签点一下照建议放过去（卡朝右上飞走）。整页可竖滚。
+//! 点面换开的那格；拉开那格的头一行点一下折起 / 展开；拉开那格里一列列卡，去处色签点一下照建议放过去（卡朝右上飞走）。整页可竖滚。
 //! 数据只经命令拿（`inbox`、`last_organize`，ops.rs 的 Read；照办和撤回是 Act），快照换了版本才重取；页没开时只数待整理几张
 //! （`query` 的 total），聊天面板的黄点按它亮。
 //! 摆放在 place.rs（唯一的函数），一张卡的版面和画法在 card.rs，读回答和分抽屉在 data.rs。
@@ -42,6 +42,10 @@ pub struct InboxPage {
     pub drawer: usize,
     /// 昨晚整理展开了。
     pub last_open: bool,
+    /// 折起的抽屉（按名字记，时间 / 主题来回切也认得；只在本次运行里记，设置里没有页面状态可借）。
+    folded: HashSet<String>,
+    /// 拉开那格的卡区高度 1 ↔ 0（折起 / 展开的过渡）。
+    fold: Motion<f32>,
     /// 待整理几张：页开着时是 `inbox` 的 waiting，没开时是 `query` 的 total。聊天面板的黄点读它。
     pub waiting: usize,
     /// 交给白板页面的：点开的卡、白板（`pick`；托盘点开的也放这里）。
@@ -161,6 +165,11 @@ impl InboxPage {
         self.stamp = Some(stamp);
     }
 
+    /// 截图用：第 i 格折起（要先 `refresh` 过，抽屉才有）。
+    pub(crate) fn fold_drawer(&mut self, i: usize) {
+        self.folded.extend(self.drawers.get(i).map(|dr| dr.name.clone()));
+    }
+
     /// 拉开那格里的第 i 样。
     fn entry(&self, i: usize) -> Option<card::What<'_>> {
         what(&self.data, *self.drawers.get(self.drawer)?.entries.get(i)?)
@@ -192,11 +201,21 @@ impl Overlay for InboxPage {
         let name_w = paint::width(&mut self.measure, theme, "收集盒", &page.title) * d;
         let count = self.waiting.to_string();
         let count_w = paint::width(&mut self.measure, theme, &count, &page.minor) * d;
-        let n = place::Counts { name_w, count_w, last: !self.last.placed.is_empty(), last_rows: if self.last_open { self.last.placed.len() } else { 0 }, drawers: self.drawers.len(), progress: self.import != Phase::Idle };
+        let n = place::Counts { name_w, count_w, last: !self.last.placed.is_empty(), last_rows: if self.last_open { self.last.placed.len() } else { 0 }, drawers: self.drawers.len(), progress: self.import != Phase::Idle, reveal: 1.0 };
         let (open, group, last_open) = (self.drawer, self.group, self.last_open);
+        // 折起 / 展开：按抽屉名认轨道，第一次看到直接落在目标上。
+        self.fold.reduced = f.reduced;
+        let folded = self.drawers.get(open).is_some_and(|dr| self.folded.contains(&dr.name));
+        let key = self.drawers.get(open).map_or(0, |dr| dr.name.bytes().fold(0u64, |h, b| h.wrapping_mul(31).wrapping_add(b as u64)));
+        let reveal = self.fold.drive(key, if folded { 0.0 } else { 1.0 }, theme.transition("inbox_fold"), f.now);
+        let n = place::Counts { reveal, ..n };
         let Self { data, last, drawers, measure, flying, fly: motion, import, layouts, serial, .. } = self;
         let entries: Vec<card::What> = drawers.get(open).map_or_else(Vec::new, |dr| dr.entries.iter().filter_map(|e| what(data, *e)).collect());
         let mut p = place::places(theme, f.area, d, &n, |cw| {
+            // 折到底就不排卡（一千张卡折起来时不白排）；展开时按下面的版面缓存。
+            if reveal <= 0.0 {
+                return Vec::new();
+            }
             let key = LayoutKey { serial: *serial, theme: theme.version, dpr: d.to_bits(), drawer: open, col: cw.to_bits() };
             if layouts.as_ref().is_none_or(|(k, _)| *k != key) {
                 *layouts = Some((key, entries.iter().map(|w| card::layout(theme, measure, w, cw, d, false)).collect()));
@@ -235,10 +254,15 @@ impl Overlay for InboxPage {
                 out.push(Prim::Line { points: vec![[p.cab[0] + cab.padding * d, p.sep], [p.cab[2] - cab.padding * d, p.sep]], color: cab.sep.color.0, width: cab.sep.width * d });
                 let head = paint::style(theme, &["inbox_drawer"], None);
                 let hy = |t: &kb_theme::TextStyle| (p.head[1] + p.head[3] - t.line(d)) / 2.0;
-                paint::text(&mut out, theme, [p.head[0], hy(&head.title)], p.all[0] - p.head[0], &dr.name, &head.title, d, Align::Start);
+                // 头一行整行点一下折起 / 展开，箭头在最左（和昨晚整理同一副箭头：开着朝上、折着朝下）。
+                ui.button_as(id("fold"), p.head, None, "", "inbox_hit", Flags::default());
+                let side = paint::style(theme, &["inbox_undo"], None).size[0] * d;
+                ui.icon([p.head[0], (p.head[1] + p.head[3] - side) / 2.0, p.head[0] + side, (p.head[1] + p.head[3] + side) / 2.0], if folded { Icon::ChevronDown } else { Icon::ChevronUp }, "inbox_undo");
+                let tx = p.head[0] + side + head.padding * d / 2.0;
+                paint::text(&mut out, theme, [tx, hy(&head.title)], p.all[0] - tx, &dr.name, &head.title, d, Align::Start);
                 let nw = paint::width(measure, theme, &dr.name, &head.title) * d;
                 let info = format!("{} · {} 张", dr.date, dr.entries.len());
-                let ix = p.head[0] + nw + head.padding * d;
+                let ix = tx + nw + head.padding * d;
                 paint::text(&mut out, theme, [ix, hy(&head.minor)], p.all[0] - ix, &info, &head.minor, d, Align::Start);
                 ui.prims(std::mem::take(&mut out));
                 if entries.iter().any(|w| matches!(w, card::What::Card(Item { dest: Some(_), .. }))) {
@@ -248,6 +272,12 @@ impl Overlay for InboxPage {
             ui.prims(std::mem::take(&mut out));
             // 卡列。
             let fly_to = paint::style(theme, &["inbox_fly"], None);
+            // 折起 / 展开途中卡按卡区裁；停稳了才有点按块。
+            let settled = reveal >= 1.0;
+            if !settled {
+                out.push(Prim::Layer { clip: p.body, alpha: 1.0, transform: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0] });
+                ui.prims(std::mem::take(&mut out));
+            }
             for (i, ((w, l), r)) in entries.iter().zip(layouts).zip(&p.cards).enumerate() {
                 let l = l.at(*r);
                 // 飞走：0 → 1，走完就不画（数据回来时它本来就不在了）。
@@ -257,7 +287,9 @@ impl Overlay for InboxPage {
                     continue;
                 }
                 let hover = k == 0.0 && over.is_some_and(|q| contains(*r, q));
-                ui.button_as(id("card").child(i), *r, None, "", "inbox_hit", Flags::default());
+                if settled {
+                    ui.button_as(id("card").child(i), *r, None, "", "inbox_hit", Flags::default());
+                }
                 let region = match w {
                     card::What::Card(it) => it.tint.as_deref(),
                     card::What::Board(_) => None,
@@ -274,12 +306,18 @@ impl Overlay for InboxPage {
                     out.push(Prim::Unlayer);
                 }
                 ui.prims(std::mem::take(&mut out));
-                if l.dest != [0.0; 4] && k == 0.0 {
+                if l.dest != [0.0; 4] && k == 0.0 && settled {
                     ui.button_as(id("dest").child(i), l.dest, None, "", "inbox_hit", Flags::default());
                 }
             }
+            if !settled {
+                out.push(Prim::Unlayer);
+                ui.prims(std::mem::take(&mut out));
+            }
         });
-        motion.sweep()
+        // 两张过渡表都要 sweep（不能短路）。
+        let (a, b) = (motion.sweep(), self.fold.sweep());
+        a || b
     }
 
     /// 这一帧的点击：切换分组、昨晚整理展开 / 撤回、换抽屉、照建议放（一张 / 整格）、点开卡或白板。
@@ -298,6 +336,13 @@ impl Overlay for InboxPage {
                     }
                 }
                 Event::Clicked(i) if i == id("last") => self.last_open = !self.last_open,
+                Event::Clicked(i) if i == id("fold") => {
+                    if let Some(name) = self.drawers.get(self.drawer).map(|dr| dr.name.clone()) {
+                        if !self.folded.remove(&name) {
+                            self.folded.insert(name);
+                        }
+                    }
+                }
                 // 选文件框在自己的线程上开（image_pick.rs）；多选，文件夹和 Obsidian 库走拖进来。
                 Event::Clicked(i) if i == id("import") => self.pick.start(|| rfd::FileDialog::new().pick_files().unwrap_or_default()),
                 // × ：跑着就停（停在当前批之后，已建的卡留下）；出错那一行就点掉。

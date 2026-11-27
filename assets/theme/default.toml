@@ -362,6 +362,8 @@ bounce  = { ms = 300, ease = "spring" }
 settle  = { ms = 420, ease = "spring" }
 # 收集盒：照建议放过去时卡朝右上飞走淡出（inbox_page/；闪卡的 fly 是另一种飞法）。
 inbox_fly = { ms = 340, ease = "out_cubic" }
+# 收集盒拉开那格的卡折起 / 展开（kb-app inbox_page）：卡区高度 1 ↔ 0。
+inbox_fold = { ms = 220, ease = "out_cubic" }
 # 白板托盘升起 / 收起（kb-app tray.rs）。
 tray_up   = { ms = 240, ease = "out_cubic" }
 tray_down = { ms = 180, ease = "std" }
