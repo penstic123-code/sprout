@@ -3548,6 +3548,8 @@ start    = "开始读"
 total    = "{} 页"
 take     = "摘"
 pages    = "{} / {}"
+add      = "加书"
+slot     = [200, 292]
 # 顶行："阅读"：size = 一格的宽高。本数、封面下的页数是 read_count。
 [ui.read_head]
 size    = [120, 34]
@@ -3601,6 +3603,11 @@ fill    = "$clear"
 opacity = 1
 scale   = 1
 title   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+# 没有书时书架上的空书位：size = 虚线 [实, 空]，radius 圆角，stroke 线色线宽。
+[ui.read_slot]
+size    = [12, 8]
+radius  = "$r_card"
+stroke  = { color = "$ink4", width = "$w_dash" }
 # 封面下唯一的钮（"开始读"，带书的图标）：同 button，宽一点放得下三个字。
 [ui.read_open]
 size    = [112, 34]

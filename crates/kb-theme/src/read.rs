@@ -56,4 +56,7 @@ pub struct ReadRule {
     pub total: String,
     pub take: String,
     pub pages: String,
+    /// 顶行加书钮的字；没有书时书架中央那个空书位的宽高（逻辑像素，点它也加书）。
+    pub add: String,
+    pub slot: [f32; 2],
 }
