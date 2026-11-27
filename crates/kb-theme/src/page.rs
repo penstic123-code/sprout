@@ -165,3 +165,29 @@ pub struct FocusRule {
     /// 后面白板压的墨色罩（不模糊）。
     pub veil: Rgba,
 }
+
+/// [ui.play]：播放一块白板 / 一个框里的卡（kb-app play_view.rs）：当前那张大大地放在中间（宽高同 [ui.focus]），
+/// 前后两张缩小、变淡，悬在左右只露一部分。长度是逻辑像素。
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlayRule {
+    /// 卡至少多高（宽的几倍）：一句话的卡也是一张卡的样子，不扁成一条。
+    pub min_h: f32,
+    /// 两边那张缩到几倍、压多深的墨（纸不透明，像退到暗处）；离中间那张的空隙（中间卡边到旁边卡边）。
+    pub side_scale: f32,
+    pub side_shade: f32,
+    pub side_gap: f32,
+    /// 里面还放着东西的卡（子框）后面叠两张纸，每张错开多远。
+    pub stack: f32,
+    /// 后面白板压的墨色罩：比聚焦看深一档，播放时只看卡。
+    pub veil: Rgba,
+    /// 下面那条（‹ 3 / 12 ›）离白板底边多远。
+    pub bar_gap: f32,
+    /// 滚轮攒够这么多（逻辑像素）换一张；拖动松手时按速度往前多看这么多秒（甩一下就换）。
+    pub wheel: f32,
+    pub fling: f32,
+    /// 拖过头时的阻力（拖 1 像素走几像素）。
+    pub rubber: f32,
+    /// 读的顺序：中心的上下差在这么多（世界逻辑像素）以内算同一行。
+    pub row: f32,
+}

@@ -725,6 +725,8 @@ pub struct UiTheme {
     /// [ui.focus]、[ui.focus_text]：聚焦看（page.rs）。
     pub focus: crate::FocusRule,
     pub focus_text: crate::PageText,
+    /// [ui.play]：播放（page.rs）。
+    pub play: crate::PlayRule,
     /// [ui.search_at]：搜索面板摆在哪（离窗口顶占窗口高的几分之几）。
     pub search_at: crate::SearchAt,
     /// [ui.me]：个人页的版面数（me.rs）。

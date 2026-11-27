@@ -59,7 +59,7 @@ fn id() -> UiId {
 }
 
 /// 卡停下来在哪：宽 card_w（窄时两边留 side），高随内容、最高 max_h 倍白板高，放在露出来的白板正中。
-fn place(r: &FocusRule, area: Rect, height: f32, d: f32) -> Rect {
+pub(crate) fn place(r: &FocusRule, area: Rect, height: f32, d: f32) -> Rect {
     let (aw, ah) = (area[2] - area[0], area[3] - area[1]);
     let w = (r.card_w * d).min(aw - 2.0 * r.side * d).max(0.0);
     let h = height.min(ah * r.max_h);

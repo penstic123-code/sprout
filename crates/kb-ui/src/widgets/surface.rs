@@ -21,6 +21,12 @@ impl Ui<'_> {
         let s = self.look(part, 0);
         self.draw_text(rect, s.padding * self.dpr, text, &s.title, s.opacity * fade, Align::Start);
     }
+
+    /// 一行字，在 rect 里居中（播放的"3 / 12"：字宽随数字变，不靠调用方量）。
+    pub fn label_centered(&mut self, rect: Rect, text: &str, part: &str) {
+        let s = self.look(part, 0);
+        self.draw_text(rect, 0.0, text, &s.title, s.opacity, Align::Center);
+    }
 }
 
 impl Ui<'_> {
