@@ -32,7 +32,9 @@ fn color(theme: &Theme, name: Option<&str>, fallback: Rgba, alpha: f32) -> Color
 pub fn stroke(out: &mut Vec<Prim>, s: &Stroke, pts: &[[f64; 3]], theme: &Theme, view: &Viewport, k: f64, fade: f32, surface: Option<Rgba>) {
     if let Some(d) = s.deco.as_deref().and_then(|n| theme.deco.get(n)) {
         if pts.len() >= 2 {
-            deco(out, d, s, [pts[0][0], pts[0][1]], [pts[1][0], pts[1][1]], theme, view, k, fade);
+            // 屏幕换算是平移 + 等比缩放：两个端点先换到屏上，单位框在屏上摆，和在白板上摆再换算是同一个结果。
+            let ends = [0, 1].map(|i| view.to_screen([pts[i][0], pts[i][1]]).map(|v| v as f32));
+            sticker(out, d, theme, s.color.as_deref(), ends, (view.scale() * k) as f32, view.dpr as f32, s.id.seed(), fade);
         }
         return;
     }
@@ -81,26 +83,26 @@ pub fn stroke(out: &mut Vec<Prim>, s: &Stroke, pts: &[[f64; 3]], theme: &Theme, 
     }
 }
 
-/// 贴纸：单位框（x 沿 p0→p1，y 垂直、乘 aspect）里的形状换成屏幕坐标，先铺底再用画笔描。
+/// 贴纸：单位框（x 沿 ends[0]→ends[1]，y 垂直、乘 aspect；端点是屏上坐标）里的形状，先铺底再用画笔描。
+/// 手绘的贴纸（上面 `stroke`）和皮肤的功能记号（skins/mark.rs）都走这一个画法。color：选的颜色（色板名、自选色或 "ink"），None 用贴纸自己的；
+/// scale：画笔线宽的倍数（一个白板单位在屏上多大）。
 #[allow(clippy::too_many_arguments)]
-fn deco(out: &mut Vec<Prim>, d: &Deco, s: &Stroke, p0: [f64; 2], p1: [f64; 2], theme: &Theme, view: &Viewport, k: f64, fade: f32) {
+pub fn sticker(out: &mut Vec<Prim>, d: &Deco, theme: &Theme, color_of: Option<&str>, ends: [Point; 2], scale: f32, dpr: f32, seed: u64, fade: f32) {
     let b = brush(theme, &d.brush);
     // 视觉语言：颜色只在墨线里面。有底的贴纸墨线描边、选的颜色（或贴纸自带的色板）平涂成那一家的淡底（@soft）；
     // 只有线的贴纸才把选的颜色给线。
-    let chosen = if d.fills.is_empty() { s.color.as_deref() } else { None };
+    let chosen = if d.fills.is_empty() { color_of } else { None };
     let line_c = color(theme, chosen, b.color, b.alpha.max(0.85) * fade);
     let tint = |n: Option<&str>| n.and_then(|n| theme.palette.get(n));
-    let fill = tint(s.color.as_deref()).or_else(|| tint(d.palette.as_deref())).and_then(|p| p.get("soft")).or(d.fill);
-    let (scale, dpr) = ((view.scale() * k) as f32, view.dpr as f32);
+    let fill = tint(color_of).or_else(|| tint(d.palette.as_deref())).and_then(|p| p.get("soft")).or(d.fill);
+    let [p0, p1] = ends;
     let (ax, ay) = (p1[0] - p0[0], p1[1] - p0[1]);
-    let asp = d.aspect as f64;
+    let asp = d.aspect;
     let at = |u: [f32; 2]| {
-        let (x, y) = (u[0] as f64, u[1] as f64 * asp);
-        let w = view.to_screen([p0[0] + ax * x - ay * y, p0[1] + ay * x + ax * y]);
-        [w[0], w[1], 1.0]
+        let (x, y) = (u[0], u[1] * asp);
+        [(p0[0] + ax * x - ay * y) as f64, (p0[1] + ay * x + ax * y) as f64, 1.0]
     };
     let step = (theme.pencil.step * dpr) as f64;
-    let seed = s.id.seed();
     for (i, f) in d.fills.iter().enumerate() {
         let ring: Vec<[f64; 3]> = f.iter().map(|u| at(*u)).collect();
         if let Some(fc) = fill {
@@ -117,8 +119,9 @@ fn deco(out: &mut Vec<Prim>, d: &Deco, s: &Stroke, p0: [f64; 2], p1: [f64; 2], t
         }
     }
     // 平涂的色块：一块一种颜色，色板那一档按用户选的颜色（色板名或自选色），没选按贴纸自己的 palette。
-    let family = s.color.as_deref().filter(|c| *c != "ink").or(d.palette.as_deref());
-    let len = (ax.hypot(ay) * view.scale() * k) as f32;
+    let family = color_of.filter(|c| *c != "ink").or(d.palette.as_deref());
+    // 圆的半径按横轴在屏上的长度算。
+    let len = ax.hypot(ay);
     for sh in &d.shapes {
         let color = theme.color(&sh.color, family).alpha(sh.alpha * fade);
         let mut rings: Vec<Vec<Point>> = sh.rings.iter().map(|r| r.iter().map(|u| { let p = at(*u); [p[0] as f32, p[1] as f32] }).collect()).collect();

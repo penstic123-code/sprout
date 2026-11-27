@@ -10,6 +10,7 @@
 mod backs;
 mod band;
 mod gutter;
+pub mod mark;
 mod numeral;
 mod quote_mark;
 mod wave;
