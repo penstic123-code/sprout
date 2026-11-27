@@ -794,7 +794,7 @@ butter = "sun"
 
 # 浮条（kb-app float_bar/）：选中物上方两级浮条每颗钮展开后列的选项（名字，顺序 = 屏上顺序；加载时核对都在对应的表里）。
 # colors：区域七色（卡多一格"跟框走"，再加自选色）；faces / borders / headings / sizes：[face.*] [border.*] [heading.*] [text.*]；
-# region_styles：[frame.look.*]（第一格"托盘"是 [frame] 本身）；pads：框的留白几档（"⋯"里的"留白"，tier = 命令设置 [space] pads 的下标，不写 = 标准）；sample：选项胶囊里的样字；dup_offset：复制错开多少（世界单位）。
+# region_styles：[frame.look.*]（第一格"托盘"是 [frame] 本身）；pads：框的留白几档（"⋯"里的"留白"，tier = 命令设置 [space] pads 的下标，不写 = 标准）；sample：选项胶囊里的样字；face_cols：卡面面板每行几格；cell：选项格大小；heading_scale：标题样字放大倍数；names：选项底下的短名字（顺序同对应名单，style 在最前多一格"托盘"）；dup_offset：复制错开多少（世界单位）。
 [float_bar]
 colors        = ["coral", "sun", "lime", "green", "teal", "sky", "violet"]
 faces         = ["plain", "tint", "sticky", "stock", "kraft", "grid", "graph", "lined", "index", "dots", "dark"]
@@ -804,7 +804,11 @@ sizes         = ["s", "m", "l"]
 region_styles = ["outline", "none", "whiteboard", "blackboard", "grid", "lined", "cork"]
 kinds         = ["note", "concept", "question", "todo", "quote", "definition", "topic", "idea", "task", "source", "formula"]
 pads          = [{ label = "紧", tier = 0 }, { label = "标准" }, { label = "松", tier = 1 }]
-sample        = "Aa"
+sample        = { text = "字", heading = "标题" }
+face_cols     = 6
+cell          = [52, 58]
+heading_scale = 1.2
+names         = { border = ["无框", "细线", "粗线"], heading = ["无", "荧光笔", "下划线", "页签"], size = ["小", "中", "大"], style = ["托盘", "线框", "无框", "白板", "黑板", "方格", "横线", "软木"] }
 dup_offset    = 24
 
 # 白板底部工具条上的字（kb-app toolbar.rs）：tags 是每颗钮悬停时小签上的名字（键是钮名）；
