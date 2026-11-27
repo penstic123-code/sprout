@@ -712,6 +712,11 @@ mod tests {
         let gone = e.exec("delete", json!({ "nodes": [draft] }), &u).unwrap()["op"].as_str().unwrap().to_string();
         h.fold(gone, |c| super::creates(e.store(), c, draft));
         assert!(!vault.snapshot().nodes.contains_key(&draft) && h.undo.len() == 3, "空白纸删掉了、不留撤销项");
+        // 清标题：用户写空串清掉，AI 写空串不改。
+        let n = id(&e.exec("create", json!({ "title": "有名字" }), &u).unwrap(), "id");
+        assert!(e.exec("patch", json!({ "node": n, "title": "" }), &Ctx::new(Actor::Ai)).is_err() && vault.snapshot().nodes[&n].title == "有名字", "AI 的空串不改");
+        e.exec("patch", json!({ "node": n, "title": "" }), &u).unwrap();
+        assert_eq!(vault.snapshot().nodes[&n].title, "", "用户清掉标题");
         std::fs::remove_dir_all(&dir).ok();
     }
 

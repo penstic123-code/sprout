@@ -6,7 +6,7 @@
 //! 写回（光标换块、停手 `[ui.page_edit] save_idle`、关页、关窗口）发 `Request::Rewrite`；同一块里接连的几次写回并成一次撤销。
 //! 库里的正文换了（自己的写回到了，或别处改了前后的字），按 kb_domain::rewrite::locate 找回这几块；这几块本身在别处被改了才收掉这次编辑。
 //! 标题也在这次编辑里（光标可以在标题里，`on_title`）：纯字、一行，回车 / ↓ 进正文第一块，正文最上面按 ↑ 回到标题。
-//! 写回发 `Request::Retitle`（命令层 patch），停手、离开标题、收掉编辑时写；接连几次并成一次撤销，和正文一样。清空标题不写（和白板上一样，空标题算没改）。
+//! 写回发 `Request::Retitle`（命令层 patch），停手、离开标题、收掉编辑时写；接连几次并成一次撤销，和正文一样。清空也写：卡回到灰的"无标题"。
 
 use std::{ops::Range, sync::Arc};
 
@@ -607,19 +607,19 @@ impl Session {
         self.commit_title().into_iter().chain(self.commit_body()).collect()
     }
 
-    /// 标题有改动就写回（patch 的 title）。组字中、清空了不写（空标题算没改，和白板上一样）。
+    /// 标题有改动就写回（patch 的 title；全是空白就写空串 = 清掉，命令层存的也是空串）。组字中不写。
     fn commit_title(&mut self) -> Option<Request> {
         if !self.title_dirty || (self.on_title && self.composing()) {
             return None;
         }
         self.title_dirty = false;
-        let base = self.title_sent.as_deref().unwrap_or(&self.doc.title);
-        if self.title.trim().is_empty() || self.title == base {
+        let title = if self.title.trim().is_empty() { String::new() } else { self.title.clone() };
+        if title == self.title_sent.as_deref().unwrap_or(&self.doc.title) {
             return None;
         }
-        self.title_sent = Some(self.title.clone());
+        self.title_sent = Some(title.clone());
         let join = std::mem::replace(&mut self.title_join, true);
-        Some(Request::Retitle { node: self.node, title: self.title.clone(), join })
+        Some(Request::Retitle { node: self.node, title, join })
     }
 
     /// 正文整段按块写出（没改过的块写原文），只发和库里不同的。组字中不写（组的字还没定）。

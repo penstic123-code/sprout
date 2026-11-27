@@ -400,7 +400,7 @@ impl BoardPage {
         }
     }
 
-    /// 只发真的变了的字段；标题清空算没改。
+    /// 只发真的变了的字段；标题清空也是改（卡回到灰的"无标题"）。
     /// 自由文字：正文变了，标题跟着取第一行（截短），高按新正文重算（宽不变），改字和改尺寸一个 batch。
     fn patch_card(cx: &mut Cx, e: Edit) {
         if e.free {
@@ -414,7 +414,7 @@ impl BoardPage {
             cx.out.send(Request::Patch { node: e.node, title, body: Some(e.body), resize });
             return;
         }
-        let title = Some(e.title).filter(|t| !t.trim().is_empty() && *t != e.start.0);
+        let title = Some(e.title).filter(|t| t.trim() != e.start.0.trim());
         let body = Some(e.body).filter(|b| *b != e.start.1);
         if title.is_some() || body.is_some() {
             cx.out.send(Request::Patch { node: e.node, title, body, resize: None });
