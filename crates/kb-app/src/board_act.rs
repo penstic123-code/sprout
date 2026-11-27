@@ -1,4 +1,4 @@
-//! 白板上对选中物的操作（浮条"⋯"和右键菜单共用这一份清单和这一处执行）：连线、复制、锁定、闪卡、聚焦、树状图、删除，卡多"打开"，区域和文件夹多"进入"；留白档（`Act::Pad`）只有浮条"⋯"里有。
+//! 白板上对选中物的操作（浮条"⋯"和右键菜单共用这一份清单和这一处执行）：连线、类型（点开列主题 `[float_bar] kinds`，选一个写 `patch kind`，选中的几张一次撤销；卡页脚的功能名也开同一张）、复制、锁定、闪卡、聚焦、树状图、删除，卡多"打开"，区域和文件夹多"进入"；留白档（`Act::Pad`）只有浮条"⋯"里有。
 //! 清单只看选区（`Sel`）：区域没有连线和闪卡，连线和聚焦只给单张卡。删卡连线一起删、删区域卡留下，在命令 `delete` 里（kb-command）。
 
 use kb_domain::Id;
@@ -17,6 +17,10 @@ pub enum Act {
     Open,
     Enter,
     Connect,
+    /// 开类型菜单。
+    Kind,
+    /// 菜单里点了 `[float_bar] kinds` 的第几个。
+    SetKind(usize),
     Duplicate,
     Lock(bool),
     Flashcard(bool),
@@ -43,6 +47,7 @@ pub fn more(sel: &Sel) -> Vec<Item> {
     let one_card = cards && sel.single.is_some();
     let all = [
         (one_card, item(Act::Connect, Icon::Link, "连线")),
+        (cards, item(Act::Kind, Icon::Card, "类型")),
         (true, item(Act::Duplicate, Icon::Copy, "复制")),
         (true, if sel.locked { item(Act::Lock(false), Icon::Lock, "解锁") } else { item(Act::Lock(true), Icon::Lock, "锁定") }),
         (cards, if sel.flash { item(Act::Flashcard(false), Icon::Cards, "取消闪卡") } else { item(Act::Flashcard(true), Icon::Cards, "闪卡") }),
@@ -64,6 +69,14 @@ pub fn menu(sel: &Sel, frame: bool) -> Vec<Item> {
 }
 
 impl BoardPage {
+    /// 在 at 处开类型菜单：选中的卡现在都是同一个功能就勾它。
+    pub fn open_kinds(&mut self, cx: &Cx, targets: Vec<Id>, single: Option<Id>, at: [f32; 2]) {
+        let mut kinds = targets.iter().filter_map(|&i| cx.snap.instance(i)).filter_map(|i| cx.snap.nodes.get(&i.node)).map(|n| n.kind.as_str());
+        let first = kinds.next();
+        let current = first.filter(|f| kinds.all(|k| k == *f));
+        self.menu.open_kinds(at, cx.theme, current, targets, single);
+    }
+
     /// 做一件操作：落在 sel 选中的实例上（单张的操作取 sel.single）。
     pub fn act(&mut self, cx: &mut Cx, act: Act, targets: &[Id], single: Option<Id>) {
         let nodes: Vec<Id> = targets.iter().filter_map(|&i| cx.snap.instance(i)).map(|i| i.node).collect();
@@ -71,6 +84,20 @@ impl BoardPage {
             (Act::Open, Some(inst)) => self.open_card(cx, inst),
             (Act::Enter, Some(inst)) => self.fly_in(cx, inst),
             (Act::Connect, Some(inst)) => self.linking = Some(inst),
+            (Act::Kind, _) => {
+                if let Some(at) = cx.live.as_deref().and_then(|l| l.cursor) {
+                    self.open_kinds(cx, targets.to_vec(), single, at.map(|v| v as f32));
+                }
+            }
+            (Act::SetKind(k), _) => {
+                // 一次 batch = 一次撤销；已经是这个功能的不写。
+                let Some(kind) = cx.theme.float_bar.kinds.get(k) else { return };
+                let step = |n: &Id| json!({ "name": "patch", "args": { "node": n, "kind": kind } });
+                let steps: Vec<_> = nodes.iter().filter(|n| cx.snap.nodes.get(n).is_some_and(|x| x.kind != *kind)).map(step).collect();
+                if !steps.is_empty() {
+                    _ = cx.out.send(Request::Act("batch", json!({ "commands": steps })));
+                }
+            }
             (Act::Focus, _) => self.toggle_focus(cx),
             (Act::Tree, _) => {
                 // 树状图和聚焦不同时开（临时位置各排各的，不做同步）。

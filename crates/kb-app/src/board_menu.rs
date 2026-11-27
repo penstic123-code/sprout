@@ -5,6 +5,7 @@
 use std::ops::{Deref, DerefMut};
 
 use kb_domain::Id;
+use kb_theme::Theme;
 
 use crate::board_act::{Act, Item};
 use crate::pop_menu::{PopMenu, Row, column};
@@ -37,6 +38,12 @@ impl BoardMenu {
     /// at：指针按下的屏幕位置（菜单的角落）。
     pub fn open(&mut self, at: [f32; 2], items: Vec<Item>, targets: Vec<Id>, single: Option<Id>) {
         let rows = items.into_iter().map(|it| Row { act: it.act, icon: Some(it.icon), label: it.label.into(), selected: false }).collect();
+        self.0.open([at[0], at[1], at[0], at[1]], column(rows), None, (targets, single));
+    }
+
+    /// 类型菜单：行是主题 `[float_bar] kinds` 的功能（显示名取 [kind.*]），current 那行勾上；点了回 `Act::SetKind(第几个)`。
+    pub fn open_kinds(&mut self, at: [f32; 2], theme: &Theme, current: Option<&str>, targets: Vec<Id>, single: Option<Id>) {
+        let rows = theme.float_bar.kinds.iter().enumerate().map(|(i, k)| Row { act: Act::SetKind(i), icon: None, label: theme.kind_name(k).into(), selected: current == Some(k.as_str()) }).collect();
         self.0.open([at[0], at[1], at[0], at[1]], column(rows), None, (targets, single));
     }
 
