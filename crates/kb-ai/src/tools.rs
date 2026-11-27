@@ -18,6 +18,7 @@ pub fn demo_step_schema() -> Value {
     json!({ "type": "object", "properties": {
         "title": { "type": "string", "description": "这一步的标题，几个字" },
         "cards": { "type": "array", "items": id_param("card id") },
+        "total": { "type": "integer", "description": "这次演示一共几步（第一步时写）" },
         "board": { "type": "string", "description": "演示板的名字（只在开新板时用）" }
     }, "required": ["title", "cards"] })
 }

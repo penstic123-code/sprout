@@ -76,7 +76,11 @@ impl Page for MePage {
         let goto = cx.chat.finish(cx.out, &out, send_key, self.ui.link_at(), || None).into_iter().find_map(|it| match it {
             Intent::Jump(n) => Some(Opens::Jump(n)),
             Intent::Focus(r) => Some(Opens::Focus(r)),
-            Intent::Demo(b) => kb_domain::demo::frame(snap, b).map(Opens::Demo),
+            // 演示条（点板名或点一步）：回白板打开那块板（框经相机路径进去，根空间的白板聚焦那块区域）。
+            Intent::Demo(b) | Intent::Step { board: b, .. } => kb_domain::board::space(snap, b).map(|(sp, _)| match sp {
+                kb_domain::board::Space::Frame { frame, .. } => Opens::Demo(frame),
+                kb_domain::board::Space::Root(r) => Opens::Focus(r),
+            }),
             _ => None,
         });
         cx.open = cx.nav.clicked(&out.events).or(settings.then_some(Opens::Settings)).or(goto);

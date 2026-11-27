@@ -6,6 +6,7 @@ pub mod input;
 pub mod links;
 mod model;
 pub mod preview;
+mod target;
 mod view;
 
 use std::{
@@ -47,6 +48,20 @@ pub struct ChatPane {
     /// 内边缘的抓手：指着或拖着（指针变左右箭头）；这一帧刚松手（`handle` 把宽存盘）。
     pub grip: bool,
     pub width_done: bool,
+    /// 拖宽这一阵面板宽变了多少（逻辑像素，正 = 变宽）：白板页取走后把镜头挪半个，露出来那块的中心点不动（`take_shift`）。
+    pub shift: f32,
+    /// 白板最近一次交来的选中（实例 / 区域 id，排好序，`set_board`）：选中变了才让小片重新跟着走。
+    pub selection: Vec<Id>,
+    /// 白板页这一帧交来的（`set_board`）：在白板页上 = Some（里面是眼前这块白板）。外壳每帧 `pump` 先清掉，
+    /// 别的页不交，小片和菜单里的"这块白板"就不出（选中归白板，不留到别的页上）。
+    pub board: Option<BoardNow>,
+    /// 输入框上方这一帧真画出来的小片对应的 id（按屏上顺序，view.rs 每帧写）：× 和发送都按它认。已不在快照里的 id 不在其中。
+    pub shown: Vec<Id>,
+    /// 选中里被小片的 × 去掉（或已随上一句发出去）的：选中一变就清空，小片重新跟着选中走。
+    pub dismissed: HashSet<Id>,
+    /// 目标白板（星芒钮）：每条消息都带给模型；一直有效，直到用户换或清（target.rs）。
+    pub target: kb_ai::Target,
+    pub picker: target::Picker,
     /// 会话列表（从旧到新）和它的面板开没开。
     pub sessions: Vec<Session>,
     pub history: bool,
@@ -74,6 +89,13 @@ pub struct ChatPane {
     pub pending: crate::views::Waiting,
 }
 
+/// 白板页这一帧交给聊天栏的东西（选中另交，见 `set_board`）。
+#[derive(Clone, Copy, Debug, Default)]
+pub struct BoardNow {
+    /// 眼前这块白板：在框里是那个框实例，在根空间是视口中心落在的区域（nav.rs `region_here`）。
+    pub here: Option<Id>,
+}
+
 /// 选中的几轮送到哪。
 #[derive(Clone, Copy, Debug)]
 pub enum Keep {
@@ -96,8 +118,10 @@ pub enum Intent {
     Send(Request),
     /// 白板聚焦到这块区域。
     Focus(Id),
-    /// 打开这块演示板（枢纽卡 id；点了聊天里的演示板小条）。
+    /// 打开这块板（步骤块的 board：演示板枢纽卡，或目标白板的区域 / 框实例；点了聊天里的演示条）。
     Demo(Id),
+    /// 演示条上点了一步：打开那块板、飞到这一步的卡（节点 id）、重放出场。
+    Step { board: Id, cards: Vec<Id> },
     /// 白板上找到这张卡（预览面板的标题被点了）。
     Jump(Id),
     /// 选取模式里选好的几轮（每轮开头的条目下标，从前到后）送去做成白板 / 放进收集盒。
@@ -109,6 +133,30 @@ impl ChatPane {
     pub fn side(&self, theme: &kb_theme::Theme) -> Option<f32> {
         let r = &theme.ui.chat_width;
         (!self.folded).then(|| self.width.or(crate::layers::chat_open(theme)).unwrap_or(r.min).clamp(r.min, r.max))
+    }
+
+    /// 白板页每帧告诉聊天栏此刻选中了什么、眼前是哪块白板；选中变了就让小片重新跟着选中走。
+    pub fn set_board(&mut self, ids: impl IntoIterator<Item = Id>, here: Option<Id>) {
+        let mut v: Vec<Id> = ids.into_iter().collect();
+        v.sort();
+        if v != self.selection {
+            self.dismissed.clear();
+            self.selection = v;
+        }
+        self.board = Some(BoardNow { here });
+    }
+
+    /// 选中里还没被去掉的（小片的候选；真画哪些见 `shown`）。不在白板页上就没有。
+    pub fn chip_ids(&self) -> Vec<Id> {
+        if self.board.is_none() {
+            return Vec::new();
+        }
+        self.selection.iter().copied().filter(|i| !self.dismissed.contains(i)).collect()
+    }
+
+    /// 取走拖宽累计的宽度变化（逻辑像素）。
+    pub fn take_shift(&mut self) -> f32 {
+        std::mem::take(&mut self.shift)
     }
 
     /// 切到这个会话（会话列表和搜索浮层共用）：丢掉在跑的一轮、收起列表，请求读它的消息。
@@ -193,6 +241,8 @@ impl ChatPane {
     /// 每帧页面画之前外壳替聊天做的事（`window.rs` 调，和开着哪一页无关）：取走流式事件发给命令线程，预览取 `[space]`，
     /// 上一帧画出来缺的历史预览发请求。
     pub fn pump(&mut self, out: &mut crate::page::Outbox, space: kb_scene::space::Config) {
+        // 白板页画的时候再交（`set_board`）；这一帧开的不是白板页就一直是空的。
+        self.board = None;
         for r in self.poll() {
             out.send(r);
         }
@@ -271,6 +321,10 @@ impl ChatPane {
 
     /// 并进一个流式事件；一轮结束时记下状态、放下这一轮。返回这一轮改白板的操作。
     pub fn apply(&mut self, ev: SessionEvent) -> Option<Vec<String>> {
+        // 选了"新演示白板"：AI 开出那块板后，目标就是这块板（片上写它的名字，下一条接着用它，不再另开）。
+        if let (SessionEvent::DemoStep { board, .. }, kb_ai::Target::NewDemo) = (&ev, self.target) {
+            self.target = kb_ai::Target::Board(*board);
+        }
         let (ops, done) = model::apply(&mut self.entries, ev);
         if let Some(s) = done {
             self.status = Some(s);
@@ -315,6 +369,7 @@ impl ChatPane {
         if let Some(r) = f.draft {
             (send, self.draft_rows) = input::draft(ctx, &mut self.draft, r, theme, dpr, focus);
         }
+        self.picker.field(ctx, theme, dpr);
         send
     }
 
@@ -340,6 +395,7 @@ impl ChatPane {
         if std::mem::take(&mut self.width_done) {
             todo.extend(self.width.map(|w| Intent::Send(Request::ChatWidth(w))));
         }
+        self.picker.handle(&out.events, self.board.and_then(|b| b.here), &mut self.target);
         for e in &out.events {
             if is(e, "send") {
                 if self.turn.is_some() {
@@ -361,6 +417,10 @@ impl ChatPane {
                 self.focus_draft = true;
             } else if is(e, "fold") || is(e, "unfold") {
                 self.folded = !self.folded;
+            } else if let Event::Clicked(c) = *e
+                && let Some(k) = (0..self.shown.len()).find(|&k| c == view::id("chips").child(k).part("x"))
+            {
+                self.dismissed.insert(self.shown[k]);
             } else if is(e, "pick") {
                 self.set_picking(!self.picking);
             } else if is(e, "keep-board") || is(e, "keep-inbox") {
@@ -399,6 +459,10 @@ impl ChatPane {
                     todo.push(Intent::Focus(*region));
                 } else if let (true, Some(Entry::Demo { board, .. })) = (id == view::id("list"), self.entries.get(i)) {
                     todo.push(Intent::Demo(*board));
+                } else if let Some(Entry::Demo { board, steps, .. }) = (0..self.entries.len()).find(|&n| id == view::id("list").child(n).part("step")).and_then(|n| self.entries.get(n))
+                    && let Some(step) = steps.get(i)
+                {
+                    todo.push(Intent::Step { board: *board, cards: step.cards.clone() });
                 }
             }
         }
@@ -412,8 +476,16 @@ impl ChatPane {
                 self.entries.push(Entry::Day(day));
             }
             self.entries.push(Entry::User(text.clone()));
+            // 附着的选中：小片的 id 随这句发出，发出后小片清空（选中还在白板上，下次变了再出）。
+            let ids = std::mem::take(&mut self.shown);
+            if !ids.is_empty() {
+                self.entries.push(Entry::Picks(ids.clone()));
+            }
+            self.dismissed.extend(ids.iter().copied());
+            // 目标白板每条都带，发出后照旧亮着（只有用户换或清才变）。
+            let picks = kb_ai::Picks { ids, target: self.target };
             self.status = None;
-            let say = Request::Say { session, canvas, text };
+            let say = Request::Say { session, canvas, text, picks };
             if self.ending.is_empty() {
                 todo.push(Intent::Send(say));
             } else {

@@ -26,7 +26,7 @@ pub fn run(vault: &Path, engine: Arc<Engine>, args: &[String]) -> Result<(), Str
     let compactor = providers::make(&model, &settings, Task::Routine).ok_or_else(|| format!("没有这个模型：{model}"))?;
     let chat = Arc::new(Chat::new(engine, Arc::from(provider), Arc::from(compactor), &settings)?);
     let session = chat.new_session(&text.chars().take(20).collect::<String>())?;
-    let handle = chat.start(session, None, text, Arc::new(|| {}));
+    let handle = chat.start(session, None, text, Default::default(), Arc::new(|| {}));
     for ev in handle.events.iter() {
         match ev {
             SessionEvent::Text(t) => {

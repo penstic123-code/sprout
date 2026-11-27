@@ -55,7 +55,7 @@ pub enum Request {
     /// 读会话和它的消息（None = 最近一个；打开程序时发这个，同时准备好 AI）。
     Open(Option<Id>),
     /// 发一句话；session 为 None（新对话）时先建会话，标题取这句话的开头。
-    Say { session: Option<Id>, canvas: Option<Id>, text: String },
+    Say { session: Option<Id>, canvas: Option<Id>, text: String, picks: kb_ai::Picks },
     /// 存 API 密钥（Windows 凭据管理器），换模型（写进知识库的 settings.toml）；之后 AI 按新设置重建。
     SetKey(String),
     SetModel(kb_ai::Task, String),
@@ -383,7 +383,7 @@ impl Worker {
                 let (session, messages) = self.ai.open(id);
                 return Reply::Opened { session, messages, sessions: self.ai.sessions(), ai: self.ai.info(), proposals: self.ai.proposals(), settings: self.ai.settings() };
             }
-            Request::Say { session, canvas, text } => match self.ai.say(session, canvas, text) {
+            Request::Say { session, canvas, text, picks } => match self.ai.say(session, canvas, text, picks) {
                 Ok((session, turn)) => return Reply::Turn { session, turn, canvas },
                 Err(e) => eprintln!("发不出去：{e}"),
             },

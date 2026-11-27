@@ -24,6 +24,8 @@ use crate::{
     flow::{self, Seg},
     geom,
     markdown::{self, Links, Mark},
+    widgets::chips::{self, Chip, ChipLooks, ChipsLayout},
+    widgets::demo_strip::{self, Step, StripLayout},
     measure::Measure,
     paint::{fade, font_of},
     ui::Ui,
@@ -46,6 +48,10 @@ pub enum ChatItem<'a> {
     Card { title: &'a str, region: &'a str, color: Option<[f32; 4]> },
     /// 日期分隔：居中一行淡字。
     Day(&'a str),
+    /// 用户那句话附着的选中（小片一排，靠右，没有 ×）；排在那句话后面，离它近一点（`chat_chips` size[1]）。
+    Picks(&'a [Chip<'a>]),
+    /// 一轮里一块板的演示条（demo_strip.rs）：板名 + 一步一片。
+    Demo { name: &'a str, steps: &'a [Step<'a>] },
     /// 不显示（收起的工具日志）：不占高度也不占间距，但条目序号照旧对得上。
     Hidden,
 }
@@ -58,6 +64,10 @@ pub struct Laid {
     w: f32,
     /// （行的 y，行首 x，这一行的几段）
     lines: Vec<(f32, f32, Vec<Seg>)>,
+    /// 小片一排（Picks 用）。
+    chips: ChipsLayout,
+    /// 演示条的片（Demo 用）。
+    strip: StripLayout,
 }
 
 /// 每帧读一次的几份样式。
@@ -72,6 +82,10 @@ struct Looks {
     day: NodeStyle,
     /// 标题自动链接：body.color 着色，stroke 是下划线。
     link: NodeStyle,
+    chips: ChipLooks,
+    /// 演示条和它的步骤片。
+    demo: NodeStyle,
+    step: NodeStyle,
 }
 
 impl Looks {
@@ -117,6 +131,9 @@ impl Ui<'_> {
             card: self.look("chat_ref", 0),
             day: self.look("chat_day", 0),
             link: self.look("title_link", 0),
+            chips: self.chip_looks(),
+            demo: self.look("chat_demo", 0),
+            step: self.look("chat_step", 0),
         };
         let d = self.dpr;
         let full = rect;
@@ -133,6 +150,7 @@ impl Ui<'_> {
         let gap = |a: &ChatItem, b: &ChatItem| match (a, b) {
             (ChatItem::Faint(_), ChatItem::Faint(_)) => looks.tool.size[1],
             (ChatItem::Card { .. }, ChatItem::Card { .. }) => looks.card.band,
+            (ChatItem::User(_), ChatItem::Picks(_)) => looks.chips.gap(),
             _ => looks.text.size[1],
         };
         let mut spans = Vec::with_capacity(items.len());
@@ -257,6 +275,11 @@ impl Ui<'_> {
                         }
                     }
                     ChatItem::Hidden => {}
+                    ChatItem::Picks(chips) => ui.draw_chips(id.child(i), at(0.0, y0), &l.chips, &looks.chips, chips, false, fade_by),
+                    ChatItem::Demo { name, steps } => {
+                        let [x, yy] = at(0.0, y0);
+                        ui.draw_demo_strip(id, i, [x, yy, right, yy + l.h * d], name, &l.strip, steps, fade_by);
+                    }
                     ChatItem::Day(text) => {
                         let [x, yy] = at(0.0, y0);
                         ui.draw_text([x, yy, right, yy + l.h * d], 0.0, text, &faded(&looks.day.title), looks.day.opacity, Align::Center);
@@ -310,6 +333,8 @@ impl Ui<'_> {
             ChatItem::Proposal { text, done } => (text, done).hash(&mut h),
             ChatItem::Card { title, region, .. } => (title, region).hash(&mut h),
             ChatItem::Day(t) => t.hash(&mut h),
+            ChatItem::Picks(cs) => cs.iter().for_each(|c| (c.title, c.frame).hash(&mut h)),
+            ChatItem::Demo { name, steps } => demo_strip::hash_steps(name, steps, &mut h),
             ChatItem::Hidden => {}
         }
         (width.to_bits(), self.theme.version, links.rev).hash(&mut h);
@@ -318,7 +343,7 @@ impl Ui<'_> {
             *used = true;
             return l.clone();
         }
-        let l = Arc::new(lay(item, width, looks, links, &self.theme.global.font, m));
+        let l = Arc::new(lay(item, width, looks, links, self.theme, m));
         self.st.laid.insert(key, (l.clone(), true));
         l
     }
@@ -378,7 +403,8 @@ impl Ui<'_> {
 }
 
 /// 排一条消息（排版单位）。
-fn lay(item: &ChatItem, width: f32, looks: &Looks, links: &Links, global: &str, m: &mut dyn Measure) -> Laid {
+fn lay(item: &ChatItem, width: f32, looks: &Looks, links: &Links, theme: &kb_theme::Theme, m: &mut dyn Measure) -> Laid {
+    let global = theme.global.font.as_str();
     let line_of = |t: &TextStyle| t.size * t.line_height;
     match *item {
         ChatItem::User(text) => {
@@ -436,11 +462,19 @@ fn lay(item: &ChatItem, width: f32, looks: &Looks, links: &Links, global: &str, 
             let f = flow::flow(&[(Mark::Plain, text.to_string())], (width - indent).max(1.0), font_of(b, global), &tface, m);
             let lh = line_of(b);
             let lines: Vec<_> = f.lines.into_iter().enumerate().map(|(k, s)| (k as f32 * lh, indent, s)).collect();
-            Laid { h: lines.len() as f32 * lh, w: f.width, lines }
+            Laid { h: lines.len() as f32 * lh, w: f.width, lines, ..Laid::default() }
         }
         ChatItem::Canvas { .. } => Laid { h: looks.canvas.size[1], ..Laid::default() },
         ChatItem::Card { .. } => Laid { h: looks.card.size[1], ..Laid::default() },
         ChatItem::Day(_) => Laid { h: looks.day.size[1], ..Laid::default() },
+        ChatItem::Picks(chips) => {
+            let c = chips::chips_layout(&looks.chips, theme, width, chips, false, true, 0.0, m);
+            Laid { h: c.h, chips: c, ..Laid::default() }
+        }
+        ChatItem::Demo { steps, .. } => {
+            let s = demo_strip::demo_layout(&looks.demo, &looks.step, theme, width, steps, m);
+            Laid { h: s.h, strip: s, ..Laid::default() }
+        }
         ChatItem::Hidden => Laid::default(),
         ChatItem::Component { height } => Laid { h: height, ..Laid::default() },
         // 字排在按钮左边，留一个段落间距；至少和按钮一样高。
@@ -451,7 +485,7 @@ fn lay(item: &ChatItem, width: f32, looks: &Looks, links: &Links, global: &str, 
             let f = flow::flow(&[(Mark::Plain, text.to_string())], avail, font_of(b, global), &tface, m);
             let lh = line_of(b);
             let lines: Vec<_> = f.lines.into_iter().enumerate().map(|(k, s)| (k as f32 * lh, 0.0, s)).collect();
-            Laid { h: (lines.len() as f32 * lh).max(looks.button.size[1]), w: f.width, lines }
+            Laid { h: (lines.len() as f32 * lh).max(looks.button.size[1]), w: f.width, lines, ..Laid::default() }
         }
     }
 }

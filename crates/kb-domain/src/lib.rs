@@ -3,6 +3,7 @@
 pub mod bend;
 pub mod card;
 pub mod block;
+pub mod board;
 pub mod change;
 pub mod chat;
 pub mod component;

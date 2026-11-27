@@ -66,6 +66,15 @@ impl<A, T> PopMenu<A, T> {
         self.open = Some(Open { at, cols, foot, tag });
     }
 
+    pub fn is_open(&self) -> bool {
+        self.open.is_some()
+    }
+
+    /// 这一帧画出来的纸（没开、没画是 None）：调用方判断"点在菜单外面"用。
+    pub fn rect(&self) -> Option<Rect> {
+        self.rect
+    }
+
     /// 收起；返回原来有没有开着（Esc 顺序用）。
     pub fn close(&mut self) -> bool {
         self.rect = None;

@@ -30,6 +30,43 @@ impl BoardPage {
         self.gesture.selected.clear();
     }
 
+    /// 打开聊天演示条上的那块板（步骤块的 board）：演示板和子白板经相机路径进到框里，根空间的白板聚焦那块区域。返回它落在哪个空间。
+    pub fn open_board(&mut self, cx: &mut Cx, board: Id) -> Option<kb_domain::board::Space> {
+        let (space, _) = kb_domain::board::space(cx.snap, board)?;
+        let here = cx.live.as_deref().and_then(|l| l.stage.camera.here());
+        match space {
+            kb_domain::board::Space::Frame { frame, .. } if here != Some(frame) => self.open_demo(cx, frame),
+            kb_domain::board::Space::Root(region) if here.is_some() || self.region_now(cx) != Some(region) => self.focus_region(cx, region),
+            _ => {}
+        }
+        Some(space)
+    }
+
+    /// 演示条上点了一步（design/ai-demo.md「步骤片」）：打开那块板，镜头飞到这一步的卡（同一空间里它们的实例的中心，缩放不变），
+    /// 再重放这一步的出场（只是画面，不改数据）。
+    pub fn show_step(&mut self, cx: &mut Cx, board: Id, cards: &[Id]) {
+        let Some(space) = self.open_board(cx, board) else { return };
+        let area = self.board_area(cx);
+        let Some(l) = cx.live.as_deref_mut() else { return };
+        let insts: Vec<&kb_domain::Instance> = cx.snap.instances.iter().filter(|i| cards.contains(&i.node) && i.region == space.region() && i.parent == space.parent()).collect();
+        if insts.is_empty() {
+            return;
+        }
+        let n = insts.len() as f64;
+        let center = [insts.iter().map(|i| i.pos[0]).sum::<f64>() / n, insts.iter().map(|i| i.pos[1]).sum::<f64>() / n];
+        let now = l.start.elapsed().as_secs_f64();
+        l.stage.camera.fly_to(&l.stage.view, center, l.stage.view.zoom, area, now, cx.theme);
+        // 出场重放的钩子：落下动画归白板侧（design/ai-demo.md「指点」，主题 [ai_demo] drop / drop_secs），在这里拿这一步的实例
+        // （insts）交给它重放一遍。白板侧接上之前，点一步只飞过去。
+        l.window.request_redraw();
+    }
+
+    /// 露出来的白板中心落在的区域（根空间）。
+    fn region_now(&self, cx: &Cx) -> Option<Id> {
+        let l = cx.live.as_deref()?;
+        region_here(cx.snap, &l.stage, self.board_area(cx)[0])
+    }
+
     /// Esc（盖层页开着时键盘不到这里，交给那一页的 `Overlay::back`）：编辑页开着就关上它（从聚焦看展开的就回到聚焦看）；聚焦看开着就飞回原位；托盘开着就收起；聚焦就返回上一层聚焦；树状图开着就关；连线中取消连线；右键菜单开着就收起、浮条展开着就回一级；
     /// 还有选中的就清掉选中；都没有才飞出一层框。
     pub fn escape(&mut self, cx: &mut Cx) {

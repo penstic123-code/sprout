@@ -57,6 +57,7 @@ mod bench_pages;
 mod board_bar;
 mod camera;
 mod camera_shots;
+mod aidemo_shots;
 mod chat_shots;
 mod chat;
 mod crumbs;

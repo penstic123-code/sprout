@@ -50,6 +50,8 @@ pub fn run(c: &crate::shots::Env) {
     let moved = feed.load_full();
     let (inst, pos) = moved.instances.iter().find(|i| i.region == region).map(|i| (i.id, i.pos)).expect("区域里有卡");
     act(&engine, "move", json!({ "instance": inst, "pos": [pos[0] + 260.0, pos[1] + 140.0] }));
+    // AI 演示：另一个会话里跑一轮带 demo_step 的假模型（aidemo_shots.rs），演示条和步骤片用它的事件。
+    let demo = crate::aidemo_shots::turn(&engine, &settings, region);
     let snap = feed.load_full();
 
     // 每日整理：放几张草稿，跑一次整理（没有密钥时用的假整理模型），"整理"会话进会话列表，打开能看到摘要。
@@ -91,7 +93,7 @@ pub fn run(c: &crate::shots::Env) {
         let mut mid = ChatPane { ai: ai.clone(), session: pane.session.clone(), entries: pane.entries.clone(), ..ChatPane::default() };
         mid.entries.push(Entry::User("再讲讲损失函数".into()));
         // 只取第一个事件就画：后面的（Done）还在通道里，界面看起来正在流式。
-        let turn = half.start(session, None, "再讲讲损失函数".into(), Arc::new(|| {}));
+        let turn = half.start(session, None, "再讲讲损失函数".into(), Default::default(), Arc::new(|| {}));
         mid.apply(turn.events.recv().expect("第一段文字"));
         mid.started(kb_domain::Session { id: session, title: String::new() }, turn, None);
         shoot(s, &snap, theme, size, &format!("chat-streaming-{tag}"), &mut mid, &[]);
@@ -105,6 +107,8 @@ pub fn run(c: &crate::shots::Env) {
         // 拖到最宽（[ui.chat_width] max）：消息、预览、输入框都跟着面板宽走。
         let mut wide = ChatPane { ai: ai.clone(), entries: pane.entries.clone(), width: Some(theme.ui.chat_width.max), ..ChatPane::default() };
         shoot(s, &snap, theme, size, &format!("chat-wide-{tag}"), &mut wide, &[]);
+
+        crate::aidemo_shots::chat(s, &snap, theme, size, &tag, &ai, &after_turn, region, demo.as_ref());
 
         let ai_on = Arc::new(AiInfo { organize: "07:00".into(), ..(*ai).clone() });
         let mut list = ChatPane::default();
@@ -121,14 +125,20 @@ pub fn run(c: &crate::shots::Env) {
 
 /// 画一张：先静止一帧，依次做 steps 里的改动（每步一帧），最后等过渡走完再取一帧。
 pub fn shoot(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, size: (u32, u32, f64), name: &str, pane: &mut ChatPane, steps: &[fn(&mut ChatPane)]) {
+    shoot_in(s, snap, theme, size, name, pane, steps, &[]);
+}
+
+/// 同 `shoot`，第 k 帧用 inputs[k] 当输入（超出的帧是空输入）：指针悬停、按下拖动都靠它。帧数取两者里多的。
+#[allow(clippy::too_many_arguments)]
+pub fn shoot_in(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, size: (u32, u32, f64), name: &str, pane: &mut ChatPane, steps: &[fn(&mut ChatPane)], inputs: &[Input]) {
     // 取景按这张快照：演示库和聊天用的临时库不是同一份，按 s.snap 取景白板会对着没有卡的地方。
     let view = s.view_of(snap, size, 0.8);
     let dpr = size.2 as f32;
     let win = [size.0 as f32, size.1 as f32];
     let base = Shooter::stage(view).draw(snap, theme, &plain(None), None, 0.0).list;
     let mut items = Vec::new();
-    let input = Input::default();
-    let frames = 2 + steps.len();
+    let idle = Input::default();
+    let frames = (2 + steps.len()).max(inputs.len());
     let mut st = kb_ui::UiState::default();
     for k in 0..frames {
         if k >= 1 && k <= steps.len() {
@@ -137,9 +147,12 @@ pub fn shoot(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, size: (u32, u
         // 嵌入的白板预览和标题匹配规则都在后台线程里算：等它们到了再补一帧，否则预览是空的、链接没画出来
         // （点开第 0 个链接时规则还是空的）。窗口里是每帧收一次，这里等到没有在算的为止。
         loop {
-            let mut ui = Ui::new(theme, &mut st, &input, dpr, k as f64 * 2.0);
+            let mut ui = Ui::new(theme, &mut st, inputs.get(k).unwrap_or(&idle), dpr, k as f64 * 2.0);
             pane.frame(&mut ui, snap, theme, win, dpr);
-            items = ui.finish().list.items;
+            let out = ui.finish();
+            // 点了什么照窗口里一样处理（星芒菜单靠它开、选）；白板上的事（飞过去、打开板）截图里不做。
+            _ = pane.handle(&out, false, [0.0; 4], || None);
+            items = out.list.items;
             if !pane.links.busy() && !pane.previews.busy() {
                 break;
             }
