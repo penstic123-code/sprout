@@ -146,6 +146,13 @@ pub fn board_area(theme: &Theme, folded: bool, win: [f32; 2], dpr: f32) -> Rect 
     [left, nav_strip(theme, win, dpr)[3], win[0], win[1]]
 }
 
+/// 盖层页的底（COVER 层，整窗）：页只摆在白板露出来的那块里，导航那一行、聊天栏后面也得盖住，白板才不从页的四周透出来。
+/// 页自己不铺底；外壳和离屏截图都调这一个。
+pub fn cover_back(ui: &mut Ui, theme: &Theme, win: [f32; 2]) {
+    let color = theme.ui_style("cover_back", &[]).fill.0;
+    ui.layer(COVER, |ui| ui.prims([kb_scene::draw::Prim::Fill { rect: [0.0, 0.0, win[0], win[1]], radius: 0.0, corner: 1.0, color }]));
+}
+
 /// 导航的 id；点了第 i 项发 `Picked(nav_id(), i)`，i 是页面表（`Nav::rows`）的第几行。
 pub fn nav_id() -> kb_ui::Id {
     kb_ui::Id::new("nav")

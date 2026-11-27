@@ -212,6 +212,7 @@ impl Rig {
             if !zen {
                 ui.layer(layers::CHAT, |ui| pane.frame(ui, f.snap, f.theme, f.win, f.dpr));
             }
+            layers::cover_back(ui, f.theme, f.win);
             busy = ui.layer(layers::COVER, page);
         });
         (out, busy)

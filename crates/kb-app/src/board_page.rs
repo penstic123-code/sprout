@@ -608,6 +608,10 @@ impl Page for BoardPage {
                 }
                 tray_busy = ui.layer(COVER, |ui| tray.frame(ui, &mut overlays.inbox, &pin));
             }
+            // 读书（沉浸）自己铺满整窗，别的盖层页由这里铺底。
+            if covers && !overlays.read.zen() {
+                layers::cover_back(ui, theme, win);
+            }
             for o in overlays.all() {
                 if o.is_open() {
                     cover_busy |= ui.layer(o.layer(), |ui| o.frame(ui, &pin));

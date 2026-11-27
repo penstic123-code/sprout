@@ -13,7 +13,7 @@ pub const PARTS: &[&str] = &[
     "chat_canvas_now_selected", "chat_day", "chat_fab", "chat_fab_dot", "chat_head", "chat_head_arrow", "chat_input", "chat_new",
     "chat_pick", "chat_pick_button", "chat_pick_selected", "chat_pickbar", "chat_ref", "chat_send", "chat_send_disabled",
     "chat_send_hover", "chat_status", "chat_status_dot", "chat_text", "chat_tool", "chat_tool_button", "chat_tool_button_hover",
-    "chat_tool_button_selected", "chat_unpicked", "check", "check_mark", "check_selected", "chip", "crumb", "crumb_arrow",
+    "chat_tool_button_selected", "chat_unpicked", "check", "check_mark", "check_selected", "chip", "cover_back", "crumb", "crumb_arrow",
     "crumb_current", "divider", "edge_actions", "edge_button", "edge_button_hover", "edge_reason", "enter_btn", "export_dot",
     "export_open", "float_bar", "float_btn", "float_btn_hover", "float_btn_selected", "float_cap", "float_cap_hover",
     "float_cap_selected", "float_dot", "float_glyph", "float_item", "float_item_hover", "icon", "icon_button", "import_bar",

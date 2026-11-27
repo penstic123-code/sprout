@@ -3056,6 +3056,10 @@ fill    = "$sticky"
 [ui.settings_stroke]
 size    = [96, 30]
 
+# [ui.cover_back]：有页盖着白板时整窗先铺一层（导航那一行、聊天栏后面也盖住）。
+[ui.cover_back]
+fill = "$desk"
+
 # 自建页面（kb-app user_page/，design/views.md「页面」；主页就是第一张）：盖住白板露出来的那块，块是组件（视图……），固定比例、竖着滚。
 # 逻辑像素；块在页面坐标里（格子在 assets/commands/defaults.toml 的 [page]），画的时候乘一个固定比例。摆放只在 user_page/place.rs 一个函数里读这些数。
 # [ui.user_page]：页底（桌面色）；padding = 页边距，size = [页面最宽、顶行高]，scale = 页面一个单位最多几个逻辑像素（宽窗口不再放大），

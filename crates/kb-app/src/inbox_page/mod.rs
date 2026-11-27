@@ -204,9 +204,8 @@ impl Overlay for InboxPage {
             layouts.iter().flat_map(|(_, l)| l).map(card::Layout::height).collect()
         });
         let layouts = layouts.as_ref().map_or(&[][..], |(_, l)| l.as_slice());
-        // 页底挡住下面的白板，指针也归这一层。
+        // 指针归这一层（页底由外壳整窗铺，board_page.rs）。
         ui.claim(p.page);
-        ui.prims([Prim::Fill { rect: p.page, radius: 0.0, corner: 1.0, color: page.fill.0 }]);
         let over = f.pointer.filter(|q| ui.top(*q) == COVER);
         let fly = theme.transition("inbox_fly");
         ui.scroll(id("scroll"), p.page, p.content, |ui, top| {

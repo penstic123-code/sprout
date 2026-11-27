@@ -20,7 +20,7 @@ mod today;
 use std::collections::{HashMap, VecDeque};
 
 use kb_motion::Motion;
-use kb_scene::draw::{Align, Prim, Rect};
+use kb_scene::draw::{Align, Rect};
 use kb_theme::Theme;
 use kb_ui::{Event, Flags, Icon, Ui};
 use serde_json::{Value, json};
@@ -217,7 +217,6 @@ impl Overlay for Recall {
         // 页底挡住下面的白板，指针也归这一层。
         let page = theme.ui_style("recall", &[]);
         ui.claim(p.page);
-        ui.prims([Prim::Fill { rect: p.page, radius: 0.0, corner: 1.0, color: page.fill.0 }]);
         ui.icon_button_as(id("plus"), p.plus, Icon::Plus, "recall_plus", Flags::default());
         if let Some(deck) = &inside {
             let view = grid::View { deck, cards: mine, filter: self.filter, sort: self.sort, now: f.unix };
