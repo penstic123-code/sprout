@@ -2081,6 +2081,11 @@ opacity = 1
 scale   = 1
 [ui.board_item_hover]
 fill  = "$inset"
+# 菜单里当前那一项：淡墨底加中等字重，平放不抬起（浮起的白垫在白纸上看不出，主人 2026-11-27）。
+[ui.board_item_selected]
+fill  = "$select"
+elev  = "flat"
+title = { color = "$ink", weight = "$w_medium" }
 # 自建页块的 ⋯ 菜单（kb-app user_page/menu.rs）：纸和项同上；两列顶上的小标题。
 [ui.user_page_menu_head]
 size    = [0, 32]

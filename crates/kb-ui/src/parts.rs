@@ -8,7 +8,7 @@ use kb_theme::Theme;
 
 #[rustfmt::skip]
 pub const PARTS: &[&str] = &[
-    "board_bar", "board_count", "board_item", "board_item_hover", "board_menu", "board_zoom", "button", "chat", "chat_accept",
+    "board_bar", "board_count", "board_item", "board_item_hover", "board_item_selected", "board_menu", "board_zoom", "button", "chat", "chat_accept",
     "chat_accept_selected", "chat_bubble", "chat_canvas", "chat_canvas_hover", "chat_canvas_now", "chat_canvas_now_hover",
     "chat_canvas_now_selected", "chat_day", "chat_fab", "chat_fab_dot", "chat_head", "chat_head_arrow", "chat_input", "chat_new",
     "chat_pick", "chat_pick_button", "chat_pick_selected", "chat_pickbar", "chat_ref", "chat_send", "chat_send_disabled",

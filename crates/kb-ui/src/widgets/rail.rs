@@ -1,4 +1,4 @@
-//! 页的滚动位置条（编辑页、聚焦看）：纸右沿里一条细槽，槽上一块滑块（位置 = 滚动量，长 = 看得见的 / 内容），
+//! 页的滚动位置条（编辑页、聚焦看）：纸右沿里一条细槽，槽上一块滑块（定长的位置记号，位置 = 滚动量），
 //! 每个标题（h1–h3）在槽上一道小刻度。拖滑块走、点槽跳到那儿、点刻度去那个标题，悬停刻度出标题名（hover_tag）。
 //! 不自己管滚动量：调用方持有滚动，这里每帧返回"用户要它去哪"（物理像素）。内容不比框高就不画。
 //! 平时淡，滚动后一小会儿（[motion] rail_hold）和指针靠近、拖着时清楚（部件 page_scroll_on），淡入淡出走 [motion] rail。
@@ -27,8 +27,9 @@ impl Ui<'_> {
         let d = self.dpr;
         let inset = base.padding * d;
         let (x0, y0, y1) = (zone[0] + inset, zone[1], zone[3]);
-        let (view, max) = (geom::height(rect), (content - geom::height(rect)).max(1.0));
-        let len = (view / content * (y1 - y0)).max(thumb.size[1] * d).min(y1 - y0);
+        let max = (content - geom::height(rect)).max(1.0);
+        // 滑块是一枚定长的位置记号（`[ui.page_scroll_thumb] size`），不按看得见的比例变长：内容只比纸高一点时比例滑块占满半条，太抢眼（主人 2026-11-27）。
+        let len = (thumb.size[1] * d).min(y1 - y0);
         let travel = (y1 - y0 - len).max(1.0);
         // 滚动量 → 滑块顶 / 刻度的屏幕 y（同一条映射）。
         let at = |off: f32| y0 + travel * off.clamp(0.0, max) / max;
