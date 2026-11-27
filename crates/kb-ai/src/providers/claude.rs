@@ -63,15 +63,15 @@ fn tool(t: &ToolDef) -> Value {
 
 fn block(b: &Block) -> Option<Value> {
     Some(match b {
-        // 白板概要、压缩摘要只给模型看：就是一段文字。
-        Block::Text { text } | Block::Context { text } | Block::Compact { text, .. } => json!({ "type": "text", "text": text }),
+        // 白板概要、压缩摘要、随话附的选中只给模型看：就是一段文字。
+        Block::Text { text } | Block::Context { text } | Block::Compact { text, .. } | Block::Picks { text, .. } => json!({ "type": "text", "text": text }),
         Block::ToolUse { id, name, input } => {
             json!({ "type": "tool_use", "id": id, "name": name, "input": serde_json::from_str::<Value>(input).ok().filter(Value::is_object).unwrap_or_else(|| json!({})) })
         }
         Block::ToolResult { id, output, is_error } => json!({ "type": "tool_result", "tool_use_id": id, "content": output, "is_error": is_error }),
         Block::Thinking { raw } => serde_json::from_str(raw).ok()?,
-        // 白板嵌入、待确认是给人看的，模型已经从工具结果知道了。
-        Block::CanvasRef { .. } | Block::ComponentRef { .. } | Block::Proposal { .. } => return None,
+        // 白板嵌入、待确认、演示步骤是给人看的，模型已经从工具结果知道了。
+        Block::CanvasRef { .. } | Block::ComponentRef { .. } | Block::Proposal { .. } | Block::DemoStep { .. } => return None,
     })
 }
 

@@ -30,6 +30,12 @@ pub enum Block {
     /// 长对话的压缩摘要（design/tokens.md 第 2 节）：折叠了 seq 不大于 `upto` 的消息，由例行活模型写，单独存成一条追加的消息。
     /// 只给模型看：请求从它起、只带 `upto` 之后的消息；旧消息照存不删，界面照常显示，这一块不画。
     Compact { upto: u64, text: String },
+    /// AI 演示板的一步（非命令工具 `demo_step` 插在调用的位置，design/ai-demo.md「步骤片」）：演示板（枢纽卡的节点 id）、
+    /// 这一步的标题、讲到的卡（节点 id，按落下的先后）。卡角小号、指点、步骤片都从这些块现算，板上不另存。
+    DemoStep { board: Id, title: String, cards: Vec<Id> },
+    /// 用户发话时随这句附上的东西（design/ai-demo.md「AI 读选中」）：`ids` 是当时选中的实例 / 区域（界面在那句话下面画小片，
+    /// 可以空）；`text` 只给模型看：选中的内容，开了"演示"钮时再加一句要开演示板的要求。
+    Picks { ids: Vec<Id>, text: String },
 }
 
 fn progress_kind() -> String {

@@ -7,6 +7,7 @@ pub mod change;
 pub mod chat;
 pub mod component;
 pub mod deck;
+pub mod demo;
 pub mod excerpt;
 pub mod extract;
 pub mod frontmatter;
