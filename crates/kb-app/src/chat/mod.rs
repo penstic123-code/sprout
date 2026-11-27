@@ -22,7 +22,7 @@ use kb_ui::{Event, Output, Ui};
 
 pub use crate::ai::AiInfo;
 use crate::{measure::Measure, ops::{Reply, Request}};
-pub use model::Entry;
+pub use model::{DemoStep, Entry};
 pub use view::Fields;
 
 #[derive(Default)]

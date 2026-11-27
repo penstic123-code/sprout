@@ -1,5 +1,5 @@
 //! 删除和复制（浮条"⋯"、右键菜单、Delete 键）：删卡连线一起删、删区域卡留下、复制区域连里面的卡、都能一次撤销。
-//! AI、MCP 不能删（user_only）。放在 kb-cli 里是因为只有这里同时接着命令层和存储。
+//! 聊天 AI 能删（主人 2026-11-27），MCP 的禁用名单挡着删。放在 kb-cli 里是因为只有这里同时接着命令层和存储。
 
 use std::sync::Arc;
 
@@ -30,8 +30,9 @@ fn delete_card_takes_its_edges_and_region_keeps_cards() {
     run("connect", json!({ "from": "乙", "to": "甲", "type": "supports" })).unwrap();
     assert_eq!(e.store().snapshot().relations.len(), 1);
 
-    // AI 不能删。
-    assert!(e.exec("delete", json!({ "instances": [a] }), &Ctx::new(Actor::Ai)).is_err());
+    // MCP 不能删（禁用名单），聊天 AI 能删（这里用户删，AI 删的整轮撤销见 kb-app ops.rs 的测试）。
+    let mcp = Ctx { deny: kb_bridge::MCP_DENY.iter().map(|s| s.to_string()).collect(), ..Ctx::new(Actor::Mcp) };
+    assert!(e.exec("delete", json!({ "instances": [a] }), &mcp).is_err());
     let done = run("delete", json!({ "instances": [a] })).unwrap();
     let snap = e.store().snapshot();
     assert!(snap.relations.is_empty(), "指向被删卡的线一起拿掉");

@@ -50,8 +50,11 @@ pub enum Request {
     Paste,
     Undo,
     Redo,
-    /// AI 一轮改白板的操作 id：记成一次动作，Ctrl+Z 一下撤掉整轮。
+    /// AI 一轮改白板的操作 id：记成一次动作，Ctrl+Z 一下撤掉整轮。碰了演示板外面的卡就回 `AiChanged`（板上那条「AI 改了 N 张」）。
     Record(Vec<String>),
+    /// 「AI 改了 N 张」的撤回：整轮撤掉（删掉的也回来）。它还在撤销栈顶 = 一次撤销；不在（之后又做过别的）就倒着撤这几条，
+    /// 撤成的那几条记成一次新动作（撤回本身也能再撤销）。
+    Revert(Vec<String>),
     /// 读会话和它的消息（None = 最近一个；打开程序时发这个，同时准备好 AI）。
     Open(Option<Id>),
     /// 发一句话；session 为 None（新对话）时先建会话，标题取这句话的开头。
@@ -108,10 +111,8 @@ pub enum Request {
     /// 白板工具条的"框"：新建一个框放在这些实例的正中（here 空间的坐标），把它们挪进去。建、放、挪是一个 batch，一次撤销。
     Frame { ids: Vec<Id>, here: Option<Id> },
     /// 演示板的"保留"（design/ai-demo.md）：变成主白板上的普通子白板，一次撤销。centre = 当前镜头中心（根空间坐标），板里的卡在主白板上都没有时的近点。
-    #[expect(dead_code, reason = "演示板上的保留、拿掉两颗钮还没接（交接单）")]
     KeepDemo { board: Id, centre: [f64; 2] },
-    /// 演示板的"拿掉"：开这块板的那一轮还在撤销栈顶就撤销它，否则一次用户删除（demo_steps.rs `remove`），一次撤销拿回。
-    #[expect(dead_code, reason = "同上")]
+    /// 演示板的"拿掉"：开这块板的那一轮还在撤销栈顶（且没改板外的卡）就撤销它，否则一次用户删除（demo_steps.rs `remove`），一次撤销拿回。
     RemoveDemo(Id),
     /// 弯一条线（bend）：at 是弦上的 [沿弦, 离弦]（kb_domain::Bend），None = 回到自动走线。一次动作，可撤销。
     Bend { from: Id, to: Id, ty: String, at: Option<[f32; 2]> },
@@ -151,6 +152,8 @@ pub enum Reply {
     Drafted(Option<Id>),
     /// 剪贴板里能放上白板的文件（图片数据已经存进 files/，这里是那一份的路径）。
     Pasted(Vec<PathBuf>),
+    /// 一轮 AI 在演示板外面改了 n 张卡（turn_changes.rs）：白板出「AI 改了 N 张」，撤回时把 ops 原样交回 `Revert`。
+    AiChanged { ops: Vec<String>, n: usize },
     Done,
     /// 编辑页的一次写回做完了：ok = 写进库了；false 时界面把这次编辑重新记成没写回（草稿留着，停手后再写）。
     Rewrote { node: Id, ok: bool },
@@ -343,7 +346,10 @@ impl Worker {
                 self.batch(crate::demo_steps::keep(&snap, s.geometry(), s.pad, board, centre));
             }
             Request::RemoveDemo(board) => {
-                let top = self.history.undo.last().is_some_and(|g| g.iter().any(|op| creates(self.engine.store(), op, board)));
+                // 开这块板的那一轮还在栈顶、而且那一轮没碰板外的卡，才整轮撤销；不然（后来的轮接着用这块板、那一轮还改了别的板）
+                // 撤销会连带撤掉不相干的改动，就走一次用户删除，只拿掉这块板。
+                let store = self.engine.store();
+                let top = self.history.undo.last().is_some_and(|g| g.iter().any(|op| creates(store, op, board)) && crate::turn_changes::outside_demo(store, &snap, g).is_empty());
                 if top {
                     self.undo();
                 } else {
@@ -378,7 +384,14 @@ impl Worker {
                 self.redo();
                 return Reply::Proposals(self.ai.proposals());
             }
-            Request::Record(ops) => self.record(ops),
+            Request::Record(ops) => {
+                let n = crate::turn_changes::outside_demo(self.engine.store(), &snap, &ops).len();
+                self.record(ops.clone());
+                if n > 0 {
+                    return Reply::AiChanged { ops, n };
+                }
+            }
+            Request::Revert(ops) => self.revert(ops),
             Request::Open(id) => {
                 let (session, messages) = self.ai.open(id);
                 return Reply::Opened { session, messages, sessions: self.ai.sessions(), ai: self.ai.info(), proposals: self.ai.proposals(), settings: self.ai.settings() };
@@ -631,6 +644,16 @@ impl Worker {
             undone.reverse();
             self.history.redo.push(undone);
         }
+    }
+
+    /// 整轮撤回（`Request::Revert`）：在栈顶就是一次撤销；不在就倒着撤这几条（撤不动的跳过：后来又被改过的对象不强撤），撤成的记成一次动作。
+    fn revert(&mut self, ops: Vec<String>) {
+        if self.history.undo.last() == Some(&ops) {
+            return self.undo();
+        }
+        let undone: Vec<String> = ops.iter().rev().filter_map(|op| self.run("undo", json!({ "op": op }))?["op"].as_str().map(String::from)).collect();
+        self.history.undo.retain(|g| *g != ops);
+        self.record(undone);
     }
 
     /// 重做最近撤销的动作：组里的操作按原顺序再做，得到的新操作成为新的一组（中途停下时，做成的那几条照样能再撤销）。
@@ -890,5 +913,66 @@ mod tests {
         drop(vault);
         std::fs::remove_dir_all(&dir).unwrap();
     }
-}
 
+    /// 一轮 AI 是一次撤销（design/ai-demo.md「撤销」）：假模型一轮里开演示板摆一张用户的卡（demo_step）、挪那张卡、删另一张用户的卡；
+    /// 这一轮结束发的 `Action` 经 `Request::Record` 进命令线程的撤销历史，回「AI 改了 2 张」（板里的不算）；一次 Undo 整轮回去，删掉的也回来。
+    /// 重做以后又做了别的动作，「撤回」（`Revert`）照样整轮撤掉，撤回本身记成一次撤销。
+    #[test]
+    fn ai_turn_is_one_undo_and_revert() {
+        use std::sync::atomic::AtomicBool;
+        use kb_ai::{providers::{call, text, Fake}, Chat, SessionEvent};
+        let dir = std::env::temp_dir().join(format!("kb-app-test-aiturn-{}", std::process::id()));
+        if dir.exists() {
+            std::fs::remove_dir_all(&dir).unwrap();
+        }
+        let vault = Arc::new(kb_store::Vault::open(&dir).unwrap());
+        let e = Arc::new(Engine::new(vault.clone(), kb_command::Settings::load(None).unwrap()));
+        let u = Ctx::new(Actor::User);
+        let place = |t: &str, x: f64| {
+            let n = id(&e.exec("create", json!({ "title": t }), &u).unwrap(), "id");
+            (n, id(&e.exec("place", json!({ "node": n, "region": "main", "pos": [x, 0.0] }), &u).unwrap(), "instance"))
+        };
+        let ((a, ai), (b, _)) = (place("甲", 0.0), place("乙", 400.0));
+        let script = vec![
+            vec![
+                text("讲一下。"),
+                call("s", "demo_step", json!({ "title": "第一步", "cards": [a] })),
+                call("m", "move", json!({ "instance": ai, "pos": [120.0, 60.0] })),
+                call("d", "delete", json!({ "nodes": [b] })),
+            ],
+            vec![text("好了。")],
+        ];
+        let settings = kb_ai::Settings::load(Some(&dir)).unwrap();
+        let chat = Chat::new(e.clone(), Arc::new(Fake::new(script)), Arc::new(Fake::new(vec![])), &settings).unwrap();
+        let session = chat.new_session("测试").unwrap();
+        let mut record = None;
+        chat.run(session, None, "讲讲", &AtomicBool::new(false), &mut |ev| {
+            // 同 chat/mod.rs `poll`：这一轮的 Action 原样变成 Record。
+            if let SessionEvent::Action(ops) = ev {
+                record = Some(super::Request::Record(ops));
+            }
+        });
+        let state = |s: &Snapshot| (s.nodes.contains_key(&b), inst(s, ai).pos, s.nodes.values().any(kb_domain::demo::is_demo));
+        assert_eq!(state(&vault.snapshot()), (false, [120.0, 60.0], true), "这一轮的三件事都做了");
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let brain = crate::ai::Ai::new(e.clone(), dir.clone(), Arc::new(|| {}));
+        let mut w = super::Worker { engine: e.clone(), ai: brain, vault: dir.clone(), history: super::History::default(), timer: crate::organize_timer::Timer::new(), back: tx, jobs: Default::default() };
+        match w.handle(record.expect("这一轮改了白板，发了 Action")) {
+            super::Reply::AiChanged { n, .. } => assert_eq!(n, 2, "挪的甲、删的乙；演示板和板里的实例不算"),
+            _ => panic!("碰了用户的卡要回 AiChanged"),
+        }
+        assert_eq!(w.history.undo.len(), 1, "整轮一组");
+        w.handle(super::Request::Undo);
+        assert_eq!(state(&vault.snapshot()), (true, [0.0, 0.0], false), "一次撤销整轮回去：乙回来、甲回原位、演示板没了");
+        // 重做后又做了别的（建一张草稿），撤回照样整轮撤掉，草稿留着。
+        w.handle(super::Request::Redo);
+        let redone = w.history.undo.last().cloned().unwrap();
+        assert_eq!(state(&vault.snapshot()), (false, [120.0, 60.0], true), "重做整轮");
+        w.handle(super::Request::Draft);
+        w.handle(super::Request::Revert(redone));
+        assert_eq!(state(&vault.snapshot()), (true, [0.0, 0.0], false), "撤回整轮，删掉的回来");
+        assert_eq!(w.history.undo.len(), 2, "草稿一项、撤回一项（整轮那组拿掉了）");
+        drop((w, chat));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+}
