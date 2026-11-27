@@ -129,7 +129,9 @@ impl BoardPage {
         }
         let grab = grab(theme, snap, &l.stage.board, &l.stage.view, &self.gesture.selected).filter(|_| !tree);
         let mods = Mods { shift: l.shift, alt: l.alt };
-        let action = self.gesture.press(p, mods, &l.stage.board, &l.stage.view, Instant::now(), grab, &|i| locked(snap, i), &theme.edit);
+        // 没有知识库可写（`--fake` 的假数据）就和锁住的卡一样拖不动：不然预览跟手、松手写不进去，卡被"弹回原位"。
+        let readonly = cx.out.ops.is_none();
+        let action = self.gesture.press(p, mods, &l.stage.board, &l.stage.view, Instant::now(), grab, &|i| readonly || locked(snap, i), &theme.edit);
         // 树状图里的位置是临时的：只能点选、双击进框，不拖、不框选、不建卡（和聚焦一样，不改库）。
         if tree {
             self.gesture.hold();

@@ -82,9 +82,9 @@ fn topic_nests_members_undo_restores_and_merge_with_children_works() {
     assert!(!s.relations.iter().any(|r| r.to == x && r.kind == kb_domain::RelationKind::Contains), "出了框不属于任何框");
 }
 
-/// 框长大只推同一块白板上的兄弟（别的白板上同一位置的卡不动）；框里的主题能把外层框里的成员收进来（取最深的容器）。
+/// 框长大不推兄弟（用户放的位置只有用户改，别的白板上的更不动）；框里的主题能把外层框里的成员收进来（取最深的容器）。
 #[test]
-fn growing_frame_pushes_only_its_board_and_inner_topic_collects() {
+fn growing_frame_pushes_nobody_and_inner_topic_collects() {
     let dir = common::temp("nest-board");
     let vault = Arc::new(Vault::open(&dir).unwrap());
     let e = Engine::new(vault.clone(), kb_command::Settings::load(None).unwrap());
@@ -99,7 +99,7 @@ fn growing_frame_pushes_only_its_board_and_inner_topic_collects() {
     }
     let s = vault.snapshot();
     assert!(kids.iter().all(|k| inst(&s, k.1).parent == Some(fi)));
-    assert_ne!(inst(&s, bi).pos, [295.0, 0.0], "同一块白板上的邻居被推开");
+    assert_eq!(inst(&s, bi).pos, [295.0, 0.0], "邻居不被推开");
     assert_eq!(inst(&s, zi).pos, [295.0, 0.0], "别的白板上的卡不动");
 
     // 框里的主题 t 收成员：成员已在外层框 f 里，f 和 t 都包含它，取更深的 t。

@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 
 use kb_domain::{Change, Id, Instance, Note, Relation, RelationKind, RelationStatus, Snapshot, Stroke};
 use kb_layout::{
-    place::{free_spot, push_apart, Rect},
+    place::{free_spot, Rect},
     space::{chain, Item, Spaces},
 };
 
@@ -60,7 +60,7 @@ pub fn settle(snap: &Snapshot, cfg: &SpaceSettings) -> Vec<Change> {
     for n in nodes {
         w.reconcile(n);
     }
-    w.push_grown();
+    w.hold_still();
     w.changes
 }
 
@@ -150,7 +150,7 @@ impl<'a> Work<'a> {
         for n in touched.into_iter().filter(|n| !by_user.contains(n)) {
             self.reconcile(n);
         }
-        self.push_grown();
+        self.hold_still();
         self.follow_members();
         Ok(())
     }
@@ -295,19 +295,16 @@ impl<'a> Work<'a> {
         self.set_instance(Instance { parent: Some(f.id), region: f.region, pos, ..inst });
     }
 
-    /// 第 5 条：长大了的框压到同层兄弟，沿祖先一层层往外推。
-    /// 只看这次改了父级（前或后）或尺寸的实例所在的那串框，纯根空间里的拖动直接跳过；从深到浅一遍走完，
-    /// 推开兄弟让父框长大的，轮到父框那一层时接着推。
-    fn push_grown(&mut self) {
+    /// 第 5 条：框里的东西在世界里不动。框的中心是子项外接框的中心（kb-layout `space.rs` 现算），子项一变它就跟着变，
+    /// 框里没被拖的兄弟会整体滑开、被拖的只走一半（像被弹回去）。所以子项变了的框，中心在子项坐标里挪了多少，
+    /// 框在父级里的位置就照比例挪多少：框只是长大或缩小，不推、不重排兄弟（用户亲手放的位置只有用户改）。
+    /// 只看这次改了父级（前或后）的实例所在的那串框，从深到浅：里层框的位置一补，外层框的子项就变了，轮到它时接着补。
+    /// 这次才变成框或不再是框的不补（没有"原来的中心"可对）。
+    fn hold_still(&mut self) {
         let mut seeds: Vec<Id> = Vec::new();
         for c in &self.changes {
             let Change::Instance { before, after } = c else { continue };
             seeds.extend(before.iter().chain(after.iter()).filter_map(|i| i.parent));
-            if let (Some(b), Some(a)) = (before, after)
-                && b.size != a.size
-            {
-                seeds.push(a.id);
-            }
         }
         if seeds.is_empty() {
             return;
@@ -320,29 +317,22 @@ impl<'a> Work<'a> {
         }
         let mut order: Vec<(usize, Id)> = depth.iter().map(|(&id, &d)| (d, id)).collect();
         order.sort_by(|a, b| b.cmp(a));
+        let scale = self.cfg.geometry().scale;
         for (_, id) in order {
             let Some(it) = self.instance(id) else { continue };
-            let (now, was) = (self.size_of(id, true), self.size_of(id, false));
-            if (0..2).all(|a| now[a] <= was[a] + 1e-6) {
+            let (Some(now), Some(was)) = (self.origin_of(id, true), self.origin_of(id, false)) else { continue };
+            let d = [now[0] - was[0], now[1] - was[1]];
+            if d[0].abs() < 1e-9 && d[1].abs() < 1e-9 {
                 continue;
             }
-            // 兄弟 = 同一个父框；在根空间还得是同一块白板。
-            let mut sibs: Vec<(Id, Rect)> = Vec::new();
-            for s in self.kids_of(it.parent).into_iter().filter(|&s| s != id) {
-                let Some(s) = self.instance(s).filter(|s| it.parent.is_some() || s.region == it.region) else { continue };
-                let z = self.size_of(s.id, depth.contains_key(&s.id));
-                sibs.push((s.id, Rect { c: s.pos, s: z }));
-            }
-            for (sid, c) in push_apart(Rect { c: it.pos, s: now }, &sibs, self.cfg.pad) {
-                if let Some(i) = self.instance(sid) {
-                    self.set_instance(Instance { pos: c, ..i });
-                }
-            }
+            let pos = [it.pos[0] + d[0] * scale, it.pos[1] + d[1] * scale];
+            self.set_instance(Instance { pos, ..it });
         }
     }
 
-    /// 实例占多大：只拿它自己这棵子树算，不算整个库（B-S19）。`now`：按这次改动后的样子；否则按改动前的快照。
-    fn size_of(&mut self, id: Id, now: bool) -> [f64; 2] {
+    /// 框的中心落在子项坐标里的哪一点；不是框就是 None。只拿它自己这棵子树算，不算整个库（B-S19）。
+    /// `now`：按这次改动后的样子；否则按改动前的快照。
+    fn origin_of(&mut self, id: Id, now: bool) -> Option<[f64; 2]> {
         let (mut items, mut seen, mut stack) = (Vec::new(), HashSet::new(), vec![id]);
         while let Some(x) = stack.pop() {
             let i = if now { self.instance(x) } else { self.snap_instance(x).cloned() };
@@ -350,7 +340,7 @@ impl<'a> Work<'a> {
             items.push(Item::from(&i));
             stack.extend(if now { self.kids_of(Some(x)) } else { self.old_kids_of(x) });
         }
-        Spaces::new(&items, self.cfg.geometry()).size(id)
+        Spaces::new(&items, self.cfg.geometry()).frame(id).map(|f| f.origin)
     }
 
     fn old_kids_of(&mut self, frame: Id) -> Vec<Id> {

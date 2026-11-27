@@ -1,5 +1,6 @@
-//! 放卡和推开（design/space-build.md 一条不变式第 2、5 条）：纯函数，只看矩形。
-//! 放卡：放到最相关兄弟旁边的空处；推开：框长大压到兄弟时，把被压到的往外推，移得最少；往下推：页面上落下一块时压到的只往下让。
+//! 放卡和往下推：纯函数，只看矩形。
+//! 放卡（design/space-build.md 一条不变式第 2 条）：放到最相关兄弟旁边的空处；往下推：页面上落下一块时压到的只往下让。
+//! 白板上框长大不推兄弟（第 5 条）：用户亲手放的位置只有用户改。
 
 use kb_domain::Id;
 
@@ -47,40 +48,9 @@ fn dist(a: [f64; 2], b: [f64; 2]) -> f64 {
     (a[0] - b[0]).hypot(a[1] - b[1])
 }
 
-/// `fixed` 长大了：把压到它的 `others` 沿穿得最浅的那根轴往外推刚好够；被推动的再去推别人（连锁）。
-/// 返回有移动的（id, 新中心）。
-pub fn push_apart(fixed: Rect, others: &[(Id, Rect)], gap: f64) -> Vec<(Id, [f64; 2])> {
-    let mut at: Vec<(Id, Rect)> = others.to_vec();
-    let mut moved: Vec<Id> = Vec::new();
-    // 带上推人者的 id：被推的卡再去推别人时会拿自己的旧位置和自己比，必然"重叠"，得跳过自己。
-    let mut pending: Vec<(Option<Id>, Rect)> = vec![(None, fixed)];
-    // 连锁最多走 4 轮 × 个数：数据再乱也会停。
-    let mut budget = others.len() * 4 + 4;
-    while let Some((by, f)) = pending.pop() {
-        for (id, r) in at.iter_mut() {
-            if budget == 0 {
-                break;
-            }
-            if by == Some(*id) || !f.overlaps(r, gap) {
-                continue;
-            }
-            budget -= 1;
-            let depth = [0, 1].map(|a| (f.s[a] + r.s[a]) / 2.0 + gap - (r.c[a] - f.c[a]).abs());
-            let a = usize::from(depth[1] < depth[0]);
-            let sign = if r.c[a] >= f.c[a] { 1.0 } else { -1.0 };
-            r.c[a] += sign * depth[a];
-            if !moved.contains(id) {
-                moved.push(*id);
-            }
-            pending.push((Some(*id), *r));
-        }
-    }
-    at.into_iter().filter(|(id, _)| moved.contains(id)).map(|(id, r)| (id, r.c)).collect()
-}
-
 /// 自建页面的"往下推"（design/views.md「排版」）：`fixed` 落下后，压到它的 `others` 只往下挪，刚好让开 `gap`；
 /// 被挪的再去压下面的（连锁，从上往下一遍）。没压到的一个不动，也不往上收。返回有移动的（id, 新中心）。
-/// 和 `push_apart` 不同：页面是竖着滚的一列纸，横着推会推出页面外，所以只沿竖轴走。
+/// 只沿竖轴走：页面是竖着滚的一列纸，横着推会推出页面外。
 pub fn push_down(fixed: Rect, others: &[(Id, Rect)], gap: f64) -> Vec<(Id, [f64; 2])> {
     let mut order: Vec<(Id, Rect)> = others.to_vec();
     // 从上往下排：上面的先落定，下面的才知道要让谁。
@@ -114,23 +84,5 @@ mod tests {
         let p = free_spot([0.0, 0.0], [10.0, 10.0], &[r(0.0, 0.0)], 2.0);
         assert!(!r(0.0, 0.0).overlaps(&Rect { c: p, s: [10.0, 10.0] }, 2.0));
         assert_eq!(free_spot([5.0, 5.0], [10.0, 10.0], &[], 2.0), [5.0, 5.0]);
-    }
-
-    #[test]
-    fn push_apart_chains_and_leaves_far_ones() {
-        let f = Rect { c: [0.0, 0.0], s: [20.0, 20.0] };
-        let out = push_apart(f, &[(Id(1), r(12.0, 0.0)), (Id(2), r(22.0, 0.0)), (Id(3), r(0.0, 500.0))], 0.0);
-        let ids: Vec<u128> = out.iter().map(|(i, _)| i.0).collect();
-        assert!(ids.contains(&1) && ids.contains(&2) && !ids.contains(&3));
-        assert!(out.iter().find(|(i, _)| i.0 == 1).unwrap().1[0] >= 15.0);
-        // 2 只被 1 推开：1 停在 15，2 刚好挪到不压 1 的 25。
-        assert_eq!(out.iter().find(|(i, _)| i.0 == 2).unwrap().1, [25.0, 0.0]);
-    }
-
-    /// 只压到一张：它只移穿进去的那一点，不会被自己的旧位置再推走。
-    #[test]
-    fn push_apart_moves_just_enough() {
-        let f = Rect { c: [0.0, 0.0], s: [20.0, 20.0] };
-        assert_eq!(push_apart(f, &[(Id(1), r(12.0, 0.0))], 0.0), vec![(Id(1), [15.0, 0.0])]);
     }
 }
