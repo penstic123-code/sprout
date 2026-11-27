@@ -1,5 +1,5 @@
 //! 白板底部工具条的离屏截图（`kb-app <库> --shots toolbar <目录>`，design/ink.md「工具条」）：
-//! 只有条（选取是当前工具、收集盒角上待整理数、上方"区域名 · n 张"）、指针停在"卡片"钮上（名字签）、卡面菜单开着（当前是便签，钮上卡片垫便签黄）、
+//! 只有条（选取是当前工具、收集盒角上待整理数、上方"区域名 · n 张"）、拿着卡片工具（钮垫底）、指针停在"卡片"钮上（名字签）、卡面菜单开着（当前是便签，钮上卡片垫便签黄）、
 //! 托盘升起时（条坐在托盘上面，托盘本身不画）、"⋯"菜单开着、
 //! 画笔小纸（没选颜色、选了颜色 + 调过粗细透明度、调色板展开、有收藏各一张）、橡皮擦小纸、贴纸小纸；两种窗口大小。
 //! 白板对着演示库第一个有子项的框（那行字才有区域），条摆在聊天面板展开时白板露出来的那块里（面板本身不画）。
@@ -51,6 +51,7 @@ pub fn run(c: &Env) {
         case("bar", InkTool::Select, "pen", None, "", false, false, false, Look::Plain),
         case("hover", InkTool::Select, "pen", None, "", false, false, false, Look::Hover),
         case("cards", InkTool::Select, "pen", None, "", false, false, false, Look::Cards),
+        case("armed", InkTool::Card, "pen", None, "", false, false, false, Look::Plain),
         case("tray", InkTool::Select, "pen", None, "", false, false, false, Look::Tray),
         case("more", InkTool::Eraser, "pen", None, "", false, false, true, Look::Plain),
         case("brush", InkTool::Brush, "marker", None, "", true, false, false, Look::Plain),

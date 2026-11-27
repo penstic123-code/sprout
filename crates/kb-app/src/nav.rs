@@ -31,6 +31,10 @@ impl BoardPage {
             self.spot.back(cx.snap, cx.theme, h);
         } else if self.tree.on {
             self.tree.toggle();
+        } else if self.sketch.tool.places() {
+            // 拿着卡片 / 文字工具：放下，回到选取。
+            self.sketch.tool = kb_scene::ui::InkTool::Select;
+            self.toolbar.dismiss();
         } else if self.linking.take().is_some() || self.menu.close() || self.float.back() {
         } else if !self.gesture.selected.is_empty() {
             self.gesture.selected.clear();
