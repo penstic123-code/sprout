@@ -161,7 +161,7 @@ impl ApplicationHandler<Changed> for App {
             let _ = proxy.send_event(Changed::Theme);
         });
         self.live = Some(Live {
-            egui: Egui::new(&window),
+            egui: Egui::new(&window, &self.theme),
             window,
             surface,
             uin: UiInput::default(),
@@ -180,6 +180,9 @@ impl ApplicationHandler<Changed> for App {
             Changed::Theme => self.reload_theme(),
             Changed::ThemeLoaded(loaded) => {
                 themes::swap_in(loaded, &mut self.theme);
+                if let Some(l) = &self.live {
+                    l.egui.look(&self.theme);
+                }
                 self.to_page(Event::Theme);
                 self.theme_busy = false;
                 if std::mem::take(&mut self.theme_again) {

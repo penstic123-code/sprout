@@ -48,9 +48,9 @@ pub fn title(p: &mut Painter, st: &NodeStyle, l: &Line, room: f32, sub: u32) {
     let (k, y, pitch) = (p.k, l.rect[1], l.rect[3] - l.rect[1]);
     let finished = done(l.row);
     let ts = if finished { TextStyle { color: st.tag.color, ..st.body } } else { st.body };
-    p.text(&l.row.title, &ts, l.text_x, parts::text_top(&ts, k, y, pitch), room, Align::Start, 1.0);
+    p.title(&l.row.title, &ts, l.text_x, parts::text_top(&ts, k, y, pitch), room, Align::Start, 1.0);
     if finished {
-        let w = (measure::width(&l.row.title, ts.size, ts.tracking) * k).min(room);
+        let w = (measure::width(p.shown(&l.row.title), ts.size, ts.tracking) * k).min(room);
         let mid = y + pitch / 2.0;
         p.line(&polyline(&[[l.text_x, mid], [l.text_x + w, mid]], false), st.strike.color, st.strike.width * k, [0.0, 0.0], sub);
     }

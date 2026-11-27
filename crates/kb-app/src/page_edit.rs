@@ -97,8 +97,8 @@ impl Session {
     pub fn overlay(&self) -> Overlay {
         let blocks = self.pieces.iter().map(|p| p.draft.block()).collect();
         let caret = match &self.field {
-            Some(f) => Caret { caret: f.caret(0.0), selection: f.selection(), compose: f.composing() },
-            None => Caret { caret: [0.0; 4], selection: Vec::new(), compose: Vec::new() },
+            Some(f) => Caret { caret: f.caret(0.0), lit: true, selection: f.selection(), compose: f.composing() },
+            None => Caret { caret: [0.0; 4], lit: false, selection: Vec::new(), compose: Vec::new() },
         };
         Overlay { first: self.first, count: self.count, blocks, at: self.at, caret }
     }

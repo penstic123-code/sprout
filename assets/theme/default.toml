@@ -211,6 +211,7 @@ texture    = { kind = "none", color = "$clear", spacing = 0 }
 corner     = "$corner"
 tint       = "sun"    # 不在区域里的卡：便利贴、荧光笔、页签取便签黄
 sticky     = "sun"    # 新建便签的颜色（便签黄）；浮条的颜色可以换成任意色或"跟区域"
+untitled   = { text = "无标题", opacity = "$o_half" }   # 空标题处显示的字（灰 = 原字色乘这个透明度），kb-theme untitled.rs
 
 [view]
 zoom_min   = 0.04
@@ -3265,6 +3266,7 @@ caption_x   = 4
 # 在页上打字：光标宽和颜色、选区底色、输入法组字的下划线、停手多久写回文件（毫秒）、[[ 补全列几张卡。
 [ui.page_edit]
 caret         = 1.5
+blink         = [530, 530]   # 光标亮 / 灭各多少毫秒（Windows 默认的光标闪烁）；停手后才闪，只在亮灭切换时重画
 ink           = "$ink"
 selection     = "$select"
 compose       = 1

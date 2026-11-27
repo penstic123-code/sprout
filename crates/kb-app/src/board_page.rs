@@ -379,9 +379,8 @@ impl BoardPage {
         match reply {
             Reply::Created(Some(inst)) => {
                 self.start_edit(cx, inst);
-                // 新卡片的标题留空让用户直接写（命令层不接受空标题，所以先放了占位名；保存时空标题 = 不改名）。
                 if let Some(Editing::Card(e)) = self.editing.as_mut() {
-                    e.title.clear();
+                    e.created = true;
                 }
             }
             Reply::Pasted(files) => self.drop_files(cx, files, false),
@@ -668,7 +667,7 @@ impl Page for BoardPage {
             let (p, f) = (page.keys(ctx, dpr), focus.keys(ctx, dpr));
             typed = (p.0 || f.0, p.1.or(f.1));
             done = match editing.as_mut() {
-                Some(Editing::Card(e)) => matches!(edit::show(ctx, e, frame.edit.as_ref(), dpr), edit::Outcome::Done),
+                Some(Editing::Card(e)) => matches!(edit::show(ctx, theme, e, frame.edit.as_ref(), dpr), edit::Outcome::Done),
                 Some(Editing::Note(n)) => matches!(note_edit::show(ctx, n, &l.stage.board, theme, l.stage.view.zoom as f32, dpr), edit::Outcome::Done),
                 Some(Editing::Sheet(s)) => matches!(sheet_edit::show(ctx, s, if overlays.home.open { overlays.home.pills() } else { &l.stage.board.hits().pills }, theme, dpr), edit::Outcome::Done),
                 None => false,

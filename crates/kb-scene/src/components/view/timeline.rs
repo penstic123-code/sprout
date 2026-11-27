@@ -61,7 +61,7 @@ fn items<'a>(vx: &'a Vx, c: &Clock, g: &Grid) -> Vec<Item<'a>> {
             let x0 = g.x(pos(date_prop(row, "due")?, c).filter(|d| *d < c.days.len() as f32)?);
             let end = date_prop(row, "end").and_then(|e| pos(e, c)).map_or(x0, |d| g.x(d));
             // 点或太短的条至少放得下标题（细条 + 左右各留的空）。
-            let least = width(&row.title, &es.title, k) + es.padding * k * 2.0 + es.lead.width * k;
+            let least = width(vx.cx.theme.shown_title(&row.title).0, &es.title, k) + es.padding * k * 2.0 + es.lead.width * k;
             Some(Item { row, x: [x0, end.max(x0 + least).min(g.area[2])], lane: 0 })
         })
         .collect();

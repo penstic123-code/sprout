@@ -11,6 +11,8 @@ pub struct Create;
 
 #[derive(Deserialize)]
 struct Args {
+    /// 可以空（新建的卡先不写标题，各处显示成灰的"无标题"，kb-theme untitled.rs）。
+    #[serde(default)]
     title: String,
     #[serde(default)]
     body: String,
@@ -44,7 +46,7 @@ impl Command for Create {
         obj(
             "新建一张卡片（默认草稿）。返回新卡的 id。",
             &[
-                ("title", string("标题")),
+                ("title", string("标题，可留空")),
                 ("body", string("正文，可省略")),
                 ("kind", string("类型，默认 note；只许字母数字下划线")),
                 ("status", one_of("状态，默认 draft", &["draft", "confirmed"])),
@@ -52,14 +54,14 @@ impl Command for Create {
                 ("aliases", array("别名，可省略", string("一个别名"))),
                 ("props", string("属性，frontmatter 的写法（每行 名: 值），原样保存，可省略")),
             ],
-            &["title"],
+            &[],
         )
     }
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
         let a: Args = parse_args(args)?;
-        if a.title.trim().is_empty() || !is_word(&a.kind) {
-            return Err("标题不能为空，类型只能是字母数字下划线".into());
+        if !is_word(&a.kind) {
+            return Err("类型只能是字母数字下划线".into());
         }
         let props: kb_domain::Props = frontmatter::fields(&a.props).into_iter().map(|(k, raw)| (k.to_string(), raw)).collect();
         if let Some((k, _)) = props.iter().find(|(k, _)| !prop::key_ok(k)) {

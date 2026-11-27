@@ -32,6 +32,8 @@ pub struct Painter<'a> {
     /// 线描图标（主题 [doodle.*]）。
     pub doodles: &'a Doodles,
     pub dry: bool,
+    /// 标题显示的唯一规则（空标题 → 灰的"无标题"）要看主题。
+    pub theme: &'a Theme,
 }
 
 /// 文字颜色 × 文字透明度。
@@ -56,6 +58,7 @@ impl<'a> Painter<'a> {
             doodles: &theme.doodle,
             corner_min: theme.lod.corner * dpr,
             dry: false,
+            theme,
         }
     }
 
@@ -128,6 +131,22 @@ impl<'a> Painter<'a> {
     #[allow(clippy::too_many_arguments)]
     pub fn text(&mut self, s: &str, ts: &TextStyle, x: f32, y: f32, max_w: f32, align: Align, max_lines: f32) -> f32 {
         self.styled(s, &[], ts, x, y, max_w, align, max_lines)
+    }
+
+    /// 节点标题要画出来的字：空的换成主题的"无标题"（量宽、排版也量这个）。
+    pub fn shown<'s>(&self, title: &'s str) -> &'s str
+    where
+        'a: 's,
+    {
+        self.theme.shown_title(title).0
+    }
+
+    /// 画节点标题：同 text，空标题画灰的"无标题"（字样式的透明度乘主题系数）。
+    #[allow(clippy::too_many_arguments)]
+    pub fn title(&mut self, s: &str, ts: &TextStyle, x: f32, y: f32, max_w: f32, align: Align, max_lines: f32) -> f32 {
+        let (shown, fade) = self.theme.shown_title(s);
+        let ts = TextStyle { opacity: ts.opacity * fade, ..ts.clone() };
+        self.text(shown, &ts, x, y, max_w, align, max_lines)
     }
 
     /// 带行内样式的文字：spans 是 s 里的字节范围，折行后换算到折好的字上。

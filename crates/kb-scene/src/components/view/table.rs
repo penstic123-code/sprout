@@ -41,7 +41,7 @@ impl Lay<'_> {
     }
 }
 
-fn lay<'a>(feed: &'a Feed, b: Rect, st: &NodeStyle, k: f32) -> Lay<'a> {
+fn lay<'a>(p: &Painter, feed: &'a Feed, b: Rect, st: &NodeStyle, k: f32) -> Lay<'a> {
     let pitch = parts::pitch(st, k);
     let all = &feed.rows;
     let below = [b[0], b[1] + pitch, b[2], b[3]];
@@ -50,7 +50,7 @@ fn lay<'a>(feed: &'a Feed, b: Rect, st: &NodeStyle, k: f32) -> Lay<'a> {
     let wide = |s: &str, ts: &kb_theme::TextStyle| measure::width(s, ts.size, ts.tracking) * k;
     let gap = st.padding * k;
     let full = b[2] - b[0];
-    let title = rows.iter().map(|(r, _)| wide(&r.title, &st.body)).fold(0.0, f32::max).min(full / 2.0);
+    let title = rows.iter().map(|(r, _)| wide(p.shown(&r.title), &st.body)).fold(0.0, f32::max).min(full / 2.0);
     let mut cols = vec![Col { key: None, x: b[0], w: title }];
     let mut used = title;
     for (j, key) in feed.columns.iter().enumerate() {
@@ -84,7 +84,7 @@ fn lay<'a>(feed: &'a Feed, b: Rect, st: &NodeStyle, k: f32) -> Lay<'a> {
 pub fn paint<'a>(feed: &'a Feed, b: Rect, st: &NodeStyle, p: &mut Painter) -> Lay<'a> {
     let k = p.k;
     let pitch = parts::pitch(st, k);
-    let l = lay(feed, b, st, k);
+    let l = lay(p, feed, b, st, k);
     for (j, c) in l.cols.iter().enumerate() {
         if let Some(key) = feed.heads.get(j).map(String::as_str).or(c.key) {
             p.text(key, &st.tag, c.x, parts::text_top(&st.tag, k, l.head, pitch), c.w, Align::Start, 1.0);
@@ -95,7 +95,7 @@ pub fn paint<'a>(feed: &'a Feed, b: Rect, st: &NodeStyle, p: &mut Painter) -> La
         parts::sep(p, st, b[0], b[2], *y, sub);
         for (j, c) in l.cols.iter().enumerate() {
             match c.key.map(|key| row.prop(key)) {
-                None => _ = p.text(&row.title, &st.body, c.x, parts::text_top(&st.body, k, *y, pitch), c.w, Align::Start, 1.0),
+                None => _ = p.title(&row.title, &st.body, c.x, parts::text_top(&st.body, k, *y, pitch), c.w, Align::Start, 1.0),
                 Some(Some(Value::Bool(on))) => parts::check(p, st, [c.x, y + (pitch - parts::box_side(st, k)) / 2.0], *on, sub + j as u32 + 1),
                 Some(Some(v)) => _ = p.text(&parts::text_of(v), &st.body, c.x, parts::text_top(&st.body, k, *y, pitch), c.w, Align::Start, 1.0),
                 Some(None) => {}

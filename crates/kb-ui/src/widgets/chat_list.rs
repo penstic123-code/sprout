@@ -272,7 +272,8 @@ impl Ui<'_> {
                         let name_w = m.width(region, &font, c.tag.size, c.tag.weight, c.tag.tracking) * d;
                         let name_x = r[2] - pad - name_w;
                         ui.draw_text([name_x, r[1], r[2], r[3]], 0.0, region, &faded(&c.tag), strip.opacity, Align::Start);
-                        ui.draw_text([r[0], r[1], name_x - pad, r[3]], pad + c.lead.width * d, title, &faded(&c.title), strip.opacity, Align::Start);
+                        let (title, fade) = ui.theme.shown_title(title);
+                        ui.draw_text([r[0], r[1], name_x - pad, r[3]], pad + c.lead.width * d, title, &faded(&c.title), strip.opacity * fade, Align::Start);
                     }
                     ChatItem::Proposal { done, .. } => {
                         ui.lines(id, i, l, at(0.0, y0), &looks, &looks.text.body);

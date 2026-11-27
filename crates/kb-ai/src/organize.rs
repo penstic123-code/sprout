@@ -81,7 +81,7 @@ pub fn organize(engine: Arc<Engine>, routine: Arc<dyn ModelProvider>, hard: Arc<
     let snap = engine.store().snapshot();
     let mut fresh: Vec<&kb_domain::Node> = snap.nodes.values().filter(|n| n.status == NodeStatus::Draft && n.kind != TOPIC_KIND && snap.updated.get(&n.id).copied().unwrap_or(0) > since).collect();
     fresh.sort_by_key(|n| n.id);
-    let kickoff = compact(&json!({ "cards": fresh.iter().map(|n| json!({ "id": n.id, "title": n.title })).collect::<Vec<_>>() }), engine.store())?;
+    let kickoff = compact(&json!({ "cards": fresh.iter().map(|n| json!({ "id": n.id, "title": n.gist() })).collect::<Vec<_>>() }), engine.store())?;
     let fresh: Vec<Id> = fresh.iter().map(|n| n.id).collect();
     drop(snap);
     // 第 ① 步：先把包含关系和空间父级收拾一致（没有要动的就不写）。

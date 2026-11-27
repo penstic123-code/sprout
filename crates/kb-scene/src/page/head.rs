@@ -4,14 +4,14 @@
 use kb_theme::TextStyle;
 
 use super::{Col, Doc, Mode, fill, text};
-use crate::{measure, painter::Painter};
+use crate::{draw::Align, measure, painter::Painter};
 
 /// 从 y 起画页头，返回占的高度（含到正文的空）。
 pub fn paint(p: &mut Painter, c: &Col, doc: &Doc, mode: Mode, y0: f32) -> f32 {
     let (r, t, d) = (c.r, c.t, c.d);
     let mut y = y0;
     let title = TextStyle { size: if mode == Mode::Half { r.title_half } else { t.title.size }, ..t.title };
-    y += text(p, &doc.title, &title, c.x, y, c.w) + r.meta_gap * d;
+    y += p.title(&doc.title, &title, c.x, y, c.w, Align::Start, f32::INFINITY) + r.meta_gap * d;
     // 聚焦看是一张放大的卡：标题下面直接接正文。
     if mode == Mode::Focus {
         return y - y0;

@@ -31,12 +31,13 @@ pub fn paint(p: &mut Painter, c: &Col, groups: &[Group], y0: f32, links: &mut Ve
                 text(p, &r.rel_sep, &key, x, y, right - x);
                 x += width(&r.rel_sep, &key);
             }
-            let ts = TextStyle { opacity: t.rel.opacity * if it.suggested { r.suggested } else { 1.0 }, ..t.rel };
-            let w = width(&it.title, &ts);
+            let (name, fade) = p.theme.shown_title(&it.title);
+            let ts = TextStyle { opacity: t.rel.opacity * fade * if it.suggested { r.suggested } else { 1.0 }, ..t.rel };
+            let w = width(name, &ts);
             if x + w > right && x > start {
                 (x, y) = (start, y + row);
             }
-            text(p, &it.title, &ts, x, y, right - x);
+            text(p, name, &ts, x, y, right - x);
             if !p.dry {
                 links.push(([x, y, x + w.min(right - x), y + row], it.node));
             }
