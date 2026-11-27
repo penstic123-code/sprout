@@ -101,7 +101,7 @@ fn world() -> World {
 /// 基准：日程页（周历 + 待安排）来回滚 `PAN_FRAMES` 帧，每帧交一份清单。
 pub(crate) fn pan(theme: &Theme, size: (u32, u32, f64), sink: &mut dyn FnMut(kb_scene::DrawList)) {
     let w = world();
-    let mut sh = Shot::new(theme, &w.snap, &w.feeds, &w.settings.page, size);
+    let mut sh = Shot::new(theme, &w.snap, &w.feeds, &w.settings, size);
     sh.click_week();
     for k in 0..crate::shots::PAN_FRAMES {
         sink(sh.step(crate::shots::pan_wheel(size, k)));
@@ -114,7 +114,7 @@ pub fn run(c: &Env) {
     let mut s = Shooter::new(&snap, c.dir);
     for size in SIZES {
         let tag = crate::shots::tag(size);
-        let new = || Shot::new(&theme, &snap, &feeds, &settings.page, size);
+        let new = || Shot::new(&theme, &snap, &feeds, &settings, size);
         let mut sh = new();
         sh.shoot(&mut s, &format!("{tag}-plan"), Input::default());
         // 点第一个长期：中期那栏只亮它下面的；再点长期下露出来的中期：四象限只亮挂在它下面的。
@@ -141,7 +141,82 @@ pub fn run(c: &Env) {
         // 滚到底：下午重叠的三个事件和现在线。
         sh.step(Input { pointer: Some(to), wheel: 5000.0, ..Input::default() });
         sh.shoot(&mut s, &format!("{tag}-week-end"), Input::default());
+        write(&theme, &snap, &feeds, &settings, size, &mut s, &tag);
     }
+}
+
+/// 就地增删改（主人 2026-11-27）：离屏没有命令线程和 egui，写请求由 `Shot::apply` 当场改快照、重出行；字用 `type_in` 放进去。
+/// 依次：四象限点空处新写（光标处的位置换成重要 / 紧急）→ 回车接着写 → 长期栏点＋写一个目标 → 勾一张卡 → 改一张卡的字 → 右键菜单 → 删除 → 本周档点周历空格子新写。
+fn write(theme: &Theme, snap: &Arc<Snapshot>, feeds: &Feeds, settings: &kb_command::Settings, size: (u32, u32, f64), s: &mut Shooter, tag: &str) {
+    let mut sh = Shot::new(theme, snap, feeds, settings, size);
+    let block = |sh: &Shot, i: usize| sh.page.blocks()[i];
+    // 点四象限左上（排时间）的空处：新写一项就在点的地方。
+    let (bid, r) = block(&sh, 2);
+    let at = [r[0] + (r[2] - r[0]) * 0.18, r[1] + (r[3] - r[1]) * 0.30];
+    sh.click(at);
+    assert!(sh.page.editing(), "点空处没开始新写");
+    sh.page.type_in("给妈妈打电话");
+    sh.shoot(s, &format!("{tag}-add-quad"), Input::default());
+    // 回车：存了，纸往下挪一行接着写。
+    sh.enter();
+    sh.page.type_in("订周日的花");
+    sh.shoot(s, &format!("{tag}-add-next"), Input::default());
+    sh.enter();
+    sh.page.back();
+    // 长期栏的＋：写一个目标。
+    let (long, _) = block(&sh, 0);
+    let plus = sh.page.plus_rect(long).expect("块有＋");
+    sh.click(mid(plus));
+    // 钮的点击事件晚一帧到，再走一帧页面才收到。
+    sh.step(Input::default());
+    assert!(sh.page.editing(), "点＋没开始新写");
+    sh.page.type_in("学会游泳");
+    sh.shoot(s, &format!("{tag}-add-long"), Input::default());
+    sh.enter();
+    sh.page.back();
+    // 勾：四象限里"整理书单"左边的圈；做完的淡着划线，还在原处。
+    let r = sh.page.card(Id(0x9a9e_1006)).expect("卡在画面里");
+    sh.click([r[0] + 12.0 * size.2 as f32, (r[1] + r[3]) / 2.0]);
+    sh.shoot(s, &format!("{tag}-tick"), Input::default());
+    // 改字：点"换灯泡"的字。
+    let r = sh.page.card(Id(0x9a9e_100c)).expect("卡在画面里");
+    sh.click([r[2] - 16.0 * size.2 as f32, (r[1] + r[3]) / 2.0]);
+    assert!(sh.page.editing(), "点字没进入改");
+    sh.page.type_in("换走廊的灯泡");
+    sh.shoot(s, &format!("{tag}-edit"), Input::default());
+    sh.enter();
+    // 右键菜单。
+    let r = sh.page.card(Id(0x9a9e_100b)).expect("卡在画面里");
+    let p = [r[2] - 16.0 * size.2 as f32, (r[1] + r[3]) / 2.0];
+    sh.step(hover(p));
+    sh.step(Input { pointer: Some(p), context: true, ..Input::default() });
+    sh.shoot(s, &format!("{tag}-menu"), hover(p));
+    let _ = bid;
+    // 本周档：点周历的空格子新写（日期时刻取点的格子）、待安排的＋。
+    let mut sh = Shot::new(theme, snap, feeds, settings, size);
+    sh.click_week();
+    let (cal, r) = block(&sh, 3);
+    sh.click([r[0] + (r[2] - r[0]) * 0.55, r[1] + (r[3] - r[1]) * 0.45]);
+    sh.page.type_in("和房东签合同");
+    sh.shoot(s, &format!("{tag}-add-week"), Input::default());
+    sh.enter();
+    sh.page.back();
+    let _ = cal;
+    let (todo, _) = block(&sh, 2);
+    let plus = sh.page.plus_rect(todo).expect("块有＋");
+    sh.click(mid(plus));
+    // 钮的点击事件晚一帧到，再走一帧页面才收到。
+    sh.step(Input::default());
+    assert!(sh.page.editing(), "点＋没开始新写");
+    sh.page.type_in("买一盏台灯");
+    sh.shoot(s, &format!("{tag}-add-todo"), Input::default());
+    sh.enter();
+    sh.page.back();
+    sh.shoot(s, &format!("{tag}-week-added"), Input::default());
+}
+
+fn mid(r: kb_scene::draw::Rect) -> [f32; 2] {
+    [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]
 }
 
 fn hover(p: [f32; 2]) -> Input {
@@ -150,11 +225,12 @@ fn hover(p: [f32; 2]) -> Input {
 
 struct Shot<'a> {
     theme: &'a Theme,
-    snap: &'a Arc<Snapshot>,
+    /// 写请求当场改在这份上（离屏没有命令线程）。
+    snap: Arc<Snapshot>,
+    settings: &'a kb_command::Settings,
     /// 行：点亮筛选盖在这份拷贝上。
     feeds: Feeds,
     comps: crate::comps::Parsed,
-    cfg: &'a kb_command::PageSettings,
     size: (u32, u32, f64),
     cover: Rig,
     page: PlanPage,
@@ -162,12 +238,12 @@ struct Shot<'a> {
 }
 
 impl<'a> Shot<'a> {
-    fn new(theme: &'a Theme, snap: &'a Arc<Snapshot>, feeds: &Feeds, cfg: &'a kb_command::PageSettings, size: (u32, u32, f64)) -> Self {
+    fn new(theme: &'a Theme, snap: &Arc<Snapshot>, feeds: &Feeds, settings: &'a kb_command::Settings, size: (u32, u32, f64)) -> Self {
         let mut nav = Nav::new();
         nav.mark(Opens::Plan);
         let mut page = PlanPage::default();
         page.show();
-        let mut sh = Shot { theme, snap, feeds: feeds.clone(), comps: crate::comps::parse(snap), cfg, size, cover: Rig::new(nav, ChatPane::default()), page, now: 0.0 };
+        let mut sh = Shot { theme, snap: snap.clone(), settings, feeds: feeds.clone(), comps: crate::comps::parse(snap), size, cover: Rig::new(nav, ChatPane::default()), page, now: 0.0 };
         // 先画一帧：块的矩形、命中表有了，后面才指得准。
         sh.step(Input::default());
         sh
@@ -180,19 +256,73 @@ impl<'a> Shot<'a> {
     }
 
     fn step(&mut self, input: Input) -> kb_scene::DrawList {
-        let f = PageIn { feeds: &self.feeds, comps: &self.comps, cfg: self.cfg, today: DAY, now: self.now, ..crate::shots::page_in(self.theme, self.snap, &input, self.size) };
+        let f = PageIn { feeds: &self.feeds, comps: &self.comps, cfg: &self.settings.page, today: DAY, now: self.now, ..crate::shots::page_in(self.theme, &self.snap, &input, self.size) };
         let page = &mut self.page;
         let (out, _) = self.cover.frame(&f, false, |ui| page.frame(ui, &f));
         self.page.handle(&out.events, &f);
         for e in self.page.take() {
-            if let Effect::Light(view, goal) = e
-                && let Some(feed) = self.feeds.get_mut(&view)
-            {
-                Arc::make_mut(feed).focus = goal;
+            match e {
+                Effect::Light(view, goal) => {
+                    if let Some(feed) = self.feeds.get_mut(&view) {
+                        Arc::make_mut(feed).focus = goal;
+                    }
+                }
+                Effect::Send(req) => self.apply(req),
+                _ => {}
             }
         }
         self.now += 1.0 / 60.0;
         out.list
+    }
+
+    /// 命令线程的替身：把写请求改在快照上、重出行（只认这个页面发的几种）。
+    fn apply(&mut self, req: crate::ops::Request) {
+        use crate::ops::Request;
+        let mut snap = (*self.snap).clone();
+        match req {
+            Request::Act("create", a) => {
+                let id = Id(0x9a9e_4000 + snap.nodes.len() as u128);
+                let title = a["title"].as_str().unwrap_or_default();
+                snap.nodes.insert(id, Node { id, kind: "note".into(), status: Status::Draft, title: title.into(), body: String::new(), aliases: vec![] });
+                let props: Vec<(String, String)> = a["props"].as_str().unwrap_or_default().lines().filter_map(|l| l.split_once(':')).map(|(k, v)| (k.into(), v.trim().into())).collect();
+                snap.props.insert(id, props);
+            }
+            Request::Act("patch", a) => {
+                let id: Id = serde_json::from_value(a["node"].clone()).expect("id");
+                snap.nodes.get_mut(&id).expect("卡在").title = a["title"].as_str().unwrap_or_default().into();
+            }
+            Request::Act("delete", a) => {
+                let ids: Vec<Id> = serde_json::from_value(a["nodes"].clone()).expect("ids");
+                for id in ids {
+                    snap.nodes.remove(&id);
+                    snap.props.remove(&id);
+                }
+            }
+            Request::SetProps { nodes, props } => {
+                for n in nodes {
+                    let list = snap.props.entry(n).or_default();
+                    for (k, v) in &props {
+                        match list.iter_mut().find(|(o, _)| o == k) {
+                            Some(slot) => slot.1 = v.clone(),
+                            None => list.push((k.clone(), v.clone())),
+                        }
+                    }
+                }
+            }
+            _ => return,
+        }
+        snap.rev += 1;
+        self.snap = Arc::new(snap);
+        self.feeds = crate::views::run(&self.snap, self.settings, DAY, &[], &Default::default());
+        crate::shots::pin_clock(self.feeds.values_mut());
+    }
+
+    /// 回车（手上那一项的一行高取这帧纸的高）。
+    fn enter(&mut self) {
+        let h = self.theme.ui_style("plan_item", &[]).size[1] * self.size.2 as f32;
+        self.page.enter(h);
+        self.step(Input::default());
+        self.step(Input::default());
     }
 
     fn shoot(&mut self, s: &mut Shooter, name: &str, input: Input) {

@@ -3372,6 +3372,28 @@ title   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 
 # 日程页顶行右边的两档开关（四象限 / 本周）：size = 整个开关的大小，样子用 [ui.segmented]。
 [ui.plan_switch]
 size    = [168, 32]
+# 固定页每块右上那颗安静的＋（新写一项）：位置、大小同上面的拿掉钮，只是没有底。
+[ui.user_page_plus]
+size    = [24, 24]
+radius  = "$r_pill"
+padding = "$s8"
+fill    = "$clear"
+elev    = "flat"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+scale   = 1
+opacity = 1
+# 日程页里就地写一项（新写的、或点字改的）：一张浮着的小纸。size = [最窄的宽, 一行高]，padding = 字离纸边，title = 字，stroke = 纸边。
+[ui.plan_item]
+size    = [240, 36]
+radius  = "$r_card"
+padding = "$s12"
+fill    = "$face"
+elev    = "ctl"
+stroke  = { color = "$ink3", width = "$w_hair" }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+scale   = 1
+opacity = 1
 # 指着一块时右上角的拿掉钮。padding = 离块的角。
 [ui.user_page_close]
 size    = [24, 24]

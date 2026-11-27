@@ -101,6 +101,12 @@ goal_colors = ["violet", "sky", "coral", "lime", "teal"]
 # 一周从周几开始：0 = 周一 … 6 = 周日（周历的七天从这天排起）。
 week_start = 0
 
+# 视图里新写一项（点空处、点块上的＋）时，查询只要求"有这个属性"的键先写什么：重要不急（排时间那一格）、日期是今天。
+[view.fresh]
+importance = "0.70"
+urgency = "0.30"
+due = "today"
+
 # 默认字段名一套，每个视图可以在自己的 fields 里改成别的名字（如 due = "deadline"）。
 # 行里这些键的值取卡上叫这个名字的属性。
 [view.fields]
