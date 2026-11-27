@@ -42,6 +42,7 @@ mod list_page;
 mod list_shots;
 mod inbox_shots;
 mod import_shots;
+mod chat_import_shots;
 mod recall_page;
 mod recall_shots;
 mod plan_page;

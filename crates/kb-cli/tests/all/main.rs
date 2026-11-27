@@ -3,6 +3,7 @@
 mod common;
 mod bend;
 mod chat;
+mod chat_import;
 mod concurrent;
 mod delete_duplicate;
 mod instant_suggest;

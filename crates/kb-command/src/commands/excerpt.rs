@@ -1,4 +1,5 @@
 //! 命令 excerpt：摘一段书里的字或一块区域，建成一张草稿卡（design/reading.md 第 3 节）。
+//! 导入的对话也是来源：位置是第几轮（`turn`），整理从对话里摘段落成卡就用它（design/inbox.md 5.3）。
 //! 一次改动：建卡 + `excerpt_of` 关系指向书卡 + 出处字段 `excerpt_at`，给了 pos 就同时摆上白板（给 board 就摆在那块白板的空位上），都不给进收集盒。
 //! 框选的截图由调用方先经 `Store::import_file` 放进 files/（命令只收 files/ 里的文件名，不碰任意路径，也不在规划时写文件），
 //! 所以和别的写命令一样能进 batch、能被预览；撤销不删文件（原始材料不删）。
@@ -18,6 +19,7 @@ struct Args {
     book: String,
     page: Option<u32>,
     cfi: Option<String>,
+    turn: Option<u32>,
     #[serde(default)]
     rects: Vec<[f32; 4]>,
     #[serde(default)]
@@ -38,11 +40,12 @@ impl Command for ExcerptCmd {
 
     fn schema(&self) -> Value {
         obj(
-            "摘一段书里的字（text）或一块框选区域（image）：建一张草稿卡，指回书卡和原文位置（给 pos 就摆上白板，不给进收集盒）。返回卡的 id。",
+            "摘一段书或导入的对话里的字（text）或一块框选区域（image）：建一张草稿卡，指回书卡和原文位置（给 pos 就摆上白板，不给进收集盒）。返回卡的 id。",
             &[
-                ("book", id("书卡 id 或标题")),
-                ("page", integer("PDF 页码，从 1 数；和 cfi 二选一")),
-                ("cfi", string("EPUB 的 CFI；和 page 二选一")),
+                ("book", id("书卡或对话卡的 id 或标题")),
+                ("page", integer("PDF 页码，从 1 数；page、cfi、turn 三选一")),
+                ("cfi", string("EPUB 的 CFI")),
+                ("turn", integer("对话的第几轮：正文里 `## 序号 · 说话人` 标题的序号")),
                 ("rects", array("PDF 的矩形 [x, y, w, h]（页面坐标，点）", array("一个矩形", number("数值")))),
                 ("quote", string("选中文字和前后一小段，书换版本时用来找回位置")),
                 ("text", string("摘下的原文；和 image 二选一")),
@@ -58,10 +61,16 @@ impl Command for ExcerptCmd {
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
         let a: Args = parse_args(args)?;
-        if a.page.is_some() == a.cfi.is_some() {
-            return Err("page 和 cfi 要给一个、且只给一个".into());
+        if [a.page.is_some(), a.cfi.is_some(), a.turn.is_some()].iter().filter(|&&x| x).count() != 1 {
+            return Err("page、cfi、turn 要给一个、且只给一个".into());
         }
         let book = node_id(cx.snap, &a.book)?;
+        // 轮的序号是模型写的：对话里真有这一轮才收，回跳才找得到。
+        if let Some(t) = a.turn
+            && !cx.snap.nodes[&book].body.lines().any(|l| l.strip_prefix("## ").and_then(excerpt::turn_of) == Some(t))
+        {
+            return Err(format!("这张卡里没有第 {t} 轮"));
+        }
         let id = new_id();
         let body = match (&a.text, &a.image) {
             (Some(t), None) if !t.trim().is_empty() => t.trim().lines().map(|l| format!("> {l}")).collect::<Vec<_>>().join("\n") + "\n",
@@ -73,11 +82,12 @@ impl Command for ExcerptCmd {
             }
             _ => return Err("text 和 image 要给一个、且只给一个".into()),
         };
-        let at = Excerpt { page: a.page, cfi: a.cfi, rects: a.rects, quote: a.quote, at: today() };
+        let at = Excerpt { page: a.page, cfi: a.cfi, turn: a.turn, rects: a.rects, quote: a.quote, at: today() };
         let book_title = &cx.snap.nodes[&book].title;
-        let title = match at.page {
-            Some(p) => format!("{book_title} p.{p}"),
-            None => book_title.clone(),
+        let title = match (at.page, at.turn) {
+            (Some(p), _) => format!("{book_title} p.{p}"),
+            (_, Some(t)) => format!("{book_title} #{t}"),
+            _ => book_title.clone(),
         };
         let node = Node { id, kind: kb_domain::node::NOTE.into(), status: Status::Draft, title, body, aliases: vec![] };
         let relations = vec![Relation::new(id, book, RelationKind::Semantic(excerpt::RELATION.into()))];

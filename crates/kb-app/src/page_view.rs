@@ -9,11 +9,13 @@
 //! 插图（E4）：拖进来、粘贴来、新纸的图片钮选的图片都走 `insert`，落在落点或光标那块后面，发 `Request::Insert`（命令线程用 attach 的 into）。
 //! 页上画（E5）：纸下的画笔条（page_pen.rs）选了画笔、橡皮擦，纸上的指针就归页上的笔（page_ink.rs），不点字；选"打字"回到打字。
 //! 页上的工具只在页上（白板的工具不跟着变），画笔、颜色、粗细和白板同一份 Sketcher。条拖开的位移记在这里（`pen_at`）。
+//! 导入的对话也在这一页上读（一轮一个标题，滚动位置条上一轮一格）。摘录卡页上点它指着的对话 = 回跳（design/reading.md 第 4 节）：
+//! 打开那段对话，页滑到摘的那一轮的标题（`open_turn`；标题写法认 kb_domain::excerpt::turn_of）。
 
 use kb_ui::geom::contains;
 use std::{path::{Path, PathBuf}, sync::Arc, time::Duration};
 
-use kb_domain::{Id, Snapshot, media::Media};
+use kb_domain::{Excerpt, Id, RelationKind, Snapshot, excerpt, media::Media};
 use kb_motion::Motion;
 use kb_scene::{draw::{Prim, Rect}, page::{self, Mode, Sheet, Slot, layout}, ui::InkTool};
 use kb_theme::{Theme, Transition};
@@ -69,6 +71,8 @@ struct Open {
     created: bool,
     closing: bool,
     scroll: f32,
+    /// 回跳：页取回来就滑到这一轮的标题（对话的第几轮）。
+    turn: Option<u32>,
     /// 上一帧画出来的内容高度、关系名字的位置（滚动上限、点名字）。
     height: f32,
     links: Vec<(Rect, Id)>,
@@ -93,6 +97,14 @@ impl PageView {
     pub fn open(&mut self, node: Id, origin: Origin) {
         self.show(node, origin);
         self.typing.arm();
+    }
+
+    /// 打开一段对话、页滑到第 turn 轮（回跳）。
+    pub fn open_turn(&mut self, node: Id, origin: Origin, turn: u32) {
+        self.open(node, origin);
+        if let Some(o) = self.open.as_mut() {
+            o.turn = Some(turn);
+        }
     }
 
     /// 刚开的这张是"＋"刚建的空白纸（Reply::Drafted）：离开时还空着就删掉。
@@ -172,10 +184,10 @@ impl PageView {
         self.fetch.clear();
         match &mut self.open {
             Some(o) if !o.closing => {
-                (o.node, o.origin, o.scroll, o.created) = (node, origin, 0.0, false);
+                (o.node, o.origin, o.scroll, o.created, o.turn) = (node, origin, 0.0, false, None);
                 o.links.clear();
             }
-            _ => self.open = Some(Open { node, origin, created: false, closing: false, scroll: 0.0, height: 0.0, links: Vec::new() }),
+            _ => self.open = Some(Open { node, origin, created: false, closing: false, scroll: 0.0, turn: None, height: 0.0, links: Vec::new() }),
         }
     }
 
@@ -306,6 +318,9 @@ impl PageView {
                 ui.prims(items);
                 railed = ui.rail(kb_ui::id::Id::new("page_rail"), vis, drawn.height, scroll, &drawn.heads, measure);
                 (o.height, o.links) = (drawn.height, drawn.links);
+                if let Some(t) = o.turn.take() {
+                    o.scroll = drawn.heads.iter().find(|(_, h)| excerpt::turn_of(h) == Some(t)).map_or(o.scroll, |&(y, _)| y);
+                }
                 typing.after(ui, f.theme, drawn.slots, drawn.head, [0.0, 0.0, f.win[0], f.win[1]], d);
                 if !closing {
                     let count = r.count.replace("{}", &doc.chars.to_string());
@@ -337,10 +352,20 @@ impl PageView {
         let gliding = o.scroll != shown;
         if let Some(node) = hit {
             let origin = f.snap.instances.iter().find(|i| i.node == node).map_or(Origin::Note, |i| Origin::Card(i.id));
+            let turn = cited_turn(f.snap, o.node, node);
             self.show(node, origin);
+            if let Some(o) = self.open.as_mut() {
+                o.turn = turn;
+            }
         }
         self.rect.sweep() | self.alpha.sweep() | self.glide.sweep() | gliding | self.fetch.busy()
     }
+}
+
+/// from 是摘自对话 to 的摘录：摘的是第几轮。
+fn cited_turn(snap: &Snapshot, from: Id, to: Id) -> Option<u32> {
+    let kind = RelationKind::Semantic(excerpt::RELATION.into());
+    snap.relations.iter().any(|r| r.live() && r.from == from && r.to == to && r.kind == kind).then(|| Excerpt::of(snap.props.get(&from)?)?.turn).flatten()
 }
 
 /// 拖进来的图插在页上第几块后面：落点上面开始的最后一块（落在一块中间也插在它后面，落在两块之间就在上面那块后面）；

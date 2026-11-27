@@ -2639,6 +2639,7 @@ dependencies = [
 name = "kb-import"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "kb-command",
  "kb-domain",
  "kb-layout",
