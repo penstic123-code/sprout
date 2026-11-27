@@ -16,7 +16,7 @@ pub mod relations;
 
 use std::{cell::{Cell, RefCell}, sync::Arc};
 
-use kb_domain::{Id, markdown::Block};
+use kb_domain::{Id, markdown::{Block, Kind}};
 use kb_theme::{NodeStyle, PageEdit, PagePrint, PageRule, PageText, Rgba, TextStyle, Theme};
 
 use crate::{
@@ -107,6 +107,8 @@ pub struct Drawn {
     pub links: Vec<(Rect, Id)>,
     /// 看得见的块的正文那段字。
     pub slots: Vec<Slot>,
+    /// h1–h3 标题：（离内容顶多远，标题字），滚动位置条的刻度和点了去哪（kb-ui rail.rs）。
+    pub heads: Vec<(f32, String)>,
     /// 大标题那段字（点标题、标题里的光标按它排）；block 不用。
     pub head: Option<Slot>,
 }
@@ -185,6 +187,7 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
     };
     let mut prev = None;
     let mut slots = Vec::new();
+    let mut heads = Vec::new();
     photos.clear();
     for (i, &(b, src)) in shown.iter().enumerate() {
         y += blocks::gap(r, prev, &b.kind) * d;
@@ -193,6 +196,9 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
             Source::Edit(_) => None,
         };
         col.field = s.edit.filter(|o| o.at.is_some_and(|a| src == Source::Edit(a))).map(|o| &o.caret);
+        if let Kind::Heading(1..=3) = b.kind {
+            heads.push((y - top - pad_top * d, b.plain()));
+        }
         let h = place(&mut p, vis, y, |p, y| blocks::paint(p, &col, b, y, photo));
         if let Some(text) = col.slot.take() {
             slots.push(Slot { block: i, rows: [y, y + h], text });
@@ -210,7 +216,7 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
         edge_fade(p.out, s.rect, r, d, face.fill.0);
     }
     p.out.push(Prim::Unclip);
-    Drawn { height: y - top + pad_bottom * d, links, slots, head }
+    Drawn { height: y - top + pad_bottom * d, links, slots, heads, head }
 }
 
 /// 纸底的淡出带：离纸底 fade[0] 到 fade[1] 从透明渐到纸色，再往下整块纸色盖住正文（纸是实色，盖一层纸色就是正文淡没）。

@@ -382,6 +382,9 @@ tray_up   = { ms = 240, ease = "out_cubic" }
 tray_down = { ms = 180, ease = "std" }
 # 悬停小签（kb-ui hover_tag.rs）：指针停在钮上这么久才出名字（只用 ms）。
 tag_delay = { ms = 450, ease = "std" }
+# 页的滚动位置条（kb-ui rail.rs）：rail_hold 滚完后还清楚多久（只用 ms）、rail 淡入淡出。
+rail_hold = { ms = 1000, ease = "std" }
+rail      = { ms = 220, ease = "std" }
 # 阅读（ui-redesign.md「阅读规矩」）：书架上一本书绕书脊转身 / 让位；阅读页一半 ↔ 铺满；回跳时书上那一笔从头写到尾。
 read_turn     = { ms = 420, ease = "out_cubic" }
 read_half     = { ms = 300, ease = "std" }
@@ -3438,6 +3441,36 @@ scale   = 1
 size    = [6, 6]
 padding = "$s8"
 fill    = "$notice"
+# 页的滚动位置条（kb-ui rail.rs，editor.md「滚动位置条」）：纸右沿里一条细槽。size[0] 槽粗、size[1] 槽离纸上下沿的空，
+# padding 离纸右沿的空（也是两侧的抓取余量）；fill 是槽色，opacity 是整条（槽、滑块、刻度）平时的深浅，_on 是滚动后、指针靠近或拖着时的（淡入淡出走 [motion] rail）。
+# 滑块 size[1] 是最短长；刻度（标题 h1–h3）size[0] 伸出多长、size[1] 多粗，padding 是指针离它多近算指着。
+[ui.page_scroll]
+size    = [2, 20]
+radius  = "$r_pill"
+padding = "$s8"
+fill    = "mix($ink3, $clear, 0.2)"
+opacity = "$o_dim"
+scale   = 1
+[ui.page_scroll_on]
+size    = [2, 20]
+radius  = "$r_pill"
+padding = "$s8"
+fill    = "mix($ink3, $clear, 0.2)"
+opacity = 1
+scale   = 1
+[ui.page_scroll_thumb]
+size    = [2, 32]
+radius  = "$r_pill"
+fill    = "$ink3"
+opacity = 1
+scale   = 1
+[ui.page_scroll_tick]
+size    = [6, 2]
+radius  = "$r_pill"
+padding = "$s6"
+fill    = "mix($ink3, $clear, 0.5)"
+opacity = 1
+scale   = 1
 # 纸底的状态行（已保存、字数）和新纸的三颗记录钮（圆钮，比返回钮小一档）。
 [ui.page_status]
 size    = [0, 32]

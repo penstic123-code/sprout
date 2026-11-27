@@ -63,6 +63,24 @@ const MARKS: &str = "## 小节标题
 12321412444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444
 ";
 
+/// 滚动位置条的样文：h1 到 h3 的标题隔开的几大段，比一屏长得多。
+fn long_body() -> String {
+    let mut s = String::from("# 并列与对偶
+
+先说一句话，让页超过一屏。
+
+");
+    for (i, t) in ["并列的写法", "对偶的写法", "排比与递进", "常见的错", "怎么改", "练习一", "练习二", "参考"].iter().enumerate() {
+        let mark = ["##", "###", "##"][i % 3];
+        s += &format!("{mark} {t}
+
+{}", "这一节讲的是怎样把几项并排写得整齐，读起来有节奏，意思也更清楚，长句不散，停顿落在同样的位置。
+
+".repeat(3));
+    }
+    s
+}
+
 /// 收集盒新纸的样文（同样张 s=new）。
 const NEW: (&str, &str) = ("", "文庙那边每周六早上有旧书摊，七点开始，九点以后好书就没了。
 
@@ -70,6 +88,9 @@ const NEW: (&str, &str) = ("", "文庙那边每周六早上有旧书摊，七点
 
 /// 每次静下来至少画这么久（模拟时间，秒）：白板的级别过渡、后台缓存都走完。
 const SETTLE: f64 = 1.5;
+
+/// 1280 宽那一档里，滚了半屏后某个刻度的屏幕 y（看图定的，只截一张悬停签）。
+const RAIL_TICK_Y: f32 = 289.0;
 
 struct Shot<'a> {
     theme: &'a Theme,
@@ -83,6 +104,8 @@ struct Shot<'a> {
     now: f64,
     /// 下一帧按一下主键（值：按着 Shift 没有）。
     press: Option<bool>,
+    /// 指针放哪（None = 纸中间偏右）。
+    at: Option<[f32; 2]>,
     /// 画笔、颜色（页上的画笔条画当前画笔的样条）。
     sk: crate::sketch::Sketcher,
 }
@@ -94,8 +117,10 @@ pub fn run(c: &Env) {
     let degree = |n: Id| c.snap.relations.iter().filter(|r| r.from == n || r.to == n).count();
     let inst = c.snap.instances.iter().filter(|i| i.parent.is_some()).max_by_key(|i| degree(i.node)).expect("演示库里有卡").clone();
     let new = c.snap.instances.iter().find(|i| i.node != inst.node).expect("演示库里不止一张卡").clone();
+    let tall = c.snap.instances.iter().find(|i| i.node != inst.node && i.node != new.node).expect("演示库里不止两张卡").clone();
     let mut snap = (*c.snap).clone();
     snap.nodes.get_mut(&inst.node).expect("卡的笔记").body = BODY.to_string();
+    snap.nodes.get_mut(&tall.node).expect("卡的笔记").body = long_body();
     let n = snap.nodes.get_mut(&new.node).expect("卡的笔记");
     (n.title, n.body) = (NEW.0.to_string(), NEW.1.to_string());
     let snap = Arc::new(snap);
@@ -135,6 +160,26 @@ pub fn run(c: &Env) {
         // 翻到底（滚动有上限）：关系那几行。
         sh.scroll(h as f32 * 10.0);
         sh.shoot(&mut s, &format!("{tag}-full-end"));
+        // 滚动位置条（长文，h1–h3 各有刻度）：静下来时极淡；滚动后清楚；指针靠近清楚；停在刻度上出标题名。
+        let paper = kb_scene::page::layout::paper(&theme.ui.page, [w as f32, h as f32], false, dpr as f32);
+        let track = theme.ui_style("page_scroll", &[]);
+        let rail_x = paper[2] - (track.padding + track.size[0] / 2.0) * dpr as f32;
+        sh.page.close();
+        sh.settle(None);
+        sh.page.open(tall.node, Origin::Note);
+        sh.settle(None);
+        sh.shoot(&mut s, &format!("{tag}-rail-rest"));
+        sh.scroll(h as f32 * 0.5);
+        sh.shoot(&mut s, &format!("{tag}-rail-scroll"));
+        sh.settle(None);
+        sh.at = Some([rail_x, h as f32 * 0.5]);
+        sh.shoot(&mut s, &format!("{tag}-rail-near"));
+        if w == 1280 {
+            sh.at = Some([rail_x, RAIL_TICK_Y]);
+            sh.settle(None);
+            sh.shoot(&mut s, &format!("{tag}-rail-tag"));
+        }
+        sh.at = None;
         // 收集盒的新纸：换一张短的、还没写标题的笔记当"刚记下的"（标题位灰的"无标题"），路径是收集盒，纸底一颗图片钮。
         sh.page.close();
         sh.settle(None);
@@ -227,7 +272,7 @@ impl<'a> Shot<'a> {
         let view = stage::start_view(theme, snap, dpr, [w as f64, h as f64]);
         let mut stage = Stage::new(kb_scene::Board::new(cull.spaces.config).background(), view);
         stage.install(cull.clone());
-        let mut sh = Shot { theme, snap, root, stage, ui: UiState::default(), nav: Nav::new(), page: PageView::default(), selected: [inst.id].into(), now: 0.0, press: None, sk: Default::default() };
+        let mut sh = Shot { theme, snap, root, stage, ui: UiState::default(), nav: Nav::new(), page: PageView::default(), selected: [inst.id].into(), now: 0.0, press: None, at: None, sk: Default::default() };
         sh.settle(None);
         let parent = inst.parent.expect("框里的卡");
         sh.stage.fly_in(parent, [0.0, 0.0, w as f64, h as f64], None, sh.now, theme);
@@ -252,7 +297,7 @@ impl<'a> Shot<'a> {
         let frame = self.stage.draw(self.snap, theme, &kb_scene::Ui { selected: &self.selected, ..plain(None) }, None, self.now);
         let [w, h] = [self.stage.view.size[0] as f32, self.stage.view.size[1] as f32];
         let press = self.press.take();
-        let input = Input { pointer: Some([w * 0.75, h * 0.5]), wheel: wheel.unwrap_or(0.0), pressed: press.is_some(), shift: press == Some(true), ..Input::default() };
+        let input = Input { pointer: Some(self.at.unwrap_or([w * 0.75, h * 0.5])), wheel: wheel.unwrap_or(0.0), pressed: press.is_some(), shift: press == Some(true), ..Input::default() };
         let dpr = self.stage.view.dpr as f32;
         let pass = Pass { theme, input: &input, dpr, now: self.now, reduced: false, win: [w, h], search: None, zen: true };
         let mut busy = false;
