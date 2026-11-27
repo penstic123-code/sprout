@@ -544,6 +544,15 @@
 - **folderpile**：地图档区域一叠固定屏上大小摆在框中心（`cover::place`，`[frame.cover] max = [200,168]`），图标在上、名字最多 3 行居中、张数在下，字号取放得进的最大一档、不出界；进出地图档那帧不过渡（walk.rs）；新截图组 `--shots pile`。已合。
 - **restore**：还原窗口时尺寸没变不重建交换链（AMD 780M 重建后取帧卡 2 秒、连着几次 ≈ 8 秒）。已合。欠：核显上真改大小（拖边、最大化）偶尔仍卡 2 秒；换独显能消，但离屏 bench 独显"平铺一万张全景平移"P99 16.2 没过，没改默认。
 
+### 主人试用修复第二轮（2026-11-26 夜）
+
+每包一行。
+- **selectdrag**（34f00a10）：卡、区域、子白板先选中才能拖；按在没选中的东西上拖 = 拖空白（平移，Shift 框选），没拖就松手才选中；规则只在 interact.rs `press`。
+- **untitled**：新卡空标题，显示规则只有 `Theme::shown_title`（kb-theme untitled.rs，`[global] untitled`）；create 的 title 可空；`Node::gist`（没标题用正文第一行，给 AI / 整理）；空卡结束编辑自动删（`Request::Discard`，`History::fold` 不留撤销项）；普通笔记不写功能名；光标按 `[ui.page_edit] blink` 闪。欠：远看中间档没标题写正文第一行（未统一）；搜索词含"标题"时"无标题"里那两字被加粗。
+- **pagetitle**：编辑页和聚焦看的大标题能改（`Request::Retitle`，同正文的撤销合并）；用户清空标题也写（patch：User/Cli 空串 = 清掉，AI/MCP 空串当没给；清掉或从空起名不改双链）；"＋"空纸离开发 `Discard(node)`，空不空只在命令线程 `ops::empty` 判；`delete` 加 `nodes`。
+- **mapzoom**（0d774d27）：远看框中心和大小同框、缩放不挪；逐框收成一块（框里多半卡的整句标题字号 `measure::fit` < `[lod] read`，带回差 `band`，walk.rs），块 = 框自己的矩形，名字取放得进的最大字号；远看白卡 + 区域色条（`[lod] strip`）；远看框只有摊开 / 收起，不出微缩；远看连线一对框一条（lift.rs 按远看分键，`[edge.far]` 墨 25%）；缺图（`Renderer::missing_images`）时远看退回白卡 + 色条 + 标题、近看 `[photo]` 淡墨图片线图；子框名字签压到外框签时外框签往上让。删 `cover::place`、`[lod] title_px`、`title_chars`、`$ink55`、`$w_link_far`。欠：示例库 y≈8000 有 6 条两点钢笔线（像测试残留）。
+- **toolbar2**（c5065a3c）：工具条 选取 · 画笔 · 文字 · 卡片 · 白板 · 图片 ｜ 收集盒 · 撤销 · ⋯，只有图标、悬停出名字（kb-ui `hover_tag`，`[motion] tag_delay`，名字 `[toolbar] tags`）；卡片 = N，再点出卡面菜单（`[float_bar] faces`，pop_menu），选的卡面用于之后新卡；收集盒带待整理数（`badge`），点了 = I，对话栏"n 条待整理"删；托盘升起时工具条坐在托盘上面。欠：白板钮没选中时什么都不做——空白板等 PD 的 `form` 列（pd1b）落地后做。
+
 ### 交接（2026-11-26 晚，给接手的协调者窗口）
 
 - **今天合完**：bridge、B3、perftile、S4、P12b、S1、V4、chatkeep、VW2、S8、vpen、S5、VW4、B1、VW3、PX3（聊天面板）、VW6（目标层级、`reparent`）、vwrite（编辑跟随滚动、Shift 选、往返保真、E4 插图，加了 rfd 0.17.2 选文件）、B2 vfar（远看三档、区域里卡原大、区域 = 微浮大卡纸）、P12c vreview（闪卡复习页）。main 编译、check.ps1 全绿。
