@@ -27,6 +27,11 @@ pub struct Strokes {
     pub label: f32,
     /// 手写字的字体（默认指向 token font_hand，风格换 token 就跟着换）。
     pub label_font: String,
+    /// 手写字的字重、行高倍数、最宽（字号的倍数）、起点相对笔迹末端（字号的倍数 [右, 下]，负数往上）。
+    pub label_weight: f32,
+    pub label_line_height: f32,
+    pub label_width: f32,
+    pub label_at: [f32; 2],
     /// 工具条里画笔、颜色、贴纸的顺序。颜色 "ink" 指画笔自己的颜色，其余是色板名。
     /// 画笔、色板名单不写在主题里：加载时从命令层默认设置的 `[draw]` 填入（load.rs），主题只负责每个名字怎么画。
     #[serde(default)]

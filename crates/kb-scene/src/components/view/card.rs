@@ -75,11 +75,13 @@ struct Metrics {
     title_h: f32,
     meta_h: f32,
     gap: f32,
+    /// 细条离卡上下边。
+    lead_pad: f32,
 }
 
 fn metrics(st: &NodeStyle, k: f32) -> Metrics {
     let pad = st.padding * k;
-    Metrics { pad, inset: pad * 2.0 / 3.0, strip: st.lead.width * k, title_h: st.title.size * st.title.line_height * k, meta_h: st.tag.size * st.tag.line_height * k, gap: pad / 3.0 }
+    Metrics { pad, inset: st.inset * k, strip: st.lead.width * k, title_h: st.title.size * st.title.line_height * k, meta_h: st.tag.size * st.tag.line_height * k, gap: st.gap * k, lead_pad: st.lead_pad * k }
 }
 
 /// 字从哪里起（离卡左边）：有目标色细条时让出细条。
@@ -112,7 +114,7 @@ pub fn paint(p: &mut Painter, row: &Row, rect: Rect, st: &NodeStyle, with_chip: 
     let [x0, y0, x1, y1] = rect;
     if tint(row).is_some() && m.strip > 0.0 {
         let x = x0 + m.inset;
-        pill(p, [x, y0 + m.pad * 0.8, x + m.strip, y1 - m.pad * 0.8], m.strip / 2.0, st.lead.color);
+        pill(p, [x, y0 + m.lead_pad, x + m.strip, y1 - m.lead_pad], m.strip / 2.0, st.lead.color);
     }
     let tx = x0 + text_x(row, &m);
     let room = (x1 - tx - m.pad).max(0.0);

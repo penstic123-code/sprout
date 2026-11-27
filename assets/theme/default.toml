@@ -943,6 +943,9 @@ rule    = { color = "$ink4", width = "$w_edge" }
 size    = [240, 0]
 radius  = "$r_m"
 padding = "$s12"
+inset   = "$s8"
+gap     = "$s4"
+lead_pad = 9.6
 band    = "$r_s"
 fill    = "$face"
 fill2   = "@soft"
@@ -1041,6 +1044,10 @@ deco_size = 48
 arrow     = 9
 label     = 18
 label_font = "$font_hand"
+label_weight = 400
+label_line_height = 1.2
+label_width = 12
+label_at  = [0.4, -1.4]
 decos     = ["sparkle", "star", "heart", "leaf", "check", "hand_arrow", "tape", "clip", "stamp"]
 # 画笔小纸（kb-app ink_pop.rs）：滑杆范围（粗细 = 配方 width 的倍数，透明度乘配方 alpha，橡皮擦半径是屏幕逻辑像素）；
 # 调色板：第一排是墨 + 各色板的线色，下面每个 shade 一排（墨那一列从 neutral 出发，其余从色板实色），收藏 / 最近用色最多几个。
