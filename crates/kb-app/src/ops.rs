@@ -805,6 +805,40 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// 框里拖一张卡：落在松手的地方，框里别的卡在白板上一点不动（框的中心跟着子项变，nest.rs 第 5 条补回去）。
+    #[test]
+    fn drag_inside_frame_lands_and_siblings_stay() {
+        let dir = std::env::temp_dir().join(format!("kb-app-test-inside-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let vault = Arc::new(kb_store::Vault::open(&dir).unwrap());
+        let settings = kb_command::Settings::load(None).unwrap();
+        let geometry = settings.space.geometry();
+        let e = Engine::new(vault.clone(), settings);
+        let u = Ctx::new(Actor::User);
+        let card = |title: &str, at: [f64; 2]| {
+            let n = id(&e.exec("create", json!({ "title": title, "body": title, "status": "confirmed" }), &u).unwrap(), "id");
+            (n, id(&e.exec("place", json!({ "node": n.to_string(), "pos": at }), &u).unwrap(), "instance"))
+        };
+        let (g, gi) = card("框", [0.0, 0.0]);
+        let kids: Vec<(Id, Id)> = (0..2).map(|k| card(&format!("子{k}"), [k as f64 * 400.0, 2000.0])).collect();
+        for (c, _) in &kids {
+            e.exec("connect", json!({ "from": g.to_string(), "to": c.to_string(), "type": "child" }), &u).unwrap();
+        }
+        let before = vault.snapshot();
+        let world = |s: &Snapshot, i: Id| kb_layout::space::Spaces::of(s, geometry).convert(Some(gi), None, inst(s, i).pos);
+        let (a, b) = (kids[0].1, kids[1].1);
+        let (a0, b0) = (world(&before, a), world(&before, b));
+        let moves = crate::board_steps::drop_moves(&before, geometry, &[b], [700.0, 300.0], None, Some(gi));
+        e.exec("batch", json!({ "commands": moves }), &u).unwrap();
+        let s = vault.snapshot();
+        let (a1, b1) = (world(&s, a), world(&s, b));
+        assert!((a1[0] - a0[0]).abs() < 1e-6 && (a1[1] - a0[1]).abs() < 1e-6, "没拖的卡不动：{a0:?} → {a1:?}");
+        assert!((b1[0] - b0[0] - 700.0).abs() < 1e-6 && (b1[1] - b0[1] - 300.0).abs() < 1e-6, "拖的卡落在松手处：{b0:?} → {b1:?}");
+        drop(e);
+        drop(vault);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
     /// 新建（双击空白、便签、文字）在演示库上真的建得出来：普通卡不带 kind 也过命令层；落进框的放进那个框。
     #[test]
     fn create_card_sticky_and_into_frame() {
@@ -831,3 +865,4 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
+
