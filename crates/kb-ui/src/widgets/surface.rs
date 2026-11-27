@@ -13,8 +13,13 @@ impl Ui<'_> {
 
     /// 一行字，垂直居中，左边留部件的 padding。
     pub fn label(&mut self, rect: Rect, text: &str, part: &str) {
+        self.label_faded(rect, text, part, 1.0);
+    }
+
+    /// 同 `label`，字再乘 fade（空标题的"无标题"淡成灰；别处给 1）。
+    pub fn label_faded(&mut self, rect: Rect, text: &str, part: &str, fade: f32) {
         let s = self.look(part, 0);
-        self.draw_text(rect, s.padding * self.dpr, text, &s.title, s.opacity, Align::Start);
+        self.draw_text(rect, s.padding * self.dpr, text, &s.title, s.opacity * fade, Align::Start);
     }
 }
 

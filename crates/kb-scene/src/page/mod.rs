@@ -70,6 +70,8 @@ pub struct Overlay {
 /// 光标那块的字：kb-text 排出来的几组矩形，排版单位、相对这段字的左上角（这里乘系统缩放、加上字的位置）。
 pub struct Caret {
     pub caret: Rect,
+    /// 闪烁的这一刻亮着（kb-app page_typing.rs 按 [ui.page_edit] blink 算）。
+    pub lit: bool,
     pub selection: Vec<Rect>,
     pub compose: Vec<Rect>,
 }
@@ -235,8 +237,10 @@ pub(crate) fn body(p: &mut Painter, c: &Col, s: &str, spans: &[Span], ts: &TextS
             let r = at(*r);
             line(p, vec![[r[0], r[3]], [r[2], r[3]]], e.ink, e.compose * c.d);
         }
-        let r = at(f.caret);
-        fill(p, [r[0], r[1], r[0] + e.caret * c.d, r[3]], 0.0, e.ink);
+        if f.lit {
+            let r = at(f.caret);
+            fill(p, [r[0], r[1], r[0] + e.caret * c.d, r[3]], 0.0, e.ink);
+        }
     }
     c.slot.set(Some(t));
     (h * k, rows)

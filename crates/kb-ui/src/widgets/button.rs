@@ -11,18 +11,24 @@ impl Ui<'_> {
     }
 
     pub fn button_as(&mut self, id: Id, rect: Rect, icon: Option<Icon>, label: &str, part: &str, flags: Flags) {
+        self.button_faded(id, rect, icon, label, part, flags, 1.0);
+    }
+
+    /// 同 `button_as`，字再乘 fade（空标题的"无标题"淡成灰；别处给 1）。
+    #[allow(clippy::too_many_arguments)]
+    pub fn button_faded(&mut self, id: Id, rect: Rect, icon: Option<Icon>, label: &str, part: &str, flags: Flags, fade: f32) {
         let (r, drawn, s) = self.pressable(id, rect, part, flags);
         let pad = s.padding * self.dpr;
-        let color = s.title.color.alpha(s.title.opacity * s.opacity);
+        let (opacity, color) = (s.opacity * fade, s.title.color.alpha(s.title.opacity * s.opacity));
         match icon {
             // 有图标：左边留 padding，图标，空半个 padding，字；右边留 padding。
             Some(icon) => {
                 let side = self.size("icon")[0];
                 let left = drawn[0] + pad;
                 self.draw_icon(icon, [left, drawn[1], left + side, drawn[3]], color);
-                self.draw_text([left + side + pad / 2.0, drawn[1], drawn[2] - pad, drawn[3]], 0.0, label, &s.title, s.opacity, Align::Start);
+                self.draw_text([left + side + pad / 2.0, drawn[1], drawn[2] - pad, drawn[3]], 0.0, label, &s.title, opacity, Align::Start);
             }
-            None => self.draw_text(drawn, pad, label, &s.title, s.opacity, Align::Center),
+            None => self.draw_text(drawn, pad, label, &s.title, opacity, Align::Center),
         }
         if r.clicked {
             self.emit(Event::Clicked(id));

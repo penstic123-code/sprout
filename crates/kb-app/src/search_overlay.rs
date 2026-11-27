@@ -99,16 +99,17 @@ pub fn frame(ui: &mut Ui, p: &Pass, s: &Search) {
         ui.label(r, &format!("会话  {}", s.chats.len()), "search_group");
     }
     for (i, r) in g.rows.iter().enumerate() {
-        let (title, snippet, tag, tag_color, icon) = if i < cards {
+        let (title, fade, snippet, tag, tag_color, icon) = if i < cards {
             let h = &s.hits[i];
-            (h.title.as_str(), h.snippet.as_str(), h.region.as_deref().unwrap_or(""), h.tag_color, kind_icon(&h.kind))
+            let (title, fade) = theme.shown_title(&h.title);
+            (title, fade, h.snippet.as_str(), h.region.as_deref().unwrap_or(""), h.tag_color, kind_icon(&h.kind))
         } else {
             let c = &s.chats[i - cards];
-            (if c.title.is_empty() { "对话" } else { c.title.as_str() }, c.snippet.as_str(), "", None, Icon::Chat)
+            (if c.title.is_empty() { "对话" } else { c.title.as_str() }, 1.0, c.snippet.as_str(), "", None, Icon::Chat)
         };
         let (tm, sm) = (marks(title, &s.query), marks(snippet, &s.query));
         let row_id = if i < cards { id("row").child(i) } else { id("chat").child(i - cards) };
-        ui.search_row(row_id, *r, icon, &Found { title, snippet, title_marks: &tm, snippet_marks: &sm, tag, tag_color }, i == s.sel);
+        ui.search_row(row_id, *r, icon, &Found { title, title_fade: fade, snippet, title_marks: &tm, snippet_marks: &sm, tag, tag_color }, i == s.sel);
     }
     // 点在面板外：收起（点面板里不算）。
     if p.input.pressed && p.input.pointer.is_some_and(|q| !(g.panel[0]..=g.panel[2]).contains(&q[0]) || !(g.panel[1]..=g.panel[3]).contains(&q[1])) {

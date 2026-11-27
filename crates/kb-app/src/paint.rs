@@ -43,6 +43,13 @@ pub fn text(out: &mut Vec<Prim>, theme: &Theme, at: [f32; 2], w: f32, s: &str, t
     push(out, theme, at, w, s, t, d, align, (t.max_lines as u32).max(1));
 }
 
+/// 节点标题：同 `text`，空标题画灰的"无标题"（字和淡多少见 `Theme::shown_title`，别处不另写）。
+#[allow(clippy::too_many_arguments)]
+pub fn title(out: &mut Vec<Prim>, theme: &Theme, at: [f32; 2], w: f32, s: &str, t: &TextStyle, d: f32, align: Align) {
+    let (s, fade) = theme.shown_title(s);
+    text(out, theme, at, w, s, &TextStyle { opacity: t.opacity * fade, ..t.clone() }, d, align);
+}
+
 /// 一行字（只一行，放不下截断），左上角在 at，最多宽 w（物理像素）；返回画出来多宽（物理像素），后面的字接着排。
 #[allow(clippy::too_many_arguments)]
 pub fn text_line(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, at: [f32; 2], w: f32, s: &str, t: &TextStyle, d: f32) -> f32 {

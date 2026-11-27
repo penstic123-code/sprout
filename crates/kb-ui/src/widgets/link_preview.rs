@@ -40,7 +40,8 @@ impl Ui<'_> {
         let tid = id.part("title");
         let r = self.interact(tid, head, true);
         let st = self.style(tid, "link_preview", &r, Flags::default());
-        self.draw_text([rect[0], rect[1] + pad, rect[2], rect[1] + pad + title_h], pad, title, &st.title, st.opacity, Align::Start);
+        let (title, fade) = self.theme.shown_title(title);
+        self.draw_text([rect[0], rect[1] + pad, rect[2], rect[1] + pad + title_h], pad, title, &st.title, st.opacity * fade, Align::Start);
         let mut top = rect[1] + pad + title_h + gap;
         for segs in &lines {
             for seg in segs {

@@ -59,7 +59,9 @@ impl Doc {
         let own = inst.and_then(|i| snap.instance(i)).and_then(|i| i.style.as_deref()).and_then(|t| theme.parse_patch(t).ok());
         let paper = theme.look(Lod::Card, &n.kind, &[], own.as_ref(), None, &[]).style;
         let date = content::date(&n.title).or_else(|| content::date(&n.body));
-        let meta = date.into_iter().chain([theme.kind_name(&n.kind).to_string()]).filter(|m| !m.is_empty()).collect();
+        // 功能名只给特别的功能（闪卡、书、待办……）写；普通笔记是默认，不标（主人 2026-11-26）。
+        let kind = (n.kind != kb_domain::node::NOTE).then(|| theme.kind_name(&n.kind).to_string());
+        let meta = date.into_iter().chain(kind).filter(|m| !m.is_empty()).collect();
         let at = inst.and_then(|i| snap.instance(i)).or_else(|| snap.instances.iter().find(|i| i.node == node));
         let region = at.and_then(|i| snap.regions.get(&i.region)).map(|r| (r.name.clone(), theme.region_solid(r.style.as_deref())));
         let blocks = markdown::parse(&n.body);

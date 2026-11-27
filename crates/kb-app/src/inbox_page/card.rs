@@ -8,7 +8,7 @@ use kb_theme::{TextStyle, Theme};
 use kb_ui::Icon;
 
 use super::data::{Board, Item};
-use crate::{measure::Measure, paint::{outline, raised, sheet, style, text, width}};
+use crate::{measure::Measure, paint::{outline, raised, sheet, style, text, title, width}};
 
 /// 一段字在宽 w 里大约占几行（不超过 max_lines，空串 0 行）：整段宽除以行宽向上取整。
 /// 中文按字断行，这样估和真排出来的行数几乎一致；差一行只是卡底多一点或少一点留白。
@@ -176,7 +176,7 @@ pub fn layout(theme: &Theme, m: &mut Measure, w: &What, cw: f32, d: f32, tray: b
             y += h + pad;
             let name = match w {
                 What::Board(b) => b.name.as_str(),
-                What::Card(i) => i.title.as_str(),
+                What::Card(i) => theme.shown_title(&i.title).0,
             };
             let top = y;
             title(m, &mut l, &mut y, name);
@@ -196,7 +196,7 @@ pub fn layout(theme: &Theme, m: &mut Measure, w: &What, cw: f32, d: f32, tray: b
         Shape::File => {
             let th = style(theme, &["inbox_thumb"], None);
             if let What::Card(i) = w {
-                title(m, &mut l, &mut y, &i.title);
+                title(m, &mut l, &mut y, theme.shown_title(&i.title).0);
             }
             let [tw, thh] = th.size.map(|v| v * d);
             l.thumb = [x0, y, x0 + tw, y + thh];
@@ -207,7 +207,7 @@ pub fn layout(theme: &Theme, m: &mut Measure, w: &What, cw: f32, d: f32, tray: b
         }
         Shape::Plain => {
             if let What::Card(i) = w {
-                title(m, &mut l, &mut y, &i.title);
+                title(m, &mut l, &mut y, theme.shown_title(&i.title).0);
             }
         }
     }
@@ -309,7 +309,7 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, w: &What, p: &Paint, d: f32) {
             What::Card(i) => i.title.as_str(),
             What::Board(b) => b.name.as_str(),
         };
-        text(out, theme, [l.title[0], l.title[1]], l.title[2], name, &card.title, d, Align::Start);
+        title(out, theme, [l.title[0], l.title[1]], l.title[2], name, &card.title, d, Align::Start);
         // 白板：名字后面跟"n 张"。
         if let What::Board(b) = w {
             let board = style(theme, &["inbox_board"], None);

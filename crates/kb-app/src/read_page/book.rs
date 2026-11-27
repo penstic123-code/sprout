@@ -215,7 +215,7 @@ impl Reading {
         let b = page_shell::back(theme, d);
         ui.icon_button_as(id("back"), b, Icon::ChevronLeft, "round_button", Flags::default());
         let mid = (b[1] + b[3]) / 2.0;
-        let x = ui.path([b[2] + theme.ui.page.bar_gap * d, mid], &[&r.title, &self.book.title], false, &mut self.measure);
+        let x = ui.path([b[2] + theme.ui.page.bar_gap * d, mid], &[&r.title, theme.shown_title(&self.book.title).0], false, &mut self.measure);
         let current = visible.iter().find(|&&k| shown[k as usize][3] > f.win[1] / 3.0).map_or(0, |k| k + 1);
         let [pw, ph] = theme.ui_style("read_pages", &[]).size.map(|v| v * d);
         let px = x + r.tool_gap * d;

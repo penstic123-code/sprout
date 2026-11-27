@@ -348,6 +348,8 @@ pub struct Global {
     pub tint: Option<String>,
     /// 新建便签的颜色（色板名，便签黄）：浮条的颜色可以换成任意色或"跟区域"，这是没人调过时的默认。
     pub sticky: String,
+    /// 空标题显示成什么（untitled.rs）。
+    pub untitled: crate::Untitled,
 }
 
 /// 桌面底纹：钉在世界坐标上。方格、点阵随缩放在一倍到两倍间循环。

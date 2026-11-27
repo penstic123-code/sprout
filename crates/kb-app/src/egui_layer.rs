@@ -18,11 +18,22 @@ pub struct Egui {
 }
 
 impl Egui {
-    pub fn new(window: &Window) -> Self {
+    pub fn new(window: &Window, theme: &kb_theme::Theme) -> Self {
         let ctx = egui::Context::default();
         style(&ctx);
         let state = egui_winit::State::new(ctx, egui::ViewportId::ROOT, window, Some(window.scale_factor() as f32), None, None);
-        Self { state }
+        let me = Self { state };
+        me.look(theme);
+        me
+    }
+
+    /// 主题里 egui 也要跟的：光标闪烁的亮 / 灭时长和编辑页同一份（[ui.page_edit] blink）。egui 自己按它请求重画（只在切换时）。
+    pub fn look(&self, theme: &kb_theme::Theme) {
+        let [on, off] = theme.ui.page_edit.blink.map(|ms| ms / 1000.0);
+        self.ctx().all_styles_mut(|s| {
+            let c = &mut s.visuals.text_cursor;
+            (c.blink, c.on_duration, c.off_duration) = (off > 0.0, on, off);
+        });
     }
 
     pub fn ctx(&self) -> &egui::Context {
@@ -107,6 +118,12 @@ pub fn line_field(ctx: &egui::Context, name: &str, rect: kb_scene::draw::Rect, t
 }
 
 /// 无框、无内边距的输入框：文字正好落在别处画好的位置上。
+/// 标题输入框没字时的提示：主题的"无标题"，字色乘它的透明度（规则只在 kb-theme untitled.rs）。打字后 egui 自己收起提示。
+pub fn untitled_hint(theme: &kb_theme::Theme, ink: [f32; 4]) -> egui::RichText {
+    let (text, fade) = theme.shown_title("");
+    egui::RichText::new(text).color(color32([ink[0], ink[1], ink[2], ink[3] * fade]))
+}
+
 pub fn bare(t: egui::TextEdit<'_>) -> egui::TextEdit<'_> {
     t.frame(egui::Frame::NONE).margin(egui::Margin::ZERO)
 }

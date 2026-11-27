@@ -87,7 +87,7 @@ fn pairs(engine: &Engine, snap: &Snapshot, fresh: &[Id], pending: &Pending, s: &
     for &n in fresh.iter().filter(|n| active(snap, n)) {
         let me = &snap.nodes[&n];
         let near: HashMap<Id, f32> = engine.store().similar(n, s.per_card * 2).unwrap_or_default().into_iter().collect();
-        let text = engine.store().search(&me.title, s.per_card * 2).unwrap_or_default();
+        let text = engine.store().search(me.gist(), s.per_card * 2).unwrap_or_default();
         let mut seen = HashSet::from([n]);
         let mut ranked: Vec<Id> = near.keys().copied().collect();
         ranked.sort_by(|a, b| near[b].total_cmp(&near[a]).then(a.cmp(b)));
@@ -101,9 +101,9 @@ fn pairs(engine: &Engine, snap: &Snapshot, fresh: &[Id], pending: &Pending, s: &
             .take(s.per_card);
         for o in picks {
             let other = &snap.nodes[&o];
-            let (t, v) = (title_sim(&me.title, &other.title), near.get(&o).copied());
+            let (t, v) = (title_sim(me.gist(), other.gist()), near.get(&o).copied());
             let likely = t >= s.dup_title && v.is_none_or(|v| v >= s.dup_vector);
-            out.push(json!({ "new": n, "new_title": me.title, "old": o, "old_title": other.title, "title_sim": (t * 100.0).round() / 100.0, "vector_sim": v, "likely_duplicate": likely }));
+            out.push(json!({ "new": n, "new_title": me.gist(), "old": o, "old_title": other.gist(), "title_sim": (t * 100.0).round() / 100.0, "vector_sim": v, "likely_duplicate": likely }));
         }
     }
     out
@@ -140,7 +140,7 @@ fn topics(snap: &Snapshot, pending: &Pending, s: &TopicSettings, p: &PivotSettin
             Proposal::Update { topic, members } => (Some(topic), members, None),
         });
     }
-    let card = |id: &Id| json!({ "id": id, "title": snap.nodes[id].title });
+    let card = |id: &Id| json!({ "id": id, "title": snap.nodes[id].gist() });
     proposals
         .into_iter()
         .filter_map(|(topic, members, split_of)| {

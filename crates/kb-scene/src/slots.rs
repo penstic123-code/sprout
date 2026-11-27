@@ -41,7 +41,8 @@ fn text(p: &mut Painter, s: &str, ts: &TextStyle, b: Room, al: Align) -> f32 {
 
 fn has(c: &Content, part: Part) -> bool {
     match part {
-        Part::Title => !c.title.is_empty(),
+        // 标题槽总有字：空标题画灰的"无标题"（kb-theme untitled.rs）。
+        Part::Title => true,
         Part::Sub => !c.sub.is_empty(),
         Part::Image => c.image,
         Part::Items => !c.items.is_empty(),
@@ -58,9 +59,10 @@ fn has(c: &Content, part: Part) -> bool {
 /// 先在每行字下面画标题装饰（荧光笔、下划线，[heading.*]），再写字。宽只按估宽（measure）二分几次，不碰字体。
 fn title(p: &mut Painter, s: &NodeStyle, c: &Content, b: Room, al: Align) -> f32 {
     let ts = &s.title;
+    let shown = p.shown(&c.title);
     let n = fit(p, ts, b.h).max(0.0) as usize;
-    let wrap = |w: f32| measure::wrap(&c.title, ts.size, ts.tracking, w, n);
-    let cut = |lines: &[String]| lines.last().is_some_and(|l| l.ends_with('…')) && !c.title.ends_with('…');
+    let wrap = |w: f32| measure::wrap(shown, ts.size, ts.tracking, w, n);
+    let cut = |lines: &[String]| lines.last().is_some_and(|l| l.ends_with('…')) && !shown.ends_with('…');
     let full = b.w / p.k;
     let mut lines = wrap(full);
     let mut w = full;
@@ -78,7 +80,8 @@ fn title(p: &mut Painter, s: &NodeStyle, c: &Content, b: Room, al: Align) -> f32
     if !p.dry {
         heading(p, &s.hl, ts, &lines, b, al);
     }
-    text(p, &c.title, ts, b, al)
+    let n = fit(p, ts, b.h);
+    p.title(&c.title, ts, b.x, b.y, b.w, al, n)
 }
 
 /// 标题装饰压在字下面，一行一条（几何在 decor.rs，浮条胶囊同用）。

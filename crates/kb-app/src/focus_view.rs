@@ -186,7 +186,7 @@ impl FocusView {
             self.typing.before(&doc, f.snap, f.theme, f.now);
             self.typing.pointer(&doc, f.input, over);
         }
-        let overlay = self.typing.overlay();
+        let overlay = self.typing.overlay(f.theme);
 
         let (typing, items, photos) = (&mut self.typing, &mut self.items, &mut self.photos);
         ui.layer(COVER, |ui| {

@@ -5,7 +5,7 @@ use egui::{Id, Key, TextEdit};
 use kb_domain::Id as Uid;
 use kb_scene::ui::{EditBox, Slot};
 
-use crate::egui_layer::{bare, esc, focus_once, Ending};
+use crate::egui_layer::{bare, esc, focus_once, untitled_hint, Ending};
 
 pub struct Edit {
     pub inst: Uid,
@@ -18,11 +18,13 @@ pub struct Edit {
     pub free: bool,
     /// 刚进入编辑：第一帧把光标放进标题（自由文字放进正文）。
     fresh: bool,
+    /// 刚新建的卡（Created 回来时进的编辑）：结束时还是空的就删掉（canvas.rs save_card）。
+    pub created: bool,
 }
 
 impl Edit {
     pub fn new(inst: Uid, node: Uid, title: String, body: String, free: bool) -> Self {
-        Self { inst, node, start: (title.clone(), body.clone()), title, body, free, fresh: true }
+        Self { inst, node, start: (title.clone(), body.clone()), title, body, free, fresh: true, created: false }
     }
 }
 
@@ -40,11 +42,11 @@ pub enum Outcome {
 }
 
 /// boxes 是白板这一帧给的位置（单位物理像素），除以 dpr 就是 egui 的点。卡片在视野外就不画。
-pub fn show(ctx: &egui::Context, e: &mut Edit, boxes: Option<&EditBox>, dpr: f32) -> Outcome {
+pub fn show(ctx: &egui::Context, theme: &kb_theme::Theme, e: &mut Edit, boxes: Option<&EditBox>, dpr: f32) -> Outcome {
     let Some(b) = boxes else { return Outcome::Keep };
     let body_id = Id::unique("edit-body");
     if !e.free {
-        let title = field(ctx, "edit-title-area", &b.title, dpr, |ui, size| ui.add_sized(size, bare(TextEdit::singleline(&mut e.title)).id(Id::unique("edit-title"))));
+        let title = field(ctx, "edit-title-area", &b.title, dpr, |ui, size| ui.add_sized(size, bare(TextEdit::singleline(&mut e.title)).hint_text(untitled_hint(theme, b.title.color)).id(Id::unique("edit-title"))));
         if std::mem::take(&mut e.fresh) {
             crate::egui_layer::grab(&title);
         }

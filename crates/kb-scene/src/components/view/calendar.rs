@@ -193,11 +193,11 @@ impl Calendar {
         if r[3] - r[1] < short * k {
             // 矮块：一行，标题后面接着时间；一行自然居中。
             let y = (r[1] + r[3] - line_h(&st.title, k)) / 2.0;
-            let used = width(&row.title, &st.title, k).min(room);
-            p.text(&row.title, &st.title, x, y, room, Align::Start, 1.0);
+            let used = width(p.shown(&row.title), &st.title, k).min(room);
+            p.title(&row.title, &st.title, x, y, room, Align::Start, 1.0);
             p.text(&time, &st.tag, x + used + pad * 0.75, (r[1] + r[3] - line_h(&st.tag, k)) / 2.0, (room - used - pad * 0.75).max(0.0), Align::Start, 1.0);
         } else {
-            p.text(&row.title, &st.title, x, r[1] + pad / 2.0, room, Align::Start, 1.0);
+            p.title(&row.title, &st.title, x, r[1] + pad / 2.0, room, Align::Start, 1.0);
             p.text(&time, &st.tag, x, r[1] + pad / 2.0 + line_h(&st.title, k), room, Align::Start, 1.0);
         }
     }

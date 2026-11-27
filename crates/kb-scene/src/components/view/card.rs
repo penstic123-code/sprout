@@ -96,12 +96,12 @@ fn meta(row: &Row, with_chip: bool) -> (Option<&kb_domain::view::Goal>, Option<S
 }
 
 /// 一张卡多大（屏幕像素）：宽 = 字宽 + 两边，不超过 max_w；高 = 一行或两行。with_chip 同 `paint`。
-pub fn size(row: &Row, st: &NodeStyle, k: f32, max_w: f32, with_chip: bool) -> [f32; 2] {
+pub fn size(theme: &Theme, row: &Row, st: &NodeStyle, k: f32, max_w: f32, with_chip: bool) -> [f32; 2] {
     let m = metrics(st, k);
     let wide = |s: &str, ts: &kb_theme::TextStyle| measure::width(s, ts.size, ts.tracking) * k;
     let (chip, tail) = meta(row, with_chip);
     let line = chip.map_or(0.0, |g| wide(&g.title, &st.tag) + m.inset * 2.0 + m.gap * 2.0) + tail.as_deref().map_or(0.0, |t| wide(t, &st.minor));
-    let w = (text_x(row, &m) + wide(&row.title, &st.title).max(line) + m.pad).min(max_w);
+    let w = (text_x(row, &m) + wide(theme.shown_title(&row.title).0, &st.title).max(line) + m.pad).min(max_w);
     let h = m.inset * 2.0 + m.title_h + if chip.is_some() || tail.is_some() { m.gap + m.meta_h } else { 0.0 };
     [w, h]
 }
@@ -118,7 +118,7 @@ pub fn paint(p: &mut Painter, row: &Row, rect: Rect, st: &NodeStyle, with_chip: 
     }
     let tx = x0 + text_x(row, &m);
     let room = (x1 - tx - m.pad).max(0.0);
-    p.text(&row.title, &st.title, tx, y0 + m.inset, room, Align::Start, 1.0);
+    p.title(&row.title, &st.title, tx, y0 + m.inset, room, Align::Start, 1.0);
     let (chip, tail) = meta(row, with_chip);
     if chip.is_none() && tail.is_none() {
         return;
@@ -145,7 +145,7 @@ pub fn line(p: &mut Painter, es: &NodeStyle, row: &Row, r: Rect, sheet: bool) {
     let (strip, pad) = (es.lead.width * k, es.padding * k / 2.0);
     pill(p, [r[0] + pad, r[1] + pad, r[0] + pad + strip, r[3] - pad], strip / 2.0, es.lead.color);
     let x = r[0] + pad + strip + pad;
-    p.text(&row.title, &es.title, x, (r[1] + r[3] - parts::line_h(&es.title, k)) / 2.0, (r[2] - x - pad).max(0.0), Align::Start, 1.0);
+    p.title(&row.title, &es.title, x, (r[1] + r[3] - parts::line_h(&es.title, k)) / 2.0, (r[2] - x - pad).max(0.0), Align::Start, 1.0);
 }
 
 /// 一块实心圆角矩形（细条、小签底）：直接出图元，不走路径。
