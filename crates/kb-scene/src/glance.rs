@@ -2,7 +2,8 @@
 //! 只画这张卡在卡片级的那张纸（sheet.rs，远近同一张纸），纸上留一样认路的东西：
 //! 照片卡（皮肤 far_image）是满版照片；别的卡是"白卡 + 色条"（主人 2026-11-26）：卡顶一道所在框的区域色条，
 //! 下面一个居中的加粗标题，小到读不出（[lod] read）就不写，只剩纸和色条。
-//! 标题按屏上字号排（至少 [lod] title_px，整句放得进就放大到封顶 title_max；取整后进排版缓存的键，缩放时不每帧重排），最多两行、放不下省略号；
+//! 标题按屏上字号排（整句写得下的最大字号、行数按纸高，封顶 [lod] title_max、不小于 read；取整后进排版缓存的键，缩放时不每帧重排），
+//! read 还写不全才省略号；
 //! 折好的行按实例留着（`Titles`），字号和宽没变就不再折，远看平移时一屏几千张卡不每帧折行、分配；
 //! 字多的卡不缩小字、不留白（主人：字多的卡不能空白）。只画，不判断哪一档（board.rs 定）。
 
@@ -31,12 +32,12 @@ struct Title {
     rows: Vec<String>,
 }
 
-/// 量整句放得进的字号：可写区宽 1000、高 1000 × aspect 时，最多 lines 行、行高 lh、不截字的最大整数字号，除以 1000。
+/// 量整句放得进的字号：可写区宽 1000、高 1000 × aspect 时，行数不限（高放得下几行就几行）、行高 lh、不截字的最大整数字号，除以 1000。
 const REF: u32 = 1000;
-fn fit(text: &str, tr: f32, lines: usize, lh: f32, aspect: f32) -> f32 {
+fn fit(text: &str, tr: f32, lh: f32, aspect: f32) -> f32 {
     let ok = |px: u32| {
-        let rows = measure::wrap(text, px as f32, tr, REF as f32, lines + 1);
-        rows.len() <= lines && rows.len() as f32 * px as f32 * lh <= REF as f32 * aspect
+        let lines = rows_in(REF as f32 * aspect, px as f32, lh);
+        lines > 0 && measure::wrap(text, px as f32, tr, REF as f32, lines + 1).len() <= lines
     };
     let (mut lo, mut hi) = (0, REF);
     while lo < hi {
@@ -51,9 +52,14 @@ impl Titles {
         self.0.clear();
     }
 
-    fn get(&mut self, id: Id, text: &str, tr: f32, lines: usize, lh: f32, aspect: f32) -> &mut Title {
-        self.0.entry(id).or_insert_with(|| Title { fit: fit(text, tr, lines, lh, aspect), key: (0, 0), rows: Vec::new() })
+    fn get(&mut self, id: Id, text: &str, tr: f32, lh: f32, aspect: f32) -> &mut Title {
+        self.0.entry(id).or_insert_with(|| Title { fit: fit(text, tr, lh, aspect), key: (0, 0), rows: Vec::new() })
     }
+}
+
+/// 高 h 里放得下几行 px 号、行高 lh 的字。
+fn rows_in(h: f32, px: f32, lh: f32) -> usize {
+    (h / (px * lh)).floor() as usize
 }
 
 impl Title {
@@ -85,18 +91,17 @@ pub fn paint(p: &mut Painter, rect: Rect, paper: &NodeStyle, image: Option<&Arc<
         p.out.push(Prim::Unclip);
     }
     let Some((id, title)) = title.filter(|(_, t)| !t.is_empty()) else { return };
-    // 屏上字号（逻辑像素）：至少按 title_px、小卡上收到放得进（lod.rs `title_room`，按整张纸量，和框收不收成一块同一个数；
-    // 字多的省略号收尾，不缩小）；整句放得进更大的字号就取它，封顶 title_max。小于 read 就不写。取整：排版缓存按字号分。
-    // title_room 只用纸高的 title_room[1]，色条落在留出的那截里；字在色条下面那截居中。
+    // 屏上字号（逻辑像素）：整句写得下的最大字号（行数不限，可写区是纸宽 title_room[0]、纸高 title_room[1]），封顶 title_max；
+    // 宁可小一点、多折几行也写全，小到 read 为止；read 还写不全就按 read 写满放得下的行、省略号收尾（字多的卡不留白）。
+    // 取整：排版缓存按字号分。色条落在 title_room[1] 留出的那截里；字在色条下面那截居中。
     let area = [rect[0], rect[1] + band, rect[2], rect[3]];
     let t = &paper.title;
-    let lines = t.max_lines.max(1.0) as usize;
     let (w, h) = ((rect[2] - rect[0]) / p.dpr, (rect[3] - rect[1]) / p.dpr);
     let [rw, rh] = lod.title_room;
-    let base = lod.title_px.min(crate::lod::title_room([w, h], t, lod)).round();
-    let e = titles.get(id, title, t.tracking, lines, t.line_height, (h * rh) / (w * rw));
-    let px = base.max((e.fit * w * rw).floor().min(lod.title_max));
-    if px < lod.read {
+    let e = titles.get(id, title, t.tracking, t.line_height, (h * rh) / (w * rw));
+    let px = (e.fit * w * rw).floor().min(lod.title_max).max(lod.read);
+    let lines = rows_in(h * rh, px, t.line_height);
+    if lines == 0 {
         return;
     }
     let ts = kb_theme::TextStyle { size: px, weight: lod.title_weight, ..t.clone() };

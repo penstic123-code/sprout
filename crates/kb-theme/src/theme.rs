@@ -394,13 +394,11 @@ pub struct LodRule {
     pub middle: f32,
     pub map: f32,
     pub band: f32,
-    /// 中间档居中标题的屏上字号（逻辑像素）：title_px，但一行至少写得下 title_chars 个字（占卡宽 title_room[0]）、
-    /// 两行半的高不超过卡高的 title_room[1]——小卡上字跟着收，不出卡。字形、字重、颜色取这张卡自己的标题。
-    pub title_px: f32,
+    /// 远看居中标题写在纸宽 title_room[0]、纸高 title_room[1] 里：取整句写得下的最大字号（行数按高），封顶 title_max、不小于 read，
+    /// read 还写不全才省略号（主人 2026-11-26"白卡 + 色条"：宁可小、多折几行也写全）。字重 title_weight，字形、颜色取这张卡自己的标题。
+    /// title_chars：估"框里的卡读不读得出"时，一行至少写得下这么多字（lod.rs `title_room`）。
     pub title_chars: f32,
     pub title_room: [f32; 2],
-    /// 远看标题放大（主人 2026-11-26"白卡 + 色条"）：字少的标题取整个标题放得进的最大字号（不截字），封顶 title_max；
-    /// 字多的照上面的规矩写、省略号收尾（不缩小字）。字重 title_weight。
     pub title_max: f32,
     pub title_weight: f32,
     /// 远看卡顶一道区域色条：高 strip × 纸高，颜色 strip_color（区域色配方，卡所在框的色板）；不在框里、框没颜色的卡没有色条。
