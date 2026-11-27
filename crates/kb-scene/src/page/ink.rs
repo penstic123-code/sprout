@@ -25,7 +25,7 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, paper: Rect, alpha: f32, stroke
     if let Some((sk, o)) = live.filter(|(sk, _)| sk.points.len() > 1) {
         let mut s = Stroke::new(Id(0), Id(0), &sk.brush, sk.points.clone());
         (s.color, s.size, s.alpha) = (sk.color.clone(), sk.size, sk.alpha);
-        paint::stroke(out, &s, &s.points, theme, &view(o), 1.0, alpha);
+        paint::stroke(out, &s, &s.points, theme, &view(o), 1.0, alpha, None);
     }
     out.push(Prim::Unclip);
 }
@@ -37,7 +37,7 @@ pub fn placed(out: &mut Vec<Prim>, theme: &Theme, strokes: &[Placed], zoom: f32,
     let under = |s: &Stroke| s.deco.is_none() && paint::brush(theme, &s.tool).under;
     for low in [true, false] {
         for p in strokes.iter().filter(|p| under(p.stroke) == low) {
-            paint::stroke(out, p.stroke, &p.stroke.points, theme, &view(p.origin), 1.0, p.fade * alpha);
+            paint::stroke(out, p.stroke, &p.stroke.points, theme, &view(p.origin), 1.0, p.fade * alpha, None);
         }
     }
 }

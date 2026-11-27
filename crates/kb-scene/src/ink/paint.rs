@@ -27,7 +27,9 @@ fn color(theme: &Theme, name: Option<&str>, fallback: Rgba, alpha: f32) -> Color
 }
 
 /// pts 是笔迹现在该在的位置（跟着卡走之后），当前空间的坐标；k 是笔迹所在空间一个单位在当前空间多大（框里缩小，线宽、箭头、字跟着缩）。fade：整体透明度倍数（橡皮擦擦过还没松手的笔迹变淡）。
-pub fn stroke(out: &mut Vec<Prim>, s: &Stroke, pts: &[[f64; 3]], theme: &Theme, view: &Viewport, k: f64, fade: f32) {
+/// surface：笔迹所在面的墨色（深色材质的粉笔白，SurfaceStyle.chalk）；没挑颜色的笔迹用它代替画笔自己的颜色，贴纸不受影响。
+#[allow(clippy::too_many_arguments)]
+pub fn stroke(out: &mut Vec<Prim>, s: &Stroke, pts: &[[f64; 3]], theme: &Theme, view: &Viewport, k: f64, fade: f32, surface: Option<Rgba>) {
     if let Some(d) = s.deco.as_deref().and_then(|n| theme.deco.get(n)) {
         if pts.len() >= 2 {
             deco(out, d, s, [pts[0][0], pts[0][1]], [pts[1][0], pts[1][1]], theme, view, k, fade);
@@ -37,7 +39,7 @@ pub fn stroke(out: &mut Vec<Prim>, s: &Stroke, pts: &[[f64; 3]], theme: &Theme, 
     // 这条笔迹的粗细倍数：拷一份配方改 width（Brush 是 Copy，不分配），箭头头也跟着粗细走。
     let base = brush(theme, &s.tool);
     let b = &Brush { width: base.width * s.size.unwrap_or(1.0), ..*base };
-    let c = color(theme, s.color.as_deref(), b.color, b.alpha * s.alpha.unwrap_or(1.0) * fade);
+    let c = color(theme, s.color.as_deref(), surface.unwrap_or(b.color), b.alpha * s.alpha.unwrap_or(1.0) * fade);
     let (scale, dpr) = ((view.scale() * k) as f32, view.dpr as f32);
     let screen: Vec<[f64; 3]> = pts.iter().map(|p| { let q = view.to_screen([p[0], p[1]]); [q[0], q[1], p[2]] }).collect();
     let line = fit::curve(&screen, (theme.pencil.step * dpr) as f64);

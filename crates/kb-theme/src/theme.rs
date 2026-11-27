@@ -217,6 +217,9 @@ pub struct Frame {
     pub cover: FrameCover,
     /// 待确认的新主题在白板上圈成员的淡虚线框（[frame.proposal]）。
     pub proposal: FrameProposal,
+    /// 材质纹样（白板、黑板、方格纸、横线纸、软木）：画在框底上、卡下面（kb-scene surface.rs）；不写就是平纸。
+    #[serde(default, deserialize_with = "crate::style::surface_style")]
+    pub surface: crate::SurfaceStyle,
     /// 地图档封面上的线图（[doodle] 名，浮条"封面"选的，实例覆盖 `glyph`）；没选就不画图，只有区域色（frame_for 填）。
     #[serde(skip)]
     pub glyph: Option<String>,
@@ -1025,6 +1028,12 @@ impl Theme {
             };
         }
         f
+    }
+
+    /// 框里"墨"换成什么颜色（深色材质的粉笔白，SurfaceStyle.chalk）：只看实例覆盖选的框皮肤，不合整份框样子，
+    /// 所以样式缓存（kb-scene looks.rs）每帧问也不费；没选皮肤、皮肤没写 chalk 是 None。
+    pub fn chalk(&self, own: Option<&NodePatch>) -> Option<Rgba> {
+        own?.frame.as_deref().and_then(|n| self.frame_looks.get(n))?.surface.chalk()
     }
 
     pub fn kind_name<'a>(&'a self, kind: &'a str) -> &'a str {

@@ -376,13 +376,14 @@ impl Board {
             let (a, b) = (view.to_world([r[0] as f64, r[1] as f64]), view.to_world([r[2] as f64, r[3] as f64]));
             Some([a[0], a[1], b[0], b[1]])
         };
-        self.ink.frame(snap, sp, view, theme, ui.sketch, &shown, &member_at, &mut layers.items);
-
         // 树状图里收起的框也连它里面的关系线，提议框也圈到那里。
         let tree_spaces: Vec<usize> = ui.focus.filter(|f| f.tree).iter().flat_map(|_| self.pull.set().iter().filter_map(|&k| sp.items[k].frame)).collect();
         let lit: Vec<usize> = shown.spaces().chain(tree_spaces.iter().copied()).collect();
+        // 深色材质的框（黑板）里没挑颜色的笔迹、连线换成粉笔白：从样式缓存读，浮条悬停预览当帧生效。
+        let chalk = self.cards.chalk(&cx, lit.iter().copied());
+        self.ink.frame(snap, sp, view, theme, ui.sketch, &shown, &member_at, &chalk, &mut layers.items);
         self.lift.update(cull.key, sp, snap, theme, &lit, far != Far::Near);
-        self.hits.edges = edges::paint(&cx, &self.lift, drawn, &shown, &cull.snap, &mut layers);
+        self.hits.edges = edges::paint(&cx, &self.lift, drawn, &shown, &cull.snap, &chalk, &mut layers);
         // 提议框圈的位置不随视口变：成员往上爬到"所在空间是当前空间或展开的框"那一项（收起的框里的卡就是那个框），
         // 画出来了用这一帧的矩形，没画（在屏外）按位置估。
         let rect_of = |node: Id| {

@@ -14,6 +14,7 @@ use crate::{
     painter::Painter,
     path,
     pencil::Pen,
+    surface,
 };
 
 /// 面的圆角（屏幕像素）：样式圆角乘 k，不超过短边一半（再大就成了胶囊）。装饰排版也用它。
@@ -44,6 +45,9 @@ pub fn paint(p: &mut Painter, rect: Rect, s: &NodeStyle, fill: Rgba) {
     }
     if s.fill_mode == FillMode::Solid {
         face(p.out, rect, [r, c], fill, &s.bevel, &s.well, k, o);
+        // 卡面纹样（方格纸、横线纸……）：间距是这张卡一行正文的行高，从内容区左上角量起，字号档一换线跟着走（surface.rs）。
+        let ruler = surface::Ruler { unit: s.body.line(k), origin: [s.padding * k; 2] };
+        surface::paint(p.out, rect, [r, c], &s.surface, ruler, p.dpr, o);
     } else {
         let [x0, y0, x1, y1] = rect;
         p.fill(&path::round_rect(x0, y0, x1, y1, r), fill, s.fill_mode);

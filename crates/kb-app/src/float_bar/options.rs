@@ -107,7 +107,10 @@ pub fn frame_look(theme: &Theme, tint: Option<&str>, name: Option<&str>) -> Node
     s.fill = fill;
     s.stroke.color = theme.color(&color, tint);
     s.stroke.width = width;
-    s.title.color = theme.ui_style("float_cap", &[]).title.color;
+    // 材质纹样（方格、横线、木框、托盘……）跟着进胶囊：白板、方格纸、横线纸都是白底，靠纹样才分得出。
+    s.surface = f.surface;
+    // 样字是写在这块面上的墨：深色面（黑板）上用粉笔白，同框里的字。
+    s.title.color = f.surface.chalk().unwrap_or(theme.ui_style("float_cap", &[]).title.color);
     s
 }
 

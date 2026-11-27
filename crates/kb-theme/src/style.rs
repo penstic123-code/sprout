@@ -77,6 +77,49 @@ style!(
 );
 
 style!(
+    /// 面的材质纹样（框皮肤 [frame.look.*] 和卡面 [face.*] 共用这一份；kb-scene surface.rs 一个函数画）：白板、黑板、软木、方格纸、横线纸、点阵、卡片纸。
+    /// 全是"写了就画、0 / 透明就没有"。长度（grid、lines、dots、top、head、margin、tray、rim）的单位由宿主定，这样一个规矩管两处：
+    /// 框是样式单位（跟着白板缩放）；卡是这张卡一行正文的行高（[node.card] body 的字号 × 行高，字号档一换线跟着走），从内容区左上角（内边距）量起。
+    /// 方格 grid、点阵 dots、横线 lines 用 ink（横线从 top 那一行往下画，方格和点阵的相位也对着 top：卡上 top 写到正文第一行的底，线就压在每行字下面）；一条横的抬头线 head 和一条竖的页边线 margin（离左边）用 accent。
+    /// 线宽 width 是屏幕逻辑像素（远近一样细）；格子、横线、点在屏上的间距小于 legible 像素就淡掉（远看一片灰只是噪点），到两倍全显。
+    /// 颗粒 grain（0–1，软木、牛皮纸、黑板的粉笔灰）铺 grain_ink（缓存的平铺图）；底边一条托盘 tray 铺 tray_fill、上沿一线 tray_lip（白板的笔槽）；
+    /// 一圈边 rim 铺 rim_fill（黑板、软木的木框）。chalk 是这块面上"墨"的颜色：深色面上没挑颜色的笔迹、连线和自由文字用它（透明 = 照常用墨色）。
+    SurfaceStyle / SurfacePatch {
+        grid: f32,
+        lines: f32,
+        dots: f32,
+        top: f32,
+        head: f32,
+        margin: f32,
+        ink: Rgba,
+        accent: Rgba,
+        width: f32,
+        legible: f32,
+        grain: f32,
+        grain_ink: Rgba,
+        tray: f32,
+        tray_fill: Rgba,
+        tray_lip: Rgba,
+        rim: f32,
+        rim_fill: Rgba,
+        chalk: Rgba,
+    }
+);
+
+impl SurfaceStyle {
+    /// 什么都没写（平纸）：画的时候第一句就回，一张普通的卡一个图元也不多。
+    pub fn is_plain(&self) -> bool {
+        let none = |v: f32| v <= 0.0;
+        none(self.grid) && none(self.lines) && none(self.dots) && none(self.head) && none(self.margin) && none(self.tray) && none(self.rim) && (none(self.grain) || self.grain_ink.0[3] <= 0.0)
+    }
+
+    /// 深色面上的墨（粉笔白）；没写是 None。
+    pub fn chalk(&self) -> Option<Rgba> {
+        (self.chalk.0[3] > 0.0).then_some(self.chalk)
+    }
+}
+
+style!(
     /// 卡的页脚一行（样张 j：出处 · 链接图标 + 数 …… "⋯"）：钉在纸底、高 row 的一行，左右离纸边 inset（比正文的内边距靠外），
     /// 图标边长 icon、墨线宽 line，相邻两样之间空 gap。尺寸单位同卡（跟着白板缩放）；字和图标的颜色取 tag。画在 kb-scene slots.rs。
     FootStyle / FootPatch { inset: f32, row: f32, icon: f32, line: f32, gap: f32 }
@@ -205,6 +248,8 @@ style!(
         outline: OutlineStyle,
         /// 标题装饰（[heading.<名>] 写它）。
         hl: HeadingStyle,
+        /// 纸面纹样：方格纸、横线纸、点阵、卡片纸这类卡面（[face.*] 写它；kb-scene sheet.rs 画在纸面上、字下面）。
+        surface: SurfaceStyle,
         /// 窄卡：卡宽（样式单位）小于 narrow[0] 时标题字号换成 narrow[1]（两行标题末尾不挂一个字）；narrow[0] 为 0 = 不换。
         narrow: [f32; 2],
         /// 做成闪卡的卡底下多露一张卡边：[往下露多少, 两边各收进多少]（样式单位，0 = 不露）。只对闪卡画（kb-scene node.rs 看内容的 flashcard）。
@@ -347,6 +392,11 @@ impl<'de> Deserialize<'de> for Sym {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         String::deserialize(d).map(|s| Sym(intern(&s)))
     }
+}
+
+/// 框皮肤里的材质纹样（[frame.look.*] surface）：读的时候就算成 SurfaceStyle，没写的字段是 0 / 透明。
+pub fn surface_style<'de, D: serde::Deserializer<'de>>(d: D) -> Result<SurfaceStyle, D::Error> {
+    Ok(full(&SurfacePatch::deserialize(d)?))
 }
 
 /// 主题里写一整段字样式的地方（[frame] 的 label、count）：读的时候就算成 TextStyle，字段要写全。

@@ -6,9 +6,9 @@
 use kb_scene::{
     decor,
     draw::{Align, Prim, Rect},
-    path, pencil, sheet,
+    path, pencil, sheet, surface,
 };
-use kb_theme::NodeStyle;
+use kb_theme::{NodeStyle, SurfaceStyle};
 
 use crate::{Event, Flags, Icon, Id, geom, ui::Ui};
 
@@ -92,6 +92,8 @@ impl Ui<'_> {
         // 底色透明（卡面"无色"的那几种）就不盖，露出胶囊自己的底。
         if look.fill.0[3] > 0.0 {
             self.sink().push(Prim::Fill { rect: inner, radius: inner_radius, corner: 1.0, color: look.fill.alpha(op) });
+            // 区域样式的材质纹样（小样画法见 surface::swatch）：白板、方格纸、横线纸在胶囊上就分得出。
+            surface::swatch(self.sink(), inner, [inner_radius, 1.0], &look.surface, d * tab_k, d, op);
         }
         pencil::ring(self.sink(), inner, inner_radius, 1.0, look.stroke.color.alpha(op), look.stroke.width * d);
         let mut t = s.title;
@@ -118,8 +120,11 @@ impl Ui<'_> {
             p.k = k;
             // 页签先画、下半截压在纸下。
             decor::tab(p.out, &look.hl, rect, k, op);
-            sheet::paint(p, rect, look, look.fill);
+            // 纸面纹样不按真比例画（小卡上只剩一条线），换成小样（surface::swatch）。
+            let paper = NodeStyle { surface: SurfaceStyle::default(), ..*look };
+            sheet::paint(p, rect, &paper, look.fill);
             let r = sheet::radius(look, k, rect);
+            surface::swatch(p.out, rect, [r, sheet::corner(look.corner, r, rect, p.corner_min)], &look.surface, k, d, op);
             let line = look.stroke.width * d;
             if line > 0.0 {
                 let h2 = line / 2.0;

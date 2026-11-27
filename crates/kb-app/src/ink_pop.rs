@@ -81,7 +81,7 @@ fn deco_sample(theme: &Theme, name: &str, color: Option<&str>, r: Rect, d: f32) 
     let mut s = kb_domain::Stroke::new(kb_domain::Id(0), kb_domain::Id(0), &deco.brush, vec![[(cx - hx) / k, (cy - hy) / k, 1.0], [(cx + hx) / k, (cy + hy) / k, 1.0]]);
     (s.deco, s.color) = (Some(name.to_string()), color.map(str::to_string));
     let mut out = Vec::new();
-    paint::stroke(&mut out, &s, &s.points, theme, &view, 1.0, 1.0);
+    paint::stroke(&mut out, &s, &s.points, theme, &view, 1.0, 1.0, None);
     out
 }
 
