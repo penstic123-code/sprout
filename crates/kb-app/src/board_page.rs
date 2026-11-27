@@ -712,8 +712,10 @@ impl Page for BoardPage {
         if frame.animating || page_busy || focus_busy || cover_busy || tray_busy || typed.0 || l.stage.camera.flying() || out.animating || self.spot.busy() || self.tree.busy() || again.is_some_and(|d| d.is_zero()) {
             l.window.request_redraw();
         }
-        // 换了空间（进出框）：输入框的位置属于旧空间，保存并结束。
-        let left = matches!(&self.editing, Some(Editing::Card(e)) if e.space != l.stage.camera.here());
+        // 编辑的卡不在当前空间里了（退出它所在的框、进了别的框）：输入框没处放，保存并结束。
+        // 进了装着它的框（飞近新建的卡时白板自己进框）卡照样画着，编辑接着。
+        let here = l.stage.camera.here();
+        let left = matches!(&self.editing, Some(Editing::Card(e)) if here.is_some_and(|h| !kb_layout::space::ancestors(snap, e.inst).skip(1).any(|i| i.id == h)));
         if done || left {
             self.finish_edit(cx);
         }
