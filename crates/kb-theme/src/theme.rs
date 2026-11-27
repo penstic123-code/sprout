@@ -215,16 +215,8 @@ pub struct Frame {
     #[serde(deserialize_with = "crate::style::text_style")]
     pub count: crate::TextStyle,
     pub tab: FrameTab,
-    /// 框的短边在屏幕上不小于 open 像素（逻辑像素）就摊开，一层层往里（design/recursive-expand.md）；hysteresis 是展开 / 收起的回差（像素）。
-    pub open: f32,
-    /// 短边不小于 peek 像素（比 open 小）、还没到 open：收起的框换成里面内容的真微缩（子项照框里的位置摆、带线），再小才是目录卡。
-    /// 同样带 hysteresis 回差，微缩也算进 budget。
-    pub peek: f32,
-    /// 远看（中间档、地图档）框里的子框短边不到 nest 像素就收成一叠（cover.rs），不摊开：摊开的小子框里是和外面同样大的卡，
-    /// 名字签压在旁边的卡上，读作一张白卡挂着一枚签。外层的框仍按 open。同样带 hysteresis 回差。
-    pub nest: f32,
-    pub hysteresis: f32,
-    /// 屏幕上同时画的卡、目录卡、纸形最多几样：再展开就超的框收起，之后不再展开别的框。
+    /// 框摊不摊不看框自己多大，只看里面的卡读不读得出（[lod] read，kb-scene walk.rs）。
+    /// 屏幕上同时画的卡、目录卡最多几样：再展开就超的框收起，之后不再展开别的框。
     pub budget: f32,
     /// 一个框的屏幕矩形盖满视口、短边是视口的 enter 倍以上 → 报进入；当前框的内容缩到视口的 exit 倍以下 → 报退出。
     pub enter: f32,
@@ -277,10 +269,9 @@ pub struct FrameTab {
 /// 卡面：elev 那一档的棱和两层影，圆角 radius、角形 corner；页签 tab = [离左边, 宽, 露出的高, 圆角]，颜色 tab_color。
 /// 底下的纸一张一项 sheets = [往下露多少, 两边各收多少, 往右挪多少]（错开一点，读作一叠纸，不是一块色块），
 /// 纸色取框里卡的卡面（前几种不同的），不够的用 sheet；各带一层 sheet_shadow。
-/// 卡面是纸（face），上部 photo 成高是封面：框里有照片就铺照片（没解好时先铺 photo_fill），没有就铺 base（区域淡底）+ 居中的图标。
-/// 字区是封面下面那截纸，名字（只写"·"前那段、最多 name.max_lines 行、每行居中）在上，张数小字在下，横竖居中。
-/// 图标：用户在浮条"封面"里挑过线图（实例覆盖，可选的在 glyphs）就用它，没挑用 icon；边长 glyph[0] × 封面短边、最大 glyph[2]，
-/// 线宽 glyph[1]（都是屏上像素），颜色 glyph_color；边长小于 name_min 不画。
+/// 卡面是纸（face），上部 top 成高是框摊开时的框底，上面是框里的真微缩（`mini`，kb-scene mini.rs）。
+/// 字区是下面那截纸，名字（只写"·"前那段、最多 name.max_lines 行、每行居中）在上，张数小字在下，横竖居中。
+/// 用户在浮条"封面"里挑的线图（实例覆盖，可选的在 glyphs）画在摊开的框的名字签上：线宽 glyph（屏上像素），颜色 glyph_color。
 /// 名字取整组放得进 fit = [字区宽几成, 字区高几成] 的最大整数字号（不设上限：大框大字），什么都不探出卡边；放不下 [lod] read 就不写字。
 /// 三样之间空 apart × 名字字号；张数按 count / name 两个字号（name.size 只当这个比例用）的比例跟着缩。
 #[derive(Clone, Debug, Deserialize)]
@@ -296,12 +287,10 @@ pub struct FrameCover {
     pub sheets: Vec<[f32; 3]>,
     #[serde(deserialize_with = "crate::style::shadow_style")]
     pub sheet_shadow: crate::ShadowStyle,
-    pub photo: f32,
-    pub photo_fill: Rgba,
-    pub base: ColorRef,
+    pub top: f32,
+    pub mini: CoverMini,
     pub glyphs: Vec<String>,
-    pub icon: String,
-    pub glyph: [f32; 3],
+    pub glyph: f32,
     pub glyph_color: ColorRef,
     #[serde(deserialize_with = "crate::style::text_style")]
     pub name: crate::TextStyle,
@@ -310,6 +299,14 @@ pub struct FrameCover {
     pub name_min: f32,
     pub apart: f32,
     pub fit: [f32; 2],
+}
+
+/// [frame.cover] mini：收起的一叠顶上那张纸上的微缩。四周留 inset × 那块的短边；最多 most 张纸片（一个框里几千张卡时远看每叠不出几千个图元）。
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CoverMini {
+    pub inset: f32,
+    pub most: f32,
 }
 
 /// [photo]：图解不开（文件不在、坏图，kb-render 报的）时照片卡近看图位里的占位：居中一枚线图 glyph（[doodle.<名>]），

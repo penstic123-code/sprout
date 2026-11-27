@@ -1,7 +1,7 @@
-//! 框和卡这一遍：先画展开的框（框底 / 微缩的纸交叉淡入淡出、框的名字），再画挑出来的每一项，三条路：
+//! 框和卡这一遍：先画展开的框（框底 / 目录卡的纸交叉淡入淡出、框的名字），再画挑出来的每一项，三条路：
 //! 收起的框（近看是目录卡、叠纸，远看是盖满框位置的一叠纸，cover.rs）、远看的卡（中间档、地图档还是这张卡，只换纸上的字，glance.rs）、
 //! 近看的卡（目标样式交给 kb-motion 过渡，node.rs）。画的同时记下每项画在哪（drawn.rs）和命中框。
-//! 跨帧留着样式过渡和几样缓存（样式、封面照、远看标题），主题、后台缓存或预览换了一起清。
+//! 跨帧留着样式过渡和几样缓存（样式、封面照、收起的一叠上的微缩、远看标题），主题、后台缓存或预览换了一起清。
 
 use std::{collections::HashMap, sync::Arc};
 
@@ -18,6 +18,7 @@ use crate::{
     frame::{self, Pivot},
     glance,
     lod::Far,
+    mini::{self, Mini},
     looks::Looks,
     node::NodeView,
     painter::Painter,
@@ -38,6 +39,8 @@ pub struct Cards {
     missing: usize,
     /// 每个空间目录卡上的封面照（框里第一张图的 src，没有是 None）：画到这张目录卡时才找一次。
     covers: HashMap<usize, Option<Arc<str>>>,
+    /// 每个空间收起时顶上那张纸的微缩（mini.rs）：版面只随内容变（后台缓存的 key 跟着快照的版本换），画到这一叠时才算一次。
+    minis: HashMap<usize, Mini>,
     /// 中间档标题折好的行（glance.rs）。
     titles: glance::Titles,
 }
@@ -83,6 +86,7 @@ impl Cards {
             self.looks.clear();
             self.looks.preview = cx.ui.preview.map(|p| p.patches.clone()).unwrap_or_default();
             self.covers.clear();
+            self.minis.clear();
             self.titles.clear();
             self.key = Some((cx.theme.version, cull));
             self.preview = preview;
@@ -133,10 +137,8 @@ impl Cards {
             let tint = sp.spaces[space].tint.as_deref();
             let paper = &sp.papers[item.paper as usize];
             let count = sp.spaces[space].children.len();
-            let mut pv = Pivot { rect, look, name: &snap.nodes[&item.node].title, tint, paper, entries: &[], count, title: &no_title, cover: None, small: false, unit: cx.unit_of(k), opacity: p * q, dpr: cx.dpr, seed: inst.id.seed() };
-            // 框身：摊开的框底和微缩的纸按 walk.rs 的进度交叉淡入淡出；名字两档在同一处，照总进度画一回。
-            // 微缩的纸就是目录卡那张纸：不跟着"露出里面"的进度淡（只按外层），目录卡和微缩之间纸一直在，只换纸上的东西；
-            // 两张半透明的纸叠着会透出底下的影子、发灰。
+            let mut pv = Pivot { rect, look, name: &snap.nodes[&item.node].title, tint, paper, entries: &[], count, title: &no_title, cover: None, small: false, unit: cx.unit_of(k), opacity: p, dpr: cx.dpr, seed: inst.id.seed() };
+            // 框身：摊开的框底和目录卡的纸按 walk.rs 的进度交叉淡入淡出（目录卡的字由收起的那一段写在这张纸上）；名字照总进度画一回。
             if q > 0.0 {
                 frame::open(&mut layers.bodies, &pv, theme);
             }
@@ -180,7 +182,7 @@ impl Cards {
     }
 
     /// 收起的框：盖满框的位置。远看（中间档、地图档）画成一块（cover.rs）：框里的卡读不出了才收起，目录卡上的字也一样读不出。
-    /// 近看是叠纸；正在目录卡和微缩之间过渡的框，纸已经由展开的那一段画了（drawn 里有它）：这里只写目录，不再叠一张半透明的纸。
+    /// 近看是叠纸；正在目录卡和摊开之间过渡的框，纸已经由展开的那一段画了（drawn 里有它）：这里只写目录，不再叠一张半透明的纸。
     fn closed(&mut self, cx: &Cx, p: &Pick, fade: f32, drawn: &Drawn, layers: &mut Layers) -> Option<(Rect, End)> {
         let (sp, snap, basis, theme) = (cx.sp, cx.snap, cx.basis, cx.theme);
         let item = &sp.items[p.item];
@@ -201,7 +203,8 @@ impl Cards {
         let pv = Pivot { rect, look, name: &snap.nodes[&item.node].title, tint, paper, entries: children, count: children.len(), title: &title_of, cover, small: p.small, unit: cx.unit_of(p.k), opacity: p.alpha * fade, dpr: cx.dpr, seed: inst.id.seed() };
         let out = if cx.hovered == Some(inst.id) { &mut layers.top } else { &mut layers.items };
         if cx.far != Far::Near {
-            cover::stack(out, &pv, theme, &faces(cx, children, &look.cover));
+            let m = self.minis.entry(space).or_insert_with(|| mini::build(sp, snap, theme, space, look.cover.sheets.len(), look.cover.mini.most as usize));
+            cover::stack(out, &pv, theme, m, &sp.papers);
         } else if drawn.get(p.item).is_some() {
             frame::index_card(out, &pv, theme);
         } else {
@@ -330,27 +333,6 @@ impl Cards {
         }
         Some((rect, End { at: nv.center, rect, opacity: style.opacity }))
     }
-}
-
-/// 收起的框底下露出的纸：框里卡的卡面色，按出现先后取前 n 种不同的（子框取它的区域淡底；没有纸的自由文字不算）。
-/// 只扫到凑够为止，框里多少张卡都不分配别的。
-fn faces(cx: &Cx, children: &[usize], cover: &kb_theme::theme::FrameCover) -> Vec<kb_theme::Rgba> {
-    let n = cover.sheets.len();
-    let mut out: Vec<kb_theme::Rgba> = Vec::with_capacity(n);
-    for &c in children {
-        let item = &cx.sp.items[c];
-        let fill = match item.frame {
-            Some(f) => cx.theme.color(&cover.base, cx.sp.spaces[f].tint.as_deref()),
-            None => cx.sp.papers[item.paper as usize].fill,
-        };
-        if fill.0[3] > 0.0 && !out.contains(&fill) {
-            out.push(fill);
-            if out.len() == n {
-                break;
-            }
-        }
-    }
-    out
 }
 
 /// 标签级是同一张纸：纸本身（大小、比例、纸色、圆角、纸边、棱、两层影）取这张卡在卡片级、同样状态下的样子
