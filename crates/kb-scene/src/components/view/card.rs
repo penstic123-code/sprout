@@ -5,12 +5,13 @@
 //! 细条和小签的 "@solid" "@soft" 就取那个目标的颜色（同区域色）。只管一张卡的版面和画法，摆在哪由画法定。
 
 use kb_domain::view::{Chip, Row};
-use kb_theme::{NodePatch, NodeStyle, Theme};
+use kb_theme::{NodePatch, NodeStyle, TextStyle, Theme};
 
 use crate::{
     draw::{Align, Prim, Rect},
     measure,
     painter::Painter,
+    path::polyline,
     sheet,
 };
 
@@ -95,19 +96,31 @@ fn meta(row: &Row, with_chip: bool) -> (Option<&kb_domain::view::Goal>, Option<S
     (chip(row, with_chip), (!tail.is_empty()).then(|| tail.join("  ")))
 }
 
-/// 一张卡多大（屏幕像素）：宽 = 字宽 + 两边，不超过 max_w；高 = 一行或两行。with_chip 同 `paint`。
-pub fn size(theme: &Theme, row: &Row, st: &NodeStyle, k: f32, max_w: f32, with_chip: bool) -> [f32; 2] {
+/// 左边的圈（`[component.view_ring]`，和待办行同一个）：边长、和字之间的空；没圈就是 0。
+fn ring_room(theme: &Theme, k: f32, m: &Metrics, tick: bool) -> f32 {
+    if tick { theme.component_style(kb_domain::view::KIND, "ring").size[0] * k + m.inset } else { 0.0 }
+}
+
+/// 一张卡多大（屏幕像素）：宽 = 字宽 + 两边，不超过 max_w；高 = 一行或两行。with_chip、tick 同 `paint`。
+pub fn size(theme: &Theme, row: &Row, st: &NodeStyle, k: f32, max_w: f32, with_chip: bool, tick: bool) -> [f32; 2] {
     let m = metrics(st, k);
     let wide = |s: &str, ts: &kb_theme::TextStyle| measure::width(s, ts.size, ts.tracking) * k;
     let (chip, tail) = meta(row, with_chip);
     let line = chip.map_or(0.0, |g| wide(&g.title, &st.tag) + m.inset * 2.0 + m.gap * 2.0) + tail.as_deref().map_or(0.0, |t| wide(t, &st.minor));
-    let w = (text_x(row, &m) + wide(theme.shown_title(&row.title).0, &st.title).max(line) + m.pad).min(max_w);
+    let w = (text_x(row, &m) + ring_room(theme, k, &m, tick) + wide(theme.shown_title(&row.title).0, &st.title).max(line) + m.pad).min(max_w);
     let h = m.inset * 2.0 + m.title_h + if chip.is_some() || tail.is_some() { m.gap + m.meta_h } else { 0.0 };
     [w, h]
 }
 
+/// 卡左边的圈（点它写 done）占的格：卡的左边到字的起点，整张卡高（好点）。
+pub fn tick_cell(theme: &Theme, row: &Row, st: &NodeStyle, k: f32, rect: Rect) -> Rect {
+    let m = metrics(st, k);
+    [rect[0], rect[1], rect[0] + text_x(row, &m) + ring_room(theme, k, &m, true), rect[3]]
+}
+
 /// 在 rect 画一张卡（st 已经按这张卡的颜色合好）。with_chip = 第二行画不画所属目标的小签。
-pub fn paint(p: &mut Painter, row: &Row, rect: Rect, st: &NodeStyle, with_chip: bool) {
+/// tick = Some(做完没有)：字前面一个圈，做完的圈涂实、字变浅加划线（待办行的画法，rows::title 同一套）。
+pub fn paint(p: &mut Painter, row: &Row, rect: Rect, st: &NodeStyle, with_chip: bool, tick: Option<bool>) {
     let k = p.k;
     let m = metrics(st, k);
     sheet::paint(p, rect, st, st.fill);
@@ -116,9 +129,24 @@ pub fn paint(p: &mut Painter, row: &Row, rect: Rect, st: &NodeStyle, with_chip: 
         let x = x0 + m.inset;
         pill(p, [x, y0 + m.lead_pad, x + m.strip, y1 - m.lead_pad], m.strip / 2.0, st.lead.color);
     }
-    let tx = x0 + text_x(row, &m);
+    let mut tx = x0 + text_x(row, &m);
+    let mut ts = st.title;
+    if let Some(done) = tick {
+        let ring = p.theme.component_style(kb_domain::view::KIND, "ring");
+        let side = ring.size[0] * k;
+        parts::ring(p, &ring, st.fill, [tx, y0 + m.inset + (m.title_h - side) / 2.0], side, done, 1);
+        tx += ring_room(p.theme, k, &m, true);
+        if done {
+            ts = TextStyle { color: st.tag.color, ..ts };
+        }
+    }
     let room = (x1 - tx - m.pad).max(0.0);
-    p.title(&row.title, &st.title, tx, y0 + m.inset, room, Align::Start, 1.0);
+    p.title(&row.title, &ts, tx, y0 + m.inset, room, Align::Start, 1.0);
+    if tick == Some(true) {
+        let w = (measure::width(p.shown(&row.title), ts.size, ts.tracking) * k).min(room);
+        let mid = y0 + m.inset + m.title_h / 2.0;
+        p.line(&polyline(&[[tx, mid], [tx + w, mid]], false), st.strike.color, st.strike.width * k, [0.0, 0.0], 2);
+    }
     let (chip, tail) = meta(row, with_chip);
     if chip.is_none() && tail.is_none() {
         return;

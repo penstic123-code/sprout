@@ -23,6 +23,7 @@ impl Surface {
     /// images：卡片上位图相对的知识库文件夹；假数据时没有，图位只有占位。
     pub fn new(window: Arc<Window>, images: Option<PathBuf>, books: &mut Books) -> Self {
         let mut cx = RenderContext { instance: kb_render::device::instance(), devices: Vec::new() };
+        crate::image_pick::set_host(window.clone());
         let size = window.inner_size();
         let surface = pollster::block_on(cx.create_surface(window.clone(), size.width.max(1), size.height.max(1), wgpu::PresentMode::AutoVsync))
             .expect("创建 surface 失败");

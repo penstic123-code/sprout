@@ -28,6 +28,7 @@ pub mod lod;
 pub mod marks;
 pub mod looks;
 pub mod measure;
+pub mod mini;
 pub mod noise;
 pub mod node;
 pub mod page;

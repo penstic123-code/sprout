@@ -143,7 +143,7 @@ impl<'a> Shot<'a> {
     fn spine(&self, k: usize) -> [f32; 2] {
         let (win, d) = self.win();
         let r = &self.theme.ui.read;
-        let area = layers::board_area(self.theme, true, win, d);
+        let area = layers::board_area(self.theme, None, win, d);
         let sizes: Vec<[f32; 3]> = (0..TITLES.len())
             .map(|i| {
                 let (spine, tall, cover) = read_page::dims(r, id(i as u64), 1);
@@ -175,7 +175,7 @@ impl<'a> Shot<'a> {
         let board = stage.draw(&self.snap, theme, &plain(None), None, self.now).list;
         let zen = self.read.zen();
         let pass = Pass { theme, input: &input, dpr: d, now: self.now, reduced: false, win, search: None, zen };
-        let f = PageIn { area: layers::board_area(theme, true, win, d), now: self.now, root: Some(self.root), ..crate::shots::page_in(theme, &self.snap, &input, self.size) };
+        let f = PageIn { area: layers::board_area(theme, None, win, d), now: self.now, root: Some(self.root), ..crate::shots::page_in(theme, &self.snap, &input, self.size) };
         let read = &mut self.read;
         let mut busy = false;
         let (_, out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| busy = ui.layer(read.layer(), |ui| read.frame(ui, &f)));

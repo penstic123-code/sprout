@@ -102,6 +102,10 @@ pub fn run(c: &crate::shots::Env) {
         let mut folded = ChatPane { ai: ai.clone(), entries: pane.entries.clone(), ..ChatPane::default() };
         shoot(s, &snap, theme, size, &format!("chat-folded-{tag}"), &mut folded, &[|p: &mut ChatPane| p.folded = true]);
 
+        // 拖到最宽（[ui.chat_width] max）：消息、预览、输入框都跟着面板宽走。
+        let mut wide = ChatPane { ai: ai.clone(), entries: pane.entries.clone(), width: Some(theme.ui.chat_width.max), ..ChatPane::default() };
+        shoot(s, &snap, theme, size, &format!("chat-wide-{tag}"), &mut wide, &[]);
+
         let ai_on = Arc::new(AiInfo { organize: "07:00".into(), ..(*ai).clone() });
         let mut list = ChatPane::default();
         list.opened(Some(organized.clone()), &messages, sessions.clone(), ai_on.clone());

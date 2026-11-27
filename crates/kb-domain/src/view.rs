@@ -235,6 +235,9 @@ pub struct Feed {
     pub fields: Vec<(String, String)>,
     /// 拖一张卡进这个视图要写上的属性（属性名，frontmatter 写法的值）：查询里能写回的 `eq` 条件。空 = 这个视图不收卡。
     pub drop: Vec<(String, String)>,
+    /// 在这个视图里新写一项时先带上的属性：查询里 `eq` / `has` 的值，再加上"只要求有这个属性"的键按设置 `[view.fresh]` 补的默认
+    /// （四象限的 importance、周历的 due = 今天），写出来的卡一定落在这个视图里。
+    pub fresh: Vec<(String, String)>,
     /// 看板按哪个属性分列（规范名或卡上的名字，同行里的键）：查询的 `group`。
     pub group: Option<String>,
     /// 点亮筛选（规划页点了一个目标）：只亮这个目标本身和挂在它下面的行，其余变淡。None = 全亮。

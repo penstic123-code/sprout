@@ -6,6 +6,7 @@
 //! 松手处换回 u、v 用同一个内区（`Hit::Plane`），拖到哪写到哪，不吸附。
 //! 重要的先放，撞上已放好的卡就竖着让开（中心在下就挪到它下面），让几次还撞就不画，底下写"还有 N 张"；
 //! 每帧同一份输入同一个结果。张数按全部的行算。
+//! 左边的圈点一下写 done（做完的淡着、字划线，还摆在原处；再点一下写回）。
 //! 规划页的点亮筛选、目标色签都来自 feed（`Feed::focus`、`Row::goal`），这里只照着画。
 
 use kb_domain::{prop::Value, view::{Row, Show}};
@@ -18,7 +19,7 @@ use crate::{
     path::polyline,
 };
 
-use super::{card, parts, Drawing, Vx};
+use super::{card, parts, rows, Drawing, Vx};
 
 pub struct Matrix;
 
@@ -73,7 +74,8 @@ fn lay<'a>(vx: &Vx<'a>, cs: &NodeStyle) -> Lay<'a> {
     // 先算好每行的 u、v（排序、张数、摆放都用，不在比较里反复认数）。
     let keyed: Vec<(&Row, [f32; 2])> = rows.iter().map(|r| (r, uv(r))).collect();
     let mut counts = [0; 4];
-    for (_, p) in &keyed {
+    // 象限名后面的张数只数没做完的（做完的还摆在原处、淡着）。
+    for (_, p) in keyed.iter().filter(|(r, _)| !rows::done(r)) {
         counts[quad(*p)] += 1;
     }
     let band = st.band * k;
@@ -94,7 +96,7 @@ fn lay<'a>(vx: &Vx<'a>, cs: &NodeStyle) -> Lay<'a> {
     // 重要的先放；撞上已放好的就竖着让开（中心在下就挪到它下面，否则上面），让几次还撞、或让出了内区就不画。
     let mut cards: Vec<Placed> = Vec::new();
     for &&(row, [u, v]) in &order {
-        let [w, h] = card::size(vx.cx.theme, row, cs, k, max_w, true);
+        let [w, h] = card::size(vx.cx.theme, row, cs, k, max_w, true, true);
         let c = [inner[0] + u * iw, inner[1] + (1.0 - v) * ih];
         let mut r = [c[0] - w / 2.0, c[1] - h / 2.0, c[0] + w / 2.0, c[1] + h / 2.0];
         let mut free = false;
@@ -130,8 +132,13 @@ impl Drawing for Matrix {
         // 整个内区按落点换回 u、v，卡压在上面。
         let keys = [vx.feed.field("urgency").to_string(), vx.feed.field("importance").to_string()];
         hits.push((b, Hit::Plane(vx.feed.drop.clone(), keys, l.inner)));
+        // 卡压在落点上；左边的圈压在卡上（点它写 done，做完的点一下写回没做完）。
+        let mut looks_for_cells = card::Looks::new(vx.cx.theme);
+        let done_key = vx.feed.field("done").to_string();
         for c in &l.cards {
             vx.card(hits, c.rect, c.row.id);
+            let st = card::style(&mut looks_for_cells, c.row, false);
+            hits.push((card::tick_cell(vx.cx.theme, c.row, st, k, c.rect), Hit::Set(c.row.id, vec![(done_key.clone(), (!rows::done(c.row)).to_string())])));
         }
         let (mx, my) = ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0);
         // 两根轴，右头、上头各一个小箭头。
@@ -163,12 +170,12 @@ impl Drawing for Matrix {
         let base = p.opacity;
         let lifted = vx.cx.lift.and_then(|(id, d)| l.cards.iter().find(|c| c.row.id == id).map(|c| (c, d)));
         for c in l.cards.iter().filter(|c| lifted.is_none_or(|(x, _)| x.row.id != c.row.id)) {
-            p.opacity = if vx.feed.lit(c.row) { base } else { base * dim };
-            card::paint(p, c.row, c.rect, card::style(&mut looks, c.row, false), true);
+            p.opacity = if vx.feed.lit(c.row) && !rows::done(c.row) { base } else { base * dim };
+            card::paint(p, c.row, c.rect, card::style(&mut looks, c.row, false), true, Some(rows::done(c.row)));
         }
         p.opacity = base;
         if let Some((c, [dx, dy])) = lifted {
-            card::paint(p, c.row, [c.rect[0] + dx, c.rect[1] + dy, c.rect[2] + dx, c.rect[3] + dy], card::style(&mut looks, c.row, true), true);
+            card::paint(p, c.row, [c.rect[0] + dx, c.rect[1] + dy, c.rect[2] + dx, c.rect[3] + dy], card::style(&mut looks, c.row, true), true, Some(rows::done(c.row)));
         }
         if l.more > 0 {
             let s = parts::more(l.more);

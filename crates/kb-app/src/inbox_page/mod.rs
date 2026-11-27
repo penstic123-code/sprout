@@ -344,7 +344,7 @@ impl Overlay for InboxPage {
                     }
                 }
                 // 选文件框在自己的线程上开（image_pick.rs）；多选，文件夹和 Obsidian 库走拖进来。
-                Event::Clicked(i) if i == id("import") => self.pick.start(|| rfd::FileDialog::new().pick_files().unwrap_or_default()),
+                Event::Clicked(i) if i == id("import") => self.pick.start(|d| d.pick_files().unwrap_or_default()),
                 // × ：跑着就停（停在当前批之后，已建的卡留下）；出错那一行就点掉。
                 Event::Clicked(i) if i == id("import-stop") => {
                     if self.import.running() {

@@ -573,6 +573,12 @@
 - **inboxfold**（已合）：收集盒拉开那格的头一行能折起（按抽屉名记、本次运行内，`inbox_fold` 过渡）。
 - **kindlook**（已合）：每种常用功能有自己的默认皮肤（问题、想法、来源、定义、公式、概念、摘录），记号是皮肤的 `mark`（kb-scene `skins/mark.rs`）；远看框里短边不到 `[frame] nest` 的子框收成一叠（cover.rs）。
 - **pagescroll**（已合）：滚动位置条（kb-ui `widgets/rail.rs`，编辑页和聚焦看共用）：滑块、h1–h3 刻度、拖 / 点槽 / 点刻度，尺寸颜色在 `[ui.page_scroll]`。
+- **facegrid**（已合）：浮条展开的选项都是真缩样加 2–4 字名字（`[float_bar] names`），卡面按 `face_cols` 换行成面板，颜色一行在下面（摆位见 `float_bar/panel.rs`）。
+- **frameopen**（已合）：框摊不摊只看框里的卡标题读不读得出（`[lod] read`），`[frame] open / peek / nest / hysteresis` 删，只留 `budget`；远看框的卡面上部是框里的真微缩（`mini.rs`）。
+- **chatfix**（已合）：聊天面板宽度可拖（`[ui.chat_width]`，存 `[chat] width`）；聊天里点预览聚焦一块区域，放大不超过 `[view] reading`。
+- **planedit**（已合）。
+- **pickfix**（已合）：文件选择器挂在主窗口上、选完唤醒；读取页显示导入进度和错误。
+- **menuthumb**（已合，4661e1db）：菜单当前项淡墨底加中等字重、平放不抬起（`[ui.board_item_selected]`）；缩略修复。
 
 ### 交接（2026-11-26 晚，给接手的协调者窗口）
 
@@ -926,7 +932,7 @@
 
 **已核实的事实**：
 
-- `kb-scene/src/walk.rs` 第 102 行 `run` 是按屏上面积排的队列，三档门槛 `[frame] open` / `peek` / `hysteresis`。
+- `kb-scene/src/walk.rs` 第 102 行 `run` 是按屏上面积排的队列，读得出就摊开 + `budget`。
 - `board/cards.rs` 是画框和卡这一遍。
 - `perftile` 的平涂直角块在 `[lod] flat` 以下。
 

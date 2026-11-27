@@ -72,7 +72,7 @@ pub fn feed(snap: &Snapshot, view: &View, settings: &Settings, today: &str, wait
         view.columns.clone()
     };
     let fields = settings.view.fields.keys().map(|name| (name.clone(), settings.view.field(Some(view), name).to_string())).collect();
-    Ok(Feed { rows, columns, heads: Vec::new(), fields, drop: drop_values(&q, today), group: q.group.clone(), focus: None, clock })
+    Ok(Feed { rows, columns, heads: Vec::new(), fields, drop: drop_values(&q, today), fresh: fresh_values(&q, today, settings, view), group: q.group.clone(), focus: None, clock })
 }
 
 /// 拖进视图 = 让这张卡符合查询：只有 `eq` 条件说得出"该写成什么"（`ne`、`le` 这类有无数个值），卡本身的键（kind、title……）不能写。
@@ -82,6 +82,30 @@ fn drop_values(q: &Query, today: &str) -> Vec<(String, String)> {
         .filter(|c| c.op == Op::Eq && key_ok(&c.key))
         .filter_map(|c| Some((c.key.clone(), c.value.as_deref().map(|v| if v == "today" { today } else { v })?.to_string())))
         .collect()
+}
+
+/// 新写一项：`eq`、`has` 的值照写（`has` 的值写成整段文字，查询认得出来），只要求"有"的键取设置里的默认；同一个键先到先得。
+/// 四象限的两根轴（紧急、重要）一起补：位置就是这两个值，只写一个另一个落在轴心上。
+fn fresh_values(q: &Query, today: &str, settings: &Settings, view: &View) -> Vec<(String, String)> {
+    let defaults = &settings.view.fresh;
+    let axes = (view.show == Show::Matrix).then(|| ["urgency", "importance"].map(|n| settings.view.field(Some(view), n).to_string())).into_iter().flatten();
+    let mut out: Vec<(String, String)> = Vec::new();
+    let mut put = |k: &str, v: &str| {
+        if key_ok(k) && !out.iter().any(|(o, _)| o == k) {
+            out.push((k.to_string(), if v == "today" { today } else { v }.to_string()));
+        }
+    };
+    for c in &q.filter {
+        match c.op {
+            Op::Eq | Op::Has => c.value.as_deref().into_iter().for_each(|v| put(&c.key, v)),
+            Op::Exists => defaults.get(&c.key).into_iter().for_each(|v| put(&c.key, v)),
+            _ => {}
+        }
+    }
+    for k in axes {
+        defaults.get(&k).into_iter().for_each(|v| put(&k, v));
+    }
+    out
 }
 
 fn rows_of(snap: &Snapshot, view: &View, settings: &Settings, q: &Query, today: &str) -> Result<Vec<Row>, String> {

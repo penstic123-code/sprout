@@ -237,7 +237,7 @@ PD7 收尾时删代码和过期的文档句子；各包做到哪删到哪。
 - kb-render：`tiles.rs` 的纸纹平铺（材质改在纸这一道里）。
 - 主题：
   - 白板的平面纸、区域槽、远看三档的数
-  - `[frame] open` / `peek` / `hysteresis`（只剩 `budget`）
+  - `[frame] open` / `peek` / `hysteresis` 已删（只剩 `budget`）
   - `[edge] clear` / `lane` / `turn`、`[camera] push`
   - `[look] style` 三张桌面换成纸桌面的样式：暖墙保留，冷灰、深色看第 9 节问题 3
 - 文档：

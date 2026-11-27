@@ -1,11 +1,12 @@
 //! 两级浮条（kb-ui 画，ui-redesign.md「白板编辑规矩」浮条、预览）：选中物上方的一排图标钮，钮上画着当前值。
-//! 卡：卡面（样式在前、颜色在后，末尾自选色）· 边框 · 标题 · 字号 · ⋯；区域：颜色 · 样式 · 封面 · ⋯；混选：颜色 · ⋯。点一颗原地换成这一类的选项（左边返回箭头），选了不收；
+//! 卡：卡面（样式在前、颜色在后，末尾自选色）· 边框 · 标题 · 字号 · ⋯；区域：颜色 · 样式 · 封面 · ⋯；混选：颜色 · ⋯。点一颗原地换成这一类的选项（左边返回箭头；每个选项是一枚真缩样加底下的短名字，标题装饰是压在"标题"二字上的真装饰；卡面选项多，按主题列数换行成面板，下面一行颜色，摆法在 panel.rs），选了不收；
 //! 指着选项先预览（`preview()` 交给白板画，不写库），移开还原；点了才发 `Out::Edit`（一次命令、一次撤销）。顶上放不下放下面。
 //! 钮和选项是哪些、写什么：options.rs；选区读什么：select.rs；选中文件夹 / 区域的"进入"钮：enter.rs；"⋯"的操作清单和执行：board_act.rs；框的"⋯"多一项"留白"，点开原地列几档（选项在主题 `[float_bar] pads`，写进实例的 `pad`，没有悬停预览：留白改的是框的几何，要重排整块白板）。
 //! 只摆控件、把点了什么变成改法（`Out`）；写库是 ops.rs 的 Restyle。占的地方登记进命中表（`layers::LINES`），白板不会同时收到这一下。
 
 pub mod enter;
 pub mod options;
+mod panel;
 pub mod select;
 
 use std::collections::HashSet;
@@ -27,14 +28,14 @@ fn id(part: &str) -> UiId {
     UiId::new("float_bar").part(part)
 }
 
-/// 每组选项的胶囊画什么：卡面、边框、标题装饰画一张缩小的卡，字号只一个字（放大缩小看得出），区域样式写样字。
-fn sample_of(g: Group, text: &str) -> Sample<'_> {
+/// 每组选项的胶囊画什么：卡面、边框画一张缩小的卡，标题装饰写"标题"二字（装饰压在真字上），字号和区域样式写样字。
+fn sample_of<'a>(g: Group, theme: &'a Theme) -> Sample<'a> {
+    let s = &theme.float_bar.sample;
     match g {
         Group::Face => Sample::Face,
         Group::Border => Sample::Border,
-        Group::Heading => Sample::Heading,
-        Group::Size => Sample::Text(&text[..1]),
-        _ => Sample::Text(text),
+        Group::Heading => Sample::Text(&s.heading),
+        _ => Sample::Text(&s.text),
     }
 }
 
@@ -155,7 +156,8 @@ impl FloatBar {
         let (pad, reserve, gap) = (st.padding * d, st.size[0] * d, st.size[1] * d);
         let (btn, cap, item) = (ui.size("float_btn"), ui.size("float_cap"), ui.size("float_item"));
         let groups = options::groups(self.sel.mode);
-        let sample = theme.float_bar.sample.as_str();
+        // 选项格：胶囊在上、短名字在下，大小取主题 [float_bar] cell。
+        let cell = theme.float_bar.cell.map(|v| v * d);
         // 展开后的内容：选项（或操作、调色板）每个多大、几个、整块多高。
         let opts: Vec<Opt> = self.level.map(|g| options::options(g, theme, &self.sel)).unwrap_or_default();
         let more = if self.level == Some(Group::More) { board_act::more(&self.sel) } else { Vec::new() };
@@ -171,6 +173,10 @@ impl FloatBar {
         let pal_row = Palette { custom: None, ..pal };
         let sep = pad * 2.0;
         let run = |n: usize, w: f32| w * n as f32 + pad * n.saturating_sub(1) as f32;
+        let face = (self.level == Some(Group::Face)).then(|| {
+            let hue = cap;
+            panel::face_panel(opts.len(), theme.float_bar.face_cols as usize, cell, ui.palette_size(&pal_row), hue, pad, sep)
+        });
         let (body_w, body_h) = match self.level {
             None => (run(groups.len(), btn[0]), btn[1]),
             Some(Group::Color) => {
@@ -180,12 +186,12 @@ impl FloatBar {
             Some(Group::More) => (btn[0] + pad + run(more_n, item[0]), item[1].max(btn[1])),
             Some(Group::Pad) => (btn[0] + pad + run(theme.float_bar.pads.len(), item[0]), item[1].max(btn[1])),
             Some(Group::Cover) => (btn[0] + pad + run(opts.len(), btn[0]), btn[1]),
-            // 卡面一排：样式 · 空一格 · 颜色 · 末尾"自选色"入口（打开和颜色组同一块调色板）。
+            // 卡面面板：上面卡面格换行排，下面一行颜色（跟框走 · 色格 · 自选色入口）；位置全在 panel.rs。
             Some(Group::Face) => {
-                let s = ui.palette_size(&pal_row);
-                (btn[0] + pad + run(opts.len(), cap[0]) + sep + s[0] + pad + cap[0], cap[1].max(s[1]).max(btn[1]))
+                let p = face.as_ref().expect("卡面层有面板");
+                (btn[0] + pad + p.size[0], p.size[1].max(btn[1]))
             }
-            Some(_) => (btn[0] + pad + run(opts.len(), cap[0]), cap[1].max(btn[1])),
+            Some(_) => (btn[0] + pad + run(opts.len(), cell[0]), cell[1].max(btn[1])),
         };
         let (w, h) = (body_w + pad * 2.0, body_h + pad * 2.0);
         // 选中物上方居中，顶上放不下（不到 reserve）就放下面；左右夹在白板露出来的部分里。
@@ -205,11 +211,13 @@ impl FloatBar {
             None => {
                 for (k, &g) in groups.iter().enumerate() {
                     let r = at(left + k as f32 * (btn[0] + pad), btn);
-                    self.group_button(ui, theme, g, r, sample, d);
+                    self.group_button(ui, theme, g, r, d);
                 }
             }
             Some(g) => {
-                ui.icon_button_as(id("back"), at(left, btn), Icon::ChevronLeft, "float_btn", Flags::default());
+                // 面板高过一颗钮时返回箭头靠上，别飘在中间。
+                let back = if face.is_some() { [left, top, left + btn[0], top + btn[1]] } else { at(left, btn) };
+                ui.icon_button_as(id("back"), back, Icon::ChevronLeft, "float_btn", Flags::default());
                 let x = left + btn[0] + pad;
                 match g {
                     Group::Color => {
@@ -254,32 +262,42 @@ impl FloatBar {
                         }
                         self.edits = opts.into_iter().map(|o| o.edit).collect();
                     }
-                    _ => {
+                    Group::Face => {
+                        let p = face.as_ref().expect("卡面层有面板");
+                        let shift = |r: Rect| [r[0] + x, r[1] + top, r[2] + x, r[3] + top];
                         for (k, o) in opts.iter().enumerate() {
-                            let r = at(x + k as f32 * (cap[0] + pad), cap);
-                            ui.capsule(id("opt").part(&k.to_string()), r, sample_of(g, sample), &o.look, o.scale, on(o.on));
+                            let r = shift(p.faces[k]);
+                            ui.captioned_capsule(id("opt").part(&k.to_string()), r, &o.name, sample_of(g, theme), &o.look, o.scale, on(o.on));
                             if over(r) {
                                 hovered = Some(o.edit.clone());
                             }
                         }
                         self.edits = opts.into_iter().map(|o| o.edit).collect();
-                        if g == Group::Face {
-                            let px = x + self.edits.len() as f32 * (cap[0] + pad) - pad + sep;
-                            let origin = [px, top + (body_h - ui.palette_size(&pal_row)[1]) / 2.0];
-                            ui.palette(id("pal"), origin, &pal_row);
-                            if self.sel.mode == Mode::Cards {
-                                ui.icon(ui.palette_cell_rect(origin, cols, 0), Icon::Follow, "float_btn");
-                            }
-                            for (k, (_, e)) in cells.iter().enumerate() {
-                                if over(ui.palette_cell_rect(origin, cols, k)) {
-                                    hovered = Some(e.clone());
-                                }
-                            }
-                            let end = ui.palette_cell_rect(origin, cols, cols - 1)[2] + pad;
-                            ui.hue_button(id("custom"), at(end, cap), "float_cap", Flags::default());
-                            self.pal_at = self.edits.len();
-                            self.edits.extend(cells.into_iter().map(|(_, e)| e));
+                        let origin = [x + p.pal[0], top + p.pal[1]];
+                        ui.palette(id("pal"), origin, &pal_row);
+                        if self.sel.mode == Mode::Cards {
+                            ui.icon(ui.palette_cell_rect(origin, cols, 0), Icon::Follow, "float_btn");
                         }
+                        for (k, (_, e)) in cells.iter().enumerate() {
+                            if over(ui.palette_cell_rect(origin, cols, k)) {
+                                hovered = Some(e.clone());
+                            }
+                        }
+                        ui.hue_button(id("custom"), shift(p.hue), "float_cap", Flags::default());
+                        self.pal_at = self.edits.len();
+                        self.edits.extend(cells.into_iter().map(|(_, e)| e));
+                    }
+                    _ => {
+                        // 标题装饰的"标题"二字在选项格里放大一点，装饰才看得清（一级钮窄，不放大）。
+                        let zoom = if g == Group::Heading { theme.float_bar.heading_scale } else { 1.0 };
+                        for (k, o) in opts.iter().enumerate() {
+                            let r = at(x + k as f32 * (cell[0] + pad), cell);
+                            ui.captioned_capsule(id("opt").part(&k.to_string()), r, &o.name, sample_of(g, theme), &o.look, o.scale * zoom, on(o.on));
+                            if over(r) {
+                                hovered = Some(o.edit.clone());
+                            }
+                        }
+                        self.edits = opts.into_iter().map(|o| o.edit).collect();
                     }
                 }
             }
@@ -302,7 +320,7 @@ impl FloatBar {
     }
 
     /// 一级的一颗钮：上面是当前值的小图（每组画法不同），底下一行短名字（`Group::label`）；"⋯"只画图标。
-    fn group_button(&mut self, ui: &mut Ui, theme: &Theme, g: Group, r: Rect, sample: &str, d: f32) {
+    fn group_button(&mut self, ui: &mut Ui, theme: &Theme, g: Group, r: Rect, d: f32) {
         let fid = id(g.name());
         let flags = Flags::default();
         match g {
@@ -322,11 +340,6 @@ impl FloatBar {
                 ui.stroke_button(fid, r, "float_btn", prims, flags);
                 ui.caption(r, g.label());
             }
-            Group::Heading => {
-                if let Some(o) = options::current(g, theme, &self.sel) {
-                    ui.captioned_heading(fid, r, g.label(), &o.look, flags);
-                }
-            }
             Group::More => ui.icon_button_as(fid, r, Icon::More, "float_btn", flags),
             Group::Cover => {
                 let name = self.sel.glyph.clone().flatten();
@@ -336,7 +349,7 @@ impl FloatBar {
             }
             _ => {
                 if let Some(o) = options::current(g, theme, &self.sel) {
-                    ui.captioned_capsule(fid, r, g.label(), sample_of(g, sample), &o.look, o.scale, flags);
+                    ui.captioned_capsule(fid, r, g.label(), sample_of(g, theme), &o.look, o.scale, flags);
                 }
             }
         }

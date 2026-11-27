@@ -195,7 +195,7 @@ impl BoardPage {
     pub fn board_area(&self, cx: &Cx) -> [f64; 4] {
         let Some(l) = cx.live.as_ref() else { return [0.0; 4] };
         let v = &l.stage.view;
-        layers::board_area(cx.theme, cx.chat.folded, [v.size[0] as f32, v.size[1] as f32], v.dpr as f32).map(f64::from)
+        layers::board_area(cx.theme, cx.chat.side(cx.theme), [v.size[0] as f32, v.size[1] as f32], v.dpr as f32).map(f64::from)
     }
 
     /// 阅读页右边的白板对到这张卡：镜头跳过去（不留选中），一半时再挪到右半边的中间。
@@ -367,7 +367,7 @@ impl BoardPage {
     }
 
     /// 指着手柄（或正拖着）时指针换成那个方向的双箭头（ui-redesign.md「白板编辑规矩」手柄）；离开还原。变了才设。
-    fn cursor_icon(&mut self, l: &crate::window::Live, grab: Option<crate::interact::Grab>, theme: &kb_theme::Theme) {
+    fn cursor_icon(&mut self, l: &crate::window::Live, grab: Option<crate::interact::Grab>, chat_grip: bool, theme: &kb_theme::Theme) {
         use winit::window::CursorIcon;
         let h = self.gesture.handle(grab, l.cursor, &theme.edit, l.stage.view.dpr as f32);
         // 拿着卡片 / 文字工具时指针在白板上（不在工具条等上面）是十字。
@@ -377,6 +377,8 @@ impl BoardPage {
             Some([1, -1] | [-1, 1]) => CursorIcon::NeswResize,
             Some([_, 0]) => CursorIcon::EwResize,
             Some(_) => CursorIcon::NsResize,
+            // 聊天面板内边缘的抓手（chat/view.rs）：左右箭头。
+            None if chat_grip => CursorIcon::EwResize,
             None if armed => CursorIcon::Crosshair,
             None => CursorIcon::Default,
         };
@@ -407,10 +409,14 @@ impl BoardPage {
             Reply::Pasted(files) => self.drop_files(cx, files, false),
             Reply::Opened { settings, .. } => {
                 self.sketch.pen = settings.pen.clone();
+                cx.chat.width = settings.look.chat_width;
                 self.look(&settings);
             }
             Reply::Look(settings) => self.look(&settings),
-            Reply::Transfer(Kind::Import, phase) => self.overlays.inbox.import = phase,
+            Reply::Transfer(Kind::Import, phase) => {
+                self.overlays.read.set_import(phase.clone());
+                self.overlays.inbox.import = phase;
+            }
             Reply::Transfer(Kind::Export, phase) => self.overlays.settings.export.phase = phase,
             Reply::Found(q, hits, chats) => self.search.found(q, hits, chats, cx.snap, cx.theme),
             Reply::Read(name, v) => {
@@ -549,7 +555,7 @@ impl Page for BoardPage {
         }
         // 改大小：那张卡按预览尺寸画、中心按偏移挪（松手后等快照时也是）；手柄、对齐线、小签、框选框是编辑记号。
         let grab = crate::canvas::grab(theme, snap, &l.stage.board, &l.stage.view, &self.gesture.selected).filter(|_| self.editing.is_none() && !self.tree.on && !self.sketch.active());
-        self.cursor_icon(l, grab, theme);
+        self.cursor_icon(l, grab, cx.chat.grip, theme);
         let marks = self.gesture.marks(&l.stage.view, grab, l.cursor);
         let sizing = self.gesture.sizing(&l.stage.view);
         let lifting = drag.map(|d| (self.gesture.lifted(), d));

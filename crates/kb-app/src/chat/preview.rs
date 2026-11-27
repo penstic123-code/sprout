@@ -170,14 +170,15 @@ pub fn from_view(v: &Value, rev: u64) -> Option<Snapshot> {
     })
 }
 
-/// 视口对准区域里所有实例的外接框，放得下为止（不超过主题的缩放范围，也不超过 max_zoom）。
+/// 视口对准区域里所有实例的外接框（按卡的整块算，不只是中心点），放得下为止（不超过主题的缩放范围，也不超过 max_zoom）。
 pub fn fit(snap: &Snapshot, theme: &Theme, geometry: Geometry, region: Id, size: [f64; 2], margin: f64, bottom: f64, dpr: f64, max_zoom: f64) -> Viewport {
     let mut b = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
     // 框里的实例 pos 是框的局部坐标：换算到根空间（取景看的是根空间）再取外接框。
     let spaces = Spaces::of(snap, geometry);
     for i in snap.instances.iter().filter(|i| i.region == region) {
         let p = spaces.convert(i.parent, None, i.pos);
-        b = [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])];
+        let [hw, hh] = i.size.unwrap_or(geometry.slot).map(|v| v / 2.0);
+        b = [b[0].min(p[0] - hw), b[1].min(p[1] - hh), b[2].max(p[0] + hw), b[3].max(p[1] + hh)];
     }
     let empty = b[0] > b[2];
     let room = [(size[0] - 2.0 * margin).max(1.0), (size[1] - 2.0 * margin - bottom).max(1.0)];

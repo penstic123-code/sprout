@@ -2,22 +2,24 @@
 //! 框里的卡标题读不出了（walk.rs 逐框判），这个框画成一叠真纸（主人 2026-11-27：不要平的色块）——和近看的卡同一种纸、棱和影：
 //! 底下错开露出几张，纸色是框里卡的卡面（看得出里面是什么），顶上一张盖住里面的卡，左上探出区域色页签。
 //! 卡面就是框自己的矩形：同一个中心、同样大，缩放时不挪、不跟别的框换大小，只换样子（主人 2026-11-26：位置固定，只是外观变化）。
-//! 顶上那张是纸：上部是封面（框里有照片铺第一张，没有铺区域淡底 + 居中图标），下面那截纸写名字和张数；
+//! 顶上那张是纸：上部是框里的真微缩（mini.rs：摊开时的框底上，里面的卡照原版面缩小成各自纸色的小纸片），下面那截纸写名字和张数；
 //! 名字只写"·"前那段，取放得进的最大字号（不设上限，大框大字），什么都不探出卡边；放不下读得出的字号（[lod] read）就不写字。
-//! 页签、底下的纸、圆角是屏上像素；块窄到页签占不下左半边时一起按比例收（小块不挂比它还宽的色签、不变成一颗圆）。每叠二十来个图元，和框里有多少张卡无关。
+//! 页签、底下的纸、圆角是屏上像素；块窄到页签占不下左半边时一起按比例收（小块不挂比它还宽的色签、不变成一颗圆）。
+//! 每叠二十来个图元加微缩的纸片（一张纸片小于 [lod] flat 时一个平涂，最多 [frame.cover] mini.most 张）。
 //! 只画，不判断哪一档（board/cards.rs 定）；颜色全从主题取（令牌、区域色配方），深色桌面上纸仍是纸色。
 
-use kb_theme::{Rgba, Theme, WellStyle};
+use kb_theme::{NodeStyle, Theme, WellStyle};
 
 use crate::{
-    doodle,
     draw::{Prim, Rect},
     frame::{self, Pivot},
-    measure, sheet,
+    measure,
+    mini::Mini,
+    sheet,
 };
 
-/// 画一块：p.rect 是框在屏上的矩形（物理像素）；faces：框里卡的卡面色（前几种不同的，底下露出的纸按它上色，看得出里面是什么）。
-pub fn stack(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, faces: &[Rgba]) {
+/// 画一块：p.rect 是框在屏上的矩形（物理像素）；mini：框里的微缩（mini.rs，底下露出的纸也按它的 faces 上色）；papers：卡的纸（`SpaceView::papers`）。
+pub fn stack(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, mini: &Mini, papers: &[NodeStyle]) {
     let c = &p.look.cover;
     let (r, d, o) = (p.rect, p.dpr, p.opacity);
     let (w, h) = (r[2] - r[0], r[3] - r[1]);
@@ -39,7 +41,7 @@ pub fn stack(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, faces: &[Rgba]) {
         let s: Rect = [r[0] + inset + shift, r[1] + inset + down, r[2] - inset + shift, r[3] - inset + down];
         let sr = (radius - inset).max(0.0);
         sheet::under(out, s, sr, &c.sheet_shadow, d, c.sheet_shadow.color.alpha(o));
-        sheet::face(out, s, [sr, corner], faces.get(i).copied().unwrap_or(back), &elev.bevel, &WellStyle::default(), d, o);
+        sheet::face(out, s, [sr, corner], mini.faces.get(i).copied().unwrap_or(back), &elev.bevel, &WellStyle::default(), d, o);
     }
     let [tx, tw, th, tr] = c.tab.map(|v| v * deco);
     if tw > 0.0 && th > 0.0 {
@@ -47,35 +49,41 @@ pub fn stack(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, faces: &[Rgba]) {
         out.push(Prim::Fill { rect: [r[0] + tx, r[1] - th, r[0] + tx + tw, r[1] + th], radius: tr, corner: 1.0, color: color.alpha(o) });
     }
     sheet::under(out, r, radius, &elev.shadow, d, elev.shadow.color.alpha(o));
-    // 卡面是纸；上部是封面：有照片铺照片，没有铺区域淡底 + 居中的图标（和照片封面同一个构图，大块小块都一样认）。字区是封面下面那截纸。
+    // 卡面是纸；上部是框摊开时的框底（同 frame.rs 的底色），上面摆着里面的微缩；字区是下面那截纸。
     sheet::face(out, r, [radius, corner], theme.color(&c.face, p.tint), &elev.bevel, &WellStyle::default(), d, o);
-    let cover = [r[0], r[1], r[2], r[1] + h * c.photo];
+    let top = [r[0], r[1], r[2], r[1] + h * c.top];
     out.push(Prim::Clip { rect: r, radius, corner });
-    if let Some(src) = p.cover {
-        out.push(Prim::Fill { rect: cover, radius: 0.0, corner: 1.0, color: c.photo_fill.alpha(o) });
-        out.push(Prim::Image { rect: cover, src: src.clone(), alpha: o });
-    } else {
-        out.push(Prim::Fill { rect: cover, radius: 0.0, corner: 1.0, color: theme.color(&c.base, tint).alpha(o) });
-    }
+    out.push(Prim::Fill { rect: top, radius: 0.0, corner: 1.0, color: frame::fill(p, theme).alpha(o) });
     out.push(Prim::Unclip);
-    if p.cover.is_none() {
-        icon(out, p, theme, cover);
-    }
-    label(out, p, theme, [r[0], cover[3], r[2], r[3]]);
+    sheets(out, p, theme, mini, papers, top);
+    label(out, p, theme, [r[0], top[3], r[2], r[3]]);
 }
 
-/// 封面上居中的图标：边长 glyph[0] × 封面短边，最大 glyph[2] 屏上像素（大块上不放一枚巨大的线图），小于 name_min 不画。
-fn icon(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, area: Rect) {
-    let c = &p.look.cover;
-    let Some(g) = theme.doodle.get(p.look.glyph.as_deref().unwrap_or(&c.icon)) else { return };
-    let d = p.dpr;
-    let size = ((area[2] - area[0]).min(area[3] - area[1]) * c.glyph[0]).min(c.glyph[2] * d);
-    if size < c.name_min * d {
+/// 微缩摆进 area（物理像素）：四周留 mini.inset × 短边，整体等比缩到放得下、居中。每张纸片照卡自己的纸画面和影
+/// （圆角、棱、影都乘同一个比例，同一盏灯）；短边小于 [lod] flat 只剩一块平涂的直角面（同远看的卡，渲染器把它们并成一条路径）。
+fn sheets(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, mini: &Mini, papers: &[NodeStyle], area: Rect) {
+    let m = &p.look.cover.mini;
+    let [x0, y0, x1, y1] = mini.bounds;
+    let pad = (area[2] - area[0]).min(area[3] - area[1]) * m.inset;
+    let (w, h) = ((area[2] - area[0] - 2.0 * pad) as f64, (area[3] - area[1] - 2.0 * pad) as f64);
+    if x1 <= x0 || y1 <= y0 || w <= 0.0 || h <= 0.0 {
         return;
     }
-    let ink = theme.color(&c.glyph_color, p.tint).alpha(p.opacity);
-    let at = [(area[0] + area[2] - size) / 2.0, (area[1] + area[3] - size) / 2.0];
-    doodle::paint(out, g, at, size, &doodle::Ink { ink, paper: [0.0; 4], tint: None, width: c.glyph[1] * d });
+    let s = (w / (x1 - x0)).min(h / (y1 - y0));
+    let at = [(area[0] + area[2]) as f64 / 2.0 - s * (x0 + x1) / 2.0, (area[1] + area[3]) as f64 / 2.0 - s * (y0 + y1) / 2.0];
+    let (o, flat, k) = (p.opacity, theme.lod.flat * p.dpr, s as f32);
+    for sh in &mini.sheets {
+        let rect = [(at[0] + s * sh.rect[0]) as f32, (at[1] + s * sh.rect[1]) as f32, (at[0] + s * sh.rect[2]) as f32, (at[1] + s * sh.rect[3]) as f32];
+        let paper = sh.paper.map(|i| &papers[i as usize]);
+        match paper {
+            Some(st) if (rect[2] - rect[0]).min(rect[3] - rect[1]) >= flat => {
+                let r = sheet::radius(st, k, rect);
+                sheet::under(out, rect, r, &st.shadow, k, st.shadow.color.alpha(o));
+                sheet::face(out, rect, [r, sheet::corner(st.corner, r, rect, theme.lod.corner * p.dpr)], sh.fill, &st.bevel, &WellStyle::default(), k, o);
+            }
+            _ => out.push(Prim::Fill { rect, radius: 0.0, corner: 1.0, color: sh.fill.alpha(o) }),
+        }
+    }
 }
 
 /// 字区 area（物理像素）里竖着排一组：区域名（只写"·"前那段）可以折成几行，每行居中；张数小字在名字下面居中。

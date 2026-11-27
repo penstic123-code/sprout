@@ -234,6 +234,8 @@ zoom_max   = 4
 wheel      = 0.15
 key        = 0.35
 zoom_start = 0.5
+# 跳转 / 聚焦的读字缩放（原来是标签级门槛 × 1.5）。
+reading    = 0.75
 
 [lod]
 # 标签级（只剩标题的同一张纸）在近看档以下才会用到：样张近看原样缩小一直到正文屏上 7 px（restyle-v3.md 2.8）。
@@ -794,7 +796,7 @@ butter = "sun"
 
 # 浮条（kb-app float_bar/）：选中物上方两级浮条每颗钮展开后列的选项（名字，顺序 = 屏上顺序；加载时核对都在对应的表里）。
 # colors：区域七色（卡多一格"跟框走"，再加自选色）；faces / borders / headings / sizes：[face.*] [border.*] [heading.*] [text.*]；
-# region_styles：[frame.look.*]（第一格"托盘"是 [frame] 本身）；pads：框的留白几档（"⋯"里的"留白"，tier = 命令设置 [space] pads 的下标，不写 = 标准）；sample：选项胶囊里的样字；dup_offset：复制错开多少（世界单位）。
+# region_styles：[frame.look.*]（第一格"托盘"是 [frame] 本身）；pads：框的留白几档（"⋯"里的"留白"，tier = 命令设置 [space] pads 的下标，不写 = 标准）；sample：选项胶囊里的样字；face_cols：卡面面板每行几格；cell：选项格大小；heading_scale：标题样字放大倍数；names：选项底下的短名字（顺序同对应名单，style 在最前多一格"托盘"）；dup_offset：复制错开多少（世界单位）。
 [float_bar]
 colors        = ["coral", "sun", "lime", "green", "teal", "sky", "violet"]
 faces         = ["plain", "tint", "sticky", "stock", "kraft", "grid", "graph", "lined", "index", "dots", "dark"]
@@ -804,7 +806,11 @@ sizes         = ["s", "m", "l"]
 region_styles = ["outline", "none", "whiteboard", "blackboard", "grid", "lined", "cork"]
 kinds         = ["note", "concept", "question", "todo", "quote", "definition", "topic", "idea", "task", "source", "formula"]
 pads          = [{ label = "紧", tier = 0 }, { label = "标准" }, { label = "松", tier = 1 }]
-sample        = "Aa"
+sample        = { text = "字", heading = "标题" }
+face_cols     = 6
+cell          = [52, 58]
+heading_scale = 1.2
+names         = { border = ["无框", "细线", "粗线"], heading = ["无", "荧光笔", "下划线", "页签"], size = ["小", "中", "大"], style = ["托盘", "线框", "无框", "白板", "黑板", "方格", "横线", "软木"] }
 dup_offset    = 24
 
 # 白板底部工具条上的字（kb-app toolbar.rs）：tags 是每颗钮悬停时小签上的名字（键是钮名）；
@@ -1734,6 +1740,11 @@ elev    = "float"
 stroke  = { color = "$clear", width = 0 }
 opacity = 1
 scale   = 1
+# 聊天面板能拖的宽度范围和内边缘的抓手宽（逻辑像素）；默认宽是上面 [ui.chat] 的 size[0]。
+[ui.chat_width]
+min  = 220
+max  = 560
+grip = 8
 # 顶上一行：size[1] 是行高；title 是会话名（它就是标题，后面跟一枚小箭头，点了打开过去的对话）。
 [ui.chat_head]
 size    = [0, 40]
@@ -3361,6 +3372,28 @@ title   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 
 # 日程页顶行右边的两档开关（四象限 / 本周）：size = 整个开关的大小，样子用 [ui.segmented]。
 [ui.plan_switch]
 size    = [168, 32]
+# 固定页每块右上那颗安静的＋（新写一项）：位置、大小同上面的拿掉钮，只是没有底。
+[ui.user_page_plus]
+size    = [24, 24]
+radius  = "$r_pill"
+padding = "$s8"
+fill    = "$clear"
+elev    = "flat"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+scale   = 1
+opacity = 1
+# 日程页里就地写一项（新写的、或点字改的）：一张浮着的小纸。size = [最窄的宽, 一行高]，padding = 字离纸边，title = 字，stroke = 纸边。
+[ui.plan_item]
+size    = [240, 36]
+radius  = "$r_card"
+padding = "$s12"
+fill    = "$face"
+elev    = "ctl"
+stroke  = { color = "$ink3", width = "$w_hair" }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+scale   = 1
+opacity = 1
 # 指着一块时右上角的拿掉钮。padding = 离块的角。
 [ui.user_page_close]
 size    = [24, 24]
@@ -3647,11 +3680,7 @@ rule       = { color = "$ink", width = 0 }
 label      = { size = "$t_region", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_tight", max_lines = 1, font = "$font_ui", tracking = 0.08 }
 count      = { size = "$t_sub", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_tight", max_lines = 1, font = "$font_ui" }
 tab        = { pad = ["$s2", "$s6"], chip = [18, 9], gap = "$s10", glyph = 16, back = "$desk", back_pad = ["$s8", "$s2"], back_radius = "$r_s" }
-open       = 48
-peek       = 32
-# 远看时框里的子框：短边不到 nest 就收成一叠纸（名字写在纸上），不摊开成一张白卡挂一枚名字签（主人 2026-11-27）。
-nest       = 200
-hysteresis = 12
+# 框摊不摊只看里面的卡读不读得出（[lod] read，带回差 band），哪一层都一样，不看框自己多大（主人 2026-11-27）；budget 是一屏最多画几样。
 budget     = 400
 enter      = 1.15
 exit       = 0.35
@@ -3663,8 +3692,9 @@ stack      = { back = "$paper", turns = [-1.2, 0.8], offsets = [[3, 5], [6, 9]],
 # 盖满框自己的位置——同一个中心、同样大，缩放时不挪不缩，只换样子；里面的卡一张都不出图元（ui-redesign.md「远看规矩」细节档）。
 # 一叠真纸（主人 2026-11-27）：卡面圆角同卡（样张 14），区域实色页签 44 × 7（离左边 14，圆角 5），底下露三张 sheets = [往下, 两边收, 横移]，错开一点；
 # 纸色取框里卡的卡面（前三种不同的），不够用 sheet。都是屏上像素；块窄到页签占不下左半边时页签、底下的纸、圆角一起按比例收。棱和落影取 elev。
-# 卡面是纸，上部 56% 是封面：框里有照片 → 第一张；没有 → 区域淡底（base = @tint）+ 居中图标（用户在浮条"封面"里挑的线图 glyphs，没挑用 icon），
-# 图标边长 glyph[0] × 封面短边、最大 glyph[2]，线宽 glyph[1]，@line，小于 name_min 不画。
+# 卡面是纸，上部 top（56%）是框摊开时的框底，上面摆着框里的真微缩（主人 2026-11-27：看得出里面是什么、各个缩放都一样、和摊开的对得上）：
+# 里面的卡照原版面等比缩小，各是自己纸色、圆角、影的小纸片，子框是它的框底、里面的卡照样摆进去；四周留 mini.inset × 短边，最多 mini.most 张。
+# 用户在浮条"封面"里挑的线图 glyphs 画在摊开的框的名字签上（线宽 glyph，glyph_color）。
 # 封面下那截纸写名字（最多 max_lines 行、每行居中）和张数小字，横竖居中；名字只写"·"前那段，取整组放得进字区宽 fit[0]、高 fit[1] 的最大字号（不设上限：大框大字），
 # 放不下 [lod] read 就不写。name.size 只定张数和名字的字号比例；名字和张数之间空 apart × 名字字号。
 [frame.cover]
@@ -3677,12 +3707,10 @@ tab_color    = "@solid"
 sheet        = "$paper"
 sheets       = [[6, 2, 4], [11, 4, -3], [16, 6, 2]]
 sheet_shadow = { blur = 1.5, dy = 1, spread = 0, color = "mix($shade, $clear, 0.83)" }
-photo        = 0.56
-photo_fill   = "$desk"
-base         = "@tint"
+top          = 0.56
+mini         = { inset = 0.1, most = 160 }
 glyphs       = ["g_read", "g_write", "g_work", "g_idea", "g_run", "g_course", "g_film", "g_cook", "g_garden", "g_money", "g_jp", "g_people", "g_ideas"]
-icon         = "frame"
-glyph        = [0.42, 1.6, 64]
+glyph        = 1.6
 glyph_color  = "@line"
 name         = { size = 24, weight = "$w_medium", color = "$paper_ink", opacity = 1, line_height = "$lh_tight", max_lines = 3, font = "$font_ui", tracking = 0.08 }
 count        = { size = 13, weight = "$w_regular", color = "$paper_ink3", opacity = 1, line_height = "$lh_tight", max_lines = 1, font = "$font_ui", tracking = 0.04 }

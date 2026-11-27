@@ -1,5 +1,5 @@
 //! 白板上的镜头和跳转：搜索跳到一张卡、Esc、飞进 / 飞出框（camera.rs 管路径和换坐标系）、聚焦开关、
-//! 聊天栏点预览时聚焦一块区域、Ctrl+L 整理当前空间；外加"当前视口所在的区域"这条规则（只在要用时算）。
+//! 聊天栏点预览时聚焦一块区域（放大不超过 [view] reading，和搜索跳转同一条）、Ctrl+L 整理当前空间；外加"当前视口所在的区域"这条规则（只在要用时算）。
 
 use kb_domain::{Id, Snapshot};
 
@@ -8,14 +8,14 @@ use crate::{board_page::BoardPage, ops::Request, page::Cx, stage::Stage};
 impl BoardPage {
     /// 搜索结果选了一条：选中它的卡，路径设到它所在的框，相机对准它、放大到能看清卡片。
     pub fn jump(&mut self, cx: &mut Cx, node: Id) {
-        let card = cx.theme.lod.label_to_card;
+        let reading = cx.theme.view.reading;
         let Some(l) = cx.live.as_deref_mut() else { return };
         // 按白板正在画的那份快照找（路径要和画出来的空间一致）。
         let s = &mut l.stage;
         let Some(c) = s.board.drawn() else { return };
         let Some(inst) = c.snap.instances.iter().find(|i| i.node == node) else { return };
         self.gesture.selected = [inst.id].into();
-        let zoom = s.view.zoom.max(card * 1.5);
+        let zoom = s.view.zoom.max(reading);
         s.camera.show(inst.id, zoom, &mut s.view, &c.snap);
         self.search.close();
     }
@@ -104,7 +104,7 @@ impl BoardPage {
         let s = &mut l.stage;
         s.camera.home();
         let size = [s.view.size[0] - side, s.view.size[1]];
-        let v = crate::chat::preview::fit(cx.snap, theme, cx.space.geometry, region, size, margin * s.view.dpr * 2.0, 0.0, s.view.dpr, f64::INFINITY);
+        let v = crate::chat::preview::fit(cx.snap, theme, cx.space.geometry, region, size, margin * s.view.dpr * 2.0, 0.0, s.view.dpr, theme.view.reading);
         s.view.zoom = v.zoom;
         s.view.pan = [v.pan[0] + side, v.pan[1]];
     }

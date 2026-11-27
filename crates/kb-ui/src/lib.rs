@@ -28,6 +28,7 @@ pub use measure::Measure;
 pub use paint::font_of;
 pub use markdown::Links;
 pub use widgets::chat_list::ChatItem;
+pub use widgets::grip::Grip;
 pub use widgets::navbar::NavItem;
 pub use widgets::capsule::Sample;
 pub use widgets::palette::{Palette, hsv_rgb, rgb_hex, rgb_hsv};
