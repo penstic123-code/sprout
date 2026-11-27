@@ -17,7 +17,7 @@ use crate::{
     measure,
     painter::Painter,
     pencil::Pen,
-    sheet,
+    sheet, surface,
 };
 
 /// 画一个枢纽要的东西：屏幕矩形（物理像素）、名字、分支色板、这张卡在卡片级的纸（纸的样子和尺寸）、
@@ -73,6 +73,8 @@ pub fn open(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
         }
         let shape = [radius, sheet::corner(f.corner, radius, r, theme.lod.corner * p.dpr)];
         sheet::face(out, r, shape, fill(p, theme), &e.bevel, &e.well, p.dpr, p.opacity);
+        // 材质纹样（白板、黑板、方格纸、横线纸、软木）：样式单位，跟着纸缩放。
+        surface::paint(out, r, shape, &f.surface, surface::Ruler { unit: p.unit, origin: [0.0; 2] }, p.dpr, p.opacity);
     }
     edge(out, p, theme);
     // 粗栏线贴着上边线画在框里（线的上沿就是框的上沿，两头不出框），名字压在它上面。

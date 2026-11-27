@@ -42,6 +42,7 @@ pub mod skins;
 pub mod slots;
 pub mod snap;
 pub mod space;
+pub mod surface;
 pub mod tree;
 pub mod tree_lines;
 pub mod ui;

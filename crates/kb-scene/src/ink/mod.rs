@@ -7,8 +7,10 @@ pub mod index;
 pub mod paint;
 pub mod snap;
 
+use std::collections::HashMap;
+
 use kb_domain::{Id, Snapshot, Stroke};
-use kb_theme::Theme;
+use kb_theme::{Rgba, Theme};
 
 use crate::{
     draw::{Point, Prim},
@@ -41,7 +43,7 @@ impl Layer {
     /// 画全部笔迹和正在画的一笔。`at` 给实例现在的卡片矩形（当前空间的坐标，拖动预览时和快照不同）：跟着卡的笔迹按它走。
     /// 笔迹按自己的空间存局部坐标（后台已按空间分好，`Space::strokes`）；`shown` 里看得见的换算到当前空间，别处的不进索引、不画。
     #[allow(clippy::too_many_arguments)]
-    pub fn frame(&mut self, snap: &Snapshot, sp: &SpaceView, view: &Viewport, theme: &Theme, sketch: Option<&Sketch>, shown: &Shown, at: &dyn Fn(Id) -> Option<[f64; 4]>, out: &mut Vec<Prim>) {
+    pub fn frame(&mut self, snap: &Snapshot, sp: &SpaceView, view: &Viewport, theme: &Theme, sketch: Option<&Sketch>, shown: &Shown, at: &dyn Fn(Id) -> Option<[f64; 4]>, chalk: &HashMap<usize, Rgba>, out: &mut Vec<Prim>) {
         if self.rev != Some(snap.rev) {
             self.groups.clear();
             self.rev = Some(snap.rev);
@@ -78,9 +80,11 @@ impl Layer {
             for (g, (seen, k, alpha)) in self.groups.iter().zip(&seen) {
                 let local = local_at(g.affine, at);
                 let (s, t) = g.affine;
+                // 深色材质（黑板）上没挑颜色的笔迹用粉笔白（board/cards.rs `chalk`）。
+                let surface = chalk.get(&g.space).copied();
                 for st in g.strokes.iter().filter(|st| under(st) == low && (!st.members.is_empty() || seen.binary_search(&st.id).is_ok())) {
                     let pts: Vec<[f64; 3]> = follow::place(st, &local).into_iter().map(|p| [p[0] * s + t[0], p[1] * s + t[1], p[2]]).collect();
-                    paint::stroke(out, st, &pts, theme, view, *k, fade(&st.id) * alpha);
+                    paint::stroke(out, st, &pts, theme, view, *k, fade(&st.id) * alpha, surface);
                 }
             }
         }
@@ -93,7 +97,7 @@ impl Layer {
                     s.deco = Some(sk.brush.clone());
                     s.points = vec![sk.points[0], sk.points[sk.points.len() - 1]];
                 }
-                paint::stroke(out, &s, &s.points, theme, view, 1.0, 1.0);
+                paint::stroke(out, &s, &s.points, theme, view, 1.0, 1.0, None);
             }
             InkTool::Lasso if sk.points.len() > 1 => {
                 let l = &theme.stroke.lasso;

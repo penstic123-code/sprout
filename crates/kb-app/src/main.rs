@@ -64,6 +64,7 @@ mod board_shots;
 mod edge_note_shots;
 mod float_shots;
 mod frame_look_shots;
+mod materials_shots;
 mod co2_shots;
 mod proposal_bar;
 mod proposal_shots;

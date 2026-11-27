@@ -2,7 +2,10 @@
 //! 线画在两头的代表之间（lift.rs）：悬停的框的合并线拆回真实的线（space.md 规则 4、8）；真实的线按预算挑（budget.rs），
 //! 留下的才换走法、画弯线（line-bend.md）、批注和把手；树状图另画父子线（tree_lines.rs）。返回这一帧的线供命中。
 
-use std::{collections::HashSet, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 use kb_domain::{Bend, Id, RelationKind, RelationStatus, Snapshot, Status};
 use kb_theme::{EdgeStyle, Lod};
@@ -21,7 +24,9 @@ use crate::{
 };
 
 /// snap 是缓存那份快照（线的命中记着它，`EdgeLine.rel` 指它）。
-pub fn paint(cx: &Cx, lift: &Lift, drawn: &Drawn, shown: &Shown, snap: &Arc<Snapshot>, layers: &mut Layers) -> edge_hit::Lines {
+/// chalk：深色材质的框（空间号 → 粉笔白，board/cards.rs `chalk`），框里的线换成它，透明度照原样。
+#[allow(clippy::too_many_arguments)]
+pub fn paint(cx: &Cx, lift: &Lift, drawn: &Drawn, shown: &Shown, snap: &Arc<Snapshot>, chalk: &HashMap<usize, kb_theme::Rgba>, layers: &mut Layers) -> edge_hit::Lines {
     let (sp, theme, ui, view, dpr) = (cx.sp, cx.theme, cx.ui, cx.view, cx.dpr);
     let far = cx.far != Far::Near;
     let hovered_item = cx.hovered.and_then(|id| sp.at.get(&id).copied());
@@ -106,7 +111,9 @@ pub fn paint(cx: &Cx, lift: &Lift, drawn: &Drawn, shown: &Shown, snap: &Arc<Snap
         let bend = dragging.or(stored);
         let Some((pts, through)) = route::line(path.as_deref(), a.rect, b.rect, stub, bend) else { continue };
         let lines = layers.lines_in(far, l.space, cx.cur);
-        edge::paint(lines, a, b, &pts, &restyle(*style), &theme.pencil, zf, dpr, seed, corner);
+        let st = restyle(*style);
+        let st = chalk.get(&l.space).map_or(st, |c| EdgeStyle { color: c.with_alpha(st.color.0[3]), ..st });
+        edge::paint(lines, a, b, &pts, &st, &theme.pencil, zf, dpr, seed, corner);
         // 批注、命中和弯线把手只给语义关系：connect 能改的只有它（包含的批注写不进库，引用来自正文，空间父子来自位置）。
         let RelationKind::Semantic(_) = &rel.kind else { continue };
         let mut line = EdgeLine { rel: *r, path: pts, ends: [a.at, b.at], through, handle: through, bent: bend.is_some() };

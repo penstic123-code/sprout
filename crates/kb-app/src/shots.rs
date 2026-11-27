@@ -45,6 +45,7 @@ const GROUPS: [(&str, &[(&str, Scene)]); 21] = [
         ("style", crate::board_shots::style),
         ("paper", crate::paper_shots::run),
         ("frame-look", crate::frame_look_shots::run),
+        ("materials", crate::materials_shots::run),
         ("co2", crate::co2_shots::run),
         ("proposal", crate::proposal_shots::run),
         ("views", crate::views_shots::run),

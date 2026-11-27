@@ -31,6 +31,21 @@ ink_dark  = "#F2EEE7"
 ink2_dark = "#CBC5BB"
 ink3_dark = "#8F887E"
 stock     = "mix($paper, #E2CFA8, 0.2)"
+# ── 材质（框皮肤 [frame.look.*]、卡面 [face.*] 的 surface，kb-theme SurfaceStyle）：白板、黑板、软木、格线纸、牛皮纸的颜色。深色面上的"墨"是 chalk。
+board_white = "#FCFCFB"
+board_rail  = "#D2D6DA"
+board_tray  = "#ECEEF0"
+chalkboard  = "#26332D"
+chalk_rim   = "#33413A"
+chalk       = "#EEEBE2"
+cork        = "#D8B98D"
+cork_rim    = "#B38A5C"
+cork_grain  = "#7A5532"
+kraft       = "#EBD9B8"
+kraft_grain = "#8A6440"
+graph_blue  = "#EEF4FA"
+rule_blue   = "#8FB0CC"
+rule_red    = "#E39B95"
 # ── 墨：暖一点的软黑，和桌面、影同一个温度
 ink        = "#2A2724"
 ink2       = "#403C37"
@@ -444,7 +459,7 @@ lift      = 0
 scale     = 1
 opacity   = 1
 
-# ── 卡面五种、边框三档、标题装饰四种（ui-redesign.md「白板编辑规矩」；样张 lab/v3-edit.css）。实例覆盖写 face / border / heading = "<名>"
+# ── 卡面（名单和顺序在 [float_bar] faces）、边框三档、标题装饰四种（ui-redesign.md「白板编辑规矩」；样张 lab/v3-edit.css）。实例覆盖写 face / border / heading = "<名>"
 #    选一份（浮条 B4b 只写名字）；同一层里先盖标题装饰、再边框、最后卡面，所以便利贴能把荧光笔去掉。
 [face.plain]
 [face.tint]
@@ -456,6 +471,23 @@ tag  = { color = "$ink_sticky" }
 hl   = { mark = "$clear" }   # 便利贴上不涂荧光笔
 [face.stock]
 fill = "$stock"
+# 纸样卡面（kb-scene surface.rs）：长度的单位是这张卡一行正文的行高（[node.card] body），从内容区左上角量起，所以线正好隔一行字，
+# 字号档一换线跟着走；top 2.4 = 一行标题加标题和正文之间的空，落在正文第一行的底（线压在字下面）；head 1.15 落在标题行底下；线宽是屏上像素，屏上间距小于 legible 就淡掉。方格纸、横线纸、点阵、卡片纸（红抬头线 + 蓝横线）、蓝格；
+# 牛皮纸是暖的牛皮色 + 很淡的颗粒（干净、亮，不做旧）。
+[face.grid]
+surface = { grid = 1, top = 2.4, ink = "mix($rule_blue, $clear, 0.6)", width = "$w_hair", legible = 5 }
+[face.lined]
+surface = { lines = 1, top = 2.4, ink = "mix($rule_blue, $clear, 0.5)", width = "$w_hair", legible = 5 }
+[face.dots]
+surface = { dots = 1, top = 2.4, ink = "mix($rule_blue, $clear, 0.35)", legible = 5 }
+[face.index]
+surface = { head = 1.15, lines = 1, top = 2.4, ink = "mix($rule_blue, $clear, 0.5)", accent = "mix($rule_red, $clear, 0.2)", width = "$w_hair", legible = 5 }
+[face.graph]
+fill    = "$graph_blue"
+surface = { grid = 0.5, top = 2.4, ink = "mix($rule_blue, $clear, 0.55)", width = "$w_hair", legible = 5 }
+[face.kraft]
+fill    = "$kraft"
+surface = { grain = 0.35, grain_ink = "mix($kraft_grain, $clear, 0.88)" }
 [face.dark]
 fill  = "$face_dark"
 elev  = "card_ink"
@@ -722,11 +754,11 @@ butter = "sun"
 # region_styles：[frame.look.*]（第一格"托盘"是 [frame] 本身）；pads：框的留白几档（"⋯"里的"留白"，tier = 命令设置 [space] pads 的下标，不写 = 标准）；sample：选项胶囊里的样字；dup_offset：复制错开多少（世界单位）。
 [float_bar]
 colors        = ["coral", "sun", "lime", "green", "teal", "sky", "violet"]
-faces         = ["plain", "tint", "sticky", "stock", "dark"]
+faces         = ["plain", "tint", "sticky", "stock", "kraft", "grid", "graph", "lined", "index", "dots", "dark"]
 borders       = ["none", "thin", "thick"]
 headings      = ["none", "mark", "line", "tab"]
 sizes         = ["s", "m", "l"]
-region_styles = ["outline", "none"]
+region_styles = ["outline", "none", "whiteboard", "blackboard", "grid", "lined", "cork"]
 kinds         = ["note", "concept", "question", "todo", "quote", "definition", "topic", "idea", "task", "source", "formula"]
 pads          = [{ label = "紧", tier = 0 }, { label = "标准" }, { label = "松", tier = 1 }]
 sample        = "Aa"
@@ -736,7 +768,7 @@ dup_offset    = 24
 # faces 是 [float_bar] faces 每种卡面在"卡片"钮菜单里的名字（名单只在 [float_bar]，这里只给名字，加载时核对）。
 [toolbar]
 tags  = { select = "选取", brush = "画笔", text = "文字", card = "卡片", board = "白板", image = "图片", inbox = "收集盒", undo = "撤销", more = "更多", deco = "贴纸", eraser = "橡皮擦", lasso = "套索" }
-faces = { plain = "卡片", tint = "淡彩", sticky = "便签", stock = "卡纸", dark = "深色" }
+faces = { plain = "卡片", tint = "淡彩", sticky = "便签", stock = "卡纸", kraft = "牛皮纸", grid = "方格纸", graph = "蓝格", lined = "横线纸", index = "卡片纸", dots = "点阵", dark = "深色" }
 
 # 布局（kb-layout）：两张相邻的卡之间想要的距离，世界单位。整理布局、聚焦一圈都用它。
 [layout]
@@ -3409,7 +3441,7 @@ name_min     = 16
 apart        = 0.3
 fit          = [0.84, 0.84]
 
-# 区域样式三种（ui-redesign.md「白板编辑规矩」）：[frame] 本身是平纸；outline 只有边线（区域色深一档 1.5，往框里收）；none 只剩名字。
+# 区域样式（ui-redesign.md「白板编辑规矩」）：[frame] 本身是平纸；outline 只有边线（区域色深一档 1.5，往框里收）；none 只剩名字；再加下面五种材质。
 # 每段只写和 [frame] 不同的字段（加载时盖在一份 [frame] 上），实例覆盖写 frame = "<名>" 选用（浮条 B4b）；写错或退役的名字
 # （旧的 rule、tag、noline）退回 [frame]。最远一档仍是卡叠（B2）。
 [frame.look.outline]
@@ -3417,6 +3449,35 @@ fill   = "$clear"
 stroke = { color = "@line", width = "$w_line" }
 [frame.look.none]
 fill   = "$clear"
+# 材质五种（主人 2026-11-27 定的样张）：框底换成一种真实的面，卡照常放在上面，风格仍是干净的平纸。纹样全在 surface（kb-scene surface.rs），
+# 长度是样式单位、跟着白板缩放；线宽是屏上像素。名字签写在框外的桌面上，黑板上名字也照常读得清；
+# chalk 是这块面上"墨"的颜色（框里没挑颜色的笔迹、连线、自由文字），只有黑板写。
+# 白板：干净的白，一圈浅铝边，底边一条浅灰笔槽。
+[frame.look.whiteboard]
+fill    = "$board_white"
+stroke  = { color = "$board_rail", width = "$w_lead" }
+elev    = "card"
+surface = { tray = 14, tray_fill = "$board_tray", tray_lip = "$board_rail", width = "$w_edge" }
+# 黑板：深绿黑，一圈略亮的边，很淡的粉笔灰。
+[frame.look.blackboard]
+fill    = "$chalkboard"
+elev    = "card"
+surface = { rim = 10, rim_fill = "$chalk_rim", grain = 0.5, grain_ink = "mix($chalk, $clear, 0.95)", tray = 10, tray_fill = "$chalk_rim", tray_lip = "mix($chalk, $clear, 0.85)", width = "$w_edge", chalk = "$chalk" }
+# 方格纸：纸白上一层淡蓝方格，远看格子太密就淡掉。
+[frame.look.grid]
+fill    = "$face"
+elev    = "card"
+surface = { grid = 24, ink = "mix($rule_blue, $clear, 0.55)", width = "$w_hair", legible = 6 }
+# 横线纸：淡蓝横线，左边一道淡红页边线。
+[frame.look.lined]
+fill    = "$face"
+elev    = "card"
+surface = { lines = 30, top = 30, margin = 72, ink = "mix($rule_blue, $clear, 0.5)", accent = "mix($rule_red, $clear, 0.25)", width = "$w_hair", legible = 6 }
+# 软木：暖的软木色 + 细颗粒（干净，不脏），一圈木边。
+[frame.look.cork]
+fill    = "$cork"
+elev    = "card"
+surface = { grain = 0.55, grain_ink = "mix($cork_grain, $clear, 0.8)", rim = 12, rim_fill = "$cork_rim" }
 
 # 整理提的新主题（待确认）：在成员外面圈一个淡虚线框，不填色；确认 / 拒绝是 [ui.proposal_*] 两个小字按钮。
 [frame.proposal]

@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use kb_domain::{Id, Instance, Node};
-use kb_theme::{Frame, Lod, NodePatch, NodeStyle, Skin, Theme};
+use kb_theme::{Frame, Lod, NodePatch, NodeStyle, Rgba, Skin, Theme};
 
 use crate::basis::Basis;
 
@@ -41,6 +41,12 @@ impl Looks {
         self.frames.entry(own.map(|_| inst.id)).or_insert_with(|| theme.frame_for(own))
     }
 
+    /// 框 inst 的材质要换的墨色（黑板的粉笔白）：读浮条预览、再读快照里的覆盖，所以悬停预览一换皮肤，框里的笔迹、连线这一帧就跟着换
+    /// （不等后台重建空间）。没有是 None。
+    pub fn chalk(&self, theme: &Theme, basis: &Basis, inst: Id) -> Option<Rgba> {
+        theme.chalk(self.preview.get(&inst).or_else(|| basis.patches.get(&inst).and_then(Option::as_ref)))
+    }
+
     /// 实例的目标样式、皮肤和样式的号（同号同样式，裁剪缓存按号去重，不用逐个比样式）。
     /// flags：悬停、选中、淡出（顺序同 STATES）。
     pub fn get(&mut self, theme: &Theme, level: Lod, basis: &Basis, inst: &Instance, node: &Node, flags: [bool; 3]) -> (NodeStyle, &Skin, u32) {
@@ -50,7 +56,9 @@ impl Looks {
         let own = patch(&inst.id);
         let color = basis.colors.of.get(&node.id).copied();
         // 跟框走（ui-redesign.md「区域色」）：卡没自己选色时取所在框挑的色。只借框的 tint，框别的覆盖（底色、框皮肤）不给卡。
-        let frame = inst.parent.filter(|p| patch(p).is_some_and(|f| f.tint.is_some()));
+        // 框的材质要换墨（黑板的粉笔白）时也按框分开缓存：没有纸的卡（自由文字）的字换成粉笔白。
+        let chalk = inst.parent.and_then(|p| theme.chalk(patch(&p)));
+        let frame = inst.parent.filter(|p| chalk.is_some() || patch(p).is_some_and(|f| f.tint.is_some()));
         let bits = flags.iter().enumerate().fold(0u8, |b, (i, on)| b | (u8::from(*on) << i));
         let status = node.status.word();
         let kind = node.kind.as_str();
@@ -64,7 +72,13 @@ impl Looks {
             let follow = frame.and_then(|f| patch(&f)?.tint.clone()).map(|t| NodePatch { tint: Some(t), ..NodePatch::default() });
             // 区域在下，树配色盖在上面（中心主题没有色板，用区域的），所在框挑的色再盖在上面。
             let base: Vec<&NodePatch> = region.into_iter().chain(color.map(|c| basis.colors.roles[c as usize].get(level))).chain(follow.as_ref()).collect();
-            let look = theme.look(level, kind, &base, own, Some(status), &states);
+            let mut look = theme.look(level, kind, &base, own, Some(status), &states);
+            if let Some(c) = chalk.filter(|_| look.style.fill.0[3] <= 0.0) {
+                let st = &mut look.style;
+                for t in [&mut st.title, &mut st.body, &mut st.tag] {
+                    t.color = c.with_alpha(t.color.0[3]);
+                }
+            }
             *count += 1;
             (look.style, look.skin.clone(), *count - 1)
         });

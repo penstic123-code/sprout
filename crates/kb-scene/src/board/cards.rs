@@ -7,7 +7,7 @@ use std::{collections::HashMap, sync::Arc};
 
 use kb_domain::Id;
 use kb_motion::Motion;
-use kb_theme::{Lod, NodeStyle};
+use kb_theme::{Lod, NodeStyle, Rgba};
 
 use super::{Cx, Layers, drawn::Drawn};
 use crate::{
@@ -51,6 +51,18 @@ pub struct Laid {
 }
 
 impl Cards {
+    /// 看得见的这几个空间里，哪些的框材质要换墨（黑板的粉笔白）：笔迹（ink）和连线（edges）按它换色。
+    /// 读样式缓存这一头（含浮条预览），不读后台建的空间，所以悬停预览一换框皮肤，这一帧就跟着换。
+    pub fn chalk(&self, cx: &Cx, spaces: impl Iterator<Item = usize>) -> HashMap<usize, Rgba> {
+        spaces
+            .filter_map(|s| {
+                let owner = cx.sp.spaces[s].owner?;
+                let inst = cx.snap.instances[cx.sp.items[owner].inst].id;
+                Some((s, self.looks.chalk(cx.theme, cx.basis, inst)?))
+            })
+            .collect()
+    }
+
     pub fn set_reduced_motion(&mut self, on: bool) {
         self.motion.reduced = on;
     }
