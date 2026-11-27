@@ -1,4 +1,4 @@
-//! 上一帧画出来、点得到的东西：卡的命中表、卡页脚的"⋯"、悬停那张卡的连接点、组件里的落点、连线、提议框。
+//! 上一帧画出来、点得到的东西：卡的命中表、卡页脚的功能名和"⋯"、悬停那张卡的连接点、组件里的落点、连线、提议框。
 //! 白板画一帧时一起换上，界面按屏幕点来问；这里只有要把两张表合起来答、或要挑一种落点的问法，单张表直接读字段。
 
 use kb_domain::Id;
@@ -8,6 +8,7 @@ use crate::{
     components::{self, Hit},
     draw::{Point, Rect, contains},
     edge_hit, hit,
+    slots::FootHits,
 };
 
 #[derive(Default)]
@@ -22,20 +23,31 @@ pub struct Hits {
     pub proposals: Vec<((Id, usize), Rect)>,
     /// 组件里点得到、放得下的地方（后报的在上面）：关系白板的节点、视图的行、翻页钮……表格格子的输入框也按它找位置。
     pub pills: Vec<(Rect, Hit)>,
-    /// 画了页脚"⋯"的卡和"⋯"的命中框（node.rs `paint` 画的时候给）。
-    pub(super) mores: Vec<(Id, Rect)>,
+    /// 画了页脚的卡和页脚里点得到的命中框（功能名、"⋯"；node.rs `paint` 画的时候给）。
+    pub(super) foots: Vec<(Id, FootHits)>,
 }
 
 impl Hits {
     /// 这张卡页脚"⋯"的命中框。
     pub fn more_rect(&self, id: Id) -> Option<Rect> {
-        self.mores.iter().find(|(i, _)| *i == id).map(|(_, r)| *r)
+        self.foots.iter().find(|(i, _)| *i == id).and_then(|(_, f)| f.more)
     }
 
     /// 屏幕点落在最上面那张卡的页脚"⋯"上：那张卡的实例 id。
     pub fn more_at(&self, p: Point) -> Option<Id> {
         let top = self.index.top(p)?;
-        self.mores.iter().find(|(id, r)| *id == top && contains(*r, p)).map(|(id, _)| *id)
+        self.foots.iter().find(|(id, f)| *id == top && f.more.is_some_and(|r| contains(r, p))).map(|(id, _)| *id)
+    }
+
+    /// 屏幕点落在最上面那张卡的页脚功能名上：那张卡的实例 id。
+    pub fn kind_at(&self, p: Point) -> Option<Id> {
+        let top = self.index.top(p)?;
+        self.foots.iter().find(|(id, f)| *id == top && f.kind.is_some_and(|r| contains(r, p))).map(|(id, _)| *id)
+    }
+
+    /// 这张卡页脚功能名的命中框。
+    pub fn kind_rect(&self, id: Id) -> Option<Rect> {
+        self.foots.iter().find(|(i, _)| *i == id).and_then(|(_, f)| f.kind)
     }
 
     /// 屏幕点落在悬停那张卡的某个连接点上：（那张卡的实例 id，连接点）。

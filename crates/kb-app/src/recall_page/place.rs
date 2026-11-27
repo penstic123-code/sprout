@@ -63,10 +63,9 @@ pub fn places(theme: &Theme, area: Rect, dpr: f32, folders: usize) -> Places {
     let w = x1 - x0;
     let side_w = (w * side.scale).max(side.size[0] * d).min(w);
     let side_r = [x1 - side_w, top, x1, y1];
-    // 开始钮和右栏左边对齐：图例比条长（按卡包数变），放在条后面会压住图例。
+    // 开始钮贴内容右缘（和上面 ＋ 的右边对齐），和大数字同一行竖着居中。
     let [stw, sth] = start.size.map(|v| v * d);
-    let sx = side_r[0].max(bar_r[2] + col);
-    let start_r = [sx, mid(sth, ty, row), sx + stw, mid(sth, ty, row) + sth];
+    let start_r = [x1 - stw, mid(sth, ty, row), x1, mid(sth, ty, row) + sth];
     let [fw, fh] = folder.size.map(|v| v * d);
     let fg = folder.padding * d;
     // 左栏和右栏之间留一个文件夹间距。

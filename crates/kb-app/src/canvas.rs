@@ -4,7 +4,7 @@
 use std::{collections::HashSet, time::Instant};
 
 use kb_domain::{Id, Snapshot, media::Media};
-use kb_scene::{Board, Viewport, edge_hit::EdgeKey, fit, marks::Handles};
+use kb_scene::{Board, Viewport, edge_hit::EdgeKey, fit, marks::Handles, ui::InkTool};
 use kb_theme::{Lod, Theme};
 
 use crate::{
@@ -115,10 +115,16 @@ impl BoardPage {
             self.apply(cx, e);
             return;
         }
+        // 页脚的功能名：点它开类型菜单（同样的真控件）。
+        if !tree && let Some(inst) = board.hits().kind_at(pf) {
+            let [x, y] = board.hits().kind_rect(inst).map_or(pf, |r| [r[0], r[3]]);
+            self.open_menu(cx, inst, [x, y], true);
+            return;
+        }
         // 页脚的"⋯"：点它开右键菜单（真控件，PX4 画的点）。
         if !tree && let Some(inst) = board.hits().more_at(pf) {
             let [x, y] = board.index().rect(inst).map_or(pf, |r| [pf[0], r[3]]);
-            self.open_menu(cx, inst, [x, y]);
+            self.open_menu(cx, inst, [x, y], false);
             return;
         }
         let grab = grab(theme, snap, &l.stage.board, &l.stage.view, &self.gesture.selected).filter(|_| !tree);
@@ -187,6 +193,16 @@ impl BoardPage {
             return;
         }
         match self.gesture.release(Mods { shift: l.shift, alt: l.alt }, &l.stage.view) {
+            // 拿着卡片 / 文字工具点了一下：点在空白或框里（不是卡上）就建，建完回到选取。
+            Some(Action::Tap(pick, pos)) if self.sketch.tool.places() && !self.tree.on && pick.is_none_or(|i| l.stage.board.is_frame(i)) => {
+                let tool = std::mem::take(&mut self.sketch.tool);
+                if tool == InkTool::Text {
+                    self.create_at(cx, pos, Some(TEXT), None);
+                } else {
+                    let style = self.toolbar.card_style(cx.theme);
+                    self.create_at(cx, pos, None, style);
+                }
+            }
             Some(Action::Move(ids, delta)) => {
                 // 框和它里面的卡一起选中时只拖框（里面的跟着走），预览和写入用同一份。
                 let ids = l.stage.board.drawn().map_or(ids.clone(), |c| crate::board_steps::lifted(&c.snap, &ids));
@@ -345,11 +361,11 @@ impl BoardPage {
             self.menu.close();
             return;
         };
-        self.open_menu(cx, hit, at);
+        self.open_menu(cx, hit, at, false);
     }
 
-    /// 在 at 处给 hit 开菜单（右键和页脚"⋯"同一条路）：hit 没选中就先单选它。
-    fn open_menu(&mut self, cx: &mut Cx, hit: Id, at: [f32; 2]) {
+    /// 在 at 处给 hit 开菜单（右键、页脚"⋯"和页脚功能名同一条路；kinds：开类型菜单）：hit 没选中就先单选它。
+    fn open_menu(&mut self, cx: &mut Cx, hit: Id, at: [f32; 2], kinds: bool) {
         let Some(l) = cx.live.as_deref() else { return };
         let board = &l.stage.board;
         if !self.gesture.selected.contains(&hit) {
@@ -359,6 +375,10 @@ impl BoardPage {
         sel.refresh(cx.snap, cx.theme, board, &self.gesture.selected);
         let mut targets: Vec<Id> = sel.targets.iter().copied().collect();
         targets.sort();
+        if kinds {
+            self.open_kinds(cx, targets, sel.single, at);
+            return;
+        }
         let items = crate::board_act::menu(&sel, board.is_frame(hit));
         self.menu.open(at, items, targets, sel.single);
     }

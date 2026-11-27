@@ -222,6 +222,7 @@ fn foot_str(c: &Content, f: FootPart) -> &str {
         FootPart::Source => &c.source,
         FootPart::Title => &c.title,
         FootPart::Date => &c.date,
+        FootPart::Kind => &c.kind,
         FootPart::Links => &c.links,
         FootPart::Spring | FootPart::More => "",
     }
@@ -286,18 +287,30 @@ fn foot_places(s: &NodeStyle, skin: &Skin, c: &Content, paper: Rect, k: f32) -> 
     (places, mid)
 }
 
-/// 画页脚一行。字和图标同一个颜色（tag）。返回"⋯"的命中框（屏幕像素）：图标左右各让半个 gap、占满页脚一行的高；没有"⋯"时是 None。
-fn foot(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, paper: Rect) -> Option<Rect> {
+/// 页脚里点得到的两样（屏幕像素命中框，画页脚的那一回顺手给出）：功能名、"⋯"；没画的是 None。
+#[derive(Clone, Copy, Default)]
+pub struct FootHits {
+    pub kind: Option<Rect>,
+    pub more: Option<Rect>,
+}
+
+/// 画页脚一行。字和图标同一个颜色（tag）。"⋯"的命中框：图标左右各让半个 gap、占满页脚一行的高；功能名的：字宽（不超过排给它的地方）加左右半个 gap。
+fn foot(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, paper: Rect) -> FootHits {
     let (places, mid) = foot_places(s, skin, c, paper, p.k);
-    let mut more = None;
+    let mut hits = FootHits::default();
+    let (icon, half_gap, half_row) = (s.foot.icon * p.k, s.foot.gap * p.k / 2.0, s.foot.row * p.k / 2.0);
     for pl in places {
         foot_item(p, s, c, pl.part, pl.x, mid, pl.room);
-        if pl.part == FootPart::More {
-            let (icon, half_gap, half_row) = (s.foot.icon * p.k, s.foot.gap * p.k / 2.0, s.foot.row * p.k / 2.0);
-            more = Some([pl.x - half_gap, mid - half_row, pl.x + icon + half_gap, mid + half_row]);
+        match pl.part {
+            FootPart::More => hits.more = Some([pl.x - half_gap, mid - half_row, pl.x + icon + half_gap, mid + half_row]),
+            FootPart::Kind => {
+                let w = (measure::width(&c.kind, s.tag.size, s.tag.tracking) * p.k).min(pl.room);
+                hits.kind = Some([pl.x - half_gap, mid - half_row, pl.x + w + half_gap, mid + half_row]);
+            }
+            _ => {}
         }
     }
-    more
+    hits
 }
 
 /// 页脚里的一样，左边在 x、竖直居中在 mid；字最多写到 x + room（量宽是估的，给它的是到边为止的地方，不是量出来的宽，免得自己被省略号截掉）。
@@ -330,9 +343,9 @@ pub fn gap(pad: f32) -> f32 {
 }
 
 /// 在 area（像素矩形）里按皮肤的 slots 顺序排内容。paper 是纸本身（页脚钉在它的底边上，装饰挪内容区时页脚不跟着挪）。
-/// claimed 是被装饰拿去自己画的槽。返回页脚"⋯"的命中框（没画页脚或页脚里没有"⋯"时是 None）。
+/// claimed 是被装饰拿去自己画的槽。返回页脚里点得到的命中框（没画页脚时都是 None）。
 #[allow(clippy::too_many_arguments)]
-pub fn layout(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, paper: Rect, area: Rect, claimed: &[Part], card: &Card) -> Option<Rect> {
+pub fn layout(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, paper: Rect, area: Rect, claimed: &[Part], card: &Card) -> FootHits {
     let al = if skin.align == SkinAlign::Center { Align::Center } else { Align::Start };
     let pad = s.padding * p.k;
     let gap = gap(pad);
@@ -342,11 +355,11 @@ pub fn layout(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, paper: R
     let pv = pad.min(((area[3] - area[1] - s.title.line(p.k)) / 2.0).max(0.0));
     let mut bottom = area[3] - pv;
     let footed = footed(s, skin, c, claimed);
-    let mut more = None;
+    let mut hits = FootHits::default();
     if footed {
         // 页脚按纸本身排（不随居中、不随装饰挪内容区），内容排到这一行的上沿为止。
         if !p.dry {
-            more = foot(p, s, skin, c, paper);
+            hits = foot(p, s, skin, c, paper);
         }
         bottom = bottom.min(paper[3] - s.foot.row * p.k);
     }
@@ -355,7 +368,7 @@ pub fn layout(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, paper: R
     let free = area[3] - area[1] - col.stack(p, &names, area[1] + pv, bottom, true);
     let top = if al == Align::Center { area[1] + free / 2.0 } else { area[1] + pv.min(free / 2.0) };
     col.stack(p, &names, top, bottom, false);
-    more
+    hits
 }
 
 /// 一栏内容槽：从 top 往下排到 bottom 为止。

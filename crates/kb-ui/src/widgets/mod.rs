@@ -3,7 +3,7 @@
 mod button;
 pub mod chat_list;
 mod check;
-mod capsule;
+pub mod capsule;
 mod divider;
 mod drop_title;
 mod glyph;

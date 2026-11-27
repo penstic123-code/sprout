@@ -119,6 +119,8 @@ pub struct FloatBar {
     pub headings: Vec<String>,
     pub sizes: Vec<String>,
     pub region_styles: Vec<String>,
+    /// "类型"菜单里列哪些功能、什么顺序（名字取 [kind.*] 的 name）：只列用户能随手换的，要靠媒体文件的（照片、录音……）不在里面。
+    pub kinds: Vec<String>,
     /// 框的留白几档（"⋯"里的"留白"点开）：屏上顺序，tier 是命令设置 `[space] pads` 的下标，不写 = 标准。
     pub pads: Vec<PadStep>,
     /// 选项胶囊里的样字。
@@ -239,6 +241,8 @@ pub struct FrameTab {
     pub pad: [f32; 2],
     pub chip: [f32; 2],
     pub gap: f32,
+    /// 挑过封面线图时，名字前那枚线图的边长（世界单位）。
+    pub glyph: f32,
     /// 名字底下垫的一块（样张 j 的桌面色）：名字放大到最小屏幕字号、压到线或别的卡上时还读得出。
     /// back_pad = [左右, 上下] 多出的边，back_radius 圆角，都和名字一起缩放（世界单位）。
     pub back: Rgba,
@@ -703,6 +707,8 @@ pub enum FootPart {
     Links,
     /// 撑开：后面的几样靠右。
     Spring,
+    /// 功能名（笔记不写）：点它开"类型"菜单。
+    Kind,
     /// "⋯"：只在这一行有别的内容时跟着出。
     More,
 }

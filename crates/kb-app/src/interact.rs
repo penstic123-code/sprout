@@ -47,6 +47,8 @@ pub enum Action {
     Move(HashSet<Id>, [f64; 2]),
     /// 空白处双击：在这个世界位置建卡。
     Create([f64; 2]),
+    /// 单击（没拖）：按下的是哪张卡 / 框（空白处是 None）、松手处的世界位置。拿着卡片 / 文字工具时用它建东西（canvas.rs `tap`）。
+    Tap(Option<Id>, [f64; 2]),
     /// 双击某张卡：编辑它。
     Edit(Id),
     /// 双击一条线：写它的批注。
@@ -308,9 +310,9 @@ impl Interact {
         let offset = self.drag_offset(view);
         match std::mem::replace(&mut self.gesture, Gesture::Idle) {
             // 单击（没拖）：点在没选中的卡、框上就只选中它，点空白处清掉选中。
-            Gesture::Pan { moved: false, pick, .. } => {
+            Gesture::Pan { moved: false, pick, last, .. } => {
                 self.selected = pick.into_iter().collect();
-                None
+                Some(Action::Tap(pick, view.to_world(last)))
             }
             // Shift 单击没选中的卡、框：加进选中（拖过了就是框选，选中已在移动时算好）。
             Gesture::Marquee { start, now, base, pick: Some(id) } if dist(start, now) <= self.slop => {

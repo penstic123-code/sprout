@@ -365,7 +365,7 @@ impl Board {
 
         // ── 第二步：画。框和卡；组件和卡同一层；笔迹压在卡上面；然后连线、提议框、连接点。
         self.drawn.reset(sp.items.len());
-        let laid = self.cards.paint(&cx, cull.key, &shown, self.walk.body(), &picks, &mut self.drawn, &mut layers, &mut self.hits.mores);
+        let laid = self.cards.paint(&cx, cull.key, &shown, self.walk.body(), &picks, &mut self.drawn, &mut layers, &mut self.hits.foots);
         comps::paint(&cx, &shown, &mut layers.items, &mut self.hits.pills);
         // 跟着卡的笔迹按成员现在的矩形重建：画了的卡用这一帧的真矩形，没画的按位置估（按 id 查，不在界面线程逐个找）。
         let drawn = &self.drawn;

@@ -41,16 +41,9 @@ impl BoardPage {
         }
     }
 
-    /// 工具条上点的建东西 / 托盘 / 撤销：文字落在白板露出来的正中，卡片同快捷键 N，白板收起选中的卡，图片先开选文件框（选完在 `intents` 开头放上去），收集盒同快捷键 I。
+    /// 工具条上点的托盘 / 撤销等（文字、卡片是工具，在白板上点一下才建，canvas.rs `tap`）：白板收起选中的卡，图片先开选文件框（选完在 `intents` 开头放上去），收集盒同快捷键 I。
     fn tool(&mut self, cx: &mut Cx, it: toolbar::Act) {
         match it {
-            toolbar::Act::NewText => {
-                let a = self.board_area(cx);
-                let Some(l) = cx.live.as_deref() else { return };
-                let pos = l.stage.view.to_world([(a[0] + a[2]) / 2.0, (a[1] + a[3]) / 2.0]);
-                self.create_at(cx, pos, Some(crate::canvas::TEXT), None);
-            }
-            toolbar::Act::Card => self.new_card(cx),
             toolbar::Act::Board => self.frame_selected(cx),
             toolbar::Act::Tray => self.tray.toggle(),
             toolbar::Act::Image => self.images.open(),

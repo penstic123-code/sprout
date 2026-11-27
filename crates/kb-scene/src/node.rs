@@ -96,15 +96,15 @@ impl NodeView<'_> {
         (b, decors)
     }
 
-    /// 画出来；返回页脚"⋯"的命中框（屏幕像素，排法和画同一份，slots.rs）：没画页脚、页脚里没有"⋯"或正在编辑（文字归输入框，页脚不画）时是 None。
-    pub fn paint(&self, out: &mut Vec<Prim>) -> Option<Rect> {
+    /// 画出来；返回页脚里点得到的命中框（功能名、"⋯"，屏幕像素，排法和画同一份，slots.rs）：没画页脚或正在编辑（文字归输入框，页脚不画）时都是 None。
+    pub fn paint(&self, out: &mut Vec<Prim>) -> slots::FootHits {
         let k = self.unit() * self.style.scale;
         let s = &self.narrowed();
         let mut p = Painter::new(out, self.theme, k, self.dpr, self.seed, s.opacity, self.center);
         let info = self.info();
         let (b, decors) = self.paper(&mut p, s, k, &info);
         if self.editing {
-            return None;
+            return slots::FootHits::default();
         }
         let [x0, y0, x1, y1] = b.rect;
         let inset = slots::inset(b.r);

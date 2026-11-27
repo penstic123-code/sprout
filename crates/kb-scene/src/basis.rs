@@ -36,7 +36,7 @@ impl Basis {
     pub fn new(snap: &Snapshot, theme: &Theme) -> Self {
         let tree = Tree::new(snap);
         let colors = colors(&tree, theme);
-        Basis { patches: parse_patches(snap, theme), contents: contents(snap), tree, colors, notes: notes(snap, theme) }
+        Basis { patches: parse_patches(snap, theme), contents: contents(snap, theme), tree, colors, notes: notes(snap, theme) }
     }
 }
 
@@ -87,7 +87,7 @@ fn colors(tree: &Tree, theme: &Theme) -> Colors {
 }
 
 /// 每个节点的内容槽。数量 = 它包含的子节点数；链接数 = 两头都在的已确认关系线（不含包含，白板上画出来的那些线）。
-fn contents(snap: &Snapshot) -> HashMap<Id, Content> {
+fn contents(snap: &Snapshot, theme: &Theme) -> HashMap<Id, Content> {
     let mut children: HashMap<Id, usize> = HashMap::new();
     for (from, _) in snap.member_edges() {
         *children.entry(from).or_default() += 1;
@@ -107,6 +107,9 @@ fn contents(snap: &Snapshot) -> HashMap<Id, Content> {
             c.flashcard = kb_domain::deck::mark(snap, n) == Some(kb_domain::deck::Mark::Card);
             c.locked = kb_domain::prop::flag(snap, n.id, kb_domain::prop::LOCKED);
             c.links = links.get(&n.id).map(usize::to_string).unwrap_or_default();
+            if n.kind != kb_domain::node::NOTE {
+                c.kind = theme.kind_name(&n.kind).to_string();
+            }
             (n.id, c)
         })
         .collect()

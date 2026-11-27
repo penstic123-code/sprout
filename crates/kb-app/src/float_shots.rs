@@ -24,6 +24,8 @@ struct Case {
     menu: bool,
     /// 右键菜单开在页脚"⋯"处（点它的那条路），不是卡中心。
     foot: bool,
+    /// 菜单是类型菜单，开在页脚功能名处（点它的那条路）。
+    kinds: bool,
     /// 镜头对准谁、缩放。
     focus: (Id, f64),
 }
@@ -43,22 +45,29 @@ pub fn run(c: &Env) {
     let node = base.instances[leaves[1]].node;
     base.nodes.get_mut(&node).expect("实例的节点在库里").body.push_str("
 — 出处");
+    // 页脚功能名（概念卡才写）：类型菜单从它那里开。
+    base.nodes.get_mut(&node).expect("实例的节点在库里").kind = "concept".into();
     // 区域：根空间里第一个有孩子的实例。
     let region = base.instances.iter().find(|i| i.parent.is_none() && base.instances.iter().any(|j| j.parent == Some(i.id))).map(|i| i.id).expect("演示库里有区域");
     let snap = &Arc::new(base);
     let sticky = PatchEdit::Face(Some("sticky".into()));
     let cases = [
-        Case { name: "card", selected: [card].into(), expand: None, point: None, menu: false, foot: false, focus: (card, 1.0) },
-        Case { name: "color", selected: [card].into(), expand: Some(Group::Color), point: None, menu: false, foot: false, focus: (card, 1.0) },
-        Case { name: "face", selected: [card].into(), expand: Some(Group::Face), point: Some(sticky), menu: false, foot: false, focus: (card, 1.0) },
-        Case { name: "more", selected: [card].into(), expand: Some(Group::More), point: None, menu: false, foot: false, focus: (card, 1.0) },
-        Case { name: "region", selected: [region].into(), expand: None, point: None, menu: false, foot: false, focus: (region, 0.25) },
-        Case { name: "region-style", selected: [region].into(), expand: Some(Group::Style), point: Some(PatchEdit::Frame(Some("outline".into()))), menu: false, foot: false, focus: (region, 0.25) },
-        Case { name: "mixed", selected: [card, region].into(), expand: None, point: None, menu: false, foot: false, focus: (card, 0.6) },
-        Case { name: "region-more", selected: [region].into(), expand: Some(Group::More), point: None, menu: false, foot: false, focus: (region, 0.25) },
-        Case { name: "pad", selected: [region].into(), expand: Some(Group::Pad), point: None, menu: false, foot: false, focus: (region, 0.25) },
-        Case { name: "menu-foot", selected: [card].into(), expand: None, point: None, menu: true, foot: true, focus: (card, 1.0) },
-        Case { name: "menu", selected: [card].into(), expand: None, point: None, menu: true, foot: false, focus: (card, 1.0) },
+        Case { name: "card", selected: [card].into(), expand: None, point: None, menu: false, foot: false, kinds: false, focus: (card, 1.0) },
+        Case { name: "color", selected: [card].into(), expand: Some(Group::Color), point: None, menu: false, foot: false, kinds: false, focus: (card, 1.0) },
+        Case { name: "face", selected: [card].into(), expand: Some(Group::Face), point: Some(sticky), menu: false, foot: false, kinds: false, focus: (card, 1.0) },
+        Case { name: "border", selected: [card].into(), expand: Some(Group::Border), point: Some(PatchEdit::Border(Some("thick".into()))), menu: false, foot: false, kinds: false, focus: (card, 1.0) },
+        Case { name: "heading", selected: [card].into(), expand: Some(Group::Heading), point: Some(PatchEdit::Heading(Some("mark".into()))), menu: false, foot: false, kinds: false, focus: (card, 1.0) },
+        Case { name: "region-cover", selected: [region].into(), expand: Some(Group::Cover), point: Some(PatchEdit::Glyph(Some("g_film".into()))), menu: false, foot: false, kinds: false, focus: (region, 0.12) },
+        Case { name: "region-cover-open", selected: [region].into(), expand: Some(Group::Cover), point: Some(PatchEdit::Glyph(Some("g_film".into()))), menu: false, foot: false, kinds: false, focus: (region, 0.2) },
+        Case { name: "more", selected: [card].into(), expand: Some(Group::More), point: None, menu: false, foot: false, kinds: false, focus: (card, 1.0) },
+        Case { name: "region", selected: [region].into(), expand: None, point: None, menu: false, foot: false, kinds: false, focus: (region, 0.25) },
+        Case { name: "region-style", selected: [region].into(), expand: Some(Group::Style), point: Some(PatchEdit::Frame(Some("outline".into()))), menu: false, foot: false, kinds: false, focus: (region, 0.25) },
+        Case { name: "mixed", selected: [card, region].into(), expand: None, point: None, menu: false, foot: false, kinds: false, focus: (card, 0.6) },
+        Case { name: "region-more", selected: [region].into(), expand: Some(Group::More), point: None, menu: false, foot: false, kinds: false, focus: (region, 0.25) },
+        Case { name: "pad", selected: [region].into(), expand: Some(Group::Pad), point: None, menu: false, foot: false, kinds: false, focus: (region, 0.25) },
+        Case { name: "menu-foot", selected: [card].into(), expand: None, point: None, menu: true, foot: true, kinds: false, focus: (card, 1.0) },
+        Case { name: "menu-kind", selected: [card].into(), expand: None, point: None, menu: true, foot: false, kinds: true, focus: (card, 1.0) },
+        Case { name: "menu", selected: [card].into(), expand: None, point: None, menu: true, foot: false, kinds: false, focus: (card, 1.0) },
     ];
     let mut s = Shooter::new(snap, dir);
     for size in SIZES {
@@ -108,7 +117,12 @@ fn shoot(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, v: Viewport, size
         };
         let mut targets: Vec<Id> = sel.targets.iter().copied().collect();
         targets.sort();
-        menu.open(at, board_act::menu(&sel, false), targets, sel.single);
+        if case.kinds {
+            let label = stage.board.hits().kind_rect(case.focus.0).expect("概念卡页脚写了功能名");
+            menu.open_kinds([label[0], label[3]], theme, Some("concept"), targets, sel.single);
+        } else {
+            menu.open(at, board_act::menu(&sel, false), targets, sel.single);
+        }
     }
     place(&mut bar, &mut menu, &stage);
     // 预览生效后白板再画几帧：样式有过渡，走完再存。

@@ -12,6 +12,7 @@ use std::sync::Arc;
 use kb_theme::{Collapsed, ColorRef, Frame, FrameStroke, NodeStyle, Pencil, Rgba, TextStyle, Theme};
 
 use crate::{
+    doodle,
     draw::{Align, Prim, Rect, Text, centre},
     measure,
     painter::Painter,
@@ -116,7 +117,13 @@ pub fn tab(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) -> Rect {
         let y = top + (lh - h) / 2.0;
         Prim::Fill { rect: [left, y, left + w, y + h], radius: h / 3.0, corner: 1.0, color: color.alpha(p.opacity) }
     });
-    let x = left + chip.as_ref().map_or(0.0, |_| t.chip[0] * k + gap);
+    // 挑过封面线图的框，名字前再放一枚同一张线图（展开时唯一看得见封面选择的地方；没挑不画）。
+    let glyph = p.look.glyph.as_deref().and_then(|n| theme.doodle.get(n));
+    let mut x = left + chip.as_ref().map_or(0.0, |_| t.chip[0] * k + gap);
+    let gx = x;
+    if glyph.is_some() {
+        x += t.glyph * k + gap;
+    }
     let count = (p.count > 0).then(|| p.count.to_string());
     let cw = count.as_deref().map_or(0.0, |n| measure::width(n, c.size, c.tracking) * k + gap);
     let w = p.rect[2] - x - cw;
@@ -129,6 +136,11 @@ pub fn tab(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) -> Rect {
     let [bx, by] = t.back_pad.map(|v| v * k);
     out.push(Prim::Fill { rect: [left - bx, top - by, x + nw + cw + bx, top + lh + by], radius: t.back_radius * k, corner: 1.0, color: t.back.alpha(p.opacity) });
     out.extend(chip);
+    if let Some(g) = glyph {
+        let size = t.glyph * k;
+        let ink = theme.color(&p.look.cover.glyph_color, p.tint).alpha(p.opacity);
+        doodle::paint(out, g, [gx, top + (lh - size) / 2.0], size, &doodle::Ink { ink, paper: [0.0; 4], tint: None, width: p.look.cover.glyph[1] * p.dpr });
+    }
     text(out, rows, l, p.opacity * fade, [x, top], k);
     if let Some(n) = count {
         // 张数和名字同一条底线：两种字的字身底边对齐。

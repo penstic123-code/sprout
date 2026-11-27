@@ -9,14 +9,14 @@
 # 桌面一套（desk tray inset panel face ink ink2 ink3 shade sink 十个）是"暖白"；冷灰、深色在 styles/ 里整套换（设置 [look] style，
 # themes.rs 盖在这份上面）。别的颜色都由这几个 mix() 推出来，跟着换。
 # ── 面：桌面 < 托盘 < 内嵌 < 面板 < 纸。纸是全屏最亮的，不用纯白。
-desk    = "#ECE9E4"
-desk_hi = "mix($desk, #FFFFFF, 0.45)"   # 亮一点的桌面：周历今天这一列
-tray    = "#E0DCD5"
-inset   = "#F1EEE9"
-panel   = "#F8F6F2"
-face    = "#FDFCFA"
+desk    = "#F3ECDF"
+today   = "mix($palette.sun, $clear, 0.9)"   # 纸上的今天：一抹淡日光黄，比纸亮不发灰（周历今天那一列）
+tray    = "#E8DFCF"
+inset   = "#F7F1E6"
+panel   = "#FBF8F1"
+face    = "#FFFDF8"
 hover   = "mix($face, $clear, 0.45)"    # 平放的行、图标钮被指着：垫半层纸色
-sink    = "#F4F1EA"                     # 浅槽底（日程坐标面）：oklch(0.958 0.009 85)，比桌面亮一点（比桌面暗会发灰）
+sink    = "#F8F1E2"                     # 浅槽底（日程坐标面）：oklch(0.958 0.009 85)，比桌面亮一点（比桌面暗会发灰）
 plate   = "mix($desk, $face, 0.4)"      # 区域的平纸（没选色的区域）：比桌面亮一点，深色桌面上同样往纸色走一点
 # ── 纸上的一套：卡、编辑页的纸、纸叠、卡上的组件只引这四个。浅色桌面上就是面和墨本身；深色桌面（styles/dark.toml）
 #    外壳换成暗色，纸仍是被灯照着的象牙纸，只改这四个
@@ -187,7 +187,7 @@ t_lead    = 16
 t_ask     = 44   # 闪卡复习：短问题（≤ 6 字）、长问题、答案（ui-redesign.md「闪卡规矩」复习卡）
 t_ask2    = 28
 t_answer  = 19
-seal      = "#EBE6DE"   # 闪卡封纸：比卡面暗、略暖（restyle-v3.md 1.6，只在 [recall.seal] 用）
+seal      = "#EDE4D3"   # 闪卡封纸：比卡面暗、略暖（restyle-v3.md 1.6，只在 [recall.seal] 用）
 u_meta  = 12
 u_ctrl  = 13
 u_body  = 15
@@ -493,20 +493,20 @@ body  = { size = "$t_card_body_l" }
 #    （放不下从后往前丢），align 是对齐，label / card 是两级的覆盖（覆盖里也能写 face / border / heading 选一份）。
 #    样张 j 只定了卡的材料、卡面、边框、标题装饰（上面三组）；这些皮肤只换成 j 的字、墨和线，构图留着（restyle-v3.md 冲突 15）。
 #    退役的（手写一句、粗墨问号、粗墨横线）在 [skin_alias] 指回 card。"foot" 槽是钉在纸底的一行，foot 写这一行从左到右排哪几样
-#    （source 出处、title 名字、date 日期、links 链接图标 + 线数、spring 之后靠右、more "⋯"）；有内容的一样都没有就不占地方。
+#    （kind 功能名、source 出处、title 名字、date 日期、links 链接图标 + 线数、spring 之后靠右、more "⋯"）；有内容的一样都没有就不占地方。
 
 # 卡片（基准）：标题左上（默认荧光笔），正文，页脚。
 [skin.card]
 name  = "卡片"
 decor = []
 slots = ["title", "sub", "image", "items", "formula", "body", "source", "count", "foot"]
-foot  = ["source", "links", "spring", "more"]
+foot  = ["kind", "source", "links", "spring", "more"]
 
 [skin.outline]
 name  = "线框"
 decor = []
 slots = ["title", "sub", "image", "items", "formula", "body", "source", "count", "foot"]
-foot  = ["source", "links", "spring", "more"]
+foot  = ["kind", "source", "links", "spring", "more"]
 card  = { border = "thin" }
 
 # 待办：右上角大数字（做完的数，字号 band，"/ 全部" 第二档字）；几何方框的清单，行高 lh_row。
@@ -521,7 +521,7 @@ card  = { size = [220, 228], band = "$t_doc", body = { color = "$paper_ink2", li
 name  = "色带"
 decor = ["band"]
 slots = ["title", "sub", "image", "items", "formula", "body", "source", "count", "foot"]
-foot  = ["source", "links", "spring", "more"]
+foot  = ["kind", "source", "links", "spring", "more"]
 card  = { size = [220, 160], band = 30, fill2 = "@soft", heading = "none" }
 
 # 引文：左上一个大引号（字号 band，墨）；引文从引号下排开，出处右下；卡片级不写标题。
@@ -556,7 +556,7 @@ label = { heading = "none" }
 name  = "来源"
 decor = []
 slots = ["title", "sub", "body", "items", "formula", "count", "foot"]
-foot  = ["source", "links", "spring", "more"]
+foot  = ["kind", "source", "links", "spring", "more"]
 card  = { size = [260, 152] }
 
 # 便签：便利贴卡面（区域实色，[face.sticky]）的一张小纸。
@@ -564,7 +564,7 @@ card  = { size = [260, 152] }
 name  = "便签"
 decor = []
 slots = ["title", "items", "formula", "body", "source", "count", "foot"]
-foot  = ["source", "links", "spring", "more"]
+foot  = ["kind", "source", "links", "spring", "more"]
 card  = { size = [200, 150], face = "sticky" }
 
 # 主题：一张矮纸条，一行标题。
@@ -579,7 +579,7 @@ card  = { size = [170, 52], padding = "$s16", title = { max_lines = 1 } }
 name  = "卡组"
 decor = ["backs"]
 slots = ["title", "count", "sub", "items", "formula", "body", "source", "foot"]
-foot  = ["source", "links", "spring", "more"]
+foot  = ["kind", "source", "links", "spring", "more"]
 card  = { size = [230, 165], band = "$s4", fill2 = "$paper" }
 
 # 自由文字：没有纸（底色透明 = 不画纸、影、纸边，kb-scene sheet.rs），只有正文，字直接写在桌面或框里。
@@ -724,6 +724,7 @@ borders       = ["none", "thin", "thick"]
 headings      = ["none", "mark", "line", "tab"]
 sizes         = ["s", "m", "l"]
 region_styles = ["outline", "none"]
+kinds         = ["note", "concept", "question", "todo", "quote", "definition", "topic", "idea", "task", "source", "formula"]
 pads          = [{ label = "紧", tier = 0 }, { label = "标准" }, { label = "松", tier = 1 }]
 sample        = "Aa"
 dup_offset    = 24
@@ -940,15 +941,10 @@ fill2   = "$inset"
 # 画廊：每格的样子在 [component.view_tile]。
 [component.view_gallery]
 size    = [640, 420]
-# 四象限（ui-redesign.md「日程规矩」坐标面）：整张是一张微微凸起的大纸，同区域（[frame]：底 $plate、高度 [elev.tray]，比卡低一档，
-# 没有内影和亮边，主人 2026-11-26），不描边；两根轴 rule，
+# 四象限（ui-redesign.md「日程规矩」坐标面）：纸、边、影、圆角全走 [component.view]，和页上别的块同一张纸（主人 2026-11-26）；这里只给默认大小，两根轴 rule，
 # 象限名 minor、轴两头的字和张数 tag；band 是上下留给象限名的那一条。
 [component.view_matrix]
 size    = [720, 560]
-radius  = "$r_l"
-fill    = "$plate"
-elev    = "tray"
-edge    = { width = 0 }
 band    = "$s24"
 rule    = { color = "$ink4", width = "$w_edge" }
 minor   = { size = "$t_sub", weight = 500, color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_body" }
@@ -1028,15 +1024,13 @@ strike  = { color = "$ink2", width = "$w_line" }
 # 规划页点亮筛选时没亮的行（Feed::focus）。
 [component.view_dim]
 opacity = "$o_dim"
-# 周历（ui-redesign.md「日程规矩」；数在 [week]）：一屏一周，直接躺在桌面上（没有纸，今天那一列才比桌面亮）；band 是日期行的高，sep 是整点横线，fill2 垫今天那一列，
-# accent 是今天的日期圆和现在的时间签（edge 宽 0 不画，它的颜色借来当墨底上的字色），rule 是现在线；body 是日子（大）、tag 是周几、minor 是左栏的钟点。
+# 周历 / 月历 / 时间线（ui-redesign.md「日程规矩」；数在 [week]）：纸、边、影、圆角全走 [component.view]，和页上别的块同一张纸（主人 2026-11-27）；
+# band 是日期行的高，sep 是整点横线，fill2 是今天那一列的淡底，accent 是今天的日期圆和现在的时间签（墨底上的字取纸色 fill），rule 是现在线；
+# body 是日子（大）、tag 是周几、minor 是左栏的钟点。
 [component.view_calendar]
 size    = [1200, 640]
-fill    = "$clear"
-elev    = "flat"
-edge    = { color = "$face", width = 0 }
 band    = "$s48"
-fill2   = "$desk_hi"
+fill2   = "$today"
 accent  = "$ink"
 rule    = { color = "$ink", width = "$w_now" }
 body    = { size = "$t_title_s", weight = 500, color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_body" }
@@ -1787,7 +1781,7 @@ stroke  = { color = "$clear" }
 title   = { color = "$ink2" }
 
 # 浮条（kb-app float_bar/，ui-redesign.md「白板编辑规矩」浮条）：选中物上方浮起的一小块。size[0] 是顶上留多少（不贴导航），size[1] 是离选中物多远；
-# padding 是边到钮、钮和钮之间的空隙。一级钮 float_btn（colors 的色点 float_dot、封面线图 float_glyph[大小, 线宽]）；展开后的选项是胶囊 float_cap
+# padding 是边到钮、钮和钮之间的空隙。一级钮 float_btn（区域颜色钮上的托盘小图 float_dot[宽, 高]、封面线图 float_glyph[大小, 线宽]）；展开后的选项是胶囊 float_cap
 # （样字画在里面，底色、边、装饰取它代表的那个卡面 / 边框 / 标题装饰）；"⋯"里的操作 float_item（图标 + 名字）。选中的钮、胶囊按下去（selected）。
 [ui.float_bar]
 size    = [64, 12]
@@ -1814,7 +1808,7 @@ fill  = "$inset"
 [ui.float_btn_selected]
 stroke = { color = "$ink", width = "$w_line" }
 [ui.float_dot]
-size = [16, 16]
+size = [22, 16]
 [ui.float_glyph]
 size = [18, "$w_ico"]
 [ui.float_cap]
@@ -3370,7 +3364,7 @@ rule       = { color = "$ink", width = 0 }
 # 名字底下垫一块桌面色（back，四周多 back_pad）：放大到最小字号、压到线或卡上时还读得出（ui-redesign.md「远看规矩」区域名）。
 label      = { size = "$t_region", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_tight", max_lines = 1, font = "$font_ui", tracking = 0.08 }
 count      = { size = "$t_sub", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_tight", max_lines = 1, font = "$font_ui" }
-tab        = { pad = ["$s2", "$s6"], chip = [18, 9], gap = "$s10", back = "$desk", back_pad = ["$s8", "$s2"], back_radius = "$r_s" }
+tab        = { pad = ["$s2", "$s6"], chip = [18, 9], gap = "$s10", glyph = 16, back = "$desk", back_pad = ["$s8", "$s2"], back_radius = "$r_s" }
 open       = 48
 peek       = 32
 hysteresis = 12
@@ -3575,6 +3569,8 @@ ink   = ["M4.5 5H19.5V19H4.5Z", "M9.5 5V19", "M12.5 9H16.5", "M12.5 15H16.5"]
 ink   = ["M8.5 8.5L5 12L8.5 15.5", "M5 12H14Q18.4 12 18.4 16.6V19"]
 [doodle.deco]
 ink   = ["M12 4L14.3 9.1L19.6 9.6L15.6 13.2L16.8 18.6L12 15.8L7.2 18.6L8.4 13.2L4.4 9.6L9.7 9.1Z"]
+[doodle.heading]
+ink   = ["M7 5.5V18.5", "M17 5.5V18.5", "M7 12H17"]
 [doodle.follow]
 ink   = ["M12 3.6A8.4 8.4 0 1 0 12 20.4A8.4 8.4 0 1 0 12 3.6Z"]
 [doodle.wave]

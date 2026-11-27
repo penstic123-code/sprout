@@ -83,6 +83,8 @@ pub enum Icon {
     Frame,
     Undo,
     Deco,
+    /// 一个 H：浮条"标题"钮上画当前标题装饰的底。
+    Heading,
     /// 左边一条窄栏、右边几张叠着的卡（目录 + 卡片流页的入口）。
     Rows,
     /// 两角往外的箭头：聚焦看的"展开"（进沉浸编辑页）。
@@ -144,6 +146,7 @@ impl Icon {
             Icon::Frame => "frame",
             Icon::Undo => "undo",
             Icon::Deco => "deco",
+            Icon::Heading => "heading",
             Icon::Rows => "rows",
             Icon::Expand => "expand",
         }
