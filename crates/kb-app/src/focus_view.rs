@@ -14,7 +14,7 @@ use kb_scene::{draw::{Prim, Rect}, page::{self, Mode, Sheet}};
 use kb_theme::{FocusRule, Theme};
 use kb_ui::{Event, Icon, Input, Ui, id::Id as UiId};
 
-use crate::{float_bar::enter, layers::COVER, ops::Request, page_doc::DocFetch, page_keys::End, page_typing::Typing, page_view::Origin};
+use crate::{float_bar::enter, measure::Measure, layers::COVER, ops::Request, page_doc::DocFetch, page_keys::End, page_typing::Typing, page_view::Origin};
 
 #[derive(Default)]
 pub struct FocusView {
@@ -27,6 +27,8 @@ pub struct FocusView {
     /// 页上照片的位置（page::paint 每帧清空重填）、这一帧的图元：都复用，飞的途中不每帧分配。
     photos: Vec<(usize, [f32; 2])>,
     items: Vec<Prim>,
+    /// 滚动位置条的悬停签量字用（kb-ui rail）。
+    measure: Measure,
 }
 
 struct Open {
@@ -184,11 +186,14 @@ impl FocusView {
         }
         if rest {
             self.typing.before(&doc, f.snap, f.theme, f.now);
-            self.typing.pointer(&doc, f.input, over);
+            // 滚动位置条那一道不算点字。
+            let zone = ui.rail_zone(settled, o.height);
+            self.typing.pointer(&doc, f.input, over.filter(|&p| !zone.is_some_and(|z| contains(z, p))));
         }
         let overlay = self.typing.overlay(f.theme);
 
-        let (typing, items, photos) = (&mut self.typing, &mut self.items, &mut self.photos);
+        let (typing, items, photos, measure) = (&mut self.typing, &mut self.items, &mut self.photos, &mut self.measure);
+        let mut railed = None;
         ui.layer(COVER, |ui| {
             let c = r.veil.0;
             ui.prims([Prim::Fill { rect: f.area, radius: 0.0, corner: 1.0, color: [c[0], c[1], c[2], c[3] * veil] }]);
@@ -204,6 +209,9 @@ impl FocusView {
                 items.push(Prim::Unlayer);
             }
             ui.prims(items.drain(..));
+            if rest {
+                railed = ui.rail(id().part("rail"), settled, drawn.height, o.scroll, &drawn.heads, measure);
+            }
             o.height = drawn.height;
             typing.after(ui, f.theme, drawn.slots, drawn.head, [0.0, 0.0, f.win[0], f.win[1]], d);
             if rest {
@@ -211,6 +219,9 @@ impl FocusView {
             }
             ui.claim(f.area);
         });
+        if let Some(t) = railed {
+            o.scroll = t.clamp(0.0, (o.height - (settled[3] - settled[1])).max(0.0));
+        }
         if on_veil {
             self.close();
         }

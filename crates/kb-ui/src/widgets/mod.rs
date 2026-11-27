@@ -16,6 +16,7 @@ mod path;
 mod panel;
 pub mod palette;
 pub mod search_row;
+mod rail;
 mod scroll;
 mod segmented;
 mod slider;

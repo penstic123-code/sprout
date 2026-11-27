@@ -19,7 +19,7 @@ use kb_scene::{draw::{Prim, Rect}, page::{self, Mode, Sheet, Slot, layout}, ui::
 use kb_theme::{Theme, Transition};
 use kb_ui::{Event, Input, Ui};
 
-use crate::{image_pick::ImagePick, page_doc::DocFetch, ink_pop::Pick, layers::PAGE, ops::Request, page_ink::{self, PageInk}, page_keys::End, page_pen::PagePen, page_shell::{self, PageShell, Shell}, page_typing::Typing, sketch::Sketcher};
+use crate::{image_pick::ImagePick, measure::Measure, page_doc::DocFetch, ink_pop::Pick, layers::PAGE, ops::Request, page_ink::{self, PageInk}, page_keys::End, page_pen::PagePen, page_shell::{self, PageShell, Shell}, page_typing::Typing, sketch::Sketcher};
 
 #[derive(Default)]
 pub struct PageView {
@@ -35,6 +35,9 @@ pub struct PageView {
     typing: Typing,
     /// 页往下翻到哪（画出来的值）：目标是 Open::scroll，滚轮直接到，跟光标时滑过去。
     glide: Motion<f32>,
+    /// 滚动位置条（kb-ui rail）：悬停签量字用的 measure；上一帧是不是正拖着它（拖着时页不滑，跟手）。
+    measure: Measure,
+    railed: bool,
     /// 上一帧每张照片在屏幕上的 y（定拖进来的图插在哪）；每帧清空重填。
     photos: Vec<(usize, [f32; 2])>,
     /// 插图的请求（排在打字的写回后面发）。
@@ -254,7 +257,7 @@ impl PageView {
         // 画出来的滚动：滚轮这一帧直接到；目标是跟光标改的（上一帧末尾）就滑过去。
         self.glide.reduced = f.reduced;
         let glide = f.theme.transition("page_scroll");
-        let spec = if f.input.wheel != 0.0 { Transition { ms: 0.0, ..glide } } else { glide };
+        let spec = if f.input.wheel != 0.0 || self.railed { Transition { ms: 0.0, ..glide } } else { glide };
         let shown = self.glide.drive(0, o.scroll, spec, f.now);
         let on_link = |p: [f32; 2]| o.links.iter().find(|(r, _)| contains(*r, p)).map(|&(_, n)| n);
         let hit = over.filter(|_| f.input.released).and_then(on_link);
@@ -263,7 +266,10 @@ impl PageView {
         if f.input.pressed && over.is_none() {
             self.typing.end();
         }
-        let canvas = over.filter(|&p| !self.pen.covers(p));
+        // 滚动位置条那一道不算点纸上的字。
+        let vis = [rect[0], rect[1], rect[2], rect[3].min(screen_h)];
+        let zone = ui.rail_zone(vis, o.height);
+        let canvas = over.filter(|&p| !self.pen.covers(p) && !zone.is_some_and(|z| contains(z, p)));
         let drawing = self.tool != InkTool::Select;
         if drawing && f.input.pressed && canvas.is_some() {
             self.typing.end();
@@ -282,7 +288,8 @@ impl PageView {
         }
         let overlay = self.typing.overlay(f.theme);
         let saved = !self.typing.dirty();
-        let (typing, shell, ink, pen, pen_at, tool, fetch) = (&mut self.typing, &mut self.shell, &mut self.ink, &mut self.pen, &mut self.pen_at, self.tool, &self.fetch);
+        let (typing, shell, ink, pen, pen_at, tool, fetch, measure) = (&mut self.typing, &mut self.shell, &mut self.ink, &mut self.pen, &mut self.pen_at, self.tool, &self.fetch, &mut self.measure);
+        let mut railed = None;
 
         let (closing, scroll, inbox) = (o.closing, shown, o.origin == Origin::Inbox);
         let photos = &mut self.photos;
@@ -297,6 +304,7 @@ impl PageView {
                 let frame = page_ink::Frame { doc, edit: overlay.as_ref(), slots: &drawn.slots, photos: photos.as_slice(), col, top: rect[1] - scroll, d };
                 ink.paint(&mut items, f.theme, f.snap, &frame, typing.text().ts(), rect, alpha, f.win);
                 ui.prims(items);
+                railed = ui.rail(kb_ui::id::Id::new("page_rail"), vis, drawn.height, scroll, &drawn.heads, measure);
                 (o.height, o.links) = (drawn.height, drawn.links);
                 typing.after(ui, f.theme, drawn.slots, drawn.head, [0.0, 0.0, f.win[0], f.win[1]], d);
                 if !closing {
@@ -308,6 +316,11 @@ impl PageView {
             }
             ui.claim(window);
         });
+        // 拖、点滚动位置条要去哪：目标直接改，拖着时画出来的也不滑。
+        self.railed = railed.is_some() && f.input.down;
+        if let Some(t) = railed {
+            o.scroll = t.clamp(0.0, most(o));
+        }
         // 键盘刚动过光标：光标（按目标滚动算）出了纸上沿或进了纸底淡出带，就把目标挪到刚好看得见，下一帧起滑过去。
         if let Some(c) = self.typing.follow() {
             let m = f.theme.ui.page_edit.follow * d;

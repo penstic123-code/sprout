@@ -34,6 +34,16 @@ pub struct UiState {
     pub(crate) tag: Option<Hover>,
     /// 这一帧有没有人摆过悬停签：一帧都没摆（那排钮退下了），计时就作废，回来时从头等。
     pub(crate) tag_seen: bool,
+    /// 页滚动条每条的记忆（widgets/rail.rs）。
+    pub(crate) rail: HashMap<Id, Rail>,
+}
+
+/// 一条页滚动条：上次见到的滚动量和它变的时刻（滚过不久才清楚）、按下时抓住滑块的哪一点（-1 = 没在拖）。
+#[derive(Clone, Copy)]
+pub(crate) struct Rail {
+    pub last: f32,
+    pub at: f64,
+    pub grab: f32,
 }
 
 impl UiState {
