@@ -1,5 +1,5 @@
 //! 白板本体的离屏截图（`--shots board` 的 board、style 两个场景）：几个缩放级别 × 两种窗口、级别过渡的中间帧、悬停、选中拖动框选、
-//! 铅笔对照；另一张"功能 × 皮肤"矩阵（和实验室 lab/out/ 的同名截图对照）。
+//! 铅笔对照；另一张"功能 × 皮肤"矩阵（和实验室 lab/out/ 的同名截图对照）；`--shots pile`：区域一叠从中间档切进地图档的一串缩放。
 
 use std::collections::HashSet;
 
@@ -61,6 +61,26 @@ pub fn board(c: &Env) {
     clean.pencil = kb_theme::Pencil { passes: 1.0, jitter: 0.0, width_var: 0.0, overshoot: 0.0, ..theme.pencil };
     s.shoot("clean-lines-z1.6", &clean, &[(s.view(size, 1.6), plain(None), 0.0)]);
     s.shoot("pencil-z1.6", &theme, &[(s.view(size, 1.6), plain(None), 0.0)]);
+}
+
+/// 区域一叠（地图档，cover.rs）：门槛两边到最远的一串缩放 × 两种窗口；再一张从中间档缩进地图档、过渡走到一半的帧。
+const PILE_ZOOMS: [f64; 8] = [0.04, 0.06, 0.1, 0.15, 0.2, 0.25, 0.28, 0.32];
+
+pub fn pile(c: &Env) {
+    let theme = c.files.load().expect("主题有错");
+    let mut s = Shooter::new(&c.snap, c.dir);
+    if let Some(f) = c.folder.clone() {
+        s.images(f);
+    }
+    for size in SIZES {
+        for zoom in PILE_ZOOMS {
+            let v = s.view(size, zoom);
+            s.shoot(&format!("{}-z{zoom}", crate::shots::tag(size)), &theme, &[(v, plain(None), 0.0)]);
+        }
+    }
+    let half = theme.transition("unfold").ms as f64 / 2000.0;
+    let (a, b) = (s.view(SIZES[0], 0.32), s.view(SIZES[0], 0.25));
+    s.shoot("enter-map-half", &theme, &[(a, plain(None), 0.0), (b, plain(None), 1.0), (b, plain(None), 1.0 + half)]);
 }
 
 /// 一张白板、一张"功能 × 皮肤"矩阵。主题只用内置的默认，不读磁盘上的文件，截图可以复现。

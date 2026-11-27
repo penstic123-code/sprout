@@ -60,6 +60,8 @@ pub struct Walk {
     levels: HashMap<Id, Lod>,
     levels_next: HashMap<Id, Lod>,
     pub unfold: Motion<[f32; 2]>,
+    /// 上一帧是不是地图档：进出地图档的那一帧框直接收拢 / 摊开，不走 unfold 过渡。
+    map: bool,
     body: Vec<f32>,
     heap: BinaryHeap<Cand>,
     kids: Vec<usize>,
@@ -101,7 +103,10 @@ impl Walk {
         self.body.clear();
         let (sp, fr) = (i.sp, &i.theme.frame);
         let (zoom, scale) = (i.view.zoom, sp.config.geometry.scale);
-        let spec = i.theme.transition("unfold");
+        // 地图档是整块白板一起换的另一种画法（一叠 ↔ 托盘），中间没有两种都半透明叠着的样子：进出这一档的那一帧不过渡，
+        // 不然收拢的 480 ms 里大托盘淡出、里面一层层的框各自淡入成叠挤在中心，是一团半透明的影。
+        let spec = if i.map || self.map { kb_theme::Transition { ms: 0.0, ..i.theme.transition("unfold") } } else { i.theme.transition("unfold") };
+        self.map = i.map;
         // 查询框多留一张卡的边：卡的中心在框外、身子还在屏幕上的也要。局部单位（子项自己的尺寸是局部的）。
         let pad = sp.config.geometry.slot[0].max(sp.config.geometry.slot[1]);
         let (lo, hi) = (i.view.to_world([0.0, 0.0]), i.view.to_world(i.view.size));

@@ -229,12 +229,15 @@ pub struct FrameTab {
 
 /// 地图档的一叠（ui-redesign.md「远看规矩」细节档，样张 lod3）：每个收起的框画成一张卡面 + 区域色页签 + 底下露出的几张，
 /// 盖住里面的卡。尺寸都是屏幕像素（远看不随缩放变没）。
+/// 一叠摆在框的中心，按框的长宽比缩进屏上 max = [宽, 高] 的方框（框比它小就是框那么大）：大区域一进地图档就是一叠，
+/// 不会是一张盖满屏幕、字小在正中的大淡卡。
 /// 卡面：elev 那一档的棱和两层影，圆角 radius、角形 corner；页签 tab = [离左边, 宽, 露出的高, 圆角]，颜色 tab_color。
 /// 底下的纸一张一项 sheets = [往下露多少, 两边各收多少]，纸色 sheet，各带一层 sheet_shadow。
-/// 封面：框里有照片就铺在上部 photo 成高（没解好时先铺 photo_fill）；没有就整张换成 base（区域淡底），正中偏上一枚线图
-/// （glyphs 里按框的种子挑一枚 [doodle.*]，边长 glyph[0] 屏上像素、不超过卡宽的 glyph[1]，中心在高的 glyph[2] 处，
-/// 线宽 glyph[3]，颜色 glyph_color）。名字只写"·"前那段，中心在高的 name_at[0]（有照片）/ name_at[1]（线图）处，
-/// 字号 name.size 屏上像素、不超过 fit = [卡宽几成 ÷（字数 + 2）, 卡高几成]；后面张数按 count / name 两个字号的比例跟着缩。
+/// 封面：框里有照片就铺在上部 photo 成高（没解好时先铺 photo_fill）；没有就整张换成 base（区域淡底）。
+/// 字的一组竖着排，在字区（有照片是照片下面那截，没有是整张卡面）里横竖都居中：图标在上，名字（只写"·"前那段、最多 name.max_lines 行、每行居中），张数小字在最下。
+/// 图标：用户在浮条"封面"里挑过线图（实例覆盖，可选的在 glyphs）就用它，没挑用 icon；边长 glyph[0] × 名字字号，线宽 glyph[1] 屏上像素，颜色 glyph_color。
+/// 字号从 name.size 屏上像素往下，取整组放得进 fit = [字区宽几成, 字区高几成] 的最大整数字号，什么都不探出卡边；小于 name_min 时不画图标。
+/// 三样之间空 apart × 名字字号；张数按 count / name 两个字号的比例跟着缩。
 /// line：这一档的连线（从卡叠之间走，比近看深一档、粗一点）。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -252,14 +255,17 @@ pub struct FrameCover {
     pub photo: f32,
     pub photo_fill: Rgba,
     pub base: ColorRef,
+    pub max: [f32; 2],
     pub glyphs: Vec<String>,
-    pub glyph: [f32; 4],
+    pub icon: String,
+    pub glyph: [f32; 2],
     pub glyph_color: ColorRef,
     #[serde(deserialize_with = "crate::style::text_style")]
     pub name: crate::TextStyle,
     #[serde(deserialize_with = "crate::style::text_style")]
     pub count: crate::TextStyle,
-    pub name_at: [f32; 2],
+    pub name_min: f32,
+    pub apart: f32,
     pub fit: [f32; 2],
     pub line: FrameStroke,
 }
