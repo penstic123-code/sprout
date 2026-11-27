@@ -112,8 +112,15 @@ pub fn drop_moves(snap: &Snapshot, geometry: kb_layout::space::Geometry, ids: &[
 }
 
 /// 建卡 + 放到白板是一次操作（第二步用 "$0" 指第一步新建的节点；`place` 的结果在 results[1]）。
-pub fn create(snap: &Snapshot, pos: [f64; 2], here: Option<Id>, kind: Option<&str>, style: Option<String>) -> Vec<Value> {
-    vec![json!({ "name": "create", "args": { "title": NEW_TITLE, "kind": kind } }), json!({ "name": "place", "args": place_args(snap, json!("$0"), pos, here, style) })]
+/// pos 是空间 here 的坐标，放进空间 into（换成它的局部坐标，和 `attach_steps` 同一个换法）。
+/// 普通卡不写 kind：命令层的 kind 是字符串、缺省才取默认，写 null 整批作废（便签、双击新卡曾因此建不出来）。
+pub fn create(snap: &Snapshot, geometry: kb_layout::space::Geometry, pos: [f64; 2], here: Option<Id>, into: Option<Id>, kind: Option<&str>, style: Option<String>) -> Vec<Value> {
+    let mut args = json!({ "title": NEW_TITLE });
+    if let Some(k) = kind {
+        args["kind"] = json!(k);
+    }
+    let pos = kb_layout::space::Spaces::of(snap, geometry).convert(here, into, pos);
+    vec![json!({ "name": "create", "args": args }), json!({ "name": "place", "args": place_args(snap, json!("$0"), pos, into, style) })]
 }
 
 /// 改字；带 resize 时和改尺寸（move 到原位、带 size）合成一批。
