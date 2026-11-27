@@ -1783,7 +1783,7 @@ stroke  = { color = "$clear" }
 title   = { color = "$ink2" }
 
 # 浮条（kb-app float_bar/，ui-redesign.md「白板编辑规矩」浮条）：选中物上方浮起的一小块。size[0] 是顶上留多少（不贴导航），size[1] 是离选中物多远；
-# padding 是边到钮、钮和钮之间的空隙。一级钮 float_btn（colors 的色点 float_dot、封面线图 float_glyph[大小, 线宽]）；展开后的选项是胶囊 float_cap
+# padding 是边到钮、钮和钮之间的空隙。一级钮 float_btn（区域颜色钮上的托盘小图 float_dot[宽, 高]、封面线图 float_glyph[大小, 线宽]）；展开后的选项是胶囊 float_cap
 # （样字画在里面，底色、边、装饰取它代表的那个卡面 / 边框 / 标题装饰）；"⋯"里的操作 float_item（图标 + 名字）。选中的钮、胶囊按下去（selected）。
 [ui.float_bar]
 size    = [64, 12]
@@ -1810,7 +1810,7 @@ fill  = "$inset"
 [ui.float_btn_selected]
 stroke = { color = "$ink", width = "$w_line" }
 [ui.float_dot]
-size = [16, 16]
+size = [22, 16]
 [ui.float_glyph]
 size = [18, "$w_ico"]
 [ui.float_cap]
@@ -3572,6 +3572,8 @@ ink   = ["M4.5 5H19.5V19H4.5Z", "M9.5 5V19", "M12.5 9H16.5", "M12.5 15H16.5"]
 ink   = ["M8.5 8.5L5 12L8.5 15.5", "M5 12H14Q18.4 12 18.4 16.6V19"]
 [doodle.deco]
 ink   = ["M12 4L14.3 9.1L19.6 9.6L15.6 13.2L16.8 18.6L12 15.8L7.2 18.6L8.4 13.2L4.4 9.6L9.7 9.1Z"]
+[doodle.heading]
+ink   = ["M7 5.5V18.5", "M17 5.5V18.5", "M7 12H17"]
 [doodle.follow]
 ink   = ["M12 3.6A8.4 8.4 0 1 0 12 20.4A8.4 8.4 0 1 0 12 3.6Z"]
 [doodle.wave]
