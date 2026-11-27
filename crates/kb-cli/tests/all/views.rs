@@ -49,3 +49,37 @@ fn view_round_trip_move_size_and_undo() {
     remove(dir);
 }
 
+
+/// 固定系统页和模板对齐：旧库的日程页只有前 3 块，对齐后补齐 5 块；已有块被挪过的回到模板位置；再对齐什么都不改。
+#[test]
+fn plan_page_syncs_to_template_once() {
+    let dir = temp("plansync");
+    let e = open(&dir);
+    let ctx = Ctx::new(Actor::User);
+    let made = e.exec("update_page", json!({ "template": "plan" }), &ctx).unwrap();
+    let page: Id = made["page"].as_str().unwrap().parse().unwrap();
+    let blocks = |e: &Engine| {
+        let mut v: Vec<_> = e.store().snapshot().components.values().filter(|c| c.region == page).cloned().collect();
+        v.sort_by_key(|c| c.id);
+        v
+    };
+    assert_eq!(blocks(&e).len(), 5);
+    // 退回旧库的样子：拿掉后加的两块，再把四象限挪走。
+    let old = blocks(&e);
+    let gone: Vec<_> = old.iter().filter(|c| c.data.contains("\"calendar\"") || c.data.contains("\"todo\"")).map(|c| c.id).collect();
+    e.exec("update_page", json!({ "page": page, "drop": gone }), &ctx).unwrap();
+    let matrix = old.iter().find(|c| c.data.contains("\"matrix\"")).unwrap();
+    e.exec("move", json!({ "moves": [{ "node": matrix.id, "pos": [5.0, 5.0] }] }), &ctx).ok();
+    assert_eq!(blocks(&e).len(), 3);
+    let sync = |e: &Engine| e.exec("update_page", json!({ "sync": "plan" }), &ctx).unwrap();
+    sync(&e);
+    let after = blocks(&e);
+    assert_eq!(after.len(), 5);
+    assert!(after.iter().any(|c| c.id == matrix.id), "已有块的 id 不变");
+    assert_eq!(after.iter().find(|c| c.id == matrix.id).unwrap().pos, matrix.pos, "位置回到模板的");
+    let rev = e.store().snapshot().rev;
+    assert!(sync(&e).get("op").is_none());
+    assert_eq!(e.store().snapshot().rev, rev, "再对齐不写入");
+    drop(e);
+    remove(dir);
+}

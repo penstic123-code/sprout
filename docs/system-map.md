@@ -106,7 +106,7 @@ graph BT
 | `Region` | delete、keep、place、style、update_page | — |
 | `Session` | chat_session | — |
 | `Message` | accept、chat_append、decline | — |
-| `Component` | batch、delete、move、update_page | `commands/component.rs`（update_progress、update_relation_board、update_sheet、update_view）、`nest.rs`（lib.rs、settle） |
+| `Component` | batch、delete、move、update_page | `commands/component.rs`（update_progress、update_relation_board、update_sheet、update_view）、`nest.rs`（lib.rs、settle）、`page_sync.rs`（update_page） |
 | `Stroke` | batch、delete、draw、erase | `nest.rs`（lib.rs、settle）、`notes.rs`（attach、bend、confirm_relation、connect、deck_delete、delete、draw、duplicate、excerpt、flashcard、flashcards.rs、merge、nest.rs、patch、place、propose_card、propose_topic、query.rs、read、reject_card、reject_relation、reparent、set_property、suggest、supersede） |
 | `Review` | review | — |
 | `Bend` | bend | `notes.rs`（attach、bend、confirm_relation、connect、deck_delete、delete、draw、duplicate、excerpt、flashcard、flashcards.rs、merge、nest.rs、patch、place、propose_card、propose_topic、query.rs、read、reject_card、reject_relation、reparent、set_property、suggest、supersede） |
@@ -276,7 +276,7 @@ graph BT
 | `kb-app/background.rs` | 61：thread::Builder `kb-background` | 60 |
 | `kb-app/books.rs` | 78：thread::Builder `kb-book-pixels` | — |
 | `kb-app/image_pick.rs` | 25：thread::spawn | 24 |
-| `kb-app/ops.rs` | 203：thread::spawn | 200、227 |
+| `kb-app/ops.rs` | 203：thread::spawn | 200、231 |
 | `kb-app/organize_timer.rs` | 73：thread::spawn | — |
 | `kb-app/page_text.rs` | 18：thread::spawn | — |
 | `kb-app/player.rs` | 58：thread::Builder `kb-player` | 57 |
