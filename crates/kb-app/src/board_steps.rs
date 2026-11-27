@@ -113,7 +113,12 @@ pub fn drop_moves(snap: &Snapshot, geometry: kb_layout::space::Geometry, ids: &[
 
 /// 建卡 + 放到白板是一次操作（第二步用 "$0" 指第一步新建的节点；`place` 的结果在 results[1]）。
 pub fn create(snap: &Snapshot, pos: [f64; 2], here: Option<Id>, kind: Option<&str>, style: Option<String>) -> Vec<Value> {
-    vec![json!({ "name": "create", "args": { "title": NEW_TITLE, "kind": kind } }), json!({ "name": "place", "args": place_args(snap, json!("$0"), pos, here, style) })]
+    // kind 不写 = 默认的笔记；写 null 命令层不收（`kind: String`），所以没有就整项不放。
+    let mut made = json!({ "title": NEW_TITLE });
+    if let Some(k) = kind {
+        made["kind"] = json!(k);
+    }
+    vec![json!({ "name": "create", "args": made }), json!({ "name": "place", "args": place_args(snap, json!("$0"), pos, here, style) })]
 }
 
 /// 改字；带 resize 时和改尺寸（move 到原位、带 size）合成一批。

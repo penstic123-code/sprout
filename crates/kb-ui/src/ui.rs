@@ -175,7 +175,12 @@ impl<'a> Ui<'a> {
     /// 能拖的一块（滑杆、色面）：在上面按下后，到松手为止每帧发 Slid（指针拖出框外也照样跟，值夹在 0–1）。
     /// 返回交互结果和这一帧的位置（没在拖是 None），调用方按它画头，不等下一帧把值传回来，拖起来不慢一拍。
     pub(crate) fn drag(&mut self, id: Id, rect: Rect, enabled: bool) -> (Response, Option<[f32; 2]>) {
-        let r = self.interact(id, rect, enabled);
+        self.drag_grab(id, rect, 0.0, enabled)
+    }
+
+    /// 同 `drag`，但按下的命中区比 rect 每边大 grab：头（小圈）停在 rect 边上时，一半在框外，也要能抓住它拖；值仍按 rect 算、夹在 0–1。
+    pub(crate) fn drag_grab(&mut self, id: Id, rect: Rect, grab: f32, enabled: bool) -> (Response, Option<[f32; 2]>) {
+        let r = self.interact(id, [rect[0] - grab, rect[1] - grab, rect[2] + grab, rect[3] + grab], enabled);
         let held = self.st.active == Some(id) && (self.input.down || self.input.released);
         let at = self.input.pointer.filter(|_| held && enabled).map(|p| {
             [(p[0] - rect[0]) / geom::width(rect).max(1.0), (p[1] - rect[1]) / geom::height(rect).max(1.0)].map(|v| v.clamp(0.0, 1.0))
