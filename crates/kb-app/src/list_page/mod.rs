@@ -171,7 +171,6 @@ impl Overlay for ListPage {
         let (theme, d) = (f.theme, f.dpr);
         let p = place::places(theme, f.area, d);
         let page = paint::style(theme, &["list_page"], None);
-        ui.claim(p.page);
         let over = f.pointer.filter(|q| ui.top(*q) == COVER);
         let sel = self.sel();
         // 顶行：选中那层的名字、张数、关闭。

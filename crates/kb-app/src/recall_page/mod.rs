@@ -216,7 +216,6 @@ impl Overlay for Recall {
         let p = place::places(theme, f.area, d, shown.len());
         // 页底挡住下面的白板，指针也归这一层。
         let page = theme.ui_style("recall", &[]);
-        ui.claim(p.page);
         ui.icon_button_as(id("plus"), p.plus, Icon::Plus, "recall_plus", Flags::default());
         if let Some(deck) = &inside {
             let view = grid::View { deck, cards: mine, filter: self.filter, sort: self.sort, now: f.unix };

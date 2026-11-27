@@ -11,8 +11,6 @@ use kb_theme::Theme;
 
 #[derive(Clone, Default)]
 pub struct Places {
-    /// 整页（铺桌面色，挡住下面的白板）。
-    pub page: Rect,
     pub name: Rect,
     pub count: Rect,
     pub close: Rect,
@@ -43,7 +41,7 @@ pub fn places(theme: &Theme, area: Rect, d: f32) -> Places {
     let (x0, x1) = ((area[0] + area[2] - w) / 2.0, (area[0] + area[2] + w) / 2.0);
     let y = area[1] + m / 2.0;
     let head = page.size[1] * d;
-    let mut p = Places { page: area, ..Places::default() };
+    let mut p = Places::default();
     // 顶行：名字、张数从左往右，关闭钮靠右，都在这一行里竖着居中（字的高由画的人按这一格居中）。
     let [bw, bh] = part("icon_button").size.map(|v| v * d);
     p.close = [x1 - bw, y + (head - bh) / 2.0, x1, y + (head + bh) / 2.0];

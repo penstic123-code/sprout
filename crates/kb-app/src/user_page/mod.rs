@@ -187,7 +187,6 @@ impl UserPages {
     /// 同 `frame`；`head` 在顶行里画页面自己的控件（收到顶行的屏幕矩形，物理像素）。
     pub fn frame_with(&mut self, ui: &mut Ui, f: &PageIn, head: impl FnOnce(&mut Ui, Rect)) -> bool {
         let (theme, d) = (f.theme, f.dpr);
-        ui.claim(f.area);
         let Some(region) = self.region(f.snap) else {
             if !self.asked_home {
                 self.asked_home = true;
