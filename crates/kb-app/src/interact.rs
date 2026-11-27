@@ -1,4 +1,5 @@
-//! 画布上的鼠标手势（ui-redesign.md「白板编辑规矩」）：单击选中、Shift 加减选、拖卡移动（吸网格、只拖一张时吸别的卡的边 / 中线）、
+//! 画布上的鼠标手势（ui-redesign.md「白板编辑规矩」）：单击选中、Shift 加减选、先选中才能拖（拖选中的卡移动整组，吸网格、只拖一张时吸别的卡的边 / 中线；
+//! 按在没选中的卡、框上拖和按在空白处一样：平移，Shift 是框选；没拖就松手才选中它）、
 //! 拖空白处平移、Shift 拖空白处框选（卡碰到就选、区域整块框进来）、近看点区域名选中区域（远看飞过去）、双击、拖线的把手弯线、
 //! 八个手柄改大小（动的边吸网格，Shift 锁比例，Alt 从中心往两边长）。
 //! 只管手势和选中状态，不画、不写库：松手时把"该做什么"交给调用方（Action）。吸附的规则在 kb-scene snap.rs，手柄的位置在 marks.rs。
@@ -62,12 +63,13 @@ pub enum Action {
 
 enum Gesture {
     Idle,
-    /// 按在空白处：拖就平移（last 是上一次的位置），没拖就松手 = 清掉选中。
-    Pan { start: [f64; 2], last: [f64; 2], moved: bool },
-    /// 按在卡片上。collapse：按下时这张已经在多选里，没拖动就松手的话选中收窄到它（Shift 则取消它）。
+    /// 按在空白处或没选中的卡、框上（pick）：拖就平移（last 是上一次的位置），没拖就松手 = 选中 pick，没有 pick 就清掉选中。
+    Pan { start: [f64; 2], last: [f64; 2], moved: bool, pick: Option<Id> },
+    /// 按在已选中的卡、框上：拖就带着整个选中移动；没拖动就松手，选中收窄到它（Shift 则取消它）。
     /// from：按下时选中的那些合起来的外框（世界）；still：选中里有锁住的，不动。
-    Drag { start: [f64; 2], now: [f64; 2], id: Id, collapse: bool, moved: bool, from: Option<Box2>, still: bool },
-    Marquee { start: [f64; 2], now: [f64; 2], base: HashSet<Id> },
+    Drag { start: [f64; 2], now: [f64; 2], id: Id, moved: bool, from: Option<Box2>, still: bool },
+    /// Shift 按在空白处或没选中的卡、框上（pick）：拖就框选；没拖就松手 = 把 pick 加进选中（Shift 单击）。
+    Marquee { start: [f64; 2], now: [f64; 2], base: HashSet<Id>, pick: Option<Id> },
     /// 按在连接点上：从 from 卡的 start（屏幕上的连接点）拖出一条线。
     Link { from: Id, start: [f64; 2], now: [f64; 2] },
     /// 按在线的把手上。ends 是两头卡片的中心（弯法的弦），grab 是曲线中点减去按下处，都是世界坐标：
@@ -204,15 +206,10 @@ impl Interact {
         // 单击时展开的框整块都是它自己（hit.rs 头注）：卡、线的把手都没按到，按在框身空处也是这块框。
         // 双击不走这条：框身空处双击照旧在框里建卡、线上写批注。
         let hit = hit.or_else(|| board.index().region_at(pf).filter(|_| handle.is_none()));
+        // 先选中才能拖（白板编辑规矩「移动」）：只有按在已选中的东西上才是拖动；没选中的卡、框当空白处，
+        // 拖是平移 / 框选，没拖就松手才选中它（release）。连接点、手柄、线的把手在上面已经各走各的。
         self.gesture = match hit {
-            Some(id) => {
-                let collapse = self.selected.contains(&id);
-                if !collapse {
-                    if !mods.shift {
-                        self.selected.clear();
-                    }
-                    self.selected.insert(id);
-                }
+            Some(id) if self.selected.contains(&id) => {
                 // 只拖一张时吸别的卡：按下这一刻把它们的外框抄进缓冲（屏上画出来的那些）。
                 self.others.clear();
                 if self.selected.len() == 1 {
@@ -221,7 +218,7 @@ impl Interact {
                 let from = board.index().bounds(&self.selected).map(|r| world(view, r));
                 let still = self.selected.iter().any(|&i| locked(i));
                 self.lift = None;
-                Gesture::Drag { start: p, now: p, id, collapse, moved: false, from, still }
+                Gesture::Drag { start: p, now: p, id, moved: false, from, still }
             }
             None if handle.is_some() => {
                 let line = handle.expect("刚判断过");
@@ -229,8 +226,8 @@ impl Interact {
                 let (through, at) = (world(line.through), view.to_world(p));
                 Gesture::Bend { key: EdgeKey::of(board.hits().edges.relation(line)), ends: line.ends.map(world), grab: [through[0] - at[0], through[1] - at[1]], start: p, now: p, moved: false }
             }
-            None if mods.shift => Gesture::Marquee { start: p, now: p, base: self.selected.clone() },
-            None => Gesture::Pan { start: p, last: p, moved: false },
+            pick if mods.shift => Gesture::Marquee { start: p, now: p, base: self.selected.clone(), pick },
+            pick => Gesture::Pan { start: p, last: p, moved: false, pick },
         };
         None
     }
@@ -242,9 +239,13 @@ impl Interact {
         self.gesture = Gesture::Row { node, grab: [c[0] - p[0], c[1] - p[1]], start: p, now: p, moved: false };
     }
 
-    /// 放掉这一下按下的手势（拖动、框选都不开始）：选中已经记下，树状图里只许点选和双击。
+    /// 放掉这一下按下的手势（拖动、平移、框选都不开始），树状图里只许点选和双击：按在没选中的卡上这一下就算单击，当场选中。
     pub fn hold(&mut self) {
-        self.gesture = Gesture::Idle;
+        match std::mem::replace(&mut self.gesture, Gesture::Idle) {
+            Gesture::Pan { pick: Some(id), .. } => self.selected = HashSet::from([id]),
+            Gesture::Marquee { pick: Some(id), .. } => _ = self.selected.insert(id),
+            _ => {}
+        }
     }
 
     /// 鼠标移动。返回白板该平移多少（屏幕像素；拖空白处时才有）。
@@ -253,7 +254,7 @@ impl Interact {
         let slop = self.slop;
         match &mut self.gesture {
             Gesture::Idle => {}
-            Gesture::Pan { start, last, moved } => {
+            Gesture::Pan { start, last, moved, .. } => {
                 let d = [p[0] - last[0], p[1] - last[1]];
                 *last = p;
                 *moved |= dist(*start, p) > slop;
@@ -274,7 +275,7 @@ impl Interact {
                 *now = p;
                 *moved |= dist(*start, p) > slop;
             }
-            Gesture::Marquee { start, now, base } => {
+            Gesture::Marquee { start, now, base, .. } => {
                 *now = p;
                 let r = [start[0], start[1], p[0], p[1]].map(|v| v as f32);
                 // 原地重填（不新建集合）：拖动中每次移动都要算。
@@ -306,9 +307,15 @@ impl Interact {
         }
         let offset = self.drag_offset(view);
         match std::mem::replace(&mut self.gesture, Gesture::Idle) {
-            // 点空白处（没拖）：清掉选中。
-            Gesture::Pan { moved: false, .. } => {
-                self.selected.clear();
+            // 单击（没拖）：点在没选中的卡、框上就只选中它，点空白处清掉选中。
+            Gesture::Pan { moved: false, pick, .. } => {
+                self.selected = pick.into_iter().collect();
+                None
+            }
+            // Shift 单击没选中的卡、框：加进选中（拖过了就是框选，选中已在移动时算好）。
+            Gesture::Marquee { start, now, base, pick: Some(id) } if dist(start, now) <= self.slop => {
+                self.selected = base;
+                self.selected.insert(id);
                 None
             }
             Gesture::Link { from, now, .. } => Some(Action::Link(from, now)),
@@ -318,7 +325,7 @@ impl Interact {
             }
             Gesture::Drag { moved: true, still: false, .. } => offset.map(|d| Action::Move(self.selected.clone(), d)),
             Gesture::Row { node, grab, now, moved, .. } => Some(Action::Row(node, moved.then_some([now[0] + grab[0], now[1] + grab[1]]))),
-            Gesture::Drag { id, collapse: true, moved: false, .. } => {
+            Gesture::Drag { id, moved: false, .. } => {
                 if mods.shift {
                     self.selected.remove(&id);
                 } else {
