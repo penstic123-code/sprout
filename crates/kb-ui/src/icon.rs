@@ -89,6 +89,8 @@ pub enum Icon {
     Rows,
     /// 两角往外的箭头：聚焦看的"展开"（进沉浸编辑页）。
     Expand,
+    /// 四角星芒：AI 的记号（聊天输入框旁的"演示"钮、演示板的名字签）。
+    Star,
 }
 
 impl Icon {
@@ -149,6 +151,7 @@ impl Icon {
             Icon::Heading => "heading",
             Icon::Rows => "rows",
             Icon::Expand => "expand",
+            Icon::Star => "star",
         }
     }
 }

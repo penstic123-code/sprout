@@ -11,4 +11,8 @@ pub struct ChatWidth {
     pub max: f32,
     /// 内边缘两侧各多宽的缝可以抓（鼠标变成左右箭头）。
     pub grip: f32,
+    /// 拖到比最窄再窄这么多（逻辑像素），松手就收起。
+    pub fold: f32,
+    /// 双击边回默认宽：两下最多隔多少毫秒。
+    pub double_ms: f32,
 }

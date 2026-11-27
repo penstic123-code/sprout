@@ -15,6 +15,7 @@ use kb_ui::{Input, Ui};
 use crate::{
     ai::AiInfo,
     chat::{ChatPane, Entry},
+    layers,
     shot_seed::{act, drafts},
     shots::{SIZES, Shooter, plain},
 };
@@ -91,7 +92,7 @@ pub fn run(c: &crate::shots::Env) {
         let mut mid = ChatPane { ai: ai.clone(), session: pane.session.clone(), entries: pane.entries.clone(), ..ChatPane::default() };
         mid.entries.push(Entry::User("再讲讲损失函数".into()));
         // 只取第一个事件就画：后面的（Done）还在通道里，界面看起来正在流式。
-        let turn = half.start(session, None, "再讲讲损失函数".into(), Arc::new(|| {}));
+        let turn = half.start(session, None, "再讲讲损失函数".into(), Default::default(), Arc::new(|| {}));
         mid.apply(turn.events.recv().expect("第一段文字"));
         mid.started(kb_domain::Session { id: session, title: String::new() }, turn, None);
         shoot(s, &snap, theme, size, &format!("chat-streaming-{tag}"), &mut mid, &[]);
@@ -106,6 +107,8 @@ pub fn run(c: &crate::shots::Env) {
         let mut wide = ChatPane { ai: ai.clone(), entries: pane.entries.clone(), width: Some(theme.ui.chat_width.max), ..ChatPane::default() };
         shoot(s, &snap, theme, size, &format!("chat-wide-{tag}"), &mut wide, &[]);
 
+        picks_shots(s, &snap, theme, size, &tag, &ai, &after_turn, region);
+
         let ai_on = Arc::new(AiInfo { organize: "07:00".into(), ..(*ai).clone() });
         let mut list = ChatPane::default();
         list.opened(Some(organized.clone()), &messages, sessions.clone(), ai_on.clone());
@@ -119,16 +122,77 @@ pub fn run(c: &crate::shots::Env) {
     crate::full_shots::run(s, theme, &engine, &snap, &after_turn);
 }
 
+/// AI 演示的聊天栏部分（design/ai-demo.md）：选中的小片、发出去后那句话下面的小片、演示钮开着（含悬停的名字）、拖宽中途、拖过最窄（松手前写"收起"、松手后收起）。
+/// 选中取假模型那一轮建的区域和里面的两张卡；拖宽用带指针的输入帧（先悬停、按下、再移到新位置）。
+#[allow(clippy::too_many_arguments)]
+fn picks_shots(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, size: (u32, u32, f64), tag: &str, ai: &Arc<AiInfo>, base: &dyn Fn() -> ChatPane, region: kb_domain::Id) {
+    let (dpr, win) = (size.2 as f32, [size.0 as f32, size.1 as f32]);
+    let cards: Vec<kb_domain::Id> = snap.instances.iter().filter(|i| i.region == region).map(|i| i.id).take(2).collect();
+    let picks: Vec<kb_domain::Id> = cards.iter().copied().chain([region]).collect();
+    let typed = |p: &mut ChatPane| p.draft = "把这几个讲一遍".into();
+    // 输入框上方的小片 + 已打了一半的话。
+    let mut sel = ChatPane { ai: ai.clone(), entries: base().entries, ..ChatPane::default() };
+    sel.set_selection(picks.iter().copied());
+    shoot(s, snap, theme, size, &format!("chat-picks-{tag}"), &mut sel, &[typed]);
+    // 点掉一枚（×）：少一枚。
+    sel.dismissed.insert(picks[0]);
+    shoot(s, snap, theme, size, &format!("chat-picks-removed-{tag}"), &mut sel, &[]);
+    // 发出去后：那句话下面同样的小片（没有 ×），输入框上方清空。
+    let mut sent = ChatPane { ai: ai.clone(), entries: vec![Entry::Day("今天 · 11月27日".into()), Entry::User("把这几个讲一遍".into()), Entry::Picks(picks.clone()), Entry::Ai("好，我开一块演示板，一步一步讲。".into())], ..ChatPane::default() };
+    sent.set_selection(picks.iter().copied());
+    sent.dismissed.extend(picks.iter().copied());
+    shoot(s, snap, theme, size, &format!("chat-picks-sent-{tag}"), &mut sent, &[]);
+    // 演示钮开着（输入框里发送钮左边亮着、星芒着紫），再把指针停在上面等名字签出来。
+    let mut demo = ChatPane { ai: ai.clone(), demo: true, ..ChatPane::default() };
+    demo.set_selection(picks.iter().copied());
+    shoot(s, snap, theme, size, &format!("chat-demo-on-{tag}"), &mut demo, &[typed]);
+    let star = demo_rect(theme, &demo, win, dpr);
+    let over = Input { pointer: Some([(star[0] + star[2]) / 2.0, (star[1] + star[3]) / 2.0]), ..Input::default() };
+    shoot_in(s, snap, theme, size, &format!("chat-demo-hover-{tag}"), &mut demo, &[], &[Input::default(), over.clone(), over.clone(), over]);
+    // 拖宽：抓住右边缘往左拖一截（面板变窄，细轨、刻度、宽度签）；再拖过最窄（签写"收起"）；松手后收起。
+    let grip = |p: &ChatPane| layers::chat_grip(theme, layers::chat_panel(theme, p.side(theme).unwrap_or(0.0), win, dpr), dpr);
+    let mut drag = ChatPane { ai: ai.clone(), entries: base().entries, ..ChatPane::default() };
+    let g = grip(&drag);
+    let (x0, y) = ((g[0] + g[2]) / 2.0, (g[1] + g[3]) / 2.0);
+    let at = |x: f32, down: bool, pressed: bool, released: bool| Input { pointer: Some([x, y]), down, pressed, released, ..Input::default() };
+    let width_x = |w: f32| layers::chat_panel(theme, 0.0, win, dpr)[0] + w * dpr;
+    let mid = width_x(theme.ui.chat_width.min + 40.0);
+    let past = width_x(theme.ui.chat_width.min - theme.ui.chat_width.fold - 20.0);
+    let press = [Input::default(), at(x0, false, false, false), at(x0, true, true, false)];
+    shoot_in(s, snap, theme, size, &format!("chat-drag-{tag}"), &mut drag, &[], &[press.as_slice(), &[at(mid, true, false, false)]].concat());
+    let mut fold = ChatPane { ai: ai.clone(), entries: base().entries, ..ChatPane::default() };
+    shoot_in(s, snap, theme, size, &format!("chat-drag-fold-{tag}"), &mut fold, &[], &[press.as_slice(), &[at(past, true, false, false)]].concat());
+    let mut gone = ChatPane { ai: ai.clone(), entries: base().entries, ..ChatPane::default() };
+    shoot_in(s, snap, theme, size, &format!("chat-drag-collapsed-{tag}"), &mut gone, &[], &[press.as_slice(), &[at(past, true, false, false), at(past, false, false, true), Input::default(), Input::default()]].concat());
+}
+
+/// 演示钮在面板里的位置（物理像素）：输入框最下一行，发送钮左边（和 view.rs 同一套算法，只给截图悬停用）。
+fn demo_rect(theme: &Theme, pane: &ChatPane, win: [f32; 2], dpr: f32) -> kb_scene::draw::Rect {
+    let side = layers::chat_panel(theme, pane.side(theme).unwrap_or(0.0), win, dpr);
+    let (pad, ih) = (theme.ui_style("chat", &[]).padding * dpr, theme.ui_style("chat_input", &[]).size[1] * dpr);
+    let (send, star) = (theme.ui_style("chat_send", &[]).size.map(|v| v * dpr), theme.ui_style("chat_demo", &[]).size.map(|v| v * dpr));
+    let inset = (ih - send[1]) / 2.0;
+    let (right, bottom) = (side[2] - pad - inset - send[0] - inset, side[3] - pad - inset);
+    let top = bottom - send[1] + (send[1] - star[1]) / 2.0;
+    [right - star[0], top, right, top + star[1]]
+}
+
 /// 画一张：先静止一帧，依次做 steps 里的改动（每步一帧），最后等过渡走完再取一帧。
 pub fn shoot(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, size: (u32, u32, f64), name: &str, pane: &mut ChatPane, steps: &[fn(&mut ChatPane)]) {
+    shoot_in(s, snap, theme, size, name, pane, steps, &[]);
+}
+
+/// 同 `shoot`，第 k 帧用 inputs[k] 当输入（超出的帧是空输入）：指针悬停、按下拖动都靠它。帧数取两者里多的。
+#[allow(clippy::too_many_arguments)]
+pub fn shoot_in(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, size: (u32, u32, f64), name: &str, pane: &mut ChatPane, steps: &[fn(&mut ChatPane)], inputs: &[Input]) {
     // 取景按这张快照：演示库和聊天用的临时库不是同一份，按 s.snap 取景白板会对着没有卡的地方。
     let view = s.view_of(snap, size, 0.8);
     let dpr = size.2 as f32;
     let win = [size.0 as f32, size.1 as f32];
     let base = Shooter::stage(view).draw(snap, theme, &plain(None), None, 0.0).list;
     let mut items = Vec::new();
-    let input = Input::default();
-    let frames = 2 + steps.len();
+    let idle = Input::default();
+    let frames = (2 + steps.len()).max(inputs.len());
     let mut st = kb_ui::UiState::default();
     for k in 0..frames {
         if k >= 1 && k <= steps.len() {
@@ -137,7 +201,7 @@ pub fn shoot(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, size: (u32, u
         // 嵌入的白板预览和标题匹配规则都在后台线程里算：等它们到了再补一帧，否则预览是空的、链接没画出来
         // （点开第 0 个链接时规则还是空的）。窗口里是每帧收一次，这里等到没有在算的为止。
         loop {
-            let mut ui = Ui::new(theme, &mut st, &input, dpr, k as f64 * 2.0);
+            let mut ui = Ui::new(theme, &mut st, inputs.get(k).unwrap_or(&idle), dpr, k as f64 * 2.0);
             pane.frame(&mut ui, snap, theme, win, dpr);
             items = ui.finish().list.items;
             if !pane.links.busy() && !pane.previews.busy() {

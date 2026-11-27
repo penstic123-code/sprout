@@ -25,6 +25,7 @@ use crate::{
     board_context, compact,
     event::{SessionEvent, Status},
     instant_suggest,
+    picks::Picks,
     provider::{ModelError, ModelEvent, ModelProvider, Stop, ToolDef, TurnRequest},
     settings::{AiSettings, Settings, Task},
     tools,
@@ -163,7 +164,7 @@ impl Chat {
     }
 
     /// wake：每发出一个事件后调用一次（界面借它醒来重画，不必一轮进行中每帧空转）；不需要就传 `Arc::new(|| {})`。
-    pub fn start(self: &Arc<Self>, session: Id, canvas: Option<Id>, text: String, wake: Arc<dyn Fn() + Send + Sync>) -> TurnHandle {
+    pub fn start(self: &Arc<Self>, session: Id, canvas: Option<Id>, text: String, picks: Picks, wake: Arc<dyn Fn() + Send + Sync>) -> TurnHandle {
         let (tx, events) = mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
         let (chat, flag) = (self.clone(), cancel.clone());
@@ -173,7 +174,7 @@ impl Chat {
                 let _ = tx.send(e);
                 wake();
             };
-            let status = chat.run(session, canvas, &text, &flag, &mut |e| send(e));
+            let status = chat.run_with(session, canvas, &text, &picks, &flag, &mut |e| send(e));
             send(SessionEvent::Done(status));
         });
         TurnHandle { events, cancel }
@@ -181,7 +182,12 @@ impl Chat {
 
     /// 阻塞地跑完一轮对话（用户一句话 到 模型说完），返回结束状态。
     pub fn run(&self, session: Id, canvas: Option<Id>, text: &str, cancel: &AtomicBool, emit: &mut dyn FnMut(SessionEvent)) -> Status {
-        self.turn(session, canvas, text, cancel, emit).unwrap_or_else(Status::Failed)
+        self.run_with(session, canvas, text, &Picks::default(), cancel, emit)
+    }
+
+    /// 同 `run`，用户那句话还附着选中的东西 / 演示要求（`Picks`）。
+    pub fn run_with(&self, session: Id, canvas: Option<Id>, text: &str, picks: &Picks, cancel: &AtomicBool, emit: &mut dyn FnMut(SessionEvent)) -> Status {
+        self.turn(session, canvas, text, picks, cancel, emit).unwrap_or_else(Status::Failed)
     }
 
     /// 按顺序追加几条消息，一次操作（工具调用和结果要一起写，见 kb-command chat_append）。
@@ -201,7 +207,7 @@ impl Chat {
     }
 
     /// 本轮请求带的消息：开头定一次，整轮工具循环不变。先看要不要压缩，再在用户那句话前面附上白板概要（有变化才附），写进会话。
-    fn open(&self, session: Id, canvas: Option<Id>, text: &str, cancel: &AtomicBool) -> Result<Window, String> {
+    fn open(&self, session: Id, canvas: Option<Id>, text: &str, picks: &Picks, cancel: &AtomicBool) -> Result<Window, String> {
         let mut all = self.engine.store().messages(session).map_err(|e| e.to_string())?;
         if self.compact(session, &all, cancel)? {
             all = self.engine.store().messages(session).map_err(|e| e.to_string())?;
@@ -209,7 +215,8 @@ impl Chat {
         let w = Window::of(&all, self.since);
         let sent: Vec<&str> = w.raw(&all).flat_map(|m| &m.blocks).filter_map(|b| if let Block::Context { text } = b { Some(text.as_str()) } else { None }).collect();
         let lines = shorten_lines(&canvas_summary(&self.engine.store().snapshot(), self.engine.settings(), canvas, self.engine.settings().summary.max_items), self.engine.store())?;
-        let blocks: Vec<Block> = board_context::context(&sent, &lines).map(|text| Block::Context { text }).into_iter().chain([Block::Text { text: text.into() }]).collect();
+        let picked = if picks.is_empty() { None } else { Some(picks.block(self.engine.store(), self.engine.settings())?) };
+        let blocks: Vec<Block> = board_context::context(&sent, &lines).map(|text| Block::Context { text }).into_iter().chain([Block::Text { text: text.into() }]).chain(picked).collect();
         self.append(session, &[(Role::User, &blocks[..])], Actor::User)?;
         Ok(w)
     }
@@ -254,8 +261,8 @@ impl Chat {
         Ok(TurnRequest { system: self.system.clone(), tools: self.tools.clone(), history })
     }
 
-    fn turn(&self, session: Id, canvas: Option<Id>, text: &str, cancel: &AtomicBool, emit: &mut dyn FnMut(SessionEvent)) -> Result<Status, String> {
-        let window = self.open(session, canvas, text, cancel)?;
+    fn turn(&self, session: Id, canvas: Option<Id>, text: &str, picks: &Picks, cancel: &AtomicBool, emit: &mut dyn FnMut(SessionEvent)) -> Result<Status, String> {
+        let window = self.open(session, canvas, text, picks, cancel)?;
         // 这一轮里改了白板的操作：一轮说完作为"一次动作"交给界面，一键撤销（聊天消息本身不算）。
         let mut done_ops: Vec<String> = Vec::new();
         let mut created: Vec<Id> = Vec::new();

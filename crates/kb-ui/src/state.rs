@@ -36,6 +36,8 @@ pub struct UiState {
     pub(crate) tag_seen: bool,
     /// 页滚动条每条的记忆（widgets/rail.rs）。
     pub(crate) rail: HashMap<Id, Rail>,
+    /// 抓手上一次被点（没拖开）的时刻：两下够近就是双击（widgets/grip.rs）。
+    pub(crate) grip_click: Option<f64>,
 }
 
 /// 一条页滚动条：上次见到的滚动量和它变的时刻（滚过不久才清楚）、按下时抓住滑块的哪一点（-1 = 没在拖）。

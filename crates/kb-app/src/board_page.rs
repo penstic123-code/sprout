@@ -525,6 +525,8 @@ impl Page for BoardPage {
         let Some(l) = cx.live.as_deref_mut() else { return };
         let now = l.start.elapsed().as_secs_f64();
         let reduced = crate::os_motion::reduced();
+        // 聊天栏拖宽：白板露出来那块左边挪了多少，镜头跟着挪一半，那块的中心点不动。
+        l.stage.view.pan[0] += f64::from(cx.chat.take_shift()) * l.stage.view.dpr / 2.0;
         // 相机飞一步（到了就进框）；工具条按飞完的当前空间取后台结果。
         l.stage.begin(self.shown(l.stage.camera.here()), now, reduced);
         let here = l.stage.camera.here();
@@ -609,6 +611,8 @@ impl Page for BoardPage {
         let far = board.lod() != kb_theme::Lod::Card;
         self.toolbar.note(snap, board.index().region_at([(area[0] + area[2]) / 2.0, (area[1] + area[3]) / 2.0]));
         let ai = cx.chat.ai.clone();
+        // 白板的选中告诉聊天栏：输入框上方的小片跟着它走。
+        cx.chat.set_selection(self.gesture.selected.iter().copied());
         let pane = &mut *cx.chat;
         let page_zen = self.page.zen();
         let Self { edges, props, float, menu, toolbar, sketch, bar, crumbs, ui: st, page, .. } = self;

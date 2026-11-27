@@ -47,6 +47,16 @@ pub struct ChatPane {
     /// 内边缘的抓手：指着或拖着（指针变左右箭头）；这一帧刚松手（`handle` 把宽存盘）。
     pub grip: bool,
     pub width_done: bool,
+    /// 拖宽这一阵面板宽变了多少（逻辑像素，正 = 变宽）：白板页取走后把镜头挪半个，露出来那块的中心点不动（`take_shift`）。
+    pub shift: f32,
+    /// 白板此刻的选中（实例 / 区域 id，排好序，`set_selection`）：输入框上方的小片跟着它走。
+    pub selection: Vec<Id>,
+    /// 输入框上方这一帧真画出来的小片对应的 id（按屏上顺序，view.rs 每帧写）：× 和发送都按它认。已不在快照里的 id 不在其中。
+    pub shown: Vec<Id>,
+    /// 选中里被小片的 × 去掉（或已随上一句发出去）的：选中一变就清空，小片重新跟着选中走。
+    pub dismissed: HashSet<Id>,
+    /// 下一条消息要用演示板回答（演示钮；发出去后自动关）。
+    pub demo: bool,
     /// 会话列表（从旧到新）和它的面板开没开。
     pub sessions: Vec<Session>,
     pub history: bool,
@@ -107,6 +117,26 @@ impl ChatPane {
     pub fn side(&self, theme: &kb_theme::Theme) -> Option<f32> {
         let r = &theme.ui.chat_width;
         (!self.folded).then(|| self.width.or(crate::layers::chat_open(theme)).unwrap_or(r.min).clamp(r.min, r.max))
+    }
+
+    /// 白板页每帧告诉聊天栏此刻选中了什么；变了就让小片重新跟着选中走。
+    pub fn set_selection(&mut self, ids: impl IntoIterator<Item = Id>) {
+        let mut v: Vec<Id> = ids.into_iter().collect();
+        v.sort();
+        if v != self.selection {
+            self.dismissed.clear();
+            self.selection = v;
+        }
+    }
+
+    /// 选中里还没被去掉的（小片的候选；真画哪些见 `shown`）。
+    pub fn chip_ids(&self) -> Vec<Id> {
+        self.selection.iter().copied().filter(|i| !self.dismissed.contains(i)).collect()
+    }
+
+    /// 取走拖宽累计的宽度变化（逻辑像素）。
+    pub fn take_shift(&mut self) -> f32 {
+        std::mem::take(&mut self.shift)
     }
 
     /// 切到这个会话（会话列表和搜索浮层共用）：丢掉在跑的一轮、收起列表，请求读它的消息。
@@ -359,6 +389,12 @@ impl ChatPane {
                 self.focus_draft = true;
             } else if is(e, "fold") || is(e, "unfold") {
                 self.folded = !self.folded;
+            } else if is(e, "demo") {
+                self.demo = !self.demo;
+            } else if let Event::Clicked(c) = *e
+                && let Some(k) = (0..self.shown.len()).find(|&k| c == view::id("chips").child(k).part("x"))
+            {
+                self.dismissed.insert(self.shown[k]);
             } else if is(e, "pick") {
                 self.set_picking(!self.picking);
             } else if is(e, "keep-board") || is(e, "keep-inbox") {
@@ -408,8 +444,15 @@ impl ChatPane {
                 self.entries.push(Entry::Day(day));
             }
             self.entries.push(Entry::User(text.clone()));
+            // 附着的选中：小片的 id 随这句发出，发出后小片清空（选中还在白板上，下次变了再出）；演示钮发出后关。
+            let ids = std::mem::take(&mut self.shown);
+            if !ids.is_empty() {
+                self.entries.push(Entry::Picks(ids.clone()));
+            }
+            self.dismissed.extend(ids.iter().copied());
+            let picks = kb_ai::Picks { ids, demo: std::mem::take(&mut self.demo) };
             self.status = None;
-            let say = Request::Say { session, canvas, text };
+            let say = Request::Say { session, canvas, text, picks };
             if self.ending.is_empty() {
                 todo.push(Intent::Send(say));
             } else {

@@ -20,6 +20,8 @@ pub enum Entry {
     Proposal { message: Id, index: usize, label: String },
     /// 日期分隔（"今天 · 11月26日"）：换了一天的第一句话之前插一条。消息没有存时间，所以只有这一次打开期间发的话才有（`day_mark`）。
     Day(String),
+    /// 上一句用户的话附着的选中（实例 / 区域 id，画成小片一排）：存下来的 `Block::Picks` 和当场发出的都变成它。
+    Picks(Vec<Id>),
 }
 
 /// 存着的消息 → 条目。工具结果、思考块不显示。
@@ -31,6 +33,7 @@ pub fn from_messages(messages: &[Message]) -> Vec<Entry> {
                 // 整理第二步的材料是程序生成的：只显示第一行。
                 (Role::User, Block::Text { text }) if text.starts_with(kb_ai::AGENDA_HEAD) => out.push(Entry::Faint(kb_ai::AGENDA_HEAD.into())),
                 (Role::User, Block::Text { text }) => out.push(Entry::User(text.clone())),
+                (Role::User, Block::Picks { ids, .. }) if !ids.is_empty() => out.push(Entry::Picks(ids.clone())),
                 (Role::Assistant, Block::Text { text }) => out.push(Entry::Ai(text.clone())),
                 (Role::Assistant, Block::ToolUse { name, input, .. }) => out.push(tool(name, input)),
                 (_, Block::CanvasRef { canvas_id, rev }) => out.push(Entry::Canvas { region: *canvas_id, rev: *rev }),
@@ -79,6 +82,17 @@ pub fn card_ref(brief: Option<&str>, snap: &Snapshot) -> (String, Option<Id>) {
     let title = node.map_or_else(|| b.to_string(), |n| n.title.clone());
     let region = node.and_then(|n| snap.instances.iter().find(|i| i.node == n.id)).map(|i| i.region);
     (title, region)
+}
+
+/// 一枚小片要显示的东西：（标题, 是不是框, 缩影上标题线的区域色）。id 已经不在快照里（卡删了、框没了）就是 None，不画。
+/// 卡取它所在区域的色；框取名字、没有颜色（缩影是托盘）。
+pub fn chip_of(id: Id, snap: &Snapshot, theme: &kb_theme::Theme) -> Option<(String, bool, Option<[f32; 4]>)> {
+    if let Some(r) = snap.regions.get(&id) {
+        return Some((r.name.clone(), true, None));
+    }
+    let inst = snap.instance(id)?;
+    let region = snap.regions.get(&inst.region)?;
+    Some((snap.nodes.get(&inst.node)?.title.clone(), false, theme.region_solid(region.style.as_deref()).map(|c| c.0)))
 }
 
 /// 今天的日期分隔文字。

@@ -3,11 +3,13 @@
 mod button;
 pub mod chat_list;
 mod check;
+pub mod chips;
 pub mod capsule;
 mod divider;
 mod drop_title;
 mod glyph;
 pub mod grip;
+pub mod grip_marks;
 mod icon_button;
 mod link_preview;
 mod list;
