@@ -1,4 +1,4 @@
-//! 导入（design/inbox.md 第 5 节）：库外的文件、文件夹、Obsidian 库 → 收集盒里的卡；投递口监听。
+//! 导入（design/inbox.md 第 5 节）：库外的文件、文件夹、Obsidian 库、别的 AI 的对话导出 → 收集盒里的卡；投递口监听。
 //!
 //! 一条管线：来源 → 附件进 files/（`Store::import_file`）→ 建卡（每 `[import] chunk` 张拼成一个 `batch`，交给调用方执行）
 //! → 取文字（`import_file` 放好文件就排进 kb-reader 的队列，见 `Vault::on_import`，这里不管）。
@@ -11,6 +11,7 @@
 //! 导出（`export`，design/export.md）是反方向：快照 → 库外的 Markdown 文件夹和 JSON Canvas，同一套 `Cancel` / `Handle`、
 //! 同样形状的 `Event` / `Report`，在自己的 kb-export 线程上跑，只读不写库。
 
+mod chat;
 mod drop_box;
 pub mod export;
 mod links;

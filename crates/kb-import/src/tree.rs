@@ -8,13 +8,15 @@ use std::{
 
 use kb_domain::media::Media;
 
-/// 认得的文件种类；别的文件（`.canvas`、`.docx`……）不导入。
+/// 认得的文件种类；别的文件（`.canvas`、`.docx`、`.zip`……）不导入。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
     Markdown,
     Text,
     Media(Media),
     Pdf,
+    /// `.json`：可能是别的 AI 的对话导出，是不是由内容定（chat.rs）。
+    Json,
 }
 
 impl Kind {
@@ -24,6 +26,7 @@ impl Kind {
             "md" => Some(Kind::Markdown),
             "txt" => Some(Kind::Text),
             "pdf" => Some(Kind::Pdf),
+            "json" => Some(Kind::Json),
             _ => Media::of(name).map(Kind::Media),
         }
     }

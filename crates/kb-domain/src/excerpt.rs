@@ -1,6 +1,8 @@
 //! 摘录的出处（design/reading.md 第 3 节）：frontmatter 字段 `excerpt_at`，单行 JSON，只记**位置**；
 //! 书是谁由 `excerpt_of` 关系说。字段不叫 `source`（Obsidian 常用）。
 //! 它躺在笔记的属性里（`Props`，原文一字不改写回），类型只在这里认：存储层建索引、命令层写入都经它。
+//! 导入的对话（design/inbox.md 5.3）也是来源卡：正文一轮一个 `## 序号 · 说话人` 标题，摘录的位置是第几轮（`turn`）。
+//! 这个标题的写法只在这里：导入照它写、编辑页回跳照它认。
 
 use serde::{Deserialize, Serialize};
 
@@ -19,6 +21,9 @@ pub struct Excerpt {
     /// EPUB 的标准 CFI。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cfi: Option<String>,
+    /// 对话的第几轮（从 1 数，`turn_head` 里的序号）；page、cfi、turn 三选一。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<u32>,
     /// PDF 的矩形 [x, y, w, h]，页面自己的坐标（点）；EPUB 为空。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rects: Vec<[f32; 4]>,
@@ -41,14 +46,25 @@ impl Excerpt {
     }
 }
 
+/// 对话第 n 轮的标题字（不带 `## `）：序号在前，内容里自己写的标题几乎不会撞上。
+pub fn turn_head(n: u32, who: &str) -> String {
+    format!("{n} · {who}")
+}
+
+/// 标题字是第几轮；不是 `turn_head` 的写法是 None。
+pub fn turn_of(head: &str) -> Option<u32> {
+    head.split_once(" · ")?.0.parse().ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn 属性往返() {
-        let e = Excerpt { page: Some(12), cfi: None, rects: vec![[72.0, 410.5, 380.2, 14.0]], quote: "前后 \"各\" 一小段".into(), at: "2026-11-25".into() };
+        let e = Excerpt { page: Some(12), cfi: None, turn: None, rects: vec![[72.0, 410.5, 380.2, 14.0]], quote: "前后 \"各\" 一小段".into(), at: "2026-11-25".into() };
         assert_eq!(Excerpt::of(&vec![(KEY.into(), e.raw())]), Some(e));
         assert_eq!(Excerpt::of(&vec![(KEY.into(), " 坏的".into())]), None);
+        assert_eq!(turn_of(&turn_head(12, "我")), Some(12));
     }
 }

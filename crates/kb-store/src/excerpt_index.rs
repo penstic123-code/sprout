@@ -23,7 +23,7 @@ pub fn of_book(c: &Connection, book: Id) -> Result<Vec<(Id, Excerpt)>> {
     let mut st = c.prepare_cached("SELECT node, page, cfi, rects FROM excerpt_index WHERE book=?1 ORDER BY page, node")?;
     let rows = st.query_map([book.to_string()], |r| {
         let rects: String = r.get(3)?;
-        let at = Excerpt { page: r.get(1)?, cfi: r.get(2)?, rects: serde_json::from_str(&rects).expect("表里只写合法的 JSON"), quote: String::new(), at: String::new() };
+        let at = Excerpt { page: r.get(1)?, cfi: r.get(2)?, turn: None, rects: serde_json::from_str(&rects).expect("表里只写合法的 JSON"), quote: String::new(), at: String::new() };
         Ok((r.get::<_, String>(0)?.parse().expect("表里只写合法的 id"), at))
     })?;
     rows.collect()

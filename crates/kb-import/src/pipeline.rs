@@ -2,6 +2,8 @@
 //! 构造时只读：走文件夹、读笔记、解析链接、判重、先定好每张卡的 id 和它在 notes/ 里的文件名；
 //! 真正往 files/ 复制附件推迟到这个单元被拼进一批时（`steps`），取消了的就不复制；复制只有这一条路（导入线程上的 `Store::import_file`），
 //! 图片、音频、视频、PDF 都是放好之后交 `create`，命令线程上不复制大文件。
+//! 对话导出（`Kind::Json`，chat.rs 按内容认）一个文件出好几张卡：每段对话一个单元（`Unit::Chat`），一律是草稿（是要每日整理摘成卡的原始材料），
+//! 原文件也放进 files/、正文末尾一行链到它（原始材料保留）。认不出的 `.json`：在文件夹里跳过，单独导入就报错（投递口里的就留在原处）。
 //! 文件夹的主题卡不是单独的单元：成员的单元里带着"必要时先建主题卡、再连成员"，所以一批里的成员总连着它们的主题卡，中途取消文件夹结构也是全的。
 
 use std::{
@@ -15,6 +17,7 @@ use kb_domain::{media, Id, Import, Snapshot, Status, Store};
 use serde_json::{json, Value};
 
 use crate::{
+    chat,
     links::{self, Link},
     note,
     tree::{Kind, Tree},
@@ -71,13 +74,30 @@ struct Card {
     links: Vec<Link>,
 }
 
+/// 一个单元：一个文件的卡（`tree.entries` 的下标），或对话导出里的一段对话（`Pipeline::chats` 的下标）。
+#[derive(Clone, Copy, Debug)]
+pub enum Unit {
+    File(usize),
+    Chat(usize),
+}
+
+/// 一段对话的卡：先定好的 id、出自哪个导出文件（复制原文件、链回它）。
+struct Chat {
+    id: Id,
+    /// 已在库里（同标题、同正文）：不再建。
+    twin: bool,
+    entry: usize,
+    title: String,
+    body: String,
+}
+
 pub struct Pipeline {
     tree: Tree,
     status: Status,
     cards: Vec<Option<Card>>,
+    chats: Vec<Chat>,
     topics: Vec<Topic>,
-    /// 每个单元是一张卡（`tree.entries` 的下标）。
-    units: Vec<usize>,
+    units: Vec<Unit>,
     /// 附件放进 files/ 后的名字（复制过一次就记住；None = 放不进）。
     copied: HashMap<usize, Option<String>>,
     /// 来源只是一个文件时，调用方已经读进来的字节（投递口读过一遍算操作 id）：读文字、复制附件都用它，不再读第二遍。
@@ -87,17 +107,27 @@ pub struct Pipeline {
 impl Pipeline {
     pub fn new(source: &Path, status: Status, snap: &Snapshot, shared: &mut Shared, store: &dyn Store, preread: Option<Vec<u8>>) -> Result<Pipeline, String> {
         let tree = Tree::read(source)?;
-        let preread = preread.filter(|_| tree.entries.len() == 1 && tree.path(0) == source);
+        let single = tree.entries.len() == 1 && tree.path(0) == source;
+        let preread = preread.filter(|_| single);
         let n = tree.entries.len();
         // 先读笔记、解析链接：被笔记引用的附件跟着笔记走，不单独成卡。
         let mut notes: Vec<Option<(note::Source, Vec<Link>)>> = (0..n).map(|_| None).collect();
         let mut linked = vec![false; n];
+        let mut convs: Vec<Vec<chat::Conversation>> = (0..n).map(|_| Vec::new()).collect();
         for (i, e) in tree.entries.iter().enumerate() {
             let text = match (e.kind, &preread) {
-                (Kind::Markdown | Kind::Text, Some(data)) => String::from_utf8(data.clone()).map_err(|err| format!("读不了 {}：{err}", e.rel))?,
-                (Kind::Markdown | Kind::Text, None) => fs::read_to_string(tree.path(i)).map_err(|err| format!("读不了 {}：{err}", e.rel))?,
+                (Kind::Markdown | Kind::Text | Kind::Json, Some(data)) => String::from_utf8(data.clone()).map_err(|err| format!("读不了 {}：{err}", e.rel))?,
+                (Kind::Markdown | Kind::Text | Kind::Json, None) => fs::read_to_string(tree.path(i)).map_err(|err| format!("读不了 {}：{err}", e.rel))?,
                 _ => continue,
             };
+            if e.kind == Kind::Json {
+                match chat::read(&text) {
+                    Some(c) => convs[i] = c,
+                    None if single => return Err(format!("认不出 {}：不是 ChatGPT 或 Claude 的对话导出", e.rel)),
+                    None => {}
+                }
+                continue;
+            }
             let src = if e.kind == Kind::Markdown { note::read(&text) } else { note::Source { body: text, aliases: vec![], props: String::new(), id: None } };
             let found = if e.kind == Kind::Markdown { links::find(&tree, e.folder(), &src.body) } else { Vec::new() };
             for l in &found {
@@ -106,8 +136,27 @@ impl Pipeline {
             notes[i] = Some((src, found));
         }
         let mut cards: Vec<Option<Card>> = (0..n).map(|_| None).collect();
+        let mut chats = Vec::new();
         let mut units = Vec::new();
         for (i, e) in tree.entries.iter().enumerate() {
+            if e.kind == Kind::Json {
+                for c in std::mem::take(&mut convs[i]) {
+                    let body = c.body();
+                    let twin = shared.twin(snap, &c.title, &body);
+                    let id = match twin {
+                        Some(id) => id,
+                        None => {
+                            let id = c.at.map_or_else(|| born(&tree.path(i)), |t| Id(ulid::Ulid::from_datetime(t).0));
+                            shared.used.insert(id);
+                            store.claim_stem(id, &c.title).map_err(|err| err.to_string())?;
+                            id
+                        }
+                    };
+                    units.push(Unit::Chat(chats.len()));
+                    chats.push(Chat { id, twin: twin.is_some(), entry: i, title: c.title, body });
+                }
+                continue;
+            }
             if linked[i] {
                 continue;
             }
@@ -123,19 +172,23 @@ impl Pipeline {
                 }
             };
             cards[i] = Some(card);
-            units.push(i);
+            units.push(Unit::File(i));
         }
         let topics = topics(&tree, &mut cards, snap, store)?;
-        Ok(Pipeline { tree, status, cards, topics, units, copied: HashMap::new(), preread })
+        Ok(Pipeline { tree, status, cards, chats, topics, units, copied: HashMap::new(), preread })
     }
 
-    pub fn units(&self) -> &[usize] {
+    pub fn units(&self) -> &[Unit] {
         &self.units
     }
 
     /// 这个单元要交的几步命令（batch 的 `commands`）；空 = 不用做（已在库里、也已经连在主题卡里）。
     /// 卡要连进的主题卡还没交出就先建它（上级的主题卡更先），再连成员。
-    pub fn steps(&mut self, unit: usize, store: &dyn Store) -> Vec<Value> {
+    pub fn steps(&mut self, unit: Unit, store: &dyn Store) -> Vec<Value> {
+        let unit = match unit {
+            Unit::File(i) => i,
+            Unit::Chat(k) => return self.chat(k, store),
+        };
         let card = self.cards[unit].as_ref().expect("单元都有卡");
         let (id, twin, join) = (card.id, card.twin, card.join);
         let mut steps = if twin { Vec::new() } else { self.entry(unit, store) };
@@ -162,6 +215,19 @@ impl Pipeline {
         }
     }
 
+    /// 一段对话的 `create` 步：草稿，正文后面一行链到放进 files/ 的原导出文件（放不进就不链）。
+    fn chat(&mut self, k: usize, store: &dyn Store) -> Vec<Value> {
+        let c = &self.chats[k];
+        if c.twin {
+            return Vec::new();
+        }
+        let (id, title, entry) = (c.id.to_string(), c.title.clone(), c.entry);
+        let original = copy(&self.tree, self.preread.as_deref(), &mut self.copied, store, entry).map_or(String::new(), |f| format!("[{f}](<../{}/{f}>)
+", media::FILES_DIR));
+        let body = format!("{}{original}", self.chats[k].body);
+        vec![json!({ "name": "create", "args": { "id": id, "title": title, "body": body, "status": Status::Draft } })]
+    }
+
     /// 一张还不在库里的卡：它的 `create` 步。
     fn entry(&mut self, i: usize, store: &dyn Store) -> Vec<Value> {
         let card = self.cards[i].as_ref().expect("单元都有卡");
@@ -169,6 +235,7 @@ impl Pipeline {
         let e = &self.tree.entries[i];
         let title = e.stem().to_string();
         let step = match e.kind {
+            Kind::Json => unreachable!("对话导出走 Unit::Chat"),
             Kind::Markdown | Kind::Text => {
                 let card = self.cards[i].as_ref().expect("单元都有卡");
                 let src = card.note.as_ref().expect("笔记读过");
