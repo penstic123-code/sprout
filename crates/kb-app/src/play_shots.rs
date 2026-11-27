@@ -1,5 +1,5 @@
 //! 播放的离屏截图（`kb-app <临时库> --shots play <目录>`，play_view.rs）：两种窗口各一套——
-//! 停在中间一张（`rest`）、往后换一张滑到一小半（`slide`，弹簧先快，这时已走了大半）、第一张（`first`）、最后一张（`last`）、
+//! 进来飞到四分之一（`fly-in`）、停在中间一张（`rest`）、回车开聚焦看（`focus`）、Esc 飞回去四分之一（`fly-out`）、往后换一张滑到一小半（`slide`，弹簧先快，这时已走了大半）、第一张（`first`）、最后一张（`last`）、
 //! 有照片的那张（`image`），框里有子框时再一张停在子框上（`inner`，右上角"进入"）。
 //! 播的是卡最多的框，照片那张播它所在的那块；后面的白板以能看见整个框的缩放对着它，播放不动镜头。
 //! 每帧的步骤和窗口一样：白板（stage.rs）→ kb-ui 一帧里播放那一层 → 合成。
@@ -15,6 +15,7 @@ use crate::{
     layers::{self, Pass},
     page::Nav,
     play_order,
+    focus_view::{self, FocusView},
     play_view::{In, PlayView},
     shots::{Env, SIZES, Shooter, plain},
     stage::{self, Stage},
@@ -28,6 +29,7 @@ struct Shot<'a> {
     ui: UiState,
     nav: Nav,
     play: PlayView,
+    focus: FocusView,
     now: f64,
     /// 播放那一层每帧花的时间（毫秒，只算 play_view 的 frame，不含白板和出图）。
     cost: Vec<f64>,
@@ -57,9 +59,19 @@ pub fn run(c: &Env) {
         let tag = crate::shots::tag(size);
         let mut sh = Shot::new(&theme, snap, &root, &cull, size, frame);
         let mid = cards.len() / 2;
+        sh.settle();
         sh.play.open(snap, &theme, Some(frame), at(mid.saturating_sub(1)));
+        let quarter = theme.transition("play_view").ms as f64 / 4000.0;
+        sh.run_for(quarter);
+        sh.shoot(&mut s, &format!("{tag}-fly-in"));
         sh.settle();
         sh.shoot(&mut s, &format!("{tag}-rest"));
+        // 回车：中间那张开聚焦看（压在播放上面），Esc 落回中间那张。
+        sh.play.open_current(snap, &theme);
+        sh.settle();
+        sh.shoot(&mut s, &format!("{tag}-focus"));
+        sh.focus.close();
+        sh.settle();
         sh.play.step(1);
         sh.run_for(0.09);
         sh.shoot(&mut s, &format!("{tag}-slide"));
@@ -70,12 +82,18 @@ pub fn run(c: &Env) {
             sh.play.step(by);
             sh.run_for(0.5);
         }
+        // Esc：当前那张飞回板上，飞到四分之一一张。
+        sh.settle();
+        sh.play.close();
+        sh.run_for(quarter);
+        sh.shoot(&mut s, &format!("{tag}-fly-out"));
         let mut c = std::mem::take(&mut sh.cost);
         c.sort_by(f64::total_cmp);
         let at = |q: f64| c[((c.len() - 1) as f64 * q) as usize];
         eprintln!("{tag} 播放每帧（毫秒）：中位 {:.2}，P99 {:.2}，最大 {:.2}，共 {} 帧", at(0.5), at(0.99), c[c.len() - 1], c.len());
 
         let mut sh = Shot::new(&theme, snap, &root, &cull, size, frame);
+        sh.settle();
         sh.play.open(snap, &theme, Some(frame), None);
         sh.settle();
         sh.shoot(&mut s, &format!("{tag}-first"));
@@ -85,6 +103,7 @@ pub fn run(c: &Env) {
         let picks = [("image", image), ("inner", inner.map(|i| (Some(frame), cards[i].inst)))];
         for (name, (space, inst)) in picks.into_iter().filter_map(|(n, p)| Some((n, p?))) {
             let mut sh = Shot::new(&theme, snap, &root, &cull, size, space.unwrap_or(frame));
+            sh.settle();
             sh.play.open(snap, &theme, space, Some(inst));
             sh.settle();
             sh.shoot(&mut s, &format!("{tag}-{name}"));
@@ -100,28 +119,35 @@ impl<'a> Shot<'a> {
         stage.install(cull.clone());
         stage.view.zoom = 0.45;
         stage.view.center_on(cull.spaces.pos_in(snap, cull.spaces.at[&frame], 0));
-        Shot { theme, snap, root, stage, ui: UiState::default(), nav: Nav::new(), play: PlayView::default(), now: 0.0, cost: Vec::new() }
+        Shot { theme, snap, root, stage, ui: UiState::default(), nav: Nav::new(), play: PlayView::default(), focus: FocusView::default(), now: 0.0, cost: Vec::new() }
     }
 
     fn step(&mut self) -> (DrawList, bool) {
         let theme = self.theme;
         self.stage.take_built();
         self.stage.begin(None, self.now, false);
-        let ui = kb_scene::Ui { ..plain(None) };
+        let ui = kb_scene::Ui { hidden: self.play.hidden(), ..plain(None) };
         let frame = self.stage.draw(self.snap, theme, &ui, None, self.now);
         let [w, h] = [self.stage.view.size[0] as f32, self.stage.view.size[1] as f32];
         let input = Input::default();
         let dpr = self.stage.view.dpr as f32;
-        let pass = Pass { theme, input: &input, dpr, now: self.now, reduced: false, win: [w, h], search: None, zen: false };
-        let f = In { theme, snap: self.snap, area: [0.0, 0.0, w, h], win: [w, h], input: &input, root: Some(self.root), now: self.now, reduced: false, dpr };
+        let card = self.play.hidden().and_then(|i| self.stage.board.index().rect(i));
+        let pass = Pass { theme, input: &input, dpr, now: self.now, reduced: false, win: [w, h], search: None, zen: self.play.shown() };
+        let f = In { theme, snap: self.snap, area: [0.0, 0.0, w, h], win: [w, h], input: &input, root: Some(self.root), now: self.now, reduced: false, dpr, layer: crate::layers::PLAY, card, hide: self.focus.hidden() };
         let mut busy = false;
         let play = &mut self.play;
         let cost = &mut self.cost;
+        let focus = &mut self.focus;
+        let fin = focus_view::In { theme, snap: self.snap, area: [0.0, 0.0, w, h], win: [w, h], input: &input, root: Some(self.root), now: self.now, reduced: false, dpr, card: play.centre(), layer: crate::layers::PLAY };
         let (_, mut out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| {
             let t = std::time::Instant::now();
             busy = play.frame(ui, &f);
             cost.push(t.elapsed().as_secs_f64() * 1000.0);
+            busy |= focus.frame(ui, &fin);
         });
+        if let Some((inst, node, from)) = self.play.take_focus() {
+            self.focus.open(inst, node, from);
+        }
         let mut list = frame.list;
         list.items.append(&mut out.list.items);
         self.now += 1.0 / 60.0;

@@ -12,9 +12,9 @@ use kb_domain::{Id, Snapshot};
 use kb_motion::Motion;
 use kb_scene::{draw::{Prim, Rect}, page::{self, Mode, Sheet}};
 use kb_theme::{FocusRule, Theme};
-use kb_ui::{Event, Icon, Input, Ui, id::Id as UiId};
+use kb_ui::{Event, Icon, Input, Layer, Ui, id::Id as UiId};
 
-use crate::{float_bar::enter, layers::COVER, ops::Request, page_doc::DocFetch, page_keys::End, page_typing::Typing, page_view::Origin};
+use crate::{float_bar::enter, ops::Request, page_doc::DocFetch, page_keys::End, page_typing::Typing, page_view::Origin};
 
 #[derive(Default)]
 pub struct FocusView {
@@ -41,6 +41,7 @@ struct Open {
 }
 
 /// 一帧要的东西。area：白板露出来的那块（屏幕像素）；card：这张卡这一帧画在板上的哪里。
+/// layer：画在哪一层——平常是 COVER；从播放里打开时是播放那一层（play_view.rs），area 是整窗、card 是播放中间那张，关掉落回那里。
 pub struct In<'a> {
     pub theme: &'a Theme,
     pub snap: &'a Arc<Snapshot>,
@@ -52,6 +53,7 @@ pub struct In<'a> {
     pub reduced: bool,
     pub dpr: f32,
     pub card: Option<Rect>,
+    pub layer: Layer,
 }
 
 fn id() -> UiId {
@@ -139,7 +141,7 @@ impl FocusView {
         })
     }
 
-    /// 画这一帧（COVER 层）；返回还要不要接着画（在飞、页还在后台取）。
+    /// 画这一帧（f.layer 层）；返回还要不要接着画（在飞、页还在后台取）。
     pub fn frame(&mut self, ui: &mut Ui, f: &In) -> bool {
         let Some(o) = self.open.as_mut() else { return false };
         if !self.fetch.poll(o.node, Origin::Card(o.inst), f.snap, f.theme, f.root) {
@@ -174,11 +176,11 @@ impl FocusView {
 
         // 停稳了才接指针：卡上滚轮在卡里翻、点字；点在罩子上飞回；点到卡外先写回。
         let rest = rect == settled && !o.closing;
-        let over = f.input.pointer.filter(|&p| rest && contains(settled, p) && ui.top(p) == COVER);
+        let over = f.input.pointer.filter(|&p| rest && contains(settled, p) && ui.top(p) == f.layer);
         if over.is_some() {
             o.scroll = (o.scroll + f.input.wheel).clamp(0.0, (o.height - (settled[3] - settled[1])).max(0.0));
         }
-        let on_veil = f.input.pressed && f.input.pointer.is_some_and(|p| contains(f.area, p) && !contains(settled, p) && ui.top(p) == COVER);
+        let on_veil = f.input.pressed && f.input.pointer.is_some_and(|p| contains(f.area, p) && !contains(settled, p) && ui.top(p) == f.layer);
         if f.input.pressed && over.is_none() {
             self.typing.end();
         }
@@ -189,7 +191,7 @@ impl FocusView {
         let overlay = self.typing.overlay(f.theme);
 
         let (typing, items, photos) = (&mut self.typing, &mut self.items, &mut self.photos);
-        ui.layer(COVER, |ui| {
+        ui.layer(f.layer, |ui| {
             let c = r.veil.0;
             ui.prims([Prim::Fill { rect: f.area, radius: 0.0, corner: 1.0, color: [c[0], c[1], c[2], c[3] * veil] }]);
             // 飞的途中：按停下来的位置排好的整块，映到此刻的矩形（只有位移和缩放）。

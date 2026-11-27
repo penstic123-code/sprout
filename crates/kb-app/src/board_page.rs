@@ -1,7 +1,7 @@
 //! 白板页面：白板专属的状态（手势、编辑、拖动预览、工具条、面包屑、线按钮、提议、调色盘、手绘）和它的 `Page` 实现：
 //! 输入路由（鼠标落在 kb-ui 哪一层登记过的地方就不给白板，命中表在 kb-ui hits.rs）、命令线程回复的去处、每帧的画法。
 //! 点按和编辑在 canvas.rs，镜头和跳转在 nav.rs，各工具条的意图分发在 intents.rs。
-//! 快捷键：F 聚焦选中的卡，回车打开选中的那一张（卡聚焦看、文件夹和区域进子白板），Esc 按 nav.rs `escape` 的顺序退一步（盖层页开着时键盘只给那一页，见 overlays.rs），Ctrl+F 搜索，Ctrl+L 整理当前空间的布局，Ctrl+Z / Ctrl+Y 撤销重做，
+//! 快捷键：F 聚焦选中的卡，P 播放（play_view.rs；播放开着时键盘只给它），回车打开选中的那一张（卡聚焦看、文件夹和区域进子白板），Esc 按 nav.rs `escape` 的顺序退一步（盖层页开着时键盘只给那一页，见 overlays.rs），Ctrl+F 搜索，Ctrl+L 整理当前空间的布局，Ctrl+Z / Ctrl+Y 撤销重做，
 //! Ctrl+V 粘贴图片或文件（命令线程读剪贴板，回来后和拖进来的文件同走 drop_in.rs）。
 
 use std::{
@@ -25,11 +25,12 @@ use crate::{
     edge_bar::EdgeBar,
     edit::{self, Editing},
     focus_view::{self, FocusView},
+    play_view::{self, PlayView},
     float_bar::{self, FloatBar},
     media_probe::Probe,
     views::Views,
     interact::Interact,
-    layers::{self, COVER, INK, LINES, Pass},
+    layers::{self, COVER, INK, LINES, PLAY, Pass},
     note_edit,
     sheet_edit,
     ops::{Reply, Request},
@@ -109,6 +110,8 @@ pub struct BoardPage {
     comps: crate::comps::Comps,
     /// 双击 / 回车 / 右键"打开"的聚焦看（卡放大到中间，focus_view.rs）；它的"展开"再开下面的编辑页。
     pub focus: FocusView,
+    /// 播放一块白板 / 一个框里的卡（play_view.rs）：浮条"⋯"、右键菜单的"播放"或 P 键开；回车 / 双击中间那张开上面的聚焦看。
+    pub play_view: PlayView,
     /// 沉浸编辑页（盖在白板上）。
     pub page: PageView,
     /// 盖在白板露出来的那块上的几页（闪卡、设置、主页、日程、收集盒、目录、阅读；表在 overlays.rs，同时只开一个）：开着时白板不收键盘。
@@ -153,6 +156,7 @@ impl BoardPage {
             views: Views::default(),
             comps: Default::default(),
             focus: FocusView::default(),
+            play_view: PlayView::default(),
             page: PageView::default(),
             overlays: Overlays::new(read),
             tray: Tray::default(),
@@ -227,6 +231,19 @@ impl BoardPage {
                     }
                 }
             }
+            // 播放开着（上面没开聚焦看、编辑页）：键盘只给播放——左右换卡、Home / End 到头、回车开中间那张、↑ 退出子框、Esc 退一步；白板的快捷键一个都不管。
+            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && self.play_view.active() && !self.focus.active() && !self.page.zen() => {
+                match &event.logical_key {
+                    Key::Named(NamedKey::Escape) => self.escape(cx),
+                    Key::Named(NamedKey::ArrowLeft) => self.play_view.step(-1),
+                    Key::Named(NamedKey::ArrowRight) => self.play_view.step(1),
+                    Key::Named(NamedKey::Home) => self.play_view.step(i32::MIN),
+                    Key::Named(NamedKey::End) => self.play_view.step(i32::MAX),
+                    Key::Named(NamedKey::ArrowUp) => _ = self.play_view.up(),
+                    Key::Named(NamedKey::Enter) => self.play_view.open_current(cx.snap, theme),
+                    _ => return false,
+                }
+            }
             // 沉浸编辑页上 Ctrl+V：字由 egui 贴（page_keys.rs），剪贴板里的图片、文件交命令线程读，回来插进这张纸（drop_in.rs）。
             WindowEvent::KeyboardInput { event, .. }
                 if self.page.zen() && event.state == ElementState::Pressed && l.ctrl && !l.shift && matches!(&event.logical_key, Key::Character(c) if c.eq_ignore_ascii_case("v")) =>
@@ -268,6 +285,7 @@ impl BoardPage {
                     ("f", false, _) => self.toggle_focus(cx),
                     ("n", false, _) if !l.alt => self.new_card(cx),
                     ("i", false, _) => self.tray.toggle(),
+                    ("p", false, _) => self.play_selected(cx),
                     ("-", false, _) => self.zoom_key(cx, -1.0),
                     ("=" | "+", false, _) => self.zoom_key(cx, 1.0),
                     _ => return false,
@@ -447,6 +465,7 @@ impl Page for BoardPage {
         if what.is_place() {
             self.drop_targets();
             self.focus.close();
+            self.play_view.close();
             for o in self.overlays.all() {
                 o.close();
             }
@@ -483,7 +502,7 @@ impl Page for BoardPage {
         }
         // 沉浸编辑页开着：聊天面板先收起（左下角的圆钮还在，点了照常叫出来），关上时还原。
         // 闪卡复习页、阅读页同样沉浸（restyle-v3.md P12c、S7）：导航退下、聊天收起。
-        let zen = self.page.zen() || self.overlays.recall.studying() || self.overlays.read.zen();
+        let zen = self.page.zen() || self.overlays.recall.studying() || self.overlays.read.zen() || self.play_view.shown();
         match (zen, self.zen_fold) {
             (true, None) => self.zen_fold = Some(std::mem::replace(&mut cx.chat.folded, true)),
             (false, Some(folded)) => {
@@ -562,7 +581,7 @@ impl Page for BoardPage {
             views: Some(self.views.feeds()),
             lift: self.gesture.row_lift(),
             preview: self.float.preview(),
-            hidden: self.focus.hidden(),
+            hidden: self.focus.hidden().or(self.play_view.hidden()),
         };
         // 渲染器解不开的图：照片卡近看画占位、远看退回白卡 + 标题。
         l.stage.board.set_missing(l.surface.missing_images());
@@ -600,7 +619,18 @@ impl Page for BoardPage {
         let mut covered = false;
         let focus = &mut self.focus;
         let mut focus_busy = false;
-        let focus_in = focus_view::In { theme, snap, area, win, input: &input, root, now, reduced, dpr, card: focus.hidden().and_then(|i| board.index().rect(i)) };
+        // 播放开着：它铺整窗、画在导航之上（PLAY）；从它里面打开的聚焦看也在那一格、从中间那张飞出来落回去。
+        let play = &mut self.play_view;
+        let playing = play.shown();
+        let full = [0.0, 0.0, win[0], win[1]];
+        let idle = kb_ui::Input::default();
+        let play_in = play_view::In { theme, snap, area: full, win, input: if focus.hidden().is_some() { &idle } else { &input }, root, now, reduced, dpr, layer: PLAY, card: play.hidden().and_then(|i| board.index().rect(i)), hide: focus.hidden() };
+        let focus_in = if playing {
+            focus_view::In { theme, snap, area: full, win, input: &input, root, now, reduced, dpr, card: play.centre(), layer: PLAY }
+        } else {
+            focus_view::In { theme, snap, area, win, input: &input, root, now, reduced, dpr, card: focus.hidden().and_then(|i| board.index().rect(i)), layer: COVER }
+        };
+        let mut play_busy = false;
         let (fields, mut out) = layers::run(&pass, st, cx.nav, |ui| {
             // 沉浸时、或盖层页盖住白板时，白板自己的按钮、浮条、工具条、面包屑、张数都退下（桌面盖着，也不该再接指针）。
             covered = zen || covers;
@@ -625,8 +655,9 @@ impl Page for BoardPage {
                     cover_busy |= ui.layer(o.layer(), |ui| o.frame(ui, &pin));
                 }
             }
-            // 聚焦看：沉浸编辑页开着时桌面盖住了，不画（关纸时露出来）。
+            // 播放、聚焦看：沉浸编辑页开着时桌面盖住了，不画（关纸时露出来）。播放先画，从它里面开的聚焦看压在上面。
             if !page_zen {
+                play_busy = play.frame(ui, &play_in);
                 focus_busy = focus.frame(ui, &focus_in);
             }
             let panels = layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, path, covered, |ui| {
@@ -639,6 +670,10 @@ impl Page for BoardPage {
         });
         if let Some((node, inst)) = self.focus.handle(&out.events) {
             self.page.open(node, Origin::Card(inst));
+        }
+        self.play_view.handle(&out.events, snap, theme);
+        if let Some((inst, node, from)) = self.play_view.take_focus() {
+            self.focus.open(inst, node, from);
         }
         self.page.handle(&out.events, theme, &mut self.sketch);
         for o in self.overlays.all() {
@@ -717,7 +752,7 @@ impl Page for BoardPage {
             self.show_beside(cx, node);
         }
         let Some(l) = cx.live.as_deref_mut() else { return };
-        if frame.animating || page_busy || focus_busy || cover_busy || tray_busy || typed.0 || l.stage.camera.flying() || out.animating || self.spot.busy() || self.tree.busy() || again.is_some_and(|d| d.is_zero()) {
+        if frame.animating || page_busy || focus_busy || play_busy || cover_busy || tray_busy || typed.0 || l.stage.camera.flying() || out.animating || self.spot.busy() || self.tree.busy() || again.is_some_and(|d| d.is_zero()) {
             l.window.request_redraw();
         }
         // 编辑的卡不在当前空间里了（退出它所在的框、进了别的框）：输入框没处放，保存并结束。

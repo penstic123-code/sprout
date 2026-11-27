@@ -1,4 +1,4 @@
-//! 白板上对选中物的操作（浮条"⋯"和右键菜单共用这一份清单和这一处执行）：连线、类型（点开列主题 `[float_bar] kinds`，选一个写 `patch kind`，选中的几张一次撤销；卡页脚的功能名也开同一张）、复制、锁定、闪卡、聚焦、树状图、删除，卡多"打开"，区域和文件夹多"进入"；留白档（`Act::Pad`）只有浮条"⋯"里有。
+//! 白板上对选中物的操作（浮条"⋯"和右键菜单共用这一份清单和这一处执行）：连线、类型（点开列主题 `[float_bar] kinds`，选一个写 `patch kind`，选中的几张一次撤销；卡页脚的功能名也开同一张）、复制、锁定、闪卡、聚焦、树状图、播放、删除，卡多"打开"，区域和文件夹多"进入"；留白档（`Act::Pad`）只有浮条"⋯"里有。
 //! 清单只看选区（`Sel`）：区域没有连线和闪卡，连线和聚焦只给单张卡。删卡连线一起删、删区域卡留下，在命令 `delete` 里（kb-command）。
 
 use kb_domain::Id;
@@ -26,6 +26,8 @@ pub enum Act {
     Flashcard(bool),
     Focus,
     Tree,
+    /// 播放（play_view.rs）：框就播它里面的，卡播它所在的那块、从它开始。
+    Play,
     Delete,
     /// 框的留白档（浮条"⋯"里的"留白"，右键菜单没有）：None = 标准。
     Pad(Option<u8>),
@@ -53,6 +55,7 @@ pub fn more(sel: &Sel) -> Vec<Item> {
         (cards, if sel.flash { item(Act::Flashcard(false), Icon::Cards, "取消闪卡") } else { item(Act::Flashcard(true), Icon::Cards, "闪卡") }),
         (one_card, item(Act::Focus, Icon::Focus, "聚焦")),
         (one_card, item(Act::Tree, Icon::Tree, "树状图")),
+        (sel.single.is_some(), item(Act::Play, Icon::Play, "播放")),
         (true, item(Act::Delete, Icon::Trash, "删除")),
     ];
     all.into_iter().filter(|(on, _)| *on).map(|(_, i)| i).collect()
@@ -69,6 +72,25 @@ pub fn menu(sel: &Sel, frame: bool) -> Vec<Item> {
 }
 
 impl BoardPage {
+    /// P 键：只选中一个就播它（同"⋯ › 播放"），没选或选了好几个就播当前这块白板。
+    pub fn play_selected(&mut self, cx: &mut Cx) {
+        let single = self.gesture.selected.iter().next().copied().filter(|_| self.gesture.selected.len() == 1);
+        self.start_play(cx, single);
+    }
+
+    /// 开始播放：inst 是里面放着东西的框就播它里面的、从第一张开始；是卡就播它所在的那块、从它开始；None 播当前空间。
+    /// 顺序只看位置（play_order.rs），根空间也一样。
+    pub fn start_play(&mut self, cx: &mut Cx, inst: Option<Id>) {
+        let here = cx.live.as_ref().and_then(|l| l.stage.camera.here());
+        let (frame, start) = match inst.and_then(|i| cx.snap.instance(i)) {
+            Some(i) if cx.snap.instances.iter().any(|c| c.parent == Some(i.id)) => (Some(i.id), None),
+            Some(i) => (i.parent, Some(i.id)),
+            None => (here, None),
+        };
+        self.menu.close();
+        self.play_view.open(cx.snap, cx.theme, frame, start);
+    }
+
     /// 在 at 处开类型菜单：选中的卡现在都是同一个功能就勾它。
     pub fn open_kinds(&mut self, cx: &Cx, targets: Vec<Id>, single: Option<Id>, at: [f32; 2]) {
         let mut kinds = targets.iter().filter_map(|&i| cx.snap.instance(i)).filter_map(|i| cx.snap.nodes.get(&i.node)).map(|n| n.kind.as_str());
@@ -99,6 +121,7 @@ impl BoardPage {
                 }
             }
             (Act::Focus, _) => self.toggle_focus(cx),
+            (Act::Play, single) => self.start_play(cx, single),
             (Act::Tree, _) => {
                 // 树状图和聚焦不同时开（临时位置各排各的，不做同步）。
                 self.spot.exit();
