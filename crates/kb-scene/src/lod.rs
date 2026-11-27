@@ -47,7 +47,7 @@ pub fn step(zoom: f64, bounds: &[f64], hysteresis: f64, prev: usize) -> usize {
 mod tests {
     use super::*;
 
-    const RULE: LodRule = LodRule { label_to_card: 0.6, hysteresis: 0.05, middle: 7.0, map: 4.2, band: 0.2, title_room: [0.84, 0.8], title_max: 22.0, title_weight: 600.0, check: [0.72, 1.15], mark: 0.55, read: 9.0, flat: 12.0, corner: 4.0 };
+    const RULE: LodRule = LodRule { label_to_card: 0.6, hysteresis: 0.05, middle: 7.0, map: 4.2, band: 0.2, title_room: [0.84, 0.8], title_max: 22.0, title_weight: 600.0, title_step: 2.0, plain: 40.0, check: [0.72, 1.15], mark: 0.55, read: 9.0, flat: 12.0, corner: 4.0 };
 
     #[test]
     fn two_levels_with_hysteresis() {

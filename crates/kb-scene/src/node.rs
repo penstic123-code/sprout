@@ -102,7 +102,8 @@ impl NodeView<'_> {
         let s = &self.narrowed();
         let mut p = Painter::new(out, self.theme, k, self.dpr, self.seed, s.opacity, self.center);
         let info = self.info();
-        let (b, decors) = self.paper(&mut p, s, k, &info);
+        let (b, decors) = self.geometry(s, k);
+        self.draw_paper(&mut p, s, k, &info, &b, &decors);
         if self.editing {
             return slots::FootHits::default();
         }
@@ -121,12 +122,25 @@ impl NodeView<'_> {
     /// 远看（中间档、地图档）的同一张卡：纸、卡面、页签、边框、装饰（色带、引号、行号栏、背卡……）和近看同一段画，
     /// 纸上的字不画（调用方先把样式里的字调成透明，glance.rs `quiet`），返回（纸的矩形、圆角和角形、装饰让过以后的内容区）：
     /// 放大的标题由 glance.rs 写进内容区。内容区从纸边算（不收内边距）：远看的标题按纸的比例排（lod.rs `title_room`）。
+    /// 纸的短边屏上小于 [lod] plain（逻辑像素）时只画纸面和影：装饰、边框、页签、纸棱在这么小时分辨不出，一屏几百张时却是开销的大头。
     pub fn paint_far(&self, out: &mut Vec<Prim>) -> (Rect, [f32; 2], Rect) {
         let k = self.unit() * self.style.scale;
-        let s = self.style;
+        let r = self.rect();
+        let plain = (r[2] - r[0]).min(r[3] - r[1]) < self.theme.lod.plain * self.dpr;
+        let mut bare = *self.style;
+        if plain {
+            (bare.bevel.width, bare.edge.width, bare.stroke.width, bare.hl.tab) = (0.0, 0.0, 0.0, [0.0, 0.0]);
+        }
+        let s = &bare;
         let mut p = Painter::new(out, self.theme, k, self.dpr, self.seed, s.opacity, self.center);
         let info = self.info();
-        let (b, decors) = self.paper(&mut p, s, k, &info);
+        let (mut b, mut decors) = self.geometry(s, k);
+        if plain {
+            decors.clear();
+            b.rect = r;
+            b.r = sheet::radius(s, k, r);
+        }
+        self.draw_paper(&mut p, s, k, &info, &b, &decors);
         let area = decors.iter().fold(b.rect, |a, d| d.area(a, &b, s, &info));
         (b.rect, [b.r, sheet::corner(s.corner, b.r, b.rect, self.theme.lod.corner * self.dpr)], area)
     }
@@ -146,8 +160,7 @@ impl NodeView<'_> {
 
     /// 纸和纸上的装饰（近看、远看同一段）：背卡、闪卡露出的卡边、标题页签垫在纸下面；纸（影、面、棱、纸边）和远看的纸、纸叠同一处画（sheet.rs）；
     /// 栏目条、行号槽压在纸上；边框；引号、大数字；选中框。
-    fn paper(&self, p: &mut Painter, s: &NodeStyle, k: f32, info: &Info) -> (Geo, Vec<&'static dyn skins::Decoration>) {
-        let (b, decors) = self.geometry(s, k);
+    fn draw_paper(&self, p: &mut Painter, s: &NodeStyle, k: f32, info: &Info, b: &Geo, decors: &[&'static dyn skins::Decoration]) {
         let [x0, y0, x1, y1] = b.rect;
         decors.iter().for_each(|d| d.under(p, &b, s));
         let [down, inset] = s.peek.map(|v| v * k);
@@ -167,7 +180,6 @@ impl NodeView<'_> {
         // 选中框：离纸边一圈墨线，圆角和角形跟着这张纸（marks.rs，ui-redesign.md「白板编辑规矩」选中框）；平时透明，不画。
         let corner = sheet::corner(s.corner, b.r, b.rect, self.theme.lod.corner * self.dpr);
         crate::marks::outline(&mut *p.out, b.rect, b.r, corner, &s.outline, self.content.locked, &self.theme.doodle, self.dpr, s.opacity);
-        (b, decors)
     }
 }
 

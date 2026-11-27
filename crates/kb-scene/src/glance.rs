@@ -86,12 +86,12 @@ pub fn paint(p: &mut Painter, (rect, shape): (Rect, [f32; 2]), area: Rect, s: &N
     let Some((id, title)) = face.title.filter(|(_, t)| !t.is_empty()) else { return };
     // 屏上字号（逻辑像素）：整句写得下的最大字号（行数不限，可写区是内容区宽 title_room[0]、高 title_room[1]），封顶 title_max；
     // 宁可小一点、多折几行也写全，小到 read 为止；read 还写不全就按 read 写满放得下的行、省略号收尾（字多的卡不留白）。
-    // 取整：排版缓存按字号分。照片卡的纸边窄，名字只写一行。待办的标题让出前面的方框（边长随字号）。
+    // 字号按 [lod] title_step 一档取整：排版缓存按字号分，缩放时一批标题不每一像素都重排一遍。照片卡的纸边窄，名字只写一行。待办的标题让出前面的方框（边长随字号）。
     let t = &s.title;
     let d = p.dpr;
     let [mut rw, rh] = crate::lod::title_room([(area[2] - area[0]) / d, (area[3] - area[1]) / d], lod);
     let e = titles.get(id, title, t.tracking, t.line_height, rh / rw);
-    let clamp = |px: f32| px.floor().min(lod.title_max).max(lod.read);
+    let clamp = |px: f32| ((px / lod.title_step).floor() * lod.title_step).min(lod.title_max).max(lod.read);
     let mut px = clamp(e.fit * rw);
     // 方框连后面的空占 check[1] 个字号：宽少了这么多，比例变了，整句放得进的字号重找一次（待办卡少，不缓存）。
     let lead = |px: f32| if face.todo.is_some() { px * lod.check[1] } else { 0.0 };
