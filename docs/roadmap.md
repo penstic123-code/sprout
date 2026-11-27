@@ -521,7 +521,7 @@
 ### 第十批（2026-11-26 夜派）
 
 - PX5 已合（4ac75eb）：编辑页元信息行末区域色签、引文改 2px 区域色竖条（旧大引号和"第一处红"删了）、照片圆角 `r_photo`、"⋯"；搜索面板离顶 12vh（`[ui.search_at]`）、卡行区域色签、笔记行文档图标。欠：元信息"地点""标签"缺数据；搜索面板固定高 576，窗口矮于约 680 出屏；`me_page::region_color`、`chat/view.rs` 和新 `Theme::region_solid` 重复，待合一；`--shots page` 里路径空着没查。
-- S10a 已合（fbb61da）：日程页是系统页 `plan`（`assets/pages/plan.toml`，`Snapshot::SYSTEM_PAGES` 不进"我的页面"），上两栏长期 | 中期（board 画法，查询 `horizon has …`），下四象限（`importance exists` 且 `done ne true`）；点亮一串、拖卡换父都在 kb-app `plan_page/`；四象限纸改凸起（`$plate` + `[elev.tray]`）；本周档空着等 S10b。白板和页面共用落点规则 kb-scene `components::{hits_at, drop_in, parent_in}`。
+- S10a 已合（fbb61da）：日程页是系统页 `plan`（`assets/pages/plan.toml`，`Snapshot::SYSTEM_PAGES` 不进"我的页面"），上两栏长期 | 中期（board 画法，查询 `horizon has …`），下四象限（`importance exists` 且 `done ne true`）；点亮一串、拖卡换父都在 kb-app `plan_page/`；四象限和页上别的块同一张纸（`[component.view]`）；本周档空着等 S10b。白板和页面共用落点规则 kb-scene `components::{hits_at, drop_in, parent_in}`。
 - VW8 已合（bb90941）：主页四块（今天 / 待确认 / 学习进度 / 最近），来源 `progress`、`waiting`，画法 `todo`、`proposals`、`bars`，`View.limit`，块名 15/500 带张数（token `t_block`）。欠：提议行的动作小字、"最近"相对时间（快照没更新时间）；色签颜色按白板 id 取不是区域真色；summary 里 waiting 视图张数恒 0。
 - PX4 已合（ae7cd03）：卡页脚是皮肤数据 `foot`（出处 · 链接图标 + 线数 …… ⋯；照片 = 名字 …… 日期），批注数缺数据不画；`[edge] corner` = 14；连续角不改半径令牌，`corner_path` 把半径当圆弧观感值（k=2 铺开 ×1.84）。欠：卡上 ⋯ 只画了，点击没接。
 - HC1 已合（be9954b）：概念表 `concept` + 整理开头写概念（T6 没建，所以是单独一个 routine 请求，T6 来了并进同一请求）；`[organize.hidden]` 多一个 `batch = 30`。
@@ -552,6 +552,27 @@
 - **pagetitle**：编辑页和聚焦看的大标题能改（`Request::Retitle`，同正文的撤销合并）；用户清空标题也写（patch：User/Cli 空串 = 清掉，AI/MCP 空串当没给；清掉或从空起名不改双链）；"＋"空纸离开发 `Discard(node)`，空不空只在命令线程 `ops::empty` 判；`delete` 加 `nodes`。
 - **mapzoom**（0d774d27）：远看框中心和大小同框、缩放不挪；逐框收成一块（框里多半卡的整句标题字号 `measure::fit` < `[lod] read`，带回差 `band`，walk.rs），块 = 框自己的矩形，名字取放得进的最大字号；远看白卡 + 区域色条（`[lod] strip`）；远看框只有摊开 / 收起，不出微缩；远看连线一对框一条（lift.rs 按远看分键，`[edge.far]` 墨 25%）；缺图（`Renderer::missing_images`）时远看退回白卡 + 色条 + 标题、近看 `[photo]` 淡墨图片线图；子框名字签压到外框签时外框签往上让。删 `cover::place`、`[lod] title_px`、`title_chars`、`$ink55`、`$w_link_far`。欠：示例库 y≈8000 有 6 条两点钢笔线（像测试残留）。
 - **toolbar2**（c5065a3c）：工具条 选取 · 画笔 · 文字 · 卡片 · 白板 · 图片 ｜ 收集盒 · 撤销 · ⋯，只有图标、悬停出名字（kb-ui `hover_tag`，`[motion] tag_delay`，名字 `[toolbar] tags`）；卡片 = N，再点出卡面菜单（`[float_bar] faces`，pop_menu），选的卡面用于之后新卡；收集盒带待整理数（`badge`），点了 = I，对话栏"n 条待整理"删；托盘升起时工具条坐在托盘上面。欠：白板钮没选中时什么都不做——空白板等 PD 的 `form` 列（pd1b）落地后做。
+
+### 第三轮试用修复（2026-11-27）
+
+每包一行，都已合。
+- **pagelook**（已合）：闪卡开始钮贴内容右缘、和大数字同一行（recall_page place.rs）；四象限删掉 `[component.view_matrix]` 的纸覆盖，和页上别的块同一张纸（`[component.view]`）。周历 / 时间线照日程规矩仍躺桌面（`[component.view_calendar]` fill clear）。
+- **cardtool**（已合）：工具条文字 / 卡片是"放一个"的工具（`InkTool::Card/Text`），点钮拿起、在白板点一下（`Action::Tap`）才建，建完回选取，Esc 放下；N 和双击照旧直接建。
+- **kindmenu**（已合）：卡页脚最左是功能名（笔记不写，`FootPart::Kind`），点开「类型」菜单；浮条 / 右键「更多 › 类型」同一张（pop_menu），选中的几张一次 batch 撤销；名单 `[float_bar] kinds`（不含照片、录音等靠文件的功能）。
+- **fixlook**（已合）：浮条卡面 / 边框 / 标题的钮和选项画小真卡（`kb_ui::Sample`，同白板画法），卡面一排末尾色相钮开同一块调色板、写 Tint；挑过封面线图的框展开时线图画在区域名前（`[frame] tab.glyph`）；暖白桌面 #ECE9E4→#F3ECDF、纸 #FDFCFA→#FFFDF8（default.toml 7 个色）。欠：调色板"最近用过"一排没接。
+- **calpaper**（已合）：周历 / 月历 / 日视图 / 时间线删 `[component.view_calendar]` 的纸覆盖，走 `[component.view]`；今天列 `fill2 = $today`（淡日光黄，新 token），删 `desk_hi`。
+- **floatmerge**（已合）：卡模式去掉颜色钮（颜色在卡面一排：样式 · 跟框走 + 七色 · 自选色）；区域 / 混选颜色钮画托盘小图；标题钮画 H 压当前装饰（`Icon::Heading`）。
+- **cardink**（已合）：白板卡上画编辑页的笔迹（kb-scene `card_ink.rs`，后台随快照建一次，`Content.ink`），按卡宽等比缩到字栏、裁在卡里、正文不显示的级别不画。欠：正文改过挂点搬了卡上仍画在原处；皮肤排槽和页面不同时对不齐。
+- **farlook**（已合）：远看的卡走近看同一段画法（`node.rs paint_far`：卡面、页签、边框、皮肤装饰、待办方框、照片），只画放大的标题（字号按 `[lod] title_step` 2px 一档）；纸短边 < `[lod] plain` 只画纸面和影；收起的框是一叠真纸（底下露 3 张取成员卡面色，顶张上部封面 + 下截白纸写名字）。删白卡 + 色条（`[lod] strip`）。restyle-v3 / ui-redesign 远看句子已由包改。欠：整体 perf-gate 要等机器空闲重跑（跑时页面段受别的编译拖累）。
+- **dragback**（已合）：框里拖一张后框中心（子项外接框中心，现算）挪了，框在父级里照比例补位（nest.rs `hold_still` 代替 `push_grown`），落点准、兄弟不动、一次撤销；删"框长大推开兄弟"（`place::push_apart`）；`--fake` 白板拖不动。
+- **plansync**（已合）：打开库时系统页（`SYSTEM_PAGES` = plan）按模板对齐（kb-command `page_sync.rs`，`update_page { sync }`，系统写入不进撤销栈，按标题 + 画法认块，再对齐不改）。
+- **titlesteady**（已合）：远看标题按纸的单位排一次（lod.rs `title_size`，每卡缓存），缩放时整组跟着纸缩、断行不变；屏上到 `[lod] title_min`（7）才省略号；删 `title_step`；地图档标题笔改用 `NodeView::k()`。
+- **mtdeco**（已合）：装饰（`DecoShape` 平涂色块；纸胶带四种、图钉、长尾夹、邮票、邮戳、花 / 太阳 / 云、灯泡 / 对话框 / 小旗、丝带、票根、箭头贴纸）；贴纸名单和默认大小 / 贴哪 / 斜度在 `assets/draw.toml`（`decos`、`[sticker]`）；贴纸小纸按 `deco_cols` 折行、每格画真贴纸。
+- **mtsurface**（已合）：框五种材质 `[frame.look.whiteboard / blackboard / grid / lined / cork]`；卡面加牛皮纸、方格纸、蓝格、横线纸、卡片纸、点阵；纹样一份 `SurfaceStyle` + kb-scene `surface.rs`；黑板上没挑色的笔迹、连线、自由文字换 chalk（从样式缓存读）。欠：正在画的一笔抬笔后才变粉笔白；框里连线的粉笔白保留原透明度。
+- **editfix**（已合）：长串折行（kb-text `OverflowWrap::Anywhere`、kb-scene `measure::wrap` 拆字）；光标那块露出 Markdown 符号（kb-domain `markdown_reveal.rs`，`[ui.page_edit] marker`）。欠：输入法组字碰到符号、跨段选区打字未截图验证；列表露出 `- ` 时左边短墨线可能重复。
+- **inboxfold**（已合）：收集盒拉开那格的头一行能折起（按抽屉名记、本次运行内，`inbox_fold` 过渡）。
+- **kindlook**（已合）：每种常用功能有自己的默认皮肤（问题、想法、来源、定义、公式、概念、摘录），记号是皮肤的 `mark`（kb-scene `skins/mark.rs`）；远看框里短边不到 `[frame] nest` 的子框收成一叠（cover.rs）。
+- **pagescroll**（已合）：滚动位置条（kb-ui `widgets/rail.rs`，编辑页和聚焦看共用）：滑块、h1–h3 刻度、拖 / 点槽 / 点刻度，尺寸颜色在 `[ui.page_scroll]`。
 
 ### 交接（2026-11-26 晚，给接手的协调者窗口）
 

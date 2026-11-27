@@ -85,6 +85,7 @@ data = { title = "本周", show = "calendar", span = "week", query = { filter = 
 ```
 
 - **默认页是数据，不是代码**：第一次点侧边栏的"规划"/"主页"，库里还没有对应 `template` 的页面，就跑一次 `update_page { template }` 建出来；之后它就是用户的普通页面，随便改、删。"恢复默认"= 再建一次。
+- **日程是版面固定的系统页**，模板（`assets/pages/plan.toml`）是它上面块的唯一来源：打开库时命令层把页面和模板对齐（缺的块补上、块的位置大小回到模板的，id 和块里的数据不动；按标题加画法认块），这是系统写入，不进撤销栈；再对齐什么都不改。主页用户能改，不对齐。
 - **主页**（`assets/pages/home.toml`）：j 的主页是固定四张纸、一个摆放函数，四块仍是下面这些视图组件，只是摆放先由主题数决定，用户自己搭页面往后放（[ui-redesign.md](ui-redesign.md)「主页规矩」）。打开软件先看主页还是白板，待主人定，见 [restyle-v3.md](restyle-v3.md) 第 5 节。
 - 主页内容：今天的待办（`today` × `list`）、学习进度（`progress` × `list`）、最近的笔记（全部卡按 `updated` 倒序 × `gallery`，限几张）、待确认的提议（`waiting` × `list`）。
 

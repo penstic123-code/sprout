@@ -16,7 +16,7 @@
 | `label` | 手写字（`font_hand`），写在末端旁边 |
 | `deco` | 贴纸名，对应主题 `[deco.<名>]`；这时 `points` 只有两点：贴纸的横轴从第一点到第二点（长度就是大小，方向就是旋转） |
 | `members` / `anchor` / `fit` | 跟着卡走。`fit = false`：anchor 是成员中心的外接框，圈保持和卡的空隙（手画的圈）。`fit = true`：anchor 是成员卡片矩形的并，按"九宫格"映射：落在框里的部分跟着框伸缩，框外的部分保持到最近一条边的距离（框、下划线、角上的贴纸、卡和卡之间的箭头都对） |
-| `page` | 画在编辑页上：笔记 id + 挂点（字 / 页边 / 页顶）+ `home`，points 相对挂点（kb-domain `page_anchor.rs`，见 editor.md「在页上画」）；这时 `region` 是 Id(0)、不进白板 |
+| `page` | 画在编辑页上：笔记 id + 挂点（字 / 页边 / 页顶）+ `home`，points 相对挂点（kb-domain `page_anchor.rs`，见 editor.md「在页上画」）；这时 `region` 是 Id(0)、不进白板空间；白板卡上按卡宽缩着画（editor.md「在页上画」） |
 
 一条笔迹一次 `Change::Stroke`，撤销、日志、橡皮擦都和手画的一样。
 
@@ -26,7 +26,7 @@
 
 一份配方变成图元只在 kb-scene `pencil.rs`（`brush`）：每遍一条带子，干净时是实心多边形，有颗粒时铺 `Grain`。卡片边框用的铅笔笔触（`[pencil]`）不变。
 
-默认一套：`pen` 细笔、`pencil` 铅笔、`marker` 马克笔、`highlighter` 荧光笔、`watercolor` 水彩、`crayon` 蜡笔、`dashed` 虚线。颜色都写 token（`$ink`、`$mark`、`$wash`）或色板，换调色板跟着变。按[视觉语言](visual-language.md)：线都是墨色，钢笔、铅笔、马克笔、虚线干净（铅笔和 `[pencil]` 一样一遍、轻抖动），只有蜡笔、水彩带一点纹理；颜色只在荧光笔和水彩的平涂里。画笔、色板的名单不在主题里：写在 `assets/draw.toml`（kb-theme 和 kb-command 共读，唯一来源；AI 的 draw 命令枚举和工具条共用），主题加载时核对每个名字都有 `[brush.名]` / `[palette.名]`；工具条的顺序就是名单顺序，颜色前面加 `ink`（画笔自己的颜色），后面是七个区域色的名字（coral sun lime green teal sky violet；draw 命令另外收 `#rrggbb`，名字在命令里核对）（色名和色值见 [ui-redesign.md](ui-redesign.md)「材质系统」，换色板的施工见 [restyle-v3.md](restyle-v3.md) 1.6）：名单写的是色名不是色值，所以和色板是同一份、不会各走各的。贴纸顺序是 `[stroke] decos`。
+默认一套：`pen` 细笔、`pencil` 铅笔、`marker` 马克笔、`highlighter` 荧光笔、`watercolor` 水彩、`crayon` 蜡笔、`dashed` 虚线。颜色都写 token（`$ink`、`$mark`、`$wash`）或色板，换调色板跟着变。按[视觉语言](visual-language.md)：线都是墨色，钢笔、铅笔、马克笔、虚线干净（铅笔和 `[pencil]` 一样一遍、轻抖动），只有蜡笔、水彩带一点纹理；颜色只在荧光笔和水彩的平涂里。画笔、色板的名单不在主题里：写在 `assets/draw.toml`（kb-theme 和 kb-command 共读，唯一来源；AI 的 draw 命令枚举和工具条共用），主题加载时核对每个名字都有 `[brush.名]` / `[palette.名]`；工具条的顺序就是名单顺序，颜色前面加 `ink`（画笔自己的颜色），后面是七个区域色的名字（coral sun lime green teal sky violet；draw 命令另外收 `#rrggbb`，名字在命令里核对）（色名和色值见 [ui-redesign.md](ui-redesign.md)「材质系统」，换色板的施工见 [restyle-v3.md](restyle-v3.md) 1.6）：名单写的是色名不是色值，所以和色板是同一份、不会各走各的。贴纸名单和顺序写在 `assets/draw.toml` 的 `decos`（和画笔、色板同一份，AI 的 draw 命令枚举、工具条、加载时核对 `[deco.名]` 共用）；每种贴纸的大小、默认贴在卡的哪里、斜多少写在同文件 `[sticker]`（默认）和 `[sticker.名]`（只写不同的）。
 
 ## 好画（kb-scene `ink/snap.rs`）
 
@@ -37,7 +37,7 @@
 
 ## 贴纸是矢量配方（`[deco.<名>]`）
 
-`lines`：开口折线；`fills`：闭合形状（铺 `fill`，`outline` 为真时再描一遍边）。坐标在单位框里：x 从 0 到 1 是贴纸的横轴，y 从 -0.5 到 0.5（再乘 `aspect` 是实际高宽比）。用 `brush` 指定的画笔画，所以和手画的笔迹一个味道。墨线描边，颜色只平涂在 `fills` 里（`palette` 或选的色板的中间色）；只有线的贴纸（勾、箭头、回形针、印章）是墨线，选了颜色才用色板的线色。默认：`sparkle`、`leaf`、`star`、`heart`、`check`、`hand_arrow`、`tape`（纸胶带）、`clip`（回形针）、`stamp`（邮戳）。
+`lines`：开口折线；`fills`：闭合形状（铺 `fill`，`outline` 为真时再描一遍边）。坐标在单位框里：x 从 0 到 1 是贴纸的横轴，y 从 -0.5 到 0.5（再乘 `aspect` 是实际高宽比）。用 `brush` 指定的画笔画，所以和手画的笔迹一个味道。墨线描边，颜色只平涂在 `fills` 里（`palette` 或选的色板的中间色）；只有线的贴纸（勾、箭头、回形针、印章）是墨线，选了颜色才用色板的线色。`shapes`：平涂的色块（纸胶带的底和花纹、图钉头、夹子铁皮、邮票齿边），每块 `color`（`@soft` / `@solid` / `@line` 取色板那一档，用户选的颜色优先、没选取贴纸的 `palette`；或 `$face` / `$ink` / `$shade` 写定色）、`alpha`、`rings`（闭合多边形）、`dots`（圆 `[x, y, 半径]`），画在 `fills` 之后、`lines` 之前，不描边。默认：sparkle、star、heart、leaf、check、hand_arrow、flower、sun、cloud、bulb、bubble、flag、ribbon、ticket、arrow_sticker、washi（素色 / dots / stripes / grid）、tape、pin、clip、binder、postage、postmark、stamp。贴纸小纸按 `[stroke] deco_cols` 折行，每格画贴纸本身（带当前颜色），细长的（`aspect` < `deco_slant`）斜着放。
 
 ## AI 画画（命令 `draw`）
 
@@ -45,7 +45,7 @@
 
 - `underline` / `circle` / `box`：画在 `target`（卡片 id 或标题）上，`fit` 笔迹，卡动了跟着走。
 - `arrow`：`from` → `to`（卡或 `[x, y]`），可带 `note` 手写字；连卡时两头停在卡边外。
-- `sticker`：`name`（贴纸名）放在 `target` 的某个角（`at`：`top_left` / `top_right` / `bottom_left` / `bottom_right`）或 `[x, y]`。
+- `sticker`：`name`（贴纸名，枚举取自 draw.toml `decos`）贴在 `target` 的某个角或上沿正中（`at`：`top_left` / `top_right` / `bottom_left` / `bottom_right` / `top`），或 `[x, y]`；不写 `at` 时按贴纸自己的默认——纸胶带、图钉、夹子在上沿正中，其余右上角。
 - `line` / `rect` / `ellipse`：标准形状，`points` 给两点（起止或对角）。
 - `path`：自由笔迹，`points` 是一串 `[x, y]`，命令里平滑。
 
@@ -53,12 +53,12 @@
 
 ## 工具条
 
-白板底部居中一条浮起的纸（kb-app `toolbar.rs`，位置只在 `layers.rs` `toolbar`；`[ui.toolbar]` 纸 + s-float、圆角 m，`[ui.toolbar_tool]` / `[ui.toolbar_glyph]` 钮）：选取 · 画笔 · 文字 · 卡片 · 白板 · 图片 ｜ 收集盒 · 撤销 · ⋯，只有图标、指针停 `[motion] tag_delay` 后钮上方出名字签（kb-ui `hover_tag`，名字在 `[toolbar] tags`），按下就收；收集盒角上是待整理数（`[ui.toolbar_badge]`，0 不画），点了叫出 / 收起托盘，同 I。选取是当前工具时箭头涂黄（`[ui.toolbar_tint]`，图标的 tint 层）；画笔按钮画的是当前画笔的样条（带当前颜色、粗细、透明度）；文字在白板露出来的正中放一段自由文字，卡片同快捷键 N：建一张当前卡面的卡；上一下点的就是它时再点，弹出卡面菜单（名单 `[float_bar] faces`，名字 `[toolbar] faces`，pop_menu.rs），选中的卡面用于之后的新卡，钮上卡片图标的淡彩垫这种卡面的底色；新建时近看镜头不动，远看平滑飞到卡片级对准新卡（同进框那段飞）；落点在展开的框里就建进那个框（和拖进文件同一个判断）。白板把选中的卡收进一个新框（一次撤销）；没选中时不变灰（建空白板待定），图片开系统选文件框、选完照拖进来的文件放上白板（kb-app `image_pick.rs`，和沉浸新纸的图片钮共用），撤销同 Ctrl+Z。"⋯"点开一张小菜单（样子同右键菜单）：贴纸、橡皮擦、套索，其中之一是当前工具时"⋯"垫底。画笔、贴纸、橡皮擦已选中时再点一次（"⋯"里再选一次），上方弹出一张浮起的小纸（kb-app `ink_pop.rs`，`[ui.ink_pop]`：纸 + s-float、圆角 m、连续曲率角）。条上方隔一层签高是一行"区域名 · n 张"（白板露出来那块的正中落在哪块展开的区域，`[ui.toolbar_note]`）；远看、小纸或菜单开着时这两行不出。只在白板上：沉浸编辑页的笔条是 kb-app `page_pen.rs`（同一张小纸、同一份画笔设置，见 editor.md「在页上画」）。
+白板底部居中一条浮起的纸（kb-app `toolbar.rs`，位置只在 `layers.rs` `toolbar`；`[ui.toolbar]` 纸 + s-float、圆角 m，`[ui.toolbar_tool]` / `[ui.toolbar_glyph]` 钮）：选取 · 画笔 · 文字 · 卡片 · 白板 · 图片 ｜ 收集盒 · 撤销 · ⋯，只有图标、指针停 `[motion] tag_delay` 后钮上方出名字签（kb-ui `hover_tag`，名字在 `[toolbar] tags`），按下就收；收集盒角上是待整理数（`[ui.toolbar_badge]`，0 不画），点了叫出 / 收起托盘，同 I。选取是当前工具时箭头涂黄（`[ui.toolbar_tint]`，图标的 tint 层）；画笔按钮画的是当前画笔的样条（带当前颜色、粗细、透明度）；文字、卡片是"放一个"的工具：点钮拿在手里（钮垫底，指针在白板上变十字），在白板上点一下（没拖，拖仍是平移）才在那里建；建完回到选取，Esc 或点选取放下。点在卡上只选中卡，点在空白或展开的框里才建，建进那个框。已拿着卡片时再点卡片钮，弹出卡面菜单（名单 `[float_bar] faces`，名字 `[toolbar] faces`），选了卡面工具仍拿着，用于之后的新卡。快捷键 N 和双击空白不受影响，仍直接建在光标处。钮上卡片图标的淡彩垫这种卡面的底色；新建时近看镜头不动，远看平滑飞到卡片级对准新卡（同进框那段飞）。白板把选中的卡收进一个新框（一次撤销）；没选中时不变灰（建空白板待定），图片开系统选文件框、选完照拖进来的文件放上白板（kb-app `image_pick.rs`，和沉浸新纸的图片钮共用），撤销同 Ctrl+Z。"⋯"点开一张小菜单（样子同右键菜单）：贴纸、橡皮擦、套索，其中之一是当前工具时"⋯"垫底。画笔、贴纸、橡皮擦已选中时再点一次（"⋯"里再选一次），上方弹出一张浮起的小纸（kb-app `ink_pop.rs`，`[ui.ink_pop]`：纸 + s-float、圆角 m、连续曲率角）。条上方隔一层签高是一行"区域名 · n 张"（白板露出来那块的正中落在哪块展开的区域，`[ui.toolbar_note]`）；远看、小纸或菜单开着时这两行不出。只在白板上：沉浸编辑页的笔条是 kb-app `page_pen.rs`（同一张小纸、同一份画笔设置，见 editor.md「在页上画」）。
 
 - **画笔**：一排画笔样条（当前的下一条短墨线，`[ui.ink_pick_selected] mark`）；当前颜色一格 + 粗细滑杆；透明度滑杆；收藏的笔一排（`[ui.ink_fav]`，用那支笔自己的画笔、颜色、粗细、透明度画样条，和当前笔一样时拿起来）+ "＋"（满 `[stroke] favorites` 支就灰掉），右键一支删掉（Windows 上触笔长按就是右键）。
 - **调色板**（kb-ui `widgets/palette.rs`，通用，B4b 的浮条选色也用）：点颜色格就地展开。第一排是画笔自己的颜色 + `assets/draw.toml` 色板名单各色板的线色（存色板名）；下面每个 `[stroke] shades` 一排，墨那一列从 `[stroke] neutral` 出发、其余从色板实色，各走一步区域色配方（`Recipe::apply`），存 `#rrggbb`；再下面最近用过的颜色（最多 `[stroke] recent` 个）；最后是自选色：饱和度 / 明度方块 + 色相带（HSV）。
 - **滑杆**：kb-ui `widgets/slider.rs`（浅凹槽 + 左边一段墨 + 纸头，`[ui.slider*]`）。范围在主题 `[stroke] size_range / alpha_range / eraser_range`；粗细、透明度按画笔各记一份，只管之后的新笔迹。
-- **贴纸**：一排贴纸 + 当前颜色一格（同样展开调色板）。贴纸工具：在白板上拖一下，从按下处到松手处就是贴纸的横轴；只点一下用 `[stroke] deco_size`。
+- **贴纸**：一格格贴纸（每排 `deco_cols` 个，多了折行，每格是真贴纸）+ 当前颜色一格（同样展开调色板）。贴纸工具：在白板上拖一下，从按下处到松手处就是贴纸的横轴；只点一下用 `[stroke] deco_size`。
 - **橡皮擦**：一条大小滑杆（擦到的半径，屏幕逻辑像素）。
 - **存哪**：用户调过的都在设置 `[pen]`（kb-app `pen.rs` 读写，写走命令线程 `Request::Pen`，只改那一项）：`size = { 画笔 = 倍数 }`、`opacity = { 画笔 = 倍数 }`、`eraser`、`favorites = [{ brush, color, size, opacity }]`、`recent = ["#rrggbb"]`。滑杆松手才写盘。主题只给默认数和范围；没存过的 = 1、1、`[stroke.eraser] width`。
 
