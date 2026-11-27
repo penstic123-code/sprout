@@ -17,7 +17,7 @@ use kb_scene::{
     ui::Preview,
 };
 use kb_theme::{PatchEdit, Rgba, Theme};
-use kb_ui::{Event, Flags, Icon, Palette, Ui, hsv_rgb, id::Id as UiId, rgb_hex, rgb_hsv};
+use kb_ui::{Event, Flags, Icon, Palette, Sample, Ui, hsv_rgb, id::Id as UiId, rgb_hex, rgb_hsv};
 
 use crate::board_act::{self, Act};
 use options::{Group, Opt};
@@ -25,6 +25,17 @@ use select::{Mode, Sel};
 
 fn id(part: &str) -> UiId {
     UiId::new("float_bar").part(part)
+}
+
+/// 每组选项的胶囊画什么：卡面、边框、标题装饰画一张缩小的卡，字号只一个字（放大缩小看得出），区域样式写样字。
+fn sample_of(g: Group, text: &str) -> Sample<'_> {
+    match g {
+        Group::Face => Sample::Face,
+        Group::Border => Sample::Border,
+        Group::Heading => Sample::Heading,
+        Group::Size => Sample::Text(&text[..1]),
+        _ => Sample::Text(text),
+    }
 }
 
 /// 这一帧浮条要的：主题、白板（选区的屏幕位置）、快照、选中的实例、dpr、聊天栏占的宽、窗口、指针（悬停预览）。
@@ -163,7 +174,8 @@ impl FloatBar {
             Some(Group::More) => (btn[0] + pad + run(more_n, item[0]), item[1].max(btn[1])),
             Some(Group::Pad) => (btn[0] + pad + run(theme.float_bar.pads.len(), item[0]), item[1].max(btn[1])),
             Some(Group::Cover) => (btn[0] + pad + run(opts.len(), btn[0]), btn[1]),
-            Some(_) => (btn[0] + pad + run(opts.len(), cap[0]), cap[1].max(btn[1])),
+            // 卡面一排末尾多一格"自选色"入口（打开和颜色组同一块调色板）。
+            Some(g) => (btn[0] + pad + run(opts.len() + usize::from(g == Group::Face), cap[0]), cap[1].max(btn[1])),
         };
         let (w, h) = (body_w + pad * 2.0, body_h + pad * 2.0);
         // 选中物上方居中，顶上放不下（不到 reserve）就放下面；左右夹在白板露出来的部分里。
@@ -235,10 +247,13 @@ impl FloatBar {
                     _ => {
                         for (k, o) in opts.iter().enumerate() {
                             let r = at(x + k as f32 * (cap[0] + pad), cap);
-                            ui.capsule(id("opt").part(&k.to_string()), r, sample, &o.look, o.scale, on(o.on));
+                            ui.capsule(id("opt").part(&k.to_string()), r, sample_of(g, sample), &o.look, o.scale, on(o.on));
                             if over(r) {
                                 hovered = Some(o.edit.clone());
                             }
+                        }
+                        if g == Group::Face {
+                            ui.hue_button(id("custom"), at(x + opts.len() as f32 * (cap[0] + pad), cap), "float_cap", Flags::default());
                         }
                         self.edits = opts.into_iter().map(|o| o.edit).collect();
                     }
@@ -293,13 +308,7 @@ impl FloatBar {
             }
             _ => {
                 if let Some(o) = options::current(g, theme, &self.sel) {
-                    // 卡面只看底色，样字空着；字号只一个字（放大缩小看得出）；其余带样字（边、标题装饰要在字上看）。
-                    let label = match g {
-                        Group::Face => "",
-                        Group::Size => &sample[..1],
-                        _ => sample,
-                    };
-                    ui.captioned_capsule(fid, r, g.label(), label, &o.look, o.scale, flags);
+                    ui.captioned_capsule(fid, r, g.label(), sample_of(g, sample), &o.look, o.scale, flags);
                 }
             }
         }
@@ -356,6 +365,10 @@ impl FloatBar {
                         self.hsv = self.current_hsv(theme);
                     } else if i == id("back") {
                         self.back();
+                    } else if i == id("custom") {
+                        // 卡面的自由色就是颜色组的自选色：同一块调色板、写同一个 Tint。
+                        self.level = Some(Group::Color);
+                        self.hsv = self.current_hsv(theme);
                     } else if i == id("pad") {
                         self.level = Some(Group::Pad);
                     } else if i == id("enter") {

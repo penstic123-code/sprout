@@ -142,11 +142,8 @@ impl Ui<'_> {
         self.palette_mark(id, [rect[0] + sx * geom::width(rect), rect[1] + sy * geom::height(rect)]);
     }
 
-    /// 色相带：分 HUE_STEPS 段，每段从这一角的纯色渐变到下一角。
-    fn palette_hue(&mut self, id: Id, rect: Rect, h: f32) {
-        let grab = self.size("palette_mark")[0] / 2.0;
-        let (_, at) = self.drag_grab(id, rect, grab, true);
-        let radius = self.theme.ui_style("palette_hue", &[]).radius * self.dpr;
+    /// 一整条色相的渐变（色相带和"自选色"入口钮共用）。
+    fn hue_strip(&mut self, rect: Rect, radius: f32) {
         let seg = geom::width(rect) / HUE_STEPS as f32;
         self.clipped(rect, radius, |ui| {
             for k in 0..HUE_STEPS {
@@ -157,6 +154,24 @@ impl Ui<'_> {
                 ui.sink().push(Prim::Area { rings: vec![ring], paint: Paint::Linear { from: [x0, rect[1]], to: [x1, rect[1]], stops: [(0.0, c(k)), (1.0, c(k + 1))] } });
             }
         });
+    }
+
+    /// "自选色"入口：一颗胶囊钮（外观取 part），里面是一条色相渐变；点了发 Clicked(id)，由调用方展开调色板。
+    pub fn hue_button(&mut self, id: Id, rect: Rect, part: &str, flags: Flags) {
+        let (r, drawn, s) = self.pressable(id, rect, part, flags);
+        let inner = geom::inset(drawn, s.padding * self.dpr * 2.0);
+        self.hue_strip(inner, geom::height(inner) / 2.0);
+        if r.clicked {
+            self.emit(Event::Clicked(id));
+        }
+    }
+
+    /// 色相带：分 HUE_STEPS 段，每段从这一角的纯色渐变到下一角。
+    fn palette_hue(&mut self, id: Id, rect: Rect, h: f32) {
+        let grab = self.size("palette_mark")[0] / 2.0;
+        let (_, at) = self.drag_grab(id, rect, grab, true);
+        let radius = self.theme.ui_style("palette_hue", &[]).radius * self.dpr;
+        self.hue_strip(rect, radius);
         let x = rect[0] + at.map_or(h, |p| p[0]) * geom::width(rect);
         self.palette_mark(id, [x, geom::center(rect)[1]]);
     }

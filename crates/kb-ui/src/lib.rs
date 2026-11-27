@@ -29,6 +29,7 @@ pub use paint::font_of;
 pub use markdown::Links;
 pub use widgets::chat_list::ChatItem;
 pub use widgets::navbar::NavItem;
+pub use widgets::capsule::Sample;
 pub use widgets::palette::{Palette, hsv_rgb, rgb_hex, rgb_hsv};
 pub use widgets::search_row::Found;
 pub use state::UiState;
