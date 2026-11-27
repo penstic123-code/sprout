@@ -567,7 +567,7 @@ card  = { size = [220, 160], band = 30, fill2 = "@soft", heading = "none" }
 name  = "引文"
 decor = ["quote-mark"]
 slots = ["body", "source", "title"]
-card  = { size = [416, 232], padding = "$s32", band = 100, heading = "none", body = { size = "$t_page", weight = "$w_regular", line_height = "$lh_head", color = "$paper_ink", max_lines = 3 }, tag = { size = "$t_body", color = "$paper_ink3" } }
+card  = { size = [416, 232], padding = "$s32", band = 100, heading = "none", face = "stock", body = { size = "$t_page", weight = "$w_regular", line_height = "$lh_head", color = "$paper_ink", max_lines = 3 }, tag = { size = "$t_body", color = "$paper_ink3" } }
 
 [skin.code]
 name  = "代码"
@@ -589,13 +589,51 @@ bleed = true
 card  = { size = [220, 232], padding = "$s16", heading = "none", title = { size = "$t_meta", weight = "$w_regular", color = "$paper_ink3", max_lines = 1 }, body = { max_lines = 2 } }
 label = { heading = "none" }
 
-# 来源：标题是书名，作者是正文；页脚一行出处（网址）。
+# 来源：标题是书名，作者是正文；页脚一行出处（网址）。牛皮纸卡面，纸顶右边探出一条书签（功能记号）。
 [skin.source]
 name  = "来源"
 decor = []
 slots = ["title", "sub", "body", "items", "formula", "count", "foot"]
 foot  = ["kind", "source", "links", "spring", "more"]
-card  = { size = [260, 152] }
+mark  = { deco = "bookmark", size = 26, at = [26, -40] }
+card  = { size = [260, 152], face = "kraft" }
+
+# ── 功能的默认样子（主人 2026-11-27：中间档不要满屏一样的白卡）：常用的几种功能各有一套皮肤，卡面不同、纸角一枚功能记号（mark，
+#    [deco.*] 里的贴纸），中间档一眼分得出。笔记还是白卡。用户在浮条上挑的卡面、边框、标题装饰盖在实例覆盖里，总是盖过这里。
+
+# 问题：淡彩卡面（区域淡色），右上角压着一枚问号圆贴（一半探出纸角，少压标题）。
+[skin.question]
+name  = "问题"
+decor = []
+slots = ["title", "sub", "image", "items", "formula", "body", "source", "count", "foot"]
+foot  = ["kind", "source", "links", "spring", "more"]
+mark  = { deco = "ask", size = 44, at = [-12, -12] }
+card  = { face = "tint" }
+
+# 想法：便利贴卡面，右上角压着一枚灯泡贴纸（同上）。
+[skin.idea]
+name  = "想法"
+decor = []
+slots = ["title", "sub", "image", "items", "formula", "body", "source", "count", "foot"]
+foot  = ["kind", "source", "links", "spring", "more"]
+mark  = { deco = "bulb", size = 60, at = [-16, -18] }
+card  = { face = "sticky" }
+
+# 定义：卡片纸（红抬头线 + 蓝横线）。
+[skin.index]
+name  = "卡片纸"
+decor = []
+slots = ["title", "sub", "image", "items", "formula", "body", "source", "count", "foot"]
+foot  = ["kind", "source", "links", "spring", "more"]
+card  = { face = "index" }
+
+# 公式：蓝格纸。
+[skin.formula]
+name  = "公式"
+decor = []
+slots = ["title", "formula", "items", "body", "source", "foot"]
+foot  = ["kind", "source", "links", "spring", "more"]
+card  = { face = "graph" }
 
 # 便签：便利贴卡面（区域实色，[face.sticky]）的一张小纸。
 [skin.sticky]
@@ -640,18 +678,15 @@ card  = { size = [240, 156], padding = "$s16", band = "$s32", title = { max_line
 label = { band = "$s4" }
 
 # 旧皮肤名 → 现在的皮肤：旧库、旧样式文件里写着已退役的皮肤名时，按这张表换（更早退役的定义在 retired/skins.toml）。
-# idea（手写红字一句）、question（粗墨问号 + 短横）是纸面编辑风格，样张 j 退役（restyle-v3.md 冲突 15）。
+# 旧的 idea、question、index 三个名字现在是功能的默认皮肤（上面），旧库里写着它们的卡直接用新的。
 [skin_alias]
 circle   = "pill"
 badge    = "pill"
-index    = "card"
 ticket   = "card"
 bookmark = "card"
 bubble   = "card"
 folder   = "stack"
 polaroid = "cover"
-idea     = "card"
-question = "card"
 
 # ── 功能：显示名、默认皮肤；也可以带两级覆盖。
 
@@ -660,10 +695,10 @@ name = "笔记"
 skin = "card"
 [kind.concept]
 name = "概念"
-skin = "card"
+skin = "header-band"
 [kind.question]
 name = "问题"
-skin = "card"
+skin = "question"
 [kind.todo]
 name = "待办"
 skin = "todo"
@@ -672,7 +707,7 @@ name = "摘录"
 skin = "quote-frame"
 [kind.definition]
 name = "定义"
-skin = "header-band"
+skin = "index"
 [kind.image]
 name = "图片"
 skin = "cover"
@@ -692,7 +727,7 @@ name = "视频"
 skin = "cover"
 [kind.formula]
 name = "公式"
-skin = "code"
+skin = "formula"
 [kind.topic]
 name = "主题"
 skin = "pill"
@@ -702,7 +737,7 @@ skin = "stack"
 # Rust 演示库里的几种
 [kind.idea]
 name = "想法"
-skin = "card"
+skin = "idea"
 [kind.task]
 name = "任务"
 skin = "todo"
@@ -1368,6 +1403,20 @@ aspect = 0.6
 palette = "teal"
 outline = false
 shapes = [{ color = "@solid", alpha = 1, rings = [[[0.0, -0.18], [0.58, -0.18], [0.58, -0.45], [1.0, 0.0], [0.58, 0.45], [0.58, 0.18], [0.0, 0.18]]] }, { color = "@soft", alpha = 1, rings = [[[0.06, -0.1], [0.64, -0.1], [0.64, -0.3], [0.88, 0.0], [0.64, 0.3], [0.64, 0.1], [0.06, 0.1]]] }]
+
+# 功能记号用的两枚（[skin.*] mark；不在工具条的贴纸名单里）：问号圆贴（色板实色圆 + 墨线问号）、书签（色板实色布条，探出纸顶的一端剪个燕尾）。
+[deco.ask]
+brush   = "marker"
+palette = "sky"
+outline = false
+shapes  = [{ color = "$shade", alpha = "$o_faded", dots = [[0.53, 0.04, 0.46]] }, { color = "@solid", alpha = 1, dots = [[0.5, 0.0, 0.46]] }, { color = "$ink", alpha = 1, dots = [[0.5, 0.33, 0.05]] }]
+lines   = [[[0.34, -0.14], [0.37, -0.26], [0.46, -0.32], [0.57, -0.31], [0.65, -0.23], [0.65, -0.12], [0.57, -0.04], [0.51, 0.04], [0.5, 0.15]]]
+[deco.bookmark]
+brush   = "pen"
+aspect  = 2.4
+palette = "coral"
+outline = false
+shapes  = [{ color = "$shade", alpha = "$o_faded", rings = [[[0.16, 0.5], [0.98, 0.5], [0.98, -0.42], [0.57, -0.26], [0.16, -0.42]]] }, { color = "@solid", alpha = 1, rings = [[[0.1, 0.5], [0.9, 0.5], [0.9, -0.46], [0.5, -0.3], [0.1, -0.46]]] }]
 
 # 草稿：纸边细线换成虚线（一眼看出"还没定"）；卡身不淡，字照常读得清。
 [status.draft]
@@ -3523,6 +3572,8 @@ count      = { size = "$t_sub", weight = "$w_regular", color = "$ink3", opacity 
 tab        = { pad = ["$s2", "$s6"], chip = [18, 9], gap = "$s10", glyph = 16, back = "$desk", back_pad = ["$s8", "$s2"], back_radius = "$r_s" }
 open       = 48
 peek       = 32
+# 远看时框里的子框：短边不到 nest 就收成一叠纸（名字写在纸上），不摊开成一张白卡挂一枚名字签（主人 2026-11-27）。
+nest       = 200
 hysteresis = 12
 budget     = 400
 enter      = 1.15

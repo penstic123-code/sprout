@@ -204,6 +204,9 @@ pub struct Frame {
     /// 短边不小于 peek 像素（比 open 小）、还没到 open：收起的框换成里面内容的真微缩（子项照框里的位置摆、带线），再小才是目录卡。
     /// 同样带 hysteresis 回差，微缩也算进 budget。
     pub peek: f32,
+    /// 远看（中间档、地图档）框里的子框短边不到 nest 像素就收成一叠（cover.rs），不摊开：摊开的小子框里是和外面同样大的卡，
+    /// 名字签压在旁边的卡上，读作一张白卡挂着一枚签。外层的框仍按 open。同样带 hysteresis 回差。
+    pub nest: f32,
     pub hysteresis: f32,
     /// 屏幕上同时画的卡、目录卡、纸形最多几样：再展开就超的框收起，之后不再展开别的框。
     pub budget: f32,
@@ -653,10 +656,24 @@ pub struct Skin {
     /// 满版照片（restyle-v3.md 2.4）：图片槽不留内边距，铺满卡的上部、裁进卡的圆角，下面的槽照常留边。
     #[serde(default)]
     pub bleed: bool,
+    /// 功能记号：纸角上一枚贴纸（问题的问号、想法的灯泡、来源的书签……），中间档一眼认出是哪种卡；不写就没有。
+    #[serde(default)]
+    pub mark: Option<Mark>,
     #[serde(default)]
     pub label: Option<NodePatch>,
     #[serde(default)]
     pub card: Option<NodePatch>,
+}
+
+/// 皮肤的功能记号（[skin.*] mark，kb-scene skins/mark.rs 画）：用哪枚贴纸（[deco.<名>]，和手绘贴纸同一份配方、同一个画法），
+/// 宽多少（纸的尺寸单位，高 = 宽 × 贴纸的 aspect），贴纸框的右上角离纸的右上角多远（[往左, 往下]，负数探出纸边，书签挂在纸顶上）。
+/// 跟着纸缩放；纸小到只画纸面（[lod] plain）时和别的装饰一起不画。
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Mark {
+    pub deco: String,
+    pub size: f32,
+    pub at: [f32; 2],
 }
 
 /// 装饰图元，每种在 kb-scene/src/skins/ 下一个文件（rule.rs 一个文件管两种短横）。尺寸取样式字段 band。

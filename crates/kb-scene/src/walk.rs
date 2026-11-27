@@ -161,8 +161,12 @@ impl Walk {
             if block {
                 self.blocks_next.insert(inst.id);
             }
-            // 远看不出微缩（纸上摆着一叠小纸，读作卡叠在一起）：要么摊开，要么收成一块。
-            let peek = if i.far { fr.open } else { fr.peek };
+            // 远看不出微缩（纸上摆着一叠小纸，读作卡叠在一起）：要么摊开，要么收成一块；框里的子框要到 nest 才摊开（[frame] nest）。
+            let peek = match (i.far, c.parent) {
+                (false, _) => fr.peek,
+                (true, None) => fr.open,
+                (true, Some(_)) => fr.nest,
+            };
             if parent.open && !full && !block && px >= peek as f64 + h(c.was_shown) {
                 query(&mut kids);
                 queried = true;

@@ -167,7 +167,8 @@ fn build(mut tree: Table) -> Result<Theme, String> {
     if let Some(c) = theme.stroke.colors.iter().find(|c| *c != "ink" && !theme.palette.contains_key(*c)) {
         return Err(format!("色板 {c} 不存在"));
     }
-    if let Some(d) = theme.stroke.decos.iter().find(|d| !theme.deco.contains_key(d.as_str())) {
+    // 皮肤的功能记号也是贴纸：写错的名字加载就报，不静默不画。
+    if let Some(d) = theme.stroke.decos.iter().chain(theme.skin.values().filter_map(|s| s.mark.as_ref().map(|m| &m.deco))).find(|d| !theme.deco.contains_key(d.as_str())) {
         return Err(format!("贴纸 {d} 不存在"));
     }
     Ok(theme)
