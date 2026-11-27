@@ -1,5 +1,5 @@
-//! 枢纽的形态（design/space.md 规则 1、2、7；样子全在主题 [frame]）：展开的框、收起的纸叠（目录卡），和两者之间的微缩
-//! （`peek`：同一张纸，纸上不写目录，里面的子项由 board.rs 照框里的位置画在上面）。哪一档由 walk.rs 定。
+//! 枢纽的形态（design/space.md 规则 1、2、7；样子全在主题 [frame]）：展开的框、收起的纸叠（目录卡）；两者交叉淡入淡出时
+//! 目录卡的纸（`peek`）垫在下面。哪一档由 walk.rs 定。
 //! 收起和展开占同一块地（space-build.md「框的几何」）：收起的纸叠画满框的矩形，展开时同一个矩形变成框。
 //! 名字的字号是屏幕像素，不随缩放。展开的框名字写在左上角边线外面（编辑排版里栏目名的位置）。
 //! 收起的纸叠就是这张卡自己的纸（sheet.rs，和卡片同一种纸），纸上是一张索引卡：名字和张数、墨线、封面照（框里有图时）、子项标题一行一个。
@@ -48,7 +48,7 @@ pub struct Pivot<'a, 'l> {
 }
 
 /// 框的底色：写的是区域色（"@tray"）而框没有色板时，取中性的 plain（没选颜色的区域仍是一张纸）。
-fn fill(p: &Pivot, theme: &Theme) -> Rgba {
+pub(crate) fn fill(p: &Pivot, theme: &Theme) -> Rgba {
     match (p.tint, &p.look.fill) {
         (None, ColorRef::Slot(_)) => p.look.plain,
         (tint, c) => theme.color(c, tint),
@@ -141,7 +141,7 @@ pub fn tab(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) -> Rect {
     if let Some(g) = glyph {
         let size = t.glyph * k;
         let ink = theme.color(&p.look.cover.glyph_color, p.tint).alpha(p.opacity);
-        doodle::paint(out, g, [gx, top + (lh - size) / 2.0], size, &doodle::Ink { ink, paper: [0.0; 4], tint: None, width: p.look.cover.glyph[1] * p.dpr });
+        doodle::paint(out, g, [gx, top + (lh - size) / 2.0], size, &doodle::Ink { ink, paper: [0.0; 4], tint: None, width: p.look.cover.glyph * p.dpr });
     }
     text(out, rows, l, p.opacity * fade, [x, top], k);
     if let Some(n) = count {
@@ -166,7 +166,7 @@ pub fn closed(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
     index_card(out, p, theme);
 }
 
-/// 只写纸上的索引卡，不画纸：目录卡和微缩之间过渡时纸由 `peek` 画（board.rs），这里只淡入淡出纸上的目录。
+/// 只写纸上的索引卡，不画纸：目录卡和摊开之间过渡时纸由 `peek` 画（board.rs），这里只淡入淡出纸上的目录。
 pub fn index_card(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
     let r = p.rect;
     // 纸上是一张索引卡，整张一起跟着纸缩放（真的缩小版），所以缩放时每样东西的位置都是连续的、不搬家：
@@ -176,8 +176,8 @@ pub fn index_card(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
     index(out, p, theme, k, p.look.stack.pad * k);
 }
 
-/// 微缩的框身：和目录卡同一张纸（同一叠），纸上不写目录——里面的子项由 board.rs 照框里的位置画在上面，名字是框的 `tab`。
-/// 目录卡和摊开的框之间那一档；目录卡也先画它再写目录。无背景时只有同一道边线。
+/// 目录卡的纸（同一叠），纸上不写目录：框在目录卡和摊开之间交叉淡入淡出时垫在下面，目录由 `index_card` 写在上面。
+/// 无背景时只有同一道边线。
 pub fn peek(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
     let s = &p.look.stack;
     let r = p.rect;

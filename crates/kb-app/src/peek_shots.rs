@@ -1,7 +1,7 @@
-//! 收起的框三档的离屏截图（`kb-app --fake --shots space <目录>` 里的 peek，design/space.md 规则 7）：
+//! 框收起 / 摊开的离屏截图（`kb-app --fake --shots space <目录>` 里的 peek，design/space.md 规则 7）：
 //! 假库里找一个最浅的"叶子框"（里面只有卡），把它的头几张卡换成照片（演示图 cup.png），
-//! 对着它从远到近扫一遍缩放：框的短边从目录卡（小于 [frame] peek）经过真微缩到摊开（[frame] open 以上），
-//! 另各拍一张两档之间正在交叉淡入淡出的。两种窗口。不碰知识库：图放进一个临时"知识库"的 files/。
+//! 对着它从远到近扫一遍缩放：框里的卡读不出时收起，读得出就摊开（kb-scene walk.rs，不看框自己多大），
+//! 另拍一张两头之间正在交叉淡入淡出的。两种窗口。不碰知识库：图放进一个临时"知识库"的 files/。
 
 use std::sync::Arc;
 
@@ -11,7 +11,7 @@ use kb_theme::Theme;
 
 use crate::shots::{SIZES, Shooter, plain, Env};
 
-/// 框的短边在屏幕上多少逻辑像素：两张目录卡、两张微缩、两张摊开（[frame] peek = 80、open = 160 两边各取）。
+/// 框的短边在屏幕上多少逻辑像素：从收起扫到摊开。
 /// 再大外面的框就盖满视口、舞台自己进框换了坐标系，这里按根空间取景就对不上了，所以停在 240。
 const SIDES: [f64; 6] = [40.0, 64.0, 96.0, 140.0, 200.0, 240.0];
 /// 换成照片的卡数。
@@ -45,8 +45,8 @@ pub fn run(c: &Env) {
             let v = view(side);
             s.shoot_with(&format!("{tag}-s{side}"), &snap, &theme, &[(v, plain(None), 0.0), (v, plain(None), 1.0), (v, plain(None), 2.0)]);
         }
-        // 两档之间：先停在小的一档，换到大的一档后 [motion] unfold 走到一小半时拍。
-        for (name, a, b) in [("fade-card-peek", SIDES[1], SIDES[3]), ("fade-peek-open", SIDES[3], SIDES[4])] {
+        // 两头之间：先停在最小的一档，换到最大的一档后 [motion] unfold 走到一小半时拍。
+        for (name, a, b) in [("fade-card-open", SIDES[0], SIDES[5])] {
             let (va, vb) = (view(a), view(b));
             s.shoot_with(&format!("{tag}-{name}"), &snap, &theme, &[(va, plain(None), 0.0), (va, plain(None), 1.0), (vb, plain(None), 2.0), (vb, plain(None), 2.12)]);
         }

@@ -3642,11 +3642,7 @@ rule       = { color = "$ink", width = 0 }
 label      = { size = "$t_region", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_tight", max_lines = 1, font = "$font_ui", tracking = 0.08 }
 count      = { size = "$t_sub", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_tight", max_lines = 1, font = "$font_ui" }
 tab        = { pad = ["$s2", "$s6"], chip = [18, 9], gap = "$s10", glyph = 16, back = "$desk", back_pad = ["$s8", "$s2"], back_radius = "$r_s" }
-open       = 48
-peek       = 32
-# 远看时框里的子框：短边不到 nest 就收成一叠纸（名字写在纸上），不摊开成一张白卡挂一枚名字签（主人 2026-11-27）。
-nest       = 200
-hysteresis = 12
+# 框摊不摊只看里面的卡读不读得出（[lod] read，带回差 band），哪一层都一样，不看框自己多大（主人 2026-11-27）；budget 是一屏最多画几样。
 budget     = 400
 enter      = 1.15
 exit       = 0.35
@@ -3658,8 +3654,9 @@ stack      = { back = "$paper", turns = [-1.2, 0.8], offsets = [[3, 5], [6, 9]],
 # 盖满框自己的位置——同一个中心、同样大，缩放时不挪不缩，只换样子；里面的卡一张都不出图元（ui-redesign.md「远看规矩」细节档）。
 # 一叠真纸（主人 2026-11-27）：卡面圆角同卡（样张 14），区域实色页签 44 × 7（离左边 14，圆角 5），底下露三张 sheets = [往下, 两边收, 横移]，错开一点；
 # 纸色取框里卡的卡面（前三种不同的），不够用 sheet。都是屏上像素；块窄到页签占不下左半边时页签、底下的纸、圆角一起按比例收。棱和落影取 elev。
-# 卡面是纸，上部 56% 是封面：框里有照片 → 第一张；没有 → 区域淡底（base = @tint）+ 居中图标（用户在浮条"封面"里挑的线图 glyphs，没挑用 icon），
-# 图标边长 glyph[0] × 封面短边、最大 glyph[2]，线宽 glyph[1]，@line，小于 name_min 不画。
+# 卡面是纸，上部 top（56%）是框摊开时的框底，上面摆着框里的真微缩（主人 2026-11-27：看得出里面是什么、各个缩放都一样、和摊开的对得上）：
+# 里面的卡照原版面等比缩小，各是自己纸色、圆角、影的小纸片，子框是它的框底、里面的卡照样摆进去；四周留 mini.inset × 短边，最多 mini.most 张。
+# 用户在浮条"封面"里挑的线图 glyphs 画在摊开的框的名字签上（线宽 glyph，glyph_color）。
 # 封面下那截纸写名字（最多 max_lines 行、每行居中）和张数小字，横竖居中；名字只写"·"前那段，取整组放得进字区宽 fit[0]、高 fit[1] 的最大字号（不设上限：大框大字），
 # 放不下 [lod] read 就不写。name.size 只定张数和名字的字号比例；名字和张数之间空 apart × 名字字号。
 [frame.cover]
@@ -3672,12 +3669,10 @@ tab_color    = "@solid"
 sheet        = "$paper"
 sheets       = [[6, 2, 4], [11, 4, -3], [16, 6, 2]]
 sheet_shadow = { blur = 1.5, dy = 1, spread = 0, color = "mix($shade, $clear, 0.83)" }
-photo        = 0.56
-photo_fill   = "$desk"
-base         = "@tint"
+top          = 0.56
+mini         = { inset = 0.1, most = 160 }
 glyphs       = ["g_read", "g_write", "g_work", "g_idea", "g_run", "g_course", "g_film", "g_cook", "g_garden", "g_money", "g_jp", "g_people", "g_ideas"]
-icon         = "frame"
-glyph        = [0.42, 1.6, 64]
+glyph        = 1.6
 glyph_color  = "@line"
 name         = { size = 24, weight = "$w_medium", color = "$paper_ink", opacity = 1, line_height = "$lh_tight", max_lines = 3, font = "$font_ui", tracking = 0.08 }
 count        = { size = 13, weight = "$w_regular", color = "$paper_ink3", opacity = 1, line_height = "$lh_tight", max_lines = 1, font = "$font_ui", tracking = 0.04 }
