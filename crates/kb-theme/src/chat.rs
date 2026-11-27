@@ -1,0 +1,14 @@
+//! [ui.chat_width]：聊天面板能拖到多宽（逻辑像素）和内边缘那条能抓的缝有多粗。
+//! 面板自己的样子是 [ui.chat]（普通部件）；默认宽是它的 size[0]，用户拖过的宽存在知识库设置 `[chat] width`。
+
+use serde::Deserialize;
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChatWidth {
+    /// 最窄、最宽。
+    pub min: f32,
+    pub max: f32,
+    /// 内边缘两侧各多宽的缝可以抓（鼠标变成左右箭头）。
+    pub grip: f32,
+}

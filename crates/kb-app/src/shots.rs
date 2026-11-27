@@ -207,7 +207,7 @@ pub fn page_in<'a>(theme: &'a Theme, snap: &'a Arc<Snapshot>, input: &'a kb_ui::
     static CMD: std::sync::LazyLock<kb_command::Settings> = std::sync::LazyLock::new(crate::vault::default_settings);
     static AI: std::sync::LazyLock<crate::ai::AiInfo> = std::sync::LazyLock::new(Default::default);
     let (win, d) = ([w as f32, h as f32], dpr as f32);
-    let area = layers::board_area(theme, false, win, d);
+    let area = layers::board_area(theme, layers::chat_open(theme), win, d);
     PageIn { theme, snap, area, win, input, pointer: input.pointer, dpr: d, now: 0.0, unix: 0, reduced: false, root: None, feeds: &FEEDS, comps: &COMPS, cfg: &CMD.page, today: "", ai: &AI }
 }
 

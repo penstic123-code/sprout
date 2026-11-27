@@ -7,6 +7,7 @@ pub mod capsule;
 mod divider;
 mod drop_title;
 mod glyph;
+pub mod grip;
 mod icon_button;
 mod link_preview;
 mod list;

@@ -218,7 +218,7 @@ impl<'a> Shot<'a> {
     /// 滚到卡 node 贴着页面顶（留一点边）。
     fn scroll_to(&mut self, node: Id) {
         let at = self.center(node);
-        let area = layers::board_area(self.theme, false, [self.size.0 as f32, self.size.1 as f32], self.size.2 as f32);
+        let area = layers::board_area(self.theme, layers::chat_open(self.theme), [self.size.0 as f32, self.size.1 as f32], self.size.2 as f32);
         self.step(Input { pointer: Some(at), wheel: at[1] - area[1] - 90.0 * self.size.2 as f32, ..Input::default() });
         self.step(Input::default());
     }

@@ -42,6 +42,11 @@ pub struct ChatPane {
     pub waiting: Option<Request>,
     pub draft: String,
     pub folded: bool,
+    /// 用户拖过的宽（逻辑像素；None = 主题默认）。拖完存进设置 `[chat] width`，开机从设置读回。
+    pub width: Option<f32>,
+    /// 内边缘的抓手：指着或拖着（指针变左右箭头）；这一帧刚松手（`handle` 把宽存盘）。
+    pub grip: bool,
+    pub width_done: bool,
     /// 会话列表（从旧到新）和它的面板开没开。
     pub sessions: Vec<Session>,
     pub history: bool,
@@ -98,6 +103,12 @@ pub enum Intent {
 }
 
 impl ChatPane {
+    /// 展开时的宽（逻辑像素，夹在 `[ui.chat_width]` 范围里）；收起是 None。版面只认这一个（`layers::board_area`、`chat_panel`）。
+    pub fn side(&self, theme: &kb_theme::Theme) -> Option<f32> {
+        let r = &theme.ui.chat_width;
+        (!self.folded).then(|| self.width.or(crate::layers::chat_open(theme)).unwrap_or(r.min).clamp(r.min, r.max))
+    }
+
     /// 切到这个会话（会话列表和搜索浮层共用）：丢掉在跑的一轮、收起列表，请求读它的消息。
     pub fn open_session(&mut self, s: Id) -> Request {
         self.drop_turn();
@@ -324,6 +335,9 @@ impl ChatPane {
         let mut todo = Vec::new();
         let is = |e: &Event, name: &str| matches!(e, Event::Clicked(i) if *i == view::id(name));
         let mut send = send_key && self.turn.is_none();
+        if std::mem::take(&mut self.width_done) {
+            todo.extend(self.width.map(|w| Intent::Send(Request::ChatWidth(w))));
+        }
         for e in &out.events {
             if is(e, "send") {
                 if self.turn.is_some() {

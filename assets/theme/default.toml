@@ -234,6 +234,8 @@ zoom_max   = 4
 wheel      = 0.15
 key        = 0.35
 zoom_start = 0.5
+# 跳转 / 聚焦的读字缩放（原来是标签级门槛 × 1.5）。
+reading    = 0.75
 
 [lod]
 # 标签级（只剩标题的同一张纸）在近看档以下才会用到：样张近看原样缩小一直到正文屏上 7 px（restyle-v3.md 2.8）。
@@ -1734,6 +1736,11 @@ elev    = "float"
 stroke  = { color = "$clear", width = 0 }
 opacity = 1
 scale   = 1
+# 聊天面板能拖的宽度范围和内边缘的抓手宽（逻辑像素）；默认宽是上面 [ui.chat] 的 size[0]。
+[ui.chat_width]
+min  = 220
+max  = 560
+grip = 8
 # 顶上一行：size[1] 是行高；title 是会话名（它就是标题，后面跟一枚小箭头，点了打开过去的对话）。
 [ui.chat_head]
 size    = [0, 40]

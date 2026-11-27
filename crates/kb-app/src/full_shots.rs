@@ -141,7 +141,7 @@ impl<'a> Win<'a> {
     /// 白板露出来的那块（layers.rs `board_area`）。
     fn area(&self) -> [f64; 4] {
         let v = &self.stage.view;
-        layers::board_area(self.theme, self.pane.folded, [v.size[0] as f32, v.size[1] as f32], v.dpr as f32).map(f64::from)
+        layers::board_area(self.theme, self.pane.side(self.theme), [v.size[0] as f32, v.size[1] as f32], v.dpr as f32).map(f64::from)
     }
 
     /// 一帧：返回合成好的绘制清单。

@@ -21,6 +21,8 @@ pub struct Look {
     pub pen: PenSettings,
     /// `[recall] reveal`：闪卡复习怎么揭开答案，"flip" 翻面或 "tear" 撕封纸（recall_page/study.rs）。
     pub reveal: String,
+    /// `[chat] width`：聊天面板拖出来的宽（逻辑像素），没拖过是 None（chat/mod.rs `side`）。
+    pub chat_width: Option<f32>,
 }
 
 impl Look {
@@ -29,7 +31,8 @@ impl Look {
         let style = all.get("look").and_then(|t| t.get("style")).and_then(|v| v.as_str()).map(str::to_string).ok_or("[look] style 要写文字")?;
         let styles = pairs(all.get("look").and_then(|t| t.get("choices")), "[look] choices")?;
         let reveal = all.get("recall").and_then(|t| t.get("reveal")).and_then(|v| v.as_str()).map(str::to_string).ok_or("[recall] reveal 要写文字")?;
-        Ok(Self { style, styles, fonts: FontSettings::load(vault)?, pen: PenSettings::load(vault)?, reveal })
+        let chat_width = all.get("chat").and_then(|t| t.get("width")).and_then(|v| v.as_float()).map(|w| w as f32);
+        Ok(Self { style, styles, fonts: FontSettings::load(vault)?, pen: PenSettings::load(vault)?, reveal, chat_width })
     }
 
     /// 坏的用户设置退回默认并写日志：样子不能因为一个写错的名字起不来。

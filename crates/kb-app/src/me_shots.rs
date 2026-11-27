@@ -29,7 +29,7 @@ pub fn run(c: &crate::shots::Env) {
         let (mut st, mut m) = (UiState::default(), Measure::default());
         let input = Input::default();
         let mut pane = crate::chat::ChatPane::default();
-        let area = layers::board_area(theme, pane.folded, win, dpr as f32);
+        let area = layers::board_area(theme, pane.side(theme), win, dpr as f32);
         // 画几秒，让导航"我"拿起来的过渡走完，只存最后一帧。
         let mut list = None;
         for k in 0..120 {

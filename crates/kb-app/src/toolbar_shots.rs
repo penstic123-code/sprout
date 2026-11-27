@@ -66,7 +66,7 @@ pub fn run(c: &Env) {
         let tag = crate::shots::tag(size);
         let mut view = sh.view(size, 0.8);
         let (win, d) = ([size.0 as f32, size.1 as f32], size.2 as f32);
-        let area = layers::board_area(&theme, false, win, d);
+        let area = layers::board_area(&theme, layers::chat_open(&theme), win, d);
         if let Some(p) = frame {
             // 框的中心对准白板露出来那块的中心。
             view.center_on(p);

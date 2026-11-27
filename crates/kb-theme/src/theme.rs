@@ -421,6 +421,8 @@ pub struct View {
     /// 按一下 - 或 + 缩放的指数（每下乘以 e^key，以窗口中心为准）。
     pub key: f64,
     pub zoom_start: f64,
+    /// 跳到一张卡、聚焦一块区域时的读字缩放：跳转不低于它（看得清卡），聚焦放大不超过它（不贴脸）。
+    pub reading: f64,
 }
 
 /// 语义缩放的阈值，按屏幕上的缩放比例（design/visual.md）。
@@ -760,6 +762,8 @@ pub struct UiTheme {
     pub me: crate::MeRule,
     /// [ui.read]：书架和阅读页的版面数、书上标记（read.rs）。
     pub read: crate::ReadRule,
+    /// [ui.chat_width]：聊天面板的宽度范围、边缘抓手（chat.rs）。
+    pub chat_width: crate::ChatWidth,
     #[serde(flatten)]
     pub parts: HashMap<String, NodePatch>,
 }
