@@ -18,7 +18,7 @@ use crate::{
 
 impl BoardPage {
     /// 工具层刚画完、egui 还没画时：调色盘点了一块（选中的卡和框一起改，一次动作），底部工具条换了工具、调了画笔。
-    /// 工具条上要整个 Cx 的事（建文字、便签、框，选图片，撤销）原样返回，留到 `intents` 里做。
+    /// 工具条上要整个 Cx 的事（建文字、卡片、框，选图片，托盘，撤销）原样返回，留到 `intents` 里做。
     pub fn tool_intents(&mut self, out: &mut Outbox, events: &[Event], theme: &Theme, rev: u64) -> Option<toolbar::Act> {
         // 浮条：选项写进样式（一次命令）；操作（连线、删除……）留到 intents 里做（要整个 Cx）。
         for it in self.float.handle(events, theme, rev) {
@@ -41,7 +41,7 @@ impl BoardPage {
         }
     }
 
-    /// 工具条上点的建东西 / 撤销：文字落在白板露出来的正中，便签同快捷键 N，框收起选中的卡，图片先开选文件框（选完在 `intents` 开头放上去）。
+    /// 工具条上点的建东西 / 托盘 / 撤销：文字落在白板露出来的正中，卡片同快捷键 N，白板收起选中的卡，图片先开选文件框（选完在 `intents` 开头放上去），收集盒同快捷键 I。
     fn tool(&mut self, cx: &mut Cx, it: toolbar::Act) {
         match it {
             toolbar::Act::NewText => {
@@ -50,8 +50,9 @@ impl BoardPage {
                 let pos = l.stage.view.to_world([(a[0] + a[2]) / 2.0, (a[1] + a[3]) / 2.0]);
                 self.create_at(cx, pos, Some(crate::canvas::TEXT), None);
             }
-            toolbar::Act::Sticky => self.new_sticky(cx),
-            toolbar::Act::Frame => self.frame_selected(cx),
+            toolbar::Act::Card => self.new_card(cx),
+            toolbar::Act::Board => self.frame_selected(cx),
+            toolbar::Act::Tray => self.tray.toggle(),
             toolbar::Act::Image => self.images.open(),
             toolbar::Act::Undo => _ = cx.out.send(Request::Undo),
         }
@@ -128,7 +129,6 @@ impl BoardPage {
             match it {
                 Intent::Focus(region) => self.focus_region(cx, region),
                 Intent::Jump(node) => self.jump(cx, node),
-                Intent::Tray => self.tray.toggle(),
                 Intent::Send(_) | Intent::Keep(..) => unreachable!("finish 已经发走"),
             }
         }

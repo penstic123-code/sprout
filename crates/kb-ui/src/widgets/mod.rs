@@ -20,5 +20,6 @@ mod scroll;
 mod segmented;
 mod slider;
 mod surface;
+pub(crate) mod tag;
 mod tile;
 mod toggle;

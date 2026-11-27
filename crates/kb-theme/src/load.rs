@@ -140,6 +140,9 @@ fn build(mut tree: Table) -> Result<Theme, String> {
     if let Some((list, n)) = lists.iter().find_map(|(list, names, ok)| names.iter().find(|n| !ok(n.as_str())).map(|n| (list, n))) {
         return Err(format!("[float_bar] {list} 里的 {n} 不存在"));
     }
+    if let Some(n) = bar.faces.iter().find(|n| !theme.toolbar.faces.contains_key(*n)) {
+        return Err(format!("[toolbar] faces 里没有卡面 {n} 的名字"));
+    }
     let cover = &theme.frame.cover;
     if let Some(g) = cover.glyphs.iter().chain(std::iter::once(&cover.icon)).find(|g| !theme.doodle.contains_key(*g)) {
         return Err(format!("[frame.cover] glyphs / icon 里的线图 {g} 不在 [doodle] 里"));

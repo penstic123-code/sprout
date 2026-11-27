@@ -8,7 +8,7 @@ use kb_motion::Motion;
 use kb_scene::draw::Point;
 use kb_theme::NodeStyle;
 
-use crate::{Id, Layer, hits::Hits, widgets::chat_list::Laid};
+use crate::{Id, Layer, hits::Hits, widgets::{chat_list::Laid, tag::Hover}};
 
 #[derive(Default)]
 pub struct UiState {
@@ -30,6 +30,10 @@ pub struct UiState {
     /// 部件在某组状态下合好的样式，按（部件, 状态位）记；主题换了版本就清空（`looks_of` 是记的时候的版本）。
     pub(crate) looks: HashMap<(Id, u8), NodeStyle>,
     pub(crate) looks_of: u64,
+    /// 悬停名字签正在计时的那颗钮（widgets/tag.rs）。
+    pub(crate) tag: Option<Hover>,
+    /// 这一帧有没有人摆过悬停签：一帧都没摆（那排钮退下了），计时就作废，回来时从头等。
+    pub(crate) tag_seen: bool,
 }
 
 impl UiState {

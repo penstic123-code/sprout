@@ -5,7 +5,7 @@ use std::{collections::HashSet, time::Instant};
 
 use kb_domain::{Id, Snapshot, media::Media};
 use kb_scene::{Board, Viewport, edge_hit::EdgeKey, fit, marks::Handles};
-use kb_theme::{Lod, PatchEdit, Theme};
+use kb_theme::{Lod, Theme};
 
 use crate::{
     board_page::BoardPage,
@@ -81,6 +81,7 @@ impl BoardPage {
         let tree = self.tree.on;
         // 右键菜单开着时点别处：收起，这一下照常往下走。
         self.menu.close();
+        self.toolbar.dismiss();
         if let Some(from) = self.linking.take() {
             self.link(cx, from, p);
             return;
@@ -297,7 +298,7 @@ impl BoardPage {
         _ = cx.out.send(Request::Create { pos, here, into, kind, style });
     }
 
-    /// 工具条的"框"：把选中的卡收进一个新框（ops.rs `Request::Frame`，一次撤销）。框和它里面的卡一起选中时只收框。
+    /// 工具条的"白板"：把选中的卡收进一个新框（ops.rs `Request::Frame`，一次撤销）。框和它里面的卡一起选中时只收框。
     pub fn frame_selected(&mut self, cx: &mut Cx) {
         let Some(l) = cx.live.as_deref() else { return };
         let ids = l.stage.board.drawn().map_or_else(|| self.gesture.selected.clone(), |c| crate::board_steps::lifted(&c.snap, &self.gesture.selected));
@@ -306,17 +307,17 @@ impl BoardPage {
         }
     }
 
-    /// 直接新建便签（N、底部工具条的便签钮）：一张便利贴卡面、便签黄的卡，落在光标处（光标不在白板上就在白板露出来的中间），马上可打字。
-    /// 颜色之后可以在浮条里换成任意色或"跟区域"。
-    pub fn new_sticky(&mut self, cx: &mut Cx) {
+    /// 新建一张卡（N、底部工具条的"卡片"钮）：用工具条当前的卡面（toolbar.rs `card_style`），落在光标处（光标不在白板上——比如在工具条上——就在白板露出来的中间），
+    /// 和双击空白同一条建卡的路（`create_at`），建好马上可打字。颜色、卡面之后可以在浮条里换。
+    pub fn new_card(&mut self, cx: &mut Cx) {
         let area = self.board_area(cx);
         let Some(l) = cx.live.as_deref() else { return };
         let inside = |p: &[f64; 2]| p[0] >= area[0] && p[0] < area[2] && p[1] >= area[1] && p[1] < area[3];
         let on_board = l.cursor.filter(inside).filter(|p| self.ui.top([p[0] as f32, p[1] as f32]) == kb_ui::Layer::BASE);
         let at = on_board.unwrap_or([(area[0] + area[2]) / 2.0, (area[1] + area[3]) / 2.0]);
         let pos = l.stage.view.to_world(at);
-        let sticky = PatchEdit::Tint(Some(cx.theme.global.sticky.clone())).apply(PatchEdit::Face(Some("sticky".into())).apply(None).ok().flatten().as_deref());
-        self.create_at(cx, pos, None, sticky.ok().flatten());
+        let style = self.toolbar.card_style(cx.theme);
+        self.create_at(cx, pos, None, style);
     }
 
     /// 删除、换页之后：右键菜单和连线起点指着的东西可能没了，一起收掉。

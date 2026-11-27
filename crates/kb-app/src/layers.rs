@@ -103,9 +103,10 @@ pub fn chat_fab(theme: &Theme, win: [f32; 2], dpr: f32) -> Rect {
     [m, win[1] - m - h, m + w, win[1] - m]
 }
 
-/// 白板底部的工具条（物理像素）：在白板露出来的那块（area）里水平居中，下边离 area 下边 `[ui.toolbar]` padding；size 是条的宽高（toolbar.rs 按钮数量出）。
-pub fn toolbar(theme: &Theme, area: Rect, size: [f32; 2], dpr: f32) -> Rect {
-    let bottom = area[3] - theme.ui_style("toolbar", &[]).padding * dpr;
+/// 白板底部的工具条（物理像素）：在白板露出来的那块（area）里水平居中，下边离托盘上边 `[ui.toolbar]` padding；size 是条的宽高（toolbar.rs 按钮数量出）。
+/// rise：托盘升起了几成。收着时托盘上边就是 area 下边，升起时条跟着坐在托盘上面（托盘开着时收集盒钮也得点得到）。
+pub fn toolbar(theme: &Theme, area: Rect, size: [f32; 2], dpr: f32, rise: f32) -> Rect {
+    let bottom = tray(theme, area, rise, dpr).panel[1] - theme.ui_style("toolbar", &[]).padding * dpr;
     let x = (area[0] + area[2] - size[0]) / 2.0;
     [x, bottom - size[1], x + size[0], bottom]
 }
