@@ -124,7 +124,8 @@ impl Ui<'_> {
 
     /// 饱和度（横）/ 明度（竖，上亮下暗）方块：底是这个色相的纯色，上面横着铺一层白→透明，再竖着铺一层透明→黑。
     fn palette_sv(&mut self, id: Id, rect: Rect, [h, s, v]: [f32; 3]) {
-        let (_, at) = self.drag(id, rect, true);
+        let grab = self.size("palette_mark")[0] / 2.0;
+        let (_, at) = self.drag_grab(id, rect, grab, true);
         let st = self.theme.ui_style("palette_sv", &[]);
         let radius = st.radius * self.dpr;
         let white = hsv_rgb([h, 0.0, 1.0]);
@@ -143,7 +144,8 @@ impl Ui<'_> {
 
     /// 色相带：分 HUE_STEPS 段，每段从这一角的纯色渐变到下一角。
     fn palette_hue(&mut self, id: Id, rect: Rect, h: f32) {
-        let (_, at) = self.drag(id, rect, true);
+        let grab = self.size("palette_mark")[0] / 2.0;
+        let (_, at) = self.drag_grab(id, rect, grab, true);
         let radius = self.theme.ui_style("palette_hue", &[]).radius * self.dpr;
         let seg = geom::width(rect) / HUE_STEPS as f32;
         self.clipped(rect, radius, |ui| {
