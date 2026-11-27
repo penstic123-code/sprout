@@ -5,6 +5,8 @@
 //! 所以写回整段时只有改过的块的字节变了，别的格式、空行、注释一个字不动。光标走到相邻的块就把那块收进来（不另起一次）。
 //! 写回（光标换块、停手 `[ui.page_edit] save_idle`、关页、关窗口）发 `Request::Rewrite`；同一块里接连的几次写回并成一次撤销。
 //! 库里的正文换了（自己的写回到了，或别处改了前后的字），按 kb_domain::rewrite::locate 找回这几块；这几块本身在别处被改了才收掉这次编辑。
+//! 标题也在这次编辑里（光标可以在标题里，`on_title`）：纯字、一行，回车 / ↓ 进正文第一块，正文最上面按 ↑ 回到标题。
+//! 写回发 `Request::Retitle`（命令层 patch），停手、离开标题、收掉编辑时写；接连几次并成一次撤销，和正文一样。清空也写：卡回到灰的"无标题"。
 
 use std::{ops::Range, sync::Arc};
 
@@ -47,6 +49,13 @@ pub struct Session {
     pub pick: usize,
     /// 刚拿掉了组到一半的字：下一帧叫系统输入法也收掉（page_keys 交给 egui）。
     pub interrupt: bool,
+    /// 标题的字、光标在不在标题里、有没写回的改动、下一次写回并不并进上一次撤销。
+    title: String,
+    on_title: bool,
+    title_dirty: bool,
+    title_join: bool,
+    /// 发出去、doc 还没跟上的那次标题（跟上之前不拿 doc 的标题盖掉自己的）。
+    title_sent: Option<String>,
 }
 
 pub fn editable(k: &Kind) -> bool {
@@ -78,8 +87,8 @@ impl Session {
     }
 
     fn with(doc: Arc<Doc>, first: usize, count: usize, base: Range<usize>, piece: Piece) -> Self {
-        let node = doc.node;
-        Self { node, doc, first, count, base, written: Vec::new(), pieces: vec![piece], at: 0, field: None, slot: None, dirty: false, edited: 0.0, join: false, complete: None, pick: 0, interrupt: false }
+        let (node, title) = (doc.node, doc.title.clone());
+        Self { node, doc, first, count, base, written: Vec::new(), pieces: vec![piece], at: 0, field: None, slot: None, dirty: false, edited: 0.0, join: false, complete: None, pick: 0, interrupt: false, title, on_title: false, title_dirty: false, title_join: false, title_sent: None }
     }
 
     /// 页上第 i 块（盖上编辑之后的顺序）是这次编辑的第几块；不是就是 doc 里的第几块（Err）。
@@ -100,15 +109,24 @@ impl Session {
             Some(f) => Caret { caret: f.caret(0.0), lit: true, selection: f.selection(), compose: f.composing() },
             None => Caret { caret: [0.0; 4], lit: false, selection: Vec::new(), compose: Vec::new() },
         };
-        Overlay { first: self.first, count: self.count, blocks, at: self.at, caret }
+        Overlay { first: self.first, count: self.count, blocks, title: self.title.clone(), at: (!self.on_title).then_some(self.at), caret }
     }
 
-    /// 页画完一帧：换上新的 doc（库里的正文变了）、按这块这一帧的排法重排光标那块。返回 false = 这几块在别处被改了，这次编辑该收掉（调用方先把没写回的发出去）。
-    pub fn sync(&mut self, ts: &mut Typesetter, doc: &Arc<Doc>, slots: &[Slot]) -> bool {
-        if !Arc::ptr_eq(doc, &self.doc) && !self.anchor(doc) {
-            return false;
+    /// 光标在标题里。
+    pub fn on_title(&self) -> bool {
+        self.on_title
+    }
+
+    /// 页画完一帧：换上新的 doc（库里的正文变了）、按这块这一帧的排法重排光标那块（head：标题那段字）。返回 false = 这几块在别处被改了，这次编辑该收掉（调用方先把没写回的发出去）。
+    pub fn sync(&mut self, ts: &mut Typesetter, doc: &Arc<Doc>, slots: &[Slot], head: Option<&Slot>) -> bool {
+        if !Arc::ptr_eq(doc, &self.doc) {
+            self.retitle(doc);
+            if !self.anchor(doc) {
+                return false;
+            }
         }
-        let Some(slot) = slots.iter().find(|s| s.block == self.first + self.at) else { return true };
+        let slot = if self.on_title { head } else { slots.iter().find(|s| s.block == self.first + self.at) };
+        let Some(slot) = slot else { return true };
         let same = self.slot.as_ref().is_some_and(|t| t.font == slot.text.font && t.size == slot.text.size && t.max_width == slot.text.max_width && t.weight == slot.text.weight);
         if !same || self.field.is_none() {
             let range = self.field.as_ref().map_or(0..0, |f| f.anchor()..f.focus());
@@ -116,6 +134,20 @@ impl Session {
             self.relayout(ts, range);
         }
         true
+    }
+
+    /// 新的 doc 的标题：自己发的那次到了就不再等；没有没写回、没在等的，就跟上库里的（别处改了标题）。
+    fn retitle(&mut self, doc: &Doc) {
+        if self.title_sent.as_deref() == Some(doc.title.as_str()) {
+            self.title_sent = None;
+        }
+        if !self.title_dirty && self.title_sent.is_none() && self.title != doc.title {
+            self.title = doc.title.clone();
+            if self.on_title {
+                // 字换了：光标按新字重排（放到开头）。
+                self.field = None;
+            }
+        }
     }
 
     /// 新的 doc：base 这段在库里现在是发出去的某次写回（到了），或还是原来那段（没写回过 / 写回还没进这份快照）。
@@ -142,7 +174,7 @@ impl Session {
     /// 光标这块的排版参数（上一帧的）配上它此刻的字。
     fn relayout(&mut self, ts: &mut Typesetter, range: Range<usize>) {
         let Some(slot) = &self.slot else { return };
-        let (text, sp) = page::styled(&self.pieces[self.at].draft.block().runs);
+        let (text, sp) = if self.on_title { (self.title.clone(), Vec::new()) } else { page::styled(&self.pieces[self.at].draft.block().runs) };
         let t = Text { text, spans: sp, ..slot.clone() };
         let sp = spans(&t);
         let st = style(&t, &sp);
@@ -167,7 +199,7 @@ impl Session {
     /// 结束组字：组到一半的字（拼音）拿掉、不进正文，并叫系统输入法也收掉。点字、收掉编辑之前都先调它。
     pub fn cancel_compose(&mut self, ts: &mut Typesetter) {
         let Some(r) = self.field.as_ref().and_then(|f| f.compose.clone()) else { return };
-        self.pieces[self.at].draft.replace(r.clone(), "");
+        self.replace(r.clone(), "");
         if let Some(f) = &mut self.field {
             f.compose = None;
         }
@@ -175,15 +207,29 @@ impl Session {
         self.interrupt = true;
     }
 
-    /// 命令线程说一次写回没写进去：草稿还在，重新记成没写回，停手后按 doc 里的原样再写。
+    /// 命令线程说一次写回（正文或标题）没写进去：草稿还在，重新记成没写回，停手后按 doc 里的原样再写（和库里一样的不发）。
     pub fn unwritten(&mut self, now: f64) {
         self.written.clear();
-        (self.dirty, self.edited, self.join) = (true, now, false);
+        self.title_sent = None;
+        (self.dirty, self.title_dirty, self.edited, self.join, self.title_join) = (true, true, now, false, false);
     }
 
-    /// 光标这块的字（补全的查询词从这里取）。
+    /// 光标这块的字（补全的查询词从这里取）；光标在标题里就是标题。
     pub fn text(&self) -> &str {
-        &self.pieces[self.at].draft.text
+        if self.on_title { &self.title } else { &self.pieces[self.at].draft.text }
+    }
+
+    /// 光标这块（标题或正文）的 r 换成 s，记成改过。
+    fn replace(&mut self, r: Range<usize>, s: &str) {
+        if self.on_title {
+            self.title.replace_range(r, s);
+            self.title_dirty = true;
+        } else {
+            let p = &mut self.pieces[self.at];
+            p.draft.replace(r, s);
+            p.orig = None;
+            self.dirty = true;
+        }
     }
 
     pub fn focus(&self) -> usize {
@@ -202,7 +248,7 @@ impl Session {
 
     /// 有没写回的改动（停手 save_idle 后写回看它）。
     pub fn dirty(&self) -> bool {
-        self.dirty
+        self.dirty || self.title_dirty
     }
 
     /// `[[` 补全此刻的查询词（`[[` 后面到光标）。
@@ -216,11 +262,42 @@ impl Session {
         self.field.as_ref().map(|f| f.caret(0.0))
     }
 
-    /// 光标换到这次编辑的第 k 块（不在这次编辑里的块先 reach 进来）。换块时上一块有改动就写回。
+    /// 光标换到这次编辑的第 k 块（不在这次编辑里的块先 reach 进来）。换块、从标题下来时，有改动就写回。
     fn focus_piece(&mut self, k: usize, out: &mut Vec<Request>) {
-        if k != self.at {
+        if k != self.at || self.on_title {
             out.extend(self.commit());
-            (self.at, self.field, self.join, self.complete) = (k, None, false, None);
+            (self.at, self.on_title, self.field, self.join, self.complete) = (k, false, None, false, None);
+        }
+    }
+
+    /// 光标进标题：正文有改动先写回。
+    fn focus_title(&mut self, out: &mut Vec<Request>) {
+        if !self.on_title {
+            out.extend(self.commit());
+            (self.on_title, self.field, self.title_join, self.complete) = (true, None, false, None);
+        }
+    }
+
+    /// 点在标题这段字里的 (x, y)（排版单位）；head 是标题这一帧的排法。extend：按住拖。
+    pub fn point_title(&mut self, ts: &mut Typesetter, head: &Slot, xy: [f32; 2], extend: bool, word: bool, out: &mut Vec<Request>) {
+        self.cancel_compose(ts);
+        if extend && !self.on_title {
+            return;
+        }
+        self.focus_title(out);
+        if self.field.is_none() {
+            self.slot = Some(head.text.clone());
+            self.relayout(ts, 0..0);
+        }
+        if let Some(f) = &mut self.field {
+            if word { f.word(xy[0], xy[1]) } else { f.point(xy[0], xy[1], extend) }
+        }
+    }
+
+    /// 从标题下到正文第一块能打字的块开头（回车、↓）。
+    pub fn to_body(&mut self, ts: &mut Typesetter, slots: &[Slot], out: &mut Vec<Request>) {
+        if let Some(i) = (0..self.total()).find(|&i| self.editable_at(i)) {
+            self.point(ts, i, [0.0, 0.0], false, false, slots, out);
         }
     }
 
@@ -298,12 +375,12 @@ impl Session {
     fn put(&mut self, ts: &mut Typesetter, s: &str, now: f64) {
         let Some(f) = &self.field else { return };
         let r = f.compose.clone().unwrap_or_else(|| f.range());
-        let p = &mut self.pieces[self.at];
-        p.draft.replace(r.clone(), s);
-        p.orig = None;
+        // 标题只有一行：粘贴进来的换行换成空格。
+        let s = if self.on_title { s.replace('\n', " ") } else { s.to_string() };
+        self.replace(r.clone(), &s);
         let at = r.start + s.len();
         self.relayout(ts, at..at);
-        (self.dirty, self.edited) = (true, now);
+        self.edited = now;
     }
 
     /// 打字、粘贴、输入法提交。打完看行首快捷写法和 `[[` 补全。
@@ -311,6 +388,10 @@ impl Session {
         self.put(ts, s, now);
         if let Some(f) = &mut self.field {
             f.compose = None;
+        }
+        // 标题是纯字：没有行首快捷写法、没有 `[[` 补全。
+        if self.on_title {
+            return;
         }
         let at = self.focus();
         let d = &mut self.pieces[self.at].draft;
@@ -371,17 +452,29 @@ impl Session {
         self.relayout(ts, at..at);
     }
 
-    /// 方向键：出了这块的上 / 下边就走到相邻能打字的块（光标放到那块的开头 / 结尾）。
-    pub fn step(&mut self, ts: &mut Typesetter, m: Move, extend: bool, slots: &[Slot], out: &mut Vec<Request>) {
+    /// 方向键：出了这块的上 / 下边就走到相邻能打字的块（光标放到那块的开头 / 结尾）；正文最上面再往上是标题（head 那段字），标题往下是正文。
+    #[allow(clippy::too_many_arguments)]
+    pub fn step(&mut self, ts: &mut Typesetter, m: Move, extend: bool, slots: &[Slot], head: Option<&Slot>, out: &mut Vec<Request>) {
         let Some(f) = &mut self.field else { return };
         if f.step(m, extend) || extend {
             self.complete = self.complete.filter(|&s| f.focus() >= s + 2);
             return;
         }
+        if self.on_title {
+            if m == Move::Down {
+                self.to_body(ts, slots, out);
+            }
+            return;
+        }
         let me = self.first + self.at;
         let total = self.total();
         let next = if m == Move::Up { (0..me).rev().find(|&i| self.editable_at(i)) } else { (me + 1..total).find(|&i| self.editable_at(i)) };
-        let Some(i) = next else { return };
+        let Some(i) = next else {
+            if let (Move::Up, Some(h)) = (m, head) {
+                self.point_title(ts, h, [f32::MAX, f32::MAX], false, false, out);
+            }
+            return;
+        };
         self.point(ts, i, [0.0, 0.0], false, false, slots, out);
         if m == Move::Up {
             let end = self.text().len();
@@ -403,6 +496,10 @@ impl Session {
         let Some(f) = &mut self.field else { return };
         if f.range().is_empty() {
             if f.focus() == 0 {
+                // 标题开头退格不接到别处。
+                if self.on_title {
+                    return;
+                }
                 return self.join_back(ts, now);
             }
             f.step(Move::Left, true);
@@ -478,9 +575,9 @@ impl Session {
         self.relayout(ts, 0..0);
     }
 
-    /// Ctrl+B / Ctrl+I。
+    /// Ctrl+B / Ctrl+I（标题是纯字，不管）。
     pub fn toggle(&mut self, ts: &mut Typesetter, mark: Inline, now: f64) {
-        let Some(f) = &self.field else { return };
+        let Some(f) = self.field.as_ref().filter(|_| !self.on_title) else { return };
         let (r, keep) = (f.range(), f.anchor()..f.focus());
         let p = &mut self.pieces[self.at];
         p.draft.toggle(r, mark);
@@ -505,9 +602,29 @@ impl Session {
         self.put(ts, "", now);
     }
 
-    /// 有没写回的改动就写回：整段按块写出（没改过的块写原文），只发和库里不同的。组字中不写（组的字还没定）。
-    pub fn commit(&mut self) -> Option<Request> {
-        if !self.dirty || self.composing() {
+    /// 有没写回的改动就写回：标题和正文，各自只发和库里不同的。
+    pub fn commit(&mut self) -> Vec<Request> {
+        self.commit_title().into_iter().chain(self.commit_body()).collect()
+    }
+
+    /// 标题有改动就写回（patch 的 title；全是空白就写空串 = 清掉，命令层存的也是空串）。组字中不写。
+    fn commit_title(&mut self) -> Option<Request> {
+        if !self.title_dirty || (self.on_title && self.composing()) {
+            return None;
+        }
+        self.title_dirty = false;
+        let title = if self.title.trim().is_empty() { String::new() } else { self.title.clone() };
+        if title == self.title_sent.as_deref().unwrap_or(&self.doc.title) {
+            return None;
+        }
+        self.title_sent = Some(title.clone());
+        let join = std::mem::replace(&mut self.title_join, true);
+        Some(Request::Retitle { node: self.node, title, join })
+    }
+
+    /// 正文整段按块写出（没改过的块写原文），只发和库里不同的。组字中不写（组的字还没定）。
+    fn commit_body(&mut self) -> Option<Request> {
+        if !self.dirty || (!self.on_title && self.composing()) {
             return None;
         }
         self.dirty = false;

@@ -205,7 +205,7 @@ impl FocusView {
             }
             ui.prims(items.drain(..));
             o.height = drawn.height;
-            typing.after(ui, f.theme, drawn.slots, [0.0, 0.0, f.win[0], f.win[1]], d);
+            typing.after(ui, f.theme, drawn.slots, drawn.head, [0.0, 0.0, f.win[0], f.win[1]], d);
             if rest {
                 enter::button(ui, f.theme, id().part("expand"), settled, Icon::Expand, d);
             }

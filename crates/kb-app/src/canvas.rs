@@ -391,15 +391,18 @@ impl BoardPage {
         }
     }
 
-    /// 保存卡：只发真的变了的字段；标题清空算没改。
-    /// 自由文字：正文变了，标题跟着取第一行（截短），高按新正文重算（宽不变），改字和改尺寸一个 batch。
+    /// 保存卡（`patch_card`）。新建的卡后面跟一个 Discard：命令线程写完改动还是空的就删掉，撤销里不留"建了又删"（ops.rs Discard，空不空只在那里判）。
     fn save_card(cx: &mut Cx, e: Edit) {
-        // 新建的卡结束时标题、正文都空、上面也没有笔迹：删掉，撤销里不留"建了又删"（ops.rs Discard）。附件是正文里的一行，正文空就没有。
-        let inked = |s: &kb_domain::Stroke| s.page.as_ref().is_some_and(|p| p.note == e.node) || s.members.contains(&e.inst);
-        if e.created && e.title.trim().is_empty() && e.body.trim().is_empty() && !cx.snap.strokes.values().any(inked) {
-            cx.out.send(Request::Discard(e.inst));
-            return;
+        let discard = e.created.then_some(e.node);
+        Self::patch_card(cx, e);
+        if let Some(node) = discard {
+            cx.out.send(Request::Discard(node));
         }
+    }
+
+    /// 只发真的变了的字段；标题清空也是改（卡回到灰的"无标题"）。
+    /// 自由文字：正文变了，标题跟着取第一行（截短），高按新正文重算（宽不变），改字和改尺寸一个 batch。
+    fn patch_card(cx: &mut Cx, e: Edit) {
         if e.free {
             if e.body == e.start.1 {
                 return;
@@ -411,7 +414,7 @@ impl BoardPage {
             cx.out.send(Request::Patch { node: e.node, title, body: Some(e.body), resize });
             return;
         }
-        let title = Some(e.title).filter(|t| !t.trim().is_empty() && *t != e.start.0);
+        let title = Some(e.title).filter(|t| t.trim() != e.start.0.trim());
         let body = Some(e.body).filter(|b| *b != e.start.1);
         if title.is_some() || body.is_some() {
             cx.out.send(Request::Patch { node: e.node, title, body, resize: None });

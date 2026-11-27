@@ -1,6 +1,7 @@
 //! 编辑页的开关、滚动（design/editor.md「打开、关上、占多大」）：沉浸——打开时导航、对话栏、白板都退下（board_page.rs 按 `zen` 收起它们），
 //! 桌面上只剩一张纸；纸外的返回 + 路径、"⋯"、状态行在 page_shell.rs。页上打字的接线在 page_typing.rs。
-//! 打开只有一个入口 `open(笔记, 从哪来)`：白板上双击卡、聚焦看的"展开"（B4c）、关系里点名字、"＋"建好的收集盒新纸都走它；
+//! 打开只有一个入口 `open(笔记, 从哪来)`：白板上双击卡、聚焦看的"展开"（B4c）、关系里点名字、"＋"建好的收集盒新纸都走它（新纸再记一下 `created`：
+//! 离开时发 `Request::Discard`，命令线程看它还空着——标题、正文都空、没有笔迹——就删掉、不留撤销项，和白板上新建的卡同一条规则）；
 //! 打开时纸从下面浮上来、桌面淡入（[motion.page]），关上（返回钮、Esc）反过来。白板不卸载，关上回到原来的视图。
 //! 页上写什么（解析正文、读照片文件头）在后台取（background.rs，界面线程不读盘）；版面在 kb-scene page/，纸放哪只有 page::layout::paper 一处。
 //! 画在 kb-ui 的 PAGE 层（layers.rs）：整窗登记进命中表，点按、滚轮都不给白板；聊天叫出来时画在它上面一层。
@@ -61,6 +62,8 @@ pub enum Origin {
 struct Open {
     node: Id,
     origin: Origin,
+    /// "＋"刚建的空白纸：离开时交给命令线程看还空不空（`leave`）。
+    created: bool,
     closing: bool,
     scroll: f32,
     /// 上一帧画出来的内容高度、关系名字的位置（滚动上限、点名字）。
@@ -87,6 +90,22 @@ impl PageView {
     pub fn open(&mut self, node: Id, origin: Origin) {
         self.show(node, origin);
         self.typing.arm();
+    }
+
+    /// 刚开的这张是"＋"刚建的空白纸（Reply::Drafted）：离开时还空着就删掉。
+    pub fn created(&mut self) {
+        if let Some(o) = self.open.as_mut() {
+            o.created = true;
+        }
+    }
+
+    /// 离开开着的这张纸（换笔记、关上）：没写回的先写回，"＋"刚建的再跟一个 Discard（排在写回后面，命令线程按写完的看空不空）。
+    fn leave(&mut self) {
+        self.typing.end();
+        if let Some(o) = self.open.as_mut().filter(|o| !o.closing && o.created) {
+            o.created = false;
+            self.out.push(Request::Discard(o.node));
+        }
     }
 
     /// 沉浸着（开着、没在关）：导航、对话栏、白板的控件都退下。
@@ -144,21 +163,22 @@ impl PageView {
     }
 
     fn show(&mut self, node: Id, origin: Origin) {
+        self.leave();
         self.typing.forget();
         self.glide = Motion::default();
         self.fetch.clear();
         match &mut self.open {
             Some(o) if !o.closing => {
-                (o.node, o.origin, o.scroll) = (node, origin, 0.0);
+                (o.node, o.origin, o.scroll, o.created) = (node, origin, 0.0, false);
                 o.links.clear();
             }
-            _ => self.open = Some(Open { node, origin, closing: false, scroll: 0.0, height: 0.0, links: Vec::new() }),
+            _ => self.open = Some(Open { node, origin, created: false, closing: false, scroll: 0.0, height: 0.0, links: Vec::new() }),
         }
     }
 
     /// 关上（缩回那张卡）；返回刚才是不是开着。
     pub fn close(&mut self) -> bool {
-        self.typing.end();
+        self.leave();
         match &mut self.open {
             Some(o) if !o.closing => {
                 o.closing = true;
@@ -278,7 +298,7 @@ impl PageView {
                 ink.paint(&mut items, f.theme, f.snap, &frame, typing.text().ts(), rect, alpha, f.win);
                 ui.prims(items);
                 (o.height, o.links) = (drawn.height, drawn.links);
-                typing.after(ui, f.theme, drawn.slots, [0.0, 0.0, f.win[0], f.win[1]], d);
+                typing.after(ui, f.theme, drawn.slots, drawn.head, [0.0, 0.0, f.win[0], f.win[1]], d);
                 if !closing {
                     let count = r.count.replace("{}", &doc.chars.to_string());
                     let status = if saved { r.saved.as_str() } else { "" };

@@ -1,7 +1,7 @@
 //! 编辑页的离屏截图（`kb-app <库> --shots page <目录>`，design/editor.md「编辑页」）：白板上关系最多的那张卡换上一篇样文
 //! （各种块都有：小节标题、列表、待办、引文两段、代码、照片、分隔），沉浸打开 → 纸、翻到底，两种窗口；
 //! 打开就在第一块开头打字：打字后的光标、拉出来的选区、Shift+点击接着选、输入法组字各一张；方向键一路走到最后一块再回车打字（页跟着光标滑到底，光标在屏幕下方）一张；
-//! 翻到中间看照片和代码块一张；收集盒的新纸（路径"收集盒"、纸底一颗图片钮）一张；再一张打开途中的一帧。
+//! 翻到中间看照片和代码块一张；收集盒的新纸（路径"收集盒"、纸底一颗图片钮）一张，按 ↑ 进标题（灰的"无标题"和光标）一张、打了标题一张；再一张打开途中的一帧。
 //! 页上画（E5）：圈住一个词、页边一支带字的箭头、列表右边一道大括号、最后一段左边一笔，纸下的画笔条；
 //! 再把正文改一下（前面插一段、词前加字、删掉最后一段，挂点按 kb_domain::page_anchor::rehome 搬，和 patch 同一份规则）一张：前三样跟着字走，最后一笔变淡。每帧的步骤和窗口一样：白板（stage.rs）→ kb-ui 一帧里编辑页那一层（page_view.rs）和导航栏 → 合成。
 
@@ -133,6 +133,14 @@ pub fn run(c: &Env) {
         sh.settle(None);
         sh.keys(vec![key(Key::Escape, Modifiers::NONE)]);
         sh.shoot(&mut s, &format!("{tag}-new"));
+        // 再打开：光标在正文开头，按 ↑ 进标题（灰的"无标题"前面一道光标），打几个字"无标题"就换成字。
+        sh.page.open(new.node, Origin::Inbox);
+        sh.settle(None);
+        sh.keys(vec![key(Key::ArrowUp, Modifiers::NONE)]);
+        sh.shoot(&mut s, &format!("{tag}-new-title"));
+        sh.keys(vec![Event::Text("旧书摊".into())]);
+        sh.shoot(&mut s, &format!("{tag}-new-titled"));
+        sh.keys(vec![key(Key::Escape, Modifiers::NONE)]);
     }
     for size in SIZES {
         let tag = crate::shots::tag(size);

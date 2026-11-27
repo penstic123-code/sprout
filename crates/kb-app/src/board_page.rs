@@ -403,7 +403,10 @@ impl BoardPage {
                 self.page.rewrote(node, ok);
                 self.focus.rewrote(node, ok);
             }
-            Reply::Drafted(Some(node)) => self.page.open(node, Origin::Inbox),
+            Reply::Drafted(Some(node)) => {
+                self.page.open(node, Origin::Inbox);
+                self.page.created();
+            }
             Reply::Sessions(..) | Reply::Proposals(_) | Reply::Turn { .. } | Reply::Ai(_) | Reply::Canvas { .. } | Reply::Component { .. } => unreachable!("聊天的回复外壳已经收进聊天面板（window.rs）"),
             Reply::Restyled { .. } | Reply::Created(None) | Reply::Drafted(None) | Reply::Done | Reply::Stats { .. } => {}
         }
