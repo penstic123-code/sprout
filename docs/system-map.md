@@ -225,7 +225,7 @@ graph BT
 |---|---|---|
 | `tokens` | 1 | kb-theme/load.rs |
 | `global` | 1 | kb-app/board_status.rs、kb-app/canvas.rs、kb-app/chat/view.rs、kb-app/crumbs.rs、kb-app/edge_bar.rs、kb-app/float_bar/mod.rs、kb-app/float_bar/options.rs、kb-app/me_page.rs、kb-app/page_shell.rs、kb-app/page_view.rs、kb-app/paint.rs、kb-app/progress_row.rs、kb-app/proposal_bar.rs、kb-app/read_page/book.rs、kb-app/settings_page/view.rs、kb-app/toolbar.rs、kb-app/user_page/place.rs、kb-scene/board.rs、kb-scene/board/edges.rs、kb-scene/cover.rs、kb-scene/frame.rs、kb-scene/painter.rs、kb-theme/load.rs、kb-ui/paint.rs、kb-ui/ui.rs、kb-ui/widgets/chat_list.rs、kb-ui/widgets/drop_title.rs、kb-ui/widgets/link_preview.rs、kb-ui/widgets/navbar.rs、kb-ui/widgets/path.rs |
-| `view` | 1 | kb-app/bench.rs、kb-app/board_page.rs、kb-app/chat/preview.rs、kb-app/stage.rs |
+| `view` | 1 | kb-app/bench.rs、kb-app/board_page.rs、kb-app/chat/preview.rs、kb-app/stage.rs、kb-scene/board.rs |
 | `lod` | 1 | kb-app/board_shots.rs、kb-app/canvas.rs、kb-app/chat/preview.rs、kb-app/nav.rs、kb-scene/board.rs、kb-scene/board/cards.rs、kb-scene/components/view/mod.rs、kb-scene/cover.rs、kb-scene/frame.rs、kb-scene/marks.rs、kb-scene/node.rs、kb-scene/page/ink.rs、kb-scene/painter.rs、kb-scene/walk.rs、kb-ui/paint.rs |
 | `pencil` | 2 | kb-app/board_shots.rs、kb-app/drop_overlay.rs、kb-app/paint.rs、kb-scene/board/edges.rs、kb-scene/components/relation_board.rs、kb-scene/frame.rs、kb-scene/ink/mod.rs、kb-scene/ink/paint.rs、kb-scene/painter.rs、kb-scene/proposal.rs、kb-ui/paint.rs |
 | `wave` | 1 | kb-app/board_page.rs、kb-app/co2_shots.rs、kb-scene/node.rs |

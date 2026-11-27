@@ -101,12 +101,14 @@ pub fn draw(ui: &mut Ui, theme: &Theme, m: &mut Measure, v: &View, p: &Places, d
     let sw = (cell * d + ui.size("icon")[0]) * SORTS.len() as f32 + seg[1];
     let sy = (p.filter[1] + p.filter[3] - seg[1]) / 2.0;
     ui.segmented_icons(id("sort"), [p.filter[2] - sw, sy, p.filter[2], sy + seg[1]], &SORTS.map(|(_, n)| n), &[Some(Icon::Reset), Some(Icon::Plus)], v.sort);
-    // 网格。
-    let mut out = Vec::new();
-    for (c, r) in v.cards.iter().zip(&p.cards) {
-        card(&mut out, theme, m, v.deck, c, *r, v.now, d);
-    }
-    ui.prims(out);
+    // 网格：滚动区里只画屏上那几行（两千张的包每帧也只量、只画一屏）。滚动量按卡包记，换包从顶上看起。
+    ui.scroll(id("grid").child(v.deck.key.map_or(0, |k| k.seed() as usize)), p.grid, p.grid_content(v.cards.len()), |ui, top| {
+        let mut out = Vec::new();
+        for i in p.cards_in(top, v.cards.len()) {
+            card(&mut out, theme, m, v.deck, &v.cards[i], p.card(i, top), v.now, d);
+        }
+        ui.prims(out);
+    });
 }
 
 /// 一张卡：顶上一截卡包色页签；问题居中（短问题大字，长的小一号）；左下状态点 + 下次同一行。

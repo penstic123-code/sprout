@@ -65,7 +65,7 @@ fn search_field(ctx: &egui::Context, r: &mut Recall, theme: &Theme, dpr: f32) {
 
 /// 首页 n 个文件夹各在哪（截图按它把指针放到某一包上）。
 pub fn folder_rects(theme: &Theme, area: Rect, dpr: f32, n: usize) -> Vec<Rect> {
-    place::places(theme, area, dpr, n, 0).folders
+    place::places(theme, area, dpr, n).folders
 }
 
 #[derive(Default)]
@@ -213,7 +213,7 @@ impl Overlay for Recall {
             }
         }
         let mine: &[Card] = self.kept.as_ref().filter(|_| inside.is_some()).map_or(&[], |(_, c)| c.as_slice());
-        let p = place::places(theme, f.area, d, shown.len(), mine.len());
+        let p = place::places(theme, f.area, d, shown.len());
         // 页底挡住下面的白板，指针也归这一层。
         let page = theme.ui_style("recall", &[]);
         ui.claim(p.page);

@@ -386,15 +386,18 @@ impl Board {
         // 编辑记号盖在最上面：区域和文件夹的选中框、对齐线、框选框、手柄、尺寸小签。
         marks::paint(&mut items, &ui.marks, ui.selected, &self.hits.index, snap, sp, theme, dpr);
         // 当前框的内容缩到视口的 exit 倍以下，或者当前框没了：报退出。
+        // 缩到最远（zoom_min）也退出、也不进：大框在最远时仍可能大于 exit 倍，不退就再也缩不出去（"深层摊开"卡死在第一层）；
+        // 最远时不进，免得极大的框在外面又盖满视口、一退一进来回跳。
         let scale = sp.config.geometry.scale;
+        let floor = zoom <= theme.view.zoom_min;
         let exit = lost
             || sp.spaces[cur].owner.is_some_and(|o| {
                 let z = sp.items[o].size;
                 let (w, h) = (z[0] / scale * zoom * dpr as f64, z[1] / scale * zoom * dpr as f64);
-                (w / screen[2] as f64).max(h / screen[3] as f64) < theme.frame.exit as f64
+                floor || (w / screen[2] as f64).max(h / screen[3] as f64) < theme.frame.exit as f64
             });
         self.opened = shown.release();
         let animating = self.cards.sweep() | self.pull.sweep() | self.walk.unfold.sweep() | waiting;
-        Frame { list: DrawList { background: theme.global.background.0, items }, edit: laid.edit, animating, enter: laid.enter, exit }
+        Frame { list: DrawList { background: theme.global.background.0, items }, edit: laid.edit, animating, enter: laid.enter.filter(|_| !floor), exit }
     }
 }
