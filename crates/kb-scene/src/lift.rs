@@ -1,6 +1,7 @@
 //! 换代表（design/recursive-expand.md 第 4 节）：一条关系画在两头各自"往上找到的第一个这一帧摊开可见的东西"之间。
 //! 复合图里展开、收起子图时把边提到收起的父节点上（cytoscape.js-expand-collapse 的 meta-edge）是同一个做法。
-//! 是（后台缓存、看得见的空间）的函数：只在展开集合变了时重算，平移、缩放不重算；只扫看得见的空间里的线。
+//! 是（后台缓存、看得见的空间、远看与否）的函数：只在这几样变了时重算，平移、缩放不重算；只扫看得见的空间里的线。
+//! 远看时合并线不拆：两个框之间只画后台合好的那一条（框边到框边），框摊开着也一样——拆回卡到卡的线远看是一捆并排挤成粗黑的总线。
 //! 画的走法（并排平移、按线的方向倒过来）也在这里算好，画的那一帧只换坐标。
 //! 只是规则，不画（画在 board.rs）。
 
@@ -52,20 +53,20 @@ struct Draft {
 
 #[derive(Default)]
 pub struct Lift {
-    /// （后台缓存的键，看得见的空间）：这两样变了才重算。
-    key: Option<(Key, Vec<usize>)>,
+    /// （后台缓存的键，看得见的空间，远看）：这几样变了才重算。
+    key: Option<(Key, Vec<usize>, bool)>,
     /// 按 a 端排好：每帧只从画出来的子项找它是 a 端的线，不扫全部。
     out: Vec<Lifted>,
     rels: Vec<usize>,
 }
 
 impl Lift {
-    /// `spaces` 是这一帧看得见的空间（当前空间、展开的框，树状图里还有被拉出来的框）。
-    pub fn update(&mut self, key: Key, sp: &SpaceView, snap: &Snapshot, theme: &Theme, spaces: &[usize]) {
-        if self.key.as_ref().is_some_and(|(k, s)| *k == key && s == spaces) {
+    /// `spaces` 是这一帧看得见的空间（当前空间、展开的框，树状图里还有被拉出来的框）；`far`：远看（合并线不拆）。
+    pub fn update(&mut self, key: Key, sp: &SpaceView, snap: &Snapshot, theme: &Theme, spaces: &[usize], far: bool) {
+        if self.key.as_ref().is_some_and(|(k, s, f)| *k == key && s == spaces && *f == far) {
             return;
         }
-        self.key = Some((key, spaces.to_vec()));
+        self.key = Some((key, spaces.to_vec(), far));
         let (out, pool) = (&mut self.out, &mut self.rels);
         out.clear();
         pool.clear();
@@ -85,8 +86,8 @@ impl Lift {
                 drafts.push(plain(l.a, l.b, s, &l.route, Kind::Real { rel: l.rel, style: l.style }));
             }
             for link in &sp.spaces[s].links {
-                // 两头都没展开：照旧是后台合好的那条。
-                if !open(link.a) && !open(link.b) {
+                // 两头都没展开、或远看：照旧是后台合好的那条。
+                if far || (!open(link.a) && !open(link.b)) {
                     let start = pool.len() as u32;
                     pool.extend(&link.rels);
                     drafts.push(plain(link.a, link.b, s, &link.route, Kind::Bundle { rels: start..pool.len() as u32, top: false }));

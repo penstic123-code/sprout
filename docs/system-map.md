@@ -249,18 +249,19 @@ graph BT
 | `float_bar` | 1 | kb-app/board_act.rs、kb-app/float_bar/mod.rs、kb-app/float_bar/options.rs、kb-app/frame_look_shots.rs、kb-theme/load.rs |
 | `layout` | 1 | kb-app/nav.rs、kb-app/spotlight.rs |
 | `tree` | 1 | kb-scene/basis.rs、kb-scene/space.rs |
-| `edge` | 13 | kb-app/note_edit.rs、kb-app/spotlight.rs、kb-app/tree_view.rs、kb-scene/basis.rs、kb-scene/board.rs、kb-scene/board/edges.rs、kb-scene/components/relation_board.rs、kb-scene/lift.rs、kb-scene/space.rs |
+| `edge` | 14 | kb-app/note_edit.rs、kb-app/spotlight.rs、kb-app/tree_view.rs、kb-scene/basis.rs、kb-scene/board.rs、kb-scene/board/edges.rs、kb-scene/components/relation_board.rs、kb-scene/lift.rs、kb-scene/space.rs |
 | `component` | 27 | kb-app/chat/view.rs、kb-app/sheet_edit.rs、kb-scene/components/progress.rs、kb-scene/components/relation_board.rs、kb-scene/components/view/bars.rs、kb-scene/components/view/card.rs、kb-scene/components/view/gallery.rs、kb-scene/components/view/mod.rs、kb-scene/components/view/parts.rs、kb-scene/components/view/proposals.rs、kb-scene/components/view/timeline.rs、kb-scene/components/view/todo.rs |
 | `stroke` | 3 | kb-app/brush_shots.rs、kb-app/ink_pop.rs、kb-app/page_ink.rs、kb-app/pen.rs、kb-app/settings_page/mod.rs、kb-app/settings_page/view.rs、kb-app/sketch.rs、kb-scene/ink/mod.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |
 | `week` | 1 | kb-scene/components/view/calendar.rs、kb-scene/components/view/month.rs、kb-scene/components/view/nav.rs、kb-scene/components/view/timeline.rs |
 | `edit` | 1 | kb-app/board_page.rs、kb-app/canvas.rs、kb-app/user_page/mod.rs、kb-scene/marks.rs |
+| `photo` | 1 | kb-scene/slots.rs |
 | `brush` | 7 | kb-app/ink_pop.rs、kb-app/settings_page/view.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |
 | `deco` | 9 | kb-app/ink_pop.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |
 | `status` | 3 | kb-app/canvas.rs、kb-app/co2_shots.rs、kb-app/drop_in.rs、kb-app/float_bar/options.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/page/doc.rs |
 | `ui` | 307 | kb-app/board_bar.rs、kb-app/board_page.rs、kb-app/board_status.rs、kb-app/chat/input.rs、kb-app/chat/mod.rs、kb-app/chat/view.rs、kb-app/crumbs.rs、kb-app/drop_overlay.rs、kb-app/edge_bar.rs、kb-app/egui_layer.rs、kb-app/float_bar/enter.rs、kb-app/float_bar/mod.rs、kb-app/float_bar/options.rs、kb-app/focus_view.rs、kb-app/full_shots.rs、kb-app/inbox_page/card.rs、kb-app/inbox_page/place.rs、kb-app/ink_pop.rs、kb-app/layers.rs、kb-app/list_page/mod.rs、kb-app/list_page/place.rs、kb-app/me_layout.rs、kb-app/me_page.rs、kb-app/nav.rs、kb-app/page_ink.rs、kb-app/page_pen.rs、kb-app/page_shell.rs、kb-app/page_shots.rs、kb-app/page_typing.rs、kb-app/page_view.rs、kb-app/paint.rs、kb-app/plan_page/mod.rs、kb-app/pop_menu.rs、kb-app/progress_row.rs、kb-app/proposal_bar.rs、kb-app/read_page/book.rs、kb-app/read_page/shelf.rs、kb-app/read_shots.rs、kb-app/recall_page/floats.rs、kb-app/recall_page/folder.rs、kb-app/recall_page/grid.rs、kb-app/recall_page/mod.rs、kb-app/recall_page/place.rs、kb-app/recall_page/study.rs、kb-app/recall_page/study_card.rs、kb-app/recall_page/study_end.rs、kb-app/recall_page/study_place.rs、kb-app/recall_page/today.rs、kb-app/search_overlay.rs、kb-app/settings_page/export.rs、kb-app/settings_page/mod.rs、kb-app/settings_page/place.rs、kb-app/settings_page/view.rs、kb-app/toolbar.rs、kb-app/user_page/mod.rs、kb-app/user_page/place.rs、kb-scene/page/doc.rs、kb-scene/page/ink.rs、kb-scene/page/layout.rs、kb-scene/page/mod.rs、kb-ui/parts.rs、kb-ui/ui.rs、kb-ui/widgets/palette.rs |
 | `recall` | 2 | kb-app/recall_page/study.rs、kb-app/recall_page/study_card.rs、kb-app/recall_page/study_end.rs、kb-app/recall_page/study_place.rs |
-| `frame` | 5 | kb-app/camera.rs、kb-app/float_bar/options.rs、kb-app/proposal_bar.rs、kb-scene/board.rs、kb-scene/board/cards.rs、kb-scene/board/edges.rs、kb-scene/marks.rs、kb-scene/proposal.rs、kb-scene/walk.rs、kb-theme/load.rs |
-| `doodle` | 70 | kb-app/float_bar/mod.rs、kb-app/inbox_page/card.rs、kb-app/recall_page/folder.rs、kb-scene/board/cards.rs、kb-scene/cover.rs、kb-scene/marks.rs、kb-scene/node.rs、kb-scene/painter.rs、kb-theme/load.rs、kb-ui/paint.rs |
+| `frame` | 5 | kb-app/camera.rs、kb-app/float_bar/options.rs、kb-app/proposal_bar.rs、kb-scene/board.rs、kb-scene/board/cards.rs、kb-scene/marks.rs、kb-scene/proposal.rs、kb-scene/walk.rs、kb-theme/load.rs |
+| `doodle` | 70 | kb-app/float_bar/mod.rs、kb-app/inbox_page/card.rs、kb-app/recall_page/folder.rs、kb-scene/board/cards.rs、kb-scene/cover.rs、kb-scene/marks.rs、kb-scene/node.rs、kb-scene/painter.rs、kb-scene/slots.rs、kb-theme/load.rs、kb-ui/paint.rs |
 
 ## 6. 线程、后台任务和通道
 

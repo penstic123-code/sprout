@@ -16,7 +16,7 @@ mod edges;
 mod hits;
 mod pick;
 
-use std::sync::Arc;
+use std::{collections::{HashMap, HashSet}, sync::Arc};
 
 use kb_domain::{Id, Snapshot};
 use kb_theme::{Lod, Theme};
@@ -43,6 +43,8 @@ pub struct Board {
     lod: Lod,
     /// 远看三档（lod.rs `far`，带回差要上一帧的）。
     far: Far,
+    /// 渲染器解不开的图（kb-render `Renderer::missing_images`，界面每帧交进来）：照片卡近看画占位，远看退回白卡 + 标题。
+    missing: Arc<HashSet<Arc<str>>>,
     hovered: Option<Id>,
     /// 这一帧画什么（walk.rs）：展开集合、各框级别、展开进度跨帧记在里面。
     walk: Walk,
@@ -109,6 +111,8 @@ struct Cx<'a> {
     screen: Rect,
     /// 纸的尺寸单位的下限（见 `unit_of`）。
     frozen: f32,
+    /// 解不开的图（`Board::set_missing`）。
+    missing: &'a Arc<HashSet<Arc<str>>>,
 }
 
 struct Changed {
@@ -163,14 +167,37 @@ struct Layers {
     lines: Vec<Prim>,
     tabs: Vec<Prim>,
     top: Vec<Prim>,
+    /// 每个展开的框画完自己的框底时 bodies 有多长（空间, 下标）：远看框里的线插在那里。
+    trays: Vec<(usize, usize)>,
+    /// 远看时展开的框里的线，按所在空间分开收（`lines_in`）。
+    inner: HashMap<usize, Vec<Prim>>,
 }
 
 impl Layers {
-    /// 叠成一份：框底、连线插在纸（items 的前 paper 个）后面。
-    fn stack(self, paper: usize) -> Vec<Prim> {
-        let Layers { mut items, mut bodies, mut lines, mut tabs, mut top } = self;
-        bodies.append(&mut lines);
-        items.splice(paper..paper, bodies);
+    /// 一条线画进哪一层：远看（far）时展开的框里的线（space 不是当前空间）另收，叠的时候插在那个框的框底上面、里面子框的框底下面；
+    /// 其余（近看的线、当前空间里的线）在 lines。
+    fn lines_in(&mut self, far: bool, space: usize, cur: usize) -> &mut Vec<Prim> {
+        if far && space != cur { self.inner.entry(space).or_default() } else { &mut self.lines }
+    }
+
+    /// 叠成一份：框底、连线插在纸（items 的前 paper 个）后面。近看线压在框底上（框里的线要看得见）；
+    /// 远看（far）线垫在框底下面、不压托盘：当前空间的线在所有框底下面，框里的线紧贴在那个框的框底上面（`trays`）。
+    fn stack(self, paper: usize, far: bool) -> Vec<Prim> {
+        let Layers { mut items, mut bodies, mut lines, mut tabs, mut top, trays, mut inner } = self;
+        let under = if far {
+            // 从后往前插：前面记的下标不变。
+            for &(space, at) in trays.iter().rev() {
+                if let Some(v) = inner.remove(&space) {
+                    bodies.splice(at..at, v);
+                }
+            }
+            lines.append(&mut bodies);
+            lines
+        } else {
+            bodies.append(&mut lines);
+            bodies
+        };
+        items.splice(paper..paper, under);
         items.append(&mut tabs);
         items.append(&mut top);
         items
@@ -183,6 +210,7 @@ impl Board {
             // 第一帧按视口的缩放重定（lod::level 带回差，从标签级起算）。
             lod: Lod::Label,
             far: Far::Near,
+            missing: Arc::default(),
             hovered: None,
             walk: Walk::default(),
             counts: (0, 0),
@@ -257,6 +285,11 @@ impl Board {
         self.ink.near(p, r)
     }
 
+    /// 渲染器解不开的图（同一份按指针比，变了下一帧照着画）。
+    pub fn set_missing(&mut self, missing: Arc<HashSet<Arc<str>>>) {
+        self.missing = missing;
+    }
+
     pub fn set_reduced_motion(&mut self, on: bool) {
         self.cards.set_reduced_motion(on);
         self.pull.set_reduced_motion(on);
@@ -318,7 +351,7 @@ impl Board {
         let far = lod::far(sp.body as f64 * zoom, &theme.lod, self.far);
         self.far = far;
         let changed = Changed { lod: lod_changed, focus: focus_changed, hover };
-        let cx = Cx { snap, basis: &cull.basis, sp, cur, view, theme, ui, now, level, far, hovered, changed, zoom, dpr, screen, frozen: theme.lod.map / sp.body * dpr };
+        let cx = Cx { snap, basis: &cull.basis, sp, cur, view, theme, ui, now, level, far, hovered, changed, zoom, dpr, screen, frozen: theme.lod.map / sp.body * dpr, missing: &self.missing };
 
         // ── 第一步：挑出这一帧要画的（只和看得见的成正比），聚焦的这一圈另外拉进来。
         let mut picks = Vec::new();
@@ -348,7 +381,7 @@ impl Board {
         // 树状图里收起的框也连它里面的关系线，提议框也圈到那里。
         let tree_spaces: Vec<usize> = ui.focus.filter(|f| f.tree).iter().flat_map(|_| self.pull.set().iter().filter_map(|&k| sp.items[k].frame)).collect();
         let lit: Vec<usize> = shown.spaces().chain(tree_spaces.iter().copied()).collect();
-        self.lift.update(cull.key, sp, snap, theme, &lit);
+        self.lift.update(cull.key, sp, snap, theme, &lit, far != Far::Near);
         self.hits.edges = edges::paint(&cx, &self.lift, drawn, &shown, &cull.snap, &mut layers);
         // 提议框圈的位置不随视口变：成员往上爬到"所在空间是当前空间或展开的框"那一项（收起的框里的卡就是那个框），
         // 画出来了用这一帧的矩形，没画（在屏外）按位置估。
@@ -375,7 +408,7 @@ impl Board {
             let [r, g, b, a] = theme.edge.anchor_color.0;
             layers.top.push(Prim::Line { points: vec![l.start, l.to], color: [r, g, b, a * theme.edge.ghost_alpha], width: theme.edge.ghost_width * dpr });
         }
-        let mut items = layers.stack(paper_len);
+        let mut items = layers.stack(paper_len, far != Far::Near);
         // 悬停的节点在命中顺序里也排最后。
         let mut rects = laid.rects;
         if let Some(i) = rects.iter().position(|(k, _)| Some(*k) == hovered) {

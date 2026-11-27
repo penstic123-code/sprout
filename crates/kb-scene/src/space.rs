@@ -17,6 +17,7 @@ use crate::{
     draw::{Point, Rect},
     lod,
     looks::Looks,
+    measure,
     tree::Role,
 };
 
@@ -56,8 +57,8 @@ pub struct Space {
     pub links: Vec<Link>,
     /// 框的色板名（分支色）。
     pub tint: Option<String>,
-    /// 框里的卡远看标题能写多大：缩放 1 时 `lod::title_room` 的中位数（这一层的局部单位；子框代进它自己的，见 `titles`）。
-    /// 乘这一层的有效缩放就是框里多半的卡标题在屏上多大，小于 [lod] read 这个框收成一块（walk.rs）。没有卡是无穷大（不按标题收）。
+    /// 框里的卡远看整句标题能写多大：缩放 1 时的中位数（这一层的局部单位；子框代进它自己的，见 `titles`）。
+    /// 乘这一层的有效缩放就是框里多半的卡标题在屏上多大，小于 [lod] read（写不全了）这个框收成一块（walk.rs）。没有卡是无穷大（不按标题收）。
     pub title: f64,
     /// 放在这个空间里的组件（数据在这里解析好、大小查好，每帧只画看得见的空间里的）。
     pub components: Vec<Placed>,
@@ -167,7 +168,7 @@ impl SpaceView {
         let mut s = SpaceView { items, spaces, at, owner, papers, body: card_body(theme), config, layout };
         let mut memo = vec![None; s.spaces.len()];
         for i in 0..s.spaces.len() {
-            s.spaces[i].title = s.titles(snap, theme, i, &mut memo);
+            s.spaces[i].title = s.titles(snap, theme, basis, i, &mut memo);
         }
         // 先建 R 树：connect 算绕开点要查同空间的纸。
         for sp in &mut s.spaces {
@@ -181,10 +182,10 @@ impl SpaceView {
         s
     }
 
-    /// 空间 `i` 的 `title`：直接子卡按纸算 `lod::title_room`，子框代进它自己的 `title`（换到这一层的单位），取中位数。
+    /// 空间 `i` 的 `title`：直接子卡按整句标题写进 `lod::title_room` 的最大字号（measure.rs `fit`），子框代进它自己的 `title`（换到这一层的单位），取中位数。
     /// 子框不按框的大小算：框里的东西读不出时子框都收成了块，外面这个框该整个收成一块，不是一托盘小块。
     /// memo 记算过的（Some），正在算的先记无穷大，坏数据里的环不会无限递归。
-    fn titles(&self, snap: &Snapshot, theme: &Theme, i: usize, memo: &mut [Option<f64>]) -> f64 {
+    fn titles(&self, snap: &Snapshot, theme: &Theme, basis: &Basis, i: usize, memo: &mut [Option<f64>]) -> f64 {
         if let Some(t) = memo[i] {
             return t;
         }
@@ -193,8 +194,15 @@ impl SpaceView {
         for &k in &self.spaces[i].children {
             let paper = &self.papers[self.items[k].paper as usize];
             match self.items[k].frame {
-                Some(f) => t.push(self.titles(snap, theme, f, memo) * self.config.geometry.scale),
-                None if paper.fill.0[3] > 0.0 => t.push(lod::title_room(self.sheet(snap, k).map(|v| v as f32), &paper.title, &theme.lod) as f64),
+                Some(f) => t.push(self.titles(snap, theme, basis, f, memo) * self.config.geometry.scale),
+                // 卡：整句标题写进它那块（lod.rs `title_room`）的最大字号，同远看卡上真写的字号（glance.rs）。没纸、没字的不算。
+                None if paper.fill.0[3] > 0.0 => {
+                    let text = basis.contents.get(&self.items[k].node).map_or("", |c| c.far_title());
+                    if !text.is_empty() {
+                        let [w, h] = lod::title_room(self.sheet(snap, k).map(|v| v as f32), &theme.lod);
+                        t.push((measure::fit(text, paper.title.tracking, paper.title.line_height, h / w) * w) as f64);
+                    }
+                }
                 None => {}
             }
         }

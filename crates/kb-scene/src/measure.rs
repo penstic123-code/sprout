@@ -64,6 +64,27 @@ pub fn tokens(para: &str) -> Vec<&str> {
     out
 }
 
+/// 整句（不截字）写得进宽 1、高 aspect 的框的最大字号（字号 / 框宽），行数不限、高放得下几行就几行，行高 lh 倍。
+/// 折行只看 宽 / 字号，所以这个比和框多大无关：乘框宽就是字号。在宽 1000 的框里按整数字号二分。
+pub fn fit(text: &str, tr: f32, lh: f32, aspect: f32) -> f32 {
+    const REF: u32 = 1000;
+    let ok = |px: u32| {
+        let lines = rows_in(REF as f32 * aspect, px as f32, lh);
+        lines > 0 && wrap(text, px as f32, tr, REF as f32, lines + 1).len() <= lines
+    };
+    let (mut lo, mut hi) = (0, REF);
+    while lo < hi {
+        let mid = (lo + hi).div_ceil(2);
+        if mid > 0 && ok(mid) { lo = mid } else { hi = mid - 1 }
+    }
+    lo as f32 / REF as f32
+}
+
+/// 高 h 里放得下几行 px 号、行高 lh 倍的字。
+pub fn rows_in(h: f32, px: f32, lh: f32) -> usize {
+    (h / (px * lh)).floor() as usize
+}
+
 /// 同 `wrap`，折成几行时把行宽收到刚好还是这么多行：各行差不多长（"生活与 / 健康"，不是"生活与健 / 康"）。
 /// 放不下、末行带省略号的照原样（收窄只会更放不下）。
 pub fn balanced(text: &str, size: f32, tr: f32, max_w: f32, max_lines: usize) -> Vec<String> {

@@ -62,6 +62,7 @@ pub struct Theme {
     #[serde(default)]
     pub component: HashMap<String, NodePatch>,
     pub stroke: crate::Strokes,
+    pub photo: Photo,
     /// [brush.<名>]：画笔配方（design/ink.md）。
     pub brush: HashMap<String, crate::Brush>,
     /// [deco.<名>]：贴纸配方。
@@ -236,7 +237,6 @@ pub struct FrameTab {
 /// 图标：用户在浮条"封面"里挑过线图（实例覆盖，可选的在 glyphs）就用它，没挑用 icon；边长 glyph[0] × 名字字号，线宽 glyph[1] 屏上像素，颜色 glyph_color。
 /// 名字取整组放得进 fit = [字区宽几成, 字区高几成] 的最大整数字号（不设上限：大框大字），什么都不探出卡边；放不下 [lod] read 就不写字；小于 name_min 时不画图标。
 /// 三样之间空 apart × 名字字号；张数按 count / name 两个字号（name.size 只当这个比例用）的比例跟着缩。
-/// line：这一档的连线（从卡叠之间走，比近看深一档、粗一点）。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FrameCover {
@@ -264,7 +264,17 @@ pub struct FrameCover {
     pub name_min: f32,
     pub apart: f32,
     pub fit: [f32; 2],
-    pub line: FrameStroke,
+}
+
+/// [photo]：图解不开（文件不在、坏图，kb-render 报的）时照片卡近看图位里的占位：居中一枚线图 glyph（[doodle.<名>]），
+/// 边长 size、线宽 width（屏幕像素），颜色 color。远看的照片卡这时退回白卡 + 标题（kb-scene glance.rs）。
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Photo {
+    pub glyph: String,
+    pub size: f32,
+    pub width: f32,
+    pub color: Rgba,
 }
 
 /// 框线：颜色可以引区域色（画的时候按框的色板取）。
@@ -398,8 +408,6 @@ pub struct LodRule {
     pub band: f32,
     /// 远看居中标题写在纸宽 title_room[0]、纸高 title_room[1] 里：取整句写得下的最大字号（行数按高），封顶 title_max、不小于 read，
     /// read 还写不全才省略号（主人 2026-11-26"白卡 + 色条"：宁可小、多折几行也写全）。字重 title_weight，字形、颜色取这张卡自己的标题。
-    /// title_chars：估"框里的卡读不读得出"时，一行至少写得下这么多字（lod.rs `title_room`）。
-    pub title_chars: f32,
     pub title_room: [f32; 2],
     pub title_max: f32,
     pub title_weight: f32,
@@ -780,6 +788,8 @@ pub struct Edges {
     pub tree_width: f32,
     pub tree_color: Rgba,
     pub bundle: Bundle,
+    /// 远看（中间档、地图档）所有线换成的墨色和粗细（屏幕像素，不比近看粗）；合并线不按条数加深（kb-scene board/edges.rs）。
+    pub far: FrameStroke,
     /// [edge.status.<名>]：关系状态（suggested……）盖在类型样式上的差异；confirmed 不用写。
     #[serde(default)]
     pub status: HashMap<String, EdgeStatus>,

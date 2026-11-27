@@ -558,6 +558,8 @@ impl Page for BoardPage {
             preview: self.float.preview(),
             hidden: self.focus.hidden(),
         };
+        // 渲染器解不开的图：照片卡近看画占位、远看退回白卡 + 标题。
+        l.stage.board.set_missing(l.surface.missing_images());
         // 白板报的进入 / 退出：换坐标系（下一帧画面不动）。
         let frame = l.stage.draw(snap, theme, &ui, self.shown(here), now);
         let input = l.uin.take();

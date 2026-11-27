@@ -21,7 +21,7 @@ use crate::{
 
 /// 远看标题折好的行，每个实例一份，键是（屏上字号、可写的宽）。宽丢掉 f32 尾数的低 10 位再当键（相对差约 1/8000）：
 /// 平移时纸的屏上宽度只差浮点误差，按原值当键几乎每帧都不中；归档的差远小于估宽本身的误差，折出来的行一样。
-/// 另记整句放得进的字号和可写宽之比（`fit`）：折行只看 宽 / 字号，这个比和缩放无关，每张卡只算一次，缩放时不每帧重找。
+/// 另记整句放得进的字号和可写宽之比（measure.rs `fit`）：和缩放无关，每张卡只算一次，缩放时不每帧重找。
 /// 标题的字来自后台缓存、字号规则来自主题：白板和样式缓存同一把钥匙清（board/cards.rs）。
 #[derive(Default)]
 pub struct Titles(HashMap<Id, Title>);
@@ -32,34 +32,14 @@ struct Title {
     rows: Vec<String>,
 }
 
-/// 量整句放得进的字号：可写区宽 1000、高 1000 × aspect 时，行数不限（高放得下几行就几行）、行高 lh、不截字的最大整数字号，除以 1000。
-const REF: u32 = 1000;
-fn fit(text: &str, tr: f32, lh: f32, aspect: f32) -> f32 {
-    let ok = |px: u32| {
-        let lines = rows_in(REF as f32 * aspect, px as f32, lh);
-        lines > 0 && measure::wrap(text, px as f32, tr, REF as f32, lines + 1).len() <= lines
-    };
-    let (mut lo, mut hi) = (0, REF);
-    while lo < hi {
-        let mid = (lo + hi).div_ceil(2);
-        if mid > 0 && ok(mid) { lo = mid } else { hi = mid - 1 }
-    }
-    lo as f32 / REF as f32
-}
-
 impl Titles {
     pub fn clear(&mut self) {
         self.0.clear();
     }
 
     fn get(&mut self, id: Id, text: &str, tr: f32, lh: f32, aspect: f32) -> &mut Title {
-        self.0.entry(id).or_insert_with(|| Title { fit: fit(text, tr, lh, aspect), key: (0, 0), rows: Vec::new() })
+        self.0.entry(id).or_insert_with(|| Title { fit: measure::fit(text, tr, lh, aspect), key: (0, 0), rows: Vec::new() })
     }
-}
-
-/// 高 h 里放得下几行 px 号、行高 lh 的字。
-fn rows_in(h: f32, px: f32, lh: f32) -> usize {
-    (h / (px * lh)).floor() as usize
 }
 
 impl Title {
@@ -97,15 +77,15 @@ pub fn paint(p: &mut Painter, rect: Rect, paper: &NodeStyle, image: Option<&Arc<
     let area = [rect[0], rect[1] + band, rect[2], rect[3]];
     let t = &paper.title;
     let (w, h) = ((rect[2] - rect[0]) / p.dpr, (rect[3] - rect[1]) / p.dpr);
-    let [rw, rh] = lod.title_room;
-    let e = titles.get(id, title, t.tracking, t.line_height, (h * rh) / (w * rw));
-    let px = (e.fit * w * rw).floor().min(lod.title_max).max(lod.read);
-    let lines = rows_in(h * rh, px, t.line_height);
+    let [rw, rh] = crate::lod::title_room([w, h], lod);
+    let e = titles.get(id, title, t.tracking, t.line_height, rh / rw);
+    let px = (e.fit * rw).floor().min(lod.title_max).max(lod.read);
+    let lines = measure::rows_in(rh, px, t.line_height);
     if lines == 0 {
         return;
     }
     let ts = kb_theme::TextStyle { size: px, weight: lod.title_weight, ..t.clone() };
-    let rows = e.wrap(title, px, t.tracking, w * rw, lines);
+    let rows = e.wrap(title, px, t.tracking, rw, lines);
     // 每行各自居中，一行一段字、不给宽度上限：宽度随缩放差一点浮点误差就会让渲染器的排版缓存每帧不中。
     p.k = p.dpr;
     let lh = px * t.line_height * p.dpr;

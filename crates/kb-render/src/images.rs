@@ -3,9 +3,10 @@
 //! 所以一张图只上传一次（tiles.rs 的纸纹也靠这一点）。要的尺寸还没好时，先画手上最接近的一张；一张都没有就不画，
 //! 底下是场景自己铺的占位。尺寸按 2 的幂分档：缩放时只有跨档才再要一次，不是每帧。
 //! 缺的不在 `get` 里交出去，帧末（`end`）把"这一帧还在要的全部"整份交给各来源：滚出视野没再画的就此不要了。
+//! 解不开（文件不在、坏图）的 src 另记一份集合交给界面（`missing`）：场景据此改画占位或退回不带图的样子，kb-scene 自己不碰文件。
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::PathBuf,
     sync::{
         Arc,
@@ -44,6 +45,8 @@ pub struct Images {
     budget: usize,
     /// 在等的清单（哪些 (src, 档) 还缺）自上次交给来源后变过：没变就不重建、不重交（每帧不分配）。
     wants_changed: bool,
+    /// 解不开的 src（任一档 Missing）。共用一份、变了才换新的：界面按指针比就知道变没变（`missing`）。
+    missing: Arc<HashSet<Arc<str>>>,
 }
 
 struct Version {
@@ -67,7 +70,7 @@ impl Images {
         let (tx, done) = mpsc::channel();
         let sink = Sink { tx, wake: Arc::new(wake) };
         let files = Files::new(root, sink.clone());
-        Self { sources: vec![("", Box::new(files))], sink, done, sets: HashMap::new(), frame: 0, bytes: 0, budget, wants_changed: false }
+        Self { sources: vec![("", Box::new(files))], sink, done, sets: HashMap::new(), frame: 0, bytes: 0, budget, wants_changed: false, missing: Arc::default() }
     }
 
     /// 登记一个来源：src 以 prefix 开头的都交给它（比文件先认）。
@@ -145,8 +148,16 @@ impl Images {
         }
     }
 
+    /// 解不开的 src。同一份一直交出去，有新的解不开或 `retry` 清掉时才换一份。
+    pub fn missing(&self) -> Arc<HashSet<Arc<str>>> {
+        self.missing.clone()
+    }
+
     /// 换了快照（笔记可能刚放进图）：解不开的那些忘掉，下次画到时再试。解好的不动，免得每次编辑都重解。
     pub fn retry(&mut self) {
+        if !self.missing.is_empty() {
+            self.missing = Arc::default();
+        }
         for set in self.sets.values_mut() {
             set.retain(|v| !matches!(v.state, State::Missing));
         }
@@ -164,7 +175,13 @@ impl Images {
                 }
                 // 来源没了或卡死：还在等的都当解不开。
                 Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {
-                    self.sets.values_mut().flatten().filter(|v| matches!(v.state, State::Loading)).for_each(|v| v.state = State::Missing);
+                    let missing = Arc::make_mut(&mut self.missing);
+                    for (src, set) in &mut self.sets {
+                        for v in set.iter_mut().filter(|v| matches!(v.state, State::Loading)) {
+                            v.state = State::Missing;
+                            missing.insert(src.clone());
+                        }
+                    }
                     break;
                 }
             }
@@ -181,7 +198,10 @@ impl Images {
                 self.bytes += img.data.len();
                 State::Ready(ImageBrush::new(img))
             }
-            None => State::Missing,
+            None => {
+                Arc::make_mut(&mut self.missing).insert(d.src);
+                State::Missing
+            }
         };
     }
 }

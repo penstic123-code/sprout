@@ -135,6 +135,16 @@ impl<'a> Shooter<'a> {
             list = Some(stage.draw(snap, theme, ui, None, *now).list);
         }
         let view = steps[steps.len() - 1].0;
+        // 先画一遍让渲染器把图都解完：有解不开的图，白板照着重画最后一步（同窗口里下一帧）。
+        let size = [view.size[0] as u32, view.size[1] as u32];
+        self.prime(list.as_ref().expect("至少一步"), size);
+        let missing = self.renderer.missing_images();
+        if !missing.is_empty() {
+            stage.board.set_missing(missing);
+            let (view, ui, now) = &steps[steps.len() - 1];
+            stage.view = *view;
+            list = Some(stage.draw(snap, theme, ui, None, *now).list);
+        }
         self.save(name, &list.expect("至少一步"), [view.size[0] as u32, view.size[1] as u32]);
     }
 
@@ -142,6 +152,13 @@ impl<'a> Shooter<'a> {
     pub fn shoot(&mut self, name: &str, theme: &Theme, steps: &[(Viewport, Ui, f64)]) {
         let snap = self.snap;
         self.shoot_with(name, snap, theme, steps);
+    }
+
+    /// 画一遍不存：让渲染器把这份清单要的图都解完。
+    fn prime(&mut self, list: &DrawList, [w, h]: [u32; 2]) {
+        let tex = readback::target(&self.device, w, h, wgpu::TextureFormat::Rgba8Unorm);
+        self.renderer.render(&self.device, &self.queue, list, &tex.create_view(&Default::default()), [w, h]);
+        self.renderer.wait_images();
     }
 
     /// 把一份绘制清单画成 PNG。

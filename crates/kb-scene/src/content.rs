@@ -39,6 +39,11 @@ pub struct Content {
 }
 
 impl Content {
+    /// 远看写在卡上的那一行字：标题；没有标题的卡（引文）写正文第一行，中间档不留空白的纸（样张同）。
+    pub fn far_title(&self) -> &str {
+        if self.title.is_empty() { self.body.lines().next().unwrap_or("") } else { self.title.as_str() }
+    }
+
     /// children：这个节点包含的子节点数，0 表示不显示数量。
     pub fn parse(title: &str, body: &str, children: usize) -> Self {
         let mut c = Content {

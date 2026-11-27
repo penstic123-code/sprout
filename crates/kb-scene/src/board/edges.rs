@@ -23,7 +23,7 @@ use crate::{
 /// snap 是缓存那份快照（线的命中记着它，`EdgeLine.rel` 指它）。
 pub fn paint(cx: &Cx, lift: &Lift, drawn: &Drawn, shown: &Shown, snap: &Arc<Snapshot>, layers: &mut Layers) -> edge_hit::Lines {
     let (sp, theme, ui, view, dpr) = (cx.sp, cx.theme, cx.ui, cx.view, cx.dpr);
-    let lines = &mut layers.lines;
+    let far = cx.far != Far::Near;
     let hovered_item = cx.hovered.and_then(|id| sp.at.get(&id).copied());
     let near: HashSet<Id> = ui.selected.iter().chain(cx.hovered.iter()).filter_map(|id| sp.at.get(id)).map(|&k| sp.items[k].node).collect();
     let confirmed = |id: &Id| snap.nodes.get(id).is_some_and(|n| n.status == Status::Confirmed);
@@ -39,10 +39,10 @@ pub fn paint(cx: &Cx, lift: &Lift, drawn: &Drawn, shown: &Shown, snap: &Arc<Snap
     // 折线的圆角和没有走法时拐弯处的距离是世界单位，跟着缩放。
     let zf = cx.zoom as f32;
     let (corner, stub) = (theme.edge.corner * zf * dpr, theme.edge.stub * zf * dpr);
-    // 地图档的线从卡叠之间走、深一档（[frame.cover] line）：所有线同一种墨色和粗细，只换这两项。
-    let map_line = (cx.far == Far::Map).then_some(&theme.frame.cover.line);
-    let restyle = |s: EdgeStyle| map_line.map_or(s, |l| EdgeStyle { color: l.color, width: l.width, ..s });
-    let bundle_style = map_line.map_or_else(|| theme.edge.bundle.clone(), |l| kb_theme::Bundle { color: l.color, width: l.width, ..theme.edge.bundle.clone() });
+    // 远看（中间档、地图档）所有线同一种浅墨和粗细（[edge.far]），合并线不按条数加深：线不比近看粗、不比近看深。
+    let far_line = far.then_some(&theme.edge.far);
+    let restyle = |s: EdgeStyle| far_line.map_or(s, |l| EdgeStyle { color: l.color, width: l.width, ..s });
+    let bundle_style = far_line.map_or_else(|| theme.edge.bundle.clone(), |l| kb_theme::Bundle { color: l.color, width: l.width, deepen: 0.0 });
     // 只从这一帧画出来的子项找它是 a 端的线，不扫全部。
     for l in drawn.touched().iter().flat_map(|&k| lift.from(k)) {
         let (Some(a), Some(b)) = (drawn.get(l.a), drawn.get(l.b)) else { continue };
@@ -87,7 +87,7 @@ pub fn paint(cx: &Cx, lift: &Lift, drawn: &Drawn, shown: &Shown, snap: &Arc<Snap
                     && let Some((pts, _)) = route::line(path_of(l).as_deref(), a.rect, b.rect, stub, None)
                 {
                     let seed = snap.instances[sp.items[l.a].inst].id.seed() ^ snap.instances[sp.items[l.b].inst].id.seed();
-                    edge::bundle(lines, a, b, &pts, rels.len() as u32, &bundle_style, &theme.pencil, zf, dpr, seed, corner);
+                    edge::bundle(layers.lines_in(far, l.space, cx.cur), a, b, &pts, rels.len() as u32, &bundle_style, &theme.pencil, zf, dpr, seed, corner);
                 }
             }
         }
@@ -105,6 +105,7 @@ pub fn paint(cx: &Cx, lift: &Lift, drawn: &Drawn, shown: &Shown, snap: &Arc<Snap
         let stored = snap.bends.get(&Bend::id_of(rel.from, rel.to, &rel.kind)).map(|bd| Bend::point(a.at, b.at, bd.at));
         let bend = dragging.or(stored);
         let Some((pts, through)) = route::line(path.as_deref(), a.rect, b.rect, stub, bend) else { continue };
+        let lines = layers.lines_in(far, l.space, cx.cur);
         edge::paint(lines, a, b, &pts, &restyle(*style), &theme.pencil, zf, dpr, seed, corner);
         // 批注、命中和弯线把手只给语义关系：connect 能改的只有它（包含的批注写不进库，引用来自正文，空间父子来自位置）。
         let RelationKind::Semantic(_) = &rel.kind else { continue };
@@ -130,7 +131,7 @@ pub fn paint(cx: &Cx, lift: &Lift, drawn: &Drawn, shown: &Shown, snap: &Arc<Snap
         edge_lines.push(line);
     }
     if let Some(t) = ui.focus.filter(|f| f.tree) {
-        tree_lines::paint(lines, snap, sp, drawn.ends(), &t.at, &theme.edge, zf, dpr);
+        tree_lines::paint(&mut layers.lines, snap, sp, drawn.ends(), &t.at, &theme.edge, zf, dpr);
     }
     edge_hit::Lines { lines: edge_lines, tolerance: theme.edge.hover * dpr, handle_hit: theme.edge.handle_hit * dpr, snap: Some(snap.clone()) }
 }
