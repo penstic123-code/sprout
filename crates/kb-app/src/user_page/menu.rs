@@ -64,7 +64,10 @@ impl BlockMenu {
                 let here = v.source == view.source && v.query == view.query;
                 // 换了来源，原来的画法配不上就换成这一项自己的。
                 let show = if v.source.fits(view.show) { view.show } else { v.show };
-                let args = json!({ "title": v.title, "source": v.source, "query": v.query, "columns": v.columns, "limit": v.limit.unwrap_or(0), "show": show });
+                // 整份预设照原样带上（以后预设多了字段也跟着走）；只有 show 可能保留当前画法，limit 不写出来的是"不限"，要明说 0 才会清掉旧的。
+                let mut args = serde_json::to_value(&v).ok()?;
+                args["show"] = json!(show);
+                args["limit"] = json!(v.limit.unwrap_or(0));
                 Some(row(here, p.name.clone(), Act::View(args)))
             })
             .collect();
