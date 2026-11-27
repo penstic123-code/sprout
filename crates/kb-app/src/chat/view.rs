@@ -29,7 +29,18 @@ pub struct Fields {
 pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f32, snap: &kb_domain::Snapshot, art: &mut dyn FnMut(usize, [f32; 2]) -> Option<std::sync::Arc<Vec<kb_scene::draw::Prim>>>) -> Fields {
     let part = |n: &str| theme.ui_style(n, &[]);
     let chat = part("chat");
-    let side = layers::chat_panel(theme, win, d);
+    // 内边缘的抓手先于一切处理：拖着时这一帧就按手给的宽摆，面板不慢一拍。
+    let mut side = layers::chat_panel(theme, pane.side(theme).unwrap_or(0.0), win, d);
+    if !pane.folded {
+        let grip = ui.grip(id("grip"), layers::chat_grip(theme, side, d));
+        pane.grip = grip.hot;
+        pane.width_done |= grip.done;
+        if let Some(x) = grip.x {
+            let r = &theme.ui.chat_width;
+            pane.width = Some(((x - side[0]) / d).clamp(r.min, r.max));
+            side = layers::chat_panel(theme, pane.side(theme).unwrap_or(0.0), win, d);
+        }
+    }
     let mut fields = Fields::default();
     // 每条在不在选中的轮里（选取模式才有）。
     let pick: Option<Vec<bool>> = pane.picking.then(|| (0..pane.entries.len()).map(|i| pane.picked.contains(&pane.turn_of(i))).collect());
@@ -139,6 +150,8 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
     });
     if shell[2] > shell[0] {
         ui.claim(shell);
+        // 抓手有一半在面板外：那一半也归聊天这一层，指针不落到白板上。
+        ui.claim(layers::chat_grip(theme, side, d));
     }
     if *folded {
         // 收起后：左下角一枚圆钮叫回；收集盒有待整理时角上一个黄点。

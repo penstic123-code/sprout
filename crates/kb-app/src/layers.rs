@@ -86,11 +86,21 @@ pub fn logo(theme: &Theme, win: [f32; 2], dpr: f32) -> (Rect, Rect) {
     (icon, [icon[2] + gap, strip[1], icon[2] + gap + s.size[0] * dpr, strip[3]])
 }
 
-/// 展开时的聊天面板（物理像素）：导航条下面，离窗口左边、下边 `[ui.chat]` size[1]，宽 size[0]。
-pub fn chat_panel(theme: &Theme, win: [f32; 2], dpr: f32) -> Rect {
-    let s = theme.ui_style("chat", &[]);
-    let m = s.size[1] * dpr;
-    [m, nav_strip(theme, win, dpr)[3], m + s.size[0] * dpr, win[1] - m]
+/// 展开时的聊天面板（物理像素）：导航条下面，离窗口左边、下边 `[ui.chat]` size[1]，宽 width（逻辑像素；默认 `chat_open`，用户拖过的存在设置里）。
+pub fn chat_panel(theme: &Theme, width: f32, win: [f32; 2], dpr: f32) -> Rect {
+    let m = theme.ui_style("chat", &[]).size[1] * dpr;
+    [m, nav_strip(theme, win, dpr)[3], m + width * dpr, win[1] - m]
+}
+
+/// 聊天面板展开、还没拖过时的宽（逻辑像素）：`[ui.chat]` size[0]；`board_area` 的 side 参数。
+pub fn chat_open(theme: &Theme) -> Option<f32> {
+    Some(theme.ui_style("chat", &[]).size[0])
+}
+
+/// 面板内边缘那条能抓着拖宽的缝（物理像素）：跨在右边缘两侧各 `[ui.chat_width]` grip，高同面板。
+pub fn chat_grip(theme: &Theme, panel: Rect, dpr: f32) -> Rect {
+    let g = theme.ui.chat_width.grip * dpr;
+    [panel[2] - g, panel[1], panel[2] + g, panel[3]]
 }
 
 /// 画聊天面板（CHAT 层）：每个显示它的页面都调这一个，面板的状态是外壳那一份（`Cx::chat`）。返回 egui 输入框的位置。
@@ -144,8 +154,9 @@ pub fn tray(theme: &Theme, area: Rect, rise: f32, dpr: f32) -> TrayRects {
 }
 
 /// 白板露出来的那块（物理像素）：导航条下面；聊天面板展开时在它右边，收起时整宽。
-pub fn board_area(theme: &Theme, folded: bool, win: [f32; 2], dpr: f32) -> Rect {
-    let left = if folded { 0.0 } else { chat_panel(theme, win, dpr)[2] };
+/// side：聊天面板展开时的宽（逻辑像素，`ChatPane::side`），None = 收起。
+pub fn board_area(theme: &Theme, side: Option<f32>, win: [f32; 2], dpr: f32) -> Rect {
+    let left = side.map_or(0.0, |w| chat_panel(theme, w, win, dpr)[2]);
     [left, nav_strip(theme, win, dpr)[3], win[0], win[1]]
 }
 
@@ -171,7 +182,7 @@ pub fn nav_id() -> kb_ui::Id {
 pub fn panels(ui: &mut Ui, theme: &Theme, pane: &mut ChatPane, bar: &mut Bar, tools: &Tools, crumbs_bar: &mut Crumbs, snap: &Arc<Snapshot>, view: &Viewport, path: &[kb_domain::Id], zen: bool, page: impl FnOnce(&mut Ui)) -> Fields {
     let dpr = view.dpr as f32;
     let win = [view.size[0] as f32, view.size[1] as f32];
-    let area = board_area(theme, pane.folded, win, dpr);
+    let area = board_area(theme, pane.side(theme), win, dpr);
     if !zen {
         ui.layer(CRUMBS, |ui| crumbs_bar.frame(ui, theme, snap, path, area, dpr));
         ui.layer(TOOLBAR, |ui| bar.frame(ui, theme, area, dpr, tools));
