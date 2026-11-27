@@ -36,7 +36,8 @@ Change（封闭、很少）  Note / Instance / Region / Session / Message / Comp
 
 负责人 2026-11-25 定，理由见 [decisions.md](../decisions.md)。
 
-- 一切删除（`delete`：卡、区域、自建页面；`deck_delete`；`reject_card`）和 `accept`、`decline`、`review`、`confirm_relation`、`reject_relation`、`undo`、`redo` 只有用户本人能用（`Actor::User` 或 `Actor::Cli`）；聊天 AI、整理 AI、MCP 都不能调，夹在 `batch` 里调也不行。
+- `deck_delete`、`reject_card` 和 `accept`、`decline`、`review`、`confirm_relation`、`reject_relation`、`undo`、`redo` 只有用户本人能用（`Actor::User` 或 `Actor::Cli`）；聊天 AI、整理 AI、MCP 都不能调，夹在 `batch` 里调也不行。
+- 白板上的东西聊天 AI 都能动（主人 2026-11-27 改，[ai-demo.md](ai-demo.md)「AI 权限」）：建、挪、改大小、改样式、重排、连线，也能 `delete`。安全靠撤销不靠拦：一轮 AI 是一次撤销，之后板上出「AI 改了 N 张」能整轮撤回。没人看着的调用方不删：整理的 `tools_exclude` 和 MCP 的名单里有 `delete`。
 - 命令的能力只看 `Command::traits()` 这一处，四个标记：
   - `user_only`：上面这些，以各命令的 `Traits` 为准。AI、MCP 的工具表里没有它们（`tool_specs` 直接滤掉），调用时命令层也拒绝。
   - `raw`：`undo`、`redo`、`settle`。规划完不再按包含规则修（follow）。

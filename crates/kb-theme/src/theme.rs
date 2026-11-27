@@ -77,6 +77,8 @@ pub struct Theme {
     pub edit: crate::EditRule,
     /// [week]：周历的时段、吸附、版面数（kb-scene components/view/calendar.rs）。
     pub week: crate::WeekRule,
+    /// [ai_demo]：演示板画面上的数（ai_demo.rs）。
+    pub ai_demo: crate::AiDemoLook,
     /// [frame.look.<名>]：框的皮肤，加载时已和 [frame] 合好（load.rs）；实例覆盖的 `frame` 选哪一套（Theme::frame_for）。
     #[serde(skip)]
     pub frame_looks: HashMap<String, Frame>,
@@ -234,6 +236,17 @@ pub struct Frame {
     /// 地图档封面上的线图（[doodle] 名，浮条"封面"选的，实例覆盖 `glyph`）；没选就不画图，只有区域色（frame_for 填）。
     #[serde(skip)]
     pub glyph: Option<String>,
+    /// 名字签前一枚固定记号（皮肤自带，不是用户挑的封面）：演示板的星芒（[frame.look.ai_demo]）。写了就压过封面线图画在那个位置。
+    #[serde(default)]
+    pub mark: Option<FrameMark>,
+}
+
+/// 皮肤自带的名字签记号：[doodle] 名 + 线色（大小同封面线图 tab.glyph）。
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FrameMark {
+    pub glyph: String,
+    pub color: Rgba,
 }
 
 /// 提议的虚线框：线（stroke，dash 是 [实, 空]）、圆角，pad 是离成员外沿多远（屏幕像素）。

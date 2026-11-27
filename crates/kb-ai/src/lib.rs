@@ -6,6 +6,7 @@
 
 mod board_context;
 mod compact;
+mod demo_step;
 mod event;
 pub mod instant_suggest;
 mod organize;
@@ -15,6 +16,7 @@ mod organize_concepts;
 mod organize_hidden;
 mod organize_waiting;
 mod organize_due;
+mod picks;
 mod pivot_map;
 mod provider;
 pub mod providers;
@@ -30,6 +32,7 @@ pub use organize_agenda::HEAD as AGENDA_HEAD;
 pub use organize_waiting::{waiting, Waiting};
 pub use organize_due::{due, last_run, mark_run};
 pub use pivot_map::{affinity, build as pivot_map, PivotMap};
+pub use picks::{Picks, Target};
 pub use session::{Chat, TurnHandle};
 pub use settings::{OrganizeSettings, PivotSettings, Settings, Task};
 pub use tools::EMBED;

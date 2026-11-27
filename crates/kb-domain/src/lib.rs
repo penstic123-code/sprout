@@ -3,10 +3,12 @@
 pub mod bend;
 pub mod card;
 pub mod block;
+pub mod board;
 pub mod change;
 pub mod chat;
 pub mod component;
 pub mod deck;
+pub mod demo;
 pub mod excerpt;
 pub mod extract;
 pub mod frontmatter;

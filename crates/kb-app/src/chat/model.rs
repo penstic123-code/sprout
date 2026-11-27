@@ -14,12 +14,23 @@ pub enum Entry {
     /// 工具调用：命令名 + 参数里最能认出是哪张卡的那个值（原样存，id 在画的时候按最新快照换成标题：事件到的时候快照还没有刚建的卡）。
     Tool { name: String, brief: Option<String> },
     Canvas { region: Id, rev: u64 },
+    /// 一轮里的演示（design/ai-demo.md）：那块板（步骤块的 board）+ 按先后的步骤 + AI 报的一共几步。同一轮同一块板的 DemoStep 并进第一条（`demo`）。
+    Demo { board: Id, steps: Vec<DemoStep>, total: Option<u32> },
     /// 组件卡（ComponentRef，进度、关系白板……）：组件 id + 当时的版本 + kind（排版要先知道高度）。
     Component { component: Id, rev: u64, kind: String },
     /// 整理留下的待确认（消息 id、第几块）：一句话 + 确认按钮。点过没有以库为准（`Reply::Proposals`），这里不记。
     Proposal { message: Id, index: usize, label: String },
     /// 日期分隔（"今天 · 11月26日"）：换了一天的第一句话之前插一条。消息没有存时间，所以只有这一次打开期间发的话才有（`day_mark`）。
     Day(String),
+    /// 上一句用户的话附着的选中（实例 / 区域 id，画成小片一排）：存下来的 `Block::Picks` 和当场发出的都变成它。
+    Picks(Vec<Id>),
+}
+
+/// 演示的一步：标题、讲到的卡（节点 id）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct DemoStep {
+    pub title: String,
+    pub cards: Vec<Id>,
 }
 
 /// 存着的消息 → 条目。工具结果、思考块不显示。
@@ -31,9 +42,11 @@ pub fn from_messages(messages: &[Message]) -> Vec<Entry> {
                 // 整理第二步的材料是程序生成的：只显示第一行。
                 (Role::User, Block::Text { text }) if text.starts_with(kb_ai::AGENDA_HEAD) => out.push(Entry::Faint(kb_ai::AGENDA_HEAD.into())),
                 (Role::User, Block::Text { text }) => out.push(Entry::User(text.clone())),
+                (Role::User, Block::Picks { ids, .. }) if !ids.is_empty() => out.push(Entry::Picks(ids.clone())),
                 (Role::Assistant, Block::Text { text }) => out.push(Entry::Ai(text.clone())),
                 (Role::Assistant, Block::ToolUse { name, input, .. }) => out.push(tool(name, input)),
                 (_, Block::CanvasRef { canvas_id, rev }) => out.push(Entry::Canvas { region: *canvas_id, rev: *rev }),
+                (_, Block::DemoStep { board, title, cards, total }) => demo(&mut out, *board, title, cards, *total),
                 (_, Block::ComponentRef { component_id, rev, kind }) => out.push(Entry::Component { component: *component_id, rev: *rev, kind: kind.clone() }),
                 (_, Block::Proposal { label, .. }) => out.push(Entry::Proposal { message: m.id, index, label: label.clone() }),
                 _ => {}
@@ -54,6 +67,7 @@ pub fn apply(entries: &mut Vec<Entry>, ev: SessionEvent) -> (Option<Vec<String>>
         SessionEvent::ToolResult { .. } => {}
         SessionEvent::Canvas { canvas_id, rev } => entries.push(Entry::Canvas { region: canvas_id, rev }),
         SessionEvent::Component { component_id, rev, kind } => entries.push(Entry::Component { component: component_id, rev, kind }),
+        SessionEvent::DemoStep { board, title, cards, total } => demo(entries, board, &title, &cards, total),
         SessionEvent::Action(ops) => return (Some(ops), None),
         SessionEvent::Done(status) => {
             if status != Status::Finished {
@@ -63,6 +77,32 @@ pub fn apply(entries: &mut Vec<Entry>, ev: SessionEvent) -> (Option<Vec<String>>
         }
     }
     (None, None)
+}
+
+/// 一个步骤块并进条目：这一轮（最后一句用户的话之后）已有同一块板的演示条就接在它后面，否则新起一条。
+/// 一共几步取报过的最大的（AI 只在第一步写，后面没写的不抹掉）。
+fn demo(entries: &mut Vec<Entry>, board: Id, title: &str, cards: &[Id], of: Option<u32>) {
+    let turn = entries.iter().rposition(|e| matches!(e, Entry::User(_))).map_or(0, |i| i + 1);
+    let step = DemoStep { title: title.to_string(), cards: cards.to_vec() };
+    match entries[turn..].iter_mut().find_map(|e| if let Entry::Demo { board: b, steps, total } = e { (*b == board).then_some((steps, total)) } else { None }) {
+        Some((steps, total)) => {
+            steps.push(step);
+            *total = (*total).max(of);
+        }
+        None => entries.push(Entry::Demo { board, steps: vec![step], total: of }),
+    }
+}
+
+/// 演示条的每一片讲到哪了：报了一共几步就补上没讲到的（空心）；这一轮还在讲（running 且是最后一条演示）时最后一片是正在讲的（墨色）。
+pub fn step_marks(done: usize, total: Option<u32>, running: bool) -> Vec<kb_ui::StepMark> {
+    let all = done.max(total.unwrap_or(0) as usize);
+    (0..all)
+        .map(|k| match k {
+            k if k >= done => kb_ui::StepMark::Ahead,
+            k if running && k + 1 == done => kb_ui::StepMark::Now,
+            _ => kb_ui::StepMark::Done,
+        })
+        .collect()
 }
 
 /// 工具调用 → 条目：参数里最能认出是哪张卡的那个值（标题、节点、查询词、白板）。
@@ -79,6 +119,17 @@ pub fn card_ref(brief: Option<&str>, snap: &Snapshot) -> (String, Option<Id>) {
     let title = node.map_or_else(|| b.to_string(), |n| n.title.clone());
     let region = node.and_then(|n| snap.instances.iter().find(|i| i.node == n.id)).map(|i| i.region);
     (title, region)
+}
+
+/// 一枚小片要显示的东西：（标题, 是不是框, 缩影上标题线的区域色）。id 已经不在快照里（卡删了、框没了）就是 None，不画。
+/// 卡取它所在区域的色；框取名字、没有颜色（缩影是托盘）。
+pub fn chip_of(id: Id, snap: &Snapshot, theme: &kb_theme::Theme) -> Option<(String, bool, Option<[f32; 4]>)> {
+    if let Some(r) = snap.regions.get(&id) {
+        return Some((r.name.clone(), true, None));
+    }
+    let inst = snap.instance(id)?;
+    let region = snap.regions.get(&inst.region)?;
+    Some((snap.nodes.get(&inst.node)?.title.clone(), false, theme.region_solid(region.style.as_deref()).map(|c| c.0)))
 }
 
 /// 今天的日期分隔文字。

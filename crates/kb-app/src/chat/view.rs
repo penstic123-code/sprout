@@ -7,7 +7,7 @@
 use kb_scene::draw::Rect;
 use kb_theme::Theme;
 use kb_ui::{
-    ChatItem, Flags, Icon, Id, Measure, Ui,
+    Chip, ChatItem, Flags, GripDrag, Icon, Id, Measure, Ui,
     layout::{self, Axis, Item, Stack},
 };
 
@@ -31,22 +31,44 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
     let chat = part("chat");
     // 内边缘的抓手先于一切处理：拖着时这一帧就按手给的宽摆，面板不慢一拍。
     let mut side = layers::chat_panel(theme, pane.side(theme).unwrap_or(0.0), win, d);
+    let mut grip = kb_ui::Grip::default();
+    // 拖着时的签：写什么（宽度，拖过最窄再多一截就写"收起"）。
+    let mut dragging: Option<String> = None;
     if !pane.folded {
-        let grip = ui.grip(id("grip"), layers::chat_grip(theme, side, d));
+        let r = &theme.ui.chat_width;
+        let before = pane.side(theme);
+        grip = ui.grip(id("grip"), layers::chat_grip(theme, side, d), r.double_secs, r.slop);
         pane.grip = grip.hot;
         pane.width_done |= grip.done;
-        if let Some(x) = grip.x {
-            let r = &theme.ui.chat_width;
-            pane.width = Some(((x - side[0]) / d).clamp(r.min, r.max));
-            side = layers::chat_panel(theme, pane.side(theme).unwrap_or(0.0), win, d);
+        if grip.double {
+            // 双击这条边：回默认宽（存盘同拖完）。
+            pane.width = layers::chat_open(theme);
+            pane.width_done = true;
+        } else if let Some(x) = grip.x {
+            // 拖过最窄继续拖：面板停在最窄，签写"收起"，松手就收起（同"收起"钮）。
+            let raw = (x - side[0]) / d;
+            pane.width = Some(raw.clamp(r.min, r.max));
+            let fold = raw < r.min - r.fold;
+            dragging = Some(if fold { "收起".into() } else { format!("{}", raw.clamp(r.min, r.max).round()) });
+            pane.folded |= fold && grip.done;
         }
+        // 面板宽变了多少记下来：白板页据此让露出来那块的中心点不动。
+        if let (Some(a), Some(b)) = (before, pane.side(theme)) {
+            pane.shift += b - a;
+        }
+        side = layers::chat_panel(theme, pane.side(theme).unwrap_or(0.0), win, d);
     }
+    let candidates = pane.chip_ids();
+    let shown_width = pane.side(theme).unwrap_or(0.0);
     let mut fields = Fields::default();
     // 每条在不在选中的轮里（选取模式才有）。
     let pick: Option<Vec<bool>> = pane.picking.then(|| (0..pane.entries.len()).map(|i| pane.picked.contains(&pane.turn_of(i))).collect());
 
-    let ChatPane { entries, epoch, session, sessions, turn, draft, folded, history, picking, picked, ai, status, measure, latest, links, draft_rows, inbox_count, .. } = pane;
+    let ChatPane { entries, epoch, session, sessions, turn, draft, folded, history, picking, picked, ai, status, measure, latest, links, draft_rows, inbox_count, shown, target, picker, .. } = pane;
+    shown.clear();
     let busy = turn.is_some();
+    // 面板里内容的宽（星芒菜单的白板列表照它宽）；面板画了才知道。
+    let mut body_w = 0.0;
     let shell = ui.panel(id("side"), side, "chat", *folded, |ui, r| {
         let pad = chat.padding * d;
         let head_h = part("chat_head").size[1] * d;
@@ -81,7 +103,7 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
             return;
         }
 
-        // 底下：选取模式是操作条，否则是输入框和发送 / 停止。
+        // 底下：选取模式是操作条，否则是（选中的小片一排 +）输入框和发送 / 停止。
         let bottom_top = if *picking {
             pick_bar(ui, theme, body, d, picked.len())
         } else {
@@ -105,24 +127,62 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
                 ui.label([text[0], frame[3] - ih, text[2], frame[3]], if busy { "" } else { "记点什么…" }, "input_hint");
             }
             fields.draft = Some(text);
-            frame[1]
+            // 输入框上方单独一行：最前面星芒片（目标白板，target.rs），后面接选中的小片（排版和画在 kb-ui chips.rs；标题从快照取，已不在的略过）。
+            let data: Vec<(kb_domain::Id, (String, bool, Option<[f32; 4]>))> = candidates.iter().filter_map(|&i| model::chip_of(i, snap, theme).map(|c| (i, c))).collect();
+            let chips: Vec<Chip> = data.iter().map(|(_, (title, frame, color))| Chip { title, frame: *frame, color: *color }).collect();
+            *shown = data.iter().map(|(i, _)| *i).collect();
+            let looks = ui.chip_looks();
+            let (star_text, lit) = super::target::label(*target, snap);
+            let star_w = kb_ui::star_chip_width(ui, &star_text, lit, &mut *measure as &mut dyn Measure);
+            let lay = kb_ui::chips_layout(&looks, theme, (body[2] - body[0]) / d, &chips, true, false, star_w, &mut *measure as &mut dyn Measure);
+            let chip_h = ui.size("chat_target")[1] / d;
+            let y0 = frame[1] - looks.gap() * d - lay.h.max(chip_h) * d;
+            picker.chip(ui, [body[0], y0, body[0] + star_w * d, y0 + chip_h * d], *target, snap);
+            ui.draw_chips(id("chips"), [body[0], y0], &lay, &looks, &chips, true, 1.0);
+            y0
         };
+        body_w = body[2] - body[0];
 
         // 中间：消息列表。
         let list = [body[0], body[1], body[2], bottom_top - pad];
         // 角标：嵌入时的版本；改画最新版时写最新的版本号。
         let shown = |i: usize, rev: u64| if latest.contains(&i) { snap.rev } else { rev };
         let labels: Vec<String> = entries.iter().enumerate().map(|(i, e)| if let Entry::Canvas { rev, .. } = e { format!("第 {} 版", shown(i, *rev)) } else { String::new() }).collect();
-        // AI 建的卡 → 小条（卡名、区域名、区域色）；别的工具调用收起，不显示原始日志。
+        // AI 建的卡 → 小条（卡名、区域名、区域色）；别的工具调用收起，不显示原始日志。演示条的板名也放在这里（title）。
         let cards: Vec<(String, String, Option<[f32; 4]>)> = entries
             .iter()
             .map(|e| match e {
+                // 板名：认得出的白板按 kb-domain board.rs 取；演示板保留后不再是演示板，退回枢纽卡的标题。
+                Entry::Demo { board, .. } => {
+                    let name = kb_domain::board::space(snap, *board).map(|(_, n)| n).or_else(|| snap.nodes.get(board).map(|n| n.title.clone())).unwrap_or_default();
+                    (name, String::new(), None)
+                }
                 Entry::Tool { name, brief } if name == "create" => {
                     let (title, region) = model::card_ref(brief.as_deref(), snap);
                     let name = region.and_then(|r| snap.regions.get(&r)).map(|r| r.name.clone()).unwrap_or_default();
                     (title, name, region.and_then(|r| theme.region_solid(snap.regions.get(&r)?.style.as_deref())).map(|c| c.0))
                 }
                 _ => Default::default(),
+            })
+            .collect();
+        // 用户那句话附着的选中：每条 Picks 条目的小片（标题从快照取）。
+        let picked_data: Vec<Vec<(String, bool, Option<[f32; 4]>)>> = entries
+            .iter()
+            .map(|e| if let Entry::Picks(ids) = e { ids.iter().filter_map(|&i| model::chip_of(i, snap, theme)).collect() } else { Vec::new() })
+            .collect();
+        let picked_chips: Vec<Vec<Chip>> = picked_data.iter().map(|v| v.iter().map(|(title, frame, color)| Chip { title, frame: *frame, color: *color }).collect()).collect();
+        // 演示条的片：讲到哪了（这一轮还在讲时，最后一条演示的最后一片是正在讲的）。
+        let last_demo = entries.iter().rposition(|e| matches!(e, Entry::Demo { .. }));
+        let steps: Vec<Vec<kb_ui::Step>> = entries
+            .iter()
+            .enumerate()
+            .map(|(i, e)| match e {
+                Entry::Demo { steps, total, .. } => model::step_marks(steps.len(), *total, busy && Some(i) == last_demo)
+                    .into_iter()
+                    .enumerate()
+                    .map(|(k, mark)| kb_ui::Step { title: steps.get(k).map_or("", |s| s.title.as_str()), mark })
+                    .collect(),
+                _ => Vec::new(),
             })
             .collect();
         let items: Vec<ChatItem> = entries
@@ -134,8 +194,11 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
                 Entry::Ai(t) => ChatItem::Ai(t),
                 Entry::Faint(t) => ChatItem::Faint(t),
                 Entry::Tool { name, .. } if name == "create" => ChatItem::Card { title, region, color: *color },
+                Entry::Demo { .. } => ChatItem::Demo { name: title, steps: &steps[i] },
                 Entry::Tool { .. } => ChatItem::Hidden,
                 Entry::Day(t) => ChatItem::Day(t),
+                Entry::Picks(_) if picked_chips[i].is_empty() => ChatItem::Hidden,
+                Entry::Picks(_) => ChatItem::Picks(&picked_chips[i]),
                 Entry::Canvas { rev, .. } => ChatItem::Canvas { mark: l, stale: *rev < snap.rev, latest: latest.contains(&i) },
                 Entry::Component { kind, .. } => ChatItem::Component { height: theme.component_style(kind, "").size[1] },
                 Entry::Proposal { message, index, label } => ChatItem::Proposal { text: label, done: !pane.proposals.iter().any(|p| p.key == (*message, *index)) },
@@ -148,6 +211,14 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
         let find = |t: &str| links.find(t);
         ui.chat_list(id("list"), list, &items, pick.as_deref(), *epoch, &kb_ui::Links { rev: links.print(), find: &find }, &mut *measure as &mut dyn Measure, art);
     });
+    // 星芒菜单、白板列表压在消息上面（还在聊天这一层）。
+    if !*folded && !*picking && !*history {
+        picker.frame(ui, theme, d, [0.0, 0.0, win[0], win[1]], body_w, snap);
+    }
+    // 拖宽的记号（墨线、把手、顶上的细轨、宽度签）压在面板上面。
+    let range = &theme.ui.chat_width;
+    let drag = dragging.as_ref().zip(grip.at).map(|(label, at)| GripDrag { at, label, width: shown_width, min: range.min, max: range.max });
+    ui.grip_marks(id("grip"), side, grip.hot, drag, &mut *measure as &mut dyn Measure);
     if shell[2] > shell[0] {
         ui.claim(shell);
         // 抓手有一半在面板外：那一半也归聊天这一层，指针不落到白板上。

@@ -36,6 +36,8 @@ pub struct InboxPage {
     /// 白板托盘开着（tray.rs）：页没开也要整份数据，快照换版本照样重取。
     pub tray: bool,
     pub data: Inbox,
+    /// 还在讲的演示板（框实例，`running`）：列表里先不出。
+    running: Option<Id>,
     pub last: Last,
     pub group: Group,
     /// 拉开的是第几格（同时只开一格，默认第一格）。
@@ -92,9 +94,10 @@ struct LayoutKey {
 pub fn pick(w: &card::What) -> Effect {
     match w {
         card::What::Card(it) => Effect::Open(it.id, Origin::Inbox),
-        card::What::Board(b) => Effect::Go(match b.book {
-            Some(book) => Opens::Book(book),
-            None => Opens::Jump(b.first),
+        card::What::Board(b) => Effect::Go(match (b.book, b.frame) {
+            (Some(book), _) => Opens::Book(book),
+            (None, Some(frame)) => Opens::Demo(frame),
+            (None, None) => Opens::Jump(b.first),
         }),
     }
 }
@@ -123,6 +126,14 @@ impl InboxPage {
     }
 
     /// 快照换了版本：页（或托盘）开着重取卡和昨晚整理，都没开只数待整理几张。白板页面每帧都调（页没开也要给黄点数）。
+    /// 这一轮还在讲的演示板（框实例）：讲完才进收集盒（design/ai-demo.md），这期间列表里不出它。变了就重取一次。
+    pub fn running(&mut self, frame: Option<Id>) {
+        if self.running != frame {
+            self.running = frame;
+            self.rev = None;
+        }
+    }
+
     pub fn sync(&mut self, rev: u64) {
         if self.rev == Some(rev) {
             return;
@@ -411,6 +422,8 @@ impl Overlay for InboxPage {
         match name {
             "inbox" => {
                 self.data = Inbox::read(v);
+                let running = self.running;
+                self.data.boards.retain(|b| b.frame.is_none() || b.frame != running);
                 self.serial += 1;
                 self.waiting = self.data.waiting;
                 let items = &self.data.items;

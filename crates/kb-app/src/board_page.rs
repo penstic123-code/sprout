@@ -119,6 +119,11 @@ pub struct BoardPage {
     pub overlays: Overlays,
     /// 白板托盘（按 I / 点工具条的收集盒钮，tray.rs）：底部升起，拖卡上白板。
     pub tray: Tray,
+    /// AI 演示的白板这边：开讲切镜头、跟随、讲完还原、「AI 改了 N 张」（ai_board.rs，画在 ai_board_view.rs）。
+    pub ai: crate::ai_board::AiBoard,
+    ai_measure: crate::measure::Measure,
+    /// AI 落卡、挪卡的动画（ai_motion.rs）：白板按它的偏移画；点步骤片重放也走它。
+    pub ai_motion: crate::ai_motion::AiMotion,
 }
 
 impl BoardPage {
@@ -160,6 +165,9 @@ impl BoardPage {
             page: PageView::default(),
             overlays: Overlays::new(read),
             tray: Tray::default(),
+            ai: Default::default(),
+            ai_motion: Default::default(),
+            ai_measure: Default::default(),
         }
     }
 
@@ -214,6 +222,13 @@ impl BoardPage {
         // 鼠标落在 kb-ui 某一层登记过的地方（上一帧的命中表）：按下、滚轮、触笔都不给白板。
         let on_ui = l.cursor.is_some_and(|p| self.ui.top([p[0] as f32, p[1] as f32]) != Layer::BASE);
         let theme = cx.theme;
+        // 白板上的任何输入（滚轮、点、键盘；聊天栏打字不算）停跟 AI 演示这一轮剩下的部分（design/ai-demo.md「镜头跟随」）。
+        let typing_chat = l.egui.ctx().egui_wants_keyboard_input();
+        match event {
+            WindowEvent::MouseWheel { .. } | WindowEvent::MouseInput { state: ElementState::Pressed, .. } if !consumed && !on_ui => self.ai.stop(),
+            WindowEvent::KeyboardInput { .. } if !typing_chat => self.ai.stop(),
+            _ => {}
+        }
         match event {
             // 盖层页开着（沉浸编辑页没盖在它上面）：键盘只给最上面那页，白板的快捷键一个都不管；Esc 在页里退一步，能撤的页留着撤销 / 重做。
             WindowEvent::KeyboardInput { event, .. } if !self.page.zen() && self.covers() => {
@@ -253,7 +268,10 @@ impl BoardPage {
             // 正在页上打字：键盘全归编辑页（egui 那一趟交给 page_keys.rs），白板的快捷键一个都不管。
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && !l.egui.ctx().egui_wants_keyboard_input() && !self.page.typing() && !self.focus.typing() => {
                 if event.logical_key == Key::Named(NamedKey::Escape) {
-                    self.escape(cx);
+                    // 星芒菜单开着：Esc 只收菜单（它自己在 kb-ui 那一趟收），白板不退。
+                    if !cx.chat.menu_open() {
+                        self.escape(cx);
+                    }
                     return false;
                 }
                 // 沉浸编辑页、聚焦看开着：白板退下了（或盖着罩子），它的快捷键不管。
@@ -434,7 +452,7 @@ impl BoardPage {
                 self.page.open(node, Origin::Inbox);
                 self.page.created();
             }
-            Reply::Sessions(..) | Reply::Proposals(_) | Reply::Turn { .. } | Reply::Ai(_) | Reply::Canvas { .. } | Reply::Component { .. } => unreachable!("聊天的回复外壳已经收进聊天面板（window.rs）"),
+            Reply::Sessions(..) | Reply::Proposals(_) | Reply::Turn { .. } | Reply::Ai(_) | Reply::Canvas { .. } | Reply::Component { .. } | Reply::AiChanged(_) => unreachable!("聊天的回复外壳已经收进聊天面板（window.rs）"),
             Reply::Restyled { .. } | Reply::Created(None) | Reply::Drafted(None) | Reply::Done | Reply::Stats { .. } => {}
         }
     }
@@ -488,7 +506,7 @@ impl Page for BoardPage {
             Opens::Search => self.search.show(),
             Opens::New => self.new_paper = true,
             // 要快照的几样留到下一帧开头做（那时有 `Cx`；在画之前，不闪一帧）。
-            Opens::Jump(_) | Opens::Focus(_) | Opens::Book(_) => self.goto = Some(what),
+            Opens::Jump(_) | Opens::Focus(_) | Opens::Book(_) | Opens::Demo(_) => self.goto = Some(what),
         }
         true
     }
@@ -499,6 +517,7 @@ impl Page for BoardPage {
                 Opens::Jump(node) => self.jump(cx, node),
                 Opens::Focus(region) => self.focus_region(cx, region),
                 Opens::Book(book) => self.overlays.read.open_book(cx.snap, book),
+                Opens::Demo(frame) => self.open_demo(cx, frame),
                 _ => {}
             }
         }
@@ -517,7 +536,8 @@ impl Page for BoardPage {
             }
             _ => {}
         }
-        let area = self.board_area(cx).map(|v| v as f32);
+        let area64 = self.board_area(cx);
+        let area = area64.map(|v| v as f32);
         let side = area[0];
         let covers = self.covers();
         let drop_n = self.hover_imports(covers);
@@ -525,8 +545,14 @@ impl Page for BoardPage {
         let Some(l) = cx.live.as_deref_mut() else { return };
         let now = l.start.elapsed().as_secs_f64();
         let reduced = crate::os_motion::reduced();
+        // 聊天栏拖宽：白板露出来那块左边挪了多少，镜头跟着挪一半，那块的中心点不动。
+        l.stage.view.pan[0] += f64::from(cx.chat.take_shift()) * l.stage.view.dpr / 2.0;
         // 相机飞一步（到了就进框）；工具条按飞完的当前空间取后台结果。
         l.stage.begin(self.shown(l.stage.camera.here()), now, reduced);
+        // AI 演示：开讲切到演示板、讲完还原、跟新卡（ai_board.rs）。
+        self.ai.tick(cx.chat, snap, &mut l.stage, area64, cx.space.geometry, now, theme);
+        // AI 新放的卡落下、挪的卡滑过去（ai_motion.rs）：按白板正在画的那份快照比。
+        let ai_moving = l.stage.board.drawn().is_some_and(|c| self.ai_motion.tick(&c.snap, snap.rev, cx.chat.turn.is_some(), &self.gesture.selected, l.stage.view.zoom, theme, now, reduced));
         let here = l.stage.camera.here();
         self.spot.poll(here);
         self.tree.sync(snap, theme, (here, cx.space));
@@ -562,6 +588,7 @@ impl Page for BoardPage {
         let ui = Ui {
             cursor,
             selected: &self.gesture.selected,
+            shift: self.ai_motion.offsets(),
             drag: match (&lifting, sizing) {
                 (Some((ids, d)), _) => Some((ids, *d)),
                 (None, Some((ids, d, _))) => Some((ids, d)),
@@ -609,9 +636,14 @@ impl Page for BoardPage {
         let far = board.lod() != kb_theme::Lod::Card;
         self.toolbar.note(snap, board.index().region_at([(area[0] + area[2]) / 2.0, (area[1] + area[3]) / 2.0]));
         let ai = cx.chat.ai.clone();
+        // 白板的选中和眼前这块白板告诉聊天栏：输入框上方的小片跟着选中走，星芒菜单的"这块白板"指它（在框里是框，在根空间是露出来那块中心的区域，同 nav.rs `open_board`）。
+        let shown = l.stage.camera.here().or_else(|| crate::nav::region_here(snap, &l.stage, f64::from(side)));
+        cx.chat.set_board(self.gesture.selected.iter().copied(), shown);
+        let ai_marks = crate::ai_board_view::marks(cx.chat, &self.ai, snap, board, here, theme, dpr);
+        let ai_row = crate::ai_board_view::row(&self.ai, cx.chat, snap, here);
         let pane = &mut *cx.chat;
         let page_zen = self.page.zen();
-        let Self { edges, props, float, menu, toolbar, sketch, bar, crumbs, ui: st, page, .. } = self;
+        let Self { edges, props, float, menu, toolbar, sketch, bar, crumbs, ui: st, page, ai_measure, .. } = self;
         let mut page_busy = false;
         let mut cover_busy = false;
         let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.as_secs() as i64);
@@ -645,7 +677,9 @@ impl Page for BoardPage {
                     edges.frame(ui, theme, board, pointer, dpr);
                     props.frame(ui, theme, board, dpr);
                     float.frame(ui, &float_bar::In { theme, board, snap, selected: picked, d: dpr, side, win, pointer });
+                    ui.prims(ai_marks);
                 });
+                ui.layer(layers::TOOLBAR, |ui| crate::ai_board_view::buttons(ui, ai_row, theme, area, dpr, ai_measure));
                 ui.layer(layers::TOOLBAR, |ui| menu.frame(ui, theme, dpr, [side, 0.0, win[0], win[1]]));
                 // 托盘升起时工具条坐在托盘上面（收集盒钮要一直点得到）。
                 let rise = tray.rise(theme, now, reduced);
@@ -701,8 +735,10 @@ impl Page for BoardPage {
         if let Some(r) = self.tray.take_drop(snap, &l.stage.view, l.stage.camera.here()) {
             cx.out.send(r);
         }
-        // 页没开时也要数待整理几张：快照换了版本就问一次（开着时重取整份）。
+        // 还在讲的演示板讲完才进收集盒；页没开时也要数待整理几张：快照换了版本就问一次（开着时重取整份）。
+        inbox.running(cx.chat.turn.as_ref().and(crate::ai_board::this_turn(cx.chat)).and_then(|(b, _)| kb_domain::demo::frame(snap, b)));
         inbox.sync(snap.rev);
+        let ai_click = crate::ai_board_view::clicked(&out.events, snap, here);
         cx.chat.inbox_count = (inbox.waiting > 0).then_some(inbox.waiting as u32);
         if let Some(o) = cx.nav.clicked(&out.events) {
             cx.open = Some(o);
@@ -758,7 +794,7 @@ impl Page for BoardPage {
             self.show_beside(cx, node);
         }
         let Some(l) = cx.live.as_deref_mut() else { return };
-        if frame.animating || page_busy || focus_busy || play_busy || cover_busy || tray_busy || typed.0 || l.stage.camera.flying() || out.animating || self.spot.busy() || self.tree.busy() || again.is_some_and(|d| d.is_zero()) {
+        if frame.animating || ai_moving || page_busy || focus_busy || play_busy || cover_busy || tray_busy || typed.0 || l.stage.camera.flying() || out.animating || self.spot.busy() || self.tree.busy() || again.is_some_and(|d| d.is_zero()) {
             l.window.request_redraw();
         }
         // 编辑的卡不在当前空间里了（退出它所在的框、进了别的框）：输入框没处放，保存并结束。
@@ -767,6 +803,9 @@ impl Page for BoardPage {
         let left = matches!(&self.editing, Some(Editing::Card(e)) if here.is_some_and(|h| !kb_layout::space::ancestors(snap, e.inst).skip(1).any(|i| i.id == h)));
         if done || left {
             self.finish_edit(cx);
+        }
+        if let Some(act) = ai_click {
+            self.ai_act(cx, act);
         }
         self.intents(cx, &out, send_key, depth, tool);
     }

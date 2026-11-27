@@ -29,6 +29,15 @@ pub struct Settings {
     pub stats: StatsSettings,
     pub summary: SummarySettings,
     pub inbox: InboxSettings,
+    pub ai_demo: AiDemoSettings,
+}
+
+/// `[ai_demo]`：AI 演示板里卡怎么排（design/ai-demo.md「板里怎么排」）。摆放由命令层写进库，读不到主题，所以格子的数在这里；
+/// 样子的数（光圈、落下）在主题 `[ai_demo]`。每一步从新的一行起，一行 cols 张，满了往下折；pitch = 相邻两格中心的 [横, 竖] 距离（世界单位）。
+#[derive(Clone, Debug, Deserialize)]
+pub struct AiDemoSettings {
+    pub cols: usize,
+    pub pitch: [f64; 2],
 }
 
 /// `[inbox]`：收集盒页的命令（inbox、last_organize）。

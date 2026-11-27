@@ -1,0 +1,53 @@
+//! "一块白板"认哪几种 id（design/ai-demo.md「目标白板」）：根空间里的区域（白板）、框实例（子白板）、
+//! 演示板的枢纽卡（经它的框实例）。聊天的目标白板、步骤块的 `board`、可搜索的白板列表都按这里认，不各写一套。
+
+use crate::{demo, Id, Snapshot};
+
+/// 一块白板落在哪个空间：区域的根空间，或某个框实例里面。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Space {
+    Root(Id),
+    Frame { region: Id, frame: Id },
+}
+
+impl Space {
+    pub fn region(self) -> Id {
+        match self {
+            Space::Root(r) | Space::Frame { region: r, .. } => r,
+        }
+    }
+
+    pub fn parent(self) -> Option<Id> {
+        match self {
+            Space::Root(_) => None,
+            Space::Frame { frame, .. } => Some(frame),
+        }
+    }
+}
+
+/// id 是哪块白板：区域、框实例、演示板枢纽卡都认；返回（空间，名字）。页面（自建页）不是白板，认不出就是 None。
+pub fn space(snap: &Snapshot, id: Id) -> Option<(Space, String)> {
+    if let Some(r) = snap.regions.get(&id) {
+        return r.page.is_none().then(|| (Space::Root(r.id), r.name.clone()));
+    }
+    let inst = snap.instance(id).map(|i| i.id).or_else(|| demo::frame(snap, id))?;
+    let i = snap.instance(inst)?;
+    let name = snap.nodes.get(&i.node).map(|n| n.title.clone()).unwrap_or_default();
+    Some((Space::Frame { region: i.region, frame: i.id }, name))
+}
+
+/// 全部白板和子白板（可搜索的目标列表）：先各个区域（按名字），再各个框（里面装着东西的实例，含演示板的框；按名字）。
+pub fn all(snap: &Snapshot) -> Vec<(Id, String)> {
+    let mut regions: Vec<(Id, String)> = snap.regions.values().filter(|r| r.page.is_none()).map(|r| (r.id, r.name.clone())).collect();
+    regions.sort_by(|a, b| a.1.cmp(&b.1));
+    let parents: std::collections::HashSet<Id> = snap.instances.iter().filter_map(|i| i.parent).collect();
+    let mut frames: Vec<(Id, String)> = snap
+        .instances
+        .iter()
+        .filter(|i| parents.contains(&i.id) || snap.nodes.get(&i.node).is_some_and(demo::is_demo))
+        .filter_map(|i| Some((i.id, snap.nodes.get(&i.node)?.title.clone())))
+        .collect();
+    frames.sort_by(|a, b| a.1.cmp(&b.1));
+    regions.extend(frames);
+    regions
+}

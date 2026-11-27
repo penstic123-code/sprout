@@ -14,7 +14,8 @@ pub fn canvas_summary(snap: &Snapshot, settings: &Settings, canvas: Option<Id>, 
         return vec!["当前白板：没有活跃白板。".into()];
     };
     let mut seen: HashSet<Id> = HashSet::new();
-    let nodes: Vec<Id> = snap.instances.iter().filter(|i| i.region == region.id).map(|i| i.node).filter(|n| seen.insert(*n)).collect();
+    // 没保留的演示板不在主白板上（kb-domain demo.rs `hidden`）：它和板里的卡不当这块白板的卡报给 AI。
+    let nodes: Vec<Id> = snap.instances.iter().filter(|i| i.region == region.id && !kb_domain::demo::hidden(snap, i)).map(|i| i.node).filter(|n| seen.insert(*n)).collect();
     let mut out = vec![format!("当前白板：{}（id {}）", region.name, region.id), format!("共 {} 张卡。", nodes.len())];
     let total = nodes.len();
     // 超过上限：白板上的卡按所属主题成组，每组一行（组名、成员数、主题卡正文第一段当组摘要）；组员不再单列，不在任何组里的卡照常一行一张。

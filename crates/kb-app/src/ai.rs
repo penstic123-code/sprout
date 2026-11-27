@@ -167,7 +167,7 @@ impl Ai {
         self.settings()
     }
 
-    pub fn say(&mut self, session: Option<Id>, canvas: Option<Id>, text: String) -> Result<(Session, TurnHandle), String> {
+    pub fn say(&mut self, session: Option<Id>, canvas: Option<Id>, text: String, picks: kb_ai::Picks) -> Result<(Session, TurnHandle), String> {
         let chat = self.chat.clone().ok_or_else(|| self.info.error.clone().unwrap_or_default())?;
         let session = match session {
             Some(id) => Session { id, title: String::new() },
@@ -176,7 +176,7 @@ impl Ai {
                 Session { id: chat.new_session(&title)?, title }
             }
         };
-        let turn = chat.start(session.id, canvas, text, self.wake.clone());
+        let turn = chat.start(session.id, canvas, text, picks, self.wake.clone());
         Ok((session, turn))
     }
 

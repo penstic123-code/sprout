@@ -89,6 +89,8 @@ pub enum Icon {
     Rows,
     /// 两角往外的箭头：聚焦看的"展开"（进沉浸编辑页）。
     Expand,
+    /// 四角星芒：演示板名字签前的记号，聊天目标白板钮。
+    Spark,
 }
 
 impl Icon {
@@ -149,6 +151,7 @@ impl Icon {
             Icon::Heading => "heading",
             Icon::Rows => "rows",
             Icon::Expand => "expand",
+            Icon::Spark => "spark",
         }
     }
 }

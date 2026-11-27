@@ -355,6 +355,9 @@ lod     = { ms = 220, ease = "out_cubic" }
 # 待确认行点了之后往右淡出（user_page/）。
 row_leave = { ms = 200, ease = "out_cubic" }
 focus   = { ms = 420, ease = "out_cubic" }
+# AI 演示（design/ai-demo.md「指点」「AI 权限」，kb-app ai_motion.rs）：新卡从上方快速落下（多高是 [ai_demo] drop）、AI 挪的卡滑到新位置。
+ai_drop = { ms = 220, ease = "out_cubic" }
+ai_move = { ms = 360, ease = "std" }
 # 枢纽展开 / 收起：叠着的纸从卡后散开、落到框里各自的位置（反过来收回成一叠）。
 unfold  = { ms = 480, ease = "out_cubic" }
 # 聊天里嵌入的白板预览取到后淡入。
@@ -1741,10 +1744,149 @@ stroke  = { color = "$clear", width = 0 }
 opacity = 1
 scale   = 1
 # 聊天面板能拖的宽度范围和内边缘的抓手宽（逻辑像素）；默认宽是上面 [ui.chat] 的 size[0]。
+# fold：拖到比最窄再窄这么多，松手就收起（同"收起"钮）；double_secs：双击边回默认宽，两下最多隔多少秒。
+# slop：按下到松手指针挪过这么多就是拖，不算双击里的一下。
 [ui.chat_width]
-min  = 220
-max  = 560
-grip = 8
+min       = 220
+max       = 560
+grip      = 8
+fold      = 60
+double_secs = 0.35
+slop      = 4
+# 拖宽的记号（kb-ui widgets/grip_marks.rs）：指着或拖着抓手时，面板右边出一根墨线（size[0] 粗）+ 中间一枚小把手；
+# size[1] 是把手长，padding 是墨线离面板上下的空。
+[ui.chat_edge]
+size    = [2, 34]
+radius  = "$r_ui"
+padding = "$s24"
+fill    = "$ink"
+opacity = 1
+scale   = 1
+[ui.chat_edge_handle]
+size    = [8, 34]
+radius  = "$r_pill"
+fill    = "$face"
+elev    = "ctl"
+stroke  = { color = "$ink", width = "$w_sel" }
+opacity = 1
+scale   = 1
+# 拖宽时面板顶上的细轨：size[1] 是轨粗，padding 是轨离面板顶的空；最窄、最宽各一颗刻度（chat_rail_tick，到头时变墨 = selected）。
+[ui.chat_rail]
+size    = [0, 2]
+radius  = "$r_ui"
+padding = "$s8"
+fill    = "$ink4"
+opacity = 1
+scale   = 1
+[ui.chat_rail_tick]
+size    = [2, 8]
+radius  = "$r_ui"
+fill    = "$ink3"
+opacity = 1
+scale   = 1
+[ui.chat_rail_tick_selected]
+fill    = "$ink"
+# 拖宽时指针旁的宽度签：墨底纸字；size[1] 是签高，padding 是字离签边的空，band 是签离指针的距离。
+[ui.chat_width_tag]
+size    = [0, 26]
+radius  = "$r_ui"
+padding = "$s8"
+band    = 22
+fill    = "$ink"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_meta", weight = "$w_regular", color = "$face", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+# 选中的卡 / 框的小片排（输入框上方一行；发出去后在那句话下面也是它）：size[0] 是最多几行（数，多的收成"+N"），
+# size[1] 是这一排和上下邻居（气泡、输入框）的距离，padding 是片和片的空，band 是行和行的空。
+[ui.chat_chips]
+size    = [2, "$s6"]
+padding = "$s6"
+band    = "$s6"
+opacity = 1
+scale   = 1
+# 一枚小片：纸 + s-ctl；size[0] 是最宽（再长的标题截断），size[1] 是高；padding 是片边到里面东西的空，band 是缩影和字之间的空。
+[ui.chat_chip]
+size    = [180, 30]
+radius  = "$r_ui"
+padding = "$s6"
+band    = "$s8"
+fill    = "$face"
+elev    = "ctl"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+# 小片里的缩影：卡 = 一张小纸 + 区域色一条标题线 + 一道淡线（lead 是它的粗，颜色是淡线）；padding 是里面线离边的空，band 是标题线的粗，gap 是淡线右端离缩影右边的空。
+[ui.chat_chip_mini]
+size    = [24, 18]
+radius  = "$r_ui"
+padding = "$s2"
+band    = 3
+fill    = "$face"
+elev    = "ctl"
+stroke  = { color = "$clear", width = 0 }
+lead    = { color = "$track", width = "$w_sel" }
+gap     = "$s6"
+opacity = 1
+scale   = 1
+# 框的缩影：托盘色 + 凹下去。
+[ui.chat_chip_mini_frame]
+fill    = "$tray"
+elev    = "well"
+# 小片上的 ×：平放小圆钮，悬停垫内嵌色；size 是钮，padding 是图标离钮边的空。
+[ui.chat_chip_x]
+size    = [18, 18]
+radius  = "$r_pill"
+padding = "$s4"
+fill    = "$clear"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+[ui.chat_chip_x_hover]
+fill    = "$inset"
+stroke  = { color = "$clear" }
+# 星芒片（design/ai-demo.md「目标白板」，kb-ui widgets/star_chip.rs）：输入框上方那排最前面，星芒 + 目标白板的短名。
+# 没选目标时安静（平放、淡字、星芒淡紫）；选了点亮（纸 + s-ctl、墨字、星芒紫），末尾多一个 ×（同小片的 [ui.chat_chip_x]）。
+# size[0] 是最宽（名字再长截断），size[1] 是高（同小片）；padding 是片边到星芒的空，band 是名字和 × 之间的空。
+[ui.chat_target]
+size    = [200, 30]
+radius  = "$r_ui"
+padding = "$s8"
+band    = "$s4"
+fill    = "$clear"
+stroke  = { color = "$track", width = "$w_edge" }
+accent  = "mix($palette.violet, $clear, 0.4)"
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+[ui.chat_target_hover]
+fill    = "$inset"
+[ui.chat_target_selected]
+fill    = "$face"
+elev    = "ctl"
+stroke  = { color = "$clear", width = 0 }
+accent  = "$palette.violet"
+title   = { color = "$ink" }
+# 星芒菜单"全部白板"打开的列表：星芒片上方一张浮起的纸（同 [ui.board_menu]），宽同面板里的内容；
+# padding 是纸边的空，band 是离星芒片的空，size[1] 是白板行最多占多高（逻辑像素，再多就在里面滚；行本身是 [ui.list_item]）。
+[ui.chat_target_list]
+size    = [0, 260]
+radius  = "$r_m"
+padding = "$s6"
+band    = "$s6"
+fill    = "$face"
+elev    = "float"
+stroke  = { color = "$clear", width = 0 }
+opacity = 1
+scale   = 1
+# 列表顶上的搜索行：放大镜 + 一行字（egui 打在这里，字样取 title）；size[1] 是行高，padding 是放大镜和字之间的空。
+[ui.chat_target_find]
+size    = [0, 34]
+padding = "$s6"
+title   = { size = "$u_body", weight = 400, color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
 # 顶上一行：size[1] 是行高；title 是会话名（它就是标题，后面跟一枚小箭头，点了打开过去的对话）。
 [ui.chat_head]
 size    = [0, 40]
@@ -1897,6 +2039,42 @@ title   = { size = "$t_btn", weight = "$w_regular", color = "$ink", opacity = 1,
 tag     = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
 scale   = 1
+# 聊天里的演示条（kb-ui widgets/demo_strip.rs）：一轮里一块板一条，纸 + s-ctl，左边一道紫竖条（lead，同 [ai_demo] strip）。
+# 上一行星芒（lead 色）+ 板名（title），size[1] 是这一行的高；下面一步一片自动换行，padding 是条边的空，band 是片和片之间的空。点条 = 重新打开这块板。
+[ui.chat_demo]
+size    = [0, 32]
+radius  = "$r_ui"
+padding = "$s12"
+band    = "$s6"
+fill    = "$face"
+elev    = "ctl"
+stroke  = { color = "$clear", width = 0 }
+lead    = { color = "$palette.violet", width = "$w_lead" }
+title   = { size = "$t_btn", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+[ui.chat_demo_hover]
+fill    = "mix($palette.violet, $face, 0.94)"
+# 步骤片：做完的淡紫实底；正在讲的墨色（selected）；还没讲到的空心（disabled：只有一圈细线和号，点不了）。
+# size[0] 是最宽（标题再长截断），size[1] 是高；padding 是字离片边的空。点一片 = 飞到那一步的卡、重放出场。
+[ui.chat_step]
+size    = [160, 24]
+radius  = "$r_pill"
+padding = "$s8"
+fill    = "mix($palette.violet, $face, 0.8)"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_meta", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+[ui.chat_step_hover]
+fill    = "mix($palette.violet, $face, 0.65)"
+[ui.chat_step_selected]
+fill    = "$ink"
+title   = { color = "$face" }
+[ui.chat_step_disabled]
+fill    = "$clear"
+stroke  = { color = "$track", width = "$w_edge" }
+title   = { color = "$ink3" }
 # 消息里嵌的白板预览：size[0] 是白板内容四周留的空（地名、标签不被切掉），size[1] 是高度；
 # tag 是角上的版本号，padding 是它离边的距离。预览最多放大到标签级（太小的卡片字看不清）。
 # 一张小纸（纸色、细边、直角）。
@@ -3755,6 +3933,20 @@ surface = { lines = 30, top = 30, margin = 72, ink = "mix($rule_blue, $clear, 0.
 fill    = "$cork"
 elev    = "card"
 surface = { grain = 0.55, grain_ink = "mix($cork_grain, $clear, 0.8)", rim = 12, rim_fill = "$cork_rim" }
+# AI 演示板画面（design/ai-demo.md，kb-theme ai_demo.rs）：聊天小条竖条色；正在讲的卡外一圈很淡的紫光（宽 ring_width 屏上像素）；
+# 新卡从上方 drop 像素处快速落下（快慢在 [motion] ai_drop）；开板时板占白板可见区 fill。
+[ai_demo]
+strip      = "$palette.violet"
+ring       = "mix($palette.violet, $clear, 0.7)"
+ring_width = 5
+drop       = 120
+fill       = 0.86
+
+# AI 演示板（design/ai-demo.md）：冷一点的描图纸 + 淡紫点格，名字签前一颗紫星芒（mark）。不进浮条的区域样式名单，只由演示板的实例覆盖选。
+[frame.look.ai_demo]
+fill    = "mix($palette.violet, $plate, 0.86)"
+surface = { dots = 18, ink = "mix($palette.violet, $clear, 0.7)", width = "$w_lead", legible = 6 }
+mark    = { glyph = "spark", color = "mix($palette.violet, $ink, 0.2)" }
 
 # 整理提的新主题（待确认）：在成员外面圈一个淡虚线框，不填色；确认 / 拒绝是 [ui.proposal_*] 两个小字按钮。
 [frame.proposal]
@@ -3908,6 +4100,9 @@ ink   = ["M4 9V5.5Q4 4 5.5 4H9", "M15 4H18.5Q20 4 20 5.5V9", "M20 15V18.5Q20 20 
 ink   = ["M4.5 5H19.5V19H4.5Z", "M9.5 5V19", "M12.5 9H16.5", "M12.5 15H16.5"]
 [doodle.undo]
 ink   = ["M8.5 8.5L5 12L8.5 15.5", "M5 12H14Q18.4 12 18.4 16.6V19"]
+# 星芒：演示板名字签前那枚记号（[frame.look.ai_demo] mark），聊天的星芒片、演示条也用它（kb-ui Icon::Spark）。
+[doodle.spark]
+ink   = ["M12 2.5L13.8 10.2L21.5 12L13.8 13.8L12 21.5L10.2 13.8L2.5 12L10.2 10.2Z"]
 [doodle.deco]
 ink   = ["M12 4L14.3 9.1L19.6 9.6L15.6 13.2L16.8 18.6L12 15.8L7.2 18.6L8.4 13.2L4.4 9.6L9.7 9.1Z"]
 [doodle.heading]
@@ -3918,6 +4113,8 @@ ink   = ["M12 3.6A8.4 8.4 0 1 0 12 20.4A8.4 8.4 0 1 0 12 3.6Z"]
 ink   = ["M3.8 13.4C6.4 9.2 8.8 9.2 11.6 12S17.4 14.8 20.2 10.6"]
 [doodle.clip]
 ink   = ["M19 11.5L11.8 18.7A4.5 4.5 0 0 1 5.4 12.3L13 4.7A3 3 0 0 1 17.2 8.9L9.8 16.3A1.5 1.5 0 0 1 7.7 14.2L14.5 7.4"]
+[doodle.star]
+ink   = ["M12 3.5L13.7 10.3L20.5 12L13.7 13.7L12 20.5L10.3 13.7L3.5 12L10.3 10.3Z"]
 [doodle.pick]
 ink   = ["M3.5 12A8.5 8.5 0 1 0 20.5 12A8.5 8.5 0 1 0 3.5 12Z", "M8.5 12.2L10.9 14.6L15.5 9.6"]
 [doodle.panel]

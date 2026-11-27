@@ -47,6 +47,15 @@ pub struct Input<'a> {
     pub now: f64,
     pub skip: &'a HashSet<usize>,
     pub drag: Option<(&'a HashSet<Id>, [f64; 2])>,
+    pub shift: Option<&'a HashMap<Id, [f64; 2]>>,
+}
+
+impl Input<'_> {
+    /// 实例画在哪（它所在空间的局部坐标）：位置加上它单独的偏移（`Ui::shift`）。
+    fn shifted(&self, inst: &kb_domain::Instance) -> [f64; 2] {
+        let s = self.shift.and_then(|m| m.get(&inst.id)).copied().unwrap_or_default();
+        [inst.pos[0] + s[0], inst.pos[1] + s[1]]
+    }
 }
 
 /// 跨帧记着的：哪些框摊开（排队时摊开过的排前面）、每个展开的框的级别（换级别要回差）、
@@ -135,7 +144,7 @@ impl Walk {
             let inst = &i.snap.instances[item.inst];
             let space = item.frame.expect("队列里只有框");
             let d = drag(&inst.id);
-            let p0 = parent.map(inst.pos);
+            let p0 = parent.map(i.shifted(inst));
             let at = [p0[0] + d[0], p0[1] + d[1]];
             let size = parent.size * scale;
             // 展开后的子项：视口换算进框的局部坐标查（按展开后的位置；正在散开的也按它，同收起前一帧）。
@@ -208,7 +217,7 @@ impl Walk {
                 self.heap.push(Cand { was_shown: self.shown.contains(&inst.id), area, item: k, parent: at });
                 continue;
             }
-            let (q, d) = (xf.map(inst.pos), drag(&inst.id));
+            let (q, d) = (xf.map(i.shifted(inst)), drag(&inst.id));
             picks.push(Pick { item: k, at: [q[0] + d[0], q[1] + d[1]], k: xf.size, alpha: xf.alpha, lvl, small: !xf.open });
         }
     }

@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1340">
+<title>AI 演示板</title>
+<!--
+  AI 在白板上"演示"的样张：五帧竖排，每帧 1280×800 一个窗口。静态页，用 node lab/serve.mjs 起服务后打开 /ai-demo.html。
+  规矩和数的唯一一份在 docs/design/ai-demo.md；这里只把那几条画出来，数写在下面 :root 的 --ai-* 和 JS 的 DEMO 里（搬进主题时照抄）。
+  材质只引 material.css 的令牌（body.vh.vj），不另起一套；演示板唯一的新材质是"描图纸"托盘（--ai-tray + 点格），名字签前一颗星芒。
+  窗口外面浅蓝铅笔色的字和线是样张批注，不是界面的一部分。
+-->
+<link rel="stylesheet" href="material.css">
+<style>
+body.vj[data-v=d]{
+  --page:#F3ECDF;                         /* 暖桌面（纸桌原型的桌色） */
+  --font:'Lab Kai','KaiTi','STKaiti',serif;
+  /* 演示板：AI 自己的一块纸。和用户的区域同一种槽，只换成冷一点的描图纸 + 淡紫点格，名字签前一颗星芒。保留后去掉这三样，变回普通区域。 */
+  --ai: var(--v-violet);
+  --ai-tray: oklch(.945 .018 295);
+  --ai-dot: color-mix(in oklab, var(--v-violet) 26%, transparent);
+  --ai-grid: 18px;
+  --ai-glow: color-mix(in oklab, var(--v-violet) 30%, transparent);   /* 指点光圈 */
+  --pencil: #5B8FD6;                      /* 样张批注 */
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:#E7E1D6}
+body{font-family:var(--font);color:var(--ink);padding:28px 30px 60px;-webkit-font-smoothing:antialiased}
+svg{display:block}
+.ico{fill:none;stroke:currentColor;stroke-width:var(--ico-w);stroke-linecap:round;stroke-linejoin:round}
+.ico *{vector-effect:non-scaling-stroke}
+.cap{font:400 15px/1.5 var(--font);color:var(--pencil);letter-spacing:.06em;margin:34px 4px 10px}
+.cap b{font-weight:500;margin-right:10px}
+.win{position:relative;width:1280px;height:800px;background:var(--page);border-radius:14px;overflow:hidden;box-shadow:0 2px 6px rgba(40,33,26,.12),0 30px 60px -30px rgba(40,33,26,.35)}
+
+/* ── 白板 ── */
+.board{position:absolute;top:0;bottom:0;right:0;overflow:hidden}
+.world{position:absolute;left:0;top:0;transform-origin:0 0}
+.tray{position:absolute;border-radius:var(--r-l);background:var(--rv-tray);box-shadow:var(--sink-sh)}
+.tray .nm{position:absolute;left:4px;top:-34px;display:flex;align-items:center;gap:8px;font:var(--t-region);letter-spacing:var(--tr-l);white-space:nowrap}
+.tray .nm i{width:16px;height:9px;border-radius:3px;background:var(--rv)}
+.tray .nm em{font:400 15px/1 var(--font);font-style:normal;color:var(--ink-3)}
+.tray.ai{background:var(--ai-tray) radial-gradient(circle,var(--ai-dot) 1.1px,transparent 1.4px) 0 0/var(--ai-grid) var(--ai-grid)}
+.tray.ai .nm svg{width:18px;height:18px;color:var(--ai);fill:var(--ai);stroke:none}
+.tray.ai.born{animation:born 1.6s var(--ease) infinite alternate}
+@keyframes born{from{opacity:.25;transform:scale(.97)}to{opacity:1;transform:none}}
+/* 框上的两颗小钮：只在演示板上、只在 AI 这一轮说完后出；图标，指着出名字 */
+.fa{position:absolute;right:0;bottom:calc(100% + 6px);display:flex;gap:8px;transform-origin:right bottom}   /* 屏上大小不随缩放变（样张里反着缩回来） */
+.fa b{position:relative;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--face);box-shadow:var(--s-ctl);color:var(--ink-2)}
+.fa b svg{width:17px;height:17px}
+.fa b.hov{box-shadow:var(--s-card);color:var(--ink)}
+.fa b.hov::after{content:attr(data-n);position:absolute;top:42px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--face);font:var(--t-btn);padding:7px 10px;border-radius:var(--r-ctl);white-space:nowrap;letter-spacing:var(--tr-s)}
+
+.card{position:absolute;background:var(--face);border-radius:var(--r-card);box-shadow:var(--s-card);padding:13px 15px;overflow:hidden}
+.card .t{font:500 16px/1.35 var(--font);letter-spacing:var(--tr-m);color:var(--ink)}
+.card .t span{background:linear-gradient(transparent 58%,color-mix(in oklab,var(--rv) 38%,transparent) 58%)}
+.card .b{margin-top:6px;font:400 13px/1.6 var(--font);color:var(--ink-2);letter-spacing:var(--tr-s)}
+.card.sticky{background:var(--sticky)}
+.card.sticky .t span{background:none}
+.card.sm{padding:11px 13px}
+.card.sm .t{font-size:15px}
+.card.sm .b{font-size:12px;margin-top:4px}
+/* 白板上已有的卡，演示板里放的是它的另一个实例：右上一个小环，原卡不动 */
+.card .ref{position:absolute;right:10px;top:11px;width:14px;height:14px;color:var(--ink-3)}
+/* 一步一个小号，和聊天里的步骤片同号 */
+.card .st{position:absolute;right:10px;bottom:9px;font:400 11px/1 var(--font);color:var(--ai);letter-spacing:0}
+.card.appear{animation:appear 1.8s var(--ease) infinite}
+@keyframes appear{0%{opacity:0;transform:translateY(-14px) scale(.94);box-shadow:var(--s-float)}35%,100%{opacity:1;transform:none}}
+.card.ptr{box-shadow:var(--s-card),0 0 0 5px var(--ai-glow)}
+.card.sel{box-shadow:var(--s-card),0 0 0 3px var(--page),0 0 0 4.5px var(--ink);transform:translateY(-1px)}
+.card.lift{box-shadow:var(--s-float);transform:rotate(-1.2deg) translateY(-3px);z-index:5}
+.hole{position:absolute;border-radius:var(--r-card);box-shadow:var(--well);background:color-mix(in oklab,var(--ai-tray) 70%,var(--page))}
+.grip{position:absolute;left:50%;top:5px;transform:translateX(-50%);width:22px;height:6px;background:radial-gradient(circle,var(--ink-3) 1.2px,transparent 1.5px) 0 0/5.5px 3px;opacity:.8}
+/* 指点：AI 正在讲哪张，哪张外面一圈淡紫光，角上一颗小光点 */
+.dot{position:absolute;width:14px;height:14px;border-radius:50%;background:var(--ai);box-shadow:0 0 0 6px var(--ai-glow),0 2px 6px rgba(40,33,26,.25);animation:pulse 1.4s ease-in-out infinite;z-index:6}
+@keyframes pulse{50%{box-shadow:0 0 0 11px color-mix(in oklab,var(--v-violet) 12%,transparent),0 2px 6px rgba(40,33,26,.25)}}
+svg.links{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+svg.links path{fill:none;stroke:var(--ink-4);stroke-width:1.3;vector-effect:non-scaling-stroke}
+svg.links circle{fill:var(--ink-4)}
+svg.links path.draw{stroke:var(--ai);stroke-dasharray:400;animation:draw 1.8s var(--ease) infinite}
+@keyframes draw{0%{stroke-dashoffset:400}40%,100%{stroke-dashoffset:0}}
+/* 一叠白纸：演示板刚开时 AI 带来的那叠，下一帧一张张发进框里 */
+.stack{position:absolute;width:170px;height:96px}
+.stack i{position:absolute;inset:0;background:var(--face);border-radius:var(--r-card);box-shadow:var(--s-card)}
+.stack i:nth-child(1){transform:rotate(-4deg) translate(-6px,4px)}
+.stack i:nth-child(2){transform:rotate(2.5deg) translate(4px,2px)}
+
+/* ── 顶栏 ── */
+.nav{position:absolute;top:14px;right:20px;display:flex;gap:4px;background:var(--panel-j);border-radius:var(--r-pill);box-shadow:var(--s-float);padding:5px;z-index:8}
+.nav span{font:var(--t-btn);color:var(--ink-2);padding:9px 14px;border-radius:var(--r-pill);letter-spacing:var(--tr-s)}
+.nav span.on{background:var(--face);box-shadow:var(--s-ctl);color:var(--ink)}
+
+/* ── 聊天栏（浮动面板，可拖宽） ── */
+.chat{position:absolute;left:12px;top:12px;bottom:12px;background:var(--panel-j);border-radius:var(--r-l);box-shadow:var(--s-float);display:flex;flex-direction:column;padding:16px 18px 14px;z-index:7}
+.chat .hd{display:flex;align-items:center;gap:6px;font:500 17px/1 var(--font);letter-spacing:var(--tr-m)}
+.chat .hd svg{width:12px;height:12px;color:var(--ink-3);transform:rotate(90deg)}
+.chat .hd .sp{flex:1}
+.chat .hd b{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:var(--ink-3)}
+.chat .hd b svg{width:16px;height:16px;transform:none}
+.msgs{flex:1;overflow:hidden;margin-top:22px;display:flex;flex-direction:column;gap:16px}
+.me{align-self:flex-end;max-width:86%;background:var(--inset);border-radius:var(--r-m);padding:9px 14px;font:var(--t-ui);color:var(--ink);text-wrap:balance}
+.ai{font:400 14px/1.8 var(--font);color:var(--ink-2);text-wrap:pretty}
+.ai p+p{margin-top:8px}
+.ai .tl{color:var(--ink);text-decoration:underline;text-decoration-color:color-mix(in oklab,var(--ink) 25%,transparent);text-underline-offset:3px}
+.caret{display:inline-block;width:2px;height:15px;background:var(--ink);vertical-align:-2px;margin-left:2px;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+/* 步骤片：一步一片，号 + 两三个字。做完的实底、正在讲的墨色、没到的空心淡字；点一片 = 镜头飞到那几张卡并重放那一步 */
+.steps{display:flex;flex-wrap:wrap;gap:5px;margin:12px 0 10px}
+.steps span{display:flex;align-items:center;gap:5px;height:28px;padding:0 9px 0 6px;border-radius:var(--r-pill);font:var(--t-btn);letter-spacing:var(--tr-s);white-space:nowrap}
+.steps span i{width:16px;height:16px;border-radius:50%;display:grid;place-items:center;font:400 10.5px/1 var(--font);font-style:normal}
+.steps .done{background:var(--face);box-shadow:var(--s-ctl);color:var(--ink)}
+.steps .done i{background:color-mix(in oklab,var(--ai) 22%,var(--face));color:var(--ink)}
+.steps .now{background:var(--ink);color:var(--face);box-shadow:var(--s-ink)}
+.steps .now i{background:var(--ai);color:var(--ink)}
+.steps .todo{box-shadow:inset 0 0 0 1px var(--hair-c);color:var(--ink-3)}
+.steps .todo i{box-shadow:inset 0 0 0 1px var(--hair-c)}
+.steps .hov{box-shadow:var(--s-card)}
+.steps .hov::after{content:"";width:13px;height:13px;margin-left:2px;background:currentColor;-webkit-mask:var(--fly) center/contain no-repeat;mask:var(--fly) center/contain no-repeat}
+.refs .follow{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--face);box-shadow:var(--s-ctl);color:var(--ink)}
+.refs .follow svg{width:16px;height:16px}
+/* 卡片小条（聊天里提到的卡）：已有的 .ref 样子，点了白板飞过去 */
+.refs{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.rf{position:relative;display:flex;align-items:center;gap:8px;background:var(--face);border-radius:var(--r-ctl);box-shadow:var(--s-ctl);padding:7px 11px 7px 20px;font:400 13px/1.3 var(--font);color:var(--ink);white-space:nowrap}
+.rf::before{content:"";position:absolute;left:8px;top:8px;bottom:8px;width:4px;border-radius:2px;background:var(--rv)}
+.rf.ai::before{background:none;width:12px;left:5px;top:50%;height:12px;transform:translateY(-50%);background:var(--ai);-webkit-mask:var(--spark) center/contain no-repeat;mask:var(--spark) center/contain no-repeat}
+.rf.hov{box-shadow:var(--s-card)}
+.rf.hov::after{content:"";width:13px;height:13px;background:var(--ink-2);-webkit-mask:var(--fly) center/contain no-repeat;mask:var(--fly) center/contain no-repeat}
+/* 跟着发出去的选中（用户那句话下面的小片，和输入框上面的同一种，只是没有 ×） */
+.att{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;margin-top:-8px}
+.chip{display:flex;align-items:center;gap:7px;height:30px;padding:0 6px 0 5px;background:var(--face);border-radius:var(--r-ctl);box-shadow:var(--s-ctl);font:400 13px/1 var(--font);color:var(--ink);white-space:nowrap}
+.chip .mini{position:relative;width:24px;height:18px;border-radius:4px;background:var(--face);box-shadow:var(--s-ctl);overflow:hidden}
+.chip .mini::before{content:"";position:absolute;left:3px;right:6px;top:4px;height:3px;border-radius:2px;background:color-mix(in oklab,var(--rv) 60%,var(--face))}
+.chip .mini::after{content:"";position:absolute;left:3px;right:9px;top:10px;height:2px;border-radius:1px;background:var(--track)}
+.chip .mini.fr{background:var(--rv-tray);box-shadow:var(--well)}
+.chip .x{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;color:var(--ink-3)}
+.chip .x svg{width:11px;height:11px}
+.att .chip{padding-right:10px}
+.compose{margin-top:12px;background:var(--face);border-radius:var(--r-m);box-shadow:var(--s-ctl);padding:8px 6px 6px 14px}
+.compose .sel{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px -6px}
+.compose .row{display:flex;align-items:center;gap:8px;font:var(--t-ui);color:var(--ink-3)}
+.compose .row .in{flex:1}
+.compose .row .in.typed{color:var(--ink)}
+.compose .send{width:30px;height:30px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;box-shadow:var(--s-ink)}
+.compose .send svg{width:16px;height:16px}
+
+/* 拖宽：面板右边一整条都能抓；指着出一根墨线 + 中间一枚小把手，拖着时整窗是左右箭头指针。
+   最窄 / 最宽两处在顶上一条细轨上各一颗刻度，拖到头就停住、刻度变墨。双击这条边回默认宽。 */
+.edge{position:absolute;top:28px;bottom:28px;width:3px;border-radius:2px;background:var(--ink);z-index:9}
+.edge::after{content:"";position:absolute;left:50%;top:50%;width:8px;height:34px;transform:translate(-50%,-50%);border-radius:4px;background:var(--face);box-shadow:var(--s-ctl),inset 0 0 0 1.5px var(--ink)}
+.oldedge{position:absolute;top:28px;bottom:28px;width:0;border-left:1px dashed var(--ink-4);z-index:9}
+.rail{position:absolute;top:8px;height:6px;z-index:9}
+.rail::before{content:"";position:absolute;left:0;right:0;top:2px;height:1.5px;background:var(--ink-4);border-radius:1px}
+.rail i{position:absolute;top:-1px;width:2px;height:8px;border-radius:1px;background:var(--ink-3)}
+.rail i.on{background:var(--ink)}
+.wtag{position:absolute;background:var(--ink);color:var(--face);font:400 12px/1 var(--font);padding:6px 8px;border-radius:var(--r-ctl);font-variant-numeric:tabular-nums;z-index:10}
+.cur{position:absolute;z-index:11;filter:drop-shadow(0 1px 1px rgba(0,0,0,.25))}
+/* 样张批注（铅笔蓝） */
+.note{position:absolute;pointer-events:none;z-index:12}
+.note path,.note rect{fill:none;stroke:var(--pencil);stroke-width:1.6;stroke-dasharray:5 4}
+.note text{fill:var(--pencil);font:400 13px var(--font)}
+</style>
+</head>
+<body class="vh vj" data-v="d">
+<div id="out"></div>
+<script>
+// 图标（24 格线图）
+const I = {
+  spark: 'M12 2.5 13.8 10.2 21.5 12 13.8 13.8 12 21.5 10.2 13.8 2.5 12 10.2 10.2Z',
+  keep: 'M5 12.5l4.5 4.5L19 7.5',
+  drop: 'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11',
+  fly: 'M5 12h13M13 6l6 6-6 6',
+  ref: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
+  x: 'M6 6l12 12M18 6 6 18',
+  send: 'M12 19V5M6 11l6-6 6 6',
+  chev: 'M9 6l6 6-6 6',
+  pick: 'M9 11l3 3 8-8M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9',
+  hide: 'M15 6l-6 6 6 6',
+  follow: 'M12 3v3M12 18v3M3 12h3M18 12h3M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z',
+};
+const svgUrl = d => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='${d}'/></svg>`)}")`;
+document.body.style.setProperty('--fly', svgUrl(I.fly));
+document.body.style.setProperty('--spark', `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='${I.spark}'/></svg>`)}")`);
+const ico = (d, cls = 'ico') => `<svg class="${cls}" viewBox="0 0 24 24"><path d="${d}"/></svg>`;
+const sparkSvg = `<svg viewBox="0 0 24 24"><path d="${I.spark}"/></svg>`;
+
+// 白板（世界坐标）。用户的三块区域位置固定，五帧里一处都不动；演示板 D 是 AI 用 free_spot 在 A 旁边找到的空地。
+const REG = [
+  { id: 'A', name: '甲午战争', rv: '--v-coral', x: 0, y: 0, w: 620, h: 540 },
+  { id: 'B', name: '明治日本', rv: '--v-sky', x: 0, y: 620, w: 620, h: 250 },
+  { id: 'C', name: '书单', rv: '--v-lime', x: 700, y: 0, w: 430, h: 300 },
+  { id: 'D', name: '甲午因果', ai: true, x: 700, y: 390, w: 830, h: 400 },
+];
+// 卡：坐标相对所在区域。D 里的 s = 第几步，ref = 白板上已有那张卡的另一个实例。
+const CARDS = [
+  { id: 'bb', r: 'A', t: '北洋水师', b: '1888 年成军，此后七年没添一艘新舰。', x: 40, y: 50, w: 250, h: 124 },
+  { id: 'hh', r: 'A', t: '黄海海战', b: '1894.9.17，五小时，北洋损五舰。', x: 330, y: 50, w: 250, h: 124 },
+  { id: 'lh', r: 'A', t: '李鸿章', b: '主持洋务与北洋，战后赴马关议和。', x: 40, y: 210, w: 250, h: 130 },
+  { id: 'mg', r: 'A', t: '马关条约', b: '割台湾、澎湖、辽东，赔款二亿两。', x: 330, y: 210, w: 250, h: 130 },
+  { id: 'wh', r: 'A', t: '为什么会输？', b: '', x: 190, y: 384, w: 190, h: 96, sticky: true },
+  { id: 'mz', r: 'B', t: '明治维新', b: '1868 起，殖产兴业、富国强兵。', x: 40, y: 50, w: 250, h: 124 },
+  { id: 'ty', r: 'B', t: '脱亚入欧', b: '福泽谕吉，1885。', x: 330, y: 50, w: 250, h: 124 },
+  { id: 'b1', r: 'C', t: '《甲午战争史》', b: '戚其章', x: 30, y: 50, w: 175, h: 200 },
+  { id: 'b2', r: 'C', t: '《走向共和》', b: '剧，第 1–12 集', x: 225, y: 50, w: 175, h: 200 },
+  // 演示板
+  { id: 'd1', r: 'D', s: 1, ref: 1, t: '明治维新', b: '扩张定为国策', x: 30, y: 46 },
+  { id: 'd2', r: 'D', s: 1, t: '海防松弛', b: '军费挪修园', x: 30, y: 174 },
+  { id: 'd3', r: 'D', s: 2, t: '东学党起义', b: '1894.2 朝鲜', x: 230, y: 46 },
+  { id: 'd4', r: 'D', s: 2, t: '丰岛海战', b: '7.25 不宣而战', x: 230, y: 174 },
+  { id: 'd5', r: 'D', s: 3, ref: 1, t: '黄海海战', b: '制海权易手', x: 430, y: 46 },
+  { id: 'd6', r: 'D', s: 3, t: '威海卫陷落', b: '1895.2 全军覆没', x: 430, y: 174 },
+  { id: 'd7', r: 'D', s: 4, ref: 1, t: '马关条约', b: '1895.4.17', x: 630, y: 46 },
+  { id: 'd8', r: 'D', s: 4, t: '瓜分狂潮', b: '列强接踵而来', x: 630, y: 174 },
+];
+for (const c of CARDS) if (c.r === 'D') { c.w = 170; c.h = 100; c.sm = 1; }
+const LINKS = [['bb', 'hh'], ['d1', 'd3'], ['d2', 'd4'], ['d3', 'd4', 'v'], ['d4', 'd5'], ['d4', 'd6'], ['d5', 'd6', 'v'], ['d6', 'd7'], ['d7', 'd8', 'v']];
+const reg = id => REG.find(r => r.id === id);
+const abs = c => { const r = reg(c.r); return { x: r.x + c.x, y: r.y + c.y, w: c.w, h: c.h }; };
+
+// 五帧。cam = 白板左上角对着的世界点和缩放；chatW = 聊天栏宽。
+const STEPS = ['远因', '导火索', '经过', '结果'];
+const ME = `<div class="me">帮我梳理一下甲午战争的因果</div>`;
+const steps = (k, hov) => `<div class="steps">${STEPS.map((s, i) => `<span class="${i < k ? 'done' : i === k ? 'now' : 'todo'}${hov === i ? ' hov' : ''}"><i>${i + 1}</i>${s}</span>`).join('')}</div>`;
+const T1 = `<p>远因两层：<span class="tl">明治维新</span>以后日本把向外扩张定为国策；清廷这边海防经费被挪去修园，<span class="tl">北洋水师</span>成军后再没添过新舰。</p>`;
+const T2 = `<p>导火索在朝鲜：1894 年东学党起义，清廷应邀出兵，日本借口护侨跟着出兵，七月在丰岛不宣而战。</p>`;
+const T3 = `<p><span class="tl">黄海海战</span>丢了制海权，威海卫一陷，北洋全军覆没。</p><p><span class="tl">马关条约</span>之后，列强跟着来了。</p>`;
+// 演示板小条；还在演示时后面跟一颗"跟随"钮（用户一碰白板就停跟，点它接着跟）
+const board = (follow) => `<div class="refs"><span class="rf ai">甲午因果</span>${follow ? `<span class="follow">${ico(I.follow)}</span>` : ''}</div>`;
+const FRAMES = [
+  { key: 'a', cap: '(a) 开一块演示板：在用户区域旁边的空地上，镜头滑过去',
+    cam: { x: -70, y: -90, s: .56 }, chatW: 340, show: [], born: 1, stack: 1, target: 1,
+    chat: `${ME}<div class="ai"><p>好，我在旁边开一块演示板，分四步摆。</p>${board(1)}${steps(0)}</div>` },
+  { key: 'b', cap: '(b) 演示中：卡一张张落下、线画进来，讲到哪张哪张亮；聊天里的步骤片可点',
+    cam: { x: 660, y: 150, s: 1 }, chatW: 340, show: ['d1', 'd2', 'd3', 'd4'], appear: 'd4', draw: ['d3', 'd4'], ptr: 'd4',
+    chat: `${ME}<div class="ai"><p>好，我在旁边开一块演示板，分四步摆。</p>${board(1)}${steps(1)}${T1}<p>导火索在朝鲜：1894 年东学党起义，清廷应邀出兵，日本借口护侨跟着出兵，七月在丰岛<span class="caret"></span></p></div>` },
+  { key: 'c', cap: '(c) 讲完：演示板留成子白板；框上 保留 / 拿掉 两颗钮，卡可以直接拖回自己的区域',
+    cam: { x: 330, y: 40, s: .72 }, chatW: 340, show: 'all', actions: 'keep', drag: { id: 'd8', to: [395, 395] }, grip: 'd6',
+    chat: `${ME}<div class="ai">${board()}${steps(4, 2)}${T1}${T2}${T3}</div>` },
+  { key: 'd', cap: '(d) 拖宽聊天栏：抓右边缘，顶上细轨两颗刻度是最窄和最宽',
+    cam: { x: 330 + 90 / .72, y: 40, s: .72 }, chatW: 520, show: 'all', actions: 1, resize: { from: 340, min: 300, max: 640 },
+    chat: `${ME}<div class="ai">${board()}${steps(4)}${T1}${T2}${T3}</div>` },
+  { key: 'e', cap: '(e) AI 读选中：选中的卡跟着这句话一起发出去；AI 回话里提到的卡也是小条，点了白板飞过去',
+    cam: { x: -60, y: -70, s: .9 }, chatW: 360, show: 'all', kept: 1, sel: ['lh', 'mg'], hovRef: 'hh',
+    chat: `<div class="me">他该负多大责任？</div>
+      <div class="att"><span class="chip"><span class="mini" style="--rv:var(--v-coral)"></span>李鸿章</span><span class="chip"><span class="mini fr" style="--rv:var(--v-violet)"></span>甲午因果</span></div>
+      <div class="ai"><p>责任不小，但不全在他：北洋的钱被挪走是朝廷定的，他能决定的是避战保船，黄海一战之后舰队困守威海，这一条要算在他头上。</p>
+      <div class="refs"><span class="rf" style="--rv:var(--v-coral)">北洋水师</span><span class="rf hov" style="--rv:var(--v-coral)">黄海海战</span></div></div>`,
+    compose: { sel: [['李鸿章', '--v-coral'], ['马关条约', '--v-coral']], text: '这两个之间呢' } },
+];
+
+function cardEl(c, f) {
+  const a = abs(c), cls = ['card'];
+  if (c.sm) cls.push('sm'); if (c.sticky) cls.push('sticky');
+  if (f.appear === c.id) cls.push('appear');
+  if (f.ptr === c.id) cls.push('ptr');
+  if (f.sel?.includes(c.id)) cls.push('sel');
+  let { x, y } = a;
+  if (f.drag?.id === c.id) { cls.push('lift'); [x, y] = f.drag.to; }
+  const rv = c.r === 'D' ? '--v-violet' : reg(c.r).rv;
+  return `<div class="${cls.join(' ')}" style="left:${x}px;top:${y}px;width:${a.w}px;height:${a.h}px;--rv:var(${rv})">
+    ${f.grip === c.id ? '<i class="grip"></i>' : ''}
+    <div class="t"><span>${c.t}</span></div>${c.b ? `<div class="b">${c.b}</div>` : ''}
+    ${c.ref ? `<svg class="ico ref" viewBox="0 0 24 24"><path d="${I.ref}"/></svg>` : ''}
+    ${c.s && !f.kept ? `<span class="st">${c.s}</span>` : ''}</div>`;
+}
+function linkPath(a, b, v) {
+  if (v) { const x = a.x + a.w / 2, y1 = a.y + a.h, y2 = b.y; return { d: `M${x} ${y1}V${y2}`, p: [[x, y1], [x, y2]] }; }
+  const x1 = a.x + a.w, y1 = a.y + a.h / 2, x2 = b.x, y2 = b.y + b.h / 2, m = (x1 + x2) / 2;
+  return { d: `M${x1} ${y1}H${m}V${y2}H${x2}`, p: [[x1, y1], [x2, y2]] };
+}
+function render(f) {
+  const vis = c => c.r !== 'D' || f.show === 'all' || f.show.includes(c.id);
+  const ids = new Set(CARDS.filter(vis).map(c => c.id));
+  let w = '';
+  for (const r of REG) {
+    const ai = r.ai && !f.kept;
+    const rv = r.ai ? '--v-violet' : r.rv;
+    w += `<div class="tray${ai ? ' ai' : ''}${ai && f.born ? ' born' : ''}" style="left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px;--rv:var(${rv})">
+      <div class="nm">${ai ? sparkSvg : '<i></i>'}${r.name}</div>
+      ${ai && f.actions ? `<div class="fa" style="transform:scale(${1 / f.cam.s})"><b data-n="保留" class="${f.actions === 'keep' ? 'hov' : ''}">${ico(I.keep)}</b><b data-n="拿掉">${ico(I.drop)}</b></div>` : ''}</div>`;
+  }
+  if (f.stack) { const d = reg('D'); w += `<div class="stack" style="left:${d.x + d.w / 2 - 85}px;top:${d.y + d.h / 2 - 48}px"><i></i><i></i><i></i></div>`; }
+  if (f.drag) { const c = abs(CARDS.find(c => c.id === f.drag.id)); w += `<div class="hole" style="left:${c.x}px;top:${c.y}px;width:${c.w}px;height:${c.h}px"></div>`; }
+  let s = '';
+  for (const [p, q, v] of LINKS) {
+    if (!ids.has(p) || !ids.has(q) || f.drag?.id === q) continue;
+    const L = linkPath(abs(CARDS.find(c => c.id === p)), abs(CARDS.find(c => c.id === q)), v);
+    const drawing = f.draw && f.draw[0] === p && f.draw[1] === q;
+    s += `<path class="${drawing ? 'draw' : ''}" d="${L.d}"/>` + (drawing ? '' : L.p.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3"/>`).join(''));
+  }
+  w += `<svg class="links" width="1" height="1">${s}</svg>`;
+  w += CARDS.filter(vis).map(c => cardEl(c, f)).join('');
+  if (f.ptr) { const c = abs(CARDS.find(c => c.id === f.ptr)); w += `<div class="dot" style="left:${c.x + c.w - 9}px;top:${c.y - 7}px"></div>`; }
+  if (f.target) { const d = reg('D'); w += `<svg class="note" style="left:${d.x - 70}px;top:${d.y - 80}px;overflow:visible" width="${d.w + 140}" height="${d.h + 130}"><path d="M0 40V0h40M${d.w + 100} 0h40v40M${d.w + 140} ${d.h + 90}v40h-40M40 ${d.h + 130}H0v-40" style="stroke-width:2.6;vector-effect:non-scaling-stroke"/></svg>`; }
+
+  const bx = f.chatW + 24, cam = f.cam;
+  const c = f.compose;
+  const compose = `<div class="compose">${c ? `<div class="sel">${c.sel.map(([t, rv]) => `<span class="chip"><span class="mini" style="--rv:var(${rv})"></span>${t}<span class="x">${ico(I.x)}</span></span>`).join('')}</div>` : ''}
+    <div class="row"><span class="in${c ? ' typed' : ''}">${c ? c.text + '<span class="caret"></span>' : ''}</span><span class="send">${ico(I.send)}</span></div></div>`;
+  let extra = '';
+  if (f.resize) {
+    const { from, min, max } = f.resize, ex = 12 + f.chatW + 4;
+    extra += `<div class="oldedge" style="left:${12 + from + 4}px"></div><div class="edge" style="left:${ex - 1}px"></div>
+      <div class="rail" style="left:12px;width:${max + 40}px"><i style="left:${min + 4}px"></i><i style="left:${max + 4}px"></i></div>
+      <div class="wtag" style="left:${ex + 22}px;top:440px">${f.chatW}</div>
+      <svg class="cur" style="left:${ex - 13}px;top:${400 - 11}px" width="26" height="22" viewBox="0 0 26 22"><path d="M1 11l6-6v3.5h12V5l6 6-6 6v-3.5H7V17z" fill="#fff" stroke="#000" stroke-width="1.2" stroke-linejoin="round"/></svg>`;
+  }
+  if (f.drag) { const [x, y] = f.drag.to; const sx = bx + (x - cam.x) * cam.s + 120 * cam.s, sy = (y - cam.y) * cam.s + 50 * cam.s;
+    extra += `<svg class="cur" style="left:${sx}px;top:${sy}px" width="18" height="24" viewBox="0 0 18 24"><path d="M1 1v18l5-4.5 3.5 7.5 3-1.4L9 13h7z" fill="#fff" stroke="#000" stroke-width="1.2" stroke-linejoin="round"/></svg>`; }
+  if (f.hovRef) { // 批注：小条 → 它要飞到的卡
+    const t = abs(CARDS.find(k => k.id === f.hovRef)); const tx = bx + (t.x - cam.x) * cam.s, ty = (t.y - cam.y) * cam.s + t.h * cam.s / 2;
+    extra += `<svg class="note" style="left:0;top:0;overflow:visible" width="1" height="1"><path d="M${f.chatW - 100} 288 C ${f.chatW + 40} 420, ${tx - 120} ${ty + 60}, ${tx - 8} ${ty + 8}"/><path d="M${tx - 18} ${ty + 2} L${tx - 6} ${ty + 9} L${tx - 16} ${ty + 18}" style="stroke-dasharray:none"/></svg>`;
+  }
+  return `<div class="cap"><b>${f.cap.slice(0, 3)}</b>${f.cap.slice(4)}</div>
+  <div class="win" id="f-${f.key}">
+    <div class="board" style="left:${bx}px"><div class="world" style="transform:translate(${-cam.x * cam.s}px,${-cam.y * cam.s}px) scale(${cam.s})">${w}</div></div>
+    <div class="nav"><span>主页</span><span class="on">白板</span><span>日程</span><span>闪卡</span><span>阅读</span><span>收集盒</span></div>
+    <div class="chat" style="width:${f.chatW}px">
+      <div class="hd">甲午战争${ico(I.chev)}<span class="sp"></span><b>${ico(I.pick)}</b><b>${ico(I.hide)}</b></div>
+      <div class="msgs">${f.chat}</div>${compose}
+    </div>${extra}
+  </div>`;
+}
+document.getElementById('out').innerHTML = FRAMES.map(render).join('');
+</script>
+</body>
+</html>

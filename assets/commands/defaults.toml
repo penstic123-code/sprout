@@ -45,6 +45,11 @@ days = 371
 text_chars = 120
 run_gap = 3600
 
+# AI 演示板（design/ai-demo.md「板里怎么排」）：每一步新起一行，一行最多 cols 张，格子中心相距 pitch = [横, 竖]（世界单位）。
+[ai_demo]
+cols  = 4
+pitch = [300.0, 230.0]
+
 [topic]
 gap = 160.0
 

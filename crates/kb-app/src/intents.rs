@@ -17,6 +17,23 @@ use crate::{
 };
 
 impl BoardPage {
+    /// 白板上 AI 演示那排钮（ai_board_view.rs）：保留 / 拿掉演示板、接着跟随、「AI 改了 N 张」的保留 / 撤回。
+    pub(crate) fn ai_act(&mut self, cx: &mut Cx, act: crate::ai_board_view::Act) {
+        use crate::ai_board_view::Act;
+        match act {
+            // 近点：板里的卡在主白板上都没有时，用主白板的落脚点（演示板开着时镜头在板里，不是主白板的坐标）。
+            Act::Keep(board) => _ = cx.out.send(Request::KeepDemo { board, centre: crate::focus::home(cx.snap) }),
+            Act::Remove(board) => _ = cx.out.send(Request::RemoveDemo(board)),
+            Act::Follow => self.ai.resume(),
+            Act::Accept => cx.chat.changed = None,
+            Act::Revert => {
+                if let Some(c) = cx.chat.changed.take() {
+                    cx.out.send(Request::Revert(c.ops));
+                }
+            }
+        }
+    }
+
     /// 工具层刚画完、egui 还没画时：调色盘点了一块（选中的卡和框一起改，一次动作），底部工具条换了工具、调了画笔。
     /// 工具条上要整个 Cx 的事（建文字、卡片、框，选图片，托盘，撤销）原样返回，留到 `intents` 里做。
     pub fn tool_intents(&mut self, out: &mut Outbox, events: &[Event], theme: &Theme, rev: u64) -> Option<toolbar::Act> {
@@ -122,6 +139,8 @@ impl BoardPage {
             match it {
                 Intent::Focus(region) => self.focus_region(cx, region),
                 Intent::Jump(node) => self.jump(cx, node),
+                Intent::Demo(board) => _ = self.open_board(cx, board),
+                Intent::Step { board, cards } => self.show_step(cx, board, &cards),
                 Intent::Send(_) | Intent::Keep(..) => unreachable!("finish 已经发走"),
             }
         }

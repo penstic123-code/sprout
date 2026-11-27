@@ -25,7 +25,7 @@ impl Command for DeckDelete {
         "deck_delete"
     }
 
-    /// 卡包笔记是用户建的，AI、MCP 不能删（同 delete）。
+    /// 卡包笔记是用户建的，不在白板上，AI、MCP 不能删（AI 能删白板上的东西，见 delete）。
     fn traits(&self) -> Traits {
         Traits { user_only: true, ..Traits::default() }
     }
