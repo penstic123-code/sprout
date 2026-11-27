@@ -32,8 +32,8 @@ function Grep([string]$pattern, [scriptblock]$where) {
 $rules = @()
 
 # R2 红·基线（查：git 里有没有以 CRLF 入库的文本文件；防：字符串里的回车变成 \r\n，改一次文件整份 diff。
-# 老账 24 个文件冻在 baseline.txt，新增的拦住）。
-$rules += @{ Id = 'R2'; Level = '红'; Baseline = $true; Find = {
+# 2026-11-26 老账清零（.gitattributes 同时管着行尾）：一条都不许有）。
+$rules += @{ Id = 'R2'; Level = '红'; Find = {
     & git -C $root ls-files --eol | Where-Object { $_ -match '^i/crlf' } | ForEach-Object { Hit ($_ -replace '^.*\t', '') 'CRLF 入库' }
 } }
 
@@ -76,13 +76,24 @@ $rules += @{ Id = 'R8b'; Level = '红'; Find = {
 
 # R9 红·基线（查：kb-scene、kb-ui、kb-command/commands 里的浮点字面量，放过 0、0.5、1、2；
 # 防：尺寸、条数、图标坐标写死在代码里，改设置不生效。老账冻在 baseline.txt；要保留的新字面量（噪声常数、数学常数）
-# 只能在这里的白名单里逐条写理由，现在没有。
+# 只能在这里的白名单里逐条写理由。测试模块（#[cfg(test)] 起到文件末尾）不查。
 # 2026-11-26 由黄转红：它原来就抓得到 capsule.rs 的 0.62 和 proposals.rs 的勾叉坐标，但黄项只列出、基线又没冻，
 # 52 条老账混在输出里没人看。红 + 冻结之后，新增的一条都会挡合入）。
+# R9 白名单：整份文件只有数学常数或数据表，数字不是版面尺寸，不进主题。
+$r9Keep = @{
+    'crates/kb-scene/src/noise.rs'     = 'smoothstep 3 - 2f'
+    'crates/kb-scene/src/ink/fit.rs'   = 'Catmull-Rom 样条系数'
+    'crates/kb-scene/src/draw.rs'      = '透明度按 2^(-1/n) 衰减的式子'
+    'crates/kb-scene/src/path.rs'      = '圆弧角（TAU 的四分之三）和 0.9 的夹角门槛，几何'
+    'crates/kb-scene/src/measure.rs'   = '字宽估算表（字形类 -> 字宽 / 字号），一份数据表'
+}
 $num = [regex]'(?<![\w.])\d+\.\d+(?:e-?\d+)?(?:f32|f64)?\b'
 function Float-Literals([object[]]$set) {
     foreach ($f in $set) {
-        foreach ($t in $f.Lines | Where-Object { $_ -match '\d\.\d' }) {
+        # 测试模块照惯例在文件末尾：从 #[cfg(test)] 起整段不查（测试里的字面量是造数据，不是版面尺寸）。
+        $cut = [array]::FindIndex([string[]]$f.Lines, [Predicate[string]]{ param($l) $l -match '^#\[cfg\(test\)\]' })
+        $body = if ($cut -ge 0) { $f.Lines[0..($cut - 1)] } else { $f.Lines }
+        foreach ($t in $body | Where-Object { $_ -match '\d\.\d' }) {
             $code = ($t -replace '//.*$', '') -replace '"[^"]*"', '""'
             foreach ($m in $num.Matches($code)) {
                 if ($m.Value -notmatch '^(0\.0|0\.5|1\.0|2\.0)(f32|f64)?$') { Hit $f.Path $t; break }
@@ -91,7 +102,7 @@ function Float-Literals([object[]]$set) {
     }
 }
 $rules += @{ Id = 'R9'; Level = '红'; Baseline = $true; Find = {
-    Float-Literals ($files | Where-Object { $_.Path -match '^crates/(kb-scene|kb-ui)/src/|^crates/kb-command/src/commands/' })
+    Float-Literals ($files | Where-Object { $_.Path -match '^crates/(kb-scene|kb-ui)/src/|^crates/kb-command/src/commands/' -and -not $r9Keep.ContainsKey($_.Path) })
 } }
 
 # R15 黄·基线（查：kb-app 的版面和外壳文件里的浮点字面量（同 R9 的放行）、十六进制色 0x…、Rgba(/rgb( 构造——
@@ -110,9 +121,9 @@ $rules += @{ Id = 'R15'; Level = '黄'; Baseline = $true; Find = {
     }
 } }
 
-# R10 黄·包 16 合入后转红（查：space::Item {、Spaces::new(、0..DEPTH 祖先循环出现在 kb-layout 以外；
+# R10 红（2026-11-26 清零后由黄转红；查：space::Item {、Spaces::new(、0..DEPTH 祖先循环出现在 kb-layout 以外；
 # 防：各处自己建空间几何。白名单：kb-command 的 nest.rs 建子树）。
-$rules += @{ Id = 'R10'; Level = '黄'; Find = {
+$rules += @{ Id = 'R10'; Level = '红'; Find = {
     Grep 'space::Item \{|(geo|kb_layout::space)::Spaces::new\(|0\.\.DEPTH' { param($p) $p -notlike 'crates/kb-layout/*' -and $p -ne 'crates/kb-command/src/nest.rs' }
 } }
 
@@ -129,8 +140,8 @@ $rules += @{ Id = 'R11'; Level = '黄'; Find = {
     Grep 'std::fs|Settings::load|default_space\(' { param($p) $p -like 'crates/kb-app/src/*' -and $p -notmatch '/(\w*shots|bench|demo|restore|vault|ops|background|ai|fake)\.rs$' }
 } }
 
-# R12 黄·包 17 合入后转红（查：kb-app 非截图文件里 Ui::new( 出现次数；防：又长出一份独立的 kb-ui 状态。只许一处）。
-$rules += @{ Id = 'R12'; Level = '黄'; Find = {
+# R12 红（2026-11-26 清零后由黄转红；查：kb-app 非截图文件里 Ui::new( 出现次数；防：又长出一份独立的 kb-ui 状态。只许一处）。
+$rules += @{ Id = 'R12'; Level = '红'; Find = {
     $all = @(Grep '\bUi::new\(' { param($p) $p -like 'crates/kb-app/src/*' -and $p -notmatch '/(\w*shots|bench)\.rs$' })
     if ($all.Count -gt 1) { $all }
 } }
@@ -143,12 +154,14 @@ $rules += @{ Id = 'R13'; Level = '红'; Find = {
     Grep '\b(INSERT( OR \w+)? INTO|REPLACE INTO|UPDATE \w+ SET|DELETE FROM|CREATE (VIRTUAL |UNIQUE )?(TABLE|INDEX)|DROP (TABLE|INDEX)|ALTER TABLE|VACUUM)\b' { param($p) $p -notmatch '/(tests|examples)/|_tests\.rs$' -and $sqlWriters -notcontains $p }
 } }
 
-# R14 黄（查：thread::spawn、thread::Builder、spawn_blocking、tokio::spawn、rayon::spawn 出现在下面名单以外的 .rs 里，不含 tests、examples、*_tests.rs；
+# R14 红（2026-11-26 登记齐全后由黄转红；查：thread::spawn、thread::Builder、spawn_blocking、tokio::spawn、rayon::spawn 出现在下面名单以外的 .rs 里，不含 tests、examples、*_tests.rs；
 # 防：悄悄多出一条线程，没人知道它碰哪份数据、在哪个时点跑。新线程先登记到 docs/architecture.md 第 3 节和 docs/ownership.md，再加进名单；
-# 起线程的地方由 scripts/gen-system-map.ps1 列在 docs/system-map.md 第 6 段。organize_timer.rs：每日整理线程，命令线程起、命令线程收；player.rs：放声音的线程，界面第一次放录音时起，界面发命令、读进度；kb-reader thread.rs：文档线程，唯一持有 PDFium，阅读页和导入管线往它的优先队列交活；kb-import run.rs：一次导入一条，读库外文件、复制附件、拼批次，建卡交给调用方；kb-import drop_box.rs：投递口线程，收 inbox/ 和 drop_dirs 里的文件；kb-bridge pipe.rs：主人进程的管道线程，一问一答，调用交给命令线程或本进程命令层）。
-$threadOwners = 'kb-ai/src/session.rs', 'kb-app/src/background.rs', 'kb-app/src/ops.rs', 'kb-app/src/organize_timer.rs', 'kb-app/src/player.rs', 'kb-bridge/src/pipe.rs', 'kb-mcp/src/server.rs',
+# 起线程的地方由 scripts/gen-system-map.ps1 列在 docs/system-map.md 第 6 段。organize_timer.rs：每日整理线程，命令线程起、命令线程收；player.rs：放声音的线程，界面第一次放录音时起，界面发命令、读进度；kb-reader thread.rs：文档线程，唯一持有 PDFium，阅读页和导入管线往它的优先队列交活；kb-import run.rs：一次导入一条，读库外文件、复制附件、拼批次，建卡交给调用方；kb-import drop_box.rs：投递口线程，收 inbox/ 和 drop_dirs 里的文件；kb-bridge pipe.rs：主人进程的管道线程，一问一答，调用交给命令线程或本进程命令层；
+# 短命小线程（architecture.md 第 3 节「小线程」一行）：books.rs 书页位图转发、vault.rs 打开后补取字扫描、image_pick.rs 文件框、page_text.rs 量字器预建、themes.rs 主题后台加载、settings_page/mod.rs 桌面色预算；kb-import export/mod.rs 导出线程；kb-render source.rs 位图解码线程）。
+$threadOwners = 'kb-ai/src/session.rs', 'kb-app/src/background.rs', 'kb-app/src/ops.rs', 'kb-app/src/organize_timer.rs', 'kb-app/src/player.rs',
+    'kb-app/src/books.rs', 'kb-app/src/vault.rs', 'kb-app/src/image_pick.rs', 'kb-app/src/page_text.rs', 'kb-app/src/themes.rs', 'kb-app/src/settings_page/mod.rs', 'kb-import/src/export/mod.rs', 'kb-render/src/source.rs', 'kb-bridge/src/pipe.rs', 'kb-mcp/src/server.rs',
     'kb-import/src/drop_box.rs', 'kb-import/src/run.rs', 'kb-reader/src/thread.rs', 'kb-render/src/images.rs', 'kb-retrieval/src/worker.rs', 'kb-store/src/vault.rs', 'kb-theme/src/watch.rs' | ForEach-Object { "crates/$_" }
-$rules += @{ Id = 'R14'; Level = '黄'; Find = {
+$rules += @{ Id = 'R14'; Level = '红'; Find = {
     Grep 'thread::spawn|thread::Builder|spawn_blocking|tokio::spawn|rayon::spawn' { param($p) $p -notmatch '/(tests|examples)/|_tests\.rs$|/\w*shots\.rs$|/bench\.rs$' -and $threadOwners -notcontains $p }
 } }
 
@@ -222,9 +235,9 @@ $rules += @{ Id = 'R27'; Level = '红'; Find = {
     Grep 'toml::from_str' { param($p) $p -like 'crates/kb-command/src/*' } | Where-Object { $_.Text -notmatch 'LazyLock' }
 } }
 
-# R28 黄（查：kb-app ops.rs 里出现 "name": "place" / "name": "move" 这种步骤 JSON；防：白板操作的步骤拼装又长回命令线程的文件，
+# R28 红（查：kb-app ops.rs 里出现 "name": "place" / "name": "move" 这种步骤 JSON；防：白板操作的步骤拼装又长回命令线程的文件，
 # 界面线程要用的规则（lifted）住进命令线程。步骤一律在 board_steps.rs 拼，ops.rs 只 `batch` 发出去。审查 2026-11-26-topdown2-A S3）。
-$rules += @{ Id = 'R28'; Level = '黄'; Find = {
+$rules += @{ Id = 'R28'; Level = '红'; Find = {
     Grep '"name":\s*"(place|move)"' { param($p) $p -eq 'crates/kb-app/src/ops.rs' }
 } }
 

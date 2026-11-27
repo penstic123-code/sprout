@@ -4,7 +4,7 @@
 
 - 机器能列的（谁写哪张表、谁构造哪种 `Change`、哪里起线程）在 [system-map.md](system-map.md)，脚本生成；这里只写裁决：谁说了算。
 - 线程许做什么、不许做什么见 [architecture.md](architecture.md) 第 3 节；写入流程见 [design/commands.md](design/commands.md)。
-- 能机械判的唯一写者规则在 `scripts/`：命令层以外不建操作、不直接 apply（check-rules R4）；SQL 写语句只在 kb-store 写连接的几份文件里（R13）；新线程要登记（R14，黄）；kb-app 只在命令线程调 `exec`（check-deps 规则七）；插值只在 kb-motion（check-deps 规则六）；PDFium 只在 kb-reader（check-deps 规则十）。
+- 能机械判的唯一写者规则在 `scripts/`：命令层以外不建操作、不直接 apply（check-rules R4）；SQL 写语句只在 kb-store 写连接的几份文件里（R13）；新线程要登记（R14）；kb-app 只在命令线程调 `exec`（check-deps 规则七）；插值只在 kb-motion（check-deps 规则六）；PDFium 只在 kb-reader（check-deps 规则十）。
 
 ## 1. 归属表
 

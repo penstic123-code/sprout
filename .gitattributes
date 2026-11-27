@@ -1,3 +1,8 @@
+# 文本一律以 LF 入库（check-rules R2 拦 CRLF 入库）；二进制写明，免得被当文本改行尾。
 * text=auto eol=lf
 *.png binary
+*.jpg binary
+*.ttf binary
+*.otf binary
+*.pdf binary
 *.exe binary
