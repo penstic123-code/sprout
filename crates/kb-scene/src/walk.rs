@@ -2,6 +2,8 @@
 //! 屏幕上同时画的东西不超过主题 `[frame] budget`。只是规则，不画（board.rs 照结果画）。
 //! 收起的框按短边屏幕像素分三档（design/space.md 规则 7）：小于 `[frame] peek` 是目录卡；peek 到 `[frame] open` 是真微缩
 //! ——和摊开走同一条路（里面的子项按同一个换算摆、连线照画），只是框身还是那张纸、里面的框不再往里开；open 以上摊开。
+//! 框里的卡标题读不出了（`Space::title` × 有效缩放 < [lod] read，逐框判、带回差），这个框不摊开也不微缩，收成一块（cover.rs），
+//! 里面的卡一张都不挑；位置和大小还是框自己的，缩放时不挪。
 //! 一个按"上一帧展开过、屏幕面积"排的优先队列：大的先摊开，已展开的排前面；卡数压到上限时收起的总是最小、最新的那几个，不来回闪。
 //! 超过上限后不再展开任何框（不跳过一个去试更小的），结果只随缩放单调变。
 //! 做法同地形 ROAM（Duchaineau 等，1997）和 Cesium 3D Tiles 的 maximumScreenSpaceError + 上限：按屏幕误差往下细化，带一个总量上限。
@@ -33,8 +35,7 @@ pub struct Pick {
 }
 
 /// 一帧的输入。`level` 是当前空间那一层的级别（白板定的）；`skip` 是聚焦拉走的成员（另画）；`drag` 是拖动预览。
-/// `map`：地图档（[lod] map，白板定的）——框一个都不摊开、不微缩，全收成一叠（cover.rs），里面的卡一张都不挑，
-/// 这一档的开销只看框数（restyle-v3.md 2.8）。
+/// `far`：远看（中间档、地图档，白板定的）——收起的框画成一块，和摊开的托盘、微缩的纸是两种东西，换的那一帧不过渡。
 pub struct Input<'a> {
     pub sp: &'a SpaceView,
     pub snap: &'a Snapshot,
@@ -42,7 +43,7 @@ pub struct Input<'a> {
     pub view: &'a Viewport,
     pub theme: &'a Theme,
     pub level: Lod,
-    pub map: bool,
+    pub far: bool,
     pub now: f64,
     pub skip: &'a HashSet<usize>,
     pub drag: Option<(&'a HashSet<Id>, [f64; 2])>,
@@ -60,8 +61,11 @@ pub struct Walk {
     levels: HashMap<Id, Lod>,
     levels_next: HashMap<Id, Lod>,
     pub unfold: Motion<[f32; 2]>,
-    /// 上一帧是不是地图档：进出地图档的那一帧框直接收拢 / 摊开，不走 unfold 过渡。
-    map: bool,
+    /// 上一帧收成一块的框（回差要上一帧的）。
+    blocks: HashSet<Id>,
+    blocks_next: HashSet<Id>,
+    /// 上一帧是不是远看：进出远看的那一帧框直接收拢 / 摊开，不走 unfold 过渡。
+    far: bool,
     body: Vec<f32>,
     heap: BinaryHeap<Cand>,
     kids: Vec<usize>,
@@ -103,10 +107,9 @@ impl Walk {
         self.body.clear();
         let (sp, fr) = (i.sp, &i.theme.frame);
         let (zoom, scale) = (i.view.zoom, sp.config.geometry.scale);
-        // 地图档是整块白板一起换的另一种画法（一叠 ↔ 托盘），中间没有两种都半透明叠着的样子：进出这一档的那一帧不过渡，
-        // 不然收拢的 480 ms 里大托盘淡出、里面一层层的框各自淡入成叠挤在中心，是一团半透明的影。
-        let spec = if i.map || self.map { kb_theme::Transition { ms: 0.0, ..i.theme.transition("unfold") } } else { i.theme.transition("unfold") };
-        self.map = i.map;
+        // 远看收起的框是一块（cover.rs），和托盘、微缩的纸不是同一张纸：两种都半透明叠着是一团影，远看（和进出远看那一帧）框的收拢、摊开都不过渡。
+        let spec = if i.far || self.far { kb_theme::Transition { ms: 0.0, ..i.theme.transition("unfold") } } else { i.theme.transition("unfold") };
+        self.far = i.far;
         // 查询框多留一张卡的边：卡的中心在框外、身子还在屏幕上的也要。局部单位（子项自己的尺寸是局部的）。
         let pad = sp.config.geometry.slot[0].max(sp.config.geometry.slot[1]);
         let (lo, hi) = (i.view.to_world([0.0, 0.0]), i.view.to_world(i.view.size));
@@ -152,7 +155,15 @@ impl Walk {
             let px = item.size[0].min(item.size[1]) * parent.size * zoom;
             let mut queried = false;
             let (mut shown, mut open) = (false, false);
-            if parent.open && !full && !i.map && px >= fr.peek as f64 + h(c.was_shown) {
+            // 框里多半的卡标题在屏上多大：小于 read（带回差 band）就收成一块。
+            let was = self.blocks.contains(&inst.id);
+            let block = lod::step(zoom * size * sp.spaces[space].title, &[i.theme.lod.read as f64], i.theme.lod.band as f64, usize::from(!was)) == 0;
+            if block {
+                self.blocks_next.insert(inst.id);
+            }
+            // 远看不出微缩（纸上摆着一叠小纸，读作卡叠在一起）：要么摊开，要么收成一块。
+            let peek = if i.far { fr.open } else { fr.peek };
+            if parent.open && !full && !block && px >= peek as f64 + h(c.was_shown) {
                 query(&mut kids);
                 queried = true;
                 if used - 1 + kids.len() <= fr.budget as usize {
@@ -193,6 +204,8 @@ impl Walk {
         self.shown_next.clear();
         std::mem::swap(&mut self.levels, &mut self.levels_next);
         self.levels_next.clear();
+        std::mem::swap(&mut self.blocks, &mut self.blocks_next);
+        self.blocks_next.clear();
     }
 
     /// 一个展开的空间里看得见的子项：卡直接画，框进队列等着定展开还是收起。

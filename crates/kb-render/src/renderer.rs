@@ -1,7 +1,7 @@
 //! 一个 vello 渲染器：把一帧的 DrawList 画到一张存储纹理上（Rgba8Unorm）。
 //! 上屏（拷到 surface）由调用方做，所以窗口和离屏截图走同一条路。
 
-use std::path::PathBuf;
+use std::{collections::HashSet, path::PathBuf, sync::Arc};
 
 use kb_scene::DrawList;
 use vello::{AaConfig, AaSupport, RenderParams, RendererOptions, Scene, peniko::Color};
@@ -44,6 +44,12 @@ impl Renderer {
     /// 离屏截图用：等后台把在解的图解完。有新图到了返回 true，再画一遍才看得到。
     pub fn wait_images(&mut self) -> bool {
         self.images.as_mut().is_some_and(Images::wait)
+    }
+
+    /// 解不开的图（文件不在、坏图）的 src：交给白板（kb-scene `Board::set_missing`），照片卡改画占位或退回不带图的样子。
+    /// 同一份一直交出去，变了才换一份（按指针比）。还没接上知识库是空的。
+    pub fn missing_images(&self) -> Arc<HashSet<Arc<str>>> {
+        self.images.as_ref().map(Images::missing).unwrap_or_default()
     }
 
     /// 换了快照时调：之前解不开的图（文件当时不在）下次画到时再试。

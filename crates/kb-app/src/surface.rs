@@ -42,6 +42,11 @@ impl Surface {
         self.renderer.retry_images();
     }
 
+    /// 渲染器解不开的图（交给白板 `Board::set_missing`）。
+    pub fn missing_images(&self) -> std::sync::Arc<std::collections::HashSet<std::sync::Arc<str>>> {
+        self.renderer.missing_images()
+    }
+
     pub fn size(&self) -> [u32; 2] {
         [self.surface.config.width, self.surface.config.height]
     }

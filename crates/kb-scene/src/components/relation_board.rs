@@ -166,6 +166,7 @@ impl Component for Board {
                 theme,
                 seed: cx.seed.wrapping_add(i as u64 + 1),
                 editing: false,
+                missing: false,
             }
             .paint(out);
             if let Some(card) = n.card {

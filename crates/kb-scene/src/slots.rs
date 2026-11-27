@@ -171,8 +171,8 @@ fn rule(p: &mut Painter, s: &NodeStyle, b: Room, al: Align) -> f32 {
     h
 }
 
-/// 图片槽：图是这张卡的主体，铺满内容区的宽。先铺一块 fill2（桌面色）的图位：图在后台解码，解好之前、文件不在时看到的就是它——
-/// 没有画就留白，不拿图标顶替。远景不到这里（slot 里 detail 为假就不画）。
+/// 图片槽：图是这张卡的主体，铺满内容区的宽。先铺一块 fill2（桌面色）的图位：图在后台解码，解好之前看到的就是它；
+/// 渲染器报解不开（文件不在、坏图）的，图位正中加一枚淡墨的图片线图（[photo]）。远景不到这里（slot 里 detail 为假就不画）。
 /// grow（皮肤数据）：铺满给它的高（layout 已经给后面的槽留出了地方），否则按宽的固定比例。
 /// bleed（满版照片，restyle-v3.md 2.4）：图不留边，从卡顶铺到两边，裁进卡的圆角和角形；占的高仍从槽顶量起。
 fn image(p: &mut Painter, s: &NodeStyle, c: &Content, b: Room, al: Align, skin: &Skin, card: &Card) -> f32 {
@@ -190,8 +190,18 @@ fn image(p: &mut Painter, s: &NodeStyle, c: &Content, b: Room, al: Align, skin: 
         p.out.push(Prim::Clip { rect: card.rect, radius: card.shape[0], corner: card.shape[1] });
     }
     p.fill(&path::rect(rect, 0.0), s.fill2, kb_theme::FillMode::Solid);
-    if let Some(src) = &c.image_src {
-        p.image(rect, src);
+    // 解不开的图：图位正中一枚淡墨的图片线图（[photo]），不是一块空白。
+    match &c.image_src {
+        Some(_) if card.missing => {
+            let ph = &p.theme.photo;
+            if let Some(g) = p.theme.doodle.get(&ph.glyph) {
+                let size = ph.size * p.dpr;
+                let at = [(rect[0] + rect[2] - size) / 2.0, (rect[1] + rect[3] - size) / 2.0];
+                crate::doodle::paint(p.out, g, at, size, &crate::doodle::Ink { ink: ph.color.alpha(p.opacity), paper: [0.0; 4], tint: None, width: ph.width * p.dpr });
+            }
+        }
+        Some(src) => p.image(rect, src),
+        None => {}
     }
     if clip {
         p.out.push(Prim::Unclip);
@@ -199,10 +209,11 @@ fn image(p: &mut Painter, s: &NodeStyle, c: &Content, b: Room, al: Align, skin: 
     h
 }
 
-/// 卡本身（满版照片要裁进去）：屏上矩形、[圆角, 角形 k]。
+/// 卡本身（满版照片要裁进去）：屏上矩形、[圆角, 角形 k]；missing：这张卡的图渲染器解不开（kb-render 报的，图位画占位）。
 pub struct Card {
     pub rect: Rect,
     pub shape: [f32; 2],
+    pub missing: bool,
 }
 
 /// 页脚里一样要写的字（链接是图标后面的数）；空 = 这一样没有内容。撑开和"⋯"不算内容。
@@ -396,7 +407,7 @@ pub fn natural(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, width: 
     let w = width - inset * 2.0;
     let footed = footed(s, skin, c, &[]);
     let names: Vec<Part> = skin.slots.iter().copied().filter(|n| *n != Part::Image && has(c, *n) && !(footed && in_foot(skin, c, *n))).collect();
-    let card = Card { rect: [0.0; 4], shape: [0.0, 1.0] };
+    let card = Card { rect: [0.0; 4], shape: [0.0, 1.0], missing: false };
     let col = Column { s, skin, c, x: pad, w: w - pad * 2.0, al, gap: gap(pad), card: &card };
     // 页脚那一行占纸底 row 高，比底下的留白高就按它算（同 layout 里内容排到这一行上沿为止）。
     let bottom = if footed { (pad + inset).max(s.foot.row * p.k) } else { pad + inset };

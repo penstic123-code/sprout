@@ -62,6 +62,7 @@ pub struct Theme {
     #[serde(default)]
     pub component: HashMap<String, NodePatch>,
     pub stroke: crate::Strokes,
+    pub photo: Photo,
     /// [brush.<名>]：画笔配方（design/ink.md）。
     pub brush: HashMap<String, crate::Brush>,
     /// [deco.<名>]：贴纸配方。
@@ -227,18 +228,15 @@ pub struct FrameTab {
     pub back_radius: f32,
 }
 
-/// 地图档的一叠（ui-redesign.md「远看规矩」细节档，样张 lod3）：每个收起的框画成一张卡面 + 区域色页签 + 底下露出的几张，
-/// 盖住里面的卡。尺寸都是屏幕像素（远看不随缩放变没）。
-/// 一叠摆在框的中心，按框的长宽比缩进屏上 max = [宽, 高] 的方框（框比它小就是框那么大）：大区域一进地图档就是一叠，
-/// 不会是一张盖满屏幕、字小在正中的大淡卡。
+/// 远看收成一块的框（ui-redesign.md「远看规矩」细节档，样张 lod3）：框里的卡标题小到读不出（[lod] read）时，这个框画成一张卡面 + 区域色页签 + 底下露出的几张，
+/// 盖满框自己的位置（同一个中心、同样大，缩放时不挪不缩，只换样子）。页签、底下的纸是屏幕像素，块小到放不下页签时一起按比例收。
 /// 卡面：elev 那一档的棱和两层影，圆角 radius、角形 corner；页签 tab = [离左边, 宽, 露出的高, 圆角]，颜色 tab_color。
 /// 底下的纸一张一项 sheets = [往下露多少, 两边各收多少]，纸色 sheet，各带一层 sheet_shadow。
 /// 封面：框里有照片就铺在上部 photo 成高（没解好时先铺 photo_fill）；没有就整张换成 base（区域淡底）。
 /// 字的一组竖着排，在字区（有照片是照片下面那截，没有是整张卡面）里横竖都居中：图标在上，名字（只写"·"前那段、最多 name.max_lines 行、每行居中），张数小字在最下。
 /// 图标：用户在浮条"封面"里挑过线图（实例覆盖，可选的在 glyphs）就用它，没挑用 icon；边长 glyph[0] × 名字字号，线宽 glyph[1] 屏上像素，颜色 glyph_color。
-/// 字号从 name.size 屏上像素往下，取整组放得进 fit = [字区宽几成, 字区高几成] 的最大整数字号，什么都不探出卡边；小于 name_min 时不画图标。
-/// 三样之间空 apart × 名字字号；张数按 count / name 两个字号的比例跟着缩。
-/// line：这一档的连线（从卡叠之间走，比近看深一档、粗一点）。
+/// 名字取整组放得进 fit = [字区宽几成, 字区高几成] 的最大整数字号（不设上限：大框大字），什么都不探出卡边；放不下 [lod] read 就不写字；小于 name_min 时不画图标。
+/// 三样之间空 apart × 名字字号；张数按 count / name 两个字号（name.size 只当这个比例用）的比例跟着缩。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FrameCover {
@@ -255,7 +253,6 @@ pub struct FrameCover {
     pub photo: f32,
     pub photo_fill: Rgba,
     pub base: ColorRef,
-    pub max: [f32; 2],
     pub glyphs: Vec<String>,
     pub icon: String,
     pub glyph: [f32; 2],
@@ -267,7 +264,17 @@ pub struct FrameCover {
     pub name_min: f32,
     pub apart: f32,
     pub fit: [f32; 2],
-    pub line: FrameStroke,
+}
+
+/// [photo]：图解不开（文件不在、坏图，kb-render 报的）时照片卡近看图位里的占位：居中一枚线图 glyph（[doodle.<名>]），
+/// 边长 size、线宽 width（屏幕像素），颜色 color。远看的照片卡这时退回白卡 + 标题（kb-scene glance.rs）。
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Photo {
+    pub glyph: String,
+    pub size: f32,
+    pub width: f32,
+    pub color: Rgba,
 }
 
 /// 框线：颜色可以引区域色（画的时候按框的色板取）。
@@ -399,11 +406,16 @@ pub struct LodRule {
     pub middle: f32,
     pub map: f32,
     pub band: f32,
-    /// 中间档居中标题的屏上字号（逻辑像素）：title_px，但一行至少写得下 title_chars 个字（占卡宽 title_room[0]）、
-    /// 两行半的高不超过卡高的 title_room[1]——小卡上字跟着收，不出卡。字形、字重、颜色取这张卡自己的标题。
-    pub title_px: f32,
-    pub title_chars: f32,
+    /// 远看居中标题写在纸宽 title_room[0]、纸高 title_room[1] 里：取整句写得下的最大字号（行数按高），封顶 title_max、不小于 read，
+    /// read 还写不全才省略号（主人 2026-11-26"白卡 + 色条"：宁可小、多折几行也写全）。字重 title_weight，字形、颜色取这张卡自己的标题。
     pub title_room: [f32; 2],
+    pub title_max: f32,
+    pub title_weight: f32,
+    /// 远看卡顶一道区域色条：高 strip × 纸高，颜色 strip_color（区域色配方，卡所在框的色板）；不在框里、框没颜色的卡没有色条。
+    pub strip: f32,
+    pub strip_color: crate::ColorRef,
+    /// 标题读得出的最小屏上字号（逻辑像素）：卡的标题小于它就不写；一个框里的卡多半小于它，这个框收成一块（[frame.cover]）。
+    pub read: f32,
     /// 纸形的短边小到这么多屏幕像素（逻辑像素）只画一块平涂的面：没有影、棱、字（restyle-v3.md 2.11）。
     pub flat: f32,
     /// 屏上圆角（逻辑像素）小于它就按圆弧画，不走连续曲率角的路径：差别落不满一个像素（restyle-v3.md 2.10）。
@@ -776,6 +788,8 @@ pub struct Edges {
     pub tree_width: f32,
     pub tree_color: Rgba,
     pub bundle: Bundle,
+    /// 远看（中间档、地图档）所有线换成的墨色和粗细（屏幕像素，不比近看粗）；合并线不按条数加深（kb-scene board/edges.rs）。
+    pub far: FrameStroke,
     /// [edge.status.<名>]：关系状态（suggested……）盖在类型样式上的差异；confirmed 不用写。
     #[serde(default)]
     pub status: HashMap<String, EdgeStatus>,

@@ -32,6 +32,8 @@ pub struct NodeView<'a> {
     pub seed: u64,
     /// 正在编辑：文字交给输入框画，这里不画。
     pub editing: bool,
+    /// 这张卡的图渲染器解不开（kb-render 报的）：图位画占位（slots.rs）。
+    pub missing: bool,
 }
 
 fn unit(s: &NodeStyle, zoom: f32, dpr: f32) -> f32 {
@@ -136,7 +138,7 @@ impl NodeView<'_> {
             area = d.area(area, &b, s, &info);
         }
         let claimed: Vec<Part> = decors.iter().flat_map(|d| d.claims(&b, s, &info).iter().copied()).collect();
-        let card = slots::Card { rect: b.rect, shape: [b.r, sheet::corner(s.corner, b.r, b.rect, self.theme.lod.corner * self.dpr)] };
+        let card = slots::Card { rect: b.rect, shape: [b.r, sheet::corner(s.corner, b.r, b.rect, self.theme.lod.corner * self.dpr)], missing: self.missing };
         slots::layout(&mut p, s, self.skin, self.content, paper, area, &claimed, &card)
     }
 }
