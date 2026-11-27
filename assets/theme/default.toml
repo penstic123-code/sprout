@@ -354,7 +354,7 @@ tear    = { ms = 620, ease = "exit" }
 fly     = { ms = 420, ease = "out_cubic" }
 pile    = { ms = 300, ease = "std" }
 rise    = { ms = 340, ease = "spring" }
-spring  = { ms = 300, ease = "spring" }
+bounce  = { ms = 300, ease = "spring" }
 settle  = { ms = 420, ease = "spring" }
 # 收集盒：照建议放过去时卡朝右上飞走淡出（inbox_page/；闪卡的 fly 是另一种飞法）。
 inbox_fly = { ms = 340, ease = "out_cubic" }
@@ -2203,6 +2203,37 @@ opacity = 1
 [motion.page]
 ms   = 240
 ease = "std"
+
+# 带速度的弹簧（kb-motion spring.rs，纸桌面 paper-desk.md 第 5 节）：stiffness 劲度，damping 阻尼比（<1 回弹），
+# rest 到终点的容差（和这根弹簧的量同单位：drag 是逻辑像素，其余是 0–1 的比例或倍数）。数是起手值，接上调用方后按手感调。
+[motion.spring.drag]
+stiffness = 700
+damping   = 0.9
+rest      = 0.05
+[motion.spring.lift]
+stiffness = 320
+damping   = 0.55
+rest      = 0.002
+[motion.spring.tilt]
+stiffness = 150
+damping   = 0.5
+rest      = 0.002
+[motion.spring.open]
+stiffness = 170
+damping   = 0.82
+rest      = 0.002
+[motion.spring.float]
+stiffness = 240
+damping   = 0.7
+rest      = 0.002
+[motion.spring.zoom]
+stiffness = 170
+damping   = 0.82
+rest      = 0.0005
+[motion.spring.far]
+stiffness = 200
+damping   = 0.9
+rest      = 0.002
 
 # 顶部导航（design/ui-redesign.md「导航和对话栏」，kb-ui navbar.rs）。整条：size[0] 是右上圆钮离窗口右边，size[1] 是整条的高
 # （聊天面板、面包屑从它下面开始），padding 是圆钮之间的空。

@@ -399,7 +399,7 @@ impl Study {
         let mut off = self.drag.unwrap_or_default();
         let mut scale = 1.0;
         if let Some((from, n)) = self.back {
-            let sp = theme.transition("spring");
+            let sp = theme.transition("bounce");
             off = [self.motion.drive_from(key("bx", n), from[0], 0.0, sp, now), self.motion.drive_from(key("by", n), from[1], 0.0, sp, now)];
             if off == [0.0, 0.0] {
                 self.back = None;

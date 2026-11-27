@@ -232,7 +232,7 @@ graph BT
 | `ease` | 1 | （没认出） |
 | `type` | 1 | （没认出） |
 | `elev` | 10 | kb-scene/cover.rs、kb-scene/frame.rs |
-| `motion` | 2 | kb-app/board_shots.rs、kb-app/camera.rs、kb-app/focus_shots.rs、kb-app/focus_view.rs、kb-app/inbox_page/mod.rs、kb-app/page_shots.rs、kb-app/page_view.rs、kb-app/read_page/book.rs、kb-app/read_page/shelf.rs、kb-app/recall_page/mod.rs、kb-app/recall_page/study.rs、kb-app/recall_page/study_end.rs、kb-app/subboard.rs、kb-app/tray.rs、kb-app/user_page/mod.rs、kb-scene/board/cards.rs、kb-scene/board/pick.rs、kb-scene/walk.rs、kb-ui/ui.rs、kb-ui/widgets/chat_list.rs、kb-ui/widgets/tag.rs |
+| `motion` | 9 | kb-app/board_shots.rs、kb-app/camera.rs、kb-app/focus_shots.rs、kb-app/focus_view.rs、kb-app/inbox_page/mod.rs、kb-app/page_shots.rs、kb-app/page_view.rs、kb-app/read_page/book.rs、kb-app/read_page/shelf.rs、kb-app/recall_page/mod.rs、kb-app/recall_page/study.rs、kb-app/recall_page/study_end.rs、kb-app/subboard.rs、kb-app/tray.rs、kb-app/user_page/mod.rs、kb-scene/board/cards.rs、kb-scene/board/pick.rs、kb-scene/walk.rs、kb-ui/ui.rs、kb-ui/widgets/chat_list.rs、kb-ui/widgets/tag.rs |
 | `camera` | 1 | kb-app/camera.rs、kb-app/stage.rs |
 | `state` | 3 | kb-app/canvas.rs、kb-app/co2_shots.rs、kb-app/drop_in.rs、kb-app/float_bar/options.rs、kb-app/toolbar.rs、kb-scene/board/cards.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/marks.rs、kb-scene/page/doc.rs |
 | `node` | 2 | kb-app/canvas.rs、kb-app/co2_shots.rs、kb-app/drop_in.rs、kb-app/float_bar/options.rs、kb-app/toolbar.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/page/doc.rs、kb-scene/space.rs |

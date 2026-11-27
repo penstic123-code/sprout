@@ -19,7 +19,7 @@ pub struct Theme {
     pub view: View,
     pub lod: LodRule,
     pub pencil: Pencil,
-    pub motion: HashMap<String, Transition>,
+    pub motion: MotionSet,
     pub state: HashMap<String, NodePatch>,
     pub node: Levels<NodePatch>,
     #[serde(default)]
@@ -500,6 +500,32 @@ impl Pencil {
     }
 }
 
+/// [motion]：按时长走的过渡（[motion] 下直接写名字）和 [motion.spring.<名>] 的弹簧。
+#[derive(Clone, Debug, Deserialize)]
+pub struct MotionSet {
+    pub spring: HashMap<String, Spring>,
+    #[serde(flatten)]
+    pub transitions: HashMap<String, Transition>,
+}
+
+/// [motion.spring.<名>]：带速度的弹簧（kb-motion spring.rs）。七组：drag、lift、tilt、open、float、zoom、far。
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Spring {
+    /// 劲度：越大越快到。
+    pub stiffness: f32,
+    /// 阻尼比：小于 1 会轻轻回弹，1 刚好不回弹。
+    pub damping: f32,
+    /// 离终点这么近且速度小于它的 10 倍就算到了（和这根弹簧的量同单位）。
+    pub rest: f32,
+}
+
+impl Theme {
+    pub fn spring(&self, name: &str) -> Spring {
+        self.motion.spring[name]
+    }
+}
+
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Transition {
@@ -969,7 +995,7 @@ impl Theme {
     }
 
     pub fn transition(&self, name: &str) -> Transition {
-        self.motion.get(name).or_else(|| self.motion.get("default")).copied().unwrap_or(Transition { ms: 0.0, ease: Ease::Linear })
+        self.motion.transitions.get(name).or_else(|| self.motion.transitions.get("default")).copied().unwrap_or(Transition { ms: 0.0, ease: Ease::Linear })
     }
 
     /// 枢纽卡的框此刻的样子：[frame] → 框皮肤 [frame.look.<名>]（加载时已合好）→ 实例覆盖里的背景（fill、tint）。
