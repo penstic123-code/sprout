@@ -2,8 +2,10 @@
 //! 不建空间索引，逐个扫：每帧只问几次（悬停、点击、选区框），远看一屏几千张卡扫一遍也只要几微秒；
 //! 每帧重建 R 树却按卡数付毫秒级（远看平铺一万张、六千张在屏上时约 1.9 ms，比编码图元还贵）。
 //!
-//! 展开的区域（ui-redesign.md「白板编辑规矩」）：身子是空白——点、拖都当空白处（平移、框选），只有区域名点得到（`name_at`）；
-//! 身子的矩形还留着，拖进区域（`within`）、框选整块框进来（`pick`）要用。
+//! 展开的区域（ui-redesign.md「白板编辑规矩」）：外面那一层和框里的卡同时看得见、都能点——单击区域名（`name_at`）或框身空处
+//! （`region_at`，排在卡和线后面）都是选中这块框，拖它就移框，和收起的框一样。`top` 只答卡（收起的框也算卡）：
+//! 悬停、连接点、线的把手、双击建卡要的都是"卡还是不是卡"，框身空处对它们仍是空白。
+//! 身子的矩形另有两用：拖进区域（`within`）、框选整块框进来（`pick`）。
 
 use std::collections::HashSet;
 
@@ -25,11 +27,13 @@ fn norm(r: Rect) -> Rect {
 
 impl Index {
     /// rects 按绘制顺序，最后一个在最上面；raised（选中的卡）画在最上层，命中顺序也挪到最后（彼此先后不变）。
+    /// 展开的区域选中了也不抬：框身不画到上层，抬了它会盖住里面套着的框，点里面那块的框身空处就选成外面这块。
     pub fn new(mut rects: Vec<(Id, Rect)>, names: Vec<(Id, Rect)>, raised: &HashSet<Id>) -> Self {
         if !raised.is_empty() {
-            let up: Vec<(Id, Rect)> = rects.iter().filter(|(id, _)| raised.contains(id)).copied().collect();
+            let lift = |id: &Id| raised.contains(id) && !names.iter().any(|(n, _)| n == id);
+            let up: Vec<(Id, Rect)> = rects.iter().filter(|(id, _)| lift(id)).copied().collect();
             if !up.is_empty() {
-                rects.retain(|(id, _)| !raised.contains(id));
+                rects.retain(|(id, _)| !lift(id));
                 rects.extend(up);
             }
         }

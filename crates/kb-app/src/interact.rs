@@ -48,8 +48,6 @@ pub enum Action {
     Create([f64; 2]),
     /// 双击某张卡：编辑它。
     Edit(Id),
-    /// 远看点区域名：飞进这块区域。
-    Fly(Id),
     /// 双击一条线：写它的批注。
     Note(EdgeLine),
     /// 从某张卡的连接点拖线，在这个屏幕位置松手：连到那里的卡（谁能连由窗口判断）。
@@ -203,11 +201,9 @@ impl Interact {
             });
         }
         self.last_click = Some((at, p));
-        // 远看点区域名：飞过去，不选中。
-        if let Some(id) = name.filter(|_| board.lod() != Lod::Card) {
-            self.gesture = Gesture::Idle;
-            return Some(Action::Fly(id));
-        }
+        // 单击时展开的框整块都是它自己（hit.rs 头注）：卡、线的把手都没按到，按在框身空处也是这块框。
+        // 双击不走这条：框身空处双击照旧在框里建卡、线上写批注。
+        let hit = hit.or_else(|| board.index().region_at(pf).filter(|_| handle.is_none()));
         self.gesture = match hit {
             Some(id) => {
                 let collapse = self.selected.contains(&id);

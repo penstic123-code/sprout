@@ -133,7 +133,7 @@ impl BoardPage {
         let frame = |id: Id| shown.and_then(|c| c.spaces.at.get(&id).map(|&k| c.spaces.items[k].frame.is_some())).unwrap_or(false);
         match action {
             Some(Action::Create(pos)) if !tree => self.create_at(cx, pos, None, None),
-            Some(Action::Edit(inst) | Action::Fly(inst)) if frame(inst) => self.fly_in(cx, inst),
+            Some(Action::Edit(inst)) if frame(inst) => self.fly_in(cx, inst),
             // 双击录音、视频卡是放 / 打开（design/canvas-objects.md「交互」播放），自由文字是原地编辑，别的卡打开编辑页（page_view.rs）。
             Some(Action::Edit(inst)) if card && !tree => self.open_card(cx, inst),
             Some(Action::Bend(key, None)) if card && !tree => _ = cx.out.send(Request::Bend { from: key.from, to: key.to, ty: key.ty, at: None }),
@@ -327,13 +327,13 @@ impl BoardPage {
         }
     }
 
-    /// 右键：指着卡或区域名就在指针处出菜单（指着的没选中就先单选它）；指着空白收起菜单。
+    /// 右键：指着卡、区域名或展开的框身空处就在指针处出菜单（指着的没选中就先单选它）；指着空白收起菜单。
     pub fn context_menu(&mut self, cx: &mut Cx) {
         let Some(l) = cx.live.as_deref() else { return };
         let Some(p) = l.cursor else { return };
         let at = p.map(|v| v as f32);
         let board = &l.stage.board;
-        let Some(hit) = board.index().top(at).or_else(|| board.index().name_at(at)) else {
+        let Some(hit) = board.index().name_at(at).or_else(|| board.index().top(at)).or_else(|| board.index().region_at(at)) else {
             self.menu.close();
             return;
         };
