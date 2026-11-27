@@ -1,8 +1,8 @@
-//! 白板托盘（restyle-v3.md 4.3 S2b、ui-redesign.md「白板托盘规矩」）：按 I 或点对话栏"n 条待整理"，从白板露出来那块的底下升起一块纸，
+//! 白板托盘（restyle-v3.md 4.3 S2b、ui-redesign.md「白板托盘规矩」）：按 I 或点底部工具条的收集盒钮，从白板露出来那块的底下升起一块纸，
 //! 里面一行横滚的收集盒小卡（笔记；读书白板等白板项只能点开，没有命令把整块白板放成文件夹卡）。按住一张卡移动 4 px 起算拖，
 //! 幽灵（`Prim::Layer` 歪一点）跟手，原卡留淡影；松在托盘上方 = `place` 到松手处（一次撤销），托盘不收，可以接着拖；松在托盘里 = 没动。
 //! 数据只读收集盒页那一份（`InboxPage::data`，托盘开着时它照样跟快照重取，不另起查询）；卡的版面和画法是收集盒页的同一个文件（`card`，托盘版）。
-//! 位置只在 layers.rs `tray`；数在 `[ui.tray*]`、`[ui.inbox_card_tray]`。开着时底部工具条和它的小签不摆（board_page.rs）。
+//! 位置只在 layers.rs `tray`；数在 `[ui.tray*]`、`[ui.inbox_card_tray]`。升起时底部工具条跟着坐在托盘上面（layers.rs `toolbar` 读 `rise`），收集盒钮一直点得到。
 
 use kb_ui::geom::contains;
 use std::{cmp::Reverse, collections::HashSet};
@@ -51,6 +51,8 @@ pub struct Tray {
     /// 已放上白板、数据还没回来的卡（先藏起来，回来后收集盒里没有它就移掉）。
     placed: HashSet<Id>,
     motion: Motion<f32>,
+    /// 这一帧升起了几成（`rise` 推好，`frame` 和工具条都读这一份）。
+    up: f32,
     measure: Measure,
     /// 托盘里的卡（新的在前、去掉已放上白板的）和各自的版面：数据、主题、像素比、已放张数变了才重排，不每帧量字。
     row: Option<(RowKey, Vec<Entry>, Vec<card::Layout>)>,
@@ -98,12 +100,18 @@ impl Tray {
         }
     }
 
-    /// 画一帧（调用方包在 `layers::COVER` 层里）；返回还有没有过渡在跑。
+    /// 这一帧升起了几成（0 收着、1 到位），每帧在 `frame` 和摆工具条之前调一次。
+    /// 收起以后每帧也问一次，轨道才不被 sweep 丢掉（下次升起才有过渡）。
+    pub fn rise(&mut self, theme: &kb_theme::Theme, now: f64, reduced: bool) -> f32 {
+        self.motion.reduced = reduced;
+        self.up = self.motion.drive(0, f32::from(self.open), theme.transition(if self.open { "tray_up" } else { "tray_down" }), now);
+        self.up
+    }
+
+    /// 画一帧（调用方包在 `layers::COVER` 层里，这一帧先调过 `rise`）；返回还有没有过渡在跑。
     pub fn frame(&mut self, ui: &mut Ui, inbox: &mut InboxPage, f: &PageIn) -> bool {
         let (theme, d, pointer) = (f.theme, f.dpr, f.input.pointer);
-        self.motion.reduced = f.reduced;
-        // 收起以后每帧也问一次，轨道才不被 sweep 丢掉（下次升起才有过渡）。
-        let rise = self.motion.drive(0, f32::from(self.open), theme.transition(if self.open { "tray_up" } else { "tray_down" }), f.now);
+        let rise = self.up;
         if rise <= 0.0 {
             return self.motion.sweep();
         }

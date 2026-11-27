@@ -83,6 +83,8 @@ pub struct Theme {
     pub camera: CameraRule,
     /// [float_bar]：浮条每颗钮展开后列哪些选项（名字，顺序就是屏上的顺序）。
     pub float_bar: FloatBar,
+    /// [toolbar]：白板底部工具条悬停小签上的名字、"卡片"钮样式菜单里各卡面的名字（kb-app toolbar.rs）。
+    pub toolbar: ToolbarNames,
     /// [region] 的配方：自选色（"#rrggbb"）现推一家区域色用（`Theme::family`）。
     #[serde(skip)]
     pub recipes: Vec<(String, crate::region::Recipe)>,
@@ -122,6 +124,22 @@ pub struct FloatBar {
     pub sample: String,
     /// 复制出来错开多少（世界单位，ui-redesign.md「更多 / 右键」）。
     pub dup_offset: f64,
+}
+
+/// [toolbar]：工具条上的字都是数据。tags：每颗钮的名字（悬停小签，键是钮名）；faces：`[float_bar] faces` 每种卡面在"卡片"钮菜单里的名字
+/// （名单本身只在 [float_bar]，这里只给名字；加载时核对每种卡面都有名字）。
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ToolbarNames {
+    pub tags: HashMap<String, String>,
+    pub faces: HashMap<String, String>,
+}
+
+impl ToolbarNames {
+    /// 钮 k 的名字；主题没写就是空串（小签不出）。
+    pub fn tag(&self, k: &str) -> &str {
+        self.tags.get(k).map_or("", String::as_str)
+    }
 }
 
 /// 留白的一档：名字和它写进实例的档序号（None = 标准）。
@@ -475,6 +493,13 @@ impl Pencil {
 pub struct Transition {
     pub ms: f32,
     pub ease: Ease,
+}
+
+impl Transition {
+    /// 时长换成秒（界面时钟是秒；只当等待时长用的项，比如悬停签的 tag_delay，就读这个）。
+    pub fn secs(&self) -> f64 {
+        f64::from(self.ms) / 1000.0
+    }
 }
 
 /// 缓动。主题里写名字：内置的几条旧曲线，或 [ease] 里的一条三次贝塞尔（加载时已换成控制点，load.rs）。

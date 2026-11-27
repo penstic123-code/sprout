@@ -52,6 +52,8 @@ pub struct Ui<'a> {
     order: Vec<Id>,
     /// 当前的裁剪框（已和外层求交）：框外的部分不画，指针在框外时框里的控件不响应。
     clip: Vec<Rect>,
+    /// 有悬停签在等时间到（widgets/tag.rs）：这一帧报"还在动"，到点才有下一帧来画它。
+    pub(crate) waiting: bool,
 }
 
 impl<'a> Ui<'a> {
@@ -64,7 +66,7 @@ impl<'a> Ui<'a> {
             st.looks.clear();
             st.looks_of = theme.version;
         }
-        Self { theme, st, input, dpr, now, items: Vec::new(), overlay: Vec::new(), layer: Layer::BASE, events: Vec::new(), order: Vec::new(), clip: Vec::new() }
+        Self { theme, st, input, dpr, now, items: Vec::new(), overlay: Vec::new(), layer: Layer::BASE, events: Vec::new(), order: Vec::new(), clip: Vec::new(), waiting: false }
     }
 
     pub fn finish(mut self) -> Output {
@@ -85,7 +87,10 @@ impl<'a> Ui<'a> {
         if self.input.released {
             self.st.active = None;
         }
-        let animating = self.st.styles.sweep() | self.st.floats.sweep();
+        let animating = self.st.styles.sweep() | self.st.floats.sweep() | self.waiting;
+        if !std::mem::take(&mut self.st.tag_seen) {
+            self.st.tag = None;
+        }
         self.st.laid.retain(|_, (_, used)| std::mem::take(used));
         self.st.hits.flip();
         self.items.append(&mut self.overlay);

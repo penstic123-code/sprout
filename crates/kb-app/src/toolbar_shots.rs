@@ -1,11 +1,12 @@
 //! 白板底部工具条的离屏截图（`kb-app <库> --shots toolbar <目录>`，design/ink.md「工具条」）：
-//! 只有条（选取是当前工具、上方小签和"区域名 · n 张"）、选中了卡（"框"可点）、"⋯"菜单开着、
+//! 只有条（选取是当前工具、收集盒角上待整理数、上方"区域名 · n 张"）、指针停在"卡片"钮上（名字签）、卡面菜单开着（当前是便签，钮上卡片垫便签黄）、
+//! 托盘升起时（条坐在托盘上面，托盘本身不画）、"⋯"菜单开着、
 //! 画笔小纸（没选颜色、选了颜色 + 调过粗细透明度、调色板展开、有收藏各一张）、橡皮擦小纸、贴纸小纸；两种窗口大小。
 //! 白板对着演示库第一个有子项的框（那行字才有区域），条摆在聊天面板展开时白板露出来的那块里（面板本身不画）。
 
 use kb_scene::{DrawList, ui::InkTool};
 use kb_theme::Theme;
-use kb_ui::{Input, Ui};
+use kb_ui::{Input, Ui, geom};
 
 use crate::{
     layers,
@@ -15,7 +16,7 @@ use crate::{
     toolbar::{In, Toolbar},
 };
 
-/// 一张图：名字、当前工具、画笔、颜色、画笔设置、开着的小纸、调色板展开、"⋯"菜单开着、有选中。
+/// 一张图：名字、当前工具、画笔、颜色、画笔设置、开着的小纸、调色板展开、"⋯"菜单开着、看什么（指着卡片钮、卡面菜单、托盘升起）。
 struct Case<'a> {
     name: &'a str,
     tool: InkTool,
@@ -25,7 +26,15 @@ struct Case<'a> {
     open: bool,
     expand: bool,
     more: bool,
-    selected: bool,
+    look: Look,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Look {
+    Plain,
+    Hover,
+    Cards,
+    Tray,
 }
 
 pub fn run(c: &Env) {
@@ -35,19 +44,21 @@ pub fn run(c: &Env) {
     let has_kids = |id| snap.instances.iter().any(|i| i.parent == Some(id));
     let frame = snap.instances.iter().find(|i| i.parent.is_none() && has_kids(i.id)).map(|i| i.pos);
     let toml = |t: &str| t.parse::<toml::Table>().expect("截图用的画笔设置");
-    let case = |name, tool, brush, color, pen: &str, open, expand, more, selected| Case { name, tool, brush, color, pen: toml(pen), open, expand, more, selected };
+    let case = |name, tool, brush, color, pen: &str, open, expand, more, look| Case { name, tool, brush, color, pen: toml(pen), open, expand, more, look };
     let tuned = "[pen]\nsize = { highlighter = 1.8 }\nopacity = { highlighter = 0.6 }\nrecent = [\"#3a6ea5\", \"#c2185b\"]";
     let favs = "[pen]\nfavorites = [{ brush = \"pen\", color = \"coral\", size = 1.6, opacity = 1.0 }, { brush = \"marker\", size = 1.0, opacity = 1.0 }, { brush = \"highlighter\", color = \"sun\", size = 1.4, opacity = 0.7 }]";
     let cases = [
-        case("bar", InkTool::Select, "pen", None, "", false, false, false, false),
-        case("selected", InkTool::Select, "pen", None, "", false, false, false, true),
-        case("more", InkTool::Eraser, "pen", None, "", false, false, true, false),
-        case("brush", InkTool::Brush, "marker", None, "", true, false, false, false),
-        case("brush-color", InkTool::Brush, "highlighter", Some("coral"), tuned, true, false, false, false),
-        case("palette", InkTool::Brush, "pen", Some("#3a6ea5"), tuned, true, true, false, false),
-        case("favorites", InkTool::Brush, "pen", Some("coral"), favs, true, false, false, false),
-        case("eraser", InkTool::Eraser, "pen", None, "[pen]\neraser = 24", true, false, false, false),
-        case("deco", InkTool::Deco, "pen", None, "", true, false, false, false),
+        case("bar", InkTool::Select, "pen", None, "", false, false, false, Look::Plain),
+        case("hover", InkTool::Select, "pen", None, "", false, false, false, Look::Hover),
+        case("cards", InkTool::Select, "pen", None, "", false, false, false, Look::Cards),
+        case("tray", InkTool::Select, "pen", None, "", false, false, false, Look::Tray),
+        case("more", InkTool::Eraser, "pen", None, "", false, false, true, Look::Plain),
+        case("brush", InkTool::Brush, "marker", None, "", true, false, false, Look::Plain),
+        case("brush-color", InkTool::Brush, "highlighter", Some("coral"), tuned, true, false, false, Look::Plain),
+        case("palette", InkTool::Brush, "pen", Some("#3a6ea5"), tuned, true, true, false, Look::Plain),
+        case("favorites", InkTool::Brush, "pen", Some("coral"), favs, true, false, false, Look::Plain),
+        case("eraser", InkTool::Eraser, "pen", None, "[pen]\neraser = 24", true, false, false, Look::Plain),
+        case("deco", InkTool::Deco, "pen", None, "", true, false, false, Look::Plain),
     ];
     for size in SIZES {
         let tag = crate::shots::tag(size);
@@ -81,18 +92,31 @@ pub fn run(c: &Env) {
                 bar.show_more();
             }
             bar.note(snap, region);
-            let a = In { theme: &theme, area, d, sk: &sk, selected: c.selected, far };
-            shoot(&mut sh, &theme, size, &format!("{tag}-{}", c.name), &base, &mut bar, &a);
+            let a = In { theme: &theme, area, d, sk: &sk, far, waiting: 3, tray: c.look == Look::Tray, rise: f32::from(c.look == Look::Tray) };
+            shoot(&mut sh, &theme, size, &format!("{tag}-{}", c.name), &base, &mut bar, &a, c.look);
         }
     }
 }
 
-fn shoot(sh: &mut Shooter, theme: &Theme, size: (u32, u32, f64), name: &str, base: &DrawList, bar: &mut Toolbar, a: &In) {
-    let input = Input::default();
+/// 走三帧再存最后一帧：第一帧摆出条（命中表里才有它、才有"卡片"钮的位置），第二帧指针停上钮开始计时，第三帧过了悬停签的等待。
+#[allow(clippy::too_many_arguments)]
+fn shoot(sh: &mut Shooter, theme: &Theme, size: (u32, u32, f64), name: &str, base: &DrawList, bar: &mut Toolbar, a: &In, look: Look) {
     let mut st = kb_ui::UiState::default();
-    let mut ui = Ui::new(theme, &mut st, &input, size.2 as f32, 0.0);
-    bar.frame(&mut ui, a);
+    let mut input = Input::default();
+    let mut last = None;
+    for (k, now) in [0.0, 0.0, 1.0].into_iter().enumerate() {
+        if k == 1 {
+            match look {
+                Look::Hover => input.pointer = Some(geom::center(bar.card_at())),
+                Look::Cards => bar.show_cards(theme, Some("sticky")),
+                Look::Plain | Look::Tray => {}
+            }
+        }
+        let mut ui = Ui::new(theme, &mut st, &input, size.2 as f32, now);
+        bar.frame(&mut ui, a);
+        last = Some(ui.finish());
+    }
     let mut list = DrawList { background: base.background.clone(), items: base.items.clone() };
-    list.items.extend(ui.finish().list.items);
+    list.items.extend(last.expect("走过三帧").list.items);
     sh.save(name, &list, [size.0, size.1]);
 }

@@ -114,7 +114,7 @@ pub struct BoardPage {
     /// 盖在白板露出来的那块上的几页（闪卡、设置、主页、日程、收集盒、目录、阅读；表在 overlays.rs，同时只开一个）：开着时白板不收键盘。
     /// 收集盒页没开也数待整理几张（聊天面板的黄点）。
     pub overlays: Overlays,
-    /// 白板托盘（按 I / 点对话栏"n 条待整理"，tray.rs）：底部升起，拖卡上白板。
+    /// 白板托盘（按 I / 点工具条的收集盒钮，tray.rs）：底部升起，拖卡上白板。
     pub tray: Tray,
 }
 
@@ -266,7 +266,7 @@ impl BoardPage {
                     ("l", true, _) => self.arrange(cx),
                     ("v", true, _) => _ = cx.out.send(Request::Paste),
                     ("f", false, _) => self.toggle_focus(cx),
-                    ("n", false, _) if !l.alt => self.new_sticky(cx),
+                    ("n", false, _) if !l.alt => self.new_card(cx),
                     ("i", false, _) => self.tray.toggle(),
                     ("-", false, _) => self.zoom_key(cx, -1.0),
                     ("=" | "+", false, _) => self.zoom_key(cx, 1.0),
@@ -585,6 +585,8 @@ impl Page for BoardPage {
         let root = l.surface.root.as_deref();
         let pin = PageIn { theme, snap, area, win, input: &input, pointer, dpr, now, unix, reduced, root, feeds: self.views.feeds(), comps: self.comps.parsed(), cfg: &cx.cmd.page, today: self.views.today(), ai: &ai };
         let overlays = &mut self.overlays;
+        // 收集盒钮角上的数：上一次数到的（快照换版本才重数，见下面 `inbox.sync`）。
+        let waiting = overlays.inbox.waiting;
         let tray = &mut self.tray;
         let mut tray_busy = false;
         let mut covered = false;
@@ -601,10 +603,9 @@ impl Page for BoardPage {
                     float.frame(ui, &float_bar::In { theme, board, snap, selected: picked, d: dpr, side, win, pointer });
                 });
                 ui.layer(layers::TOOLBAR, |ui| menu.frame(ui, theme, dpr, [side, 0.0, win[0], win[1]]));
-                // 托盘升起时底部工具条和它的小签退下。
-                if !tray.open {
-                    ui.layer(INK, |ui| toolbar.frame(ui, &toolbar::In { theme, area, d: dpr, sk: sketch, selected: !picked.is_empty(), far }));
-                }
+                // 托盘升起时工具条坐在托盘上面（收集盒钮要一直点得到）。
+                let rise = tray.rise(theme, now, reduced);
+                ui.layer(INK, |ui| toolbar.frame(ui, &toolbar::In { theme, area, d: dpr, sk: sketch, far, waiting, tray: tray.open, rise }));
                 tray_busy = ui.layer(COVER, |ui| tray.frame(ui, &mut overlays.inbox, &pin));
             }
             // 读书（沉浸）自己铺满整窗，别的盖层页由这里铺底。
