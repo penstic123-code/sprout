@@ -48,6 +48,10 @@ impl Surface {
 
     pub fn resize(&mut self, w: u32, h: u32) {
         // 0 尺寸（最小化）由 window.rs 挡在外面，这里只收真尺寸。
+        // 还原时系统会再发一次原尺寸：尺寸没变就不重建交换链和中间纹理（重建后有的驱动取下一帧要等很久）。
+        if self.size() == [w, h] {
+            return;
+        }
         self.cx.resize_surface(&mut self.surface, w, h);
     }
 
