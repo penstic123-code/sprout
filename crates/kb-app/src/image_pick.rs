@@ -2,9 +2,27 @@
 //! `Pick<T>` 是通用的一份（收集盒的"导入"选文件、设置页导出选文件夹用它）；`ImagePick` 是它的选图片版：
 //! 沉浸新纸的图片钮（page_view.rs）和白板工具条的图片钮（toolbar.rs → board_page）共用。
 
-use std::{path::PathBuf, sync::mpsc};
+use std::{
+    path::PathBuf,
+    sync::{Arc, Mutex, mpsc},
+};
 
 use kb_domain::media;
+use rfd::FileDialog;
+use winit::window::Window;
+
+/// 主窗口：所有选框共用的"父窗口"和"选完叫醒它"的那一个来源（surface.rs 建窗口时放进来）。
+/// 没有父窗口，Windows 上框可能开在主窗口后面、看起来像没反应；选完也没人叫醒事件循环，结果要等下一次输入才被收走。
+/// 放成一处全局，是因为选框从五六个页面各自发起，逐层传窗口会穿透所有调用方。
+static HOST: Mutex<Option<Arc<Window>>> = Mutex::new(None);
+
+pub fn set_host(window: Arc<Window>) {
+    *HOST.lock().unwrap() = Some(window);
+}
+
+fn host() -> Option<Arc<Window>> {
+    HOST.lock().unwrap().clone()
+}
 
 /// 开着一个选框，等它的结果。
 pub struct Pick<T>(Option<mpsc::Receiver<T>>);
@@ -16,13 +34,21 @@ impl<T> Default for Pick<T> {
 }
 
 impl<T: Send + 'static> Pick<T> {
-    /// 在新线程上开框（ask 里调 rfd）；已经开着就不再开。
-    pub fn start(&mut self, ask: impl FnOnce() -> T + Send + 'static) {
+    /// 在新线程上开框（ask 拿到已经挂好主窗口的 `FileDialog`，自己加过滤、选文件还是文件夹）；已经开着就不再开。
+    /// 选完叫醒主窗口重画一帧，界面才及时 `take` 到结果。
+    pub fn start(&mut self, ask: impl FnOnce(FileDialog) -> T + Send + 'static) {
         if self.0.is_some() {
             return;
         }
         let (tx, rx) = mpsc::channel();
-        std::thread::spawn(move || _ = tx.send(ask()));
+        std::thread::spawn(move || {
+            let host = host();
+            let dialog = host.as_deref().map_or_else(FileDialog::new, |w| FileDialog::new().set_parent(w));
+            _ = tx.send(ask(dialog));
+            if let Some(w) = host {
+                w.request_redraw();
+            }
+        });
         self.0 = Some(rx);
     }
 
@@ -40,7 +66,7 @@ pub struct ImagePick(Pick<Vec<PathBuf>>);
 impl ImagePick {
     /// 开选图片框；已经开着就不再开。
     pub fn open(&mut self) {
-        self.0.start(|| rfd::FileDialog::new().add_filter("", media::IMAGES).pick_files().unwrap_or_default());
+        self.0.start(|d| d.add_filter("", media::IMAGES).pick_files().unwrap_or_default());
     }
 
     /// 选完了就交出选中的文件（取消是空的），框关上。

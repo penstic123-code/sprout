@@ -83,7 +83,7 @@ impl Export {
     pub fn handle(&mut self, e: &Event) -> Option<Request> {
         match *e {
             Event::Picked(i, k) if i == id("export_what") => self.what = k.min(WHAT.len() - 1),
-            Event::Clicked(i) if i == id("export_dir") => self.pick.start(|| rfd::FileDialog::new().pick_folder()),
+            Event::Clicked(i) if i == id("export_dir") => self.pick.start(|d| d.pick_folder()),
             Event::Clicked(i) if i == id("export_run") => {
                 let (_, notes, boards) = WHAT[self.what];
                 return self.dir.clone().map(|dir| Request::Export { dir, notes, boards });

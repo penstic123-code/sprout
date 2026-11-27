@@ -57,6 +57,11 @@ impl ReadPage {
         Self { open: false, client, replies, paths, docs: HashMap::new(), shelf: shelf::Shelf::default(), reading: None, out: Vec::new(), board: None, placed: None }
     }
 
+    /// 导入的进度 / 结果（书架顶行下面画，出错的原因也在那里）。
+    pub fn set_import(&mut self, phase: crate::transfer::Phase) {
+        self.shelf.import = phase;
+    }
+
     /// 导航的"阅读"：回到书架。
     pub fn show(&mut self) {
         self.open = true;
@@ -216,6 +221,7 @@ impl Overlay for ReadPage {
 
     fn take(&mut self) -> Vec<Effect> {
         self.out.extend(self.shelf.take().map(Request::Import));
+        self.out.append(&mut self.shelf.asks);
         self.out.drain(..).map(Effect::Send).collect()
     }
 
