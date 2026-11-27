@@ -1,4 +1,4 @@
-//! 编辑页上打字的接线（design/editor.md「所见即所得的编辑」）：点字、拖选、双击选词交给 page_edit.rs 的 Session，
+//! 编辑页上打字的接线（design/editor.md「所见即所得的编辑」）：点字（大标题也能点）、拖选、双击选词交给 page_edit.rs 的 Session，
 //! 停手 `[ui.page_edit] save_idle` 写回，换笔记 / 关页 / 点到页外 / 关窗口先写回再收掉（组到一半的字先拿掉）；`[[` 补全的小菜单；egui 那一趟的键盘交给 page_keys.rs。
 //! 正文在别处改得对不上时也不丢改动：把没写回的照样发出去（落点规则在 kb_domain::rewrite），再收掉这次编辑。
 //! 字在屏幕哪儿只读上一帧画出来的 slots（kb-scene page::Drawn），这里不排版面。补全菜单放哪只有 `menu_rect` 一处（版面以后要重做）。
@@ -25,8 +25,9 @@ pub struct Typing {
     /// 排版器（后台建好的）：页上正文折行和打字共用。
     text: PageText,
     session: Option<Session>,
-    /// 上一帧每块正文那段字的排法和位置。
+    /// 上一帧每块正文那段字的排法和位置、大标题那段字的。
     slots: Vec<Slot>,
+    head: Option<Slot>,
     /// 等着发给命令线程的写回。
     out: Vec<Request>,
     /// 双击卡片打开的：页取回来就从第一块能打字的块开头打字。
@@ -106,6 +107,7 @@ impl Typing {
     pub fn forget(&mut self) {
         self.end();
         self.slots.clear();
+        self.head = None;
     }
 
     pub fn take_requests(&mut self) -> Vec<Request> {
@@ -127,9 +129,14 @@ impl Typing {
         (self.text.ts(), &self.slots)
     }
 
-    /// 图片插在哪：光标那块（页上的顺序）；没在打字是 None。
+    /// 图片插在哪：光标那块（页上的顺序）；没在打字、光标在标题里是 None。
     pub fn block(&self) -> Option<usize> {
-        self.session.as_ref().map(Session::block)
+        self.session.as_ref().filter(|s| !s.on_title()).map(Session::block)
+    }
+
+    /// 光标那段字这一帧的排法：标题或光标那块。
+    fn spot(&self, s: &Session) -> Option<&Slot> {
+        if s.on_title() { self.head.as_ref() } else { self.slots.iter().find(|x| x.block == s.block()) }
     }
 
     /// 停手写回的时刻还有多久（没有要写的是 None）。
@@ -144,13 +151,13 @@ impl Typing {
     /// 画这一帧之前：跟上新的 doc、到点写回、算补全列表。
     pub fn before(&mut self, doc: &Arc<Doc>, snap: &Snapshot, theme: &Theme, now: f64) {
         self.now = now;
+        // 新的空白纸也一样：光标在正文（直接写），标题点一下或按 ↑ 进去。
         if std::mem::take(&mut self.armed) && self.session.is_none() {
-            let first = doc.blocks.iter().position(|b| editable(&b.kind)).unwrap_or(doc.blocks.len());
-            self.session = Some(Session::new(doc.clone(), first));
+            self.session = Some(Session::new(doc.clone(), first(doc)));
             self.still = now;
         }
         let Some(s) = self.session.as_mut() else { return };
-        if !s.sync(self.text.ts(), doc, &self.slots) {
+        if !s.sync(self.text.ts(), doc, &self.slots, self.head.as_ref()) {
             // 正文里这几块在别处被改了：没写回的照样发出去（命令线程找不到原处就接在末尾，两边的字都留着），再收掉这次编辑。
             return self.end();
         }
@@ -177,7 +184,7 @@ impl Typing {
     }
 
     /// 鼠标：at 是落在纸上能点字的地方的指针（调用方已经去掉工具条、关系名字）。按下放光标、按住拖选、双击选词；
-    /// 点在最后一块下面：没在编辑就在末尾接一个空段落，在编辑就把光标放到最后一块末尾。
+    /// 点在标题上（或标题和第一块之间、离标题更近）光标进标题；点在最后一块下面：没在编辑就在末尾接一个空段落，在编辑就把光标放到最后一块末尾。
     pub fn pointer(&mut self, doc: &Arc<Doc>, input: &Input, at: Option<[f32; 2]>) {
         if !input.down {
             self.drag = false;
@@ -188,20 +195,16 @@ impl Typing {
         }
         let ts = self.text.ts();
         // Shift+点击：从光标接着选到点的地方（只在光标这块里选；点在别的块就选到这块的头或尾）。
-        if input.pressed
-            && input.shift
-            && let Some(s) = self.session.as_mut()
-            && let Some(slot) = self.slots.iter().find(|x| x.block == s.block())
-        {
+        let extend = (input.pressed && input.shift) || (self.drag && input.down && !input.pressed);
+        if extend {
             self.drag = true;
-            s.point(ts, slot.block, local(slot, p), true, false, &self.slots, &mut self.out);
-            return;
-        }
-        if self.drag && input.down && !input.pressed {
-            if let Some(s) = self.session.as_mut()
-                && let Some(slot) = self.slots.iter().find(|x| x.block == s.block())
-            {
-                s.point(ts, slot.block, local(slot, p), true, false, &self.slots, &mut self.out);
+            if let Some(s) = self.session.as_mut() {
+                let spot = if s.on_title() { self.head.as_ref() } else { self.slots.iter().find(|x| x.block == s.block()) };
+                match spot {
+                    Some(h) if s.on_title() => s.point_title(ts, h, local(h, p), true, false, &mut self.out),
+                    Some(slot) => s.point(ts, slot.block, local(slot, p), true, false, &self.slots, &mut self.out),
+                    None => {}
+                }
             }
             return;
         }
@@ -213,6 +216,12 @@ impl Typing {
             self.click = Some((self.now, p));
         }
         self.drag = true;
+        let title = self.head.as_ref().filter(|h| p[1] <= h.rows[1] || self.slots.first().is_some_and(|s| p[1] < s.rows[0] && gap(h, p) < gap(s, p)));
+        if let Some(h) = title {
+            let s = self.session.get_or_insert_with(|| Session::new(doc.clone(), first(doc)));
+            s.point_title(ts, h, local(h, p), false, word, &mut self.out);
+            return;
+        }
         let total = self.session.as_ref().map_or(doc.blocks.len(), Session::total);
         let below = self.slots.last().is_none_or(|l| p[1] > l.rows[1] && l.block + 1 == total);
         // 离指针最近的那块（块和块之间的空归近的那块）。
@@ -230,11 +239,11 @@ impl Typing {
         }
     }
 
-    /// 页画完：记下这一帧的字在哪、光标在哪，补全开着就在光标下面摆菜单。
-    pub fn after(&mut self, ui: &mut Ui, theme: &Theme, slots: Vec<Slot>, win: Rect, d: f32) {
-        self.slots = slots;
+    /// 页画完：记下这一帧的字在哪（正文各块、大标题）、光标在哪，补全开着就在光标下面摆菜单。
+    pub fn after(&mut self, ui: &mut Ui, theme: &Theme, slots: Vec<Slot>, head: Option<Slot>, win: Rect, d: f32) {
+        (self.slots, self.head) = (slots, head);
         self.caret = self.session.as_ref().and_then(|s| {
-            let slot = self.slots.iter().find(|x| x.block == s.block())?;
+            let slot = self.spot(s)?;
             let (c, o, k) = (s.caret()?, slot.text.origin, slot.text.scale);
             Some([o[0] + c[0] * k, o[1] + c[1] * k, o[0] + c[2] * k, o[1] + c[3] * k])
         });
@@ -274,12 +283,17 @@ impl Typing {
             self.still = self.now;
         }
         self.follow |= ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Text(_) | egui::Event::Paste(_) | egui::Event::Cut | egui::Event::Ime(_) | egui::Event::Key { pressed: true, .. })));
-        let end = page_keys::keys(ctx, s, ts, &self.slots, &self.hits, caret, self.now, &mut self.out);
+        let end = page_keys::keys(ctx, s, ts, &self.slots, self.head.as_ref(), &self.hits, caret, self.now, &mut self.out);
         if end.is_some() {
             self.end();
         }
         (any, end)
     }
+}
+
+/// 打开就打字时光标放在哪块：第一块能打字的（没有就在末尾接一个空段落）。
+fn first(doc: &Doc) -> usize {
+    doc.blocks.iter().position(|b| editable(&b.kind)).unwrap_or(doc.blocks.len())
 }
 
 /// 光标闪烁：停手 t 秒时亮不亮、再过多久切换（秒）。灭的时长写 0 就常亮、不用醒。
@@ -371,15 +385,15 @@ mod tests {
         s.point(text.ts(), 1, [f32::MAX, f32::MAX], false, false, &slots(&d), &mut Vec::new());
         s.insert(text.ts(), "了", 1.0);
         let d2 = doc("新加的\n\n第一段\n\n第二段\n");
-        assert!(s.sync(text.ts(), &d2, &slots(&d2)));
-        let (range, old, new) = rewrite(s.commit());
+        assert!(s.sync(text.ts(), &d2, &slots(&d2), None));
+        let (range, old, new) = rewrite(s.commit().pop());
         assert_eq!((&d2.body[range], old.as_str(), new.as_str()), ("第二段", "第二段", "第二段了"));
         let d3 = doc("又一段\n\n新加的\n\n第一段\n\n第二段了\n");
-        assert!(s.sync(text.ts(), &d3, &slots(&d3)));
+        assert!(s.sync(text.ts(), &d3, &slots(&d3), None));
         s.insert(text.ts(), "吗", 2.0);
-        let (range, old, new) = rewrite(s.commit());
+        let (range, old, new) = rewrite(s.commit().pop());
         assert_eq!((&d3.body[range], old.as_str(), new.as_str()), ("第二段了", "第二段了", "第二段了吗"));
         // 这一块本身在别处被改了：对不上，调用方收掉编辑前会把没写回的发出去（落点规则在 kb_domain::rewrite）。
-        assert!(!s.sync(text.ts(), &doc("又一段\n\n新加的\n\n第一段\n\n整理过的\n"), &[]));
+        assert!(!s.sync(text.ts(), &doc("又一段\n\n新加的\n\n第一段\n\n整理过的\n"), &[], None));
     }
 }

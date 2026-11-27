@@ -1,20 +1,24 @@
 //! 页头：大标题（一半时字号 title_half）→ 元信息一行（聚焦看只有标题，空 meta_gap 就接正文）（日期、功能名，行末区域色签；几项之间空 meta_space）→ 空 body_gap 接正文。
+//! 标题和正文一样交给 kb-text 真排（mod.rs `body`）：编辑页上能点、能打字，空标题画灰的"无标题"（Theme::shown_title），打了字就换成字。
 //! 路径不在纸上：沉浸页把它放在纸外左上（kb-app page_shell.rs）。
 
 use kb_theme::TextStyle;
 
-use super::{Col, Doc, Mode, fill, text};
-use crate::{draw::Align, measure, painter::Painter};
+use super::{Col, Doc, Mode, body, fill, text};
+use crate::{measure, painter::Painter};
 
-/// 从 y 起画页头，返回占的高度（含到正文的空）。
-pub fn paint(p: &mut Painter, c: &Col, doc: &Doc, mode: Mode, y0: f32) -> f32 {
+/// 从 y 起画页头（标题是 title：编辑中的字或 doc 的），返回占的高度（含到正文的空）和标题那段字的高。
+/// 标题那段字的排法记进 c.slot（c.field 有光标就画光标）。
+pub fn paint(p: &mut Painter, c: &Col, doc: &Doc, title: &str, mode: Mode, y0: f32) -> (f32, f32) {
     let (r, t, d) = (c.r, c.t, c.d);
     let mut y = y0;
-    let title = TextStyle { size: if mode == Mode::Half { r.title_half } else { t.title.size }, ..t.title };
-    y += p.title(&doc.title, &title, c.x, y, c.w, Align::Start, f32::INFINITY) + r.meta_gap * d;
+    let (shown, fade) = p.theme.shown_title(title);
+    let ts = TextStyle { size: if mode == Mode::Half { r.title_half } else { t.title.size }, opacity: t.title.opacity * fade, ..t.title };
+    let (title_h, _) = body(p, c, shown, &[], &ts, c.x, y, c.w);
+    y += title_h + r.meta_gap * d;
     // 聚焦看是一张放大的卡：标题下面直接接正文。
     if mode == Mode::Focus {
-        return y - y0;
+        return (y - y0, title_h);
     }
     if !doc.meta.is_empty() || doc.region.is_some() {
         let mut x = c.x;
@@ -35,5 +39,5 @@ pub fn paint(p: &mut Painter, c: &Col, doc: &Doc, mode: Mode, y0: f32) -> f32 {
         y += t.small.line(d);
     }
     y += r.body_gap * d;
-    y - y0
+    (y - y0, title_h)
 }

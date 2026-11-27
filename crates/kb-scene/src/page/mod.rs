@@ -57,13 +57,15 @@ pub enum Mode {
     Focus,
 }
 
-/// 编辑中的几块盖在 doc.blocks[first..first + count] 上（count 是 0 就是插在 first 前面）。
+/// 编辑中的几块盖在 doc.blocks[first..first + count] 上（count 是 0 就是插在 first 前面）；标题也换成编辑中的字。
 pub struct Overlay {
     pub first: usize,
     pub count: usize,
     pub blocks: Vec<Block>,
-    /// 光标在 blocks 里的第几块，和它的样子。
-    pub at: usize,
+    /// 编辑中的标题（空就画灰的"无标题"，Theme::shown_title）。
+    pub title: String,
+    /// 光标在 blocks 里的第几块（None = 在标题里），和它的样子。
+    pub at: Option<usize>,
     pub caret: Caret,
 }
 
@@ -103,6 +105,8 @@ pub struct Drawn {
     pub links: Vec<(Rect, Id)>,
     /// 看得见的块的正文那段字。
     pub slots: Vec<Slot>,
+    /// 大标题那段字（点标题、标题里的光标按它排）；block 不用。
+    pub head: Option<Slot>,
 }
 
 /// 一栏字往下排要的东西：主题的三组值、纸的样式、版心的左边和宽（屏幕像素）。
@@ -155,7 +159,17 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
         Mode::Focus => (theme.ui.focus.pad[1], theme.ui.focus.pad[1]),
     };
     let mut y = top + pad_top * d;
-    y += place(&mut p, vis, y, |p, y| head::paint(p, &col, doc, s.mode, y));
+    // 标题：编辑中就画编辑中的字，光标在标题里就画光标；它那段字的排法记进 head（点标题、放光标按它）。
+    let title = s.edit.map_or(doc.title.as_str(), |o| o.title.as_str());
+    col.field = s.edit.filter(|o| o.at.is_none()).map(|o| &o.caret);
+    let mut title_h = 0.0;
+    let head_y = y;
+    y += place(&mut p, vis, y, |p, y| {
+        let (h, t) = head::paint(p, &col, doc, title, s.mode, y);
+        title_h = t;
+        h
+    });
+    let head = col.slot.take().map(|text| Slot { block: usize::MAX, rows: [head_y, head_y + title_h], text });
     // 盖上编辑之后的块：编辑中的几块没有照片（图片块不进编辑）。
     let shown: Vec<(&Block, Source)> = match s.edit {
         None => doc.blocks.iter().enumerate().map(|(i, b)| (b, Source::Doc(i))).collect(),
@@ -176,7 +190,7 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
             Source::Doc(k) => doc.photos.get(&k),
             Source::Edit(_) => None,
         };
-        col.field = s.edit.filter(|o| src == Source::Edit(o.at)).map(|o| &o.caret);
+        col.field = s.edit.filter(|o| o.at.is_some_and(|a| src == Source::Edit(a))).map(|o| &o.caret);
         let h = place(&mut p, vis, y, |p, y| blocks::paint(p, &col, b, y, photo));
         if let Some(text) = col.slot.take() {
             slots.push(Slot { block: i, rows: [y, y + h], text });
@@ -194,7 +208,7 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
         edge_fade(p.out, s.rect, r, d, face.fill.0);
     }
     p.out.push(Prim::Unclip);
-    Drawn { height: y - top + pad_bottom * d, links, slots }
+    Drawn { height: y - top + pad_bottom * d, links, slots, head }
 }
 
 /// 纸底的淡出带：离纸底 fade[0] 到 fade[1] 从透明渐到纸色，再往下整块纸色盖住正文（纸是实色，盖一层纸色就是正文淡没）。

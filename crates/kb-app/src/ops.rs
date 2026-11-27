@@ -27,14 +27,17 @@ pub enum Request {
     Create { pos: [f64; 2], here: Option<Id>, into: Option<Id>, kind: Option<&'static str>, style: Option<String> },
     /// 建一张不摆上白板的草稿（就在收集盒里）：沉浸空白纸（＋、Ctrl+Alt+N）。回 Drafted。
     Draft,
-    /// 新建的卡什么都没写就结束了编辑：删掉（命令层 delete，删除规则只有 notes::remove），
-    /// 并进建它的那次动作——建了又删等于没发生，撤销栈里不留一项（`History::fold`）。
+    /// 新建的卡（白板上建的、"＋"建的空白纸；笔记 id）结束了编辑：这时还是空的（标题、正文都空、上面没有笔迹）就删掉
+    /// （命令层 delete，删除规则只有 notes::remove），并进建它的那次动作——建了又删等于没发生，撤销栈里不留一项（`History::fold`）。
+    /// 空不空在这条线程上按此刻的快照看：排在它前面的写回（正文、标题）都已经写进去了。
     Discard(Id),
     /// 保存编辑：只带真的变了的字段。resize：同时把这个实例改成这么大（自由文字按新正文重算的高），和改字一个 batch、一次撤销。
     Patch { node: Id, title: Option<String>, body: Option<String>, resize: Option<(Id, [f64; 2])> },
     /// 编辑页写回改过的块：正文里 range 这段（应当还是 old）换成 new，走 patch。别处在这期间改了正文时的落点见 kb_domain::rewrite（改动不丢）。回 Rewrote。
     /// join：接着上一次写回算同一次撤销（同一块里连续打字）。
     Rewrite { node: Id, range: std::ops::Range<usize>, old: String, new: String, join: bool },
+    /// 编辑页写回标题（走 patch）。join 同 Rewrite：接连改标题算同一次撤销。回 Rewrote。
+    Retitle { node: Id, title: String, join: bool },
     /// 四角缩放松手：实例的新中心和新尺寸（它所在空间的局部坐标）。一次动作。
     Resize { inst: Id, pos: [f64; 2], size: [f64; 2] },
     /// 拖进来、粘贴来的文件放上白板：每个文件带它认出来的媒体种类，尺寸在这条线程上量（drop_in.rs `size`，要主题）。
@@ -322,10 +325,11 @@ impl Worker {
             Request::Frame { ids, here } => {
                 self.batch(steps::frame_steps(&snap, self.engine.settings().space.geometry(), &ids, here));
             }
-            Request::Discard(inst) => self.discard(inst),
+            Request::Discard(node) => self.discard(&snap, node),
             Request::Draft => return Reply::Drafted(self.act("create", json!({})).and_then(|o| o["id"].as_str()?.parse().ok())),
             Request::Patch { node, title, body, resize } => self.patch(&snap, node, title, body, resize),
             Request::Rewrite { node, range, old, new, join } => return Reply::Rewrote { node, ok: self.rewrite(&snap, node, range, &old, &new, join) },
+            Request::Retitle { node, title, join } => return Reply::Rewrote { node, ok: self.typed("patch", json!({ "node": node, "title": title }), join) },
             Request::Resize { inst, pos, size } => _ = self.act("move", json!({ "instance": inst, "pos": pos, "size": size })),
             Request::Attach { files, at, here, into, theme } => {
                 let files: Vec<_> = files.into_iter().map(|(f, m)| {
@@ -505,11 +509,14 @@ impl Worker {
         Some(out)
     }
 
-    /// 新卡没写就结束编辑：删掉，并进建它的那组（`History::fold`）。"建它的那次"= 那条操作里这个实例从无到有。
-    fn discard(&mut self, inst: Id) {
-        let Some(op) = self.run("delete", json!({ "instances": [inst] })).and_then(|o| o["op"].as_str().map(String::from)) else { return };
+    /// 新卡结束编辑时还是空的：删掉，并进建它的那组（`History::fold`）。"建它的那次"= 那条操作里这张笔记从无到有。
+    fn discard(&mut self, snap: &Snapshot, node: Id) {
+        if !empty(snap, node) {
+            return;
+        }
+        let Some(op) = self.run("delete", json!({ "nodes": [node] })).and_then(|o| o["op"].as_str().map(String::from)) else { return };
         let store = self.engine.store();
-        self.history.fold(op, |c| creates(store, c, inst));
+        self.history.fold(op, |c| creates(store, c, node));
     }
 
     /// 建卡 + 放到白板是一次操作（batch 里第二步用 "$0" 指第一步新建的节点）。
@@ -578,7 +585,12 @@ impl Worker {
             return false;
         };
         let next = kb_domain::rewrite::splice(body, range, old, new);
-        let Some(op) = self.run("patch", json!({ "node": node, "body": next })).and_then(|o| o["op"].as_str().map(String::from)) else { return false };
+        self.typed("patch", json!({ "node": node, "body": next }), join)
+    }
+
+    /// 编辑页打字的一次写入（正文、标题）：记进撤销，join 时并进上一组（`History::typed`）。返回写进去没有。
+    fn typed(&mut self, name: &str, args: Value, join: bool) -> bool {
+        let Some(op) = self.run(name, args).and_then(|o| o["op"].as_str().map(String::from)) else { return false };
         self.history.typed(op, join);
         true
     }
@@ -605,10 +617,18 @@ impl Worker {
     }
 }
 
-/// 操作 op 是不是建出了实例 inst（那条操作里它从无到有）。
-fn creates(store: &dyn kb_domain::Store, op: &str, inst: Id) -> bool {
+/// 操作 op 是不是建出了笔记 node（那条操作里它从无到有）。
+fn creates(store: &dyn kb_domain::Store, op: &str, node: Id) -> bool {
     let rec = store.op(op).ok().flatten();
-    rec.is_some_and(|r| r.op.changes.iter().any(|c| matches!(c, kb_domain::Change::Instance { before: None, after: Some(i) } if i.id == inst)))
+    rec.is_some_and(|r| r.op.changes.iter().any(|c| matches!(c, kb_domain::Change::Note { before: None, after: Some(n) } if n.node.id == node)))
+}
+
+/// 新卡还是空的：标题、正文都空（附件是正文里的一行，正文空就没有），编辑页上、白板上它的卡上都没有笔迹。笔记不在了不算。
+fn empty(snap: &Snapshot, node: Id) -> bool {
+    let Some(n) = snap.nodes.get(&node) else { return false };
+    let mine: Vec<Id> = snap.instances.iter().filter(|i| i.node == node).map(|i| i.id).collect();
+    let inked = |s: &kb_domain::Stroke| s.page.as_ref().is_some_and(|p| p.note == node) || s.members.iter().any(|m| mine.contains(m));
+    n.title.trim().is_empty() && n.body.trim().is_empty() && !snap.strokes.values().any(inked)
 }
 
 /// 区域在版本 rev 时的样子（命令层的 read_canvas，走回放缓存）。取不到（那时没有这块白板）就是空白板：
@@ -670,11 +690,13 @@ mod tests {
             id(&out["results"][1], "instance")
         };
         let discard = |h: &mut super::History, i: Id| {
-            let op = e.exec("delete", json!({ "instances": [i] }), &u).unwrap()["op"].as_str().unwrap().to_string();
-            h.fold(op, |c| super::creates(e.store(), c, i));
+            let node = inst(&vault.snapshot(), i).node;
+            let op = e.exec("delete", json!({ "nodes": [node] }), &u).unwrap()["op"].as_str().unwrap().to_string();
+            h.fold(op, |c| super::creates(e.store(), c, node));
         };
         let a = make(&mut h);
         assert_eq!(vault.snapshot().nodes[&inst(&vault.snapshot(), a).node].title, "", "新卡标题是空的");
+        assert!(super::empty(&vault.snapshot(), inst(&vault.snapshot(), a).node), "新卡是空的");
         discard(&mut h, a);
         assert!(vault.snapshot().instances.is_empty(), "空卡删掉了");
         assert!(h.undo.is_empty(), "建了又删不留撤销项");
@@ -682,6 +704,14 @@ mod tests {
         h.record(vec!["别的动作".into()]);
         discard(&mut h, b);
         assert_eq!(h.undo.len(), 3, "中间夹了别的动作：删除另记一项");
+        // "＋"建的空白纸（不摆上白板的草稿）：同一条规则，写了字就不算空。
+        let out = e.exec("create", json!({}), &u).unwrap();
+        let (draft, op) = (id(&out, "id"), out["op"].as_str().unwrap().to_string());
+        h.record(vec![op]);
+        assert!(super::empty(&vault.snapshot(), draft));
+        let gone = e.exec("delete", json!({ "nodes": [draft] }), &u).unwrap()["op"].as_str().unwrap().to_string();
+        h.fold(gone, |c| super::creates(e.store(), c, draft));
+        assert!(!vault.snapshot().nodes.contains_key(&draft) && h.undo.len() == 3, "空白纸删掉了、不留撤销项");
         std::fs::remove_dir_all(&dir).ok();
     }
 
