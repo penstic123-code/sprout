@@ -83,6 +83,21 @@ pub fn pile(c: &Env) {
     s.shoot("enter-map-half", &theme, &[(a, plain(None), 0.0), (b, plain(None), 1.0), (b, plain(None), 1.0 + half)]);
 }
 
+/// 远看对照（主人看样子用）：同一块白板在 1280×800 的近看、中间档、标签级、地图档各一张。
+const FAR_ZOOMS: [f64; 4] = [1.0, 0.4, 0.25, 0.1];
+
+pub fn farlook(c: &Env) {
+    let theme = c.files.load().expect("主题有错");
+    let mut s = Shooter::new(&c.snap, c.dir);
+    if let Some(f) = c.folder.clone() {
+        s.images(f);
+    }
+    for zoom in FAR_ZOOMS {
+        let v = s.view(SIZES[0], zoom);
+        s.shoot(&format!("z{zoom}"), &theme, &[(v, plain(None), 0.0)]);
+    }
+}
+
 /// 一张白板、一张"功能 × 皮肤"矩阵。主题只用内置的默认，不读磁盘上的文件，截图可以复现。
 pub fn style(c: &Env) {
     // 皮肤按主题文件里写的顺序排成列（同实验室 Object.keys 的顺序）。
