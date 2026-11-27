@@ -255,11 +255,16 @@ impl BoardPage {
         cx.out.send(Request::Resize { inst: id, pos, size });
     }
 
-    /// 拖动松手时鼠标下面最深的那个框（拖着的卡和它们里面的不算）；没有就是 None（留在当前空间）。
+    /// 鼠标下面最深的那个框（拖着的卡和它们里面的不算）；没有就是 None（留在当前空间）。
     /// 按白板上一帧画出来的矩形找，和看到的一致。
     pub fn drop_target(cx: &Cx, ids: &HashSet<Id>) -> Option<Id> {
+        Self::frame_at(cx, cx.live.as_deref()?.cursor?.map(|v| v as f32), ids)
+    }
+
+    /// 屏幕点 p 下面最深的那个框（ids 和它们里面的不算）；拖动松手、拖进文件、新建卡共用这一个判断。
+    fn frame_at(cx: &Cx, p: [f32; 2], ids: &HashSet<Id>) -> Option<Id> {
         let l = cx.live.as_deref()?;
-        let (c, p) = (l.stage.board.drawn()?, l.cursor?.map(|v| v as f32));
+        let c = l.stage.board.drawn()?;
         let (snap, sp) = (&c.snap, &c.spaces);
         let id = |k: usize| snap.instances[sp.items[k].inst].id;
         // 嵌了几层；自己或外面哪层是拖着的就不算。
@@ -275,19 +280,15 @@ impl BoardPage {
             .map(|(_, f)| f)
     }
 
-    /// 建好后（Created 回来时）进入编辑。不在卡片级别时先把镜头拉近到卡片级、对准新卡，好在上面写字。
+    /// 建好后（Created 回来时）进入编辑。pos 是当前空间的坐标；落在展开的框里就进那个框（和拖进文件同一个判断 `frame_at`）。
+    /// 镜头不动（主人：点了便签、文字不许突然拉近）；只停下正在飞的。
     /// kind：功能名，None 是普通卡；自由文字（TEXT）先用皮肤的默认大小（一行高），保存时按正文写尺寸。
     pub fn create_at(&mut self, cx: &mut Cx, pos: [f64; 2], kind: Option<&'static str>, style: Option<String>) {
-        let card = cx.theme.lod.label_to_card;
-        if let Some(l) = cx.live.as_deref_mut() {
-            l.stage.camera.cancel();
-            if l.stage.board.lod() != kb_theme::Lod::Card {
-                l.stage.view.zoom = card * 1.5;
-                l.stage.view.center_on(pos);
-            }
-        }
-        let here = cx.live.as_deref().and_then(|l| l.stage.camera.here());
-        _ = cx.out.send(Request::Create { pos, here, kind, style });
+        let Some(l) = cx.live.as_deref_mut() else { return };
+        l.stage.camera.cancel();
+        let (here, at) = (l.stage.camera.here(), l.stage.view.to_screen(pos).map(|v| v as f32));
+        let into = Self::frame_at(cx, at, &HashSet::new()).or(here);
+        _ = cx.out.send(Request::Create { pos, here, into, kind, style });
     }
 
     /// 工具条的"框"：把选中的卡收进一个新框（ops.rs `Request::Frame`，一次撤销）。框和它里面的卡一起选中时只收框。

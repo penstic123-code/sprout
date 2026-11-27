@@ -22,9 +22,9 @@ pub enum Request {
     /// 拖动松手：这些实例各平移 delta（当前空间 here 的单位），落到空间 into（框的实例 id；None = 根空间）里，一次操作。
     /// into 和实例原来的父级不同就是拖进 / 拖出框（`move` 带 `parent`）。
     Shift { ids: Vec<Id>, delta: [f64; 2], here: Option<Id>, into: Option<Id> },
-    /// 在当前空间 here（None = 根空间）的位置 pos 建一张卡；kind 是功能名（None = 命令层的默认，普通卡；"text" = 自由文字）。
-    /// style：新实例的样式覆盖文本（新建便签：卡面和颜色一步写好）。
-    Create { pos: [f64; 2], here: Option<Id>, kind: Option<&'static str>, style: Option<String> },
+    /// 在当前空间 here（None = 根空间）的位置 pos 建一张卡，放进空间 into（落点下最深的展开的框，没有就是 here）；
+    /// kind 是功能名（None = 命令层的默认，普通卡；"text" = 自由文字）。style：新实例的样式覆盖文本（新建便签：卡面和颜色一步写好）。
+    Create { pos: [f64; 2], here: Option<Id>, into: Option<Id>, kind: Option<&'static str>, style: Option<String> },
     /// 建一张不摆上白板的草稿（就在收集盒里）：沉浸空白纸（＋、Ctrl+Alt+N）。回 Drafted。
     Draft,
     /// 保存编辑：只带真的变了的字段。resize：同时把这个实例改成这么大（自由文字按新正文重算的高），和改字一个 batch、一次撤销。
@@ -304,7 +304,7 @@ impl Worker {
             Request::Reparent { nodes, to } => {
                 self.batch(steps::reparent(&nodes, to));
             }
-            Request::Create { pos, here, kind, style } => return Reply::Created(self.create(&snap, pos, here, kind, style)),
+            Request::Create { pos, here, into, kind, style } => return Reply::Created(self.create(&snap, pos, here, into, kind, style)),
             Request::Frame { ids, here } => {
                 self.batch(steps::frame_steps(&snap, self.engine.settings().space.geometry(), &ids, here));
             }
@@ -491,9 +491,9 @@ impl Worker {
     }
 
     /// 建卡 + 放到白板是一次操作（batch 里第二步用 "$0" 指第一步新建的节点）。
-    /// 在框里就放进这个框（区域跟框）；在根空间放进 pos 落在的区域（`Snapshot::region_at`；库里一块区域都没有就放 main）。返回新实例。
-    fn create(&mut self, snap: &Snapshot, pos: [f64; 2], here: Option<Id>, kind: Option<&str>, style: Option<String>) -> Option<Id> {
-        let out = self.batch(steps::create(snap, pos, here, kind, style))?;
+    /// 放进框 into 就跟框（区域跟框）；在根空间放进 pos 落在的区域（`Snapshot::region_at`；库里一块区域都没有就放 main）。返回新实例。
+    fn create(&mut self, snap: &Snapshot, pos: [f64; 2], here: Option<Id>, into: Option<Id>, kind: Option<&str>, style: Option<String>) -> Option<Id> {
+        let out = self.batch(steps::create(snap, self.engine.settings().space.geometry(), pos, here, into, kind, style))?;
         out["results"][1]["instance"].as_str()?.parse().ok()
     }
 
@@ -702,6 +702,32 @@ mod tests {
         assert_eq!(inst(&s, ci).parent, Some(gi), "卡仍在框里");
         assert_eq!(inst(&s, ci).pos, child.pos, "框里的局部坐标不变");
         assert_eq!(inst(&s, gi).pos, [frame.pos[0] + 500.0, frame.pos[1]], "框挪到了落点");
+        drop(e);
+        drop(vault);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// 新建（双击空白、便签、文字）在演示库上真的建得出来：普通卡不带 kind 也过命令层；落进框的放进那个框。
+    #[test]
+    fn create_card_sticky_and_into_frame() {
+        let dir = std::env::temp_dir().join(format!("kb-app-test-create-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let vault = Arc::new(kb_store::Vault::open(&dir).unwrap());
+        let settings = kb_command::Settings::load(None).unwrap();
+        let geometry = settings.space.geometry();
+        let e = Engine::new(vault.clone(), settings);
+        crate::demo::seed(&e);
+        let u = Ctx::new(Actor::User);
+        let s = vault.snapshot();
+        let frame = s.instances.iter().find(|i| s.instances.iter().any(|c| c.parent == Some(i.id))).map(|i| i.id).unwrap();
+        let sticky = Some("face = \"sticky\"".to_string());
+        for (kind, into, style) in [(None, None, None), (Some("text"), None, None), (None, None, sticky), (None, Some(frame), None)] {
+            let s = vault.snapshot();
+            let steps = crate::board_steps::create(&s, geometry, [100.0, 100.0], None, into, kind, style);
+            let out = e.exec("batch", json!({ "commands": steps }), &u).unwrap_or_else(|err| panic!("{kind:?} {into:?}：{err}"));
+            let made = id(&out["results"][1], "instance");
+            assert_eq!(inst(&vault.snapshot(), made).parent, into, "放进了落点下的框");
+        }
         drop(e);
         drop(vault);
         std::fs::remove_dir_all(&dir).unwrap();
