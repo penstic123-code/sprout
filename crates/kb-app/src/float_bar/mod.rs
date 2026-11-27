@@ -1,5 +1,5 @@
 //! 两级浮条（kb-ui 画，ui-redesign.md「白板编辑规矩」浮条、预览）：选中物上方的一排图标钮，钮上画着当前值。
-//! 卡：颜色 · 卡面 · 边框 · 标题 · 字号 · ⋯；区域：颜色 · 样式 · 封面 · ⋯；混选：颜色 · ⋯。点一颗原地换成这一类的选项（左边返回箭头），选了不收；
+//! 卡：卡面（样式在前、颜色在后，末尾自选色）· 边框 · 标题 · 字号 · ⋯；区域：颜色 · 样式 · 封面 · ⋯；混选：颜色 · ⋯。点一颗原地换成这一类的选项（左边返回箭头），选了不收；
 //! 指着选项先预览（`preview()` 交给白板画，不写库），移开还原；点了才发 `Out::Edit`（一次命令、一次撤销）。顶上放不下放下面。
 //! 钮和选项是哪些、写什么：options.rs；选区读什么：select.rs；选中文件夹 / 区域的"进入"钮：enter.rs；"⋯"的操作清单和执行：board_act.rs；框的"⋯"多一项"留白"，点开原地列几档（选项在主题 `[float_bar] pads`，写进实例的 `pad`，没有悬停预览：留白改的是框的几何，要重排整块白板）。
 //! 只摆控件、把点了什么变成改法（`Out`）；写库是 ops.rs 的 Restyle。占的地方登记进命中表（`layers::LINES`），白板不会同时收到这一下。
@@ -65,6 +65,8 @@ pub struct FloatBar {
     hsv: [f32; 3],
     /// 这一帧摆出的选项 / 操作（点中第 k 个就是第 k 个）。
     edits: Vec<PatchEdit>,
+    /// 调色板的第 k 格对应 edits 的第 pal_at + k 个（卡面一排里颜色排在样式后面）。
+    pal_at: usize,
     acts: Vec<Act>,
     shown: bool,
     /// 正拖着自选色：拖动中只预览，松手才写。
@@ -126,6 +128,7 @@ impl FloatBar {
     pub fn frame(&mut self, ui: &mut Ui, a: &In) {
         self.shown = false;
         self.edits.clear();
+        self.pal_at = 0;
         self.acts.clear();
         let hovered = if a.selected.is_empty() {
             self.level = None;
@@ -164,6 +167,9 @@ impl FloatBar {
         let colors: Vec<[f32; 4]> = cells.iter().map(|(c, _)| *c).collect();
         let selected = cells.iter().position(|(_, e)| self.is_current(e));
         let pal = Palette { cells: &colors, cols, recent: &[], selected, custom: Some(self.hsv) };
+        // 卡面一排的颜色：同一份格子排成一行，不带自选色方块（末尾的自选色入口打开颜色组那块完整的调色板）。
+        let pal_row = Palette { custom: None, ..pal };
+        let sep = pad * 2.0;
         let run = |n: usize, w: f32| w * n as f32 + pad * n.saturating_sub(1) as f32;
         let (body_w, body_h) = match self.level {
             None => (run(groups.len(), btn[0]), btn[1]),
@@ -174,8 +180,12 @@ impl FloatBar {
             Some(Group::More) => (btn[0] + pad + run(more_n, item[0]), item[1].max(btn[1])),
             Some(Group::Pad) => (btn[0] + pad + run(theme.float_bar.pads.len(), item[0]), item[1].max(btn[1])),
             Some(Group::Cover) => (btn[0] + pad + run(opts.len(), btn[0]), btn[1]),
-            // 卡面一排末尾多一格"自选色"入口（打开和颜色组同一块调色板）。
-            Some(g) => (btn[0] + pad + run(opts.len() + usize::from(g == Group::Face), cap[0]), cap[1].max(btn[1])),
+            // 卡面一排：样式 · 空一格 · 颜色 · 末尾"自选色"入口（打开和颜色组同一块调色板）。
+            Some(Group::Face) => {
+                let s = ui.palette_size(&pal_row);
+                (btn[0] + pad + run(opts.len(), cap[0]) + sep + s[0] + pad + cap[0], cap[1].max(s[1]).max(btn[1]))
+            }
+            Some(_) => (btn[0] + pad + run(opts.len(), cap[0]), cap[1].max(btn[1])),
         };
         let (w, h) = (body_w + pad * 2.0, body_h + pad * 2.0);
         // 选中物上方居中，顶上放不下（不到 reserve）就放下面；左右夹在白板露出来的部分里。
@@ -195,7 +205,7 @@ impl FloatBar {
             None => {
                 for (k, &g) in groups.iter().enumerate() {
                     let r = at(left + k as f32 * (btn[0] + pad), btn);
-                    self.group_button(ui, theme, g, r, sample);
+                    self.group_button(ui, theme, g, r, sample, d);
                 }
             }
             Some(g) => {
@@ -252,10 +262,24 @@ impl FloatBar {
                                 hovered = Some(o.edit.clone());
                             }
                         }
-                        if g == Group::Face {
-                            ui.hue_button(id("custom"), at(x + opts.len() as f32 * (cap[0] + pad), cap), "float_cap", Flags::default());
-                        }
                         self.edits = opts.into_iter().map(|o| o.edit).collect();
+                        if g == Group::Face {
+                            let px = x + self.edits.len() as f32 * (cap[0] + pad) - pad + sep;
+                            let origin = [px, top + (body_h - ui.palette_size(&pal_row)[1]) / 2.0];
+                            ui.palette(id("pal"), origin, &pal_row);
+                            if self.sel.mode == Mode::Cards {
+                                ui.icon(ui.palette_cell_rect(origin, cols, 0), Icon::Follow, "float_btn");
+                            }
+                            for (k, (_, e)) in cells.iter().enumerate() {
+                                if over(ui.palette_cell_rect(origin, cols, k)) {
+                                    hovered = Some(e.clone());
+                                }
+                            }
+                            let end = ui.palette_cell_rect(origin, cols, cols - 1)[2] + pad;
+                            ui.hue_button(id("custom"), at(end, cap), "float_cap", Flags::default());
+                            self.pal_at = self.edits.len();
+                            self.edits.extend(cells.into_iter().map(|(_, e)| e));
+                        }
                     }
                 }
             }
@@ -278,26 +302,30 @@ impl FloatBar {
     }
 
     /// 一级的一颗钮：上面是当前值的小图（每组画法不同），底下一行短名字（`Group::label`）；"⋯"只画图标。
-    fn group_button(&mut self, ui: &mut Ui, theme: &Theme, g: Group, r: Rect, sample: &str) {
+    fn group_button(&mut self, ui: &mut Ui, theme: &Theme, g: Group, r: Rect, sample: &str, d: f32) {
         let fid = id(g.name());
         let flags = Flags::default();
         match g {
             Group::Color => {
-                let name = self.sel.tint.clone().flatten();
-                let color = name.and_then(|n| theme.family(&n)).and_then(|f| f.get("solid"));
+                // 区域 / 混选的颜色钮：一块区域托盘（底和边线按当前区域色），一眼是"给区域上色"；没写色画默认托盘。
+                let tint = self.sel.tint.clone().flatten();
+                let look = options::frame_look(theme, tint.as_deref(), None);
                 let mini = ui.caption_rect(r);
                 let [cx, cy] = [(mini[0] + mini[2]) / 2.0, (mini[1] + mini[3]) / 2.0];
-                let rad = ui.size("float_dot")[0] / 2.0;
-                // 有色画一个实心圆；没写色（跟框走 / 区域默认）画空心圈。
-                let prims = match color {
-                    Some(c) => vec![Prim::Fill { rect: [cx - rad, cy - rad, cx + rad, cy + rad], radius: rad, corner: 1.0, color: c.0 }],
-                    None => Vec::new(),
-                };
+                let [w, h] = ui.size("float_dot").map(|v| v / 2.0);
+                let tray = [cx - w, cy - h, cx + w, cy + h];
+                let rad = h / 3.0;
+                let mut prims = vec![Prim::Fill { rect: tray, radius: rad, corner: 1.0, color: look.fill.0 }];
+                // 托盘没有边线（"无"样式）时用悬停胶囊那条细线勾出轮廓，免得浅色托盘融进浮条底。
+                let line = if look.stroke.width > 0.0 { look.stroke.clone() } else { theme.ui_style("float_cap_hover", &[]).stroke };
+                kb_scene::pencil::ring(&mut prims, tray, rad, 1.0, line.color.0, line.width * d);
                 ui.stroke_button(fid, r, "float_btn", prims, flags);
-                if color.is_none() {
-                    ui.icon(mini, Icon::Follow, "float_btn");
-                }
                 ui.caption(r, g.label());
+            }
+            Group::Heading => {
+                if let Some(o) = options::current(g, theme, &self.sel) {
+                    ui.captioned_heading(fid, r, g.label(), &o.look, flags);
+                }
             }
             Group::More => ui.icon_button_as(fid, r, Icon::More, "float_btn", flags),
             Group::Cover => {
@@ -379,7 +407,7 @@ impl FloatBar {
                         out.push(Out::Act(self.acts[k]));
                     }
                 }
-                Event::Picked(i, k) if i == id("pal") => edit = self.edits.get(k).cloned(),
+                Event::Picked(i, k) if i == id("pal") => edit = self.edits.get(self.pal_at + k).cloned(),
                 Event::Slid(i, v, released) if i == id("pal").part("sv") || i == id("pal").part("hue") => {
                     if i == id("pal").part("sv") {
                         (self.hsv[1], self.hsv[2]) = (v[0], 1.0 - v[1]);

@@ -10,7 +10,7 @@ use kb_scene::{
 };
 use kb_theme::NodeStyle;
 
-use crate::{Event, Flags, Id, geom, ui::Ui};
+use crate::{Event, Flags, Icon, Id, geom, ui::Ui};
 
 /// 胶囊里画什么：卡面、边框、标题装饰画一张缩小的真卡（和白板上同一个画法，不写样字），字号和区域样式写样字。
 #[derive(Clone, Copy)]
@@ -38,6 +38,23 @@ impl Ui<'_> {
         let mini = self.caption_rect(drawn);
         let m = self.look("float_btn", 0).padding * self.dpr / 2.0;
         self.capsule_body(geom::inset(mini, m), sample, look, text_scale);
+        self.caption(drawn, name);
+        if r.clicked {
+            self.emit(Event::Clicked(id));
+        }
+    }
+
+    /// 标题钮：一个 H，当前标题装饰（荧光笔 / 下划线 / 页签）压在它上面，一眼是"这是标题"，不画替身墨条。
+    pub fn captioned_heading(&mut self, id: Id, rect: Rect, name: &str, look: &NodeStyle, flags: Flags) {
+        let (r, drawn, _) = self.pressable(id, rect, "float_btn", flags);
+        let mini = self.caption_rect(drawn);
+        let (d, tab_k) = (self.dpr, self.look("float_cap", 0).band);
+        let side = self.look("icon", 0).size[0] * d;
+        let [cx, cy] = geom::center(mini);
+        let box_ = [cx - side / 2.0, cy - side / 2.0, cx + side / 2.0, cy + side / 2.0];
+        decor::tab(self.sink(), &look.hl, box_, d * tab_k, 1.0);
+        decor::line_marks(self.sink(), &look.hl, [box_[0], side], [box_[1], side], d, 1.0);
+        self.draw_icon(Icon::Heading, box_, look.title.color.0);
         self.caption(drawn, name);
         if r.clicked {
             self.emit(Event::Clicked(id));

@@ -54,7 +54,7 @@ impl Group {
 /// 一级有哪几颗钮（ui-redesign.md「白板编辑规矩」浮条）。
 pub fn groups(mode: Mode) -> &'static [Group] {
     match mode {
-        Mode::Cards => &[Group::Color, Group::Face, Group::Border, Group::Heading, Group::Size, Group::More],
+        Mode::Cards => &[Group::Face, Group::Border, Group::Heading, Group::Size, Group::More],
         Mode::Frames => &[Group::Color, Group::Style, Group::Cover, Group::More],
         Mode::Mixed => &[Group::Color, Group::More],
     }
@@ -93,8 +93,8 @@ fn card_look(theme: &Theme, tint: Option<&str>, edit: Option<&PatchEdit>) -> Nod
     theme.look(Lod::Card, "note", &[], Some(&patch), None, &[]).style
 }
 
-/// 区域样式的样子：底和边线（取这一档的 [frame.look.*]，颜色按区域色）。
-fn frame_look(theme: &Theme, tint: Option<&str>, name: Option<&str>) -> NodeStyle {
+/// 区域样式的样子：底和边线（取这一档的 [frame.look.*]，颜色按区域色）；区域颜色钮上的托盘小图也读它。
+pub fn frame_look(theme: &Theme, tint: Option<&str>, name: Option<&str>) -> NodeStyle {
     let patch = NodePatch { tint: tint.map(String::from), frame: name.map(String::from), ..NodePatch::default() };
     let f = theme.frame_for(Some(&patch));
     let tint = tint.or(theme.global.tint.as_deref());
