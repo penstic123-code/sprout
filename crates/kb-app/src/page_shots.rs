@@ -2,7 +2,7 @@
 //! （各种块都有：小节标题、列表、待办、引文两段、代码、照片、分隔），沉浸打开 → 纸、翻到底，两种窗口；
 //! 打开就在第一块开头打字：打字后的光标、拉出来的选区、Shift+点击接着选、输入法组字各一张；方向键一路走到最后一块再回车打字（页跟着光标滑到底，光标在屏幕下方）一张；
 //! 翻到中间看照片和代码块一张；收集盒的新纸（路径"收集盒"、纸底一颗图片钮）一张，按 ↑ 进标题（灰的"无标题"和光标）一张、打了标题一张；再一张打开途中的一帧。
-//! 页上画（E5）：圈住一个词、页边一支带字的箭头、列表右边一道大括号、最后一段左边一笔，纸下的画笔条；
+//! 页上画（E5）：圈住一个词、页边一支带字的箭头、列表右边一道大括号、最后一段左边一笔，纸下的画笔条；换一张框里的普通卡：编辑页和收起后白板上那张卡（笔迹缩在卡上）各一张；
 //! 再把正文改一下（前面插一段、词前加字、删掉最后一段，挂点按 kb_domain::page_anchor::rehome 搬，和 patch 同一份规则）一张：前三样跟着字走，最后一笔变淡。每帧的步骤和窗口一样：白板（stage.rs）→ kb-ui 一帧里编辑页那一层（page_view.rs）和导航栏 → 合成。
 
 use std::{collections::HashSet, sync::Arc, time::Duration};
@@ -153,6 +153,29 @@ pub fn run(c: &Env) {
             sh.shoot(&mut s, &format!("{tag}-{name}"));
         }
     }
+    // 白板卡上的页上笔迹（kb-scene card_ink.rs）：上面那张是框（展开时露孩子、不露正文），换一张框里的普通卡写上样文和同样四笔，
+    // 编辑页一张（-ink-leaf）、收起后白板上这张卡一张（-ink-card：页的开头缩在卡上，笔迹跟着缩、裁在卡里）。
+    let parents: HashSet<Id> = c.snap.instances.iter().filter_map(|i| i.parent).collect();
+    let leaf = c.snap.instances.iter().filter(|i| i.parent.is_some() && !parents.contains(&i.id) && i.node != new.node).max_by_key(|i| degree(i.node)).expect("演示库里有框里的卡").clone();
+    let mut with = (*c.snap).clone();
+    // 去掉照片：有图的卡排图片槽，看不出正文和笔迹的对应。
+    with.nodes.get_mut(&leaf.node).expect("卡的笔记").body = BODY.replace("![图书馆窗边，抄例句的那个下午](cup.png)
+
+", "");
+    let snap = ink(&theme, &Arc::new(with), leaf.node, false);
+    // 白板按这一份快照（带页上笔迹）建裁剪缓存：卡上的内容槽、页上笔迹都从它来。
+    let cull = Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space() }.run());
+    for size in SIZES {
+        let tag = crate::shots::tag(size);
+        let mut sh = Shot::new(&theme, &snap, &root, &cull, &leaf, size);
+        sh.page.open(leaf.node, Origin::Card(leaf.id));
+        sh.settle(None);
+        sh.keys(vec![key(Key::Escape, Modifiers::NONE)]);
+        sh.shoot(&mut s, &format!("{tag}-ink-leaf"));
+        sh.page.close();
+        sh.settle(None);
+        sh.shoot(&mut s, &format!("{tag}-ink-card"));
+    }
     // 长成整页途中：过渡时长一半处。
     let (w, h, _) = SIZES[0];
     let mut sh = Shot::new(&theme, &snap, &root, &cull, &inst, SIZES[0]);
@@ -263,20 +286,25 @@ fn ink(theme: &Theme, snap: &Arc<Snapshot>, note: Id, edited: bool) -> Arc<Snaps
     let (em, lh) = (b.size as f64, (b.size * b.line_height) as f64);
     let key = |text: &str| BlockKey { text: text.into(), nth: 0 };
     let first = "并列的几项用同一种语法形式写，读起来有节奏，意思也更清楚。排比是它在修辞上的近亲。";
+    // home：画下时挂点在页上的位置（块找不到时留在这儿变淡；白板卡上按它缩着画，kb-scene card_ink.rs）。
+    // 按版心宽、标题行高、正文行高估一个接近排版的位置；最后一笔给一屏之内的高度，看得见变淡的那一笔。
+    let col = kb_scene::page::layout::column(theme, theme.ui.page.paper_w, kb_scene::page::Mode::Full, 1.0).1;
+    let t = &theme.ui.page_text.title;
+    let y0 = theme.ui.page.pad[1] + t.size * t.line_height * 2.0;
+    let (emf, lhf) = (em as f32, lh as f32);
     let mut strokes = vec![
         // "同一种语法形式"七个字：挂在"同"上，圈比字大一圈。
-        ("pen", At::Text { key: key(first), char: 6 }, shape::ellipse([-em * 0.4, -lh * 0.1, em * 7.4, lh * 1.05]), false, None),
-        ("pen", At::Margin { key: key(first), right: true }, vec![[em * 3.2, lh * 2.2, 1.0], [em * 1.6, lh * 1.4, 1.0], [em * 0.3, lh * 0.5, 1.0]], true, Some("记这句")),
-        ("pen", At::Margin { key: key("读者一眼看出几项是同一级的"), right: true }, brace(em, lh * 3.4), false, None),
-        ("marker", At::Margin { key: key("下次和对偶放在一起比：一个管语法，一个管字数。"), right: false }, shape::line([-em * 1.2, 0.0], [-em * 1.2, lh]), false, None),
+        ("pen", At::Text { key: key(first), char: 6 }, shape::ellipse([-em * 0.4, -lh * 0.1, em * 7.4, lh * 1.05]), false, None, [emf * 6.0, y0]),
+        ("pen", At::Margin { key: key(first), right: true }, vec![[em * 3.2, lh * 2.2, 1.0], [em * 1.6, lh * 1.4, 1.0], [em * 0.3, lh * 0.5, 1.0]], true, Some("记这句"), [col, y0]),
+        ("pen", At::Margin { key: key("读者一眼看出几项是同一级的"), right: true }, brace(em, lh * 3.4), false, None, [col, y0 + lhf * 4.0]),
+        ("marker", At::Margin { key: key("下次和对偶放在一起比：一个管语法，一个管字数。"), right: false }, shape::line([-em * 1.2, 0.0], [-em * 1.2, lh]), false, None, [0.0, 520.0]),
     ]
     .into_iter()
     .enumerate()
-    .map(|(k, (brush, at, points, arrow, label))| {
+    .map(|(k, (brush, at, points, arrow, label, home))| {
         let mut s = Stroke::new(Id(7000 + k as u128), Id(0), brush, points);
         (s.arrow, s.label) = (arrow, label.map(String::from));
-        // home：块找不到时留下的高度（截图里给一屏之内的位置，看得见变淡的那一笔）。
-        s.page = Some(PageAnchor { note, at, home: [-(em as f32) * 1.2, 520.0] });
+        s.page = Some(PageAnchor { note, at, home });
         s
     })
     .collect::<Vec<_>>();

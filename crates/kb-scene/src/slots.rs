@@ -349,11 +349,10 @@ pub fn layout(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, paper: R
     let al = if skin.align == SkinAlign::Center { Align::Center } else { Align::Start };
     let pad = s.padding * p.k;
     let gap = gap(pad);
-    let w = area[2] - area[0] - pad * 2.0;
-    let x = if al == Align::Center { (area[0] + area[2]) / 2.0 } else { area[0] + pad };
-    // 上下留白不超过"一行标题正好居中"所需，标签那么矮的形状里标题也放得下。
-    let pv = pad.min(((area[3] - area[1] - s.title.line(p.k)) / 2.0).max(0.0));
-    let mut bottom = area[3] - pv;
+    let tb = text_box(s, area, p.k);
+    let (w, pv) = (tb[2] - tb[0], tb[1] - area[1]);
+    let x = if al == Align::Center { (area[0] + area[2]) / 2.0 } else { tb[0] };
+    let mut bottom = tb[3];
     let footed = footed(s, skin, c, claimed);
     let mut hits = FootHits::default();
     if footed {
@@ -369,6 +368,14 @@ pub fn layout(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, paper: R
     let top = if al == Align::Center { area[1] + free / 2.0 } else { area[1] + pv.min(free / 2.0) };
     col.stack(p, &names, top, bottom, false);
     hits
+}
+
+/// 内容区 area 里的字栏（屏幕像素）：左右让出内边距，上下留白不超过"一行标题正好居中"所需（标签那么矮的形状里标题也放得下）。
+/// 槽从它的顶往下排；卡上的页上笔迹按它对齐（card_ink.rs）。
+pub fn text_box(s: &NodeStyle, area: Rect, k: f32) -> Rect {
+    let pad = s.padding * k;
+    let pv = pad.min(((area[3] - area[1] - s.title.line(k)) / 2.0).max(0.0));
+    [area[0] + pad, area[1] + pv, area[2] - pad, area[3] - pv]
 }
 
 /// 一栏内容槽：从 top 往下排到 bottom 为止。

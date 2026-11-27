@@ -21,16 +21,23 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, paper: Rect, alpha: f32, stroke
     let radius = sheet::radius(&face, d, paper);
     out.push(Prim::Clip { rect: paper, radius, corner: sheet::corner(face.corner, radius, paper, theme.lod.corner * d) });
     let view = |o: [f32; 2]| Viewport { pan: [o[0] as f64, o[1] as f64], zoom: 1.0, dpr: d as f64, size: [win[0] as f64, win[1] as f64] };
-    let under = |s: &Stroke| s.deco.is_none() && paint::brush(theme, &s.tool).under;
-    for low in [true, false] {
-        for p in strokes.iter().filter(|p| under(p.stroke) == low) {
-            paint::stroke(out, p.stroke, &p.stroke.points, theme, &view(p.origin), 1.0, p.fade * alpha);
-        }
-    }
+    placed(out, theme, strokes, 1.0, d, alpha);
     if let Some((sk, o)) = live.filter(|(sk, _)| sk.points.len() > 1) {
         let mut s = Stroke::new(Id(0), Id(0), &sk.brush, sk.points.clone());
         (s.color, s.size, s.alpha) = (sk.color.clone(), sk.size, sk.alpha);
         paint::stroke(out, &s, &s.points, theme, &view(o), 1.0, alpha);
     }
     out.push(Prim::Unclip);
+}
+
+/// 按挂点画一批笔迹，压在下面的画笔先画；zoom：一个页面单位画成多少逻辑像素（编辑页上是 1，白板卡上按卡宽缩，card_ink.rs）。
+/// 线宽跟着 zoom 缩，最细不过 [stroke] thin（ink/paint.rs 同一条）。调用方负责裁剪。画一条笔迹只用视口的平移和缩放，不读屏幕尺寸。
+pub fn placed(out: &mut Vec<Prim>, theme: &Theme, strokes: &[Placed], zoom: f32, d: f32, alpha: f32) {
+    let view = |o: [f32; 2]| Viewport { pan: [o[0] as f64, o[1] as f64], zoom: zoom as f64, dpr: d as f64, size: [0.0; 2] };
+    let under = |s: &Stroke| s.deco.is_none() && paint::brush(theme, &s.tool).under;
+    for low in [true, false] {
+        for p in strokes.iter().filter(|p| under(p.stroke) == low) {
+            paint::stroke(out, p.stroke, &p.stroke.points, theme, &view(p.origin), 1.0, p.fade * alpha);
+        }
+    }
 }
