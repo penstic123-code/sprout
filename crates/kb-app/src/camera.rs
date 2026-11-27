@@ -189,6 +189,31 @@ impl Camera {
         self.start(view, pos, theme.frame.exit as f64 / ratio, area, Vec::new(), Transition { ms: fly.ms + fade.ms, ..fly }, now);
     }
 
+    /// 直接进到框 frame 里面（演示板：它不在主白板上，没法飞进去）：路径 = 它的祖先 + 它，
+    /// 视口对准框里的东西，缩放到它们占 area（屏幕矩形）短边的 fill。框里还空着就照原缩放对准原点。
+    pub fn open(&mut self, frame: Id, fill: f64, area: [f64; 4], view: &mut Viewport, c: &Cull) {
+        let (snap, sp) = (&*c.snap, &c.spaces);
+        let Some(space) = sp.at.get(&frame).and_then(|&k| sp.items[k].frame) else { return };
+        self.flight = None;
+        self.path = chain(snap, frame);
+        self.path.push(frame);
+        self.pins.clear();
+        let rects: Vec<[f64; 4]> = sp.spaces[space].children.iter().map(|&k| {
+            let (p, h) = (snap.instances[sp.items[k].inst].pos, sp.items[k].size.map(|v| v / 2.0));
+            [p[0] - h[0], p[1] - h[1], p[0] + h[0], p[1] + h[1]]
+        }).collect();
+        let Some(b) = rects.into_iter().reduce(|a, r| [a[0].min(r[0]), a[1].min(r[1]), a[2].max(r[2]), a[3].max(r[3])]) else {
+            view.center_on([0.0; 2]);
+            return;
+        };
+        let d = view.dpr;
+        view.zoom = (((area[2] - area[0]) / (b[2] - b[0])).min((area[3] - area[1]) / (b[3] - b[1])) * fill / d).min(view.zoom.max(1.0));
+        let mid = [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0];
+        // 对准露出来的白板（area）的中心，不是整窗的中心。
+        let off = [((area[0] + area[2]) / 2.0 - view.size[0] / 2.0) / (view.zoom * d), ((area[1] + area[3]) / 2.0 - view.size[1] / 2.0) / (view.zoom * d)];
+        view.center_on([mid[0] - off[0], mid[1] - off[1]]);
+    }
+
     /// 搜索跳转：路径设到这个实例的祖先（按快照里的 `parent`），视口对准它（它所在空间的坐标）。
     pub fn show(&mut self, inst: Id, zoom: f64, view: &mut Viewport, snap: &Snapshot) {
         let Some(i) = snap.instance(inst) else { return };

@@ -67,7 +67,7 @@ pub(super) fn spot(cx: &Cx, region: Id) -> [f64; 2] {
     free_spot(centre, s.slot, &taken, s.pad)
 }
 
-/// 收集盒里的白板：区域上有卡、而且全是草稿。新的在前（区域 id 里的时间）。first：开它时镜头对准的那张；book：读书白板的书卡（别的白板是 null）。
+/// 收集盒里的白板：区域上有卡、而且全是草稿；加上没保留的演示板（带 frame）。新的在前（区域 id 里的时间）。first：开它时镜头对准的那张；book：读书白板的书卡（别的白板是 null）。
 fn boards(snap: &Snapshot) -> Vec<Value> {
     let mut on: HashMap<Id, Vec<Id>> = HashMap::new();
     for i in &snap.instances {
@@ -85,6 +85,13 @@ fn boards(snap: &Snapshot) -> Vec<Value> {
             draft.then(|| (r, json!({ "region": r, "name": region.name, "count": notes.len(), "first": nodes[0], "ts": ts(r), "book": book })))
         })
         .collect();
+    // AI 演示板（design/ai-demo.md）：没保留的一块一条，不管里面是不是草稿；frame 是它的框实例，点开经相机路径进去。
+    for node in snap.nodes.values().filter(|n| kb_domain::demo::is_demo(n)) {
+        let Some(f) = snap.instances.iter().find(|i| i.node == node.id) else { continue };
+        let inside: Vec<Id> = snap.instances.iter().filter(|i| i.parent == Some(f.id)).map(|i| i.node).collect();
+        let first = inside.first().copied().unwrap_or(node.id);
+        out.push((node.id, json!({ "region": f.region, "name": node.title, "count": inside.len(), "first": first, "ts": ts(node.id), "book": null, "frame": f.id })));
+    }
     out.sort_by(|a, b| b.0.cmp(&a.0));
     out.into_iter().map(|(_, v)| v).collect()
 }

@@ -120,7 +120,11 @@ pub fn tab(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) -> Rect {
         Prim::Fill { rect: [left, y, left + w, y + h], radius: h / 3.0, corner: 1.0, color: color.alpha(p.opacity) }
     });
     // 挑过封面线图的框，名字前再放一枚同一张线图（展开时唯一看得见封面选择的地方；没挑不画）。
-    let glyph = p.look.glyph.as_deref().and_then(|n| theme.doodle.get(n));
+    // 皮肤自带记号（演示板的星芒）占同一个位置、用自己的线色。
+    let glyph = match &p.look.mark {
+        Some(m) => theme.doodle.get(&m.glyph).map(|g| (g, m.color)),
+        None => p.look.glyph.as_deref().and_then(|n| theme.doodle.get(n)).map(|g| (g, theme.color(&p.look.cover.glyph_color, p.tint))),
+    };
     let mut x = left + chip.as_ref().map_or(0.0, |_| t.chip[0] * k + gap);
     let gx = x;
     if glyph.is_some() {
@@ -138,9 +142,9 @@ pub fn tab(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) -> Rect {
     let [bx, by] = t.back_pad.map(|v| v * k);
     out.push(Prim::Fill { rect: [left - bx, top - by, x + nw + cw + bx, top + lh + by], radius: t.back_radius * k, corner: 1.0, color: t.back.alpha(p.opacity) });
     out.extend(chip);
-    if let Some(g) = glyph {
+    if let Some((g, ink)) = glyph {
         let size = t.glyph * k;
-        let ink = theme.color(&p.look.cover.glyph_color, p.tint).alpha(p.opacity);
+        let ink = ink.alpha(p.opacity);
         doodle::paint(out, g, [gx, top + (lh - size) / 2.0], size, &doodle::Ink { ink, paper: [0.0; 4], tint: None, width: p.look.cover.glyph * p.dpr });
     }
     text(out, rows, l, p.opacity * fade, [x, top], k);

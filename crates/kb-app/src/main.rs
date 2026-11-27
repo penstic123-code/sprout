@@ -90,6 +90,7 @@ mod measure;
 mod note_edit;
 mod sheet_edit;
 mod board_steps;
+mod demo_steps;
 mod comps;
 mod ops;
 mod paste;

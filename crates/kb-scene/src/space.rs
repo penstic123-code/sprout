@@ -137,6 +137,10 @@ impl SpaceView {
         for k in 0..items.len() {
             let parent = snap.instances[items[k].inst].parent.and_then(|p| at.get(&p)).and_then(|&p| items[p].frame);
             items[k].space = parent.unwrap_or(0);
+            // 演示板不画进主白板（design/ai-demo.md「做法」）：根空间不收它，只这一处；它自己的空间照建，相机经 path 打开。
+            if items[k].space == 0 && snap.nodes.get(&items[k].node).is_some_and(kb_domain::demo::is_demo) {
+                continue;
+            }
             spaces[items[k].space].children.push(k);
         }
         // 自建页面上的组件、笔迹不画进白板（design/views.md「页面」）：按区域的 page 标记滤掉，只这一处。

@@ -148,7 +148,7 @@ pub fn fake(group: Group) -> (Inbox, Last) {
         Group::Created => vec![(Some("2026-11-25".into()), ids(0..5)), (Some("2026-11-24".into()), ids(5..8))],
         Group::Topics => vec![(Some("读书".into()), vec![items[0].id, items[5].id]), (None, vec![items[3].id, items[4].id, items[7].id]), (Some("写作".into()), vec![items[1].id, items[6].id]), (Some("工作".into()), vec![items[2].id])],
     };
-    let boards = vec![Board { region: id(9), name: "置身事内".into(), count: 3, first: id(90), ts: at(25, 15, 20), book: None }];
+    let boards = vec![Board { region: id(9), name: "置身事内".into(), count: 3, first: id(90), ts: at(25, 15, 20), book: None, frame: None }];
     let placed = [("土地财政是发动机", 1, "读书"), ("图书馆三楼", 1, "读书"), ("结构：三段一转折", 2, "写作"), ("访谈 5 位用户", 3, "工作")];
     let last = Last { at: Some(at(24, 23, 2)), placed: placed.iter().enumerate().map(|(i, (t, r, n))| Placed { op: format!("op{i}"), title: (*t).into(), region: id(*r), name: (*n).into(), tint: None }).collect() };
     (Inbox { waiting: items.len(), items, groups, boards }, last)

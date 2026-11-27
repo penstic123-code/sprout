@@ -488,7 +488,7 @@ impl Page for BoardPage {
             Opens::Search => self.search.show(),
             Opens::New => self.new_paper = true,
             // 要快照的几样留到下一帧开头做（那时有 `Cx`；在画之前，不闪一帧）。
-            Opens::Jump(_) | Opens::Focus(_) | Opens::Book(_) => self.goto = Some(what),
+            Opens::Jump(_) | Opens::Focus(_) | Opens::Book(_) | Opens::Demo(_) => self.goto = Some(what),
         }
         true
     }
@@ -499,6 +499,7 @@ impl Page for BoardPage {
                 Opens::Jump(node) => self.jump(cx, node),
                 Opens::Focus(region) => self.focus_region(cx, region),
                 Opens::Book(book) => self.overlays.read.open_book(cx.snap, book),
+                Opens::Demo(frame) => self.open_demo(cx, frame),
                 _ => {}
             }
         }

@@ -122,6 +122,11 @@ impl BoardPage {
             match it {
                 Intent::Focus(region) => self.focus_region(cx, region),
                 Intent::Jump(node) => self.jump(cx, node),
+                Intent::Demo(board) => {
+                    if let Some(f) = kb_domain::demo::frame(snap, board) {
+                        self.open_demo(cx, f);
+                    }
+                }
                 Intent::Send(_) | Intent::Keep(..) => unreachable!("finish 已经发走"),
             }
         }

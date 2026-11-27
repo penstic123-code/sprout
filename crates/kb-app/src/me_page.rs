@@ -76,6 +76,7 @@ impl Page for MePage {
         let goto = cx.chat.finish(cx.out, &out, send_key, self.ui.link_at(), || None).into_iter().find_map(|it| match it {
             Intent::Jump(n) => Some(Opens::Jump(n)),
             Intent::Focus(r) => Some(Opens::Focus(r)),
+            Intent::Demo(b) => kb_domain::demo::frame(snap, b).map(Opens::Demo),
             _ => None,
         });
         cx.open = cx.nav.clicked(&out.events).or(settings.then_some(Opens::Settings)).or(goto);

@@ -6,6 +6,7 @@
 
 mod board_context;
 mod compact;
+mod demo_step;
 mod event;
 pub mod instant_suggest;
 mod organize;

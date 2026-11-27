@@ -20,6 +20,16 @@ impl BoardPage {
         self.search.close();
     }
 
+    /// 打开一块演示板（框实例 frame）：路径设成进到它里面，镜头让板里的卡占露出来的白板的 `[ai_demo] fill`（design/ai-demo.md「镜头跟随」）。
+    pub fn open_demo(&mut self, cx: &mut Cx, frame: Id) {
+        let (fill, area) = (cx.theme.ai_demo.fill as f64, self.board_area(cx));
+        let Some(l) = cx.live.as_deref_mut() else { return };
+        let s = &mut l.stage;
+        let Some(c) = s.board.drawn() else { return };
+        s.camera.open(frame, fill, area, &mut s.view, c);
+        self.gesture.selected.clear();
+    }
+
     /// Esc（盖层页开着时键盘不到这里，交给那一页的 `Overlay::back`）：编辑页开着就关上它（从聚焦看展开的就回到聚焦看）；聚焦看开着就飞回原位；托盘开着就收起；聚焦就返回上一层聚焦；树状图开着就关；连线中取消连线；右键菜单开着就收起、浮条展开着就回一级；
     /// 还有选中的就清掉选中；都没有才飞出一层框。
     pub fn escape(&mut self, cx: &mut Cx) {

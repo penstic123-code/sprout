@@ -22,7 +22,7 @@ use kb_domain::{Actor, Block, Id, Message, Role, Tokens, Usage};
 use serde_json::{json, Value};
 
 use crate::{
-    board_context, compact,
+    board_context, compact, demo_step,
     event::{SessionEvent, Status},
     instant_suggest,
     provider::{ModelError, ModelEvent, ModelProvider, Stop, ToolDef, TurnRequest},
@@ -53,6 +53,8 @@ pub struct Chat {
     /// 执行工具时的 `Ctx::deny`：不交给模型的（tools_exclude）加上要确认的（hold）。
     /// 要确认的也禁，是因为夹在 batch 里会被直接执行、绕过确认；命令层每一步都查 deny，就退回给模型。
     deny: Vec<String>,
+    /// 这一轮刚开、还没写进消息的演示板（会话, 板）：同一次回复里的第二个 `demo_step` 接着用它（demo_step.rs）。
+    demo: std::sync::Mutex<Option<(Id, Id)>>,
 }
 
 /// 一轮对话在后台线程里跑；界面读 `events`，要停就调 `cancel`。
@@ -142,7 +144,7 @@ impl Chat {
     pub fn with(engine: Arc<Engine>, provider: Arc<dyn ModelProvider>, ai: AiSettings, system: &str, task: Task) -> Result<Chat, String> {
         let tools = tools::defs(&ai)?;
         let deny = ai.tools_exclude.iter().chain(&ai.hold).cloned().collect();
-        Ok(Chat { engine, provider, ai, tools, system: system.into(), task, since: 0, held: Default::default(), compactor: None, deny })
+        Ok(Chat { engine, provider, ai, tools, system: system.into(), task, since: 0, held: Default::default(), compactor: None, deny, demo: Default::default() })
     }
 
     /// 对话长了在新一轮开始前压缩，摘要由这个模型写（`with` 造的会话默认不压缩）。
@@ -343,12 +345,13 @@ impl Chat {
                 emit(SessionEvent::ToolResult { id: id.clone(), output: output.clone(), is_error });
                 results.push(Block::ToolResult { id: id.clone(), output, is_error });
                 shown.push(b.clone());
-                // embed、更新组件的工具：在这条工具调用的位置插入白板或组件卡。
+                // embed、demo_step、更新组件的工具：在这条工具调用的位置插入白板、步骤块或组件卡。
                 if let Some(block) = embedded {
                     emit(match block.clone() {
                         Block::ComponentRef { component_id, rev, kind } => SessionEvent::Component { component_id, rev, kind },
                         Block::CanvasRef { canvas_id, rev } => SessionEvent::Canvas { canvas_id, rev },
-                        _ => unreachable!("call 只返回这两种嵌入块"),
+                        Block::DemoStep { board, title, cards } => SessionEvent::DemoStep { board, title, cards },
+                        _ => unreachable!("call 只返回这三种嵌入块"),
                     });
                     shown.push(block);
                 }
@@ -396,6 +399,9 @@ impl Chat {
         }
         // 能不能用由命令层判断（只归用户的标记 + deny），这里不另查名单。
         let ctx = |deny: &[String]| Ctx { session: Some(session.to_string()), model: Some(self.provider.model().to_string()), deny: deny.to_vec(), ..Ctx::new(Actor::Ai) };
+        if name == tools::DEMO_STEP {
+            return demo_step::run(&self.engine, &ctx(&self.deny), session, args, &self.demo);
+        }
         if self.ai.hold.iter().any(|h| h == name) {
             return self.hold(name, args, &ctx(&self.ai.tools_exclude)).map(|out| (out, Value::Null, None, None));
         }

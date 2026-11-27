@@ -107,6 +107,12 @@ pub enum Request {
     Reparent { nodes: Vec<Id>, to: Id },
     /// 白板工具条的"框"：新建一个框放在这些实例的正中（here 空间的坐标），把它们挪进去。建、放、挪是一个 batch，一次撤销。
     Frame { ids: Vec<Id>, here: Option<Id> },
+    /// 演示板的"保留"（design/ai-demo.md）：变成主白板上的普通子白板，一次撤销。centre = 当前镜头中心（根空间坐标），板里的卡在主白板上都没有时的近点。
+    #[expect(dead_code, reason = "演示板上的保留、拿掉两颗钮还没接（交接单）")]
+    KeepDemo { board: Id, centre: [f64; 2] },
+    /// 演示板的"拿掉"：开这块板的那一轮还在撤销栈顶就撤销它，否则一次用户删除（demo_steps.rs `remove`），一次撤销拿回。
+    #[expect(dead_code, reason = "同上")]
+    RemoveDemo(Id),
     /// 弯一条线（bend）：at 是弦上的 [沿弦, 离弦]（kb_domain::Bend），None = 回到自动走线。一次动作，可撤销。
     Bend { from: Id, to: Id, ty: String, at: Option<[f32; 2]> },
     /// 确认整理留下的一条待确认（消息 id、第几块），记成一次撤销动作。
@@ -332,6 +338,19 @@ impl Worker {
                 self.batch(steps::frame_steps(&snap, self.engine.settings().space.geometry(), &ids, here));
             }
             Request::Discard(node) => self.discard(&snap, node),
+            Request::KeepDemo { board, centre } => {
+                let s = &self.engine.settings().space;
+                self.batch(crate::demo_steps::keep(&snap, s.geometry(), s.pad, board, centre));
+            }
+            Request::RemoveDemo(board) => {
+                let top = self.history.undo.last().is_some_and(|g| g.iter().any(|op| creates(self.engine.store(), op, board)));
+                if top {
+                    self.undo();
+                } else {
+                    self.batch(crate::demo_steps::remove(&snap, board));
+                }
+                return Reply::Proposals(self.ai.proposals());
+            }
             Request::Draft => return Reply::Drafted(self.act("create", json!({})).and_then(|o| o["id"].as_str()?.parse().ok())),
             Request::Patch { node, title, body, resize } => self.patch(&snap, node, title, body, resize),
             Request::Rewrite { node, range, old, new, join } => return Reply::Rewrote { node, ok: self.rewrite(&snap, node, range, &old, &new, join) },

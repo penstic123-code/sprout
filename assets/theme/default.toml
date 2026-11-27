@@ -3755,6 +3755,21 @@ surface = { lines = 30, top = 30, margin = 72, ink = "mix($rule_blue, $clear, 0.
 fill    = "$cork"
 elev    = "card"
 surface = { grain = 0.55, grain_ink = "mix($cork_grain, $clear, 0.8)", rim = 12, rim_fill = "$cork_rim" }
+# AI 演示板画面（design/ai-demo.md，kb-theme ai_demo.rs）：聊天小条竖条色；正在讲的卡外一圈很淡的紫光（宽 ring_width 屏上像素）；
+# 新卡从上方 drop 像素处快速落下（drop_secs 秒）；开板时板占白板可见区 fill。
+[ai_demo]
+strip      = "$palette.violet"
+ring       = "mix($palette.violet, $clear, 0.7)"
+ring_width = 5
+drop       = 120
+drop_secs  = 0.22
+fill       = 0.86
+
+# AI 演示板（design/ai-demo.md）：冷一点的描图纸 + 淡紫点格，名字签前一颗紫星芒（mark）。不进浮条的区域样式名单，只由演示板的实例覆盖选。
+[frame.look.ai_demo]
+fill    = "mix($palette.violet, $plate, 0.86)"
+surface = { dots = 18, ink = "mix($palette.violet, $clear, 0.7)", width = "$w_lead", legible = 6 }
+mark    = { glyph = "spark", color = "mix($palette.violet, $ink, 0.2)" }
 
 # 整理提的新主题（待确认）：在成员外面圈一个淡虚线框，不填色；确认 / 拒绝是 [ui.proposal_*] 两个小字按钮。
 [frame.proposal]
@@ -3908,6 +3923,9 @@ ink   = ["M4 9V5.5Q4 4 5.5 4H9", "M15 4H18.5Q20 4 20 5.5V9", "M20 15V18.5Q20 20 
 ink   = ["M4.5 5H19.5V19H4.5Z", "M9.5 5V19", "M12.5 9H16.5", "M12.5 15H16.5"]
 [doodle.undo]
 ink   = ["M8.5 8.5L5 12L8.5 15.5", "M5 12H14Q18.4 12 18.4 16.6V19"]
+# 星芒：演示板名字签前那枚记号（[frame.look.ai_demo] mark），聊天"演示"钮也用它（kb-ui Icon::Spark）。
+[doodle.spark]
+ink   = ["M12 2.5L13.8 10.2L21.5 12L13.8 13.8L12 21.5L10.2 13.8L2.5 12L10.2 10.2Z"]
 [doodle.deco]
 ink   = ["M12 4L14.3 9.1L19.6 9.6L15.6 13.2L16.8 18.6L12 15.8L7.2 18.6L8.4 13.2L4.4 9.6L9.7 9.1Z"]
 [doodle.heading]

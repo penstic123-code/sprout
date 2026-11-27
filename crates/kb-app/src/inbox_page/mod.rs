@@ -92,9 +92,10 @@ struct LayoutKey {
 pub fn pick(w: &card::What) -> Effect {
     match w {
         card::What::Card(it) => Effect::Open(it.id, Origin::Inbox),
-        card::What::Board(b) => Effect::Go(match b.book {
-            Some(book) => Opens::Book(book),
-            None => Opens::Jump(b.first),
+        card::What::Board(b) => Effect::Go(match (b.book, b.frame) {
+            (Some(book), _) => Opens::Book(book),
+            (None, Some(frame)) => Opens::Demo(frame),
+            (None, None) => Opens::Jump(b.first),
         }),
     }
 }

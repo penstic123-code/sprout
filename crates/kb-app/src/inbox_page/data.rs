@@ -44,6 +44,8 @@ pub struct Board {
     pub ts: i64,
     /// 读书白板的书卡：点开回这本书的阅读页，不跳白板。
     pub book: Option<Id>,
+    /// AI 演示板的框实例：点开经相机路径进这块板（它不在主白板上，跳卡到不了）。
+    pub frame: Option<Id>,
 }
 
 /// `inbox` 的回答。
@@ -93,7 +95,7 @@ impl Inbox {
             .collect();
         let groups = list("groups").map(|g| (g["value"].as_str().map(str::to_string), g["items"].as_array().into_iter().flatten().filter_map(id).collect())).collect();
         let boards = list("boards")
-            .filter_map(|b| Some(Board { region: id(&b["region"])?, name: text(&b["name"]), count: b["count"].as_u64().unwrap_or(0) as usize, first: id(&b["first"])?, ts: b["ts"].as_i64().unwrap_or(0), book: id(&b["book"]) }))
+            .filter_map(|b| Some(Board { region: id(&b["region"])?, name: text(&b["name"]), count: b["count"].as_u64().unwrap_or(0) as usize, first: id(&b["first"])?, ts: b["ts"].as_i64().unwrap_or(0), book: id(&b["book"]), frame: id(&b["frame"]) }))
             .collect();
         Inbox { waiting: v["waiting"].as_u64().unwrap_or(0) as usize, items, groups, boards }
     }

@@ -117,6 +117,11 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
         let cards: Vec<(String, String, Option<[f32; 4]>)> = entries
             .iter()
             .map(|e| match e {
+                // 演示板 = 一条 CanvasRef 式的小条：板名、步数、紫色竖条（[ai_demo] strip）；点它重新打开这块板。
+                Entry::Demo { board, steps } => {
+                    let name = snap.nodes.get(board).map_or_else(String::new, |n| n.title.clone());
+                    (name, format!("{} 步", steps.len()), Some(theme.ai_demo.strip.0))
+                }
                 Entry::Tool { name, brief } if name == "create" => {
                     let (title, region) = model::card_ref(brief.as_deref(), snap);
                     let name = region.and_then(|r| snap.regions.get(&r)).map(|r| r.name.clone()).unwrap_or_default();
@@ -134,6 +139,7 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
                 Entry::Ai(t) => ChatItem::Ai(t),
                 Entry::Faint(t) => ChatItem::Faint(t),
                 Entry::Tool { name, .. } if name == "create" => ChatItem::Card { title, region, color: *color },
+                Entry::Demo { .. } => ChatItem::Card { title, region, color: *color },
                 Entry::Tool { .. } => ChatItem::Hidden,
                 Entry::Day(t) => ChatItem::Day(t),
                 Entry::Canvas { rev, .. } => ChatItem::Canvas { mark: l, stale: *rev < snap.rev, latest: latest.contains(&i) },

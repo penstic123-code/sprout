@@ -14,6 +14,8 @@ pub enum Entry {
     /// 工具调用：命令名 + 参数里最能认出是哪张卡的那个值（原样存，id 在画的时候按最新快照换成标题：事件到的时候快照还没有刚建的卡）。
     Tool { name: String, brief: Option<String> },
     Canvas { region: Id, rev: u64 },
+    /// 一轮里的演示（design/ai-demo.md）：演示板（枢纽卡）+ 按先后的步骤（标题、讲到的卡）。同一轮同一块板的 DemoStep 并进第一条（`demo`）。
+    Demo { board: Id, steps: Vec<(String, Vec<Id>)> },
     /// 组件卡（ComponentRef，进度、关系白板……）：组件 id + 当时的版本 + kind（排版要先知道高度）。
     Component { component: Id, rev: u64, kind: String },
     /// 整理留下的待确认（消息 id、第几块）：一句话 + 确认按钮。点过没有以库为准（`Reply::Proposals`），这里不记。
@@ -34,6 +36,7 @@ pub fn from_messages(messages: &[Message]) -> Vec<Entry> {
                 (Role::Assistant, Block::Text { text }) => out.push(Entry::Ai(text.clone())),
                 (Role::Assistant, Block::ToolUse { name, input, .. }) => out.push(tool(name, input)),
                 (_, Block::CanvasRef { canvas_id, rev }) => out.push(Entry::Canvas { region: *canvas_id, rev: *rev }),
+                (_, Block::DemoStep { board, title, cards }) => demo(&mut out, *board, title, cards),
                 (_, Block::ComponentRef { component_id, rev, kind }) => out.push(Entry::Component { component: *component_id, rev: *rev, kind: kind.clone() }),
                 (_, Block::Proposal { label, .. }) => out.push(Entry::Proposal { message: m.id, index, label: label.clone() }),
                 _ => {}
@@ -54,6 +57,7 @@ pub fn apply(entries: &mut Vec<Entry>, ev: SessionEvent) -> (Option<Vec<String>>
         SessionEvent::ToolResult { .. } => {}
         SessionEvent::Canvas { canvas_id, rev } => entries.push(Entry::Canvas { region: canvas_id, rev }),
         SessionEvent::Component { component_id, rev, kind } => entries.push(Entry::Component { component: component_id, rev, kind }),
+        SessionEvent::DemoStep { board, title, cards } => demo(entries, board, &title, &cards),
         SessionEvent::Action(ops) => return (Some(ops), None),
         SessionEvent::Done(status) => {
             if status != Status::Finished {
@@ -63,6 +67,16 @@ pub fn apply(entries: &mut Vec<Entry>, ev: SessionEvent) -> (Option<Vec<String>>
         }
     }
     (None, None)
+}
+
+/// 一个步骤块并进条目：这一轮（最后一句用户的话之后）已有同一块板的演示条就接在它后面，否则新起一条。
+fn demo(entries: &mut Vec<Entry>, board: Id, title: &str, cards: &[Id]) {
+    let turn = entries.iter().rposition(|e| matches!(e, Entry::User(_))).map_or(0, |i| i + 1);
+    let step = (title.to_string(), cards.to_vec());
+    match entries[turn..].iter_mut().find_map(|e| if let Entry::Demo { board: b, steps } = e { (*b == board).then_some(steps) } else { None }) {
+        Some(steps) => steps.push(step),
+        None => entries.push(Entry::Demo { board, steps: vec![step] }),
+    }
 }
 
 /// 工具调用 → 条目：参数里最能认出是哪张卡的那个值（标题、节点、查询词、白板）。

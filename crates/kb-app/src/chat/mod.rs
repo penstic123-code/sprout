@@ -96,6 +96,8 @@ pub enum Intent {
     Send(Request),
     /// 白板聚焦到这块区域。
     Focus(Id),
+    /// 打开这块演示板（枢纽卡 id；点了聊天里的演示板小条）。
+    Demo(Id),
     /// 白板上找到这张卡（预览面板的标题被点了）。
     Jump(Id),
     /// 选取模式里选好的几轮（每轮开头的条目下标，从前到后）送去做成白板 / 放进收集盒。
@@ -395,6 +397,8 @@ impl ChatPane {
                     }
                 } else if let (true, Some(Entry::Canvas { region, .. })) = (id == view::id("list"), self.entries.get(i)) {
                     todo.push(Intent::Focus(*region));
+                } else if let (true, Some(Entry::Demo { board, .. })) = (id == view::id("list"), self.entries.get(i)) {
+                    todo.push(Intent::Demo(*board));
                 }
             }
         }

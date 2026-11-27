@@ -36,6 +36,7 @@ pub fn run(vault: &Path, engine: Arc<Engine>, args: &[String]) -> Result<(), Str
             SessionEvent::ToolCall { name, input, .. } => println!("\n[工具] {name} {input}"),
             SessionEvent::ToolResult { output, is_error, .. } => println!("[{}] {output}", if is_error { "错误" } else { "结果" }),
             SessionEvent::Canvas { canvas_id, rev } => println!("[白板] {canvas_id} 版本 {rev}"),
+            SessionEvent::DemoStep { title, cards, .. } => println!("[演示] {title}（{} 张）", cards.len()),
             SessionEvent::Component { component_id, rev, kind } => println!("[{kind}] {component_id} 版本 {rev}"),
             SessionEvent::Action(ops) => println!("[动作] {} 个操作，可一起撤销", ops.len()),
             SessionEvent::Done(status) => {
