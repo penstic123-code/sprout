@@ -2,6 +2,8 @@
 //! 整个程序只有这里做插值；kb-scene、kb-ui 只给出"目标样式"。
 
 pub mod ease;
+pub mod spring;
 pub mod table;
 
+pub use spring::Springs;
 pub use table::Motion;

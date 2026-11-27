@@ -464,7 +464,8 @@ MCP 服务器：工具层在 `server`，`main.rs` 只管接 stdio。
 | 文件 | 行数 | 说明 |
 |---|---|---|
 | `src/ease.rs` | 66 | 缓动曲线：进度 0–1 → 0–1。 |
-| `src/lib.rs` | 7 | 动效：任何样式数值变化都按主题里的时长和缓动过渡（plan.md 5.7）。 |
+| `src/lib.rs` | 9 | 动效：任何样式数值变化都按主题里的时长和缓动过渡（plan.md 5.7）。 |
+| `src/spring.rs` | 63 | 带速度的弹簧：按 key 记位置和速度，中途改目标不断速度（桌面上拖、抬起、倾斜、打开、浮起、缩放、远看各一根）。 |
 | `src/table.rs` | 80 | 小状态表：每个可见元素一个稳定 key，记着它正从哪个值走向哪个值。 |
 
 ## kb-reader
@@ -738,7 +739,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/region.rs` | 92 | 区域色：一个色源，一个推导函数（restyle-v3.md 1.6、ui-redesign.md「材质系统」）。 |
 | `src/search.rs` | 11 | [ui.search_at]：搜索面板摆在哪。面板、输入行、行的样子是普通部件（[ui.search*]）；离窗口顶是窗口高的几分之几， |
 | `src/style.rs` | 406 | 节点样式的字段表。加一个外观字段只改这里（design/visual.md 5.6）： |
-| `src/theme.rs` | 963 | 主题的结构和"算出最终样式"（design/visual.md）。 |
+| `src/theme.rs` | 989 | 主题的结构和"算出最终样式"（design/visual.md）。 |
 | `src/type_rule.rs` | 27 | 字的规矩（restyle-v3.md 1.4）：字距按字号取档。汉字小字要松、大字要紧。 |
 | `src/untitled.rs` | 24 | 标题显示的唯一规则（主人 2026-11-26）：标题是空的（新建的卡没写标题），哪里显示标题都写 `[global.untitled]` 的字、 |
 | `src/watch.rs` | 24 | 热重载的"看文件"：后台线程定时比较修改时间，变了就回调（plan.md 5.5）。 |
