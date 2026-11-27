@@ -86,7 +86,7 @@ fn colors(tree: &Tree, theme: &Theme) -> Colors {
     Colors { roles, of: tree.role.iter().map(|(id, role)| (*id, slot(role))).collect() }
 }
 
-/// 每个节点的内容槽。数量 = 它包含的子节点数；链接数 = 两头都在的已确认关系线（不含包含，白板上画出来的那些线）。
+/// 每个节点的内容槽。页上笔迹 = 这篇编辑页上画的（card_ink.rs）；数量 = 它包含的子节点数；链接数 = 两头都在的已确认关系线（不含包含，白板上画出来的那些线）。
 fn contents(snap: &Snapshot, theme: &Theme) -> HashMap<Id, Content> {
     let mut children: HashMap<Id, usize> = HashMap::new();
     for (from, _) in snap.member_edges() {
@@ -100,6 +100,7 @@ fn contents(snap: &Snapshot, theme: &Theme) -> HashMap<Id, Content> {
             *links.entry(r.to).or_default() += 1;
         }
     }
+    let mut ink = crate::card_ink::gather(snap);
     snap.nodes
         .values()
         .map(|n| {
@@ -107,6 +108,7 @@ fn contents(snap: &Snapshot, theme: &Theme) -> HashMap<Id, Content> {
             c.flashcard = kb_domain::deck::mark(snap, n) == Some(kb_domain::deck::Mark::Card);
             c.locked = kb_domain::prop::flag(snap, n.id, kb_domain::prop::LOCKED);
             c.links = links.get(&n.id).map(usize::to_string).unwrap_or_default();
+            c.ink = ink.remove(&n.id).unwrap_or_default();
             if n.kind != kb_domain::node::NOTE {
                 c.kind = theme.kind_name(&n.kind).to_string();
             }

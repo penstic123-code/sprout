@@ -38,6 +38,8 @@ pub struct Content {
     pub flashcard: bool,
     /// 锁住了（笔记属性 `locked: true`，kb_domain::prop::LOCKED）：选中框换淡墨 + 小锁（marks.rs）。
     pub locked: bool,
+    /// 编辑页上画的笔迹（点已换成页面坐标），卡上按卡宽缩着画（card_ink.rs）；由 basis.rs 按快照填，parse 不知道。
+    pub ink: Vec<crate::card_ink::Line>,
 }
 
 impl Content {
@@ -65,6 +67,7 @@ impl Content {
             kind: String::new(),
             flashcard: false,
             locked: false,
+            ink: Vec::new(),
         };
         let blocks = markdown::parse(body);
         let mut rest: Vec<(&Block, String, Vec<Span>)> = Vec::new();

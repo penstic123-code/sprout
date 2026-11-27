@@ -5,6 +5,7 @@
 use kb_theme::{Align as SkinAlign, NodeStyle, Part, Skin, TextStyle, Theme};
 
 use crate::{
+    card_ink,
     content::Content,
     decor,
     draw::{Prim, Rect},
@@ -139,7 +140,12 @@ impl NodeView<'_> {
         }
         let claimed: Vec<Part> = decors.iter().flat_map(|d| d.claims(&b, s, &info).iter().copied()).collect();
         let card = slots::Card { rect: b.rect, shape: [b.r, sheet::corner(s.corner, b.r, b.rect, self.theme.lod.corner * self.dpr)], missing: self.missing };
-        slots::layout(&mut p, s, self.skin, self.content, paper, area, &claimed, &card)
+        let hits = slots::layout(&mut p, s, self.skin, self.content, paper, area, &claimed, &card);
+        // 编辑页上画的笔迹压在字上面；正文不显示的级别（远看）不画。
+        if slots::shown(&s.body) {
+            card_ink::paint(p.out, self.theme, &self.content.ink, slots::text_box(s, area, k), &card, self.dpr, s.opacity);
+        }
+        hits
     }
 }
 
