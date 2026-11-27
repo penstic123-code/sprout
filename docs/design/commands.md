@@ -53,7 +53,7 @@ Change（封闭、很少）  Note / Instance / Region / Session / Message / Comp
 - `move { instance, pos, parent?, size? }`：size 不填不改；`move` 也收组件 id（参数名仍是 `instance`）。
 - `create` 的 `title` 可省略、可空（空标题 = 卡回到灰的"无标题"）。
 - `patch` 的 `title`：不给 = 不改；用户本人（User、Cli）给空串 = 清掉标题（文件名落成"未命名"），AI、MCP 给空串当没给；清掉或从空标题起名时不改双链。
-- `connect` 加 `remove`；新命令 `update_view`、`update_page { page?, name?, template?, add?, drop? }`（自建页面，删页面走 `delete { pages }`，[views.md](views.md)「页面」）。
+- `connect` 加 `remove`；新命令 `update_view`、`update_page { page?, name?, template?, add?, drop?, sync? }`（自建页面，删页面走 `delete { pages }`，[views.md](views.md)「页面」）。
 - `update_sheet`、`update_view` 新建时有 `parent`（放进哪个框）；`place`、`attach`、`excerpt` 不写 region 就放 `[space] default_board`。命令层设置：`[space] default_board = "main"`、`board_size = [4000, 3000]`；`[summary] max_items`（白板概要上限，唯一一份）。
 - `reparent { node, to, from? }`：换父，断开旧的目标父级（或只断 `from`）、挂到 `to` 下，一次操作（[views.md](views.md)「目标层级」）。
 

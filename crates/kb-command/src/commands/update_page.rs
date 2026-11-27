@@ -9,6 +9,7 @@ use serde_json::{json, Value};
 use crate::{
     command::*,
     ids::new_id,
+    page_sync,
     page_template::{self, Block},
 };
 
@@ -23,6 +24,7 @@ struct Args {
     add: Vec<Block>,
     #[serde(default)]
     drop: Vec<Id>,
+    sync: Option<String>,
 }
 
 impl Command for UpdatePage {
@@ -44,6 +46,7 @@ impl Command for UpdatePage {
                 ("template", string("新建时照这个模板建（如 home）")),
                 ("add", array("加的块", block)),
                 ("drop", ids("拿掉的块（组件 id）")),
+                ("sync", string("固定系统页（如 plan）和它的模板对齐：补缺的块、块位置大小回到模板的；打开库时自动做，不进撤销")),
             ],
             &[],
         )
@@ -51,6 +54,9 @@ impl Command for UpdatePage {
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
         let a: Args = parse_args(args)?;
+        if let Some(t) = &a.sync {
+            return Ok(Plan::write(page_sync::changes(cx, t)?, json!({})));
+        }
         let cfg = &cx.settings.page;
         let mut changes = Vec::new();
         let (region, mut blocks) = match a.page.as_deref() {

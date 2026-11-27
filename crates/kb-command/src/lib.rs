@@ -9,6 +9,7 @@ mod ids;
 mod model_text;
 mod nest;
 mod notes;
+mod page_sync;
 pub mod page_template;
 mod props;
 mod query;
