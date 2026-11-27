@@ -64,6 +64,25 @@ pub fn tokens(para: &str) -> Vec<&str> {
     out
 }
 
+/// 同 `wrap`，折成几行时把行宽收到刚好还是这么多行：各行差不多长（"生活与 / 健康"，不是"生活与健 / 康"）。
+/// 放不下、末行带省略号的照原样（收窄只会更放不下）。
+pub fn balanced(text: &str, size: f32, tr: f32, max_w: f32, max_lines: usize) -> Vec<String> {
+    let rows = wrap(text, size, tr, max_w, max_lines);
+    let lines = rows.len();
+    if lines < 2 {
+        return rows;
+    }
+    let mut w = width(text, size, tr) / lines as f32;
+    while w < max_w {
+        let r = wrap(text, size, tr, w, lines + 1);
+        if r.len() <= lines && r.iter().all(|x| width(x, size, tr) <= w) {
+            return r;
+        }
+        w += size / 2.0;
+    }
+    rows
+}
+
 /// 折成最多 max_lines 行，max_w 和 size 同一单位。
 /// 宽度按字逐个累加（字号单位，乘 size 再比），每个词不拼字符串；行数一超过 max_lines 就停。
 /// 累加的顺序和 `width` 对整串求和一样（从左到右），所以断在哪和整串算宽度时一致。

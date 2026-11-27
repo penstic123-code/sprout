@@ -542,7 +542,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/anchor.rs` | 40 | 连接点：悬停的卡四边中点（route.rs 的走线就从这四个点出发）各一个小墨点；从点上按下、拖到另一张卡上就连线。 |
 | `src/basis.rs` | 113 | 只随（主题版本、快照版本）变的派生数据：区域和实例的样式覆盖、每个节点的内容槽、层级树、树的配色。 |
 | `src/board.rs` | 403 | 白板这一帧：快照 + 视口 + 主题 → 绘制清单。 |
-| `src/board/cards.rs` | 270 | 框和卡这一遍：先画展开的框（框底 / 微缩的纸交叉淡入淡出、框的名字），再画挑出来的每一项，三条路： |
+| `src/board/cards.rs` | 282 | 框和卡这一遍：先画展开的框（框底 / 微缩的纸交叉淡入淡出、框的名字），再画挑出来的每一项，三条路： |
 | `src/board/comps.rs` | 26 | 组件这一遍（进度、视图、关系白板……）：和卡片画在同一层，样子来自主题 [component.<kind>]。 |
 | `src/board/drawn.rs` | 42 | 这一帧画出来的实例（按 `SpaceView::items` 下标）：连线端点、跟卡笔迹、提议框、连接点都查它。 |
 | `src/board/edges.rs` | 136 | 连线这一遍：当前空间和每个展开的框里的线，两头都是这一帧画出来的矩形。 |
@@ -573,7 +573,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/components/view/todo.rs` | 72 | 待办画法（ui-redesign.md「主页规矩」待办；主页的"今天"）：一行 = 圈 + 标题 + 时间 + 区域色签。 |
 | `src/components/view/tree.rs` | 103 | 目标树画法（design/views.md「目标层级」）：行由出数沿包含关系展开好（`Row::parent`，先根后子），这里只摆和画。 |
 | `src/content.rs` | 184 | 一个节点能拿出来的内容槽（design/visual.md 5.2a）：标题、副标题、正文、清单、图片、来源、公式、数量。 |
-| `src/cover.rs` | 125 | 地图档的一叠（ui-redesign.md「远看规矩」细节档，restyle-v3.md 2.8；样子在主题 [frame.cover]）： |
+| `src/cover.rs` | 120 | 远看收成一块的框（ui-redesign.md「远看规矩」细节档，restyle-v3.md 2.8；样子在主题 [frame.cover]）： |
 | `src/cull.rs` | 42 | 白板的后台缓存（roadmap P8 包 ①、design/space-build.md「递归裁剪」）：嵌套空间（space.rs）和只随快照、主题变的派生数据（basis.rs）。 |
 | `src/decor.rs` | 29 | 标题装饰的几何（荧光笔、下划线、页签，主题 [heading.*]）：卡片标题（slots.rs、node.rs）和浮条的选项胶囊（kb-ui capsule.rs） |
 | `src/doodle.rs` | 45 | 线描小图标（主题 [doodle.*]）怎么画：单色墨线，圆头圆角（restyle-v3.md 2.6，ui-redesign.md「图标」）。 |
@@ -582,21 +582,21 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/edge_hit.rs` | 112 | 连线的命中：上一帧画出来的、能用 connect 改的线（语义关系，屏幕坐标），鼠标离哪条最近、又在容差内。 |
 | `src/fit.rs` | 27 | 放进画布的对象该多大（design/canvas-objects.md「数据」实例尺寸）：自由文字定了宽、高由文字算； |
 | `src/frame.rs` | 307 | 枢纽的形态（design/space.md 规则 1、2、7；样子全在主题 [frame]）：展开的框、收起的纸叠（目录卡），和两者之间的微缩 |
-| `src/glance.rs` | 72 | 远看时的一张卡（restyle-v3.md 2.8，ui-redesign.md「远看规矩」细节档）：中间档、地图档不走皮肤， |
+| `src/glance.rs` | 112 | 远看时的一张卡（restyle-v3.md 2.8，ui-redesign.md「远看规矩」细节档）：中间档、地图档不走皮肤， |
 | `src/highlight.rs` | 16 | 马克笔一笔：压在一行字下面的一道色块，略斜、两头不齐（手划过去的）。 |
 | `src/hit.rs` | 98 | 命中检测：屏幕点、屏幕框落在哪些节点上。按上一帧画出来的矩形查，重叠时后画的在上面（排在后面的赢）。 |
 | `src/ink/fit.rs` | 79 | 笔迹的采样、平滑、曲线拟合（规则，不画）。拖动时 `push` 按间距取点；抬笔时 `finish` 平滑再简化（Ramer–Douglas–Peucker）， |
 | `src/ink/follow.rs` | 97 | 语义笔迹（规则，不画）：笔迹首尾够近就是一个圈，圈里的卡记成成员；之后卡移动，圈按成员当前位置重建。 |
 | `src/ink/index.rs` | 50 | 笔迹的空间索引：每条笔迹切成线段放进 R 树（世界坐标）。橡皮擦问"这附近有哪几条"， |
 | `src/ink/mod.rs` | 130 | 手绘（design/ink.md）：快照里的笔迹 + 界面里正在画的那一笔 → 图元。规则在 fit.rs（采样、平滑、拟合）、 |
-| `src/ink/paint.rs` | 120 | 一条笔迹 → 图元（design/ink.md）。控制点先换成屏幕坐标，再用 Catmull-Rom 按屏幕长度细分（放大不出折角）， |
+| `src/ink/paint.rs` | 121 | 一条笔迹 → 图元（design/ink.md）。控制点先换成屏幕坐标，再用 Catmull-Rom 按屏幕长度细分（放大不出折角）， |
 | `src/ink/snap.rs` | 87 | 形状辅助（规则，不画；design/ink.md「好画」）：抬笔后认形状，认出来就换成 kb-domain shape.rs 的标准形状。 |
 | `src/lib.rs` | 55 | 快照 + 视口 + 主题 → 绘制清单（architecture.md 第 4 节）。这里不出现颜色、尺寸、时长的字面量， |
 | `src/lift.rs` | 178 | 换代表（design/recursive-expand.md 第 4 节）：一条关系画在两头各自"往上找到的第一个这一帧摊开可见的东西"之间。 |
-| `src/lod.rs` | 52 | 语义缩放的级别规则（design/visual.md 5.3）：纯函数，（缩放、阈值、上一级）→ 这一级。 |
+| `src/lod.rs` | 61 | 语义缩放的级别规则（design/visual.md 5.3）：纯函数，（缩放、阈值、上一级）→ 这一级。 |
 | `src/looks.rs` | 73 | 目标样式的缓存：一万个实例只有几十种（类型、覆盖、树配色、状态、界面状态）组合，合并只做几十次 |
 | `src/marks.rs` | 175 | 白板编辑的记号（ui-redesign.md「白板编辑规矩」）：选中框、手柄、框选框、对齐细线、改大小时指针旁的"宽 × 高"小签。 |
-| `src/measure.rs` | 119 | 折行：按字号估宽度、折行、超出最大行数时末尾加省略号。规则同实验室 lab/archive/old-canvas/text.js |
+| `src/measure.rs` | 138 | 折行：按字号估宽度、折行、超出最大行数时末尾加省略号。规则同实验室 lab/archive/old-canvas/text.js |
 | `src/node.rs` | 147 | 一个节点：当前样式（已经过渡好的）+ 皮肤 + 内容 → 图元。点、标签、卡片都走这同一段代码， |
 | `src/noise.rs` | 42 | 一维平滑噪声：整数格点上取随机值，中间用平滑曲线连接。同一个种子永远给出同一条曲线， |
 | `src/page/blocks.rs` | 128 | 块的排法：每种 `Kind` 一种（design/editor.md「排版块」表）。块的正文走 mod.rs `body`：加粗、斜体、双链下划线，都交 kb-text 真排。 |
@@ -623,12 +623,12 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/skins/wave.rs` | 115 | 录音卡的波形（design/canvas-objects.md「三种新对象的样子」）：内容区下面一条画的线（[pencil.brush]）描出波形，高 band； |
 | `src/slots.rs` | 401 | 内容槽怎么画（design/visual.md 5.2a）：按皮肤的 slots 顺序从上往下排，放不下就截断——先少画几行，再丢掉后面的槽，不报错。 |
 | `src/snap.rs` | 114 | 吸附规则（ui-redesign.md「白板编辑规矩」移动、改大小）：吸网格、只拖一张时吸别的卡的边 / 中线、改大小时动的那条边吸网格。 |
-| `src/space.rs` | 436 | 嵌套空间（design/space-build.md、design/recursive-expand.md）：快照 → 每个空间的子项、局部 R 树、框的几何、合并连线和纸形。 |
+| `src/space.rs` | 478 | 嵌套空间（design/space-build.md、design/recursive-expand.md）：快照 → 每个空间的子项、局部 R 树、框的几何、合并连线和纸形。 |
 | `src/tree.rs` | 61 | 层级和分支（design/space.md 规则 7）：按实例的空间父级（`instance.parent`）算，不看包含关系—— |
 | `src/tree_lines.rs` | 29 | 树状图的父子线（design/space.md 规则 5）：从父卡右边的连接点出发，拐弯接到子卡左边，干净的细墨线（不抖、没有箭头）。 |
 | `src/ui.rs` | 132 | 界面传给白板的临时状态（选中、拖动中的偏移、框选框、正在编辑谁），以及白板回给界面的编辑框位置。 |
 | `src/viewport.rs` | 49 | 视口：平移 + 缩放。世界单位 = 100% 缩放下的逻辑像素；屏幕是物理像素。 |
-| `src/walk.rs` | 215 | 这一帧画什么（design/recursive-expand.md 第 1 节）：从当前空间出发一次遍历，框在屏幕上够大就摊开、一层层往里， |
+| `src/walk.rs` | 226 | 这一帧画什么（design/recursive-expand.md 第 1 节）：从当前空间出发一次遍历，框在屏幕上够大就摊开、一层层往里， |
 
 ## kb-settings
 
@@ -726,7 +726,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/doodle.rs` | 88 | 线描小图标（主题 [doodle.<名>]）：24 网格的 SVG 路径，分五层—— |
 | `src/edit.rs` | 59 | [edit]：白板编辑手势的数（ui-redesign.md「白板编辑规矩」；样张 v3-edit.js 的 ED）。 |
 | `src/field.rs` | 76 | 样式字段的两个通用操作，所有样式结构都靠它们，字段只在 style.rs 里列一次： |
-| `src/ink.rs` | 158 | [stroke]、[brush.<名>]、[deco.<名>]：手绘的样子和手感（design/ink.md）。笔迹粗细是世界单位，跟着白板缩放（矢量）； |
+| `src/ink.rs` | 160 | [stroke]、[brush.<名>]、[deco.<名>]：手绘的样子和手感（design/ink.md）。笔迹粗细是世界单位，跟着白板缩放（矢量）； |
 | `src/lib.rs` | 41 | 主题：读主题文件，分层合并，算出最终样式（design/visual.md 5.1、5.2）。 |
 | `src/load.rs` | 287 | 加载：内置默认主题在最下面，用户文件一层层盖上去，合并成一棵 TOML 树后再换 token、转类型。 |
 | `src/me.rs` | 49 | [ui.me]：个人页的版面数（design/ui-redesign.md「个人页规矩」，样张 v3-me.js 的 ME）。 |
@@ -738,7 +738,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/region.rs` | 92 | 区域色：一个色源，一个推导函数（restyle-v3.md 1.6、ui-redesign.md「材质系统」）。 |
 | `src/search.rs` | 11 | [ui.search_at]：搜索面板摆在哪。面板、输入行、行的样子是普通部件（[ui.search*]）；离窗口顶是窗口高的几分之几， |
 | `src/style.rs` | 406 | 节点样式的字段表。加一个外观字段只改这里（design/visual.md 5.6）： |
-| `src/theme.rs` | 961 | 主题的结构和"算出最终样式"（design/visual.md）。 |
+| `src/theme.rs` | 967 | 主题的结构和"算出最终样式"（design/visual.md）。 |
 | `src/type_rule.rs` | 27 | 字的规矩（restyle-v3.md 1.4）：字距按字号取档。汉字小字要松、大字要紧。 |
 | `src/watch.rs` | 24 | 热重载的"看文件"：后台线程定时比较修改时间，变了就回调（plan.md 5.5）。 |
 | `src/week.rs` | 30 | [week]：周历（连带月、日视图和时间线）的数（ui-redesign.md「日程规矩」周历、拖事件；样张 v3-plan.js 的 PL）。 |

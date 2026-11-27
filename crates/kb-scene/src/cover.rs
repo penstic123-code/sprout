@@ -1,11 +1,13 @@
-//! 地图档的一叠（ui-redesign.md「远看规矩」细节档，restyle-v3.md 2.8；样子在主题 [frame.cover]）：
-//! 正文在屏上小到 [lod] map 时，每个收起的框画成一叠卡（同闪卡牌组）——卡面 + 区域色页签 + 底下露出几张，盖住里面的卡。
-//! 一叠摆在框的中心、缩进屏上一个固定大小的方框（`place`）：区域再大，一进这一档也是一叠，不是盖满屏幕的大淡卡。
+//! 远看收成一块的框（ui-redesign.md「远看规矩」细节档，restyle-v3.md 2.8；样子在主题 [frame.cover]）：
+//! 框里的卡标题读不出了（walk.rs 逐框判），这个框画成一叠卡（同闪卡牌组）——卡面 + 区域色页签 + 底下露出几张，盖住里面的卡。
+//! 卡面就是框自己的矩形：同一个中心、同样大，缩放时不挪、不跟别的框换大小，只换样子（主人 2026-11-26：位置固定，只是外观变化）。
+//! 大框是一大块，名字跟着大（不设上限），不是一张大淡卡上一行小字。
 //! 卡面是封面：框里有照片就把第一张铺在上部，没有就整张换成区域淡底；字区里横竖居中竖排一组"图标 / 名字（可折行）/ 张数"，
-//! 名字只写"·"前那段，字号按屏上像素、取放得进卡面的最大一档，什么都不探出卡边。尺寸都是屏上像素（远看不随缩放变没），每叠十来个图元，和框里有多少张卡无关。
-//! 只画，不判断哪一档（board.rs 定）；颜色全从主题取（令牌、区域色配方），深色桌面上纸仍是纸色。
+//! 名字只写"·"前那段，取放得进卡面的最大字号，什么都不探出卡边；放不下读得出的字号（[lod] read）就不写字，只剩色块。
+//! 页签、底下的纸是屏上像素；块窄到页签占不下左半边时一起按比例收（小块上不挂一枚比它还宽的色签）。每叠十来个图元，和框里有多少张卡无关。
+//! 只画，不判断哪一档（board/cards.rs 定）；颜色全从主题取（令牌、区域色配方），深色桌面上纸仍是纸色。
 
-use kb_theme::{Theme, WellStyle, theme::FrameCover};
+use kb_theme::{Theme, WellStyle};
 
 use crate::{
     doodle,
@@ -14,16 +16,7 @@ use crate::{
     measure, sheet,
 };
 
-/// 一叠在屏上的位置：框在屏上的矩形 frame（物理像素）按长宽比缩进 max，中心不动；框比 max 小就原样。
-/// 命中、连线端点也用它（board/cards.rs），点得到的就是看得见的那一叠。
-pub fn place(frame: Rect, c: &FrameCover, dpr: f32) -> Rect {
-    let (w, h) = (frame[2] - frame[0], frame[3] - frame[1]);
-    let s = (c.max[0] * dpr / w).min(c.max[1] * dpr / h).min(1.0);
-    let ([cx, cy], [hw, hh]) = ([(frame[0] + frame[2]) / 2.0, (frame[1] + frame[3]) / 2.0], [w * s / 2.0, h * s / 2.0]);
-    [cx - hw, cy - hh, cx + hw, cy + hh]
-}
-
-/// 画一叠：p.rect 是 `place` 给的那一块（物理像素）。
+/// 画一块：p.rect 是框在屏上的矩形（物理像素）。
 pub fn stack(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
     let c = &p.look.cover;
     let (r, d, o) = (p.rect, p.dpr, p.opacity);
@@ -35,17 +28,19 @@ pub fn stack(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
     let elev = theme.elev.get(&c.elev).cloned().unwrap_or_default();
     let radius = (c.radius * d).min(w / 2.0).min(h / 2.0);
     let corner = sheet::corner(c.corner, radius, r, theme.lod.corner * d);
+    // 页签、底下的纸（屏上像素）：页签连左边距占不下块的左半边时一起按比例收。
+    let deco = d * (w / 2.0 / ((c.tab[0] + c.tab[1]) * d)).min(1.0);
     // 从下往上：整叠的环境影 → 底下露出的纸（最下面的先画，各带一层贴着的影）→ 页签（垫在卡面下，只露出顶上一截）→ 接触影 → 卡面。
     sheet::under(out, r, radius, &elev.shadow2, d, elev.shadow2.color.alpha(o));
     let back = theme.color(&c.sheet, tint);
     for &[down, inset] in c.sheets.iter().rev() {
-        let (down, inset) = (down * d, inset * d);
+        let (down, inset) = (down * deco, inset * deco);
         let s: Rect = [r[0] + inset, r[1] + inset + down, r[2] - inset, r[3] - inset + down];
         let sr = (radius - inset).max(0.0);
         sheet::under(out, s, sr, &c.sheet_shadow, d, c.sheet_shadow.color.alpha(o));
         out.push(Prim::Fill { rect: s, radius: sr, corner, color: back.alpha(o) });
     }
-    let [tx, tw, th, tr] = c.tab.map(|v| v * d);
+    let [tx, tw, th, tr] = c.tab.map(|v| v * deco);
     if tw > 0.0 && th > 0.0 {
         let color = theme.color(&c.tab_color, tint);
         out.push(Prim::Fill { rect: [r[0] + tx, r[1] - th, r[0] + tx + tw, r[1] + th], radius: tr, corner: 1.0, color: color.alpha(o) });
@@ -68,8 +63,9 @@ pub fn stack(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
 }
 
 /// 字区 area（物理像素）里竖着排一组：图标在上、居中；区域名（只写"·"前那段）可以折成几行，每行居中；张数小字在名字下面居中。
-/// 字号从 name.size 往下试，取整组放得进字区（宽 fit[0]、高 fit[1]，名字不截字）的最大整数字号：什么都不探出卡边。
-/// 字号小于 name_min 时先不画图标，把地方让给字；整数字号让排版缓存按字号分、缩放时不每帧重排。
+/// 字号取整组放得进字区（宽 fit[0]、高 fit[1]，名字不截字）的最大整数字号，不设上限：什么都不探出卡边，大块大字。
+/// 从 [lod] read 往上二分（字越大越放不下）；read 都放不下就不写。字号小于 name_min 时先不画图标，把地方让给字；
+/// 整数字号让排版缓存按字号分、缩放时不每帧重排。
 fn label(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, area: Rect) {
     let c = &p.look.cover;
     let (n, k) = (&c.name, &c.count);
@@ -90,20 +86,19 @@ fn label(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, area: Rect) {
         let tall = rows.len() as f32 * n.line(px / n.size) + if icon { (c.glyph[0] + c.apart) * px } else { 0.0 } + count.as_ref().map_or(0.0, |_| c.apart * px + k.line(px / n.size));
         (whole && tall <= h).then_some((icon, rows, tall))
     };
-    let Some((px, (icon, mut rows, tall))) = (1..=n.size as u32).rev().find_map(|px| lay(px as f32).map(|l| (px as f32, l))) else { return };
-    // 折成几行时把行宽收到刚好还是这么多行：各行差不多长（"生活与 / 健康"，不是"生活与健 / 康"）。
-    if rows.len() > 1 {
-        let (lines, step) = (rows.len(), px / 2.0);
-        let mut ww = measure::width(name, px, n.tracking) / lines as f32;
-        while ww < w {
-            let try_rows = measure::wrap(name, px, n.tracking, ww, lines + 1);
-            if try_rows.len() <= lines && try_rows.iter().all(|r| measure::width(r, px, n.tracking) <= ww) {
-                rows = try_rows;
-                break;
-            }
-            ww += step;
-        }
+    // 字号不会超过字区的高：上界取它，二分找放得进的最大整数字号。
+    let (mut lo, mut hi) = (theme.lod.read.ceil() as u32, h.floor() as u32);
+    if lo > hi || lay(lo as f32).is_none() {
+        return;
     }
+    while lo < hi {
+        let mid = (lo + hi).div_ceil(2);
+        if lay(mid as f32).is_some() { lo = mid } else { hi = mid - 1 }
+    }
+    let px = lo as f32;
+    let Some((icon, rows, tall)) = lay(px) else { return };
+    // 折成几行时各行差不多长（measure.rs `balanced`）。
+    let rows = if rows.len() > 1 { measure::balanced(name, px, n.tracking, w, rows.len()) } else { rows };
     // s：一个样式单位多少物理像素（名字按算出的字号，张数照两个字号的比例跟着缩）。
     let (s, cx) = (px / n.size * d, (area[0] + area[2]) / 2.0);
     let mut y = (area[1] + area[3]) / 2.0 - tall * d / 2.0;

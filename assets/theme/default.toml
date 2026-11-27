@@ -223,7 +223,8 @@ zoom_start = 0.5
 # 标签级（只剩标题的同一张纸）在近看档以下才会用到：样张近看原样缩小一直到正文屏上 7 px（restyle-v3.md 2.8）。
 label_to_card = 0.5
 hysteresis    = 0.03
-# 远看三档按卡片正文在屏上多少像素切（逻辑像素；正文 14，样张的 0.5 / 0.3 倍）：近看 ≥ middle > 中间档（居中标题）≥ map > 地图档（区域一叠）。
+# 远看三档按卡片正文在屏上多少像素切（逻辑像素；正文 14，样张的 0.5 / 0.3 倍）：近看 ≥ middle > 中间档（居中标题）≥ map > 地图档（连线深一档）。
+# 框什么时候收成一块不看这两道门槛，看框里的卡标题还读不读得出（read）。
 middle        = 7
 map           = 4.2
 band          = 0.2
@@ -231,6 +232,14 @@ band          = 0.2
 title_px      = 12
 title_chars   = 3
 title_room    = [0.84, 0.8]
+# 远看白卡 + 色条（主人 2026-11-26）：字少的标题放大到整句放得进的最大字号（封顶 title_max）、加粗 title_weight；
+# 卡顶一道所在框区域色的实色条，高 strip × 纸高；不在框里的卡没有色条。
+title_max     = 22
+title_weight  = 600
+strip         = 0.08
+strip_color   = "@solid"
+# 标题读得出的最小屏上字号：卡上的标题小于它就不写（只剩纸）；一个框里的卡多半小于它，这个框就收成一块（[frame.cover]），每个框各自判。
+read          = 9
 # 纸形的短边小到 flat 屏幕像素就只剩一块平涂的面（影、棱、字都不画）：几像素的卡上分辨不出，一屏几千张时却是开销的大头。
 flat          = 12
 # 屏上圆角（逻辑像素）小于 corner 就按圆弧画：连续曲率角和圆弧在这么小的角上差不到一个像素（restyle-v3.md 2.10）。
@@ -1043,6 +1052,8 @@ hold      = 0.5
 deco_size = 48
 arrow     = 9
 label     = 18
+# 笔画屏上至少 thin 逻辑像素粗：远看笔迹留在原处，不细成一根看不清的发丝。
+thin      = 1
 label_font = "$font_hand"
 label_weight = 400
 label_line_height = 1.2
@@ -3316,14 +3327,15 @@ collapsed  = "stack"
 # 收起的框 = 文件夹（样张 j）：纸顶探出一枚区域实色页签，封面照满版铺在上部，下面名字 + 张数大字，目录一行一个"– 标题"；后面压着两张纸，错开、几乎不歪。
 stack      = { back = "$paper", turns = [-1.2, 0.8], offsets = [[3, 5], [6, 9]], sep = { color = "$paper_hair", width = 0 }, pad = "$s16", name = { size = "$t_title", weight = "$w_medium", color = "$paper_ink", opacity = 1, line_height = "$lh_head", max_lines = 2, font = "$font_ui" }, name_min = 13, count = { size = "$t_doc", weight = "$w_regular", color = "$paper_ink", opacity = 1, line_height = "$lh_tight", max_lines = 1, font = "$font_ui" }, count_text = "{}", rule = { color = "$paper_ink", width = 0 }, rule_gap = "$s8", more_text = "+{}", bullet = "– ", tiny = 3, entry = { size = "$t_btn", weight = "$w_regular", color = "$paper_ink2", opacity = 1, line_height = "$lh_row", max_lines = 1, font = "$font_ui" }, more = { size = "$t_meta", weight = "$w_regular", color = "$paper_ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_ui" }, photo = 0.4, photo_fill = "$desk", tab = [18, 68, 10], tab_color = "@solid" }
 
-# 地图档（正文屏上小于 [lod] map）：每个收起的框画成一叠卡（同闪卡牌组），盖住里面的卡，里面的卡一张都不出图元（ui-redesign.md「远看规矩」细节档）。
-# 尺寸都是屏上像素：一叠摆在框的中心、按框的长宽比缩进 max（框在屏上比它小就是框那么大）——大区域一进这一档就是一叠，不是盖满屏幕的大淡卡。
-# 卡面圆角同卡（样张 14），区域实色页签 44 × 7（离左边 14，圆角 5），底下露两张各 5（两边各收 2、4），棱和落影取 elev。
+# 远看收成一块（框里的卡标题多半小于 [lod] read，每个框各自判；远看时目录卡、超上限收起的框也画成这样）：框画成一叠卡（同闪卡牌组），
+# 盖满框自己的位置——同一个中心、同样大，缩放时不挪不缩，只换样子；里面的卡一张都不出图元（ui-redesign.md「远看规矩」细节档）。
+# 卡面圆角同卡（样张 14），区域实色页签 44 × 7（离左边 14，圆角 5），底下露两张各 5（两边各收 2、4），都是屏上像素；块窄到页签占不下左半边时页签和底下的纸一起按比例收。棱和落影取 elev。
 # 封面：框里有照片 → 第一张铺上部 56%；没有 → 卡面换成区域淡底（@tint）。
 # 字的一组竖着排、在字区（照片下那截 / 整张卡面）横竖居中：图标在上（用户在浮条"封面"里挑的线图 glyphs，没挑用 icon，区域工具的图标），
 # 名字在中间、最多 max_lines 行、每行居中，张数小字在最下。图标边长 glyph[0] × 名字字号，线宽 glyph[1]，@line；
-# 名字只写"·"前那段，从 24 px 往下取整组放得进卡宽 fit[0]、卡高 fit[1] 的最大字号——什么都不探出卡边；小于 name_min 就不画图标、把地方让给字。
-# 图标、名字、张数之间空 apart × 名字字号。line：这一档的连线墨 55%、1.6（比近看深一档）。
+# 名字只写"·"前那段，取整组放得进卡宽 fit[0]、卡高 fit[1] 的最大字号（不设上限：大框大字）——什么都不探出卡边；放不下 [lod] read 就一个字都不写，只剩色块；
+# 小于 name_min 就不画图标、把地方让给字。name.size 只定张数和名字的字号比例。
+# 图标、名字、张数之间空 apart × 名字字号。line：地图档（[lod] map）的连线墨 55%、1.6（比近看深一档）。
 [frame.cover]
 elev         = "card"
 face         = "$paper"
@@ -3337,7 +3349,6 @@ sheet_shadow = { blur = 1.5, dy = 1, spread = 0, color = "mix($shade, $clear, 0.
 photo        = 0.56
 photo_fill   = "$desk"
 base         = "@tint"
-max          = [200, 168]
 glyphs       = ["g_read", "g_write", "g_work", "g_idea", "g_run", "g_course", "g_film", "g_cook", "g_garden", "g_money", "g_jp", "g_people", "g_ideas"]
 icon         = "frame"
 glyph        = [1.1, 1.6]

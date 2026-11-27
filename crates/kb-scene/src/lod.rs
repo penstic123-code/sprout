@@ -1,13 +1,14 @@
 //! 语义缩放的级别规则（design/visual.md 5.3）：纯函数，（缩放、阈值、上一级）→ 这一级。
 //! 级别之间的过渡不在这里：级别一变，目标样式就变，kb-motion 负责把它过渡过去。
 //! 白板上只有标签级和卡片级（点级退出白板，design/space.md 规则 3）。
-//! 远看三档（restyle-v3.md 2.8）另按卡片正文的屏上像素切：近看 → 中间档（居中标题）→ 地图档（区域一叠，cover.rs）。
+//! 远看三档（restyle-v3.md 2.8）另按卡片正文的屏上像素切：近看 → 中间档（居中标题）→ 地图档（连线深一档）。
+//! 远看的标题写多大（`title_room`）也在这里：卡上的标题和"框里的卡还读不读得出、要不要收成一块"（walk.rs）同一条规矩。
 
-use kb_theme::{Lod, theme::LodRule};
+use kb_theme::{Lod, TextStyle, theme::LodRule};
 
 const LEVELS: [Lod; 2] = [Lod::Label, Lod::Card];
 
-/// 远看三档：近看原样缩小；中间档每张卡只剩面 + 居中标题；地图档每个区域合成一叠。
+/// 远看三档：近看原样缩小；中间档、地图档每张卡只剩面 + 居中标题（标题读得出才写），地图档的连线深一档。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Far {
     Map,
@@ -25,6 +26,14 @@ pub fn far(body_px: f64, rule: &LodRule, prev: Far) -> Far {
     FARS[step(body_px, &[rule.map as f64, rule.middle as f64], rule.band as f64, prev)]
 }
 
+/// 远看标题在 size（纸在屏上的宽高，逻辑像素）的纸上最大能写多大（逻辑像素，还没按 title_px 封顶）：
+/// 一行至少写得下 title_chars 个字（占宽 title_room[0]），title 的几行（max_lines）放得进高的 title_room[1]。
+/// 和纸的大小成正比，所以世界单位的纸代进来就是"缩放 1 时多大"，乘缩放就是屏上字号。
+pub fn title_room(size: [f32; 2], title: &TextStyle, rule: &LodRule) -> f32 {
+    let [rw, rh] = rule.title_room;
+    (size[0] * rw / rule.title_chars).min(size[1] * rh / (title.max_lines.max(1.0) * title.line_height))
+}
+
 pub fn level(zoom: f64, rule: &LodRule, prev: Lod) -> Lod {
     let prev = LEVELS.iter().position(|l| *l == prev).unwrap_or(0);
     LEVELS[step(zoom, &[rule.label_to_card], rule.hysteresis, prev)]
@@ -40,7 +49,7 @@ pub fn step(zoom: f64, bounds: &[f64], hysteresis: f64, prev: usize) -> usize {
 mod tests {
     use super::*;
 
-    const RULE: LodRule = LodRule { label_to_card: 0.6, hysteresis: 0.05, middle: 7.0, map: 4.2, band: 0.2, title_px: 12.0, title_chars: 3.0, title_room: [0.84, 0.8], flat: 12.0, corner: 4.0 };
+    const RULE: LodRule = LodRule { label_to_card: 0.6, hysteresis: 0.05, middle: 7.0, map: 4.2, band: 0.2, title_px: 12.0, title_chars: 3.0, title_room: [0.84, 0.8], title_max: 22.0, title_weight: 600.0, strip: 0.08, strip_color: kb_theme::ColorRef::Slot(kb_theme::Slot("solid")), read: 9.0, flat: 12.0, corner: 4.0 };
 
     #[test]
     fn two_levels_with_hysteresis() {

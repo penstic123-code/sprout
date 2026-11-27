@@ -41,7 +41,8 @@ pub fn stroke(out: &mut Vec<Prim>, s: &Stroke, pts: &[[f64; 3]], theme: &Theme, 
     let (scale, dpr) = ((view.scale() * k) as f32, view.dpr as f32);
     let screen: Vec<[f64; 3]> = pts.iter().map(|p| { let q = view.to_screen([p[0], p[1]]); [q[0], q[1], p[2]] }).collect();
     let line = fit::curve(&screen, (theme.pencil.step * dpr) as f64);
-    pencil::brush(out, &line, b, c, scale, dpr, s.id.seed());
+    // 远看笔迹留在原处，只是不细过 [stroke] thin：细成发丝的一笔读不出是笔迹（箭头头、手写字照原比例）。
+    pencil::brush(out, &line, b, c, scale.max(theme.stroke.thin * dpr / b.width), dpr, s.id.seed());
     if line.len() < 2 {
         return;
     }

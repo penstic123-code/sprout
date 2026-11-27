@@ -314,7 +314,7 @@ impl Board {
         let lost = found == Some(None);
         let cur = found.flatten().unwrap_or(0);
         // 远看三档按当前空间里卡片正文的屏上像素（逻辑像素）定，整块白板同一档（样张也是一起切）：框里的卡和散卡同一个大小
-        // （设置 [space] scale = 1），不用逐张判。
+        // （设置 [space] scale = 1），不用逐张判。框什么时候收成一块另按框里的卡标题逐框判（walk.rs）。
         let far = lod::far(sp.body as f64 * zoom, &theme.lod, self.far);
         self.far = far;
         let changed = Changed { lod: lod_changed, focus: focus_changed, hover };
@@ -324,7 +324,7 @@ impl Board {
         let mut picks = Vec::new();
         let mut opened = std::mem::take(&mut self.opened);
         let skip = self.pull.update(&cx, cull.key);
-        let input = walk::Input { sp, snap, cur, view, theme, level, map: far == Far::Map, now, skip, drag: ui.drag };
+        let input = walk::Input { sp, snap, cur, view, theme, level, far: far != Far::Near, now, skip, drag: ui.drag };
         self.walk.run(&input, &mut picks, &mut opened);
         self.counts = (picks.len(), opened.len());
         self.pull.push(&cx, &mut picks);
