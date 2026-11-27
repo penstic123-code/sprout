@@ -56,7 +56,7 @@ Knowledge Engine 程序入口。
 | `src/board_status.rs` | 49 | 白板上的两行安静的字（kb-ui 画）：右上缩放百分比，左下这一层的张数。只读状态，不可点，不登记命中表（指针照样给白板）。 |
 | `src/board_steps.rs` | 160 | 白板操作的步骤拼装：界面动作 → 命令层 `batch` 的 steps（纯函数，不碰库、不碰线程）。命令线程（ops.rs）发请求时拼， |
 | `src/books.rs` | 228 | 书页位图的来源（design/reading.md 第 1、7 节）：kb-render 的位图缓存遇到 `page:` 开头的 src 就交给这里， |
-| `src/brush_shots.rs` | 121 | 手绘的离屏截图（`kb-app <库> --brush-shots <目录>`，design/ink.md）：每种画笔一笔、形状辅助前后、贴纸和胶带、 |
+| `src/brush_shots.rs` | 132 | 手绘的离屏截图（`kb-app <库> --brush-shots <目录>`，design/ink.md）：每种画笔一笔、形状辅助前后、贴纸和胶带、 |
 | `src/camera.rs` | 279 | 相机和路径（design/space-build.md「相机和路径」）：进了哪些框（`path`）、进出框时换坐标系、飞相机。 |
 | `src/camera_shots.rs` | 136 | 进出框的离屏截图（`kb-app --fake --camera-shots <目录>`，design/space-build.md「相机和路径」）： |
 | `src/canvas.rs` | 457 | 白板上的点按和编辑：左键按下 / 松开交给手势、拖线连卡、拖进框、拖线弯把手、手柄改大小、建卡、卡片和批注的编辑开始与保存。 |
@@ -96,7 +96,7 @@ Knowledge Engine 程序入口。
 | `src/inbox_page/mod.rs` | 483 | 收集盒页（restyle-v3.md 1.14 同法，ui-redesign.md「收集盒规矩」）：盖住白板露出来的那块（和闪卡页一样在白板页面里，聊天面板留着）。 |
 | `src/inbox_page/place.rs` | 146 | 收集盒页的摆放：唯一的函数 `places`，输入白板露出来的那块、主题和要摆几样东西，输出每一块的矩形（物理像素，没滚动时的位置）。 |
 | `src/inbox_shots.rs` | 145 | 收集盒页的离屏截图（`kb-app --fake --shots inbox <目录>`，ui-redesign.md「收集盒规矩」，对照样张 `?s=inbox&v=j`）： |
-| `src/ink_pop.rs` | 244 | 白板工具条上方弹出的小纸（kb-ui 画，design/ink.md「工具条」）：已选中的画笔、贴纸、橡皮擦再点一次弹出。 |
+| `src/ink_pop.rs` | 262 | 白板工具条上方弹出的小纸（kb-ui 画，design/ink.md「工具条」）：已选中的画笔、贴纸、橡皮擦再点一次弹出。 |
 | `src/intents.rs` | 132 | 白板页面各层画完后的意图分发：浮条、右键菜单、底部工具条、建议线按钮、提议按钮、面包屑、搜索浮层、右上角工具条（聚焦、树状图）、聊天栏。 |
 | `src/interact.rs` | 467 | 画布上的鼠标手势（ui-redesign.md「白板编辑规矩」）：单击选中、Shift 加减选、先选中才能拖（拖选中的卡移动整组，吸网格、只拖一张时吸别的卡的边 / 中线； |
 | `src/layers.rs` | 182 | 叠在页面上的 kb-ui 层：一帧只有一个 kb-ui `Ui`，`run` 是画这一帧的唯一入口（动效开关、建 Ui、画页面、画导航、收尾）； |
@@ -180,7 +180,7 @@ Knowledge Engine 程序入口。
 | `src/surface.rs` | 116 | 窗口的画布：一个 wgpu 设备、一个 surface。vello 画到中间纹理，再拷到 surface 上屏 |
 | `src/themes.rs` | 109 | 主题文件在哪、怎么重新加载。层：内置默认 → 磁盘上的 default.toml（开发时改它也立即生效）→ 桌面风格（设置 `[look] style`， |
 | `src/toolbar.rs` | 340 | 白板底部居中的工具条（kb-ui 画，ui-redesign.md「白板」、design/ink.md「工具条」）：一条浮起的纸， |
-| `src/toolbar_shots.rs` | 123 | 白板底部工具条的离屏截图（`kb-app <库> --shots toolbar <目录>`，design/ink.md「工具条」）： |
+| `src/toolbar_shots.rs` | 124 | 白板底部工具条的离屏截图（`kb-app <库> --shots toolbar <目录>`，design/ink.md「工具条」）： |
 | `src/transfer.rs` | 84 | 导入、导出两件后台活在界面上的样子（design/inbox.md 第 5 节、design/export.md、ui-redesign.md「导入导出规矩」）。 |
 | `src/tray.rs` | 232 | 白板托盘（restyle-v3.md 4.3 S2b、ui-redesign.md「白板托盘规矩」）：按 I 或点底部工具条的收集盒钮，从白板露出来那块的底下升起一块纸， |
 | `src/tray_shots.rs` | 96 | 白板托盘的离屏截图（`kb-app <库> --shots tray <目录>`，ui-redesign.md「白板托盘规矩」，对照样张 `?s=board&v=j&tray=1`）： |
@@ -283,7 +283,7 @@ Knowledge Engine 程序入口。
 | `src/commands/decks.rs` | 98 | decks（只读）：闪卡首页和卡包一叠要的数（design/recall.md「卡包命令」）。 |
 | `src/commands/decline.rs` | 36 | decline：用户拒绝整理留下的一条"待确认"（照 accept 的写法）：不执行那条命令，只在同一次操作里把这块记成已拒绝， |
 | `src/commands/delete.rs` | 55 | delete：删白板上的卡或区域、自建页面（浮条"⋯"、右键菜单、页面的关闭钮）。一次操作，撤销一下全回来。 |
-| `src/commands/draw.rs` | 309 | draw：在白板上画一条笔迹（design/ink.md「AI 画画」）。手画抬笔后落库走它（直接给 points），AI 用高层的 shape： |
+| `src/commands/draw.rs` | 336 | draw：在白板上画一条笔迹（design/ink.md「AI 画画」）。手画抬笔后落库走它（直接给 points），AI 用高层的 shape： |
 | `src/commands/duplicate.rs` | 81 | duplicate：复制白板上的卡或区域（浮条"⋯"和右键菜单的"复制"）。一次操作，撤销一下全回来。 |
 | `src/commands/erase.rs` | 33 | erase：橡皮擦抹掉的笔迹。一次抬笔抹掉的合成一个操作，一次撤销全回来。 |
 | `src/commands/excerpt.rs` | 100 | 命令 excerpt：摘一段书里的字或一块区域，建成一张草稿卡（design/reading.md 第 3 节）。 |
@@ -592,7 +592,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/ink/follow.rs` | 97 | 语义笔迹（规则，不画）：笔迹首尾够近就是一个圈，圈里的卡记成成员；之后卡移动，圈按成员当前位置重建。 |
 | `src/ink/index.rs` | 50 | 笔迹的空间索引：每条笔迹切成线段放进 R 树（世界坐标）。橡皮擦问"这附近有哪几条"， |
 | `src/ink/mod.rs` | 130 | 手绘（design/ink.md）：快照里的笔迹 + 界面里正在画的那一笔 → 图元。规则在 fit.rs（采样、平滑、拟合）、 |
-| `src/ink/paint.rs` | 121 | 一条笔迹 → 图元（design/ink.md）。控制点先换成屏幕坐标，再用 Catmull-Rom 按屏幕长度细分（放大不出折角）， |
+| `src/ink/paint.rs` | 137 | 一条笔迹 → 图元（design/ink.md）。控制点先换成屏幕坐标，再用 Catmull-Rom 按屏幕长度细分（放大不出折角）， |
 | `src/ink/snap.rs` | 87 | 形状辅助（规则，不画；design/ink.md「好画」）：抬笔后认形状，认出来就换成 kb-domain shape.rs 的标准形状。 |
 | `src/lib.rs` | 56 | 快照 + 视口 + 主题 → 绘制清单（architecture.md 第 4 节）。这里不出现颜色、尺寸、时长的字面量， |
 | `src/lift.rs` | 179 | 换代表（design/recursive-expand.md 第 4 节）：一条关系画在两头各自"往上找到的第一个这一帧摊开可见的东西"之间。 |
@@ -729,9 +729,9 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/doodle.rs` | 88 | 线描小图标（主题 [doodle.<名>]）：24 网格的 SVG 路径，分五层—— |
 | `src/edit.rs` | 59 | [edit]：白板编辑手势的数（ui-redesign.md「白板编辑规矩」；样张 v3-edit.js 的 ED）。 |
 | `src/field.rs` | 76 | 样式字段的两个通用操作，所有样式结构都靠它们，字段只在 style.rs 里列一次： |
-| `src/ink.rs` | 160 | [stroke]、[brush.<名>]、[deco.<名>]：手绘的样子和手感（design/ink.md）。笔迹粗细是世界单位，跟着白板缩放（矢量）； |
+| `src/ink.rs` | 188 | [stroke]、[brush.<名>]、[deco.<名>]：手绘的样子和手感（design/ink.md）。笔迹粗细是世界单位，跟着白板缩放（矢量）； |
 | `src/lib.rs` | 43 | 主题：读主题文件，分层合并，算出最终样式（design/visual.md 5.1、5.2）。 |
-| `src/load.rs` | 291 | 加载：内置默认主题在最下面，用户文件一层层盖上去，合并成一棵 TOML 树后再换 token、转类型。 |
+| `src/load.rs` | 292 | 加载：内置默认主题在最下面，用户文件一层层盖上去，合并成一棵 TOML 树后再换 token、转类型。 |
 | `src/me.rs` | 49 | [ui.me]：个人页的版面数（design/ui-redesign.md「个人页规矩」，样张 v3-me.js 的 ME）。 |
 | `src/oklab.rs` | 110 | sRGB ↔ OKLab / OKLCH 的换算，公式照 CSS Color 4（Björn Ottosson 的矩阵）。 |
 | `src/page.rs` | 167 | [ui.page]、[ui.page_text]、[ui.page_print]、[ui.page_edit]：编辑页的版面、字、照片、编辑（design/editor.md「编辑页」「主题段」）； |

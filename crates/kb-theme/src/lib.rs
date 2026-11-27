@@ -27,7 +27,7 @@ pub use doodle::{Doodle, Doodles, Sub};
 pub use edit::EditRule;
 pub use week::WeekRule;
 pub use field::{Blend, Cx, Field};
-pub use ink::{Brush, Cap, Deco, Ink, Strokes};
+pub use ink::{Brush, Cap, Deco, DecoShape, Ink, Strokes};
 pub use load::{EMBEDDED, STYLES, load, load_tweaked, load_with, style_layer};
 pub use me::MeRule;
 pub use read::ReadRule;

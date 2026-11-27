@@ -9,7 +9,7 @@ use kb_scene::{
     pencil,
     ui::InkTool,
 };
-use kb_theme::{Brush, Deco, Rgba, Theme};
+use kb_theme::{Brush, Rgba, Theme};
 use kb_ui::{Event, Flags, Icon, Palette, Ui, hsv_rgb, id::Id as UiId, rgb_hex, rgb_hsv};
 
 use crate::{pen::Favorite, sketch::Sketcher};
@@ -35,10 +35,6 @@ fn id(name: &str) -> UiId {
     UiId::new("ink_pop").part(name)
 }
 
-/// 贴纸配方的折线换成图标方块里的（y 从 -0.5–0.5 乘 aspect 移到 0–1）。
-pub fn deco_icon(d: &Deco) -> Vec<Vec<kb_scene::draw::Point>> {
-    d.fills.iter().chain(&d.lines).map(|l| l.iter().map(|p| [p[0], 0.5 + p[1] * d.aspect]).collect()).collect()
-}
 
 /// 一种画笔的样条图元：用它自己的配方画（粗细乘 size），颜色按笔迹同一条规则解（paint::ink），透明度乘配方的 alpha 和 alpha。
 pub fn sample(theme: &Theme, brush: &str, color: Option<&str>, size: f32, alpha: f32, r: Rect, d: f32, seed: u64) -> Vec<Prim> {
@@ -68,6 +64,25 @@ fn swatches(theme: &Theme, sk: &Sketcher) -> Vec<(Option<String>, Color)> {
 fn row(x0: f32, y: f32, k: usize, c: [f32; 2], pad: f32) -> Rect {
     let x = x0 + k as f32 * (c[0] + pad);
     [x, y, x + c[0], y + c[1]]
+}
+
+/// 贴纸按钮里画的就是这张贴纸本身（同一个 paint::stroke，带当前颜色）：横轴取按钮里放得下的最长，居中。
+fn deco_sample(theme: &Theme, name: &str, color: Option<&str>, r: Rect, d: f32) -> Vec<Prim> {
+    let Some(deco) = theme.deco.get(name) else { return Vec::new() };
+    let (w, h) = (r[2] - r[0], r[3] - r[1]);
+    // 细长的（纸胶带、邮戳）斜着放，借对角线的长度，不缩成一根细条。
+    let slant = deco.aspect < theme.stroke.deco_slant;
+    let len = if slant { w.min(h) * theme.stroke.deco_slant_len } else { w.min(h / deco.aspect.max(1e-3)) * theme.stroke.deco_fit };
+    let (cx, cy) = (((r[0] + r[2]) / 2.0) as f64, ((r[1] + r[3]) / 2.0) as f64);
+    let half = len as f64 / 2.0;
+    let (hx, hy) = if slant { (half * std::f64::consts::FRAC_1_SQRT_2, -half * std::f64::consts::FRAC_1_SQRT_2) } else { (half, 0.0) };
+    let view = kb_scene::Viewport { pan: [0.0, 0.0], zoom: 1.0, dpr: d as f64, size: [0.0, 0.0] };
+    let k = d as f64;
+    let mut s = kb_domain::Stroke::new(kb_domain::Id(0), kb_domain::Id(0), &deco.brush, vec![[(cx - hx) / k, (cy - hy) / k, 1.0], [(cx + hx) / k, (cy + hy) / k, 1.0]]);
+    (s.deco, s.color) = (Some(name.to_string()), color.map(str::to_string));
+    let mut out = Vec::new();
+    paint::stroke(&mut out, &s, &s.points, theme, &view, 1.0, 1.0);
+    out
 }
 
 #[derive(Default)]
@@ -109,11 +124,14 @@ impl InkPop {
         let pal = Palette { cells: &cells, cols: st.colors.len(), recent: &recent, selected, custom: Some(self.hsv) };
         let pal_size = if self.palette { ui.palette_size(&pal) } else { [0.0, 0.0] };
         let span = |n: usize, c: [f32; 2]| c[0] * n as f32 + pad * n.saturating_sub(1) as f32;
+        // 画笔一排；贴纸多，每排 deco_cols 个、折行。
+        let cols = if t == InkTool::Deco { (st.deco_cols as usize).clamp(1, items.max(1)) } else { items };
+        let rows = items.div_ceil(cols.max(1));
         // 版面：从上往下一排排，各排的高度和宽度先量好，纸宽取最宽的那排。
         let favs = sk.pen.favorites.len();
         // 收藏那排按收满算宽，加收藏时纸不跟着变宽；橡皮擦只有一条滑杆，取最窄。
         let fav_w = if t == InkTool::Brush { span(st.favorites as usize, fav) + pad + fav[1] } else { 0.0 };
-        let inner = span(items, pick).max(pal_size[0]).max(fav_w).max(dot[0] * 6.0);
+        let inner = span(cols, pick).max(pal_size[0]).max(fav_w).max(dot[0] * 6.0);
         let mut h = 0.0;
         let mut add = |rh: f32| {
             let y = h;
@@ -122,7 +140,7 @@ impl InkPop {
         };
         let (y_items, y_color, y_alpha, y_pal, y_fav) = match t {
             InkTool::Brush => (add(pick[1]), add(dot[1]), add(slider_h), self.palette.then(|| add(pal_size[1])), Some(add(fav[1]))),
-            InkTool::Deco => (add(pick[1]), add(dot[1]), 0.0, self.palette.then(|| add(pal_size[1])), None),
+            InkTool::Deco => (add(span(rows, [pick[1], 0.0])), add(dot[1]), 0.0, self.palette.then(|| add(pal_size[1])), None),
             _ => (0.0, add(slider_h), 0.0, None, None),
         };
         let (w, h) = (inner + pad * 2.0, h + pad);
@@ -137,10 +155,10 @@ impl InkPop {
             ui.claim(r);
             return r;
         }
-        let ix = r[0] + (w - span(items, pick)) / 2.0;
+        let ix = r[0] + (w - span(cols, pick)) / 2.0;
         let inset = theme.ui_style("ink_pick", &[]).padding * d;
         for k in 0..items {
-            let c = row(ix, top + y_items, k, pick, pad);
+            let c = row(ix, top + y_items + (k / cols) as f32 * (pick[1] + pad), k % cols, pick, pad);
             if t == InkTool::Brush {
                 let name = &st.brushes[k];
                 let b = [c[0] + inset, c[1] + inset, c[2] - inset, c[3] - inset];
@@ -148,7 +166,7 @@ impl InkPop {
                 ui.stroke_button(id(&format!("item:{name}")), c, "ink_pick", prims, Flags { selected: *name == sk.brush, disabled: false });
             } else {
                 let name = &st.decos[k];
-                ui.glyph_button(id(&format!("item:{name}")), c, &theme.deco.get(name).map(deco_icon).unwrap_or_default(), Flags { selected: *name == sk.deco, disabled: false });
+                ui.stroke_button(id(&format!("item:{name}")), c, "icon_button", deco_sample(theme, name, key, c, d), Flags { selected: *name == sk.deco, disabled: false });
             }
         }
         // 当前颜色一格；画笔时右边是粗细滑杆，下一排透明度滑杆（和粗细对齐）。

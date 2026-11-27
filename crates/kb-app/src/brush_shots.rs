@@ -19,7 +19,9 @@ pub fn run(c: &Env) {
     let theme = files.load().expect("主题有错");
     // 批注要的卡得在同一个空间里：取卡最多的那个空间（根空间或某个框）。
     let kids = |p: Option<Id>| snap0.instances.iter().filter(move |i| i.parent == p).count();
-    let parent = snap0.instances.iter().map(|i| i.parent).max_by_key(|&p| kids(p)).expect("库里有卡");
+    // 批注挑根空间里卡最多的框：镜头在根空间，框里的卡用框的位置换算；框角的贴纸也贴在这个框上。
+    let frame = snap0.instances.iter().filter(|f| f.parent.is_none()).max_by_key(|f| kids(Some(f.id))).expect("库里有框");
+    let parent = Some(frame.id);
     let a = snap0.instances.iter().find(|i| i.parent == parent).expect("库里有卡");
     let region = a.region;
     let mut cards: Vec<_> = snap0.instances.iter().filter(|i| i.parent == parent).collect();
@@ -71,7 +73,8 @@ pub fn run(c: &Env) {
     // 贴纸一排，下面再一排换了色板的。
     let dx = left + 1400.0;
     for (k, d) in st.decos.iter().enumerate() {
-        let (x, y, size) = (dx + (k % 3) as f64 * 150.0, floor + (k / 3) as f64 * 150.0, if d == "tape" { 120.0 } else { 70.0 });
+        let wide = theme.deco[d].aspect < st.deco_slant;
+        let (x, y, size) = (dx + (k % 6) as f64 * 150.0, floor + (k / 6) as f64 * 150.0, if wide { 120.0 } else { 70.0 });
         let mut t = Stroke::new(id(60 + k as u64), region, "pen", vec![[x - size / 2.0, y, 1.0], [x + size / 2.0, y, 1.0]]);
         t.deco = Some(d.clone());
         add(&mut s, t);
@@ -79,6 +82,7 @@ pub fn run(c: &Env) {
 
     // AI 的批注：走 draw 命令，和模型调用工具时一模一样。
     let ctx = Ctx::new(Actor::Ai);
+    let frame_id = frame.id.to_string();
     let title = |i: usize| cards.get(i).map(|c| c.id.to_string()).unwrap_or_default();
     let calls = [
         json!({ "shape": "box", "target": title(0), "brush": "pencil" }),
@@ -87,6 +91,13 @@ pub fn run(c: &Env) {
         json!({ "shape": "underline", "target": title(2), "brush": "highlighter" }),
         json!({ "shape": "sticker", "name": "tape", "target": title(2) }),
         json!({ "shape": "circle", "target": title(3), "brush": "crayon" }),
+        json!({ "shape": "sticker", "name": "pin", "target": title(0) }),
+        json!({ "shape": "sticker", "name": "washi_stripes", "target": frame_id }),
+        json!({ "shape": "sticker", "name": "star", "target": frame_id, "at": "bottom_left" }),
+        json!({ "shape": "sticker", "name": "binder", "target": title(1), "color": "teal" }),
+        json!({ "shape": "sticker", "name": "washi_dots", "target": title(3) }),
+        json!({ "shape": "sticker", "name": "flower", "target": title(3), "at": "bottom_right" }),
+        json!({ "shape": "sticker", "name": "postage", "target": title(2), "at": "top_left" }),
     ];
     let mut ai = snap0.clone();
     for c in calls {
@@ -107,7 +118,7 @@ pub fn run(c: &Env) {
         v.center_on(at);
         v
     };
-    let ai_at = cards.iter().take(4).fold([0.0, 0.0], |m, c| [m[0] + c.pos[0] / 4.0, m[1] + c.pos[1] / 4.0]);
+    let ai_at = frame.size.map_or(frame.pos, |z| [frame.pos[0] + z[0] / 2.0, frame.pos[1] + z[1] / 2.0]);
     for size in SIZES {
         let tag = crate::shots::tag(size);
         for zoom in [0.6, 1.0, 2.0] {
@@ -115,7 +126,7 @@ pub fn run(c: &Env) {
             sh.shoot_with(&format!("{tag}-ai-{zoom}"), &ai, &theme, &[(view(size, zoom, ai_at), plain(None), 0.0)]);
         }
         sh.shoot_with(&format!("{tag}-snap"), &s, &theme, &[(view(size, 0.7, [sx + 280.0, floor + 400.0]), plain(None), 0.0)]);
-        sh.shoot_with(&format!("{tag}-decos"), &s, &theme, &[(view(size, 1.2, [dx + 150.0, floor + 150.0]), plain(None), 0.0)]);
+        sh.shoot_with(&format!("{tag}-decos"), &s, &theme, &[(view(size, 1.0, [dx + 400.0, floor + 300.0]), plain(None), 0.0)]);
         sh.shoot_with(&format!("{tag}-ai-moved"), &moved, &theme, &[(view(size, 1.0, ai_at), plain(None), 0.0)]);
     }
 }

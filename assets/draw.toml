@@ -2,3 +2,38 @@
 # kb-theme 加载时核对每个名字在主题里都有 [brush.x] / [palette.x]；kb-command 写进命令说明的枚举。
 brushes = ["pen", "pencil", "marker", "highlighter", "watercolor", "crayon", "dashed"]
 colors  = ["coral", "sun", "lime", "green", "teal", "sky", "violet"]
+# 贴纸：工具条和 AI draw 命令的顺序（kb-theme 加载时核对每个名字都有 [deco.x]）。
+decos   = ["sparkle", "star", "heart", "leaf", "check", "hand_arrow", "flower", "sun", "cloud", "bulb", "bubble", "flag", "ribbon", "ticket", "arrow_sticker", "washi", "washi_dots", "washi_stripes", "washi_grid", "tape", "pin", "clip", "binder", "postage", "postmark", "stamp"]
+
+# 贴纸贴多大、默认贴在卡的哪里、斜多少（弧度）；没列出的用 [sticker]。
+# 胶带类跨在卡的上沿，图钉、夹子别在上沿正中，别的贴右上角。
+[sticker]
+size = 44
+at   = "top_right"
+tilt = 0
+[sticker.tape]
+size = 96
+at = "top"
+tilt = -0.12
+[sticker.washi]
+size = 96
+at = "top"
+tilt = -0.12
+[sticker.washi_dots]
+size = 96
+at = "top"
+tilt = -0.12
+[sticker.washi_stripes]
+size = 96
+at = "top"
+tilt = -0.12
+[sticker.washi_grid]
+size = 96
+at = "top"
+tilt = -0.12
+[sticker.pin]
+at = "top"
+[sticker.clip]
+at = "top"
+[sticker.binder]
+at = "top"

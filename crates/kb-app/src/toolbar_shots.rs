@@ -60,6 +60,7 @@ pub fn run(c: &Env) {
         case("favorites", InkTool::Brush, "pen", Some("coral"), favs, true, false, false, Look::Plain),
         case("eraser", InkTool::Eraser, "pen", None, "[pen]\neraser = 24", true, false, false, Look::Plain),
         case("deco", InkTool::Deco, "pen", None, "", true, false, false, Look::Plain),
+        case("deco-color", InkTool::Deco, "pen", Some("sky"), "", true, false, false, Look::Plain),
     ];
     for size in SIZES {
         let tag = crate::shots::tag(size);
