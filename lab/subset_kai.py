@@ -1,14 +1,13 @@
 # 从 lxgw/LxgwWenKai v1.530 官方 release 子集化 Regular / Medium，只留 lab 页面用到的字。
 # OFL 有保留字体名（霞鹜…），子集算修改版，所以改名为 "Lab Kai"（和仓库里 pb-hand 改名 PB Hand 同理）。
-import sys
+import glob, os
 from fontTools import subset
 from fontTools.ttLib import TTFont
 
 D = r'C:\Users\彭诗迪\AppData\Local\Temp\claude\4028238b9d6e3784\8768f9c4-7329-4f99-b1ac-f3ab9a2c36be\scratchpad\dl'
-LAB = r'c:\Users\彭诗迪\Desktop\Personal Brain\knowledge-engine\lab'
+LAB = os.path.dirname(os.path.abspath(__file__))   # 脚本所在的 lab/：在 worktree 里跑，字体也写回那棵树
 text = ''
-import glob, os
-for f in ['v3.html', 'fonts-compare.html', 'material.html', 'card.html'] + [os.path.basename(x) for x in glob.glob(LAB + r'\v3-*.*')]:
+for f in ['v3.html', 'fonts-compare.html', 'material.html', 'card.html', 'ai-demo.html'] + [os.path.basename(x) for x in glob.glob(LAB + r'\v3-*.*')]:
     try:
         text += open(LAB + '\\' + f, encoding='utf-8').read()
     except FileNotFoundError:
