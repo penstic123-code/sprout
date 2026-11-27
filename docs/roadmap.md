@@ -28,6 +28,7 @@
 | P15 表格组件 | 已合（618cb3b，VW7） |
 | P16 数据库视图 | 查询层已合（2eaa570）：`query` 筛选、排序、分组、枢纽成员；视图页面和视图怎么存未开始 |
 | 全库审查修复 | 审查已做（[review/2026-11-25-topdown.md](review/2026-11-25-topdown.md)），20 个修复包未开工，见「下一步」第 3 条 |
+| PD 纸桌面（3D 纸卡原型搬进程序，取代平面白板样子） | 已排包，未开工：见「PD 纸桌面」和 [design/paper-desk.md](design/paper-desk.md) |
 | 其余 | 未开始 |
 
 ## 下一步（2026-11-25 交接）
@@ -767,7 +768,271 @@
 - **P17 备份和多设备同步**（主人 2026-11-26：先不做）：一键备份；同步方案要先比较（笔记是普通文件，SQLite 是布局和日志），不能丢数据、不能冲突。
 - **P18 手机快速记录**（主人 2026-11-26：先不做）：手机上记一句，回到电脑自动进收集盒。先定方式（网页、小程序还是同步文件夹），注意隐私。
 
+## PD 纸桌面（2026-11-26 排，架构）
+
+主人 2026-11-26 定：原型 `spikes/spatial-desk/`（不进仓库，只在主工作区）的纸卡样子、缩放、跳转和全部交互搬进程序。和程序不同的地方原型赢，数据模型不变；原来平面的白板样子退役。设计、交互对照表、性能预算和退役清单只在 [design/paper-desk.md](design/paper-desk.md)。
+
+**先后**：PD0（性能闸门，必须先过）∥ PD1 → PD2 → PD3a ∥ PD3b ∥ PD6a ∥ PD6b → PD4a ∥ PD4b → PD5 → PD7。
+
+- PD0、PD1 文件不重叠，可以并行。PD0 没过就停，回设计改渲染方案，后面全部不开。
+- PD3a、PD3b、PD6a、PD6b 文件不重叠，可以并行。主题 `default.toml` 是共享文件：每个包只加自己那一段，在各自的 worktree 里做，由协调者合并。
+- PD4a、PD4b 文件不重叠（`board_page.rs` 只归 PD4a），可以并行。
+
+| 包 | 状态 |
+|---|---|
+| PD0 性能闸门 | 未开始 |
+| PD1 弹簧 | 未开始 |
+| PD2 纸材质和卡面烘焙 | 未开始 |
+| PD3a 白板上纸 | 未开始 |
+| PD3b 垂线、钉子、笔迹 | 未开始 |
+| PD4a 镜头和跳转 | 未开始 |
+| PD4b 手势和打开 | 未开始 |
+| PD5 浮条、工具条、卡样式 | 未开始 |
+| PD6a 界面的纸（外壳） | 未开始 |
+| PD6b 界面的纸（各页） | 未开始 |
+| PD7 收尾 | 未开始 |
+
+所有包共用：
+
+- 派包固定规矩见 [package-rules.md](package-rules.md)。
+- 动 kb-scene、kb-app、kb-render 的包都守不卡顿规矩：界面线程上不做和数据量成正比的活。
+- 截图看各缩放级、两种窗口尺寸。
+
+下面的行号读自 53bf9df6。原型的文件不在 worktree 里，读主工作区 `spikes/spatial-desk/src/`。
+
+### PD0 性能闸门（Opus）
+
+**目标**：证明 paper-desk.md 第 3 节的渲染路在一万张卡下过门槛，再搬别的。只做最小的一套，假数据驱动：
+
+- 墙：全屏四边形，纹理按世界单位钉住，两层。
+- 卡面图集：每格用 vello 画一张假卡面，再跑一遍材质着色，从原型 `shader.wgsl` 的 `fs`（`:94` 起）挑纤维、斑块、光照三项，带缩小图。
+- 静止的纸：实例化四边形，取一次图集，加解析影。
+- 在动的纸：一张走现场网格（参考原型 `mesh.rs 第 173 行 surface`、`:390 live`）。
+- 背景虚化：缓存的那一级，缩小、模糊一次。
+- 界面：vello 透明底画在上面，合成到目标纹理。
+
+**已核实的事实**：
+
+- `kb-render/src/renderer.rs` 第 56 行 `render` 每帧把整份清单编进一个 vello 场景，`render_to_texture` 会清整张目标（底色 `list.background`）。所以纸这一道要先画进自己的纹理，vello 画到另一张透明纹理，最后合成。
+- `kb-app/src/surface.rs` 第 60–92 行：取帧 → `renderer.render` 到 `target_view` → `blitter.copy` 到交换链 → egui。
+- `kb-app/src/bench.rs` 第 26–27 行 门槛 16 / 8 ms，只量界面线程；`:123` 起另量 GPU 画完的时间，不算门槛。
+- `kb-scene/src/draw.rs` 第 95–126 行 是 `Prim` 的全部变体。
+- 原型慢在哪：每帧重切网格、每帧新建顶点缓冲（原型 `gpu.rs` 的 `render` 里有 `create_buffer_init`）；每像素约 20 次噪声；画面级的缓存键里有相机和每张卡的浮起高度（`board.rs` 的 `key_of`）。实测数见 paper-desk.md 第 2 节。
+
+**文件**：
+
+- `crates/kb-render/src/paper/`（新：`mod.rs`、`pass.rs`、`atlas.rs`、`bake.rs`、`shader.wgsl`、`composite.rs`）
+- `crates/kb-render/src/{renderer.rs, lib.rs}`
+- `crates/kb-scene/src/draw.rs`（`Prim::Paper`、`Prim::Backdrop` 的最小形状）
+- `crates/kb-app/src/bench.rs`（`paper_` 段，量"界面线程 + GPU 画完"）
+- `assets/render/defaults.toml`（`[paper] bake_ms`、`face_cache_mb`、`live`）
+- 改 `docs/design/paper-desk.md` 第 3、7 节里量出来的数
+
+**不做**：主题、kb-scene 的白板接线、交互、`surface.rs` 上屏（只离屏）、界面的纸。
+
+**交回**：
+
+- 7 段 `paper_` 的 P50 / P99 / 最大：1280 和 1920，`WGPU_POWER_PREF` low 和 high 各一次。
+- 烘焙一张卡面的 CPU 和 GPU 耗时，缓存的显存占用。
+- 结论：过没过。没过的话哪一段、为什么、退路（paper-desk.md 第 7 节）够不够。
+- 离屏截图目录：近、中、远，有一张打开的卡。
+
+### PD1 弹簧（Sonnet）
+
+**目标**：kb-motion 加带速度的弹簧，中途改目标不断速度；可以读速度；动作减弱时直接到终点。参数在主题 `[motion.spring.<名>]`，七组：drag、lift、tilt、open、float、zoom、far。
+
+**已核实的事实**：
+
+- `kb-motion/src/table.rs` 第 19 行 的 `Motion` 只有按时长走的过渡（`drive` 在 `:35`），`ease.rs` 是缓动曲线，没有速度。
+- 原型的弹簧在 `spikes/spatial-desk/src/motion.rs`，36 行。数别照抄。
+
+**文件**：`crates/kb-motion/src/{spring.rs（新）, lib.rs}`、`crates/kb-theme/src/theme.rs`（spring 段的类型）、`assets/theme/default.toml`（`[motion.spring.*]`）。
+
+**不做**：任何调用方。
+
+**交回**：公开的函数签名；主题键。
+
+### PD2 纸材质和卡面烘焙（Opus，PD0 过了才开）
+
+**目标**：把 PD0 的最小材质补全，并接上真数据：
+
+- 原型 `fs` 的全部材质项：撕边、四边撕、花边、格子线、贴纸剪边、颜料干湿、胶带、木签、细噪点淡出。
+- 主题 `[lamp]`、`[paper]`、`[paper.style.<名>]`，至少这几种纸：便条、笔记、主题、票根、海报、贴纸、纸板、文件夹、卡堆。
+- kb-scene 新 `material.rs`：主题 → 材质记录。
+- kb-scene 新 `face.rs`：一张卡的版面图元，复用今天卡片的画法 `node.rs` / `slots.rs`；远看卡面只放大标题。
+- 档位阶梯，缺的卡面用低一档的或便宜纸片顶上。
+- "缺哪些卡面"的回路：渲染器报键 → `kb-app/src/stage.rs` 每帧交 kb-scene 出版面图元，限张数 → 下一帧带进 `Prim::Paper.face`。
+- `Prim::Sheet` 的材质小样。
+
+**已核实的事实**：
+
+- `stage.rs` 一帧的顺序：`take_built` → `begin` → `draw`（`Board::frame`，`kb-scene/src/board.rs` 第 288 行）。
+- 位图缓存（`kb-render/src/images.rs`）"缺的排队、帧末淘汰"的做法照搬。
+- 原型卡面每级缩小图都由 vello 重画：`faces.rs`，`RES`、`MIPS`。
+
+**文件**：
+
+- `crates/kb-render/src/paper/*`
+- `crates/kb-scene/src/{material.rs, face.rs（新）, draw.rs, lib.rs}`
+- `crates/kb-theme/src/theme.rs`
+- `assets/theme/default.toml`（`[lamp]`、`[paper]`）
+- `crates/kb-app/src/stage.rs`
+
+**不做**：白板接线（PD3a）、界面（PD6）。
+
+**交回**：每种纸的离屏样张，近看、远看各一张；主题键；`face.rs` 的入口。
+
+### PD3a 白板上纸（Opus）
+
+**目标**：
+
+- `Board::frame` 的卡、组件、贴纸、框出 `Prim::Paper`。
+- 框按实例覆盖 `form` 分两种：分区（一直摊开，三种样子：手绘线框、淡色大纸、四边胶带）和子白板（一直收起，`sub` = 纸板 / 文件夹 / 卡堆；卡面 = 里面那块板的缩略，和打开后一致）。
+- `walk.rs` 去掉按缩放摊开：分区一直进队，子白板一直不进；保留 `budget`，超过的画便宜纸片。
+- `cover.rs` 和 `glance.rs` 的三档退役，`sheet.rs` 不再画白板的纸。
+- 悬停、选中、拿起的高度是弹簧值，读 PD1。
+
+**已核实的事实**：
+
+- `kb-scene/src/walk.rs` 第 102 行 `run` 是按屏上面积排的队列，三档门槛 `[frame] open` / `peek` / `hysteresis`。
+- `board/cards.rs` 是画框和卡这一遍。
+- `perftile` 的平涂直角块在 `[lod] flat` 以下。
+
+**文件**：
+
+- `crates/kb-scene/src/{board.rs, board/cards.rs, board/comps.rs, walk.rs, frame.rs, cover.rs, glance.rs, sheet.rs, space.rs（只改 walk 用到的部分，不碰 connect）}`
+- `crates/kb-theme/src/theme.rs`（`form`、`sub`、`mount`、`backing` 覆盖字段）
+- `assets/theme/default.toml`（`[frame]`）
+- `crates/kb-app/src/surface.rs`（上屏合成）
+
+**不做**：线（PD3b）、交互（PD4）。
+
+**交回**：`--shots` 各缩放级、两种尺寸；perf-gate 的 `paper_` 段。
+
+### PD3b 垂线、钉子、笔迹（Opus，和 PD3a 并行）
+
+**目标**：
+
+- 新 `kb-scene/src/cord.rs`：从两头的固定处垂下一根线，路上两道小弯，带最小粗细，出 `Prim::Cord`。参考原型 `board.rs` 的 `sag_path`，数重设。
+- `lift.rs` 换代表保留，合并线 = 更粗的绳；建议的线是灰色虚线绳。
+- 双击线写的批注画成系在绳上的小纸签。
+- 笔迹画成带状墨迹（参考原型 `mesh.rs` 的 `inked` / `ribbon`）。
+- `channel.rs` 和 `space.rs connect` 里的走线计算退役，`anchor.rs` 退役，`bend` 只存不画。
+
+**已核实的事实**：
+
+- `board/edges.rs` 是连线这一遍，两头都是这一帧画出来的矩形。
+- `edge_hit.rs` 按上一帧画出来的线做命中，改成按绳的折线命中。
+
+**文件**：
+
+- `crates/kb-scene/src/{cord.rs（新）, board/edges.rs, edge.rs, edge_hit.rs, route.rs, channel.rs, anchor.rs, lift.rs, ink/paint.rs}`
+- `crates/kb-scene/src/space.rs`（只改 connect）
+- `assets/theme/default.toml`（`[cord]`）
+
+**不做**：连线的手势（PD4b）。
+
+**交回**：截图；退役了哪些文件。
+
+### PD4a 镜头和跳转（Opus）
+
+**目标**（paper-desk.md 第 4 节表里的缩放、子白板、Esc、面包屑、搜索跳转几行）：
+
+- 缩放：弹簧，钉住鼠标点，范围 `[camera] zoom`，最小 = 当前板放得下。
+- `Camera.path` 改成浮起的这一叠：压一层、弹一层、一次摆好。
+- 浮起的板：后面虚化（`Prim::Backdrop`），越深越低、越小，露出下面一层上沿；里面能缩放、平移。
+- 点板外：先取消选中，再点一次放回。
+- Esc 和右键是同一件事，顺序照原型，前面加盖层页和搜索浮层。
+- 面包屑：点一节放回它上面的几层。
+- 搜索、聊天链接跳到卡：一次摆好浮起的那一叠，镜头对准，选中。
+- `subboard.rs` 退役，`follow` / `fly_in` / `fly_out` 退役。
+
+**已核实的事实**：
+
+- `camera.rs`：`follow` 在 `:119`，`fly_in` 在 `:147`，`fly_out` 在 `:172`。
+- `stage.rs` 的 `draw` 里有 `CrossFade`。
+- `nav.rs` 第 25 行 是 `escape`。
+- `board_page.rs` 第 312 行 右键开菜单，`:324` 是滚轮。
+- 原型：`board.rs` 的 `zoom`（`ZOOM` 范围）、`open`（`Kind::Sub` 分支）、`escape`、`put_back`、`panel`、`backdrop`。
+
+**文件**：`crates/kb-app/src/{camera.rs, stage.rs, subboard.rs, nav.rs, crumbs.rs, board_page.rs, search.rs}`，`assets/theme/default.toml`（`[camera]`）。
+
+**不做**：卡的手势、打开卡（PD4b）。
+
+**交回**：bench 段 6、7 的数；截图（浮起一层、三层）。
+
+### PD4b 手势和打开（Opus，和 PD4a 并行）
+
+**目标**：
+
+- 按住就拖，抬高并顺着运动方向倾斜（读弹簧速度），选中的一起走。
+- 没挪动就松手 = 单击选中；先选中才能拖、吸附、八个手柄都退役，改成四角拖。
+- 连线状态：由 `Action` 进入，点另一张卡就连，Esc 退出。
+- 打开卡：飞行弧线、背景虚化（墨色罩退役）、没打字时随鼠标倾斜、点外面放回。打字和"展开"照旧。
+- `board_menu.rs` 退役（操作已在 `board_act`）。
+
+**已核实的事实**：
+
+- `interact.rs` 文件头第 1–2 行写着"先选中才能拖"。
+- `canvas.rs` 第 159 行 是 `open_card`。
+- `focus_view.rs`：`:24` 墨色罩 `veil`，`:72` `open`，`:81` `close`。
+- 原型：`board.rs` 的 `press`、`release`、`click`、`step` 里的 `lift`、`tilt`、`open`。
+
+**文件**：`crates/kb-app/src/{interact.rs, canvas.rs, focus_view.rs, board_menu.rs, board_steps.rs}`、`crates/kb-scene/src/{snap.rs, marks.rs, ui.rs}`。
+
+**不做**：`board_page.rs`（归 PD4a）、浮条（PD5）。
+
+**交回**：截图（拖着、打开）；bench 段 3、4、5 的数。
+
+### PD5 浮条、工具条、卡样式（Opus）
+
+**目标**：
+
+- 浮条和底部工具条换成纸条（`Prim::Sheet` + 小样 + 2–4 字名字）。
+- 浮条选项合成一份：种类、固定、衬纸、边框、颜色（同一个调色板）、标题、字号、框的形态和样子、线的样子；连线、围成分区、收进子白板、复制、删除、改名；"⋯"放 `board_act`。
+- 工具条加贴纸。贴纸是一种新实例，皮肤 `sticker`，照 canvas-objects.md 的 A 路。
+
+**已核实的事实**：
+
+- `float_bar/mod.rs` 文件头写着两级浮条，预览走 `Ui.preview`，选项在主题 `[float_bar]`。
+- 调色板在 `kb-ui widgets/palette.rs`。
+
+**文件**：`crates/kb-app/src/{float_bar/*, toolbar.rs, board_act.rs}`、`crates/kb-ui/src/widgets/*`（只改浮条、调色板的画法）、`assets/theme/default.toml`（`[float_bar]`）。
+
+**交回**：截图（选中卡、选中框、选中线、二级展开）。
+
+### PD6a 界面的纸：外壳（Opus，PD2 之后，和 PD3 并行）
+
+**目标**：导航胶囊、聊天面板、搜索浮层、`pop_menu` 菜单、按钮、输入框底都改成 `Prim::Sheet`。高度取自 `[elev.*]`，影子来自同一盏灯；按下的按钮变矮。
+
+**文件**：`crates/kb-ui/src/*`（除 `widgets/palette.rs`）、`crates/kb-app/src/{layers.rs, paint.rs, pop_menu.rs, chat/*, search_overlay.rs}`、`assets/theme/default.toml`（`[ui.*]`）。
+
+**交回**：截图。
+
+### PD6b 界面的纸：各页（Sonnet，和 PD6a 并行）
+
+**目标**：
+
+- 盖层页铺在墙上，页上的块是纸：主页、设置、闪卡、日程、收集盒、阅读、个人页、目录页。
+- 沉浸编辑页是浮在虚化背景前的一张纸。
+
+**文件**：`crates/kb-app/src/{page_shell.rs, page_view.rs, overlays.rs, *_page/*}`、`crates/kb-scene/src/page/*`。
+
+**交回**：截图。
+
+### PD7 收尾（Opus）
+
+**目标**：
+
+- 删 paper-desk.md 第 8 节列的代码和主题段。
+- 改 recursive-expand.md、space.md、restyle-v3.md、ui-redesign.md 里过期的句子，改成指向 paper-desk.md。
+- 跑全套测试和 perf-gate。
+- 出一套给主人看的 `--shots paper`：各缩放级、两种尺寸、打开卡、浮起三层。
+- 批审一次。
+
 ## 待主人定（攒着，一起问）
+
+- 纸桌面（[design/paper-desk.md](design/paper-desk.md) 第 9 节）：聊天栏消息用大纸还是小纸条；拖卡要不要留对齐；深色要不要做成夜里的墙；AI 长出的子白板默认纸板、文件夹还是卡堆。
 
 - 视觉重做 j 的几条已在 2026-11-26 定完，记在 [design/restyle-v3.md](design/restyle-v3.md) 第 5 节末「主人 2026-11-26 定」；只剩页边笔迹（E5）留不留纸边；留白要不要悬停预览（要重排整块白板）。样张已回答的旧问题（红色、连线笔法和两头、照片皮肤、阅读标记和翻页、紧急怎么标、远看小卡）已删。
 
