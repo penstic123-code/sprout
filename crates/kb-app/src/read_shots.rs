@@ -54,6 +54,10 @@ pub fn run(c: &Env) {
     let snap = Arc::new(fake(&layer));
     for size in SIZES {
         let tag = crate::shots::tag(size);
+        // 一本书也没有：顶行的加书钮 + 中央的空书位。
+        let mut empty = Shot::new(&theme, size, Arc::new(Snapshot::default()), &root, &mut books);
+        empty.settle(None);
+        empty.shoot(&mut s, &format!("{tag}-empty"));
         let mut sh = Shot::new(&theme, size, snap.clone(), &root, &mut books);
         sh.settle(None);
         sh.shoot(&mut s, &format!("{tag}-shelf"));

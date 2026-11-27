@@ -215,6 +215,7 @@ impl Overlay for ReadPage {
     }
 
     fn take(&mut self) -> Vec<Effect> {
+        self.out.extend(self.shelf.take().map(Request::Import));
         self.out.drain(..).map(Effect::Send).collect()
     }
 

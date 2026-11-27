@@ -4,7 +4,10 @@
 //! 途中整本书按转到哪儿错切一点（`Prim::Layer` 的仿射）近似透视，不上三维。
 //! 摆放只有 `layout` 一处（纯函数，输入每本此刻的宽高），画法在 `paint`；数全在主题 [ui.read]。
 
-use kb_ui::geom::contains;
+use std::path::PathBuf;
+
+use kb_scene::pencil::Pen;
+use kb_ui::{Icon, geom::contains};
 use kb_domain::Id;
 use kb_motion::Motion;
 use kb_scene::draw::{Paint, Prim, Rect};
@@ -12,7 +15,7 @@ use kb_theme::{ReadRule, Rgba, Theme};
 use kb_ui::{Event, Flags, Ui, id::Id as UiId};
 
 use super::Book;
-use crate::overlays::PageIn;
+use crate::{image_pick::Pick, overlays::PageIn};
 
 fn id(part: &str) -> UiId {
     UiId::new("read_shelf").part(part)
@@ -28,6 +31,8 @@ pub struct Shelf {
     rects: Vec<(Id, Rect)>,
     /// 这一帧封面下的钮打开的是哪本。
     button: Option<Id>,
+    /// 加书的选文件框（选完由 `take` 交出文件，ReadPage 发导入）。
+    pick: Pick<Vec<PathBuf>>,
 }
 
 /// 一本书的书脊宽、书高、封面宽（逻辑像素）：宽按页数，高按书 id 在 tall 里定一个（同一本书总是同样高）。
@@ -89,7 +94,24 @@ impl Shelf {
         let (hx, hy, [hw, hh]) = (f.area[0] + r.head[0] * d, f.area[1] + r.head[1] * d, head.size.map(|v| v * d));
         ui.label([hx, hy, hx + hw, hy + hh], &r.title, "read_head");
         let tx = hx + (head.title.size * r.title.chars().count() as f32 + r.tool_gap) * d;
-        ui.label([tx, hy, tx + hw, hy + hh], &r.count.replace("{}", &books.len().to_string()), "read_count");
+        let count = r.count.replace("{}", &books.len().to_string());
+        ui.label([tx, hy, tx + hw, hy + hh], &count, "read_count");
+        // 加书钮紧跟本数；一本书也没有时，书架中央立一个空书位，点它同样加书。
+        let [bw, bh] = theme.ui_style("read_open", &[]).size.map(|v| v * d);
+        let bx = tx + (theme.ui_style("read_count", &[]).title.size * count.chars().count() as f32 + r.tool_gap) * d;
+        ui.button_as(id("add"), [bx, hy, bx + bw, hy + bh], Some(Icon::Plus), &r.add, "read_open", Flags::default());
+        if books.is_empty() {
+            let (w, h) = (r.slot[0] * d, r.slot[1] * d);
+            let cx = (f.area[0] + f.area[2]) / 2.0;
+            let floor = f.area[1] + (f.area[3] - f.area[1]) * r.floor;
+            let slot = [cx - w / 2.0, floor - h, cx + w / 2.0, floor];
+            let (s, mut edge) = (theme.ui_style("read_slot", &[]), Vec::new());
+            Pen { pencil: &theme.pencil, color: s.stroke.color.0, width: s.stroke.width * d, dpr: d, seed: 0 }.border(&mut edge, slot, s.radius * d, d, false, s.size);
+            ui.prims(edge);
+            if f.input.released && f.input.pointer.is_some_and(|p| contains(slot, p) && ui.top(p) == crate::layers::COVER) {
+                self.pick_books();
+            }
+        }
 
         // 书站的那道软影：整排底下一条模糊的淡影。
         if let (Some(a), Some(z)) = (rects.first(), rects.last()) {
@@ -122,8 +144,21 @@ impl Shelf {
         self.motion.sweep()
     }
 
-    /// 封面下的钮点了：返回要打开的书。
+    /// 开选书框（只认书架读得了的 PDF）。
+    fn pick_books(&mut self) {
+        self.pick.start(|| rfd::FileDialog::new().add_filter("PDF", &["pdf"]).pick_files().unwrap_or_default());
+    }
+
+    /// 选完的书：交给 ReadPage 发导入（导入建书卡，书架从快照里读它）。
+    pub fn take(&mut self) -> Option<Vec<PathBuf>> {
+        self.pick.take().filter(|f| !f.is_empty())
+    }
+
+    /// 加书钮点了开选书框；封面下的钮点了：返回要打开的书。
     pub fn handle(&mut self, events: &[Event]) -> Option<Id> {
+        if events.iter().any(|e| matches!(*e, Event::Clicked(i) if i == id("add"))) {
+            self.pick_books();
+        }
         events.iter().any(|e| matches!(*e, Event::Clicked(i) if i == id("open"))).then_some(self.button).flatten()
     }
 }
