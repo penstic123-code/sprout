@@ -1,5 +1,5 @@
 //! 框和卡这一遍：先画展开的框（框底 / 微缩的纸交叉淡入淡出、框的名字），再画挑出来的每一项，三条路：
-//! 收起的框（近看是目录卡、叠纸，远看是盖满框位置的一块，cover.rs）、远看的卡（中间档、地图档只剩纸和一样认路的东西，glance.rs）、
+//! 收起的框（近看是目录卡、叠纸，远看是盖满框位置的一叠纸，cover.rs）、远看的卡（中间档、地图档还是这张卡，只换纸上的字，glance.rs）、
 //! 近看的卡（目标样式交给 kb-motion 过渡，node.rs）。画的同时记下每项画在哪（drawn.rs）和命中框。
 //! 跨帧留着样式过渡和几样缓存（样式、封面照、远看标题），主题、后台缓存或预览换了一起清。
 
@@ -19,10 +19,8 @@ use crate::{
     glance,
     lod::Far,
     looks::Looks,
-    marks,
     node::NodeView,
     painter::Painter,
-    sheet,
     slots::FootHits,
     space::Shown,
     ui::EditBox,
@@ -191,7 +189,7 @@ impl Cards {
         let pv = Pivot { rect, look, name: &snap.nodes[&item.node].title, tint, paper, entries: children, count: children.len(), title: &title_of, cover, small: p.small, unit: cx.unit_of(p.k), opacity: p.alpha * fade, dpr: cx.dpr, seed: inst.id.seed() };
         let out = if cx.hovered == Some(inst.id) { &mut layers.top } else { &mut layers.items };
         if cx.far != Far::Near {
-            cover::stack(out, &pv, theme);
+            cover::stack(out, &pv, theme, &faces(cx, children, &look.cover));
         } else if drawn.get(p.item).is_some() {
             frame::index_card(out, &pv, theme);
         } else {
@@ -200,7 +198,8 @@ impl Cards {
         Some((rect, End { at: centre(rect), rect, opacity: p.alpha }))
     }
 
-    /// 中间档、地图档（[lod] middle / map）不走皮肤：同一张纸，纸上只剩一样认路的东西（glance.rs）。
+    /// 中间档、地图档（[lod] middle / map）：卡片级的同一张卡（皮肤、卡面、装饰走 node.rs `paint_far`），纸上的字换成放大的标题（glance.rs）。
+    /// 短边小到 [lod] flat 的只剩一块平涂的面。
     fn far(&mut self, cx: &Cx, p: &Pick, faded: bool, fade: f32, out: &mut Vec<Prim>, top: &mut Vec<Prim>) -> Option<(Rect, End)> {
         let (sp, snap, basis, theme, dpr) = (cx.sp, cx.snap, cx.basis, cx.theme, cx.dpr);
         let item = &sp.items[p.item];
@@ -220,26 +219,39 @@ impl Cards {
         }
         let node = &snap.nodes[&item.node];
         let content = &basis.contents[&node.id];
-        // 皮肤写了 far_image 的（照片）远看只剩照片：只有带图的卡才去查皮肤（样式缓存里有），其余的不合并样式。
-        // 图解不开（kb-render 报的）就当没有图：退回白卡 + 色条 + 标题，不留一张白纸。
-        let image = content.image_src.as_ref().filter(|s| !cx.missing.contains(*s) && self.looks.get(theme, Lod::Label, basis, inst, node, [false, false, faded]).1.far_image);
-        // 没有标题的卡（引文）写正文第一行：中间档不留空白的纸（样张同）。
-        let title = Some(content.far_title());
-        // 卡顶色条：所在框的区域色（同框的页签）；不在框里、框没颜色的没有。
-        let strip = sp.spaces[item.space].tint.as_deref().map(|t| theme.color(&theme.lod.strip_color, Some(t)));
-        // 悬停、选中的卡换成带状态的纸（抬起的影、选中框，样式缓存里有），只有这几张查；其余直接用纸形。
+        // 卡片级的样子（皮肤、卡面、标题装饰、悬停选中的影和选中框，样式缓存里有）：远看还是这张卡，只换纸上的字（glance.rs）。
         let (hover, selected) = (cx.hovered == Some(inst.id), cx.ui.selected.contains(&inst.id));
-        let lit = (hover || selected).then(|| self.looks.get(theme, Lod::Card, basis, inst, node, [hover, selected, faded]).0);
-        let paper = lit.as_ref().unwrap_or(paper);
-        let out = if lit.is_some() { top } else { out };
-        let mut pen = Painter::new(out, theme, cx.unit_of(p.k), dpr, inst.id.seed(), p.alpha * fade, centre(rect));
-        glance::paint(&mut pen, rect, paper, image, strip, title.map(|t| (inst.id, t)), &theme.lod, &mut self.titles);
-        if paper.outline.width > 0.0 {
-            let r = sheet::radius(paper, pen.k, rect);
-            let corner = sheet::corner(paper.corner, r, rect, pen.corner_min);
-            marks::outline(pen.out, rect, r, corner, &paper.outline, content.locked, &theme.doodle, dpr, p.alpha * fade);
+        let (mut style, skin, _) = self.looks.get(theme, Lod::Card, basis, inst, node, [hover, selected, faded]);
+        if let Some(z) = inst.size {
+            style.size = z.map(|v| v as f32);
         }
-        Some((rect, end))
+        style.opacity *= p.alpha;
+        let mut quiet = style;
+        glance::quiet(&mut quiet);
+        // 皮肤写了 far_image 的（照片）远看留照片；图解不开（kb-render 报的）就当没有图，退回纸 + 标题，不留一张白纸。
+        let image = content.image_src.as_ref().filter(|s| skin.far_image && !cx.missing.contains(*s));
+        let nv = NodeView {
+            style: &quiet,
+            skin,
+            center: centre(rect),
+            zoom: (cx.zoom * p.k) as f32,
+            dpr,
+            content,
+            kind_name: "",
+            sound: Default::default(),
+            theme,
+            seed: inst.id.seed(),
+            editing: false,
+            missing: false,
+        };
+        let out = if hover || selected { top } else { out };
+        let card = nv.paint_far(out);
+        let mut pen = Painter::new(out, theme, cx.unit_of(p.k) * style.scale, dpr, inst.id.seed(), style.opacity, centre(rect));
+        // 没有标题的卡（引文）写正文第一行：中间档不留空白的纸（样张同）。
+        let todo = (!content.items.is_empty()).then(|| content.items.iter().all(|(_, d)| *d));
+        let face = glance::Face { title: Some((inst.id, content.far_title())), image, todo };
+        glance::paint(&mut pen, (card.0, card.1), card.2, &style, &face, &theme.lod, &mut self.titles);
+        Some((card.0, End { at: centre(card.0), rect: card.0, opacity: p.alpha }))
     }
 
     /// 近看的卡：目标样式（级别、类型、区域、状态合并出来的）交给 kb-motion 过渡后画；页脚的"⋯"画的时候一并给出命中框。
@@ -305,6 +317,27 @@ impl Cards {
         }
         Some((rect, End { at: nv.center, rect, opacity: style.opacity }))
     }
+}
+
+/// 收起的框底下露出的纸：框里卡的卡面色，按出现先后取前 n 种不同的（子框取它的区域淡底；没有纸的自由文字不算）。
+/// 只扫到凑够为止，框里多少张卡都不分配别的。
+fn faces(cx: &Cx, children: &[usize], cover: &kb_theme::theme::FrameCover) -> Vec<kb_theme::Rgba> {
+    let n = cover.sheets.len();
+    let mut out: Vec<kb_theme::Rgba> = Vec::with_capacity(n);
+    for &c in children {
+        let item = &cx.sp.items[c];
+        let fill = match item.frame {
+            Some(f) => cx.theme.color(&cover.base, cx.sp.spaces[f].tint.as_deref()),
+            None => cx.sp.papers[item.paper as usize].fill,
+        };
+        if fill.0[3] > 0.0 && !out.contains(&fill) {
+            out.push(fill);
+            if out.len() == n {
+                break;
+            }
+        }
+    }
+    out
 }
 
 /// 标签级是同一张纸：纸本身（大小、比例、纸色、圆角、纸边、棱、两层影）取这张卡在卡片级、同样状态下的样子

@@ -231,12 +231,15 @@ map           = 4.2
 band          = 0.2
 # 远看的居中标题写在卡宽 84%、卡高 80% 里：整句写得下的最大字号（行数按高），封顶 title_max、不小于 read，read 还写不全才省略号。
 title_room    = [0.84, 0.8]
-# 远看白卡 + 色条（主人 2026-11-26）：标题加粗 title_weight；
-# 卡顶一道所在框区域色的实色条，高 strip × 纸高；不在框里的卡没有色条。
+# 远看的卡还是它自己（主人 2026-11-27）：纸、卡面、装饰照近看，正文不画，标题放大加粗 title_weight；待办标题前一个方框，边长 check[0] × 标题字号，连后面的空占 check[1] × 字号。
 title_max     = 22
 title_weight  = 600
-strip         = 0.08
-strip_color   = "@solid"
+# 远看标题字号按 title_step 一档取整（排版缓存好中）；纸短边小于 plain 只画纸面和影，不画装饰、边框、页签、纸棱。
+title_step    = 2
+plain         = 40
+check         = [0.72, 1.15]
+# 远看标题底下的标题装饰（荧光笔 / 下划线，同近看）淡到 mark 成：一屏几十张卡时整片色条太闹。
+mark          = 0.55
 # 标题读得出的最小屏上字号：卡上的标题小于它就不写（只剩纸）；一个框里的卡多半小于它，这个框就收成一块（[frame.cover]），每个框各自判。
 read          = 9
 # 纸形的短边小到 flat 屏幕像素就只剩一块平涂的面（影、棱、字都不画）：几像素的卡上分辨不出，一屏几千张时却是开销的大头。
@@ -392,7 +395,7 @@ outline = { width = "$w_sel", off = "$sel_off", color = "$ink", faint = "$ink4",
 opacity = "$o_faded"
 
 # 标签级是同一张纸：纸的大小、纸色、圆角、纸边、棱、两层影都取这张卡在卡片级的样子（kb-scene board.rs same_paper），
-# 这里只写纸上的字和状态：一到两行标题（卡面、标题装饰同卡片级），正文和元信息隐去。中间档、地图档不走皮肤（kb-scene board.rs glance、cover.rs）。
+# 这里只写纸上的字和状态：一到两行标题（卡面、标题装饰同卡片级），正文和元信息隐去。中间档、地图档还是卡片级这张卡，只换纸上的字（kb-scene glance.rs），框收成一叠（cover.rs）。
 [node.label]
 fixed     = 0
 padding   = "$s24"
@@ -1117,7 +1120,7 @@ color = "$ink"
 width = "$w_line"
 dash  = [5, 4]
 
-# 图解不开（文件不在、坏图）时照片卡近看的图位：桌面色底（fill2）上居中一枚淡墨的图片线图，屏上 20 px、线宽 $w_line；远看退回白卡 + 标题。
+# 图解不开（文件不在、坏图）时照片卡近看的图位：桌面色底（fill2）上居中一枚淡墨的图片线图，屏上 20 px、线宽 $w_line；远看退回纸 + 标题。
 [photo]
 glyph = "image"
 size  = 20
@@ -3416,13 +3419,12 @@ stack      = { back = "$paper", turns = [-1.2, 0.8], offsets = [[3, 5], [6, 9]],
 
 # 远看收成一块（框里的卡标题多半小于 [lod] read，每个框各自判；远看时目录卡、超上限收起的框也画成这样）：框画成一叠卡（同闪卡牌组），
 # 盖满框自己的位置——同一个中心、同样大，缩放时不挪不缩，只换样子；里面的卡一张都不出图元（ui-redesign.md「远看规矩」细节档）。
-# 卡面圆角同卡（样张 14），区域实色页签 44 × 7（离左边 14，圆角 5），底下露两张各 5（两边各收 2、4），都是屏上像素；块窄到页签占不下左半边时页签和底下的纸一起按比例收。棱和落影取 elev。
-# 封面：框里有照片 → 第一张铺上部 56%；没有 → 卡面换成区域淡底（@tint）。
-# 字的一组竖着排、在字区（照片下那截 / 整张卡面）横竖居中：图标在上（用户在浮条"封面"里挑的线图 glyphs，没挑用 icon，区域工具的图标），
-# 名字在中间、最多 max_lines 行、每行居中，张数小字在最下。图标边长 glyph[0] × 名字字号，线宽 glyph[1]，@line；
-# 名字只写"·"前那段，取整组放得进卡宽 fit[0]、卡高 fit[1] 的最大字号（不设上限：大框大字）——什么都不探出卡边；放不下 [lod] read 就一个字都不写，只剩色块；
-# 小于 name_min 就不画图标、把地方让给字。name.size 只定张数和名字的字号比例。
-# 图标、名字、张数之间空 apart × 名字字号。
+# 一叠真纸（主人 2026-11-27）：卡面圆角同卡（样张 14），区域实色页签 44 × 7（离左边 14，圆角 5），底下露三张 sheets = [往下, 两边收, 横移]，错开一点；
+# 纸色取框里卡的卡面（前三种不同的），不够用 sheet。都是屏上像素；块窄到页签占不下左半边时页签、底下的纸、圆角一起按比例收。棱和落影取 elev。
+# 卡面是纸，上部 56% 是封面：框里有照片 → 第一张；没有 → 区域淡底（base = @tint）+ 居中图标（用户在浮条"封面"里挑的线图 glyphs，没挑用 icon），
+# 图标边长 glyph[0] × 封面短边、最大 glyph[2]，线宽 glyph[1]，@line，小于 name_min 不画。
+# 封面下那截纸写名字（最多 max_lines 行、每行居中）和张数小字，横竖居中；名字只写"·"前那段，取整组放得进字区宽 fit[0]、高 fit[1] 的最大字号（不设上限：大框大字），
+# 放不下 [lod] read 就不写。name.size 只定张数和名字的字号比例；名字和张数之间空 apart × 名字字号。
 [frame.cover]
 elev         = "card"
 face         = "$paper"
@@ -3431,14 +3433,14 @@ corner       = "$corner"
 tab          = [14, 44, 7, 5]
 tab_color    = "@solid"
 sheet        = "$paper"
-sheets       = [[5, 2], [10, 4]]
+sheets       = [[6, 2, 4], [11, 4, -3], [16, 6, 2]]
 sheet_shadow = { blur = 1.5, dy = 1, spread = 0, color = "mix($shade, $clear, 0.83)" }
 photo        = 0.56
 photo_fill   = "$desk"
 base         = "@tint"
 glyphs       = ["g_read", "g_write", "g_work", "g_idea", "g_run", "g_course", "g_film", "g_cook", "g_garden", "g_money", "g_jp", "g_people", "g_ideas"]
 icon         = "frame"
-glyph        = [1.1, 1.6]
+glyph        = [0.42, 1.6, 64]
 glyph_color  = "@line"
 name         = { size = 24, weight = "$w_medium", color = "$paper_ink", opacity = 1, line_height = "$lh_tight", max_lines = 3, font = "$font_ui", tracking = 0.08 }
 count        = { size = 13, weight = "$w_regular", color = "$paper_ink3", opacity = 1, line_height = "$lh_tight", max_lines = 1, font = "$font_ui", tracking = 0.04 }

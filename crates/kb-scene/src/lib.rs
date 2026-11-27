@@ -6,6 +6,7 @@ pub mod basis;
 pub mod board;
 pub mod budget;
 pub mod card_columns;
+pub mod card_ink;
 pub mod channel;
 pub mod components;
 pub mod content;
