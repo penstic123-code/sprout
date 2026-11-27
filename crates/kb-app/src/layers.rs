@@ -27,10 +27,12 @@ pub const PAGE: Layer = Layer(6);
 pub const CHAT: Layer = Layer(7);
 /// 顶部导航。
 pub const NAV: Layer = Layer(8);
+/// 播放（play_view.rs）：整窗压一层深墨，导航、聊天栏都在下面，只看卡；从播放里打开的聚焦看也画在这一格（在播放之后画，压在上面）。
+pub const PLAY: Layer = Layer(9);
 /// 搜索浮层：蒙层盖住包括导航在内的整窗。
-pub const SEARCH: Layer = Layer(9);
+pub const SEARCH: Layer = Layer(10);
 /// 拖文件进窗的蒙层（drop_overlay.rs）：整窗，比搜索还高（拖着文件时搜索不会开着）。
-pub const DROP: Layer = Layer(10);
+pub const DROP: Layer = Layer(11);
 
 /// 这一帧 kb-ui 要的那几样。
 pub struct Pass<'a> {

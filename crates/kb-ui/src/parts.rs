@@ -30,7 +30,7 @@ pub const PARTS: &[&str] = &[
     "me_stub", "menu", "menu_item", "menu_item_hover", "menu_item_selected", "nav", "nav_corner", "nav_item", "nav_item_selected",
     "nav_strip", "nav_tint", "page_ink_orphan", "page_paper", "page_path", "page_path_current", "page_path_dot", "page_pen",
     "page_record", "page_scroll", "page_scroll_on", "page_scroll_thumb", "page_scroll_tick", "page_status", "palette", "palette_cell", "palette_cell_selected", "palette_hue", "palette_mark", "palette_sv",
-    "plan_switch", "proposal_accept", "proposal_decline", "read_count", "read_cover_dark", "read_cover_light", "read_floor",
+    "plan_switch", "play_bar", "play_count", "proposal_accept", "proposal_decline", "read_count", "read_cover_dark", "read_cover_light", "read_floor",
     "read_head", "read_open", "read_pages", "read_slot", "read_spine_dark", "read_spine_light", "recall", "recall_bar", "recall_card",
     "recall_card_tab", "recall_cover", "recall_dot", "recall_enter", "recall_filter", "recall_float", "recall_folder",
     "recall_front", "recall_hit", "recall_key", "recall_meter", "recall_peek", "recall_peek_line", "recall_peek_rule",

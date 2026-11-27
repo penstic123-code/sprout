@@ -109,7 +109,7 @@ impl<'a> Shot<'a> {
         let dpr = self.stage.view.dpr as f32;
         let pass = Pass { theme, input: &input, dpr, now: self.now, reduced: false, win: [w, h], search: None, zen: false };
         let card = self.focus.hidden().and_then(|i| self.stage.board.index().rect(i));
-        let f = In { theme, snap: self.snap, area: [0.0, 0.0, w, h], win: [w, h], input: &input, root: None, now: self.now, reduced: false, dpr, card };
+        let f = In { theme, snap: self.snap, area: [0.0, 0.0, w, h], win: [w, h], input: &input, root: None, now: self.now, reduced: false, dpr, card, layer: crate::layers::COVER };
         let mut busy = false;
         let focus = &mut self.focus;
         let (_, mut out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| busy = focus.frame(ui, &f));

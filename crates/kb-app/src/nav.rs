@@ -23,8 +23,8 @@ impl BoardPage {
     /// Esc（盖层页开着时键盘不到这里，交给那一页的 `Overlay::back`）：编辑页开着就关上它（从聚焦看展开的就回到聚焦看）；聚焦看开着就飞回原位；托盘开着就收起；聚焦就返回上一层聚焦；树状图开着就关；连线中取消连线；右键菜单开着就收起、浮条展开着就回一级；
     /// 还有选中的就清掉选中；都没有才飞出一层框。
     pub fn escape(&mut self, cx: &mut Cx) {
-        // 编辑页开着时 Esc 先关它，再是聚焦看。
-        if self.page.close() || self.focus.close() {
+        // 编辑页开着时 Esc 先关它，再是聚焦看，再是播放（在子框里先退出这一层）。
+        if self.page.close() || self.focus.close() || self.play_view.escape() {
         } else if self.tray.close() {
         } else if self.spot.active() {
             let h = Self::here(cx);

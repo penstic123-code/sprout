@@ -192,14 +192,7 @@ fn image(p: &mut Painter, s: &NodeStyle, c: &Content, b: Room, al: Align, skin: 
     p.fill(&path::rect(rect, 0.0), s.fill2, kb_theme::FillMode::Solid);
     // 解不开的图：图位正中一枚淡墨的图片线图（[photo]），不是一块空白。
     match &c.image_src {
-        Some(_) if card.missing => {
-            let ph = &p.theme.photo;
-            if let Some(g) = p.theme.doodle.get(&ph.glyph) {
-                let size = ph.size * p.dpr;
-                let at = [(rect[0] + rect[2] - size) / 2.0, (rect[1] + rect[3] - size) / 2.0];
-                crate::doodle::paint(p.out, g, at, size, &crate::doodle::Ink { ink: ph.color.alpha(p.opacity), paper: [0.0; 4], tint: None, width: ph.width * p.dpr });
-            }
-        }
+        Some(_) if card.missing => placeholder(p, rect),
         Some(src) => p.image(rect, src),
         None => {}
     }
@@ -207,6 +200,16 @@ fn image(p: &mut Painter, s: &NodeStyle, c: &Content, b: Room, al: Align, skin: 
         p.out.push(Prim::Unclip);
     }
     h
+}
+
+/// 解不开的图：图位 rect 正中一枚淡墨的图片线图（[photo]）。白板上的照片卡和页上的照片（page/photo.rs）同这一处。
+pub(crate) fn placeholder(p: &mut Painter, rect: Rect) {
+    let ph = &p.theme.photo;
+    if let Some(g) = p.theme.doodle.get(&ph.glyph) {
+        let size = ph.size * p.dpr;
+        let at = [(rect[0] + rect[2] - size) / 2.0, (rect[1] + rect[3] - size) / 2.0];
+        crate::doodle::paint(p.out, g, at, size, &crate::doodle::Ink { ink: ph.color.alpha(p.opacity), paper: [0.0; 4], tint: None, width: ph.width * p.dpr });
+    }
 }
 
 /// 卡本身（满版照片要裁进去）：屏上矩形、[圆角, 角形 k]；missing：这张卡的图渲染器解不开（kb-render 报的，图位画占位）。

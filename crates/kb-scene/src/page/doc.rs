@@ -36,6 +36,8 @@ pub struct Photo {
     /// 库里的相对路径；网址这类不在库里的是 None，只画空图位。
     pub src: Option<Arc<str>>,
     pub aspect: f32,
+    /// 文件读不到（不在库里、读不出尺寸）：图位画淡墨的图片线图（[photo]），不是一块空白。
+    pub missing: bool,
 }
 
 /// 关系的一行：类别词 + 几个名字。
@@ -72,8 +74,8 @@ impl Doc {
             .filter_map(|(i, b)| match &b.kind {
                 Kind::Image { dest } => {
                     let src = kb_domain::media::path(dest).map(Arc::<str>::from);
-                    let aspect = src.as_deref().and_then(&mut *aspect).unwrap_or(blank);
-                    Some((i, Photo { src, aspect }))
+                    let known = src.as_deref().and_then(&mut *aspect);
+                    Some((i, Photo { src, aspect: known.unwrap_or(blank), missing: known.is_none() }))
                 }
                 _ => None,
             })

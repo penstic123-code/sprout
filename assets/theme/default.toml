@@ -363,6 +363,8 @@ subboard_fly  = { ms = 320, ease = "std" }
 subboard_fade = { ms = 260, ease = "std" }
 # 聚焦看：卡从板上飞到中间放大 / 飞回原位，墨色罩同时淡入淡出（kb-app focus_view.rs）。
 focus_view    = { ms = 280, ease = "std" }
+# 播放：进出时墨色罩和卡一起淡入淡出（kb-app play_view.rs；左右切换走 [motion.spring.play]）。
+play_view     = { ms = 280, ease = "std" }
 # 编辑页在铺满和一半之间切换（长成整页、缩回卡片是下面的 [motion.page]）。
 page_half = { ms = 260, ease = "out_cubic" }
 # 编辑页打字时跟着光标往下滑（滚轮不走它，直接到）。
@@ -2435,6 +2437,11 @@ rest      = 0.0005
 stiffness = 200
 damping   = 0.9
 rest      = 0.002
+# 播放左右切换：量是"第几张"（小数 = 滑到一半），不回弹。
+[motion.spring.play]
+stiffness = 210
+damping   = 0.95
+rest      = 0.001
 
 # 顶部导航（design/ui-redesign.md「导航和对话栏」，kb-ui navbar.rs）。整条：size[0] 是右上圆钮离窗口右边，size[1] 是整条的高
 # （聊天面板、面包屑从它下面开始），padding 是圆钮之间的空。
@@ -3459,6 +3466,38 @@ side   = "$s24"
 max_h  = 0.8
 pad    = ["$s28", "$s28"]
 veil   = "$ink24"
+# 播放（kb-app play_view.rs）：中间那张宽同 [ui.focus]、至少 min_h 倍宽高；两边那张缩小、压一层墨、悬在左右露一半；row 是读的顺序里算同一行的上下差（世界像素）。
+[ui.play]
+min_h      = 0.5
+side_scale = 0.78
+side_shade = 0.22
+side_gap   = "$s48"
+stack      = "$s6"
+veil       = "mix($ink, $clear, 0.07)"
+bar_gap    = "$s24"
+wheel      = 80
+fling      = 0.18
+rubber     = 0.3
+row        = 120
+# 播放下面那条：一枚浮起的小胶囊，‹ 3 / 12 ›（钮用 icon_button，字取 play_count）。
+[ui.play_bar]
+size    = [148, 40]
+radius  = "$r_pill"
+padding = "$s4"
+fill    = "$face"
+elev    = "ctl"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+[ui.play_count]
+size    = [0, 32]
+padding = 0
+fill    = "$clear"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1, tracking = 0.06 }
+opacity = 1
+scale   = 1
 [ui.focus_text]
 title   = { size = "$t_page", weight = "$w_medium", color = "$paper_ink", opacity = 1, line_height = 1.3, font = "$font_title" }
 heading = { size = "$t_title", weight = "$w_medium", color = "$paper_ink", opacity = 1, line_height = 1.5, font = "$font_body" }

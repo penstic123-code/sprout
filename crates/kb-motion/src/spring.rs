@@ -50,6 +50,16 @@ impl Springs {
         t.x
     }
 
+    /// 拖着时位置直接跟手（不追、不滞后）：x 是此刻手指对应的位置，速度按上一帧到这一帧算，松手后 `drive` 带着这个速度接着走。
+    pub fn hold(&mut self, key: u64, x: f32, dt: f32) -> f32 {
+        let t = self.tracks.entry(key).or_insert(Track { x, v: 0.0, to: x, seen: true });
+        if dt > 0.0 {
+            t.v = (x - t.x) / dt;
+        }
+        (t.x, t.to, t.seen) = (x, x, true);
+        x
+    }
+
     /// key 此刻的速度（每秒）；没有这个 key 是 0。拖动时顺着运动方向倾斜读它。
     pub fn velocity(&self, key: u64) -> f32 {
         self.tracks.get(&key).map_or(0.0, |t| t.v)
