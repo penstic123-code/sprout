@@ -357,7 +357,7 @@ impl Board {
         let mut picks = Vec::new();
         let mut opened = std::mem::take(&mut self.opened);
         let skip = self.pull.update(&cx, cull.key);
-        let input = walk::Input { sp, snap, cur, view, theme, level, far: far != Far::Near, now, skip, drag: ui.drag };
+        let input = walk::Input { sp, snap, cur, view, theme, level, far: far != Far::Near, now, skip, drag: ui.drag, shift: ui.shift };
         self.walk.run(&input, &mut picks, &mut opened);
         self.counts = (picks.len(), opened.len());
         self.pull.push(&cx, &mut picks);

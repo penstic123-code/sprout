@@ -53,6 +53,7 @@ pub fn run(c: &crate::shots::Env) {
     // AI 演示：另一个会话里跑一轮带 demo_step 的假模型（aidemo_shots.rs），演示条和步骤片用它的事件。
     let demo = crate::aidemo_shots::turn(&engine, &settings, region);
     let snap = feed.load_full();
+    let after_demo = snap.clone();
 
     // 每日整理：放几张草稿，跑一次整理（没有密钥时用的假整理模型），"整理"会话进会话列表，打开能看到摘要。
     drafts(&engine, &["随手记一", "随手记二", "随手记三"]);
@@ -121,6 +122,10 @@ pub fn run(c: &crate::shots::Env) {
 
     // 整窗：聊天栏 + 白板 + 工具条 + 面包屑，用一轮之后的快照。
     crate::full_shots::run(s, theme, &engine, &snap, &after_turn);
+    // AI 演示的白板这边（会往库里再写：主白板上的一轮、保留演示板），所以放在最后。
+    if let Some(d) = &demo {
+        crate::aidemo_board_shots::run(s, theme, &engine, &settings, &ai, d, &after_demo);
+    }
 }
 
 /// 画一张：先静止一帧，依次做 steps 里的改动（每步一帧），最后等过渡走完再取一帧。

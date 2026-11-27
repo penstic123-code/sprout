@@ -7,7 +7,6 @@
 use std::collections::{HashMap, HashSet};
 
 use kb_domain::{excerpt, prop, Id, RelationKind, Snapshot, Status};
-use kb_layout::place::{free_spot, Rect};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -59,12 +58,9 @@ fn item(cx: &Cx, id: Id, chars: usize) -> Value {
     json!({ "id": id, "title": n.title, "kind": n.kind, "status": n.status.word(), "ts": ts(id), "text": text, "file": file, "dest": dest })
 }
 
-/// 照建议放过去时的落点（excerpt 的 board 也用它）：区域根空间里离已有卡的中心最近的空位（同 nest.rs 进框找空位，`[space] slot` 当卡的大小）。
+/// 照建议放过去时的落点（excerpt 的 board 也用它）：区域根空间里离已有卡的中心最近的空位（spot.rs，`[space] slot` 当卡的大小）。
 pub(super) fn spot(cx: &Cx, region: Id) -> [f64; 2] {
-    let s = &cx.settings.space;
-    let taken: Vec<Rect> = cx.snap.instances.iter().filter(|i| i.region == region && i.parent.is_none() && !kb_domain::demo::hidden(cx.snap, i)).map(|i| Rect { c: i.pos, s: i.size.unwrap_or(s.slot) }).collect();
-    let centre = if taken.is_empty() { [0.0; 2] } else { [0, 1].map(|a| taken.iter().map(|r| r.c[a]).sum::<f64>() / taken.len() as f64) };
-    free_spot(centre, s.slot, &taken, s.pad)
+    crate::spot::free_in(cx.snap, &cx.settings.space, region, None, None, cx.settings.space.slot)
 }
 
 /// 收集盒里的白板：区域上有卡、而且全是草稿；加上没保留的演示板（带 frame）。新的在前（区域 id 里的时间）。first：开它时镜头对准的那张；book：读书白板的书卡（别的白板是 null）。

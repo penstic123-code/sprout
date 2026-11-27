@@ -25,10 +25,10 @@ impl BoardPage {
             Act::Keep(board) => _ = cx.out.send(Request::KeepDemo { board, centre: crate::focus::home(cx.snap) }),
             Act::Remove(board) => _ = cx.out.send(Request::RemoveDemo(board)),
             Act::Follow => self.ai.resume(),
-            Act::Accept => self.ai.changed = None,
+            Act::Accept => cx.chat.changed = None,
             Act::Revert => {
-                if let Some((ops, _)) = self.ai.changed.take() {
-                    cx.out.send(Request::Revert(ops));
+                if let Some(c) = cx.chat.changed.take() {
+                    cx.out.send(Request::Revert(c.ops));
                 }
             }
         }

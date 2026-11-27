@@ -1,8 +1,9 @@
 //! 非命令工具 `demo_step`（design/ai-demo.md「做法」「目标白板」）：在这一条的目标白板上摆出这一步讲到的卡，返回消息里插的步骤块。
 //! 目标白板由用户的星芒钮定（`Target`，随消息交来）：没选 = 会话自己的演示板（没有接着用的就先建：`kind: ai_demo` 的枢纽卡 +
 //! 根空间一个带 `frame = "ai_demo"` 覆盖的实例）；新演示白板 = 这一条里另开一块；主白板 / 某块白板 = 直接摆在那块板上。
-//! 写入全走命令层的一个 batch（actor = AI，权限照查）。还不在那块板上的卡按命令设置 `[ai_demo]` 的格子 `place` 进去，
-//! 每一步从板上已有东西的下一行起。已有的卡放的是另一个实例，原卡不动；新草稿第一次放进来，包含关系照常由 `nest::follow` 给。
+//! 写入全走命令层的一个 batch（actor = AI，权限照查）。还不在那块板上的卡按命令设置 `[ai_demo]` 的格子 `place` 进去：
+//! 演示板上每一步从板上已有东西的下一行起（板是 AI 自己的）；用户的白板上这一步的格子整块找一个空位（kb-command `free_in`，
+//! 近点 = 这一步讲到的、已经在板上的卡），永远不压用户的东西。已有的卡放的是另一个实例，原卡不动；新草稿第一次放进来，包含关系照常由 `nest::follow` 给。
 
 use std::sync::Mutex;
 
@@ -70,7 +71,20 @@ pub fn run(engine: &Engine, ctx: &Ctx, mut args: Value, last: &Mutex<Turn>) -> R
     };
     let on_board = |c: &Id| space.is_some_and(|(s, _)| snap.instances.iter().any(|i| i.node == *c && i.region == s.region() && i.parent == s.parent()));
     let new: Vec<Id> = cards.iter().copied().filter(|c| !on_board(c)).collect();
-    let origin = space.map_or([0.0; 2], |(s, _)| next_row(&snap, s, grid.pitch));
+    let demo_space = |s: Space| s.parent().and_then(|f| snap.instance(f)).and_then(|f| snap.nodes.get(&f.node)).is_some_and(demo::is_demo);
+    let origin = match space {
+        Some((s, _)) if !demo_space(s) && !new.is_empty() => {
+            // 用户的白板：这一步的格子当一整块找空位，格子的左上那格的中心就是起点。
+            let (cols, rows) = (new.len().min(grid.cols).max(1), new.len().div_ceil(grid.cols.max(1)));
+            let size = [cols as f64 * grid.pitch[0], rows as f64 * grid.pitch[1]];
+            let here: Vec<[f64; 2]> = snap.instances.iter().filter(|i| cards.contains(&i.node) && i.region == s.region() && i.parent == s.parent()).map(|i| i.pos).collect();
+            let near = (!here.is_empty()).then(|| [0, 1].map(|a| here.iter().map(|p| p[a]).sum::<f64>() / here.len() as f64));
+            let c = kb_command::free_in(&snap, &engine.settings().space, s.region(), s.parent(), near, size);
+            [c[0] - (size[0] - grid.pitch[0]) / 2.0, c[1] - (size[1] - grid.pitch[1]) / 2.0]
+        }
+        Some((s, _)) => next_row(&snap, s, grid.pitch),
+        None => [0.0; 2],
+    };
     for (n, c) in new.iter().enumerate() {
         let pos = [origin[0] + (n % grid.cols) as f64 * grid.pitch[0], origin[1] + (n / grid.cols) as f64 * grid.pitch[1]];
         let mut a = json!({ "node": c.to_string(), "pos": pos });

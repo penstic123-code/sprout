@@ -1,6 +1,6 @@
 //! 画白板这边的 AI 演示（规则在 ai_board.rs）：正在讲的卡外一圈很淡的紫光（`[ai_demo] ring`、`ring_width`，不加光点）、
 //! 卡角小号（第几步）、板上一排图标钮（指着出名字）：演示板上 = 保留 · 拿掉（· 跟随，停了跟随时）；
-//! 别的板上一轮 AI 改过 = 「AI 改了 N 张」+ 保留 · 撤回。只画和认点了哪颗，做什么在 board_page.rs。
+//! 被 AI 这一轮改过的板上（`ChatPane::changed` 的 boards 里有当前空间）=「AI 改了 N 张」+ 保留 · 撤回。只画和认点了哪颗，做什么在 board_page.rs。
 
 use kb_domain::{demo, Id, Snapshot};
 use kb_scene::{
@@ -34,12 +34,15 @@ fn id(name: &str) -> kb_ui::Id {
     kb_ui::Id::new("ai_board").part(name)
 }
 
-/// 这一帧板上出哪几颗钮、前面写什么字。here 是当前空间（框实例），演示板就是它的枢纽卡。
-fn row(ai: &AiBoard, snap: &Snapshot, here: Option<Id>) -> (Option<String>, Vec<(&'static str, Icon, &'static str)>) {
+/// 这一帧板上那排：前面写的字和几颗钮。
+pub type Row = (Option<String>, Vec<(&'static str, Icon, &'static str)>);
+
+/// 这一帧板上出哪几颗钮、前面写什么字。here 是当前空间（框实例，None = 根空间），演示板就是它的枢纽卡。
+pub fn row(ai: &AiBoard, chat: &ChatPane, snap: &Snapshot, here: Option<Id>) -> Row {
     let board = here.and_then(|f| snap.instance(f)).map(|i| i.node).filter(|n| snap.nodes.get(n).is_some_and(demo::is_demo));
-    match (board, &ai.changed) {
+    match (board, chat.changed.as_ref().filter(|c| c.boards.contains(&here))) {
         (Some(_), _) => (None, [KEEP, REMOVE].into_iter().chain(ai.paused().then_some(FOLLOW)).collect()),
-        (None, Some((_, n))) => (Some(format!("AI 改了 {n} 张")), vec![KEEP, REVERT]),
+        (None, Some(c)) => (Some(format!("AI 改了 {} 张", c.n)), vec![KEEP, REVERT]),
         (None, None) => (None, Vec::new()),
     }
 }
@@ -72,21 +75,23 @@ pub fn marks(chat: &ChatPane, ai: &AiBoard, snap: &Snapshot, board: &Board, here
 }
 
 /// 板上那排钮（白板露出来那块的顶上居中）。
-pub fn buttons(ui: &mut Ui, ai: &AiBoard, snap: &Snapshot, here: Option<Id>, theme: &Theme, area: [f32; 4], d: f32, m: &mut Measure) {
-    let (label, keys) = row(ai, snap, here);
+pub fn buttons(ui: &mut Ui, (label, keys): Row, theme: &Theme, area: [f32; 4], d: f32, m: &mut Measure) {
     if keys.is_empty() {
         return;
     }
     let b = theme.ui_style("icon_button", &[]);
     let (side, gap) = (b.size[0] * d, b.padding * d);
-    let text = label.as_deref().map_or(0.0, |t| paint::width(m, theme, t, &theme.ui_style("board_count", &[]).title) * d + gap);
+    // 字宽向上取整再多一点（同 kb-ui chips.rs）：正好等宽时排版的舍入会把最后一个字挤掉。
+    let text_w = label.as_deref().map_or(0.0, |t| (paint::width(m, theme, t, &theme.ui_style("board_count", &[]).title).ceil() + 1.0) * d);
+    let text = if label.is_some() { text_w + gap } else { 0.0 };
     let w = text + keys.len() as f32 * side + (keys.len() as f32 + 1.0) * gap;
     let top = area[1] + gap * 2.0;
     let left = (area[0] + area[2] - w) / 2.0;
     let bar: Rect = [left, top, left + w, top + side + gap];
     ui.surface(id("bar"), bar, "float_bar");
     if let Some(t) = &label {
-        ui.label([left + gap, top, left + gap + text, top + side + gap], t, "board_count");
+        // 字只占量出来的那么宽（`label` 会按部件的 padding 往里缩，这一条没有那块空）。
+        ui.label_centered([left + gap, top, left + gap + text_w, top + side + gap], t, "board_count");
     }
     for (k, (name, icon, tag)) in keys.into_iter().enumerate() {
         let x = left + gap + text + k as f32 * (side + gap);

@@ -6,8 +6,8 @@ use kb_domain::Actor;
 use serde_json::{Value, json};
 
 /// 以用户身份执行一条命令（截图里造"又改过一次"、"整理之后用户确认过"用）。
-pub fn act(engine: &Engine, name: &str, args: Value) {
-    engine.exec(name, args, &Ctx::new(Actor::User)).expect("截图里执行命令失败");
+pub fn act(engine: &Engine, name: &str, args: Value) -> Value {
+    engine.exec(name, args, &Ctx::new(Actor::User)).expect("截图里执行命令失败")
 }
 
 /// 往白板上放几张草稿。

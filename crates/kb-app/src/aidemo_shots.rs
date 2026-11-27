@@ -47,6 +47,26 @@ pub fn turn(engine: &Arc<Engine>, settings: &Settings, region: Id) -> Option<Dem
     Some(Demo { session, events, idle })
 }
 
+impl Demo {
+    /// 这一轮每一步讲到的卡（按先后）。
+    pub fn steps(&self) -> Vec<Vec<Id>> {
+        self.events.iter().filter_map(|e| if let SessionEvent::DemoStep { cards, .. } = e { Some(cards.clone()) } else { None }).collect()
+    }
+
+    /// 演示这一轮的聊天栏：讲完的（两步实底 + 一步空心），或这一轮还在讲的（最后一片墨色，挂一轮没收尾的会话，它的事件不取）。
+    pub fn pane(&self, ai: &Arc<AiInfo>, live: bool) -> ChatPane {
+        let mut p = ChatPane { ai: ai.clone(), ..ChatPane::default() };
+        p.entries.push(crate::chat::Entry::User("一步一步讲讲这两张".into()));
+        for e in self.events.iter().filter(|e| !live || !matches!(e, SessionEvent::Done(_))).cloned() {
+            p.apply(e);
+        }
+        if live {
+            p.started(kb_domain::Session { id: self.session, title: String::new() }, self.idle.start(self.session, None, String::new(), Default::default(), Arc::new(|| {})), None);
+        }
+        p
+    }
+}
+
 /// 一种窗口大小下的全部 AI 演示截图。base：一轮之后的聊天栏；region：那一轮建的区域（选中它和里面两张卡）。
 #[allow(clippy::too_many_arguments)]
 pub fn chat(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, size: (u32, u32, f64), tag: &str, ai: &Arc<AiInfo>, base: &dyn Fn() -> ChatPane, region: Id, demo: Option<&Demo>) {
@@ -57,19 +77,19 @@ pub fn chat(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, size: (u32, u3
     let on_board = |p: &mut ChatPane| p.set_board(picks.iter().copied(), Some(region));
 
     // 选中的小片 + 安静的星芒片（「★ 演示白板」）+ 打了一半的话。
-    let mut sel = ChatPane { ai: ai.clone(), entries: base().entries, ..ChatPane::default() };
+    let mut sel = base();
     on_board(&mut sel);
     shoot(s, snap, theme, size, &format!("chat-picks-{tag}"), &mut sel, &[typed]);
     // 点掉一枚（×）：少一枚。
     sel.dismissed.insert(picks[0]);
     shoot(s, snap, theme, size, &format!("chat-picks-removed-{tag}"), &mut sel, &[]);
     // 星芒片点亮：目标是这块白板（区域名 + ×），选中的小片接在后面。
-    let mut lit = ChatPane { ai: ai.clone(), entries: base().entries, target: Target::Board(region), ..ChatPane::default() };
+    let mut lit = ChatPane { target: Target::Board(region), ..base() };
     on_board(&mut lit);
     shoot(s, snap, theme, size, &format!("chat-star-lit-{tag}"), &mut lit, &[typed]);
 
     // 星芒菜单：点星芒片（先画一帧知道片在哪）。
-    let mut menu = ChatPane { ai: ai.clone(), entries: base().entries, ..ChatPane::default() };
+    let mut menu = base();
     on_board(&mut menu);
     shoot(s, snap, theme, size, &format!("chat-star-quiet-{tag}"), &mut menu, &[]);
     let chip = menu.picker.drawn().0.expect("星芒片画了");
@@ -87,25 +107,13 @@ pub fn chat(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, size: (u32, u3
 
     // 演示条：讲完的（两步实底 + 一步空心），和这一轮还在讲的（最后一片墨色）。
     if let Some(d) = demo {
-        let mut done = ChatPane { ai: ai.clone(), ..ChatPane::default() };
-        done.entries.push(crate::chat::Entry::User("一步一步讲讲这两张".into()));
-        for e in d.events.iter().cloned() {
-            done.apply(e);
-        }
-        shoot(s, snap, theme, size, &format!("chat-steps-{tag}"), &mut done, &[]);
-        let mut live = ChatPane { ai: ai.clone(), ..ChatPane::default() };
-        live.entries.push(crate::chat::Entry::User("一步一步讲讲这两张".into()));
-        for e in d.events.iter().filter(|e| !matches!(e, SessionEvent::Done(_))).cloned() {
-            live.apply(e);
-        }
-        // 还在讲：挂上一轮还没收尾的会话（只为"正在讲"的样子；它的事件不取）。
-        live.started(kb_domain::Session { id: d.session, title: String::new() }, d.idle.start(d.session, None, String::new(), Default::default(), Arc::new(|| {})), None);
-        shoot(s, snap, theme, size, &format!("chat-steps-live-{tag}"), &mut live, &[]);
+        shoot(s, snap, theme, size, &format!("chat-steps-{tag}"), &mut d.pane(ai, false), &[]);
+        shoot(s, snap, theme, size, &format!("chat-steps-live-{tag}"), &mut d.pane(ai, true), &[]);
     }
 
     // 拖宽：抓住右边缘往左拖一截（面板变窄，细轨、刻度、宽度签）；再拖过最窄（签写"收起"）；松手后收起。
     let grip = |p: &ChatPane| layers::chat_grip(theme, layers::chat_panel(theme, p.side(theme).unwrap_or(0.0), win, dpr), dpr);
-    let mut drag = ChatPane { ai: ai.clone(), entries: base().entries, ..ChatPane::default() };
+    let mut drag = base();
     let g = grip(&drag);
     let (x0, y) = ((g[0] + g[2]) / 2.0, (g[1] + g[3]) / 2.0);
     let width_x = |w: f32| layers::chat_panel(theme, 0.0, win, dpr)[0] + w * dpr;
@@ -113,8 +121,8 @@ pub fn chat(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, size: (u32, u3
     let past = width_x(theme.ui.chat_width.min - theme.ui.chat_width.fold - 20.0);
     let press = [Input::default(), at([x0, y], false, false, false), at([x0, y], true, true, false)];
     shoot_in(s, snap, theme, size, &format!("chat-drag-{tag}"), &mut drag, &[], &[press.as_slice(), &[at([narrow, y], true, false, false)]].concat());
-    let mut fold = ChatPane { ai: ai.clone(), entries: base().entries, ..ChatPane::default() };
+    let mut fold = base();
     shoot_in(s, snap, theme, size, &format!("chat-drag-fold-{tag}"), &mut fold, &[], &[press.as_slice(), &[at([past, y], true, false, false)]].concat());
-    let mut gone = ChatPane { ai: ai.clone(), entries: base().entries, ..ChatPane::default() };
+    let mut gone = base();
     shoot_in(s, snap, theme, size, &format!("chat-drag-collapsed-{tag}"), &mut gone, &[], &[press.as_slice(), &[at([past, y], true, false, false), at([past, y], false, false, true), Input::default(), Input::default()]].concat());
 }

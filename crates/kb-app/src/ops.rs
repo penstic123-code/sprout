@@ -152,8 +152,9 @@ pub enum Reply {
     Drafted(Option<Id>),
     /// 剪贴板里能放上白板的文件（图片数据已经存进 files/，这里是那一份的路径）。
     Pasted(Vec<PathBuf>),
-    /// 一轮 AI 在演示板外面改了 n 张卡（turn_changes.rs）：白板出「AI 改了 N 张」，撤回时把 ops 原样交回 `Revert`。
-    AiChanged { ops: Vec<String>, n: usize },
+    /// 一轮 AI 在演示板外面改了 n 张卡（turn_changes.rs）：被改的那几块板（boards：框实例，None = 根空间）上出「AI 改了 N 张」，
+    /// 撤回时把 ops 原样交回 `Revert`。聊天栏收着它（chat/mod.rs `reply`），开着别的页也不丢。
+    AiChanged(crate::turn_changes::Changed),
     Done,
     /// 编辑页的一次写回做完了：ok = 写进库了；false 时界面把这次编辑重新记成没写回（草稿留着，停手后再写）。
     Rewrote { node: Id, ok: bool },
@@ -349,7 +350,7 @@ impl Worker {
                 // 开这块板的那一轮还在栈顶、而且那一轮没碰板外的卡，才整轮撤销；不然（后来的轮接着用这块板、那一轮还改了别的板）
                 // 撤销会连带撤掉不相干的改动，就走一次用户删除，只拿掉这块板。
                 let store = self.engine.store();
-                let top = self.history.undo.last().is_some_and(|g| g.iter().any(|op| creates(store, op, board)) && crate::turn_changes::outside_demo(store, &snap, g).is_empty());
+                let top = self.history.undo.last().is_some_and(|g| g.iter().any(|op| creates(store, op, board)) && crate::turn_changes::outside_demo(store, &snap, g).cards.is_empty());
                 if top {
                     self.undo();
                 } else {
@@ -385,10 +386,10 @@ impl Worker {
                 return Reply::Proposals(self.ai.proposals());
             }
             Request::Record(ops) => {
-                let n = crate::turn_changes::outside_demo(self.engine.store(), &snap, &ops).len();
+                let t = crate::turn_changes::outside_demo(self.engine.store(), &snap, &ops);
                 self.record(ops.clone());
-                if n > 0 {
-                    return Reply::AiChanged { ops, n };
+                if !t.cards.is_empty() {
+                    return Reply::AiChanged(crate::turn_changes::Changed { ops, n: t.cards.len(), boards: t.boards.into_iter().collect() });
                 }
             }
             Request::Revert(ops) => self.revert(ops),
@@ -958,7 +959,7 @@ mod tests {
         let brain = crate::ai::Ai::new(e.clone(), dir.clone(), Arc::new(|| {}));
         let mut w = super::Worker { engine: e.clone(), ai: brain, vault: dir.clone(), history: super::History::default(), timer: crate::organize_timer::Timer::new(), back: tx, jobs: Default::default() };
         match w.handle(record.expect("这一轮改了白板，发了 Action")) {
-            super::Reply::AiChanged { n, .. } => assert_eq!(n, 2, "挪的甲、删的乙；演示板和板里的实例不算"),
+            super::Reply::AiChanged(c) => assert_eq!((c.n, c.boards), (2, vec![None]), "挪的甲、删的乙，都在根空间；演示板和板里的实例不算"),
             _ => panic!("碰了用户的卡要回 AiChanged"),
         }
         assert_eq!(w.history.undo.len(), 1, "整轮一组");

@@ -355,6 +355,9 @@ lod     = { ms = 220, ease = "out_cubic" }
 # 待确认行点了之后往右淡出（user_page/）。
 row_leave = { ms = 200, ease = "out_cubic" }
 focus   = { ms = 420, ease = "out_cubic" }
+# AI 演示（design/ai-demo.md「指点」「AI 权限」，kb-app ai_motion.rs）：新卡从上方快速落下（多高是 [ai_demo] drop）、AI 挪的卡滑到新位置。
+ai_drop = { ms = 220, ease = "out_cubic" }
+ai_move = { ms = 360, ease = "std" }
 # 枢纽展开 / 收起：叠着的纸从卡后散开、落到框里各自的位置（反过来收回成一叠）。
 unfold  = { ms = 480, ease = "out_cubic" }
 # 聊天里嵌入的白板预览取到后淡入。
@@ -3931,13 +3934,12 @@ fill    = "$cork"
 elev    = "card"
 surface = { grain = 0.55, grain_ink = "mix($cork_grain, $clear, 0.8)", rim = 12, rim_fill = "$cork_rim" }
 # AI 演示板画面（design/ai-demo.md，kb-theme ai_demo.rs）：聊天小条竖条色；正在讲的卡外一圈很淡的紫光（宽 ring_width 屏上像素）；
-# 新卡从上方 drop 像素处快速落下（drop_secs 秒）；开板时板占白板可见区 fill。
+# 新卡从上方 drop 像素处快速落下（快慢在 [motion] ai_drop）；开板时板占白板可见区 fill。
 [ai_demo]
 strip      = "$palette.violet"
 ring       = "mix($palette.violet, $clear, 0.7)"
 ring_width = 5
 drop       = 120
-drop_secs  = 0.22
 fill       = 0.86
 
 # AI 演示板（design/ai-demo.md）：冷一点的描图纸 + 淡紫点格，名字签前一颗紫星芒（mark）。不进浮条的区域样式名单，只由演示板的实例覆盖选。

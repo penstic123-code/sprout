@@ -28,6 +28,7 @@ pub struct ChipsLayout {
 pub struct ChipLooks {
     chip: NodeStyle,
     mini: NodeStyle,
+    /// 框的缩影 = 卡的缩影叠上 `[ui.chat_chip_mini_frame]`（只换托盘色和凹下去，大小、圆角、不透明度跟卡的走）。
     mini_frame: NodeStyle,
     x: NodeStyle,
     rows: NodeStyle,
@@ -42,7 +43,7 @@ impl ChipLooks {
 
 impl Ui<'_> {
     pub fn chip_looks(&mut self) -> ChipLooks {
-        ChipLooks { chip: self.look("chat_chip", 0), mini: self.look("chat_chip_mini", 0), mini_frame: self.look("chat_chip_mini_frame", 0), x: self.look("chat_chip_x", 0), rows: self.look("chat_chips", 0) }
+        ChipLooks { chip: self.look("chat_chip", 0), mini: self.look("chat_chip_mini", 0), mini_frame: self.theme.ui_style("chat_chip_mini", &["frame"]), x: self.look("chat_chip_x", 0), rows: self.look("chat_chips", 0) }
     }
 
     /// 画一排：origin 是排的左上角（物理像素），layout 来自 `chips_layout`；removable 时每枚带 ×（点了发 `Clicked(id.child(i).part("x"))`）。

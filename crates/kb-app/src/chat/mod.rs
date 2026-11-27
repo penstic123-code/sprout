@@ -85,6 +85,9 @@ pub struct ChatPane {
     pub inbox_count: Option<u32>,
     /// 整理会话里还没点的提议：命令线程每次改完从库里读回来，白板的虚线框和聊天栏的按钮都读这一份。
     pub proposals: Vec<Proposed>,
+    /// 最近一轮 AI 在用户白板上改的（「AI 改了 N 张」，turn_changes.rs）：收在聊天栏（外壳的），回复到的时候开着哪一页都不丢；
+    /// 白板页在被改的那块板上出那条（ai_board_view.rs），保留或撤回时清掉。
+    pub changed: Option<crate::turn_changes::Changed>,
     /// 同一份提议给视图出数用（`proposals` 每次换都要同步，所以只经 `set_proposals` 改）。
     pub pending: crate::views::Waiting,
 }
@@ -215,7 +218,7 @@ impl ChatPane {
                 self.set_proposals(std::mem::take(proposals));
                 return Some(r);
             }
-            Reply::Sessions(..) | Reply::Proposals(_) | Reply::Turn { .. } | Reply::Ai(_) | Reply::Canvas { .. } | Reply::Component { .. } => {}
+            Reply::Sessions(..) | Reply::Proposals(_) | Reply::Turn { .. } | Reply::Ai(_) | Reply::Canvas { .. } | Reply::Component { .. } | Reply::AiChanged(_) => {}
             _ => return Some(r),
         }
         match r {
@@ -228,9 +231,15 @@ impl ChatPane {
             Reply::Ai(info) => self.ai = info,
             Reply::Canvas { region, rev, snap } => self.previews.loaded(region, rev, snap),
             Reply::Component { id, rev, comp } => self.previews.loaded_card(id, rev, comp),
+            Reply::AiChanged(c) => self.changed = Some(c),
             _ => unreachable!("上面已经筛过"),
         }
         None
+    }
+
+    /// 星芒菜单或白板列表开着：Esc 只收它（kb-ui `away`），白板自己的 Esc 不再管（board_page.rs）。
+    pub fn menu_open(&self) -> bool {
+        self.picker.open()
     }
 
     /// 后台还在算（预览、链接匹配）：页面这一帧之后要不要再画一帧。

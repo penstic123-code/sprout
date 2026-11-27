@@ -122,6 +122,8 @@ pub struct BoardPage {
     /// AI 演示的白板这边：开讲切镜头、跟随、讲完还原、「AI 改了 N 张」（ai_board.rs，画在 ai_board_view.rs）。
     pub ai: crate::ai_board::AiBoard,
     ai_measure: crate::measure::Measure,
+    /// AI 落卡、挪卡的动画（ai_motion.rs）：白板按它的偏移画；点步骤片重放也走它。
+    pub ai_motion: crate::ai_motion::AiMotion,
 }
 
 impl BoardPage {
@@ -164,6 +166,7 @@ impl BoardPage {
             overlays: Overlays::new(read),
             tray: Tray::default(),
             ai: Default::default(),
+            ai_motion: Default::default(),
             ai_measure: Default::default(),
         }
     }
@@ -265,7 +268,10 @@ impl BoardPage {
             // 正在页上打字：键盘全归编辑页（egui 那一趟交给 page_keys.rs），白板的快捷键一个都不管。
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && !l.egui.ctx().egui_wants_keyboard_input() && !self.page.typing() && !self.focus.typing() => {
                 if event.logical_key == Key::Named(NamedKey::Escape) {
-                    self.escape(cx);
+                    // 星芒菜单开着：Esc 只收菜单（它自己在 kb-ui 那一趟收），白板不退。
+                    if !cx.chat.menu_open() {
+                        self.escape(cx);
+                    }
                     return false;
                 }
                 // 沉浸编辑页、聚焦看开着：白板退下了（或盖着罩子），它的快捷键不管。
@@ -419,7 +425,6 @@ impl BoardPage {
                 }
             }
             Reply::Pasted(files) => self.drop_files(cx, files, false),
-            Reply::AiChanged { ops, n } => self.ai.changed = Some((ops, n)),
             Reply::Opened { settings, .. } => {
                 self.sketch.pen = settings.pen.clone();
                 cx.chat.width = settings.look.chat_width;
@@ -447,7 +452,7 @@ impl BoardPage {
                 self.page.open(node, Origin::Inbox);
                 self.page.created();
             }
-            Reply::Sessions(..) | Reply::Proposals(_) | Reply::Turn { .. } | Reply::Ai(_) | Reply::Canvas { .. } | Reply::Component { .. } => unreachable!("聊天的回复外壳已经收进聊天面板（window.rs）"),
+            Reply::Sessions(..) | Reply::Proposals(_) | Reply::Turn { .. } | Reply::Ai(_) | Reply::Canvas { .. } | Reply::Component { .. } | Reply::AiChanged(_) => unreachable!("聊天的回复外壳已经收进聊天面板（window.rs）"),
             Reply::Restyled { .. } | Reply::Created(None) | Reply::Drafted(None) | Reply::Done | Reply::Stats { .. } => {}
         }
     }
@@ -545,7 +550,9 @@ impl Page for BoardPage {
         // 相机飞一步（到了就进框）；工具条按飞完的当前空间取后台结果。
         l.stage.begin(self.shown(l.stage.camera.here()), now, reduced);
         // AI 演示：开讲切到演示板、讲完还原、跟新卡（ai_board.rs）。
-        self.ai.tick(cx.chat, snap, &mut l.stage, area64, f64::from(theme.ai_demo.fill), now, theme);
+        self.ai.tick(cx.chat, snap, &mut l.stage, area64, cx.space.geometry, now, theme);
+        // AI 新放的卡落下、挪的卡滑过去（ai_motion.rs）：按白板正在画的那份快照比。
+        let ai_moving = l.stage.board.drawn().is_some_and(|c| self.ai_motion.tick(&c.snap, snap.rev, cx.chat.turn.is_some(), &self.gesture.selected, l.stage.view.zoom, theme, now, reduced));
         let here = l.stage.camera.here();
         self.spot.poll(here);
         self.tree.sync(snap, theme, (here, cx.space));
@@ -581,6 +588,7 @@ impl Page for BoardPage {
         let ui = Ui {
             cursor,
             selected: &self.gesture.selected,
+            shift: self.ai_motion.offsets(),
             drag: match (&lifting, sizing) {
                 (Some((ids, d)), _) => Some((ids, *d)),
                 (None, Some((ids, d, _))) => Some((ids, d)),
@@ -632,9 +640,10 @@ impl Page for BoardPage {
         let shown = l.stage.camera.here().or_else(|| crate::nav::region_here(snap, &l.stage, f64::from(side)));
         cx.chat.set_board(self.gesture.selected.iter().copied(), shown);
         let ai_marks = crate::ai_board_view::marks(cx.chat, &self.ai, snap, board, here, theme, dpr);
+        let ai_row = crate::ai_board_view::row(&self.ai, cx.chat, snap, here);
         let pane = &mut *cx.chat;
         let page_zen = self.page.zen();
-        let Self { edges, props, float, menu, toolbar, sketch, bar, crumbs, ui: st, page, ai: demo, ai_measure, .. } = self;
+        let Self { edges, props, float, menu, toolbar, sketch, bar, crumbs, ui: st, page, ai_measure, .. } = self;
         let mut page_busy = false;
         let mut cover_busy = false;
         let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.as_secs() as i64);
@@ -670,7 +679,7 @@ impl Page for BoardPage {
                     float.frame(ui, &float_bar::In { theme, board, snap, selected: picked, d: dpr, side, win, pointer });
                     ui.prims(ai_marks);
                 });
-                ui.layer(layers::TOOLBAR, |ui| crate::ai_board_view::buttons(ui, demo, snap, here, theme, area, dpr, ai_measure));
+                ui.layer(layers::TOOLBAR, |ui| crate::ai_board_view::buttons(ui, ai_row, theme, area, dpr, ai_measure));
                 ui.layer(layers::TOOLBAR, |ui| menu.frame(ui, theme, dpr, [side, 0.0, win[0], win[1]]));
                 // 托盘升起时工具条坐在托盘上面（收集盒钮要一直点得到）。
                 let rise = tray.rise(theme, now, reduced);
@@ -785,7 +794,7 @@ impl Page for BoardPage {
             self.show_beside(cx, node);
         }
         let Some(l) = cx.live.as_deref_mut() else { return };
-        if frame.animating || page_busy || focus_busy || play_busy || cover_busy || tray_busy || typed.0 || l.stage.camera.flying() || out.animating || self.spot.busy() || self.tree.busy() || again.is_some_and(|d| d.is_zero()) {
+        if frame.animating || ai_moving || page_busy || focus_busy || play_busy || cover_busy || tray_busy || typed.0 || l.stage.camera.flying() || out.animating || self.spot.busy() || self.tree.busy() || again.is_some_and(|d| d.is_zero()) {
             l.window.request_redraw();
         }
         // 编辑的卡不在当前空间里了（退出它所在的框、进了别的框）：输入框没处放，保存并结束。

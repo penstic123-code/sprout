@@ -43,8 +43,10 @@ impl BoardPage {
     }
 
     /// 演示条上点了一步（design/ai-demo.md「步骤片」）：打开那块板，镜头飞到这一步的卡（同一空间里它们的实例的中心，缩放不变），
-    /// 再重放这一步的出场（只是画面，不改数据）。
+    /// 再重放这一步的出场（只是画面，不改数据；同 AI 落卡一个入口 ai_motion.rs `drop`）。
+    /// 镜头这一轮只归一个主人：用户点了步骤片就是用户接手，停跟这一轮剩下的部分（"跟随"钮接着跟）。
     pub fn show_step(&mut self, cx: &mut Cx, board: Id, cards: &[Id]) {
+        self.ai.stop();
         let Some(space) = self.open_board(cx, board) else { return };
         let area = self.board_area(cx);
         let Some(l) = cx.live.as_deref_mut() else { return };
@@ -56,8 +58,7 @@ impl BoardPage {
         let center = [insts.iter().map(|i| i.pos[0]).sum::<f64>() / n, insts.iter().map(|i| i.pos[1]).sum::<f64>() / n];
         let now = l.start.elapsed().as_secs_f64();
         l.stage.camera.fly_to(&l.stage.view, center, l.stage.view.zoom, area, now, cx.theme);
-        // 出场重放的钩子：落下动画归白板侧（design/ai-demo.md「指点」，主题 [ai_demo] drop / drop_secs），在这里拿这一步的实例
-        // （insts）交给它重放一遍。白板侧接上之前，点一步只飞过去。
+        self.ai_motion.drop(insts.iter().map(|i| i.id), l.stage.view.zoom, cx.theme);
         l.window.request_redraw();
     }
 
@@ -145,16 +146,19 @@ impl BoardPage {
     /// 白板聚焦到一块区域：先回根空间（区域按世界坐标取景），再整块放进聊天栏右边露出来的地方。
     pub fn focus_region(&mut self, cx: &mut Cx, region: Id) {
         let side = self.board_area(cx)[0];
-        let theme = cx.theme;
-        let margin = theme.ui_style("chat", &[]).padding as f64;
         let Some(l) = cx.live.as_deref_mut() else { return };
-        let s = &mut l.stage;
-        s.camera.home();
-        let size = [s.view.size[0] - side, s.view.size[1]];
-        let v = crate::chat::preview::fit(cx.snap, theme, cx.space.geometry, region, size, margin * s.view.dpr * 2.0, 0.0, s.view.dpr, theme.view.reading);
-        s.view.zoom = v.zoom;
-        s.view.pan = [v.pan[0] + side, v.pan[1]];
+        fit_region(&mut l.stage, cx.snap, cx.theme, cx.space.geometry, region, side);
     }
+}
+
+/// 回到根空间、对准一块区域（整块放进露出来的白板，放大不超过 [view] reading）：`focus_region` 和 AI 这一轮的目标是根空间的白板时（ai_board.rs）共用。
+pub fn fit_region(s: &mut Stage, snap: &Snapshot, theme: &kb_theme::Theme, geometry: kb_layout::space::Geometry, region: Id, side: f64) {
+    let margin = theme.ui_style("chat", &[]).padding as f64;
+    s.camera.home();
+    let size = [s.view.size[0] - side, s.view.size[1]];
+    let v = crate::chat::preview::fit(snap, theme, geometry, region, size, margin * s.view.dpr * 2.0, 0.0, s.view.dpr, theme.view.reading);
+    s.view.zoom = v.zoom;
+    s.view.pan = [v.pan[0] + side, v.pan[1]];
 }
 
 /// 当前视口所在的区域：露出来的白板（聊天栏 side 右边）中心落在哪块（`Snapshot::region_at`）。

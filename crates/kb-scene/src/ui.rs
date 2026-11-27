@@ -13,6 +13,8 @@ pub struct Ui<'a> {
     pub selected: &'a HashSet<Id>,
     /// 拖动预览：这些实例按（世界单位）偏移画。拖动中是选中的卡；松手后、快照更新前是刚发出 move 的那些。
     pub drag: Option<(&'a HashSet<Id>, [f64; 2])>,
+    /// 一张张单独的偏移（实例自己所在空间的局部单位）：AI 落卡、挪卡的动画（kb-app ai_motion.rs，kb-motion 走回 0）。只是画面，数据早已写好。
+    pub shift: Option<&'a HashMap<Id, [f64; 2]>>,
     /// 编辑记号：框选框、手柄、对齐线、尺寸小签（marks.rs），屏幕像素。
     pub marks: crate::marks::Marks,
     /// 改大小的预览：这张卡按这个尺寸（它自己的局部单位）画；位置的挪动走 drag。
@@ -48,7 +50,7 @@ pub struct Ui<'a> {
 impl Default for Ui<'_> {
     fn default() -> Self {
         static NONE: std::sync::LazyLock<HashSet<Id>> = std::sync::LazyLock::new(HashSet::new);
-        Ui { cursor: None, selected: &NONE, drag: None, marks: Default::default(), size: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, bend: None, ink: false, sound: Default::default(), views: None, lift: None, preview: None, hidden: None }
+        Ui { cursor: None, selected: &NONE, drag: None, shift: None, marks: Default::default(), size: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, bend: None, ink: false, sound: Default::default(), views: None, lift: None, preview: None, hidden: None }
     }
 }
 
