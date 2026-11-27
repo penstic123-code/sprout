@@ -9,6 +9,7 @@ Knowledge Engine：左边 AI 聊天，右边空间白板知识库。读者：AI 
 | 系统图：crate 依赖、Change 由谁构造、命令注册表、SQLite 表谁读谁写、主题段谁读、线程和通道、注册表条目 | [system-map.md](system-map.md)（脚本生成，勿手改；`scripts/gen-system-map.ps1`） |
 | 归属图：每份数据和执行时点的唯一主人、未裁决的欠账、并行开发撞车判据 | [ownership.md](ownership.md) |
 | 阶段、包、状态、结果、待办和欠账（唯一施工入口） | [roadmap.md](roadmap.md) |
+| 2026-11-27 交接时手上的事（并进 roadmap 后删） | [handoff-2026-11-27.md](handoff-2026-11-27.md) |
 | 为什么这么定 | [decisions.md](decisions.md) |
 | 知识库文件夹、Markdown、四种关系、SQLite、白板历史 | [design/data.md](design/data.md) |
 | Change、写入流程、撤销、并发冲突 | [design/commands.md](design/commands.md) |
