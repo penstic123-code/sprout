@@ -121,12 +121,12 @@ Knowledge Engine 程序入口。
 | `src/overlays.rs` | 141 | 盖在白板上的几页（闪卡、设置、主页、日程、收集盒、目录、阅读）：同一个小接口 `Overlay`，白板页面经 `Overlays` 这张表一处循环 |
 | `src/page.rs` | 207 | 页面接口：窗口外壳（window.rs）把事件和每一帧交给当前页面；`rows` 是那张页面表：顶部导航的入口只从这张表来， |
 | `src/page_doc.rs` | 74 | 页上那份东西（kb-scene `page::Doc`：解析好的正文、照片比例、路径）在后台取，界面线程不读盘。 |
-| `src/page_edit.rs` | 655 | 编辑页上的一次编辑（design/editor.md「所见即所得的编辑」）：光标模型、改过的块写回、快捷写法、`[[` 补全的数据。 |
+| `src/page_edit.rs` | 710 | 编辑页上的一次编辑（design/editor.md「所见即所得的编辑」）：光标模型、改过的块写回、快捷写法、`[[` 补全的数据。 |
 | `src/page_ink.rs` | 222 | 在编辑页上画（design/editor.md「在页上画」）：画笔、橡皮擦的手势，抬笔时定挂点（字上 / 页边 / 页顶，kb_domain::page_anchor）， |
 | `src/page_keys.rs` | 100 | 编辑页的键盘和输入法：egui 只交来事件（全程序一条输入法路径，architecture.md 第 1 节），这里把它们换成 page_edit.rs 的操作。 |
 | `src/page_pen.rs` | 99 | 沉浸编辑页的画笔条（design/editor.md「编辑页」画笔工具条、ink.md「工具条」）：纸下居中一条浮起的小纸，打字 · 画笔 · 橡皮擦； |
 | `src/page_shell.rs` | 95 | 沉浸编辑页纸外的外壳（design/ui-redesign.md「编辑页规矩」）：左上返回 + 路径、纸底一行状态（已保存、字数； |
-| `src/page_shots.rs` | 329 | 编辑页的离屏截图（`kb-app <库> --shots page <目录>`，design/editor.md「编辑页」）：白板上关系最多的那张卡换上一篇样文 |
+| `src/page_shots.rs` | 359 | 编辑页的离屏截图（`kb-app <库> --shots page <目录>`，design/editor.md「编辑页」）：白板上关系最多的那张卡换上一篇样文 |
 | `src/page_text.rs` | 40 | 编辑页的排版器：建它要注册字体、扫系统字体，一次要一会儿，所以程序起来时就在后台建好，界面线程第一次要用时取走 |
 | `src/page_typing.rs` | 399 | 编辑页上打字的接线（design/editor.md「所见即所得的编辑」）：点字（大标题也能点）、拖选、双击选词交给 page_edit.rs 的 Session， |
 | `src/page_view.rs` | 338 | 编辑页的开关、滚动（design/editor.md「打开、关上、占多大」）：沉浸——打开时导航、对话栏、白板都退下（board_page.rs 按 `zen` 收起它们）， |
@@ -364,10 +364,11 @@ Knowledge Engine 程序入口。
 | `src/frontmatter.rs` | 72 | frontmatter 的唯一读法（design/data.md 3.2、properties.md）：切出开头、字段、别名。 |
 | `src/id.rs` | 64 | 身份：ULID（128 位）。节点、实例、区域都用它；文本形式是 26 位 Crockford base32， |
 | `src/instance.rs` | 24 | 视觉实例：一个节点在白板上的一次出现（plan.md 3.3 `instance` 表）。 |
-| `src/lib.rs` | 58 | 类型和纯规则。不依赖任何内部 crate，不碰 GPU、数据库、异步（plan.md 2.1、2.2）。 |
+| `src/lib.rs` | 59 | 类型和纯规则。不依赖任何内部 crate，不碰 GPU、数据库、异步（plan.md 2.1、2.2）。 |
 | `src/link.rs` | 50 | 正文里的双链 `[[标题]]`（plan.md 3.2）：找出来、改名时改写。 |
 | `src/markdown.rs` | 335 | Markdown 的唯一读法：正文 → 块列表，块里是行内片段。检索切块、卡片内容槽、聊天、双链都从这里取， |
-| `src/markdown_write.rs` | 532 | 编辑页的一块 → Markdown（design/editor.md「所见即所得的编辑」）。markdown.rs 只读；往回写只有这里。 |
+| `src/markdown_reveal.rs` | 255 | 编辑页光标所在的块露出 Markdown 符号（design/editor.md「所见即所得的编辑」，实时预览的做法）。 |
+| `src/markdown_write.rs` | 565 | 编辑页的一块 → Markdown（design/editor.md「所见即所得的编辑」）。markdown.rs 只读；往回写只有这里。 |
 | `src/media.rs` | 162 | 笔记里的媒体文件写在哪、是什么（design/canvas-objects.md「数据」）：Markdown 图片行的目标 ↔ 知识库里的相对路径， |
 | `src/node.rs` | 65 | 节点：一篇 Markdown 笔记在内存里的样子（plan.md 3.2）。 |
 | `src/note.rs` | 36 | 笔记：一个 Markdown 文件的完整内容（plan.md 3.2）。 |
@@ -505,7 +506,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/readback.rs` | 72 | 离屏截图：建一张可读回的纹理，画完后拷回内存存成 PNG。 |
 | `src/renderer.rs` | 87 | 一个 vello 渲染器：把一帧的 DrawList 画到一张存储纹理上（Rgba8Unorm）。 |
 | `src/source.rs` | 151 | 像素来源：`Images`（images.rs）不管像素从哪来，只按 src 的前缀把"还缺的"交给对应的来源，做好的经 `Sink` 送回。 |
-| `src/text.rs` | 86 | 文字：kb-text 排版（parley），排好的字形交给 vello。排版结果按（文字、字体、字号……、行内样式）缓存， |
+| `src/text.rs` | 88 | 文字：kb-text 排版（parley），排好的字形交给 vello。排版结果按（文字、字体、字号……、行内样式）缓存， |
 | `src/tiles.rs` | 135 | 平铺图案：铅笔颗粒、桌面底纹（方格、点阵）、纸卡的扫描纸纹。算法和实验室一样（lab/archive/old-canvas/pencil.js、lab/archive/old-canvas/paper.js）， |
 
 ## kb-retrieval
@@ -581,7 +582,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/cull.rs` | 42 | 白板的后台缓存（roadmap P8 包 ①、design/space-build.md「递归裁剪」）：嵌套空间（space.rs）和只随快照、主题变的派生数据（basis.rs）。 |
 | `src/decor.rs` | 29 | 标题装饰的几何（荧光笔、下划线、页签，主题 [heading.*]）：卡片标题（slots.rs、node.rs）和浮条的选项胶囊（kb-ui capsule.rs） |
 | `src/doodle.rs` | 45 | 线描小图标（主题 [doodle.*]）怎么画：单色墨线，圆头圆角（restyle-v3.md 2.6，ui-redesign.md「图标」）。 |
-| `src/draw.rs` | 161 | 绘制清单：渲染器唯一认识的东西。坐标全是屏幕物理像素，颜色是算好的 sRGB 0–1。 |
+| `src/draw.rs` | 163 | 绘制清单：渲染器唯一认识的东西。坐标全是屏幕物理像素，颜色是算好的 sRGB 0–1。 |
 | `src/edge.rs` | 136 | 连线：压在节点下面，走带圆角的横平竖直折线（怎么走在 channel.rs、route.rs，这里只画）。 |
 | `src/edge_hit.rs` | 112 | 连线的命中：上一帧画出来的、能用 connect 改的线（语义关系，屏幕坐标），鼠标离哪条最近、又在容差内。 |
 | `src/fit.rs` | 27 | 放进画布的对象该多大（design/canvas-objects.md「数据」实例尺寸）：自由文字定了宽、高由文字算； |
@@ -600,7 +601,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/lod.rs` | 68 | 语义缩放的级别规则（design/visual.md 5.3）：纯函数，（缩放、阈值、上一级）→ 这一级。 |
 | `src/looks.rs` | 87 | 目标样式的缓存：一万个实例只有几十种（类型、覆盖、树配色、状态、界面状态）组合，合并只做几十次 |
 | `src/marks.rs` | 175 | 白板编辑的记号（ui-redesign.md「白板编辑规矩」）：选中框、手柄、框选框、对齐细线、改大小时指针旁的"宽 × 高"小签。 |
-| `src/measure.rs` | 159 | 折行：按字号估宽度、折行、超出最大行数时末尾加省略号。规则同实验室 lab/archive/old-canvas/text.js |
+| `src/measure.rs` | 177 | 折行：按字号估宽度、折行、超出最大行数时末尾加省略号。规则同实验室 lab/archive/old-canvas/text.js |
 | `src/node.rs` | 201 | 一个节点：当前样式（已经过渡好的）+ 皮肤 + 内容 → 图元。点、标签、卡片都走这同一段代码， |
 | `src/noise.rs` | 42 | 一维平滑噪声：整数格点上取随机值，中间用平滑曲线连接。同一个种子永远给出同一条曲线， |
 | `src/page/blocks.rs` | 128 | 块的排法：每种 `Kind` 一种（design/editor.md「排版块」表）。块的正文走 mod.rs `body`：加粗、斜体、双链下划线，都交 kb-text 真排。 |
@@ -608,7 +609,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/page/head.rs` | 43 | 页头：大标题（一半时字号 title_half）→ 元信息一行（聚焦看只有标题，空 meta_gap 就接正文）（日期、功能名，行末区域色签；几项之间空 meta_space）→ 空 body_gap 接正文。 |
 | `src/page/ink.rs` | 43 | 编辑页上的笔迹（design/editor.md「在页上画」）：挂点在屏幕哪儿由调用方按块的排版算好（kb-app page_ink.rs）， |
 | `src/page/layout.rs` | 33 | 编辑页的几何（规则，不画）：纸放在屏幕哪儿（`paper`——整个程序只有这一处知道页在屏幕上的位置，换版面只改它）， |
-| `src/page/mod.rs` | 307 | 编辑页（design/editor.md「编辑页」）：一篇笔记（doc.rs）+ 纸的屏幕矩形 → 图元。只读；块模型是 kb-domain markdown.rs 的 `Block` 列表，不再解析。 |
+| `src/page/mod.rs` | 313 | 编辑页（design/editor.md「编辑页」）：一篇笔记（doc.rs）+ 纸的屏幕矩形 → 图元。只读；块模型是 kb-domain markdown.rs 的 `Block` 列表，不再解析。 |
 | `src/page/photo.rs` | 34 | 页上的照片（design/editor.md「插入图片」、restyle-v3.md 2.4 满版照片）：图比版心左右各宽出 bleed， |
 | `src/page/relations.rs` | 49 | 关系：几行小字，前面一道细线（纸的 sep）。每行是类别词（小字）+ 名字（可点，之间写 rel_sep）；放不下折到下一行、和第一个名字对齐。 |
 | `src/painter.rs` | 202 | 画笔：皮肤、装饰、内容槽通过它画东西，它把结果记成图元。和实验室 lab/archive/old-canvas/painter.js 一一对应： |
@@ -717,7 +718,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/field.rs` | 135 | 编辑中的一段字：光标、选区、输入法组字的范围，和它此刻的排版（parley 的 Selection 直接在排版上走）。 |
 | `src/fonts.rs` | 35 | 程序自带的字体：编进程序，注册到 parley 的字体库里，主题里按名字（"PB Kai"）就能用。 |
 | `src/lib.rs` | 11 | 排版和编辑状态（architecture.md 第 6 节）：parley 只在这里。kb-render 用 `Typesetter` 排好字形再画， |
-| `src/typeset.rs` | 140 | 一段字怎么排：字体、字号、字重、行高、折行宽、对齐，加上几段行内样式（加粗、斜体、下划线）。 |
+| `src/typeset.rs` | 167 | 一段字怎么排：字体、字号、字重、行高、折行宽、对齐，加上几段行内样式（加粗、斜体、下划线）。 |
 
 ## kb-theme
 
@@ -727,7 +728,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 
 | 文件 | 行数 | 说明 |
 |---|---|---|
-| `src/color.rs` | 165 | 颜色的写法（restyle-v3.md 1.1、1.6）： |
+| `src/color.rs` | 170 | 颜色的写法（restyle-v3.md 1.1、1.6）： |
 | `src/doodle.rs` | 88 | 线描小图标（主题 [doodle.<名>]）：24 网格的 SVG 路径，分五层—— |
 | `src/edit.rs` | 59 | [edit]：白板编辑手势的数（ui-redesign.md「白板编辑规矩」；样张 v3-edit.js 的 ED）。 |
 | `src/field.rs` | 76 | 样式字段的两个通用操作，所有样式结构都靠它们，字段只在 style.rs 里列一次： |
@@ -736,7 +737,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/load.rs` | 292 | 加载：内置默认主题在最下面，用户文件一层层盖上去，合并成一棵 TOML 树后再换 token、转类型。 |
 | `src/me.rs` | 49 | [ui.me]：个人页的版面数（design/ui-redesign.md「个人页规矩」，样张 v3-me.js 的 ME）。 |
 | `src/oklab.rs` | 110 | sRGB ↔ OKLab / OKLCH 的换算，公式照 CSS Color 4（Björn Ottosson 的矩阵）。 |
-| `src/page.rs` | 167 | [ui.page]、[ui.page_text]、[ui.page_print]、[ui.page_edit]：编辑页的版面、字、照片、编辑（design/editor.md「编辑页」「主题段」）； |
+| `src/page.rs` | 169 | [ui.page]、[ui.page_text]、[ui.page_print]、[ui.page_edit]：编辑页的版面、字、照片、编辑（design/editor.md「编辑页」「主题段」）； |
 | `src/patch_text.rs` | 63 | 浮条对样式覆盖文本的改法（区域、实例的 `style`，主题 NodePatch 的 TOML）：只动自己的键，别的键原样留下。 |
 | `src/read.rs` | 62 | [ui.read]：书架和阅读页的版面数、书上标记（design/ui-redesign.md「阅读规矩」，样张 v3-read.js 的 SH / RD）。 |
 | `src/recall.rs` | 82 | [recall.*]：闪卡复习页的版面和动作的数（design/ui-redesign.md「闪卡规矩」复习那几行，样张 v3-cards.js 的 FC）。 |

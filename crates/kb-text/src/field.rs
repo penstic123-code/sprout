@@ -6,7 +6,7 @@ use std::ops::Range;
 
 use parley::{Affinity, BoundingBox, Cursor, Layout, Selection};
 
-use crate::{Style, Typesetter};
+use crate::{Ink, Style, Typesetter};
 
 /// 方向键、Home / End 这类移动。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,7 +22,7 @@ pub enum Move {
 }
 
 pub struct Field {
-    layout: Layout<()>,
+    layout: Layout<Ink>,
     sel: Selection,
     /// 输入法正在组的字在文字里的范围（已经插在文字里，画下划线、提交时整段换掉）。
     pub compose: Option<Range<usize>>,

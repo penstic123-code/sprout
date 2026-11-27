@@ -89,6 +89,8 @@ pub struct Span {
     pub bold: bool,
     pub italic: bool,
     pub underline: bool,
+    /// 这段字另用的颜色（sRGB 8 位，含透明度）：编辑页露出的 Markdown 符号画淡（[ui.page_edit] marker）。None = 用整段的字色。
+    pub color: Option<[u8; 4]>,
 }
 
 #[derive(Clone, Debug)]

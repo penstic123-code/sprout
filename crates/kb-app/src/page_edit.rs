@@ -7,10 +7,12 @@
 //! 库里的正文换了（自己的写回到了，或别处改了前后的字），按 kb_domain::rewrite::locate 找回这几块；这几块本身在别处被改了才收掉这次编辑。
 //! 标题也在这次编辑里（光标可以在标题里，`on_title`）：纯字、一行，回车 / ↓ 进正文第一块，正文最上面按 ↑ 回到标题。
 //! 写回发 `Request::Retitle`（命令层 patch），停手、离开标题、收掉编辑时写；接连几次并成一次撤销，和正文一样。清空也写：卡回到灰的"无标题"。
+//! 光标那块露出 Markdown 符号（kb_domain::markdown_reveal）：Field 里排的、光标走的是露出符号后的字（`view`），
+//! 草稿和这里对外的位置（`focus`、`text`、补全起点）都是去掉符号的草稿位置，两边只经 `View` 换算。光标一动就按新位置重算露出哪几段。
 
 use std::{ops::Range, sync::Arc};
 
-use kb_domain::{Id, markdown::Kind, markdown_write::{self, Draft, Inline, Part}, rewrite};
+use kb_domain::{Id, markdown::Kind, markdown_reveal::View, markdown_write::{self, Draft, Inline, Part}, rewrite};
 use kb_render::text::{spans, style};
 use kb_scene::{draw::Text, page::{self, Caret, Doc, Overlay, Slot}};
 use kb_text::{Field, Move, Typesetter};
@@ -38,6 +40,8 @@ pub struct Session {
     /// 光标在第几块，它的排版和选区；slot 是这块上一帧怎么排的（字体、字号、折行宽）。
     pub at: usize,
     field: Option<Field>,
+    /// 光标那块此刻显示的字（露出了哪些符号）；Field 的位置是它里面的位置。光标在标题里时是 None（标题是纯字，位置就是字里的位置）。
+    view: Option<View>,
     slot: Option<Text>,
     /// 有没写回的改动；最后一次改在什么时候（秒）。
     dirty: bool,
@@ -88,7 +92,7 @@ impl Session {
 
     fn with(doc: Arc<Doc>, first: usize, count: usize, base: Range<usize>, piece: Piece) -> Self {
         let (node, title) = (doc.node, doc.title.clone());
-        Self { node, doc, first, count, base, written: Vec::new(), pieces: vec![piece], at: 0, field: None, slot: None, dirty: false, edited: 0.0, join: false, complete: None, pick: 0, interrupt: false, title, on_title: false, title_dirty: false, title_join: false, title_sent: None }
+        Self { node, doc, first, count, base, written: Vec::new(), pieces: vec![piece], at: 0, field: None, view: None, slot: None, dirty: false, edited: 0.0, join: false, complete: None, pick: 0, interrupt: false, title, on_title: false, title_dirty: false, title_join: false, title_sent: None }
     }
 
     /// 页上第 i 块（盖上编辑之后的顺序）是这次编辑的第几块；不是就是 doc 里的第几块（Err）。
@@ -104,10 +108,12 @@ impl Session {
 
     /// 这一帧盖在页上的东西。
     pub fn overlay(&self) -> Overlay {
-        let blocks = self.pieces.iter().map(|p| p.draft.block()).collect();
+        let shown = |k: usize| self.view.as_ref().filter(|_| k == self.at && !self.on_title);
+        let blocks = self.pieces.iter().enumerate().map(|(k, p)| shown(k).map_or_else(|| p.draft.block(), |v| v.block(&p.draft))).collect();
+        let faint = shown(self.at).map_or_else(Vec::new, View::faint);
         let caret = match &self.field {
-            Some(f) => Caret { caret: f.caret(0.0), lit: true, selection: f.selection(), compose: f.composing() },
-            None => Caret { caret: [0.0; 4], lit: false, selection: Vec::new(), compose: Vec::new() },
+            Some(f) => Caret { caret: f.caret(0.0), lit: true, selection: f.selection(), compose: f.composing(), faint },
+            None => Caret { caret: [0.0; 4], lit: false, selection: Vec::new(), compose: Vec::new(), faint },
         };
         Overlay { first: self.first, count: self.count, blocks, title: self.title.clone(), at: (!self.on_title).then_some(self.at), caret }
     }
@@ -129,7 +135,7 @@ impl Session {
         let Some(slot) = slot else { return true };
         let same = self.slot.as_ref().is_some_and(|t| t.font == slot.text.font && t.size == slot.text.size && t.max_width == slot.text.max_width && t.weight == slot.text.weight);
         if !same || self.field.is_none() {
-            let range = self.field.as_ref().map_or(0..0, |f| f.anchor()..f.focus());
+            let range = self.sel();
             self.slot = Some(slot.text.clone());
             self.relayout(ts, range);
         }
@@ -171,24 +177,60 @@ impl Session {
         true
     }
 
-    /// 光标这块的排版参数（上一帧的）配上它此刻的字。
+    /// 光标这块的排版参数（上一帧的）配上它此刻的字。range：选区（anchor..focus），草稿里的位置；按它重算露出哪几段符号。
     fn relayout(&mut self, ts: &mut Typesetter, range: Range<usize>) {
+        self.view = (!self.on_title).then(|| {
+            let d = &self.pieces[self.at].draft;
+            View::of(d, range.start.min(range.end)..range.start.max(range.end))
+        });
+        let at = |p: usize| self.view.as_ref().map_or(p, |v| v.to_view(p));
+        let shown = at(range.start)..at(range.end);
+        self.lay(ts, shown);
+    }
+
+    /// 按此刻的 view（或标题）重排 Field，选区放在 shown（显示里的位置）。
+    fn lay(&mut self, ts: &mut Typesetter, shown: Range<usize>) {
         let Some(slot) = &self.slot else { return };
-        let (text, sp) = if self.on_title { (self.title.clone(), Vec::new()) } else { page::styled(&self.pieces[self.at].draft.block().runs) };
+        let (text, sp) = match &self.view {
+            Some(v) => page::styled(&v.block(&self.pieces[self.at].draft).runs),
+            None => (self.title.clone(), Vec::new()),
+        };
         let t = Text { text, spans: sp, ..slot.clone() };
         let sp = spans(&t);
         let st = style(&t, &sp);
         let compose = self.field.as_ref().and_then(|f| f.compose.clone());
         match &mut self.field {
-            Some(f) => f.relayout(ts, &st, range),
+            Some(f) => f.relayout(ts, &st, shown),
             None => {
-                let mut f = Field::new(ts, &st, range.end);
-                f.select(range);
+                let mut f = Field::new(ts, &st, shown.end);
+                f.select(shown);
                 self.field = Some(f);
             }
         }
         if let Some(f) = &mut self.field {
             f.compose = compose;
+        }
+    }
+
+    /// 选区（anchor..focus）在草稿里的位置。
+    fn sel(&self) -> Range<usize> {
+        let to = |p: usize| self.view.as_ref().map_or(p, |v| v.to_draft(p));
+        self.field.as_ref().map_or(0..0, |f| to(f.anchor())..to(f.focus()))
+    }
+
+    /// 选区从小到大（草稿里的位置）。
+    fn range(&self) -> Range<usize> {
+        let r = self.sel();
+        r.start.min(r.end)..r.start.max(r.end)
+    }
+
+    /// 光标在显示的字里动过（方向键、点字、拖选）：按新位置重算露出哪几段，变了就重排、光标换算到新的字里。
+    fn reveal(&mut self, ts: &mut Typesetter) {
+        let Some(v) = &self.view else { return };
+        let r = self.range();
+        let next = View::of(&self.pieces[self.at].draft, r);
+        if next.text != v.text {
+            self.relayout(ts, self.sel());
         }
     }
 
@@ -199,11 +241,10 @@ impl Session {
     /// 结束组字：组到一半的字（拼音）拿掉、不进正文，并叫系统输入法也收掉。点字、收掉编辑之前都先调它。
     pub fn cancel_compose(&mut self, ts: &mut Typesetter) {
         let Some(r) = self.field.as_ref().and_then(|f| f.compose.clone()) else { return };
-        self.replace(r.clone(), "");
         if let Some(f) = &mut self.field {
             f.compose = None;
         }
-        self.relayout(ts, r.start..r.start);
+        self.edit(ts, r, "");
         self.interrupt = true;
     }
 
@@ -219,21 +260,32 @@ impl Session {
         if self.on_title { &self.title } else { &self.pieces[self.at].draft.text }
     }
 
-    /// 光标这块（标题或正文）的 r 换成 s，记成改过。
-    fn replace(&mut self, r: Range<usize>, s: &str) {
-        if self.on_title {
-            self.title.replace_range(r, s);
+    /// 光标这块（标题或正文）显示里的 r 换成 s，记成改过，重排、光标放到 s 后面。正文经 `View::edit`：碰到露出的符号就按原文重读。
+    fn edit(&mut self, ts: &mut Typesetter, r: Range<usize>, s: &str) {
+        let Some(v) = self.view.take() else {
+            self.title.replace_range(r.clone(), s);
             self.title_dirty = true;
-        } else {
-            let p = &mut self.pieces[self.at];
-            p.draft.replace(r, s);
-            p.orig = None;
-            self.dirty = true;
+            let at = r.start + s.len();
+            return self.lay(ts, at..at);
+        };
+        let p = &mut self.pieces[self.at];
+        let c = v.edit(&mut p.draft, r.clone(), s);
+        p.orig = None;
+        self.dirty = true;
+        self.relayout(ts, c..c);
+        // 光标就留在打字的地方（`**粗|**` 里打字不跳到结尾符号外面）；那里不是草稿的 c 才按 c 换算。
+        let want = r.start + s.len();
+        if let (Some(v), Some(f)) = (&self.view, &mut self.field)
+            && want <= v.text.len()
+            && v.to_draft(want) == c
+        {
+            f.select(want..want);
         }
     }
 
+    /// 光标在草稿里的位置。
     pub fn focus(&self) -> usize {
-        self.field.as_ref().map_or(0, Field::focus)
+        self.sel().end
     }
 
     /// 光标那块在页上是第几块（盖上编辑之后的顺序，和 Slot::block 同一种数法）。
@@ -266,7 +318,7 @@ impl Session {
     fn focus_piece(&mut self, k: usize, out: &mut Vec<Request>) {
         if k != self.at || self.on_title {
             out.extend(self.commit());
-            (self.at, self.on_title, self.field, self.join, self.complete) = (k, false, None, false, None);
+            (self.at, self.on_title, self.field, self.view, self.join, self.complete) = (k, false, None, None, false, None);
         }
     }
 
@@ -274,7 +326,7 @@ impl Session {
     fn focus_title(&mut self, out: &mut Vec<Request>) {
         if !self.on_title {
             out.extend(self.commit());
-            (self.on_title, self.field, self.title_join, self.complete) = (true, None, false, None);
+            (self.on_title, self.field, self.view, self.title_join, self.complete) = (true, None, None, false, None);
         }
     }
 
@@ -369,6 +421,7 @@ impl Session {
         if let Some(f) = &mut self.field {
             if word { f.word(xy[0], xy[1]) } else { f.point(xy[0], xy[1], extend) }
         }
+        self.reveal(ts);
     }
 
     /// 改光标这块的字：选区（或组字的那段）换成 s，光标放到 s 后面。
@@ -377,9 +430,7 @@ impl Session {
         let r = f.compose.clone().unwrap_or_else(|| f.range());
         // 标题只有一行：粘贴进来的换行换成空格。
         let s = if self.on_title { s.replace('\n', " ") } else { s.to_string() };
-        self.replace(r.clone(), &s);
-        let at = r.start + s.len();
-        self.relayout(ts, at..at);
+        self.edit(ts, r, &s);
         self.edited = now;
     }
 
@@ -402,8 +453,7 @@ impl Session {
                     // 分隔线没有字：后面接一个空段落，光标进去。
                     self.pieces.insert(self.at + 1, Piece { draft: Draft::para(), orig: None, gap: None });
                     self.at += 1;
-                    self.field = None;
-                    self.slot = None;
+                    (self.field, self.view, self.slot) = (None, None, None);
                 } else {
                     self.relayout(ts, 0..0);
                 }
@@ -443,11 +493,11 @@ impl Session {
         if end < start + 2 || self.text().get(start..start + 2) != Some("[[") {
             return;
         }
-        if let Some(f) = &mut self.field {
-            f.select(start..end);
-        }
-        self.put(ts, title, now);
-        self.pieces[self.at].draft.paint(start..start + title.len(), Some(Inline::Wiki(title.to_string())));
+        let p = &mut self.pieces[self.at];
+        p.draft.replace_plain(start..end, title);
+        p.draft.paint(start..start + title.len(), Some(Inline::Wiki(title.to_string())));
+        p.orig = None;
+        (self.dirty, self.edited) = (true, now);
         let at = start + title.len();
         self.relayout(ts, at..at);
     }
@@ -457,7 +507,9 @@ impl Session {
     pub fn step(&mut self, ts: &mut Typesetter, m: Move, extend: bool, slots: &[Slot], head: Option<&Slot>, out: &mut Vec<Request>) {
         let Some(f) = &mut self.field else { return };
         if f.step(m, extend) || extend {
-            self.complete = self.complete.filter(|&s| f.focus() >= s + 2);
+            self.reveal(ts);
+            let at = self.focus();
+            self.complete = self.complete.filter(|&s| at >= s + 2);
             return;
         }
         if self.on_title {
@@ -478,9 +530,7 @@ impl Session {
         self.point(ts, i, [0.0, 0.0], false, false, slots, out);
         if m == Move::Up {
             let end = self.text().len();
-            if let Some(f) = &mut self.field {
-                f.select(end..end);
-            }
+            self.relayout(ts, end..end);
         }
     }
 
@@ -543,14 +593,16 @@ impl Session {
             prev.draft.paint(s.range.start + at..s.range.end + at, Some(s.mark));
         }
         prev.orig = None;
-        (self.dirty, self.edited, self.field, self.join) = (true, now, None, false);
+        (self.dirty, self.edited, self.field, self.view, self.join) = (true, now, None, None, false);
         // 这一帧还没有新光标块的排法：先按旧块的排（下一帧 sync 按真排法再排一次）。
         self.relayout(ts, at..at);
     }
 
     /// 回车：代码块里换行；空的列表项变回段落；否则从光标处切成两块（列表项接着是列表项，序号加一）。
     pub fn enter(&mut self, ts: &mut Typesetter, soft: bool, now: f64) {
-        let Some(f) = &self.field else { return };
+        if self.field.is_none() {
+            return;
+        }
         let kind = self.pieces[self.at].draft.kind.clone();
         if soft || matches!(kind, Kind::Code { .. }) {
             return self.insert(ts, "\n", now);
@@ -558,7 +610,7 @@ impl Session {
         if matches!(kind, Kind::Item { .. }) && self.text().is_empty() {
             return self.join_back(ts, now);
         }
-        let r = f.range();
+        let r = self.range();
         let p = &mut self.pieces[self.at];
         p.draft.replace(r.clone(), "");
         let mut rest = p.draft.clone();
@@ -577,8 +629,10 @@ impl Session {
 
     /// Ctrl+B / Ctrl+I（标题是纯字，不管）。
     pub fn toggle(&mut self, ts: &mut Typesetter, mark: Inline, now: f64) {
-        let Some(f) = self.field.as_ref().filter(|_| !self.on_title) else { return };
-        let (r, keep) = (f.range(), f.anchor()..f.focus());
+        if self.field.is_none() || self.on_title {
+            return;
+        }
+        let (r, keep) = (self.range(), self.sel());
         let p = &mut self.pieces[self.at];
         p.draft.toggle(r, mark);
         p.orig = None;
@@ -587,7 +641,8 @@ impl Session {
     }
 
     pub fn select_all(&mut self) {
-        let n = self.text().len();
+        // 显示的字整段（露出的块头也在内，选中后打字会连块头一起换掉）。
+        let n = self.view.as_ref().map_or(self.title.len(), |v| v.text.len());
         if let Some(f) = &mut self.field {
             f.select(0..n);
         }
@@ -595,7 +650,7 @@ impl Session {
 
     /// 选中的字（复制、剪切）。
     pub fn selected(&self) -> String {
-        self.field.as_ref().map_or(String::new(), |f| self.text()[f.range()].to_string())
+        self.text()[self.range()].to_string()
     }
 
     pub fn cut(&mut self, ts: &mut Typesetter, now: f64) {

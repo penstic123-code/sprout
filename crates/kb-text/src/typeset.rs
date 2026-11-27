@@ -8,7 +8,7 @@ use std::{
     sync::Arc,
 };
 
-use parley::{Alignment, AlignmentOptions, FontContext, FontFamily, FontStyle, FontWeight, Layout, LayoutContext, LineHeight, StyleProperty};
+use parley::{Alignment, AlignmentOptions, FontContext, FontFamily, FontStyle, FontWeight, Layout, LayoutContext, LineHeight, OverflowWrap, StyleProperty};
 
 /// 一段行内样式：原文里的字节范围和三种装饰。
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -17,7 +17,12 @@ pub struct Span {
     pub bold: bool,
     pub italic: bool,
     pub underline: bool,
+    /// 这段字另用的颜色（sRGB 8 位，含透明度）：编辑页露出的 Markdown 符号画淡。None = 用整段的字色。
+    pub color: Option<[u8; 4]>,
 }
+
+/// 排版结果里每段字带的"笔"：另用的颜色（Span::color），kb-render 画字形时取。
+pub type Ink = Option<[u8; 4]>;
 
 /// 排一段字要的全部参数（排版单位；画的时候整体再乘缩放）。
 #[derive(Clone, Copy, Debug)]
@@ -38,7 +43,7 @@ pub struct Style<'a> {
 /// 字体都从 fonts::context 来（自带的 + fonts::install 装好的用户字体），画字、量字、编辑拿到的是同一批，排出来才一致。
 pub struct Typesetter {
     fonts: FontContext,
-    layouts: LayoutContext<()>,
+    layouts: LayoutContext<Ink>,
 }
 
 impl Default for Typesetter {
@@ -49,7 +54,7 @@ impl Default for Typesetter {
 
 impl Typesetter {
 
-    pub fn layout(&mut self, s: &Style) -> Layout<()> {
+    pub fn layout(&mut self, s: &Style) -> Layout<Ink> {
         let mut b = self.layouts.ranged_builder(&mut self.fonts, s.text, 1.0, true);
         b.push_default(StyleProperty::FontFamily(FontFamily::from(s.font)));
         b.push_default(StyleProperty::FontSize(s.size));
@@ -58,6 +63,9 @@ impl Typesetter {
         if s.tracking != 0.0 {
             b.push_default(StyleProperty::LetterSpacing(s.tracking * s.size));
         }
+        // 一个词（一长串数字、网址）比一行还宽时在任意字之间断开（CSS overflow-wrap: anywhere），不伸出纸边。
+        // 只在整行放不下这个词时才断，平常照旧在空格、中文字之间断；光标、选区、点字都走这份排版，跟着新断点走。
+        b.push_default(StyleProperty::OverflowWrap(OverflowWrap::Anywhere));
         for sp in s.spans {
             if sp.bold {
                 b.push(StyleProperty::FontWeight(FontWeight::BOLD), sp.range.clone());
@@ -67,6 +75,9 @@ impl Typesetter {
             }
             if sp.underline {
                 b.push(StyleProperty::Underline(true), sp.range.clone());
+            }
+            if let Some(c) = sp.color {
+                b.push(StyleProperty::Brush(Some(c)), sp.range.clone());
             }
         }
         let mut l = b.build(s.text);
@@ -136,5 +147,21 @@ impl Measurer {
     /// 里面那个排版器：编辑页的光标、选区（Field）和量字用同一个，不再另建一份字体库。
     pub fn typesetter(&mut self) -> &mut Typesetter {
         &mut self.set
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 没有断点的一长串字比一行宽：折成几行，每行都不超出折行宽。
+    #[test]
+    fn long_word_breaks_anywhere() {
+        let mut ts = Typesetter::default();
+        let text = "1232141244444444444444444444444444444444444444444444444444444444";
+        let s = Style { text, font: "PB Serif", size: 16.0, weight: 400.0, line_height: 1.5, tracking: 0.0, max_width: 120.0, center: false, spans: &[] };
+        let l = ts.layout(&s);
+        assert!(l.len() > 2);
+        assert!(l.lines().all(|ln| ln.metrics().advance <= 120.0 + 0.5));
     }
 }

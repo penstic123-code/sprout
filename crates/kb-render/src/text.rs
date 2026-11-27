@@ -8,7 +8,7 @@ use std::{
 
 use kb_scene::draw::{Align, Text};
 use kb_text::{
-    Span, Style, Typesetter,
+    Ink, Span, Style, Typesetter,
     parley::{Layout, PositionedLayoutItem},
 };
 use vello::{
@@ -34,14 +34,14 @@ pub fn style<'a>(t: &'a Text, spans: &'a [Span]) -> Style<'a> {
 
 /// draw 的行内样式换成 kb-text 的（两边各在自己的层，字段一样）。
 pub fn spans(t: &Text) -> Vec<Span> {
-    t.spans.iter().map(|s| Span { range: s.range.clone(), bold: s.bold, italic: s.italic, underline: s.underline }).collect()
+    t.spans.iter().map(|s| Span { range: s.range.clone(), bold: s.bold, italic: s.italic, underline: s.underline, color: s.color }).collect()
 }
 
 /// 字体和量字、编辑是同一批（kb-text fonts::context）。
 #[derive(Default)]
 pub struct TextCache {
     set: Typesetter,
-    cache: HashMap<u64, (Layout<()>, bool)>,
+    cache: HashMap<u64, (Layout<Ink>, bool)>,
 }
 
 impl TextCache {
@@ -51,11 +51,13 @@ impl TextCache {
         let entry = self.cache.entry(digest(t)).or_insert_with(|| (set.layout(&style(t, &spans(t))), true));
         entry.1 = true;
         let transform = base * Affine::translate((t.origin[0] as f64, t.origin[1] as f64)) * Affine::scale(t.scale as f64);
-        let color = Color::new(t.color);
+        let whole = Color::new(t.color);
         for line in entry.0.lines().take(t.max_lines as usize) {
             for item in line.items() {
                 let PositionedLayoutItem::GlyphRun(run) = item else { continue };
                 let r = run.run();
+                // 另用颜色的一段（编辑页露出的 Markdown 符号）：parley 按"笔"不同切开了字形串，这一串整串换色。
+                let color = run.style().brush.map_or(whole, |[r, g, b, a]| Color::from_rgba8(r, g, b, a));
                 // parley 的 NormalizedCoord 是 i16 的包装，vello 要裸 i16（plan.md 第 1 节）。可变字体才有，平时为空。
                 let coords: Vec<i16> = r.normalized_coords().iter().map(|c| c.to_bits()).collect();
                 let glyphs = || run.positioned_glyphs().map(|g| Glyph { id: g.id, x: g.x, y: g.y });

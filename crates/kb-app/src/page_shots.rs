@@ -4,6 +4,7 @@
 //! 翻到中间看照片和代码块一张；收集盒的新纸（路径"收集盒"、纸底一颗图片钮）一张，按 ↑ 进标题（灰的"无标题"和光标）一张、打了标题一张；再一张打开途中的一帧。
 //! 页上画（E5）：圈住一个词、页边一支带字的箭头、列表右边一道大括号、最后一段左边一笔，纸下的画笔条；换一张框里的普通卡：编辑页和收起后白板上那张卡（笔迹缩在卡上）各一张；
 //! 再把正文改一下（前面插一段、词前加字、删掉最后一段，挂点按 kb_domain::page_anchor::rehome 搬，和 patch 同一份规则）一张：前三样跟着字走，最后一笔变淡。每帧的步骤和窗口一样：白板（stage.rs）→ kb-ui 一帧里编辑页那一层（page_view.rs）和导航栏 → 合成。
+//! 光标那块露出 Markdown 符号（光标在标题、加粗、双链里）各一张，没有断点的长串折行一张。
 
 use std::{collections::HashSet, sync::Arc, time::Duration};
 
@@ -52,6 +53,14 @@ She likes reading, writing, and swimming.
 下次和对偶放在一起比：一个管语法，一个管字数。
 
 > 第二个引文：引号是墨色的，红只给第一个。
+";
+
+/// 露出符号和长串折行的样文：小节标题、带加粗和双链的一段、没有断点的一长串数字。
+const MARKS: &str = "## 小节标题
+
+一段里有**加粗的字**，也有[[排比]]。
+
+12321412444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444
 ";
 
 /// 收集盒新纸的样文（同样张 s=new）。
@@ -175,6 +184,27 @@ pub fn run(c: &Env) {
         sh.page.close();
         sh.settle(None);
         sh.shoot(&mut s, &format!("{tag}-ink-card"));
+    }
+    // 光标那块露出 Markdown 符号（design/editor.md「所见即所得的编辑」）：光标在标题、加粗、双链里各一张（-mark-heading / -mark-bold / -mark-link）；
+    // 没有断点的一长串数字折行：读的时候一张（-longline）。白板卡上的折行是 kb-scene measure.rs 的 wrap，那里有测试。
+    let mut with = (*c.snap).clone();
+    with.nodes.get_mut(&leaf.node).expect("卡的笔记").body = MARKS.to_string();
+    let snap = Arc::new(with);
+    let cull = Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space() }.run());
+    let right = |n: usize| vec![key(Key::ArrowRight, Modifiers::NONE); n];
+    for size in SIZES {
+        let tag = crate::shots::tag(size);
+        let mut sh = Shot::new(&theme, &snap, &root, &cull, &leaf, size);
+        sh.page.open(leaf.node, Origin::Card(leaf.id));
+        sh.settle(None);
+        sh.shoot(&mut s, &format!("{tag}-mark-heading"));
+        sh.keys(vec![key(Key::ArrowDown, Modifiers::NONE)]);
+        sh.keys(right(7));
+        sh.shoot(&mut s, &format!("{tag}-mark-bold"));
+        sh.keys(right(12));
+        sh.shoot(&mut s, &format!("{tag}-mark-link"));
+        sh.keys(vec![key(Key::Escape, Modifiers::NONE)]);
+        sh.shoot(&mut s, &format!("{tag}-longline"));
     }
     // 长成整页途中：过渡时长一半处。
     let (w, h, _) = SIZES[0];
