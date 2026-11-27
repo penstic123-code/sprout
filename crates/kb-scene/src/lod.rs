@@ -8,7 +8,7 @@ use kb_theme::{Lod, theme::LodRule};
 
 const LEVELS: [Lod; 2] = [Lod::Label, Lod::Card];
 
-/// 远看三档：近看原样缩小；中间档、地图档每张卡只剩面 + 居中标题（标题读得出才写），地图档的连线深一档。
+/// 远看三档：近看原样缩小；中间档、地图档每张卡正文不画、标题放大（标题读得出才写，glance.rs），地图档的连线深一档。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Far {
     Map,
@@ -47,7 +47,7 @@ pub fn step(zoom: f64, bounds: &[f64], hysteresis: f64, prev: usize) -> usize {
 mod tests {
     use super::*;
 
-    const RULE: LodRule = LodRule { label_to_card: 0.6, hysteresis: 0.05, middle: 7.0, map: 4.2, band: 0.2, title_room: [0.84, 0.8], title_max: 22.0, title_weight: 600.0, strip: 0.08, strip_color: kb_theme::ColorRef::Slot(kb_theme::Slot("solid")), read: 9.0, flat: 12.0, corner: 4.0 };
+    const RULE: LodRule = LodRule { label_to_card: 0.6, hysteresis: 0.05, middle: 7.0, map: 4.2, band: 0.2, title_room: [0.84, 0.8], title_max: 22.0, title_weight: 600.0, check: [0.72, 1.15], mark: 0.55, read: 9.0, flat: 12.0, corner: 4.0 };
 
     #[test]
     fn two_levels_with_hysteresis() {

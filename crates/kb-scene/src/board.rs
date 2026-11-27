@@ -3,7 +3,7 @@
 //! 级别切换、悬停、换主题都只是目标变了，没有各自的动画代码（design/visual.md）。
 //! 画什么由 walk.rs 一次遍历挑出（design/recursive-expand.md）：框在屏幕上够大就摊开、一层层往里，总数不超过 `[frame] budget`。
 //! 每一层按自己的有效缩放（缩放 × 累积比例）定级别；远看三档按正文的屏上像素（lod.rs `far`）：
-//! 中间档每张卡只剩面 + 居中标题（glance.rs），地图档每个框收成一叠（cover.rs）、里面的卡不挑。和数据量成正比的（建 R 树、合并连线、解析内容）都在后台缓存里（cull.rs）：
+//! 中间档每张卡还是它自己、只换纸上的字（glance.rs），地图档每个框收成一叠（cover.rs）、里面的卡不挑。和数据量成正比的（建 R 树、合并连线、解析内容）都在后台缓存里（cull.rs）：
 //! `Board::new` 当场重建（离屏截图），`background` 之后交给调用方在后台线程上跑（`take_job` / `install`），
 //! 没做好之前照旧画上一份缓存和它的快照。
 //! 这里只排一帧的先后；各遍在 board/ 下各一个文件：挑和聚焦拉出（pick.rs）、框和卡（cards.rs）、组件（comps.rs）、
@@ -43,7 +43,7 @@ pub struct Board {
     lod: Lod,
     /// 远看三档（lod.rs `far`，带回差要上一帧的）。
     far: Far,
-    /// 渲染器解不开的图（kb-render `Renderer::missing_images`，界面每帧交进来）：照片卡近看画占位，远看退回白卡 + 标题。
+    /// 渲染器解不开的图（kb-render `Renderer::missing_images`，界面每帧交进来）：照片卡近看画占位，远看退回纸 + 标题。
     missing: Arc<HashSet<Arc<str>>>,
     hovered: Option<Id>,
     /// 这一帧画什么（walk.rs）：展开集合、各框级别、展开进度跨帧记在里面。

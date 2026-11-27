@@ -83,18 +83,27 @@ pub fn pile(c: &Env) {
     s.shoot("enter-map-half", &theme, &[(a, plain(None), 0.0), (b, plain(None), 1.0), (b, plain(None), 1.0 + half)]);
 }
 
-/// 远看对照（主人看样子用）：同一块白板在 1280×800 的近看、中间档、标签级、地图档各一张。
+/// 远看对照（主人看样子用）：两处（"写作"区域、"甲午战争"那张卡，库里没有就取总览）各在 1280×800 的近看、中间档、标签级、地图档拍一张。
 const FAR_ZOOMS: [f64; 4] = [1.0, 0.4, 0.25, 0.1];
+const FAR_SPOTS: [(&str, &str); 2] = [("a", "写作"), ("b", "甲午战争")];
 
 pub fn farlook(c: &Env) {
+    use kb_scene::cull::Job;
     let theme = c.files.load().expect("主题有错");
+    let cull = Job { key: (theme.version, c.snap.rev), snap: c.snap.clone(), theme: std::sync::Arc::new(theme.clone()), config: crate::vault::default_space() }.run();
     let mut s = Shooter::new(&c.snap, c.dir);
     if let Some(f) = c.folder.clone() {
         s.images(f);
     }
-    for zoom in FAR_ZOOMS {
-        let v = s.view(SIZES[0], zoom);
-        s.shoot(&format!("z{zoom}"), &theme, &[(v, plain(None), 0.0)]);
+    for (tag, title) in FAR_SPOTS {
+        let at = c.snap.instances.iter().find(|i| c.snap.nodes.get(&i.node).is_some_and(|n| n.title == title)).and_then(|i| cull.spaces.at.get(&i.id)).map(|&k| cull.spaces.pos_in(&c.snap, k, 0));
+        for zoom in FAR_ZOOMS {
+            let mut v = s.view(SIZES[0], zoom);
+            if let Some(p) = at {
+                v.center_on(p);
+            }
+            s.shoot(&format!("{tag}-z{zoom}"), &theme, &[(v, plain(None), 0.0)]);
+        }
     }
 }
 
