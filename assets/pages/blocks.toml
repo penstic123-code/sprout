@@ -1,5 +1,12 @@
 # 页面底下"加一块"能选的几种（design/views.md「页面」）：一行一块，name 是按钮上的字，其余同模板的 [[component]]（不写 at：放到页面最下面）。
 # 加一种画法（VW4 的看板、画廊……）就在这里加一行。
+# 全部：不挑日期、进度、提议，有卡就有内容；新库、没排过日程的库里换画法（怎么排）也看得见东西。
+[[block]]
+name = "全部"
+kind = "view"
+size = [10, 7]
+data = { title = "全部", show = "list", query = { sort = [{ key = "updated", desc = true }] } }
+
 [[block]]
 name = "列表"
 kind = "view"
