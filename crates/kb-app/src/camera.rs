@@ -199,6 +199,12 @@ impl Camera {
         view.center_on(i.pos);
     }
 
+    /// 飞到当前空间的点 center 落在 area（屏幕矩形）正中、缩放 zoom，不进框：远看时新建的卡要飞到读得清的大小（canvas.rs `create_at`）。
+    /// 和进框同一段飞（[motion] subboard_fly）。
+    pub fn fly_to(&mut self, view: &Viewport, center: [f64; 2], zoom: f64, area: [f64; 4], now: f64, theme: &Theme) {
+        self.start(view, center, zoom, area, Vec::new(), theme.transition("subboard_fly"), now);
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn start(&mut self, view: &Viewport, center: [f64; 2], zoom: f64, area: [f64; 4], into: Vec<Id>, spec: Transition, now: f64) {
         let anchor = [(area[0] + area[2]) / 2.0, (area[1] + area[3]) / 2.0];

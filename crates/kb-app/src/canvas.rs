@@ -281,12 +281,18 @@ impl BoardPage {
     }
 
     /// 建好后（Created 回来时）进入编辑。pos 是当前空间的坐标；落在展开的框里就进那个框（和拖进文件同一个判断 `frame_at`）。
-    /// 镜头不动（主人：点了便签、文字不许突然拉近）；只停下正在飞的。
+    /// 卡片级时镜头不动；远看时镜头平滑飞到卡片级、对准新卡（主人：不许瞬间跳近），好在上面写字。飞近后白板自己进了框，编辑照常（board_page.rs 的"离开"只看卡还在不在当前空间里）。
     /// kind：功能名，None 是普通卡；自由文字（TEXT）先用皮肤的默认大小（一行高），保存时按正文写尺寸。
     pub fn create_at(&mut self, cx: &mut Cx, pos: [f64; 2], kind: Option<&'static str>, style: Option<String>) {
+        let area = self.board_area(cx);
         let Some(l) = cx.live.as_deref_mut() else { return };
         l.stage.camera.cancel();
         let (here, at) = (l.stage.camera.here(), l.stage.view.to_screen(pos).map(|v| v as f32));
+        if l.stage.board.lod() != kb_theme::Lod::Card {
+            let now = l.start.elapsed().as_secs_f64();
+            l.stage.camera.fly_to(&l.stage.view, pos, cx.theme.lod.label_to_card * 1.5, area, now, cx.theme);
+            l.window.request_redraw();
+        }
         let into = Self::frame_at(cx, at, &HashSet::new()).or(here);
         _ = cx.out.send(Request::Create { pos, here, into, kind, style });
     }
@@ -371,9 +377,8 @@ impl BoardPage {
         let (node, title, body, free) = (i.node, n.title.clone(), n.body.clone(), n.kind == TEXT);
         // 正在编辑的别的卡先保存：编辑只有一个槽，直接覆盖会丢掉没存的字。
         self.finish_edit(cx);
-        let Some(l) = cx.live.as_deref() else { return };
         self.gesture.selected = [inst].into();
-        self.editing = Some(Editing::Card(Edit::new(inst, node, title, body, l.stage.camera.here(), free)));
+        self.editing = Some(Editing::Card(Edit::new(inst, node, title, body, free)));
     }
 
     /// 保存并结束编辑（卡或批注）。

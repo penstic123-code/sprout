@@ -14,8 +14,6 @@ pub struct Edit {
     pub body: String,
     /// 开始编辑时的标题和正文：保存只发和它不同的字段，别人在这期间改的不会被旧值盖回去。
     pub start: (String, String),
-    /// 开始编辑时白板所在的空间：换了空间编辑就结束（输入框跟着的位置不在这个空间里了）。
-    pub space: Option<Uid>,
     /// 自由文字（功能 text）：只编正文，标题保存时取正文第一行（canvas.rs save_card）。
     pub free: bool,
     /// 刚进入编辑：第一帧把光标放进标题（自由文字放进正文）。
@@ -23,8 +21,8 @@ pub struct Edit {
 }
 
 impl Edit {
-    pub fn new(inst: Uid, node: Uid, title: String, body: String, space: Option<Uid>, free: bool) -> Self {
-        Self { inst, node, start: (title.clone(), body.clone()), title, body, space, free, fresh: true }
+    pub fn new(inst: Uid, node: Uid, title: String, body: String, free: bool) -> Self {
+        Self { inst, node, start: (title.clone(), body.clone()), title, body, free, fresh: true }
     }
 }
 
