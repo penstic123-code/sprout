@@ -225,7 +225,7 @@ impl FloatBar {
                         for (k, o) in opts.iter().enumerate() {
                             let r = at(x + k as f32 * (btn[0] + pad), btn);
                             let name = if let PatchEdit::Glyph(n) = &o.edit { n.as_deref() } else { None };
-                            self.glyph_button(ui, theme, id("opt").part(&k.to_string()), r, name, on(o.on));
+                            self.glyph_button(ui, theme, id("opt").part(&k.to_string()), r, r, name, on(o.on));
                             if over(r) {
                                 hovered = Some(o.edit.clone());
                             }
@@ -262,7 +262,7 @@ impl FloatBar {
         matches!(e, PatchEdit::Tint(t) if self.sel.tint.as_ref() == Some(t))
     }
 
-    /// 一级的一颗钮：画着当前值。
+    /// 一级的一颗钮：上面是当前值的小图（每组画法不同），底下一行短名字（`Group::label`）；"⋯"只画图标。
     fn group_button(&mut self, ui: &mut Ui, theme: &Theme, g: Group, r: Rect, sample: &str) {
         let fid = id(g.name());
         let flags = Flags::default();
@@ -270,7 +270,8 @@ impl FloatBar {
             Group::Color => {
                 let name = self.sel.tint.clone().flatten();
                 let color = name.and_then(|n| theme.family(&n)).and_then(|f| f.get("solid"));
-                let [cx, cy] = [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0];
+                let mini = ui.caption_rect(r);
+                let [cx, cy] = [(mini[0] + mini[2]) / 2.0, (mini[1] + mini[3]) / 2.0];
                 let rad = ui.size("float_dot")[0] / 2.0;
                 // 有色画一个实心圆；没写色（跟框走 / 区域默认）画空心圈。
                 let prims = match color {
@@ -279,26 +280,36 @@ impl FloatBar {
                 };
                 ui.stroke_button(fid, r, "float_btn", prims, flags);
                 if color.is_none() {
-                    ui.icon(r, Icon::Follow, "float_btn");
+                    ui.icon(mini, Icon::Follow, "float_btn");
                 }
+                ui.caption(r, g.label());
             }
             Group::More => ui.icon_button_as(fid, r, Icon::More, "float_btn", flags),
             Group::Cover => {
                 let name = self.sel.glyph.clone().flatten();
-                self.glyph_button(ui, theme, fid, r, name.as_deref(), flags);
+                let art = ui.caption_rect(r);
+                self.glyph_button(ui, theme, fid, r, art, name.as_deref(), flags);
+                ui.caption(r, g.label());
             }
             _ => {
                 if let Some(o) = options::current(g, theme, &self.sel) {
-                    ui.capsule(fid, r, sample, &o.look, o.scale, flags);
+                    // 卡面只看底色，样字空着；字号只一个字（放大缩小看得出）；其余带样字（边、标题装饰要在字上看）。
+                    let label = match g {
+                        Group::Face => "",
+                        Group::Size => &sample[..1],
+                        _ => sample,
+                    };
+                    ui.captioned_capsule(fid, r, g.label(), label, &o.look, o.scale, flags);
                 }
             }
         }
     }
 
     /// 封面的线图钮：线图用画在卡上同一个画法（kb-scene doodle）；没挑（None）画一个淡淡的空图框。
-    fn glyph_button(&self, ui: &mut Ui, theme: &Theme, bid: UiId, r: Rect, name: Option<&str>, flags: Flags) {
+    #[allow(clippy::too_many_arguments)]
+    fn glyph_button(&self, ui: &mut Ui, theme: &Theme, bid: UiId, r: Rect, art: Rect, name: Option<&str>, flags: Flags) {
         let [size, line] = ui.size("float_glyph");
-        let at = [(r[0] + r[2] - size) / 2.0, (r[1] + r[3] - size) / 2.0];
+        let at = [(art[0] + art[2] - size) / 2.0, (art[1] + art[3] - size) / 2.0];
         let ink = theme.ui_style("float_btn", &[]).title.color.0;
         let mut prims = Vec::new();
         match name.and_then(|n| theme.doodle.get(n)) {

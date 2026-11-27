@@ -1777,9 +1777,10 @@ stroke  = { color = "$clear", width = 0 }
 opacity = 1
 scale   = 1
 [ui.float_btn]
-size    = [34, 30]
+size    = [40, 46]   # 一级钮：上面当前值的小图，底下 band 高的一行名字
 radius  = "$r_ctl"
 padding = "$s8"
+band    = 15
 fill    = "$clear"
 elev    = "flat"
 stroke  = { color = "$clear", width = 0 }
