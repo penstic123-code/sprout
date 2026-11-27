@@ -243,7 +243,7 @@ event = { into = "$face", t = 0.07 }      # 周历事件块的底
 
 ### 1.19 P12c 落地（2026-11-26）
 
-- **在哪**：kb-app `recall_page/` 的 study 五个文件：`crates/kb-app/src/recall_page/study.rs`（规矩：队列、揭开、判对错、评分、换卡、拖卡、飞走的阶段）、`crates/kb-app/src/recall_page/study_place.rs`（唯一的摆放函数）、`crates/kb-app/src/recall_page/study_card.rs`（卡、翻面、封纸）、`crates/kb-app/src/recall_page/study_end.rs`（进度点、已做堆、结束页）、`crates/kb-app/src/recall_page/study_data.rs`（读 `review_queue` / `card` / `review` 的回答，摘出卡上的图）。版面和手势的数在新 `[recall.study]`、封纸在 `[recall.seal]`（kb-theme `recall.rs`），样子是部件 `[ui.study_*]`，动作是 `[motion]` 的 flip / tear / fly / pile / rise / spring / settle；新图标 `wave`（模糊）。
+- **在哪**：kb-app `recall_page/` 的 study 五个文件：`crates/kb-app/src/recall_page/study.rs`（规矩：队列、揭开、判对错、评分、换卡、拖卡、飞走的阶段）、`crates/kb-app/src/recall_page/study_place.rs`（唯一的摆放函数）、`crates/kb-app/src/recall_page/study_card.rs`（卡、翻面、封纸）、`crates/kb-app/src/recall_page/study_end.rs`（进度点、已做堆、结束页）、`crates/kb-app/src/recall_page/study_data.rs`（读 `review_queue` / `card` / `review` 的回答，摘出卡上的图）。版面和手势的数在新 `[recall.study]`、封纸在 `[recall.seal]`（kb-theme `recall.rs`），样子是部件 `[ui.study_*]`，动作是 `[motion]` 的 flip / tear / fly / pile / rise / bounce / settle；新图标 `wave`（模糊）。
 - **接线**：`Recall::study(deck)` 开复习页，记下进来的那页（首页或卡包页）；它开着时外壳当沉浸处理（`zen`：导航退下、聊天收起），复习页铺满整窗。Esc、返回、完成都回进来的那页。评分走新 `Request::Act("review")`（记成一次动作，可撤销）；改评先 `Act("undo", op)` 再评。揭开方式是设置 `[recall] reveal = "flip" | "tear"`（`assets/theme/look.toml`，kb-app `settings::Look.reveal`）。
 - **翻面**：没翻前问答只有问题、右下折角；揭开时整块套 `Prim::Layer` 横向缩放（绕卡中心），过半换成上问下答。作答、填空翻面前就是上问下答（框要露着），翻过去换成对照 / 整句；选择题不翻，判完只换颜色。撕纸那种：答案区盖封纸（纸纹 `Tile::Paper` + 齿孔），点卡或空格撕开，落下、转开、淡掉。
 - **截图**：`--fake --shots cards` 里的 study（`crates/kb-app/src/study_shots.rs`）：每种题型揭开前后、翻面半路、封纸和撕到一半、拖卡、结束页，两种窗口。

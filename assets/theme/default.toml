@@ -347,7 +347,7 @@ tear    = { ms = 620, ease = "exit" }
 fly     = { ms = 420, ease = "out_cubic" }
 pile    = { ms = 300, ease = "std" }
 rise    = { ms = 340, ease = "spring" }
-spring  = { ms = 300, ease = "spring" }
+bounce  = { ms = 300, ease = "spring" }
 settle  = { ms = 420, ease = "spring" }
 # 收集盒：照建议放过去时卡朝右上飞走淡出（inbox_page/；闪卡的 fly 是另一种飞法）。
 inbox_fly = { ms = 340, ease = "out_cubic" }
