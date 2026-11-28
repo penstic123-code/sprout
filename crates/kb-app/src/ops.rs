@@ -10,7 +10,7 @@ use std::{path::PathBuf, sync::{Arc, mpsc::{self, RecvTimeoutError}}, thread};
 
 use kb_ai::TurnHandle;
 use kb_command::{Ctx, Engine};
-use kb_domain::{Actor, Id, Message, Session, Snapshot, media::Media};
+use kb_domain::{Actor, Id, Import, Message, Session, Snapshot, media::{self, Media}};
 use kb_scene::ui::Proposed;
 use kb_theme::Theme;
 use serde_json::{json, Value};
@@ -40,9 +40,9 @@ pub enum Request {
     Retitle { node: Id, title: String, join: bool },
     /// 四角缩放松手：实例的新中心和新尺寸（它所在空间的局部坐标）。一次动作。
     Resize { inst: Id, pos: [f64; 2], size: [f64; 2] },
-    /// 拖进来、粘贴来的文件放上白板：每个文件带它认出来的媒体种类，尺寸在这条线程上量（drop_in.rs `size`，要主题）。
-    /// 第一个的中心在 at（当前空间 here 的坐标），其余往右依次排开；into 是鼠标下的框（None = 留在 here）。一个 batch，一次撤销。
-    Attach { files: Vec<(PathBuf, Media)>, at: [f64; 2], here: Option<Id>, into: Option<Id>, theme: Arc<Theme> },
+    /// 工具条「附件」钮选来、拖进来或粘贴来的文件直接放上当前白板（图片 / 音视频 / Markdown / PDF / CSV 表格 / 其他附件）。
+    /// 第一个的中心在 at（当前空间 here 的坐标），其余往右依次排开；into 是目标框（None = 留在 here）。一个 batch，一次撤销。
+    Attach { files: Vec<PathBuf>, at: [f64; 2], here: Option<Id>, into: Option<Id>, theme: Arc<Theme> },
     /// 编辑页插图（design/editor.md「插入图片」）：这些图片依次插进笔记 node，第一张在第 after 块后面（None = 接在最后），后面的接着排。
     /// 每张一步 `attach`（带 into），一个 batch，一次撤销；复制进 files/ 的文件撤销时留着。
     Insert { node: Id, files: Vec<PathBuf>, after: Option<usize> },
@@ -364,11 +364,49 @@ impl Worker {
             Request::Retitle { node, title, join } => return Reply::Rewrote { node, ok: self.typed("patch", json!({ "node": node, "title": title }), join) },
             Request::Resize { inst, pos, size } => _ = self.act("move", json!({ "instance": inst, "pos": pos, "size": size })),
             Request::Attach { files, at, here, into, theme } => {
-                let files: Vec<_> = files.into_iter().map(|(f, m)| {
-                    let s = crate::drop_in::size(&theme, &f, m);
-                    (f, s)
-                }).collect();
-                self.batch(steps::attach_steps(&snap, self.engine.settings().space.geometry(), &files, at, here, into));
+                let card_w = f64::from(theme.look(kb_theme::Lod::Card, "note", &[], None, None, &[]).style.size[0]);
+                let sheet_w = card_w * 2.0;
+                let mut items = Vec::with_capacity(files.len());
+                for f in files {
+                    let Some(name) = f.file_name().map(|n| n.to_string_lossy().into_owned()) else { continue };
+                    let stem = f.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| name.clone());
+                    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+                    if let Some(m) = Media::of(&name) {
+                        let s = crate::drop_in::size(&theme, &f, m);
+                        items.push(steps::AttachItem::Media { file: f, size: s });
+                    } else if ext == "csv" || ext == "tsv" {
+                        let sep = if ext == "tsv" { '\t' } else { ',' };
+                        match std::fs::read(&f) {
+                            Ok(bytes) => {
+                                let text = String::from_utf8_lossy(&bytes);
+                                let (headers, rows) = crate::drop_in::parse_csv(&text, sep);
+                                items.push(steps::AttachItem::Sheet { title: stem, headers, rows, width: sheet_w });
+                            }
+                            Err(e) => eprintln!("读不了表格文件 {name}：{e}"),
+                        }
+                    } else if matches!(ext.as_str(), "md" | "markdown" | "txt") {
+                        match std::fs::read(&f) {
+                            Ok(bytes) => {
+                                let text = String::from_utf8_lossy(&bytes);
+                                let (title, body) = if ext == "txt" { (stem, text.into_owned()) } else { crate::drop_in::split_md(&text, &stem) };
+                                items.push(steps::AttachItem::Note { title, body, kind: None, width: card_w });
+                            }
+                            Err(e) => eprintln!("读不了文档 {name}：{e}"),
+                        }
+                    } else {
+                        match self.engine.store().import_file(Import::Path(&f)) {
+                            Ok(imported) => {
+                                let kind = (ext == "pdf").then_some("source");
+                                let body = format!("[{name}](<../{}/{imported}>)", media::FILES_DIR);
+                                items.push(steps::AttachItem::Note { title: stem, body, kind, width: card_w });
+                            }
+                            Err(e) => eprintln!("导入附件 {name} 失败：{e}"),
+                        }
+                    }
+                }
+                if !items.is_empty() {
+                    self.batch(steps::attach_steps(&snap, self.engine.settings().space.geometry(), &items, at, here, into));
+                }
             }
             Request::Insert { node, files, after } => {
                 self.batch(steps::insert(node, &files, after));
@@ -798,7 +836,7 @@ mod tests {
         let before = vault.snapshot();
         let (frame, loose) = (inst(&before, gi), inst(&before, xi));
 
-        // 拖到框中心右边一点松手（位移是根空间单位）。
+        // 从右边拖进框且压到里面的子项：自动贴到子项右边、不重叠，白板向右扩大。
         let at = [frame.pos[0] + 50.0, frame.pos[1]];
         let delta = [at[0] - loose.pos[0], at[1] - loose.pos[1]];
         let moves = crate::board_steps::drop_moves(&before, geometry, &[xi], delta, None, Some(gi));
@@ -806,8 +844,9 @@ mod tests {
         let s = vault.snapshot();
         let moved = inst(&s, xi);
         assert_eq!(moved.parent, Some(gi), "拖进了框");
-        let want = kb_layout::space::Spaces::of(&before, geometry).convert(None, Some(gi), at);
-        assert!((moved.pos[0] - want[0]).abs() < 1e-6 && (moved.pos[1] - want[1]).abs() < 1e-6, "局部坐标 {:?}，应为 {want:?}", moved.pos);
+        let child_pos = s.instances.iter().find(|i| i.node == c).unwrap().pos;
+        let want = [child_pos[0] + geometry.slot[0] + geometry.pad, child_pos[1]];
+        assert!((moved.pos[0] - want[0]).abs() < 1e-6 && (moved.pos[1] - want[1]).abs() < 1e-6, "局部坐标 {:?}，应贴在子项右边 {want:?}", moved.pos);
         assert!(s.relations.iter().any(|r| r.from == g && r.to == x && r.kind == RelationKind::Contains), "框包含它");
 
         e.exec("undo", json!({ "op": out["op"] }), &u).unwrap();

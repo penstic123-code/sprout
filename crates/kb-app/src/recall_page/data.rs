@@ -23,6 +23,13 @@ pub struct Deck {
     pub suggested: usize,
 }
 
+impl Deck {
+    /// 现在可学的张数（已到期 + 未复习过的新卡）。
+    pub fn ready(&self) -> usize {
+        self.due + self.new
+    }
+}
+
 /// 一张卡（一篇笔记可以有几张）。
 #[derive(Clone, Debug, PartialEq)]
 pub struct Card {
@@ -53,8 +60,8 @@ pub struct Decks {
 impl Decks {
     pub fn read(v: &Value) -> Self {
         let mut list: Vec<Deck> = v["decks"].as_array().into_iter().flatten().filter_map(|d| deck(d, d["id"].as_str()?.parse().ok())).collect();
-        // 收集盒不是笔记，没有名字：页面叫它"收集盒"（同导航那一项）。
-        list.extend(deck(&v["inbox"], None).filter(|_| v["inbox"].is_object()).map(|d| Deck { title: "收集盒".into(), ..d }));
+        // 未归属任何卡包的闪卡统一归到"未分类"，避免和顶部导航栏的"收集盒"混淆。
+        list.extend(deck(&v["inbox"], None).filter(|_| v["inbox"].is_object()).map(|d| Deck { title: "未分类".into(), ..d }));
         Decks { list, due_total: count(&v["due_total"]) }
     }
 

@@ -13,6 +13,9 @@ pub struct ReviewQueue;
 struct Args {
     limit: Option<usize>,
     deck: Option<String>,
+    /// true 且未指定 deck 时，只返回未归类（无卡包）的闪卡。
+    #[serde(default)]
+    inbox: bool,
 }
 
 impl Command for ReviewQueue {
@@ -27,7 +30,7 @@ impl Command for ReviewQueue {
     fn schema(&self) -> Value {
         obj(
             "现在该复习的闪卡：到期的卡和还没复习过的新卡，每张给笔记、卡键、题型和问题（答案用 card 取）。",
-            &[("limit", integer("到期卡最多几张，可省略")), ("deck", id("只复习这个卡包（含子卡包），可省略"))],
+            &[("limit", integer("到期卡最多几张，可省略")), ("deck", id("只复习这个卡包（含子卡包），可省略")), ("inbox", boolean("true 且未写 deck 时只复习未分类闪卡"))],
             &[],
         )
     }
@@ -39,7 +42,14 @@ impl Command for ReviewQueue {
         let set = a.deck.map(|d| flashcards::deck_id(cx.snap, &d)).transpose()?.map(|d| decks.under(d));
         let mine: Vec<_> = flashcards::all(cx, &decks)?
             .into_iter()
-            .filter(|c| c.mark == Mark::Card && set.as_ref().is_none_or(|s| c.home.is_some_and(|h| s.contains(&h))))
+            .filter(|c| {
+                c.mark == Mark::Card
+                    && match &set {
+                        Some(s) => c.home.is_some_and(|h| s.contains(&h)),
+                        None if a.inbox => c.home.is_none(),
+                        None => true,
+                    }
+            })
             .collect();
         let t = now();
         let mut due: Vec<_> = mine.iter().filter_map(|c| c.due.filter(|&d| d <= t).map(|d| (d, c))).collect();

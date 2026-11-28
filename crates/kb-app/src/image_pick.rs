@@ -74,3 +74,31 @@ impl ImagePick {
         self.0.take()
     }
 }
+
+/// 白板工具条「附件」钮的选文件框：支持图片、音视频、Markdown、PDF、CSV 表格以及任意文件。
+#[derive(Default)]
+pub struct FilePick(Pick<Vec<PathBuf>>);
+
+impl FilePick {
+    pub fn open(&mut self) {
+        self.0.start(|d| {
+            d.add_filter(
+                "常用附件（图片 / 音视频 / 文档 / 表格）",
+                &[
+                    "png", "jpg", "jpeg", "gif", "webp", "bmp", "mp3", "m4a", "aac", "wav", "flac", "ogg", "opus",
+                    "mp4", "mov", "m4v", "webm", "mkv", "avi", "md", "markdown", "txt", "pdf", "csv", "tsv",
+                ],
+            )
+            .add_filter("图片", media::IMAGES)
+            .add_filter("音频 / 视频", &["mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "mp4", "mov", "m4v", "webm", "mkv", "avi"])
+            .add_filter("Markdown / PDF / CSV 表格", &["md", "markdown", "txt", "pdf", "csv", "tsv"])
+            .add_filter("所有文件", &["*"])
+            .pick_files()
+            .unwrap_or_default()
+        });
+    }
+
+    pub fn take(&mut self) -> Option<Vec<PathBuf>> {
+        self.0.take()
+    }
+}

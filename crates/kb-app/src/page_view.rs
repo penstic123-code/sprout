@@ -311,7 +311,8 @@ impl PageView {
             ui.prims([Prim::Fill { rect: window, radius: 0.0, corner: 1.0, color: [desk[0], desk[1], desk[2], desk[3] * alpha] }]);
             if let Some(doc) = fetch.doc() {
                 let mut items = Vec::new();
-                let drawn = page::paint(&mut items, f.theme, doc, &Sheet { rect, settled, mode: Mode::Full, scroll, alpha, dpr: d, screen_h, edit: overlay.as_ref() }, typing.text(), photos);
+                let folded = typing.folded().clone();
+                let drawn = page::paint(&mut items, f.theme, doc, &Sheet { rect, settled, mode: Mode::Full, scroll, alpha, dpr: d, screen_h, edit: overlay.as_ref(), folded: Some(&folded) }, typing.text(), photos);
                 // 页上的笔迹压在字上面：挂点按这一帧刚排的块算。
                 let frame = page_ink::Frame { doc, edit: overlay.as_ref(), slots: &drawn.slots, photos: photos.as_slice(), col, top: rect[1] - scroll, d };
                 ink.paint(&mut items, f.theme, f.snap, &frame, typing.text().ts(), rect, alpha, f.win);
@@ -321,7 +322,7 @@ impl PageView {
                 if let Some(t) = o.turn.take() {
                     o.scroll = drawn.heads.iter().find(|(_, h)| excerpt::turn_of(h) == Some(t)).map_or(o.scroll, |&(y, _)| y);
                 }
-                typing.after(ui, f.theme, drawn.slots, drawn.head, [0.0, 0.0, f.win[0], f.win[1]], d);
+                typing.after(ui, f.theme, drawn.slots, drawn.head, drawn.folds, [0.0, 0.0, f.win[0], f.win[1]], d);
                 if !closing {
                     let count = r.count.replace("{}", &doc.chars.to_string());
                     let status = if saved { r.saved.as_str() } else { "" };

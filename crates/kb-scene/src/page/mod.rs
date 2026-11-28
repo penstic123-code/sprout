@@ -14,7 +14,7 @@ pub mod layout;
 pub mod photo;
 pub mod relations;
 
-use std::{cell::{Cell, RefCell}, sync::Arc};
+use std::{cell::{Cell, RefCell}, collections::BTreeSet, sync::Arc};
 
 use kb_domain::{Id, markdown::{Block, Kind}};
 use kb_theme::{NodeStyle, PageEdit, PagePrint, PageRule, PageText, Rgba, TextStyle, Theme};
@@ -46,6 +46,8 @@ pub struct Sheet<'a> {
     pub screen_h: f32,
     /// 正在编辑的几块（没在编辑是 None）。
     pub edit: Option<&'a Overlay>,
+    /// 折叠起来的列表项下标（盖上编辑之后的顺序，None = 全部展开）。
+    pub folded: Option<&'a BTreeSet<usize>>,
 }
 
 /// 纸是哪一种：沉浸编辑页（铺满）、阅读页留的一半、白板上的聚焦看（kb-app focus_view.rs）。
@@ -111,6 +113,8 @@ pub struct Drawn {
     pub heads: Vec<(f32, String)>,
     /// 大标题那段字（点标题、标题里的光标按它排）；block 不用。
     pub head: Option<Slot>,
+    /// 可折叠列表项的点击热区（屏幕矩形，页上第几块）：点了切换折叠。
+    pub folds: Vec<(Rect, usize)>,
 }
 
 /// 一栏字往下排要的东西：主题的三组值、纸的样式、版心的左边和宽（屏幕像素）。
@@ -132,6 +136,8 @@ pub struct Col<'a> {
     pub field: Option<&'a Caret>,
     /// 正在画的这块的正文那段字（body 记下，paint 收走）。
     pub slot: Cell<Option<Text>>,
+    /// 正在画的这块若可折叠，它的点击热区（blocks 记下，paint 收走）。
+    pub fold: Cell<Option<Rect>>,
 }
 
 /// photos：每张照片（页上第几块）从上到下占的屏幕 y，调用方拿去定拖进来的图插在哪；传进来的是上一帧那份，清空重填（不每帧分配）。
@@ -161,7 +167,7 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
     let r = &theme.ui.page;
     let (left, w) = layout::column(theme, s.settled[2] - s.settled[0], s.mode, d);
     let text = if s.mode == Mode::Focus { &theme.ui.focus_text } else { &theme.ui.page_text };
-    let mut col = Col { t: text, r, print: &theme.ui.page_print, paper: &paper, bar: doc.region.as_ref().and_then(|r| r.1).unwrap_or(paper.rule.color), x: s.rect[0] + left, w, d, screen_h: s.screen_h, edit: &theme.ui.page_edit, wrap: RefCell::new(wrap), field: None, slot: Cell::new(None) };
+    let mut col = Col { t: text, r, print: &theme.ui.page_print, paper: &paper, bar: doc.region.as_ref().and_then(|r| r.1).unwrap_or(paper.rule.color), x: s.rect[0] + left, w, d, screen_h: s.screen_h, edit: &theme.ui.page_edit, wrap: RefCell::new(wrap), field: None, slot: Cell::new(None), fold: Cell::new(None) };
     let top = s.rect[1] - s.scroll;
     let vis = [s.rect[1].max(0.0), s.rect[3].min(s.screen_h)];
     let (pad_top, pad_bottom) = match s.mode {
@@ -195,8 +201,26 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
     let mut prev = None;
     let mut slots = Vec::new();
     let mut heads = Vec::new();
+    let mut folds = Vec::new();
+    let mut skip_above: Option<u8> = None;
     photos.clear();
     for (i, &(b, src)) in shown.iter().enumerate() {
+        if let Some(parent_d) = skip_above {
+            if matches!(b.kind, Kind::Item { depth, .. } if depth > parent_d) {
+                continue;
+            }
+            skip_above = None;
+        }
+        let fold = match b.kind {
+            Kind::Item { depth, .. } if shown.get(i + 1).is_some_and(|(n, _)| matches!(n.kind, Kind::Item { depth: d2, .. } if d2 > depth)) => {
+                let collapsed = s.folded.is_some_and(|f| f.contains(&i));
+                if collapsed {
+                    skip_above = Some(depth);
+                }
+                Some(collapsed)
+            }
+            _ => None,
+        };
         y += blocks::gap(r, prev, &b.kind) * d;
         let photo = match src {
             Source::Doc(k) => doc.photos.get(&k),
@@ -206,7 +230,13 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
         if let Kind::Heading(1..=3) = b.kind {
             heads.push((y - top - pad_top * d, b.plain()));
         }
-        let h = place(&mut p, vis, y, |p, y| blocks::paint(p, &col, b, y, photo));
+        let h = place(&mut p, vis, y, |p, y| blocks::paint(p, &col, b, y, photo, fold));
+        if let Some(rect) = col.fold.take()
+            && y + h >= vis[0]
+            && y <= vis[1]
+        {
+            folds.push((rect, i));
+        }
         if let Some(text) = col.slot.take() {
             slots.push(Slot { block: i, rows: [y, y + h], text });
         } else if photo.is_some() {
@@ -223,7 +253,7 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
         edge_fade(p.out, s.rect, r, d, face.fill.0);
     }
     p.out.push(Prim::Unclip);
-    Drawn { height: y - top + pad_bottom * d, links, slots, heads, head }
+    Drawn { height: y - top + pad_bottom * d, links, slots, heads, head, folds }
 }
 
 /// 纸底的淡出带：离纸底 fade[0] 到 fade[1] 从透明渐到纸色，再往下整块纸色盖住正文（纸是实色，盖一层纸色就是正文淡没）。
@@ -251,9 +281,20 @@ fn place(p: &mut Painter, vis: [f32; 2], y: f32, mut f: impl FnMut(&mut Painter,
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn body(p: &mut Painter, c: &Col, s: &str, spans: &[Span], ts: &TextStyle, x: f32, y: f32, w: f32) -> (f32, Arc<[[f32; 3]]>) {
     let mut t = raw(p, s, spans, ts, x, y, w);
+    // 行内代码（等宽且非斜体公式）垫一层桌面色胶囊；删除线略淡；露出符号画淡。
+    let code_bg = c.paper.fill2.alpha8(p.opacity);
+    let strike_fg = c.t.done.color.alpha8(p.opacity);
+    for sp in &mut t.spans {
+        if sp.mono && !sp.italic && sp.bg.is_none() {
+            sp.bg = Some(code_bg);
+        }
+        if sp.strike && sp.color.is_none() {
+            sp.color = Some(strike_fg);
+        }
+    }
     if let Some(f) = c.field {
         let ink = Some(c.edit.marker.alpha8(p.opacity));
-        t.spans.extend(f.faint.iter().map(|r| Span { range: r.clone(), bold: false, italic: false, underline: false, color: ink }));
+        t.spans.extend(f.faint.iter().map(|r| Span { range: r.clone(), bold: false, italic: false, underline: false, strike: false, mono: false, color: ink, bg: None }));
     }
     let (h, rows) = c.wrap.borrow_mut().wrap(&t);
     let k = p.k;
@@ -281,7 +322,7 @@ pub(crate) fn body(p: &mut Painter, c: &Col, s: &str, spans: &[Span], ts: &TextS
 
 /// 不预先折行的文字图元：折行交给 kb-text。
 #[allow(clippy::too_many_arguments)]
-fn raw(p: &Painter, s: &str, spans: &[Span], ts: &TextStyle, x: f32, y: f32, w: f32) -> Text {
+pub(crate) fn raw(p: &Painter, s: &str, spans: &[Span], ts: &TextStyle, x: f32, y: f32, w: f32) -> Text {
     let font = if ts.font.0.is_empty() { p.font } else { ts.font.0 };
     Text {
         text: s.to_string(),

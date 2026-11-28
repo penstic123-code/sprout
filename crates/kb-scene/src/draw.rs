@@ -82,15 +82,19 @@ pub struct Text {
     pub spans: Vec<Span>,
 }
 
-/// 一段行内样式。下划线用字的颜色、字体自己的下划线位置和粗细。
+/// 一段行内样式。下划线和删除线用字的颜色、字体自己的位置和粗细；mono 切等宽字体；bg 画圆角底色胶囊（行内代码）。
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Span {
     pub range: std::ops::Range<usize>,
     pub bold: bool,
     pub italic: bool,
     pub underline: bool,
+    pub strike: bool,
+    pub mono: bool,
     /// 这段字另用的颜色（sRGB 8 位，含透明度）：编辑页露出的 Markdown 符号画淡（[ui.page_edit] marker）。None = 用整段的字色。
     pub color: Option<[u8; 4]>,
+    /// 这段字背后的柔底色（sRGB 8 位，含透明度）：行内代码胶囊。None = 无底色。
+    pub bg: Option<[u8; 4]>,
 }
 
 #[derive(Clone, Debug)]

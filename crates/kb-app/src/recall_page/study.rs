@@ -142,7 +142,8 @@ impl Study {
     /// 开始复习 deck（None = 全部到期）；from 是进来的那一页。先要队列，卡的答案随后一张张取。
     pub fn new(deck: Option<DeckKey>, from: Option<DeckKey>, path: Vec<String>, color: Option<String>, reveal: Reveal) -> Self {
         let args = match deck {
-            Some(k) => serde_json::json!({ "deck": k }),
+            Some(Some(k)) => serde_json::json!({ "deck": k }),
+            Some(None) => serde_json::json!({ "inbox": true }),
             None => serde_json::json!({}),
         };
         Study {

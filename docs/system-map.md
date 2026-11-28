@@ -213,7 +213,7 @@ graph BT
 | `stroke` | kb-store/persist.rs | kb-store/board_state.rs |
 | `updated_index` | kb-store/schema.rs、kb-store/updated_index.rs | kb-store/updated_index.rs |
 
-拼出来的表名：`kb-store/op_log.rs:65`、`kb-store/persist.rs:62`、`kb-store/schema.rs:58`。
+拼出来的表名：`kb-store/op_log.rs:65`、`kb-store/persist.rs:101`、`kb-store/schema.rs:58`。
 
 ## 5. 主题段 → 谁读
 
@@ -234,15 +234,15 @@ graph BT
 | `elev` | 10 | kb-scene/cover.rs、kb-scene/frame.rs |
 | `motion` | 10 | kb-app/ai_motion.rs、kb-app/board_shots.rs、kb-app/camera.rs、kb-app/focus_shots.rs、kb-app/focus_view.rs、kb-app/inbox_page/mod.rs、kb-app/page_shots.rs、kb-app/page_view.rs、kb-app/play_shots.rs、kb-app/play_view.rs、kb-app/read_page/book.rs、kb-app/read_page/shelf.rs、kb-app/recall_page/mod.rs、kb-app/recall_page/study.rs、kb-app/recall_page/study_end.rs、kb-app/subboard.rs、kb-app/tray.rs、kb-app/user_page/mod.rs、kb-scene/board/cards.rs、kb-scene/board/pick.rs、kb-scene/walk.rs、kb-ui/ui.rs、kb-ui/widgets/chat_list.rs、kb-ui/widgets/rail.rs、kb-ui/widgets/tag.rs |
 | `camera` | 1 | kb-app/camera.rs、kb-app/stage.rs |
-| `state` | 3 | kb-app/canvas.rs、kb-app/co2_shots.rs、kb-app/drop_in.rs、kb-app/float_bar/options.rs、kb-app/toolbar.rs、kb-scene/board/cards.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/marks.rs、kb-scene/page/doc.rs |
-| `node` | 2 | kb-app/canvas.rs、kb-app/co2_shots.rs、kb-app/drop_in.rs、kb-app/float_bar/options.rs、kb-app/toolbar.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/page/doc.rs、kb-scene/space.rs |
+| `state` | 3 | kb-app/canvas.rs、kb-app/co2_shots.rs、kb-app/drop_in.rs、kb-app/float_bar/options.rs、kb-app/ops.rs、kb-app/toolbar.rs、kb-scene/board/cards.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/marks.rs、kb-scene/page/doc.rs |
+| `node` | 2 | kb-app/canvas.rs、kb-app/co2_shots.rs、kb-app/drop_in.rs、kb-app/float_bar/options.rs、kb-app/ops.rs、kb-app/toolbar.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/page/doc.rs、kb-scene/space.rs |
 | `face` | 11 | kb-theme/load.rs |
 | `border` | 3 | kb-theme/load.rs |
 | `heading` | 4 | kb-theme/load.rs |
 | `text` | 3 | kb-theme/load.rs |
-| `skin` | 17 | kb-app/canvas.rs、kb-app/co2_shots.rs、kb-app/drop_in.rs、kb-app/float_bar/options.rs、kb-app/toolbar.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/page/doc.rs、kb-theme/load.rs |
+| `skin` | 17 | kb-app/canvas.rs、kb-app/co2_shots.rs、kb-app/drop_in.rs、kb-app/float_bar/options.rs、kb-app/ops.rs、kb-app/toolbar.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/page/doc.rs、kb-theme/load.rs |
 | `skin_alias` | 1 | （没认出） |
-| `kind` | 17 | kb-app/board_menu.rs、kb-app/canvas.rs、kb-app/co2_shots.rs、kb-app/drop_in.rs、kb-app/float_bar/options.rs、kb-app/toolbar.rs、kb-scene/basis.rs、kb-scene/board/cards.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/page/doc.rs、kb-theme/load.rs |
+| `kind` | 17 | kb-app/board_menu.rs、kb-app/canvas.rs、kb-app/co2_shots.rs、kb-app/drop_in.rs、kb-app/float_bar/options.rs、kb-app/ops.rs、kb-app/toolbar.rs、kb-scene/basis.rs、kb-scene/board/cards.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/page/doc.rs、kb-theme/load.rs |
 | `palette` | 7 | kb-app/ink_pop.rs、kb-app/settings_page/view.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |
 | `region` | 1 | （没认出） |
 | `palette_alias` | 1 | （没认出） |
@@ -258,8 +258,8 @@ graph BT
 | `photo` | 1 | kb-scene/slots.rs |
 | `brush` | 7 | kb-app/ink_pop.rs、kb-app/settings_page/view.rs、kb-scene/ink/paint.rs、kb-theme/load.rs |
 | `deco` | 28 | kb-app/brush_shots.rs、kb-app/ink_pop.rs、kb-scene/ink/paint.rs、kb-scene/skins/mark.rs、kb-theme/load.rs |
-| `status` | 3 | kb-app/canvas.rs、kb-app/co2_shots.rs、kb-app/drop_in.rs、kb-app/float_bar/options.rs、kb-app/toolbar.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/page/doc.rs |
-| `ui` | 341 | kb-app/ai_board_view.rs、kb-app/aidemo_shots.rs、kb-app/board_bar.rs、kb-app/board_page.rs、kb-app/board_status.rs、kb-app/chat/input.rs、kb-app/chat/mod.rs、kb-app/chat/target.rs、kb-app/chat/view.rs、kb-app/chat_shots.rs、kb-app/crumbs.rs、kb-app/drop_overlay.rs、kb-app/edge_bar.rs、kb-app/egui_layer.rs、kb-app/float_bar/enter.rs、kb-app/float_bar/mod.rs、kb-app/float_bar/options.rs、kb-app/focus_view.rs、kb-app/full_shots.rs、kb-app/inbox_page/card.rs、kb-app/inbox_page/place.rs、kb-app/ink_pop.rs、kb-app/layers.rs、kb-app/list_page/mod.rs、kb-app/list_page/place.rs、kb-app/me_layout.rs、kb-app/me_page.rs、kb-app/nav.rs、kb-app/page_ink.rs、kb-app/page_pen.rs、kb-app/page_shell.rs、kb-app/page_shots.rs、kb-app/page_typing.rs、kb-app/page_view.rs、kb-app/paint.rs、kb-app/plan_page/edit.rs、kb-app/plan_page/mod.rs、kb-app/plan_shots.rs、kb-app/play_shots.rs、kb-app/play_view.rs、kb-app/pop_menu.rs、kb-app/progress_row.rs、kb-app/proposal_bar.rs、kb-app/read_page/book.rs、kb-app/read_page/shelf.rs、kb-app/read_shots.rs、kb-app/recall_page/floats.rs、kb-app/recall_page/folder.rs、kb-app/recall_page/grid.rs、kb-app/recall_page/mod.rs、kb-app/recall_page/place.rs、kb-app/recall_page/study.rs、kb-app/recall_page/study_card.rs、kb-app/recall_page/study_end.rs、kb-app/recall_page/study_place.rs、kb-app/recall_page/today.rs、kb-app/search_overlay.rs、kb-app/settings_page/export.rs、kb-app/settings_page/mod.rs、kb-app/settings_page/place.rs、kb-app/settings_page/view.rs、kb-app/toolbar.rs、kb-app/user_page/mod.rs、kb-app/user_page/place.rs、kb-scene/card_ink.rs、kb-scene/page/doc.rs、kb-scene/page/ink.rs、kb-scene/page/layout.rs、kb-scene/page/mod.rs、kb-ui/parts.rs、kb-ui/ui.rs、kb-ui/widgets/chips.rs、kb-ui/widgets/palette.rs |
+| `status` | 3 | kb-app/canvas.rs、kb-app/co2_shots.rs、kb-app/drop_in.rs、kb-app/float_bar/options.rs、kb-app/ops.rs、kb-app/toolbar.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/looks.rs、kb-scene/page/doc.rs |
+| `ui` | 341 | kb-app/ai_board_view.rs、kb-app/aidemo_shots.rs、kb-app/board_bar.rs、kb-app/board_page.rs、kb-app/board_status.rs、kb-app/chat/input.rs、kb-app/chat/mod.rs、kb-app/chat/target.rs、kb-app/chat/view.rs、kb-app/chat_shots.rs、kb-app/crumbs.rs、kb-app/drop_overlay.rs、kb-app/edge_bar.rs、kb-app/egui_layer.rs、kb-app/float_bar/enter.rs、kb-app/float_bar/mod.rs、kb-app/float_bar/options.rs、kb-app/focus_view.rs、kb-app/full_shots.rs、kb-app/inbox_page/card.rs、kb-app/inbox_page/place.rs、kb-app/ink_pop.rs、kb-app/layers.rs、kb-app/list_page/mod.rs、kb-app/list_page/place.rs、kb-app/me_layout.rs、kb-app/me_page.rs、kb-app/nav.rs、kb-app/page_ink.rs、kb-app/page_pen.rs、kb-app/page_shell.rs、kb-app/page_shots.rs、kb-app/page_typing.rs、kb-app/page_view.rs、kb-app/paint.rs、kb-app/plan_page/edit.rs、kb-app/plan_page/mod.rs、kb-app/plan_shots.rs、kb-app/play_shots.rs、kb-app/play_view.rs、kb-app/pop_menu.rs、kb-app/progress_row.rs、kb-app/proposal_bar.rs、kb-app/read_page/book.rs、kb-app/read_page/shelf.rs、kb-app/read_shots.rs、kb-app/recall_page/dialogs.rs、kb-app/recall_page/floats.rs、kb-app/recall_page/folder.rs、kb-app/recall_page/grid.rs、kb-app/recall_page/mod.rs、kb-app/recall_page/place.rs、kb-app/recall_page/study.rs、kb-app/recall_page/study_card.rs、kb-app/recall_page/study_end.rs、kb-app/recall_page/study_place.rs、kb-app/search_overlay.rs、kb-app/settings_page/export.rs、kb-app/settings_page/mod.rs、kb-app/settings_page/place.rs、kb-app/settings_page/view.rs、kb-app/toolbar.rs、kb-app/user_page/mod.rs、kb-app/user_page/place.rs、kb-scene/card_ink.rs、kb-scene/page/doc.rs、kb-scene/page/ink.rs、kb-scene/page/layout.rs、kb-scene/page/mod.rs、kb-ui/parts.rs、kb-ui/ui.rs、kb-ui/widgets/chips.rs、kb-ui/widgets/palette.rs |
 | `recall` | 2 | kb-app/recall_page/study.rs、kb-app/recall_page/study_card.rs、kb-app/recall_page/study_end.rs、kb-app/recall_page/study_place.rs |
 | `frame` | 11 | kb-app/camera.rs、kb-app/float_bar/options.rs、kb-app/proposal_bar.rs、kb-scene/board.rs、kb-scene/board/cards.rs、kb-scene/marks.rs、kb-scene/mini.rs、kb-scene/proposal.rs、kb-scene/walk.rs、kb-theme/load.rs |
 | `ai_demo` | 1 | kb-app/ai_board.rs、kb-app/ai_board_view.rs、kb-app/ai_motion.rs、kb-app/nav.rs |
@@ -277,7 +277,7 @@ graph BT
 | `kb-app/background.rs` | 61：thread::Builder `kb-background` | 60 |
 | `kb-app/books.rs` | 78：thread::Builder `kb-book-pixels` | — |
 | `kb-app/image_pick.rs` | 44：thread::spawn | 43 |
-| `kb-app/ops.rs` | 215：thread::spawn | 212、243、958 |
+| `kb-app/ops.rs` | 215：thread::spawn | 212、243、997 |
 | `kb-app/organize_timer.rs` | 73：thread::spawn | — |
 | `kb-app/page_text.rs` | 18：thread::spawn | — |
 | `kb-app/player.rs` | 58：thread::Builder `kb-player` | 57 |

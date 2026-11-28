@@ -10,7 +10,7 @@
 //! 光标那块露出 Markdown 符号（kb_domain::markdown_reveal）：Field 里排的、光标走的是露出符号后的字（`view`），
 //! 草稿和这里对外的位置（`focus`、`text`、补全起点）都是去掉符号的草稿位置，两边只经 `View` 换算。光标一动就按新位置重算露出哪几段。
 
-use std::{ops::Range, sync::Arc};
+use std::{collections::BTreeSet, ops::Range, sync::Arc};
 
 use kb_domain::{Id, markdown::Kind, markdown_reveal::View, markdown_write::{self, Draft, Inline, Part}, rewrite};
 use kb_render::text::{spans, style};
@@ -464,15 +464,16 @@ impl Session {
         // 快捷写法拿掉了行首符号，光标跟着挪了：重新取。
         let at = self.focus();
         let text = &self.pieces[self.at].draft.text;
-        if self.complete.is_none() && text[..at.min(text.len())].ends_with("[[") {
+        if let Some(start) = self.complete {
+            if text.get(start..start + 2) != Some("[[") {
+                self.complete = None;
+            } else if text[..at.min(text.len())].ends_with("]]") && at >= start + 4 {
+                // 自己打完了 `]]`：中间的字就是目标。
+                let target = text[start + 2..at - 2].to_string();
+                self.choose(ts, &target, now);
+            }
+        } else if text[..at.min(text.len())].ends_with("[[") {
             (self.complete, self.pick) = (Some(at - 2), 0);
-        } else if let Some(start) = self.complete
-            && text[..at].ends_with("]]")
-            && at >= start + 4
-        {
-            // 自己打完了 `]]`：中间的字就是目标。
-            let target = text[start + 2..at - 2].to_string();
-            self.choose(ts, &target, now);
         }
     }
 
@@ -502,9 +503,9 @@ impl Session {
         self.relayout(ts, at..at);
     }
 
-    /// 方向键：出了这块的上 / 下边就走到相邻能打字的块（光标放到那块的开头 / 结尾）；正文最上面再往上是标题（head 那段字），标题往下是正文。
+    /// 方向键：出了这块的上 / 下边就走到相邻能打字、且没被折叠藏住的块（光标放到那块的开头 / 结尾）；正文最上面再往上是标题（head 那段字），标题往下是正文。
     #[allow(clippy::too_many_arguments)]
-    pub fn step(&mut self, ts: &mut Typesetter, m: Move, extend: bool, slots: &[Slot], head: Option<&Slot>, out: &mut Vec<Request>) {
+    pub fn step(&mut self, ts: &mut Typesetter, m: Move, extend: bool, slots: &[Slot], head: Option<&Slot>, folded: &BTreeSet<usize>, out: &mut Vec<Request>) {
         let Some(f) = &mut self.field else { return };
         if f.step(m, extend) || extend {
             self.reveal(ts);
@@ -520,7 +521,8 @@ impl Session {
         }
         let me = self.first + self.at;
         let total = self.total();
-        let next = if m == Move::Up { (0..me).rev().find(|&i| self.editable_at(i)) } else { (me + 1..total).find(|&i| self.editable_at(i)) };
+        let can = |i: usize| self.editable_at(i) && !self.is_hidden(i, folded);
+        let next = if m == Move::Up { (0..me).rev().find(|&i| can(i)) } else { (me + 1..total).find(|&i| can(i)) };
         let Some(i) = next else {
             if let (Move::Up, Some(h)) = (m, head) {
                 self.point_title(ts, h, [f32::MAX, f32::MAX], false, false, out);
@@ -534,11 +536,42 @@ impl Session {
         }
     }
 
-    fn editable_at(&self, i: usize) -> bool {
+    fn kind_at(&self, i: usize) -> Option<&Kind> {
         match self.source(i) {
-            Ok(k) => editable(&self.pieces[k].draft.kind),
-            Err(j) => self.doc.blocks.get(j).is_some_and(|b| editable(&b.kind)),
+            Ok(k) => self.pieces.get(k).map(|p| &p.draft.kind),
+            Err(j) => self.doc.blocks.get(j).map(|b| &b.kind),
         }
+    }
+
+    fn editable_at(&self, i: usize) -> bool {
+        self.kind_at(i).is_some_and(editable)
+    }
+
+    /// 第 target 块是否被上面某个折叠起来的列表项藏住（规则和 kb-scene page::paint 一致）。
+    pub fn is_hidden(&self, target: usize, folded: &BTreeSet<usize>) -> bool {
+        if folded.is_empty() {
+            return false;
+        }
+        let mut skip_above: Option<u8> = None;
+        for i in 0..=target {
+            let Some(kind) = self.kind_at(i) else { break };
+            if let Some(d) = skip_above {
+                if matches!(kind, Kind::Item { depth, .. } if *depth > d) {
+                    if i == target {
+                        return true;
+                    }
+                    continue;
+                }
+                skip_above = None;
+            }
+            if folded.contains(&i)
+                && let Kind::Item { depth, .. } = kind
+                && self.kind_at(i + 1).is_some_and(|n| matches!(n, Kind::Item { depth: d2, .. } if d2 > depth))
+            {
+                skip_above = Some(*depth);
+            }
+        }
+        false
     }
 
     /// 退格：有选区删选区；在块开头时，列表项 / 标题 / 引文先变回段落，段落就接到前一块后面。
@@ -567,7 +600,73 @@ impl Session {
         self.put(ts, "", now);
     }
 
+    /// Tab / Shift+Tab：列表项缩进 / 退回一层（连同它下面的子项一起挪，保持 CommonMark 层级合法）；代码块里 Tab 插两个空格。
+    pub fn indent(&mut self, ts: &mut Typesetter, deeper: bool, now: f64) {
+        if self.on_title || self.field.is_none() {
+            return;
+        }
+        match self.pieces[self.at].draft.kind {
+            Kind::Code { .. } => {
+                if deeper {
+                    self.insert(ts, "  ", now);
+                }
+            }
+            Kind::Item { depth: old_depth, .. } => {
+                // 先把上面连续的列表项收进这次编辑，让 markdown_write::join 的 Indents 知道每一层祖先的真实缩进。
+                let mut top = self.first;
+                while top > 0 && matches!(self.doc.blocks[top - 1].kind, Kind::Item { .. }) {
+                    top -= 1;
+                }
+                if top < self.first {
+                    self.reach(top);
+                }
+                if deeper {
+                    if old_depth >= 8 || self.at == 0 {
+                        return;
+                    }
+                    let Kind::Item { depth: prev_d, .. } = self.pieces[self.at - 1].draft.kind else { return };
+                    if old_depth > prev_d {
+                        return;
+                    }
+                } else if old_depth == 0 {
+                    return;
+                }
+                // 若后面紧跟着的都是它的子项，顺着把 doc 里剩余的同子树子项也收进来一起挪。
+                if self.pieces[self.at + 1..].iter().all(|p| matches!(p.draft.kind, Kind::Item { depth: d, .. } if d > old_depth)) {
+                    let tail = self.first + self.count;
+                    let mut last = tail;
+                    while last < self.doc.blocks.len() && matches!(self.doc.blocks[last].kind, Kind::Item { depth: d, .. } if d > old_depth) {
+                        last += 1;
+                    }
+                    if last > tail {
+                        self.reach(last - 1);
+                    }
+                }
+                let mut end = self.at + 1;
+                while end < self.pieces.len() && matches!(self.pieces[end].draft.kind, Kind::Item { depth: d, .. } if d > old_depth) {
+                    end += 1;
+                }
+                let keep = self.sel();
+                for p in &mut self.pieces[self.at..end] {
+                    if let Kind::Item { depth, .. } = &mut p.draft.kind {
+                        *depth = if deeper { *depth + 1 } else { *depth - 1 };
+                    }
+                    // gap 置 None 让 markdown_write::join 按新层级重新算行首缩进。
+                    (p.orig, p.gap) = (None, None);
+                }
+                (self.dirty, self.edited, self.join) = (true, now, false);
+                self.relayout(ts, keep);
+            }
+            _ => {}
+        }
+    }
+
     fn join_back(&mut self, ts: &mut Typesetter, now: f64) {
+        if let Kind::Item { depth, .. } = self.pieces[self.at].draft.kind
+            && depth > 0
+        {
+            return self.indent(ts, false, now);
+        }
         let p = &mut self.pieces[self.at];
         if p.draft.kind != Kind::Para && !matches!(p.draft.kind, Kind::Code { .. }) {
             p.draft.kind = Kind::Para;
@@ -598,14 +697,51 @@ impl Session {
         self.relayout(ts, at..at);
     }
 
-    /// 回车：代码块里换行；空的列表项变回段落；否则从光标处切成两块（列表项接着是列表项，序号加一）。
+    /// 回车：代码块和表格里换行（表格末尾空行再按回车退出表格）；空的列表项变回段落；
+    /// 段落里输完 `| --- | --- |` 且上一块是 `| 列1 | 列2 |` 时自动合并成表格块；否则从光标处切成两块。
     pub fn enter(&mut self, ts: &mut Typesetter, soft: bool, now: f64) {
         if self.field.is_none() {
             return;
         }
         let kind = self.pieces[self.at].draft.kind.clone();
+        if kind == Kind::Table && !soft {
+            let cur_text = self.text().to_string();
+            if cur_text.ends_with('\n') && self.focus() == cur_text.len() {
+                let trimmed = cur_text.trim_end_matches('\n').to_string();
+                let p = &mut self.pieces[self.at];
+                p.draft.text = trimmed;
+                p.orig = None;
+                self.pieces.insert(self.at + 1, Piece { draft: Draft::para(), orig: None, gap: None });
+                self.at += 1;
+                (self.dirty, self.edited, self.join, self.complete) = (true, now, false, None);
+                return self.relayout(ts, 0..0);
+            }
+            return self.insert(ts, "\n", now);
+        }
         if soft || matches!(kind, Kind::Code { .. }) {
             return self.insert(ts, "\n", now);
+        }
+        // 在 `| 列1 | 列2 |` 下面新打一行 `| --- | --- |` 再回车：自动合成 Markdown 表格块并补一行空数据行。
+        if kind == Kind::Para && kb_domain::markdown::is_table_sep(self.text()) {
+            if self.at == 0 && self.first > 0 {
+                let prev = self.first - 1;
+                if self.doc.blocks.get(prev).is_some_and(|b| b.kind == Kind::Para && b.plain().contains('|')) {
+                    self.reach(prev);
+                }
+            }
+            if self.at > 0 && self.pieces[self.at - 1].draft.kind == Kind::Para && self.pieces[self.at - 1].draft.text.contains('|') {
+                let sep = self.pieces.remove(self.at);
+                self.at -= 1;
+                let head = &mut self.pieces[self.at];
+                let cols = kb_domain::markdown::split_table_row(&head.draft.text).len().max(1);
+                let empty_row = format!("|{}|", "  |".repeat(cols).trim_end_matches('|'));
+                let combined = format!("{}\n{}\n{empty_row}", head.draft.text.trim(), sep.draft.text.trim());
+                let caret = combined.len().saturating_sub(empty_row.len()) + 2;
+                head.draft = Draft::new(Kind::Table, &combined);
+                head.orig = None;
+                (self.dirty, self.edited, self.join, self.complete) = (true, now, false, None);
+                return self.relayout(ts, caret..caret);
+            }
         }
         if matches!(kind, Kind::Item { .. }) && self.text().is_empty() {
             return self.join_back(ts, now);

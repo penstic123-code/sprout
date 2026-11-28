@@ -10,19 +10,29 @@ use std::{
 
 use parley::{Alignment, AlignmentOptions, FontContext, FontFamily, FontStyle, FontWeight, Layout, LayoutContext, LineHeight, OverflowWrap, StyleProperty};
 
-/// 一段行内样式：原文里的字节范围和三种装饰。
+/// 一段行内样式：原文里的字节范围和装饰（加粗、斜体、下划线、删除线、等宽、文字色、底色胶囊）。
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Span {
     pub range: Range<usize>,
     pub bold: bool,
     pub italic: bool,
     pub underline: bool,
+    pub strike: bool,
+    pub mono: bool,
     /// 这段字另用的颜色（sRGB 8 位，含透明度）：编辑页露出的 Markdown 符号画淡。None = 用整段的字色。
     pub color: Option<[u8; 4]>,
+    /// 这段字背后的柔底色（如行内代码胶囊）。None = 无底色。
+    pub bg: Option<[u8; 4]>,
 }
 
-/// 排版结果里每段字带的"笔"：另用的颜色（Span::color），kb-render 画字形时取。
-pub type Ink = Option<[u8; 4]>;
+/// 排版结果里每段字带的"笔"：另用的字色和背景底色，kb-render 画字形时取。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Ink {
+    pub fg: Option<[u8; 4]>,
+    pub bg: Option<[u8; 4]>,
+}
+
+const MONO_FONT: &str = "'JetBrains Mono', Consolas, 'Microsoft YaHei UI', monospace";
 
 /// 排一段字要的全部参数（排版单位；画的时候整体再乘缩放）。
 #[derive(Clone, Copy, Debug)]
@@ -68,7 +78,9 @@ impl Typesetter {
         b.push_default(StyleProperty::OverflowWrap(OverflowWrap::Anywhere));
         for sp in s.spans {
             if sp.bold {
-                b.push(StyleProperty::FontWeight(FontWeight::BOLD), sp.range.clone());
+                // PB Kai 只有 400 / 500 两档静态字重，fontique 要求目标字重比匹配字重高 > 200 才触发合成加粗；
+                // 用 EXTRA_BOLD(800) 能让 500 档的 PB Kai 触发合成加粗，而 600/700 真粗体字体（差 ≤ 200）不受影响。
+                b.push(StyleProperty::FontWeight(FontWeight::EXTRA_BOLD), sp.range.clone());
             }
             if sp.italic {
                 b.push(StyleProperty::FontStyle(FontStyle::Italic), sp.range.clone());
@@ -76,8 +88,14 @@ impl Typesetter {
             if sp.underline {
                 b.push(StyleProperty::Underline(true), sp.range.clone());
             }
-            if let Some(c) = sp.color {
-                b.push(StyleProperty::Brush(Some(c)), sp.range.clone());
+            if sp.strike {
+                b.push(StyleProperty::Strikethrough(true), sp.range.clone());
+            }
+            if sp.mono {
+                b.push(StyleProperty::FontFamily(FontFamily::from(MONO_FONT)), sp.range.clone());
+            }
+            if sp.color.is_some() || sp.bg.is_some() {
+                b.push(StyleProperty::Brush(Ink { fg: sp.color, bg: sp.bg }), sp.range.clone());
             }
         }
         let mut l = b.build(s.text);
@@ -163,5 +181,20 @@ mod tests {
         let l = ts.layout(&s);
         assert!(l.len() > 2);
         assert!(l.lines().all(|ln| ln.metrics().advance <= 120.0 + 0.5));
+    }
+
+    /// PB Kai 只有 400/500 两档：行内加粗必须触发合成加粗，让 `**粗体**` 明显粗于正文。
+    #[test]
+    fn bold_span_emboldens_pb_kai() {
+        use parley::PositionedLayoutItem;
+        let mut ts = Typesetter::default();
+        let sp = [Span { range: 0.."粗体".len(), bold: true, italic: false, underline: false, strike: false, mono: false, color: None, bg: None }];
+        let s = Style { text: "粗体", font: "PB Kai", size: 17.0, weight: 400.0, line_height: 1.9, tracking: 0.0, max_width: 300.0, center: false, spans: &sp };
+        let l = ts.layout(&s);
+        let emboldened = l.lines().flat_map(|ln| ln.items()).any(|it| match it {
+            PositionedLayoutItem::GlyphRun(r) => r.run().synthesis().embolden(),
+            _ => false,
+        });
+        assert!(emboldened, "PB Kai 加粗段应触发合成加粗");
     }
 }

@@ -58,16 +58,22 @@ pub struct PageRule {
     /// 块之间的空；小节标题、引文、照片、三个墨点、关系前面换成各自更大的空。相邻的列表项之间不留。
     pub block_gap: f32,
     pub heading_gap: f32,
+    /// 各级标题（H1–H6）相对 `[ui.page_text] heading` 字号的倍数。
+    pub heading_scale: [f32; 6],
     pub quote_gap: f32,
     pub photo_gap: f32,
     pub dots_gap: f32,
     pub rel_gap: f32,
     /// 关系那道细线到第一行字的空。
     pub rel_pad: f32,
-    /// 列表项开头的短墨线 [长, 粗]，离版心左边 bullet_x；每层缩进 indent（字从一个 indent 起）。
+    /// 列表项开头的圆点 [宽, 高]，离版心左边 bullet_x；每层缩进 indent（字从一个 indent 起）。
     pub bullet: [f32; 2],
     pub bullet_x: f32,
     pub indent: f32,
+    /// 可折叠列表项左侧的折角：[边长, 线宽, 离左边的空]；展开时用 fold_dim 淡化；折叠时圆点外圈一层柔晕 [直径, 透明度]。
+    pub fold: [f32; 3],
+    pub fold_dim: f32,
+    pub fold_halo: [f32; 2],
     /// 待办：方框边长、框线宽、框和字的空、一行的行高（字号的倍数）。勾的线宽取 check_width。
     pub check_box: f32,
     pub box_width: f32,
@@ -80,6 +86,8 @@ pub struct PageRule {
     pub by_gap: f32,
     /// 代码块的内边距 [左右, 上下]。
     pub code_pad: [f32; 2],
+    /// Markdown 表格单元格的内边距 [左右, 上下]。
+    pub table_pad: [f32; 2],
     /// 分隔（`Rule`）：居中三个小墨点的直径和间距。
     pub dot: f32,
     pub dot_gap: f32,

@@ -132,23 +132,53 @@ impl View {
 
     /// 显示里的 r 换成 s，改进草稿 d；返回改完光标该在草稿的哪儿。
     pub fn edit(&self, d: &mut Draft, r: Range<usize>, s: &str) -> usize {
-        // 碰到的露出处：改的范围和它相交，或光标插在它中间（插在两头外侧不算，那是普通字）。
+        if matches!(d.kind, Kind::Code { .. } | Kind::Table) {
+            let a = self.to_draft(r.start);
+            d.replace_plain(a..self.to_draft(r.end), s);
+            return a + s.len();
+        }
+        // 碰到的露出处：改的范围和它相交，或光标插在它中间；
+        // 输入行内标记符号（* _ ` $ ] )）时，紧挨外侧的露出处也一并重读（如 `**a*` 补打 `*` 合成 `**a**`）。
         // 块头前面没有"外侧"：插在最前面也是改块头。
+        let delim = s.bytes().any(is_inline_delim);
         let touched = |x: &&Shown| match x.head {
             true => r.start < x.view.end,
-            false => r.start < x.view.end && r.end > x.view.start && !(r.is_empty() && (r.start == x.view.start || r.start == x.view.end)),
+            false => {
+                if r.is_empty() && (r.start == x.view.start || r.start == x.view.end) {
+                    delim
+                } else {
+                    r.start < x.view.end && r.end > x.view.start
+                }
+            }
         };
         let hits: Vec<&Shown> = self.shown.iter().filter(touched).collect();
         if hits.is_empty() {
             let a = self.to_draft(r.start);
             d.replace_plain(a..self.to_draft(r.end), s);
-            return a + s.len();
+            let caret = a + s.len();
+            return if delim { reread_plain_line(d, caret) } else { caret };
         }
         if hits[0].head {
             return self.edit_head(d, hits[0], r, s);
         }
-        // 行内：碰到的几段连同改的范围当原文重读，换掉草稿里那一截。
-        let u = hits.iter().map(|x| x.view.start).chain([r.start]).min().unwrap_or(r.start)..hits.iter().map(|x| x.view.end).chain([r.end]).max().unwrap_or(r.end);
+        // 行内：碰到的几段连同改的范围当原文重读，换掉草稿里那一截；
+        // 两头若紧挨着未配对的标记符（如 `**a*` 前面的 `*`），一并包进来重读，但不越过别的标记或换行。
+        let head_end = self.shown.first().filter(|x| x.head).map_or(0, |x| x.view.end);
+        let mut u_start = hits.iter().map(|x| x.view.start).chain([r.start]).min().unwrap_or(r.start);
+        let mut u_end = hits.iter().map(|x| x.view.end).chain([r.end]).max().unwrap_or(r.end);
+        let min_shown = self.shown.iter().filter(|x| !x.head && x.view.end <= u_start).map(|x| x.view.end).max().unwrap_or(head_end);
+        let max_shown = self.shown.iter().filter(|x| !x.head && x.view.start >= u_end).map(|x| x.view.start).min().unwrap_or(self.text.len());
+        let draft_min = d.spans.iter().filter(|sp| sp.range.end <= self.to_draft(u_start)).map(|sp| sp.range.end).max().unwrap_or(0);
+        let draft_max = d.spans.iter().filter(|sp| sp.range.start >= self.to_draft(u_end)).map(|sp| sp.range.start).min().unwrap_or(d.text.len());
+        let min_start = min_shown.max(self.to_view(draft_min));
+        let max_end = max_shown.min(self.to_view(draft_max));
+        while u_start > min_start && is_inline_delim(self.text.as_bytes()[u_start - 1]) {
+            u_start -= 1;
+        }
+        while u_end < max_end && is_inline_delim(self.text.as_bytes()[u_end]) {
+            u_end += 1;
+        }
+        let u = u_start..u_end;
         let raw = format!("{}{s}{}", &self.text[u.start..r.start], &self.text[r.end..u.end]);
         let piece = reread(&raw);
         let span = self.to_draft(u.start)..self.to_draft(u.end);
@@ -156,8 +186,8 @@ impl View {
         for p in &piece.spans {
             d.paint(p.range.start + span.start..p.range.end + span.start, Some(p.mark.clone()));
         }
-        let open = if u.start == hits[0].view.start { hits[0].open } else { 0 };
-        span.start + (r.start + s.len() - u.start).saturating_sub(open).min(piece.text.len())
+        let edit_end = r.start - u.start + s.len();
+        span.start + caret_in_piece(&piece, edit_end)
     }
 
     /// 改到块头的符号：改完的块头后面接一个字重读，读出是一种块（标题级数、列表、引文、待办）就换成它，
@@ -190,16 +220,61 @@ impl View {
     }
 }
 
-/// 一段原文重读成去掉符号的字 + 标记；首尾的空白照留（段落会把它们吃掉）。
+/// 会开启或闭合行内 Markdown 语法的符号。
+fn is_inline_delim(b: u8) -> bool {
+    matches!(b, b'*' | b'_' | b'~' | b'`' | b'$' | b']' | b')' | b'[' | b'(')
+}
+
+/// 一段行内原文重读成去掉符号的字 + 标记；首尾的空白照留（段落会把它们吃掉）。
+/// 前面拼 `"x "` 防止行首的 `# `、`- `、`> `、`1. ` 被当成块级语法吃掉。
 fn reread(raw: &str) -> Draft {
     let core = raw.trim();
+    if core.is_empty() {
+        return Draft::new(Kind::Para, raw);
+    }
     let lead = &raw[..raw.len() - raw.trim_start().len()];
     let trail = &raw[raw.trim_end().len()..];
-    let mut d = parse(core).first().map_or_else(Draft::para, |b| Draft::read(b, core));
+    let probe = format!("x {core}");
+    let mut d = parse(&probe).first().map_or_else(Draft::para, |b| Draft::read(b, &probe));
+    if d.text.starts_with("x ") {
+        d.replace_plain(0..2, "");
+    }
     d.replace_plain(0..0, lead);
     let n = d.text.len();
     d.replace_plain(n..n, trail);
     d
+}
+
+/// 在普通字里新打入了标记符：重读光标所在行、相邻已有标记之间的这一截普通字，
+/// 只有真的解析出了行内标记（如 `**粗**`、`*斜*`、`` `码` ``）才换掉，否则原样不动。
+fn reread_plain_line(d: &mut Draft, caret: usize) -> usize {
+    let line_lo = d.text[..caret].rfind('\n').map_or(0, |i| i + 1);
+    let line_hi = d.text[caret..].find('\n').map_or(d.text.len(), |i| caret + i);
+    let lo = d.spans.iter().filter(|sp| sp.range.end <= caret).map(|sp| sp.range.end).max().unwrap_or(0).max(line_lo);
+    let hi = d.spans.iter().filter(|sp| sp.range.start >= caret).map(|sp| sp.range.start).min().unwrap_or(d.text.len()).min(line_hi);
+    if lo >= hi {
+        return caret;
+    }
+    let raw = &d.text[lo..hi];
+    let piece = reread(raw);
+    if piece.spans.is_empty() {
+        return caret;
+    }
+    d.replace_plain(lo..hi, &piece.text);
+    for p in &piece.spans {
+        d.paint(p.range.start + lo..p.range.end + lo, Some(p.mark.clone()));
+    }
+    lo + caret_in_piece(&piece, caret - lo)
+}
+
+/// 重读出来的 piece 里，对应原文 edit_end 位置的光标在 piece.text 里的字节位置（对齐到合法 UTF-8 边界）。
+fn caret_in_piece(piece: &Draft, edit_end: usize) -> usize {
+    let v = View::of(piece, 0..piece.text.len());
+    let mut at = v.to_draft(edit_end.min(v.text.len())).min(piece.text.len());
+    while at > 0 && !piece.text.is_char_boundary(at) {
+        at -= 1;
+    }
+    at
 }
 
 #[cfg(test)]
@@ -251,5 +326,58 @@ mod tests {
         let v = View::of(&h, 0..0);
         v.edit(&mut h, 2..3, "");
         assert_eq!((h.kind.clone(), h.text.as_str()), (Kind::Para, "##标题"));
+    }
+
+    #[test]
+    fn typing_inline_bold_and_strong_emph_parses_live() {
+        use crate::markdown_write::Inline;
+        let mut d = Draft::para();
+        let mut at = 0;
+        let mut view_at = 0;
+        for ch in ["*", "*", "粗", "体", "*", "*"] {
+            let v = View::of(&d, at..at);
+            at = v.edit(&mut d, view_at..view_at, ch);
+            let next_v = View::of(&d, at..at);
+            let want = view_at + ch.len();
+            view_at = if want <= next_v.text.len() && next_v.to_draft(want) == at { want } else { next_v.to_view(at) };
+        }
+        assert_eq!(d.text, "粗体");
+        assert_eq!(d.spans.len(), 1);
+        assert_eq!(d.spans[0].mark, Inline::Strong);
+        assert_eq!(d.write(), "**粗体**");
+        // 光标继续在结尾打空格：不进加粗、且 `**` 自动藏起。
+        let v = View::of(&d, at..at);
+        at = v.edit(&mut d, view_at..view_at, " ");
+        assert_eq!(d.text, "粗体 ");
+        assert_eq!(d.write(), "**粗体** ");
+        assert_eq!(View::of(&d, at..at).text, "粗体 ");
+
+        // 三星粗斜逐字打入。
+        let mut d2 = Draft::para();
+        let (mut a2, mut va2) = (0, 0);
+        for ch in ["*", "*", "*", "斜", "*", "*", "*"] {
+            let v = View::of(&d2, a2..a2);
+            a2 = v.edit(&mut d2, va2..va2, ch);
+            let nv = View::of(&d2, a2..a2);
+            let w = va2 + ch.len();
+            va2 = if w <= nv.text.len() && nv.to_draft(w) == a2 { w } else { nv.to_view(a2) };
+        }
+        assert_eq!(d2.text, "斜");
+        assert_eq!(d2.spans[0].mark, Inline::StrongEmph);
+        assert_eq!(d2.write(), "***斜***");
+
+        // 普通带星号/反斜杠的字不被误改。
+        let mut d3 = Draft::para();
+        let v = View::of(&d3, 0..0);
+        v.edit(&mut d3, 0..0, "a * b");
+        assert_eq!(d3.text, "a * b");
+        assert!(d3.spans.is_empty());
+
+        // 整段粘贴 Markdown 一次认出。
+        let mut d4 = Draft::para();
+        let v = View::of(&d4, 0..0);
+        v.edit(&mut d4, 0..0, "这是 **粗体**、*斜体*、~~删除~~、`code` 和 [链接](https://a.b)");
+        assert_eq!(d4.text, "这是 粗体、斜体、删除、code 和 链接");
+        assert_eq!(d4.write(), "这是 **粗体**、*斜体*、~~删除~~、`code` 和 [链接](https://a.b)");
     }
 }

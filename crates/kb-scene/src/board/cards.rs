@@ -127,9 +127,10 @@ impl Cards {
             let (c, xf) = (o.item, &o.xf);
             let item = &sp.items[c];
             let inst = &snap.instances[item.inst];
-            // 框的中心和大小在外面那一层：外层的比例（不含它自己的展开插值）。
+            // 框的中心和大小在外面那一层：外层的比例（不含它自己的展开插值）；正在改大小时按预览尺寸画。
             let k = o.parent.map_or(1.0, |q| opened[q].xf.size);
-            let rect = cx.to_rect(xf.map(sp.spaces[o.space].origin), item.size.map(|v| v * k));
+            let size = cx.ui.size.filter(|(id, _)| *id == inst.id).map_or(item.size, |(_, z)| z);
+            let rect = cx.to_rect(xf.map(sp.spaces[o.space].origin), size.map(|v| v * k));
             let p = xf.alpha;
             let space = item.frame.expect("展开的是框");
             let preview_tint = self.looks.preview_tint(inst.id);
@@ -191,7 +192,8 @@ impl Cards {
         let item = &sp.items[p.item];
         let space = item.frame?;
         let inst = &snap.instances[item.inst];
-        let rect = cx.to_rect(p.at, item.size.map(|v| v * p.k));
+        let size = cx.ui.size.filter(|(id, _)| *id == inst.id).map_or(item.size, |(_, z)| z);
+        let rect = cx.to_rect(p.at, size.map(|v| v * p.k));
         if !overlaps(rect, cx.screen, 0.0) {
             return None;
         }

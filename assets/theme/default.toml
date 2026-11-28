@@ -824,7 +824,7 @@ dup_offset    = 24
 # 白板底部工具条上的字（kb-app toolbar.rs）：tags 是每颗钮悬停时小签上的名字（键是钮名）；
 # faces 是 [float_bar] faces 每种卡面在"卡片"钮菜单里的名字（名单只在 [float_bar]，这里只给名字，加载时核对）。
 [toolbar]
-tags  = { select = "选取", brush = "画笔", text = "文字", card = "卡片", board = "白板", image = "图片", inbox = "收集盒", undo = "撤销", more = "更多", deco = "贴纸", eraser = "橡皮擦", lasso = "套索" }
+tags  = { select = "选取", brush = "画笔", text = "文字", card = "卡片", board = "白板", sheet = "表格", image = "附件", inbox = "收集盒", undo = "撤销", more = "更多", deco = "贴纸", eraser = "橡皮擦", lasso = "套索" }
 faces = { plain = "卡片", tint = "淡彩", sticky = "便签", stock = "卡纸", kraft = "牛皮纸", grid = "方格纸", graph = "蓝格", lined = "横线纸", index = "卡片纸", dots = "点阵", dark = "深色" }
 
 # 布局（kb-layout）：两张相邻的卡之间想要的距离，世界单位。整理布局、聚焦一圈都用它。
@@ -3646,14 +3646,18 @@ chip_gap       = 6
 body_gap       = 34
 block_gap      = 16
 heading_gap    = 38
+heading_scale  = [1.4, 1.18, 1.0, 0.92, 0.88, 0.85]
 quote_gap      = 34
 photo_gap      = 34
 dots_gap       = 34
 rel_gap        = 54
 rel_pad        = 14
-bullet         = [9, "$w_line"]
-bullet_x       = 3
+bullet         = [5, 5]
+bullet_x       = 6
 indent         = 22
+fold           = [7, "$w_ico", 6]
+fold_dim       = "$o_dim"
+fold_halo      = [12, "$o_faded"]
 check_box      = 15
 box_width      = 1.8
 check_width    = 2
@@ -3663,6 +3667,7 @@ quote_indent   = 20
 quote_bar      = 2
 by_gap         = 6
 code_pad       = [18, 12]
+table_pad      = [10, 7]
 dot            = 4
 dot_gap        = 16
 rel_sep        = " · "

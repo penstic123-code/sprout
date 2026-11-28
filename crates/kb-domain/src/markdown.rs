@@ -19,6 +19,8 @@ pub enum Kind {
     Quote,
     /// 代码块：围栏后面写的语言（第一个词），没写或缩进代码块是空串。
     Code { lang: String },
+    /// GFM 表格：runs 存规范化的管道表格原文，渲染时按 `table_cells` 拆格画表，编辑时切等宽源码。
+    Table,
     /// 单独成段的图片：目标原样（尖括号、标题已去掉，`%20` 这类没解）。行内夹在文字里的图片只留说明文字。
     Image { dest: String },
     Rule,
@@ -31,6 +33,8 @@ pub enum Mark {
     Strong,
     /// 又粗又斜（`***x***`、`**_x_**`）：单独一种，写回时两样都还在。
     StrongEmph,
+    /// 删除线（`~~x~~`）。
+    Strike,
     Code,
     /// `$…$` 和 `$$…$$`；display 是后一种。
     Math { display: bool },
@@ -86,7 +90,7 @@ pub fn blank_between(src: &str, a: &Block, b: &Block) -> bool {
     src[a.src.start..b.src.start].trim_end_matches([' ', '\t']).replace("\r\n", "\n").ends_with("\n\n")
 }
 
-const OPTS: Options = Options::ENABLE_TASKLISTS.union(Options::ENABLE_MATH).union(Options::ENABLE_WIKILINKS);
+const OPTS: Options = Options::ENABLE_TASKLISTS.union(Options::ENABLE_MATH).union(Options::ENABLE_WIKILINKS).union(Options::ENABLE_STRIKETHROUGH).union(Options::ENABLE_TABLES);
 
 /// 正文里的一个链接或图片（双链、`![[嵌入]]`、`[文字](目标)`、`![说明](目标)`）：导入改写别处笔记的链接用。
 #[derive(Clone, Debug, PartialEq)]
@@ -120,23 +124,106 @@ pub fn refs(src: &str) -> Vec<Ref> {
 pub fn parse(src: &str) -> Vec<Block> {
     // BOM 不进解析，范围仍按原文算，这样双链改名能直接在原文上替换。`\r\n` 交给解析器认，出来的文字里去掉 `\r`。
     let skip = if src.starts_with('\u{feff}') { '\u{feff}'.len_utf8() } else { 0 };
-    let mut r = Reader::default();
+    let mut r = Reader { src, ..Reader::default() };
     for (ev, range) in Parser::new_ext(&src[skip..], OPTS).into_offset_iter() {
         r.event(ev, range.start + skip..range.end + skip);
     }
     r.out
 }
 
+/// 一行是不是 GFM 表格分隔行（如 `| --- | :---: |` 或 `--- | ---`）。
+pub fn is_table_sep(line: &str) -> bool {
+    let t = line.trim();
+    if !t.contains('-') || !t.contains('|') {
+        return false;
+    }
+    let cells = split_table_row(t);
+    !cells.is_empty()
+        && cells.iter().all(|c| {
+            let s = c.trim().trim_start_matches(':').trim_end_matches(':');
+            !s.is_empty() && s.bytes().all(|b| b == b'-')
+        })
+}
+
+/// 把一行管道表格拆成各格文字（去掉首尾 `|`，认 `\|` 转义）。
+pub fn split_table_row(line: &str) -> Vec<String> {
+    let t = line.trim();
+    let t = t.strip_prefix('|').unwrap_or(t);
+    let t = t.strip_suffix('|').filter(|s| !s.ends_with('\\')).unwrap_or(t);
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut esc = false;
+    for ch in t.chars() {
+        if esc {
+            cur.push(ch);
+            esc = false;
+        } else if ch == '\\' {
+            esc = true;
+        } else if ch == '|' {
+            out.push(cur.trim().to_string());
+            cur.clear();
+        } else {
+            cur.push(ch);
+        }
+    }
+    if esc {
+        cur.push('\\');
+    }
+    out.push(cur.trim().to_string());
+    out
+}
+
+/// 解析表格块的原文为（表头单元格列表，数据行列表），每格按行内 Markdown 拆成 `Run`。
+pub fn table_cells(raw: &str) -> Option<(Vec<Vec<Run>>, Vec<Vec<Vec<Run>>>)> {
+    let lines: Vec<&str> = raw.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    if lines.len() < 2 || !is_table_sep(lines[1]) {
+        return None;
+    }
+    let head_raw = split_table_row(lines[0]);
+    let cols = head_raw.len();
+    if cols == 0 {
+        return None;
+    }
+    let inline = |cell: &str| -> Vec<Run> {
+        if cell.is_empty() {
+            return Vec::new();
+        }
+        let probe = format!("x {cell}");
+        let mut runs = parse(&probe).into_iter().next().map(|b| b.runs).unwrap_or_default();
+        if let Some(first) = runs.first_mut()
+            && let Some(rest) = first.text.strip_prefix("x ")
+        {
+            first.text = rest.to_string();
+        }
+        runs.retain(|r| !r.text.is_empty());
+        runs
+    };
+    let headers: Vec<Vec<Run>> = head_raw.iter().map(|c| inline(c)).collect();
+    let rows: Vec<Vec<Vec<Run>>> = lines[2..]
+        .iter()
+        .map(|l| {
+            let mut cs = split_table_row(l);
+            cs.resize(cols, String::new());
+            cs.truncate(cols);
+            cs.iter().map(|c| inline(c)).collect()
+        })
+        .collect();
+    Some((headers, rows))
+}
+
 #[derive(Default)]
-struct Reader {
+struct Reader<'a> {
+    src: &'a str,
     out: Vec<Block>,
     /// 正在填的块。引用、列表项是"容器"：里面再起的段落接在它后面，不另起块。
     cur: Option<Block>,
     quote: usize,
+    table: usize,
     /// 每层列表下一项的序号（无序列表是 None）。
     lists: Vec<Option<u64>>,
     emph: usize,
     strong: usize,
+    strike: usize,
     links: Vec<Mark>,
     /// 当前段落里的图片：目标和说明文字。段落里除了图片没别的字，就拆成图片块。
     images: Vec<(String, String)>,
@@ -145,8 +232,17 @@ struct Reader {
     words: bool,
 }
 
-impl Reader {
+impl Reader<'_> {
     fn event(&mut self, ev: Event, range: Range<usize>) {
+        if self.table > 0 {
+            if matches!(ev, Event::End(TagEnd::Table)) {
+                self.table -= 1;
+                if self.table == 0 {
+                    self.close(range.end);
+                }
+            }
+            return;
+        }
         match ev {
             Event::Start(tag) => self.start(tag, range),
             Event::End(tag) => self.end(tag, range),
@@ -170,6 +266,7 @@ impl Reader {
         match tag {
             Tag::Emphasis => self.emph += 1,
             Tag::Strong => self.strong += 1,
+            Tag::Strikethrough => self.strike += 1,
             Tag::Link { link_type: LinkType::WikiLink { .. }, dest_url, .. } => {
                 // 目标只取 `#` 前面；`[[` 两个字节之后就是它。空目标（`[[#小节]]`）不算双链。
                 let len = dest_url.find('#').unwrap_or(dest_url.len());
@@ -211,6 +308,15 @@ impl Reader {
                 };
                 self.open(Kind::Code { lang }, range);
             }
+            Tag::Table(_) => {
+                self.open(Kind::Table, range.clone());
+                let raw = self.src[range].replace('\r', "");
+                let trimmed = raw.trim_end().to_string();
+                if let Some(b) = self.cur.as_mut() {
+                    b.runs.push(Run { mark: Mark::Plain, text: trimmed });
+                }
+                self.table += 1;
+            }
             _ => {}
         }
     }
@@ -219,6 +325,7 @@ impl Reader {
         match tag {
             TagEnd::Emphasis => self.emph -= 1,
             TagEnd::Strong => self.strong -= 1,
+            TagEnd::Strikethrough => self.strike -= 1,
             TagEnd::Link => {
                 self.links.pop();
             }
@@ -289,6 +396,7 @@ impl Reader {
         }
         let mark = mark.unwrap_or_else(|| match self.links.last() {
             Some(m) => m.clone(),
+            None if self.strike > 0 => Mark::Strike,
             None if self.strong > 0 && self.emph > 0 => Mark::StrongEmph,
             None if self.strong > 0 => Mark::Strong,
             None if self.emph > 0 => Mark::Emph,
@@ -331,5 +439,20 @@ mod tests {
         assert_eq!(bs[6].plain(), "fn a() {}");
         assert_eq!(bs[7].runs, vec![Run { mark: Mark::Math { display: true }, text: "x^2".into() }]);
         assert!(!blank_between(s, &bs[0], &bs[1]) && blank_between(s, &bs[1], &bs[2]));
+    }
+
+    #[test]
+    fn table_parses_and_splits_cells() {
+        let md = "| 名称 | 数量 |\n| --- | :---: |\n| **苹果** | `3` |\n| 香蕉 | ~~2~~ |\n";
+        let bs = parse(md);
+        assert_eq!(bs.len(), 1);
+        assert_eq!(bs[0].kind, Kind::Table);
+        let (head, rows) = table_cells(&bs[0].plain()).expect("应解析出表头和行");
+        assert_eq!(head.len(), 2);
+        assert_eq!(head[0][0].text, "名称");
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0][0][0], Run { mark: Mark::Strong, text: "苹果".into() });
+        assert_eq!(rows[0][1][0], Run { mark: Mark::Code, text: "3".into() });
+        assert_eq!(rows[1][1][0], Run { mark: Mark::Strike, text: "2".into() });
     }
 }

@@ -135,20 +135,34 @@ fn line(b: &Block) -> (String, Vec<Span>) {
             let n = lead.len();
             (lead + &text, spans.into_iter().map(|s| Span { range: s.range.start + n..s.range.end + n, ..s }).collect())
         }
+        Kind::Table => {
+            if let Some((headers, rows)) = markdown::table_cells(&text) {
+                let join_row = |cells: &[Vec<Run>]| cells.iter().map(|c| c.iter().map(|r| r.text.as_str()).collect::<String>()).collect::<Vec<_>>().join(" · ");
+                let mut lines = vec![join_row(&headers)];
+                lines.extend(rows.iter().map(|r| join_row(r)));
+                (lines.join("\n"), Vec::new())
+            } else {
+                (text, spans)
+            }
+        }
         _ => (text, spans),
     }
 }
 
-/// 行内片段 → 纯文字 + 行内样式：加粗、斜体、双链的下划线（其余标记照普通字排）。卡片正文和编辑页共用这一份。
+/// 行内片段 → 纯文字 + 行内样式：加粗、斜体、删除线、等宽（代码/公式）、下划线（双链/链接）。卡片正文和编辑页共用这一份。
 pub fn styled(runs: &[Run]) -> (String, Vec<Span>) {
     let mut s = String::new();
     let mut spans = Vec::new();
     for r in runs {
         let at = s.len();
         s.push_str(&r.text);
-        let (bold, italic, underline) = (matches!(r.mark, Mark::Strong | Mark::StrongEmph), matches!(r.mark, Mark::Emph | Mark::StrongEmph), matches!(r.mark, Mark::Wiki(_)));
-        if bold || italic || underline {
-            spans.push(Span { range: at..s.len(), bold, italic, underline, color: None });
+        let bold = matches!(r.mark, Mark::Strong | Mark::StrongEmph);
+        let italic = matches!(r.mark, Mark::Emph | Mark::StrongEmph | Mark::Math { .. });
+        let underline = matches!(r.mark, Mark::Wiki(_) | Mark::Link(_));
+        let strike = matches!(r.mark, Mark::Strike);
+        let mono = matches!(r.mark, Mark::Code | Mark::Math { .. });
+        if bold || italic || underline || strike || mono {
+            spans.push(Span { range: at..s.len(), bold, italic, underline, strike, mono, color: None, bg: None });
         }
     }
     (s, spans)

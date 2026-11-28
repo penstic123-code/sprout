@@ -48,7 +48,7 @@ use crate::{
     sketch::Sketcher,
     toolbar::{self, Toolbar},
     tray::Tray,
-    image_pick::ImagePick,
+    image_pick::FilePick,
     spotlight::{self, Here, Spotlight},
     tree_view::TreeView,
 };
@@ -80,8 +80,8 @@ pub struct BoardPage {
     /// 白板底部的工具条和正在画的一笔。
     pub toolbar: Toolbar,
     pub sketch: Sketcher,
-    /// 工具条的图片钮开着的选文件框（选完在 intents.rs 放上白板）。
-    pub images: ImagePick,
+    /// 工具条的附件钮开着的选文件框（选完在 intents.rs 直接放上当前白板）。
+    pub files: FilePick,
     /// 右键 / 中键拖动平移时上一个鼠标位置。
     pub pan: Option<[f64; 2]>,
     pub gesture: Interact,
@@ -145,7 +145,7 @@ impl BoardPage {
             ui: UiState::default(),
             goto: None,
             toolbar: Toolbar::default(),
-            images: ImagePick::default(),
+            files: FilePick::default(),
             sketch: Sketcher::default(),
             pan: None,
             gesture: Interact::new(),

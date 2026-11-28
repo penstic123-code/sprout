@@ -1,73 +1,35 @@
-# 页面底下"加一块"能选的几种（design/views.md「页面」）：一行一块，name 是按钮上的字，其余同模板的 [[component]]（不写 at：放到页面最下面）。
-# 加一种画法（VW4 的看板、画廊……）就在这里加一行。
-# 全部：不挑日期、进度、提议，有卡就有内容；新库、没排过日程的库里换画法（怎么排）也看得见东西。
+# 页面底下"加一块"能选的几种：只保留最常用的几块，放出来就有内容。
 [[block]]
-name = "全部"
-kind = "view"
-size = [10, 7]
-data = { title = "全部", show = "list", query = { sort = [{ key = "updated", desc = true }] } }
-
-[[block]]
-name = "列表"
-kind = "view"
-size = [10, 7]
-data = { title = "今天", show = "list", query = { view = "today" } }
-
-[[block]]
-name = "表格"
+name = "最近卡片"
 kind = "view"
 size = [15, 7]
-data = { title = "待办", show = "table", query = { filter = [{ key = "due", op = "exists" }], sort = [{ key = "due" }] }, columns = ["due", "done"] }
+data = { title = "最近卡片", show = "gallery", limit = 6, query = { sort = [{ key = "updated", desc = true }] } }
 
 [[block]]
-name = "待办"
-kind = "view"
-size = [15, 9]
-data = { title = "今天", show = "todo", query = { filter = [{ key = "due", op = "eq", value = "today" }], sort = [{ key = "due" }] } }
-
-[[block]]
-name = "待确认"
+name = "全部卡片"
 kind = "view"
 size = [15, 8]
-data = { title = "待确认", source = "waiting", show = "proposals" }
+data = { title = "全部卡片", show = "list", query = { sort = [{ key = "updated", desc = true }] } }
 
 [[block]]
-name = "进度"
+name = "今天待办"
 kind = "view"
 size = [15, 8]
-data = { title = "学习进度", source = "progress", show = "bars" }
+data = { title = "今天待办", show = "todo", query = { view = "today" } }
 
 [[block]]
-name = "最近"
-kind = "view"
-size = [15, 6]
-data = { title = "最近", show = "gallery", limit = 2, query = { sort = [{ key = "updated", desc = true }] } }
-
-[[block]]
-name = "月历"
+name = "本月日历"
 kind = "view"
 size = [24, 16]
-data = { title = "本月", show = "calendar", span = "month", query = { filter = [{ key = "due", op = "exists" }] } }
+data = { title = "本月日历", show = "calendar", span = "month", query = { filter = [{ key = "due", op = "exists" }] } }
 
 [[block]]
-name = "日程"
-kind = "view"
-size = [24, 16]
-data = { title = "今天", show = "calendar", span = "day", query = { filter = [{ key = "due", op = "exists" }] } }
-
-[[block]]
-name = "时间线"
-kind = "view"
-size = [24, 10]
-data = { title = "时间线", show = "timeline", span = "month", query = { filter = [{ key = "due", op = "exists" }] } }
-
-[[block]]
-name = "填表"
+name = "手填表格"
 kind = "sheet"
 size = [15, 7]
 data = { title = "表格", cols = [{ key = "a", label = "名称" }, { key = "b", label = "数量" }, { key = "c", label = "日期" }], rows = [{ key = "r1" }, { key = "r2" }, { key = "r3" }] }
 
-# 画法的名字（块的 ⋯ 菜单"怎么排"）：每种 view::Show 一行，加一种画法就在这里加一行。
+# 画法的名字：每种 view::Show 一行。
 [shows]
 list = "列表"
 table = "表格"

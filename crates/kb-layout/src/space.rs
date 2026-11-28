@@ -58,10 +58,12 @@ impl From<&Instance> for Item {
     }
 }
 
-/// 有子项的实例才有框。`size` 是框在父级坐标里的大小（中心还是实例的 `pos`），`origin` 是子项局部坐标里落在框中心的那一点。
+/// 有子项（或显式建成的空子白板）的实例才有框。`size` 是框在父级坐标里的实际大小（含手动拉大，至少 `min_size`），
+/// `min_size` 是刚好包住子项的最小尺寸，`origin` 是子项局部坐标里落在框中心的那一点。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Frame {
     pub size: [f64; 2],
+    pub min_size: [f64; 2],
     pub origin: [f64; 2],
 }
 
@@ -156,8 +158,9 @@ fn measure(id: Id, by_id: &HashMap<Id, &Item>, kids: &HashMap<Id, Vec<&Item>>, s
     let own = me.and_then(|i| i.size).unwrap_or(s.g.slot);
     let Some(ks) = kids.get(&id).filter(|_| !stack.contains(&id)) else {
         if me.is_some_and(|i| i.frame) {
-            let size = me.and_then(|i| i.size).unwrap_or([s.g.slot[0] * 2.0, s.g.slot[1] * 2.0]);
-            s.frames.insert(id, Frame { size, origin: [0.0, 0.0] });
+            let min_size = s.g.slot;
+            let size = me.and_then(|i| i.size).map(|want| [0, 1].map(|a| want[a].max(min_size[a]))).unwrap_or([s.g.slot[0] * 2.0, s.g.slot[1] * 2.0]);
+            s.frames.insert(id, Frame { size, min_size, origin: [0.0, 0.0] });
             s.sizes.insert(id, size);
             return size;
         }
@@ -175,8 +178,12 @@ fn measure(id: Id, by_id: &HashMap<Id, &Item>, kids: &HashMap<Id, Vec<&Item>>, s
     }
     stack.pop();
     let pad = s.g.pad_for(me.and_then(|i| i.pad));
-    let size = [0, 1].map(|a| ((hi[a] - lo[a]) * s.g.scale + 2.0 * pad).max(s.g.slot[a]));
-    s.frames.insert(id, Frame { size, origin: [0, 1].map(|a| (lo[a] + hi[a]) / 2.0) });
+    let min_size = [0, 1].map(|a| ((hi[a] - lo[a]) * s.g.scale + 2.0 * pad).max(s.g.slot[a]));
+    let size = match me.and_then(|i| i.size) {
+        Some(want) => [0, 1].map(|a| want[a].max(min_size[a])),
+        None => min_size,
+    };
+    s.frames.insert(id, Frame { size, min_size, origin: [0, 1].map(|a| (lo[a] + hi[a]) / 2.0) });
     s.sizes.insert(id, size);
     size
 }

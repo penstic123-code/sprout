@@ -13,6 +13,7 @@ pub enum Inline {
     Strong,
     Emph,
     StrongEmph,
+    Strike,
     Code,
     Math { display: bool },
     Wiki(String),
@@ -24,7 +25,7 @@ pub enum Inline {
 impl Inline {
     /// 紧挨着它的结尾打字算不算它里面的（加粗、斜体、代码接着写；双链、链接不往外长）。
     fn sticky(&self) -> bool {
-        matches!(self, Inline::Strong | Inline::Emph | Inline::StrongEmph | Inline::Code)
+        matches!(self, Inline::Strong | Inline::Emph | Inline::StrongEmph | Inline::Strike | Inline::Code)
     }
 }
 
@@ -65,6 +66,7 @@ impl Draft {
                 Mark::Emph => Inline::Emph,
                 Mark::Strong => Inline::Strong,
                 Mark::StrongEmph => Inline::StrongEmph,
+                Mark::Strike => Inline::Strike,
                 Mark::Code => Inline::Code,
                 Mark::Html => Inline::Html,
                 Mark::Math { display } => Inline::Math { display: *display },
@@ -96,6 +98,7 @@ impl Draft {
                     Some(Inline::Strong) => Mark::Strong,
                     Some(Inline::Emph) => Mark::Emph,
                     Some(Inline::StrongEmph) => Mark::StrongEmph,
+                    Some(Inline::Strike) => Mark::Strike,
                     Some(Inline::Html) => Mark::Html,
                     Some(Inline::Code) => Mark::Code,
                     Some(Inline::Math { display }) => Mark::Math { display: *display },
@@ -290,6 +293,7 @@ impl Draft {
                 let fence = "`".repeat(longest_run(&self.text, '`').max(2) + 1);
                 format!("{fence}{lang}\n{}\n{fence}", self.text)
             }
+            Kind::Table => self.text.clone(),
             Kind::Image { dest } => format!("![{}]({dest})", escape(&self.text)),
             Kind::Rule => "---".to_string(),
         }
@@ -390,8 +394,8 @@ fn marker_of(src: &str) -> char {
 fn inline(s: &str, m: Option<&Inline>) -> String {
     let Some(m) = m else { return escape(s) };
     let (open, close) = delims(s, m);
-    // 代码、公式、双链、HTML 里的字原样写；加粗、斜体、链接文字里的符号转义。
-    let body = if matches!(m, Inline::Strong | Inline::Emph | Inline::StrongEmph | Inline::Link(_)) { escape(s) } else { s.to_string() };
+    // 代码、公式、双链、HTML 里的字原样写；加粗、斜体、删除线、链接文字里的符号转义。
+    let body = if matches!(m, Inline::Strong | Inline::Emph | Inline::StrongEmph | Inline::Strike | Inline::Link(_)) { escape(s) } else { s.to_string() };
     format!("{open}{body}{close}")
 }
 
@@ -402,6 +406,7 @@ pub fn delims(s: &str, m: &Inline) -> (String, String) {
         Inline::Strong => pair("**", "**"),
         Inline::Emph => pair("*", "*"),
         Inline::StrongEmph => pair("***", "***"),
+        Inline::Strike => pair("~~", "~~"),
         Inline::Html => pair("", ""),
         Inline::Code => {
             let ticks = "`".repeat(longest_run(s, '`') + 1);
@@ -421,7 +426,7 @@ pub fn delims(s: &str, m: &Inline) -> (String, String) {
 fn escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
-        if matches!(c, '\\' | '*' | '_' | '`' | '[' | ']' | '$' | '<' | '&') {
+        if matches!(c, '\\' | '*' | '_' | '~' | '`' | '[' | ']' | '$' | '<' | '&') {
             out.push('\\');
         }
         out.push(c);

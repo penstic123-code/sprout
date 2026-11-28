@@ -252,6 +252,11 @@ impl SpaceView {
         self.spaces[space].owner.map(|k| snap.instances[self.items[k].inst].id)
     }
 
+    /// 框的最小尺寸（刚好包住里面子项的外接框，局部单位）；不是框是 None。
+    pub fn min_size(&self, id: Id) -> Option<[f64; 2]> {
+        self.layout.frame(id).map(|f| f.min_size)
+    }
+
     /// 实例 `item` 的中心在空间 `space` 的坐标里（聚焦、跟卡笔迹找屏外的卡用）。
     pub fn pos_in(&self, snap: &Snapshot, item: usize, space: usize) -> [f64; 2] {
         let inst = &snap.instances[self.items[item].inst];

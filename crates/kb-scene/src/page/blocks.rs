@@ -3,9 +3,9 @@
 //! 划线 strike 压在做完的待办上；引文左边是一条区域色竖条（`Col::bar`）。
 
 use kb_domain::markdown::{Block, Kind, Mark, Run};
-use kb_theme::{PageRule, TextStyle};
+use kb_theme::{PageRule, Rgba, TextStyle};
 
-use super::{Col, body, doc::Photo, fill, frame, line, photo, styled, text};
+use super::{Col, body, doc::Photo, fill, frame, line, photo, raw, styled, text};
 use crate::{draw::Rect, painter::Painter};
 
 /// 块前面留多少（逻辑像素）：小节标题、引文、照片、墨点前面更大；墨点后面也留它那份；同一串列表项之间不留。
@@ -22,24 +22,47 @@ pub fn gap(r: &PageRule, prev: Option<&Kind>, kind: &Kind) -> f32 {
     if *prev == Kind::Rule { before.max(r.dots_gap) } else { before }
 }
 
-/// 从 y 起画一块（p.dry 时只量），返回高度。
-pub fn paint(p: &mut Painter, c: &Col, b: &Block, y: f32, photo: Option<&Photo>) -> f32 {
+/// 从 y 起画一块（p.dry 时只量），返回高度。fold：列表项有子项时为 Some(是否已折叠)。
+pub fn paint(p: &mut Painter, c: &Col, b: &Block, y: f32, photo: Option<&Photo>, fold: Option<bool>) -> f32 {
     let (t, r, d) = (c.t, c.r, c.d);
     let (s, spans) = styled(&b.runs);
     match &b.kind {
         Kind::Para => body(p, c, &s, &spans, &t.body, c.x, y, c.w).0,
-        Kind::Heading(_) => body(p, c, &s, &spans, &t.heading, c.x, y, c.w).0,
-        Kind::Item { depth, task: None, .. } => {
+        Kind::Heading(lvl) => {
+            let scale = r.heading_scale[(*lvl as usize).saturating_sub(1).min(5)];
+            let ts = TextStyle { size: t.heading.size * scale, ..t.heading };
+            body(p, c, &s, &spans, &ts, c.x, y, c.w).0
+        }
+        Kind::Item { depth, number, task: None } => {
             let lead = c.x + *depth as f32 * r.indent * d;
             let lh = t.body.line(d);
-            let [bw, bh] = r.bullet.map(|v| v * d);
-            fill(p, [lead + r.bullet_x * d, y + (lh - bh) / 2.0, lead + r.bullet_x * d + bw, y + (lh + bh) / 2.0], 0.0, c.paper.rule.color);
+            if let Some(collapsed) = fold {
+                fold_mark(p, c, lead, y, lh, collapsed, true);
+            }
+            match number {
+                None => {
+                    let [bw, bh] = r.bullet.map(|v| v * d);
+                    let (bx, by) = (lead + r.bullet_x * d, y + (lh - bh) / 2.0);
+                    if fold == Some(true) {
+                        let hd = r.fold_halo[0] * d;
+                        let (cx, cy) = (bx + bw / 2.0, by + bh / 2.0);
+                        fill(p, [cx - hd / 2.0, cy - hd / 2.0, cx + hd / 2.0, cy + hd / 2.0], hd / 2.0, Rgba(c.paper.rule.color.alpha(r.fold_halo[1])));
+                    }
+                    fill(p, [bx, by, bx + bw, by + bh], bw.min(bh) / 2.0, c.paper.rule.color);
+                }
+                Some(n) if c.field.is_none() => {
+                    let ts = TextStyle { color: c.paper.rule.color, ..t.body };
+                    text(p, &format!("{n}."), &ts, lead, y, r.indent * d);
+                }
+                Some(_) => {}
+            }
             let x = lead + r.indent * d;
             body(p, c, &s, &spans, &t.body, x, y, c.x + c.w - x).0
         }
-        Kind::Item { depth, task: Some(done), .. } => todo(p, c, &s, &spans, *depth, *done, y),
+        Kind::Item { depth, task: Some(done), .. } => todo(p, c, &s, &spans, *depth, *done, y, fold),
         Kind::Quote => quote(p, c, b, y),
         Kind::Code { .. } => code(p, c, &s, y),
+        Kind::Table => table(p, c, &s, y),
         Kind::Image { .. } => photo.map_or(0.0, |ph| photo::paint(p, c, ph, &b.plain(), y)),
         Kind::Rule => {
             let (dot, step) = (r.dot * d, (r.dot + r.dot_gap) * d);
@@ -53,13 +76,35 @@ pub fn paint(p: &mut Painter, c: &Col, b: &Block, y: f32, photo: Option<&Photo>)
     }
 }
 
+/// 可折叠列表项左侧的折角（展开 ▾ 淡墨、折叠 ▸ 实墨），并把热区记进 c.fold（含点位时点圆点也能折叠）。
+fn fold_mark(p: &mut Painter, c: &Col, lead: f32, y: f32, lh: f32, collapsed: bool, include_bullet: bool) {
+    let (r, d) = (c.r, c.d);
+    let [fs, fw, fg] = r.fold.map(|v| v * d);
+    let cx = lead - fg - fs * 0.5;
+    let cy = y + lh / 2.0;
+    let half = fs / 2.0;
+    let q = half / 2.0;
+    let (pts, color) = if collapsed {
+        (vec![[cx - q, cy - half], [cx + q, cy], [cx - q, cy + half]], c.paper.rule.color)
+    } else {
+        (vec![[cx - half, cy - q], [cx, cy + q], [cx + half, cy - q]], Rgba(c.paper.rule.color.alpha(r.fold_dim)))
+    };
+    line(p, pts, color, fw);
+    let right = if include_bullet { lead + r.indent * d } else { lead };
+    c.fold.set(Some([lead - fg - fs - fg * 0.5, y, right, y + lh]));
+}
+
 /// 待办：小方框（做完的涂实、里面一个纸色的勾），字淡下去、每行压一道划线。行高 todo_line。
-fn todo(p: &mut Painter, c: &Col, s: &str, spans: &[crate::draw::Span], depth: u8, done: bool, y: f32) -> f32 {
+#[allow(clippy::too_many_arguments)]
+fn todo(p: &mut Painter, c: &Col, s: &str, spans: &[crate::draw::Span], depth: u8, done: bool, y: f32, fold: Option<bool>) -> f32 {
     let (r, d) = (c.r, c.d);
     let base = if done { &c.t.done } else { &c.t.body };
     let ts = TextStyle { line_height: r.todo_line, ..*base };
     let lh = ts.line(d);
     let (bx, size) = (c.x + depth as f32 * r.indent * d, r.check_box * d);
+    if let Some(collapsed) = fold {
+        fold_mark(p, c, bx, y, lh, collapsed, false);
+    }
     let by = y + (lh - size) / 2.0;
     let ink = c.paper.rule.color;
     if done {
@@ -125,4 +170,78 @@ fn code(p: &mut Painter, c: &Col, s: &str, y: f32) -> f32 {
     frame(p, rect, c.paper.edge.color, c.paper.edge.width * d);
     body(p, c, s, &[], &c.t.code, c.x + px, y + py, c.w - px * 2.0);
     th + py * 2.0
+}
+
+/// Markdown 表格：编辑中按等宽源码画（和代码块一致，支持自由改格增行）；非编辑时渲染成带表头底色和细网格线的表格。
+fn table(p: &mut Painter, c: &Col, s: &str, y: f32) -> f32 {
+    if c.field.is_some() {
+        return code(p, c, s, y);
+    }
+    let Some((headers, rows)) = kb_domain::markdown::table_cells(s) else {
+        return code(p, c, s, y);
+    };
+    let (r, d) = (c.r, c.d);
+    let cols = headers.len().max(1);
+    let [px, py] = r.table_pad.map(|v| v * d);
+    let col_w = c.w / cols as f32;
+    let cell_w = (col_w - px * 2.0).max(d);
+    let head_ts = TextStyle { weight: c.t.heading.weight, ..c.t.body };
+    let body_ts = c.t.body;
+    let all_rows: Vec<(bool, &[Vec<Run>])> = std::iter::once((true, headers.as_slice())).chain(rows.iter().map(|row| (false, row.as_slice()))).collect();
+
+    // 先量每行高度，再铺表头底色、画字与网格线。
+    let mut heights = Vec::with_capacity(all_rows.len());
+    for &(is_head, cells) in &all_rows {
+        let ts = if is_head { &head_ts } else { &body_ts };
+        let mut h = ts.line(d);
+        for cell in cells.iter().take(cols) {
+            let (cs, csp) = styled(cell);
+            let t = raw(p, &cs, &csp, ts, c.x, y, cell_w);
+            let ch = c.wrap.borrow_mut().wrap(&t).0 * p.k;
+            h = h.max(ch);
+        }
+        heights.push(h + py * 2.0);
+    }
+    let total_h: f32 = heights.iter().sum();
+    let head_h = heights.first().copied().unwrap_or(0.0);
+    if head_h > 0.0 {
+        fill(p, [c.x, y, c.x + c.w, y + head_h], 0.0, c.paper.fill2);
+    }
+    let mut ry = y;
+    for ((is_head, cells), rh) in all_rows.iter().zip(&heights) {
+        let ts = if *is_head { &head_ts } else { &body_ts };
+        for (ci, cell) in cells.iter().take(cols).enumerate() {
+            let (cs, csp) = styled(cell);
+            if cs.is_empty() {
+                continue;
+            }
+            let cx = c.x + ci as f32 * col_w + px;
+            let mut t = raw(p, &cs, &csp, ts, cx, ry + py, cell_w);
+            let code_bg = c.paper.fill2.alpha8(p.opacity);
+            let strike_fg = c.t.done.color.alpha8(p.opacity);
+            for sp in &mut t.spans {
+                if sp.mono && !sp.italic && sp.bg.is_none() {
+                    sp.bg = Some(code_bg);
+                }
+                if sp.strike && sp.color.is_none() {
+                    sp.color = Some(strike_fg);
+                }
+            }
+            if !p.dry {
+                p.out.push(crate::draw::Prim::Text(t));
+            }
+        }
+        if ry > y {
+            line(p, vec![[c.x, ry], [c.x + c.w, ry]], c.paper.edge.color, c.paper.edge.width * d);
+        }
+        ry += rh;
+    }
+    for ci in 1..cols {
+        let vx = c.x + ci as f32 * col_w;
+        line(p, vec![[vx, y], [vx, y + total_h]], c.paper.edge.color, c.paper.edge.width * d);
+    }
+    frame(p, [c.x, y, c.x + c.w, y + total_h], c.paper.edge.color, c.paper.edge.width * d);
+    let [cpx, cpy] = r.code_pad.map(|v| v * d);
+    c.slot.set(Some(raw(p, s, &[], &c.t.code, c.x + cpx, y + cpy, c.w - cpx * 2.0)));
+    total_h
 }

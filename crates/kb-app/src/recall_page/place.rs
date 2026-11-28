@@ -9,17 +9,13 @@ use kb_scene::draw::Rect;
 use kb_theme::Theme;
 
 pub struct Places {
-    /// 整页（铺桌面色，挡住下面的白板）。
-    pub page: Rect,
+    /// 顶上一整行（标题 / 返回 + 右侧操作钮都在这一行竖着居中）。
+    pub head: Rect,
     pub title: Rect,
     pub plus: Rect,
-    /// 卡包页顶行右边：开始钮（复习这一包），＋ 在它右边（同首页的 plus 位）。
-    pub deck_start: Rect,
-    /// 今天这一行：大数字、分段条（图例在它下面 band 处）、开始钮。
-    pub num: Rect,
-    pub bar: Rect,
-    pub start: Rect,
-    /// 首页：左栏的文件夹（按页面顺序）、右栏。卡包里：网格的那一块（筛选那一行在它顶上）。
+    /// 首页：左栏文件夹滚动区、每个文件夹的位置、内容总高、右栏。
+    pub folder_area: Rect,
+    pub folder_content: f32,
     pub folders: Vec<Rect>,
     pub side: Rect,
     /// 卡包里：筛选片和排序那一行；网格滚动的那一块（筛选行以下到页底、左右到页边，卡的影子不被裁）、
@@ -35,53 +31,47 @@ pub struct Places {
 /// area：白板露出来的那块；folders：首页要摆几个文件夹。
 pub fn places(theme: &Theme, area: Rect, dpr: f32, folders: usize) -> Places {
     let part = |p: &str| theme.ui_style(p, &[]);
-    let (page, today, bar, start, plus, folder, side) =
-        (part("recall"), part("recall_today"), part("recall_bar"), part("recall_start"), part("recall_plus"), part("recall_folder"), part("recall_side"));
+    let (page, today, plus, folder, side) = (part("recall"), part("recall_today"), part("recall_plus"), part("recall_folder"), part("recall_side"));
     let d = dpr;
     let m = page.padding * d;
     let [x0, y0, x1, y1] = [area[0] + m, area[1] + m / 2.0, area[2] - m, area[3]];
     // 顶上一行：左标题，右边 ＋，都在这一行里竖着居中。
-    let head = page.size[1] * d;
+    let head_h = page.size[1] * d;
+    let head = [x0, y0, x1, y0 + head_h];
     let mid = |h: f32, top: f32, row: f32| top + (row - h) / 2.0;
     let [pw, ph] = plus.size.map(|v| v * d);
-    let plus_r = [x1 - pw, mid(ph, y0, head), x1, mid(ph, y0, head) + ph];
+    let plus_r = [x1 - pw, mid(ph, y0, head_h), x1, mid(ph, y0, head_h) + ph];
     let gap = theme.ui_style("recall_filter", &[]).size[0] * d;
-    let [dsw, dsh] = start.size.map(|v| v * d);
-    let deck_start = [plus_r[0] - gap - dsw, mid(dsh, y0, head), plus_r[0] - gap, mid(dsh, y0, head) + dsh];
-    // 今天：大数字一栏、分段条、开始钮从左往右，栏间距 today.padding。
-    let ty = y0 + head;
-    let row = today.size[1] * d;
-    let col = today.padding * d;
-    let num = [x0, ty, x0 + today.size[0] * d, ty + row];
-    let [bw, bh] = bar.size.map(|v| v * d);
-    let bar_r = [num[2] + col, mid(bh, ty, row) - bar.band * d / 2.0, num[2] + col + bw, mid(bh, ty, row) - bar.band * d / 2.0 + bh];
-    // 下面两栏：右栏占页宽 scale（至少 size[0]），左栏摆文件夹，一行放得下几个放几个。
-    let top = ty + row;
+    // 首页两栏：顶栏下面直接是左栏文件夹和右栏预览（不再放无用的"今天 / 开始"大行）。
+    let top = y0 + head_h + gap * 2.0;
     let w = x1 - x0;
     let side_w = (w * side.scale).max(side.size[0] * d).min(w);
     let side_r = [x1 - side_w, top, x1, y1];
-    // 开始钮贴内容右缘（和上面 ＋ 的右边对齐），和大数字同一行竖着居中。
-    let [stw, sth] = start.size.map(|v| v * d);
-    let start_r = [x1 - stw, mid(sth, ty, row), x1, mid(sth, ty, row) + sth];
     let [fw, fh] = folder.size.map(|v| v * d);
     let fg = folder.padding * d;
     // 左栏和右栏之间留一个文件夹间距。
     let cols = (((side_r[0] - x0) / (fw + fg)).floor() as usize).max(1);
-    let folders = (0..folders).map(|i| {
-        let (c, r) = ((i % cols) as f32, (i / cols) as f32);
-        let (fx, fy) = (x0 + c * (fw + fg), top + r * (fh + fg));
-        [fx, fy, fx + fw, fy + fh]
-    });
+    let folders: Vec<Rect> = (0..folders)
+        .map(|i| {
+            let (c, r) = ((i % cols) as f32, (i / cols) as f32);
+            let (fx, fy) = (x0 + c * (fw + fg), top + r * (fh + fg));
+            [fx, fy, fx + fw, fy + fh]
+        })
+        .collect();
+    let folder_area = [area[0], top - fg / 2.0, side_r[0], y1];
+    let folder_content = folders.last().map_or(0.0, |r| r[3] - folder_area[1] + fg);
     // 卡包里：顶上一行之下是筛选那一行，再下面网格：一行放得下几张最小宽的卡放几张，卡按 3:2 均分宽。
     let (card, filter) = (part("recall_card"), part("recall_filter"));
+    let ty = y0 + head_h + gap;
     let filter_r = [x0, ty, x1, ty + filter.size[1] * d];
     let cg = card.band * d;
     let n = (((w + cg) / (card.size[0] * d + cg)).floor() as usize).max(1);
     let cw = (w - cg * (n - 1) as f32) / n as f32;
     let ch = cw * card.size[1] / card.size[0];
     let grid = [area[0], filter_r[3], area[2], y1];
+    let col = today.padding * d;
     let first = [x0, filter_r[3] + col / 2.0];
-    Places { page: area, title: [x0, y0, plus_r[0] - gap, y0 + head], plus: plus_r, deck_start, num, bar: bar_r, start: start_r, folders: folders.collect(), side: side_r, filter: filter_r, grid, first, cols: n, cell: [cw, ch], gap: cg }
+    Places { head, title: [x0, y0, plus_r[0] - gap, y0 + head_h], plus: plus_r, folder_area, folder_content, folders, side: side_r, filter: filter_r, grid, first, cols: n, cell: [cw, ch], gap: cg }
 }
 
 impl Places {

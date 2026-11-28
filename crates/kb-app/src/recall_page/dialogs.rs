@@ -1,0 +1,229 @@
+//! 闪卡页的两个原生弹窗：
+//! - `Prompt`：新建卡包 / 重命名卡包（kb-ui 面板 + egui 单行输入，回车确认、Esc 取消）。
+//! - `Picker`：从已有白板卡片 / 笔记里搜索并点选加入当前卡包（复用搜索浮层的样式和行控件）。
+
+use kb_domain::{Id, Snapshot, deck::{self, Decks, Mark}};
+use kb_scene::draw::Rect;
+use kb_theme::Theme;
+use kb_ui::{Event, Flags, Found, Icon, Input, Ui, geom::contains};
+
+use crate::{
+    egui_layer::{bare, focus_once, line_field},
+    search::marks,
+};
+
+use super::{DeckKey, id};
+
+/// 卡包起名 / 改名弹窗的意图。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PromptKind {
+    CreateDeck,
+    RenameDeck(Id),
+}
+
+pub struct Prompt {
+    pub kind: PromptKind,
+    pub text: String,
+    fresh: bool,
+    input_rect: Rect,
+    pub submit: bool,
+    pub cancel: bool,
+}
+
+impl Prompt {
+    pub fn create_deck() -> Self {
+        Self { kind: PromptKind::CreateDeck, text: String::new(), fresh: true, input_rect: [0.0; 4], submit: false, cancel: false }
+    }
+
+    pub fn rename_deck(deck: Id, title: String) -> Self {
+        Self { kind: PromptKind::RenameDeck(deck), text: title, fresh: true, input_rect: [0.0; 4], submit: false, cancel: false }
+    }
+
+    pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, win: [f32; 2], input: &Input, pointer: Option<[f32; 2]>, d: f32) {
+        let (panel, inp, group, btn) = (theme.ui_style("search", &[]), theme.ui_style("search_input", &[]), theme.ui_style("search_group", &[]), theme.ui_style("button", &[]));
+        let veil = [0.0, 0.0, win[0], win[1]];
+        ui.surface(id("prompt_veil"), veil, "search_veil");
+        ui.claim(veil);
+
+        let w = (panel.size[0] * d).min(win[0] - 2.0 * panel.padding * d);
+        let pad = inp.padding * d;
+        let gh = group.size[1] * d;
+        let ih = inp.size[1] * d;
+        let bh = btn.size[1] * d;
+        let total_h = gh + ih + pad + bh + pad;
+        let left = (win[0] - w) / 2.0;
+        let top = win[1] * theme.ui.search_at.top;
+        let box_r = [left, top, left + w, top + total_h];
+
+        ui.surface(id("prompt_panel"), box_r, "search");
+        let heading = match self.kind {
+            PromptKind::CreateDeck => "新建卡包",
+            PromptKind::RenameDeck(_) => "重命名卡包",
+        };
+        ui.label([left + pad, top, left + w - pad, top + gh], heading, "search_group");
+        let in_r = [left, top + gh, left + w, top + gh + ih];
+        ui.surface(id("prompt_in"), in_r, "search_input");
+        self.input_rect = [in_r[0] + pad, in_r[1], in_r[2] - pad, in_r[3]];
+
+        let bw = btn.size[0] * d;
+        let by = in_r[3] + pad;
+        let ok_r = [left + w - pad - bw, by, left + w - pad, by + bh];
+        let cancel_r = [ok_r[0] - pad / 2.0 - bw, by, ok_r[0] - pad / 2.0, by + bh];
+        ui.button_as(id("prompt_cancel"), cancel_r, None, "取消", "button", Flags::default());
+        ui.button_as(id("prompt_ok"), ok_r, None, "确定", "recall_start", Flags { disabled: self.text.trim().is_empty(), ..Flags::default() });
+
+        if input.pressed && pointer.is_some_and(|q| !contains(box_r, q)) {
+            ui.emit(Event::Clicked(id("prompt_cancel")));
+        }
+    }
+
+    pub fn handle(&mut self, events: &[Event]) {
+        for e in events {
+            match *e {
+                Event::Clicked(i) if i == id("prompt_ok") => self.submit = true,
+                Event::Clicked(i) if i == id("prompt_cancel") => self.cancel = true,
+                _ => {}
+            }
+        }
+    }
+
+    pub fn field(&mut self, ctx: &egui::Context, theme: &Theme, d: f32) {
+        if self.input_rect[2] <= self.input_rect[0] {
+            return;
+        }
+        let hint = "输入卡包名称，回车确认...";
+        let resp = line_field(ctx, "recall_prompt", self.input_rect, theme, d, "search_input", |ui, size| {
+            ui.add_sized(size, bare(egui::TextEdit::singleline(&mut self.text).hint_text(hint)))
+        });
+        focus_once(&resp, &mut self.fresh);
+        if ctx.input(|i| i.key_pressed(egui::Key::Enter)) && !self.text.trim().is_empty() {
+            self.submit = true;
+        } else if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.cancel = true;
+        }
+    }
+}
+
+/// 从已有笔记 / 白板卡片中挑选加入卡包的弹窗。
+pub struct Picker {
+    pub deck: DeckKey,
+    pub title: String,
+    pub query: String,
+    fresh: bool,
+    input_rect: Rect,
+    /// 当前显示的候选列表（每项：节点 id、是否已属于本包、是否属于其他卡包）。
+    hits: Vec<(Id, bool, bool)>,
+    pub close: bool,
+}
+
+impl Picker {
+    pub fn open(deck: DeckKey, title: String) -> Self {
+        Self { deck, title, query: String::new(), fresh: true, input_rect: [0.0; 4], hits: Vec::new(), close: false }
+    }
+
+    pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, snap: &Snapshot, win: [f32; 2], input: &Input, pointer: Option<[f32; 2]>, d: f32) {
+        let (panel, inp, group, row, btn) = (theme.ui_style("search", &[]), theme.ui_style("search_input", &[]), theme.ui_style("search_group", &[]), theme.ui_style("search_row", &[]), theme.ui_style("button", &[]));
+        let veil = [0.0, 0.0, win[0], win[1]];
+        ui.surface(id("pick_veil"), veil, "search_veil");
+        ui.claim(veil);
+
+        let decks = Decks::read(snap);
+        let q = self.query.trim().to_lowercase();
+        let mut cands: Vec<(Id, bool, bool)> = snap
+            .nodes
+            .values()
+            .filter(|n| n.kind != deck::KIND && !n.status.retired())
+            .filter(|n| q.is_empty() || n.title.to_lowercase().contains(&q) || n.body.to_lowercase().contains(&q))
+            .map(|n| {
+                let is_card = deck::mark(snap, n) == Some(Mark::Card);
+                let home = decks.home(snap, n.id);
+                let in_here = is_card && home == self.deck;
+                let in_other = is_card && home != self.deck;
+                (n.id, in_here, in_other)
+            })
+            .collect();
+        // 还没在本包的放前面，再按最新建卡排。
+        cands.sort_by_key(|&(nid, in_here, _)| (in_here, std::cmp::Reverse(nid)));
+
+        let pad = inp.padding * d;
+        let inset = pad - row.padding * d;
+        let (gh, rh) = (group.size[1] * d, row.size[1] * d);
+        let room = panel.size[1] - inp.size[1] - group.size[1] - (inp.padding - row.padding);
+        let max_rows = (room / row.size[1]).floor().max(1.0) as usize;
+        let total = cands.len();
+        cands.truncate(max_rows);
+        self.hits = cands;
+
+        let w = (panel.size[0] * d).min(win[0] - 2.0 * panel.padding * d);
+        let left = (win[0] - w) / 2.0;
+        let top = win[1] * theme.ui.search_at.top;
+        let in_r = [left, top, left + w, top + inp.size[1] * d];
+        let icon = theme.ui_style("icon", &[]).size[0] * d;
+        self.input_rect = [in_r[0] + pad + icon + pad / 2.0, in_r[1], in_r[2] - pad - btn.size[0] * d, in_r[3]];
+        let group_r = [left + inset, in_r[3], left + w - inset, in_r[3] + gh];
+        let rows_bottom = group_r[3] + self.hits.len().max(1) as f32 * rh;
+        let panel_r = [left, top, left + w, rows_bottom + inset];
+
+        ui.surface(id("pick_panel"), panel_r, "search");
+        ui.surface(id("pick_in"), in_r, "search_input");
+        ui.icon([in_r[0] + pad, in_r[1], in_r[0] + pad + icon, in_r[3]], Icon::Search, "search_group");
+        let bh = btn.size[1] * d;
+        let bw = btn.size[0] * d;
+        let by = (in_r[1] + in_r[3] - bh) / 2.0;
+        ui.button_as(id("pick_done"), [in_r[2] - pad - bw, by, in_r[2] - pad, by + bh], None, "完成", "button", Flags::default());
+
+        let label = format!("点击卡片加入「{}」 · 共 {} 张", self.title, total);
+        ui.label(group_r, &label, "search_group");
+
+        if self.hits.is_empty() {
+            ui.label([left + pad, group_r[3], left + w - pad, group_r[3] + rh], "没有找到匹配的笔记或白板卡片", "search_group");
+        } else {
+            for (i, &(nid, in_here, in_other)) in self.hits.iter().enumerate() {
+                let Some(n) = snap.nodes.get(&nid) else { continue };
+                let r = [left + inset, group_r[3] + i as f32 * rh, left + w - inset, group_r[3] + (i + 1) as f32 * rh];
+                let (title, fade) = theme.shown_title(&n.title);
+                let snippet = n.body.lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim();
+                let (tm, sm) = (marks(title, &self.query), marks(snippet, &self.query));
+                let tag = if in_here { "已在本包" } else if in_other { "已在其他包" } else { "" };
+                let ic = if in_here { Icon::Check } else { Icon::Doc };
+                ui.search_row(id("pick_row").child(i), r, ic, &Found { title, title_fade: fade, snippet, title_marks: &tm, snippet_marks: &sm, tag, tag_color: None }, in_here);
+            }
+        }
+
+        if input.pressed && pointer.is_some_and(|q| !contains(panel_r, q)) {
+            ui.emit(Event::Clicked(id("pick_done")));
+        }
+    }
+
+    /// 返回用户点了哪张要加入的卡片（已在本包的忽略，可连点多张）。
+    pub fn handle(&mut self, events: &[Event]) -> Vec<Id> {
+        let mut added = Vec::new();
+        for e in events {
+            match *e {
+                Event::Clicked(i) if i == id("pick_done") => self.close = true,
+                Event::Clicked(i) => {
+                    if let Some(&(nid, in_here, _)) = (0..self.hits.len()).find(|&k| i == id("pick_row").child(k)).and_then(|k| self.hits.get(k))
+                        && !in_here
+                    {
+                        added.push(nid);
+                    }
+                }
+                _ => {}
+            }
+        }
+        added
+    }
+
+    pub fn field(&mut self, ctx: &egui::Context, theme: &Theme, d: f32) {
+        if self.input_rect[2] <= self.input_rect[0] {
+            return;
+        }
+        let resp = line_field(ctx, "recall_picker", self.input_rect, theme, d, "search_input", |ui, size| {
+            ui.add_sized(size, bare(egui::TextEdit::singleline(&mut self.query).hint_text("搜索白板卡片或笔记，点击加入...")))
+        });
+        focus_once(&resp, &mut self.fresh);
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.close = true;
+        }
+    }
+}

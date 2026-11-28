@@ -32,30 +32,73 @@ pub fn restyle_steps(snap: &Snapshot, ids: &std::collections::HashSet<Id>, edit:
     (steps, skipped)
 }
 
-/// 放文件的那批 `attach`：落点先换算进鼠标下的框 into（和拖动松手同一份几何，kb-layout `space.rs`），
+/// 准备放上白板的一个附件条目（命令线程读完文件后交给 `attach_steps` 拼 batch 步骤）。
+pub enum AttachItem {
+    Media { file: PathBuf, size: [f64; 2] },
+    Note { title: String, body: String, kind: Option<&'static str>, width: f64 },
+    Sheet { title: String, headers: Vec<String>, rows: Vec<Vec<String>>, width: f64 },
+}
+
+/// 放文件的那批步骤：落点先换算进鼠标下的框 into（和拖动松手同一份几何，kb-layout `space.rs`），
 /// 在那个空间里从落点起往右排，前后两个之间空 `[space] pad`。根空间里按落点所在的区域放（同建卡）。
-pub fn attach_steps(snap: &Snapshot, geometry: kb_layout::space::Geometry, files: &[(PathBuf, [f64; 2])], at: [f64; 2], here: Option<Id>, into: Option<Id>) -> Vec<Value> {
+pub fn attach_steps(snap: &Snapshot, geometry: kb_layout::space::Geometry, items: &[AttachItem], at: [f64; 2], here: Option<Id>, into: Option<Id>) -> Vec<Value> {
     let spaces = kb_layout::space::Spaces::of(snap, geometry);
     let start = spaces.convert(here, into, at);
     let mut x = start[0];
     let mut prev = None::<f64>;
-    files
-        .iter()
-        .map(|(file, size)| {
-            let w = size[0];
-            if let Some(pw) = prev {
-                x += pw / 2.0 + geometry.pad + w / 2.0;
+    let mut out = Vec::new();
+    for item in items {
+        let w = match item {
+            AttachItem::Media { size, .. } => size[0],
+            AttachItem::Note { width, .. } | AttachItem::Sheet { width, .. } => *width,
+        };
+        if let Some(pw) = prev {
+            x += pw / 2.0 + geometry.pad + w / 2.0;
+        }
+        prev = Some(w);
+        let pos = [x, start[1]];
+        match item {
+            AttachItem::Media { file, size } => {
+                let mut args = json!({ "file": file, "pos": pos, "size": size });
+                match into {
+                    Some(f) => args["parent"] = json!(f),
+                    None => args["region"] = snap.region_at(None, pos).map_or_else(|| json!("main"), |r| json!(r)),
+                }
+                out.push(json!({ "name": "attach", "args": args }));
             }
-            prev = Some(w);
-            let pos = [x, start[1]];
-            let mut args = json!({ "file": file, "pos": pos, "size": size });
-            match into {
-                Some(f) => args["parent"] = json!(f),
-                None => args["region"] = snap.region_at(None, pos).map_or_else(|| json!("main"), |r| json!(r)),
+            AttachItem::Note { title, body, kind, .. } => {
+                let idx = out.len();
+                let mut args = json!({ "title": title, "body": body, "status": "confirmed" });
+                if let Some(k) = kind {
+                    args["kind"] = json!(k);
+                }
+                out.push(json!({ "name": "create", "args": args }));
+                out.push(json!({ "name": "place", "args": place_args(snap, json!(format!("${idx}")), pos, into, None) }));
             }
-            json!({ "name": "attach", "args": args })
-        })
-        .collect()
+            AttachItem::Sheet { title, headers, rows, .. } => {
+                let add_cols: Vec<Value> = headers.iter().enumerate().map(|(i, l)| json!({ "key": format!("c{}", i + 1), "label": l })).collect();
+                let add_rows: Vec<Value> = rows
+                    .iter()
+                    .map(|r| {
+                        let mut cells = serde_json::Map::new();
+                        for (i, v) in r.iter().enumerate() {
+                            if !v.is_empty() {
+                                cells.insert(format!("c{}", i + 1), Value::String(v.clone()));
+                            }
+                        }
+                        json!({ "cells": cells })
+                    })
+                    .collect();
+                let mut args = json!({ "title": title, "pos": pos, "add_cols": add_cols, "add_rows": add_rows });
+                match into {
+                    Some(f) => args["parent"] = json!(f),
+                    None => args["region"] = snap.region_at(None, pos).map_or_else(|| json!("main"), |r| json!(r)),
+                }
+                out.push(json!({ "name": "update_sheet", "args": args }));
+            }
+        }
+    }
+    out
 }
 
 /// 选中的实例里真正被拖的那些：祖先（沿 `parent` 往上）也被选中的不算，它跟着框走。
@@ -97,12 +140,28 @@ pub fn frame_steps(snap: &Snapshot, geometry: kb_layout::space::Geometry, ids: &
 pub fn drop_moves(snap: &Snapshot, geometry: kb_layout::space::Geometry, ids: &[Id], delta: [f64; 2], here: Option<Id>, into: Option<Id>) -> Vec<Value> {
     let spaces = kb_layout::space::Spaces::of(snap, geometry);
     let ids: std::collections::HashSet<&Id> = ids.iter().collect();
+    // 从外面拖进某个框时，收集框里已有卡的外框：落点压到已有卡时按拖入方向贴到旁边、白板向该侧扩大；落空地则留原地。
+    let mut taken: Vec<kb_layout::place::Rect> = into
+        .map(|f| {
+            snap.instances
+                .iter()
+                .filter(|k| k.parent == Some(f) && !ids.contains(&k.id))
+                .map(|k| kb_layout::place::Rect { c: k.pos, s: spaces.size(k.id) })
+                .collect()
+        })
+        .unwrap_or_default();
     snap.instances
         .iter()
         .filter(|i| ids.contains(&i.id))
         .map(|i| {
             let p = spaces.convert(i.parent, here, i.pos);
-            let pos = spaces.convert(here, into, [p[0] + delta[0], p[1] + delta[1]]);
+            let mut pos = spaces.convert(here, into, [p[0] + delta[0], p[1] + delta[1]]);
+            if into.is_some() && i.parent != into {
+                let from = spaces.convert(i.parent, into, i.pos);
+                let size = spaces.size(i.id);
+                pos = kb_layout::place::avoid_along(pos, from, size, &taken, geometry.pad);
+                taken.push(kb_layout::place::Rect { c: pos, s: size });
+            }
             let mut args = json!({ "instance": i.id, "pos": pos });
             if i.parent != into {
                 args["parent"] = into.map_or_else(|| json!("root"), |f| json!(f));

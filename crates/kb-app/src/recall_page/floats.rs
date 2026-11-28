@@ -1,7 +1,7 @@
 //! 首页右栏：当前那一包（悬停的，没悬停就是到期最多的）的名字和数，下面它的卡散开浮着、各歪一点。
 //! 格子两列三行，每格一张：位置在格子里错开、歪的角度都按卡键算（同一张卡每次画在同一处，不随帧跳）。
 
-use kb_domain::recall::State;
+use kb_domain::{Id, recall::State};
 use kb_scene::draw::{Align, Prim, Rect};
 use kb_theme::Theme;
 
@@ -15,28 +15,24 @@ use super::{
 const COLS: usize = 2;
 const ROWS: usize = 3;
 
-pub fn draw(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Deck, cards: &[Card], side: Rect, now: i64, d: f32) {
+/// 右栏头行和每张预览卡的屏幕矩形（供点击进卡包、点卡直接编辑）。
+pub struct Spots {
+    pub head: Rect,
+    pub cards: Vec<(Rect, Id)>,
+}
+
+/// 算右栏每张预览卡的位置和歪角（画和点击命中共用这一份）。
+pub fn layout(theme: &Theme, deck: &Deck, cards: &[Card], side: Rect, d: f32) -> (Spots, Vec<(Rect, [f32; 2], f32)>) {
     let s = theme.ui_style("recall_side", &[]);
-    let key = paint::style(theme, &["recall_key"], Some(&deck.color));
-    // 名字那一行：卡包色小块 + 名字 + "n 张到期 · 共 m 张"。
     let band = s.band * d;
-    let name_h = s.title.line(d);
-    let y = side[1] + (band - name_h) / 2.0;
-    let [kw, kh] = [key.size[0] * d * 1.6, key.size[1] * d * 2.0];
-    out.push(Prim::Fill { rect: [side[0], y + name_h / 2.0 - kh / 2.0, side[0] + kw, y + name_h / 2.0 + kh / 2.0], radius: key.radius * d, corner: 1.0, color: key.fill.0 });
-    let x = side[0] + kw * 2.0;
-    text(out, theme, [x, y], side[2] - x, &deck.title, &s.title, d, Align::Start);
-    let minor = format!("{} 张到期 · 共 {} 张", deck.due, deck.total);
-    // 数跟在名字后面，底对齐。
-    let mx = x + width(m, theme, &deck.title, &s.title) * d + kw;
-    text(out, theme, [mx, y + name_h - s.minor.line(d)], side[2] - mx, &minor, &s.minor, d, Align::Start);
-    // 格子：名字那一行下面的整块均分；卡宽按格子收窄，宽高比不变。
+    let head = [side[0], side[1], side[2], side[1] + band];
     let f = paint::style(theme, &["recall_float"], Some(&deck.color));
     let top = side[1] + band;
     let (gw, gh) = ((side[2] - side[0]) / COLS as f32, ((side[3] - top) / ROWS as f32).max(0.0));
-    // 卡比格子窄 lift（比例），留出错开的余地。
     let w = (f.size[0] * d).min(gw * (1.0 - f.lift));
     let h = w * f.size[1] / f.size[0];
+    let mut hits = Vec::new();
+    let mut rects = Vec::new();
     for (i, c) in cards.iter().take(COLS * ROWS).enumerate() {
         let (col, row) = ((i % COLS) as f32, (i / COLS) as f32);
         let [jx, jy, ja] = jitter(c);
@@ -44,10 +40,42 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Deck, ca
         let cx = side[0] + col * gw + gw / 2.0 + jx * room[0] / 2.0;
         let cy = top + row * gh + gh / 2.0 + jy * room[1] / 2.0;
         let r = [cx - w / 2.0, cy - h / 2.0, cx + w / 2.0, cy + h / 2.0];
-        out.push(Prim::Turn { center: [cx, cy], angle: (ja * f.band).to_radians() });
+        hits.push((r, c.node));
+        rects.push((r, [cx, cy], (ja * f.band).to_radians()));
+    }
+    (Spots { head, cards: hits }, rects)
+}
+
+pub fn draw(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Deck, cards: &[Card], side: Rect, now: i64, d: f32) {
+    let s = theme.ui_style("recall_side", &[]);
+    let key = paint::style(theme, &["recall_key"], Some(&deck.color));
+    // 名字那一行：卡包色小块 + 名字 + "n 张待学 · 共 m 张"。
+    let band = s.band * d;
+    let name_h = s.title.line(d);
+    let y = side[1] + (band - name_h) / 2.0;
+    let [kw, kh] = [key.size[0] * d * 2.0, key.size[1] * d * 2.0];
+    out.push(Prim::Fill { rect: [side[0], y + name_h / 2.0 - kh / 2.0, side[0] + kw, y + name_h / 2.0 + kh / 2.0], radius: key.radius * d, corner: 1.0, color: key.fill.0 });
+    let x = side[0] + kw * 2.0;
+    text(out, theme, [x, y], side[2] - x, &deck.title, &s.title, d, Align::Start);
+    let minor = format!("{} 张待学 · 共 {} 张", deck.ready(), deck.total);
+    // 数跟在名字后面，底对齐。
+    let mx = x + width(m, theme, &deck.title, &s.title) * d + kw;
+    text(out, theme, [mx, y + name_h - s.minor.line(d)], side[2] - mx, &minor, &s.minor, d, Align::Start);
+    // 格子：名字那一行下面的整块均分；卡宽按格子收窄，宽高比不变。
+    let f = paint::style(theme, &["recall_float"], Some(&deck.color));
+    let (_, rects) = layout(theme, deck, cards, side, d);
+    if cards.is_empty() {
+        text(out, theme, [side[0], side[1] + band], side[2] - side[0], "这个卡包还没有闪卡，点左侧文件夹进入添加", &s.minor, d, Align::Start);
+        return;
+    }
+    for (c, (r, center, angle)) in cards.iter().take(COLS * ROWS).zip(rects) {
+        let w = r[2] - r[0];
+        let (title, fade) = theme.shown_title(&c.question);
+        let title_style = kb_theme::TextStyle { opacity: f.title.opacity * fade, ..f.title };
+        out.push(Prim::Turn { center, angle });
         sheet(out, r, &f, d);
         let pad = f.padding * d;
-        text(out, theme, [r[0] + pad, r[1] + pad], w - pad * 2.0, &c.question, &f.title, d, Align::Start);
+        text(out, theme, [r[0] + pad, r[1] + pad], w - pad * 2.0, title, &title_style, d, Align::Start);
         text(out, theme, [r[0] + pad, r[3] - pad - f.minor.line(d)], w - pad * 2.0, state_word(c, now), &f.minor, d, Align::Start);
         dot(out, theme, &deck.color, c, [r[2] - pad, r[1] + pad], now, f.fill.0, d);
         out.push(Prim::Unturn);

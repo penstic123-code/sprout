@@ -23,7 +23,7 @@ pub struct Found<'a> {
 }
 
 fn spans(marks: &[Range<usize>], underline: bool) -> Vec<Span> {
-    marks.iter().map(|r| Span { range: r.clone(), bold: true, italic: false, underline, color: None }).collect()
+    marks.iter().map(|r| Span { range: r.clone(), bold: true, italic: false, underline, strike: false, mono: false, color: None, bg: None }).collect()
 }
 
 impl Ui<'_> {

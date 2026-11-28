@@ -48,6 +48,35 @@ fn dist(a: [f64; 2], b: [f64; 2]) -> f64 {
     (a[0] - b[0]).hypot(a[1] - b[1])
 }
 
+/// 把刚拖进框里的卡放进不重叠的位置（只压到已有卡时才让开）：
+/// 没压到任何 `taken` 直接返回 `drop`；压到了就顺着拖入来源方向 `from - drop` 的主轴，
+/// 贴在挡路那张卡的那一侧（留 `gap`）并副轴对齐；若那边还有卡，继续沿同一方向往外推直到空位。
+pub fn avoid_along(drop: [f64; 2], from: [f64; 2], size: [f64; 2], taken: &[Rect], gap: f64) -> [f64; 2] {
+    let overlaps = |c: [f64; 2]| taken.iter().filter(|t| t.overlaps(&Rect { c, s: size }, gap)).copied().collect::<Vec<_>>();
+    let hits = overlaps(drop);
+    if hits.is_empty() {
+        return drop;
+    }
+    let d = [from[0] - drop[0], from[1] - drop[1]];
+    let (axis, sign) = if d[0].abs() >= d[1].abs() {
+        (0, if d[0] >= 0.0 { 1.0 } else { -1.0 })
+    } else {
+        (1, if d[1] >= 0.0 { 1.0 } else { -1.0 })
+    };
+    let other = 1 - axis;
+    let anchor = hits.into_iter().max_by(|a, b| (a.c[axis] * sign).total_cmp(&(b.c[axis] * sign))).expect("hits 非空");
+    let mut c = drop;
+    c[other] = anchor.c[other];
+    c[axis] = anchor.c[axis] + sign * ((anchor.s[axis] + size[axis]) / 2.0 + gap);
+    for _ in 0..taken.len() {
+        let Some(far) = overlaps(c).into_iter().max_by(|a, b| (a.c[axis] * sign).total_cmp(&(b.c[axis] * sign))) else {
+            break;
+        };
+        c[axis] = far.c[axis] + sign * ((far.s[axis] + size[axis]) / 2.0 + gap);
+    }
+    c
+}
+
 /// 自建页面的"往下推"（design/views.md「排版」）：`fixed` 落下后，压到它的 `others` 只往下挪，刚好让开 `gap`；
 /// 被挪的再去压下面的（连锁，从上往下一遍）。没压到的一个不动，也不往上收。返回有移动的（id, 新中心）。
 /// 只沿竖轴走：页面是竖着滚的一列纸，横着推会推出页面外。
@@ -84,5 +113,17 @@ mod tests {
         let p = free_spot([0.0, 0.0], [10.0, 10.0], &[r(0.0, 0.0)], 2.0);
         assert!(!r(0.0, 0.0).overlaps(&Rect { c: p, s: [10.0, 10.0] }, 2.0));
         assert_eq!(free_spot([5.0, 5.0], [10.0, 10.0], &[], 2.0), [5.0, 5.0]);
+    }
+
+    #[test]
+    fn avoid_along_respects_empty_and_incoming_direction() {
+        // 落空地：留在原地。
+        assert_eq!(avoid_along([30.0, 0.0], [100.0, 0.0], [10.0, 10.0], &[r(0.0, 0.0)], 2.0), [30.0, 0.0]);
+        // 从右边拖进压到已有卡：贴到它的右边、纵坐标对齐。
+        assert_eq!(avoid_along([3.0, 2.0], [50.0, 2.0], [10.0, 10.0], &[r(0.0, 0.0)], 2.0), [12.0, 0.0]);
+        // 从左边拖进压到已有卡：贴到它的左边。
+        assert_eq!(avoid_along([-3.0, 1.0], [-50.0, 1.0], [10.0, 10.0], &[r(0.0, 0.0)], 2.0), [-12.0, 0.0]);
+        // 从右边拖进，右边已经有第二张卡：继续往右跨过第二张卡。
+        assert_eq!(avoid_along([3.0, 0.0], [50.0, 0.0], [10.0, 10.0], &[r(0.0, 0.0), r(12.0, 0.0)], 2.0), [24.0, 0.0]);
     }
 }

@@ -4,7 +4,7 @@
 //! 字在屏幕哪儿只读上一帧画出来的 slots（kb-scene page::Drawn），这里不排版面。补全菜单放哪只有 `menu_rect` 一处（版面以后要重做）。
 
 use kb_ui::geom::contains;
-use std::{sync::Arc, time::Duration};
+use std::{collections::BTreeSet, sync::Arc, time::Duration};
 
 use kb_domain::{Id, Snapshot};
 use kb_scene::{draw::Rect, page::{Doc, Overlay, Slot}};
@@ -25,9 +25,12 @@ pub struct Typing {
     /// 排版器（后台建好的）：页上正文折行和打字共用。
     text: PageText,
     session: Option<Session>,
-    /// 上一帧每块正文那段字的排法和位置、大标题那段字的。
+    /// 上一帧每块正文那段字的排法和位置、大标题那段字的、可折叠列表项的点击热区。
     slots: Vec<Slot>,
     head: Option<Slot>,
+    folds: Vec<(Rect, usize)>,
+    /// 折叠起来的列表项下标（盖上编辑之后的顺序）；换笔记时清空。
+    folded: BTreeSet<usize>,
     /// 等着发给命令线程的写回。
     out: Vec<Request>,
     /// 双击卡片打开的：页取回来就从第一块能打字的块开头打字。
@@ -108,6 +111,13 @@ impl Typing {
         self.end();
         self.slots.clear();
         self.head = None;
+        self.folds.clear();
+        self.folded.clear();
+    }
+
+    /// 当前折叠起来的列表项下标（交给 kb_scene::page::Sheet）。
+    pub fn folded(&self) -> &BTreeSet<usize> {
+        &self.folded
     }
 
     pub fn take_requests(&mut self) -> Vec<Request> {
@@ -211,6 +221,19 @@ impl Typing {
         if !input.pressed {
             return;
         }
+        // 点在可折叠列表项的折角或圆点上：切换折叠状态，不进入选字。
+        if let Some(&(_, block)) = self.folds.iter().find(|(r, _)| contains(*r, p)) {
+            if !self.folded.remove(&block) {
+                self.folded.insert(block);
+                if let Some(s) = self.session.as_mut()
+                    && !s.on_title()
+                    && s.is_hidden(s.block(), &self.folded)
+                {
+                    s.point(ts, block, [0.0, 0.0], false, false, &self.slots, &mut self.out);
+                }
+            }
+            return;
+        }
         let word = self.click.take().is_some_and(|(t, q)| self.now - t <= DOUBLE_CLICK.as_secs_f64() && (p[0] - q[0]).hypot(p[1] - q[1]) <= DOUBLE_SLOP as f32);
         if !word {
             self.click = Some((self.now, p));
@@ -239,9 +262,10 @@ impl Typing {
         }
     }
 
-    /// 页画完：记下这一帧的字在哪（正文各块、大标题）、光标在哪，补全开着就在光标下面摆菜单。
-    pub fn after(&mut self, ui: &mut Ui, theme: &Theme, slots: Vec<Slot>, head: Option<Slot>, win: Rect, d: f32) {
-        (self.slots, self.head) = (slots, head);
+    /// 页画完：记下这一帧的字在哪（正文各块、大标题）、可折叠热区、光标在哪，补全开着就在光标下面摆菜单。
+    #[allow(clippy::too_many_arguments)]
+    pub fn after(&mut self, ui: &mut Ui, theme: &Theme, slots: Vec<Slot>, head: Option<Slot>, folds: Vec<(Rect, usize)>, win: Rect, d: f32) {
+        (self.slots, self.head, self.folds) = (slots, head, folds);
         self.caret = self.session.as_ref().and_then(|s| {
             let slot = self.spot(s)?;
             let (c, o, k) = (s.caret()?, slot.text.origin, slot.text.scale);
@@ -283,11 +307,43 @@ impl Typing {
             self.still = self.now;
         }
         self.follow |= ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Text(_) | egui::Event::Paste(_) | egui::Event::Cut | egui::Event::Ime(_) | egui::Event::Key { pressed: true, .. })));
-        let end = page_keys::keys(ctx, s, ts, &self.slots, self.head.as_ref(), &self.hits, caret, self.now, &mut self.out);
+        let before_total = s.total();
+        let before_block = s.block();
+        let end = page_keys::keys(ctx, s, ts, &self.slots, self.head.as_ref(), &self.folded, &self.hits, caret, self.now, &mut self.out);
+        let after_total = s.total();
+        if after_total != before_total {
+            shift_folded(&mut self.folded, before_block, before_total, after_total);
+        }
         if end.is_some() {
             self.end();
         }
         (any, end)
+    }
+}
+
+/// 增删块后同步折叠集合的块下标（在折叠父项上回车切块时先把它展开，免得新块和隐藏子项脱节）。
+fn shift_folded(folded: &mut BTreeSet<usize>, at: usize, before: usize, after: usize) {
+    if folded.is_empty() {
+        return;
+    }
+    let old = std::mem::take(folded);
+    if after > before {
+        let diff = after - before;
+        for i in old {
+            if i == at {
+                continue;
+            }
+            folded.insert(if i > at { i + diff } else { i });
+        }
+    } else {
+        let diff = before - after;
+        for i in old {
+            if i < at {
+                folded.insert(i);
+            } else if i >= at + diff {
+                folded.insert(i - diff);
+            }
+        }
     }
 }
 
@@ -395,5 +451,29 @@ mod tests {
         assert_eq!((&d3.body[range], old.as_str(), new.as_str()), ("第二段了", "第二段了", "第二段了吗"));
         // 这一块本身在别处被改了：对不上，调用方收掉编辑前会把没写回的发出去（落点规则在 kb_domain::rewrite）。
         assert!(!s.sync(text.ts(), &doc("又一段\n\n新加的\n\n第一段\n\n整理过的\n"), &[], None));
+    }
+
+    /// Tab / Shift+Tab 缩进与退回：连同子项一起挪，写回的 Markdown 层级正确；折叠后隐藏子项、上下键跳过。
+    #[test]
+    fn tab_indent_outdent_and_fold_skip() {
+        let mut text = PageText::default();
+        let d = doc("- 一\n- 二\n  - 二子\n- 三\n");
+        let sl = slots(&d);
+        let mut s = Session::new(d.clone(), 1);
+        s.point(text.ts(), 1, [0.0, 0.0], false, false, &sl, &mut Vec::new());
+        // Tab："- 二" 连同 "- 二子" 一起缩进一层。
+        s.indent(text.ts(), true, 1.0);
+        let (_, _, new) = rewrite(s.commit().pop());
+        assert_eq!(new, "- 一\n  - 二\n    - 二子");
+        // Shift+Tab：退回原层级。
+        s.indent(text.ts(), false, 2.0);
+        let (_, _, back) = rewrite(s.commit().pop());
+        assert_eq!(back, "- 一\n- 二\n  - 二子");
+        // 折叠第 1 块（"- 二"）：第 2 块（"- 二子"）被隐藏，第 3 块（"- 三"）仍可见；从第 1 块按 ↓ 直接跳到第 3 块。
+        let folded: BTreeSet<usize> = [1].into_iter().collect();
+        assert!(s.is_hidden(2, &folded));
+        assert!(!s.is_hidden(3, &folded));
+        s.step(text.ts(), kb_text::Move::Down, false, &sl, None, &folded, &mut Vec::new());
+        assert_eq!(s.block(), 3);
     }
 }

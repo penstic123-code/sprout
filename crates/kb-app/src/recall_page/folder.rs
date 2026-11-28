@@ -64,11 +64,11 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Deck, r:
     let name_y = cover[3] + pad * 0.75;
     text(out, theme, [x0, name_y], x1 - x0, &deck.title, &f.title, d, Align::Start);
     let num_y = name_y + f.title.line(d);
-    let due = deck.due.to_string();
-    text(out, theme, [x0, num_y], x1 - x0, &due, &f.body, d, Align::Start);
-    let due_w = width(m, theme, &due, &f.body) * d;
+    let ready = deck.ready().to_string();
+    text(out, theme, [x0, num_y], x1 - x0, &ready, &f.body, d, Align::Start);
+    let ready_w = width(m, theme, &ready, &f.body) * d;
     let minor_y = num_y + f.body.line(d) - f.minor.line(d);
-    text(out, theme, [x0 + due_w + pad / 4.0, minor_y], x1 - x0, &format!("/ {}", deck.total), &f.minor, d, Align::Start);
+    text(out, theme, [x0 + ready_w + pad / 2.0, minor_y], x1 - x0, &format!("/ {}", deck.total), &f.minor, d, Align::Start);
     let meter = paint::style(theme, &["recall_meter"], Some(c));
     let [mw, mh] = meter.size.map(|v| v * d);
     let my = num_y + f.body.line(d) / 2.0 - mh / 2.0;

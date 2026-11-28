@@ -172,7 +172,7 @@ impl FocusView {
             o.from = c;
         }
         let (d, r) = (f.dpr, &f.theme.ui.focus);
-        let sheet = |rect: Rect, scroll: f32, edit| Sheet { rect, settled: rect, mode: Mode::Focus, scroll, alpha: 1.0, dpr: d, screen_h: f.win[1], edit };
+        let sheet = |rect: Rect, scroll: f32, edit| Sheet { rect, settled: rect, mode: Mode::Focus, scroll, alpha: 1.0, dpr: d, screen_h: f.win[1], edit, folded: None };
         if o.height == 0.0 {
             // 第一次：按原卡比例量一遍内容多高（只这一次），之后用上一帧画出来的。
             let probe = place(r, f.area, o.from, f32::MAX, d);
@@ -220,7 +220,8 @@ impl FocusView {
                 let transform = [k[0], 0.0, 0.0, k[1], rect[0] - k[0] * settled[0], rect[1] - k[1] * settled[1]];
                 items.push(Prim::Layer { clip: [0.0, 0.0, f.win[0], f.win[1]], alpha: 1.0, transform });
             }
-            let drawn = page::paint(items, f.theme, &doc, &sheet(settled, o.scroll, overlay.as_ref()), typing.text(), photos);
+            let folded = typing.folded().clone();
+            let drawn = page::paint(items, f.theme, &doc, &Sheet { folded: Some(&folded), ..sheet(settled, o.scroll, overlay.as_ref()) }, typing.text(), photos);
             if flying {
                 items.push(Prim::Unlayer);
             }
@@ -229,7 +230,7 @@ impl FocusView {
                 railed = ui.rail(id().part("rail"), settled, drawn.height, o.scroll, &drawn.heads, measure);
             }
             o.height = drawn.height;
-            typing.after(ui, f.theme, drawn.slots, drawn.head, [0.0, 0.0, f.win[0], f.win[1]], d);
+            typing.after(ui, f.theme, drawn.slots, drawn.head, drawn.folds, [0.0, 0.0, f.win[0], f.win[1]], d);
             if rest {
                 enter::button(ui, f.theme, id().part("expand"), settled, Icon::Expand, d);
             }

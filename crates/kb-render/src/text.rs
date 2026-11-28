@@ -13,7 +13,7 @@ use kb_text::{
 };
 use vello::{
     FontEmbolden, Glyph, Scene,
-    kurbo::{Affine, Diagonal2, Join, Line, Stroke},
+    kurbo::{Affine, Diagonal2, Join, Line, RoundedRect, Stroke},
     peniko::{Color, Fill},
 };
 
@@ -34,7 +34,7 @@ pub fn style<'a>(t: &'a Text, spans: &'a [Span]) -> Style<'a> {
 
 /// draw 的行内样式换成 kb-text 的（两边各在自己的层，字段一样）。
 pub fn spans(t: &Text) -> Vec<Span> {
-    t.spans.iter().map(|s| Span { range: s.range.clone(), bold: s.bold, italic: s.italic, underline: s.underline, color: s.color }).collect()
+    t.spans.iter().map(|s| Span { range: s.range.clone(), bold: s.bold, italic: s.italic, underline: s.underline, strike: s.strike, mono: s.mono, color: s.color, bg: s.bg }).collect()
 }
 
 /// 字体和量字、编辑是同一批（kb-text fonts::context）。
@@ -62,8 +62,18 @@ impl TextCache {
             for item in line.items() {
                 let PositionedLayoutItem::GlyphRun(run) = item else { continue };
                 let r = run.run();
-                // 另用颜色的一段（编辑页露出的 Markdown 符号）：parley 按"笔"不同切开了字形串，这一串整串换色。
-                let color = run.style().brush.map_or(whole, |[r, g, b, a]| Color::from_rgba8(r, g, b, a));
+                // 另用颜色的一段（露出的 Markdown 符号、删除线）和行内底色胶囊（行内代码）。
+                let ink = run.style().brush;
+                let color = ink.fg.map_or(whole, |[r, g, b, a]| Color::from_rgba8(r, g, b, a));
+                if let Some([r0, g0, b0, a0]) = ink.bg {
+                    let m = r.font_metrics();
+                    let fs = f64::from(r.font_size());
+                    let pad = fs * 0.16;
+                    let top = f64::from(run.baseline() - m.ascent) - pad * 0.35;
+                    let bot = f64::from(run.baseline() + m.descent) + pad * 0.35;
+                    let rr = RoundedRect::new(f64::from(run.offset()) - pad, top, f64::from(run.offset() + run.advance()) + pad, bot, fs * 0.22);
+                    scene.fill(Fill::NonZero, transform, Color::from_rgba8(r0, g0, b0, a0), None, &rr);
+                }
                 // parley 的 NormalizedCoord 是 i16 的包装，vello 要裸 i16（plan.md 第 1 节）。可变字体才有，平时为空。
                 let coords: Vec<i16> = r.normalized_coords().iter().map(|c| c.to_bits()).collect();
                 let glyphs = || run.positioned_glyphs().map(|g| Glyph { id: g.id, x: g.x, y: g.y });
@@ -75,11 +85,19 @@ impl TextCache {
                 let bold = FontEmbolden::new(Diagonal2::new(grow, grow)).with_join(Join::Round);
                 let skew = synth.skew().map(|deg| Affine::skew(f64::from(deg).to_radians().tan(), 0.0));
                 scene.draw_glyphs(r.font()).font_size(r.font_size()).font_embolden(bold).transform(transform).glyph_transform(skew).normalized_coords(&coords).brush(color).draw(Fill::NonZero, glyphs());
-                // 下划线（双链）：字体自己的下划线位置和粗细，同字色（做法同 parley 的 vello_editor 示例）。
+                // 下划线（双链、链接）：字体自己的下划线位置和粗细，同字色（做法同 parley 的 vello_editor 示例）。
                 if let Some(u) = &run.style().underline {
                     let m = r.font_metrics();
                     let (offset, size) = (u.offset.unwrap_or(m.underline_offset), u.size.unwrap_or(m.underline_size));
                     let y = f64::from(run.baseline() - offset + size / 2.0);
+                    let (x0, x1) = (f64::from(run.offset()), f64::from(run.offset() + run.advance()));
+                    scene.stroke(&Stroke::new(f64::from(size)), transform, color, None, &Line::new((x0, y), (x1, y)));
+                }
+                // 删除线（`~~字~~`）：字体自己的删除线位置和粗细。
+                if let Some(st) = &run.style().strikethrough {
+                    let m = r.font_metrics();
+                    let (offset, size) = (st.offset.unwrap_or(m.strikethrough_offset), st.size.unwrap_or(m.strikethrough_size));
+                    let y = f64::from(run.baseline() - offset);
                     let (x0, x1) = (f64::from(run.offset()), f64::from(run.offset() + run.advance()));
                     scene.stroke(&Stroke::new(f64::from(size)), transform, color, None, &Line::new((x0, y), (x1, y)));
                 }

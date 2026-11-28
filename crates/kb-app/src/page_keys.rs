@@ -1,6 +1,8 @@
 //! 编辑页的键盘和输入法：egui 只交来事件（全程序一条输入法路径，architecture.md 第 1 节），这里把它们换成 page_edit.rs 的操作。
 //! 也告诉 egui 光标在哪，好让系统输入法的候选框跟着光标（egui-winit 按它开关输入法、放候选框）。
 
+use std::collections::BTreeSet;
+
 use egui::{Event, ImeEvent, Key, Modifiers};
 use kb_domain::markdown_write::Inline;
 use kb_scene::page::Slot;
@@ -17,7 +19,7 @@ pub enum End {
 
 /// 这一帧的事件。head：标题那段字的排法；hits：`[[` 补全此刻列出的卡名；caret：光标的屏幕矩形（egui 的点）。
 #[allow(clippy::too_many_arguments)]
-pub fn keys(ctx: &egui::Context, s: &mut Session, ts: &mut Typesetter, slots: &[Slot], head: Option<&Slot>, hits: &[String], caret: Option<egui::Rect>, now: f64, out: &mut Vec<Request>) -> Option<End> {
+pub fn keys(ctx: &egui::Context, s: &mut Session, ts: &mut Typesetter, slots: &[Slot], head: Option<&Slot>, folded: &BTreeSet<usize>, hits: &[String], caret: Option<egui::Rect>, now: f64, out: &mut Vec<Request>) -> Option<End> {
     if let Some(r) = caret {
         // 刚拿掉了组到一半的字（点到别处）：叫系统输入法也收掉，免得它接着组。
         let interrupt = std::mem::take(&mut s.interrupt);
@@ -37,7 +39,7 @@ pub fn keys(ctx: &egui::Context, s: &mut Session, ts: &mut Typesetter, slots: &[
             }
             // 组字时按键归输入法。
             Event::Key { key, pressed: true, modifiers, .. } if !s.composing() => {
-                if let Some(end) = key_down(s, ts, key, modifiers, slots, head, hits, now, out) {
+                if let Some(end) = key_down(s, ts, key, modifiers, slots, head, folded, hits, now, out) {
                     return Some(end);
                 }
             }
@@ -48,7 +50,7 @@ pub fn keys(ctx: &egui::Context, s: &mut Session, ts: &mut Typesetter, slots: &[
 }
 
 #[allow(clippy::too_many_arguments)]
-fn key_down(s: &mut Session, ts: &mut Typesetter, key: Key, m: Modifiers, slots: &[Slot], head: Option<&Slot>, hits: &[String], now: f64, out: &mut Vec<Request>) -> Option<End> {
+fn key_down(s: &mut Session, ts: &mut Typesetter, key: Key, m: Modifiers, slots: &[Slot], head: Option<&Slot>, folded: &BTreeSet<usize>, hits: &[String], now: f64, out: &mut Vec<Request>) -> Option<End> {
     // 补全开着：上下键选、回车 / Tab 写成双链、Esc 收起。
     if s.complete.is_some() && !hits.is_empty() {
         let n = hits.len();
@@ -57,15 +59,15 @@ fn key_down(s: &mut Session, ts: &mut Typesetter, key: Key, m: Modifiers, slots:
             Key::ArrowUp => s.pick = (s.pick + n - 1) % n,
             Key::Enter | Key::Tab => s.choose(ts, &hits[s.pick.min(n - 1)], now),
             Key::Escape => s.complete = None,
-            _ => return plain(s, ts, key, m, slots, head, now, out),
+            _ => return plain(s, ts, key, m, slots, head, folded, now, out),
         }
         return None;
     }
-    plain(s, ts, key, m, slots, head, now, out)
+    plain(s, ts, key, m, slots, head, folded, now, out)
 }
 
 #[allow(clippy::too_many_arguments)]
-fn plain(s: &mut Session, ts: &mut Typesetter, key: Key, m: Modifiers, slots: &[Slot], head: Option<&Slot>, now: f64, out: &mut Vec<Request>) -> Option<End> {
+fn plain(s: &mut Session, ts: &mut Typesetter, key: Key, m: Modifiers, slots: &[Slot], head: Option<&Slot>, folded: &BTreeSet<usize>, now: f64, out: &mut Vec<Request>) -> Option<End> {
     let (cmd, shift) = (m.command, m.shift);
     let mv = |m: Move| (m, shift);
     let step = match key {
@@ -78,10 +80,11 @@ fn plain(s: &mut Session, ts: &mut Typesetter, key: Key, m: Modifiers, slots: &[
         _ => None,
     };
     if let Some((m, extend)) = step {
-        s.step(ts, m, extend, slots, head, out);
+        s.step(ts, m, extend, slots, head, folded, out);
         return None;
     }
     match key {
+        Key::Tab => s.indent(ts, !shift, now),
         Key::Backspace => s.backspace(ts, now),
         Key::Delete => s.delete(ts, now),
         // 标题里回车：进正文。
@@ -91,6 +94,8 @@ fn plain(s: &mut Session, ts: &mut Typesetter, key: Key, m: Modifiers, slots: &[
         Key::A if cmd => s.select_all(),
         Key::B if cmd => s.toggle(ts, Inline::Strong, now),
         Key::I if cmd => s.toggle(ts, Inline::Emph, now),
+        Key::E if cmd => s.toggle(ts, Inline::Code, now),
+        Key::X if cmd && shift => s.toggle(ts, Inline::Strike, now),
         Key::Z if cmd && shift => return Some(End::Redo),
         Key::Z if cmd => return Some(End::Undo),
         Key::Y if cmd => return Some(End::Redo),

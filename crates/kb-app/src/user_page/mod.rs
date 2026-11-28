@@ -509,7 +509,7 @@ impl UserPages {
         let (theme, d) = (f.theme, f.dpr);
         let row = p.row;
         self.buttons.clear();
-        if home {
+        if home && !self.adding {
             let st = theme.ui_style("user_page_row", &[]);
             let mut out = Vec::new();
             let line = st.title.line(d);

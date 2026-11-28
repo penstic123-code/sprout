@@ -45,22 +45,36 @@ fn locked(snap: &Snapshot, inst: Id) -> bool {
     snap.instance(inst).is_some_and(|i| kb_domain::prop::flag(snap, i.node, kb_domain::prop::LOCKED))
 }
 
-/// 此刻能改大小的那张卡：只选中一张、不是区域或文件夹（它们的大小跟着里面的卡走）、没锁、画在屏上。
+/// 此刻能改大小的那张卡或子白板：只选中一张、没锁、画在屏上。
+/// 框（子白板）可拉大留白，缩小不小于包住子项的最小尺寸（`SpaceView::min_size`）。
 /// k = 局部单位 / 当前空间的世界单位（屏上宽 ÷ 缩放 是世界宽）；最小尺寸取 [edit]，照片的高跟着比例。
 pub fn grab(theme: &Theme, snap: &Snapshot, board: &Board, view: &Viewport, selected: &HashSet<Id>) -> Option<Grab> {
     let mut it = selected.iter().copied();
     let (Some(id), None) = (it.next(), it.next()) else { return None };
-    if board.is_frame(id) || locked(snap, id) {
+    if locked(snap, id) {
         return None;
     }
     let rect = board.index().rect(id)?;
-    let (s, kind) = size_of(theme, snap, id)?;
     let w = f64::from(rect[2] - rect[0]) / view.scale();
-    if w <= 0.0 || s[0] <= 0.0 {
+    if w <= 0.0 {
+        return None;
+    }
+    let e = &theme.edit;
+    if board.is_frame(id) {
+        let sp = &board.drawn()?.spaces;
+        let s = sp.items[*sp.at.get(&id)?].size;
+        if s[0] <= 0.0 {
+            return None;
+        }
+        let content = sp.min_size(id).unwrap_or(e.min_card);
+        let min = [content[0].max(e.min_card[0]), content[1].max(e.min_card[1])];
+        return Some(Grab { id, rect, set: Handles::All, k: s[0] / w, min });
+    }
+    let (s, kind) = size_of(theme, snap, id)?;
+    if s[0] <= 0.0 {
         return None;
     }
     let set = handles_of(&kind);
-    let e = &theme.edit;
     let min = match set {
         Handles::Corners => [e.min_photo, e.min_photo * s[1] / s[0]],
         Handles::Width => [e.min_card[0], 0.0],
