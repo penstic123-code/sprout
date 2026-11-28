@@ -40,9 +40,9 @@ impl Egui {
         self.state.egui_ctx()
     }
 
-    /// 把窗口事件交给 egui；返回 egui 是否吃掉了它。
-    pub fn on_event(&mut self, window: &Window, event: &WindowEvent) -> bool {
-        self.state.on_window_event(window, event).consumed
+    /// 把窗口事件交给 egui；返回 egui 的事件结果（是否吃掉、是否需要重画）。
+    pub fn on_event(&mut self, window: &Window, event: &WindowEvent) -> egui_winit::EventResponse {
+        self.state.on_window_event(window, event)
     }
 
     /// 跑一遍界面。返回要画的东西，和"多久后需要再画一帧"（光标闪烁等；None = 不用）。

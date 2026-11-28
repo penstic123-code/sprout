@@ -12,7 +12,6 @@ pub struct Places {
     /// 整页（铺桌面色，挡住下面的白板）。
     pub page: Rect,
     pub title: Rect,
-    pub search: Rect,
     pub plus: Rect,
     /// 卡包页顶行右边：开始钮（复习这一包），＋ 在它右边（同首页的 plus 位）。
     pub deck_start: Rect,
@@ -36,21 +35,19 @@ pub struct Places {
 /// area：白板露出来的那块；folders：首页要摆几个文件夹。
 pub fn places(theme: &Theme, area: Rect, dpr: f32, folders: usize) -> Places {
     let part = |p: &str| theme.ui_style(p, &[]);
-    let (page, today, bar, start, search, plus, folder, side) =
-        (part("recall"), part("recall_today"), part("recall_bar"), part("recall_start"), part("recall_search"), part("recall_plus"), part("recall_folder"), part("recall_side"));
+    let (page, today, bar, start, plus, folder, side) =
+        (part("recall"), part("recall_today"), part("recall_bar"), part("recall_start"), part("recall_plus"), part("recall_folder"), part("recall_side"));
     let d = dpr;
     let m = page.padding * d;
     let [x0, y0, x1, y1] = [area[0] + m, area[1] + m / 2.0, area[2] - m, area[3]];
-    // 顶上一行：左标题，右边 ＋ 和它左边的搜索框，都在这一行里竖着居中。
+    // 顶上一行：左标题，右边 ＋，都在这一行里竖着居中。
     let head = page.size[1] * d;
     let mid = |h: f32, top: f32, row: f32| top + (row - h) / 2.0;
     let [pw, ph] = plus.size.map(|v| v * d);
     let plus_r = [x1 - pw, mid(ph, y0, head), x1, mid(ph, y0, head) + ph];
-    let [sw, sh] = search.size.map(|v| v * d);
     let gap = theme.ui_style("recall_filter", &[]).size[0] * d;
     let [dsw, dsh] = start.size.map(|v| v * d);
     let deck_start = [plus_r[0] - gap - dsw, mid(dsh, y0, head), plus_r[0] - gap, mid(dsh, y0, head) + dsh];
-    let search_r = [plus_r[0] - gap - sw, mid(sh, y0, head), plus_r[0] - gap, mid(sh, y0, head) + sh];
     // 今天：大数字一栏、分段条、开始钮从左往右，栏间距 today.padding。
     let ty = y0 + head;
     let row = today.size[1] * d;
@@ -84,7 +81,7 @@ pub fn places(theme: &Theme, area: Rect, dpr: f32, folders: usize) -> Places {
     let ch = cw * card.size[1] / card.size[0];
     let grid = [area[0], filter_r[3], area[2], y1];
     let first = [x0, filter_r[3] + col / 2.0];
-    Places { page: area, title: [x0, y0, search_r[0], y0 + head], search: search_r, plus: plus_r, deck_start, num, bar: bar_r, start: start_r, folders: folders.collect(), side: side_r, filter: filter_r, grid, first, cols: n, cell: [cw, ch], gap: cg }
+    Places { page: area, title: [x0, y0, plus_r[0] - gap, y0 + head], plus: plus_r, deck_start, num, bar: bar_r, start: start_r, folders: folders.collect(), side: side_r, filter: filter_r, grid, first, cols: n, cell: [cw, ch], gap: cg }
 }
 
 impl Places {

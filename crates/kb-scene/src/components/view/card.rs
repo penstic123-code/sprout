@@ -107,8 +107,10 @@ pub fn size(theme: &Theme, row: &Row, st: &NodeStyle, k: f32, max_w: f32, with_c
     let wide = |s: &str, ts: &kb_theme::TextStyle| measure::width(s, ts.size, ts.tracking) * k;
     let (chip, tail) = meta(row, with_chip);
     let line = chip.map_or(0.0, |g| wide(&g.title, &st.tag) + m.inset * 2.0 + m.gap * 2.0) + tail.as_deref().map_or(0.0, |t| wide(t, &st.minor));
-    let w = (text_x(row, &m) + ring_room(theme, k, &m, tick) + wide(theme.shown_title(&row.title).0, &st.title).max(line) + m.pad).min(max_w);
-    let h = m.inset * 2.0 + m.title_h + if chip.is_some() || tail.is_some() { m.gap + m.meta_h } else { 0.0 };
+    let w = (text_x(row, &m) + ring_room(theme, k, &m, tick) + wide(theme.shown_title(&row.title).0, &st.title).max(line) + m.pad)
+        .max((st.size[0] / 2.0) * k)
+        .min(max_w);
+    let h = (m.inset * 2.0 + m.title_h + if chip.is_some() || tail.is_some() { m.gap + m.meta_h } else { 0.0 }).max(st.size[1] * k);
     [w, h]
 }
 

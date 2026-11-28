@@ -16,20 +16,27 @@ struct Key {
 
 #[derive(Default)]
 pub struct Tiles {
-    cache: HashMap<Key, (ImageBrush, bool)>,
+    cache: HashMap<Key, (ImageBrush, u64)>,
+    frame: u64,
 }
+
+const TILE_KEEP_FRAMES: u64 = 180;
 
 impl Tiles {
     pub fn get(&mut self, tile: Tile, color: Color) -> &ImageBrush {
         let rgb = [0, 1, 2].map(|i| (color[i].clamp(0.0, 1.0) * 255.0).round() as u8);
-        let entry = self.cache.entry(Key { tile: code(tile), rgb }).or_insert_with(|| (image(tile, rgb), true));
-        entry.1 = true;
+        let frame = self.frame;
+        let entry = self.cache.entry(Key { tile: code(tile), rgb }).or_insert_with(|| (image(tile, rgb), frame));
+        entry.1 = frame;
         &entry.0
     }
 
-    /// 一帧结束：丢掉这帧没用到的图；纸纹常驻。
+    /// 一帧结束：丢掉很久没用到的图；纸纹常驻。
     pub fn sweep(&mut self) {
-        self.cache.retain(|k, (_, used)| std::mem::take(used) || k.tile == code(Tile::Paper));
+        let frame = self.frame;
+        self.frame = frame.wrapping_add(1);
+        let cutoff = frame.saturating_sub(TILE_KEEP_FRAMES);
+        self.cache.retain(|k, (_, last)| *last >= cutoff || k.tile == code(Tile::Paper));
     }
 }
 

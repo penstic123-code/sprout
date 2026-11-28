@@ -110,7 +110,8 @@ fn events<'a>(rows: &'a [Row], clock: &Clock, g: &Grid, w: &WeekRule) -> Vec<Ev<
         .filter_map(|row| {
             let due = date_prop(row, "due")?;
             let day = clock.days.iter().position(|d| due.starts_with(&d.date))?;
-            let s = minute(due)?.clamp(g.from, g.to - w.snap);
+            // 只有日期、没写具体时刻的日程卡默认排在当天开头，不在周历/日历里凭空消失。
+            let s = minute(due).unwrap_or(g.from).clamp(g.from, g.to - w.snap);
             let e = date_prop(row, "end").filter(|e| e.starts_with(&due[..10])).and_then(minute).unwrap_or(s + w.len);
             Some(Ev { row, day, s, e: e.clamp(s + w.snap, g.to), lane: 0, lanes: 1 })
         })

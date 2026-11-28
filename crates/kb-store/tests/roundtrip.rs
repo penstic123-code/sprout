@@ -152,3 +152,41 @@ fn copied_note() {
     check(&Core::open(&dir).unwrap(), 1);
     let _ = fs::remove_dir_all(&dir);
 }
+
+/// 别的分支给 instance 表多加了列（如 paperdesk 的 form）：主分支更新位置照常写入，且不冲掉多出来的那一列。
+#[test]
+fn persist_preserves_extra_column() {
+    let dir = temp("extra-col");
+    let mut core = Core::open(&dir).unwrap();
+    let reg = Region { id: Id(10), name: "主白板".into(), bounds: [0.0, 0.0, 800.0, 600.0], style: None, page: None };
+    let inst = Instance { id: Id(20), node: Id(1), region: Id(10), parent: None, pos: [10.0, 20.0], size: None, style: None, pad: None };
+    core.apply(&op("init", vec![
+        Change::Region { before: None, after: Some(reg) },
+        create(note(1, "卡", "正文", vec![])),
+        Change::Instance { before: None, after: Some(inst.clone()) },
+    ])).unwrap();
+    drop(core);
+
+    let db = rusqlite::Connection::open(dir.join(".kb/kb.sqlite")).unwrap();
+    db.execute_batch("ALTER TABLE instance ADD COLUMN form TEXT; UPDATE instance SET form='section'; INSERT OR REPLACE INTO meta VALUES('instance', 3);").unwrap();
+    drop(db);
+
+    let mut core = Core::open(&dir).unwrap();
+    let moved = Instance { pos: [300.0, 400.0], ..inst.clone() };
+    core.apply(&op("move", vec![Change::Instance { before: Some(inst), after: Some(moved.clone()) }])).unwrap();
+    assert_eq!(core.published().load_full().instance(Id(20)).unwrap().pos, [300.0, 400.0]);
+    drop(core);
+
+    let db = rusqlite::Connection::open(dir.join(".kb/kb.sqlite")).unwrap();
+    let form: Option<String> = db.query_row("SELECT form FROM instance WHERE id=?1", [Id(20).to_string()], |r| r.get(0)).unwrap();
+    assert_eq!(form.as_deref(), Some("section"));
+    // 别的分支写入只改线型/线色、不带 at 的 bend 行：主分支打开时跳过不崩。
+    db.execute(
+        "INSERT INTO bend(id,json) VALUES('b1', '{\"from\":\"00000000000000000000000001\",\"to\":\"00000000000000000000000002\",\"kind\":{\"Semantic\":\"related\"},\"style\":\"dashed\",\"tint\":\"sun\"}')",
+        [],
+    )
+    .unwrap();
+    drop(db);
+    assert!(Core::open(&dir).unwrap().published().load_full().bends.is_empty());
+    let _ = fs::remove_dir_all(&dir);
+}

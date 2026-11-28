@@ -123,7 +123,7 @@ pub fn tab(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) -> Rect {
     // 皮肤自带记号（演示板的星芒）占同一个位置、用自己的线色。
     let glyph = match &p.look.mark {
         Some(m) => theme.doodle.get(&m.glyph).map(|g| (g, m.color)),
-        None => p.look.glyph.as_deref().and_then(|n| theme.doodle.get(n)).map(|g| (g, theme.color(&p.look.cover.glyph_color, p.tint))),
+        None => p.look.glyph.as_deref().and_then(|n| theme.doodle.get(n)).map(|g| (g, theme.color(&p.look.cover.glyph_color, p.tint.or(theme.global.tint.as_deref())))),
     };
     let mut x = left + chip.as_ref().map_or(0.0, |_| t.chip[0] * k + gap);
     let gx = x;
@@ -252,9 +252,21 @@ fn index(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, k: f32, pad: f32) {
     }
     let top = head + pad;
     let lh = t.line(kn);
+    // 选了封面线图的框在收起态也把线图画在名字前面，和展开态的 tab 保持一致。
+    let glyph = p.look.glyph.as_deref().and_then(|n| theme.doodle.get(n)).map(|g| (g, theme.color(&p.look.cover.glyph_color, p.tint.or(theme.global.tint.as_deref()))));
+    let mut name_x = x;
+    if let Some((g, ink)) = glyph
+        && !(p.small && t.size * kn / p.dpr < s.tiny)
+    {
+        let size = p.look.tab.glyph * kn;
+        let gap = p.look.tab.gap * kn;
+        let ink = ink.alpha(p.opacity);
+        doodle::paint(out, g, [x, top + (lh - size) / 2.0], size, &doodle::Ink { ink, paper: [0.0; 4], tint: None, width: p.look.cover.glyph * p.dpr });
+        name_x += size + gap;
+    }
     let mut y = top + rows.len() as f32 * lh;
     if !(p.small && t.size * kn / p.dpr < s.tiny) {
-        text(out, rows, t, p.opacity * fade, [x, top], kn);
+        text(out, rows, t, p.opacity * fade, [name_x, top], kn);
     }
     // 张数和名字第一行同一底线：两种字的字身底边对齐（行高里多出的一半在字身上下各一份）。
     if let Some(n) = count {

@@ -61,13 +61,15 @@ impl Surface {
         self.cx.resize_surface(&mut self.surface, w, h);
     }
 
-    /// 画一帧上屏。拿不到 surface 纹理（被遮挡、尺寸过时）就重配一次，跳过这帧（egui 的纹理更新照样用掉，否则字形图集缺块）。
-    pub fn present(&mut self, list: &DrawList, mut egui: EguiFrame) {
+    /// 画一帧上屏。返回是否真的呈上屏幕；拿不到 surface 纹理（被遮挡、尺寸过时）就重配一次并返回 false，
+    /// 由调用方再要一帧（egui 的纹理更新照样用掉，否则字形图集缺块）。
+    pub fn present(&mut self, list: &DrawList, mut egui: EguiFrame) -> bool {
         let frame = match self.surface.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(f) | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
             _ => {
                 self.upload(&mut egui);
-                return self.cx.configure_surface(&self.surface);
+                self.cx.configure_surface(&self.surface);
+                return false;
             }
         };
         self.upload(&mut egui);
@@ -99,6 +101,7 @@ impl Surface {
         }
         queue.submit(extra.into_iter().chain([enc.finish()]));
         queue.present(frame);
+        true
     }
 
     /// 应用 egui 的纹理增量并清空（egui 要求每个增量都被处理）。

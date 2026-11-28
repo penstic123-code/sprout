@@ -28,13 +28,14 @@ fn id(part: &str) -> UiId {
     UiId::new("float_bar").part(part)
 }
 
-/// 每组选项的胶囊画什么：卡面、边框画一张缩小的卡，标题装饰写"标题"二字（装饰压在真字上），字号和区域样式写样字。
+/// 每组选项的胶囊画什么：卡面、边框画一张缩小的卡，标题装饰用 H（装饰压在上面），字号用 Aa，区域样式只画材质底样不叠加文字。
 fn sample_of<'a>(g: Group, theme: &'a Theme) -> Sample<'a> {
     let s = &theme.float_bar.sample;
     match g {
         Group::Face => Sample::Face,
         Group::Border => Sample::Border,
         Group::Heading => Sample::Text(&s.heading),
+        Group::Style => Sample::Text(""),
         _ => Sample::Text(&s.text),
     }
 }

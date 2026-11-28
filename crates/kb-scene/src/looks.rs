@@ -42,6 +42,11 @@ impl Looks {
     }
 
     /// 框 inst 的材质要换的墨色（黑板的粉笔白）：读浮条预览、再读快照里的覆盖，所以悬停预览一换皮肤，框里的笔迹、连线这一帧就跟着换
+    /// 悬停预览中的色板名（浮条指着颜色格时立即生效，不等后台重建空间）。
+    pub fn preview_tint(&self, inst: Id) -> Option<String> {
+        self.preview.get(&inst).and_then(|p| p.tint.clone())
+    }
+
     /// （不等后台重建空间）。没有是 None。
     pub fn chalk(&self, theme: &Theme, basis: &Basis, inst: Id) -> Option<Rgba> {
         theme.chalk(self.preview.get(&inst).or_else(|| basis.patches.get(&inst).and_then(Option::as_ref)))

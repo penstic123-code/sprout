@@ -237,6 +237,9 @@ impl BoardPage {
                 {
                     match &event.logical_key {
                         Key::Named(NamedKey::Escape) => o.back(),
+                        Key::Character(c) if l.ctrl && matches!(c.to_ascii_lowercase().as_str(), "f" | "k") => {
+                            self.search.show(self.overlays.recall.open);
+                        }
                         Key::Character(c) if o.undo() => {
                             if let Some(r) = undo_key(c, l.ctrl, l.shift) {
                                 cx.out.send(r);
@@ -297,7 +300,7 @@ impl BoardPage {
                 match (c.to_ascii_lowercase().as_str(), l.ctrl, l.shift) {
                     ("n", true, _) if l.alt => self.new_paper = true,
                     _ if zen => return false,
-                    ("f" | "k", true, _) => self.search.show(),
+                    ("f" | "k", true, _) => self.search.show(self.overlays.recall.open),
                     ("l", true, _) => self.arrange(cx),
                     ("v", true, _) => _ = cx.out.send(Request::Paste),
                     ("f", false, _) => self.toggle_focus(cx),
@@ -367,7 +370,9 @@ impl BoardPage {
                 l.stage.camera.cancel();
                 l.stage.view.zoom_at(at, (notches * v.wheel).exp(), [v.zoom_min, v.zoom_max]);
             }
-            _ => {}
+            // 聚焦看 / 编辑页走 page_keys.rs 直接读 egui 原始事件，egui 的 consumed 为 false，键盘和输入法必须立刻重画，否则打字要等光标闪烁定时器才上屏。
+            WindowEvent::KeyboardInput { .. } | WindowEvent::Ime(_) => {}
+            _ => return consumed,
         }
         true
     }
@@ -503,7 +508,7 @@ impl Page for BoardPage {
             Opens::Settings => o.settings.show(),
             Opens::Inbox => o.inbox.show(),
             Opens::Read => o.read.show(),
-            Opens::Search => self.search.show(),
+            Opens::Search => self.search.show(self.overlays.recall.open),
             Opens::New => self.new_paper = true,
             // 要快照的几样留到下一帧开头做（那时有 `Cx`；在画之前，不闪一帧）。
             Opens::Jump(_) | Opens::Focus(_) | Opens::Book(_) | Opens::Demo(_) => self.goto = Some(what),
@@ -555,7 +560,8 @@ impl Page for BoardPage {
         let ai_moving = l.stage.board.drawn().is_some_and(|c| self.ai_motion.tick(&c.snap, snap.rev, cx.chat.turn.is_some(), &self.gesture.selected, l.stage.view.zoom, theme, now, reduced));
         let here = l.stage.camera.here();
         self.spot.poll(here);
-        self.tree.sync(snap, theme, (here, cx.space));
+        let w = l.window.clone();
+        self.tree.sync(snap, theme, (here, cx.space), move || w.request_redraw());
         if cx.out.pending == 0 && l.stage.board.rev() >= Some(snap.rev) {
             self.gesture.settled();
         }
@@ -616,10 +622,19 @@ impl Page for BoardPage {
             preview: self.float.preview(),
             hidden: self.focus.hidden().or(self.play_view.hidden()),
         };
-        // 渲染器解不开的图：照片卡近看画占位、远看退回白卡 + 标题。
-        l.stage.board.set_missing(l.surface.missing_images());
-        // 白板报的进入 / 退出：换坐标系（下一帧画面不动）。
-        let frame = l.stage.draw(snap, theme, &ui, self.shown(here), now);
+        // 不透明全屏盖层（主页、日程、闪卡、设置、收集盒、目录、全屏阅读、沉浸编辑页）完全盖住白板时，跳过白板绘制，省去全部白板 CPU/GPU 开销。
+        let opaque_cover = (covers && !self.overlays.read.zen())
+            || self.page.zen()
+            || self.overlays.recall.studying()
+            || (self.overlays.read.zen() && !self.overlays.read.half());
+        let frame = if opaque_cover {
+            kb_scene::board::Frame { list: kb_scene::DrawList::default(), edit: None, animating: false, enter: None, exit: false }
+        } else {
+            // 渲染器解不开的图：照片卡近看画占位、远看退回白卡 + 标题。
+            l.stage.board.set_missing(l.surface.missing_images());
+            // 白板报的进入 / 退出：换坐标系（下一帧画面不动）。
+            l.stage.draw(snap, theme, &ui, self.shown(here), now)
+        };
         let input = l.uin.take();
         let dpr = l.stage.view.dpr as f32;
         let win = [l.stage.view.size[0] as f32, l.stage.view.size[1] as f32];
@@ -732,8 +747,14 @@ impl Page for BoardPage {
         }
         let inbox = &mut self.overlays.inbox;
         inbox.set_tray(self.tray.open);
-        if let Some(r) = self.tray.take_drop(snap, &l.stage.view, l.stage.camera.here()) {
-            cx.out.send(r);
+        if let Some((node, at)) = self.tray.take_drop() {
+            let at64 = [at[0] as f64, at[1] as f64];
+            let here = l.stage.camera.here();
+            let empty = HashSet::new();
+            let into = Self::frame_at_board(&l.stage.board, at, &empty);
+            let raw = l.stage.view.to_world(at64);
+            let pos = if into == here { raw } else { kb_layout::space::Spaces::of(snap, cx.space.geometry).convert(here, into, raw) };
+            cx.out.send(Request::Act("place", crate::board_steps::place_args(snap, serde_json::json!(node), pos, into, None)));
         }
         // 还在讲的演示板讲完才进收集盒；页没开时也要数待整理几张：快照换了版本就问一次（开着时重取整份）。
         inbox.running(cx.chat.turn.as_ref().and(crate::ai_board::this_turn(cx.chat)).and_then(|(b, _)| kb_domain::demo::frame(snap, b)));
@@ -771,8 +792,10 @@ impl Page for BoardPage {
         let tool = self.tool_intents(cx.out, &out.events, theme, snap.rev);
         let mut list = frame.list;
         list.items.append(&mut out.list.items);
-        l.surface.present(&list, egui);
-        l.stage.keep(list);
+        let presented = l.surface.present(&list, egui);
+        if !opaque_cover {
+            l.stage.keep(list);
+        }
         // 编辑页的写回先发，撤销 / 重做跟在后面（撤的是刚写回的那次）。
         for r in self.page.take_requests().into_iter().chain(self.focus.take_requests()) {
             cx.out.send(r);
@@ -794,7 +817,7 @@ impl Page for BoardPage {
             self.show_beside(cx, node);
         }
         let Some(l) = cx.live.as_deref_mut() else { return };
-        if frame.animating || ai_moving || page_busy || focus_busy || play_busy || cover_busy || tray_busy || typed.0 || l.stage.camera.flying() || out.animating || self.spot.busy() || self.tree.busy() || again.is_some_and(|d| d.is_zero()) {
+        if !presented || frame.animating || ai_moving || page_busy || focus_busy || play_busy || cover_busy || tray_busy || typed.0 || l.stage.camera.flying() || out.animating || self.spot.busy() || again.is_some_and(|d| d.is_zero()) {
             l.window.request_redraw();
         }
         // 编辑的卡不在当前空间里了（退出它所在的框、进了别的框）：输入框没处放，保存并结束。

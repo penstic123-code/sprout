@@ -62,11 +62,25 @@ fn id() -> UiId {
     UiId::new("focus_view")
 }
 
-/// 卡停下来在哪：宽 card_w（窄时两边留 side），高随内容、最高 max_h 倍白板高，放在露出来的白板正中。
-pub(crate) fn place(r: &FocusRule, area: Rect, height: f32, d: f32) -> Rect {
+/// 卡停下来在哪：按原卡比例浮空等比放大（宽不超 card_w、高不超 max_h 倍白板高），放在露出来的白板正中。
+pub(crate) fn place(r: &FocusRule, area: Rect, from: Rect, height: f32, d: f32) -> Rect {
     let (aw, ah) = (area[2] - area[0], area[3] - area[1]);
-    let w = (r.card_w * d).min(aw - 2.0 * r.side * d).max(0.0);
-    let h = height.min(ah * r.max_h);
+    let max_w = (r.card_w * d).min(aw - 2.0 * r.side * d).max(0.0);
+    let max_h = (ah * r.max_h).max(0.0);
+    let (fw, fh) = (from[2] - from[0], from[3] - from[1]);
+    let (w, h) = if fw > 1.0 && fh > 1.0 {
+        // 保持原卡的宽高比等比放大，若内容更高则在框内滚动。
+        let ratio = (fh / fw).clamp(0.45, 2.2);
+        let mut w = max_w;
+        let mut h = w * ratio;
+        if h > max_h && max_h > 0.0 {
+            w *= max_h / h;
+            h = max_h;
+        }
+        (w, h)
+    } else {
+        (max_w, height.min(max_h))
+    };
     let (x, y) = (area[0] + (aw - w) / 2.0, area[1] + (ah - h) / 2.0);
     [x, y, x + w, y + h]
 }
@@ -160,12 +174,12 @@ impl FocusView {
         let (d, r) = (f.dpr, &f.theme.ui.focus);
         let sheet = |rect: Rect, scroll: f32, edit| Sheet { rect, settled: rect, mode: Mode::Focus, scroll, alpha: 1.0, dpr: d, screen_h: f.win[1], edit };
         if o.height == 0.0 {
-            // 第一次：按最高的卡量一遍内容多高（只这一次），之后用上一帧画出来的。
-            let probe = place(r, f.area, f32::MAX, d);
+            // 第一次：按原卡比例量一遍内容多高（只这一次），之后用上一帧画出来的。
+            let probe = place(r, f.area, o.from, f32::MAX, d);
             o.height = page::paint(&mut self.items, f.theme, &doc, &sheet(probe, 0.0, None), self.typing.text(), &mut self.photos).height;
             self.items.clear();
         }
-        let settled = place(r, f.area, o.height, d);
+        let settled = place(r, f.area, o.from, o.height, d);
         let spec = f.theme.transition("focus_view");
         (self.rect.reduced, self.veil.reduced) = (f.reduced, f.reduced);
         let rect = self.rect.drive_from(0, o.from, if o.closing { o.from } else { settled }, spec, f.now);

@@ -396,10 +396,9 @@ impl Board {
             Some([a[0] as f32, a[1] as f32, b[0] as f32, b[1] as f32])
         };
         proposal::paint(&mut layers.lines, ui.proposals, rect_of, theme, dpr, &mut self.hits.proposals);
-        // 悬停的卡四边中点的小墨点（树状图、聚焦里位置是临时的，不连；框不连）；拖线时再画一条淡墨预览线。
+        // 悬停的卡或子白板四边中点的小墨点（树状图、聚焦里位置是临时的，不连）；拖线时再画一条淡墨预览线。
         self.hits.anchors = hovered.filter(|_| level == Lod::Card && ui.focus.is_none() && !ui.ink).and_then(|id| {
             let k = *sp.at.get(&id)?;
-            (sp.items[k].frame.is_none()).then_some(())?;
             Some(Anchors { inst: id, rect: drawn.get(k)?.rect, hit: theme.edge.anchor_hit * dpr })
         });
         if let Some(a) = &self.hits.anchors {

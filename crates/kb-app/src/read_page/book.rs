@@ -16,11 +16,35 @@ use kb_ui::{Event, Flags, Icon, Key, Ui, id::Id as UiId};
 use serde_json::json;
 
 use super::{Book, data::Mark};
-use crate::overlays::PageIn;
-use crate::{layers::PAGE, measure::Measure, ops::Request, page_shell};
+use crate::{
+    layers::PAGE,
+    measure::Measure,
+    ops::Request,
+    overlays::PageIn,
+    page_shell,
+    pop_menu::{PopMenu, Row, column as menu_column},
+};
 
 /// 摘录的 `quote` 在选中文字前后各多带几个字（书换版本时按原文找回位置，reading.md 第 3 节）。
 const CONTEXT: usize = 20;
+
+/// 右侧配哪块白板（读书专属白板 / 主白板 / 其它任意白板或子白板）。
+#[derive(Clone, PartialEq, Eq)]
+pub enum BoardTarget {
+    Book,
+    Main,
+    Board { id: Id, name: String },
+}
+
+impl BoardTarget {
+    pub fn label(&self) -> &str {
+        match self {
+            BoardTarget::Book => "本书白板",
+            BoardTarget::Main => "主白板",
+            BoardTarget::Board { name, .. } => name.as_str(),
+        }
+    }
+}
 
 fn id(part: &str) -> UiId {
     UiId::new("read_book").part(part)
@@ -66,14 +90,32 @@ fn rect_on(rc: Rect, size: [f32; 2], r: [f32; 4]) -> Rect {
     [x0, y0, x1, y1]
 }
 
-/// 正在拖的选字：在第几页、从页面上哪一点起、按下时的屏幕位置、拖过门槛没有。
+/// 阅读页正下方悬浮工具栏的工具：选字、框选摘录、荧光笔、画笔、橡皮擦。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ReadTool {
+    Select,
+    Crop,
+    Highlighter,
+    Pen,
+    Eraser,
+}
+
+/// 页上手绘/荧光笔批注（存 PDF 页面坐标，随滚动和缩放保持对齐）。
+struct InkStroke {
+    page: u32,
+    highlighter: bool,
+    points: Vec<[f32; 2]>,
+}
+
+/// 正在拖的选区：在第几页、从页面上哪一点起、按下时的屏幕位置、拖的是哪种工具。
 struct Drag {
     page: u32,
     from: [f32; 2],
     start: [f32; 2],
+    tool: ReadTool,
 }
 
-/// 选中的字：页、行矩形（页面坐标）、文字、带前后文的原文。
+/// 选中的字或框选区域：页、行/区域矩形（页面坐标）、文字、带前后文的原文。
 struct Sel {
     page: u32,
     rects: Vec<[f32; 4]>,
@@ -84,6 +126,17 @@ struct Sel {
 pub struct Reading {
     pub book: Book,
     pub full: bool,
+    /// 当前阅读工具（正下方悬浮工具栏切换）。
+    tool: ReadTool,
+    /// 书页上的荧光笔与画笔笔迹（页面坐标），以及正在画的那一笔。
+    strokes: Vec<InkStroke>,
+    live_stroke: Option<InkStroke>,
+    /// 正下方悬浮工具栏的矩形（按在条上不算在书页上画）。
+    dock_rect: Option<Rect>,
+    /// 右侧白板选择：本书专属白板 / 主白板 / 任意子白板。
+    pub target: BoardTarget,
+    board_btn: Rect,
+    board_menu: PopMenu<BoardTarget, ()>,
     zoom: usize,
     /// 往下翻了多少（屏幕像素）。
     scroll: f32,
@@ -91,8 +144,9 @@ pub struct Reading {
     area: Motion<[f32; 4]>,
     drag: Option<Drag>,
     sel: Option<Sel>,
-    /// 上一帧"摘"钮的矩形（按在它上面不算重新选字）。
+    /// 上一帧"摘录"/"批注"钮的矩形（按在上面不算重新选字）。
     take: Option<Rect>,
+    note: Option<Rect>,
     /// 回跳：等页尺寸到了再滚过去；那一笔重写一遍。
     goto: Option<(u32, Vec<[f32; 4]>)>,
     flash: Option<Id>,
@@ -107,9 +161,46 @@ pub struct Drawn {
     pub excerpt: Option<Request>,
 }
 
+/// 顶栏 / 工具栏点击结果：回书架、摘录请求（以及是否立即打开批注）、切换右侧白板。
+pub struct Handled {
+    pub back: bool,
+    pub excerpt: Option<(Request, bool)>,
+    pub board: Option<BoardTarget>,
+}
+
 impl Reading {
     pub fn new(book: Book) -> Self {
-        Self { book, full: false, zoom: 0, scroll: 0.0, area: Motion::default(), drag: None, sel: None, take: None, goto: None, flash: None, flashing: Motion::default(), measure: Measure::default() }
+        Self {
+            book,
+            full: false,
+            tool: ReadTool::Select,
+            strokes: Vec::new(),
+            live_stroke: None,
+            dock_rect: None,
+            target: BoardTarget::Book,
+            board_btn: [0.0; 4],
+            board_menu: PopMenu::new("read_board_menu"),
+            zoom: 0,
+            scroll: 0.0,
+            area: Motion::default(),
+            drag: None,
+            sel: None,
+            take: None,
+            note: None,
+            goto: None,
+            flash: None,
+            flashing: Motion::default(),
+            measure: Measure::default(),
+        }
+    }
+
+    pub fn has_sel(&self) -> bool {
+        self.sel.is_some()
+    }
+
+    pub fn clear_sel(&mut self) {
+        self.sel = None;
+        self.drag = None;
     }
 
     /// 回跳到这张摘录：滚到那一页、那几个矩形，标记重写一遍。
@@ -119,10 +210,30 @@ impl Reading {
         self.flashing = Motion::default();
     }
 
-    /// 选区摘成一张卡：放进这本书的读书白板（名字 = 书名，没有就建）的空位。
-    fn excerpt(&mut self) -> Option<Request> {
+    /// 选区摘成一张卡：放到当前选定的目标白板（本书白板 / 主白板 / 其它子白板）。
+    fn excerpt(&mut self, snap: &kb_domain::Snapshot) -> Option<Request> {
         let s = self.sel.take()?;
-        let args = json!({ "book": self.book.id.to_string(), "page": s.page + 1, "rects": s.rects, "quote": s.quote, "text": s.text, "board": self.book.title });
+        let mut args = json!({ "book": self.book.id.to_string(), "page": s.page + 1, "rects": s.rects, "quote": s.quote, "text": s.text });
+        match &self.target {
+            BoardTarget::Book => {
+                args["board"] = json!(self.book.title);
+            }
+            BoardTarget::Main => {
+                args["board"] = json!("main");
+            }
+            BoardTarget::Board { id, name } => match kb_domain::board::space(snap, *id) {
+                Some((kb_domain::board::Space::Root(r), _)) => {
+                    args["board"] = json!(r);
+                }
+                Some((kb_domain::board::Space::Frame { region, frame }, _)) => {
+                    args["board"] = json!(region);
+                    args["parent"] = json!(frame);
+                }
+                None => {
+                    args["board"] = json!(name);
+                }
+            },
+        }
         Some(Request::Act("excerpt", args))
     }
 
@@ -151,30 +262,94 @@ impl Reading {
         let shown: Vec<Rect> = laid.iter().map(|l| [l[0], l[1] - self.scroll, l[2], l[3] - self.scroll]).collect();
         let visible: Vec<u32> = (0..shown.len() as u32).filter(|&k| shown[k as usize][3] > 0.0 && shown[k as usize][1] < f.win[1]).collect();
 
-        // 选字：按在有字的地方开始拖，拖过门槛按字选；按在别处清掉选区。
+        // 书页交互：按工具栏、顶栏、动作钮都不触发书页拖动；按工具分别处理选字、框选、荧光笔、画笔、橡皮擦。
+        let on_action = |p: [f32; 2]| {
+            self.take.is_some_and(|t| contains(t, p))
+                || self.note.is_some_and(|n| contains(n, p))
+                || self.dock_rect.is_some_and(|dk| contains(dk, p))
+        };
         let page_at = |p: [f32; 2]| visible.iter().copied().find(|&k| contains(shown[k as usize], p));
-        if f.input.pressed && let Some(p) = over.filter(|p| !self.take.is_some_and(|t| contains(t, *p))) {
-            self.sel = None;
-            self.drag = page_at(p).and_then(|k| {
-                let from = to_page(shown[k as usize], sizes[k as usize], p);
-                layers.get(&k).and_then(|l| kb_reader::hit(l, from, r.slop)).map(|_| Drag { page: k, from, start: p })
-            });
+        let top_bar_h = (r.top * 0.85) * d;
+        if f.input.pressed
+            && let Some(p) = over
+        {
+            if self.board_menu.eat(p) {
+                // 菜单吃掉这一下
+            } else if p[1] > top_bar_h && !on_action(p) {
+                self.sel = None;
+                self.live_stroke = None;
+                if let Some(k) = page_at(p) {
+                    let from = to_page(shown[k as usize], sizes[k as usize], p);
+                    match self.tool {
+                        ReadTool::Highlighter | ReadTool::Pen => {
+                            self.live_stroke = Some(InkStroke { page: k, highlighter: self.tool == ReadTool::Highlighter, points: vec![from] });
+                            self.drag = Some(Drag { page: k, from, start: p, tool: self.tool });
+                        }
+                        ReadTool::Eraser => {
+                            erase_near(&mut self.strokes, k, from);
+                            self.drag = Some(Drag { page: k, from, start: p, tool: ReadTool::Eraser });
+                        }
+                        ReadTool::Crop => {
+                            self.drag = Some(Drag { page: k, from, start: p, tool: ReadTool::Crop });
+                        }
+                        ReadTool::Select => {
+                            let on_text = layers.get(&k).and_then(|l| kb_reader::hit(l, from, r.slop)).is_some();
+                            let tool = if on_text { ReadTool::Select } else { ReadTool::Crop };
+                            self.drag = Some(Drag { page: k, from, start: p, tool });
+                        }
+                    }
+                }
+            }
         }
         if let (Some(g), Some(p)) = (&self.drag, f.input.pointer.filter(|_| f.input.down)) {
-            let far = (p[0] - g.start[0]).hypot(p[1] - g.start[1]) > r.drag * d;
             let k = g.page as usize;
-            if far && let Some(layer) = layers.get(&g.page) {
+            if k < shown.len() {
                 let to = to_page(shown[k], sizes[k], p);
-                self.sel = kb_reader::span(layer, g.from, to).map(|range| {
-                    let wide = range.start.saturating_sub(CONTEXT)..(range.end + CONTEXT).min(layer.chars.len());
-                    Sel { page: g.page, rects: kb_reader::rects(layer, range.clone()), text: kb_reader::quote(layer, range).trim().to_string(), quote: kb_reader::quote(layer, wide) }
-                });
+                match g.tool {
+                    ReadTool::Highlighter | ReadTool::Pen => {
+                        if let Some(st) = self.live_stroke.as_mut()
+                            && st.points.last().is_none_or(|last| (last[0] - to[0]).hypot(last[1] - to[1]) > 1.5)
+                        {
+                            st.points.push(to);
+                        }
+                    }
+                    ReadTool::Eraser => {
+                        erase_near(&mut self.strokes, g.page, to);
+                    }
+                    ReadTool::Crop => {
+                        let far = (p[0] - g.start[0]).hypot(p[1] - g.start[1]) > r.drag * d;
+                        if far {
+                            let x0 = g.from[0].min(to[0]).clamp(0.0, sizes[k][0]);
+                            let y0 = g.from[1].min(to[1]).clamp(0.0, sizes[k][1]);
+                            let x1 = g.from[0].max(to[0]).clamp(0.0, sizes[k][0]);
+                            let y1 = g.from[1].max(to[1]).clamp(0.0, sizes[k][1]);
+                            if x1 - x0 > 4.0 && y1 - y0 > 4.0 {
+                                let label = format!("第 {} 页框选摘录", g.page + 1);
+                                self.sel = Some(Sel { page: g.page, rects: vec![[x0, y0, x1 - x0, y1 - y0]], text: label.clone(), quote: label });
+                            }
+                        }
+                    }
+                    ReadTool::Select => {
+                        let far = (p[0] - g.start[0]).hypot(p[1] - g.start[1]) > r.drag * d;
+                        if far && let Some(layer) = layers.get(&g.page) {
+                            self.sel = kb_reader::span(layer, g.from, to).map(|range| {
+                                let wide = range.start.saturating_sub(CONTEXT)..(range.end + CONTEXT).min(layer.chars.len());
+                                Sel { page: g.page, rects: kb_reader::rects(layer, range.clone()), text: kb_reader::quote(layer, range).trim().to_string(), quote: kb_reader::quote(layer, wide) }
+                            });
+                        }
+                    }
+                }
             }
         }
         if f.input.released {
+            if let Some(st) = self.live_stroke.take()
+                && st.points.len() >= 2
+            {
+                self.strokes.push(st);
+            }
             self.drag = None;
         }
-        let excerpt = if f.input.key(Key::Enter) { self.excerpt() } else { None };
+        let excerpt = if f.input.key(Key::Enter) { self.excerpt(f.snap) } else { None };
 
         // 回跳的那一笔写到哪了（0 → 1）。
         let flash = self.flash.map(|n| (n, self.flashing.drive_from(0, 0.0, 1.0, theme.transition("excerpt_flash"), f.now)));
@@ -182,18 +357,33 @@ impl Reading {
             let e = rect_on(shown[k], sizes[k], x);
             let [w, h] = theme.ui_style("square_button", &[]).size.map(|v| v * d);
             // 贴纸的右边、和选区最后一行齐：不压字。
-            let (x1, mid) = (shown[k][2] - r.take_gap * d, (e[1] + e[3]) / 2.0);
+            let (x1, mid) = ((shown[k][2] - r.take_gap * d).min(area[2] - r.take_gap * d), (e[1] + e[3]) / 2.0);
             [x1 - w, mid - h / 2.0, x1, mid + h / 2.0]
         });
+        let note = take.map(|t| {
+            let gap = r.tool_gap * d;
+            let h = t[3] - t[1];
+            [t[0], t[3] + gap, t[2], t[3] + gap + h]
+        });
         self.take = take;
+        self.note = note;
         let window = [0.0, 0.0, f.win[0], f.win[1]];
         let desk = theme.global.background.0;
+        let paper_st = theme.ui_style("page_paper", &[]);
+        // 荧光笔与画笔的颜色取自主题色板（sun 暖黄荧光笔、vermilion/mark 朱红画笔）。
+        let hl_color = theme.family("sun").and_then(|fam| fam.get("solid")).map_or([0.98, 0.85, 0.25, 0.36], |c| [c.0[0], c.0[1], c.0[2], 0.38]);
+        let pen_color = r.mark.0;
         ui.prims([Prim::Fill { rect: area, radius: 0.0, corner: 1.0, color: desk }, Prim::Clip { rect: area, radius: 0.0, corner: 1.0 }]);
         let src_id = self.book.id.to_string();
         for &k in &visible {
             let (rc, size) = (shown[k as usize], sizes[k as usize]);
             ui.surface(id("paper").child(k as usize), rc, "page_paper");
-            ui.prims([Prim::Image { rect: rc, src: crate::books::page_src(&src_id, k, Tile::WHOLE), alpha: 1.0 }]);
+            // 裁进纸面圆角里，避免 PDF 位图的直角顶出纸边形成怪异边框。
+            ui.prims([
+                Prim::Clip { rect: rc, radius: paper_st.radius * d, corner: paper_st.corner },
+                Prim::Image { rect: rc, src: crate::books::page_src(&src_id, k, Tile::WHOLE), alpha: 1.0 },
+                Prim::Unclip,
+            ]);
             let mut items = Vec::new();
             for m in marks.iter().filter(|m| m.page == k) {
                 let screen: Vec<Rect> = m.rects.iter().map(|x| rect_on(rc, size, *x)).collect();
@@ -204,29 +394,94 @@ impl Reading {
                     underline(&mut items, r, &screen, p, d);
                 }
             }
+            for st in self.strokes.iter().chain(self.live_stroke.as_ref()).filter(|s| s.page == k && s.points.len() >= 2) {
+                let pts: Vec<[f32; 2]> = st.points.iter().map(|pt| to_screen(rc, size, *pt)).collect();
+                let scale = (rc[2] - rc[0]) / size[0];
+                let (color, width) = if st.highlighter { (hl_color, (14.0 * scale).max(8.0 * d)) } else { (pen_color, (2.2 * scale).max(1.8 * d)) };
+                items.push(Prim::Line { points: pts, color, width });
+            }
             if let Some(s) = self.sel.as_ref().filter(|s| s.page == k) {
                 items.extend(s.rects.iter().map(|x| Prim::Fill { rect: rect_on(rc, size, *x), radius: d * 2.0, corner: 1.0, color: r.select.0 }));
             }
             ui.prims(items);
         }
         ui.prims([Prim::Unclip]);
-
-        // 顶栏：返回 + 路径 + 当前页 / 总页，两枚圆钮（缩放、一半 / 铺满）。目录没有数据来源，先不出钮。
-        let b = page_shell::back(theme, d);
-        ui.icon_button_as(id("back"), b, Icon::ChevronLeft, "round_button", Flags::default());
-        let mid = (b[1] + b[3]) / 2.0;
-        let x = ui.path([b[2] + theme.ui.page.bar_gap * d, mid], &[&r.title, theme.shown_title(&self.book.title).0], false, &mut self.measure);
-        let current = visible.iter().find(|&&k| shown[k as usize][3] > f.win[1] / 3.0).map_or(0, |k| k + 1);
-        let [pw, ph] = theme.ui_style("read_pages", &[]).size.map(|v| v * d);
-        let px = x + r.tool_gap * d;
-        ui.label([px, mid - ph / 2.0, px + pw, mid + ph / 2.0], &r.pages.replacen("{}", &current.to_string(), 1).replacen("{}", &sizes.len().to_string(), 1), "read_pages");
-        let w = b[2] - b[0];
-        for (i, (name, icon)) in [("zoom", Icon::Search), ("half", Icon::Half)].into_iter().enumerate() {
-            let x0 = px + pw + i as f32 * (w + r.tool_gap * d);
-            ui.icon_button_as(id(name), [x0, b[1], x0 + w, b[3]], icon, "round_button", Flags::default());
+        // 分屏时在阅读区右缘画一道极细分隔线，避免和右边白板硬切。
+        if !self.full {
+            ui.prims([Prim::Fill { rect: [area[2] - d, 0.0, area[2], f.win[1]], radius: 0.0, corner: 1.0, color: theme.ui_style("read_floor", &[]).fill.0 }]);
         }
+
+        // 顶栏（全部收在 area 以内，不溢出到右边白板）：左边返回 + 裁切后的路径，右边页码 + 白板选择 + 缩放 + 全屏。
+        let b = page_shell::back(theme, d);
+        let w = b[2] - b[0];
+        let gap = r.tool_gap * d;
+        let mid = (b[1] + b[3]) / 2.0;
+        let right_edge = area[2] - b[0];
+        let half_r = [right_edge - w, b[1], right_edge, b[3]];
+        let zoom_r = [half_r[0] - gap - w, b[1], half_r[0] - gap, b[3]];
+        let board_label = self.target.label();
+        let board_w = (crate::paint::width(&mut self.measure, theme, board_label, &theme.ui_style("read_pages", &[]).title) * d + w).clamp(w * 2.2, w * 4.5);
+        let board_r = [zoom_r[0] - gap - board_w, b[1], zoom_r[0] - gap, b[3]];
+        self.board_btn = board_r;
+        let [pw, ph] = theme.ui_style("read_pages", &[]).size.map(|v| v * d);
+        let pages_r = [board_r[0] - gap - pw, mid - ph / 2.0, board_r[0] - gap, mid + ph / 2.0];
+
+        ui.icon_button_as(id("back"), b, Icon::ChevronLeft, "round_button", Flags::default());
+        let path_x = b[2] + theme.ui.page.bar_gap * d;
+        let path_max = (pages_r[0] - gap).max(path_x);
+        ui.prims([Prim::Clip { rect: [path_x, b[1] - gap, path_max, b[3] + gap], radius: 0.0, corner: 1.0 }]);
+        ui.path([path_x, mid], &[&r.title, theme.shown_title(&self.book.title).0], false, &mut self.measure);
+        ui.prims([Prim::Unclip]);
+
+        let current = visible.iter().find(|&&k| shown[k as usize][3] > f.win[1] / 3.0).map_or(0, |k| k + 1);
+        ui.label(pages_r, &r.pages.replacen("{}", &current.to_string(), 1).replacen("{}", &sizes.len().to_string(), 1), "read_pages");
+        ui.button_as(id("board_pick"), board_r, None, board_label, "round_button", Flags::default());
+        ui.icon_button_as(id("zoom"), zoom_r, Icon::Search, "round_button", Flags::default());
+        ui.icon_button_as(id("half"), half_r, Icon::Half, "round_button", Flags { selected: self.full, ..Flags::default() });
+        self.board_menu.frame(ui, theme, d, area);
+
+        // 正下方悬浮阅读工具栏（同编辑页 page_pen 风格）：选字 · 框选 · 荧光笔 · 画笔 · 橡皮擦。
+        let btn = ui.size("toolbar_tool");
+        let pad = theme.ui_style("page_pen", &[]).padding * d;
+        let dock_w = pad + 5.0 * (btn[0] + pad);
+        let dock_h = btn[1] + pad * 2.0;
+        let dock_x = (area[0] + area[2] - dock_w) / 2.0;
+        let dock_y = area[3] - dock_h - theme.ui.page.bar_gap * d;
+        let dock = [dock_x, dock_y, dock_x + dock_w, dock_y + dock_h];
+        self.dock_rect = Some(dock);
+        ui.surface(id("dock"), dock, "page_pen");
+        let cell = |k: usize| {
+            let x = dock[0] + pad + k as f32 * (btn[0] + pad);
+            [x, dock[1] + pad, x + btn[0], dock[1] + pad + btn[1]]
+        };
+        let is_on = |t: ReadTool| Flags { selected: self.tool == t, disabled: false };
+        ui.tool_button(id("tool_select"), cell(0), Icon::Text, "toolbar_tool", "toolbar_tint", is_on(ReadTool::Select));
+        ui.icon_button_as(id("tool_crop"), cell(1), Icon::Frame, "toolbar_tool", is_on(ReadTool::Crop));
+        // 荧光笔图标：斜置暖黄半透明荧光笔带，一眼识别。
+        let hc = cell(2);
+        let (hx, hy) = ((hc[0] + hc[2]) / 2.0, (hc[1] + hc[3]) / 2.0);
+        let hl_icon = vec![
+            Prim::Line { points: vec![[hx - 6.0 * d, hy + 4.0 * d], [hx + 6.0 * d, hy - 4.0 * d]], color: [hl_color[0], hl_color[1], hl_color[2], 0.85], width: 7.0 * d },
+        ];
+        ui.stroke_button(id("tool_hl"), hc, "toolbar_tool", hl_icon, is_on(ReadTool::Highlighter));
+        // 画笔图标：朱红手绘波浪笔触。
+        let pc = cell(3);
+        let (px0, py0) = ((pc[0] + pc[2]) / 2.0, (pc[1] + pc[3]) / 2.0);
+        let pen_icon = vec![
+            Prim::Line {
+                points: vec![[px0 - 7.0 * d, py0 + 3.0 * d], [px0 - 2.0 * d, py0 - 3.0 * d], [px0 + 3.0 * d, py0 + 3.0 * d], [px0 + 7.0 * d, py0 - 3.0 * d]],
+                color: pen_color,
+                width: 2.0 * d,
+            },
+        ];
+        ui.stroke_button(id("tool_pen"), pc, "toolbar_tool", pen_icon, is_on(ReadTool::Pen));
+        ui.icon_button_as(id("tool_eraser"), cell(4), Icon::Eraser, "toolbar_tool", is_on(ReadTool::Eraser));
+
         if let Some(t) = take {
             ui.button_as(id("take"), t, None, &r.take, "square_button", Flags::default());
+        }
+        if let Some(n) = note {
+            ui.button_as(id("note"), n, None, "注", "square_button", Flags::default());
         }
         ui.claim(if self.full { window } else { area });
         let busy = self.area.sweep() | self.flashing.sweep();
@@ -236,23 +491,59 @@ impl Reading {
         Drawn { busy, visible, excerpt }
     }
 
-    /// 顶栏、"摘"钮点了什么：返回要不要回书架、摘下的那张。
-    pub fn handle(&mut self, events: &[Event]) -> (bool, Option<Request>) {
-        let mut out = (false, None);
+    /// 顶栏、正下方悬浮工具栏、"摘"/"注"钮、右侧白板菜单点了什么。
+    pub fn handle(&mut self, events: &[Event], snap: &kb_domain::Snapshot) -> Handled {
+        let mut out = Handled { back: false, excerpt: None, board: None };
+        if let Some((picked, ())) = self.board_menu.handle(events) {
+            self.target = picked.clone();
+            out.board = Some(picked);
+            return out;
+        }
         for e in events {
             let Event::Clicked(i) = *e else { continue };
             if i == id("back") {
-                out.0 = true;
+                out.back = true;
+            } else if i == id("tool_select") {
+                self.tool = ReadTool::Select;
+            } else if i == id("tool_crop") {
+                self.tool = ReadTool::Crop;
+            } else if i == id("tool_hl") {
+                self.tool = ReadTool::Highlighter;
+            } else if i == id("tool_pen") {
+                self.tool = ReadTool::Pen;
+            } else if i == id("tool_eraser") {
+                self.tool = ReadTool::Eraser;
             } else if i == id("zoom") {
                 self.zoom += 1;
             } else if i == id("half") {
                 self.full = !self.full;
+            } else if i == id("board_pick") {
+                let mut rows = vec![
+                    Row { act: BoardTarget::Book, icon: Some(Icon::Book), label: "本书专属白板".into(), selected: self.target == BoardTarget::Book },
+                    Row { act: BoardTarget::Main, icon: Some(Icon::Board), label: "主白板".into(), selected: self.target == BoardTarget::Main },
+                ];
+                for (bid, name) in kb_domain::board::all(snap) {
+                    if name == "main" || name == self.book.title {
+                        continue;
+                    }
+                    let act = BoardTarget::Board { id: bid, name: name.clone() };
+                    let selected = self.target == act;
+                    rows.push(Row { act, icon: Some(Icon::Frame), label: name, selected });
+                }
+                self.board_menu.open(self.board_btn, menu_column(rows), None, ());
             } else if i == id("take") {
-                out.1 = self.excerpt();
+                out.excerpt = self.excerpt(snap).map(|r| (r, false));
+            } else if i == id("note") {
+                out.excerpt = self.excerpt(snap).map(|r| (r, true));
             }
         }
         out
     }
+}
+
+/// 橡皮擦：擦除该页上距离点击/拖动位置 16pt 以内的手绘或荧光笔笔迹。
+fn erase_near(strokes: &mut Vec<InkStroke>, page: u32, at: [f32; 2]) {
+    strokes.retain(|s| s.page != page || s.points.iter().all(|p| (p[0] - at[0]).hypot(p[1] - at[1]) > 16.0));
 }
 
 /// 摘过的字下面一笔朱红细线：贴着每行底下 line[1]，中间最粗 line[0]、首尾收细；p < 1 时只写到全长的 p（回跳那一下）。

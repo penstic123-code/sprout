@@ -58,8 +58,22 @@ impl Doc {
     /// aspect：库里的相对路径 → 画面比例（读不出是 None，按主题 [ui.page_print] blank）。节点不在快照里是 None。
     pub fn build(snap: &Snapshot, theme: &Theme, node: Id, inst: Option<Id>, crumbs: Vec<String>, aspect: &mut dyn FnMut(&str) -> Option<f32>) -> Option<Doc> {
         let n = snap.nodes.get(&node)?;
-        let own = inst.and_then(|i| snap.instance(i)).and_then(|i| i.style.as_deref()).and_then(|t| theme.parse_patch(t).ok());
-        let paper = theme.look(Lod::Card, &n.kind, &[], own.as_ref(), None, &[]).style;
+        let at_inst = inst.and_then(|i| snap.instance(i)).or_else(|| snap.instances.iter().find(|i| i.node == node));
+        // 继承区域色和所在框的"跟框走"色板，和白板 Looks::get 保持完全一致，避免放大后丢失晨色等继承色变回默认黄色。
+        let reg_patch = at_inst
+            .and_then(|i| snap.regions.get(&i.region))
+            .and_then(|r| r.style.as_deref())
+            .and_then(|t| theme.parse_patch(t).ok());
+        let parent_tint = at_inst
+            .and_then(|i| i.parent)
+            .and_then(|p| snap.instance(p))
+            .and_then(|p| p.style.as_deref())
+            .and_then(|t| theme.parse_patch(t).ok())
+            .and_then(|p| p.tint)
+            .map(|t| kb_theme::NodePatch { tint: Some(t), ..Default::default() });
+        let own = at_inst.and_then(|i| i.style.as_deref()).and_then(|t| theme.parse_patch(t).ok());
+        let base: Vec<&kb_theme::NodePatch> = reg_patch.as_ref().into_iter().chain(parent_tint.as_ref()).collect();
+        let paper = theme.look(Lod::Card, &n.kind, &base, own.as_ref(), Some(n.status.word()), &[]).style;
         let date = content::date(&n.title).or_else(|| content::date(&n.body));
         // 功能名只给特别的功能（闪卡、书、待办……）写；普通笔记是默认，不标（主人 2026-11-26）。
         let kind = (n.kind != kb_domain::node::NOTE).then(|| theme.kind_name(&n.kind).to_string());

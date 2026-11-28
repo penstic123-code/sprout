@@ -148,6 +148,13 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
     let mut p = Painter::new(out, theme, d, d, doc.seed, 1.0, [s.rect[0], s.rect[1]]);
     sheet::paint(&mut p, s.rect, &face, face.fill);
     let radius = sheet::radius(&face, d, s.rect);
+    if s.mode == Mode::Focus && face.stroke.width > 0.0 && face.stroke.color.0[3] > 0.0 {
+        let w = face.stroke.width * d;
+        let pen = crate::pencil::Pen { pencil: &theme.pencil, color: face.stroke.color.alpha(s.alpha), width: w, dpr: d, seed: doc.seed };
+        let h = w / 2.0;
+        let r = s.rect;
+        pen.border(p.out, [r[0] + h, r[1] + h, r[2] - h, r[3] - h], (radius - h).max(0.0), d, false, face.stroke.dash.0);
+    }
     p.out.push(Prim::Clip { rect: s.rect, radius, corner: sheet::corner(face.corner, radius, s.rect, p.corner_min) });
     p.opacity = s.alpha;
 

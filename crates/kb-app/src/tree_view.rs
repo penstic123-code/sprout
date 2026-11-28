@@ -38,8 +38,8 @@ impl TreeView {
         self.work.busy()
     }
 
-    /// 每帧一次：取后台排好的；开着且 key 变了就重排；关了就丢掉。
-    pub fn sync(&mut self, snap: &Arc<Snapshot>, theme: &Theme, here: Here) {
+    /// 每帧一次：取后台排好的；开着且 key 变了就重排；关了就丢掉。算好后通过 wake 唤醒窗口，避免满帧轮询。
+    pub fn sync(&mut self, snap: &Arc<Snapshot>, theme: &Theme, here: Here, wake: impl FnOnce() + Send + 'static) {
         let key = (snap.rev, theme.version, here.0, here.1.geometry);
         if let Some(f) = self.work.take(&key) {
             self.temp = Some((here.0, f));
@@ -54,7 +54,7 @@ impl TreeView {
         }
         self.asked = Some(key);
         let (snap, gap) = (snap.clone(), theme.edge.tree_space);
-        self.work.submit(key, move || arrange(&snap, key.2, gap, key.3));
+        self.work.submit_waking(key, move || arrange(&snap, key.2, gap, key.3), wake);
     }
 }
 

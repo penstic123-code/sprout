@@ -120,7 +120,6 @@ impl Cards {
     fn opened(&mut self, cx: &Cx, shown: &Shown, body: &[f32], drawn: &mut Drawn, layers: &mut Layers, laid: &mut Laid) {
         let (sp, snap, theme, screen) = (cx.sp, cx.snap, cx.theme, cx.screen);
         let opened = shown.opened();
-        let no_title = |_: usize| "";
         // 名字签先量后画：每个框的（框在屏上的矩形、尺寸单位、名字那一行的矩形），量完再按里外挪开（见下）。
         let mut names: Vec<(Rect, f32, Rect)> = Vec::with_capacity(opened.len());
         let mut scratch = Vec::new();
@@ -133,10 +132,12 @@ impl Cards {
             let rect = cx.to_rect(xf.map(sp.spaces[o.space].origin), item.size.map(|v| v * k));
             let p = xf.alpha;
             let space = item.frame.expect("展开的是框");
+            let preview_tint = self.looks.preview_tint(inst.id);
             let look = self.looks.frame(theme, cx.basis, inst);
-            let tint = sp.spaces[space].tint.as_deref();
+            let tint = preview_tint.as_deref().or(sp.spaces[space].tint.as_deref());
             let paper = &sp.papers[item.paper as usize];
             let count = sp.spaces[space].children.len();
+            let no_title = |_: usize| "";
             let mut pv = Pivot { rect, look, name: &snap.nodes[&item.node].title, tint, paper, entries: &[], count, title: &no_title, cover: None, small: false, unit: cx.unit_of(k), opacity: p, dpr: cx.dpr, seed: inst.id.seed() };
             // 框身：摊开的框底和目录卡的纸按 walk.rs 的进度交叉淡入淡出（目录卡的字由收起的那一段写在这张纸上）；名字照总进度画一回。
             if q > 0.0 {
@@ -173,10 +174,12 @@ impl Cards {
             let item = &sp.items[o.item];
             let inst = &snap.instances[item.inst];
             let space = item.frame.expect("展开的是框");
+            let preview_tint = self.looks.preview_tint(inst.id);
             let look = self.looks.frame(theme, cx.basis, inst);
             let (r, unit, _) = names[i];
             // 名字签的位置只看框的上边：上边往上挪 lift，签就跟着上去，左右、宽度不变。
-            let pv = Pivot { rect: [r[0], r[1] - lift[i], r[2], r[3]], look, name: &snap.nodes[&item.node].title, tint: sp.spaces[space].tint.as_deref(), paper: &sp.papers[item.paper as usize], entries: &[], count: sp.spaces[space].children.len(), title: &no_title, cover: None, small: false, unit, opacity: o.xf.alpha, dpr: cx.dpr, seed: inst.id.seed() };
+            let no_title = |_: usize| "";
+            let pv = Pivot { rect: [r[0], r[1] - lift[i], r[2], r[3]], look, name: &snap.nodes[&item.node].title, tint: preview_tint.as_deref().or(sp.spaces[space].tint.as_deref()), paper: &sp.papers[item.paper as usize], entries: &[], count: sp.spaces[space].children.len(), title: &no_title, cover: None, small: false, unit, opacity: o.xf.alpha, dpr: cx.dpr, seed: inst.id.seed() };
             laid.names.push((inst.id, frame::tab(&mut layers.tabs, &pv, theme)));
         }
     }
@@ -192,6 +195,7 @@ impl Cards {
         if !overlaps(rect, cx.screen, 0.0) {
             return None;
         }
+        let preview_tint = self.looks.preview_tint(inst.id);
         let look = self.looks.frame(theme, basis, inst);
         let children = &sp.spaces[space].children;
         // 封面照：框里第一张渲染器解得开的图。
@@ -199,7 +203,7 @@ impl Cards {
         // 索引卡上的子项标题：frame.rs 只为写得下的那几行来取。
         let title_of = |c: usize| snap.nodes[&sp.items[c].node].title.as_str();
         let paper = &sp.papers[item.paper as usize];
-        let tint = sp.spaces[space].tint.as_deref();
+        let tint = preview_tint.as_deref().or(sp.spaces[space].tint.as_deref());
         let pv = Pivot { rect, look, name: &snap.nodes[&item.node].title, tint, paper, entries: children, count: children.len(), title: &title_of, cover, small: p.small, unit: cx.unit_of(p.k), opacity: p.alpha * fade, dpr: cx.dpr, seed: inst.id.seed() };
         let out = if cx.hovered == Some(inst.id) { &mut layers.top } else { &mut layers.items };
         if cx.far != Far::Near {

@@ -143,6 +143,8 @@ pub struct Live {
     pub alt: bool,
     /// egui 要求的下一次重绘时间（光标闪烁）。
     pub next_repaint: Option<Instant>,
+    /// 待合并的窗口尺寸：拖改大小或最大化/还原连发多次 Resized 时，只在真正画那一帧前重建一次交换链。
+    pending_size: Option<[u32; 2]>,
     pub start: Instant,
 }
 
@@ -160,22 +162,25 @@ impl ApplicationHandler<Changed> for App {
         kb_theme::watch(self.files.layers.clone(), move || {
             let _ = proxy.send_event(Changed::Theme);
         });
+        let wake_win = window.clone();
         self.live = Some(Live {
             egui: Egui::new(&window, &self.theme),
             window,
             surface,
             uin: UiInput::default(),
-            stage: Stage::new(Board::new(self.space).background(), view),
+            stage: Stage::new(Board::new(self.space).background(), view).with_wake(move || wake_win.request_redraw()),
             cursor: None,
             shift: false,
             ctrl: false,
             alt: false,
             next_repaint: None,
+            pending_size: None,
             start: Instant::now(),
         });
     }
 
     fn user_event(&mut self, _: &ActiveEventLoop, event: Changed) {
+        let mut redraw = true;
         match event {
             Changed::Theme => self.reload_theme(),
             Changed::ThemeLoaded(loaded) => {
@@ -190,7 +195,8 @@ impl ApplicationHandler<Changed> for App {
                 }
             }
             Changed::Data if self.out.pending == 0 => self.take_snap(),
-            Changed::Data | Changed::Ai => {}
+            Changed::Data => redraw = false,
+            Changed::Ai => {}
             // 后台整理主动推来的会话列表：不是哪个请求的回复，不占 pending，也不换快照（数据变了 Changed::Data 会来）。
             // 导入、导出线程推来的进度同理。
             Changed::Applied(r @ (Reply::Sessions(..) | Reply::Transfer(..))) => self.reply(r),
@@ -206,14 +212,17 @@ impl ApplicationHandler<Changed> for App {
                 self.reply(r);
             }
         }
-        if let Some(l) = &self.live {
+        if let (true, Some(l)) = (redraw, &self.live)
+            && l.window.is_minimized() != Some(true)
+        {
             l.window.request_redraw();
         }
     }
 
     fn window_event(&mut self, el: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         let Some(l) = self.live.as_mut() else { return };
-        let consumed = l.egui.on_event(&l.window, &event);
+        let egui_resp = l.egui.on_event(&l.window, &event);
+        let consumed = egui_resp.consumed;
         let typing = l.egui.ctx().egui_wants_keyboard_input();
         l.uin.on_event(&event, l.stage.view.dpr as f32, typing, l.shift);
         let redraw = match event {
@@ -224,7 +233,8 @@ impl ApplicationHandler<Changed> for App {
             // 最小化时尺寸是 0：视口、surface 都不动（白板按 0 大小裁剪会清掉展开和层级，还原时整片重算、动画重放）。
             WindowEvent::Resized(s) if s.width == 0 || s.height == 0 => false,
             WindowEvent::Resized(s) => {
-                l.surface.resize(s.width, s.height);
+                // 合并连发的 Resized：尺寸先记下，真正画这一帧时再配一次交换链，避免拖动边框或最大化还原时连着堵 GPU 队列。
+                l.pending_size = Some([s.width, s.height]);
                 l.stage.view.size = [s.width as f64, s.height as f64];
                 true
             }
@@ -242,24 +252,31 @@ impl ApplicationHandler<Changed> for App {
                 l.cursor = None;
                 true
             }
-            // 最小化时不画：还原时窗口发 Resized，接着原样画。
-            WindowEvent::RedrawRequested if l.window.is_minimized() == Some(true) => false,
+            // 最小化时不画、不续光标闪烁：还原时窗口发 Resized，接着原样画。
+            WindowEvent::RedrawRequested if l.window.is_minimized() == Some(true) => {
+                l.next_repaint = None;
+                false
+            }
             WindowEvent::RedrawRequested => {
                 self.redraw();
                 false
             }
             e => self.to_page(Event::Window(&e, consumed)),
         };
-        if let (true, Some(l)) = (redraw, &self.live) {
+        if let (true, Some(l)) = (redraw || egui_resp.repaint, &self.live)
+            && l.window.is_minimized() != Some(true)
+        {
             l.window.request_redraw();
         }
     }
 
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {
-        let blink = self.live.as_ref().and_then(|l| l.next_repaint);
         if self.close_at.is_some_and(|t| Instant::now() >= t) {
             return el.exit();
         }
+        // 最小化时不跑闪烁定时器，否则 RedrawRequested 被挡掉、next_repaint 永远不清，事件循环会空转吃满 CPU。
+        let minimized = self.live.as_ref().is_some_and(|l| l.window.is_minimized() == Some(true));
+        let blink = if minimized { None } else { self.live.as_ref().and_then(|l| l.next_repaint) };
         if let (Some(t), Some(l)) = (blink, &self.live)
             && Instant::now() >= t
         {
@@ -311,6 +328,9 @@ impl App {
     fn redraw(&mut self) {
         let page = &mut self.pages[self.page];
         let Some(l) = self.live.as_mut() else { return };
+        if let Some([w, h]) = l.pending_size.take() {
+            l.surface.resize(w, h);
+        }
         // 换上后台做好的白板缓存（旧的送回后台释放）。
         if page.wants_board() {
             l.stage.take_built();

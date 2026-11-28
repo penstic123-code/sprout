@@ -43,11 +43,14 @@ pub struct Search {
     pub picked: Option<Id>,
     /// 选定要打开的对话；intents.rs 取走，交给聊天栏。
     pub picked_chat: Option<Id>,
+    /// 在闪卡页打开搜索时只搜闪卡，不搜普通笔记和对话。
+    pub flashcards_only: bool,
 }
 
 impl Search {
-    pub fn show(&mut self) {
+    pub fn show(&mut self, flashcards_only: bool) {
         self.open = true;
+        self.flashcards_only = flashcards_only;
     }
 
     /// 这一帧该发的查询：字变了、没有在路上的。清空了就直接清掉结果。
@@ -66,7 +69,11 @@ impl Search {
         Some(q)
     }
 
-    pub fn found(&mut self, query: String, mut hits: Vec<Hit>, chats: Vec<ChatHit>, snap: &Snapshot, theme: &Theme) {
+    pub fn found(&mut self, query: String, mut hits: Vec<Hit>, mut chats: Vec<ChatHit>, snap: &Snapshot, theme: &Theme) {
+        if self.flashcards_only {
+            hits.retain(|h| snap.nodes.get(&h.id).is_some_and(|n| kb_domain::deck::mark(snap, n).is_some()));
+            chats.clear();
+        }
         for h in &mut hits {
             h.tag_color = h.region_id.and_then(|r| theme.region_solid(snap.regions.get(&r)?.style.as_deref())).map(|c| c.0);
         }

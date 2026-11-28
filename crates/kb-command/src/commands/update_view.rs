@@ -74,7 +74,11 @@ impl Command for UpdateView {
         }
         v.source = a.source.unwrap_or(v.source);
         v.show = a.show.unwrap_or(v.show);
-        v.span = a.span.or(v.span);
+        v.span = if matches!(v.show, Show::Calendar | Show::Timeline) {
+            a.span.or(v.span)
+        } else {
+            a.span
+        };
         if let Some(q) = a.query {
             if let Some(name) = &q.view {
                 cx.settings.views.get(name).ok_or_else(|| format!("没有这个存好的查询：{name}"))?;

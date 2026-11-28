@@ -45,7 +45,7 @@ impl Command for Inbox {
         let chars = cx.settings.inbox.text_chars;
         let items: Vec<Value> = rows.cards.iter().map(|id| item(cx, *id, chars)).collect();
         let groups: Vec<Value> = rows.groups.unwrap_or_default().into_iter().map(|(v, ids)| json!({ "value": v, "items": ids })).collect();
-        Ok(Plan::read(json!({ "waiting": rows.cards.len(), "items": items, "groups": groups, "boards": boards(cx.snap) })))
+        Ok(Plan::read(json!({ "waiting": rows.cards.len(), "items": items, "groups": groups, "boards": boards(cx.snap, &cx.settings.space.default_board) })))
     }
 }
 
@@ -63,8 +63,8 @@ pub(super) fn spot(cx: &Cx, region: Id) -> [f64; 2] {
     crate::spot::free_in(cx.snap, &cx.settings.space, region, None, None, cx.settings.space.slot)
 }
 
-/// 收集盒里的白板：区域上有卡、而且全是草稿；加上没保留的演示板（带 frame）。新的在前（区域 id 里的时间）。first：开它时镜头对准的那张；book：读书白板的书卡（别的白板是 null）。
-fn boards(snap: &Snapshot) -> Vec<Value> {
+/// 收集盒里的白板：区域上有卡、而且全是草稿（主白板不算收集盒白板）；加上没保留的演示板（带 frame）。新的在前（区域 id 里的时间）。first：开它时镜头对准的那张；book：读书白板的书卡（别的白板是 null）。
+fn boards(snap: &Snapshot, default_board: &str) -> Vec<Value> {
     let mut on: HashMap<Id, Vec<Id>> = HashMap::new();
     for i in snap.instances.iter().filter(|i| !kb_domain::demo::hidden(snap, i)) {
         on.entry(i.region).or_default().push(i.node);
@@ -74,6 +74,9 @@ fn boards(snap: &Snapshot) -> Vec<Value> {
         .into_iter()
         .filter_map(|(r, nodes)| {
             let region = snap.regions.get(&r)?;
+            if region.name == default_board {
+                return None;
+            }
             let notes: HashSet<Id> = nodes.iter().copied().filter(|n| snap.nodes.contains_key(n)).collect();
             let draft = !notes.is_empty() && notes.iter().all(|n| snap.nodes[n].status == Status::Draft);
             // 读书白板：卡是同一本书的摘录（`excerpt_of`），带上书卡 id，收集盒点开它回这本书的阅读页（reading.md 第 2 节）。

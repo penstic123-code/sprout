@@ -6,8 +6,8 @@ use std::path::PathBuf;
 use kb_domain::{Id, Snapshot};
 use serde_json::{json, Value};
 
-/// 工具条"框"新建的框的名字。
-const NEW_FRAME: &str = "新区域";
+/// 工具条"白板"新建的子白板的默认名字。
+const NEW_FRAME: &str = "新白板";
 
 /// 浮条的一下 → 每个实例一步 style（覆盖没变的不写），和解析不了、没改的实例个数。
 /// 合并放在这里而不是 style 命令里：命令层只存文本、不认识主题的覆盖格式。
@@ -79,16 +79,19 @@ pub fn place_args(snap: &Snapshot, node: Value, pos: [f64; 2], here: Option<Id>,
     }
 }
 
-/// "框"的 batch：建框（"$0"）、放在 ids 的正中（"$1" 是放好的实例）、ids 各自挪进去。
+/// "白板"的 batch：建子白板（"$0"，kind = group，空着也是框）、放在 ids 的正中（"$1" 是放好的实例；ids 为空就放在 at）、ids 各自挪进去。
 /// 挪进去的局部坐标就用它们在 here 空间里的位置：框的局部原点由排版按子项算（kb-layout），彼此的位置不变。
-pub fn frame_steps(snap: &Snapshot, geometry: kb_layout::space::Geometry, ids: &[Id], here: Option<Id>) -> Vec<Value> {
+pub fn frame_steps(snap: &Snapshot, geometry: kb_layout::space::Geometry, ids: &[Id], here: Option<Id>, at: [f64; 2]) -> Vec<Value> {
     let spaces = kb_layout::space::Spaces::of(snap, geometry);
-    let at: Vec<(Id, [f64; 2])> = snap.instances.iter().filter(|i| ids.contains(&i.id)).map(|i| (i.id, spaces.convert(i.parent, here, i.pos))).collect();
-    let n = at.len() as f64;
-    let mid = at.iter().fold([0.0, 0.0], |c, (_, p)| [c[0] + p[0] / n, c[1] + p[1] / n]);
-    let moves = at.iter().map(|(id, p)| json!({ "name": "move", "args": { "instance": id, "pos": p, "parent": "$1" } }));
-    let head = [json!({ "name": "create", "args": { "title": NEW_FRAME } }), json!({ "name": "place", "args": place_args(snap, json!("$0"), mid, here, None) })];
-    if at.is_empty() { Vec::new() } else { head.into_iter().chain(moves).collect() }
+    let kids: Vec<(Id, [f64; 2])> = snap.instances.iter().filter(|i| ids.contains(&i.id)).map(|i| (i.id, spaces.convert(i.parent, here, i.pos))).collect();
+    let n = kids.len() as f64;
+    let mid = if kids.is_empty() { at } else { kids.iter().fold([0.0, 0.0], |c, (_, p)| [c[0] + p[0] / n, c[1] + p[1] / n]) };
+    let moves = kids.iter().map(|(id, p)| json!({ "name": "move", "args": { "instance": id, "pos": p, "parent": "$1" } }));
+    let head = [
+        json!({ "name": "create", "args": { "title": NEW_FRAME, "kind": kb_domain::board::KIND } }),
+        json!({ "name": "place", "args": place_args(snap, json!("$0"), mid, here, None) }),
+    ];
+    head.into_iter().chain(moves).collect()
 }
 
 pub fn drop_moves(snap: &Snapshot, geometry: kb_layout::space::Geometry, ids: &[Id], delta: [f64; 2], here: Option<Id>, into: Option<Id>) -> Vec<Value> {

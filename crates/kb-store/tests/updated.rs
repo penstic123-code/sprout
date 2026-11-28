@@ -60,3 +60,24 @@ fn updated_follows_edits_rebuilds_and_undo_moves_forward() {
     drop(conn);
     assert_eq!(Vault::open(&dir).unwrap().snapshot().updated[&a], now);
 }
+
+/// 别的分支（如 paperdesk）往 op_log 写了本分支不认识的状态值（trashed）：派生表重建时照常打开、不崩溃。
+#[test]
+fn updated_refill_ignores_unknown_status_variants() {
+    let dir = temp("updated-trashed");
+    let vault = Arc::new(Vault::open(&dir).unwrap());
+    let e = Engine::new(vault.clone(), Settings::load(None).unwrap());
+    let a = id(&e.exec("create", json!({ "title": "甲" }), &Ctx::new(Actor::Cli)).unwrap());
+    drop((e, vault));
+
+    let conn = rusqlite::Connection::open(dir.join(".kb/kb.sqlite")).unwrap();
+    let forward = json!([{ "Note": { "before": null, "after": { "node": { "id": a.to_string(), "status": "trashed" } } } }]).to_string();
+    conn.execute("INSERT INTO op_log VALUES(99,'op-pd','user',NULL,NULL,'done',?1,'')", [forward]).unwrap();
+    conn.execute_batch("UPDATE meta SET v=11 WHERE k='derived';").unwrap();
+    drop(conn);
+
+    let vault = Vault::open(&dir).unwrap();
+    assert_eq!(vault.snapshot().updated[&a], 99);
+    drop(vault);
+    let _ = std::fs::remove_dir_all(&dir);
+}

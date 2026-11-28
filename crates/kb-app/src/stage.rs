@@ -25,6 +25,8 @@ pub struct Stage {
     /// 裁剪缓存的后台重建（换级、换层、聚焦、新快照时，一万节点几十毫秒，不能落在一帧里）。
     /// 做好的缓存交给白板，相机换坐标系、找框都按白板正在画的那份（`Board::drawn`），不按界面手里可能更新的快照。
     cull: Latest<Cull>,
+    /// 后台缓存算好后唤醒窗口重画的回调（避免界面线程满帧轮询）。
+    wake: Option<Arc<dyn Fn() + Send + Sync>>,
     /// 上一帧画出来的白板图元（`keep` 交回的）、这一帧白板占交出去那份的前多少项、正在走的交叉淡化。
     last: Vec<Prim>,
     board_len: usize,
@@ -34,7 +36,12 @@ pub struct Stage {
 
 impl Stage {
     pub fn new(board: Board, view: Viewport) -> Self {
-        Stage { board, camera: Camera::default(), view, cull: Latest::default(), last: Vec::new(), board_len: 0, fade: None, reduced: false }
+        Stage { board, camera: Camera::default(), view, cull: Latest::default(), wake: None, last: Vec::new(), board_len: 0, fade: None, reduced: false }
+    }
+
+    pub fn with_wake(mut self, wake: impl Fn() + Send + Sync + 'static) -> Self {
+        self.wake = Some(Arc::new(wake));
+        self
     }
 
     /// 换上一份缓存（后台做好的，或截图当场建好的）；换下来的旧缓存送回后台释放。
@@ -71,7 +78,10 @@ impl Stage {
             self.camera.follow(frame.enter, frame.exit, &mut self.view, c, focus);
         }
         if let Some(job) = self.board.take_job() {
-            self.cull.submit(move || job.run());
+            match self.wake.clone() {
+                Some(wake) => self.cull.submit_waking(move || job.run(), move || wake()),
+                None => self.cull.submit(move || job.run()),
+            }
         }
         if let Some((dir, at)) = self.camera.take_switch()
             && !self.last.is_empty()
@@ -97,7 +107,10 @@ impl Stage {
             }
             None => {
                 items.truncate(self.board_len);
-                self.last = items;
+                let old = std::mem::replace(&mut self.last, items);
+                if !old.is_empty() {
+                    self.cull.discard(old);
+                }
             }
         }
     }

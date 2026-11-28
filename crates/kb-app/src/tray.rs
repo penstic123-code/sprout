@@ -8,14 +8,10 @@ use kb_ui::geom::contains;
 use std::{cmp::Reverse, collections::HashSet};
 
 
-use kb_domain::{Id, Snapshot};
+use kb_domain::Id;
 use kb_motion::Motion;
-use kb_scene::{
-    Viewport,
-    draw::{Prim, Rect},
-};
+use kb_scene::draw::{Prim, Rect};
 use kb_ui::{Event, Flags, Icon, Ui};
-use serde_json::json;
 
 use crate::{
     inbox_page::{
@@ -26,7 +22,6 @@ use crate::{
     layers::{self, COVER},
     paint,
     measure::Measure,
-    ops::Request,
     overlays::PageIn,
 };
 
@@ -35,6 +30,7 @@ struct Press {
     id: Id,
     from: [f32; 2],
     grab: [f32; 2],
+    size: [f32; 2],
     dragging: bool,
 }
 
@@ -46,10 +42,11 @@ pub struct Tray {
     /// 一行卡往左滚了多少（物理像素）。
     scroll: f32,
     press: Option<Press>,
-    /// 松手落在白板上、还没发出去的那张：（卡 id，松手处）。
+    /// 松手落在白板上、还没发出去的那张：（卡 id，松手处屏幕中心）。
     dropped: Option<(Id, [f32; 2])>,
-    /// 已放上白板、数据还没回来的卡（先藏起来，回来后收集盒里没有它就移掉）。
+    /// 已放上白板、数据还没回来的卡（收集盒下一次数据回来就清空，避免 place 失败后卡片永久消失）。
     placed: HashSet<Id>,
+    placed_serial: u64,
     motion: Motion<f32>,
     /// 这一帧升起了几成（`rise` 推好，`frame` 和工具条都读这一份）。
     up: f32,
@@ -82,11 +79,9 @@ impl Tray {
         std::mem::take(&mut self.open)
     }
 
-    /// 松手落在白板上的那张卡：发 `place`（和收集盒页的照建议放同一条命令，一次撤销），位置换成当前空间里的坐标。
-    pub fn take_drop(&mut self, snap: &Snapshot, view: &Viewport, here: Option<Id>) -> Option<Request> {
-        let (node, at) = self.dropped.take()?;
-        let pos = view.to_world([at[0] as f64, at[1] as f64]);
-        Some(Request::Act("place", crate::board_steps::place_args(snap, json!(node), pos, here, None)))
+    /// 松手落在白板上的那张卡：（卡 id，屏幕像素中心），由白板页面按落点算目标框和坐标后发 `place`。
+    pub fn take_drop(&mut self) -> Option<(Id, [f32; 2])> {
+        self.dropped.take()
     }
 
     /// 这一帧点了什么：把手收起，小圆钮去收集盒页。
@@ -127,10 +122,13 @@ impl Tray {
         ui.prims([Prim::Fill { rect: [mid - hw / 2.0, cy - hh / 2.0, mid + hw / 2.0, cy + hh / 2.0], radius: hh / 2.0, corner: 1.0, color: handle.fill.0 }]);
         ui.icon_button_as(id("inbox"), r.inbox, Icon::Inbox, "toolbar_glyph", Flags::default());
 
-        // 卡：收集盒页那份数据，新的在前；放上白板还没回数据的先藏。
+        // 卡：收集盒页那份数据，新的在前；放上白板还没回数据的先藏，数据一刷新就清空（防止命令失败时卡永久消失）。
         inbox.refresh(f);
         let data = &inbox.data;
-        self.placed.retain(|p| data.items.iter().any(|i| i.id == *p));
+        if inbox.serial() != self.placed_serial {
+            self.placed.clear();
+            self.placed_serial = inbox.serial();
+        }
         let key = RowKey { serial: inbox.serial(), theme: theme.version, dpr: d.to_bits(), placed: self.placed.len() };
         let spec = paint::style(theme, &["inbox_card_tray"], None);
         let cw = spec.size[0] * d;
@@ -162,7 +160,13 @@ impl Tray {
         if f.input.pressed
             && let (Some(i), Some(p)) = (hit, pointer)
         {
-            self.press = Some(Press { id: whats[i].id(), from: p, grab: [p[0] - rects[i][0], p[1] - rects[i][1]], dragging: false });
+            self.press = Some(Press {
+                id: whats[i].id(),
+                from: p,
+                grab: [p[0] - rects[i][0], p[1] - rects[i][1]],
+                size: [rects[i][2] - rects[i][0], rects[i][3] - rects[i][1]],
+                dragging: false,
+            });
         }
         let threshold = paint::style(theme, &["tray_ghost"], None).padding * d;
         if let (Some(pr), Some(p)) = (&mut self.press, pointer)
@@ -178,8 +182,11 @@ impl Tray {
         {
             match (pr.dragging, pointer) {
                 (true, Some(p)) if p[1] < r.panel[1] && contains(f.area, p) => {
-                    self.dropped = Some((pr.id, p));
+                    // 按幽灵卡中心算落点，卡放下去正好落在鼠标拖着的位置。
+                    let center = [p[0] - pr.grab[0] + pr.size[0] / 2.0, p[1] - pr.grab[1] + pr.size[1] / 2.0];
+                    self.dropped = Some((pr.id, center));
                     self.placed.insert(pr.id);
+                    self.placed_serial = inbox.serial();
                 }
                 (false, _) => inbox.out.extend(whats.iter().find(|w| w.id() == pr.id).map(pick)),
                 _ => {}

@@ -1,7 +1,15 @@
 //! "一块白板"认哪几种 id（design/ai-demo.md「目标白板」）：根空间里的区域（白板）、框实例（子白板）、
 //! 演示板的枢纽卡（经它的框实例）。聊天的目标白板、步骤块的 `board`、可搜索的白板列表都按这里认，不各写一套。
 
-use crate::{demo, Id, Snapshot};
+use crate::{demo, Id, Node, Snapshot};
+
+/// 用户新建子白板（空框）的枢纽卡 kind；空着时 kb-layout 也把它当框画出来，可拖卡进去、可双击飞进去。
+pub const KIND: &str = "group";
+
+/// 这张枢纽卡即使还没有子卡也是一块白板（新建的空子白板，或 AI 演示板）。
+pub fn is_board(node: &Node) -> bool {
+    node.kind == KIND || demo::is_demo(node)
+}
 
 /// 一块白板落在哪个空间：区域的根空间，或某个框实例里面。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,7 +52,7 @@ pub fn all(snap: &Snapshot) -> Vec<(Id, String)> {
     let mut frames: Vec<(Id, String)> = snap
         .instances
         .iter()
-        .filter(|i| parents.contains(&i.id) || snap.nodes.get(&i.node).is_some_and(demo::is_demo))
+        .filter(|i| parents.contains(&i.id) || snap.nodes.get(&i.node).is_some_and(is_board))
         .filter_map(|i| Some((i.id, snap.nodes.get(&i.node)?.title.clone())))
         .collect();
     frames.sort_by(|a, b| a.1.cmp(&b.1));

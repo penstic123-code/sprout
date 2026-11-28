@@ -56,25 +56,57 @@ impl BlockMenu {
             self.0.open(at, Vec::new(), foot, block);
             return;
         };
-        let left = page_template::presets()
-            .iter()
-            .filter(|p| p.block.kind == view::KIND)
-            .filter_map(|p| {
-                let v: View = serde_json::from_value(p.block.data.clone()).ok()?;
-                let here = v.source == view.source && v.query == view.query;
-                // 换了来源，原来的画法配不上就换成这一项自己的。
-                let show = if v.source.fits(view.show) { view.show } else { v.show };
-                // 整份预设照原样带上（以后预设多了字段也跟着走）；只有 show 可能保留当前画法，limit 不写出来的是"不限"，要明说 0 才会清掉旧的。
+        // 左列"显示什么"只列互相独立的数据范围（不和右列"怎么排"重复，也不让多个预设同时命中）。
+        let scopes: [(&str, View); 6] = [
+            (
+                "全部",
+                serde_json::from_value(json!({ "title": "全部", "show": "list", "query": { "sort": [{ "key": "updated", "desc": true }] } })).expect("preset"),
+            ),
+            (
+                "今天",
+                serde_json::from_value(json!({ "title": "今天", "show": "list", "query": { "view": "today" } })).expect("preset"),
+            ),
+            (
+                "待办与日程",
+                serde_json::from_value(json!({ "title": "待办与日程", "show": "table", "query": { "filter": [{ "key": "due", "op": "exists" }], "sort": [{ "key": "due" }] }, "columns": ["due", "done"] })).expect("preset"),
+            ),
+            (
+                "最近",
+                serde_json::from_value(json!({ "title": "最近", "show": "gallery", "limit": 6, "query": { "sort": [{ "key": "updated", "desc": true }] } })).expect("preset"),
+            ),
+            (
+                "待确认",
+                serde_json::from_value(json!({ "title": "待确认", "source": "waiting", "show": "proposals" })).expect("preset"),
+            ),
+            (
+                "学习进度",
+                serde_json::from_value(json!({ "title": "学习进度", "source": "progress", "show": "bars" })).expect("preset"),
+            ),
+        ];
+        let left = scopes
+            .into_iter()
+            .filter_map(|(label, v)| {
+                let here = v.source == view.source && v.query == view.query && v.limit == view.limit;
+                // 换了来源、或从日历/时间线切到不限日期的"全部/最近"时，换成该预设自己的画法，避免切完变空白。
+                let needs_date = matches!(view.show, view::Show::Calendar | view::Show::Timeline);
+                let has_date = v.query.view.is_some() || v.query.query.filter.iter().any(|c| c.key == "due");
+                let show = if v.source.fits(view.show) && (!needs_date || has_date) { view.show } else { v.show };
                 let mut args = serde_json::to_value(&v).ok()?;
                 args["show"] = json!(show);
                 args["limit"] = json!(v.limit.unwrap_or(0));
-                Some(row(here, p.name.clone(), Act::View(args)))
+                Some(row(here, label.into(), Act::View(args)))
             })
             .collect();
         let right = view::SHOWS
             .into_iter()
             .filter(|s| view.source.fits(*s))
-            .map(|s| row(s == view.show, page_template::show_name(s).into(), Act::View(json!({ "show": s }))))
+            .map(|s| {
+                let mut args = json!({ "show": s });
+                if matches!(s, view::Show::Calendar | view::Show::Timeline) && view.span.is_none() {
+                    args["span"] = json!(view::Span::Month);
+                }
+                row(s == view.show, page_template::show_name(s).into(), Act::View(args))
+            })
             .collect();
         self.0.open(at, vec![Col { head: "显示什么", rows: left }, Col { head: "怎么排", rows: right }], foot, block);
     }

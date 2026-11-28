@@ -141,7 +141,6 @@ impl BoardPage {
         let shown = l.stage.board.drawn();
         let frame = |id: Id| shown.and_then(|c| c.spaces.at.get(&id).map(|&k| c.spaces.items[k].frame.is_some())).unwrap_or(false);
         match action {
-            Some(Action::Create(pos)) if !tree => self.create_at(cx, pos, None, None),
             Some(Action::Edit(inst)) if frame(inst) => self.fly_in(cx, inst),
             // 双击录音、视频卡是放 / 打开（design/canvas-objects.md「交互」播放），自由文字是原地编辑，别的卡打开编辑页（page_view.rs）。
             Some(Action::Edit(inst)) if card && !tree => self.open_card(cx, inst),
@@ -247,15 +246,24 @@ impl BoardPage {
         }
     }
 
-    /// 从 from 卡的连接点拖线、在 at 松手：松在同一个空间里的另一张卡上才连（跨空间的卡、框都不让连，松手没有任何动静）。
+    /// 从 from 卡的连接点拖线、在 at 松手：允许跨白板连卡、也允许连到另一个子白板（区域名或框身）。
     fn link(&mut self, cx: &mut Cx, from: Id, at: [f64; 2]) {
         let Some(l) = cx.live.as_deref() else { return };
-        let Some(to) = l.stage.board.index().top(at.map(|v| v as f32)).filter(|t| *t != from) else { return };
+        let pf = at.map(|v| v as f32);
+        let to = l
+            .stage
+            .board
+            .index()
+            .top(pf)
+            .or_else(|| l.stage.board.index().name_at(pf))
+            .or_else(|| l.stage.board.index().region_at(pf))
+            .filter(|t| *t != from);
+        let Some(to) = to else { return };
         let Some(sp) = l.stage.board.drawn().map(|c| &c.spaces) else { return };
         let (Some(&a), Some(&b)) = (sp.at.get(&from), sp.at.get(&to)) else { return };
-        if sp.items[a].space == sp.items[b].space && sp.items[b].frame.is_none() {
-            let (from, to) = (sp.items[a].node, sp.items[b].node);
-            cx.out.send(Request::Connect { from, to, ty: None, note: None });
+        let (from_node, to_node) = (sp.items[a].node, sp.items[b].node);
+        if from_node != to_node {
+            cx.out.send(Request::Connect { from: from_node, to: to_node, ty: None, note: None });
         }
     }
 
@@ -280,16 +288,14 @@ impl BoardPage {
         Self::frame_at(cx, cx.live.as_deref()?.cursor?.map(|v| v as f32), ids)
     }
 
-    /// 屏幕点 p 下面最深的那个框（ids 和它们里面的不算）；拖动松手、拖进文件、新建卡共用这一个判断。
-    fn frame_at(cx: &Cx, p: [f32; 2], ids: &HashSet<Id>) -> Option<Id> {
-        let l = cx.live.as_deref()?;
-        let c = l.stage.board.drawn()?;
+    /// 屏幕点 p 下面最深的那个框（ids 和它们里面的不算）；拖动松手、拖进文件、新建卡、托盘落卡共用这一个判断。
+    pub(crate) fn frame_at_board(board: &kb_scene::Board, p: [f32; 2], ids: &HashSet<Id>) -> Option<Id> {
+        let c = board.drawn()?;
         let (snap, sp) = (&c.snap, &c.spaces);
         let id = |k: usize| snap.instances[sp.items[k].inst].id;
         // 嵌了几层；自己或外面哪层是拖着的就不算。
         let depth = |k: usize| sp.ancestors(k).try_fold(0usize, |n, x| (!ids.contains(&id(x))).then_some(n + 1));
-        l.stage
-            .board
+        board
             .index()
             .within([p[0], p[1], p[0], p[1]])
             .into_iter()
@@ -297,6 +303,10 @@ impl BoardPage {
             .filter_map(|k| Some((depth(k)?, id(k))))
             .max_by_key(|&(n, _)| n)
             .map(|(_, f)| f)
+    }
+
+    fn frame_at(cx: &Cx, p: [f32; 2], ids: &HashSet<Id>) -> Option<Id> {
+        Self::frame_at_board(&cx.live.as_deref()?.stage.board, p, ids)
     }
 
     /// 建好后（Created 回来时）进入编辑。pos 是当前空间的坐标；落在展开的框里就进那个框（和拖进文件同一个判断 `frame_at`）。
@@ -316,13 +326,13 @@ impl BoardPage {
         _ = cx.out.send(Request::Create { pos, here, into, kind, style });
     }
 
-    /// 工具条的"白板"：把选中的卡收进一个新框（ops.rs `Request::Frame`，一次撤销）。框和它里面的卡一起选中时只收框。
+    /// 工具条的"白板"：选中了卡就把它们收进一个新框（框和它里面的卡一起选中时只收框）；什么都没选就在当前视野中心新建一块空白子白板（ops.rs `Request::Frame`，一次撤销）。
     pub fn frame_selected(&mut self, cx: &mut Cx) {
+        let area = self.board_area(cx);
         let Some(l) = cx.live.as_deref() else { return };
         let ids = l.stage.board.drawn().map_or_else(|| self.gesture.selected.clone(), |c| crate::board_steps::lifted(&c.snap, &self.gesture.selected));
-        if !ids.is_empty() {
-            cx.out.send(Request::Frame { ids: ids.into_iter().collect(), here: l.stage.camera.here() });
-        }
+        let at = l.stage.view.to_world([(area[0] + area[2]) / 2.0, (area[1] + area[3]) / 2.0]);
+        cx.out.send(Request::Frame { ids: ids.into_iter().collect(), here: l.stage.camera.here(), at });
     }
 
     /// 新建一张卡（N、底部工具条的"卡片"钮）：用工具条当前的卡面（toolbar.rs `card_style`），落在光标处（光标不在白板上——比如在工具条上——就在白板露出来的中间），

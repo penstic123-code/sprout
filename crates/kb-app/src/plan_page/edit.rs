@@ -31,8 +31,6 @@ pub enum Ending {
     /// 存；next = 接着写下一项（新项回车）。
     Save { next: bool },
     Cancel,
-    /// 空着的已有项按退格。
-    Delete,
 }
 
 impl ItemEdit {
@@ -101,10 +99,10 @@ pub fn show(ctx: &egui::Context, e: &mut ItemEdit, rect: Rect, theme: &Theme, dp
         };
     }
     if key(Key::Enter) {
-        return Ending::Save { next: e.is_new() };
+        return Ending::Save { next: false };
     }
-    if key(Key::Backspace) && was_empty {
-        return if e.is_new() { Ending::Cancel } else { Ending::Delete };
+    if key(Key::Backspace) && was_empty && e.is_new() {
+        return Ending::Cancel;
     }
     if resp.lost_focus() { Ending::Save { next: false } } else { Ending::Keep }
 }

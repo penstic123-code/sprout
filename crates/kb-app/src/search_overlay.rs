@@ -93,7 +93,8 @@ pub fn frame(ui: &mut Ui, p: &Pass, s: &Search) {
     let at = [g.input[0] + pad, g.input[1], g.input[0] + pad + icon, g.input[3]];
     ui.icon(at, Icon::Search, "search_group");
     if cards > 0 {
-        ui.label(g.group, &format!("卡片  {}", s.hits.len()), "search_group");
+        let label = if s.flashcards_only { format!("闪卡  {}", s.hits.len()) } else { format!("卡片  {}", s.hits.len()) };
+        ui.label(g.group, &label, "search_group");
     }
     if let Some(r) = g.chat_group {
         ui.label(r, &format!("会话  {}", s.chats.len()), "search_group");

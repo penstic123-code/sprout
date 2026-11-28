@@ -108,8 +108,8 @@ pub enum Request {
     SetProps { nodes: Vec<Id>, props: Vec<(String, String)> },
     /// 把卡拖到视图里的一张卡上（目标树的节点、规划页的中期目标）：挂到它下面、断开旧的目标父级（reparent）。一次动作，可撤销。
     Reparent { nodes: Vec<Id>, to: Id },
-    /// 白板工具条的"框"：新建一个框放在这些实例的正中（here 空间的坐标），把它们挪进去。建、放、挪是一个 batch，一次撤销。
-    Frame { ids: Vec<Id>, here: Option<Id> },
+    /// 白板工具条的"白板"：新建一个子白板放在这些实例的正中（here 空间的坐标；ids 为空则放在 at），把它们挪进去。建、放、挪是一个 batch，一次撤销。
+    Frame { ids: Vec<Id>, here: Option<Id>, at: [f64; 2] },
     /// 演示板的"保留"（design/ai-demo.md）：变成主白板上的普通子白板，一次撤销。centre = 当前镜头中心（根空间坐标），板里的卡在主白板上都没有时的近点。
     KeepDemo { board: Id, centre: [f64; 2] },
     /// 演示板的"拿掉"：开这块板的那一轮还在撤销栈顶（且没改板外的卡）就撤销它，否则一次用户删除（demo_steps.rs `remove`），一次撤销拿回。
@@ -338,8 +338,8 @@ impl Worker {
                 self.batch(steps::reparent(&nodes, to));
             }
             Request::Create { pos, here, into, kind, style } => return Reply::Created(self.create(&snap, pos, here, into, kind, style)),
-            Request::Frame { ids, here } => {
-                self.batch(steps::frame_steps(&snap, self.engine.settings().space.geometry(), &ids, here));
+            Request::Frame { ids, here, at } => {
+                self.batch(steps::frame_steps(&snap, self.engine.settings().space.geometry(), &ids, here, at));
             }
             Request::Discard(node) => self.discard(&snap, node),
             Request::KeepDemo { board, centre } => {

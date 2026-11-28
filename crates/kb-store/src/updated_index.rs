@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use kb_domain::{Change, Id};
+use kb_domain::Id;
 use rusqlite::{params, Connection};
 
 use crate::err::{fail, Res};
@@ -36,15 +36,21 @@ pub fn refill(c: &Connection) -> Res<()> {
     let mut st = c.prepare("SELECT rev, forward FROM op_log ORDER BY rev").map_err(fail)?;
     let rows: Vec<(i64, String)> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).map_err(fail)?.collect::<Result<_, _>>().map_err(fail)?;
     for (rev, forward) in rows {
-        for ch in serde_json::from_str::<Vec<Change>>(&forward).map_err(fail)? {
-            if let Change::Note { before, after } = ch {
-                match after {
-                    Some(n) => put(c, n.node.id, rev as u64)?,
-                    None => del(c, before.expect("删除必有改前").node.id)?,
-                }
+        let list: Vec<serde_json::Value> = serde_json::from_str(&forward).map_err(fail)?;
+        for ch in &list {
+            if let Some((id, alive)) = note_change(ch) {
+                if alive { put(c, id, rev as u64)? } else { del(c, id)? }
             }
         }
     }
     c.execute("INSERT INTO meta VALUES('updated_filled', 1)", []).map_err(fail)?;
     Ok(())
+}
+
+/// 从 op_log 的一条 Change JSON 里只抽 `Note` 的 id（改后存在 = 更新，只有改前 = 删除）。
+/// 不整条反序列化 `kb_domain::Change`：库里可能混有别的分支（如 paperdesk 的 `trashed` 状态）写过的历史记录，重算 updated 派生表时不该被不认识的新枚举值挡住启动。
+fn note_change(v: &serde_json::Value) -> Option<(Id, bool)> {
+    let note = v.get("Note")?;
+    let id = |side: &str| note.get(side)?.get("node")?.get("id")?.as_str()?.parse().ok();
+    if let Some(id) = id("after") { Some((id, true)) } else { Some((id("before")?, false)) }
 }

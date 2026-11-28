@@ -214,9 +214,9 @@ fn paint(ui: &mut Ui, theme: &Theme, b: &Book, rc: Rect, t: f32, bg: Rgba, d: f3
         let part = format!("read_cover_{tone}");
         let s = theme.ui_style(&part, &[]);
         let p = s.padding * d;
-        // label 左边自己留 padding，框从封面左边起。
+        // draw_spans 左右各扣一次 padding，右边直接给 rc[2] 不再重复扣；左边让出书脊弧面，高度给够以便长书名自然换行。
         let (name, fade) = theme.shown_title(&b.title);
-        ui.label_faded([rc[0], rc[1] + p, rc[2] - p, rc[1] + p + s.size[1] * d], name, &part, fade);
+        ui.label_faded([rc[0] + edge, rc[1] + p, rc[2], rc[3] - p], name, &part, fade);
     }
     if turning {
         ui.prims([Prim::Unlayer]);

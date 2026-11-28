@@ -116,7 +116,7 @@ pub fn run(s: &mut Shooter, theme: &Theme, engine: &Engine, snap: &Arc<Snapshot>
             })
             .collect();
         w.search.query = query.clone();
-        w.search.show();
+        w.search.show(false);
         w.search.found(query, hits, Vec::new(), snap, theme);
         w.settle();
         w.shoot(s, &format!("full/{tag}-search"));
@@ -170,7 +170,7 @@ impl<'a> Win<'a> {
         }
         let here = self.stage.camera.here();
         self.spot.poll(here);
-        self.tree.sync(snap, theme, (here, config));
+        self.tree.sync(snap, theme, (here, config), || {});
         let ui = kb_scene::Ui { selected: &self.selected, shift: self.motion.offsets(), focus: spotlight::arranged(&self.spot, &self.tree, here), ..plain(None) };
         let frame = self.stage.draw(snap, theme, &ui, self.tree.view(here).map(|f| &f.at), self.now);
         let dpr = self.stage.view.dpr as f32;

@@ -9,51 +9,67 @@ use vello::{
 
 use crate::{images::Images, text::TextCache, tiles::Tiles};
 
+/// 每帧复用的临时路径缓冲，避免每个圆角/虚线/折线图元都在界面线程上分配新 Vec。
+#[derive(Default)]
+pub struct Scratch {
+    path: BezPath,
+    ring: Vec<Point>,
+}
+
 /// turns 是 Turn/Unturn、Layer/Unlayer 叠起来的变换栈（空 = 不变换）；每个图元按栈顶的变换画，图元本身不改。
 /// images 是 None（没接知识库的渲染器：基准、控件图库）时不画位图。
-pub fn prim(scene: &mut Scene, text: &mut TextCache, tiles: &mut Tiles, images: Option<&mut Images>, turns: &mut Vec<Affine>, p: &Prim) {
+pub fn prim(scene: &mut Scene, text: &mut TextCache, tiles: &mut Tiles, images: Option<&mut Images>, turns: &mut Vec<Affine>, scratch: &mut Scratch, p: &Prim) {
     let id = turns.last().copied().unwrap_or(Affine::IDENTITY);
     match p {
         Prim::Fill { rect, radius, corner, color } => match sharp(rect, *radius) {
             Some(r) => scene.fill(Fill::NonZero, id, Color::new(*color), None, &r),
-            None if *corner > 1.0 => scene.fill(Fill::NonZero, id, Color::new(*color), None, &smooth(rect, *radius, *corner)),
+            None if *corner > 1.0 => {
+                smooth(&mut scratch.path, rect, *radius, *corner);
+                scene.fill(Fill::NonZero, id, Color::new(*color), None, &scratch.path)
+            }
             None => scene.fill(Fill::NonZero, id, Color::new(*color), None, &rounded(rect, *radius)),
         },
         Prim::Stroke { rect, radius, corner, color, width, dash } => {
             let stroke = Stroke::new(*width as f64);
             // 周期不到 DASH_MIN 像素的虚线（远看）分辨不出一段段，按实线画。
             if dash[0] + dash[1] >= DASH_MIN {
-                scene.stroke(&stroke, id, Color::new(*color), None, &dashed(rect, *radius, *dash))
+                dashed(scratch, rect, *radius, *dash);
+                scene.stroke(&stroke, id, Color::new(*color), None, &scratch.path)
             } else if let Some(r) = sharp(rect, *radius) {
                 scene.stroke(&stroke, id, Color::new(*color), None, &r)
             } else if *corner > 1.0 {
-                scene.stroke(&stroke, id, Color::new(*color), None, &smooth(rect, *radius, *corner))
+                smooth(&mut scratch.path, rect, *radius, *corner);
+                scene.stroke(&stroke, id, Color::new(*color), None, &scratch.path)
             } else {
                 scene.stroke(&stroke, id, Color::new(*color), None, &rounded(rect, *radius))
             }
         }
         Prim::Line { points, color, width } => {
             let stroke = Stroke::new(*width as f64).with_caps(Cap::Round).with_join(Join::Round);
-            scene.stroke(&stroke, id, Color::new(*color), None, &path(std::slice::from_ref(points), false));
+            fill_path(&mut scratch.path, std::slice::from_ref(points), false);
+            scene.stroke(&stroke, id, Color::new(*color), None, &scratch.path);
         }
-        Prim::Poly { rings, color } => scene.fill(Fill::NonZero, id, Color::new(*color), None, &path(rings, true)),
+        Prim::Poly { rings, color } => {
+            fill_path(&mut scratch.path, rings, true);
+            scene.fill(Fill::NonZero, id, Color::new(*color), None, &scratch.path)
+        }
         Prim::Area { rings, paint } => {
-            let shape = path(rings, true);
+            fill_path(&mut scratch.path, rings, true);
             match paint {
-                Paint::Solid(c) => scene.fill(Fill::NonZero, id, Color::new(*c), None, &shape),
+                Paint::Solid(c) => scene.fill(Fill::NonZero, id, Color::new(*c), None, &scratch.path),
                 Paint::Radial { center, radius, stops } => {
                     let g = Gradient::new_radial((center[0] as f64, center[1] as f64), *radius)
                         .with_stops(stops.map(|(t, c)| (t, Color::new(c))));
-                    scene.fill(Fill::NonZero, id, &g, None, &shape)
+                    scene.fill(Fill::NonZero, id, &g, None, &scratch.path)
                 }
                 Paint::Linear { from, to, stops } => {
                     let g = Gradient::new_linear((from[0] as f64, from[1] as f64), (to[0] as f64, to[1] as f64))
                         .with_stops(stops.map(|(t, c)| (t, Color::new(c))));
-                    scene.fill(Fill::NonZero, id, &g, None, &shape)
+                    scene.fill(Fill::NonZero, id, &g, None, &scratch.path)
                 }
                 Paint::Tile { tile, color, anchor, scale } => {
                     let brush = Affine::translate((anchor[0] as f64, anchor[1] as f64)) * Affine::scale(*scale as f64);
-                    scene.fill(Fill::NonZero, id, &tiles.get(*tile, *color).clone().with_alpha(color[3]), Some(brush), &shape)
+                    scene.fill(Fill::NonZero, id, &tiles.get(*tile, *color).clone().with_alpha(color[3]), Some(brush), &scratch.path)
                 }
             }
         }
@@ -76,7 +92,10 @@ pub fn prim(scene: &mut Scene, text: &mut TextCache, tiles: &mut Tiles, images: 
         }
         Prim::Clip { rect, radius, corner } => match sharp(rect, *radius) {
             Some(r) => scene.push_clip_layer(Fill::NonZero, id, &r),
-            None if *corner > 1.0 => scene.push_clip_layer(Fill::NonZero, id, &smooth(rect, *radius, *corner)),
+            None if *corner > 1.0 => {
+                smooth(&mut scratch.path, rect, *radius, *corner);
+                scene.push_clip_layer(Fill::NonZero, id, &scratch.path)
+            }
             None => scene.push_clip_layer(Fill::NonZero, id, &rounded(rect, *radius)),
         },
         Prim::Unclip => scene.pop_layer(),
@@ -156,9 +175,9 @@ fn rounded(r: &Rect, radius: f32) -> RoundedRect {
 }
 
 /// 连续曲率角的圆角矩形（restyle-v3.md 2.10）：四段三次贝塞尔 + 四条直边，形状只在 kb-scene draw::corner_path 算一处。
-fn smooth(r: &Rect, radius: f32, k: f32) -> BezPath {
+fn smooth(b: &mut BezPath, r: &Rect, radius: f32, k: f32) {
     let pt = |p: &Point| (p[0] as f64, p[1] as f64);
-    let mut b = BezPath::new();
+    b.truncate(0);
     for (i, [p0, c1, c2, p3]) in corner_path(*r, radius, k).iter().enumerate() {
         if i == 0 {
             b.move_to(pt(p0));
@@ -168,26 +187,25 @@ fn smooth(r: &Rect, radius: f32, k: f32) -> BezPath {
         b.curve_to(pt(c1), pt(c2), pt(p3));
     }
     b.close_path();
-    b
 }
 
 /// 虚线圆角矩形：沿边走一圈（直边两点、圆角几段折线），按 [实, 空] 切成一段段，放进同一条路径描一次。
 /// 不用 kurbo 的 `with_dashes`：它对每条描边先展平再切，一屏几百张草稿纸叠的虚线纸边要十毫秒级。
 /// 第 k 段实线占全长上的 [k·周期, k·周期 + 实]，每条边只和落在它上面的几段求交（不累加步长，浮点误差不会卡住）。
-fn dashed(r: &Rect, radius: f32, [on, off]: [f32; 2]) -> BezPath {
+fn dashed(s: &mut Scratch, r: &Rect, radius: f32, [on, off]: [f32; 2]) {
     let period = f64::from(on + off);
-    let ring = outline(r, radius);
-    let mut b = BezPath::new();
+    outline(&mut s.ring, r, radius);
+    s.path.truncate(0);
     // s0：这条边起点走过的长度；last：上一段实线画到的那一点（接着画就不另起一笔）。
     let (mut s0, mut last) = (0.0f64, None);
-    for w in ring.windows(2) {
+    for w in s.ring.windows(2) {
         let (a, c) = (w[0].map(f64::from), w[1].map(f64::from));
         let len = (c[0] - a[0]).hypot(c[1] - a[1]);
         if len <= 0.0 {
             continue;
         }
-        let at = |s: f64| {
-            let u = (s - s0) / len;
+        let at = |t: f64| {
+            let u = (t - s0) / len;
             (a[0] + (c[0] - a[0]) * u, a[1] + (c[1] - a[1]) * u)
         };
         let s1 = s0 + len;
@@ -197,35 +215,35 @@ fn dashed(r: &Rect, radius: f32, [on, off]: [f32; 2]) -> BezPath {
                 continue;
             }
             if last != Some(d0) {
-                b.move_to(at(d0));
+                s.path.move_to(at(d0));
             }
-            b.line_to(at(d1));
+            s.path.line_to(at(d1));
             last = Some(d1);
         }
         s0 = s1;
     }
-    b
 }
 
 /// 圆角矩形的一圈折线（闭合，首尾同一点）：每个圆角按半径分几段（半径的屏幕像素一半，2 到 12 段）。
-fn outline(r: &Rect, radius: f32) -> Vec<Point> {
+fn outline(pts: &mut Vec<Point>, r: &Rect, radius: f32) {
     let rad = radius.min((r[2] - r[0]) / 2.0).min((r[3] - r[1]) / 2.0).max(0.0);
     let n = ((rad / 2.0).ceil() as usize).clamp(2, 12);
     // 四个圆角的圆心和起始角（顺时针：右上、右下、左下、左上）。
     let corners = [([r[2] - rad, r[1] + rad], -90.0f32), ([r[2] - rad, r[3] - rad], 0.0), ([r[0] + rad, r[3] - rad], 90.0), ([r[0] + rad, r[1] + rad], 180.0)];
-    let mut pts = vec![[r[0] + rad, r[1]]];
+    pts.clear();
+    pts.push([r[0] + rad, r[1]]);
     for (c, start) in corners {
         for i in 0..=n {
             let a = (start + 90.0 * i as f32 / n as f32).to_radians();
             pts.push([c[0] + rad * a.cos(), c[1] + rad * a.sin()]);
         }
     }
-    pts.push(pts[0]);
-    pts
+    let first = pts[0];
+    pts.push(first);
 }
 
-fn path(rings: &[Vec<Point>], close: bool) -> BezPath {
-    let mut b = BezPath::new();
+fn fill_path(b: &mut BezPath, rings: &[Vec<Point>], close: bool) {
+    b.truncate(0);
     for ring in rings {
         let mut pts = ring.iter().map(|p| (p[0] as f64, p[1] as f64));
         let Some(first) = pts.next() else { continue };
@@ -235,5 +253,4 @@ fn path(rings: &[Vec<Point>], close: bool) -> BezPath {
             b.close_path();
         }
     }
-    b
 }

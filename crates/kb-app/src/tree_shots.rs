@@ -66,7 +66,7 @@ impl Run<'_> {
     /// 当前空间的树状图排好（后台算，等到为止）。
     fn ready(&mut self) {
         while self.tree.view(self.stage.camera.here()).is_none() {
-            self.tree.sync(&self.cull.snap, self.theme, (self.stage.camera.here(), self.cull.spaces.config));
+            self.tree.sync(&self.cull.snap, self.theme, (self.stage.camera.here(), self.cull.spaces.config), || {});
             std::thread::sleep(Duration::from_millis(2));
         }
     }
@@ -83,7 +83,7 @@ impl Run<'_> {
         let mut list = None;
         while self.now < end {
             let here = (self.stage.camera.here(), self.cull.spaces.config);
-            self.tree.sync(snap, self.theme, here);
+            self.tree.sync(snap, self.theme, here, || {});
             self.stage.begin(self.tree.view(here.0).map(|f| &f.at), self.now, false);
             let focus = self.tree.view(self.stage.camera.here());
             let ui = Ui { focus, ..plain(None) };

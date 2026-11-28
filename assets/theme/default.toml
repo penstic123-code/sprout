@@ -458,7 +458,7 @@ body      = { size = "$t_body", weight = "$w_regular", color = "$paper_ink2", op
 tag       = { size = "$t_meta", weight = "$w_regular", color = "$paper_ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_ui" }
 # 页脚一行（样张 j 卡底 .row）：高 28、离纸边 14（比正文的 24 靠外）、图标 14、线宽同界面图标，相邻两样空 14。
 foot      = { inset = "$s14", row = "$s28", icon = "$s14", line = "$w_ico", gap = "$s14" }
-narrow    = [240, "$t_title_s"]
+narrow    = [160, "$t_title_s"]
 # 第二档字：待办的"/ 全部"、引文的译句；清单方框的边长也取它的字号。
 minor     = { size = "$t_sub", weight = "$w_regular", color = "$paper_ink2", opacity = 1, line_height = "$lh_meta", max_lines = 2, font = "$font_ui" }
 sep       = { color = "$paper_hair", width = "$w_edge", dash = [] }
@@ -475,6 +475,11 @@ opacity   = 1
 # ── 卡面（名单和顺序在 [float_bar] faces）、边框三档、标题装饰四种（ui-redesign.md「白板编辑规矩」；样张 lab/v3-edit.css）。实例覆盖写 face / border / heading = "<名>"
 #    选一份（浮条 B4b 只写名字）；同一层里先盖标题装饰、再边框、最后卡面，所以便利贴能把荧光笔去掉。
 [face.plain]
+fill    = "$paper"
+body    = { color = "$paper_ink2" }
+tag     = { color = "$paper_ink3" }
+hl      = { mark = "@tint" }
+surface = {}
 [face.tint]
 fill = "@tint"
 [face.sticky]
@@ -809,7 +814,7 @@ sizes         = ["s", "m", "l"]
 region_styles = ["outline", "none", "whiteboard", "blackboard", "grid", "lined", "cork"]
 kinds         = ["note", "concept", "question", "todo", "quote", "definition", "topic", "idea", "task", "source", "formula"]
 pads          = [{ label = "紧", tier = 0 }, { label = "标准" }, { label = "松", tier = 1 }]
-sample        = { text = "字", heading = "标题" }
+sample        = { text = "Aa", heading = "H" }
 face_cols     = 6
 cell          = [52, 58]
 heading_scale = 1.2
@@ -1044,10 +1049,10 @@ rule    = { color = "$ink4", width = "$w_edge" }
 # 看板、四象限里的小卡（短期卡）：size[0] 是最宽；目标色细条 lead 和小签底 fill2 取那个目标的色板（"@solid" "@soft"），
 # band 是小签的圆角；时间 minor。拖起来盖 [component.view_lift]。
 [component.view_card]
-size    = [240, 0]
+size    = [240, 44]
 radius  = "$r_m"
 padding = "$s12"
-inset   = "$s8"
+inset   = "$s10"
 gap     = "$s4"
 lead_pad = 9.6
 band    = "$r_s"
@@ -4192,19 +4197,19 @@ size    = [0, 18]
 fill    = "$ink12"
 # 封面上的书名：padding = 离封面边，size[1] = 书名那一格的高（两行）。
 [ui.read_cover_dark]
-size    = [0, 64]
-padding = "$s24"
+size    = [0, 128]
+padding = "$s20"
 fill    = "$clear"
 opacity = 1
 scale   = 1
-title   = { size = "$t_cover", weight = "$w_medium", color = "$ink", opacity = 1, line_height = 1.3, max_lines = 2 }
+title   = { size = "$t_cover", weight = "$w_medium", color = "$ink", opacity = 1, line_height = 1.35, max_lines = 4 }
 [ui.read_cover_light]
-size    = [0, 64]
-padding = "$s24"
+size    = [0, 128]
+padding = "$s20"
 fill    = "$clear"
 opacity = 1
 scale   = 1
-title   = { size = "$t_cover", weight = "$w_medium", color = "$paper", opacity = 1, line_height = 1.3, max_lines = 2 }
+title   = { size = "$t_cover", weight = "$w_medium", color = "$paper", opacity = 1, line_height = 1.35, max_lines = 4 }
 # 顶栏右边页码：同路径小字。
 [ui.read_pages]
 size    = [70, 34]

@@ -30,7 +30,21 @@ use grid::{FILTERS, Filter, SORTS};
 pub use study::{Grade, Reveal, Study};
 pub use study_data::{Ask, Face, Kind, rich};
 
-use crate::{layers::COVER, measure::Measure, ops::Request, overlays::{Effect, Overlay, PageIn}, paint};
+use crate::{
+    layers::COVER,
+    measure::Measure,
+    ops::Request,
+    overlays::{Effect, Overlay, PageIn},
+    paint,
+    pop_menu::{PopMenu, Row, column},
+};
+
+/// 右上 ＋ 钮弹出的新建菜单。
+#[derive(Clone, Copy)]
+enum PlusAct {
+    Card,
+    Deck,
+}
 
 /// 闪卡页里控件的 id。
 fn id(name: &str) -> kb_ui::Id {
@@ -42,24 +56,6 @@ fn study_input(ctx: &egui::Context, r: &mut Recall, theme: &Theme, dpr: f32) {
     if let Some(s) = r.session.as_mut() {
         s.fields(ctx, theme, dpr, r.now);
         s.keys(ctx, r.now);
-    }
-}
-
-/// 搜索框里打字（egui，打在这一帧摆好的框上；字的内边距取 `[ui.recall_search]`）。Esc 清空。
-fn search_field(ctx: &egui::Context, r: &mut Recall, theme: &Theme, dpr: f32) {
-    // 卡包页没有搜卡框：抓键盘的请求也作废，免得回首页时才抢焦点。
-    if r.inside.is_some() {
-        r.grab = false;
-        return;
-    }
-    let s = theme.ui_style("recall_search", &[]);
-    let pad = (s.padding + s.band) * dpr;
-    let rect = [r.search_rect[0] + pad, r.search_rect[1], r.search_rect[2] - pad, r.search_rect[3]];
-    let text = &mut r.query;
-    let resp = crate::egui_layer::line_field(ctx, "recall-search-area", rect, theme, dpr, "recall_search", |ui, size| ui.add_sized(size, crate::egui_layer::bare(egui::TextEdit::singleline(text)).id(egui::Id::unique("recall-search"))));
-    crate::egui_layer::focus_once(&resp, &mut r.grab);
-    if resp.has_focus() && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-        r.query.clear();
     }
 }
 
@@ -80,11 +76,9 @@ pub struct Recall {
     pub filter: Filter,
     /// `SORTS` 的第几档。
     pub sort: usize,
-    /// 搜索框里的字（egui 打在 `search_rect` 上）：按卡包名收起不相关的文件夹。
-    pub query: String,
-    pub search_rect: Rect,
-    /// 导航的搜索点了：下一帧搜索框抓住键盘。
-    pub grab: bool,
+    /// ＋ 钮的矩形和弹出的新建菜单。
+    plus_rect: Rect,
+    plus_menu: Option<PopMenu<PlusAct, ()>>,
     /// 开着的复习页（沉浸，整窗）；None = 首页或卡包页。
     pub session: Option<Study>,
     /// 揭开答案的方式（设置 `[recall] reveal`，外壳在设置读到 / 改了时写进来）。
@@ -176,10 +170,9 @@ impl Recall {
         }
     }
 
-    /// 首页上看得见的文件夹：顶层卡包和收集盒，搜索时只留名字对上的。
+    /// 首页上看得见的文件夹：顶层卡包和收集盒。
     fn shown(&self) -> Vec<Deck> {
-        let q = self.query.trim().to_lowercase();
-        self.decks.top().filter(|d| q.is_empty() || d.title.to_lowercase().contains(&q)).cloned().collect()
+        self.decks.top().cloned().collect()
     }
 
 }
@@ -216,19 +209,20 @@ impl Overlay for Recall {
         let p = place::places(theme, f.area, d, shown.len());
         // 页底挡住下面的白板，指针也归这一层。
         let page = theme.ui_style("recall", &[]);
+        self.plus_rect = p.plus;
         ui.icon_button_as(id("plus"), p.plus, Icon::Plus, "recall_plus", Flags::default());
+        if let Some(m) = self.plus_menu.as_mut() {
+            if f.input.pressed
+                && let Some(q) = f.pointer
+            {
+                m.eat(q);
+            }
+            m.frame(ui, theme, d, f.area);
+        }
         if let Some(deck) = &inside {
             let view = grid::View { deck, cards: mine, filter: self.filter, sort: self.sort, now: f.unix };
             grid::draw(ui, theme, &mut self.measure, &view, &p, d);
             return false;
-        }
-        // 搜卡框：左边放大镜（字从 padding + band 起），没打字时占位字跟在它后面。
-        self.search_rect = p.search;
-        ui.surface(id("search"), p.search, "recall_search");
-        let s = theme.ui_style("recall_search", &[]);
-        ui.icon([p.search[0] + s.padding * d, p.search[1], p.search[0] + (s.padding + s.band) * d, p.search[3]], Icon::Search, "recall_search");
-        if self.query.is_empty() {
-            ui.label([p.search[0] + s.band * d, p.search[1], p.search[2], p.search[3]], "搜卡", "recall_search");
         }
         let mut out = Vec::new();
         paint::text(&mut out, theme, [p.title[0], (p.title[1] + p.title[3] - page.title.line(d)) / 2.0], p.title[2] - p.title[0], "闪卡", &page.title, d, Align::Start);
@@ -275,9 +269,38 @@ impl Overlay for Recall {
             }
             return;
         }
+        if let Some(m) = self.plus_menu.as_mut()
+            && let Some((act, ())) = m.handle(events)
+        {
+            match act {
+                PlusAct::Card => {
+                    let mut props = String::from("flashcard: true");
+                    if let Some(Some(deck)) = self.inside {
+                        props.push_str(&format!("\ndeck: {deck}"));
+                    }
+                    self.asks.push(Request::Act("create", json!({ "title": "新闪卡", "props": props })));
+                }
+                PlusAct::Deck => {
+                    let mut args = json!({ "title": "新卡包" });
+                    if let Some(Some(parent)) = self.inside {
+                        args["parent"] = json!(parent);
+                    }
+                    self.asks.push(Request::Act("deck_create", args));
+                }
+            }
+            return;
+        }
         let shown = self.shown();
         for e in events {
             match *e {
+                Event::Clicked(i) if i == id("plus") => {
+                    let m = self.plus_menu.get_or_insert_with(|| PopMenu::new("recall_plus_menu"));
+                    let rows = vec![
+                        Row { act: PlusAct::Card, icon: Some(Icon::Cards), label: "新建闪卡".into(), selected: false },
+                        Row { act: PlusAct::Deck, icon: Some(Icon::Book), label: "新建卡包".into(), selected: false },
+                    ];
+                    m.open(self.plus_rect, column(rows), None, ());
+                }
                 Event::Clicked(i) if i == id("start") => self.study(self.inside),
                 Event::Clicked(i) if i == id("back") => self.inside = None,
                 Event::Picked(i, n) if i == id("sort") => self.sort = n.min(SORTS.len() - 1),
@@ -297,9 +320,8 @@ impl Overlay for Recall {
         }
     }
 
-    /// 搜卡框、复习页的输入（egui 的字画在 kb-ui 上面）。
+    /// 复习页的输入（egui 的字画在 kb-ui 上面）。
     fn field(&mut self, ctx: &egui::Context, f: &PageIn) {
-        search_field(ctx, self, f.theme, f.dpr);
         study_input(ctx, self, f.theme, f.dpr);
     }
 

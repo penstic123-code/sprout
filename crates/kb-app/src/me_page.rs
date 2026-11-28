@@ -47,7 +47,9 @@ impl Page for MePage {
                 }
             }
             Event::Reply(Reply::Stats { notes, usage }) => self.data = MeData::read(&notes, &usage, cx.theme, cx.snap),
-            _ => {}
+            Event::Window(WindowEvent::MouseInput { .. } | WindowEvent::MouseWheel { .. } | WindowEvent::KeyboardInput { .. } | WindowEvent::Ime(_), _) | Event::Snap | Event::Theme => {}
+            Event::Window(_, consumed) => return consumed,
+            _ => return false,
         }
         true
     }
@@ -84,9 +86,9 @@ impl Page for MePage {
             _ => None,
         });
         cx.open = cx.nav.clicked(&out.events).or(settings.then_some(Opens::Settings)).or(goto);
-        l.surface.present(&out.list, egui);
+        let presented = l.surface.present(&out.list, egui);
         l.next_repaint = again.map(|d| std::time::Instant::now() + d);
-        if out.animating || cx.chat.busy() {
+        if !presented || out.animating || cx.chat.busy() {
             l.window.request_redraw();
         }
     }

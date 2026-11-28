@@ -35,11 +35,26 @@ pub struct Item {
     pub size: Option<[f64; 2]>,
     /// 留白档（`Geometry::pads` 的下标），只对框有用。
     pub pad: Option<u8>,
+    /// 没有子项时也是框（新建的空子白板、AI 演示板）。
+    pub frame: bool,
+}
+
+impl Item {
+    pub fn of(snap: &Snapshot, i: &Instance) -> Item {
+        Item {
+            id: i.id,
+            parent: i.parent,
+            pos: i.pos,
+            size: i.size,
+            pad: i.pad,
+            frame: snap.nodes.get(&i.node).is_some_and(kb_domain::board::is_board),
+        }
+    }
 }
 
 impl From<&Instance> for Item {
     fn from(i: &Instance) -> Item {
-        Item { id: i.id, parent: i.parent, pos: i.pos, size: i.size, pad: i.pad }
+        Item { id: i.id, parent: i.parent, pos: i.pos, size: i.size, pad: i.pad, frame: false }
     }
 }
 
@@ -85,7 +100,7 @@ pub fn ancestors(snap: &Snapshot, id: Id) -> impl Iterator<Item = &Instance> {
 impl Spaces {
     /// 整个快照的几何：运行时"从快照建"都走这里。只算一棵子树的（命令层判断框长没长大）用 `new`。
     pub fn of(snap: &Snapshot, g: Geometry) -> Spaces {
-        Spaces::new(&snap.instances.iter().map(Item::from).collect::<Vec<_>>(), g)
+        Spaces::new(&snap.instances.iter().map(|i| Item::of(snap, i)).collect::<Vec<_>>(), g)
     }
 
     pub fn new(items: &[Item], g: Geometry) -> Spaces {
@@ -140,6 +155,12 @@ fn measure(id: Id, by_id: &HashMap<Id, &Item>, kids: &HashMap<Id, Vec<&Item>>, s
     let me = by_id.get(&id);
     let own = me.and_then(|i| i.size).unwrap_or(s.g.slot);
     let Some(ks) = kids.get(&id).filter(|_| !stack.contains(&id)) else {
+        if me.is_some_and(|i| i.frame) {
+            let size = me.and_then(|i| i.size).unwrap_or([s.g.slot[0] * 2.0, s.g.slot[1] * 2.0]);
+            s.frames.insert(id, Frame { size, origin: [0.0, 0.0] });
+            s.sizes.insert(id, size);
+            return size;
+        }
         s.sizes.insert(id, own);
         return own;
     };
@@ -170,7 +191,7 @@ mod tests {
     const G: Geometry = Geometry { slot: [100.0, 80.0], scale: 0.5, pad: 10.0, pads: [0.5, 2.0] };
 
     fn item(n: u8, parent: Option<u8>, pos: [f64; 2]) -> Item {
-        Item { id: id(n), parent: parent.map(id), pos, size: None, pad: None }
+        Item { id: id(n), parent: parent.map(id), pos, size: None, pad: None, frame: false }
     }
 
     #[test]

@@ -55,7 +55,7 @@ fn record(r: &Row) -> rusqlite::Result<Res<OpRecord>> {
                 session,
                 expected_rev: None,
                 undoes,
-                changes: serde_json::from_str::<Vec<Change>>(&forward).map_err(fail)?,
+                changes: parse_changes(&forward)?,
             },
         })
     })())
@@ -116,4 +116,35 @@ pub fn archive(c: &Connection, keep: u64, batch: u64) -> Res<bool> {
 
 pub fn pending(c: &Connection) -> Res<Vec<OpRecord>> {
     query(c, "status=?1", &"pending")
+}
+
+/// 解析 op_log 里一条操作的 changes：快路径直接反序列化；若遇到别的分支（如 paperdesk）写入的未知状态（trashed）或无 at 的 bend，
+/// 与 md.rs / board_state.rs 保持一致地兜底（未知状态按 draft，无 at 的 bend 跳过），免得回放历史白板预览时报错。
+fn parse_changes(forward: &str) -> Res<Vec<Change>> {
+    if let Ok(list) = serde_json::from_str::<Vec<Change>>(forward) {
+        return Ok(list);
+    }
+    let items: Vec<serde_json::Value> = serde_json::from_str(forward).map_err(fail)?;
+    let mut out = Vec::with_capacity(items.len());
+    for mut item in items {
+        if let Some(bend) = item.get("Bend") {
+            let no_at = |s: &str| bend.get(s).is_some_and(|v| v.is_object() && v.get("at").is_none_or(serde_json::Value::is_null));
+            if no_at("before") || no_at("after") {
+                continue;
+            }
+        }
+        if let Some(note) = item.get_mut("Note").and_then(serde_json::Value::as_object_mut) {
+            for side in ["before", "after"] {
+                if let Some(st) = note.get_mut(side).and_then(|v| v.get_mut("node")).and_then(|v| v.get_mut("status")) {
+                    let known = st.as_str().is_some_and(|s| matches!(s, "draft" | "confirmed"))
+                        || st.as_object().is_some_and(|m| m.contains_key("merged") || m.contains_key("superseded"));
+                    if !known {
+                        *st = serde_json::Value::String("draft".into());
+                    }
+                }
+            }
+        }
+        out.push(serde_json::from_value(item).map_err(fail)?);
+    }
+    Ok(out)
 }

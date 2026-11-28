@@ -337,7 +337,7 @@ impl<'a> Work<'a> {
         while let Some(x) = stack.pop() {
             let i = if now { self.instance(x) } else { self.snap_instance(x).cloned() };
             let Some(i) = i.filter(|_| seen.insert(x)) else { continue };
-            items.push(Item::from(&i));
+            items.push(Item::of(self.snap, &i));
             stack.extend(if now { self.kids_of(Some(x)) } else { self.old_kids_of(x) });
         }
         Spaces::new(&items, self.cfg.geometry()).frame(id).map(|f| f.origin)

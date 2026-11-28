@@ -45,16 +45,19 @@ pub struct ReadPage {
     /// 开着的那本（None = 书架）。
     reading: Option<Reading>,
     out: Vec<Request>,
+    /// 交给外壳的副作用（例如切换右侧白板或打开刚批注的摘录卡）。
+    effects: Vec<Effect>,
     /// 白板页面要把镜头对到的那张卡（读书白板的第一张、刚摘的那张）。
     pub board: Option<Id>,
-    /// 刚摘的卡：等它出现在白板上再对过去。
+    /// 刚摘的卡：等它出现在白板上再对过去；open = 批注时立即打开编辑。
     placed: Option<Id>,
+    open_after: bool,
 }
 
 impl ReadPage {
     /// (客户端, 回信, 路径表) 是 `Books::reading` 给的。
     pub fn new((client, replies, paths): (Client, Receiver<Reply>, Paths)) -> Self {
-        Self { open: false, client, replies, paths, docs: HashMap::new(), shelf: shelf::Shelf::default(), reading: None, out: Vec::new(), board: None, placed: None }
+        Self { open: false, client, replies, paths, docs: HashMap::new(), shelf: shelf::Shelf::default(), reading: None, out: Vec::new(), effects: Vec::new(), board: None, placed: None, open_after: false }
     }
 
     /// 导入的进度 / 结果（书架顶行下面画，出错的原因也在那里）。
@@ -201,13 +204,37 @@ impl Overlay for ReadPage {
         busy || waiting
     }
 
-    /// kb-ui 的事件（摆完之后才有）：书架封面下的钮打开那本，阅读页的返回回书架、"摘"发命令。
+    /// kb-ui 的事件（摆完之后才有）：书架封面下的钮打开那本，阅读页的返回回书架、"摘"/"注"发命令、换右侧白板。
     fn handle(&mut self, events: &[Event], f: &PageIn) {
         match self.reading.as_mut() {
             Some(r) => {
-                let (back, excerpt) = r.handle(events);
-                self.out.extend(excerpt);
-                if back {
+                let h = r.handle(events, f.snap);
+                if let Some((req, open_note)) = h.excerpt {
+                    self.open_after = open_note;
+                    self.out.push(req);
+                }
+                if let Some(target) = h.board {
+                    let book_title = r.book.title.clone();
+                    match target {
+                        book::BoardTarget::Book => {
+                            self.board = f.snap.region_named(&book_title).and_then(|reg| f.snap.instances.iter().find(|i| i.region == reg.id)).map(|i| i.node);
+                        }
+                        book::BoardTarget::Main => {
+                            if let Some(reg) = f.snap.region_named("main") {
+                                self.effects.push(Effect::Go(crate::page::Opens::Focus(reg.id)));
+                            }
+                        }
+                        book::BoardTarget::Board { id, .. } => {
+                            if let Some((sp, _)) = kb_domain::board::space(f.snap, id) {
+                                match sp {
+                                    kb_domain::board::Space::Root(reg) => self.effects.push(Effect::Go(crate::page::Opens::Focus(reg))),
+                                    kb_domain::board::Space::Frame { frame, .. } => self.effects.push(Effect::Go(crate::page::Opens::Demo(frame))),
+                                }
+                            }
+                        }
+                    }
+                }
+                if h.back {
                     self.reading = None;
                 }
             }
@@ -219,16 +246,33 @@ impl Overlay for ReadPage {
         }
     }
 
+    fn back(&mut self) {
+        if let Some(r) = self.reading.as_mut() {
+            if r.has_sel() {
+                r.clear_sel();
+            } else {
+                self.reading = None;
+            }
+        }
+    }
+
     fn take(&mut self) -> Vec<Effect> {
         self.out.extend(self.shelf.take().map(Request::Import));
         self.out.append(&mut self.shelf.asks);
-        self.out.drain(..).map(Effect::Send).collect()
+        let mut res: Vec<Effect> = self.out.drain(..).map(Effect::Send).collect();
+        res.append(&mut self.effects);
+        res
     }
 
-    /// 命令线程的回答：刚摘的卡记下，等它上了白板镜头对过去。
+    /// 命令线程的回答：刚摘的卡记下，等它上了白板镜头对过去；点了"注"的立即打开批注。
     fn reply(&mut self, name: &str, v: &serde_json::Value) {
-        if name == "excerpt" {
-            self.placed = v["id"].as_str().and_then(|s| s.parse().ok());
+        if name == "excerpt"
+            && let Some(id) = v["id"].as_str().and_then(|s| s.parse().ok())
+        {
+            self.placed = Some(id);
+            if std::mem::take(&mut self.open_after) {
+                self.effects.push(Effect::Open(id, crate::page_view::Origin::Inbox));
+            }
         }
     }
 }

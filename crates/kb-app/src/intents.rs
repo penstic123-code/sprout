@@ -101,7 +101,11 @@ impl BoardPage {
         }
         search_overlay::handle(&out.events, &mut self.search);
         if let Some(node) = self.search.picked.take() {
-            self.jump(cx, node);
+            if self.search.flashcards_only {
+                self.page.open(node, crate::page_view::Origin::Inbox);
+            } else {
+                self.jump(cx, node);
+            }
             self.search.close();
         }
         if let Some(session) = self.search.picked_chat.take() {

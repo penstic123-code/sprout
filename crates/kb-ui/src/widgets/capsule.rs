@@ -67,7 +67,8 @@ impl Ui<'_> {
         let inner_radius = (radius - s.padding * d).max(0.0);
         let label = match sample {
             Sample::Text(l) => l,
-            Sample::Face | Sample::Border => return self.mini_card(inner, look, tab_k, op),
+            Sample::Face => return self.mini_card(inner, look, tab_k, op, true),
+            Sample::Border => return self.mini_card(inner, look, tab_k, op, false),
         };
         // 页签先画、下半截压在胶囊底下，同白板上的卡（decor.rs）。
         decor::tab(self.sink(), &look.hl, inner, d * tab_k, op);
@@ -77,7 +78,25 @@ impl Ui<'_> {
             // 区域样式的材质纹样（小样画法见 surface::swatch）：白板、方格纸、横线纸在胶囊上就分得出。
             surface::swatch(self.sink(), inner, [inner_radius, 1.0], &look.surface, d * tab_k, d, op);
         }
-        pencil::ring(self.sink(), inner, inner_radius, 1.0, look.stroke.color.alpha(op), look.stroke.width * d);
+        if look.stroke.width > 0.0 {
+            pencil::ring(self.sink(), inner, inner_radius, 1.0, look.stroke.color.alpha(op), look.stroke.width * d);
+        } else if label.is_empty() {
+            // 区域样式小样（无字）：无框画虚线轮廓，浅色托盘/方格画一道极细轮廓，免得融进浮条底色。
+            let edge = self.look("float_cap_hover", 0).stroke;
+            if look.fill.0[3] <= 0.0 {
+                let lw = edge.width * d;
+                let h2 = lw / 2.0;
+                let gap = lw * 2.0;
+                self.with_painter(0, op, |p| {
+                    p.line(&path::round_rect(inner[0] + h2, inner[1] + h2, inner[2] - h2, inner[3] - h2, (inner_radius - h2).max(0.0)), edge.color, lw, [gap, gap], 0);
+                });
+            } else {
+                pencil::ring(self.sink(), inner, inner_radius, 1.0, edge.color.alpha(op), edge.width * d);
+            }
+        }
+        if label.is_empty() {
+            return;
+        }
         let mut t = s.title;
         t.size *= text_scale;
         t.color = look.title.color;
@@ -90,11 +109,13 @@ impl Ui<'_> {
     }
 
     /// 缩小的一张卡（卡面 / 边框的样子）：纸（影、面、棱、纸边）走 `sheet::paint`，边框是卡上同一条线（宽、色、虚线按真值，不缩）。
-    /// 纸的尺寸单位按 `[ui.float_cap] band` 缩（影、圆角、棱跟着），免得卡的圆角比胶囊还大。
-    fn mini_card(&mut self, inner: Rect, look: &NodeStyle, shrink: f32, op: f32) {
+    /// `is_face = true`（卡面）在纸面内画两条微缩横线代表卡片内容，并补细轮廓免得白卡融进浮条；
+    /// `is_face = false`（边框）突出框线，无框时画虚线框，一眼区分"卡面"与"边框"。
+    fn mini_card(&mut self, inner: Rect, look: &NodeStyle, shrink: f32, op: f32, is_face: bool) {
         let d = self.dpr;
         let k = d * shrink;
         let rect = geom::inset(inner, 2.0 * d);
+        let fallback_edge = self.look("float_cap_hover", 0).stroke;
         self.with_painter(0, op, |p| {
             p.k = k;
             // 页签先画、下半截压在纸下。
@@ -105,9 +126,28 @@ impl Ui<'_> {
             let r = sheet::radius(look, k, rect);
             surface::swatch(p.out, rect, [r, sheet::corner(look.corner, r, rect, p.corner_min)], &look.surface, k, d, op);
             let line = look.stroke.width * d;
+            let lw = fallback_edge.width * d;
             if line > 0.0 {
                 let h2 = line / 2.0;
                 p.line(&path::round_rect(rect[0] + h2, rect[1] + h2, rect[2] - h2, rect[3] - h2, (r - h2).max(0.0)), look.stroke.color, line, look.stroke.dash.0.map(|v| v * d), 0);
+            } else {
+                let h2 = lw / 2.0;
+                let gap = lw * 2.0;
+                let dash = if is_face { [0.0, 0.0] } else { [gap, gap] };
+                p.line(&path::round_rect(rect[0] + h2, rect[1] + h2, rect[2] - h2, rect[3] - h2, (r - h2).max(0.0)), fallback_edge.color, lw, dash, 0);
+            }
+            if is_face {
+                // 微缩卡片内容线（标题线 + 正文线），让"卡面"图标一眼看得出是卡片。
+                let (rw, rh) = (rect[2] - rect[0], rect[3] - rect[1]);
+                let mx = (rw / 2.0) / 2.0;
+                let step = rh / 2.0 / 2.0;
+                let y1 = rect[1] + step + lw;
+                let y2 = rect[3] - step - lw;
+                let ink = look.title.color.alpha(op / 2.0);
+                let sub = look.body.color.alpha(op / 2.0);
+                let th = lw;
+                p.out.push(Prim::Fill { rect: [rect[0] + mx, y1 - th / 2.0, rect[2] - mx, y1 + th / 2.0], radius: th / 2.0, corner: 1.0, color: ink });
+                p.out.push(Prim::Fill { rect: [rect[0] + mx, y2 - th / 2.0, rect[0] + mx + rw / 2.0, y2 + th / 2.0], radius: th / 2.0, corner: 1.0, color: sub });
             }
         });
     }

@@ -240,9 +240,9 @@ impl PlayView {
         let n = o.levels.last().expect("至少一层").cards.len();
 
         // 中间那张的宽（各张一样宽，高随内容、至少 min_h 倍宽）、相邻两张中心的距离：旁边那张的内边离中间那张 side_gap。
-        let probe = place(fr, f.area, f32::MAX, d);
+        let probe = place(fr, f.area, [0.0; 4], f32::MAX, d);
         let w = probe[2] - probe[0];
-        let fit = |h: f32| place(fr, f.area, h.max(w * r.min_h), d);
+        let fit = |h: f32| place(fr, f.area, [0.0; 4], h.max(w * r.min_h), d);
         let pitch = w / 2.0 + r.side_gap * d + w * r.side_scale / 2.0;
 
         // 页：当前前后两张以内的交后台取，别的丢掉。

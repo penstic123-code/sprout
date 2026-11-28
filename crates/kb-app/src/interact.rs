@@ -45,8 +45,6 @@ pub struct Grab {
 pub enum Action {
     /// 把选中的实例平移 delta（世界单位）。
     Move(HashSet<Id>, [f64; 2]),
-    /// 空白处双击：在这个世界位置建卡。
-    Create([f64; 2]),
     /// 单击（没拖）：按下的是哪张卡 / 框（空白处是 None）、松手处的世界位置。拿着卡片 / 文字工具时用它建东西（canvas.rs `tap`）。
     Tap(Option<Id>, [f64; 2]),
     /// 双击某张卡：编辑它。
@@ -192,26 +190,33 @@ impl Interact {
             if let Some(line) = handle.filter(|l| l.bent) {
                 return Some(Action::Bend(EdgeKey::of(board.hits().edges.relation(line)), None));
             }
-            return Some(match hit {
+            return match hit {
                 Some(id) => {
                     self.selected = HashSet::from([id]);
-                    Action::Edit(id)
+                    Some(Action::Edit(id))
                 }
-                // 只有卡片级才有批注；建议线只走确认 / 拒绝，不写批注。
-                None => match board.hits().edges.near(pf).filter(|l| board.lod() == Lod::Card && board.hits().edges.relation(l).status != RelationStatus::Suggested) {
-                    Some(line) => Action::Note(line.clone()),
-                    None => Action::Create(view.to_world(p)),
-                },
-            });
+                // 只有卡片级才有批注；建议线只走确认 / 拒绝，不写批注。空白处双击不再建卡。
+                None => board
+                    .hits()
+                    .edges
+                    .near(pf)
+                    .filter(|l| board.lod() == Lod::Card && board.hits().edges.relation(l).status != RelationStatus::Suggested)
+                    .map(|line| Action::Note(line.clone())),
+            };
         }
         self.last_click = Some((at, p));
         // 单击时展开的框整块都是它自己（hit.rs 头注）：卡、线的把手都没按到，按在框身空处也是这块框。
         // 双击不走这条：框身空处双击照旧在框里建卡、线上写批注。
+        let card_hit = hit;
         let hit = hit.or_else(|| board.index().region_at(pf).filter(|_| handle.is_none()));
-        // 先选中才能拖（白板编辑规矩「移动」）：只有按在已选中的东西上才是拖动；没选中的卡、框当空白处，
-        // 拖是平移 / 框选，没拖就松手才选中它（release）。连接点、手柄、线的把手在上面已经各走各的。
+        // 按在任意卡或区域名上可直接拖动（未选中时拖起即单选该卡，避免"先选再拖"导致拖不动或误触发双击）；
+        // 按在展开框的空白处仍是平移 / 框选（已选中该框时才整框拖动）。
         self.gesture = match hit {
-            Some(id) if self.selected.contains(&id) => {
+            Some(id) if self.selected.contains(&id) || card_hit.is_some() => {
+                if !self.selected.contains(&id) && !mods.shift {
+                    self.selected.clear();
+                    self.selected.insert(id);
+                }
                 // 只拖一张时吸别的卡：按下这一刻把它们的外框抄进缓冲（屏上画出来的那些）。
                 self.others.clear();
                 if self.selected.len() == 1 {

@@ -38,18 +38,24 @@ pub fn spans(t: &Text) -> Vec<Span> {
 }
 
 /// 字体和量字、编辑是同一批（kb-text fonts::context）。
+/// 按帧号做宽容保留（180 帧未用才清，并设上限 4096），切页、最小化还原、放大窗口或来回平移时不会整片冷重排。
 #[derive(Default)]
 pub struct TextCache {
     set: Typesetter,
-    cache: HashMap<u64, (Layout<Ink>, bool)>,
+    cache: HashMap<u64, (Layout<Ink>, u64)>,
+    frame: u64,
 }
+
+const KEEP_FRAMES: u64 = 180;
+const MAX_ENTRIES: usize = 4096;
 
 impl TextCache {
     /// base 是外面一组图元的变换（歪着贴的卡），字形跟着整组转。
     pub fn draw(&mut self, scene: &mut Scene, t: &Text, base: Affine) {
         let set = &mut self.set;
-        let entry = self.cache.entry(digest(t)).or_insert_with(|| (set.layout(&style(t, &spans(t))), true));
-        entry.1 = true;
+        let frame = self.frame;
+        let entry = self.cache.entry(digest(t)).or_insert_with(|| (set.layout(&style(t, &spans(t))), frame));
+        entry.1 = frame;
         let transform = base * Affine::translate((t.origin[0] as f64, t.origin[1] as f64)) * Affine::scale(t.scale as f64);
         let whole = Color::new(t.color);
         for line in entry.0.lines().take(t.max_lines as usize) {
@@ -81,8 +87,17 @@ impl TextCache {
         }
     }
 
-    /// 一帧结束：丢掉这帧没用到的排版。
+    /// 一帧结束：推进帧号，丢掉很久没用到的排版；条目太多时只留最近用到的。
     pub fn sweep(&mut self) {
-        self.cache.retain(|_, (_, used)| std::mem::take(used));
+        let frame = self.frame;
+        self.frame = frame.wrapping_add(1);
+        let cutoff = frame.saturating_sub(KEEP_FRAMES);
+        self.cache.retain(|_, (_, last)| *last >= cutoff);
+        if self.cache.len() > MAX_ENTRIES {
+            let mut stamps: Vec<u64> = self.cache.values().map(|(_, last)| *last).collect();
+            stamps.sort_unstable();
+            let keep_from = stamps[stamps.len() - MAX_ENTRIES];
+            self.cache.retain(|_, (_, last)| *last >= keep_from);
+        }
     }
 }

@@ -97,7 +97,8 @@ impl Ui<'_> {
             return;
         }
         let d = self.dpr;
-        let y = geom::center(rect)[1] - t.line(d) / 2.0;
+        let max_lines = t.max_lines.max(1.0) as u32;
+        let y = if max_lines <= 1 { geom::center(rect)[1] - t.line(d) / 2.0 } else { rect[1] };
         let font = font_of(t, &self.theme.global.font).to_string();
         self.sink().push(Prim::Text(Text {
             text: text.to_string(),
@@ -107,7 +108,7 @@ impl Ui<'_> {
             weight: t.weight,
             line_height: t.line_height,
             max_width: ((geom::width(rect) - 2.0 * pad) / d).max(0.0),
-            max_lines: 1,
+            max_lines,
             align,
             color,
             scale: d,
