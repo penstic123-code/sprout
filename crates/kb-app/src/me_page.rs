@@ -87,8 +87,9 @@ impl Page for MePage {
         });
         cx.open = cx.nav.clicked(&out.events).or(settings.then_some(Opens::Settings)).or(goto);
         let presented = l.surface.present(&out.list, egui);
-        l.next_repaint = again.map(|d| std::time::Instant::now() + d);
-        if !presented || out.animating || cx.chat.busy() {
+        let retry = (!presented).then_some(std::time::Duration::from_millis(16));
+        l.next_repaint = [again, retry].into_iter().flatten().min().map(|d| std::time::Instant::now() + d);
+        if out.animating || cx.chat.busy() {
             l.window.request_redraw();
         }
     }

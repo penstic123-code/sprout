@@ -38,8 +38,6 @@ mod page_typing;
 mod paint;
 mod pop_menu;
 mod inbox_page;
-mod list_page;
-mod list_shots;
 mod inbox_shots;
 mod import_shots;
 mod chat_import_shots;
@@ -62,6 +60,7 @@ mod aidemo_board_shots;
 mod aidemo_shots;
 mod chat_shots;
 mod chat;
+mod crash;
 mod crumbs;
 mod demo;
 mod edge_bar;
@@ -130,8 +129,6 @@ mod shots;
 mod sketch;
 mod spotlight;
 mod surface;
-mod tree_shots;
-mod tree_view;
 mod themes;
 mod transfer;
 mod progress_row;
@@ -160,6 +157,7 @@ fn folder_arg(args: &[String]) -> Option<std::path::PathBuf> {
 }
 
 fn main() {
+    crash::install();
     kb_render::device::prefer_discrete();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let arg = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1).cloned());
@@ -183,6 +181,7 @@ fn main() {
         (Arc::new(Feed::new(fake::snapshot(count))), None, None)
     } else {
         let folder: std::path::PathBuf = folder.unwrap_or_else(vault::default_folder);
+        crash::set_vault(folder.clone());
         let (v, engine) = vault::open(&folder);
         // 离屏的（--bench 和 --shots）不挂检索和取文字：不下载模型、不补算向量、不 OCR。
         if let Some(reader) = reader.as_mut() {

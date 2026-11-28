@@ -6,7 +6,13 @@
 //! kb-cli、kb-mcp 经本机管道转发来的命令调用（kb-bridge）也排进这个线程：和界面的动作一个队列、进同一份撤销历史，
 //! 写完快照照常发布，界面马上看到。
 
-use std::{path::PathBuf, sync::{Arc, mpsc::{self, RecvTimeoutError}}, thread};
+use std::{path::PathBuf, sync::{Arc, atomic::{AtomicU64, Ordering}, mpsc::{self, RecvTimeoutError}}, thread};
+
+/// 为异步 Read / Act 请求生成单调递增代际标签，供接收端丢弃过期回包。
+pub fn next_tag() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
 
 use kb_ai::TurnHandle;
 use kb_command::{Ctx, Engine};
@@ -22,6 +28,8 @@ pub enum Request {
     /// 拖动松手：这些实例各平移 delta（当前空间 here 的单位），落到空间 into（框的实例 id；None = 根空间）里，一次操作。
     /// into 和实例原来的父级不同就是拖进 / 拖出框（`move` 带 `parent`）。
     Shift { ids: Vec<Id>, delta: [f64; 2], here: Option<Id>, into: Option<Id> },
+    /// 把白板上的实例拖进收集盒：只删实例、保留笔记，一次撤销可还原。
+    Unplace(Vec<Id>),
     /// 在当前空间 here（None = 根空间）的位置 pos 建一张卡，放进空间 into（落点下最深的展开的框，没有就是 here）；
     /// kind 是功能名（None = 命令层的默认，普通卡；"text" = 自由文字）。style：新实例的样式覆盖文本（新建便签：卡面和颜色一步写好）。
     Create { pos: [f64; 2], here: Option<Id>, into: Option<Id>, kind: Option<&'static str>, style: Option<String> },
@@ -70,11 +78,15 @@ pub enum Request {
     SetLook(&'static [&'static str], toml::Value),
     /// 搜索（混合检索，只读）：结果回 Found。
     Search(String),
-    /// 页面要的一个只读命令（闪卡页的 decks、deck_cards）：结果原样回 Read（命令名、回答；失败是 Null）。
+    /// 页面要的一个只读命令（闪卡页的 decks、deck_cards）：结果原样回 Read（命令名、回答、标签；失败是 Null）。
     /// 页面只经命令拿数据、自己解读回答（recall_page/data.rs），不在这里给每个只读命令各加一种请求。
     Read(&'static str, Value),
+    /// 带代际标签的只读命令：回复原样带回 tag，避免旧会话 / 旧版本异步回包污染或越界。
+    ReadTagged(&'static str, Value, u64),
     /// 页面要的一个写命令（闪卡复习的 review、改评前的 undo，收集盒的 place、undo、batch）：记成一次动作（可撤销），回答原样回 Read（失败是 Null）。
     Act(&'static str, Value),
+    /// 带代际标签的写命令：回复原样带回 tag。
+    ActTagged(&'static str, Value, u64),
     /// 个人页的数（只读）：`note_stats` 和 `usage_days` 两个命令的回答，回 Stats。
     Stats,
     /// 整理布局（力导向）：当前空间 space（None = 根空间）里、这块区域的卡按关系重新排，pinned 的不动。按此刻的快照算，带着它的版本号提交，
@@ -98,18 +110,20 @@ pub enum Request {
     Erase(Vec<Id>),
     /// 确认（true）或拒绝一条建议关系：from、to、关系类型。一次动作，可撤销。
     Restate { from: Id, to: Id, ty: String, confirm: bool },
-    /// 连一条线或改线上的说明（connect）：两头是卡（节点）id；ty 不写用默认类型；note 空串 = 清掉说明。一次动作，可撤销。
-    Connect { from: Id, to: Id, ty: Option<String>, note: Option<String> },
+    /// 连一条线、改线上的说明或删掉一条线（connect）：两头是卡（节点）id；ty 不写用默认类型；note 空串 = 清掉说明；remove = 删掉。一次动作，可撤销。
+    Connect { from: Id, to: Id, ty: Option<String>, note: Option<String>, remove: bool },
     /// 浮条点的一下（颜色、卡面、边框、标题、字号、区域样式、封面）落到这些实例上，覆盖里别的键原样留下。按命令线程此刻的快照改（Restyle），
     /// 一个 batch 写完：一次动作，撤销一下全回去。覆盖文本解析不了的实例不改，回 Restyled 报几张没改。
     Restyle { ids: std::collections::HashSet<Id>, edit: kb_theme::PatchEdit },
+    /// 白板封面选择本地图片：先导入到库内 files/，再把 `cover = "files/<名>"` 写进这些框实例的样式覆盖（一次撤销）。
+    SetCover { ids: std::collections::HashSet<Id>, file: PathBuf },
     /// 视图里点了方框、或把卡拖进视图松手（design/views.md）：这些卡（节点 id）各写这些属性（属性名，frontmatter 写法的值）。
     /// 一个 batch 的 set_property，一次动作，可撤销。
     SetProps { nodes: Vec<Id>, props: Vec<(String, String)> },
     /// 把卡拖到视图里的一张卡上（目标树的节点、规划页的中期目标）：挂到它下面、断开旧的目标父级（reparent）。一次动作，可撤销。
     Reparent { nodes: Vec<Id>, to: Id },
-    /// 白板工具条的"白板"：新建一个子白板放在这些实例的正中（here 空间的坐标；ids 为空则放在 at），把它们挪进去。建、放、挪是一个 batch，一次撤销。
-    Frame { ids: Vec<Id>, here: Option<Id>, at: [f64; 2] },
+    /// 白板工具条的"白板"：新建一个子白板放在这些实例的正中（here 空间的坐标，放进 into；ids 为空则放在 at），把它们挪进去。建、放、挪是一个 batch，一次撤销。
+    Frame { ids: Vec<Id>, here: Option<Id>, into: Option<Id>, at: [f64; 2] },
     /// 演示板的"保留"（design/ai-demo.md）：变成主白板上的普通子白板，一次撤销。centre = 当前镜头中心（根空间坐标），板里的卡在主白板上都没有时的近点。
     KeepDemo { board: Id, centre: [f64; 2] },
     /// 演示板的"拿掉"：开这块板的那一轮还在撤销栈顶（且没改板外的卡）就撤销它，否则一次用户删除（demo_steps.rs `remove`），一次撤销拿回。
@@ -175,7 +189,7 @@ pub enum Reply {
     /// 搜索结果：查询和各条（节点 id、标题、摘要）。
     Found(String, Vec<crate::search::Hit>, Vec<crate::search::ChatHit>),
     /// 只读命令 Read 的回答：命令名、回答（失败是 Null）。
-    Read(&'static str, Value),
+    Read(&'static str, Value, u64),
     /// 个人页的数：`note_stats`、`usage_days` 的原样回答（读不到是 Null），由 me_data.rs 读成页面要的样子。
     Stats { notes: Value, usage: Value },
     /// 历史版本的白板（只含这一块）。
@@ -331,6 +345,7 @@ impl Worker {
             Request::Shift { ids, delta, here, into } => {
                 self.batch(steps::drop_moves(&snap, self.engine.settings().space.geometry(), &ids, delta, here, into));
             }
+            Request::Unplace(ids) => _ = self.act("unplace", json!({ "instances": ids })),
             Request::SetProps { nodes, props } => {
                 self.batch(steps::set_props(&nodes, &props));
             }
@@ -338,8 +353,8 @@ impl Worker {
                 self.batch(steps::reparent(&nodes, to));
             }
             Request::Create { pos, here, into, kind, style } => return Reply::Created(self.create(&snap, pos, here, into, kind, style)),
-            Request::Frame { ids, here, at } => {
-                self.batch(steps::frame_steps(&snap, self.engine.settings().space.geometry(), &ids, here, at));
+            Request::Frame { ids, here, into, at } => {
+                self.batch(steps::frame_steps(&snap, self.engine.settings().space.geometry(), &ids, here, into, at));
             }
             Request::Discard(node) => self.discard(&snap, node),
             Request::KeepDemo { board, centre } => {
@@ -444,8 +459,10 @@ impl Worker {
             Request::SetOrganize(t) => return Reply::Ai(self.ai.set_organize(&t)),
             Request::SetLook(path, v) => return Reply::Look(self.ai.set_look(path, v)),
             Request::Search(q) => return Reply::Found(q.clone(), self.search(&q), self.search_chats(&q)),
-            Request::Read(name, args) => return Reply::Read(name, self.run(name, args).unwrap_or_default()),
-            Request::Act(name, args) => return Reply::Read(name, self.act(name, args).unwrap_or_default()),
+            Request::Read(name, args) => return Reply::Read(name, self.run(name, args).unwrap_or_default(), 0),
+            Request::ReadTagged(name, args, tag) => return Reply::Read(name, self.run(name, args).unwrap_or_default(), tag),
+            Request::Act(name, args) => return Reply::Read(name, self.act(name, args).unwrap_or_default(), 0),
+            Request::ActTagged(name, args, tag) => return Reply::Read(name, self.act(name, args).unwrap_or_default(), tag),
             Request::Stats => {
                 let ask = |name| self.run(name, json!({})).unwrap_or(Value::Null);
                 return Reply::Stats { notes: ask("note_stats"), usage: ask("usage_days") };
@@ -468,14 +485,29 @@ impl Worker {
             Request::Restate { from, to, ty, confirm } => {
                 self.act(if confirm { "confirm_relation" } else { "reject_relation" }, json!({ "from": from, "to": to, "type": ty }));
             }
-            Request::Connect { from, to, ty, note } => {
-                self.act("connect", json!({ "from": from, "to": to, "type": ty, "note": note }));
+            Request::Connect { from, to, ty, note, remove } => {
+                let mut args = json!({ "from": from, "to": to, "type": ty });
+                if remove {
+                    args["remove"] = json!(true);
+                } else if let Some(note) = note {
+                    args["note"] = json!(note);
+                }
+                self.act("connect", args);
             }
             Request::Restyle { ids, edit } => {
                 let (list, skipped) = steps::restyle_steps(&snap, &ids, &edit);
                 self.batch(list);
                 return Reply::Restyled { skipped };
             }
+            Request::SetCover { ids, file } => match self.engine.store().import_file(Import::Path(&file)) {
+                Ok(imported) => {
+                    let src = format!("{}/{imported}", media::FILES_DIR);
+                    let (list, skipped) = steps::restyle_steps(&snap, &ids, &kb_theme::PatchEdit::Cover(Some(src)));
+                    self.batch(list);
+                    return Reply::Restyled { skipped };
+                }
+                Err(e) => eprintln!("导入白板封面图片失败：{e}"),
+            },
             Request::Bend { from, to, ty, at } => _ = self.act("bend", json!({ "from": from, "to": to, "type": ty, "at": at })),
             Request::Accept { message, index } => {
                 self.act("accept", json!({ "message": message, "index": index }));
@@ -836,7 +868,7 @@ mod tests {
         let before = vault.snapshot();
         let (frame, loose) = (inst(&before, gi), inst(&before, xi));
 
-        // 从右边拖进框且压到里面的子项：自动贴到子项右边、不重叠，白板向右扩大。
+        // 从外面拖进框：落在松手处的世界坐标，不被弹飞到另一头，原框内子项世界位置不动。
         let at = [frame.pos[0] + 50.0, frame.pos[1]];
         let delta = [at[0] - loose.pos[0], at[1] - loose.pos[1]];
         let moves = crate::board_steps::drop_moves(&before, geometry, &[xi], delta, None, Some(gi));
@@ -844,9 +876,8 @@ mod tests {
         let s = vault.snapshot();
         let moved = inst(&s, xi);
         assert_eq!(moved.parent, Some(gi), "拖进了框");
-        let child_pos = s.instances.iter().find(|i| i.node == c).unwrap().pos;
-        let want = [child_pos[0] + geometry.slot[0] + geometry.pad, child_pos[1]];
-        assert!((moved.pos[0] - want[0]).abs() < 1e-6 && (moved.pos[1] - want[1]).abs() < 1e-6, "局部坐标 {:?}，应贴在子项右边 {want:?}", moved.pos);
+        let landed = kb_layout::space::Spaces::of(&s, geometry).convert(Some(gi), None, moved.pos);
+        assert!((landed[0] - at[0]).abs() < 1e-6 && (landed[1] - at[1]).abs() < 1e-6, "世界坐标 {:?}，应落在松手处 {at:?}", landed);
         assert!(s.relations.iter().any(|r| r.from == g && r.to == x && r.kind == RelationKind::Contains), "框包含它");
 
         e.exec("undo", json!({ "op": out["op"] }), &u).unwrap();

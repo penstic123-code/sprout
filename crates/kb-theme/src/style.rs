@@ -184,8 +184,10 @@ style!(
         heading: Name,
         /// 字号三档（主题 [text.<名>]）：同 face，只在覆盖层里"选哪一份"；没写 = 中档。
         text: Name,
-        /// 地图档封面上的线图（[doodle] 名）：只在区域的实例覆盖里有用，由 Theme::frame_for 读；没写就不画图。
+        /// 地图档封面上的旧线图键（保留反序列化兼容旧库，不再渲染）。
         glyph: Name,
+        /// 白板封面模式：不写 = 板内首图，"text" = 仅文字大标题，其余 = 知识库内图片路径（如 "files/xxx.png"）。
+        cover: Name,
         /// 框的皮肤名（主题 [frame.look.<名>]）：只在枢纽卡的实例覆盖里有用，由 Theme::frame_for 读（design/canvas-objects.md）。
         frame: Name,
         /// 1 = 尺寸固定在屏幕上（点、标签），0 = 跟着白板缩放（卡片）。可以取中间值，所以也能插值。
@@ -248,12 +250,12 @@ style!(
         outline: OutlineStyle,
         /// 标题装饰（[heading.<名>] 写它）。
         hl: HeadingStyle,
+        /// 标题装饰单独挑的色板（荧光笔 / 下划线 / 页签改色，不改卡片底色）。
+        hl_tint: Name,
         /// 纸面纹样：方格纸、横线纸、点阵、卡片纸这类卡面（[face.*] 写它；kb-scene sheet.rs 画在纸面上、字下面）。
         surface: SurfaceStyle,
         /// 窄卡：卡宽（样式单位）小于 narrow[0] 时标题字号换成 narrow[1]（两行标题末尾不挂一个字）；narrow[0] 为 0 = 不换。
         narrow: [f32; 2],
-        /// 做成闪卡的卡底下多露一张卡边：[往下露多少, 两边各收进多少]（样式单位，0 = 不露）。只对闪卡画（kb-scene node.rs 看内容的 flashcard）。
-        peek: [f32; 2],
         /// 状态字段：上浮（屏幕像素）、缩放、整体透明度。
         lift: f32,
         scale: f32,

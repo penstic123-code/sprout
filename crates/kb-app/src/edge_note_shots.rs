@@ -65,7 +65,7 @@ pub fn run(c: &Env) {
             let (input, dpr) = (Input::default(), size.2 as f32);
             let mut st = kb_ui::UiState::default();
             let mut kui = kb_ui::Ui::new(&theme, &mut st, &input, dpr, 0.0);
-            EdgeBar::default().frame(&mut kui, &theme, &stage.board, Some(mid), dpr);
+            EdgeBar::default().frame(&mut kui, &theme, &stage.board, [0.0, 0.0, size.0 as f32, size.1 as f32], Some(mid), None, false, dpr);
             list.items.extend(kui.finish().list.items);
             s.save(&format!("{tag}-reason-{k}"), &list, [size.0, size.1]);
         }
@@ -78,7 +78,7 @@ pub fn run(c: &Env) {
         let list = stage.draw(&noted, &theme, &plain(Some(c)), None, 0.0).list;
         s.save(&format!("{tag}-anchors"), &list, [size.0, size.1]);
         // 从右边的连接点拖出一条线，鼠标在右下方。
-        let Some(at) = stage.board.hits().anchors.as_ref().map(|a| anchor::points(a.rect)[1]) else { continue };
+        let Some(at) = stage.board.hits().anchors.as_ref().map(|a| anchor::points(a.rect, a.offset)[1]) else { continue };
         let ui = kb_scene::Ui { link: Some(Link { start: at, to: [at[0] + 220.0 * size.2 as f32, at[1] + 140.0 * size.2 as f32] }), ..plain(None) };
         let list = stage.draw(&noted, &theme, &ui, None, 0.0).list;
         s.save(&format!("{tag}-drag"), &list, [size.0, size.1]);

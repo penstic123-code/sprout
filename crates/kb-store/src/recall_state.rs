@@ -12,5 +12,12 @@ pub fn latest(c: &Connection) -> Res<Vec<Review>> {
         .prepare("SELECT json FROM review WHERE id IN (SELECT MAX(id) FROM review GROUP BY node, COALESCE(json_extract(json, '$.card'), ''))")
         .map_err(fail)?;
     let texts: Vec<String> = st.query_map([], |r| r.get(0)).map_err(fail)?.collect::<rusqlite::Result<_>>().map_err(fail)?;
-    texts.iter().map(|t| serde_json::from_str(t).map_err(fail)).collect()
+    let mut out = Vec::with_capacity(texts.len());
+    for t in &texts {
+        match serde_json::from_str(t) {
+            Ok(v) => out.push(v),
+            Err(e) => eprintln!("跳过无法反序列化的复习记录：{e}"),
+        }
+    }
+    Ok(out)
 }

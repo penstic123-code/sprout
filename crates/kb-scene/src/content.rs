@@ -34,8 +34,6 @@ pub struct Content {
     pub links: String,
     /// 功能的显示名（笔记是空：页脚不写）；由 basis.rs 按快照和主题填，parse 不知道。
     pub kind: String,
-    /// 做成了闪卡（笔记属性 `flashcard: true`，kb_domain::deck）：卡底下多露一张卡边（NodeStyle.peek）。
-    pub flashcard: bool,
     /// 锁住了（笔记属性 `locked: true`，kb_domain::prop::LOCKED）：选中框换淡墨 + 小锁（marks.rs）。
     pub locked: bool,
     /// 编辑页上画的笔迹（点已换成页面坐标），卡上按卡宽缩着画（card_ink.rs）；由 basis.rs 按快照填，parse 不知道。
@@ -65,7 +63,6 @@ impl Content {
             date: date(title).or_else(|| date(body)).unwrap_or_default(),
             links: String::new(),
             kind: String::new(),
-            flashcard: false,
             locked: false,
             ink: Vec::new(),
         };

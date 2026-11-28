@@ -27,10 +27,14 @@ pub struct Line {
 }
 
 /// 快照里带 `page` 的笔迹按笔记分好（basis.rs 在后台按快照版本建一次）。按 id 排（快照是有序表），画的先后稳定。
+/// 跳过阅读页 PDF 批注（`At::Pdf`），避免把 PDF 页面坐标的荧光笔/画笔误画到白板上的书卡表面。
 pub fn gather(snap: &Snapshot) -> HashMap<Id, Vec<Line>> {
     let mut out: HashMap<Id, Vec<Line>> = HashMap::new();
     for s in snap.strokes.values() {
         let Some(a) = s.page.as_ref() else { continue };
+        if matches!(a.at, kb_domain::page_anchor::At::Pdf { .. }) {
+            continue;
+        }
         let [hx, hy] = a.home.map(|v| v as f64);
         let points: Vec<[f64; 3]> = s.points.iter().map(|p| [p[0] + hx, p[1] + hy, p[2]]).collect();
         let bounds = follow::bounds(&points);
@@ -64,4 +68,27 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, lines: &[Line], text: Rect, car
     out.push(Prim::Clip { rect: c, radius: card.shape[0], corner: card.shape[1] });
     ink::placed(out, theme, &placed, k / dpr, dpr, alpha);
     out.push(Prim::Unclip);
+}
+
+#[cfg(test)]
+mod tests {
+    use kb_domain::page_anchor::{At, PageAnchor};
+
+    use super::*;
+
+    /// P0-11：阅读页 PDF 批注（At::Pdf）不得混入白板书卡的页上笔迹预览。
+    #[test]
+    fn gather_excludes_pdf_page_annotations() {
+        let book = Id(7);
+        let mut pdf_stroke = Stroke::new(Id(1), Id(0), "highlighter", vec![[10.0, 20.0, 1.0], [100.0, 20.0, 1.0]]);
+        pdf_stroke.page = Some(PageAnchor { note: book, at: At::Pdf { page: 0 }, home: [0.0, 0.0] });
+        let mut note_stroke = Stroke::new(Id(2), Id(0), "pen", vec![[5.0, 5.0, 1.0], [30.0, 5.0, 1.0]]);
+        note_stroke.page = Some(PageAnchor { note: book, at: At::Top, home: [10.0, 10.0] });
+        let snap = Snapshot { strokes: [(pdf_stroke.id, pdf_stroke), (note_stroke.id, note_stroke)].into(), ..Snapshot::default() };
+
+        let gathered = gather(&snap);
+        let lines = gathered.get(&book).expect("普通页上笔迹应保留");
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].stroke.id, Id(2), "At::Pdf 批注必须被排除");
+    }
 }

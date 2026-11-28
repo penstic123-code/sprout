@@ -240,6 +240,7 @@ impl Overlay for InboxPage {
             p.shift(top);
             let mut out = Vec::new();
             // 顶行。
+            ui.icon_button_as(id("back"), p.back, Icon::ChevronLeft, "icon_button", Flags::default());
             let mid = |r: Rect, t: &kb_theme::TextStyle| [r[0], (r[1] + r[3] - t.line(d)) / 2.0];
             paint::text(&mut out, theme, mid(p.name, &page.title), p.name[2] - p.name[0] + d, "收集盒", &page.title, d, Align::Start);
             paint::text(&mut out, theme, mid(p.count, &page.minor), p.count[2] - p.count[0] + d, &count, &page.minor, d, Align::Start);
@@ -339,6 +340,10 @@ impl Overlay for InboxPage {
         let mut taken = false;
         for e in events {
             match *e {
+                Event::Clicked(i) if i == id("back") => {
+                    self.out.push(Effect::Go(Opens::Page(crate::page::BOARD)));
+                    taken = true;
+                }
                 Event::Picked(i, k) if i == id("group") => {
                     let g = if k == 1 { Group::Topics } else { Group::Created };
                     if g != self.group {
@@ -418,7 +423,7 @@ impl Overlay for InboxPage {
     }
 
     /// 命令线程回来的只读回答。
-    fn reply(&mut self, name: &str, v: &Value) {
+    fn reply(&mut self, name: &str, v: &Value, _tag: u64) {
         match name {
             "inbox" => {
                 self.data = Inbox::read(v);

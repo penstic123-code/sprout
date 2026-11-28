@@ -14,6 +14,18 @@ pub fn paint(p: &mut Painter, c: &Col, doc: &Doc, title: &str, mode: Mode, y0: f
     let mut y = y0;
     let (shown, fade) = p.theme.shown_title(title);
     let ts = TextStyle { size: if mode == Mode::Half { r.title_half } else { t.title.size }, opacity: t.title.opacity * fade, ..t.title };
+    // 聚焦看保留卡片上的标题装饰（荧光笔 / 下划线）：先干排取每行高宽，压在字下面画，再真正出字。
+    if mode == Mode::Focus && !p.dry {
+        p.dry = true;
+        let (_, rows) = body(p, c, shown, &[], &ts, c.x, y, c.w);
+        p.dry = false;
+        let hk = ts.size / c.paper.title.size.max(1.0) * d;
+        for row in rows.iter() {
+            let lw = (row[2] * d).min(c.w);
+            let lh = (row[1] - row[0]) * d;
+            crate::decor::line_marks(p.out, &c.paper.hl, [c.x, lw], [y + row[0] * d, lh], hk, p.opacity);
+        }
+    }
     let (title_h, _) = body(p, c, shown, &[], &ts, c.x, y, c.w);
     y += title_h + r.meta_gap * d;
     // 聚焦看是一张放大的卡：标题下面直接接正文。

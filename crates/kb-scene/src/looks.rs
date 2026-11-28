@@ -35,16 +35,52 @@ impl Looks {
         self.frames.clear();
     }
 
+    /// 浮条悬停预览状态变化时只清预览目标的临时缓存（或旁路），不无故清空全白板 `Looks` 与封面缓存。
+    pub fn has_preview(&self, inst: Id) -> bool {
+        self.preview.contains_key(&inst)
+    }
+
     /// 枢纽卡 inst 展开成框、收起成目录卡时框的样子：[frame] → 框皮肤 → 实例覆盖（design/canvas-objects.md）。
     pub fn frame(&mut self, theme: &Theme, basis: &Basis, inst: &Instance) -> &Frame {
         let own = self.preview.get(&inst.id).or_else(|| basis.patches.get(&inst.id).and_then(Option::as_ref));
         self.frames.entry(own.map(|_| inst.id)).or_insert_with(|| theme.frame_for(own))
     }
 
-    /// 框 inst 的材质要换的墨色（黑板的粉笔白）：读浮条预览、再读快照里的覆盖，所以悬停预览一换皮肤，框里的笔迹、连线这一帧就跟着换
-    /// 悬停预览中的色板名（浮条指着颜色格时立即生效，不等后台重建空间）。
-    pub fn preview_tint(&self, inst: Id) -> Option<String> {
-        self.preview.get(&inst).and_then(|p| p.tint.clone())
+    /// 一次取出框样式、悬停预览色板覆盖（`Some(None)` = 预览清除颜色）与荧光笔色板覆盖，避免重复查找和借用冲突。
+    pub fn frame_info<'a>(&'a mut self, theme: &Theme, basis: &'a Basis, inst: &Instance) -> (&'a Frame, Option<Option<&'a str>>, Option<&'a str>) {
+        let preview = self.preview.get(&inst.id);
+        let own = preview.or_else(|| basis.patches.get(&inst.id).and_then(Option::as_ref));
+        let frame = self.frames.entry(own.map(|_| inst.id)).or_insert_with(|| theme.frame_for(own));
+        let preview_tint = preview.map(|p| p.tint.as_deref());
+        let hl_tint = own.and_then(|p| p.hl_tint.as_deref());
+        (frame, preview_tint, hl_tint)
+    }
+
+    /// 清除指定一组预览实例对应的缓存槽，避免悬停换项清空全板缓存。
+    pub fn invalidate_preview(&mut self, ids: impl IntoIterator<Item = Id>) {
+        let set: std::collections::HashSet<Id> = ids.into_iter().collect();
+        if set.is_empty() {
+            return;
+        }
+        for id in &set {
+            self.frames.remove(&Some(*id));
+        }
+        for map in self.by_kind.values_mut() {
+            map.retain(|k, _| !k.2.is_some_and(|p| set.contains(&p)) && !k.4.is_some_and(|o| set.contains(&o)));
+        }
+    }
+
+    /// 悬停预览中的色板名：`None` = 当前实例无预览，`Some(None)` = 正在预览“清除颜色”，`Some(Some(t))` = 正在预览色板 `t`。
+    pub fn preview_tint(&self, inst: Id) -> Option<Option<&str>> {
+        self.preview.get(&inst).map(|p| p.tint.as_deref())
+    }
+
+    /// 框或卡片此刻的荧光笔色板覆盖（优先读悬停预览，再读快照实例覆盖）。
+    pub fn hl_tint<'a>(&'a self, basis: &'a Basis, inst: Id) -> Option<&'a str> {
+        self.preview
+            .get(&inst)
+            .or_else(|| basis.patches.get(&inst).and_then(Option::as_ref))
+            .and_then(|p| p.hl_tint.as_deref())
     }
 
     /// （不等后台重建空间）。没有是 None。
@@ -60,10 +96,10 @@ impl Looks {
         let patch = |id: &Id| preview.get(id).or_else(|| basis.patches.get(id).and_then(Option::as_ref));
         let own = patch(&inst.id);
         let color = basis.colors.of.get(&node.id).copied();
-        // 跟框走（ui-redesign.md「区域色」）：卡没自己选色时取所在框挑的色。只借框的 tint，框别的覆盖（底色、框皮肤）不给卡。
-        // 框的材质要换墨（黑板的粉笔白）时也按框分开缓存：没有纸的卡（自由文字）的字换成粉笔白。
+        // 框的材质要换墨（黑板的粉笔白）时按框分开缓存：没有纸的卡（自由文字）的字换成粉笔白。
+        // 卡片自身颜色独立，不随拖入 / 拖出白板而强行改染所在框的 tint。
         let chalk = inst.parent.and_then(|p| theme.chalk(patch(&p)));
-        let frame = inst.parent.filter(|p| chalk.is_some() || patch(p).is_some_and(|f| f.tint.is_some()));
+        let frame = inst.parent.filter(|_| chalk.is_some());
         let bits = flags.iter().enumerate().fold(0u8, |b, (i, on)| b | (u8::from(*on) << i));
         let status = node.status.word();
         let kind = node.kind.as_str();
@@ -74,9 +110,8 @@ impl Looks {
         let count = &mut self.count;
         let (style, skin, n) = map.entry((level, region.map(|_| inst.region), frame, color, own.map(|_| inst.id), status, bits)).or_insert_with(|| {
             let states: Vec<&str> = STATES.iter().zip(flags).filter(|(_, on)| *on).map(|(s, _)| *s).collect();
-            let follow = frame.and_then(|f| patch(&f)?.tint.clone()).map(|t| NodePatch { tint: Some(t), ..NodePatch::default() });
-            // 区域在下，树配色盖在上面（中心主题没有色板，用区域的），所在框挑的色再盖在上面。
-            let base: Vec<&NodePatch> = region.into_iter().chain(color.map(|c| basis.colors.roles[c as usize].get(level))).chain(follow.as_ref()).collect();
+            // 区域在下，树配色盖在上面（仅白板本身带稳定角色色，普通卡片独立）。
+            let base: Vec<&NodePatch> = region.into_iter().chain(color.map(|c| basis.colors.roles[c as usize].get(level))).collect();
             let mut look = theme.look(level, kind, &base, own, Some(status), &states);
             if let Some(c) = chalk.filter(|_| look.style.fill.0[3] <= 0.0) {
                 let st = &mut look.style;

@@ -105,7 +105,6 @@ fn contents(snap: &Snapshot, theme: &Theme) -> HashMap<Id, Content> {
         .values()
         .map(|n| {
             let mut c = Content::parse(&n.title, &n.body, children.get(&n.id).copied().unwrap_or(0));
-            c.flashcard = kb_domain::deck::mark(snap, n) == Some(kb_domain::deck::Mark::Card);
             c.locked = kb_domain::prop::flag(snap, n.id, kb_domain::prop::LOCKED);
             c.links = links.get(&n.id).map(usize::to_string).unwrap_or_default();
             c.ink = ink.remove(&n.id).unwrap_or_default();

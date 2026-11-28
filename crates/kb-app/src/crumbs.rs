@@ -28,10 +28,6 @@ fn home_id() -> UiId {
     UiId::new("crumbs").part("home")
 }
 
-fn list_id() -> UiId {
-    UiId::new("crumbs").part("list")
-}
-
 impl Crumbs {
     /// path：进了哪些框（名字按 `names` 取，换了快照或路径才重取）；area：白板露出来的那块（layers.rs `board_area`，物理像素），贴它的左上角。每格登记进命中表。
     pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, snap: &Snapshot, path: &[Id], area: kb_scene::draw::Rect, d: f32) {
@@ -75,16 +71,6 @@ impl Crumbs {
             ui.claim(cell);
             x = cell[2];
         }
-        // 目录页（list_page/）的入口：路径右端一枚小圆钮，整个白板上只有这一个入口。
-        let btn = ui.size("icon_button");
-        let left = x + theme.ui_style("crumb", &[]).padding * d;
-        let top = area[1] + bar.padding * d + (bar.size[1] * d - btn[1]) / 2.0;
-        ui.icon_button(list_id(), [left, top, left + btn[0], top + btn[1]], Icon::Rows, Flags::default());
-    }
-
-    /// 点了目录页的入口钮。
-    pub fn list_clicked(&self, events: &[Event]) -> bool {
-        events.iter().any(|e| matches!(e, Event::Clicked(i) if *i == list_id()))
     }
 
     /// 点了哪一层（0 = 根空间）；当前层不是按钮。

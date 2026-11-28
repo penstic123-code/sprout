@@ -23,17 +23,14 @@ pub enum Handles {
     Width,
 }
 
-/// 手柄 = 每轴 -1 起边 / 0 中间 / 1 止边。角在前（重叠时角优先），边在后。
+/// 手柄 = 每轴 -1 起边 / 1 止边，只留四个角（四边中点专给连线点，不重叠）。
 const CORNERS: [[i8; 2]; 4] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
-const SIDES: [[i8; 2]; 4] = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 
 impl Handles {
     /// 这一组里有没有 h。
     pub fn has(self, h: [i8; 2]) -> bool {
         match self {
-            Handles::All => true,
-            Handles::Corners => h[0] != 0 && h[1] != 0,
-            Handles::Width => h[0] != 0,
+            Handles::All | Handles::Corners | Handles::Width => h[0] != 0 && h[1] != 0,
         }
     }
 }
@@ -48,11 +45,9 @@ fn spot(r: Rect, h: [i8; 2]) -> Point {
     [pick(0), pick(1)]
 }
 
-/// 外框 r 上此刻露出来的手柄（角优先；边在屏上短于 side_min 就不出），按"先角后边"的顺序。
-fn shown(r: Rect, set: Handles, e: &EditRule, dpr: f32) -> impl Iterator<Item = [i8; 2]> {
-    let min = e.side_min * dpr;
-    let long = [r[2] - r[0] >= min, r[3] - r[1] >= min];
-    CORNERS.into_iter().chain(SIDES.into_iter().filter(move |h| if h[0] == 0 { long[0] } else { long[1] })).filter(move |h| set.has(*h))
+/// 外框 r 上此刻露出来的手柄（只留四个角）。
+fn shown(_r: Rect, set: Handles, _e: &EditRule, _dpr: f32) -> impl Iterator<Item = [i8; 2]> {
+    CORNERS.into_iter().filter(move |h| set.has(*h))
 }
 
 /// 按在哪个手柄上（抓取范围是 [edit] grab 见方，角先于边）；都不在就是 None。

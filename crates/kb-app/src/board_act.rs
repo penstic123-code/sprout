@@ -17,15 +17,10 @@ pub enum Act {
     Open,
     Enter,
     Connect,
-    /// 开类型菜单。
-    Kind,
-    /// 菜单里点了 `[float_bar] kinds` 的第几个。
-    SetKind(usize),
     Duplicate,
     Lock(bool),
     Flashcard(bool),
     Focus,
-    Tree,
     /// 播放（play_view.rs）：框就播它里面的，卡播它所在的那块、从它开始。
     Play,
     Delete,
@@ -48,13 +43,11 @@ pub fn more(sel: &Sel) -> Vec<Item> {
     let cards = sel.mode == Mode::Cards;
     let one_card = cards && sel.single.is_some();
     let all = [
-        (one_card, item(Act::Connect, Icon::Link, "连线")),
-        (cards, item(Act::Kind, Icon::Card, "类型")),
+        (sel.single.is_some(), item(Act::Connect, Icon::Link, "连线")),
         (true, item(Act::Duplicate, Icon::Copy, "复制")),
         (true, if sel.locked { item(Act::Lock(false), Icon::Lock, "解锁") } else { item(Act::Lock(true), Icon::Lock, "锁定") }),
         (cards, if sel.flash { item(Act::Flashcard(false), Icon::Cards, "取消闪卡") } else { item(Act::Flashcard(true), Icon::Cards, "闪卡") }),
         (one_card, item(Act::Focus, Icon::Focus, "聚焦")),
-        (one_card, item(Act::Tree, Icon::Tree, "树状图")),
         (sel.single.is_some(), item(Act::Play, Icon::Play, "播放")),
         (true, item(Act::Delete, Icon::Trash, "删除")),
     ];
@@ -91,14 +84,6 @@ impl BoardPage {
         self.play_view.open(cx.snap, cx.theme, frame, start);
     }
 
-    /// 在 at 处开类型菜单：选中的卡现在都是同一个功能就勾它。
-    pub fn open_kinds(&mut self, cx: &Cx, targets: Vec<Id>, single: Option<Id>, at: [f32; 2]) {
-        let mut kinds = targets.iter().filter_map(|&i| cx.snap.instance(i)).filter_map(|i| cx.snap.nodes.get(&i.node)).map(|n| n.kind.as_str());
-        let first = kinds.next();
-        let current = first.filter(|f| kinds.all(|k| k == *f));
-        self.menu.open_kinds(at, cx.theme, current, targets, single);
-    }
-
     /// 做一件操作：落在 sel 选中的实例上（单张的操作取 sel.single）。
     pub fn act(&mut self, cx: &mut Cx, act: Act, targets: &[Id], single: Option<Id>) {
         let nodes: Vec<Id> = targets.iter().filter_map(|&i| cx.snap.instance(i)).map(|i| i.node).collect();
@@ -106,27 +91,8 @@ impl BoardPage {
             (Act::Open, Some(inst)) => self.open_card(cx, inst),
             (Act::Enter, Some(inst)) => self.fly_in(cx, inst),
             (Act::Connect, Some(inst)) => self.linking = Some(inst),
-            (Act::Kind, _) => {
-                if let Some(at) = cx.live.as_deref().and_then(|l| l.cursor) {
-                    self.open_kinds(cx, targets.to_vec(), single, at.map(|v| v as f32));
-                }
-            }
-            (Act::SetKind(k), _) => {
-                // 一次 batch = 一次撤销；已经是这个功能的不写。
-                let Some(kind) = cx.theme.float_bar.kinds.get(k) else { return };
-                let step = |n: &Id| json!({ "name": "patch", "args": { "node": n, "kind": kind } });
-                let steps: Vec<_> = nodes.iter().filter(|n| cx.snap.nodes.get(n).is_some_and(|x| x.kind != *kind)).map(step).collect();
-                if !steps.is_empty() {
-                    _ = cx.out.send(Request::Act("batch", json!({ "commands": steps })));
-                }
-            }
             (Act::Focus, _) => self.toggle_focus(cx),
             (Act::Play, single) => self.start_play(cx, single),
-            (Act::Tree, _) => {
-                // 树状图和聚焦不同时开（临时位置各排各的，不做同步）。
-                self.spot.exit();
-                self.tree.toggle();
-            }
             (Act::Duplicate, _) => {
                 let off = cx.theme.float_bar.dup_offset;
                 _ = cx.out.send(Request::Act("duplicate", json!({ "instances": targets, "offset": [off, off] })));

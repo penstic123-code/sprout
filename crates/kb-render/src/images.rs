@@ -58,8 +58,10 @@ struct Version {
 
 enum State {
     Loading,
+    /// 曾解码失败、换快照后后台静默重投（期间保留 `missing` 集合以防 A2 闪跳，解码成功后再原子移除并重绘）。
+    Retrying,
     Ready(ImageBrush),
-    /// 文件不在或解不开：画占位，换快照时（`retry`）再试。
+    /// 文件不在或解不开：画占位，换快照时（`retry`）静默重投。
     Missing,
 }
 
@@ -87,7 +89,7 @@ impl Images {
         keep_atlas(scene);
     }
 
-    /// 每帧画完：这一帧没再要的"还在等"的撤掉，其余整份交给各来源；超了上限就丢最久没画的（这一帧画过的都留着，所以要在画完之后做）。
+    /// 每帧画完：这一帧没再要的"还在等"的撤掉（保留静默重试项），其余整份交给各来源；超了上限就丢最久没画的（这一帧画过的都留着，所以要在画完之后做）。
     pub fn end(&mut self) {
         // 这一帧没再要的"还在等"的撤掉；撤掉了、或有新要的（get）、做好了（put），清单才算变。
         for set in self.sets.values_mut() {
@@ -97,14 +99,7 @@ impl Images {
         }
         self.sets.retain(|_, s| !s.is_empty());
         if std::mem::take(&mut self.wants_changed) {
-            let mut wants: Vec<Vec<(Arc<str>, u32)>> = vec![Vec::new(); self.sources.len()];
-            for (src, set) in &self.sets {
-                let i = self.sources.iter().position(|(p, _)| src.starts_with(p)).expect("最后一个来源认全部");
-                wants[i].extend(set.iter().filter(|v| matches!(v.state, State::Loading)).map(|v| (src.clone(), v.side)));
-            }
-            for ((_, source), list) in self.sources.iter_mut().zip(&wants) {
-                source.want(list);
-            }
+            self.dispatch_wants();
         }
         while self.bytes > self.budget {
             let oldest = self
@@ -125,11 +120,22 @@ impl Images {
         }
     }
 
+    fn dispatch_wants(&mut self) {
+        let mut wants: Vec<Vec<(Arc<str>, u32)>> = vec![Vec::new(); self.sources.len()];
+        for (src, set) in &self.sets {
+            let i = self.sources.iter().position(|(p, _)| src.starts_with(p)).expect("最后一个来源认全部");
+            wants[i].extend(set.iter().filter(|v| matches!(v.state, State::Loading | State::Retrying)).map(|v| (src.clone(), v.side)));
+        }
+        for ((_, source), list) in self.sources.iter_mut().zip(&wants) {
+            source.want(list);
+        }
+    }
+
     /// 这一帧要在 px（屏幕像素宽高）里画 src：返回手上最合适的一张；该有的那档没有就记下，帧末交给来源。
     pub fn get(&mut self, src: &Arc<str>, px: [f32; 2]) -> Option<ImageBrush> {
         let want = (px[0].max(px[1]).ceil() as u32).next_power_of_two().clamp(MIN_SIDE, MAX_SIDE);
         let set = self.sets.entry(src.clone()).or_default();
-        if set.iter().any(|v| matches!(v.state, State::Missing)) {
+        if set.iter().any(|v| matches!(v.state, State::Missing | State::Retrying)) {
             return None;
         }
         match set.iter_mut().find(|v| v.side == want) {
@@ -153,21 +159,28 @@ impl Images {
         self.missing.clone()
     }
 
-    /// 换了快照（笔记可能刚放进图）：解不开的那些忘掉，下次画到时再试。解好的不动，免得每次编辑都重解。
+    /// 换了快照（笔记可能刚放进图）：主动向后台静默重投曾失败的图，期间保留 `missing` 集合避免无关封面闪跳（A2），
+    /// 仅当后台解码真正成功进入 `put` 时原子移除 `missing` 并由 `Sink::wake` 触发重绘。
     pub fn retry(&mut self) {
-        if !self.missing.is_empty() {
-            self.missing = Arc::default();
-        }
+        let mut any = false;
         for set in self.sets.values_mut() {
-            set.retain(|v| !matches!(v.state, State::Missing));
+            for v in set.iter_mut() {
+                if matches!(v.state, State::Missing) {
+                    v.state = State::Retrying;
+                    any = true;
+                }
+            }
         }
-        self.sets.retain(|_, s| !s.is_empty());
+        if any {
+            self.wants_changed = false;
+            self.dispatch_wants();
+        }
     }
 
     /// 离屏截图用：等在要的都好。有新图到了返回 true（再画一遍才看得到）。
     pub fn wait(&mut self) -> bool {
         let mut got = false;
-        while self.sets.values().flatten().any(|v| matches!(v.state, State::Loading)) {
+        while self.sets.values().flatten().any(|v| matches!(v.state, State::Loading | State::Retrying)) {
             match self.done.recv_timeout(WAIT) {
                 Ok(d) => {
                     self.put(d);
@@ -177,7 +190,7 @@ impl Images {
                 Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {
                     let missing = Arc::make_mut(&mut self.missing);
                     for (src, set) in &mut self.sets {
-                        for v in set.iter_mut().filter(|v| matches!(v.state, State::Loading)) {
+                        for v in set.iter_mut().filter(|v| matches!(v.state, State::Loading | State::Retrying)) {
                             v.state = State::Missing;
                             missing.insert(src.clone());
                         }
@@ -191,15 +204,20 @@ impl Images {
 
     /// 只收还在等的那一档：撤掉又重新要的、重复做好的，都不会把字节记两遍。
     fn put(&mut self, d: Done) {
-        let Some(v) = self.sets.get_mut(&d.src).and_then(|s| s.iter_mut().find(|v| v.side == d.side && matches!(v.state, State::Loading))) else { return };
+        let Some(v) = self.sets.get_mut(&d.src).and_then(|s| s.iter_mut().find(|v| v.side == d.side && matches!(v.state, State::Loading | State::Retrying))) else { return };
         self.wants_changed = true;
         v.state = match d.image {
             Some(img) => {
+                if self.missing.contains(&d.src) {
+                    Arc::make_mut(&mut self.missing).remove(&d.src);
+                }
                 self.bytes += img.data.len();
                 State::Ready(ImageBrush::new(img))
             }
             None => {
-                Arc::make_mut(&mut self.missing).insert(d.src);
+                if !self.missing.contains(&d.src) {
+                    Arc::make_mut(&mut self.missing).insert(d.src);
+                }
                 State::Missing
             }
         };
@@ -213,4 +231,67 @@ impl Images {
 fn keep_atlas(scene: &mut Scene) {
     let g = Gradient::new_linear((-2.0, -2.0), (-1.0, -1.0)).with_stops([(0.0, Color::new([0.0, 0.0, 0.0, 0.0])), (1.0, Color::new([1.0, 1.0, 1.0, 0.0]))]);
     scene.fill(Fill::NonZero, Affine::IDENTITY, &g, None, &Rect::new(-2.0, -2.0, -1.0, -1.0));
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+    use vello::peniko::{Blob, ImageAlphaType, ImageData, ImageFormat};
+
+    use super::*;
+
+    struct FakeSource {
+        sink: Sink,
+        ready: Arc<Mutex<bool>>,
+        wants: Arc<Mutex<Vec<(Arc<str>, u32)>>>,
+    }
+
+    impl PixelSource for FakeSource {
+        fn want(&mut self, list: &[(Arc<str>, u32)]) {
+            *self.wants.lock().unwrap() = list.to_vec();
+            let ok = *self.ready.lock().unwrap();
+            for (src, side) in list {
+                let image = ok.then(|| ImageData {
+                    data: Blob::from(vec![255u8; 4]),
+                    format: ImageFormat::Rgba8,
+                    alpha_type: ImageAlphaType::Alpha,
+                    width: 1,
+                    height: 1,
+                });
+                self.sink.send(Done { src: src.clone(), side: *side, image });
+            }
+        }
+    }
+
+    /// P0-5：失败的图片经 retry() 静默重投后台；期间保留 missing 防 A2 闪跳，解码成功后自动清出 missing 并命中缓存。
+    #[test]
+    fn retry_re_dispatches_without_clearing_missing_until_decoded() {
+        let ready = Arc::new(Mutex::new(false));
+        let wants = Arc::new(Mutex::new(Vec::new()));
+        let mut imgs = Images::new(PathBuf::from("."), 1024 * 1024, || {});
+        let (r2, w2) = (ready.clone(), wants.clone());
+        imgs.add_source("fake:", move |sink| Box::new(FakeSource { sink, ready: r2, wants: w2 }));
+
+        let src: Arc<str> = Arc::from("fake:pic");
+        let mut scene = Scene::new();
+        imgs.begin(&mut scene);
+        assert!(imgs.get(&src, [128.0, 128.0]).is_none());
+        imgs.end();
+        imgs.begin(&mut scene);
+        assert!(imgs.missing().contains(&src), "首次解码失败进入 missing");
+
+        // 文件尚未就绪时 retry：仍保留 missing（不闪跳），后台收到重投。
+        imgs.retry();
+        assert!(imgs.missing().contains(&src), "retry 期间保留 missing");
+        assert!(!wants.lock().unwrap().is_empty(), "retry 必须主动向后台重投");
+        imgs.begin(&mut scene);
+        assert!(imgs.missing().contains(&src));
+
+        // 文件落盘后 retry：后台解出像素并原子移出 missing。
+        *ready.lock().unwrap() = true;
+        imgs.retry();
+        imgs.begin(&mut scene);
+        assert!(!imgs.missing().contains(&src), "解码成功后原子移除 missing");
+        assert!(imgs.get(&src, [128.0, 128.0]).is_some(), "新解出的位图立刻可用");
+    }
 }

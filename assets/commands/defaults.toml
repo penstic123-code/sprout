@@ -91,9 +91,9 @@ lines = 3
 filter = [{ key = "due", op = "le", value = "today" }, { key = "done", op = "ne", value = "true" }]
 sort = [{ key = "due" }]
 
-# 收集盒（design/inbox.md）：没摆到任何白板上的卡（主题卡、卡包、已进卡包的闪卡、AI 出的待收卡除外，design/recall.md「卡包」），新的在前。
+# 收集盒（design/inbox.md）：没摆到任何白板上的卡（主题卡、卡包、已进卡包的闪卡、AI 出的待收卡、日程页卡片除外），新的在前。
 [views.inbox]
-filter = [{ key = "boards", op = "missing" }, { key = "kind", op = "ne", value = "topic" }, { key = "kind", op = "ne", value = "deck" }, { key = "deck", op = "missing" }, { key = "flashcard", op = "ne", value = "suggested" }]
+filter = [{ key = "boards", op = "missing" }, { key = "kind", op = "ne", value = "topic" }, { key = "kind", op = "ne", value = "deck" }, { key = "deck", op = "missing" }, { key = "flashcard", op = "ne", value = "suggested" }, { key = "horizon", op = "missing" }, { key = "importance", op = "missing" }, { key = "due", op = "missing" }]
 sort = [{ key = "created", desc = true }]
 
 # 目标（design/views.md）：有 horizon 的卡。层级只看 children，horizon 只说是哪一级。

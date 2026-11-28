@@ -33,29 +33,51 @@ impl Tree {
         }
         let by_id: HashMap<Id, usize> = snap.instances.iter().enumerate().map(|(i, x)| (x.id, i)).collect();
         let parent = |i: usize| snap.instances[i].parent.as_ref().and_then(|p| by_id.get(p)).copied();
-        // 同一个框里的名次（分支序号用）和每个实例有没有子项。
-        let (mut rank, mut count): (HashMap<usize, usize>, HashMap<usize, usize>) = (HashMap::new(), HashMap::new());
+        // 统计每个实例有没有子项（决定它是不是框）。
+        let mut count: HashMap<usize, usize> = HashMap::new();
         for i in 0..snap.instances.len() {
             if let Some(p) = parent(i) {
-                let c = count.entry(p).or_default();
-                rank.insert(i, *c);
-                *c += 1;
+                *count.entry(p).or_default() += 1;
             }
         }
+        let is_board = |i: usize| {
+            count.contains_key(&i)
+                || snap.nodes.get(&snap.instances[i].node).is_some_and(kb_domain::board::is_board)
+        };
         let mut tree = Tree::default();
         for (&node, &i) in &first {
             // 沿父级往上走到根空间（kb-layout `chain`，数据里万一有环也会停）。
             let chain: Vec<usize> = chain(Some(i), &parent).collect();
             tree.level.insert(node, chain.len() - 1);
-            let role = match chain.len() {
-                1 => count.contains_key(&i).then_some(Role::Root),
-                2 => Some(Role::Branch(rank[&i])),
-                k => Some(Role::Leaf(rank[&chain[k - 2]])),
-            };
-            if let Some(r) = role {
-                tree.role.insert(node, r);
+            // 白板颜色唯一服从自身显式 tint/fill → 默认纸面，不再因嵌套深度在 Role::Root 与 Role::Branch 之间自动变色/褪色。
+            if is_board(i) {
+                tree.role.insert(node, Role::Root);
             }
         }
         tree
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use kb_domain::{Instance, Node, Status};
+
+    use super::*;
+
+    /// P1-1：无论子白板嵌套几层，所有白板一律获得 Role::Root，不因嵌套深度被自动染成不同分支色。
+    #[test]
+    fn nested_boards_keep_root_role_regardless_of_depth() {
+        let node = |id: u128, kind: &str| (Id(id), Node { id: Id(id), kind: kind.into(), status: Status::Confirmed, title: format!("n{id}"), body: String::new(), aliases: Vec::new() });
+        let inst = |id: u128, parent: Option<u128>| Instance { id: Id(id), node: Id(id), region: Id(1), parent: parent.map(Id), pos: [0.0, 0.0], size: None, style: None, pad: None };
+        let snap = Snapshot {
+            nodes: [node(10, "group"), node(11, "group"), node(12, "group"), node(13, "note")].into(),
+            instances: vec![inst(10, None), inst(11, Some(10)), inst(12, Some(11)), inst(13, Some(12))],
+            ..Snapshot::default()
+        };
+        let tree = Tree::new(&snap);
+        assert_eq!(tree.role.get(&Id(10)), Some(&Role::Root));
+        assert_eq!(tree.role.get(&Id(11)), Some(&Role::Root));
+        assert_eq!(tree.role.get(&Id(12)), Some(&Role::Root));
+        assert_eq!(tree.role.get(&Id(13)), None, "普通卡片不应分配树角色色");
     }
 }

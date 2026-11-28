@@ -69,6 +69,10 @@ pub trait Page {
     fn open(&mut self, what: Opens) -> bool;
     /// 关窗口前收尾：还没发出去的写入（编辑页没写回的字）交出来，外壳发给命令线程、等它做完再退出。
     fn quit(&mut self) -> Vec<Request>;
+    /// 当前页面是否有自绘文字编辑器接管键盘（避免 Space / Enter / Tab 漏进 kb-ui 误触已聚焦按钮）。
+    fn wants_text_input(&self) -> bool {
+        false
+    }
 }
 
 /// 导航的一行点了之后打开什么（也是页面要去哪里的那句话）。

@@ -19,9 +19,8 @@ use crate::{
     layers::{self, Pass},
     search::{Hit, Search},
     shots::{SIZES, Shooter, plain},
-    spotlight::{self, Spotlight},
+    spotlight::Spotlight,
     stage::{self, Stage},
-    tree_view::TreeView,
 };
 
 /// 一个窗口：和 window.rs 的 Live + App 里画画面要用的那些（AI 演示的白板这边也在：镜头、落卡挪卡、光圈和步数、板上那排钮）。
@@ -33,7 +32,6 @@ pub(crate) struct Win<'a> {
     bar: Bar,
     search: Search,
     spot: Spotlight,
-    tree: TreeView,
     crumbs: Crumbs,
     pub(crate) pane: ChatPane,
     pub(crate) ai: crate::ai_board::AiBoard,
@@ -65,11 +63,6 @@ pub fn run(s: &mut Shooter, theme: &Theme, engine: &Engine, snap: &Arc<Snapshot>
         let mut w = new();
         w.fly_in(frame);
         w.shoot(s, &format!("full/{tag}-in1"));
-
-        let mut w = new();
-        w.tree.toggle();
-        w.fit_shown();
-        w.shoot(s, &format!("full/{tag}-tree"));
 
         let mut w = new();
         w.selected = [card].into();
@@ -138,7 +131,7 @@ impl<'a> Win<'a> {
         // 拍的是白板：导航亮"白板"（Nav::new 亮的是开机页"主页"，真窗口里点哪页 Nav::clicked 就亮哪页，路由没错，是取景没设）。
         let mut nav = crate::page::Nav::new();
         nav.mark(crate::page::Opens::Page(crate::page::BOARD));
-        Win { theme, engine, cull, stage, bar: Bar::default(), search: Search::default(), spot: Spotlight::default(), tree: TreeView::default(), crumbs: Crumbs::default(), pane, ai: Default::default(), motion: Default::default(), measure: Default::default(), ui: UiState::default(), nav, selected: HashSet::new(), pointer: None, now: 0.0 }
+        Win { theme, engine, cull, stage, bar: Bar::default(), search: Search::default(), spot: Spotlight::default(), crumbs: Crumbs::default(), pane, ai: Default::default(), motion: Default::default(), measure: Default::default(), ui: UiState::default(), nav, selected: HashSet::new(), pointer: None, now: 0.0 }
     }
 
     /// 换上另一份快照（库里又写了东西）：当场建好缓存装上，同窗口里后台做好换上。
@@ -160,7 +153,7 @@ impl<'a> Win<'a> {
         let theme = self.theme;
         self.pane.previews.poll();
         self.pane.previews.set_space(config);
-        self.stage.begin(self.tree.view(self.stage.camera.here()).map(|f| &f.at), self.now, false);
+        self.stage.begin(None, self.now, false);
         // AI 演示：同 board_page.rs 那一帧（开讲切镜头、跟新卡；落卡挪卡按白板正在画的那份快照比）。
         let area = self.area();
         self.ai.tick(&self.pane, snap, &mut self.stage, area, config.geometry, self.now, theme);
@@ -170,9 +163,8 @@ impl<'a> Win<'a> {
         }
         let here = self.stage.camera.here();
         self.spot.poll(here);
-        self.tree.sync(snap, theme, (here, config), || {});
-        let ui = kb_scene::Ui { selected: &self.selected, shift: self.motion.offsets(), focus: spotlight::arranged(&self.spot, &self.tree, here), ..plain(None) };
-        let frame = self.stage.draw(snap, theme, &ui, self.tree.view(here).map(|f| &f.at), self.now);
+        let ui = kb_scene::Ui { selected: &self.selected, shift: self.motion.offsets(), focus: self.spot.view(), ..plain(None) };
+        let frame = self.stage.draw(snap, theme, &ui, None, self.now);
         let dpr = self.stage.view.dpr as f32;
         let marks = crate::ai_board_view::marks(&self.pane, &self.ai, snap, &self.stage.board, here, theme, dpr);
         let row = crate::ai_board_view::row(&self.ai, &self.pane, snap, here);
@@ -205,7 +197,7 @@ impl<'a> Win<'a> {
         let end = self.now + 2.0;
         loop {
             self.step();
-            let busy = self.stage.camera.flying() || self.spot.busy() || self.tree.busy() || self.pane.previews.busy() || self.pane.links.busy();
+            let busy = self.stage.camera.flying() || self.spot.busy() || self.pane.previews.busy() || self.pane.links.busy();
             if busy {
                 std::thread::sleep(Duration::from_millis(2));
             } else if self.now >= end {
@@ -214,10 +206,10 @@ impl<'a> Win<'a> {
         }
     }
 
-    /// 树状图 / 聚焦排好后，把临时摆的这些卡整个放进露出来的白板。
+    /// 聚焦排好后，把临时摆的这些卡整个放进露出来的白板。
     fn fit_shown(&mut self) {
         self.settle();
-        let at: Vec<[f64; 2]> = spotlight::arranged(&self.spot, &self.tree, self.stage.camera.here()).expect("临时位置排好了").at.values().copied().collect();
+        let at: Vec<[f64; 2]> = self.spot.view().expect("临时位置排好了").at.values().copied().collect();
         let left = self.area()[0];
         crate::shots::fit_points(&mut self.stage.view, at, 200.0, left);
         // 镜头变了，缩放级别的过渡要重新走完。
@@ -227,7 +219,7 @@ impl<'a> Win<'a> {
     /// 双击框：飞进去（飞完才返回）。
     fn fly_in(&mut self, frame: Id) {
         let area = self.area();
-        self.stage.fly_in(frame, area, self.tree.view(self.stage.camera.here()).map(|f| &f.at), self.now, self.theme);
+        self.stage.fly_in(frame, area, None, self.now, self.theme);
         self.settle();
     }
 

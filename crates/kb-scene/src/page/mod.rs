@@ -17,13 +17,14 @@ pub mod relations;
 use std::{cell::{Cell, RefCell}, collections::BTreeSet, sync::Arc};
 
 use kb_domain::{Id, markdown::{Block, Kind}};
-use kb_theme::{NodeStyle, PageEdit, PagePrint, PageRule, PageText, Rgba, TextStyle, Theme};
+use kb_theme::{Decor, Lod, NodeStyle, PageEdit, PagePrint, PageRule, PageText, Rgba, TextStyle, Theme};
 
 use crate::{
     draw::{Align, Color, Paint, Point, Prim, Rect, Span, Text},
     painter::Painter,
     pencil::Pen,
     sheet,
+    skins,
 };
 
 pub use doc::Doc;
@@ -48,6 +49,8 @@ pub struct Sheet<'a> {
     pub edit: Option<&'a Overlay>,
     /// 折叠起来的列表项下标（盖上编辑之后的顺序，None = 全部展开）。
     pub folded: Option<&'a BTreeSet<usize>>,
+    /// 指针在纸上的位置（屏幕物理像素）：展开的折叠折角只在鼠标移到该块上时显示。
+    pub pointer: Option<[f32; 2]>,
 }
 
 /// 纸是哪一种：沉浸编辑页（铺满）、阅读页留的一半、白板上的聚焦看（kb-app focus_view.rs）。
@@ -87,6 +90,77 @@ pub trait Wrap {
     fn wrap(&mut self, t: &Text) -> (f32, Arc<[[f32; 3]]>);
 }
 
+/// 每块在折叠视图中的状态：被折叠父项藏住（Hidden），或可见（Visible(Some(已折叠) | None 不可折)）。
+/// 折叠规则全程序只此一份：编辑页绘制（`paint`）与按键跳转（kb-app `page_edit::Session`）共用，一次 O(n) 算完。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FoldState {
+    Hidden,
+    Visible(Option<bool>),
+}
+
+pub fn fold_states(blocks: &[(&Kind, u8)], folded: Option<&BTreeSet<usize>>) -> Vec<FoldState> {
+    #[derive(Clone, Copy)]
+    enum Skip {
+        Item(u8),
+        Heading(u8),
+        Para(u8),
+    }
+    let mut skip: Option<Skip> = None;
+    let mut out = Vec::with_capacity(blocks.len());
+    for (i, &(kind, indent)) in blocks.iter().enumerate() {
+        match skip {
+            Some(Skip::Heading(lvl)) => {
+                if !matches!(kind, Kind::Heading(l2) if *l2 <= lvl) {
+                    out.push(FoldState::Hidden);
+                    continue;
+                }
+                skip = None;
+            }
+            Some(Skip::Item(parent_d)) => {
+                if matches!(kind, Kind::Item { depth, .. } if *depth > parent_d) {
+                    out.push(FoldState::Hidden);
+                    continue;
+                }
+                skip = None;
+            }
+            Some(Skip::Para(parent_d)) => {
+                if *kind == Kind::Para && indent > parent_d {
+                    out.push(FoldState::Hidden);
+                    continue;
+                }
+                skip = None;
+            }
+            None => {}
+        }
+        let fold = match *kind {
+            Kind::Heading(lvl) if blocks.get(i + 1).is_some_and(|(nk, _)| !matches!(nk, Kind::Heading(l2) if *l2 <= lvl)) => {
+                let collapsed = folded.is_some_and(|f| f.contains(&i));
+                if collapsed {
+                    skip = Some(Skip::Heading(lvl));
+                }
+                Some(collapsed)
+            }
+            Kind::Item { depth, .. } if blocks.get(i + 1).is_some_and(|(nk, _)| matches!(nk, Kind::Item { depth: d2, .. } if *d2 > depth)) => {
+                let collapsed = folded.is_some_and(|f| f.contains(&i));
+                if collapsed {
+                    skip = Some(Skip::Item(depth));
+                }
+                Some(collapsed)
+            }
+            Kind::Para if blocks.get(i + 1).is_some_and(|(nk, ni)| **nk == Kind::Para && *ni > indent) => {
+                let collapsed = folded.is_some_and(|f| f.contains(&i));
+                if collapsed {
+                    skip = Some(Skip::Para(indent));
+                }
+                Some(collapsed)
+            }
+            _ => None,
+        };
+        out.push(FoldState::Visible(fold));
+    }
+    out
+}
+
 /// 页上的一块（盖上编辑之后的顺序）来自哪儿。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Source {
@@ -115,6 +189,10 @@ pub struct Drawn {
     pub head: Option<Slot>,
     /// 可折叠列表项的点击热区（屏幕矩形，页上第几块）：点了切换折叠。
     pub folds: Vec<(Rect, usize)>,
+    /// 待办方框的点击热区（屏幕矩形，页上第几块）：点了切换完成态。
+    pub checks: Vec<(Rect, usize)>,
+    /// 图片 / 音视频块右上角删除钮热区（屏幕矩形，页上第几块）：点了删掉这块。
+    pub photo_dels: Vec<(Rect, usize)>,
 }
 
 /// 一栏字往下排要的东西：主题的三组值、纸的样式、版心的左边和宽（屏幕像素）。
@@ -138,6 +216,84 @@ pub struct Col<'a> {
     pub slot: Cell<Option<Text>>,
     /// 正在画的这块若可折叠，它的点击热区（blocks 记下，paint 收走）。
     pub fold: Cell<Option<Rect>>,
+    /// 正在画的这块若是待办，方框的点击热区（blocks 记下，paint 收走）。
+    pub check: Cell<Option<Rect>>,
+    /// 正在画的这块若是图片/音视频，删除钮的点击热区（photo 记下，paint 收走）。
+    pub photo_del: Cell<Option<Rect>>,
+    /// 指针位置（屏幕物理像素）：展开态的折角、图片删除钮仅在鼠标悬停该块时画。
+    pub pointer: Option<[f32; 2]>,
+}
+
+/// 聚焦看文字样式：沿用 `focus_text` 的阅读字号与行高基准，按卡片字号档（`s`/`l`）等比缩放，
+/// 且文字前景色统一取自卡片解析出的 `paper`（含深色卡与黑板粉笔反白），绝不把深底卡画成黑字。
+fn focus_text(theme: &Theme, paper: &NodeStyle) -> PageText {
+    let base = theme.resolve(std::iter::once(theme.node.get(Lod::Card)));
+    let tk = paper.title.size / base.title.size.max(1.0);
+    let bk = paper.body.size / base.body.size.max(1.0);
+    let mut t = theme.ui.focus_text.clone();
+    let tune = |dst: &mut TextStyle, scale: f32, color: Rgba| {
+        dst.size *= scale;
+        dst.color = color;
+    };
+    tune(&mut t.title, tk, paper.title.color);
+    tune(&mut t.heading, bk, paper.title.color);
+    tune(&mut t.body, bk, paper.body.color);
+    tune(&mut t.quote, bk, paper.body.color);
+    tune(&mut t.code, bk, paper.body.color);
+    tune(&mut t.done, bk, paper.tag.color);
+    tune(&mut t.small, bk, paper.tag.color);
+    tune(&mut t.rel, bk, paper.body.color);
+    t
+}
+
+/// 聚焦看编辑光标与符号色：跟随卡片纸面的解析墨色，深色卡与黑板卡均清晰可见。
+fn focus_edit(theme: &Theme, paper: &NodeStyle) -> PageEdit {
+    let mut e = theme.ui.page_edit.clone();
+    e.ink = paper.title.color;
+    e.marker = paper.tag.color;
+    e
+}
+
+/// 聚焦看透明无纸卡的兜底底色：落在深色父白板（如黑板）内时用父白板底色托住白字，否则用标准纸色托住深字。
+fn focus_face(theme: &Theme, doc: &Doc) -> NodeStyle {
+    let mut face = doc.paper;
+    if face.fill.0[3] <= 0.0 {
+        face.fill = doc.backdrop.unwrap_or_else(|| theme.ui_style("page_paper", &[]).fill);
+    }
+    face
+}
+
+/// 聚焦看复用卡片的装饰（色带、行号槽、引号、角标贴纸），返回给正文让出的 `(左偏, 顶偏)`（屏幕像素）。
+fn paint_focus_decor(p: &mut Painter, doc: &Doc, rect: Rect, face: &NodeStyle, radius: f32, d: f32) -> (f32, f32) {
+    let band = (face.band * d).max(0.0);
+    let pad = face.padding * d;
+    let mut extra_left = 0.0;
+    let mut extra_top = 0.0;
+    if band >= 1.0 {
+        if doc.skin.decor.contains(&Decor::Band) {
+            p.out.push(Prim::Fill { rect: [rect[0], rect[1], rect[2], rect[1] + band], radius: 0.0, corner: 1.0, color: face.fill2.alpha(p.opacity) });
+            extra_top += band;
+        }
+        if doc.skin.decor.contains(&Decor::Gutter) {
+            let x = rect[0] + band;
+            p.out.push(Prim::Fill { rect: [rect[0], rect[1], x, rect[3]], radius: 0.0, corner: 1.0, color: face.fill2.alpha(p.opacity) });
+            let w = face.stroke.width * d;
+            if w > 0.0 {
+                p.out.push(Prim::Line { points: vec![[x, rect[1]], [x, rect[3]]], color: face.stroke.color.alpha(p.opacity), width: w });
+            }
+            extra_left += band;
+        }
+        if doc.skin.decor.contains(&Decor::QuoteMark) {
+            let ts = TextStyle { size: band / d, line_height: 1.0, color: face.accent, opacity: 1.0, ..face.body };
+            p.text("\u{201C}", &ts, rect[0] + extra_left + pad, rect[1] + extra_top + pad / 2.0, band, Align::Start, 1.0);
+            extra_top += band / 2.0;
+        }
+    }
+    if let Some(m) = doc.skin.mark.as_ref() {
+        let geo = skins::Geo { w: rect[2] - rect[0], h: rect[3] - rect[1], k: d, pad, band, rect, r: radius };
+        skins::mark::paint(p, &geo, m);
+    }
+    (extra_left, extra_top)
 }
 
 /// photos：每张照片（页上第几块）从上到下占的屏幕 y，调用方拿去定拖进来的图插在哪；传进来的是上一帧那份，清空重填（不每帧分配）。
@@ -145,13 +301,16 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
     let d = s.dpr;
     let paper = doc.paper;
     let mut face = match s.mode {
-        Mode::Focus => paper,
+        Mode::Focus => focus_face(theme, doc),
         _ => theme.ui_style("page_paper", &[]),
     };
     if s.mode == Mode::Half {
         face.shadow2 = theme.ui.page.half_shadow;
     }
     let mut p = Painter::new(out, theme, d, d, doc.seed, 1.0, [s.rect[0], s.rect[1]]);
+    if s.mode == Mode::Focus {
+        crate::decor::tab(p.out, &face.hl, s.rect, d, s.alpha);
+    }
     sheet::paint(&mut p, s.rect, &face, face.fill);
     let radius = sheet::radius(&face, d, s.rect);
     if s.mode == Mode::Focus && face.stroke.width > 0.0 && face.stroke.color.0[3] > 0.0 {
@@ -164,10 +323,21 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
     p.out.push(Prim::Clip { rect: s.rect, radius, corner: sheet::corner(face.corner, radius, s.rect, p.corner_min) });
     p.opacity = s.alpha;
 
+    let (extra_left, extra_top) = if s.mode == Mode::Focus {
+        paint_focus_decor(&mut p, doc, s.rect, &face, radius, d)
+    } else {
+        (0.0, 0.0)
+    };
+
     let r = &theme.ui.page;
     let (left, w) = layout::column(theme, s.settled[2] - s.settled[0], s.mode, d);
-    let text = if s.mode == Mode::Focus { &theme.ui.focus_text } else { &theme.ui.page_text };
-    let mut col = Col { t: text, r, print: &theme.ui.page_print, paper: &paper, bar: doc.region.as_ref().and_then(|r| r.1).unwrap_or(paper.rule.color), x: s.rect[0] + left, w, d, screen_h: s.screen_h, edit: &theme.ui.page_edit, wrap: RefCell::new(wrap), field: None, slot: Cell::new(None), fold: Cell::new(None) };
+    let focus_t = (s.mode == Mode::Focus).then(|| focus_text(theme, &paper));
+    let focus_e = (s.mode == Mode::Focus).then(|| focus_edit(theme, &paper));
+    let text = focus_t.as_ref().unwrap_or(&theme.ui.page_text);
+    let edit_rule = focus_e.as_ref().unwrap_or(&theme.ui.page_edit);
+    let col_x = s.rect[0] + left.max(extra_left + face.padding * d);
+    let col_w = (w - (col_x - (s.rect[0] + left)).max(0.0)).max(1.0);
+    let mut col = Col { t: text, r, print: &theme.ui.page_print, paper: &paper, bar: doc.region.as_ref().and_then(|r| r.1).unwrap_or(paper.rule.color), x: col_x, w: col_w, d, screen_h: s.screen_h, edit: edit_rule, wrap: RefCell::new(wrap), field: None, slot: Cell::new(None), fold: Cell::new(None), check: Cell::new(None), photo_del: Cell::new(None), pointer: s.pointer };
     let top = s.rect[1] - s.scroll;
     let vis = [s.rect[1].max(0.0), s.rect[3].min(s.screen_h)];
     let (pad_top, pad_bottom) = match s.mode {
@@ -175,7 +345,7 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
         Mode::Half => (r.half_top, r.bottom),
         Mode::Focus => (theme.ui.focus.pad[1], theme.ui.focus.pad[1]),
     };
-    let mut y = top + pad_top * d;
+    let mut y = top + pad_top * d + extra_top;
     // 标题：编辑中就画编辑中的字，光标在标题里就画光标；它那段字的排法记进 head（点标题、放光标按它）。
     let title = s.edit.map_or(doc.title.as_str(), |o| o.title.as_str());
     col.field = s.edit.filter(|o| o.at.is_none()).map(|o| &o.caret);
@@ -202,40 +372,44 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
     let mut slots = Vec::new();
     let mut heads = Vec::new();
     let mut folds = Vec::new();
-    let mut skip_above: Option<u8> = None;
+    let mut checks = Vec::new();
+    let mut photo_dels = Vec::new();
+    let fold_input: Vec<(&Kind, u8)> = shown.iter().map(|(b, _)| (&b.kind, b.indent)).collect();
+    let states = fold_states(&fold_input, s.folded);
     photos.clear();
-    for (i, &(b, src)) in shown.iter().enumerate() {
-        if let Some(parent_d) = skip_above {
-            if matches!(b.kind, Kind::Item { depth, .. } if depth > parent_d) {
-                continue;
-            }
-            skip_above = None;
-        }
-        let fold = match b.kind {
-            Kind::Item { depth, .. } if shown.get(i + 1).is_some_and(|(n, _)| matches!(n.kind, Kind::Item { depth: d2, .. } if d2 > depth)) => {
-                let collapsed = s.folded.is_some_and(|f| f.contains(&i));
-                if collapsed {
-                    skip_above = Some(depth);
-                }
-                Some(collapsed)
-            }
-            _ => None,
-        };
+    for ((i, &(b, src)), state) in shown.iter().enumerate().zip(states) {
+        let FoldState::Visible(fold) = state else { continue };
         y += blocks::gap(r, prev, &b.kind) * d;
         let photo = match src {
             Source::Doc(k) => doc.photos.get(&k),
+            Source::Edit(_) => None,
+        };
+        let table = match src {
+            Source::Doc(k) => doc.tables.get(&k),
             Source::Edit(_) => None,
         };
         col.field = s.edit.filter(|o| o.at.is_some_and(|a| src == Source::Edit(a))).map(|o| &o.caret);
         if let Kind::Heading(1..=3) = b.kind {
             heads.push((y - top - pad_top * d, b.plain()));
         }
-        let h = place(&mut p, vis, y, |p, y| blocks::paint(p, &col, b, y, photo, fold));
+        let h = place(&mut p, vis, y, |p, y| blocks::paint(p, &col, b, y, photo, table, fold));
         if let Some(rect) = col.fold.take()
             && y + h >= vis[0]
             && y <= vis[1]
         {
             folds.push((rect, i));
+        }
+        if let Some(rect) = col.check.take()
+            && y + h >= vis[0]
+            && y <= vis[1]
+        {
+            checks.push((rect, i));
+        }
+        if let Some(rect) = col.photo_del.take()
+            && y + h >= vis[0]
+            && y <= vis[1]
+        {
+            photo_dels.push((rect, i));
         }
         if let Some(text) = col.slot.take() {
             slots.push(Slot { block: i, rows: [y, y + h], text });
@@ -253,7 +427,48 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
         edge_fade(p.out, s.rect, r, d, face.fill.0);
     }
     p.out.push(Prim::Unclip);
-    Drawn { height: y - top + pad_bottom * d, links, slots, heads, head, folds }
+    Drawn { height: y - top + pad_bottom * d, links, slots, heads, head, folds, checks, photo_dels }
+}
+
+/// 聚焦看卡片翻面后的背面：沿用同一张纸和边框，顶部写"关联卡片"，下方列与这张卡相连的卡片（点了切换过去）。
+/// 返回（关联卡片点击热区列表，连接区底边屏幕 y，供调用方在连接展示区域下方摆「添加连接」按钮）。
+pub fn paint_back(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mut dyn Wrap) -> (Vec<(Rect, Id)>, f32) {
+    let d = s.dpr;
+    let face = focus_face(theme, doc);
+    let mut p = Painter::new(out, theme, d, d, doc.seed, 1.0, [s.rect[0], s.rect[1]]);
+    crate::decor::tab(p.out, &face.hl, s.rect, d, s.alpha);
+    sheet::paint(&mut p, s.rect, &face, face.fill);
+    let radius = sheet::radius(&face, d, s.rect);
+    if face.stroke.width > 0.0 && face.stroke.color.0[3] > 0.0 {
+        let w = face.stroke.width * d;
+        let pen = crate::pencil::Pen { pencil: &theme.pencil, color: face.stroke.color.alpha(s.alpha), width: w, dpr: d, seed: doc.seed };
+        let h = w / 2.0;
+        let r = s.rect;
+        pen.border(p.out, [r[0] + h, r[1] + h, r[2] - h, r[3] - h], (radius - h).max(0.0), d, false, face.stroke.dash.0);
+    }
+    p.out.push(Prim::Clip { rect: s.rect, radius, corner: sheet::corner(face.corner, radius, s.rect, p.corner_min) });
+    p.opacity = s.alpha;
+
+    let r = &theme.ui.page;
+    let (left, w) = layout::column(theme, s.settled[2] - s.settled[0], Mode::Focus, d);
+    let mut t = focus_text(theme, &doc.paper);
+    // 背面连接区放大到正文同档字号，类别词（属于 / 相关 / 被提到）和空提示跟着一起放大。
+    t.small.size = t.rel.size;
+    let edit_rule = focus_edit(theme, &doc.paper);
+    let col = Col { t: &t, r, print: &theme.ui.page_print, paper: &face, bar: doc.region.as_ref().and_then(|x| x.1).unwrap_or(face.rule.color), x: s.rect[0] + left, w, d, screen_h: s.screen_h, edit: &edit_rule, wrap: RefCell::new(wrap), field: None, slot: Cell::new(None), fold: Cell::new(None), check: Cell::new(None), photo_del: Cell::new(None), pointer: s.pointer };
+    let mut y = s.rect[1] - s.scroll + theme.ui.focus.pad[1] * d;
+    let count: usize = doc.relations.iter().map(|g| g.items.len()).sum();
+    let heading = if count > 0 { format!("关联卡片 · {count}") } else { "关联卡片".into() };
+    y += text(&mut p, &heading, &t.heading, col.x, y, col.w);
+    let mut links = Vec::new();
+    if doc.relations.is_empty() {
+        y += r.block_gap * d;
+        y += text(&mut p, "暂无相连卡片", &t.small, col.x, y, col.w);
+    } else {
+        y += relations::paint(&mut p, &col, &doc.relations, y, &mut links);
+    }
+    p.out.push(Prim::Unclip);
+    (links, y)
 }
 
 /// 纸底的淡出带：离纸底 fade[0] 到 fade[1] 从透明渐到纸色，再往下整块纸色盖住正文（纸是实色，盖一层纸色就是正文淡没）。

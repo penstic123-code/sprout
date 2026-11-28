@@ -21,19 +21,25 @@ use serde_json::Value;
 
 use crate::background::Latest;
 
+/// 历史快照 / 历史组件卡缓存上限，避免长对话反复滚动时内存无限增长。
+const PAST_CAP: usize = 64;
+const CARDS_CAP: usize = 128;
+
 /// （区域或组件、版本、主题版本、尺寸）。
 type Key = (Id, u64, u64, [u32; 2]);
 
 #[derive(Default)]
 pub struct Previews {
     cache: HashMap<Key, (Arc<Vec<Prim>>, bool)>,
+    /// 单调递增访问序号：历史快照和组件卡缓存满时按最久未用淘汰一半（LRU）。
+    tick: u64,
     /// 取回来的历史版本（区域、版本）。同一个（区域、版本）的内容永远不变，所以不会过期。
-    past: HashMap<(Id, u64), Arc<Snapshot>>,
+    past: HashMap<(Id, u64), (Arc<Snapshot>, u64)>,
     /// 已经发出请求的，和这一帧新想要的（窗口发给命令线程）。
     asked: HashSet<(Id, u64)>,
     wanted: Vec<(Id, u64)>,
     /// 组件卡：取回来的历史版本（那时还没有这个组件就是 None）、已经发出的、这一帧新想要的。
-    cards: HashMap<(Id, u64), Option<Arc<Component>>>,
+    cards: HashMap<(Id, u64), (Option<Arc<Component>>, u64)>,
     cards_asked: HashSet<(Id, u64)>,
     cards_wanted: Vec<(Id, u64)>,
     /// 后台在画的那张（一次一张）和画好的结果。
@@ -45,13 +51,31 @@ pub struct Previews {
     space: Option<kb_scene::space::Config>,
 }
 
+fn evict_lru<V>(map: &mut HashMap<(Id, u64), (V, u64)>, asked: &mut HashSet<(Id, u64)>) {
+    let mut stamps: Vec<u64> = map.values().map(|(_, s)| *s).collect();
+    if stamps.is_empty() {
+        return;
+    }
+    let mid = stamps.len() / 2;
+    let (_, &mut cutoff, _) = stamps.select_nth_unstable(mid);
+    map.retain(|k, (_, s)| {
+        let keep = *s >= cutoff;
+        if !keep {
+            asked.remove(k);
+        }
+        keep
+    });
+}
+
 impl Previews {
     /// rev 是嵌入时的版本；latest = 改画最新版。历史版本还没取回来时返回 None。
     /// size 是物理像素；margin 是四周留空（物理像素），bottom 是下边额外留给角标的高度。
     pub fn art(&mut self, live: &Arc<Snapshot>, theme: &Theme, region: Id, rev: u64, latest: bool, size: [f32; 2], margin: f32, bottom: f32, dpr: f64) -> Option<Arc<Vec<Prim>>> {
         let past = if latest || rev >= live.rev {
             None
-        } else if let Some(p) = self.past.get(&(region, rev)) {
+        } else if let Some((p, st)) = self.past.get_mut(&(region, rev)) {
+            self.tick = self.tick.wrapping_add(1);
+            *st = self.tick;
             Some(p.clone())
         } else {
             if self.asked.insert((region, rev)) {
@@ -70,7 +94,9 @@ impl Previews {
         let past;
         let (comp, at) = if rev >= live.rev {
             (live.components.get(&id)?, live.rev)
-        } else if let Some(c) = self.cards.get(&(id, rev)) {
+        } else if let Some((c, st)) = self.cards.get_mut(&(id, rev)) {
+            self.tick = self.tick.wrapping_add(1);
+            *st = self.tick;
             past = c.clone()?;
             (&*past, rev)
         } else {
@@ -110,7 +136,11 @@ impl Previews {
     }
 
     pub fn loaded_card(&mut self, id: Id, rev: u64, comp: Option<Component>) {
-        self.cards.insert((id, rev), comp.map(Arc::new));
+        if self.cards.len() >= CARDS_CAP {
+            evict_lru(&mut self.cards, &mut self.cards_asked);
+        }
+        self.tick = self.tick.wrapping_add(1);
+        self.cards.insert((id, rev), (comp.map(Arc::new), self.tick));
     }
 
     /// 这一帧新想要的历史版本（取走；窗口把它们发给命令线程）。
@@ -120,7 +150,11 @@ impl Previews {
 
     /// 命令线程取回了一个历史版本。
     pub fn loaded(&mut self, region: Id, rev: u64, snap: Snapshot) {
-        self.past.insert((region, rev), Arc::new(snap));
+        if self.past.len() >= PAST_CAP {
+            evict_lru(&mut self.past, &mut self.asked);
+        }
+        self.tick = self.tick.wrapping_add(1);
+        self.past.insert((region, rev), (Arc::new(snap), self.tick));
     }
 
     pub fn set_space(&mut self, space: kb_scene::space::Config) {

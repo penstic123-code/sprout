@@ -133,9 +133,9 @@ fn build(mut tree: Table) -> Result<Theme, String> {
         ("faces", &bar.faces, &|n| theme.face.contains_key(n)),
         ("borders", &bar.borders, &|n| theme.border.contains_key(n)),
         ("headings", &bar.headings, &|n| theme.heading.contains_key(n)),
+        ("decors", &bar.decors, &|n| theme.skin.contains_key(n)),
         ("sizes", &bar.sizes, &|n| theme.text.contains_key(n)),
         ("region_styles", &bar.region_styles, &|n| theme.frame_looks.contains_key(n)),
-        ("kinds", &bar.kinds, &|n| theme.kind.contains_key(n)),
         ("sticky", std::slice::from_ref(&theme.global.sticky), &|n| theme.palette.contains_key(n)),
     ];
     if let Some((list, n)) = lists.iter().find_map(|(list, names, ok)| names.iter().find(|n| !ok(n.as_str())).map(|n| (list, n))) {
@@ -144,7 +144,7 @@ fn build(mut tree: Table) -> Result<Theme, String> {
     if let Some(n) = bar.faces.iter().find(|n| !theme.toolbar.faces.contains_key(*n)) {
         return Err(format!("[toolbar] faces 里没有卡面 {n} 的名字"));
     }
-    let named = [("border", &bar.borders), ("heading", &bar.headings), ("size", &bar.sizes), ("style", &bar.region_styles)];
+    let named = [("border", &bar.borders), ("heading", &bar.headings), ("decor", &bar.decors), ("size", &bar.sizes), ("style", &bar.region_styles)];
     for (group, list) in named {
         // 区域样式在最前多一格"托盘"（不写）。
         let want = list.len() + usize::from(group == "style");

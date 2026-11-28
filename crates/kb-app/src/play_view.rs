@@ -306,7 +306,7 @@ impl PlayView {
                 continue;
             }
             let Some(doc) = docs.get(&c.node).and_then(|f| f.doc()).cloned() else { continue };
-            let sheet = |rect: Rect, scroll: f32| Sheet { rect, settled: rect, mode: Mode::Focus, scroll, alpha: 1.0, dpr: d, screen_h: f.win[1], edit: None, folded: None };
+            let sheet = |rect: Rect, scroll: f32| Sheet { rect, settled: rect, mode: Mode::Focus, scroll, alpha: 1.0, dpr: d, screen_h: f.win[1], edit: None, folded: None, pointer: None };
             let h = match heights.get(&c.node) {
                 Some(&h) => h,
                 None => {

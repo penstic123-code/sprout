@@ -18,7 +18,6 @@ use crate::{
     comps::Parsed,
     inbox_page::InboxPage,
     layers::COVER,
-    list_page::ListPage,
     ops::Request,
     page::Opens,
     page_view::Origin,
@@ -64,6 +63,8 @@ pub enum Effect {
     Open(Id, Origin),
     /// 去一个地方（白板上的一张卡、一块区域、收集盒、一本书……）：外壳 `route` 路由，导航跟着亮。
     Go(Opens),
+    /// 阅读页分屏下原地切换右侧白板（不关闭当前阅读页盖层，自动适配右半区视口）。
+    PanBoard(kb_domain::board::Space),
     /// 视图标题行的翻页（`Views::step`）。
     Page(Id, Nav),
     /// 视图的点亮一串（`Views::set_focus`）：（视图组件，点亮的目标）。
@@ -101,10 +102,12 @@ pub trait Overlay {
     fn handle(&mut self, events: &[Event], f: &PageIn);
     /// egui 那一趟：页上的输入框（只在开着时调）。
     fn field(&mut self, _ctx: &egui::Context, _f: &PageIn) {}
+    /// 上层沉浸页打开前收口当前盖层的局部输入框（防止穿层叠画与抢焦）。
+    fn blur(&mut self) {}
     /// 这一帧要外壳做的事（每帧都取，页关着时后台回来的也在里面）。
     fn take(&mut self) -> Vec<Effect>;
-    /// 命令线程的只读回答（`Reply::Read`）。
-    fn reply(&mut self, _name: &str, _v: &Value) {}
+    /// 命令线程的只读回答（`Reply::Read`，附带单调请求标签用于代际校验）。
+    fn reply(&mut self, _name: &str, _v: &Value, _tag: u64) {}
     /// Esc：页里退一步（键盘只给最上面开着的那页，白板的快捷键一个都不管）。
     fn back(&mut self) {}
     /// 开着时 Ctrl+Z / Ctrl+Y 照常撤销重做（页上的改动能撤）。
@@ -120,18 +123,17 @@ pub struct Overlays {
     pub home: UserPages,
     pub plan: PlanPage,
     pub inbox: InboxPage,
-    pub list: ListPage,
     pub read: ReadPage,
 }
 
 impl Overlays {
     pub fn new(read: ReadPage) -> Self {
-        Overlays { recall: Recall::default(), settings: SettingsPage::default(), home: UserPages::default(), plan: PlanPage::default(), inbox: InboxPage::default(), list: ListPage::default(), read }
+        Overlays { recall: Recall::default(), settings: SettingsPage::default(), home: UserPages::default(), plan: PlanPage::default(), inbox: InboxPage::default(), read }
     }
 
     /// 表里的每一页（登记在这里）。
-    pub fn all(&mut self) -> [&mut dyn Overlay; 7] {
-        [&mut self.recall, &mut self.settings, &mut self.home, &mut self.plan, &mut self.inbox, &mut self.list, &mut self.read]
+    pub fn all(&mut self) -> [&mut dyn Overlay; 6] {
+        [&mut self.recall, &mut self.settings, &mut self.home, &mut self.plan, &mut self.inbox, &mut self.read]
     }
 
     /// 开着的那一页（同时只开一个）。

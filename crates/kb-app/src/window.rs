@@ -221,17 +221,38 @@ impl ApplicationHandler<Changed> for App {
 
     fn window_event(&mut self, el: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         let Some(l) = self.live.as_mut() else { return };
+        // RedrawRequested 必须早于 egui_winit 处理：egui_winit 对 RedrawRequested 固定返回 repaint = true，
+        // 若喂给 egui 并落入下方 `redraw || egui_resp.repaint`，会每画一帧立刻请求下一帧，静止时吃满 CPU/GPU。
+        if matches!(event, WindowEvent::RedrawRequested) {
+            if l.window.is_minimized() == Some(true) {
+                l.next_repaint = None;
+            } else {
+                self.redraw();
+            }
+            return;
+        }
+        // 最小化时尺寸是 0：视口、surface 都不动（白板按 0 大小裁剪会清掉展开和层级，还原时整片重算、动画重放）。
+        if matches!(event, WindowEvent::Resized(s) if s.width == 0 || s.height == 0) {
+            return;
+        }
+        if matches!(event, WindowEvent::CloseRequested) {
+            el.exit();
+            return;
+        }
         let egui_resp = l.egui.on_event(&l.window, &event);
         let consumed = egui_resp.consumed;
-        let typing = l.egui.ctx().egui_wants_keyboard_input();
+        let typing = l.egui.ctx().egui_wants_keyboard_input() || self.pages[self.page].wants_text_input();
         l.uin.on_event(&event, l.stage.view.dpr as f32, typing, l.shift);
+        let suppress_repaint = matches!(event, WindowEvent::Occluded(true) | WindowEvent::Destroyed);
         let redraw = match event {
-            WindowEvent::CloseRequested => {
-                el.exit();
+            WindowEvent::Focused(false) => {
+                l.shift = false;
+                l.ctrl = false;
+                l.alt = false;
+                l.uin.blur();
+                self.to_page(Event::Window(&WindowEvent::Focused(false), consumed));
                 true
             }
-            // 最小化时尺寸是 0：视口、surface 都不动（白板按 0 大小裁剪会清掉展开和层级，还原时整片重算、动画重放）。
-            WindowEvent::Resized(s) if s.width == 0 || s.height == 0 => false,
             WindowEvent::Resized(s) => {
                 // 合并连发的 Resized：尺寸先记下，真正画这一帧时再配一次交换链，避免拖动边框或最大化还原时连着堵 GPU 队列。
                 l.pending_size = Some([s.width, s.height]);
@@ -252,18 +273,10 @@ impl ApplicationHandler<Changed> for App {
                 l.cursor = None;
                 true
             }
-            // 最小化时不画、不续光标闪烁：还原时窗口发 Resized，接着原样画。
-            WindowEvent::RedrawRequested if l.window.is_minimized() == Some(true) => {
-                l.next_repaint = None;
-                false
-            }
-            WindowEvent::RedrawRequested => {
-                self.redraw();
-                false
-            }
             e => self.to_page(Event::Window(&e, consumed)),
         };
-        if let (true, Some(l)) = (redraw || egui_resp.repaint, &self.live)
+        if !suppress_repaint
+            && let (true, Some(l)) = (redraw || egui_resp.repaint, &self.live)
             && l.window.is_minimized() != Some(true)
         {
             l.window.request_redraw();
@@ -361,6 +374,9 @@ impl App {
                 self.page = BOARD;
                 self.pages[BOARD].open(what);
             }
+        }
+        if let Some(l) = &self.live {
+            l.window.request_redraw();
         }
     }
 }

@@ -64,9 +64,22 @@ impl<T: Send + 'static> Pick<T> {
 pub struct ImagePick(Pick<Vec<PathBuf>>);
 
 impl ImagePick {
-    /// 开选图片框；已经开着就不再开。
-    pub fn open(&mut self) {
-        self.0.start(|d| d.add_filter("", media::IMAGES).pick_files().unwrap_or_default());
+    /// 开选附件框（图片、音频、视频）；已经开着就不再开。
+    pub fn open_media(&mut self) {
+        self.0.start(|d| {
+            d.add_filter(
+                "图片 / 音频 / 视频",
+                &[
+                    "png", "jpg", "jpeg", "gif", "webp", "bmp", "mp3", "m4a", "aac", "wav", "flac", "ogg", "opus",
+                    "mp4", "mov", "m4v", "webm", "mkv", "avi",
+                ],
+            )
+            .add_filter("图片", media::IMAGES)
+            .add_filter("音频", &["mp3", "m4a", "aac", "wav", "flac", "ogg", "opus"])
+            .add_filter("视频", &["mp4", "mov", "m4v", "webm", "mkv", "avi"])
+            .pick_files()
+            .unwrap_or_default()
+        });
     }
 
     /// 选完了就交出选中的文件（取消是空的），框关上。

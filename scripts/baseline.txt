@@ -1,5 +1,4 @@
 R15	crates/kb-app/src/board_status.rs	let text = format!("{}%", (zoom * 100.0).round());
-R15	crates/kb-app/src/float_bar/mod.rs	None => kb_scene::pencil::ring(&mut prims, [at[0], at[1], at[0] + size, at[1] + size], size / 6.0, 1.0, [ink[0], ink[1], ink[2], ink[3] * 0.5], line),
 R15	crates/kb-app/src/inbox_page/card.rs	((x ^ (x >> 31)) % 1000) as f32 / 1000.0
 R15	crates/kb-app/src/inbox_page/card.rs	let tw = h * 0.866;
 R15	crates/kb-app/src/inbox_page/card.rs	let x = c[0] - tw / 3.0;
@@ -11,13 +10,10 @@ R15	crates/kb-app/src/read_page/shelf.rs	if let Some(k) = books.iter().position(
 R15	crates/kb-app/src/read_page/shelf.rs	let k = (id.0 % 997) as f32 / 996.0;
 R15	crates/kb-app/src/read_page/shelf.rs	let spine = (pages as f32 / 100.0 * r.per100).clamp(r.spine[0], r.spine[1]);
 R15	crates/kb-app/src/read_page/shelf.rs	ui.prims([Prim::Shadow { rect: [a[0] - h, y - h / 4.0, z[2] + h, y + h / 4.0], radius: h / 2.0, blur: h, color: fl.fill.0 }]);
-R15	crates/kb-app/src/recall_page/floats.rs	let [kw, kh] = [key.size[0] * d * 1.6, key.size[1] * d * 2.0];
 R15	crates/kb-app/src/recall_page/floats.rs	let unit = |k: u32| ((h >> k) & 0xffff) as f32 / 32767.5 - 1.0;
 R15	crates/kb-app/src/recall_page/folder.rs	let card = [r[0] + inset * k, top, r[2] - inset * k, fr_rect[1] + step * 4.0];
 R15	crates/kb-app/src/recall_page/folder.rs	let name_y = cover[3] + pad * 0.75;
 R15	crates/kb-app/src/recall_page/folder.rs	out.push(Prim::Area { rings: vec![ring], paint: Paint::Radial { center: [cx, cy], radius: (r[2] - r[0]) / 2.0, stops: [(0.0, s.fill.0), (0.6, mid), (1.0, s.fill2.0)] } });
-R15	crates/kb-app/src/recall_page/folder.rs	text(out, theme, [x0 + due_w + pad / 4.0, minor_y], x1 - x0, &format!("/ {}", deck.total), &f.minor, d, Align::Start);
-R15	crates/kb-app/src/recall_page/grid.rs	let [kw, kh] = [key.size[0] * d * 1.6, key.size[1] * d * 2.0];
 R15	crates/kb-app/src/recall_page/study.rs	if ax.max(ay) < 0.25 {
 R15	crates/kb-app/src/recall_page/study.rs	let minutes = ((t - self.started.unwrap_or(t)) / 60.0).round() as usize;
 R15	crates/kb-app/src/recall_page/study_card.rs	image(out, [area[0], y, area[0] + w, y + h], src, card.radius * d * 0.6, theme);
@@ -37,17 +33,13 @@ R15	crates/kb-app/src/recall_page/study_place.rs	let block = eh + 3.0 * er + oh2
 R15	crates/kb-app/src/recall_page/study_place.rs	let ex = (win[0] - 3.0 * ew - 2.0 * eg) / 2.0;
 R15	crates/kb-app/src/recall_page/study_place.rs	let gx = (win[0] - 3.0 * gw - 2.0 * gg) / 2.0;
 R15	crates/kb-app/src/recall_page/study_place.rs	let stats = [ex, ey + eh + 2.0 * er, ex + 3.0 * ew + 2.0 * eg, ey + eh + 3.0 * er];
-R15	crates/kb-app/src/recall_page/today.rs	lx = at + width(m, theme, &label, &bar.minor) * d + gap * 4.0;
 R15	crates/kb-app/src/settings_page/mod.rs	const SIZES: [(&str, f64); 3] = [("小", 0.9), ("中", 1.0), ("大", 1.15)];
 R15	crates/kb-app/src/user_page/mod.rs	let gap = st.padding * d / 4.0;
 R15	crates/kb-app/src/user_page/place.rs	let widths: Vec<f32> = labels.iter().map(|(l, with_icon)| measure.width(l, kb_ui::font_of(t, &theme.global.font), t.size, t.weight, t.tracking) * dpr + pad * 2.5 + if *with_icon { icon + pad / 2.0 } else { 0.0 }).collect();
 R9	crates/kb-command/src/commands/draw.rs	(0..p.len()).map(|i| if i == 0 || i + 1 == p.len() { p[i] } else { [0, 1, 2].map(|j| (p[i - 1][j] + p[i][j] + p[i + 1][j]) / 3.0) }).collect()
 R9	crates/kb-command/src/commands/draw.rs	const CARD: [f64; 2] = [220.0, 130.0];
 R9	crates/kb-command/src/commands/draw.rs	const GAP: f64 = 12.0;
-R9	crates/kb-command/src/commands/draw.rs	const STICKER: f64 = 44.0;
-R9	crates/kb-command/src/commands/draw.rs	const TAPE: f64 = 96.0;
 R9	crates/kb-command/src/commands/draw.rs	let mid = [(p[0] + q[0]) / 2.0 - dy * 0.1, (p[1] + q[1]) / 2.0 + dx * 0.1];
-R9	crates/kb-command/src/commands/draw.rs	let tilt: f64 = if name == "tape" { -0.12 } else { 0.0 };
 R9	crates/kb-scene/src/channel.rs	let mut room = free(near, k, p[o], lo, hi, (hi - lo).max(4.0 * lane));
 R9	crates/kb-scene/src/components/relation_board.rs	const GAP: f32 = 1.25;
 R9	crates/kb-scene/src/components/relation_board.rs	const GAP_Y: f32 = 2.2;

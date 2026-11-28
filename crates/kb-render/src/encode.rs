@@ -16,6 +16,42 @@ pub struct Scratch {
     ring: Vec<Point>,
 }
 
+/// 粗估图元写入 vello `draw_tags` 的 `info_size` 上界（与 `vello_encoding::DrawTag::info_size` 一致）。
+pub(crate) fn info_words(p: &Prim) -> u32 {
+    match p {
+        Prim::Fill { .. } | Prim::Stroke { .. } | Prim::Line { .. } | Prim::Poly { .. } | Prim::Clip { .. } | Prim::Layer { .. } => 1,
+        Prim::Area { paint, .. } => match paint {
+            Paint::Solid(_) => 1,
+            Paint::Linear { .. } => 4,
+            Paint::Radial { .. } | Paint::Tile { .. } => 10,
+        },
+        Prim::Image { .. } => 10,
+        Prim::Shadow { .. } => 11,
+        // 文本按行数与字符段保守预留，避免超长文本突破上限。
+        Prim::Text(t) => ((t.text.len() / 8) as u32).clamp(2, 64),
+        Prim::Unclip | Prim::Turn { .. } | Prim::Unturn | Prim::Unlayer => 0,
+    }
+}
+
+/// 顶层无变换且无裁剪栈时的屏幕外快速剔除（含描边 / 阴影外扩余量）。
+pub(crate) fn offscreen(p: &Prim, view: Rect) -> bool {
+    let outside = |r: Rect, pad: f32| r[2] + pad < view[0] || r[0] - pad > view[2] || r[3] + pad < view[1] || r[1] - pad > view[3];
+    match p {
+        Prim::Fill { rect, .. } | Prim::Image { rect, .. } => outside(*rect, 1.0),
+        Prim::Stroke { rect, width, .. } => outside(*rect, *width + 1.0),
+        Prim::Shadow { rect, blur, .. } => outside(*rect, *blur * 3.0 + 2.0),
+        Prim::Line { points, width, .. } => {
+            let Some(&first) = points.first() else { return true };
+            let mut b = [first[0], first[1], first[0], first[1]];
+            for pt in &points[1..] {
+                b = [b[0].min(pt[0]), b[1].min(pt[1]), b[2].max(pt[0]), b[3].max(pt[1])];
+            }
+            outside(b, *width + 1.0)
+        }
+        _ => false,
+    }
+}
+
 /// turns 是 Turn/Unturn、Layer/Unlayer 叠起来的变换栈（空 = 不变换）；每个图元按栈顶的变换画，图元本身不改。
 /// images 是 None（没接知识库的渲染器：基准、控件图库）时不画位图。
 pub fn prim(scene: &mut Scene, text: &mut TextCache, tiles: &mut Tiles, images: Option<&mut Images>, turns: &mut Vec<Affine>, scratch: &mut Scratch, p: &Prim) {
@@ -117,45 +153,74 @@ pub fn prim(scene: &mut Scene, text: &mut TextCache, tiles: &mut Tiles, images: 
     }
 }
 
-/// 连在一起、同一种不透明色、直角、不变换的填充并成一条路径，编码一次（远看平铺几千张平涂的卡，restyle-v3.md 2.10）。
-/// 不透明的同色矩形合起来画（非零环绕，重叠处只涂一次）和一个个画像素上一样；vello 每个绘制对象有固定的编码开销，
-/// 几千个几像素的矩形时比路径本身还贵（量过：每个约 0.45 µs）。半透明的不并：重叠处叠两遍和一遍颜色不同。
+/// 连在一起的同色直角不透明填充、或同色同宽线条合并成一条路径编码一次（restyle-v3.md 2.10），
+/// 既大幅降低远看平铺和方格/横线纸纹样的编码开销，也避免海量独立线条撑爆 vello 固定 `bin_data` 缓冲区。
 #[derive(Default)]
 pub struct Batch {
     path: BezPath,
-    color: Option<[f32; 4]>,
+    kind: Option<BatchKind>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum BatchKind {
+    Fill([f32; 4]),
+    Line([f32; 4], f32),
 }
 
 impl Batch {
     /// p 能并进来就并、返回 true；不能并的，先把手上并好的画掉、返回 false（调用方照常编码 p，先后不变）。
-    pub fn add(&mut self, scene: &mut Scene, turned: bool, p: &Prim) -> bool {
+    /// 当冲刷出一条已合并绘制对象时返回其估算的 vello draw-info 字数（0 或 1）。
+    pub fn add(&mut self, scene: &mut Scene, turned: bool, p: &Prim) -> (bool, u32) {
         match p {
             Prim::Fill { rect, radius, color, .. } if !turned && color[3] >= 1.0 && *radius < SHARP_BELOW => {
-                if self.color != Some(*color) {
-                    self.flush(scene);
-                    self.color = Some(*color);
-                }
+                let want = BatchKind::Fill(*color);
+                let flushed = if self.kind != Some(want) {
+                    let n = self.flush(scene);
+                    self.kind = Some(want);
+                    n
+                } else {
+                    0
+                };
                 let [x0, y0, x1, y1] = rect.map(f64::from);
                 self.path.move_to((x0, y0));
                 self.path.line_to((x1, y0));
                 self.path.line_to((x1, y1));
                 self.path.line_to((x0, y1));
                 self.path.close_path();
-                true
+                (true, flushed)
             }
-            _ => {
-                self.flush(scene);
-                false
+            Prim::Line { points, color, width } if !turned && points.len() >= 2 && *width > 0.0 && color[3] > 0.0 => {
+                let want = BatchKind::Line(*color, *width);
+                let flushed = if self.kind != Some(want) {
+                    let n = self.flush(scene);
+                    self.kind = Some(want);
+                    n
+                } else {
+                    0
+                };
+                let mut pts = points.iter().map(|pt| (pt[0] as f64, pt[1] as f64));
+                if let Some(first) = pts.next() {
+                    self.path.move_to(first);
+                    pts.for_each(|pt| self.path.line_to(pt));
+                }
+                (true, flushed)
             }
+            _ => (false, self.flush(scene)),
         }
     }
 
-    /// 把并好的画掉（一帧结束、或遇到不能并的图元时）。
-    pub fn flush(&mut self, scene: &mut Scene) {
-        if let Some(c) = self.color.take() {
-            scene.fill(Fill::NonZero, Affine::IDENTITY, Color::new(c), None, &self.path);
-            self.path.truncate(0);
+    /// 把并好的画掉（一帧结束、或遇到不能并的图元时）；返回发出的 draw-info 字数。
+    pub fn flush(&mut self, scene: &mut Scene) -> u32 {
+        let Some(kind) = self.kind.take() else { return 0 };
+        match kind {
+            BatchKind::Fill(c) => scene.fill(Fill::NonZero, Affine::IDENTITY, Color::new(c), None, &self.path),
+            BatchKind::Line(c, w) => {
+                let stroke = Stroke::new(w as f64).with_caps(Cap::Round).with_join(Join::Round);
+                scene.stroke(&stroke, Affine::IDENTITY, Color::new(c), None, &self.path);
+            }
         }
+        self.path.truncate(0);
+        1
     }
 }
 

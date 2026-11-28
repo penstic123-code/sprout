@@ -40,6 +40,8 @@ pub struct Info<'a> {
     pub sound: Sound<'a>,
     /// 主题 [wave]：录音卡波形的线宽、小点、元信息模板。
     pub wave: &'a WaveRule,
+    /// 装饰内部文字的不透明度（近看 ↔ 远看交叉淡化时随 `1 - far_t` 淡出，原地编辑或远看为 0，避免双标题重影与压输入框）。
+    pub text_alpha: f32,
 }
 
 pub trait Decoration: Sync {

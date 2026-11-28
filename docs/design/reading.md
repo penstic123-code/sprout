@@ -53,6 +53,7 @@ PDFium 不能多线程并发（绑定层串行），所以**kb-reader 的一条�
 | 框选截图 | `<vault>/files/<摘录 id>.png`（附件文件夹统一是 `files/`，[inbox.md](inbox.md) 5.2；`import_file` 不分子文件夹），经 `Store::import_file` 以卡 id 命名写入，正文里普通的 Markdown 图片引用，走已有的图片管线 | 否 |
 | 高亮 | 不单独存：就是摘录卡。SQLite 派生表 `excerpt_index(node, book, page, cfi, rects)` 从 Markdown 解析（`Store::excerpts(book)` 读），书上画标记时查它 | 是 |
 | 读到哪 | SQLite 一张小表 `reading(book, position, at)`（`position` 是页码或 CFI 的文本）；阅读页翻页停下时经命令线程调 `Store::set_reading`（写入线程落盘）、`Store::reading` 读，不进操作日志、不可撤销 | 否（丢了只是回到第一页） |
+| PDF 批注笔迹 | SQLite `stroke` 表（`PageAnchor::At::Pdf { page }`，点为 PDF 页面坐标 pt），复用 `draw` / `erase` 命令落盘并天然接入撤销/重做栈；白板书卡渲染自动过滤 `At::Pdf` 不串画；分屏顶栏切换右侧目标白板经专用镜头通道不关闭阅读页 | 否 |
 
 `excerpt_at` 是 frontmatter 里的一个字段（不叫 `source`：Obsidian 常用它。写成单行 JSON，躺在笔记的属性里原文写回，类型只由 `crates/kb-domain/src/excerpt.rs` 的 `Excerpt` 认），只记**位置**，书是谁由 `excerpt_of` 关系说（不存两遍）：
 
@@ -64,12 +65,12 @@ excerpt_at: {"page":12,"rects":[[72.0,410.5,380.2,14.0]],"quote":"原文前后�
 - PDF 的 `rects` 用页面自己的坐标（点，PDF 用户空间），和缩放、渲染分辨率无关。
 - EPUB 用标准 CFI（转块时记下元素路径，偶数下标规则照 CFI 规范），别的阅读器也认。
 - `quote`（选中文字和前后一小段）是兜底：书换了版本、CFI 解不开时按原文找回位置（W3C Web Annotation 的 TextQuoteSelector 同一个思路）。
-- 摘录走命令层：新命令 `excerpt { book, page | cfi, rects?, quote?, text | image, pos? }`，一次改动（建卡 + 关系 + 可选的放到白板），一次撤销；`at` 日期由命令盖。`image` 是截图在 `files/` 里的文件名：调用方先经 `Store::import_file` 放好，命令只校验是图片文件名（不收路径，规划时不写文件，所以能进 batch、能预览；撤销后文件留着，不影响数据）。卡标题是"书名 p.页码"（EPUB 只有书名）。
+- 摘录走命令层：新命令 `excerpt { book, page | cfi | turn, rects?, quote?, text | image, pos? }`，一次改动（建卡 + 关系 + 可选的放到白板），一次撤销；`at` 日期由命令盖。`turn` 用于导入的 AI 对话（第几轮，命令校验该轮存在），卡标题为「对话标题 #n」；书籍摘录卡标题为「书名 p.页码」（EPUB 只有书名）。`image` 是截图在 `files/` 里的文件名：调用方先经 `Store::import_file` 放好，命令只校验是图片文件名（不收路径，规划时不写文件，所以能进 batch、能预览；撤销后文件留着，不影响数据）。
 - 书卡被多张摘录指着，按 [space.md](space.md) 规则 1 自然成为一个枢纽：一本书的摘录收在书卡下面。
 
 ## 4. 回跳
 
-摘录卡底部的出处（"《书名》 p.12"，引文皮肤本来就有出处行）是一个可点的地方，按组件 `paint` 报点按处同样的路子由 kb-scene 报矩形。点它：打开阅读页（已开就切过去）→ 滚到那一页、让那几个矩形落在视野上三分之一 → 标记重画一遍（朱红那一笔从头写到尾，`[motion] excerpt_flash`），像有人重新划了一下。EPUB 先解 CFI，解不开按 `quote` 找；都找不到就停在那一章开头，元信息行出处变淡。
+摘录卡底部的出处（"《书名》 p.12"，引文皮肤本来就有出处行）是一个可点的地方，按组件 `paint` 报点按处同样的路子由 kb-scene 报矩形。点它：打开阅读页（已开就切过去）→ 滚到那一页、让那几个矩形落在视野上三分之一 → 标记重画一遍（朱红那一笔从头写到尾，`[motion] excerpt_flash`），像有人重新划了一下。EPUB 先解 CFI，解不开按 `quote` 找；都找不到就停在那一章开头，元信息行出处变淡。对于来自导入对话的摘录卡，在编辑页点击它指向的对话时，页面自动滑到摘录对应的那一轮（`PageView::open_turn`）。
 
 ## 5. 阅读器对导入管线的要求
 

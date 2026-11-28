@@ -31,10 +31,6 @@ impl Drawn {
         self.ends[k].as_ref()
     }
 
-    pub fn ends(&self) -> &[Option<End>] {
-        &self.ends
-    }
-
     /// 这一帧画了的下标（按画的先后）。
     pub fn touched(&self) -> &[usize] {
         &self.touched

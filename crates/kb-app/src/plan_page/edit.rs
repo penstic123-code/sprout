@@ -90,8 +90,9 @@ pub fn show(ctx: &egui::Context, e: &mut ItemEdit, rect: Rect, theme: &Theme, dp
     if first {
         return Ending::Keep;
     }
-    let key = |k| ctx.input(|i| i.key_pressed(k));
-    if let Some(how) = egui_layer::esc(ctx) {
+    let active = resp.has_focus() || resp.lost_focus();
+    let key = |k| active && ctx.input(|i| i.key_pressed(k));
+    if let Some(how) = egui_layer::esc_focused(ctx, active) {
         // 新写的 Esc = 放弃；改已有的按全程序的 Esc 规则。
         return match how {
             egui_layer::Ending::Commit if !e.is_new() => Ending::Save { next: false },

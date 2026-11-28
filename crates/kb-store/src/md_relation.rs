@@ -42,13 +42,19 @@ pub fn parse(from: Id, inner: &str) -> Result<Relation, String> {
     let ty = get("type").ok_or("关系行缺 type")?.to_string();
     let to = get("to").ok_or("关系行缺 to")?.trim().parse::<Id>().map_err(|_| "关系行坏 id")?;
     let status = match get("status") {
-        Some(w) => RelationStatus::from_word(w).ok_or_else(|| format!("坏关系状态：{w}"))?,
+        Some(w) => RelationStatus::from_word(w).unwrap_or_else(|| {
+            eprintln!("跳过未知关系状态（降级为 confirmed）：{w}");
+            RelationStatus::Confirmed
+        }),
         None => RelationStatus::Confirmed,
     };
     let source = match get("by") {
         None => None,
         Some(by) => Some(Source {
-            by: serde_json::from_value::<Actor>(serde_json::Value::String(by.into())).map_err(|_| format!("坏 by：{by}"))?,
+            by: serde_json::from_value::<Actor>(serde_json::Value::String(by.into())).unwrap_or_else(|_| {
+                eprintln!("未知关系来源 actor（降级为 ai）：{by}");
+                Actor::Ai
+            }),
             model: get("model").map(String::from),
             confidence: get("confidence").and_then(|c| c.parse().ok()).unwrap_or(0.0),
             evidence: get("evidence").unwrap_or_default().to_string(),
@@ -105,5 +111,15 @@ mod tests {
         let line = render(&r, "related");
         let back = parse(from, line.trim_end().strip_prefix("  - { ").unwrap()).unwrap();
         assert_eq!(back, r);
+    }
+
+    #[test]
+    fn unknown_status_and_actor_degrade_forward_compatibly() {
+        let from = Id(1);
+        let to = Id(2);
+        let line = format!("type: supports, to: {to}, status: future_state, by: future_bot }}");
+        let parsed = parse(from, &line).expect("未来状态和来源枚举不应阻塞笔记加载");
+        assert_eq!(parsed.status, RelationStatus::Confirmed);
+        assert_eq!(parsed.source.as_ref().map(|s| s.by), Some(Actor::Ai));
     }
 }

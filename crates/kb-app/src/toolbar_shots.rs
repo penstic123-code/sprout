@@ -74,9 +74,6 @@ pub fn run(c: &Env) {
         }
         let mut stage = Shooter::stage(view);
         let base = stage.draw(snap, &theme, &plain(None), None, 0.0).list;
-        let mid = [(area[0] + area[2]) / 2.0, (area[1] + area[3]) / 2.0];
-        let region = stage.board.index().region_at(mid);
-        let far = stage.board.lod() != kb_theme::Lod::Card;
         for c in &cases {
             let mut sk = Sketcher::default();
             (sk.tool, sk.brush, sk.color, sk.pen) = (c.tool, c.brush.into(), c.color.map(String::from), Pen::read(&c.pen));
@@ -93,8 +90,7 @@ pub fn run(c: &Env) {
             if c.more {
                 bar.show_more();
             }
-            bar.note(snap, region);
-            let a = In { theme: &theme, area, d, sk: &sk, far, waiting: 3, tray: c.look == Look::Tray, rise: f32::from(c.look == Look::Tray) };
+            let a = In { theme: &theme, area, d, sk: &sk, waiting: 3, tray: c.look == Look::Tray, rise: f32::from(c.look == Look::Tray) };
             shoot(&mut sh, &theme, size, &format!("{tag}-{}", c.name), &base, &mut bar, &a, c.look);
         }
     }

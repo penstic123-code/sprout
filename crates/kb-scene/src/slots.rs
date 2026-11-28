@@ -34,6 +34,15 @@ fn fit(p: &Painter, ts: &TextStyle, h: f32) -> f32 {
     ts.max_lines.round().min(((h + 0.5) / ts.line(p.k)).floor())
 }
 
+/// 正文、清单、公式这类随卡片高低伸展的内容：看得见时按卡片剩下的高放满整行（改大卡片多露内容，改小截在整行上，ui-redesign.md「改大小」）；
+/// 量自然高度（`natural`，h 无穷大）时仍按样式的 max_lines 封顶。
+fn fill(p: &Painter, ts: &TextStyle, h: f32) -> f32 {
+    if !shown(ts) {
+        return 0.0;
+    }
+    if h.is_finite() { ((h + 0.5) / ts.line(p.k)).floor().max(0.0) } else { ts.max_lines.round() }
+}
+
 fn text(p: &mut Painter, s: &str, ts: &TextStyle, b: Room, al: Align) -> f32 {
     let n = fit(p, ts, b.h);
     p.text(s, ts, b.x, b.y, b.w, al, n)
@@ -94,12 +103,13 @@ fn heading(p: &mut Painter, h: &HeadingStyle, ts: &TextStyle, lines: &[String], 
     }
 }
 
-fn slot(p: &mut Painter, part: Part, s: &NodeStyle, skin: &Skin, c: &Content, b: Room, al: Align, card: &Card) -> f32 {
+#[allow(clippy::too_many_arguments)]
+fn slot(p: &mut Painter, part: Part, s: &NodeStyle, skin: &Skin, c: &Content, b: Room, al: Align, card: &Card, checks: &mut Vec<(usize, Rect)>) -> f32 {
     let detail = shown(&s.body);
     match part {
         Part::Title => title(p, s, c, b, al),
         Part::Body => {
-            let n = fit(p, &s.body, b.h);
+            let n = fill(p, &s.body, b.h);
             p.styled(&c.body, &c.body_spans, &s.body, b.x, b.y, b.w, al, n)
         }
         Part::Image if skin.far_image => image(p, s, c, b, al, skin, card),
@@ -109,9 +119,10 @@ fn slot(p: &mut Painter, part: Part, s: &NodeStyle, skin: &Skin, c: &Content, b:
         Part::Count => text(p, &c.count, &s.tag, b, al),
         Part::Formula => {
             let ts = TextStyle { font: kb_theme::Font::intern(p.font_mono), size: s.body.size * 1.12, ..s.body };
-            text(p, &c.formula, &ts, b, al)
+            let n = fill(p, &ts, b.h);
+            p.text(&c.formula, &ts, b.x, b.y, b.w, al, n)
         }
-        Part::Items => items(p, s, c, b, al),
+        Part::Items => items(p, s, c, b, al, checks),
         Part::Image => image(p, s, c, b, al, skin, card),
         Part::Rule => rule(p, s, b, al),
         Part::Foot => 0.0,
@@ -121,18 +132,21 @@ fn slot(p: &mut Painter, part: Part, s: &NodeStyle, skin: &Skin, c: &Content, b:
 /// 清单：每行一个几何方框（strike 那支干净的墨线描边，边长 = 第二档字号 minor.size）；做完的方框实心墨，
 /// 里面一个纸色的勾（[doodle.checkbox] 的路径，同样是干净线），字换成 ink2（tag 色）、划一条 strike。
 /// 行高就是正文行高（待办皮肤把它设成 lh_row），行和行之间一道 sep 细线。
-fn items(p: &mut Painter, s: &NodeStyle, c: &Content, mut b: Room, al: Align) -> f32 {
+fn items(p: &mut Painter, s: &NodeStyle, c: &Content, mut b: Room, al: Align, checks: &mut Vec<(usize, Rect)>) -> f32 {
     if al == Align::Center {
         b.x -= b.w / 2.0;
     }
     let lh = s.body.line(p.k);
-    let n = (c.items.len() as f32).min(fit(p, &s.body, b.h)).max(0.0) as usize;
+    let n = (c.items.len() as f32).min(fill(p, &s.body, b.h)).max(0.0) as usize;
     let k = p.k;
     let (bx, sw) = (s.minor.size * k, s.strike.width * k);
     let gap = bx + s.padding * k * 0.5;
     let check = p.doodles.get("checkbox");
     for (i, (label, done)) in c.items.iter().take(n).enumerate() {
         let (y, sub) = (b.y + i as f32 * lh, i as u32);
+        if !p.dry {
+            checks.push((i, [b.x, y, b.x + gap, y + lh]));
+        }
         if i > 0 && s.sep.width > 0.0 {
             p.line(&polyline(&[[b.x, y], [b.x + b.w, y]], false), s.sep.color, s.sep.width * k, [0.0, 0.0], 10 + sub);
         }
@@ -225,7 +239,8 @@ fn foot_str(c: &Content, f: FootPart) -> &str {
         FootPart::Source => &c.source,
         FootPart::Title => &c.title,
         FootPart::Date => &c.date,
-        FootPart::Kind => &c.kind,
+        // 卡片类型已取消前端显示，统一改为浮条"装饰"选项。
+        FootPart::Kind => "",
         FootPart::Links => &c.links,
         FootPart::Spring | FootPart::More => "",
     }
@@ -290,30 +305,35 @@ fn foot_places(s: &NodeStyle, skin: &Skin, c: &Content, paper: Rect, k: f32) -> 
     (places, mid)
 }
 
-/// 页脚里点得到的两样（屏幕像素命中框，画页脚的那一回顺手给出）：功能名、"⋯"；没画的是 None。
-#[derive(Clone, Copy, Default)]
+/// 卡面上点得到的几样（屏幕像素命中框，画卡片的那一回顺手给出）："⋯"、待办方框。
+#[derive(Clone, Default)]
 pub struct FootHits {
-    pub kind: Option<Rect>,
     pub more: Option<Rect>,
+    pub checks: Vec<(usize, Rect)>,
 }
 
-/// 画页脚一行。字和图标同一个颜色（tag）。"⋯"的命中框：图标左右各让半个 gap、占满页脚一行的高；功能名的：字宽（不超过排给它的地方）加左右半个 gap。
+/// 画页脚一行。字和图标同一个颜色（tag）。"⋯"的命中框：图标左右各让半个 gap、占满页脚一行的高。
 fn foot(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, paper: Rect) -> FootHits {
     let (places, mid) = foot_places(s, skin, c, paper, p.k);
     let mut hits = FootHits::default();
     let (icon, half_gap, half_row) = (s.foot.icon * p.k, s.foot.gap * p.k / 2.0, s.foot.row * p.k / 2.0);
     for pl in places {
         foot_item(p, s, c, pl.part, pl.x, mid, pl.room);
-        match pl.part {
-            FootPart::More => hits.more = Some([pl.x - half_gap, mid - half_row, pl.x + icon + half_gap, mid + half_row]),
-            FootPart::Kind => {
-                let w = (measure::width(&c.kind, s.tag.size, s.tag.tracking) * p.k).min(pl.room);
-                hits.kind = Some([pl.x - half_gap, mid - half_row, pl.x + w + half_gap, mid + half_row]);
-            }
-            _ => {}
+        if pl.part == FootPart::More {
+            hits.more = Some([pl.x - half_gap, mid - half_row, pl.x + icon + half_gap, mid + half_row]);
         }
     }
     hits
+}
+
+/// 照片卡近看 ↔ 远看过渡时单独淡出页脚一行（与近看 `layout` 同一套位置）。
+pub(crate) fn paint_foot(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, rect: Rect, r: f32) -> FootHits {
+    if !footed(s, skin, c, &[]) {
+        return FootHits::default();
+    }
+    let ins = inset(r);
+    let paper = [rect[0] + ins, rect[1] + ins, rect[2] - ins, rect[3] - ins];
+    foot(p, s, skin, c, paper)
 }
 
 /// 页脚里的一样，左边在 x、竖直居中在 mid；字最多写到 x + room（量宽是估的，给它的是到边为止的地方，不是量出来的宽，免得自己被省略号截掉）。
@@ -367,9 +387,10 @@ pub fn layout(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, paper: R
     }
     let names: Vec<Part> = skin.slots.iter().copied().filter(|n| !claimed.contains(n) && has(c, *n) && !(footed && in_foot(skin, c, *n))).collect();
     let col = Column { s, skin, c, x, w, al, gap, card };
-    let free = area[3] - area[1] - col.stack(p, &names, area[1] + pv, bottom, true);
+    let mut dummy = Vec::new();
+    let free = area[3] - area[1] - col.stack(p, &names, area[1] + pv, bottom, true, &mut dummy);
     let top = if al == Align::Center { area[1] + free / 2.0 } else { area[1] + pv.min(free / 2.0) };
-    col.stack(p, &names, top, bottom, false);
+    col.stack(p, &names, top, bottom, false, &mut hits.checks);
     hits
 }
 
@@ -396,15 +417,15 @@ struct Column<'a> {
 impl Column<'_> {
     /// 排 names，返回用掉的高（不含最后一道空）。dry：只量不画。
     /// 皮肤 grow 时图片槽先量出它后面的槽要多高，自己只拿剩下的。
-    fn stack(&self, p: &mut Painter, names: &[Part], top: f32, bottom: f32, dry: bool) -> f32 {
+    fn stack(&self, p: &mut Painter, names: &[Part], top: f32, bottom: f32, dry: bool, checks: &mut Vec<(usize, Rect)>) -> f32 {
         let mut y = top;
         for (i, &n) in names.iter().enumerate() {
             if bottom - y < self.gap {
                 break;
             }
-            let rest = if n == Part::Image && self.skin.grow { self.stack(p, &names[i + 1..], 0.0, f32::INFINITY, true) + self.gap } else { 0.0 };
+            let rest = if n == Part::Image && self.skin.grow { self.stack(p, &names[i + 1..], 0.0, f32::INFINITY, true, checks) + self.gap } else { 0.0 };
             p.dry = dry;
-            let h = slot(p, n, self.s, self.skin, self.c, Room { x: self.x, y, w: self.w, h: bottom - y - rest }, self.al, self.card);
+            let h = slot(p, n, self.s, self.skin, self.c, Room { x: self.x, y, w: self.w, h: bottom - y - rest }, self.al, self.card, checks);
             if h > 0.0 {
                 y += h + self.gap;
             }
@@ -434,5 +455,70 @@ pub fn natural(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, width: 
     let col = Column { s, skin, c, x: pad, w: w - pad * 2.0, al, gap: gap(pad), card: &card };
     // 页脚那一行占纸底 row 高，比底下的留白高就按它算（同 layout 里内容排到这一行上沿为止）。
     let bottom = if footed { (pad + inset).max(s.foot.row * p.k) } else { pad + inset };
-    col.stack(p, &names, 0.0, f32::INFINITY, true) + pad + inset + bottom
+    let mut dummy = Vec::new();
+    col.stack(p, &names, 0.0, f32::INFINITY, true, &mut dummy) + pad + inset + bottom
+}
+
+#[cfg(test)]
+mod tests {
+    use kb_theme::Lod;
+
+    use super::*;
+    use crate::{node::NodeView, skins::Sound};
+
+    fn paint_card(kind: &str, title: &str, body: &str, size: [f32; 2], lod: Lod) -> Vec<Prim> {
+        let theme = kb_theme::load(&[]).unwrap();
+        let look = theme.look(lod, kind, &[], None, None, &[]);
+        let mut style = look.style;
+        style.size = size;
+        let content = Content::parse(title, body, 0);
+        let nv = NodeView {
+            style: &style,
+            skin: look.skin,
+            center: [size[0] / 2.0, size[1] / 2.0],
+            zoom: 1.0,
+            dpr: 1.0,
+            content: &content,
+            kind_name: "",
+            sound: Sound::default(),
+            theme: &theme,
+            seed: 1,
+            editing: false,
+            missing: false,
+        };
+        let mut out = Vec::new();
+        nv.paint(&mut out);
+        out
+    }
+
+    fn body_lines(prims: &[Prim]) -> usize {
+        prims
+            .iter()
+            .filter_map(|p| if let Prim::Text(t) = p { Some(t) } else { None })
+            .nth(1)
+            .map_or(0, |t| t.text.lines().count())
+    }
+
+    /// 改大卡片高度时正文和待办清单多露内容，改小时截在整行上，标签级仍不画正文。
+    #[test]
+    fn resize_changes_visible_body_and_items() {
+        let body = (1..=12).map(|i| format!("第{i}行内容")).collect::<Vec<_>>().join("\n");
+        let small = body_lines(&paint_card("note", "早停", &body, [220.0, 140.0], Lod::Card));
+        let normal = body_lines(&paint_card("note", "早停", &body, [220.0, 200.0], Lod::Card));
+        let tall = body_lines(&paint_card("note", "早停", &body, [220.0, 440.0], Lod::Card));
+        assert!(small < normal, "缩矮应显示更少行: small={small}, normal={normal}");
+        assert!(tall > normal && tall >= 10, "拉高应突破 4 行显示更多正文: normal={normal}, tall={tall}");
+        assert_eq!(body_lines(&paint_card("note", "早停", &body, [220.0, 440.0], Lod::Label)), 0, "标签级不应画正文");
+
+        let todos = (1..=10).map(|i| format!("- [ ] 任务{i}")).collect::<Vec<_>>().join("\n");
+        let count_items = |h: f32| {
+            paint_card("todo", "清单", &todos, [220.0, h], Lod::Card)
+                .into_iter()
+                .filter(|p| matches!(p, Prim::Text(t) if t.text.starts_with("任务")))
+                .count()
+        };
+        let todo_normal = count_items(228.0);
+        let todo_tall = count_items(460.0);
+        assert!(todo_tall > todo_normal && todo_tall >= 8, "拉高待办卡应显示更多项: normal={todo_normal}, tall={todo_tall}");
+    }
 }

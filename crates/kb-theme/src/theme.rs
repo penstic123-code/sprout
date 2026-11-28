@@ -119,9 +119,12 @@ pub struct FloatBar {
     pub faces: Vec<String>,
     pub borders: Vec<String>,
     pub headings: Vec<String>,
+    /// 浮条"装饰"钮列出的卡片皮肤（[skin.*]，无 / 顶色带 / 大引号 / 行号槽 / 数字角标）。
+    pub decors: Vec<String>,
     pub sizes: Vec<String>,
     pub region_styles: Vec<String>,
-    /// "类型"菜单里列哪些功能、什么顺序（名字取 [kind.*] 的 name）：只列用户能随手换的，要靠媒体文件的（照片、录音……）不在里面。
+    /// 旧版类型菜单保留字段（兼容旧主题文件，默认空）。
+    #[serde(default)]
     pub kinds: Vec<String>,
     /// 框的留白几档（"⋯"里的"留白"点开）：屏上顺序，tier 是命令设置 `[space] pads` 的下标，不写 = 标准。
     pub pads: Vec<PadStep>,
@@ -223,22 +226,75 @@ pub struct Frame {
     /// 一个框的屏幕矩形盖满视口、短边是视口的 enter 倍以上 → 报进入；当前框的内容缩到视口的 exit 倍以下 → 报退出。
     pub enter: f32,
     pub exit: f32,
-    /// 收起的样子：stack = B 叠纸（默认），name = A 只有名字和数量。
-    pub collapsed: Collapsed,
     pub stack: FrameStack,
-    /// 地图档（[lod] map）收起的框：一叠卡 + 封面（[frame.cover]）。
+    /// 封面比例与线图配置（[frame.cover]）。
     pub cover: FrameCover,
     /// 待确认的新主题在白板上圈成员的淡虚线框（[frame.proposal]）。
     pub proposal: FrameProposal,
     /// 材质纹样（白板、黑板、方格纸、横线纸、软木）：画在框底上、卡下面（kb-scene surface.rs）；不写就是平纸。
     #[serde(default, deserialize_with = "crate::style::surface_style")]
     pub surface: crate::SurfaceStyle,
-    /// 地图档封面上的线图（[doodle] 名，浮条"封面"选的，实例覆盖 `glyph`）；没选就不画图，只有区域色（frame_for 填）。
+    /// 白板封面模式（实例覆盖 `cover`）：None = 板内首图，Some("text") = 仅文字大标题，Some("files/...") = 自定义大图（frame_for 填）。
     #[serde(skip)]
-    pub glyph: Option<String>,
+    pub cover_mode: Option<String>,
     /// 名字签前一枚固定记号（皮肤自带，不是用户挑的封面）：演示板的星芒（[frame.look.ai_demo]）。写了就压过封面线图画在那个位置。
     #[serde(default)]
     pub mark: Option<FrameMark>,
+    /// 框自带的经典色档（例如黑板的墨绿 / 炭黑 / 深蓝）：非空时只认这几档，浮条只列这几枚深色。
+    #[serde(default)]
+    pub shades: Vec<FrameShade>,
+}
+
+/// 框皮肤自带的一档预设底色（如黑板的墨绿 / 炭黑 / 深蓝）。
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FrameShade {
+    pub name: String,
+    pub color: Rgba,
+}
+
+/// 框皮肤如何响应颜色：固定材质不改色、区域色板与自选色、或仅限自带的几档预设色。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FrameColor {
+    Fixed,
+    Palette,
+    Shades,
+}
+
+impl Frame {
+    /// 这一款框皮肤是否支持改色、以及支持哪一种调色板（数据驱动，不写死样式名）。
+    pub fn color_mode(&self) -> FrameColor {
+        if !self.shades.is_empty() {
+            FrameColor::Shades
+        } else if matches!(self.fill, ColorRef::Slot(_)) || (self.stroke.width > 0.0 && matches!(self.stroke.color, ColorRef::Slot(_))) {
+            FrameColor::Palette
+        } else {
+            FrameColor::Fixed
+        }
+    }
+
+    /// 解析框底色：自带色档（黑板）只认自己的档名，其余回默认底色；区域色槽在无色板或色板名不认时回 `plain`。
+    pub fn resolve_fill(&self, tint: Option<&str>, theme: &Theme) -> Rgba {
+        if !self.shades.is_empty() {
+            if let Some(t) = tint
+                && let Some(s) = self.shades.iter().find(|s| s.name == t)
+            {
+                return s.color;
+            }
+            return theme.color(&self.fill, None);
+        }
+        match (tint, &self.fill) {
+            (Some(t), ColorRef::Slot(_)) if theme.family(t).is_some() => theme.color(&self.fill, Some(t)),
+            (_, ColorRef::Slot(_)) => self.plain,
+            (tint, c) => theme.color(c, tint),
+        }
+    }
+
+    /// 解析框边线色：区域色槽只在色板有效时取它，否则退回主题默认区域色（避免黑板色档名污染线框）。
+    pub fn resolve_stroke(&self, tint: Option<&str>, theme: &Theme) -> Rgba {
+        let valid = tint.filter(|t| theme.family(t).is_some()).or(theme.global.tint.as_deref());
+        theme.color(&self.stroke.color, valid)
+    }
 }
 
 /// 皮肤自带的名字签记号：[doodle] 名 + 线色（大小同封面线图 tab.glyph）。
@@ -277,49 +333,13 @@ pub struct FrameTab {
     pub back_radius: f32,
 }
 
-/// 远看收成一块的框（ui-redesign.md「远看规矩」细节档，样张 lod3）：框里的卡标题小到读不出（[lod] read）时，这个框画成一张卡面 + 区域色页签 + 底下露出的几张，
-/// 盖满框自己的位置（同一个中心、同样大，缩放时不挪不缩，只换样子）。页签、底下的纸是屏幕像素，块小到放不下页签时一起按比例收。
-/// 卡面：elev 那一档的棱和两层影，圆角 radius、角形 corner；页签 tab = [离左边, 宽, 露出的高, 圆角]，颜色 tab_color。
-/// 底下的纸一张一项 sheets = [往下露多少, 两边各收多少, 往右挪多少]（错开一点，读作一叠纸，不是一块色块），
-/// 纸色取框里卡的卡面（前几种不同的），不够的用 sheet；各带一层 sheet_shadow。
-/// 卡面是纸（face），上部 top 成高是框摊开时的框底，上面是框里的真微缩（`mini`，kb-scene mini.rs）。
-/// 字区是下面那截纸，名字（只写"·"前那段、最多 name.max_lines 行、每行居中）在上，张数小字在下，横竖居中。
-/// 用户在浮条"封面"里挑的线图（实例覆盖，可选的在 glyphs）画在摊开的框的名字签上：线宽 glyph（屏上像素），颜色 glyph_color。
-/// 名字取整组放得进 fit = [字区宽几成, 字区高几成] 的最大整数字号（不设上限：大框大字），什么都不探出卡边；放不下 [lod] read 就不写字。
-/// 三样之间空 apart × 名字字号；张数按 count / name 两个字号（name.size 只当这个比例用）的比例跟着缩。
+/// 封面图占纸高比例与名字签线图配置（[frame.cover]）。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FrameCover {
-    pub elev: String,
-    pub face: ColorRef,
-    pub radius: f32,
-    pub corner: f32,
-    pub tab: [f32; 4],
-    pub tab_color: ColorRef,
-    pub sheet: ColorRef,
-    pub sheets: Vec<[f32; 3]>,
-    #[serde(deserialize_with = "crate::style::shadow_style")]
-    pub sheet_shadow: crate::ShadowStyle,
     pub top: f32,
-    pub mini: CoverMini,
     pub glyphs: Vec<String>,
     pub glyph: f32,
-    pub glyph_color: ColorRef,
-    #[serde(deserialize_with = "crate::style::text_style")]
-    pub name: crate::TextStyle,
-    #[serde(deserialize_with = "crate::style::text_style")]
-    pub count: crate::TextStyle,
-    pub name_min: f32,
-    pub apart: f32,
-    pub fit: [f32; 2],
-}
-
-/// [frame.cover] mini：收起的一叠顶上那张纸上的微缩。四周留 inset × 那块的短边；最多 most 张纸片（一个框里几千张卡时远看每叠不出几千个图元）。
-#[derive(Clone, Copy, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct CoverMini {
-    pub inset: f32,
-    pub most: f32,
 }
 
 /// [photo]：图解不开（文件不在、坏图，kb-render 报的）时照片卡近看图位里的占位：居中一枚线图 glyph（[doodle.<名>]），
@@ -341,54 +361,13 @@ pub struct FrameLine {
     pub width: f32,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Collapsed {
-    Stack,
-    Name,
-}
-
-/// 收起的枢纽卡是一张索引卡（design/space.md 规则 7）：这张卡自己的纸（卡片级的纸色、纸边、贴面影、纸纹，kb-scene sheet.rs）
-/// 盖满框的位置，后面压着几张整张的干净纸（back，不铺纸纹），每张按 turns 歪、按 offsets 错开。
-/// 纸上：名字（name，手写大字）和右边同一底线上的张数（count_text，count 的字样式）、名字下一条墨线（rule，离名字和下面各 rule_gap）、
-/// 子项的标题一行一个（entry，每行下一条 sep 细线），放不下的最后一行写 more_text（"{}" 换成还剩几张，more 的字样式，右对齐）。字和内边距都是世界单位、跟着纸缩放（真的缩小版）；
-/// 名字不小于 name_min 屏幕像素（远看也读得出结构），其余的字小到 tiny 就不写。
+/// 框名字签最小屏幕字号与封面照占位色（[frame] stack）。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FrameStack {
-    pub back: ColorRef,
-    /// 后面的纸，从最上面往下一张一项：各自歪几度、往 [右, 下] 错开多少（纸的尺寸单位，跟着纸缩放）。
-    /// 张数就是项数，两个表一样长（样张的两张背纸）。
-    pub turns: Vec<f32>,
-    pub offsets: Vec<[f32; 2]>,
-    pub pad: f32,
-    #[serde(deserialize_with = "crate::style::text_style")]
-    pub name: crate::TextStyle,
     pub name_min: f32,
-    #[serde(deserialize_with = "crate::style::text_style")]
-    pub count: crate::TextStyle,
-    /// 张数（"{}" 换成子项总数）。
-    pub count_text: String,
-    pub rule: FrameStroke,
-    pub rule_gap: f32,
-    #[serde(deserialize_with = "crate::style::text_style")]
-    pub entry: crate::TextStyle,
-    #[serde(deserialize_with = "crate::style::text_style")]
-    pub more: crate::TextStyle,
-    /// 条目之间的细分隔线。
-    pub sep: FrameStroke,
-    pub more_text: String,
-    /// 目录每行前面的记号（样张 j 是"– "）。
-    pub bullet: String,
-    /// 子项的字（entry、more 的字号）小到这么多屏幕像素（逻辑像素）就不写（看不清的字只是噪点，不画成淡墨条）。
-    pub tiny: f32,
-    /// 框里有图（照片、图片卡）时目录卡名字下的一张封面照：高 = photo × 文字栏宽（跟着纸缩放，居中裁满）；0 = 不放封面。
-    pub photo: f32,
     /// 封面照的占位色：图还在后台解、没到手时先铺这一块（同照片卡的空图位）。
     pub photo_fill: Rgba,
-    /// 文件夹的页签（样张 j）：纸顶探出一枚区域实色签 [离纸左边, 宽, 露出的高]（纸的样式单位），颜色 tab_color（可写 "@solid"）。
-    pub tab: [f32; 3],
-    pub tab_color: ColorRef,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -898,11 +877,6 @@ pub struct Edges {
     /// 从连接点拖线时的预览线：连接点的颜色乘 ghost_alpha、线宽（屏幕像素）。
     pub ghost_alpha: f32,
     pub ghost_width: f32,
-    /// 树状图（design/space.md 规则 5）：列间距、行间距（世界单位）；父子线离卡边的空隙（世界单位，跟着缩放）、线宽（屏幕像素）、墨色。
-    pub tree_space: [f64; 2],
-    pub tree_gap: f32,
-    pub tree_width: f32,
-    pub tree_color: Rgba,
     pub bundle: Bundle,
     /// 远看（中间档、地图档）所有线换成的墨色和粗细（屏幕像素，不比近看粗）；合并线不按条数加深（kb-scene board/edges.rs）。
     pub far: FrameStroke,
@@ -991,6 +965,19 @@ impl Theme {
         for layer in layers.clone() {
             self.layer(&mut style, layer, &cx);
         }
+        // 标题装饰单独挑了色（hl_tint）：只改荧光笔 / 下划线 / 页签的颜色，不影响卡面颜色。
+        if let Some(hl_fam) = layers.clone().filter_map(|l| l.hl_tint.as_deref()).last().and_then(|t| self.family(t)) {
+            if style.hl.mark.0[3] > 0.0
+                && let Some(c) = hl_fam.get("mark")
+            {
+                style.hl.mark = c;
+            }
+            if (style.hl.line > 0.0 || style.hl.tab[0] > 0.0)
+                && let Some(c) = hl_fam.get("solid")
+            {
+                style.hl.color = c;
+            }
+        }
         // 字距：哪一层都没写的，按最终字号取 [type] 的档。
         let written = |pick: fn(&NodePatch) -> &Option<TextPatch>| layers.clone().any(|l| pick(l).as_ref().is_some_and(|t| t.tracking.is_some()));
         let by_rule = |t: &mut TextStyle, written: bool| {
@@ -1007,12 +994,12 @@ impl Theme {
         style
     }
 
-    /// 盖一层：先盖它选的那一档高度、那一份标题装饰 / 边框 / 卡面（顺序固定，卡面最后：便利贴要能去掉荧光笔），再盖这一层自己写的字段。
+    /// 盖一层：先盖它选的那一档高度、那一份卡面 / 边框 / 标题装饰 / 字号（同层卡面在前、标题装饰在后：显式指定的标题装饰永远拥有最终优先权；跨层时实例 `face = "sticky"` 仍盖掉基础 `node.card` 的默认荧光笔），再盖这一层自己写的字段。
     fn layer(&self, style: &mut NodeStyle, layer: &NodePatch, cx: &Cx) {
         if let Some(e) = layer.elev.as_deref().and_then(|n| self.elev.get(n)) {
             (style.bevel, style.shadow, style.shadow2, style.well) = (e.bevel, e.shadow, e.shadow2, e.well);
         }
-        let picked = [(&layer.heading, &self.heading), (&layer.border, &self.border), (&layer.face, &self.face), (&layer.text, &self.text)];
+        let picked = [(&layer.face, &self.face), (&layer.border, &self.border), (&layer.heading, &self.heading), (&layer.text, &self.text)];
         for p in picked.into_iter().filter_map(|(name, map)| map.get(name.as_deref()?)) {
             self.layer(style, p, cx);
         }
@@ -1069,7 +1056,7 @@ impl Theme {
     pub fn frame_for(&self, own: Option<&NodePatch>) -> Frame {
         let mut f = own.and_then(|p| p.frame.as_deref()).and_then(|n| self.frame_looks.get(n)).unwrap_or(&self.frame).clone();
         let Some(p) = own else { return f };
-        f.glyph.clone_from(&p.glyph);
+        f.cover_mode.clone_from(&p.cover);
         if let Some(c) = &p.fill {
             f.fill = match &p.tint {
                 Some(t) => ColorRef::Rgba(self.color(c, Some(t))),

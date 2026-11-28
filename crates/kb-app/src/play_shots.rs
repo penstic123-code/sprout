@@ -133,12 +133,13 @@ impl<'a> Shot<'a> {
         let dpr = self.stage.view.dpr as f32;
         let card = self.play.hidden().and_then(|i| self.stage.board.index().rect(i));
         let pass = Pass { theme, input: &input, dpr, now: self.now, reduced: false, win: [w, h], search: None, zen: self.play.shown() };
-        let f = In { theme, snap: self.snap, area: [0.0, 0.0, w, h], win: [w, h], input: &input, root: Some(self.root), now: self.now, reduced: false, dpr, layer: crate::layers::PLAY, card, hide: self.focus.hidden() };
+        let f = In { theme, snap: self.snap, area: [0.0, 0.0, w, h], win: [w, h], input: &input, root: Some(self.root), now: self.now, reduced: false, dpr, layer: crate::layers::PLAY, card, hide: self.focus.inst() };
         let mut busy = false;
         let play = &mut self.play;
         let cost = &mut self.cost;
         let focus = &mut self.focus;
-        let fin = focus_view::In { theme, snap: self.snap, area: [0.0, 0.0, w, h], win: [w, h], input: &input, root: Some(self.root), now: self.now, reduced: false, dpr, card: play.centre(), layer: crate::layers::PLAY };
+        let sk = crate::sketch::Sketcher::default();
+        let fin = focus_view::In { theme, snap: self.snap, area: [0.0, 0.0, w, h], win: [w, h], input: &input, root: Some(self.root), now: self.now, reduced: false, dpr, card: play.centre(), layer: crate::layers::PLAY, sk: &sk };
         let (_, mut out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| {
             let t = std::time::Instant::now();
             busy = play.frame(ui, &f);

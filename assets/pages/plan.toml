@@ -10,13 +10,13 @@ name = "日程"
 kind = "view"
 at = [0, 0]
 size = [15, 7]
-data = { title = "长期目标", show = "board", query = { filter = [{ key = "horizon", op = "has", value = "long" }] } }
+data = { title = "长期目标", show = "board", query = { filter = [{ key = "horizon", op = "has", value = "long" }], sort = [{ key = "created", desc = true }] } }
 
 [[component]]
 kind = "view"
 at = [15, 0]
 size = [15, 7]
-data = { title = "中期目标", show = "board", query = { filter = [{ key = "horizon", op = "has", value = "mid" }] } }
+data = { title = "中期目标", show = "board", query = { filter = [{ key = "horizon", op = "has", value = "mid" }], sort = [{ key = "created", desc = true }] } }
 
 [[component]]
 kind = "view"

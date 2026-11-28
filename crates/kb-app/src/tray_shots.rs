@@ -71,7 +71,7 @@ impl<'a> Shot<'a> {
         let f = PageIn { now: self.now, unix: now(), ..crate::shots::page_in(self.theme, &self.snap, &input, self.size) };
         let (inbox, tray) = (&mut self.inbox, &mut self.tray);
         tray.rise(self.theme, self.now, false);
-        let (out, busy) = self.cover.frame(&f, false, |ui| tray.frame(ui, inbox, &f));
+        let (out, busy) = self.cover.frame(&f, false, |ui| tray.frame(ui, inbox, &f, false));
         self.tray.handle(&out.events);
         self.now += 1.0 / 60.0;
         self.list = out.list;

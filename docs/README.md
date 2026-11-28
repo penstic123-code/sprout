@@ -9,7 +9,6 @@ Knowledge Engine：左边 AI 聊天，右边空间白板知识库。读者：AI 
 | 系统图：crate 依赖、Change 由谁构造、命令注册表、SQLite 表谁读谁写、主题段谁读、线程和通道、注册表条目 | [system-map.md](system-map.md)（脚本生成，勿手改；`scripts/gen-system-map.ps1`） |
 | 归属图：每份数据和执行时点的唯一主人、未裁决的欠账、并行开发撞车判据 | [ownership.md](ownership.md) |
 | 阶段、包、状态、结果、待办和欠账（唯一施工入口） | [roadmap.md](roadmap.md) |
-| 2026-11-27 交接时手上的事（并进 roadmap 后删） | [handoff-2026-11-27.md](handoff-2026-11-27.md) |
 | 为什么这么定 | [decisions.md](decisions.md) |
 | 知识库文件夹、Markdown、四种关系、SQLite、白板历史 | [design/data.md](design/data.md) |
 | Change、写入流程、撤销、并发冲突 | [design/commands.md](design/commands.md) |
@@ -51,15 +50,14 @@ Knowledge Engine：左边 AI 聊天，右边空间白板知识库。读者：AI 
 
 ## 一页结论
 
-- 左边聊天，右边白板。一个全局知识空间，缩小是点，放大原地变成卡片。
+- 左边 AI 聊天，右边空间白板。一个全局知识空间，远近多档平滑过渡，白板与子白板支持逐层展开，远看统一以封面（图片/荧光笔/下划线 + 大标题）呈现。
 - 正文是 Markdown 文件，只存一份；位置、笔迹、会话、操作日志在一个 SQLite 文件里。两者都在你电脑上的知识库文件夹里。
-- 外观全部写在一个主题文件里，改了立刻生效，不用重新编译。
-- 用户、AI、命令行、MCP 走同一套命令，每一步都能撤销、能查是谁改的。
-- 隐私：只有发给模型的对话和 AI 读取的卡片会离开电脑，去往 Anthropic 官方 API。没有遥测。API 密钥存在 Windows 凭据管理器，不写进文件。
-- 先做三个小实验（版本组合、中文输入法、高分屏文字），通过了再开工。
-- 最小可用闭环分 4 个阶段（P1–P4），之后 4 个阶段扩展。
+- 外观全部写在一个主题文件里（`assets/theme/default.toml`），改了立刻生效，不用重新编译。
+- 用户、AI、命令行、MCP 走同一套命令，每一步都能撤销、能查是谁改的；同一时刻一个知识库只有一个主人进程（`kb-bridge` 命名管道转发）。
+- 隐私：只有发给模型的对话和 AI 读取的卡片会离开电脑，去往模型官方 API。没有遥测。API 密钥存在 Windows 凭据管理器，不写进文件。
+- 分支关系：`main` 为 2D 平面白板主线，`paperdesk` 为独立的 3D 纸桌面产品线，二者独立演进、不反向覆盖。
 
-负责人只需要看上面这页，以及 [roadmap.md](roadmap.md) 里标了「负责人确认」的退出条件。
+负责人只需要看上面这页，以及 [roadmap.md](roadmap.md) 里的当前状态与待确认事项。
 
 ## 旧方案章节号对照
 

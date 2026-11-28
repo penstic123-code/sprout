@@ -7,7 +7,7 @@
 use kb_scene::draw::Rect;
 use kb_theme::Theme;
 use kb_ui::{
-    Chip, ChatItem, Flags, GripDrag, Icon, Id, Measure, Ui,
+    Chip, ChatItem, Flags, Icon, Id, Measure, Ui,
     layout::{self, Axis, Item, Stack},
 };
 
@@ -29,15 +29,12 @@ pub struct Fields {
 pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f32, snap: &kb_domain::Snapshot, art: &mut dyn FnMut(usize, [f32; 2]) -> Option<std::sync::Arc<Vec<kb_scene::draw::Prim>>>) -> Fields {
     let part = |n: &str| theme.ui_style(n, &[]);
     let chat = part("chat");
-    // 内边缘的抓手先于一切处理：拖着时这一帧就按手给的宽摆，面板不慢一拍。
+    // 内边缘的抓手先于一切处理：拖着时这一帧就按手给的宽摆，面板不慢一拍（只保留鼠标形状变化，不画黑线与把手装饰）。
     let mut side = layers::chat_panel(theme, pane.side(theme).unwrap_or(0.0), win, d);
-    let mut grip = kb_ui::Grip::default();
-    // 拖着时的签：写什么（宽度，拖过最窄再多一截就写"收起"）。
-    let mut dragging: Option<String> = None;
     if !pane.folded {
         let r = &theme.ui.chat_width;
         let before = pane.side(theme);
-        grip = ui.grip(id("grip"), layers::chat_grip(theme, side, d), r.double_secs, r.slop);
+        let grip = ui.grip(id("grip"), layers::chat_grip(theme, side, d), r.double_secs, r.slop);
         pane.grip = grip.hot;
         pane.width_done |= grip.done;
         if grip.double {
@@ -45,11 +42,10 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
             pane.width = layers::chat_open(theme);
             pane.width_done = true;
         } else if let Some(x) = grip.x {
-            // 拖过最窄继续拖：面板停在最窄，签写"收起"，松手就收起（同"收起"钮）。
+            // 拖过最窄继续拖：面板停在最窄，松手就收起（同"收起"钮）。
             let raw = (x - side[0]) / d;
             pane.width = Some(raw.clamp(r.min, r.max));
             let fold = raw < r.min - r.fold;
-            dragging = Some(if fold { "收起".into() } else { format!("{}", raw.clamp(r.min, r.max).round()) });
             pane.folded |= fold && grip.done;
         }
         // 面板宽变了多少记下来：白板页据此让露出来那块的中心点不动。
@@ -59,7 +55,6 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
         side = layers::chat_panel(theme, pane.side(theme).unwrap_or(0.0), win, d);
     }
     let candidates = pane.chip_ids();
-    let shown_width = pane.side(theme).unwrap_or(0.0);
     let mut fields = Fields::default();
     // 每条在不在选中的轮里（选取模式才有）。
     let pick: Option<Vec<bool>> = pane.picking.then(|| (0..pane.entries.len()).map(|i| pane.picked.contains(&pane.turn_of(i))).collect());
@@ -215,10 +210,6 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
     if !*folded && !*picking && !*history {
         picker.frame(ui, theme, d, [0.0, 0.0, win[0], win[1]], body_w, snap);
     }
-    // 拖宽的记号（墨线、把手、顶上的细轨、宽度签）压在面板上面。
-    let range = &theme.ui.chat_width;
-    let drag = dragging.as_ref().zip(grip.at).map(|(label, at)| GripDrag { at, label, width: shown_width, min: range.min, max: range.max });
-    ui.grip_marks(id("grip"), side, grip.hot, drag, &mut *measure as &mut dyn Measure);
     if shell[2] > shell[0] {
         ui.claim(shell);
         // 抓手有一半在面板外：那一半也归聊天这一层，指针不落到白板上。

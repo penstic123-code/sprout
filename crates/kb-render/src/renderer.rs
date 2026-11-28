@@ -3,8 +3,12 @@
 
 use std::{collections::HashSet, path::PathBuf, sync::Arc};
 
-use kb_scene::DrawList;
+use kb_scene::{DrawList, draw::Prim};
 use vello::{AaConfig, AaSupport, RenderParams, RendererOptions, Scene, peniko::Color};
+
+/// vello 0.12 内部 `bin_data` 固定容量为 `1 << 18 = 262_144` u32，若 `layout.bin_data_start` 越过该上限会直接下溢 panic（linebender/vello#788）。
+/// 在编码阶段跟踪 draw-info 字数并留出充足分箱余量，避免极端场景下闪退。
+const MAX_DRAW_INFO_WORDS: u32 = 200_000;
 
 use crate::{
     encode,
@@ -64,12 +68,72 @@ impl Renderer {
     pub fn render(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, list: &DrawList, target: &wgpu::TextureView, size: [u32; 2]) {
         self.scene.reset();
         self.turns.clear();
+        let view = [0.0, 0.0, size[0] as f32, size[1] as f32];
         if let Some(i) = &mut self.images {
             i.begin(&mut self.scene);
         }
+        let mut used_words: u32 = 4; // 预留 keep_atlas 占位
+        let mut skipped_clips: Vec<bool> = Vec::new();
         for p in &list.items {
-            if !self.batch.add(&mut self.scene, !self.turns.is_empty(), p) {
+            match p {
+                Prim::Unclip => {
+                    if let Some(skipped) = skipped_clips.pop() {
+                        if !skipped {
+                            used_words = used_words.saturating_add(self.batch.flush(&mut self.scene));
+                            encode::prim(&mut self.scene, &mut self.text, &mut self.tiles, self.images.as_mut(), &mut self.turns, &mut self.scratch, p);
+                        }
+                    }
+                    continue;
+                }
+                Prim::Unlayer => {
+                    if let Some(skipped) = skipped_clips.pop() {
+                        if !skipped {
+                            used_words = used_words.saturating_add(self.batch.flush(&mut self.scene));
+                            encode::prim(&mut self.scene, &mut self.text, &mut self.tiles, self.images.as_mut(), &mut self.turns, &mut self.scratch, p);
+                        } else {
+                            self.turns.pop();
+                        }
+                    }
+                    continue;
+                }
+                Prim::Turn { .. } | Prim::Unturn => {
+                    used_words = used_words.saturating_add(self.batch.flush(&mut self.scene));
+                    encode::prim(&mut self.scene, &mut self.text, &mut self.tiles, self.images.as_mut(), &mut self.turns, &mut self.scratch, p);
+                    continue;
+                }
+                _ => {}
+            }
+            let in_skipped = skipped_clips.last().copied().unwrap_or(false);
+            if matches!(p, Prim::Clip { .. } | Prim::Layer { .. }) {
+                let over = in_skipped || used_words.saturating_add(encode::info_words(p)) > MAX_DRAW_INFO_WORDS;
+                skipped_clips.push(over);
+                if over {
+                    if let Prim::Layer { transform, .. } = p {
+                        let base = self.turns.last().copied().unwrap_or(vello::kurbo::Affine::IDENTITY);
+                        self.turns.push(base * vello::kurbo::Affine::new(transform.map(f64::from)));
+                    }
+                    continue;
+                }
+                used_words = used_words.saturating_add(self.batch.flush(&mut self.scene));
                 encode::prim(&mut self.scene, &mut self.text, &mut self.tiles, self.images.as_mut(), &mut self.turns, &mut self.scratch, p);
+                used_words = used_words.saturating_add(encode::info_words(p));
+                continue;
+            }
+            if in_skipped {
+                continue;
+            }
+            if self.turns.is_empty() && skipped_clips.is_empty() && encode::offscreen(p, view) {
+                continue;
+            }
+            let cost = encode::info_words(p);
+            if used_words.saturating_add(cost) > MAX_DRAW_INFO_WORDS {
+                continue;
+            }
+            let (batched, flushed) = self.batch.add(&mut self.scene, !self.turns.is_empty(), p);
+            used_words = used_words.saturating_add(flushed);
+            if !batched {
+                encode::prim(&mut self.scene, &mut self.text, &mut self.tiles, self.images.as_mut(), &mut self.turns, &mut self.scratch, p);
+                used_words = used_words.saturating_add(cost);
             }
         }
         self.batch.flush(&mut self.scene);
@@ -85,5 +149,35 @@ impl Renderer {
             antialiasing_method: AaConfig::Area,
         };
         self.vello.render_to_texture(device, queue, &self.scene, target, &params).expect("vello 渲染失败");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn batch_merges_consecutive_same_lines_into_single_stroke() {
+        let mut scene = Scene::new();
+        let mut batch = encode::Batch::default();
+        let mut flushed_total = 0u32;
+        for i in 0..500 {
+            let y = i as f32 * 8.0;
+            let p = Prim::Line { points: vec![[0.0, y], [100.0, y]], color: [0.2, 0.4, 0.8, 0.4], width: 1.0 };
+            let (added, flushed) = batch.add(&mut scene, false, &p);
+            assert!(added);
+            flushed_total += flushed;
+        }
+        flushed_total += batch.flush(&mut scene);
+        assert_eq!(flushed_total, 1, "500 条同色同宽格线应合并为 1 个绘制对象");
+    }
+
+    #[test]
+    fn offscreen_culls_far_lines_and_keeps_visible_ones() {
+        let view = [0.0, 0.0, 1280.0, 800.0];
+        let far = Prim::Line { points: vec![[-500.0, -200.0], [-100.0, -200.0]], color: [0.0; 4], width: 1.0 };
+        let vis = Prim::Line { points: vec![[-100.0, 100.0], [200.0, 100.0]], color: [0.0; 4], width: 1.0 };
+        assert!(encode::offscreen(&far, view));
+        assert!(!encode::offscreen(&vis, view));
     }
 }

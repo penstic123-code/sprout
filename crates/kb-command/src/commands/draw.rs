@@ -130,13 +130,38 @@ impl Command for Draw {
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
         let a: Args = parse_args(args)?;
         let snap = cx.snap;
+        if let Some(b) = a.brush.as_deref()
+            && !draw_names().brushes.iter().any(|n| n == b)
+        {
+            return Err(format!("不认识的画笔：{b}"));
+        }
+        if let Some(p) = a.from_xy {
+            super::check_pos(p)?;
+        }
+        if let Some(p) = a.to_xy {
+            super::check_pos(p)?;
+        }
+        if let Some(p) = a.pos {
+            super::check_pos(p)?;
+        }
+        if let Some(v) = a.size
+            && (!v.is_finite() || v <= 0.0)
+        {
+            return Err("粗细必须是有限正数".into());
+        }
+        if let Some(v) = a.alpha
+            && !(0.0..=1.0).contains(&v)
+        {
+            return Err("透明度必须在 0 到 1 之间".into());
+        }
         let card = |s: &str| instance(snap, s, a.region.as_deref());
         let pts: Vec<[f64; 3]> = a
             .points
             .iter()
             .map(|p| match p.as_slice() {
-                [x, y] => Ok([*x, *y, 1.0]),
-                [x, y, z] => Ok([*x, *y, *z]),
+                [x, y] if x.is_finite() && y.is_finite() => Ok([*x, *y, 1.0]),
+                [x, y, z] if x.is_finite() && y.is_finite() && z.is_finite() => Ok([*x, *y, *z]),
+                [_, _] | [_, _, _] => Err("点的坐标必须是有限数".to_string()),
                 _ => Err("点要写成 [x, y] 或 [x, y, 压力]".to_string()),
             })
             .collect::<Result<_, _>>()?;
@@ -150,6 +175,11 @@ impl Command for Draw {
             None => {
                 if pts.len() < 2 {
                     return Err("笔迹至少要两个点".into());
+                }
+                if let Some(name) = a.name.as_deref()
+                    && !draw_names().decos.iter().any(|n| n == name)
+                {
+                    return Err(format!("不认识的贴纸：{name}"));
                 }
                 s.points = pts.clone();
                 // 手放的贴纸：两点就是贴纸的横轴。

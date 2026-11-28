@@ -9,15 +9,17 @@ use toml::{Table, Value};
 pub enum PatchEdit {
     /// 颜色：色板名或自选的 "#rrggbb"；None = 跟框走（卡）/ 回到默认（区域）。
     Tint(Option<String>),
-    /// 卡面（[face.<名>]）、边框（[border.<名>]）、标题装饰（[heading.<名>]）、字号档（[text.<名>]）。
+    /// 卡面（[face.<名>]）、边框（[border.<名>]）、标题装饰（[heading.<名>]）、标题装饰色（色板名或 "#rrggbb"）、卡片装饰（[skin.<名>]）、字号档（[text.<名>]）。
     Face(Option<String>),
     Border(Option<String>),
     Heading(Option<String>),
+    HlTint(Option<String>),
+    Skin(Option<String>),
     Text(Option<String>),
     /// 区域样式（[frame.look.<名>]）；None = [frame] 本身（托盘）。
     Frame(Option<String>),
-    /// 区域封面上的线图（[doodle] 名）；None = 不画图。
-    Glyph(Option<String>),
+    /// 区域封面（None = 板内首图，Some("text") = 仅文字大标题，Some("files/...") = 自定义大封面图）。
+    Cover(Option<String>),
 }
 
 impl PatchEdit {
@@ -27,9 +29,11 @@ impl PatchEdit {
             PatchEdit::Face(v) => ("face", v.as_deref()),
             PatchEdit::Border(v) => ("border", v.as_deref()),
             PatchEdit::Heading(v) => ("heading", v.as_deref()),
+            PatchEdit::HlTint(v) => ("hl_tint", v.as_deref()),
+            PatchEdit::Skin(v) => ("skin", v.as_deref()),
             PatchEdit::Text(v) => ("text", v.as_deref()),
             PatchEdit::Frame(v) => ("frame", v.as_deref()),
-            PatchEdit::Glyph(v) => ("glyph", v.as_deref()),
+            PatchEdit::Cover(v) => ("cover", v.as_deref()),
         }
     }
 

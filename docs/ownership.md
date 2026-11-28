@@ -21,7 +21,7 @@
 | 拖动中的位置、弯线预览 | 界面线程（`interact.rs` 的手势状态） | 只有界面自己画 | 松手才发一次 `move`（改大小时带 `size`）/ `bend`（经命令线程）；写入的快照回来前按预览画 | 一帧的输入处理 | 内存，不存盘 |
 | 编辑页开着哪张、一半与否、滚动 | 界面线程 kb-app `page_view.rs` | 只有界面自己画 | `open`（聚焦看的"展开"、收集盒、关系里点名字）、返回钮 / Esc `close`、`toggle_half` | 每帧 | 内存 |
 | 聚焦看开着哪张、飞到哪、卡里滚到哪 | 界面线程 kb-app `focus_view.rs` | 板上空着那张经 `Ui::hidden` 给白板 | 双击卡 / 回车 / 右键"打开" `open`（canvas.rs `open_card`）、点罩子 / Esc `close`（nav.rs `escape`） | 每帧 | 内存 |
-| 笔迹 | kb-store 写入线程（`persist.rs`） | 快照 `strokes` | `draw`、`erase` → `Change::Stroke`；框改了父级时 `nest.rs` 跟着改；编辑页笔迹的 `page` 挂点在改块的同一个 `batch` 里跟着改（[design/editor.md](design/editor.md)） | 写入第 3 步 | SQLite `stroke` |
+| 笔迹 | kb-store 写入线程（`persist.rs`） | 快照 `strokes` | `draw`、`erase` → `Change::Stroke`；框改了父级时 `nest.rs` 跟着改；编辑页笔迹的 `page` 挂点在改块的同一个 `batch` 里跟着改（[design/editor.md](design/editor.md)）；阅读页 PDF 批注走 `PageAnchor::At::Pdf { page }`（[design/reading.md](design/reading.md)） | 写入第 3 步 | SQLite `stroke` |
 | 组件数据（进度、关系白板） | kb-store 写入线程（`persist.rs`）；数据结构的规则归 kb-domain（`progress.rs`、`relation_board.rs`） | 快照 `components` | `update_progress`、`update_relation_board` → `Change::Component` | 写入第 3 步 | SQLite `component` |
 | 线的手动弯法 bend | kb-store 写入线程（`persist.rs`） | 快照 `bends`；kb-scene `route::bent` 算三点 | `bend` → `Change::Bend` | 写入第 3 步 | SQLite `bend` |
 | 闪卡复习记录 | kb-store 写入线程 | 读存储（`recall_state.rs`，只读连接） | `review`（只归用户）→ `Change::Review` | 写入第 3 步 | SQLite `review` |
@@ -41,7 +41,7 @@
 | 每日整理的上次日期 | kb-ai `organize_due.rs`，命令线程看钟到点时写（起整理线程之前） | 同一线程 | 跑完一次整理写一次 | 定时器到点 | `.kb/organize-last`；整理跑完时 `organize` 自己另写 `.kb/organize-rev`（快照版本号，整理线程） |
 | API 密钥 | kb-ai（命令线程上调） | 命令线程 | 存密钥的请求经命令线程 | 请求时 | Windows 凭据管理器，不进文件 |
 | AI 演示板（[design/ai-demo.md](design/ai-demo.md)） | 数据同"笔记"和"实例、区域"两行：`kind: ai_demo` 的枢纽卡 + 根空间一个框实例；"是不是演示板"只在 kb-domain `demo.rs`；不画进主白板只在 kb-scene `space.rs` 一处 | 快照；步骤从会话里的 `Block::DemoStep` 现算（界面）；收集盒里的一条由 kb-command `inbox` 的 `boards` 列出（带 `frame`，界面经 `Opens::Demo` 开） | AI：非命令工具 `demo_step`（kb-ai 会话线程，经命令层 `create` / `place`，actor = AI）；用户：保留、拿掉（kb-app 命令线程，各一次撤销）。聊天 AI 能动、能删任何白板上的东西（design/commands.md 4.3） | 一轮 AI 写入记一次撤销（`Request::Record`），「AI 改了 N 张」的撤回走 `Request::Revert` 整轮撤 | `notes/`、SQLite `instance`；步骤在 `block` |
-| 收集盒（P11c，[design/inbox.md](design/inbox.md)） | 没有自己的数据：= 存好的查询 `[views.inbox]`（没摆到白板上的非主题卡），主人是 kb-command `query.rs` | 任何人 `query { view: "inbox" }` | 进盒 = 建一张不摆的卡（`create`、不带位置的 `attach`、导入）；出盒 = `place` | 每次查询现算 | 不存 |
+| 收集盒（P11c，[design/inbox.md](design/inbox.md)） | 没有自己的数据：= 存好的查询 `[views.inbox]`（没摆到白板上的非主题卡），主人是 kb-command `query.rs` | 任何人 `query { view: "inbox" }` | 进盒 = 建一张不摆的卡（`create`、不带位置的 `attach`、导入）或从白板拖回 `unplace`（含子白板整棵子树原子撤回）；出盒 = `place` | 每次查询现算 | 不存 |
 | 卡本身的查询键（`created`、`updated`、`boards`、`topics` 等） | kb-command `query.rs`；登记只在 [design/properties.md](design/properties.md)「卡本身的键」 | 查询、视图出数 | 加键改那张表和 `query.rs`，别的设计只链过去 | 查询时现算 | 不存 |
 | 附件文件 `files/` | kb-store `files.rs` 的 `Store::import_file`（唯一往 `files/` 放文件的代码；先写 `.import-<pid>-<n>.tmp`，再硬链接占正式名字，已存在就失败，正式名字下永远没有半截文件；同名且内容相同就复用那份，同名不同内容加后缀） | 图片解码、文档线程、导入 | `attach`（命令层）、kb-import、`excerpt` 的截图都调它；撤销不删文件 | 命令执行前先复制，再提交改动 | `<vault>/files/` |
 | 文件变卡、文件插进笔记 | kb-command `attach`（唯一的命令；`into` 插进已有笔记，不给 `pos` 就进收集盒） | — | 画布拖入、编辑页 / 记录页插图、导入单张图片和音视频都走它 | 一次写入 | — |
@@ -62,7 +62,7 @@
 | 视图、表格组件、自建页面 | 同"组件数据"和"实例、区域"两行（`view`、`sheet` 是组件种类，规则在 kb-domain `view.rs`、`sheet.rs`；自建页面是带 `page` 标记的区域，`region.page` 列，模板和加块的换算只在 `crates/kb-command/src/page_template.rs`；固定系统页和模板对齐只在 `page_sync.rs`，打开库时 kb-app `ops.rs 开库后发 `update_page { sync }`，不进撤销） | 快照；视图的行由 kb-app 后台出数；页面上拖着的那块、滚到哪是 kb-app `user_page/` 的界面状态（日程页是系统页：模板 `plan`，`Snapshot::pages()` 不列它，点亮的目标、拖着的卡是 kb-app `plan_page/` 的界面状态，点亮筛选盖在 `Views` 里的行上） | `update_view`、`update_sheet`、`update_page`、`move`（也收组件 id 和 `size`；页面松手是一个 batch 的 move） | 写入第 3 步 | SQLite `component`、`region` |
 | 导航页面表、亮哪一行 | kb-app `rows()`（page.rs，唯一一张表；胶囊六项 + 右上四枚写在表里，开机页 `START`；自建页面从主页进，不加行）；亮哪一行只由外壳 `route`（window.rs）写，`Nav::mark(Opens)` | 界面 | 加入口 = 表里加一行 + 一个页面文件；页面要去哪只交 `Cx::open`（盖层页交 `Effect::Go`），不碰 `nav.current`（check-rules 管） | 一帧 | 代码 + 快照 |
 | 盖层页的页底 | 外壳 `layers::cover_back`（主题 `[ui.cover_back]`）整窗铺并挡指针；页自己不铺不挡，不 claim | 界面 | 盖层页要底色只交外壳 | 一帧 | 代码 + 快照 |
-| 盖在白板上的页开着哪一页 | 界面线程 kb-app `overlays.rs` 的表（`Overlays`，白板页面持有；闪卡、设置、主页、日程、收集盒、目录、阅读，同时只开一个） | 白板页面对表循环：画、事件、egui 输入框、命令线程回答、键盘（只给最上面那页）、Esc（`Overlay::back`） | 去哪一页经 `BoardPage::open`（先全收起再开）；页要外壳做的事交回 `Effect`，`BoardPage::apply` 一处路由 | 每帧 | 内存 |
+| 盖在白板上的页开着哪一页 | 界面线程 kb-app `overlays.rs` 的表（`Overlays`，白板页面持有；闪卡、设置、主页、日程、收集盒、阅读，同时只开一个） | 白板页面对表循环：画、事件、egui 输入框、命令线程回答、键盘（只给最上面那页）、Esc（`Overlay::back`） | 去哪一页经 `BoardPage::open`（先全收起再开）；页要外壳做的事交回 `Effect`，`BoardPage::apply` 一处路由 | 每帧 | 内存 |
 | 由设置生成的主题覆盖（字体、风格） | kb-app `themes.rs`，插在磁盘 default.toml 和用户 `theme.toml` 之间（风格层已退役）；程序仍不写主题文件 | 界面线程的 `Theme` | 改设置（设置页只写 `settings.toml`）→ 重新合并、版本加一 | 设置变了时 | 不存（由设置算） |
 | 音频播放、交给系统播放器 | kb-app `player.rs` 的播放线程（全程序唯一的音频输出，同一时间一条；视频、解不开的录音也由它交给系统默认程序） | 界面每帧取"在放哪条、放到哪" | 双击录音卡放 / 暂停，双击视频卡打开 | 按需 | 内存 |
 | 知识库的主人（哪个进程开着库） | `kb-store/src/owner.rs` 的主人锁 `.kb/owner.lock`（系统文件锁）；拿着它的进程开 kb-bridge 管道线程（kb-app 一定开，kb-mcp 自己当主人时开） | kb-cli、kb-mcp 经 `kb_bridge::Link` | 程序 `kb_bridge::claim`（请 kb-mcp 让出、等一次性命令）；别的进程只转发命令调用（`kb_bridge::Call`），不自己开库 | 打开库时；每次转发的调用在主人的命令线程 / 本进程命令层 | `.kb/owner.lock`（空文件，只当锁） |
@@ -77,7 +77,7 @@
 
 还有两个主人、或主人不清楚的。修好一条就把它挪进第 1 节的表。
 
-1. **当前空间**：已裁决（包 18）。唯一来源是 `Camera.path`；`Board::frame(snap, view, here, theme, ui, now)` 每帧收 here，白板、工具条都不存；聚焦、树状图、搜索挂在白板页面（board_page.rs）上，按 `camera.here()` 取结果；settle 并进 Interact。
+1. **当前空间**：已裁决（包 18）。唯一来源是 `Camera.path`；`Board::frame(snap, view, here, theme, ui, now)` 每帧收 here，白板、工具条都不存；聚焦、搜索挂在白板页面（board_page.rs）上，按 `camera.here()` 取结果；settle 并进 Interact（旧树状图视图已于 2026-11-28 移除）。
 2. **整理定时器**：已裁决（性能包）：检查归命令线程（按截止时刻），整理在整理线程上跑，句柄和取消标志归命令线程，撤销分组由命令线程在 `Request::Organized` 时记；整理期间请求照常处理。
 3. **一帧里有好几个 kb-ui `Ui`**：已裁决，已做（包 17）：一帧一个 Ui，命中表归 kb-ui（hits.rs）；kb-app 只定层序（layers.rs 的 Layer 常量）。
 5. **主题重新加载在界面线程上读盘**：已裁决，已做（themeslim）：主题重载和设置页三张小桌面在后台线程算，好了才换上；部件名登记在 kb-ui `parts.rs`，主题加载后核对。

@@ -21,7 +21,7 @@ use kb_scene::{draw::{Prim, Rect}, page::{self, Mode, Sheet, Slot, layout}, ui::
 use kb_theme::{Theme, Transition};
 use kb_ui::{Event, Input, Ui};
 
-use crate::{image_pick::ImagePick, measure::Measure, page_doc::DocFetch, ink_pop::Pick, layers::PAGE, ops::Request, page_ink::{self, PageInk}, page_keys::End, page_pen::PagePen, page_shell::{self, PageShell, Shell}, page_typing::Typing, sketch::Sketcher};
+use crate::{image_pick::ImagePick, measure::Measure, page_doc::DocFetch, ink_pop::Pick, layers::PAGE, ops::Request, page_ink::{self, PageInk}, page_keys::End, page_pen::{PagePen, PenAction}, page_shell::{self, PageShell, Shell}, page_typing::{Follow, Typing}, sketch::Sketcher};
 
 #[derive(Default)]
 pub struct PageView {
@@ -133,6 +133,11 @@ impl PageView {
         self.typing.active()
     }
 
+    /// 刚打开等待首帧进入打字态（也算占据文本输入，避免快捷键漏给 kb-ui）。
+    pub fn armed(&self) -> bool {
+        self.typing.armed()
+    }
+
     /// 要发给命令线程的写回、插图（写回在前：插图的块序号按写回之后的正文算）。
     pub fn take_requests(&mut self) -> Vec<Request> {
         let mut out = self.typing.take_requests();
@@ -140,12 +145,12 @@ impl PageView {
         out
     }
 
-    /// 把图片插进开着的这张纸（拖进来的、粘贴来的、选文件框选的；不是图片的跳过）。at：落点（屏幕像素），插在落点所在那块后面；
+    /// 把图片、音频或视频插进开着的这张纸（拖进来的、粘贴来的、工具条附件钮或新纸图片钮选的；非媒体跳过）。at：落点（屏幕像素），插在落点所在那块后面；
     /// 没有落点插在光标那块后面，没在打字就接在最后。正在改的先写回再插：页上的块序号就是写回之后正文里的块序号
     /// （写出去读得回同样的块，markdown_write 的往返测试守着），命令线程按顺序先写回、再插。
     pub fn insert(&mut self, files: Vec<PathBuf>, at: Option<[f32; 2]>) {
         let Some(node) = self.open.as_ref().filter(|o| !o.closing).map(|o| o.node) else { return };
-        let files: Vec<PathBuf> = files.into_iter().filter(|f| f.file_name().and_then(|n| Media::of(&n.to_string_lossy())) == Some(Media::Image)).collect();
+        let files: Vec<PathBuf> = files.into_iter().filter(|f| f.file_name().and_then(|n| Media::of(&n.to_string_lossy())).is_some()).collect();
         if files.is_empty() {
             return;
         }
@@ -157,9 +162,10 @@ impl PageView {
         self.out.push(Request::Insert { node, files, after });
     }
 
-    /// 关窗口前：没写回的字全交出来。
+    /// 关窗口前：没写回的字与待清理空白新纸全交出来。
     pub fn quit(&mut self) -> Vec<Request> {
-        self.typing.quit()
+        self.leave();
+        self.take_requests()
     }
 
     /// 命令线程回了一次写回（没写进去时草稿留着再写）。
@@ -174,6 +180,9 @@ impl PageView {
 
     /// egui 那一趟的键盘、输入法：返回要不要重画、让编辑结束的那个键（撤销 / 重做由调用方接着发）。
     pub fn keys(&mut self, ctx: &egui::Context, dpr: f32) -> (bool, Option<End>) {
+        if self.typing.armed() {
+            crate::egui_layer::blur(ctx);
+        }
         self.typing.keys(ctx, dpr)
     }
 
@@ -208,8 +217,9 @@ impl PageView {
     pub fn handle(&mut self, events: &[Event], theme: &Theme, sk: &mut Sketcher) {
         self.typing.handle(events);
         match self.pen.handle(events, theme, self.tool, sk) {
-            Some(Pick::Tool(t)) => self.tool = t,
-            Some(pick) => {
+            Some(PenAction::Attach) => self.picking.open_media(),
+            Some(PenAction::Pick(Pick::Tool(t))) => self.tool = t,
+            Some(PenAction::Pick(pick)) => {
                 if matches!(pick, Pick::Brush(_) | Pick::Favorite(_)) {
                     self.tool = InkTool::Brush;
                 }
@@ -223,7 +233,7 @@ impl PageView {
         }
         match PageShell::handle(events) {
             Some(page_shell::Intent::Back) => _ = self.close(),
-            Some(page_shell::Intent::Image) => self.picking.open(),
+            Some(page_shell::Intent::Image) => self.picking.open_media(),
             None => {}
         }
     }
@@ -285,6 +295,7 @@ impl PageView {
         let drawing = self.tool != InkTool::Select;
         if drawing && f.input.pressed && canvas.is_some() {
             self.typing.end();
+            self.pen.close_pop();
         }
         let (left, width) = layout::column(f.theme, settled[2] - settled[0], Mode::Full, d);
         let col = [rect[0] + left, width];
@@ -311,18 +322,26 @@ impl PageView {
             ui.prims([Prim::Fill { rect: window, radius: 0.0, corner: 1.0, color: [desk[0], desk[1], desk[2], desk[3] * alpha] }]);
             if let Some(doc) = fetch.doc() {
                 let mut items = Vec::new();
+                let layered = alpha < 1.0;
+                if layered {
+                    items.push(Prim::Layer { clip: window, alpha, transform: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0] });
+                }
+                let inner_alpha = if layered { 1.0 } else { alpha };
                 let folded = typing.folded().clone();
-                let drawn = page::paint(&mut items, f.theme, doc, &Sheet { rect, settled, mode: Mode::Full, scroll, alpha, dpr: d, screen_h, edit: overlay.as_ref(), folded: Some(&folded) }, typing.text(), photos);
+                let drawn = page::paint(&mut items, f.theme, doc, &Sheet { rect, settled, mode: Mode::Full, scroll, alpha: inner_alpha, dpr: d, screen_h, edit: overlay.as_ref(), folded: Some(&folded), pointer: over }, typing.text(), photos);
                 // 页上的笔迹压在字上面：挂点按这一帧刚排的块算。
                 let frame = page_ink::Frame { doc, edit: overlay.as_ref(), slots: &drawn.slots, photos: photos.as_slice(), col, top: rect[1] - scroll, d };
-                ink.paint(&mut items, f.theme, f.snap, &frame, typing.text().ts(), rect, alpha, f.win);
+                ink.paint(&mut items, f.theme, f.snap, &frame, typing.text().ts(), rect, inner_alpha, f.win);
+                if layered {
+                    items.push(Prim::Unlayer);
+                }
                 ui.prims(items);
                 railed = ui.rail(kb_ui::id::Id::new("page_rail"), vis, drawn.height, scroll, &drawn.heads, measure);
                 (o.height, o.links) = (drawn.height, drawn.links);
                 if let Some(t) = o.turn.take() {
                     o.scroll = drawn.heads.iter().find(|(_, h)| excerpt::turn_of(h) == Some(t)).map_or(o.scroll, |&(y, _)| y);
                 }
-                typing.after(ui, f.theme, drawn.slots, drawn.head, drawn.folds, [0.0, 0.0, f.win[0], f.win[1]], d);
+                typing.after(ui, f.theme, drawn.slots, drawn.head, drawn.folds, drawn.checks, drawn.photo_dels, [0.0, 0.0, f.win[0], f.win[1]], d);
                 if !closing {
                     let count = r.count.replace("{}", &doc.chars.to_string());
                     let status = if saved { r.saved.as_str() } else { "" };
@@ -337,20 +356,40 @@ impl PageView {
         if let Some(t) = railed {
             o.scroll = t.clamp(0.0, most(o));
         }
-        // 键盘刚动过光标：光标（按目标滚动算）出了纸上沿或进了纸底淡出带，就把目标挪到刚好看得见，下一帧起滑过去。
-        if let Some(c) = self.typing.follow() {
-            let m = f.theme.ui.page_edit.follow * d;
-            let (top, bottom) = (rect[1] + m, rect[3] - r.fade[0] * d - m);
-            let ahead = o.scroll - shown;
-            let (c0, c1) = (c[1] - ahead, c[3] - ahead);
-            if c1 > bottom {
-                o.scroll += c1 - bottom;
-            } else if c0 < top {
-                o.scroll -= top - c0;
+        // 键盘刚动过光标：光标（按目标滚动算）出了纸上沿或进了纸底淡出带（或滚出视口外），就把目标挪到刚好看得见，下一帧起滑过去。
+        let mut seeking = false;
+        if let Some(f_caret) = self.typing.follow() {
+            let page_h = (rect[3].min(screen_h) - rect[1]).max(1.0);
+            let limit = most(o);
+            match f_caret {
+                Follow::Rect(c) => {
+                    let m = f.theme.ui.page_edit.follow * d;
+                    let (top, bottom) = (rect[1] + m, rect[3] - r.fade[0] * d - m);
+                    let ahead = o.scroll - shown;
+                    let (c0, c1) = (c[1] - ahead, c[3] - ahead);
+                    if c1 > bottom {
+                        o.scroll += c1 - bottom;
+                    } else if c0 < top {
+                        o.scroll -= top - c0;
+                    }
+                    o.scroll = o.scroll.clamp(0.0, limit);
+                }
+                Follow::Up | Follow::Down => {
+                    // 等平滑滚动（glide）追上上一步再继续翻页，避免每帧叠加步长过冲并在首尾来回震荡；触顶/触底立即停止防死循环。
+                    if (o.scroll - shown).abs() < 1.0 {
+                        let before = o.scroll;
+                        let step = if matches!(f_caret, Follow::Up) { -page_h * 0.8 } else { page_h * 0.8 };
+                        o.scroll = (o.scroll + step).clamp(0.0, limit);
+                        if (o.scroll - before).abs() >= 0.5 {
+                            seeking = true;
+                        } else {
+                            self.typing.stop_follow();
+                        }
+                    }
+                }
             }
-            o.scroll = o.scroll.clamp(0.0, most(o));
         }
-        let gliding = o.scroll != shown;
+        let gliding = o.scroll != shown || seeking;
         if let Some(node) = hit {
             let origin = f.snap.instances.iter().find(|i| i.node == node).map_or(Origin::Note, |i| Origin::Card(i.id));
             let turn = cited_turn(f.snap, o.node, node);

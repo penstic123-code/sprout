@@ -122,17 +122,17 @@ pub fn place_args(snap: &Snapshot, node: Value, pos: [f64; 2], here: Option<Id>,
     }
 }
 
-/// "白板"的 batch：建子白板（"$0"，kind = group，空着也是框）、放在 ids 的正中（"$1" 是放好的实例；ids 为空就放在 at）、ids 各自挪进去。
-/// 挪进去的局部坐标就用它们在 here 空间里的位置：框的局部原点由排版按子项算（kb-layout），彼此的位置不变。
-pub fn frame_steps(snap: &Snapshot, geometry: kb_layout::space::Geometry, ids: &[Id], here: Option<Id>, at: [f64; 2]) -> Vec<Value> {
+/// "白板"的 batch：建子白板（"$0"，kind = group，空着也是框）、放在 ids 的正中（"$1" 是放好的实例；ids 为空就放在 at 换算进 into 后的局部坐标）、ids 各自挪进去。
+/// 挪进去的局部坐标就用它们在 into 空间里的位置：框的局部原点由排版按子项算（kb-layout），彼此的位置不变。
+pub fn frame_steps(snap: &Snapshot, geometry: kb_layout::space::Geometry, ids: &[Id], here: Option<Id>, into: Option<Id>, at: [f64; 2]) -> Vec<Value> {
     let spaces = kb_layout::space::Spaces::of(snap, geometry);
-    let kids: Vec<(Id, [f64; 2])> = snap.instances.iter().filter(|i| ids.contains(&i.id)).map(|i| (i.id, spaces.convert(i.parent, here, i.pos))).collect();
+    let kids: Vec<(Id, [f64; 2])> = snap.instances.iter().filter(|i| ids.contains(&i.id)).map(|i| (i.id, spaces.convert(i.parent, into, i.pos))).collect();
     let n = kids.len() as f64;
-    let mid = if kids.is_empty() { at } else { kids.iter().fold([0.0, 0.0], |c, (_, p)| [c[0] + p[0] / n, c[1] + p[1] / n]) };
+    let mid = if kids.is_empty() { spaces.convert(here, into, at) } else { kids.iter().fold([0.0, 0.0], |c, (_, p)| [c[0] + p[0] / n, c[1] + p[1] / n]) };
     let moves = kids.iter().map(|(id, p)| json!({ "name": "move", "args": { "instance": id, "pos": p, "parent": "$1" } }));
     let head = [
         json!({ "name": "create", "args": { "title": NEW_FRAME, "kind": kb_domain::board::KIND } }),
-        json!({ "name": "place", "args": place_args(snap, json!("$0"), mid, here, None) }),
+        json!({ "name": "place", "args": place_args(snap, json!("$0"), mid, into, None) }),
     ];
     head.into_iter().chain(moves).collect()
 }
@@ -140,28 +140,14 @@ pub fn frame_steps(snap: &Snapshot, geometry: kb_layout::space::Geometry, ids: &
 pub fn drop_moves(snap: &Snapshot, geometry: kb_layout::space::Geometry, ids: &[Id], delta: [f64; 2], here: Option<Id>, into: Option<Id>) -> Vec<Value> {
     let spaces = kb_layout::space::Spaces::of(snap, geometry);
     let ids: std::collections::HashSet<&Id> = ids.iter().collect();
-    // 从外面拖进某个框时，收集框里已有卡的外框：落点压到已有卡时按拖入方向贴到旁边、白板向该侧扩大；落空地则留原地。
-    let mut taken: Vec<kb_layout::place::Rect> = into
-        .map(|f| {
-            snap.instances
-                .iter()
-                .filter(|k| k.parent == Some(f) && !ids.contains(&k.id))
-                .map(|k| kb_layout::place::Rect { c: k.pos, s: spaces.size(k.id) })
-                .collect()
-        })
-        .unwrap_or_default();
+    // 严格落在使用者松手的世界位置（换算进目标空间 into）：不做反向避让弹射，避免拖到白板边缘时被弹飞到另一头；
+    // 若超出框边，由命令层 hold_still 只向该侧平滑扩大白板。
     snap.instances
         .iter()
         .filter(|i| ids.contains(&i.id))
         .map(|i| {
             let p = spaces.convert(i.parent, here, i.pos);
-            let mut pos = spaces.convert(here, into, [p[0] + delta[0], p[1] + delta[1]]);
-            if into.is_some() && i.parent != into {
-                let from = spaces.convert(i.parent, into, i.pos);
-                let size = spaces.size(i.id);
-                pos = kb_layout::place::avoid_along(pos, from, size, &taken, geometry.pad);
-                taken.push(kb_layout::place::Rect { c: pos, s: size });
-            }
+            let pos = spaces.convert(here, into, [p[0] + delta[0], p[1] + delta[1]]);
             let mut args = json!({ "instance": i.id, "pos": pos });
             if i.parent != into {
                 args["parent"] = into.map_or_else(|| json!("root"), |f| json!(f));

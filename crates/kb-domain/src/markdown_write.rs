@@ -43,6 +43,8 @@ pub struct Draft {
     pub spans: Vec<Span>,
     /// 列表项的符号：无序 `-` `*` `+`，有序是序号后面那个 `.` 或 `)`。读的时候从原文取，写回照用（不统一成 `- `）；别的块用不到。
     pub marker: char,
+    /// 段落大纲缩进层级（0–8，写回时在段首写等量 `\u{3000}`）。
+    pub indent: u8,
 }
 
 impl Draft {
@@ -52,7 +54,7 @@ impl Draft {
 
     /// 一块没有行内标记的字（列表项用 `-` / `.`）。
     pub fn new(kind: Kind, text: &str) -> Self {
-        Self { kind, text: text.into(), spans: Vec::new(), marker: '-' }
+        Self { kind, text: text.into(), spans: Vec::new(), marker: '-', indent: 0 }
     }
 
     /// 读出来的一块（src 是它所在的原文，取双链的完整目标）。
@@ -84,7 +86,7 @@ impl Draft {
             }
         }
         spans.retain(|s| !s.range.is_empty());
-        Self { kind: b.kind.clone(), text, spans, marker: marker_of(&src[b.src.clone()]) }
+        Self { kind: b.kind.clone(), text, spans, marker: marker_of(&src[b.src.clone()]), indent: b.indent }
     }
 
     /// 画的时候用的块（行内片段；原文范围不用，写 0..0）。
@@ -107,7 +109,7 @@ impl Draft {
                 },
             })
             .collect();
-        Block { kind: self.kind.clone(), runs, src: 0..0 }
+        Block { kind: self.kind.clone(), runs, src: 0..0, indent: self.indent }
     }
 
     /// 把 r 换成 s（打字、删字、粘贴、输入法提交都是它）。标记跟着挪；紧挨着加粗结尾打的字算加粗。
@@ -274,6 +276,7 @@ impl Draft {
         match &self.kind {
             // HTML 块（整块都是 HTML 原文）：原样写，行首规则也不过（`-->` 不能变成 `\-->`）。
             Kind::Para if self.spans.len() == 1 && self.spans[0].mark == Inline::Html && self.spans[0].range == (0..self.text.len()) => self.text.clone(),
+            Kind::Para if self.indent > 0 => format!("{}{}", "\u{3000}".repeat(self.indent as usize), lines("\n")),
             Kind::Para => lines("\n"),
             Kind::Heading(_) => {
                 let mut t = lead(&inline().replace('\n', " "));

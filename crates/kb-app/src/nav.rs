@@ -6,18 +6,22 @@ use kb_domain::{Id, Snapshot};
 use crate::{board_page::BoardPage, ops::Request, page::Cx, stage::Stage};
 
 impl BoardPage {
-    /// 搜索结果选了一条：选中它的卡，路径设到它所在的框，相机对准它、放大到能看清卡片。
+    /// 搜索 / 卡片关联跳转：选中它的卡，相机平滑飞过去并放大到能看清卡片（落在聊天栏右侧露出来的白板正中）。
     pub fn jump(&mut self, cx: &mut Cx, node: Id) {
         let reading = cx.theme.view.reading;
+        let area = self.board_area(cx);
         let Some(l) = cx.live.as_deref_mut() else { return };
+        let now = l.start.elapsed().as_secs_f64();
         // 按白板正在画的那份快照找（路径要和画出来的空间一致）。
         let s = &mut l.stage;
         let Some(c) = s.board.drawn() else { return };
         let Some(inst) = c.snap.instances.iter().find(|i| i.node == node) else { return };
+        self.gesture.selected_edge = None;
         self.gesture.selected = [inst.id].into();
         let zoom = s.view.zoom.max(reading);
-        s.camera.show(inst.id, zoom, &mut s.view, &c.snap);
+        s.camera.jump_to(inst.id, zoom, area, &mut s.view, c, None, now, cx.theme);
         self.search.close();
+        l.window.request_redraw();
     }
 
     /// 打开一块演示板（框实例 frame）：路径设成进到它里面，镜头让板里的卡占露出来的白板的 `[ai_demo] fill`（design/ai-demo.md「镜头跟随」）。
@@ -27,6 +31,7 @@ impl BoardPage {
         let s = &mut l.stage;
         let Some(c) = s.board.drawn() else { return };
         s.camera.open(frame, fill, area, &mut s.view, c);
+        self.gesture.selected_edge = None;
         self.gesture.selected.clear();
     }
 
@@ -68,23 +73,25 @@ impl BoardPage {
         region_here(cx.snap, &l.stage, self.board_area(cx)[0])
     }
 
-    /// Esc（盖层页开着时键盘不到这里，交给那一页的 `Overlay::back`）：编辑页开着就关上它（从聚焦看展开的就回到聚焦看）；聚焦看开着就飞回原位；托盘开着就收起；聚焦就返回上一层聚焦；树状图开着就关；连线中取消连线；右键菜单开着就收起、浮条展开着就回一级；
+    /// Esc（盖层页开着时键盘不到这里，交给那一页的 `Overlay::back`）：编辑页开着就关上它（从聚焦看展开的就回到聚焦看）；聚焦看分层退（浮窗 → 退出绘制 → 飞回原位）；工具条弹窗先收起；托盘开着就收起；聚焦返回上一层；手绘/放置工具退回选取；连线中取消连线；右键菜单开着就收起、浮条展开着就回一级；
     /// 还有选中的就清掉选中；都没有才飞出一层框。
     pub fn escape(&mut self, cx: &mut Cx) {
-        // 编辑页开着时 Esc 先关它，再是聚焦看，再是播放（在子框里先退出这一层）。
-        if self.page.close() || self.focus.close() || self.play_view.escape() {
+        // 编辑页开着时 Esc 先关它，再是聚焦看（分层退），再是播放（在子框里先退出这一层）。
+        if self.page.close() || self.focus.escape() || self.play_view.escape() {
+        } else if self.toolbar.has_popup() {
+            self.toolbar.dismiss();
         } else if self.tray.close() {
         } else if self.spot.active() {
             let h = Self::here(cx);
             self.spot.back(cx.snap, cx.theme, h);
-        } else if self.tree.on {
-            self.tree.toggle();
-        } else if self.sketch.tool.places() {
-            // 拿着卡片 / 文字工具：放下，回到选取。
+        } else if self.sketch.tool != kb_scene::ui::InkTool::Select {
+            // 拿着画笔 / 橡皮擦 / 套索 / 贴纸 / 卡片 / 文字 / 白板工具：放下，回到选取。
             self.sketch.tool = kb_scene::ui::InkTool::Select;
+            self.sketch.live = None;
             self.toolbar.dismiss();
         } else if self.linking.take().is_some() || self.menu.close() || self.float.back() {
-        } else if !self.gesture.selected.is_empty() {
+        } else if !self.gesture.selected.is_empty() || self.gesture.selected_edge.is_some() {
+            self.gesture.selected_edge = None;
             self.gesture.selected.clear();
         } else if let Some(depth) = cx.live.as_deref().map(|l| l.stage.camera.path().len()).filter(|&d| d > 0) {
             self.fly_out(cx, depth - 1);
@@ -103,6 +110,43 @@ impl BoardPage {
         l.window.request_redraw();
     }
 
+    /// 点左上角面包屑跳到第 `level` 层（0 = 根空间概览，> 0 = `crumb_path[level - 1]` 对应的白板）。
+    /// 若目标在当前相机路径外层则退回对应子空间，否则在当前空间内平滑把镜头飞到该白板合适视野。
+    pub fn crumb_go(&mut self, cx: &mut Cx, level: usize, crumb_path: &[Id]) {
+        let area = self.board_area(cx);
+        let Some(l) = cx.live.as_deref_mut() else { return };
+        let cam_depth = l.stage.camera.path().len();
+        if level < cam_depth {
+            let now = l.start.elapsed().as_secs_f64();
+            l.stage.fly_out(level, area, self.shown(l.stage.camera.here()), now, cx.theme);
+            l.window.request_redraw();
+            return;
+        }
+        let now = l.start.elapsed().as_secs_f64();
+        let Some(c) = l.stage.board.drawn() else { return };
+        let (snap, sp) = (&*c.snap, &c.spaces);
+        let cur = l.stage.camera.here().and_then(|f| sp.at.get(&f)).and_then(|&k| sp.items[k].frame).unwrap_or(0);
+        if level == 0 {
+            if let Some(k) = crumb_path.first().and_then(|f| sp.at.get(f).copied()) {
+                let pos = sp.pos_in(snap, k, cur);
+                let size = sp.items[k].size.map(|v| v * sp.scale_of(sp.items[k].space) / sp.scale_of(cur));
+                let ratio = (size[0] * l.stage.view.dpr / l.stage.view.size[0]).max(size[1] * l.stage.view.dpr / l.stage.view.size[1]).max(1e-6);
+                let zoom = (cx.theme.frame.exit as f64 / ratio).clamp(cx.theme.view.zoom_min, cx.theme.view.zoom_max);
+                l.stage.camera.fly_to(&l.stage.view, pos, zoom, area, now, cx.theme);
+            } else {
+                l.stage.camera.fly_to(&l.stage.view, crate::focus::home(snap), cx.theme.view.zoom_start, area, now, cx.theme);
+            }
+        } else if let Some(k) = crumb_path.get(level - 1).and_then(|f| sp.at.get(f).copied()) {
+            let center = sp.pos_in(snap, k, cur);
+            let size = sp.items[k].size.map(|v| v * sp.scale_of(sp.items[k].space) / sp.scale_of(cur));
+            let ([top, bottom, side], d) = (cx.theme.camera.fill, l.stage.view.dpr);
+            let inner = [area[0] + side * d, area[1] + top * d, area[2] - side * d, area[3] - bottom * d];
+            let fit = (((inner[2] - inner[0]) / size[0].max(1.0)).min((inner[3] - inner[1]) / size[1].max(1.0)) / d).clamp(cx.theme.view.zoom_min, cx.theme.view.zoom_max);
+            l.stage.camera.fly_to(&l.stage.view, center, fit, inner, now, cx.theme);
+        }
+        l.window.request_redraw();
+    }
+
     /// 双击框：飞进去。
     pub fn fly_in(&mut self, cx: &mut Cx, frame: Id) {
         let area = self.board_area(cx);
@@ -114,9 +158,6 @@ impl BoardPage {
 
     /// 聚焦按钮 / F 键：没在聚焦就聚焦选中的那一张，在聚焦就退出。
     pub fn toggle_focus(&mut self, cx: &mut Cx) {
-        if self.tree.on {
-            return;
-        }
         let h = Self::here(cx);
         let Some(l) = cx.live.as_deref_mut() else { return };
         l.stage.camera.cancel();
@@ -132,7 +173,7 @@ impl BoardPage {
     pub fn arrange(&mut self, cx: &mut Cx) {
         let side = self.board_area(cx)[0];
         let Some(l) = cx.live.as_deref() else { return };
-        if self.spot.active() || self.tree.on {
+        if self.spot.active() {
             return;
         }
         let space = l.stage.camera.here();

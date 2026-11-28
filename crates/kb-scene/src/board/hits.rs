@@ -39,21 +39,20 @@ impl Hits {
         self.foots.iter().find(|(id, f)| *id == top && f.more.is_some_and(|r| contains(r, p))).map(|(id, _)| *id)
     }
 
-    /// 屏幕点落在最上面那张卡的页脚功能名上：那张卡的实例 id。
-    pub fn kind_at(&self, p: Point) -> Option<Id> {
+    /// 屏幕点落在最上面那张卡的某条待办方框上：（实例 id，清单里第几条）。
+    pub fn check_at(&self, p: Point) -> Option<(Id, usize)> {
         let top = self.index.top(p)?;
-        self.foots.iter().find(|(id, f)| *id == top && f.kind.is_some_and(|r| contains(r, p))).map(|(id, _)| *id)
+        self.foots
+            .iter()
+            .find(|(id, _)| *id == top)
+            .and_then(|(_, f)| f.checks.iter().find(|(_, r)| contains(*r, p)).map(|&(i, _)| (top, i)))
     }
 
-    /// 这张卡页脚功能名的命中框。
-    pub fn kind_rect(&self, id: Id) -> Option<Rect> {
-        self.foots.iter().find(|(i, _)| *i == id).and_then(|(_, f)| f.kind)
-    }
-
-    /// 屏幕点落在悬停那张卡的某个连接点上：（那张卡的实例 id，连接点）。
-    pub fn anchor_at(&self, p: Point) -> Option<(Id, Point)> {
+    /// 屏幕点落在悬停那张卡（或子白板）的某个连接点上：（实例 id，四边下标 0..4，连接点）。
+    pub fn anchor_at(&self, p: Point) -> Option<(Id, usize, Point)> {
         let a = self.anchors.as_ref()?;
-        Some((a.inst, a.at(p)?))
+        let (side, pt) = a.at_side(p)?;
+        Some((a.inst, side, pt))
     }
 
     /// 屏幕点下组件里最上面那处（后画的在上面）。

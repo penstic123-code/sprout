@@ -42,6 +42,10 @@ impl BoardPage {
             match it {
                 float_bar::Out::Edit(edit) => _ = out.send(Request::Restyle { ids: self.float.target_set().clone(), edit }),
                 float_bar::Out::Act(act) => self.todo.push((act, self.float.targets(), self.float.single())),
+                float_bar::Out::PickCover => {
+                    self.cover_pick.1 = self.float.targets();
+                    self.cover_pick.0.start(|d| d.add_filter("图片", kb_domain::media::IMAGES).pick_file());
+                }
             }
         }
         if let Some(it) = self.menu.handle(events) {
@@ -58,10 +62,9 @@ impl BoardPage {
         }
     }
 
-    /// 工具条上点的托盘 / 撤销等（文字、卡片是工具，在白板上点一下才建，canvas.rs `tap`）：白板收起选中的卡，表格直接建在视野正中，附件开选文件框（选完在 `intents` 开头放到当前白板），收集盒同快捷键 I。
+    /// 工具条上点的托盘 / 撤销等（文字、卡片、白板是工具，在白板上点一下才建，canvas.rs `release`）：表格直接建在视野正中，附件开选文件框（选完在 `intents` 开头放到当前白板），收集盒同快捷键 I。
     fn tool(&mut self, cx: &mut Cx, it: toolbar::Act) {
         match it {
-            toolbar::Act::Board => self.frame_selected(cx),
             toolbar::Act::Sheet => self.create_sheet(cx),
             toolbar::Act::Tray => self.tray.toggle(),
             toolbar::Act::Attach => self.files.open(),
@@ -88,26 +91,42 @@ impl BoardPage {
         cx.out.send(Request::Act("update_sheet", args));
     }
 
-    /// 这一帧画完后：建议线、提议、面包屑、新建卡、工具条、搜索、要预览的历史版本、聊天栏。depth：进了几层框。
-    pub fn intents(&mut self, cx: &mut Cx, out: &Output, send_key: bool, depth: usize, tool: Option<toolbar::Act>) {
+    /// 这一帧画完后：建议线、提议、面包屑、新建卡、工具条、搜索、要预览的历史版本、聊天栏。crumb_path：左上角面包屑展示的白板层级路径。
+    pub fn intents(&mut self, cx: &mut Cx, out: &Output, send_key: bool, crumb_path: &[kb_domain::Id], tool: Option<toolbar::Act>) {
         if let Some(files) = self.files.take() {
             self.drop_files(cx, files, false);
         }
+        if let Some(picked) = self.cover_pick.0.take() {
+            let ids = std::mem::take(&mut self.cover_pick.1);
+            if let Some(file) = picked
+                && !ids.is_empty()
+            {
+                cx.out.send(Request::SetCover { ids: ids.into_iter().collect(), file });
+            }
+        }
         if let Some(it) = self.edges.handle(&out.events) {
-            let (s, confirm) = match it {
-                edge_bar::Intent::Confirm(s) => (s, true),
-                edge_bar::Intent::Reject(s) => (s, false),
-            };
-            cx.out.send(Request::Restate { from: s.from, to: s.to, ty: s.ty, confirm });
+            match it {
+                edge_bar::Intent::Confirm(s) => _ = cx.out.send(Request::Restate { from: s.from, to: s.to, ty: s.ty, confirm: true }),
+                edge_bar::Intent::Reject(s) => _ = cx.out.send(Request::Restate { from: s.from, to: s.to, ty: s.ty, confirm: false }),
+                edge_bar::Intent::Jump(node) => {
+                    self.gesture.selected_edge = None;
+                    self.jump(cx, node);
+                }
+                edge_bar::Intent::Note(key) => {
+                    let was = cx.snap.relations.iter().find(|r| key.is(r)).and_then(|r| r.note.clone());
+                    self.editing = Some(crate::edit::Editing::Note(crate::note_edit::NoteEdit::new(key, was)));
+                }
+                edge_bar::Intent::Delete(key) => {
+                    self.gesture.selected_edge = None;
+                    cx.out.send(Request::Connect { from: key.from, to: key.to, ty: Some(key.ty), note: None, remove: true });
+                }
+            }
         }
         if let Some((key, accept)) = self.props.handle(&out.events) {
             cx.out.send(Request::resolve(key, accept));
         }
-        if let Some(level) = self.crumbs.handle(&out.events, depth) {
-            self.fly_out(cx, level);
-        }
-        if self.crumbs.list_clicked(&out.events) {
-            self.overlays.list.show(cx.snap, Self::here(cx).0);
+        if let Some(level) = self.crumbs.handle(&out.events, crumb_path.len()) {
+            self.crumb_go(cx, level, crumb_path);
         }
         if let Some(it) = tool {
             self.tool(cx, it);
@@ -121,7 +140,9 @@ impl BoardPage {
         }
         search_overlay::handle(&out.events, &mut self.search);
         if let Some(node) = self.search.picked.take() {
-            if self.search.flashcards_only {
+            if let Some(from) = self.search.connect_from {
+                cx.out.send(Request::Connect { from, to: node, ty: None, note: None, remove: false });
+            } else if self.search.flashcards_only {
                 self.page.open(node, crate::page_view::Origin::Inbox);
             } else {
                 self.jump(cx, node);

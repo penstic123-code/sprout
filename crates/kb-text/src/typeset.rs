@@ -120,10 +120,22 @@ pub struct Lines {
 #[derive(Default)]
 pub struct Measurer {
     set: Typesetter,
+    /// 单调递增访问序号：缓存满时淘汰最久未用的一半（LRU），避免误删当前帧正在用的字宽与折行。
+    tick: u64,
     /// 键是（文字、字体、字号、字重、字距）预先哈希成的 u64，查表不用为键拷字符串。64 位撞上的概率可以忽略。
-    widths: HashMap<u64, f32>,
+    widths: HashMap<u64, (f32, u64)>,
     /// 整段排法的缓存，键是整份 Style 的哈希（编辑页每帧量好几遍同样的块）。
-    lines: HashMap<u64, Lines>,
+    lines: HashMap<u64, (Lines, u64)>,
+}
+
+fn evict_lru<V>(map: &mut HashMap<u64, (V, u64)>) {
+    let mut stamps: Vec<u64> = map.values().map(|(_, s)| *s).collect();
+    if stamps.is_empty() {
+        return;
+    }
+    let mid = stamps.len() / 2;
+    let (_, &mut cutoff, _) = stamps.select_nth_unstable(mid);
+    map.retain(|_, (_, s)| *s >= cutoff);
 }
 
 impl Measurer {
@@ -132,15 +144,18 @@ impl Measurer {
         let mut h = DefaultHasher::new();
         (text, font, [size, weight, tracking].map(f32::to_bits)).hash(&mut h);
         let key = h.finish();
-        if let Some(w) = self.widths.get(&key) {
+        self.tick = self.tick.wrapping_add(1);
+        let stamp = self.tick;
+        if let Some((w, s)) = self.widths.get_mut(&key) {
+            *s = stamp;
             return *w;
         }
         if self.widths.len() >= WIDTH_CACHE_CAP {
-            self.widths.clear();
+            evict_lru(&mut self.widths);
         }
         let s = Style { text, font, size, weight, line_height: 1.0, tracking, max_width: f32::INFINITY, center: false, spans: &[] };
         let w = self.set.layout(&s).full_width();
-        self.widths.insert(key, w);
+        self.widths.insert(key, (w, stamp));
         w
     }
 
@@ -149,16 +164,19 @@ impl Measurer {
         let mut h = DefaultHasher::new();
         (s.text, s.font, [s.size, s.weight, s.line_height, s.tracking, s.max_width].map(f32::to_bits), s.center, s.spans).hash(&mut h);
         let key = h.finish();
-        if let Some(l) = self.lines.get(&key) {
+        self.tick = self.tick.wrapping_add(1);
+        let stamp = self.tick;
+        if let Some((l, st)) = self.lines.get_mut(&key) {
+            *st = stamp;
             return l.clone();
         }
         if self.lines.len() >= WIDTH_CACHE_CAP {
-            self.lines.clear();
+            evict_lru(&mut self.lines);
         }
         let layout = self.set.layout(s);
         let rows = layout.lines().map(|l| l.metrics()).map(|m| [m.block_min_coord, m.block_max_coord, m.advance - m.hanging_advance]).collect();
         let l = Lines { height: layout.height().max(s.size * s.line_height), rows };
-        self.lines.insert(key, l.clone());
+        self.lines.insert(key, (l.clone(), stamp));
         l
     }
 

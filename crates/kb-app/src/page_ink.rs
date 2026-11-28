@@ -71,7 +71,7 @@ impl PageInk {
                 self.carets.clear();
             }
             self.of = Some((doc.node, snap.rev));
-            self.strokes = snap.strokes.values().filter(|s| s.page.as_ref().is_some_and(|p| p.note == doc.node)).cloned().collect();
+            self.strokes = snap.strokes.values().filter(|s| s.page.as_ref().is_some_and(|p| p.note == doc.node && !matches!(p.at, At::Pdf { .. }))).cloned().collect();
         }
         if !self.texts_of.as_ref().is_some_and(|d| Arc::ptr_eq(d, doc)) {
             self.texts = page_anchor::texts(&doc.blocks);
@@ -194,7 +194,7 @@ impl PageInk {
         let at = match &a.at {
             At::Text { char, .. } => f.slots.iter().find(|s| s.block == i).map(|s| self.caret(ts, s, *char)),
             At::Margin { right, .. } => f.rows(i).map(|r| [if *right { f.col[0] + f.col[1] } else { f.col[0] }, r[0]]),
-            At::Top => None,
+            At::Top | At::Pdf { .. } => None,
         };
         (at.unwrap_or(home), true)
     }

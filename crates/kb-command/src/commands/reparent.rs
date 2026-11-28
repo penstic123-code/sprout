@@ -35,6 +35,9 @@ impl Command for Reparent {
         if node == to {
             return Err("不能挂到自己下面".into());
         }
+        if cx.snap.nodes.get(&to).is_some_and(|n| n.status.retired()) {
+            return Err("目标卡片已归档或合并，不能作为父级".into());
+        }
         if reaches(cx.snap, node, to) {
             return Err("不能挂到自己下面的卡下面（包含关系不能成环）".into());
         }

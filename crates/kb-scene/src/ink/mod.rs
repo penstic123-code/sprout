@@ -7,7 +7,7 @@ pub mod index;
 pub mod paint;
 pub mod snap;
 
-use std::collections::HashMap;
+use std::{collections::HashMap, hash::{DefaultHasher, Hash, Hasher}};
 
 use kb_domain::{Id, Snapshot, Stroke};
 use kb_theme::{Rgba, Theme};
@@ -23,8 +23,13 @@ use crate::{
 /// 一个看得见的空间里的笔迹：点和参照框都是这个空间的局部坐标，索引也是。
 /// 换到当前空间是平移加等比缩放（`Place::affine`），每帧现算：展开动画、拖框只换这两个数，缓存不重建。
 struct Group {
-    /// 哪个空间（`SpaceView::spaces` 下标）。
+    /// 哪个空间（`SpaceView::spaces` 下标）与它对应的稳定框 id（None = 根空间）。
     space: usize,
+    owner: Option<Id>,
+    /// 本空间笔迹内容指纹（不含无关卡片变动）；仅笔迹集合变化或含跟卡笔迹且快照升级时才重建空间索引。
+    fingerprint: u64,
+    has_follow: bool,
+    rev: u64,
     strokes: Vec<Stroke>,
     index: index::Index,
     /// 上一帧的换算 (s, t)：当前空间的点 = 局部点·s + t。橡皮擦按它把当前空间的点换回局部。
@@ -33,10 +38,35 @@ struct Group {
 
 #[derive(Default)]
 pub struct Layer {
-    /// 组按空间缓存，对的是这一版快照（空间下标随快照变）：换了快照全部重建。
-    rev: Option<u64>,
-    /// 看得见、里面有笔迹的空间各一组，按 `shown` 的顺序（从外往里）。展开集合变了，还看得见的留着（只换 `affine`），只给新出现的建。
+    /// 看得见、里面有笔迹的空间各一组，按 `shown` 的顺序（从外往里）。
+    /// 无关卡片改字/挪动只升 `snap.rev` 不改本空间笔迹时直接复用已有空间索引，避免每敲一字重建整棵 R 树。
     groups: Vec<Group>,
+}
+
+fn stroke_fingerprint(snap: &Snapshot, ids: &[Id]) -> (u64, bool) {
+    let mut h = DefaultHasher::new();
+    let mut has_follow = false;
+    ids.len().hash(&mut h);
+    for id in ids {
+        id.hash(&mut h);
+        if let Some(s) = snap.strokes.get(id) {
+            s.points.len().hash(&mut h);
+            if let Some(p) = s.points.first() {
+                p.map(f64::to_bits).hash(&mut h);
+            }
+            if let Some(p) = s.points.last() {
+                p.map(f64::to_bits).hash(&mut h);
+            }
+            s.color.hash(&mut h);
+            s.size.map(f32::to_bits).hash(&mut h);
+            s.alpha.map(f32::to_bits).hash(&mut h);
+            s.arrow.hash(&mut h);
+            s.label.hash(&mut h);
+            s.members.hash(&mut h);
+            has_follow |= !s.members.is_empty();
+        }
+    }
+    (h.finish(), has_follow)
 }
 
 impl Layer {
@@ -44,24 +74,24 @@ impl Layer {
     /// 笔迹按自己的空间存局部坐标（后台已按空间分好，`Space::strokes`）；`shown` 里看得见的换算到当前空间，别处的不进索引、不画。
     #[allow(clippy::too_many_arguments)]
     pub fn frame(&mut self, snap: &Snapshot, sp: &SpaceView, view: &Viewport, theme: &Theme, sketch: Option<&Sketch>, shown: &Shown, at: &dyn Fn(Id) -> Option<[f64; 4]>, chalk: &HashMap<usize, Rgba>, out: &mut Vec<Prim>) {
-        if self.rev != Some(snap.rev) {
-            self.groups.clear();
-            self.rev = Some(snap.rev);
-        }
         let mut old = std::mem::take(&mut self.groups);
         for space in shown.spaces().filter(|&s| !sp.spaces[s].strokes.is_empty()) {
             let place = shown.place_in(space).expect("shown 里的空间都看得见");
-            if let Some(i) = old.iter().position(|g| g.space == space) {
-                self.groups.push(old.swap_remove(i));
+            let owner = sp.frame_id(snap, space);
+            let (fingerprint, has_follow) = stroke_fingerprint(snap, &sp.spaces[space].strokes);
+            if let Some(i) = old.iter().position(|g| g.owner == owner && g.fingerprint == fingerprint && (!g.has_follow || g.rev == snap.rev)) {
+                let mut g = old.swap_remove(i);
+                g.space = space;
+                self.groups.push(g);
                 continue;
             }
-            // 新出现的空间：索引按建的这一刻跟着卡的位置（换回局部坐标）；之后卡再动，画的时候照样跟，只是橡皮擦按这一份找。
+            // 新出现的空间或笔迹集合已变：索引按建的这一刻跟着卡的位置（换回局部坐标）；之后卡再动，画的时候照样跟，只是橡皮擦按这一份找。
             let strokes: Vec<Stroke> = sp.spaces[space].strokes.iter().map(|id| snap.strokes[id].clone()).collect();
             let affine = place.affine();
             let local = local_at(affine, at);
             let pts: Vec<(Id, Vec<[f64; 3]>)> = strokes.iter().map(|s| (s.id, follow::place(s, &local))).collect();
             let index = index::Index::new(pts.iter().map(|(id, p)| (*id, p.as_slice())));
-            self.groups.push(Group { space, strokes, index, affine });
+            self.groups.push(Group { space, owner, fingerprint, has_follow, rev: snap.rev, strokes, index, affine });
         }
         let tl = view.to_world([0.0, 0.0]);
         let br = view.to_world(view.size);
@@ -90,13 +120,19 @@ impl Layer {
         }
         let Some(sk) = sketch else { return };
         match sk.tool {
-            InkTool::Brush | InkTool::Deco if sk.points.len() > 1 => {
+            InkTool::Brush if sk.points.len() > 1 => {
                 let mut s = Stroke::new(Id(0), Id(0), &sk.brush, sk.points.clone());
                 (s.color, s.size, s.alpha) = (sk.color.clone(), sk.size, sk.alpha);
-                if sk.tool == InkTool::Deco {
-                    s.deco = Some(sk.brush.clone());
-                    s.points = vec![sk.points[0], sk.points[sk.points.len() - 1]];
-                }
+                paint::stroke(out, &s, &s.points, theme, view, 1.0, 1.0, None);
+            }
+            InkTool::Deco if !sk.points.is_empty() => {
+                let (a, b) = (sk.points[0], sk.points[sk.points.len() - 1]);
+                let h = theme.stroke.deco_size as f64 * 0.5;
+                let short = (b[0] - a[0]).hypot(b[1] - a[1]) < h * 0.5;
+                let pts = if short { vec![[a[0] - h, a[1], 1.0], [a[0] + h, a[1], 1.0]] } else { vec![a, b] };
+                let mut s = Stroke::new(Id(0), Id(0), &sk.brush, pts);
+                s.deco = Some(sk.brush.clone());
+                s.color = sk.color.clone();
                 paint::stroke(out, &s, &s.points, theme, view, 1.0, 1.0, None);
             }
             InkTool::Lasso if sk.points.len() > 1 => {

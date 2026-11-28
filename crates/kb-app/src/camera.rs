@@ -10,9 +10,9 @@ use std::collections::HashMap;
 
 use kb_domain::{Id, Snapshot};
 use kb_layout::space::ancestors;
-use kb_motion::Motion;
+use kb_motion::{Motion, Springs};
 use kb_scene::{Viewport, cull::Cull, space::SpaceView};
-use kb_theme::{Theme, Transition};
+use kb_theme::{Spring, Theme, Transition};
 
 /// 白板这一帧临时摆的位置（树状图 / 聚焦：实例 id → 当前空间的坐标）；框画在那里，进出框就按画出来的位置换坐标系，画面才不跳。
 pub type Shown<'a> = Option<&'a HashMap<Id, [f64; 2]>>;
@@ -42,6 +42,15 @@ pub struct Shot {
     zoom: f64,
 }
 
+/// 滚轮 / 键盘缩放的弹簧目标：按 log2(zoom) 走 [motion.spring.zoom]，每帧绕鼠标锚点缩放到位。
+struct ZoomGoal {
+    target: f64,
+    anchor: [f64; 2],
+    bounds: [f64; 2],
+    spec: Spring,
+    started: bool,
+}
+
 #[derive(Default)]
 pub struct Camera {
     /// 进了哪些框（框的实例 id，从外往里）；空 = 根空间。
@@ -51,6 +60,10 @@ pub struct Camera {
     flight: Option<Flight>,
     glide: Motion<[f32; 2]>,
     lift: Motion<f32>,
+    /// 滚轮 / 键盘平滑缩放。
+    zoom_goal: Option<ZoomGoal>,
+    zoom_spring: Springs,
+    last_now: Option<f64>,
     /// 每次起飞换一个新 key：kb-motion 的新轨道从起点出发，不接上一趟的尾巴。
     flights: u64,
     /// 刚换了一层（和绕哪一点做交叉淡化，屏幕像素）：stage.rs 下一次画时收走。
@@ -68,7 +81,7 @@ impl Camera {
     }
 
     pub fn flying(&self) -> bool {
-        self.flight.is_some()
+        self.flight.is_some() || self.zoom_goal.is_some()
     }
 
     /// 收走"刚换了一层"（stage.rs 每帧问一次）。
@@ -79,16 +92,41 @@ impl Camera {
     pub fn set_reduced_motion(&mut self, on: bool) {
         self.glide.reduced = on;
         self.lift.reduced = on;
+        self.zoom_spring.reduced = on;
     }
 
-    /// 用户自己动手（平移、缩放、点按、聚焦、建卡）：停下正在飞的（不进框）。
+    /// 用户自己动手（平移、点按、聚焦、建卡）：停下正在飞的和平滑缩放（不进框）。
     pub fn cancel(&mut self) {
         self.flight = None;
+        self.zoom_goal = None;
+    }
+
+    /// 滚轮 / 键盘平滑缩放：绕屏幕锚点 `at` 叠乘倍数 `factor`，走 [motion.spring.zoom]；减少动态效果时立刻到位。
+    pub fn zoom_by(&mut self, view: &mut Viewport, at: [f64; 2], factor: f64, bounds: [f64; 2], spec: Spring) {
+        self.flight = None;
+        if self.zoom_spring.reduced {
+            self.zoom_goal = None;
+            view.zoom_at(at, factor, bounds);
+            return;
+        }
+        let base = self.zoom_goal.as_ref().map_or(view.zoom, |g| g.target);
+        let target = (base * factor).clamp(bounds[0], bounds[1]);
+        let started = if self.zoom_goal.is_none() {
+            let reduced = self.zoom_spring.reduced;
+            self.zoom_spring = Springs::default();
+            self.zoom_spring.reduced = reduced;
+            self.zoom_spring.hold(0, view.zoom.log2() as f32, 0.0);
+            false
+        } else {
+            self.zoom_goal.as_ref().is_some_and(|g| g.started)
+        };
+        self.zoom_goal = Some(ZoomGoal { target, anchor: at, bounds, spec, started });
     }
 
     /// 回到根空间（聊天栏点白板预览：那里按根空间的世界坐标取景）。
     pub fn home(&mut self) {
         self.flight = None;
+        self.zoom_goal = None;
         self.path.clear();
         self.pins.clear();
     }
@@ -103,8 +141,21 @@ impl Camera {
         }
     }
 
-    /// 每帧画之前：飞一步；到了就进那一串框。c 是白板正在画的那一份缓存（快照和空间下标一致）。
+    /// 每帧画之前：推进平滑缩放或飞一步；到了就进那一串框。c 是白板正在画的那一份缓存（快照和空间下标一致）。
     pub fn tick(&mut self, view: &mut Viewport, c: &Cull, shown: Shown, now: f64) {
+        let dt = self.last_now.map_or(1.0 / 60.0, |p| (now - p).clamp(1.0 / 240.0, 0.05)) as f32;
+        self.last_now = Some(now);
+        if let Some(g) = &mut self.zoom_goal {
+            let step = if g.started { dt } else { g.started = true; 1.0 / 60.0 };
+            let log_z = self.zoom_spring.drive(0, g.target.log2() as f32, g.spec, step);
+            let next = 2f64.powf(log_z as f64);
+            if view.zoom > 0.0 {
+                view.zoom_at(g.anchor, next / view.zoom, g.bounds);
+            }
+            if !self.zoom_spring.sweep() {
+                self.zoom_goal = None;
+            }
+        }
         let (snap, sp) = (&*c.snap, &c.spaces);
         let Some(f) = &self.flight else { return };
         let o = self.glide.drive(f.key, [0.0, 0.0], f.spec, now);
@@ -137,6 +188,7 @@ impl Camera {
                     self.pop();
                     let (at, k) = back(t);
                     *view = view.rebase(at, k);
+                    self.rescale_zoom(view.zoom, k);
                 }
                 // 当前框没了（删掉、合并、撤销）：退到还在的那层祖先，对准它的内容中心（换不了系，画面跳一下）。
                 None => {
@@ -180,6 +232,7 @@ impl Camera {
     pub fn fly_out(&mut self, level: usize, view: &mut Viewport, c: &Cull, area: [f64; 4], shown: Shown, now: f64, theme: &Theme) {
         let (snap, sp) = (&*c.snap, &c.spaces);
         self.flight = None;
+        self.zoom_goal = None;
         let (mut left, mut left_pin) = (None, None);
         while self.path.len() > level {
             let Some(t) = self.path.last().and_then(|&f| transform(f, snap, sp, self.pin(f, shown))) else { break };
@@ -203,6 +256,7 @@ impl Camera {
         let (snap, sp) = (&*c.snap, &c.spaces);
         let Some(space) = sp.at.get(&frame).and_then(|&k| sp.items[k].frame) else { return };
         self.flight = None;
+        self.zoom_goal = None;
         self.path = chain(snap, frame);
         self.path.push(frame);
         self.pins.clear();
@@ -230,6 +284,7 @@ impl Camera {
     /// 回到记下的镜头。路径上的框有没了的（讲的时候删了、撤销了）就回根空间、对准主白板，不进一层不存在的框。
     pub fn restore(&mut self, shot: &Shot, view: &mut Viewport, snap: &Snapshot) {
         self.flight = None;
+        self.zoom_goal = None;
         self.pins.clear();
         if shot.path.iter().all(|&f| snap.instance(f).is_some()) {
             self.path.clone_from(&shot.path);
@@ -244,10 +299,60 @@ impl Camera {
     pub fn show(&mut self, inst: Id, zoom: f64, view: &mut Viewport, snap: &Snapshot) {
         let Some(i) = snap.instance(inst) else { return };
         self.flight = None;
+        self.zoom_goal = None;
         self.path = chain(snap, inst);
         self.pins.clear();
         view.zoom = zoom;
         view.center_on(i.pos);
+    }
+
+    /// 跳到实例 `inst`：尽量在当前空间或无跳变退回到公共祖先空间后平滑飞过去（中心落在 `area` 正中、缩放不小于 `zoom`）；
+    /// 若目标在根空间不画的独立演示板里且当前不在该路径，直接切入并对准 `area` 正中。
+    #[allow(clippy::too_many_arguments)]
+    pub fn jump_to(&mut self, inst: Id, zoom: f64, area: [f64; 4], view: &mut Viewport, c: &Cull, shown: Shown, now: f64, theme: &Theme) {
+        let (snap, sp) = (&*c.snap, &c.spaces);
+        let Some(&k) = sp.at.get(&inst) else {
+            self.show_in(inst, zoom, area, view, snap);
+            return;
+        };
+        let target_chain = chain(snap, inst);
+        let common = self.path.iter().zip(&target_chain).take_while(|(a, b)| a == b).count();
+        let target_root = target_chain.first().copied().unwrap_or(inst);
+        let in_demo = snap.instance(target_root).and_then(|i| snap.nodes.get(&i.node)).is_some_and(kb_domain::demo::is_demo);
+        if in_demo && common == 0 {
+            self.show_in(inst, zoom, area, view, snap);
+            return;
+        }
+        // 无跳变退回到公共祖先空间（只换坐标系，画面不动），再一路平滑飞到目标卡片。
+        self.flight = None;
+        self.zoom_goal = None;
+        while self.path.len() > common {
+            let Some(t) = self.path.last().and_then(|&f| transform(f, snap, sp, self.pin(f, shown))) else {
+                self.show_in(inst, zoom, area, view, snap);
+                return;
+            };
+            self.pop();
+            let (at, scale) = back(t);
+            *view = view.rebase(at, scale);
+        }
+        let cur = space_of(self.here(), sp);
+        let center = sp.pos_in(snap, k, cur);
+        let rel = sp.scale_of(sp.items[k].space) / sp.scale_of(cur);
+        let target_zoom = view.zoom.max(zoom / rel.max(1e-6)).clamp(theme.view.zoom_min, theme.view.zoom_max);
+        self.start(view, center, target_zoom, area, Vec::new(), theme.transition("subboard_fly"), now);
+    }
+
+    /// 直接切到目标实例所在空间并对准 `area` 正中（用于不在主白板树里的演示板）。
+    fn show_in(&mut self, inst: Id, zoom: f64, area: [f64; 4], view: &mut Viewport, snap: &Snapshot) {
+        let Some(i) = snap.instance(inst) else { return };
+        self.flight = None;
+        self.zoom_goal = None;
+        self.path = chain(snap, inst);
+        self.pins.clear();
+        view.zoom = zoom;
+        let s = view.scale();
+        let anchor = [(area[0] + area[2]) / 2.0, (area[1] + area[3]) / 2.0];
+        view.pan = [anchor[0] - i.pos[0] * s, anchor[1] - i.pos[1] * s];
     }
 
     /// 飞到当前空间的点 center 落在 area（屏幕矩形）正中、缩放 zoom，不进框：远看时新建的卡要飞到读得清的大小（canvas.rs `create_at`）。
@@ -258,6 +363,7 @@ impl Camera {
 
     #[allow(clippy::too_many_arguments)]
     fn start(&mut self, view: &Viewport, center: [f64; 2], zoom: f64, area: [f64; 4], into: Vec<Id>, spec: Transition, now: f64) {
+        self.zoom_goal = None;
         let anchor = [(area[0] + area[2]) / 2.0, (area[1] + area[3]) / 2.0];
         let c0 = view.to_world(anchor);
         self.flights += 1;
@@ -272,11 +378,26 @@ impl Camera {
     fn step_in(&mut self, f: Id, view: &mut Viewport, snap: &Snapshot, sp: &SpaceView, pin: Option<[f64; 2]>) {
         if let Some((at, k)) = transform(f, snap, sp, pin) {
             *view = view.rebase(at, k);
+            self.rescale_zoom(view.zoom, k);
             self.path.push(f);
             match pin {
                 Some(p) => self.pins.insert(f, p),
                 None => self.pins.remove(&f),
             };
+        }
+    }
+
+    /// 进出子白板换坐标系后缩放乘了 k：同步调整正在走的平滑缩放目标，跨层缩放不跳。
+    fn rescale_zoom(&mut self, cur_zoom: f64, k: f64) {
+        if (k - 1.0).abs() <= 1e-6 {
+            return;
+        }
+        if let Some(g) = &mut self.zoom_goal {
+            g.target = (g.target * k).clamp(g.bounds[0], g.bounds[1]);
+            let reduced = self.zoom_spring.reduced;
+            self.zoom_spring = Springs::default();
+            self.zoom_spring.reduced = reduced;
+            self.zoom_spring.hold(0, cur_zoom.log2() as f32, 0.0);
         }
     }
 

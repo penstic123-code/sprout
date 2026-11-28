@@ -54,6 +54,8 @@ pub struct Board {
     pull: pick::Pull,
     /// 卡片这一遍跨帧留着的：样式过渡和几样缓存（cards.rs）。
     cards: cards::Cards,
+    /// 连线选中高亮的平滑过渡（0 = 常态，1 = 选中）。
+    edge_sel: kb_motion::Motion<f32>,
     /// 这一帧画出来的实例（drawn.rs）。
     drawn: drawn::Drawn,
     /// 上一帧画出来、点得到的东西（hits.rs）。
@@ -80,6 +82,8 @@ pub struct Board {
 
 pub struct Frame {
     pub list: DrawList,
+    /// 正在拖动的卡片图元（调用方可叠画在收集盒托盘与工具条之上；未拖动或无盖层时并回 `list`）。
+    pub drag: Vec<Prim>,
     /// 正在编辑的卡片这一帧的位置（它在视野外就没有）。
     pub edit: Option<EditBox>,
     /// 还有过渡在跑：调用方继续请求重绘；否则静止不刷新。
@@ -167,6 +171,8 @@ struct Layers {
     lines: Vec<Prim>,
     tabs: Vec<Prim>,
     top: Vec<Prim>,
+    /// 正在拖动的卡片：单独收成一层，供界面叠在收集盒托盘与底部工具条上方。
+    drag: Vec<Prim>,
     /// 每个展开的框画完自己的框底时 bodies 有多长（空间, 下标）：远看框里的线插在那里。
     trays: Vec<(usize, usize)>,
     /// 远看时展开的框里的线，按所在空间分开收（`lines_in`）。
@@ -182,8 +188,8 @@ impl Layers {
 
     /// 叠成一份：框底、连线插在纸（items 的前 paper 个）后面。近看线压在框底上（框里的线要看得见）；
     /// 远看（far）线垫在框底下面、不压托盘：当前空间的线在所有框底下面，框里的线紧贴在那个框的框底上面（`trays`）。
-    fn stack(self, paper: usize, far: bool) -> Vec<Prim> {
-        let Layers { mut items, mut bodies, mut lines, mut tabs, mut top, trays, mut inner } = self;
+    fn stack(self, paper: usize, far: bool) -> (Vec<Prim>, Vec<Prim>) {
+        let Layers { mut items, mut bodies, mut lines, mut tabs, mut top, drag, trays, mut inner } = self;
         let under = if far {
             // 从后往前插：前面记的下标不变。
             for &(space, at) in trays.iter().rev() {
@@ -200,7 +206,7 @@ impl Layers {
         items.splice(paper..paper, under);
         items.append(&mut tabs);
         items.append(&mut top);
-        items
+        (items, drag)
     }
 }
 
@@ -216,6 +222,7 @@ impl Board {
             counts: (0, 0),
             pull: pick::Pull::default(),
             cards: cards::Cards::default(),
+            edge_sel: kb_motion::Motion::default(),
             drawn: drawn::Drawn::default(),
             hits: Hits::default(),
             ink: ink::Layer::default(),
@@ -292,6 +299,7 @@ impl Board {
 
     pub fn set_reduced_motion(&mut self, on: bool) {
         self.cards.set_reduced_motion(on);
+        self.edge_sel.reduced = on;
         self.pull.set_reduced_motion(on);
         self.walk.unfold.reduced = on;
     }
@@ -339,7 +347,7 @@ impl Board {
         let paper_len = layers.items.len();
         // 第一份缓存还没做好（刚打开）：先只画纸。
         let Some(cull) = self.cull.clone() else {
-            return Frame { list: DrawList { background: theme.global.background.0, items: layers.items }, edit: None, animating: true, enter: None, exit: false };
+            return Frame { list: DrawList { background: theme.global.background.0, items: layers.items }, drag: Vec::new(), edit: None, animating: true, enter: None, exit: false };
         };
         let (snap, sp) = (&*cull.snap, &cull.spaces);
         // 当前框没了（删掉、合并、撤销）：报退出，界面退回上一层；这一帧先画根空间。
@@ -376,14 +384,13 @@ impl Board {
             let (a, b) = (view.to_world([r[0] as f64, r[1] as f64]), view.to_world([r[2] as f64, r[3] as f64]));
             Some([a[0], a[1], b[0], b[1]])
         };
-        // 树状图里收起的框也连它里面的关系线，提议框也圈到那里。
-        let tree_spaces: Vec<usize> = ui.focus.filter(|f| f.tree).iter().flat_map(|_| self.pull.set().iter().filter_map(|&k| sp.items[k].frame)).collect();
-        let lit: Vec<usize> = shown.spaces().chain(tree_spaces.iter().copied()).collect();
+        let lit: Vec<usize> = shown.spaces().collect();
         // 深色材质的框（黑板）里没挑颜色的笔迹、连线换成粉笔白：从样式缓存读，浮条悬停预览当帧生效。
         let chalk = self.cards.chalk(&cx, lit.iter().copied());
         self.ink.frame(snap, sp, view, theme, ui.sketch, &shown, &member_at, &chalk, &mut layers.items);
         self.lift.update(cull.key, sp, snap, theme, &lit, far != Far::Near);
-        self.hits.edges = edges::paint(&cx, &self.lift, drawn, &shown, &cull.snap, &chalk, &mut layers);
+        let far_t = self.cards.far_t();
+        self.hits.edges = edges::paint(&cx, &self.lift, drawn, &shown, &cull.snap, &chalk, far_t, &mut self.edge_sel, &mut layers);
         // 提议框圈的位置不随视口变：成员往上爬到"所在空间是当前空间或展开的框"那一项（收起的框里的卡就是那个框），
         // 画出来了用这一帧的矩形，没画（在屏外）按位置估。
         let rect_of = |node: Id| {
@@ -396,10 +403,11 @@ impl Board {
             Some([a[0] as f32, a[1] as f32, b[0] as f32, b[1] as f32])
         };
         proposal::paint(&mut layers.lines, ui.proposals, rect_of, theme, dpr, &mut self.hits.proposals);
-        // 悬停的卡或子白板四边中点的小墨点（树状图、聚焦里位置是临时的，不连）；拖线时再画一条淡墨预览线。
-        self.hits.anchors = hovered.filter(|_| level == Lod::Card && ui.focus.is_none() && !ui.ink).and_then(|id| {
+        // 悬停的卡或子白板四边中点的小墨点（聚焦里位置是临时的，不连）；悬停展开的子白板身子或标题签时也出连接点，方便从子白板拖出连线。
+        let anchor_inst = hovered.or_else(|| probe.and_then(|p| self.hits.index.name_at(p).or_else(|| self.hits.index.region_at(p))));
+        self.hits.anchors = anchor_inst.filter(|_| level == Lod::Card && ui.focus.is_none() && !ui.ink).and_then(|id| {
             let k = *sp.at.get(&id)?;
-            Some(Anchors { inst: id, rect: drawn.get(k)?.rect, hit: theme.edge.anchor_hit * dpr })
+            Some(Anchors { inst: id, rect: drawn.get(k)?.rect, offset: anchor::offset(&theme.edge, dpr), hit: theme.edge.anchor_hit * dpr })
         });
         if let Some(a) = &self.hits.anchors {
             anchor::paint(&mut layers.top, a.rect, &theme.edge, dpr);
@@ -408,7 +416,7 @@ impl Board {
             let [r, g, b, a] = theme.edge.anchor_color.0;
             layers.top.push(Prim::Line { points: vec![l.start, l.to], color: [r, g, b, a * theme.edge.ghost_alpha], width: theme.edge.ghost_width * dpr });
         }
-        let mut items = layers.stack(paper_len, far != Far::Near);
+        let (mut items, drag) = layers.stack(paper_len, far_t >= 0.5);
         // 悬停的节点在命中顺序里也排最后。
         let mut rects = laid.rects;
         if let Some(i) = rects.iter().position(|(k, _)| Some(*k) == hovered) {
@@ -430,7 +438,62 @@ impl Board {
                 floor || (w / screen[2] as f64).max(h / screen[3] as f64) < theme.frame.exit as f64
             });
         self.opened = shown.release();
-        let animating = self.cards.sweep() | self.pull.sweep() | self.walk.unfold.sweep() | waiting;
-        Frame { list: DrawList { background: theme.global.background.0, items }, edit: laid.edit, animating, enter: laid.enter.filter(|_| !floor), exit }
+        let animating = self.cards.sweep() | self.edge_sel.sweep() | self.pull.sweep() | self.walk.unfold.sweep() | waiting;
+        // 仅允许通过进入按钮进入子空间，缩放放大不再自动切入子空间。
+        Frame { list: DrawList { background: theme.global.background.0, items }, drag, edit: laid.edit, animating, enter: None, exit }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use kb_domain::{Instance, Node, Region, Relation, RelationKind, Status};
+
+    use super::*;
+
+    /// P0-8 & P1-13：进入深色黑板子空间时铺满视口底色；展开父框时祖先框与框内子卡之间的语义关系可见可命中。
+    #[test]
+    fn dark_subboard_paints_backdrop_and_lifts_ancestor_semantic_link() {
+        let theme = kb_theme::load(&[]).unwrap();
+        let region_id = Id(1);
+        let frame_node = Id(10);
+        let frame_inst = Id(100);
+        let child_node = Id(11);
+        let child_inst = Id(101);
+        let snap = Arc::new(Snapshot {
+            regions: [(region_id, Region { id: region_id, name: "main".into(), bounds: [0.0; 4], style: None, page: None })].into(),
+            nodes: [
+                (frame_node, Node { id: frame_node, kind: "group".into(), status: Status::Confirmed, title: "黑板框".into(), body: String::new(), aliases: Vec::new() }),
+                (child_node, Node { id: child_node, kind: "note".into(), status: Status::Confirmed, title: "子卡".into(), body: "正文".into(), aliases: Vec::new() }),
+            ]
+            .into(),
+            instances: vec![
+                Instance { id: frame_inst, node: frame_node, region: region_id, parent: None, pos: [0.0, 0.0], size: Some([600.0, 500.0]), style: Some("frame = \"blackboard\"".into()), pad: None },
+                Instance { id: child_inst, node: child_node, region: region_id, parent: Some(frame_inst), pos: [0.0, 0.0], size: None, style: None, pad: None },
+            ],
+            relations: vec![
+                Relation::new(frame_node, child_node, RelationKind::Contains),
+                Relation::new(frame_node, child_node, RelationKind::Semantic("supports".into())),
+            ],
+            ..Snapshot::default()
+        });
+        let cfg = Config { geometry: kb_layout::space::Geometry { slot: [260.0, 240.0], pad: 40.0, scale: 1.0, pads: [24.0, 64.0] }, lines: 3 };
+        let mut board = Board::new(cfg);
+        let empty = HashSet::new();
+        let ui = Ui { selected: &empty, ..Ui::default() };
+        let view = Viewport { pan: [500.0, 400.0], zoom: 1.0, dpr: 1.0, size: [1000.0, 800.0] };
+
+        // 1. 根空间里父框展开：祖先框 ↔ 框内子卡的语义连线必须生成可命中的 EdgeLine。
+        let _ = board.frame(&snap, &view, None, &theme, &ui, 1.0);
+        assert!(!board.hits().edges.lines.is_empty(), "展开父框时祖先-后代语义连线应可见并可命中");
+
+        // 2. 进入黑板子空间内部：底层应铺满与视口同大的黑板底色矩形，避免粉笔白隐身。
+        let sub_frame = board.frame(&snap, &view, Some(frame_inst), &theme, &ui, 2.0);
+        let has_dark_backdrop = sub_frame.list.items.iter().any(|p| match p {
+            Prim::Fill { rect, color, .. } => rect[0] == 0.0 && rect[1] == 0.0 && rect[2] == 1000.0 && rect[3] == 800.0 && color[3] > 0.5 && color[0] < 0.4,
+            _ => false,
+        });
+        assert!(has_dark_backdrop, "进入黑板子空间后必须绘制全视口深色容器底面");
     }
 }

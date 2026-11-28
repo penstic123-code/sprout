@@ -111,8 +111,9 @@ pub struct SettingsPage {
     scroll: f32,
     /// 三张小桌面各自的颜色（桌面、卡、便签），按 styles/ 各合一份主题读出来；只算一次、在后台算。
     desks: Desks,
-    /// 密钥：在换（输入框开着）、打的字、框在哪（egui 打在上面）。
+    /// 密钥：在换（输入框开着）、刚打开待聚焦、打的字、框在哪（egui 打在上面）。
     pub key_open: bool,
+    key_fresh: bool,
     key_draft: String,
     key_rect: Option<Rect>,
     requests: Vec<Request>,
@@ -151,6 +152,22 @@ impl Overlay for SettingsPage {
     fn close(&mut self) {
         self.open = false;
         self.key_open = false;
+        self.key_fresh = false;
+        self.key_draft.clear();
+    }
+
+    fn blur(&mut self) {
+        self.key_open = false;
+        self.key_fresh = false;
+        self.key_draft.clear();
+    }
+
+    fn back(&mut self) {
+        if self.key_open {
+            self.key_open = false;
+            self.key_fresh = false;
+            self.key_draft.clear();
+        }
     }
 
     /// 画一帧（滚动跟着滚轮一帧到位，没有动画）。
@@ -211,12 +228,15 @@ impl Overlay for SettingsPage {
                         out.push(text(&["pen", "default_color"], c));
                     } else if i == id("key-change") {
                         self.key_open = true;
+                        self.key_fresh = true;
                     } else if i == id("key-cancel") {
                         self.key_open = false;
+                        self.key_fresh = false;
                         self.key_draft.clear();
                     } else if i == id("key-save") && !self.key_draft.trim().is_empty() {
                         out.push(Request::SetKey(std::mem::take(&mut self.key_draft)));
                         self.key_open = false;
+                        self.key_fresh = false;
                     }
                 }
                 Event::Picked(i, k) if i == id(Ctl::Size.name()) => {
@@ -253,16 +273,25 @@ impl Overlay for SettingsPage {
             }
             ui.add_sized(size, edit)
         });
+        let was_fresh = self.key_fresh;
+        crate::egui_layer::focus_once(&resp, &mut self.key_fresh);
+        if was_fresh {
+            return;
+        }
         match crate::egui_layer::ending(ctx, &resp) {
-            crate::egui_layer::Ending::Commit if !self.key_draft.trim().is_empty() => {
-                self.requests.push(Request::SetKey(std::mem::take(&mut self.key_draft)));
+            crate::egui_layer::Ending::Commit => {
+                if !self.key_draft.trim().is_empty() {
+                    self.requests.push(Request::SetKey(std::mem::take(&mut self.key_draft)));
+                } else {
+                    self.key_draft.clear();
+                }
                 self.key_open = false;
             }
             crate::egui_layer::Ending::Cancel => {
                 self.key_draft.clear();
                 self.key_open = false;
             }
-            _ => {}
+            crate::egui_layer::Ending::Keep => {}
         }
     }
 

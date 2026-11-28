@@ -103,8 +103,13 @@ impl Tray {
         self.up
     }
 
-    /// 画一帧（调用方包在 `layers::COVER` 层里，这一帧先调过 `rise`）；返回还有没有过渡在跑。
-    pub fn frame(&mut self, ui: &mut Ui, inbox: &mut InboxPage, f: &PageIn) -> bool {
+    /// 托盘展开着时的面板矩形（白板卡片拖到这里松手即收回收集盒）。
+    pub fn panel(&self, theme: &kb_theme::Theme, area: Rect, d: f32) -> Option<Rect> {
+        (self.open && self.up > 0.0).then(|| layers::tray(theme, area, self.up, d).panel)
+    }
+
+    /// 画一帧（调用方包在 `layers::COVER` 层里，这一帧先调过 `rise`）；drop_hover = 正拖着白板卡片悬在托盘上方。返回还有没有过渡在跑。
+    pub fn frame(&mut self, ui: &mut Ui, inbox: &mut InboxPage, f: &PageIn, drop_hover: bool) -> bool {
         let (theme, d, pointer) = (f.theme, f.dpr, f.input.pointer);
         let rise = self.up;
         if rise <= 0.0 {
@@ -113,6 +118,12 @@ impl Tray {
         let r = layers::tray(theme, f.area, rise, d);
         let t = paint::style(theme, &["tray"], None);
         ui.surface(id("bg"), r.panel, "tray");
+        if drop_hover {
+            let m = &theme.edit.marquee;
+            let mut ring = Vec::new();
+            kb_scene::pencil::ring(&mut ring, r.panel, t.radius * d, t.corner, m.color.0, m.width * d);
+            ui.prims(ring);
+        }
         ui.claim(r.panel);
         // 把手：一条短横线，整行是点按块。
         let handle = paint::style(theme, &["tray_handle"], None);
@@ -120,7 +131,7 @@ impl Tray {
         let (hw, hh, cy) = (handle.size[0] * d / 3.0, handle.band * d, r.panel[1] + (t.padding * d + handle.size[1] * d) / 2.0);
         let mid = (r.panel[0] + r.panel[2]) / 2.0;
         ui.prims([Prim::Fill { rect: [mid - hw / 2.0, cy - hh / 2.0, mid + hw / 2.0, cy + hh / 2.0], radius: hh / 2.0, corner: 1.0, color: handle.fill.0 }]);
-        ui.icon_button_as(id("inbox"), r.inbox, Icon::Inbox, "toolbar_glyph", Flags::default());
+        ui.icon_button_as(id("inbox"), r.inbox, Icon::Expand, "toolbar_glyph", Flags::default());
 
         // 卡：收集盒页那份数据，新的在前；放上白板还没回数据的先藏，数据一刷新就清空（防止命令失败时卡永久消失）。
         inbox.refresh(f);

@@ -13,7 +13,8 @@ pub struct Places {
     /// 整页（铺桌面色，挡住下面的白板）和内容总高（滚动用）。
     pub page: Rect,
     pub content: f32,
-    /// 顶行：名字、张数、切换。
+    /// 顶行：返回白板、名字、张数、切换。
+    pub back: Rect,
     pub name: Rect,
     pub count: Rect,
     pub switch: Rect,
@@ -45,7 +46,7 @@ impl Places {
                 r[3] -= dy;
             }
         };
-        for r in [&mut self.name, &mut self.count, &mut self.switch, &mut self.import, &mut self.progress, &mut self.last, &mut self.last_block, &mut self.cab, &mut self.head, &mut self.all, &mut self.body] {
+        for r in [&mut self.back, &mut self.name, &mut self.count, &mut self.switch, &mut self.import, &mut self.progress, &mut self.last, &mut self.last_block, &mut self.cab, &mut self.head, &mut self.all, &mut self.body] {
             mv(r);
         }
         for r in self.last_rows.iter_mut().chain(self.faces.iter_mut()).chain(self.cards.iter_mut()) {
@@ -83,10 +84,13 @@ pub fn places(theme: &Theme, area: Rect, d: f32, n: &Counts, heights: impl FnOnc
     let x1 = x0 + w;
     let mut y = area[1] + m / 2.0;
     let mut p = Places { page: area, ..Places::default() };
-    // 顶行：名字、张数、切换从左往右，都在这一行里竖着居中（字的高由画的人按这一格居中）。
+    // 顶行：返回、名字、张数、切换从左往右，都在这一行里竖着居中（字的高由画的人按这一格居中）。
     let head = page.size[1] * d;
-    p.name = [x0, y, x0 + n.name_w, y + head];
+    let [bw, bh] = part("icon_button").size.map(|v| v * d);
+    p.back = [x0, y + (head - bh) / 2.0, x0 + bw, y + (head + bh) / 2.0];
     let gap = switch.padding * d / 2.0;
+    let nx = p.back[2] + gap;
+    p.name = [nx, y, nx + n.name_w, y + head];
     p.count = [p.name[2] + gap, y, p.name[2] + gap + n.count_w, y + head];
     let [sw, sh] = switch.size.map(|v| v * d);
     let sx = p.count[2] + switch.padding * d;

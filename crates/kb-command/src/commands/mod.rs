@@ -57,6 +57,7 @@ mod style;
 mod suggest;
 mod supersede;
 mod undo;
+mod unplace;
 mod update_page;
 mod update_progress;
 mod update_relation_board;
@@ -67,6 +68,7 @@ pub const ALL: &[&dyn Command] = &[
     &create::Create,
     &patch::Patch,
     &place::Place,
+    &unplace::Unplace,
     &attach::Attach,
     &move_::Move,
     &connect::Connect,
@@ -127,6 +129,14 @@ pub const ALL: &[&dyn Command] = &[
 
 pub use connect::reaches;
 use move_::frame;
+
+pub(crate) fn check_pos(p: [f64; 2]) -> Result<[f64; 2], String> {
+    if p[0].is_finite() && p[1].is_finite() { Ok(p) } else { Err("坐标必须是有限数".into()) }
+}
+
+pub(crate) fn check_size(s: [f64; 2]) -> Result<[f64; 2], String> {
+    if s[0].is_finite() && s[1].is_finite() && s[0] > 0.0 && s[1] > 0.0 { Ok(s) } else { Err("尺寸必须是有限正数".into()) }
+}
 
 pub use propose_topic::KIND as TOPIC_KIND;
 

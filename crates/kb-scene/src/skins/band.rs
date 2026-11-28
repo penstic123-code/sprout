@@ -34,8 +34,11 @@ impl Decoration for Band {
         shape.line(x0, y0 + r).arc(x0 + r, y0 + r, r, PI, PI * 1.5);
         shape.line(x1 - r, y0).arc(x1 - r, y0 + r, r, -PI / 2.0, 0.0).line(x1, y);
         p.fill(&shape.close().done(), s.fill2, FillMode::Solid);
+        if c.text_alpha <= 0.0 {
+            return;
+        }
         let lh = s.title.line(b.k);
-        let ts = TextStyle { color: s.fill, ..s.title };
+        let ts = TextStyle { opacity: s.title.opacity * c.text_alpha, ..s.title };
         p.text(&c.content.title, &ts, x0 + b.pad, y0 + (b.band - lh) / 2.0, x1 - x0 - b.pad * 2.0, Align::Start, 1.0);
     }
 }

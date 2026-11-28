@@ -19,7 +19,7 @@ use kb_ui::geom::contains;
 use std::collections::HashMap;
 
 use kb_command::page_template;
-use kb_domain::{Component, Id, Region, Snapshot, view::{Show, View}};
+use kb_domain::{Component, Id, Region, RelationKind, Snapshot, view::{Show, View}};
 use kb_scene::{
     components::{self, BuildCx, Hit},
     draw::{Prim, Rect},
@@ -63,6 +63,8 @@ struct Drag {
     mode: Mode,
     /// 按下时的指针（物理像素）和那块的页面矩形。
     from: [f32; 2],
+    /// 固定页拖卡时：卡片中心减去按下处（松手按卡中心算落点，不跳）。
+    grab: [f32; 2],
     start: Box4,
     /// 动过 [edit] slop 才算拖，否则松手是一下点击。
     moved: bool,
@@ -88,6 +90,8 @@ pub struct UserPages {
     drag: Option<Drag>,
     /// 松手后、新快照回来之前按落点画（版本号 = 发出时的快照），免得弹回去一帧。
     settle: Option<(u64, Vec<(Id, Box4)>)>,
+    /// 固定页拖卡松手后、新 feed 回来前保持在松手偏移（块 id、旧 feed 指针、卡 id、偏移、松手时刻），避免残影弹回起点，超时自动释放防止悬停锁死。
+    card_settle: Option<(Id, usize, Id, [f32; 2], f64)>,
     /// 主页还没有、已经要过一次了（重开主页时清掉，删了主页再点就再建一次）。
     asked_home: bool,
     /// 点了"新页面"：那时已有的页面；新快照里多出来的那张就打开它。
@@ -160,6 +164,11 @@ impl UserPages {
         self.pills.iter().find_map(|(r, h)| (*h == Hit::Card(node)).then_some(*r))
     }
 
+    /// 固定页正拖着卡或松手等待新 feed 落地：调用方隐藏原位选中框，避免残影。
+    pub fn dragging_card(&self) -> bool {
+        self.drag.as_ref().is_some_and(|d| d.moved && self.fixed.is_some()) || self.card_settle.is_some()
+    }
+
     /// 上一帧页名（点它改名）的矩形。
     pub fn title_rect(&self) -> Option<Rect> {
         self.title
@@ -211,6 +220,14 @@ impl UserPages {
             Some((rev, after)) if *rev == f.snap.rev => rects.iter_mut().for_each(|(id, b)| *b = after.iter().find(|(a, _)| a == id).map_or(*b, |(_, n)| *n)),
             _ => self.settle = None,
         }
+        const SETTLE_MS: u32 = 1500;
+        if let Some((block, ptr, _, _, since)) = self.card_settle {
+            let cur = f.feeds.get(&block).map_or(0, |x| std::sync::Arc::as_ptr(x) as usize);
+            let expired = f.now - since >= f64::from(SETTLE_MS) / f64::from(1000u32);
+            if cur != ptr || expired {
+                self.card_settle = None;
+            }
+        }
         // 先用上一帧的版面接这一帧的指针（立即模式：点到的是看到的）。
         let geo = |scroll: f32, content: f64| place::places(theme, f.area, d, f.cfg.width, content, scroll);
         let content = rects.iter().map(|(_, b)| b[3]).fold(0.0, f64::max);
@@ -254,7 +271,7 @@ impl UserPages {
         });
         self.menu.frame(ui, theme, d, f.area);
         self.item_menu.frame(ui, theme, d, f.area);
-        self.drag.is_some() || self.fade.sweep()
+        self.drag.as_ref().is_some_and(|dr| dr.moved) || self.fade.sweep()
     }
 
     /// 往右淡出的待确认行此刻走了多少；走完的这一帧发命令；行已经不在来源里（命令回来了）的收掉。
@@ -322,8 +339,14 @@ impl UserPages {
         {
             match (dr.moved, input.pointer) {
                 (true, Some(q)) if self.fixed.is_some() => {
-                    if let Some(Hit::Card(node) | Hit::Grip(node)) = dr.hit {
-                        self.drop_card(node, dr.block, q);
+                    if let Some(Hit::Card(node)) = dr.hit {
+                        let at = [q[0] + dr.grab[0], q[1] + dr.grab[1]];
+                        if self.drop_card(f.snap, node, dr.block, at) {
+                            let ptr = f.feeds.get(&dr.block).map_or(0, |x| std::sync::Arc::as_ptr(x) as usize);
+                            self.card_settle = Some((dr.block, ptr, node, [q[0] - dr.from[0], q[1] - dr.from[1]], f.now));
+                        }
+                    } else if let Some(Hit::Grip(node)) = dr.hit {
+                        self.drop_card(f.snap, node, dr.block, q);
                     }
                 }
                 (true, Some(q)) => {
@@ -363,15 +386,27 @@ impl UserPages {
         }
     }
 
-    /// 固定页里松手：落在别的卡的目标上 = 挂到它下面；落在自己那块里 = 那块的落点；别处什么也不做。
-    /// 块用 id 找（快照拖到一半少了块也不越界）。
-    fn drop_card(&mut self, node: Id, block: Id, q: [f32; 2]) {
+    /// 固定页里松手：落在别的卡的目标上 = 挂到它下面；落在自己那块里 = 那块的落点；别处或无实际变更时什么也不做。
+    /// 返回是否发出了写入命令（用于在 feed 刷新前保持卡片在松手处）。
+    fn drop_card(&mut self, snap: &Snapshot, node: Id, block: Id, q: [f32; 2]) -> bool {
         if let Some(to) = components::parent_in(&self.pills, q).filter(|&to| to != node) {
+            if snap.relations.iter().any(|r| r.live() && r.from == to && r.to == node && matches!(r.kind, RelationKind::Contains)) {
+                return false;
+            }
             self.asks.push(Request::Reparent { nodes: vec![node], to });
+            true
         } else if self.blocks.iter().any(|(b, r)| *b == block && contains(*r, q))
             && let Some(props) = components::drop_in(&self.pills, q)
         {
+            let cur = snap.props.get(&node);
+            let changed = props.iter().any(|(k, v)| cur.and_then(|list| list.iter().find(|(ck, _)| ck == k).map(|(_, cv)| cv.as_str())) != Some(v.as_str()));
+            if !changed {
+                return false;
+            }
             self.asks.push(Request::SetProps { nodes: vec![node], props });
+            true
+        } else {
+            false
         }
     }
 
@@ -398,7 +433,12 @@ impl UserPages {
 
     fn press(&mut self, block: Id, mode: Mode, q: [f32; 2], rects: &[(Id, Box4)], hit: Option<Hit>) {
         if let Some(&(_, start)) = rects.iter().find(|(id, _)| *id == block) {
-            self.drag = Some(Drag { block, mode, from: q, start, moved: false, hit });
+            let grab = match &hit {
+                Some(Hit::Card(node)) => self.card(*node).map_or([0.0, 0.0], |r| [(r[0] + r[2]) / 2.0 - q[0], (r[1] + r[3]) / 2.0 - q[1]]),
+                _ => [0.0, 0.0],
+            };
+            self.card_settle = None;
+            self.drag = Some(Drag { block, mode, from: q, grab, start, moved: false, hit });
         }
     }
 
@@ -453,12 +493,18 @@ impl UserPages {
         self.blocks.clear();
         self.pills.clear();
         let held = self.drag.as_ref().filter(|dr| dr.moved && self.fixed.is_none()).map(|dr| dr.block);
-        // 固定页拖卡：那张卡跟手浮起（拖底边的是周历事件改结束）。
-        let lift = self.drag.as_ref().filter(|dr| dr.moved && self.fixed.is_some()).zip(f.input.pointer).and_then(|(dr, q)| match dr.hit {
-            Some(Hit::Card(node)) => Some((node, [q[0] - dr.from[0], q[1] - dr.from[1]], false)),
-            Some(Hit::Grip(node)) => Some((node, [q[0] - dr.from[0], q[1] - dr.from[1]], true)),
-            _ => None,
-        });
+        // 固定页拖卡：那张卡跟手浮起（拖底边的是周历事件改结束）；松手后新 feed 回来前保持在松手位置，不弹回原点。
+        let lift = self
+            .drag
+            .as_ref()
+            .filter(|dr| dr.moved && self.fixed.is_some())
+            .zip(f.input.pointer)
+            .and_then(|(dr, q)| match dr.hit {
+                Some(Hit::Card(node)) => Some((node, [q[0] - dr.from[0], q[1] - dr.from[1]], false)),
+                Some(Hit::Grip(node)) => Some((node, [q[0] - dr.from[0], q[1] - dr.from[1]], true)),
+                _ => None,
+            })
+            .or_else(|| self.card_settle.map(|(_, _, node, by, _)| (node, by, false)));
         // 手里那块最后画（压在别的上面）。
         let order = rects.iter().filter(|(id, _)| Some(*id) != held).chain(rects.iter().filter(|(id, _)| Some(*id) == held));
         let mut out = Vec::new();
@@ -610,12 +656,28 @@ impl Overlay for UserPages {
     }
 
     fn close(&mut self) {
+        self.end_rename(true);
         self.open = false;
         self.drag = None;
+        self.card_settle = None;
         self.adding = false;
         self.menu.close();
         self.item_menu.close();
-        self.rename = None;
+    }
+
+    fn blur(&mut self) {
+        if self.rename.is_some() {
+            self.end_rename(true);
+        }
+    }
+
+    fn back(&mut self) {
+        if self.item_menu.close() || self.menu.close() {
+        } else if self.adding {
+            self.adding = false;
+        } else if self.rename.is_some() {
+            self.end_rename(false);
+        }
     }
 
     fn frame(&mut self, ui: &mut Ui, f: &PageIn) -> bool {

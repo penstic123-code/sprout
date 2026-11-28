@@ -521,7 +521,8 @@ impl Session {
         }
         let me = self.first + self.at;
         let total = self.total();
-        let can = |i: usize| self.editable_at(i) && !self.is_hidden(i, folded);
+        let states = self.fold_states(folded);
+        let can = |i: usize| self.editable_at(i) && states.get(i).is_none_or(|s| *s != kb_scene::page::FoldState::Hidden);
         let next = if m == Move::Up { (0..me).rev().find(|&i| can(i)) } else { (me + 1..total).find(|&i| can(i)) };
         let Some(i) = next else {
             if let (Move::Up, Some(h)) = (m, head) {
@@ -543,35 +544,38 @@ impl Session {
         }
     }
 
+    fn indent_at(&self, i: usize) -> u8 {
+        match self.source(i) {
+            Ok(k) => self.pieces.get(k).map_or(0, |p| p.draft.indent),
+            Err(j) => self.doc.blocks.get(j).map_or(0, |b| b.indent),
+        }
+    }
+
     fn editable_at(&self, i: usize) -> bool {
         self.kind_at(i).is_some_and(editable)
     }
 
-    /// 第 target 块是否被上面某个折叠起来的列表项藏住（规则和 kb-scene page::paint 一致）。
+    /// 一次 O(n) 算出全部块的折叠隐藏态（直接复用 kb-scene `page::fold_states`，唯一规则来源）。
+    fn fold_states(&self, folded: &BTreeSet<usize>) -> Vec<kb_scene::page::FoldState> {
+        if folded.is_empty() {
+            return Vec::new();
+        }
+        let total = self.total();
+        let mut blocks = Vec::with_capacity(total);
+        for i in 0..total {
+            if let Some(kind) = self.kind_at(i) {
+                blocks.push((kind, self.indent_at(i)));
+            }
+        }
+        kb_scene::page::fold_states(&blocks, Some(folded))
+    }
+
+    /// 第 target 块是否被上面某个折叠起来的标题、列表项或段落藏住（复用 kb-scene `page::fold_states`）。
     pub fn is_hidden(&self, target: usize, folded: &BTreeSet<usize>) -> bool {
         if folded.is_empty() {
             return false;
         }
-        let mut skip_above: Option<u8> = None;
-        for i in 0..=target {
-            let Some(kind) = self.kind_at(i) else { break };
-            if let Some(d) = skip_above {
-                if matches!(kind, Kind::Item { depth, .. } if *depth > d) {
-                    if i == target {
-                        return true;
-                    }
-                    continue;
-                }
-                skip_above = None;
-            }
-            if folded.contains(&i)
-                && let Kind::Item { depth, .. } = kind
-                && self.kind_at(i + 1).is_some_and(|n| matches!(n, Kind::Item { depth: d2, .. } if d2 > depth))
-            {
-                skip_above = Some(*depth);
-            }
-        }
-        false
+        self.fold_states(folded).get(target).is_some_and(|s| *s == kb_scene::page::FoldState::Hidden)
     }
 
     /// 退格：有选区删选区；在块开头时，列表项 / 标题 / 引文先变回段落，段落就接到前一块后面。
@@ -600,7 +604,8 @@ impl Session {
         self.put(ts, "", now);
     }
 
-    /// Tab / Shift+Tab：列表项缩进 / 退回一层（连同它下面的子项一起挪，保持 CommonMark 层级合法）；代码块里 Tab 插两个空格。
+    /// Tab / Shift+Tab：列表项缩进 / 退回一层（连同它下面的子项一起挪，保持 CommonMark 层级合法）；
+    /// 代码块里插/去两个空格；段落、引文、标题里用全角空格缩进 / 退回（不触发 CommonMark 代码块解析）。
     pub fn indent(&mut self, ts: &mut Typesetter, deeper: bool, now: f64) {
         if self.on_title || self.field.is_none() {
             return;
@@ -609,6 +614,54 @@ impl Session {
             Kind::Code { .. } => {
                 if deeper {
                     self.insert(ts, "  ", now);
+                } else {
+                    self.outdent_line(ts, &["  ", "\t", " "], now);
+                }
+            }
+            Kind::Para => {
+                let old = self.pieces[self.at].draft.indent;
+                if deeper {
+                    if old >= 8 {
+                        return;
+                    }
+                    // 若前面紧邻普通段落，缩进不超过上一行 + 1，让父子层级连续可折叠。
+                    if self.at == 0 && self.first > 0 && self.doc.blocks[self.first - 1].kind == Kind::Para {
+                        self.reach(self.first - 1);
+                    }
+                    if self.at > 0 && self.pieces[self.at - 1].draft.kind == Kind::Para && old > self.pieces[self.at - 1].draft.indent {
+                        return;
+                    }
+                } else if old == 0 {
+                    return;
+                }
+                // 把后面的子段落一起收进来同步挪层级。
+                if self.pieces[self.at + 1..].iter().all(|p| p.draft.kind == Kind::Para && p.draft.indent > old) {
+                    let tail = self.first + self.count;
+                    let mut last = tail;
+                    while last < self.doc.blocks.len() && self.doc.blocks[last].kind == Kind::Para && self.doc.blocks[last].indent > old {
+                        last += 1;
+                    }
+                    if last > tail {
+                        self.reach(last - 1);
+                    }
+                }
+                let mut end = self.at + 1;
+                while end < self.pieces.len() && self.pieces[end].draft.kind == Kind::Para && self.pieces[end].draft.indent > old {
+                    end += 1;
+                }
+                let keep = self.sel();
+                for p in &mut self.pieces[self.at..end] {
+                    p.draft.indent = if deeper { p.draft.indent + 1 } else { p.draft.indent - 1 };
+                    p.orig = None;
+                }
+                (self.dirty, self.edited, self.join) = (true, now, false);
+                self.relayout(ts, keep);
+            }
+            Kind::Quote | Kind::Heading(_) => {
+                if deeper {
+                    self.insert(ts, "\u{3000}\u{3000}", now);
+                } else {
+                    self.outdent_line(ts, &["\u{3000}\u{3000}", "\u{3000}", "  ", "\t"], now);
                 }
             }
             Kind::Item { depth: old_depth, .. } => {
@@ -661,9 +714,23 @@ impl Session {
         }
     }
 
+    /// 退回当前行行首的一个缩进前缀，保持光标位置相对不变。
+    fn outdent_line(&mut self, ts: &mut Typesetter, prefixes: &[&str], now: f64) {
+        let sel = self.sel();
+        let line_start = self.text()[..sel.start].rfind('\n').map_or(0, |i| i + 1);
+        let rest = &self.text()[line_start..];
+        let Some(len) = prefixes.iter().find(|&&p| rest.starts_with(p)).map(|p| p.len()) else { return };
+        let p = &mut self.pieces[self.at];
+        p.draft.replace(line_start..line_start + len, "");
+        p.orig = None;
+        let shift = |pos: usize| if pos <= line_start { pos } else { pos.saturating_sub(len).max(line_start) };
+        (self.dirty, self.edited) = (true, now);
+        self.relayout(ts, shift(sel.start)..shift(sel.end));
+    }
+
     fn join_back(&mut self, ts: &mut Typesetter, now: f64) {
-        if let Kind::Item { depth, .. } = self.pieces[self.at].draft.kind
-            && depth > 0
+        if matches!(self.pieces[self.at].draft.kind, Kind::Item { depth, .. } if depth > 0)
+            || (self.pieces[self.at].draft.kind == Kind::Para && self.pieces[self.at].draft.indent > 0)
         {
             return self.indent(ts, false, now);
         }
@@ -674,11 +741,26 @@ impl Session {
             (self.dirty, self.edited) = (true, now);
             return self.relayout(ts, 0..0);
         }
-        if self.at == 0 {
-            match (0..self.first).rev().find(|&j| self.doc.blocks.get(j).is_some_and(|b| editable(&b.kind))) {
-                Some(j) if j + 1 == self.first => _ = self.reach(j),
-                _ => return,
+        if self.at == 0 && self.first > 0 {
+            if matches!(self.doc.blocks[self.first - 1].kind, Kind::Image { .. }) {
+                self.reach(self.first - 1);
+            } else if let Some(j) = (0..self.first).rev().find(|&j| self.doc.blocks.get(j).is_some_and(|b| editable(&b.kind)))
+                && j + 1 == self.first
+            {
+                self.reach(j);
+            } else {
+                return;
             }
+        }
+        if self.at == 0 {
+            return;
+        }
+        if matches!(self.pieces[self.at - 1].draft.kind, Kind::Image { .. }) {
+            self.pieces.remove(self.at - 1);
+            self.at -= 1;
+            self.pieces[self.at].gap = None;
+            (self.dirty, self.edited, self.join) = (true, now, false);
+            return;
         }
         if !editable(&self.pieces[self.at - 1].draft.kind) {
             return;
@@ -743,7 +825,7 @@ impl Session {
                 return self.relayout(ts, caret..caret);
             }
         }
-        if matches!(kind, Kind::Item { .. }) && self.text().is_empty() {
+        if (matches!(kind, Kind::Item { .. }) || (kind == Kind::Para && self.pieces[self.at].draft.indent > 0)) && self.text().is_empty() {
             return self.join_back(ts, now);
         }
         let r = self.range();
@@ -753,14 +835,91 @@ impl Session {
         p.draft.replace(r.start..p.draft.text.len(), "");
         rest.replace(0..r.start, "");
         p.orig = None;
+        let keep_indent = if kind == Kind::Para { p.draft.indent } else { 0 };
         rest.kind = match kind {
             Kind::Item { depth, number, task } => Kind::Item { depth, number: number.map(|n| n + 1), task: task.map(|_| false) },
             _ => Kind::Para,
         };
+        rest.indent = keep_indent;
         self.pieces.insert(self.at + 1, Piece { draft: rest, orig: None, gap: None });
         self.at += 1;
         (self.dirty, self.edited, self.join, self.complete) = (true, now, false, None);
         self.relayout(ts, 0..0);
+    }
+
+    /// 点待办方框：切换该项完成态并立刻写回（一次独立撤销，光标落在该块时顺手重排）。
+    pub fn toggle_task(&mut self, ts: &mut Typesetter, i: usize, now: f64, out: &mut Vec<Request>) {
+        self.cancel_compose(ts);
+        let k = match self.source(i) {
+            Ok(k) => k,
+            Err(j) if self.doc.blocks.get(j).is_some_and(|b| matches!(b.kind, Kind::Item { task: Some(_), .. })) => self.reach(j),
+            Err(_) => return,
+        };
+        let Kind::Item { task: Some(done), .. } = &mut self.pieces[k].draft.kind else { return };
+        *done = !*done;
+        self.pieces[k].orig = None;
+        (self.dirty, self.edited, self.join) = (true, now, false);
+        if k == self.at && !self.on_title {
+            let keep = self.sel();
+            self.relayout(ts, keep);
+        }
+        out.extend(self.commit());
+    }
+
+    /// 非编辑态直接删除第 i 块（如媒体块右上角 ×）：精准移除目标块及其多余分隔空行，绝不在文档末尾追加空行。
+    pub fn delete_unfocused(doc: &Doc, i: usize) -> Option<Request> {
+        let b = doc.blocks.get(i)?;
+        let n = doc.blocks.len();
+        let range = if n == 1 {
+            0..doc.body.len()
+        } else if let Some(next) = doc.blocks.get(i + 1) {
+            b.src.start..next.src.start
+        } else {
+            let prev = doc.blocks.get(i.checked_sub(1)?)?;
+            trimmed(&doc.body, &prev.src).end..trimmed(&doc.body, &b.src).end
+        };
+        let old = doc.body[range.clone()].to_string();
+        Some(Request::Rewrite { node: doc.node, range, old, new: String::new(), join: false })
+    }
+
+    /// 删除指定块（如图片/音视频右上角 ×）：连同多余空行一并清干净，立刻写回（一次独立撤销）。
+    pub fn delete_block(&mut self, ts: &mut Typesetter, i: usize, now: f64, out: &mut Vec<Request>) -> bool {
+        self.cancel_compose(ts);
+        let mut k = match self.source(i) {
+            Ok(k) => k,
+            Err(j) if j < self.doc.blocks.len() => self.reach(j),
+            Err(_) => return false,
+        };
+        if self.pieces.len() == 1 {
+            if self.first + self.count < self.doc.blocks.len() {
+                self.reach(self.first + self.count);
+            } else if self.first > 0 {
+                self.reach(self.first - 1);
+                k += 1;
+            }
+        }
+        self.pieces.remove(k);
+        if k < self.pieces.len() {
+            self.pieces[k].gap = None;
+        }
+        let reset = !self.on_title && k == self.at;
+        if self.pieces.is_empty() {
+            self.pieces.push(Piece { draft: Draft::para(), orig: None, gap: None });
+            self.at = 0;
+        } else if self.at >= self.pieces.len() {
+            self.at = self.pieces.len() - 1;
+        } else if k < self.at {
+            self.at -= 1;
+        }
+        if reset {
+            (self.field, self.view, self.slot) = (None, None, None);
+        }
+        (self.dirty, self.edited, self.join) = (true, now, false);
+        out.extend(self.commit());
+        if !self.on_title && self.field.is_none() && self.slot.is_some() {
+            self.relayout(ts, 0..0);
+        }
+        true
     }
 
     /// Ctrl+B / Ctrl+I（标题是纯字，不管）。

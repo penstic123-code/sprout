@@ -30,6 +30,8 @@ pub enum At {
     Text { key: BlockKey, char: u32 },
     /// 块顶、版心的左边或右边。
     Margin { key: BlockKey, right: bool },
+    /// 阅读页 PDF 批注：挂在书笔记的第 `page` 页（0-based），点直接存 PDF 页面坐标（pt）。
+    Pdf { page: u32 },
 }
 
 /// 认块：块的纯文字 + 同样文字的块里第几个（从 0 数）。
@@ -42,7 +44,7 @@ pub struct BlockKey {
 impl At {
     pub fn key(&self) -> Option<&BlockKey> {
         match self {
-            At::Top => None,
+            At::Top | At::Pdf { .. } => None,
             At::Text { key, .. } | At::Margin { key, .. } => Some(key),
         }
     }
@@ -93,7 +95,7 @@ pub fn rehome(old: &str, new: &str, a: &PageAnchor) -> Option<PageAnchor> {
             At::Text { key, char: c as u32 }
         }
         At::Margin { right, .. } => At::Margin { key, right: *right },
-        At::Top => unreachable!("页顶没有钥匙，上面已返回"),
+        At::Top | At::Pdf { .. } => unreachable!("无块钥匙的挂点上面已返回"),
     };
     let out = PageAnchor { at, ..a.clone() };
     (out != *a).then_some(out)

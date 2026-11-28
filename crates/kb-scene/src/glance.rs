@@ -18,7 +18,6 @@ use crate::{
     draw::{Align, Prim, Rect},
     measure,
     painter::Painter,
-    path,
 };
 
 /// 远看标题折好的行，每个实例一份。`world`：按纸的单位排的那一份（字号、行），键是纸的单位里可写的宽高，
@@ -30,8 +29,8 @@ pub struct Titles(HashMap<Id, Title>);
 
 #[derive(Default)]
 struct Title {
-    world: Option<((u32, u32), World)>,
-    small: Option<((u32, u32), Vec<String>)>,
+    world: Option<((u32, u32, u64), World)>,
+    small: Option<((u32, u32, usize, u64), Vec<String>)>,
 }
 
 struct World {
@@ -49,17 +48,21 @@ fn key(a: f32, b: f32) -> (u32, u32) {
     (a.to_bits() >> 10, b.to_bits() >> 10)
 }
 
-/// 按纸的单位排：字号（lod.rs `title_size`），待办让出前面的方框（按先找的字号）后比例变了、重找一次（只会更小，方框跟着它画、只会更窄）；
-/// 行数按高（照片卡的纸边只写一行）。
-fn world(text: &str, s: &NodeStyle, [rw, rh]: [f32; 2], todo: bool, one: bool, lod: &LodRule) -> World {
-    let t = &s.title;
-    let mut size = crate::lod::title_size(text, t, s.body.size, [rw, rh], lod);
-    let lead = if todo { size * lod.check[1] } else { 0.0 };
-    if todo {
-        size = crate::lod::title_size(text, t, s.body.size, [(rw - lead).max(1.0), rh], lod).min(size);
+fn style_fp(s: &NodeStyle) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    for v in [s.title.size.to_bits(), s.title.line_height.to_bits(), s.title.tracking.to_bits(), s.body.size.to_bits()] {
+        h ^= u64::from(v);
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
     }
+    h
+}
+
+/// 按纸的单位排：字号（lod.rs `title_size`）；行数按高（照片卡的纸边只写一行）。
+fn world(text: &str, s: &NodeStyle, [rw, rh]: [f32; 2], one: bool, lod: &LodRule) -> World {
+    let t = &s.title;
+    let size = crate::lod::title_size(text, t, s.body.size, [rw, rh], lod);
     let lines = measure::rows_in(rh, size, t.line_height).min(if one { 1 } else { usize::MAX });
-    World { size, rows: measure::balanced(text, size, t.tracking, rw - lead, lines) }
+    World { size, rows: measure::balanced(text, size, t.tracking, rw, lines) }
 }
 
 /// 远看时纸上的字一律不画（标题由 `paint` 另写）：node.rs `paint_far` 画纸和装饰之前先把样式过一遍。
@@ -82,14 +85,19 @@ pub struct Face<'a> {
 /// s 是没过 `quiet` 的样式：标题的字色、字体、标题装饰、清单方框的线都从它取。p.k 是纸的尺寸单位，p.dpr 是系统缩放。
 pub fn paint(p: &mut Painter, (rect, shape): (Rect, [f32; 2]), area: Rect, s: &NodeStyle, face: &Face, lod: &LodRule, titles: &mut Titles) {
     let mut area = area;
-    // 照片卡：照片铺满纸的上部，底下留一条和近看一样高的纸边（页脚那一行），名字写得下才写在纸边里。
+    // 有封面 / 照片：上部铺满图片（比例同 [frame.cover] top），下部居中放大写标题（卡片与白板略缩图共用）。
     if let Some(src) = face.image {
-        let foot = s.foot.row * p.k;
-        let photo = [rect[0], rect[1], rect[2], rect[3] - foot];
+        let ph = (rect[3] - rect[1]) * p.theme.frame.cover.top;
+        let photo = [rect[0], rect[1], rect[2], rect[1] + ph];
         p.out.push(Prim::Clip { rect, radius: shape[0], corner: shape[1] });
+        p.out.push(Prim::Fill { rect: photo, radius: 0.0, corner: 1.0, color: p.theme.frame.stack.photo_fill.alpha(p.opacity) });
         p.out.push(Prim::Image { rect: photo, src: src.clone(), alpha: p.opacity });
         p.out.push(Prim::Unclip);
         area = [rect[0], photo[3], rect[2], rect[3]];
+    }
+    // 待办卡右上角未配置大角标贴纸时的兜底勾选徽章。
+    if let Some(done) = face.todo {
+        todo_badge(p, s, rect, lod, done);
     }
     let Some((id, title)) = face.title.filter(|(_, t)| !t.is_empty()) else { return };
     let t = &s.title;
@@ -97,28 +105,30 @@ pub fn paint(p: &mut Painter, (rect, shape): (Rect, [f32; 2]), area: Rect, s: &N
     // z：纸的一个单位在屏上几个逻辑像素。可写的那块按纸的单位量（缩放时不变），标题按它排一次（`world`）。
     let z = k / d;
     let room = crate::lod::title_room([(area[2] - area[0]) / k, (area[3] - area[1]) / k], lod);
-    let (todo, one) = (face.todo.is_some(), face.image.is_some());
+    let one = false;
     // 那块高不够写一行 read 的字：卡太小，不写标题（只剩纸）。
     if room[1] * z < lod.read * t.line_height || room[0] <= 0.0 {
         return;
     }
     let e = titles.0.entry(id).or_default();
-    let wk = key(room[0], room[1]);
+    let fp = style_fp(s);
+    let (rw_k, rh_k) = key(room[0], room[1]);
+    let wk = (rw_k, rh_k, fp);
     let w = &match e.world.take() {
         Some(hit) if hit.0 == wk => e.world.insert(hit),
-        _ => e.world.insert((wk, world(title, s, room, todo, one, lod))),
+        _ => e.world.insert((wk, world(title, s, room, one, lod))),
     }
     .1;
-    // 屏上不小于 title_min：用按纸排好的那一份，字号、方框、行宽都乘 k（纸的单位 → 物理像素），跟着纸一起缩放。
+    // 屏上不小于 title_min：用按纸排好的那一份，字号、行宽都乘 k（纸的单位 → 物理像素），跟着纸一起缩放。
     // 小于 title_min：停在 title_min（单位换成屏上逻辑像素，乘 d），按屏上可写的宽高折、写满放得下的行、省略号收尾；只有这一段缩放时会重折。
-    let lead = |size: f32| if todo { size * lod.check[1] } else { 0.0 };
     let (size, unit, rows) = if w.size * z >= lod.title_min {
         (w.size, k, &w.rows)
     } else {
         let size = lod.title_min;
-        let [rw, rh] = [room[0] * z - lead(size), room[1] * z];
+        let [rw, rh] = [room[0] * z, room[1] * z];
         let lines = measure::rows_in(rh, size, t.line_height).min(if one { 1 } else { usize::MAX });
-        let sk = key(size, rw);
+        let (sz_k, rw_k) = key(size, rw);
+        let sk = (sz_k, rw_k, lines, fp);
         if rw <= 0.0 || lines == 0 {
             return;
         }
@@ -137,14 +147,9 @@ pub fn paint(p: &mut Painter, (rect, shape): (Rect, [f32; 2]), area: Rect, s: &N
     // 渲染器按（字、字号、宽度上限）缓存排版、缩放只改变换，宽度随缩放差一点浮点误差就会每帧不中。
     let lh = size * t.line_height * unit;
     let widths: Vec<f32> = rows.iter().map(|r| measure::width(r, size, t.tracking) * unit).collect();
-    let lead = lead(size) * unit;
-    let block = lead + widths.iter().copied().fold(0.0, f32::max);
-    let left = (area[0] + area[2]) / 2.0 - block / 2.0 + lead;
+    let block = widths.iter().copied().fold(0.0, f32::max);
+    let left = (area[0] + area[2]) / 2.0 - block / 2.0;
     let top = (area[1] + area[3]) / 2.0 - lh * rows.len() as f32 / 2.0;
-    if let Some(done) = face.todo {
-        let b = size * lod.check[0] * unit;
-        todo_box(p, s, [left - lead, top + (lh - b) / 2.0], b, done);
-    }
     let hk = size / t.size * unit;
     for (i, w) in widths.iter().enumerate() {
         decor::line_marks(p.out, &s.hl, [left, *w], [top + lh * i as f32, lh], hk, p.opacity * lod.mark);
@@ -155,17 +160,53 @@ pub fn paint(p: &mut Painter, (rect, shape): (Rect, [f32; 2]), area: Rect, s: &N
     }
 }
 
-/// 待办的方框：和近看清单同一种几何方框（strike 那支干净线描边）；全做完是实心墨 + 纸色的勾（[doodle.checkbox]），同 slots.rs `items`。
-fn todo_box(p: &mut Painter, s: &NodeStyle, [x, y]: [f32; 2], b: f32, done: bool) {
-    let sw = (s.strike.width * b / s.minor.size).max(p.dpr);
-    if done {
-        p.out.push(Prim::Fill { rect: [x, y, x + b, y + b], radius: 0.0, corner: 1.0, color: s.strike.color.alpha(p.opacity) });
-        if let Some(g) = p.doodles.get("checkbox") {
-            let paper = s.fill.alpha(p.opacity);
-            doodle::paint(p.out, g, [x, y], b, &doodle::Ink { ink: paper, paper, tint: None, width: sw });
-        }
-    } else {
-        let h = sw / 2.0;
-        p.line(&path::rect([x + h, y + h, x + b - h, y + b - h], 0.0), s.strike.color, sw, [0.0, 0.0], 20);
+/// 待办卡远看右上角的圆形勾选图标：全部完成时用强调色实心底 + 纸色勾，未完成时用淡底 + 淡墨勾。
+fn todo_badge(p: &mut Painter, s: &NodeStyle, rect: Rect, lod: &LodRule, done: bool) {
+    let k = p.k;
+    let short = (rect[2] - rect[0]).min(rect[3] - rect[1]);
+    let b = (s.padding * k).min(short * 0.5);
+    if b < lod.title_min * p.dpr {
+        return;
+    }
+    let inset = s.padding * k * 0.5;
+    let [x, y] = [rect[2] - inset - b, rect[1] + inset];
+    let bg = if done { s.accent } else { s.fill2 };
+    p.out.push(Prim::Fill { rect: [x, y, x + b, y + b], radius: b / 2.0, corner: 1.0, color: bg.alpha(p.opacity) });
+    if let Some(g) = p.doodles.get("checkbox") {
+        let inner = b * lod.check[0];
+        let off = (b - inner) / 2.0;
+        let sw = (s.strike.width * inner / s.minor.size).max(p.dpr);
+        let fg = if done { s.fill.alpha(p.opacity) } else { s.tag.color.alpha(p.opacity) };
+        doodle::paint(p.out, g, [x + off, y + off], inner, &doodle::Ink { ink: fg, paper: fg, tint: None, width: sw });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// P1-8：远看标题折行缓存键包含最大行数与字样式指纹，改字号/行数限制时立即重排而不返回过期折行。
+    #[test]
+    fn titles_cache_invalidates_when_lines_or_style_changes() {
+        let theme = kb_theme::load(&[]).unwrap();
+        let style = theme.look(kb_theme::Lod::Card, "note", &[], None, None, &[]).style;
+        let mut larger = style;
+        larger.title.size *= 2.0;
+        assert_ne!(style_fp(&style), style_fp(&larger), "字号变化必须改变样式指纹");
+
+        let mut cache = Titles::default();
+        let (w, h) = (120.0f32, 80.0f32);
+        let rect = [0.0, 0.0, w, h];
+        let mut out1 = Vec::new();
+        let mut p1 = Painter::new(&mut out1, &theme, 0.25, 1.0, 1, 1.0, [100.0, 100.0]);
+        let face = Face { title: Some((Id(1), "这是一段足够长的测试标题用于验证折行缓存键")), image: None, todo: None };
+        paint(&mut p1, (rect, [4.0, 1.0]), rect, &style, &face, &theme.lod, &mut cache);
+        let first_key = cache.0.get(&Id(1)).and_then(|t| t.world.as_ref()).map(|(k, _)| *k);
+
+        let mut out2 = Vec::new();
+        let mut p2 = Painter::new(&mut out2, &theme, 0.25, 1.0, 1, 1.0, [100.0, 100.0]);
+        paint(&mut p2, (rect, [4.0, 1.0]), rect, &larger, &face, &theme.lod, &mut cache);
+        let second_key = cache.0.get(&Id(1)).and_then(|t| t.world.as_ref()).map(|(k, _)| *k);
+        assert_ne!(first_key, second_key, "字样式变化必须失效并重建缓存键");
     }
 }

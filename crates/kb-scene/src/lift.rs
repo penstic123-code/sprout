@@ -109,6 +109,22 @@ impl Lift {
                     }
                 }
             }
+            if !far {
+                // 祖先框与框内后代卡片/子框之间的显式语义关系：框展开时拆出真实连线，保证用户创建的关系可见可删。
+                for &(frame_item, r) in &sp.spaces[s].self_links {
+                    if !open(frame_item) {
+                        continue;
+                    }
+                    let rel = &snap.relations[r];
+                    let (Some(&fa), Some(&fb)) = (sp.owner.get(&rel.from), sp.owner.get(&rel.to)) else { continue };
+                    let (Some(x), Some(y)) = (rep(fa), rep(fb)) else { continue };
+                    if x != y
+                        && let Some(style) = style_of(theme, rel)
+                    {
+                        drafts.push(Draft { a: x, b: y, space: s, route: Arc::from([]), flip: false, lane: 0.0, kind: Kind::Real { rel: r, style } });
+                    }
+                }
+            }
         }
         for ((a, b), (space, route, rels)) in groups {
             let start = pool.len() as u32;

@@ -195,7 +195,7 @@ impl Overlay for ReadPage {
                 let empty = HashMap::new();
                 let (sizes, layers) = self.docs.get(&r.book.id).map_or((&[][..], &empty), |d| (d.sizes.as_deref().unwrap_or(&[]), &d.layers));
                 let drawn = r.frame(ui, f, sizes, layers, &data::marks(f.snap, r.book.id));
-                self.out.extend(drawn.excerpt);
+                self.out.extend(drawn.requests);
                 let id = r.book.id;
                 self.want_text(id, &drawn.visible);
                 drawn.busy
@@ -217,19 +217,22 @@ impl Overlay for ReadPage {
                     let book_title = r.book.title.clone();
                     match target {
                         book::BoardTarget::Book => {
-                            self.board = f.snap.region_named(&book_title).and_then(|reg| f.snap.instances.iter().find(|i| i.region == reg.id)).map(|i| i.node);
+                            if let Some(reg) = f.snap.region_named(&book_title) {
+                                if let Some(node) = f.snap.instances.iter().find(|i| i.region == reg.id).map(|i| i.node) {
+                                    self.board = Some(node);
+                                } else {
+                                    self.effects.push(Effect::PanBoard(kb_domain::board::Space::Root(reg.id)));
+                                }
+                            }
                         }
                         book::BoardTarget::Main => {
                             if let Some(reg) = f.snap.region_named("main") {
-                                self.effects.push(Effect::Go(crate::page::Opens::Focus(reg.id)));
+                                self.effects.push(Effect::PanBoard(kb_domain::board::Space::Root(reg.id)));
                             }
                         }
                         book::BoardTarget::Board { id, .. } => {
                             if let Some((sp, _)) = kb_domain::board::space(f.snap, id) {
-                                match sp {
-                                    kb_domain::board::Space::Root(reg) => self.effects.push(Effect::Go(crate::page::Opens::Focus(reg))),
-                                    kb_domain::board::Space::Frame { frame, .. } => self.effects.push(Effect::Go(crate::page::Opens::Demo(frame))),
-                                }
+                                self.effects.push(Effect::PanBoard(sp));
                             }
                         }
                     }
@@ -247,13 +250,15 @@ impl Overlay for ReadPage {
     }
 
     fn back(&mut self) {
-        if let Some(r) = self.reading.as_mut() {
-            if r.has_sel() {
-                r.clear_sel();
-            } else {
-                self.reading = None;
-            }
+        if let Some(r) = self.reading.as_mut()
+            && !r.escape()
+        {
+            self.reading = None;
         }
+    }
+
+    fn undo(&self) -> bool {
+        self.reading.is_some()
     }
 
     fn take(&mut self) -> Vec<Effect> {
@@ -265,7 +270,7 @@ impl Overlay for ReadPage {
     }
 
     /// 命令线程的回答：刚摘的卡记下，等它上了白板镜头对过去；点了"注"的立即打开批注。
-    fn reply(&mut self, name: &str, v: &serde_json::Value) {
+    fn reply(&mut self, name: &str, v: &serde_json::Value, _tag: u64) {
         if name == "excerpt"
             && let Some(id) = v["id"].as_str().and_then(|s| s.parse().ok())
         {

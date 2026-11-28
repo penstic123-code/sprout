@@ -8,16 +8,17 @@ use kb_scene::{
     draw::{Align, Prim, Rect},
     path, pencil, sheet, surface,
 };
-use kb_theme::{NodeStyle, SurfaceStyle};
+use kb_theme::{Decor, NodeStyle, SurfaceStyle};
 
 use crate::{Event, Flags, Id, geom, ui::Ui};
 
-/// 胶囊里画什么：卡面、边框画一张缩小的真卡（和白板上同一个画法，不写样字），字号、标题装饰和区域样式写样字（标题装饰压在真字上，几何同卡）。
+/// 胶囊里画什么：卡面、边框、装饰画一张缩小的真卡（和白板上同一个画法，不写样字），字号、标题装饰和区域样式写样字（标题装饰压在真字上，几何同卡）。
 #[derive(Clone, Copy)]
 pub enum Sample<'a> {
     Text(&'a str),
     Face,
     Border,
+    Decor(Option<Decor>),
 }
 
 impl Ui<'_> {
@@ -67,8 +68,9 @@ impl Ui<'_> {
         let inner_radius = (radius - s.padding * d).max(0.0);
         let label = match sample {
             Sample::Text(l) => l,
-            Sample::Face => return self.mini_card(inner, look, tab_k, op, true),
-            Sample::Border => return self.mini_card(inner, look, tab_k, op, false),
+            Sample::Face => return self.mini_card(inner, look, tab_k, op, true, None),
+            Sample::Border => return self.mini_card(inner, look, tab_k, op, false, None),
+            Sample::Decor(dec) => return self.mini_card(inner, look, tab_k, op, false, Some(dec)),
         };
         // 页签先画、下半截压在胶囊底下，同白板上的卡（decor.rs）。
         decor::tab(self.sink(), &look.hl, inner, d * tab_k, op);
@@ -108,10 +110,10 @@ impl Ui<'_> {
         self.draw_text(inner, 0.0, label, &t, op, Align::Center);
     }
 
-    /// 缩小的一张卡（卡面 / 边框的样子）：纸（影、面、棱、纸边）走 `sheet::paint`，边框是卡上同一条线（宽、色、虚线按真值，不缩）。
-    /// `is_face = true`（卡面）在纸面内画两条微缩横线代表卡片内容，并补细轮廓免得白卡融进浮条；
-    /// `is_face = false`（边框）突出框线，无框时画虚线框，一眼区分"卡面"与"边框"。
-    fn mini_card(&mut self, inner: Rect, look: &NodeStyle, shrink: f32, op: f32, is_face: bool) {
+    /// 缩小的一张卡（卡面 / 边框 / 装饰的样子）：纸（影、面、棱、纸边）走 `sheet::paint`，边框是卡上同一条线（宽、色、虚线按真值，不缩）。
+    /// `is_face = true`（卡面）直接展示原本纸面纹理与底色（不叠多余横杠），并补细轮廓免得白卡融进浮条；
+    /// `decor = Some(dec)`（装饰）在微缩卡片上画出对应装饰（色带 / 大引号 / 行号槽 / 数字角标）。
+    fn mini_card(&mut self, inner: Rect, look: &NodeStyle, shrink: f32, op: f32, is_face: bool, decor_opt: Option<Option<Decor>>) {
         let d = self.dpr;
         let k = d * shrink;
         let rect = geom::inset(inner, 2.0 * d);
@@ -124,30 +126,53 @@ impl Ui<'_> {
             let paper = NodeStyle { surface: SurfaceStyle::default(), ..*look };
             sheet::paint(p, rect, &paper, look.fill);
             let r = sheet::radius(look, k, rect);
-            surface::swatch(p.out, rect, [r, sheet::corner(look.corner, r, rect, p.corner_min)], &look.surface, k, d, op);
-            let line = look.stroke.width * d;
+            let corner = sheet::corner(look.corner, r, rect, p.corner_min);
+            surface::swatch(p.out, rect, [r, corner], &look.surface, k, d, op);
+            let (rw, rh) = (rect[2] - rect[0], rect[3] - rect[1]);
             let lw = fallback_edge.width * d;
+            if let Some(dec) = decor_opt {
+                let accent = if look.accent.0[3] > 0.0 { look.accent.alpha(op) } else { look.title.color.alpha(op) };
+                match dec {
+                    Some(Decor::Band) => {
+                        let bh = rh * 0.5 * 0.5 + lw;
+                        p.out.push(Prim::Clip { rect, radius: r, corner });
+                        p.out.push(Prim::Fill { rect: [rect[0], rect[1], rect[2], rect[1] + bh], radius: 0.0, corner: 1.0, color: accent });
+                        p.out.push(Prim::Unclip);
+                    }
+                    Some(Decor::Gutter) => {
+                        let gw = rw * 0.5 * 0.5 + lw;
+                        let fill = if look.fill2.0[3] > 0.0 { look.fill2.alpha(op) } else { fallback_edge.color.alpha(op / 2.0) };
+                        p.out.push(Prim::Clip { rect, radius: r, corner });
+                        p.out.push(Prim::Fill { rect: [rect[0], rect[1], rect[0] + gw, rect[3]], radius: 0.0, corner: 1.0, color: fill });
+                        p.out.push(Prim::Line { points: vec![[rect[0] + gw, rect[1]], [rect[0] + gw, rect[3]]], color: accent, width: lw });
+                        p.out.push(Prim::Unclip);
+                    }
+                    Some(Decor::QuoteMark) => {
+                        let q = (rh * 0.5 * 0.5 + lw).max(lw * 2.0);
+                        let pad = lw * 2.0;
+                        let y0 = rect[1] + pad;
+                        for i in 0..2 {
+                            let x = rect[0] + pad + i as f32 * (q / 2.0 + lw);
+                            p.out.push(Prim::Fill { rect: [x, y0, x + q / 2.0, y0 + q], radius: lw, corner: 1.0, color: accent });
+                        }
+                    }
+                    Some(Decor::Numeral) => {
+                        let b = (rh * 0.5 * 0.5 + lw).max(lw * 2.0);
+                        let pad = lw * 2.0;
+                        p.out.push(Prim::Fill { rect: [rect[2] - pad - b, rect[1] + pad, rect[2] - pad, rect[1] + pad + b], radius: b / 2.0, corner: 1.0, color: accent });
+                    }
+                    _ => {}
+                }
+            }
+            let line = look.stroke.width * d;
             if line > 0.0 {
                 let h2 = line / 2.0;
                 p.line(&path::round_rect(rect[0] + h2, rect[1] + h2, rect[2] - h2, rect[3] - h2, (r - h2).max(0.0)), look.stroke.color, line, look.stroke.dash.0.map(|v| v * d), 0);
             } else {
                 let h2 = lw / 2.0;
                 let gap = lw * 2.0;
-                let dash = if is_face { [0.0, 0.0] } else { [gap, gap] };
+                let dash = if is_face || decor_opt.is_some() { [0.0, 0.0] } else { [gap, gap] };
                 p.line(&path::round_rect(rect[0] + h2, rect[1] + h2, rect[2] - h2, rect[3] - h2, (r - h2).max(0.0)), fallback_edge.color, lw, dash, 0);
-            }
-            if is_face {
-                // 微缩卡片内容线（标题线 + 正文线），让"卡面"图标一眼看得出是卡片。
-                let (rw, rh) = (rect[2] - rect[0], rect[3] - rect[1]);
-                let mx = (rw / 2.0) / 2.0;
-                let step = rh / 2.0 / 2.0;
-                let y1 = rect[1] + step + lw;
-                let y2 = rect[3] - step - lw;
-                let ink = look.title.color.alpha(op / 2.0);
-                let sub = look.body.color.alpha(op / 2.0);
-                let th = lw;
-                p.out.push(Prim::Fill { rect: [rect[0] + mx, y1 - th / 2.0, rect[2] - mx, y1 + th / 2.0], radius: th / 2.0, corner: 1.0, color: ink });
-                p.out.push(Prim::Fill { rect: [rect[0] + mx, y2 - th / 2.0, rect[0] + mx + rw / 2.0, y2 + th / 2.0], radius: th / 2.0, corner: 1.0, color: sub });
             }
         });
     }

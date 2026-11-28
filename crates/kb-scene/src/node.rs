@@ -67,26 +67,44 @@ impl NodeView<'_> {
         rect(self.style, self.center, self.zoom, self.dpr)
     }
 
-    /// 编辑框要盖住的两块：标题行和正文区（屏幕像素）。皮肤没有标题槽（自由文字 bare）时标题行是零高、正文从内边距起，
-    /// 输入框正好盖在画出来的字上。
+    /// 编辑框要盖住的两块：标题行和正文区（屏幕像素）。扣减装饰（色带、行号槽、引号）占用的区域，避免输入框与装饰重叠。
     pub fn edit_box(&self) -> EditBox {
         let s = self.style;
         let k = self.unit() * s.scale;
         let r = self.rect();
+        let (b, decors) = self.geometry(s, k);
+        let info = self.info(0.0);
+        let mut area = b.rect;
+        for d in &decors {
+            area = d.area(area, &b, s, &info);
+        }
+        let claimed_title = decors.iter().any(|d| d.claims(&b, s, &info).contains(&Part::Title));
         let titled = self.skin.slots.contains(&Part::Title);
-        let line = |t: &TextStyle| if titled { t.size * t.line_height } else { 0.0 };
-        let free = (s.size[1] - line(&s.title)) / 2.0;
-        let title_y = if self.skin.align == SkinAlign::Center && titled { free } else { s.padding.min(free) };
-        let body_y = if titled { title_y + line(&s.title) + s.padding } else { title_y };
-        let (x0, x1) = (r[0] + s.padding * k, r[2] - s.padding * k);
+        let line_h = if titled { s.title.size * s.title.line_height * k } else { 0.0 };
+        let pad = s.padding * k;
+        let (title_rect, body_rect) = if claimed_title && b.band >= 1.0 {
+            let ty = b.rect[1] + (b.band - line_h) / 2.0;
+            let tx0 = b.rect[0] + pad;
+            let tx1 = b.rect[2] - pad;
+            let bx0 = area[0] + pad;
+            let bx1 = area[2] - pad;
+            ([tx0, ty, tx1, ty + line_h], [bx0, area[1] + pad, bx1, area[3] - pad])
+        } else {
+            let ah = area[3] - area[1];
+            let free = (ah - line_h) / 2.0;
+            let ty = if self.skin.align == SkinAlign::Center && titled { area[1] + free } else { area[1] + pad.min(free.max(0.0)) };
+            let by = if titled { ty + line_h + pad } else { ty };
+            let (x0, x1) = (area[0] + pad, area[2] - pad);
+            ([x0, ty, x1, ty + line_h], [x0, by, x1, area[3] - pad])
+        };
         let color = |t: &TextStyle| {
             let [r, g, b, a] = text_color(t).0;
             [r, g, b, a * s.opacity]
         };
         EditBox {
             card: r,
-            title: Slot { rect: [x0, r[1] + title_y * k, x1, r[1] + (title_y + line(&s.title)) * k], size: s.title.size * k, color: color(&s.title) },
-            body: Slot { rect: [x0, r[1] + body_y * k, x1, r[3] - s.padding * k], size: s.body.size * k, color: color(&s.body) },
+            title: Slot { rect: title_rect, size: s.title.size * k, color: color(&s.title) },
+            body: Slot { rect: body_rect, size: s.body.size * k, color: color(&s.body) },
         }
     }
 
@@ -104,15 +122,22 @@ impl NodeView<'_> {
 
     /// 画出来；返回页脚里点得到的命中框（功能名、"⋯"，屏幕像素，排法和画同一份，slots.rs）：没画页脚或正在编辑（文字归输入框，页脚不画）时都是 None。
     pub fn paint(&self, out: &mut Vec<Prim>) -> slots::FootHits {
+        self.paint_near(out, 1.0)
+    }
+
+    /// 画近看卡片并单独控制内部槽内容（文字、行内图、清单、分割线、页脚、卡上笔迹）的不透明度：
+    /// 纸面与边框装饰保持完整不透明，供近看 ↔ 远看交叉淡化时平滑隐去全部近看内容（含图片），不闪烁。
+    pub fn paint_near(&self, out: &mut Vec<Prim>, content_alpha: f32) -> slots::FootHits {
         let k = self.k();
         let s = &self.narrowed();
         let mut p = Painter::new(out, self.theme, k, self.dpr, self.seed, s.opacity, self.center);
-        let info = self.info();
+        let info = self.info(if self.editing { 0.0 } else { content_alpha });
         let (b, decors) = self.geometry(s, k);
         self.draw_paper(&mut p, s, k, &info, &b, &decors, true);
-        if self.editing {
+        if self.editing || content_alpha <= 0.0 {
             return slots::FootHits::default();
         }
+        p.opacity = s.opacity * content_alpha;
         let [x0, y0, x1, y1] = b.rect;
         let inset = slots::inset(b.r);
         let mut area = [x0 + inset, y0 + inset, x1 - inset, y1 - inset];
@@ -125,7 +150,7 @@ impl NodeView<'_> {
         let hits = slots::layout(&mut p, s, self.skin, self.content, paper, area, &claimed, &card);
         // 编辑页上画的笔迹压在字上面；正文不显示的级别（远看）不画。
         if slots::shown(&s.body) {
-            card_ink::paint(p.out, self.theme, &self.content.ink, slots::text_box(s, area, k), &card, self.dpr, s.opacity);
+            card_ink::paint(p.out, self.theme, &self.content.ink, slots::text_box(s, area, k), &card, self.dpr, p.opacity);
         }
         hits
     }
@@ -144,7 +169,7 @@ impl NodeView<'_> {
         }
         let s = &bare;
         let mut p = Painter::new(out, self.theme, k, self.dpr, self.seed, s.opacity, self.center);
-        let info = self.info();
+        let info = self.info(0.0);
         let (mut b, mut decors) = self.geometry(s, k);
         // 内容区（标题写在哪）在省掉装饰之前量：纸缩过 plain 那一下标题不换地方、不重排（glance.rs 按纸的单位排一次）。
         let area = decors.iter().fold(b.rect, |a, d| d.area(a, &b, self.style, &info));
@@ -157,6 +182,16 @@ impl NodeView<'_> {
         (b.rect, [b.r, sheet::corner(s.corner, b.r, b.rect, self.theme.lod.corner * self.dpr)], area)
     }
 
+    /// 远看内容区（不画图元，供近/远 LOD 交叉淡化时与 `paint_far` 同一位置叠画远看标题）。
+    pub fn far_box(&self) -> (Rect, [f32; 2], Rect) {
+        let k = self.k();
+        let s = self.style;
+        let info = self.info(0.0);
+        let (b, decors) = self.geometry(s, k);
+        let area = decors.iter().fold(b.rect, |a, d| d.area(a, &b, s, &info));
+        (b.rect, [b.r, sheet::corner(s.corner, b.r, b.rect, self.theme.lod.corner * self.dpr)], area)
+    }
+
     /// 窄卡标题降一档（ui-redesign.md「白板编辑规矩」改大小）：卡宽按样式单位比，换的只是这一回画的字号。
     fn narrowed(&self) -> NodeStyle {
         let mut narrow = *self.style;
@@ -166,8 +201,8 @@ impl NodeView<'_> {
         narrow
     }
 
-    fn info(&self) -> Info<'_> {
-        Info { content: self.content, doodles: &self.theme.doodle, kind: self.kind_name, sound: self.sound, wave: &self.theme.wave }
+    fn info(&self, text_alpha: f32) -> Info<'_> {
+        Info { content: self.content, doodles: &self.theme.doodle, kind: self.kind_name, sound: self.sound, wave: &self.theme.wave, text_alpha }
     }
 
     /// 纸和纸上的装饰（近看、远看同一段）：背卡、闪卡露出的卡边、标题页签垫在纸下面；纸（影、面、棱、纸边）和远看的纸、纸叠同一处画（sheet.rs）；
@@ -176,10 +211,6 @@ impl NodeView<'_> {
     fn draw_paper(&self, p: &mut Painter, s: &NodeStyle, k: f32, info: &Info, b: &Geo, decors: &[&'static dyn skins::Decoration], mark: bool) {
         let [x0, y0, x1, y1] = b.rect;
         decors.iter().for_each(|d| d.under(p, &b, s));
-        let [down, inset] = s.peek.map(|v| v * k);
-        if self.content.flashcard && down > 0.0 {
-            sheet::paint(p, [x0 + inset, y0 + down, x1 - inset, y1 + down], s, s.fill);
-        }
         tab(p, s, b.rect, k);
         sheet::paint(p, b.rect, s, s.fill);
         decors.iter().for_each(|d| d.inside(p, &b, s, info));

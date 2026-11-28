@@ -96,9 +96,10 @@ impl Prompt {
             ui.add_sized(size, bare(egui::TextEdit::singleline(&mut self.text).hint_text(hint)))
         });
         focus_once(&resp, &mut self.fresh);
-        if ctx.input(|i| i.key_pressed(egui::Key::Enter)) && !self.text.trim().is_empty() {
+        let active = resp.has_focus() || resp.lost_focus();
+        if active && ctx.input(|i| i.key_pressed(egui::Key::Enter)) && !self.text.trim().is_empty() {
             self.submit = true;
-        } else if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        } else if active && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             self.cancel = true;
         }
     }
@@ -113,12 +114,15 @@ pub struct Picker {
     input_rect: Rect,
     /// 当前显示的候选列表（每项：节点 id、是否已属于本包、是否属于其他卡包）。
     hits: Vec<(Id, bool, bool)>,
+    /// 按（快照版本、搜索词、目标卡包、最大行数）缓存筛选结果，避免鼠标移动每帧全库扫描。
+    cache_key: Option<(u64, String, DeckKey, usize)>,
+    total: usize,
     pub close: bool,
 }
 
 impl Picker {
     pub fn open(deck: DeckKey, title: String) -> Self {
-        Self { deck, title, query: String::new(), fresh: true, input_rect: [0.0; 4], hits: Vec::new(), close: false }
+        Self { deck, title, query: String::new(), fresh: true, input_rect: [0.0; 4], hits: Vec::new(), cache_key: None, total: 0, close: false }
     }
 
     pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, snap: &Snapshot, win: [f32; 2], input: &Input, pointer: Option<[f32; 2]>, d: f32) {
@@ -127,32 +131,37 @@ impl Picker {
         ui.surface(id("pick_veil"), veil, "search_veil");
         ui.claim(veil);
 
-        let decks = Decks::read(snap);
-        let q = self.query.trim().to_lowercase();
-        let mut cands: Vec<(Id, bool, bool)> = snap
-            .nodes
-            .values()
-            .filter(|n| n.kind != deck::KIND && !n.status.retired())
-            .filter(|n| q.is_empty() || n.title.to_lowercase().contains(&q) || n.body.to_lowercase().contains(&q))
-            .map(|n| {
-                let is_card = deck::mark(snap, n) == Some(Mark::Card);
-                let home = decks.home(snap, n.id);
-                let in_here = is_card && home == self.deck;
-                let in_other = is_card && home != self.deck;
-                (n.id, in_here, in_other)
-            })
-            .collect();
-        // 还没在本包的放前面，再按最新建卡排。
-        cands.sort_by_key(|&(nid, in_here, _)| (in_here, std::cmp::Reverse(nid)));
-
         let pad = inp.padding * d;
         let inset = pad - row.padding * d;
         let (gh, rh) = (group.size[1] * d, row.size[1] * d);
         let room = panel.size[1] - inp.size[1] - group.size[1] - (inp.padding - row.padding);
         let max_rows = (room / row.size[1]).floor().max(1.0) as usize;
-        let total = cands.len();
-        cands.truncate(max_rows);
-        self.hits = cands;
+
+        let want = (snap.rev, self.query.trim().to_lowercase(), self.deck, max_rows);
+        if self.cache_key.as_ref() != Some(&want) {
+            let decks = Decks::read(snap);
+            let q = &want.1;
+            let mut cands: Vec<(Id, bool, bool)> = snap
+                .nodes
+                .values()
+                .filter(|n| n.kind != deck::KIND && !n.status.retired())
+                .filter(|n| q.is_empty() || n.title.to_lowercase().contains(q) || n.body.to_lowercase().contains(q))
+                .map(|n| {
+                    let is_card = deck::mark(snap, n) == Some(Mark::Card);
+                    let home = decks.home(snap, n.id);
+                    let in_here = is_card && home == self.deck;
+                    let in_other = is_card && home != self.deck;
+                    (n.id, in_here, in_other)
+                })
+                .collect();
+            // 还没在本包的放前面，再按最新建卡排。
+            cands.sort_by_key(|&(nid, in_here, _)| (in_here, std::cmp::Reverse(nid)));
+            self.total = cands.len();
+            cands.truncate(max_rows);
+            self.hits = cands;
+            self.cache_key = Some(want);
+        }
+        let total = self.total;
 
         let w = (panel.size[0] * d).min(win[0] - 2.0 * panel.padding * d);
         let left = (win[0] - w) / 2.0;
@@ -222,7 +231,8 @@ impl Picker {
             ui.add_sized(size, bare(egui::TextEdit::singleline(&mut self.query).hint_text("搜索白板卡片或笔记，点击加入...")))
         });
         focus_once(&resp, &mut self.fresh);
-        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        let active = resp.has_focus() || resp.lost_focus();
+        if active && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             self.close = true;
         }
     }

@@ -1,5 +1,5 @@
 //! 两级浮条（kb-ui 画，ui-redesign.md「白板编辑规矩」浮条、预览）：选中物上方的一排图标钮，钮上画着当前值。
-//! 卡：卡面（样式在前、颜色在后，末尾自选色）· 边框 · 标题 · 字号 · ⋯；区域：颜色 · 样式 · 封面 · ⋯；混选：颜色 · ⋯。点一颗原地换成这一类的选项（左边返回箭头；每个选项是一枚真缩样加底下的短名字，标题装饰是压在"标题"二字上的真装饰；卡面选项多，按主题列数换行成面板，下面一行颜色，摆法在 panel.rs），选了不收；
+//! 卡：卡面（样式在前、颜色在后，末尾自选色）· 边框 · 标题 · 字号 · ⋯；区域：风格（可改色样式下方动态带颜色行，黑板带三档深色，固定材质不带颜色行）· 封面 · ⋯；混选：颜色 · ⋯。点一颗原地换成这一类的选项（左边返回箭头；每个选项是一枚真缩样加底下的短名字，标题装饰是压在"标题"二字上的真装饰；卡面与风格面板摆法在 panel.rs），选了不收；
 //! 指着选项先预览（`preview()` 交给白板画，不写库），移开还原；点了才发 `Out::Edit`（一次命令、一次撤销）。顶上放不下放下面。
 //! 钮和选项是哪些、写什么：options.rs；选区读什么：select.rs；选中文件夹 / 区域的"进入"钮：enter.rs；"⋯"的操作清单和执行：board_act.rs；框的"⋯"多一项"留白"，点开原地列几档（选项在主题 `[float_bar] pads`，写进实例的 `pad`，没有悬停预览：留白改的是框的几何，要重排整块白板）。
 //! 只摆控件、把点了什么变成改法（`Out`）；写库是 ops.rs 的 Restyle。占的地方登记进命中表（`layers::LINES`），白板不会同时收到这一下。
@@ -12,6 +12,7 @@ pub mod select;
 use std::collections::HashSet;
 
 use kb_domain::{Id, Snapshot};
+use kb_motion::Motion;
 use kb_scene::{
     Board,
     draw::{Prim, Rect},
@@ -28,19 +29,20 @@ fn id(part: &str) -> UiId {
     UiId::new("float_bar").part(part)
 }
 
-/// 每组选项的胶囊画什么：卡面、边框画一张缩小的卡，标题装饰用 H（装饰压在上面），字号用 Aa，区域样式只画材质底样不叠加文字。
-fn sample_of<'a>(g: Group, theme: &'a Theme) -> Sample<'a> {
+/// 每组选项的胶囊画什么：卡面、边框、装饰画一张缩小的卡，标题装饰用 H（装饰压在上面），字号用 Aa，区域样式只画材质底样不叠加文字。
+fn sample_of<'a>(g: Group, o: &Opt, theme: &'a Theme) -> Sample<'a> {
     let s = &theme.float_bar.sample;
     match g {
         Group::Face => Sample::Face,
         Group::Border => Sample::Border,
+        Group::Decor => Sample::Decor(o.decor),
         Group::Heading => Sample::Text(&s.heading),
         Group::Style => Sample::Text(""),
         _ => Sample::Text(&s.text),
     }
 }
 
-/// 这一帧浮条要的：主题、白板（选区的屏幕位置）、快照、选中的实例、dpr、聊天栏占的宽、窗口、指针（悬停预览）。
+/// 这一帧浮条要的：主题、白板（选区的屏幕位置）、快照、选中的实例、dpr、聊天栏占的宽、窗口、指针（悬停预览）、时钟与减少动效开关。
 pub struct In<'a> {
     pub theme: &'a Theme,
     pub board: &'a Board,
@@ -50,12 +52,16 @@ pub struct In<'a> {
     pub side: f32,
     pub win: [f32; 2],
     pub pointer: Option<[f32; 2]>,
+    pub now: f64,
+    pub reduced: bool,
 }
 
 /// 点了什么。
 pub enum Out {
     Edit(PatchEdit),
     Act(Act),
+    /// 封面二级菜单点击「选图片」：由白板页打开本地选图框。
+    PickCover,
 }
 
 #[derive(Default)]
@@ -77,6 +83,15 @@ pub struct FloatBar {
     held: Option<(PatchEdit, u64)>,
     previewed: Option<PatchEdit>,
     preview: Preview,
+    /// 悬停预览或刚点击等待落盘期间锚定选中矩形，避免预览改尺寸把浮条顶离鼠标造成来回闪烁。
+    stable_rect: Option<Rect>,
+    /// 浮条外框尺寸 / 位置与初现淡入的平滑过渡（切换一二级、换选区时不硬跳）。
+    bar_rect: Motion<[f32; 4]>,
+    appear: Motion<f32>,
+    /// 缓存当前展开组的选项缩样（按主题版本、选区代次、展开组失效），避免鼠标每移动 1px 重算整组 `Theme::look`。
+    cached_opts: Option<((u64, u64, Option<Group>), Vec<Opt>)>,
+    /// 缓存一级各组按钮的当前缩样（按主题版本、选区代次失效）。
+    cached_current: Option<((u64, u64), Vec<(Group, Option<Opt>)>)>,
 }
 
 impl FloatBar {
@@ -102,10 +117,16 @@ impl FloatBar {
     }
 
     /// Esc：展开着就回上一屏，返回有没有回。
-    /// 留白那一屏回到"⋯"，别的回一级。
+    /// 留白回"⋯"，标题笔色回"标题"，自选色调色板回"卡面"或"风格"，别的回一级。
     pub fn back(&mut self) -> bool {
         let was = self.level;
-        self.level = (was == Some(Group::Pad)).then_some(Group::More);
+        self.level = match was {
+            Some(Group::Pad) => Some(Group::More),
+            Some(Group::HeadingColor) => Some(Group::Heading),
+            Some(Group::Color) if self.sel.mode == Mode::Frames => Some(Group::Style),
+            Some(Group::Color) if self.sel.mode == Mode::Cards => Some(Group::Face),
+            _ => None,
+        };
         was.is_some()
     }
 
@@ -121,25 +142,31 @@ impl FloatBar {
     }
 
     fn current_hsv(&self, theme: &Theme) -> [f32; 3] {
-        let name = self.sel.tint.clone().flatten().unwrap_or_else(|| theme.global.sticky.clone());
+        let name = self.sel.tint.clone().flatten().filter(|n| theme.family(n).is_some()).unwrap_or_else(|| theme.global.sticky.clone());
         let c = theme.family(&name).and_then(|f| f.get("solid")).unwrap_or_default().0;
         rgb_hsv([c[0], c[1], c[2]])
     }
 
-    /// 摆控件，并按指着的选项更新预览。selected 传空集就是这一帧不出（拖动、编辑、聚焦时）。
-    pub fn frame(&mut self, ui: &mut Ui, a: &In) {
+    /// 摆控件，并按指着的选项更新预览。selected 传空集就是这一帧不出（拖动、编辑、聚焦时）；返回是否还有过渡动画在走。
+    pub fn frame(&mut self, ui: &mut Ui, a: &In) -> bool {
         self.shown = false;
         self.edits.clear();
         self.pal_at = 0;
         self.acts.clear();
+        self.bar_rect.reduced = a.reduced;
+        self.appear.reduced = a.reduced;
         let hovered = if a.selected.is_empty() {
             self.level = None;
             self.held = None;
+            self.stable_rect = None;
+            self.bar_rect = Motion::default();
+            self.appear = Motion::default();
             None
         } else {
             self.layout(ui, a)
         };
         self.sync_preview(a, hovered);
+        self.bar_rect.sweep() | self.appear.sweep()
     }
 
     fn layout(&mut self, ui: &mut Ui, a: &In) -> Option<PatchEdit> {
@@ -147,8 +174,15 @@ impl FloatBar {
         if self.sel.refresh(a.snap, theme, a.board, a.selected) {
             self.level = None;
             self.held = None;
+            self.stable_rect = None;
         }
-        let sel_rect = a.board.index().bounds(&self.sel.targets)?;
+        let raw_rect = a.board.index().bounds(&self.sel.targets)?;
+        let sel_rect = if self.previewed.is_some() || self.held.is_some() {
+            self.stable_rect.unwrap_or(raw_rect)
+        } else {
+            self.stable_rect = Some(raw_rect);
+            raw_rect
+        };
         if self.sel.mode == Mode::Frames && self.sel.single.is_some() {
             enter::button(ui, theme, id("enter"), sel_rect, kb_ui::Icon::Enter, d);
         }
@@ -159,47 +193,102 @@ impl FloatBar {
         let groups = options::groups(self.sel.mode);
         // 选项格：胶囊在上、短名字在下，大小取主题 [float_bar] cell。
         let cell = theme.float_bar.cell.map(|v| v * d);
-        // 展开后的内容：选项（或操作、调色板）每个多大、几个、整块多高。
-        let opts: Vec<Opt> = self.level.map(|g| options::options(g, theme, &self.sel)).unwrap_or_default();
+        // 展开后的内容：选项（或操作、调色板）每个多大、几个、整块多高；按（主题版本、选区代次、当前组）缓存。
+        let opt_key = (theme.version, self.sel.serial, self.level);
+        if self.cached_opts.as_ref().is_none_or(|(k, _)| *k != opt_key) {
+            let built = self.level.map(|g| options::options(g, theme, &self.sel)).unwrap_or_default();
+            self.cached_opts = Some((opt_key, built));
+        }
+        let opts_len = self.cached_opts.as_ref().map_or(0, |(_, v)| v.len());
         let more = if self.level == Some(Group::More) { board_act::more(&self.sel) } else { Vec::new() };
         // 框多一项"留白"（点开几档）；右键菜单没有。
         let pads = self.sel.mode == Mode::Frames;
         let more_n = more.len() + usize::from(pads);
-        let cells = self.cells(theme);
+        let hl_mode = self.level == Some(Group::HeadingColor);
+        // 子白板「风格」展开时按当前选中的框皮肤决定下面要不要带颜色行（以及带七色板还是黑板三档深色）。
+        let style_frame = (self.level == Some(Group::Style))
+            .then(|| {
+                let active = match self.held.as_ref() {
+                    Some((PatchEdit::Frame(f), _)) => Some(f.clone()),
+                    _ => self.sel.frame.clone(),
+                };
+                active.map(|f| {
+                    let p = kb_theme::NodePatch { frame: f, ..Default::default() };
+                    theme.frame_for(Some(&p))
+                })
+            })
+            .flatten();
+        let style_color = style_frame.as_ref().map_or(kb_theme::FrameColor::Fixed, kb_theme::Frame::color_mode);
+        let cells = if hl_mode {
+            self.hl_cells(theme)
+        } else if self.level == Some(Group::Style) && style_color == kb_theme::FrameColor::Shades {
+            style_frame
+                .as_ref()
+                .map(|f| f.shades.iter().map(|s| (s.color.0, PatchEdit::Tint(Some(s.name.clone())))).collect())
+                .unwrap_or_default()
+        } else {
+            self.cells(theme)
+        };
         let cols = cells.len().max(1);
         let colors: Vec<[f32; 4]> = cells.iter().map(|(c, _)| *c).collect();
-        let selected = cells.iter().position(|(_, e)| self.is_current(e));
+        let selected = if self.level == Some(Group::Style) && style_color == kb_theme::FrameColor::Shades {
+            let cur = match self.held.as_ref() {
+                Some((PatchEdit::Tint(t), _)) => t.as_deref(),
+                _ => self.sel.tint.as_ref().and_then(Option::as_deref),
+            };
+            cur.and_then(|t| cells.iter().position(|(_, e)| matches!(e, PatchEdit::Tint(Some(n)) if n == t))).or((!cells.is_empty()).then_some(0))
+        } else {
+            cells.iter().position(|(_, e)| self.is_current(e))
+        };
         let pal = Palette { cells: &colors, cols, recent: &[], selected, custom: Some(self.hsv) };
-        // 卡面一排的颜色：同一份格子排成一行，不带自选色方块（末尾的自选色入口打开颜色组那块完整的调色板）。
+        // 卡面 / 风格面板里的颜色行：同一份格子排成一行，不带自选色方块（末尾的自选色入口打开颜色组那块完整的调色板）。
         let pal_row = Palette { custom: None, ..pal };
         let sep = pad * 2.0;
         let run = |n: usize, w: f32| w * n as f32 + pad * n.saturating_sub(1) as f32;
-        let face = (self.level == Some(Group::Face)).then(|| {
-            let hue = cap;
-            panel::face_panel(opts.len(), theme.float_bar.face_cols as usize, cell, ui.palette_size(&pal_row), hue, pad, sep)
-        });
+        let grid = match self.level {
+            Some(Group::Face) => Some(panel::face_panel(opts_len, theme.float_bar.face_cols as usize, cell, ui.palette_size(&pal_row), cap, pad, sep)),
+            Some(Group::Style) => {
+                let (pal_sz, hue_sz) = match style_color {
+                    kb_theme::FrameColor::Palette => (Some(ui.palette_size(&pal_row)), Some(cap)),
+                    kb_theme::FrameColor::Shades if !cells.is_empty() => (Some(ui.palette_size(&pal_row)), None),
+                    _ => (None, None),
+                };
+                Some(panel::style_panel(opts_len, cell, pal_sz, hue_sz, pad, sep))
+            }
+            _ => None,
+        };
         let (body_w, body_h) = match self.level {
             None => (run(groups.len(), btn[0]), btn[1]),
-            Some(Group::Color) => {
+            Some(Group::Color | Group::HeadingColor) => {
                 let s = ui.palette_size(&pal);
                 (btn[0] + pad + s[0], s[1].max(btn[1]))
             }
             Some(Group::More) => (btn[0] + pad + run(more_n, item[0]), item[1].max(btn[1])),
             Some(Group::Pad) => (btn[0] + pad + run(theme.float_bar.pads.len(), item[0]), item[1].max(btn[1])),
-            Some(Group::Cover) => (btn[0] + pad + run(opts.len(), btn[0]), btn[1]),
-            // 卡面面板：上面卡面格换行排，下面一行颜色（跟框走 · 色格 · 自选色入口）；位置全在 panel.rs。
-            Some(Group::Face) => {
-                let p = face.as_ref().expect("卡面层有面板");
+            Some(Group::Cover) => (btn[0] + pad + run(4, item[0]), item[1].max(btn[1])),
+            // 卡面 / 子白板风格面板：上面是选项格，下面按需展开一行颜色；位置全在 panel.rs。
+            Some(Group::Face | Group::Style) => {
+                let p = grid.as_ref().expect("面板已算");
                 (btn[0] + pad + p.size[0], p.size[1].max(btn[1]))
             }
-            Some(_) => (btn[0] + pad + run(opts.len(), cell[0]), cell[1].max(btn[1])),
+            Some(_) => (btn[0] + pad + run(opts_len, cell[0]), cell[1].max(btn[1])),
         };
         let (w, h) = (body_w + pad * 2.0, body_h + pad * 2.0);
         // 选中物上方居中，顶上放不下（不到 reserve）就放下面；左右夹在白板露出来的部分里。
         let x0 = ((sel_rect[0] + sel_rect[2] - w) / 2.0).clamp(a.side + pad, (a.win[0] - w - pad).max(a.side + pad));
         let y0 = if sel_rect[1] - gap - h >= reserve { sel_rect[1] - gap - h } else { (sel_rect[3] + gap).min(a.win[1] - h - pad) };
         let bar: Rect = [x0, y0, x0 + w, y0 + h];
-        ui.surface(id("bg"), bar, "float_bar");
+        let anim_bar = self.bar_rect.drive(0, bar, theme.transition("hover"), a.now);
+        let alpha = self.appear.drive_from(0, 0.0, 1.0, theme.transition("panel"), a.now);
+        let fading = alpha < 1.0;
+        let morphing = anim_bar != bar;
+        if fading {
+            ui.prims([Prim::Layer { clip: [0.0, 0.0, a.win[0], a.win[1]], alpha, transform: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0] }]);
+        }
+        ui.surface(id("bg"), anim_bar, "float_bar");
+        if morphing {
+            ui.prims([Prim::Clip { rect: anim_bar, radius: st.radius * d, corner: st.corner }]);
+        }
         let (left, top) = (bar[0] + pad, bar[1] + pad);
         let at = |x: f32, size: [f32; 2]| -> Rect {
             let y = top + (body_h - size[1]) / 2.0;
@@ -216,17 +305,15 @@ impl FloatBar {
                 }
             }
             Some(g) => {
-                // 面板高过一颗钮时返回箭头靠上，别飘在中间。
-                let back = if face.is_some() { [left, top, left + btn[0], top + btn[1]] } else { at(left, btn) };
+                // 面板带下面一行颜色（高过一颗钮）时返回箭头靠上，别飘在中间。
+                let back = if grid.as_ref().is_some_and(|p| p.pal.is_some()) { [left, top, left + btn[0], top + btn[1]] } else { at(left, btn) };
                 ui.icon_button_as(id("back"), back, Icon::ChevronLeft, "float_btn", Flags::default());
                 let x = left + btn[0] + pad;
                 match g {
-                    Group::Color => {
+                    Group::Color | Group::HeadingColor => {
                         let origin = [x, top];
                         ui.palette(id("pal"), origin, &pal);
-                        if self.sel.mode == Mode::Cards {
-                            ui.icon(ui.palette_cell_rect(origin, cols, 0), Icon::Follow, "float_btn");
-                        }
+                        ui.icon(ui.palette_cell_rect(origin, cols, 0), Icon::Follow, "float_btn");
                         for (k, (_, e)) in cells.iter().enumerate() {
                             if over(ui.palette_cell_rect(origin, cols, k)) {
                                 hovered = Some(e.clone());
@@ -253,71 +340,108 @@ impl FloatBar {
                         }
                     }
                     Group::Cover => {
-                        for (k, o) in opts.iter().enumerate() {
-                            let r = at(x + k as f32 * (btn[0] + pad), btn);
-                            let name = if let PatchEdit::Glyph(n) = &o.edit { n.as_deref() } else { None };
-                            self.glyph_button(ui, theme, id("opt").part(&k.to_string()), r, r, name, on(o.on));
-                            if over(r) {
-                                hovered = Some(o.edit.clone());
+                        let cur = self.sel.cover.as_ref();
+                        let is_auto = cur.is_some_and(|v| v.is_none());
+                        let is_mark = cur.is_some_and(|v| v.as_deref() == Some("mark"));
+                        let is_line = cur.is_some_and(|v| v.as_deref() == Some("line"));
+                        let is_custom = cur.is_some_and(|v| v.as_deref().is_some_and(|s| !matches!(s, "mark" | "line" | "text")));
+                        let step = item[0] + pad;
+                        ui.button_as(id("cover_pick"), at(x, item), Some(Icon::Image), "选图片", "float_item", on(is_custom));
+                        let choices = [
+                            (Icon::Board, "板内图", is_auto, PatchEdit::Cover(None)),
+                            (Icon::Marker, "荧光笔", is_mark, PatchEdit::Cover(Some("mark".into()))),
+                            (Icon::Text, "下划线", is_line, PatchEdit::Cover(Some("line".into()))),
+                        ];
+                        for (k, (icon, label, active, edit)) in choices.into_iter().enumerate() {
+                            let r = at(x + (k + 1) as f32 * step, item);
+                            ui.button_as(id("opt").part(&k.to_string()), r, Some(icon), label, "float_item", on(active));
+                            if over(r) && !active {
+                                hovered = Some(edit.clone());
                             }
+                            self.edits.push(edit);
                         }
-                        self.edits = opts.into_iter().map(|o| o.edit).collect();
                     }
-                    Group::Face => {
-                        let p = face.as_ref().expect("卡面层有面板");
+                    Group::Face | Group::Style => {
+                        let p = grid.as_ref().expect("面板已算");
                         let shift = |r: Rect| [r[0] + x, r[1] + top, r[2] + x, r[3] + top];
-                        for (k, o) in opts.iter().enumerate() {
-                            let r = shift(p.faces[k]);
-                            ui.captioned_capsule(id("opt").part(&k.to_string()), r, &o.name, sample_of(g, theme), &o.look, o.scale, on(o.on));
-                            if over(r) {
-                                hovered = Some(o.edit.clone());
+                        if let Some((_, opts)) = self.cached_opts.as_ref() {
+                            for (k, o) in opts.iter().enumerate() {
+                                let r = shift(p.faces[k]);
+                                ui.captioned_capsule(id("opt").part(&k.to_string()), r, &o.name, sample_of(g, o, theme), &o.look, o.scale, on(o.on));
+                                if over(r) {
+                                    hovered = Some(o.edit.clone());
+                                }
                             }
+                            self.edits = opts.iter().map(|o| o.edit.clone()).collect();
                         }
-                        self.edits = opts.into_iter().map(|o| o.edit).collect();
-                        let origin = [x + p.pal[0], top + p.pal[1]];
-                        ui.palette(id("pal"), origin, &pal_row);
-                        if self.sel.mode == Mode::Cards {
-                            ui.icon(ui.palette_cell_rect(origin, cols, 0), Icon::Follow, "float_btn");
-                        }
-                        for (k, (_, e)) in cells.iter().enumerate() {
-                            if over(ui.palette_cell_rect(origin, cols, k)) {
-                                hovered = Some(e.clone());
+                        if let Some(pal_pos) = p.pal {
+                            let origin = [x + pal_pos[0], top + pal_pos[1]];
+                            ui.palette(id("pal"), origin, &pal_row);
+                            let show_clear = g == Group::Face || style_color == kb_theme::FrameColor::Palette;
+                            if show_clear {
+                                ui.icon(ui.palette_cell_rect(origin, cols, 0), Icon::Follow, "float_btn");
                             }
+                            for (k, (_, e)) in cells.iter().enumerate() {
+                                if over(ui.palette_cell_rect(origin, cols, k)) {
+                                    hovered = Some(e.clone());
+                                }
+                            }
+                            if let Some(hue_rect) = p.hue {
+                                ui.hue_button(id("custom"), shift(hue_rect), "float_cap", Flags::default());
+                            }
+                            self.pal_at = self.edits.len();
+                            self.edits.extend(cells.into_iter().map(|(_, e)| e));
                         }
-                        ui.hue_button(id("custom"), shift(p.hue), "float_cap", Flags::default());
-                        self.pal_at = self.edits.len();
-                        self.edits.extend(cells.into_iter().map(|(_, e)| e));
                     }
                     _ => {
                         // 标题装饰的"标题"二字在选项格里放大一点，装饰才看得清（一级钮窄，不放大）。
                         let zoom = if g == Group::Heading { theme.float_bar.heading_scale } else { 1.0 };
-                        for (k, o) in opts.iter().enumerate() {
-                            let r = at(x + k as f32 * (cell[0] + pad), cell);
-                            ui.captioned_capsule(id("opt").part(&k.to_string()), r, &o.name, sample_of(g, theme), &o.look, o.scale * zoom, on(o.on));
-                            if over(r) {
-                                hovered = Some(o.edit.clone());
+                        if let Some((_, opts)) = self.cached_opts.as_ref() {
+                            for (k, o) in opts.iter().enumerate() {
+                                let r = at(x + k as f32 * (cell[0] + pad), cell);
+                                ui.captioned_capsule(id("opt").part(&k.to_string()), r, &o.name, sample_of(g, o, theme), &o.look, o.scale * zoom, on(o.on));
+                                if over(r) {
+                                    hovered = Some(o.edit.clone());
+                                }
                             }
+                            self.edits = opts.iter().map(|o| o.edit.clone()).collect();
                         }
-                        self.edits = opts.into_iter().map(|o| o.edit).collect();
                     }
                 }
             }
         }
-        ui.claim(bar);
+        if morphing {
+            ui.prims([Prim::Unclip]);
+        }
+        if fading {
+            ui.prims([Prim::Unlayer]);
+        }
+        ui.claim(anim_bar);
         self.shown = true;
         hovered
     }
 
-    /// 颜色那一格一格：卡多第一格"跟框走"（不写色），再是主题 `[float_bar] colors` 的区域色。
+    /// 颜色那一格一格：第一格"无色 / 恢复默认"（`Tint(None)`，卡片与白板均支持悬停预览清空与恢复默认色），再是主题 `[float_bar] colors` 的区域色。
     fn cells(&self, theme: &Theme) -> Vec<([f32; 4], PatchEdit)> {
-        let follow = (self.sel.mode == Mode::Cards).then(|| (Rgba::default().0, PatchEdit::Tint(None)));
+        let clear = std::iter::once((Rgba::default().0, PatchEdit::Tint(None)));
         let colors = theme.float_bar.colors.iter().map(|n| (theme.family(n).and_then(|f| f.get("solid")).unwrap_or_default().0, PatchEdit::Tint(Some(n.clone()))));
+        clear.chain(colors).collect()
+    }
+
+    /// 标题荧光笔 / 装饰的色格：第一格"跟卡走"（清掉 hl_tint），再是主题色板。
+    fn hl_cells(&self, theme: &Theme) -> Vec<([f32; 4], PatchEdit)> {
+        let follow = Some((Rgba::default().0, PatchEdit::HlTint(None)));
+        let colors = theme.float_bar.colors.iter().map(|n| (theme.family(n).and_then(|f| f.get("solid")).unwrap_or_default().0, PatchEdit::HlTint(Some(n.clone()))));
         follow.into_iter().chain(colors).collect()
     }
 
     /// 选项 e 是不是选区现在的颜色（选中的几张不一样就都不是）。
     fn is_current(&self, e: &PatchEdit) -> bool {
-        matches!(e, PatchEdit::Tint(t) if self.sel.tint.as_ref() == Some(t))
+        match e {
+            PatchEdit::Tint(t) => self.sel.tint.as_ref() == Some(t),
+            PatchEdit::HlTint(t) => self.sel.hl_tint.as_ref() == Some(t),
+            _ => false,
+        }
     }
 
     /// 一级的一颗钮：上面是当前值的小图（每组画法不同），底下一行短名字（`Group::label`）；"⋯"只画图标。
@@ -333,7 +457,7 @@ impl FloatBar {
                 let [cx, cy] = [(mini[0] + mini[2]) / 2.0, (mini[1] + mini[3]) / 2.0];
                 let [w, h] = ui.size("float_dot").map(|v| v / 2.0);
                 let tray = [cx - w, cy - h, cx + w, cy + h];
-                let rad = h / 3.0;
+                let rad = theme.ui_style("float_dot", &[]).radius * d;
                 let mut prims = vec![Prim::Fill { rect: tray, radius: rad, corner: 1.0, color: look.fill.0 }];
                 // 托盘没有边线（"无"样式）时用悬停胶囊那条细线勾出轮廓，免得浅色托盘融进浮条底。
                 let line = if look.stroke.width > 0.0 { look.stroke.clone() } else { theme.ui_style("float_cap_hover", &[]).stroke };
@@ -343,31 +467,34 @@ impl FloatBar {
             }
             Group::More => ui.icon_button_as(fid, r, Icon::More, "float_btn", flags),
             Group::Cover => {
-                let name = self.sel.glyph.clone().flatten();
+                let icon = match self.sel.cover.as_ref().and_then(|v| v.as_deref()) {
+                    Some("mark") => Icon::Marker,
+                    Some("line" | "text") => Icon::Text,
+                    _ => Icon::Image,
+                };
+                ui.button_as(fid, r, None, "", "float_btn", flags);
                 let art = ui.caption_rect(r);
-                self.glyph_button(ui, theme, fid, r, art, name.as_deref(), flags);
+                ui.icon(art, icon, "float_btn");
                 ui.caption(r, g.label());
             }
             _ => {
-                if let Some(o) = options::current(g, theme, &self.sel) {
-                    ui.captioned_capsule(fid, r, g.label(), sample_of(g, theme), &o.look, o.scale, flags);
+                let key = (theme.version, self.sel.serial);
+                if self.cached_current.as_ref().is_none_or(|(k, _)| *k != key) {
+                    let built = options::groups(self.sel.mode)
+                        .iter()
+                        .copied()
+                        .filter(|x| !matches!(x, Group::Color | Group::More | Group::Cover))
+                        .map(|x| (x, options::current(x, theme, &self.sel)))
+                        .collect();
+                    self.cached_current = Some((key, built));
+                }
+                if let Some((_, list)) = self.cached_current.as_ref()
+                    && let Some((_, Some(o))) = list.iter().find(|(x, _)| *x == g)
+                {
+                    ui.captioned_capsule(fid, r, g.label(), sample_of(g, o, theme), &o.look, o.scale, flags);
                 }
             }
         }
-    }
-
-    /// 封面的线图钮：线图用画在卡上同一个画法（kb-scene doodle）；没挑（None）画一个淡淡的空图框。
-    #[allow(clippy::too_many_arguments)]
-    fn glyph_button(&self, ui: &mut Ui, theme: &Theme, bid: UiId, r: Rect, art: Rect, name: Option<&str>, flags: Flags) {
-        let [size, line] = ui.size("float_glyph");
-        let at = [(art[0] + art[2] - size) / 2.0, (art[1] + art[3] - size) / 2.0];
-        let ink = theme.ui_style("float_btn", &[]).title.color.0;
-        let mut prims = Vec::new();
-        match name.and_then(|n| theme.doodle.get(n)) {
-            Some(g) => kb_scene::doodle::paint(&mut prims, g, at, size, &kb_scene::doodle::Ink { ink, paper: [0.0; 4], tint: None, width: line }),
-            None => kb_scene::pencil::ring(&mut prims, [at[0], at[1], at[0] + size, at[1] + size], size / 6.0, 1.0, [ink[0], ink[1], ink[2], ink[3] * 0.5], line),
-        }
-        ui.stroke_button(bid, r, "float_btn", prims, flags);
     }
 
     /// 指着的（或拖着自选色的、刚点的）选项 → 预览。变了才重做；预览只写在这里的内存里，不碰库。
@@ -415,8 +542,23 @@ impl FloatBar {
                         self.level = Some(Group::Pad);
                     } else if i == id("enter") {
                         out.push(Out::Act(Act::Enter));
+                    } else if i == id("cover_pick") {
+                        out.push(Out::PickCover);
                     } else if let Some(k) = (0..self.edits.len()).find(|k| i == id("opt").part(&k.to_string())) {
-                        edit = Some(self.edits[k].clone());
+                        // 在标题装饰栏再次点击当前全部选中项共享的"荧光笔"（或下划线 / 页签）：展开二级调色板选颜色；混合选区（self.sel.heading == None）首次点击应先统一套用该标题装饰。
+                        let picked = self.edits[k].clone();
+                        if self.level == Some(Group::Heading)
+                            && let PatchEdit::Heading(Some(ref name)) = picked
+                            && name != "none"
+                            && self.sel.heading.as_ref().is_some_and(|h| h.as_deref().unwrap_or("mark") == name.as_str())
+                        {
+                            self.level = Some(Group::HeadingColor);
+                            let color_name = self.sel.hl_tint.clone().flatten().or_else(|| self.sel.tint.clone().flatten()).unwrap_or_else(|| theme.global.sticky.clone());
+                            let c = theme.family(&color_name).and_then(|f| f.get("solid")).unwrap_or_default().0;
+                            self.hsv = rgb_hsv([c[0], c[1], c[2]]);
+                        } else if !matches!(&picked, PatchEdit::Cover(c) if self.sel.cover.as_ref() == Some(c)) {
+                            edit = Some(picked);
+                        }
                     } else if let Some(k) = (0..self.acts.len()).find(|k| i == id("act").part(&k.to_string())) {
                         out.push(Out::Act(self.acts[k]));
                     }
@@ -428,7 +570,8 @@ impl FloatBar {
                     } else {
                         self.hsv[0] = v[0];
                     }
-                    let e = PatchEdit::Tint(Some(rgb_hex(hsv_rgb(self.hsv))));
+                    let hex = rgb_hex(hsv_rgb(self.hsv));
+                    let e = if self.level == Some(Group::HeadingColor) { PatchEdit::HlTint(Some(hex)) } else { PatchEdit::Tint(Some(hex)) };
                     if released {
                         self.sliding = None;
                         edit = Some(e);

@@ -150,9 +150,33 @@ impl<'a> Work<'a> {
         for n in touched.into_iter().filter(|n| !by_user.contains(n)) {
             self.reconcile(n);
         }
-        self.hold_still();
+        // 原先是框（有子项）的实例被搬空或删空子卡后，保持为子白板（kind = group）并留住白板宽，不退化成普通卡片。
+        self.keep_emptied_boards(&inst);
         self.follow_members();
+        self.hold_still();
         Ok(())
+    }
+
+    fn keep_emptied_boards(&mut self, inst: &[(Option<Instance>, Option<Instance>)]) {
+        let mut old_parents: Vec<Id> = inst
+            .iter()
+            .filter_map(|(before, after)| {
+                let p = before.as_ref()?.parent?;
+                (after.as_ref().is_none_or(|a| a.parent != Some(p))).then_some(p)
+            })
+            .collect();
+        old_parents.sort();
+        old_parents.dedup();
+        for p in old_parents {
+            let Some(parent_inst) = self.instance(p) else { continue };
+            if !self.kids_of(Some(p)).is_empty() {
+                continue;
+            }
+            let node_id = parent_inst.node;
+            if self.note(node_id).is_some_and(|n| !kb_domain::board::is_board(&n.node)) {
+                self.edit_note(node_id, |n| n.node.kind = kb_domain::board::KIND.into());
+            }
+        }
     }
 
     /// 空间 `from`（框的实例）里的笔迹和组件换到 `to`（None = 根空间），点按两个空间的几何换算。
@@ -295,11 +319,11 @@ impl<'a> Work<'a> {
         self.set_instance(Instance { parent: Some(f.id), region: f.region, pos, ..inst });
     }
 
-    /// 第 5 条：框里的东西在世界里不动。框的中心是子项外接框的中心（kb-layout `space.rs` 现算），子项一变它就跟着变，
-    /// 框里没被拖的兄弟会整体滑开、被拖的只走一半（像被弹回去）。所以子项变了的框，中心在子项坐标里挪了多少，
-    /// 框在父级里的位置就照比例挪多少：框只是长大或缩小，不推、不重排兄弟（用户亲手放的位置只有用户改）。
-    /// 只看这次改了父级（前或后）的实例所在的那串框，从深到浅：里层框的位置一补，外层框的子项就变了，轮到它时接着补。
-    /// 这次才变成框或不再是框的不补（没有"原来的中心"可对）。
+    /// 第 5 条：白板只扩大不缩小、里面的东西在世界里不动。
+    /// 卡片移入/移出/在框内移动时，取"改动前框的矩形"与"当前子项外接框（含留白）"的并集作为新尺寸并写回 `size`：
+    /// 卡片留在框内或移出框时，并集就是旧矩形（大小和位置完全不变）；卡片超出某条边时，只向那一侧扩大，
+    /// 同步调整框中心并把框内直接子项（实例、笔迹、组件）平移 `-new_origin`，让框的局部 `[0, 0]` 始终对准新中心、
+    /// 所有留在框里的内容在世界坐标里纹丝不动。
     fn hold_still(&mut self) {
         let mut seeds: Vec<Id> = Vec::new();
         for c in &self.changes {
@@ -317,30 +341,118 @@ impl<'a> Work<'a> {
         }
         let mut order: Vec<(usize, Id)> = depth.iter().map(|(&id, &d)| (d, id)).collect();
         order.sort_by(|a, b| b.cmp(a));
-        let scale = self.cfg.geometry().scale;
+        let g = self.cfg.geometry();
+        let scale = g.scale;
         for (_, id) in order {
             let Some(it) = self.instance(id) else { continue };
-            let (Some(now), Some(was)) = (self.origin_of(id, true), self.origin_of(id, false)) else { continue };
-            let d = [now[0] - was[0], now[1] - was[1]];
-            if d[0].abs() < 1e-9 && d[1].abs() < 1e-9 {
+            let Some(was) = self.frame_of(id, false) else { continue };
+            let resized = self.snap_instance(id).is_some_and(|b| b.size != it.size);
+            if resized {
+                let Some(now) = self.frame_of(id, true) else { continue };
+                let d = [now.origin[0] - was.origin[0], now.origin[1] - was.origin[1]];
+                if d[0].abs() >= 1e-9 || d[1].abs() >= 1e-9 {
+                    let pos = [it.pos[0] + d[0] * scale, it.pos[1] + d[1] * scale];
+                    self.set_instance(Instance { pos, ..it });
+                }
                 continue;
             }
-            let pos = [it.pos[0] + d[0] * scale, it.pos[1] + d[1] * scale];
-            self.set_instance(Instance { pos, ..it });
+            let kids = self.kids_of(Some(id));
+            if kids.is_empty() {
+                if it.size != Some(was.size) {
+                    self.set_instance(Instance { size: Some(was.size), ..it });
+                }
+                continue;
+            }
+            let sp = self.subtree(id, true);
+            let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+            for &k in &kids {
+                let Some(ki) = self.instance(k) else { continue };
+                let z = sp.size(k);
+                for a in 0..2 {
+                    lo[a] = lo[a].min(ki.pos[a] - z[a] / 2.0);
+                    hi[a] = hi[a].max(ki.pos[a] + z[a] / 2.0);
+                }
+            }
+            let pad = g.pad_for(it.pad);
+            let old_half = [was.size[0] / (2.0 * scale), was.size[1] / (2.0 * scale)];
+            let old_lo = [was.origin[0] - old_half[0], was.origin[1] - old_half[1]];
+            let old_hi = [was.origin[0] + old_half[0], was.origin[1] + old_half[1]];
+            let need_lo = [lo[0] - pad / scale, lo[1] - pad / scale];
+            let need_hi = [hi[0] + pad / scale, hi[1] + pad / scale];
+            let u_lo = [old_lo[0].min(need_lo[0]), old_lo[1].min(need_lo[1])];
+            let u_hi = [old_hi[0].max(need_hi[0]), old_hi[1].max(need_hi[1])];
+            let new_size = [((u_hi[0] - u_lo[0]) * scale).max(g.slot[0]), ((u_hi[1] - u_lo[1]) * scale).max(g.slot[1])];
+            let new_origin = [(u_lo[0] + u_hi[0]) / 2.0, (u_lo[1] + u_hi[1]) / 2.0];
+            let d = [new_origin[0] - was.origin[0], new_origin[1] - was.origin[1]];
+            let new_pos = [it.pos[0] + d[0] * scale, it.pos[1] + d[1] * scale];
+            let moved = d[0].abs() >= 1e-9 || d[1].abs() >= 1e-9;
+            let sized = it.size.is_none_or(|s| (s[0] - new_size[0]).abs() >= 1e-9 || (s[1] - new_size[1]).abs() >= 1e-9);
+            if moved || sized {
+                self.set_instance(Instance { pos: new_pos, size: Some(new_size), ..it });
+            }
+            if new_origin[0].abs() >= 1e-9 || new_origin[1].abs() >= 1e-9 {
+                self.shift_contents(id, [-new_origin[0], -new_origin[1]]);
+            }
         }
     }
 
-    /// 框的中心落在子项坐标里的哪一点；不是框就是 None。只拿它自己这棵子树算，不算整个库（B-S19）。
-    /// `now`：按这次改动后的样子；否则按改动前的快照。
-    fn origin_of(&mut self, id: Id, now: bool) -> Option<[f64; 2]> {
+    /// 把框 `frame` 里所有直接子项（实例、笔迹、组件）的局部坐标整体平移 `delta`，保持它们在世界里的位置不变。
+    fn shift_contents(&mut self, frame: Id, delta: [f64; 2]) {
+        for k in self.kids_of(Some(frame)) {
+            if let Some(ki) = self.instance(k) {
+                let pos = [ki.pos[0] + delta[0], ki.pos[1] + delta[1]];
+                self.set_instance(Instance { pos, ..ki });
+            }
+        }
+        let mut seen_strokes = HashSet::new();
+        let mut seen_comps = HashSet::new();
+        for c in &mut self.changes {
+            match c {
+                Change::Stroke { after: Some(s), .. } if s.parent == Some(frame) => {
+                    s.remap(|q| [q[0] + delta[0], q[1] + delta[1]]);
+                    seen_strokes.insert(s.id);
+                }
+                Change::Stroke { before: Some(s), after: None } => _ = seen_strokes.insert(s.id),
+                Change::Component { after: Some(c), .. } if c.parent == Some(frame) => {
+                    c.pos = [c.pos[0] + delta[0], c.pos[1] + delta[1]];
+                    seen_comps.insert(c.id);
+                }
+                Change::Component { before: Some(c), after: None } => _ = seen_comps.insert(c.id),
+                _ => {}
+            }
+        }
+        let strokes: Vec<Stroke> = self.snap.strokes.values().filter(|s| s.parent == Some(frame) && !seen_strokes.contains(&s.id)).cloned().collect();
+        for s in strokes {
+            let mut n = s.clone();
+            n.remap(|q| [q[0] + delta[0], q[1] + delta[1]]);
+            self.changes.push(Change::Stroke { before: Some(s), after: Some(n) });
+        }
+        let comps: Vec<kb_domain::Component> = self.snap.components.values().filter(|c| c.parent == Some(frame) && !seen_comps.contains(&c.id)).cloned().collect();
+        for c in comps {
+            let n = kb_domain::Component { pos: [c.pos[0] + delta[0], c.pos[1] + delta[1]], ..c.clone() };
+            self.changes.push(Change::Component { before: Some(c), after: Some(n) });
+        }
+    }
+
+    /// 只算 `id` 这一棵子树的几何（B-S19）。`now`：按这次改动后的样子；否则按改动前的快照。
+    fn subtree(&mut self, id: Id, now: bool) -> Spaces {
         let (mut items, mut seen, mut stack) = (Vec::new(), HashSet::new(), vec![id]);
         while let Some(x) = stack.pop() {
             let i = if now { self.instance(x) } else { self.snap_instance(x).cloned() };
             let Some(i) = i.filter(|_| seen.insert(x)) else { continue };
-            items.push(Item::of(self.snap, &i));
+            let frame = if now {
+                self.note(i.node).is_some_and(|n| kb_domain::board::is_board(&n.node))
+            } else {
+                self.snap.nodes.get(&i.node).is_some_and(kb_domain::board::is_board)
+            };
+            items.push(Item { id: i.id, parent: i.parent, pos: i.pos, size: i.size, pad: i.pad, frame });
             stack.extend(if now { self.kids_of(Some(x)) } else { self.old_kids_of(x) });
         }
-        Spaces::new(&items, self.cfg.geometry()).frame(id).map(|f| f.origin)
+        Spaces::new(&items, self.cfg.geometry())
+    }
+
+    fn frame_of(&mut self, id: Id, now: bool) -> Option<kb_layout::space::Frame> {
+        self.subtree(id, now).frame(id).copied()
     }
 
     fn old_kids_of(&mut self, frame: Id) -> Vec<Id> {

@@ -5,9 +5,9 @@
 //! 摆放只有 `column`、`pages` 两处（纯函数）；页面坐标（PDF 用户空间，点，原点左下）和屏幕的换算只在 `to_screen` / `to_page`。
 
 use kb_ui::geom::contains;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use kb_domain::Id;
+use kb_domain::{Id, Snapshot, page_anchor::{At, PageAnchor}};
 use kb_motion::Motion;
 use kb_reader::{TextLayer, Tile};
 use kb_scene::draw::{Prim, Rect};
@@ -100,7 +100,11 @@ enum ReadTool {
     Eraser,
 }
 
-/// 页上手绘/荧光笔批注（存 PDF 页面坐标，随滚动和缩放保持对齐）。
+/// 正下方悬浮阅读工具栏的按钮个数：选字、框选、荧光笔、画笔、橡皮擦。
+const DOCK_TOOLS: usize = 5;
+
+/// 页上手绘/荧光笔批注（存 PDF 页面坐标，随滚动和缩放保持对齐；持久化走 `draw` / `erase` 命令与 `PageAnchor::Pdf`）。
+#[derive(Clone)]
 struct InkStroke {
     page: u32,
     highlighter: bool,
@@ -128,9 +132,12 @@ pub struct Reading {
     pub full: bool,
     /// 当前阅读工具（正下方悬浮工具栏切换）。
     tool: ReadTool,
-    /// 书页上的荧光笔与画笔笔迹（页面坐标），以及正在画的那一笔。
-    strokes: Vec<InkStroke>,
+    /// 正在画的那一笔，以及松手后等待新快照到达前的乐观笔迹队列（支持连续快速落笔而不互相覆盖或闪烁）。
     live_stroke: Option<InkStroke>,
+    pending_draw: Vec<(u64, InkStroke)>,
+    /// 橡皮擦本次拖动扫中的持久化笔迹，以及松手等待新快照到达前的乐观隐藏队列。
+    erasing: HashSet<Id>,
+    pending_erase: Vec<(u64, HashSet<Id>)>,
     /// 正下方悬浮工具栏的矩形（按在条上不算在书页上画）。
     dock_rect: Option<Rect>,
     /// 右侧白板选择：本书专属白板 / 主白板 / 任意子白板。
@@ -154,11 +161,11 @@ pub struct Reading {
     measure: Measure,
 }
 
-/// 这一帧画完的结果：还要不要接着画、看得见的页（要文字层）、回车摘下的。
+/// 这一帧画完的结果：还要不要接着画、看得见的页（要文字层）、本帧产生的持久化请求（回车摘录 / 批注笔迹 / 橡皮擦）。
 pub struct Drawn {
     pub busy: bool,
     pub visible: Vec<u32>,
-    pub excerpt: Option<Request>,
+    pub requests: Vec<Request>,
 }
 
 /// 顶栏 / 工具栏点击结果：回书架、摘录请求（以及是否立即打开批注）、切换右侧白板。
@@ -174,8 +181,10 @@ impl Reading {
             book,
             full: false,
             tool: ReadTool::Select,
-            strokes: Vec::new(),
             live_stroke: None,
+            pending_draw: Vec::new(),
+            erasing: HashSet::new(),
+            pending_erase: Vec::new(),
             dock_rect: None,
             target: BoardTarget::Book,
             board_btn: [0.0; 4],
@@ -194,13 +203,24 @@ impl Reading {
         }
     }
 
-    pub fn has_sel(&self) -> bool {
-        self.sel.is_some()
-    }
-
-    pub fn clear_sel(&mut self) {
-        self.sel = None;
-        self.drag = None;
+    /// 阅读页里的分层 Esc：先关右侧白板菜单 → 再清选区 → 再把荧光笔/画笔/橡皮擦/框选退回选字 → 返回 false 表示可以退回书架。
+    pub fn escape(&mut self) -> bool {
+        if self.board_menu.close() {
+            return true;
+        }
+        if self.sel.is_some() {
+            self.sel = None;
+            self.drag = None;
+            return true;
+        }
+        if self.tool != ReadTool::Select {
+            self.tool = ReadTool::Select;
+            self.live_stroke = None;
+            self.erasing.clear();
+            self.drag = None;
+            return true;
+        }
+        false
     }
 
     /// 回跳到这张摘录：滚到那一页、那几个矩形，标记重写一遍。
@@ -262,6 +282,9 @@ impl Reading {
         let shown: Vec<Rect> = laid.iter().map(|l| [l[0], l[1] - self.scroll, l[2], l[3] - self.scroll]).collect();
         let visible: Vec<u32> = (0..shown.len() as u32).filter(|&k| shown[k as usize][3] > 0.0 && shown[k as usize][1] < f.win[1]).collect();
 
+        self.pending_draw.retain(|(rev, _)| *rev == f.snap.rev);
+        self.pending_erase.retain(|(rev, _)| *rev == f.snap.rev);
+        let mut requests = Vec::new();
         // 书页交互：按工具栏、顶栏、动作钮都不触发书页拖动；按工具分别处理选字、框选、荧光笔、画笔、橡皮擦。
         let on_action = |p: [f32; 2]| {
             self.take.is_some_and(|t| contains(t, p))
@@ -269,7 +292,7 @@ impl Reading {
                 || self.dock_rect.is_some_and(|dk| contains(dk, p))
         };
         let page_at = |p: [f32; 2]| visible.iter().copied().find(|&k| contains(shown[k as usize], p));
-        let top_bar_h = (r.top * 0.85) * d;
+        let top_bar_h = (r.top * r.top_bar_ratio) * d;
         if f.input.pressed
             && let Some(p) = over
         {
@@ -278,6 +301,7 @@ impl Reading {
             } else if p[1] > top_bar_h && !on_action(p) {
                 self.sel = None;
                 self.live_stroke = None;
+                self.erasing.clear();
                 if let Some(k) = page_at(p) {
                     let from = to_page(shown[k as usize], sizes[k as usize], p);
                     match self.tool {
@@ -286,7 +310,7 @@ impl Reading {
                             self.drag = Some(Drag { page: k, from, start: p, tool: self.tool });
                         }
                         ReadTool::Eraser => {
-                            erase_near(&mut self.strokes, k, from);
+                            hit_pdf_strokes(f.snap, self.book.id, k, from, r.eraser_pt, &mut self.erasing);
                             self.drag = Some(Drag { page: k, from, start: p, tool: ReadTool::Eraser });
                         }
                         ReadTool::Crop => {
@@ -308,13 +332,13 @@ impl Reading {
                 match g.tool {
                     ReadTool::Highlighter | ReadTool::Pen => {
                         if let Some(st) = self.live_stroke.as_mut()
-                            && st.points.last().is_none_or(|last| (last[0] - to[0]).hypot(last[1] - to[1]) > 1.5)
+                            && st.points.last().is_none_or(|last| (last[0] - to[0]).hypot(last[1] - to[1]) > r.ink_step)
                         {
                             st.points.push(to);
                         }
                     }
                     ReadTool::Eraser => {
-                        erase_near(&mut self.strokes, g.page, to);
+                        hit_pdf_strokes(f.snap, self.book.id, g.page, to, r.eraser_pt, &mut self.erasing);
                     }
                     ReadTool::Crop => {
                         let far = (p[0] - g.start[0]).hypot(p[1] - g.start[1]) > r.drag * d;
@@ -323,7 +347,7 @@ impl Reading {
                             let y0 = g.from[1].min(to[1]).clamp(0.0, sizes[k][1]);
                             let x1 = g.from[0].max(to[0]).clamp(0.0, sizes[k][0]);
                             let y1 = g.from[1].max(to[1]).clamp(0.0, sizes[k][1]);
-                            if x1 - x0 > 4.0 && y1 - y0 > 4.0 {
+                            if x1 - x0 > r.crop_min && y1 - y0 > r.crop_min {
                                 let label = format!("第 {} 页框选摘录", g.page + 1);
                                 self.sel = Some(Sel { page: g.page, rects: vec![[x0, y0, x1 - x0, y1 - y0]], text: label.clone(), quote: label });
                             }
@@ -345,11 +369,26 @@ impl Reading {
             if let Some(st) = self.live_stroke.take()
                 && st.points.len() >= 2
             {
-                self.strokes.push(st);
+                let brush = if st.highlighter { "highlighter" } else { "pen" };
+                let pts: Vec<[f64; 3]> = st.points.iter().map(|p| [f64::from(p[0]), f64::from(p[1]), 1.0]).collect();
+                let anchor = PageAnchor { note: self.book.id, at: At::Pdf { page: st.page }, home: [0.0, 0.0] };
+                requests.push(Request::Draw(json!({ "brush": brush, "points": pts, "page": anchor })));
+                self.pending_draw.push((f.snap.rev, st));
+            }
+            if !self.erasing.is_empty() {
+                let ids: HashSet<Id> = std::mem::take(&mut self.erasing);
+                let mut list: Vec<Id> = ids.iter().copied().collect();
+                list.sort();
+                requests.push(Request::Erase(list));
+                self.pending_erase.push((f.snap.rev, ids));
             }
             self.drag = None;
         }
-        let excerpt = if f.input.key(Key::Enter) { self.excerpt(f.snap) } else { None };
+        if f.input.key(Key::Enter)
+            && let Some(req) = self.excerpt(f.snap)
+        {
+            requests.push(req);
+        }
 
         // 回跳的那一笔写到哪了（0 → 1）。
         let flash = self.flash.map(|n| (n, self.flashing.drive_from(0, 0.0, 1.0, theme.transition("excerpt_flash"), f.now)));
@@ -371,8 +410,9 @@ impl Reading {
         let desk = theme.global.background.0;
         let paper_st = theme.ui_style("page_paper", &[]);
         // 荧光笔与画笔的颜色取自主题色板（sun 暖黄荧光笔、vermilion/mark 朱红画笔）。
-        let hl_color = theme.family("sun").and_then(|fam| fam.get("solid")).map_or([0.98, 0.85, 0.25, 0.36], |c| [c.0[0], c.0[1], c.0[2], 0.38]);
+        let hl_color = theme.family("sun").and_then(|fam| fam.get("solid")).unwrap_or(r.mark).alpha(r.hl_alpha[0]);
         let pen_color = r.mark.0;
+        let hidden_erase = |id: &Id| self.erasing.contains(id) || self.pending_erase.iter().any(|(_, set)| set.contains(id));
         ui.prims([Prim::Fill { rect: area, radius: 0.0, corner: 1.0, color: desk }, Prim::Clip { rect: area, radius: 0.0, corner: 1.0 }]);
         let src_id = self.book.id.to_string();
         for &k in &visible {
@@ -394,10 +434,26 @@ impl Reading {
                     underline(&mut items, r, &screen, p, d);
                 }
             }
-            for st in self.strokes.iter().chain(self.live_stroke.as_ref()).filter(|s| s.page == k && s.points.len() >= 2) {
+            let scale = (rc[2] - rc[0]) / size[0];
+            let style_of = |is_hl: bool| {
+                if is_hl {
+                    (hl_color, (r.hl_width[0] * scale).max(r.hl_width[1] * d))
+                } else {
+                    (pen_color, (r.pen_width[0] * scale).max(r.pen_width[1] * d))
+                }
+            };
+            for st in f.snap.strokes.values().filter(|s| {
+                !hidden_erase(&s.id)
+                    && s.points.len() >= 2
+                    && s.page.as_ref().is_some_and(|p| p.note == self.book.id && p.at == At::Pdf { page: k })
+            }) {
+                let pts: Vec<[f32; 2]> = st.points.iter().map(|pt| to_screen(rc, size, [pt[0] as f32, pt[1] as f32])).collect();
+                let (color, width) = style_of(st.tool == "highlighter");
+                items.push(Prim::Line { points: pts, color, width });
+            }
+            for st in self.pending_draw.iter().map(|(_, s)| s).chain(self.live_stroke.as_ref()).filter(|s| s.page == k && s.points.len() >= 2) {
                 let pts: Vec<[f32; 2]> = st.points.iter().map(|pt| to_screen(rc, size, *pt)).collect();
-                let scale = (rc[2] - rc[0]) / size[0];
-                let (color, width) = if st.highlighter { (hl_color, (14.0 * scale).max(8.0 * d)) } else { (pen_color, (2.2 * scale).max(1.8 * d)) };
+                let (color, width) = style_of(st.highlighter);
                 items.push(Prim::Line { points: pts, color, width });
             }
             if let Some(s) = self.sel.as_ref().filter(|s| s.page == k) {
@@ -420,7 +476,7 @@ impl Reading {
         let half_r = [right_edge - w, b[1], right_edge, b[3]];
         let zoom_r = [half_r[0] - gap - w, b[1], half_r[0] - gap, b[3]];
         let board_label = self.target.label();
-        let board_w = (crate::paint::width(&mut self.measure, theme, board_label, &theme.ui_style("read_pages", &[]).title) * d + w).clamp(w * 2.2, w * 4.5);
+        let board_w = (crate::paint::width(&mut self.measure, theme, board_label, &theme.ui_style("read_pages", &[]).title) * d + w).clamp(w * r.board_btn[0], w * r.board_btn[1]);
         let board_r = [zoom_r[0] - gap - board_w, b[1], zoom_r[0] - gap, b[3]];
         self.board_btn = board_r;
         let [pw, ph] = theme.ui_style("read_pages", &[]).size.map(|v| v * d);
@@ -443,7 +499,7 @@ impl Reading {
         // 正下方悬浮阅读工具栏（同编辑页 page_pen 风格）：选字 · 框选 · 荧光笔 · 画笔 · 橡皮擦。
         let btn = ui.size("toolbar_tool");
         let pad = theme.ui_style("page_pen", &[]).padding * d;
-        let dock_w = pad + 5.0 * (btn[0] + pad);
+        let dock_w = pad + DOCK_TOOLS as f32 * (btn[0] + pad);
         let dock_h = btn[1] + pad * 2.0;
         let dock_x = (area[0] + area[2] - dock_w) / 2.0;
         let dock_y = area[3] - dock_h - theme.ui.page.bar_gap * d;
@@ -460,18 +516,20 @@ impl Reading {
         // 荧光笔图标：斜置暖黄半透明荧光笔带，一眼识别。
         let hc = cell(2);
         let (hx, hy) = ((hc[0] + hc[2]) / 2.0, (hc[1] + hc[3]) / 2.0);
+        let [hdx, hdy, hw] = r.hl_icon;
         let hl_icon = vec![
-            Prim::Line { points: vec![[hx - 6.0 * d, hy + 4.0 * d], [hx + 6.0 * d, hy - 4.0 * d]], color: [hl_color[0], hl_color[1], hl_color[2], 0.85], width: 7.0 * d },
+            Prim::Line { points: vec![[hx - hdx * d, hy + hdy * d], [hx + hdx * d, hy - hdy * d]], color: [hl_color[0], hl_color[1], hl_color[2], r.hl_alpha[1]], width: hw * d },
         ];
         ui.stroke_button(id("tool_hl"), hc, "toolbar_tool", hl_icon, is_on(ReadTool::Highlighter));
         // 画笔图标：朱红手绘波浪笔触。
         let pc = cell(3);
         let (px0, py0) = ((pc[0] + pc[2]) / 2.0, (pc[1] + pc[3]) / 2.0);
+        let [pdx0, pdx1, pdy, pw] = r.pen_icon;
         let pen_icon = vec![
             Prim::Line {
-                points: vec![[px0 - 7.0 * d, py0 + 3.0 * d], [px0 - 2.0 * d, py0 - 3.0 * d], [px0 + 3.0 * d, py0 + 3.0 * d], [px0 + 7.0 * d, py0 - 3.0 * d]],
+                points: vec![[px0 - pdx0 * d, py0 + pdy * d], [px0 - pdx1 * d, py0 - pdy * d], [px0 + pdx1 * d, py0 + pdy * d], [px0 + pdx0 * d, py0 - pdy * d]],
                 color: pen_color,
-                width: 2.0 * d,
+                width: pw * d,
             },
         ];
         ui.stroke_button(id("tool_pen"), pc, "toolbar_tool", pen_icon, is_on(ReadTool::Pen));
@@ -488,7 +546,7 @@ impl Reading {
         if flash.is_some_and(|(_, p)| p >= 1.0) {
             self.flash = None;
         }
-        Drawn { busy, visible, excerpt }
+        Drawn { busy, visible, requests }
     }
 
     /// 顶栏、正下方悬浮工具栏、"摘"/"注"钮、右侧白板菜单点了什么。
@@ -541,9 +599,29 @@ impl Reading {
     }
 }
 
-/// 橡皮擦：擦除该页上距离点击/拖动位置 16pt 以内的手绘或荧光笔笔迹。
-fn erase_near(strokes: &mut Vec<InkStroke>, page: u32, at: [f32; 2]) {
-    strokes.retain(|s| s.page != page || s.points.iter().all(|p| (p[0] - at[0]).hypot(p[1] - at[1]) > 16.0));
+/// 点 p 到线段 ab 的最短距离（PDF 点）。
+fn point_to_seg(p: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let len2 = dx * dx + dy * dy;
+    let t = if len2 > 1e-6 { (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
+    (p[0] - (a[0] + dx * t)).hypot(p[1] - (a[1] + dy * t))
+}
+
+/// 橡皮擦：收集该页上任意线段距离点击/拖动位置 `radius`（PDF 点）以内的持久化手绘或荧光笔笔迹 id。
+fn hit_pdf_strokes(snap: &Snapshot, book: Id, page: u32, at: [f32; 2], radius: f32, hit: &mut HashSet<Id>) {
+    for st in snap.strokes.values() {
+        if !st.page.as_ref().is_some_and(|p| p.note == book && p.at == At::Pdf { page }) {
+            continue;
+        }
+        let touched = if st.points.len() >= 2 {
+            st.points.windows(2).any(|w| point_to_seg(at, [w[0][0] as f32, w[0][1] as f32], [w[1][0] as f32, w[1][1] as f32]) <= radius)
+        } else {
+            st.points.iter().any(|p| (p[0] as f32 - at[0]).hypot(p[1] as f32 - at[1]) <= radius)
+        };
+        if touched {
+            hit.insert(st.id);
+        }
+    }
 }
 
 /// 摘过的字下面一笔朱红细线：贴着每行底下 line[1]，中间最粗 line[0]、首尾收细；p < 1 时只写到全长的 p（回跳那一下）。
@@ -574,5 +652,35 @@ fn crops(items: &mut Vec<Prim>, r: &ReadRule, s: Rect, d: f32) {
     let (len, w) = (r.crop[0] * d, r.crop[1] * d);
     for (x, y, dx, dy) in [(s[0], s[1], 1.0, 1.0), (s[2], s[1], -1.0, 1.0), (s[0], s[3], 1.0, -1.0), (s[2], s[3], -1.0, -1.0)] {
         items.push(Prim::Line { points: vec![[x + dx * len, y], [x, y], [x, y + dy * len]], color: r.mark.0, width: w });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use kb_domain::Stroke;
+
+    use super::*;
+
+    /// P0-11：PDF 橡皮擦按点到线段距离命中（快速直线荧光笔中段也能擦中），且严格隔离页码与书本。
+    #[test]
+    fn pdf_eraser_hits_stroke_segments_and_isolates_pages() {
+        let book = Id(10);
+        let mut st = Stroke::new(Id(1), Id(0), "highlighter", vec![[0.0, 100.0, 1.0], [200.0, 100.0, 1.0]]);
+        st.page = Some(PageAnchor { note: book, at: At::Pdf { page: 1 }, home: [0.0, 0.0] });
+        let snap = Snapshot { strokes: [(st.id, st)].into(), ..Snapshot::default() };
+
+        let mut hit = HashSet::new();
+        // 线段中点（距两端点各 100pt）必须被半径 10pt 的橡皮擦命中。
+        hit_pdf_strokes(&snap, book, 1, [100.0, 104.0], 10.0, &mut hit);
+        assert!(hit.contains(&Id(1)));
+
+        // 其他页码或远离线段不命中。
+        let mut other_page = HashSet::new();
+        hit_pdf_strokes(&snap, book, 0, [100.0, 100.0], 10.0, &mut other_page);
+        assert!(other_page.is_empty());
+
+        let mut far = HashSet::new();
+        hit_pdf_strokes(&snap, book, 1, [100.0, 130.0], 10.0, &mut far);
+        assert!(far.is_empty());
     }
 }

@@ -69,8 +69,15 @@ impl Field for Rgba {
 }
 
 impl Blend for Rgba {
+    /// 按预乘透明度插值：从透明（如 `$clear` 带深色 RGB）过渡到浅色底时只变透明度，不混出暗灰残影。
     fn blend(&self, to: &Self, f: &mut dyn FnMut(f32, f32) -> f32) -> Self {
         let (a, b) = (self.0, to.0);
-        Rgba([f(a[0], b[0]), f(a[1], b[1]), f(a[2], b[2]), f(a[3], b[3])])
+        let (a0, a1) = (a[3], b[3]);
+        let alpha = f(a0, a1);
+        if alpha <= 0.0 {
+            return Rgba([0.0, 0.0, 0.0, 0.0]);
+        }
+        let mut c = |i: usize| (f(a[i] * a0, b[i] * a1) / alpha).clamp(0.0, 1.0);
+        Rgba([c(0), c(1), c(2), alpha.clamp(0.0, 1.0)])
     }
 }

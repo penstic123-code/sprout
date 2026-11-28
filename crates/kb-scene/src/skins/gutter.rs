@@ -22,7 +22,7 @@ impl Decoration for Gutter {
     fn area(&self, a: Rect, b: &Geo, _: &NodeStyle, _: &Info) -> Rect {
         if on(b) { [b.rect[0] + b.band, a[1], a[2], a[3]] } else { a }
     }
-    fn inside(&self, p: &mut Painter, b: &Geo, s: &NodeStyle, _: &Info) {
+    fn inside(&self, p: &mut Painter, b: &Geo, s: &NodeStyle, c: &Info) {
         if !on(b) {
             return;
         }
@@ -33,11 +33,14 @@ impl Decoration for Gutter {
         strip.line(x0, y0 + r).arc(x0 + r, y0 + r, r, PI, PI * 1.5);
         p.fill(&strip.close().done(), s.fill2, FillMode::Solid);
         p.line(&polyline(&[[x, y0], [x, y1]], false), s.stroke.color, s.stroke.width * b.k * 0.6, [0.0, 0.0], 130);
-        if !shown(&s.body) {
+        if !shown(&s.body) || c.text_alpha <= 0.0 {
             return;
         }
         let lh = s.body.line(b.k);
-        let ts = TextStyle { line_height: s.body.size * s.body.line_height / s.tag.size, ..s.tag };
+        if lh <= 0.5 || !lh.is_finite() {
+            return;
+        }
+        let ts = TextStyle { opacity: s.tag.opacity * c.text_alpha, line_height: s.body.size * s.body.line_height / s.tag.size, ..s.tag };
         let mut y = y0 + b.r * 0.29 + b.pad;
         let mut i = 1;
         while y + lh < y1 - b.pad * 0.5 {

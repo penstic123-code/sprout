@@ -27,7 +27,7 @@ struct Args {
 /// 包含必须是 DAG：从 `start` 沿包含边能走到 `goal` 就是环。邻接表只建一次，不用每访问一个节点就扫全部关系。
 pub fn reaches(snap: &Snapshot, start: Id, goal: Id) -> bool {
     let mut kids: HashMap<Id, Vec<Id>> = HashMap::new();
-    for r in snap.relations.iter().filter(|r| r.kind == RelationKind::Contains) {
+    for r in snap.relations.iter().filter(|r| r.kind == RelationKind::Contains && r.status != RelationStatus::Rejected) {
         kids.entry(r.from).or_default().push(r.to);
     }
     let mut seen = HashSet::from([start]);
@@ -84,11 +84,15 @@ impl Command for Connect {
             if after.relations.len() == before.relations.len() {
                 return Err("没有这条关系".into());
             }
-            return Ok(Plan::write(vec![Change::Note { before: Some(before), after: Some(after) }], json!({ "from": from, "to": to, "removed": true })));
+            let mut changes = vec![Change::Note { before: Some(before), after: Some(after) }];
+            if let Some(b) = cx.snap.bends.get(&kb_domain::Bend::id_of(from, to, &kind)) {
+                changes.push(Change::Bend { before: Some(b.clone()), after: None });
+            }
+            return Ok(Plan::write(changes, json!({ "from": from, "to": to, "removed": true })));
         }
         // 用户明确要这条边：已有的建议或拒绝记录直接转成已确认（来源留着），不另加一条。
-        // 说明：没写 = 不动，写了空串 = 清掉，其余 = 换成它。
-        let note = a.note.map(|n| Some(n).filter(|n| !n.is_empty()));
+        // 说明：没写 = 不动，写了空串或纯空白 = 清掉，其余 = 换成它。
+        let note = a.note.map(|n| Some(n.trim().to_string()).filter(|n| !n.is_empty()));
         match after.relations.iter_mut().find(|r| r.same_edge(from, to, &kind)) {
             // 已确认的边：只有说明变了才算一次修改（改说明）。
             Some(r) if r.status == RelationStatus::Confirmed && note.as_ref().is_none_or(|n| *n == r.note) => return Err("这条关系已经有了".into()),

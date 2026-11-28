@@ -20,15 +20,28 @@ use crate::{
     pop_menu::place,
 };
 
+/// 键盘刚动过光标时，视口该如何滚随光标。
+#[derive(Clone, Copy, Debug)]
+pub enum Follow {
+    /// 光标在可见块内：直接对齐该屏幕矩形。
+    Rect(Rect),
+    /// 光标滚出视口上方：向上翻页找回光标。
+    Up,
+    /// 光标滚出视口下方：向下翻页找回光标。
+    Down,
+}
+
 #[derive(Default)]
 pub struct Typing {
     /// 排版器（后台建好的）：页上正文折行和打字共用。
     text: PageText,
     session: Option<Session>,
-    /// 上一帧每块正文那段字的排法和位置、大标题那段字的、可折叠列表项的点击热区。
+    /// 上一帧每块正文那段字的排法和位置、大标题那段字的、可折叠/待办方框/图片删除的点击热区。
     slots: Vec<Slot>,
     head: Option<Slot>,
     folds: Vec<(Rect, usize)>,
+    checks: Vec<(Rect, usize)>,
+    photo_dels: Vec<(Rect, usize)>,
     /// 折叠起来的列表项下标（盖上编辑之后的顺序）；换笔记时清空。
     folded: BTreeSet<usize>,
     /// 等着发给命令线程的写回。
@@ -43,13 +56,14 @@ pub struct Typing {
     asked: Option<(String, u64)>,
     /// 全部笔记标题（小写、原样），按快照版本存一份：每打一个字只比较，不再把一万个标题各转一遍小写。
     titles: Option<(u64, Vec<(String, String)>)>,
-    /// 上一帧光标的屏幕矩形（输入法候选框跟着它）、补全菜单的矩形（点在菜单上不算点字）。
+    /// 上一帧光标的屏幕矩形（输入法候选框跟着它）、滚出视口时的贴边兜底锚点、补全菜单的矩形（点在菜单上不算点字）。
     caret: Option<Rect>,
+    last_caret: Option<Rect>,
     menu: Option<Rect>,
     now: f64,
     /// 光标最后一次被挪动（打字、按键、点字）的时刻：闪烁从这里起算，之前常亮。
     still: f64,
-    /// 键盘动过光标或字（打字、回车、方向键）：页画完这一帧看光标还在不在看得见的地方（page_view.rs 滑过去）。鼠标不算。
+    /// 键盘动过光标或字（打字、回车、方向键）：页画完这一帧看光标还在不在看得见的地方（page_view.rs / focus_view.rs 滑过去）。鼠标不算。
     follow: bool,
 }
 
@@ -66,6 +80,11 @@ impl Typing {
     /// 页一取回来就开始打字（双击卡片打开时）。
     pub fn arm(&mut self) {
         self.armed = true;
+    }
+
+    /// 已经武装、正等纸飞完或后台文档取回（还没建 Session 时也算准备接管键盘）。
+    pub fn armed(&self) -> bool {
+        self.armed
     }
 
     /// 正在打字：白板的快捷键这时一律不管。
@@ -89,7 +108,7 @@ impl Typing {
             s.cancel_compose(self.text.ts());
             self.out.extend(s.commit());
         }
-        (self.session, self.armed, self.drag, self.caret, self.menu, self.asked) = (None, false, false, None, None, None);
+        (self.session, self.armed, self.drag, self.caret, self.last_caret, self.menu, self.asked) = (None, false, false, None, None, None, None);
         self.hits.clear();
     }
 
@@ -112,6 +131,8 @@ impl Typing {
         self.slots.clear();
         self.head = None;
         self.folds.clear();
+        self.checks.clear();
+        self.photo_dels.clear();
         self.folded.clear();
     }
 
@@ -124,9 +145,33 @@ impl Typing {
         std::mem::take(&mut self.out)
     }
 
-    /// 键盘刚动过光标时，光标此刻的屏幕矩形（上一次 `after` 算的）；问一次就清掉。
-    pub fn follow(&mut self) -> Option<Rect> {
-        std::mem::take(&mut self.follow).then_some(self.caret).flatten()
+    /// 滚动已到边界仍找不到光标时停止滚随，防止在首尾边界空转重绘。
+    pub fn stop_follow(&mut self) {
+        self.follow = false;
+    }
+
+    /// 键盘刚动过光标时，视口如何滚随光标（光标滚出视口外时保持 `follow = true` 直到滚回可见块）。
+    pub fn follow(&mut self) -> Option<Follow> {
+        if !self.follow {
+            return None;
+        }
+        if let Some(r) = self.caret {
+            self.follow = false;
+            return Some(Follow::Rect(r));
+        }
+        let s = self.session.as_ref()?;
+        if s.on_title() {
+            return Some(Follow::Up);
+        }
+        let b = s.block();
+        if self.slots.first().is_some_and(|x| b < x.block) {
+            Some(Follow::Up)
+        } else if self.slots.last().is_some_and(|x| b > x.block) {
+            Some(Follow::Down)
+        } else {
+            self.follow = false;
+            None
+        }
     }
 
     /// 上一帧每块正文那段字的排法和位置。
@@ -221,6 +266,36 @@ impl Typing {
         if !input.pressed {
             return;
         }
+        // 点在图片 / 音视频右上角删除钮上：删除该块并立刻写回。
+        if let Some(&(_, block)) = self.photo_dels.iter().find(|(r, _)| contains(*r, p)) {
+            match self.session.as_mut() {
+                Some(s) => {
+                    let before = s.total();
+                    if s.delete_block(ts, block, self.now, &mut self.out) {
+                        shift_folded(&mut self.folded, block, before, s.total());
+                    }
+                }
+                None => {
+                    let before = doc.blocks.len();
+                    if let Some(req) = Session::delete_unfocused(doc, block) {
+                        self.out.push(req);
+                        shift_folded(&mut self.folded, block, before, before.saturating_sub(1));
+                    }
+                }
+            }
+            return;
+        }
+        // 点在待办方框上：直接切换完成态并写回，不进入文字编辑。
+        if let Some(&(_, block)) = self.checks.iter().find(|(r, _)| contains(*r, p)) {
+            match self.session.as_mut() {
+                Some(s) => s.toggle_task(ts, block, self.now, &mut self.out),
+                None => {
+                    let mut s = Session::new(doc.clone(), block);
+                    s.toggle_task(ts, block, self.now, &mut self.out);
+                }
+            }
+            return;
+        }
         // 点在可折叠列表项的折角或圆点上：切换折叠状态，不进入选字。
         if let Some(&(_, block)) = self.folds.iter().find(|(r, _)| contains(*r, p)) {
             if !self.folded.remove(&block) {
@@ -262,15 +337,24 @@ impl Typing {
         }
     }
 
-    /// 页画完：记下这一帧的字在哪（正文各块、大标题）、可折叠热区、光标在哪，补全开着就在光标下面摆菜单。
+    /// 页画完：记下这一帧的字在哪（正文各块、大标题）、可折叠/待办/删图热区、光标在哪，补全开着就在光标下面摆菜单。
     #[allow(clippy::too_many_arguments)]
-    pub fn after(&mut self, ui: &mut Ui, theme: &Theme, slots: Vec<Slot>, head: Option<Slot>, folds: Vec<(Rect, usize)>, win: Rect, d: f32) {
-        (self.slots, self.head, self.folds) = (slots, head, folds);
+    pub fn after(&mut self, ui: &mut Ui, theme: &Theme, slots: Vec<Slot>, head: Option<Slot>, folds: Vec<(Rect, usize)>, checks: Vec<(Rect, usize)>, photo_dels: Vec<(Rect, usize)>, win: Rect, d: f32) {
+        (self.slots, self.head, self.folds, self.checks, self.photo_dels) = (slots, head, folds, checks, photo_dels);
         self.caret = self.session.as_ref().and_then(|s| {
             let slot = self.spot(s)?;
             let (c, o, k) = (s.caret()?, slot.text.origin, slot.text.scale);
             Some([o[0] + c[0] * k, o[1] + c[1] * k, o[0] + c[2] * k, o[1] + c[3] * k])
         });
+        if let Some(c) = self.caret {
+            self.last_caret = Some(c);
+        } else if let Some(s) = self.session.as_ref() {
+            // 光标滚出视口时记住贴边兜底锚点，防止系统 IME 被静默关闭。
+            let x = self.last_caret.map_or(win[0] + (win[2] - win[0]) * 0.5, |c| c[0].clamp(win[0], win[2]));
+            let above = s.on_title() || self.slots.first().is_some_and(|x| s.block() < x.block);
+            let y = if above { win[1] } else { (win[3] - 20.0 * d).max(win[1]) };
+            self.last_caret = Some([x, y, x + 2.0 * d, y + 18.0 * d]);
+        }
         self.menu = None;
         let (Some(s), Some(caret)) = (self.session.as_ref(), self.caret) else { return };
         if self.hits.is_empty() {
@@ -301,8 +385,14 @@ impl Typing {
     pub fn keys(&mut self, ctx: &egui::Context, dpr: f32) -> (bool, Option<End>) {
         let Some(s) = self.session.as_mut() else { return (false, None) };
         let ts = self.text.ts();
-        let caret = self.caret.map(|r| egui::Rect::from_min_max(egui::pos2(r[0] / dpr, r[1] / dpr), egui::pos2(r[2] / dpr, r[3] / dpr)));
-        let any = ctx.input(|i| !i.events.is_empty());
+        // 系统 IME 生命周期绑定到 `session.is_some()` 而非视口可见性：光标滚出视口时仍上报贴边锚点，避免中断中文输入法。
+        let rect = self.caret.or(self.last_caret).unwrap_or([0.0, 0.0, 2.0 * dpr, 18.0 * dpr]);
+        let caret = Some(egui::Rect::from_min_max(egui::pos2(rect[0] / dpr, rect[1] / dpr), egui::pos2(rect[2] / dpr, rect[3] / dpr)));
+        let any = ctx.input(|i| {
+            i.events.iter().any(|e| {
+                matches!(e, egui::Event::Text(_) | egui::Event::Paste(_) | egui::Event::Copy | egui::Event::Cut | egui::Event::Ime(_) | egui::Event::Key { .. })
+            })
+        });
         if ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Text(_) | egui::Event::Paste(_) | egui::Event::Cut | egui::Event::Ime(_) | egui::Event::Key { pressed: true, .. }))) {
             self.still = self.now;
         }
@@ -475,5 +565,70 @@ mod tests {
         assert!(!s.is_hidden(3, &folded));
         s.step(text.ts(), kb_text::Move::Down, false, &sl, None, &folded, &mut Vec::new());
         assert_eq!(s.block(), 3);
+    }
+
+    /// 不同级别标题的折叠与展开，以及段落 / 代码块的 Tab 与 Shift+Tab 缩进。
+    #[test]
+    fn heading_fold_and_para_tab_indent() {
+        let mut text = PageText::default();
+        let d = doc("# 一级\n\n正文一\n\n## 二级\n\n正文二\n\n# 另一一级\n");
+        let s = Session::new(d.clone(), 0);
+        // 折叠 0（# 一级）：隐藏 1（正文一）、2（## 二级）、3（正文二），不隐藏 4（# 另一一级）。
+        let fold_h1: BTreeSet<usize> = [0].into_iter().collect();
+        assert!(s.is_hidden(1, &fold_h1));
+        assert!(s.is_hidden(2, &fold_h1));
+        assert!(s.is_hidden(3, &fold_h1));
+        assert!(!s.is_hidden(4, &fold_h1));
+        // 折叠 2（## 二级）：只隐藏 3（正文二），不隐藏 4（# 另一一级）。
+        let fold_h2: BTreeSet<usize> = [2].into_iter().collect();
+        assert!(!s.is_hidden(1, &fold_h2));
+        assert!(s.is_hidden(3, &fold_h2));
+        assert!(!s.is_hidden(4, &fold_h2));
+
+        // 段落大纲缩进（整段右移并可被上一段折叠）/ Shift+Tab 退回。
+        let d2 = doc("父段\n\n子段\n\n同级段\n");
+        let sl2 = slots(&d2);
+        let mut s2 = Session::new(d2.clone(), 1);
+        s2.point(text.ts(), 1, [0.0, 0.0], false, false, &sl2, &mut Vec::new());
+        s2.indent(text.ts(), true, 1.0);
+        let fold_p: BTreeSet<usize> = [0].into_iter().collect();
+        assert!(s2.is_hidden(1, &fold_p), "缩进后的子段应随父段折叠隐藏");
+        assert!(!s2.is_hidden(2, &fold_p), "后面的同级段不应被隐藏");
+        let (_, _, indented) = rewrite(s2.commit().pop());
+        assert_eq!(indented, "父段\n\n\u{3000}子段");
+        s2.indent(text.ts(), false, 2.0);
+        assert!(!s2.is_hidden(1, &fold_p), "退回同级后不再被父段隐藏");
+        let (_, _, outdented) = rewrite(s2.commit().pop());
+        assert_eq!(outdented, "父段\n\n子段");
+    }
+
+    /// P1-14：非聚焦态删除媒体块（图片/音频/视频）精确删除对应源码范围，不留下多余尾部空行。
+    #[test]
+    fn unfocused_media_block_delete_leaves_no_trailing_blank() {
+        let d = doc("前一段\n\n![图](files/a.png)\n\n后一段\n");
+        let req = Session::delete_unfocused(&d, 1).expect("应生成一次精确删块写回");
+        let (range, _, new) = rewrite(Some(req));
+        let mut body = d.body.clone();
+        body.replace_range(range, &new);
+        assert_eq!(body, "前一段\n\n后一段\n", "删除中间媒体块后段落间恰好保持一个空行");
+    }
+
+    /// P0-2：光标滚出视口外时返回正确翻页方向（Follow::Up / Follow::Down），且触及边界后 stop_follow 可终止空转。
+    #[test]
+    fn offscreen_caret_follow_direction_and_stop_follow() {
+        let d = doc("段0\n\n段1\n\n段2\n\n段3\n");
+        let mid: Vec<Slot> = slots(&d).into_iter().skip(1).take(2).collect();
+        let mut t = Typing { slots: mid, ..Typing::default() };
+        t.session = Some(Session::new(d.clone(), 0));
+        t.follow = true;
+        assert!(matches!(t.follow(), Some(Follow::Up)), "光标在可见块上方应返回 Follow::Up");
+        t.stop_follow();
+        assert!(t.follow().is_none(), "触界停止后不应继续请求滚随");
+
+        t.session = Some(Session::new(d.clone(), 3));
+        t.follow = true;
+        assert!(matches!(t.follow(), Some(Follow::Down)), "光标在可见块下方应返回 Follow::Down");
+        t.stop_follow();
+        assert!(t.follow().is_none());
     }
 }

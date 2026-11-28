@@ -139,19 +139,29 @@ pub enum Ending {
 /// 只管"写完就存"的框（卡片、批注、格子、页名、密钥）；搜索框的 Esc 是关浮层、闪卡搜索是清空，那是别的动作。
 const ESC_SAVES: bool = true;
 
-/// 这一帧按了 Esc：按 `ESC_SAVES` 说收尾方式，没按是 None。
-pub fn esc(ctx: &egui::Context) -> Option<Ending> {
-    ctx.input(|i| i.key_pressed(egui::Key::Escape)).then_some(if ESC_SAVES { Ending::Commit } else { Ending::Cancel })
+/// 这一帧按了 Esc（仅当当前输入框持有焦点或刚因按键失焦时生效，避免穿透）：按 `ESC_SAVES` 说收尾方式，没按是 None。
+pub fn esc_focused(ctx: &egui::Context, focused: bool) -> Option<Ending> {
+    (focused && ctx.input(|i| i.key_pressed(egui::Key::Escape))).then_some(if ESC_SAVES { Ending::Commit } else { Ending::Cancel })
 }
 
-/// 单行框的收尾键规则：Esc 见 `esc`；回车、Tab、点到外面（框失了焦）都是存。
+/// 单行框的收尾键规则：Esc 见 `esc_focused`；回车、Tab、点到外面（框失了焦）都是存。
 pub fn ending(ctx: &egui::Context, resp: &egui::Response) -> Ending {
-    esc(ctx).unwrap_or(if resp.lost_focus() { Ending::Commit } else { Ending::Keep })
+    esc_focused(ctx, resp.has_focus() || resp.lost_focus()).unwrap_or(if resp.lost_focus() { Ending::Commit } else { Ending::Keep })
 }
 
 /// 抢键盘焦点（全程序 `request_focus` 只在这里和 page_keys.rs，check-rules R29）。
 pub fn grab(resp: &egui::Response) {
     resp.request_focus();
+}
+
+/// 清掉 egui 的键盘焦点和方向移焦（编辑页 / 聚焦看接管键盘时，防止 Tab / 方向键把焦点挪进聊天输入框）。
+pub fn blur(ctx: &egui::Context) {
+    ctx.memory_mut(|m| {
+        if let Some(id) = m.focused() {
+            m.surrender_focus(id);
+        }
+        m.move_focus(egui::FocusDirection::None);
+    });
 }
 
 /// 刚打开的那一帧抢一次焦点，flag 随即放下。

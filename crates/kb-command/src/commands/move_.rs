@@ -40,8 +40,10 @@ impl Command for Move {
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
         let a: Args = parse_args(args)?;
+        let pos = super::check_pos(a.pos)?;
+        let size = a.size.map(super::check_size).transpose()?;
         if let Some(before) = cx.snap.components.get(&a.instance) {
-            let mut after = Component { pos: a.pos, size: a.size.or(before.size), ..before.clone() };
+            let mut after = Component { pos, size: size.or(before.size), ..before.clone() };
             if let Some(p) = a.parent.as_deref() {
                 let f = frame(cx.snap, p, None)?;
                 after.parent = f.map(|f| f.id);
@@ -50,7 +52,7 @@ impl Command for Move {
             return Ok(Plan::write(vec![Change::Component { before: Some(before.clone()), after: Some(after) }], json!({ "instance": a.instance })));
         }
         let before = cx.snap.instance(a.instance).ok_or("找不到实例或组件")?;
-        let mut after = Instance { pos: a.pos, size: a.size.or(before.size), ..before.clone() };
+        let mut after = Instance { pos, size: size.or(before.size), ..before.clone() };
         if let Some(p) = a.parent.as_deref() {
             let f = frame(cx.snap, p, Some(a.instance))?;
             after.parent = f.map(|f| f.id);

@@ -40,7 +40,7 @@ pub fn across(a: Rect, b: Rect, stub: f32, gap: f32) -> Vec<Point> {
 pub fn line(path: Option<&[Point]>, a: Rect, b: Rect, stub: f32, bend: Option<Point>) -> Option<(Vec<Point>, Point)> {
     let path = match path {
         Some(p) => simplify(dock(&dock(p, a, stub).into_iter().rev().collect::<Vec<_>>(), b, stub).into_iter().rev()),
-        None => elbow(a, b, stub, 0.0)?,
+        None => elbow(a, b, stub, 0.0).or_else(|| nested(a, b))?,
     };
     // 接上两头后整条缩成一个点（两头的接点重合）：画不出来。
     if path.len() < 2 {
@@ -54,6 +54,27 @@ pub fn line(path: Option<&[Point]>, a: Rect, b: Rect, stub: f32, bend: Option<Po
             (path, h)
         }
     })
+}
+
+/// 一个矩形完整套着另一个（展开的父框 ↔ 框内子卡的语义连线）：从内卡最近的那条边中点直连到外框对应边上，保证线可画、可选、可弯。
+fn nested(a: Rect, b: Rect) -> Option<Vec<Point>> {
+    let encloses = |o: Rect, i: Rect| o[0] < i[0] && o[1] < i[1] && o[2] > i[2] && o[3] > i[3];
+    let (outer, inner, flip) = if encloses(a, b) {
+        (a, b, false)
+    } else if encloses(b, a) {
+        (b, a, true)
+    } else {
+        return None;
+    };
+    let (cx, cy) = ((inner[0] + inner[2]) / 2.0, (inner[1] + inner[3]) / 2.0);
+    let cands = [
+        (inner[1] - outer[1], [cx, outer[1]], [cx, inner[1]]),
+        (outer[3] - inner[3], [cx, outer[3]], [cx, inner[3]]),
+        (inner[0] - outer[0], [outer[0], cy], [inner[0], cy]),
+        (outer[2] - inner[2], [outer[2], cy], [inner[2], cy]),
+    ];
+    let (_, p_out, p_in) = cands.into_iter().min_by(|x, y| x.0.total_cmp(&y.0))?;
+    Some(if flip { vec![p_in, p_out] } else { vec![p_out, p_in] })
 }
 
 /// 横竖折线整条往一侧平移 d（每段沿自己的法向挪 d）：几条线共用一条走法时（换了代表的线）并排画开。

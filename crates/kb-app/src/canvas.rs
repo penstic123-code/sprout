@@ -21,7 +21,7 @@ use crate::{
 /// 自由文字的功能名（design/canvas-objects.md「数据」）：只有正文，标题取第一行。
 pub const TEXT: &str = "text";
 /// 自由文字的标题（文件名、链接用）取第一行的前这么多个字。
-const TEXT_TITLE_CHARS: usize = 20;
+pub(crate) const TEXT_TITLE_CHARS: usize = 20;
 
 /// 实例此刻的尺寸（局部坐标）和功能名：写了 size 用它，没写用皮肤卡片级的默认大小（和画的时候同一个来源）。
 fn size_of(theme: &Theme, snap: &Snapshot, inst: Id) -> Option<([f64; 2], String)> {
@@ -38,6 +38,26 @@ fn handles_of(kind: &str) -> Handles {
         k if k == Media::Image.kind() || k == Media::Video.kind() => Handles::Corners,
         _ => Handles::All,
     }
+}
+
+/// 白板卡片上点击第 idx 条待办方框：生成该块的 Rewrite 请求（翻转 `[ ]` <-> `[x]`，一次独立撤销）。
+fn toggle_card_task(snap: &Snapshot, inst: Id, idx: usize) -> Option<Request> {
+    let node = snap.instance(inst)?.node;
+    let body = &snap.nodes.get(&node)?.body;
+    let blocks = kb_domain::markdown::parse(body);
+    let b = blocks.iter().filter(|b| matches!(b.kind, kb_domain::markdown::Kind::Item { task: Some(_), .. })).nth(idx)?;
+    let range = b.src.start..b.src.start + body[b.src.clone()].trim_end().len();
+    let old = body[range.clone()].to_string();
+    let mut draft = kb_domain::markdown_write::Draft::read(b, body);
+    if let kb_domain::markdown::Kind::Item { task: Some(done), .. } = &mut draft.kind {
+        *done = !*done;
+    }
+    let line = body[..range.start].rfind('\n').map_or(0, |i| i + 1);
+    let pre = &body[line..range.start];
+    let indent = if pre.trim().is_empty() { pre } else { "" };
+    let part = kb_domain::markdown_write::Part { draft: &draft, orig: None, gap: None };
+    let new: String = kb_domain::markdown_write::join(&[part], indent).into_iter().map(|(g, t)| g + &t).collect();
+    (new != old).then_some(Request::Rewrite { node, range, old, new, join: false })
 }
 
 /// 卡锁住了没有（kb_domain::prop::LOCKED）：锁住的不跟着拖、不出手柄。
@@ -92,7 +112,6 @@ impl BoardPage {
         let Some(l) = cx.live.as_deref_mut() else { return };
         l.stage.camera.cancel();
         let Some(p) = l.cursor else { return };
-        let tree = self.tree.on;
         // 右键菜单开着时点别处：收起，这一下照常往下走。
         self.menu.close();
         self.toolbar.dismiss();
@@ -100,7 +119,7 @@ impl BoardPage {
             self.link(cx, from, p);
             return;
         }
-        if self.sketch.active() && !self.spot.active() && !tree {
+        if self.sketch.active() && !self.spot.active() {
             self.sketch.press(p, self.pressure, &l.stage.view, &l.stage.board, theme);
             return;
         }
@@ -115,51 +134,50 @@ impl BoardPage {
             }
             return;
         }
-        // 组件里引用的卡（视图的行、关系白板的节点）：松手时没拖就聚焦它，拖了就按落点写属性（release）。
-        if !tree && board.index().top(pf).is_none()
-            && let Some((rect, node)) = board.hits().pill_rect_at(pf)
-        {
-            self.gesture.press_row(node, rect, p);
-            return;
+        let placing = self.sketch.tool.places();
+        if !placing {
+            // 组件里引用的卡（视图的行、关系白板的节点）：松手时没拖就聚焦它，拖了就按落点写属性（release）。
+            if board.index().top(pf).is_none()
+                && let Some((rect, node)) = board.hits().pill_rect_at(pf)
+            {
+                self.gesture.press_row(node, rect, p);
+                return;
+            }
+            // 组件里别的点按处（方框、是非格、✓ / ✗、翻页钮、表格的格子和＋）：和页面同一份（`Effect::of_hit`）。
+            if board.index().top(pf).is_none()
+                && let Some(e) = board.hits().hit_at(pf).and_then(|h| Effect::of_hit(h, snap))
+            {
+                self.apply(cx, e);
+                return;
+            }
+            // 卡片上的待办方框：直接切换完成态（走 Rewrite，可撤销）。
+            if let Some((inst, idx)) = board.hits().check_at(pf)
+                && let Some(req) = toggle_card_task(snap, inst, idx)
+            {
+                cx.out.send(req);
+                return;
+            }
+            // 页脚的"⋯"：点它开右键菜单（真控件，PX4 画的点）。
+            if let Some(inst) = board.hits().more_at(pf) {
+                let [x, y] = board.index().rect(inst).map_or(pf, |r| [pf[0], r[3]]);
+                self.open_menu(cx, inst, [x, y]);
+                return;
+            }
         }
-        // 组件里别的点按处（方框、是非格、✓ / ✗、翻页钮、表格的格子和＋）：和页面同一份（`Effect::of_hit`）。
-        if !tree && board.index().top(pf).is_none()
-            && let Some(e) = board.hits().hit_at(pf).and_then(|h| Effect::of_hit(h, snap))
-        {
-            self.apply(cx, e);
-            return;
-        }
-        // 页脚的功能名：点它开类型菜单（同样的真控件）。
-        if !tree && let Some(inst) = board.hits().kind_at(pf) {
-            let [x, y] = board.hits().kind_rect(inst).map_or(pf, |r| [r[0], r[3]]);
-            self.open_menu(cx, inst, [x, y], true);
-            return;
-        }
-        // 页脚的"⋯"：点它开右键菜单（真控件，PX4 画的点）。
-        if !tree && let Some(inst) = board.hits().more_at(pf) {
-            let [x, y] = board.index().rect(inst).map_or(pf, |r| [pf[0], r[3]]);
-            self.open_menu(cx, inst, [x, y], false);
-            return;
-        }
-        let grab = grab(theme, snap, &l.stage.board, &l.stage.view, &self.gesture.selected).filter(|_| !tree);
+        let grab = grab(theme, snap, &l.stage.board, &l.stage.view, &self.gesture.selected);
         let mods = Mods { shift: l.shift, alt: l.alt };
         // 没有知识库可写（`--fake` 的假数据）就和锁住的卡一样拖不动：不然预览跟手、松手写不进去，卡被"弹回原位"。
         let readonly = cx.out.ops.is_none();
-        let action = self.gesture.press(p, mods, &l.stage.board, &l.stage.view, Instant::now(), grab, &|i| readonly || locked(snap, i), &theme.edit);
-        // 树状图里的位置是临时的：只能点选、双击进框，不拖、不框选、不建卡（和聚焦一样，不改库）。
-        if tree {
-            self.gesture.hold();
-        }
-        let card = l.stage.board.lod() == kb_theme::Lod::Card;
-        // 双击框（展开的或收起的）= 飞进去，哪一级都行；双击卡片才是编辑。
+        let action = self.gesture.press(p, mods, &l.stage.board, &l.stage.view, Instant::now(), grab, &|i| readonly || locked(snap, i), &theme.edit, placing);
+        // 双击卡片 = 聚焦放大看（全 LOD 级别皆可）；框仅通过进入按钮进入子空间，双击不自动切入。
         let shown = l.stage.board.drawn();
         let frame = |id: Id| shown.and_then(|c| c.spaces.at.get(&id).map(|&k| c.spaces.items[k].frame.is_some())).unwrap_or(false);
         match action {
-            Some(Action::Edit(inst)) if frame(inst) => self.fly_in(cx, inst),
-            // 双击录音、视频卡是放 / 打开（design/canvas-objects.md「交互」播放），自由文字是原地编辑，别的卡打开编辑页（page_view.rs）。
-            Some(Action::Edit(inst)) if card && !tree => self.open_card(cx, inst),
-            Some(Action::Bend(key, None)) if card && !tree => _ = cx.out.send(Request::Bend { from: key.from, to: key.to, ty: key.ty, at: None }),
-            Some(Action::Note(line)) if card && !tree => {
+            Some(Action::Edit(inst)) if frame(inst) => {}
+            // 双击录音、视频卡是放 / 打开（design/canvas-objects.md「交互」播放），自由文字是原地编辑，别的卡打开聚焦看（focus_view.rs），各 LOD 级别通用。
+            Some(Action::Edit(inst)) => self.open_card(cx, inst),
+            Some(Action::Bend(key, None)) => _ = cx.out.send(Request::Bend { from: key.from, to: key.to, ty: key.ty, at: None }),
+            Some(Action::Note(line)) => {
                 let rel = l.stage.board.hits().edges.relation(&line);
                 self.editing = Some(Editing::Note(NoteEdit::new(EdgeKey::of(rel), rel.note.clone())));
             }
@@ -167,12 +185,10 @@ impl BoardPage {
         }
     }
 
-    /// 回车：只选中一张时打开它，和双击同一件事——文件夹、区域飞进子白板，卡走 `open_card`。
+    /// 回车：只选中一张卡片时打开它；白板仅通过进入按钮进入子空间。
     pub fn open_selected(&mut self, cx: &mut Cx) {
         let (Some(&inst), 1) = (self.gesture.selected.iter().next(), self.gesture.selected.len()) else { return };
-        if cx.live.as_ref().is_some_and(|l| l.stage.board.is_frame(inst)) {
-            self.fly_in(cx, inst);
-        } else {
+        if !cx.live.as_ref().is_some_and(|l| l.stage.board.is_frame(inst)) {
             self.open_card(cx, inst);
         }
     }
@@ -199,28 +215,51 @@ impl BoardPage {
     pub fn release(&mut self, cx: &mut Cx) {
         let Some(l) = cx.live.as_deref_mut() else { return };
         self.pressure = 1.0;
-        if let Some(done) = self.sketch.release(cx.snap, l.stage.camera.here(), &l.stage.view, cx.theme) {
+        if let Some(done) = self.sketch.release(cx.snap, l.stage.camera.here(), &l.stage.board, &l.stage.view, cx.theme) {
             match done {
-                Done::Select(ids) => self.gesture.selected = ids,
+                Done::Select(ids) => {
+                    self.gesture.selected = ids;
+                    // 套索圈选结束后自动切回选取工具，方便直接拖动已选卡片。
+                    self.sketch.tool = InkTool::Select;
+                }
                 Done::Draw(args) => _ = cx.out.send(Request::Draw(args)),
                 Done::Erase(ids) => _ = cx.out.send(Request::Erase(ids)),
             }
             return;
         }
         match self.gesture.release(Mods { shift: l.shift, alt: l.alt }, &l.stage.view) {
-            // 拿着卡片 / 文字工具点了一下：点在空白或框里（不是卡上）就建，建完回到选取。
-            Some(Action::Tap(pick, pos)) if self.sketch.tool.places() && !self.tree.on && pick.is_none_or(|i| l.stage.board.is_frame(i)) => {
+            // 拿着卡片 / 文字 / 白板工具点了一下：无论在空白还是子白板内都直接创建，建完自动切回选取工具。
+            Some(Action::Tap(pos)) if self.sketch.tool.places() => {
                 let tool = std::mem::take(&mut self.sketch.tool);
-                if tool == InkTool::Text {
-                    self.create_at(cx, pos, Some(TEXT), None);
-                } else {
-                    let style = self.toolbar.card_style(cx.theme);
-                    self.create_at(cx, pos, None, style);
+                match tool {
+                    InkTool::Text => self.create_at(cx, pos, Some(TEXT), None),
+                    InkTool::Board => self.create_board_at(cx, pos),
+                    _ => {
+                        let style = self.toolbar.card_style(cx.theme);
+                        self.create_at(cx, pos, None, style);
+                    }
                 }
             }
             Some(Action::Move(ids, delta)) => {
                 // 框和它里面的卡一起选中时只拖框（里面的跟着走），预览和写入用同一份。
                 let ids = l.stage.board.drawn().map_or(ids.clone(), |c| crate::board_steps::lifted(&c.snap, &ids));
+                // 拖到收集盒托盘或底部工具条的收集盒图标上松手：把卡片收回收集盒（只删实例、保留笔记）。
+                let area = self.board_area(cx).map(|v| v as f32);
+                let Some(l) = cx.live.as_deref_mut() else { return };
+                let dpr = l.stage.view.dpr as f32;
+                let over_inbox = l.cursor.is_some_and(|p| {
+                    let pf = p.map(|v| v as f32);
+                    self.tray.panel(cx.theme, area, dpr).is_some_and(|r| kb_ui::geom::contains(r, pf))
+                        || kb_ui::geom::contains(self.toolbar.inbox_at(), pf)
+                });
+                if over_inbox {
+                    let mut list: Vec<Id> = ids.into_iter().collect();
+                    list.sort();
+                    if cx.out.send(Request::Unplace(list)) {
+                        self.gesture.selected.clear();
+                    }
+                    return;
+                }
                 // 松在视图里的一张目标卡上：挂到它下面；松在收卡的视图上：写上视图要的属性。两种都是卡回原处（不挪位置）。
                 let nodes = || ids.iter().filter_map(|i| cx.snap.instance(*i)).map(|i| i.node).collect();
                 if let Some(to) = l.cursor.and_then(|p| l.stage.board.hits().parent_at(p.map(|v| v as f32))) {
@@ -277,7 +316,7 @@ impl BoardPage {
         let (Some(&a), Some(&b)) = (sp.at.get(&from), sp.at.get(&to)) else { return };
         let (from_node, to_node) = (sp.items[a].node, sp.items[b].node);
         if from_node != to_node {
-            cx.out.send(Request::Connect { from: from_node, to: to_node, ty: None, note: None });
+            cx.out.send(Request::Connect { from: from_node, to: to_node, ty: None, note: None, remove: false });
         }
     }
 
@@ -340,13 +379,13 @@ impl BoardPage {
         _ = cx.out.send(Request::Create { pos, here, into, kind, style });
     }
 
-    /// 工具条的"白板"：选中了卡就把它们收进一个新框（框和它里面的卡一起选中时只收框）；什么都没选就在当前视野中心新建一块空白子白板（ops.rs `Request::Frame`，一次撤销）。
-    pub fn frame_selected(&mut self, cx: &mut Cx) {
-        let area = self.board_area(cx);
-        let Some(l) = cx.live.as_deref() else { return };
-        let ids = l.stage.board.drawn().map_or_else(|| self.gesture.selected.clone(), |c| crate::board_steps::lifted(&c.snap, &self.gesture.selected));
-        let at = l.stage.view.to_world([(area[0] + area[2]) / 2.0, (area[1] + area[3]) / 2.0]);
-        cx.out.send(Request::Frame { ids: ids.into_iter().collect(), here: l.stage.camera.here(), at });
+    /// 工具条的"白板"放置工具：在点击位置 pos 新建一块空白子白板（落在子白板内则嵌套进去，ops.rs `Request::Frame`，一次撤销）。
+    pub fn create_board_at(&mut self, cx: &mut Cx, pos: [f64; 2]) {
+        let Some(l) = cx.live.as_deref_mut() else { return };
+        l.stage.camera.cancel();
+        let (here, at) = (l.stage.camera.here(), l.stage.view.to_screen(pos).map(|v| v as f32));
+        let into = Self::frame_at(cx, at, &HashSet::new()).or(here);
+        cx.out.send(Request::Frame { ids: Vec::new(), here, into, at: pos });
     }
 
     /// 新建一张卡（N、底部工具条的"卡片"钮）：用工具条当前的卡面（toolbar.rs `card_style`），落在光标处（光标不在白板上——比如在工具条上——就在白板露出来的中间），
@@ -368,30 +407,44 @@ impl BoardPage {
         self.linking = None;
     }
 
-    /// Delete / Backspace：删选中的（命令 `delete`，连线一起删，删区域卡留下）。
+    /// Delete / Backspace：删选中的卡和区域，或删选中的连线。
     pub fn delete_selected(&mut self, cx: &mut Cx) {
         let mut ids: Vec<Id> = self.gesture.selected.iter().copied().collect();
         ids.sort();
         if !ids.is_empty() {
             self.act(cx, crate::board_act::Act::Delete, &ids, None);
+        } else if let Some(key) = self.gesture.selected_edge.take() {
+            cx.out.send(Request::Connect { from: key.from, to: key.to, ty: Some(key.ty), note: None, remove: true });
         }
     }
 
-    /// 右键：指着卡、区域名或展开的框身空处就在指针处出菜单（指着的没选中就先单选它）；指着空白收起菜单。
+    /// 右键：指着卡、区域名出菜单；指着连线选中连线（出命名 / 删除浮条）；指着展开的框身空处出菜单；指着空白收起菜单。
     pub fn context_menu(&mut self, cx: &mut Cx) {
         let Some(l) = cx.live.as_deref() else { return };
         let Some(p) = l.cursor else { return };
         let at = p.map(|v| v as f32);
         let board = &l.stage.board;
-        let Some(hit) = board.index().name_at(at).or_else(|| board.index().top(at)).or_else(|| board.index().region_at(at)) else {
+        if let Some(hit) = board.index().name_at(at).or_else(|| board.index().top(at)) {
+            self.gesture.selected_edge = None;
+            self.open_menu(cx, hit, at);
+            return;
+        }
+        if let Some(line) = board.hits().edges.near(at).filter(|l| board.hits().edges.relation(l).status != kb_domain::RelationStatus::Suggested) {
+            self.menu.close();
+            self.gesture.selected.clear();
+            self.gesture.selected_edge = Some(EdgeKey::of(board.hits().edges.relation(line)));
+            return;
+        }
+        let Some(hit) = board.index().region_at(at) else {
             self.menu.close();
             return;
         };
-        self.open_menu(cx, hit, at, false);
+        self.gesture.selected_edge = None;
+        self.open_menu(cx, hit, at);
     }
 
-    /// 在 at 处给 hit 开菜单（右键、页脚"⋯"和页脚功能名同一条路；kinds：开类型菜单）：hit 没选中就先单选它。
-    fn open_menu(&mut self, cx: &mut Cx, hit: Id, at: [f32; 2], kinds: bool) {
+    /// 在 at 处给 hit 开菜单（右键、页脚"⋯"同一条路）：hit 没选中就先单选它。
+    fn open_menu(&mut self, cx: &mut Cx, hit: Id, at: [f32; 2]) {
         let Some(l) = cx.live.as_deref() else { return };
         let board = &l.stage.board;
         if !self.gesture.selected.contains(&hit) {
@@ -401,10 +454,6 @@ impl BoardPage {
         sel.refresh(cx.snap, cx.theme, board, &self.gesture.selected);
         let mut targets: Vec<Id> = sel.targets.iter().copied().collect();
         targets.sort();
-        if kinds {
-            self.open_kinds(cx, targets, sel.single, at);
-            return;
-        }
         let items = crate::board_act::menu(&sel, board.is_frame(hit));
         self.menu.open(at, items, targets, sel.single);
     }
@@ -424,6 +473,7 @@ impl BoardPage {
         let (node, title, body, free) = (i.node, n.title.clone(), n.body.clone(), n.kind == TEXT);
         // 正在编辑的别的卡先保存：编辑只有一个槽，直接覆盖会丢掉没存的字。
         self.finish_edit(cx);
+        self.gesture.selected_edge = None;
         self.gesture.selected = [inst].into();
         self.editing = Some(Editing::Card(Edit::new(inst, node, title, body, free)));
     }
@@ -475,7 +525,7 @@ impl BoardPage {
             return;
         }
         if let Some(note) = e.changed() {
-            cx.out.send(Request::Connect { from: e.key.from, to: e.key.to, ty: Some(e.key.ty), note: Some(note) });
+            cx.out.send(Request::Connect { from: e.key.from, to: e.key.to, ty: Some(e.key.ty), note: Some(note), remove: false });
         }
     }
 }

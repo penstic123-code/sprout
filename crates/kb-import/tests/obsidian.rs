@@ -45,7 +45,7 @@ fn open(dir: &Path) -> Lib {
     Lib { engine: Engine::new(store.clone(), CmdSettings::load(None).unwrap()), store }
 }
 
-fn import(lib: &Lib, dir: &Path, src: &Path, chunk: usize, cancel_after: Option<usize>) -> Report {
+fn import(lib: &Lib, _dir: &Path, src: &Path, chunk: usize, cancel_after: Option<usize>) -> Report {
     let mut settings = kb_import::Settings::load(None).unwrap();
     settings.chunk = chunk;
     let job = Job { store: lib.store.clone(), sources: vec![src.to_path_buf()], status: Status::Confirmed, settings };

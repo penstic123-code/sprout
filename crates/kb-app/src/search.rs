@@ -29,6 +29,8 @@ pub struct ChatHit {
 #[derive(Default)]
 pub struct Search {
     pub open: bool,
+    /// 刚打开的那一帧抢一次焦点（只抢一次，避免每帧 request_focus 反复打断 Windows 输入法）。
+    pub fresh: bool,
     pub query: String,
     /// 在路上的那次查询。
     waiting: Option<String>,
@@ -45,12 +47,21 @@ pub struct Search {
     pub picked_chat: Option<Id>,
     /// 在闪卡页打开搜索时只搜闪卡，不搜普通笔记和对话。
     pub flashcards_only: bool,
+    /// 从卡片背面点「添加连接」打开搜索时记录源卡：只搜可连接的卡片（排除自身与会话），选中即连线。
+    pub connect_from: Option<Id>,
 }
 
 impl Search {
     pub fn show(&mut self, flashcards_only: bool) {
         self.open = true;
+        self.fresh = true;
         self.flashcards_only = flashcards_only;
+        self.connect_from = None;
+    }
+
+    /// 从卡片背面点「添加连接」叫出搜索，选定卡片后与 `from` 建立连接。
+    pub fn show_connect(&mut self, from: Id) {
+        *self = Self { open: true, fresh: true, connect_from: Some(from), ..Self::default() };
     }
 
     /// 这一帧该发的查询：字变了、没有在路上的。清空了就直接清掉结果。
@@ -72,6 +83,10 @@ impl Search {
     pub fn found(&mut self, query: String, mut hits: Vec<Hit>, mut chats: Vec<ChatHit>, snap: &Snapshot, theme: &Theme) {
         if self.flashcards_only {
             hits.retain(|h| snap.nodes.get(&h.id).is_some_and(|n| kb_domain::deck::mark(snap, n).is_some()));
+            chats.clear();
+        }
+        if let Some(from) = self.connect_from {
+            hits.retain(|h| h.id != from);
             chats.clear();
         }
         for h in &mut hits {

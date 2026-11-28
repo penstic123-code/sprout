@@ -3,7 +3,7 @@
 //! 这个文件只管规矩：队列、揭开、判对错、评分、换卡、拖卡、飞走的阶段；摆放在 study_place.rs，卡的画法在 study_card.rs，结束页和点、堆在 study_end.rs。
 //! 分数只来自用户本人：自评（钮、键、拖）或选择 / 填空判完的对错，经 `review` 命令（design/recall.md「命令」）；改评先 `undo` 上一次再评。
 
-use std::collections::VecDeque;
+use std::collections::HashMap;
 
 use kb_motion::Motion;
 use kb_scene::draw::{Prim, Rect};
@@ -18,7 +18,7 @@ use super::{
     study_end,
     study_place::{self, Places, Shape},
 };
-use crate::{layers::COVER, measure::Measure, ops::Request};
+use crate::{layers::COVER, measure::Measure, ops::{next_tag, Request}};
 
 /// 揭开答案的两种（设置 `[recall] reveal`）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -111,8 +111,9 @@ pub struct Study {
     /// 换了卡：下一帧第一个输入框抓住键盘。
     pub grab: bool,
     asks: Vec<Request>,
-    cards_waiting: VecDeque<usize>,
-    reviews_waiting: VecDeque<usize>,
+    queue_tag: u64,
+    cards_waiting: HashMap<u64, usize>,
+    reviews_waiting: HashMap<u64, usize>,
     motion: Motion<f32>,
     measure: Measure,
     /// 弹回、升起每次用新的轨道（`drive_from` 只在新 key 上从起点出发）。
@@ -146,6 +147,7 @@ impl Study {
             Some(None) => serde_json::json!({ "inbox": true }),
             None => serde_json::json!({}),
         };
+        let queue_tag = next_tag();
         Study {
             from,
             path,
@@ -163,9 +165,10 @@ impl Study {
             ended: None,
             fields: Vec::new(),
             grab: true,
-            asks: vec![Request::Read("review_queue", args)],
-            cards_waiting: VecDeque::new(),
-            reviews_waiting: VecDeque::new(),
+            asks: vec![Request::ReadTagged("review_queue", args, queue_tag)],
+            queue_tag,
+            cards_waiting: HashMap::new(),
+            reviews_waiting: HashMap::new(),
             motion: Motion::default(),
             measure: Measure::default(),
             serial: 0,
@@ -189,26 +192,33 @@ impl Study {
         std::mem::take(&mut self.asks)
     }
 
-    /// 命令线程回来的回答（只认复习页发的三种）。
-    pub fn reply(&mut self, name: &str, v: &Value) {
+    /// 命令线程回来的回答（只认本复习会话发的带标签三种，过期回包直接丢弃，绝不越界或串写）。
+    pub fn reply(&mut self, name: &str, v: &Value, tag: u64) {
         match name {
-            "review_queue" => {
+            "review_queue" if tag == self.queue_tag => {
+                self.cards_waiting.clear();
+                self.reviews_waiting.clear();
                 self.items = study_data::queue(v).into_iter().map(|a| Self::item(a, None)).collect();
                 self.loaded = true;
                 for (i, it) in self.items.iter().enumerate() {
-                    self.cards_waiting.push_back(i);
-                    self.asks.push(Request::Read("card", study_data::ask_card(&it.ask)));
+                    let t = next_tag();
+                    self.cards_waiting.insert(t, i);
+                    self.asks.push(Request::ReadTagged("card", study_data::ask_card(&it.ask), t));
                 }
             }
             "card" => {
-                if let Some(i) = self.cards_waiting.pop_front() {
-                    let ask = self.items[i].ask.clone();
-                    self.items[i] = Self::item(ask, study_data::face(v));
+                if let Some(i) = self.cards_waiting.remove(&tag)
+                    && let Some(slot) = self.items.get_mut(i)
+                {
+                    let ask = slot.ask.clone();
+                    *slot = Self::item(ask, study_data::face(v));
                 }
             }
             "review" => {
-                if let Some(i) = self.reviews_waiting.pop_front() {
-                    self.items[i].op = study_data::review_op(v);
+                if let Some(i) = self.reviews_waiting.remove(&tag)
+                    && let Some(slot) = self.items.get_mut(i)
+                {
+                    slot.op = study_data::review_op(v);
                 }
             }
             _ => {}
@@ -273,8 +283,9 @@ impl Study {
             self.asks.push(Request::Act("undo", serde_json::json!({ "op": op })));
         }
         it.grade = Some(g);
-        self.reviews_waiting.push_back(self.at);
-        self.asks.push(Request::Act("review", study_data::ask_review(&it.ask, GRADES[g.index()].1)));
+        let t = next_tag();
+        self.reviews_waiting.insert(t, self.at);
+        self.asks.push(Request::ActTagged("review", study_data::ask_review(&it.ask, GRADES[g.index()].1), t));
         self.judged_at = None;
         self.fly = Some(Fly { item: self.at, grade: g, out: false, from: self.drag.unwrap_or_default() });
     }
@@ -557,4 +568,40 @@ fn hint_of(dx: [f32; 2], r: &kb_theme::StudyRule, d: f32) -> Option<usize> {
 /// 填空判对错：去掉两头空白、不分大小写。
 pub fn same_answer(a: &str, b: &str) -> bool {
     a.trim().to_lowercase() == b.trim().to_lowercase()
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    /// P0-4：过时、乱序或无效 tag 的异步回包被安全丢弃，不会按错位下标越界 panic 或污染当前队列。
+    #[test]
+    fn study_ignores_stale_or_out_of_order_tagged_replies() {
+        let mut s = Study::new(None, None, vec!["测试包".into()], None, Reveal::Flip);
+        // 队列尚未加载（空队列）时收到滞后的 card / review 回包：不能 panic。
+        s.reply("card", &json!({ "type": "qa", "question": "Q", "answer": "A" }), 999);
+        s.reply("review", &json!({ "interval_days": 3.0 }), 999);
+        assert!(s.items.is_empty());
+
+        // 不匹配的 review_queue tag 必须被忽略。
+        let q_tag = s.queue_tag;
+        s.reply("review_queue", &json!({ "due": [{ "node": kb_domain::Id(1).to_string(), "card": "c1", "type": "qa", "question": "Q1" }] }), q_tag + 1);
+        assert!(s.items.is_empty(), "不匹配的 review_queue tag 必须被忽略");
+
+        // 正确 tag 加载队列并触发 card 请求。
+        s.reply("review_queue", &json!({ "due": [{ "node": kb_domain::Id(1).to_string(), "card": "c1", "type": "qa", "question": "Q1" }] }), q_tag);
+        assert_eq!(s.items.len(), 1);
+        let card_tag = *s.cards_waiting.keys().next().expect("应发出带 tag 的 card 请求");
+        // 错误 tag 不应填充当前卡。
+        s.reply("card", &json!({ "type": "qa", "question": "错", "answer": "错" }), card_tag + 42);
+        assert!(s.items[0].face.is_none());
+        // 正确 tag 精准回填。
+        s.reply("card", &json!({ "type": "qa", "question": "对", "answer": "答" }), card_tag);
+        assert_eq!(s.items[0].face.as_ref().map(|f| f.answer.text.as_str()), Some("答"));
+        // 重复回包同样安全忽略。
+        s.reply("card", &json!({ "type": "qa", "question": "旧", "answer": "旧" }), card_tag);
+        assert_eq!(s.items[0].face.as_ref().map(|f| f.answer.text.as_str()), Some("答"));
+    }
 }

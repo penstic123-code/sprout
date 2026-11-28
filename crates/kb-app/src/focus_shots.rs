@@ -26,6 +26,7 @@ struct Shot<'a> {
     ui: UiState,
     nav: Nav,
     focus: FocusView,
+    sketch: crate::sketch::Sketcher,
     selected: HashSet<Id>,
     now: f64,
 }
@@ -33,8 +34,9 @@ struct Shot<'a> {
 pub fn run(c: &Env) {
     let theme: Theme = c.files.load().expect("主题有错");
     let snap = &c.snap;
-    // 框里正文最长的卡：聚焦看里有几段字可看、可改。
+    // 框里正文最长的卡，以及同库另一张不同笔记的卡（截滑入淡出与左侧框外返回钮）。
     let inst = snap.instances.iter().filter(|i| i.parent.is_some()).max_by_key(|i| snap.nodes.get(&i.node).map_or(0, |n| n.body.len())).expect("演示库的框里有卡").clone();
+    let other = snap.instances.iter().find(|i| i.node != inst.node && snap.nodes.get(&i.node).is_some_and(|n| !n.body.is_empty())).map(|i| i.node);
     let frame = inst.parent.expect("框里的卡");
     let mut s = Shooter::new(snap, c.dir);
     let cull = Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space() }.run());
@@ -48,6 +50,14 @@ pub fn run(c: &Env) {
         sh.shoot(&mut s, &format!("{tag}-flip"));
         sh.settle();
         sh.shoot(&mut s, &format!("{tag}-open"));
+        if let Some(next_node) = other {
+            sh.focus.navigate(next_node, snap);
+            // 等新文档回来起跑滑入淡出，截中段与停稳后带左外返回钮两张。
+            sh.run_for(half("card_slide"));
+            sh.shoot(&mut s, &format!("{tag}-slide"));
+            sh.settle();
+            sh.shoot(&mut s, &format!("{tag}-jumped"));
+        }
         sh.keys(vec![Event::Text("就是这样，".into())]);
         sh.shoot(&mut s, &format!("{tag}-edit"));
 
@@ -72,7 +82,7 @@ impl<'a> Shot<'a> {
         let view = stage::start_view(theme, snap, dpr, [w as f64, h as f64]);
         let mut stage = Stage::new(kb_scene::Board::new(cull.spaces.config).background(), view);
         stage.install(cull.clone());
-        Shot { theme, snap, stage, ui: UiState::default(), nav: Nav::new(), focus: FocusView::default(), selected: HashSet::new(), now: 0.0 }
+        Shot { theme, snap, stage, ui: UiState::default(), nav: Nav::new(), focus: FocusView::default(), sketch: Default::default(), selected: HashSet::new(), now: 0.0 }
     }
 
     fn area(&self) -> [f64; 4] {
@@ -108,8 +118,8 @@ impl<'a> Shot<'a> {
         let input = Input::default();
         let dpr = self.stage.view.dpr as f32;
         let pass = Pass { theme, input: &input, dpr, now: self.now, reduced: false, win: [w, h], search: None, zen: false };
-        let card = self.focus.hidden().and_then(|i| self.stage.board.index().rect(i));
-        let f = In { theme, snap: self.snap, area: [0.0, 0.0, w, h], win: [w, h], input: &input, root: None, now: self.now, reduced: false, dpr, card, layer: crate::layers::COVER };
+        let card = self.focus.inst().and_then(|i| self.stage.board.index().rect(i));
+        let f = In { theme, snap: self.snap, area: [0.0, 0.0, w, h], win: [w, h], input: &input, root: None, now: self.now, reduced: false, dpr, card, layer: crate::layers::COVER, sk: &self.sketch };
         let mut busy = false;
         let focus = &mut self.focus;
         let (_, mut out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| busy = focus.frame(ui, &f));

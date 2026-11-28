@@ -1,36 +1,54 @@
-//! 卡面面板的摆法（一个函数算出全部矩形）：上面一组卡面格子按主题列数换行，下面一行颜色（跟框走、色格、自选色入口）。
+//! 卡面 / 子白板风格面板的摆法：上面一组选项格（卡面按列数换行，风格单行排），下面按需放一行颜色（调色板 + 可选自选色入口）。
 //! 坐标都相对面板左上角；调用方把它整块平移到浮条里。只算位置，不画。
 
 use kb_scene::draw::Rect;
 
 pub struct Panel {
     pub size: [f32; 2],
-    /// 第 k 个卡面格。
+    /// 第 k 个选项格。
     pub faces: Vec<Rect>,
-    /// 调色板一行的左上角。
-    pub pal: [f32; 2],
-    /// 自选色入口。
-    pub hue: Rect,
+    /// 调色板一行的左上角（无颜色行时为 None）。
+    pub pal: Option<[f32; 2]>,
+    /// 自选色入口（仅有完整色板时出现）。
+    pub hue: Option<Rect>,
 }
 
-/// faces：卡面格数；cols：每行几格；cell：卡面格大小；pal：调色板一行的大小；hue：自选色入口大小；pad：格间距；sep：两组之间的空。
+/// 卡面面板：faces 格按 cols 换行，下面固定带一行颜色 + 自选色入口。
 pub fn face_panel(faces: usize, cols: usize, cell: [f32; 2], pal: [f32; 2], hue: [f32; 2], pad: f32, sep: f32) -> Panel {
+    grid_panel(faces, cols, cell, Some(pal), Some(hue), pad, sep)
+}
+
+/// 子白板风格面板：styles 格排一行；支持改色时下面动态展开一行颜色（完整调色板带自选色入口，黑板三档深色不带自选色，固定材质不展开颜色行）。
+pub fn style_panel(styles: usize, cell: [f32; 2], pal: Option<[f32; 2]>, hue: Option<[f32; 2]>, pad: f32, sep: f32) -> Panel {
+    grid_panel(styles, styles.max(1), cell, pal, hue, pad, sep)
+}
+
+fn grid_panel(count: usize, cols: usize, cell: [f32; 2], pal: Option<[f32; 2]>, hue: Option<[f32; 2]>, pad: f32, sep: f32) -> Panel {
     let cols = cols.max(1);
-    let rects: Vec<Rect> = (0..faces)
+    let rects: Vec<Rect> = (0..count)
         .map(|k| {
             let (x, y) = ((k % cols) as f32 * (cell[0] + pad), (k / cols) as f32 * (cell[1] + pad));
             [x, y, x + cell[0], y + cell[1]]
         })
         .collect();
-    let rows = faces.div_ceil(cols);
-    let grid = [faces.min(cols) as f32 * (cell[0] + pad) - pad, rows as f32 * (cell[1] + pad) - pad];
-    let row_h = pal[1].max(hue[1]);
+    let rows = count.div_ceil(cols).max(1);
+    let grid = [(count.min(cols) as f32 * (cell[0] + pad) - pad).max(0.0), (rows as f32 * (cell[1] + pad) - pad).max(0.0)];
+    let Some(pal) = pal else {
+        return Panel { size: grid, faces: rects, pal: None, hue: None };
+    };
+    let row_h = hue.map_or(pal[1], |h| pal[1].max(h[1]));
     let y = grid[1] + sep;
-    let hue_x = pal[0] + pad;
+    let (row_w, hue_rect) = match hue {
+        Some(h) => {
+            let hx = pal[0] + pad;
+            (hx + h[0], Some([hx, y + (row_h - h[1]) / 2.0, hx + h[0], y + (row_h + h[1]) / 2.0]))
+        }
+        None => (pal[0], None),
+    };
     Panel {
-        size: [grid[0].max(hue_x + hue[0]), y + row_h],
+        size: [grid[0].max(row_w), y + row_h],
         faces: rects,
-        pal: [0.0, y + (row_h - pal[1]) / 2.0],
-        hue: [hue_x, y + (row_h - hue[1]) / 2.0, hue_x + hue[0], y + (row_h + hue[1]) / 2.0],
+        pal: Some([0.0, y + (row_h - pal[1]) / 2.0]),
+        hue: hue_rect,
     }
 }

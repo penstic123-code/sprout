@@ -88,9 +88,11 @@ impl Decoration for Wave {
         if b.band < 1.0 { a } else { [a[0], a[1], a[2], a[3].min(top(b, s) - slots::gap(b.pad))] }
     }
     fn over(&self, p: &mut Painter, b: &Geo, s: &NodeStyle, i: &Info) {
-        if b.band < 1.0 {
+        if b.band < 1.0 || s.title.opacity <= 0.0 || i.text_alpha <= 0.0 {
             return;
         }
+        let prev = p.opacity;
+        p.opacity *= s.title.opacity * i.text_alpha;
         let (x0, x1) = (b.rect[0] + b.pad, b.rect[2] - b.pad);
         let half = b.band / 2.0;
         let mid = top(b, s) + half;
@@ -110,6 +112,7 @@ impl Decoration for Wave {
             let y = b.rect[3] - b.pad - s.tag.line(b.k);
             p.text(&meta(&i.wave.meta, i.kind, i.sound.shape),&s.tag, x0, y, x1 - x0, Align::Start, 1.0);
         }
+        p.opacity = prev;
     }
 }
 

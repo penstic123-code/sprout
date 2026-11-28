@@ -16,7 +16,7 @@ mod study_data;
 mod study_end;
 mod study_place;
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 
 use kb_domain::Id;
 use kb_motion::Motion;
@@ -34,7 +34,7 @@ pub use study_data::{Ask, Face, Kind, rich};
 use crate::{
     layers::COVER,
     measure::Measure,
-    ops::Request,
+    ops::{next_tag, Request},
     overlays::{Effect, Overlay, PageIn},
     page_view::Origin,
     paint,
@@ -110,7 +110,8 @@ pub struct Recall {
     measure: Measure,
     /// 要发给外壳的副作用（命令请求、打开笔记编辑）。
     effects: Vec<Effect>,
-    waiting: VecDeque<(DeckKey, usize)>,
+    decks_tag: u64,
+    waiting: HashMap<u64, (DeckKey, usize)>,
     rev: Option<u64>,
     /// 卡包页上筛过的卡：（包、排序、筛选、数据换了几次、分钟）不变就不重筛重复制。
     kept: Option<(KeptKey, Vec<Card>)>,
@@ -245,20 +246,23 @@ impl Recall {
     /// 要这一包这一档排序的卡（还没有、也没在等就发 `deck_cards`）。
     fn want(&mut self, key: DeckKey, sort: usize) -> Option<&Vec<Card>> {
         let at = (key, sort);
-        if !self.cards.contains_key(&at) && !self.waiting.contains(&at) {
-            self.waiting.push_back(at);
-            self.send(Request::Read("deck_cards", json!({ "deck": key, "sort": SORTS[sort].0 })));
+        if !self.cards.contains_key(&at) && !self.waiting.values().any(|&v| v == at) {
+            let tag = next_tag();
+            self.waiting.insert(tag, at);
+            self.send(Request::ReadTagged("deck_cards", json!({ "deck": key, "sort": SORTS[sort].0 }), tag));
         }
         self.cards.get(&at)
     }
 
-    /// 快照换了版本：数全部重取。
+    /// 快照换了版本：数全部重取，并清空旧版本待回表避免脏回包污染新缓存。
     fn sync(&mut self, rev: u64) {
         if self.rev != Some(rev) {
             self.rev = Some(rev);
             self.cards.clear();
+            self.waiting.clear();
             self.serial += 1;
-            self.send(Request::Read("decks", json!({})));
+            self.decks_tag = next_tag();
+            self.send(Request::ReadTagged("decks", json!({}), self.decks_tag));
         }
     }
 
@@ -275,6 +279,11 @@ impl Overlay for Recall {
 
     fn close(&mut self) {
         self.open = false;
+        self.close_popups();
+        (self.prompt, self.picker) = (None, None);
+    }
+
+    fn blur(&mut self) {
         self.close_popups();
         (self.prompt, self.picker) = (None, None);
     }
@@ -583,17 +592,17 @@ impl Overlay for Recall {
         self.effects.drain(..).chain(session.into_iter().map(Effect::Send)).collect()
     }
 
-    /// 命令线程回来的只读 / 写入回答。
-    fn reply(&mut self, name: &str, v: &Value) {
+    /// 命令线程回来的只读 / 写入回答（按代际标签过滤旧会话 / 旧版本过期回包）。
+    fn reply(&mut self, name: &str, v: &Value, tag: u64) {
         match name {
             "review_queue" | "card" | "review" => {
                 if let Some(s) = self.session.as_mut() {
-                    s.reply(name, v);
+                    s.reply(name, v, tag);
                 }
             }
-            "decks" => self.decks = Decks::read(v),
+            "decks" if tag == self.decks_tag => self.decks = Decks::read(v),
             "deck_cards" => {
-                if let Some(at) = self.waiting.pop_front() {
+                if let Some(at) = self.waiting.remove(&tag) {
                     self.cards.insert(at, data::cards(v));
                     self.serial += 1;
                 }

@@ -22,6 +22,8 @@ pub type Value = Option<Option<String>>;
 #[derive(Default)]
 pub struct Sel {
     key: Option<(u64, u64)>,
+    /// 每次真正重算选区时递增，供浮条缓存二级选项与一级缩样（鼠标悬停移动时不重复合并主题样式）。
+    pub serial: u64,
     selected: HashSet<Id>,
     /// 要改的：选中的实例。
     pub targets: HashSet<Id>,
@@ -32,9 +34,11 @@ pub struct Sel {
     pub face: Value,
     pub border: Value,
     pub heading: Value,
+    pub hl_tint: Value,
+    pub skin: Value,
     pub text: Value,
     pub frame: Value,
-    pub glyph: Value,
+    pub cover: Value,
     /// 留白档：选中的都一样就是 Some(档，None = 标准)，不一样就是 None。
     pub pad: Option<Option<u8>>,
     /// 选中的卡都锁着 / 都是闪卡。
@@ -59,6 +63,7 @@ impl Sel {
             return false;
         }
         self.key = key;
+        self.serial = self.serial.wrapping_add(1);
         self.selected.clone_from(selected);
         // 只看选中的几张（按 id 二分），框不框读白板缓存，不扫全部实例。
         let picked: Vec<_> = selected.iter().filter_map(|&id| snap.instance(id)).collect();
@@ -76,9 +81,16 @@ impl Sel {
         self.face = pick(|p| &p.face);
         self.border = pick(|p| &p.border);
         self.heading = pick(|p| &p.heading);
+        self.hl_tint = pick(|p| &p.hl_tint);
+        // 皮肤装饰：优先读实例样式覆盖，没写时回退到节点 kind 的默认皮肤（如历史 quote / code / todo 卡），统一把 "card" 归一为 None。
+        self.skin = same(picked.iter().zip(&patches).map(|(i, p)| {
+            let raw = p.skin.as_deref().or_else(|| snap.nodes.get(&i.node).and_then(|n| theme.kind.get(&n.kind)).map(|k| k.skin.as_str()));
+            let name = raw.map(|s| theme.skin_alias.get(s).map_or(s, String::as_str)).unwrap_or("card");
+            (name != "card").then(|| name.to_string())
+        }));
         self.text = pick(|p| &p.text);
         self.frame = pick(|p| &p.frame);
-        self.glyph = pick(|p| &p.glyph);
+        self.cover = pick(|p| &p.cover);
         self.pad = same(picked.iter().map(|i| i.pad));
         self.locked = !picked.is_empty() && picked.iter().all(|i| prop::flag(snap, i.node, prop::LOCKED));
         self.flash = !picked.is_empty() && picked.iter().all(|i| snap.nodes.get(&i.node).is_some_and(|n| deck::mark(snap, n) == Some(deck::Mark::Card)));

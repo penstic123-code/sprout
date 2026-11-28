@@ -114,23 +114,65 @@ impl Sketcher {
         }
     }
 
-    /// 抬笔（`space` 是当前空间，点已经是它的局部坐标，笔迹就存在这个空间里）：停住够久就拉成直线，否则平滑、拟合，再试形状辅助；首尾相接、圈住了卡就记成语义笔迹。套索改选中。
-    pub fn release(&mut self, snap: &Snapshot, space: Option<Id>, view: &Viewport, theme: &Theme) -> Option<Done> {
+    /// 抬笔（`space` 是当前空间，点是当前空间坐标）：
+    /// - 落在展开子白板内的画笔 / 贴纸自动归属到该子白板空间并换算到其局部坐标，确保之后挪动子白板时笔迹跟着走；
+    /// - 套索按屏幕多边形命中所有可见卡片（含展开子白板内的子卡），且无论是否拖出闭合圈，松手后均自动切回选择工具。
+    pub fn release(&mut self, snap: &Snapshot, space: Option<Id>, board: &Board, view: &Viewport, theme: &Theme) -> Option<Done> {
         let sk = self.live.take()?;
         let st = &theme.stroke;
         let at = |i: &kb_domain::Instance| i.pos;
         let color = sk.color.clone();
+        let resolve_target = |first: [f64; 3]| -> Option<Id> {
+            let screen = view.to_screen([first[0], first[1]]).map(|v| v as f32);
+            crate::board_page::BoardPage::frame_at_board(board, screen, &HashSet::new()).or(space)
+        };
+        let to_target = |pts: &[[f64; 3]], target: Option<Id>| -> Vec<[f64; 3]> {
+            if target == space {
+                return pts.to_vec();
+            }
+            let Some(c) = board.drawn() else { return pts.to_vec() };
+            pts.iter()
+                .map(|p| {
+                    let q = c.spaces.convert(space, target, [p[0], p[1]]);
+                    [q[0], q[1], p[2]]
+                })
+                .collect()
+        };
         match sk.tool {
             InkTool::Eraser if !sk.erasing.is_empty() => Some(Done::Erase(sk.erasing.into_iter().collect())),
-            InkTool::Lasso if sk.points.len() > 2 => Some(Done::Select(follow::enclosed(snap, space, &sk.points, &at).into_iter().collect())),
+            InkTool::Lasso => {
+                self.tool = InkTool::Select;
+                if sk.points.len() > 2 {
+                    let poly: Vec<[f64; 3]> = sk
+                        .points
+                        .iter()
+                        .map(|p| {
+                            let q = view.to_screen([p[0], p[1]]);
+                            [q[0], q[1], p[2]]
+                        })
+                        .collect();
+                    let picked: HashSet<Id> = board
+                        .index()
+                        .cards()
+                        .filter(|(_, r)| follow::inside(&poly, [f64::from((r[0] + r[2]) / 2.0), f64::from((r[1] + r[3]) / 2.0)]))
+                        .map(|(id, _)| id)
+                        .collect();
+                    Some(Done::Select(picked))
+                } else {
+                    None
+                }
+            }
             InkTool::Deco => {
                 let (&a, &b) = (sk.points.first()?, sk.points.last()?);
+                let target = resolve_target(a);
+                let raw = to_target(&[a, b], target);
+                let (a, b) = (raw[0], raw[1]);
                 // 只点一下：以按下处为中心、默认大小、横着放。
                 let short = (b[0] - a[0]).hypot(b[1] - a[1]) < st.deco_size as f64 / 4.0;
                 let h = st.deco_size as f64 / 2.0;
                 let pts = if short { [[a[0] - h, a[1], 1.0], [a[0] + h, a[1], 1.0]] } else { [a, b] };
-                let region = snap.region_at(space, [a[0], a[1]])?;
-                Some(Done::Draw(args(json!({ "region": region.to_string(), "parent": space.map(|p| p.to_string()), "name": sk.brush, "points": pts, "color": color }))))
+                let region = snap.region_at(target, [a[0], a[1]])?;
+                Some(Done::Draw(args(json!({ "region": region.to_string(), "parent": target.map(|p| p.to_string()), "name": sk.brush, "points": pts, "color": color }))))
             }
             InkTool::Brush if sk.points.len() > 1 => {
                 let held = sk.points.len() > 2 && self.still.elapsed().as_secs_f32() >= st.hold;
@@ -142,9 +184,11 @@ impl Sketcher {
                 } else if let Some(s) = snap::snap(&points, st.snap as f64, st.close as f64) {
                     (points, arrow) = (s.points, s.arrow);
                 }
-                let members = if follow::closed(&points, st.close as f64) { follow::enclosed(snap, space, &points, &at) } else { Vec::new() };
-                let region = snap.region_at(space, [points[0][0], points[0][1]])?;
-                Some(Done::Draw(args(json!({ "region": region.to_string(), "parent": space.map(|p| p.to_string()), "brush": sk.brush, "color": color, "size": sk.size, "alpha": sk.alpha, "points": points, "members": members, "arrow": arrow }))))
+                let target = resolve_target(points[0]);
+                let points = to_target(&points, target);
+                let members = if follow::closed(&points, st.close as f64) { follow::enclosed(snap, target, &points, &at) } else { Vec::new() };
+                let region = snap.region_at(target, [points[0][0], points[0][1]])?;
+                Some(Done::Draw(args(json!({ "region": region.to_string(), "parent": target.map(|p| p.to_string()), "brush": sk.brush, "color": color, "size": sk.size, "alpha": sk.alpha, "points": points, "members": members, "arrow": arrow }))))
             }
             _ => None,
         }

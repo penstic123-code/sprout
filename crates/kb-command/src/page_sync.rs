@@ -27,8 +27,8 @@ pub fn changes(cx: &Cx, template: &str) -> Result<Vec<Change>, String> {
             Some(i) => {
                 taken[i] = true;
                 let c = have[i];
-                if c.pos != want.pos || c.size != want.size {
-                    out.push(Change::Component { before: Some(c.clone()), after: Some(Component { pos: want.pos, size: want.size, ..c.clone() }) });
+                if c.pos != want.pos || c.size != want.size || c.data != want.data {
+                    out.push(Change::Component { before: Some(c.clone()), after: Some(Component { pos: want.pos, size: want.size, data: want.data, ..c.clone() }) });
                 }
             }
             None => out.push(Change::Component { before: None, after: Some(want) }),

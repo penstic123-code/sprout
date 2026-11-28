@@ -94,7 +94,16 @@ pub fn parse(text: &str, stem: &str) -> Result<Note, String> {
         (Status::Merged { .. } | Status::Superseded { .. }, None) => Status::Confirmed,
         (s, _) => s,
     };
-    let mut relations = semantic.iter().map(|v| md_relation::parse(id, v)).collect::<Result<Vec<_>, _>>()?;
+    let mut relations: Vec<Relation> = semantic
+        .iter()
+        .filter_map(|v| match md_relation::parse(id, v) {
+            Ok(r) => Some(r),
+            Err(e) => {
+                eprintln!("跳过坏关系行（笔记 {id}）：{e}");
+                None
+            }
+        })
+        .collect();
     relations.extend(children.into_iter().map(|to| Relation::new(id, to, RelationKind::Contains)));
     Ok(Note { node: Node { id, kind, status, title, body: body.to_string(), aliases }, relations, props: md_props::parse(head) })
 }

@@ -50,6 +50,14 @@ impl UiInput {
         }
     }
 
+    /// 窗口失焦时清掉按住态，避免切回窗口后控件误判鼠标仍按下。
+    pub fn blur(&mut self) {
+        self.now.down = false;
+        self.now.pressed = false;
+        self.now.released = false;
+        self.now.shift = false;
+    }
+
     /// 取走这一帧的输入：位置和按着的状态留下，"这一帧发生了"的标记清掉。
     pub fn take(&mut self) -> Input {
         let out = self.now.clone();

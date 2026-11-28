@@ -20,12 +20,25 @@ pub enum End {
 /// 这一帧的事件。head：标题那段字的排法；hits：`[[` 补全此刻列出的卡名；caret：光标的屏幕矩形（egui 的点）。
 #[allow(clippy::too_many_arguments)]
 pub fn keys(ctx: &egui::Context, s: &mut Session, ts: &mut Typesetter, slots: &[Slot], head: Option<&Slot>, folded: &BTreeSet<usize>, hits: &[String], caret: Option<egui::Rect>, now: f64, out: &mut Vec<Request>) -> Option<End> {
+    // 编辑页 / 聚焦看接管本帧键盘：先清掉 egui 的焦点与 Tab / 方向键移焦标记，再把键盘和输入法事件取走，
+    // 防止同帧后面画的聊天草稿框（chat/input.rs）被 Tab 抢到焦点或同步吃进同一批字和回车。
+    crate::egui_layer::blur(ctx);
     if let Some(r) = caret {
         // 刚拿掉了组到一半的字（点到别处）：叫系统输入法也收掉，免得它接着组。
         let interrupt = std::mem::take(&mut s.interrupt);
         ctx.output_mut(|o| o.ime = Some(egui::output::IMEOutput { purpose: egui::IMEPurpose::Normal, rect: r, cursor_rect: r, should_interrupt_composition: interrupt }));
     }
-    let events = ctx.input(|i| i.events.clone());
+    let events: Vec<Event> = ctx.input_mut(|i| {
+        let mut taken = Vec::new();
+        i.events.retain(|e| {
+            let ours = matches!(e, Event::Text(_) | Event::Ime(_) | Event::Paste(_) | Event::Copy | Event::Cut | Event::Key { .. });
+            if ours {
+                taken.push(e.clone());
+            }
+            !ours
+        });
+        taken
+    });
     for e in events {
         match e {
             Event::Text(t) => s.insert(ts, &t, now),
@@ -102,4 +115,64 @@ fn plain(s: &mut Session, ts: &mut Typesetter, key: Key, m: Modifiers, slots: &[
         _ => {}
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use kb_domain::{Id, Node, Snapshot, node::Status};
+    use kb_scene::page::Doc;
+
+    use super::*;
+
+    fn session(body: &str) -> Session {
+        let node = Node { id: Id::default(), kind: "note".into(), status: Status::Draft, title: "早停".into(), body: body.into(), aliases: Vec::new() };
+        let snap = Snapshot { nodes: [(node.id, node)].into(), ..Snapshot::default() };
+        let theme = kb_theme::load(&[]).unwrap();
+        let doc = Arc::new(Doc::build(&snap, &theme, Id::default(), None, Vec::new(), &mut |_| None).unwrap());
+        Session::new(doc, 0)
+    }
+
+    fn key_ev(key: Key) -> Event {
+        Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE }
+    }
+
+    /// 聚焦看 / 编辑页打字时按 Tab 或打字回车：焦点不挪进聊天草稿框，草稿框不跟着同步输入或发送。
+    #[test]
+    fn typing_does_not_leak_into_chat_draft() {
+        let theme = kb_theme::load(&[]).unwrap();
+        let ctx = egui::Context::default();
+        let mut s = session("- 一\n- 二\n");
+        let mut ts = Typesetter::default();
+        let folded = BTreeSet::new();
+        let mut draft = String::new();
+        let rect = [10.0, 500.0, 260.0, 540.0];
+
+        // 模拟：先在聊天框拿到焦点，再在卡片里按 Tab、打字、回车。
+        let frames = [
+            (true, Vec::new()),
+            (false, vec![key_ev(Key::Tab)]),
+            (false, vec![Event::Text("13123".into()), key_ev(Key::Enter)]),
+            (false, vec![Event::Text("abc".into())]),
+        ];
+        for (i, (focus_chat, events)) in frames.into_iter().enumerate() {
+            let mut raw = egui::RawInput::default();
+            raw.events = events;
+            let mut sent = false;
+            let mut out = ctx.run_pass(raw, |ctx| {
+                if i > 0 {
+                    keys(ctx, &mut s, &mut ts, &[], None, &folded, &[], None, i as f64, &mut Vec::new());
+                }
+                (sent, _) = crate::chat::input::draft(ctx, &mut draft, rect, &theme, 1.0, focus_chat);
+                if i > 0 {
+                    crate::egui_layer::blur(ctx);
+                }
+            });
+            out.textures_delta.clear();
+            assert!(!sent, "第 {i} 帧聊天框不该触发发送");
+        }
+        assert!(draft.is_empty(), "聊天草稿框不应同步输入，实际得到: {draft:?}");
+        assert!(ctx.memory(|m| m.focused()).is_none(), "egui 不应保留焦点在聊天框");
+    }
 }

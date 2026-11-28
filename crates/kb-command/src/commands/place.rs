@@ -40,6 +40,8 @@ impl Command for Place {
 /// 摆一个实例（place、attach、excerpt 共用）：放进框（parent）就跟框在同一块白板上，region 不看；没写 region 放默认白板，区域不存在就新建。
 /// 返回改动、新实例 id、区域 id。
 pub fn put(cx: &Cx, node: Id, region: Option<&str>, pos: [f64; 2], size: Option<[f64; 2]>, parent: Option<&str>, style: Option<String>) -> Result<(Vec<Change>, Id, Id), String> {
+    let pos = super::check_pos(pos)?;
+    let size = size.map(super::check_size).transpose()?;
     let (snap, region) = (cx.snap, region.unwrap_or(&cx.settings.space.default_board));
     let mut changes = Vec::new();
     let frame = parent.map(|p| super::frame(snap, p, None)).transpose()?.flatten();

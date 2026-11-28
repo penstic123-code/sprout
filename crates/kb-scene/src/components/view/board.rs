@@ -106,6 +106,56 @@ impl Drawing for Board {
     fn paint(&self, vx: &Vx, p: &mut Painter, hits: &mut Vec<(Rect, Hit)>) {
         let (st, k) = (vx.st, p.k);
         let mut looks = card::Looks::new(vx.cx.theme);
+        let (dim, base) = (parts::dim(vx.cx.theme), p.opacity);
+        let mut lifted = None;
+        // 未分组的看板（如日程页的长期/中期目标）：不画列底框和重复张数，从左上角起多列自动排布。
+        if vx.feed.group.is_none() {
+            let b = vx.body;
+            let gap = st.padding * k;
+            let cs = looks.get(None, false);
+            let max_w = cs.size[0] * k;
+            let full = (b[2] - b[0]).max(0.0);
+            let per_row = ((full + gap) / (max_w / 2.0 + gap)).floor().max(1.0) as usize;
+            let w = ((full - gap * (per_row as f32 - 1.0)) / per_row as f32).min(max_w).max(0.0);
+            let pitch = parts::pitch(st, k);
+            let rows = &vx.feed.rows;
+            let mut placed = Vec::new();
+            let (mut col, mut y, mut row_h) = (0usize, b[1], 0.0f32);
+            for (j, r) in rows.iter().enumerate() {
+                let h = card::size(vx.cx.theme, r, cs, k, w, true, false)[1];
+                let floor = if j + 1 < rows.len() { b[3] - pitch } else { b[3] };
+                if y + h > floor {
+                    break;
+                }
+                let x = b[0] + col as f32 * (w + gap);
+                placed.push((r, [x, y, x + w, y + h]));
+                row_h = row_h.max(h);
+                col += 1;
+                if col >= per_row {
+                    col = 0;
+                    y += row_h + gap / 2.0;
+                    row_h = 0.0;
+                }
+            }
+            for &(row, rect) in &placed {
+                vx.card(hits, rect, row.id);
+                if vx.cx.lift.is_some_and(|(id, _)| id == row.id) {
+                    lifted.get_or_insert((row, rect));
+                    continue;
+                }
+                p.opacity = if vx.feed.lit(row) { base } else { base * dim };
+                card::paint(p, row, rect, card::style(&mut looks, row, false), true, None);
+            }
+            p.opacity = base;
+            if rows.len() > placed.len() {
+                let more_y = if col > 0 { y + row_h + gap / 2.0 } else { y };
+                p.text(&parts::more(rows.len() - placed.len()), &st.tag, b[0], parts::text_top(&st.tag, k, more_y, pitch), full, Align::Start, 1.0);
+            }
+            if let (Some((row, rc)), Some((_, [dx, dy]))) = (lifted, vx.cx.lift) {
+                card::paint(p, row, [rc[0] + dx, rc[1] + dy, rc[2] + dx, rc[3] + dy], card::style(&mut looks, row, true), true, None);
+            }
+            return;
+        }
         let cols = lay(vx, looks.get(None, false));
         // 拖一张卡到别的列 = 写上那一列的值；"—"那列不收。卡压在列上面。
         for c in &cols {
@@ -116,8 +166,6 @@ impl Drawing for Board {
             }
         }
         let pitch = parts::pitch(st, k);
-        let (dim, base) = (parts::dim(vx.cx.theme), p.opacity);
-        let mut lifted = None;
         for c in &cols {
             let r = c.rect;
             // 列的底（主题 fill2，透明就不画）。

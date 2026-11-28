@@ -71,8 +71,6 @@ pub struct Walk {
     /// 上一帧收成一块的框（回差要上一帧的）。
     blocks: HashSet<Id>,
     blocks_next: HashSet<Id>,
-    /// 上一帧是不是远看：进出远看的那一帧框直接收拢 / 摊开，不走 unfold 过渡。
-    far: bool,
     body: Vec<f32>,
     heap: BinaryHeap<Cand>,
     kids: Vec<usize>,
@@ -114,9 +112,8 @@ impl Walk {
         self.body.clear();
         let (sp, fr) = (i.sp, &i.theme.frame);
         let (zoom, scale) = (i.view.zoom, sp.config.geometry.scale);
-        // 远看收起的框是一块（cover.rs），和托盘不是同一张纸：两种都半透明叠着是一团影，远看（和进出远看那一帧）框的收拢、摊开都不过渡。
-        let spec = if i.far || self.far { kb_theme::Transition { ms: 0.0, ..i.theme.transition("unfold") } } else { i.theme.transition("unfold") };
-        self.far = i.far;
+        // 所有层级白板的展开 / 收起统一走 [motion] unfold 平滑交叉淡化过渡（不再在远看区屏蔽动效）。
+        let spec = i.theme.transition("unfold");
         // 查询框多留一张卡的边：卡的中心在框外、身子还在屏幕上的也要。局部单位（子项自己的尺寸是局部的）。
         let pad = sp.config.geometry.slot[0].max(sp.config.geometry.slot[1]);
         let (lo, hi) = (i.view.to_world([0.0, 0.0]), i.view.to_world(i.view.size));
@@ -153,8 +150,13 @@ impl Walk {
             let query = |kids: &mut Vec<usize>| {
                 let (a, b) = (down(lo), down(hi));
                 kids.clear();
-                kids.extend(sp.within(space, [a[0] - pad, a[1] - pad], [b[0] + pad, b[1] + pad]).filter(|k| !i.skip.contains(k)));
+                kids.extend(sp.within(space, [a[0] - pad, a[1] - pad], [b[0] + pad, b[1] + pad]));
+                if let Some((ids, _)) = i.drag {
+                    kids.extend(ids.iter().filter_map(|id| sp.at.get(id).copied()).filter(|&k| sp.items[k].space == space));
+                }
                 kids.sort_unstable();
+                kids.dedup();
+                kids.retain(|k| !i.skip.contains(k));
             };
             // 框里多半的卡标题在屏上多大：小于 read（带回差 band）就收起。外面那层摊开着、还没超上限、读得出就摊开，
             // 把里面看得见的子项算进上限，装不下就收起、之后不再展开别的框。
@@ -187,8 +189,8 @@ impl Walk {
                 let prev = self.levels.get(&inst.id).copied().unwrap_or(Lod::Label);
                 let lvl = lod::level(zoom * size, &i.theme.lod, prev);
                 self.levels_next.insert(inst.id, lvl);
-                // 局部点 q → 当前空间：框中心 + 比例 × 进度 ×（q − origin）；子项的大小不乘进度，散开时不缩。
-                let s = size * p as f64;
+                // 原地平滑交叉淡化（子项位置不动，随进度 p 淡入淡出，与卡片 LOD 过渡一致）。
+                let s = size;
                 let xf = Xf { s, t: [at[0] - s * origin[0], at[1] - s * origin[1]], size, alpha: parent.alpha * p, open };
                 opened.push(Open { item: c.item, frame: inst.id, space, parent: c.parent, lvl, xf });
                 self.body.push(p);

@@ -19,7 +19,7 @@ pub fn brush<'t>(theme: &'t Theme, name: &str) -> &'t Brush {
 /// 笔迹的颜色：色板名取它的线色，"#rrggbb" 原样；"ink"、不写或认不出就是 fallback（画笔或贴纸自己的颜色）。
 /// 工具条的样条、调色板的色格也按它解（kb-app ink_pop.rs），所以笔迹和小纸上的颜色只有这一条规则。
 pub fn ink(theme: &Theme, name: Option<&str>, fallback: Rgba) -> Rgba {
-    name.and_then(|n| theme.palette.get(n).and_then(|p| p.get("line")).or_else(|| n.starts_with('#').then(|| Rgba::parse(n)).flatten())).unwrap_or(fallback)
+    name.and_then(|n| theme.family(n).and_then(|p| p.get("line")).or_else(|| n.starts_with('#').then(|| Rgba::parse(n)).flatten())).unwrap_or(fallback)
 }
 
 fn color(theme: &Theme, name: Option<&str>, fallback: Rgba, alpha: f32) -> Color {
@@ -93,7 +93,7 @@ pub fn sticker(out: &mut Vec<Prim>, d: &Deco, theme: &Theme, color_of: Option<&s
     // 只有线的贴纸才把选的颜色给线。
     let chosen = if d.fills.is_empty() { color_of } else { None };
     let line_c = color(theme, chosen, b.color, b.alpha.max(0.85) * fade);
-    let tint = |n: Option<&str>| n.and_then(|n| theme.palette.get(n));
+    let tint = |n: Option<&str>| n.and_then(|n| theme.family(n));
     let fill = tint(color_of).or_else(|| tint(d.palette.as_deref())).and_then(|p| p.get("soft")).or(d.fill);
     let [p0, p1] = ends;
     let (ax, ay) = (p1[0] - p0[0], p1[1] - p0[1]);

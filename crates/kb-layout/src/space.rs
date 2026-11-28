@@ -179,11 +179,21 @@ fn measure(id: Id, by_id: &HashMap<Id, &Item>, kids: &HashMap<Id, Vec<&Item>>, s
     stack.pop();
     let pad = s.g.pad_for(me.and_then(|i| i.pad));
     let min_size = [0, 1].map(|a| ((hi[a] - lo[a]) * s.g.scale + 2.0 * pad).max(s.g.slot[a]));
-    let size = match me.and_then(|i| i.size) {
-        Some(want) => [0, 1].map(|a| want[a].max(min_size[a])),
-        None => min_size,
+    let (size, origin) = match me.and_then(|i| i.size) {
+        Some(want) => {
+            let need_lo = [0, 1].map(|a| lo[a] - pad / s.g.scale);
+            let need_hi = [0, 1].map(|a| hi[a] + pad / s.g.scale);
+            let half = [0, 1].map(|a| want[a].max(s.g.slot[a]) / (2.0 * s.g.scale));
+            let u_lo = [0, 1].map(|a| (-half[a]).min(need_lo[a]));
+            let u_hi = [0, 1].map(|a| half[a].max(need_hi[a]));
+            (
+                [0, 1].map(|a| ((u_hi[a] - u_lo[a]) * s.g.scale).max(s.g.slot[a])),
+                [0, 1].map(|a| (u_lo[a] + u_hi[a]) / 2.0),
+            )
+        }
+        None => (min_size, [0, 1].map(|a| (lo[a] + hi[a]) / 2.0)),
     };
-    s.frames.insert(id, Frame { size, min_size, origin: [0, 1].map(|a| (lo[a] + hi[a]) / 2.0) });
+    s.frames.insert(id, Frame { size, min_size, origin });
     s.sizes.insert(id, size);
     size
 }

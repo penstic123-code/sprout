@@ -59,4 +59,18 @@ pub struct ReadRule {
     /// 顶行加书钮的字；没有书时书架中央那个空书位的宽高（逻辑像素，点它也加书）。
     pub add: String,
     pub slot: [f32; 2],
+    /// 阅读页顶栏热区高占 top 的比例；手绘采样最小步长（PDF 点）；框选最小宽高（PDF 点）；橡皮擦命中半径（PDF 点）。
+    pub top_bar_ratio: f32,
+    pub ink_step: f32,
+    pub crop_min: f32,
+    pub eraser_pt: f32,
+    /// 荧光笔 / 画笔线宽：[PDF 点宽, 最小逻辑像素宽]；荧光笔透明度：[书页笔迹, 工具栏图标]。
+    pub hl_width: [f32; 2],
+    pub pen_width: [f32; 2],
+    pub hl_alpha: [f32; 2],
+    /// 顶栏目标白板选择钮宽度相对圆钮直径的夹取倍数 [最小, 最大]。
+    pub board_btn: [f32; 2],
+    /// 工具栏图标几何（逻辑像素）：荧光笔 [dx, dy, 线宽]、画笔 [外dx, 内dx, dy, 线宽]。
+    pub hl_icon: [f32; 3],
+    pub pen_icon: [f32; 4],
 }

@@ -30,6 +30,8 @@ pub struct Ui<'a> {
     pub link: Option<Link>,
     /// 正在给哪条线写批注：那条线只铺衬底，字由输入框打。
     pub note_edit: Option<&'a EdgeKey>,
+    /// 选中的连线：高亮显示，供命名、弯线和删除。
+    pub selected_edge: Option<&'a EdgeKey>,
     /// 正在拖弯哪条线和把手现在的屏幕位置（design/line-bend.md）：松手前只是预览，松手才发 bend。
     pub bend: Option<(&'a EdgeKey, Point)>,
     /// 左键现在归手绘（画笔、橡皮……）：不出连接点。
@@ -50,7 +52,7 @@ pub struct Ui<'a> {
 impl Default for Ui<'_> {
     fn default() -> Self {
         static NONE: std::sync::LazyLock<HashSet<Id>> = std::sync::LazyLock::new(HashSet::new);
-        Ui { cursor: None, selected: &NONE, drag: None, shift: None, marks: Default::default(), size: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, bend: None, ink: false, sound: Default::default(), views: None, lift: None, preview: None, hidden: None }
+        Ui { cursor: None, selected: &NONE, drag: None, shift: None, marks: Default::default(), size: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, selected_edge: None, bend: None, ink: false, sound: Default::default(), views: None, lift: None, preview: None, hidden: None }
     }
 }
 
@@ -77,24 +79,22 @@ pub struct Proposed {
     pub label: String,
 }
 
-/// 聚焦、树状图的临时位置：实例 id → 当前空间的坐标。只在内存里，不写库；退出就回到快照里的位置。
+/// 聚焦的临时位置：实例 id → 当前空间的坐标。只在内存里，不写库；退出就回到快照里的位置。
 #[derive(Clone, Debug, Default)]
 pub struct Focus {
     pub at: HashMap<Id, [f64; 2]>,
     /// 每份新排的都不同：白板据此知道换了一圈，不用每帧比成员。用 `Focus::new` 造。
     pub serial: u64,
-    /// 树状图：成员按父子关系连线（kb-scene tree_lines.rs），关系线连两层里所有的框；聚焦（一圈相关的卡）不连。
-    pub tree: bool,
 }
 
 impl Focus {
-    pub fn new(at: HashMap<Id, [f64; 2]>, tree: bool) -> Focus {
+    pub fn new(at: HashMap<Id, [f64; 2]>) -> Focus {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-        Focus { at, tree, serial: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) }
+        Focus { at, serial: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) }
     }
 }
 
-/// 白板上左键做什么：选择（原来的手势）、画笔、贴纸、橡皮擦、套索，再加两个"放一个"的工具：卡片、文字
+/// 白板上左键做什么：选择（原来的手势）、画笔、贴纸、橡皮擦、套索，再加三个"放一个"的工具：卡片、文字、白板
 /// （点了钮先拿在手里，在白板上点一下（没拖）才建，建完回到选取）。用哪种画笔、哪种贴纸在 Sketch 里。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum InkTool {
@@ -106,12 +106,13 @@ pub enum InkTool {
     Lasso,
     Card,
     Text,
+    Board,
 }
 
 impl InkTool {
-    /// 放一个的工具（卡片、文字）：按下仍走选择的手势（拖是平移），只有点一下才建。
+    /// 放一个的工具（卡片、文字、白板）：按下走平移手势、不触发选中，只有点一下才建，建完回到选取。
     pub fn places(self) -> bool {
-        matches!(self, InkTool::Card | InkTool::Text)
+        matches!(self, InkTool::Card | InkTool::Text | InkTool::Board)
     }
 }
 

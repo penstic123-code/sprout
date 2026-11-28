@@ -174,8 +174,16 @@ impl PlanPage {
             }
         }
         let h = f.theme.ui_style("plan_item", &[]).size[1] * f.dpr;
+        let is_board = f.snap.components.get(&block).and_then(show_of) == Some(Show::Board);
         let at = match at {
             Some(q) => [q[0] - r[0], q[1] - r[1] - h / 2.0],
+            None if is_board => {
+                let st = f.theme.component_style(kb_domain::view::KIND, Show::Board.key());
+                let comp_w = f.snap.components.get(&block).and_then(|c| c.size).map_or(f.cfg.width as f32 / 2.0, |s| s[0] as f32).max(1.0);
+                let k = (r[2] - r[0]) / comp_w;
+                let pad = st.padding * k;
+                [pad, pad + st.title.line(k) + pad / 2.0]
+            }
             None => {
                 let plus = self.pages.plus_rect(block).unwrap_or(r);
                 [plus[0] - r[0], plus[3] - r[1]]
@@ -241,6 +249,11 @@ impl PlanPage {
             Ending::Cancel | Ending::Keep => {}
         }
     }
+    /// 关窗口或收口编辑前，把正在行内写的项刷成请求。
+    pub fn flush_edit(&mut self) -> Option<Request> {
+        self.edit_at = None;
+        self.edit.take().and_then(|e| e.request())
+    }
 }
 
 impl Overlay for PlanPage {
@@ -249,8 +262,18 @@ impl Overlay for PlanPage {
     }
 
     fn close(&mut self) {
+        if let Some(req) = self.flush_edit() {
+            self.out.push(Effect::Send(req));
+        }
         self.open = false;
         self.pages.close();
+    }
+
+    fn blur(&mut self) {
+        if let Some(req) = self.flush_edit() {
+            self.out.push(Effect::Send(req));
+        }
+        self.pages.blur();
     }
 
     /// 画一帧；返回还要不要接着画（拖着时每帧都画）。
@@ -268,8 +291,9 @@ impl Overlay for PlanPage {
         for t in self.pages.take_touch() {
             self.touched(f, t);
         }
-        // 选中卡的细框（非编辑态）
+        // 选中卡的细框（非编辑态、非拖动中）
         if self.edit.is_none()
+            && !self.pages.dragging_card()
             && let Some(node) = self.selected
             && let Some(r) = self.pages.card(node)
         {
@@ -294,7 +318,7 @@ impl Overlay for PlanPage {
                 ui.prims(out);
             }
         }
-        busy || self.edit.is_some()
+        busy
     }
 
     /// 顶行的两档（块里的点按、拖卡在里面页面的 `frame_with` 里认；＋和菜单的点击转给它）。
@@ -317,9 +341,13 @@ impl Overlay for PlanPage {
         self.ended(how, r[3] - r[1]);
     }
 
-    /// Esc：放弃手上写着的。
+    /// Esc：优先放弃手上行内编辑，否则收起卡片右键菜单。
     fn back(&mut self) {
-        self.edit = None;
+        if self.edit.take().is_some() {
+            self.edit_at = None;
+        } else {
+            self.pages.back();
+        }
     }
 
     fn take(&mut self) -> Vec<Effect> {

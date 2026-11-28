@@ -49,8 +49,7 @@ use crate::{
     toolbar::{self, Toolbar},
     tray::Tray,
     image_pick::FilePick,
-    spotlight::{self, Here, Spotlight},
-    tree_view::TreeView,
+    spotlight::{Here, Spotlight},
 };
 
 pub struct BoardPage {
@@ -58,9 +57,8 @@ pub struct BoardPage {
     pub bar: Bar,
     /// 搜索框里的字和结果。
     pub search: Search,
-    /// 聚焦和树状图的临时位置：都按当前空间（`Self::here`，相机路径）的坐标排，每帧按它取后台结果。
+    /// 聚焦的临时位置：按当前空间（`Self::here`，相机路径）的坐标排，每帧按它取后台结果。
     pub spot: Spotlight,
-    pub tree: TreeView,
     /// 顶部的面包屑（进了哪些框）。
     pub crumbs: Crumbs,
     /// 建议关系线上的悬停按钮。
@@ -82,6 +80,8 @@ pub struct BoardPage {
     pub sketch: Sketcher,
     /// 工具条的附件钮开着的选文件框（选完在 intents.rs 直接放上当前白板）。
     pub files: FilePick,
+    /// 浮条「封面 → 选图」开着的单图选框及发起时选中的白板实例。
+    pub cover_pick: (crate::image_pick::Pick<Option<PathBuf>>, Vec<Id>),
     /// 右键 / 中键拖动平移时上一个鼠标位置。
     pub pan: Option<[f64; 2]>,
     pub gesture: Interact,
@@ -89,6 +89,8 @@ pub struct BoardPage {
     shown_icon: winit::window::CursorIcon,
     /// 正在编辑的卡或线上的批注。
     pub editing: Option<Editing>,
+    /// 切页 / 收口时来不及借 `Cx` 发出的编辑刷盘请求，下一帧开头或退出时发出。
+    pending_edits: Vec<Request>,
     /// 触笔的压力 0–1；鼠标没有压力，固定为 1。
     pub pressure: f64,
     /// 这一批拖进来的文件：winit 一个文件来一个事件，攒到下一帧一起放（横向排开、一次撤销）。
@@ -134,7 +136,6 @@ impl BoardPage {
             bar,
             search: Search::default(),
             spot: Spotlight::default(),
-            tree: TreeView::default(),
             crumbs: Crumbs::default(),
             edges: EdgeBar::default(),
             props: ProposalBar::default(),
@@ -146,11 +147,13 @@ impl BoardPage {
             goto: None,
             toolbar: Toolbar::default(),
             files: FilePick::default(),
+            cover_pick: Default::default(),
             sketch: Sketcher::default(),
             pan: None,
             gesture: Interact::new(),
             shown_icon: winit::window::CursorIcon::Default,
             editing: None,
+            pending_edits: Vec::new(),
             pressure: 1.0,
             dropped: Vec::new(),
             hover: Vec::new(),
@@ -186,9 +189,9 @@ impl BoardPage {
         (!self.page.zen() && !self.hover.is_empty() && crate::drop_in::imports(&self.hover, covered)).then_some(self.hover.len())
     }
 
-    /// 树状图里每个实例画在哪（相机进出框按画出来的位置换坐标系，camera.rs）。
-    pub fn shown(&self, here: Option<Id>) -> crate::camera::Shown<'_> {
-        self.tree.view(here).map(|f| &f.at)
+    /// 临时排布里每个实例画在哪（相机进出框换坐标系用）。
+    pub fn shown(&self, _here: Option<Id>) -> crate::camera::Shown<'_> {
+        None
     }
 
     /// 命令线程发来的设置（开机、设置页改完）：设置页显示它，白板的笔换成默认笔和颜色。
@@ -230,6 +233,19 @@ impl BoardPage {
             _ => {}
         }
         match event {
+            WindowEvent::Focused(false) => {
+                self.pan = None;
+                self.gesture.cancel();
+                self.sketch.live = None;
+                return true;
+            }
+            // 搜索浮层开着时独占全部键盘输入（即使搜索框失焦也不穿透 Delete / N / F / Ctrl+Z / Esc 到底层盖层页或白板）。
+            WindowEvent::KeyboardInput { event, .. } if self.search.open => {
+                if event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::Escape) {
+                    self.search.close();
+                }
+                return true;
+            }
             // 盖层页开着（沉浸编辑页没盖在它上面）：键盘只给最上面那页，白板的快捷键一个都不管；Esc 在页里退一步，能撤的页留着撤销 / 重做。
             WindowEvent::KeyboardInput { event, .. } if !self.page.zen() && self.covers() => {
                 if event.state == ElementState::Pressed && !l.egui.ctx().egui_wants_keyboard_input()
@@ -262,9 +278,9 @@ impl BoardPage {
                     _ => return false,
                 }
             }
-            // 沉浸编辑页上 Ctrl+V：字由 egui 贴（page_keys.rs），剪贴板里的图片、文件交命令线程读，回来插进这张纸（drop_in.rs）。
+            // 沉浸编辑页上 Ctrl+V（仅当聊天框等 egui 输入框未持焦时）：字由 egui 贴（page_keys.rs），剪贴板里的图片、文件交命令线程读，回来插进这张纸（drop_in.rs）。
             WindowEvent::KeyboardInput { event, .. }
-                if self.page.zen() && event.state == ElementState::Pressed && l.ctrl && !l.shift && matches!(&event.logical_key, Key::Character(c) if c.eq_ignore_ascii_case("v")) =>
+                if self.page.zen() && !l.egui.ctx().egui_wants_keyboard_input() && event.state == ElementState::Pressed && l.ctrl && !l.shift && matches!(&event.logical_key, Key::Character(c) if c.eq_ignore_ascii_case("v")) =>
             {
                 cx.out.send(Request::Paste);
             }
@@ -279,15 +295,15 @@ impl BoardPage {
                 }
                 // 沉浸编辑页、聚焦看开着：白板退下了（或盖着罩子），它的快捷键不管。
                 let zen = self.page.zen() || self.focus.active();
-                // Delete / Backspace：删选中的卡和区域（浮条"⋯ › 删除"同一件事）。编辑、聚焦、树状图时不删。
+                // Delete / Backspace：删选中的卡和区域（浮条"⋯ › 删除"同一件事）。编辑、聚焦时不删。
                 if matches!(event.logical_key, Key::Named(NamedKey::Delete | NamedKey::Backspace)) {
-                    if !zen && self.editing.is_none() && !self.spot.active() && !self.tree.on {
+                    if !zen && self.editing.is_none() && !self.spot.active() {
                         self.delete_selected(cx);
                     }
                     return false;
                 }
                 if event.logical_key == Key::Named(NamedKey::Enter) {
-                    if !zen && self.editing.is_none() && !self.tree.on {
+                    if !zen && self.editing.is_none() {
                         self.open_selected(cx);
                     }
                     return false;
@@ -367,8 +383,7 @@ impl BoardPage {
                 };
                 let v = &theme.view;
                 let at = l.cursor.unwrap_or([l.stage.view.size[0] / 2.0, l.stage.view.size[1] / 2.0]);
-                l.stage.camera.cancel();
-                l.stage.view.zoom_at(at, (notches * v.wheel).exp(), [v.zoom_min, v.zoom_max]);
+                l.stage.camera.zoom_by(&mut l.stage.view, at, (notches * v.wheel).exp(), [v.zoom_min, v.zoom_max], theme.spring("zoom"));
             }
             // 聚焦看 / 编辑页走 page_keys.rs 直接读 egui 原始事件，egui 的 consumed 为 false，键盘和输入法必须立刻重画，否则打字要等光标闪烁定时器才上屏。
             WindowEvent::KeyboardInput { .. } | WindowEvent::Ime(_) => {}
@@ -381,8 +396,42 @@ impl BoardPage {
     pub(crate) fn apply(&mut self, cx: &mut Cx, e: Effect) {
         match e {
             Effect::Send(r) => _ = cx.out.send(r),
-            Effect::Open(node, from) => self.page.open(node, from),
+            Effect::Open(node, from) => {
+                self.finish_edit(cx);
+                for o in self.overlays.all() {
+                    if o.is_open() {
+                        o.blur();
+                    }
+                }
+                self.page.open(node, from);
+            }
             Effect::Go(to) => cx.open = Some(to),
+            Effect::PanBoard(space) => {
+                let half = self.overlays.read.half();
+                let area = self.board_area(cx);
+                let Some(l) = cx.live.as_deref_mut() else { return };
+                let view_size = l.stage.view.size;
+                let (side, target_area) = if half {
+                    let s = view_size[0] * f64::from(cx.theme.ui.read.split);
+                    (s, [s, 0.0, view_size[0], view_size[1]])
+                } else {
+                    (area[0], area)
+                };
+                match space {
+                    kb_domain::board::Space::Root(region) => {
+                        crate::nav::fit_region(&mut l.stage, cx.snap, cx.theme, cx.space.geometry, region, side);
+                    }
+                    kb_domain::board::Space::Frame { frame, .. } => {
+                        let s = &mut l.stage;
+                        if let Some(c) = s.board.drawn() {
+                            s.camera.open(frame, cx.theme.ai_demo.fill as f64, target_area, &mut s.view, c);
+                        }
+                    }
+                }
+                self.gesture.selected_edge = None;
+                self.gesture.selected.clear();
+                l.window.request_redraw();
+            }
             Effect::Page(view, nav) => self.views.step(view, nav),
             Effect::Light(view, goal) => self.views.set_focus(view, goal),
             Effect::Cell(comp, row, col) => self.editing = sheet_edit::SheetEdit::open(cx.snap, comp, row, col).map(Editing::Sheet),
@@ -393,8 +442,16 @@ impl BoardPage {
     fn cursor_icon(&mut self, l: &crate::window::Live, grab: Option<crate::interact::Grab>, chat_grip: bool, theme: &kb_theme::Theme) {
         use winit::window::CursorIcon;
         let h = self.gesture.handle(grab, l.cursor, &theme.edit, l.stage.view.dpr as f32);
-        // 拿着卡片 / 文字工具时指针在白板上（不在工具条等上面）是十字。
-        let armed = self.sketch.tool.places() && l.cursor.is_some_and(|p| self.ui.top(p.map(|v| v as f32)) == kb_ui::Layer::BASE);
+        // 拿着卡片 / 文字工具或悬停在卡片连接点上时指针变成十字，提示可点按连线 / 放置。
+        let on_board = l.cursor.is_some_and(|p| self.ui.top(p.map(|v| v as f32)) == kb_ui::Layer::BASE);
+        let on_edge = on_board
+            && l.cursor.is_some_and(|p| {
+                let pf = p.map(|v| v as f32);
+                l.stage.board.index().top(pf).is_none()
+                    && l.stage.board.index().name_at(pf).is_none()
+                    && (l.stage.board.hits().edges.handle_at(pf).is_some() || l.stage.board.hits().edges.near(pf).is_some())
+            });
+        let armed = on_board && (self.sketch.tool.places() || l.cursor.is_some_and(|p| l.stage.board.hits().anchor_at(p.map(|v| v as f32)).is_some()));
         let icon = match h {
             Some([-1, -1] | [1, 1]) => CursorIcon::NwseResize,
             Some([1, -1] | [-1, 1]) => CursorIcon::NeswResize,
@@ -403,6 +460,7 @@ impl BoardPage {
             // 聊天面板内边缘的抓手（chat/view.rs）：左右箭头。
             None if chat_grip => CursorIcon::EwResize,
             None if armed => CursorIcon::Crosshair,
+            None if on_edge => CursorIcon::Pointer,
             None => CursorIcon::Default,
         };
         if icon != self.shown_icon {
@@ -411,13 +469,12 @@ impl BoardPage {
         }
     }
 
-    /// 键盘 - / +：以窗口中心缩放一下（`[view] key`），和滚轮共用上下限。
+    /// 键盘 - / +：以窗口中心缩放一下（`[view] key`），和滚轮共用上下限与平滑弹簧。
     fn zoom_key(&mut self, cx: &mut Cx, dir: f64) {
         let Some(l) = cx.live.as_deref_mut() else { return };
         let v = &cx.theme.view;
         let at = [l.stage.view.size[0] / 2.0, l.stage.view.size[1] / 2.0];
-        l.stage.camera.cancel();
-        l.stage.view.zoom_at(at, (dir * v.key).exp(), [v.zoom_min, v.zoom_max]);
+        l.stage.camera.zoom_by(&mut l.stage.view, at, (dir * v.key).exp(), [v.zoom_min, v.zoom_max], cx.theme.spring("zoom"));
     }
 
     /// 命令线程的回复。预览偏移（settle）留到白板真画上新快照为止，在 frame 里清（缓存在后台重建，晚几帧）。
@@ -442,9 +499,9 @@ impl BoardPage {
             }
             Reply::Transfer(Kind::Export, phase) => self.overlays.settings.export.phase = phase,
             Reply::Found(q, hits, chats) => self.search.found(q, hits, chats, cx.snap, cx.theme),
-            Reply::Read(name, v) => {
+            Reply::Read(name, v, tag) => {
                 for o in self.overlays.all() {
-                    o.reply(name, &v);
+                    o.reply(name, &v, tag);
                 }
             }
             // 调色盘跳过了手写的、解析不了的覆盖：一句安静的状态告诉用户这几张没改。
@@ -481,17 +538,34 @@ impl Page for BoardPage {
         true
     }
 
+    fn wants_text_input(&self) -> bool {
+        !self.search.open && (self.page.typing() || self.focus.typing() || self.page.armed() || self.focus.armed())
+    }
+
     fn quit(&mut self) -> Vec<Request> {
-        let mut out = self.page.quit();
+        let mut out = std::mem::take(&mut self.pending_edits);
+        if let Some(e) = self.editing.take() {
+            out.extend(e.into_requests());
+        }
+        out.extend(self.overlays.plan.flush_edit());
+        out.append(&mut self.page.quit());
         out.append(&mut self.focus.quit());
         out
     }
 
     /// 搜索叫出整窗搜索浮层；盖层页盖住白板露出来的那块（同时只开一个）；＋ 开一张沉浸空白纸。
-    /// 切到白板页面（导航上别的行）收起盖层页。
+    /// 切到白板页面（导航上别的行）收起盖层页、沉浸编辑页、搜索框并刷盘收口原地编辑。
     fn open(&mut self, what: Opens) -> bool {
         // 盖在白板上的几页同时只开一个：去哪一页（或回白板）先把别的都收起，搜索、＋只是动作，不动它们。
         if what.is_place() {
+            if let Some(e) = self.editing.take() {
+                self.pending_edits.extend(e.into_requests());
+            }
+            self.search.close();
+            self.page.close();
+            self.linking = None;
+            self.menu.close();
+            self.toolbar.dismiss();
             self.drop_targets();
             self.focus.close();
             self.play_view.close();
@@ -517,6 +591,9 @@ impl Page for BoardPage {
     }
 
     fn frame(&mut self, cx: &mut Cx) {
+        for req in self.pending_edits.drain(..) {
+            cx.out.send(req);
+        }
         if let Some(goto) = self.goto.take() {
             match goto {
                 Opens::Jump(node) => self.jump(cx, node),
@@ -560,8 +637,6 @@ impl Page for BoardPage {
         let ai_moving = l.stage.board.drawn().is_some_and(|c| self.ai_motion.tick(&c.snap, snap.rev, cx.chat.turn.is_some(), &self.gesture.selected, l.stage.view.zoom, theme, now, reduced));
         let here = l.stage.camera.here();
         self.spot.poll(here);
-        let w = l.window.clone();
-        self.tree.sync(snap, theme, (here, cx.space), move || w.request_redraw());
         if cx.out.pending == 0 && l.stage.board.rev() >= Some(snap.rev) {
             self.gesture.settled();
         }
@@ -586,7 +661,7 @@ impl Page for BoardPage {
             self.gesture.lift(l.stage.board.drawn().map(|c| &*c.snap));
         }
         // 改大小：那张卡按预览尺寸画、中心按偏移挪（松手后等快照时也是）；手柄、对齐线、小签、框选框是编辑记号。
-        let grab = crate::canvas::grab(theme, snap, &l.stage.board, &l.stage.view, &self.gesture.selected).filter(|_| self.editing.is_none() && !self.tree.on && !self.sketch.active());
+        let grab = crate::canvas::grab(theme, snap, &l.stage.board, &l.stage.view, &self.gesture.selected).filter(|_| self.editing.is_none() && !self.sketch.active());
         self.cursor_icon(l, grab, cx.chat.grip, theme);
         let marks = self.gesture.marks(&l.stage.view, grab, l.cursor);
         let sizing = self.gesture.sizing(&l.stage.view);
@@ -606,14 +681,15 @@ impl Page for BoardPage {
                 Some(Editing::Card(e)) => Some(e.inst),
                 _ => None,
             },
-            link: self.gesture.link().or_else(|| self.linking_preview(l, cursor)),
+            link: self.gesture.link(&l.stage.board).or_else(|| self.linking_preview(l, cursor)),
             bend: self.gesture.bend(&l.stage.view),
             note_edit: match &self.editing {
                 Some(Editing::Note(n)) => Some(&n.key),
                 _ => None,
             },
+            selected_edge: self.gesture.selected_edge.as_ref(),
             ink: self.sketch.active(),
-            focus: spotlight::arranged(&self.spot, &self.tree, here),
+            focus: self.spot.view(),
             sketch: self.sketch.live.as_ref(),
             proposals: &cx.chat.proposals,
             sound: Sounds { shapes: Some(self.probe.shapes()), playing },
@@ -627,13 +703,20 @@ impl Page for BoardPage {
             || self.page.zen()
             || self.overlays.recall.studying()
             || (self.overlays.read.zen() && !self.overlays.read.half());
-        let frame = if opaque_cover {
-            kb_scene::board::Frame { list: kb_scene::DrawList::default(), edit: None, animating: false, enter: None, exit: false }
+        let mut frame = if opaque_cover {
+            kb_scene::board::Frame { list: kb_scene::DrawList::default(), drag: Vec::new(), edit: None, animating: false, enter: None, exit: false }
         } else {
             // 渲染器解不开的图：照片卡近看画占位、远看退回白卡 + 标题。
             l.stage.board.set_missing(l.surface.missing_images());
             // 白板报的进入 / 退出：换坐标系（下一帧画面不动）。
             l.stage.draw(snap, theme, &ui, self.shown(here), now)
+        };
+        // 非主动拖动（改大小或松手等待快照回写）时把卡片图元并回白板层；主动拖动时在下方浮到收集盒托盘与工具条之上。
+        let mut drag_prims = if drag.is_some() {
+            std::mem::take(&mut frame.drag)
+        } else {
+            frame.list.items.append(&mut frame.drag);
+            Vec::new()
         };
         let input = l.uin.take();
         let dpr = l.stage.view.dpr as f32;
@@ -643,13 +726,21 @@ impl Page for BoardPage {
         let none = HashSet::new();
         let paintable = self.editing.is_none() && !self.gesture.busy() && ui.focus.is_none() && !self.focus.active();
         let picked = if paintable { &self.gesture.selected } else { &none };
+        let picked_edge = paintable.then_some(self.gesture.selected_edge.as_ref()).flatten();
+        let editing_note = matches!(self.editing, Some(Editing::Note(_)));
         // kb-ui 这一帧：从下往上摆。线上的按钮（按这一帧画出来的线放）、提议框的按钮、浮条 → 手绘工具 → 面包屑、工具条、聊天栏；右键菜单盖在它们上面。
         let (board, view, path) = (&l.stage.board, &l.stage.view, l.stage.camera.path());
-        let depth = path.len();
+        // 左上角白板层级路径：优先跟随视野正中命中的最深展开白板（含祖先链），不在展开白板内时回退到相机路径。
+        let mid = [(area[0] + area[2]) / 2.0, (area[1] + area[3]) / 2.0];
+        let crumb_path: Vec<Id> = match board.index().region_at(mid) {
+            Some(hit) => {
+                let mut p: Vec<Id> = kb_layout::space::ancestors(snap, hit).map(|i| i.id).collect();
+                p.reverse();
+                p
+            }
+            None => path.to_vec(),
+        };
         let tools = Tools { spot: &self.spot };
-        // 工具条上方那行"区域名 · n 张"：白板露出来那块的正中落在哪块展开的区域。
-        let far = board.lod() != kb_theme::Lod::Card;
-        self.toolbar.note(snap, board.index().region_at([(area[0] + area[2]) / 2.0, (area[1] + area[3]) / 2.0]));
         let ai = cx.chat.ai.clone();
         // 白板的选中和眼前这块白板告诉聊天栏：输入框上方的小片跟着选中走，星芒菜单的"这块白板"指它（在框里是框，在根空间是露出来那块中心的区域，同 nav.rs `open_board`）。
         let shown = l.stage.camera.here().or_else(|| crate::nav::region_here(snap, &l.stage, f64::from(side)));
@@ -669,6 +760,7 @@ impl Page for BoardPage {
         let waiting = overlays.inbox.waiting;
         let tray = &mut self.tray;
         let mut tray_busy = false;
+        let mut float_busy = false;
         let mut covered = false;
         let focus = &mut self.focus;
         let mut focus_busy = false;
@@ -677,11 +769,11 @@ impl Page for BoardPage {
         let playing = play.shown();
         let full = [0.0, 0.0, win[0], win[1]];
         let idle = kb_ui::Input::default();
-        let play_in = play_view::In { theme, snap, area: full, win, input: if focus.hidden().is_some() { &idle } else { &input }, root, now, reduced, dpr, layer: PLAY, card: play.hidden().and_then(|i| board.index().rect(i)), hide: focus.hidden() };
+        let play_in = play_view::In { theme, snap, area: full, win, input: if focus.inst().is_some() { &idle } else { &input }, root, now, reduced, dpr, layer: PLAY, card: play.hidden().and_then(|i| board.index().rect(i)), hide: playing.then(|| focus.inst()).flatten() };
         let focus_in = if playing {
-            focus_view::In { theme, snap, area: full, win, input: &input, root, now, reduced, dpr, card: play.centre(), layer: PLAY }
+            focus_view::In { theme, snap, area: full, win, input: &input, root, now, reduced, dpr, card: play.centre(), layer: PLAY, sk: sketch }
         } else {
-            focus_view::In { theme, snap, area, win, input: &input, root, now, reduced, dpr, card: focus.hidden().and_then(|i| board.index().rect(i)), layer: COVER }
+            focus_view::In { theme, snap, area, win, input: &input, root, now, reduced, dpr, card: focus.inst().and_then(|i| board.index().rect(i)), layer: COVER, sk: sketch }
         };
         let mut play_busy = false;
         let (fields, mut out) = layers::run(&pass, st, cx.nav, |ui| {
@@ -689,25 +781,37 @@ impl Page for BoardPage {
             covered = zen || covers;
             if !covered {
                 ui.layer(LINES, |ui| {
-                    edges.frame(ui, theme, board, pointer, dpr);
+                    edges.frame(ui, theme, board, area, pointer, picked_edge, editing_note, dpr);
                     props.frame(ui, theme, board, dpr);
-                    float.frame(ui, &float_bar::In { theme, board, snap, selected: picked, d: dpr, side, win, pointer });
+                    float_busy = float.frame(ui, &float_bar::In { theme, board, snap, selected: picked, d: dpr, side, win, pointer, now, reduced });
                     ui.prims(ai_marks);
                 });
                 ui.layer(layers::TOOLBAR, |ui| crate::ai_board_view::buttons(ui, ai_row, theme, area, dpr, ai_measure));
                 ui.layer(layers::TOOLBAR, |ui| menu.frame(ui, theme, dpr, [side, 0.0, win[0], win[1]]));
                 // 托盘升起时工具条坐在托盘上面（收集盒钮要一直点得到）。
                 let rise = tray.rise(theme, now, reduced);
-                ui.layer(INK, |ui| toolbar.frame(ui, &toolbar::In { theme, area, d: dpr, sk: sketch, far, waiting, tray: tray.open, rise }));
-                tray_busy = ui.layer(COVER, |ui| tray.frame(ui, &mut overlays.inbox, &pin));
+                let drop_hover = drag.is_some()
+                    && l.cursor.is_some_and(|p| {
+                        tray.panel(theme, area, dpr).is_some_and(|r| kb_ui::geom::contains(r, p.map(|v| v as f32)))
+                    });
+                let inbox_hover = drag.is_some() && l.cursor.is_some_and(|p| kb_ui::geom::contains(toolbar.inbox_at(), p.map(|v| v as f32)));
+                ui.layer(INK, |ui| toolbar.frame(ui, &toolbar::In { theme, area, d: dpr, sk: sketch, waiting, tray: inbox_hover || tray.open, rise }));
+                tray_busy = ui.layer(COVER, |ui| tray.frame(ui, &mut overlays.inbox, &pin, drop_hover));
+                if !drag_prims.is_empty() {
+                    // 正在拖动的白板卡片叠在收集盒托盘与工具条之上（PAGE 层高于 COVER/INK，低于聊天栏与顶栏），拖进收集盒时不被遮挡。
+                    ui.layer(layers::PAGE, |ui| ui.prims(std::mem::take(&mut drag_prims)));
+                }
             }
-            // 读书（沉浸）自己铺满整窗，别的盖层页由这里铺底。
-            if covers && !overlays.read.zen() {
-                layers::cover_back(ui, theme, win);
-            }
-            for o in overlays.all() {
-                if o.is_open() {
-                    cover_busy |= ui.layer(o.layer(), |ui| o.frame(ui, &pin));
+            // 沉浸编辑页完全盖住窗口时跳过底层盖层页绘制，避免每帧白画整页盖层。
+            if !page_zen {
+                // 读书（沉浸）自己铺满整窗，别的盖层页由这里铺底。
+                if covers && !overlays.read.zen() {
+                    layers::cover_back(ui, theme, win);
+                }
+                for o in overlays.all() {
+                    if o.is_open() {
+                        cover_busy |= ui.layer(o.layer(), |ui| o.frame(ui, &pin));
+                    }
                 }
             }
             // 播放、聚焦看：沉浸编辑页开着时桌面盖住了，不画（关纸时露出来）。播放先画，从它里面开的聚焦看压在上面。
@@ -715,7 +819,7 @@ impl Page for BoardPage {
                 play_busy = play.frame(ui, &play_in);
                 focus_busy = focus.frame(ui, &focus_in);
             }
-            let panels = layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, path, covered, |ui| {
+            let panels = layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, &crumb_path, covered, |ui| {
                 page_busy = page.frame(ui, &page_view::In { theme, snap, win, input: &input, root, now, reduced, dpr, sk: sketch });
             });
             if let Some(n) = drop_n {
@@ -723,17 +827,25 @@ impl Page for BoardPage {
             }
             panels
         });
-        if let Some((node, inst)) = self.focus.handle(&out.events) {
-            self.page.open(node, Origin::Card(inst));
+        let mut focus_acted = false;
+        if let Some(act) = self.focus.handle(&out.events, theme, &mut self.sketch) {
+            focus_acted = true;
+            match act {
+                focus_view::Action::Expand(node, inst) => self.page.open(node, Origin::Card(inst)),
+                focus_view::Action::Jump(node) => self.goto = Some(Opens::Jump(node)),
+                focus_view::Action::Connect(from) => self.search.show_connect(from),
+            }
         }
         self.play_view.handle(&out.events, snap, theme);
         if let Some((inst, node, from)) = self.play_view.take_focus() {
             self.focus.open(inst, node, from);
         }
         self.page.handle(&out.events, theme, &mut self.sketch);
-        for o in self.overlays.all() {
-            if o.is_open() {
-                o.handle(&out.events, &pin);
+        if !page_zen {
+            for o in self.overlays.all() {
+                if o.is_open() {
+                    o.handle(&out.events, &pin);
+                }
             }
         }
         self.tray.handle(&out.events);
@@ -751,9 +863,15 @@ impl Page for BoardPage {
             let at64 = [at[0] as f64, at[1] as f64];
             let here = l.stage.camera.here();
             let empty = HashSet::new();
-            let into = Self::frame_at_board(&l.stage.board, at, &empty);
+            let into = Self::frame_at_board(&l.stage.board, at, &empty).or(here);
             let raw = l.stage.view.to_world(at64);
-            let pos = if into == here { raw } else { kb_layout::space::Spaces::of(snap, cx.space.geometry).convert(here, into, raw) };
+            let pos = if into == here {
+                raw
+            } else if let Some(c) = l.stage.board.drawn() {
+                c.spaces.convert(here, into, raw)
+            } else {
+                kb_layout::space::Spaces::of(snap, cx.space.geometry).convert(here, into, raw)
+            };
             cx.out.send(Request::Act("place", crate::board_steps::place_args(snap, serde_json::json!(node), pos, into, None)));
         }
         // 还在讲的演示板讲完才进收集盒；页没开时也要数待整理几张：快照换了版本就问一次（开着时重取整份）。
@@ -770,6 +888,11 @@ impl Page for BoardPage {
         let (pane, search, editing, page, focus, overlays) = (&mut *cx.chat, &mut self.search, &mut self.editing, &mut self.page, &mut self.focus, &mut self.overlays);
         let mut typed = (false, None);
         let (egui, again) = l.egui.run(&l.window, |ctx| {
+            // 顶层焦点仲裁：搜索浮层开着时互斥路由，仅渲染 search_overlay，防止底层输入框 / 弹窗 / 编辑页双消费按键或抢焦。
+            if search.open {
+                search_overlay::field(ctx, search, theme, win, dpr);
+                return;
+            }
             // 编辑页和聚焦看同时只有一边在打字（展开时聚焦看先收掉打字）。
             let (p, f) = (page.keys(ctx, dpr), focus.keys(ctx, dpr));
             typed = (p.0 || f.0, p.1.or(f.1));
@@ -780,13 +903,18 @@ impl Page for BoardPage {
                 None => false,
             };
             send_key = pane.fields(ctx, &fields, theme, dpr);
-            // 盖层页自己的输入框（egui 的字画在 kb-ui 上面）。
-            for o in overlays.all() {
-                if o.is_open() {
-                    o.field(ctx, &pin);
+            // 编辑页 / 聚焦看正接管键盘时清掉任何可能被 egui 顺手赋上的焦点（如上一帧残留的 Tab 焦移）。
+            if page.typing() || focus.typing() {
+                crate::egui_layer::blur(ctx);
+            }
+            // 盖层页自己的输入框（沉浸编辑页打开时底层盖层挂起，不画 egui 框以免穿层叠画与抢焦）。
+            if !page_zen {
+                for o in overlays.all() {
+                    if o.is_open() {
+                        o.field(ctx, &pin);
+                    }
                 }
             }
-            search_overlay::field(ctx, search, theme, win, dpr);
         });
         let effects: Vec<Effect> = self.overlays.all().into_iter().flat_map(|o| o.take()).collect();
         let tool = self.tool_intents(cx.out, &out.events, theme, snap.rev);
@@ -806,7 +934,8 @@ impl Page for BoardPage {
             _ => {}
         }
         let save = self.page.wake(theme, now).into_iter().chain(self.focus.wake(theme, now)).min();
-        l.next_repaint = [again, hop, save].into_iter().flatten().min().map(|d| Instant::now() + d);
+        let retry = (!presented).then_some(Duration::from_millis(16));
+        l.next_repaint = [again, hop, save, retry].into_iter().flatten().min().map(|d| Instant::now() + d);
         for e in effects {
             self.apply(cx, e);
         }
@@ -817,7 +946,7 @@ impl Page for BoardPage {
             self.show_beside(cx, node);
         }
         let Some(l) = cx.live.as_deref_mut() else { return };
-        if !presented || frame.animating || ai_moving || page_busy || focus_busy || play_busy || cover_busy || tray_busy || typed.0 || l.stage.camera.flying() || out.animating || self.spot.busy() || again.is_some_and(|d| d.is_zero()) {
+        if frame.animating || ai_moving || page_busy || focus_busy || focus_acted || self.goto.is_some() || play_busy || cover_busy || tray_busy || float_busy || typed.0 || l.stage.camera.flying() || out.animating || self.spot.busy() || again.is_some_and(|d| d.is_zero()) {
             l.window.request_redraw();
         }
         // 编辑的卡不在当前空间里了（退出它所在的框、进了别的框）：输入框没处放，保存并结束。
@@ -830,7 +959,7 @@ impl Page for BoardPage {
         if let Some(act) = ai_click {
             self.ai_act(cx, act);
         }
-        self.intents(cx, &out, send_key, depth, tool);
+        self.intents(cx, &out, send_key, &crumb_path, tool);
     }
 }
 

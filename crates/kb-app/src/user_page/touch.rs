@@ -58,8 +58,8 @@ impl ItemMenu {
         self.0.frame(ui, theme, d, area);
     }
 
-    pub fn close(&mut self) {
-        self.0.close();
+    pub fn close(&mut self) -> bool {
+        self.0.close()
     }
 
     /// 点了哪一项：改名、删除变成 `Touch`；打开返回 Some(Err(node))，由调用方发 `Effect::Open`。

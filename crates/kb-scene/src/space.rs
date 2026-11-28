@@ -54,6 +54,8 @@ pub struct Space {
     pub lines: Vec<Line>,
     /// 跨框的关系按（子项, 子项）合成的线。
     pub links: Vec<Link>,
+    /// 祖先框与其内部后代卡片/子框之间的显式语义关系（(祖先框 item 下标, snap.relations 下标)）：框展开时由 lift.rs 拆出真实连线。
+    pub self_links: Vec<(usize, usize)>,
     /// 框的色板名（分支色）。
     pub tint: Option<String>,
     /// 框里的卡远看整句标题能写多大：缩放 1 时的中位数（这一层的局部单位；子框代进它自己的，见 `titles`）。
@@ -197,7 +199,22 @@ impl SpaceView {
         for &k in &self.spaces[i].children {
             let paper = &self.papers[self.items[k].paper as usize];
             match self.items[k].frame {
-                Some(f) => t.push(self.titles(snap, theme, basis, f, memo) * self.config.geometry.scale),
+                // 子白板收起后会用整张框的面积画大封面标题：父白板的折叠门槛按子白板封面大标题的可读尺寸算（至少为子层的 2 倍），
+                // 从而缩放时低层子白板先收为略缩图、高层父白板更晚才折叠。
+                Some(f) => {
+                    let sub = self.titles(snap, theme, basis, f, memo) * self.config.geometry.scale;
+                    let f_size = self.items[k].size.map(|v| v as f32);
+                    let k_ratio = (f_size[0] / paper.size[0]).min(f_size[1] / paper.size[1]).max(1.0);
+                    let f_name = snap.nodes.get(&self.items[k].node).map_or("", |n| n.title.as_str());
+                    let f_name = f_name.split('·').next().unwrap_or(f_name).trim();
+                    let card_room = lod::title_room(paper.size, &theme.lod);
+                    let cover_t = if f_name.is_empty() {
+                        sub * 2.0
+                    } else {
+                        lod::title_size(f_name, &paper.title, paper.body.size, card_room, &theme.lod) as f64 * k_ratio as f64
+                    };
+                    t.push(cover_t.max(sub * 2.0));
+                }
                 // 卡：远看标题的字号（lod.rs `title_size`），同远看卡上真写的（glance.rs）。没纸、没字的不算。
                 None if paper.fill.0[3] > 0.0 => {
                     let text = basis.contents.get(&self.items[k].node).map_or("", |c| c.far_title());
@@ -264,6 +281,11 @@ impl SpaceView {
         self.layout.convert(from, self.frame_id(snap, space), inst.pos)
     }
 
+    /// 空间 `from` 里的局部坐标 → 空间 `to` 的局部坐标（复用后台已算好的嵌套空间布局，不在界面线程重建 `Spaces`）。
+    pub fn convert(&self, from: Option<Id>, to: Option<Id>, p: [f64; 2]) -> [f64; 2] {
+        self.layout.convert(from, to, p)
+    }
+
     /// 空间 `space` 里一个单位在根空间里多大（层层乘比例）：屏外的卡估矩形用。
     pub fn scale_of(&self, space: usize) -> f64 {
         let k = self.config.geometry.scale;
@@ -279,6 +301,7 @@ impl SpaceView {
         let chain = |x: usize| self.ancestors(x).map(|x| (self.items[x].space, x)).collect::<Vec<_>>();
         let mut merged: HashMap<(usize, usize, usize), Vec<usize>> = HashMap::new();
         let mut lines: Vec<(usize, Line)> = Vec::new();
+        let mut self_links: Vec<(usize, usize, usize)> = Vec::new();
         for (rel, r) in snap.relations.iter().enumerate().filter(|(_, r)| r.live()) {
             let (Some(&a), Some(&b), Some(style)) = (self.owner.get(&r.from), self.owner.get(&r.to), style_of(theme, r)) else {
                 continue;
@@ -286,9 +309,12 @@ impl SpaceView {
             let ca = chain(a);
             let Some((s, x, y)) = chain(b).into_iter().find_map(|(s, y)| ca.iter().find(|(t, _)| *t == s).map(|&(_, x)| (s, x, y))) else { continue };
             if x == y {
+                if a != b && matches!(r.kind, RelationKind::Semantic(_)) {
+                    self_links.push((s, x, rel));
+                }
                 continue;
             }
-            if x == a && y == b && !(self.items[a].frame.is_some() && self.items[b].frame.is_some()) {
+            if x == a && y == b {
                 lines.push((s, Line { rel, a, b, style, route: Arc::from([]) }));
             } else {
                 merged.entry((s, x.min(y), x.max(y))).or_default().push(rel);
@@ -296,6 +322,9 @@ impl SpaceView {
         }
         for (s, l) in lines {
             self.spaces[s].lines.push(l);
+        }
+        for (s, frame_item, rel) in self_links {
+            self.spaces[s].self_links.push((frame_item, rel));
         }
         let mut merged: Vec<_> = merged.into_iter().collect();
         // 顺序固定（HashMap 每次不同）。
@@ -360,7 +389,7 @@ pub(crate) fn style_of(theme: &Theme, r: &Relation) -> Option<EdgeStyle> {
 }
 
 fn blank(owner: Option<usize>, origin: [f64; 2], tint: Option<String>) -> Space {
-    Space { owner, origin, children: Vec::new(), strokes: Vec::new(), lines: Vec::new(), links: Vec::new(), tint, title: f64::INFINITY, components: Vec::new(), tree: RTree::new() }
+    Space { owner, origin, children: Vec::new(), strokes: Vec::new(), lines: Vec::new(), links: Vec::new(), self_links: Vec::new(), tint, title: f64::INFINITY, components: Vec::new(), tree: RTree::new() }
 }
 
 /// 框的色板：主人给这个框挑的（框自己的实例覆盖写了 tint，ui-redesign.md「区域色」）优先；没挑的分支跟它在主题 [tree] tints

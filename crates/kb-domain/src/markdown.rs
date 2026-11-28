@@ -60,6 +60,8 @@ pub struct Block {
     pub runs: Vec<Run>,
     /// 在传进来的原文里的字节范围（含 BOM 时也按原文算）。
     pub src: Range<usize>,
+    /// 段落大纲缩进层级（0–8，Markdown 里用行首全角空格 `\u{3000}` 存盘，读回后剥离到这一字段）。
+    pub indent: u8,
 }
 
 impl Block {
@@ -252,7 +254,7 @@ impl Reader<'_> {
             Event::DisplayMath(t) => self.text(&t, Some(Mark::Math { display: true })),
             Event::Html(t) | Event::InlineHtml(t) => self.text(&t, Some(Mark::Html)),
             Event::SoftBreak | Event::HardBreak => self.text("\n", None),
-            Event::Rule if self.cur.is_none() => self.out.push(Block { kind: Kind::Rule, runs: Vec::new(), src: range }),
+            Event::Rule if self.cur.is_none() => self.out.push(Block { kind: Kind::Rule, runs: Vec::new(), src: range, indent: 0 }),
             Event::TaskListMarker(done) => {
                 if let Some(Block { kind: Kind::Item { task, .. }, .. }) = &mut self.cur {
                     *task = Some(done);
@@ -355,7 +357,7 @@ impl Reader<'_> {
 
     fn open(&mut self, kind: Kind, range: Range<usize>) {
         self.close(range.start);
-        self.cur = Some(Block { kind, runs: Vec::new(), src: range });
+        self.cur = Some(Block { kind, runs: Vec::new(), src: range, indent: 0 });
     }
 
     /// 容器里另起一段：前面有字、且还没换行，就隔一个换行。
@@ -380,8 +382,22 @@ impl Reader<'_> {
                 kind: Kind::Image { dest },
                 runs: if alt.is_empty() { Vec::new() } else { vec![Run { mark: Mark::Plain, text: alt }] },
                 src: src.clone(),
+                indent: 0,
             }));
         } else {
+            if b.kind == Kind::Para
+                && let Some(first) = b.runs.first_mut()
+                && first.mark == Mark::Plain
+            {
+                let n = first.text.chars().take_while(|&c| c == '\u{3000}').take(8).count();
+                if n > 0 {
+                    first.text.drain(..n * '\u{3000}'.len_utf8());
+                    if first.text.is_empty() {
+                        b.runs.remove(0);
+                    }
+                    b.indent = n as u8;
+                }
+            }
             self.out.push(b);
         }
     }

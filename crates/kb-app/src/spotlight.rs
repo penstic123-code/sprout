@@ -13,15 +13,10 @@ use kb_domain::{Id, Instance, RelationKind, Snapshot};
 use kb_scene::ui::Focus;
 use kb_theme::{Edges, Theme};
 
-use crate::{background::Keyed, tree_view::TreeView};
+use crate::background::Keyed;
 
 /// 白板的当前空间（框的实例 id；None = 根空间）和设置 `[space]`：临时位置按这个空间的坐标排，由调用方每次从相机路径取来（`Camera::here`）。
 pub type Here = (Option<Id>, kb_scene::space::Config);
-
-/// 白板这一帧按哪份临时位置画：聚焦压在树状图上面，退出聚焦回到树状图。here：当前空间（树状图只认给这个空间排的那份）。
-pub fn arranged<'a>(spot: &'a Spotlight, tree: &'a TreeView, here: Option<Id>) -> Option<&'a Focus> {
-    spot.view().or_else(|| tree.view(here))
-}
 
 /// 关系筛选：菜单上的字和主题里的关系名（None = 全部）。
 pub const FILTERS: [(&str, Option<&str>); 4] =
@@ -155,5 +150,5 @@ fn arrange(center: &Instance, snap: &Snapshot, edge: &Edges, spacing: f64, depth
     let radial = kb_layout::get("radial").expect("radial 布局已注册");
     let mut at: HashMap<Id, [f64; 2]> = radial.run(&input).into_iter().collect();
     at.insert(center.id, pos(center));
-    Focus::new(at, false)
+    Focus::new(at)
 }

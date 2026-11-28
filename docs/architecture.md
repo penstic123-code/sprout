@@ -97,7 +97,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 
 | 线程 | 做什么 | 不许做什么 |
 |---|---|---|
-| UI / 渲染线程 | 事件、egui、组装 `DrawList`、提交 GPU。外壳 `window.rs` 把事件和每帧交给当前页面（`page.rs`）；白板的每帧步骤只在 `stage.rs`（take_built → begin → 页面造 Ui → draw），窗口、截图、bench 共用；叠在白板上的 kb-ui 一帧只有一个 `Ui`，走 `layers::run`；盖在白板上的几页（闪卡、设置、主页、日程、收集盒、目录、阅读）是 overlays.rs 的一张表：一个小接口 `Overlay`、共用一份 `PageIn`、要外壳做的事交回 `Effect`，白板页面对表循环，加一页 = 一个 impl + 登记一行；导航亮哪一行只由外壳 `route` 写；自建页面（主页、日程页等）走 `UserPages`，日程页没有自己的页面循环，用 `UserPages::fixed`；层序常量在 layers.rs（不同名字不取同一个值）；盖层页的页底只由外壳 `layers::cover_back` 整窗铺并挡指针，页自己不铺不挡，指针给不给白板只看 `top(p) == Layer::BASE` | 读写磁盘、等锁、等网络、做和数据量成正比的活 |
+| UI / 渲染线程 | 事件、egui、组装 `DrawList`、提交 GPU。外壳 `window.rs` 把事件和每帧交给当前页面（`page.rs`）；白板的每帧步骤只在 `stage.rs`（take_built → begin → 页面造 Ui → draw），窗口、截图、bench 共用；叠在白板上的 kb-ui 一帧只有一个 `Ui`，走 `layers::run`；盖在白板上的几页（闪卡、设置、主页、日程、收集盒、阅读）是 overlays.rs 的一张表：一个小接口 `Overlay`、共用一份 `PageIn`、要外壳做的事交回 `Effect`，白板页面对表循环，加一页 = 一个 impl + 登记一行；导航亮哪一行只由外壳 `route` 写；自建页面（主页、日程页等）走 `UserPages`，日程页没有自己的页面循环，用 `UserPages::fixed`；层序常量在 layers.rs（不同名字不取同一个值）；盖层页的页底只由外壳 `layers::cover_back` 整窗铺并挡指针，页自己不铺不挡，指针给不给白板只看 `top(p) == Layer::BASE` | 读写磁盘、等锁、等网络、做和数据量成正比的活 |
 | 位图解码（kb-render `images.rs`，一条） | 读图片文件、按 EXIF 摆正、短边缩到显示尺寸那一档（2 的幂，长边不超过 2048）；解好交回渲染器，叫窗口重画一帧；解码 panic 接住当解不开 | 碰 GPU、碰界面状态 |
 | 小线程（一次性或一条，做完或丢掉句柄就退出） | kb-app：`books.rs` 书页位图转发（kb-book-pixels，收文档线程的回信、送进位图缓存）、`vault.rs` 打开后补取字扫描（kb-extract-scan，只排没取过的）、`image_pick.rs` 文件框（rfd 会阻塞）、`page_text.rs` 量字器预建、`themes.rs` 主题后台加载、`settings_page/mod.rs` 桌面色预算；kb-render `source.rs` 位图解码（kb-images，即上一行） | 碰窗口、写库；结果只经通道 / 回调交回界面线程 |
 | 后台计算（kb-app `background.rs`，每处一条） | 白板裁剪缓存重建（kb-scene `cull.rs` 的 `Job::run`）、聚焦排布、聊天里的白板预览；只算最新交来的一份，结果放 ArcSwap 给界面取；界面换下来的大块旧数据也送回这里释放 | 写库、碰窗口 |
@@ -181,9 +181,10 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 
 外观不写自动化测试，靠 P1、P4 的负责人确认。
 
-## 6. 已定、待施工
+## 6. 核心文字与 Markdown 基建（已落地）
 
-两条 2026-11-25 的决定，理由见 [decisions.md](decisions.md)；两条都已施工，施工记录在 [roadmap.md](roadmap.md)。
+以下两项架构决定均已落地，理由见 [decisions.md](decisions.md)：
 
-- **kb-text（排版和编辑）**（已施工，E3）：叶子 crate，只放 parley 的排版和编辑状态：`Typesetter`（段落排版，画字、量字、编辑共用这一个排版函数）、`Measurer`（量字宽）、`Field`（一段字的光标、选区、输入法组字范围，命中测试和移动直接在 parley 的排版上走），纯 CPU，不碰 GPU 和窗口。kb-render 用它出字形（经 `kb_text::parley` 认识排版结果的类型），kb-app 用它量字和管编辑页的光标；光标、选区、组字下划线的矩形由 kb-app 算好交给 kb-scene 的编辑页版面画。egui 只交来键盘和输入法事件（kb-app `page_keys.rs`），并按光标位置放系统输入法的候选框。parley 只许 kb-text 依赖、源码里只有 kb-text 和 kb-render 写 `parley::`（`scripts/check-deps.ps1` 规则十一）。白板卡片的折行仍用 kb-scene 的估宽（每帧要快，字距按同一个 `tracking` 加进去），编辑页里光标所在的块用真排版。字体只有一处来源：`kb_text::fonts::context()` 注册自带字体和 `kb_text::fonts::install` 装好的用户字体（kb-app 开窗前、建页面之前装一次），所以渲染器、各处 `Measurer`、编辑页的 `Typesetter` 不用各自拿字体列表（V2）。
-- **Markdown 块模型**（已施工，包 14）：`kb-domain/src/markdown.rs` 是 Markdown 的唯一读法（pulldown-cmark 0.13，无默认特性，开任务项、公式、双链三个扩展）：输出平的块列表（段落、标题、列表项（层级/序号/任务）、引用、代码（语言）、单独成段的图片、分隔线），块里是行内片段（普通、强调、加粗、行内代码、公式、双链（带原文目标范围）、链接），每块带原文字节范围；BOM、CRLF 在入口处理。检索分块（相邻块不隔空行就并成一段、取原文）、卡片内容槽、聊天（经 kb-scene 转出）、双链找和改名、图片路径都从它映射，不再各自解析。只读，不做编辑和回写。
+- **kb-text（排版和编辑）**：叶子 crate，只放 parley 的排版和编辑状态：`Typesetter`（段落排版，画字、量字、编辑共用这一个排版函数）、`Measurer`（量字宽）、`Field`（一段字的光标、选区、输入法组字范围，命中测试和移动直接在 parley 的排版上走），纯 CPU，不碰 GPU 和窗口。kb-render 用它出字形（经 `kb_text::parley` 认识排版结果的类型），kb-app 用它量字和管编辑页的光标；光标、选区、组字下划线的矩形由 kb-app 算好交给 kb-scene 的编辑页版面画。egui 只交来键盘和输入法事件（kb-app `page_keys.rs`），并按光标位置放系统输入法的候选框。parley 只许 kb-text 依赖、源码里只有 kb-text 和 kb-render 写 `parley::`（`scripts/check-deps.ps1` 规则十一）。白板卡片的折行仍用 kb-scene 的估宽（每帧要快，字距按同一个 `tracking` 加进去），编辑页里光标所在的块用真排版。字体只有一处来源：`kb_text::fonts::context()` 注册自带字体和 `kb_text::fonts::install` 装好的用户字体（kb-app 开窗前、建页面之前装一次）。
+- **Markdown 块模型**：`kb-domain/src/markdown.rs` 是 Markdown 的唯一读法（pulldown-cmark 0.13，无默认特性，开任务项、公式、双链、表格扩展）：输出平的块列表（段落、标题、列表项（层级/序号/任务）、引用、代码（语言）、表格、单独成段的图片、分隔线），块里是行内片段（普通、强调、加粗、行内代码、公式、双链、链接），每块带原文字节范围；BOM、CRLF 在入口处理。检索分块、卡片内容槽、聊天、双链找和改名、图片路径都从它映射，不再各自解析。写回由 `kb-domain/src/markdown_write.rs` 负责，仅替换改动块的字节范围。
+- **崩溃日志、收盒命令与 PDF 批注持久化**：程序启动时挂载全局 panic hook，崩溃堆栈与环境信息落盘至 `<vault>/.kb/logs/crash-<timestamp>.log`；白板卡片或子白板拖回收集盒通过命令层 `unplace` 执行（子白板连同内部后代实例、组件与笔迹原子撤回，双向清理断链 `Contains` 边，保留笔记且支持一次撤销完整还原）；阅读页 PDF 荧光笔与画笔批注通过 `PageAnchor::At::Pdf { page }` 复用 `draw` / `erase` 命令与 SQLite `stroke` 表持久化并接入撤销栈。

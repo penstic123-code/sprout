@@ -24,17 +24,30 @@ pub fn messages(c: &Connection, session: Id) -> Res<Vec<Message>> {
         .collect::<Result<_, _>>()
         .map_err(fail)?;
     let mut blocks = c.prepare("SELECT json FROM block WHERE message=?1 ORDER BY idx").map_err(fail)?;
-    heads
-        .into_iter()
-        .map(|(mid, seq, role)| {
-            let json: Vec<String> = blocks.query_map([&mid], |r| r.get(0)).map_err(fail)?.collect::<Result<_, _>>().map_err(fail)?;
-            Ok(Message {
-                id: mid.parse().map_err(|_| fail("坏的消息 id"))?,
-                session,
-                seq: seq as u64,
-                role: if role == "user" { Role::User } else { Role::Assistant },
-                blocks: json.iter().map(|j| serde_json::from_str::<Block>(j).map_err(fail)).collect::<Res<_>>()?,
+    let mut out = Vec::with_capacity(heads.len());
+    for (mid, seq, role) in heads {
+        let Ok(id) = mid.parse() else {
+            eprintln!("跳过坏的消息 id：{mid}");
+            continue;
+        };
+        let json: Vec<String> = blocks.query_map([&mid], |r| r.get(0)).map_err(fail)?.collect::<Result<_, _>>().map_err(fail)?;
+        let parsed: Vec<Block> = json
+            .iter()
+            .filter_map(|j| match serde_json::from_str::<Block>(j) {
+                Ok(b) => Some(b),
+                Err(e) => {
+                    eprintln!("跳过无法反序列化的聊天内容块：{e}");
+                    None
+                }
             })
-        })
-        .collect()
+            .collect();
+        out.push(Message {
+            id,
+            session,
+            seq: seq as u64,
+            role: if role == "user" { Role::User } else { Role::Assistant },
+            blocks: parsed,
+        });
+    }
+    Ok(out)
 }

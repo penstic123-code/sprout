@@ -93,7 +93,13 @@ pub fn frame(ui: &mut Ui, p: &Pass, s: &Search) {
     let at = [g.input[0] + pad, g.input[1], g.input[0] + pad + icon, g.input[3]];
     ui.icon(at, Icon::Search, "search_group");
     if cards > 0 {
-        let label = if s.flashcards_only { format!("闪卡  {}", s.hits.len()) } else { format!("卡片  {}", s.hits.len()) };
+        let label = if s.connect_from.is_some() {
+            format!("连接到卡片  {}", s.hits.len())
+        } else if s.flashcards_only {
+            format!("闪卡  {}", s.hits.len())
+        } else {
+            format!("卡片  {}", s.hits.len())
+        };
         ui.label(g.group, &label, "search_group");
     }
     if let Some(r) = g.chat_group {
@@ -147,7 +153,7 @@ pub fn field(ctx: &egui::Context, s: &mut Search, theme: &Theme, win: [f32; 2], 
     let rect = geo(theme, win, dpr, (nc, nch)).text;
     let query = &mut s.query;
     let resp = line_field(ctx, "search-overlay-area", rect, theme, dpr, "search_input", |ui, size| ui.add_sized(size, bare(egui::TextEdit::singleline(query)).id(egui::Id::unique("search-overlay"))));
-    crate::egui_layer::grab(&resp);
+    crate::egui_layer::focus_once(&resp, &mut s.fresh);
     if esc {
         s.close();
     } else if enter {
