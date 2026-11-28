@@ -394,8 +394,18 @@ impl Worker {
                         match std::fs::read(&f) {
                             Ok(bytes) => {
                                 let text = String::from_utf8_lossy(&bytes);
-                                let (headers, rows) = crate::drop_in::parse_csv(&text, sep);
-                                items.push(steps::AttachItem::Sheet { title: stem, headers, rows, width: sheet_w });
+                                let csv = crate::drop_in::parse_csv_info(&text, sep);
+                                if csv.truncated {
+                                    match self.engine.store().import_file(Import::Path(&f)) {
+                                        Ok(imported) => {
+                                            let body = crate::drop_in::csv_overflow_note(&name, &imported, &csv);
+                                            items.push(steps::AttachItem::Note { title: stem, body, kind: Some("source"), width: card_w });
+                                        }
+                                        Err(e) => eprintln!("导入超大表格 {name} 失败：{e}"),
+                                    }
+                                } else {
+                                    items.push(steps::AttachItem::Sheet { title: stem, headers: csv.headers, rows: csv.rows, width: sheet_w });
+                                }
                             }
                             Err(e) => eprintln!("读不了表格文件 {name}：{e}"),
                         }
@@ -412,7 +422,8 @@ impl Worker {
                         match self.engine.store().import_file(Import::Path(&f)) {
                             Ok(imported) => {
                                 let kind = (ext == "pdf").then_some("source");
-                                let body = format!("[{name}](<../{}/{imported}>)", media::FILES_DIR);
+                                let label = name.replace(['[', ']'], " ");
+                                let body = format!("[{}](<../{}/{imported}>)\n", label.trim(), media::FILES_DIR);
                                 items.push(steps::AttachItem::Note { title: stem, body, kind, width: card_w });
                             }
                             Err(e) => eprintln!("导入附件 {name} 失败：{e}"),

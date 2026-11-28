@@ -52,15 +52,12 @@ enum PlusAct {
 #[derive(Clone, Copy)]
 enum CtxAct {
     RenameDeck(Id),
-    ColorDeck(Id, &'static str),
+    ColorDeck(Id, usize),
     DeleteDeck(Id),
     EditCard(Id),
     MoveCard(Id, DeckKey),
     UnmarkCard(Id),
 }
-
-/// 卡包可选颜色（对应 assets/commands/defaults.toml [recall] deck_colors）。
-const DECK_COLORS: [(&str, &str); 5] = [("violet", "紫罗兰"), ("sky", "天蓝"), ("coral", "珊瑚"), ("lime", "青柠"), ("teal", "青绿")];
 
 /// 闪卡页里控件的 id。
 fn id(name: &str) -> kb_ui::Id {
@@ -199,7 +196,7 @@ impl Recall {
     }
 
     /// 打开卡包操作菜单（重命名、删除、换颜色）。
-    fn open_deck_menu(&mut self, anchor: Rect, deck: &Deck) {
+    fn open_deck_menu(&mut self, theme: &Theme, anchor: Rect, deck: &Deck) {
         let Some(did) = deck.key else { return };
         let acts = Col {
             head: "卡包",
@@ -210,7 +207,13 @@ impl Recall {
         };
         let colors = Col {
             head: "颜色",
-            rows: DECK_COLORS.iter().map(|&(code, name)| Row { act: CtxAct::ColorDeck(did, code), icon: None, label: name.into(), selected: deck.color == code }).collect(),
+            rows: theme
+                .recall
+                .deck_colors
+                .iter()
+                .enumerate()
+                .map(|(i, c)| Row { act: CtxAct::ColorDeck(did, i), icon: None, label: c.name.clone(), selected: deck.color == c.id })
+                .collect(),
         };
         let m = self.ctx_menu.get_or_insert_with(|| PopMenu::new("recall_ctx_menu"));
         m.open(anchor, vec![acts, colors], None, ());
@@ -411,7 +414,7 @@ impl Overlay for Recall {
             self.open_card_menu([pt[0], pt[1], pt[0], pt[1]], &c);
         }
         if let Some((r, deck)) = open_deck_ctx {
-            self.open_deck_menu(r, &deck);
+            self.open_deck_menu(theme, r, &deck);
         }
 
         // 所有弹出菜单与弹窗一律画在最顶层，绝不被下面的按钮或筛选条遮住。
@@ -425,13 +428,13 @@ impl Overlay for Recall {
             pr.frame(ui, theme, f.win, f.input, f.pointer, d);
         }
         if let Some(pk) = self.picker.as_mut() {
-            pk.frame(ui, theme, f.snap, f.win, f.input, f.pointer, d);
+            busy |= pk.frame(ui, theme, f.snap, f.win, f.input, f.pointer, d);
         }
         busy
     }
 
     /// 这一帧的点击：新建菜单、右键菜单、弹窗、文件夹、右侧预览、卡包内操作。
-    fn handle(&mut self, events: &[Event], _: &PageIn) {
+    fn handle(&mut self, events: &[Event], f: &PageIn) {
         if let Some(s) = self.session.as_mut() {
             s.handle(events, self.now);
             if s.leave {
@@ -479,7 +482,11 @@ impl Overlay for Recall {
                     let cur = self.decks.get(Some(did)).map(|d| d.title.clone()).unwrap_or_default();
                     self.prompt = Some(Prompt::rename_deck(did, cur));
                 }
-                CtxAct::ColorDeck(did, color) => self.send(Request::Act("deck_edit", json!({ "deck": did, "color": color }))),
+                CtxAct::ColorDeck(did, idx) => {
+                    if let Some(c) = f.theme.recall.deck_colors.get(idx) {
+                        self.send(Request::Act("deck_edit", json!({ "deck": did, "color": c.id })));
+                    }
+                }
                 CtxAct::DeleteDeck(did) => {
                     if self.inside == Some(Some(did)) {
                         self.inside = None;
@@ -532,7 +539,7 @@ impl Overlay for Recall {
                 }
                 Event::Clicked(i) if i == id("deck_more") => {
                     if let (Some(anchor), Some(deck)) = (self.more_rect, self.inside.and_then(|k| self.decks.get(k).cloned())) {
-                        self.open_deck_menu(anchor, &deck);
+                        self.open_deck_menu(f.theme, anchor, &deck);
                     }
                 }
                 Event::Clicked(i) if i == id("deck_rename") => {

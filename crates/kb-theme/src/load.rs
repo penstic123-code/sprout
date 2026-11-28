@@ -179,6 +179,9 @@ fn build(mut tree: Table) -> Result<Theme, String> {
     if let Some(d) = theme.stroke.decos.iter().chain(theme.skin.values().filter_map(|s| s.mark.as_ref().map(|m| &m.deco))).find(|d| !theme.deco.contains_key(d.as_str())) {
         return Err(format!("贴纸 {d} 不存在"));
     }
+    if let Some(c) = theme.recall.deck_colors.iter().find(|c| !theme.palette.contains_key(&c.id)) {
+        return Err(format!("[recall] deck_colors 里的色板 {} 不存在", c.id));
+    }
     Ok(theme)
 }
 

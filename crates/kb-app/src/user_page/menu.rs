@@ -55,7 +55,7 @@ impl BlockMenu {
             self.0.open(at, Vec::new(), foot, block);
             return;
         };
-        // 单列只保留最常用、不会切完变空白的几种；每项一次写全 source / show / query / columns / limit。
+        // 单列只保留最常用、不会切完变空白的几种；每项一次写全 source / show / query / columns / fields / limit，彻底清掉旧配置。
         let items: [(&str, Icon, Show, Value); 5] = [
             (
                 "最近卡片",
@@ -67,6 +67,7 @@ impl BlockMenu {
                     "show": "gallery",
                     "limit": 6,
                     "columns": [],
+                    "fields": {},
                     "query": { "sort": [{ "key": "updated", "desc": true }] }
                 }),
             ),
@@ -80,6 +81,7 @@ impl BlockMenu {
                     "show": "list",
                     "limit": 0,
                     "columns": [],
+                    "fields": {},
                     "query": { "sort": [{ "key": "updated", "desc": true }] }
                 }),
             ),
@@ -93,6 +95,7 @@ impl BlockMenu {
                     "show": "table",
                     "limit": 0,
                     "columns": ["due", "done"],
+                    "fields": {},
                     "query": { "sort": [{ "key": "updated", "desc": true }] }
                 }),
             ),
@@ -106,6 +109,7 @@ impl BlockMenu {
                     "show": "todo",
                     "limit": 0,
                     "columns": [],
+                    "fields": {},
                     "query": { "view": "today" }
                 }),
             ),
@@ -120,6 +124,7 @@ impl BlockMenu {
                     "span": "month",
                     "limit": 0,
                     "columns": [],
+                    "fields": {},
                     "query": { "filter": [{ "key": "due", "op": "exists" }] }
                 }),
             ),

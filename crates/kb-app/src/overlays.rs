@@ -45,14 +45,17 @@ pub struct PageIn<'a> {
     pub reduced: bool,
     /// 知识库文件夹（阅读页找书的文件）。
     pub root: Option<&'a Path>,
-    /// 视图组件的行（后台出好，views.rs）、自建页面的格子设置、今天（YYYY-MM-DD，views.rs 读的那一份）。
+    /// 视图组件的行（后台出好，views.rs）、它对应的快照版本号、自建页面的格子设置、今天（YYYY-MM-DD，views.rs 读的那一份）。
     pub feeds: &'a Feeds,
+    pub feeds_rev: u64,
     /// 页面上的组件（快照换了才在后台解析，comps.rs）。
     pub comps: &'a Parsed,
     pub cfg: &'a PageSettings,
     pub today: &'a str,
     /// AI 的状态（设置页的模型、密钥末四位）。
     pub ai: &'a AiInfo,
+    /// 导入进度与出错提示（收集盒与书架共用唯一一份，任一边点掉两边同步清掉）。
+    pub import: &'a crate::transfer::Phase,
 }
 
 /// 盖层页这一帧要外壳做的事。
@@ -71,6 +74,8 @@ pub enum Effect {
     Light(Id, Option<Id>),
     /// 点了表格组件的一个格子（组件、行、列）：外壳照它开输入框。
     Cell(Id, String, String),
+    /// 点掉导入出错提示（收集盒与书架共用状态，统一清回 Idle）。
+    ClearImport,
 }
 
 impl Effect {

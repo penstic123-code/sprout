@@ -64,8 +64,6 @@ pub struct InboxPage {
     measure: Measure,
     asks: Vec<Request>,
     rev: Option<u64>,
-    /// 导入的进度（后台线程推来的，board_page 的 reply 写进来）：跑着时顶行下面一行进度、"导入"钮灰着；出错时那一行写原因，× 点掉。
-    pub import: Phase,
     /// "导入"钮开着的选文件框（选完发 `Request::Import`）。
     pick: Pick<Vec<PathBuf>>,
 }
@@ -212,7 +210,7 @@ impl Overlay for InboxPage {
         let name_w = paint::width(&mut self.measure, theme, "收集盒", &page.title) * d;
         let count = self.waiting.to_string();
         let count_w = paint::width(&mut self.measure, theme, &count, &page.minor) * d;
-        let n = place::Counts { name_w, count_w, last: !self.last.placed.is_empty(), last_rows: if self.last_open { self.last.placed.len() } else { 0 }, drawers: self.drawers.len(), progress: self.import != Phase::Idle, reveal: 1.0 };
+        let n = place::Counts { name_w, count_w, last: !self.last.placed.is_empty(), last_rows: if self.last_open { self.last.placed.len() } else { 0 }, drawers: self.drawers.len(), progress: *f.import != Phase::Idle, reveal: 1.0 };
         let (open, group, last_open) = (self.drawer, self.group, self.last_open);
         // 折起 / 展开：按抽屉名认轨道，第一次看到直接落在目标上。
         self.fold.reduced = f.reduced;
@@ -220,7 +218,8 @@ impl Overlay for InboxPage {
         let key = self.drawers.get(open).map_or(0, |dr| dr.name.bytes().fold(0u64, |h, b| h.wrapping_mul(31).wrapping_add(b as u64)));
         let reveal = self.fold.drive(key, if folded { 0.0 } else { 1.0 }, theme.transition("inbox_fold"), f.now);
         let n = place::Counts { reveal, ..n };
-        let Self { data, last, drawers, measure, flying, fly: motion, import, layouts, serial, .. } = self;
+        let import = f.import;
+        let Self { data, last, drawers, measure, flying, fly: motion, layouts, serial, .. } = self;
         let entries: Vec<card::What> = drawers.get(open).map_or_else(Vec::new, |dr| dr.entries.iter().filter_map(|e| what(data, *e)).collect());
         let mut p = place::places(theme, f.area, d, &n, |cw| {
             // 折到底就不排卡（一千张卡折起来时不白排）；展开时按下面的版面缓存。
@@ -333,7 +332,7 @@ impl Overlay for InboxPage {
     }
 
     /// 这一帧的点击：切换分组、昨晚整理展开 / 撤回、换抽屉、照建议放（一张 / 整格）、点开卡或白板。
-    fn handle(&mut self, events: &[Event], _: &PageIn) {
+    fn handle(&mut self, events: &[Event], f: &PageIn) {
         let hit = |e: &Event, name: &str, n: usize| (0..n).find(|k| matches!(e, Event::Clicked(i) if *i == id(name).child(*k)));
         let n = self.drawers.get(self.drawer).map_or(0, |dr| dr.entries.len());
         // 色签、撤回压在卡上：同一下点到它们就不算点卡。
@@ -361,12 +360,12 @@ impl Overlay for InboxPage {
                 }
                 // 选文件框在自己的线程上开（image_pick.rs）；多选，文件夹和 Obsidian 库走拖进来。
                 Event::Clicked(i) if i == id("import") => self.pick.start(|d| d.pick_files().unwrap_or_default()),
-                // × ：跑着就停（停在当前批之后，已建的卡留下）；出错那一行就点掉。
+                // × ：跑着就停（停在当前批之后，已建的卡留下）；出错那一行就点掉（收集盒与书架共用一份状态）。
                 Event::Clicked(i) if i == id("import-stop") => {
-                    if self.import.running() {
+                    if f.import.running() {
                         self.asks.push(Request::Stop(Kind::Import));
                     } else {
-                        self.import = Phase::Idle;
+                        self.out.push(Effect::ClearImport);
                     }
                 }
                 Event::Clicked(i) if i == id("all") => {

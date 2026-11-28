@@ -4,7 +4,7 @@
 //! 字在屏幕哪儿只读上一帧画出来的 slots（kb-scene page::Drawn），这里不排版面。补全菜单放哪只有 `menu_rect` 一处（版面以后要重做）。
 
 use kb_ui::geom::contains;
-use std::{collections::BTreeSet, sync::Arc, time::Duration};
+use std::{collections::BTreeSet, sync::{Arc, Weak}, time::Duration};
 
 use kb_domain::{Id, Snapshot};
 use kb_scene::{draw::Rect, page::{Doc, Overlay, Slot}};
@@ -44,6 +44,11 @@ pub struct Typing {
     photo_dels: Vec<(Rect, usize)>,
     /// 折叠起来的列表项下标（盖上编辑之后的顺序）；换笔记时清空。
     folded: BTreeSet<usize>,
+    /// 折叠块的身份签名（旧下标、块类型标记、纯文字），在撤销/粘贴/AI 改块数或顺序后重新对齐。
+    folded_sigs: Vec<(usize, u8, String)>,
+    /// 上次对齐 `folded` 时的文档指针与块数（文档未换时 O(1) 跳过）。
+    folded_doc: Option<Weak<Doc>>,
+    folded_len: usize,
     /// 等着发给命令线程的写回。
     out: Vec<Request>,
     /// 双击卡片打开的：页取回来就从第一块能打字的块开头打字。
@@ -134,6 +139,9 @@ impl Typing {
         self.checks.clear();
         self.photo_dels.clear();
         self.folded.clear();
+        self.folded_sigs.clear();
+        self.folded_doc = None;
+        self.folded_len = 0;
     }
 
     /// 当前折叠起来的列表项下标（交给 kb_scene::page::Sheet）。
@@ -206,6 +214,7 @@ impl Typing {
     /// 画这一帧之前：跟上新的 doc、到点写回、算补全列表。
     pub fn before(&mut self, doc: &Arc<Doc>, snap: &Snapshot, theme: &Theme, now: f64) {
         self.now = now;
+        self.reconcile_folds(doc);
         // 新的空白纸也一样：光标在正文（直接写），标题点一下或按 ↑ 进去。
         if std::mem::take(&mut self.armed) && self.session.is_none() {
             self.session = Some(Session::new(doc.clone(), first(doc)));
@@ -272,14 +281,14 @@ impl Typing {
                 Some(s) => {
                     let before = s.total();
                     if s.delete_block(ts, block, self.now, &mut self.out) {
-                        shift_folded(&mut self.folded, block, before, s.total());
+                        shift_folded(&mut self.folded, &mut self.folded_sigs, block, before, s.total());
                     }
                 }
                 None => {
                     let before = doc.blocks.len();
                     if let Some(req) = Session::delete_unfocused(doc, block) {
                         self.out.push(req);
-                        shift_folded(&mut self.folded, block, before, before.saturating_sub(1));
+                        shift_folded(&mut self.folded, &mut self.folded_sigs, block, before, before.saturating_sub(1));
                     }
                 }
             }
@@ -307,6 +316,7 @@ impl Typing {
                     s.point(ts, block, [0.0, 0.0], false, false, &self.slots, &mut self.out);
                 }
             }
+            self.record_folds(doc);
             return;
         }
         let word = self.click.take().is_some_and(|(t, q)| self.now - t <= DOUBLE_CLICK.as_secs_f64() && (p[0] - q[0]).hypot(p[1] - q[1]) <= DOUBLE_SLOP as f32);
@@ -402,37 +412,104 @@ impl Typing {
         let end = page_keys::keys(ctx, s, ts, &self.slots, self.head.as_ref(), &self.folded, &self.hits, caret, self.now, &mut self.out);
         let after_total = s.total();
         if after_total != before_total {
-            shift_folded(&mut self.folded, before_block, before_total, after_total);
+            shift_folded(&mut self.folded, &mut self.folded_sigs, before_block, before_total, after_total);
         }
         if end.is_some() {
             self.end();
         }
         (any, end)
     }
+
+    /// 记录当前 `folded` 在 `doc` 中各块的身份签名（用于撤销、粘贴、AI 改块序后重新对齐）。
+    fn record_folds(&mut self, doc: &Arc<Doc>) {
+        self.folded_sigs = self
+            .folded
+            .iter()
+            .filter_map(|&i| doc.blocks.get(i).map(|b| (i, kind_tag(&b.kind), b.plain())))
+            .collect();
+        self.folded_doc = Some(Arc::downgrade(doc));
+        self.folded_len = doc.blocks.len();
+    }
+
+    /// `doc` 变化后（撤销、粘贴、AI 重写等），按块类型 + 内容签名把折叠状态对齐回真正对应的块。
+    fn reconcile_folds(&mut self, doc: &Arc<Doc>) {
+        if self.folded_doc.as_ref().is_some_and(|w| std::ptr::eq(w.as_ptr(), Arc::as_ptr(doc))) {
+            return;
+        }
+        if !self.folded.is_empty() && !self.folded_sigs.is_empty() {
+            let mut next = BTreeSet::new();
+            let mut sigs = Vec::with_capacity(self.folded_sigs.len());
+            for &(old_idx, tag, ref text) in &self.folded_sigs {
+                let matched = doc
+                    .blocks
+                    .iter()
+                    .enumerate()
+                    .filter(|&(i, b)| !next.contains(&i) && kind_tag(&b.kind) == tag && b.plain() == *text)
+                    .min_by_key(|&(i, _)| i.abs_diff(old_idx))
+                    .map(|(i, _)| i)
+                    .or_else(|| {
+                        // 块总数没变且同位置块类型一致：用户原地改了折叠标题本身的文字，保留它的折叠态。
+                        (doc.blocks.len() == self.folded_len)
+                            .then(|| doc.blocks.get(old_idx))
+                            .flatten()
+                            .filter(|b| !next.contains(&old_idx) && kind_tag(&b.kind) == tag)
+                            .map(|_| old_idx)
+                    });
+                if let Some(i) = matched {
+                    next.insert(i);
+                    sigs.push((i, tag, doc.blocks[i].plain()));
+                }
+            }
+            self.folded = next;
+            self.folded_sigs = sigs;
+        } else if !self.folded.is_empty() {
+            self.folded.retain(|&i| i < doc.blocks.len());
+            self.record_folds(doc);
+            return;
+        }
+        self.folded_doc = Some(Arc::downgrade(doc));
+        self.folded_len = doc.blocks.len();
+    }
 }
 
-/// 增删块后同步折叠集合的块下标（在折叠父项上回车切块时先把它展开，免得新块和隐藏子项脱节）。
-fn shift_folded(folded: &mut BTreeSet<usize>, at: usize, before: usize, after: usize) {
+fn kind_tag(k: &kb_domain::markdown::Kind) -> u8 {
+    use kb_domain::markdown::Kind;
+    match *k {
+        Kind::Heading(lvl) => lvl,
+        Kind::Item { .. } => 10,
+        Kind::Para => 11,
+        Kind::Quote => 12,
+        Kind::Code { .. } => 13,
+        Kind::Table => 14,
+        Kind::Image { .. } => 15,
+        Kind::Rule => 16,
+    }
+}
+
+/// 增删块后同步折叠集合与签名的块下标（在折叠父项上回车切块时先把它展开，免得新块和隐藏子项脱节）。
+fn shift_folded(folded: &mut BTreeSet<usize>, sigs: &mut Vec<(usize, u8, String)>, at: usize, before: usize, after: usize) {
     if folded.is_empty() {
         return;
     }
-    let old = std::mem::take(folded);
-    if after > before {
-        let diff = after - before;
-        for i in old {
-            if i == at {
-                continue;
-            }
-            folded.insert(if i > at { i + diff } else { i });
+    let remap = |i: usize| -> Option<usize> {
+        if after > before {
+            let diff = after - before;
+            if i == at { None } else { Some(if i > at { i + diff } else { i }) }
+        } else {
+            let diff = before - after;
+            if i < at { Some(i) } else if i >= at + diff { Some(i - diff) } else { None }
         }
-    } else {
-        let diff = before - after;
-        for i in old {
-            if i < at {
-                folded.insert(i);
-            } else if i >= at + diff {
-                folded.insert(i - diff);
-            }
+    };
+    let old = std::mem::take(folded);
+    for i in old {
+        if let Some(n) = remap(i) {
+            folded.insert(n);
+        }
+    }
+    let old_sigs = std::mem::take(sigs);
+    for (i, tag, text) in old_sigs {
+        if let Some(n) = remap(i) {
+            sigs.push((n, tag, text));
         }
     }
 }
@@ -630,5 +707,30 @@ mod tests {
         assert!(matches!(t.follow(), Some(Follow::Down)), "光标在可见块下方应返回 Follow::Down");
         t.stop_follow();
         assert!(t.follow().is_none());
+    }
+
+    #[test]
+    fn folded_tracks_blocks_across_undo_paste_and_ai_edits() {
+        let d1 = doc("- 一\n- 二\n  - 二子\n- 三\n");
+        let snap = Snapshot::default();
+        let theme = kb_theme::load(&[]).unwrap();
+        let mut t = Typing::default();
+        t.folded.insert(1);
+        t.record_folds(&d1);
+
+        // AI / 粘贴在前面插入两块：原第 1 块「二」移到第 3 块，折叠应精准跟过去而不是折到别的项。
+        let d2 = doc("- 新一\n- 新二\n- 一\n- 二\n  - 二子\n- 三\n");
+        t.before(&d2, &snap, &theme, 1.0);
+        assert_eq!(t.folded.iter().copied().collect::<Vec<_>>(), vec![3]);
+
+        // 撤销或重排把「二」挪回第 0 块：折叠仍锁在「二」上。
+        let d3 = doc("- 二\n  - 二子\n- 一\n- 三\n");
+        t.before(&d3, &snap, &theme, 2.0);
+        assert_eq!(t.folded.iter().copied().collect::<Vec<_>>(), vec![0]);
+
+        // 原地删掉「二」：折叠清除，不误折到新占第 0 位的「一」。
+        let d4 = doc("- 一\n- 三\n");
+        t.before(&d4, &snap, &theme, 3.0);
+        assert!(t.folded.is_empty());
     }
 }

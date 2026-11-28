@@ -90,8 +90,8 @@ pub struct UserPages {
     drag: Option<Drag>,
     /// 松手后、新快照回来之前按落点画（版本号 = 发出时的快照），免得弹回去一帧。
     settle: Option<(u64, Vec<(Id, Box4)>)>,
-    /// 固定页拖卡松手后、新 feed 回来前保持在松手偏移（块 id、旧 feed 指针、卡 id、偏移、松手时刻），避免残影弹回起点，超时自动释放防止悬停锁死。
-    card_settle: Option<(Id, usize, Id, [f32; 2], f64)>,
+    /// 固定页拖卡松手后、新 feed 回来前保持在松手偏移（块 id、旧 feed 指针、卡 id、偏移、发出时的快照版本），按版本落地精确归位。
+    card_settle: Option<(Id, usize, Id, [f32; 2], u64)>,
     /// 主页还没有、已经要过一次了（重开主页时清掉，删了主页再点就再建一次）。
     asked_home: bool,
     /// 点了"新页面"：那时已有的页面；新快照里多出来的那张就打开它。
@@ -220,11 +220,9 @@ impl UserPages {
             Some((rev, after)) if *rev == f.snap.rev => rects.iter_mut().for_each(|(id, b)| *b = after.iter().find(|(a, _)| a == id).map_or(*b, |(_, n)| *n)),
             _ => self.settle = None,
         }
-        const SETTLE_MS: u32 = 1500;
-        if let Some((block, ptr, _, _, since)) = self.card_settle {
+        if let Some((block, ptr, _, _, rev)) = self.card_settle {
             let cur = f.feeds.get(&block).map_or(0, |x| std::sync::Arc::as_ptr(x) as usize);
-            let expired = f.now - since >= f64::from(SETTLE_MS) / f64::from(1000u32);
-            if cur != ptr || expired {
+            if cur != ptr || f.feeds_rev > rev {
                 self.card_settle = None;
             }
         }
@@ -343,7 +341,7 @@ impl UserPages {
                         let at = [q[0] + dr.grab[0], q[1] + dr.grab[1]];
                         if self.drop_card(f.snap, node, dr.block, at) {
                             let ptr = f.feeds.get(&dr.block).map_or(0, |x| std::sync::Arc::as_ptr(x) as usize);
-                            self.card_settle = Some((dr.block, ptr, node, [q[0] - dr.from[0], q[1] - dr.from[1]], f.now));
+                            self.card_settle = Some((dr.block, ptr, node, [q[0] - dr.from[0], q[1] - dr.from[1]], f.snap.rev));
                         }
                     } else if let Some(Hit::Grip(node)) = dr.hit {
                         self.drop_card(f.snap, node, dr.block, q);
@@ -399,7 +397,7 @@ impl UserPages {
             && let Some(props) = components::drop_in(&self.pills, q)
         {
             let cur = snap.props.get(&node);
-            let changed = props.iter().any(|(k, v)| cur.and_then(|list| list.iter().find(|(ck, _)| ck == k).map(|(_, cv)| cv.as_str())) != Some(v.as_str()));
+            let changed = props.iter().any(|(k, v)| cur.and_then(|list| list.iter().find(|(ck, _)| ck == k).map(|(_, cv)| cv.as_str())).unwrap_or("") != v.as_str());
             if !changed {
                 return false;
             }

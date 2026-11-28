@@ -45,10 +45,9 @@ fn inbox(s: &mut Shooter, theme: &Theme, size: (u32, u32, f64), snap: &Arc<kb_do
     page.show();
     let (data, last) = fake(Group::Created);
     page.fill(data, last, 0);
-    page.import = import;
     let mut cover = Rig::new(nav, ChatPane { inbox_count: Some(1), ..ChatPane::default() });
     let input = Input::default();
-    let f = PageIn { unix: now(), reduced: true, ..crate::shots::page_in(theme, snap, &input, size) };
+    let f = PageIn { unix: now(), reduced: true, import: &import, ..crate::shots::page_in(theme, snap, &input, size) };
     let mut list = None;
     for _ in 0..2 {
         let (out, _) = cover.frame(&f, false, |ui| {

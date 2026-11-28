@@ -70,8 +70,8 @@ fn block(b: &Block) -> Option<Value> {
         }
         Block::ToolResult { id, output, is_error } => json!({ "type": "tool_result", "tool_use_id": id, "content": output, "is_error": is_error }),
         Block::Thinking { raw } => serde_json::from_str(raw).ok()?,
-        // 白板嵌入、待确认、演示步骤是给人看的，模型已经从工具结果知道了。
-        Block::CanvasRef { .. } | Block::ComponentRef { .. } | Block::Proposal { .. } | Block::DemoStep { .. } => return None,
+        // 白板嵌入、待确认、演示步骤以及未知块不发给模型。
+        Block::CanvasRef { .. } | Block::ComponentRef { .. } | Block::Proposal { .. } | Block::DemoStep { .. } | Block::Other(_) => return None,
     })
 }
 

@@ -119,6 +119,8 @@ pub struct BoardPage {
     /// 盖在白板露出来的那块上的几页（闪卡、设置、主页、日程、收集盒、目录、阅读；表在 overlays.rs，同时只开一个）：开着时白板不收键盘。
     /// 收集盒页没开也数待整理几张（聊天面板的黄点）。
     pub overlays: Overlays,
+    /// 导入进度与出错提示（收集盒与书架共用唯一一份状态，任一边点掉两边同步消失）。
+    pub import: crate::transfer::Phase,
     /// 白板托盘（按 I / 点工具条的收集盒钮，tray.rs）：底部升起，拖卡上白板。
     pub tray: Tray,
     /// AI 演示的白板这边：开讲切镜头、跟随、讲完还原、「AI 改了 N 张」（ai_board.rs，画在 ai_board_view.rs）。
@@ -167,6 +169,7 @@ impl BoardPage {
             play_view: PlayView::default(),
             page: PageView::default(),
             overlays: Overlays::new(read),
+            import: crate::transfer::Phase::Idle,
             tray: Tray::default(),
             ai: Default::default(),
             ai_motion: Default::default(),
@@ -435,6 +438,7 @@ impl BoardPage {
             Effect::Page(view, nav) => self.views.step(view, nav),
             Effect::Light(view, goal) => self.views.set_focus(view, goal),
             Effect::Cell(comp, row, col) => self.editing = sheet_edit::SheetEdit::open(cx.snap, comp, row, col).map(Editing::Sheet),
+            Effect::ClearImport => self.import = crate::transfer::Phase::Idle,
         }
     }
 
@@ -493,10 +497,7 @@ impl BoardPage {
                 self.look(&settings);
             }
             Reply::Look(settings) => self.look(&settings),
-            Reply::Transfer(Kind::Import, phase) => {
-                self.overlays.read.set_import(phase.clone());
-                self.overlays.inbox.import = phase;
-            }
+            Reply::Transfer(Kind::Import, phase) => self.import = phase,
             Reply::Transfer(Kind::Export, phase) => self.overlays.settings.export.phase = phase,
             Reply::Found(q, hits, chats) => self.search.found(q, hits, chats, cx.snap, cx.theme),
             Reply::Read(name, v, tag) => {
@@ -542,10 +543,10 @@ impl Page for BoardPage {
         !self.search.open && (self.page.typing() || self.focus.typing() || self.page.armed() || self.focus.armed())
     }
 
-    fn quit(&mut self) -> Vec<Request> {
+    fn quit(&mut self, theme: &kb_theme::Theme, snap: &kb_domain::Snapshot) -> Vec<Request> {
         let mut out = std::mem::take(&mut self.pending_edits);
         if let Some(e) = self.editing.take() {
-            out.extend(e.into_requests());
+            out.extend(e.into_requests(theme, snap));
         }
         out.extend(self.overlays.plan.flush_edit());
         out.append(&mut self.page.quit());
@@ -555,11 +556,11 @@ impl Page for BoardPage {
 
     /// 搜索叫出整窗搜索浮层；盖层页盖住白板露出来的那块（同时只开一个）；＋ 开一张沉浸空白纸。
     /// 切到白板页面（导航上别的行）收起盖层页、沉浸编辑页、搜索框并刷盘收口原地编辑。
-    fn open(&mut self, what: Opens) -> bool {
+    fn open(&mut self, what: Opens, theme: &kb_theme::Theme, snap: &kb_domain::Snapshot) -> bool {
         // 盖在白板上的几页同时只开一个：去哪一页（或回白板）先把别的都收起，搜索、＋只是动作，不动它们。
         if what.is_place() {
             if let Some(e) = self.editing.take() {
-                self.pending_edits.extend(e.into_requests());
+                self.pending_edits.extend(e.into_requests(theme, snap));
             }
             self.search.close();
             self.page.close();
@@ -754,7 +755,7 @@ impl Page for BoardPage {
         let mut cover_busy = false;
         let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.as_secs() as i64);
         let root = l.surface.root.as_deref();
-        let pin = PageIn { theme, snap, area, win, input: &input, pointer, dpr, now, unix, reduced, root, feeds: self.views.feeds(), comps: self.comps.parsed(), cfg: &cx.cmd.page, today: self.views.today(), ai: &ai };
+        let pin = PageIn { theme, snap, area, win, input: &input, pointer, dpr, now, unix, reduced, root, feeds: self.views.feeds(), feeds_rev: self.views.rev(), comps: self.comps.parsed(), cfg: &cx.cmd.page, today: self.views.today(), ai: &ai, import: &self.import };
         let overlays = &mut self.overlays;
         // 收集盒钮角上的数：上一次数到的（快照换版本才重数，见下面 `inbox.sync`）。
         let waiting = overlays.inbox.waiting;

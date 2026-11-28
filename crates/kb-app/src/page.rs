@@ -66,9 +66,9 @@ pub trait Page {
     fn wants_board(&self) -> bool;
     /// 打开自己里面的东西。`Opens::Page` 由外壳切页面，切到之后也告诉那个页面（回到它自己的首屏，比如白板页面收起闪卡页）。
     /// 返回 false = 这页没有它，外壳换回开机页再交给那一页（搜索、设置、＋现在都住在白板页面里，个人页上点它们就回白板做）。
-    fn open(&mut self, what: Opens) -> bool;
+    fn open(&mut self, what: Opens, theme: &Theme, snap: &Snapshot) -> bool;
     /// 关窗口前收尾：还没发出去的写入（编辑页没写回的字）交出来，外壳发给命令线程、等它做完再退出。
-    fn quit(&mut self) -> Vec<Request>;
+    fn quit(&mut self, theme: &Theme, snap: &Snapshot) -> Vec<Request>;
     /// 当前页面是否有自绘文字编辑器接管键盘（避免 Space / Enter / Tab 漏进 kb-ui 误触已聚焦按钮）。
     fn wants_text_input(&self) -> bool {
         false

@@ -2,8 +2,9 @@
 //! 只管"画输入框、改缓冲区、说编辑完没有"；保存（patch）由调用方做。
 
 use egui::{Id, Key, TextEdit};
-use kb_domain::Id as Uid;
-use kb_scene::ui::{EditBox, Slot};
+use kb_domain::{Id as Uid, Snapshot};
+use kb_scene::{fit, ui::{EditBox, Slot}};
+use kb_theme::Theme;
 
 use crate::{
     egui_layer::{bare, esc_focused, focus_once, grab, untitled_hint, Ending},
@@ -30,14 +31,18 @@ impl Edit {
         Self { inst, node, start: (title.clone(), body.clone()), title, body, free, fresh: true, created: false }
     }
 
-    /// 无 `Cx` 依赖的刷盘收口（切页 / 退出窗口时用，保证绝不丢编辑内容）。
-    pub fn into_requests(self) -> Vec<Request> {
+    /// 唯一的保存规则（普通收口、切页、退出窗口共用，避免两份规则分叉）：
+    /// 只发真的变了的字段；自由文字同步重算高度；新建空卡追加 `Discard`。
+    pub fn into_requests(self, theme: &Theme, snap: &Snapshot) -> Vec<Request> {
         let mut out = Vec::new();
         if self.free {
             if self.body != self.start.1 {
                 let first: String = self.body.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("").chars().take(crate::canvas::TEXT_TITLE_CHARS).collect();
                 let title = Some(first).filter(|t| !t.is_empty() && *t != self.start.0);
-                out.push(Request::Patch { node: self.node, title, body: Some(self.body), resize: None });
+                let shown = title.as_deref().unwrap_or(&self.start.0);
+                let resize = crate::canvas::size_of(theme, snap, self.inst)
+                    .map(|(s, kind)| (self.inst, [s[0], fit::height(theme, &kind, shown, &self.body, s[0], None)]));
+                out.push(Request::Patch { node: self.node, title, body: Some(self.body), resize });
             }
         } else {
             let title = Some(self.title).filter(|t| t.trim() != self.start.0.trim());
@@ -61,11 +66,16 @@ pub enum Editing {
 }
 
 impl Editing {
-    /// 无 `Cx` 依赖的刷盘收口（切页 / 退出窗口时用）。
-    pub fn into_requests(self) -> Vec<Request> {
+    /// 唯一的保存收口（普通结束编辑、切页、退出窗口共用）；连线批注先核对快照里该线仍存活，绝不把刚删掉的线连回来。
+    pub fn into_requests(self, theme: &Theme, snap: &Snapshot) -> Vec<Request> {
         match self {
-            Editing::Card(e) => e.into_requests(),
-            Editing::Note(e) => e.changed().into_iter().map(|note| Request::Connect { from: e.key.from, to: e.key.to, ty: Some(e.key.ty.clone()), note: Some(note), remove: false }).collect(),
+            Editing::Card(e) => e.into_requests(theme, snap),
+            Editing::Note(e) => {
+                if !snap.relations.iter().any(|r| r.live() && e.key.is(r)) {
+                    return Vec::new();
+                }
+                e.changed().into_iter().map(|note| Request::Connect { from: e.key.from, to: e.key.to, ty: Some(e.key.ty.clone()), note: Some(note), remove: false }).collect()
+            }
             Editing::Sheet(e) => e.save().into_iter().collect(),
         }
     }
@@ -128,16 +138,19 @@ fn field(ctx: &egui::Context, name: &str, slot: &Slot, dpr: f32, add: impl FnOnc
 mod tests {
     use super::*;
 
-    /// P0-1：切页或退出时 `Edit::into_requests()` 把未提交的标题/正文修改完整转成持久化命令；未改动时不发多余写操作。
+    /// P0-1 & B23：切页或退出时 `Editing::into_requests()` 与普通结束编辑共用同一套保存规则：
+    /// 普通卡打包 Patch、自由文字重算高度、已删连线的批注不把线连回来。
     #[test]
     fn edit_into_requests_flushes_title_and_body_changes() {
+        let theme = kb_theme::load(&[]).unwrap();
+        let snap = Snapshot::default();
         let unchanged = Edit::new(Uid(1), Uid(2), "原标题".into(), "原正文".into(), false);
-        assert!(unchanged.into_requests().is_empty(), "未改动不应产生多余写入");
+        assert!(unchanged.into_requests(&theme, &snap).is_empty(), "未改动不应产生多余写入");
 
         let mut edited = Edit::new(Uid(1), Uid(2), "原标题".into(), "原正文".into(), false);
         edited.title = "新标题".into();
         edited.body = "新正文".into();
-        let reqs = edited.into_requests();
+        let reqs = edited.into_requests(&theme, &snap);
         assert_eq!(reqs.len(), 1, "标题和正文同时修改应打包为一次原子 Patch 请求");
         match &reqs[0] {
             Request::Patch { node, title, body, .. } => {
@@ -147,5 +160,11 @@ mod tests {
             }
             _ => panic!("应产出 Request::Patch"),
         }
+
+        // 线在快照里已被删掉时，退出收口不应补发 Connect 把线重新连回来。
+        let key = kb_scene::edge_hit::EdgeKey { from: Uid(1), to: Uid(2), ty: "supports".into() };
+        let mut note_edit = crate::note_edit::NoteEdit::new(key, None);
+        note_edit.text = "补充说明".into();
+        assert!(Editing::Note(note_edit).into_requests(&theme, &snap).is_empty(), "已删连线不应被退出收口重建");
     }
 }

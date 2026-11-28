@@ -2972,7 +2972,16 @@ minor   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1
 accent  = "$ink3"
 opacity = 1
 
-# 闪卡复习页的版面和动作（kb-theme recall.rs）：逻辑像素、度。
+# 闪卡页配置：卡包可选颜色（id 对应 [palette] 色板名）与复习页版面动作（kb-theme recall.rs）。
+[recall]
+deck_colors = [
+    { id = "violet", name = "紫罗兰" },
+    { id = "sky",    name = "天蓝" },
+    { id = "coral",  name = "珊瑚" },
+    { id = "lime",   name = "青柠" },
+    { id = "teal",   name = "青绿" },
+]
+
 [recall.study]
 card_w     = 640
 card_h     = [420, 540]

@@ -14,6 +14,12 @@ fn status_lines(s: Status) -> String {
 }
 
 pub fn render(note: &Note) -> String {
+    render_with_extra_relations(note, &[])
+}
+
+/// 与 `render` 相同，但把 `extra` 中无法解析的原始关系行原样保留在 `relations:` 区块末尾，
+/// 避免文件里存在坏格式或新版本关系行时在下次保存被悄悄删除。
+pub fn render_with_extra_relations(note: &Note, extra: &[String]) -> String {
     let n = &note.node;
     let mut s = format!(
         "---\nid: {}\nkind: {}\n{}title: {}\n",
@@ -33,6 +39,10 @@ pub fn render(note: &Note) -> String {
             head += &md_relation::render(r, t);
         }
     }
+    for raw in extra {
+        head += raw;
+        head.push('\n');
+    }
     if !head.is_empty() {
         s += "relations:\n";
         s += &head;
@@ -42,6 +52,31 @@ pub fn render(note: &Note) -> String {
         s += &format!("children: [{}]\n", children.join(", "));
     }
     s + "---\n" + &n.body
+}
+
+/// 从已有 Markdown 文件的 `relations:` 区块提取无法被当前版本解析的原始行（坏格式或未来语法）。
+pub fn unparsed_relations(text: &str) -> Vec<String> {
+    let Ok((_, head, _)) = split(text) else { return Vec::new() };
+    let mut out = Vec::new();
+    for (k, raw) in kb_domain::frontmatter::fields(head) {
+        if k != "relations" {
+            continue;
+        }
+        for line in raw.lines() {
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let parsed = trimmed
+                .strip_prefix("- { ")
+                .filter(|v| v.starts_with("type: "))
+                .and_then(|v| md_relation::parse(Id(0), v).ok());
+            if parsed.is_none() {
+                out.push(line.trim_end_matches('\r').to_string());
+            }
+        }
+    }
+    out
 }
 
 use kb_domain::frontmatter::{split, NO_HEAD};
@@ -148,4 +183,29 @@ pub fn reid(text: &str, id: Id) -> Option<String> {
         at += line.len();
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unparsed_relations_survive_render_roundtrip() {
+        let raw = format!(
+            "---\nid: {}\nkind: note\nstatus: draft\ntitle: \"测试\"\nrelations:\n  - {{ type: supports, to: {} }}\n  - {{ type: broken, to: not_an_id }}\n  - {{ future_syntax: true }}\n---\n原文\n",
+            Id(1),
+            Id(2)
+        );
+        let mut note = parse(&raw, "测试").expect("主笔记应正常解析");
+        assert_eq!(note.relations.len(), 1);
+        let extra = unparsed_relations(&raw);
+        assert_eq!(extra.len(), 2);
+        note.node.body = "修改后\n".into();
+        let saved = render_with_extra_relations(&note, &extra);
+        assert!(saved.contains("  - { type: broken, to: not_an_id }\n"), "坏 id 关系行应原样保留");
+        assert!(saved.contains("  - { future_syntax: true }\n"), "未知语法关系行应原样保留");
+        let reparsed = parse(&saved, "测试").expect("写回后仍能正常解析");
+        assert_eq!(reparsed.relations.len(), 1);
+        assert_eq!(reparsed.node.body, "修改后\n");
+    }
 }

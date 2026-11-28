@@ -39,6 +39,8 @@ type Key = (u64, String, u64, std::collections::BTreeMap<kb_domain::Id, i32>);
 pub struct Views {
     work: Keyed<Key, Arc<Feeds>>,
     feeds: Arc<Feeds>,
+    /// 已落地的 `feeds` 对应的快照版本号（供日程等页面按版本精确判断拖卡归位）。
+    built_rev: u64,
     /// 此刻的 key：只在快照、日期、提议、翻页变了才重建（静止的一帧只比较，不分配）。
     key: Key,
     asked: Option<Key>,
@@ -62,6 +64,7 @@ impl Views {
         if let Some(mut done) = self.work.take(&self.key) {
             tint_chips(Arc::make_mut(&mut done), snap, theme);
             self.feeds = done;
+            self.built_rev = self.key.0;
         }
         self.lit();
         if self.asked.as_ref() == Some(&self.key) {
@@ -75,6 +78,10 @@ impl Views {
 
     pub fn feeds(&self) -> &Feeds {
         &self.feeds
+    }
+
+    pub fn rev(&self) -> u64 {
+        self.built_rev
     }
 
     /// 给视图 `view` 点亮一个目标（None = 全亮）：长期→中期那栏、中期→四象限都调它（S10a 规划页）。

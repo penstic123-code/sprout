@@ -114,18 +114,21 @@ pub struct Picker {
     input_rect: Rect,
     /// 当前显示的候选列表（每项：节点 id、是否已属于本包、是否属于其他卡包）。
     hits: Vec<(Id, bool, bool)>,
-    /// 按（快照版本、搜索词、目标卡包、最大行数）缓存筛选结果，避免鼠标移动每帧全库扫描。
+    /// 后台搜索线程：按（快照版本、搜索词、目标卡包、最大行数）异步筛选，打字不阻塞界面线程。
+    work: crate::background::Keyed<(u64, String, DeckKey, usize), (Vec<(Id, bool, bool)>, usize)>,
     cache_key: Option<(u64, String, DeckKey, usize)>,
+    asked_key: Option<(u64, String, DeckKey, usize)>,
     total: usize,
     pub close: bool,
 }
 
 impl Picker {
     pub fn open(deck: DeckKey, title: String) -> Self {
-        Self { deck, title, query: String::new(), fresh: true, input_rect: [0.0; 4], hits: Vec::new(), cache_key: None, total: 0, close: false }
+        Self { deck, title, query: String::new(), fresh: true, input_rect: [0.0; 4], hits: Vec::new(), work: Default::default(), cache_key: None, asked_key: None, total: 0, close: false }
     }
 
-    pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, snap: &Snapshot, win: [f32; 2], input: &Input, pointer: Option<[f32; 2]>, d: f32) {
+    /// 画选卡弹窗；返回后台是否仍在筛选（为真时调用方继续请求重画，算好即刷新）。
+    pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, snap: &std::sync::Arc<Snapshot>, win: [f32; 2], input: &Input, pointer: Option<[f32; 2]>, d: f32) -> bool {
         let (panel, inp, group, row, btn) = (theme.ui_style("search", &[]), theme.ui_style("search_input", &[]), theme.ui_style("search_group", &[]), theme.ui_style("search_row", &[]), theme.ui_style("button", &[]));
         let veil = [0.0, 0.0, win[0], win[1]];
         ui.surface(id("pick_veil"), veil, "search_veil");
@@ -138,28 +141,35 @@ impl Picker {
         let max_rows = (room / row.size[1]).floor().max(1.0) as usize;
 
         let want = (snap.rev, self.query.trim().to_lowercase(), self.deck, max_rows);
-        if self.cache_key.as_ref() != Some(&want) {
-            let decks = Decks::read(snap);
-            let q = &want.1;
-            let mut cands: Vec<(Id, bool, bool)> = snap
-                .nodes
-                .values()
-                .filter(|n| n.kind != deck::KIND && !n.status.retired())
-                .filter(|n| q.is_empty() || n.title.to_lowercase().contains(q) || n.body.to_lowercase().contains(q))
-                .map(|n| {
-                    let is_card = deck::mark(snap, n) == Some(Mark::Card);
-                    let home = decks.home(snap, n.id);
-                    let in_here = is_card && home == self.deck;
-                    let in_other = is_card && home != self.deck;
-                    (n.id, in_here, in_other)
-                })
-                .collect();
-            // 还没在本包的放前面，再按最新建卡排。
-            cands.sort_by_key(|&(nid, in_here, _)| (in_here, std::cmp::Reverse(nid)));
-            self.total = cands.len();
-            cands.truncate(max_rows);
-            self.hits = cands;
+        if self.cache_key.as_ref() != Some(&want) && self.asked_key.as_ref() != Some(&want) {
+            let (s, q, deck) = (snap.clone(), want.1.clone(), self.deck);
+            self.asked_key = Some(want.clone());
+            self.work.submit(want.clone(), move || {
+                let decks = Decks::read(&s);
+                let mut cands: Vec<(Id, bool, bool)> = s
+                    .nodes
+                    .values()
+                    .filter(|n| n.kind != deck::KIND && !n.status.retired())
+                    .filter(|n| q.is_empty() || n.title.to_lowercase().contains(&q) || n.body.to_lowercase().contains(&q))
+                    .map(|n| {
+                        let is_card = deck::mark(&s, n) == Some(Mark::Card);
+                        let home = decks.home(&s, n.id);
+                        let in_here = is_card && home == deck;
+                        let in_other = is_card && home != deck;
+                        (n.id, in_here, in_other)
+                    })
+                    .collect();
+                cands.sort_by_key(|&(nid, in_here, _)| (in_here, std::cmp::Reverse(nid)));
+                let total = cands.len();
+                cands.truncate(max_rows);
+                (cands, total)
+            });
+        }
+        if let Some((hits, total)) = self.work.take(&want) {
+            self.hits = hits;
+            self.total = total;
             self.cache_key = Some(want);
+            self.asked_key = None;
         }
         let total = self.total;
 
@@ -202,6 +212,7 @@ impl Picker {
         if input.pressed && pointer.is_some_and(|q| !contains(panel_r, q)) {
             ui.emit(Event::Clicked(id("pick_done")));
         }
+        self.work.busy()
     }
 
     /// 返回用户点了哪张要加入的卡片（已在本包的忽略，可连点多张）。

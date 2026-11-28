@@ -44,15 +44,13 @@ fn family(title: &str) -> String {
 
 fn one(dir: &Path, note: &Note, declined: &HashSet<(i64, Id)>, reserved: &Reserved) -> Res<(Id, PathBuf, String)> {
     let target = filename::pick(dir, note.node.id, &note.node.title, reserved, |t| declined.contains(&(kb_domain::fnv64(t) as i64, note.node.id)));
+    let existing = fs::read_to_string(&target).ok();
     // 磁盘上已经是这篇（外部修改：文件本来就是用户写的）就不动，免得改掉用户的排版。
-    let on_disk = fs::read_to_string(&target).ok().filter(|t| md::parse(t, &stem(&target)).is_ok_and(|n| n == *note));
-    let text = match on_disk {
-        Some(t) => t,
-        None => {
-            let t = md::render(note);
-            write_atomic(&target, &t)?;
-            t
-        }
-    };
-    Ok((note.node.id, target, text))
+    if let Some(t) = existing.as_ref().filter(|t| md::parse(t, &stem(&target)).is_ok_and(|n| n == *note)) {
+        return Ok((note.node.id, target, t.clone()));
+    }
+    let extra = existing.as_deref().map(md::unparsed_relations).unwrap_or_default();
+    let t = md::render_with_extra_relations(note, &extra);
+    write_atomic(&target, &t)?;
+    Ok((note.node.id, target, t))
 }

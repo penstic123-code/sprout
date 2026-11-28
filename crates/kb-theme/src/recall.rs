@@ -11,6 +11,16 @@ use crate::color::Rgba;
 pub struct RecallRule {
     pub study: StudyRule,
     pub seal: SealRule,
+    /// 卡包右键菜单里的可选色板名单（`id` 对应 `[palette]` 色板名）。
+    pub deck_colors: Vec<DeckColor>,
+}
+
+/// 卡包可选颜色的一格（主题可自定义名单与顺序）。
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeckColor {
+    pub id: String,
+    pub name: String,
 }
 
 #[derive(Clone, Debug, Deserialize)]

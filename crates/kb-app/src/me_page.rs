@@ -99,11 +99,11 @@ impl Page for MePage {
     }
 
     /// 搜索、设置、＋都住在白板页面里：这一页没有，外壳回白板做。
-    fn open(&mut self, _: Opens) -> bool {
+    fn open(&mut self, _: Opens, _: &Theme, _: &kb_domain::Snapshot) -> bool {
         false
     }
 
-    fn quit(&mut self) -> Vec<Request> {
+    fn quit(&mut self, _: &Theme, _: &kb_domain::Snapshot) -> Vec<Request> {
         Vec::new()
     }
 }

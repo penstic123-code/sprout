@@ -24,7 +24,7 @@ pub const TEXT: &str = "text";
 pub(crate) const TEXT_TITLE_CHARS: usize = 20;
 
 /// 实例此刻的尺寸（局部坐标）和功能名：写了 size 用它，没写用皮肤卡片级的默认大小（和画的时候同一个来源）。
-fn size_of(theme: &Theme, snap: &Snapshot, inst: Id) -> Option<([f64; 2], String)> {
+pub(crate) fn size_of(theme: &Theme, snap: &Snapshot, inst: Id) -> Option<([f64; 2], String)> {
     let i = snap.instance(inst)?;
     let kind = snap.nodes.get(&i.node)?.kind.clone();
     let size = i.size.unwrap_or_else(|| theme.look(Lod::Card, &kind, &[], None, None, &[]).style.size.map(f64::from));
@@ -478,54 +478,12 @@ impl BoardPage {
         self.editing = Some(Editing::Card(Edit::new(inst, node, title, body, free)));
     }
 
-    /// 保存并结束编辑（卡或批注）。
+    /// 保存并结束编辑（卡、批注或表格格子）：与切页 / 关窗收口共用同一套 `Editing::into_requests`。
     pub fn finish_edit(&mut self, cx: &mut Cx) {
-        match self.editing.take() {
-            Some(Editing::Card(e)) => Self::save_card(cx, e),
-            Some(Editing::Note(e)) => Self::save_note(cx, e),
-            Some(Editing::Sheet(e)) => e.save().into_iter().for_each(|r| _ = cx.out.send(r)),
-            None => {}
-        }
-    }
-
-    /// 保存卡（`patch_card`）。新建的卡后面跟一个 Discard：命令线程写完改动还是空的就删掉，撤销里不留"建了又删"（ops.rs Discard，空不空只在那里判）。
-    fn save_card(cx: &mut Cx, e: Edit) {
-        let discard = e.created.then_some(e.node);
-        Self::patch_card(cx, e);
-        if let Some(node) = discard {
-            cx.out.send(Request::Discard(node));
-        }
-    }
-
-    /// 只发真的变了的字段；标题清空也是改（卡回到灰的"无标题"）。
-    /// 自由文字：正文变了，标题跟着取第一行（截短），高按新正文重算（宽不变），改字和改尺寸一个 batch。
-    fn patch_card(cx: &mut Cx, e: Edit) {
-        if e.free {
-            if e.body == e.start.1 {
-                return;
+        if let Some(e) = self.editing.take() {
+            for r in e.into_requests(cx.theme, cx.snap) {
+                cx.out.send(r);
             }
-            let first: String = e.body.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("").chars().take(TEXT_TITLE_CHARS).collect();
-            let title = Some(first).filter(|t| !t.is_empty() && *t != e.start.0);
-            let shown = title.as_deref().unwrap_or(&e.start.0);
-            let resize = size_of(cx.theme, cx.snap, e.inst).map(|(s, kind)| (e.inst, [s[0], fit::height(cx.theme, &kind, shown, &e.body, s[0], None)]));
-            cx.out.send(Request::Patch { node: e.node, title, body: Some(e.body), resize });
-            return;
-        }
-        let title = Some(e.title).filter(|t| t.trim() != e.start.0.trim());
-        let body = Some(e.body).filter(|b| *b != e.start.1);
-        if title.is_some() || body.is_some() {
-            cx.out.send(Request::Patch { node: e.node, title, body, resize: None });
-        }
-    }
-
-    /// 保存批注：没改就不发；写空 = 清掉说明。线已经不在画出来的线里（被删了）就丢掉，不把它连回来。
-    fn save_note(cx: &mut Cx, e: NoteEdit) {
-        let Some(l) = cx.live.as_deref() else { return };
-        if !l.stage.board.hits().edges.lines.iter().any(|x| e.key.is(l.stage.board.hits().edges.relation(x))) {
-            return;
-        }
-        if let Some(note) = e.changed() {
-            cx.out.send(Request::Connect { from: e.key.from, to: e.key.to, ty: Some(e.key.ty), note: Some(note), remove: false });
         }
     }
 }

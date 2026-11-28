@@ -35,7 +35,7 @@ pub use ink::{Brush, Cap, Deco, DecoShape, Ink, Strokes};
 pub use load::{EMBEDDED, STYLES, load, load_tweaked, load_with, style_layer};
 pub use me::MeRule;
 pub use read::ReadRule;
-pub use recall::{RecallRule, SealRule, StudyRule};
+pub use recall::{DeckColor, RecallRule, SealRule, StudyRule};
 pub use page::{FocusRule, PlayRule, PageEdit, PagePrint, PageRule, PageText};
 pub use region::{Family, Recipe};
 pub use search::SearchAt;

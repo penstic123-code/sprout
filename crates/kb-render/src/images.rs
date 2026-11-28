@@ -89,6 +89,11 @@ impl Images {
         keep_atlas(scene);
     }
 
+    /// 同一帧分批渲染的后续批次：只垫保住图集的一笔，不推进帧号。
+    pub fn keep_atlas(&self, scene: &mut Scene) {
+        keep_atlas(scene);
+    }
+
     /// 每帧画完：这一帧没再要的"还在等"的撤掉（保留静默重试项），其余整份交给各来源；超了上限就丢最久没画的（这一帧画过的都留着，所以要在画完之后做）。
     pub fn end(&mut self) {
         // 这一帧没再要的"还在等"的撤掉；撤掉了、或有新要的（get）、做好了（put），清单才算变。

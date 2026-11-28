@@ -94,7 +94,7 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
     // 最后让命令线程按顺序做完手上的写入、退出（Ops 的 drop 发 Quit 并等它，Quit 排在这些写入后面，知识库随之关掉）。
     // 所有退出的路（关窗口、--close-after）都从 run_app 返回到这里，所以只此一处。
     for p in &mut app.pages {
-        for r in p.quit() {
+        for r in p.quit(&app.theme, &app.snap) {
             app.out.send(r);
         }
     }
@@ -367,12 +367,12 @@ impl App {
         match what {
             Opens::Page(i) => {
                 self.page = i;
-                self.pages[i].open(what);
+                self.pages[i].open(what, &self.theme, &self.snap);
             }
-            _ if self.pages[self.page].open(what) => {}
+            _ if self.pages[self.page].open(what, &self.theme, &self.snap) => {}
             _ => {
                 self.page = BOARD;
-                self.pages[BOARD].open(what);
+                self.pages[BOARD].open(what, &self.theme, &self.snap);
             }
         }
         if let Some(l) = &self.live {
