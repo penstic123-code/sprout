@@ -75,23 +75,27 @@ impl<'a> Docs<'a> {
     pub fn outline(&mut self, book: &Book) -> Vec<OutlineItem> {
         let Ok(doc) = self.doc(book) else { return Vec::new() };
         let mut out = Vec::new();
-        fn walk(bm: Option<PdfBookmark<'_>>, depth: u8, out: &mut Vec<OutlineItem>) {
+        // 走到的书签（不只是收下的）一共数这么多：坏文件里书签能成环（兄弟、孩子指回前面的），没有标题的环光数收下的挡不住；
+        // 层数也跟着有了上限（每深一层至少走一个书签）。
+        let mut left = 1000u32;
+        fn walk(bm: Option<PdfBookmark<'_>>, depth: u8, left: &mut u32, out: &mut Vec<OutlineItem>) {
             let mut cur = bm;
             while let Some(node) = cur {
+                if *left == 0 {
+                    return;
+                }
+                *left -= 1;
                 if let Some(title) = node.title().map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
                     && let Some(page) = node.destination().and_then(|d| d.page_index().ok())
                     && let Ok(page) = u32::try_from(page)
                 {
                     out.push(OutlineItem { title, page, depth });
                 }
-                if out.len() >= 1000 {
-                    return;
-                }
-                walk(node.first_child(), depth.saturating_add(1), out);
+                walk(node.first_child(), depth.saturating_add(1), left, out);
                 cur = node.next_sibling();
             }
         }
-        walk(doc.bookmarks().root(), 0, &mut out);
+        walk(doc.bookmarks().root(), 0, &mut left, &mut out);
         out
     }
 

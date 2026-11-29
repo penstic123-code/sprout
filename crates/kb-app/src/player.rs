@@ -123,7 +123,9 @@ fn spawn_track(out: &rodio::MixerDeviceSink, src: Arc<str>, file: &Path, pos: Du
 fn work(rx: Receiver<Cmd>, track: Arc<ArcSwapOption<Track>>) {
     // 声卡第一次放录音时才打开，之后一直留着（关掉它声音就停）。
     let mut sink: Option<rodio::MixerDeviceSink> = None;
-    while let Ok(cmd) = rx.recv() {
+    // 合并跳转时多取出来的那条别的命令，下一圈先做它。
+    let mut next: Option<Cmd> = None;
+    while let Some(cmd) = next.take().or_else(|| rx.recv().ok()) {
         match cmd {
             Cmd::Open(file) => open(&file),
             Cmd::Toggle { src, file } => {
@@ -148,7 +150,17 @@ fn work(rx: Receiver<Cmd>, track: Arc<ArcSwapOption<Track>>) {
                     }
                 }
             }
-            Cmd::Seek { src, file, pos } => {
+            Cmd::Seek { mut src, mut file, mut pos } => {
+                // 拖波形条时界面每动一下鼠标发一条：只做排在最后的那条，前面的都过时了（逐条做要一次次重开解码器，越拖越落后）。
+                while let Ok(c) = rx.try_recv() {
+                    match c {
+                        Cmd::Seek { src: s, file: f, pos: p } => (src, file, pos) = (s, f, p),
+                        other => {
+                            next = Some(other);
+                            break;
+                        }
+                    }
+                }
                 let cur = track.load_full();
                 if let Some(t) = cur.as_ref().filter(|t| t.src == src && !t.player.empty())
                     && t.base_ms.load(Ordering::Relaxed) == 0
