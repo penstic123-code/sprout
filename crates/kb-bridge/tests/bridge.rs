@@ -24,7 +24,7 @@ fn engine(vault: Vault) -> Arc<Engine> {
 }
 
 fn call(name: &str, args: Value, actor: Actor, text: bool) -> Call {
-    Call { name: name.into(), args, actor, text }
+    Call { name: name.into(), args, actor, text, turn: None }
 }
 
 /// `#12` 这样的短编号换成 `#`。
@@ -38,6 +38,40 @@ fn unnumber(s: &str) -> String {
         digits = ch == '#' || (digits && ch.is_ascii_digit());
     }
     out
+}
+
+/// 带令牌的调用：身份和限制按主人开的凭据（actor ai + 会话，软件内 AI 的禁用名单），经管道转发也一样；
+/// 写入记在凭据里不单独交给主人；作废后一律拒绝。
+#[test]
+fn turn_token_writes_as_the_chat_ai() {
+    let dir = temp("turn");
+    let e = engine(Vault::open(&dir).unwrap());
+    let owner = e.clone();
+    let _pipe = serve(&dir, move |c| {
+        let answer = answer(&owner, &c, None);
+        assert!(answer.op.is_none());
+        answer.reply
+    })
+    .unwrap();
+    let ctx = kb_command::Ctx { session: Some("s1".into()), deny: vec!["suggest".into()], ..kb_command::Ctx::new(Actor::Ai) };
+    let grant = e.grant(ctx, 2);
+    let link = Link::new(&dir, false, |_| {}).unwrap();
+    let say = |name: &str, args: Value| link.call(&Call { turn: Some(grant.token.clone()), ..call(name, args, Actor::Mcp, true) });
+
+    say("create", json!({ "title": "甲" })).unwrap();
+    let op = e.store().ops_after(0).unwrap().pop().unwrap().op;
+    assert_eq!((op.actor, op.session.as_deref()), (Actor::Ai, Some("s1")));
+    assert!(say("suggest", json!({})).is_err(), "名单里的命令用不了");
+    assert!(say("create", json!({ "title": "乙" })).unwrap_err().contains(kb_command::OVER_LIMIT));
+    let (done, over) = grant.close();
+    assert!(over && done.len() == 1 && done[0].raw["op"].is_string());
+    assert!(say("board_summary", json!({})).is_ok(), "凭据还没丢掉时读仍然可以");
+    assert!(say("create", json!({ "title": "丙" })).is_err(), "作废后写不进来");
+    drop(grant);
+    let forged = Call { turn: Some("假的".into()), ..call("create", json!({ "title": "丁" }), Actor::Mcp, true) };
+    assert!(link.call(&forged).is_err());
+    assert_eq!(e.store().snapshot().nodes.len(), 1);
+    let _ = fs::remove_dir_all(&dir);
 }
 
 #[test]

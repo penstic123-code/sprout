@@ -4,6 +4,7 @@ mod common;
 mod bend;
 mod chat;
 mod chat_import;
+mod claude_code;
 mod concurrent;
 mod delete_duplicate;
 mod instant_suggest;

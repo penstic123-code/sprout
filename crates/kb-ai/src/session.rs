@@ -9,6 +9,7 @@
 //! 对话太长时在新一轮开始前压缩（compact.rs）：请求从最近一次摘要起，前缀只在压缩那一轮变一次。
 
 use std::{
+    path::Path,
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc::{self, Receiver},
@@ -17,12 +18,14 @@ use std::{
     thread,
 };
 
-use kb_command::{canvas_summary, decode, render, shorten_lines, tool_call, Ctx, Engine, ToolOut};
+use kb_command::{canvas_summary, decode, render, shorten_lines, tool_call, Ctx, Done, Engine, ToolOut, OVER_LIMIT};
 use kb_domain::{Actor, Block, Id, Message, Role, Tokens, Usage};
 use serde_json::{json, Value};
 
 use crate::{
-    board_context, compact, demo_step,
+    board_context,
+    claude_code::{self, ClaudeCode},
+    compact, demo_step,
     event::{SessionEvent, Status},
     instant_suggest,
     picks::Picks,
@@ -33,17 +36,25 @@ use crate::{
 
 /// 聊天的系统提示 = 聊天专用的几条 + 和外部工具（kb-mcp）共用的操作指南。
 const SYSTEM_PROMPT: &str = concat!(include_str!("../../../assets/prompts/system.md"), include_str!("../../../assets/prompts/guide.md"));
-/// 超限时给模型的工具结果；循环靠它判断是不是因为上限停的。
+/// 走本机 Claude Code 时多出来的一条。
+const CLI_PROMPT: &str = include_str!("../../../assets/prompts/system-cli.md");
 /// 成功后在聊天里插入组件卡的工具（工具名，组件 kind）：加一种组件就在这里加一行。
 const COMPONENT_TOOLS: &[(&str, &str)] = &[("update_progress", kb_domain::progress::KIND), ("update_relation_board", kb_domain::relation_board::KIND)];
-const OVER_LIMIT: &str = "超过本轮工具调用上限";
+
+/// 一轮里谁来跑工具循环。
+enum Backend {
+    /// 我们自己跑：每次请求问一次模型接入。
+    Api(Arc<dyn ModelProvider>),
+    /// 本机 Claude Code 自己跑（claude_code/）。
+    ClaudeCode(ClaudeCode),
+}
 
 pub struct Chat {
-    engine: Arc<Engine>,
-    provider: Arc<dyn ModelProvider>,
-    ai: AiSettings,
+    pub(crate) engine: Arc<Engine>,
+    backend: Backend,
+    pub(crate) ai: AiSettings,
     tools: Vec<ToolDef>,
-    system: String,
+    pub(crate) system: String,
     /// 用量表里记的活的种类（design/tokens.md 第 7 节）：chat / hard / routine，和这个会话用的模型是同一种。
     task: Task,
     /// 请求只带 seq 大于它的消息：聊天是 0（全部），整理设成这次整理开始前的最后一条（只带当天的）。
@@ -54,7 +65,7 @@ pub struct Chat {
     compactor: Option<Arc<dyn ModelProvider>>,
     /// 执行工具时的 `Ctx::deny`：不交给模型的（tools_exclude）加上要确认的（hold）。
     /// 要确认的也禁，是因为夹在 batch 里会被直接执行、绕过确认；命令层每一步都查 deny，就退回给模型。
-    deny: Vec<String>,
+    pub(crate) deny: Vec<String>,
     /// 这一轮的目标白板和这一轮刚开、还没写进消息的演示板：同一次回复里的第二个 `demo_step` 接着用它（demo_step.rs）。每轮开头换新。
     demo: std::sync::Mutex<demo_step::Turn>,
 }
@@ -125,6 +136,23 @@ impl Window {
     }
 }
 
+/// 做成这个工具后要在聊天里插的组件卡。
+pub(crate) fn component_card(name: &str, raw: &Value) -> Option<Block> {
+    COMPONENT_TOOLS.iter().find(|(tool, _)| *tool == name).and_then(|(_, kind)| {
+        Some(Block::ComponentRef { component_id: raw["component"].as_str()?.parse().ok()?, rev: raw["rev"].as_u64()?, kind: (*kind).into() })
+    })
+}
+
+/// 插进回答里的嵌入块对应的事件。
+pub(crate) fn component_event(block: Block) -> SessionEvent {
+    match block {
+        Block::ComponentRef { component_id, rev, kind } => SessionEvent::Component { component_id, rev, kind },
+        Block::CanvasRef { canvas_id, rev } => SessionEvent::Canvas { canvas_id, rev },
+        Block::DemoStep { board, title, cards, total } => SessionEvent::DemoStep { board, title, cards, total },
+        _ => unreachable!("只有这三种嵌入块"),
+    }
+}
+
 fn status_of(e: ModelError) -> Status {
     match e {
         ModelError::NoKey => Status::NoKey,
@@ -142,11 +170,30 @@ impl Chat {
         Ok(Chat::with(engine, provider, settings.ai.clone(), SYSTEM_PROMPT, Task::Chat)?.compactor(compactor))
     }
 
+    /// 走本机 Claude Code 的聊天（`vault` 是知识库文件夹，kb-mcp 按它找回本进程）。用的主人进程要开着本机管道（kb-bridge `serve`）。
+    /// 对话由 CLI 自己续、自己压缩，所以这里不压缩。
+    pub fn claude_code(engine: Arc<Engine>, vault: &Path, settings: &Settings) -> Result<Chat, String> {
+        let backend = Backend::ClaudeCode(ClaudeCode::new(vault, settings)?);
+        Chat::build(engine, backend, settings.ai.clone(), &format!("{SYSTEM_PROMPT}{CLI_PROMPT}"), Task::Chat)
+    }
+
     /// 换系统提示、换工具排除表和上限的会话（每日整理用）；其余循环完全一样。`task` 是用量表里的活的种类。
     pub fn with(engine: Arc<Engine>, provider: Arc<dyn ModelProvider>, ai: AiSettings, system: &str, task: Task) -> Result<Chat, String> {
+        Chat::build(engine, Backend::Api(provider), ai, system, task)
+    }
+
+    fn build(engine: Arc<Engine>, backend: Backend, ai: AiSettings, system: &str, task: Task) -> Result<Chat, String> {
         let tools = tools::defs(&ai)?;
         let deny = ai.tools_exclude.iter().chain(&ai.hold).cloned().collect();
-        Ok(Chat { engine, provider, ai, tools, system: system.into(), task, since: 0, held: Default::default(), compactor: None, deny, demo: Default::default() })
+        Ok(Chat { engine, backend, ai, tools, system: system.into(), task, since: 0, held: Default::default(), compactor: None, deny, demo: Default::default() })
+    }
+
+    /// 具体的模型名（记进用量和 AI 提议的关系来源）。
+    fn model(&self) -> &str {
+        match &self.backend {
+            Backend::Api(p) => p.model(),
+            Backend::ClaudeCode(c) => &c.model,
+        }
     }
 
     /// 对话长了在新一轮开始前压缩，摘要由这个模型写（`with` 造的会话默认不压缩）。
@@ -202,7 +249,7 @@ impl Chat {
     }
 
     /// 一次请求的用量记进用量表；丢了就丢了（ownership.md），不为它中断整轮。
-    fn record(&self, session: Id, task: Task, model: &str, tokens: Tokens) {
+    pub(crate) fn record(&self, session: Id, task: Task, model: &str, tokens: Tokens) {
         let usage = Usage { session, task: task.name().into(), model: model.into(), tokens };
         if let Err(e) = self.engine.store().add_usage(usage) {
             eprintln!("add_usage failed: {e}");
@@ -210,12 +257,13 @@ impl Chat {
     }
 
     /// 本轮请求带的消息：开头定一次，整轮工具循环不变。先看要不要压缩，再在用户那句话前面附上白板概要（有变化才附），写进会话。
-    fn open(&self, session: Id, canvas: Option<Id>, text: &str, picks: &Picks, cancel: &AtomicBool) -> Result<Window, String> {
+    /// `since` = Some：模型那边只记得 seq 大于它的消息（本机 CLI 的续聊），概要按它算要发完整还是变化。
+    fn open(&self, session: Id, canvas: Option<Id>, text: &str, picks: &Picks, since: Option<u64>, cancel: &AtomicBool) -> Result<Window, String> {
         let mut all = self.engine.store().messages(session).map_err(|e| e.to_string())?;
         if self.compact(session, &all, cancel)? {
             all = self.engine.store().messages(session).map_err(|e| e.to_string())?;
         }
-        let w = Window::of(&all, self.since);
+        let w = since.map_or_else(|| Window::of(&all, self.since), |from| Window { from, summary: None });
         let sent: Vec<&str> = w.raw(&all).flat_map(|m| &m.blocks).filter_map(|b| if let Block::Context { text } = b { Some(text.as_str()) } else { None }).collect();
         let lines = shorten_lines(&canvas_summary(&self.engine.store().snapshot(), self.engine.settings(), canvas, self.engine.settings().summary.max_items), self.engine.store())?;
         // Picks 每条都带：目标白板那一句每条都要交给模型（选中的小片可以空）。
@@ -266,15 +314,32 @@ impl Chat {
     }
 
     fn turn(&self, session: Id, canvas: Option<Id>, text: &str, picks: &Picks, cancel: &AtomicBool, emit: &mut dyn FnMut(SessionEvent)) -> Result<Status, String> {
-        let window = self.open(session, canvas, text, picks, cancel)?;
-        *self.demo.lock().expect("演示板记录锁坏了") = demo_step::Turn { session, target: picks.target, board: None };
         // 这一轮里改了白板的操作：一轮说完作为"一次动作"交给界面，一键撤销（聊天消息本身不算）。
         let mut done_ops: Vec<String> = Vec::new();
         let mut created: Vec<Id> = Vec::new();
-        let result = self.turn_loop(session, &window, cancel, emit, &mut done_ops, &mut created);
+        let result = match &self.backend {
+            Backend::Api(provider) => {
+                let window = self.open(session, canvas, text, picks, None, cancel)?;
+                *self.demo.lock().expect("演示板记录锁坏了") = demo_step::Turn { session, target: picks.target, board: None };
+                self.turn_loop(provider.as_ref(), session, &window, cancel, emit, &mut done_ops, &mut created)
+            }
+            Backend::ClaudeCode(cli) => {
+                let history = self.engine.store().messages(session).map_err(|e| e.to_string())?;
+                let resume = claude_code::resume(&history);
+                let since = resume.as_ref().map_or_else(|| history.last().map_or(0, |m| m.seq), |r| r.1);
+                self.open(session, canvas, text, picks, Some(since), cancel)?;
+                let mut calls: Vec<Done> = Vec::new();
+                let result = cli.turn(self, session, resume, since, cancel, emit, &mut calls);
+                for c in calls {
+                    done_ops.extend(c.raw["op"].as_str().map(String::from));
+                    created.extend(created_ids(&c.name, &c.args.to_string(), &c.raw));
+                }
+                result
+            }
+        };
         // 新卡当场建议：和这一轮的其余操作同属一次动作（一键撤销连建议一起撤）；已取消的轮不做。
         if !cancel.load(Ordering::Relaxed) {
-            let ctx = Ctx { session: Some(session.to_string()), model: Some(self.provider.model().to_string()), ..Ctx::new(Actor::Ai) };
+            let ctx = Ctx { session: Some(session.to_string()), model: Some(self.model().to_string()), ..Ctx::new(Actor::Ai) };
             done_ops.extend(instant_suggest::run(&self.engine, &ctx, &created, &self.ai));
         }
         if !done_ops.is_empty() {
@@ -283,13 +348,14 @@ impl Chat {
         result
     }
 
-    fn turn_loop(&self, session: Id, window: &Window, cancel: &AtomicBool, emit: &mut dyn FnMut(SessionEvent), done_ops: &mut Vec<String>, created: &mut Vec<Id>) -> Result<Status, String> {
+    #[allow(clippy::too_many_arguments)]
+    fn turn_loop(&self, provider: &dyn ModelProvider, session: Id, window: &Window, cancel: &AtomicBool, emit: &mut dyn FnMut(SessionEvent), done_ops: &mut Vec<String>, created: &mut Vec<Id>) -> Result<Status, String> {
         let mut calls = 0;
         loop {
             let req = self.request(session, window)?;
             let mut blocks: Vec<Block> = Vec::new();
             let mut used: Option<Tokens> = None;
-            let stopped = self.provider.stream(&req, cancel, &mut |ev| match ev {
+            let stopped = provider.stream(&req, cancel, &mut |ev| match ev {
                 ModelEvent::Text(t) => {
                     emit(SessionEvent::Text(t.clone()));
                     match blocks.last_mut() {
@@ -306,7 +372,7 @@ impl Chat {
                 ModelEvent::Usage(t) => used = Some(t),
             });
             if let Some(tokens) = used {
-                self.record(session, self.task, self.provider.model(), tokens);
+                self.record(session, self.task, provider.model(), tokens);
             }
             let stop = match stopped {
                 Ok(s) => s,
@@ -357,12 +423,7 @@ impl Chat {
                 shown.push(b.clone());
                 // embed、demo_step、更新组件的工具：在这条工具调用的位置插入白板、步骤块或组件卡。
                 if let Some(block) = embedded {
-                    emit(match block.clone() {
-                        Block::ComponentRef { component_id, rev, kind } => SessionEvent::Component { component_id, rev, kind },
-                        Block::CanvasRef { canvas_id, rev } => SessionEvent::Canvas { canvas_id, rev },
-                        Block::DemoStep { board, title, cards, total } => SessionEvent::DemoStep { board, title, cards, total },
-                        _ => unreachable!("call 只返回这三种嵌入块"),
-                    });
+                    emit(component_event(block.clone()));
                     shown.push(block);
                 }
             }
@@ -408,7 +469,7 @@ impl Chat {
             return Ok((out, raw, Some(Block::CanvasRef { canvas_id: region.id, rev: snap.rev }), None));
         }
         // 能不能用由命令层判断（只归用户的标记 + deny），这里不另查名单。
-        let ctx = |deny: &[String]| Ctx { session: Some(session.to_string()), model: Some(self.provider.model().to_string()), deny: deny.to_vec(), ..Ctx::new(Actor::Ai) };
+        let ctx = |deny: &[String]| Ctx { session: Some(session.to_string()), model: Some(self.model().to_string()), deny: deny.to_vec(), ..Ctx::new(Actor::Ai) };
         if name == tools::DEMO_STEP {
             return demo_step::run(&self.engine, &ctx(&self.deny), args, &self.demo);
         }
@@ -417,9 +478,7 @@ impl Chat {
         }
         let ToolOut { raw: v, text } = tool_call(&self.engine, name, args, &ctx(&self.deny))?;
         let op = v["op"].as_str().map(String::from);
-        let card = COMPONENT_TOOLS.iter().find(|(tool, _)| *tool == name).and_then(|(_, kind)| {
-            Some(Block::ComponentRef { component_id: v["component"].as_str()?.parse().ok()?, rev: v["rev"].as_u64()?, kind: (*kind).into() })
-        });
+        let card = component_card(name, &v);
         Ok((text, v, card, op))
     }
 }

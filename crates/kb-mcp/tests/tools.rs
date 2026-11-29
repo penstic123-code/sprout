@@ -28,7 +28,7 @@ async fn create_connect_summary() {
 
     // 没有程序开着这个库：第一次调用时 kb-mcp 自己开库（不开管道，测试里不需要别人转发进来）。
     let link = Arc::new(Link::new(&dir, false, |_| {}).unwrap());
-    let server = Server::new(link.clone()).unwrap();
+    let server = Server::new(link.clone(), None).unwrap();
     let (to_server, to_client) = tokio::io::duplex(1 << 16);
     tokio::spawn(async move { server.serve(to_server).await.unwrap().waiting().await });
     let client = serve_client((), to_client).await.unwrap();

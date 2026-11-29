@@ -5,6 +5,7 @@ mod command;
 mod commands;
 mod flashcards;
 mod goals;
+mod grant;
 mod ids;
 mod model_text;
 mod nest;
@@ -29,6 +30,7 @@ use serde_json::{json, Value};
 
 pub use command::{Command, Cx, Plan, Traits};
 pub use commands::TOPIC_KIND;
+pub use grant::{Done, TurnGrant, ENV_TURN, ENV_TURN_DENY, OVER_LIMIT};
 pub use ids::fix_for_shots;
 pub use schema::id as id_param;
 pub use settings::{PageSettings, Settings, UsageSettings};
@@ -97,12 +99,13 @@ pub struct Engine {
     store: Arc<dyn Store>,
     replay: replay_cache::Replay,
     settings: Settings,
+    grants: grant::Grants,
 }
 
 impl Engine {
     /// settings：`Settings::load(Some(知识库文件夹))`；测试用 `Settings::load(None)`。
     pub fn new(store: Arc<dyn Store>, settings: Settings) -> Engine {
-        Engine { store, replay: replay_cache::Replay::new(settings.replay.cache_size), settings }
+        Engine { store, replay: replay_cache::Replay::new(settings.replay.cache_size), settings, grants: Default::default() }
     }
 
     /// 命令层设置（打开知识库时读的那一份；白板的 `[space]` 也从这里取，不另读文件）。

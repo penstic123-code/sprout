@@ -4,7 +4,7 @@
 
 use std::{path::PathBuf, sync::Arc};
 
-use kb_ai::{Chat, ModelProvider, Settings, Task, TurnHandle, providers, secret};
+use kb_ai::{Chat, ChatBackend, ModelProvider, Settings, Task, TurnHandle, providers, secret};
 
 use crate::settings::Settings as AppSettings;
 use kb_command::Engine;
@@ -21,6 +21,8 @@ pub struct AiInfo {
     pub choices: Vec<String>,
     /// 用的是假模型（没有密钥，或设置里写了 fake）。
     pub fake: bool,
+    /// 聊天走哪条路。
+    pub backend: ChatBackend,
     /// 存着的密钥的末四位；界面只显示这个。
     pub key_tail: Option<String>,
     /// 设置读不了、模型造不出来时的原因。
@@ -107,16 +109,22 @@ impl Ai {
         });
         let key_tail = key.as_deref().map(|k| k.chars().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect());
         let built = self.reload().and_then(|s| {
-            let (provider, fake) = make_provider(&s.ai, key.is_some(), Task::Chat)?;
-            let (compactor, _) = make_provider(&s.ai, key.is_some(), Task::Routine)?;
-            let chat = Chat::new(self.engine.clone(), provider, compactor, &s.ai)?;
+            let backend = s.ai.ai.chat_backend;
+            let (chat, fake) = match backend {
+                ChatBackend::Api => {
+                    let (provider, fake) = make_provider(&s.ai, key.is_some(), Task::Chat)?;
+                    let (compactor, _) = make_provider(&s.ai, key.is_some(), Task::Routine)?;
+                    (Chat::new(self.engine.clone(), provider, compactor, &s.ai)?, fake)
+                }
+                ChatBackend::ClaudeCode => (Chat::claude_code(self.engine.clone(), &self.vault, &s.ai)?, false),
+            };
             let c = &s.ai.claude;
-            Ok((chat, fake, c.task.chat.model.clone(), c.task.routine.model.clone(), c.conn.choices.clone(), s.ai.organize.time.clone()))
+            Ok((chat, fake, backend, c.task.chat.model.clone(), c.task.routine.model.clone(), c.conn.choices.clone(), s.ai.organize.time.clone()))
         });
         self.info = Arc::new(match built {
-            Ok((chat, fake, model, routine, choices, organize)) => {
+            Ok((chat, fake, backend, model, routine, choices, organize)) => {
                 self.chat = Some(Arc::new(chat));
-                AiInfo { model, routine, choices, fake, key_tail, error: None, organize }
+                AiInfo { model, routine, choices, fake, backend, key_tail, error: None, organize }
             }
             Err(e) => {
                 self.chat = None;
@@ -187,6 +195,15 @@ impl Ai {
         };
         if let Err(e) = done {
             eprintln!("凭据管理器写不进去：{e}");
+        }
+        self.rebuild();
+        self.info()
+    }
+
+    /// 换聊天走哪条路；下一句话起生效。
+    pub fn set_backend(&mut self, backend: ChatBackend) -> Arc<AiInfo> {
+        if let Err(e) = Settings::save_backend(&self.vault, backend) {
+            eprintln!("存不了聊天接法：{e}");
         }
         self.rebuild();
         self.info()

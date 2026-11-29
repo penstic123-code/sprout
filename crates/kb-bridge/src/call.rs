@@ -38,6 +38,9 @@ pub struct Call {
     pub actor: Actor,
     /// true = 回给模型看的文字（MCP，`tool_call` 排好的，`#n` 换回长 id）；false = 原样的 JSON（CLI）。
     pub text: bool,
+    /// 软件内对话起的 kb-mcp 带着的令牌（kb-command grant.rs）：身份、禁用名单、会话由主人按它查，这里只是出示。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<String>,
 }
 
 /// 主人的回答：回给调用方的（文字或 JSON，失败是给人看的一句话），和这次写入的操作 id（程序把它记进撤销历史）。
@@ -55,8 +58,16 @@ pub fn answer(engine: &Engine, call: &Call, view: Option<&View>) -> Answer {
     let deny = if call.actor == Actor::Mcp { MCP_DENY.iter().map(|s| s.to_string()).collect() } else { Vec::new() };
     let ctx = Ctx { deny, ..Ctx::new(call.actor) };
     let op = |raw: &Value| raw["op"].as_str().map(String::from);
+    // 带令牌的只认还开着的凭据；那一轮结束后连读也不给。
+    let grant = match call.turn.as_deref().map(|token| engine.granted(token)) {
+        Some(None) => return Answer { reply: Err("这一轮对话已经结束".into()), op: None },
+        found => found.flatten(),
+    };
     let done = if call.name == BOARD_SUMMARY {
         summary(engine, view, call.args.clone()).map(|t| (None, Value::String(t)))
+    } else if let Some(grant) = grant {
+        // 写入记在凭据里，那一轮结束时整轮记成一次动作，所以这里不交 op 给主人单独记。
+        grant.call(engine, &call.name, call.args.clone()).map(|out| (None, Value::String(out.text)))
     } else if call.name == HERE {
         view::here(engine, view).map(|t| (None, Value::String(t)))
     } else if call.text {

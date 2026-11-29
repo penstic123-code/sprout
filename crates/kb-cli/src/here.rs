@@ -18,7 +18,7 @@ pub fn run(dir: &Path) {
     let dir = dir.to_path_buf();
     // 管道读写没有超时可设，放到线程里等；超时就直接退出进程。
     thread::spawn(move || {
-        let call = Call { name: HERE.into(), args: json!({}), actor: Actor::Cli, text: true };
+        let call = Call { name: HERE.into(), args: json!({}), actor: Actor::Cli, text: true, turn: None };
         let _ = tx.send(Link::new(&dir, false, |_| {}).and_then(|link| link.ask_owner(&call)));
     });
     if let Ok(Ok(Some(Value::String(text)))) = rx.recv_timeout(Duration::from_millis(settings.here.timeout_ms))

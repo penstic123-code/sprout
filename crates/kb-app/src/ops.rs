@@ -70,6 +70,8 @@ pub enum Request {
     /// 存 API 密钥（Windows 凭据管理器），换模型（写进知识库的 settings.toml）；之后 AI 按新设置重建。
     SetKey(String),
     SetModel(kb_ai::Task, String),
+    /// 换聊天走哪条路（API 密钥 / 本机 Claude Code）。
+    SetBackend(kb_ai::ChatBackend),
     /// 每日整理的时刻（"HH:MM"，空 = 关），写进知识库的 settings.toml。
     SetOrganize(String),
     /// 聊天选中的几轮留成卡 / 做成白板（keep 命令的参数，intents.rs 拼好）。一次动作，可撤销。
@@ -475,6 +477,7 @@ impl Worker {
             },
             Request::SetKey(key) => return Reply::Ai(self.ai.set_key(Some(&key))),
             Request::SetModel(task, m) => return Reply::Ai(self.ai.set_model(task, &m)),
+            Request::SetBackend(b) => return Reply::Ai(self.ai.set_backend(b)),
             Request::SetOrganize(t) => return Reply::Ai(self.ai.set_organize(&t)),
             Request::SetLook(path, v) => return Reply::Look(self.ai.set_look(path, v)),
             Request::Search(q) => return Reply::Found(q.clone(), self.search(&q), self.search_chats(&q)),

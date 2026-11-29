@@ -38,6 +38,9 @@ pub enum Block {
     /// 用户发话时随这句附上的东西（design/ai-demo.md「AI 读选中」）：`ids` 是当时选中的实例 / 区域（界面在那句话下面画小片，
     /// 可以空）；`text` 只给模型看：选中的内容，末尾一句目标白板（星芒钮，每条都带）。
     Picks { ids: Vec<Id>, text: String },
+    /// 这一轮是经本机 Claude Code 说的：它那边的会话 id（下一句 `--resume` 用），和那个会话开始前的最后一条消息序号
+    /// （它只记得之后的话，白板概要按这个算）。放在回答里；不画，也不发给模型接口。
+    ClaudeSession { session: String, since: u64 },
     /// 不认识的内容块（新版本或其他端写入）：原样保留 JSON，读写往返不丢数据。
     Other(Value),
 }
@@ -57,6 +60,7 @@ enum KnownBlock {
     Compact { upto: u64, text: String },
     DemoStep { board: Id, title: String, cards: Vec<Id>, #[serde(default, skip_serializing_if = "Option::is_none")] total: Option<u32> },
     Picks { ids: Vec<Id>, text: String },
+    ClaudeSession { session: String, since: u64 },
 }
 
 #[derive(Serialize)]
@@ -73,6 +77,7 @@ enum KnownBlockRef<'a> {
     Compact { upto: u64, text: &'a str },
     DemoStep { board: Id, title: &'a str, cards: &'a [Id], #[serde(skip_serializing_if = "Option::is_none")] total: Option<u32> },
     Picks { ids: &'a [Id], text: &'a str },
+    ClaudeSession { session: &'a str, since: u64 },
 }
 
 impl Serialize for Block {
@@ -91,6 +96,7 @@ impl Serialize for Block {
             Block::Compact { upto, text } => KnownBlockRef::Compact { upto: *upto, text }.serialize(s),
             Block::DemoStep { board, title, cards, total } => KnownBlockRef::DemoStep { board: *board, title, cards, total: *total }.serialize(s),
             Block::Picks { ids, text } => KnownBlockRef::Picks { ids, text }.serialize(s),
+            Block::ClaudeSession { session, since } => KnownBlockRef::ClaudeSession { session, since: *since }.serialize(s),
             Block::Other(v) => v.serialize(s),
         }
     }
@@ -111,6 +117,7 @@ impl<'de> Deserialize<'de> for Block {
             Ok(KnownBlock::Compact { upto, text }) => Ok(Block::Compact { upto, text }),
             Ok(KnownBlock::DemoStep { board, title, cards, total }) => Ok(Block::DemoStep { board, title, cards, total }),
             Ok(KnownBlock::Picks { ids, text }) => Ok(Block::Picks { ids, text }),
+            Ok(KnownBlock::ClaudeSession { session, since }) => Ok(Block::ClaudeSession { session, since }),
             Err(_) => Ok(Block::Other(raw)),
         }
     }
