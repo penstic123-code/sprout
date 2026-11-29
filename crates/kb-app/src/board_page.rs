@@ -959,12 +959,11 @@ impl Page for BoardPage {
         }
         let inbox = &mut self.overlays.inbox;
         inbox.set_tray(self.tray.open);
-        if let Some((node, at)) = self.tray.take_drop() {
-            let at64 = [at[0] as f64, at[1] as f64];
+        // 托盘松手的落点：落在哪个框（没有就是当前空间）、换算成那个空间的局部坐标。卡和整块白板共用这一份。
+        let spot = |at: [f32; 2]| {
             let here = l.stage.camera.here();
-            let empty = HashSet::new();
-            let into = Self::frame_at_board(&l.stage.board, at, &empty).or(here);
-            let raw = l.stage.view.to_world(at64);
+            let into = Self::frame_at_board(&l.stage.board, at, &HashSet::new()).or(here);
+            let raw = l.stage.view.to_world([at[0] as f64, at[1] as f64]);
             let pos = if into == here {
                 raw
             } else if let Some(c) = l.stage.board.drawn() {
@@ -972,43 +971,24 @@ impl Page for BoardPage {
             } else {
                 kb_layout::space::Spaces::of(snap, cx.space.geometry).convert(here, into, raw)
             };
+            (into, pos)
+        };
+        if let Some((node, at)) = self.tray.take_drop() {
+            let (into, pos) = spot(at);
             cx.out.send(Request::Act("place", crate::board_steps::place_args(snap, serde_json::json!(node), pos, into, None)));
         }
-        // 收集盒托盘拖出整块白板：在落点建一个子白板并把里面的卡片一并摆进去（一次 batch、可撤销）。
+        // 收集盒托盘拖出整块白板：摆的是那块白板本身（连同里面的卡、子白板、排版），不另建、不复制；一次操作、一次撤销。
+        // 演示板是一个框：保留它并挪到落点；独立的白板是一个区域：nest_board 把它整块搬进来成为子白板。
         if let Some((board, at)) = self.tray.take_drop_board() {
-            let at64 = [at[0] as f64, at[1] as f64];
-            let here = l.stage.camera.here();
-            let empty = HashSet::new();
-            let into = Self::frame_at_board(&l.stage.board, at, &empty).or(here);
-            let raw = l.stage.view.to_world(at64);
-            let pos = if into == here {
-                raw
-            } else if let Some(c) = l.stage.board.drawn() {
-                c.spaces.convert(here, into, raw)
-            } else {
-                kb_layout::space::Spaces::of(snap, cx.space.geometry).convert(here, into, raw)
-            };
-            let mut steps = vec![
-                serde_json::json!({ "name": "create", "args": { "title": board.name, "kind": kb_domain::board::KIND } }),
-                serde_json::json!({ "name": "place", "args": crate::board_steps::place_args(snap, serde_json::json!("$0"), pos, into, None) }),
-            ];
-            let mut seen = HashSet::new();
-            let pitch = cx.cmd.ai_demo.pitch;
-            let cols = cx.cmd.ai_demo.cols.max(1);
-            let mut idx = 0usize;
-            for inst in &snap.instances {
-                let hit = match board.frame {
-                    Some(fid) => inst.parent == Some(fid),
-                    None => inst.region == board.region && inst.parent.is_none(),
-                };
-                if !hit || !seen.insert(inst.node) {
-                    continue;
+            let (into, pos) = spot(at);
+            match board.frame.and_then(|f| snap.instance(f)) {
+                Some(frame) => _ = cx.out.send(Request::Act("batch", serde_json::json!({ "commands": crate::demo_steps::keep_at(frame, pos, into) }))),
+                None => {
+                    let mut args = crate::board_steps::spot_args(snap, pos, into);
+                    args["board"] = serde_json::json!(board.region);
+                    _ = cx.out.send(Request::Act("nest_board", args));
                 }
-                let p = [(idx % cols) as f64 * pitch[0], (idx / cols) as f64 * pitch[1]];
-                steps.push(serde_json::json!({ "name": "place", "args": { "node": inst.node.to_string(), "pos": p, "parent": "$1" } }));
-                idx += 1;
             }
-            cx.out.send(Request::Act("batch", serde_json::json!({ "commands": steps })));
         }
         // 还在讲的演示板讲完才进收集盒；页没开时也要数待整理几张：快照换了版本就问一次（开着时重取整份）。
         inbox.running(cx.chat.turn.as_ref().and(crate::ai_board::this_turn(cx.chat)).and_then(|(b, _)| kb_domain::demo::frame(snap, b)));

@@ -16,11 +16,15 @@ pub fn keep(snap: &Snapshot, g: Geometry, gap: f64, board: Id, centre: [f64; 2])
     let taken: Vec<Rect> = snap.instances.iter().filter(root).map(|i| Rect { c: i.pos, s: spaces.size(i.id) }).collect();
     let near: Vec<[f64; 2]> = snap.instances.iter().filter(root).filter(|i| inside.contains(&i.node)).map(|i| i.pos).collect();
     let near = if near.is_empty() { centre } else { [0, 1].map(|a| near.iter().map(|p| p[a]).sum::<f64>() / near.len() as f64) };
-    let pos = free_spot(near, spaces.size(frame.id), &taken, gap);
+    keep_at(frame, free_spot(near, spaces.size(frame.id), &taken, gap), None)
+}
+
+/// 保留并摆到给定位置（收集盒托盘拖出演示板）：into 是落进的框，None = 根空间。框里的卡跟着框走，不另建。
+pub fn keep_at(frame: &kb_domain::Instance, pos: [f64; 2], into: Option<Id>) -> Vec<Value> {
     vec![
-        json!({ "name": "patch", "args": { "node": board, "kind": "note" } }),
+        json!({ "name": "patch", "args": { "node": frame.node, "kind": "note" } }),
         json!({ "name": "style", "args": { "target": frame.id } }),
-        json!({ "name": "move", "args": { "instance": frame.id, "pos": pos } }),
+        json!({ "name": "move", "args": { "instance": frame.id, "pos": pos, "parent": into.map_or_else(|| json!("root"), |f| json!(f)) } }),
     ]
 }
 
