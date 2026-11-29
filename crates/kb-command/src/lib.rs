@@ -33,9 +33,9 @@ pub use ids::fix_for_shots;
 pub use schema::id as id_param;
 pub use settings::{PageSettings, Settings, UsageSettings};
 pub use spot::free_in;
-pub use model_text::{compact, decode, render, shorten, shorten_lines, tool_call, OutputSettings, ShortIds, ToolOut};
-pub use summary::{board_summary, canvas_summary, summary_delta};
-pub use tool_schema::{describe, tool_specs, ToolSpec};
+pub use model_text::{clip, compact, decode, render, shorten, shorten_lines, tool_call, OutputSettings, ShortIds, ToolOut};
+pub use summary::{board_summary, canvas_summary, selected_lines, summary_delta};
+pub use tool_schema::{describe, slim, tool_specs, ToolSpec};
 pub use view_rows::{feed as view_feed, rows as view_rows};
 
 #[derive(Debug)]

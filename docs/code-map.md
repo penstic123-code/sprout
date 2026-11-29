@@ -23,7 +23,7 @@ AI 后端（chat-ai.md、extending.md）：模型接入注册表、会话循环�
 | `src/organize_due.rs` | 51 | 今天该不该整理：纯函数 + 上次整理的日期记在库里（`.kb/organize-last`，一个整数：从 1970-01-01 起的第几天）。 |
 | `src/organize_hidden.rs` | 71 | 隐藏联系的第二步：把这轮写了概念的卡拿去找"概念近、正文远"的卡对（检索那边，`Store::hidden_pairs`）， |
 | `src/organize_waiting.rs` | 34 | 整理留在"整理"会话里、还没点的提议（确认、拒绝都没做过）：白板的虚线框和聊天栏的按钮读的就是这一份。 |
-| `src/picks.rs` | 70 | 用户发话时随这句附上的东西（design/ai-demo.md「AI 读选中」「目标白板」）：选中的卡 / 框的内容，和星芒钮选的目标白板。 |
+| `src/picks.rs` | 61 | 用户发话时随这句附上的东西（design/ai-demo.md「AI 读选中」「目标白板」）：选中的卡 / 框的内容，和星芒钮选的目标白板。 |
 | `src/pivot_map.rs` | 70 | 从快照搭多层枢纽（design/space.md 枢纽怎么来）：哪些卡参加、边怎么算亲近、哪些是旧枢纽，都在这里定， |
 | `src/provider.rs` | 71 | 模型接入的形状（extending.md `ModelProvider`）：一轮请求进，事件流出。 |
 | `src/providers/claude.rs` | 278 | Claude Messages API：reqwest 直接调，SSE 流式 + 工具调用，不用第三方 SDK。 |
@@ -59,7 +59,7 @@ Knowledge Engine 程序入口。
 | `src/board_act.rs` | 122 | 白板上对选中物的操作（浮条"⋯"和右键菜单共用这一份清单和这一处执行）：连线、类型（点开列主题 `[float_bar] kinds`，选一个写 `patch kind`，选中的几张一次撤销；卡页脚的功能名也开同一张）、复制、锁定、闪卡、聚焦、树状图、播放、删除，卡多"打开"，区域和文件夹多"进入"；留白档（`Act::Pad`）只有浮条"⋯"里有。 |
 | `src/board_bar.rs` | 83 | 白板右上角的状态句，聚焦时下面多一行：返回、层数、关系筛选（新建便签在底部工具条，toolbar.rs）。 |
 | `src/board_menu.rs` | 47 | 白板上的右键菜单（kb-ui 画，ui-redesign.md「更多 / 右键」）：在指针处出一张浮起的小纸，只放操作（图标 + 名字）： |
-| `src/board_page.rs` | 1123 | 白板页面：白板专属的状态（手势、编辑、拖动预览、工具条、面包屑、线按钮、提议、调色盘、手绘）和它的 `Page` 实现： |
+| `src/board_page.rs` | 1124 | 白板页面：白板专属的状态（手势、编辑、拖动预览、工具条、面包屑、线按钮、提议、调色盘、手绘）和它的 `Page` 实现： |
 | `src/board_picker.rs` | 395 | 统一的可搜索分组白板切换浮窗（阅读页「本书白板」与对话「演示白板」共用）： |
 | `src/board_shots.rs` | 132 | 白板本体的离屏截图（`--shots board` 的 board、style 两个场景）：几个缩放级别 × 两种窗口、级别过渡的中间帧、悬停、选中拖动框选、 |
 | `src/board_status.rs` | 29 | 白板上的一行安静的字（kb-ui 画）：右上缩放百分比。只读状态，不可点，不登记命中表（指针照样给白板）。 |
@@ -71,7 +71,8 @@ Knowledge Engine 程序入口。
 | `src/canvas.rs` | 516 | 白板上的点按和编辑：左键按下 / 松开交给手势、拖线连卡、拖进框、拖线弯把手、手柄改大小、建卡、卡片和批注的编辑开始与保存。 |
 | `src/chat/input.rs` | 38 | egui 输入框：聊天栏的消息草稿（密钥框在设置页，settings_page/）。框由 kb-ui 按主题 [ui.input] 画好了， |
 | `src/chat/links.rs` | 85 | 标题自动链接在聊天栏的接线：从快照建匹配规则（标题集合没变就不重建；指纹和建自动机都在后台，不占界面线程），给 kb-ui 当 `Links`， |
-| `src/chat/mod.rs` | 518 | 聊天栏的状态和一帧的流程：取流式事件（不阻塞）→ kb-ui 画（view.rs）→ egui 输入框（input.rs）→ 点了什么变成请求。 |
+| `src/chat/looking.rs` | 20 | 把"用户正在看什么"告诉命令线程：外部工具（`board_summary`、`kb here`）问的时候主人答得出。只在变了时说一次。 |
+| `src/chat/mod.rs` | 523 | 聊天栏的状态和一帧的流程：取流式事件（不阻塞）→ kb-ui 画（view.rs）→ egui 输入框（input.rs）→ 点了什么变成请求。 |
 | `src/chat/model.rs` | 152 | 聊天栏显示什么：存着的消息和流式事件都变成同一种条目（用户的话、AI 的文字、工具调用、嵌入的白板、状态一行、日期分隔）。 |
 | `src/chat/preview.rs` | 249 | 消息里嵌的白板预览：同一个 kb-scene 换一个视口，把那块区域画进预览卡的大小里。 |
 | `src/chat/target.rs` | 139 | 目标白板（星芒钮，design/ai-demo.md「目标白板」）：输入框上方那一排最前面的星芒片，点开小菜单 |
@@ -127,11 +128,11 @@ Knowledge Engine 程序入口。
 | `src/media_probe.rs` | 137 | 录音的波形和时长（design/canvas-objects.md「性能」）：后台线程探测（background.rs `Keyed`，按快照版本和点数），界面每帧只查表，探完叫窗口重画一帧。 |
 | `src/nav.rs` | 273 | 白板上的镜头和跳转：搜索跳到一张卡、Esc、飞进 / 飞出框（camera.rs 管路径和换坐标系）、聚焦开关、 |
 | `src/note_edit.rs` | 51 | 线上的批注输入框：egui 输入框盖在线的中点上（衬底由白板铺），跟着平移缩放走，照卡片编辑（edit.rs）的做法。 |
-| `src/ops.rs` | 1084 | 界面发出的写入：一个命令线程执行（UI 线程不写盘、不等写入，architecture.md 第 3 节）。 |
+| `src/ops.rs` | 1088 | 界面发出的写入：一个命令线程执行（UI 线程不写盘、不等写入，architecture.md 第 3 节）。 |
 | `src/organize_timer.rs` | 98 | 每日整理的定时检查（chat-ai.md「每日整理」）。检查由命令线程（ops.rs）做：按截止时刻每隔 `TICK` 看一眼钟， |
 | `src/os_motion.rs` | 38 | 系统"减少动态效果"开关：Windows 的"显示动画"设置（设置 > 辅助功能 > 视觉效果 > 动画效果）。 |
 | `src/overlays.rs` | 150 | 盖在白板上的几页（闪卡、设置、主页、日程、收集盒、目录、阅读）：同一个小接口 `Overlay`，白板页面经 `Overlays` 这张表一处循环 |
-| `src/page.rs` | 213 | 页面接口：窗口外壳（window.rs）把事件和每一帧交给当前页面；`rows` 是那张页面表：顶部导航的入口只从这张表来， |
+| `src/page.rs` | 220 | 页面接口：窗口外壳（window.rs）把事件和每一帧交给当前页面；`rows` 是那张页面表：顶部导航的入口只从这张表来， |
 | `src/page_doc.rs` | 74 | 页上那份东西（kb-scene `page::Doc`：解析好的正文、照片比例、路径）在后台取，界面线程不读盘。 |
 | `src/page_edit.rs` | 1005 | 编辑页上的一次编辑（design/editor.md「所见即所得的编辑」）：光标模型、改过的块写回、快捷写法、`[[` 补全的数据。 |
 | `src/page_ink.rs` | 222 | 在编辑页上画（design/editor.md「在页上画」）：画笔、橡皮擦的手势，抬笔时定挂点（字上 / 页边 / 页顶，kb_domain::page_anchor）， |
@@ -214,7 +215,7 @@ Knowledge Engine 程序入口。
 | `src/views.rs` | 163 | 视图出数（design/views.md「性能」）：视图组件的查询在后台线程上跑（background.rs `Keyed`），界面每帧只取一张算好的表。 |
 | `src/views_shots.rs` | 102 | 视图组件的离屏截图（`kb-app --fake --shots board <目录>` 的 views 场景，design/views.md）：一块平铺的假白板， |
 | `src/wall.rs` | 82 | "功能 × 皮肤"矩阵的假数据：行 = 功能，列 = 皮肤，每格一张卡，实例覆盖换成这一列的皮肤。 |
-| `src/window.rs` | 382 | 窗口外壳：winit 回调和事件路由。窗口自己的事（建窗口、改大小、缩放比、修饰键、鼠标离开、关窗、主题变了重读、换快照）在这里做， |
+| `src/window.rs` | 383 | 窗口外壳：winit 回调和事件路由。窗口自己的事（建窗口、改大小、缩放比、修饰键、鼠标离开、关窗、主题变了重读、换快照）在这里做， |
 
 ## kb-bridge
 
@@ -224,11 +225,12 @@ Knowledge Engine 程序入口。
 
 | 文件 | 行数 | 说明 |
 |---|---|---|
-| `src/call.rs` | 70 | 管道上说的话，和主人怎么回答一次转发来的调用。直接开库的路（自己就是主人）也走这里的 `answer`， |
-| `src/lib.rs` | 11 | 一个库一个主人（docs/architecture.md 3.1）：同一时刻只有一个进程拥有一个知识库（锁在 kb-store `owner.rs`）， |
-| `src/link.rs` | 179 | 谁拥有这个库，别人怎么够到它（docs/architecture.md 3.1「一个库一个主人」）： |
+| `src/call.rs` | 83 | 管道上说的话，和主人怎么回答一次转发来的调用。直接开库的路（自己就是主人）也走这里的 `answer`， |
+| `src/lib.rs` | 13 | 一个库一个主人（docs/architecture.md 3.1）：同一时刻只有一个进程拥有一个知识库（锁在 kb-store `owner.rs`）， |
+| `src/link.rs` | 184 | 谁拥有这个库，别人怎么够到它（docs/architecture.md 3.1「一个库一个主人」）： |
 | `src/pipe.rs` | 219 | 本机命名管道：一条连接只问一句（一帧 JSON 进、一帧 JSON 出），问完就断。 |
-| `tests/bridge.rs` | 141 | 一个库一个主人（architecture.md 3.1）： |
+| `src/view.rs` | 52 | 用户此刻在看什么（哪块白板 / 子白板、选中了什么），和由它排出的文字。只有开着的软件知道，所以由主人带给 `answer`； |
+| `tests/bridge.rs` | 176 | 一个库一个主人（architecture.md 3.1）： |
 
 ## kb-cli
 
@@ -242,9 +244,10 @@ Knowledge Engine 程序入口。
 | `src/chat.rs` | 49 | `kb <知识库> chat "一句话" [--model claude]`：不开界面跑一轮 AI 对话，在终端打印文字、工具调用和结束状态。 |
 | `src/export.rs` | 46 | `kb <知识库> export <目录> [--notes] [--boards]`：把知识库导出成库外的 Markdown 文件夹和 JSON Canvas（design/export.md）。 |
 | `src/help.rs` | 29 | 不写命令时的帮助：从各命令自己声明的 JSON Schema 生成，每个命令一行用途，每个参数一行"名（类型，必填）说明"。 |
+| `src/here.rs` | 29 | `kb <知识库文件夹> here`：打印用户在软件里正看着的白板和选中的卡，给 AI 客户端的"用户发话"钩子用。 |
 | `src/import.rs` | 23 | `kb <知识库> import <路径> [<路径> ...]`：把库外的文件、文件夹、Obsidian 库导入成收集盒里的卡（design/inbox.md 第 5 节）。 |
 | `src/key.rs` | 32 | `kb key set [密钥]`：存 API 密钥（不写在命令后面时从标准输入读一行，免得进命令历史）；`kb key clear`：删掉。 |
-| `src/main.rs` | 89 | 命令行：`kb <知识库文件夹> [命令 [名=值 ...]]`，走和界面、AI 同一套命令层（plan.md 4）。 |
+| `src/main.rs` | 95 | 命令行：`kb <知识库文件夹> [命令 [名=值 ...]]`，走和界面、AI 同一套命令层（plan.md 4）。 |
 | `src/organize.rs` | 20 | `kb <知识库> organize [--model claude]`：立刻跑一次每日整理，打印摘要和统计。 |
 | `src/pivots.rs` | 78 | `kb <知识库> pivots [--json]`：算一遍多层枢纽（kb-ai 的 pivot_map，和整理用的同一份）， |
 | `src/usage.rs` | 26 | `kb <知识库> usage [--days N]`：按任务、模型汇总模型用量（design/tokens.md 第 7 节），默认最近 7 天。 |
@@ -267,7 +270,7 @@ Knowledge Engine 程序入口。
 | `tests/all/recall.rs` | 140 | 闪卡复习（roadmap P12）：记一次复习能读回来，连着的进度一起撤销；卡包树从 Markdown 重建不丢，删卡包往上一层走、撤销全回来。 |
 | `tests/all/relation_board.rs` | 46 | 关系白板组件：命令更新可撤销。 |
 | `tests/all/sheet.rs` | 40 | 表格组件（design/views.md「表格组件」）：update_sheet 建 / 填 / 加减行列、重开库读回、一次调用一次撤销。 |
-| `tests/all/short_id.rs` | 37 | 工具出口的短编号（design/tokens.md 第 3、4 节）：结果里是 `#n`，传 `#n` 回去能找到同一张卡； |
+| `tests/all/short_id.rs` | 50 | 工具出口的短编号（design/tokens.md 第 3、4 节）：结果里是 `#n`，传 `#n` 回去能找到同一张卡； |
 | `tests/all/suggest.rs` | 74 | 建议关系（design/organize.md 自动连接）：建议 → 确认 → 撤销；建议 → 拒绝 → 正文没变不再提 → 改正文后可以再提； |
 | `tests/all/undo.rs` | 195 | 撤销（architecture.md 第 5 节）：随机命令序列逐条执行再逐条撤销，最终状态等于初始状态； |
 | `tests/all/views.rs` | 85 | 视图的数据层（design/views.md 包 VW1）：update_view 建 / 改 / 撤销、组件的 size 随 move 存进库并读回、 |
@@ -321,7 +324,7 @@ Knowledge Engine 程序入口。
 | `src/commands/propose_card.rs` | 52 | propose_card：AI 出一张闪卡，等用户收下（design/recall.md「AI 出的卡」）。 |
 | `src/commands/propose_topic.rs` | 129 | propose_topic：整理发现的一个稳定集群写成 `topic` 卡（草稿），用包含关系连到成员（design/organize.md 涌现主题）。 |
 | `src/commands/query.rs` | 71 | 命令 query：按属性筛选、排序、分组一组卡（design/properties.md）。只读。 |
-| `src/commands/read.rs` | 86 | 命令 read：读一张卡的完整内容和它的关系（只读）；卡引用的附件带上取出的文字，可以按页读（design/inbox.md 5.6）。 |
+| `src/commands/read.rs` | 134 | 命令 read：读一张或几张卡的完整内容和关系（只读）；卡引用的附件带上取出的文字，可以按页读（design/inbox.md 5.6）。 |
 | `src/commands/read_canvas.rs` | 33 | 命令 read_canvas：读一块白板在某个历史版本时的样子（只读，回放走 replay_cache.rs）。 |
 | `src/commands/read_component.rs` | 33 | read_component：读一个组件在某个历史版本时的数据（聊天里的 ProgressRef 按版本画进度卡）。只读，走回放缓存。 |
 | `src/commands/redo.rs` | 44 | 命令 redo：把被撤销操作的改动作为一次新操作再执行一遍。 |
@@ -340,10 +343,10 @@ Knowledge Engine 程序入口。
 | `src/commands/undo.rs` | 43 | 命令 undo：撤销一次操作（写入它的逆改动）。 |
 | `src/commands/unplace.rs` | 90 | 命令 unplace：把白板上的卡片或子白板收回收集盒（笔记和正文都留着；一次操作、一次撤销）。 |
 | `src/commands/update_page.rs` | 107 | update_page：建、改名一张自建页面（删页面是 `delete`，只归用户），往上加块、拿掉块（design/views.md「页面」）。 |
-| `src/commands/update_progress.rs` | 75 | update_progress：建一个进度组件，或更新它的状态和分子分母（roadmap P5 包 ②）。每次都带一条证据。 |
-| `src/commands/update_relation_board.rs` | 120 | update_relation_board：建一块关系白板组件，或在已有的上面加节点、加关系、删除、换布局（roadmap P6 包 ②）。 |
-| `src/commands/update_sheet.rs` | 64 | update_sheet：建一个表格组件，或填 / 改它的格子、加减行列（design/views.md「表格组件」）。格子是组件自己的数据，不是卡； |
-| `src/commands/update_view.rs` | 99 | update_view：建一个视图组件，或改它查什么、怎么画（design/views.md）。视图只存"一条查询 × 一种画法"， |
+| `src/commands/update_progress.rs` | 72 | update_progress：建一个进度组件，或更新它的状态和分子分母（roadmap P5 包 ②）。每次都带一条证据。 |
+| `src/commands/update_relation_board.rs` | 117 | update_relation_board：建一块关系白板组件，或在已有的上面加节点、加关系、删除、换布局（roadmap P6 包 ②）。 |
+| `src/commands/update_sheet.rs` | 61 | update_sheet：建一个表格组件，或填 / 改它的格子、加减行列（design/views.md「表格组件」）。格子是组件自己的数据，不是卡； |
+| `src/commands/update_view.rs` | 96 | update_view：建一个视图组件，或改它查什么、怎么画（design/views.md）。视图只存"一条查询 × 一种画法"， |
 | `src/commands/usage_days.rs` | 55 | usage_days：最近几天的模型用量（只读，个人页的 AI 卡，design/tokens.md 第 7 节）。 |
 | `src/flashcards.rs` | 103 | 卡包命令共用的小查找（design/recall.md「卡包」）：认卡包、认闪卡、改属性成一条 Change，以及读命令共用的"每张卡现在怎样"。 |
 | `src/goals.rs` | 87 | 目标层级的读法（design/views.md「目标层级」）：哪一级看属性 `horizon`，谁收谁只看包含关系。 |
@@ -357,11 +360,11 @@ Knowledge Engine 程序入口。
 | `src/props.rs` | 6 | 卡片属性的读出（design/properties.md）：值的认法在 kb-domain prop.rs；这里只把一张卡的属性认好类型给命令的输出。 |
 | `src/query.rs` | 235 | 属性查询（design/properties.md）：一组卡 → 筛选 → 排序 → 可选分组。纯函数，只读快照。 |
 | `src/replay_cache.rs` | 67 | 历史回放：按（区域，版本）算出那块白板当时的样子，结果放在内存 LRU 里。 |
-| `src/schema.rs` | 136 | 命令参数的 JSON Schema：写法的小助手和执行前的校验。 |
-| `src/settings.rs` | 202 | 命令层设置：默认值在 `assets/commands/defaults.toml`，`[import]` 在取文字、导入共用的 `assets/import/defaults.toml`， |
+| `src/schema.rs` | 146 | 命令参数的 JSON Schema：写法的小助手和执行前的校验。 |
+| `src/settings.rs` | 218 | 命令层设置：默认值在 `assets/commands/defaults.toml`，`[import]` 在取文字、导入共用的 `assets/import/defaults.toml`， |
 | `src/spot.rs` | 20 | 在一块白板上找空位：kb-layout `free_spot` 加上"哪些算占着"。收集盒照建议放过去的落点、AI 往用户白板上摆这一步的卡 |
-| `src/summary.rs` | 110 | 活跃白板概要：区域内卡片的 id、标题、状态，以及它们之间的关系，跟着当时的快照走。 |
-| `src/tool_schema.rs` | 35 | 工具定义：从命令注册表自动生成，AI（kb-ai）和 MCP（kb-mcp）共用这一个入口。 |
+| `src/summary.rs` | 150 | 活跃白板概要：区域内卡片的 id、标题、状态，以及它们之间的关系，跟着当时的快照走。 |
+| `src/tool_schema.rs` | 58 | 工具定义：从命令注册表自动生成，AI（kb-ai）和 MCP（kb-mcp）共用这一个入口。 |
 | `src/view_rows.rs` | 171 | 视图出行（design/views.md）：视图的查询跑一遍，每张卡出一行。纯函数，只读快照；后台出数（kb-app views.rs）和概要都读它。 |
 | `src/view_window.rs` | 78 | 日期窗口（design/views.md VW5）：日历、时间线看的是哪几天。`offset` 是界面上翻了几页（上一页 -1、下一页 +1、今天 0；界面状态，不存）， |
 
@@ -480,7 +483,7 @@ MCP 服务器：工具层在 `server`，`main.rs` 只管接 stdio。
 |---|---|---|
 | `src/lib.rs` | 5 | MCP 服务器：工具层在 `server`，`main.rs` 只管接 stdio。 |
 | `src/main.rs` | 30 | `kb-mcp <知识库文件夹>`：stdio 上的 MCP 服务器，给 Claude Code 等客户端用和 AI 完全相同的工具。 |
-| `src/server.rs` | 80 | MCP 工具层：工具 = 命令注册表里的命令（和 AI 同一个生成入口 `kb_command::tool_specs`）加一个只读的 `board_summary`。 |
+| `src/server.rs` | 78 | MCP 工具层：工具 = 命令注册表里的命令（和 AI 同一个生成入口 `kb_command::tool_specs`）加一个只读的 `board_summary`。 |
 | `tests/tools.rs` | 64 | MCP 集成测试：服务器和客户端在同一进程里用内存管道对话（和 stdio 同一套协议；不起子进程，免得依赖构建产物的位置），调 create、connect、board_summary（place 先把两张卡放上白板）。 |
 
 ## kb-motion

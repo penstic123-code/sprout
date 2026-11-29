@@ -2,6 +2,7 @@
 //! 值能当 JSON 读就当 JSON（数字、数组），否则当文字；整个参数也可以是一个 JSON 对象。
 //! 不写命令就列出所有命令和参数格式。`organize [--model claude]` 立刻跑一次每日整理。
 //! `pivots [--json]` 导出多层枢纽（space.md 交换格式）。假库用 `cargo run -p kb-cli --example synth` 生成。`chat "一句话" [--model claude]` 跑一轮 AI 对话（默认假模型）。
+//! `here` 打印用户在软件里正看着什么（给 AI 客户端的发话钩子，design/commands.md 4.5）。
 //! `usage [--days N]` 按任务、模型汇总模型用量。
 //! `import <路径> ...` 导入库外的文件、文件夹、Obsidian 库（kb-import）。
 //! `export <目录> [--notes] [--boards]` 导出成库外的 Markdown 文件夹和 JSON Canvas（kb-import 的 export）。
@@ -14,6 +15,7 @@ use std::{path::Path, process::ExitCode};
 mod chat;
 mod export;
 mod help;
+mod here;
 mod import;
 mod key;
 mod organize;
@@ -45,6 +47,10 @@ fn run() -> Result<(), String> {
     }
     let vault = argv.first().ok_or("用法：kb <知识库文件夹> [命令 [名=值 ...]]")?;
     let dir = Path::new(vault);
+    if argv.get(1).map(String::as_str) == Some("here") {
+        here::run(dir);
+        return Ok(());
+    }
     let Some(command) = argv.get(1).map(String::as_str) else {
         print!("{}", help::text(&kb_command::commands()));
         return Ok(());

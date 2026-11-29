@@ -29,6 +29,19 @@ fn same_card_same_number_everywhere() {
     let read = tool_call(&engine, "read", json!({ "node": short }), &ctx).unwrap();
     assert!(!read.text.contains(&id));
     assert!(read.text.contains(&format!("id: {short}")));
+    // 一次读几张；长的反向链接只列前几条、说还有几条，all_links 取全。
+    let ai = |name: &str, args| tool_call(&engine, name, args, &ctx).unwrap();
+    for i in 0..12 {
+        ai("create", json!({ "title": format!("来源{i}") }));
+        ai("connect", json!({ "from": format!("来源{i}"), "to": "甲", "type": "excerpt_of" }));
+    }
+    let two = ai("read", json!({ "nodes": [short, "来源0"] }));
+    assert_eq!(two.raw["cards"].as_array().unwrap().len(), 2);
+    let max = engine.settings().read.max_links;
+    assert_eq!(two.raw["cards"][0]["backlinks"].as_array().unwrap().len(), max);
+    assert!(two.text.contains(&format!("另有 {} 条", 12 - max)), "{}", two.text);
+    assert_eq!(ai("read", json!({ "node": "甲", "all_links": true })).raw["backlinks"].as_array().unwrap().len(), 12);
+    assert!(tool_call(&engine, "read", json!({}), &ctx).is_err());
     drop(engine);
     // 重开库、另一个 Engine：同一个号。
     let again = tool_call(&open(&dir), "read", json!({ "node": "甲" }), &Ctx::new(Actor::Mcp)).unwrap();

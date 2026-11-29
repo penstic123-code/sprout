@@ -35,18 +35,18 @@ impl Command for UpdatePage {
     fn schema(&self) -> Value {
         let block = obj(
             "一块：一个组件。at、size 是格子数（页面 30 格宽）",
-            &[("kind", one_of("组件种类", &["view", "sheet", "progress", "relation_board"])), ("at", pair("左上角在第几格 [列, 行]；不写放到页面最下面")), ("size", pair("几格宽、几格高")), ("data", json!({ "type": "object", "description": "那种组件的数据，视图同 update_view 的字段（title、show、query……），表格是 { title, cols: [{ key, label }], rows: [{ key, cells }] }" }))],
+            &[("kind", one_of("组件种类", &["view", "sheet", "progress", "relation_board"])), ("at", pair("左上角格 [列, 行]，不写放最下")), ("size", pair("几格宽、几格高")), ("data", json!({ "type": "object", "description": "视图同 update_view 字段；表格 { title, cols: [{ key, label }], rows: [{ key, cells }] }" }))],
             &["kind", "size", "data"],
         );
         obj(
-            "建一张自建页面（不写 page），或改已有的一张：改名、加块、拿掉块。页面上只放组件（视图、进度……），卡经视图出现在页面上。",
+            "建（不写 page）或改自建页面：改名、加减块。页面只放组件，卡经视图出现。",
             &[
-                ("page", id("要改的页面（区域 id 或名字）；不写就新建")),
+                ("page", id("页面 id 或名字，不写新建")),
                 ("name", string("页面名；新建时不写就用模板名或「页面」")),
                 ("template", string("新建时照这个模板建（如 home）")),
                 ("add", array("加的块", block)),
                 ("drop", ids("拿掉的块（组件 id）")),
-                ("sync", string("固定系统页（如 plan）和它的模板对齐：补缺的块、块位置大小回到模板的；打开库时自动做，不进撤销")),
+                ("sync", string("固定系统页（如 plan）对齐模板：补缺块、复位；打开库时自动做，不进撤销")),
             ],
             &[],
         )

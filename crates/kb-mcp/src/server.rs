@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use kb_bridge::{board_summary_schema, Call, Link, BOARD_SUMMARY, MCP_DENY};
-use kb_command::{describe, tool_specs, ToolSpec};
+use kb_command::{describe, slim, tool_specs, ToolSpec};
 use kb_domain::Actor;
 use rmcp::{
     handler::server::ServerHandler,
@@ -36,11 +36,9 @@ fn tool(spec: ToolSpec) -> Tool {
 impl Server {
     pub fn new(link: Arc<Link>) -> Result<Server, String> {
         let mut specs = tool_specs(&MCP_DENY.iter().map(|s| s.to_string()).collect::<Vec<_>>());
-        specs.push(ToolSpec {
-            name: BOARD_SUMMARY.into(),
-            description: describe(BOARD_SUMMARY)?,
-            schema: board_summary_schema(),
-        });
+        let mut schema = board_summary_schema();
+        slim(&mut schema);
+        specs.push(ToolSpec { name: BOARD_SUMMARY.into(), description: describe(BOARD_SUMMARY)?, schema });
         Ok(Server { link, tools: Arc::new(specs.into_iter().map(tool).collect()) })
     }
 

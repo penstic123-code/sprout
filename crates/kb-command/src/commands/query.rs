@@ -35,7 +35,7 @@ impl Command for Query {
 
     fn schema(&self) -> Value {
         obj(
-            "按 frontmatter 属性筛选、排序、分组一组卡，返回卡（带属性）、列（属性名和类型）、分组。view 取存好的查询（如 today：到期不晚于今天且没做完），其余参数加在它上面。",
+            "按属性筛选、排序、分组卡，返回卡（带属性）、列、分组。view 取存好的查询（如 today：到期且没做完），其余参数加在它上面。",
             &[
                 ("view", string("存好的查询名，如 today")),
                 ("within", id("只看这张枢纽卡的成员（id 或标题）；不写就是所有卡")),

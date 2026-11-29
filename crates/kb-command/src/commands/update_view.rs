@@ -40,25 +40,22 @@ impl Command for UpdateView {
         let shows: Vec<&str> = view::SHOWS.iter().map(|s| s.key()).collect();
         let source_keys: Vec<&str> = view::SOURCES.iter().map(|s| s.key()).collect();
         let query = obj(
-            "查什么：view 取存好的查询（如 today、inbox、goals），其余条件加在它上面，规则同 query 命令",
-            &[("view", string("存好的查询名")), ("within", id("只看这张枢纽卡的成员")), ("filter", array("条件，都满足才留下", cond())), ("sort", array("排序", order())), ("group", string("按这个属性分列（看板）"))],
+            "同 query 命令；view 取存好的查询（today、inbox、goals），其余条件加在它上面",
+            &[("view", string("存好的查询名")), ("within", id("只看这张枢纽卡成员")), ("filter", array("条件，都满足才留下", cond())), ("sort", array("排序", order())), ("group", string("按这个属性分列（看板）"))],
             &[],
         );
-        obj(
-            "建一个视图（一组卡 × 一种画法），或改已有的一个。例：给我建一个按标签分列的看板 = show board + query.group tags。视图只存怎么查、怎么画，不存卡。",
+        obj_placed(
+            "建或改视图（一组卡 × 一种画法，只存查法和画法）。例：按标签分列的看板 = show board + query.group tags。",
             &[
-                ("component", id("要改的视图组件 id；不填就新建")),
+                ("component", id("要改的组件 id，不填新建")),
                 ("title", string("视图的标题；新建时必填")),
-                ("source", one_of("行从哪来：cards 卡（不写就是它）、progress 所有进度组件、waiting 待确认的整理提议；后两种配 bars / proposals 画法", &source_keys)),
+                ("source", one_of("行来源：cards（默认）、progress 进度组件、waiting 待确认提议；后两种配 bars / proposals", &source_keys)),
                 ("query", query),
                 ("show", one_of("画法；新建时必填", &shows)),
-                ("span", one_of("日历的月 / 周 / 日、时间线的默认跨度", &view::SPANS)),
-                ("fields", json!({ "type": "object", "description": "这个视图自己的字段名：规范名（due、start、done、important、urgent、horizon）→ 卡上的属性名，如 { due: deadline }", "additionalProperties": { "type": "string" } })),
-                ("columns", array("表格显示哪些列（属性名）；空数组 = 结果里出现的全部", string("属性名"))),
-                ("limit", json!({ "type": "integer", "minimum": 0, "description": "排好序后只留前几行；0 = 不限" })),
-                ("region", id("新建时：放在哪块白板（区域 id 或名字）")),
-                ("pos", pair("新建时：中心位置 [x, y]，可省略；放进框时是框里的局部坐标")),
-                ("parent", id("新建时：放进哪个框（框的实例 id），要同时给 pos；不写放在根空间。更新时不改所在的空间")),
+                ("span", one_of("日历、时间线默认跨度", &view::SPANS)),
+                ("fields", json!({ "type": "object", "description": "规范名（due、start、done、important、urgent、horizon）→ 卡上属性名，如 { due: deadline }", "additionalProperties": { "type": "string" } })),
+                ("columns", array("表格的列（属性名），空 = 全部", string("属性名"))),
+                ("limit", json!({ "type": "integer", "minimum": 0, "description": "排序后留前几行，0 不限" })),
             ],
             &[],
         )

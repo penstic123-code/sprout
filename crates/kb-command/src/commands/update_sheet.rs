@@ -32,18 +32,15 @@ impl Command for UpdateSheet {
     fn schema(&self) -> Value {
         let cell = json!({ "type": "object", "additionalProperties": { "type": "string" }, "description": "列 key → 格子的值" });
         let keys = |d: &str| array(d, string("key"));
-        obj(
-            "建一个表格，或改已有的一个：填格子、加行、加列、拿掉行列。一次调用一次撤销，可以整批填。格子的值写原文，类型按值认（数字、日期、true / false、[甲, 乙]）。新建时先 add_cols 再 add_rows。",
+        obj_placed(
+            "建或改表格，可整批填（一次调用一次撤销）。值写原文，类型按值认（数字、日期、true/false、[甲, 乙]）。新建时先 add_cols 再 add_rows。",
             &[
-                ("component", id("要改的表格组件 id；不填就新建")),
+                ("component", id("要改的组件 id，不填新建")),
                 ("title", string("表格标题；新建时必填")),
                 ("add_cols", array("加列（排在最后）", obj("", &[("key", string("不写就自动取")), ("label", string("列头"))], &["label"]))),
                 ("add_rows", array("加行（排在最后）", obj("", &[("key", string("不写就自动取")), ("cells", cell)], &[]))),
                 ("set", array("改格子；value 空串 = 清空", obj("", &[("row", string("行 key")), ("col", string("列 key")), ("value", string("原文"))], &["row", "col", "value"]))),
                 ("remove", obj("拿掉的行、列", &[("rows", keys("行 key")), ("cols", keys("列 key"))], &[])),
-                ("region", id("新建时：放在哪块白板（区域 id 或名字）")),
-                ("pos", pair("新建时：中心位置 [x, y]，可省略；放进框时是框里的局部坐标")),
-                ("parent", id("新建时：放进哪个框（框的实例 id），要同时给 pos；不写放在根空间。更新时不改所在的空间")),
             ],
             &[],
         )

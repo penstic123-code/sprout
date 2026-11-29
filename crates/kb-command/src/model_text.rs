@@ -253,7 +253,7 @@ fn put(v: &Value, map: &HashMap<Id, u32>, ind: usize, out: &mut Vec<String>) {
 }
 
 /// 规则 5：在行边界截断，末尾写还有多少行。第一行就超长时只切这一行，不然什么都读不到。
-fn clip(text: String, max: usize) -> String {
+pub fn clip(text: String, max: usize) -> String {
     let lines: Vec<&str> = text.lines().collect();
     let (mut used, mut kept) = (0, 0);
     for l in &lines {

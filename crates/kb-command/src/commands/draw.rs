@@ -98,30 +98,30 @@ impl Command for Draw {
     }
 
     fn schema(&self) -> Value {
-        let xy = json!({ "type": "array", "items": { "type": "number" }, "description": "[x, y]，所在空间的局部坐标" });
+        let xy = json!({ "type": "array", "items": { "type": "number" }, "description": "[x, y]" });
         obj(
-            "在白板上画手绘笔迹：用来强调、连线、批注，克制着用。shape 选一种：underline / circle / box 画在 target 卡上；arrow 从 from 到 to（卡，或 from_xy / to_xy 坐标），note 是箭头旁的手写字；sticker 把 name 贴纸贴在 target 的 at 角或 pos；line / rect / ellipse 用 points 的两点（起止或对角）；path 是自由笔迹 points。不写 shape 就按 points 原样画（手画落库用；带 name 就是两点之间的贴纸）。卡移动后，画在卡上的笔迹跟着走。",
+            "在白板上手绘，强调、连线、批注，克制着用；画在卡上的笔迹跟卡走。shape：underline/circle/box 画在 target 卡上；arrow 从 from 到 to（或 from_xy/to_xy）；sticker 把 name 贴纸贴在 target 的 at 角或 pos；line/rect/ellipse 用 points 两点（起止或对角）；path 自由笔迹 points；不写按 points 原样画（带 name 是两点间的贴纸）。坐标是 parent 空间里的局部坐标。",
             &[
                 ("shape", one_of("画什么", &["underline", "circle", "box", "arrow", "sticker", "line", "rect", "ellipse", "path"])),
                 ("target", id("卡片 id 或标题（underline / circle / box / sticker）")),
-                ("from", id("箭头起点的卡片 id 或标题")),
-                ("to", id("箭头终点的卡片 id 或标题")),
-                ("from_xy", pair("箭头起点坐标 [x, y]，代替 from")),
-                ("to_xy", pair("箭头终点坐标 [x, y]，代替 to")),
-                ("note", string("手写字，写在箭头或笔迹的末端旁，几个字")),
+                ("from", id("箭头起点卡")),
+                ("to", id("箭头终点卡")),
+                ("from_xy", pair("代替 from")),
+                ("to_xy", pair("代替 to")),
+                ("note", string("末端旁的手写字，几个字")),
                 ("name", one_of("贴纸名", &strs(&draw_names().decos))),
-                ("at", one_of("贴纸贴在卡的哪里", &["top_left", "top_right", "bottom_left", "bottom_right", "top"])),
-                ("pos", pair("贴纸中心坐标 [x, y]，代替 target")),
-                ("points", array("点 [x, y] 或 [x, y, 压力 0–1]，所在空间的局部坐标", xy)),
+                ("at", one_of("贴在卡哪里", &["top_left", "top_right", "bottom_left", "bottom_right", "top"])),
+                ("pos", pair("贴纸中心，代替 target")),
+                ("points", array("点 [x, y] 或 [x, y, 压力 0–1]", xy)),
                 ("brush", one_of("画笔；可省略", &strs(&draw_names().brushes))),
-                ("color", string(&format!("色板名（ink、{}）或 #rrggbb；ink 即墨色，一般省略；颜色只在荧光笔、水彩和贴纸的平涂里", draw_names().colors.join("、")))),
-                ("size", json!({ "type": "number", "description": "粗细，画笔本身粗细的倍数；一般省略" })),
-                ("alpha", json!({ "type": "number", "description": "透明度 0–1，乘画笔本身的透明度；一般省略" })),
-                ("parent", id("空间：框的实例 id，root 或省略 = 根空间。points、pos、from_xy、to_xy 是那个空间里的局部坐标；连着卡画的取卡所在的空间")),
-                ("region", id("区域 id 或名字；可省略，取卡所在的区域")),
+                ("color", string(&format!("ink、{} 或 #rrggbb，一般省略；只影响荧光笔、水彩、贴纸平涂", draw_names().colors.join("、")))),
+                ("size", json!({ "type": "number", "description": "画笔粗细的倍数，一般省略" })),
+                ("alpha", json!({ "type": "number", "description": "0–1，一般省略" })),
+                ("parent", id("框实例 id，root 或省略 = 根空间；连着卡画的取卡所在空间")),
+                ("region", id("白板，省略取卡所在的")),
                 ("members", array("跟着的实例 id（手画的圈）", json!({ "type": "string", "description": "实例 id" }))),
                 ("arrow", json!({ "type": "boolean", "description": "末端画箭头" })),
-                ("page", json!({ "type": "object", "description": "画在笔记编辑页上（编辑页手画落库用）：{ note, at, home }，points 相对挂点；给了就不画进白板" })),
+                ("page", json!({ "type": "object", "description": "编辑页手画：{ note, at, home }，points 相对挂点；给了不画进白板" })),
             ],
             &[],
         )

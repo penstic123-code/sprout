@@ -109,7 +109,7 @@ impl Link {
         let mut told = false;
         loop {
             if let Some(own) = self.held()? {
-                return answer(&own.engine, call).reply;
+                return answer(&own.engine, call, None).reply;
             }
             if let Some(reply) = ask(&self.name, &Msg::Call(call.clone()))? {
                 return reply;
@@ -121,6 +121,11 @@ impl Link {
                 Err(e) => return Err(e.to_string()),
             }
         }
+    }
+
+    /// 只问现在的主人，没有主人就回 None，绝不自己开库（`kb here`：发话钩子不能去抢库）。
+    pub fn ask_owner(&self, call: &Call) -> Result<Option<Value>, String> {
+        ask(&self.name, &Msg::Call(call.clone()))?.transpose()
     }
 
     /// 要在本进程拿着库做的事（kb-cli 的 chat、导入导出这类不是一次命令调用的）：自己开得了库就给库，主人在别的进程（有管道）回 None。
@@ -164,7 +169,7 @@ impl Link {
         let handler = move |msg: Value| {
             let held = own.lock().ok().and_then(|o| o.clone());
             match serde_json::from_value(msg) {
-                Ok(Msg::Call(call)) => (json!(held.map_or_else(|| Err("库已经让出去了，请重试".to_string()), |o| answer(&o.engine, &call).reply)), false),
+                Ok(Msg::Call(call)) => (json!(held.map_or_else(|| Err("库已经让出去了，请重试".to_string()), |o| answer(&o.engine, &call, None).reply)), false),
                 Ok(Msg::Yield) => (json!(Ok::<Value, String>(Value::Null)), true),
                 Err(e) => (json!(Err::<Value, String>(format!("看不懂的请求：{e}"))), false),
             }
