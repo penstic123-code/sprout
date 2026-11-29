@@ -226,13 +226,7 @@ impl Layers {
     fn stack(self, paper: usize, far: bool) -> (Vec<Prim>, Vec<Prim>) {
         let Layers { mut items, mut bodies, mut lines, mut tabs, mut top, drag, trays, mut inner } = self;
         let under = if far {
-            // 从后往前插：前面记的下标不变。
-            for &(space, at) in trays.iter().rev() {
-                if let Some(v) = inner.remove(&space) {
-                    bodies.splice(at..at, v);
-                }
-            }
-            lines.append(&mut bodies);
+            interleave(&mut lines, bodies, &trays, &mut inner);
             lines
         } else {
             bodies.append(&mut lines);
@@ -243,6 +237,22 @@ impl Layers {
         items.append(&mut top);
         (items, drag)
     }
+}
+
+/// 框底和框里的线归并进 `out`：每个框的线紧跟在它的框底后面（`trays` 按下标从小到大记着，框就是按画的先后记的）。
+/// 一遍搬完：逐框往中间插会把后面的整段框底挪一次，框数平方（上万个框时一帧上百毫秒）。
+fn interleave(out: &mut Vec<Prim>, bodies: Vec<Prim>, trays: &[(usize, usize)], inner: &mut HashMap<usize, Vec<Prim>>) {
+    out.reserve(bodies.len() + inner.values().map(Vec::len).sum::<usize>());
+    let mut rest = bodies.into_iter();
+    let mut taken = 0;
+    for &(space, at) in trays {
+        out.extend(rest.by_ref().take(at - taken));
+        taken = at;
+        if let Some(mut v) = inner.remove(&space) {
+            out.append(&mut v);
+        }
+    }
+    out.extend(rest);
 }
 
 impl Board {
