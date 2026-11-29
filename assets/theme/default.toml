@@ -365,10 +365,8 @@ ai_move = { ms = 360, ease = "std" }
 unfold  = { ms = 260, ease = "out_cubic" }
 # 聊天里嵌入的白板预览取到后淡入。
 reveal  = { ms = 240, ease = "out_cubic" }
-# 子白板（ui-redesign.md「白板编辑规矩」子白板）：进 = 镜头飞到框铺满（subboard_fly）再交叉淡化（subboard_fade）；
-# 退 = 交叉淡化，镜头同时飞回（两段时长相加）。双击框、Esc、点面包屑都走它（kb-app camera.rs、subboard.rs）。
-subboard_fly  = { ms = 320, ease = "std" }
-subboard_fade = { ms = 260, ease = "std" }
+# 镜头飞：飞到框、飞到全部、飞到一张卡（kb-app camera.rs）。
+camera_fly    = { ms = 320, ease = "std" }
 # 聚焦看：卡从板上飞到中间放大 / 飞回原位，墨色罩同时淡入淡出（kb-app focus_view.rs）。
 focus_view    = { ms = 280, ease = "std" }
 # 聚焦看里通过连接切换到另一张卡：旧卡向左淡出、新卡从右侧滑入（kb-app focus_view.rs）。
@@ -404,10 +402,13 @@ read_turn     = { ms = 420, ease = "out_cubic" }
 read_half     = { ms = 300, ease = "std" }
 excerpt_flash = { ms = 650, ease = "out_cubic" }
 
-# 进子白板：镜头先飞到框铺满露出来的白板，留白 fill = [上（路径）, 下（工具条）, 两边]；交叉淡化时旧白板放大 push 倍淡出（退回反过来）。
+# 镜头飞到框时装进露出来的白板，留白 fill = [上（位置栏）, 下（工具条）, 两边]。
 [camera]
 fill = [92, 84, 48]
-push = 1.14
+
+# 一张大地图（design/map.md）。here：位置栏认"在哪块区域里"的门槛（区域包含视口中心、屏上短边不小于视口短边的 here 倍）。
+[map]
+here = 0.5
 
 # 悬停：纸被拿起来一点——上浮 1、环境影加深，不变色、不加框。
 [state.hover]
@@ -3820,7 +3821,6 @@ opacity = "$o_dim"
 # （纸还是这张纸，子项照框里的位置摆成小纸、带线，字看得清才写）；open 以上摊开，一层层往里递归。hysteresis 是每道门槛的回差。
 # 目录卡上的封面照：框里有图时，名字下放框里第一张图（photo × 文字栏宽那么高，居中裁满；photo_fill 是图没解好时的占位）。
 # budget：屏幕上同时画的卡、目录卡、纸形最多几样，再展开就超的框收起（大的、已展开的先占）。
-# enter / exit：框盖满视口且短边是视口的 enter 倍 → 进入；当前框缩到视口的 exit 倍以下 → 退出（相机换算归界面）。
 [frame]
 radius     = "$r_region"
 dash       = [0, 0]
@@ -3839,8 +3839,6 @@ count      = { size = "$t_sub", weight = "$w_regular", color = "$ink3", opacity 
 tab        = { pad = ["$s2", "$s6"], chip = [18, 9], gap = "$s10", glyph = 16, back = "$desk", back_pad = ["$s8", "$s2"], back_radius = "$r_s" }
 # 框摊不摊只看里面的卡读不读得出（[lod] read，带回差 band），哪一层都一样，不看框自己多大（主人 2026-11-27）；budget 是一屏最多画几样。
 budget     = 400
-enter      = 1.15
-exit       = 0.35
 stack      = { name_min = 13, photo_fill = "$desk" }
 
 # 远看与收起封面参数：top = 照片占纸高比例，glyphs = 可选线图名，glyph = 线宽。

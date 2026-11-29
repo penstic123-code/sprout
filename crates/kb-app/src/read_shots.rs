@@ -172,7 +172,7 @@ impl<'a> Shot<'a> {
         view.center_on([150.0, 0.0]);
         view.pan[0] += view.size[0] * f64::from(theme.ui.read.split) / 2.0;
         let mut stage = Shooter::stage(view);
-        let board = stage.draw(&self.snap, theme, &plain(None), None, self.now).list;
+        let board = stage.draw(&self.snap, theme, &plain(None), self.now).list;
         let zen = self.read.zen();
         let pass = Pass { theme, input: &input, dpr: d, now: self.now, reduced: false, win, search: None, zen };
         let f = PageIn { area: layers::board_area(theme, None, win, d), now: self.now, root: Some(self.root), ..crate::shots::page_in(theme, &self.snap, &input, self.size) };

@@ -67,6 +67,7 @@
 
 ## 5. 镜头和导航（kb-app）
 
+- **已做（M1）**：下面几条里换层、进入、位置栏、`fit` 已照做；不在地图上的板（演示板、收集盒里的板）用 `Camera` 的 `sheet` 单独打开，直接切过去，Esc / "首页"关掉并回到打开前的地图镜头。返回栈、搜索区域组是 M2。
 - **camera.rs 只剩飞**：删 `path`、`pins`、`Switch`、`switched`、`follow`、`fly_in`、`fly_out`、`sync`、`chain`、`transform`、`back`、`space_of`、换坐标系（`Viewport::rebase` 只给小窗开窗那一次用，未核对还有没有别处）。留 `zoom_by`、`fly_to`、`jump_to`（改成只在根空间算）、`save` / `restore`（`Shot` 去掉 path）、`cancel`、`flying`。
 - **飞到区域**：新函数 `fit(inst)`：用 kb-layout `Spaces::convert` 把框换算到根空间的矩形，`fly_to` 装下（留白用已有 `[camera] fill`）。点区域名（`hit.rs name_at` 已有）、双击区域空地、点位置栏一段、搜索选中区域都走它。删右键 / 浮条的"进入"（`board_act.rs Act::Enter`）和选中区域右上角的进入钮（`float_bar/enter.rs` 的区域用法；文件本身还给聚焦看的"展开"用，留着）。
 - **位置栏**（`crumbs.rs` 改写）：每帧从镜头算：从根往里，取"包含视口中心、而且屏上短边不小于视口短边 `[map] here` 倍"的最深那一串区域（`[map] here` 进主题，先取 0.5，量过再定）。第一格照旧"首页"（点它飞到装下全部）。只读这一帧的 `opened`，不另查。

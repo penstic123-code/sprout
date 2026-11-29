@@ -139,7 +139,7 @@ impl SpaceView {
         for k in 0..items.len() {
             let parent = snap.instances[items[k].inst].parent.and_then(|p| at.get(&p)).and_then(|&p| items[p].frame);
             items[k].space = parent.unwrap_or(0);
-            // 根空间只收在地图上的（kb-domain board.rs `on_map`：演示板、架子上的不收）；它们自己的空间照建，相机经 path 打开。
+            // 根空间只收在地图上的（kb-domain board.rs `on_map`：演示板、架子上的不收）；它们自己的空间照建，相机单独打开（kb-app camera.rs `sheet`）。
             if items[k].space == 0 && !kb_domain::board::on_map(snap, &snap.instances[items[k].inst]) {
                 continue;
             }

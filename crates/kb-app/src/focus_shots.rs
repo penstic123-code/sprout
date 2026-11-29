@@ -1,7 +1,6 @@
-//! 聚焦看和子白板的离屏截图（`kb-app <库> --shots focus <目录>`，restyle-v3.md B4c）：两种窗口各一套——
+//! 聚焦看的离屏截图（`kb-app <库> --shots focus <目录>`，restyle-v3.md B4c）：两种窗口各一套——
 //! 卡片级对着框里一张卡，聚焦看飞到四分之一时长一张（`flip`，缓动先快，这时已走了大半）、停稳一张（`open`）、在卡上打字一张（`edit`）；
-//! 再在根空间双击那个框：镜头飞完、交叉淡化走到一半一张（`sub-in`），Esc 退回、淡化走到一半一张（`sub-out`）。
-//! 每帧的步骤和窗口一样：白板（stage.rs，画完把图元交回 `keep`，交叉淡化要上一帧）→ kb-ui 一帧里聚焦看那一层（focus_view.rs）→ 合成。
+//! 每帧的步骤和窗口一样：白板（stage.rs）→ kb-ui 一帧里聚焦看那一层（focus_view.rs）→ 合成。
 
 use std::{collections::HashSet, sync::Arc, time::Duration};
 
@@ -60,20 +59,6 @@ pub fn run(c: &Env) {
         }
         sh.keys(vec![Event::Text("就是这样，".into())]);
         sh.shoot(&mut s, &format!("{tag}-edit"));
-
-        // 子白板：回根空间、框整个看得见，双击它飞进去。
-        let mut sh = Shot::new(&theme, snap, &cull, size);
-        sh.stage.view.zoom = 0.3;
-        sh.stage.view.center_on(cull.spaces.pos_in(snap, cull.spaces.at[&frame], 0));
-        sh.settle();
-        let area = sh.area();
-        sh.stage.fly_in(frame, area, None, sh.now, &theme);
-        sh.run_for(theme.transition("subboard_fly").ms as f64 / 1000.0 + half("subboard_fade"));
-        sh.shoot(&mut s, &format!("{tag}-sub-in"));
-        sh.settle();
-        sh.stage.fly_out(0, area, None, sh.now, &theme);
-        sh.run_for(half("subboard_fade"));
-        sh.shoot(&mut s, &format!("{tag}-sub-out"));
     }
 }
 
@@ -89,14 +74,16 @@ impl<'a> Shot<'a> {
         [0.0, 0.0, self.stage.view.size[0], self.stage.view.size[1]]
     }
 
-    /// 进卡所在的框，以卡片级（缩放 1）对着它偏左上一点（飞到中间的路看得出来）、选中它。
+    /// 飞到卡所在的框，再以卡片级（缩放 1）对着它偏左上一点（飞到中间的路看得出来）、选中它。
     fn into_card(&mut self, frame: Id, inst: &Instance) {
         let area = self.area();
         self.settle();
-        self.stage.fly_in(frame, area, None, self.now, self.theme);
+        self.stage.fit(frame, area, self.now, self.theme);
         self.settle();
         self.stage.view.zoom = 1.0;
-        self.stage.view.center_on([inst.pos[0] + 320.0, inst.pos[1] + 140.0]);
+        let c = self.stage.board.drawn().expect("缓存已换上");
+        let at = crate::camera::placed(c, c.spaces.at[&inst.id], None).0;
+        self.stage.view.center_on([at[0] + 320.0, at[1] + 140.0]);
         self.selected = [inst.id].into();
         self.settle();
     }
@@ -107,13 +94,13 @@ impl<'a> Shot<'a> {
         self.focus.open(inst.id, inst.node, from);
     }
 
-    /// 一帧：白板 + 聚焦看那一层。返回合成好的清单（存图后交回 `keep`）和聚焦看还忙不忙。
+    /// 一帧：白板 + 聚焦看那一层。返回合成好的清单和聚焦看还忙不忙。
     fn step(&mut self) -> (DrawList, bool) {
         let theme = self.theme;
         self.stage.take_built();
-        self.stage.begin(None, self.now, false);
+        self.stage.begin(self.now, false);
         let ui = kb_scene::Ui { selected: &self.selected, hidden: self.focus.hidden(), ..plain(None) };
-        let frame = self.stage.draw(self.snap, theme, &ui, None, self.now);
+        let frame = self.stage.draw(self.snap, theme, &ui, self.now);
         let [w, h] = [self.stage.view.size[0] as f32, self.stage.view.size[1] as f32];
         let input = Input::default();
         let dpr = self.stage.view.dpr as f32;
@@ -129,10 +116,9 @@ impl<'a> Shot<'a> {
         (list, busy)
     }
 
-    /// 画一帧、交回（和窗口一样每帧都交，交叉淡化才有上一帧）。每帧停一下：页在后台取，真窗口里两帧之间也有这么久。
+    /// 画一帧。每帧停一下：页在后台取，真窗口里两帧之间也有这么久。
     fn tick(&mut self) -> bool {
-        let (list, busy) = self.step();
-        self.stage.keep(list);
+        let (_, busy) = self.step();
         std::thread::sleep(Duration::from_millis(4));
         busy
     }
@@ -163,6 +149,5 @@ impl<'a> Shot<'a> {
     fn shoot(&mut self, s: &mut Shooter, name: &str) {
         let (list, _) = self.step();
         s.save(name, &list, [self.stage.view.size[0] as u32, self.stage.view.size[1] as u32]);
-        self.stage.keep(list);
     }
 }

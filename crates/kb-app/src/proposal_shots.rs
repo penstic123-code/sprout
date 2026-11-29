@@ -16,7 +16,7 @@ pub fn run(c: &Env) {
         for zoom in [0.4, 0.7, 1.2] {
             let v = s.view(size, zoom);
             let mut stage = Shooter::stage(v);
-            stage.draw(snap, &theme, &plain(None), None, 0.0);
+            stage.draw(snap, &theme, &plain(None), 0.0);
             let board = &stage.board;
             // 画面中间一格格点下看得见的卡（每格取最上面那张，去重），离中心最近的 8 个：前 4 个一条提议，后 4 个一条。
             let (w, h) = (v.size[0] as f32, v.size[1] as f32);
@@ -34,8 +34,8 @@ pub fn run(c: &Env) {
             let message = nodes[0];
             let proposals = [Proposed { key: (message, 0), members: nodes[..half].to_vec(), label: String::new() }, Proposed { key: (message, 1), members: nodes[half..].to_vec(), label: String::new() }];
             let ui = Ui { proposals: &proposals, ..plain(None) };
-            stage.draw(snap, &theme, &ui, None, 0.0);
-            let mut list = stage.draw(snap, &theme, &ui, None, 0.0).list;
+            stage.draw(snap, &theme, &ui, 0.0);
+            let mut list = stage.draw(snap, &theme, &ui, 0.0).list;
             let (input, dpr) = (Input::default(), size.2 as f32);
             let mut bar = ProposalBar::default();
             let mut st = kb_ui::UiState::default();

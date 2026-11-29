@@ -82,8 +82,10 @@ pub struct Theme {
     /// [frame.look.<名>]：框的皮肤，加载时已和 [frame] 合好（load.rs）；实例覆盖的 `frame` 选哪一套（Theme::frame_for）。
     #[serde(skip)]
     pub frame_looks: HashMap<String, Frame>,
-    /// [camera]：相机飞进框时的取景。
+    /// [camera]：相机飞到框时的取景。
     pub camera: CameraRule,
+    /// [map]：一张大地图的位置栏。
+    pub map: MapRule,
     /// [float_bar]：浮条每颗钮展开后列哪些选项（名字，顺序就是屏上的顺序）。
     pub float_bar: FloatBar,
     /// [toolbar]：白板底部工具条悬停小签上的名字、"卡片"钮样式菜单里各卡面的名字（kb-app toolbar.rs）。
@@ -181,13 +183,18 @@ impl PadStep {
     }
 }
 
-/// [camera]：进子白板时镜头先飞到框铺满露出来的白板，四周留白 fill = [上, 下, 两边]（逻辑像素）；
-/// 再交叉淡化，旧白板放大 push 倍淡出（退回时反过来缩小同样倍数）。
+/// [camera]：镜头飞到框时装进露出来的白板，四周留白 fill = [上, 下, 两边]（逻辑像素）。
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CameraRule {
     pub fill: [f64; 3],
-    pub push: f32,
+}
+
+/// [map]：一张大地图（design/map.md）。here：位置栏认"在哪块区域里"的门槛——区域包含视口中心、屏上短边不小于视口短边的 here 倍。
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MapRule {
+    pub here: f32,
 }
 
 /// [frame]：枢纽展开的框和收起的卡（design/space.md 规则 1–3、7；样子归这里，几何在设置 `[space]`）。
@@ -223,9 +230,6 @@ pub struct Frame {
     /// 框摊不摊不看框自己多大，只看里面的卡读不读得出（[lod] read，kb-scene walk.rs）。
     /// 屏幕上同时画的卡、目录卡最多几样：再展开就超的框收起，之后不再展开别的框。
     pub budget: f32,
-    /// 一个框的屏幕矩形盖满视口、短边是视口的 enter 倍以上 → 报进入；当前框的内容缩到视口的 exit 倍以下 → 报退出。
-    pub enter: f32,
-    pub exit: f32,
     pub stack: FrameStack,
     /// 封面比例与线图配置（[frame.cover]）。
     pub cover: FrameCover,
@@ -234,9 +238,6 @@ pub struct Frame {
     /// 材质纹样（白板、黑板、方格纸、横线纸、软木）：画在框底上、卡下面（kb-scene surface.rs）；不写就是平纸。
     #[serde(default, deserialize_with = "crate::style::surface_style")]
     pub surface: crate::SurfaceStyle,
-    /// 白板封面模式（实例覆盖 `cover`）：None = 板内首图，Some("text") = 仅文字大标题，Some("files/...") = 自定义大图（frame_for 填）。
-    #[serde(skip)]
-    pub cover_mode: Option<String>,
     /// 名字签前一枚固定记号（皮肤自带，不是用户挑的封面）：演示板的星芒（[frame.look.ai_demo]）。写了就压过封面线图画在那个位置。
     #[serde(default)]
     pub mark: Option<FrameMark>,
@@ -1091,7 +1092,6 @@ impl Theme {
     pub fn frame_for(&self, own: Option<&NodePatch>) -> Frame {
         let mut f = own.and_then(|p| p.frame.as_deref()).and_then(|n| self.frame_looks.get(n)).unwrap_or(&self.frame).clone();
         let Some(p) = own else { return f };
-        f.cover_mode.clone_from(&p.cover);
         if let Some(c) = &p.fill {
             f.fill = match &p.tint {
                 Some(t) => ColorRef::Rgba(self.color(c, Some(t))),

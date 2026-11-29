@@ -183,9 +183,6 @@ impl FloatBar {
             self.stable_rect = Some(raw_rect);
             raw_rect
         };
-        if self.sel.mode == Mode::Frames && self.sel.single.is_some() {
-            enter::button(ui, theme, id("enter"), sel_rect, kb_ui::Icon::Enter, d);
-        }
         let st = theme.ui_style("float_bar", &[]);
         // size[0]：顶上留多少（不贴导航）；size[1]：离选中物多远。
         let (pad, reserve, gap) = (st.padding * d, st.size[0] * d, st.size[1] * d);
@@ -548,8 +545,6 @@ impl FloatBar {
                         self.hsv = self.current_hsv(theme);
                     } else if i == id("pad") {
                         self.level = Some(Group::Pad);
-                    } else if i == id("enter") {
-                        out.push(Out::Act(Act::Enter));
                     } else if i == id("cover_pick") {
                         out.push(Out::PickCover);
                     } else if let Some(k) = (0..self.edits.len()).find(|k| i == id("opt").part(&k.to_string())) {

@@ -1,4 +1,4 @@
-//! 白板页面各层画完后的意图分发：浮条、右键菜单、底部工具条、建议线按钮、提议按钮、面包屑、搜索浮层、右上角工具条（聚焦、树状图）、聊天栏。
+//! 白板页面各层画完后的意图分发：浮条、右键菜单、底部工具条、建议线按钮、提议按钮、位置栏、搜索浮层、右上角工具条（聚焦、树状图）、聊天栏。
 //! 一帧只有一个 kb-ui `Ui`，事件都在同一份 `Output` 里；每层只认自己 id 的事件、报"点了什么"（各自的 handle），
 //! 这里把它变成命令、镜头动作或页面状态的改动。
 
@@ -91,8 +91,8 @@ impl BoardPage {
         cx.out.send(Request::Act("update_sheet", args));
     }
 
-    /// 这一帧画完后：建议线、提议、面包屑、新建卡、工具条、搜索、要预览的历史版本、聊天栏。crumb_path：左上角面包屑展示的白板层级路径。
-    pub fn intents(&mut self, cx: &mut Cx, out: &Output, send_key: bool, crumb_path: &[kb_domain::Id], tool: Option<toolbar::Act>) {
+    /// 这一帧画完后：建议线、提议、位置栏、新建卡、工具条、搜索、要预览的历史版本、聊天栏。
+    pub fn intents(&mut self, cx: &mut Cx, out: &Output, send_key: bool, tool: Option<toolbar::Act>) {
         if let Some(files) = self.files.take() {
             self.drop_files(cx, files, false);
         }
@@ -125,8 +125,8 @@ impl BoardPage {
         if let Some((key, accept)) = self.props.handle(&out.events) {
             cx.out.send(Request::resolve(key, accept));
         }
-        if let Some(level) = self.crumbs.handle(&out.events, crumb_path.len()) {
-            self.crumb_go(cx, level, crumb_path);
+        if let Some(level) = self.crumbs.handle(&out.events, self.place.len()) {
+            self.crumb_go(cx, level, &self.place.clone());
         }
         if let Some(it) = tool {
             self.tool(cx, it);

@@ -73,7 +73,7 @@ pub fn run(c: &Env) {
             view.pan[0] += area[0] as f64 / 2.0;
         }
         let mut stage = Shooter::stage(view);
-        let base = stage.draw(snap, &theme, &plain(None), None, 0.0).list;
+        let base = stage.draw(snap, &theme, &plain(None), 0.0).list;
         for c in &cases {
             let mut sk = Sketcher::default();
             (sk.tool, sk.brush, sk.color, sk.pen) = (c.tool, c.brush.into(), c.color.map(String::from), Pen::read(&c.pen));

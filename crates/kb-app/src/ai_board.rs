@@ -1,5 +1,5 @@
 //! 白板这边的 AI 演示（design/ai-demo.md「镜头跟随」「指点」「目标白板」）：只管镜头的状态和规则，画在 ai_board_view.rs。
-//! - 镜头：这一轮第一次出现步骤块（目标板有了）时记下当前路径和视口、切到那块板：演示板、子白板经相机路径进框，
+//! - 镜头：这一轮第一次出现步骤块（目标板有了）时记下当前镜头、切到那块板：框走 camera.rs `open`（演示板单独打开，地图上的子白板飞过去），
 //!   根空间的白板（主白板、别的区域）回根空间对准它（nav.rs `fit_region`；已经看着它就不动）。
 //!   这一轮结束：演示板还原到开讲前（用户自己离开了那块板就不拽回去）；普通白板留在那里，板上那条「AI 改了 N 张」要人看。
 //! - 跟随：板里每来一张新卡，还在白板露出来的那块里就不动；出了边才平移一次，只移到刚好看得见，不缩放。
@@ -75,7 +75,8 @@ impl AiBoard {
             self.follow = true;
             self.seen = inside(snap, space).collect();
             match space {
-                Space::Frame { frame, .. } if stage.camera.here() != Some(frame) => stage.camera.open(frame, f64::from(theme.ai_demo.fill), area, &mut stage.view, c),
+                // 开着的就是这块单独的板时不重摆镜头。
+                Space::Frame { frame, .. } if stage.camera.here() != Some(frame) => stage.camera.open(frame, f64::from(theme.ai_demo.fill), area, &mut stage.view, c, now, theme),
                 Space::Root(region) if stage.camera.here().is_some() || crate::nav::region_here(snap, stage, area[0]) != Some(region) => {
                     crate::nav::fit_region(stage, snap, theme, geometry, region, area[0]);
                 }
@@ -83,12 +84,13 @@ impl AiBoard {
             }
         }
         let Some((shot, space)) = self.saved.clone() else { return };
-        // 这块板此刻是不是还是当前空间（演示板、子白板：在它的框里；根空间的白板：在根空间）。
-        let on = |cam: &crate::camera::Camera| cam.here() == space.parent();
+        // 这块板此刻是不是还在当前空间里（单独打开的板：开着它；主地图上的：在地图上）。
+        let sheet = space.parent().and_then(|f| crate::camera::sheet_of(snap, f));
+        let on = |cam: &crate::camera::Camera| cam.here() == sheet;
         if !running {
             // 讲完：演示板还在看着就回到开讲前的镜头（用户自己走开了就不拽回去）；普通白板留着（板上那条「AI 改了 N 张」要人看）。
             let demo = space.parent().and_then(|f| snap.instance(f)).is_some_and(|f| snap.nodes.get(&f.node).is_some_and(kb_domain::demo::is_demo));
-            if demo && stage.camera.path().iter().any(|f| Some(*f) == space.parent()) {
+            if demo && on(&stage.camera) {
                 stage.camera.restore(&shot, &mut stage.view, snap);
             }
             self.saved = None;
@@ -97,9 +99,10 @@ impl AiBoard {
         let new: Vec<Id> = inside(snap, space).filter(|i| !self.seen.contains(i)).collect();
         self.seen.extend(&new);
         let (Some(&last), true, Some(c)) = (new.last(), self.follow && on(&stage.camera), stage.board.drawn()) else { return };
-        let (Some(&k), Some(i)) = (c.spaces.at.get(&last), snap.instance(last)) else { return };
-        let h = c.spaces.items[k].size.map(|v| v / 2.0);
-        let (a, b) = (stage.view.to_screen([i.pos[0] - h[0], i.pos[1] - h[1]]), stage.view.to_screen([i.pos[0] + h[0], i.pos[1] + h[1]]));
+        let Some(&k) = c.spaces.at.get(&last) else { return };
+        let (pos, size) = crate::camera::placed(c, k, stage.camera.here());
+        let h = size.map(|v| v / 2.0);
+        let (a, b) = (stage.view.to_screen([pos[0] - h[0], pos[1] - h[1]]), stage.view.to_screen([pos[0] + h[0], pos[1] + h[1]]));
         // 出了边才挪，只挪到刚好看得见（比露出来的那块还大就对齐左上）。
         let shift = |lo: f64, hi: f64, a0: f64, a1: f64| if lo < a0 || hi - lo > a1 - a0 { a0 - lo } else if hi > a1 { a1 - hi } else { 0.0 };
         let d = [shift(a[0], b[0], area[0], area[2]), shift(a[1], b[1], area[1], area[3])];

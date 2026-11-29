@@ -125,9 +125,9 @@ impl<'a> Shot<'a> {
     fn step(&mut self) -> (DrawList, bool) {
         let theme = self.theme;
         self.stage.take_built();
-        self.stage.begin(None, self.now, false);
+        self.stage.begin(self.now, false);
         let ui = kb_scene::Ui { hidden: self.play.hidden(), ..plain(None) };
-        let frame = self.stage.draw(self.snap, theme, &ui, None, self.now);
+        let frame = self.stage.draw(self.snap, theme, &ui, self.now);
         let [w, h] = [self.stage.view.size[0] as f32, self.stage.view.size[1] as f32];
         let input = Input::default();
         let dpr = self.stage.view.dpr as f32;
@@ -156,8 +156,7 @@ impl<'a> Shot<'a> {
     }
 
     fn tick(&mut self) -> bool {
-        let (list, busy) = self.step();
-        self.stage.keep(list);
+        let (_, busy) = self.step();
         std::thread::sleep(Duration::from_millis(4));
         busy
     }
@@ -177,6 +176,5 @@ impl<'a> Shot<'a> {
     fn shoot(&mut self, s: &mut Shooter, name: &str) {
         let (list, _) = self.step();
         s.save(name, &list, [self.stage.view.size[0] as u32, self.stage.view.size[1] as u32]);
-        self.stage.keep(list);
     }
 }

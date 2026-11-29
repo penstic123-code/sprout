@@ -3,7 +3,7 @@
 
 use crate::{demo, Id, Instance, Node, Snapshot};
 
-/// 用户新建子白板（空框）的枢纽卡 kind；空着时 kb-layout 也把它当框画出来，可拖卡进去、可双击飞进去。
+/// 用户新建子白板（空框）的枢纽卡 kind；空着时 kb-layout 也把它当框画出来，可拖卡进去、可双击飞过去。
 pub const KIND: &str = "group";
 
 /// 实例在不在主地图上（design/map.md R1），只在这里判断：建根空间、找空位、数卡都调它。

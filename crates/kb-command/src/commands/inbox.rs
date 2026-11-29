@@ -101,7 +101,7 @@ fn boards(snap: &Snapshot, default_board: &str) -> Vec<Value> {
             draft.then(|| (r, json!({ "region": r, "name": region.name, "count": notes.len(), "first": nodes[0], "ts": ts(r), "book": book })))
         })
         .collect();
-    // AI 演示板（design/ai-demo.md）：没保留的一块一条，不管里面是不是草稿；frame 是它的框实例，点开经相机路径进去。
+    // AI 演示板（design/ai-demo.md）：没保留的一块一条，不管里面是不是草稿；frame 是它的框实例，点开单独打开。
     for node in snap.nodes.values().filter(|n| kb_domain::demo::is_demo(n)) {
         let Some(f) = snap.instances.iter().find(|i| i.node == node.id) else { continue };
         let inside: Vec<Id> = snap.instances.iter().filter(|i| i.parent == Some(f.id)).map(|i| i.node).collect();

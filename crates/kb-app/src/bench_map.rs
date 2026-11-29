@@ -80,7 +80,7 @@ impl Run<'_> {
         self.stage.take_built();
         let none = HashSet::new();
         let ui = Ui { selected: drag.map_or(&none, |d| d.0), drag, ..Default::default() };
-        let list = self.stage.draw(&self.snap, self.theme, &ui, None, self.frame_no as f64 / 60.0).list;
+        let list = self.stage.draw(&self.snap, self.theme, &ui, self.frame_no as f64 / 60.0).list;
         let tb = Instant::now();
         self.renderer.render(self.device, self.queue, &list, &self.target, self.size);
         let t1 = Instant::now();

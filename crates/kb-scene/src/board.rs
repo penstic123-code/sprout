@@ -123,10 +123,6 @@ pub struct Frame {
     pub edit: Option<EditBox>,
     /// 还有过渡在跑：调用方继续请求重绘；否则静止不刷新。
     pub animating: bool,
-    /// 有个展开的框盖满了视口：界面该进到这个框里（换坐标系，画面不跳）。
-    pub enter: Option<Id>,
-    /// 当前框缩到放得下以下：界面该退到上一层。
-    pub exit: bool,
 }
 
 /// 这一帧各遍都读的：缓存里的快照和空间、视口、主题、界面状态，和由它们定下的级别、远看档、悬停。
@@ -378,7 +374,7 @@ impl Board {
         }
     }
 
-    /// here：当前空间（框的实例 id；None = 根空间），唯一来源是界面的相机路径（design/space-build.md「相机和路径」）。
+    /// here：当前空间（框的实例 id；None = 根空间），唯一来源是界面的相机（kb-app camera.rs `here`）。
     /// ui：界面的临时状态（悬停、选中、拖动预览、框选、编辑）。now：秒。
     /// snap 是最新的快照：缓存按它重建，做好之前画的是缓存里那份。
     pub fn frame(&mut self, snap: &Arc<Snapshot>, view: &Viewport, here: Option<Id>, theme: &Theme, ui: &Ui, now: f64) -> Frame {
@@ -402,13 +398,11 @@ impl Board {
         let paper_len = layers.items.len();
         // 第一份缓存还没做好（刚打开）：先只画纸。
         let Some(cull) = self.cull.clone() else {
-            return Frame { list: DrawList { background: theme.global.background.0, items: layers.items }, drag: Vec::new(), edit: None, animating: true, enter: None, exit: false };
+            return Frame { list: DrawList { background: theme.global.background.0, items: layers.items }, drag: Vec::new(), edit: None, animating: true };
         };
         let (snap, sp) = (&*cull.snap, &cull.spaces);
-        // 当前框没了（删掉、合并、撤销）：报退出，界面退回上一层；这一帧先画根空间。
-        let found = here.map(|id| sp.at.get(&id).and_then(|&k| sp.items[k].frame));
-        let lost = found == Some(None);
-        let cur = found.flatten().unwrap_or(0);
+        // 当前框没了（删掉、撤销）：先画根空间（相机换上这份缓存时自己回地图，camera.rs `sync`）。
+        let cur = here.and_then(|id| sp.at.get(&id)).and_then(|&k| sp.items[k].frame).unwrap_or(0);
         // 远看三档按当前空间里卡片正文的屏上像素（逻辑像素）定，整块白板同一档（样张也是一起切）：框里的卡和散卡同一个大小
         // （设置 [space] scale = 1），不用逐张判。框什么时候收成一块另按框里的卡标题逐框判（walk.rs）。
         let far = lod::far(sp.body as f64 * zoom, &theme.lod, self.far);
@@ -495,22 +489,10 @@ impl Board {
         // 编辑记号盖在最上面：区域和文件夹的选中框、对齐线、框选框、手柄、尺寸小签。
         marks::paint(&mut items, &ui.marks, ui.selected, &self.hits.index, snap, sp, theme, dpr);
         reach(&mut self.phase, Phase::Hit);
-        // 当前框的内容缩到视口的 exit 倍以下，或者当前框没了：报退出。
-        // 缩到最远（zoom_min）也退出、也不进：大框在最远时仍可能大于 exit 倍，不退就再也缩不出去（"深层摊开"卡死在第一层）；
-        // 最远时不进，免得极大的框在外面又盖满视口、一退一进来回跳。
-        let scale = sp.config.geometry.scale;
-        let floor = zoom <= theme.view.zoom_min;
-        let exit = lost
-            || sp.spaces[cur].owner.is_some_and(|o| {
-                let z = sp.items[o].size;
-                let (w, h) = (z[0] / scale * zoom * dpr as f64, z[1] / scale * zoom * dpr as f64);
-                floor || (w / screen[2] as f64).max(h / screen[3] as f64) < theme.frame.exit as f64
-            });
         self.opened = shown.release();
         let animating = self.cards.sweep() | self.edge_sel.sweep() | self.pull.sweep() | self.walk.unfold.sweep() | waiting;
         reach(&mut self.phase, Phase::Rest);
-        // 仅允许通过进入按钮进入子空间，缩放放大不再自动切入子空间。
-        Frame { list: DrawList { background: theme.global.background.0, items }, drag, edit: laid.edit, animating, enter: None, exit }
+        Frame { list: DrawList { background: theme.global.background.0, items }, drag, edit: laid.edit, animating }
     }
 }
 
