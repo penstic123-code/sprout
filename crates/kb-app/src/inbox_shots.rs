@@ -40,6 +40,9 @@ pub fn run(c: &Env) {
     sh.shoot(&mut s, "1280x800-fold-c");
     let mut sh = Shot::new(&theme, SIZES[0], snap, Group::Topics);
     sh.shoot(&mut s, "1280x800-topics");
+    // 指针停在没拉开的第三格上：静置 / 悬停 / 拉开三种抽屉面同在一张图里。
+    sh.pointer = Some([870.0, 300.0]);
+    sh.shoot(&mut s, "1280x800-topics-hover");
 }
 
 struct Shot<'a> {
@@ -49,6 +52,8 @@ struct Shot<'a> {
     inbox: InboxPage,
     snap: Arc<Snapshot>,
     now: f64,
+    /// 截图时指针停在哪（None = 没有指针）。
+    pointer: Option<[f32; 2]>,
 }
 
 impl<'a> Shot<'a> {
@@ -61,7 +66,7 @@ impl<'a> Shot<'a> {
         let (data, last) = fake(group);
         inbox.fill(data, last, 0);
         let pane = ChatPane { inbox_count: Some(1), ..ChatPane::default() };
-        Shot { theme, size, cover: Rig::new(nav, pane), inbox, snap, now: 0.0 }
+        Shot { theme, size, cover: Rig::new(nav, pane), inbox, snap, now: 0.0, pointer: None }
     }
 
     fn step(&mut self, input: &Input) -> (kb_scene::DrawList, bool) {
@@ -75,12 +80,13 @@ impl<'a> Shot<'a> {
     }
 
     fn shoot(&mut self, s: &mut Shooter, name: &str) {
+        let input = Input { pointer: self.pointer, ..Input::default() };
         for _ in 0..120 {
-            if !self.step(&Input::default()).1 {
+            if !self.step(&input).1 {
                 break;
             }
         }
-        let (list, _) = self.step(&Input::default());
+        let (list, _) = self.step(&input);
         s.save(name, &list, [self.size.0, self.size.1]);
     }
 }

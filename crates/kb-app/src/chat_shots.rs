@@ -91,6 +91,14 @@ pub fn run(c: &crate::shots::Env) {
         hist.latest.insert(1);
         shoot(s, &snap, theme, size, &format!("embed-history-now-{tag}"), &mut hist, &[]);
 
+        // 内容比面板高、指针停在面板右缘附近：滚动条该露出来、贴着面板边。
+        let mut tall = ChatPane { ai: ai.clone(), entries: pane.entries.clone(), ..ChatPane::default() };
+        tall.entries.extend([Entry::User(ASK.into()), Entry::Ai(ANSWER.into())].iter().cycle().take(12).cloned());
+        let (win, d) = ([size.0 as f32, size.1 as f32], size.2 as f32);
+        let panel = crate::layers::chat_panel(theme, tall.side(theme).unwrap_or(0.0), win, d);
+        let near = Input { pointer: Some([panel[2] - 4.0 * d, (panel[1] + panel[3]) / 2.0]), ..Input::default() };
+        shoot_in(s, &snap, theme, size, &format!("chat-scrollbar-{tag}"), &mut tall, &[], &[near.clone(), near.clone(), near.clone(), near]);
+
         let mut mid = ChatPane { ai: ai.clone(), session: pane.session.clone(), entries: pane.entries.clone(), ..ChatPane::default() };
         mid.entries.push(Entry::User("再讲讲损失函数".into()));
         // 只取第一个事件就画：后面的（Done）还在通道里，界面看起来正在流式。
