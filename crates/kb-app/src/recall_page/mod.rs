@@ -23,7 +23,7 @@ use kb_domain::Id;
 use kb_motion::Motion;
 use kb_scene::draw::{Align, Prim, Rect};
 use kb_theme::Theme;
-use kb_ui::{Event, Flags, Icon, Ui, geom::contains};
+use kb_ui::{Cursor, Event, Flags, Icon, Ui, geom::contains};
 use serde_json::{Value, json};
 
 pub use data::{Card, Deck, DeckKey, Decks};
@@ -477,6 +477,9 @@ impl Overlay for Recall {
                 }
             }
             let dragging_card = self.drag_card.as_ref().is_some_and(|dc| dc.dragging);
+            if dragging_card && f.input.down {
+                ui.cursor_hold(Cursor::Grabbing);
+            }
             let drag_from_deck = self.drag_card.as_ref().map(|dc| dc.from_deck);
 
             // 左栏文件夹（仅真实卡包，不含未分类）：悬停预览对应卡包，单击进卡包，右键改名/换封面/换色/删除。
@@ -509,7 +512,8 @@ impl Overlay for Recall {
                             drop_target = Some(did);
                         }
                     }
-                    ui.button_as(id("folder").child(i), r, None, "", "recall_hit", Flags::default());
+                    // 文件夹的浮起由下面的 lift 轨道管（拖卡进来时也要抬）。
+                    ui.hit(id("folder").child(i), r, "recall_folder", Flags::default(), Cursor::Hand);
                     if !dragging_card && f.input.context && on && k.key.is_some() {
                         let pt = over_folders.unwrap_or([r[0], r[1]]);
                         open_deck_ctx = Some(([pt[0], pt[1], pt[0], pt[1]], k.clone()));
@@ -578,11 +582,11 @@ impl Overlay for Recall {
 
             let mut head_out = Vec::new();
             floats::draw_head(&mut head_out, theme, &mut self.measure, &deck, p.side, d);
-            ui.prims(head_out);
 
             let back_btn_w = if deck.key.is_some() { 82.0 * d } else { 0.0 };
             let head_hit = [spots.head[0], spots.head[1], (spots.head[2] - back_btn_w).max(spots.head[0]), spots.head[3]];
-            ui.button_as(id("float_head"), head_hit, None, "", "recall_hit", Flags::default());
+            ui.button_as(id("float_head"), head_hit, None, "", "hit_row", Flags::default());
+            ui.prims(head_out);
             if deck.key.is_some() {
                 let bh = 24.0 * d;
                 let by = spots.head[1] + (band - bh) / 2.0;
@@ -607,8 +611,9 @@ impl Overlay for Recall {
 
             // 右栏卡片点按 / 右键 / 按下起拖。
             let over_side = active_ptr.filter(|q| ui.top(*q) == COVER && contains(p.side, *q));
+            let mut hot = Vec::with_capacity(spots.cards.len());
             for (i, &(r, nid)) in spots.cards.iter().enumerate() {
-                ui.button_as(id("float_card").child(i), r, None, "", "recall_hit", Flags::default());
+                hot.push(ui.hit(id("float_card").child(i), r, "recall_float", Flags::default(), Cursor::Arrow));
                 if let Some(pt) = over_side
                     && contains(r, pt)
                 {
@@ -645,7 +650,7 @@ impl Overlay for Recall {
 
             let dragging_node = self.drag_card.as_ref().filter(|dc| dc.dragging).map(|dc| dc.card.node);
             let mut cur_prims = Vec::new();
-            floats::draw_cards(&mut cur_prims, theme, &deck, &filtered_cards, p.side, extra_top, dragging_node, f.unix, d);
+            floats::draw_cards(&mut cur_prims, theme, &deck, &filtered_cards, p.side, extra_top, dragging_node, &hot, f.unix, d);
             if dragging_node.is_none() {
                 self.last_float_prims = cur_prims.clone();
             }

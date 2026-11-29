@@ -7,7 +7,7 @@
 use std::path::PathBuf;
 
 use kb_scene::pencil::Pen;
-use kb_ui::{Icon, geom::contains};
+use kb_ui::{Cursor, Icon, geom::contains};
 use kb_domain::Id;
 use kb_motion::Motion;
 use kb_scene::draw::{Paint, Prim, Rect};
@@ -124,6 +124,7 @@ impl Shelf {
             let cx = (f.area[0] + f.area[2]) / 2.0;
             let floor = f.area[1] + (f.area[3] - f.area[1]) * r.floor;
             let slot = [cx - w / 2.0, floor - h, cx + w / 2.0, floor];
+            ui.cursor_over(slot, Cursor::Hand);
             let (s, mut edge) = (theme.ui_style("read_slot", &[]), Vec::new());
             Pen { pencil: &theme.pencil, color: s.stroke.color.0, width: s.stroke.width * d, dpr: d, seed: 0 }.border(&mut edge, slot, s.radius * d, d, false, s.size);
             ui.prims(edge);
@@ -141,6 +142,7 @@ impl Shelf {
         for (k, b) in books.iter().enumerate() {
             let bg = r.spines[k % r.spines.len()];
             paint(ui, theme, b, rects[k], turns[k], bg, d);
+            ui.cursor_over(rects[k], Cursor::Hand);
         }
 
         // 悬停转成封面朝前时，底下只留轻量的页数提示（去掉「开始读」钮，改为双击任意书直接打开）。

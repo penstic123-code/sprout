@@ -110,11 +110,6 @@ impl ReadPage {
         Some((&r.book.title, r.target.clone()))
     }
 
-    /// 指针是否在阅读区右边缘可拖拽处（窗口据此切换左右双箭头光标）。
-    pub fn on_edge_grip(&self) -> bool {
-        self.open && self.reading.as_ref().is_some_and(Reading::on_edge_grip)
-    }
-
     /// 当前阅读区分屏宽度占比（0.26..=1.0）。
     pub fn split_ratio(&self, default: f32) -> f32 {
         self.reading.as_ref().map_or(default, |r| r.split_ratio(default))

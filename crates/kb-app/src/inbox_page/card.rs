@@ -252,6 +252,8 @@ pub struct Paint<'a> {
     pub tint: Option<&'a str>,
     pub now: i64,
     pub tray: bool,
+    /// 去处色签被指着时垫的一层底（过渡中的当前色）；签不是钮时 None。
+    pub chip: Option<kb_scene::draw::Color>,
 }
 
 /// 画一张卡。
@@ -267,6 +269,9 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, w: &What, p: &Paint, d: f32) {
     text(out, theme, l.time, l.rect[2] - l.time[0], &when(w.ts(), p.now), &meta.title, d, Align::Start);
     if let What::Card(Item { dest: Some(to), .. }) = w {
         let chip = style(theme, &["inbox_dest"], p.tint);
+        if let Some(color) = p.chip.filter(|c| c[3] > 0.0) {
+            out.push(Prim::Fill { rect: l.dest, radius: chip.radius * d, corner: 1.0, color });
+        }
         outline(out, theme, l.chip, &chip, d);
         text(out, theme, l.dest_name, l.rect[2] - l.dest_name[0], &to.name, &meta.minor, d, Align::Start);
     }

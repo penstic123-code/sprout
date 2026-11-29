@@ -46,10 +46,12 @@ impl Egui {
     }
 
     /// 跑一遍界面。返回要画的东西，和"多久后需要再画一帧"（光标闪烁等；None = 不用）。
-    pub fn run(&mut self, window: &Window, ui: impl FnMut(&egui::Context)) -> (EguiFrame, Option<Duration>) {
+    /// cursor：kb-ui 这一帧要的指针（样子、是不是正拖着），和 egui 自己要的合成一个再设（cursor.rs）。
+    pub fn run(&mut self, window: &Window, cursor: (kb_ui::Cursor, bool), ui: impl FnMut(&egui::Context)) -> (EguiFrame, Option<Duration>) {
         let raw = self.state.take_egui_input(window);
         let ctx = self.ctx().clone();
-        let out = ctx.run_pass(raw, ui);
+        let mut out = ctx.run_pass(raw, ui);
+        out.platform_output.cursor_icon = crate::cursor::resolve(cursor.0, cursor.1, out.platform_output.cursor_icon);
         self.state.handle_platform_output(window, out.platform_output);
         let again = out.viewport_output.get(&egui::ViewportId::ROOT).map(|v| v.repaint_delay).filter(|d| *d < Duration::from_secs(60));
         let prims = ctx.tessellate(out.shapes, out.pixels_per_point);

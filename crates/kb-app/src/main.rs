@@ -15,6 +15,7 @@ mod board_page;
 mod float_bar;
 mod board_status;
 mod canvas;
+mod cursor;
 mod intents;
 mod layers;
 mod nav;

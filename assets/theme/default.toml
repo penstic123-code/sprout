@@ -2883,11 +2883,19 @@ size    = [22, 4]
 radius  = "$r_pill"
 padding = "$s16"
 fill    = "@solid"
-# 文件夹上看不见的点按块（文件夹画在它上面）：底透明；借墨色钮那一档的状态，悬停、按下都不垫底，只留键盘焦点圈。
-[ui.recall_hit]
-fill    = "$clear"
-elev    = "ink"
-stroke  = { color = "$clear", width = 0 }
+# 闪卡几样自画的东西指着时的样子（kb-ui `Ui::hit`）：卡浮一点、影深一档；选项同样浮一点。
+[ui.recall_card_hover]
+fill    = "$face"
+elev    = "float"
+lift    = 2
+[ui.recall_float_hover]
+fill    = "$face"
+lift    = 3
+[ui.recall_folder_hover]
+[ui.study_option_hover]
+fill    = "$inset"
+elev    = "card"
+lift    = 2
 # 卡包里那一行筛选片和排序：size = [片之间, 片那一行高]。
 [ui.recall_filter]
 size    = [8, 32]
@@ -3101,10 +3109,15 @@ stroke  = { color = "$clear", width = 0 }
 title   = { size = "$u_body", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 body    = { size = "$u_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 minor   = { size = "$u_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
-# 开着的那格：面抬起、影深一档。
+# 指着的那格：浮起一点（明显比拉开的低），面不换色。
+[ui.inbox_face_hover]
+fill    = "$face"
+lift    = 1.5
+# 拉开的那格：面抬起、影深一档，指扣换成墨色长扣（[ui.inbox_pull_selected]）——"开着"不只靠高度认。
 [ui.inbox_face_selected]
+fill    = "$face"
 elev    = "float"
-lift    = 3
+lift    = 4
 # 标签：插在槽里的小卡；size = [离槽左右, 高]，下面的指扣 = [ui.inbox_pull]。
 [ui.inbox_label]
 size    = [12, 52]
@@ -3116,6 +3129,9 @@ stroke  = { color = "$hair", width = "$w_hair" }
 size    = [40, 8]
 radius  = "$r_pill"
 fill    = "$sink"
+[ui.inbox_pull_selected]
+size    = [64, 8]
+fill    = "$ink2"
 # 有今天新卡的那格：标签角上的黄点。
 [ui.inbox_dot]
 size    = [8, 8]
@@ -3169,6 +3185,9 @@ size    = [14, 8]
 radius  = "$r_ui"
 padding = "$s6"
 stroke  = { color = "@line", width = "$w_line" }
+# 指着时签里垫的底。
+[ui.inbox_dest_hover]
+fill    = "$sink"
 # 语音：播放钮（墨色圆，fill2 = 三角）；padding = 钮和波形的间距，band = 三角的高。
 [ui.inbox_play]
 size    = [30, 30]
@@ -3204,11 +3223,23 @@ minor   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1
 [ui.inbox_fly]
 size    = [60, -40]
 scale   = 0.86
-# 看不见的点按块（卡、抽屉面、色签、昨晚整理那一行画在它上面）：同 [ui.recall_hit]。
-[ui.inbox_hit]
+# 画面归调用方的点按块（kb-ui `Ui::hit`）键盘走到时的焦点圈：底透明；借墨色钮那一档的状态，只出圈。
+[ui.hit]
 fill    = "$clear"
 elev    = "ink"
 stroke  = { color = "$clear", width = 0 }
+# 能点的一整行（折起行、昨晚整理、改名的标题）：平时看不见，指着垫一层浅底（[ui.state.hover]）；画在字下面。
+[ui.hit_row]
+radius  = "$r_s"
+padding = "$s6"
+fill    = "$clear"
+elev    = "flat"
+stroke  = { color = "$clear", width = 0 }
+# 阅读页的摘录色、笔色圆点：指着时每边长大 padding。
+[ui.color_dot]
+padding = 0
+[ui.color_dot_hover]
+padding = "$s2"
 
 # 白板托盘（ui-redesign.md「白板托盘规矩」，kb-app tray.rs，位置 layers.rs `tray`）：从白板底下升起的一块纸，一行横滚的收集盒小卡。
 # size = 离白板露出来那块的左右、底边；padding = 内边距；band = 卡距；颜色同聊天面板。
@@ -3228,6 +3259,8 @@ size    = [120, 20]
 band    = 4
 radius  = "$r_pill"
 fill    = "$ink4"
+[ui.tray_handle_hover]
+fill    = "$ink2"
 # 拖起：lift = 幽灵歪几度（负 = 逆时针），opacity = 原卡留下的淡影，padding = 按住移动几像素起算拖。
 [ui.tray_ghost]
 lift    = -2

@@ -31,6 +31,11 @@ pub fn raised(r: Rect, s: &NodeStyle, d: f32) -> Rect {
     [r[0], r[1] - s.lift * d, r[2], r[3] - s.lift * d]
 }
 
+/// s（带色板的样子）换上 hot（`Ui::hit` 过渡后的样子）里的浮起高度和两层影：悬停只改"浮多高"，颜色还按色板。
+pub fn lifted(s: NodeStyle, hot: &NodeStyle) -> NodeStyle {
+    NodeStyle { lift: hot.lift, shadow: hot.shadow, shadow2: hot.shadow2, ..s }
+}
+
 /// 一圈细边：样式 s 的 stroke（色、宽）和圆角，走白板卡和控件共用的那支笔（kb-scene `Pen::border`，边框只有这一个入口）。
 pub fn outline(out: &mut Vec<Prim>, theme: &Theme, r: Rect, s: &NodeStyle, d: f32) {
     let pen = kb_scene::pencil::Pen { pencil: &theme.pencil, color: s.stroke.color.0, width: s.stroke.width * d, dpr: d, seed: 0 };

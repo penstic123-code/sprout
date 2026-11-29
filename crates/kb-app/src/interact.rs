@@ -392,6 +392,19 @@ impl Interact {
         }
     }
 
+    /// 手势进行中指针的样子（按下还没拖动的不算，点一下不闪握拳）。
+    pub fn held_cursor(&self) -> Option<kb_ui::Cursor> {
+        use kb_ui::Cursor;
+        match self.gesture {
+            Gesture::Pan { moved: true, .. } | Gesture::Drag { moved: true, still: false, .. } | Gesture::Row { moved: true, .. } => Some(Cursor::Grabbing),
+            // 弯线的把手一按就是抓住了；改大小由调用方换成对应方向的双箭头。
+            Gesture::Bend { .. } | Gesture::Resize { .. } => Some(Cursor::Grabbing),
+            Gesture::Link { .. } => Some(Cursor::Cross),
+            Gesture::Marquee { .. } => Some(Cursor::Arrow),
+            _ => None,
+        }
+    }
+
     /// 正拖着的视图行和它在屏幕上挪了多少（白板把那张卡画在手底下）。
     pub fn row_lift(&self) -> Option<(Id, Point)> {
         match self.gesture {

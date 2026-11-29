@@ -73,7 +73,7 @@ impl Page for MePage {
         });
         let settings = out.events.iter().any(|e| matches!(e, kb_ui::Event::Clicked(i) if *i == id("settings")));
         let mut send_key = false;
-        let (egui, again) = l.egui.run(&l.window, |ctx| send_key = cx.chat.fields(ctx, &fields, theme, dpr));
+        let (egui, again) = l.egui.run(&l.window, (out.cursor, out.cursor_held), |ctx| send_key = cx.chat.fields(ctx, &fields, theme, dpr));
         // 聊天里点了白板上的东西：回白板去（外壳切页面）。
         let goto = cx.chat.finish(cx.out, &out, send_key, self.ui.link_at(), || None).into_iter().find_map(|it| match it {
             Intent::Jump(n) => Some(Opens::Jump(n)),

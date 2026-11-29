@@ -5,7 +5,7 @@ use kb_scene::draw::{DrawList, Point, Prim};
 use kb_theme::{NodeStyle, Theme};
 
 use crate::{
-    Event, Id, Input, Key, Layer, UiState,
+    Cursor, Event, Id, Input, Key, Layer, UiState,
     geom::{self, Rect},
 };
 
@@ -33,6 +33,10 @@ pub struct Output {
     pub events: Vec<Event>,
     /// 还有过渡在跑：要继续重绘；静止时不刷新（design/visual.md）。
     pub animating: bool,
+    /// 指针该是什么样（cursor.rs）：拖着的 > 指着的控件 > 箭头。
+    pub cursor: Cursor,
+    /// 正拖着东西：这时指针连输入框的 I 形也不让。
+    pub cursor_held: bool,
 }
 
 pub struct Ui<'a> {
@@ -54,6 +58,9 @@ pub struct Ui<'a> {
     clip: Vec<Rect>,
     /// 有悬停签在等时间到（widgets/tag.rs）：这一帧报"还在动"，到点才有下一帧来画它。
     pub(crate) waiting: bool,
+    /// 这一帧指着的控件、正拖着的东西要的指针样子（cursor.rs）。
+    pub(crate) cursor: Option<Cursor>,
+    pub(crate) held: Option<Cursor>,
 }
 
 impl<'a> Ui<'a> {
@@ -66,7 +73,7 @@ impl<'a> Ui<'a> {
             st.looks.clear();
             st.looks_of = theme.version;
         }
-        Self { theme, st, input, dpr, now, items: Vec::new(), overlay: Vec::new(), layer: Layer::BASE, events: Vec::new(), order: Vec::new(), clip: Vec::new(), waiting: false }
+        Self { theme, st, input, dpr, now, items: Vec::new(), overlay: Vec::new(), layer: Layer::BASE, events: Vec::new(), order: Vec::new(), clip: Vec::new(), waiting: false, cursor: None, held: None }
     }
 
     pub fn finish(mut self) -> Output {
@@ -94,7 +101,8 @@ impl<'a> Ui<'a> {
         self.st.laid.retain(|_, (_, used)| std::mem::take(used));
         self.st.hits.flip();
         self.items.append(&mut self.overlay);
-        Output { list: DrawList { background: self.theme.global.background.0, items: self.items }, events: self.events, animating }
+        let cursor = self.held.or(self.cursor).unwrap_or_default();
+        Output { list: DrawList { background: self.theme.global.background.0, items: self.items }, events: self.events, animating, cursor, cursor_held: self.held.is_some() }
     }
 
     /// 在 layer 这一层里摆 f 的内容。层要从下往上摆：后摆的画在上面；谁拿到指针看命中表，和摆的先后无关。
@@ -159,8 +167,14 @@ impl<'a> Ui<'a> {
         self.input.pointer.is_some_and(inside)
     }
 
-    /// 命中、按下、点击、焦点。
+    /// 命中、按下、点击、焦点。点得了的控件指针是手。
     pub(crate) fn interact(&mut self, id: Id, rect: Rect, enabled: bool) -> Response {
+        self.interact_as(id, rect, enabled, Cursor::Hand)
+    }
+
+    /// 同 `interact`，指着时的指针由控件说（能拖的是张开的手……）；灰掉的一律箭头，也不让下面的东西露出手来。
+    pub(crate) fn interact_as(&mut self, id: Id, rect: Rect, enabled: bool, cursor: Cursor) -> Response {
+        self.cursor_over(rect, if enabled { cursor } else { Cursor::Arrow });
         if enabled {
             self.order.push(id);
         }
@@ -185,8 +199,11 @@ impl<'a> Ui<'a> {
 
     /// 同 `drag`，但按下的命中区比 rect 每边大 grab：头（小圈）停在 rect 边上时，一半在框外，也要能抓住它拖；值仍按 rect 算、夹在 0–1。
     pub(crate) fn drag_grab(&mut self, id: Id, rect: Rect, grab: f32, enabled: bool) -> (Response, Option<[f32; 2]>) {
-        let r = self.interact(id, [rect[0] - grab, rect[1] - grab, rect[2] + grab, rect[3] + grab], enabled);
+        let r = self.interact_as(id, [rect[0] - grab, rect[1] - grab, rect[2] + grab, rect[3] + grab], enabled, Cursor::Grab);
         let held = self.st.active == Some(id) && (self.input.down || self.input.released);
+        if enabled && self.st.active == Some(id) && self.input.down {
+            self.cursor_hold(Cursor::Grabbing);
+        }
         let at = self.input.pointer.filter(|_| held && enabled).map(|p| {
             [(p[0] - rect[0]) / geom::width(rect).max(1.0), (p[1] - rect[1]) / geom::height(rect).max(1.0)].map(|v| v.clamp(0.0, 1.0))
         });

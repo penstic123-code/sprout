@@ -69,7 +69,7 @@ pub fn draw_head(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Dec
 
 /// 画右栏的浮卡（仅输出卡片与空提示图元，供切换卡包时做"旧卡原地淡出 + 新卡右侧滑入"过渡动画）。
 #[allow(clippy::too_many_arguments)]
-pub fn draw_cards(out: &mut Vec<Prim>, theme: &Theme, deck: &Deck, cards: &[Card], side: Rect, extra_top: f32, dragging_node: Option<Id>, now: i64, d: f32) {
+pub fn draw_cards(out: &mut Vec<Prim>, theme: &Theme, deck: &Deck, cards: &[Card], side: Rect, extra_top: f32, dragging_node: Option<Id>, hot: &[kb_theme::NodeStyle], now: i64, d: f32) {
     let s = theme.ui_style("recall_side", &[]);
     let band = s.band * d;
     let f = paint::style(theme, &["recall_float"], Some(&deck.color));
@@ -83,7 +83,11 @@ pub fn draw_cards(out: &mut Vec<Prim>, theme: &Theme, deck: &Deck, cards: &[Card
         text(out, theme, [side[0], side[1] + band + extra_top + 8.0 * d], side[2] - side[0], hint, &s.minor, d, Align::Start);
         return;
     }
-    for (c, (r, center, angle)) in cards.iter().take(COLS * ROWS).zip(rects) {
+    for (i, (c, (r, center, angle))) in cards.iter().take(COLS * ROWS).zip(rects).enumerate() {
+        // 指着的那张浮起来一点（转角的中心跟着挪）。
+        let f = hot.get(i).map_or_else(|| f.clone(), |h| paint::lifted(f.clone(), h));
+        let up = hot.get(i).map_or(0.0, |h| h.lift * d);
+        let (r, center) = ([r[0], r[1] - up, r[2], r[3] - up], [center[0], center[1] - up]);
         if dragging_node == Some(c.node) {
             let clip = [r[0] - 24.0 * d, r[1] - 24.0 * d, r[2] + 24.0 * d, r[3] + 24.0 * d];
             out.push(Prim::Layer { clip, alpha: 0.25, transform: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0] });

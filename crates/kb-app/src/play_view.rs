@@ -17,7 +17,7 @@ use kb_domain::{Id, Snapshot};
 use kb_motion::{Motion, Springs};
 use kb_scene::{draw::{Prim, Rect}, page::{self, Mode, Sheet}, sheet};
 use kb_theme::{PlayRule, Rgba, Theme};
-use kb_ui::{Event, Flags, Icon, Input, Layer, Ui, geom::contains, id::Id as UiId};
+use kb_ui::{Cursor, Event, Flags, Icon, Input, Layer, Ui, geom::contains, id::Id as UiId};
 
 use crate::{
     float_bar::enter,
@@ -264,6 +264,9 @@ impl PlayView {
         let rect_of = |heights: &HashMap<Id, f32>, c: &Card| fit(heights.get(&c.node).copied().unwrap_or(0.0));
         let live = f.hide.is_none() && !o.closing;
         let pos = if live { self.pointer(ui, f, pitch, dt, &rect_of) } else { self.pos.drive(POS, level_at(&self.open), spring, dt) };
+        if self.open.as_ref().and_then(|o| o.levels.last().and(o.drag.as_ref())).is_some_and(|g| g.moved) {
+            ui.cursor_hold(Cursor::Grabbing);
+        }
         let Some(o) = self.open.as_mut() else { return true };
         let (at, current) = {
             let l = o.levels.last().expect("至少一层");

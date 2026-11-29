@@ -16,7 +16,7 @@ use kb_domain::Id;
 use kb_motion::Motion;
 use kb_scene::draw::{Align, Prim, Rect};
 use kb_theme::Theme;
-use kb_ui::{Event, Flags, Icon, Ui};
+use kb_ui::{Cursor, Event, Flags, Icon, Ui};
 use serde_json::{Value, json};
 
 pub use data::{Board, Dest, Entry, Group, Inbox, Item, Last, Placed};
@@ -258,15 +258,20 @@ impl Overlay for InboxPage {
             paint::sheet(&mut out, p.cab, &cab, d);
             ui.prims(std::mem::take(&mut out));
             for (i, (dr, r)) in drawers.iter().zip(&p.faces).enumerate() {
-                ui.button_as(id("face").child(i), *r, None, "", "inbox_hit", Flags::default());
-                draw_face(&mut out, theme, dr, *r, i == open, d);
+                let face = ui.hit(id("face").child(i), *r, "inbox_face", Flags { selected: i == open, disabled: false }, Cursor::Hand);
+                draw_face(&mut out, theme, dr, *r, &face, i == open, d);
             }
             if let Some(dr) = drawers.get(open) {
                 out.push(Prim::Line { points: vec![[p.cab[0] + cab.padding * d, p.sep], [p.cab[2] - cab.padding * d, p.sep]], color: cab.sep.color.0, width: cab.sep.width * d });
                 let head = paint::style(theme, &["inbox_drawer"], None);
+                // 头一行整行点一下折起 / 展开（先摆钮、后画字：悬停的浅底垫在字下面）。右边有"都照建议放好"时让出它那一截：
+                // 两颗钮叠着时先摆的接走按下，整行盖过去那颗就永远点不到。
+                let all = entries.iter().any(|w| matches!(w, card::What::Card(Item { dest: Some(_), .. })));
+                let row = [p.head[0], p.head[1], if all { p.all[0] } else { p.head[2] }, p.head[3]];
+                ui.prims(std::mem::take(&mut out));
+                ui.button_as(id("fold"), row, None, "", "hit_row", Flags::default());
                 let hy = |t: &kb_theme::TextStyle| (p.head[1] + p.head[3] - t.line(d)) / 2.0;
-                // 头一行整行点一下折起 / 展开，箭头在最左（和昨晚整理同一副箭头：开着朝上、折着朝下）。
-                ui.button_as(id("fold"), p.head, None, "", "inbox_hit", Flags::default());
+                // 箭头在最左（和昨晚整理同一副箭头：开着朝上、折着朝下）。
                 let side = paint::style(theme, &["inbox_undo"], None).size[0] * d;
                 ui.icon([p.head[0], (p.head[1] + p.head[3] - side) / 2.0, p.head[0] + side, (p.head[1] + p.head[3] + side) / 2.0], if folded { Icon::ChevronDown } else { Icon::ChevronUp }, "inbox_undo");
                 let tx = p.head[0] + side + head.padding * d / 2.0;
@@ -276,7 +281,7 @@ impl Overlay for InboxPage {
                 let ix = tx + nw + head.padding * d;
                 paint::text(&mut out, theme, [ix, hy(&head.minor)], p.all[0] - ix, &info, &head.minor, d, Align::Start);
                 ui.prims(std::mem::take(&mut out));
-                if entries.iter().any(|w| matches!(w, card::What::Card(Item { dest: Some(_), .. }))) {
+                if all {
                     ui.button_as(id("all"), p.all, Some(Icon::Check), "都照建议放好", "inbox_all", Flags::default());
                 }
             }
@@ -298,8 +303,11 @@ impl Overlay for InboxPage {
                     continue;
                 }
                 let hover = k == 0.0 && over.is_some_and(|q| contains(*r, q));
+                // 色签压在卡上：先摆它，按下才归它。
+                let chip = (l.dest != [0.0; 4] && k == 0.0 && settled).then(|| ui.hit(id("dest").child(i), l.dest, "inbox_dest", Flags::default(), Cursor::Hand).fill.0);
                 if settled {
-                    ui.button_as(id("card").child(i), *r, None, "", "inbox_hit", Flags::default());
+                    ui.cursor_over(*r, Cursor::Arrow);
+                    ui.hit(id("card").child(i), *r, "inbox_card", Flags::default(), Cursor::Arrow);
                 }
                 let region = match w {
                     card::What::Card(it) => it.tint.as_deref(),
@@ -312,14 +320,11 @@ impl Overlay for InboxPage {
                     let [dx, dy] = fly_to.size.map(|v| v * d * k);
                     out.push(Prim::Layer { clip: p.page, alpha: 1.0 - k, transform: [s, 0.0, 0.0, s, (1.0 - s) * c[0] + dx, (1.0 - s) * c[1] + dy] });
                 }
-                card::draw(&mut out, theme, w, &card::Paint { l: &l, hover, tint: region, now: f.unix, tray: false }, d);
+                card::draw(&mut out, theme, w, &card::Paint { l: &l, hover, tint: region, now: f.unix, tray: false, chip }, d);
                 if k > 0.0 {
                     out.push(Prim::Unlayer);
                 }
                 ui.prims(std::mem::take(&mut out));
-                if l.dest != [0.0; 4] && k == 0.0 && settled {
-                    ui.button_as(id("dest").child(i), l.dest, None, "", "inbox_hit", Flags::default());
-                }
             }
             if !settled {
                 out.push(Prim::Unlayer);
@@ -445,11 +450,11 @@ impl Overlay for InboxPage {
 
 
 /// 一格抽屉面：纸面、中间的标签槽里插一张小卡（名字 + 张数、下一行日期）、下面一道指扣；有今天新卡的标签角上一颗黄点。
-fn draw_face(out: &mut Vec<Prim>, theme: &Theme, dr: &Drawer, r: Rect, open: bool, d: f32) {
-    let face = paint::style(theme, if open { &["inbox_face", "inbox_face_selected"] } else { &["inbox_face"] }, None);
-    let r = paint::raised(r, &face, d);
-    paint::sheet(out, r, &face, d);
-    let (label, pull, dot) = (paint::style(theme, &["inbox_label"], None), paint::style(theme, &["inbox_pull"], None), paint::style(theme, &["inbox_dot"], None));
+/// face：`[ui.inbox_face]` 过渡后的样子（指着浮一点，拉开着浮得更高）；拉开着的那格指扣换成墨色长扣，和"只是指着"分得开。
+fn draw_face(out: &mut Vec<Prim>, theme: &Theme, dr: &Drawer, r: Rect, face: &kb_theme::NodeStyle, open: bool, d: f32) {
+    let r = paint::raised(r, face, d);
+    paint::sheet(out, r, face, d);
+    let (label, pull, dot) = (paint::style(theme, &["inbox_label"], None), paint::style(theme, if open { &["inbox_pull", "inbox_pull_selected"] } else { &["inbox_pull"] }, None), paint::style(theme, &["inbox_dot"], None));
     let b = face.band * d;
     let lh = label.size[1] * d;
     // 槽：面的左右各留 band，上下按标签高加 band；标签插在槽里，左右再收 label.size[0]。
@@ -487,7 +492,7 @@ fn draw_last(ui: &mut Ui, theme: &Theme, m: &mut Measure, f: &PageIn, last: &Las
         out.push(Prim::Fill { rect: p.last_block, radius: st.radius * d, corner: st.corner, color: st.fill.0 });
     }
     ui.prims(std::mem::take(&mut out));
-    ui.button_as(id("last"), p.last, None, "", "inbox_hit", Flags::default());
+    ui.button_as(id("last"), p.last, None, "", "hit_row", Flags::default());
     let pad = st.padding * d;
     let my = |r: Rect, t: &kb_theme::TextStyle| (r[1] + r[3] - t.line(d)) / 2.0;
     // 哪天：今天整理的写"今天"，昨天的写"昨晚"，再早写日期。

@@ -37,6 +37,19 @@ $rules += @{ Id = 'R2'; Level = '红'; Find = {
     & git -C $root ls-files --eol | Where-Object { $_ -match '^i/crlf' } | ForEach-Object { Hit ($_ -replace '^.*\t', '') 'CRLF 入库' }
 } }
 
+# R3 红（查：代码里照字面写的部件名——.look("x") / ui_style("x") / .size("x")——在主题 default.toml 里有没有 [ui.x] 段；
+# 防：名字写错取到默认样子，聊天滚动条就是这么悄悄离开面板边的。Theme::ui_style 的断言只在调试版走到那一行时才响）。
+$rules += @{ Id = 'R3'; Level = '红'; Find = {
+    $toml = [IO.File]::ReadAllText((Join-Path $root 'assets/theme/default.toml'), $utf8)
+    $parts = @{}
+    foreach ($m in [regex]::Matches($toml, '(?m)^\[ui\.([A-Za-z0-9_]+)\]')) { $parts[$m.Groups[1].Value] = $true }
+    foreach ($h in Grep '(\.look|\bui_style|\bui\.size)\(\s*"[A-Za-z0-9_]+"' { param($p) $p -match '^crates/(kb-ui|kb-app)/src/' }) {
+        foreach ($m in [regex]::Matches($h.Text, '(\.look|\bui_style|\bui\.size)\(\s*"([A-Za-z0-9_]+)"')) {
+            if (-not $parts.ContainsKey($m.Groups[2].Value)) { $h }
+        }
+    }
+} }
+
 # R4 红·基线（查：kb-command、kb-store、tests、examples 以外出现 .store().apply( 或构造 Operation {；
 # 防：绕过 Engine::exec 的第二条写入路径，撤销、权限、快照发布全被跳过。老账：kb-cli synth.rs 直接写库）。
 $rules += @{ Id = 'R4'; Level = '红'; Baseline = $true; Find = {

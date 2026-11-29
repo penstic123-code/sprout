@@ -19,7 +19,7 @@ use kb_domain::{Excerpt, Id, RelationKind, Snapshot, excerpt, media::Media};
 use kb_motion::Motion;
 use kb_scene::{draw::{Prim, Rect}, page::{self, Mode, Sheet, Slot, layout}, ui::InkTool};
 use kb_theme::{Theme, Transition};
-use kb_ui::{Event, Input, Ui};
+use kb_ui::{Cursor, Event, Input, Ui};
 
 use crate::{image_pick::ImagePick, measure::Measure, page_doc::DocFetch, ink_pop::Pick, layers::PAGE, ops::Request, page_ink::{self, PageInk}, page_keys::End, page_pen::{PagePen, PenAction}, page_shell::{self, PageShell, Shell}, page_typing::{Follow, Typing}, sketch::Sketcher};
 
@@ -153,12 +153,6 @@ impl PageView {
 
     pub fn take_seeks(&mut self) -> Vec<(Arc<str>, f32)> {
         self.typing.take_seeks()
-    }
-
-    /// 指针是否悬停在编辑页底部的相关链接或音视频附件块上。
-    pub fn on_clickable(&self, p: [f32; 2]) -> bool {
-        let Some(o) = self.open.as_ref().filter(|o| !o.closing) else { return false };
-        o.links.iter().any(|(r, _)| contains(*r, p)) || self.typing.on_media(p)
     }
 
     /// 把图片、音频或视频插进开着的这张纸（拖进来的、粘贴来的、工具条附件钮或新纸图片钮选的；非媒体跳过）。at：落点（屏幕像素），插在落点所在那块后面；
@@ -299,6 +293,12 @@ impl PageView {
         let shown = self.glide.drive(0, o.scroll, spec, f.now);
         let on_link = |p: [f32; 2]| o.links.iter().find(|(r, _)| contains(*r, p)).map(|&(_, n)| n);
         let hit = over.filter(|_| f.input.released).and_then(on_link);
+        // 指着链接、音视频块是手；别处能打字是 I 形，拿着笔是十字。
+        let paper = match self.tool {
+            _ if f.input.pointer.is_some_and(|p| on_link(p).is_some() || self.typing.on_media(p)) => Cursor::Hand,
+            InkTool::Select => Cursor::Text,
+            _ => Cursor::Cross,
+        };
         // 点到页外：写回、收掉这次编辑；纸上除了关系名字、画笔条都能点字（纸外的钮都不在纸上）。
         // 拿着页上的笔时纸上的指针归笔：起笔先写回、收掉打字（挂点按写回后的块认）。
         if f.input.pressed && over.is_none() {
@@ -363,6 +363,8 @@ impl PageView {
                     let status = if saved { r.saved.as_str() } else { "" };
                     shell.frame(ui, f.theme, f.win, rect, d, &Shell { path: &doc.crumbs, inbox, status, count: &count });
                     pen.frame(ui, f.theme, rect, f.win, d, f.input, tool, f.sk, pen_at);
+                    // 纸上的钮、工具条都摆过了才轮到纸本身。
+                    ui.cursor_over(vis, paper);
                 }
             }
             ui.claim(window);

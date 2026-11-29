@@ -33,6 +33,8 @@ pub struct View<'a> {
     pub hint: Option<usize>,
     /// 画后面露出的两张卡底（飞走时不画：那叠留在原处，下一张从里面升起）。
     pub under: bool,
+    /// 能点的选项过渡后的样子（按选项的次序；不能点时空着）。
+    pub hot: &'a [NodeStyle],
 }
 
 fn style(theme: &Theme, part: &str, color: Option<&str>) -> NodeStyle {
@@ -191,6 +193,8 @@ fn choices(out: &mut Vec<Prim>, theme: &Theme, p: &Places, options: &[(String, b
             (true, true, false) => (with_state(theme, "study_option", "on", Some("coral")), Some(kb_ui::Icon::Close)),
             (true, false, false) => (theme.ui_style("study_option", &["off"]), None),
         };
+        let s = v.hot.get(i).map_or_else(|| s.clone(), |h| paint::lifted(s.clone(), h));
+        let r = &paint::raised(*r, &s, d);
         paint::sheet(out, *r, &s, d);
         let pad = s.padding * d;
         let lh = s.title.line(d);
