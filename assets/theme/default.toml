@@ -112,12 +112,14 @@ well      = { shadow = "$sh_well", bottom = "mix(#FFFFFF, $clear, 0.4)", width =
 # 浅槽（坐标面）：不描边，槽里一层散开的软影 + 一层贴着上沿的，槽外底下一线亮（lip）；槽里没有底线（restyle-v3.md 1.12）
 well_sink = { shadow = { blur = 5, dy = 2, spread = 0, color = "mix($shade, $clear, 0.93)" }, shadow2 = { blur = 1, dy = 1, spread = 0, color = "mix($shade, $clear, 0.95)" }, bottom = "$clear", lip = "mix(#FFFFFF, $clear, 0.25)", width = "$w_edge" }
 
-# ── 圆角：小块 · 小件 · 条和菜单 · 卡 · 面板和整张纸 · 胶囊
+# ── 圆角分级，部件只引这些名字，不写数：高亮（r_mark、r_tip）· 小控件（小块 r_s、钮 r_ctl）· 条和菜单 r_m · 卡 r_card · 大面板和整张纸 r_l · 胶囊 r_pill
+r_mark = 2
+r_tip  = 4
 r_s    = 6
 r_ctl  = 10
 r_m    = 12
 r_card = 16
-r_photo = 14   # 编辑页正文里的照片
+r_photo = "$r_card"   # 编辑页正文里的照片
 r_l    = 20
 r_pill = 999
 r_region = 24   # 区域（平纸）：世界单位，跟着白板缩放；比卡（16）大一档，大块的槽配小圆角像没剪齐（样张 22–30）
@@ -4239,6 +4241,12 @@ size    = [12, 8]
 radius  = "$r_card"
 stroke  = { color = "$ink4", width = "$w_dash" }
 # 封面下唯一的钮（"开始读"，带书的图标）：同 button，宽一点放得下三个字。
+# 阅读页和书架上的小圆角：划线、选区、书脊（mark），页上浮着的小底（tip）。
+[ui.read_mark]
+radius = "$r_mark"
+[ui.read_tip]
+radius = "$r_tip"
+
 [ui.read_open]
 size    = [112, 34]
 radius  = "$r_pill"

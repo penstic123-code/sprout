@@ -89,7 +89,7 @@ Knowledge Engine 程序入口。
 | `src/crumbs.rs` | 93 | 面包屑（kb-ui 画，白板露出来那块的左上角：导航条下面、聊天面板右边）：从"首页"起，进了哪些框，一行小字，层级之间一枚 › 箭头。 |
 | `src/cursor.rs` | 38 | 窗口指针的唯一出口：kb-ui 这一帧报的样子和 egui 输入框要的样子在这里合成一个，交给 egui_winit 去设（它记着上次设过什么， |
 | `src/demo.rs` | 194 | 第一次打开空知识库时写进一套演示笔记（assets/demo/notes.txt，格式见文件开头）。 |
-| `src/demo_popup.rs` | 459 | 独立的可缩放白板弹窗（对话「演示白板」与阅读「本书专属白板」共用）： |
+| `src/demo_popup.rs` | 465 | 独立的可缩放白板弹窗（对话「演示白板」与阅读「本书专属白板」共用）： |
 | `src/demo_steps.rs` | 44 | 演示板上用户的两颗钮各是哪一批命令（design/ai-demo.md「保留」「撤销」）：只算步骤，执行和记撤销在 ops.rs。 |
 | `src/drop_in.rs` | 243 | 文件放上白板：工具条「附件」钮选来的、从资源管理器拖进来的（winit `DroppedFile`）、粘贴回来的（ops.rs `Reply::Pasted`），都走这一个入口。 |
 | `src/drop_overlay.rs` | 46 | 拖文件进窗时的蒙层（ui-redesign.md「导入导出规矩」拖进来）：整窗盖一层桌面色，正中一块托盘，里面一圈虚线， |

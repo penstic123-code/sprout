@@ -649,9 +649,9 @@ impl Reading {
                 let p = flash.filter(|(n, _)| *n == m.node).map_or(1.0, |(_, p)| p);
                 let col = m.color.as_deref().map_or_else(|| palette_rgba(theme, "sun", r.mark), |c| palette_rgba(theme, c, r.mark));
                 if m.framed {
-                    screen.iter().for_each(|s| color_box(&mut items, col, *s, p, d));
+                    screen.iter().for_each(|s| color_box(&mut items, theme, col, *s, p, d));
                 } else {
-                    color_highlight(&mut items, col, &screen, p, d);
+                    color_highlight(&mut items, theme, col, &screen, p, d);
                 }
             }
             // 书内搜索命中高亮
@@ -660,7 +660,7 @@ impl Reading {
                 for (hi, h) in self.search.hits.iter().enumerate().filter(|(_, h)| h.page == k) {
                     let alpha = if hi == self.search.index { 0.42 } else { 0.2 };
                     for x in &h.rects {
-                        items.push(Prim::Fill { rect: rect_on(rc, size, *x), radius: 2.0 * d, corner: 1.0, color: hit_c.alpha(alpha) });
+                        items.push(Prim::Fill { rect: rect_on(rc, size, *x), radius: theme.ui_style("read_mark", &[]).radius * d, corner: 1.0, color: hit_c.alpha(alpha) });
                     }
                 }
             }
@@ -677,7 +677,7 @@ impl Reading {
                     let w = (measure::width(txt, font_sz / d, ts.tracking) * d + 12.0 * d).max(40.0 * d);
                     let lh = font_sz * 1.4;
                     let box_r = [origin[0], origin[1] - lh / 2.0, origin[0] + w, origin[1] + lh / 2.0];
-                    items.push(Prim::Fill { rect: box_r, radius: 4.0 * d, corner: 1.0, color: theme.ui_style("page_paper", &[]).fill.alpha(0.92) });
+                    items.push(Prim::Fill { rect: box_r, radius: theme.ui_style("read_tip", &[]).radius * d, corner: 1.0, color: theme.ui_style("page_paper", &[]).fill.alpha(0.92) });
                     items.push(Prim::Line {
                         points: vec![[box_r[0], box_r[1]], [box_r[2], box_r[1]], [box_r[2], box_r[3]], [box_r[0], box_r[3]], [box_r[0], box_r[1]]],
                         color: base.alpha(0.65),
@@ -721,9 +721,9 @@ impl Reading {
                 for x in &s.rects {
                     let sr = rect_on(rc, size, *x);
                     if s.cropped {
-                        color_box(&mut items, sel_rgba, sr, 1.0, d);
+                        color_box(&mut items, theme, sel_rgba, sr, 1.0, d);
                     } else {
-                        items.push(Prim::Fill { rect: sr, radius: 2.0 * d, corner: 1.0, color: sel_rgba.alpha(0.32) });
+                        items.push(Prim::Fill { rect: sr, radius: theme.ui_style("read_mark", &[]).radius * d, corner: 1.0, color: sel_rgba.alpha(0.32) });
                     }
                 }
             }
@@ -1185,7 +1185,7 @@ impl Reading {
 }
 
 /// MarginNote 风格文字摘录：半透明彩色高亮条 + 底部细彩线（回跳时按 p 从左到右平滑扫过）。
-fn color_highlight(items: &mut Vec<Prim>, col: Rgba, rows: &[Rect], p: f32, d: f32) {
+fn color_highlight(items: &mut Vec<Prim>, theme: &Theme, col: Rgba, rows: &[Rect], p: f32, d: f32) {
     let total: f32 = rows.iter().map(|s| (s[2] - s[0]).max(0.0)).sum();
     let mut left = total * p.clamp(0.0, 1.0);
     for s in rows {
@@ -1195,17 +1195,17 @@ fn color_highlight(items: &mut Vec<Prim>, col: Rgba, rows: &[Rect], p: f32, d: f
         let len = (s[2] - s[0]).max(0.0).min(left);
         left -= len;
         let r = [s[0], s[1], s[0] + len, s[3]];
-        items.push(Prim::Fill { rect: r, radius: 2.0 * d, corner: 1.0, color: col.alpha(0.28) });
+        items.push(Prim::Fill { rect: r, radius: theme.ui_style("read_mark", &[]).radius * d, corner: 1.0, color: col.alpha(0.28) });
         items.push(Prim::Line { points: vec![[r[0], r[3]], [r[2], r[3]]], color: col.alpha(0.85), width: 1.4 * d });
     }
 }
 
 /// MarginNote 风格框选摘录：半透明彩色底 + 清晰的实线圆角彩色框（回跳时微亮强调）。
-fn color_box(items: &mut Vec<Prim>, col: Rgba, s: Rect, p: f32, d: f32) {
+fn color_box(items: &mut Vec<Prim>, theme: &Theme, col: Rgba, s: Rect, p: f32, d: f32) {
     let fill_a = if p < 1.0 { 0.28 } else { 0.14 };
-    items.push(Prim::Fill { rect: s, radius: 4.0 * d, corner: 1.0, color: col.alpha(fill_a) });
+    items.push(Prim::Fill { rect: s, radius: theme.ui_style("read_tip", &[]).radius * d, corner: 1.0, color: col.alpha(fill_a) });
     let mut ring = Vec::new();
-    kb_scene::pencil::ring(&mut ring, s, 4.0 * d, 1.0, col.alpha(0.88), 1.6 * d);
+    kb_scene::pencil::ring(&mut ring, s, theme.ui_style("read_tip", &[]).radius * d, 1.0, col.alpha(0.88), 1.6 * d);
     items.extend(ring);
 }
 

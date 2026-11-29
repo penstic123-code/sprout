@@ -10,6 +10,7 @@ use std::sync::Arc;
 use kb_ai::Target;
 use kb_domain::{Id, Snapshot, demo};
 use kb_scene::{
+    sheet,
     Board, Viewport,
     draw::{Prim, Rect},
     measure,
@@ -348,6 +349,9 @@ impl DemoPopup {
         self.switch_rect = switch_r;
 
         let veil = f.theme.ui.focus.veil.0;
+        let paper = f.theme.ui_style("page_paper", &[]);
+        let round = sheet::radius(&paper, d, panel);
+        let shape = sheet::corner(paper.corner, round, panel, f.theme.lod.corner * d);
         let sep_c = f.theme.ui_style("page_paper", &[]).stroke.color.0;
         let desk = f.theme.global.background.0;
         let has_board = show_key.is_some();
@@ -369,7 +373,8 @@ impl DemoPopup {
             }
             ui.surface(id("panel"), panel, "page_paper");
 
-            ui.prims([Prim::Fill { rect: canvas, radius: 0.0, corner: 1.0, color: desk }]);
+            // 白板画布贴着纸的下沿：按纸的圆角裁，下面两角才和纸对得上。
+            ui.prims([Prim::Clip { rect: panel, radius: round, corner: shape }, Prim::Fill { rect: canvas, radius: 0.0, corner: 1.0, color: desk }]);
             if let Some(fr) = frame {
                 let mut prims = Vec::with_capacity(fr.list.items.len() + 2);
                 prims.push(Prim::Layer { clip: canvas, alpha: 1.0, transform: [1.0, 0.0, 0.0, 1.0, canvas[0], canvas[1]] });
@@ -386,6 +391,7 @@ impl DemoPopup {
                 };
                 ui.label([canvas[0], cy - hint_h / 2.0, canvas[2], cy + hint_h / 2.0], msg, "input_hint");
             }
+            ui.prims([Prim::Unclip]);
 
             // 顶栏分隔线 + 左上角「切换工作白板」按钮 + 右上角关闭按钮。
             ui.prims([Prim::Fill { rect: [x0, canvas[1] - d, x0 + w, canvas[1]], radius: 0.0, corner: 1.0, color: sep_c }]);
