@@ -2601,6 +2601,7 @@ dependencies = [
  "kb-import",
  "kb-retrieval",
  "kb-store",
+ "rusqlite",
  "serde_json",
 ]
 

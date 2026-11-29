@@ -42,7 +42,8 @@ impl Command for Bend {
             return Err("这两张卡之间没有这种关系".into());
         }
         let before = cx.snap.bends.get(&Shape::id_of(from, to, &kind)).cloned();
-        let after = a.at.map(|at| Shape { from, to, kind, at });
+        // 同一行可能还记着别的版本的字段（paperdesk 的线型线色）：只换弯法，那些留着。
+        let after = Shape::edit(before.as_ref(), from, to, kind, a.at);
         let changes = if before == after { Vec::new() } else { vec![Change::Bend { before, after }] };
         Ok(Plan::write(changes, json!({ "from": from, "to": to })))
     }

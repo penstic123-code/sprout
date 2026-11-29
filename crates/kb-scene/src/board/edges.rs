@@ -122,7 +122,7 @@ pub fn paint(cx: &Cx, lift: &Lift, drawn: &Drawn, shown: &Shown, snap: &Arc<Snap
         let seed = rel.from.seed() ^ rel.to.seed().rotate_left(17);
         // 手动弯法（design/line-bend.md）：正在拖的线挪到界面给的点，其余按快照里记在两头中心弦上的弯法；没弯过的照后台走法。
         let dragging = ui.bend.filter(|(k, _)| matches!(rel.kind, RelationKind::Semantic(_)) && k.is(rel)).map(|(_, p)| p);
-        let stored = snap.bends.get(&Bend::id_of(rel.from, rel.to, &rel.kind)).map(|bd| Bend::point(a.at, b.at, bd.at));
+        let stored = snap.bends.get(&Bend::id_of(rel.from, rel.to, &rel.kind)).and_then(|bd| bd.at).map(|at| Bend::point(a.at, b.at, at));
         let bend = dragging.or(stored);
         let Some((pts, through)) = route::line(path.as_deref(), a.rect, b.rect, stub, bend) else { continue };
         let lines = layers.lines_in(far, l.space, cx.cur);

@@ -10,8 +10,14 @@ pub struct Bend {
     pub from: Id,
     pub to: Id,
     pub kind: RelationKind,
-    /// [沿弦, 离弦]：线在参数 0.5 处经过的点，按弦 d = B − A 和它的法向 (−d.y, d.x) 记（`point`）。
-    pub at: [f32; 2],
+    /// [沿弦, 离弦]：线在参数 0.5 处经过的点，按弦 d = B − A 和它的法向 (−d.y, d.x) 记（`point`）；None = 自动走线。
+    /// 主线写的行都有它；paperdesk 只换了线型、线色的行没有。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<[f32; 2]>,
+    /// 这一版不认识的字段（同一个库也被 paperdesk 打开，它在这一行记线型 style、线色 tint）：原样带着，
+    /// 存表、进操作日志、撤销都是整条，所以只改弯法时它们一个不丢。
+    #[serde(flatten)]
+    pub rest: serde_json::Map<String, serde_json::Value>,
 }
 
 /// at 每一项的绝对值上限（弦长的倍数）。弯过点离开两头四个弦长以上已经不是"弯一下"，画出来是一个出屏的大圈；
@@ -40,6 +46,13 @@ impl Bend {
 
     pub fn id(&self) -> Id {
         Self::id_of(self.from, self.to, &self.kind)
+    }
+
+    /// 在 before（这条线现在的那一行，没有就是 None）上改弯法，得出改后的那一行：弯法清掉、又没有别的字段就是 None（删掉这一行）。
+    /// 别的字段（`rest`）不碰——bend、以后别的改这一行的命令都走这里。
+    pub fn edit(before: Option<&Bend>, from: Id, to: Id, kind: RelationKind, at: Option<[f32; 2]>) -> Option<Bend> {
+        let b = Bend { at, ..before.cloned().unwrap_or(Bend { from, to, kind, at: None, rest: Default::default() }) };
+        (b.at.is_some() || !b.rest.is_empty()).then_some(b)
     }
 
     /// 弦 a→b 上 at 对应的点。

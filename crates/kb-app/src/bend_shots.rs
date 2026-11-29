@@ -25,7 +25,7 @@ pub fn run(c: &Env) {
     let rel = Relation::new(node(0), node(1), RelationKind::Semantic("supports".into()));
     let other = Relation::new(node(0), node(2), RelationKind::Semantic("supports".into()));
     let key = EdgeKey::of(&rel);
-    let bend = Bend { from: rel.from, to: rel.to, kind: rel.kind.clone(), at: [0.5, -0.45] };
+    let bend = Bend { from: rel.from, to: rel.to, kind: rel.kind.clone(), at: Some([0.5, -0.45]), rest: Default::default() };
     base.relations.extend([rel, other]);
     let center = [right, 100.0];
     let plain_snap = Arc::new(base.clone());
