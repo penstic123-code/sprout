@@ -2599,6 +2599,7 @@ dependencies = [
  "kb-domain",
  "kb-graph",
  "kb-import",
+ "kb-layout",
  "kb-retrieval",
  "kb-store",
  "rusqlite",

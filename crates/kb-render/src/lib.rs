@@ -10,4 +10,4 @@ pub mod text;
 pub mod tiles;
 
 pub use images::Images;
-pub use renderer::Renderer;
+pub use renderer::{Renderer, Split};

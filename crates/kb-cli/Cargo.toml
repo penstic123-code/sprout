@@ -22,3 +22,5 @@ serde_json.workspace = true
 [dev-dependencies]
 # 测试里直接改库里的行，模拟别的版本（paperdesk）写的数据。
 rusqlite.workspace = true
+# 只有 synth 的嵌套库要框的几何。
+kb-layout.workspace = true
