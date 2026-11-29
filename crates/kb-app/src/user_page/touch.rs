@@ -23,7 +23,7 @@ pub enum Touch {
 
 /// 点在这一处上算不算"空处"：没有东西，或只是收卡的落点（拖卡才用的底）。
 pub fn is_blank(hit: Option<&Hit>) -> bool {
-    matches!(hit, None | Some(Hit::Drop(_) | Hit::Plane(..) | Hit::Slots(_)))
+    matches!(hit, None | Some(Hit::Drop(_) | Hit::Plane(..) | Hit::Slots(_) | Hit::Pager(_)))
 }
 
 /// 菜单的项。

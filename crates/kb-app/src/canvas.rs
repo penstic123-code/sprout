@@ -304,6 +304,11 @@ impl BoardPage {
                 }
             }
             Some(Action::Link(from, at)) => self.link(cx, from, at),
+            Some(Action::Swipe(view, by)) => {
+                if let Some(nav) = kb_scene::components::view::turn(by, cx.theme.week.turn * cx.live.as_ref().map_or(1.0, |l| l.stage.view.dpr as f32)) {
+                    self.views.step(view, nav);
+                }
+            }
             Some(Action::Resize { id, shift, size, fit }) => Self::resize(cx, id, shift, size, fit),
             Some(Action::Bend(key, at)) => _ = cx.out.send(Request::Bend { from: key.from, to: key.to, ty: key.ty, at }),
             // 视图的行拖到另一张目标卡上：挂到它下面；拖到收卡的地方（别的列、四象限的别处）：写上那里要的属性；落在别处什么也不做。

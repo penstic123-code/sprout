@@ -1189,7 +1189,7 @@ gap        = "$s4"
 grip       = 8
 short      = 38
 col_radius = 12
-nav        = 24
+turn       = 48
 line       = 22
 
 # 白板编辑（ui-redesign.md「白板编辑规矩」，样张 ED）：屏上的是逻辑像素，grid、min_* 是世界单位。字段见 kb-theme edit.rs。

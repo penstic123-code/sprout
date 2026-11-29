@@ -23,8 +23,8 @@ pub struct WeekRule {
     pub short: f32,
     /// 今天那一列垫底的圆角。
     pub col_radius: f32,
-    /// 标题行右边翻页钮的边长。
-    pub nav: f32,
+    /// 在日历、时间线画面空处横着拖这么远（逻辑像素）松手，翻一个日期窗口。
+    pub turn: f32,
     /// 月视图日子格里一行事件、时间线一条的高。
     pub line: f32,
 }
