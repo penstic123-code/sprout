@@ -35,7 +35,6 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
         let r = &theme.ui.chat_width;
         let before = pane.side(theme);
         let grip = ui.grip(id("grip"), layers::chat_grip(theme, side, d), r.double_secs, r.slop);
-        pane.grip = grip.hot;
         pane.width_done |= grip.done;
         if grip.double {
             // 双击这条边：回默认宽（存盘同拖完）。
@@ -204,7 +203,7 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
             ui.link_preview(id("link-preview"), from, side, &title, &body, &mut *measure as &mut dyn Measure);
         }
         let find = |t: &str| links.find(t);
-        ui.chat_list(id("list"), list, &items, pick.as_deref(), *epoch, &kb_ui::Links { rev: links.print(), find: &find }, &mut *measure as &mut dyn Measure, art);
+        ui.chat_list(id("list"), list, r[2], &items, pick.as_deref(), *epoch, &kb_ui::Links { rev: links.print(), find: &find }, &mut *measure as &mut dyn Measure, art);
     });
     // 星芒菜单、白板列表压在消息上面（还在聊天这一层）。
     if !*folded && !*picking && !*history {

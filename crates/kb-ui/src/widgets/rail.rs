@@ -6,7 +6,7 @@
 
 use kb_scene::draw::Rect;
 
-use crate::{Id, Measure, geom, paint::font_of, state::Rail, ui::Ui};
+use crate::{Cursor, Id, Measure, geom, paint::font_of, state::Rail, ui::Ui};
 
 impl Ui<'_> {
     /// 槽（含两侧的抓取余量）占的屏幕矩形；内容不比 rect 高时是 None。rect：纸上看得见的那块。
@@ -34,9 +34,12 @@ impl Ui<'_> {
         // 滚动量 → 滑块顶 / 刻度的屏幕 y（同一条映射）。
         let at = |off: f32| y0 + travel * off.clamp(0.0, max) / max;
 
-        let r = self.interact(id, zone, true);
+        let r = self.interact_as(id, zone, true, Cursor::Grab);
         let mine = self.st.active == Some(id);
         let drag = mine && self.input.down;
+        if drag {
+            self.cursor_hold(Cursor::Grabbing);
+        }
         let slop = tick.padding * d;
         let pick = |py: f32| heads.iter().enumerate().map(|(i, h)| (i, (at(h.0) - py).abs())).filter(|&(_, e)| e <= slop).min_by(|a, b| a.1.total_cmp(&b.1)).map(|(i, _)| i);
         let mut keep = self.st.rail.get(&id).copied().unwrap_or(Rail { last: top, at: f64::NEG_INFINITY, grab: -1.0 });

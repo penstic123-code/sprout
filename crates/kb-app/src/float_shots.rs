@@ -1,5 +1,5 @@
 //! 浮条和右键菜单的离屏截图（`kb-app <库> --shots float <目录>`）：选中一张卡（一级）、展开颜色调色板、展开卡面（指着便利贴 = 预览）、
-//! 选中区域、卡和区域混选、右键菜单；两种窗口。选中的卡摆在根空间右边并排（同 edge_note_shots.rs 的做法），区域取演示白板里第一个根上的框。
+//! 选中区域、卡和区域混选、右键菜单；两种窗口加一档 200%。选中的卡摆在根空间右边并排（同 edge_note_shots.rs 的做法），区域取演示白板里第一个根上的框。
 //! 浮条的改动只在内存里（预览），不写库。
 
 use std::{collections::HashSet, sync::Arc};
@@ -83,7 +83,8 @@ pub fn run(c: &Env) {
         Case { name: "menu", selected: [card].into(), expand: None, point: None, menu: true, foot: false, focus: (card, 1.0) },
     ];
     let mut s = Shooter::new(snap, dir);
-    for size in SIZES {
+    // 浮条的图标钮要在 200% 下也看一眼（只有这一组多出一种窗口）。
+    for size in SIZES.into_iter().chain([(2560, 1440, 2.0)]) {
         let tag = crate::shots::tag(size);
         for case in &cases {
             let pos = snap.instance(case.focus.0).expect("镜头对准的实例在库里").pos;

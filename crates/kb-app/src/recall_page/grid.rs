@@ -5,7 +5,7 @@
 use kb_domain::recall::State;
 use kb_scene::draw::{Align, Prim, Rect};
 use kb_theme::Theme;
-use kb_ui::{Flags, Icon, Input, Ui, geom::contains};
+use kb_ui::{Cursor, Flags, Icon, Input, Ui, geom::contains};
 
 use crate::{measure::Measure, paint::{self, sheet, text, width}};
 
@@ -126,7 +126,8 @@ pub fn draw(ui: &mut Ui, theme: &Theme, m: &mut Measure, v: &View, p: &Places, d
     let title_h = page.title.line(d);
     let title_r = [x, mid - title_h / 2.0, (x + title_w).min(rx), mid + title_h / 2.0];
     if v.deck.key.is_some() && title_r[2] > title_r[0] {
-        ui.button_as(id("deck_rename"), title_r, None, "", "recall_hit", Flags::default());
+        let pad = theme.ui_style("hit_row", &[]).padding * d;
+        ui.button_as(id("deck_rename"), [title_r[0] - pad, title_r[1] - pad, title_r[2] + pad, title_r[3] + pad], None, "", "hit_row", Flags::default());
     }
     let mut out = Vec::new();
     out.push(Prim::Fill { rect: [kx, mid - kh / 2.0, kx + kw, mid + kh / 2.0], radius: key.radius * d, corner: 1.0, color: key.fill.0 });
@@ -168,11 +169,11 @@ pub fn draw(ui: &mut Ui, theme: &Theme, m: &mut Measure, v: &View, p: &Places, d
             let mut out = Vec::new();
             for i in p.cards_in(top, v.cards.len()) {
                 let r = p.card(i, top);
-                ui.button_as(id("grid_card").child(i), r, None, "", "recall_hit", Flags::default());
+                let hot = ui.hit(id("grid_card").child(i), r, "recall_card", Flags::default(), Cursor::Arrow);
                 if right_hit.is_some_and(|q| contains(r, q)) {
                     right_card = Some((r, i));
                 }
-                card(&mut out, theme, m, v.deck, &v.cards[i], r, v.now, d);
+                card(&mut out, theme, m, v.deck, &v.cards[i], r, &hot, v.now, d);
             }
             ui.prims(out);
         });
@@ -182,8 +183,9 @@ pub fn draw(ui: &mut Ui, theme: &Theme, m: &mut Measure, v: &View, p: &Places, d
 
 /// 一张卡：顶上一截卡包色页签；问题居中（短问题大字，长的小一号）；左下状态点 + 下次同一行。
 #[allow(clippy::too_many_arguments)]
-fn card(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Deck, c: &Card, r: Rect, now: i64, d: f32) {
-    let s = paint::style(theme, &["recall_card"], Some(&deck.color));
+fn card(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Deck, c: &Card, r: Rect, hot: &kb_theme::NodeStyle, now: i64, d: f32) {
+    let s = paint::lifted(paint::style(theme, &["recall_card"], Some(&deck.color)), hot);
+    let r = paint::raised(r, &s, d);
     sheet(out, r, &s, d);
     let pad = s.padding * d;
     let tab = paint::style(theme, &["recall_card_tab"], Some(&deck.color));

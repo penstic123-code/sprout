@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use kb_motion::Motion;
 use kb_scene::draw::{Prim, Rect};
 use kb_theme::Theme;
-use kb_ui::{Event, Flags, Icon, Input, Ui};
+use kb_ui::{Cursor, Event, Flags, Icon, Input, Ui};
 use serde_json::Value;
 
 use super::{
@@ -456,7 +456,14 @@ impl Study {
         let tilt = self.drag.map_or(0.0, |dx| (dx[0] / d * r.tilt).clamp(-r.tilt_max, r.tilt_max).to_radians());
         let hint = self.drag.and_then(|dx| hint_of(dx, r, d));
         let tag = self.path.last().map_or("", String::as_str);
-        let view = View { item: it, color: self.color.as_deref(), tag, reveal: self.reveal, flip, tear, off, scale, tilt, hint, under: self.fly.is_none() };
+        // 选项是钮、样子画在卡里：先认点按（拿到悬停过渡后的样子），卡再照着画。
+        let choosing = it.face.as_ref().is_some_and(|fc| fc.kind == Kind::Choice) && !it.shown;
+        let hot: Vec<_> = p.options.iter().enumerate().filter(|_| choosing).map(|(i, r)| ui.hit(id("option").child(i), *r, "study_option", Flags::default(), Cursor::Hand)).collect();
+        // 卡跟着手走起来了（超过手抖）就是握拳。
+        if self.drag.is_some_and(|dx| dx[0].hypot(dx[1]) > theme.edit.slop as f32 * d) {
+            ui.cursor_hold(Cursor::Grabbing);
+        }
+        let view = View { item: it, color: self.color.as_deref(), tag, reveal: self.reveal, flip, tear, off, scale, tilt, hint, under: self.fly.is_none(), hot: &hot };
         self.fields = study_card::draw(ui, theme, &mut self.measure, p, &view, d);
         // 揭开后浮上来三颗评分钮；改评时原来那颗带一圈。
         if grades_in > 0.0 && self.fly.is_none() {
@@ -472,11 +479,6 @@ impl Study {
         if let Some(fc) = &it.face {
             if fc.kind == Kind::Choice && !it.shown && fc.options.iter().filter(|o| o.1).count() > 1 {
                 ui.button_as(id("ok"), p.ok, None, "确定", "recall_start", Flags::default());
-            }
-            if fc.kind == Kind::Choice && !it.shown {
-                for (i, r) in p.options.iter().enumerate() {
-                    ui.button_as(id("option").child(i), *r, None, "", "recall_hit", Flags::default());
-                }
             }
         }
     }

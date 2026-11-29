@@ -26,7 +26,7 @@ use kb_scene::{
 };
 use kb_motion::Motion;
 use kb_theme::Theme;
-use kb_ui::{Event, Flags, Icon, Ui};
+use kb_ui::{Cursor, Event, Flags, Icon, Ui};
 use serde_json::json;
 
 use arrange::{Box4, Mode};
@@ -269,6 +269,7 @@ impl UserPages {
         });
         self.menu.frame(ui, theme, d, f.area);
         self.item_menu.frame(ui, theme, d, f.area);
+        self.cursors(ui, f);
         self.drag.as_ref().is_some_and(|dr| dr.moved) || self.fade.sweep()
     }
 
@@ -286,6 +287,26 @@ impl UserPages {
         }
         self.leaving.retain(|l| f.feeds.values().any(|feed| feed.rows.iter().any(|r| r.id == l.message && r.index == Some(l.index))));
         out
+    }
+
+    /// 指针：拖块时握拳、改大小是斜双箭头；指着改大小角是斜双箭头，指着组件里能点的地方是手（块本身是卡：箭头）。
+    /// 在画完之后调：块上的钮先报过了。
+    fn cursors(&self, ui: &mut Ui, f: &PageIn) {
+        match self.drag.as_ref() {
+            Some(dr) if matches!(dr.mode, Mode::Resize) => ui.cursor_hold(Cursor::ResizeNwSe),
+            Some(dr) if dr.moved => ui.cursor_hold(Cursor::Grabbing),
+            _ => {}
+        }
+        if self.fixed.is_none()
+            && let Some((_, r)) = self.hover.and_then(|h| self.blocks.iter().find(|(b, _)| *b == h))
+        {
+            ui.cursor_over(grip_rect(f.theme, *r, f.dpr), Cursor::ResizeNwSe);
+        }
+        for (r, hit) in &self.pills {
+            if !is_blank(Some(hit)) {
+                ui.cursor_over(*r, Cursor::Hand);
+            }
+        }
     }
 
     /// 这一帧的按下、拖动、松手（按上一帧画出来的块和组件里的点按处认）。

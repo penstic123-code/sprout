@@ -19,7 +19,7 @@ use kb_scene::{
     measure,
 };
 use kb_theme::{ReadRule, Rgba, Theme};
-use kb_ui::{Event, Flags, Icon, Key, Ui, geom::contains, id::Id as UiId};
+use kb_ui::{Cursor, Event, Flags, Icon, Key, Ui, geom::contains, id::Id as UiId};
 use serde_json::{Value, json};
 
 use super::{Book, data::Mark};
@@ -293,11 +293,6 @@ impl Reading {
         }
     }
 
-    /// 指针是否悬停或正在拖动阅读区右边缘（窗口据此把光标切换为左右双箭头）。
-    pub fn on_edge_grip(&self) -> bool {
-        self.dragging_edge || self.on_edge
-    }
-
     /// 当前实际分屏比例（0.26..=1.0）。
     pub fn split_ratio(&self, default: f32) -> f32 {
         if self.full { 1.0 } else { self.split.unwrap_or(default).clamp(0.26, 1.0) }
@@ -401,6 +396,16 @@ impl Reading {
         (Some((Request::Act("excerpt", args), open_note)), None)
     }
 
+    /// p 落在书页上面叠着的东西里（动作条、底栏、二级面板、目录、搜索栏、文字标注框）：不算点书页。
+    fn on_overlay(&self, p: [f32; 2]) -> bool {
+        self.bar_rect.is_some_and(|b| contains(b, p))
+            || self.dock_rect.is_some_and(|dk| contains(dk, p))
+            || self.style_pop_rect.is_some_and(|sp| contains(sp, p))
+            || (self.toc_open && self.toc_rect.is_some_and(|rc| contains(rc, p)))
+            || (self.search.open && self.search.panel_rect.is_some_and(|rc| contains(rc, p)))
+            || self.text_draft.as_ref().is_some_and(|td| contains(td.rect, p))
+    }
+
     /// 画这一帧（PAGE 层）。
     #[allow(clippy::too_many_arguments)]
     pub fn frame(
@@ -466,21 +471,13 @@ impl Reading {
         let mut crop_job = None;
 
         // 书页交互：按工具栏、二级面板、动作条、目录抽屉、搜索栏、顶栏都不触发书页拖动。
-        let on_overlay_ui = |p: [f32; 2]| {
-            self.bar_rect.is_some_and(|b| contains(b, p))
-                || self.dock_rect.is_some_and(|dk| contains(dk, p))
-                || self.style_pop_rect.is_some_and(|sp| contains(sp, p))
-                || (self.toc_open && self.toc_rect.is_some_and(|rc| contains(rc, p)))
-                || (self.search.open && self.search.panel_rect.is_some_and(|rc| contains(rc, p)))
-                || self.text_draft.as_ref().is_some_and(|td| contains(td.rect, p))
-        };
         let page_at = |p: [f32; 2]| visible.iter().copied().find(|&k| contains(shown[k as usize], p));
         let top_bar_h = (r.top * r.top_bar_ratio) * d;
 
         if f.input.pressed
             && let Some(p) = over
             && p[1] > top_bar_h
-            && !on_overlay_ui(p)
+            && !self.on_overlay(p)
         {
             // 点到二级面板外自动收起样式面板
             self.style_pop = None;
@@ -876,12 +873,13 @@ impl Reading {
             for (ci, name) in PALETTE.iter().enumerate() {
                 let dr = [x, cy - dot / 2.0, x + dot, cy + dot / 2.0];
                 let selected = self.excerpt_color == *name;
-                ui.button_as(id("sel_color").child(ci), dr, None, "", "inbox_hit", Flags::default());
+                let grow = ui.hit(id("sel_color").child(ci), dr, "color_dot", Flags::default(), Cursor::Hand).padding * d;
+                let drawn = [dr[0] - grow, dr[1] - grow, dr[2] + grow, dr[3] + grow];
                 let c = palette_rgba(theme, name, r.mark);
-                ui.prims([Prim::Fill { rect: dr, radius: dot / 2.0, corner: 1.0, color: c.0 }]);
+                ui.prims([Prim::Fill { rect: drawn, radius: dot / 2.0 + grow, corner: 1.0, color: c.0 }]);
                 if selected {
                     let ring = [dr[0] - 2.0 * d, dr[1] - 2.0 * d, dr[2] + 2.0 * d, dr[3] + 2.0 * d];
-                    let ink = theme.ui_style("panel", &[]).title.color.0;
+                    let ink = theme.ui_style("button", &[]).title.color.0;
                     let mut p = Vec::new();
                     kb_scene::pencil::ring(&mut p, ring, (dot / 2.0) + 2.0 * d, 1.0, ink, 1.5 * d);
                     ui.prims(p);
@@ -924,12 +922,13 @@ impl Reading {
             let cy = py + 12.0 * d + dot / 2.0;
             for (ci, name) in PALETTE.iter().enumerate() {
                 let dr = [cx, cy - dot / 2.0, cx + dot, cy + dot / 2.0];
-                ui.button_as(id("pop_color").child(ci), dr, None, "", "inbox_hit", Flags::default());
+                let grow = ui.hit(id("pop_color").child(ci), dr, "color_dot", Flags::default(), Cursor::Hand).padding * d;
+                let drawn = [dr[0] - grow, dr[1] - grow, dr[2] + grow, dr[3] + grow];
                 let c = palette_rgba(theme, name, r.mark);
-                ui.prims([Prim::Fill { rect: dr, radius: dot / 2.0, corner: 1.0, color: c.0 }]);
+                ui.prims([Prim::Fill { rect: drawn, radius: dot / 2.0 + grow, corner: 1.0, color: c.0 }]);
                 if cur_col == name {
                     let ring = [dr[0] - 2.0 * d, dr[1] - 2.0 * d, dr[2] + 2.0 * d, dr[3] + 2.0 * d];
-                    let ink = theme.ui_style("panel", &[]).title.color.0;
+                    let ink = theme.ui_style("button", &[]).title.color.0;
                     let mut out = Vec::new();
                     kb_scene::pencil::ring(&mut out, ring, dot / 2.0 + 2.0 * d, 1.0, ink, 1.5 * d);
                     ui.prims(out);
@@ -987,6 +986,20 @@ impl Reading {
         // 正在输入的 T 文字标注底框
         if let Some(td) = &self.text_draft {
             ui.surface(id("text_draft_bg"), td.rect, "chat_input");
+        }
+
+        // 指针：分屏右缘是左右箭头；书页上的摘录框是手，选字是 I 形，拿着别的工具是十字（栏、面板上的钮前面都报过了）。
+        if self.dragging_edge || self.on_edge {
+            ui.cursor_hold(Cursor::ResizeEw);
+        } else if let Some(p) = over.filter(|&p| p[1] > top_bar_h && !self.on_overlay(p))
+            && let Some(rc) = shown.iter().find(|rc| contains(**rc, p))
+        {
+            let cursor = match self.tool {
+                ReadTool::Select if self.mark_hits.iter().any(|(m, _)| contains(*m, p)) => Cursor::Hand,
+                ReadTool::Select | ReadTool::TextNote => Cursor::Text,
+                _ => Cursor::Cross,
+            };
+            ui.cursor_over(*rc, cursor);
         }
 
         ui.claim(area);

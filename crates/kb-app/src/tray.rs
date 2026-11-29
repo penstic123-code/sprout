@@ -11,7 +11,7 @@ use chrono::{Local, TimeZone};
 use kb_domain::{Id, Snapshot};
 use kb_motion::Motion;
 use kb_scene::draw::{Prim, Rect};
-use kb_ui::{Event, Flags, Icon, Ui, geom::contains};
+use kb_ui::{Cursor, Event, Flags, Icon, Ui, geom::contains};
 
 use crate::{
     inbox_page::{
@@ -265,8 +265,7 @@ impl Tray {
         ui.claim(r.panel);
 
         // 把手：顶部居中短横线；右上角展开整页收集盒钮。
-        let handle = paint::style(theme, &["tray_handle"], None);
-        ui.button_as(id("handle"), r.handle, None, "", "inbox_hit", Flags::default());
+        let handle = ui.hit(id("handle"), r.handle, "tray_handle", Flags::default(), Cursor::Hand);
         let (hw, hh, cy) = (handle.size[0] * d / 3.0, handle.band * d, r.panel[1] + (t.padding * d + handle.size[1] * d) / 2.0);
         let mid = (r.panel[0] + r.panel[2]) / 2.0;
         ui.prims([Prim::Fill { rect: [mid - hw / 2.0, cy - hh / 2.0, mid + hw / 2.0, cy + hh / 2.0], radius: hh / 2.0, corner: 1.0, color: handle.fill.0 }]);
@@ -457,7 +456,7 @@ impl Tray {
                 What::Board(_) => None,
             };
             let hover = lifted.is_none() && pointer.is_some_and(|p| contains(at, p) && ui.top(p) == COVER);
-            let paint = card::Paint { l, hover, tint: region, now: f.unix, tray: true };
+            let paint = card::Paint { l, hover, tint: region, now: f.unix, tray: true, chip: None };
             let faint = lifted == Some(w.id());
             if faint {
                 out.push(Prim::Layer { clip: at, alpha: ghost.opacity, transform: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0] });
@@ -470,6 +469,9 @@ impl Tray {
         out.push(Prim::Unclip);
         ui.prims(out);
         let held = self.press.as_ref().filter(|p| p.dragging);
+        if held.is_some() {
+            ui.cursor_hold(Cursor::Grabbing);
+        }
         if let (Some(pr), Some(p)) = (held, pointer)
             && let Some(((w, at), l)) = whats.iter().zip(&rects).zip(&layouts_owned).find(|((w, _), _)| Some(w.id()) == lifted)
             && let l = &l.at(*at)
@@ -479,7 +481,7 @@ impl Tray {
             let (e, y) = (p[0] - (c * g[0] - s * g[1]), p[1] - (s * g[0] + c * g[1]));
             let m = 48.0 * d;
             let mut out = vec![Prim::Layer { clip: [at[0] - m, at[1] - m, at[2] + m, at[3] + m], alpha: 1.0, transform: [c, s, -s, c, e, y] }];
-            card::draw(&mut out, theme, w, &card::Paint { l, hover: true, tint: None, now: f.unix, tray: true }, d);
+            card::draw(&mut out, theme, w, &card::Paint { l, hover: true, tint: None, now: f.unix, tray: true, chip: None }, d);
             out.push(Prim::Unlayer);
             ui.prims(out);
         }

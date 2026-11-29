@@ -11,6 +11,7 @@ mod drop_title;
 mod glyph;
 pub mod grip;
 pub mod grip_marks;
+mod hit;
 mod icon_button;
 mod link_preview;
 mod list;

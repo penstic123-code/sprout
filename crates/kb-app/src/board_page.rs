@@ -12,7 +12,7 @@ use std::{
 
 use kb_domain::Id;
 use kb_scene::{Ui, skins::Sounds};
-use kb_ui::{Layer, UiState};
+use kb_ui::{Cursor, Layer, UiState};
 use winit::{
     event::{ElementState, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent},
     keyboard::{Key, NamedKey},
@@ -86,7 +86,6 @@ pub struct BoardPage {
     pub pan: Option<[f64; 2]>,
     pub gesture: Interact,
     /// 上一帧指针换成了哪个手柄方向的形状（没指着手柄是 None）：变了才告诉窗口。
-    shown_icon: winit::window::CursorIcon,
     /// 正在编辑的卡或线上的批注。
     pub editing: Option<Editing>,
     /// 切页 / 收口时来不及借 `Cx` 发出的编辑刷盘请求，下一帧开头或退出时发出。
@@ -159,7 +158,6 @@ impl BoardPage {
             sketch: Sketcher::default(),
             pan: None,
             gesture: Interact::new(),
-            shown_icon: winit::window::CursorIcon::Default,
             editing: None,
             pending_edits: Vec::new(),
             pressure: 1.0,
@@ -480,43 +478,33 @@ impl BoardPage {
         }
     }
 
-    /// 指着手柄（或正拖着）时指针换成那个方向的双箭头（ui-redesign.md「白板编辑规矩」手柄）；离开还原。变了才设。
-    fn cursor_icon(&mut self, l: &crate::window::Live, grab: Option<crate::interact::Grab>, chat_grip: bool, theme: &kb_theme::Theme) {
-        use winit::window::CursorIcon;
-        let h = self.gesture.handle(grab, l.cursor, &theme.edit, l.stage.view.dpr as f32);
-        // 拿着卡片 / 文字工具或悬停在卡片连接点上时指针变成十字，提示可点按连线 / 放置。
-        let on_board = l.cursor.is_some_and(|p| self.ui.top(p.map(|v| v as f32)) == kb_ui::Layer::BASE);
-        let on_edge = on_board
-            && l.cursor.is_some_and(|p| {
-                let pf = p.map(|v| v as f32);
-                l.stage.board.index().top(pf).is_none()
-                    && l.stage.board.index().name_at(pf).is_none()
-                    && (l.stage.board.hits().edges.handle_at(pf).is_some() || l.stage.board.hits().edges.near(pf).is_some())
-            });
-        let on_pointer = l.cursor.is_some_and(|p| {
-            let pf = p.map(|v| v as f32);
-            self.focus.on_clickable(pf)
-                || self.page.on_clickable(pf)
-                || (on_board && (l.stage.board.hits().play_at(pf).is_some() || l.stage.board.hits().wave_at(pf).is_some()))
+    /// 白板自己的指针（别处的控件各报各的，kb-ui cursor.rs）：(正拖着时的样子, 只是指着时的样子)。
+    fn board_cursor(&self, l: &crate::window::Live, grab: Option<crate::interact::Grab>, theme: &kb_theme::Theme) -> (Option<Cursor>, Cursor) {
+        let handle = self.gesture.handle(grab, l.cursor, &theme.edit, l.stage.view.dpr as f32).map(|h| match h {
+            [-1, -1] | [1, 1] => Cursor::ResizeNwSe,
+            [1, -1] | [-1, 1] => Cursor::ResizeNeSw,
+            [_, 0] => Cursor::ResizeEw,
+            _ => Cursor::ResizeNs,
         });
-        let armed = on_board && (self.sketch.tool.places() || l.cursor.is_some_and(|p| l.stage.board.hits().anchor_at(p.map(|v| v as f32)).is_some()));
-        let read_edge = self.overlays.read.on_edge_grip();
-        let icon = match h {
-            Some([-1, -1] | [1, 1]) => CursorIcon::NwseResize,
-            Some([1, -1] | [-1, 1]) => CursorIcon::NeswResize,
-            Some([_, 0]) => CursorIcon::EwResize,
-            Some(_) => CursorIcon::NsResize,
-            // 聊天面板 / 阅读分屏右边缘的抓手：左右双箭头。
-            None if chat_grip || read_edge => CursorIcon::EwResize,
-            None if on_pointer => CursorIcon::Pointer,
-            None if armed => CursorIcon::Crosshair,
-            None if on_edge => CursorIcon::Pointer,
-            None => CursorIcon::Default,
-        };
-        if icon != self.shown_icon {
-            self.shown_icon = icon;
-            l.window.set_cursor(icon);
-        }
+        // 正拖着手柄时保持那个方向的双箭头，不换成握拳。
+        let held = self.gesture.held_cursor().map(|c| handle.unwrap_or(c));
+        let hover = handle.or_else(|| {
+            let p = l.cursor?.map(|v| v as f32);
+            let (board, hits) = (l.stage.board.index(), l.stage.board.hits());
+            if hits.play_at(p).is_some() || hits.wave_at(p).is_some() {
+                return Some(Cursor::Hand);
+            }
+            // 拿着卡片 / 文字工具或指着卡片连接点：十字，提示可点按放置 / 拉线。
+            if self.sketch.tool.places() || hits.anchor_at(p).is_some() {
+                return Some(Cursor::Cross);
+            }
+            if board.top(p).is_some() || board.name_at(p).is_some() {
+                return None;
+            }
+            // 线上的把手能拖（张开的手），线本身点了选中（手）。
+            if hits.edges.handle_at(p).is_some() { Some(Cursor::Grab) } else { hits.edges.near(p).map(|_| Cursor::Hand) }
+        });
+        (held, hover.unwrap_or_default())
     }
 
     /// 键盘 - / +：以窗口中心缩放一下（`[view] key`），和滚轮共用上下限与平滑弹簧。
@@ -715,7 +703,7 @@ impl Page for BoardPage {
         }
         // 改大小：那张卡按预览尺寸画、中心按偏移挪（松手后等快照时也是）；手柄、对齐线、小签、框选框是编辑记号。
         let grab = crate::canvas::grab(theme, snap, &l.stage.board, &l.stage.view, &self.gesture.selected).filter(|_| self.editing.is_none() && !self.sketch.active());
-        self.cursor_icon(l, grab, cx.chat.grip, theme);
+        let (board_held, board_hover) = self.board_cursor(l, grab, theme);
         let marks = self.gesture.marks(&l.stage.view, grab, l.cursor);
         let sizing = self.gesture.sizing(&l.stage.view);
         let lifting = drag.map(|d| (self.gesture.lifted(), d));
@@ -848,6 +836,9 @@ impl Page for BoardPage {
             space_cfg: cx.space,
         };
         let (fields, mut out) = layers::run(&pass, st, cx.nav, |ui| {
+            if let Some(c) = board_held {
+                ui.cursor_hold(c);
+            }
             // 沉浸时、或盖层页盖住白板时，白板自己的按钮、浮条、工具条、面包屑、张数都退下（桌面盖着，也不该再接指针）。
             covered = zen || covers;
             if !covered {
@@ -920,6 +911,8 @@ impl Page for BoardPage {
             if let Some(n) = drop_n {
                 crate::drop_overlay::frame(ui, theme, win, dpr, n);
             }
+            // 白板在最底层、最后报：指针不归任何控件和浮层时才轮到它。
+            ui.cursor_over(full, board_hover);
             panels
         });
         let mut focus_acted = false;
@@ -1010,7 +1003,7 @@ impl Page for BoardPage {
         let mut send_key = false;
         let (pane, search, editing, page, focus, overlays, demo_popup, read_board_picker) = (&mut *cx.chat, &mut self.search, &mut self.editing, &mut self.page, &mut self.focus, &mut self.overlays, &mut self.demo_popup, &mut self.read_board_picker);
         let mut typed = (false, None);
-        let (egui, again) = l.egui.run(&l.window, |ctx| {
+        let (egui, again) = l.egui.run(&l.window, (out.cursor, out.cursor_held), |ctx| {
             // 顶层焦点仲裁：搜索浮层开着时互斥路由，仅渲染 search_overlay，防止底层输入框 / 弹窗 / 编辑页双消费按键或抢焦。
             if search.open {
                 search_overlay::field(ctx, search, theme, win, dpr);

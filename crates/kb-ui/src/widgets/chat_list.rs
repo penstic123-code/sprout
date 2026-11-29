@@ -118,10 +118,11 @@ impl Ui<'_> {
     /// 还没有画面（在取）返回 None：先显示卡片的底，画面到了再淡入。
     /// 点白板发 Picked(id, i)；点角上的"当前"发 Picked(id.part("now"), i)；点待确认的确认按钮发 Picked(id.part("accept"), i)。
     /// 点标题链接发 Picked(id.part("link"), 卡片序号)，链接的位置在 `UiState::link_at`。epoch 见文件头。
+    /// edge：外面那块面板的右缘（物理像素）：消息排在面板内边距里面，滚动条贴着这条边。
     /// pick：选取模式（每条在不在选中的轮里）。开着时内容往右让出一列，每句用户的话前一个圈（chat_pick，选中 = selected），
     /// 没选中的条目按 chat_unpicked 的透明度淡下去；点任何一条发 Picked(id.part("pick"), i)（它属于哪一轮由调用方认），别的点击都不发。
     #[allow(clippy::too_many_arguments)]
-    pub fn chat_list(&mut self, id: Id, rect: Rect, items: &[ChatItem], pick: Option<&[bool]>, epoch: u64, links: &Links, m: &mut dyn Measure, art: &mut dyn FnMut(usize, [f32; 2]) -> Option<Arc<Vec<Prim>>>) {
+    pub fn chat_list(&mut self, id: Id, rect: Rect, edge: f32, items: &[ChatItem], pick: Option<&[bool]>, epoch: u64, links: &Links, m: &mut dyn Measure, art: &mut dyn FnMut(usize, [f32; 2]) -> Option<Arc<Vec<Prim>>>) {
         let looks = Looks {
             text: self.look("chat_text", 0),
             bubble: self.look("chat_bubble", 0),
@@ -314,9 +315,8 @@ impl Ui<'_> {
             }
         });
         if max > 0.0 {
-            // 对话列表的滚动条贴到聊天面板最右外缘（补回面板内边距），静止自动淡出。
-            let panel_pad = self.look("chat_panel", 0).padding * d;
-            self.draw_scrollbar(id, [rect[0], rect[1], rect[2] + panel_pad, rect[3]], total, top);
+            // 对话列表的滚动条贴到聊天面板最右外缘，静止自动淡出。
+            self.draw_scrollbar(id, [rect[0], rect[1], edge, rect[3]], total, top);
         }
     }
 

@@ -12,7 +12,7 @@ use kb_domain::{Id, Snapshot, media::Media};
 use kb_motion::{Motion, Springs, ease::lerp};
 use kb_scene::{draw::{Prim, Rect}, page::{self, Mode, Sheet}, ui::InkTool};
 use kb_theme::{FocusRule, Theme};
-use kb_ui::{Event, Flags, Icon, Input, Layer, Measure as _, Ui, id::Id as UiId};
+use kb_ui::{Cursor, Event, Flags, Icon, Input, Layer, Measure as _, Ui, id::Id as UiId};
 
 use crate::{
     float_bar::enter,
@@ -233,16 +233,6 @@ impl FocusView {
 
     pub fn take_seeks(&mut self) -> Vec<(Arc<str>, f32)> {
         self.typing.take_seeks()
-    }
-
-    /// 指针是否悬停在聚焦看卡片背面的相关链接或正面音视频附件块上。
-    pub fn on_clickable(&self, p: [f32; 2]) -> bool {
-        let Some(o) = self.open.as_ref().filter(|o| !o.closing) else { return false };
-        if o.flipped {
-            o.links.iter().any(|(r, _)| contains(*r, p))
-        } else {
-            self.typing.on_media(p)
-        }
     }
 
     /// 把图片、音频或视频插进聚焦看里的这张卡（工具条附件钮选的）。
@@ -506,6 +496,15 @@ impl FocusView {
         }
         let overlay = (!back && !switching && !sliding).then(|| self.typing.overlay(f.theme)).flatten();
 
+        // 指针：背面指着相连卡片是手；正面指着音视频块是手，能打字是 I 形，拿着笔是十字。
+        let on_link = |p: [f32; 2]| if back { o.links.iter().any(|(r, _)| contains(*r, p)) } else { self.typing.on_media(p) };
+        let paper = match self.tool {
+            _ if f.input.pointer.is_some_and(on_link) => Cursor::Hand,
+            _ if back => Cursor::Arrow,
+            InkTool::Select => Cursor::Text,
+            _ => Cursor::Cross,
+        };
+
         let (typing, ink, pen, pen_at, tool, items, photos, measure, card_slide, last_card) = (
             &mut self.typing,
             &mut self.ink,
@@ -620,6 +619,10 @@ impl FocusView {
                 }
             } else {
                 pen.clear_hits();
+            }
+            if rest {
+                // 纸上的钮、工具条都摆过了才轮到纸本身。
+                ui.cursor_over(settled, paper);
             }
             if !o.closing {
                 ui.claim(f.area);

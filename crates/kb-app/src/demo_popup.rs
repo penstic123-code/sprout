@@ -17,7 +17,7 @@ use kb_scene::{
     ui::Ui as BoardUi,
 };
 use kb_theme::Theme;
-use kb_ui::{Event, Flags, Icon, Input, Ui, geom::contains, id::Id as UiId};
+use kb_ui::{Cursor, Event, Flags, Icon, Input, Ui, geom::contains, id::Id as UiId};
 
 use crate::{
     board_picker::{BoardPicker, Choice, Mode},
@@ -356,7 +356,14 @@ impl DemoPopup {
         let grip_r = self.grip_rect;
         let grip_c = f.theme.ui_style("scroll", &[]).fill.0;
 
+        let (sizing, panning) = (self.resizing.is_some(), self.panning.is_some());
         ui.layer(COVER, |ui| {
+            if sizing {
+                ui.cursor_hold(Cursor::ResizeNwSe);
+            } else if panning {
+                ui.cursor_hold(Cursor::Grabbing);
+            }
+            ui.cursor_over(grip_r, Cursor::ResizeNwSe);
             if mode == Mode::Demo {
                 ui.prims([Prim::Fill { rect: full, radius: 0.0, corner: 1.0, color: veil }]);
             }
@@ -370,7 +377,7 @@ impl DemoPopup {
                 prims.push(Prim::Unlayer);
                 ui.prims(prims);
             } else if !has_board {
-                let hint_h = ui.size("label")[1].max(btn_h);
+                let hint_h = btn_h;
                 let cy = (canvas[1] + canvas[3]) / 2.0;
                 let msg = if mode == Mode::Read {
                     "选中书页文字或框选截图点「摘」，卡片会自动放进本书专属白板"

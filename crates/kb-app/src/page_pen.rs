@@ -8,7 +8,7 @@
 use kb_ui::geom::contains;
 use kb_scene::{draw::Rect, ui::InkTool};
 use kb_theme::Theme;
-use kb_ui::{Event, Flags, Icon, Input, Ui, id::Id as UiId};
+use kb_ui::{Cursor, Event, Flags, Icon, Input, Ui, id::Id as UiId};
 
 use crate::{
     ink_pop::{InkPop, Pick, sample},
@@ -110,6 +110,11 @@ impl PagePen {
         ui.stroke_button(id("brush"), c, "toolbar_tool", brush, on(InkTool::Brush));
         ui.icon_button_as(id("eraser"), self.cells[1], Icon::Eraser, "toolbar_tool", on(InkTool::Eraser));
         ui.icon_button_as(id("attach"), self.cells[2], Icon::Clip, "toolbar_tool", Flags::default());
+        // 条上钮以外的地方能拖开。
+        if self.grab.is_some() {
+            ui.cursor_hold(Cursor::Grabbing);
+        }
+        ui.cursor_over(r, Cursor::Grab);
         ui.claim(r);
         self.bar = Some(r);
         self.pop_rect = (self.open && tool != InkTool::Select).then(|| self.pop.frame(ui, theme, r, d, tool, sk));

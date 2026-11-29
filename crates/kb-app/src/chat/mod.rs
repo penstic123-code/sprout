@@ -45,8 +45,7 @@ pub struct ChatPane {
     pub folded: bool,
     /// 用户拖过的宽（逻辑像素；None = 主题默认）。拖完存进设置 `[chat] width`，开机从设置读回。
     pub width: Option<f32>,
-    /// 内边缘的抓手：指着或拖着（指针变左右箭头）；这一帧刚松手（`handle` 把宽存盘）。
-    pub grip: bool,
+    /// 内边缘的抓手这一帧刚松手（`handle` 把宽存盘）。
     pub width_done: bool,
     /// 拖宽这一阵面板宽变了多少（逻辑像素，正 = 变宽）：白板页取走后把镜头挪半个，露出来那块的中心点不动（`take_shift`）。
     pub shift: f32,
