@@ -374,13 +374,13 @@ Knowledge Engine 程序入口。
 |---|---|---|
 | `src/bend.rs` | 70 | 手动弯线（design/line-bend.md）：一条关系的线被拖过的那一点。是布局（存 SQLite），不是关系内容（不进 Markdown）。 |
 | `src/block.rs` | 138 | 消息内容块（plan.md 7）。新块类型加在这里。 |
-| `src/board.rs` | 61 | "一块白板"认哪几种 id（design/ai-demo.md「目标白板」）：根空间里的区域（白板）、框实例（子白板）、 |
+| `src/board.rs` | 71 | "一块白板"认哪几种 id（design/ai-demo.md「目标白板」）：根空间里的区域（白板）、框实例（子白板）、 |
 | `src/card.rs` | 398 | 闪卡写法：一篇闪卡笔记的正文 → 一张张卡（design/recall.md「题型和闪卡写法」）。纯函数，不碰存储。 |
 | `src/change.rs` | 80 | Change：原子改动，封闭、很少（plan.md 4.1）。撤销、审计、崩溃恢复只在这一层。 |
 | `src/chat.rs` | 31 | 会话和消息（chat-ai.md）。消息是有序内容块；会话、消息和命令改的卡片一样走 Change 和操作日志。 |
 | `src/component.rs` | 24 | 组件：白板上不是笔记的东西（进度、关系白板）。数据放通用 `component` 表：kind + JSON（design/data.md 3.3）， |
 | `src/deck.rs` | 144 | 卡包和闪卡标记的键与读法（design/recall.md「卡包」）。全在笔记属性里，不加表： |
-| `src/demo.rs` | 26 | AI 演示板（design/ai-demo.md）：一张 `kind: ai_demo` 的枢纽卡，它的实例是一个框（实例覆盖 `frame = "ai_demo"` 选紫点描图纸）。 |
+| `src/demo.rs` | 19 | AI 演示板（design/ai-demo.md）：一张 `kind: ai_demo` 的枢纽卡，它的实例是一个框（实例覆盖 `frame = "ai_demo"` 选紫点描图纸）。 |
 | `src/excerpt.rs` | 73 | 摘录的出处（design/reading.md 第 3 节）：frontmatter 字段 `excerpt_at`，单行 JSON，只记**位置**； |
 | `src/extract.rs` | 83 | 从附件里取出的文字（design/inbox.md 5.5）：一页一份，按文件内容哈希（`fnv64_bytes`）存进 `extract` 表。 |
 | `src/frontmatter.rs` | 72 | frontmatter 的唯一读法（design/data.md 3.2、properties.md）：切出开头、字段、别名。 |
@@ -570,7 +570,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/anchor.rs` | 71 | 连接点：悬停的卡四边中点（route.rs 的走线就从这四个点出发）各一个小墨点；从点上按下、拖到另一张卡上就连线。 |
 | `src/basis.rs` | 117 | 只随（主题版本、快照版本）变的派生数据：区域和实例的样式覆盖、每个节点的内容槽、层级树、树的配色。 |
 | `src/board.rs` | 569 | 白板这一帧：快照 + 视口 + 主题 → 绘制清单。 |
-| `src/board/cards.rs` | 528 | 框和卡这一遍：先画展开的框（框底 / 目录卡的纸交叉淡入淡出、框的名字），再画挑出来的每一项，三条路： |
+| `src/board/cards.rs` | 440 | 框和卡这一遍：先画区域的底板和名字（收没收起都画，walk.rs `Ground`），再画挑出来的每张卡，两条路： |
 | `src/board/comps.rs` | 26 | 组件这一遍（进度、视图、关系白板……）：和卡片画在同一层，样子来自主题 [component.<kind>]。 |
 | `src/board/drawn.rs` | 38 | 这一帧画出来的实例（按 `SpaceView::items` 下标）：连线端点、跟卡笔迹、提议框、连接点都查它。 |
 | `src/board/edges.rs` | 188 | 连线这一遍：当前空间和每个展开的框里的线，两头都是这一帧画出来的矩形。 |
@@ -609,7 +609,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/edge.rs` | 136 | 连线：压在节点下面，走带圆角的横平竖直折线（怎么走在 channel.rs、route.rs，这里只画）。 |
 | `src/edge_hit.rs` | 112 | 连线的命中：上一帧画出来的、能用 connect 改的线（语义关系，屏幕坐标），鼠标离哪条最近、又在容差内。 |
 | `src/fit.rs` | 27 | 放进画布的对象该多大（design/canvas-objects.md「数据」实例尺寸）：自由文字定了宽、高由文字算； |
-| `src/frame.rs` | 275 | 枢纽的形态（design/space.md 规则 1、2、7；样子全在主题 [frame]）：展开的框、收起的纸叠（目录卡）；两者交叉淡入淡出时 |
+| `src/frame.rs` | 203 | 区域的样子（design/map.md R2、R4；样子全在主题 [frame]）：底板（`open`）和名字（`tab`）。收起的框也是这两样，只是不画里面的卡。 |
 | `src/glance.rs` | 212 | 远看时的一张卡（restyle-v3.md 2.8，ui-redesign.md「远看规矩」细节档）：中间档、地图档的卡还是它自己—— |
 | `src/highlight.rs` | 16 | 马克笔一笔：压在一行字下面的一道色块，略斜、两头不齐（手划过去的）。 |
 | `src/hit.rs` | 98 | 命中检测：屏幕点、屏幕框落在哪些节点上。按上一帧画出来的矩形查，重叠时后画的在上面（排在后面的赢）。 |
@@ -652,12 +652,12 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/skins/wave.rs` | 203 | 录音卡的波形（design/canvas-objects.md「三种新对象的样子」）：内容区下面一条画的线（[pencil.brush]）描出波形，高 band； |
 | `src/slots.rs` | 605 | 内容槽怎么画（design/visual.md 5.2a）：按皮肤的 slots 顺序从上往下排，放不下就截断——先少画几行，再丢掉后面的槽，不报错。 |
 | `src/snap.rs` | 114 | 吸附规则（ui-redesign.md「白板编辑规矩」移动、改大小）：吸网格、只拖一张时吸别的卡的边 / 中线、改大小时动的那条边吸网格。 |
-| `src/space.rs` | 524 | 嵌套空间（design/space-build.md、design/recursive-expand.md）：快照 → 每个空间的子项、局部 R 树、框的几何、合并连线和纸形。 |
+| `src/space.rs` | 522 | 嵌套空间（design/space-build.md、design/recursive-expand.md）：快照 → 每个空间的子项、局部 R 树、框的几何、合并连线和纸形。 |
 | `src/surface.rs` | 216 | 面的材质纹样（主题 SurfaceStyle：框皮肤 [frame.look.*] 和卡面 [face.*] 共用这一份）：白板的笔槽、黑板和软木的木框、 |
 | `src/tree.rs` | 83 | 层级和分支（design/space.md 规则 7）：按实例的空间父级（`instance.parent`）算，不看包含关系—— |
 | `src/ui.rs` | 145 | 界面传给白板的临时状态（选中、拖动中的偏移、框选框、正在编辑谁），以及白板回给界面的编辑框位置。 |
 | `src/viewport.rs` | 49 | 视口：平移 + 缩放。世界单位 = 100% 缩放下的逻辑像素；屏幕是物理像素。 |
-| `src/walk.rs` | 226 | 这一帧画什么（design/recursive-expand.md 第 1 节）：从当前空间出发一次遍历，框里的东西读得出就摊开、一层层往里， |
+| `src/walk.rs` | 240 | 这一帧画什么（design/map.md R2）：从当前空间出发一次遍历。区域永远在原位画底板和名字（`grounds`）；框里的东西读得出就摊开、一层层往里 |
 | `tests/surface.rs` | 29 | 材质纹样在略缩图缩放档的回归测试：验证多尺度八度倍增保留格线纹路且有界。 |
 
 ## kb-settings

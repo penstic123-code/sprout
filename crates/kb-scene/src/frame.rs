@@ -1,29 +1,21 @@
-//! 枢纽的形态（design/space.md 规则 1、2、7；样子全在主题 [frame]）：展开的框、收起的纸叠（目录卡）；两者交叉淡入淡出时
-//! 目录卡的纸（`peek`）垫在下面。哪一档由 walk.rs 定。
-//! 收起和展开占同一块地（space-build.md「框的几何」）：收起的纸叠画满框的矩形，展开时同一个矩形变成框。
-//! 名字的字号是屏幕像素，不随缩放。展开的框名字写在左上角边线外面（编辑排版里栏目名的位置）。
-//! 收起的纸叠就是这张卡自己的纸（sheet.rs，和卡片同一种纸），纸上是一张索引卡：名字和张数、墨线、封面照（框里有图时）、子项标题一行一个。
-//! 整张跟着纸缩放（真的缩小版），只有名字有最小屏幕字号。只画，不判断。
-//! 框的样子是合并好的 `Pivot::look`（[frame] → 框皮肤 → 实例覆盖，design/canvas-objects.md），这里不读 `theme.frame`。
-//! 底色透明（无背景）时不出纸：展开、收起、远看都只画同一道边线和名字，字直接写在桌面上。
-
-use std::sync::Arc;
+//! 区域的样子（design/map.md R2、R4；样子全在主题 [frame]）：底板（`open`）和名字（`tab`）。收起的框也是这两样，只是不画里面的卡。
+//! 名字跟着白板缩放、屏上不小于 [frame] stack.name_min，写在左上角边线外面（编辑排版里栏目名的位置）。只画，不判断摊不摊（walk.rs）。
+//! 框的样子是合并好的 `Pivot::look`（[frame] → 框皮肤 → 实例覆盖，design/canvas-objects.md），画法里不读 `theme.frame`。
+//! 底色透明（无背景）时不出纸：只画一道边线和名字，字直接写在桌面上。
 
 use kb_domain::Id;
-use kb_theme::{ColorRef, Frame, FrameStroke, NodeStyle, Pencil, Rgba, TextStyle, Theme};
+use kb_theme::{ColorRef, Frame, FrameStroke, Pencil, Rgba, TextStyle, Theme};
 
 use crate::{
     doodle,
-    draw::{Align, Prim, Rect, Text, centre},
-    glance, measure,
-    painter::Painter,
+    draw::{Align, Prim, Rect, Text},
+    measure,
     pencil::Pen,
     sheet, surface,
 };
 
-/// 画一个枢纽要的东西：屏幕矩形（物理像素）、名字、分支色板、这张卡在卡片级的纸（纸的样子和尺寸）、
-/// 整体透明度（展开 / 收起的交叉淡入淡出）。
-/// look 单有一个生命周期：它借自每帧的样式缓存，title 的 `'a` 却被闭包类型钉在快照上。
+/// 画一个区域要的东西：屏幕矩形（物理像素）、名字、分支色板、整体透明度。
+/// look 单有一个生命周期：它借自每帧的样式缓存，name 的 `'a` 借自快照。
 pub struct Pivot<'a, 'l> {
     pub id: Id,
     pub rect: Rect,
@@ -31,18 +23,8 @@ pub struct Pivot<'a, 'l> {
     pub look: &'l Frame,
     pub name: &'a str,
     pub tint: Option<&'a str>,
-    pub hl_tint: Option<&'a str>,
-    pub paper: &'a NodeStyle,
-    /// 收起时索引卡上列的子项标题（框里的顺序）；展开的框不用，给空。
-    pub entries: &'a [usize],
     /// 框里有几张（区域名后面的张数；0 不写）。
     pub count: usize,
-    /// 子项（entries 里的下标）→ 它的标题：只为画得下的那几行去取，不为整个框建表。
-    pub title: &'a dyn Fn(usize) -> &'a str,
-    /// 目录卡名字下的封面照（框里第一张图的 src，board.rs 找好）；没有图、展开的框给 None。
-    pub cover: Option<&'l Arc<str>>,
-    /// 在没摊开的框里（walk.rs `Pick::small`）：名字跟着纸缩，不按 name_min 放大、不往纸外写，小到看不清就不写。
-    pub small: bool,
     /// 纸的尺寸单位（一个样式单位多少屏幕像素）：纸边、影子按它，和旁边的卡一致；远到看不清时冻在看得清的那一点（board.rs）。
     pub unit: f32,
     pub opacity: f32,
@@ -69,7 +51,7 @@ fn bare(p: &Pivot, theme: &Theme) -> bool {
     fill(p, theme).0[3] <= 0.0
 }
 
-/// 展开的框：垫在卡下面的一张大纸（底色、高度、线框、粗栏线都在框的样子里；名字另画，压在框里的卡上面：`tab`）。
+/// 区域的底板：垫在卡下面的一张大纸（底色、高度、线框、粗栏线都在框的样子里；名字另画，压在框里的卡上面：`tab`）。
 /// 高度取 [elev.<f.elev>] 整组（主人 2026-11-26：区域是比卡低一档、微微凸起的平纸，[elev.tray]：两层很淡的落影，
 /// 没有内影和亮边；写成凹槽的 elev 也照画），落影和卡一样按纸的尺寸单位缩放，面和控件同一个画法（sheet::under / face）。
 pub fn open(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
@@ -87,14 +69,13 @@ pub fn open(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
     }
     edge(out, p, theme);
     // 粗栏线贴着上边线画在框里（线的上沿就是框的上沿，两头不出框），名字压在它上面。
-    // 收起时不画它：索引卡名字下的那道（stack.rule）就是这道线。
     if f.rule.width > 0.0 {
         let half = f.rule.width * p.dpr / 2.0;
         line(out, &f.rule, [p.rect[0] + half, p.rect[2] - half], p.rect[1] + half, p);
     }
 }
 
-/// 框的边线：展开的框、无背景收起的目录卡画的是同一道（"只有边线"的区域：区域色深一档，往框里收半个线宽）。
+/// 框的边线（"只有边线"的区域：区域色深一档，往框里收半个线宽）。
 fn edge(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
     let f = p.look;
     let width = f.stroke.width * p.dpr;
@@ -108,6 +89,13 @@ fn edge(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
     let h = width / 2.0;
     let r = p.rect;
     pen.border(out, [r[0] + h, r[1] + h, r[2] - h, r[3] - h], (f.radius * p.unit - h).max(0.0), p.dpr, false, f.dash);
+}
+
+/// 屏上宽 width（物理像素）的区域，名字按最小字号还写不写得下一个字加"…"。walk.rs 用它定收起的框还往不往里走。
+pub fn name_fits(width: f32, look: &Frame, dpr: f32) -> bool {
+    let l = &look.label;
+    let k = look.stack.name_min * dpr / l.size;
+    width - look.tab.pad[0] * k >= measure::width("字…", l.size, l.tracking) * k
 }
 
 /// 只测名字签的屏幕矩形（不生成任何图元），供展开白板防叠让位使用，避免每帧画两遍 `tab`。
@@ -183,66 +171,6 @@ pub fn tab(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) -> Rect {
         text(out, vec![n], c, p.opacity, [x + nw + gap, cy], k);
     }
     [p.rect[0], top, x + nw + cw, top + lh]
-}
-
-/// 画纸、纸纹用的画笔：尺寸单位是纸的单位，锚在框中心。
-fn painter<'a>(out: &'a mut Vec<Prim>, p: &Pivot, theme: &'a Theme) -> Painter<'a> {
-    Painter::new(out, theme, p.unit, p.dpr, p.seed, p.opacity, centre(p.rect))
-}
-
-/// 收起的白板略缩图：复刻卡片纸面（`peek`）+ 复用卡片 `glance::paint`（卡片字体、字重、标题装饰与封面图排版，无数字角标）。
-pub fn closed(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, titles: &mut glance::Titles) {
-    peek(out, p, theme);
-    index_card(out, p, theme, titles);
-}
-
-/// 只画封面图和大标题，不画底纸（供展开/收起过渡时纸面已由 `peek` 绘制的场景复用）。
-/// 完全复用卡片 `glance::paint`：有封面图时上图（cover.top）+ 下方居中大字标题；
-/// 标题装饰完全由白板的 `cover_mode` 决定（`"mark"` 荧光笔 / `"line"` 下划线 / 默认无装饰），不再受旧 `node.kind` 影响。
-pub fn index_card(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, titles: &mut glance::Titles) {
-    let r = p.rect;
-    let (w, h) = (r[2] - r[0], r[3] - r[1]);
-    if w <= 0.0 || h <= 0.0 {
-        return;
-    }
-    let k = (w / p.paper.size[0]).min(h / p.paper.size[1]);
-    if k <= 0.0 {
-        return;
-    }
-    let radius = sheet::radius(p.paper, p.unit, r);
-    let corner = sheet::corner(p.paper.corner, radius, r, theme.lod.corner * p.dpr);
-    let mut style = *p.paper;
-    let heading_name = match p.look.cover_mode.as_deref() {
-        Some("mark") => "mark",
-        Some("line") => "line",
-        _ => "none",
-    };
-    let valid_tint = p.tint.filter(|t| theme.family(t).is_some()).map(String::from);
-    let patch = kb_theme::NodePatch { tint: valid_tint, hl_tint: p.hl_tint.map(String::from), heading: Some(heading_name.into()), ..kb_theme::NodePatch::default() };
-    style.hl = theme.resolve(std::iter::once(&patch)).hl;
-    if let Some(chalk) = p.look.surface.chalk() {
-        style.title.color = chalk;
-    }
-    let mut pen = Painter::new(out, theme, k, p.dpr, p.seed, p.opacity, centre(r));
-    let name = p.name.split('·').next().unwrap_or(p.name).trim();
-    let face = glance::Face { title: Some((p.id, name)), image: p.cover, todo: None };
-    glance::paint(&mut pen, (r, [radius, corner]), r, &style, &face, &theme.lod, titles);
-}
-
-/// 统一的单张封面卡底纸：跟随白板原本的背景色与材质（黑板、软木、方格纸、区域淡色等），去掉旧文件夹左上角凸起页签。
-/// 无背景（线框 / 无框）时仅画边线。
-pub fn peek(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
-    let r = p.rect;
-    if bare(p, theme) {
-        edge(out, p, theme);
-        return;
-    }
-    let mut pen = painter(out, p, theme);
-    sheet::paint(&mut pen, r, p.paper, fill(p, theme));
-    let radius = sheet::radius(p.paper, p.unit, r);
-    let shape = [radius, sheet::corner(p.paper.corner, radius, r, theme.lod.corner * p.dpr)];
-    surface::paint(out, r, shape, &p.look.surface, surface::Ruler { unit: p.unit, origin: [0.0; 2] }, p.dpr, p.opacity);
-    edge(out, p, theme);
 }
 
 /// 纸上一条横的几何线（墨线、细分隔线）：从 xs[0] 到 xs[1]，高 y，宽是屏幕像素。

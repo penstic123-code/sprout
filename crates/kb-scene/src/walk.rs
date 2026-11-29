@@ -1,9 +1,9 @@
-//! 这一帧画什么（design/recursive-expand.md 第 1 节）：从当前空间出发一次遍历，框里的东西读得出就摊开、一层层往里，
-//! 屏幕上同时画的东西不超过主题 `[frame] budget`。只是规则，不画（board.rs 照结果画）。
-//! 摊不摊只有一条规矩，哪一层的框都一样（主人 2026-11-27："细节实在看不清了才显示为一整块"）：框里多半的卡标题在屏上
-//! 读得出（`Space::title` × 有效缩放 ≥ [lod] read，带回差 band）就摊开，读不出才收起（远看是一叠，cover.rs；近看是目录卡），
+//! 这一帧画什么（design/map.md R2）：从当前空间出发一次遍历。区域永远在原位画底板和名字（`grounds`）；框里的东西读得出就摊开、一层层往里
+//! （`opened`），屏幕上同时画的东西不超过主题 `[frame] budget`。只是规则，不画（board.rs 照结果画）。
+//! 摊不摊只有一条规矩，哪一层的框都一样（主人 2026-11-27："细节实在看不清了才收起"）：框里多半的卡标题在屏上
+//! 读得出（`Space::title` × 有效缩放 ≥ [lod] read，带回差 band）就摊开，读不出才收起，
 //! 不看框自己多大、在第几层——框自己的大小和里面卡的大小没有关系（大框里可以是一张卡），按框的大小判会让子框比它里面的卡更早收起。
-//! 收起时里面的卡一张都不挑；位置和大小还是框自己的，缩放时不挪。
+//! 收起时里面直接装的卡一张都不挑；里层框照样往里走、只出底板和名字，小到名字写不下就停（frame.rs `name_fits`）。
 //! 一个按"上一帧展开过、屏幕面积"排的优先队列：大的先摊开，已展开的排前面；卡数压到上限时收起的总是最小、最新的那几个，不来回闪。
 //! 超过上限后不再展开任何框（不跳过一个去试更小的），结果只随缩放单调变。
 //! 做法同地形 ROAM（Duchaineau 等，1997）和 Cesium 3D Tiles 的 maximumScreenSpaceError + 上限：按屏幕误差往下细化，带一个总量上限。
@@ -18,24 +18,35 @@ use kb_motion::Motion;
 use kb_theme::{Lod, Theme};
 
 use crate::{
-    lod,
+    frame, lod,
     space::{Open, SpaceView, Xf},
     viewport::Viewport,
 };
 
-/// 这一帧要画的一样东西：第几个实例、中心在当前空间的哪（含拖动、展开的散开）、所在那一层的比例、各层展开进度乘出来的透明度、那一层的级别。
-/// `small`：在一个正在收起的框里：收起的框的名字跟着纸缩、小到看不清画成淡墨条，不按最小屏幕字号往外写（小框挤在一起会互相压）。
+/// 这一帧要画的一张卡：第几个实例、中心在当前空间的哪（含拖动、展开的散开）、所在那一层的比例、各层展开进度乘出来的透明度、那一层的级别。
 pub struct Pick {
     pub item: usize,
     pub at: [f64; 2],
     pub k: f64,
     pub alpha: f32,
     pub lvl: Lod,
-    pub small: bool,
+}
+
+/// 这一帧要画底板和名字的一个框，收没收起都在这张表里（从外往里）：`item` 同上，`space` 是它里面那个空间，
+/// `parent` 是装它的框在表里的下标（直接在当前空间里的是 None），`at`、`k` 是它的中心和它所在那一层的比例，
+/// `xf`、`lvl` 是它里面到当前空间的换算和里面那一层的级别。
+#[derive(Clone, Copy)]
+pub struct Ground {
+    pub item: usize,
+    pub space: usize,
+    pub parent: Option<usize>,
+    pub at: [f64; 2],
+    pub k: f64,
+    pub xf: Xf,
+    pub lvl: Lod,
 }
 
 /// 一帧的输入。`level` 是当前空间那一层的级别（白板定的）；`skip` 是聚焦拉走的成员（另画）；`drag` 是拖动预览。
-/// `far`：远看（中间档、地图档，白板定的）——收起的框画成一块，和摊开的托盘是两种东西，换的那一帧不过渡。
 pub struct Input<'a> {
     pub sp: &'a SpaceView,
     pub snap: &'a Snapshot,
@@ -43,7 +54,6 @@ pub struct Input<'a> {
     pub view: &'a Viewport,
     pub theme: &'a Theme,
     pub level: Lod,
-    pub far: bool,
     pub now: f64,
     pub skip: &'a HashSet<usize>,
     pub drag: Option<(&'a HashSet<Id>, [f64; 2])>,
@@ -59,8 +69,7 @@ impl Input<'_> {
 }
 
 /// 跨帧记着的：哪些框摊开（排队时摊开过的排前面）、每个展开的框的级别（换级别要回差）、
-/// 每个框的展开进度（kb-motion [motion] unfold）：0 = 收起的目录卡，1 = 摊开的框底和里面的内容。
-/// `body` 和 `run` 的 `opened` 一一对应：每个框摊开了几成，board.rs 照它在目录卡的纸和框底之间交叉淡入淡出。
+/// 每个框的展开进度（kb-motion [motion] unfold）：0 = 只有底板和名字，1 = 里面的内容全显出来。
 #[derive(Default)]
 pub struct Walk {
     shown: HashSet<Id>,
@@ -71,12 +80,12 @@ pub struct Walk {
     /// 上一帧收成一块的框（回差要上一帧的）。
     blocks: HashSet<Id>,
     blocks_next: HashSet<Id>,
-    body: Vec<f32>,
+    grounds: Vec<Ground>,
     heap: BinaryHeap<Cand>,
     kids: Vec<usize>,
 }
 
-/// 队列里一个待定的框：外面那个展开的框（`opened` 下标，None 是当前空间）。`was_shown`：上一帧摊开着。
+/// 队列里一个待定的框：外面那个框（`grounds` 下标，None 是当前空间）。`was_shown`：上一帧摊开着。
 struct Cand {
     was_shown: bool,
     area: f64,
@@ -102,14 +111,14 @@ impl PartialEq for Cand {
 impl Eq for Cand {}
 
 impl Walk {
-    /// `run` 的 `opened` 里每个框的框身摊开了几成（同下标）。
-    pub fn body(&self) -> &[f32] {
-        &self.body
+    /// 上一次 `run` 里要画底板和名字的框（从外往里）。
+    pub fn grounds(&self) -> &[Ground] {
+        &self.grounds
     }
 
-    /// 挑出这一帧要画的：`picks`（卡、收起的框）和 `opened`（摊开或正在过渡的框，从外往里）。两张表由调用方复用。
+    /// 挑出这一帧要画的：`picks`（卡）和 `opened`（内容看得见的框，从外往里）。两张表由调用方复用；框的底板另在 `grounds`。
     pub fn run(&mut self, i: &Input, picks: &mut Vec<Pick>, opened: &mut Vec<Open>) {
-        self.body.clear();
+        self.grounds.clear();
         let (sp, fr) = (i.sp, &i.theme.frame);
         let (zoom, scale) = (i.view.zoom, sp.config.geometry.scale);
         // 所有层级白板的展开 / 收起统一走 [motion] unfold 平滑交叉淡化过渡（不再在远看区屏蔽动效）。
@@ -134,9 +143,9 @@ impl Walk {
         // 已经算进上限的个数：展开一个框时把它里面看得见的子项一次算进来（它自己那一样换成里面的）。
         let mut used = kids.len();
         let mut full = false;
-        self.place(i, &kids, &Xf::IDENTITY, i.level, None, picks, &drag);
+        self.place(i, &kids, &Xf::IDENTITY, i.level, None, true, picks, &drag);
         while let Some(c) = self.heap.pop() {
-            let (parent, plvl) = c.parent.map_or((Xf::IDENTITY, i.level), |o| (opened[o].xf, opened[o].lvl));
+            let parent = c.parent.map_or(Xf::IDENTITY, |o| self.grounds[o].xf);
             let item = &sp.items[c.item];
             let inst = &i.snap.instances[item.inst];
             let space = item.frame.expect("队列里只有框");
@@ -179,22 +188,24 @@ impl Walk {
                 }
             }
             let p = self.unfold.drive(inst.id.seed(), f32::from(u8::from(open)), spec, i.now);
-            if p < 1.0 {
-                picks.push(Pick { item: c.item, at, k: parent.size, alpha: parent.alpha * (1.0 - p), lvl: plvl, small: !parent.open });
+            let prev = self.levels.get(&inst.id).copied().unwrap_or(Lod::Label);
+            let lvl = lod::level(zoom * size, &i.theme.lod, prev);
+            self.levels_next.insert(inst.id, lvl);
+            // 子项位置不动，随进度 p 淡入淡出（和卡片的换档过渡一致）；底板和名字不跟着淡。
+            let xf = Xf { s: size, t: [at[0] - size * origin[0], at[1] - size * origin[1]], size, alpha: parent.alpha * p, open };
+            let g = self.grounds.len();
+            self.grounds.push(Ground { item: c.item, space, parent: c.parent, at, k: parent.size, xf, lvl });
+            let content = xf.alpha > 0.0;
+            if content {
+                opened.push(Open { item: c.item, frame: inst.id, space, lvl, xf });
             }
-            if p > 0.0 {
+            // 内容看不见的框只往里走子框，名字写不下就到此为止。
+            let width = (item.size[0] * parent.size * zoom * i.view.dpr) as f32;
+            if content || frame::name_fits(width, &i.theme.frame, i.view.dpr as f32) {
                 if !queried {
                     query(&mut kids);
                 }
-                let prev = self.levels.get(&inst.id).copied().unwrap_or(Lod::Label);
-                let lvl = lod::level(zoom * size, &i.theme.lod, prev);
-                self.levels_next.insert(inst.id, lvl);
-                // 原地平滑交叉淡化（子项位置不动，随进度 p 淡入淡出，与卡片 LOD 过渡一致）。
-                let s = size;
-                let xf = Xf { s, t: [at[0] - s * origin[0], at[1] - s * origin[1]], size, alpha: parent.alpha * p, open };
-                opened.push(Open { item: c.item, frame: inst.id, space, parent: c.parent, lvl, xf });
-                self.body.push(p);
-                self.place(i, &kids, &xf, lvl, Some(opened.len() - 1), picks, &drag);
+                self.place(i, &kids, &xf, lvl, Some(g), content, picks, &drag);
             }
         }
         self.kids = kids;
@@ -206,9 +217,9 @@ impl Walk {
         self.blocks_next.clear();
     }
 
-    /// 一个展开的空间里看得见的子项：卡直接画，框进队列等着定展开还是收起。
+    /// 一个空间里看得见的子项：框进队列等着定展开还是收起；卡在内容看得见（`cards`）时才画。
     #[allow(clippy::too_many_arguments)]
-    fn place(&mut self, i: &Input, kids: &[usize], xf: &Xf, lvl: Lod, at: Option<usize>, picks: &mut Vec<Pick>, drag: &dyn Fn(&Id) -> [f64; 2]) {
+    fn place(&mut self, i: &Input, kids: &[usize], xf: &Xf, lvl: Lod, at: Option<usize>, cards: bool, picks: &mut Vec<Pick>, drag: &dyn Fn(&Id) -> [f64; 2]) {
         let sp = i.sp;
         let z = xf.size * i.view.zoom;
         for &k in kids {
@@ -219,8 +230,11 @@ impl Walk {
                 self.heap.push(Cand { was_shown: self.shown.contains(&inst.id), area, item: k, parent: at });
                 continue;
             }
+            if !cards {
+                continue;
+            }
             let (q, d) = (xf.map(i.shifted(inst)), drag(&inst.id));
-            picks.push(Pick { item: k, at: [q[0] + d[0], q[1] + d[1]], k: xf.size, alpha: xf.alpha, lvl, small: !xf.open });
+            picks.push(Pick { item: k, at: [q[0] + d[0], q[1] + d[1]], k: xf.size, alpha: xf.alpha, lvl });
         }
     }
 }

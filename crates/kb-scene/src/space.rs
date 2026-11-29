@@ -434,14 +434,13 @@ impl Xf {
 }
 
 /// 展开（或正在展开 / 收起）的框，任意一层（walk.rs 挑出来，从外往里）：`item` 是它在 `SpaceView::items` 里的下标，
-/// `space` 是它里面那个空间，`lvl` 是它里面那一层的级别（按自己的有效缩放带回差），`parent` 是外面那个展开的框在表里的下标（直接在当前空间里的是 None），`xf` 是它里面到当前空间的换算。
+/// `space` 是它里面那个空间，`lvl` 是它里面那一层的级别（按自己的有效缩放带回差），`xf` 是它里面到当前空间的换算。
 /// 子框的换算由父框的算一次（walk.rs），这里只存结果。
 #[derive(Clone, Copy, PartialEq)]
 pub struct Open {
     pub item: usize,
     pub frame: Id,
     pub space: usize,
-    pub parent: Option<usize>,
     pub lvl: Lod,
     pub xf: Xf,
 }

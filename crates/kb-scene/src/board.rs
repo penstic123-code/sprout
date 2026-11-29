@@ -421,7 +421,7 @@ impl Board {
         let mut opened = std::mem::take(&mut self.opened);
         reach(&mut self.phase, Phase::Begin);
         let skip = self.pull.update(&cx, cull.key);
-        let input = walk::Input { sp, snap, cur, view, theme, level, far: far != Far::Near, now, skip, drag: ui.drag, shift: ui.shift };
+        let input = walk::Input { sp, snap, cur, view, theme, level, now, skip, drag: ui.drag, shift: ui.shift };
         self.walk.run(&input, &mut picks, &mut opened);
         self.probe = Probe { picks: picks.len(), opened: opened.len(), lift_redone: false };
         reach(&mut self.phase, Phase::Walk);
@@ -430,7 +430,7 @@ impl Board {
 
         // ── 第二步：画。框和卡；组件和卡同一层；笔迹压在卡上面；然后连线、提议框、连接点。
         self.drawn.reset(sp.items.len());
-        let laid = self.cards.paint(&cx, cull.key, &shown, self.walk.body(), &picks, &mut self.drawn, &mut layers, &mut self.hits.foots);
+        let laid = self.cards.paint(&cx, cull.key, self.walk.grounds(), &picks, &mut self.drawn, &mut layers, &mut self.hits.foots);
         reach(&mut self.phase, Phase::Cards);
         if ui.focus.is_none() {
             comps::paint(&cx, &shown, &mut layers.items, &mut self.hits.pills);
