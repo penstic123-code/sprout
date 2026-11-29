@@ -15,7 +15,7 @@ tray    = "#E8DFCF"
 inset   = "#F7F1E6"
 panel   = "#FBF8F1"
 face    = "#FFFDF8"
-hover   = "mix($face, $clear, 0.45)"    # 平放的行、图标钮被指着：垫半层纸色
+hover   = "mix($ink, $clear, 0.95)"    # 平放的行、图标钮被指着：垫半层纸色
 sink    = "#F8F1E2"                     # 浅槽底（日程坐标面）：oklch(0.958 0.009 85)，比桌面亮一点（比桌面暗会发灰）
 plate   = "mix($desk, $face, 0.4)"      # 区域的平纸（没选色的区域）：比桌面亮一点，深色桌面上同样往纸色走一点
 # ── 纸上的一套：卡、编辑页的纸、纸叠、卡上的组件只引这四个。浅色桌面上就是面和墨本身；深色桌面（styles/dark.toml）
@@ -1474,6 +1474,21 @@ title  = { color = "$ink" }
 elev   = "card"
 title  = { color = "$ink" }
 [ui.state.hover_ink]
+# 墨色钮：墨提亮一档、抬 1、影子深一点（字色不动）。
+fill    = "$ink2"
+lift    = 1
+shadow2 = "$sh_lift"
+# 能拖的纸片（高度 card 一族）：指着拿起来，选中停在更高处（过去各部件各写一份）。
+[ui.state.hover_card]
+fill    = "$face"
+elev    = "peek"
+lift    = 3
+title   = { color = "$ink" }
+[ui.state.selected_card]
+fill    = "$face"
+elev    = "float"
+lift    = 5
+title   = { color = "$ink" }
 # 按下：缩一点（底色还是悬停的那层，按着时一定悬停着）。
 [ui.state.press]
 scale  = 0.97
@@ -1494,7 +1509,7 @@ title  = { color = "$ink", weight = 500 }
 [ui.state.selected_flat]
 fill   = "$face"
 elev   = "ctl"
-title  = { color = "$ink" }
+title   = { color = "$ink", weight = "$w_medium" }
 # 键盘焦点：离边 2、2 px 墨 50% 的一圈（paint.rs draw_box 画），只键盘焦点出（点鼠标就收起，ui.rs）。
 [ui.state.focus]
 ring     = { color = "$focus", width = "$w_ring" }
@@ -1640,6 +1655,7 @@ stroke  = { color = "$clear", width = 0 }
 opacity = 1
 scale   = 1
 [ui.menu_item]
+elev    = "flat"
 size    = [0, 32]
 radius  = "$r_s"
 padding = "$s12"
@@ -1648,10 +1664,6 @@ stroke  = { color = "$clear", width = 0 }
 title   = { size = "$t_btn", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
 scale   = 1
-[ui.menu_item_hover]
-fill  = "$inset"
-[ui.menu_item_selected]
-title = { weight = "$w_medium" }
 
 [ui.list]
 size    = [240, 200]
@@ -1662,6 +1674,7 @@ stroke  = { color = "$clear", width = 0 }
 opacity = 1
 scale   = 1
 [ui.list_item]
+elev    = "flat"
 size    = [0, 30]
 radius  = "$r_ctl"
 padding = "$s12"
@@ -1671,11 +1684,6 @@ title   = { size = "$u_ctrl", weight = 400, color = "$ink", opacity = 1, line_he
 opacity = 1
 scale   = 1
 # 当前行拿起来（纸 + s-ctl，样张"过去的对话"的当前会话），不再用左竖线。
-[ui.list_item_selected]
-fill  = "$face"
-elev  = "ctl"
-title = { color = "$ink", weight = 500 }
-stroke = { color = "$clear" }
 # 滚动条：size[0] 是粗细。
 [ui.scroll]
 size    = [3, 0]
@@ -1866,13 +1874,11 @@ stroke  = { color = "$clear", width = 0 }
 title   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
 scale   = 1
-[ui.chat_chip_x_hover]
-fill    = "$inset"
-stroke  = { color = "$clear" }
 # 星芒片（design/ai-demo.md「目标白板」，kb-ui widgets/star_chip.rs）：输入框上方那排最前面，星芒 + 目标白板的短名。
 # 没选目标时安静（平放、淡字、星芒淡紫）；选了点亮（纸 + s-ctl、墨字、星芒紫），末尾多一个 ×（同小片的 [ui.chat_chip_x]）。
 # size[0] 是最宽（名字再长截断），size[1] 是高（同小片）；padding 是片边到星芒的空，band 是名字和 × 之间的空。
 [ui.chat_target]
+elev    = "flat"
 size    = [200, 30]
 radius  = "$r_ui"
 padding = "$s8"
@@ -1883,14 +1889,8 @@ accent  = "mix($palette.violet, $clear, 0.4)"
 title   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
 scale   = 1
-[ui.chat_target_hover]
-fill    = "$inset"
 [ui.chat_target_selected]
-fill    = "$face"
-elev    = "ctl"
-stroke  = { color = "$clear", width = 0 }
 accent  = "$palette.violet"
-title   = { color = "$ink" }
 # 星芒菜单"全部白板"打开的列表：星芒片上方一张浮起的纸（同 [ui.board_menu]），宽同面板里的内容；
 # padding 是纸边的空，band 是离星芒片的空，size[1] 是白板行最多占多高（逻辑像素，再多就在里面滚；行本身是 [ui.list_item]）。
 [ui.chat_target_list]
@@ -2140,13 +2140,11 @@ stroke  = { color = "$clear", width = 0 }
 title   = { size = "$u_ctrl", weight = 500, color = "$face", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
 scale   = 1
-[ui.chat_send_hover]
-fill    = "$ink2"
-stroke  = { color = "$clear" }
 [ui.chat_send_disabled]
 opacity = "$o_dim"
 # 面板顶上的两枚小圆钮（选取、收起）和设置面板里的小钮：平放，悬停、开着垫内嵌色、图标变墨。
 [ui.chat_tool_button]
+elev    = "flat"
 size    = [28, 28]
 radius  = "$r_pill"
 padding = "$s6"
@@ -2155,13 +2153,6 @@ stroke  = { color = "$clear", width = 0 }
 title   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
 scale   = 1
-[ui.chat_tool_button_hover]
-fill    = "$inset"
-stroke  = { color = "$clear" }
-[ui.chat_tool_button_selected]
-fill    = "$inset"
-stroke  = { color = "$clear" }
-title   = { color = "$ink" }
 
 # 标题自动链接（正文里出现已有卡片的标题）：body.color 是文字的淡淡着色，stroke 是文字下面的细线。
 [ui.title_link]
@@ -2223,11 +2214,6 @@ stroke  = { color = "$clear", width = 0 }
 title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
 scale   = 1
-[ui.float_btn_hover]
-fill  = "$inset"
-[ui.float_btn_selected]
-elev   = "flat"
-stroke = { color = "$ink", width = "$w_line" }
 [ui.float_dot]
 size   = [22, 16]
 radius = "$r_ui"
@@ -2246,10 +2232,7 @@ title   = { size = "$t_btn", weight = "$w_medium", color = "$ink", opacity = 1, 
 opacity = 1
 scale   = 1
 [ui.float_cap_hover]
-stroke = { color = "$hair", width = "$w_line" }
-[ui.float_cap_selected]
-elev   = "flat"
-stroke = { color = "$ink", width = "$w_line" }
+stroke  = { color = "$hair", width = "$w_line" }
 [ui.float_item]
 size    = [84, 30]
 radius  = "$r_ctl"
@@ -2260,8 +2243,6 @@ stroke  = { color = "$clear", width = 0 }
 title   = { size = "$t_btn", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
 scale   = 1
-[ui.float_item_hover]
-fill  = "$inset"
 # 选中文件夹 / 区域时右上角里面的"进入"圆钮（size 钮，padding 离角）。
 [ui.enter_btn]
 size    = [30, 30]
@@ -2293,13 +2274,7 @@ stroke  = { color = "$clear", width = 0 }
 title   = { size = "$t_btn", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
 scale   = 1
-[ui.board_item_hover]
-fill  = "$inset"
 # 菜单里当前那一项：淡墨底加中等字重，平放不抬起（浮起的白垫在白纸上看不出，主人 2026-11-27）。
-[ui.board_item_selected]
-fill  = "$select"
-elev  = "flat"
-title = { color = "$ink", weight = "$w_medium" }
 # 自建页块的 ⋯ 菜单（kb-app user_page/menu.rs）：纸和项同上；两列顶上的小标题。
 [ui.user_page_menu_head]
 size    = [0, 32]
@@ -2335,10 +2310,6 @@ stroke  = { color = "$clear", width = 0 }
 title   = { size = "$u_ctrl", weight = 500, color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
 scale   = 1
-[ui.edge_button_hover]
-fill    = "$desk"
-stroke  = { color = "$clear" }
-title   = { color = "$ink" }
 
 # 文字输入框（egui）。框由 kb-ui 按这里画，egui 只把字打在框里（透明、无边框），所以看不出是 egui。
 # size[1] 是框高（一行时）；padding 是字离框边；title 是字号和颜色。
@@ -2367,10 +2338,6 @@ stroke  = { color = "$clear", width = 0 }
 title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
 scale   = 1
-[ui.toolbar_tool_selected]
-elev    = "flat"
-fill    = "$inset"
-title   = { color = "$ink" }
 # 竖线后面的撤销、"⋯"：同一个格子，图标淡一档。
 [ui.toolbar_glyph]
 size    = [30, 30]
@@ -2382,10 +2349,6 @@ stroke  = { color = "$clear", width = 0 }
 title   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
 scale   = 1
-[ui.toolbar_glyph_selected]
-elev    = "flat"
-fill    = "$inset"
-title   = { color = "$ink" }
 # 当前工具图标的淡彩层（选取的箭头涂黄，同导航当前项的 nav_tint）。
 [ui.toolbar_tint]
 title   = { color = "$notice", opacity = 1 }
@@ -2450,9 +2413,6 @@ elev    = "flat"
 stroke  = { color = "$clear", width = 0 }
 opacity = 1
 scale   = 1
-[ui.ink_fav_selected]
-fill    = "$face"
-elev    = "ctl"
 # 色点格：圆格，选中时外圈一条墨线；点本身的直径取 [ui.icon] 的 size。
 [ui.ink_dot]
 size    = [28, 28]
@@ -2554,6 +2514,7 @@ title   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 
 opacity = 1
 scale   = 1
 [ui.search_row]
+elev    = "flat"
 size    = [0, 62]
 radius  = "$r_m"
 padding = "$s14"
@@ -2562,9 +2523,6 @@ stroke  = { color = "$clear", width = 0 }
 title   = { size = "$t_sub", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
 scale   = 1
-[ui.search_row_selected]
-fill = "$face"
-elev = "card"
 [ui.search_snippet]
 size    = [0, 0]
 radius  = 0
@@ -2691,10 +2649,6 @@ title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1
 opacity = 1
 scale   = 1
 # 当前项：浅底平放（inset，不加影），图标带一点色（nav_tint 的字色给图标的淡彩层）。
-[ui.nav_item_selected]
-fill  = "$inset"
-elev  = "flat"
-title = { color = "$ink" }
 [ui.nav_tint]
 title   = { color = "$notice", opacity = 1 }
 opacity = 1
@@ -2889,10 +2843,6 @@ radius  = "$r_pill"
 padding = "$s16"
 fill    = "@solid"
 # 闪卡几样自画的东西指着时的样子（kb-ui `Ui::hit`）：卡浮一点、影深一档；选项同样浮一点。
-[ui.recall_card_hover]
-fill    = "$face"
-elev    = "float"
-lift    = 2
 [ui.recall_float_hover]
 fill    = "$face"
 lift    = 3
@@ -3115,15 +3065,7 @@ title   = { size = "$u_body", weight = "$w_medium", color = "$ink", opacity = 1,
 body    = { size = "$u_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 minor   = { size = "$u_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 # 指着的那格：浮起、影深一些、指扣深一点（[ui.inbox_pull_hover]），三样都明显比拉开的轻；面不换色、不描边。
-[ui.inbox_face_hover]
-fill    = "$face"
-elev    = "peek"
-lift    = 3
 # 拉开的那格：面抬起、影深一档，指扣换成墨色长扣（[ui.inbox_pull_selected]）——"开着"不只靠高度认。
-[ui.inbox_face_selected]
-fill    = "$face"
-elev    = "float"
-lift    = 5
 # 标签：插在槽里的小卡；size = [离槽左右, 高]，下面的指扣 = [ui.inbox_pull]。
 [ui.inbox_label]
 size    = [12, 52]
@@ -3183,14 +3125,6 @@ elev    = "card"
 stroke  = { color = "$clear", width = 0 }
 title   = { size = "$u_meta", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 minor   = { size = "$u_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
-[ui.inbox_box_hover]
-fill    = "$face"
-elev    = "peek"
-lift    = 3
-[ui.inbox_box_selected]
-fill    = "$face"
-elev    = "float"
-lift    = 5
 [ui.inbox_box_label]
 size    = [6, 42]
 radius  = "$r_s"
@@ -3231,7 +3165,8 @@ title   = { size = "$t_title_s", weight = "$w_regular", color = "$ink", opacity 
 body    = { size = "$t_body", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_text", max_lines = 3 }
 minor   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 [ui.inbox_card_hover]
-elev    = "float"
+lift    = 3
+elev    = "peek"
 # 角注行：size = [图标边长, 行高]，padding = 图标和字的间距；minor = 时间、去处名（12px ink3）。
 [ui.inbox_meta]
 size    = [14, 20]
@@ -3245,8 +3180,6 @@ radius  = "$r_ui"
 padding = "$s6"
 stroke  = { color = "@line", width = "$w_line" }
 # 指着时签里垫的底。
-[ui.inbox_dest_hover]
-fill    = "$sink"
 # 语音：播放钮（墨色圆，fill2 = 三角）；padding = 钮和波形的间距，band = 三角的高。
 [ui.inbox_play]
 size    = [30, 30]
@@ -3665,8 +3598,6 @@ elev    = "flat"
 stroke  = { color = "$ink3", width = "$w_hair" }
 opacity = 1
 scale   = 1
-[ui.user_page_title_hover]
-fill  = "$inset"
 # 指着一块时右下角拖着改大小的角标：size = 两条短线的长，padding = 离块的角；线色 stroke。
 [ui.user_page_grip]
 size    = [12, 12]

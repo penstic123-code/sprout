@@ -49,9 +49,9 @@ fn face_does_not_override_explicit_heading_and_selected_buttons_are_flat() {
     let s_sticky = t.look(Lod::Card, "note", &[], Some(&p_sticky), None, &[]).style;
     assert!(s_sticky.hl.line > 0.0, "sticky + 显式 heading=line 必须生效");
 
-    // 浮条与工具条选中态均为 flat（不叠重阴影）。
-    for part in ["float_btn_selected", "float_cap_selected", "toolbar_tool_selected", "toolbar_glyph_selected"] {
-        let st = t.ui_style(part, &[]);
-        assert_eq!(st.shadow.blur, 0.0, "{part} 选中态应为 elev=flat 无重影");
+    // 浮条与工具条的选中态走同一份通用记号。
+    for part in ["float_btn", "float_cap", "toolbar_tool", "toolbar_glyph"] {
+        let st = t.ui_style(part, &["selected"]);
+        assert_eq!(st.fill, t.ui_style("button", &["selected"]).fill, "{part} 选中态应和别的平放钮同一个记号");
     }
 }
