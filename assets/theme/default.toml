@@ -100,6 +100,7 @@ sh_e1_near  = { blur = 1,  dy = 1,  spread = 0,   color = "mix($shade, $clear, 0
 sh_e1_far   = { blur = 22, dy = 10, spread = -8,  color = "mix($shade, $clear, 0.7)" }
 sh_e2_near  = { blur = 3,  dy = 2,  spread = 0,   color = "mix($shade, $clear, 0.9)" }
 sh_e2_far   = { blur = 44, dy = 22, spread = -12, color = "mix($shade, $clear, 0.66)" }
+sh_peek_far = { blur = 32, dy = 15, spread = -10, color = "mix($shade, $clear, 0.68)" }
 sh_press    = { blur = 1,  dy = 1,  spread = 0,   color = "mix($shade, $clear, 0.86)" }   # 按下：贴回桌面，只剩接触影
 sh_well     = { blur = 2,  dy = 1,  spread = 0,   color = "mix($shade, $clear, 0.9)" }    # 凹槽上沿的内影
 sh_tray_near = { blur = 1, dy = 1,  spread = 0,   color = "mix($shade, $clear, 0.95)" }   # 区域平纸：比卡低一档，贴地一线
@@ -324,6 +325,10 @@ shadow2 = "$sh_e1l_far"
 bevel   = "$bevel"
 shadow  = "$sh_e1_near"
 shadow2 = "$sh_e1_far"
+[elev.peek]     # 指着的抽屉面：影比卡深一档、比浮起浅
+bevel   = "$bevel"
+shadow  = "$sh_e1_near"
+shadow2 = "$sh_peek_far"
 [elev.float]    # 面板、导航条、工具条、菜单、拖起、卡悬停
 bevel   = "$bevel"
 shadow  = "$sh_e2_near"
@@ -3109,15 +3114,16 @@ stroke  = { color = "$clear", width = 0 }
 title   = { size = "$u_body", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 body    = { size = "$u_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 minor   = { size = "$u_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
-# 指着的那格：浮起一点（明显比拉开的低），面不换色。
+# 指着的那格：浮起、影深一些、指扣深一点（[ui.inbox_pull_hover]），三样都明显比拉开的轻；面不换色、不描边。
 [ui.inbox_face_hover]
 fill    = "$face"
-lift    = 1.5
+elev    = "peek"
+lift    = 3
 # 拉开的那格：面抬起、影深一档，指扣换成墨色长扣（[ui.inbox_pull_selected]）——"开着"不只靠高度认。
 [ui.inbox_face_selected]
 fill    = "$face"
 elev    = "float"
-lift    = 4
+lift    = 5
 # 标签：插在槽里的小卡；size = [离槽左右, 高]，下面的指扣 = [ui.inbox_pull]。
 [ui.inbox_label]
 size    = [12, 52]
@@ -3129,6 +3135,8 @@ stroke  = { color = "$hair", width = "$w_hair" }
 size    = [40, 8]
 radius  = "$r_pill"
 fill    = "$sink"
+[ui.inbox_pull_hover]
+fill    = "$ink4"
 [ui.inbox_pull_selected]
 size    = [64, 8]
 fill    = "$ink2"
@@ -3143,6 +3151,22 @@ size    = [0, 52]
 padding = "$s12"
 title   = { size = "$u_body", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 minor   = { size = "$u_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+# 时间线（时间视图拉开的格里）：size = [左边那一栏的宽（线在正中）, 段名行高]，padding = 段名行里字和字的间距、段名到卡，
+# band = 一段的卡到下一段段名（两个都跟着卡区一起收放），箭头边长 = lift；sep = 线；title = 段名，minor = 张数。
+[ui.inbox_line]
+size    = [28, 36]
+padding = "$s8"
+band    = "$s16"
+lift    = 14
+sep     = { color = "$hair", width = "$w_hair" }
+title   = { size = "$u_body", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+minor   = { size = "$u_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+# 线上的节点：开着的段墨色深一档。
+[ui.inbox_node]
+size    = [8, 8]
+fill    = "$ink4"
+[ui.inbox_node_selected]
+fill    = "$ink2"
 # "都照建议放好"（胶囊钮，同 [ui.button]）。
 [ui.inbox_all]
 size    = [146, 34]
@@ -3228,6 +3252,8 @@ scale   = 0.86
 fill    = "$clear"
 elev    = "ink"
 stroke  = { color = "$clear", width = 0 }
+scale   = 1
+opacity = 1
 # 能点的一整行（折起行、昨晚整理、改名的标题）：平时看不见，指着垫一层浅底（[ui.state.hover]）；画在字下面。
 [ui.hit_row]
 radius  = "$r_s"
@@ -3235,6 +3261,9 @@ padding = "$s6"
 fill    = "$clear"
 elev    = "flat"
 stroke  = { color = "$clear", width = 0 }
+# 这两项不写就是 0：整块缩成看不见的一个点。
+scale   = 1
+opacity = 1
 # 阅读页的摘录色、笔色圆点：指着时每边长大 padding。
 [ui.color_dot]
 padding = 0
