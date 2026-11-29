@@ -37,3 +37,32 @@ fn nest_board_moves_the_board_itself() {
     drop(e);
     remove(dir);
 }
+
+/// 从展开的收集盒白板里拖出单张卡（design/inbox.md 第 4 节）：挪的是它原来那个实例，不多出一个；带着的子实例跟着换白板；一次撤销全回去。
+#[test]
+fn card_dragged_out_of_inbox_board_moves_its_instance() {
+    let dir = temp("inbox_board_card");
+    let e = engine(&dir);
+    let ctx = Ctx::new(Actor::Cli);
+    e.exec("batch", json!({ "commands": [{ "name": "create", "args": { "title": "主板上的卡" } }, { "name": "place", "args": { "node": "$0", "region": "main", "pos": [0.0, 0.0] } }] }), &ctx).unwrap();
+    let board = e.exec("keep", json!({ "turns": [{ "ask": "甲" }, { "ask": "乙" }], "to": "board", "name": "材料" }), &ctx).unwrap()["region"].as_str().unwrap().to_string();
+    let s = e.store().snapshot();
+    let (a, b) = {
+        let mut on = s.instances.iter().filter(|i| i.region.to_string() == board);
+        (on.next().unwrap().id, on.next().unwrap().id)
+    };
+    // 乙放进甲里：甲成了框，挪甲时乙要跟着换白板。
+    e.exec("move", json!({ "instance": b, "pos": [0.0, 0.0], "parent": a }), &ctx).unwrap();
+    let before = e.store().snapshot();
+    let op = e.exec("move", json!({ "instance": a, "pos": [500.0, 500.0], "region": "main" }), &ctx).unwrap()["op"].as_str().unwrap().to_string();
+    let s = e.store().snapshot();
+    let main = s.region_named("main").unwrap().id;
+    assert_eq!(s.instances.len(), before.instances.len(), "实例数量不变");
+    assert_eq!((s.instance(a).unwrap().region, s.instance(a).unwrap().parent), (main, None), "到了主白板的根空间");
+    assert_eq!(s.instance(b).unwrap().region, main, "子实例跟着换白板");
+    assert!(!s.instances.iter().any(|i| i.region.to_string() == board), "原来那块白板上没有它了");
+    e.exec("undo", json!({ "op": op }), &ctx).unwrap();
+    assert_eq!(e.store().snapshot().instances, before.instances, "撤销后完全还原");
+    drop(e);
+    remove(dir);
+}

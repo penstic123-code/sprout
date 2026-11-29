@@ -75,8 +75,8 @@ pub struct Tray {
     /// 一行卡往左滚了多少（物理像素）。
     scroll: f32,
     press: Option<Press>,
-    /// 松手落在白板上的单张卡：（卡 id，松手处屏幕中心）。
-    dropped: Option<(Id, [f32; 2])>,
+    /// 松手落在白板上的单张卡：（卡 id，从收集盒白板里拖出时它在那块白板上的实例，松手处屏幕中心）。
+    dropped: Option<(Id, Option<Id>, [f32; 2])>,
     /// 松手落在白板上的整块白板：（白板信息，松手处屏幕中心）。
     dropped_board: Option<(DroppedBoard, [f32; 2])>,
     /// 已放上白板、数据还没回来的卡（收集盒下一次数据回来就清空，避免 place 失败后卡片永久消失）。
@@ -130,16 +130,20 @@ fn date_badge(ts: i64, now_unix: i64) -> String {
     }
 }
 
+/// 某块收集盒白板上直接摆着的实例：框（演示板、收回的子白板）是框的子项，区域是它根空间里的。
+fn in_board(snap: &Snapshot, region: Id, frame: Option<Id>) -> impl Iterator<Item = &kb_domain::Instance> {
+    snap.instances.iter().filter(move |i| match frame {
+        Some(fid) => i.parent == Some(fid),
+        None => i.region == region && i.parent.is_none(),
+    })
+}
+
 /// 从快照里取出某块收集盒白板里的所有子卡，转成托盘可展示、可单张拖出的 `Item` 列表。
 fn items_in_board(snap: &Snapshot, region: Id, frame: Option<Id>, placed: &HashSet<Id>) -> Vec<Item> {
     let mut seen = HashSet::new();
     let mut out = Vec::new();
-    for inst in &snap.instances {
-        let hit = match frame {
-            Some(fid) => inst.parent == Some(fid),
-            None => inst.region == region && inst.parent.is_none(),
-        };
-        if !hit || placed.contains(&inst.node) || !seen.insert(inst.node) {
+    for inst in in_board(snap, region, frame) {
+        if placed.contains(&inst.node) || !seen.insert(inst.node) {
             continue;
         }
         let Some(node) = snap.nodes.get(&inst.node) else { continue };
@@ -185,8 +189,8 @@ impl Tray {
         std::mem::take(&mut self.open)
     }
 
-    /// 松手落在白板上的单张卡：（卡 id，屏幕像素中心）。
-    pub fn take_drop(&mut self) -> Option<(Id, [f32; 2])> {
+    /// 松手落在白板上的单张卡：（卡 id，它在收集盒白板上的实例（有就挪它、不另建），屏幕像素中心）。
+    pub fn take_drop(&mut self) -> Option<(Id, Option<Id>, [f32; 2])> {
         self.dropped.take()
     }
 
@@ -407,7 +411,9 @@ impl Tray {
             match (pr.dragging, pointer, pr.kind) {
                 (true, Some(p), PressKind::Card(cid)) if p[1] < r.panel[1] && contains(f.area, p) => {
                     let center = [p[0] - pr.grab[0] + pr.size[0] / 2.0, p[1] - pr.grab[1] + pr.size[1] / 2.0];
-                    self.dropped = Some((cid, center));
+                    // 从展开的收集盒白板里拖出的卡已经有一个实例：交出它，让白板页挪它而不是再摆一个。
+                    let from = self.expanded.as_ref().and_then(|e| in_board(f.snap, e.region, e.frame).find(|i| i.node == cid)).map(|i| i.id);
+                    self.dropped = Some((cid, from, center));
                     self.placed.insert(cid);
                     self.placed_serial = inbox.serial();
                 }
