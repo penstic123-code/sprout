@@ -1,6 +1,6 @@
 //! `op_log` 表的读写：操作日志（plan.md 3.3、4.2）。
 
-use kb_domain::{Change, OpRecord, OpStatus, Operation};
+use kb_domain::{Change, Key, OpRecord, OpStatus, Operation};
 use rusqlite::{params, Connection, OptionalExtension, Row};
 
 use crate::err::{fail, Res};
@@ -115,21 +115,46 @@ pub fn readable_after(c: &Connection, rev: u64) -> Res<Vec<OpRecord>> {
     readable(c, "rev>?1", &(rev as i64))
 }
 
-/// 归档一批（最多 `batch` 条）：只留最近 `keep` 条，也绝不动 pending 的（重启时还要重做）和认不出状态的（可能是别的版本还要用的）。
+/// 撤销、重做的冲突检查：版本号大于 `rev`、仍然算数（没被撤销、本身不是撤销）、又碰了 `keys` 里任一对象的操作 id。
+/// 为什么不用 `after`：那要求后面每一行都读得懂，一行读不懂（别的版本写的）就永远挡住它之前的所有撤销。
+/// 这里只要求"能判断它碰没碰同一对象"：状态、撤销标记是原样的列，改动列单独解析，读得出改了哪些对象就够了；
+/// 状态认不出但碰了同一对象，当成冲突（不知道它算不算数，宁可不撤）。
+/// 改动列本身读不懂（别的版本才有的改动种类）就不知道它改过什么，报错拒撤：安全优先，这种行依旧挡住它之前的撤销。
+pub fn conflicts_after(c: &Connection, rev: u64, keys: &[Key]) -> Res<Vec<String>> {
+    if rev < floor(c)? {
+        return Err(fail(ARCHIVED));
+    }
+    let mut st = c.prepare_cached("SELECT rev,id,forward FROM op_log WHERE rev>?1 AND status<>'undone' AND undoes IS NULL ORDER BY rev").map_err(fail)?;
+    let rows = st.query_map([rev as i64], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?))).map_err(fail)?;
+    let mut hit = Vec::new();
+    for row in rows {
+        let (rev, id, forward) = row.map_err(fail)?;
+        let changes: Vec<Change> = serde_json::from_str(&forward).map_err(|e| fail(format!("操作记录读不懂（版本 {rev}），不知道它改过什么：{e}")))?;
+        if changes.iter().any(|ch| keys.contains(&ch.key())) {
+            hit.push(id);
+        }
+    }
+    Ok(hit)
+}
+
+/// 归档一批（最多 `batch` 条）：只留最近 `keep` 条，只归档 done / undone 的行。
+/// pending 的（重启时还要重做）和认不出状态的（可能是别的版本还要用的）原样留在表里，但不挡归档：
+/// 它们可能永远留着（读不懂的 pending 行重启时跳过、一直是 pending），要是停在它们前面，日志就再也不归档了。
+/// 检查点只管"它之前 done / undone 的完整记录已归档"，留下的那几行照样能按 id 取到。
 /// 完整记录删掉、id 和版本号进 `op_archive`，检查点前移。返回是否做了事（调用方可以接着再来一批）。
 /// 分批是为了每次事务很短，不挡住写入线程上排队的写入。
 pub fn archive(c: &Connection, keep: u64, batch: u64) -> Res<bool> {
+    const SETTLED: &str = "status IN ('done','undone')";
     let newest: i64 = c.query_row("SELECT COALESCE(MAX(rev),0) FROM op_log", [], |r| r.get(0)).map_err(fail)?;
-    let first_pending: i64 = c.query_row("SELECT COALESCE(MIN(rev),?1+1) FROM op_log WHERE status NOT IN ('done','undone')", [newest], |r| r.get(0)).map_err(fail)?;
-    let cut = (newest - keep as i64).min(first_pending - 1);
+    let cut = newest - keep as i64;
     let Some(top): Option<i64> = c
-        .query_row("SELECT MAX(rev) FROM (SELECT rev FROM op_log WHERE rev<=?1 ORDER BY rev LIMIT ?2)", params![cut, batch as i64], |r| r.get(0))
+        .query_row(&format!("SELECT MAX(rev) FROM (SELECT rev FROM op_log WHERE rev<=?1 AND {SETTLED} ORDER BY rev LIMIT ?2)"), params![cut, batch as i64], |r| r.get(0))
         .map_err(fail)?
     else {
         return Ok(false);
     };
-    c.execute("INSERT INTO op_archive SELECT id, rev FROM op_log WHERE rev<=?1", [top]).map_err(fail)?;
-    c.execute("DELETE FROM op_log WHERE rev<=?1", [top]).map_err(fail)?;
+    c.execute(&format!("INSERT INTO op_archive SELECT id, rev FROM op_log WHERE rev<=?1 AND {SETTLED}"), [top]).map_err(fail)?;
+    c.execute(&format!("DELETE FROM op_log WHERE rev<=?1 AND {SETTLED}"), [top]).map_err(fail)?;
     c.execute("UPDATE meta SET v=?1 WHERE k='op_floor'", [top]).map_err(fail)?;
     Ok(true)
 }

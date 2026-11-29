@@ -4,7 +4,7 @@ use std::{collections::HashMap, fmt, sync::Arc};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{recall::Review, Change, Excerpt, HiddenPair, HiddenQuery, Hit, Id, Message, SearchMode, Session, Snapshot, Tokens, Usage, UsageDay};
+use crate::{recall::Review, Change, Excerpt, HiddenPair, HiddenQuery, Hit, Id, Key, Message, SearchMode, Session, Snapshot, Tokens, Usage, UsageDay};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -95,6 +95,9 @@ pub trait Store: Send + Sync {
     fn ops_after(&self, rev: u64) -> Result<Vec<OpRecord>, StoreError>;
     /// 同上，读不懂的跳过：只用来列出做过什么。
     fn readable_ops_after(&self, rev: u64) -> Result<Vec<OpRecord>, StoreError>;
+    /// 撤销、重做的冲突检查：版本号大于 `rev`、仍然算数（没撤销、不是撤销本身）、碰了 `keys` 里任一对象的操作 id，从旧到新。
+    /// 读不懂的行只要看得出改了哪些对象就不挡；连这个都看不出时报错（安全优先，宁可不撤）。
+    fn conflicts_after(&self, rev: u64, keys: &[Key]) -> Result<Vec<String>, StoreError>;
     /// 全部会话，从旧到新。会话和消息不进快照（量大、画面不用），按需从库里读。
     fn sessions(&self) -> Result<Vec<Session>, StoreError>;
     /// 一个会话的全部消息，按 seq 从小到大。

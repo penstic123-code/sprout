@@ -39,6 +39,39 @@ fn unreadable_op_rows_stay_and_block_only_unsafe_undo() {
     assert!(vault.snapshot().nodes.contains_key(&Id(1)));
 }
 
+/// 读不懂的行只要看得出改了哪些对象，就只挡碰同一对象的撤销；卡在 pending 的行不挡归档，自己一字不动。
+#[test]
+fn stuck_rows_block_only_same_object_and_never_stop_archiving() {
+    let dir = temp("stuck-row");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("settings.toml"), "[store]\nkeep_ops = 1\n").unwrap();
+    let mut core = Core::open(&dir).unwrap();
+    for i in 1..=3u128 {
+        core.apply(&op(&format!("c{i}"), vec![create(note(i, &format!("T{i}"), "正文", vec![]))])).unwrap();
+    }
+    drop(core);
+    let db = rusqlite::Connection::open(dir.join(".kb/kb.sqlite")).unwrap();
+    // c2：认不出的状态（别的版本写的），改动列读得懂、只碰笔记 2。
+    db.execute("UPDATE op_log SET status='future' WHERE id='c2'", []).unwrap();
+    let vault = Arc::new(Vault::open(&dir).unwrap());
+    let e = Engine::new(vault.clone(), kb_command::Settings::load(None).unwrap());
+    let cx = Ctx::new(Actor::Cli);
+    e.exec("undo", json!({ "op": "c1" }), &cx).unwrap();
+    drop(e);
+    drop(vault);
+    // c3 卡成读不懂的 pending：归档越过它往后走，它原样留着。
+    db.execute("UPDATE op_log SET status='pending', forward='[{\"future\":1}]' WHERE id='c3'", []).unwrap();
+    let mut core = Core::open(&dir).unwrap();
+    core.apply(&op("c5", vec![create(note(5, "T5", "正文", vec![]))])).unwrap();
+    core.apply(&op("c6", vec![create(note(6, "T6", "正文", vec![]))])).unwrap();
+    while core.maintain().unwrap() {}
+    drop(core);
+    let left: Vec<String> = db.prepare("SELECT id FROM op_log ORDER BY rev").unwrap().query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect();
+    assert_eq!(left, ["c2", "c3", "c6"], "c1、它的撤销、c5 都归档了");
+    let kept: (String, String) = db.query_row("SELECT status, forward FROM op_log WHERE id='c3'", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+    assert_eq!(kept, ("pending".to_string(), "[{\"future\":1}]".to_string()));
+}
+
 #[test]
 fn undo_and_replay_before_checkpoint_fail_clearly() {
     let dir = temp("archive");

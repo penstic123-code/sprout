@@ -74,7 +74,7 @@ children: [01JE..., 01JF...]   # 包含（多父 DAG，写入时查环）
 | `extract_file` | 取过字的 `files/` 文件：`extract_file(name PK, size, mtime, hash)`，名字（如 `files/书.pdf`）→ 内容哈希，连同取字时的大小和修改时间；由取字结果写（`Store::put_extract(name, stamp, hash, pages)`，同一份内容早取过时只记名字），权威表、不进 `VERSIONS`；kb-app 打开时在后台线程比对 `files/` 的大小和修改时间，只把不在表里或变了的文件一次排给取文字（kb-store `extract.rs`） | 否 |
 | `attach_index` | 卡引用的 `files/` 名字：`attach_index(node, file)`，只记名字、文件在不在都记（附件后到时按名字找回卡）；派生表，`index::put` 随笔记写（kb-store `attach_index.rs`，写入线程，不读附件内容），随 `derived` 版本键重建 | 是 |
 | `fts_file` | 附件文字的全文索引：FTS5 `fts_file(id, file, page, text)`，一页一行，分词同 `fts`；取完字或卡被索引时重写（`attach_index.rs`） | 是 |
-| `op_log` | 操作日志：operation_id、谁、哪个会话、正向改动、逆向改动、状态。只保留最近 `[store] keep_ops` 条（默认 10000）完整记录，更早的归档成检查点（`meta.op_floor`），`op_archive` 只留 id 和版本号；撤销、重做、回放碰到检查点之前报"太久以前的操作，已归档" | 否 |
+| `op_log` | 操作日志：operation_id、谁、哪个会话、正向改动、逆向改动、状态。只保留最近 `[store] keep_ops` 条（默认 10000）完整记录，更早的 done / undone 行归档成检查点（`meta.op_floor`），`op_archive` 只留 id 和版本号；pending 和认不出状态的行原样留在表里、不挡归档；撤销、重做、回放碰到检查点之前报"太久以前的操作，已归档" | 否 |
 | `node_index` / `edge_index` / `fts` | 从 Markdown 解析出的索引。fts 把连续汉字切成单字加相邻双字一起索引，长查询只用双字（英文数字紧挨汉字时先隔开再分词；派生表的版本键见下表后） | 是 |
 | `embedding` | 每块的向量（node_id、块、内容哈希、模型、维度、向量），模型一换整表重建 | 是 |
 | `gist` | 卡的要点：`gist(id PK, hash, model, text)`，hash 是写时"标题 + 正文"的 fnv64，text 一句话；只给 AI 看；自己一把版本键 `gist`，不跟 `derived` 丢（重写要花钱）；读只经 `Store::gist(id, 当前 hash)`（[tokens.md](tokens.md) 第 6 节） | 否 |
