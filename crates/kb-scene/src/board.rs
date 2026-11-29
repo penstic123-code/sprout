@@ -485,8 +485,7 @@ impl Board {
             rects.push(r);
         }
         reach(&mut self.phase, Phase::Rest);
-        self.hits.index = hit::Index::new(rects, laid.names, ui.selected);
-        self.hits.index.backs = laid.backs;
+        self.hits.index = hit::Index::new(rects, laid.names, laid.backs, ui.selected);
         // 编辑记号盖在最上面：区域和文件夹的选中框、对齐线、框选框、手柄、尺寸小签。
         marks::paint(&mut items, &ui.marks, ui.selected, &self.hits.index, snap, sp, theme, dpr);
         reach(&mut self.phase, Phase::Hit);
