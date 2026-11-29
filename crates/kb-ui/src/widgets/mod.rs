@@ -30,3 +30,4 @@ mod surface;
 pub(crate) mod tag;
 mod tile;
 mod toggle;
+pub mod tree_row;

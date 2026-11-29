@@ -1,17 +1,18 @@
-//! 统一的可搜索分组白板切换浮窗（阅读页「本书白板」与对话「演示白板」共用）：
-//! 面向近百个白板的场景：顶部模糊搜索框 + 可折叠「常用（置顶 + 最近 5 个）」+ 可折叠「全部白板（按层级缩进/路径、过滤空标题）」，
-//! 限高可滚、绝不超屏。
+//! 选白板的弹层（阅读页、演示白板弹窗共用，只有这一份）：这里只管"有哪些白板、怎么成树、预览哪一块"，
+//! 弹层本身是 tree_popup.rs。树按真实层级：区域是根，框（子白板、演示板）挂在它所在的区域或父框下；
+//! 每块白板只出现一次，只有"最近用过"可以重复（带着所在位置，同名的才分得清）。
 
-use std::collections::{HashMap, HashSet};
+use std::{collections::{HashMap, HashSet}, sync::Arc};
 
-use kb_domain::{Id, Snapshot, board, demo};
-use kb_scene::draw::Rect;
+use kb_domain::{Id, Instance, Snapshot, board};
+use kb_scene::draw::{Prim, Rect};
 use kb_theme::Theme;
-use kb_ui::{Event, Flags, Icon, Ui, id::Id as UiId};
+use kb_ui::{Event, Icon, Ui};
 
 use crate::{
-    egui_layer::{bare, line_field},
-    search::fuzzy_score,
+    chat::preview::Previews,
+    tree_popup::TreePopup,
+    tree_rows::{self, TreeNode},
 };
 
 /// 切换器里可选的一项。
@@ -34,365 +35,243 @@ pub enum Mode {
     Read,
 }
 
-enum RowKind {
-    Header { pinned: bool, label: String },
-    Item { choice: Choice, label: String, selected: bool },
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Key {
+    NewDemo,
+    Book,
+    Main,
+    Board(Id),
 }
 
-fn id(tag: &'static str, part: &str) -> UiId {
-    UiId::new(tag).part(part)
+/// 最近用过最多列几个。
+const RECENT: usize = 3;
+
+/// 框实例按（区域, 父框）分好。没名字的框自己不列，它里面的提上来。
+struct Frames<'a> {
+    snap: &'a Snapshot,
+    kids: HashMap<(Id, Option<Id>), Vec<&'a Instance>>,
+}
+
+impl<'a> Frames<'a> {
+    fn of(snap: &'a Snapshot) -> Self {
+        let parents: HashSet<Id> = snap.instances.iter().filter_map(|i| i.parent).collect();
+        let mut frames: Vec<&Instance> = snap.instances.iter().filter(|i| parents.contains(&i.id) || snap.nodes.get(&i.node).is_some_and(board::is_board)).collect();
+        // 同一块子白板摆了几处：只列一处，装着东西的优先。
+        frames.sort_by_key(|i| !parents.contains(&i.id));
+        let mut seen = HashSet::new();
+        frames.retain(|i| seen.insert(i.node) || parents.contains(&i.id));
+        let mut kids: HashMap<(Id, Option<Id>), Vec<&Instance>> = HashMap::new();
+        for i in frames {
+            kids.entry((i.region, i.parent)).or_default().push(i);
+        }
+        Self { snap, kids }
+    }
+
+    fn under(&self, region: Id, parent: Option<Id>, seen: &mut HashSet<Id>) -> Vec<TreeNode<Key>> {
+        let mut out = Vec::new();
+        for i in self.kids.get(&(region, parent)).into_iter().flatten() {
+            if !seen.insert(i.id) {
+                continue;
+            }
+            let kids = self.under(region, Some(i.id), seen);
+            match self.snap.nodes.get(&i.node).map(|n| n.title.trim()).filter(|t| !t.is_empty()) {
+                Some(name) => out.push(TreeNode { kids, ..TreeNode::leaf(Key::Board(i.id), name) }),
+                None => out.extend(kids),
+            }
+        }
+        out.sort_by(|a, b| a.name.cmp(&b.name));
+        out
+    }
+}
+
+/// 整棵树：置顶（新演示 / 本书专属）、最近、主白板和它下面的、其余区域。
+fn tree(snap: &Snapshot, mode: Mode, book_title: Option<&str>, recent: &[Id]) -> Vec<TreeNode<Key>> {
+    let frames = Frames::of(snap);
+    let mut seen = HashSet::new();
+    let mut region_node = |key, name: &str, region: Option<Id>| TreeNode { kids: region.map(|r| frames.under(r, None, &mut seen)).unwrap_or_default(), ..TreeNode::leaf(key, name) };
+    let main = snap.region_named("main").map(|r| r.id);
+    let book = book_title.filter(|_| mode == Mode::Read).and_then(|t| snap.region_named(t)).map(|r| r.id).filter(|b| Some(*b) != main);
+    let top = match mode {
+        Mode::Demo => TreeNode::leaf(Key::NewDemo, "新演示白板"),
+        Mode::Read => region_node(Key::Book, "本书专属白板", book),
+    };
+    let mut regions: Vec<_> = snap
+        .regions
+        .values()
+        .filter(|r| r.page.is_none() && r.id != kb_domain::shelf::ID && Some(r.id) != main && Some(r.id) != book && !r.name.trim().is_empty())
+        .collect();
+    regions.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
+    let mut rest = vec![region_node(Key::Main, "主白板", main)];
+    rest.extend(regions.into_iter().map(|r| region_node(Key::Board(r.id), &r.name, Some(r.id))));
+
+    let mut roots = vec![top];
+    // 最近：名字后面写明所在位置，同名的也分得清。
+    let all = tree_rows::visible(&rest, &HashSet::new());
+    roots.extend(recent.iter().filter_map(|id| all.iter().find(|r| r.key == Key::Board(*id))).take(RECENT).map(|r| {
+        let at = if r.path.is_empty() { "最近".to_string() } else { format!("最近 · {}", r.path) };
+        TreeNode { repeat: true, ..TreeNode::leaf(r.key, format!("{}（{at}）", r.name)) }
+    }));
+    roots.extend(rest);
+    roots
+}
+
+/// 调用方记着的"当前白板"换成树里的键（演示板枢纽卡 id 换成它的框，主白板的区域 id 换成 Main）。
+fn key_of(snap: &Snapshot, choice: &Choice) -> Key {
+    match choice {
+        Choice::Book => Key::Book,
+        Choice::NewDemo => Key::NewDemo,
+        Choice::Main => Key::Main,
+        Choice::Board { id, .. } => match board::space(snap, *id) {
+            Some((board::Space::Root(r), name)) if name == "main" && r == *id => Key::Main,
+            Some((board::Space::Frame { frame, .. }, _)) => Key::Board(frame),
+            _ => Key::Board(*id),
+        },
+    }
 }
 
 pub struct BoardPicker {
-    tag: &'static str,
-    open: bool,
-    query: String,
-    focus: bool,
-    pinned_collapsed: bool,
-    all_collapsed: bool,
-    /// 最近选过的白板 id（最多 5 个，新的在前）。
+    pop: TreePopup<Key>,
+    /// 最近选过的白板 id（新的在前）。
     recent: Vec<Id>,
-    /// 本帧画出来的区域（供 egui 搜索框与外部点击收起）。
-    panel: Option<Rect>,
-    field: Option<Rect>,
-    rows: Vec<RowKind>,
+    previews: Previews,
+    /// 开着时的树，按快照版本记住：几百块白板不每帧重排。打开时清掉重建。
+    built: Option<(u64, Vec<TreeNode<Key>>)>,
 }
 
 impl BoardPicker {
     pub fn new(tag: &'static str) -> Self {
-        Self {
-            tag,
-            open: false,
-            query: String::new(),
-            focus: false,
-            pinned_collapsed: false,
-            all_collapsed: false,
-            recent: Vec::new(),
-            panel: None,
-            field: None,
-            rows: Vec::new(),
-        }
+        Self { pop: TreePopup::new(tag), recent: Vec::new(), previews: Previews::default(), built: None }
     }
 
     pub fn is_open(&self) -> bool {
-        self.open
+        self.pop.is_open()
     }
 
     pub fn toggle(&mut self) {
-        if self.open {
+        if self.pop.is_open() {
             self.close();
         } else {
-            self.open = true;
-            self.query.clear();
-            self.focus = true;
+            self.built = None;
+            self.pop.open();
         }
     }
 
     pub fn close(&mut self) {
-        self.open = false;
-        self.panel = None;
-        self.field = None;
+        self.pop.close();
     }
 
     pub fn remember(&mut self, id: Id) {
         self.recent.retain(|&x| x != id);
         self.recent.insert(0, id);
-        self.recent.truncate(5);
+        self.recent.truncate(RECENT);
     }
 
-    /// 画浮窗：锚在 `anchor` 下方（放不下就翻到上方），夹在 `bounds` 内，高度自动封顶可滚动。
+    /// 截图用：当作已经打了这些字。
+    pub fn set_query(&mut self, q: &str) {
+        self.pop.set_query(q);
+    }
+
+    /// 预览还在后台画（要接着出帧）。
+    pub fn busy(&self) -> bool {
+        self.is_open() && self.previews.busy()
+    }
+
+    /// 画弹层（没开着什么也不做）。弹层居中、盖住整窗。
     #[allow(clippy::too_many_arguments)]
     pub fn frame(
         &mut self,
         ui: &mut Ui,
         theme: &Theme,
         d: f32,
-        bounds: Rect,
-        anchor: Rect,
-        snap: &Snapshot,
+        win: [f32; 2],
+        pointer: Option<[f32; 2]>,
+        snap: &Arc<Snapshot>,
+        space: kb_scene::space::Config,
         mode: Mode,
         current: &Choice,
-        here: Option<Id>,
         book_title: Option<&str>,
     ) {
-        self.panel = None;
-        self.field = None;
-        self.rows.clear();
-        if !self.open {
+        if !self.is_open() {
             return;
         }
-
-        let entries = hierarchy_boards(snap, book_title);
-        let q = self.query.trim();
-        let searching = !q.is_empty();
-
-        if searching {
-            // 搜索态：扁平列出全部命中的白板（含路径，按匹配度排序）。
-            let mut scored: Vec<(u32, Choice, String)> = Vec::new();
-            if mode == Mode::Read
-                && let Some(s) = fuzzy_score("本书专属白板", "", q)
-            {
-                scored.push((s + 50, Choice::Book, "本书专属白板".into()));
-            }
-            if mode == Mode::Demo
-                && let Some(s) = fuzzy_score("新演示白板", "", q)
-            {
-                scored.push((s + 50, Choice::NewDemo, "新演示白板".into()));
-            }
-            if let Some(s) = fuzzy_score("主白板", "main", q) {
-                scored.push((s + 40, Choice::Main, "主白板".into()));
-            }
-            for e in &entries {
-                if let Some(s) = fuzzy_score(&e.path, &e.name, q) {
-                    scored.push((s, Choice::Board { id: e.id, name: e.name.clone() }, e.path.clone()));
-                }
-            }
-            scored.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.2.cmp(&b.2)));
-            for (_, choice, label) in scored {
-                let selected = &choice == current;
-                self.rows.push(RowKind::Item { choice, label, selected });
-            }
-        } else {
-            // 1) 常用分组（置顶 + 最近使用 5 个）
-            let mut pinned_items: Vec<(Choice, String)> = Vec::new();
-            match mode {
-                Mode::Read => {
-                    pinned_items.push((Choice::Book, "本书专属白板".into()));
-                    pinned_items.push((Choice::Main, "主白板".into()));
-                }
-                Mode::Demo => {
-                    pinned_items.push((Choice::NewDemo, "新演示白板".into()));
-                    if let Some(h) = here
-                        && let Some((_, name)) = board::space(snap, h)
-                        && !name.trim().is_empty()
-                    {
-                        pinned_items.push((Choice::Board { id: h, name: name.clone() }, format!("当前 · {name}")));
-                    }
-                    pinned_items.push((Choice::Main, "主白板".into()));
-                }
-            }
-            let by_id: HashMap<Id, &BoardEntry> = entries.iter().map(|e| (e.id, e)).collect();
-            let mut seen_recent: HashSet<Id> = here.into_iter().collect();
-            for &rid in &self.recent {
-                if seen_recent.insert(rid)
-                    && let Some(e) = by_id.get(&rid)
-                {
-                    pinned_items.push((Choice::Board { id: e.id, name: e.name.clone() }, format!("最近 · {}", e.path)));
-                }
-            }
-            let p_mark = if self.pinned_collapsed { "▸" } else { "▾" };
-            self.rows.push(RowKind::Header { pinned: true, label: format!("{p_mark} 常用白板") });
-            if !self.pinned_collapsed {
-                for (choice, label) in pinned_items {
-                    let selected = &choice == current;
-                    self.rows.push(RowKind::Item { choice, label, selected });
-                }
-            }
-
-            // 2) 全部白板分组（按层级缩进，过滤空标题）
-            let a_mark = if self.all_collapsed { "▸" } else { "▾" };
-            self.rows.push(RowKind::Header { pinned: false, label: format!("{a_mark} 全部白板（{}）", entries.len()) });
-            if !self.all_collapsed {
-                for e in &entries {
-                    let choice = Choice::Board { id: e.id, name: e.name.clone() };
-                    let selected = &choice == current;
-                    let indent = "  ".repeat(e.depth.min(4));
-                    let prefix = if e.is_demo { "✦ " } else { "" };
-                    let label = format!("{indent}{prefix}{}", e.name);
-                    self.rows.push(RowKind::Item { choice, label, selected });
-                }
-            }
+        if self.built.as_ref().is_none_or(|(rev, _)| *rev != snap.rev) {
+            self.built = Some((snap.rev, tree(snap, mode, book_title, &self.recent)));
         }
-
-        let (list_st, find_st, row_h) = (
-            theme.ui_style("chat_target_list", &[]),
-            theme.ui_style("chat_target_find", &[]),
-            ui.size("list_item")[1],
-        );
-        let pad = list_st.padding * d;
-        let find_h = find_st.size[1] * d;
-        let max_w = (bounds[2] - bounds[0] - pad * 2.0).max(200.0 * d);
-        let w = (300.0 * d).min(max_w);
-        let max_h = ((bounds[3] - bounds[1]) * 0.65).min(380.0 * d).max(160.0 * d);
-        let content_h = (self.rows.len().max(1) as f32) * row_h;
-        let list_h = content_h.min((max_h - pad * 2.0 - find_h - pad / 2.0).max(row_h * 2.0));
-        let h = pad * 2.0 + find_h + pad / 2.0 + list_h;
-
-        let x0 = anchor[0].clamp(bounds[0] + pad / 2.0, (bounds[2] - w - pad / 2.0).max(bounds[0] + pad / 2.0));
-        let below_y = anchor[3] + list_st.band * d;
-        let y0 = if below_y + h <= bounds[3] - pad / 2.0 {
-            below_y
-        } else {
-            (anchor[1] - list_st.band * d - h).max(bounds[1] + pad / 2.0)
+        let Some((_, roots)) = &self.built else { return };
+        self.previews.poll();
+        self.previews.set_space(space);
+        let current = key_of(snap, current);
+        let previews = &mut self.previews;
+        let book = book_title.and_then(|t| snap.region_named(t)).map(|r| r.id);
+        let margin = theme.ui_style("tree_preview", &[]).padding * d;
+        let mut draw = |ui: &mut Ui, rect: Rect, key: &Key| {
+            ui.surface(kb_ui::id::Id::new("tree_preview"), rect, "tree_preview");
+            let at = match key {
+                Key::NewDemo => None,
+                Key::Book => book.map(board::Space::Root),
+                Key::Main => snap.region_named("main").map(|r| board::Space::Root(r.id)),
+                Key::Board(id) => board::space(snap, *id).map(|(s, _)| s),
+            };
+            let Some(at) = at else { return };
+            let size = [rect[2] - rect[0], rect[3] - rect[1]];
+            if let Some(art) = previews.space(snap, theme, at, size, margin, d as f64) {
+                let mut prims = Vec::with_capacity(art.len() + 2);
+                prims.push(Prim::Layer { clip: rect, alpha: 1.0, transform: [1.0, 0.0, 0.0, 1.0, rect[0], rect[1]] });
+                prims.extend(art.iter().cloned());
+                prims.push(Prim::Unlayer);
+                ui.prims(prims);
+            }
         };
-        let panel: Rect = [x0, y0, x0 + w, y0 + h];
-        ui.pop(id(self.tag, "pop"), None, |ui| {
-            ui.surface(id(self.tag, "panel"), panel, "chat_target_list");
-
-            // 顶部搜索行
-            let line: Rect = [panel[0] + pad, panel[1] + pad, panel[2] - pad, panel[1] + pad + find_h];
-            let ico = ui.size("icon")[0];
-            ui.icon([line[0], line[1], line[0] + ico, line[3]], Icon::Search, "chat_target_find");
-            let text_r: Rect = [line[0] + ico + find_st.padding * d, line[1], line[2], line[3]];
-            if self.query.is_empty() {
-                ui.label(text_r, "搜索白板…", "input_hint");
-            }
-            self.field = Some(text_r);
-
-            // 可滚动列表区
-            let list_r: Rect = [panel[0] + pad / 2.0, line[3] + pad / 2.0, panel[2] - pad / 2.0, panel[3] - pad];
-            if self.rows.is_empty() {
-                ui.label([list_r[0] + pad / 2.0, list_r[1], list_r[2], list_r[1] + row_h], "没有匹配的白板", "input_hint");
-            } else {
-                let rows = &self.rows;
-                let tag = self.tag;
-                ui.scroll(id(tag, "scroll"), list_r, content_h, |ui, top| {
-                    for (i, row) in rows.iter().enumerate() {
-                        let ry = list_r[1] + i as f32 * row_h - top;
-                        if ry + row_h < list_r[1] || ry > list_r[3] {
-                            continue;
-                        }
-                        let rr: Rect = [list_r[0], ry, list_r[2], ry + row_h];
-                        match row {
-                            RowKind::Header { label, .. } => {
-                                ui.button_as(id(tag, "row").child(i), rr, None, label, "search_group", Flags::default());
-                            }
-                            RowKind::Item { label, selected, .. } => {
-                                ui.button_as(id(tag, "row").child(i), rr, None, label, "list_item", Flags { selected: *selected, disabled: false });
-                            }
-                        }
-                    }
-                });
-            }
-
-            ui.claim(panel);
-            ui.away(id(self.tag, "away"), &[anchor, panel]);
-    panel
-        });
-        self.panel = Some(panel);
+        let icon = |k: &Key| (*k == Key::NewDemo).then_some(Icon::Plus);
+        self.pop.frame(ui, theme, d, win, roots, Some(&current), pointer, &icon, &mut draw);
+        self.previews.sweep();
     }
 
-    /// 处理点击：点分组头折叠/展开，点条目返回选中项并收起，点外面收起。
+    /// 返回选中的项（弹层随之收起）。
     pub fn handle(&mut self, events: &[Event]) -> Option<Choice> {
-        if !self.open {
-            return None;
-        }
-        for e in events {
-            if matches!(e, Event::Picked(i, 0) if *i == id(self.tag, "away").part("away")) {
-                self.close();
-                return None;
+        let key = self.pop.handle(events)?;
+        Some(match key {
+            Key::NewDemo => Choice::NewDemo,
+            Key::Book => Choice::Book,
+            Key::Main => Choice::Main,
+            Key::Board(id) => {
+                let rows = self.built.as_ref().map(|(_, roots)| tree_rows::visible(roots, &HashSet::new())).unwrap_or_default();
+                let name = rows.into_iter().find(|r| r.key == key && !r.repeat).map(|r| r.name).unwrap_or_default();
+                self.remember(id);
+                Choice::Board { id, name }
             }
-            if let Event::Clicked(i) = *e {
-                for (idx, row) in self.rows.iter().enumerate() {
-                    if i == id(self.tag, "row").child(idx) {
-                        match row {
-                            RowKind::Header { pinned, .. } => {
-                                if *pinned {
-                                    self.pinned_collapsed = !self.pinned_collapsed;
-                                } else {
-                                    self.all_collapsed = !self.all_collapsed;
-                                }
-                                return None;
-                            }
-                            RowKind::Item { choice, .. } => {
-                                let out = choice.clone();
-                                if let Choice::Board { id, .. } = &out {
-                                    self.remember(*id);
-                                }
-                                self.close();
-                                return Some(out);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        None
+        })
     }
 
     pub fn field(&mut self, ctx: &egui::Context, theme: &Theme, dpr: f32) {
-        if !self.open {
-            return;
-        }
-        let Some(rect) = self.field else { return };
-        let resp = line_field(ctx, self.tag, rect, theme, dpr, "chat_target_find", |ui, size| {
-            ui.add_sized(size, bare(egui::TextEdit::singleline(&mut self.query)))
-        });
-        if std::mem::take(&mut self.focus) {
-            crate::egui_layer::grab(&resp);
-        }
+        self.pop.field(ctx, theme, dpr);
     }
 }
 
-struct BoardEntry {
-    id: Id,
-    name: String,
-    path: String,
-    depth: usize,
-    is_demo: bool,
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kb_domain::{Node, Region, Status};
 
-/// 按父子层级收集全部非空标题的白板（过滤空标题与重复项），适合上百个白板浏览与搜索。
-fn hierarchy_boards(snap: &Snapshot, book_title: Option<&str>) -> Vec<BoardEntry> {
-    let parents: HashSet<Id> = snap.instances.iter().filter_map(|i| i.parent).collect();
-    let mut children_of: HashMap<Option<Id>, Vec<Id>> = HashMap::new();
-    let mut name_of: HashMap<Id, (String, bool)> = HashMap::new();
+    fn region(id: u128, name: &str) -> Region {
+        Region { id: Id(id), name: name.into(), bounds: [0.0, 0.0, 1.0, 1.0], style: None, page: None }
+    }
 
-    // 1) 根空间区域（排除 main 与当前书专属白板，它们已在置顶区）
-    let mut regions: Vec<(Id, String)> = snap
-        .regions
-        .values()
-        .filter(|r| r.page.is_none() && r.name != "main" && book_title != Some(r.name.as_str()))
-        .filter(|r| !r.name.trim().is_empty())
-        .map(|r| (r.id, r.name.clone()))
-        .collect();
-    regions.sort_by(|a, b| a.1.cmp(&b.1));
+    fn board_node(id: u128, title: &str) -> Node {
+        Node { id: Id(id), kind: board::KIND.into(), status: Status::Confirmed, title: title.into(), body: String::new(), aliases: vec![] }
+    }
 
-    // 2) 子白板框实例（含演示板框），过滤空标题
-    for i in &snap.instances {
-        let Some(node) = snap.nodes.get(&i.node) else { continue };
-        if !(parents.contains(&i.id) || board::is_board(node)) {
-            continue;
+    #[test]
+    fn same_named_boards_sit_under_their_own_parents() {
+        let (main, other) = (region(1, "main"), region(2, "中国近代史"));
+        let mut snap = Snapshot::default();
+        snap.nodes.insert(Id(3), board_node(3, "中国近代史"));
+        snap.instances.push(Instance { id: Id(4), node: Id(3), region: main.id, parent: None, pos: [0.0, 0.0], size: None, style: None, pad: None });
+        for r in [main, other] {
+            snap.regions.insert(r.id, r);
         }
-        let title = node.title.trim();
-        if title.is_empty() {
-            continue;
-        }
-        let is_demo = demo::is_demo(node);
-        name_of.insert(i.id, (title.to_string(), is_demo));
-        children_of.entry(i.parent).or_default().push(i.id);
+        let rows = tree_rows::visible(&tree(&snap, Mode::Demo, None, &[]), &HashSet::new());
+        let got: Vec<(Key, &str)> = rows.iter().filter(|r| r.name == "中国近代史").map(|r| (r.key, r.path.as_str())).collect();
+        assert_eq!(got, [(Key::Board(Id(4)), "主白板"), (Key::Board(Id(2)), "")]);
     }
-    for list in children_of.values_mut() {
-        list.sort_by(|a, b| name_of[a].0.cmp(&name_of[b].0));
-    }
-
-    let mut out = Vec::new();
-    for (rid, rname) in regions {
-        out.push(BoardEntry { id: rid, name: rname.clone(), path: rname, depth: 0, is_demo: false });
-    }
-
-    fn walk(
-        parent: Option<Id>,
-        prefix: &str,
-        depth: usize,
-        children_of: &HashMap<Option<Id>, Vec<Id>>,
-        name_of: &HashMap<Id, (String, bool)>,
-        out: &mut Vec<BoardEntry>,
-        visited: &mut HashSet<Id>,
-    ) {
-        let Some(kids) = children_of.get(&parent) else { return };
-        for &cid in kids {
-            if !visited.insert(cid) {
-                continue;
-            }
-            let (name, is_demo) = &name_of[&cid];
-            let path = if prefix.is_empty() { name.clone() } else { format!("{prefix} / {name}") };
-            out.push(BoardEntry { id: cid, name: name.clone(), path: path.clone(), depth, is_demo: *is_demo });
-            walk(Some(cid), &path, depth + 1, children_of, name_of, out, visited);
-        }
-    }
-
-    let mut visited = HashSet::new();
-    walk(None, "", 0, &children_of, &name_of, &mut out, &mut visited);
-    out
 }

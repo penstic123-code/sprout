@@ -2,7 +2,7 @@
 //! - 收集盒里的演示白板、或尚未放到主白板上的书籍专属白板在此弹出，不污染主白板；
 //! - 弹窗自带独立 `Stage`（白板 + 相机 + 视口），支持拖拽平移、滚轮缩放；
 //! - 弹窗右下角支持自由拖拽缩放弹窗尺寸；
-//! - 弹窗左上角提供统一的 `BoardPicker`（「切换工作白板」可搜索分组列表，支持上百个白板）：
+//! - 弹窗左上角的钮打开选白板的弹层（board_picker.rs，居中的树加大预览）：
 //!   选到主白板或主白板上的子白板时自动关闭弹窗、直接在主白板打开。
 
 use std::sync::Arc;
@@ -47,7 +47,6 @@ pub struct In<'a> {
     pub now: f64,
     pub reduced: bool,
     pub target: Target,
-    pub here: Option<Id>,
     pub space_cfg: SpaceConfig,
 }
 
@@ -152,6 +151,10 @@ impl DemoPopup {
             self.close();
         }
         true
+    }
+
+    pub fn picker_open(&self) -> bool {
+        self.picker.is_open()
     }
 
     /// 滚轮缩放弹窗内的独立白板。
@@ -328,7 +331,7 @@ impl DemoPopup {
                     Target::Board(id) => Choice::Board { id, name: label.clone() },
                     Target::Session => Choice::NewDemo,
                 };
-                (format!("切换工作白板 · {label}"), ch)
+                (label, ch)
             }
             Mode::Read => {
                 let label = match &self.read_choice {
@@ -337,12 +340,12 @@ impl DemoPopup {
                     Choice::Board { name, .. } => name.as_str(),
                     Choice::NewDemo => "新演示白板",
                 };
-                (format!("切换白板 · {label}"), self.read_choice.clone())
+                (label.to_string(), self.read_choice.clone())
             }
         };
         let btn_style = f.theme.ui_style("button", &[]);
         let btn_h = ui.size("button")[1];
-        let btn_w = (measure::width(&btn_text, btn_style.title.size, btn_style.title.tracking) * d + ui.size("icon")[0] * 2.0 + pad * 2.0).min(w * 0.72);
+        let btn_w = (measure::width(&btn_text, btn_style.title.size, btn_style.title.tracking) * d + ui.size("icon")[0] + pad * 2.5).min(w * 0.72);
         let switch_r: Rect = [x0 + pad / 2.0, y0 + (head_h - btn_h) / 2.0, x0 + pad / 2.0 + btn_w, y0 + (head_h + btn_h) / 2.0];
         let close_sz = ui.size("enter_btn");
         let close_r: Rect = [x0 + w - pad / 2.0 - close_sz[0], y0 + (head_h - close_sz[1]) / 2.0, x0 + w - pad / 2.0, y0 + (head_h + close_sz[1]) / 2.0];
@@ -395,7 +398,7 @@ impl DemoPopup {
 
             // 顶栏分隔线 + 左上角「切换工作白板」按钮 + 右上角关闭按钮。
             ui.prims([Prim::Fill { rect: [x0, canvas[1] - d, x0 + w, canvas[1]], radius: 0.0, corner: 1.0, color: sep_c }]);
-            ui.button_as(id("switch"), switch_r, Some(Icon::Spark), &btn_text, "button", Flags { selected: self.picker.is_open(), disabled: false });
+            ui.drop_button(id("switch"), switch_r, &btn_text, self.picker.is_open());
             ui.icon_button_as(id("close"), close_r, Icon::Close, "enter_btn", Flags::default());
 
             // 右下角缩放斜线抓手提示（可拖拽调整弹窗大小）
@@ -406,13 +409,12 @@ impl DemoPopup {
                 Prim::Line { points: vec![[gx - 4.0 * d, gy], [gx, gy - 4.0 * d]], color: grip_c, width: 1.5 * d },
             ]);
 
-            // 弹窗左上角统一可搜索白板切换器（支持上百个白板）。
-            self.picker.frame(ui, f.theme, d, panel, switch_r, f.snap, mode, &current_choice, f.here, book_title);
-
             ui.claim(if mode == Mode::Demo { full } else { panel });
         });
+        // 选白板的弹层居中盖整窗，摆在弹窗之上。
+        self.picker.frame(ui, f.theme, d, f.win, f.input.pointer, f.snap, f.space_cfg, mode, &current_choice, book_title);
 
-        animating
+        animating || self.picker.busy()
     }
 
     /// 处理弹窗顶栏按钮与左上角切换浮窗事件。

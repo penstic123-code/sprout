@@ -88,23 +88,6 @@ pub fn chat(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, size: (u32, u3
     on_board(&mut lit);
     shoot(s, snap, theme, size, &format!("chat-star-lit-{tag}"), &mut lit, &[typed]);
 
-    // 星芒菜单：点星芒片（先画一帧知道片在哪）。
-    let mut menu = base();
-    on_board(&mut menu);
-    shoot(s, snap, theme, size, &format!("chat-star-quiet-{tag}"), &mut menu, &[]);
-    let chip = menu.picker.drawn().0.expect("星芒片画了");
-    let at = |p: [f32; 2], down: bool, pressed: bool, released: bool| Input { pointer: Some(p), down, pressed, released, ..Input::default() };
-    let mid = |r: [f32; 4]| [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0];
-    let click = |p: [f32; 2]| [at(p, false, false, false), at(p, true, true, false), at(p, false, false, true), Input::default(), Input::default()];
-    shoot_in(s, snap, theme, size, &format!("chat-star-menu-{tag}"), &mut menu, &[], &[[Input::default()].as_slice(), &click(mid(chip))].concat());
-    // 菜单最后一行"全部白板"：列表打开，再写进一个搜索词（窗口里由 egui 打字）。
-    let rect = menu.picker.drawn().1.expect("菜单画了");
-    let (pad, ih) = (theme.ui_style("board_menu", &[]).padding * dpr, theme.ui_style("board_item", &[]).size[1] * dpr);
-    let more = [(rect[0] + rect[2]) / 2.0, rect[3] - pad - ih / 2.0];
-    shoot_in(s, snap, theme, size, &format!("chat-star-all-{tag}"), &mut menu, &[], &click(more));
-    menu.picker.search = Some("神经".into());
-    shoot(s, snap, theme, size, &format!("chat-star-search-{tag}"), &mut menu, &[]);
-
     // 演示条：讲完的（两步实底 + 一步空心），和这一轮还在讲的（最后一片墨色）。
     if let Some(d) = demo {
         shoot(s, snap, theme, size, &format!("chat-steps-{tag}"), &mut d.pane(ai, false), &[]);
@@ -119,6 +102,7 @@ pub fn chat(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, size: (u32, u3
     let width_x = |w: f32| layers::chat_panel(theme, 0.0, win, dpr)[0] + w * dpr;
     let narrow = width_x(theme.ui.chat_width.min + 40.0);
     let past = width_x(theme.ui.chat_width.min - theme.ui.chat_width.fold - 20.0);
+    let at = |p: [f32; 2], down: bool, pressed: bool, released: bool| Input { pointer: Some(p), down, pressed, released, ..Input::default() };
     let press = [Input::default(), at([x0, y], false, false, false), at([x0, y], true, true, false)];
     shoot_in(s, snap, theme, size, &format!("chat-drag-{tag}"), &mut drag, &[], &[press.as_slice(), &[at([narrow, y], true, false, false)]].concat());
     let mut fold = base();

@@ -243,11 +243,6 @@ impl ChatPane {
         None
     }
 
-    /// 星芒菜单或白板列表开着：Esc 只收它（kb-ui `away`），白板自己的 Esc 不再管（board_page.rs）。
-    pub fn menu_open(&self) -> bool {
-        self.picker.open()
-    }
-
     /// 当前会话里最近使用过的、仍在快照里的独立演示板。
     pub fn session_demo_board(&self, snap: &Snapshot) -> Option<Id> {
         self.entries
@@ -393,7 +388,6 @@ impl ChatPane {
         if let Some(r) = f.draft {
             (send, self.draft_rows) = input::draft(ctx, &mut self.draft, r, theme, dpr, focus);
         }
-        self.picker.field(ctx, theme, dpr);
         send
     }
 
@@ -419,7 +413,7 @@ impl ChatPane {
         if std::mem::take(&mut self.width_done) {
             todo.extend(self.width.map(|w| Intent::Send(Request::ChatWidth(w))));
         }
-        if self.picker.handle(&out.events, self.board.and_then(|b| b.here), &mut self.target) {
+        if self.picker.handle(&out.events, &mut self.target) {
             todo.push(Intent::OpenTarget(self.target));
         }
         for e in &out.events {

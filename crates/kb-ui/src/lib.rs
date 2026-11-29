@@ -40,5 +40,6 @@ pub use widgets::navbar::NavItem;
 pub use widgets::capsule::Sample;
 pub use widgets::palette::{Palette, hsv_rgb, rgb_hex, rgb_hsv};
 pub use widgets::search_row::Found;
+pub use widgets::tree_row::TreeRow;
 pub use state::UiState;
 pub use ui::{Flags, Output, Response, Ui};

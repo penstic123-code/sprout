@@ -1909,8 +1909,47 @@ opacity = 1
 scale   = 1
 [ui.chat_target_selected]
 accent  = "$palette.violet"
-# 星芒菜单"全部白板"打开的列表：星芒片上方一张浮起的纸（同 [ui.board_menu]），宽同面板里的内容；
-# padding 是纸边的空，band 是离星芒片的空，size[1] 是白板行最多占多高（逻辑像素，再多就在里面滚；行本身是 [ui.list_item]）。
+# 居中的树形选择弹层（选白板，kb-app tree_popup.rs）：tree_pop 的 size 是最大宽高（窗口小就缩，四边至少留 band），padding 是纸边和两栏之间的空；
+# tree_pop_column 的 size[0] 是左边树那一栏的宽（最多占一半），padding 是每层缩进；tree_find 是顶上搜索行（size[1] 行高）；
+# tree_cursor 是指针 / 方向键停着的那一行（当前白板用 [ui.list_item] 的选中样子）；tree_preview 是右边预览的底，padding 是画面四周的空。
+[ui.tree_veil]
+fill    = "$veil"
+[ui.tree_pop]
+size    = [920, 620]
+radius  = "$r_l"
+padding = "$s14"
+band    = "$s32"
+fill    = "$panel"
+elev    = "float"
+stroke  = { color = "$clear", width = 0 }
+opacity = 1
+scale   = 1
+[ui.tree_pop_column]
+size    = [340, 0]
+padding = "$s18"
+[ui.tree_find]
+size    = [0, 34]
+padding = "$s8"
+title   = { size = "$u_body", weight = 400, color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+[ui.tree_cursor]
+radius  = "$r_ctl"
+fill    = "$face"
+elev    = "ctl"
+stroke  = { color = "$clear", width = 0 }
+opacity = 1
+scale   = 1
+[ui.tree_note]
+title   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+[ui.tree_preview]
+radius  = "$r_m"
+padding = "$s24"
+fill    = "$desk"
+stroke  = { color = "$clear", width = 0 }
+opacity = 1
+scale   = 1
+# 阅读页目录用的浮纸：padding 是纸边的空。
 [ui.chat_target_list]
 size    = [0, 260]
 radius  = "$r_m"
@@ -1921,7 +1960,7 @@ elev    = "float"
 stroke  = { color = "$clear", width = 0 }
 opacity = 1
 scale   = 1
-# 列表顶上的搜索行：放大镜 + 一行字（egui 打在这里，字样取 title）；size[1] 是行高，padding 是放大镜和字之间的空。
+# 书内搜索行：放大镜 + 一行字（egui 打在这里，字样取 title）；size[1] 是行高，padding 是放大镜和字之间的空。
 [ui.chat_target_find]
 size    = [0, 34]
 padding = "$s6"
