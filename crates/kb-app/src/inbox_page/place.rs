@@ -1,6 +1,8 @@
 //! 收集盒页的摆放：唯一的函数 `places`，输入白板露出来的那块、主题和要摆几样东西，输出每一块的矩形（物理像素，没滚动时的位置）。
 //! 从上往下：顶行（名字、张数、时间 / 主题切换）→ 昨晚整理一行（展开时下面逐张一行）→ 柜子（浅槽：一排排抽屉面、细线、
-//! 拉开那格的头一行、卡列）。数全在主题 `[ui.inbox*]`；主人改布局只改这里（ui-layout-may-change：每页一个摆放函数）。
+//! 拉开那格的头一行、一段段的段名和卡列；时间视图左边留一栏放时间线）。数全在主题 `[ui.inbox*]`；主人改布局只改这里（ui-layout-may-change：每页一个摆放函数）。
+
+use std::ops::Range;
 
 use kb_scene::{
     card_columns::{self, Spec},
@@ -29,12 +31,31 @@ pub struct Places {
     pub cab: Rect,
     pub faces: Vec<Rect>,
     pub sep: f32,
-    /// 拉开那格：头一行、右边"都照建议放好"、卡（按抽屉里的顺序）。
+    /// 拉开那格：头一行、右边"都照建议放好"、时间线（一根竖线的两头；主题格没有，零矩形）、各段。
     pub head: Rect,
     pub all: Rect,
-    pub cards: Vec<Rect>,
+    pub line: Rect,
+    pub sections: Vec<SectionPlace>,
+}
+
+/// 拉开那格里的一段。
+#[derive(Clone, Default)]
+pub struct SectionPlace {
+    /// 段名那一行和线上的节点（没有段名的段是零矩形）。
+    pub title: Rect,
+    pub node: Rect,
     /// 卡区露出来的那块（折起 / 展开时按 reveal 缩高，卡按它裁）。
     pub body: Rect,
+    /// 这一段的卡（按抽屉里的顺序）；折到底是空的。
+    pub cards: Vec<Rect>,
+    pub reveal: f32,
+}
+
+/// 要摆的一段：有没有段名、是抽屉里第几到第几样、卡区展开了几成（1 全开，0 折起）。
+pub struct SectionIn {
+    pub titled: bool,
+    pub range: Range<usize>,
+    pub reveal: f32,
 }
 
 impl Places {
@@ -46,10 +67,11 @@ impl Places {
                 r[3] -= dy;
             }
         };
-        for r in [&mut self.back, &mut self.name, &mut self.count, &mut self.switch, &mut self.import, &mut self.progress, &mut self.last, &mut self.last_block, &mut self.cab, &mut self.head, &mut self.all, &mut self.body] {
+        for r in [&mut self.back, &mut self.name, &mut self.count, &mut self.switch, &mut self.import, &mut self.progress, &mut self.last, &mut self.last_block, &mut self.cab, &mut self.head, &mut self.all, &mut self.line] {
             mv(r);
         }
-        for r in self.last_rows.iter_mut().chain(self.faces.iter_mut()).chain(self.cards.iter_mut()) {
+        let sections = self.sections.iter_mut().flat_map(|s| [&mut s.title, &mut s.node, &mut s.body].into_iter().chain(s.cards.iter_mut()));
+        for r in self.last_rows.iter_mut().chain(self.faces.iter_mut()).chain(sections) {
             mv(r);
         }
         self.sep -= dy;
@@ -67,12 +89,13 @@ pub struct Counts {
     pub drawers: usize,
     /// 导入正在跑（或刚出错）：顶行下面留一行放进度。
     pub progress: bool,
-    /// 拉开那格的卡区展开了几成：1 全开，0 折起（只剩头一行）。
-    pub reveal: f32,
+    /// 拉开那格的各段。
+    pub sections: Vec<SectionIn>,
 }
 
-/// area：白板露出来的那块。heights：拉开那格的卡在给定列宽下各多高（卡高按列宽断行，所以列宽由这里定好再问）。
-pub fn places(theme: &Theme, area: Rect, d: f32, n: &Counts, heights: impl FnOnce(f32) -> Vec<f32>) -> Places {
+/// area：白板露出来的那块。heights：拉开那格里这几张卡在给定列宽下各多高（卡高按列宽断行，所以列宽由这里定好再问）；
+/// 只问露着的段。
+pub fn places(theme: &Theme, area: Rect, d: f32, n: &Counts, mut heights: impl FnMut(Range<usize>, f32) -> Vec<f32>) -> Places {
     let part = |p: &str| theme.ui_style(p, &[]);
     let (page, switch, last, row, cab, face, drawer, all, cols) =
         (part("inbox"), part("inbox_switch"), part("inbox_last"), part("inbox_last_row"), part("inbox_cab"), part("inbox_face"), part("inbox_drawer"), part("inbox_all"), part("inbox_cols"));
@@ -142,12 +165,39 @@ pub fn places(theme: &Theme, area: Rect, d: f32, n: &Counts, heights: impl FnOnc
         let [aw, ah] = all.size.map(|v| v * d);
         p.all = [ix1 - aw, y + (hh - ah) / 2.0, ix1, y + (hh + ah) / 2.0];
         y += hh;
+        // 时间线占左边一栏，段名和卡往右让开；各段从上往下接着排，每段自成一块卡列。
+        let (line, node) = (part("inbox_line"), part("inbox_node"));
+        let titled = n.sections.iter().any(|s| s.titled);
+        let [gutter, th] = if titled { line.size.map(|v| v * d) } else { [0.0; 2] };
+        let (lx, cx) = (ix0 + gutter / 2.0, ix0 + gutter);
         let spec = Spec { col: cols.size[0] * d, gap: cols.padding * d, row_gap: cols.band * d, max: cols.lift.max(1.0) as usize };
-        let (_, cw) = card_columns::fit(iw, spec);
-        let laid = card_columns::columns(ix0, y, iw, spec, &heights(cw));
-        p.cards = laid.rects;
-        p.body = [ix0, y, ix1, y + laid.height * n.reveal];
-        y += laid.height * n.reveal;
+        let (_, cw) = card_columns::fit(ix1 - cx, spec);
+        for sec in &n.sections {
+            let mut sp = SectionPlace { reveal: sec.reveal, ..SectionPlace::default() };
+            if sec.titled {
+                sp.title = [cx, y, ix1, y + th];
+                let [rx, ry] = node.size.map(|v| v * d / 2.0);
+                sp.node = [lx - rx, y + th / 2.0 - ry, lx + rx, y + th / 2.0 + ry];
+                y += th;
+            }
+            sp.body = [cx, y, ix1, y];
+            if sec.reveal > 0.0 {
+                // 段名下面、下一段段名上面留一点空，跟着卡区一起收放。
+                let (above, below) = if sec.titled { (line.padding * d, line.band * d) } else { (0.0, 0.0) };
+                let laid = card_columns::columns(cx, y + above, ix1 - cx, spec, &heights(sec.range.clone(), cw));
+                let h = (above + laid.height + below) * sec.reveal;
+                sp.cards = laid.rects;
+                sp.body[3] = y + h;
+                y += h;
+            }
+            p.sections.push(sp);
+        }
+        if let (true, Some(first), Some(last)) = (titled, p.sections.first(), p.sections.last()) {
+            let mid = |r: Rect| (r[1] + r[3]) / 2.0;
+            // 最后一段开着：线陪到它的卡底下；折着：停在它的节点上。
+            let end = if last.body[3] > last.body[1] { last.body[3] } else { mid(last.node) };
+            p.line = [lx, mid(first.node), lx, end];
+        }
     }
     p.cab[3] = y + pad;
     p.content = p.cab[3] + m - area[1];

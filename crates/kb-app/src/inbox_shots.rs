@@ -1,6 +1,6 @@
 //! 收集盒页的离屏截图（`kb-app --fake --shots inbox <目录>`，ui-redesign.md「收集盒规矩」，对照样张 `?s=inbox&v=j`）：
 //! 假卡（今天 5 张：语音、照片、附件、便签、普通，三张带去处；昨天 3 张）、一块收集盒里的白板、昨晚整理 4 张，直接装进页面（截图没有命令线程）。
-//! 每种窗口出收起 / 展开昨晚整理两张，1280 再出一张按主题分的。每帧和窗口里同一条路：layers::run 一帧里聊天面板 + 收集盒那一层 + 导航。
+//! 每种窗口出跨月跨年的时间线（滚下去、开几段、往年那格）、昨晚整理展开、抽屉面悬停前后几张；1280 再出段名悬停、折起和按主题分的。每帧和窗口里同一条路：layers::run 一帧里聊天面板 + 收集盒那一层 + 导航。
 
 use std::sync::Arc;
 
@@ -23,26 +23,42 @@ pub fn run(c: &Env) {
     let snap = Arc::new(regions());
     for size in SIZES {
         let tag = crate::shots::tag(size);
-        let mut sh = Shot::new(&theme, size, snap.clone(), Group::Created);
+        let mut sh = Shot::spread(&theme, size, snap.clone());
         sh.shoot(&mut s, &format!("{tag}-inbox"));
+        // 往下滚到时间线：默认只开最新那一周。
+        sh.scroll(900.0);
+        sh.shoot(&mut s, &format!("{tag}-line"));
+        // 再开两段，指针停在第三段的段名上。
+        sh.inbox.toggle_section(0, 1);
+        sh.inbox.toggle_section(0, 3);
+        sh.shoot(&mut s, &format!("{tag}-line-open"));
+        // 往年那一格（2025 年）：里面按月分段。
+        sh.inbox.drawer = sh.inbox.drawer_count() - 2;
+        sh.shoot(&mut s, &format!("{tag}-year"));
+        let mut sh = Shot::spread(&theme, size, snap.clone());
         sh.inbox.last_open = true;
         sh.shoot(&mut s, &format!("{tag}-last"));
+        // 指针停在没拉开的第三格上：静置 / 悬停 / 拉开三种抽屉面同在一张图里。
+        let mut sh = Shot::spread(&theme, size, snap.clone());
+        sh.shoot(&mut s, &format!("{tag}-rest"));
+        sh.pointer = Some(sh.over(2));
+        sh.shoot(&mut s, &format!("{tag}-face-hover"));
     }
-    // 折起：头两格折上，开着的第一格只剩头一行；再翻到第三格（没折）对照。
-    let mut sh = Shot::new(&theme, SIZES[0], snap.clone(), Group::Created);
-    sh.shoot(&mut s, "1280x800-unfold");
-    sh.inbox.fold_drawer(0);
-    sh.inbox.fold_drawer(1);
+    // 指针停在段名上；全折起。
+    let mut sh = Shot::spread(&theme, SIZES[0], snap.clone());
+    sh.shoot(&mut s, "1280x800-fold-start");
+    sh.scroll(900.0);
+    sh.inbox.toggle_section(0, 0);
     sh.shoot(&mut s, "1280x800-fold");
-    sh.inbox.drawer = 1;
-    sh.shoot(&mut s, "1280x800-fold-b");
-    sh.inbox.drawer = 2;
-    sh.shoot(&mut s, "1280x800-fold-c");
+    sh.pointer = Some([800.0, 654.0]);
+    sh.shoot(&mut s, "1280x800-section-hover");
     let mut sh = Shot::new(&theme, SIZES[0], snap, Group::Topics);
     sh.shoot(&mut s, "1280x800-topics");
-    // 指针停在没拉开的第三格上：静置 / 悬停 / 拉开三种抽屉面同在一张图里。
     sh.pointer = Some([870.0, 300.0]);
     sh.shoot(&mut s, "1280x800-topics-hover");
+    sh.pointer = None;
+    sh.inbox.toggle_section(0, 0);
+    sh.shoot(&mut s, "1280x800-topics-fold");
 }
 
 struct Shot<'a> {
@@ -67,6 +83,49 @@ impl<'a> Shot<'a> {
         inbox.fill(data, last, 0);
         let pane = ChatPane { inbox_count: Some(1), ..ChatPane::default() };
         Shot { theme, size, cover: Rig::new(nav, pane), inbox, snap, now: 0.0, pointer: None }
+    }
+
+    /// 时间视图跨很多日子的一份：今年几个月（本月几周）和往年两年。
+    fn spread(theme: &'a Theme, size: (u32, u32, f64), snap: Arc<Snapshot>) -> Self {
+        let mut sh = Shot::new(theme, size, snap, Group::Created);
+        let (mut data, last) = fake(Group::Created);
+        let days: [(i32, u32, u32, u64); 17] = [
+            (2026, 11, 20, 2), (2026, 11, 17, 3), (2026, 11, 12, 4), (2026, 11, 9, 1), (2026, 11, 1, 2),
+            (2026, 10, 21, 3), (2026, 10, 5, 1), (2026, 9, 14, 2), (2026, 8, 3, 1), (2026, 6, 18, 2), (2026, 3, 2, 1), (2026, 1, 9, 1),
+            (2025, 12, 30, 3), (2025, 12, 2, 2), (2025, 9, 8, 2), (2025, 2, 14, 1), (2024, 7, 7, 2),
+        ];
+        let mut n = 200;
+        for (y, m, day, count) in days {
+            let ts = Local.with_ymd_and_hms(y, m, day, 10, 0, 0).single().map_or(0, |t| t.timestamp());
+            let ids: Vec<Id> = (0..count)
+                .map(|k| {
+                    n += 1;
+                    let mut it = data.items[5].clone();
+                    (it.id, it.ts, it.title) = (id(n), ts - k as i64 * 600, format!("{m} 月 {day} 日记的第 {} 条", k + 1));
+                    it.dest = (k == 1).then(|| data.items[0].dest.clone()).flatten();
+                    let new = it.id;
+                    data.items.push(it);
+                    new
+                })
+                .collect();
+            data.groups.push((Some(format!("{y}-{m:02}-{day:02}")), ids));
+        }
+        data.waiting = data.items.len();
+        sh.inbox.fill(data, last, 0);
+        sh
+    }
+
+    /// 第 i 个抽屉面中间（按页面自己的摆放函数算，窗口多宽都停得准）。
+    fn over(&mut self, i: usize) -> [f32; 2] {
+        let at = self.inbox.face_at(i);
+        [(at[0] + at[2]) / 2.0, (at[1] + at[3]) / 2.0]
+    }
+
+    /// 滚轮滚一下（正数往下看）。
+    fn scroll(&mut self, by: f32) {
+        self.step(&Input::default());
+        let mid = Some([self.size.0 as f32 * 0.7, self.size.1 as f32 / 2.0]);
+        self.step(&Input { pointer: mid, wheel: by * self.size.2 as f32, ..Input::default() });
     }
 
     fn step(&mut self, input: &Input) -> (kb_scene::DrawList, bool) {
@@ -113,14 +172,14 @@ pub fn regions() -> Snapshot {
     snap
 }
 
-/// 基准：收集盒页装一千张卡（每天二十张）来回滚 `PAN_FRAMES` 帧，每帧交一份清单。
+/// 基准：收集盒页装一千张卡（一格里最新那段开着）来回滚 `PAN_FRAMES` 帧，每帧交一份清单。
 pub(crate) fn pan(theme: &Theme, size: (u32, u32, f64), sink: &mut dyn FnMut(kb_scene::DrawList)) {
     let snap = Arc::new(regions());
     let mut sh = Shot::new(theme, size, snap, Group::Created);
     let items: Vec<Item> = (0..1000u64)
         .map(|n| Item { id: id(1000 + n), title: format!("第 {n} 张"), kind: "note".into(), ts: now() - n as i64 * 3600, text: "文庙那边每周六早上有旧书摊，七点开始。".into(), file: None, dest: None, tint: None })
         .collect();
-    let groups = items.chunks(20).enumerate().map(|(d, c)| (Some(format!("2026-10-{d:02}")), c.iter().map(|i| i.id).collect())).collect();
+    let groups = items.chunks(20).enumerate().map(|(d, c)| (Some(format!("2026-10-{:02}", d % 28 + 1)), c.iter().map(|i| i.id).collect())).collect();
     sh.inbox.fill(Inbox { waiting: items.len(), items, groups, boards: Vec::new() }, Last::default(), 1);
     for k in 0..crate::shots::PAN_FRAMES {
         sink(sh.step(&crate::shots::pan_wheel(size, k)).0);
