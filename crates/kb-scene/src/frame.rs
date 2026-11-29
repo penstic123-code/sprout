@@ -120,7 +120,7 @@ struct Name {
     rect: Rect,
 }
 
-/// 名字的版面：和卡、封面的标题同一条规矩（glance.rs `Titles::layout`），写在框顶上高 [frame] title_band 那一条里。
+/// 名字的版面：和卡、封面的标题同一条规矩（glance.rs `Titles::layout`），写在框顶上高为框短边 × [frame] title_band 的一条里（按短边：瘦高的框名字不会大得盖住内容）。
 /// 小签、记号、张数、两边的空都跟着字号缩，算进字号以后的宽（`side`）。按框的局部单位排一次，缩放时整块跟着框缩放。
 fn name(p: &Pivot, theme: &Theme, names: &mut glance::Titles) -> Option<Name> {
     let (l, t, c) = (&p.look.label, &p.look.tab, &p.look.count);
@@ -130,7 +130,7 @@ fn name(p: &Pivot, theme: &Theme, names: &mut glance::Titles) -> Option<Name> {
     let cw = count.as_deref().map_or(0.0, |n| measure::width(n, c.size, c.tracking) + t.gap);
     let side = (t.pad[0] * 2.0 + chip + mark + cw) / l.size;
     let (text, fade) = theme.shown_title(p.name);
-    let room = [p.size[0], p.size[1] * p.look.title_band];
+    let room = [p.size[0], p.size[0].min(p.size[1]) * p.look.title_band];
     let (size, rows) = names.layout(p.id, text, l, room, side, f32::INFINITY)?;
     let k = size / l.size * p.px;
     let rows = rows.to_vec();
