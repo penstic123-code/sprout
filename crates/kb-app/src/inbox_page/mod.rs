@@ -191,14 +191,14 @@ impl InboxPage {
     /// 点节点名 / 主题格头一行：第 i 组折起 / 展开（截图也用，要先 `refresh` 过，分组才有）。
     pub(crate) fn toggle_node(&mut self, i: usize) {
         if let Some(dr) = self.drawers.get(i) {
-            self.folds.toggle(dr, i);
+            self.folds.toggle(dr);
         }
     }
 
     /// 点第 i 个节点里的第 s 个小格（截图也用）。
     pub(crate) fn pick_box(&mut self, i: usize, s: usize) {
         if let Some(dr) = self.drawers.get(i) {
-            self.folds.pick(dr, i, s);
+            self.folds.pick(dr, s);
         }
     }
 
@@ -280,14 +280,24 @@ impl Overlay for InboxPage {
             key.hash(&mut hash);
             fold.drive(hash.finish(), if target { 1.0 } else { 0.0 }, theme.transition("inbox_fold"), f.now)
         };
-        // 主题视图只摆拉开的那格；时间线每个节点都摆。
+        // 主题视图只摆拉开的那格；时间线摆每个年节点，开着的年再摆它的月（折着的年里什么都不排不画）。
+        let mut year_open = false;
         for (i, dr) in drawers.iter().enumerate().filter(|(i, _)| !topics || *i == open) {
-            let on = folds.is_open(dr, i);
+            let on = folds.is_open(dr);
+            if !topics && !dr.nested {
+                // 年节点只有名字一行，自己下面没有内容：开合就是它的月节点出不出。
+                year_open = on;
+                nodes.push(place::NodeIn { drawer: i, titled: true, nested: false, all: false, reveal: 0.0, boxes: 0, cards: None });
+                continue;
+            }
+            if !topics && !year_open {
+                continue;
+            }
             let shown = reveal(&dr.key, on);
             let (boxes, cards) = if topics {
                 (0, (shown > 0.0).then(|| place::CardsIn { days: vec![(false, 0..dr.entries.len())], reveal: 1.0 }))
             } else if shown > 0.0 {
-                let picked = folds.picked(dr, i);
+                let picked = folds.picked(dr);
                 let mut cards = None;
                 // 关着的小格也走轨道（停在 0）：点开时才有得过渡。关上是直接收走。
                 for (s, sec) in dr.sections.iter().enumerate() {
@@ -300,7 +310,7 @@ impl Overlay for InboxPage {
             } else {
                 (0, None)
             };
-            nodes.push(place::NodeIn { drawer: i, titled: !topics, all: dr.suggest && (topics || on), reveal: shown, boxes, cards });
+            nodes.push(place::NodeIn { drawer: i, titled: !topics, nested: dr.nested, all: dr.suggest && (topics || on), reveal: shown, boxes, cards });
         }
         let n = place::Counts { name_w, count_w, last: !self.last.placed.is_empty(), last_rows: if self.last_open { self.last.placed.len() } else { 0 }, faces: if topics { self.drawers.len() } else { 0 }, progress: *f.import != Phase::Idle, nodes };
         let import = f.import;
@@ -363,7 +373,7 @@ impl Overlay for InboxPage {
                 let hy = |t: &kb_theme::TextStyle| (p.head[1] + p.head[3] - t.line(d)) / 2.0;
                 // 箭头在最左（和昨晚整理同一副箭头：开着朝上、折着朝下）。
                 let side = paint::style(theme, &["inbox_undo"], None).size[0] * d;
-                let chev = if folds.is_open(dr, open) { Icon::ChevronUp } else { Icon::ChevronDown };
+                let chev = if folds.is_open(dr) { Icon::ChevronUp } else { Icon::ChevronDown };
                 ui.icon([p.head[0], (p.head[1] + p.head[3] - side) / 2.0, p.head[0] + side, (p.head[1] + p.head[3] + side) / 2.0], chev, "inbox_undo");
                 let tx = p.head[0] + side + head.padding * d / 2.0;
                 paint::text(&mut out, theme, [tx, hy(&head.title)], end - tx, &dr.name, &head.title, d, Align::Start);
@@ -385,7 +395,7 @@ impl Overlay for InboxPage {
                 let i = np.drawer;
                 let Some(dr) = drawers.get(i) else { continue };
                 if np.title != [0.0; 4] {
-                    draw_node(ui, theme, measure, d, np, dr, folds.is_open(dr, i));
+                    draw_node(ui, theme, measure, d, np, dr, folds.is_open(dr));
                 }
                 if np.all != [0.0; 4] {
                     ui.button_as(id("all").child(i), np.all, Some(Icon::Check), "都照建议放好", "inbox_all", Flags::default());
@@ -395,7 +405,7 @@ impl Overlay for InboxPage {
                 if clipped {
                     ui.prims([Prim::Layer { clip: np.body, alpha: 1.0, transform: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0] }]);
                 }
-                let picked = folds.picked(dr, i);
+                let picked = folds.picked(dr);
                 for (s, (sec, r)) in dr.sections.iter().zip(&np.boxes).enumerate() {
                     let on = picked == Some(s);
                     let face = ui.hit(id("box").child(i).child(s), *r, "inbox_box", Flags { selected: on, disabled: false }, Cursor::Hand);

@@ -124,7 +124,7 @@ pub enum Entry {
     Board(usize),
 }
 
-/// 一组：主题视图的一格抽屉，或时间线上的一个节点。里面的东西新的在前；有没有今天记下的、有没有带建议的卡。
+/// 一组：主题视图的一格抽屉，或时间线上的一个节点（年，或年下面的月）。里面的东西新的在前；有没有今天记下的、有没有带建议的卡。
 #[derive(Clone, Debug, PartialEq)]
 pub struct Drawer {
     pub key: Fold,
@@ -136,9 +136,13 @@ pub struct Drawer {
     pub sections: Vec<Section>,
     pub fresh: bool,
     pub suggest: bool,
+    /// 时间线上年下面的月节点：往里缩一档，年折着就整个不摆。年节点和主题格是 false。
+    pub nested: bool,
+    /// 没点过时开着没有：时间线只有最新的年和它最新的月（主题格都开着）。
+    pub newest: bool,
 }
 
-/// 节点里的一个小格（今年是一周，往年是一个月）；主题抽屉的整格。
+/// 月节点里的一个小格（一周）；主题抽屉的整格。
 #[derive(Clone, Debug, PartialEq)]
 pub struct Section {
     pub key: Fold,
@@ -161,13 +165,15 @@ pub struct Day {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Fold {
     Topic(String),
-    /// 时间线的一个节点。
-    Node(Cell),
-    /// 节点里的一个小格：多长一段、从哪天起。
-    Time(Span, NaiveDate),
+    /// 时间线上的一年。
+    Year(i32),
+    /// 年下面的一个月（记它的 1 日）。
+    Month(NaiveDate),
+    /// 月里的一个周小格：从哪天起。
+    Week(NaiveDate),
 }
 
-/// 点过的开合。没点过的按默认：时间线只开最新那个节点、它里面开最新那个小格；主题格开着。
+/// 点过的开合。没点过的按默认（`Drawer::newest`）：时间线只开最新的年、它最新的月、月里最新的小格；主题格开着。
 #[derive(Default)]
 pub struct Folds {
     open: HashMap<Fold, bool>,
@@ -176,27 +182,27 @@ pub struct Folds {
 }
 
 impl Folds {
-    /// 第 i 组开着没有。
-    pub fn is_open(&self, dr: &Drawer, i: usize) -> bool {
-        self.open.get(&dr.key).copied().unwrap_or(i == 0 || matches!(dr.key, Fold::Topic(_)))
+    /// 这一组开着没有。
+    pub fn is_open(&self, dr: &Drawer) -> bool {
+        self.open.get(&dr.key).copied().unwrap_or(dr.newest)
     }
 
-    pub fn toggle(&mut self, dr: &Drawer, i: usize) {
-        let open = self.is_open(dr, i);
+    pub fn toggle(&mut self, dr: &Drawer) {
+        let open = self.is_open(dr);
         self.open.insert(dr.key.clone(), !open);
     }
 
-    /// 第 i 个节点里开着第几个小格。点开过的那格没了（卡都放走了）就是都关着。
-    pub fn picked(&self, dr: &Drawer, i: usize) -> Option<usize> {
+    /// 节点里开着第几个小格。点开过的那格没了（卡都放走了）就是都关着。
+    pub fn picked(&self, dr: &Drawer) -> Option<usize> {
         match self.picked.get(&dr.key) {
             Some(k) => dr.sections.iter().position(|s| Some(&s.key) == k.as_ref()),
-            None => (i == 0 && !dr.sections.is_empty()).then_some(0),
+            None => (dr.newest && !dr.sections.is_empty()).then_some(0),
         }
     }
 
     /// 点小格：开它（别的跟着关）；点开着的那格就关上。
-    pub fn pick(&mut self, dr: &Drawer, i: usize, s: usize) {
-        let key = if self.picked(dr, i) == Some(s) { None } else { dr.sections.get(s).map(|sec| sec.key.clone()) };
+    pub fn pick(&mut self, dr: &Drawer, s: usize) {
+        let key = if self.picked(dr) == Some(s) { None } else { dr.sections.get(s).map(|sec| sec.key.clone()) };
         self.picked.insert(dr.key.clone(), key);
     }
 
@@ -207,28 +213,6 @@ impl Folds {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Span {
-    Week,
-    Month,
-}
-
-/// 时间线上的一个节点。
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Cell {
-    /// 今年的一个月（记它的 1 日）。
-    Month(NaiveDate),
-    /// 往年的一整年。
-    Year(i32),
-}
-
-/// 时间视图唯一的分法：d 这天归哪个节点、节点里哪个小格（格长、从哪天起）。今年按月成节点、里面按周（周一起，按本月裁头）；
-/// 往年一年一个节点、里面按月。
-fn cell(d: NaiveDate, today: NaiveDate) -> (Cell, Span, NaiveDate) {
-    let month = month_start(d);
-    if d.year() < today.year() { (Cell::Year(d.year()), Span::Month, month) } else { (Cell::Month(month), Span::Week, week_start(d).max(month)) }
-}
-
 fn week_start(d: NaiveDate) -> NaiveDate {
     d - Days::new(u64::from(d.weekday().num_days_from_monday()))
 }
@@ -237,15 +221,10 @@ fn month_start(d: NaiveDate) -> NaiveDate {
     d - Days::new(u64::from(d.day0()))
 }
 
-/// 从 from 起的那个小格叫什么。周：只写本月里的那几天（几月在节点名上）；月：只写几月。
-fn section_title(span: Span, from: NaiveDate) -> String {
-    match span {
-        Span::Week => {
-            let to = (week_start(from) + Days::new(6)).min(month_start(from) + Months::new(1) - Days::new(1));
-            if to == from { format!("{} 日", from.day()) } else { format!("{}–{} 日", from.day(), to.day()) }
-        }
-        Span::Month => format!("{} 月", from.month()),
-    }
+/// 从 from 起的那个周格叫什么：只写本月里的那几天（几月在节点名上）。
+fn week_title(from: NaiveDate) -> String {
+    let to = (week_start(from) + Days::new(6)).min(month_start(from) + Months::new(1) - Days::new(1));
+    if to == from { format!("{} 日", from.day()) } else { format!("{}–{} 日", from.day(), to.day()) }
 }
 
 /// 周格里一天的小标题。
@@ -295,9 +274,9 @@ pub fn drawers(inbox: &Inbox, group: Group, now: i64) -> Vec<Drawer> {
         for s in &mut sections {
             s.fresh = entries[s.range.clone()].iter().any(|e| day(at(e)) == today);
         }
-        let fresh = sections.iter().any(|s| s.fresh);
+        let fresh = entries.iter().any(|e| day(at(e)) == today);
         let suggest = entries.iter().any(|e| matches!(*e, Entry::Card(i) if inbox.items[i].dest.is_some()));
-        Drawer { key, name, date, entries, sections, fresh, suggest }
+        Drawer { key, name, date, entries, sections, fresh, suggest, nested: false, newest: false }
     };
     match group {
         Group::Created => {
@@ -311,36 +290,39 @@ pub fn drawers(inbox: &Inbox, group: Group, now: i64) -> Vec<Drawer> {
                 days.entry(day(b.ts)).or_default().push(Entry::Board(i));
             }
             days.retain(|_, entries| !entries.is_empty());
-            // 日期新的在前走一遍：节点和小格都是日期上连续的一截，换了就另起一个，没东西的自然不出现。
-            let mut out: Vec<(Cell, Vec<Entry>, Vec<Section>)> = Vec::new();
+            // 日期新的在前走一遍：月和周格都是日期上连续的一截，换了就另起一个，没东西的自然不出现。
+            // 唯一的分法：年 → 月 → 周（周一起，裁到本月），今年和往年一样。
+            let mut months: Vec<(NaiveDate, Vec<Entry>, Vec<Section>)> = Vec::new();
             for (d, mut entries) in days.into_iter().rev() {
                 newest_first(&mut entries);
-                let (at_cell, span, from) = cell(d, today);
-                if out.last().is_none_or(|o| o.0 != at_cell) {
-                    out.push((at_cell, Vec::new(), Vec::new()));
+                let (month, from) = (month_start(d), week_start(d).max(month_start(d)));
+                if months.last().is_none_or(|o| o.0 != month) {
+                    months.push((month, Vec::new(), Vec::new()));
                 }
-                let Some((_, all, sections)) = out.last_mut() else { continue };
+                let Some((_, all, sections)) = months.last_mut() else { continue };
                 let start = all.len();
                 all.extend(entries);
-                let (key, end) = (Fold::Time(span, from), all.len());
+                let (key, end) = (Fold::Week(from), all.len());
                 if sections.last().is_none_or(|s| s.key != key) {
-                    sections.push(Section { key, title: section_title(span, from), range: start..start, fresh: false, days: Vec::new() });
+                    sections.push(Section { key, title: week_title(from), range: start..start, fresh: false, days: Vec::new() });
                 }
                 let Some(s) = sections.last_mut() else { continue };
                 s.range.end = end;
-                if span == Span::Week {
-                    s.days.push(Day { title: day_title(d), range: start..end });
+                s.days.push(Day { title: day_title(d), range: start..end });
+            }
+            // 一年一个年节点（只用来数张数和黄点，不排卡、没有整批放过去），后面跟它的月。
+            let mut out: Vec<Drawer> = Vec::new();
+            for year in months.chunk_by(|a, b| a.0.year() == b.0.year()) {
+                let y = year[0].0.year();
+                let all = year.iter().flat_map(|m| m.1.iter().copied()).collect();
+                let first = out.is_empty();
+                out.push(Drawer { suggest: false, newest: first, ..make(Fold::Year(y), format!("{y} 年"), String::new(), all, Vec::new()) });
+                for (k, (m, entries, sections)) in year.iter().enumerate() {
+                    let node = make(Fold::Month(*m), format!("{} 月", m.month()), String::new(), entries.clone(), sections.clone());
+                    out.push(Drawer { nested: true, newest: first && k == 0, ..node });
                 }
             }
-            out.into_iter()
-                .map(|(c, entries, sections)| {
-                    let name = match c {
-                        Cell::Month(m) => format!("{} 月", m.month()),
-                        Cell::Year(y) => format!("{y} 年"),
-                    };
-                    make(Fold::Node(c), name, String::new(), entries, sections)
-                })
-                .collect()
+            out
         }
         Group::Topics => {
             // 按主题：未归类排最前，白板也进未归类（还没整理过）；日期写那一格最新的一天。
@@ -359,7 +341,7 @@ pub fn drawers(inbox: &Inbox, group: Group, now: i64) -> Vec<Drawer> {
                     let name = v.unwrap_or_else(|| "未归类".into());
                     let key = Fold::Topic(name.clone());
                     let whole = Section { key: key.clone(), title: String::new(), range: 0..entries.len(), fresh: false, days: Vec::new() };
-                    make(key, name, newest, entries, vec![whole])
+                    Drawer { newest: true, ..make(key, name, newest, entries, vec![whole]) }
                 })
                 .collect()
         }
@@ -383,15 +365,19 @@ mod tests {
         drawers(&inbox, Group::Created, ts(today))
     }
 
-    /// 写成 "节点名: 小格名×张数 / ..."。
+    /// 月节点写成 "节点名: 小格名×张数 / ..."；年节点写成 "年名×张数"。
     fn split(today: NaiveDate, days: &[NaiveDate]) -> Vec<String> {
         grouped(today, days)
             .iter()
             .map(|dr| {
+                if !dr.nested {
+                    assert!(dr.sections.is_empty());
+                    return format!("{}×{}", dr.name, dr.entries.len());
+                }
                 // 小格按顺序盖满节点、周格里按天盖满小格：卡的下标不错位。
                 let cover = |from: usize, ranges: Vec<&Range<usize>>| ranges.into_iter().fold(from, |at, r| { assert_eq!(r.start, at); r.end });
                 assert_eq!(cover(0, dr.sections.iter().map(|s| &s.range).collect()), dr.entries.len());
-                for s in dr.sections.iter().filter(|s| !s.days.is_empty()) {
+                for s in &dr.sections {
                     assert_eq!(cover(s.range.start, s.days.iter().map(|d| &d.range).collect()), s.range.end);
                 }
                 let sections: Vec<String> = dr.sections.iter().map(|s| format!("{}×{}", s.title, s.range.len())).collect();
@@ -401,36 +387,37 @@ mod tests {
     }
 
     #[test]
-    fn 默认只开最新节点和它最新的小格_每个节点最多开一格() {
-        let drs = grouped(date(2026, 11, 29), &[date(2026, 11, 29), date(2026, 11, 20), date(2026, 10, 5)]);
-        assert_eq!(drs[0].sections[0].days[0].title, "11 月 29 日 周日");
+    fn 默认只开最新的年月和小格_每个月最多开一格() {
+        // 2026 年、11 月、10 月、2025 年、3 月：只有头两个默认开着，今天的黄点挂到年、月、小格上。
+        let drs = grouped(date(2026, 11, 29), &[date(2026, 11, 29), date(2026, 11, 20), date(2026, 10, 5), date(2025, 3, 1)]);
+        assert_eq!(drs[1].sections[0].days[0].title, "11 月 29 日 周日");
         let mut f = Folds::default();
-        assert_eq!((f.is_open(&drs[0], 0), f.picked(&drs[0], 0)), (true, Some(0)));
-        assert_eq!((f.is_open(&drs[1], 1), f.picked(&drs[1], 1)), (false, None));
-        f.pick(&drs[0], 0, 1);
-        assert_eq!(f.picked(&drs[0], 0), Some(1));
-        f.pick(&drs[0], 0, 1);
-        assert_eq!(f.picked(&drs[0], 0), None);
-        f.toggle(&drs[1], 1);
-        assert!(f.is_open(&drs[1], 1));
+        assert_eq!(drs.iter().map(|d| f.is_open(d)).collect::<Vec<_>>(), [true, true, false, false, false]);
+        assert_eq!((drs[0].fresh, drs[1].fresh, drs[1].sections[0].fresh, drs[3].fresh), (true, true, true, false));
+        assert_eq!((f.picked(&drs[1]), f.picked(&drs[2]), f.picked(&drs[4])), (Some(0), None, None));
+        f.pick(&drs[1], 1);
+        assert_eq!(f.picked(&drs[1]), Some(1));
+        f.pick(&drs[1], 1);
+        assert_eq!(f.picked(&drs[1]), None);
+        f.toggle(&drs[3]);
+        assert!(f.is_open(&drs[3]));
         f.leave();
-        assert_eq!((f.is_open(&drs[1], 1), f.picked(&drs[0], 0)), (false, Some(0)));
+        assert_eq!((f.is_open(&drs[3]), f.picked(&drs[1])), (false, Some(0)));
     }
 
     #[test]
-    fn 今年一月一个节点_里面按周裁到本月() {
-        // 11 月 1 日是周日，那一周在本月里只剩一天；23–29 是周一到周日；没东西的月和周不出现。
+    fn 月里按周裁到本月_没东西的不出现() {
+        // 11 月 1 日是周日，那一周在本月里只剩一天；23–29 是周一到周日。
         let got = split(date(2026, 11, 29), &[date(2026, 11, 29), date(2026, 11, 23), date(2026, 11, 22), date(2026, 11, 1), date(2026, 9, 30), date(2026, 1, 1)]);
-        assert_eq!(got, ["11 月: 23–29 日×2 / 16–22 日×1 / 1 日×1", "9 月: 28–30 日×1", "1 月: 1–4 日×1"]);
+        assert_eq!(got, ["2026 年×6", "11 月: 23–29 日×2 / 16–22 日×1 / 1 日×1", "9 月: 28–30 日×1", "1 月: 1–4 日×1"]);
     }
 
     #[test]
-    fn 往年一年一个节点_跨月跨年的一周各归各的() {
-        // 11 月 30 日到 12 月 6 日是同一周，分进两个月格。
+    fn 今年往年同一套结构_跨月跨年的一周各归各的() {
+        // 11 月 30 日到 12 月 6 日是同一周，分进两个月。
         let got = split(date(2026, 12, 1), &[date(2026, 12, 1), date(2026, 11, 30)]);
-        assert_eq!(got, ["12 月: 1–6 日×1", "11 月: 30 日×1"]);
-        // 元旦：昨天已经是往年。
-        let got = split(date(2027, 1, 1), &[date(2027, 1, 1), date(2026, 12, 31), date(2026, 12, 1), date(2026, 2, 3), date(2025, 12, 31)]);
-        assert_eq!(got, ["1 月: 1–3 日×1", "2026 年: 12 月×2 / 2 月×1", "2025 年: 12 月×1"]);
+        assert_eq!(got, ["2026 年×2", "12 月: 1–6 日×1", "11 月: 30 日×1"]);
+        let got = split(date(2027, 1, 1), &[date(2027, 1, 1), date(2026, 12, 31), date(2026, 12, 1), date(2025, 12, 31)]);
+        assert_eq!(got, ["2027 年×1", "1 月: 1–3 日×1", "2026 年×2", "12 月: 28–31 日×1 / 1–6 日×1", "2025 年×1", "12 月: 29–31 日×1"]);
     }
 }
