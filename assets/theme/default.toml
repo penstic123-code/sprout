@@ -363,6 +363,8 @@ default = { ms = "$dur_fast", ease = "std" }
 press   = { ms = "$dur_fast", ease = "std" }
 hover   = { ms = "$dur_fast", ease = "std" }
 panel   = { ms = "$dur_mid", ease = "std" }
+# 菜单、搜索、小弹窗、拖入蒙层的出现和消失（kb-ui pop.rs）。
+pop     = { ms = "$dur_fast", ease = "std" }
 lod     = { ms = "$dur_mid", ease = "out_cubic" }
 # 待确认行点了之后往右淡出（user_page/）。
 row_leave = { ms = "$dur_mid", ease = "out_cubic" }
@@ -1471,6 +1473,10 @@ opacity = "$o_dim"
 # 所以不带后缀的是平放的行、图标钮（只垫半层纸色）；_ctl 是凸起的小件（悬停抬一档、按下贴回、缩一点）；
 # _ink 是墨色实心钮（悬停不变、按下只剩棱）；_flat 是写了 elev = "flat" 的平放控件（分段的档、片、图标钮）的"当前"：拿起来成纸 + s-ctl。
 # 没写 elev 的旧部件只走不带后缀的那份，样子不变，等各屏的包换上高度。
+# 弹层开合起步缩到多大（kb-ui pop.rs）。
+[ui.pop]
+scale = 0.96
+
 [ui.state.hover]
 fill   = "$hover"
 title  = { color = "$ink" }
@@ -3692,7 +3698,7 @@ card_w = 640
 side   = "$s24"
 max_h  = 0.8
 pad    = ["$s28", "$s28"]
-veil   = "$ink24"
+veil   = "$veil"
 # 播放（kb-app play_view.rs）：中间那张宽同 [ui.focus]、至少 min_h 倍宽高；两边那张缩小、压一层墨、悬在左右露一半；row 是读的顺序里算同一行的上下差（世界像素）。
 [ui.play]
 min_h      = 0.5
@@ -3700,7 +3706,9 @@ side_scale = 0.78
 side_shade = 0.22
 side_gap   = "$s48"
 stack      = "$s6"
-veil       = "mix($ink, $clear, 0.07)"
+veil       = "$veil"
+# 两边那张压的那层墨色（透明度是 side_shade）。
+shade      = "$ink"
 bar_gap    = "$s24"
 wheel      = 80
 fling      = 0.18

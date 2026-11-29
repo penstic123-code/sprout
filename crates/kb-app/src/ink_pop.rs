@@ -146,58 +146,60 @@ impl InkPop {
         let (w, h) = (inner + pad * 2.0, h + pad);
         let x0 = (bar[0] + bar[2] - w) / 2.0;
         let r = [x0, bar[1] - pad - h, x0 + w, bar[1] - pad];
-        ui.surface(id("bg"), r, "ink_pop");
-        let (lx, top) = (r[0] + pad, r[1] + pad);
-        let rx = r[2] - pad;
-        if t == InkTool::Eraser {
-            let [lo, hi] = st.eraser_range;
-            ui.slider(id("eraser"), [lx, top + y_color, rx, top + y_color + slider_h], (sk.pen.eraser(theme) - lo) / (hi - lo), false);
-            ui.claim(r);
-            return r;
-        }
-        let ix = r[0] + (w - span(cols, pick)) / 2.0;
-        let inset = theme.ui_style("ink_pick", &[]).padding * d;
-        for k in 0..items {
-            let c = row(ix, top + y_items + (k / cols) as f32 * (pick[1] + pad), k % cols, pick, pad);
+        ui.pop(id("pop"), None, |ui| {
+            ui.surface(id("bg"), r, "ink_pop");
+            let (lx, top) = (r[0] + pad, r[1] + pad);
+            let rx = r[2] - pad;
+            if t == InkTool::Eraser {
+                let [lo, hi] = st.eraser_range;
+                ui.slider(id("eraser"), [lx, top + y_color, rx, top + y_color + slider_h], (sk.pen.eraser(theme) - lo) / (hi - lo), false);
+                ui.claim(r);
+                return r;
+            }
+            let ix = r[0] + (w - span(cols, pick)) / 2.0;
+            let inset = theme.ui_style("ink_pick", &[]).padding * d;
+            for k in 0..items {
+                let c = row(ix, top + y_items + (k / cols) as f32 * (pick[1] + pad), k % cols, pick, pad);
+                if t == InkTool::Brush {
+                    let name = &st.brushes[k];
+                    let b = [c[0] + inset, c[1] + inset, c[2] - inset, c[3] - inset];
+                    let prims = sample(theme, name, key, sk.pen.size(name, theme), sk.pen.alpha(name, theme), b, d, k as u64);
+                    ui.stroke_button(id(&format!("item:{name}")), c, "ink_pick", prims, Flags { selected: *name == sk.brush, disabled: false });
+                } else {
+                    let name = &st.decos[k];
+                    ui.stroke_button(id(&format!("item:{name}")), c, "icon_button", deco_sample(theme, name, key, c, d), Flags { selected: *name == sk.deco, disabled: false });
+                }
+            }
+            // 当前颜色一格；画笔时右边是粗细滑杆，下一排透明度滑杆（和粗细对齐）。
+            let own = theme.brush.get(&sk.brush).map_or(st.neutral, |b| b.color);
+            let cur = paint::ink(theme, key, own);
+            ui.swatch(id("color"), [lx, top + y_color, lx + dot[0], top + y_color + dot[1]], cur.0, Flags { selected: self.palette, disabled: false });
             if t == InkTool::Brush {
-                let name = &st.brushes[k];
-                let b = [c[0] + inset, c[1] + inset, c[2] - inset, c[3] - inset];
-                let prims = sample(theme, name, key, sk.pen.size(name, theme), sk.pen.alpha(name, theme), b, d, k as u64);
-                ui.stroke_button(id(&format!("item:{name}")), c, "ink_pick", prims, Flags { selected: *name == sk.brush, disabled: false });
-            } else {
-                let name = &st.decos[k];
-                ui.stroke_button(id(&format!("item:{name}")), c, "icon_button", deco_sample(theme, name, key, c, d), Flags { selected: *name == sk.deco, disabled: false });
+                let sx = lx + dot[0] + pad;
+                let cy = top + y_color + dot[1] / 2.0;
+                let ([slo, shi], [alo, ahi]) = (st.size_range, st.alpha_range);
+                ui.slider(id("size"), [sx, cy - slider_h / 2.0, rx, cy + slider_h / 2.0], (sk.pen.size(&sk.brush, theme) - slo) / (shi - slo), false);
+                ui.slider(id("alpha"), [sx, top + y_alpha, rx, top + y_alpha + slider_h], (sk.pen.alpha(&sk.brush, theme) - alo) / (ahi - alo), false);
             }
-        }
-        // 当前颜色一格；画笔时右边是粗细滑杆，下一排透明度滑杆（和粗细对齐）。
-        let own = theme.brush.get(&sk.brush).map_or(st.neutral, |b| b.color);
-        let cur = paint::ink(theme, key, own);
-        ui.swatch(id("color"), [lx, top + y_color, lx + dot[0], top + y_color + dot[1]], cur.0, Flags { selected: self.palette, disabled: false });
-        if t == InkTool::Brush {
-            let sx = lx + dot[0] + pad;
-            let cy = top + y_color + dot[1] / 2.0;
-            let ([slo, shi], [alo, ahi]) = (st.size_range, st.alpha_range);
-            ui.slider(id("size"), [sx, cy - slider_h / 2.0, rx, cy + slider_h / 2.0], (sk.pen.size(&sk.brush, theme) - slo) / (shi - slo), false);
-            ui.slider(id("alpha"), [sx, top + y_alpha, rx, top + y_alpha + slider_h], (sk.pen.alpha(&sk.brush, theme) - alo) / (ahi - alo), false);
-        }
-        if let Some(y) = y_pal {
-            ui.palette(id("palette"), [r[0] + (w - pal_size[0]) / 2.0, top + y], &pal);
-        }
-        if let Some(y) = y_fav {
-            let fi = theme.ui_style("ink_fav", &[]).padding * d;
-            for (k, f) in sk.pen.favorites.iter().enumerate() {
-                let c = row(lx, top + y, k, fav, pad);
-                let b = [c[0] + fi, c[1] + fi, c[2] - fi, c[3] - fi];
-                let on = f.brush == sk.brush && f.color.as_deref() == key && f.size == sk.pen.size(&f.brush, theme) && f.alpha == sk.pen.alpha(&f.brush, theme);
-                ui.stroke_button(id(&format!("fav:{k}")), c, "ink_fav", sample(theme, &f.brush, f.color.as_deref(), f.size, f.alpha, b, d, k as u64), Flags { selected: on, disabled: false });
+            if let Some(y) = y_pal {
+                ui.palette(id("palette"), [r[0] + (w - pal_size[0]) / 2.0, top + y], &pal);
             }
-            // "＋"跟在收藏后面；满了就灰掉（右键删一个再加）。
-            let x = row(lx, top + y, favs, fav, pad)[0];
-            let c = [x, top + y, x + fav[1], top + y + fav[1]];
-            ui.icon_button(id("fav_add"), c, Icon::Plus, Flags { selected: false, disabled: favs >= st.favorites as usize });
-        }
-        ui.claim(r);
-        r
+            if let Some(y) = y_fav {
+                let fi = theme.ui_style("ink_fav", &[]).padding * d;
+                for (k, f) in sk.pen.favorites.iter().enumerate() {
+                    let c = row(lx, top + y, k, fav, pad);
+                    let b = [c[0] + fi, c[1] + fi, c[2] - fi, c[3] - fi];
+                    let on = f.brush == sk.brush && f.color.as_deref() == key && f.size == sk.pen.size(&f.brush, theme) && f.alpha == sk.pen.alpha(&f.brush, theme);
+                    ui.stroke_button(id(&format!("fav:{k}")), c, "ink_fav", sample(theme, &f.brush, f.color.as_deref(), f.size, f.alpha, b, d, k as u64), Flags { selected: on, disabled: false });
+                }
+                // "＋"跟在收藏后面；满了就灰掉（右键删一个再加）。
+                let x = row(lx, top + y, favs, fav, pad)[0];
+                let c = [x, top + y, x + fav[1], top + y + fav[1]];
+                ui.icon_button(id("fav_add"), c, Icon::Plus, Flags { selected: false, disabled: favs >= st.favorites as usize });
+            }
+            ui.claim(r);
+            r
+        })
     }
 
     /// 这一帧点了什么、拖了什么。调色板的展开和自选色的 HSV 在这里改（只属于小纸）。

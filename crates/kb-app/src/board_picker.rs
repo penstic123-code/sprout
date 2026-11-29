@@ -226,46 +226,49 @@ impl BoardPicker {
             (anchor[1] - list_st.band * d - h).max(bounds[1] + pad / 2.0)
         };
         let panel: Rect = [x0, y0, x0 + w, y0 + h];
-        ui.surface(id(self.tag, "panel"), panel, "chat_target_list");
+        ui.pop(id(self.tag, "pop"), None, |ui| {
+            ui.surface(id(self.tag, "panel"), panel, "chat_target_list");
 
-        // 顶部搜索行
-        let line: Rect = [panel[0] + pad, panel[1] + pad, panel[2] - pad, panel[1] + pad + find_h];
-        let ico = ui.size("icon")[0];
-        ui.icon([line[0], line[1], line[0] + ico, line[3]], Icon::Search, "chat_target_find");
-        let text_r: Rect = [line[0] + ico + find_st.padding * d, line[1], line[2], line[3]];
-        if self.query.is_empty() {
-            ui.label(text_r, "搜索白板…", "input_hint");
-        }
-        self.field = Some(text_r);
+            // 顶部搜索行
+            let line: Rect = [panel[0] + pad, panel[1] + pad, panel[2] - pad, panel[1] + pad + find_h];
+            let ico = ui.size("icon")[0];
+            ui.icon([line[0], line[1], line[0] + ico, line[3]], Icon::Search, "chat_target_find");
+            let text_r: Rect = [line[0] + ico + find_st.padding * d, line[1], line[2], line[3]];
+            if self.query.is_empty() {
+                ui.label(text_r, "搜索白板…", "input_hint");
+            }
+            self.field = Some(text_r);
 
-        // 可滚动列表区
-        let list_r: Rect = [panel[0] + pad / 2.0, line[3] + pad / 2.0, panel[2] - pad / 2.0, panel[3] - pad];
-        if self.rows.is_empty() {
-            ui.label([list_r[0] + pad / 2.0, list_r[1], list_r[2], list_r[1] + row_h], "没有匹配的白板", "input_hint");
-        } else {
-            let rows = &self.rows;
-            let tag = self.tag;
-            ui.scroll(id(tag, "scroll"), list_r, content_h, |ui, top| {
-                for (i, row) in rows.iter().enumerate() {
-                    let ry = list_r[1] + i as f32 * row_h - top;
-                    if ry + row_h < list_r[1] || ry > list_r[3] {
-                        continue;
-                    }
-                    let rr: Rect = [list_r[0], ry, list_r[2], ry + row_h];
-                    match row {
-                        RowKind::Header { label, .. } => {
-                            ui.button_as(id(tag, "row").child(i), rr, None, label, "search_group", Flags::default());
+            // 可滚动列表区
+            let list_r: Rect = [panel[0] + pad / 2.0, line[3] + pad / 2.0, panel[2] - pad / 2.0, panel[3] - pad];
+            if self.rows.is_empty() {
+                ui.label([list_r[0] + pad / 2.0, list_r[1], list_r[2], list_r[1] + row_h], "没有匹配的白板", "input_hint");
+            } else {
+                let rows = &self.rows;
+                let tag = self.tag;
+                ui.scroll(id(tag, "scroll"), list_r, content_h, |ui, top| {
+                    for (i, row) in rows.iter().enumerate() {
+                        let ry = list_r[1] + i as f32 * row_h - top;
+                        if ry + row_h < list_r[1] || ry > list_r[3] {
+                            continue;
                         }
-                        RowKind::Item { label, selected, .. } => {
-                            ui.button_as(id(tag, "row").child(i), rr, None, label, "list_item", Flags { selected: *selected, disabled: false });
+                        let rr: Rect = [list_r[0], ry, list_r[2], ry + row_h];
+                        match row {
+                            RowKind::Header { label, .. } => {
+                                ui.button_as(id(tag, "row").child(i), rr, None, label, "search_group", Flags::default());
+                            }
+                            RowKind::Item { label, selected, .. } => {
+                                ui.button_as(id(tag, "row").child(i), rr, None, label, "list_item", Flags { selected: *selected, disabled: false });
+                            }
                         }
                     }
-                }
-            });
-        }
+                });
+            }
 
-        ui.claim(panel);
-        ui.away(id(self.tag, "away"), &[anchor, panel]);
+            ui.claim(panel);
+            ui.away(id(self.tag, "away"), &[anchor, panel]);
+    panel
+        });
         self.panel = Some(panel);
     }
 

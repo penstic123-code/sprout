@@ -102,22 +102,25 @@ impl<A, T> PopMenu<A, T> {
         let rows = m.cols.iter().map(|c| c.rows.len()).max().unwrap_or(0) + head + m.foot.is_some() as usize;
         let size = [w * m.cols.len().max(1) as f32, rows as f32 * ih + pad * 2.0];
         let rect = place(m.at, size, area);
-        ui.surface(self.id("bg"), rect, "board_menu");
-        for (c, col) in m.cols.iter().enumerate() {
-            let (l, r) = (rect[0] + c as f32 * w + pad, rect[0] + (c + 1) as f32 * w - pad);
-            if head == 1 {
-                ui.label([l, rect[1] + pad, r, rect[1] + pad + ih], col.head, "user_page_menu_head");
+        ui.pop(self.id("pop"), None, |ui| {
+            ui.surface(self.id("bg"), rect, "board_menu");
+            for (c, col) in m.cols.iter().enumerate() {
+                let (l, r) = (rect[0] + c as f32 * w + pad, rect[0] + (c + 1) as f32 * w - pad);
+                if head == 1 {
+                    ui.label([l, rect[1] + pad, r, rect[1] + pad + ih], col.head, "user_page_menu_head");
+                }
+                for (k, row) in col.rows.iter().enumerate() {
+                    let top = rect[1] + pad + (k + head) as f32 * ih;
+                    ui.button_as(self.row_id(c, k), [l, top, r, top + ih], row.icon, &row.label, "board_item", Flags { selected: row.selected, disabled: false });
+                }
             }
-            for (k, row) in col.rows.iter().enumerate() {
-                let top = rect[1] + pad + (k + head) as f32 * ih;
-                ui.button_as(self.row_id(c, k), [l, top, r, top + ih], row.icon, &row.label, "board_item", Flags { selected: row.selected, disabled: false });
+            if let Some(f) = &m.foot {
+                let top = rect[3] - pad - ih;
+                ui.button_as(self.id("foot"), [rect[0] + pad, top, rect[0] + w - pad, top + ih], f.icon, &f.label, "board_item", Flags::default());
             }
-        }
-        if let Some(f) = &m.foot {
-            let top = rect[3] - pad - ih;
-            ui.button_as(self.id("foot"), [rect[0] + pad, top, rect[0] + w - pad, top + ih], f.icon, &f.label, "board_item", Flags::default());
-        }
-        ui.claim(rect);
+            ui.claim(rect);
+    rect
+        });
         self.rect = Some(rect);
     }
 
