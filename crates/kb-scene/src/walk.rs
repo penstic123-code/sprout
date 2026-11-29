@@ -167,7 +167,9 @@ impl Walk {
         let now = at.floor() as i32;
         let (cur, old) = match self.step {
             Some((c, o)) if at >= f64::from(c) - band && at < f64::from(c) + 1.0 + band => (c, o),
-            Some((c, _)) => (now, c),
+            // 一步跨了不止一档（飞过去、跳转）直接换：差得远的旧字号叠上来是一个巨大的残影。
+            Some((c, _)) if (now - c).abs() == 1 => (now, c),
+            Some(_) => (now, now),
             None => (now, now),
         };
         self.step = Some((cur, old));

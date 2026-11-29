@@ -77,10 +77,10 @@
 
 ## 4. 地图怎么画（kb-scene）
 
-- **walk.rs**：`blocks`（读不读得出）、`unfold` 进度和回差表留着（R2）；`budget` 去留按 R2 的实测。"唯一的判断"加在这里。
+- **walk.rs**（已做）："唯一的判断"在这里，每个框出一个 `Role`（打开 / 画两层 / 只当背景 / 淡出中），层数和回差是主题 `[frame] levels`、`fit_band`。`Space::title` 只按卡算（子框代进它里面卡的中位数）。lift.rs、命中、位置栏照 `Role`；名字分级分档是 `[frame] name`（`frame::name_k`），底色逐层深一档是 `[frame] deepen`。只有框、没有直接卡的空间里画笔画下的笔迹，在那个框收着时跟卡和散件一样不画。`budget` 去留按 R2 的实测。
 - **当前空间永远是根空间**（打开别的地图、小窗时是那个框）。`Board::frame` 的 `here` 参数留着给它们用（第 7、9 节）。
 - **换掉收起的画法**：`board/cards.rs` `closed()` 里的封面和目录卡画法、封面照挑选 `first_image`、相关缓存删掉，改成底板 + 名字；`frame.rs` 的 `index_card`、`peek`；框的"封面"选项（实例覆盖 `cover_mode` 和浮条里的封面格，未核对浮条那段大小）。`[frame.cover] top` 还被照片卡用（`glance.rs` `paint`、`board/cards.rs` `near` 的照片过渡），留着。
-- **名字**：`frame::tab` 和让行规则按 R4 改。永远摊开后让行要在大假库上看一遍（以前远看时框是收起的，没走过这么多层）。
+- **名字**（已做，样子待主人看图）：`frame::tab` 写在框里左上角，里外层名字相撞时外层仍往上让一行。永远摊开后让行要在大假库上看一遍。
 - **层次（R5 的做法）**：main 上 picks 按实例下标（快照顺序 = 库里 `ORDER BY id`）画，框底在 `cards.rs opened()` 先画。改成：框底照旧先画；卡、组件、传送门收齐后按 (z, id) 排一次再画。组件今天在 `comps.rs` 单独一遍，并进同一个排序。
 
 ## 5. 镜头和导航（kb-app）
@@ -239,8 +239,7 @@
 | `board.rs` 进出判断（`exit`、`Frame::enter/exit`） | 约 20 行 | `stage.rs`、`camera.rs` |
 | `focus_shots.rs` 子白板那几张 | 约 50 行（估） | — |
 | `board_act.rs` "进入" | 几行 | — |
-| 主题 `[frame] enter`、`exit`（`budget`、`stack.name_min` 留着） | 2 键 | `board.rs`、`camera.rs`、`nav.rs`、`kb-theme theme.rs` |
-| 主题 `[motion] subboard_fly`、`subboard_fade`（`unfold` 留着） | 2 键 | `camera.rs`、`subboard.rs`、`focus_shots.rs` |
+| 主题 `[frame] enter`、`exit`（`budget` 留着；`stack.name_min` 和 `frame::name_fits` 随"唯一的判断"删了） | 2 键 | `board.rs`、`camera.rs`、`nav.rs`、`kb-theme theme.rs` |
 | 框的"封面"选项（`cover_mode`、浮条封面格） | 未量 | `cards.rs`、`frame.rs`、`float_bar` |
 
 ## 13. 别的文档里被本页取代的话

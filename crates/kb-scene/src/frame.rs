@@ -122,7 +122,8 @@ pub fn tab_rect(p: &Pivot, theme: &Theme) -> Rect {
     let cw = count.as_deref().map_or(0.0, |n| measure::width(n, c.size, c.tracking) * k + gap);
     let w = p.rect[2] - x - cw;
     if w < measure::width("字…", l.size, l.tracking) * k {
-        return [p.rect[0], top, x, top + lh];
+        // 名字写不下时只剩记号；连记号都没有就什么也没画，让行里是空矩形（不能让看不见的名字把外层名字顶上去）。
+        return if x > left { [p.rect[0], top, x, top + lh] } else { [0.0; 4] };
     }
     let (name, _) = theme.shown_title(p.name);
     let rows = measure::wrap(name, l.size, l.tracking, w / k, 1);

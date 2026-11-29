@@ -188,7 +188,6 @@ impl SpaceView {
     }
 
     /// 空间 `i` 的 `title`：直接子卡的远看标题字号（`lod::title_size`，同卡上真写的），子框代进它自己的 `title`（换到这一层的单位），取中位数。
-    /// 子框不按框的大小算：框里的东西读不出时子框都收成了块，外面这个框该整个收成一块，不是一托盘小块。
     /// memo 记算过的（Some），正在算的先记无穷大，坏数据里的环不会无限递归。
     fn titles(&self, snap: &Snapshot, theme: &Theme, basis: &Basis, i: usize, memo: &mut [Option<f64>]) -> f64 {
         if let Some(t) = memo[i] {
@@ -199,22 +198,8 @@ impl SpaceView {
         for &k in &self.spaces[i].children {
             let paper = &self.papers[self.items[k].paper as usize];
             match self.items[k].frame {
-                // 父框收起的门槛里，子框按"整块框那么大的一个标题读得出的字号"算（至少为子层的 2 倍）：
-                // 缩小时里层的框先收起、外层更晚收。（收起的框现在只画底板和名字，这个量只用来定先后。）
-                Some(f) => {
-                    let sub = self.titles(snap, theme, basis, f, memo) * self.config.geometry.scale;
-                    let f_size = self.items[k].size.map(|v| v as f32);
-                    let k_ratio = (f_size[0] / paper.size[0]).min(f_size[1] / paper.size[1]).max(1.0);
-                    let f_name = snap.nodes.get(&self.items[k].node).map_or("", |n| n.title.as_str());
-                    let f_name = f_name.split('·').next().unwrap_or(f_name).trim();
-                    let card_room = lod::title_room(paper.size, &theme.lod);
-                    let cover_t = if f_name.is_empty() {
-                        sub * 2.0
-                    } else {
-                        lod::title_size(f_name, &paper.title, paper.body.size, card_room, &theme.lod) as f64 * k_ratio as f64
-                    };
-                    t.push(cover_t.max(sub * 2.0));
-                }
+                // 子框代进它里面卡的中位数（换到这一层的单位），不看子框多大：判的是"里面的卡读不读得出"（walk.rs 第 1 问）。
+                Some(f) => t.push(self.titles(snap, theme, basis, f, memo) * self.config.geometry.scale),
                 // 卡：远看标题的字号（lod.rs `title_size`），同远看卡上真写的（glance.rs）。没纸、没字的不算。
                 None if paper.fill.0[3] > 0.0 => {
                     let text = basis.contents.get(&self.items[k].node).map_or("", |c| c.far_title());
