@@ -1,6 +1,6 @@
 //! 收集盒页的摆放：唯一的函数 `places`，输入白板露出来的那块、主题和要摆几样东西，输出每一块的矩形（物理像素，没滚动时的位置）。
 //! 从上往下：顶行（名字、张数、时间 / 主题切换）→ 昨晚整理一行（展开时下面逐张一行）→ 柜子（浅槽）。柜子里：主题视图是
-//! 一排排抽屉面、细线、拉开那格的头一行和卡列；时间视图是一条竖时间线（左边留一栏），一个节点从上往下是节点名一行、
+//! 一排排抽屉面、细线、拉开那格的头一行和卡列；时间视图是一条竖时间线（左边留一栏），节点分年和月（月缩进在年下面，圆点都在线上）；月节点从上往下是节点名一行、
 //! 一排小格（放不下换排）、开着那格的卡列（周格按天分，每天一个小标题）。数全在主题 `[ui.inbox*]`；主人改布局只改这里（ui-layout-may-change：每页一个摆放函数）。
 
 use std::ops::Range;
@@ -69,6 +69,8 @@ pub struct DayPlace {
 pub struct NodeIn {
     pub drawer: usize,
     pub titled: bool,
+    /// 年下面的月：名字、小格和卡再往里缩一档。
+    pub nested: bool,
     pub all: bool,
     /// 节点展开了几成（1 全开，0 折起）。
     pub reveal: f32,
@@ -202,8 +204,11 @@ pub fn places(theme: &Theme, area: Rect, d: f32, n: &Counts, mut heights: impl F
     let [gutter, th] = if titled { line.size.map(|v| v * d) } else { [0.0; 2] };
     let (lx, cx) = (ix0 + gutter / 2.0, ix0 + gutter);
     let spec = Spec { col: cols.size[0] * d, gap: cols.padding * d, row_gap: cols.band * d, max: cols.lift.max(1.0) as usize };
-    let (_, cw) = card_columns::fit(ix1 - cx, spec);
+    // 卡只在月节点（时间线）或主题格里出现，列宽按它们的左边算。
+    let indent = part("inbox_indent").size[0] * d;
+    let (_, cw) = card_columns::fit(ix1 - cx - if titled { indent } else { 0.0 }, spec);
     for node in &n.nodes {
+        let cx = if node.nested { cx + indent } else { cx };
         let mut np = NodePlace { drawer: node.drawer, settled: node.reveal >= 1.0, ..NodePlace::default() };
         if node.titled {
             np.title = [cx, y, ix1, y + th];

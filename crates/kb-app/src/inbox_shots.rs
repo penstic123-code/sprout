@@ -26,26 +26,23 @@ pub fn run(c: &Env) {
         let tag = crate::shots::tag(size);
         let mut sh = Shot::spread(&theme, size, snap.clone());
         sh.shoot(&mut s, &format!("{tag}-inbox"));
-        // 第二个节点也开着、点开它的第一个小格。
-        sh.inbox.toggle_node(1);
-        sh.inbox.pick_box(1, 0);
+        // 第二个月也开着、点开它的第一个小格（第 0 组是年节点）。
+        sh.inbox.toggle_node(2);
+        sh.inbox.pick_box(2, 0);
         sh.shoot(&mut s, &format!("{tag}-second"));
         sh.scroll(420.0);
         sh.shoot(&mut s, &format!("{tag}-second-down"));
-        // 往年节点（2025 年）：里面一个月一格，开第一格。
+        // 往年（2025 年）展开到月、再到周小格。
         let mut sh = Shot::spread(&theme, size, snap.clone());
         sh.shoot(&mut s, &format!("{tag}-rest"));
-        let year = sh.inbox.drawer_count() - 2;
-        sh.inbox.toggle_node(0);
-        sh.inbox.toggle_node(year);
-        sh.inbox.pick_box(year, 0);
+        sh.open_past_year();
         sh.shoot(&mut s, &format!("{tag}-year"));
         // 指针停在没开的第二个小格上、停在节点名上。
         let mut sh = Shot::spread(&theme, size, snap.clone());
         sh.shoot(&mut s, &format!("{tag}-start"));
         sh.pointer = Some(middle(sh.inbox.face_at(1)));
         sh.shoot(&mut s, &format!("{tag}-box-hover"));
-        sh.pointer = Some(middle(sh.inbox.title_at(1)));
+        sh.pointer = Some(middle(sh.inbox.title_at(2)));
         sh.shoot(&mut s, &format!("{tag}-node-hover"));
         let mut sh = Shot::spread(&theme, size, snap.clone());
         sh.inbox.last_open = true;
@@ -54,9 +51,7 @@ pub fn run(c: &Env) {
     // 窄窗口：小格换排。
     let mut sh = Shot::spread(&theme, (900, 760, 1.0), snap.clone());
     sh.shoot(&mut s, "900x760-inbox");
-    sh.inbox.toggle_node(0);
-    let year = sh.inbox.drawer_count() - 2;
-    sh.inbox.toggle_node(year);
+    sh.open_past_year();
     sh.shoot(&mut s, "900x760-year-wrap");
     let mut sh = Shot::new(&theme, SIZES[0], snap, Group::Topics);
     sh.shoot(&mut s, "1280x800-topics");
@@ -123,6 +118,16 @@ impl<'a> Shot<'a> {
         data.waiting = data.items.len();
         sh.inbox.fill(data, last, 0);
         sh
+    }
+
+    /// 折起今年，展开 2025 年、它最新的月和那个月最新的周小格。组倒着数是：2025 年、12 / 9 / 2 月、2024 年、7 月。
+    fn open_past_year(&mut self) {
+        self.step(&Input::default());
+        let year = self.inbox.drawer_count() - 6;
+        self.inbox.toggle_node(0);
+        self.inbox.toggle_node(year);
+        self.inbox.toggle_node(year + 1);
+        self.inbox.pick_box(year + 1, 0);
     }
 
     /// 滚轮滚一下（正数往下看）。

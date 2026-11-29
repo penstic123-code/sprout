@@ -23,7 +23,7 @@ pub const PARTS: &[&str] = &[
     "import_veil", "inbox", "inbox_all", "inbox_board", "inbox_board_tray", "inbox_box", "inbox_box_hover", "inbox_box_label", "inbox_box_selected", "inbox_cab", "inbox_card", "inbox_card_hover",
     "inbox_card_tray", "inbox_cols", "inbox_day", "inbox_dest", "inbox_dest_hover", "inbox_dot", "inbox_drawer", "inbox_face", "inbox_face_hover", "inbox_face_selected", "inbox_fly",
     "inbox_label", "inbox_last", "inbox_last_row", "inbox_meta", "inbox_photo", "inbox_photo_tray", "inbox_play",
-    "inbox_line", "inbox_node", "inbox_node_selected", "inbox_pull", "inbox_pull_hover", "inbox_pull_selected", "inbox_switch", "inbox_tag", "inbox_thumb", "inbox_undo", "inbox_wave", "ink_button", "ink_dot",
+    "inbox_indent", "inbox_line", "inbox_node", "inbox_node_selected", "inbox_pull", "inbox_pull_hover", "inbox_pull_selected", "inbox_switch", "inbox_tag", "inbox_thumb", "inbox_undo", "inbox_wave", "ink_button", "ink_dot",
     "ink_dot_selected", "ink_fav", "ink_fav_selected", "ink_pick", "ink_pick_selected", "ink_pop", "input", "input_draft",
     "input_hint", "link_preview", "link_preview_hover", "list",
     "list_item", "list_item_selected", "logo", "logo_icon", "me_big",
