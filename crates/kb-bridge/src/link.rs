@@ -106,6 +106,10 @@ impl Link {
 
     /// 执行一次调用：自己是主人就在本进程做，否则转发给主人。两条路都是 `answer`，结果一样。
     pub fn call(&self, call: &Call) -> Result<Value, String> {
+        // 带令牌的调用只有发令牌的那个主人认：绝不自己开库。
+        if call.turn.is_some() {
+            return self.ask_owner(call)?.ok_or_else(|| "发起这一轮对话的软件已经关了".to_string());
+        }
         let mut told = false;
         loop {
             if let Some(own) = self.held()? {

@@ -101,6 +101,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 | 位图解码（kb-render `images.rs`，一条） | 读图片文件、按 EXIF 摆正、短边缩到显示尺寸那一档（2 的幂，长边不超过 2048）；解好交回渲染器，叫窗口重画一帧；解码 panic 接住当解不开 | 碰 GPU、碰界面状态 |
 | 小线程（一次性或一条，做完或丢掉句柄就退出） | kb-app：`books.rs` 书页位图转发（kb-book-pixels，收文档线程的回信、送进位图缓存）、`vault.rs` 打开后补取字扫描（kb-extract-scan，只排没取过的）、`image_pick.rs` 文件框（rfd 会阻塞）、`page_text.rs` 量字器预建、`themes.rs` 主题后台加载、`settings_page/mod.rs` 桌面色预算；kb-render `source.rs` 位图解码（kb-images，即上一行） | 碰窗口、写库；结果只经通道 / 回调交回界面线程 |
 | 后台计算（kb-app `background.rs`，每处一条） | 白板裁剪缓存重建（kb-scene `cull.rs` 的 `Job::run`）、聚焦排布、聊天里的白板预览；只算最新交来的一份，结果放 ArcSwap 给界面取；界面换下来的大块旧数据也送回这里释放 | 写库、碰窗口 |
+| 本机 Claude Code 一轮（kb-ai `claude_code/`） | 就在 AI 的轮次线程上跑；它另开三条短线程写标准输入、读标准输出、读标准错误，进程一结束就退出。子进程树（CLI + kb-mcp）装在一个 Job 里，一轮结束、取消、超时或软件退出时整棵结束 | 直接写库（只经 kb-mcp → 管道 → 命令线程） |
 | 命令线程（kb-app 一个） | 收界面的请求（拖动、建卡、编辑、撤销），在命令层规划后交给写入线程并等结果；做完回一个事件，界面换快照。关窗口时界面先停 AI 一轮，再发 `Quit` 并等它做完手上的请求退出，知识库随之关掉；按截止时刻看钟（每处理完一个请求或等到时刻都看），到点起整理线程跑每日整理（kb-app `organize_timer.rs`），期间照常处理请求；整理线程跑完经 `Request::Organized` 把整轮操作 id 交回，记成一次撤销；读不了设置不整理；持有唯一一份设置 | 碰窗口和 GPU |
 | 整理线程（kb-app `organize_timer.rs`，同时只有一条） | 跑 `kb_ai::organize`：写入和 AI 聊天一轮一样经命令层交给写入线程，结果 id 交回命令线程 | 碰窗口；kb-app 自己调 `exec` |
 | 文档线程（kb-reader `thread.rs`，一条，线程名 kb-reader） | 唯一持有 PDFium（由 kb-app `main.rs` 起，`Reader` 归 main；书页位图 `Books` 和取文字 `Extractor` 各取一个客户端）（绑 dll 约 0.5 秒也在这里）；一个优先队列：开书 > 看得见的页 > 预取 > 文字层 > 导入取字（最低档，一次一页）；每个客户端（阅读页、导入管线）交“现在还缺的全部活”，新的一份换掉旧的；回信寄给提活的客户端并调它的 wake；取文字的客户端（kb-reader extract 模块的 `Extractor`）没有自己的线程，就在这个 wake 里收信、排下一件，整份取完经 `Store::put_extract` 交给写入线程（不等落盘） | 碰 GPU、界面状态；直接写库（取字结果经存储接口） |
@@ -135,7 +136,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 - 安全：只收本机连接（PIPE_REJECT_REMOTE_CLIENTS），DACL 只有当前用户；FILE_FLAG_FIRST_PIPE_INSTANCE 防别人先占名字；客户端只给识别级身份。没有网络端口。
 - 程序（kb-app）：`kb_bridge::claim` 拿库——kb-mcp 开着就请它让（它先关管道再放锁），一次性的 kb 命令开着就等它做完，另一个程序窗口开着就报错退出；拿到后 `Ops::spawn` 用 `kb_bridge::serve` 开管道，调用排进命令线程（`Request::Remote`），写入记进撤销历史，Ctrl+Z 撤得掉。关窗口时先关管道再放库。
 - kb-cli、kb-mcp：`kb_bridge::Link`。有管道就转发；没有就自己开库（kb-mcp 同时开管道，别人转发给它、程序来了就让）；库被拿着又没管道（程序正在打开、一次性命令在跑）就等。kb-cli 的 chat、organize、pivots、import、export、usage 要本进程拿着库，程序开着时报一句请在程序里做。
-- 两条路回答出自同一个 `kb_bridge::answer`（MCP 要文字、CLI 要 JSON），工具表、禁用名单一样，actor 照旧是 mcp / cli；管道那头自称 user 一律不收。
+- 两条路回答出自同一个 `kb_bridge::answer`（MCP 要文字、CLI 要 JSON），工具表、禁用名单一样，actor 照旧是 mcp / cli；管道那头自称 user 一律不收。管道那头也不能自称 ai：软件内对话走本机 Claude Code 时，主人开一张本轮凭据（`Engine::grant`），调用里带令牌（`Call.turn`），身份和限制按凭据取，写入记在凭据里由那一轮整批记撤销（[design/chat-ai.md](design/chat-ai.md)「本机 Claude Code」）。
 - 直接开 `Core` 的工具（崩溃演练、测试）不拿锁，`Core::sync` 的"每秒比一次版本号"留给它们。
 
 - 附件：`Store::import_file` 在调用方线程上跑（`attach` 在命令线程，导入的附件在导入线程；kb-store `files.rs`），先写临时文件再硬链接占名字，所以两处同时放同名文件也不互相覆盖。

@@ -79,7 +79,7 @@ fn run() -> Result<(), String> {
             _ => export::run(dir, store, &engine, rest),
         };
     }
-    let out = link.call(&Call { name: command.into(), args: parse_args(rest)?, actor: Actor::Cli, text: false })?;
+    let out = link.call(&Call { name: command.into(), args: parse_args(rest)?, actor: Actor::Cli, text: false, turn: None })?;
     println!("{}", serde_json::to_string_pretty(&out).map_err(|e| e.to_string())?);
     Ok(())
 }

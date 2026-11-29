@@ -251,7 +251,7 @@ fn status_mark(ai: &super::AiInfo, status: Option<&kb_ai::Status>) -> Option<Str
         return Some("AI 不可用".into());
     }
     match status {
-        Some(s @ (NoKey | BadKey | Offline | Timeout)) => return Some(s.to_string()),
+        Some(s @ (NoKey | BadKey | Offline | Timeout | NoCli | CliLogin | CliLimit)) => return Some(s.to_string()),
         _ => {}
     }
     None

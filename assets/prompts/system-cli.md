@@ -1,0 +1,1 @@
+- 这次对话里没有 `embed` 和 `demo_step`。消息里让你用 `demo_step` 时，改用 `create`、`place`、`connect` 直接做：指定了目标白板就做在那块上，没指定就做在用户正在看的那块上。

@@ -21,6 +21,38 @@ pub struct AiSettings {
     pub instant_suggest_min: f32,
     pub cache: CacheSettings,
     pub compact: CompactSettings,
+    /// 软件里的聊天走哪条路。
+    pub chat_backend: ChatBackend,
+    pub claude_code: ClaudeCodeSettings,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChatBackend {
+    /// 用密钥直接请求模型接口。
+    #[default]
+    Api,
+    /// 经本机装的 Claude Code，用它自己的登录（claude_code/）。
+    ClaudeCode,
+}
+
+impl ChatBackend {
+    /// settings.toml 里的写法。
+    fn name(self) -> &'static str {
+        match self {
+            ChatBackend::Api => "api",
+            ChatBackend::ClaudeCode => "claude_code",
+        }
+    }
+}
+
+/// 见 ai-defaults.toml `[ai.claude_code]`。
+#[derive(Clone, Debug, Deserialize)]
+pub struct ClaudeCodeSettings {
+    /// CLI 的完整路径；空 = 自己找。
+    pub command: String,
+    /// 一整轮（含它自己的工具循环）的总时限，秒。
+    pub timeout_secs: u64,
 }
 
 /// 长对话自动压缩（design/tokens.md 第 2 节）：见 ai-defaults.toml `[ai.compact]`。
@@ -215,6 +247,11 @@ impl Settings {
     /// 界面只给聊天和例行活两个选择，`hard` 只在文件里改。
     pub fn save_model(vault: &Path, task: Task, model: &str) -> Result<(), String> {
         kb_settings::set(vault, &["model", "claude", "task", task.name(), "model"], toml::Value::String(model.into()))
+    }
+
+    /// 把聊天走哪条路写进知识库的 `settings.toml`。
+    pub fn save_backend(vault: &Path, backend: ChatBackend) -> Result<(), String> {
+        kb_settings::set(vault, &["ai", "chat_backend"], toml::Value::String(backend.name().into()))
     }
 
     /// 把每日整理的时刻（"HH:MM"，空 = 关）写进知识库的 `settings.toml`。设置的键名只在本文件里，界面不用知道。

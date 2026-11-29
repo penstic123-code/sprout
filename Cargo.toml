@@ -103,7 +103,7 @@ tokio = { version = "=1.54.1", default-features = false }
 
 # 一个库一个主人（kb-bridge）：命名管道服务端的 Win32 接口。0.61.2 已在依赖树里（tokio、notify 等带进来），不多编译一份；
 # 只开管道、文件标志、安全描述符和取当前用户 SID 用到的几块。2026-11-26 查 crates.io
-windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_System_Pipes", "Win32_Storage_FileSystem", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Threading", "Win32_System_IO"] }
+windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_System_Pipes", "Win32_Storage_FileSystem", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Threading", "Win32_System_IO", "Win32_System_JobObjects"] }
 
 # 检索（P6b）：本地向量模型用 candle（纯 Rust，不带 DLL）；tokenizers 不用默认特性，免得编 onig（C）。2026-11-24 查 crates.io
 candle-core = "=0.11.1"

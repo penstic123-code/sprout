@@ -32,6 +32,7 @@ enum Ctl {
     Desk,
     Brush,
     Ink,
+    Backend,
     Chat,
     Routine,
     Organize,
@@ -51,6 +52,7 @@ impl Ctl {
             Ctl::Brush => "brush",
             Ctl::Ink => "ink",
             Ctl::Chat => "chat",
+            Ctl::Backend => "backend",
             Ctl::Routine => "routine",
             Ctl::Organize => "organize",
             Ctl::Key => "key",
@@ -76,6 +78,9 @@ struct Section {
 /// 字号三档：分段上的字和写进 `[fonts] size` 的倍数。
 const SIZES: [(&str, f64); 3] = [("小", 0.9), ("中", 1.0), ("大", 1.15)];
 
+/// 聊天的两条路：菜单里的字和它的值。
+const BACKENDS: [(&str, kb_ai::ChatBackend); 2] = [("API 密钥", kb_ai::ChatBackend::Api), ("本机 Claude Code", kb_ai::ChatBackend::ClaudeCode)];
+
 /// 画笔块底下的名字（画笔的键 → 显示名）；新加的画笔没写在这里就先用键当名字。
 const BRUSH_NAMES: [(&str, &str); 7] = [("pen", "钢笔"), ("pencil", "铅笔"), ("marker", "马克笔"), ("highlighter", "荧光笔"), ("watercolor", "水彩"), ("crayon", "蜡笔"), ("dashed", "虚线")];
 
@@ -86,7 +91,7 @@ fn sections(look: &Look, theme: &Theme) -> Vec<Section> {
         Section { name: "字体", blocks: vec![Block::Sub("标题"), Block::Tiles(Ctl::FontTitle, fonts), Block::Sub("正文"), Block::Tiles(Ctl::FontBody, fonts), Block::Row("字号", Ctl::Size)] },
         Section { name: "外观", blocks: vec![Block::Tiles(Ctl::Desk, look.styles.len())] },
         Section { name: "画笔", blocks: vec![Block::Tiles(Ctl::Brush, theme.stroke.brushes.len()), Block::Row("墨色", Ctl::Ink)] },
-        Section { name: "AI", blocks: vec![Block::Row("聊天", Ctl::Chat), Block::Row("每日整理", Ctl::Routine), Block::Row("整理时间", Ctl::Organize), Block::Row("密钥", Ctl::Key)] },
+        Section { name: "AI", blocks: vec![Block::Row("连接", Ctl::Backend), Block::Row("聊天", Ctl::Chat), Block::Row("每日整理", Ctl::Routine), Block::Row("整理时间", Ctl::Organize), Block::Row("密钥", Ctl::Key)] },
         Section { name: "导出", blocks: vec![Block::Row("内容", Ctl::ExportWhat), Block::Row("位置", Ctl::ExportDir), Block::Row("", Ctl::ExportRun)] },
     ]
 }
@@ -244,6 +249,9 @@ impl Overlay for SettingsPage {
                         look.fonts.size = *f;
                         out.push(Request::SetLook(&["fonts", "size"], Value::Float(*f)));
                     }
+                }
+                Event::Picked(i, k) if i == id(Ctl::Backend.name()) => {
+                    out.extend(BACKENDS.get(k).map(|(_, b)| Request::SetBackend(*b)));
                 }
                 Event::Picked(i, k) if i == id(Ctl::Chat.name()) || i == id(Ctl::Routine.name()) => {
                     let task = if i == id(Ctl::Chat.name()) { kb_ai::Task::Chat } else { kb_ai::Task::Routine };
