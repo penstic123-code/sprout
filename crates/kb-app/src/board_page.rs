@@ -978,11 +978,14 @@ impl Page for BoardPage {
             cx.out.send(Request::Act("place", crate::board_steps::place_args(snap, serde_json::json!(node), pos, into, None)));
         }
         // 收集盒托盘拖出整块白板：摆的是那块白板本身（连同里面的卡、子白板、排版），不另建、不复制；一次操作、一次撤销。
-        // 演示板是一个框：保留它并挪到落点；独立的白板是一个区域：nest_board 把它整块搬进来成为子白板。
+        // 演示板是一个框：保留它并挪到落点；收回的子白板也是一个框（在架子上）：挪回落点；独立的白板是一个区域：nest_board 把它整块搬进来成为子白板。
         if let Some((board, at)) = self.tray.take_drop_board() {
             let (into, pos) = spot(at);
             match board.frame.and_then(|f| snap.instance(f)) {
-                Some(frame) => _ = cx.out.send(Request::Act("batch", serde_json::json!({ "commands": crate::demo_steps::keep_at(frame, pos, into) }))),
+                Some(frame) if snap.nodes.get(&frame.node).is_some_and(kb_domain::demo::is_demo) => {
+                    _ = cx.out.send(Request::Act("batch", serde_json::json!({ "commands": crate::demo_steps::keep_at(frame, crate::board_steps::move_args(snap, frame.id, pos, into)) })))
+                }
+                Some(frame) => _ = cx.out.send(Request::Act("move", crate::board_steps::move_args(snap, frame.id, pos, into))),
                 None => {
                     let mut args = crate::board_steps::spot_args(snap, pos, into);
                     args["board"] = serde_json::json!(board.region);

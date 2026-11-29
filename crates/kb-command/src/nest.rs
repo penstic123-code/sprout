@@ -328,6 +328,13 @@ impl<'a> Work<'a> {
         let mut seeds: Vec<Id> = Vec::new();
         for c in &self.changes {
             let Change::Instance { before, after } = c else { continue };
+            // 只换了区域的（框搬到别的白板、收回收集盒时跟着框走的后代）不算在框里挪动：它们在框里纹丝没动，
+            // 拿来当种子会把一路的框重算、写回尺寸、平移里面的东西，收回再摆回就不再是原样。
+            if let (Some(b), Some(a)) = (before, after)
+                && (b.parent, b.pos, b.size) == (a.parent, a.pos, a.size)
+            {
+                continue;
+            }
             seeds.extend(before.iter().chain(after.iter()).filter_map(|i| i.parent));
         }
         if seeds.is_empty() {

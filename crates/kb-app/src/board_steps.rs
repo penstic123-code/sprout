@@ -119,7 +119,14 @@ pub fn place_args(snap: &Snapshot, node: Value, pos: [f64; 2], here: Option<Id>,
     args
 }
 
-/// 摆到哪：框里（parent，局部坐标）或根空间里落点所在的那块白板（region）。place、nest_board 共用。
+/// 已经在别处的实例 inst（收集盒白板里的卡、收回的子白板）挪到 here 空间的 pos：落点规则同 `place_args`，挪的是它本身，不另建实例。
+pub fn move_args(snap: &Snapshot, inst: Id, pos: [f64; 2], here: Option<Id>) -> Value {
+    let mut args = spot_args(snap, pos, here);
+    args["instance"] = json!(inst);
+    args
+}
+
+/// 摆到哪：框里（parent，局部坐标）或根空间里落点所在的那块白板（region）。place、move、nest_board 共用。
 pub fn spot_args(snap: &Snapshot, pos: [f64; 2], here: Option<Id>) -> Value {
     match here {
         Some(f) => json!({ "pos": pos, "parent": f }),
