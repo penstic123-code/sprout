@@ -895,7 +895,7 @@ dash  = [4, 4]
 # 远看（中间档、地图档）的线：两个框之间只画一条（框边到框边），框里的线照画；全都换成这一种更浅的墨，粗细同近看、不按条数加深；
 # 远看时线垫在框底下面（不压托盘）。
 [edge.far]
-color = "mix($ink25, $clear, 0.45)"
+color = "$ink25"
 width = "$w_link"
 [edge.bundle]
 color  = "$ink4"
