@@ -80,9 +80,13 @@ pub fn run(c: &Env) {
         let g = sh.grip(0);
         sh.drag(&mut s, &format!("{tag}-resize"), g, [g[0] + (second[2] - second[0]) * 0.6, g[1] + (first[3] - first[1]) * 0.3]);
         Shot::new(&theme, &with_sheet, &feeds, &settings.page, &day, size).shoot(&mut s, &format!("{tag}-sheet"), Input::default());
+        // 选面板弹窗：每一种各指着存一张；再从块菜单进“切换内容”。
         let mut sh = new();
         sh.click_add();
-        sh.shoot(&mut s, &format!("{tag}-adding"), Input::default());
+        for (i, p) in page_template::presets().iter().enumerate() {
+            sh.pick_kind(i);
+            sh.shoot(&mut s, &format!("{tag}-add-{i}-{}", p.name), Input::default());
+        }
         let mut sh = new();
         sh.open_plan();
         sh.shoot(&mut s, &format!("{tag}-plan"), Input::default());
@@ -187,6 +191,19 @@ impl<'a> Shot<'a> {
     fn click_add(&mut self) {
         let r = self.pages.row_button("add").expect("页底有加一块");
         self.click([(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]);
+    }
+
+    /// 弹窗里指第 i 种，等后台的预览出来。
+    fn pick_kind(&mut self, i: usize) {
+        let r = self.pages.picker_item(i).expect("弹窗开着");
+        self.click([(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]);
+        for _ in 0..200 {
+            self.step(Input::default());
+            if !self.pages.picker_pending() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
     }
 
     /// 点页底"我的页面"里的第一张（规划）。

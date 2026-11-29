@@ -146,3 +146,9 @@ data = { title = "本周", show = "calendar", span = "week", query = { filter = 
 | VW8 主页和规划页 | 已做：`progress`、`waiting` 来源（`Source`，行在 kb-command `view_rows.rs`，waiting 的原料由 kb-app 递，`Pending`）；三种新画法 `todo`、`proposals`、`bars`（kb-scene `components/view/`）；`View.limit`；`home.toml` 定稿为样张四块；`plan.toml` 定稿三块（目标栏用 `has` 不用 `eq`，免得整张纸变成写 horizon 的落点；四象限收 `importance exists` 且 `done ne true`）。VW8b 已做：块 ⋯ 菜单（`user_page/menu.rs`，显示什么取自 `blocks.toml` 预设，第一项「全部」按最近改动排序、不依赖日期 / 进度 / 提议，换预设时整份预设照原样带上不再手挑字段；怎么排按 `Source::fits`）、自建页改名（`user_page/rename.rs`，只对非主页的自建页，主页顶行是日期，没有改名入口）、进度行点了聚焦、待确认行淡出。后续修正：日程页长期 / 中期目标卡自动排版（新建居左上、去掉多余白色垫底框）、四象限点圆点划线标记完成（不直接消失）并去掉拖圆点时的多余残影。未做：提议行动作小字、'最近'相对时间。 | 改：kb-app `views`，kb-domain `progress.rs`（出行），`assets/pages/` |
 
 先后：VW1 → VW2 → VW3、VW4、VW7 并行 → VW5、VW6、VW8 并行。VW3、VW4 做完先出离屏样张（四个缩放 × 两种窗口，页面两种窗口）给主人看样子，再做 VW5。VW2 和 VW5 各过一次性能门槛。
+
+## 选面板弹窗和热力图(2026-11-29)
+
+页底"加一块"和块 ⋯ 菜单的"切换内容…"是同一个居中弹窗(`crates/kb-app/src/user_page/picker.rs`):左边种类(只读 `assets/pages/blocks.toml`,加和换同一份清单),右边真实数据大图预览,确认钮加上或换掉;Esc、点纸外关。换 = `update_page` 一个 batch 里拿掉旧块、原位原大小加新块,撤销一步回来。块 ⋯ 菜单只剩"切换内容…"和"拿掉"。清单里不再有"全部卡片"(已摆着的照画)。
+
+热力图 = 视图画法 `heatmap`:不出行,出 `Feed::heat`;格子排法只有 `crates/kb-scene/src/components/view/heat.rs` 一份,个人页记录卡共用。清单里还没有:闪卡待复习、最近在读(阅读位置目前没有任何地方写入 `reading` 表,没有进度可读)。

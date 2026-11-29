@@ -27,9 +27,11 @@ pub enum Show {
     Proposals,
     /// 名字 + 数 + 一根细条：主页的"学习进度"（配 `progress` 来源）。
     Bars,
+    /// 近一年每天新建几张的格子（同个人页记录卡）：页面的“热力图”。不出行，出 `Feed::heat`。
+    Heatmap,
 }
 
-pub const SHOWS: [Show; 11] = [Show::List, Show::Table, Show::Board, Show::Gallery, Show::Matrix, Show::Timeline, Show::Calendar, Show::Tree, Show::Todo, Show::Proposals, Show::Bars];
+pub const SHOWS: [Show; 12] = [Show::List, Show::Table, Show::Board, Show::Gallery, Show::Matrix, Show::Timeline, Show::Calendar, Show::Tree, Show::Todo, Show::Proposals, Show::Bars, Show::Heatmap];
 
 impl Show {
     /// 序列化名，也是命令参数的取值。
@@ -46,6 +48,7 @@ impl Show {
             Show::Todo => "todo",
             Show::Proposals => "proposals",
             Show::Bars => "bars",
+            Show::Heatmap => "heatmap",
         }
     }
 }
@@ -93,6 +96,15 @@ impl Source {
             Source::Waiting => matches!(show, Show::List | Show::Proposals),
         }
     }
+}
+
+/// 热力图要画的数：`days` 从旧到今天每天几张；`weekday` 今天星期几（周一 = 0）；
+/// `months` 是落在窗口里的每个 1 号：（往前几天，几月）。日历换算在命令层做（这里不依赖日期库）。
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct Heat {
+    pub days: Vec<u64>,
+    pub weekday: usize,
+    pub months: Vec<(usize, u32)>,
 }
 
 /// 一条还没点的整理提议（`waiting` 来源的原料）：在哪条消息的第几块、给人看的一句话。库在命令线程那边，快照里没有，由 kb-app 递来。
@@ -227,6 +239,8 @@ pub struct Goal {
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct Feed {
     pub rows: Vec<Row>,
+    /// 热力图的按天数（别的画法是 None）。
+    pub heat: Option<Heat>,
     /// 表格的列（属性名，标题不算）：视图写了 `columns` 就是它，否则是行里出现过的全部，按第一次出现的顺序。
     pub columns: Vec<String>,
     /// 表格各列的显示名，标题列在前（表格组件的 `Sheet::feed` 给）；空 = 视图的表格：列头就是属性名，标题列没有列头。

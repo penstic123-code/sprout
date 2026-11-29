@@ -22,6 +22,7 @@ mod board;
 mod calendar;
 mod card;
 mod gallery;
+pub mod heat;
 mod list;
 mod matrix;
 mod month;
@@ -75,7 +76,7 @@ pub trait Drawing: Sync {
     }
 }
 
-const DRAWINGS: &[&dyn Drawing] = &[&list::List, &table::Table, &board::Board, &calendar::Calendar(Span::Week), &calendar::Calendar(Span::Day), &month::Month, &timeline::Timeline, &gallery::Gallery, &matrix::Matrix, &tree::Tree, &todo::Todo, &proposals::Proposals, &bars::Bars];
+const DRAWINGS: &[&dyn Drawing] = &[&list::List, &table::Table, &board::Board, &calendar::Calendar(Span::Week), &calendar::Calendar(Span::Day), &month::Month, &timeline::Timeline, &gallery::Gallery, &matrix::Matrix, &tree::Tree, &todo::Todo, &proposals::Proposals, &bars::Bars, &heat::Heatmap];
 
 /// 视图用哪个画法：`show` 对上，分跨度的再对 `span`（日历不写跨度就是周）。
 fn drawing(v: &View) -> Option<&'static dyn Drawing> {

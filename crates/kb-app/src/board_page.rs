@@ -803,7 +803,7 @@ impl Page for BoardPage {
         let mut cover_busy = false;
         let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.as_secs() as i64);
         let root = l.surface.root.as_deref();
-        let pin = PageIn { theme, snap, area, win, input: &input, pointer, dpr, now, unix, reduced, root, feeds: self.views.feeds(), feeds_rev: self.views.rev(), comps: self.comps.parsed(), cfg: &cx.cmd.page, today: self.views.today(), ai: &ai, import: &self.import };
+        let pin = PageIn { theme, snap, area, win, input: &input, pointer, dpr, now, unix, reduced, root, feeds: self.views.feeds(), feeds_rev: self.views.rev(), comps: self.comps.parsed(), cfg: &cx.cmd.page, settings: cx.cmd, today: self.views.today(), ai: &ai, import: &self.import };
         let overlays = &mut self.overlays;
         // 收集盒钮角上的数：上一次数到的（快照换版本才重数，见下面 `inbox.sync`）。
         let waiting = overlays.inbox.waiting;

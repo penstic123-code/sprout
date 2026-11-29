@@ -51,6 +51,8 @@ pub struct PageIn<'a> {
     /// 页面上的组件（快照换了才在后台解析，comps.rs）。
     pub comps: &'a Parsed,
     pub cfg: &'a PageSettings,
+    /// 整份设置：选面板弹窗的预览按它出数。
+    pub settings: &'a Arc<kb_command::Settings>,
     pub today: &'a str,
     /// AI 的状态（设置页的模型、密钥末四位）。
     pub ai: &'a AiInfo,

@@ -36,7 +36,7 @@ pub use spot::free_in;
 pub use model_text::{clip, compact, decode, render, shorten, shorten_lines, tool_call, OutputSettings, ShortIds, ToolOut};
 pub use summary::{board_summary, canvas_summary, selected_lines, summary_delta};
 pub use tool_schema::{describe, slim, tool_specs, ToolSpec};
-pub use view_rows::{feed as view_feed, rows as view_rows};
+pub use view_rows::{calendar_of, feed as view_feed, rows as view_rows};
 
 #[derive(Debug)]
 pub enum Error {

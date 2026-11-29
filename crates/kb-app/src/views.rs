@@ -138,13 +138,22 @@ impl Views {
     }
 }
 
+/// 单独一块视图的行（选面板弹窗的预览；后台线程上跑）。和整页出数同一个函数 `view_feed`。
+pub fn one(snap: &Snapshot, view: &View, settings: &kb_command::Settings, today: &str) -> Option<view::Feed> {
+    kb_command::view_feed(snap, view, settings, today, &[], 0).ok()
+}
+
 /// feed 落地时给区域色签填色板名（唯一一条区域色规则 `Theme::region_tint`）：一份 feed 只解析一次样式，画的时候不再碰 TOML。
 fn tint_chips(feeds: &mut Feeds, snap: &Snapshot, theme: &kb_theme::Theme) {
     for feed in feeds.values_mut() {
-        for chip in Arc::make_mut(feed).rows.iter_mut().filter_map(|r| r.chip.as_mut()) {
-            if let Some(region) = chip.region.and_then(|id| snap.regions.get(&id)) {
-                chip.tint = theme.region_tint(region.style.as_deref());
-            }
+        tint(Arc::make_mut(feed), snap, theme);
+    }
+}
+
+pub fn tint(feed: &mut view::Feed, snap: &Snapshot, theme: &kb_theme::Theme) {
+    for chip in feed.rows.iter_mut().filter_map(|r| r.chip.as_mut()) {
+        if let Some(region) = chip.region.and_then(|id| snap.regions.get(&id)) {
+            chip.tint = theme.region_tint(region.style.as_deref());
         }
     }
 }

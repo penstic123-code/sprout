@@ -5,7 +5,7 @@ use kb_domain::prop::{self, key_ok, value, Cond, Op, Query};
 use std::collections::HashMap;
 
 use kb_domain::progress::{self, Progress};
-use kb_domain::view::{Chip, Clock, Day, Feed, Pending, Row, Show, Source, View};
+use kb_domain::view::{Chip, Clock, Day, Feed, Heat, Pending, Row, Show, Source, View};
 use kb_domain::{Id, Snapshot};
 
 use crate::{goals::{pick, Goals}, query, view_window, Settings};
@@ -59,7 +59,9 @@ fn progress_rows(snap: &Snapshot, view: &View, settings: &Settings) -> Vec<Row> 
 pub fn feed(snap: &Snapshot, view: &View, settings: &Settings, today: &str, waiting: &[Pending], offset: i32) -> Result<Feed, String> {
     let q = query::resolve(settings, view.query.view.as_deref(), view.query.query.clone())?;
     let clock = view_window::clock(view, today, offset, settings.view.week_start);
-    let rows = rows_in(snap, view, settings, today, waiting, clock.as_ref())?;
+    // 热力图只数天数，不出行（一万张卡不必抄一万行标题）。
+    let heat = if view.show == Show::Heatmap { Some(heat(snap, &q, settings, today)?) } else { None };
+    let rows = if heat.is_some() { Vec::new() } else { rows_in(snap, view, settings, today, waiting, clock.as_ref())? };
     let columns = if view.columns.is_empty() {
         let mut seen: Vec<String> = Vec::new();
         for (k, _) in rows.iter().flat_map(|r| &r.props) {
@@ -72,7 +74,28 @@ pub fn feed(snap: &Snapshot, view: &View, settings: &Settings, today: &str, wait
         view.columns.clone()
     };
     let fields = settings.view.fields.keys().map(|name| (name.clone(), settings.view.field(Some(view), name).to_string())).collect();
-    Ok(Feed { rows, columns, heads: Vec::new(), fields, drop: drop_values(&q, today), fresh: fresh_values(&q, today, settings, view), group: q.group.clone(), focus: None, clock })
+    Ok(Feed { rows, heat, columns, heads: Vec::new(), fields, drop: drop_values(&q, today), fresh: fresh_values(&q, today, settings, view), group: q.group.clone(), focus: None, clock })
+}
+
+fn heat(snap: &Snapshot, q: &Query, settings: &Settings, today: &str) -> Result<Heat, String> {
+    let found = query::run(snap, q, today)?;
+    let per_day = query::per_day(found.cards.iter().copied());
+    calendar_of(today, settings.stats.days, |day| per_day.get(day).copied().unwrap_or(0))
+}
+
+/// 到 today 为止 `days` 天的热力图数：每天几张由 `count`（YYYY-MM-DD → 张数）给。个人页也用它排格子。
+pub fn calendar_of(today: &str, days: u32, count: impl Fn(&str) -> u64) -> Result<Heat, String> {
+    use chrono::Datelike;
+    let end = chrono::NaiveDate::parse_from_str(today, "%Y-%m-%d").map_err(|e| e.to_string())?;
+    let mut out = Heat { days: Vec::new(), weekday: end.weekday().num_days_from_monday() as usize, months: Vec::new() };
+    for back in (0..days as u64).rev() {
+        let Some(d) = end.checked_sub_days(chrono::Days::new(back)) else { continue };
+        out.days.push(count(&d.format("%Y-%m-%d").to_string()));
+        if d.day() == 1 {
+            out.months.push((back as usize, d.month()));
+        }
+    }
+    Ok(out)
 }
 
 /// 拖进视图 = 让这张卡符合查询：只有 `eq` 条件说得出"该写成什么"（`ne`、`le` 这类有无数个值），卡本身的键（kind、title……）不能写。
