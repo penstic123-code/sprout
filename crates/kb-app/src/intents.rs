@@ -42,10 +42,6 @@ impl BoardPage {
             match it {
                 float_bar::Out::Edit(edit) => _ = out.send(Request::Restyle { ids: self.float.target_set().clone(), edit }),
                 float_bar::Out::Act(act) => self.todo.push((act, self.float.targets(), self.float.single())),
-                float_bar::Out::PickCover => {
-                    self.cover_pick.1 = self.float.targets();
-                    self.cover_pick.0.start(|d| d.add_filter("图片", kb_domain::media::IMAGES).pick_file());
-                }
             }
         }
         if let Some(it) = self.menu.handle(events) {
@@ -95,14 +91,6 @@ impl BoardPage {
     pub fn intents(&mut self, cx: &mut Cx, out: &Output, send_key: bool, tool: Option<toolbar::Act>) {
         if let Some(files) = self.files.take() {
             self.drop_files(cx, files, false);
-        }
-        if let Some(picked) = self.cover_pick.0.take() {
-            let ids = std::mem::take(&mut self.cover_pick.1);
-            if let Some(file) = picked
-                && !ids.is_empty()
-            {
-                cx.out.send(Request::SetCover { ids: ids.into_iter().collect(), file });
-            }
         }
         if let Some(it) = self.edges.handle(&out.events) {
             match it {

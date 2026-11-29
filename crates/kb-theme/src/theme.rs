@@ -231,7 +231,7 @@ pub struct Frame {
     /// 屏幕上同时画的卡、目录卡最多几样：再展开就超的框收起，之后不再展开别的框。
     pub budget: f32,
     pub stack: FrameStack,
-    /// 封面比例与线图配置（[frame.cover]）。
+    /// 照片比例和记号线宽（[frame.cover]）。
     pub cover: FrameCover,
     /// 待确认的新主题在白板上圈成员的淡虚线框（[frame.proposal]）。
     pub proposal: FrameProposal,
@@ -334,12 +334,11 @@ pub struct FrameTab {
     pub back_radius: f32,
 }
 
-/// 封面图占纸高比例与名字签线图配置（[frame.cover]）。
+/// [frame.cover]：照片卡远看时照片占纸高的比例 top；glyph 是框名字签前那枚记号的线宽。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FrameCover {
     pub top: f32,
-    pub glyphs: Vec<String>,
     pub glyph: f32,
 }
 
@@ -367,7 +366,7 @@ pub struct FrameLine {
 #[serde(deny_unknown_fields)]
 pub struct FrameStack {
     pub name_min: f32,
-    /// 封面照的占位色：图还在后台解、没到手时先铺这一块（同照片卡的空图位）。
+    /// 照片远看时的占位色：图还在后台解、没到手时先铺这一块（同照片卡的空图位）。
     pub photo_fill: Rgba,
 }
 

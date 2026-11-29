@@ -199,8 +199,8 @@ impl SpaceView {
         for &k in &self.spaces[i].children {
             let paper = &self.papers[self.items[k].paper as usize];
             match self.items[k].frame {
-                // 子白板收起后会用整张框的面积画大封面标题：父白板的折叠门槛按子白板封面大标题的可读尺寸算（至少为子层的 2 倍），
-                // 从而缩放时低层子白板先收为略缩图、高层父白板更晚才折叠。
+                // 父框收起的门槛里，子框按"整块框那么大的一个标题读得出的字号"算（至少为子层的 2 倍）：
+                // 缩小时里层的框先收起、外层更晚收。（收起的框现在只画底板和名字，这个量只用来定先后。）
                 Some(f) => {
                     let sub = self.titles(snap, theme, basis, f, memo) * self.config.geometry.scale;
                     let f_size = self.items[k].size.map(|v| v as f32);

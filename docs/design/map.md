@@ -216,8 +216,6 @@
 
 | 删掉 | 大小 | 调用方（搜过） |
 |---|---|---|
-| kb-app `subboard.rs`（换层交叉淡化） | 66 行 | 只有 `stage.rs` |
-| kb-app `camera_shots.rs`（进出框截图） | 136 行 | `main.rs`、`shots.rs` |
 | kb-app `board_picker.rs`（白板切换浮窗，换成搜索的"挑一个"模式） | 395 行 | `board_page.rs`、`demo_popup.rs`、`main.rs`、`nav.rs` |
 | `camera.rs` 的路径和换层部分 | 约 230 / 451 行（估） | `nav.rs`、`stage.rs`、`board_act.rs`、几组截图 |
 | `board/cards.rs` 的封面和目录卡画法 + 封面挑选 + 收起缓存 | 约 100 行（估） | 自己 |
@@ -226,7 +224,6 @@
 | `focus_shots.rs` 子白板那几张 | 约 50 行（估） | — |
 | `board_act.rs` "进入" | 几行 | — |
 | 主题 `[frame] enter`、`exit`（`budget`、`stack.name_min` 留着） | 2 键 | `board.rs`、`camera.rs`、`nav.rs`、`kb-theme theme.rs` |
-| 主题 `[motion] subboard_fly`、`subboard_fade`（`unfold` 留着） | 2 键 | `camera.rs`、`subboard.rs`、`focus_shots.rs` |
 | 框的"封面"选项（`cover_mode`、浮条封面格） | 未量 | `cards.rs`、`frame.rs`、`float_bar` |
 
 合计约 1,200 行删掉（其中整文件 597 行），新加约 2,050 行（room、portal 和贴纸、float_window 改造、z、搜索区域组、位置栏、多张地图 450、管理页 300 待确认）。

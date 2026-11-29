@@ -3841,10 +3841,9 @@ tab        = { pad = ["$s2", "$s6"], chip = [18, 9], gap = "$s10", glyph = 16, b
 budget     = 400
 stack      = { name_min = 13, photo_fill = "$desk" }
 
-# 远看与收起封面参数：top = 照片占纸高比例，glyphs = 可选线图名，glyph = 线宽。
+# top = 照片卡远看时照片占纸高的比例，glyph = 框名字签前那枚记号的线宽。
 [frame.cover]
 top          = 0.56
-glyphs       = ["g_read", "g_write", "g_work", "g_idea", "g_run", "g_course", "g_film", "g_cook", "g_garden", "g_money", "g_jp", "g_people", "g_ideas"]
 glyph        = 1.6
 
 # 区域样式（ui-redesign.md「白板编辑规矩」）：[frame] 本身是平纸；outline 只有边线（区域色深一档 1.5，往框里收）；none 只剩名字；再加下面五种材质。
