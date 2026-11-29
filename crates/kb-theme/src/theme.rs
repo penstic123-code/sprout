@@ -230,6 +230,13 @@ pub struct Frame {
     /// 框摊不摊不看框自己多大，只看里面的卡读不读得出（[lod] read，kb-scene walk.rs）。
     /// 屏幕上同时画的卡、目录卡最多几样：再展开就超的框收起，之后不再展开别的框。
     pub budget: f32,
+    /// 卡读不出、窗口装得下时，从那个框起画几层框的底板和名字（design/map.md「唯一的判断」）。
+    pub levels: f32,
+    /// "窗口装得下这个框"的回差：框和窗口的边长比超过 1 + 它才算装不下，低过 1 − 它才又算装下。
+    pub fit_band: f32,
+    /// 每套一层框，底色往区域名的墨色里掺多少（层次靠底色深一档，不描边）。
+    pub deepen: f32,
+    pub name: FrameName,
     pub stack: FrameStack,
     /// 照片比例和记号线宽（[frame.cover]）。
     pub cover: FrameCover,
@@ -317,7 +324,7 @@ pub struct FrameProposal {
 }
 
 /// 区域名（ui-redesign.md「白板编辑规矩」，样张 j）：写在框上边外面，前面一枚区域实色的小签，后面淡墨的张数。
-/// 都是世界单位（跟着白板缩放，名字另有最小屏幕字号 [frame] stack.name_min）：pad = [离框左边, 字的底边离上边]，
+/// 都是世界单位（跟着白板缩放，名字另按 [frame] name 分级分档）：pad = [离框左边, 字的底边离上边]，
 /// chip = 小签 [宽, 高]（圆角取高的三分之一），gap = 小签、名字、张数之间的空。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -361,11 +368,21 @@ pub struct FrameLine {
     pub width: f32,
 }
 
+/// [frame] name：区域名分级。第几级（外面写着名字的框有几层，超出表长按最后一级）各有最小屏幕字号 px（逻辑像素）和跟纸放大的倍数 world。
+/// 缩放按 step 倍分档（回差 band，单位是一档）：档内名字和框一起缩放，屏上字号不小于 px、起点在 px 到 px × step 之间，换档才跳回。
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FrameName {
+    pub px: [f32; 3],
+    pub world: [f32; 3],
+    pub step: f32,
+    pub band: f32,
+}
+
 /// 框名字签最小屏幕字号与封面照占位色（[frame] stack）。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FrameStack {
-    pub name_min: f32,
     /// 照片远看时的占位色：图还在后台解、没到手时先铺这一块（同照片卡的空图位）。
     pub photo_fill: Rgba,
 }

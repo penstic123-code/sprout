@@ -1,9 +1,8 @@
 //! 换代表（design/recursive-expand.md 第 4 节）：一条关系画在两头各自"往上找到的第一个这一帧摊开可见的东西"之间。
 //! 复合图里展开、收起子图时把边提到收起的父节点上（cytoscape.js-expand-collapse 的 meta-edge）是同一个做法。
-//! 是（后台缓存、看得见的空间、远看与否）的函数；只扫看得见的空间里的线。
-//! 远看时一个空间的结果只和它自己有关（合并线不拆，名额和并排都只在兄弟之间）：按空间算一次留着，平移、缩放只算新看见的空间。
-//! 近看时代表和名额跨空间，看得见的这批空间变了就整份重算（近看看得见的空间少）。
-//! 远看时合并线不拆：两个框之间只画后台合好的那一条（框边到框边），框摊开着也一样——拆回卡到卡的线远看是一捆并排挤成粗黑的总线。
+//! 哪些东西能当线头照唯一的判断（walk.rs，R7）：画出来的卡、写着名字的区域；没画出来的卡往上接到代替它的最内层写着名字的区域，
+//! 一路碰到只当背景的大区域就不画（它看不见边）。是（后台缓存、这几样集合、地图档与否）的函数，集合变了（只在换档、框进出画面时）整份重算。
+//! 地图档只画合好的区域到区域的线（框里的卡不当线头，都接到区域上），框里没画东西的那对区域直接用后台合好的那条。
 //! 画的走法（并排平移、按线的方向倒过来）也在这里算好，画的那一帧只换坐标。
 //! 只是规则，不画（画在 board.rs）。
 
@@ -17,6 +16,7 @@ use crate::{
     draw::Point,
     route,
     space::{SpaceView, style_of},
+    walk::{Ground, Role},
 };
 
 /// 这一组展开状态下的一条线：两头的代表（`SpaceView::items` 下标）和画的走法。
@@ -55,35 +55,48 @@ struct Draft {
 
 #[derive(Default)]
 pub struct Lift {
-    /// （后台缓存的键，远看）：变了整份作废。
+    /// （后台缓存的键，地图档）：变了整份作废。
     key: Option<(Key, bool)>,
-    /// 这一帧看得见的空间。
-    shown: SpaceSet,
-    /// 这一帧的集合先填这里再和 `shown` 比，两张表来回换、不每帧分配。
-    next: SpaceSet,
-    /// 一次算出来的一批接在后面，批内按（a 所在空间, a）排好：每帧只从画出来的子项找它是 a 端的线，不扫全部。
+    /// 这一帧的几样集合。
+    sets: Sets,
+    /// 这一帧的先填这里再和 `sets` 比，两份来回换、不每帧分配。
+    next: Sets,
+    /// 按（a 所在空间, a）排好：每帧只从画出来的子项找它是 a 端的线，不扫全部。
     out: Vec<Lifted>,
     rels: Vec<usize>,
-    /// 空间 → 以它里面的子项为 a 端的线在 `out` 的哪一段；None：还没算。
-    spans: Vec<Option<(u32, u32)>>,
+    /// 空间 → 以它里面的子项为 a 端的线在 `out` 的哪一段。
+    spans: Vec<(u32, u32)>,
 }
 
-/// 空间下标的位图。为什么不用 `Vec` 的 `contains`：一张大地图远看时上万个框摊开着，每条线沿父链逐层问"看得见吗"，
-/// 列表查是空间数乘线数。顺带它不记先后：同一批空间换了遍历次序不算变。
 #[derive(Default, PartialEq)]
-struct SpaceSet(Vec<u64>);
+struct Sets {
+    /// 卡画出来的空间（当前空间、打开的框、树状图拉出来的框）。
+    cards: Bits,
+    /// 里面有东西画出来、要看它的线的空间：上面那些，加只当背景、还能往下画一层的框里面。
+    lines: Bits,
+    /// 写着名字的框（项下标）。
+    named: Bits,
+    /// 只当背景的框（项下标）。
+    back: Bits,
+}
 
-impl SpaceSet {
-    fn fill(&mut self, len: usize, spaces: &[usize]) {
+/// 下标的位图。为什么不用 `Vec` 的 `contains`：一张大地图远看时上万个框摊开着，每条线沿父链逐层问"看得见吗"，
+/// 列表查是个数乘线数。顺带它不记先后：同一批换了遍历次序不算变。
+#[derive(Default, PartialEq)]
+struct Bits(Vec<u64>);
+
+impl Bits {
+    fn clear(&mut self, len: usize) {
         self.0.clear();
         self.0.resize(len.div_ceil(64), 0);
-        for &s in spaces {
-            self.0[s / 64] |= 1 << (s % 64);
-        }
     }
 
-    fn has(&self, s: usize) -> bool {
-        self.0[s / 64] & (1 << (s % 64)) != 0
+    fn set(&mut self, i: usize) {
+        self.0[i / 64] |= 1 << (i % 64);
+    }
+
+    fn has(&self, i: usize) -> bool {
+        self.0.get(i / 64).is_some_and(|w| w & (1 << (i % 64)) != 0)
     }
 
     /// 从小到大。
@@ -93,36 +106,62 @@ impl SpaceSet {
 }
 
 impl Lift {
-    /// `spaces` 是这一帧看得见的空间（当前空间、展开的框，树状图里还有被拉出来的框）；`far`：远看（合并线不拆）。
-    /// 结果只和这批空间是哪几个有关、和给的先后无关（按下标从小到大算）。
-    /// 返回这次算了没有（bench 报）。
-    pub fn update(&mut self, key: Key, sp: &SpaceView, snap: &Snapshot, theme: &Theme, spaces: &[usize], far: bool) -> bool {
-        self.next.fill(sp.spaces.len(), spaces);
-        if self.key != Some((key, far)) || (!far && self.next != self.shown) {
-            self.key = Some((key, far));
-            self.out.clear();
-            self.rels.clear();
-            self.spans.clear();
-            self.spans.resize(sp.spaces.len(), None);
+    /// `spaces` 是这一帧卡看得见的空间（当前空间、打开的框，树状图里还有被拉出来的框），`grounds` 是 walk.rs 判出来的框；`far`：地图档。
+    /// 结果只和这些是哪几个有关、和给的先后无关（按下标从小到大算）。返回这次算了没有（bench 报）。
+    #[allow(clippy::too_many_arguments)]
+    pub fn update(&mut self, key: Key, sp: &SpaceView, snap: &Snapshot, theme: &Theme, spaces: &[usize], grounds: &[Ground], far: bool) -> bool {
+        let next = &mut self.next;
+        for b in [&mut next.cards, &mut next.lines] {
+            b.clear(sp.spaces.len());
         }
-        std::mem::swap(&mut self.shown, &mut self.next);
-        let todo: Vec<usize> = self.shown.iter().filter(|&s| self.spans[s].is_none()).collect();
-        if todo.is_empty() {
+        for b in [&mut next.named, &mut next.back] {
+            b.clear(sp.items.len());
+        }
+        for &s in spaces {
+            next.cards.set(s);
+            next.lines.set(s);
+        }
+        for g in grounds {
+            if g.role.named() {
+                next.named.set(g.item);
+            }
+            if g.role == Role::Back {
+                next.back.set(g.item);
+            }
+            if matches!(g.role, Role::Back | Role::Shown(1..)) {
+                next.lines.set(g.space);
+            }
+        }
+        if self.key == Some((key, far)) && self.next == self.sets {
             return false;
         }
+        self.key = Some((key, far));
+        std::mem::swap(&mut self.sets, &mut self.next);
+        self.out.clear();
+        self.rels.clear();
+        self.spans.clear();
+        self.spans.resize(sp.spaces.len(), (0, 0));
+        let todo: Vec<usize> = self.sets.lines.iter().collect();
         self.add(sp, snap, theme, &todo, far);
         true
     }
 
-    /// 算 `todo` 这批空间的线接到后面。近看时 `todo` 总是看得见的全部。
+    /// 算 `todo` 这批空间的线。
     fn add(&mut self, sp: &SpaceView, snap: &Snapshot, theme: &Theme, todo: &[usize], far: bool) {
-        let set = &self.shown;
+        let set = &self.sets;
         let (out, pool) = (&mut self.out, &mut self.rels);
-        let start = out.len();
-        let shown = |s: usize| set.has(s);
-        let open = |k: usize| sp.items[k].frame.is_some_and(shown);
-        // 代表：自己和往外的框里，第一个所在空间看得见的。
-        let rep = |k: usize| sp.ancestors(k).find(|&x| shown(sp.items[x].space));
+        let open = |k: usize| sp.items[k].frame.is_some_and(|s| set.cards.has(s));
+        // 框里有没有画出来的东西（打开着，或下面还画着一层框）。
+        let inside = |k: usize| sp.items[k].frame.is_some_and(|s| set.lines.has(s));
+        // 能当线头：写着名字的框；画出来的卡（地图档里只认合并线自己那一头的散卡 `ends`，框里的卡都接到区域上）。
+        let stands = |k: usize, ends: [usize; 2]| match sp.items[k].frame {
+            Some(_) => set.named.has(k),
+            None => set.cards.has(sp.items[k].space) && (!far || ends.contains(&k)),
+        };
+        // 代表：自己和往外的框里第一个能当线头的；先碰到只当背景的框就没有。
+        let rep = |k: usize, ends: [usize; 2]| sp.ancestors(k).take_while(|&x| !set.back.has(x)).find(|&x| stands(x, ends));
+        // 一个套着另一个的两头之间没有线可画。
+        let nested = |x: usize, y: usize| sp.ancestors(x).any(|c| c == y) || sp.ancestors(y).any(|c| c == x);
         let plain = |a: usize, b: usize, space: usize, route: &Arc<[Point]>, kind: Kind| Draft { a, b, space, route: route.clone(), flip: false, lane: 0.0, kind };
         let mut drafts = Vec::new();
         // 拆开后重新分组的合并线：键是两头代表（按合并线的方向），值是所在空间、那对兄弟的走法、合进来的关系。BTreeMap 让顺序固定。
@@ -132,25 +171,26 @@ impl Lift {
                 drafts.push(plain(l.a, l.b, s, &l.route, Kind::Real { rel: l.rel, style: l.style }));
             }
             for link in &sp.spaces[s].links {
-                // 两头都没展开、或远看：照旧是后台合好的那条。
-                if far || (!open(link.a) && !open(link.b)) {
+                // 两头自己能当线头、里面又没画东西：就是后台合好的那条。
+                let ends = [link.a, link.b];
+                if ends.iter().all(|&k| stands(k, ends) && !inside(k)) {
                     let start = pool.len() as u32;
                     pool.extend(&link.rels);
                     drafts.push(plain(link.a, link.b, s, &link.route, Kind::Bundle { rels: start..pool.len() as u32, top: false }));
                     continue;
                 }
-                // 一头或两头展开了：按两头的代表重新分组；换了代表的线用这对兄弟的走法，画的时候线头接到框里的卡上（route::line），框里那一小段不另绕。
+                // 否则按两头的代表重新分组；换了代表的线用这对兄弟的走法，画的时候线头接到框里的卡上（route::line），框里那一小段不另绕。
                 for &r in &link.rels {
                     let rel = &snap.relations[r];
                     let (Some(&fa), Some(&fb)) = (sp.owner.get(&rel.from), sp.owner.get(&rel.to)) else { continue };
-                    let (Some(x), Some(y)) = (rep(fa), rep(fb)) else { continue };
-                    if x == y {
+                    let (Some(x), Some(y)) = (rep(fa, ends), rep(fb, ends)) else { continue };
+                    if nested(x, y) {
                         continue;
                     }
                     // 代表都在合并线某一头的框里（或就是那头）：from 的代表不在 a 头就是倒着的。
                     let flip = !sp.ancestors(x).any(|c| c == link.a);
                     match style_of(theme, rel) {
-                        Some(style) if x == fa && y == fb => drafts.push(Draft { a: x, b: y, space: s, route: link.route.clone(), flip, lane: 0.0, kind: Kind::Real { rel: r, style } }),
+                        Some(style) if !far && x == fa && y == fb => drafts.push(Draft { a: x, b: y, space: s, route: link.route.clone(), flip, lane: 0.0, kind: Kind::Real { rel: r, style } }),
                         _ => groups.entry(if flip { (y, x) } else { (x, y) }).or_insert_with(|| (s, link.route.clone(), Vec::new())).2.push(r),
                     }
                 }
@@ -163,7 +203,7 @@ impl Lift {
                     }
                     let rel = &snap.relations[r];
                     let (Some(&fa), Some(&fb)) = (sp.owner.get(&rel.from), sp.owner.get(&rel.to)) else { continue };
-                    let (Some(x), Some(y)) = (rep(fa), rep(fb)) else { continue };
+                    let (Some(x), Some(y)) = (rep(fa, [fa, fb]), rep(fb, [fa, fb])) else { continue };
                     if x != y
                         && let Some(style) = style_of(theme, rel)
                     {
@@ -189,19 +229,19 @@ impl Lift {
         }));
         // 稳定排序：同一个 a 的几条线保持算出来的先后。
         let space_of = |l: &Lifted| sp.items[l.a].space;
-        out[start..].sort_by_key(|l| (space_of(l), l.a));
-        let mut at = start;
+        out.sort_by_key(|l| (space_of(l), l.a));
+        let mut at = 0;
         // `todo` 从小到大，和排好的这一段同序：一遍切开。
         for &s in todo {
             let len = out[at..].iter().take_while(|l| space_of(l) == s).count();
-            self.spans[s] = Some((at as u32, (at + len) as u32));
+            self.spans[s] = (at as u32, (at + len) as u32);
             at += len;
         }
     }
 
     /// 代表 `k`（在空间 `space` 里）是 a 端的线。这一帧看不见的空间没有线（缓存里可能还留着）。
     pub fn from(&self, k: usize, space: usize) -> &[Lifted] {
-        let Some((lo, hi)) = self.spans.get(space).copied().flatten().filter(|_| self.shown.has(space)) else { return &[] };
+        let Some(&(lo, hi)) = self.spans.get(space) else { return &[] };
         let v = &self.out[lo as usize..hi as usize];
         &v[v.partition_point(|l| l.a < k)..v.partition_point(|l| l.a <= k)]
     }

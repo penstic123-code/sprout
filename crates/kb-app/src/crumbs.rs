@@ -19,7 +19,7 @@ pub struct Crumbs {
     key: (u64, Vec<Id>),
 }
 
-/// 眼前在哪几层框里（从外往里的实例 id）：从里往外找第一块"包含 area 中心、屏上短边不小于 area 短边 share 倍"的区域，连它外面各层。
+/// 眼前在哪几层框里（从外往里的实例 id）：从里往外找第一块"包含 area 中心、而且屏上短边不小于 area 短边 share 倍、或只当背景（walk.rs，名字不在地图上）"的区域，连它外面各层。
 /// 一块都够不上就是开着的单独的板 `here`（主地图上是空）。
 pub fn located(index: &Index, snap: &Snapshot, area: Rect, here: Option<Id>, share: f32) -> Vec<Id> {
     let short = |r: Rect| (r[2] - r[0]).min(r[3] - r[1]);

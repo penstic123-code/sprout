@@ -22,7 +22,7 @@ use crate::{
     slots::{self, FootHits},
     surface,
     ui::EditBox,
-    walk::{Ground, Pick},
+    walk::{Ground, Pick, Role},
 };
 
 #[derive(Default)]
@@ -47,6 +47,8 @@ pub struct Cards {
 pub struct Laid {
     pub rects: Vec<(Id, Rect)>,
     pub names: Vec<(Id, Rect)>,
+    /// 只当背景的大区域（walk.rs `Role::Back`）：位置栏认它。
+    pub backs: Vec<Id>,
     pub edit: Option<EditBox>,
 }
 
@@ -81,7 +83,7 @@ impl Cards {
 
     /// grounds：要画底板和名字的框（walk.rs）。foots：卡页脚的命中框（功能名、"⋯"），这里重填。
     #[allow(clippy::too_many_arguments)]
-    pub fn paint(&mut self, cx: &Cx, cull: Key, grounds: &[Ground], picks: &[Pick], drawn: &mut Drawn, layers: &mut Layers, foots: &mut Vec<(Id, FootHits)>) -> Laid {
+    pub fn paint(&mut self, cx: &Cx, cull: Key, grounds: &[Ground], rel: [(f32, f32); 2], picks: &[Pick], drawn: &mut Drawn, layers: &mut Layers, foots: &mut Vec<(Id, FootHits)>) -> Laid {
         // 样式缓存只认这一份主题和这一份后台缓存（区域覆盖、树配色来自它）；悬停预览变化只局部失效被预览目标，不清空全板缓存。
         let preview = cx.ui.preview.map_or(0, |p| p.serial);
         if self.key != Some((cx.theme.version, cull)) {
@@ -97,8 +99,8 @@ impl Cards {
             self.looks.invalidate_preview(dirty);
             self.preview = preview;
         }
-        let mut laid = Laid { rects: Vec::new(), names: Vec::new(), edit: None };
-        self.grounds(cx, grounds, drawn, layers, &mut laid);
+        let mut laid = Laid { rects: Vec::new(), names: Vec::new(), backs: Vec::new(), edit: None };
+        self.grounds(cx, grounds, rel, drawn, layers, &mut laid);
         foots.clear();
         let far_t = self.far_mix.drive(0, if cx.far == Far::Near { 0.0 } else { 1.0 }, cx.theme.transition("lod"), cx.now);
         self.last_far_t = far_t;
@@ -112,7 +114,7 @@ impl Cards {
             }
             let fade = 1.0;
             let at = if item.frame.is_some() {
-                self.thumb(cx, p, drawn, layers)
+                self.thumb(cx, p, rel[0].0, drawn, layers)
             } else if far_t >= 1.0 {
                 self.far(cx, p, faded, fade, layers)
             } else {
@@ -127,8 +129,8 @@ impl Cards {
         laid
     }
 
-    /// 区域：底板（外层先画）、名字。收起的框只有这两样，里面的卡 walk.rs 没挑。
-    fn grounds(&mut self, cx: &Cx, grounds: &[Ground], drawn: &mut Drawn, layers: &mut Layers, laid: &mut Laid) {
+    /// 区域：底板（外层先画）、名字。画哪几个、谁有名字、透明度都照 walk.rs `Ground`。
+    fn grounds(&mut self, cx: &Cx, grounds: &[Ground], rel: [(f32, f32); 2], drawn: &mut Drawn, layers: &mut Layers, laid: &mut Laid) {
         // 聚焦态下隐去母白板与所有区域的框身/底色，只保留聚焦圈里的东西。
         if cx.ui.focus.is_some() {
             return;
@@ -186,12 +188,22 @@ impl Cards {
                 Some(t) => t,
                 None => sp.spaces[o.space].tint.as_deref(),
             };
-            let pv = Pivot { id: inst.id, rect, look, name: &snap.nodes[&item.node].title, tint, count: sp.spaces[o.space].children.len(), unit: cx.unit_of(o.k), opacity: 1.0, dpr: cx.dpr, seed: inst.id.seed() };
+            // 名字的比例用没冻住的纸单位：它要和缩放成正比（`frame::name_k`）。
+            let paper = (cx.zoom * o.k) as f32 * cx.dpr;
+            let name_k = frame::name_k(look, paper, o.rank, rel[0].0, cx.dpr);
+            let pv = Pivot { id: inst.id, rect, look, name: &snap.nodes[&item.node].title, tint, count: sp.spaces[o.space].children.len(), unit: cx.unit_of(o.k), name_k, deep: o.deep, opacity: o.show, dpr: cx.dpr, seed: inst.id.seed() };
             frame::open(&mut layers.bodies, &pv, theme);
             layers.trays.push((o.space, layers.bodies.len()));
-            names.push((rect, pv.unit, frame::tab_rect(&pv, theme)));
+            // 没名字的框在让行里占一个空矩形。
+            let line = if o.name > 0.0 { frame::tab_rect(&pv, theme) } else { [0.0; 4] };
+            names.push((rect, pv.unit, line));
+            match o.role {
+                Role::Gone => continue,
+                Role::Back => laid.backs.push(inst.id),
+                // 只有写着名字的框能当连线的一头。
+                Role::Open | Role::Shown(_) => drawn.mark(c, End { at: centre(rect), rect, opacity: 1.0 }),
+            }
             laid.rects.push((inst.id, rect));
-            drawn.mark(c, End { at: centre(rect), rect, opacity: 1.0 });
         }
         // 子框贴着外框的左上角放时，两个名字签落在同一处、互相压住：外框的名字往上挪到子框名字签的上面（只是画法，位置数据不动）。
         // 从里往外（表是从外往里排的）：子框先定好，外框再躲开它挪完的位置；一层层往上让。
@@ -216,6 +228,9 @@ impl Cards {
             }
         }
         for (i, o) in grounds.iter().enumerate() {
+            if o.name <= 0.0 {
+                continue;
+            }
             let item = &sp.items[o.item];
             let inst = &snap.instances[item.inst];
             let (look, preview_tint, _) = self.looks.frame_info(theme, cx.basis, inst);
@@ -224,14 +239,26 @@ impl Cards {
                 None => sp.spaces[o.space].tint.as_deref(),
             };
             let (r, unit, _) = names[i];
-            // 名字签的位置只看框的上边：上边往上挪 lift，签就跟着上去，左右、宽度不变。
-            let pv = Pivot { id: inst.id, rect: [r[0], r[1] - lift[i], r[2], r[3]], look, name: &snap.nodes[&item.node].title, tint, count: sp.spaces[o.space].children.len(), unit, opacity: 1.0, dpr: cx.dpr, seed: inst.id.seed() };
-            laid.names.push((inst.id, frame::tab(&mut layers.tabs, &pv, theme)));
+            let paper = (cx.zoom * o.k) as f32 * cx.dpr;
+            // 名字签的位置只看框的上边：上边往上挪 lift，签就跟着上去，左右、宽度不变。换字号档时新旧两档各画一份交叉淡化。
+            let mut hit = None;
+            for (at, mix) in rel {
+                if mix <= 0.0 {
+                    continue;
+                }
+                let name_k = frame::name_k(look, paper, o.rank, at, cx.dpr);
+                let pv = Pivot { id: inst.id, rect: [r[0], r[1] - lift[i], r[2], r[3]], look, name: &snap.nodes[&item.node].title, tint, count: sp.spaces[o.space].children.len(), unit, name_k, deep: o.deep, opacity: o.name * mix, dpr: cx.dpr, seed: inst.id.seed() };
+                let line = frame::tab(&mut layers.tabs, &pv, theme);
+                hit.get_or_insert(line);
+            }
+            if let (true, Some(line)) = (o.role.named(), hit) {
+                laid.names.push((inst.id, line));
+            }
         }
     }
 
     /// 聚焦拉进圈里的区域：按标准卡片的大小画它的底板和名字（原大小的区域会遮住聚焦圈）。
-    fn thumb(&mut self, cx: &Cx, p: &Pick, drawn: &Drawn, layers: &mut Layers) -> Option<(Rect, End)> {
+    fn thumb(&mut self, cx: &Cx, p: &Pick, rel: f32, drawn: &Drawn, layers: &mut Layers) -> Option<(Rect, End)> {
         let (sp, snap, theme) = (cx.sp, cx.snap, cx.theme);
         let item = &sp.items[p.item];
         let space = item.frame?;
@@ -246,7 +273,7 @@ impl Cards {
             Some(t) => t,
             None => sp.spaces[space].tint.as_deref(),
         };
-        let pv = Pivot { id: inst.id, rect, look, name: &snap.nodes[&item.node].title, tint, count: sp.spaces[space].children.len(), unit: cx.unit_of(p.k), opacity: p.alpha, dpr: cx.dpr, seed: inst.id.seed() };
+        let pv = Pivot { id: inst.id, rect, look, name: &snap.nodes[&item.node].title, tint, count: sp.spaces[space].children.len(), unit: cx.unit_of(p.k), name_k: frame::name_k(look, (cx.zoom * p.k) as f32 * cx.dpr, 0, rel, cx.dpr), deep: 0, opacity: p.alpha, dpr: cx.dpr, seed: inst.id.seed() };
         let out = if cx.hovered == Some(inst.id) { &mut layers.top } else { &mut layers.items };
         frame::open(out, &pv, theme);
         frame::tab(out, &pv, theme);

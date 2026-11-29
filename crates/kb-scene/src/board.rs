@@ -424,7 +424,7 @@ impl Board {
 
         // ── 第二步：画。框和卡；组件和卡同一层；笔迹压在卡上面；然后连线、提议框、连接点。
         self.drawn.reset(sp.items.len());
-        let laid = self.cards.paint(&cx, cull.key, self.walk.grounds(), &picks, &mut self.drawn, &mut layers, &mut self.hits.foots);
+        let laid = self.cards.paint(&cx, cull.key, self.walk.grounds(), self.walk.names(), &picks, &mut self.drawn, &mut layers, &mut self.hits.foots);
         reach(&mut self.phase, Phase::Cards);
         if ui.focus.is_none() {
             comps::paint(&cx, &shown, &mut layers.items, &mut self.hits.pills);
@@ -447,7 +447,7 @@ impl Board {
             self.ink.frame(snap, sp, view, theme, ui.sketch, &shown, &member_at, &chalk, &mut layers.items);
         }
         reach(&mut self.phase, Phase::Comps);
-        self.probe.lift_redone = self.lift.update(cull.key, sp, snap, theme, &lit, far != Far::Near);
+        self.probe.lift_redone = self.lift.update(cull.key, sp, snap, theme, &lit, self.walk.grounds(), far == Far::Map);
         reach(&mut self.phase, Phase::Lift);
         let far_t = self.cards.far_t();
         self.hits.edges = edges::paint(&cx, &self.lift, drawn, &shown, &cull.snap, &chalk, far_t, &mut self.edge_sel, &mut layers);
@@ -486,6 +486,7 @@ impl Board {
         }
         reach(&mut self.phase, Phase::Rest);
         self.hits.index = hit::Index::new(rects, laid.names, ui.selected);
+        self.hits.index.backs = laid.backs;
         // 编辑记号盖在最上面：区域和文件夹的选中框、对齐线、框选框、手柄、尺寸小签。
         marks::paint(&mut items, &ui.marks, ui.selected, &self.hits.index, snap, sp, theme, dpr);
         reach(&mut self.phase, Phase::Hit);
@@ -503,6 +504,7 @@ mod tests {
     use kb_domain::{Instance, Node, Region, Relation, RelationKind, Status};
 
     use super::*;
+    use crate::walk::Role;
 
     /// P0-8 & P1-13：进入深色黑板子空间时铺满视口底色；展开父框时祖先框与框内子卡之间的语义关系可见可命中。
     #[test]
@@ -547,5 +549,51 @@ mod tests {
             _ => false,
         });
         assert!(has_dark_backdrop, "进入黑板子空间后必须绘制全视口深色容器底面");
+    }
+
+    /// design/map.md「唯一的判断」：输入只有缩放和区域大小。同一缩放下平移，画哪些框、各是什么角色不变；
+    /// 比窗口大的外框只当背景，从装得下的框起画两层，更深的不画。
+    #[test]
+    fn panning_does_not_change_which_frames_show() {
+        let theme = kb_theme::load(&[]).unwrap();
+        let region = Id(1);
+        // 四层套框 10 ⊃ 20 ⊃ 30 ⊃ 40，每层另有两张卡（框里多半是卡，读不读得出按卡算）。
+        let sizes = [[16000.0, 12000.0], [6000.0, 4400.0], [3600.0, 2600.0], [1800.0, 1400.0]];
+        let mut nodes = Vec::new();
+        let mut instances = Vec::new();
+        let mut relations = Vec::new();
+        for (level, size) in sizes.iter().enumerate() {
+            let frame = (level as i64 + 1) * 10;
+            let outer = (level > 0).then(|| Id((frame - 10 + 100) as _));
+            for (n, kind, size) in [(frame, "group", Some(*size)), (frame + 1, "note", None), (frame + 2, "note", None)] {
+                let parent = if n == frame { outer } else { Some(Id((frame + 100) as _)) };
+                nodes.push((Id(n as _), Node { id: Id(n as _), kind: kind.into(), status: Status::Confirmed, title: "一张卡".into(), body: "正文".into(), aliases: Vec::new() }));
+                let pos = if n == frame { [0.0, 0.0] } else { [(n - frame) as f64 * 150.0 - 225.0, 0.0] };
+                instances.push(Instance { id: Id((n + 100) as _), node: Id(n as _), region, parent, pos, size, style: None, pad: None });
+                if let Some(p) = parent {
+                    relations.push(Relation::new(Id(p.0 - 100), Id(n as _), RelationKind::Contains));
+                }
+            }
+        }
+        let snap = Arc::new(Snapshot {
+            regions: [(region, Region { id: region, name: "main".into(), bounds: [0.0; 4], style: None, page: None })].into(),
+            nodes: nodes.into_iter().collect(),
+            instances,
+            relations,
+            ..Snapshot::default()
+        });
+        let cfg = Config { geometry: kb_layout::space::Geometry { slot: [260.0, 240.0], pad: 40.0, scale: 1.0, pads: [24.0, 64.0] }, lines: 3 };
+        let mut board = Board::new(cfg);
+        let empty = HashSet::new();
+        let ui = Ui { selected: &empty, ..Ui::default() };
+        let mut seen = Vec::new();
+        for (n, pan) in [[500.0, 400.0], [250.0, 250.0], [760.0, 560.0], [500.0, 400.0]].into_iter().enumerate() {
+            let view = Viewport { pan, zoom: 0.08, dpr: 1.0, size: [1000.0, 800.0] };
+            let _ = board.frame(&snap, &view, None, &theme, &ui, 1.0 + n as f64);
+            seen.push(board.walk.grounds().iter().map(|g| (g.item, g.role)).collect::<Vec<_>>());
+        }
+        let roles: Vec<_> = seen[0].iter().map(|g| g.1).collect();
+        assert_eq!(roles, [Role::Back, Role::Shown(1), Role::Shown(0)], "最外层只当背景，往里画两层");
+        assert!(seen.iter().all(|s| *s == seen[0]), "平移改变了画哪些框：{seen:?}");
     }
 }

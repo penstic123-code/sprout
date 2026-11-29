@@ -19,6 +19,8 @@ pub struct Index {
     rects: Vec<(Id, Rect)>,
     /// 展开的区域的名字（区域 id、名字那一行的屏幕矩形）：有名字的 id 在 rects 里的那一项是区域的身子。
     names: Vec<(Id, Rect)>,
+    /// 这一帧只当背景的大区域（没名字在地图上，位置栏认它）。
+    pub backs: Vec<Id>,
 }
 
 fn norm(r: Rect) -> Rect {
@@ -37,7 +39,7 @@ impl Index {
                 rects.extend(up);
             }
         }
-        Self { rects, names }
+        Self { rects, names, backs: Vec::new() }
     }
 
     /// 是不是一块展开的区域（屏上一般只有几块，逐个比）。
