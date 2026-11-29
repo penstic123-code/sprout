@@ -293,7 +293,7 @@ mod tests {
 
     use super::*;
 
-    const W: WeekRule = WeekRule { hours: [8.0, 22.0], snap: 15.0, len: 60.0, gutter: 52.0, gap: 3.0, grip: 8.0, short: 38.0, col_radius: 12.0, nav: 24.0, line: 22.0 };
+    const W: WeekRule = WeekRule { hours: [8.0, 22.0], snap: 15.0, len: 60.0, gutter: 52.0, gap: 3.0, grip: 8.0, short: 38.0, col_radius: 12.0, turn: 48.0, line: 22.0 };
 
     fn grid() -> Grid {
         // 一分钟 1 像素、一列 100 像素。

@@ -1,6 +1,6 @@
 //! 自建页面（design/views.md「页面」，restyle-v3.md 第 5 节主人定）：主页就是第一张；盖住白板露出来的那块（同闪卡页，聊天面板留着）。
 //! 页面是带 `page` 标记的区域，块是组件表里的行（视图……），画法和白板上同一个 kb-scene 组件，只是相机固定比例、竖着滚。
-//! 拖一块换位置、拉右下角改大小：吸格子、压到的往下推（arrange.rs），松手发一个 batch 的 move；加块、拿掉块、新页面、删页面走 update_page。
+//! 拖一块换位置（日历、时间线画面空处的拖动是翻页，挪块靠标题行，见 views.md VW5）、拉右下角改大小：吸格子、压到的往下推（arrange.rs），松手发一个 batch 的 move；加块、拿掉块、新页面、删页面走 update_page。
 //! 第一次打开主页、库里还没有照 home 模板建的页面，就发一次 update_page { template: "home" }（默认页是数据，assets/pages/home.toml）。
 //! 数据只经命令写、只从快照读；摆放在 place.rs（唯一的函数）。
 //! 版面固定的系统页（日程 `plan`，`UserPages::fixed`）走同一个循环：块不拖不改大小不加不删、没有页底一行，
@@ -70,6 +70,15 @@ struct Drag {
     moved: bool,
     /// 按下时指着的组件里的地方（列表的方框、一行卡）：没拖就当点了它。
     hit: Option<Hit>,
+    /// 按在日历、时间线的画面空处（视图组件 id）：拖动是翻页（`components::pager_at`），块和卡都不跟着走。
+    turn: Option<Id>,
+}
+
+impl Drag {
+    /// 手里正拖着东西（块、卡）：翻页的拖动手里什么也没有。
+    fn carrying(&self) -> bool {
+        self.moved && self.turn.is_none()
+    }
 }
 
 #[derive(Default)]
@@ -166,7 +175,7 @@ impl UserPages {
 
     /// 固定页正拖着卡或松手等待新 feed 落地：调用方隐藏原位选中框，避免残影。
     pub fn dragging_card(&self) -> bool {
-        self.drag.as_ref().is_some_and(|d| d.moved && self.fixed.is_some()) || self.card_settle.is_some()
+        self.drag.as_ref().is_some_and(|d| d.carrying() && self.fixed.is_some()) || self.card_settle.is_some()
     }
 
     /// 上一帧页名（点它改名）的矩形。
@@ -234,7 +243,7 @@ impl UserPages {
         self.pointer(f, &p, over, &rects);
         // 拖着：手里那块跟着手，落点吸格子，压到的往下推（预览和松手是同一个函数）；固定页拖的是卡，块不动。
         let mut ghost = None;
-        if let Some(dr) = self.drag.as_ref().filter(|dr| dr.moved && self.fixed.is_none())
+        if let Some(dr) = self.drag.as_ref().filter(|dr| dr.carrying() && self.fixed.is_none())
             && let Some(q) = f.input.pointer
         {
             let held = arrange::raw(dr.mode, dr.start, [((q[0] - dr.from[0]) / p.k) as f64, ((q[1] - dr.from[1]) / p.k) as f64]);
@@ -293,6 +302,7 @@ impl UserPages {
     /// 在画完之后调：块上的钮先报过了。
     fn cursors(&self, ui: &mut Ui, f: &PageIn) {
         match self.drag.as_ref() {
+            Some(dr) if dr.turn.is_some() => ui.cursor_hold(Cursor::Grabbing),
             Some(dr) if matches!(dr.mode, Mode::Resize) => ui.cursor_hold(Cursor::ResizeNwSe),
             Some(dr) if dr.moved => ui.cursor_hold(Cursor::Grabbing),
             _ => {}
@@ -305,6 +315,12 @@ impl UserPages {
         for (r, hit) in &self.pills {
             if !is_blank(Some(hit)) {
                 ui.cursor_over(*r, Cursor::Hand);
+            }
+        }
+        // 能拖着翻页的画面空处是张开的手（上面能点的地方先报过了，它们算数）。
+        for (r, hit) in &self.pills {
+            if matches!(hit, Hit::Pager(_)) {
+                ui.cursor_over(*r, Cursor::Grab);
             }
         }
     }
@@ -357,6 +373,12 @@ impl UserPages {
             && let Some(dr) = self.drag.take()
         {
             match (dr.moved, input.pointer) {
+                (true, Some(q)) if dr.turn.is_some() => {
+                    let by = [q[0] - dr.from[0], q[1] - dr.from[1]];
+                    if let (Some(view), Some(nav)) = (dr.turn, components::view::turn(by, f.theme.week.turn * f.dpr)) {
+                        self.out.push(Effect::Page(view, nav));
+                    }
+                }
                 (true, Some(q)) if self.fixed.is_some() => {
                     if let Some(Hit::Card(node)) = dr.hit {
                         let at = [q[0] + dr.grab[0], q[1] + dr.grab[1]];
@@ -457,7 +479,9 @@ impl UserPages {
                 _ => [0.0, 0.0],
             };
             self.card_settle = None;
-            self.drag = Some(Drag { block, mode, from: q, grab, start, moved: false, hit });
+            // 拉改大小角照旧；别的按下落在能翻页的画面空处就是翻页（挪块靠标题行）。
+            let turn = matches!(mode, Mode::Move).then(|| components::pager_at(&self.pills, q)).flatten();
+            self.drag = Some(Drag { block, mode, from: q, grab, start, moved: false, hit, turn });
         }
     }
 
@@ -511,12 +535,12 @@ impl UserPages {
         }
         self.blocks.clear();
         self.pills.clear();
-        let held = self.drag.as_ref().filter(|dr| dr.moved && self.fixed.is_none()).map(|dr| dr.block);
+        let held = self.drag.as_ref().filter(|dr| dr.carrying() && self.fixed.is_none()).map(|dr| dr.block);
         // 固定页拖卡：那张卡跟手浮起（拖底边的是周历事件改结束）；松手后新 feed 回来前保持在松手位置，不弹回原点。
         let lift = self
             .drag
             .as_ref()
-            .filter(|dr| dr.moved && self.fixed.is_some())
+            .filter(|dr| dr.carrying() && self.fixed.is_some())
             .zip(f.input.pointer)
             .and_then(|(dr, q)| match dr.hit {
                 Some(Hit::Card(node)) => Some((node, [q[0] - dr.from[0], q[1] - dr.from[1]], false)),
@@ -536,7 +560,10 @@ impl UserPages {
             // 还没解析好（刚加的块、后台还在算）或数据坏了的块：占着位置，不画。
             let Some(comp) = f.comps.get(bid) else { continue };
             let feed = f.feeds.get(bid).map(|x| &**x);
-            let cx = BuildCx { theme, rect: r, k: p.k, dpr: d, seed: bid.seed(), id: *bid, feed, lift: lift.map(|(n, by, _)| (n, by)), grip: lift.is_some_and(|l| l.2), leave };
+            // 自建页指着的块右上有 ⋯ 钮：标题行右边的字一直给它留着位置（指上去时字不跳）。
+            let reserve = if self.fixed.is_none() { r[2] - corner_button(theme, r, d)[0] } else { 0.0 };
+            let pointer = over.filter(|_| self.drag.is_none());
+            let cx = BuildCx { theme, rect: r, k: p.k, dpr: d, seed: bid.seed(), id: *bid, feed, lift: lift.map(|(n, by, _)| (n, by)), grip: lift.is_some_and(|l| l.2), leave, pointer, reserve };
             comp.paint(&cx, &mut out, &mut self.pills);
         }
         ui.prims(out);

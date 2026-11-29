@@ -1,32 +1,16 @@
-//! 日历、时间线的翻页（design/views.md VW5「日期窗口」）：标题行右边一行窗口名（"2026年11月"、"11月23日 – 29日"）加三颗钮：
-//! 上一页、回到今天、下一页。三颗都是图标钮（尖括号、圆点），窗口名只是状态。点它发 `Hit::Nav`（带视图组件 id），翻的是界面状态不写库。
-//! 窗口里的日子来自 feed 的钟；这几种画法共用这一份，画的同时报点。
+//! 日历、时间线的翻页（design/views.md VW5「日期窗口」）：按住画面空处左右拖翻一个窗口，标题行右边的窗口名（"2026年11月"、"11月23日 – 29日"）点了回到今天。
+//! 画法报两样点按处：整块画面 `Hit::Pager`（拖它翻页），翻开了别的窗口时窗口名 `Hit::Nav`（点它回来，这时才垫一块底像个钮）。
+//! 翻的是界面状态不写库。窗口里的日子来自 feed 的钟；这几种画法共用这一份，画的同时报点。
 
 use kb_domain::view::{Clock, Nav};
 
-use crate::{components::Hit, draw::{Align, Rect}, painter::Painter, path::polyline};
+use crate::{components::Hit, draw::{contains, Align, Rect}, painter::Painter};
 
 use super::{card, parts::{line_h, width}, Vx};
 
-/// 三颗钮的矩形（左到右：上一页、今天、下一页）和窗口名右边缘（它在钮的左边）。
-struct Bar {
-    keys: [(Nav, Rect); 3],
-    label_right: f32,
-}
-
-fn layout(vx: &Vx) -> Bar {
-    let (r, k, w) = (vx.cx.rect, vx.cx.k, &vx.cx.theme.week);
-    let pad = vx.st.padding * k;
-    let (side, gap) = (w.nav * k, w.gap * k * 2.0);
-    // 和标题同一行：顶边 padding，竖着居中。
-    let top = r[1] + pad + (super::title_h(vx.st, k) - side) / 2.0;
-    // 第 i 颗（从左数），右边缘贴着标题行右边的 padding。
-    let at = |i: usize| {
-        let from_right = (2 - i) as f32;
-        let x = r[2] - pad - (from_right + 1.0) * side - from_right * gap;
-        [x, top, x + side, top + side]
-    };
-    Bar { keys: [(Nav::Prev, at(0)), (Nav::Today, at(1)), (Nav::Next, at(2))], label_right: at(0)[0] - gap }
+/// 拖了 d（屏幕像素）松手翻不翻：横着走够 threshold 且横比竖多才翻，一次只翻一个窗口；向左拖 = 下一个，向右拖 = 上一个。
+pub fn turn(d: [f32; 2], threshold: f32) -> Option<Nav> {
+    (d[0].abs() >= threshold && d[0].abs() > d[1].abs()).then_some(if d[0] < 0.0 { Nav::Next } else { Nav::Prev })
 }
 
 fn num(date: &str, at: std::ops::Range<usize>) -> &str {
@@ -49,24 +33,54 @@ fn label(c: &Clock) -> String {
 
 pub fn paint(vx: &Vx, c: &Clock, p: &mut Painter, hits: &mut Vec<(Rect, Hit)>) {
     let (st, k) = (vx.st, p.k);
-    let bar = layout(vx);
+    let (r, pad, gap) = (vx.cx.rect, st.padding * k, vx.cx.theme.week.gap * k * 2.0);
+    // 先报整块画面：卡、把手在它后面报，压在上面。
+    hits.push((vx.body, Hit::Pager(vx.cx.id)));
     let ts = &st.tag;
     let text = label(c);
-    let w = width(&text, ts, k);
-    let mid = (bar.keys[1].1[1] + bar.keys[1].1[3]) / 2.0;
-    p.text(&text, ts, bar.label_right - w, mid - line_h(ts, k) / 2.0, w + 1.0, Align::Start, 1.0);
-    for (nav, r) in &bar.keys {
-        hits.push((*r, Hit::Nav(vx.cx.id, *nav)));
-        card::pill(p, *r, (r[2] - r[0]) / 2.0, st.fill2);
-        let (cx, cy, s) = ((r[0] + r[2]) / 2.0, mid, vx.cx.theme.week.gap * k);
-        let ink = st.rule.color;
-        match nav {
-            Nav::Today => card::pill(p, [cx - s, cy - s, cx + s, cy + s], s, ink),
-            // 尖括号：向左是上一页，向右是下一页。
-            _ => {
-                let d = if *nav == Nav::Prev { -1.0 } else { 1.0 };
-                p.line(&polyline(&[[cx - d * s, cy - s * 2.0], [cx + d * s, cy], [cx - d * s, cy + s * 2.0]], false), ink, st.rule.width * k, [0.0, 0.0], 0);
-            }
+    let (w, lh) = (width(&text, ts, k), line_h(ts, k));
+    // 和标题同一行、竖着居中；宿主在右上角占了地方（主页的 ⋯ 钮）就让开。底块左右各出 gap，字不因有没有底块挪位置。
+    let right = r[2] - pad.max(vx.cx.reserve + gap) - gap;
+    let mid = r[1] + pad + super::title_h(st, k) / 2.0;
+    // 窗口对着的不是今天 = 翻开了别的窗口。
+    if c.anchor != c.now[..10] {
+        let chip = [right - w - gap, mid - lh / 2.0 - gap / 2.0, right + gap, mid + lh / 2.0 + gap / 2.0];
+        let round = (chip[3] - chip[1]) / 2.0;
+        card::pill(p, chip, round, st.fill2);
+        if vx.cx.pointer.is_some_and(|q| contains(chip, q)) {
+            card::pill(p, chip, round, st.sep.color);
         }
+        hits.push((chip, Hit::Nav(vx.cx.id, Nav::Today)));
+    }
+    p.text(&text, ts, right - w, mid - lh / 2.0, w + 1.0, Align::Start, 1.0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::components::pager_at;
+    use kb_domain::Id;
+
+    #[test]
+    fn blank_drag_turns_while_click_and_entry_drag_stay() {
+        let (view, card) = (Id(1), Id(2));
+        // 写成函数：check-deps 不许 kb-scene 里出现四个小数的数组（防写死颜色）。
+        let rect = |a: f32, b: f32, c: f32, d: f32| [a, b, c, d];
+        // 报的顺序同月视图：收卡的格子、画面、一张卡和它的拉长把手。
+        let hits = [
+            (rect(0.0, 0.0, 100.0, 100.0), Hit::Drop(vec![])),
+            (rect(0.0, 0.0, 100.0, 100.0), Hit::Pager(view)),
+            (rect(0.0, 0.0, 100.0, 50.0), Hit::Drop(vec![])),
+            (rect(10.0, 10.0, 40.0, 30.0), Hit::Card(card)),
+            (rect(10.0, 28.0, 40.0, 30.0), Hit::Grip(card)),
+        ];
+        assert_eq!(pager_at(&hits, [70.0, 20.0]), Some(view), "格子底不挡翻页");
+        assert_eq!(pager_at(&hits, [20.0, 20.0]), None, "拖卡照旧是挪它");
+        assert_eq!(pager_at(&hits, [20.0, 29.0]), None, "拉长照旧");
+        assert_eq!(pager_at(&hits, [170.0, 20.0]), None, "画面外（标题行）照旧");
+        assert_eq!(turn([-60.0, 5.0], 48.0), Some(Nav::Next));
+        assert_eq!(turn([60.0, -5.0], 48.0), Some(Nav::Prev));
+        assert_eq!(turn([30.0, 0.0], 48.0), None, "没过门槛不翻（单击的抖动也在这里）");
+        assert_eq!(turn([60.0, 90.0], 48.0), None, "竖着拖不翻");
     }
 }

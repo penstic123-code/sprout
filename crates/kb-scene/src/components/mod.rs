@@ -33,6 +33,10 @@ pub struct BuildCx<'a> {
     pub grip: bool,
     /// 点了确认 / 不要、正往右淡出的待确认行：（消息 id、第几块、走了多少 0–1）。
     pub leave: &'a [(Id, usize, f32)],
+    /// 指针的屏幕位置（正拖着、不在这一层时是 None）：画法里像钮的地方指着时垫深一点。
+    pub pointer: Option<[f32; 2]>,
+    /// 标题行右边被宿主的钮占掉的宽（屏幕像素，从纸的右边缘算起；主页指着的块有 ⋯ 钮）：标题行右边的字让开它。
+    pub reserve: f32,
 }
 
 /// 组件里点得到、放得下的地方（design/views.md「一个组件，两个地方」）。属性名都是卡上真实的名字，值是 frontmatter 的写法。
@@ -57,8 +61,10 @@ pub enum Hit {
     Grip(Id),
     /// 时间格子（周历）：拖着没有时间的卡在这里松手，写成指针处的日期和时刻（开始、结束两个属性）。
     Slots(view::Slots),
-    /// 日历、时间线标题行的翻页钮（视图组件 id、翻到哪）：点它翻日期窗口（界面状态，kb-app `Views::step`，不写库）。
+    /// 点它翻这个视图（组件 id）的日期窗口（翻开了别的窗口时的窗口名 = 回到今天）：界面状态，kb-app `Views::step`，不写库。
     Nav(Id, kb_domain::view::Nav),
+    /// 日历、时间线的整块画面（视图组件 id）：按在它的空处横着拖 = 翻一个窗口（规则 `pager_at`、`view::turn`）。
+    Pager(Id),
     /// 表格组件的一个格子（组件 id、行 key、列 key）：点它就在格子上打字。
     Cell(Id, String, String),
     /// 表格组件边上的加一列（true）、加一行（false）（组件 id）。
@@ -87,6 +93,16 @@ impl Hit {
 /// 屏幕点 p 下的那几处（后报的压在上面，所以从后往前）：白板、页面都按它找落点，规则只有这一份。
 pub fn hits_at(hits: &[(Rect, Hit)], p: [f32; 2]) -> impl Iterator<Item = &(Rect, Hit)> {
     hits.iter().rev().filter(move |(r, _)| p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3])
+}
+
+/// 按在 p 能不能拖着翻页、翻哪个视图：从上往下看，只隔着收卡的底（拖卡才用它们）就碰到画面 = 空处；
+/// 先碰到别的（一张卡、拉长把手、能点的地方）就归那一处原来的手势。白板和页面都按它认。
+pub fn pager_at(hits: &[(Rect, Hit)], p: [f32; 2]) -> Option<Id> {
+    let top = hits_at(hits, p).find(|(_, h)| !matches!(h, Hit::Drop(_) | Hit::Plane(..) | Hit::Slots(_)))?;
+    match top.1 {
+        Hit::Pager(view) => Some(view),
+        _ => None,
+    }
 }
 
 /// 拖着卡在 p 松手要写的属性：点下最上面那处收卡的地方（压在上面的行、方框不挡）；四象限按落点算。

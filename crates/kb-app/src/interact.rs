@@ -59,12 +59,15 @@ pub enum Action {
     Resize { id: Id, shift: [f64; 2], size: [f64; 2], fit: bool },
     /// 视图里的一行（节点 id）：拖过了就是松手时那张卡中心的屏幕位置（交给落点算写什么），没拖就是 None（点开它）。
     Row(Id, Option<[f64; 2]>),
+    /// 按在日历、时间线的画面空处拖了一段松手（视图组件 id、屏幕上拖了多少）：翻不翻、翻哪边由 `components::view::turn` 定。
+    Swipe(Id, [f32; 2]),
 }
 
 enum Gesture {
     Idle,
     /// 按在空白处、连线或没选中的卡、框上（pick / pick_edge）：拖就平移（last 是上一次的位置），没拖就松手 = 选中它，没有就清掉选中。
-    Pan { start: [f64; 2], last: [f64; 2], moved: bool, pick: Option<Id>, pick_edge: Option<EdgeKey> },
+    /// pager：按在日历、时间线的画面空处（视图组件 id）：拖动不平移白板，松手交给翻页。
+    Pan { start: [f64; 2], last: [f64; 2], moved: bool, pick: Option<Id>, pick_edge: Option<EdgeKey>, pager: Option<Id> },
     /// 按在已选中的卡、框上：拖就带着整个选中移动；没拖动就松手，选中收窄到它（Shift 则取消它）。
     /// from：按下时选中的那些合起来的外框（世界）；still：选中里有锁住的，不动。
     Drag { start: [f64; 2], now: [f64; 2], id: Id, moved: bool, from: Option<Box2>, still: bool },
@@ -163,7 +166,7 @@ impl Interact {
         (self.slop, self.tol, self.grid) = (rule.slop * view.dpr, rule.snap, rule.grid);
         if placing {
             self.last_click = None;
-            self.gesture = Gesture::Pan { start: p, last: p, moved: false, pick: None, pick_edge: None };
+            self.gesture = Gesture::Pan { start: p, last: p, moved: false, pick: None, pick_edge: None, pager: None };
             return None;
         }
         let pf = p.map(|v| v as f32);
@@ -224,10 +227,12 @@ impl Interact {
         // 单击时展开的框整块都是它自己（hit.rs 头注）：卡、线和把手都没按到，按在框身空处也是这块框。
         let card_hit = hit;
         let hit = hit.or_else(|| board.index().region_at(pf).filter(|_| handle.is_none() && pick_edge.is_none()));
+        // 日历、时间线的画面空处（上面没有卡、名字和线的把手）：这一下拖是翻页，比拖整框、平移优先；没拖照旧是单击。
+        let pager = (card_hit.is_none() && handle.is_none() && !mods.shift).then(|| kb_scene::components::pager_at(&board.hits().pills, pf)).flatten();
         // 按在任意卡或区域名上可直接拖动（未选中时拖起即单选该卡，避免"先选再拖"导致拖不动或误触发双击）；
         // 按在展开框的空白处仍是平移 / 框选（已选中该框时才整框拖动）。
         self.gesture = match hit {
-            Some(id) if self.selected.contains(&id) || card_hit.is_some() => {
+            Some(id) if pager.is_none() && (self.selected.contains(&id) || card_hit.is_some()) => {
                 self.selected_edge = None;
                 if !self.selected.contains(&id) && !mods.shift {
                     self.selected.clear();
@@ -253,7 +258,7 @@ impl Interact {
                 self.selected_edge = None;
                 Gesture::Marquee { start: p, now: p, base: self.selected.clone(), pick }
             }
-            pick => Gesture::Pan { start: p, last: p, moved: false, pick, pick_edge },
+            pick => Gesture::Pan { start: p, last: p, moved: false, pick, pick_edge, pager },
         };
         None
     }
@@ -271,11 +276,11 @@ impl Interact {
         let slop = self.slop;
         match &mut self.gesture {
             Gesture::Idle => {}
-            Gesture::Pan { start, last, moved, .. } => {
+            Gesture::Pan { start, last, moved, pager, .. } => {
                 let d = [p[0] - last[0], p[1] - last[1]];
                 *last = p;
                 *moved |= dist(*start, p) > slop;
-                return Some(d);
+                return pager.is_none().then_some(d);
             }
             Gesture::Drag { start, now, moved, from, still, .. } => {
                 *now = p;
@@ -342,6 +347,7 @@ impl Interact {
                 self.selected.insert(id);
                 None
             }
+            Gesture::Pan { moved: true, pager: Some(view), start, last, .. } => Some(Action::Swipe(view, [(last[0] - start[0]) as f32, (last[1] - start[1]) as f32])),
             Gesture::Link { from, now, .. } => Some(Action::Link(from, now)),
             Gesture::Bend { key, ends, grab, now, moved: true, .. } => {
                 let f = |q: [f64; 2]| q.map(|v| v as f32);

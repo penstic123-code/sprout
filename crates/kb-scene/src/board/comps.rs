@@ -19,7 +19,7 @@ pub fn paint(cx: &Cx, shown: &Shown, out: &mut Vec<Prim>, pills: &mut Vec<(Rect,
         let rect = [at[0] - w, at[1] - h, at[0] + w, at[1] + h];
         if overlaps(rect, cx.screen, 0.0) {
             let feed = ui.views.and_then(|f| f.get(&c.id)).map(|f| &**f);
-            let bx = BuildCx { theme, rect, k, dpr, seed: c.id.seed(), id: c.id, feed, lift: ui.lift, grip: false, leave: &[] };
+            let bx = BuildCx { theme, rect, k, dpr, seed: c.id.seed(), id: c.id, feed, lift: ui.lift, grip: false, leave: &[], pointer: ui.cursor, reserve: 0.0 };
             c.comp.paint(&bx, out, pills);
         }
     }
