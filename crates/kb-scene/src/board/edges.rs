@@ -63,7 +63,7 @@ pub fn paint(cx: &Cx, lift: &Lift, drawn: &Drawn, shown: &Shown, snap: &Arc<Snap
         }
     };
     // 只从这一帧画出来的子项找它是 a 端的线，不扫全部。
-    for l in drawn.touched().iter().flat_map(|&k| lift.from(k)) {
+    for l in drawn.touched().iter().flat_map(|&k| lift.from(k, sp.items[k].space)) {
         let (Some(a), Some(b)) = (drawn.get(l.a), drawn.get(l.b)) else { continue };
         match &l.kind {
             Kind::Real { rel: r, style } => {
