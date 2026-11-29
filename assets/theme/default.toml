@@ -355,6 +355,9 @@ shadow  = "$sh_tray_near"
 shadow2 = "$sh_tray_far"
 [elev.sink]     # 浅槽：日程坐标面（不描边，底 $sink）
 well    = "$well_sink"
+# 纸面板上的行和钮（菜单、列表、工具条）：高度同 flat；单列一族只为"当前"用深一层的墨底，白纸加软影在白面板上看不出来。
+[elev.row]
+
 [elev.flat]     # 平放：只有填色
 
 [motion]
@@ -1516,6 +1519,9 @@ stroke = { color = "$ink" }
 title  = { color = "$ink", weight = 500 }
 # 墨色钮"选中"不换字色（墨底墨字就没了）。
 [ui.state.selected_ink]
+[ui.state.selected_row]
+fill   = "$select"
+title  = { color = "$ink", weight = "$w_medium" }
 [ui.state.selected_flat]
 fill   = "$face"
 elev   = "ctl"
@@ -1665,7 +1671,7 @@ stroke  = { color = "$clear", width = 0 }
 opacity = 1
 scale   = 1
 [ui.menu_item]
-elev    = "flat"
+elev    = "row"
 size    = [0, 32]
 radius  = "$r_s"
 padding = "$s12"
@@ -1684,7 +1690,7 @@ stroke  = { color = "$clear", width = 0 }
 opacity = 1
 scale   = 1
 [ui.list_item]
-elev    = "flat"
+elev    = "row"
 size    = [0, 30]
 radius  = "$r_ctl"
 padding = "$s12"
@@ -1888,7 +1894,7 @@ scale   = 1
 # 没选目标时安静（平放、淡字、星芒淡紫）；选了点亮（纸 + s-ctl、墨字、星芒紫），末尾多一个 ×（同小片的 [ui.chat_chip_x]）。
 # size[0] 是最宽（名字再长截断），size[1] 是高（同小片）；padding 是片边到星芒的空，band 是名字和 × 之间的空。
 [ui.chat_target]
-elev    = "flat"
+elev    = "row"
 size    = [200, 30]
 radius  = "$r_ui"
 padding = "$s8"
@@ -2154,7 +2160,7 @@ scale   = 1
 opacity = "$o_dim"
 # 面板顶上的两枚小圆钮（选取、收起）和设置面板里的小钮：平放，悬停、开着垫内嵌色、图标变墨。
 [ui.chat_tool_button]
-elev    = "flat"
+elev    = "row"
 size    = [28, 28]
 radius  = "$r_pill"
 padding = "$s6"
@@ -2219,7 +2225,7 @@ radius  = "$r_ctl"
 padding = "$s8"
 band    = 15
 fill    = "$clear"
-elev    = "flat"
+elev    = "row"
 stroke  = { color = "$clear", width = 0 }
 title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
@@ -2279,7 +2285,7 @@ size    = [0, 32]
 radius  = "$r_s"
 padding = "$s8"
 fill    = "$clear"
-elev    = "flat"
+elev    = "row"
 stroke  = { color = "$clear", width = 0 }
 title   = { size = "$t_btn", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
@@ -2343,7 +2349,7 @@ size    = [30, 30]
 radius  = "$r_s"
 padding = "$s2"
 fill    = "$clear"
-elev    = "flat"
+elev    = "row"
 stroke  = { color = "$clear", width = 0 }
 title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
@@ -2354,7 +2360,7 @@ size    = [30, 30]
 radius  = "$r_s"
 padding = "$s2"
 fill    = "$clear"
-elev    = "flat"
+elev    = "row"
 stroke  = { color = "$clear", width = 0 }
 title   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
@@ -2524,7 +2530,7 @@ title   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 
 opacity = 1
 scale   = 1
 [ui.search_row]
-elev    = "flat"
+elev    = "row"
 size    = [0, 62]
 radius  = "$r_m"
 padding = "$s14"
@@ -2653,7 +2659,7 @@ size    = [0, 36]
 radius  = "$r_pill"
 padding = "$s16"
 fill    = "$clear"
-elev    = "flat"
+elev    = "row"
 stroke  = { color = "$clear", width = 0 }
 title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1

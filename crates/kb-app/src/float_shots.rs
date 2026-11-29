@@ -107,6 +107,8 @@ fn shoot(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, v: Viewport, size
     let mut menu = BoardMenu::default();
     let input = Input::default();
     let mut st = kb_ui::UiState::default();
+    // 菜单是第二帧才开的，同一时刻存图：关掉过渡，不然弹层还停在刚开始的透明状态。
+    st.set_reduced(true);
     let mut place = |bar: &mut FloatBar, menu: &mut BoardMenu, stage: &crate::stage::Stage| {
         let mut kui = kb_ui::Ui::new(theme, &mut st, &input, dpr, 0.0);
         bar.frame(&mut kui, &In { theme, board: &stage.board, snap, selected: &case.selected, d: dpr, side: 0.0, win, pointer: None, now: 0.0, reduced: true });

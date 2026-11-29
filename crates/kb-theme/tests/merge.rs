@@ -50,8 +50,8 @@ fn face_does_not_override_explicit_heading_and_selected_buttons_are_flat() {
     assert!(s_sticky.hl.line > 0.0, "sticky + 显式 heading=line 必须生效");
 
     // 浮条与工具条的选中态走同一份通用记号。
-    for part in ["float_btn", "float_cap", "toolbar_tool", "toolbar_glyph"] {
+    for part in ["float_btn", "toolbar_tool", "toolbar_glyph", "menu_item"] {
         let st = t.ui_style(part, &["selected"]);
-        assert_eq!(st.fill, t.ui_style("button", &["selected"]).fill, "{part} 选中态应和别的平放钮同一个记号");
+        assert_eq!(st.fill, t.ui_style("board_item", &["selected"]).fill, "{part} 选中态应和菜单行同一个记号");
     }
 }
