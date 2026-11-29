@@ -1,6 +1,7 @@
 //! 收集盒页的离屏截图（`kb-app --fake --shots inbox <目录>`，ui-redesign.md「收集盒规矩」，对照样张 `?s=inbox&v=j`）：
 //! 假卡（今天 5 张：语音、照片、附件、便签、普通，三张带去处；昨天 3 张）、一块收集盒里的白板、昨晚整理 4 张，直接装进页面（截图没有命令线程）。
-//! 每种窗口出跨月跨年的时间线（滚下去、开几段、往年那格）、昨晚整理展开、抽屉面悬停前后几张；1280 再出段名悬停、折起和按主题分的。每帧和窗口里同一条路：layers::run 一帧里聊天面板 + 收集盒那一层 + 导航。
+//! 每种窗口出跨月跨年的时间线：默认、再开一个节点、往年节点开一格、小格和节点名悬停、昨晚整理展开；再出一个窄窗口（小格换排）
+//! 和按主题分的几张。每帧和窗口里同一条路：layers::run 一帧里聊天面板 + 收集盒那一层 + 导航。
 
 use std::sync::Arc;
 
@@ -25,40 +26,49 @@ pub fn run(c: &Env) {
         let tag = crate::shots::tag(size);
         let mut sh = Shot::spread(&theme, size, snap.clone());
         sh.shoot(&mut s, &format!("{tag}-inbox"));
-        // 往下滚到时间线：默认只开最新那一周。
-        sh.scroll(900.0);
-        sh.shoot(&mut s, &format!("{tag}-line"));
-        // 再开两段，指针停在第三段的段名上。
-        sh.inbox.toggle_section(0, 1);
-        sh.inbox.toggle_section(0, 3);
-        sh.shoot(&mut s, &format!("{tag}-line-open"));
-        // 往年那一格（2025 年）：里面按月分段。
-        sh.inbox.drawer = sh.inbox.drawer_count() - 2;
+        // 第二个节点也开着、点开它的第一个小格。
+        sh.inbox.toggle_node(1);
+        sh.inbox.pick_box(1, 0);
+        sh.shoot(&mut s, &format!("{tag}-second"));
+        sh.scroll(420.0);
+        sh.shoot(&mut s, &format!("{tag}-second-down"));
+        // 往年节点（2025 年）：里面一个月一格，开第一格。
+        let mut sh = Shot::spread(&theme, size, snap.clone());
+        sh.shoot(&mut s, &format!("{tag}-rest"));
+        let year = sh.inbox.drawer_count() - 2;
+        sh.inbox.toggle_node(0);
+        sh.inbox.toggle_node(year);
+        sh.inbox.pick_box(year, 0);
         sh.shoot(&mut s, &format!("{tag}-year"));
+        // 指针停在没开的第二个小格上、停在节点名上。
+        let mut sh = Shot::spread(&theme, size, snap.clone());
+        sh.shoot(&mut s, &format!("{tag}-start"));
+        sh.pointer = Some(middle(sh.inbox.face_at(1)));
+        sh.shoot(&mut s, &format!("{tag}-box-hover"));
+        sh.pointer = Some(middle(sh.inbox.title_at(1)));
+        sh.shoot(&mut s, &format!("{tag}-node-hover"));
         let mut sh = Shot::spread(&theme, size, snap.clone());
         sh.inbox.last_open = true;
         sh.shoot(&mut s, &format!("{tag}-last"));
-        // 指针停在没拉开的第三格上：静置 / 悬停 / 拉开三种抽屉面同在一张图里。
-        let mut sh = Shot::spread(&theme, size, snap.clone());
-        sh.shoot(&mut s, &format!("{tag}-rest"));
-        sh.pointer = Some(sh.over(2));
-        sh.shoot(&mut s, &format!("{tag}-face-hover"));
     }
-    // 指针停在段名上；全折起。
-    let mut sh = Shot::spread(&theme, SIZES[0], snap.clone());
-    sh.shoot(&mut s, "1280x800-fold-start");
-    sh.scroll(900.0);
-    sh.inbox.toggle_section(0, 0);
-    sh.shoot(&mut s, "1280x800-fold");
-    sh.pointer = Some([800.0, 654.0]);
-    sh.shoot(&mut s, "1280x800-section-hover");
+    // 窄窗口：小格换排。
+    let mut sh = Shot::spread(&theme, (900, 760, 1.0), snap.clone());
+    sh.shoot(&mut s, "900x760-inbox");
+    sh.inbox.toggle_node(0);
+    let year = sh.inbox.drawer_count() - 2;
+    sh.inbox.toggle_node(year);
+    sh.shoot(&mut s, "900x760-year-wrap");
     let mut sh = Shot::new(&theme, SIZES[0], snap, Group::Topics);
     sh.shoot(&mut s, "1280x800-topics");
-    sh.pointer = Some([870.0, 300.0]);
+    sh.pointer = Some(middle(sh.inbox.face_at(2)));
     sh.shoot(&mut s, "1280x800-topics-hover");
     sh.pointer = None;
-    sh.inbox.toggle_section(0, 0);
+    sh.inbox.toggle_node(0);
     sh.shoot(&mut s, "1280x800-topics-fold");
+}
+
+fn middle(r: kb_scene::draw::Rect) -> [f32; 2] {
+    [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]
 }
 
 struct Shot<'a> {
@@ -115,12 +125,6 @@ impl<'a> Shot<'a> {
         sh
     }
 
-    /// 第 i 个抽屉面中间（按页面自己的摆放函数算，窗口多宽都停得准）。
-    fn over(&mut self, i: usize) -> [f32; 2] {
-        let at = self.inbox.face_at(i);
-        [(at[0] + at[2]) / 2.0, (at[1] + at[3]) / 2.0]
-    }
-
     /// 滚轮滚一下（正数往下看）。
     fn scroll(&mut self, by: f32) {
         self.step(&Input::default());
@@ -172,7 +176,7 @@ pub fn regions() -> Snapshot {
     snap
 }
 
-/// 基准：收集盒页装一千张卡（一格里最新那段开着）来回滚 `PAN_FRAMES` 帧，每帧交一份清单。
+/// 基准：收集盒页装一千张卡（最新节点的最新小格开着）来回滚 `PAN_FRAMES` 帧，每帧交一份清单。
 pub(crate) fn pan(theme: &Theme, size: (u32, u32, f64), sink: &mut dyn FnMut(kb_scene::DrawList)) {
     let snap = Arc::new(regions());
     let mut sh = Shot::new(theme, size, snap, Group::Created);
