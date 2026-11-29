@@ -17,6 +17,7 @@ pub enum Group {
     Decor,
     Size,
     Style,
+    Cover,
     More,
     /// "⋯"里的"留白"点开的几档（不是一级钮，不在 `groups`）。
     Pad,
@@ -34,6 +35,7 @@ impl Group {
             Group::Decor => "装饰",
             Group::Size => "字号",
             Group::Style => "风格",
+            Group::Cover => "封面",
             Group::More => "更多",
             Group::Pad => "留白",
         }
@@ -49,6 +51,7 @@ impl Group {
             Group::Decor => "decor",
             Group::Size => "size",
             Group::Style => "style",
+            Group::Cover => "cover",
             Group::More => "more",
             Group::Pad => "pad",
         }
@@ -60,7 +63,7 @@ impl Group {
 pub fn groups(mode: Mode) -> &'static [Group] {
     match mode {
         Mode::Cards => &[Group::Face, Group::Border, Group::Heading, Group::Decor, Group::Size, Group::More],
-        Mode::Frames => &[Group::Style, Group::More],
+        Mode::Frames => &[Group::Style, Group::Cover, Group::More],
         Mode::Mixed => &[Group::Color, Group::More],
     }
 }
@@ -112,7 +115,7 @@ fn spec<'a>(g: Group, theme: &'a Theme, sel: &'a Sel) -> Option<(&'a Value, Make
         Group::Decor => (&sel.skin, PatchEdit::Skin, &b.decors),
         Group::Size => (&sel.text, PatchEdit::Text, &b.sizes),
         Group::Style => (&sel.frame, PatchEdit::Frame, &b.region_styles),
-        Group::Color | Group::HeadingColor | Group::More | Group::Pad => return None,
+        Group::Color | Group::HeadingColor | Group::Cover | Group::More | Group::Pad => return None,
     })
 }
 
@@ -181,6 +184,7 @@ fn option(g: Group, theme: &Theme, sel: &Sel, edit: PatchEdit, on: bool) -> Opt 
             let scale = look.title.size / mid;
             (look, scale)
         }
+        (PatchEdit::Cover(_), _) => (NodeStyle::default(), 1.0),
         _ => (card_look(theme, tint, hl_tint, Some(&edit)), 1.0),
     };
     let name = name_of(theme, &edit);

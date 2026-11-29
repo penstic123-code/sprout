@@ -69,6 +69,8 @@ pub fn run(c: &Env) {
         Case { name: "border", selected: [card].into(), expand: Some(Group::Border), point: Some(PatchEdit::Border(Some("thick".into()))), menu: false, foot: false, focus: (card, 1.0) },
         Case { name: "heading", selected: [card].into(), expand: Some(Group::Heading), point: Some(PatchEdit::Heading(Some("mark".into()))), menu: false, foot: false, focus: (card, 1.0) },
         Case { name: "decor", selected: [card].into(), expand: Some(Group::Decor), point: Some(PatchEdit::Skin(Some("header-band".into()))), menu: false, foot: false, focus: (card, 1.0) },
+        Case { name: "region-cover", selected: [region].into(), expand: Some(Group::Cover), point: Some(PatchEdit::Cover(Some("mark".into()))), menu: false, foot: false, focus: (region, 0.12) },
+        Case { name: "region-cover-open", selected: [region].into(), expand: Some(Group::Cover), point: Some(PatchEdit::Cover(Some("line".into()))), menu: false, foot: false, focus: (region, 0.2) },
         Case { name: "more", selected: [card].into(), expand: Some(Group::More), point: None, menu: false, foot: false, focus: (card, 1.0) },
         Case { name: "region", selected: [region].into(), expand: None, point: None, menu: false, foot: false, focus: (region, 0.25) },
         Case { name: "region-style", selected: [region].into(), expand: Some(Group::Style), point: Some(PatchEdit::Frame(Some("grid".into()))), menu: false, foot: false, focus: (region, 0.25) },

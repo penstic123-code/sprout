@@ -117,6 +117,8 @@ pub enum Request {
     /// 浮条点的一下（颜色、卡面、边框、标题、字号、区域样式、封面）落到这些实例上，覆盖里别的键原样留下。按命令线程此刻的快照改（Restyle），
     /// 一个 batch 写完：一次动作，撤销一下全回去。覆盖文本解析不了的实例不改，回 Restyled 报几张没改。
     Restyle { ids: std::collections::HashSet<Id>, edit: kb_theme::PatchEdit },
+    /// 白板封面选择本地图片：先导入到库内 files/，再把 `cover = "files/<名>"` 写进这些框实例的样式覆盖（一次撤销）。
+    SetCover { ids: std::collections::HashSet<Id>, file: PathBuf },
     /// 闪卡卡包封面选择本地图片：导入到库内 files/，再把 `cover` 写进卡包笔记属性（一次撤销）。
     SetDeckCover { deck: Id, file: PathBuf },
     /// 视图里点了方框、或把卡拖进视图松手（design/views.md）：这些卡（节点 id）各写这些属性（属性名，frontmatter 写法的值）。
@@ -525,6 +527,15 @@ impl Worker {
                 self.batch(list);
                 return Reply::Restyled { skipped };
             }
+            Request::SetCover { ids, file } => match self.engine.store().import_file(Import::Path(&file)) {
+                Ok(imported) => {
+                    let src = format!("{}/{imported}", media::FILES_DIR);
+                    let (list, skipped) = steps::restyle_steps(&snap, &ids, &kb_theme::PatchEdit::Cover(Some(src)));
+                    self.batch(list);
+                    return Reply::Restyled { skipped };
+                }
+                Err(e) => eprintln!("导入白板封面图片失败：{e}"),
+            },
             Request::SetDeckCover { deck, file } => match self.engine.store().import_file(Import::Path(&file)) {
                 Ok(imported) => {
                     let src = format!("{}/{imported}", media::FILES_DIR);

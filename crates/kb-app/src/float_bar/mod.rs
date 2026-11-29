@@ -60,6 +60,8 @@ pub struct In<'a> {
 pub enum Out {
     Edit(PatchEdit),
     Act(Act),
+    /// 封面二级菜单点击「选图片」：由白板页打开本地选图框。
+    PickCover,
 }
 
 #[derive(Default)]
@@ -268,6 +270,7 @@ impl FloatBar {
             }
             Some(Group::More) => (btn[0] + pad + run(more_n, item[0]), item[1].max(btn[1])),
             Some(Group::Pad) => (btn[0] + pad + run(theme.float_bar.pads.len(), item[0]), item[1].max(btn[1])),
+            Some(Group::Cover) => (btn[0] + pad + run(4, item[0]), item[1].max(btn[1])),
             // 卡面 / 子白板风格面板：上面是选项格，下面按需展开一行颜色；位置全在 panel.rs。
             Some(Group::Face | Group::Style) => {
                 let p = grid.as_ref().expect("面板已算");
@@ -339,6 +342,28 @@ impl FloatBar {
                             let r = at(x + k as f32 * (item[0] + pad), item);
                             ui.button_as(id("act").part(&k.to_string()), r, None, &step.label, "float_item", on(self.sel.pad == Some(step.tier())));
                             self.acts.push(Act::Pad(step.tier()));
+                        }
+                    }
+                    Group::Cover => {
+                        let cur = self.sel.cover.as_ref();
+                        let is_auto = cur.is_some_and(|v| v.is_none());
+                        let is_mark = cur.is_some_and(|v| v.as_deref() == Some("mark"));
+                        let is_line = cur.is_some_and(|v| v.as_deref() == Some("line"));
+                        let is_custom = cur.is_some_and(|v| v.as_deref().is_some_and(|s| !matches!(s, "mark" | "line" | "text")));
+                        let step = item[0] + pad;
+                        ui.button_as(id("cover_pick"), at(x, item), Some(Icon::Image), "选图片", "float_item", on(is_custom));
+                        let choices = [
+                            (Icon::Board, "板内图", is_auto, PatchEdit::Cover(None)),
+                            (Icon::Marker, "荧光笔", is_mark, PatchEdit::Cover(Some("mark".into()))),
+                            (Icon::Text, "下划线", is_line, PatchEdit::Cover(Some("line".into()))),
+                        ];
+                        for (k, (icon, label, active, edit)) in choices.into_iter().enumerate() {
+                            let r = at(x + (k + 1) as f32 * step, item);
+                            ui.button_as(id("opt").part(&k.to_string()), r, Some(icon), label, "float_item", on(active));
+                            if over(r) && !active {
+                                hovered = Some(edit.clone());
+                            }
+                            self.edits.push(edit);
                         }
                     }
                     Group::Face | Group::Style => {
@@ -446,13 +471,24 @@ impl FloatBar {
                 ui.caption(r, g.label());
             }
             Group::More => ui.icon_button_as(fid, r, Icon::More, "float_btn", flags),
+            Group::Cover => {
+                let icon = match self.sel.cover.as_ref().and_then(|v| v.as_deref()) {
+                    Some("mark") => Icon::Marker,
+                    Some("line" | "text") => Icon::Text,
+                    _ => Icon::Image,
+                };
+                ui.button_as(fid, r, None, "", "float_btn", flags);
+                let art = ui.caption_rect(r);
+                ui.icon(art, icon, "float_btn");
+                ui.caption(r, g.label());
+            }
             _ => {
                 let key = (theme.version, self.sel.serial);
                 if self.cached_current.as_ref().is_none_or(|(k, _)| *k != key) {
                     let built = options::groups(self.sel.mode)
                         .iter()
                         .copied()
-                        .filter(|x| !matches!(x, Group::Color | Group::More))
+                        .filter(|x| !matches!(x, Group::Color | Group::More | Group::Cover))
                         .map(|x| (x, options::current(x, theme, &self.sel)))
                         .collect();
                     self.cached_current = Some((key, built));
@@ -509,6 +545,8 @@ impl FloatBar {
                         self.hsv = self.current_hsv(theme);
                     } else if i == id("pad") {
                         self.level = Some(Group::Pad);
+                    } else if i == id("cover_pick") {
+                        out.push(Out::PickCover);
                     } else if let Some(k) = (0..self.edits.len()).find(|k| i == id("opt").part(&k.to_string())) {
                         // 在标题装饰栏再次点击当前全部选中项共享的"荧光笔"（或下划线 / 页签）：展开二级调色板选颜色；混合选区（self.sel.heading == None）首次点击应先统一套用该标题装饰。
                         let picked = self.edits[k].clone();
@@ -521,7 +559,7 @@ impl FloatBar {
                             let color_name = self.sel.hl_tint.clone().flatten().or_else(|| self.sel.tint.clone().flatten()).unwrap_or_else(|| theme.global.sticky.clone());
                             let c = theme.family(&color_name).and_then(|f| f.get("solid")).unwrap_or_default().0;
                             self.hsv = rgb_hsv([c[0], c[1], c[2]]);
-                        } else {
+                        } else if !matches!(&picked, PatchEdit::Cover(c) if self.sel.cover.as_ref() == Some(c)) {
                             edit = Some(picked);
                         }
                     } else if let Some(k) = (0..self.acts.len()).find(|k| i == id("act").part(&k.to_string())) {

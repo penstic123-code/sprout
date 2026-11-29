@@ -19,8 +19,6 @@ pub struct Index {
     rects: Vec<(Id, Rect)>,
     /// 展开的区域的名字（区域 id、名字那一行的屏幕矩形）：有名字的 id 在 rects 里的那一项是区域的身子。
     names: Vec<(Id, Rect)>,
-    /// 这一帧只当背景的大区域（没名字在地图上，位置栏认它）。
-    pub backs: Vec<Id>,
 }
 
 fn norm(r: Rect) -> Rect {
@@ -30,21 +28,21 @@ fn norm(r: Rect) -> Rect {
 impl Index {
     /// rects 按绘制顺序，最后一个在最上面；raised（选中的卡）画在最上层，命中顺序也挪到最后（彼此先后不变）。
     /// 展开的区域选中了也不抬：框身不画到上层，抬了它会盖住里面套着的框，点里面那块的框身空处就选成外面这块。
-    pub fn new(mut rects: Vec<(Id, Rect)>, names: Vec<(Id, Rect)>, backs: Vec<Id>, raised: &HashSet<Id>) -> Self {
+    pub fn new(mut rects: Vec<(Id, Rect)>, names: Vec<(Id, Rect)>, raised: &HashSet<Id>) -> Self {
         if !raised.is_empty() {
-            let lift = |id: &Id| raised.contains(id) && !names.iter().any(|(n, _)| n == id) && !backs.contains(id);
+            let lift = |id: &Id| raised.contains(id) && !names.iter().any(|(n, _)| n == id);
             let up: Vec<(Id, Rect)> = rects.iter().filter(|(id, _)| lift(id)).copied().collect();
             if !up.is_empty() {
                 rects.retain(|(id, _)| !lift(id));
                 rects.extend(up);
             }
         }
-        Self { rects, names, backs }
+        Self { rects, names }
     }
 
     /// 是不是一块展开的区域（屏上一般只有几块，逐个比）。
     pub fn is_region(&self, id: Id) -> bool {
-        self.names.iter().any(|(n, _)| *n == id) || self.backs.contains(&id)
+        self.names.iter().any(|(n, _)| *n == id)
     }
 
     /// 点在哪张卡（收起的区域、文件夹也算卡）上；展开的区域的身子不算（那是空白处）。

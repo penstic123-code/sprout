@@ -186,7 +186,7 @@ style!(
         text: Name,
         /// 地图档封面上的旧线图键（保留反序列化兼容旧库，不再渲染）。
         glyph: Name,
-        /// 旧的框封面键（同上：只为旧库的覆盖还读得进来，不再渲染）。
+        /// 白板封面模式：不写 = 板内首图，"text" = 仅文字大标题，其余 = 知识库内图片路径（如 "files/xxx.png"）。
         cover: Name,
         /// 框的皮肤名（主题 [frame.look.<名>]）：只在枢纽卡的实例覆盖里有用，由 Theme::frame_for 读（design/canvas-objects.md）。
         frame: Name,

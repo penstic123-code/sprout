@@ -82,6 +82,8 @@ pub struct BoardPage {
     pub sketch: Sketcher,
     /// 工具条的附件钮开着的选文件框（选完在 intents.rs 直接放上当前白板）。
     pub files: FilePick,
+    /// 浮条「封面 → 选图」开着的单图选框及发起时选中的白板实例。
+    pub cover_pick: (crate::image_pick::Pick<Option<PathBuf>>, Vec<Id>),
     /// 右键 / 中键拖动平移时上一个鼠标位置。
     pub pan: Option<[f64; 2]>,
     pub gesture: Interact,
@@ -156,6 +158,7 @@ impl BoardPage {
             goto: None,
             toolbar: Toolbar::default(),
             files: FilePick::default(),
+            cover_pick: Default::default(),
             sketch: Sketcher::default(),
             pan: None,
             gesture: Interact::new(),

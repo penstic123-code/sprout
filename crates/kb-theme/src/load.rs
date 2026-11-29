@@ -152,6 +152,10 @@ fn build(mut tree: Table) -> Result<Theme, String> {
             return Err(format!("[float_bar] names.{group} 要 {want} 个名字，和名单一一对应"));
         }
     }
+    let cover = &theme.frame.cover;
+    if let Some(g) = cover.glyphs.iter().find(|g| !theme.doodle.contains_key(*g)) {
+        return Err(format!("[frame.cover] glyphs 里的线图 {g} 不在 [doodle] 里"));
+    }
     let draw = parse(DRAW).expect("draw.toml");
     let names = |k: &str| -> Vec<String> { draw[k].as_array().expect("draw.toml 名单").iter().map(|n| n.as_str().expect("名字").to_string()).collect() };
     theme.stroke.brushes = names("brushes");

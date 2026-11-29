@@ -13,6 +13,7 @@ use rstar::{AABB, RTree, primitives::{GeomWithData, Rectangle}};
 use crate::{
     basis::Basis,
     channel,
+    glance,
     components::{self, Component},
     draw::{Point, Rect},
     lod,
@@ -187,7 +188,9 @@ impl SpaceView {
         s
     }
 
-    /// 空间 `i` 的 `title`：直接子卡的远看标题字号（`lod::title_size`，同卡上真写的），子框代进它自己的 `title`（换到这一层的单位），取中位数。
+    /// 空间 `i` 的 `title`（缩放 1 时，这一层的局部单位）：里面各样东西"远看标题写多大"的中位数，walk.rs 拿它判这个框读不读得出
+    /// （design/map.md「唯一的判断」）。卡：它远看时标题的字号。子框：它收起后封面上标题的字号（同一个版面，`cover_title`），
+    /// 且至少是它自己 `title` 的 2 倍——子框先收成封面，外面这个框更晚才收。
     /// memo 记算过的（Some），正在算的先记无穷大，坏数据里的环不会无限递归。
     fn titles(&self, snap: &Snapshot, theme: &Theme, basis: &Basis, i: usize, memo: &mut [Option<f64>]) -> f64 {
         if let Some(t) = memo[i] {
@@ -198,14 +201,16 @@ impl SpaceView {
         for &k in &self.spaces[i].children {
             let paper = &self.papers[self.items[k].paper as usize];
             match self.items[k].frame {
-                // 子框代进它里面卡的中位数（换到这一层的单位），不看子框多大：判的是"里面的卡读不读得出"（walk.rs 第 1 问）。
-                Some(f) => t.push(self.titles(snap, theme, basis, f, memo) * self.config.geometry.scale),
+                Some(f) => {
+                    let sub = self.titles(snap, theme, basis, f, memo) * self.config.geometry.scale;
+                    t.push(self.cover_title(snap, theme, basis, k, f).map_or(sub * 2.0, |c| c.max(sub * 2.0)));
+                }
                 // 卡：远看标题的字号（lod.rs `title_size`），同远看卡上真写的（glance.rs）。没纸、没字的不算。
                 None if paper.fill.0[3] > 0.0 => {
                     let text = basis.contents.get(&self.items[k].node).map_or("", |c| c.far_title());
                     if !text.is_empty() {
                         let room = lod::title_room(self.sheet(snap, k).map(|v| v as f32), &theme.lod);
-                        t.push(lod::title_size(text, &paper.title, paper.body.size, room, &theme.lod) as f64);
+                        t.push(lod::title_size(text, &paper.title, room, 0.0, lod::title_cap(paper.body.size, &theme.lod)) as f64);
                     }
                 }
                 None => {}
@@ -220,6 +225,38 @@ impl SpaceView {
         };
         memo[i] = Some(v);
         v
+    }
+
+    /// 框 `k`（里面是空间 `inner`）收起时封面上标题的字号（它所在那一层的局部单位），和 frame.rs `index_card` 画的同一个版面：
+    /// 一张放大的卡（`glance::cover_unit`），有封面图时标题写在图下面那一截。没名字是 None。
+    fn cover_title(&self, snap: &Snapshot, theme: &Theme, basis: &Basis, k: usize, inner: usize) -> Option<f64> {
+        let item = &self.items[k];
+        let name = snap.nodes.get(&item.node).map_or("", |n| n.title.as_str());
+        if name.is_empty() {
+            return None;
+        }
+        let paper = &self.papers[item.paper as usize];
+        let size = item.size.map(|v| v as f32);
+        let unit = glance::cover_unit(size, paper.size);
+        let instance = snap.instances[item.inst].id;
+        let mode = basis.patches.get(&instance).and_then(|p| p.as_ref()?.cover.as_deref());
+        // 图解不解得开这里不知道（运行时才报）：按解得开算。
+        let image = match mode {
+            Some("mark" | "line" | "text") => false,
+            Some(_) => true,
+            None => self.has_image(basis, inner, 0),
+        };
+        let top = if image { theme.frame.cover.top } else { 0.0 };
+        let room = lod::title_room([size[0] / unit, size[1] / unit * (1.0 - top)], &theme.lod);
+        Some(f64::from(lod::title_size(name, &paper.title, room, 0.0, lod::title_cap(paper.body.size, &theme.lod)) * unit))
+    }
+
+    fn has_image(&self, basis: &Basis, space: usize, depth: usize) -> bool {
+        depth <= 8
+            && self.spaces[space].children.iter().any(|&c| {
+                basis.contents.get(&self.items[c].node).is_some_and(|ct| ct.image_src.is_some())
+                    || self.items[c].frame.is_some_and(|f| self.has_image(basis, f, depth + 1))
+            })
     }
 
     /// 卡 `k` 的纸在它那一层多大（局部单位）：实例写了尺寸（照片按比例、自由文字按字、四角缩放）就是它，否则是卡片级皮肤的纸。远看的纸、框里标题读不读得出都按它。
@@ -419,13 +456,14 @@ impl Xf {
 }
 
 /// 展开（或正在展开 / 收起）的框，任意一层（walk.rs 挑出来，从外往里）：`item` 是它在 `SpaceView::items` 里的下标，
-/// `space` 是它里面那个空间，`lvl` 是它里面那一层的级别（按自己的有效缩放带回差），`xf` 是它里面到当前空间的换算。
+/// `space` 是它里面那个空间，`lvl` 是它里面那一层的级别（按自己的有效缩放带回差），`parent` 是外面那个展开的框在表里的下标（直接在当前空间里的是 None），`xf` 是它里面到当前空间的换算。
 /// 子框的换算由父框的算一次（walk.rs），这里只存结果。
 #[derive(Clone, Copy, PartialEq)]
 pub struct Open {
     pub item: usize,
     pub frame: Id,
     pub space: usize,
+    pub parent: Option<usize>,
     pub lvl: Lod,
     pub xf: Xf,
 }

@@ -18,6 +18,8 @@ pub enum PatchEdit {
     Text(Option<String>),
     /// 区域样式（[frame.look.<名>]）；None = [frame] 本身（托盘）。
     Frame(Option<String>),
+    /// 区域封面（None = 板内首图，Some("text") = 仅文字大标题，Some("files/...") = 自定义大封面图）。
+    Cover(Option<String>),
 }
 
 impl PatchEdit {
@@ -31,6 +33,7 @@ impl PatchEdit {
             PatchEdit::Skin(v) => ("skin", v.as_deref()),
             PatchEdit::Text(v) => ("text", v.as_deref()),
             PatchEdit::Frame(v) => ("frame", v.as_deref()),
+            PatchEdit::Cover(v) => ("cover", v.as_deref()),
         }
     }
 

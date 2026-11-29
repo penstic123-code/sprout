@@ -230,21 +230,19 @@ pub struct Frame {
     /// 框摊不摊不看框自己多大，只看里面的卡读不读得出（[lod] read，kb-scene walk.rs）。
     /// 屏幕上同时画的卡、目录卡最多几样：再展开就超的框收起，之后不再展开别的框。
     pub budget: f32,
-    /// 卡读不出、窗口装得下时，从那个框起画几层框的底板和名字（design/map.md「唯一的判断」）。
-    pub levels: f32,
-    /// "窗口装得下这个框"的回差：框和窗口的边长比超过 1 + 它才算装不下，低过 1 − 它才又算装下。
-    pub fit_band: f32,
-    /// 每套一层框，底色往区域名的墨色里掺多少（层次靠底色深一档，不描边）。
-    pub deepen: f32,
-    pub name: FrameName,
+    /// 打开的框名字写在框顶上高占框高 title_band 的那一条里（kb-scene frame.rs `tab`，字号由唯一的标题规矩定）。
+    pub title_band: f32,
     pub stack: FrameStack,
-    /// 照片比例和记号线宽（[frame.cover]）。
+    /// 封面比例与线图配置（[frame.cover]）。
     pub cover: FrameCover,
     /// 待确认的新主题在白板上圈成员的淡虚线框（[frame.proposal]）。
     pub proposal: FrameProposal,
     /// 材质纹样（白板、黑板、方格纸、横线纸、软木）：画在框底上、卡下面（kb-scene surface.rs）；不写就是平纸。
     #[serde(default, deserialize_with = "crate::style::surface_style")]
     pub surface: crate::SurfaceStyle,
+    /// 白板封面模式（实例覆盖 `cover`）：None = 板内首图，Some("text") = 仅文字大标题，Some("files/...") = 自定义大图（frame_for 填）。
+    #[serde(skip)]
+    pub cover_mode: Option<String>,
     /// 名字签前一枚固定记号（皮肤自带，不是用户挑的封面）：演示板的星芒（[frame.look.ai_demo]）。写了就压过封面线图画在那个位置。
     #[serde(default)]
     pub mark: Option<FrameMark>,
@@ -323,8 +321,8 @@ pub struct FrameProposal {
     pub pad: f32,
 }
 
-/// 区域名（ui-redesign.md「白板编辑规矩」，样张 j）：写在框上边外面，前面一枚区域实色的小签，后面淡墨的张数。
-/// 都是世界单位（跟着白板缩放，名字另按 [frame] name 分级分档）：pad = [离框左边, 字的底边离上边]，
+/// 区域名（ui-redesign.md「白板编辑规矩」，样张 j）：写在框里左上角，前面一枚区域实色的小签，后面淡墨的张数。
+/// 都跟着名字的字号缩放：pad = [离框左边, 字的顶边离上边]，
 /// chip = 小签 [宽, 高]（圆角取高的三分之一），gap = 小签、名字、张数之间的空。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -341,11 +339,12 @@ pub struct FrameTab {
     pub back_radius: f32,
 }
 
-/// [frame.cover]：照片卡远看时照片占纸高的比例 top；glyph 是框名字签前那枚记号的线宽。
+/// 封面图占纸高比例与名字签线图配置（[frame.cover]）。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FrameCover {
     pub top: f32,
+    pub glyphs: Vec<String>,
     pub glyph: f32,
 }
 
@@ -368,22 +367,10 @@ pub struct FrameLine {
     pub width: f32,
 }
 
-/// [frame] name：区域名分级。第几级（外面写着名字的框有几层，超出表长按最后一级）各有最小屏幕字号 px（逻辑像素）和跟纸放大的倍数 world。
-/// 缩放按 step 倍分档（回差 band，单位是一档）：档内名字和框一起缩放，屏上字号不小于 px、起点在 px 到 px × step 之间，换档才跳回。
-#[derive(Clone, Copy, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct FrameName {
-    pub px: [f32; 3],
-    pub world: [f32; 3],
-    pub step: f32,
-    pub band: f32,
-}
-
-/// 框名字签最小屏幕字号与封面照占位色（[frame] stack）。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FrameStack {
-    /// 照片远看时的占位色：图还在后台解、没到手时先铺这一块（同照片卡的空图位）。
+    /// 封面照的占位色：图还在后台解、没到手时先铺这一块（同照片卡的空图位）。
     pub photo_fill: Rgba,
 }
 
@@ -465,15 +452,15 @@ pub struct LodRule {
     pub title_room: [f32; 2],
     pub title_max: f32,
     pub title_weight: f32,
-    /// 远看标题屏上最小的字号（逻辑像素）：整句写得下的字号缩到它以下，停在它、写满放得下的行、省略号收尾（宁可小也写全）。
-    pub title_min: f32,
+    /// 远看待办卡右上角的勾选图标屏上小于它（逻辑像素）就不画。
+    pub badge_min: f32,
     /// 远看的纸短边小于 plain（逻辑像素）只画纸面和影：装饰、边框、页签、纸棱不画（分辨不出，开销却按张数涨）。
     pub plain: f32,
     /// 远看待办卡标题前的方框：边长 check[0] × 标题屏上字号，方框连后面的空占 check[1] × 字号（近看清单的方框跟着第二档字，远看跟着放大的标题）。
     pub check: [f32; 2],
     /// 远看标题底下的标题装饰（荧光笔 / 下划线）的透明度系数：一屏几十张卡时整片色条太闹，比近看淡一些。
     pub mark: f32,
-    /// 标题读得出的最小屏上字号（逻辑像素）：卡上标题那块高不够写一行这么大的字就不写；一个框里的卡多半小于它，这个框收成一块（[frame.cover]）。
+    /// 标题读得出的最小屏上字号（逻辑像素）：卡上标题那块高不够写一行这么大的字就不写；一个框里的卡多半小于它，这个框收成封面（kb-scene walk.rs）。
     pub read: f32,
     /// 纸形的短边小到这么多屏幕像素（逻辑像素）只画一块平涂的面：没有影、棱、字（restyle-v3.md 2.11）。
     pub flat: f32,
@@ -1108,6 +1095,7 @@ impl Theme {
     pub fn frame_for(&self, own: Option<&NodePatch>) -> Frame {
         let mut f = own.and_then(|p| p.frame.as_deref()).and_then(|n| self.frame_looks.get(n)).unwrap_or(&self.frame).clone();
         let Some(p) = own else { return f };
+        f.cover_mode.clone_from(&p.cover);
         if let Some(c) = &p.fill {
             f.fill = match &p.tint {
                 Some(t) => ColorRef::Rgba(self.color(c, Some(t))),
