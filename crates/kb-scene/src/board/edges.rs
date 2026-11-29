@@ -1,5 +1,5 @@
 //! 连线这一遍：当前空间和每个展开的框里的线，两头都是这一帧画出来的矩形。
-//! 线画在两头的代表之间（lift.rs）：悬停的框的合并线拆回真实的线（space.md 规则 4、8）；真实的线按预算挑（budget.rs），
+//! 线画在两头的代表之间（lift.rs）：悬停的框的合并线拆回真实的线（space.md 规则 4、8）；关系线和合并线一起按预算挑（budget.rs），
 //! 留下的才换走法、画弯线（line-bend.md）、批注和把手；树状图另画父子线（tree_lines.rs）。返回这一帧的线供命中。
 
 use std::{
@@ -14,13 +14,21 @@ use kb_theme::{EdgeStyle, Lod};
 use super::{Cx, Layers, drawn::Drawn};
 use crate::{
     budget::{self, Candidate},
-    draw::{Point, Prim},
-    edge,
+    draw::{Point, Prim, Rect},
+    edge::{self, End},
     edge_hit::{self, EdgeLine},
     lift::{Kind, Lift, Lifted},
     route,
     space::{Shown, style_of},
 };
+
+/// 一个候选画的是什么（和预算的候选同下标）。
+enum Wanted<'a> {
+    /// 关系线：关系、两头、线型、换代表的结果。
+    Real(usize, &'a End, &'a End, EdgeStyle, &'a Lifted),
+    /// 合并线：两头、合了几条、换代表的结果。
+    Bundle(&'a End, &'a End, u32, &'a Lifted),
+}
 
 /// snap 是缓存那份快照（线的命中记着它，`EdgeLine.rel` 指它）。
 /// chalk：深色材质的框（空间号 → 粉笔白，board/cards.rs `chalk`），框里的线换成它，透明度照原样。
@@ -32,7 +40,7 @@ pub fn paint(cx: &Cx, lift: &Lift, drawn: &Drawn, shown: &Shown, snap: &Arc<Snap
     let hovered_item = cx.hovered.and_then(|id| sp.at.get(&id).copied());
     let near: HashSet<Id> = ui.selected.iter().chain(cx.hovered.iter()).filter_map(|id| sp.at.get(id)).map(|&k| sp.items[k].node).collect();
     let confirmed = |id: &Id| snap.nodes.get(id).is_some_and(|n| n.status == Status::Confirmed);
-    let mut real = Vec::new();
+    let mut wanted = Vec::new();
     let mut candidates = Vec::new();
     let real_of = |k: usize| sp.ancestors(k).find(|&x| drawn.get(x).is_some());
     // 走法是 lift.rs 平移好的，存的是线所在空间的局部坐标：换到当前空间再到屏幕。
@@ -60,10 +68,11 @@ pub fn paint(cx: &Cx, lift: &Lift, drawn: &Drawn, shown: &Shown, snap: &Arc<Snap
             color: lerp(&theme.edge.bundle.color, &fl.color, far_t),
             width: lerp(&theme.edge.bundle.width, &fl.width, far_t),
             deepen: lerp(&theme.edge.bundle.deepen, &0.0, far_t),
+            weight: theme.edge.bundle.weight,
         }
     };
     // 只从这一帧画出来的子项找它是 a 端的线，不扫全部。
-    for l in drawn.touched().iter().flat_map(|&k| lift.from(k)) {
+    for l in drawn.touched().iter().flat_map(|&k| lift.from(k, sp.items[k].space)) {
         let (Some(a), Some(b)) = (drawn.get(l.a), drawn.get(l.b)) else { continue };
         match &l.kind {
             Kind::Real { rel: r, style } => {
@@ -76,8 +85,10 @@ pub fn paint(cx: &Cx, lift: &Lift, drawn: &Drawn, shown: &Shown, snap: &Arc<Snap
                     suggested: rel.status == RelationStatus::Suggested,
                     confirmed: confirmed(&rel.from) && confirmed(&rel.to),
                     weight: style.weight,
+                    reach: 0.0,
+                    tie: (0, 0),
                 });
-                real.push((*r, a, b, *style, l));
+                wanted.push(Wanted::Real(*r, a, b, *style, l));
             }
             Kind::Bundle { rels, top } => {
                 let rels = lift.rels(rels);
@@ -94,8 +105,8 @@ pub fn paint(cx: &Cx, lift: &Lift, drawn: &Drawn, shown: &Shown, snap: &Arc<Snap
                             && let Some(style) = style_of(theme, rel)
                             && let (Some(ea), Some(eb)) = (drawn.get(x), drawn.get(y))
                         {
-                            candidates.push(Candidate { a: ea.at, b: eb.at, near: true, suggested: false, confirmed: true, weight: style.weight });
-                            real.push((r, ea, eb, style, l));
+                            candidates.push(Candidate { a: ea.at, b: eb.at, near: true, suggested: false, confirmed: true, weight: style.weight, reach: 0.0, tie: (0, 0) });
+                            wanted.push(Wanted::Real(r, ea, eb, style, l));
                             split = true;
                         }
                     }
@@ -103,20 +114,28 @@ pub fn paint(cx: &Cx, lift: &Lift, drawn: &Drawn, shown: &Shown, snap: &Arc<Snap
                         continue;
                     }
                 }
-                if (*top || hot)
-                    && let Some((pts, _)) = route::line(path_of(l).as_deref(), a.rect, b.rect, stub, None)
-                {
-                    let seed = snap.instances[sp.items[l.a].inst].id.seed() ^ snap.instances[sp.items[l.b].inst].id.seed();
-                    edge::bundle(layers.lines_in(far, l.space, cx.cur), a, b, &pts, rels.len() as u32, &bundle_style, &theme.pencil, zf, dpr, seed, corner);
+                if *top || hot {
+                    let span = |r: Rect| (r[2] - r[0]) + (r[3] - r[1]);
+                    candidates.push(Candidate { a: a.at, b: b.at, near: hot, suggested: false, confirmed: true, weight: bundle_style.weight, reach: span(a.rect).min(span(b.rect)), tie: (l.a, l.b) });
+                    wanted.push(Wanted::Bundle(a, b, rels.len() as u32, l));
                 }
             }
         }
     }
-    let keep = budget::pick(&candidates, theme.edge.budget as usize);
+    // 走法只给留下的线换到屏幕：候选是看得见的卡上所有的线（远看几千条），预算只留一两百条。
+    let (mut bundles, reals): (Vec<usize>, Vec<usize>) = budget::pick(&candidates, theme.edge.budget as usize).into_iter().partition(|&i| matches!(wanted[i], Wanted::Bundle(..)));
+    // 合并线先画（垫在关系线下面），彼此按候选的先后：名次变了叠放不跟着换。
+    bundles.sort_unstable();
+    for i in bundles {
+        let Wanted::Bundle(a, b, count, l) = &wanted[i] else { continue };
+        if let Some((pts, _)) = route::line(path_of(l).as_deref(), a.rect, b.rect, stub, None) {
+            let seed = snap.instances[sp.items[l.a].inst].id.seed() ^ snap.instances[sp.items[l.b].inst].id.seed();
+            edge::bundle(layers.lines_in(far, l.space, cx.cur), a, b, &pts, *count, &bundle_style, &theme.pencil, zf, dpr, seed, corner);
+        }
+    }
     let mut edge_lines = Vec::new();
-    for i in keep {
-        let (r, a, b, style, l) = &real[i];
-        // 走法只给留下的线换到屏幕：候选是看得见的卡上所有的线（远看几千条），预算只留几百条。
+    for i in reals {
+        let Wanted::Real(r, a, b, style, l) = &wanted[i] else { continue };
         let path = path_of(l);
         let rel = &snap.relations[*r];
         let seed = rel.from.seed() ^ rel.to.seed().rotate_left(17);

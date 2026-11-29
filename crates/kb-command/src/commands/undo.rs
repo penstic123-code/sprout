@@ -35,10 +35,8 @@ impl Command for Undo {
         }
         // 之后有没有别的操作改过同一个对象（已被撤销的、撤销操作本身不算）：有就冲突，不强撤（plan.md 4.2）。
         let keys: Vec<_> = rec.op.changes.iter().map(|c| c.key()).collect();
-        for l in cx.store.ops_after(rec.rev).map_err(fail)? {
-            if l.status != OpStatus::Undone && l.op.undoes.is_none() && l.op.changes.iter().any(|c| keys.contains(&c.key())) {
-                return Err(format!("冲突：对象已被后来的操作 {} 改过，不能撤销", l.op.id));
-            }
+        if let Some(l) = cx.store.conflicts_after(rec.rev, &keys).map_err(fail)?.first() {
+            return Err(format!("冲突：对象已被后来的操作 {l} 改过，不能撤销"));
         }
         Ok(Plan { changes: invert_all(&rec.op.changes), output: json!({ "undone": a.op }), undoes: Some(a.op) })
     }

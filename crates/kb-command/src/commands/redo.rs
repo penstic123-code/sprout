@@ -36,10 +36,8 @@ impl Command for Redo {
         }
         // 和撤销同一条规矩：之后有别的操作改过同一个对象就冲突（包括已经重做过一次的那次）。
         let keys: Vec<_> = rec.op.changes.iter().map(|c| c.key()).collect();
-        for l in cx.store.ops_after(rec.rev).map_err(fail)? {
-            if l.status != OpStatus::Undone && l.op.undoes.is_none() && l.op.changes.iter().any(|c| keys.contains(&c.key())) {
-                return Err(format!("冲突：对象已被后来的操作 {} 改过，不能重做", l.op.id));
-            }
+        if let Some(l) = cx.store.conflicts_after(rec.rev, &keys).map_err(fail)?.first() {
+            return Err(format!("冲突：对象已被后来的操作 {l} 改过，不能重做"));
         }
         Ok(Plan::write(rec.op.changes, json!({ "redone": a.op })))
     }
