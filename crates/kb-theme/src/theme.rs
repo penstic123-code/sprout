@@ -926,6 +926,8 @@ pub struct Bundle {
     pub width: f32,
     /// 条数每翻一倍，墨的透明度加多少（到 1 为止）。
     pub deepen: f32,
+    /// 连线预算里的排序权重（同关系线的 `weight`）。
+    pub weight: f32,
 }
 
 impl Theme {

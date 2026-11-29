@@ -850,7 +850,7 @@ branch = {}
 leaf   = {}
 
 # 连线（design/visual.md「连线和关系」）。四种关系各一段；语义关系先找 [edge.<关系类型>]，没有再用 [edge.semantic]。
-# weight 是连线预算里的排序权重；dash = [实, 空]，屏幕像素。
+# weight 是连线预算里的排序权重；dash = [实, 空]，屏幕像素。budget 是关系线和合并线合起来的上限。
 [edge]
 budget = 150
 # 鼠标离建议线多近（屏幕像素）算悬停，出确认 / 拒绝按钮。
@@ -900,6 +900,8 @@ width = "$w_link"
 color  = "$ink4"
 width  = "$w_link"
 deepen = 0.04
+# 高过每一种关系线：一条合并线代表两个框之间的结构，预算不够时先留它（同权重的按两头在屏上的大小，大的先）。
+weight = 4
 [edge.reference]
 color  = "$ink4"
 width  = "$w_link"
