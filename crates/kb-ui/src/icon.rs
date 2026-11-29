@@ -91,6 +91,10 @@ pub enum Icon {
     Expand,
     /// 四角星芒：演示板名字签前的记号，聊天目标白板钮。
     Spark,
+    /// 浮条一级的三颗组钮。装饰：两头燕尾的横饰带；卡面：右下折角、带两道纹样的一张纸；边框：大小两层圆角方，像画框。
+    Ribbon,
+    FaceSheet,
+    PicFrame,
 }
 
 impl Icon {
@@ -152,6 +156,9 @@ impl Icon {
             Icon::Rows => "rows",
             Icon::Expand => "expand",
             Icon::Spark => "spark",
+            Icon::Ribbon => "ribbon",
+            Icon::FaceSheet => "face_sheet",
+            Icon::PicFrame => "picframe",
         }
     }
 }
