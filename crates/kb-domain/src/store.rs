@@ -91,8 +91,10 @@ pub trait Store: Send + Sync {
     /// 要点一次写入：`put` 是（卡 id、哈希、模型名、要点），同 id 的旧行换掉；再删 `remove` 的行。写入线程落盘，不进操作日志、不可撤销。
     fn put_gists(&self, put: Vec<(Id, u64, String, String)>, remove: Vec<Id>) -> Result<(), StoreError>;
     fn op(&self, id: &str) -> Result<Option<OpRecord>, StoreError>;
-    /// 版本号大于 `rev` 的操作，从旧到新。
+    /// 版本号大于 `rev` 的操作，从旧到新；有一条读不懂就报错（撤销、回放要完整的记录）。
     fn ops_after(&self, rev: u64) -> Result<Vec<OpRecord>, StoreError>;
+    /// 同上，读不懂的跳过：只用来列出做过什么。
+    fn readable_ops_after(&self, rev: u64) -> Result<Vec<OpRecord>, StoreError>;
     /// 全部会话，从旧到新。会话和消息不进快照（量大、画面不用），按需从库里读。
     fn sessions(&self) -> Result<Vec<Session>, StoreError>;
     /// 一个会话的全部消息，按 seq 从小到大。

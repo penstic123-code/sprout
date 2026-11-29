@@ -31,6 +31,7 @@ mod keep;
 mod list;
 mod merge;
 mod move_;
+mod nest_board;
 mod patch;
 mod place;
 mod propose_card;
@@ -68,6 +69,7 @@ pub const ALL: &[&dyn Command] = &[
     &create::Create,
     &patch::Patch,
     &place::Place,
+    &nest_board::NestBoard,
     &unplace::Unplace,
     &attach::Attach,
     &move_::Move,

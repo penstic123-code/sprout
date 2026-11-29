@@ -39,7 +39,7 @@ fn bend_round_trips() {
     let snap = engine(&dir).store().snapshot();
     assert_eq!(snap.bends, before);
     let b = snap.bends.values().next().unwrap();
-    assert_eq!((b.kind.clone(), b.at), (RelationKind::Semantic("supports".into()), [0.4, -0.3]));
+    assert_eq!((b.kind.clone(), b.at), (RelationKind::Semantic("supports".into()), Some([0.4, -0.3])));
     assert_eq!(b.id(), Bend::id_of(b.from, b.to, &b.kind));
     // 弯法是布局：笔记文件里没有它。
     assert!(!notes_text(&dir).contains("0.4"));
@@ -56,6 +56,29 @@ fn bend_undoes() {
     assert!(e.store().snapshot().bends.is_empty());
     e.exec("redo", json!({ "op": op }), &ctx).unwrap();
     assert_eq!(e.store().snapshot().bends.len(), 1);
+    drop(e);
+    remove(dir);
+}
+
+/// paperdesk 在同一行记的线型线色（这一版不认识的字段）：弯、清弯法、撤销都不丢；只剩它们时那一行留着。
+#[test]
+fn bend_keeps_unknown_fields() {
+    let dir = temp("bend_rest");
+    let ctx = Ctx::new(Actor::Cli);
+    let op = bent(&engine(&dir), &ctx);
+    let db = || rusqlite::Connection::open(dir.join(".kb/kb.sqlite")).unwrap();
+    let row = || db().query_row("SELECT json FROM bend", [], |r| r.get::<_, String>(0)).unwrap();
+    let mut v: serde_json::Value = serde_json::from_str(&row()).unwrap();
+    v["style"] = json!("dashed");
+    v["tint"] = json!("#aa3300");
+    db().execute("UPDATE bend SET json=?1", [v.to_string()]).unwrap();
+    let e = engine(&dir);
+    e.exec("bend", json!({ "from": "甲", "to": "乙", "type": "supports", "at": [0.2, 0.1] }), &ctx).unwrap();
+    assert!(row().contains("\"tint\":\"#aa3300\""), "{}", row());
+    e.exec("bend", json!({ "from": "甲", "to": "乙", "type": "supports" }), &ctx).unwrap();
+    let left: serde_json::Value = serde_json::from_str(&row()).unwrap();
+    assert_eq!((left.get("at"), left["style"].as_str()), (None, Some("dashed")), "清弯法只清 at");
+    let _ = op;
     drop(e);
     remove(dir);
 }

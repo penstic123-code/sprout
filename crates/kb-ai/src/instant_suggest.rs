@@ -4,7 +4,7 @@
 //! 每张卡的建议上限、被拒绝的边不再提，都由 `suggest` 自己把关；这里只挑候选：排除自己、已合并的、已有任何关系的。
 
 use kb_command::{Ctx, Engine};
-use kb_domain::{Id, Status};
+use kb_domain::Id;
 use serde_json::json;
 
 use crate::settings::AiSettings;
@@ -43,6 +43,6 @@ pub fn run(engine: &Engine, ctx: &Ctx, created: &[Id], s: &AiSettings) -> Vec<St
 }
 
 fn candidate(snap: &kb_domain::Snapshot, id: Id, other: Id) -> bool {
-    let live = snap.nodes.get(&other).is_some_and(|n| !matches!(n.status, Status::Merged { .. }));
+    let live = snap.nodes.get(&other).is_some_and(|n| !n.status.gone());
     live && other != id && !snap.relations.iter().any(|r| (r.from == id && r.to == other) || (r.from == other && r.to == id))
 }

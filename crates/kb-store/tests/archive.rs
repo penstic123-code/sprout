@@ -10,6 +10,35 @@ use kb_domain::{Actor, Id, Store};
 use kb_store::{Core, Vault};
 use serde_json::json;
 
+/// 读不懂的日志行（别的版本写的、坏数据）：库照常打开和写入；它自己和它之前的操作不许撤销（不知道它改过什么），之后的照常撤销；库里那行一字不动。
+#[test]
+fn unreadable_op_rows_stay_and_block_only_unsafe_undo() {
+    let dir = temp("bad-row");
+    let mut core = Core::open(&dir).unwrap();
+    for i in 1..=2u128 {
+        core.apply(&op(&format!("c{i}"), vec![create(note(i, &format!("T{i}"), "正文", vec![]))])).unwrap();
+    }
+    drop(core);
+    let db = rusqlite::Connection::open(dir.join(".kb/kb.sqlite")).unwrap();
+    db.execute("UPDATE op_log SET status='pending', forward='[{\"future\":1}]' WHERE id='c2'", []).unwrap();
+    let mut core = Core::open(&dir).unwrap();
+    assert_eq!(core.apply(&op("c2", vec![])).unwrap(), 2, "读不懂的行也算做过");
+    core.apply(&op("c3", vec![create(note(3, "T3", "正文", vec![]))])).unwrap();
+    drop(core);
+    let vault = Arc::new(Vault::open(&dir).unwrap());
+    assert_eq!(vault.readable_ops_after(0).unwrap().len(), 2);
+    let e = Engine::new(vault.clone(), kb_command::Settings::load(None).unwrap());
+    let cx = Ctx::new(Actor::Cli);
+    for blocked in ["c1", "c2"] {
+        let err = e.exec("undo", json!({ "op": blocked }), &cx).unwrap_err().to_string();
+        assert!(err.contains("读不懂"), "{err}");
+    }
+    e.exec("undo", json!({ "op": "c3" }), &cx).unwrap();
+    let kept: (String, String) = db.query_row("SELECT status, forward FROM op_log WHERE id='c2'", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+    assert_eq!(kept, ("pending".to_string(), "[{\"future\":1}]".to_string()));
+    assert!(vault.snapshot().nodes.contains_key(&Id(1)));
+}
+
 #[test]
 fn undo_and_replay_before_checkpoint_fail_clearly() {
     let dir = temp("archive");

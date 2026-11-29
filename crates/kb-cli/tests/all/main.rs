@@ -8,6 +8,7 @@ mod concurrent;
 mod delete_duplicate;
 mod instant_suggest;
 mod nest;
+mod nest_board;
 mod note_clear;
 mod organize;
 mod organize_hidden;

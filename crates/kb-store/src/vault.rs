@@ -251,6 +251,10 @@ impl Store for Vault {
         self.read(|c| op_log::after(c, rev))
     }
 
+    fn readable_ops_after(&self, rev: u64) -> Res<Vec<OpRecord>> {
+        self.read(|c| op_log::readable_after(c, rev))
+    }
+
     fn sessions(&self) -> Res<Vec<Session>> {
         self.read(chat_state::sessions)
     }

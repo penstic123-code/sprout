@@ -21,7 +21,7 @@
 
 ## 数据和各处碰到的东西
 
-- `kb-domain::Bend { from, to, kind, at }`：`from`、`to`、`kind` 是关系的身份（和 `Relation::same_edge` 同一组），`at` 见坐标规则。`Bend::id()` 由这三项算出一个固定的 `Id`（FNV-1a 128 位），当表的主键和 `Change::key` 的身份——撤销冲突检测、batch 折叠都按它认。
+- `kb-domain::Bend { from, to, kind, at, rest }`：`at` 可空（自动走线）；`rest` 是这一版不认识的字段（paperdesk 在同一行记线型 `style`、线色 `tint`），原样带着进表、进操作日志、撤销，改弯法只走 `Bend::edit`，不碰它们；弯法清掉而 `rest` 不空时留下这一行。`from`、`to`、`kind` 是关系的身份（和 `Relation::same_edge` 同一组），`at` 见坐标规则。`Bend::id()` 由这三项算出一个固定的 `Id`（FNV-1a 128 位），当表的主键和 `Change::key` 的身份——撤销冲突检测、batch 折叠都按它认。
 - `Change::Bend { before, after }`：和别的改动一样带改前改后，逆操作对调，撤销重做不需要另写。
 - 快照 `Snapshot::bends`：按 `Bend::id()` 存；kb-store 打开时从表读，改动经 `Snapshot::apply` 并进来（和组件、笔迹同一条路）。
 - 表 `bend(id TEXT PRIMARY KEY, json TEXT NOT NULL)`：整条 JSON，读写和 `component`、`stroke` 同一种做法。新表只是一句 `CREATE TABLE IF NOT EXISTS`，旧库打开时自动建，不需要迁移。

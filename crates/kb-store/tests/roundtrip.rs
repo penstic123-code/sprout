@@ -190,3 +190,17 @@ fn persist_preserves_extra_column() {
     assert!(Core::open(&dir).unwrap().published().load_full().bends.is_empty());
     let _ = fs::remove_dir_all(&dir);
 }
+
+/// 废纸篓的两行和不认识的 status 值（paperdesk 写的）：读出再写出字节不变；不认识的值不被读成 draft 后写坏。
+#[test]
+fn trashed_and_unknown_status_roundtrip() {
+    let day = kb_domain::node::date_to_day("2026-11-27").unwrap();
+    assert_eq!(kb_domain::node::day_to_date(day), "2026-11-27");
+    for (status, want) in [("trashed\ntrashed_at: 2026-11-27", Some(kb_domain::Status::Trashed { at: day })), ("archived", None)] {
+        let id = Id(7);
+        let text = format!("---\nid: {id}\nkind: note\nstatus: {status}\ntitle: \"甲\"\n---\n正文\n");
+        let note = md::parse(&text, "甲").unwrap();
+        assert_eq!(want.map_or(kb_domain::Status::Draft, |w| w), note.node.status);
+        assert_eq!(md::render(&note), text);
+    }
+}

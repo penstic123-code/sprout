@@ -5,7 +5,7 @@ use std::{
     sync::{Arc, OnceLock, RwLock, Weak},
 };
 
-use kb_domain::{extract::FilePage, HiddenPair, HiddenQuery, Hit, Id, Node, Retriever, SearchMode, Snapshot, Status, StoreError, VectorStore};
+use kb_domain::{extract::FilePage, HiddenPair, HiddenQuery, Hit, Id, Node, Retriever, SearchMode, Snapshot, StoreError, VectorStore};
 
 use crate::{blocks, concepts, embedder::Embedder, fusion::rrf, nearest::{nearest, Nearest}, settings::Settings, sync, tokens};
 
@@ -86,10 +86,10 @@ impl Retriever for Retrieval {
     }
 }
 
-/// 被合并的卡不进检索：正文已经并进主卡，白板上也没有它了（design/organize.md 去重）。
+/// 被合并的卡不进检索：正文已经并进主卡，白板上也没有它了（design/organize.md 去重）；扔进废纸篓的同样（`Status::gone`）。
 /// 被取代的照常出现（白板上还在，淡化），搜索结果带着状态，AI 分得清。
 fn findable(n: &Node) -> bool {
-    !matches!(n.status, Status::Merged { .. })
+    !n.status.gone()
 }
 
 /// 种子节点沿可走的关系各扩一层，返回新邻居的 id（不含种子），最多 `limit` 个。

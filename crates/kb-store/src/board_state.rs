@@ -15,27 +15,7 @@ pub fn strokes(c: &Connection) -> Res<Vec<Stroke>> {
 }
 
 pub fn bends(c: &Connection) -> Res<Vec<Bend>> {
-    let mut st = c.prepare("SELECT json FROM bend").map_err(fail)?;
-    let texts: Vec<String> = st.query_map([], |r| r.get(0)).map_err(fail)?.collect::<rusqlite::Result<_>>().map_err(fail)?;
-    let mut out = Vec::with_capacity(texts.len());
-    for t in &texts {
-        let v: serde_json::Value = match serde_json::from_str(t) {
-            Ok(v) => v,
-            Err(e) => {
-                eprintln!("跳过坏 bend JSON：{e}");
-                continue;
-            }
-        };
-        // 别的分支（如 paperdesk）把只改了线型/线色、没弯过的线也写进 bend 表（没有 at 字段）：主分支没有线型，跳过。
-        if v.get("at").is_none_or(serde_json::Value::is_null) {
-            continue;
-        }
-        match serde_json::from_value(v) {
-            Ok(b) => out.push(b),
-            Err(e) => eprintln!("跳过无法反序列化的 bend 行：{e}"),
-        }
-    }
-    Ok(out)
+    rows(c, "SELECT json FROM bend")
 }
 
 fn rows<T: serde::de::DeserializeOwned>(c: &Connection, sql: &str) -> Res<Vec<T>> {

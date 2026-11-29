@@ -25,14 +25,14 @@ impl Command for List {
     }
 
     fn schema(&self) -> Value {
-        obj("按状态列出卡片（id、标题、状态、放在哪些白板上）；不写 status 就全列。", &[("status", one_of("只列这个状态的卡", &["draft", "confirmed"])), ("limit", integer("最多返回几张，默认 100"))], &[])
+        obj("按状态列出卡片（id、标题、状态、放在哪些白板上）；不写 status 就列全部还在的卡（已并进别的卡、扔掉的不列）。", &[("status", one_of("只列这个状态的卡", &["draft", "confirmed"])), ("limit", integer("最多返回几张，默认 100"))], &[])
     }
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
         let a: Args = parse_args(args)?;
         let s = cx.snap;
         // 按 id（= 新建顺序）排：`limit` 截掉的总是同一批，结果也每次排得一样。
-        let mut all: Vec<_> = s.nodes.values().filter(|n| a.status.is_none_or(|st| n.status == st)).collect();
+        let mut all: Vec<_> = s.nodes.values().filter(|n| a.status.map_or(!n.status.gone(), |st| n.status == st)).collect();
         all.sort_by_key(|n| n.id);
         let nodes: Vec<_> = all
             .iter()

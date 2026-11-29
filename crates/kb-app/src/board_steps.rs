@@ -113,12 +113,17 @@ pub fn lifted(snap: &Snapshot, ids: &std::collections::HashSet<Id>) -> std::coll
 /// 位移按层换算不另写：第二层的卡换算回自己的框时自然除以比例。几何和命令层同一个函数（kb-layout `space.rs`）。
 /// 卡 node（新建的是 batch 第 0 步的 "$0"，托盘拖上白板的是已有的卡 id）放在 here 空间的 pos：在框里就放进那个框，在根空间就放进 pos 落在的区域。
 pub fn place_args(snap: &Snapshot, node: Value, pos: [f64; 2], here: Option<Id>, style: Option<String>) -> Value {
+    let mut args = spot_args(snap, pos, here);
+    args["node"] = node;
+    args["style"] = json!(style);
+    args
+}
+
+/// 摆到哪：框里（parent，局部坐标）或根空间里落点所在的那块白板（region）。place、nest_board 共用。
+pub fn spot_args(snap: &Snapshot, pos: [f64; 2], here: Option<Id>) -> Value {
     match here {
-        Some(f) => json!({ "node": node, "pos": pos, "parent": f, "style": style }),
-        None => {
-            let region = snap.region_at(None, pos).map_or_else(|| json!("main"), |r| json!(r));
-            json!({ "node": node, "region": region, "pos": pos, "style": style })
-        }
+        Some(f) => json!({ "pos": pos, "parent": f }),
+        None => json!({ "pos": pos, "region": snap.region_at(None, pos).map_or_else(|| json!("main"), |r| json!(r)) }),
     }
 }
 
