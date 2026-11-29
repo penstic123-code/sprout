@@ -28,7 +28,7 @@
 ### 程序（读自 53bf9df6）
 
 - 一帧：kb-app `stage.rs` 先 `take_built` 换上后台缓存，再 `begin` 让相机飞一步，然后 `Board::frame`（kb-scene `board.rs`）出 `DrawList`。kb-ui 的控件接在后面。kb-render `Renderer::render`（`renderer.rs`）把整份清单编码成一个 vello 场景，用 `render_to_texture` 画满一张存储纹理（底色 `list.background`）。`surface.rs` 再把这张纹理拷到交换链上，egui 输入框最后叠上去。
-- 画什么：`walk.rs` 的 `run` 从当前空间出发，用一个按屏上面积排的队列一层层摊开框，上限是 `[frame] budget`。远看分三档（缩小原样 → 只剩居中标题 → 区域合成一叠，`glance.rs`、`cover.rs`）。纸张由 `sheet.rs` 画（影、面、棱，平面的）。
+- 画什么：`walk.rs` 的 `run` 从当前空间出发，用一个按屏上面积排的队列一层层摊开框，上限是 `[frame] budget`。远看分三档（缩小原样 → 只剩居中标题 → 区域合成一叠，`glance.rs`）。纸张由 `sheet.rs` 画（影、面、棱，平面的）。
 - 线：`lift.rs` 换代表；`channel.rs` 在后台按 A* 算直角走线；`bend` 表存手动弯法。
 - 镜头：`camera.rs` 的 `path` 是当前空间唯一的来源。缩放越过门槛自动进出框（`follow`），双击是飞进去（`fly_in`），Esc 和面包屑是飞出来（`fly_out`）；换层时 subboard 交叉淡化模块（主线已删） 做交叉淡化。
 - 手势：`interact.rs` 先选中才能拖，点空白是平移，Shift 拖是框选；八个手柄改大小，吸网格、吸边。右键开菜单（`board_page.rs` → `board_menu.rs`）。双击、回车打开聚焦看（`focus_view.rs`：卡飞到中间，后面一层墨色罩，不模糊）。两级浮条在 `float_bar/`，底部工具条在 `toolbar.rs`。
@@ -220,7 +220,7 @@ PD7 收尾时删代码和过期的文档句子；各包做到哪删到哪。
 
 - kb-scene：
   - `walk.rs` 的按缩放摊开（只剩"分区框一直摊开、子白板一直收起"的一次遍历）
-  - `cover.rs`（地图档一叠）
+  - 地图档一叠的画法
   - `glance.rs` 的三档
   - `sheet.rs` 画白板纸的那部分（界面的纸换 `Prim::Sheet`）
   - `paper.rs` 平铺纸纹
