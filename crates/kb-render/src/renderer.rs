@@ -114,7 +114,18 @@ use crate::{
     tiles::Tiles,
 };
 
+/// 上一次 `render` 里编码之外的部分（bench 报）。
+#[derive(Default, Clone, Copy)]
+pub struct Split {
+    /// 花在 vello `render_to_texture`（CPU 侧准备和提交）上的时间；其余是图元编码。
+    pub vello: std::time::Duration,
+    pub passes: usize,
+    /// 超过 vello 缓冲上限、整层跳过的图元数。
+    pub dropped: u32,
+}
+
 pub struct Renderer {
+    split: Split,
     vello: vello::Renderer,
     scene: Scene,
     text: TextCache,
@@ -132,7 +143,7 @@ impl Renderer {
     pub fn new(device: &wgpu::Device) -> Self {
         let opts = RendererOptions { antialiasing_support: AaSupport::area_only(), ..Default::default() };
         let vello = vello::Renderer::new(device, opts).expect("vello 初始化失败");
-        Self { vello, scene: Scene::new(), text: TextCache::default(), tiles: Tiles::default(), batch: encode::Batch::default(), scratch: encode::Scratch::default(), turns: Vec::new(), images: None, compositor: None }
+        Self { split: Split::default(), vello, scene: Scene::new(), text: TextCache::default(), tiles: Tiles::default(), batch: encode::Batch::default(), scratch: encode::Scratch::default(), turns: Vec::new(), images: None, compositor: None }
     }
 
     /// 接上知识库：Prim::Image 的 src 相对 root 读。budget 是位图缓存的字节上限。wake 在后台好一张图时调用（后台线程上），叫窗口重画。
@@ -167,6 +178,10 @@ impl Renderer {
         self.render_with_cap(device, queue, list, target, size, MAX_DRAW_INFO_WORDS);
     }
 
+    pub fn split(&self) -> Split {
+        self.split
+    }
+
     fn render_with_cap(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, list: &DrawList, target: &wgpu::TextureView, size: [u32; 2], cap: u32) -> usize {
         self.scene.reset();
         self.turns.clear();
@@ -179,6 +194,7 @@ impl Renderer {
         let mut skipped_clips: Vec<bool> = Vec::new();
         let mut passes: usize = 0;
         let mut dropped: u32 = 0;
+        let mut spent = std::time::Duration::ZERO;
 
         let flush_pass = |vello: &mut vello::Renderer,
                           scene: &mut Scene,
@@ -186,7 +202,9 @@ impl Renderer {
                           images: Option<&Images>,
                           compositor: &mut Option<Compositor>,
                           passes: &mut usize,
-                          used_words: &mut u32| {
+                          used_words: &mut u32,
+                          spent: &mut std::time::Duration| {
+            let t = std::time::Instant::now();
             batch.flush(scene);
             let comp = compositor.get_or_insert_with(|| Compositor::new(device, size));
             comp.ensure(device, size);
@@ -209,6 +227,7 @@ impl Renderer {
                 i.keep_atlas(scene);
             }
             *used_words = 4;
+            *spent += t.elapsed();
         };
 
         for p in &list.items {
@@ -236,7 +255,7 @@ impl Renderer {
                 }
                 Prim::Turn { .. } => {
                     if at_top && used_words > cap / 2 {
-                        flush_pass(&mut self.vello, &mut self.scene, &mut self.batch, self.images.as_ref(), &mut self.compositor, &mut passes, &mut used_words);
+                        flush_pass(&mut self.vello, &mut self.scene, &mut self.batch, self.images.as_ref(), &mut self.compositor, &mut passes, &mut used_words, &mut spent);
                     }
                     used_words = used_words.saturating_add(self.batch.flush(&mut self.scene));
                     encode::prim(&mut self.scene, &mut self.text, &mut self.tiles, self.images.as_mut(), &mut self.turns, &mut self.scratch, p);
@@ -254,7 +273,7 @@ impl Renderer {
                 let cost = encode::info_words(p);
                 // 顶层开启新裁剪/透明层前，若当前批已过半则先分批提交，为层内全部内容留出完整预算。
                 if at_top && used_words > 4 && (used_words > cap / 2 || used_words.saturating_add(cost) > cap) {
-                    flush_pass(&mut self.vello, &mut self.scene, &mut self.batch, self.images.as_ref(), &mut self.compositor, &mut passes, &mut used_words);
+                    flush_pass(&mut self.vello, &mut self.scene, &mut self.batch, self.images.as_ref(), &mut self.compositor, &mut passes, &mut used_words, &mut spent);
                 }
                 let over = in_skipped || used_words.saturating_add(cost) > cap;
                 skipped_clips.push(over);
@@ -280,7 +299,7 @@ impl Renderer {
             let cost = encode::info_words(p);
             if used_words.saturating_add(cost) > cap {
                 if at_top && used_words > 4 {
-                    flush_pass(&mut self.vello, &mut self.scene, &mut self.batch, self.images.as_ref(), &mut self.compositor, &mut passes, &mut used_words);
+                    flush_pass(&mut self.vello, &mut self.scene, &mut self.batch, self.images.as_ref(), &mut self.compositor, &mut passes, &mut used_words, &mut spent);
                 } else {
                     dropped += 1;
                     continue;
@@ -299,10 +318,11 @@ impl Renderer {
         }
         self.text.sweep();
         self.tiles.sweep();
+        let t = std::time::Instant::now();
         if dropped > 0 {
             eprintln!("单层图元数超过 vello 缓冲上限，嵌套层内跳过 {dropped} 个图元");
         }
-        if passes == 0 {
+        let total = if passes == 0 {
             let params = RenderParams { base_color: bg, width: size[0], height: size[1], antialiasing_method: AaConfig::Area };
             self.vello.render_to_texture(device, queue, &self.scene, target, &params).expect("vello 渲染失败");
             1
@@ -312,7 +332,9 @@ impl Renderer {
             self.vello.render_to_texture(device, queue, &self.scene, &comp.b.1, &params).expect("vello 渲染失败");
             comp.blend(device, queue, &comp.a.1, &comp.b.1, target, size);
             passes + 1
-        }
+        };
+        self.split = Split { vello: spent + t.elapsed(), passes: total, dropped };
+        total
     }
 }
 

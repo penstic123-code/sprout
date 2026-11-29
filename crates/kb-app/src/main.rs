@@ -5,6 +5,7 @@
 //!   kb-app --fake             不开知识库，画 2000 个假节点（性能测试用；--nodes 10000 改数量）
 //!   kb-app --close 5          5 秒后自动关
 //!   kb-app --fake --bench     不开窗口，按一段写好的使用过程量界面线程每帧的时间（P50 / P99 / 最大，门槛不过以 1 退出）
+//!   kb-app <库> --bench --map [--map-shots <目录>]  不开窗口，量"一张大地图"（嵌套库用 kb-cli synth layout=nested 造，bench_map.rs）
 //!   kb-app --theme <文件>     用户主题文件（默认是程序旁边的 theme.toml）
 //!   kb-app [--fake] --shots <组> <目录>  不开窗口，把一组场景画成 PNG（shots.rs 一张表；组：board / pile / edit / float / space / line / ink / chat / page / cards / inbox / list / tray / import / me / settings / home / plan / toolbar / focus / play / read）
 
@@ -52,6 +53,7 @@ mod stage;
 mod ai;
 mod background;
 mod bench;
+mod bench_map;
 mod bench_pages;
 mod board_bar;
 mod camera;
@@ -150,7 +152,7 @@ fn folder_arg(args: &[String]) -> Option<std::path::PathBuf> {
     while i < args.len() {
         match args[i].as_str() {
             "--shots" => i += 3,
-            "--close" | "--theme" | "--nodes" => i += 2,
+            "--close" | "--theme" | "--nodes" | "--map-shots" => i += 2,
             a if a.starts_with("--") => i += 1,
             a => return Some(a.into()),
         }
@@ -193,8 +195,20 @@ fn main() {
         (v.feed(), Some((engine, folder)), vault::lost_notice(&v))
     };
     if args.iter().any(|a| a == "--bench") {
+        let passed = if args.iter().any(|a| a == "--map") {
+            let snap = feed.load_full();
+            // 量的时候关掉知识库：写入线程的后台维护不能掺进帧时间。
+            drop(vault);
+            let shots = arg("--map-shots").map(std::path::PathBuf::from);
+            if let Some(dir) = &shots {
+                std::fs::create_dir_all(dir).expect("建存图目录失败");
+            }
+            bench_map::run(&snap, &files, shots.as_deref())
+        } else {
+            bench::run(&feed.load_full(), &files)
+        };
         // 门槛没过以 1 退出（scripts/perf-gate.ps1 看退出码）。
-        if !bench::run(&feed.load_full(), &files) {
+        if !passed {
             std::process::exit(1);
         }
         return;

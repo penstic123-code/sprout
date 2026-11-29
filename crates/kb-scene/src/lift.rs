@@ -62,9 +62,10 @@ pub struct Lift {
 
 impl Lift {
     /// `spaces` 是这一帧看得见的空间（当前空间、展开的框，树状图里还有被拉出来的框）；`far`：远看（合并线不拆）。
-    pub fn update(&mut self, key: Key, sp: &SpaceView, snap: &Snapshot, theme: &Theme, spaces: &[usize], far: bool) {
+    /// 返回这次重算了没有（bench 报）。
+    pub fn update(&mut self, key: Key, sp: &SpaceView, snap: &Snapshot, theme: &Theme, spaces: &[usize], far: bool) -> bool {
         if self.key.as_ref().is_some_and(|(k, s, f)| *k == key && s == spaces && *f == far) {
-            return;
+            return false;
         }
         self.key = Some((key, spaces.to_vec(), far));
         let (out, pool) = (&mut self.out, &mut self.rels);
@@ -142,6 +143,7 @@ impl Lift {
             Lifted { a: d.a, b: d.b, space: d.space, path, kind: d.kind }
         }));
         out.sort_by_key(|l| l.a);
+        true
     }
 
     /// 代表 `k` 是 a 端的线。

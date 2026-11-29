@@ -23,6 +23,33 @@ use kb_theme::{Lod, Theme};
 
 pub use hits::Hits;
 
+/// 上一帧挑了多少（bench 报，design/map.md 第 10 节）。
+#[derive(Default, Clone, Copy)]
+pub struct Probe {
+    /// 挑出来画的个数、展开的框数。
+    pub picks: usize,
+    pub opened: usize,
+    /// 这一帧换代表重算了没有。
+    pub lift_redone: bool,
+}
+
+/// 一帧里的几步，按先后。白板自己不读时钟（scripts/check-deps.ps1）：每做完一步报一声，要量时间的一方（bench）自己记。
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Phase {
+    /// 开始挑之前。
+    Begin,
+    Walk,
+    Cards,
+    /// 组件和笔迹。
+    Comps,
+    Lift,
+    Edges,
+    /// 连线之后的收尾：提议框、连接点、各层叠成一份、过渡表清扫（一帧报两次，要累加）。
+    Rest,
+    /// 命中表和编辑记号。
+    Hit,
+}
+
 use crate::{
     anchor::{self, Anchors},
     basis::Basis,
@@ -38,6 +65,13 @@ use crate::{
     walk::{self, Walk},
 };
 
+/// 报一步做完。只借这一个字段：调它的地方 `Board` 的别的字段正借着。
+fn reach(f: &mut Option<Box<dyn FnMut(Phase)>>, p: Phase) {
+    if let Some(f) = f {
+        f(p);
+    }
+}
+
 pub struct Board {
     /// 当前空间第一层的级别（编辑卡片等界面逻辑问它）。
     lod: Lod,
@@ -48,8 +82,9 @@ pub struct Board {
     hovered: Option<Id>,
     /// 这一帧画什么（walk.rs）：展开集合、各框级别、展开进度跨帧记在里面。
     walk: Walk,
-    /// 上一帧挑出来的个数（picks、展开的框），bench 报。
-    counts: (usize, usize),
+    probe: Probe,
+    /// 每做完一步调一下（`on_phase`）；平时没有。
+    phase: Option<Box<dyn FnMut(Phase)>>,
     /// 聚焦的这一圈拉到当前空间里（pick.rs）。
     pull: pick::Pull,
     /// 卡片这一遍跨帧留着的：样式过渡和几样缓存（cards.rs）。
@@ -219,7 +254,8 @@ impl Board {
             missing: Arc::default(),
             hovered: None,
             walk: Walk::default(),
-            counts: (0, 0),
+            probe: Probe::default(),
+            phase: None,
             pull: pick::Pull::default(),
             cards: cards::Cards::default(),
             edge_sel: kb_motion::Motion::default(),
@@ -264,7 +300,16 @@ impl Board {
 
     /// 上一帧挑出来画的个数和展开的框数（bench 报，design/recursive-expand.md「性能」）。
     pub fn counts(&self) -> (usize, usize) {
-        self.counts
+        (self.probe.picks, self.probe.opened)
+    }
+
+    /// 之后每帧做完一步就调 `f`（bench 量时间花在哪）。
+    pub fn on_phase(&mut self, f: impl FnMut(Phase) + 'static) {
+        self.phase = Some(Box::new(f));
+    }
+
+    pub fn probe(&self) -> Probe {
+        self.probe
     }
 
     /// 正在画的那份缓存（快照和嵌套空间下标一致；还没做好时是 None）：用空间下标的地方只收它，不把快照和下标分开传。
@@ -364,16 +409,19 @@ impl Board {
         // ── 第一步：挑出这一帧要画的（只和看得见的成正比），聚焦的这一圈另外拉进来。
         let mut picks = Vec::new();
         let mut opened = std::mem::take(&mut self.opened);
+        reach(&mut self.phase, Phase::Begin);
         let skip = self.pull.update(&cx, cull.key);
         let input = walk::Input { sp, snap, cur, view, theme, level, far: far != Far::Near, now, skip, drag: ui.drag, shift: ui.shift };
         self.walk.run(&input, &mut picks, &mut opened);
-        self.counts = (picks.len(), opened.len());
+        self.probe = Probe { picks: picks.len(), opened: opened.len(), lift_redone: false };
+        reach(&mut self.phase, Phase::Walk);
         self.pull.push(&cx, &mut picks);
         let shown = Shown::new(sp, cur, opened);
 
         // ── 第二步：画。框和卡；组件和卡同一层；笔迹压在卡上面；然后连线、提议框、连接点。
         self.drawn.reset(sp.items.len());
         let laid = self.cards.paint(&cx, cull.key, &shown, self.walk.body(), &picks, &mut self.drawn, &mut layers, &mut self.hits.foots);
+        reach(&mut self.phase, Phase::Cards);
         if ui.focus.is_none() {
             comps::paint(&cx, &shown, &mut layers.items, &mut self.hits.pills);
         } else {
@@ -394,9 +442,12 @@ impl Board {
         if ui.focus.is_none() {
             self.ink.frame(snap, sp, view, theme, ui.sketch, &shown, &member_at, &chalk, &mut layers.items);
         }
-        self.lift.update(cull.key, sp, snap, theme, &lit, far != Far::Near);
+        reach(&mut self.phase, Phase::Comps);
+        self.probe.lift_redone = self.lift.update(cull.key, sp, snap, theme, &lit, far != Far::Near);
+        reach(&mut self.phase, Phase::Lift);
         let far_t = self.cards.far_t();
         self.hits.edges = edges::paint(&cx, &self.lift, drawn, &shown, &cull.snap, &chalk, far_t, &mut self.edge_sel, &mut layers);
+        reach(&mut self.phase, Phase::Edges);
         // 提议框圈的位置不随视口变：成员往上爬到"所在空间是当前空间或展开的框"那一项（收起的框里的卡就是那个框），
         // 画出来了用这一帧的矩形，没画（在屏外）按位置估。
         let rect_of = |node: Id| {
@@ -429,9 +480,11 @@ impl Board {
             let r = rects.remove(i);
             rects.push(r);
         }
+        reach(&mut self.phase, Phase::Rest);
         self.hits.index = hit::Index::new(rects, laid.names, ui.selected);
         // 编辑记号盖在最上面：区域和文件夹的选中框、对齐线、框选框、手柄、尺寸小签。
         marks::paint(&mut items, &ui.marks, ui.selected, &self.hits.index, snap, sp, theme, dpr);
+        reach(&mut self.phase, Phase::Hit);
         // 当前框的内容缩到视口的 exit 倍以下，或者当前框没了：报退出。
         // 缩到最远（zoom_min）也退出、也不进：大框在最远时仍可能大于 exit 倍，不退就再也缩不出去（"深层摊开"卡死在第一层）；
         // 最远时不进，免得极大的框在外面又盖满视口、一退一进来回跳。
@@ -445,6 +498,7 @@ impl Board {
             });
         self.opened = shown.release();
         let animating = self.cards.sweep() | self.edge_sel.sweep() | self.pull.sweep() | self.walk.unfold.sweep() | waiting;
+        reach(&mut self.phase, Phase::Rest);
         // 仅允许通过进入按钮进入子空间，缩放放大不再自动切入子空间。
         Frame { list: DrawList { background: theme.global.background.0, items }, drag, edit: laid.edit, animating, enter: None, exit }
     }
