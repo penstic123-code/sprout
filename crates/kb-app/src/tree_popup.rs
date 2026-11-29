@@ -114,7 +114,7 @@ impl<K: Clone + Eq + Hash> TreePopup<K> {
         }
         if std::mem::take(&mut self.seek) && !searching {
             // 有重复（最近）时停在树里那一行。
-            let at = current.and_then(|c| self.rows.iter().position(|r| &r.key == c && !r.repeat));
+            let at = current.and_then(|c| self.rows.iter().enumerate().find(|(_, r)| &r.key == c && !r.repeat).map(|(k, _)| k));
             self.cursor = at.unwrap_or(0);
             self.follow = true;
         }

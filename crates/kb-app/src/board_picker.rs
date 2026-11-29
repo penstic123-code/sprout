@@ -216,7 +216,8 @@ impl BoardPicker {
             let size = [rect[2] - rect[0], rect[3] - rect[1]];
             if let Some(art) = previews.space(snap, theme, at, size, margin, d as f64) {
                 let mut prims = Vec::with_capacity(art.len() + 2);
-                prims.push(Prim::Layer { clip: rect, alpha: 1.0, transform: [1.0, 0.0, 0.0, 1.0, rect[0], rect[1]] });
+                // 裁剪框按变换前的坐标算（画面原点在左上角）。
+                prims.push(Prim::Layer { clip: [0.0, 0.0, size[0], size[1]], alpha: 1.0, transform: [1.0, 0.0, 0.0, 1.0, rect[0], rect[1]] });
                 prims.extend(art.iter().cloned());
                 prims.push(Prim::Unlayer);
                 ui.prims(prims);
