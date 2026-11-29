@@ -42,10 +42,26 @@ impl Command for Inbox {
         let over = kb_domain::prop::Query { group: Some(group), ..Default::default() };
         let q = query::resolve(cx.settings, Some("inbox"), over)?;
         let rows = query::run(cx.snap, &q, &crate::clock::today())?;
+        // 闪卡与卡包归闪卡页独立管理，不进入收集盒。
+        let keep = |id: &Id| {
+            cx.snap
+                .nodes
+                .get(id)
+                .is_some_and(|n| n.kind != kb_domain::deck::KIND && kb_domain::deck::mark(cx.snap, n).is_none())
+        };
+        let cards: Vec<Id> = rows.cards.into_iter().filter(keep).collect();
         let chars = cx.settings.inbox.text_chars;
-        let items: Vec<Value> = rows.cards.iter().map(|id| item(cx, *id, chars)).collect();
-        let groups: Vec<Value> = rows.groups.unwrap_or_default().into_iter().map(|(v, ids)| json!({ "value": v, "items": ids })).collect();
-        Ok(Plan::read(json!({ "waiting": rows.cards.len(), "items": items, "groups": groups, "boards": boards(cx.snap, &cx.settings.space.default_board) })))
+        let items: Vec<Value> = cards.iter().map(|id| item(cx, *id, chars)).collect();
+        let groups: Vec<Value> = rows
+            .groups
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|(v, ids)| {
+                let ids: Vec<Id> = ids.into_iter().filter(keep).collect();
+                (!ids.is_empty()).then(|| json!({ "value": v, "items": ids }))
+            })
+            .collect();
+        Ok(Plan::read(json!({ "waiting": cards.len(), "items": items, "groups": groups, "boards": boards(cx.snap, &cx.settings.space.default_board) })))
     }
 }
 

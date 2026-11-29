@@ -32,11 +32,90 @@ fn del_button(p: &mut Painter, c: &Col, rect: Rect) {
 
 /// 从 y 起放一张照片或音视频附件块，返回高度（含说明）。
 pub fn paint(p: &mut Painter, c: &Col, ph: &Photo, alt: &str, y: f32) -> f32 {
-    if let Some(kind @ (Media::Audio | Media::Video)) = ph.media {
+    if let Some(Media::Audio) = ph.media {
         let d = c.d;
         let [px, py] = c.r.code_pad.map(|v| v * d);
-        let tag = if kind == Media::Audio { "音频" } else { "视频" };
-        let label = if alt.is_empty() { format!("{tag} · {}", ph.name) } else { format!("{tag} · {alt} ({})", ph.name) };
+        let gap = c.r.todo_gap * d;
+        let btn_sz = c.t.body.line(d);
+        let snd = ph.src.as_deref().map(|s| c.sounds.of_src(s)).unwrap_or_default();
+        let active_playing = snd.at.is_some() && !snd.paused;
+        let title = if alt.is_empty() { ph.name.clone() } else { format!("{alt} ({})", ph.name) };
+        let time_str = match (snd.shape, snd.at) {
+            (Some(sh), Some(at)) => format!("{} / {}", crate::skins::wave::format_time(at.clamp(0.0, 1.0) * sh.secs), crate::skins::wave::format_time(sh.secs)),
+            (Some(sh), None) => crate::skins::wave::format_time(sh.secs),
+            _ => String::new(),
+        };
+        let label = if time_str.is_empty() {
+            format!("音频 · {title}")
+        } else {
+            format!("{title}   {time_str}")
+        };
+        let text_x = c.x + px + btn_sz + gap;
+        let text_w = (c.x + c.w - px - text_x).max(d);
+        let dry = std::mem::replace(&mut p.dry, true);
+        let th = text(p, &label, &c.t.body, text_x, y + py, text_w);
+        p.dry = dry;
+        let row1_h = th.max(btn_sz);
+        let track_h = c.t.small.line(d);
+        let total_h = py + row1_h + gap + track_h + py;
+        let rect = [c.x, y, c.x + c.w, y + total_h];
+        let r = (c.print.radius * d).min((rect[3] - rect[1]) / 2.0);
+        if !p.dry {
+            p.out.push(Prim::Fill { rect, radius: r, corner: sheet::corner(c.paper.corner, r, rect, p.corner_min), color: c.paper.fill2.alpha(p.opacity) });
+        }
+        frame(p, rect, c.paper.edge.color, c.paper.edge.width * d);
+        // 顶行：左侧播放/暂停圆钮 + 名称与时间
+        let btn_y = y + py + (row1_h - btn_sz) / 2.0;
+        let btn_r = [c.x + px, btn_y, c.x + px + btn_sz, btn_y + btn_sz];
+        if !p.dry {
+            crate::skins::wave::draw_play_button(p, btn_r, active_playing, c.paper.accent, c.paper.title.color, c.paper.fill);
+        }
+        text(p, &label, &c.t.body, text_x, y + py + (row1_h - th) / 2.0, text_w);
+        // 底行：波形 / 独立进度条（支持点击与横向拖动跳转进度）
+        let track_y = y + py + row1_h + gap;
+        let track_r = [c.x + px, track_y, c.x + c.w - px, track_y + track_h];
+        let tw = (track_r[2] - track_r[0]).max(1.0);
+        let cy = (track_r[1] + track_r[3]) / 2.0;
+        let frac = snd.at.unwrap_or(0.0).clamp(0.0, 1.0);
+        let knob_x = track_r[0] + tw * frac;
+        if !p.dry {
+            // 若已探测到波形峰值，沿进度条画出轻盈的小竖条波形；未探测或叠加处画出干净圆角进度轨道。
+            let peaks = snd.shape.map_or(&[][..], |s| &s.peaks[..]);
+            let rail_h = c.r.check_width * d * 2.0;
+            let rail = [track_r[0], cy - rail_h / 2.0, track_r[2], cy + rail_h / 2.0];
+            fill(p, rail, rail_h / 2.0, c.paper.edge.color);
+            if peaks.len() >= 2 {
+                let half_h = track_h / 2.0;
+                let bar_w = (c.r.check_width * d).max(1.0);
+                let n = peaks.len() - 1;
+                for (idx, pk) in peaks.iter().enumerate() {
+                    let bx = track_r[0] + tw * idx as f32 / n as f32;
+                    let bh = (pk * half_h).max(rail_h / 2.0);
+                    let col = if snd.at.is_some() && bx <= knob_x { c.paper.accent } else { c.paper.tag.color.with_alpha(0.5) };
+                    fill(p, [bx - bar_w / 2.0, cy - bh, bx + bar_w / 2.0, cy + bh], bar_w / 2.0, col);
+                }
+            }
+            if snd.at.is_some() {
+                let played = [track_r[0], cy - rail_h / 2.0, knob_x.max(track_r[0] + rail_h), cy + rail_h / 2.0];
+                fill(p, played, rail_h / 2.0, c.paper.accent);
+                let kr = rail_h;
+                fill(p, [knob_x - kr, cy - kr, knob_x + kr, cy + kr], kr, c.paper.accent);
+            }
+        }
+        if !p.dry
+            && let Some(src) = ph.src.as_ref()
+        {
+            let top_hit = [rect[0], rect[1], rect[2], track_y];
+            c.media_open.set(Some((top_hit, src.clone(), Media::Audio)));
+            c.audio_seek.set(Some((track_r, src.clone())));
+        }
+        del_button(p, c, rect);
+        return total_h;
+    }
+    if let Some(Media::Video) = ph.media {
+        let d = c.d;
+        let [px, py] = c.r.code_pad.map(|v| v * d);
+        let label = if alt.is_empty() { format!("视频 · {}", ph.name) } else { format!("视频 · {alt} ({})", ph.name) };
         let dry = std::mem::replace(&mut p.dry, true);
         let th = text(p, &label, &c.t.body, c.x + px, y + py, (c.w - px * 2.0).max(d));
         p.dry = dry;
@@ -47,6 +126,11 @@ pub fn paint(p: &mut Painter, c: &Col, ph: &Photo, alt: &str, y: f32) -> f32 {
         }
         frame(p, rect, c.paper.edge.color, c.paper.edge.width * d);
         text(p, &label, &c.t.body, c.x + px, y + py, (c.w - px * 2.0).max(d));
+        if !p.dry
+            && let Some(src) = ph.src.as_ref()
+        {
+            c.media_open.set(Some((rect, src.clone(), Media::Video)));
+        }
         del_button(p, c, rect);
         return th + py * 2.0;
     }

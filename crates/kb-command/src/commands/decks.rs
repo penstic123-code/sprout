@@ -85,6 +85,11 @@ impl Command for DecksCmd {
                 v["title"] = json!(d.title);
                 v["color"] = json!(decks.color(d.id));
                 v["parent"] = json!(d.parent);
+                if let Some(kb_domain::prop::Value::Text(cover)) = kb_domain::prop::of(cx.snap, d.id, "cover")
+                    && !cover.is_empty()
+                {
+                    v["cover"] = json!(cover);
+                }
                 v
             })
             .collect();

@@ -302,7 +302,7 @@ impl<'a> Shot<'a> {
         let pass = Pass { theme, input: &input, dpr, now: self.now, reduced: false, win: [w, h], search: None, zen: true };
         let mut busy = false;
         let page = &mut self.page;
-        let f = In { theme, snap: self.snap, win: [w, h], input: &input, root: Some(self.root), now: self.now, reduced: false, dpr, sk: &self.sk };
+        let f = In { theme, snap: self.snap, win: [w, h], input: &input, root: Some(self.root), now: self.now, reduced: false, dpr, sk: &self.sk, sounds: Default::default() };
         let (_, mut out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| busy = page.frame(ui, &f));
         self.page.handle(&out.events, theme, &mut self.sk);
         let mut list = frame.list;

@@ -107,7 +107,7 @@ fn fake(layer: &kb_reader::TextLayer) -> Snapshot {
     for (k, (n, body, rects)) in marks.into_iter().enumerate() {
         snap.nodes.insert(id(n), node(n, &format!("{} p.1", TITLES[0]), body, Status::Draft));
         snap.relations.push(Relation::new(id(n), id(0), RelationKind::Semantic(excerpt::RELATION.into())));
-        let at = Excerpt { page: Some(1), cfi: None, turn: None, rects, quote: String::new(), at: "2026-11-26".into() };
+        let at = Excerpt { page: Some(1), cfi: None, turn: None, rects, quote: String::new(), at: "2026-11-26".into(), color: None };
         snap.props.insert(id(n), vec![(excerpt::KEY.into(), at.raw())]);
         snap.instances.push(Instance { id: id(40 + n), node: id(n), region, parent: None, pos: [k as f64 * 300.0, 0.0], size: None, style: None, pad: None });
     }

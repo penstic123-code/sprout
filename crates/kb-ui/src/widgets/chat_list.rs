@@ -314,9 +314,9 @@ impl Ui<'_> {
             }
         });
         if max > 0.0 {
-            let (w, h) = (thumb.size[0] * d, geom::height(rect) * view / total);
-            let y = rect[1] + (geom::height(rect) - h) * top / max;
-            self.draw_box(id.part("scroll"), [rect[2] - w, y, rect[2], y + h], &thumb);
+            // 对话列表的滚动条贴到聊天面板最右外缘（补回面板内边距），静止自动淡出。
+            let panel_pad = self.look("chat_panel", 0).padding * d;
+            self.draw_scrollbar(id, [rect[0], rect[1], rect[2] + panel_pad, rect[3]], total, top);
         }
     }
 

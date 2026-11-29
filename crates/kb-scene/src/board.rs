@@ -374,7 +374,11 @@ impl Board {
         // ── 第二步：画。框和卡；组件和卡同一层；笔迹压在卡上面；然后连线、提议框、连接点。
         self.drawn.reset(sp.items.len());
         let laid = self.cards.paint(&cx, cull.key, &shown, self.walk.body(), &picks, &mut self.drawn, &mut layers, &mut self.hits.foots);
-        comps::paint(&cx, &shown, &mut layers.items, &mut self.hits.pills);
+        if ui.focus.is_none() {
+            comps::paint(&cx, &shown, &mut layers.items, &mut self.hits.pills);
+        } else {
+            self.hits.pills.clear();
+        }
         // 跟着卡的笔迹按成员现在的矩形重建：画了的卡用这一帧的真矩形，没画的按位置估（按 id 查，不在界面线程逐个找）。
         let drawn = &self.drawn;
         let member_at = |id: Id| {
@@ -387,7 +391,9 @@ impl Board {
         let lit: Vec<usize> = shown.spaces().collect();
         // 深色材质的框（黑板）里没挑颜色的笔迹、连线换成粉笔白：从样式缓存读，浮条悬停预览当帧生效。
         let chalk = self.cards.chalk(&cx, lit.iter().copied());
-        self.ink.frame(snap, sp, view, theme, ui.sketch, &shown, &member_at, &chalk, &mut layers.items);
+        if ui.focus.is_none() {
+            self.ink.frame(snap, sp, view, theme, ui.sketch, &shown, &member_at, &chalk, &mut layers.items);
+        }
         self.lift.update(cull.key, sp, snap, theme, &lit, far != Far::Near);
         let far_t = self.cards.far_t();
         self.hits.edges = edges::paint(&cx, &self.lift, drawn, &shown, &cull.snap, &chalk, far_t, &mut self.edge_sel, &mut layers);

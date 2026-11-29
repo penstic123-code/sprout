@@ -11,16 +11,20 @@ use std::{
 
 use crate::{
     Book, Job, Want, extract,
-    pdf::{self, Bitmap},
+    pdf::{self, Bitmap, OutlineItem, SearchHit},
     queue::{Queue, Task},
     text::TextLayer,
 };
 
 /// 文档线程的回信。错误是给人看的一句话（文件打不开、页码越界、pdfium.dll 没绑上）。
 pub enum Reply {
-    Opened { book: Book, sizes: Result<Vec<[f32; 2]>, String> },
+    Opened { book: Book, sizes: Result<Vec<[f32; 2]>, String>, outline: Vec<OutlineItem> },
     Page { want: Want, image: Result<Bitmap, String> },
     Text { want: Want, layer: Result<TextLayer, String> },
+    /// 框选区域高清截图回信。
+    Cropped { token: u64, image: Result<Bitmap, String> },
+    /// 书内搜索回信。
+    Searched { token: u64, query: String, hits: Result<Vec<SearchHit>, String> },
     /// `Job::Hash`：文件内容哈希和算哈希时的大小、修改时间。
     Hashed { want: Want, file: Result<(u64, kb_domain::extract::FileStamp), String> },
     /// `Job::Pages`：页数。
@@ -35,6 +39,8 @@ enum Msg {
     Join(usize, Sender<Reply>, Wake),
     Open(usize, Book),
     Want(usize, Vec<Want>),
+    Crop { client: usize, token: u64, book: Book, page: u32, rect: [f32; 4], side: u32 },
+    Search { client: usize, token: u64, book: Book, query: String },
     Leave(usize),
 }
 
@@ -79,6 +85,16 @@ impl Client {
         self.send(Msg::Want(self.id, list));
     }
 
+    /// 裁剪渲染一页 PDF 的指定矩形区域，不被 `want` 替换，完成后回 `Reply::Cropped`。
+    pub fn crop(&self, token: u64, book: Book, page: u32, rect: [f32; 4], side: u32) {
+        self.send(Msg::Crop { client: self.id, token, book, page, rect, side });
+    }
+
+    /// 在整本 PDF 里搜索关键词，完成后回 `Reply::Searched`。
+    pub fn search(&self, token: u64, book: Book, query: String) {
+        self.send(Msg::Search { client: self.id, token, book, query });
+    }
+
     /// 发不出去只会是文档线程 panic 没了：回信不再来，页面停在空纸，不拖垮调用方。
     fn send(&self, m: Msg) {
         self.tx.send(m).ok();
@@ -108,20 +124,42 @@ fn run(dll_dir: &std::path::Path, rx: Receiver<Msg>) {
         } else {
             None
         };
+        let mut urgent: Vec<Msg> = Vec::new();
         for m in first.into_iter().chain(rx.try_iter()) {
             match m {
                 Msg::Join(c, tx, wake) => drop(routes.insert(c, (tx, wake))),
                 Msg::Open(c, book) => queue.open(c, book),
                 Msg::Want(c, list) => queue.want(c, list),
+                Msg::Crop { .. } | Msg::Search { .. } => urgent.push(m),
                 Msg::Leave(c) => {
                     routes.remove(&c);
                     queue.leave(c);
                 }
             }
         }
+        // 截图与书内搜索属于用户即时交互，优先立刻响应，不排在预取队列后面。
+        for u in urgent {
+            let (client, reply) = match u {
+                Msg::Crop { client, token, book, page, rect, side } => (client, Reply::Cropped { token, image: with(&mut docs, |d| d.crop(&book, page, rect, side)) }),
+                Msg::Search { client, token, book, query } => {
+                    let hits = with(&mut docs, |d| d.search(&book, &query));
+                    (client, Reply::Searched { token, query, hits })
+                }
+                _ => continue,
+            };
+            if let Some((tx, wake)) = routes.get(&client)
+                && tx.send(reply).is_ok()
+            {
+                wake();
+            }
+        }
         let Some(task) = queue.pop() else { continue };
         let (client, reply) = match task {
-            Task::Open(c, book) => (c, Reply::Opened { sizes: with(&mut docs, |d| d.sizes(&book)), book }),
+            Task::Open(c, book) => {
+                let sizes = with(&mut docs, |d| d.sizes(&book));
+                let outline = if sizes.is_ok() { docs.as_mut().map_or_else(|_| Vec::new(), |d| d.outline(&book)) } else { Vec::new() };
+                (c, Reply::Opened { sizes, outline, book })
+            }
             Task::Do(c, want) => match want.job {
                 Job::Render { side, tile } => (c, Reply::Page { image: with(&mut docs, |d| d.render(&want.book, want.page, side, tile)), want }),
                 Job::Text => (c, Reply::Text { layer: with(&mut docs, |d| d.text(&want.book, want.page)), want }),

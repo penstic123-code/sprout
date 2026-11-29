@@ -68,6 +68,8 @@ pub enum Effect {
     Go(Opens),
     /// 阅读页分屏下原地切换右侧白板（不关闭当前阅读页盖层，自动适配右半区视口）。
     PanBoard(kb_domain::board::Space),
+    /// 阅读页点击「本书白板」：唤起 / 切换可缩放的独立书籍白板弹窗（不在主白板上时）。
+    OpenBookBoard { title: String, region: Option<Id> },
     /// 视图标题行的翻页（`Views::step`）。
     Page(Id, Nav),
     /// 视图的点亮一串（`Views::set_focus`）：（视图组件，点亮的目标）。

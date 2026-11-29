@@ -13,7 +13,7 @@ mod gutter;
 pub mod mark;
 mod numeral;
 mod quote_mark;
-mod wave;
+pub mod wave;
 
 pub use wave::{Shape, Shapes, Sound, Sounds};
 

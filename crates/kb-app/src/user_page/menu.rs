@@ -56,7 +56,7 @@ impl BlockMenu {
             return;
         };
         // 单列只保留最常用、不会切完变空白的几种；每项一次写全 source / show / query / columns / fields / limit，彻底清掉旧配置。
-        let items: [(&str, Icon, Show, Value); 5] = [
+        let items: [(&str, Icon, Show, Value); 3] = [
             (
                 "最近卡片",
                 Icon::History,
@@ -67,34 +67,6 @@ impl BlockMenu {
                     "show": "gallery",
                     "limit": 6,
                     "columns": [],
-                    "fields": {},
-                    "query": { "sort": [{ "key": "updated", "desc": true }] }
-                }),
-            ),
-            (
-                "全部卡片",
-                Icon::Doc,
-                Show::List,
-                json!({
-                    "title": "全部卡片",
-                    "source": "cards",
-                    "show": "list",
-                    "limit": 0,
-                    "columns": [],
-                    "fields": {},
-                    "query": { "sort": [{ "key": "updated", "desc": true }] }
-                }),
-            ),
-            (
-                "表格列表",
-                Icon::Rows,
-                Show::Table,
-                json!({
-                    "title": "表格列表",
-                    "source": "cards",
-                    "show": "table",
-                    "limit": 0,
-                    "columns": ["due", "done"],
                     "fields": {},
                     "query": { "sort": [{ "key": "updated", "desc": true }] }
                 }),

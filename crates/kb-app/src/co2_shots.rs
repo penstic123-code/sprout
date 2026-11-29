@@ -73,7 +73,7 @@ pub fn run(c: &Env) {
     let snap = Arc::new(b.snap);
     let peaks = (0..theme.wave.points as usize).map(|i| ((i as f32 * 0.37).sin() * 0.5 + 0.5) * (0.35 + 0.65 * ((i as f32 * 0.07).sin().abs()))).collect();
     let shapes: Shapes = [(Arc::from("files/鸟叫.m4a"), Shape { peaks, secs: 192.0 })].into();
-    let ui = || Ui { sound: Sounds { shapes: Some(&shapes), playing: Some(("files/鸟叫.m4a", 0.4)) }, ..plain(None) };
+    let ui = || Ui { sound: Sounds { shapes: Some(&shapes), playing: Some(("files/鸟叫.m4a", 0.4, false)) }, ..plain(None) };
 
     let mut s = Shooter::new(&snap, dir);
     s.images(root);

@@ -12,13 +12,14 @@ pub struct Book {
     pub file: String,
 }
 
-/// 书上的一处标记：哪张摘录、第几页（从 0 数，文档线程的页码）、页面坐标的矩形；framed = 框的区域（四角裁切线），否则下划线。
+/// 书上的一处标记：哪张摘录、第几页（从 0 数，文档线程的页码）、页面坐标的矩形；framed = 框的区域，否则文字摘录；color = MarginNote 标注色名。
 #[derive(Clone, Debug, PartialEq)]
 pub struct Mark {
     pub node: Id,
     pub page: u32,
     pub rects: Vec<[f32; 4]>,
     pub framed: bool,
+    pub color: Option<String>,
 }
 
 /// 库里的书，最近摘过的在前（还没有"读到哪"的时间时用最后一张摘录的时间；没摘过的按书卡新旧）。
@@ -53,7 +54,7 @@ pub fn marks(snap: &Snapshot, book: Id) -> Vec<Mark> {
         .filter_map(|node| {
             let at = Excerpt::of(snap.props.get(&node)?)?;
             let framed = media::first(&snap.nodes[&node].body).is_some();
-            Some(Mark { node, page: at.page?.checked_sub(1)?, rects: at.rects, framed })
+            Some(Mark { node, page: at.page?.checked_sub(1)?, rects: at.rects, framed, color: at.color })
         })
         .collect()
 }

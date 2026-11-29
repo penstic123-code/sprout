@@ -49,6 +49,7 @@ kraft_grain = "#8A6440"
 graph_blue  = "#EEF4FA"
 rule_blue   = "#8FB0CC"
 rule_red    = "#E39B95"
+link_blue   = "#2B6CB0"   # 相关链接文字（编辑页底部、聚焦看背面）
 # ── 墨：暖一点的软黑，和桌面、影同一个温度
 ink        = "#2A2724"
 ink2       = "#403C37"
@@ -813,7 +814,7 @@ butter = "sun"
 # region_styles：[frame.look.*]（第一格"托盘"是 [frame] 本身）；pads：框的留白几档（"⋯"里的"留白"，tier = 命令设置 [space] pads 的下标，不写 = 标准）；sample：选项胶囊里的样字；face_cols：卡面面板每行几格；cell：选项格大小；heading_scale：标题样字放大倍数；names：选项底下的短名字（顺序同对应名单，style 在最前多一格"托盘"）；dup_offset：复制错开多少（世界单位）。
 [float_bar]
 colors        = ["coral", "sun", "lime", "green", "teal", "sky", "violet"]
-faces         = ["plain", "tint", "sticky", "stock", "kraft", "grid", "graph", "lined", "index", "dots", "dark"]
+faces         = ["plain", "sticky", "kraft", "grid", "lined", "index", "dots", "dark"]
 borders       = ["none", "thin", "thick"]
 headings      = ["none", "mark", "line", "tab"]
 decors        = ["card", "header-band", "quote-frame", "code", "todo"]
@@ -1671,9 +1672,11 @@ stroke = { color = "$clear" }
 # 滚动条：size[0] 是粗细。
 [ui.scroll]
 size    = [3, 0]
-radius  = "$r_paper"
-fill    = "$ink3"
-opacity = "$o_half"
+band    = "$s48"
+radius  = "$r_pill"
+padding = "$s2"
+fill    = "$ink25"
+opacity = 1
 scale   = 1
 
 [ui.divider]
@@ -3645,7 +3648,7 @@ heading = { size = "$u_head", weight = "$w_medium", color = "$paper_ink", opacit
 body    = { size = "$t_read", weight = "$w_regular", color = "$paper_ink2", opacity = 1, line_height = 1.95, font = "$font_body" }
 quote   = { size = "$t_quote", weight = "$w_regular", color = "$paper_ink", opacity = 1, line_height = 1.8, font = "$font_body" }
 small   = { size = "$t_meta", weight = "$w_regular", color = "$paper_ink3", opacity = 1, line_height = 1.6, font = "$font_body" }
-rel     = { size = "$t_meta", weight = "$w_regular", color = "$paper_ink2", opacity = 1, line_height = 2.1, font = "$font_body" }
+rel     = { size = "$t_meta", weight = "$w_regular", color = "$link_blue", opacity = 1, line_height = 2.1, font = "$font_body" }
 code    = { size = "$u_ctrl", weight = "$w_regular", color = "$paper_ink2", opacity = 1, line_height = 1.9, font = "$font_mono" }
 done    = { size = "$t_read", weight = "$w_regular", color = "$paper_ink3", opacity = 1, line_height = 1.95, font = "$font_body" }
 # 聚焦看（kb-app focus_view.rs，ui-redesign.md「白板编辑规矩」聚焦看）：卡宽 card_w（窄窗两边各留 side），高随内容、最高白板的 max_h；
@@ -3694,7 +3697,7 @@ heading = { size = "$t_title", weight = "$w_medium", color = "$paper_ink", opaci
 body    = { size = "$t_focus", weight = "$w_regular", color = "$paper_ink2", opacity = 1, line_height = 1.85, font = "$font_body" }
 quote   = { size = "$t_read", weight = "$w_regular", color = "$paper_ink", opacity = 1, line_height = 1.8, font = "$font_body" }
 small   = { size = "$t_meta", weight = "$w_regular", color = "$paper_ink3", opacity = 1, line_height = 1.6, font = "$font_body" }
-rel     = { size = "$t_focus", weight = "$w_regular", color = "$paper_ink2", opacity = 1, line_height = 2.1, font = "$font_body" }
+rel     = { size = "$t_focus", weight = "$w_regular", color = "$link_blue", opacity = 1, line_height = 2.1, font = "$font_body" }
 code    = { size = "$u_ctrl", weight = "$w_regular", color = "$paper_ink2", opacity = 1, line_height = 1.9, font = "$font_mono" }
 done    = { size = "$t_focus", weight = "$w_regular", color = "$paper_ink3", opacity = 1, line_height = 1.85, font = "$font_body" }
 # 沉浸编辑页的纸：全屏最亮的面，圆角 l，e2（kb-scene page/ 画，样子按 kb-ui 部件取）。

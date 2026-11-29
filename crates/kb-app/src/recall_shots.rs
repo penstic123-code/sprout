@@ -124,6 +124,7 @@ fn fake() -> (Decks, HashMap<(DeckKey, usize), Vec<Card>>) {
         key: (n > 0).then(|| id(n)),
         title: title.into(),
         color: color.into(),
+        cover: None,
         parent: None,
         total,
         due,

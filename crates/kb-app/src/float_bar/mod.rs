@@ -246,7 +246,15 @@ impl FloatBar {
         let sep = pad * 2.0;
         let run = |n: usize, w: f32| w * n as f32 + pad * n.saturating_sub(1) as f32;
         let grid = match self.level {
-            Some(Group::Face) => Some(panel::face_panel(opts_len, theme.float_bar.face_cols as usize, cell, ui.palette_size(&pal_row), cap, pad, sep)),
+            Some(Group::Face) => {
+                let cur_face = match self.held.as_ref() {
+                    Some((PatchEdit::Face(f), _)) => f.as_deref(),
+                    _ => self.sel.face.as_ref().and_then(Option::as_deref),
+                };
+                let tintable = !matches!(cur_face, Some("kraft" | "dark"));
+                let (pal_sz, hue_sz) = if tintable { (Some(ui.palette_size(&pal_row)), Some(cap)) } else { (None, None) };
+                Some(panel::face_panel(opts_len, theme.float_bar.face_cols as usize, cell, pal_sz, hue_sz, pad, sep))
+            }
             Some(Group::Style) => {
                 let (pal_sz, hue_sz) = match style_color {
                     kb_theme::FrameColor::Palette => (Some(ui.palette_size(&pal_row)), Some(cap)),

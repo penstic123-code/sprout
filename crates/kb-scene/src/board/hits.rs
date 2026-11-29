@@ -48,6 +48,21 @@ impl Hits {
             .and_then(|(_, f)| f.checks.iter().find(|(_, r)| contains(*r, p)).map(|&(i, _)| (top, i)))
     }
 
+    /// 屏幕点落在最上面那张卡的音视频播放/暂停钮上：那张卡的实例 id。
+    pub fn play_at(&self, p: Point) -> Option<Id> {
+        let top = self.index.top(p)?;
+        self.foots.iter().find(|(id, f)| *id == top && f.play.is_some_and(|r| contains(r, p))).map(|(id, _)| *id)
+    }
+
+    /// 屏幕点落在最上面那张录音卡的可拖动波形条上：（实例 id，波形条屏幕矩形）。
+    pub fn wave_at(&self, p: Point) -> Option<(Id, Rect)> {
+        let top = self.index.top(p)?;
+        self.foots
+            .iter()
+            .find(|(id, _)| *id == top)
+            .and_then(|(_, f)| f.wave.filter(|r| contains(*r, p)).map(|r| (top, r)))
+    }
+
     /// 屏幕点落在悬停那张卡（或子白板）的某个连接点上：（实例 id，四边下标 0..4，连接点）。
     pub fn anchor_at(&self, p: Point) -> Option<(Id, usize, Point)> {
         let a = self.anchors.as_ref()?;

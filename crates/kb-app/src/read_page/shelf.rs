@@ -15,7 +15,7 @@ use kb_theme::{ReadRule, Rgba, Theme};
 use kb_ui::{Event, Flags, Ui, id::Id as UiId};
 
 use super::Book;
-use crate::{image_pick::Pick, ops::Request, overlays::PageIn, progress_row, transfer::{Kind, Phase}};
+use crate::{image_pick::Pick, interact::DOUBLE_CLICK, ops::Request, overlays::PageIn, progress_row, transfer::{Kind, Phase}};
 
 fn id(part: &str) -> UiId {
     UiId::new("read_shelf").part(part)
@@ -23,14 +23,18 @@ fn id(part: &str) -> UiId {
 
 #[derive(Default)]
 pub struct Shelf {
-    /// 封面朝前的那本（None = 最近读的那本）。
+    /// 最近打开过的书（供外部回书架时记住）。
     pub front: Option<Id>,
+    /// 当前悬停翻开封面的那本（默认 None = 全部书脊朝前）。
+    hovered: Option<Id>,
+    /// 上一次点击（书 id、时刻），用于识别双击打开。
+    last_click: Option<(Id, f64)>,
+    /// 这一帧双击触发要打开的书。
+    opened: Option<Id>,
     /// 每本书此刻的 [宽, 抽出, 0, 0]（逻辑像素）：转身和悬停只在这里过渡。
     motion: Motion<[f32; 4]>,
-    /// 上一帧每本书的矩形（点哪本按它认）。
+    /// 上一帧每本书的矩形（点哪本、悬停哪本按它认）。
     rects: Vec<(Id, Rect)>,
-    /// 这一帧封面下的钮打开的是哪本。
-    button: Option<Id>,
     /// 加书的选文件框（选完由 `take` 交出文件，ReadPage 发导入）。
     pick: Pick<Vec<PathBuf>>,
     /// 这一帧要发的命令（× 停掉导入）。
@@ -72,20 +76,26 @@ impl Shelf {
     /// 摆、画书架；返回还要不要接着画。counts：每本的页数（还没打开是 0，书脊取最窄）。
     pub fn frame(&mut self, ui: &mut Ui, f: &PageIn, books: &[Book], counts: &[usize]) -> bool {
         let (r, d, theme) = (&f.theme.ui.read, f.dpr, f.theme);
-        let front = self.front.filter(|id| books.iter().any(|b| b.id == *id)).or(books.first().map(|b| b.id));
         self.motion.reduced = f.reduced;
-        let (turn, hover) = (theme.transition("read_turn"), theme.transition("hover"));
-        let pointer = f.input.pointer;
-        // 悬停按上一帧的矩形认（这一帧的位置要等抽出算完才有）。
-        let over = pointer.and_then(|p| self.rects.iter().find(|(_, rc)| contains(*rc, p)).map(|(id, _)| *id));
+        let turn = theme.transition("read_turn");
+        let pointer = f.input.pointer.filter(|&p| ui.top(p) == crate::layers::COVER);
+        // 悬停防抖：只要指针还停在当前正翻开的那本书上（含转身期间），保持它朝前，移开才切换或转回书脊。
+        let over = pointer.and_then(|p| {
+            if let Some(cur) = self.hovered
+                && self.rects.iter().any(|&(id, rc)| id == cur && contains(rc, p))
+            {
+                return Some(cur);
+            }
+            self.rects.iter().find(|(_, rc)| contains(*rc, p)).map(|(id, _)| *id)
+        });
+        self.hovered = over.filter(|id| books.iter().any(|b| b.id == *id));
         let mut sizes = Vec::new();
         let mut turns = Vec::new();
         for (b, &n) in books.iter().zip(counts) {
             let (spine, tall, cover) = dims(r, b.id, n);
-            let open = Some(b.id) == front;
-            let target = [if open { cover } else { spine }, if over == Some(b.id) && !open { r.lift } else { 0.0 }, 0.0, 0.0];
-            let spec = if self.motion.rest(f.now, target) { hover } else { turn };
-            let [w, lift, ..] = self.motion.drive(b.id.0 as u64, target, spec, f.now);
+            let open = self.hovered == Some(b.id);
+            let target = [if open { cover } else { spine }, if open { r.lift } else { 0.0 }, 0.0, 0.0];
+            let [w, lift, ..] = self.motion.drive(b.id.0 as u64, target, turn, f.now);
             // 转到哪儿了（0 = 书脊，1 = 封面）：错切和换画法按它。
             turns.push(((w - spine) / (cover - spine)).clamp(0.0, 1.0));
             sizes.push([w * d, tall * d, lift * d]);
@@ -133,22 +143,28 @@ impl Shelf {
             paint(ui, theme, b, rects[k], turns[k], bg, d);
         }
 
-        // 封面下：页数 + 唯一的钮，转身过 60% 才出。
-        self.button = None;
-        if let Some(k) = books.iter().position(|b| Some(b.id) == front).filter(|&k| turns[k] > 0.6) {
+        // 悬停转成封面朝前时，底下只留轻量的页数提示（去掉「开始读」钮，改为双击任意书直接打开）。
+        if let Some(k) = books.iter().position(|b| Some(b.id) == self.hovered).filter(|&k| turns[k] > 0.6) {
             let c = rects[k];
-            let [bw, bh] = theme.ui_style("read_open", &[]).size.map(|v| v * d);
+            let bh = theme.ui_style("read_open", &[]).size[1] * d;
             let y = c[3] + r.bar_gap * d;
-            ui.label([c[0], y, c[0] + bw, y + bh], &r.total.replace("{}", &counts[k].to_string()), "read_count");
-            ui.button_as(id("open"), [c[2] - bw, y, c[2], y + bh], Some(kb_ui::Icon::Book), &r.start, "read_open", Flags::default());
-            self.button = Some(books[k].id);
+            let label = format!("{} · 双击阅读", r.total.replace("{}", &counts[k].to_string()));
+            ui.label([c[0], y, c[2], y + bh], &label, "read_count");
         }
         ui.claim(f.area);
-        // 点一本：转成封面朝前（松手时还在同一本上）。
-        if f.input.released
-            && let Some(id) = over.filter(|_| pointer.is_some_and(|p| ui.top(p) == crate::layers::COVER))
+        // 双击一本书直接打开阅读。
+        if f.input.pressed
+            && let Some(id) = over
         {
-            self.front = Some(id);
+            if let Some((prev, at)) = self.last_click
+                && prev == id
+                && (f.now - at) <= DOUBLE_CLICK.as_secs_f64()
+            {
+                self.opened = Some(id);
+                self.last_click = None;
+            } else {
+                self.last_click = Some((id, f.now));
+            }
         }
         self.motion.sweep()
     }
@@ -163,7 +179,7 @@ impl Shelf {
         self.pick.take().filter(|f| !f.is_empty())
     }
 
-    /// 加书钮点了开选书框；封面下的钮点了：返回要打开的书。
+    /// 加书钮点了开选书框；双击书返回要打开的书。
     pub fn handle(&mut self, events: &[Event], import: &Phase) -> Option<Id> {
         if events.iter().any(|e| matches!(*e, Event::Clicked(i) if i == id("add"))) {
             self.pick_books();
@@ -175,7 +191,7 @@ impl Shelf {
                 self.clear_import = true;
             }
         }
-        events.iter().any(|e| matches!(*e, Event::Clicked(i) if i == id("open"))).then_some(self.button).flatten()
+        self.opened.take()
     }
 }
 

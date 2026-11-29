@@ -83,6 +83,8 @@ pub enum Request {
     Read(&'static str, Value),
     /// 带代际标签的只读命令：回复原样带回 tag，避免旧会话 / 旧版本异步回包污染或越界。
     ReadTagged(&'static str, Value, u64),
+    /// 把截图 PNG 字节存入 `files/` 后执行 `excerpt`（阅读页框选摘录真正截图）。
+    ExcerptImage { name: String, png: Vec<u8>, args: Value },
     /// 页面要的一个写命令（闪卡复习的 review、改评前的 undo，收集盒的 place、undo、batch）：记成一次动作（可撤销），回答原样回 Read（失败是 Null）。
     Act(&'static str, Value),
     /// 带代际标签的写命令：回复原样带回 tag。
@@ -117,6 +119,8 @@ pub enum Request {
     Restyle { ids: std::collections::HashSet<Id>, edit: kb_theme::PatchEdit },
     /// 白板封面选择本地图片：先导入到库内 files/，再把 `cover = "files/<名>"` 写进这些框实例的样式覆盖（一次撤销）。
     SetCover { ids: std::collections::HashSet<Id>, file: PathBuf },
+    /// 闪卡卡包封面选择本地图片：导入到库内 files/，再把 `cover` 写进卡包笔记属性（一次撤销）。
+    SetDeckCover { deck: Id, file: PathBuf },
     /// 视图里点了方框、或把卡拖进视图松手（design/views.md）：这些卡（节点 id）各写这些属性（属性名，frontmatter 写法的值）。
     /// 一个 batch 的 set_property，一次动作，可撤销。
     SetProps { nodes: Vec<Id>, props: Vec<(String, String)> },
@@ -472,6 +476,19 @@ impl Worker {
             Request::Search(q) => return Reply::Found(q.clone(), self.search(&q), self.search_chats(&q)),
             Request::Read(name, args) => return Reply::Read(name, self.run(name, args).unwrap_or_default(), 0),
             Request::ReadTagged(name, args, tag) => return Reply::Read(name, self.run(name, args).unwrap_or_default(), tag),
+            Request::ExcerptImage { name, png, mut args } => match self.engine.store().import_file(Import::Bytes { name: &name, data: &png }) {
+                Ok(imported) => {
+                    if let Some(obj) = args.as_object_mut() {
+                        obj.remove("text");
+                        obj.insert("image".into(), json!(imported));
+                    }
+                    return Reply::Read("excerpt", self.act("excerpt", args).unwrap_or_default(), 0);
+                }
+                Err(e) => {
+                    eprintln!("保存框选截图失败：{e}");
+                    return Reply::Read("excerpt", Value::Null, 0);
+                }
+            },
             Request::Act(name, args) => return Reply::Read(name, self.act(name, args).unwrap_or_default(), 0),
             Request::ActTagged(name, args, tag) => return Reply::Read(name, self.act(name, args).unwrap_or_default(), tag),
             Request::Stats => {
@@ -518,6 +535,13 @@ impl Worker {
                     return Reply::Restyled { skipped };
                 }
                 Err(e) => eprintln!("导入白板封面图片失败：{e}"),
+            },
+            Request::SetDeckCover { deck, file } => match self.engine.store().import_file(Import::Path(&file)) {
+                Ok(imported) => {
+                    let src = format!("{}/{imported}", media::FILES_DIR);
+                    self.act("set_property", json!({ "node": deck, "key": "cover", "value": src }));
+                }
+                Err(e) => eprintln!("导入卡包封面图片失败：{e}"),
             },
             Request::Bend { from, to, ty, at } => _ = self.act("bend", json!({ "from": from, "to": to, "type": ty, "at": at })),
             Request::Accept { message, index } => {

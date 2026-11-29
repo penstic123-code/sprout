@@ -173,7 +173,11 @@ impl BoardPage {
             }
         }
         if let Some(q) = self.search.due() {
-            cx.out.send(Request::Search(q));
+            if self.search.flashcards_only {
+                self.search.search_flashcards(q, cx.snap, cx.theme);
+            } else {
+                cx.out.send(Request::Search(q));
+            }
         }
         // 新对话的活跃区域只在真发消息时算（扫全部根实例）；聊天栏宽度按点之前的算。
         let (side, snap) = (self.board_area(cx)[0], cx.snap);
@@ -184,7 +188,15 @@ impl BoardPage {
             match it {
                 Intent::Focus(region) => self.focus_region(cx, region),
                 Intent::Jump(node) => self.jump(cx, node),
-                Intent::Demo(board) => _ = self.open_board(cx, board),
+                Intent::Demo(board) => {
+                    if crate::demo_popup::is_demo_board(cx.snap, board) {
+                        self.demo_popup.open(Some(board));
+                    } else {
+                        self.demo_popup.close();
+                        _ = self.open_board(cx, board);
+                    }
+                }
+                Intent::OpenTarget(target) => self.open_target(cx, target),
                 Intent::Step { board, cards } => self.show_step(cx, board, &cards),
                 Intent::Send(_) | Intent::Keep(..) => unreachable!("finish 已经发走"),
             }

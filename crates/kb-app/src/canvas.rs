@@ -131,6 +131,8 @@ impl BoardPage {
             if let Some(inst) = board.index().top(pf).or_else(from_pill) {
                 self.gesture.selected = [inst].into();
                 self.spot.enter(inst, snap, theme, h);
+            } else {
+                self.spot.exit();
             }
             return;
         }
@@ -149,6 +151,28 @@ impl BoardPage {
             {
                 self.apply(cx, e);
                 return;
+            }
+            // 音视频卡片上的播放/暂停钮：点它直接播放或暂停。
+            if let Some(inst) = board.hits().play_at(pf)
+                && let Some(root) = l.surface.root.as_deref()
+                && let Some(node) = snap.instance(inst).and_then(|i| snap.nodes.get(&i.node))
+                && let Some((src, m)) = kb_domain::media::first(&node.body).filter(|(_, m)| *m != Media::Image)
+                && self.player.play_file(root, &src, m)
+            {
+                return;
+            }
+            // 白板录音卡波形条：点击立即跳转到对应进度，按住横向拖动可实时快进/倒退。
+            if let Some((inst, rect)) = board.hits().wave_at(pf)
+                && let Some(root) = l.surface.root.as_deref()
+                && let Some(node) = snap.instance(inst).and_then(|i| snap.nodes.get(&i.node))
+                && let Some((src, Media::Audio)) = kb_domain::media::first(&node.body)
+                && let Some(shape) = self.probe.shapes().get(src.as_str())
+            {
+                let frac = ((pf[0] - rect[0]) / (rect[2] - rect[0]).max(1.0)).clamp(0.0, 1.0);
+                if self.player.seek_file(root, &src, frac, shape.secs) {
+                    self.scrub = Some((src.into(), rect, shape.secs));
+                    return;
+                }
             }
             // 卡片上的待办方框：直接切换完成态（走 Rewrite，可撤销）。
             if let Some((inst, idx)) = board.hits().check_at(pf)
@@ -213,6 +237,9 @@ impl BoardPage {
     }
 
     pub fn release(&mut self, cx: &mut Cx) {
+        if self.scrub.take().is_some() {
+            return;
+        }
         let Some(l) = cx.live.as_deref_mut() else { return };
         self.pressure = 1.0;
         if let Some(done) = self.sketch.release(cx.snap, l.stage.camera.here(), &l.stage.board, &l.stage.view, cx.theme) {

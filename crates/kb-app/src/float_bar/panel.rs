@@ -13,9 +13,9 @@ pub struct Panel {
     pub hue: Option<Rect>,
 }
 
-/// 卡面面板：faces 格按 cols 换行，下面固定带一行颜色 + 自选色入口。
-pub fn face_panel(faces: usize, cols: usize, cell: [f32; 2], pal: [f32; 2], hue: [f32; 2], pad: f32, sep: f32) -> Panel {
-    grid_panel(faces, cols, cell, Some(pal), Some(hue), pad, sep)
+/// 卡面面板：faces 格按 cols 换行，可改色卡面下面带一行颜色 + 自选色入口。
+pub fn face_panel(faces: usize, cols: usize, cell: [f32; 2], pal: Option<[f32; 2]>, hue: Option<[f32; 2]>, pad: f32, sep: f32) -> Panel {
+    grid_panel(faces, cols, cell, pal, hue, pad, sep)
 }
 
 /// 子白板风格面板：styles 格排一行；支持改色时下面动态展开一行颜色（完整调色板带自选色入口，黑板三档深色不带自选色，固定材质不展开颜色行）。

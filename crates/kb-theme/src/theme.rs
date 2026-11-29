@@ -953,7 +953,40 @@ impl Theme {
             .chain(base.iter().copied())
             .chain([instance, status].into_iter().flatten())
             .chain(states.iter().filter_map(|s| self.state.get(*s)));
-        Look { style: self.resolve(layers), skin }
+        let mut style = self.resolve(layers);
+        // 卡片显式选了纸色（instance.tint）：
+        // 1) 普通卡面与纸纹卡面（plain / grid / lined / index / dots）直接把纸底色染成淡彩 @tint；
+        // 2) 若未单独设 hl_tint，标题荧光笔 / 下划线 / 页签仍跟区域/默认色走，不随纸色乱变。
+        if let Some(inst_tint) = instance.and_then(|i| i.tint.as_deref()) {
+            let face = base.iter().copied().chain(instance).filter_map(|p| p.face.as_deref()).last().unwrap_or("plain");
+            if matches!(face, "plain" | "grid" | "lined" | "index" | "dots")
+                && let Some(c) = self.family(inst_tint).and_then(|f| f.get("tint"))
+            {
+                style.fill = c;
+            }
+            let has_hl_tint = base.iter().copied().chain(instance).any(|p| p.hl_tint.is_some());
+            if !has_hl_tint {
+                let base_tint = [Some(&fallback)]
+                    .into_iter()
+                    .flatten()
+                    .chain(base.iter().copied())
+                    .filter_map(|p| p.tint.as_deref())
+                    .last();
+                if let Some(hl_fam) = base_tint.and_then(|t| self.family(t)) {
+                    if style.hl.mark.0[3] > 0.0
+                        && let Some(c) = hl_fam.get("mark")
+                    {
+                        style.hl.mark = c;
+                    }
+                    if (style.hl.line > 0.0 || style.hl.tab[0] > 0.0)
+                        && let Some(c) = hl_fam.get("solid")
+                    {
+                        style.hl.color = c;
+                    }
+                }
+            }
+        }
+        Look { style, skin }
     }
 
     /// 同一个合并函数，后者盖前者。先找出最终的色板（任何一层都可能写 tint），再逐层盖。

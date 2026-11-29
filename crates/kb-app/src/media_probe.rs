@@ -57,22 +57,28 @@ impl Probe {
     }
 }
 
-/// 后台：已知的表 + 快照里新出现的录音。
+/// 后台：已知的表 + 快照里所有节点引用的音频文件（含独立录音卡与普通卡片内嵌音频）。
 fn probe_all(snap: &Snapshot, root: &Path, known: &Shapes, points: usize) -> Shapes {
     let mut out = known.clone();
-    for node in snap.nodes.values().filter(|n| n.kind == Media::Audio.kind()) {
-        let Some((src, Media::Audio)) = media::first(&node.body) else { continue };
-        if out.contains_key(src.as_str()) {
+    for node in snap.nodes.values() {
+        if node.kind != Media::Audio.kind() && !node.body.contains(media::FILES_DIR) {
             continue;
         }
-        let cache = root.join(CACHE).join(format!("{:016x}-{points}.wave", fnv64(&src)));
-        let shape = read(&cache).or_else(|| {
-            let s = decode(&root.join(&src), points).inspect_err(|e| eprintln!("探测不了 {src}：{e}")).ok()?;
-            write(&cache, &s);
-            Some(s)
-        });
-        if let Some(s) = shape {
-            out.insert(src.into(), s);
+        for b in kb_domain::markdown::parse(&node.body) {
+            let kb_domain::markdown::Kind::Image { dest } = b.kind else { continue };
+            let Some(src) = media::path(&dest).filter(|p| Media::of(p) == Some(Media::Audio)) else { continue };
+            if out.contains_key(src.as_str()) {
+                continue;
+            }
+            let cache = root.join(CACHE).join(format!("{:016x}-{points}.wave", fnv64(&src)));
+            let shape = read(&cache).or_else(|| {
+                let s = decode(&root.join(&src), points).inspect_err(|e| eprintln!("探测不了 {src}：{e}")).ok()?;
+                write(&cache, &s);
+                Some(s)
+            });
+            if let Some(s) = shape {
+                out.insert(src.into(), s);
+            }
         }
     }
     out

@@ -99,6 +99,31 @@ impl Search {
         self.sel = 0;
     }
 
+    /// 闪卡页专用搜索：直接在全库闪卡里做多词 + 子串 + 跳字模糊匹配（不经过全局前 10 条截断，部分字就能立刻命中）。
+    pub fn search_flashcards(&mut self, query: String, snap: &Snapshot, theme: &Theme) {
+        let mut scored: Vec<(u32, Hit)> = snap
+            .nodes
+            .values()
+            .filter(|n| !n.status.retired() && kb_domain::deck::mark(snap, n).is_some())
+            .filter_map(|n| {
+                let score = fuzzy_score(&n.title, &n.body, &query)?;
+                let inst = snap.instances.iter().find(|i| i.node == n.id);
+                let region_id = inst.map(|i| i.region);
+                let region = region_id.and_then(|r| snap.regions.get(&r)).map(|r| r.name.clone());
+                let tag_color = region_id.and_then(|r| theme.region_solid(snap.regions.get(&r)?.style.as_deref())).map(|c| c.0);
+                let snippet = body_snippet(&n.body, &query);
+                Some((score, Hit { id: n.id, title: n.title.clone(), snippet, kind: n.kind.clone(), region, region_id, tag_color }))
+            })
+            .collect();
+        scored.sort_by(|(sa, a), (sb, b)| sb.cmp(sa).then_with(|| b.id.cmp(&a.id)));
+        scored.truncate(40);
+        self.waiting = None;
+        self.shown = query;
+        self.hits = scored.into_iter().map(|(_, h)| h).collect();
+        self.chats.clear();
+        self.sel = 0;
+    }
+
     /// 上下键：在前 n 条里循环（n 是屏上放得下的条数）。
     pub fn step(&mut self, n: usize, down: bool) {
         if n > 0 {
@@ -112,7 +137,55 @@ impl Search {
     }
 }
 
-/// text 里命中查询词（按空白分词、不分大小写）的字节范围，已合并、从左到右。
+/// 子序列模糊匹配（不分大小写）：`needle` 的每个字符按顺序出现在 `hay` 中即命中。
+fn subseq(hay: &str, needle: &str) -> bool {
+    let mut it = hay.chars();
+    needle.chars().all(|nc| it.any(|hc| hc == nc))
+}
+
+/// 标题 + 正文的多词 / 子串 / 模糊子序列匹配打分：每个空白分词都必须命中标题或正文，返回越高越相关；不命中返回 None。
+pub fn fuzzy_score(title: &str, body: &str, query: &str) -> Option<u32> {
+    let q = query.trim().to_lowercase();
+    if q.is_empty() {
+        return Some(1);
+    }
+    let tl = title.to_lowercase();
+    let bl = body.to_lowercase();
+    let mut total = 0u32;
+    for tok in q.split_whitespace() {
+        if tl == tok {
+            total += 140;
+        } else if tl.starts_with(tok) {
+            total += 120;
+        } else if tl.contains(tok) {
+            total += 100;
+        } else if bl.contains(tok) {
+            total += 60;
+        } else if subseq(&tl, tok) {
+            total += 40;
+        } else if subseq(&bl, tok) {
+            total += 20;
+        } else {
+            return None;
+        }
+    }
+    Some(total)
+}
+
+/// 闪卡搜索结果的正文摘要：优先取命中词所在的那一行，否则取第一行非空正文。
+fn body_snippet(body: &str, query: &str) -> String {
+    let first_tok = query.split_whitespace().next().unwrap_or("").to_lowercase();
+    let picked = body
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .find(|l| !first_tok.is_empty() && l.to_lowercase().contains(&first_tok))
+        .or_else(|| body.lines().map(str::trim).find(|l| !l.is_empty()))
+        .unwrap_or("");
+    picked.chars().take(60).collect()
+}
+
+/// text 里命中查询词（按空白分词、不分大小写；子串未命中时回退到按序字符高亮）的字节范围，已合并、从左到右。
 pub fn marks(text: &str, query: &str) -> Vec<Range<usize>> {
     let (low, mut out): (String, Vec<Range<usize>>) = (text.to_lowercase(), Vec::new());
     // 转小写改了字节数（个别外文字母）就不标，免得范围落在字符中间。
@@ -120,7 +193,27 @@ pub fn marks(text: &str, query: &str) -> Vec<Range<usize>> {
         return out;
     }
     for w in query.to_lowercase().split_whitespace() {
+        let before = out.len();
         out.extend(low.match_indices(w).map(|(i, m)| i..i + m.len()));
+        if out.len() == before && !w.is_empty() {
+            let mut pos = 0usize;
+            let mut sub = Vec::new();
+            let mut ok = true;
+            for nc in w.chars() {
+                if let Some((rel, ch)) = low[pos..].char_indices().find(|&(_, c)| c == nc) {
+                    let s = pos + rel;
+                    let e = s + ch.len_utf8();
+                    sub.push(s..e);
+                    pos = e;
+                } else {
+                    ok = false;
+                    break;
+                }
+            }
+            if ok {
+                out.extend(sub);
+            }
+        }
     }
     out.sort_by_key(|r| r.start);
     let mut merged: Vec<Range<usize>> = Vec::new();
@@ -135,12 +228,21 @@ pub fn marks(text: &str, query: &str) -> Vec<Range<usize>> {
 
 #[cfg(test)]
 mod tests {
-    use super::marks;
+    use super::{fuzzy_score, marks};
 
     #[test]
     fn marks_merge_and_ignore_case() {
         assert_eq!(marks("Rust 与 rust 语言", "RUST 语言"), vec![0..4, 9..13, 14..20]);
         assert_eq!(marks("ab", "abc"), Vec::<std::ops::Range<usize>>::new());
         assert_eq!(marks("abcd", "ab bc"), vec![0..3]);
+        assert_eq!(marks("梯度下降法", "梯降"), vec![0..3, 9..12]);
+    }
+
+    #[test]
+    fn fuzzy_matches_partial_multiword_and_subsequence() {
+        assert!(fuzzy_score("梯度下降", "沿着负梯度方向走", "梯").is_some());
+        assert!(fuzzy_score("梯度下降", "沿着负梯度方向走", "梯降").is_some());
+        assert!(fuzzy_score("梯度下降", "沿着负梯度方向走", "梯度 方向").is_some());
+        assert!(fuzzy_score("梯度下降", "沿着负梯度方向走", "不存在").is_none());
     }
 }

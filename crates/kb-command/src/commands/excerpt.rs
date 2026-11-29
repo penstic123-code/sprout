@@ -31,6 +31,7 @@ struct Args {
     board: Option<String>,
     region: Option<String>,
     parent: Option<String>,
+    color: Option<String>,
 }
 
 impl Command for ExcerptCmd {
@@ -54,6 +55,7 @@ impl Command for ExcerptCmd {
                 ("board", id("不写 pos 时放到这块白板（区域名或 id，没有就新建）离已有卡最近的空位上")),
                 ("region", id("区域 id 或名字，不写放默认白板")),
                 ("parent", id("放进哪个框（框的实例 id），pos 是框里的局部坐标")),
+                ("color", string("原文彩色标注框的颜色名（如 sun / green / sky / coral / violet）")),
             ],
             &["book"],
         )
@@ -82,12 +84,13 @@ impl Command for ExcerptCmd {
             }
             _ => return Err("text 和 image 要给一个、且只给一个".into()),
         };
-        let at = Excerpt { page: a.page, cfi: a.cfi, turn: a.turn, rects: a.rects, quote: a.quote, at: today() };
+        let at = Excerpt { page: a.page, cfi: a.cfi, turn: a.turn, rects: a.rects, quote: a.quote, at: today(), color: a.color };
         let book_title = &cx.snap.nodes[&book].title;
+        // PDF / 书本摘录卡默认不带标题，来源（书名与页码）由 excerpt_of + excerpt_at 记录并在卡片背面展示。
         let title = match (at.page, at.turn) {
-            (Some(p), _) => format!("{book_title} p.{p}"),
+            (Some(_), _) => String::new(),
             (_, Some(t)) => format!("{book_title} #{t}"),
-            _ => book_title.clone(),
+            _ => String::new(),
         };
         let node = Node { id, kind: kb_domain::node::NOTE.into(), status: Status::Draft, title, body, aliases: vec![] };
         let relations = vec![Relation::new(id, book, RelationKind::Semantic(excerpt::RELATION.into()))];

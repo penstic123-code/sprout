@@ -34,6 +34,8 @@ pub struct Doc {
     /// 表格块（下标 → 预解析好的单元格），避免滚动/打字每帧重新解析表格 Markdown。
     pub tables: HashMap<usize, ParsedTable>,
     pub relations: Vec<Group>,
+    /// 摘录来源（例如 PDF 书名与页码），展示在卡片背面顶部。
+    pub source: Option<String>,
     /// 这张卡的纸（卡片级样式）：编辑页与聚焦看的纸色、字色、标题装饰、字号档都从它取。
     pub paper: NodeStyle,
     /// 这张卡的皮肤（保留装饰与角标，供聚焦看一致渲染）。
@@ -151,8 +153,28 @@ impl Doc {
             })
             .collect();
         let chars = blocks.iter().map(|b| b.plain().chars().filter(|c| !c.is_whitespace()).count()).sum();
-        Some(Doc { node, title: n.title.clone(), crumbs, meta, blocks, chars, region, body: n.body.clone(), photos, tables, relations: relations(snap, theme, node), paper, skin: skin.clone(), backdrop, seed: node.seed() })
+        let source = excerpt_source(snap, node);
+        Some(Doc { node, title: n.title.clone(), crumbs, meta, blocks, chars, region, body: n.body.clone(), photos, tables, relations: relations(snap, theme, node), source, paper, skin: skin.clone(), backdrop, seed: node.seed() })
     }
+}
+
+/// 摘录卡的来源文案（书名 + 页码），从 `excerpt_of` 关系和 `excerpt_at` 属性组装。
+fn excerpt_source(snap: &Snapshot, node: Id) -> Option<String> {
+    let book_id = snap
+        .relations
+        .iter()
+        .find(|r| r.live() && r.from == node && matches!(&r.kind, RelationKind::Semantic(k) if k == kb_domain::excerpt::RELATION))
+        .map(|r| r.to)?;
+    let book_title = snap.nodes.get(&book_id).map(|b| b.title.as_str()).filter(|s| !s.is_empty())?;
+    let page = snap
+        .props
+        .get(&node)
+        .and_then(|p| kb_domain::Excerpt::of(p))
+        .and_then(|e| e.page);
+    Some(match page {
+        Some(p) => format!("{book_title} · 第 {p} 页"),
+        None => book_title.to_string(),
+    })
 }
 
 /// 三组关系，组内按出现顺序、同一张卡只列一次。被拒绝的不算。

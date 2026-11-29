@@ -147,7 +147,11 @@ impl NodeView<'_> {
         }
         let claimed: Vec<Part> = decors.iter().flat_map(|d| d.claims(&b, s, &info).iter().copied()).collect();
         let card = slots::Card { rect: b.rect, shape: [b.r, sheet::corner(s.corner, b.r, b.rect, self.theme.lod.corner * self.dpr)], missing: self.missing };
-        let hits = slots::layout(&mut p, s, self.skin, self.content, paper, area, &claimed, &card);
+        let mut hits = slots::layout(&mut p, s, self.skin, self.content, paper, area, &claimed, &card);
+        if self.skin.decor.contains(&kb_theme::Decor::Wave) {
+            hits.play = hits.play.or_else(|| skins::wave::play_rect(&b, s));
+            hits.wave = skins::wave::bar_rect(&b, s);
+        }
         // 编辑页上画的笔迹压在字上面；正文不显示的级别（远看）不画。
         if slots::shown(&s.body) {
             card_ink::paint(p.out, self.theme, &self.content.ink, slots::text_box(s, area, k), &card, self.dpr, p.opacity);

@@ -33,12 +33,6 @@ impl Ui<'_> {
                 }
             }
         });
-        if max > 0.0 {
-            let thumb = self.look("scroll", 0);
-            let w = thumb.size[0] * d;
-            let h = geom::height(inner) * geom::height(inner) / content;
-            let y = inner[1] + (geom::height(inner) - h) * offset / max;
-            self.draw_box(id.part("scroll"), [inner[2] - w, y, inner[2], y + h], &thumb);
-        }
+        self.draw_scrollbar(id, [rect[0], inner[1], rect[2], inner[3]], content, offset);
     }
 }

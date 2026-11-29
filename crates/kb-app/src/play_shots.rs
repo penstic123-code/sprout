@@ -139,7 +139,7 @@ impl<'a> Shot<'a> {
         let cost = &mut self.cost;
         let focus = &mut self.focus;
         let sk = crate::sketch::Sketcher::default();
-        let fin = focus_view::In { theme, snap: self.snap, area: [0.0, 0.0, w, h], win: [w, h], input: &input, root: Some(self.root), now: self.now, reduced: false, dpr, card: play.centre(), layer: crate::layers::PLAY, sk: &sk };
+        let fin = focus_view::In { theme, snap: self.snap, area: [0.0, 0.0, w, h], win: [w, h], input: &input, root: Some(self.root), now: self.now, reduced: false, dpr, card: play.centre(), layer: crate::layers::PLAY, sk: &sk, sounds: Default::default() };
         let (_, mut out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| {
             let t = std::time::Instant::now();
             busy = play.frame(ui, &f);

@@ -40,7 +40,7 @@ fn excerpt_round_trips_and_undoes() {
     let (t, i) = (id(&text), id(&img));
     let s = vault.snapshot();
     assert_eq!(s.nodes[&t].body, "> 原文一\n> 原文二\n");
-    assert_eq!(s.nodes[&t].title, "书 p.12");
+    assert_eq!(s.nodes[&t].title, "", "PDF 摘录卡默认不带标题，来源由 excerpt_of 与 excerpt_at 记录");
     assert_eq!(s.instances.len(), 1, "只有给了 pos 的上板");
     assert!(s.nodes[&i].body.contains("../files/框.png"));
     let marks = vault.excerpts(book).unwrap();

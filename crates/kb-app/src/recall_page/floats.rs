@@ -15,19 +15,20 @@ use super::{
 const COLS: usize = 2;
 const ROWS: usize = 3;
 
-/// 右栏头行和每张预览卡的屏幕矩形（供点击进卡包、点卡直接编辑）。
+/// 右栏头行和每张预览卡的屏幕矩形（供点击进卡包、点卡编辑或拖拽到左侧卡包）。
 pub struct Spots {
     pub head: Rect,
     pub cards: Vec<(Rect, Id)>,
 }
 
-/// 算右栏每张预览卡的位置和歪角（画和点击命中共用这一份）。
-pub fn layout(theme: &Theme, deck: &Deck, cards: &[Card], side: Rect, d: f32) -> (Spots, Vec<(Rect, [f32; 2], f32)>) {
+/// 算右栏每张预览卡的位置和歪角（画和点击 / 拖拽命中共用这一份）。
+/// `extra_top`：未分类视图顶部时间筛选栏占用的高度（物理像素）。
+pub fn layout(theme: &Theme, deck: &Deck, cards: &[Card], side: Rect, extra_top: f32, d: f32) -> (Spots, Vec<(Rect, [f32; 2], f32)>) {
     let s = theme.ui_style("recall_side", &[]);
     let band = s.band * d;
     let head = [side[0], side[1], side[2], side[1] + band];
     let f = paint::style(theme, &["recall_float"], Some(&deck.color));
-    let top = side[1] + band;
+    let top = side[1] + band + extra_top;
     let (gw, gh) = ((side[2] - side[0]) / COLS as f32, ((side[3] - top) / ROWS as f32).max(0.0));
     let w = (f.size[0] * d).min(gw * (1.0 - f.lift));
     let h = w * f.size[1] / f.size[0];
@@ -46,10 +47,10 @@ pub fn layout(theme: &Theme, deck: &Deck, cards: &[Card], side: Rect, d: f32) ->
     (Spots { head, cards: hits }, rects)
 }
 
-pub fn draw(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Deck, cards: &[Card], side: Rect, now: i64, d: f32) {
+/// 画右栏顶部标题行（卡包色块 + 名称 + 待学/总张数）。
+pub fn draw_head(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Deck, side: Rect, d: f32) {
     let s = theme.ui_style("recall_side", &[]);
     let key = paint::style(theme, &["recall_key"], Some(&deck.color));
-    // 名字那一行：卡包色小块 + 名字 + "n 张待学 · 共 m 张"。
     let band = s.band * d;
     let name_h = s.title.line(d);
     let y = side[1] + (band - name_h) / 2.0;
@@ -57,29 +58,67 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Deck, ca
     out.push(Prim::Fill { rect: [side[0], y + name_h / 2.0 - kh / 2.0, side[0] + kw, y + name_h / 2.0 + kh / 2.0], radius: key.radius * d, corner: 1.0, color: key.fill.0 });
     let x = side[0] + kw * 2.0;
     text(out, theme, [x, y], side[2] - x, &deck.title, &s.title, d, Align::Start);
-    let minor = format!("{} 张待学 · 共 {} 张", deck.ready(), deck.total);
-    // 数跟在名字后面，底对齐。
+    let minor = if deck.key.is_none() {
+        format!("共 {} 张 · 可拖入左侧卡包", deck.total)
+    } else {
+        format!("{} 张待学 · 共 {} 张", deck.ready(), deck.total)
+    };
     let mx = x + width(m, theme, &deck.title, &s.title) * d + kw;
-    text(out, theme, [mx, y + name_h - s.minor.line(d)], side[2] - mx, &minor, &s.minor, d, Align::Start);
-    // 格子：名字那一行下面的整块均分；卡宽按格子收窄，宽高比不变。
+    text(out, theme, [mx, y + name_h - s.minor.line(d)], (side[2] - mx).max(0.0), &minor, &s.minor, d, Align::Start);
+}
+
+/// 画右栏的浮卡（仅输出卡片与空提示图元，供切换卡包时做"旧卡原地淡出 + 新卡右侧滑入"过渡动画）。
+#[allow(clippy::too_many_arguments)]
+pub fn draw_cards(out: &mut Vec<Prim>, theme: &Theme, deck: &Deck, cards: &[Card], side: Rect, extra_top: f32, dragging_node: Option<Id>, now: i64, d: f32) {
+    let s = theme.ui_style("recall_side", &[]);
+    let band = s.band * d;
     let f = paint::style(theme, &["recall_float"], Some(&deck.color));
-    let (_, rects) = layout(theme, deck, cards, side, d);
+    let (_, rects) = layout(theme, deck, cards, side, extra_top, d);
     if cards.is_empty() {
-        text(out, theme, [side[0], side[1] + band], side[2] - side[0], "这个卡包还没有闪卡，点左侧文件夹进入添加", &s.minor, d, Align::Start);
+        let hint = if deck.key.is_none() {
+            "当前时间范围内没有未分类闪卡，可点右上 ＋ 新建"
+        } else {
+            "这个卡包还没有闪卡，点左侧文件夹进入添加，或从右侧拖入"
+        };
+        text(out, theme, [side[0], side[1] + band + extra_top + 8.0 * d], side[2] - side[0], hint, &s.minor, d, Align::Start);
         return;
     }
     for (c, (r, center, angle)) in cards.iter().take(COLS * ROWS).zip(rects) {
-        let w = r[2] - r[0];
-        let (title, fade) = theme.shown_title(&c.question);
-        let title_style = kb_theme::TextStyle { opacity: f.title.opacity * fade, ..f.title };
-        out.push(Prim::Turn { center, angle });
-        sheet(out, r, &f, d);
-        let pad = f.padding * d;
-        text(out, theme, [r[0] + pad, r[1] + pad], w - pad * 2.0, title, &title_style, d, Align::Start);
-        text(out, theme, [r[0] + pad, r[3] - pad - f.minor.line(d)], w - pad * 2.0, state_word(c, now), &f.minor, d, Align::Start);
-        dot(out, theme, &deck.color, c, [r[2] - pad, r[1] + pad], now, f.fill.0, d);
-        out.push(Prim::Unturn);
+        if dragging_node == Some(c.node) {
+            let clip = [r[0] - 24.0 * d, r[1] - 24.0 * d, r[2] + 24.0 * d, r[3] + 24.0 * d];
+            out.push(Prim::Layer { clip, alpha: 0.25, transform: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0] });
+            draw_one(out, theme, &f, &deck.color, c, r, center, angle, now, d);
+            out.push(Prim::Unlayer);
+        } else {
+            draw_one(out, theme, &f, &deck.color, c, r, center, angle, now, d);
+        }
     }
+}
+
+/// 画单张浮卡（右栏普通态与拖拽幽灵卡共用）。
+#[allow(clippy::too_many_arguments)]
+pub fn draw_one(out: &mut Vec<Prim>, theme: &Theme, f: &kb_theme::NodeStyle, color: &str, c: &Card, r: Rect, center: [f32; 2], angle: f32, now: i64, d: f32) {
+    let w = r[2] - r[0];
+    let (title, fade) = theme.shown_title(&c.question);
+    let title_style = kb_theme::TextStyle { opacity: f.title.opacity * fade, ..f.title };
+    out.push(Prim::Turn { center, angle });
+    sheet(out, r, f, d);
+    let pad = f.padding * d;
+    text(out, theme, [r[0] + pad, r[1] + pad], w - pad * 2.0, title, &title_style, d, Align::Start);
+    text(out, theme, [r[0] + pad, r[3] - pad - f.minor.line(d)], w - pad * 2.0, state_word(c, now), &f.minor, d, Align::Start);
+    dot(out, theme, color, c, [r[2] - pad, r[1] + pad], now, f.fill.0, d);
+    out.push(Prim::Unturn);
+}
+
+/// 用 GPU 透明层对整组卡片做水平平移 `dx` 与整体透明度 `alpha` 过渡（无重影，无逐图元拷贝）。
+pub fn push_layer(src: &[Prim], clip: Rect, dx: f32, alpha: f32, out: &mut Vec<Prim>) {
+    let a = alpha.clamp(0.0, 1.0);
+    if a <= 0.005 || src.is_empty() {
+        return;
+    }
+    out.push(Prim::Layer { clip, alpha: a, transform: [1.0, 0.0, 0.0, 1.0, dx, 0.0] });
+    out.extend(src.iter().cloned());
+    out.push(Prim::Unlayer);
 }
 
 /// 状态的字：到期 / 新 / 学习中 / 记住了。

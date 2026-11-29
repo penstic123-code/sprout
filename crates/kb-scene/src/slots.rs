@@ -50,8 +50,8 @@ fn text(p: &mut Painter, s: &str, ts: &TextStyle, b: Room, al: Align) -> f32 {
 
 fn has(c: &Content, part: Part) -> bool {
     match part {
-        // 标题槽总有字：空标题画灰的"无标题"（kb-theme untitled.rs）。
-        Part::Title => true,
+        // 有正文、图片、清单或公式时，空标题不强制占行（例如默认无标题的 PDF 摘录卡）；完全空卡才画灰的"无标题"。
+        Part::Title => !c.title.is_empty() || (!c.image && c.body.is_empty() && c.items.is_empty() && c.formula.is_empty()),
         Part::Sub => !c.sub.is_empty(),
         Part::Image => c.image,
         Part::Items => !c.items.is_empty(),
@@ -104,7 +104,18 @@ fn heading(p: &mut Painter, h: &HeadingStyle, ts: &TextStyle, lines: &[String], 
 }
 
 #[allow(clippy::too_many_arguments)]
-fn slot(p: &mut Painter, part: Part, s: &NodeStyle, skin: &Skin, c: &Content, b: Room, al: Align, card: &Card, checks: &mut Vec<(usize, Rect)>) -> f32 {
+fn slot(
+    p: &mut Painter,
+    part: Part,
+    s: &NodeStyle,
+    skin: &Skin,
+    c: &Content,
+    b: Room,
+    al: Align,
+    card: &Card,
+    checks: &mut Vec<(usize, Rect)>,
+    play: &mut Option<Rect>,
+) -> f32 {
     let detail = shown(&s.body);
     match part {
         Part::Title => title(p, s, c, b, al),
@@ -112,7 +123,7 @@ fn slot(p: &mut Painter, part: Part, s: &NodeStyle, skin: &Skin, c: &Content, b:
             let n = fill(p, &s.body, b.h);
             p.styled(&c.body, &c.body_spans, &s.body, b.x, b.y, b.w, al, n)
         }
-        Part::Image if skin.far_image => image(p, s, c, b, al, skin, card),
+        Part::Image if skin.far_image => image(p, s, c, b, al, skin, card, play),
         _ if !detail => 0.0,
         Part::Sub => text(p, &c.sub, &s.tag, b, al),
         Part::Source => text(p, &format!("— {}", c.source), &s.tag, b, al),
@@ -123,7 +134,7 @@ fn slot(p: &mut Painter, part: Part, s: &NodeStyle, skin: &Skin, c: &Content, b:
             p.text(&c.formula, &ts, b.x, b.y, b.w, al, n)
         }
         Part::Items => items(p, s, c, b, al, checks),
-        Part::Image => image(p, s, c, b, al, skin, card),
+        Part::Image => image(p, s, c, b, al, skin, card, play),
         Part::Rule => rule(p, s, b, al),
         Part::Foot => 0.0,
     }
@@ -189,7 +200,8 @@ fn rule(p: &mut Painter, s: &NodeStyle, b: Room, al: Align) -> f32 {
 /// 渲染器报解不开（文件不在、坏图）的，图位正中加一枚淡墨的图片线图（[photo]）。远景不到这里（slot 里 detail 为假就不画）。
 /// grow（皮肤数据）：铺满给它的高（layout 已经给后面的槽留出了地方），否则按宽的固定比例。
 /// bleed（满版照片，restyle-v3.md 2.4）：图不留边，从卡顶铺到两边，裁进卡的圆角和角形；占的高仍从槽顶量起。
-fn image(p: &mut Painter, s: &NodeStyle, c: &Content, b: Room, al: Align, skin: &Skin, card: &Card) -> f32 {
+#[allow(clippy::too_many_arguments)]
+fn image(p: &mut Painter, s: &NodeStyle, c: &Content, b: Room, al: Align, skin: &Skin, card: &Card, play: &mut Option<Rect>) -> f32 {
     let h = if skin.grow { b.h } else { b.h.min(b.w * 0.62) };
     if h < s.padding * p.k {
         return 0.0;
@@ -204,16 +216,40 @@ fn image(p: &mut Painter, s: &NodeStyle, c: &Content, b: Room, al: Align, skin: 
         p.out.push(Prim::Clip { rect: card.rect, radius: card.shape[0], corner: card.shape[1] });
     }
     p.fill(&path::rect(rect, 0.0), s.fill2, kb_theme::FillMode::Solid);
-    // 解不开的图：图位正中一枚淡墨的图片线图（[photo]），不是一块空白。
+    // 解不开的图：图位正中一枚淡墨的图片线图（[photo]），不是一块空白；视频在图位正中画播放按钮。
     match &c.image_src {
         Some(_) if card.missing => placeholder(p, rect),
         Some(src) => p.image(rect, src),
+        None if c.media.as_deref().and_then(kb_domain::media::Media::of) == Some(kb_domain::media::Media::Video) => {
+            *play = video_play(p, s, rect);
+        }
         None => {}
     }
     if clip {
         p.out.push(Prim::Unclip);
     }
     h
+}
+
+/// 视频卡图位正中的圆形播放按钮（纸色底、细边、实心三角 [doodle.play]），返回它的命中矩形。
+fn video_play(p: &mut Painter, s: &NodeStyle, rect: Rect) -> Option<Rect> {
+    let ph = &p.theme.photo;
+    let g = p.theme.doodle.get("play")?;
+    let span = (rect[2] - rect[0]).min(rect[3] - rect[1]);
+    let btn = (ph.size * 2.0 * p.k).min(span / 2.0);
+    if btn < ph.size * p.dpr {
+        return None;
+    }
+    let cx = (rect[0] + rect[2]) / 2.0;
+    let cy = (rect[1] + rect[3]) / 2.0;
+    let r = btn / 2.0;
+    let hit = [cx - r, cy - r, cx + r, cy + r];
+    p.out.push(Prim::Fill { rect: hit, radius: r, corner: 1.0, color: p.fade(s.fill) });
+    p.line(&path::rect(hit, r), s.edge.color, ph.width * p.dpr, [0.0, 0.0], 70);
+    let icon = btn / 2.0;
+    let at = [cx - icon / 2.0, cy - icon / 2.0];
+    crate::doodle::paint(p.out, g, at, icon, &crate::doodle::Ink { ink: s.title.color.alpha(p.opacity), paper: [0.0; 4], tint: None, width: ph.width * p.dpr });
+    Some(hit)
 }
 
 /// 解不开的图：图位 rect 正中一枚淡墨的图片线图（[photo]）。白板上的照片卡和页上的照片（page/photo.rs）同这一处。
@@ -287,10 +323,11 @@ fn foot_places(s: &NodeStyle, skin: &Skin, c: &Content, paper: Rect, k: f32) -> 
     let shows = |x: &FootPart| *x != FootPart::Spring && (*x == FootPart::More || !foot_str(c, *x).is_empty());
     let mut places = Vec::new();
     // 右边一组从右往左排，记下它占到哪里，左边的字截到那里为止。
+    // 右侧不截断：room 留出 1em 余量，避免 right - (right - w) 再除以 k 的浮点舍入误差让日期等短字在缩放时偶发折成"…"闪烁。
     let mut x = right;
     for &part in skin.foot[split..].iter().rev().filter(|x| shows(x)) {
         let w = width(part);
-        places.push(Place { part, x: x - w, room: right - (x - w) });
+        places.push(Place { part, x: x - w, room: right - (x - w) + ts.size * k });
         x -= w + gap;
     }
     let limit = x;
@@ -305,11 +342,13 @@ fn foot_places(s: &NodeStyle, skin: &Skin, c: &Content, paper: Rect, k: f32) -> 
     (places, mid)
 }
 
-/// 卡面上点得到的几样（屏幕像素命中框，画卡片的那一回顺手给出）："⋯"、待办方框。
+/// 卡面上点得到的几样（屏幕像素命中框，画卡片的那一回顺手给出）："⋯"、待办方框、音视频播放/暂停钮、录音卡可拖动波形条。
 #[derive(Clone, Default)]
 pub struct FootHits {
     pub more: Option<Rect>,
     pub checks: Vec<(usize, Rect)>,
+    pub play: Option<Rect>,
+    pub wave: Option<Rect>,
 }
 
 /// 画页脚一行。字和图标同一个颜色（tag）。"⋯"的命中框：图标左右各让半个 gap、占满页脚一行的高。
@@ -388,9 +427,10 @@ pub fn layout(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, paper: R
     let names: Vec<Part> = skin.slots.iter().copied().filter(|n| !claimed.contains(n) && has(c, *n) && !(footed && in_foot(skin, c, *n))).collect();
     let col = Column { s, skin, c, x, w, al, gap, card };
     let mut dummy = Vec::new();
-    let free = area[3] - area[1] - col.stack(p, &names, area[1] + pv, bottom, true, &mut dummy);
+    let mut dummy_play = None;
+    let free = area[3] - area[1] - col.stack(p, &names, area[1] + pv, bottom, true, &mut dummy, &mut dummy_play);
     let top = if al == Align::Center { area[1] + free / 2.0 } else { area[1] + pv.min(free / 2.0) };
-    col.stack(p, &names, top, bottom, false, &mut hits.checks);
+    col.stack(p, &names, top, bottom, false, &mut hits.checks, &mut hits.play);
     hits
 }
 
@@ -417,15 +457,16 @@ struct Column<'a> {
 impl Column<'_> {
     /// 排 names，返回用掉的高（不含最后一道空）。dry：只量不画。
     /// 皮肤 grow 时图片槽先量出它后面的槽要多高，自己只拿剩下的。
-    fn stack(&self, p: &mut Painter, names: &[Part], top: f32, bottom: f32, dry: bool, checks: &mut Vec<(usize, Rect)>) -> f32 {
+    #[allow(clippy::too_many_arguments)]
+    fn stack(&self, p: &mut Painter, names: &[Part], top: f32, bottom: f32, dry: bool, checks: &mut Vec<(usize, Rect)>, play: &mut Option<Rect>) -> f32 {
         let mut y = top;
         for (i, &n) in names.iter().enumerate() {
             if bottom - y < self.gap {
                 break;
             }
-            let rest = if n == Part::Image && self.skin.grow { self.stack(p, &names[i + 1..], 0.0, f32::INFINITY, true, checks) + self.gap } else { 0.0 };
+            let rest = if n == Part::Image && self.skin.grow { self.stack(p, &names[i + 1..], 0.0, f32::INFINITY, true, checks, play) + self.gap } else { 0.0 };
             p.dry = dry;
-            let h = slot(p, n, self.s, self.skin, self.c, Room { x: self.x, y, w: self.w, h: bottom - y - rest }, self.al, self.card, checks);
+            let h = slot(p, n, self.s, self.skin, self.c, Room { x: self.x, y, w: self.w, h: bottom - y - rest }, self.al, self.card, checks, play);
             if h > 0.0 {
                 y += h + self.gap;
             }
@@ -456,7 +497,8 @@ pub fn natural(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, width: 
     // 页脚那一行占纸底 row 高，比底下的留白高就按它算（同 layout 里内容排到这一行上沿为止）。
     let bottom = if footed { (pad + inset).max(s.foot.row * p.k) } else { pad + inset };
     let mut dummy = Vec::new();
-    col.stack(p, &names, 0.0, f32::INFINITY, true, &mut dummy) + pad + inset + bottom
+    let mut dummy_play = None;
+    col.stack(p, &names, 0.0, f32::INFINITY, true, &mut dummy, &mut dummy_play) + pad + inset + bottom
 }
 
 #[cfg(test)]
@@ -520,5 +562,44 @@ mod tests {
         let todo_normal = count_items(228.0);
         let todo_tall = count_items(460.0);
         assert!(todo_tall > todo_normal && todo_tall >= 8, "拉高待办卡应显示更多项: normal={todo_normal}, tall={todo_tall}");
+    }
+
+    /// 缩放卡片时，页脚右侧日期（如 11.27）不应因浮点舍入误差偶发截断成"11.…"闪烁。
+    #[test]
+    fn footer_date_does_not_ellipsize_across_sizes() {
+        let theme = kb_theme::load(&[]).unwrap();
+        let look = theme.look(Lod::Card, "photo", &[], None, None, &[]);
+        let body = kb_domain::media::line("Recording 2026-11-27 215018.mp4", "");
+        let content = Content::parse("卷积网络结构图", &body, 0);
+        assert_eq!(content.date, "11.27");
+        for i in 0..80 {
+            let w = 210.0 + i as f32 * 1.37;
+            let zoom = 0.75 + (i % 17) as f32 * 0.043;
+            let mut style = look.style.clone();
+            style.size = [w, w * 1.1];
+            let nv = NodeView {
+                style: &style,
+                skin: look.skin,
+                center: [413.7 + i as f32 * 0.73, 300.0],
+                zoom,
+                dpr: 1.5,
+                content: &content,
+                kind_name: "",
+                sound: Sound::default(),
+                theme: &theme,
+                seed: 1,
+                editing: false,
+                missing: false,
+            };
+            let mut out = Vec::new();
+            let hits = nv.paint(&mut out);
+            assert!(hits.play.is_some(), "含视频的卡在白板上应画出播放按钮热区");
+            let dates: Vec<&str> = out
+                .iter()
+                .filter_map(|p| if let Prim::Text(t) = p { Some(t.text.as_str()) } else { None })
+                .filter(|t| t.starts_with("11."))
+                .collect();
+            assert_eq!(dates, vec!["11.27"], "缩放时页脚日期不应被截成省略号 (w={w}, zoom={zoom})");
+        }
     }
 }

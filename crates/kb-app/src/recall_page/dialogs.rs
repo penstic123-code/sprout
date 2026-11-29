@@ -146,23 +146,23 @@ impl Picker {
             self.asked_key = Some(want.clone());
             self.work.submit(want.clone(), move || {
                 let decks = Decks::read(&s);
-                let mut cands: Vec<(Id, bool, bool)> = s
+                let mut cands: Vec<(u32, Id, bool, bool)> = s
                     .nodes
                     .values()
                     .filter(|n| n.kind != deck::KIND && !n.status.retired())
-                    .filter(|n| q.is_empty() || n.title.to_lowercase().contains(&q) || n.body.to_lowercase().contains(&q))
-                    .map(|n| {
+                    .filter_map(|n| {
+                        let score = crate::search::fuzzy_score(&n.title, &n.body, &q)?;
                         let is_card = deck::mark(&s, n) == Some(Mark::Card);
                         let home = decks.home(&s, n.id);
                         let in_here = is_card && home == deck;
                         let in_other = is_card && home != deck;
-                        (n.id, in_here, in_other)
+                        Some((score, n.id, in_here, in_other))
                     })
                     .collect();
-                cands.sort_by_key(|&(nid, in_here, _)| (in_here, std::cmp::Reverse(nid)));
+                cands.sort_by_key(|&(score, nid, in_here, _)| (in_here, std::cmp::Reverse(score), std::cmp::Reverse(nid)));
                 let total = cands.len();
                 cands.truncate(max_rows);
-                (cands, total)
+                (cands.into_iter().map(|(_, nid, in_here, in_other)| (nid, in_here, in_other)).collect(), total)
             });
         }
         if let Some((hits, total)) = self.work.take(&want) {

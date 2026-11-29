@@ -120,6 +120,8 @@ pub struct In<'a> {
     pub layer: Layer,
     /// 画笔、颜色、粗细（白板那一份，和沉浸编辑页共用）。
     pub sk: &'a Sketcher,
+    /// 音频波形与当前播放进度状态。
+    pub sounds: kb_scene::skins::Sounds<'a>,
 }
 
 fn id() -> UiId {
@@ -223,6 +225,24 @@ impl FocusView {
         let mut out = self.typing.take_requests();
         out.append(&mut self.out);
         out
+    }
+
+    pub fn take_media(&mut self) -> Vec<(Arc<str>, Media)> {
+        self.typing.take_media()
+    }
+
+    pub fn take_seeks(&mut self) -> Vec<(Arc<str>, f32)> {
+        self.typing.take_seeks()
+    }
+
+    /// 指针是否悬停在聚焦看卡片背面的相关链接或正面音视频附件块上。
+    pub fn on_clickable(&self, p: [f32; 2]) -> bool {
+        let Some(o) = self.open.as_ref().filter(|o| !o.closing) else { return false };
+        if o.flipped {
+            o.links.iter().any(|(r, _)| contains(*r, p))
+        } else {
+            self.typing.on_media(p)
+        }
     }
 
     /// 把图片、音频或视频插进聚焦看里的这张卡（工具条附件钮选的）。
@@ -363,7 +383,7 @@ impl FocusView {
             o.from = c;
         }
         let (d, r) = (f.dpr, &f.theme.ui.focus);
-        let sheet = |rect: Rect, scroll: f32, edit, pointer| Sheet { rect, settled: rect, mode: Mode::Focus, scroll, alpha: 1.0, dpr: d, screen_h: f.win[1], edit, folded: None, pointer };
+        let sheet = |rect: Rect, scroll: f32, edit, pointer| Sheet { rect, settled: rect, mode: Mode::Focus, scroll, alpha: 1.0, dpr: d, screen_h: f.win[1], edit, folded: None, pointer, sounds: f.sounds };
         if o.height == 0.0 {
             // 第一次或切到新笔记：按原卡比例量一遍内容多高（只这一次），之后用上一帧画出来的。
             let probe = place(r, f.area, o.from, f32::MAX, d);
@@ -577,7 +597,7 @@ impl FocusView {
                         railed = ui.rail(id().part("rail"), settled, drawn.height, o.scroll, &drawn.heads, measure);
                     }
                     o.height = drawn.height;
-                    typing.after(ui, f.theme, drawn.slots, drawn.head, drawn.folds, drawn.checks, drawn.photo_dels, [0.0, 0.0, f.win[0], f.win[1]], d);
+                    typing.after(ui, f.theme, drawn.slots, drawn.head, drawn.folds, drawn.checks, drawn.photo_dels, drawn.media_opens, drawn.audio_seeks, [0.0, 0.0, f.win[0], f.win[1]], d);
                 }
             }
             if rest {

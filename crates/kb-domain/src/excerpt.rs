@@ -32,6 +32,9 @@ pub struct Excerpt {
     pub quote: String,
     /// 摘录日期 `YYYY-MM-DD`。
     pub at: String,
+    /// 原文彩色标注框的颜色名（主题调色板色名，如 sun / green / sky / coral / violet；不写默认暖黄）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
 }
 
 impl Excerpt {
@@ -62,7 +65,7 @@ mod tests {
 
     #[test]
     fn 属性往返() {
-        let e = Excerpt { page: Some(12), cfi: None, turn: None, rects: vec![[72.0, 410.5, 380.2, 14.0]], quote: "前后 \"各\" 一小段".into(), at: "2026-11-25".into() };
+        let e = Excerpt { page: Some(12), cfi: None, turn: None, rects: vec![[72.0, 410.5, 380.2, 14.0]], quote: "前后 \"各\" 一小段".into(), at: "2026-11-25".into(), color: Some("sun".into()) };
         assert_eq!(Excerpt::of(&vec![(KEY.into(), e.raw())]), Some(e));
         assert_eq!(Excerpt::of(&vec![(KEY.into(), " 坏的".into())]), None);
         assert_eq!(turn_of(&turn_head(12, "我")), Some(12));

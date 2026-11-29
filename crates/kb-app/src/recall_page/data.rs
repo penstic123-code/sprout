@@ -14,6 +14,8 @@ pub struct Deck {
     pub title: String,
     /// 生效的区域色名（子卡包继承上层；收集盒是 `[recall] inbox_color`）。
     pub color: String,
+    /// 自定义封面图片路径（库内相对路径，如 `files/xxx.png`）；None 时使用卡包色渐变 + 线图。
+    pub cover: Option<String>,
     pub parent: Option<Id>,
     pub total: usize,
     pub due: usize,
@@ -47,6 +49,11 @@ impl Card {
     /// 到期：复习过、下次不晚于 now。新卡不算到期（同 recall.md「状态和评分」）。
     pub fn is_due(&self, now: i64) -> bool {
         self.due.is_some_and(|d| d <= now)
+    }
+
+    /// 卡片创建时间（Unix 秒，从 ULID 节点 id 提取）。
+    pub fn created_ts(&self) -> i64 {
+        (self.node.millis() / 1000) as i64
     }
 }
 
@@ -82,10 +89,12 @@ pub fn cards(v: &Value) -> Vec<Card> {
 
 fn deck(v: &Value, key: DeckKey) -> Option<Deck> {
     let title = v["title"].as_str().unwrap_or_default().to_string();
+    let cover = v["cover"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
     Some(Deck {
         key,
         title,
         color: v["color"].as_str()?.to_string(),
+        cover,
         parent: v["parent"].as_str().and_then(|p| p.parse().ok()),
         total: count(&v["total"]),
         due: count(&v["due"]),

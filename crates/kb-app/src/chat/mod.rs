@@ -6,7 +6,7 @@ pub mod input;
 pub mod links;
 mod model;
 pub mod preview;
-mod target;
+pub mod target;
 mod view;
 
 use std::{
@@ -123,6 +123,8 @@ pub enum Intent {
     Focus(Id),
     /// 打开这块板（步骤块的 board：演示板枢纽卡，或目标白板的区域 / 框实例；点了聊天里的演示条）。
     Demo(Id),
+    /// 点了聊天栏底部的星芒片「演示白板 / 目标白板」：收集盒独立演示板弹弹窗，主白板上的直接跳转。
+    OpenTarget(kb_ai::Target),
     /// 演示条上点了一步：打开那块板、飞到这一步的卡（节点 id）、重放出场。
     Step { board: Id, cards: Vec<Id> },
     /// 白板上找到这张卡（预览面板的标题被点了）。
@@ -240,6 +242,15 @@ impl ChatPane {
     /// 星芒菜单或白板列表开着：Esc 只收它（kb-ui `away`），白板自己的 Esc 不再管（board_page.rs）。
     pub fn menu_open(&self) -> bool {
         self.picker.open()
+    }
+
+    /// 当前会话里最近使用过的、仍在快照里的独立演示板。
+    pub fn session_demo_board(&self, snap: &Snapshot) -> Option<Id> {
+        self.entries
+            .iter()
+            .rev()
+            .filter_map(|e| if let Entry::Demo { board, .. } = e { Some(*board) } else { None })
+            .find(|&b| kb_domain::demo::frame(snap, b).is_some())
     }
 
     /// 后台还在算（预览、链接匹配）：页面这一帧之后要不要再画一帧。
@@ -404,7 +415,9 @@ impl ChatPane {
         if std::mem::take(&mut self.width_done) {
             todo.extend(self.width.map(|w| Intent::Send(Request::ChatWidth(w))));
         }
-        self.picker.handle(&out.events, self.board.and_then(|b| b.here), &mut self.target);
+        if self.picker.handle(&out.events, self.board.and_then(|b| b.here), &mut self.target) {
+            todo.push(Intent::OpenTarget(self.target));
+        }
         for e in &out.events {
             if is(e, "send") {
                 if self.turn.is_some() {

@@ -47,6 +47,69 @@ impl BoardPage {
         Some(space)
     }
 
+    /// 打开聊天栏星芒片当前指向的目标白板：
+    /// 收集盒里的独立演示板（Session / NewDemo / ai_demo 板）→ 弹出独立白板窗；
+    /// 主白板或主白板上的子白板 → 关闭弹窗，直接在主白板打开 / 跳转。
+    pub fn open_target(&mut self, cx: &mut Cx, target: kb_ai::Target) {
+        if crate::demo_popup::is_standalone(cx.snap, target) {
+            let board = match target {
+                kb_ai::Target::Board(id) => Some(id),
+                kb_ai::Target::NewDemo => None,
+                kb_ai::Target::Session => cx.chat.session_demo_board(cx.snap).or_else(|| crate::demo_popup::latest_demo(cx.snap)),
+                kb_ai::Target::Main => None,
+            };
+            self.demo_popup.open(board);
+            return;
+        }
+        self.demo_popup.close();
+        match target {
+            kb_ai::Target::Main => {
+                if cx.live.as_deref().is_some_and(|l| !l.stage.camera.path().is_empty()) {
+                    self.fly_out(cx, 0);
+                }
+            }
+            kb_ai::Target::Board(id) => _ = self.open_board(cx, id),
+            _ => {}
+        }
+    }
+
+    /// 阅读页白板切换器选定了新工作白板：
+    /// - 选「本书专属白板」或收集盒里的独立演示板 → 用可缩放独立白板弹窗打开；
+    /// - 选「主白板」或主白板上的任意子白板 → 关闭弹窗，切到分屏并把右侧主白板对到目标白板。
+    pub fn switch_read_board(&mut self, cx: &mut Cx, choice: crate::board_picker::Choice) {
+        let Some((book_title, _)) = self.overlays.read.reading_target().map(|(t, b)| (t.to_string(), b)) else { return };
+        match choice {
+            crate::board_picker::Choice::Book => {
+                self.overlays.read.set_board_target(crate::read_page::BoardTarget::Book);
+                let reg = cx.snap.region_named(&book_title).map(|r| r.id);
+                self.demo_popup.open_book_board(book_title, reg);
+            }
+            crate::board_picker::Choice::Main => {
+                self.overlays.read.set_board_target(crate::read_page::BoardTarget::Main);
+                self.overlays.read.set_full(false);
+                self.demo_popup.close();
+                if let Some(reg) = cx.snap.region_named("main") {
+                    self.apply(cx, crate::overlays::Effect::PanBoard(kb_domain::board::Space::Root(reg.id)));
+                }
+            }
+            crate::board_picker::Choice::Board { id, name } => {
+                self.overlays.read.set_board_target(crate::read_page::BoardTarget::Board { id, name: name.clone() });
+                if crate::demo_popup::is_demo_board(cx.snap, id) {
+                    self.demo_popup.open_book_board(name, Some(id));
+                } else {
+                    self.overlays.read.set_full(false);
+                    self.demo_popup.close();
+                    if let Some((sp, _)) = kb_domain::board::space(cx.snap, id) {
+                        self.apply(cx, crate::overlays::Effect::PanBoard(sp));
+                    }
+                }
+            }
+            crate::board_picker::Choice::NewDemo => {
+                self.demo_popup.open(None);
+            }
+        }
+    }
+
     /// 演示条上点了一步（design/ai-demo.md「步骤片」）：打开那块板，镜头飞到这一步的卡（同一空间里它们的实例的中心，缩放不变），
     /// 再重放这一步的出场（只是画面，不改数据；同 AI 落卡一个入口 ai_motion.rs `drop`）。
     /// 镜头这一轮只归一个主人：用户点了步骤片就是用户接手，停跟这一轮剩下的部分（"跟随"钮接着跟）。
@@ -76,8 +139,8 @@ impl BoardPage {
     /// Esc（盖层页开着时键盘不到这里，交给那一页的 `Overlay::back`）：编辑页开着就关上它（从聚焦看展开的就回到聚焦看）；聚焦看分层退（浮窗 → 退出绘制 → 飞回原位）；工具条弹窗先收起；托盘开着就收起；聚焦返回上一层；手绘/放置工具退回选取；连线中取消连线；右键菜单开着就收起、浮条展开着就回一级；
     /// 还有选中的就清掉选中；都没有才飞出一层框。
     pub fn escape(&mut self, cx: &mut Cx) {
-        // 编辑页开着时 Esc 先关它，再是聚焦看（分层退），再是播放（在子框里先退出这一层）。
-        if self.page.close() || self.focus.escape() || self.play_view.escape() {
+        // 编辑页开着时 Esc 先关它，再是演示白板弹窗、聚焦看（分层退）、播放（在子框里先退出这一层）。
+        if self.page.close() || self.demo_popup.esc() || self.focus.escape() || self.play_view.escape() {
         } else if self.toolbar.has_popup() {
             self.toolbar.dismiss();
         } else if self.tray.close() {

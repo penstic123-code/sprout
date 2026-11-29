@@ -51,6 +51,8 @@ pub struct Sheet<'a> {
     pub folded: Option<&'a BTreeSet<usize>>,
     /// 指针在纸上的位置（屏幕物理像素）：展开的折叠折角只在鼠标移到该块上时显示。
     pub pointer: Option<[f32; 2]>,
+    /// 音频波形与当前播放状态（编辑页 / 聚焦看内的音频条按它画播放/暂停与进度条）。
+    pub sounds: crate::skins::Sounds<'a>,
 }
 
 /// 纸是哪一种：沉浸编辑页（铺满）、阅读页留的一半、白板上的聚焦看（kb-app focus_view.rs）。
@@ -193,6 +195,10 @@ pub struct Drawn {
     pub checks: Vec<(Rect, usize)>,
     /// 图片 / 音视频块右上角删除钮热区（屏幕矩形，页上第几块）：点了删掉这块。
     pub photo_dels: Vec<(Rect, usize)>,
+    /// 音频 / 视频附件块点击热区（屏幕矩形，库内相对路径，媒体类型）：点了播放 / 暂停 / 打开。
+    pub media_opens: Vec<(Rect, std::sync::Arc<str>, kb_domain::media::Media)>,
+    /// 音频附件块内进度条热区（屏幕矩形，库内相对路径）：点击或横向拖动跳转进度。
+    pub audio_seeks: Vec<(Rect, std::sync::Arc<str>)>,
 }
 
 /// 一栏字往下排要的东西：主题的三组值、纸的样式、版心的左边和宽（屏幕像素）。
@@ -220,6 +226,12 @@ pub struct Col<'a> {
     pub check: Cell<Option<Rect>>,
     /// 正在画的这块若是图片/音视频，删除钮的点击热区（photo 记下，paint 收走）。
     pub photo_del: Cell<Option<Rect>>,
+    /// 正在画的这块若是音视频，整块（或音频顶行/播放钮）的点击热区（photo 记下，paint 收走）。
+    pub media_open: Cell<Option<(Rect, std::sync::Arc<str>, kb_domain::media::Media)>>,
+    /// 正在画的这块若是音频，进度条的点击/拖动热区（photo 记下，paint 收走）。
+    pub audio_seek: Cell<Option<(Rect, std::sync::Arc<str>)>>,
+    /// 音频波形与当前播放进度状态。
+    pub sounds: crate::skins::Sounds<'a>,
     /// 指针位置（屏幕物理像素）：展开态的折角、图片删除钮仅在鼠标悬停该块时画。
     pub pointer: Option<[f32; 2]>,
 }
@@ -242,7 +254,13 @@ fn focus_text(theme: &Theme, paper: &NodeStyle) -> PageText {
     tune(&mut t.code, bk, paper.body.color);
     tune(&mut t.done, bk, paper.tag.color);
     tune(&mut t.small, bk, paper.tag.color);
-    tune(&mut t.rel, bk, paper.body.color);
+    // 相关链接保留主题蓝色；深色卡片（如黑板，字比底亮）上往浅色混一档保证可读。
+    t.rel.size *= bk;
+    let dark_paper = paper.title.color.0[0] + paper.title.color.0[1] + paper.title.color.0[2]
+        > paper.fill.0[0] + paper.fill.0[1] + paper.fill.0[2];
+    if dark_paper {
+        t.rel.color = t.rel.color.mix(paper.title.color, 0.5);
+    }
     t
 }
 
@@ -337,7 +355,7 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
     let edit_rule = focus_e.as_ref().unwrap_or(&theme.ui.page_edit);
     let col_x = s.rect[0] + left.max(extra_left + face.padding * d);
     let col_w = (w - (col_x - (s.rect[0] + left)).max(0.0)).max(1.0);
-    let mut col = Col { t: text, r, print: &theme.ui.page_print, paper: &paper, bar: doc.region.as_ref().and_then(|r| r.1).unwrap_or(paper.rule.color), x: col_x, w: col_w, d, screen_h: s.screen_h, edit: edit_rule, wrap: RefCell::new(wrap), field: None, slot: Cell::new(None), fold: Cell::new(None), check: Cell::new(None), photo_del: Cell::new(None), pointer: s.pointer };
+    let mut col = Col { t: text, r, print: &theme.ui.page_print, paper: &paper, bar: doc.region.as_ref().and_then(|r| r.1).unwrap_or(paper.rule.color), x: col_x, w: col_w, d, screen_h: s.screen_h, edit: edit_rule, wrap: RefCell::new(wrap), field: None, slot: Cell::new(None), fold: Cell::new(None), check: Cell::new(None), photo_del: Cell::new(None), media_open: Cell::new(None), audio_seek: Cell::new(None), sounds: s.sounds, pointer: s.pointer };
     let top = s.rect[1] - s.scroll;
     let vis = [s.rect[1].max(0.0), s.rect[3].min(s.screen_h)];
     let (pad_top, pad_bottom) = match s.mode {
@@ -374,6 +392,8 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
     let mut folds = Vec::new();
     let mut checks = Vec::new();
     let mut photo_dels = Vec::new();
+    let mut media_opens = Vec::new();
+    let mut audio_seeks = Vec::new();
     let fold_input: Vec<(&Kind, u8)> = shown.iter().map(|(b, _)| (&b.kind, b.indent)).collect();
     let states = fold_states(&fold_input, s.folded);
     photos.clear();
@@ -411,6 +431,18 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
         {
             photo_dels.push((rect, i));
         }
+        if let Some(m) = col.media_open.take()
+            && y + h >= vis[0]
+            && y <= vis[1]
+        {
+            media_opens.push(m);
+        }
+        if let Some(sk) = col.audio_seek.take()
+            && y + h >= vis[0]
+            && y <= vis[1]
+        {
+            audio_seeks.push(sk);
+        }
         if let Some(text) = col.slot.take() {
             slots.push(Slot { block: i, rows: [y, y + h], text });
         } else if photo.is_some() {
@@ -427,7 +459,7 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
         edge_fade(p.out, s.rect, r, d, face.fill.0);
     }
     p.out.push(Prim::Unclip);
-    Drawn { height: y - top + pad_bottom * d, links, slots, heads, head, folds, checks, photo_dels }
+    Drawn { height: y - top + pad_bottom * d, links, slots, heads, head, folds, checks, photo_dels, media_opens, audio_seeks }
 }
 
 /// 聚焦看卡片翻面后的背面：沿用同一张纸和边框，顶部写"关联卡片"，下方列与这张卡相连的卡片（点了切换过去）。
@@ -455,8 +487,14 @@ pub fn paint_back(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap
     // 背面连接区放大到正文同档字号，类别词（属于 / 相关 / 被提到）和空提示跟着一起放大。
     t.small.size = t.rel.size;
     let edit_rule = focus_edit(theme, &doc.paper);
-    let col = Col { t: &t, r, print: &theme.ui.page_print, paper: &face, bar: doc.region.as_ref().and_then(|x| x.1).unwrap_or(face.rule.color), x: s.rect[0] + left, w, d, screen_h: s.screen_h, edit: &edit_rule, wrap: RefCell::new(wrap), field: None, slot: Cell::new(None), fold: Cell::new(None), check: Cell::new(None), photo_del: Cell::new(None), pointer: s.pointer };
+    let col = Col { t: &t, r, print: &theme.ui.page_print, paper: &face, bar: doc.region.as_ref().and_then(|x| x.1).unwrap_or(face.rule.color), x: s.rect[0] + left, w, d, screen_h: s.screen_h, edit: &edit_rule, wrap: RefCell::new(wrap), field: None, slot: Cell::new(None), fold: Cell::new(None), check: Cell::new(None), photo_del: Cell::new(None), media_open: Cell::new(None), audio_seek: Cell::new(None), sounds: s.sounds, pointer: s.pointer };
     let mut y = s.rect[1] - s.scroll + theme.ui.focus.pad[1] * d;
+    if let Some(src) = &doc.source {
+        y += text(&mut p, "来源", &t.heading, col.x, y, col.w);
+        y += r.block_gap * d;
+        y += text(&mut p, src, &t.small, col.x, y, col.w);
+        y += r.body_gap * d;
+    }
     let count: usize = doc.relations.iter().map(|g| g.items.len()).sum();
     let heading = if count > 0 { format!("关联卡片 · {count}") } else { "关联卡片".into() };
     y += text(&mut p, &heading, &t.heading, col.x, y, col.w);

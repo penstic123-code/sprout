@@ -90,6 +90,8 @@ pub struct In<'a> {
     pub dpr: f32,
     /// 画笔、颜色、粗细（白板那一份）。
     pub sk: &'a Sketcher,
+    /// 音频波形与当前播放进度状态。
+    pub sounds: kb_scene::skins::Sounds<'a>,
 }
 
 impl PageView {
@@ -143,6 +145,20 @@ impl PageView {
         let mut out = self.typing.take_requests();
         out.append(&mut self.out);
         out
+    }
+
+    pub fn take_media(&mut self) -> Vec<(Arc<str>, Media)> {
+        self.typing.take_media()
+    }
+
+    pub fn take_seeks(&mut self) -> Vec<(Arc<str>, f32)> {
+        self.typing.take_seeks()
+    }
+
+    /// 指针是否悬停在编辑页底部的相关链接或音视频附件块上。
+    pub fn on_clickable(&self, p: [f32; 2]) -> bool {
+        let Some(o) = self.open.as_ref().filter(|o| !o.closing) else { return false };
+        o.links.iter().any(|(r, _)| contains(*r, p)) || self.typing.on_media(p)
     }
 
     /// 把图片、音频或视频插进开着的这张纸（拖进来的、粘贴来的、工具条附件钮或新纸图片钮选的；非媒体跳过）。at：落点（屏幕像素），插在落点所在那块后面；
@@ -328,7 +344,7 @@ impl PageView {
                 }
                 let inner_alpha = if layered { 1.0 } else { alpha };
                 let folded = typing.folded().clone();
-                let drawn = page::paint(&mut items, f.theme, doc, &Sheet { rect, settled, mode: Mode::Full, scroll, alpha: inner_alpha, dpr: d, screen_h, edit: overlay.as_ref(), folded: Some(&folded), pointer: over }, typing.text(), photos);
+                let drawn = page::paint(&mut items, f.theme, doc, &Sheet { rect, settled, mode: Mode::Full, scroll, alpha: inner_alpha, dpr: d, screen_h, edit: overlay.as_ref(), folded: Some(&folded), pointer: over, sounds: f.sounds }, typing.text(), photos);
                 // 页上的笔迹压在字上面：挂点按这一帧刚排的块算。
                 let frame = page_ink::Frame { doc, edit: overlay.as_ref(), slots: &drawn.slots, photos: photos.as_slice(), col, top: rect[1] - scroll, d };
                 ink.paint(&mut items, f.theme, f.snap, &frame, typing.text().ts(), rect, inner_alpha, f.win);
@@ -341,7 +357,7 @@ impl PageView {
                 if let Some(t) = o.turn.take() {
                     o.scroll = drawn.heads.iter().find(|(_, h)| excerpt::turn_of(h) == Some(t)).map_or(o.scroll, |&(y, _)| y);
                 }
-                typing.after(ui, f.theme, drawn.slots, drawn.head, drawn.folds, drawn.checks, drawn.photo_dels, [0.0, 0.0, f.win[0], f.win[1]], d);
+                typing.after(ui, f.theme, drawn.slots, drawn.head, drawn.folds, drawn.checks, drawn.photo_dels, drawn.media_opens, drawn.audio_seeks, [0.0, 0.0, f.win[0], f.win[1]], d);
                 if !closing {
                     let count = r.count.replace("{}", &doc.chars.to_string());
                     let status = if saved { r.saved.as_str() } else { "" };

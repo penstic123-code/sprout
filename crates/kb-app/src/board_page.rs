@@ -103,9 +103,10 @@ pub struct BoardPage {
     goto: Option<Opens>,
     /// 沉浸编辑页开着时：打开前聊天面板收没收起（打开时收起、关上时还原；中途左下圆钮叫出来的照常用面板自己的开关）。
     zen_fold: Option<bool>,
-    /// 录音的波形和时长（后台探测）、放声音的线程。
+    /// 录音的波形和时长（后台探测）、放声音的线程、白板录音卡波形横向拖拽跳转状态。
     pub probe: Probe,
     pub player: Player,
+    pub scrub: Option<(std::sync::Arc<str>, kb_scene::draw::Rect, f32)>,
     /// 视图组件的行（后台出数，views.rs）。
     pub views: Views,
     /// 页面上的组件（快照换了才在后台解析，comps.rs）。
@@ -128,6 +129,11 @@ pub struct BoardPage {
     ai_measure: crate::measure::Measure,
     /// AI 落卡、挪卡的动画（ai_motion.rs）：白板按它的偏移画；点步骤片重放也走它。
     pub ai_motion: crate::ai_motion::AiMotion,
+    /// 独立的「演示白板 / 书籍专属白板」可缩放弹窗（demo_popup.rs）：收集盒里的演示板或书籍白板在此弹出，左上角统一搜索切换工作白板。
+    pub demo_popup: crate::demo_popup::DemoPopup,
+    /// 阅读分屏下右侧主白板左上角的统一可搜索白板切换器（切回主白板后也能再切别的白板或本书弹窗）。
+    pub read_board_picker: crate::board_picker::BoardPicker,
+    read_switch_rect: kb_scene::draw::Rect,
 }
 
 impl BoardPage {
@@ -163,6 +169,7 @@ impl BoardPage {
             zen_fold: None,
             probe: Probe::default(),
             player: Player::default(),
+            scrub: None,
             views: Views::default(),
             comps: Default::default(),
             focus: FocusView::default(),
@@ -174,6 +181,9 @@ impl BoardPage {
             ai: Default::default(),
             ai_motion: Default::default(),
             ai_measure: Default::default(),
+            demo_popup: Default::default(),
+            read_board_picker: crate::board_picker::BoardPicker::new("read_side_board_picker"),
+            read_switch_rect: [0.0; 4],
         }
     }
 
@@ -339,6 +349,15 @@ impl BoardPage {
                     self.pan = Some(p);
                 }
                 l.cursor = Some(p);
+                // 正在横向拖动白板录音卡波形条：持续跳转播放进度，不触发画布拖动。
+                if let Some((src, rect, secs)) = self.scrub.clone()
+                    && let Some(root) = l.surface.root.as_deref()
+                {
+                    let frac = ((p[0] as f32 - rect[0]) / (rect[2] - rect[0]).max(1.0)).clamp(0.0, 1.0);
+                    self.player.seek_file(root, &src, frac, secs);
+                    l.window.request_redraw();
+                    return true;
+                }
                 // 左键拖空白处 = 平移（ui-redesign.md「白板编辑规矩」多选）；Shift 拖才是框选。
                 if let Some(d) = self.gesture.moved(p, crate::interact::Mods { shift: l.shift, alt: l.alt }, &l.stage.board, &l.stage.view) {
                     l.stage.camera.cancel();
@@ -379,6 +398,18 @@ impl BoardPage {
                 self.hover.clear();
                 self.dropped.push(path.clone());
             }
+            WindowEvent::MouseWheel { delta, .. } if self.demo_popup.is_open() => {
+                let notches = match delta {
+                    MouseScrollDelta::LineDelta(_, y) => *y as f64,
+                    MouseScrollDelta::PixelDelta(p) => p.y / 120.0,
+                };
+                if let Some(at) = l.cursor
+                    && self.demo_popup.wheel(at, notches, theme)
+                {
+                    return true;
+                }
+                return consumed;
+            }
             WindowEvent::MouseWheel { delta, .. } if !consumed && !on_ui => {
                 let notches = match delta {
                     MouseScrollDelta::LineDelta(_, y) => *y as f64,
@@ -409,6 +440,13 @@ impl BoardPage {
                 self.page.open(node, from);
             }
             Effect::Go(to) => cx.open = Some(to),
+            Effect::OpenBookBoard { title, region } => {
+                if self.demo_popup.is_open() && self.demo_popup.mode() == crate::board_picker::Mode::Read {
+                    self.demo_popup.close();
+                } else {
+                    self.demo_popup.open_book_board(title, region);
+                }
+            }
             Effect::PanBoard(space) => {
                 let half = self.overlays.read.half();
                 let area = self.board_area(cx);
@@ -455,14 +493,22 @@ impl BoardPage {
                     && l.stage.board.index().name_at(pf).is_none()
                     && (l.stage.board.hits().edges.handle_at(pf).is_some() || l.stage.board.hits().edges.near(pf).is_some())
             });
+        let on_pointer = l.cursor.is_some_and(|p| {
+            let pf = p.map(|v| v as f32);
+            self.focus.on_clickable(pf)
+                || self.page.on_clickable(pf)
+                || (on_board && (l.stage.board.hits().play_at(pf).is_some() || l.stage.board.hits().wave_at(pf).is_some()))
+        });
         let armed = on_board && (self.sketch.tool.places() || l.cursor.is_some_and(|p| l.stage.board.hits().anchor_at(p.map(|v| v as f32)).is_some()));
+        let read_edge = self.overlays.read.on_edge_grip();
         let icon = match h {
             Some([-1, -1] | [1, 1]) => CursorIcon::NwseResize,
             Some([1, -1] | [-1, 1]) => CursorIcon::NeswResize,
             Some([_, 0]) => CursorIcon::EwResize,
             Some(_) => CursorIcon::NsResize,
-            // 聊天面板内边缘的抓手（chat/view.rs）：左右箭头。
-            None if chat_grip => CursorIcon::EwResize,
+            // 聊天面板 / 阅读分屏右边缘的抓手：左右双箭头。
+            None if chat_grip || read_edge => CursorIcon::EwResize,
+            None if on_pointer => CursorIcon::Pointer,
             None if armed => CursorIcon::Crosshair,
             None if on_edge => CursorIcon::Pointer,
             None => CursorIcon::Default,
@@ -651,11 +697,17 @@ impl Page for BoardPage {
         self.views.tick(snap, cx.cmd, theme, &cx.chat.pending, move || w.request_redraw());
         let w = l.window.clone();
         self.comps.tick(snap, move || w.request_redraw());
-        // 正在放的录音放到哪：按探测到的时长折成 0–1（还没探测好就不画小点）。
+        // 正在放（或暂停在）的录音放到哪：按探测到的时长折成 0–1（还没探测好就不画进度点）。
         let track = self.player.now();
-        let playing = track.as_ref().and_then(|t| self.probe.shapes().get(&t.src).map(|s| (&*t.src, t.pos.as_secs_f32() / s.secs)));
-        // 小点按波形的点一格一格走：下次重画排在它走到下一格的时候（不是每帧轮询）。
-        let hop = track.as_ref().filter(|t| !t.paused).and_then(|t| self.probe.shapes().get(&t.src)).map(|s| Duration::from_secs_f32(s.secs / theme.wave.points));
+        let audio_playing = track.as_ref().and_then(|t| {
+            self.probe.shapes().get(&t.src).map(|s| (&*t.src, (t.pos.as_secs_f32() / s.secs.max(0.001)).clamp(0.0, 1.0), t.paused))
+        });
+        // 播放中按波形步进和 100ms 上限定时重画：白板红点和卡片内进度条/计时都能流畅跳动。
+        let hop = track
+            .as_ref()
+            .filter(|t| !t.paused)
+            .and_then(|t| self.probe.shapes().get(&t.src))
+            .map(|s| Duration::from_secs_f32((s.secs / theme.wave.points).max(0.03)).min(Duration::from_millis(100)));
         // 拖动预览：祖先也选中的卡跟着框走，不再自己加一次位移（和松手时 board_steps::lifted 同一份规则）。
         let drag = self.gesture.drag_offset(&l.stage.view);
         if drag.is_some() {
@@ -693,7 +745,7 @@ impl Page for BoardPage {
             focus: self.spot.view(),
             sketch: self.sketch.live.as_ref(),
             proposals: &cx.chat.proposals,
-            sound: Sounds { shapes: Some(self.probe.shapes()), playing },
+            sound: Sounds { shapes: Some(self.probe.shapes()), playing: audio_playing },
             views: Some(self.views.feeds()),
             lift: self.gesture.row_lift(),
             preview: self.float.preview(),
@@ -771,12 +823,30 @@ impl Page for BoardPage {
         let full = [0.0, 0.0, win[0], win[1]];
         let idle = kb_ui::Input::default();
         let play_in = play_view::In { theme, snap, area: full, win, input: if focus.inst().is_some() { &idle } else { &input }, root, now, reduced, dpr, layer: PLAY, card: play.hidden().and_then(|i| board.index().rect(i)), hide: playing.then(|| focus.inst()).flatten() };
+        let sounds = Sounds { shapes: Some(self.probe.shapes()), playing: audio_playing };
         let focus_in = if playing {
-            focus_view::In { theme, snap, area: full, win, input: &input, root, now, reduced, dpr, card: play.centre(), layer: PLAY, sk: sketch }
+            focus_view::In { theme, snap, area: full, win, input: &input, root, now, reduced, dpr, card: play.centre(), layer: PLAY, sk: sketch, sounds }
         } else {
-            focus_view::In { theme, snap, area, win, input: &input, root, now, reduced, dpr, card: focus.inst().and_then(|i| board.index().rect(i)), layer: COVER, sk: sketch }
+            focus_view::In { theme, snap, area, win, input: &input, root, now, reduced, dpr, card: focus.inst().and_then(|i| board.index().rect(i)), layer: COVER, sk: sketch, sounds }
         };
         let mut play_busy = false;
+        let demo_popup = &mut self.demo_popup;
+        let read_board_picker = &mut self.read_board_picker;
+        let read_switch_rect = &mut self.read_switch_rect;
+        let mut demo_busy = false;
+        let demo_in = crate::demo_popup::In {
+            theme,
+            snap,
+            area,
+            win,
+            input: &input,
+            dpr,
+            now,
+            reduced,
+            target: pane.target,
+            here: shown,
+            space_cfg: cx.space,
+        };
         let (fields, mut out) = layers::run(&pass, st, cx.nav, |ui| {
             // 沉浸时、或盖层页盖住白板时，白板自己的按钮、浮条、工具条、面包屑、张数都退下（桌面盖着，也不该再接指针）。
             covered = zen || covers;
@@ -798,10 +868,10 @@ impl Page for BoardPage {
                 let inbox_hover = drag.is_some() && l.cursor.is_some_and(|p| kb_ui::geom::contains(toolbar.inbox_at(), p.map(|v| v as f32)));
                 ui.layer(INK, |ui| toolbar.frame(ui, &toolbar::In { theme, area, d: dpr, sk: sketch, waiting, tray: inbox_hover || tray.open, rise }));
                 tray_busy = ui.layer(COVER, |ui| tray.frame(ui, &mut overlays.inbox, &pin, drop_hover));
-                if !drag_prims.is_empty() {
-                    // 正在拖动的白板卡片叠在收集盒托盘与工具条之上（PAGE 层高于 COVER/INK，低于聊天栏与顶栏），拖进收集盒时不被遮挡。
-                    ui.layer(layers::PAGE, |ui| ui.prims(std::mem::take(&mut drag_prims)));
-                }
+            }
+            // 正在拖动的白板卡片叠在托盘与分屏阅读页之上（沉浸编辑页全屏盖住时除外），确保分屏读书时拖摘录卡不会隐形。
+            if !page_zen && !drag_prims.is_empty() {
+                ui.layer(layers::PAGE, |ui| ui.prims(std::mem::take(&mut drag_prims)));
             }
             // 沉浸编辑页完全盖住窗口时跳过底层盖层页绘制，避免每帧白画整页盖层。
             if !page_zen {
@@ -815,13 +885,37 @@ impl Page for BoardPage {
                     }
                 }
             }
-            // 播放、聚焦看：沉浸编辑页开着时桌面盖住了，不画（关纸时露出来）。播放先画，从它里面开的聚焦看压在上面。
+            // 播放、聚焦看、演示/书籍独立白板弹窗：沉浸编辑页开着时桌面盖住了，不画（关纸时露出来）。
             if !page_zen {
                 play_busy = play.frame(ui, &play_in);
                 focus_busy = focus.frame(ui, &focus_in);
+                // 分屏读书且右侧显示主白板（未开独立弹窗）时，在右侧白板左上角放「切换工作白板」按钮，避免和左栏顶条混在一起。
+                if overlays.read.half() && !demo_popup.is_open()
+                    && let Some((book_title, cur_target)) = overlays.read.reading_target()
+                {
+                    let split_x = win[0] * overlays.read.split_ratio(theme.ui.read.split);
+                    let right_bounds = [split_x, 0.0, win[0], win[1]];
+                    let pad = theme.ui.page.bar_gap * dpr;
+                    let label = format!("切换白板 · {}", cur_target.label());
+                    let bs = theme.ui_style("button", &[]);
+                    let bh = ui.size("button")[1];
+                    let bw = (kb_scene::measure::width(&label, bs.title.size, bs.title.tracking) * dpr + ui.size("icon")[0] * 2.0 + pad * 2.0).min((win[0] - split_x - pad * 2.0).max(140.0 * dpr));
+                    let sw_r = [split_x + pad, pad, split_x + pad + bw, pad + bh];
+                    *read_switch_rect = sw_r;
+                    let cur_choice = match &cur_target {
+                        crate::read_page::BoardTarget::Book => crate::board_picker::Choice::Book,
+                        crate::read_page::BoardTarget::Main => crate::board_picker::Choice::Main,
+                        crate::read_page::BoardTarget::Board { id, name } => crate::board_picker::Choice::Board { id: *id, name: name.clone() },
+                    };
+                    ui.layer(layers::PAGE, |ui| {
+                        ui.button_as(kb_ui::id::Id::new("read_side_switch"), sw_r, Some(kb_ui::Icon::Board), &label, "button", kb_ui::Flags { selected: read_board_picker.is_open(), disabled: false });
+                        read_board_picker.frame(ui, theme, dpr, right_bounds, sw_r, snap, crate::board_picker::Mode::Read, &cur_choice, shown, Some(book_title));
+                    });
+                }
+                demo_busy = demo_popup.frame(ui, &demo_in);
             }
             let panels = layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, &crumb_path, covered, |ui| {
-                page_busy = page.frame(ui, &page_view::In { theme, snap, win, input: &input, root, now, reduced, dpr, sk: sketch });
+                page_busy = page.frame(ui, &page_view::In { theme, snap, win, input: &input, root, now, reduced, dpr, sk: sketch, sounds });
             });
             if let Some(n) = drop_n {
                 crate::drop_overlay::frame(ui, theme, win, dpr, n);
@@ -840,6 +934,11 @@ impl Page for BoardPage {
         self.play_view.handle(&out.events, snap, theme);
         if let Some((inst, node, from)) = self.play_view.take_focus() {
             self.focus.open(inst, node, from);
+        }
+        let demo_act = self.demo_popup.handle(&out.events);
+        let read_side_pick = self.read_board_picker.handle(&out.events);
+        if out.events.iter().any(|e| matches!(e, kb_ui::Event::Clicked(i) if *i == kb_ui::id::Id::new("read_side_switch"))) {
+            self.read_board_picker.toggle();
         }
         self.page.handle(&out.events, theme, &mut self.sketch);
         if !page_zen {
@@ -875,6 +974,42 @@ impl Page for BoardPage {
             };
             cx.out.send(Request::Act("place", crate::board_steps::place_args(snap, serde_json::json!(node), pos, into, None)));
         }
+        // 收集盒托盘拖出整块白板：在落点建一个子白板并把里面的卡片一并摆进去（一次 batch、可撤销）。
+        if let Some((board, at)) = self.tray.take_drop_board() {
+            let at64 = [at[0] as f64, at[1] as f64];
+            let here = l.stage.camera.here();
+            let empty = HashSet::new();
+            let into = Self::frame_at_board(&l.stage.board, at, &empty).or(here);
+            let raw = l.stage.view.to_world(at64);
+            let pos = if into == here {
+                raw
+            } else if let Some(c) = l.stage.board.drawn() {
+                c.spaces.convert(here, into, raw)
+            } else {
+                kb_layout::space::Spaces::of(snap, cx.space.geometry).convert(here, into, raw)
+            };
+            let mut steps = vec![
+                serde_json::json!({ "name": "create", "args": { "title": board.name, "kind": kb_domain::board::KIND } }),
+                serde_json::json!({ "name": "place", "args": crate::board_steps::place_args(snap, serde_json::json!("$0"), pos, into, None) }),
+            ];
+            let mut seen = HashSet::new();
+            let pitch = cx.cmd.ai_demo.pitch;
+            let cols = cx.cmd.ai_demo.cols.max(1);
+            let mut idx = 0usize;
+            for inst in &snap.instances {
+                let hit = match board.frame {
+                    Some(fid) => inst.parent == Some(fid),
+                    None => inst.region == board.region && inst.parent.is_none(),
+                };
+                if !hit || !seen.insert(inst.node) {
+                    continue;
+                }
+                let p = [(idx % cols) as f64 * pitch[0], (idx / cols) as f64 * pitch[1]];
+                steps.push(serde_json::json!({ "name": "place", "args": { "node": inst.node.to_string(), "pos": p, "parent": "$1" } }));
+                idx += 1;
+            }
+            cx.out.send(Request::Act("batch", serde_json::json!({ "commands": steps })));
+        }
         // 还在讲的演示板讲完才进收集盒；页没开时也要数待整理几张：快照换了版本就问一次（开着时重取整份）。
         inbox.running(cx.chat.turn.as_ref().and(crate::ai_board::this_turn(cx.chat)).and_then(|(b, _)| kb_domain::demo::frame(snap, b)));
         inbox.sync(snap.rev);
@@ -886,7 +1021,7 @@ impl Page for BoardPage {
 
         let mut done = false;
         let mut send_key = false;
-        let (pane, search, editing, page, focus, overlays) = (&mut *cx.chat, &mut self.search, &mut self.editing, &mut self.page, &mut self.focus, &mut self.overlays);
+        let (pane, search, editing, page, focus, overlays, demo_popup, read_board_picker) = (&mut *cx.chat, &mut self.search, &mut self.editing, &mut self.page, &mut self.focus, &mut self.overlays, &mut self.demo_popup, &mut self.read_board_picker);
         let mut typed = (false, None);
         let (egui, again) = l.egui.run(&l.window, |ctx| {
             // 顶层焦点仲裁：搜索浮层开着时互斥路由，仅渲染 search_overlay，防止底层输入框 / 弹窗 / 编辑页双消费按键或抢焦。
@@ -910,6 +1045,8 @@ impl Page for BoardPage {
             }
             // 盖层页自己的输入框（沉浸编辑页打开时底层盖层挂起，不画 egui 框以免穿层叠画与抢焦）。
             if !page_zen {
+                demo_popup.field(ctx, theme, dpr);
+                read_board_picker.field(ctx, theme, dpr);
                 for o in overlays.all() {
                     if o.is_open() {
                         o.field(ctx, &pin);
@@ -929,6 +1066,8 @@ impl Page for BoardPage {
         for r in self.page.take_requests().into_iter().chain(self.focus.take_requests()) {
             cx.out.send(r);
         }
+        let media_opens: Vec<_> = self.page.take_media().into_iter().chain(self.focus.take_media()).collect();
+        let audio_seeks: Vec<_> = self.page.take_seeks().into_iter().chain(self.focus.take_seeks()).collect();
         match typed.1 {
             Some(End::Undo) => _ = cx.out.send(Request::Undo),
             Some(End::Redo) => _ = cx.out.send(Request::Redo),
@@ -937,6 +1076,36 @@ impl Page for BoardPage {
         let save = self.page.wake(theme, now).into_iter().chain(self.focus.wake(theme, now)).min();
         let retry = (!presented).then_some(Duration::from_millis(16));
         l.next_repaint = [again, hop, save, retry].into_iter().flatten().min().map(|d| Instant::now() + d);
+        for (src, m) in media_opens {
+            self.play_path(cx, &src, m);
+        }
+        for (src, frac) in audio_seeks {
+            if let Some(root) = cx.live.as_deref().and_then(|l| l.surface.root.as_deref())
+                && let Some(shape) = self.probe.shapes().get(&src)
+            {
+                self.player.seek_file(root, &src, frac, shape.secs);
+            }
+        }
+        if let Some(crate::demo_popup::Action::Switch { mode, choice }) = demo_act {
+            match mode {
+                crate::board_picker::Mode::Demo => {
+                    let next = match choice {
+                        crate::board_picker::Choice::NewDemo => kb_ai::Target::NewDemo,
+                        crate::board_picker::Choice::Main => kb_ai::Target::Main,
+                        crate::board_picker::Choice::Board { id, .. } => kb_ai::Target::Board(id),
+                        crate::board_picker::Choice::Book => kb_ai::Target::Session,
+                    };
+                    cx.chat.target = next;
+                    self.open_target(cx, next);
+                }
+                crate::board_picker::Mode::Read => {
+                    self.switch_read_board(cx, choice);
+                }
+            }
+        }
+        if let Some(choice) = read_side_pick {
+            self.switch_read_board(cx, choice);
+        }
         for e in effects {
             self.apply(cx, e);
         }
@@ -947,7 +1116,7 @@ impl Page for BoardPage {
             self.show_beside(cx, node);
         }
         let Some(l) = cx.live.as_deref_mut() else { return };
-        if frame.animating || ai_moving || page_busy || focus_busy || focus_acted || self.goto.is_some() || play_busy || cover_busy || tray_busy || float_busy || typed.0 || l.stage.camera.flying() || out.animating || self.spot.busy() || again.is_some_and(|d| d.is_zero()) {
+        if frame.animating || ai_moving || page_busy || focus_busy || focus_acted || demo_busy || self.goto.is_some() || play_busy || cover_busy || tray_busy || float_busy || typed.0 || l.stage.camera.flying() || out.animating || self.spot.busy() || again.is_some_and(|d| d.is_zero()) {
             l.window.request_redraw();
         }
         // 编辑的卡不在当前空间里了（退出它所在的框、进了别的框）：输入框没处放，保存并结束。

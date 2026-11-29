@@ -113,14 +113,17 @@ impl Cards {
         let mut laid = Laid { rects: Vec::new(), names: Vec::new(), edit: None };
         self.opened(cx, shown, body, drawn, layers, &mut laid);
         foots.clear();
-        let faded_k = cx.theme.state.get("faded").and_then(|s| s.opacity).unwrap_or(1.0);
         let far_t = self.far_mix.drive(0, if cx.far == Far::Near { 0.0 } else { 1.0 }, cx.theme.transition("lod"), cx.now);
         self.last_far_t = far_t;
         for p in picks {
             let item = &cx.sp.items[p.item];
             let inst = &cx.snap.instances[item.inst];
             let faded = cx.ui.focus.is_some_and(|f| !f.at.contains_key(&inst.id));
-            let fade = if faded { faded_k } else { 1.0 };
+            // 聚焦态下非聚焦圈内的卡片与子白板彻底隐形（不画、不占位）。
+            if faded {
+                continue;
+            }
+            let fade = 1.0;
             let at = if item.frame.is_some() {
                 self.closed(cx, p, fade, drawn, layers)
             } else if far_t >= 1.0 {
@@ -139,6 +142,10 @@ impl Cards {
 
     /// 展开的框：框身、名字（缩放放大不再自动进入子空间，仅通过进入按钮进入）。
     fn opened(&mut self, cx: &Cx, shown: &Shown, body: &[f32], drawn: &mut Drawn, layers: &mut Layers, laid: &mut Laid) {
+        // 聚焦态下隐去母白板与所有展开的子白板框身/底色，只保留聚焦圈里的卡片与缩略白板。
+        if cx.ui.focus.is_some() {
+            return;
+        }
         let (sp, snap, theme) = (cx.sp, cx.snap, cx.theme);
         // 当前就在子白板空间内部时，把当前子白板的底色和材质纹样铺到视口底层，避免粉笔白墨画在默认浅色桌面上隐身。
         if let Some(owner) = sp.spaces[cx.cur].owner {
@@ -260,7 +267,13 @@ impl Cards {
         let item = &sp.items[p.item];
         let space = item.frame?;
         let inst = &snap.instances[item.inst];
-        let size = cx.ui.size.filter(|(id, _)| *id == inst.id).map_or(item.size, |(_, z)| z);
+        // 聚焦态下关联的子白板统一缩成标准卡片尺寸的缩略图，避免巨型白板遮住聚焦圈。
+        let in_focus = cx.ui.focus.is_some();
+        let size = if in_focus {
+            theme.node.get(Lod::Card).size.map_or(item.size, |s| s.map(f64::from))
+        } else {
+            cx.ui.size.filter(|(id, _)| *id == inst.id).map_or(item.size, |(_, z)| z)
+        };
         let rect = cx.to_rect(p.at, size.map(|v| v * p.k));
         if !overlaps(rect, cx.screen, 0.0) {
             return None;
@@ -290,7 +303,7 @@ impl Cards {
             Some(t) => t,
             None => sp.spaces[space].tint.as_deref(),
         };
-        let pv = Pivot { id: inst.id, rect, look, name: &node.title, tint, hl_tint, paper: &paper, entries: children, count: children.len(), title: &title_of, cover, small: p.small, unit: cx.unit_of(p.k), opacity: p.alpha * fade, dpr: cx.dpr, seed: inst.id.seed() };
+        let pv = Pivot { id: inst.id, rect, look, name: &node.title, tint, hl_tint, paper: &paper, entries: children, count: children.len(), title: &title_of, cover, small: if in_focus { false } else { p.small }, unit: cx.unit_of(p.k), opacity: p.alpha * fade, dpr: cx.dpr, seed: inst.id.seed() };
         let dragging = cx.ui.drag.is_some_and(|(ids, _)| ids.contains(&inst.id));
         let out = if dragging {
             &mut layers.drag
@@ -404,7 +417,8 @@ impl Cards {
             target.size = z.map(|v| v as f32);
         }
         // 正在改大小的那张按预览尺寸画（正文跟着重排），松手、快照回来前也是。
-        if let Some((_, z)) = ui.size.filter(|(id, _)| *id == inst.id) {
+        let resizing = ui.size.filter(|(id, _)| *id == inst.id);
+        if let Some((_, z)) = resizing {
             target.size = z.map(|v| v as f32);
         }
         let content = &basis.contents[&node.id];
@@ -426,7 +440,12 @@ impl Cards {
         if !overlaps(nv.rect(), cx.screen, 0.0) {
             return None;
         }
-        let mut style = self.motion.drive(inst.id.seed(), target, theme.transition(cx.cause(inst.id)), cx.now);
+        // 拖拽改尺寸期间尺寸必须零延迟跟手，避免中心点即时移动而尺寸被弹簧拖后造成锚定角反复晃动。
+        let mut tr = theme.transition(cx.cause(inst.id));
+        if resizing.is_some() {
+            tr.ms = 0.0;
+        }
+        let mut style = self.motion.drive(inst.id.seed(), target, tr, cx.now);
         style.opacity *= p.alpha;
         let full = style;
         nv.style = &style;

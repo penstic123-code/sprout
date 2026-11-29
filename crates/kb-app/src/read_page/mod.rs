@@ -16,19 +16,20 @@ use std::{
 };
 
 use kb_domain::{Id, Snapshot};
-use kb_reader::{Client, Job, Reply, TextLayer, Tier, Want};
+use kb_reader::{Client, Job, OutlineItem, Reply, TextLayer, Tier, Want};
 use kb_ui::{Event, Layer, Ui};
 
 use crate::{books::Paths, layers::{COVER, PAGE}, ops::Request, overlays::{Effect, Overlay, PageIn}};
 
-pub use book::{Reading, column, pages, to_screen};
+pub use book::{BoardTarget, Reading, column, pages, to_screen};
 pub use data::Book;
 pub use shelf::{dims, layout};
 
-/// 一本打开过的书：页尺寸（点）、取回来的文字层、交出去还没回来的文字层。
+/// 一本打开过的书：页尺寸（点）、目录书签树、取回来的文字层、交出去还没回来的文字层。
 #[derive(Default)]
 struct Doc {
     sizes: Option<Vec<[f32; 2]>>,
+    outline: Vec<OutlineItem>,
     layers: HashMap<u32, TextLayer>,
     asked: HashSet<u32>,
 }
@@ -52,12 +53,32 @@ pub struct ReadPage {
     /// 刚摘的卡：等它出现在白板上再对过去；open = 批注时立即打开编辑。
     placed: Option<Id>,
     open_after: bool,
+    /// 等文档线程裁完高清 PNG 的框选摘录任务（token → CropJob）。
+    pending_crops: HashMap<u64, book::CropJob>,
+    next_token: u64,
+    search_token: u64,
 }
 
 impl ReadPage {
     /// (客户端, 回信, 路径表) 是 `Books::reading` 给的。
     pub fn new((client, replies, paths): (Client, Receiver<Reply>, Paths)) -> Self {
-        Self { open: false, client, replies, paths, docs: HashMap::new(), shelf: shelf::Shelf::default(), reading: None, out: Vec::new(), effects: Vec::new(), board: None, placed: None, open_after: false }
+        Self {
+            open: false,
+            client,
+            replies,
+            paths,
+            docs: HashMap::new(),
+            shelf: shelf::Shelf::default(),
+            reading: None,
+            out: Vec::new(),
+            effects: Vec::new(),
+            board: None,
+            placed: None,
+            open_after: false,
+            pending_crops: HashMap::new(),
+            next_token: 1,
+            search_token: 0,
+        }
     }
 
     /// 导航的"阅读"：回到书架。
@@ -80,6 +101,29 @@ impl ReadPage {
     pub fn set_full(&mut self, full: bool) {
         if let Some(r) = self.reading.as_mut() {
             r.full = full;
+        }
+    }
+
+    /// 当前阅读中的书名与白板目标（供右侧白板切换器显示）。
+    pub fn reading_target(&self) -> Option<(&str, BoardTarget)> {
+        let r = self.reading.as_ref().filter(|_| self.open)?;
+        Some((&r.book.title, r.target.clone()))
+    }
+
+    /// 指针是否在阅读区右边缘可拖拽处（窗口据此切换左右双箭头光标）。
+    pub fn on_edge_grip(&self) -> bool {
+        self.open && self.reading.as_ref().is_some_and(Reading::on_edge_grip)
+    }
+
+    /// 当前阅读区分屏宽度占比（0.26..=1.0）。
+    pub fn split_ratio(&self, default: f32) -> f32 {
+        self.reading.as_ref().map_or(default, |r| r.split_ratio(default))
+    }
+
+    /// 更新当前阅读页的摘录目标白板。
+    pub fn set_board_target(&mut self, target: BoardTarget) {
+        if let Some(r) = self.reading.as_mut() {
+            r.target = target;
         }
     }
 
@@ -110,21 +154,66 @@ impl ReadPage {
         snap.instances.iter().any(|i| i.node == node).then(|| self.placed.take()).flatten()
     }
 
-    /// 收文档线程的回信：页尺寸、文字层。
+    /// 提交一笔框选截图任务给文档线程裁出高清 PNG。
+    fn submit_crop(&mut self, book: Id, job: book::CropJob) {
+        let Some(path) = self.paths.lock().expect("paths").get(&book.to_string()).cloned() else { return };
+        let token = self.next_token;
+        self.next_token += 1;
+        let (page, rect) = (job.page, job.rect);
+        self.pending_crops.insert(token, job);
+        self.client.crop(token, path, page, rect, 1200);
+    }
+
+    /// 提交一次书内搜索给文档线程。
+    fn submit_search(&mut self, book: Id, query: String) {
+        let Some(path) = self.paths.lock().expect("paths").get(&book.to_string()).cloned() else { return };
+        let token = self.next_token;
+        self.next_token += 1;
+        self.search_token = token;
+        self.client.search(token, path, query);
+    }
+
+    /// 收文档线程的回信：页尺寸 + 目录、文字层、框选截图 PNG、书内搜索结果。
     fn poll(&mut self) {
         let by_path = |paths: &Paths, book: &kb_reader::Book| paths.lock().expect("paths").iter().find(|(_, p)| *p == book).and_then(|(id, _)| id.parse::<Id>().ok());
         while let Ok(reply) = self.replies.try_recv() {
             match reply {
-                Reply::Opened { book, sizes } => {
+                Reply::Opened { book, sizes, outline } => {
                     let Some(id) = by_path(&self.paths, &book) else { continue };
                     let sizes = sizes.inspect_err(|e| eprintln!("书打不开：{e}")).unwrap_or_default();
-                    self.docs.entry(id).or_default().sizes = Some(sizes);
+                    let doc = self.docs.entry(id).or_default();
+                    doc.sizes = Some(sizes);
+                    doc.outline = outline;
                 }
                 Reply::Text { want, layer } => {
                     let Some(id) = by_path(&self.paths, &want.book) else { continue };
                     let doc = self.docs.entry(id).or_default();
                     doc.asked.remove(&want.page);
                     doc.layers.insert(want.page, layer.inspect_err(|e| eprintln!("文字层取不到：{e}")).unwrap_or_default());
+                }
+                Reply::Cropped { token, image } => {
+                    let Some(job) = self.pending_crops.remove(&token) else { continue };
+                    match image {
+                        Ok(bmp) => {
+                            if let Some(img) = image::RgbaImage::from_raw(bmp.width, bmp.height, bmp.rgba) {
+                                let mut png = Vec::new();
+                                if img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).is_ok() {
+                                    self.open_after = job.open_note;
+                                    let name = format!("excerpt-p{}-{token}.png", job.page + 1);
+                                    self.out.push(Request::ExcerptImage { name, png, args: job.args });
+                                }
+                            }
+                        }
+                        Err(e) => eprintln!("框选截图失败：{e}"),
+                    }
+                }
+                Reply::Searched { token, query, hits } => {
+                    if token == self.search_token
+                        && let Ok(hits) = hits
+                        && let Some(r) = self.reading.as_mut()
+                    {
+                        r.set_search_hits(query, hits);
+                    }
                 }
                 _ => {}
             }
@@ -188,12 +277,22 @@ impl Overlay for ReadPage {
             }
             Some(r) => {
                 let empty = HashMap::new();
-                let (sizes, layers) = self.docs.get(&r.book.id).map_or((&[][..], &empty), |d| (d.sizes.as_deref().unwrap_or(&[]), &d.layers));
-                let drawn = r.frame(ui, f, sizes, layers, &data::marks(f.snap, r.book.id));
+                let (sizes, layers, outline) = self.docs.get(&r.book.id).map_or((&[][..], &empty, &[][..]), |d| (d.sizes.as_deref().unwrap_or(&[]), &d.layers, d.outline.as_slice()));
+                let drawn = r.frame(ui, f, sizes, layers, &data::marks(f.snap, r.book.id), outline);
                 self.out.extend(drawn.requests);
                 let id = r.book.id;
-                self.want_text(id, &drawn.visible);
-                drawn.busy
+                let busy = drawn.busy;
+                let visible = drawn.visible;
+                let crop = drawn.crop;
+                let sq = drawn.search_query;
+                self.want_text(id, &visible);
+                if let Some(job) = crop {
+                    self.submit_crop(id, job);
+                }
+                if let Some(q) = sq {
+                    self.submit_search(id, q);
+                }
+                busy || !self.pending_crops.is_empty()
             }
         };
         busy || waiting
@@ -203,37 +302,48 @@ impl Overlay for ReadPage {
     fn handle(&mut self, events: &[Event], f: &PageIn) {
         match self.reading.as_mut() {
             Some(r) => {
-                let h = r.handle(events, f.snap);
+                let bid = r.book.id;
+                let outline = self.docs.get(&bid).map_or(&[][..], |d| d.outline.as_slice());
+                let marks = data::marks(f.snap, bid);
+                let h = r.handle(events, f.snap, outline, &marks);
                 if let Some((req, open_note)) = h.excerpt {
                     self.open_after = open_note;
                     self.out.push(req);
                 }
-                if let Some(target) = h.board {
+                let crop_job = h.crop;
+                if h.open_board {
                     let book_title = r.book.title.clone();
-                    match target {
+                    match &r.target {
                         book::BoardTarget::Book => {
-                            if let Some(reg) = f.snap.region_named(&book_title) {
-                                if let Some(node) = f.snap.instances.iter().find(|i| i.region == reg.id).map(|i| i.node) {
-                                    self.board = Some(node);
-                                } else {
-                                    self.effects.push(Effect::PanBoard(kb_domain::board::Space::Root(reg.id)));
-                                }
-                            }
+                            let region = f.snap.region_named(&book_title).map(|reg| reg.id);
+                            self.effects.push(Effect::OpenBookBoard { title: book_title, region });
                         }
                         book::BoardTarget::Main => {
+                            r.full = false;
                             if let Some(reg) = f.snap.region_named("main") {
                                 self.effects.push(Effect::PanBoard(kb_domain::board::Space::Root(reg.id)));
                             }
                         }
-                        book::BoardTarget::Board { id, .. } => {
-                            if let Some((sp, _)) = kb_domain::board::space(f.snap, id) {
-                                self.effects.push(Effect::PanBoard(sp));
+                        book::BoardTarget::Board { id, name } => {
+                            if crate::demo_popup::is_demo_board(f.snap, *id) {
+                                self.effects.push(Effect::OpenBookBoard { title: name.clone(), region: Some(*id) });
+                            } else {
+                                r.full = false;
+                                if let Some((sp, _)) = kb_domain::board::space(f.snap, *id) {
+                                    self.effects.push(Effect::PanBoard(sp));
+                                }
                             }
                         }
                     }
                 }
+                if let Some(node) = h.focus_card {
+                    self.board = Some(node);
+                }
                 if h.back {
                     self.reading = None;
+                }
+                if let Some(job) = crop_job {
+                    self.submit_crop(bid, job);
                 }
             }
             None => {
@@ -252,6 +362,12 @@ impl Overlay for ReadPage {
             && !r.escape()
         {
             self.reading = None;
+        }
+    }
+
+    fn field(&mut self, ctx: &egui::Context, f: &PageIn) {
+        if let Some(r) = self.reading.as_mut() {
+            r.field(ctx, f, &mut self.out);
         }
     }
 

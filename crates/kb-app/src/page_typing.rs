@@ -6,7 +6,7 @@
 use kb_ui::geom::contains;
 use std::{collections::BTreeSet, sync::{Arc, Weak}, time::Duration};
 
-use kb_domain::{Id, Snapshot};
+use kb_domain::{Id, Snapshot, media::Media};
 use kb_scene::{draw::Rect, page::{Doc, Overlay, Slot}};
 use kb_theme::Theme;
 use kb_ui::{Event, Input, Ui, id::Id as UiId};
@@ -42,6 +42,11 @@ pub struct Typing {
     folds: Vec<(Rect, usize)>,
     checks: Vec<(Rect, usize)>,
     photo_dels: Vec<(Rect, usize)>,
+    media_opens: Vec<(Rect, Arc<str>, Media)>,
+    audio_seeks: Vec<(Rect, Arc<str>)>,
+    scrub: Option<(Rect, Arc<str>)>,
+    pending_media: Vec<(Arc<str>, Media)>,
+    pending_seeks: Vec<(Arc<str>, f32)>,
     /// 折叠起来的列表项下标（盖上编辑之后的顺序）；换笔记时清空。
     folded: BTreeSet<usize>,
     /// 折叠块的身份签名（旧下标、块类型标记、纯文字），在撤销/粘贴/AI 改块数或顺序后重新对齐。
@@ -138,6 +143,7 @@ impl Typing {
         self.folds.clear();
         self.checks.clear();
         self.photo_dels.clear();
+        self.media_opens.clear();
         self.folded.clear();
         self.folded_sigs.clear();
         self.folded_doc = None;
@@ -151,6 +157,21 @@ impl Typing {
 
     pub fn take_requests(&mut self) -> Vec<Request> {
         std::mem::take(&mut self.out)
+    }
+
+    /// 点在音视频附件块上触发的播放请求（由 BoardPage 转交给 Player）。
+    pub fn take_media(&mut self) -> Vec<(Arc<str>, Media)> {
+        std::mem::take(&mut self.pending_media)
+    }
+
+    pub fn take_seeks(&mut self) -> Vec<(Arc<str>, f32)> {
+        std::mem::take(&mut self.pending_seeks)
+    }
+
+    /// 指针是否悬停在可点击播放的音视频附件块或音频进度条上（且不在右上角删除钮上）。
+    pub fn on_media(&self, p: [f32; 2]) -> bool {
+        !self.photo_dels.iter().any(|(r, _)| contains(*r, p))
+            && (self.media_opens.iter().any(|(r, _, _)| contains(*r, p)) || self.audio_seeks.iter().any(|(r, _)| contains(*r, p)))
     }
 
     /// 滚动已到边界仍找不到光标时停止滚随，防止在首尾边界空转重绘。
@@ -252,8 +273,18 @@ impl Typing {
     pub fn pointer(&mut self, doc: &Arc<Doc>, input: &Input, at: Option<[f32; 2]>) {
         if !input.down {
             self.drag = false;
+            self.scrub = None;
         }
         let Some(p) = at.filter(|&p| !self.menu.is_some_and(|m| contains(m, p))) else { return };
+        // 正在横向拖动卡片内音频进度条：持续跳转进度，不触发正文拖选。
+        if let Some((r, src)) = self.scrub.clone()
+            && input.down
+            && !input.pressed
+        {
+            let frac = ((p[0] - r[0]) / (r[2] - r[0]).max(1.0)).clamp(0.0, 1.0);
+            self.pending_seeks.push((src, frac));
+            return;
+        }
         if input.pressed || self.drag {
             self.still = self.now;
         }
@@ -292,6 +323,18 @@ impl Typing {
                     }
                 }
             }
+            return;
+        }
+        // 点在音频进度条上：立即跳转到对应位置并进入拖动快进态。
+        if let Some((r, src)) = self.audio_seeks.iter().find(|(r, _)| contains(*r, p)) {
+            let frac = ((p[0] - r[0]) / (r[2] - r[0]).max(1.0)).clamp(0.0, 1.0);
+            self.pending_seeks.push((src.clone(), frac));
+            self.scrub = Some((*r, src.clone()));
+            return;
+        }
+        // 点在音频 / 视频附件块上（删除钮之外）：直接播放/暂停或交给系统播放器打开。
+        if let Some((_, src, kind)) = self.media_opens.iter().find(|(r, _, _)| contains(*r, p)) {
+            self.pending_media.push((src.clone(), *kind));
             return;
         }
         // 点在待办方框上：直接切换完成态并写回，不进入文字编辑。
@@ -347,10 +390,24 @@ impl Typing {
         }
     }
 
-    /// 页画完：记下这一帧的字在哪（正文各块、大标题）、可折叠/待办/删图热区、光标在哪，补全开着就在光标下面摆菜单。
+    /// 页画完：记下这一帧的字在哪（正文各块、大标题）、可折叠/待办/删图/音视频热区、光标在哪，补全开着就在光标下面摆菜单。
     #[allow(clippy::too_many_arguments)]
-    pub fn after(&mut self, ui: &mut Ui, theme: &Theme, slots: Vec<Slot>, head: Option<Slot>, folds: Vec<(Rect, usize)>, checks: Vec<(Rect, usize)>, photo_dels: Vec<(Rect, usize)>, win: Rect, d: f32) {
-        (self.slots, self.head, self.folds, self.checks, self.photo_dels) = (slots, head, folds, checks, photo_dels);
+    pub fn after(
+        &mut self,
+        ui: &mut Ui,
+        theme: &Theme,
+        slots: Vec<Slot>,
+        head: Option<Slot>,
+        folds: Vec<(Rect, usize)>,
+        checks: Vec<(Rect, usize)>,
+        photo_dels: Vec<(Rect, usize)>,
+        media_opens: Vec<(Rect, Arc<str>, Media)>,
+        audio_seeks: Vec<(Rect, Arc<str>)>,
+        win: Rect,
+        d: f32,
+    ) {
+        (self.slots, self.head, self.folds, self.checks, self.photo_dels, self.media_opens, self.audio_seeks) =
+            (slots, head, folds, checks, photo_dels, media_opens, audio_seeks);
         self.caret = self.session.as_ref().and_then(|s| {
             let slot = self.spot(s)?;
             let (c, o, k) = (s.caret()?, slot.text.origin, slot.text.scale);

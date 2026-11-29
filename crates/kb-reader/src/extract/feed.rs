@@ -143,7 +143,7 @@ impl State {
                         (self.done)(&c.book, c.stamp, c.hash, Some(pages));
                     }
                 }
-                Reply::Opened { .. } | Reply::Page { .. } | Reply::Text { .. } => {}
+                Reply::Opened { .. } | Reply::Page { .. } | Reply::Text { .. } | Reply::Cropped { .. } | Reply::Searched { .. } => {}
             }
         }
         self.submit();

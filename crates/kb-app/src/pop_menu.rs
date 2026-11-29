@@ -71,6 +71,7 @@ impl<A, T> PopMenu<A, T> {
     }
 
     /// 这一帧画出来的纸（没开、没画是 None）：调用方判断"点在菜单外面"用。
+    #[allow(dead_code)]
     pub fn rect(&self) -> Option<Rect> {
         self.rect
     }

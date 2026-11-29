@@ -9,24 +9,11 @@ use kb_scene::draw::Rect;
 use kb_theme::Theme;
 use kb_ui::{Event, Icon, Ui};
 
-use crate::{
-    egui_layer::{bare, line_field},
-    pop_menu::{PopMenu, Row, column},
-};
+use crate::egui_layer::{bare, line_field};
 
 use super::view::id;
 
-/// 菜单里的一项。
-#[derive(Clone, Copy)]
-enum Pick {
-    New,
-    Here(Id),
-    Main,
-    More,
-}
-
 pub struct Picker {
-    menu: PopMenu<Pick, ()>,
     /// 全部白板列表开着：搜索词（截图直接写它，窗口里由 egui 打字）。
     pub(crate) search: Option<String>,
     /// 下一帧把键盘焦点放进搜索行（列表刚打开）。
@@ -40,7 +27,7 @@ pub struct Picker {
 
 impl Default for Picker {
     fn default() -> Self {
-        Self { menu: PopMenu::new("chat_target_menu"), search: None, focus: false, chip: None, panel: None, field: None, rows: Vec::new() }
+        Self { search: None, focus: false, chip: None, panel: None, field: None, rows: Vec::new() }
     }
 }
 
@@ -55,14 +42,14 @@ pub fn label(target: Target, snap: &Snapshot) -> (String, bool) {
 }
 
 impl Picker {
-    /// 这一帧画出来的星芒片和菜单（截图按它们的位置点）。
+    /// 这一帧画出来的星芒片和浮层（截图按它们的位置点）。
     pub fn drawn(&self) -> (Option<Rect>, Option<Rect>) {
-        (self.chip, self.menu.rect())
+        (self.chip, self.panel)
     }
 
-    /// 菜单或列表开着（Esc、点外面要先收它们）。
+    /// 列表开着（Esc、点外面要先收它）。
     pub fn open(&self) -> bool {
-        self.search.is_some() || self.menu.is_open()
+        self.search.is_some()
     }
 
     /// 画星芒片（rect 物理像素，宽由 `kb_ui::star_chip_width` 量）。
@@ -72,15 +59,12 @@ impl Picker {
         self.chip = Some(rect);
     }
 
-    /// 画开着的菜单 / 列表（在面板之后、聊天这一层里画，压在消息上面）。area：菜单能放的地方（整窗）；width：列表的宽（面板里内容的宽）。
-    pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, d: f32, area: Rect, width: f32, snap: &Snapshot) {
+    /// 画开着的列表（在面板之后、聊天这一层里画，压在消息上面）。area：能放的地方（整窗）；width：列表的宽（面板里内容的宽）。
+    pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, d: f32, _area: Rect, width: f32, snap: &Snapshot) {
         self.panel = None;
         self.field = None;
         let Some(chip) = self.chip else { return };
-        // 菜单只往片的上面开（片下面紧贴着输入框）。
-        self.menu.frame(ui, theme, d, [area[0], area[1], area[2], chip[1]]);
         let mut keep = vec![chip];
-        keep.extend(self.menu.rect());
         if let Some(q) = &self.search {
             let q = q.to_lowercase();
             let hit = |name: &str| q.is_empty() || name.to_lowercase().contains(&q);
@@ -110,33 +94,19 @@ impl Picker {
             keep.push(panel);
             self.panel = Some(panel);
         }
-        if self.menu.rect().is_some() || self.panel.is_some() {
+        if self.panel.is_some() {
             ui.away(id("target"), &keep);
         }
     }
 
-    /// 这一帧的事件：点星芒片开 / 收菜单，点 × 清掉目标，菜单和列表里选了就换目标。here：眼前这块白板（只有白板页给）。
-    pub fn handle(&mut self, events: &[Event], here: Option<Id>, target: &mut Target) {
+    /// 这一帧的事件：点星芒片返回 true（由调用方打开演示白板弹窗或跳到主白板），点 × 清掉目标，列表里选了就换目标。
+    pub fn handle(&mut self, events: &[Event], _here: Option<Id>, target: &mut Target) -> bool {
         let is = |e: &Event, name: &str| matches!(e, Event::Clicked(i) if *i == id(name));
-        if let Some((pick, ())) = self.menu.handle(events) {
-            match pick {
-                Pick::New => *target = Target::NewDemo,
-                Pick::Here(b) => *target = Target::Board(b),
-                Pick::Main => *target = Target::Main,
-                Pick::More => {
-                    self.search = Some(String::new());
-                    self.focus = true;
-                }
-            }
-            return;
-        }
+        let mut open_requested = false;
         for e in events {
             if is(e, "target") {
-                if self.open() {
-                    self.close();
-                } else if let Some(chip) = self.chip {
-                    self.open_menu(chip, here, *target);
-                }
+                self.close();
+                open_requested = true;
             } else if matches!(e, Event::Clicked(i) if *i == id("target").part("x")) {
                 *target = Target::Session;
                 self.close();
@@ -150,22 +120,10 @@ impl Picker {
                 self.close();
             }
         }
-    }
-
-    fn open_menu(&mut self, chip: Rect, here: Option<Id>, current: Target) {
-        let row = |act, icon, label: &str, on: bool| Row { act, icon: Some(icon), label: label.into(), selected: on };
-        let mut rows = vec![row(Pick::New, Icon::Spark, "新演示白板", current == Target::NewDemo)];
-        if let Some(h) = here {
-            rows.push(row(Pick::Here(h), Icon::Frame, "这块白板", current == Target::Board(h)));
-        }
-        rows.push(row(Pick::Main, Icon::Home, "主白板", current == Target::Main));
-        rows.push(row(Pick::More, Icon::More, "全部白板", false));
-        // 锚在片的左上角：放不下下面（片贴着输入框）就翻到上面。
-        self.menu.open([chip[0], chip[1], chip[0], chip[1]], column(rows), None, ());
+        open_requested
     }
 
     pub fn close(&mut self) {
-        self.menu.close();
         self.search = None;
         self.panel = None;
     }
