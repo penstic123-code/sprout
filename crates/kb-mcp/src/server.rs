@@ -19,6 +19,9 @@ use rmcp::{
 };
 use serde_json::{Map, Value};
 
+/// 给外部工具的操作指南：和软件里聊天的系统提示用同一份。
+const GUIDE: &str = include_str!("../../../assets/prompts/guide.md");
+
 #[derive(Clone)]
 pub struct Server {
     link: Arc<Link>,
@@ -53,7 +56,7 @@ impl Server {
 
 impl ServerHandler for Server {
     fn get_info(&self) -> ServerConfig {
-        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build()).with_instructions(GUIDE)
     }
 
     async fn list_tools(&self, _: Option<PaginatedRequestParams>, _: RequestContext<RoleServer>) -> Result<ListToolsResult, ErrorData> {

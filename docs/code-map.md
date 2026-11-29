@@ -33,7 +33,7 @@ AI 后端（chat-ai.md、extending.md）：模型接入注册表、会话循环�
 | `src/providers/mod.rs` | 40 | 模型接入注册表：加一个模型 = 在 `providers/` 新建一个文件 + 在 `make` 里加一行（extending.md）。 |
 | `src/providers/sse.rs` | 47 | Server-Sent Events 的最小解析：只取 `data:` 行，空行结束一个事件。Messages API 的事件类型写在 data 的 JSON 里，不需要 `event:` 行。 |
 | `src/secret.rs` | 30 | API 密钥：存在 Windows 凭据管理器里，不写进任何文件和日志。 |
-| `src/session.rs` | 424 | 会话循环：每一轮 = 系统提示 + 工具定义 + 消息（chat-ai.md）；活跃白板概要随用户那句话存进消息（board_context.rs）。 |
+| `src/session.rs` | 425 | 会话循环：每一轮 = 系统提示 + 工具定义 + 消息（chat-ai.md）；活跃白板概要随用户那句话存进消息（board_context.rs）。 |
 | `src/settings.rs` | 227 | AI 设置：默认值在 `assets/prompts/ai-defaults.toml`，知识库文件夹里的 `settings.toml` 逐项覆盖。 |
 | `src/tools.rs` | 36 | AI 的工具定义：命令注册表生成的那一套（kb_command::tool_specs，和 MCP 共用）加两个不是命令的 `embed`、`demo_step`。 |
 
@@ -479,7 +479,7 @@ MCP 服务器：工具层在 `server`，`main.rs` 只管接 stdio。
 |---|---|---|
 | `src/lib.rs` | 5 | MCP 服务器：工具层在 `server`，`main.rs` 只管接 stdio。 |
 | `src/main.rs` | 30 | `kb-mcp <知识库文件夹>`：stdio 上的 MCP 服务器，给 Claude Code 等客户端用和 AI 完全相同的工具。 |
-| `src/server.rs` | 77 | MCP 工具层：工具 = 命令注册表里的命令（和 AI 同一个生成入口 `kb_command::tool_specs`）加一个只读的 `board_summary`。 |
+| `src/server.rs` | 80 | MCP 工具层：工具 = 命令注册表里的命令（和 AI 同一个生成入口 `kb_command::tool_specs`）加一个只读的 `board_summary`。 |
 | `tests/tools.rs` | 64 | MCP 集成测试：服务器和客户端在同一进程里用内存管道对话（和 stdio 同一套协议；不起子进程，免得依赖构建产物的位置），调 create、connect、board_summary（place 先把两张卡放上白板）。 |
 
 ## kb-motion

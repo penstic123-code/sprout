@@ -31,7 +31,8 @@ use crate::{
     tools,
 };
 
-const SYSTEM_PROMPT: &str = include_str!("../../../assets/prompts/system.md");
+/// 聊天的系统提示 = 聊天专用的几条 + 和外部工具（kb-mcp）共用的操作指南。
+const SYSTEM_PROMPT: &str = concat!(include_str!("../../../assets/prompts/system.md"), include_str!("../../../assets/prompts/guide.md"));
 /// 超限时给模型的工具结果；循环靠它判断是不是因为上限停的。
 /// 成功后在聊天里插入组件卡的工具（工具名，组件 kind）：加一种组件就在这里加一行。
 const COMPONENT_TOOLS: &[(&str, &str)] = &[("update_progress", kb_domain::progress::KIND), ("update_relation_board", kb_domain::relation_board::KIND)];

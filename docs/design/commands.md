@@ -69,7 +69,7 @@ kb-cli 和 kb-mcp 走和界面、AI 同一套命令。一个库同一时刻只�
 
 ### 怎么接任何 AI
 
-- **MCP 客户端**（Claude Code、Claude Desktop 及别的支持 stdio MCP 的客户端）：把 `kb-mcp <知识库文件夹>` 配成一个 stdio 服务器。
+- **MCP 客户端**（Claude Code、Claude Desktop 及别的支持 stdio MCP 的客户端）：把 `kb-mcp <知识库文件夹>` 配成一个 stdio 服务器。连上时服务器把操作指南 `assets/prompts/guide.md` 发给客户端（和软件里聊天用的是同一份，只改这一处）。
   - Claude Code：`claude mcp add knowledge -- <程序目录>\kb-mcp.exe <知识库文件夹>`。
   - Claude Desktop 等用 JSON 配置的：`{"mcpServers": {"knowledge": {"command": "<程序目录>\kb-mcp.exe", "args": ["<知识库文件夹>"]}}}`。
   - 工具 = 命令注册表里的命令（去掉只归用户的和两个聊天命令）+ 只读的 `board_summary`；结果是排好的文字，id 写成 `#n`。
