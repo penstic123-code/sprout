@@ -452,7 +452,8 @@ impl FloatBar {
         }
     }
 
-    /// 一级的一颗钮：上面是当前值的小图（每组画法不同），底下一行短名字（`Group::label`）；"⋯"只画图标。
+    /// 一级的一颗钮：底下一行短名字（`Group::label`）；上面卡面 / 边框 / 装饰 / 封面画图标（当前值的小样太淡认不出是什么钮），
+    /// 其余组画当前值的小图（每组画法不同）；"⋯"只画图标。
     fn group_button(&mut self, ui: &mut Ui, theme: &Theme, g: Group, r: Rect, d: f32) {
         let fid = id(g.name());
         let flags = Flags::default();
@@ -474,11 +475,17 @@ impl FloatBar {
                 ui.caption(r, g.label());
             }
             Group::More => ui.icon_button_as(fid, r, Icon::More, "float_btn", flags),
-            Group::Cover => {
-                let icon = match self.sel.cover.as_ref().and_then(|v| v.as_deref()) {
-                    Some("mark") => Icon::Marker,
-                    Some("line" | "text") => Icon::Text,
-                    _ => Icon::Image,
+            Group::Face | Group::Border | Group::Decor | Group::Cover => {
+                let icon = match g {
+                    Group::Face => Icon::FaceSheet,
+                    Group::Border => Icon::PicFrame,
+                    Group::Decor => Icon::Ribbon,
+                    // 封面的图标跟着当前封面走。
+                    _ => match self.sel.cover.as_ref().and_then(|v| v.as_deref()) {
+                        Some("mark") => Icon::Marker,
+                        Some("line" | "text") => Icon::Text,
+                        _ => Icon::Image,
+                    },
                 };
                 ui.button_as(fid, r, None, "", "float_btn", flags);
                 let art = ui.caption_rect(r);
@@ -491,7 +498,8 @@ impl FloatBar {
                     let built = options::groups(self.sel.mode)
                         .iter()
                         .copied()
-                        .filter(|x| !matches!(x, Group::Color | Group::More | Group::Cover))
+                        // 只算画小样的那几组。
+                        .filter(|x| matches!(x, Group::Heading | Group::Size | Group::Style))
                         .map(|x| (x, options::current(x, theme, &self.sel)))
                         .collect();
                     self.cached_current = Some((key, built));
