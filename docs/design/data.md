@@ -20,7 +20,7 @@
 ---
 id: 01JD...
 kind: note
-status: draft          # draft | confirmed | merged | superseded，"发布"只改这一行
+status: draft          # draft | confirmed | merged | superseded | trashed，"发布"只改这一行
 title: 语义缩放
 aliases: ["语义缩放", "LOD"]   # 可选；同义词，标题自动链接（chat-ai.md）也按它们匹配
 relations:             # 语义关系；没写 status 的是 confirmed
@@ -31,7 +31,7 @@ children: [01JE..., 01JF...]   # 包含（多父 DAG，写入时查环）
 正文。引用写成普通双链 [[另一篇的标题]]。
 ```
 
-`status: merged` 下一行是 `merged_into: <id>`（被并进哪张），`status: superseded` 下一行是 `superseded_by: <id>`（被哪张取代），都由自动整理写（[organize.md](organize.md) 去重、过时），撤销或把 status 改回去即恢复；缺了这一行的读作 confirmed。`kind: topic` 是整理提出的主题卡，`children` 是它的成员；主题卡 `status: confirmed` 就是用户锁定，整理不再改它的名字和成员。`kind` 用户也能在白板上改（卡页脚的功能名、浮条「更多 › 类型」），和 AI 的 `patch kind` 同一条路。
+`status: merged` 下一行是 `merged_into: <id>`（被并进哪张），`status: superseded` 下一行是 `superseded_by: <id>`（被哪张取代），都由自动整理写（[organize.md](organize.md) 去重、过时），撤销或把 status 改回去即恢复；缺了这一行的读作 confirmed。`status: trashed` 下一行是 `trashed_at: YYYY-MM-DD`：paperdesk（同一个库的另一个版本）扔进废纸篓的卡；主线不扔也不找回，只认得它——`Status::retired()` 为真（视图、整理、导出、标题自动链接不列），`Status::gone()` 为真（检索、AI 列卡和联想不出），写回时原样。不认识的 `status` 值按 draft 用，原文留在属性里（保留键 `status`），状态没被改掉就原样写回（kb-store `md.rs`）。`kind: topic` 是整理提出的主题卡，`children` 是它的成员；主题卡 `status: confirmed` 就是用户锁定，整理不再改它的名字和成员。`kind` 用户也能在白板上改（卡页脚的功能名、浮条「更多 › 类型」），和 AI 的 `patch kind` 同一条路。
 
 其余的顶层字段（如 `due:`、`done:`）是卡片的属性，原样保留，读写和查询见 [properties.md](properties.md)。闪卡和卡包也用属性：`flashcard: true | suggested` 是闪卡标记，`kind: deck` 的笔记是卡包（属性 `color`），卡和子卡包用 `deck: <卡包 id>` 指所在的包；规则在 [recall.md](recall.md)「卡包」，不加表，从 Markdown 重建不丢。闪卡写法见 [recall.md](recall.md)「题型和闪卡写法」。
 
