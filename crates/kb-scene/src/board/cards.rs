@@ -172,8 +172,6 @@ impl Cards {
             self.frame_cur = Some(cur_id);
         }
         let opened = shown.opened();
-        // 名字签先量后画：每个框的（框在屏上的矩形、尺寸单位、名字那一行的矩形），量完再按里外挪开（见下）。
-        let mut names: Vec<(Rect, f32, Rect, [f32; 2], f32)> = Vec::with_capacity(opened.len());
         for (o, &q) in opened.iter().zip(body) {
             let (c, xf) = (o.item, &o.xf);
             let item = &sp.items[c];
@@ -215,9 +213,8 @@ impl Cards {
                 None => sp.spaces[space].tint.as_deref(),
             };
             let count = sp.spaces[space].children.len();
-            let own = size.map(|v| v as f32);
             let px = (cx.zoom * k) as f32 * cx.dpr;
-            let mut pv = Pivot { id: inst.id, rect, look, name: &node.title, tint, hl_tint, paper: &paper, count, cover: None, size: own, px, unit: cx.unit_of(k), opacity: p, dpr: cx.dpr, seed: inst.id.seed() };
+            let mut pv = Pivot { id: inst.id, rect, look, name: &node.title, tint, hl_tint, paper: &paper, count, cover: None, band: band(cx, size), px, unit: cx.unit_of(k), opacity: p, dpr: cx.dpr, seed: inst.id.seed() };
             // 框身过渡：展开与收起共享同一份白板颜色与材质；过渡途中先用满不透明度垫好底纸（无半透明发虚），再平滑叠入展开态。
             let parent_alpha = o.parent.map_or(1.0, |i| opened[i].xf.alpha);
             if q < 1.0 {
@@ -230,45 +227,9 @@ impl Cards {
             }
             layers.trays.push((space, layers.bodies.len()));
             pv.opacity = p;
-            names.push((rect, pv.unit, frame::tab_rect(&pv, theme, &mut self.names), own, px));
+            laid.names.push((inst.id, frame::tab(&mut layers.tabs, &pv, theme, &mut self.names)));
             laid.rects.push((inst.id, rect));
             drawn.mark(c, End { at: centre(rect), rect, opacity: p });
-        }
-        // 子框贴着外框的左上角放时，两个名字签落在同一处、互相压住：外框的名字往上挪到子框名字签的上面（只是画法，位置数据不动）。
-        // 从里往外（opened 是从外往里排的）：子框先定好，外框再躲开它挪完的位置；一层层往上让。
-        // 先按父级串出每个框的子框链（头 first、下一个 next）一遍走完；逐框扫后面所有框是平方的。链里从前往后就是表里的顺序。
-        const NONE: usize = usize::MAX;
-        let (mut first, mut next) = (vec![NONE; opened.len()], vec![NONE; opened.len()]);
-        for (i, o) in opened.iter().enumerate().rev() {
-            if let Some(p) = o.parent {
-                next[i] = std::mem::replace(&mut first[p], i);
-            }
-        }
-        let mut lift = vec![0.0f32; opened.len()];
-        for i in (0..opened.len()).rev() {
-            let mut j = first[i];
-            while j != NONE {
-                let (mine, kid) = (names[i].2, names[j].2);
-                let up = mine[3] - lift[i] - (kid[1] - lift[j]);
-                if up > 0.0 && overlaps([mine[0], mine[1] - lift[i], mine[2], mine[3] - lift[i]], [kid[0], kid[1] - lift[j], kid[2], kid[3] - lift[j]], 0.0) {
-                    lift[i] += up;
-                }
-                j = next[j];
-            }
-        }
-        for (i, o) in opened.iter().enumerate() {
-            let item = &sp.items[o.item];
-            let inst = &snap.instances[item.inst];
-            let space = item.frame.expect("展开的是框");
-            let (look, preview_tint, hl_tint) = self.looks.frame_info(theme, cx.basis, inst);
-            let tint = match preview_tint {
-                Some(t) => t,
-                None => sp.spaces[space].tint.as_deref(),
-            };
-            let (r, unit, _, own, px) = names[i];
-            // 名字签的位置只看框的上边：上边往上挪 lift，签就跟着上去，左右、宽度不变。
-            let pv = Pivot { id: inst.id, rect: [r[0], r[1] - lift[i], r[2], r[3]], look, name: &snap.nodes[&item.node].title, tint, hl_tint, paper: &sp.papers[item.paper as usize], count: sp.spaces[space].children.len(), cover: None, size: own, px, unit, opacity: o.xf.alpha, dpr: cx.dpr, seed: inst.id.seed() };
-            laid.names.push((inst.id, frame::tab(&mut layers.tabs, &pv, theme, &mut self.names)));
         }
     }
 
@@ -313,8 +274,7 @@ impl Cards {
             Some(t) => t,
             None => sp.spaces[space].tint.as_deref(),
         };
-        let own = size.map(|v| v as f32);
-        let pv = Pivot { id: inst.id, rect, look, name: &node.title, tint, hl_tint, paper: &paper, count: children.len(), cover, size: own, px: (cx.zoom * p.k) as f32 * cx.dpr, unit: cx.unit_of(p.k), opacity: p.alpha * fade, dpr: cx.dpr, seed: inst.id.seed() };
+        let pv = Pivot { id: inst.id, rect, look, name: &node.title, tint, hl_tint, paper: &paper, count: children.len(), cover, band: band(cx, size), px: (cx.zoom * p.k) as f32 * cx.dpr, unit: cx.unit_of(p.k), opacity: p.alpha * fade, dpr: cx.dpr, seed: inst.id.seed() };
         let dragging = cx.ui.drag.is_some_and(|(ids, _)| ids.contains(&inst.id));
         let out = if dragging {
             &mut layers.drag
@@ -516,6 +476,12 @@ impl Cards {
         }
         Some((rect, End { at: nv.center, rect, opacity: full.opacity }))
     }
+}
+
+/// 大小为 size（父级单位，整个框）的框顶上的名字版面 [宽, 高]：几何只问 kb-layout（改大小的预览尺寸也走它）。
+fn band(cx: &Cx, size: [f64; 2]) -> [f32; 2] {
+    let body = cx.sp.config.geometry.body(size);
+    [size[0] as f32, (size[1] - body[1]) as f32]
 }
 
 /// 递归查找白板 `space` 内第一张可解码的图片（先看直接子卡，再看子白板），保证父白板也能拿到板内首图。

@@ -17,9 +17,27 @@ pub struct Geometry {
     /// 留白的另外几档：实例 `pad` 是这里的下标，空隙 = pad × 这一档的倍数；没写档（或档已不在）就是标准 pad。
     /// 定长两档（紧、松）：Geometry 要能复制、当缓存键，调色盘也正好是"标准 + 两档"三格。
     pub pads: [f64; 2],
+    /// 框顶上留给名字的版面：高 = 框身（下面 `Frame::body`）短边的这么多倍。
+    pub title_band: f64,
 }
 
 impl Geometry {
+    /// 名字版面有多高（父级坐标）。
+    pub fn band(&self, body: [f64; 2]) -> f64 {
+        self.title_band * body[0].min(body[1])
+    }
+
+    /// 框身 → 整个框：宽不变，顶上加名字版面。
+    fn outer(&self, body: [f64; 2]) -> [f64; 2] {
+        [body[0], body[1] + self.band(body)]
+    }
+
+    /// 整个框 → 框身（`outer` 反过来）：拉手柄改大小拿到的是整个框，实例的 `size` 存框身。
+    pub fn body(&self, [w, h]: [f64; 2]) -> [f64; 2] {
+        let r = self.title_band;
+        [w, if h <= w * (1.0 + r) { h / (1.0 + r) } else { h - r * w }]
+    }
+
     /// 框的留白（父级坐标）：标准 pad × 实例留白档的倍数；没写档或档已不在就是标准。导出摊开框时用同一条。
     pub fn pad_for(&self, tier: Option<u8>) -> f64 {
         self.pad * tier.and_then(|k| self.pads.get(k as usize)).copied().unwrap_or(1.0)
@@ -58,13 +76,33 @@ impl From<&Instance> for Item {
     }
 }
 
-/// 有子项（或显式建成的空子白板）的实例才有框。`size` 是框在父级坐标里的实际大小（含手动拉大，至少 `min_size`），
-/// `min_size` 是刚好包住子项的最小尺寸，`origin` 是子项局部坐标里落在框中心的那一点。
+/// 有子项（或显式建成的空子白板）的实例才有框。框 = 顶上一条名字版面 + 下面的框身；子项连同留白都在框身里，所以名字压不到内容。
+/// `size` 是整个框在父级坐标里的大小，`min_size` 是刚好包住子项时整个框的大小，`origin` 是子项局部坐标里落在整个框中心的那一点。
+/// `body` 是框身（含手动拉大，不小于 `min_size` 的框身）：实例的 `size` 存的就是它，版面每次现算、不存。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Frame {
     pub size: [f64; 2],
     pub min_size: [f64; 2],
     pub origin: [f64; 2],
+    pub body: [f64; 2],
+}
+
+impl Frame {
+    /// `origin` 是框身中心落着的局部点；整个框比框身往上多一条版面，所以框中心比它高半条。
+    fn of(g: &Geometry, body: [f64; 2], min_body: [f64; 2], origin: [f64; 2]) -> Frame {
+        let origin = [origin[0], origin[1] - g.band(body) / (2.0 * g.scale)];
+        Frame { size: g.outer(body), min_size: g.outer(min_body), origin, body }
+    }
+
+    /// 名字版面的高（父级坐标）。
+    pub fn band(&self) -> f64 {
+        self.size[1] - self.body[1]
+    }
+
+    /// 框身中心落着的局部点。
+    pub fn body_origin(&self, scale: f64) -> [f64; 2] {
+        [self.origin[0], self.origin[1] + self.band() / (2.0 * scale)]
+    }
 }
 
 pub struct Spaces {
@@ -158,11 +196,12 @@ fn measure(id: Id, by_id: &HashMap<Id, &Item>, kids: &HashMap<Id, Vec<&Item>>, s
     let own = me.and_then(|i| i.size).unwrap_or(s.g.slot);
     let Some(ks) = kids.get(&id).filter(|_| !stack.contains(&id)) else {
         if me.is_some_and(|i| i.frame) {
-            let min_size = s.g.slot;
-            let size = me.and_then(|i| i.size).map(|want| [0, 1].map(|a| want[a].max(min_size[a]))).unwrap_or([s.g.slot[0] * 2.0, s.g.slot[1] * 2.0]);
-            s.frames.insert(id, Frame { size, min_size, origin: [0.0, 0.0] });
-            s.sizes.insert(id, size);
-            return size;
+            let min = s.g.slot;
+            let body = me.and_then(|i| i.size).map(|want| [0, 1].map(|a| want[a].max(min[a]))).unwrap_or([s.g.slot[0] * 2.0, s.g.slot[1] * 2.0]);
+            let frame = Frame::of(&s.g, body, min, [0.0, 0.0]);
+            s.frames.insert(id, frame);
+            s.sizes.insert(id, frame.size);
+            return frame.size;
         }
         s.sizes.insert(id, own);
         return own;
@@ -178,8 +217,8 @@ fn measure(id: Id, by_id: &HashMap<Id, &Item>, kids: &HashMap<Id, Vec<&Item>>, s
     }
     stack.pop();
     let pad = s.g.pad_for(me.and_then(|i| i.pad));
-    let min_size = [0, 1].map(|a| ((hi[a] - lo[a]) * s.g.scale + 2.0 * pad).max(s.g.slot[a]));
-    let (size, origin) = match me.and_then(|i| i.size) {
+    let min = [0, 1].map(|a| ((hi[a] - lo[a]) * s.g.scale + 2.0 * pad).max(s.g.slot[a]));
+    let (body, origin) = match me.and_then(|i| i.size) {
         Some(want) => {
             let need_lo = [0, 1].map(|a| lo[a] - pad / s.g.scale);
             let need_hi = [0, 1].map(|a| hi[a] + pad / s.g.scale);
@@ -191,11 +230,12 @@ fn measure(id: Id, by_id: &HashMap<Id, &Item>, kids: &HashMap<Id, Vec<&Item>>, s
                 [0, 1].map(|a| (u_lo[a] + u_hi[a]) / 2.0),
             )
         }
-        None => (min_size, [0, 1].map(|a| (lo[a] + hi[a]) / 2.0)),
+        None => (min, [0, 1].map(|a| (lo[a] + hi[a]) / 2.0)),
     };
-    s.frames.insert(id, Frame { size, min_size, origin });
-    s.sizes.insert(id, size);
-    size
+    let frame = Frame::of(&s.g, body, min, origin);
+    s.frames.insert(id, frame);
+    s.sizes.insert(id, frame.size);
+    frame.size
 }
 
 #[cfg(test)]
@@ -205,7 +245,7 @@ mod tests {
     fn id(n: u8) -> Id {
         Id(n as u128)
     }
-    const G: Geometry = Geometry { slot: [100.0, 80.0], scale: 0.5, pad: 10.0, pads: [0.5, 2.0] };
+    const G: Geometry = Geometry { slot: [100.0, 80.0], scale: 0.5, pad: 10.0, pads: [0.5, 2.0], title_band: 0.1 };
 
     fn item(n: u8, parent: Option<u8>, pos: [f64; 2]) -> Item {
         Item { id: id(n), parent: parent.map(id), pos, size: None, pad: None, frame: false }
@@ -213,14 +253,20 @@ mod tests {
 
     #[test]
     fn frame_wraps_children_and_nests() {
-        // 框 1 里两张卡：外接框 300 × 80 → 150 + 20 = 170 宽，高 80 × 0.5 + 20 = 60 → 不小于槽 80。
+        // 框 1 里两张卡：外接框 300 × 80 → 150 + 20 = 170 宽，框身高 80 × 0.5 + 20 = 60 → 不小于槽 80；顶上再加版面 0.1 × 80。
         let s = Spaces::new(&[item(1, None, [0.0, 0.0]), item(2, Some(1), [-100.0, 0.0]), item(3, Some(1), [100.0, 0.0])], G);
-        assert_eq!(s.frame(id(1)).unwrap().size, [170.0, 80.0]);
+        let f = s.frame(id(1)).unwrap();
+        assert_eq!((f.body, f.size), ([170.0, 80.0], [170.0, 88.0]));
+        // 整个框换回框身（改大小松手走这条），两种长宽都对得上。
+        for body in [[170.0, 80.0], [80.0, 170.0]] {
+            let back = G.body(G.outer(body));
+            assert!((back[1] - body[1]).abs() < 1e-9);
+        }
         assert_eq!(s.size(id(2)), [100.0, 80.0]);
-        // 局部点 → 根：中心点 (0,0) 落在框中心 (0,0)；(100,0) 落在 50。
-        assert_eq!(s.convert(Some(id(1)), None, [100.0, 0.0]), [50.0, 0.0]);
+        // 局部点 → 根：内容中心 (0,0) 落在框身中心，比框中心低半条版面；(100,0) 往右 50。
+        assert_eq!(s.convert(Some(id(1)), None, [100.0, 0.0]), [50.0, 4.0]);
         // 往返不变。
-        let back = s.convert(None, Some(id(1)), [50.0, 0.0]);
+        let back = s.convert(None, Some(id(1)), [50.0, 4.0]);
         assert!((back[0] - 100.0).abs() < 1e-9);
     }
 

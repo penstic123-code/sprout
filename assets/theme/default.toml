@@ -3832,7 +3832,8 @@ plain      = "$plate"
 elev       = "tray"
 corner     = "$corner"
 rule       = { color = "$ink", width = 0 }
-# 打开的框名字（框里左上角；字号见 title_band，label.size 只是比例基准）：500 字重，前面一枚区域实色小签，后面淡墨张数；tab.pad = [离左边, 离上边]。
+# 打开的框名字（框顶上的名字版面里，靠左、上下居中；版面高在设置 [space] title_band，字号按版面定，label.size 只是比例基准）：500 字重，前面一枚区域实色小签，后面淡墨张数；
+# tab.pad = [离左边, 版面里上下至少各留]，跟着字号缩。
 # 名字底下垫一块桌面色（back，四周多 back_pad）：压到线或卡上时还读得出（ui-redesign.md「远看规矩」区域名）。
 label      = { size = "$t_region", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_tight", max_lines = 1, font = "$font_ui", tracking = 0.08 }
 count      = { size = "$t_sub", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_tight", max_lines = 1, font = "$font_ui" }
@@ -3840,8 +3841,6 @@ tab        = { pad = ["$s10", "$s8"], chip = [18, 9], gap = "$s10", glyph = 16, 
 # 框摊不摊只看里面的卡读不读得出（[lod] read，带回差 band），哪一层都一样，不看框自己多大（主人 2026-11-27）；budget 是一屏最多画几样。
 budget     = 400
 stack      = { photo_fill = "$desk" }
-# 打开的框名字写在框顶上、高为框短边的这么多倍的一条里（字号：写得下整个名字的最大字号，一行写不下先换行再缩小）。
-title_band = 0.08
 
 # 远看与收起封面参数：top = 照片占纸高比例，glyphs = 可选线图名，glyph = 线宽。
 [frame.cover]
@@ -3858,7 +3857,7 @@ stroke = { color = "@line", width = "$w_line" }
 [frame.look.none]
 fill   = "$clear"
 # 材质五种（主人 2026-11-27 定的样张）：框底换成一种真实的面，卡照常放在上面，风格仍是干净的平纸。纹样全在 surface（kb-scene surface.rs），
-# 长度是样式单位、跟着白板缩放；线宽是屏上像素。名字签写在框外的桌面上，黑板上名字也照常读得清；
+# 长度是样式单位、跟着白板缩放；线宽是屏上像素。名字签自带一块桌面色的垫底，黑板上名字也照常读得清；
 # chalk 是这块面上"墨"的颜色（框里没挑颜色的笔迹、连线、自由文字），只有黑板写。
 # 白板：干净的白，一圈浅铝边，底边一条浅灰笔槽。
 [frame.look.whiteboard]

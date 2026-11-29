@@ -230,8 +230,6 @@ pub struct Frame {
     /// 框摊不摊不看框自己多大，只看里面的卡读不读得出（[lod] read，kb-scene walk.rs）。
     /// 屏幕上同时画的卡、目录卡最多几样：再展开就超的框收起，之后不再展开别的框。
     pub budget: f32,
-    /// 打开的框名字写在框顶上、高为框短边 × title_band 的那一条里（kb-scene frame.rs `tab`，字号由唯一的标题规矩定）。
-    pub title_band: f32,
     pub stack: FrameStack,
     /// 封面比例与线图配置（[frame.cover]）。
     pub cover: FrameCover,

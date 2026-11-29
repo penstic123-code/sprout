@@ -365,8 +365,8 @@ impl<'a> Work<'a> {
             }
             let kids = self.kids_of(Some(id));
             if kids.is_empty() {
-                if it.size != Some(was.size) {
-                    self.set_instance(Instance { size: Some(was.size), ..it });
+                if it.size.is_none_or(|s| (s[0] - was.body[0]).abs() >= 1e-9 || (s[1] - was.body[1]).abs() >= 1e-9) {
+                    self.set_instance(Instance { size: Some(was.body), ..it });
                 }
                 continue;
             }
@@ -381,17 +381,20 @@ impl<'a> Work<'a> {
                 }
             }
             let pad = g.pad_for(it.pad);
-            let old_half = [was.size[0] / (2.0 * scale), was.size[1] / (2.0 * scale)];
-            let old_lo = [was.origin[0] - old_half[0], was.origin[1] - old_half[1]];
-            let old_hi = [was.origin[0] + old_half[0], was.origin[1] + old_half[1]];
+            // 扩大只算框身（`size` 存它）；顶上的名字版面跟着框身重算。
+            let old_centre = was.body_origin(scale);
+            let old_half = [was.body[0] / (2.0 * scale), was.body[1] / (2.0 * scale)];
+            let old_lo = [old_centre[0] - old_half[0], old_centre[1] - old_half[1]];
+            let old_hi = [old_centre[0] + old_half[0], old_centre[1] + old_half[1]];
             let need_lo = [lo[0] - pad / scale, lo[1] - pad / scale];
             let need_hi = [hi[0] + pad / scale, hi[1] + pad / scale];
             let u_lo = [old_lo[0].min(need_lo[0]), old_lo[1].min(need_lo[1])];
             let u_hi = [old_hi[0].max(need_hi[0]), old_hi[1].max(need_hi[1])];
             let new_size = [((u_hi[0] - u_lo[0]) * scale).max(g.slot[0]), ((u_hi[1] - u_lo[1]) * scale).max(g.slot[1])];
             let new_origin = [(u_lo[0] + u_hi[0]) / 2.0, (u_lo[1] + u_hi[1]) / 2.0];
-            let d = [new_origin[0] - was.origin[0], new_origin[1] - was.origin[1]];
-            let new_pos = [it.pos[0] + d[0] * scale, it.pos[1] + d[1] * scale];
+            // 实例的 pos 是整个框的中心：它比框身中心（new_origin）高半条版面，版面高随新框身重算。
+            let d = [(new_origin[0] - was.origin[0]) * scale, (new_origin[1] - was.origin[1]) * scale - g.band(new_size) / 2.0];
+            let new_pos = [it.pos[0] + d[0], it.pos[1] + d[1]];
             let moved = d[0].abs() >= 1e-9 || d[1].abs() >= 1e-9;
             let sized = it.size.is_none_or(|s| (s[0] - new_size[0]).abs() >= 1e-9 || (s[1] - new_size[1]).abs() >= 1e-9);
             if moved || sized {

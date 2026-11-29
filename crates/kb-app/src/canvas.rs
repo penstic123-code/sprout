@@ -350,6 +350,7 @@ impl BoardPage {
     }
 
     /// 改大小松手：中心挪 shift、新尺寸 size（实例所在空间的局部单位，框里的卡也一样，interact.rs 已换好）。
+    /// 子白板拉的是整个框，实例存的是框身（顶上的名字版面现算）。
     /// 自由文字（fit）只改宽：高按文字重算（fit.rs，和放进来时同一份量法），上边留在原处。
     fn resize(cx: &mut Cx, id: Id, shift: [f64; 2], size: [f64; 2], fit: bool) {
         let (snap, theme) = (cx.snap, cx.theme);
@@ -360,6 +361,9 @@ impl BoardPage {
             let h = snap.nodes.get(&i.node).map_or(s[1], |n| fit::height(theme, &kind, &n.title, &n.body, size[0], None));
             pos[1] += (h - s[1]) / 2.0;
             size[1] = h;
+        }
+        if cx.live.as_deref().is_some_and(|l| l.stage.board.is_frame(id)) {
+            size = cx.space.geometry.body(size);
         }
         cx.out.send(Request::Resize { inst: id, pos, size });
     }

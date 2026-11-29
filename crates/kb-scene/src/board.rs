@@ -530,7 +530,7 @@ mod tests {
             ],
             ..Snapshot::default()
         });
-        let cfg = Config { geometry: kb_layout::space::Geometry { slot: [260.0, 240.0], pad: 40.0, scale: 1.0, pads: [24.0, 64.0] }, lines: 3 };
+        let cfg = Config { geometry: kb_layout::space::Geometry { slot: [260.0, 240.0], pad: 40.0, scale: 1.0, pads: [24.0, 64.0], title_band: 0.1 }, lines: 3 };
         let mut board = Board::new(cfg);
         let empty = HashSet::new();
         let ui = Ui { selected: &empty, ..Ui::default() };
@@ -579,7 +579,7 @@ mod tests {
             relations,
             ..Snapshot::default()
         });
-        let cfg = Config { geometry: kb_layout::space::Geometry { slot: [260.0, 240.0], pad: 40.0, scale: 1.0, pads: [24.0, 64.0] }, lines: 3 };
+        let cfg = Config { geometry: kb_layout::space::Geometry { slot: [260.0, 240.0], pad: 40.0, scale: 1.0, pads: [24.0, 64.0], title_band: 0.1 }, lines: 3 };
         let mut board = Board::new(cfg);
         let empty = HashSet::new();
         let ui = Ui { selected: &empty, ..Ui::default() };

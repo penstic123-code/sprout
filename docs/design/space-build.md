@@ -34,7 +34,7 @@
 
 ### 框的几何（现算，不存）
 
-- kb-layout 新 `space.rs` 一个纯函数：从里往外算每个框的外框（内容外接框 × 比例 + 内边距，不小于一个槽）和"子 → 父"变换（平移 + 等比缩放）。输入只有实例的位置、`instance.size`（有就用）和设置里的槽，**不看主题里的卡片尺寸**（kb-command 看不到主题）；主题保证卡片级的卡不大于一个槽。槽、比例、内边距放 `settings.toml` 的 `[space]`（每个框显示几条合并线由包 ③ 加进来）（kb-command 的 `assets/commands/defaults.toml`）。kb-command 放卡、kb-scene 画框调同一个函数，kb-app 打开时把设置交给白板。命令层设置只在打开知识库时读（`kb-app/src/vault.rs`），改 `[space]` 要重开，所以缓存键里没有设置版本。
+- kb-layout 新 `space.rs` 一个纯函数：从里往外算每个框的外框（框身 = 内容外接框 × 比例 + 内边距，不小于一个槽；顶上再加一条名字版面，见 [map.md](map.md) R4）和"子 → 父"变换（平移 + 等比缩放）。输入只有实例的位置、`instance.size`（有就用）和设置里的槽，**不看主题里的卡片尺寸**（kb-command 看不到主题）；主题保证卡片级的卡不大于一个槽。槽、比例、内边距放 `settings.toml` 的 `[space]`（每个框显示几条合并线由包 ③ 加进来）（kb-command 的 `assets/commands/defaults.toml`）。kb-command 放卡、kb-scene 画框调同一个函数，kb-app 打开时把设置交给白板。命令层设置只在打开知识库时读（`kb-app/src/vault.rs`），改 `[space]` 要重开，所以缓存键里没有设置版本。
 - 收起和展开占同一块地：收起时卡画满外框（默认 B 叠纸，A 只有名字和数量，主题切换），展开时同一个矩形变成框，邻居不用让。
 - 框的标签在左上角，字号是屏幕像素（主题 `[frame]`），不算进世界几何。
 

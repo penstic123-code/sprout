@@ -1,7 +1,7 @@
 //! 框的两个样子（design/map.md「唯一的判断」；样子全在主题 [frame]）：打开（底板 `open` + 名字 `tab`）和收起（封面 `closed`）。
 //! 是哪一个由 walk.rs 定，两者交叉淡入淡出时封面的纸（`peek`）垫在下面。只画，不判断。
 //! 封面和卡是同一套：同一种纸（sheet.rs），纸上的图和标题走 glance.rs `paint`，和远看的卡同一段画。
-//! 打开的框名字写在框里左上角，和封面、卡的标题同一条规矩（glance.rs `Titles::layout`）。
+//! 打开的框名字写在框顶上的名字版面里（左上角），和封面、卡的标题同一条规矩（glance.rs `Titles::layout`）。
 //! 框的样子是合并好的 `Pivot::look`（[frame] → 框皮肤 → 实例覆盖，design/canvas-objects.md），画法里不读 `theme.frame`。
 //! 底色透明（无背景）时不出纸：打开、收起都只画同一道边线和名字，字直接写在桌面上。
 
@@ -35,8 +35,8 @@ pub struct Pivot<'a, 'l> {
     pub count: usize,
     /// 封面照（挑好的本地图，或框里第一张图的 src，board/cards.rs 找好）；没有图、打开的框给 None。
     pub cover: Option<&'l Arc<str>>,
-    /// 框在它那一层多大（局部单位）和那一层一个单位几个屏幕像素：打开的框名字按它们排（`tab`）。
-    pub size: [f32; 2],
+    /// 框顶上的名字版面 [宽, 高]（它那一层的局部单位，高由 kb-layout 的框几何定）和那一层一个单位几个屏幕像素：打开的框名字按它们排（`tab`）。
+    pub band: [f32; 2],
     pub px: f32,
     /// 纸的尺寸单位（一个样式单位多少屏幕像素）：纸边、影子按它，和旁边的卡一致；远到看不清时冻在看得清的那一点（board.rs）。
     pub unit: f32,
@@ -111,7 +111,7 @@ struct Name {
     rows: Vec<String>,
     fade: f32,
     count: Option<String>,
-    /// 签的左上角；字从 x 开始（前面是小签、记号）；每行字宽。
+    /// 签的左上角（竖向在版面里居中）；字从 x 开始（前面是小签、记号）；每行字宽。
     left: f32,
     top: f32,
     x: f32,
@@ -120,7 +120,8 @@ struct Name {
     rect: Rect,
 }
 
-/// 名字的版面：和卡、封面的标题同一条规矩（glance.rs `Titles::layout`），写在框顶上高为框短边 × [frame] title_band 的一条里（按短边：瘦高的框名字不会大得盖住内容）。
+/// 名字的版面：和卡、封面的标题同一条规矩（glance.rs `Titles::layout`），写在框顶上的名字版面里（版面多高是框的几何，kb-layout `space.rs`）。
+/// 版面里上下各留 tab.pad[1]（跟着字号缩）：能写字的高按"一行字加上下的空"里字占的份额算，几行都出不了版面。
 /// 小签、记号、张数、两边的空都跟着字号缩，算进字号以后的宽（`side`）。按框的局部单位排一次，缩放时整块跟着框缩放。
 fn name(p: &Pivot, theme: &Theme, names: &mut glance::Titles) -> Option<Name> {
     let (l, t, c) = (&p.look.label, &p.look.tab, &p.look.count);
@@ -130,12 +131,13 @@ fn name(p: &Pivot, theme: &Theme, names: &mut glance::Titles) -> Option<Name> {
     let cw = count.as_deref().map_or(0.0, |n| measure::width(n, c.size, c.tracking) + t.gap);
     let side = (t.pad[0] * 2.0 + chip + mark + cw) / l.size;
     let (text, fade) = theme.shown_title(p.name);
-    let room = [p.size[0], p.size[0].min(p.size[1]) * p.look.title_band];
+    let line = l.size * l.line_height;
+    let room = [p.band[0], p.band[1] * line / (line + 2.0 * t.pad[1])];
     let (size, rows) = names.layout(p.id, text, l, room, side, f32::INFINITY)?;
     let k = size / l.size * p.px;
     let rows = rows.to_vec();
     let widths: Vec<f32> = rows.iter().map(|r| measure::width(r, l.size, l.tracking) * k).collect();
-    let (left, top) = (p.rect[0] + t.pad[0] * k, p.rect[1] + t.pad[1] * k);
+    let (left, top) = (p.rect[0] + t.pad[0] * k, p.rect[1] + (p.band[1] * p.px - l.line(k) * rows.len() as f32) / 2.0);
     let x = left + (chip + mark) * k;
     let last = widths.last().copied().unwrap_or(0.0) + cw * k;
     let right = x + widths.iter().copied().fold(last, f32::max);
@@ -143,13 +145,8 @@ fn name(p: &Pivot, theme: &Theme, names: &mut glance::Titles) -> Option<Name> {
     Some(Name { k, rows, fade, count, left, top, x, widths, rect })
 }
 
-/// 只测名字签的屏幕矩形（不生成任何图元），供打开的框防叠让位使用，避免每帧画两遍 `tab`。
-pub fn tab_rect(p: &Pivot, theme: &Theme, names: &mut glance::Titles) -> Rect {
-    name(p, theme, names).map_or([0.0; 4], |n| n.rect)
-}
-
-/// 区域名（样张 j）：写在框里左上角，字顶离上边 tab.pad[1]；前面一枚区域实色的小签，末行后面淡墨的张数。
-/// 没有区域色的框不出小签。底下垫一块 tab.back（桌面色）：名字压到线、里面的卡上时还读得出。
+/// 区域名（样张 j）：写在框顶上的名字版面里，靠左；前面一枚区域实色的小签，末行后面淡墨的张数。
+/// 没有区域色的框不出小签。底下垫一块 tab.back（桌面色）：名字压到连线或深色板面上时还读得出。
 /// 返回名字块占的屏幕矩形：点区域名的命中范围（hit.rs `name_at`）。
 pub fn tab(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, names: &mut glance::Titles) -> Rect {
     let Some(n) = name(p, theme, names) else { return [0.0; 4] };
