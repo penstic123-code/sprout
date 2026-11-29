@@ -271,9 +271,10 @@ fn board_expands_only_unplace_returns_to_inbox_and_plan_excluded() {
     common::remove(dir);
 }
 
-/// P0-10：子白板整框拖入收集盒时原子撤回整个后代子树（子框、子卡、内部组件、内部笔迹），清净脏 Contains 边，支持一次 Undo 全恢复与安全重摆。
+/// 子白板收回收集盒再摆回 = 内容一样（design/inbox.md 第 4 节）：框连同子框、子卡、组件、笔迹原样搬上架子（kb-domain shelf.rs），
+/// 收集盒里显示成一块白板；收回一次撤销全回去；`move` 回原处后实例、组件、笔迹和包含关系都和收回前一样。
 #[test]
-fn unplace_subboard_is_atomic_cleans_contains_and_undoes() {
+fn unplace_subboard_round_trips_and_undoes() {
     let dir = common::temp("nest-unplace-subboard");
     let vault = Arc::new(Vault::open(&dir).unwrap());
     let e = Engine::new(vault.clone(), kb_command::Settings::load(None).unwrap());
@@ -282,57 +283,46 @@ fn unplace_subboard_is_atomic_cleans_contains_and_undoes() {
     let (outer, oi) = card(&e, "外框", [0.0, 0.0]);
     let (inner, ii) = card(&e, "内框", [1000.0, 0.0]);
     let (leaf, li) = card(&e, "叶卡", [2000.0, 0.0]);
-    let (sib, si) = card(&e, "外部卡", [3000.0, 0.0]);
+    let (_, si) = card(&e, "外部卡", [3000.0, 0.0]);
     let (dest, di) = card(&e, "目标框", [4000.0, 0.0]);
-    e.exec("move", json!({ "instance": ii.to_string(), "pos": [0.0, 0.0], "parent": oi.to_string() }), &u).unwrap();
-    e.exec("move", json!({ "instance": li.to_string(), "pos": [0.0, 0.0], "parent": ii.to_string() }), &u).unwrap();
-    // 跨板语义关系：撤回后笔记仍在库里，语义关系应保留。
-    e.exec("connect", json!({ "from": leaf.to_string(), "to": sib.to_string(), "type": "supports" }), &u).unwrap();
-    // 外部 fit 笔迹同时绑定 outer 与 sib：撤回 outer 时应剪去失效成员 oi，保留有效成员 si。
-    let ext_fit = id(
-        &e.exec("draw", json!({ "shape": "arrow", "from": oi.to_string(), "to": si.to_string() }), &u).unwrap(),
-        "stroke",
-    );
+    e.exec("move", json!({ "instance": ii.to_string(), "pos": [10.0, 0.0], "parent": oi.to_string() }), &u).unwrap();
+    e.exec("move", json!({ "instance": li.to_string(), "pos": [0.0, 20.0], "parent": ii.to_string() }), &u).unwrap();
+    e.exec("move", json!({ "instance": oi.to_string(), "pos": [30.0, 40.0], "parent": di.to_string() }), &u).unwrap();
+    e.exec("move", json!({ "instance": si.to_string(), "pos": [900.0, 40.0], "parent": di.to_string() }), &u).unwrap();
+    let ext_fit = id(&e.exec("draw", json!({ "shape": "arrow", "from": oi.to_string(), "to": si.to_string() }), &u).unwrap(), "stroke");
     let st = id(&e.exec("draw", json!({ "parent": ii.to_string(), "points": [[0.0, 0.0, 1.0], [40.0, 40.0, 1.0]] }), &u).unwrap(), "stroke");
-    let comp = id(
-        &e.exec("update_sheet", json!({ "region": "main", "parent": oi.to_string(), "pos": [20.0, 20.0], "title": "表", "columns": ["名"] }), &u).unwrap(),
-        "component",
-    );
+    let comp = id(&e.exec("update_sheet", json!({ "region": "main", "parent": oi.to_string(), "pos": [20.0, 20.0], "title": "表", "columns": ["名"] }), &u).unwrap(), "component");
+    let before = vault.snapshot();
+    let contains = |s: &Snapshot| {
+        let mut v: Vec<(Id, Id)> = s.relations.iter().filter(|r| r.live() && r.kind == kb_domain::RelationKind::Contains).map(|r| (r.from, r.to)).collect();
+        v.sort();
+        v
+    };
+    let all = |s: &Snapshot| (s.instances.clone(), s.strokes.clone(), s.components.clone(), contains(s));
+    // 摆回后比较这棵子树（目标框自己的大小可能被 hold_still 写回；外部 fit 笔迹不属于子树）。
+    let tree = |s: &Snapshot| ([oi, ii, li].map(|i| inst(s, i)), s.strokes[&st].clone(), s.components[&comp].clone());
 
     let up = e.exec("unplace", json!({ "instances": [oi.to_string()] }), &u).unwrap();
     let s = vault.snapshot();
-    assert!(s.instance(oi).is_none() && s.instance(ii).is_none() && s.instance(li).is_none(), "外框、内框、叶卡全部撤回收集盒");
-    assert!(!s.strokes.contains_key(&st), "框内笔迹一并清理");
-    assert!(!s.components.contains_key(&comp), "框内组件一并清理");
-    assert_eq!(s.strokes.get(&ext_fit).map(|x| x.members.clone()), Some(vec![si]), "外部 fit 笔迹应剔除失效成员 oi 并保留 si");
-    assert!(s.nodes.contains_key(&outer) && s.nodes.contains_key(&inner) && s.nodes.contains_key(&leaf), "全部笔记保留在库里");
-    assert!(
-        s.relations.iter().any(|r| r.live() && r.from == leaf && r.to == sib && r.kind == kb_domain::RelationKind::Semantic("supports".into())),
-        "跨板语义关系不因撤回收集盒丢失"
-    );
-    assert!(
-        !s.relations.iter().any(|r| r.live() && r.kind == kb_domain::RelationKind::Contains && (r.from == outer || r.from == inner || r.to == inner || r.to == leaf)),
-        "撤回后不残留脏 Contains 边"
-    );
+    assert!([oi, ii, li].iter().all(|&i| inst(&s, i).region == kb_domain::shelf::ID), "整棵子树搬上架子");
+    assert_eq!((inst(&s, oi).parent, inst(&s, ii).parent, inst(&s, li).parent, inst(&s, ii).pos), (None, Some(oi), Some(ii), inst(&before, ii).pos), "里面的父级和排版不变");
+    assert_eq!((s.strokes[&st].region, s.components[&comp].region), (kb_domain::shelf::ID, kb_domain::shelf::ID));
+    assert_eq!(s.strokes.get(&ext_fit).map(|x| x.members.clone()), Some(vec![si]), "外面的 fit 笔迹去掉收走的成员");
+    let c = contains(&s);
+    assert!(!c.contains(&(dest, outer)) && c.contains(&(outer, inner)) && c.contains(&(inner, leaf)), "离开目标框，框里的包含关系不动");
+    let inbox = e.exec("inbox", json!({}), &u).unwrap();
+    assert!(inbox["boards"].as_array().unwrap().iter().any(|b| b["frame"] == json!(oi) && b["name"] == "外框" && b["count"] == 1), "收集盒里显示成一块白板");
+    assert!(!inbox["items"].as_array().unwrap().iter().any(|c| [outer, inner, leaf].iter().any(|n| c["id"] == json!(n))), "不是一堆散卡");
+    assert_ne!(s.region_at(None, [0.0, 0.0]), Some(kb_domain::shelf::ID), "落点不认架子");
 
-    // 一次撤销整棵子树原样回来（含外部 fit 笔迹成员 oi）。
     e.exec("undo", json!({ "op": up["op"] }), &u).unwrap();
-    let s = vault.snapshot();
-    assert!(s.instance(oi).is_some() && s.instance(ii).is_some() && s.instance(li).is_some(), "撤销后外框/内框/叶卡全恢复");
-    assert!(s.strokes.contains_key(&st), "撤销后内部笔迹恢复");
-    assert!(s.components.contains_key(&comp), "撤销后内部组件恢复");
-    assert!(s.strokes.get(&ext_fit).is_some_and(|x| x.members.contains(&oi) && x.members.contains(&si)), "撤销后外部 fit 笔迹成员全恢复");
-    assert!(s.relations.iter().any(|r| r.live() && r.kind == kb_domain::RelationKind::Contains && r.from == outer && r.to == inner));
-    assert!(s.relations.iter().any(|r| r.live() && r.kind == kb_domain::RelationKind::Contains && r.from == inner && r.to == leaf));
+    assert!(all(&vault.snapshot()) == all(&before), "收回一次撤销全回去");
 
-    // 再次撤回后把外框重新摆进另一个目标框 dest：不得残留旧 Contains 边或异常拉回 inner/leaf。
     e.exec("unplace", json!({ "instances": [oi.to_string()] }), &u).unwrap();
-    let new_oi = id(&e.exec("place", json!({ "node": outer.to_string(), "pos": [0.0, 0.0], "parent": di.to_string() }), &u).unwrap(), "id");
+    e.exec("move", json!({ "instance": oi.to_string(), "pos": inst(&before, oi).pos, "parent": di.to_string() }), &u).unwrap();
     let s = vault.snapshot();
-    assert_eq!(s.instance(new_oi).and_then(|i| i.parent), Some(di));
-    assert!(s.instances.iter().filter(|i| i.node == outer).count() == 1, "重摆后不产生重复实例");
-    assert!(s.instances.iter().all(|i| i.node != inner && i.node != leaf), "重摆外框不得凭旧脏边拉回已撤回的子卡");
-    assert!(s.relations.iter().any(|r| r.live() && r.kind == kb_domain::RelationKind::Contains && r.from == dest && r.to == outer));
+    assert_eq!(tree(&s), tree(&before), "摆回后子树原样（成员、嵌套、排版、组件、笔迹）");
+    assert_eq!(contains(&s), contains(&before), "包含关系原样");
 
     drop(e);
     drop(vault);

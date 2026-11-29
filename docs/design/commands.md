@@ -51,7 +51,7 @@ Change（封闭、很少）  Note / Instance / Region / Session / Message / Comp
 
 - `style { target, style?, pad? }`：style 和 pad 合起来是整份覆盖，不填就清除；pad 只对实例有效。
 - `delete { instances?, nodes?, pages? }`（命令层唯一的删除规则是 `notes::remove`，delete、deck_delete、reject_card 共用；`Snapshot::removal` 只给 kb-store 的外部删除用，check-rules R18）、`duplicate { instances, offset }`；`place` 带 `style`，输出多 `id`（新实例）。`update_view` 的 `limit` 写 0 = 不限。`draw` 加 `page`（画在笔记编辑页上，见 data.md stroke 表）。`excerpt` 加可选 `board`（读书白板的名字，不写 pos 时放它离已有卡最近的空位，没有就建，见 reading.md）。
-- `move { instance, pos, parent?, size? }`：size 不填不改；`move` 也收组件 id（参数名仍是 `instance`）。
+- `move { instance, pos, parent?, region?, size? }`：size 不填不改；`move` 也收组件 id（参数名仍是 `instance`）。`region` = 挪到那块白板的根空间（和框一起给时以框为准）。换了区域时一层层往里的子实例、挂在它们上面的组件和笔迹跟着换区域（`move_::relocate`，`unplace` 收子白板也用它）：框里的东西和框在同一块白板上。
 - `create` 的 `title` 可省略、可空（空标题 = 卡回到灰的"无标题"）。
 - `patch` 的 `title`：不给 = 不改；用户本人（User、Cli）给空串 = 清掉标题（文件名落成"未命名"），AI、MCP 给空串当没给；清掉或从空标题起名时不改双链。
 - `connect` 加 `remove`；新命令 `update_view`、`update_page { page?, name?, template?, add?, drop?, sync? }`（自建页面，删页面走 `delete { pages }`，[views.md](views.md)「页面」）。

@@ -1,6 +1,8 @@
-//! 命令 move：移动白板上的一个实例或组件（拖动松手、整理布局、四角缩放、页面上改组件大小都走它）。
+//! 命令 move：移动白板上的一个实例或组件（拖动松手、整理布局、四角缩放、页面上改组件大小、收集盒白板里拖出单张卡都走它）。
 
-use kb_domain::{Change, Component, Id, Instance, Snapshot};
+use std::collections::HashSet;
+
+use kb_domain::{Change, Component, Id, Instance, Snapshot, Stroke};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -15,6 +17,9 @@ struct Args {
     pos: [f64; 2],
     /// 换到哪个框（框的实例 id）；`root` = 根空间；不写 = 不换。pos 是新空间的局部坐标。
     parent: Option<String>,
+    /// 换到哪块白板的根空间（区域 id 或名字）；和框一起给时以框为准（框里的东西跟框在同一块白板上）。
+    /// 为什么要它：收集盒白板里的卡、收回的子白板摆到另一块白板上，挪的是原来那个实例，不能另建一个（design/inbox.md 第 4 节）。
+    region: Option<String>,
     /// 新的尺寸 [宽, 高]（世界单位，所在空间的局部坐标）；不写 = 不改。四角缩放（design/canvas-objects.md「交互」）、
     /// 页面上改组件大小（design/views.md「页面」）共用这一个参数：拖位置、改大小只有 move 一个入口。
     size: Option<[f64; 2]>,
@@ -27,11 +32,12 @@ impl Command for Move {
 
     fn schema(&self) -> Value {
         obj(
-            "移动白板上的一个实例或组件；带 parent 就是拖进或拖出框（包含关系跟着变），带 size 同时改大小。",
+            "移动白板上的一个实例或组件；带 parent 就是拖进或拖出框（包含关系跟着变），带 region 就是挪到另一块白板的根空间，带 size 同时改大小。",
             &[
                 ("instance", id("实例 id 或组件 id")),
                 ("pos", pair("中心位置 [x, y]，是所在空间的局部坐标")),
                 ("parent", id("换到哪个框（框的实例 id）；root 是根空间；不写不换")),
+                ("region", id("挪到哪块白板的根空间（区域 id 或名字）；不写不换")),
                 ("size", pair("新的尺寸 [宽, 高]；不写不改")),
             ],
             &["instance", "pos"],
@@ -42,24 +48,63 @@ impl Command for Move {
         let a: Args = parse_args(args)?;
         let pos = super::check_pos(a.pos)?;
         let size = a.size.map(super::check_size).transpose()?;
+        let me = cx.snap.instance(a.instance).map(|i| i.id);
+        let to = target(cx.snap, a.parent.as_deref(), a.region.as_deref(), me)?;
         if let Some(before) = cx.snap.components.get(&a.instance) {
             let mut after = Component { pos, size: size.or(before.size), ..before.clone() };
-            if let Some(p) = a.parent.as_deref() {
-                let f = frame(cx.snap, p, None)?;
-                after.parent = f.map(|f| f.id);
-                after.region = f.map_or(after.region, |f| f.region);
+            if let Some((parent, region)) = to {
+                after.parent = parent;
+                after.region = region.unwrap_or(after.region);
             }
             return Ok(Plan::write(vec![Change::Component { before: Some(before.clone()), after: Some(after) }], json!({ "instance": a.instance })));
         }
         let before = cx.snap.instance(a.instance).ok_or("找不到实例或组件")?;
-        let mut after = Instance { pos, size: size.or(before.size), ..before.clone() };
-        if let Some(p) = a.parent.as_deref() {
-            let f = frame(cx.snap, p, Some(a.instance))?;
-            after.parent = f.map(|f| f.id);
-            after.region = f.map_or(after.region, |f| f.region);
+        let (parent, region) = to.unwrap_or((before.parent, None));
+        let region = region.unwrap_or(before.region);
+        if cx.snap.regions.get(&region).is_some_and(|r| r.page.is_some()) {
+            return Err("页面上不放卡（用视图把卡显示在页面上）".into());
         }
-        Ok(Plan::write(vec![Change::Instance { before: Some(before.clone()), after: Some(after) }], json!({ "instance": a.instance })))
+        let after = Instance { pos, size: size.or(before.size), parent, region, ..before.clone() };
+        Ok(Plan::write(relocate(cx.snap, before, after), json!({ "instance": a.instance })))
     }
+}
+
+/// 落到哪：（框，区域）。框 = 那个框（区域跟框）；`root` = 根空间（区域给了就换，没给不换）；只给区域 = 那块白板的根空间。
+fn target(snap: &Snapshot, parent: Option<&str>, region: Option<&str>, me: Option<Id>) -> Result<Option<(Option<Id>, Option<Id>)>, String> {
+    let region = region.map(|r| r.parse::<Id>().ok().and_then(|id| snap.regions.get(&id)).or_else(|| snap.region_named(r)).map(|r| r.id).ok_or("找不到这块白板")).transpose()?;
+    Ok(match parent {
+        Some(p) => Some(match frame(snap, p, me)? {
+            Some(f) => (Some(f.id), Some(f.region)),
+            None => (None, region),
+        }),
+        None => region.map(|r| (None, Some(r))),
+    })
+}
+
+/// 实例搬家（move、unplace 收回子白板共用）：实例本身改成 after；换了区域时，一层层往里的子实例、挂在它们上面的组件和笔迹
+/// 跟着换区域（父级和局部坐标不变，所以排版、嵌套都在）。不变式：框里的东西和框在同一块白板上（design/space.md）。
+pub fn relocate(snap: &Snapshot, before: &Instance, after: Instance) -> Vec<Change> {
+    let region = after.region;
+    let mut changes = vec![Change::Instance { before: Some(before.clone()), after: Some(after) }];
+    if region == before.region {
+        return changes;
+    }
+    let mut under: HashSet<Id> = HashSet::from([before.id]);
+    // 父级总是先于子级进集合：反复扫到不再长（层数很浅，个人库毫秒级）。
+    loop {
+        let more: Vec<&Instance> = snap.instances.iter().filter(|i| !under.contains(&i.id) && i.parent.is_some_and(|p| under.contains(&p))).collect();
+        if more.is_empty() {
+            break;
+        }
+        for i in more {
+            under.insert(i.id);
+            changes.push(Change::Instance { before: Some(i.clone()), after: Some(Instance { region, ..i.clone() }) });
+        }
+    }
+    let inside = |p: Option<Id>| p.is_some_and(|p| under.contains(&p));
+    changes.extend(snap.components.values().filter(|c| inside(c.parent)).map(|c| Change::Component { before: Some(c.clone()), after: Some(Component { region, ..c.clone() }) }));
+    changes.extend(snap.strokes.values().filter(|t| inside(t.parent)).map(|t| Change::Stroke { before: Some(t.clone()), after: Some(Stroke { region, ..t.clone() }) }));
+    changes
 }
 
 /// `parent` 参数（move、place 共用）→ 框的实例；`root` = 根空间（None）。

@@ -82,13 +82,13 @@ impl Snapshot {
         }
         let area = |b: &[f64; 4]| (b[2] - b[0]) * (b[3] - b[1]);
         let d2 = |q: [f64; 2]| (q[0] - p[0]).powi(2) + (q[1] - p[1]).powi(2);
-        // 页面不在白板的空间里：点永远不落进页面。
-        let boards = || self.regions.values().filter(|r| r.page.is_none());
+        // 页面不在白板的空间里：点永远不落进页面；收集盒的架子也不是白板（shelf.rs），落点不认它。
+        let boards = || self.regions.values().filter(|r| r.page.is_none() && r.id != crate::shelf::ID);
         let inside = boards().filter(|r| p[0] >= r.bounds[0] && p[0] <= r.bounds[2] && p[1] >= r.bounds[1] && p[1] <= r.bounds[3]);
         inside
             .min_by(|a, b| area(&a.bounds).total_cmp(&area(&b.bounds)))
             .map(|r| r.id)
-            .or_else(|| self.instances.iter().filter(|i| i.parent.is_none()).min_by(|a, b| d2(a.pos).total_cmp(&d2(b.pos))).map(|i| i.region))
+            .or_else(|| self.instances.iter().filter(|i| i.parent.is_none() && !crate::shelf::holds(i)).min_by(|a, b| d2(a.pos).total_cmp(&d2(b.pos))).map(|i| i.region))
             .or_else(|| boards().next().map(|r| r.id))
     }
 

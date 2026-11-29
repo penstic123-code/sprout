@@ -90,7 +90,8 @@ fn boards(snap: &Snapshot, default_board: &str) -> Vec<Value> {
         .into_iter()
         .filter_map(|(r, nodes)| {
             let region = snap.regions.get(&r)?;
-            if region.name == default_board {
+            // 架子不是一块白板，它上面的每个框各算一块（下面）。
+            if region.name == default_board || r == kb_domain::shelf::ID {
                 return None;
             }
             let notes: HashSet<Id> = nodes.iter().copied().filter(|n| snap.nodes.contains_key(n)).collect();
@@ -106,6 +107,13 @@ fn boards(snap: &Snapshot, default_board: &str) -> Vec<Value> {
         let inside: Vec<Id> = snap.instances.iter().filter(|i| i.parent == Some(f.id)).map(|i| i.node).collect();
         let first = inside.first().copied().unwrap_or(node.id);
         out.push((node.id, json!({ "region": f.region, "name": node.title, "count": inside.len(), "first": first, "ts": ts(node.id), "book": null, "frame": f.id })));
+    }
+    // 收回收集盒的子白板（架子根上的框，kb-domain shelf.rs）：一块一条，显示成一块白板而不是一堆散卡；
+    // 和演示板一样带 frame，拖出来就是把这个框 `move` 回白板。排序用框实例 id（收回时不换 id，就按摆上白板的时间）。
+    for f in snap.instances.iter().filter(|i| kb_domain::shelf::holds(i) && i.parent.is_none()) {
+        let inside: Vec<Id> = snap.instances.iter().filter(|i| i.parent == Some(f.id)).map(|i| i.node).collect();
+        let name = snap.nodes.get(&f.node).map(|n| n.title.clone()).unwrap_or_default();
+        out.push((f.id, json!({ "region": f.region, "name": name, "count": inside.len(), "first": inside.first().copied().unwrap_or(f.node), "ts": ts(f.id), "book": null, "frame": f.id })));
     }
     out.sort_by(|a, b| b.0.cmp(&a.0));
     out.into_iter().map(|(_, v)| v).collect()

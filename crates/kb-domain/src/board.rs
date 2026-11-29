@@ -36,7 +36,7 @@ impl Space {
 /// id 是哪块白板：区域、框实例、演示板枢纽卡都认；返回（空间，名字）。页面（自建页）不是白板，认不出就是 None。
 pub fn space(snap: &Snapshot, id: Id) -> Option<(Space, String)> {
     if let Some(r) = snap.regions.get(&id) {
-        return r.page.is_none().then(|| (Space::Root(r.id), r.name.clone()));
+        return (r.page.is_none() && r.id != crate::shelf::ID).then(|| (Space::Root(r.id), r.name.clone()));
     }
     let inst = snap.instance(id).map(|i| i.id).or_else(|| demo::frame(snap, id))?;
     let i = snap.instance(inst)?;
@@ -46,7 +46,7 @@ pub fn space(snap: &Snapshot, id: Id) -> Option<(Space, String)> {
 
 /// 全部白板和子白板（可搜索的目标列表）：先各个区域（按名字），再各个框（里面装着东西的实例，含演示板的框；按名字）。
 pub fn all(snap: &Snapshot) -> Vec<(Id, String)> {
-    let mut regions: Vec<(Id, String)> = snap.regions.values().filter(|r| r.page.is_none()).map(|r| (r.id, r.name.clone())).collect();
+    let mut regions: Vec<(Id, String)> = snap.regions.values().filter(|r| r.page.is_none() && r.id != crate::shelf::ID).map(|r| (r.id, r.name.clone())).collect();
     regions.sort_by(|a, b| a.1.cmp(&b.1));
     let parents: std::collections::HashSet<Id> = snap.instances.iter().filter_map(|i| i.parent).collect();
     let mut frames: Vec<(Id, String)> = snap

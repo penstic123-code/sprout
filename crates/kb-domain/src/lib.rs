@@ -24,6 +24,7 @@ pub mod note;
 pub mod page_anchor;
 pub mod progress;
 pub mod sheet;
+pub mod shelf;
 pub mod prop;
 pub mod recall;
 pub mod relation_board;
