@@ -34,6 +34,7 @@ Knowledge Engine：左边 AI 聊天，右边空间白板知识库。读者：AI 
 | 〔另一版本，paperdesk 分支〕纸桌面：3D 纸卡原型搬进程序（渲染路、交互对照、性能预算、退役清单；取代白板的平面样子和缩放进框） | [design/paper-desk.md](design/paper-desk.md) |
 | 嵌套空间和枢纽 | [design/space.md](design/space.md)；施工方案 [design/space-build.md](design/space-build.md) |
 | 递归展开：框够大就一层层摊开、屏幕上卡数上限、连线换代表和绕开纸叠 | [design/recursive-expand.md](design/recursive-expand.md) |
+| 一张大地图（施工设计，取代递归展开的收起规矩）：区域永远摊开、名字排版、导航和返回、传送门、小窗、上下层、让开和 AI 自动排、单张、性能先量 | [design/map.md](design/map.md) |
 | 导航和编辑页 | [design/editor.md](design/editor.md) |
 | 记录页、收集盒（没摆上白板的卡）、导入管线（Obsidian / Markdown / 图片 / PDF、取文字、进检索） | [design/inbox.md](design/inbox.md) |
 | 导出：干净的 Markdown 文件夹（附件、双链）+ 每块白板一份 JSON Canvas | [design/export.md](design/export.md) |
