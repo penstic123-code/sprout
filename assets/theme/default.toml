@@ -3145,28 +3145,60 @@ fill    = "$ink2"
 size    = [8, 8]
 radius  = "$r_pill"
 fill    = "$notice"
-# 抽屉里的头一行：size[1] = 行高，padding = 名字和后面小字的间距；title = 名字，minor = 日期 · 张数。
+# 主题视图拉开那格的头一行：size[1] = 行高，padding = 名字和后面小字的间距；title = 名字，minor = 日期 · 张数。
 [ui.inbox_drawer]
 size    = [0, 52]
 padding = "$s12"
 title   = { size = "$u_body", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 minor   = { size = "$u_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
-# 时间线（时间视图拉开的格里）：size = [左边那一栏的宽（线在正中）, 段名行高]，padding = 段名行里字和字的间距、段名到卡，
-# band = 一段的卡到下一段段名（两个都跟着卡区一起收放），箭头边长 = lift；sep = 线；title = 段名，minor = 张数。
+# 时间视图的竖时间线：size = [左边那一栏的宽（线在正中）, 节点名行高]，padding = 节点名行里字和字的间距、节点名到小格，
+# band = 节点里的内容到下一个节点名（两个都跟着节点一起收放），箭头边长 = lift；sep = 线；title = 节点名，minor = 张数。
 [ui.inbox_line]
-size    = [28, 36]
+size    = [28, 40]
 padding = "$s8"
 band    = "$s16"
 lift    = 14
 sep     = { color = "$hair", width = "$w_hair" }
 title   = { size = "$u_body", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 minor   = { size = "$u_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
-# 线上的节点：开着的段墨色深一档。
+# 线上的圆点：开着的节点墨色深一档。
 [ui.inbox_node]
 size    = [8, 8]
 fill    = "$ink4"
 [ui.inbox_node_selected]
 fill    = "$ink2"
+# 节点里的小格：缩小的抽屉面（标签、指扣、黄点同一副画法）。size = 宽高，padding = 格距，band = 标签槽离面边、小格到卡；
+# 指着 / 开着的样子同大格。
+[ui.inbox_box]
+size    = [104, 78]
+radius  = "$r_m"
+padding = "$s10"
+band    = "$s6"
+fill    = "$face"
+fill2   = "$sink"
+elev    = "card"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$u_meta", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+minor   = { size = "$u_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+[ui.inbox_box_hover]
+fill    = "$face"
+elev    = "peek"
+lift    = 3
+[ui.inbox_box_selected]
+fill    = "$face"
+elev    = "float"
+lift    = 5
+[ui.inbox_box_label]
+size    = [6, 42]
+radius  = "$r_s"
+fill    = "$face"
+elev    = "flat"
+stroke  = { color = "$hair", width = "$w_hair" }
+# 周格里一天的小标题：size[1] = 行高，padding = 一天的卡到下一天的小标题。
+[ui.inbox_day]
+size    = [0, 30]
+padding = "$s10"
+title   = { size = "$u_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 # "都照建议放好"（胶囊钮，同 [ui.button]）。
 [ui.inbox_all]
 size    = [146, 34]

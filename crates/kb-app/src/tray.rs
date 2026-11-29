@@ -456,7 +456,7 @@ impl Tray {
                 What::Board(_) => None,
             };
             let hover = lifted.is_none() && pointer.is_some_and(|p| contains(at, p) && ui.top(p) == COVER);
-            let paint = card::Paint { l, hover, tint: region, now: f.unix, tray: true, chip: None };
+            let paint = card::Paint { l, hover, tint: region, now: f.unix, tray: true, dated: false, chip: None };
             let faint = lifted == Some(w.id());
             if faint {
                 out.push(Prim::Layer { clip: at, alpha: ghost.opacity, transform: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0] });
@@ -481,7 +481,7 @@ impl Tray {
             let (e, y) = (p[0] - (c * g[0] - s * g[1]), p[1] - (s * g[0] + c * g[1]));
             let m = 48.0 * d;
             let mut out = vec![Prim::Layer { clip: [at[0] - m, at[1] - m, at[2] + m, at[3] + m], alpha: 1.0, transform: [c, s, -s, c, e, y] }];
-            card::draw(&mut out, theme, w, &card::Paint { l, hover: true, tint: None, now: f.unix, tray: true, chip: None }, d);
+            card::draw(&mut out, theme, w, &card::Paint { l, hover: true, tint: None, now: f.unix, tray: true, dated: false, chip: None }, d);
             out.push(Prim::Unlayer);
             ui.prims(out);
         }

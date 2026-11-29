@@ -228,13 +228,17 @@ pub fn layout(theme: &Theme, m: &mut Measure, w: &What, cw: f32, d: f32, tray: b
     l
 }
 
-/// 记录时间的写法：5 分钟内"刚才"，否则 HH:MM（本地时间）。
-fn when(ts: i64, now: i64) -> String {
+/// 记录时间的写法：5 分钟内"刚才"，否则 HH:MM（本地时间）；dated 且不是今天记的，前面带上几月几日。
+fn when(ts: i64, now: i64, dated: bool) -> String {
     use chrono::TimeZone;
     if (now - ts).abs() < 300 {
         return "刚才".into();
     }
-    chrono::Local.timestamp_opt(ts, 0).single().map_or_else(String::new, |t| t.format("%H:%M").to_string())
+    let local = |ts: i64| chrono::Local.timestamp_opt(ts, 0).single();
+    local(ts).map_or_else(String::new, |t| {
+        let other_day = dated && local(now).is_some_and(|n| n.date_naive() != t.date_naive());
+        t.format(if other_day { "%-m 月 %-d 日 %H:%M" } else { "%H:%M" }).to_string()
+    })
 }
 
 /// 波形第 k 根的高（0–1）：按卡 id 和 k 哈希定，每次画都一样，不随机（真波形以后从录音探测接）。
@@ -252,6 +256,8 @@ pub struct Paint<'a> {
     pub tint: Option<&'a str>,
     pub now: i64,
     pub tray: bool,
+    /// 角注的时间要不要带日期（收集盒时间视图）。
+    pub dated: bool,
     /// 去处色签被指着时垫的一层底（过渡中的当前色）；签不是钮时 None。
     pub chip: Option<kb_scene::draw::Color>,
 }
@@ -266,7 +272,7 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, w: &What, p: &Paint, d: f32) {
     sheet(out, l.rect, &card, d);
     let meta = style(theme, &["inbox_meta"], None);
     icon_prims(out, theme, icon(w), l.icon, meta.title.color.0, d);
-    text(out, theme, l.time, l.rect[2] - l.time[0], &when(w.ts(), p.now), &meta.title, d, Align::Start);
+    text(out, theme, l.time, l.rect[2] - l.time[0], &when(w.ts(), p.now, p.dated), &meta.title, d, Align::Start);
     if let What::Card(Item { dest: Some(to), .. }) = w {
         let chip = style(theme, &["inbox_dest"], p.tint);
         if let Some(color) = p.chip.filter(|c| c[3] > 0.0) {
