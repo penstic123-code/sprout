@@ -24,6 +24,11 @@ impl Command for NestBoard {
         "nest_board"
     }
 
+    /// 只归用户：它删掉一个区域（整块搬走后区域就是那个框了），AI、MCP 不碰用户的白板结构（commands.md 4.3）。
+    fn traits(&self) -> Traits {
+        Traits { user_only: true, ..Traits::default() }
+    }
+
     fn schema(&self) -> Value {
         obj(
             "把一整块白板放进另一块白板的某个位置，成为那里的子白板：里面的卡、子白板、组件、笔迹原样搬进去，原来那块白板不再单独存在。返回框的实例 id。",
