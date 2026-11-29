@@ -139,9 +139,8 @@ impl SpaceView {
         for k in 0..items.len() {
             let parent = snap.instances[items[k].inst].parent.and_then(|p| at.get(&p)).and_then(|&p| items[p].frame);
             items[k].space = parent.unwrap_or(0);
-            // 演示板不画进主白板（design/ai-demo.md「做法」），收回收集盒的子白板也不画（在架子上，kb-domain shelf.rs）：
-            // 根空间不收它们，只这一处；它们自己的空间照建，相机经 path 打开。
-            if items[k].space == 0 && (snap.nodes.get(&items[k].node).is_some_and(kb_domain::demo::is_demo) || kb_domain::shelf::holds(&snap.instances[items[k].inst])) {
+            // 根空间只收在地图上的（kb-domain board.rs `on_map`：演示板、架子上的不收）；它们自己的空间照建，相机经 path 打开。
+            if items[k].space == 0 && !kb_domain::board::on_map(snap, &snap.instances[items[k].inst]) {
                 continue;
             }
             spaces[items[k].space].children.push(k);

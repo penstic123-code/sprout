@@ -82,7 +82,7 @@ pub(super) fn spot(cx: &Cx, region: Id) -> [f64; 2] {
 /// 收集盒里的白板：区域上有卡、而且全是草稿（主白板不算收集盒白板）；加上没保留的演示板（带 frame）。新的在前（区域 id 里的时间）。first：开它时镜头对准的那张；book：读书白板的书卡（别的白板是 null）。
 fn boards(snap: &Snapshot, default_board: &str) -> Vec<Value> {
     let mut on: HashMap<Id, Vec<Id>> = HashMap::new();
-    for i in snap.instances.iter().filter(|i| !kb_domain::demo::hidden(snap, i)) {
+    for i in snap.instances.iter().filter(|i| kb_domain::board::on_map(snap, i)) {
         on.entry(i.region).or_default().push(i.node);
     }
     let book_of: HashMap<Id, Id> = snap.relations.iter().filter(|x| x.live() && x.kind == RelationKind::Semantic(excerpt::RELATION.into())).map(|x| (x.from, x.to)).collect();
