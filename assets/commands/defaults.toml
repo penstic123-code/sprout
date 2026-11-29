@@ -37,6 +37,18 @@ prices = { "claude-opus-5-5" = [4.0, 20.0], "claude-sonnet-5-5" = [2.0, 10.0], "
 [summary]
 max_items = 200
 
+# `kb <库> here`（给 AI 客户端每次发话时附上"用户正在看什么"，design/commands.md 4.5）：
+# 最多多少字（超出在行边界截断）；软件这么久没回话就什么都不打印，不能卡住用户发话。
+[here]
+max_chars = 4000
+timeout_ms = 1500
+
+# read 的关系、反向链接、实例各最多列多少条，多出来的只说还有几条（参数 all_links 取全部）。
+# 没点名附件（file、pages 都不写）时每个附件只带开头这么多字：多数时候读卡是为了看卡本身，整段书文用 pages 要。
+[read]
+max_links = 8
+file_preview_chars = 600
+
 [stats]
 days = 371
 

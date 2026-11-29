@@ -50,21 +50,18 @@ impl Command for UpdateRelationBoard {
     }
 
     fn schema(&self) -> Value {
-        let node = obj("一个节点：引用已有的卡（card），或只给一个短标签（label）", &[("card", id("已有卡片的 id")), ("label", string("短标签；引用卡片时可省略，默认用卡片标题"))], &[]);
-        let link = obj("一条关系", &[("from", string("起点：节点的短名（n1）或标签")), ("to", string("终点：节点的短名或标签")), ("kind", string("关系类型，简短英文词，如 supports、contradicts、causes、depends_on、example_of；删除时可省略"))], &["from", "to"]);
-        obj(
-            "在对话里讲几个概念之间的联系时，建一块关系白板，或更新已有的一块。节点和关系可以一次给齐，关系里的起点终点写节点的短名或标签（本次新加的节点也算）。",
+        let node = obj("card 或 label 至少一个", &[("card", id("已有卡片")), ("label", string("短标签，有 card 时默认用卡片标题"))], &[]);
+        let link = obj("", &[("from", string("节点短名（n1）或标签")), ("to", string("节点短名或标签")), ("kind", string("简短英文词，如 supports、contradicts、causes、depends_on、example_of；删除时可省略"))], &["from", "to"]);
+        obj_placed(
+            "讲几个概念的联系时建或改关系白板。节点、关系可一次给齐，起点终点写节点短名或标签（本次新加的也算）。",
             &[
-                ("component", id("要更新的关系白板组件 id；不填就新建")),
-                ("title", string("新建时：这块关系白板讲什么")),
-                ("region", id("新建时：放在哪块白板（区域 id 或名字）")),
-                ("pos", pair("新建时：中心位置 [x, y]，可省略；放进框时是框里的局部坐标")),
-                ("parent", id("新建时：放进哪个框（框的实例 id），要同时给 pos；不写放在根空间。更新时不改所在的空间")),
-                ("layout", one_of("布局：force 力导向，radial 放射（第一个节点在中心）", &relation_board::LAYOUTS)),
-                ("add_nodes", array("要加的节点；已有同标签或同卡片的节点不重复加", node)),
+                ("component", id("要改的组件 id，不填新建")),
+                ("title", string("新建时：主题")),
+                ("layout", one_of("force 力导向，radial 放射（第一个节点居中）", &relation_board::LAYOUTS)),
+                ("add_nodes", array("同标签或同卡片的不重复加", node)),
                 ("add_links", array("要加的关系", link.clone())),
-                ("remove_nodes", array("要删的节点（短名或标签），连着它的关系一起删", json!({ "type": "string" }))),
-                ("remove_links", array("要删的关系（kind 不写就删这两个节点之间的全部）", link)),
+                ("remove_nodes", array("节点短名或标签，连带删它的关系", json!({ "type": "string" }))),
+                ("remove_links", array("kind 不写删两节点间全部", link)),
             ],
             &[],
         )

@@ -143,6 +143,8 @@ pub enum Request {
     /// kb-cli、kb-mcp 经管道转发来的一次命令调用（管道线程发的，界面不发）：执行后把回答交回管道线程，写入记成一次动作。
     /// 不回 Reply（不是界面的请求，不占 pending）；快照经 feed 照常通知界面。
     Remote(kb_bridge::Call, mpsc::Sender<Result<Value, String>>),
+    /// 用户正在看什么变了（chat/looking.rs）：记着，回答转发来的 `board_summary`、`here` 用。没有回复。
+    Viewing(kb_bridge::View),
     /// 导入：这些文件、文件夹（Obsidian 库）导进收集盒（kb-import，一次一个；已经在导就不再起）。批次由导入线程直接交给命令层（和整理线程同一种），
     /// 跑完它们的操作 id 经 `Transfer` 回来记成一次动作。回 Done，进度回 `Reply::Transfer`。
     Import(Vec<PathBuf>),
@@ -232,7 +234,7 @@ impl Ops {
         let vault_dir = vault.clone();
         let worker = thread::spawn(move || {
             let ai = Ai::new(engine.clone(), vault.clone(), wake);
-            let mut w = Worker { engine, ai, vault, history: History::default(), timer: organize_timer::Timer::new(), back: back.clone(), jobs: Default::default() };
+            let mut w = Worker { engine, ai, vault, history: History::default(), timer: organize_timer::Timer::new(), back: back.clone(), jobs: Default::default(), view: Default::default() };
             // 第一件事：收拾空间（旧库第一次打开是把有包含关系的卡收进各自的框，一次可撤销的动作；之后没有要动的就不写）。
             // 放在命令线程上，打开知识库不用等它。
             w.act("settle", json!({}));
@@ -246,6 +248,7 @@ impl Ops {
                 match rx.recv_timeout(w.timer.wait()) {
                     Ok(Request::Quit) | Err(RecvTimeoutError::Disconnected) => break,
                     Ok(Request::Remote(call, back)) => w.remote(&call, back),
+                    Ok(Request::Viewing(view)) => w.view = view,
                     Ok(req) => reply(w.handle(req)),
                     Err(RecvTimeoutError::Timeout) => {}
                 }
@@ -283,6 +286,7 @@ struct Worker {
     back: mpsc::Sender<Request>,
     /// 正在跑的导入、导出（各最多一个）。
     jobs: Jobs,
+    view: kb_bridge::View,
 }
 
 #[derive(Default)]
@@ -568,7 +572,7 @@ impl Worker {
                 self.record(ops);
                 return Reply::Transfer(kind, phase);
             }
-            Request::Quit | Request::Remote(..) => {}
+            Request::Quit | Request::Remote(..) | Request::Viewing(_) => {}
         }
         Reply::Done
     }
@@ -628,7 +632,7 @@ impl Worker {
 
     /// 转发来的调用：和直接开库时同一个 `kb_bridge::answer`，actor 照旧是 mcp / cli；写入记成一次动作（Ctrl+Z 撤得掉）。
     fn remote(&mut self, call: &kb_bridge::Call, back: mpsc::Sender<Result<Value, String>>) {
-        let answer = kb_bridge::answer(&self.engine, call);
+        let answer = kb_bridge::answer(&self.engine, call, Some(&self.view));
         if let Some(op) = answer.op {
             self.record(vec![op]);
         }

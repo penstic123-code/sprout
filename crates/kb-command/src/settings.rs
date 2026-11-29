@@ -28,8 +28,24 @@ pub struct Settings {
     pub usage: UsageSettings,
     pub stats: StatsSettings,
     pub summary: SummarySettings,
+    pub here: HereSettings,
+    pub read: ReadSettings,
     pub inbox: InboxSettings,
     pub ai_demo: AiDemoSettings,
+}
+
+/// `[here]`：`kb here` 打印多少、等软件多久。
+#[derive(Clone, Debug, Deserialize)]
+pub struct HereSettings {
+    pub max_chars: usize,
+    pub timeout_ms: u64,
+}
+
+/// `[read]`：read 一张卡时长列表给几条、没点名的附件带多少字。
+#[derive(Clone, Debug, Deserialize)]
+pub struct ReadSettings {
+    pub max_links: usize,
+    pub file_preview_chars: usize,
 }
 
 /// `[ai_demo]`：AI 演示板里卡怎么排（design/ai-demo.md「板里怎么排」）。摆放由命令层写进库，读不到主题，所以格子的数在这里；

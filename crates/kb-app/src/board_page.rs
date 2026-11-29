@@ -798,6 +798,7 @@ impl Page for BoardPage {
         // 白板的选中和眼前这块白板告诉聊天栏：输入框上方的小片跟着选中走，星芒菜单的"这块白板"指它（在框里是框，在根空间是露出来那块中心的区域，同 nav.rs `open_board`）。
         let shown = l.stage.camera.here().or_else(|| crate::nav::region_here(snap, &l.stage, f64::from(side)));
         cx.chat.set_board(self.gesture.selected.iter().copied(), shown);
+        cx.chat.looking = crumb_path.last().copied().or(shown);
         let ai_marks = crate::ai_board_view::marks(cx.chat, &self.ai, snap, board, here, theme, dpr);
         let ai_row = crate::ai_board_view::row(&self.ai, cx.chat, snap, here);
         let pane = &mut *cx.chat;

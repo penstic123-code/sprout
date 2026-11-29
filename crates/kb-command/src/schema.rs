@@ -73,6 +73,16 @@ pub fn order() -> Value {
     } })
 }
 
+/// 建组件的命令：自己的参数后面接上共用的"放哪"三个（只在新建时用，更新不换地方）。
+pub fn obj_placed(desc: &str, props: &[(&str, Value)], required: &[&str]) -> Value {
+    let place = [
+        ("region", id("新建时：白板（区域 id 或名字）")),
+        ("pos", pair("新建时：中心 [x, y]，可省略")),
+        ("parent", id("新建时：放进哪个框（框实例 id；要给 pos，pos 是框内坐标）；不写在根空间")),
+    ];
+    obj(desc, &[props, &place].concat(), required)
+}
+
 pub fn pair(desc: &str) -> Value {
     array(desc, json!({ "type": "number" }))
 }

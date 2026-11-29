@@ -41,21 +41,21 @@ impl Command for ExcerptCmd {
 
     fn schema(&self) -> Value {
         obj(
-            "摘一段书或导入的对话里的字（text）或一块框选区域（image）：建一张草稿卡，指回书卡和原文位置（给 pos 就摆上白板，不给进收集盒）。返回卡的 id。",
+            "摘录书或导入对话的文字或框选区域：建草稿卡并指回原文位置。给 pos 或 board 就摆上白板，否则进收集盒。返回卡 id。",
             &[
                 ("book", id("书卡或对话卡的 id 或标题")),
-                ("page", integer("PDF 页码，从 1 数；page、cfi、turn 三选一")),
+                ("page", integer("PDF 页码（从 1）；page、cfi、turn 三选一")),
                 ("cfi", string("EPUB 的 CFI")),
-                ("turn", integer("对话的第几轮：正文里 `## 序号 · 说话人` 标题的序号")),
-                ("rects", array("PDF 的矩形 [x, y, w, h]（页面坐标，点）", array("一个矩形", number("数值")))),
-                ("quote", string("选中文字和前后一小段，书换版本时用来找回位置")),
+                ("turn", integer("对话轮次：`## 序号 · 说话人` 里的序号")),
+                ("rects", array("PDF 矩形 [x, y, w, h]，页面坐标（点）", array("一个矩形", number("数值")))),
+                ("quote", string("选中文字加前后文，换版本时找回位置")),
                 ("text", string("摘下的原文；和 image 二选一")),
-                ("image", string("框选截图在 files/ 里的文件名（调用方先放好）；和 text 二选一")),
-                ("pos", pair("中心位置 [x, y]；pos 和 board 都不写就只建卡、进收集盒")),
-                ("board", id("不写 pos 时放到这块白板（区域名或 id，没有就新建）离已有卡最近的空位上")),
+                ("image", string("files/ 里的截图文件名（先放好）；和 text 二选一")),
+                ("pos", pair("中心 [x, y]")),
+                ("board", id("没给 pos 时放这块白板的就近空位（没有就新建白板）")),
                 ("region", id("区域 id 或名字，不写放默认白板")),
                 ("parent", id("放进哪个框（框的实例 id），pos 是框里的局部坐标")),
-                ("color", string("原文彩色标注框的颜色名（如 sun / green / sky / coral / violet）")),
+                ("color", string("标注框颜色名，如 sun/green/sky/coral/violet")),
             ],
             &["book"],
         )

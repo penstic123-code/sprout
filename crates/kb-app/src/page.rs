@@ -210,4 +210,11 @@ impl Outbox {
         self.pending += 1;
         true
     }
+
+    /// 只告诉命令线程一声、没有回复的话：不计入 pending（不然会白白推迟换快照）。
+    pub fn tell(&self, req: Request) {
+        if let Some(ops) = &self.ops {
+            ops.send(req);
+        }
+    }
 }

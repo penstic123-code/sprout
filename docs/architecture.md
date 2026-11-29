@@ -109,6 +109,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 | 投递口线程（kb-import `drop_box.rs`，一条，线程名 kb-import-drop） | 一个 notify 监听 `inbox/` 和 `[import] drop_dirs`，启动时先扫一遍；每个文件一个 batch（操作 id 由文件名和内容哈希算，重收去重），交给命令线程，写成了删掉投递口里的那份 | 调 `exec`、碰窗口；监听 notes/（归 kb-store） |
 | 写入线程（一个） | 独占 SQLite 写连接和 Markdown 写入，从通道收操作；存储关掉时先停文件监听、再等它退出，之后库的文件没人拿着。空闲时分批归档 op_log；WAL 超过 `[store] wal_limit` 时 checkpoint；关库前空闲页超过 `vacuum_free_percent` 才 VACUUM（`kb-store/src/maintain.rs`） | — |
 | 管道线程（`kb-bridge/src/pipe.rs`，主人进程一条，线程名 kb-bridge） | 守着本库的命名管道，一次服务一个连接：读一句、答一句、断开。程序里把调用经 `Request::Remote` 排进命令线程并等回答；kb-mcp 当主人时直接调命令层，收到程序的「让出」就关管道、放库 | 碰窗口；程序里自己调 `exec`（只经命令线程） |
+| `kb here` 的问话线程（`kb-cli/src/here.rs`，只在这个一次性命令里） | 经管道问开着的软件并等回答（管道读写设不了超时）；主线程只等 `[here] timeout_ms`，到点进程退出 | 开知识库；写任何东西 |
 | Tokio | 模型流式请求、MCP | 直接写库 |
 | Rayon | 布局、索引重建、历史回放；输入是不可变快照 | 直接写库 |
 

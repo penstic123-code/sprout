@@ -6,7 +6,7 @@
 
 use std::{fs, path::PathBuf, sync::Arc};
 
-use kb_bridge::{answer, claim, serve, Call, Link};
+use kb_bridge::{answer, claim, serve, Call, Link, View};
 use kb_command::Engine;
 use kb_domain::{Actor, StoreError};
 use kb_store::Vault;
@@ -56,7 +56,7 @@ fn owner_denies_chat_commands_to_mcp() {
     let dir = temp("deny");
     let e = engine(Vault::open(&dir).unwrap());
     for name in kb_bridge::MCP_DENY {
-        assert!(answer(&e, &call(name, json!({}), Actor::Mcp, true)).reply.is_err(), "{name}");
+        assert!(answer(&e, &call(name, json!({}), Actor::Mcp, true), None).reply.is_err(), "{name}");
     }
     let _ = fs::remove_dir_all(&dir);
 }
@@ -68,7 +68,7 @@ fn forwarded_matches_direct() {
     let direct = engine(Vault::open(&a).unwrap());
     let owner = engine(Vault::open(&b).unwrap());
     let served = owner.clone();
-    let listener = serve(&b, move |c| answer(&served, &c).reply).unwrap();
+    let listener = serve(&b, move |c| answer(&served, &c, None).reply).unwrap();
     let link = Link::new(&b, false, |_| panic!("主人开着，客户端不该自己开库")).unwrap();
 
     let steps = [
@@ -82,7 +82,7 @@ fn forwarded_matches_direct() {
         call("chat_session", json!({}), Actor::Mcp, true),
     ];
     for c in &steps {
-        let (d, r) = (answer(&direct, c).reply, link.call(c));
+        let (d, r) = (answer(&direct, c, None).reply, link.call(c));
         match (&d, &r) {
             // 文字回答除短编号外逐字相同（同一次回答里几个新 id 谁先拿号不定，编号抹掉再比）
             (Ok(Value::String(x)), Ok(Value::String(y))) => assert_eq!(unnumber(x), unnumber(y), "{}", c.name),
@@ -101,7 +101,7 @@ fn forwarded_matches_direct() {
     // 撤销最后一次写入（连线），两边都回到没有关系的样子
     let last = |e: &Engine| e.store().ops_after(0).unwrap().last().unwrap().op.id.clone();
     let (da, ra) = (last(&direct), last(&owner));
-    answer(&direct, &call("undo", json!({ "op": da }), Actor::Cli, false)).reply.unwrap();
+    answer(&direct, &call("undo", json!({ "op": da }), Actor::Cli, false), None).reply.unwrap();
     link.call(&call("undo", json!({ "op": ra }), Actor::Cli, false)).unwrap();
     let (ds, rs) = (direct.store().snapshot(), owner.store().snapshot());
     assert_eq!(ds.rev, rs.rev);
@@ -116,6 +116,41 @@ fn forwarded_matches_direct() {
     let _ = (fs::remove_dir_all(&a), fs::remove_dir_all(&b));
 }
 
+/// 命令行也认 `#n`；`here` 和不填白板的 `board_summary` 跟着软件交来的现状走；没有主人时只问不开库。
+#[test]
+fn cli_short_ids_and_view() {
+    let dir = temp("view");
+    let hook = Link::new(&dir, false, |_| panic!("只问主人，不该开库")).unwrap();
+    assert_eq!(hook.ask_owner(&call(kb_bridge::HERE, json!({}), Actor::Cli, true)).unwrap(), None);
+    let e = engine(Vault::open(&dir).unwrap());
+    let ask = |c: Call, view: Option<&View>| answer(&e, &c, view).reply.unwrap();
+    let text = |c: Call, view: Option<&View>| ask(c, view).as_str().unwrap().to_string();
+    ask(call("create", json!({ "title": "盒子", "body": "框" }), Actor::Cli, false), None);
+    ask(call("create", json!({ "title": "里面的", "body": "选中的正文" }), Actor::Cli, false), None);
+    let frame = ask(call("place", json!({ "node": "盒子", "region": "旧板", "pos": [0.0, 0.0] }), Actor::Cli, false), None)["instance"].clone();
+    let inner = ask(call("place", json!({ "node": "里面的", "region": "旧板", "pos": [0.0, 0.0], "parent": frame }), Actor::Cli, false), None)["instance"].clone();
+    ask(call("place", json!({ "node": "盒子", "region": "新板", "pos": [0.0, 0.0] }), Actor::Cli, false), None);
+
+    // 软件没开：给最新建的那块并写明；here 什么都没有
+    assert!(text(call("board_summary", json!({}), Actor::Mcp, true), None).contains("软件没开着"));
+    assert_eq!(text(call(kb_bridge::HERE, json!({}), Actor::Cli, true), None), "");
+    // 软件开着、人在子白板里选中一张
+    let id = |v: &Value| v.as_str().unwrap().parse().unwrap();
+    let view = View { here: Some(id(&frame)), selected: vec![id(&inner)], on_board: true };
+    let here = text(call(kb_bridge::HERE, json!({}), Actor::Cli, true), Some(&view));
+    assert!(here.contains("当前子白板：盒子") && here.contains("选中的正文") && !here.contains("新板"), "{here}");
+    assert_eq!(text(call("board_summary", json!({}), Actor::Mcp, true), Some(&view)), here);
+
+    // 命令行传 `#n`：和 MCP 同一张号码表
+    let made = text(call("create", json!({ "title": "要撤的" }), Actor::Mcp, true), None);
+    let op = made.lines().find_map(|l| l.strip_prefix("op: ")).unwrap();
+    assert!(op.starts_with('#'), "{made}");
+    ask(call("undo", json!({ "op": op }), Actor::Cli, false), None);
+    assert!(!e.store().snapshot().nodes.values().any(|n| n.title == "要撤的"));
+    drop(e);
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// kb-mcp 先开着库（自己当主人、开着管道），程序来拿：它让出来，之后它的调用转发给程序。
 #[test]
 fn mcp_yields_to_app() {
@@ -126,7 +161,7 @@ fn mcp_yields_to_app() {
 
     let app = engine(claim(&dir).expect("kb-mcp 应当让出来"));
     let served = app.clone();
-    let listener = serve(&dir, move |c| answer(&served, &c).reply).unwrap();
+    let listener = serve(&dir, move |c| answer(&served, &c, None).reply).unwrap();
     mcp.call(&call("create", json!({ "title": "后写的" }), Actor::Mcp, true)).unwrap();
     let snap = app.store().snapshot();
     let mut titles: Vec<_> = snap.nodes.values().map(|n| n.title.as_str()).collect();

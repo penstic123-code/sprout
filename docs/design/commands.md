@@ -73,7 +73,14 @@ kb-cli 和 kb-mcp 走和界面、AI 同一套命令。一个库同一时刻只�
   - Claude Code：`claude mcp add knowledge -- <程序目录>\kb-mcp.exe <知识库文件夹>`。
   - Claude Desktop 等用 JSON 配置的：`{"mcpServers": {"knowledge": {"command": "<程序目录>\kb-mcp.exe", "args": ["<知识库文件夹>"]}}}`。
   - 工具 = 命令注册表里的命令（去掉只归用户的和两个聊天命令）+ 只读的 `board_summary`；结果是排好的文字，id 写成 `#n`。
-- **会跑命令行的 AI 代理**：`kb <库> <命令> 名=值 ...`，例如 `kb D:\笔记 create title=甲 body=第一张`；值能当 JSON 读就当 JSON，整个参数也可以是一个 JSON 对象；`kb <库>` 不写命令列出全部命令和参数。结果是 JSON。
+  - `board_summary` 不填 region：软件开着时给用户正在看的白板或子白板（放大到展开的子白板上就算它）加选中卡片的内容；用户停在别的页时给刚才看的那块、不带选中；软件没开着给最新建的那块。第一行写明是哪一种。
+- **让 AI 每次发话都知道你在看什么**（Claude Code 的 UserPromptSubmit 钩子）：`kb <知识库文件夹> here` 打印和上一条同样的内容（总长上限 `[here] max_chars`）。软件没开、还没看过白板、出错、软件超过 `[here] timeout_ms` 没回话时什么都不打印，退出码总是 0；它只问开着的软件，从不自己开库。每次都发整份、不做"只发变化"（命令行是一次性的，记不住对方上次看到了什么），所以靠上限压小。把下面这段合进 Claude Code 的 `settings.json`（程序不会替你装；钩子在 Git Bash 里跑，路径用正斜杠）：
+
+  ```json
+  {"hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command", "command": "\"<程序目录>/kb.exe\" \"<知识库文件夹>\" here", "timeout": 5}]}]}}
+  ```
+
+- **会跑命令行的 AI 代理**：`kb <库> <命令> 名=值 ...`，例如 `kb D:\笔记 create title=甲 body=第一张`；值能当 JSON 读就当 JSON，整个参数也可以是一个 JSON 对象，id 参数也认 MCP 结果里的 `#n`；`kb <库>` 不写命令列出全部命令和参数。结果是 JSON。
 
 
 ## 4.6 留住聊天、搜对话（2026-11-26）
