@@ -3,8 +3,9 @@
 //! 只换纸上的字：正文这么小读不出，不画；标题放大写进装饰让过以后的内容区，压着和近看同样的标题装饰（荧光笔 / 下划线）。
 //! 待办在标题前面一个方框（全做完是实心勾），照片卡是满版照片 + 底下一条纸边（近看的构图，名字写得下才写）。
 //! 主人 2026-11-27：远看的卡不能都是同一张白卡 + 色条，要看得出各自的样子。
-//! 标题只有一条规矩（卡、封面、打开的框名同一个，`Titles::layout`）：按物件自己的单位排一次——整句写得下的最大字号（可封顶），
-//! 放不下先多换行、再缩小到整句写得下，不截断；缩放时整组跟着物件缩放，像一张图：断行不变，不重排。没有屏上最小字号。
+//! 标题版面（卡、封面、打开的框名同一个，`Titles::layout`）：按物件自己的单位排一次——整句写得下的最大字号（可封顶），
+//! 放不下先多换行、再缩小到整句写得下；缩放时整组跟着物件缩放，像一张图：断行不变，不重排。
+//! 卡和封面另有屏上最小字号 [lod] title_min（`Titles::on_paper`）：再小就停住，写满放得下的行、省略号收尾，字不出自己的纸。
 //! 标题那块高不够写一行 [lod] read 的字就不写。字多的卡不留白（主人：字多的卡不能空白）。只画，不判断哪一档（board.rs 定）。
 
 use std::{collections::HashMap, sync::Arc};
@@ -30,6 +31,8 @@ struct Title {
     key: (u32, u32, u32, u32, u64),
     size: f32,
     rows: Vec<String>,
+    /// 停在屏上最小字号时按屏上可写的宽高折的行（键同样抹掉浮点尾数）：只有这一段缩放时会重折。
+    small: Option<((u32, u32, u64), Vec<String>)>,
 }
 
 impl Titles {
@@ -47,13 +50,34 @@ impl Titles {
         let key = (w, h, side.to_bits(), cap.to_bits(), style_fp(t));
         let fresh = || {
             let size = crate::lod::title_size(text, t, [rw, rh], side, cap);
-            Title { key, size, rows: measure::balanced(text, size, t.tracking, rw - side * size, usize::MAX) }
+            Title { key, size, rows: measure::balanced(text, size, t.tracking, rw - side * size, usize::MAX), small: None }
         };
         let e = self.0.entry(id).or_insert_with(fresh);
         if e.key != key {
             *e = fresh();
         }
         (e.size > 0.0).then_some((e.size, e.rows.as_slice()))
+    }
+
+    /// 卡和封面的标题：(字号, 一个字号单位几个逻辑像素, 行)。room、cap 是纸的单位，z 是纸的一个单位几个逻辑像素。
+    /// `layout` 那一份屏上不小于 min 就照用；否则停在 min（单位就是逻辑像素，字号不随缩放变，渲染器的排版缓存照中），省略号收尾。
+    fn on_paper(&mut self, id: Id, text: &str, t: &TextStyle, room: [f32; 2], cap: f32, z: f32, min: f32) -> Option<(f32, f32, &[String])> {
+        let fits = self.layout(id, text, t, room, 0.0, cap).is_some_and(|(size, _)| size * z >= min);
+        let e = self.0.get_mut(&id)?;
+        if fits {
+            return Some((e.size, z, &e.rows));
+        }
+        let [rw, rh] = room.map(|v| v * z);
+        let lines = measure::rows_in(rh, min, t.line_height);
+        if lines == 0 {
+            return None;
+        }
+        let (w, h) = key(rw, rh);
+        let k = (w, h, style_fp(t));
+        if e.small.as_ref().is_none_or(|s| s.0 != k) {
+            e.small = Some((k, measure::balanced(text, min, t.tracking, rw, lines)));
+        }
+        e.small.as_ref().map(|s| (min, 1.0, s.1.as_slice()))
     }
 }
 
@@ -121,8 +145,8 @@ pub fn paint(p: &mut Painter, (rect, shape): (Rect, [f32; 2]), area: Rect, s: &N
         return;
     }
     let cap = crate::lod::title_cap(s.body.size, lod);
-    let Some((size, rows)) = titles.layout(id, title, t, room, 0.0, cap) else { return };
-    let unit = k;
+    let Some((size, px, rows)) = titles.on_paper(id, title, t, room, cap, z, lod.title_min) else { return };
+    let unit = px * p.dpr;
     let ts = kb_theme::TextStyle { size, weight: lod.title_weight, ..t.clone() };
     // 整组在内容区里横竖居中、各行左齐（近看标题是左齐的）；每行底下压同样的标题装饰（荧光笔 / 下划线，decor.rs，同近看），
     // 装饰的尺寸单位跟着字号放大，荧光笔伸出的量和字的比例同近看，颜色淡到 [lod] mark 成。每行一段字、不给宽度上限：
@@ -166,6 +190,18 @@ fn todo_badge(p: &mut Painter, s: &NodeStyle, rect: Rect, lod: &LodRule, done: b
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 屏上小于最小字号时停在最小字号（单位是逻辑像素），写不下的末行带省略号。
+    #[test]
+    fn small_title_stops_at_min_and_ellipsizes() {
+        let theme = kb_theme::load(&[]).unwrap();
+        let t = theme.look(kb_theme::Lod::Card, "note", &[], None, None, &[]).style.title;
+        let mut cache = Titles::default();
+        let long = "很长很长的标题".repeat(8);
+        let (size, px, rows) = cache.on_paper(Id(1), &long, &t, [200.0, 120.0], 48.0, 0.2, 7.0).unwrap();
+        assert_eq!((size, px), (7.0, 1.0));
+        assert!(rows.last().unwrap().ends_with('…'));
+    }
 
     /// P1-8：远看标题折行缓存键包含最大行数与字样式指纹，改字号/行数限制时立即重排而不返回过期折行。
     #[test]

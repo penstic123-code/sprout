@@ -496,7 +496,11 @@ impl BoardPage {
             if self.sketch.tool.places() || hits.anchor_at(p).is_some() {
                 return Some(Cursor::Cross);
             }
-            if board.top(p).is_some() || board.name_at(p).is_some() {
+            // 区域名点了飞过去：手形。名字画在卡上面（点中的顺序同 interact.rs），所以先问它。
+            if board.name_at(p).is_some() {
+                return Some(Cursor::Hand);
+            }
+            if board.top(p).is_some() {
                 return None;
             }
             // 日历、时间线：能点的窗口名是手，画面空处能拖着翻页是张开的手。

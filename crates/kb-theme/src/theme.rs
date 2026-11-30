@@ -450,6 +450,8 @@ pub struct LodRule {
     pub title_room: [f32; 2],
     pub title_max: f32,
     pub title_weight: f32,
+    /// 卡和封面标题屏上最小写到多少逻辑像素（再小停住、省略号收尾，kb-scene glance.rs）。
+    pub title_min: f32,
     /// 远看待办卡右上角的勾选图标屏上小于它（逻辑像素）就不画。
     pub badge_min: f32,
     /// 远看的纸短边小于 plain（逻辑像素）只画纸面和影：装饰、边框、页签、纸棱不画（分辨不出，开销却按张数涨）。
