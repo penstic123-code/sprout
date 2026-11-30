@@ -136,6 +136,8 @@ mod spotlight;
 mod surface;
 mod themes;
 mod transfer;
+mod tree_popup;
+mod tree_rows;
 mod progress_row;
 mod ui_input;
 mod restore;

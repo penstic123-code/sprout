@@ -85,43 +85,45 @@ pub fn frame(ui: &mut Ui, p: &Pass, s: &Search) {
     let shown = fit(theme, s.hits.len(), s.chats.len());
     let (g, cards) = (geo(theme, p.win, d, shown), shown.0);
     let veil = [0.0, 0.0, p.win[0], p.win[1]];
-    ui.surface(id("veil"), veil, "search_veil");
-    ui.claim(veil);
-    ui.surface(id("panel"), g.panel, "search");
-    ui.surface(id("input"), g.input, "search_input");
-    let (icon, pad) = (theme.ui_style("icon", &[]).size[0] * d, theme.ui_style("search_input", &[]).padding * d);
-    let at = [g.input[0] + pad, g.input[1], g.input[0] + pad + icon, g.input[3]];
-    ui.icon(at, Icon::Search, "search_group");
-    if cards > 0 {
-        let label = if s.connect_from.is_some() {
-            format!("连接到卡片  {}", s.hits.len())
-        } else if s.flashcards_only {
-            format!("闪卡  {}", s.hits.len())
-        } else {
-            format!("卡片  {}", s.hits.len())
-        };
-        ui.label(g.group, &label, "search_group");
-    }
-    if let Some(r) = g.chat_group {
-        ui.label(r, &format!("会话  {}", s.chats.len()), "search_group");
-    }
-    for (i, r) in g.rows.iter().enumerate() {
-        let (title, fade, snippet, tag, tag_color, icon) = if i < cards {
-            let h = &s.hits[i];
-            let (title, fade) = theme.shown_title(&h.title);
-            (title, fade, h.snippet.as_str(), h.region.as_deref().unwrap_or(""), h.tag_color, kind_icon(&h.kind))
-        } else {
-            let c = &s.chats[i - cards];
-            (if c.title.is_empty() { "对话" } else { c.title.as_str() }, 1.0, c.snippet.as_str(), "", None, Icon::Chat)
-        };
-        let (tm, sm) = (marks(title, &s.query), marks(snippet, &s.query));
-        let row_id = if i < cards { id("row").child(i) } else { id("chat").child(i - cards) };
-        ui.search_row(row_id, *r, icon, &Found { title, title_fade: fade, snippet, title_marks: &tm, snippet_marks: &sm, tag, tag_color }, i == s.sel);
-    }
-    // 点在面板外：收起（点面板里不算）。
-    if p.input.pressed && p.input.pointer.is_some_and(|q| !(g.panel[0]..=g.panel[2]).contains(&q[0]) || !(g.panel[1]..=g.panel[3]).contains(&q[1])) {
-        ui.emit(Event::Clicked(id("veil")));
-    }
+    ui.pop(id("pop"), Some((veil, "search_veil")), |ui| {
+        ui.claim(veil);
+        ui.surface(id("panel"), g.panel, "search");
+        ui.surface(id("input"), g.input, "search_input");
+        let (icon, pad) = (theme.ui_style("icon", &[]).size[0] * d, theme.ui_style("search_input", &[]).padding * d);
+        let at = [g.input[0] + pad, g.input[1], g.input[0] + pad + icon, g.input[3]];
+        ui.icon(at, Icon::Search, "search_group");
+        if cards > 0 {
+            let label = if s.connect_from.is_some() {
+                format!("连接到卡片  {}", s.hits.len())
+            } else if s.flashcards_only {
+                format!("闪卡  {}", s.hits.len())
+            } else {
+                format!("卡片  {}", s.hits.len())
+            };
+            ui.label(g.group, &label, "search_group");
+        }
+        if let Some(r) = g.chat_group {
+            ui.label(r, &format!("会话  {}", s.chats.len()), "search_group");
+        }
+        for (i, r) in g.rows.iter().enumerate() {
+            let (title, fade, snippet, tag, tag_color, icon) = if i < cards {
+                let h = &s.hits[i];
+                let (title, fade) = theme.shown_title(&h.title);
+                (title, fade, h.snippet.as_str(), h.region.as_deref().unwrap_or(""), h.tag_color, kind_icon(&h.kind))
+            } else {
+                let c = &s.chats[i - cards];
+                (if c.title.is_empty() { "对话" } else { c.title.as_str() }, 1.0, c.snippet.as_str(), "", None, Icon::Chat)
+            };
+            let (tm, sm) = (marks(title, &s.query), marks(snippet, &s.query));
+            let row_id = if i < cards { id("row").child(i) } else { id("chat").child(i - cards) };
+            ui.search_row(row_id, *r, icon, &Found { title, title_fade: fade, snippet, title_marks: &tm, snippet_marks: &sm, tag, tag_color }, i == s.sel);
+        }
+        // 点在面板外：收起（点面板里不算）。
+        if p.input.pressed && p.input.pointer.is_some_and(|q| !(g.panel[0]..=g.panel[2]).contains(&q[0]) || !(g.panel[1]..=g.panel[3]).contains(&q[1])) {
+            ui.emit(Event::Clicked(id("veil")));
+        }
+        g.panel
+    });
 }
 
 /// 这一帧的控件事件：点蒙层收起，点某一条记成选中的（`Search::picked`，intents.rs 去跳）。

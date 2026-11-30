@@ -42,39 +42,41 @@ impl Prompt {
     pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, win: [f32; 2], input: &Input, pointer: Option<[f32; 2]>, d: f32) {
         let (panel, inp, group, btn) = (theme.ui_style("search", &[]), theme.ui_style("search_input", &[]), theme.ui_style("search_group", &[]), theme.ui_style("button", &[]));
         let veil = [0.0, 0.0, win[0], win[1]];
-        ui.surface(id("prompt_veil"), veil, "search_veil");
-        ui.claim(veil);
+        ui.pop(id("prompt_pop"), Some((veil, "search_veil")), |ui| {
+            ui.claim(veil);
 
-        let w = (panel.size[0] * d).min(win[0] - 2.0 * panel.padding * d);
-        let pad = inp.padding * d;
-        let gh = group.size[1] * d;
-        let ih = inp.size[1] * d;
-        let bh = btn.size[1] * d;
-        let total_h = gh + ih + pad + bh + pad;
-        let left = (win[0] - w) / 2.0;
-        let top = win[1] * theme.ui.search_at.top;
-        let box_r = [left, top, left + w, top + total_h];
+            let w = (panel.size[0] * d).min(win[0] - 2.0 * panel.padding * d);
+            let pad = inp.padding * d;
+            let gh = group.size[1] * d;
+            let ih = inp.size[1] * d;
+            let bh = btn.size[1] * d;
+            let total_h = gh + ih + pad + bh + pad;
+            let left = (win[0] - w) / 2.0;
+            let top = win[1] * theme.ui.search_at.top;
+            let box_r = [left, top, left + w, top + total_h];
 
-        ui.surface(id("prompt_panel"), box_r, "search");
-        let heading = match self.kind {
-            PromptKind::CreateDeck => "新建卡包",
-            PromptKind::RenameDeck(_) => "重命名卡包",
-        };
-        ui.label([left + pad, top, left + w - pad, top + gh], heading, "search_group");
-        let in_r = [left, top + gh, left + w, top + gh + ih];
-        ui.surface(id("prompt_in"), in_r, "search_input");
-        self.input_rect = [in_r[0] + pad, in_r[1], in_r[2] - pad, in_r[3]];
+            ui.surface(id("prompt_panel"), box_r, "search");
+            let heading = match self.kind {
+                PromptKind::CreateDeck => "新建卡包",
+                PromptKind::RenameDeck(_) => "重命名卡包",
+            };
+            ui.label([left + pad, top, left + w - pad, top + gh], heading, "search_group");
+            let in_r = [left, top + gh, left + w, top + gh + ih];
+            ui.surface(id("prompt_in"), in_r, "search_input");
+            self.input_rect = [in_r[0] + pad, in_r[1], in_r[2] - pad, in_r[3]];
 
-        let bw = btn.size[0] * d;
-        let by = in_r[3] + pad;
-        let ok_r = [left + w - pad - bw, by, left + w - pad, by + bh];
-        let cancel_r = [ok_r[0] - pad / 2.0 - bw, by, ok_r[0] - pad / 2.0, by + bh];
-        ui.button_as(id("prompt_cancel"), cancel_r, None, "取消", "button", Flags::default());
-        ui.button_as(id("prompt_ok"), ok_r, None, "确定", "recall_start", Flags { disabled: self.text.trim().is_empty(), ..Flags::default() });
+            let bw = btn.size[0] * d;
+            let by = in_r[3] + pad;
+            let ok_r = [left + w - pad - bw, by, left + w - pad, by + bh];
+            let cancel_r = [ok_r[0] - pad / 2.0 - bw, by, ok_r[0] - pad / 2.0, by + bh];
+            ui.button_as(id("prompt_cancel"), cancel_r, None, "取消", "button", Flags::default());
+            ui.button_as(id("prompt_ok"), ok_r, None, "确定", "recall_start", Flags { disabled: self.text.trim().is_empty(), ..Flags::default() });
 
-        if input.pressed && pointer.is_some_and(|q| !contains(box_r, q)) {
-            ui.emit(Event::Clicked(id("prompt_cancel")));
-        }
+            if input.pressed && pointer.is_some_and(|q| !contains(box_r, q)) {
+                ui.emit(Event::Clicked(id("prompt_cancel")));
+            }
+            box_r
+        });
     }
 
     pub fn handle(&mut self, events: &[Event]) {
@@ -131,87 +133,89 @@ impl Picker {
     pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, snap: &std::sync::Arc<Snapshot>, win: [f32; 2], input: &Input, pointer: Option<[f32; 2]>, d: f32) -> bool {
         let (panel, inp, group, row, btn) = (theme.ui_style("search", &[]), theme.ui_style("search_input", &[]), theme.ui_style("search_group", &[]), theme.ui_style("search_row", &[]), theme.ui_style("button", &[]));
         let veil = [0.0, 0.0, win[0], win[1]];
-        ui.surface(id("pick_veil"), veil, "search_veil");
-        ui.claim(veil);
+        ui.pop(id("pick_pop"), Some((veil, "search_veil")), |ui| {
+            ui.claim(veil);
 
-        let pad = inp.padding * d;
-        let inset = pad - row.padding * d;
-        let (gh, rh) = (group.size[1] * d, row.size[1] * d);
-        let room = panel.size[1] - inp.size[1] - group.size[1] - (inp.padding - row.padding);
-        let max_rows = (room / row.size[1]).floor().max(1.0) as usize;
+            let pad = inp.padding * d;
+            let inset = pad - row.padding * d;
+            let (gh, rh) = (group.size[1] * d, row.size[1] * d);
+            let room = panel.size[1] - inp.size[1] - group.size[1] - (inp.padding - row.padding);
+            let max_rows = (room / row.size[1]).floor().max(1.0) as usize;
 
-        let want = (snap.rev, self.query.trim().to_lowercase(), self.deck, max_rows);
-        if self.cache_key.as_ref() != Some(&want) && self.asked_key.as_ref() != Some(&want) {
-            let (s, q, deck) = (snap.clone(), want.1.clone(), self.deck);
-            self.asked_key = Some(want.clone());
-            self.work.submit(want.clone(), move || {
-                let decks = Decks::read(&s);
-                let mut cands: Vec<(u32, Id, bool, bool)> = s
-                    .nodes
-                    .values()
-                    .filter(|n| n.kind != deck::KIND && !n.status.retired())
-                    .filter_map(|n| {
-                        let score = crate::search::fuzzy_score(&n.title, &n.body, &q)?;
-                        let is_card = deck::mark(&s, n) == Some(Mark::Card);
-                        let home = decks.home(&s, n.id);
-                        let in_here = is_card && home == deck;
-                        let in_other = is_card && home != deck;
-                        Some((score, n.id, in_here, in_other))
-                    })
-                    .collect();
-                cands.sort_by_key(|&(score, nid, in_here, _)| (in_here, std::cmp::Reverse(score), std::cmp::Reverse(nid)));
-                let total = cands.len();
-                cands.truncate(max_rows);
-                (cands.into_iter().map(|(_, nid, in_here, in_other)| (nid, in_here, in_other)).collect(), total)
-            });
-        }
-        if let Some((hits, total)) = self.work.take(&want) {
-            self.hits = hits;
-            self.total = total;
-            self.cache_key = Some(want);
-            self.asked_key = None;
-        }
-        let total = self.total;
-
-        let w = (panel.size[0] * d).min(win[0] - 2.0 * panel.padding * d);
-        let left = (win[0] - w) / 2.0;
-        let top = win[1] * theme.ui.search_at.top;
-        let in_r = [left, top, left + w, top + inp.size[1] * d];
-        let icon = theme.ui_style("icon", &[]).size[0] * d;
-        self.input_rect = [in_r[0] + pad + icon + pad / 2.0, in_r[1], in_r[2] - pad - btn.size[0] * d, in_r[3]];
-        let group_r = [left + inset, in_r[3], left + w - inset, in_r[3] + gh];
-        let rows_bottom = group_r[3] + self.hits.len().max(1) as f32 * rh;
-        let panel_r = [left, top, left + w, rows_bottom + inset];
-
-        ui.surface(id("pick_panel"), panel_r, "search");
-        ui.surface(id("pick_in"), in_r, "search_input");
-        ui.icon([in_r[0] + pad, in_r[1], in_r[0] + pad + icon, in_r[3]], Icon::Search, "search_group");
-        let bh = btn.size[1] * d;
-        let bw = btn.size[0] * d;
-        let by = (in_r[1] + in_r[3] - bh) / 2.0;
-        ui.button_as(id("pick_done"), [in_r[2] - pad - bw, by, in_r[2] - pad, by + bh], None, "完成", "button", Flags::default());
-
-        let label = format!("点击卡片加入「{}」 · 共 {} 张", self.title, total);
-        ui.label(group_r, &label, "search_group");
-
-        if self.hits.is_empty() {
-            ui.label([left + pad, group_r[3], left + w - pad, group_r[3] + rh], "没有找到匹配的笔记或白板卡片", "search_group");
-        } else {
-            for (i, &(nid, in_here, in_other)) in self.hits.iter().enumerate() {
-                let Some(n) = snap.nodes.get(&nid) else { continue };
-                let r = [left + inset, group_r[3] + i as f32 * rh, left + w - inset, group_r[3] + (i + 1) as f32 * rh];
-                let (title, fade) = theme.shown_title(&n.title);
-                let snippet = n.body.lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim();
-                let (tm, sm) = (marks(title, &self.query), marks(snippet, &self.query));
-                let tag = if in_here { "已在本包" } else if in_other { "已在其他包" } else { "" };
-                let ic = if in_here { Icon::Check } else { Icon::Doc };
-                ui.search_row(id("pick_row").child(i), r, ic, &Found { title, title_fade: fade, snippet, title_marks: &tm, snippet_marks: &sm, tag, tag_color: None }, in_here);
+            let want = (snap.rev, self.query.trim().to_lowercase(), self.deck, max_rows);
+            if self.cache_key.as_ref() != Some(&want) && self.asked_key.as_ref() != Some(&want) {
+                let (s, q, deck) = (snap.clone(), want.1.clone(), self.deck);
+                self.asked_key = Some(want.clone());
+                self.work.submit(want.clone(), move || {
+                    let decks = Decks::read(&s);
+                    let mut cands: Vec<(u32, Id, bool, bool)> = s
+                        .nodes
+                        .values()
+                        .filter(|n| n.kind != deck::KIND && !n.status.retired())
+                        .filter_map(|n| {
+                            let score = crate::search::fuzzy_score(&n.title, &n.body, &q)?;
+                            let is_card = deck::mark(&s, n) == Some(Mark::Card);
+                            let home = decks.home(&s, n.id);
+                            let in_here = is_card && home == deck;
+                            let in_other = is_card && home != deck;
+                            Some((score, n.id, in_here, in_other))
+                        })
+                        .collect();
+                    cands.sort_by_key(|&(score, nid, in_here, _)| (in_here, std::cmp::Reverse(score), std::cmp::Reverse(nid)));
+                    let total = cands.len();
+                    cands.truncate(max_rows);
+                    (cands.into_iter().map(|(_, nid, in_here, in_other)| (nid, in_here, in_other)).collect(), total)
+                });
             }
-        }
+            if let Some((hits, total)) = self.work.take(&want) {
+                self.hits = hits;
+                self.total = total;
+                self.cache_key = Some(want);
+                self.asked_key = None;
+            }
+            let total = self.total;
 
-        if input.pressed && pointer.is_some_and(|q| !contains(panel_r, q)) {
-            ui.emit(Event::Clicked(id("pick_done")));
-        }
+            let w = (panel.size[0] * d).min(win[0] - 2.0 * panel.padding * d);
+            let left = (win[0] - w) / 2.0;
+            let top = win[1] * theme.ui.search_at.top;
+            let in_r = [left, top, left + w, top + inp.size[1] * d];
+            let icon = theme.ui_style("icon", &[]).size[0] * d;
+            self.input_rect = [in_r[0] + pad + icon + pad / 2.0, in_r[1], in_r[2] - pad - btn.size[0] * d, in_r[3]];
+            let group_r = [left + inset, in_r[3], left + w - inset, in_r[3] + gh];
+            let rows_bottom = group_r[3] + self.hits.len().max(1) as f32 * rh;
+            let panel_r = [left, top, left + w, rows_bottom + inset];
+
+            ui.surface(id("pick_panel"), panel_r, "search");
+            ui.surface(id("pick_in"), in_r, "search_input");
+            ui.icon([in_r[0] + pad, in_r[1], in_r[0] + pad + icon, in_r[3]], Icon::Search, "search_group");
+            let bh = btn.size[1] * d;
+            let bw = btn.size[0] * d;
+            let by = (in_r[1] + in_r[3] - bh) / 2.0;
+            ui.button_as(id("pick_done"), [in_r[2] - pad - bw, by, in_r[2] - pad, by + bh], None, "完成", "button", Flags::default());
+
+            let label = format!("点击卡片加入「{}」 · 共 {} 张", self.title, total);
+            ui.label(group_r, &label, "search_group");
+
+            if self.hits.is_empty() {
+                ui.label([left + pad, group_r[3], left + w - pad, group_r[3] + rh], "没有找到匹配的笔记或白板卡片", "search_group");
+            } else {
+                for (i, &(nid, in_here, in_other)) in self.hits.iter().enumerate() {
+                    let Some(n) = snap.nodes.get(&nid) else { continue };
+                    let r = [left + inset, group_r[3] + i as f32 * rh, left + w - inset, group_r[3] + (i + 1) as f32 * rh];
+                    let (title, fade) = theme.shown_title(&n.title);
+                    let snippet = n.body.lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim();
+                    let (tm, sm) = (marks(title, &self.query), marks(snippet, &self.query));
+                    let tag = if in_here { "已在本包" } else if in_other { "已在其他包" } else { "" };
+                    let ic = if in_here { Icon::Check } else { Icon::Doc };
+                    ui.search_row(id("pick_row").child(i), r, ic, &Found { title, title_fade: fade, snippet, title_marks: &tm, snippet_marks: &sm, tag, tag_color: None }, in_here);
+                }
+            }
+
+            if input.pressed && pointer.is_some_and(|q| !contains(panel_r, q)) {
+                ui.emit(Event::Clicked(id("pick_done")));
+            }
+            panel_r
+        });
         self.work.busy()
     }
 

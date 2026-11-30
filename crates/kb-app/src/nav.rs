@@ -140,7 +140,9 @@ impl BoardPage {
     /// 还有选中的就清掉选中；都没有才飞出一层框。
     pub fn escape(&mut self, cx: &mut Cx) {
         // 编辑页开着时 Esc 先关它，再是演示白板弹窗、聚焦看（分层退）、播放（在子框里先退出这一层）。
-        if self.page.close() || self.demo_popup.esc() || self.focus.escape() || self.play_view.escape() {
+        if self.read_board_picker.is_open() {
+            self.read_board_picker.close();
+        } else if self.page.close() || self.demo_popup.esc() || self.focus.escape() || self.play_view.escape() {
         } else if self.toolbar.has_popup() {
             self.toolbar.dismiss();
         } else if self.tray.close() {

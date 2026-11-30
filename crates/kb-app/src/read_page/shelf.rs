@@ -208,7 +208,7 @@ fn paint(ui: &mut Ui, theme: &Theme, b: &Book, rc: Rect, t: f32, bg: Rgba, d: f3
         ui.prims([Prim::Layer { clip: [rc[0], rc[1] - pad, rc[2], rc[3] + pad], alpha: 1.0, transform: [1.0, skew, 0.0, 1.0, 0.0, -skew * rc[0]] }]);
     }
     let w = rc[2] - rc[0];
-    ui.prims([Prim::Fill { rect: rc, radius: 2.0 * d, corner: 1.0, color: bg.0 }]);
+    ui.prims([Prim::Fill { rect: rc, radius: theme.ui_style("read_mark", &[]).radius * d, corner: 1.0, color: bg.0 }]);
     // 圆脊：书脊整宽左亮右暗；封面只在靠书脊那一条。
     let edge = if t < 0.5 { w } else { r.spine[0] * d };
     let half = rc[0] + edge / 2.0;

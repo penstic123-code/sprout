@@ -46,9 +46,9 @@ pub struct Ui<'a> {
     pub(crate) dpr: f32,
     /// 秒；由调用方传入（kb-ui 不读时钟）。
     pub(crate) now: f64,
-    items: Vec<Prim>,
+    pub(crate) items: Vec<Prim>,
     /// 弹出层画在所有东西上面。
-    overlay: Vec<Prim>,
+    pub(crate) overlay: Vec<Prim>,
     /// 正在摆哪一层：这一层的控件只在指针归这一层时响应（hits.rs）；`Layer::POPUP` 的画进 overlay。
     layer: Layer,
     events: Vec<Event>,
@@ -94,7 +94,7 @@ impl<'a> Ui<'a> {
         if self.input.released {
             self.st.active = None;
         }
-        let animating = self.st.styles.sweep() | self.st.floats.sweep() | self.waiting;
+        let animating = self.fade_pops() | self.st.styles.sweep() | self.st.floats.sweep() | self.waiting;
         if !std::mem::take(&mut self.st.tag_seen) {
             self.st.tag = None;
         }

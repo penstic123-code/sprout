@@ -21,6 +21,11 @@ pub struct UiState {
     pub(crate) styles: Motion<NodeStyle>,
     /// 侧栏宽度、标签页下划线这类单个数的过渡。
     pub(crate) floats: Motion<f32>,
+    /// 弹层的开合进度和关掉后的残影（pop.rs）。
+    pub(crate) pop_motion: Motion<f32>,
+    pub(crate) pops: HashMap<Id, crate::pop::Pop>,
+    /// 画过一帧了（第一帧的弹层不做打开动画）。
+    pub(crate) framed: bool,
     /// 聊天消息排好的行，按（内容、宽度、主题版本）缓存；一帧没用到的丢掉（widgets/chat_list.rs）。
     pub(crate) laid: HashMap<u64, (Arc<Laid>, bool)>,
     /// 最近被点的那段链接文字的位置（物理像素）；预览面板贴在它旁边。
@@ -65,5 +70,6 @@ impl UiState {
     pub fn set_reduced(&mut self, reduced: bool) {
         self.styles.reduced = reduced;
         self.floats.reduced = reduced;
+        self.pop_motion.reduced = reduced;
     }
 }
