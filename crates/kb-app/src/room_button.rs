@@ -39,6 +39,15 @@ impl RoomButton {
         self.armed = snap.rev;
     }
 
+    /// 撤销 / 重做不知道动了谁：盯着所有当父级的实例（= 区域），落地后判一遍，压着的出钮，其余自己退出。
+    pub fn arm_all(&mut self, snap: &Snapshot) {
+        let parents: HashSet<Id> = snap.instances.iter().filter_map(|i| i.parent).collect();
+        self.arm(snap, []);
+        self.watch.extend(parents);
+        self.watch.sort();
+        self.watch.dedup();
+    }
+
     /// 每帧：快照换了、写入都落地了，就重新判一遍盯着的区域；不再压着的不再盯。
     pub fn update(&mut self, snap: &Snapshot, settings: &kb_command::Settings, pending: usize) {
         if self.watch.is_empty() || pending > 0 || snap.rev <= self.armed || snap.rev == self.checked {

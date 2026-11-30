@@ -288,7 +288,7 @@ graph BT
 | `kb-app/player.rs` | 88：thread::Builder `kb-player` | 87 |
 | `kb-app/settings_page/mod.rs` | 191：thread::spawn | 190 |
 | `kb-app/themes.rs` | 76：thread::spawn | — |
-| `kb-app/vault.rs` | 68：thread::Builder `kb-extract-scan` | — |
+| `kb-app/vault.rs` | 69：thread::Builder `kb-extract-scan` | — |
 | `kb-bridge/pipe.rs` | 102：thread::Builder `kb-bridge` | — |
 | `kb-cli/here.rs` | 20：thread::spawn | 17 |
 | `kb-import/drop_box.rs` | 70：thread::Builder `kb-import-drop` | 58 |

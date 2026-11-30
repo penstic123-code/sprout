@@ -94,13 +94,15 @@ pub struct Frame {
     pub min_size: [f64; 2],
     pub origin: [f64; 2],
     pub body: [f64; 2],
+    /// 这块框自己的留白（父级坐标），`room` 判断框身要不要长也用它。
+    pub pad: f64,
 }
 
 impl Frame {
     /// `origin` 是框身中心落着的局部点；整个框比框身往上多一条版面，所以框中心比它高半条。
-    fn of(g: &Geometry, body: [f64; 2], min_body: [f64; 2], origin: [f64; 2]) -> Frame {
+    fn of(g: &Geometry, body: [f64; 2], min_body: [f64; 2], origin: [f64; 2], pad: f64) -> Frame {
         let origin = [origin[0], origin[1] - g.band(body) / (2.0 * g.scale)];
-        Frame { size: g.outer(body), min_size: g.outer(min_body), origin, body }
+        Frame { size: g.outer(body), min_size: g.outer(min_body), origin, body, pad }
     }
 
     /// 名字版面的高（父级坐标）。
@@ -198,7 +200,7 @@ impl Spaces {
         let f = self.frames.get(&id)?;
         let (_, pos) = self.place(id);
         let scale = self.g.scale;
-        Some(Container { id, rect: Rect { c: pos, s: f.size }, body: Rect { c: f.body_origin(scale), s: f.body.map(|v| v / scale) }, scale })
+        Some(Container { id, rect: Rect { c: pos, s: f.size }, body: Rect { c: f.body_origin(scale), s: f.body.map(|v| v / scale) }, scale, pad: f.pad, g: self.g })
     }
 
     /// 框 `frame` 的 (origin, pos)：里面落在框中心的那一点、框在父级里的中心。
@@ -231,7 +233,7 @@ fn measure(id: Id, by_id: &HashMap<Id, &Item>, kids: &HashMap<Id, Vec<&Item>>, s
         if me.is_some_and(|i| i.frame) {
             let min = s.g.slot;
             let body = me.and_then(|i| i.size).map(|want| [0, 1].map(|a| want[a].max(min[a]))).unwrap_or([s.g.slot[0] * 2.0, s.g.slot[1] * 2.0]);
-            let frame = Frame::of(&s.g, body, min, [0.0, 0.0]);
+            let frame = Frame::of(&s.g, body, min, [0.0, 0.0], s.g.pad_for(me.and_then(|i| i.pad)));
             s.frames.insert(id, frame);
             s.sizes.insert(id, frame.size);
             return frame.size;
@@ -265,7 +267,7 @@ fn measure(id: Id, by_id: &HashMap<Id, &Item>, kids: &HashMap<Id, Vec<&Item>>, s
         }
         None => (min, [0, 1].map(|a| (lo[a] + hi[a]) / 2.0)),
     };
-    let frame = Frame::of(&s.g, body, min, origin);
+    let frame = Frame::of(&s.g, body, min, origin, pad);
     s.frames.insert(id, frame);
     s.sizes.insert(id, frame.size);
     frame.size

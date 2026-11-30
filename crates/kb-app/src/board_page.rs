@@ -319,6 +319,8 @@ impl BoardPage {
                 }
                 let Key::Character(c) = &event.logical_key else { return false };
                 if let Some(r) = undo_key(c, l.ctrl, l.shift) {
+                    // 撤销 / 重做可能让一块区域又压回兄弟（比如撤掉"让开"）：落地后让"让开"钮重新判一遍。
+                    self.room.arm_all(cx.snap);
                     cx.out.send(r);
                     return true;
                 }

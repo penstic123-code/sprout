@@ -10,16 +10,23 @@ use std::collections::HashSet;
 
 use kb_domain::Id;
 
-use crate::place::{free_spot_in, Rect};
+use crate::{
+    place::{free_spot_in, Rect},
+    space::Geometry,
+};
 
 /// 一块区域（框）：`rect` 是整个框（含名字版面）在外层空间里的位置，`body` 是框身在本层局部坐标里的位置，
-/// `scale` 是局部 → 外层的比例。几何由 `space.rs` 算（`Spaces::levels`），这里不认识版面。
+/// `scale` 是局部 → 外层的比例，`pad` 是这块框自己的留白（外层单位，和 `space.rs measure` 同一个数），
+/// `g` 只为了问名字版面的高（`Geometry::band`）：框身长大名字版面跟着变高、往上长，这条公式只在 `space.rs`。
+/// 几何由 `space.rs` 算（`Spaces::levels`），这里不认识版面。
 #[derive(Clone, Copy, Debug)]
 pub struct Container {
     pub id: Id,
     pub rect: Rect,
     pub body: Rect,
     pub scale: f64,
+    pub pad: f64,
+    pub g: Geometry,
 }
 
 /// 一个空间：里面直接摆着的东西（id、矩形，本层局部坐标），和装着这个空间的框（根空间没有）。
@@ -56,7 +63,7 @@ pub fn room(levels: &[Level], size: [f64; 2], near: [f64; 2], gap: f64, busy: &H
     pos[b] = if slack <= 0.0 { c.body.c[b] } else { near[b].clamp(c.body.c[b] - slack, c.body.c[b] + slack) };
     let item = Rect { c: pos, s: size };
     // 第 3 步：框长大后的样子，压到的兄弟往外推，一层层到根。
-    let grown = grow(&c, &need(&c.body, [item], gap));
+    let grown = grow(&c, &need(&c, [item]));
     let mut moves = Vec::new();
     spread(levels, 1, c.id, grown, gap, busy, &mut moves);
     Room { pos, moves }
@@ -85,8 +92,8 @@ fn spread(levels: &[Level], mut k: usize, mut id: Id, mut rect: Rect, gap: f64, 
         out.extend(pushed.iter().copied());
         let Some(c) = l.frame else { return };
         let moved = |s: &(Id, Rect)| pushed.iter().find(|p| p.0 == s.0).map_or(s.1, |p| Rect { c: p.1, ..s.1 });
-        let now = need(&c.body, others.iter().map(moved).chain([rect]), gap);
-        if now == c.body {
+        let now = need(&c, others.iter().map(moved).chain([rect]));
+        if same(&now, &c.body) {
             return;
         }
         (id, rect, k) = (c.id, grow(&c, &now), k + 1);
@@ -123,8 +130,10 @@ fn dist(a: [f64; 2], b: [f64; 2]) -> f64 {
     (a[0] - b[0]).hypot(a[1] - b[1])
 }
 
-/// 框身要装下 `items`（各向外留 `gap`）时的样子：不小于原来的框身，只往外长。
-fn need(body: &Rect, items: impl IntoIterator<Item = Rect>, gap: f64) -> Rect {
+/// 框身要装下 `items`（各向外留框自己的 `pad`）时的样子：不小于原来的框身，只往外长。
+/// 框身是框的局部单位，留白是外层单位，所以除以 `scale`（和 `space.rs measure` 一样）。
+fn need(c: &Container, items: impl IntoIterator<Item = Rect>) -> Rect {
+    let (body, gap) = (&c.body, c.pad / c.scale);
     let (mut lo, mut hi) = ([0, 1].map(|a| body.c[a] - body.s[a] / 2.0), [0, 1].map(|a| body.c[a] + body.s[a] / 2.0));
     for r in items {
         for a in 0..2 {
@@ -135,7 +144,12 @@ fn need(body: &Rect, items: impl IntoIterator<Item = Rect>, gap: f64) -> Rect {
     Rect { c: [0, 1].map(|a| (lo[a] + hi[a]) / 2.0), s: [0, 1].map(|a| hi[a] - lo[a]) }
 }
 
-/// 框身从 `c.body` 长成 `now` 后整个框在外层空间里的样子：每条边外移 (长出的量 × 比例)。
+/// 两个框身算不算没变：浮点误差（1e-13 级）不当成长大，免得撤销栈里出现凭空的挪动。
+fn same(a: &Rect, b: &Rect) -> bool {
+    (0..2).all(|i| (a.c[i] - b.c[i]).abs() < 1e-6 && (a.s[i] - b.s[i]).abs() < 1e-6)
+}
+
+/// 框身从 `c.body` 长成 `now` 后整个框在外层空间里的样子：每条边外移 (长出的量 × 比例)，顶边还加名字版面多出的高。
 fn grow(c: &Container, now: &Rect) -> Rect {
     let edge = |r: &Rect, a: usize, s: f64| r.c[a] + s * r.s[a] / 2.0;
     let (mut lo, mut hi) = ([0, 1].map(|a| edge(&c.rect, a, -1.0)), [0, 1].map(|a| edge(&c.rect, a, 1.0)));
@@ -143,6 +157,9 @@ fn grow(c: &Container, now: &Rect) -> Rect {
         lo[a] -= (edge(&c.body, a, -1.0) - edge(now, a, -1.0)) * c.scale;
         hi[a] += (edge(now, a, 1.0) - edge(&c.body, a, 1.0)) * c.scale;
     }
+    // 名字版面在框身上面：框身短边变了它的高也变，顶边再往上多挪这么多。
+    let band = |b: &Rect| c.g.band(b.s.map(|v| v * c.scale));
+    lo[1] -= band(now) - band(&c.body);
     Rect { c: [0, 1].map(|a| (lo[a] + hi[a]) / 2.0), s: [0, 1].map(|a| hi[a] - lo[a]) }
 }
 
@@ -181,8 +198,10 @@ mod tests {
     }
     /// 一块框（id 9）：整个框 `rect`、框身和它一样大、比例 1。
     fn framed(kids: &[(u8, Rect)], rect: Rect) -> Level {
-        Level { sibs: kids.iter().map(|&(n, r)| (id(n), r)).collect(), frame: Some(Container { id: id(9), rect, body: rect, scale: 1.0 }) }
+        Level { sibs: kids.iter().map(|&(n, r)| (id(n), r)).collect(), frame: Some(Container { id: id(9), rect, body: rect, scale: 1.0, pad: 10.0, g: FLAT }) }
     }
+    /// 没有名字版面的几何（老测试只看框身）。
+    const FLAT: Geometry = Geometry { slot: [100.0, 80.0], scale: 1.0, pad: 10.0, pads: [1.0, 1.0], title_band: 0.0, title_max: 10.0 };
     const NONE: fn() -> HashSet<Id> = HashSet::new;
 
     #[test]
@@ -198,13 +217,15 @@ mod tests {
     fn grows_toward_emptiest_side() {
         // 框身满了；左边 30 外有兄弟，右边 500 外有兄弟，上下没有：上下无限空，取下（先于上）。
         let me = r(0.0, 0.0, 100.0, 100.0);
-        let lv = [framed(&[(1, me)], me), root(&[(9, me), (3, r(-110.0, 0.0, 100.0, 100.0)), (4, r(610.0, 0.0, 100.0, 100.0))])];
+        let mut lv = [framed(&[(1, me)], me), root(&[(9, me), (3, r(-110.0, 0.0, 100.0, 100.0)), (4, r(610.0, 0.0, 100.0, 100.0))])];
+        lv[0].frame.as_mut().unwrap().pad = 5.0;
         let got = room(&lv, [100.0, 100.0], [0.0, 0.0], 5.0, &NONE());
         assert_eq!(got.pos, [0.0, 100.0]);
         // 往下长，下面没有兄弟：谁也不挪。
         assert!(got.moves.is_empty());
         // 下面也被挡住时，改去最空的右边（左 10，右 500，下 20）。
-        let lv = [framed(&[(1, me)], me), root(&[(9, me), (3, r(-110.0, 0.0, 100.0, 100.0)), (4, r(610.0, 0.0, 100.0, 100.0)), (5, r(0.0, 170.0, 100.0, 100.0)), (6, r(0.0, -170.0, 100.0, 100.0))])];
+        let mut lv = [framed(&[(1, me)], me), root(&[(9, me), (3, r(-110.0, 0.0, 100.0, 100.0)), (4, r(610.0, 0.0, 100.0, 100.0)), (5, r(0.0, 170.0, 100.0, 100.0)), (6, r(0.0, -170.0, 100.0, 100.0))])];
+        lv[0].frame.as_mut().unwrap().pad = 5.0;
         assert_eq!(room(&lv, [100.0, 100.0], [0.0, 0.0], 5.0, &NONE()).pos, [100.0, 0.0]);
     }
 
@@ -239,7 +260,7 @@ mod tests {
         let outer_rect = r(0.0, 0.0, 120.0, 120.0);
         let lv = [
             framed(&[(1, inner)], inner),
-            Level { sibs: vec![(id(9), inner)], frame: Some(Container { id: id(8), rect: outer_rect, body: outer_rect, scale: 1.0 }) },
+            Level { sibs: vec![(id(9), inner)], frame: Some(Container { id: id(8), rect: outer_rect, body: outer_rect, scale: 1.0, pad: 10.0, g: FLAT }) },
             root(&[(8, outer_rect), (7, r(150.0, 0.0, 100.0, 100.0))]),
         ];
         let got = room(&lv, [100.0, 100.0], [0.0, 0.0], 10.0, &NONE());
@@ -253,5 +274,33 @@ mod tests {
         assert!(crowds(&lv[0], id(1)));
         assert_eq!(make_room(&lv, 0, id(1), 10.0, &NONE()), vec![(id(2), [110.0, 0.0])]);
         assert!(!crowds(&root(&[(1, r(0.0, 0.0, 100.0, 100.0)), (2, r(110.0, 0.0, 100.0, 100.0))]), id(1)));
+    }
+
+    #[test]
+    fn strip_growth_pushes_sibling_above() {
+        // 根空间里一块满的框：框身 300 × 700、名字版面 30；右边放 260 × 240 的卡，框身变宽，版面跟着变高、顶边上移，
+        // 正上方隔 10 的兄弟也得让。
+        let g = Geometry { title_band: 0.1, ..FLAT };
+        let body = r(0.0, 0.0, 300.0, 700.0);
+        let rect = r(0.0, -15.0, 300.0, 730.0);
+        let c = Container { id: id(9), rect, body, scale: 1.0, pad: 5.0, g };
+        let top = -15.0 - 365.0;
+        let above = r(0.0, top - 10.0 - 50.0, 100.0, 100.0);
+        let kid = r(0.0, 0.0, 300.0, 700.0);
+        let lv = [Level { sibs: vec![(id(1), kid)], frame: Some(c) }, root(&[(9, rect), (2, above)])];
+        let got = room(&lv, [260.0, 240.0], [0.0, 0.0], 10.0, &NONE());
+        // 框身宽 300 + (260 + 5 + 5 - 150 + 150)…按公式：右端 150 + 260 + 5，左端 -150 → 565；版面 56.5，比原来高 26.5。
+        let new_top = top - 26.5;
+        let at = got.moves.iter().find(|m| m.0 == id(2)).expect("上面的兄弟要让");
+        assert!(at.1[1] + 50.0 <= new_top - 10.0 + 1e-9, "兄弟底边 {} 压到了新顶边 {}", at.1[1] + 50.0, new_top);
+    }
+
+    #[test]
+    fn tight_pad_frame_needs_no_growth() {
+        // 框自己的留白 2 比全局 gap 10 紧：里面的卡离框身边正好 2，什么也没长，不该推外面的兄弟。
+        let body = r(0.0, 0.0, 104.0, 104.0);
+        let c = Container { id: id(9), rect: body, body, scale: 1.0, pad: 2.0, g: FLAT };
+        let lv = [Level { sibs: vec![(id(1), r(0.0, 0.0, 100.0, 100.0))], frame: Some(c) }, root(&[(9, body), (7, r(115.0, 0.0, 100.0, 100.0))])];
+        assert!(make_room(&lv, 0, id(1), 10.0, &NONE()).is_empty());
     }
 }

@@ -289,7 +289,7 @@ impl Cards {
         let dragging = cx.ui.drag.is_some_and(|(ids, _)| ids.contains(&inst.id));
         let out = if dragging {
             &mut layers.drag
-        } else if hover {
+        } else if hover || selected {
             &mut layers.top
         } else {
             &mut layers.items
