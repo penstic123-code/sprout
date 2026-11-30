@@ -1,6 +1,7 @@
 //! 闪卡首页的离屏截图（`kb-app --fake --shots cards <目录>`，ui-redesign.md「闪卡规矩」，对照样张 `?s=cards&v=j`）：
 //! 假卡包（四个卡包 + 两个子卡包 + 收集盒）和假卡直接装进页面（截图没有命令线程）；首页静止、悬停一包（右栏换成它）、
-//! 进一包的网格（带子卡包那一排）、子卡包里、子卡包的「移到…」弹层、搜索命中子卡包，两种窗口。
+//! 进一包的网格（带子卡包那一排）、点开「＋」「⋯」菜单、右键一张卡、没有子卡包的包、「未分类」的「⋯」、子卡包里、
+//! 子卡包和单张卡的「移到…」弹层、搜索命中子卡包，两种窗口。
 //! 每帧和窗口里同一条路：layers::run 一帧里聊天面板 + 闪卡页那一层 + 导航 → 合成（白板被闪卡页盖住，不画）。
 
 use std::collections::HashMap;
@@ -15,7 +16,7 @@ use crate::{
     page::{Nav, Opens},
     overlays::{Overlay, PageIn},
     search::Search,
-    recall_page::{Card, Deck, DeckKey, Decks, Recall},
+    recall_page::{Card, Deck, DeckKey, Decks, Moving, Recall},
     shots::{Rig, Env, SIZES, Shooter},
 };
 
@@ -55,13 +56,37 @@ pub fn run(c: &Env) {
         sh.frame(&Input { pointer: from, pressed: true, down: true, ..Input::default() });
         let held = Input { pointer: to.map(|p| [p[0] + 40.0, p[1] + 30.0]), down: true, ..Input::default() };
         sh.shoot_after(&mut s, &format!("{tag}-drag"), &held, 60);
-        sh.frame(&Input::default());
+        // 松手要发出来，不然界面库当主键还按着，后面第一下点击会被吞掉。
+        sh.frame(&Input { released: true, ..Input::default() });
         sh.recall.enter(Some(id(3)));
         sh.shoot(&mut s, &format!("{tag}-deck"), None);
+        for (i, name) in ["add", "more"].into_iter().enumerate() {
+            sh.click_header(i);
+            sh.shoot(&mut s, &format!("{tag}-deck-{name}"), None);
+            sh.recall.back();
+        }
+        // 右键网格第一张卡（顶行和子卡包那一排下面）。
+        let (w, h, dpr) = sh.size;
+        let area = layers::board_area(&theme, layers::chat_open(&theme), [w as f32, h as f32], dpr as f32);
+        let card = Some([area[0] + 150.0 * dpr as f32, area[1] + 220.0 * dpr as f32]);
+        sh.settle(card);
+        sh.frame(&Input { pointer: card, context: true, ..Input::default() });
+        sh.shoot(&mut s, &format!("{tag}-deck-card-menu"), card);
+        sh.recall.back();
+        sh.recall.enter(Some(id(1)));
+        sh.shoot(&mut s, &format!("{tag}-nosubs"), None);
+        sh.recall.enter(None);
+        sh.settle(None);
+        sh.click_header(1);
+        sh.shoot(&mut s, &format!("{tag}-inbox-more"), None);
+        sh.recall.back();
         sh.recall.enter(Some(id(6)));
         sh.shoot(&mut s, &format!("{tag}-subdeck"), None);
-        sh.recall.ask_move(id(6));
+        sh.recall.ask_move(Moving::Deck(id(6)));
         sh.shoot(&mut s, &format!("{tag}-move"), None);
+        sh.recall.back();
+        sh.recall.ask_move(Moving::Card(id(100), Some(id(6))));
+        sh.shoot(&mut s, &format!("{tag}-card-move"), None);
         let mut sh = Shot::new(&theme, size);
         let mut search = Search::default();
         search.show(true);
@@ -102,6 +127,14 @@ impl<'a> Shot<'a> {
         let decks = self.recall.decks.top().count();
         let r = crate::recall_page::folder_rects(self.theme, area, dpr as f32, decks).get(i).copied()?;
         Some([(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0])
+    }
+
+    /// 在卡包顶行的钮上点一下（0 = ＋，1 = ⋯）。
+    fn click_header(&mut self, i: usize) {
+        let r = self.recall.header_buttons()[i];
+        let pointer = Some([(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]);
+        self.frame(&Input { pointer, pressed: true, down: true, ..Input::default() });
+        self.frame(&Input { pointer, released: true, ..Input::default() });
     }
 
     /// 画一帧（窗口里同一条路）；复习页开着时同窗口一样沉浸：导航、聊天退下。
@@ -162,7 +195,7 @@ fn snapshot(decks: &Decks) -> Snapshot {
 
 /// 假数据：四个卡包（同样张的读书、设计心理学、日语、写作）+ 收集盒，每包几张卡。
 fn fake() -> (Decks, HashMap<(DeckKey, usize), Vec<Card>>) {
-    let deck = |n: u64, title: &str, color: &str, [total, due, new, learning, remembered]: [usize; 5]| Deck {
+    let deck = |n: u64, title: &str, color: &str, [total, due, new, remembered]: [usize; 4]| Deck {
         key: (n > 0).then(|| id(n)),
         title: title.into(),
         color: color.into(),
@@ -171,16 +204,15 @@ fn fake() -> (Decks, HashMap<(DeckKey, usize), Vec<Card>>) {
         total,
         due,
         new,
-        learning,
         remembered,
         suggested: 0,
     };
     let mut list = vec![
-        deck(1, "读书", "violet", [14, 0, 2, 8, 4]),
-        deck(2, "设计心理学", "sky", [9, 8, 1, 6, 2]),
-        deck(3, "日语", "coral", [18, 8, 4, 10, 4]),
-        deck(4, "写作", "lime", [4, 1, 0, 1, 3]),
-        deck(0, "收集盒", "sun", [3, 0, 3, 0, 0]),
+        deck(1, "读书", "violet", [14, 0, 2, 4]),
+        deck(2, "设计心理学", "sky", [9, 8, 1, 2]),
+        deck(3, "日语", "coral", [18, 8, 4, 4]),
+        deck(4, "写作", "lime", [4, 1, 0, 3]),
+        deck(0, "收集盒", "sun", [3, 0, 3, 0]),
     ];
     let questions: [&[&str]; 5] = [
         &["收件箱", "日语助词"],
@@ -207,7 +239,7 @@ fn fake() -> (Decks, HashMap<(DeckKey, usize), Vec<Card>>) {
         cards.insert((k.key, 0), made);
     }
     // 日语下面两个子卡包（颜色跟上层）。
-    for sub in [deck(6, "N3 语法", "coral", [7, 3, 1, 4, 2]), deck(7, "单词", "coral", [5, 0, 2, 2, 1])] {
+    for sub in [deck(6, "N3 语法", "coral", [7, 3, 1, 2]), deck(7, "单词", "coral", [5, 0, 2, 1])] {
         list.push(Deck { parent: Some(id(3)), ..sub });
     }
     let inside: Vec<Card> = cards[&(Some(id(3)), 0)].iter().take(4).map(|c| Card { deck: Some(id(6)), ..c.clone() }).collect();

@@ -18,11 +18,10 @@ pub struct Places {
     pub folder_content: f32,
     pub folders: Vec<Rect>,
     pub side: Rect,
-    /// 顶层卡包里：子卡包那一排（含末尾的新建钮），放不下就换行；别处是空的。
+    /// 顶层卡包里：子卡包那一排，放不下就换行；别处、没有子卡包时是空的（网格顶上去）。
     pub subs: Vec<Rect>,
-    /// 卡包里：筛选片和排序那一行；网格滚动的那一块（筛选行以下到页底、左右到页边，卡的影子不被裁）、
+    /// 卡包里：网格滚动的那一块（子卡包那一排或顶行以下到页底、左右到页边，卡的影子不被裁）、
     /// 第一格左上角、一行几张、一格宽高、格间距。
-    pub filter: Rect,
     pub grid: Rect,
     first: [f32; 2],
     cols: usize,
@@ -62,8 +61,8 @@ pub fn places(theme: &Theme, area: Rect, dpr: f32, folders: usize, subs: &[f32])
         .collect();
     let folder_area = [area[0], top - fg / 2.0, side_r[0], y1];
     let folder_content = folders.last().map_or(0.0, |r| r[3] - folder_area[1] + fg);
-    // 卡包里：顶上一行之下是筛选那一行，再下面网格：一行放得下几张最小宽的卡放几张，卡按 3:2 均分宽。
-    let (card, filter) = (part("recall_card"), part("recall_filter"));
+    // 卡包里：顶上一行之下是子卡包那一排（有才占地方），再下面网格：一行放得下几张最小宽的卡放几张，卡按 3:2 均分宽。
+    let card = part("recall_card");
     let mut ty = y0 + head_h + gap;
     let sub_h = part("button").size[1] * d;
     let mut sx = x0;
@@ -79,17 +78,16 @@ pub fn places(theme: &Theme, area: Rect, dpr: f32, folders: usize, subs: &[f32])
         })
         .collect();
     if let Some(last) = sub_rects.last() {
-        ty = last[3] + gap * 2.0;
+        ty = last[3] + gap;
     }
-    let filter_r = [x0, ty, x1, ty + filter.size[1] * d];
     let cg = card.band * d;
     let n = (((w + cg) / (card.size[0] * d + cg)).floor() as usize).max(1);
     let cw = (w - cg * (n - 1) as f32) / n as f32;
     let ch = cw * card.size[1] / card.size[0];
-    let grid = [area[0], filter_r[3], area[2], y1];
+    let grid = [area[0], ty, area[2], y1];
     let col = today.padding * d;
-    let first = [x0, filter_r[3] + col / 2.0];
-    Places { head, title: [x0, y0, plus_r[0] - gap, y0 + head_h], plus: plus_r, folder_area, folder_content, folders, side: side_r, subs: sub_rects, filter: filter_r, grid, first, cols: n, cell: [cw, ch], gap: cg }
+    let first = [x0, ty + col / 2.0];
+    Places { head, title: [x0, y0, plus_r[0] - gap, y0 + head_h], plus: plus_r, folder_area, folder_content, folders, side: side_r, subs: sub_rects, grid, first, cols: n, cell: [cw, ch], gap: cg }
 }
 
 impl Places {

@@ -20,12 +20,16 @@ pub struct Deck {
     pub total: usize,
     pub due: usize,
     pub new: usize,
-    pub learning: usize,
     pub remembered: usize,
     pub suggested: usize,
 }
 
 impl Deck {
+    /// 能不能有子卡包：只有顶层的真卡包（卡包最多两层）。
+    pub fn takes_subs(&self) -> bool {
+        self.key.is_some() && self.parent.is_none()
+    }
+
     /// 现在可学的张数（已到期 + 未复习过的新卡）。
     pub fn ready(&self) -> usize {
         self.due + self.new
@@ -99,7 +103,6 @@ fn deck(v: &Value, key: DeckKey) -> Option<Deck> {
         total: count(&v["total"]),
         due: count(&v["due"]),
         new: count(&v["new"]),
-        learning: count(&v["learning"]),
         remembered: count(&v["remembered"]),
         suggested: count(&v["suggested"]),
     })
