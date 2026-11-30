@@ -1,5 +1,5 @@
 //! 卡包里：顶上返回钮 + 卡包名（普通包点名字可改名）+ 右侧「⋯」、「＋」、「开始复习」；
-//! 顶层卡包下面多一排子卡包（有才出现，点进去，右键管理），再下面直接是卡片网格：左键点卡打开编辑，右键编辑、移到别的卡包或取消闪卡。
+//! 哪一层卡包下面有子卡包就多一排（点进去，右键管理），再下面直接是卡片网格：左键点卡打开编辑，右键编辑、移到别的卡包或取消闪卡。
 //! 「⋯」和「＋」里有什么（含筛选、排序）在 mod.rs 的菜单里，这里只画钮、交出锚点。
 
 use kb_domain::recall::State;
@@ -72,11 +72,8 @@ fn button_width(ui: &Ui, theme: &Theme, m: &mut Measure, part: &str, label: &str
     (width(m, theme, label, &s.title).ceil() * d + ui.size("icon")[0] * 2.0 + s.padding * 2.0 * d).max(s.size[0] * d)
 }
 
-/// 子卡包那一排每个钮的宽。只有顶层的真卡包有这一排（卡包最多两层）；一个子卡包都没有就是空的，整排不出现。
-pub fn sub_widths(ui: &Ui, theme: &Theme, m: &mut Measure, deck: &Deck, subs: &[Deck], d: f32) -> Vec<f32> {
-    if !deck.takes_subs() {
-        return Vec::new();
-    }
+/// 子卡包那一排每个钮的宽；一个子卡包都没有就是空的，整排不出现。
+pub fn sub_widths(ui: &Ui, theme: &Theme, m: &mut Measure, subs: &[Deck], d: f32) -> Vec<f32> {
     subs.iter().map(|k| button_width(ui, theme, m, "button", &k.title, d)).collect()
 }
 

@@ -13,7 +13,6 @@ R15	crates/kb-app/src/read_page/shelf.rs	ui.prims([Prim::Shadow { rect: [a[0] - 
 R15	crates/kb-app/src/recall_page/floats.rs	let unit = |k: u32| ((h >> k) & 0xffff) as f32 / 32767.5 - 1.0;
 R15	crates/kb-app/src/recall_page/folder.rs	let card = [r[0] + inset * k, top, r[2] - inset * k, fr_rect[1] + step * 4.0];
 R15	crates/kb-app/src/recall_page/folder.rs	let name_y = cover[3] + pad * 0.75;
-R15	crates/kb-app/src/recall_page/folder.rs	out.push(Prim::Area { rings: vec![ring], paint: Paint::Radial { center: [cx, cy], radius: (r[2] - r[0]) / 2.0, stops: [(0.0, s.fill.0), (0.6, mid), (1.0, s.fill2.0)] } });
 R15	crates/kb-app/src/recall_page/study.rs	if ax.max(ay) < 0.25 {
 R15	crates/kb-app/src/recall_page/study.rs	let minutes = ((t - self.started.unwrap_or(t)) / 60.0).round() as usize;
 R15	crates/kb-app/src/recall_page/study_card.rs	image(out, [area[0], y, area[0] + w, y + h], src, card.radius * d * 0.6, theme);

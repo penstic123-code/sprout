@@ -1,9 +1,9 @@
 //! 闪卡页（restyle-v3.md P12b，ui-redesign.md「闪卡规矩」）：盖住白板露出来的那块（聊天面板留着）。
 //! 首页：左栏卡包文件夹，右栏锁定预览当前包（微歪斜卡片，点卡直接打开编辑、点标题进卡包，悬停切换但不窜回）；
 //! 单击文件夹 = 进卡包，右键文件夹 = 重命名 / 换颜色 / 移到… / 删除卡包，把一个文件夹拖到另一个上 = 放进去；
-//! 右上 ＋ 建卡包（先起名）或新建闪卡（进「未分类」并打开编辑）。有到期卡的卡包排在前面。
+//! 右上 ＋ 建卡包（先起名）或新建闪卡（进「未分类」并打开编辑）。卡包按建包先后排。
 //! 卡包里：顶行「⋯」（卡包操作、筛选、排序）、「＋」（新建闪卡、从笔记选卡、新建子卡包）、「开始复习」（本包到期 + 新卡）；
-//! 顶层卡包下面一排子卡包（有才出现，右键同文件夹），返回回到上一层；
+//! 卡包层数不限：有子卡包就在下面出一排（右键同文件夹），返回每次回上一层；
 //! 网格里的卡片可左键打开编辑、右键编辑、「移到…」或取消闪卡。
 
 mod data;
@@ -12,6 +12,7 @@ mod floats;
 mod folder;
 mod grid;
 mod mover;
+mod mover_tiles;
 mod place;
 mod study;
 mod study_card;
@@ -237,10 +238,12 @@ impl Recall {
     pub fn study(&mut self, deck: Option<DeckKey>) {
         let named = deck.and_then(|k| self.decks.get(k));
         let mut path = vec!["闪卡".to_string()];
-        if let Some(parent) = named.and_then(|d| d.parent).and_then(|p| self.decks.get(Some(p))) {
-            path.push(parent.title.clone());
+        // 从这一包往上走到顶层，再倒过来。
+        let mut chain: Vec<String> = std::iter::successors(named, |d| self.decks.get(Some(d.parent?))).map(|d| d.title.clone()).collect();
+        if chain.is_empty() {
+            chain.push("未分类".to_string());
         }
-        path.push(named.map_or_else(|| "未分类".to_string(), |d| d.title.clone()));
+        path.extend(chain.into_iter().rev());
         let color = named.map(|d| d.color.clone());
         self.session = Some(Study::new(deck, self.inside, path, color, self.reveal));
     }
@@ -281,6 +284,13 @@ impl Recall {
     /// 截图用：卡包里「＋」「⋯」两个钮这一帧在哪。
     pub fn header_buttons(&self) -> [Rect; 2] {
         [self.plus_rect, self.more_rect]
+    }
+
+    /// 截图用：在开着的「移到…」弹层里当作打了这些字。
+    pub fn search_move(&mut self, q: &str) {
+        if let Some(m) = self.mover.as_mut() {
+            m.set_query(q);
+        }
     }
 
     /// 打开「移到…」弹层。
@@ -407,12 +417,11 @@ impl Recall {
 
     /// 首页左侧看得见的文件夹：仅列真实卡包（取消左侧「未分类」文件夹，未分类默认直接展示在右栏）。
     fn shown(&self) -> Vec<Deck> {
-        due_first(self.decks.top().filter(|d| d.key.is_some()))
+        self.decks.top().filter(|d| d.key.is_some()).cloned().collect()
     }
 
-    /// 一个卡包的子卡包，排法同首页。
     fn subs(&self, parent: Id) -> Vec<Deck> {
-        due_first(self.decks.list.iter().filter(|d| d.parent == Some(parent)))
+        self.decks.subs(parent).cloned().collect()
     }
 
     /// 构造右栏展示用的未分类卡包摘要（即便目前没有未分类闪卡也能平稳显示）。
@@ -431,13 +440,6 @@ impl Recall {
             suggested: 0,
         })
     }
-}
-
-/// 有到期卡的排在前面，其余保持建包先后。
-fn due_first<'a>(decks: impl Iterator<Item = &'a Deck>) -> Vec<Deck> {
-    let mut out: Vec<Deck> = decks.cloned().collect();
-    out.sort_by_key(|d| d.due == 0);
-    out
 }
 
 impl Overlay for Recall {
@@ -496,7 +498,7 @@ impl Overlay for Recall {
             }
         }
         let subs = inside.as_ref().and_then(|k| k.key).map_or_else(Vec::new, |k| self.subs(k));
-        let sub_widths = inside.as_ref().map_or_else(Vec::new, |k| grid::sub_widths(ui, theme, &mut self.measure, k, &subs, d));
+        let sub_widths = grid::sub_widths(ui, theme, &mut self.measure, &subs, d);
         let mine: &[Card] = self.kept.as_ref().filter(|_| inside.is_some()).map_or(&[], |(_, c)| c.as_slice());
         let p = place::places(theme, f.area, d, shown.len(), &sub_widths);
         let page = theme.ui_style("recall", &[]);
@@ -825,7 +827,7 @@ impl Overlay for Recall {
             m.frame(ui, theme, d, f.area);
         }
         if let Some(m) = self.mover.as_mut() {
-            m.frame(ui, theme, d, f.win, f.snap, &self.decks, f.pointer);
+            m.frame(ui, theme, &mut self.measure, d, f.win, f.snap, &self.decks, f.pointer);
         }
         if let Some(pr) = self.prompt.as_mut() {
             pr.frame(ui, theme, f.win, f.input, f.pointer, d);
@@ -946,7 +948,8 @@ impl Overlay for Recall {
                             Row { act: PlusAct::Card(k), icon: Some(Icon::Cards), label: "新建闪卡".into(), selected: false },
                             Row { act: PlusAct::Pick(k), icon: Some(Icon::Pick), label: "从笔记选卡".into(), selected: false },
                         ];
-                        if let Some(parent) = self.decks.get(k).filter(|d| d.takes_subs()).and_then(|d| d.key) {
+                        // 「未分类」不是卡包，下面建不了子卡包。
+                        if let Some(parent) = k {
                             rows.push(Row { act: PlusAct::SubDeck(parent), icon: Some(Icon::Book), label: "新建子卡包".into(), selected: false });
                         }
                         self.open_plus(rows);
