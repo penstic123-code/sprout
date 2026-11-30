@@ -89,6 +89,16 @@ impl Previews {
         self.cached(key, theme, || move |theme: &Theme| draw(&snap, theme, space, region, size, margin, bottom, dpr))
     }
 
+    /// 一块白板最新的样子：区域的根空间，或某个框里面（选白板弹层的大预览）。
+    pub fn space(&mut self, live: &Arc<Snapshot>, theme: &Theme, at: kb_domain::board::Space, size: [f32; 2], margin: f32, dpr: f64) -> Option<Arc<Vec<Prim>>> {
+        let Some(frame) = at.parent() else { return self.art(live, theme, at.region(), live.rev, true, size, margin, 0.0, dpr) };
+        let (region, snap) = (at.region(), live.clone());
+        let space = self.space.unwrap_or_else(crate::vault::default_space);
+        self.cached((frame, live.rev, theme.version, size.map(|v| v as u32)), theme, || {
+            move |theme: &Theme| draw(&Arc::new(inside(&snap, frame)), theme, space, region, size, margin, 0.0, dpr)
+        })
+    }
+
     /// 组件卡的画面（原点在左上角）。rev 是嵌入时的版本；已是最新版就用界面手里的快照，否则等命令线程取回来。
     pub fn card(&mut self, live: &Snapshot, theme: &Theme, id: Id, rev: u64, size: [f32; 2], dpr: f32) -> Option<Arc<Vec<Prim>>> {
         let past;
@@ -202,6 +212,25 @@ pub fn from_view(v: &Value, rev: u64) -> Option<Snapshot> {
         updated: HashMap::new(),
         bends: HashMap::new(),
     })
+}
+
+/// 只看框里面：框的直接内容提到根层（局部坐标就当根坐标），更深的照旧挂在它们的框下；别的实例去掉。
+fn inside(snap: &Snapshot, frame: Id) -> Snapshot {
+    let mut out = snap.clone();
+    let mut keep = HashSet::from([frame]);
+    loop {
+        let before = keep.len();
+        let more: Vec<Id> = snap.instances.iter().filter(|i| !keep.contains(&i.id) && i.parent.is_some_and(|p| keep.contains(&p))).map(|i| i.id).collect();
+        keep.extend(more);
+        if keep.len() == before {
+            break;
+        }
+    }
+    out.instances.retain(|i| i.id != frame && keep.contains(&i.id));
+    for i in out.instances.iter_mut().filter(|i| i.parent == Some(frame)) {
+        i.parent = None;
+    }
+    out
 }
 
 /// 视口对准区域里所有实例的外接框（按卡的整块算，不只是中心点），放得下为止（不超过主题的缩放范围，也不超过 max_zoom）。

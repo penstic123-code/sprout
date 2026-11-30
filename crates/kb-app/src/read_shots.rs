@@ -88,6 +88,75 @@ pub fn run(c: &Env) {
         sh.read.set_full(true);
         sh.settle(None);
         sh.shoot(&mut s, &format!("{tag}-full"));
+        picker(&theme, size, &mut s);
+    }
+}
+
+/// 选白板的弹层：嵌套几层、两块同名（区域一块、主白板里一块）；打开（停在当前白板上）和搜索各一张。
+fn picker(theme: &Theme, size: (u32, u32, f64), s: &mut Shooter) {
+    use crate::board_picker::{BoardPicker, Choice, Mode};
+    let mut snap = Snapshot::default();
+    for (n, name) in [(1, "main"), (2, "中国近代史"), (3, "置身事内")] {
+        snap.regions.insert(id(n), Region { id: id(n), name: name.into(), bounds: [0.0, 0.0, 4000.0, 3000.0], style: None, page: None });
+    }
+    // （编号, 名字, 种类, 区域, 父框, 位置）
+    let boards = [
+        (10, "历史", true, 1, None, [0.0, 0.0]),
+        (11, "中国近代史", true, 1, Some(10), [0.0, 0.0]),
+        (12, "洋务运动", true, 1, Some(11), [0.0, 0.0]),
+        (13, "认知科学", true, 1, None, [340.0, 0.0]),
+        (14, "神经网络入门", true, 1, Some(13), [0.0, 0.0]),
+        (15, "军事自强", false, 1, Some(11), [320.0, 0.0]),
+        (16, "民用工业", false, 1, Some(11), [160.0, 220.0]),
+        (17, "条约时间线", true, 2, None, [0.0, 0.0]),
+        (18, "福州船政局", false, 1, Some(12), [0.0, 0.0]),
+    ];
+    for (n, title, is_board, region, parent, pos) in boards {
+        let kind = if is_board { kb_domain::board::KIND } else { "note" };
+        snap.nodes.insert(id(n), Node { id: id(n), kind: kind.into(), status: Status::Confirmed, title: title.into(), body: String::new(), aliases: vec![] });
+        snap.instances.push(Instance { id: id(100 + n), node: id(n), region: id(region), parent: parent.map(|p| id(100 + p)), pos, size: None, style: None, pad: None });
+    }
+    let snap = Arc::new(snap);
+    let (win, d) = ([size.0 as f32, size.1 as f32], size.2 as f32);
+    let tag = crate::shots::tag(size);
+    demo_window(theme, size, &snap, id(111), &tag, s);
+    for (name, query) in [("picker", ""), ("picker-search", "近代")] {
+        let mut p = BoardPicker::new("shot_picker");
+        p.remember(id(114));
+        p.toggle();
+        p.set_query(query);
+        let (mut state, input) = (UiState::default(), Input::default());
+        let current = Choice::Board { id: id(111), name: "中国近代史".into() };
+        let mut list = None;
+        for _ in 0..600 {
+            let mut ui = kb_ui::Ui::new(theme, &mut state, &input, d, 0.0);
+            p.frame(&mut ui, theme, d, win, None, &snap, crate::vault::default_space(), Mode::Demo, &current, None);
+            list = Some(ui.finish().list);
+            if !p.busy() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        s.save(&format!("{tag}-{name}"), &list.expect("画了一帧"), [size.0, size.1]);
+    }
+}
+
+/// 演示白板弹窗：空的一张、装着一块白板的一张（纸面、画布裁剪看这两张）。
+fn demo_window(theme: &Theme, size: (u32, u32, f64), snap: &Arc<Snapshot>, board: Id, tag: &str, s: &mut Shooter) {
+    let (win, d) = ([size.0 as f32, size.1 as f32], size.2 as f32);
+    for (name, shown) in [("demo-empty", None), ("demo-board", Some(board))] {
+        let mut p = crate::demo_popup::DemoPopup::default();
+        p.open(shown);
+        let (mut state, input) = (UiState::default(), Input::default());
+        let mut list = None;
+        for _ in 0..3 {
+            let mut ui = kb_ui::Ui::new(theme, &mut state, &input, d, 0.0);
+            let area = [0.0, 0.0, win[0], win[1]];
+            let cx = crate::demo_popup::In { theme, snap, area, win, input: &input, dpr: d, now: 0.0, reduced: true, target: kb_ai::Target::NewDemo, space_cfg: crate::vault::default_space() };
+            p.frame(&mut ui, &cx);
+            list = Some(ui.finish().list);
+        }
+        s.save(&format!("{tag}-{name}"), &list.expect("画了一帧"), [size.0, size.1]);
     }
 }
 

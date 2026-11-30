@@ -16,7 +16,7 @@ use std::{collections::HashMap, path::Path, sync::Arc};
 use kb_domain::{Id, Snapshot};
 use kb_motion::{Motion, Springs};
 use kb_scene::{draw::{Prim, Rect}, page::{self, Mode, Sheet}, sheet};
-use kb_theme::{PlayRule, Rgba, Theme};
+use kb_theme::{PlayRule, Theme};
 use kb_ui::{Cursor, Event, Flags, Icon, Input, Layer, Ui, geom::contains, id::Id as UiId};
 
 use crate::{
@@ -338,7 +338,7 @@ impl PlayView {
                 //（墨取罩子的颜色、不透明，纸不透出后面）：每张压旁边那张墨的一半。
                 let radius = sheet::radius(&doc.paper, d, rect);
                 let corner = sheet::corner(doc.paper.corner, radius, rect, f.theme.lod.corner * d);
-                let ink = Rgba([r.veil.0[0], r.veil.0[1], r.veil.0[2], 1.0]);
+                let ink = r.shade;
                 for k in (1..=2).rev() {
                     let off = r.stack * d * k as f32;
                     let fill = doc.paper.fill.mix(ink, r.side_shade * 0.5 * k as f32).0;
@@ -349,7 +349,7 @@ impl PlayView {
             if shade > 0.0 {
                 let radius = sheet::radius(&doc.paper, d, rect);
                 let corner = sheet::corner(doc.paper.corner, radius, rect, f.theme.lod.corner * d);
-                let v = r.veil.0;
+                let v = r.shade.0;
                 items.push(Prim::Fill { rect, radius, corner, color: [v[0], v[1], v[2], shade] });
             }
             items.push(Prim::Unlayer);

@@ -10,7 +10,7 @@ use kb_theme::Theme;
 use kb_ui::{Flags, Icon, Ui};
 
 use crate::overlays::PageIn;
-use super::{BRUSH_NAMES, Block, Ctl, Export, SIZES, Section, id, place::{Placed, Places}};
+use super::{BACKENDS, BRUSH_NAMES, Block, Ctl, Export, SIZES, Section, id, place::{Placed, Places}};
 use crate::{ai, settings::Look};
 
 /// 画整页；返回密钥输入框的位置（开着时）。
@@ -107,6 +107,7 @@ fn row(ui: &mut Ui, p: &PageIn, look: &Look, ctl: Ctl, r: Rect, key_open: bool, 
                 ui.swatch(id(&format!("ink:{name}")), [x, dy, x + dot[0], dy + dot[1]], c, Flags { selected: *name == look.pen.color, disabled: false });
             }
         }
+        Ctl::Backend => menu(ui, BACKENDS.iter().map(|(l, _)| l.to_string()).collect(), BACKENDS.iter().position(|(_, b)| *b == ai.backend)),
         Ctl::Chat => menu(ui, ai.choices.clone(), ai.choices.iter().position(|c| *c == ai.model)),
         Ctl::Routine => menu(ui, ai.choices.clone(), ai.choices.iter().position(|c| *c == ai.routine)),
         Ctl::Organize => {

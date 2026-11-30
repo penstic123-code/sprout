@@ -90,6 +90,8 @@ data = { title = "本周", show = "calendar", span = "week", query = { filter = 
 - **主页**（`assets/pages/home.toml`）：j 的主页是固定四张纸、一个摆放函数，四块仍是下面这些视图组件，只是摆放先由主题数决定，用户自己搭页面往后放（[ui-redesign.md](ui-redesign.md)「主页规矩」）。打开软件先看主页还是白板，待主人定，见 [restyle-v3.md](restyle-v3.md) 第 5 节。
 - 主页内容：今天的待办（`today` × `list`）、学习进度（`progress` × `list`）、最近的笔记（全部卡按 `updated` 倒序 × `gallery`，限几张）、待确认的提议（`waiting` × `list`）。
 
+主页面板（主人 2026-11-29 定；弹窗和热力图在分支 `home-pop`，未合）：添加和切换面板用带大预览的弹窗。可选：最近卡片、今天待办、本月日历、热力图（和"我"页同一个）、手填表格、闪卡待复习、最近在读。不做收集盒面板；"全部卡片"从可添加列表里去掉（卡有上千张，翻不过来）。
+
 ## 一个组件，两个地方
 
 白板和页面用同一个组件实现、同一个 `kb-scene` 出图，差别只在相机：白板随缩放，页面固定比例（窗口宽 ÷ `[user_page] width`）。为此组件接口改三处（[extending.md](extending.md)）：

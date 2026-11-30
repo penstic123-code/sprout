@@ -4,7 +4,8 @@
 use std::{path::Path, process::ExitCode, sync::Arc};
 
 use kb_bridge::Link;
-use kb_mcp::Server;
+use kb_command::{ENV_TURN, ENV_TURN_DENY};
+use kb_mcp::{AppTurn, Server};
 use rmcp::{transport::stdio, ServiceExt};
 
 async fn run() -> Result<(), String> {
@@ -13,7 +14,11 @@ async fn run() -> Result<(), String> {
     // 库要到第一次调用才开（或转发）：程序开着时 kb-mcp 根本不碰库。
     let folder = dir.clone();
     let link = Arc::new(Link::new(&dir, true, move |vault| kb_retrieval::attach(vault.clone(), &folder))?);
-    let running = Server::new(link)?.serve(stdio()).await.map_err(|e| e.to_string())?;
+    let turn = std::env::var(ENV_TURN).ok().map(|token| {
+        let deny = std::env::var(ENV_TURN_DENY).unwrap_or_default().split(',').filter(|s| !s.is_empty()).map(String::from).collect();
+        AppTurn { token, deny }
+    });
+    let running = Server::new(link, turn)?.serve(stdio()).await.map_err(|e| e.to_string())?;
     running.waiting().await.map_err(|e| e.to_string())?;
     Ok(())
 }

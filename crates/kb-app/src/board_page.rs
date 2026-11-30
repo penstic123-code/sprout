@@ -298,10 +298,7 @@ impl BoardPage {
             // 正在页上打字：键盘全归编辑页（egui 那一趟交给 page_keys.rs），白板的快捷键一个都不管。
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && !l.egui.ctx().egui_wants_keyboard_input() && !self.page.typing() && !self.focus.typing() => {
                 if event.logical_key == Key::Named(NamedKey::Escape) {
-                    // 星芒菜单开着：Esc 只收菜单（它自己在 kb-ui 那一趟收），白板不退。
-                    if !cx.chat.menu_open() {
-                        self.escape(cx);
-                    }
+                    self.escape(cx);
                     return false;
                 }
                 // 沉浸编辑页、聚焦看开着：白板退下了（或盖着罩子），它的快捷键不管。
@@ -396,6 +393,8 @@ impl BoardPage {
                 self.hover.clear();
                 self.dropped.push(path.clone());
             }
+            // 选白板的弹层开着：滚轮只归它（kb-ui 那份输入照样收得到），白板不跟着缩放。
+            WindowEvent::MouseWheel { .. } if self.demo_popup.picker_open() || self.read_board_picker.is_open() => {}
             WindowEvent::MouseWheel { delta, .. } if self.demo_popup.is_open() => {
                 let notches = match delta {
                     MouseScrollDelta::LineDelta(_, y) => *y as f64,
@@ -840,7 +839,6 @@ impl Page for BoardPage {
             now,
             reduced,
             target: pane.target,
-            here: shown,
             space_cfg: cx.space,
         };
         let (fields, mut out) = layers::run(&pass, st, cx.nav, |ui| {
@@ -893,12 +891,11 @@ impl Page for BoardPage {
                     && let Some((book_title, cur_target)) = overlays.read.reading_target()
                 {
                     let split_x = win[0] * overlays.read.split_ratio(theme.ui.read.split);
-                    let right_bounds = [split_x, 0.0, win[0], win[1]];
                     let pad = theme.ui.page.bar_gap * dpr;
-                    let label = format!("切换白板 · {}", cur_target.label());
+                    let label = cur_target.label().to_string();
                     let bs = theme.ui_style("button", &[]);
                     let bh = ui.size("button")[1];
-                    let bw = (kb_scene::measure::width(&label, bs.title.size, bs.title.tracking) * dpr + ui.size("icon")[0] * 2.0 + pad * 2.0).min((win[0] - split_x - pad * 2.0).max(140.0 * dpr));
+                    let bw = (kb_scene::measure::width(&label, bs.title.size, bs.title.tracking) * dpr + ui.size("icon")[0] + pad * 2.5).min((win[0] - split_x - pad * 2.0).max(140.0 * dpr));
                     let sw_r = [split_x + pad, pad, split_x + pad + bw, pad + bh];
                     *read_switch_rect = sw_r;
                     let cur_choice = match &cur_target {
@@ -906,12 +903,11 @@ impl Page for BoardPage {
                         crate::read_page::BoardTarget::Main => crate::board_picker::Choice::Main,
                         crate::read_page::BoardTarget::Board { id, name } => crate::board_picker::Choice::Board { id: *id, name: name.clone() },
                     };
-                    ui.layer(layers::PAGE, |ui| {
-                        ui.button_as(kb_ui::id::Id::new("read_side_switch"), sw_r, Some(kb_ui::Icon::Board), &label, "button", kb_ui::Flags { selected: read_board_picker.is_open(), disabled: false });
-                        read_board_picker.frame(ui, theme, dpr, right_bounds, sw_r, snap, crate::board_picker::Mode::Read, &cur_choice, shown, Some(book_title));
-                    });
+                    ui.layer(layers::PAGE, |ui| ui.drop_button(kb_ui::id::Id::new("read_side_switch"), sw_r, &label, read_board_picker.is_open()));
+                    read_board_picker.frame(ui, theme, dpr, win, input.pointer, snap, cx.space, crate::board_picker::Mode::Read, &cur_choice, Some(book_title));
+                    demo_busy |= read_board_picker.busy();
                 }
-                demo_busy = demo_popup.frame(ui, &demo_in);
+                demo_busy |= demo_popup.frame(ui, &demo_in);
             }
             let panels = layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, &crumb_path, covered, |ui| {
                 page_busy = page.frame(ui, &page_view::In { theme, snap, win, input: &input, root, now, reduced, dpr, sk: sketch, sounds });
@@ -1015,6 +1011,12 @@ impl Page for BoardPage {
             // 顶层焦点仲裁：搜索浮层开着时互斥路由，仅渲染 search_overlay，防止底层输入框 / 弹窗 / 编辑页双消费按键或抢焦。
             if search.open {
                 search_overlay::field(ctx, search, theme, win, dpr);
+                return;
+            }
+            // 选白板的弹层开着时只有它的搜索框打字（别的输入框画在最上面，会穿过弹层）。
+            if demo_popup.picker_open() || read_board_picker.is_open() {
+                demo_popup.field(ctx, theme, dpr);
+                read_board_picker.field(ctx, theme, dpr);
                 return;
             }
             // 编辑页和聚焦看同时只有一边在打字（展开时聚焦看先收掉打字）。

@@ -19,6 +19,10 @@ pub enum Status {
     Truncated,
     /// 被安全分类器拒绝。
     Refused,
+    /// 以下三种只出在本机 Claude Code 那条路：没装、没登录、订阅额度用完。
+    NoCli,
+    CliLogin,
+    CliLimit,
     Failed(String),
 }
 
@@ -34,6 +38,9 @@ impl fmt::Display for Status {
             Self::ToolLimit => f.write_str("工具调用达上限"),
             Self::Truncated => f.write_str("输出被截断"),
             Self::Refused => f.write_str("被拒绝"),
+            Self::NoCli => f.write_str("没找到 Claude Code"),
+            Self::CliLogin => f.write_str("Claude Code 未登录"),
+            Self::CliLimit => f.write_str("Claude Code 额度用完"),
             Self::Failed(m) => write!(f, "失败：{m}"),
         }
     }

@@ -12,6 +12,16 @@ tools_exclude = ["chat_session", "chat_append", "suggest"]
 instant_suggest = 3
 # 当场建议的相似度（余弦）下限，也就是写进关系的把握；和检索扩展的 suggested_min_confidence 各管各的。
 instant_suggest_min = 0.7
+# 软件里的聊天走哪条路："api"（密钥）或 "claude_code"（本机装的 Claude Code，用它自己的登录）。设置面板的"连接"改这里。
+# 只影响聊天；每日整理照旧走密钥那条路。
+chat_backend = "api"
+
+# 本机 Claude Code（design/chat-ai.md）。模型用下面聊天任务的 model。
+[ai.claude_code]
+# CLI 的完整路径；空 = 按 PATH 找，再找官方安装位置。
+command = ""
+# 一整轮（含它自己的工具循环）最多多少秒。
+timeout_secs = 600
 
 # 提示缓存（design/tokens.md 第 1 节）：工具表 + 系统提示一个断点，对话一个自动断点。
 [ai.cache]

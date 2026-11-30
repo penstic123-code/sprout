@@ -5,6 +5,7 @@
 //! 然后读 `TurnHandle::events`（最后一个事件一定是 `Done(Status)`）。
 
 mod board_context;
+mod claude_code;
 mod compact;
 mod demo_step;
 mod event;
@@ -34,5 +35,5 @@ pub use organize_due::{due, last_run, mark_run};
 pub use pivot_map::{affinity, build as pivot_map, PivotMap};
 pub use picks::{Picks, Target};
 pub use session::{Chat, TurnHandle};
-pub use settings::{OrganizeSettings, PivotSettings, Settings, Task};
+pub use settings::{ChatBackend, OrganizeSettings, PivotSettings, Settings, Task};
 pub use tools::EMBED;

@@ -228,6 +228,17 @@
 
 只有默认一种风格。风格文件的格式不变（只写和默认不同的部分，遵守上面的八条和档位，笔性只写进 `[pencil.brush]`），已退役的 chalk、kraft、riso、plain、bauhaus、blueprint、ink 都在 `assets/theme/retired/styles/`，程序和实验室都不加载。
 
+## 交互规矩（状态、过渡、弹层、圆角）
+
+数值都在 `assets/theme/default.toml`，部件只在有理由时另写。
+
+- 悬停和当前按高度一族走 `[ui.state.*]`：纸面板上的行和钮（`elev = "row"`）悬停是一层很淡的墨，当前是深一层的墨底（`$select`）；槽里的档和片（flat）当前是纸 + 软影；凸起钮（ctl）悬停抬一档；墨色钮悬停墨提亮、抬 1；能拖的纸片（card）悬停拿起、选中停得更高。
+- 部件自己的覆盖层只留这几类：色样的圈（填色就是内容）、开关和勾选的墨底、AI 的紫色、"现在所在"这类含义不同的状态、画图元时借用的 `float_cap_hover` / `inbox_card_hover`。
+- 过渡时长只有 `dur_fast` / `dur_mid` / `dur_slow` 三档；翻面、撕开、弹簧、停留时间另写。
+- 弹层（菜单、选白板、笔刷小纸、搜索、小弹窗、拖入蒙层）的开合只走 `kb-ui` 的 `Ui::pop`；关掉的残影不吃指针。离屏截图若在第二帧才打开弹层，要给 `UiState` 开 `set_reduced(true)`。
+- 幕布只有两种：`$veil` 和拖文件的 `$veil_drop`。
+- 圆角只引分级名：`r_mark` / `r_tip`、`r_s` / `r_ctl`、`r_m`、`r_card`、`r_l`、`r_pill`。
+
 ## 打磨检查清单
 
 主人 2026-11-25 定的"每轮必查"。每轮整体打磨（换完定稿视觉一轮，之后每个新页面合入一轮）都按下面看截图，对照样张截图（命令见 [restyle-build.md](restyle-build.md)「截图验收」）。

@@ -996,7 +996,8 @@ impl Theme {
         let tint = layers.clone().filter_map(|l| l.tint.as_deref()).last();
         let family = tint.and_then(|t| self.family(t));
         let cx = Cx { palette: family.as_deref() };
-        let mut style = NodeStyle { corner: self.global.corner, ..NodeStyle::default() };
+        // 没写不透明度、缩放的部件就是原样画出来：缺省是 1，不是 0（0 会整块消失）。
+        let mut style = NodeStyle { corner: self.global.corner, opacity: 1.0, scale: 1.0, ..NodeStyle::default() };
         for layer in layers.clone() {
             self.layer(&mut style, layer, &cx);
         }

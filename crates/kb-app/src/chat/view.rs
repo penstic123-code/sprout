@@ -207,7 +207,6 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
     });
     // 星芒菜单、白板列表压在消息上面（还在聊天这一层）。
     if !*folded && !*picking && !*history {
-        picker.frame(ui, theme, d, [0.0, 0.0, win[0], win[1]], body_w, snap);
     }
     if shell[2] > shell[0] {
         ui.claim(shell);
@@ -251,7 +250,7 @@ fn status_mark(ai: &super::AiInfo, status: Option<&kb_ai::Status>) -> Option<Str
         return Some("AI 不可用".into());
     }
     match status {
-        Some(s @ (NoKey | BadKey | Offline | Timeout)) => return Some(s.to_string()),
+        Some(s @ (NoKey | BadKey | Offline | Timeout | NoCli | CliLogin | CliLimit)) => return Some(s.to_string()),
         _ => {}
     }
     None
