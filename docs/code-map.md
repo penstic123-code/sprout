@@ -64,7 +64,7 @@ Knowledge Engine 程序入口。
 | `src/board_bar.rs` | 83 | 白板右上角的状态句，聚焦时下面多一行：返回、层数、关系筛选（新建便签在底部工具条，toolbar.rs）。 |
 | `src/board_menu.rs` | 47 | 白板上的右键菜单（kb-ui 画，ui-redesign.md「更多 / 右键」）：在指针处出一张浮起的小纸，只放操作（图标 + 名字）： |
 | `src/board_page.rs` | 1133 | 白板页面：白板专属的状态（手势、编辑、拖动预览、工具条、面包屑、线按钮、提议、调色盘、手绘）和它的 `Page` 实现： |
-| `src/board_picker.rs` | 278 | 选白板的弹层（阅读页、演示白板弹窗共用，只有这一份）：这里只管"有哪些白板、怎么成树、预览哪一块"， |
+| `src/board_picker.rs` | 292 | 选白板的弹层（阅读页、演示白板弹窗共用，只有这一份）：这里只管"有哪些白板、怎么成树、预览哪一块"， |
 | `src/board_shots.rs` | 132 | 白板本体的离屏截图（`--shots board` 的 board、style 两个场景）：几个缩放级别 × 两种窗口、级别过渡的中间帧、悬停、选中拖动框选、 |
 | `src/board_status.rs` | 29 | 白板上的一行安静的字（kb-ui 画）：右上缩放百分比。只读状态，不可点，不登记命中表（指针照样给白板）。 |
 | `src/board_steps.rs` | 220 | 白板操作的步骤拼装：界面动作 → 命令层 `batch` 的 steps（纯函数，不碰库、不碰线程）。命令线程（ops.rs）发请求时拼， |
@@ -89,7 +89,7 @@ Knowledge Engine 程序入口。
 | `src/crumbs.rs` | 93 | 面包屑（kb-ui 画，白板露出来那块的左上角：导航条下面、聊天面板右边）：从"首页"起，进了哪些框，一行小字，层级之间一枚 › 箭头。 |
 | `src/cursor.rs` | 38 | 窗口指针的唯一出口：kb-ui 这一帧报的样子和 egui 输入框要的样子在这里合成一个，交给 egui_winit 去设（它记着上次设过什么， |
 | `src/demo.rs` | 194 | 第一次打开空知识库时写进一套演示笔记（assets/demo/notes.txt，格式见文件开头）。 |
-| `src/demo_popup.rs` | 467 | 独立的可缩放白板弹窗（对话「演示白板」与阅读「本书专属白板」共用）： |
+| `src/demo_popup.rs` | 469 | 独立的可缩放白板弹窗（对话「演示白板」与阅读「本书专属白板」共用）： |
 | `src/demo_steps.rs` | 44 | 演示板上用户的两颗钮各是哪一批命令（design/ai-demo.md「保留」「撤销」）：只算步骤，执行和记撤销在 ops.rs。 |
 | `src/drop_in.rs` | 243 | 文件放上白板：工具条「附件」钮选来的、从资源管理器拖进来的（winit `DroppedFile`）、粘贴回来的（ops.rs `Reply::Pasted`），都走这一个入口。 |
 | `src/drop_overlay.rs` | 46 | 拖文件进窗时的蒙层（ui-redesign.md「导入导出规矩」拖进来）：整窗盖一层桌面色，正中一块托盘，里面一圈虚线， |
@@ -167,7 +167,7 @@ Knowledge Engine 程序入口。
 | `src/read_page/data.rs` | 68 | 阅读页从快照里读的东西（design/reading.md 第 3、5 节）：库里有哪些书、一本书上的摘录标记、它的读书白板。 |
 | `src/read_page/mod.rs` | 392 | 阅读（design/reading.md 第 2、4 节，ui-redesign.md「阅读规矩」）：导航的"阅读"打开书架（shelf.rs），点一本转成封面朝前， |
 | `src/read_page/shelf.rs` | 242 | 书架（ui-redesign.md「阅读规矩」书架、书脊、转身、打开的那本）：书脊立成一排站在一道软影上，最近读的在最左、默认封面朝前； |
-| `src/read_shots.rs` | 252 | 书架和阅读页的离屏截图（`kb-app --fake --shots read <目录>`，ui-redesign.md「阅读规矩」，对照样张 `?s=read&v=j`、`&m=book`、`&m=excerpt`）： |
+| `src/read_shots.rs` | 253 | 书架和阅读页的离屏截图（`kb-app --fake --shots read <目录>`，ui-redesign.md「阅读规矩」，对照样张 `?s=read&v=j`、`&m=book`、`&m=excerpt`）： |
 | `src/recall_page/data.rs` | 126 | 闪卡页的数据：只从命令的回答里读（`decks`、`deck_cards`，design/recall.md「卡包命令」），页面不碰存储。 |
 | `src/recall_page/dialogs.rs` | 254 | 闪卡页的两个原生弹窗： |
 | `src/recall_page/floats.rs` | 170 | 首页右栏：当前那一包（悬停的，没悬停就是到期最多的）的名字和数，下面它的卡散开浮着、各歪一点。 |
@@ -206,8 +206,8 @@ Knowledge Engine 程序入口。
 | `src/transfer.rs` | 84 | 导入、导出两件后台活在界面上的样子（design/inbox.md 第 5 节、design/export.md、ui-redesign.md「导入导出规矩」）。 |
 | `src/tray.rs` | 490 | 白板托盘（restyle-v3.md 4.3 S2b、ui-redesign.md「白板托盘规矩」）：按 I 或点底部工具条的收集盒钮，从白板露出来那块的底下升起一块纸。 |
 | `src/tray_shots.rs` | 96 | 白板托盘的离屏截图（`kb-app <库> --shots tray <目录>`，ui-redesign.md「白板托盘规矩」，对照样张 `?s=board&v=j&tray=1`）： |
-| `src/tree_popup.rs` | 270 | 居中的树形选择弹层：顶上搜索框，左边缩进的树，右边是停着那一项的大预览（画什么由调用方给）。 |
-| `src/tree_rows.rs` | 121 | 树形选择弹层的数据（纯函数，不画东西）：一棵通用的树 → 屏上要列的行；搜索时是带路径的平铺命中； |
+| `src/tree_popup.rs` | 275 | 居中的树形选择弹层：顶上搜索框，左边缩进的树，右边是停着那一项的大预览（画什么由调用方给）。 |
+| `src/tree_rows.rs` | 132 | 树形选择弹层的数据（纯函数，不画东西）：一棵通用的树 → 屏上要列的行；搜索时是带路径的平铺命中； |
 | `src/turn_changes.rs` | 59 | 一轮 AI 改了几张卡（design/ai-demo.md「AI 权限」：一轮之后那块板上出「AI 改了 N 张」）。 |
 | `src/ui_input.rs` | 67 | winit 的窗口事件 → kb-ui 的一帧输入。按下 / 松开 / 滚轮 / 按键在两帧之间累积，画一帧时取走。 |
 | `src/user_page/arrange.rs` | 51 | 页面上拖一块、拉角改大小的规则（design/views.md「排版」）：纯函数，只看页面坐标的矩形。 |

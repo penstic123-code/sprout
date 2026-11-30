@@ -380,7 +380,9 @@ impl DemoPopup {
             ui.prims([Prim::Clip { rect: panel, radius: round, corner: shape }, Prim::Fill { rect: canvas, radius: 0.0, corner: 1.0, color: desk }]);
             if let Some(fr) = frame {
                 let mut prims = Vec::with_capacity(fr.list.items.len() + 2);
-                prims.push(Prim::Layer { clip: canvas, alpha: 1.0, transform: [1.0, 0.0, 0.0, 1.0, canvas[0], canvas[1]] });
+                // 裁剪框按变换前的坐标算（画面原点在画布左上角）。
+                let local = [0.0, 0.0, canvas[2] - canvas[0], canvas[3] - canvas[1]];
+                prims.push(Prim::Layer { clip: local, alpha: 1.0, transform: [1.0, 0.0, 0.0, 1.0, canvas[0], canvas[1]] });
                 prims.extend(fr.list.items);
                 prims.push(Prim::Unlayer);
                 ui.prims(prims);

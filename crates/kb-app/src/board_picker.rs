@@ -41,6 +41,8 @@ pub enum Key {
     Book,
     Main,
     Board(Id),
+    /// 分组小标题（第几个）。
+    Heading(u8),
 }
 
 /// 最近用过最多列几个。
@@ -84,7 +86,7 @@ impl<'a> Frames<'a> {
     }
 }
 
-/// 整棵树：置顶（新演示 / 本书专属）、最近、主白板和它下面的、其余区域。
+/// 整棵树：置顶（新演示 / 本书专属）、"最近"一组、主白板和它下面的、其余区域。有最近时下面另起"全部白板"一组。
 fn tree(snap: &Snapshot, mode: Mode, book_title: Option<&str>, recent: &[Id]) -> Vec<TreeNode<Key>> {
     let frames = Frames::of(snap);
     let mut seen = HashSet::new();
@@ -105,12 +107,23 @@ fn tree(snap: &Snapshot, mode: Mode, book_title: Option<&str>, recent: &[Id]) ->
     rest.extend(regions.into_iter().map(|r| region_node(Key::Board(r.id), &r.name, Some(r.id))));
 
     let mut roots = vec![top];
-    // 最近：名字后面写明所在位置，同名的也分得清。
+    // 最近：只写名字；树里有同名的才在右端淡字写所在位置。
     let all = tree_rows::visible(&rest, &HashSet::new());
-    roots.extend(recent.iter().filter_map(|id| all.iter().find(|r| r.key == Key::Board(*id))).take(RECENT).map(|r| {
-        let at = if r.path.is_empty() { "最近".to_string() } else { format!("最近 · {}", r.path) };
-        TreeNode { repeat: true, ..TreeNode::leaf(r.key, format!("{}（{at}）", r.name)) }
-    }));
+    let shortcuts: Vec<_> = recent
+        .iter()
+        .filter_map(|id| all.iter().find(|r| r.key == Key::Board(*id)))
+        .take(RECENT)
+        .map(|r| {
+            let twin = all.iter().filter(|o| o.name == r.name).count() > 1;
+            let note = if twin { r.path.clone() } else { String::new() };
+            TreeNode { repeat: true, note, ..TreeNode::leaf(r.key, r.name.clone()) }
+        })
+        .collect();
+    if !shortcuts.is_empty() {
+        roots.push(TreeNode::heading(Key::Heading(0), "最近"));
+        roots.extend(shortcuts);
+        roots.push(TreeNode::heading(Key::Heading(1), "全部白板"));
+    }
     roots.extend(rest);
     roots
 }
@@ -207,7 +220,7 @@ impl BoardPicker {
         let mut draw = |ui: &mut Ui, rect: Rect, key: &Key| {
             ui.surface(kb_ui::id::Id::new("tree_preview"), rect, "tree_preview");
             let at = match key {
-                Key::NewDemo => None,
+                Key::NewDemo | Key::Heading(_) => None,
                 Key::Book => book.map(board::Space::Root),
                 Key::Main => snap.region_named("main").map(|r| board::Space::Root(r.id)),
                 Key::Board(id) => board::space(snap, *id).map(|(s, _)| s),
@@ -235,6 +248,7 @@ impl BoardPicker {
             Key::NewDemo => Choice::NewDemo,
             Key::Book => Choice::Book,
             Key::Main => Choice::Main,
+            Key::Heading(_) => return None,
             Key::Board(id) => {
                 let rows = self.built.as_ref().map(|(_, roots)| tree_rows::visible(roots, &HashSet::new())).unwrap_or_default();
                 let name = rows.into_iter().find(|r| r.key == key && !r.repeat).map(|r| r.name).unwrap_or_default();

@@ -10,11 +10,20 @@ pub struct TreeNode<K> {
     pub kids: Vec<TreeNode<K>>,
     /// 捷径（最近用过）：树里本来就有，搜索时不再列一遍。
     pub repeat: bool,
+    /// 捷径右端的淡字（树里有同名的时候写所在位置）。
+    pub note: String,
+    /// 分组小标题：只是几个字，点不了，方向键跳过。
+    pub heading: bool,
 }
 
 impl<K> TreeNode<K> {
     pub fn leaf(key: K, name: impl Into<String>) -> Self {
-        Self { key, name: name.into(), kids: Vec::new(), repeat: false }
+        Self { key, name: name.into(), kids: Vec::new(), repeat: false, note: String::new(), heading: false }
+    }
+
+    /// 分组小标题（也算 repeat：搜索时不列）。
+    pub fn heading(key: K, name: impl Into<String>) -> Self {
+        Self { repeat: true, heading: true, ..Self::leaf(key, name) }
     }
 }
 
@@ -28,6 +37,8 @@ pub struct Row<K> {
     /// 有子项时：是否展开。
     pub fold: Option<bool>,
     pub repeat: bool,
+    pub note: String,
+    pub heading: bool,
 }
 
 fn join(path: &str, name: &str) -> String {
@@ -39,7 +50,7 @@ pub fn visible<K: Clone + Eq + Hash>(roots: &[TreeNode<K>], closed: &HashSet<K>)
     fn walk<K: Clone + Eq + Hash>(nodes: &[TreeNode<K>], closed: &HashSet<K>, path: &str, depth: usize, out: &mut Vec<Row<K>>) {
         for n in nodes {
             let fold = (!n.kids.is_empty()).then(|| !closed.contains(&n.key));
-            out.push(Row { key: n.key.clone(), name: n.name.clone(), path: path.to_string(), depth, fold, repeat: n.repeat });
+            out.push(Row { key: n.key.clone(), name: n.name.clone(), path: path.to_string(), depth, fold, repeat: n.repeat, note: n.note.clone(), heading: n.heading });
             if fold == Some(true) {
                 walk(&n.kids, closed, &join(path, &n.name), depth + 1, out);
             }
@@ -75,8 +86,8 @@ pub enum Move {
 pub fn step<K: Clone + Eq + Hash>(rows: &[Row<K>], closed: &mut HashSet<K>, at: usize, m: Move) -> usize {
     let Some(row) = rows.get(at) else { return 0 };
     match m {
-        Move::Up => at.saturating_sub(1),
-        Move::Down => (at + 1).min(rows.len() - 1),
+        Move::Up => rows[..at].iter().rposition(|r| !r.heading).unwrap_or(at),
+        Move::Down => (at + 1..rows.len()).find(|&i| !rows[i].heading).unwrap_or(at),
         Move::Left if row.fold == Some(true) => {
             closed.insert(row.key.clone());
             at

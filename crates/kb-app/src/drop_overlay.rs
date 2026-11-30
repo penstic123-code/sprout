@@ -1,7 +1,7 @@
 //! 拖文件进窗时的蒙层（ui-redesign.md「导入导出规矩」拖进来）：整窗盖一层桌面色，正中一块托盘，里面一圈虚线，
 //! 竖排：收集盒图标的圆钮、"放进收集盒"、几个文件。只画；什么时候出、松手后去哪归 drop_in.rs。数全在主题 `[ui.import_*]`。
 
-use kb_scene::{draw::{Align, Prim, Rect}, pencil::Pen};
+use kb_scene::{draw::{Align, Rect}, pencil::Pen};
 use kb_theme::Theme;
 use kb_ui::{Icon, Id, Ui};
 

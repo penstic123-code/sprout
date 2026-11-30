@@ -173,12 +173,17 @@ impl<K: Clone + Eq + Hash> TreePopup<K> {
                     for i in first..last {
                         let y = list_r[1] + i as f32 * row_h - top;
                         let r = &rows[i];
+                        if r.heading {
+                            let left = list_r[0] + theme.ui_style("list_item", &[]).padding * d / 2.0;
+                            ui.label([left, y, list_r[2], y + row_h], &r.name, "tree_note");
+                            continue;
+                        }
                         let row = TreeRow {
                             indent: r.depth as f32 * indent,
                             fold: r.fold,
                             icon: icon(&r.key),
                             name: &r.name,
-                            note: if searching || r.repeat { &r.path } else { "" },
+                            note: if searching { &r.path } else { &r.note },
                             selected: current == Some(&r.key),
                             cursor: *cursor == i,
                         };
