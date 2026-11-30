@@ -157,24 +157,6 @@ pub fn seed(engine: &Engine) {
     }
 }
 
-/// 演示库的版本：改了演示内容（比如笔记状态）就加一。
-const VERSION: u32 = 5;
-const MARK: &str = ".kb/demo-version";
-
-/// 默认演示库如果是旧版本生成的（没有版本标记，或版本不对），连笔记带派生数据全清掉重新生成。
-/// 只清库里的东西，留下 settings.toml（模型、整理时间是用户设的）。只对默认演示库调用，用户自己的库不碰。
-pub fn reset_if_stale(folder: &std::path::Path) {
-    let current = std::fs::read_to_string(folder.join(MARK)).ok().and_then(|s| s.trim().parse::<u32>().ok());
-    let Ok(entries) = std::fs::read_dir(folder) else { return };
-    if current == Some(VERSION) {
-        return;
-    }
-    for e in entries.flatten().filter(|e| e.file_name() != "settings.toml") {
-        let p = e.path();
-        let _ = if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
-    }
-}
-
 /// 演示笔记里用到的图（出处见 assets/demo/SOURCE.txt），放进笔记文件夹：`![](cup.png)` 按笔记所在的文件夹找。
 const IMAGES: &[(&str, &[u8])] = &[("cup.png", include_bytes!("../../../assets/demo/cup.png"))];
 
@@ -184,11 +166,4 @@ pub fn images(folder: &std::path::Path) {
     for (name, bytes) in IMAGES {
         std::fs::write(notes.join(name), bytes).expect("写演示图片");
     }
-}
-
-/// 写进演示笔记之后记下版本。
-pub fn mark(folder: &std::path::Path) {
-    let p = folder.join(MARK);
-    let _ = std::fs::create_dir_all(p.parent().expect("有上级目录"));
-    let _ = std::fs::write(p, VERSION.to_string());
 }

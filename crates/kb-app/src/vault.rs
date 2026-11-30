@@ -1,4 +1,4 @@
-//! 打开知识库：命令行给的文件夹，或默认的演示知识库；空的就写进演示笔记。
+//! 打开知识库：命令行给的文件夹，或默认的演示知识库；空的就写进演示笔记。库里已有的东西从不清掉。
 //! 这里是存储和命令层接线的地方（plan.md 2.2：kb-command 不认识 kb-store）。
 
 use std::{path::PathBuf, sync::Arc};
@@ -13,10 +13,6 @@ pub fn default_folder() -> PathBuf {
 }
 
 pub fn open(folder: &std::path::Path) -> (Arc<Vault>, Arc<Engine>) {
-    // 默认演示库是旧版本生成的就重新生成；用户自己指定的库不碰。
-    if folder == default_folder() {
-        crate::demo::reset_if_stale(folder);
-    }
     // 一个库一个主人：kb-mcp 开着这个库就请它让出来，一次性的 kb 命令就等它做完（kb-bridge claim）；另一个程序窗口开着就打不开。
     let vault = Arc::new(kb_bridge::claim(folder).unwrap_or_else(|e| panic!("打不开知识库 {}：{e}", folder.display())));
     let settings = kb_command::Settings::load(Some(folder)).unwrap_or_else(|e| {
@@ -27,7 +23,6 @@ pub fn open(folder: &std::path::Path) -> (Arc<Vault>, Arc<Engine>) {
     if vault.snapshot().nodes.is_empty() {
         crate::demo::seed(&engine);
         crate::demo::images(folder);
-        crate::demo::mark(folder);
     }
     if vault.recovery().is_some() {
         crate::restore::board(&vault, &engine);
