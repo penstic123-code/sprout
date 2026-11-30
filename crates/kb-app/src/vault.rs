@@ -12,7 +12,8 @@ pub fn default_folder() -> PathBuf {
     base.join("knowledge-engine").join("demo-vault")
 }
 
-pub fn open(folder: &std::path::Path) -> (Arc<Vault>, Arc<Engine>) {
+/// `demo`：空库第一次打开时写不写演示笔记（`--empty` 不写）。
+pub fn open(folder: &std::path::Path, demo: bool) -> (Arc<Vault>, Arc<Engine>) {
     // 一个库一个主人：kb-mcp 开着这个库就请它让出来，一次性的 kb 命令就等它做完（kb-bridge claim）；另一个程序窗口开着就打不开。
     let vault = Arc::new(kb_bridge::claim(folder).unwrap_or_else(|e| panic!("打不开知识库 {}：{e}", folder.display())));
     let settings = kb_command::Settings::load(Some(folder)).unwrap_or_else(|e| {
@@ -20,7 +21,7 @@ pub fn open(folder: &std::path::Path) -> (Arc<Vault>, Arc<Engine>) {
         kb_command::Settings::load(None).expect("默认命令层设置")
     });
     let engine = Arc::new(Engine::new(vault.clone(), settings));
-    if vault.snapshot().nodes.is_empty() {
+    if demo && vault.snapshot().nodes.is_empty() {
         crate::demo::seed(&engine);
         crate::demo::images(folder);
     }
