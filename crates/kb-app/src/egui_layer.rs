@@ -77,11 +77,17 @@ fn style(ctx: &egui::Context) {
     });
 }
 
-/// egui 自带字体没有汉字，读系统的微软雅黑（ttc 第 1 号是 "Microsoft YaHei UI"）。
+/// egui 自带字体没有汉字，读系统的中文字体：Windows 是微软雅黑（ttc 第 1 号是 "Microsoft YaHei UI"），
+/// macOS 是苹方（ttc 第 0 号），找不到苹方再试华文黑体。
 fn load_cjk_font(ctx: &egui::Context) {
-    let Ok(bytes) = std::fs::read(r"C:\Windows\Fonts\msyh.ttc") else { return };
+    let candidates: &[(&str, u32)] = if cfg!(windows) {
+        &[(r"C:\Windows\Fonts\msyh.ttc", 1)]
+    } else {
+        &[("/System/Library/Fonts/PingFang.ttc", 0), ("/System/Library/Fonts/STHeiti Medium.ttc", 0), ("/Library/Fonts/Arial Unicode.ttf", 0)]
+    };
+    let Some((bytes, index)) = candidates.iter().find_map(|(path, index)| std::fs::read(path).ok().map(|b| (b, *index))) else { return };
     let mut data = FontData::from_owned(bytes);
-    data.index = 1;
+    data.index = index;
     let mut defs = FontDefinitions::default();
     defs.font_data.insert("yahei".into(), data.into());
     for fam in [FontFamily::Proportional, FontFamily::Monospace] {
