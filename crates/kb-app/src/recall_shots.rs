@@ -46,6 +46,11 @@ pub fn run(c: &Env) {
         let tag = crate::shots::tag(size);
         let mut sh = Shot::new(&theme, size);
         sh.shoot(&mut s, &format!("{tag}-home"), None);
+        // 首页右上 ＋ 的菜单（盖在右栏顶部的按钮上面，点菜单项不能点穿）。
+        sh.click_header(0);
+        sh.shoot(&mut s, &format!("{tag}-home-plus"), None);
+        sh.recall.back();
+        sh.settle(None);
         // 悬停第二个文件夹（日语）：它抬起、右栏换成它的卡。
         let p = sh.folder_center(1);
         sh.settle(p);
