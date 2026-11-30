@@ -67,15 +67,15 @@ Knowledge Engine 程序入口。
 | `src/board_list/place.rs` | 84 | 目录视图的摆放（只算矩形，不画）：右上"白板 \| 目录"（和白板档同一个位置）、它左边放批量操作的那一行、 |
 | `src/board_list/view.rs` | 224 | 目录视图怎么画：树的行用弹层那同一种（kb-ui tree_row），卡用收集盒那张纸（inbox_page/card.rs 托盘的小卡），节头也是树行。 |
 | `src/board_menu.rs` | 47 | 白板上的右键菜单（kb-ui 画，ui-redesign.md「更多 / 右键」）：在指针处出一张浮起的小纸，只放操作（图标 + 名字）： |
-| `src/board_page.rs` | 1170 | 白板页面：白板专属的状态（手势、编辑、拖动预览、工具条、位置栏、线按钮、提议、调色盘、手绘）和它的 `Page` 实现： |
+| `src/board_page.rs` | 1184 | 白板页面：白板专属的状态（手势、编辑、拖动预览、工具条、位置栏、线按钮、提议、调色盘、手绘）和它的 `Page` 实现： |
 | `src/board_picker.rs` | 309 | 选白板的弹层（阅读页、演示白板弹窗、目录视图的"移到…"共用，只有这一份）：这里只管"有哪些白板、怎么成树、预览哪一块"， |
 | `src/board_shots.rs` | 132 | 白板本体的离屏截图（`--shots board` 的 board、style 两个场景）：几个缩放级别 × 两种窗口、级别过渡的中间帧、悬停、选中拖动框选、 |
 | `src/board_status.rs` | 29 | 白板上的一行安静的字（kb-ui 画）：右上缩放百分比。只读状态，不可点，不登记命中表（指针照样给白板）。 |
-| `src/board_steps.rs` | 248 | 白板操作的步骤拼装：界面动作 → 命令层 `batch` 的 steps（纯函数，不碰库、不碰线程）。命令线程（ops.rs）发请求时拼， |
+| `src/board_steps.rs` | 249 | 白板操作的步骤拼装：界面动作 → 命令层 `batch` 的 steps（纯函数，不碰库、不碰线程）。命令线程（ops.rs）发请求时拼， |
 | `src/books.rs` | 228 | 书页位图的来源（design/reading.md 第 1、7 节）：kb-render 的位图缓存遇到 `page:` 开头的 src 就交给这里， |
 | `src/brush_shots.rs` | 132 | 手绘的离屏截图（`kb-app <库> --brush-shots <目录>`，design/ink.md）：每种画笔一笔、形状辅助前后、贴纸和胶带、 |
 | `src/camera.rs` | 326 | 相机（design/map.md「镜头和导航」）：主地图只有一个空间，镜头只会飞。不在地图上的板（演示板、收集盒里的板，kb-domain board.rs `on_map`） |
-| `src/canvas.rs` | 532 | 白板上的点按和编辑：左键按下 / 松开交给手势、拖线连卡、拖进框、拖线弯把手、手柄改大小、建卡、卡片和批注的编辑开始与保存。 |
+| `src/canvas.rs` | 551 | 白板上的点按和编辑：左键按下 / 松开交给手势、拖线连卡、拖进框、拖线弯把手、手柄改大小、建卡、卡片和批注的编辑开始与保存。 |
 | `src/chat/input.rs` | 38 | egui 输入框：聊天栏的消息草稿（密钥框在设置页，settings_page/）。框由 kb-ui 按主题 [ui.input] 画好了， |
 | `src/chat/links.rs` | 85 | 标题自动链接在聊天栏的接线：从快照建匹配规则（标题集合没变就不重建；指纹和建自动机都在后台，不占界面线程），给 kb-ui 当 `Links`， |
 | `src/chat/looking.rs` | 20 | 把"用户正在看什么"告诉命令线程：外部工具（`board_summary`、`kb here`）问的时候主人答得出。只在变了时说一次。 |
@@ -98,7 +98,7 @@ Knowledge Engine 程序入口。
 | `src/drop_overlay.rs` | 46 | 拖文件进窗时的蒙层（ui-redesign.md「导入导出规矩」拖进来）：整窗盖一层桌面色，正中一块托盘，里面一圈虚线， |
 | `src/edge_bar.rs` | 153 | 建议关系线上的悬停按钮（kb-ui 画）：鼠标停在一条建议线上，线的中点出一块小底，里面确认、拒绝两个图标； |
 | `src/edge_note_shots.rs` | 86 | P10 ⑥乙的离屏截图（`kb-app --edge-note-shots <目录>`）：悬停的卡出四个连接点、从连接点拖线（淡墨预览）、 |
-| `src/edit.rs` | 170 | 卡片上的编辑：egui 输入框盖在标题和正文的位置上，跟着平移缩放走。 |
+| `src/edit.rs` | 187 | 卡片上的编辑：egui 输入框盖在标题和正文的位置上，跟着平移缩放走。 |
 | `src/edit_shots.rs` | 92 | 白板编辑记号的离屏截图（`--shots edit`，ui-redesign.md「白板编辑规矩」）：选中一张（选中框 + 八个手柄）、 |
 | `src/egui_layer.rs` | 179 | egui 只做文字输入（architecture.md 第 1 节第 2 条决定）：这里管 egui-winit 的状态（键盘、输入法）、 |
 | `src/fake.rs` | 426 | 假数据，只给性能测试用（`kb-app --fake`）：平时画的是知识库里的真实数据。默认 2000 个节点（`--nodes N` 改数量）分在六个区域（六种色板）。 |
@@ -121,7 +121,7 @@ Knowledge Engine 程序入口。
 | `src/inbox_page/place.rs` | 279 | 收集盒页的摆放：唯一的函数 `places`，输入白板露出来的那块、主题和要摆几样东西，输出每一块的矩形（物理像素，没滚动时的位置）。 |
 | `src/inbox_shots.rs` | 229 | 收集盒页的离屏截图（`kb-app --fake --shots inbox <目录>`，ui-redesign.md「收集盒规矩」，对照样张 `?s=inbox&v=j`）： |
 | `src/ink_pop.rs` | 264 | 白板工具条上方弹出的小纸（kb-ui 画，design/ink.md「工具条」）：已选中的画笔、贴纸、橡皮擦再点一次弹出。 |
-| `src/intents.rs` | 212 | 白板页面各层画完后的意图分发：浮条、右键菜单、底部工具条、建议线按钮、提议按钮、位置栏、搜索浮层、右上角工具条（聚焦、树状图）、聊天栏。 |
+| `src/intents.rs` | 192 | 白板页面各层画完后的意图分发：浮条、右键菜单、底部工具条、建议线按钮、提议按钮、位置栏、搜索浮层、右上角工具条（聚焦、树状图）、聊天栏。 |
 | `src/interact.rs` | 533 | 画布上的鼠标手势（ui-redesign.md「白板编辑规矩」）：单击选中、Shift 加减选、先选中才能拖（拖选中的卡移动整组，吸网格、只拖一张时吸别的卡的边 / 中线； |
 | `src/layer_shots.rs` | 48 | 层次的离屏截图（`kb-app <库> --shots layer <目录>`，design/map.md R5）：两张卡压在一起，乙在甲上面； |
 | `src/layers.rs` | 198 | 叠在页面上的 kb-ui 层：一帧只有一个 kb-ui `Ui`，`run` 是画这一帧的唯一入口（动效开关、建 Ui、画页面、画导航、收尾）； |
@@ -210,7 +210,7 @@ Knowledge Engine 程序入口。
 | `src/study_shots.rs` | 135 | 闪卡复习页的离屏截图（`kb-app --fake --shots cards <目录>` 里的 study 那一份，ui-redesign.md「闪卡规矩」复习那几行， |
 | `src/surface.rs` | 120 | 窗口的画布：一个 wgpu 设备、一个 surface。vello 画到中间纹理，再拷到 surface 上屏 |
 | `src/themes.rs` | 109 | 主题文件在哪、怎么重新加载。层：内置默认 → 磁盘上的 default.toml（开发时改它也立即生效）→ 桌面风格（设置 `[look] style`， |
-| `src/toolbar.rs` | 336 | 白板底部居中的工具条（kb-ui 画，ui-redesign.md「白板」、design/ink.md「工具条」）：一条浮起的纸， |
+| `src/toolbar.rs` | 337 | 白板底部居中的工具条（kb-ui 画，ui-redesign.md「白板」、design/ink.md「工具条」）：一条浮起的纸， |
 | `src/toolbar_shots.rs` | 120 | 白板底部工具条的离屏截图（`kb-app <库> --shots toolbar <目录>`，design/ink.md「工具条」）： |
 | `src/transfer.rs` | 84 | 导入、导出两件后台活在界面上的样子（design/inbox.md 第 5 节、design/export.md、ui-redesign.md「导入导出规矩」）。 |
 | `src/tray.rs` | 490 | 白板托盘（restyle-v3.md 4.3 S2b、ui-redesign.md「白板托盘规矩」）：按 I 或点底部工具条的收集盒钮，从白板露出来那块的底下升起一块纸。 |
@@ -592,11 +592,11 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 
 | 文件 | 行数 | 说明 |
 |---|---|---|
-| `src/anchor.rs` | 71 | 连接点：悬停的卡四边中点（route.rs 的走线就从这四个点出发）各一个小墨点；从点上按下、拖到另一张卡上就连线。 |
+| `src/anchor.rs` | 92 | 连接点：悬停的卡四边中点（route.rs 的走线就从这四个点出发）里，只出指针靠近的那一边的一个小墨点；从点上按下、拖到另一张卡上就连线。 |
 | `src/basis.rs` | 117 | 只随（主题版本、快照版本）变的派生数据：区域和实例的样式覆盖、每个节点的内容槽、层级树、树的配色。 |
-| `src/board.rs` | 636 | 白板这一帧：快照 + 视口 + 主题 → 绘制清单。 |
+| `src/board.rs` | 638 | 白板这一帧：快照 + 视口 + 主题 → 绘制清单。 |
 | `src/board/cards.rs` | 517 | 框和卡这一遍：先画展开的框（框底 / 目录卡的纸交叉淡入淡出、框的名字），再画挑出来的每一项，三条路： |
-| `src/board/comps.rs` | 57 | 组件这一遍（进度、视图、关系白板……）：样子来自主题 [component.<kind>]。 |
+| `src/board/comps.rs` | 60 | 组件这一遍（进度、视图、关系白板……）：样子来自主题 [component.<kind>]。 |
 | `src/board/drawn.rs` | 38 | 这一帧画出来的实例（按 `SpaceView::items` 下标）：连线端点、跟卡笔迹、提议框、连接点都查它。 |
 | `src/board/edges.rs` | 188 | 连线这一遍：当前空间和每个展开的框里的线，两头都是这一帧画出来的矩形。 |
 | `src/board/hits.rs` | 125 | 上一帧画出来、点得到的东西：卡的命中表、卡页脚的功能名和"⋯"、悬停那张卡的连接点、组件里的落点、连线、提议框。 |
@@ -638,7 +638,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/frame.rs` | 281 | 框的两个样子（design/map.md「唯一的判断」；样子全在主题 [frame]）：打开（底板 `open` + 名字 `tab`）和收起（封面 `closed`）。 |
 | `src/glance.rs` | 230 | 远看时的一张卡（restyle-v3.md 2.8，ui-redesign.md「远看规矩」细节档）：中间档、地图档的卡还是它自己—— |
 | `src/highlight.rs` | 16 | 马克笔一笔：压在一行字下面的一道色块，略斜、两头不齐（手划过去的）。 |
-| `src/hit.rs` | 111 | 命中检测：屏幕点、屏幕框落在哪些节点上。按上一帧画出来的矩形查，重叠时后画的在上面（排在后面的赢）。 |
+| `src/hit.rs` | 118 | 命中检测：屏幕点、屏幕框落在哪些节点上。按上一帧画出来的矩形查，重叠时后画的在上面（排在后面的赢）。 |
 | `src/ink/fit.rs` | 79 | 笔迹的采样、平滑、曲线拟合（规则，不画）。拖动时 `push` 按间距取点；抬笔时 `finish` 平滑再简化（Ramer–Douglas–Peucker）， |
 | `src/ink/follow.rs` | 97 | 语义笔迹（规则，不画）：笔迹首尾够近就是一个圈，圈里的卡记成成员；之后卡移动，圈按成员当前位置重建。 |
 | `src/ink/index.rs` | 50 | 笔迹的空间索引：每条笔迹切成线段放进 R 树（世界坐标）。橡皮擦问"这附近有哪几条"， |
@@ -681,7 +681,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/space.rs` | 545 | 嵌套空间（design/space-build.md、design/recursive-expand.md）：快照 → 每个空间的子项、局部 R 树、框的几何、合并连线和纸形。 |
 | `src/surface.rs` | 216 | 面的材质纹样（主题 SurfaceStyle：框皮肤 [frame.look.*] 和卡面 [face.*] 共用这一份）：白板的笔槽、黑板和软木的木框、 |
 | `src/tree.rs` | 83 | 层级和分支（design/space.md 规则 7）：按实例的空间父级（`instance.parent`）算，不看包含关系—— |
-| `src/ui.rs` | 145 | 界面传给白板的临时状态（选中、拖动中的偏移、框选框、正在编辑谁），以及白板回给界面的编辑框位置。 |
+| `src/ui.rs` | 146 | 界面传给白板的临时状态（选中、拖动中的偏移、框选框、正在编辑谁），以及白板回给界面的编辑框位置。 |
 | `src/viewport.rs` | 42 | 视口：平移 + 缩放。世界单位 = 100% 缩放下的逻辑像素；屏幕是物理像素。 |
 | `src/walk.rs` | 244 | 这一帧画什么（design/recursive-expand.md 第 1 节）：从当前空间出发一次遍历，框里的东西读得出就摊开、一层层往里， |
 | `tests/surface.rs` | 29 | 材质纹样在略缩图缩放档的回归测试：验证多尺度八度倍增保留格线纹路且有界。 |
