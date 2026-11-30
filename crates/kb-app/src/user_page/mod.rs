@@ -6,11 +6,12 @@
 //! 版面固定的系统页（日程 `plan`，`UserPages::fixed`）走同一个循环：块不拖不改大小不加不删、没有页底一行，
 //! 改成按住一块里的卡拖（卡跟手浮起，松手落在别的卡的目标上 = 挂到它下面，落在自己那块里 = 那块的落点，落点的认法同白板）；
 //! 点卡不直接打开，交给页面自己的规则（`take_clicked`，日程的点亮一串在 plan_page/）。
-//! 自建页（非固定）：指着一块右上的 ⋯ 开块菜单（menu.rs：显示什么、怎么排、拿掉）；非主页的页名点一下就地改名（rename.rs）；
+//! 自建页（非固定）：页底“加一块”开选面板弹窗（picker.rs）；指着一块右上的 ⋯ 开块菜单（menu.rs：切换内容（同一个弹窗）、拿掉）；非主页的页名点一下就地改名（rename.rs）；
 //! 点进度行 = 聚焦那个组件（交 `Effect::Go`，白板镜头去它所在的区域）；点待确认行的确认 / 不要 = 那行先往右淡出（theme `[motion] row_leave`）、淡完才发命令。
 
 mod arrange;
 mod menu;
+mod picker;
 pub(crate) mod place;
 mod rename;
 pub(crate) mod touch;
@@ -19,7 +20,7 @@ use kb_ui::geom::contains;
 use std::collections::HashMap;
 
 use kb_command::page_template;
-use kb_domain::{Component, Id, Region, RelationKind, Snapshot, view::{Show, View}};
+use kb_domain::{Component, Id, Region, RelationKind, Snapshot, view::{Show, Source, View}};
 use kb_scene::{
     components::{self, BuildCx, Hit},
     draw::{Prim, Rect},
@@ -30,8 +31,10 @@ use kb_ui::{Cursor, Event, Flags, Icon, Ui};
 use serde_json::json;
 
 use arrange::{Box4, Mode};
-use menu::BlockMenu;
+use menu::{BlockMenu, Chosen};
+use picker::{Picked, Picker};
 use place::Places;
+use crate::panel_rows::{self, Material};
 use rename::Rename;
 use touch::{is_blank, ItemMenu, Touch};
 
@@ -105,8 +108,11 @@ pub struct UserPages {
     asked_home: bool,
     /// 点了"新页面"：那时已有的页面；新快照里多出来的那张就打开它。
     asked_new: Option<Vec<Id>>,
-    /// 页底换成"加一块"的几种。
-    adding: bool,
+    /// “加一块”和“切换内容”共用的选面板弹窗（picker.rs）。
+    picker: Picker,
+    /// “闪卡待复习”“最近在读”的原料，和上次要它时的（快照版本、今天）：回到页面、库或日期变了才重新要。
+    pub material: Material,
+    asked_material: Option<(u64, String)>,
     /// 上一帧画出来的：各块的屏幕矩形、指着的那块、组件里点得到的地方、页底各页的 id（点击按它认）。
     blocks: Vec<(Id, Rect)>,
     hover: Option<Id>,
@@ -188,6 +194,51 @@ impl UserPages {
         self.buttons.iter().find(|(n, _)| *n == name).map(|(_, r)| *r)
     }
 
+    /// 开着的块菜单那张纸（截图按它点“切换内容”）。
+    pub fn menu_paper(&self) -> Option<Rect> {
+        self.menu.rect()
+    }
+
+    /// 选面板弹窗上一帧第 i 种那一行（截图按它点）、预览是否还在出。
+    pub fn picker_item(&self, i: usize) -> Option<Rect> {
+        self.picker.item_rect(i)
+    }
+
+    pub fn picker_pending(&self) -> bool {
+        self.picker.pending()
+    }
+
+    /// 页上有靠原料的面板、或选面板弹窗开着，就向命令线程要一份新的。
+    fn ask_material(&mut self, f: &PageIn) {
+        let needs = self.picker.is_open() || self.blocks.iter().any(|(id, _)| f.snap.components.get(id).is_some_and(needs_material));
+        let key = (f.snap.rev, f.today.to_string());
+        if needs && self.asked_material.as_ref() != Some(&key) {
+            self.asked_material = Some(key);
+            self.asks.push(Request::ReadTagged("decks", json!({}), DECKS_TAG));
+            self.asks.push(Request::Reading(None));
+        }
+    }
+
+    /// 确认了弹窗：加一块，或把一块换成这一种（原位原大小，拿掉旧的、加上新的是一个 batch，撤销一步回来）。
+    fn pick(&mut self, picked: Picked, region: Id, snap: &Snapshot, cfg: &kb_command::PageSettings) {
+        let Some(preset) = page_template::presets().get(picked.preset) else { return };
+        let b = &preset.block;
+        let mut add = json!({ "kind": b.kind, "size": b.size, "data": b.data });
+        let mut args = json!({ "page": region });
+        if let Some(old) = picked.block {
+            let Some(c) = snap.components.get(&old) else { return };
+            if let Some(size) = c.size {
+                add["size"] = json!(size.map(|v| v / cfg.grid));
+                add["at"] = json!([0, 1].map(|a| (c.pos[a] - size[a] / 2.0) / cfg.grid));
+            } else {
+                add["at"] = json!([0, 1].map(|a| (c.pos[a] / cfg.grid - b.size[a] / 2.0).max(0.0)));
+            }
+            args["drop"] = json!([old]);
+        }
+        args["add"] = json!([add]);
+        self.asks.push(Request::Page(args));
+    }
+
     /// 正看着的页面（没有就是 None：主页还没建好，或看的那张被删了）。
     fn region<'s>(&mut self, snap: &'s Snapshot) -> Option<&'s Region> {
         if let Some(name) = self.fixed {
@@ -239,8 +290,15 @@ impl UserPages {
         let geo = |scroll: f32, content: f64| place::places(theme, f.area, d, f.cfg.width, content, scroll);
         let content = rects.iter().map(|(_, b)| b[3]).fold(0.0, f64::max);
         let mut p = geo(self.scroll, content);
-        let over = f.input.pointer.filter(|q| ui.top(*q) == COVER && contains(f.area, *q));
-        self.pointer(f, &p, over, &rects);
+        let modal = self.picker.is_open();
+        let over = f.input.pointer.filter(|q| !modal && ui.top(*q) == COVER && contains(f.area, *q));
+        if modal {
+            if f.input.pressed {
+                self.picker.eat(f.input.pointer);
+            }
+        } else {
+            self.pointer(f, &p, over, &rects);
+        }
         // 拖着：手里那块跟着手，落点吸格子，压到的往下推（预览和松手是同一个函数）；固定页拖的是卡，块不动。
         let mut ghost = None;
         if let Some(dr) = self.drag.as_ref().filter(|dr| dr.carrying() && self.fixed.is_none())
@@ -278,8 +336,12 @@ impl UserPages {
         });
         self.menu.frame(ui, theme, d, f.area);
         self.item_menu.frame(ui, theme, d, f.area);
-        self.cursors(ui, f);
-        self.drag.as_ref().is_some_and(|dr| dr.moved) || self.fade.sweep()
+        if !self.picker.is_open() {
+            self.cursors(ui, f);
+        }
+        self.ask_material(f);
+        let previewing = self.picker.frame(ui, f, &self.material);
+        previewing || self.drag.as_ref().is_some_and(|dr| dr.moved) || self.fade.sweep()
     }
 
     /// 往右淡出的待确认行此刻走了多少；走完的这一帧发命令；行已经不在来源里（命令回来了）的收掉。
@@ -596,12 +658,12 @@ impl UserPages {
         }
     }
 
-    /// 页底一行：主页左边"我的页面" + 别的页面 + 新页面；右边"加一块"（点开换成能加的几种 + 收起）。
+    /// 页底一行：主页左边"我的页面" + 别的页面 + 新页面；右边"加一块"（开选面板弹窗）。
     fn row(&mut self, ui: &mut Ui, f: &PageIn, p: &Places, region: &Region, home: bool, pages: &[&Region]) {
         let (theme, d) = (f.theme, f.dpr);
         let row = p.row;
         self.buttons.clear();
-        if home && !self.adding {
+        if home {
             let st = theme.ui_style("user_page_row", &[]);
             let mut out = Vec::new();
             let line = st.title.line(d);
@@ -622,27 +684,22 @@ impl UserPages {
                 self.buttons.push(("new", *r));
             }
         }
-        if self.adding {
-            let presets = page_template::presets();
-            let mut labels: Vec<(&str, bool)> = presets.iter().map(|b| (b.name.as_str(), true)).collect();
-            labels.push(("收起", false));
-            let rs = place::flow(theme, &mut self.measure, row, row[2], &labels, true, d);
-            for (i, r) in rs.iter().enumerate() {
-                if i < presets.len() {
-                    ui.button(id("preset").child(i), *r, Some(Icon::Plus), labels[i].0, Flags::default());
-                } else {
-                    ui.button(id("cancel"), *r, None, labels[i].0, Flags::default());
-                }
-            }
-        } else if let Some(r) = place::flow(theme, &mut self.measure, row, row[2], &[("加一块", true)], true, d).first() {
+        if let Some(r) = place::flow(theme, &mut self.measure, row, row[2], &[("加一块", true)], true, d).first() {
             ui.button(id("add"), *r, Some(Icon::Plus), "加一块", Flags::default());
             self.buttons.push(("add", *r));
         }
     }
 
     /// 这一帧的点击：各页、新页面、加一块、拿掉块、删页面。
-    fn clicks(&mut self, events: &[Event], snap: &Snapshot) {
+    fn clicks(&mut self, events: &[Event], snap: &Snapshot, cfg: &kb_command::PageSettings) {
         let Some(region) = self.region(snap).map(|r| r.id) else { return };
+        // 弹窗开着时点击全归它（底下的钮收不到）。
+        if self.picker.is_open() {
+            if let Some(picked) = self.picker.handle(events) {
+                self.pick(picked, region, snap, cfg);
+            }
+            return;
+        }
         for e in events {
             match *e {
                 Event::Clicked(i) if i == id("new") => {
@@ -654,12 +711,10 @@ impl UserPages {
                         self.touches.push(Touch::Plus { block });
                     }
                 }
-                Event::Clicked(i) if i == id("add") => self.adding = true,
-                Event::Clicked(i) if i == id("cancel") => self.adding = false,
+                Event::Clicked(i) if i == id("add") => self.picker.add(),
                 Event::Clicked(i) if i == id("more") => {
                     if let Some(b) = self.hover {
-                        let view = snap.components.get(&b).and_then(|c| serde_json::from_str::<View>(&c.data).ok());
-                        self.menu.show(b, view.as_ref(), self.more_at);
+                        self.menu.show(b, self.more_at);
                     }
                 }
                 Event::Clicked(i) if i == id("title") => {
@@ -675,18 +730,17 @@ impl UserPages {
                     if let Some(n) = (0..self.chips.len()).find(|n| i == id("page").child(*n)) {
                         (self.current, self.scroll) = (Some(self.chips[n]), 0.0);
                     }
-                    let presets = page_template::presets();
-                    if let Some(n) = (0..presets.len()).find(|n| i == id("preset").child(*n)) {
-                        let b = &presets[n].block;
-                        self.asks.push(Request::Page(json!({ "page": region, "add": [{ "kind": b.kind, "size": b.size, "data": b.data }] })));
-                        self.adding = false;
-                    }
                 }
                 _ => {}
             }
         }
-        if let Some(r) = self.menu.handle(events, region) {
-            self.asks.push(r);
+        match self.menu.handle(events) {
+            Some(Chosen::Switch(block)) => {
+                let now = snap.components.get(&block).and_then(picker::preset_of);
+                self.picker.switch(block, now);
+            }
+            Some(Chosen::Drop(block)) => self.asks.push(Request::Page(json!({ "page": region, "drop": [block] }))),
+            None => {}
         }
         match self.item_menu.handle(events) {
             Some(Ok(t)) => self.touches.push(t),
@@ -706,7 +760,8 @@ impl Overlay for UserPages {
         self.open = false;
         self.drag = None;
         self.card_settle = None;
-        self.adding = false;
+        self.asked_material = None;
+        self.picker.close();
         self.menu.close();
         self.item_menu.close();
     }
@@ -718,9 +773,7 @@ impl Overlay for UserPages {
     }
 
     fn back(&mut self) {
-        if self.item_menu.close() || self.menu.close() {
-        } else if self.adding {
-            self.adding = false;
+        if self.item_menu.close() || self.menu.close() || self.picker.close() {
         } else if self.rename.is_some() {
             self.end_rename(false);
         }
@@ -731,7 +784,7 @@ impl Overlay for UserPages {
     }
 
     fn handle(&mut self, events: &[Event], f: &PageIn) {
-        self.clicks(events, f.snap);
+        self.clicks(events, f.snap, f.cfg);
     }
 
     /// egui 那一趟：改名的输入框。
@@ -751,6 +804,21 @@ impl Overlay for UserPages {
     fn undo(&self) -> bool {
         true
     }
+
+    fn reply(&mut self, name: &str, v: &serde_json::Value, tag: u64) {
+        match name {
+            "decks" if tag == DECKS_TAG => self.material.set_decks(crate::recall_page::Decks::read(v)),
+            "readings" => self.material.set_reading(panel_rows::read_marks(v)),
+            _ => {}
+        }
+    }
+}
+
+/// 页面要 `decks` 时带的标签：闪卡页自己的代号从小往大发（它只认自己那个），这个取不到的值不会撞上。
+const DECKS_TAG: u64 = u64::MAX;
+
+fn needs_material(c: &Component) -> bool {
+    c.kind == kb_domain::view::KIND && serde_json::from_str::<View>(&c.data).is_ok_and(|v| matches!(v.source, Source::Decks | Source::Reading))
 }
 
 

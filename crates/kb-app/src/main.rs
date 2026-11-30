@@ -11,6 +11,8 @@
 
 mod board_act;
 mod board_menu;
+mod board_list;
+mod list_shots;
 mod board_page;
 mod float_bar;
 mod board_status;
@@ -38,6 +40,7 @@ mod page_shots;
 mod page_text;
 mod page_typing;
 mod paint;
+mod panel_rows;
 mod pop_menu;
 mod inbox_page;
 mod inbox_shots;

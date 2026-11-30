@@ -32,9 +32,9 @@ pub fn run(c: &Env) {
     snap.rev = 1;
     let snap = Arc::new(snap);
     let (today_s, settings) = (today.format("%Y-%m-%d").to_string(), crate::vault::default_settings());
-    let mut feeds = crate::views::run(&snap, &settings, &today_s, &[], &Default::default());
+    let mut feeds = crate::views::run(&snap, &settings, &today_s, &Default::default(), &Default::default());
     // 翻到下一页的月历（`Views::step` 做的事：窗口换了就重出数）。
-    let mut next = crate::views::run(&snap, &settings, &today_s, &[], &[(time[0], 1)].into());
+    let mut next = crate::views::run(&snap, &settings, &today_s, &Default::default(), &[(time[0], 1)].into());
     for id in [board, matrix] {
         if let Some(f) = feeds.get_mut(&id) {
             with_goals(Arc::make_mut(f));

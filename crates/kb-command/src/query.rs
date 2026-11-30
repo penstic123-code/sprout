@@ -67,6 +67,15 @@ pub(crate) fn created(id: Id) -> Option<String> {
     Some(at.with_timezone(&chrono::Local).format("%Y-%m-%d").to_string())
 }
 
+/// 这些卡按创建那天（本机日期）各有几张：note_stats 和热力图都用。
+pub(crate) fn per_day(ids: impl Iterator<Item = Id>) -> std::collections::HashMap<String, u64> {
+    let mut out = std::collections::HashMap::new();
+    for d in ids.filter_map(created) {
+        *out.entry(d).or_default() += 1;
+    }
+    out
+}
+
 /// 同类才比；日期和文字都按字面比（ISO 日期字面序就是时间序）。
 fn compare(a: &Value, b: &Value) -> Option<Ordering> {
     match (a, b) {

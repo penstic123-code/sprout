@@ -93,6 +93,9 @@ pub enum Request {
     ActTagged(&'static str, Value, u64),
     /// 个人页的数（只读）：`note_stats` 和 `usage_days` 两个命令的回答，回 Stats。
     Stats,
+    /// 读到哪（design/reading.md 第 3 节）：带 (书, 页码) 就先记下；回全部读过的书（`Read("readings", [{book, position}])`，最近读的在前）。
+    /// 单条写入，不进操作日志、不可撤销。
+    Reading(Option<(Id, u32)>),
     /// 整理布局（力导向）：当前空间 space（None = 根空间）里、这块区域的卡按关系重新排，pinned 的不动。按此刻的快照算，带着它的版本号提交，
     /// 期间库被改过就整次作废（命令层的版本检查），不覆盖别人的改动。
     Arrange { space: Option<Id>, region: Id, pinned: Vec<Id>, spacing: f64 },
@@ -498,6 +501,17 @@ impl Worker {
             },
             Request::Act(name, args) => return Reply::Read(name, self.act(name, args).unwrap_or_default(), 0),
             Request::ActTagged(name, args, tag) => return Reply::Read(name, self.act(name, args).unwrap_or_default(), tag),
+            Request::Reading(mark) => {
+                let store = self.engine.store();
+                if let Some((book, page)) = mark
+                    && let Err(e) = store.set_reading(book, &page.to_string())
+                {
+                    eprintln!("记不下读到哪：{e}");
+                }
+                let list = store.readings().inspect_err(|e| eprintln!("读不出读到哪：{e}")).unwrap_or_default();
+                let list: Vec<Value> = list.into_iter().map(|(book, position)| json!({ "book": book, "position": position })).collect();
+                return Reply::Read("readings", Value::Array(list), 0);
+            }
             Request::Stats => {
                 let ask = |name| self.run(name, json!({})).unwrap_or(Value::Null);
                 return Reply::Stats { notes: ask("note_stats"), usage: ask("usage_days") };
@@ -830,6 +844,37 @@ mod tests {
         h.record(vec!["move".into()]);
         h.typed("e".into(), true);
         assert_eq!(h.undo.len(), 4, "换块、别的动作之后不再并");
+    }
+
+    /// 目录视图搬一批卡到子白板（board_steps.rs `gather_steps`）：都落到目标上、互不压着，一次撤销全回原处。
+    #[test]
+    fn gathering_cards_onto_a_board_is_one_undo() {
+        let dir = std::env::temp_dir().join(format!("kb-app-test-gather-{}", std::process::id()));
+        if dir.exists() {
+            std::fs::remove_dir_all(&dir).unwrap();
+        }
+        let vault = Arc::new(kb_store::Vault::open(&dir).unwrap());
+        let settings = kb_command::Settings::load(None).unwrap();
+        let e = Engine::new(vault.clone(), settings.clone());
+        let u = Ctx::new(Actor::User);
+        let card = |pos: [f64; 2]| {
+            let out = e.exec("batch", json!({ "commands": crate::board_steps::create(&vault.snapshot(), settings.space.geometry(), pos, None, None, None, None) }), &u).unwrap();
+            id(&out["results"][1], "instance")
+        };
+        let cards = [card([0.0, 0.0]), card([600.0, 0.0])];
+        let steps = crate::board_steps::frame_steps(&vault.snapshot(), settings.space.geometry(), &[], None, None, [0.0, 900.0]);
+        let out = e.exec("batch", json!({ "commands": steps }), &u).unwrap();
+        let frame = id(&out["results"][1], "instance");
+        let before = vault.snapshot().instances.clone();
+        let to = kb_domain::board::Space::Frame { region: inst(&vault.snapshot(), frame).region, frame };
+        let steps = crate::board_steps::gather_steps(&vault.snapshot(), &settings, &cards.into_iter().chain([frame]).collect(), to);
+        assert_eq!(steps.len(), 2, "目标框自己不挪");
+        let out = e.exec("batch", json!({ "commands": steps }), &u).unwrap();
+        let moved = vault.snapshot();
+        assert!(cards.iter().all(|c| inst(&moved, *c).parent == Some(frame)));
+        assert_ne!(inst(&moved, cards[0]).pos, inst(&moved, cards[1]).pos);
+        e.exec("undo", json!({ "op": out["op"] }), &u).unwrap();
+        assert_eq!(vault.snapshot().instances, before);
     }
 
     /// 新建的卡没写就删（Discard）：卡没了，撤销栈里"建"那一项也拿掉（不留一项撤了看不见变化的）；

@@ -328,8 +328,8 @@ impl Store for Vault {
         self.read(|c| excerpt_index::of_book(c, book).map_err(fail))
     }
 
-    fn reading(&self, book: Id) -> Res<Option<String>> {
-        self.read(|c| reading::get(c, book).map_err(fail))
+    fn readings(&self) -> Res<Vec<(Id, String)>> {
+        self.read(|c| reading::all(c).map_err(fail))
     }
 
     fn set_reading(&self, book: Id, position: &str) -> Res<()> {

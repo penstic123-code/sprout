@@ -8,7 +8,7 @@ use chrono::{Days, NaiveDate};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::{clock::today, command::*, query::created};
+use crate::{clock::today, command::*, query::per_day};
 
 pub struct NoteStats;
 
@@ -35,12 +35,7 @@ impl Command for NoteStats {
         let days = a.days.unwrap_or(cx.settings.stats.days).max(1);
         let snap = cx.snap;
         let live: HashSet<_> = snap.nodes.values().filter(|n| !n.status.retired()).map(|n| n.id).collect();
-        let mut per_day: HashMap<String, u64> = HashMap::new();
-        for id in &live {
-            if let Some(d) = created(*id) {
-                *per_day.entry(d).or_default() += 1;
-            }
-        }
+        let per_day = per_day(live.iter().copied());
         let now = today();
         let end = NaiveDate::parse_from_str(&now, "%Y-%m-%d").map_err(|e| e.to_string())?;
         let count = |d: NaiveDate| per_day.get(&d.format("%Y-%m-%d").to_string()).copied().unwrap_or(0);

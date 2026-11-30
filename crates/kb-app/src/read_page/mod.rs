@@ -129,6 +129,7 @@ impl ReadPage {
         self.shelf.front = Some(book);
         self.board = snap.region_named(&b.title).and_then(|r| snap.instances.iter().find(|i| i.region == r.id)).map(|i| i.node);
         self.reading = Some(Reading::new(b));
+        self.out.push(Request::Reading(None));
     }
 
     /// 回跳（reading.md 第 4 节）：读着书时打开这本书的一张摘录卡 = 书滚到原文、那一笔重写一遍。不是这本书的摘录返回 false（照常打开）。
@@ -380,6 +381,11 @@ impl Overlay for ReadPage {
 
     /// 命令线程的回答：刚摘的卡记下，等它上了白板镜头对过去；点了"注"的立即打开批注。
     fn reply(&mut self, name: &str, v: &serde_json::Value, _tag: u64) {
+        if name == "readings"
+            && let Some(r) = self.reading.as_mut()
+        {
+            r.resume(crate::panel_rows::read_marks(v).iter().find(|(book, _)| *book == r.book.id).map(|m| m.1));
+        }
         if name == "excerpt"
             && let Some(id) = v["id"].as_str().and_then(|s| s.parse().ok())
         {

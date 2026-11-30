@@ -22,16 +22,19 @@ pub fn cards(snap: &Snapshot, frame: Option<Id>, row: f64) -> Vec<Card> {
     // 哪些实例里面还放着东西：扫一遍记下来，不每张卡都扫全部实例。
     let parents: HashSet<Id> = snap.instances.iter().filter_map(|i| i.parent).collect();
     let mut order: Vec<_> = inside.iter().map(|i| (i.pos, i)).collect();
+    reading_order(&mut order, row);
+    order.iter().map(|(_, i)| Card { inst: i.id, node: i.node, inner: parents.contains(&i.id) }).collect()
+}
+
+/// 把（中心位置, 东西）排成读的顺序；目录视图的卡（board_list/data.rs）也按它排。
+pub fn reading_order<T>(order: &mut [([f64; 2], T)], row: f64) {
     order.sort_by(|a, b| a.0[1].total_cmp(&b.0[1]));
     // 一行从最上面那张开始，中心低出 row 以内的都归这一行；行里按左右排。
-    let mut out = Vec::with_capacity(order.len());
     let mut start = 0;
     while start < order.len() {
         let top = order[start].0[1];
         let end = start + order[start..].iter().take_while(|(p, _)| p[1] - top <= row).count();
         order[start..end].sort_by(|a, b| a.0[0].total_cmp(&b.0[0]));
-        out.extend(order[start..end].iter().map(|(_, i)| Card { inst: i.id, node: i.node, inner: parents.contains(&i.id) }));
         start = end;
     }
-    out
 }

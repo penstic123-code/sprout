@@ -1949,6 +1949,46 @@ fill    = "$desk"
 stroke  = { color = "$clear", width = 0 }
 opacity = 1
 scale   = 1
+# 白板页"目录"档（kb-app board_list/）。board_list：size = [左边树宽, 节头高]，padding = 页边，band = 卡之间的空；卡是 [ui.inbox_card_tray]，size 就是格子的最小宽和高。
+[ui.board_list]
+size    = [240, 36]
+padding = "$s28"
+band    = "$s14"
+# 右上"白板 | 目录"的大小，样子用 [ui.segmented]。
+[ui.board_list_switch]
+size    = [144, 32]
+# 树垫的那张纸。
+[ui.board_list_tree]
+radius  = "$r_m"
+padding = "$s8"
+fill    = "$panel"
+elev    = "card"
+stroke  = { color = "$clear", width = 0 }
+opacity = 1
+# 批量操作：size = 一颗钮，padding = 钮之间的空；board_list_count 的 size 宽 = "已选 N 张"占多宽。
+[ui.board_list_act]
+size    = [128, 32]
+padding = "$s8"
+[ui.board_list_count]
+size    = [84, 0]
+padding = 0
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+# 卡上指着才出的"在白板上看"：size = 钮，padding = 它和勾选框离卡边。
+[ui.board_list_go]
+size    = [108, 30]
+padding = "$s8"
+# 拖卡时跟着指针的小签：padding = 离指针多远，band = 按下后挪过多远才算拖。
+[ui.board_list_drag]
+size    = [72, 32]
+radius  = "$r_ctl"
+padding = "$s12"
+band    = 6
+fill    = "$face"
+elev    = "float"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
 # 阅读页目录用的浮纸：padding 是纸边的空。
 [ui.chat_target_list]
 size    = [0, 260]
@@ -2338,6 +2378,27 @@ size    = [0, 32]
 padding = "$s8"
 title   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
+# 选面板弹窗（kb-app user_page/picker.rs，“加一块”和“切换内容”共用）：遮罩用 tree_veil；纸 size 是宽高、padding 纸边、band 左列和预览台的缝；
+# 左列 size 是列宽和右下确认钮的高；预览台 padding 是四周的空，band 是预览最多放到几倍（页面单位 → 逻辑像素）。
+[ui.panel_picker]
+size    = [960, 580]
+radius  = "$r_l"
+padding = "$s16"
+band    = "$s16"
+fill    = "$panel"
+elev    = "float"
+stroke  = { color = "$clear", width = 0 }
+[ui.panel_picker_list]
+size    = [168, 34]
+fill    = "$clear"
+stroke  = { color = "$clear", width = 0 }
+[ui.panel_picker_stage]
+radius  = "$r_s"
+padding = "$s24"
+fill    = "$inset"
+band    = 1.6
+stroke  = { color = "$clear", width = 0 }
+
 # 建议关系线上的悬停按钮：一块小底（edge_actions，padding 是底边到按钮、两个按钮之间的空隙），里面确认、拒绝两个图标。
 [ui.edge_actions]
 size    = [0, 0]
