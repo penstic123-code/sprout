@@ -262,6 +262,7 @@ impl BoardPage {
                 match tool {
                     InkTool::Text => self.create_at(cx, pos, Some(TEXT), None),
                     InkTool::Board => self.create_board_at(cx, pos),
+                    InkTool::Sheet => self.create_sheet_at(cx, pos),
                     _ => {
                         let style = self.toolbar.card_style(cx.theme);
                         self.create_at(cx, pos, None, style);
@@ -429,6 +430,24 @@ impl BoardPage {
         let (here, at) = (l.stage.camera.here(), l.stage.view.to_screen(pos).map(|v| v as f32));
         let into = Self::frame_at(cx, at, &HashSet::new()).or(here);
         cx.out.send(Request::Frame { ids: Vec::new(), here, into, at: pos });
+    }
+
+    /// 工具条的"表格"放置工具：在点击位置 pos 新建一个可编辑表格组件（3 列 × 2 行，点格子即改、点 + 加行列），落在展开的框里就进那个框，和卡片同一个判断。
+    pub fn create_sheet_at(&mut self, cx: &mut Cx, pos: [f64; 2]) {
+        let Some(l) = cx.live.as_deref_mut() else { return };
+        let (here, at) = (l.stage.camera.here(), l.stage.view.to_screen(pos).map(|v| v as f32));
+        let into = Self::frame_at(cx, at, &HashSet::new()).or(here);
+        let mut args = serde_json::json!({
+            "title": "新表格",
+            "pos": pos,
+            "add_cols": [{ "label": "列 1" }, { "label": "列 2" }, { "label": "列 3" }],
+            "add_rows": [{ "cells": {} }, { "cells": {} }],
+        });
+        match into {
+            Some(f) => args["parent"] = serde_json::json!(f),
+            None => args["region"] = cx.snap.region_at(None, pos).map_or_else(|| serde_json::json!("main"), |r| serde_json::json!(r)),
+        }
+        cx.out.send(Request::Act("update_sheet", args));
     }
 
     /// 新建一张卡（N、底部工具条的"卡片"钮）：用工具条当前的卡面（toolbar.rs `card_style`），落在光标处（光标不在白板上——比如在工具条上——就在白板露出来的中间），

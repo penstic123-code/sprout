@@ -194,7 +194,7 @@ impl Interact {
         }
         // 区域名压在卡上面（名字最后画）：点到名字就是区域。
         let name = board.index().name_at(pf);
-        let hit = name.or_else(|| board.index().top(pf));
+        let hit = name.or_else(|| board.index().top(pf)).or_else(|| board.index().comp_at(pf));
         // 线的把手和线本身在卡外才算（线压在卡下面），但优先于展开框的空白背景（线画在框背景之上）。
         let handle = board.hits().edges.handle_at(pf).filter(|l| {
             hit.is_none() && (board.lod() == Lod::Card || self.selected_edge.as_ref().is_some_and(|k| k.is(board.hits().edges.relation(l))))

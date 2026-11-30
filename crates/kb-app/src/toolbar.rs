@@ -30,7 +30,7 @@ const POPS: [InkTool; 3] = [InkTool::Brush, InkTool::Deco, InkTool::Eraser];
 /// "⋯"里的工具（顺序就是菜单顺序），带它在 `[toolbar] tags` 里的键；橡皮擦已移出到主条画笔旁。
 const MORE: [(InkTool, Icon, &str); 2] = [(InkTool::Deco, Icon::Deco, "deco"), (InkTool::Lasso, Icon::Lasso, "lasso")];
 /// 竖线前的八颗、后的三颗（钮名就是 `[toolbar] tags` 的键，也是 kb-ui id）。
-const TOOLS: [&str; 8] = ["select", "brush", "eraser", "text", "card", "board", "sheet", "image"];
+const TOOLS: [&str; 8] = ["select", "card", "brush", "eraser", "text", "board", "sheet", "image"];
 const TAIL: [&str; 3] = ["inbox", "undo", "more"];
 /// 便签卡面：新建时还要带上新建便签的颜色（[global] sticky），和以前的便签钮一样黄。
 const STICKY: &str = "sticky";
@@ -43,8 +43,6 @@ pub enum Intent {
 }
 
 pub enum Act {
-    /// 在当前白板新建一个可编辑表格卡片。
-    Sheet,
     /// 选附件（图片 / 音视频 / Markdown / PDF / CSV）直接放上当前白板。
     Attach,
     /// 叫出 / 收起白板托盘（同快捷键 I）。
@@ -204,16 +202,16 @@ impl Toolbar {
         };
         let on = |t: InkTool| Flags { selected: sk.tool == t, disabled: false };
         ui.tool_button(id("select"), at(0), Icon::Pointer, "toolbar_tool", "toolbar_tint", on(InkTool::Select));
-        let sample_box = centered(at(1), ui.size("icon"));
+        let sample_box = centered(at(2), ui.size("icon"));
         let brush = sample(theme, &sk.brush, sk.color.as_deref(), sk.pen.size(&sk.brush, theme), sk.pen.alpha(&sk.brush, theme), sample_box, d, 0);
-        ui.stroke_button(id("brush"), at(1), "toolbar_tool", brush, on(InkTool::Brush));
-        ui.icon_button_as(id("eraser"), at(2), Icon::Eraser, "toolbar_tool", on(InkTool::Eraser));
-        ui.icon_button_as(id("text"), at(3), Icon::Text, "toolbar_tool", on(InkTool::Text));
+        ui.stroke_button(id("brush"), at(2), "toolbar_tool", brush, on(InkTool::Brush));
+        ui.icon_button_as(id("eraser"), at(3), Icon::Eraser, "toolbar_tool", on(InkTool::Eraser));
+        ui.icon_button_as(id("text"), at(4), Icon::Text, "toolbar_tool", on(InkTool::Text));
         let fill = self.card_fill(theme);
-        self.card_at = at(4);
-        ui.filled_button(id("card"), at(4), Icon::Card, "toolbar_tool", Some(fill), Flags { selected: self.cards.is_some() || sk.tool == InkTool::Card, disabled: false });
+        self.card_at = at(1);
+        ui.filled_button(id("card"), at(1), Icon::Card, "toolbar_tool", Some(fill), Flags { selected: self.cards.is_some() || sk.tool == InkTool::Card, disabled: false });
         ui.icon_button_as(id("board"), at(5), Icon::Board, "toolbar_tool", on(InkTool::Board));
-        ui.icon_button_as(id("sheet"), at(6), Icon::Rows, "toolbar_tool", Flags::default());
+        ui.icon_button_as(id("sheet"), at(6), Icon::Rows, "toolbar_tool", on(InkTool::Sheet));
         ui.icon_button_as(id("image"), at(7), Icon::Clip, "toolbar_tool", Flags::default());
         let x = at(tools)[0] - rule / 2.0 - pad / 2.0;
         ui.divider([x, r[1] + pad * 2.0, x, r[3] - pad * 2.0]);
@@ -307,6 +305,9 @@ impl Toolbar {
                 if i == id("board") {
                     return Some(self.pick(InkTool::Board, sk));
                 }
+                if i == id("sheet") {
+                    return Some(self.pick(InkTool::Sheet, sk));
+                }
                 if i == id("select") {
                     return Some(self.pick(InkTool::Select, sk));
                 }
@@ -324,7 +325,7 @@ impl Toolbar {
                 if let Some(k) = (0..MORE.len()).find(|&k| i == id("more").child(k)) {
                     return Some(self.pick(MORE[k].0, sk));
                 }
-                let act = [("sheet", Act::Sheet), ("image", Act::Attach), ("inbox", Act::Tray), ("undo", Act::Undo)];
+                let act = [("image", Act::Attach), ("inbox", Act::Tray), ("undo", Act::Undo)];
                 if let Some((_, it)) = act.into_iter().find(|(n, _)| i == id(n)) {
                     self.dismiss();
                     return Some(Intent::Board(it));

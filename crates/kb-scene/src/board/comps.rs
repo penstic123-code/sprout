@@ -17,8 +17,8 @@ use crate::{
 /// 组件在画序里的位置：给命中用。
 #[derive(Default)]
 pub struct Over {
-    /// （屏幕矩形，画它之前画了几张卡）。
-    pub covers: Vec<(Rect, usize)>,
+    /// （组件 id，屏幕矩形，画它之前画了几张卡）。
+    pub covers: Vec<(kb_domain::Id, Rect, usize)>,
     /// 每个组件在 `pills` 里的段：（段尾下标，画它之前画了几张卡），按 pills 的顺序。
     pub spans: Vec<(usize, usize)>,
 }
@@ -34,7 +34,10 @@ pub fn paint(cx: &Cx, shown: &Shown, laid: &Laid, items: &mut Vec<Prim>, pills: 
     let layer = |id: &kb_domain::Id| snap.instances[sp.items[sp.at[id]].inst].layer();
     let mut put = Vec::new();
     for (c, comp, place) in comps {
-        let (pos, k) = (place.map(comp.pos), cx.zoom as f32 * dpr * place.scale() as f32);
+        // 拖动中的组件按预览位置画（和卡同一份 `ui.drag`：当前空间里的世界位移）。
+        let d = ui.drag.filter(|(ids, _)| ids.contains(&c.id)).map_or([0.0, 0.0], |(_, d)| d);
+        let at_pos = place.map(comp.pos);
+        let (pos, k) = ([at_pos[0] + d[0], at_pos[1] + d[1]], cx.zoom as f32 * dpr * place.scale() as f32);
         let [w, h] = c.size.map(|v| v * k / 2.0);
         let at = cx.view.to_screen(pos).map(|v| v as f32);
         let rect = [at[0] - w, at[1] - h, at[0] + w, at[1] + h];
@@ -46,7 +49,7 @@ pub fn paint(cx: &Cx, shown: &Shown, laid: &Laid, items: &mut Vec<Prim>, pills: 
         let bx = BuildCx { theme, rect, k, dpr, seed: c.id.seed(), id: c.id, feed, lift: ui.lift, grip: false, leave: &[], pointer: ui.cursor, reserve: 0.0 };
         let mut out = Vec::new();
         c.comp.paint(&bx, &mut out, pills);
-        over.covers.push((rect, rank));
+        over.covers.push((c.id, rect, rank));
         over.spans.push((pills.len(), rank));
         put.push((laid.start.get(rank).copied().unwrap_or(items.len()), out));
     }

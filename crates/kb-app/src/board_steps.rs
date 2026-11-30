@@ -181,15 +181,16 @@ pub fn drop_moves(snap: &Snapshot, geometry: kb_layout::space::Geometry, ids: &[
     // 严格落在使用者松手的世界位置（换算进目标空间 into）：不做反向避让弹射，避免拖到白板边缘时被弹飞到另一头；
     // 若超出框边，由命令层 hold_still 只向该侧平滑扩大白板。
     // 拿起来的一律放到最上面（"z": "top"，和移动同一步、同一次撤销）；一起拿的按原来的上下顺序放，彼此叠的次序不变。
-    let mut picked: Vec<&Instance> = snap.instances.iter().filter(|i| ids.contains(&i.id)).collect();
-    picked.sort_unstable_by(|a, b| kb_domain::layer_cmp(a.layer(), b.layer()));
+    // 组件和卡一样拿（`move` 命令认组件 id）：位置和父级字段同名，一起按 (z, id) 序排。
+    let mut picked: Vec<((f64, Id), Id, Option<Id>, [f64; 2])> = snap.instances.iter().map(|i| (i.layer(), i.id, i.parent, i.pos)).chain(snap.components.values().map(|c| (c.layer(), c.id, c.parent, c.pos))).filter(|p| ids.contains(&p.1)).collect();
+    picked.sort_unstable_by(|a, b| kb_domain::layer_cmp(a.0, b.0));
     picked
         .into_iter()
-        .map(|i| {
-            let p = spaces.convert(i.parent, here, i.pos);
+        .map(|(_, id, parent, pos)| {
+            let p = spaces.convert(parent, here, pos);
             let pos = spaces.convert(here, into, [p[0] + delta[0], p[1] + delta[1]]);
-            let mut args = json!({ "instance": i.id, "pos": pos, "z": "top" });
-            if i.parent != into {
+            let mut args = json!({ "instance": id, "pos": pos, "z": "top" });
+            if parent != into {
                 args["parent"] = into.map_or_else(|| json!("root"), |f| json!(f));
             }
             json!({ "name": "move", "args": args })
