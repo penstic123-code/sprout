@@ -1,7 +1,7 @@
 //! 导入、导出的进度行（ui-redesign.md「导入导出规矩」）：顶行下面一行。清点中、跑着（"导入 n / 总数"、细进度条、×）、
 //! 等确认（来源里按种类有多少、导入 / 取消）、做完的结果（新增、跳过、失败、查看、×）、出错（一句原因、×）。
 //! 收集盒、书架和设置页导出一节跑着的那一态共用这一个画法；这一行上的点击也只在这里认（`clicks`）。
-//! 数在主题 `[ui.import_row]` `[ui.import_track]` `[ui.import_bar]`。
+//! 数在主题 `[ui.import_row]` `[ui.import_track]` `[ui.import_bar]` `[ui.import_go]`。
 
 use kb_import::Counts;
 use kb_scene::draw::{Prim, Rect};
@@ -20,7 +20,7 @@ pub struct In<'a> {
     pub phase: &'a Phase,
     /// 动词："导入" / "导出"。
     pub verb: &'a str,
-    /// 这一行主要那颗钮（确认的"导入"、结果的"查看"）和关掉那颗（取消、×）的 id。
+    /// 这一行主要那颗钮（确认的"开始导入"、结果的"查看"）和关掉那颗（取消、×）的 id。
     pub go: Id,
     pub stop: Id,
     /// 靠右排（设置页的值在右边）还是靠左排（收集盒）。
@@ -74,9 +74,10 @@ pub fn frame(ui: &mut Ui, r: Rect, p: &In) {
         }
         Phase::Confirm(asked) => {
             let cancel = word(r[2]);
-            let go = word(cancel[0] - pad);
+            let (x1, own) = (cancel[0] - pad, ui.size("import_go"));
+            let go = [x1 - own[0], cy - own[1] / 2.0, x1, cy + own[1] / 2.0];
             text(ui, go[0], &contents(&asked.counts));
-            ui.button_as(p.go, go, Some(Icon::Check), "导入", "button", Flags { selected: false, disabled: !asked.counts.any() });
+            ui.button_as(p.go, go, Some(Icon::Check), "开始导入", "button", Flags { selected: false, disabled: !asked.counts.any() });
             ui.button_as(p.stop, cancel, None, "取消", "button", Flags::default());
         }
         Phase::Imported(outcome) => {

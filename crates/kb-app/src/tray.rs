@@ -139,7 +139,7 @@ fn in_board(snap: &Snapshot, region: Id, frame: Option<Id>) -> impl Iterator<Ite
 }
 
 /// 从快照里取出某块收集盒白板里的所有子卡，转成托盘可展示、可单张拖出的 `Item` 列表。
-fn items_in_board(snap: &Snapshot, region: Id, frame: Option<Id>, placed: &HashSet<Id>) -> Vec<Item> {
+fn items_in_board(snap: &Snapshot, region: Id, frame: Option<Id>, placed: &HashSet<Id>, chars: usize) -> Vec<Item> {
     let mut seen = HashSet::new();
     let mut out = Vec::new();
     for inst in in_board(snap, region, frame) {
@@ -147,11 +147,8 @@ fn items_in_board(snap: &Snapshot, region: Id, frame: Option<Id>, placed: &HashS
             continue;
         }
         let Some(node) = snap.nodes.get(&inst.node) else { continue };
-        let text: String = node
-            .body
-            .lines()
-            .map(str::trim)
-            .filter(|l| !l.is_empty() && !l.starts_with("!["))
+        let text: String = kb_domain::markdown::lead_lines(&node.body, chars, |l| !l.starts_with("!["))
+            .into_iter()
             .take(3)
             .collect::<Vec<_>>()
             .join("\n");
@@ -311,7 +308,7 @@ impl Tray {
         let (whats, layouts_owned): (Vec<What<'_>>, Vec<card::Layout>) = if let Some(exp) = &self.expanded {
             let bkey = BoardRowKey { rev: f.snap.rev, theme: theme.version, dpr: d.to_bits(), region: exp.region, frame: exp.frame, placed: self.placed.len() };
             if self.board_cards.as_ref().is_none_or(|(k, ..)| *k != bkey) {
-                let items = items_in_board(f.snap, exp.region, exp.frame, &self.placed);
+                let items = items_in_board(f.snap, exp.region, exp.frame, &self.placed, f.settings.inbox.text_chars);
                 let layouts = items.iter().map(|it| card::layout(theme, &mut self.measure, &What::Card(it), cw, d, true)).collect();
                 self.board_cards = Some((bkey, items, layouts));
             }

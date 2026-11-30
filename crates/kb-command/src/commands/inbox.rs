@@ -6,7 +6,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use kb_domain::{excerpt, prop, Id, RelationKind, Snapshot, Status};
+use kb_domain::{excerpt, markdown, prop, Id, RelationKind, Snapshot, Status};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -73,9 +73,9 @@ fn item(cx: &Cx, id: Id, chars: usize) -> Value {
     json!({ "id": id, "title": n.title, "kind": n.kind, "status": n.status.word(), "ts": ts(id), "text": text, "file": file, "dest": dest })
 }
 
-/// 一张卡面上的正文头几行（去掉附件那一行，最多 chars 个字）和附件名；目录视图的卡（kb-app board_list/）也用它。
+/// 一张卡面上的正文头几行（去掉附件那一行和标题记号，最多 chars 个字）和附件名；目录视图的卡（kb-app board_list/）也用它。
 pub fn card_face(body: &str, chars: usize) -> (String, Option<&str>) {
-    let text = body.lines().map(str::trim).filter(|l| !l.is_empty() && !l.contains("../files/")).collect::<Vec<_>>().join(" ").chars().take(chars).collect();
+    let text = markdown::lead_lines(body, chars, |l| !l.contains("../files/")).join(" ").chars().take(chars).collect();
     let file = body.split("../files/").nth(1).and_then(|s| s.split([')', ' ', '\n']).next()).filter(|s| !s.is_empty());
     (text, file)
 }

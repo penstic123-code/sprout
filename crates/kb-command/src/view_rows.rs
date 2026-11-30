@@ -159,7 +159,7 @@ fn rows_of(snap: &Snapshot, view: &View, settings: &Settings, q: &Query, today: 
                     mapped.push(key);
                 }
             }
-            let columns: Vec<&String> = if view.columns.is_empty() { mine.iter().map(|(k, _)| k).collect() } else { view.columns.iter().collect() };
+            let columns: Vec<&String> = if view.columns.is_empty() { mine.iter().map(|(k, _)| k).filter(|k| !prop::internal(k)).collect() } else { view.columns.iter().collect() };
             for key in columns.into_iter().chain(extra.clone()) {
                 if !mapped.contains(&key.as_str()) && !props.iter().any(|(k, _)| k == key) {
                     if let Some(raw) = prop::get(mine, key) {

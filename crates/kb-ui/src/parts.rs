@@ -20,7 +20,7 @@ pub const PARTS: &[&str] = &[
     "crumb_current", "divider", "edge_actions", "edge_button", "edge_reason", "enter_btn", "export_dot",
     "export_open", "float_bar", "float_btn", "float_cap", "float_cap_hover",
     "float_dot", "float_glyph", "float_item", "hit", "pop", "color_dot", "color_dot_hover", "hit_row", "icon", "icon_button", "import_bar",
-    "import_dash", "import_hint", "import_orb", "import_orb_icon", "import_row", "import_title", "import_track", "import_tray",
+    "import_dash", "import_go", "import_hint", "import_orb", "import_orb_icon", "import_row", "import_title", "import_track", "import_tray",
     "import_veil", "inbox", "inbox_all", "inbox_board", "inbox_board_tray", "inbox_box", "inbox_box_label", "inbox_cab", "inbox_card", "inbox_card_hover",
     "inbox_card_tray", "inbox_cols", "inbox_day", "inbox_dest", "inbox_dot", "inbox_drawer", "inbox_face", "inbox_fly",
     "inbox_label", "inbox_last", "inbox_last_row", "inbox_meta", "inbox_photo", "inbox_photo_tray", "inbox_play",
