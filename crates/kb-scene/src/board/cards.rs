@@ -142,7 +142,7 @@ impl Cards {
         laid
     }
 
-    /// 展开的框：框身、名字（缩放放大不再自动进入子空间，仅通过进入按钮进入）。
+    /// 展开的框：框身、名字（缩放只管远近，不进出）。
     fn opened(&mut self, cx: &Cx, shown: &Shown, body: &[f32], drawn: &mut Drawn, layers: &mut Layers, laid: &mut Laid) {
         // 聚焦态下隐去母白板与所有展开的子白板框身/底色，只保留聚焦圈里的卡片与缩略白板。
         if cx.ui.focus.is_some() {

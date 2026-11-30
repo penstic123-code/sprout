@@ -60,7 +60,7 @@ Knowledge Engine 程序入口。
 | `src/bench_map.rs` | 347 | "一张大地图"的基准（design/map.md 第 10 节）：`kb-app <库> --bench --map [--map-shots <目录>]`，离屏、不开窗口。 |
 | `src/bench_pages.rs` | 50 | 基准的"盖页"一段：盖在白板上的页（主页、日程、收集盒、目录 + 卡片流、闪卡）各装一份大数据，来回滚 `shots::PAN_FRAMES` 帧， |
 | `src/bend_shots.rs` | 76 | bend 包的离屏截图（`kb-app --bend-shots <目录>`，design/line-bend.md）：一条线弯之前（鼠标在中点出把手）、 |
-| `src/board_act.rs` | 116 | 白板上对选中物的操作（浮条"⋯"和右键菜单共用这一份清单和这一处执行）：连线、类型（点开列主题 `[float_bar] kinds`，选一个写 `patch kind`，选中的几张一次撤销；卡页脚的功能名也开同一张）、复制、锁定、闪卡、聚焦、树状图、播放、删除，卡多"打开"，区域和文件夹多"进入"；留白档（`Act::Pad`）只有浮条"⋯"里有。 |
+| `src/board_act.rs` | 116 | 白板上对选中物的操作（浮条"⋯"和右键菜单共用这一份清单和这一处执行）：连线、类型（点开列主题 `[float_bar] kinds`，选一个写 `patch kind`，选中的几张一次撤销；卡页脚的功能名也开同一张）、复制、锁定、闪卡、聚焦、树状图、播放、删除，卡多"打开"；留白档（`Act::Pad`）只有浮条"⋯"里有。 |
 | `src/board_bar.rs` | 83 | 白板右上角的状态句，聚焦时下面多一行：返回、层数、关系筛选（新建便签在底部工具条，toolbar.rs）。 |
 | `src/board_list/data.rs` | 91 | 目录视图右边列什么（纯函数，不画东西）：所选白板和它下面的子白板各一节，节和左边那棵树一一对应、同一个顺序 |
 | `src/board_list/mod.rs` | 260 | 白板页的"目录"档（design/space.md「第三种视图：目录 + 卡片流」）：左边白板树，右边所选白板的卡按子白板分节。 |
@@ -102,7 +102,7 @@ Knowledge Engine 程序入口。
 | `src/edit_shots.rs` | 92 | 白板编辑记号的离屏截图（`--shots edit`，ui-redesign.md「白板编辑规矩」）：选中一张（选中框 + 八个手柄）、 |
 | `src/egui_layer.rs` | 179 | egui 只做文字输入（architecture.md 第 1 节第 2 条决定）：这里管 egui-winit 的状态（键盘、输入法）、 |
 | `src/fake.rs` | 425 | 假数据，只给性能测试用（`kb-app --fake`）：平时画的是知识库里的真实数据。默认 2000 个节点（`--nodes N` 改数量）分在六个区域（六种色板）。 |
-| `src/float_bar/enter.rs` | 15 | 角上的圆钮（ui-redesign.md「打开 / 进入」：钮 30px，离角 10px）：聚焦看的卡右上角的"展开"（focus_view.rs）。 |
+| `src/float_bar/enter.rs` | 15 | 角上的圆钮（钮 30px，离角 10px）：聚焦看的卡右上角的"展开"（focus_view.rs）。 |
 | `src/float_bar/mod.rs` | 602 | 两级浮条（kb-ui 画，ui-redesign.md「白板编辑规矩」浮条、预览）：选中物上方的一排图标钮，钮上画着当前值。 |
 | `src/float_bar/options.rs` | 192 | 浮条每颗钮对应的一组选项（数据）：一级钮有哪几颗、点开后列哪些选项、每个选项写什么（`PatchEdit`）和胶囊长什么样（一张样卡的样式）。 |
 | `src/float_bar/panel.rs` | 54 | 卡面 / 子白板风格面板的摆法：上面一组选项格（卡面按列数换行，风格单行排），下面按需放一行颜色（调色板 + 可选自选色入口）。 |
@@ -677,7 +677,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/tree.rs` | 83 | 层级和分支（design/space.md 规则 7）：按实例的空间父级（`instance.parent`）算，不看包含关系—— |
 | `src/ui.rs` | 145 | 界面传给白板的临时状态（选中、拖动中的偏移、框选框、正在编辑谁），以及白板回给界面的编辑框位置。 |
 | `src/viewport.rs` | 42 | 视口：平移 + 缩放。世界单位 = 100% 缩放下的逻辑像素；屏幕是物理像素。 |
-| `src/walk.rs` | 222 | 这一帧画什么（design/recursive-expand.md 第 1 节）：从当前空间出发一次遍历，框里的东西读得出就摊开、一层层往里， |
+| `src/walk.rs` | 243 | 这一帧画什么（design/recursive-expand.md 第 1 节）：从当前空间出发一次遍历，框里的东西读得出就摊开、一层层往里， |
 | `tests/surface.rs` | 29 | 材质纹样在略缩图缩放档的回归测试：验证多尺度八度倍增保留格线纹路且有界。 |
 
 ## kb-settings

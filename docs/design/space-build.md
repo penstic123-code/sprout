@@ -46,9 +46,8 @@
 
 1. 当前空间的 R 树按视口查出可见的框。
 2. 从当前空间出发一次遍历，挑出这一帧画什么（kb-scene `walk.rs`）：框里的卡标题读得出（`[lod] read`，带回差 `band`），而且总数不超过 `[frame] budget`，就展开、一层层往里，否则收起。规则见 [recursive-expand.md](recursive-expand.md) 第 1 节。
-3. 某个框盖满视口 → `Frame` 报"进入"；在当前框里缩到它放得下以下（带回差）→ 报"退出"。kb-app 换坐标系，画面不跳。缩放进入和双击进入是同一个换算。 缩到最远（`[view] zoom_min`）还在框里，也报退出；最远时不报进入，免得极大的框一退一进来回跳。
-4. 连线：当前空间的合并线，加每个展开框里面的线；两头都是这一帧画出来的矩形。每个子项按条数只留前几条（设置），悬停显示全部；粗细表示条数，不写数字，`budget.rs` 的格子聚合和 `[edge.bundle]` 的数字退役。
-5. 标题屏幕字号小于 `[lod] tiny` 的卡只画后台备好的纸形，不合并样式、不走 `NodeView::paint`（没整理过的平铺库缩到全景时）。同一个数，不另设。平铺一万张时这一步每帧仍要摆一万个矩形；perf-gate 加一段平铺一万张的全景平移，过不了门槛就报回来，不在这里打补丁（真正的解是整理长出枢纽）。
+3. 连线：当前空间的合并线，加每个展开框里面的线；两头都是这一帧画出来的矩形。每个子项按条数只留前几条（设置），悬停显示全部；粗细表示条数，不写数字，`budget.rs` 的格子聚合和 `[edge.bundle]` 的数字退役。
+4. 标题屏幕字号小于 `[lod] tiny` 的卡只画后台备好的纸形，不合并样式、不走 `NodeView::paint`（没整理过的平铺库缩到全景时）。同一个数，不另设。平铺一万张时这一步每帧仍要摆一万个矩形；perf-gate 加一段平铺一万张的全景平移，过不了门槛就报回来，不在这里打补丁（真正的解是整理长出枢纽）。
 
 每一层按自己的有效缩放（缩放 × 累积比例）定标签级 / 卡片级；点级退出白板。
 
@@ -57,7 +56,7 @@
 ### 动效
 
 - 展开 / 收起：kb-motion `[motion] unfold`；叠着的纸从卡后散开、落到子项的位置（每个子项一个位移过渡，和聚焦的 `shift` 同一种）。
-- 进出框：kb-app 用 kb-motion 驱动视口（不自己插值），到位后换坐标系。
+- 点名字飞过去：kb-app 用 kb-motion 驱动视口（不自己插值），见 map.md 第 5 节。
 - 树状图切换：当时的实现（树状图的排版取用和父子线两个文件）已在提交 8fa95c68 里删掉，main 上现在没有这条界面。
 
 ### 相机（kb-app）
@@ -71,7 +70,7 @@
 | `instance.parent` + 局部 `pos` | 写入线程，只经命令：`move` / `place` 带 `parent`、`follow`（每次规划后）、`settle`（打开时、每日整理）、整理排布；外部删卡时 `external.rs` 改挂到上一层 | 后台重建 `Spaces`（快照版本变了时） | SQLite `instance`，不变 |
 | 包含关系 | 命令（`accept` 主题、`connect`、`follow` 反向） | `follow`（规划时）、kb-ai `pivot_map.rs`（整理时） | frontmatter `children`，不变 |
 | `Spaces`（外框、变换、R 树、合并线、纸形） | 后台线程（`background.rs`），换快照 / 主题时 | 界面线程每帧只读；旧的送回后台释放 | 不存 |
-| 展开状态、展开动画、面包屑路径、视口 | 界面线程 | 界面线程 | 不存 |
+| 展开状态、展开动画、位置栏、视口 | 界面线程 | 界面线程 | 不存 |
 | 树状图位置 | 后台（同聚焦排布） | 界面线程 | 不存 |
 | 白板上的提议 | 整理写 `Block::Proposal` | kb-app 每帧把待确认的交给白板 | SQLite `block`；加"已拒绝"状态（serde 默认值，旧数据照读） |
 | 连线批注 | `connect` 带说明 | 白板画线中间的小字 | frontmatter 关系条目加可选 `note` |
@@ -79,7 +78,7 @@
 
 笔迹和组件的 `parent` 是框的实例 id，坐标是那个空间的局部坐标；换空间（框被删或合并、跟卡的笔迹的成员搬了家）时由 kb-command `nest.rs` 同一次操作里改挂并换算。笔迹不撑框：框的大小只看里面的卡，框里最后一张卡被拖出去以后，里面的笔迹要等再放卡进去才看得见。
 
-主题：删 `[map]`、`[map.label.*]`、`[state.deep]`、`[edge.bundle]` 的数字（`default.toml` 和 `styles/` 里的 bauhaus、blueprint、ink）；加 `[frame]`（展开字号和回差、进入覆盖比例、框和标签的皮肤、叠纸、收起形态 A / B）、`[motion] unfold`。主题里不另开 `[space]`：几何和合并线数在设置的 `[space]`，样子和看得清的门槛在主题的 `[frame]`。依赖：kb-command 加 kb-layout（`scripts/check-deps.ps1:21` 白名单、`kb-command/Cargo.toml` 注释、architecture.md 2.1 表）。
+主题：删 `[map]`、`[map.label.*]`、`[state.deep]`、`[edge.bundle]` 的数字（`default.toml` 和 `styles/` 里的 bauhaus、blueprint、ink）；加 `[frame]`（展开字号和回差、框和标签的皮肤、叠纸、收起形态 A / B）、`[motion] unfold`。主题里不另开 `[space]`：几何和合并线数在设置的 `[space]`，样子和看得清的门槛在主题的 `[frame]`。依赖：kb-command 加 kb-layout（`scripts/check-deps.ps1:21` 白名单、`kb-command/Cargo.toml` 注释、architecture.md 2.1 表）。
 
 撤销：`follow` 和补框的位置会在同一次操作里改到别的卡、拖进框会改枢纽卡的笔记，之后再撤更早的操作更容易碰上"对象已被后来的操作改过"（`undo.rs`）而被拒。接受这个代价，记在 [decisions.md](../decisions.md)。
 

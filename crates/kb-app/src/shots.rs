@@ -123,7 +123,7 @@ impl<'a> Shooter<'a> {
         books
     }
 
-    /// 一个当场建缓存的舞台（离屏不挂后台线程）：画帧、相机、进出框都走 Stage，和窗口同一份步骤。
+    /// 一个当场建缓存的舞台（离屏不挂后台线程）：画帧、相机都走 Stage，和窗口同一份步骤。
     pub fn stage(view: Viewport) -> Stage {
         Stage::new(Board::new(crate::vault::default_space()), view)
     }

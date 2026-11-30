@@ -1,5 +1,5 @@
 //! 空间几何（design/space-build.md「框的几何」）：从里往外算每个框的外框，和"子 → 父"的坐标变换。
-//! 纯函数：输入只有实例的位置、尺寸和设置里的槽，不看主题。kb-command 放卡、kb-scene 画框、kb-app 进出框调的是同一份，
+//! 纯函数：输入只有实例的位置、尺寸和设置里的槽，不看主题。kb-command 放卡、kb-scene 画框、kb-app 换坐标调的是同一份，
 //! 所以"框多大"、"框里的点在外面哪"、"往上有哪几层"各只有一种答案。框的外框每次现算、不存。
 
 use std::collections::HashMap;
@@ -116,7 +116,7 @@ pub struct Spaces {
 const DEPTH: usize = 64;
 
 /// 框里的局部点 `p` → 父级坐标。`origin` 是框里落在框中心的那一点，`pos` 是框中心在父级里的位置，`scale` 是子 → 父的比例。
-/// 全程序只有这一份公式：画框、进出框换坐标系、放卡都从这里换算。
+/// 全程序只有这一份公式：画框、换坐标系、放卡都从这里换算。
 pub fn up(origin: [f64; 2], pos: [f64; 2], scale: f64, p: [f64; 2]) -> [f64; 2] {
     [pos[0] + (p[0] - origin[0]) * scale, pos[1] + (p[1] - origin[1]) * scale]
 }

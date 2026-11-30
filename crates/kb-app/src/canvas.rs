@@ -210,7 +210,7 @@ impl BoardPage {
         }
     }
 
-    /// 回车：只选中一张卡片时打开它；白板仅通过进入按钮进入子空间。
+    /// 回车：只选中一张卡片时打开它；区域没有"进入"，回车不动它。
     pub fn open_selected(&mut self, cx: &mut Cx) {
         let (Some(&inst), 1) = (self.gesture.selected.iter().next(), self.gesture.selected.len()) else { return };
         if !cx.live.as_ref().is_some_and(|l| l.stage.board.is_frame(inst)) {

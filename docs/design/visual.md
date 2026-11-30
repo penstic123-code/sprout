@@ -134,14 +134,14 @@ selection = "#3b6cf633"
 
 ## 5.2c 框的皮肤和背景
 
-- 区域样式三种（B1）：`[frame]` 本身是浅槽，`[frame.look.outline]` 只有边线（区域色深一档）、`[frame.look.none]` 只剩名字；退役的 rule / tag / noline 退回 `[frame]`。区域名和收起的框的样子由 [map.md](map.md) 取代（施工中）。
+- 区域样式三种（B1）：`[frame]` 本身是浅槽，`[frame.look.outline]` 只有边线（区域色深一档）、`[frame.look.none]` 只剩名字；退役的 rule / tag / noline 退回 `[frame]`。区域名和收起的框的样子见 [map.md](map.md)。
 - 框的样子 = `[frame]` → 框皮肤 `[frame.look.<名>]`（只写不同的字段，加载时合好）→ 枢纽卡实例覆盖里的 `frame`、`tint`/`fill`，由 `Theme::frame_for` 合并，kb-scene `looks.rs` 缓存。
 - 默认四种：细线（`[frame]` 本身）、`rule` 粗栏线、`tag` 纸签、`noline` 无线。
 - 背景不是皮肤：纸色 = `tint` + `fill = @soft`，无背景 = `fill = $clear`，三种距离下都只画边线和字。
 
 ## 5.3 语义缩放：一个形状，三组参数
 
-> 档位的样子以 [ui-redesign.md](ui-redesign.md)「远看规矩」为准：缩小原样 → 只剩居中标题（屏上至少 12 px，不画淡墨条）→ 地图档（由 [map.md](map.md) 取代（施工中））。下面"按屏上大小切档、带回差"的机制不变，阈值换成屏上字号（restyle-v3.md 第 5 节第 5 条）；`[lod] greek / tiny` 的淡墨条不再用。
+> 档位的样子以 [ui-redesign.md](ui-redesign.md)「远看规矩」为准：缩小原样 → 只剩居中标题（屏上至少 12 px，不画淡墨条）→ 地图档（见 [map.md](map.md)）。下面"按屏上大小切档、带回差"的机制不变，阈值换成屏上字号（restyle-v3.md 第 5 节第 5 条）；`[lod] greek / tiny` 的淡墨条不再用。
 
 点、标签、卡片不是三种东西，是同一个圆角矩形在三组参数之间插值。`Style` 里的每个字段（尺寸、圆角、颜色、文字透明度）都能插值，所以点变卡片就是一次数值过渡，在原地发生。
 
@@ -157,7 +157,7 @@ selection = "#3b6cf633"
 - **满版照片**：`sheet::photo`（裁到圆角 → `Prim::Image` 铺满居中裁）。编辑页的照片左右各出血 `[ui.page_print] bleed`、圆角 `radius`。
 - **字距**：`draw::Text.tracking`（em），kb-render 交给 parley 的 `LetterSpacing`、排版缓存的键带上它；量字的三处都用同一个值：kb-scene `measure.rs` 的估宽每个字加 `tracking` 个字号，kb-ui 的 `Measure::width` 和 kb-text `Measurer::width` 都多一个 `tracking` 参数。字体（自带 + 用户加的）由 `kb_text::fonts::install` 开窗前装一次，画字、量字、编辑页拿到同一批。
 - **图标**：`kb-scene/src/doodle.rs` 画干净的墨线（`Prim::Line`，圆头圆角），路径按图标边长放大，线宽是调用方给的屏幕像素（界面图标 `[ui.icon] stroke = $w_ico` × dpr），不随图标大小变。
-- **透明度层**：`Prim::Layer { clip, alpha, transform }` / `Unlayer`（vello `push_layer`），给子白板进出的交叉淡化和拖起的整块半透明用。
+- **透明度层**：`Prim::Layer { clip, alpha, transform }` / `Unlayer`（vello `push_layer`），给拖起的整块半透明用。
 - 纸纹（`Tile::Paper`）卡和纸都不再铺，渲染器的纹理留给闪卡封纸；`NodeStyle.grain` / 框的 `grain` 已删（cleanup10）。
 
 ## 按层级显示
@@ -200,7 +200,7 @@ selection = "#3b6cf633"
 - 每个可见元素有一个稳定 key（节点实例 id、控件路径）。每帧算出目标样式，`kb-motion` 把当前值按主题里的过渡推向目标；没有变化的元素不占时间。
 - 状态切换（悬停、选中……）、LOD 切换、位置变化、出现消失都是"目标样式变了"，没有单独的动画代码。
 - 有动画在跑才持续重绘，静止时不刷新。
-- 时长和曲线以 [ui-redesign.md](ui-redesign.md)「材质系统」的三档时长、三条曲线为准（上面 `[motion]` 的旧时长作废，子白板进出由 [map.md](map.md) 取代（施工中））。
+- 时长和曲线以 [ui-redesign.md](ui-redesign.md)「材质系统」的三档时长、三条曲线为准（上面 `[motion]` 的旧时长作废）。
 - 系统设置了"减少动态效果"时，所有时长按 0 处理。Windows 读"显示动画"设置（`kb-app/src/os_motion.rs`），每帧读一次，传给白板和各块 kb-ui 状态。
 
 ## 8.4 视觉方向

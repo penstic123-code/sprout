@@ -1,4 +1,4 @@
-//! 角上的圆钮（ui-redesign.md「打开 / 进入」：钮 30px，离角 10px）：聚焦看的卡右上角的"展开"（focus_view.rs）。
+//! 角上的圆钮（钮 30px，离角 10px）：聚焦看的卡右上角的"展开"（focus_view.rs）。
 //! 大小和离角都在主题 `[ui.enter_btn]`（size 是钮，padding 是离角）。
 
 use kb_scene::draw::Rect;
