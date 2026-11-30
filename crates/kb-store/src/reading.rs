@@ -2,10 +2,13 @@
 //! 权威表但丢了无妨（只是回到第一页）；写在写入线程上，读走只读连接；不进操作日志、不可撤销。
 
 use kb_domain::Id;
-use rusqlite::{params, Connection, OptionalExtension, Result};
+use rusqlite::{params, Connection, Result};
 
-pub fn get(c: &Connection, book: Id) -> Result<Option<String>> {
-    c.prepare_cached("SELECT position FROM reading WHERE book=?1")?.query_row([book.to_string()], |r| r.get(0)).optional()
+/// 全部读过的书，最近记的在前。书的 id 认不出的行跳过。
+pub fn all(c: &Connection) -> Result<Vec<(Id, String)>> {
+    let mut q = c.prepare_cached("SELECT book, position FROM reading ORDER BY at DESC, rowid DESC")?;
+    let rows = q.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+    rows.filter_map(|r| r.map(|(book, at)| book.parse().ok().map(|id| (id, at))).transpose()).collect()
 }
 
 /// `at` 是 UTC 文本，写入时盖章。

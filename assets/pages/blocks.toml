@@ -1,5 +1,4 @@
 # 页面的几种面板，按这里的顺序列：“加一块”和块菜单“切换内容”的选单都只读这一份（kb-app user_page/picker.rs）。
-# 页面底下"加一块"能选的几种：只保留最常用的几块，放出来就有内容。
 [[block]]
 name = "最近卡片"
 kind = "view"
@@ -29,6 +28,18 @@ name = "热力图"
 kind = "view"
 size = [24, 7]
 data = { title = "热力图", show = "heatmap" }
+
+[[block]]
+name = "闪卡待复习"
+kind = "view"
+size = [15, 8]
+data = { title = "闪卡待复习", show = "bars", source = "decks" }
+
+[[block]]
+name = "最近在读"
+kind = "view"
+size = [15, 8]
+data = { title = "最近在读", show = "bars", source = "reading", limit = 5 }
 
 # 画法的名字：每种 view::Show 一行。
 [shows]

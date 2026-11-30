@@ -64,7 +64,7 @@ pub enum Span {
 
 pub const SPANS: [&str; 3] = ["month", "week", "day"];
 
-/// 行从哪来（design/views.md「另外两种来源」）：卡、进度组件、待确认的整理提议。后两种不走查询，行的字段见各自的出行函数。
+/// 行从哪来（design/views.md「另外几种来源」）：卡、进度组件、待确认的整理提议、有到期卡的卡包、最近在读的书。只有卡走查询。
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Source {
@@ -72,9 +72,13 @@ pub enum Source {
     Cards,
     Progress,
     Waiting,
+    /// 今天有到期卡的卡包（页面的“闪卡待复习”）。
+    Decks,
+    /// 读过的书，最近读的在前（页面的“最近在读”）。
+    Reading,
 }
 
-pub const SOURCES: [Source; 3] = [Source::Cards, Source::Progress, Source::Waiting];
+pub const SOURCES: [Source; 5] = [Source::Cards, Source::Progress, Source::Waiting, Source::Decks, Source::Reading];
 
 impl Source {
     /// 序列化名，也是命令参数的取值。
@@ -83,17 +87,20 @@ impl Source {
             Source::Cards => "cards",
             Source::Progress => "progress",
             Source::Waiting => "waiting",
+            Source::Decks => "decks",
+            Source::Reading => "reading",
         }
     }
 }
 
 impl Source {
-    /// 这种来源的行能用哪些画法画（块的 ⋯ 菜单只列这些）：卡来源不出 bars / proposals 的行，进度只配列表、表格、条，待确认只配列表、提议。
+    /// 这种来源的行能用哪些画法画（块的 ⋯ 菜单只列这些）：卡来源不出 bars / proposals 的行，进度只配列表、表格、条，待确认只配列表、提议，卡包和在读只配条（点一行的去处只有条画法认）。
     pub fn fits(self, show: Show) -> bool {
         match self {
             Source::Cards => !matches!(show, Show::Bars | Show::Proposals),
             Source::Progress => matches!(show, Show::List | Show::Table | Show::Bars),
             Source::Waiting => matches!(show, Show::List | Show::Proposals),
+            Source::Decks | Source::Reading => show == Show::Bars,
         }
     }
 }
@@ -150,6 +157,16 @@ impl View {
     pub fn summary(&self, cards: usize) -> String {
         format!("「{}」{} {cards} 张卡", self.title, self.show.key())
     }
+}
+
+/// 不在快照里的原料（库在命令线程那边），由 kb-app 递给出数函数：待确认提议、到期卡包的行、在读书的行。
+#[derive(Clone, Debug, Default)]
+pub struct Given {
+    pub waiting: std::sync::Arc<[Pending]>,
+    /// `decks` 来源的行：`id` 是卡包（`Id(0)` = 未分类）。
+    pub due: std::sync::Arc<[Row]>,
+    /// `reading` 来源的行：`id` 是书卡。
+    pub reading: std::sync::Arc<[Row]>,
 }
 
 /// 视图出的一行：一张卡。`props` 先是规范字段（due、done……，值取自卡上对应名字的属性，缺就不在），再是列。

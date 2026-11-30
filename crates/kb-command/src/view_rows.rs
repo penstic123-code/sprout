@@ -5,18 +5,18 @@ use kb_domain::prop::{self, key_ok, value, Cond, Op, Query};
 use std::collections::HashMap;
 
 use kb_domain::progress::{self, Progress};
-use kb_domain::view::{Chip, Clock, Day, Feed, Heat, Pending, Row, Show, Source, View};
+use kb_domain::view::{Chip, Clock, Day, Feed, Given, Heat, Row, Show, Source, View};
 use kb_domain::{Id, Snapshot};
 
 use crate::{goals::{pick, Goals}, query, view_window, Settings};
 
 /// `today` 同 `query::run`：调用方给，规则里不读时钟。`waiting` 是还没点的整理提议（库在命令线程那边，快照里没有，调用方递来），只有 `waiting` 来源读它。
-pub fn rows(snap: &Snapshot, view: &View, settings: &Settings, today: &str, waiting: &[Pending]) -> Result<Vec<Row>, String> {
-    rows_in(snap, view, settings, today, waiting, None)
+pub fn rows(snap: &Snapshot, view: &View, settings: &Settings, today: &str, given: &Given) -> Result<Vec<Row>, String> {
+    rows_in(snap, view, settings, today, given, None)
 }
 
 /// 同 `rows`；`window` 是日历、时间线翻到的那几天：只留 `due` 落在这几天里的卡（日期窗口，kb-command view_window.rs）。
-fn rows_in(snap: &Snapshot, view: &View, settings: &Settings, today: &str, waiting: &[Pending], window: Option<&Clock>) -> Result<Vec<Row>, String> {
+fn rows_in(snap: &Snapshot, view: &View, settings: &Settings, today: &str, given: &Given, window: Option<&Clock>) -> Result<Vec<Row>, String> {
     match view.source {
         Source::Cards => {
             let mut q = query::resolve(settings, view.query.view.as_deref(), view.query.query.clone())?;
@@ -29,7 +29,9 @@ fn rows_in(snap: &Snapshot, view: &View, settings: &Settings, today: &str, waiti
             rows_of(snap, view, settings, &q, today)
         }
         Source::Progress => Ok(progress_rows(snap, view, settings)),
-        Source::Waiting => Ok(limit(waiting.iter().map(|w| Row { id: w.message, title: w.label.clone(), index: Some(w.index), ..Row::default() }).collect(), view)),
+        Source::Waiting => Ok(limit(given.waiting.iter().map(|w| Row { id: w.message, title: w.label.clone(), index: Some(w.index), ..Row::default() }).collect(), view)),
+        Source::Decks => Ok(limit(given.due.to_vec(), view)),
+        Source::Reading => Ok(limit(given.reading.to_vec(), view)),
     }
 }
 
@@ -56,12 +58,12 @@ fn progress_rows(snap: &Snapshot, view: &View, settings: &Settings) -> Vec<Row> 
 
 /// 后台出数的一整份：行、表格的列、字段名对照、拖进来要写的属性。
 /// `offset`：日历、时间线翻了几页（0 = 今天所在那页，界面状态）。
-pub fn feed(snap: &Snapshot, view: &View, settings: &Settings, today: &str, waiting: &[Pending], offset: i32) -> Result<Feed, String> {
+pub fn feed(snap: &Snapshot, view: &View, settings: &Settings, today: &str, given: &Given, offset: i32) -> Result<Feed, String> {
     let q = query::resolve(settings, view.query.view.as_deref(), view.query.query.clone())?;
     let clock = view_window::clock(view, today, offset, settings.view.week_start);
     // 热力图只数天数，不出行（一万张卡不必抄一万行标题）。
     let heat = if view.show == Show::Heatmap { Some(heat(snap, &q, settings, today)?) } else { None };
-    let rows = if heat.is_some() { Vec::new() } else { rows_in(snap, view, settings, today, waiting, clock.as_ref())? };
+    let rows = if heat.is_some() { Vec::new() } else { rows_in(snap, view, settings, today, given, clock.as_ref())? };
     let columns = if view.columns.is_empty() {
         let mut seen: Vec<String> = Vec::new();
         for (k, _) in rows.iter().flat_map(|r| &r.props) {

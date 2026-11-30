@@ -94,6 +94,8 @@ pub enum Opens {
     Inbox,
     /// 日程页（系统页 `plan`，plan_page/）：同主页盖在白板露出来的那块上。
     Plan,
+    /// 直接开始复习这个卡包（None = 未分类；主页“闪卡待复习”）：导航亮“闪卡”。
+    Study(Option<Id>),
     /// 聊天里点的白板上的一张卡（预览标题）：回白板、镜头跳到它。
     Jump(Id),
     /// 聊天里点的嵌入白板（一块区域）：回白板、镜头对准它。
@@ -154,6 +156,7 @@ impl Nav {
         let row = match what {
             Opens::Jump(_) | Opens::Focus(_) | Opens::Demo(_) => Opens::Page(BOARD),
             Opens::Book(_) => Opens::Read,
+            Opens::Study(_) => Opens::Cards,
             w if w.is_place() => w,
             _ => return,
         };

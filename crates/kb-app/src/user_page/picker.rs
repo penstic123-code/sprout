@@ -1,22 +1,22 @@
-//! 选面板的弹窗（design/views.md「页面」）：“加一块”和块菜单“切换内容”是同一个。居中一张纸，左边一列面板种类
+//! 选面板的弹窗（design/views.md「主页面板」）：“加一块”和块菜单“切换内容”是同一个。居中一张纸，左边一列面板种类
 //! （`assets/pages/blocks.toml`，唯一一份清单），右边用真实数据大图预览指着选中的那种，右下一颗确认钮。
 //! 点纸外、Esc 关掉。这里只管选；加和换怎么写进库在 mod.rs。样子和尺寸在 `[ui.panel_picker*]`，摆放只有 `place`。
-//! 预览的行在后台线程上出（一万张卡是一遍线性扫描），换了选中、快照或日期才重出。
+//! 预览的行在后台线程上出（一万张卡是一遍线性扫描），换了选中、快照、日期或面板原料才重出。弹层的出现和消失走全程序那一份 `Ui::pop`。
 
 use kb_command::page_template;
-use kb_domain::{Component, Id, view::{Feed, View}};
+use kb_domain::{Component, Id, view::{Feed, Show, Source, View}};
 use kb_scene::{components::{self, BuildCx}, draw::Rect};
 use kb_theme::Theme;
 use kb_ui::{Event, Flags, Icon, Ui, geom::contains};
 
-use crate::{background::Keyed, overlays::PageIn};
+use crate::{background::Keyed, overlays::PageIn, panel_rows::Material};
 
 fn id(name: &str) -> kb_ui::Id {
     kb_ui::Id::new("panel_picker").part(name)
 }
 
-/// 快照版本、选中第几种、今天。
-type Key = (u64, usize, String);
+/// 快照版本、面板原料代号、选中第几种、今天。
+type Key = (u64, u64, usize, String);
 
 struct Open {
     /// 要换内容的那一块和它现在是第几种；None = 加一块。
@@ -27,10 +27,9 @@ struct Open {
 #[derive(Default)]
 pub struct Picker {
     open: Option<Open>,
-    /// 上一帧画出来的纸、各种类的行、确认钮（点它外面就关；截图按它点）。
+    /// 上一帧画出来的纸（点它外面就关）、各种类的行（截图按它点）。
     paper: Option<Rect>,
     items: Vec<Rect>,
-    confirm: Option<Rect>,
     work: Keyed<Key, Option<Feed>>,
     asked: Option<Key>,
     shown: Option<(Key, Option<Feed>)>,
@@ -42,20 +41,26 @@ pub struct Picked {
     pub preset: usize,
 }
 
-/// 组件现在是清单里的第几种（种类相同，视图再比画法）；清单里没有的（旧的“全部卡片”也按画法认）是 None。
-pub fn preset_of(c: &Component) -> Option<usize> {
-    let show = |v: &serde_json::Value| v["show"].as_str().map(str::to_string);
-    let mine = serde_json::from_str(&c.data).ok().and_then(|v| show(&v));
-    page_template::presets().iter().position(|p| p.block.kind == c.kind && (c.kind != kb_domain::view::KIND || show(&p.block.data) == mine))
+/// 视图看的是什么：画法和行的来源（同一种画法可以配不同来源）。
+fn looks(data: &str) -> Option<(Show, Source)> {
+    serde_json::from_str::<View>(data).ok().map(|v| (v.show, v.source))
 }
 
-/// 清单项的图标按画法认；不是视图的是一般的加号。
+/// 组件现在是清单里的第几种（种类相同，视图再比画法和来源）；清单里没有的（旧的“全部卡片”、学习进度）是 None。
+pub fn preset_of(c: &Component) -> Option<usize> {
+    let mine = looks(&c.data);
+    page_template::presets().iter().position(|p| p.block.kind == c.kind && (c.kind != kb_domain::view::KIND || looks(&p.block.data.to_string()) == mine))
+}
+
+/// 清单项的图标按画法和来源认；不是视图的（手填表格）是笔。
 fn icon(b: &page_template::Block) -> Icon {
-    match b.data["show"].as_str() {
-        Some("gallery") => Icon::History,
-        Some("todo") => Icon::Check,
-        Some("calendar") => Icon::Plan,
-        Some("heatmap") => Icon::Focus,
+    match looks(&b.data.to_string()) {
+        Some((_, Source::Decks)) => Icon::Cards,
+        Some((_, Source::Reading)) => Icon::Book,
+        Some((Show::Gallery, _)) => Icon::History,
+        Some((Show::Todo, _)) => Icon::Check,
+        Some((Show::Calendar, _)) => Icon::Plan,
+        Some((Show::Heatmap, _)) => Icon::Focus,
         _ => Icon::Pen,
     }
 }
@@ -91,7 +96,7 @@ impl Picker {
 
     /// 关掉；返回原来开没开着（Esc 顺序用）。
     pub fn close(&mut self) -> bool {
-        (self.paper, self.confirm) = (None, None);
+        self.paper = None;
         self.items.clear();
         self.open.take().is_some()
     }
@@ -105,7 +110,7 @@ impl Picker {
         }
     }
 
-    /// 上一帧第 i 种那一行、确认钮（截图按它点）。
+    /// 上一帧第 i 种那一行（截图按它点）。
     pub fn item_rect(&self, i: usize) -> Option<Rect> {
         self.items.get(i).copied()
     }
@@ -116,42 +121,44 @@ impl Picker {
     }
 
     /// 画一帧；返回还要不要接着画（等后台的预览）。
-    pub fn frame(&mut self, ui: &mut Ui, f: &PageIn) -> bool {
+    pub fn frame(&mut self, ui: &mut Ui, f: &PageIn, material: &Material) -> bool {
         let Some(open) = &self.open else { return false };
         let (theme, d, sel, target) = (f.theme, f.dpr, open.sel, open.target);
         let presets = page_template::presets();
         let [sheet, left, stage, ok] = place(theme, f.area, d);
-        ui.surface(id("scrim"), f.area, "panel_picker_scrim");
-        ui.claim(f.area);
-        ui.surface(id("paper"), sheet, "panel_picker");
-        let row = theme.ui_style("board_item", &[]).size[1] * d;
-        self.items.clear();
-        for (i, p) in presets.iter().enumerate() {
-            let top = left[1] + i as f32 * row;
-            let r = [left[0], top, left[2], top + row];
-            ui.button_as(id("kind").child(i), r, Some(icon(&p.block)), &p.name, "board_item", Flags { selected: i == sel, disabled: false });
-            self.items.push(r);
-        }
-        ui.surface(id("stage"), stage, "panel_picker_stage");
-        self.preview(ui, f, sel, stage);
-        let words = if target.is_some() { "换成这个" } else { "加上" };
-        // 换成现在这种没有意义：钮灰着。
-        let same = target.is_some_and(|(_, now)| now == Some(sel));
-        ui.button(id("ok"), ok, Some(if target.is_some() { Icon::Reset } else { Icon::Plus }), words, Flags { selected: false, disabled: same });
-        (self.paper, self.confirm) = (Some(sheet), Some(ok));
+        ui.pop(id("pop"), Some((f.area, "tree_veil")), |ui| {
+            ui.claim(f.area);
+            ui.surface(id("paper"), sheet, "panel_picker");
+            let row = theme.ui_style("board_item", &[]).size[1] * d;
+            self.items.clear();
+            for (i, p) in presets.iter().enumerate() {
+                let top = left[1] + i as f32 * row;
+                let r = [left[0], top, left[2], top + row];
+                ui.button_as(id("kind").child(i), r, Some(icon(&p.block)), &p.name, "board_item", Flags { selected: i == sel, disabled: false });
+                self.items.push(r);
+            }
+            ui.surface(id("stage"), stage, "panel_picker_stage");
+            self.preview(ui, f, material, sel, stage);
+            let words = if target.is_some() { "换成这个" } else { "加上" };
+            // 换成现在这种没有意义：钮灰着。
+            let same = target.is_some_and(|(_, now)| now == Some(sel));
+            ui.button(id("ok"), ok, Some(if target.is_some() { Icon::Reset } else { Icon::Plus }), words, Flags { selected: false, disabled: same });
+            sheet
+        });
+        self.paper = Some(sheet);
         self.pending()
     }
 
     /// 选中那种照它加出来的样子画在预览台中间：和页面上同一个组件、同一份数据，按台子大小等比放。
-    fn preview(&mut self, ui: &mut Ui, f: &PageIn, sel: usize, stage: Rect) {
+    fn preview(&mut self, ui: &mut Ui, f: &PageIn, material: &Material, sel: usize, stage: Rect) {
         let Some(preset) = page_template::presets().get(sel) else { return };
         let Ok(c) = page_template::component(&preset.block, [0.0, 0.0], Id(0), f.cfg) else { return };
-        let key: Key = (f.snap.rev, sel, f.today.to_string());
+        let key: Key = (f.snap.rev, material.serial, sel, f.today.to_string());
         if self.asked.as_ref() != Some(&key) {
             self.asked = Some(key.clone());
             let view = (c.kind == kb_domain::view::KIND).then(|| serde_json::from_str::<View>(&c.data).ok()).flatten();
-            let (snap, settings, today) = (f.snap.clone(), f.settings.clone(), f.today.to_string());
-            self.work.submit(key.clone(), move || view.and_then(|v| crate::views::one(&snap, &v, &settings, &today)));
+            let (snap, settings, today, material) = (f.snap.clone(), f.settings.clone(), f.today.to_string(), material.clone());
+            self.work.submit(key.clone(), move || view.and_then(|v| crate::views::one(&snap, &v, &settings, &today, &material.given(&snap, Default::default()))));
         }
         if let Some(mut feed) = self.work.take(&key) {
             if let Some(feed) = &mut feed {

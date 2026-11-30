@@ -90,6 +90,8 @@ impl Effect {
             Hit::Set(node, props) => Effect::Send(Request::SetProps { nodes: vec![*node], props: props.clone() }),
             Hit::Answer(message, index, accept) => Effect::Send(Request::resolve((*message, *index), *accept)),
             Hit::Focus(comp) => Effect::Go(Opens::Focus(snap.components.get(comp)?.region)),
+            Hit::Study(deck) => Effect::Go(Opens::Study(*deck)),
+            Hit::Book(book) => Effect::Go(Opens::Book(*book)),
             Hit::Nav(view, nav) => Effect::Page(*view, *nav),
             Hit::Cell(comp, row, col) => Effect::Cell(*comp, row.clone(), col.clone()),
             Hit::Add(comp, col) => Effect::Send(crate::sheet_edit::grow(*comp, *col)),

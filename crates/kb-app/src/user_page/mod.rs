@@ -20,7 +20,7 @@ use kb_ui::geom::contains;
 use std::collections::HashMap;
 
 use kb_command::page_template;
-use kb_domain::{Component, Id, Region, RelationKind, Snapshot, view::{Show, View}};
+use kb_domain::{Component, Id, Region, RelationKind, Snapshot, view::{Show, Source, View}};
 use kb_scene::{
     components::{self, BuildCx, Hit},
     draw::{Prim, Rect},
@@ -34,6 +34,7 @@ use arrange::{Box4, Mode};
 use menu::{BlockMenu, Chosen};
 use picker::{Picked, Picker};
 use place::Places;
+use crate::panel_rows::{self, Material};
 use rename::Rename;
 use touch::{is_blank, ItemMenu, Touch};
 
@@ -109,6 +110,9 @@ pub struct UserPages {
     asked_new: Option<Vec<Id>>,
     /// “加一块”和“切换内容”共用的选面板弹窗（picker.rs）。
     picker: Picker,
+    /// “闪卡待复习”“最近在读”的原料，和上次要它时的（快照版本、今天）：回到页面、库或日期变了才重新要。
+    pub material: Material,
+    asked_material: Option<(u64, String)>,
     /// 上一帧画出来的：各块的屏幕矩形、指着的那块、组件里点得到的地方、页底各页的 id（点击按它认）。
     blocks: Vec<(Id, Rect)>,
     hover: Option<Id>,
@@ -190,6 +194,11 @@ impl UserPages {
         self.buttons.iter().find(|(n, _)| *n == name).map(|(_, r)| *r)
     }
 
+    /// 开着的块菜单那张纸（截图按它点“切换内容”）。
+    pub fn menu_paper(&self) -> Option<Rect> {
+        self.menu.rect()
+    }
+
     /// 选面板弹窗上一帧第 i 种那一行（截图按它点）、预览是否还在出。
     pub fn picker_item(&self, i: usize) -> Option<Rect> {
         self.picker.item_rect(i)
@@ -197,6 +206,17 @@ impl UserPages {
 
     pub fn picker_pending(&self) -> bool {
         self.picker.pending()
+    }
+
+    /// 页上有靠原料的面板、或选面板弹窗开着，就向命令线程要一份新的。
+    fn ask_material(&mut self, f: &PageIn) {
+        let needs = self.picker.is_open() || self.blocks.iter().any(|(id, _)| f.snap.components.get(id).is_some_and(needs_material));
+        let key = (f.snap.rev, f.today.to_string());
+        if needs && self.asked_material.as_ref() != Some(&key) {
+            self.asked_material = Some(key);
+            self.asks.push(Request::ReadTagged("decks", json!({}), DECKS_TAG));
+            self.asks.push(Request::Reading(None));
+        }
     }
 
     /// 确认了弹窗：加一块，或把一块换成这一种（原位原大小，拿掉旧的、加上新的是一个 batch，撤销一步回来）。
@@ -316,8 +336,11 @@ impl UserPages {
         });
         self.menu.frame(ui, theme, d, f.area);
         self.item_menu.frame(ui, theme, d, f.area);
-        self.cursors(ui, f);
-        let previewing = self.picker.frame(ui, f);
+        if !self.picker.is_open() {
+            self.cursors(ui, f);
+        }
+        self.ask_material(f);
+        let previewing = self.picker.frame(ui, f, &self.material);
         previewing || self.drag.as_ref().is_some_and(|dr| dr.moved) || self.fade.sweep()
     }
 
@@ -737,6 +760,7 @@ impl Overlay for UserPages {
         self.open = false;
         self.drag = None;
         self.card_settle = None;
+        self.asked_material = None;
         self.picker.close();
         self.menu.close();
         self.item_menu.close();
@@ -780,6 +804,21 @@ impl Overlay for UserPages {
     fn undo(&self) -> bool {
         true
     }
+
+    fn reply(&mut self, name: &str, v: &serde_json::Value, tag: u64) {
+        match name {
+            "decks" if tag == DECKS_TAG => self.material.set_decks(crate::recall_page::Decks::read(v)),
+            "readings" => self.material.set_reading(panel_rows::read_marks(v)),
+            _ => {}
+        }
+    }
+}
+
+/// 页面要 `decks` 时带的标签：闪卡页自己的代号从小往大发（它只认自己那个），这个取不到的值不会撞上。
+const DECKS_TAG: u64 = u64::MAX;
+
+fn needs_material(c: &Component) -> bool {
+    c.kind == kb_domain::view::KIND && serde_json::from_str::<View>(&c.data).is_ok_and(|v| matches!(v.source, Source::Decks | Source::Reading))
 }
 
 

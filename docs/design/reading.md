@@ -52,7 +52,7 @@ PDFium 不能多线程并发（绑定层串行），所以**kb-reader 的一条�
 | 摘录 | 普通笔记，`status: draft`；正文是引用 `> 原文`（自动成引文皮肤），框的区域是一行图片；一条语义关系 `excerpt_of` 指向书卡；出处在 `excerpt_at` 字段 | 否 |
 | 框选截图 | `<vault>/files/<摘录 id>.png`（附件文件夹统一是 `files/`，[inbox.md](inbox.md) 5.2；`import_file` 不分子文件夹），经 `Store::import_file` 以卡 id 命名写入，正文里普通的 Markdown 图片引用，走已有的图片管线 | 否 |
 | 高亮 | 不单独存：就是摘录卡。SQLite 派生表 `excerpt_index(node, book, page, cfi, rects)` 从 Markdown 解析（`Store::excerpts(book)` 读），书上画标记时查它 | 是 |
-| 读到哪 | SQLite 一张小表 `reading(book, position, at)`（`position` 是页码或 CFI 的文本）；阅读页翻页停下时经命令线程调 `Store::set_reading`（写入线程落盘）、`Store::reading` 读，不进操作日志、不可撤销 | 否（丢了只是回到第一页） |
+| 读到哪 | SQLite 一张小表 `reading(book, position, at)`（`position` 是页码或 CFI 的文本，现在只记 PDF 页码）；阅读页页码一变就经命令线程记（kb-app `Request::Reading` → `Store::set_reading`，写入线程落盘；回 `Store::readings`），进书先等回上次那页再开始记、滚到那页页顶（回跳摘录盖过它）。不进操作日志、不可撤销。主页“最近在读”读它（[views.md](views.md)「主页面板」） | 否（丢了只是回到第一页） |
 | PDF 批注笔迹 | SQLite `stroke` 表（`PageAnchor::At::Pdf { page }`，点为 PDF 页面坐标 pt），复用 `draw` / `erase` 命令落盘并天然接入撤销/重做栈；白板书卡渲染自动过滤 `At::Pdf` 不串画；分屏顶栏切换右侧目标白板经专用镜头通道不关闭阅读页 | 否 |
 
 `excerpt_at` 是 frontmatter 里的一个字段（不叫 `source`：Obsidian 常用它。写成单行 JSON，躺在笔记的属性里原文写回，类型只由 `crates/kb-domain/src/excerpt.rs` 的 `Excerpt` 认），只记**位置**，书是谁由 `excerpt_of` 关系说（不存两遍）：
